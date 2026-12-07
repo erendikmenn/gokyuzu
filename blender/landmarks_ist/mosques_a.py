@@ -153,12 +153,14 @@ def domed_block(b, x0, x1, y0, y1, z0, h, nx, ny, lod, wall='wall'):
             dome(b['lead'], (x0 + sx * (i + 0.5), y0 + sy * (j + 0.5), z0 + h), r, r * 0.75, seg=20 if lod == 0 else 10, rings_n=5 if lod == 0 else 3)
 
 
-def portico(b, x0, x1, y0, y1, z0, h, n, lod, along='x'):
-    """Son cemaat portico: open arcade (window texture on the outer face), lead slab, a row of n domes."""
+def portico(b, x0, x1, y0, y1, z0, h, n, lod, along='x', cols=True):
+    """Son cemaat portico: open arcade (window texture on the outer face), lead slab, a row of n domes. cols=False
+    when an outer portico (lean_to) stands in front of it."""
     block(b, x0, x1, y0, y1, z0 - 3.0, z0 + h)          # skirt for sloping ground
     if along == 'x':
         dome_row(b, x0, (y0 + y1) / 2, x1, (y0 + y1) / 2, n, z0 + h, min((x1 - x0) / n, y1 - y0) * 0.42, lod)
-        portico_columns(b, x0, x1, y0 - 0.5, n, h, lod, z0)
+        if cols:
+            portico_columns(b, x0, x1, y0 - 0.5, n, h, lod, z0)
     else:
         dome_row(b, (x0 + x1) / 2, y0, (x0 + x1) / 2, y1, n, z0 + h, min((y1 - y0) / n, x1 - x0) * 0.42, lod)
 
@@ -354,8 +356,13 @@ def arch(b, p0, p1, z_spring, lod, depth=0.7, n=8, rise=None):
 
 def court(b, court_spec, lod, pw=7.0):
     """Portico courtyard (as istkit.mosque()'s, finer for the A budget): outer wall, lead portico roof, inner arcade
-    (window texture + LOD0 columns and arches), nl / ns domes per long / short side, şadırvan, stone floor."""
-    cw, cd, ccy, ch, nl, ns = court_spec
+    (window texture + LOD0 columns and arches), nl / ns domes per long / short side, şadırvan, stone floor.
+    court_spec: [w, d, cy, h, nl, ns (, pw (, trim))]."""
+    cw, cd, ccy, ch, nl, ns = court_spec[:6]
+    if len(court_spec) > 6:                     # optional 7th value: portico width
+        pw = court_spec[6]
+    trim = len(court_spec) > 7 and court_spec[7]   # 8th: dome rows of the side and hall-side porticoes stay
+    #                                                 within the inner ring (narrow porticoes: no merged corner domes)
     W, L = b['wall'], b['lead']
     ax, ay = cw / 2, cd / 2
     outer = [(-ax, ccy - ay), (ax, ccy - ay), (ax, ccy + ay), (-ax, ccy + ay)]
@@ -377,12 +384,13 @@ def court(b, court_spec, lod, pw=7.0):
             W.quad((a1[0], a1[1], 0.0), (a0[0], a0[1], 0.0), (a0[0], a0[1], ch), (a1[0], a1[1], ch),
                    uv=[(0, 0), (ln / 6, 0), (ln / 6, 1.0), (0, 1.0)])
         rr = pw * 0.42
-        sides = (((-ax + pw / 2, ccy - ay + pw / 2), (ax - pw / 2, ccy - ay + pw / 2), nl),
-                 ((-ax + pw / 2, ccy + ay - pw / 2), (ax - pw / 2, ccy + ay - pw / 2), nl),
-                 ((-ax + pw / 2, ccy - ay + pw / 2), (-ax + pw / 2, ccy + ay - pw / 2), ns),
-                 ((ax - pw / 2, ccy - ay + pw / 2), (ax - pw / 2, ccy + ay - pw / 2), ns))
+        hx_, y0_, y1_ = ax - pw / 2, ccy - ay + pw / 2, ccy + ay - pw / 2
+        hb, s0, s1 = (ax - pw, ccy - ay + pw, ccy + ay - pw) if trim else (hx_, y0_, y1_)
+        sides = (((-hx_, y0_), (hx_, y0_), nl), ((-hb, y1_), (hb, y1_), nl),
+                 ((-hx_, s0), (-hx_, s1), ns), ((hx_, s0), (hx_, s1), ns))
         for (xa, ya), (xb, yb), n in sides:
-            dome_row(b, xa, ya, xb, yb, n, ch, rr, lod)
+            r_ = min(rr, math.hypot(xb - xa, yb - ya) / n * 0.47) if trim else rr
+            dome_row(b, xa, ya, xb, yb, n, ch, r_, lod)
         # şadırvan
         S = b['stone']
         loft(S, [ring(3.2, 16 if lod == 0 else 8, c=(0, ccy))] * 2, [0, 3.0], 3, 3)
@@ -743,12 +751,78 @@ def build_kilic(lod):
         window_frames(b, rect(x0, x1, y0, 12.9), 8.0, 11.0 / 2.6, 0.0, 11.0, lod)
     block(b, 6.7, 12.0, -13.0, -9.2, -3.0, 11.0)                        # east edge steps in (OSM)
     apse(b, 12.9, 8.4, 9.0, lod)
-    portico(b, -13.9, 12.0, -18.5, -13.0, 0.0, 10.0, 5, lod)            # 5-dome inner portico [ENW, TDV]
+    portico(b, -13.9, 12.0, -18.5, -13.0, 0.0, 10.0, 5, lod, cols=False)  # 5-dome inner portico [ENW, TDV]
     # sloping-roofed outer portico across the front (OSM; its return along the sides is not mapped)
     lean_to(b, -13.9, 10.0, -24.7, -18.5, 0.0, 6.0, 2.0, lod)
     portico_columns(b, -13.9, 10.0, -24.4, 7, 6.0, lod)
     # 1 minaret × 1 şerefe on the OSM base at the portico's north corner; 45 m tahmin
     minarets(b, [[-15.6, -13.4, 45.0, 1, 1.6]], lod)
+    return b
+
+
+# ================================================================================================ Üsküdar
+def sadirvan(b, x, y, r, h, lod, roof_r=None, z0=0.0):
+    """Octagonal ablution fountain (şadırvan) under a broad lead roof: stone basin ring, LOD0 posts, roof cone."""
+    n = 16 if lod == 0 else 8
+    loft(b['stone'], [ring(r, n, c=(x, y))] * 2, [z0 - 3.0, z0 + 1.2], 3, 3, cap_top=True)
+    rr = roof_r or r * 1.6
+    if lod == 0:
+        columns(b, [(x + rr * 0.85 * math.cos(2 * math.pi * k / 8), y + rr * 0.85 * math.sin(2 * math.pi * k / 8))
+                    for k in range(8)], 0.22, h, lod, z0)
+    if lod < 2:
+        loft(b['lead'], [ring(rr, n, c=(x, y)), ring(rr * 0.25, n, c=(x, y))], [z0 + h, z0 + h + rr * 0.45], 3, 3, cap_top=True)
+        alem(b, x, y, z0 + h + rr * 0.45, h=1.2, r=0.08)
+    b.cbox((x - rr, y - rr, z0 - 3.0), (x + rr, y + rr, z0 + h + rr * 0.45))
+
+
+def build_mihrimah_u(lod):
+    b, s = new('mihrimah_uskudar', lod)
+    pz = 2.0                                    # raised ≈2 m above the road [AN]
+    platform(b, -23.5, 25.3, -27.4, -6.6, pz)   # follows the OSM outline (front / side porticoes, hall)
+    platform(b, -15.7, 15.7, -6.6, 11.8, pz)
+    platform(b, 15.7, 25.3, -6.6, -2.5, pz)
+    platform(b, -5.6, 8.7, -34.8, -27.4, pz)    # projection with the şadırvan (OSM)
+    m = mark(b)
+    zb, dh = dome_z(24.2, 5.7, 2.5)             # dome Ø11.4 outer, crown 24.2 m [ENW, Yeni Rehber]
+    spec = {'hall': [30.4, 18.4, 14.0, 2.1], 'dome': [11.4, zb, dh, 24.2], 'semis': ['+y', '+x', '-x'],
+            'turrets': True, 'turret_r': 0.9,
+            'corner_domes': [[sx * 12.2, -4.4, 5.2, 14.0] for sx in (-1, 1)],
+            'lod0': {'seg': 96, 'rings': 20}, 'lod1': {'seg': 48, 'rings': 10}}
+    kit(b, spec, lod)
+    portico(b, -12.4, 12.4, -13.0, -7.1, 0.0, 10.0, 5, lod, cols=False)   # 5-dome inner portico [AN]
+    # wooden-roofed outer portico wrapping the front and both sides (OSM outline) [AN, TDV]
+    lean_to(b, -22.4, 24.0, -26.3, -13.0, 0.0, 6.5, 2.4, lod)
+    lean_to(b, -23.0, -12.4, -13.0, -7.1, 0.0, 6.5, 1.6, lod)     # (the minarets stand in these corner bays)
+    lean_to(b, 12.4, 24.8, -13.0, -3.0, 0.0, 6.5, 1.6, lod)
+    portico_columns(b, -22.4, 24.0, -26.7, 10, 6.5, lod)
+    sadirvan(b, 1.6, -30.4, 2.6, 5.5, lod, roof_r=3.2)               # şadırvan in front of the portico (OSM)
+    lift(b, m, pz)
+    # 2 minarets × 1 şerefe at the entrance corners, on the OSM man_made=tower nodes; 42 / 44 m tahmin
+    minarets(b, [[14.35, -11.8, 44.0, 1, 1.5, pz], [-14.36, -10.79, 42.0, 1, 1.5, pz]], lod)
+    return b
+
+
+def build_yeni_valide(lod):
+    b, s = new('yeni_valide', lod)
+    zb, dh = dome_z(32.0, 7.5, 3.0)             # dome Ø15 / crown 32 m: tahmin
+    spec = {'hall': [30.0, 24.2, 15.0, 0.0], 'dome': [15.0, zb, dh, 32.0], 'semis': [], 'turrets': False,
+            'drum_windows': 24,
+            # corner bays of the octagonal system [TDV, Gündoğdu 2014]
+            'corner_domes': [[sx * 11.0, sy * 8.8, 5.6, 15.0] for sx in (-1, 1) for sy in (-1, 1)],
+            # courtyard 17 domes on 3 sides, its 4th (hall) side the son cemaat portico [kulturenvanteri, Gündoğdu];
+            # OSM inner ring x ±9.5, y −39.2..−18.1 -> portico width 5.5
+            'court': [30.0, 32.6, -28.4, 8.0, 5, 6, 5.5, True],
+            'lod0': {'seg': 80, 'rings': 18}, 'lod1': {'seg': 40, 'rings': 8}}
+    kit(b, spec, lod)
+    # 8 round weight towers around the drum (octagonal system) [TDV]
+    if lod < 2:
+        for k in range(8):
+            a = math.radians(22.5 + 45 * k)
+            tower(b, 8.8 * math.cos(a), 8.8 * math.sin(a), 15.0, 23.3, 1.2, lod)
+            b.ccap((8.8 * math.cos(a), 8.8 * math.sin(a), 15.0), (8.8 * math.cos(a), 8.8 * math.sin(a), 24.5), 1.2,
+                   solid=True)
+    # 2 minarets × 2 şerefe at the portico ends, 56 m [kulturenvanteri]
+    minarets(b, [[sx * 13.4, -13.5, 56.0, 2, 1.8] for sx in (-1, 1)], lod)
     return b
 
 
@@ -765,6 +839,8 @@ BUILDERS = {
     'dolmabahce_camii': (build_dolmabahce, (1500, 7000)),
     'nusretiye': (build_nusretiye, (1500, 7000)),
     'kilic_ali_pasa': (build_kilic, (1300, 6000)),
+    'mihrimah_uskudar': (build_mihrimah_u, (1300, 6000)),
+    'yeni_valide': (build_yeni_valide, (1500, 7000)),
 }
 
 
