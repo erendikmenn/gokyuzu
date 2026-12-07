@@ -900,9 +900,9 @@ function simulate(dt, t0) {
     if (state.cockpitFill) state.cockpitFill.intensity = cameraRig.view === 'cockpit' ? 2.5 : 0;
     world.update(dt, camera);
     displayAcc += dt;
-    const warn = warnMask(flight.warnings), warnNow = warn !== lastWarnMask;   // a warning that comes or goes: drawn now
+    const warn = warnMask(fv.warnings), warnNow = warn !== lastWarnMask;   // a warning that comes or goes: drawn now
     lastWarnMask = warn;
-    if (displayAcc > displayInterval || warnNow) { for (const d of state.displays) d.display.update(displayAcc, flight, world, warnNow); displayAcc = 0; }
+    if (displayAcc > displayInterval || warnNow) { for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow); displayAcc = 0; }   // (avionics: readFlight(view))
     hud.update(fv, { world, spawn: state.spawn, view: cameraRig.view });
     navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
     onboarding.update(dt, flight, { view: cameraRig.view, paused: state.paused });   // onboarding hook
