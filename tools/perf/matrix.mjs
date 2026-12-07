@@ -258,7 +258,7 @@ export async function runOne({ profile, map, aircraft, full, ms, startupS, flyS,
   const reqs = netLog(page);
   const tNav = Date.now();
   try {
-    const loadWall = await openGame(page, { aircraft, spawn: M.spawn, quality: P.quality, pr: flag('--dynres') ? 0 : P.pr, extra: `${P.extra}${M.extra}&telemetry=0`, base, pageName: arg('--page', 'index.html'), timeout: 300000 });
+    const loadWall = await openGame(page, { aircraft, spawn: M.spawn, quality: P.quality, pr: flag('--dynres') ? 0 : P.pr, extra: `${P.extra}${M.extra}&telemetry=0${arg('--extra', '')}`, base, pageName: arg('--page', 'index.html'), timeout: 300000 });
     const t = await page.evaluate(() => ({ readyAt: window.__game.readyAt, t0: window.__game.t0, origin: performance.timeOrigin, prewarm: window.__game.prewarmInfo || null, now: performance.now() }));
     const readyEpoch = t.origin + t.readyAt;
     res.load = { ttfpS: +(t.readyAt / 1000).toFixed(2), loadingS: +((t.readyAt - t.t0) / 1000).toFixed(2), wallS: loadWall, prewarm: t.prewarm, net: netSum(reqs, 0, readyEpoch) };

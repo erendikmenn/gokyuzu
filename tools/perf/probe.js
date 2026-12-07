@@ -348,6 +348,7 @@
     glc.endQuery(tq.TIME_ELAPSED_EXT); pending.push(activeQ); activeQ = null;
   }
   function pollQueries() {
+    if (P.pollWgpu) P.pollWgpu();
     if (!tq) return;
     const disjoint = glc.getParameter(tq.GPU_DISJOINT_EXT);
     while (pending.length) {
@@ -384,9 +385,15 @@
       const sm = r.shadowMap, smr0 = sm.render;
       sm.render = function (...a) { const f = cur(), d0 = f.draws; try { return smr0.apply(this, a); } finally { f.drawsShadow += f.draws - d0; } };
       const render0 = r.render;
+      // WebGPU (node path, docs/perf/webgpu-port.md): no GL calls to count; draws come from three's info after the
+      // render (info resets per render() call, and the shadow node's nested renders reset it too: ~ the main pass)
+      const be = g.backend, wgpu = !!(be && be.isNode && be.api === 'webgpu');
       r.render = function (scene, camera) {
         const main = !r.getRenderTarget(), f0 = cur(), d0 = f0.draws, s0 = f0.drawsShadow;
-        try { return render0.call(this, scene, camera); } finally { if (main) { const f = cur(); f.drawn = true; f.tris += r.info.render.triangles; if (f === f0) f.drawsMain += (f.draws - d0) - (f.drawsShadow - s0); } }
+        try { return render0.call(this, scene, camera); } finally {
+          if (wgpu) { const n = be.drawCalls(); f0.draws += n; if (main) f0.drawsMain += n; }
+          if (main) { const f = cur(); f.drawn = true; f.tris += r.info.render.triangles; if (f === f0 && !wgpu) f.drawsMain += (f.draws - d0) - (f.drawsShadow - s0); }
+        }
       };
     }
     if (subs) {
@@ -410,9 +417,24 @@
       };
       P.wrapPerAircraft();
     }
-    if (gpu) {
-      glc = r.getContext();
-      tq = glc.getExtension('EXT_disjoint_timer_query_webgl2');
+    if (gpu && g.backend && g.backend.isNode && g.backend.api === 'webgpu') {
+      // WebGPU timestamp queries through the game's own timer (node-backend.js createWgpuTimer: the summed passes of
+      // the frame, shadow passes included; needs ?gputime=1 or telemetry on, else null). One query in flight.
+      const wt = g.backend.createGpuTimer(null);
+      if (wt) {
+        P.gpuEnabled = true;
+        let qf = null;
+        const render = r.render;
+        r.render = function (scene, camera) {
+          const main = !r.getRenderTarget(), began = main && wt.begin();
+          if (began) qf = cur();
+          try { return render.call(this, scene, camera); } finally { if (began) wt.end(); }
+        };
+        P.pollWgpu = () => { const ms = wt.poll(); if (ms >= 0 && qf) { qf.gpu = (qf.gpu || 0) + ms; qf.gpuParts++; qf = null; } };
+      }
+    } else if (gpu) {
+      glc = g.backend && g.backend.isNode ? g.backend.gl() : r.getContext();
+      tq = glc && glc.getExtension('EXT_disjoint_timer_query_webgl2');
       if (tq) {
         P.gpuEnabled = true;
         const render = r.render;
