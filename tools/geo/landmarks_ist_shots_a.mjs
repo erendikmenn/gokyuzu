@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+// A-group landmarks (?lm=a): screenshots in the real game (İstanbul map, terrain + city), free camera around each
+// model at a few distances (LOD0 / LOD1 / LOD2 views), plus the LOD and triangle state the runtime reports.
+// usage: PERF_BASE=http://localhost:5202/ node tools/geo/landmarks_ist_shots_a.mjs --ids beylerbeyi_sarayi:270,kucuksu_kasri
+//          [--out .cache/lm_shots] [--dists 350,1200,4000] [--off] (also the same shots without ?lm=a)
+import { launch, openGame, setPose, settle, arg, flag, POSES } from '../perf/lib.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// --ids a:270,b (optional per-id azimuth in degrees: 0 = camera north of the model, 90 = east)
+const spec = arg('--ids', '').split(',').filter(Boolean).map((s) => s.split(':'));
+const ids = spec.map((s) => s[0]);
+const azOf = Object.fromEntries(spec.filter((s) => s[1] != null).map((s) => [s[0], Number(s[1])]));
+const out = path.resolve(arg('--out', '.cache/lm_shots'));
+const dists = arg('--dists', '350,1200,4000').split(',').map(Number);
+fs.mkdirSync(out, { recursive: true });
+const idx = JSON.parse(fs.readFileSync('assets/ist/landmarks/index_a.json', 'utf8'));
+const defs = Object.fromEntries(idx.landmarks.map((d) => [d.id, d]));
+const { browser, page, log } = await launch({ width: 1600, height: 900, gl: 'light' });
+const res = {};
+for (const lm of flag('--off') ? ['a', ''] : ['a']) {
+  await openGame(page, { aircraft: 'a320neo', spawn: 'IST-AIR-HALIC', quality: 'high', extra: `&map=ist&telemetry=0${lm ? `&lm=${lm}` : ''}` });
+  await page.addStyleTag({ content: '#hud, #ui { display: none !important; }' });
+  for (const id of ids) {
+    const d = defs[id];
+    if (!d) { console.log('no', id, 'in index_a.json'); continue; }
+    const b = d.bounds;
+    const c = [(b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2];
+    // model local -> world (group rotation.y = -heading)
+    const h = d.heading, cs = Math.cos(-h), sn = Math.sin(-h);
+    const wx = d.origin.x + c[0] * cs + c[1] * sn, wz = d.origin.z - c[0] * sn + c[1] * cs;
+    const gy = await page.evaluate(([x, z]) => window.__game.world.getGroundHeight ? window.__game.world.getGroundHeight(x, z) || 0 : 0, [wx, wz]);
+    const hgt = b.max[1] - b.min[1];
+    const az = Number(azOf[id] ?? arg('--az', 210)) * Math.PI / 180;
+    for (const dist of dists) {
+      const el = dist < 600 ? 0.32 : dist < 2000 ? 0.25 : 0.18;
+      const pos = [wx + Math.sin(az) * dist, gy + hgt * 0.4 + dist * el, wz - Math.cos(az) * dist];
+      const name = `${id}_${dist}${lm ? '' : '_off'}`;
+      POSES[name] = { map: 'ist', ac: { x: wx + 20000, z: wz + 20000, alt: 3000, hdg: 0 }, free: { pos, look: [wx, gy + hgt * 0.3, wz], fov: dist < 600 ? 50 : 40 } };
+      await setPose(page, name);
+      await settle(page, { minMs: 3500, maxMs: 40000, quietMs: 2000 });
+      const p = path.join(out, `${name}.png`);
+      await page.screenshot({ path: p });
+      res[name] = p;
+      console.log(p);
+    }
+  }
+}
+fs.writeFileSync(path.join(out, 'shots.json'), JSON.stringify({ res, errors: log.errors.slice(0, 30) }, null, 1));
+if (log.errors.length) console.log('page errors:', log.errors.slice(0, 10));
+await browser.close();
