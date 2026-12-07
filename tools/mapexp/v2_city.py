@@ -54,7 +54,9 @@ CELL, MARGIN = 2048.0, 64.0
 ENGINE_DI, ENGINE_DJ = 124, 144                       # count index -> terrain quadtree L8 index
 MODEL = 'gpt-6-sol'
 PILOT = [(i, j) for i in range(-4, -1) for j in range(1, 5)] + [(-1, 1), (-1, 0), (0, 0), (-1, -1), (0, -1), (0, 2), (0, 3), (1, 4)]
-GATE = {'placed_margin': 0.3, 'shift_px': 3.0, 'road': 0.85, 'roof': 0.55, 'invented': 0.03}
+GATE = {'placed_margin': 0.3, 'shift_px': 3.0, 'road': 0.85, 'roof': 0.55, 'invented': 0.03,
+        'roof_min_bshare': 0.10,   # below this building share of the land the roof score is noise (parks, shore): not gated
+        'landmark_review': 0.01}   # landmark mask share of the land above which a passed window still needs a human look
 
 PROMPT = ('Edit the attached image: it is a 512 m x 512 m map draft (top-down, north up) of {place} in Istanbul at 0.5 m per '
           'pixel, made from OpenStreetMap shapes and Sentinel-2 colour. Turn it into a realistic orthographic nadir aerial '
@@ -267,11 +269,16 @@ def gates(w, out, c, neighbours):
     t = o / 255
     orange = (t[..., 0] - t[..., 2] > 0.16) & (t[..., 0] > t[..., 1])
     allowed = ndimage.binary_dilation((c['bid'] > 0) | (c['landmark'] > 0), iterations=4) | c['water']
-    invented = float((orange & ~allowed).sum() / max(1, (~c['water']).sum()))
+    land = ~c['water']; nland = max(1, land.sum())
+    invented = float((orange & ~allowed).sum() / nland)
+    bshare = float(((c['bid'] > 0) & land).sum() / nland)
+    lmshare = float(((c['landmark'] > 0) & land).sum() / nland)
+    roof_gated = bshare >= GATE['roof_min_bshare']
     g = {'placed': best[0][0] == w, 'margin': round(own - other, 3), 'road': round(road, 3), 'roof': round(roof, 3),
-         'shift': round(shift, 1), 'scale': round(scale, 4), 'invented': round(invented, 4), 'size': list(out.size)}
+         'shift': round(shift, 1), 'scale': round(scale, 4), 'invented': round(invented, 4), 'size': list(out.size),
+         'bshare': round(bshare, 3), 'roof_gated': roof_gated, 'landmark': round(lmshare, 4)}
     g['ok'] = bool(g['placed'] and g['margin'] >= GATE['placed_margin'] and shift <= GATE['shift_px'] and road >= GATE['road']
-                   and roof >= GATE['roof'] and invented <= GATE['invented'])
+                   and (roof >= GATE['roof'] or not roof_gated) and invented <= GATE['invented'])
     return g
 
 
@@ -408,7 +415,9 @@ def run_window(pool, w, stop):
         if outcome == 'limit': continue                       # not an attempt on this window: wait and retry
         st['attempts'].append({k: rec.get(k) for k in ('t', 's', 'outcome', 'gate', 'file', 'thread', 'tokens', 'err')})
         oks = [a for a in st['attempts'] if a['outcome'] == 'ok']
-        if oks: st.update(state='done', best=oks[-1]['file'])
+        if oks:
+            st.update(state='done', best=oks[-1]['file'])
+            if (oks[-1]['gate'] or {}).get('landmark', 0) > GATE['landmark_review']: st['review'] = 'landmark'
         elif sum(a['outcome'] == 'reject' for a in st['attempts']) >= 3 or len(st['attempts']) >= 5:
             rej = [a for a in st['attempts'] if a['outcome'] == 'reject']
             if rej:   # keep the best rejected one (highest roof + road), parked for a human look
@@ -473,7 +482,8 @@ def windows_cover(x0, z0, size):
 # ------------------------------------------------------------------------------------------------ commands
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('cmd', choices=('plan', 'draft', 'run', 'assemble', 'status'))
+    ap.add_argument('cmd', choices=('plan', 'draft', 'run', 'assemble', 'status', 'approve'))
+    ap.add_argument('--win', nargs='*', default=[])   # approve: window ids like -1_2 (after a human look)
     ap.add_argument('--pilot', action='store_true')
     ap.add_argument('--ring', default=None)
     ap.add_argument('--jobs', type=int, default=3)
@@ -483,7 +493,7 @@ def main():
     ap.add_argument('--include-parked', action='store_true')   # after a human look at the parked windows
     a = ap.parse_args()
     CITY.mkdir(parents=True, exist_ok=True)
-    tiles = select(a) if a.cmd != 'status' else []
+    tiles = select(a) if a.cmd not in ('status', 'approve') else []
     wins = windows_of(tiles)
     if a.cmd == 'plan':
         cells = sorted({c for w in wins for c in cells_of_rect(w[0] * SM, w[1] * SM, w[0] * SM + WM, w[1] * SM + WM)})
@@ -510,15 +520,30 @@ def main():
     elif a.cmd == 'assemble':
         g2set = {k for k, t in count_tiles().items() if t['g2']}
         od = CITY / 'tiles'; od.mkdir(exist_ok=True)
+        ok = ('done', 'draft', 'parked') if a.include_parked else ('done', 'draft')
+        ef = CITY / 'edge_tiles.json'; edge = set(map(tuple, json.loads(ef.read_text()))) if ef.exists() else set()
         for t in tiles:
             tile, land = assemble_tile(*t, g2set, parked=a.include_parked)
             if tile is None: print(f'tile {t}: waiting for {land}'); continue
             Image.fromarray(tile).save(od / f'{t[0]}_{t[1]}.png')
-            print(f'tile {t} -> engine L8 {t[0] + ENGINE_DI}_{t[1] + ENGINE_DJ}')
+            # a neighbour planned for G2 whose windows are not done yet: this tile's margin was blended against the draft
+            waiting = [(t[0] + da, t[1] + db) for da, db in ((-1, 0), (1, 0), (0, -1), (0, 1)) if (t[0] + da, t[1] + db) in g2set
+                       and any(wstate(w)['state'] not in ok for w in windows_of_tile(t[0] + da, t[1] + db))]
+            (edge.add if waiting else edge.discard)(tuple(t))
+            tmp = ef.with_suffix('.tmp'); tmp.write_text(json.dumps(sorted(edge))); tmp.replace(ef)
+            print(f'tile {t} -> engine L8 {t[0] + ENGINE_DI}_{t[1] + ENGINE_DJ}' + (' (ring edge)' if waiting else ''))
+    elif a.cmd == 'approve':   # clear the landmark review flag of windows a human has looked at
+        for k in a.win:
+            w = tuple(map(int, k.split('_'))); st = wstate(w)
+            if st.pop('review', None): st['approved'] = round(time.time()); wsave(w, st); print('approved', k)
     elif a.cmd == 'status':
-        sts = [json.loads(f.read_text()) for f in (CITY / 'win').glob('*.json')] if (CITY / 'win').exists() else []
+        fs = sorted((CITY / 'win').glob('*.json')) if (CITY / 'win').exists() else []
+        sts = [json.loads(f.read_text()) for f in fs]
         from collections import Counter
         print(dict(Counter(s['state'] for s in sts)), 'attempts', sum(len(s['attempts']) for s in sts))
+        rv = [f.stem for f, s in zip(fs, sts) if s.get('review')]
+        if rv: print('needs a human look (landmark windows; publish only after approval):', ' '.join(rv))
+        if (CITY / 'edge_tiles.json').exists() and json.loads((CITY / 'edge_tiles.json').read_text()): print('ring-edge tiles (reassemble when the neighbour ring is done, do not publish yet):', (CITY / 'edge_tiles.json').read_text().strip())
         runs = [json.loads(l) for l in (CITY / 'runs.jsonl').read_text().splitlines()] if (CITY / 'runs.jsonl').exists() else []
         at = [r for r in runs if not r.get('summary')]
         if at:

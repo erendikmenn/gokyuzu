@@ -560,3 +560,28 @@ Kullanıcı kararı: G2 yalnız Codex seri yolundan üretilir; 2–3 paralel iş
 - Motor: `city.json` ile L8 karolarını yüklemek; L7 ve L6 üst karoları G2'den küçültmek, yoksa L7→L8 geçişinde
   renk sıçrar. Telefona birleştirilmiş L7 karo; L8 karolarına bayt bütçesi ve LRU.
 - Stil kayması: her ~100 çağrıda 3 kontrol penceresini yeniden üretip Lab istatistiği ve ayrıntıyı kıyaslamak.
+
+### Pilot sonucu (60 pencere, 20 karo; 2026-12-07)
+
+- **Sonuç:** 58 pencere `done`, 2 pencere `draft` (deniz), park ya da başarısız yok. 63 denemenin 58'i geçti, 5'i
+  kapıdan döndü (%8); hepsi yeniden denemede geçti.
+  - Ret nedenleri: 3 kez çatı (0,47–0,52, park ve kıyı pencerelerinde), 1 kez yol (0,848), 1 kez uydurma çatı (0,044).
+- **Hız:** 0,46 sa duvar saati; iş sayısı 3 → 6, hata %0, hiç 429 ya da limit gelmedi.
+  - Ortalama 94 s/çağrı; ~125 pencere/sa.
+  - Karo başına pencere ~3 → halka içinde ~40 karo/sa (6 işte).
+  - Birleştirme 20 karoda 82 s CPU.
+- **Dikiş:** karo sınırında ortalama piksel adımı 14,3, karo içinde 13,7 (24 sınır); gözle bakıldığında da sınır
+  görünmüyor.
+- **Fable değerlendirmesi:** koşullu geçti. Yol ağı, park patikaları, kıyı ve iskele taslağa oturuyor.
+  - Risk 1: anıtların jenerik çatıya dönmesi. A grubu anıt maskesi G2'de nötr taş zemin olarak kalıyor; 3B kit
+    bunun üstüne oturur. Ancak maske dışındaki büyük kurum yapıları (ör. kampüs) düz beton çatı olarak çiziliyor.
+  - Risk 2: çatı kapısı park ve kıyıda gürültülü. Gri ya da düz yapı uydurmasını ölçen bir kapı yok.
+  - Risk 3: G2 komşusu olmayan dış kenarlarda 128 px bulanık geçiş bandı kalıyor.
+- **Sonraki değişiklikler:**
+  - Çatı kapısı yalnız bina oranı ≥ %10 olan pencerelerde uygulanıyor; pilotta bu oranın altında tek pencere var.
+  - Anıt maskesi karanın %1'inden fazlasını kaplayan pencereler `review: landmark` alır (`approve --win` ile temizlenir). Yayından önce göz
+    onayı gerekir; pilotta 6 pencere.
+  - Halka kenarındaki karolar `edge_tiles.json`'a yazılır. Komşu halka bitince yeniden birleştirilir; o zamana kadar
+    yayınlanmaz.
+  - Denenip bırakılan: açık zeminde açık renkli ve düşük doygunluklu leke ölçümü. Uydurma yapı yerine rıhtım ve
+    meydan döşemesini yakaladı. Gri uydurma için şimdilik örnekleme ile göz kontrolü yapılır.
