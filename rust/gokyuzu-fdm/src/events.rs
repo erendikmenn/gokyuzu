@@ -19,7 +19,24 @@ pub enum Ev {
     Failure = 12,     // code = kind, a0 on, payload per kind (see failures.rs)
     Nav = 13,         // code = nav event type, a0 = on (athr)
     Afcs = 14,        // helicopter AFCS (SAS/FPS) switched: a0 = on
+    Assist = 15,      // assisted flight UI message: code = AssistEv, payload per type (see AssistEv)
 }
+
+/// `'assist'` event types (`e.type`). Payload (a0..a2, NaN = field absent):
+///   NoRunway: a0 why (0 'ground', 1 'none'); Approach: a0 runway end id (NaN: '' / off), a1 via (0 'button', 1 'gear',
+///   2 'lever'), a2 off (1 = `{ off: true }`); Gear: a0 down; Flaps: a0 detent index of the label; Speedbrake: a0 on;
+///   Landed: a0 runway end id (NaN: ''); the others carry nothing.
+#[repr(u16)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AssistEv {
+    Power = 0, Overspeed, PullUp, Gear, Flaps, Speedbrake, AtOff, Approach, NoRunway, GoAround, Landed, Hover, Rotate,
+    TakeoffPower, Water, Obstacle, Forward,
+}
+
+pub const ASSIST_EV_NAMES: &[&str] = &[
+    "power", "overspeed", "pullUp", "gear", "flaps", "speedbrake", "atOff", "approach", "noRunway", "goAround", "landed",
+    "hover", "rotate", "takeoffPower", "water", "obstacle", "forward",
+];
 
 /// Warning keys (`warnings.*` and the warning-event `type`s).
 #[repr(u16)]

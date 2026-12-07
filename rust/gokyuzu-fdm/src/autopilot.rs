@@ -18,6 +18,8 @@ pub struct RunwayEnd {
     pub id: u32,
     pub x: f64, pub z: f64, pub course: f64, pub dx: f64, pub dz: f64, pub elevation: f64, pub length: f64, pub width: f64,
     pub aim_x: f64, pub aim_z: f64, pub landing: bool, pub px: f64, pub pz: f64, pub displaced: f64,
+    /// one of assist.js BACKUP_RUNWAYS (by name: never an assisted approach target)
+    pub backup: bool,
 }
 
 /// `runwayEnds(runways)` from the JSON data (airports → runways → ends). Also returns the names (for tests / tools).
@@ -40,9 +42,11 @@ pub fn runway_ends_from_json(runways: &Json) -> (Vec<RunwayEnd>, Vec<alloc::stri
                 list.push(RunwayEnd {
                     id: list.len() as u32, x, z, course: crs, dx, dz, elevation,
                     length: m::hypot2(o.f_or("x", f64::NAN) - ex, o.f_or("z", f64::NAN) - ez), width: r.f_or("width", 45.0),
-                    aim_x: x + dx * AIM_DIST, aim_z: z + dz * AIM_DIST, landing, px: ex, pz: ez, displaced: disp,
+                    aim_x: x + dx * AIM_DIST, aim_z: z + dz * AIM_DIST, landing, px: ex, pz: ez, displaced: disp, backup: false,
                 });
-                names.push(alloc::format!("{} {}", apt.s("icao").unwrap_or("undefined"), e.s("ident").unwrap_or("undefined")));
+                let name = alloc::format!("{} {}", apt.s("icao").unwrap_or("undefined"), e.s("ident").unwrap_or("undefined"));
+                list.last_mut().unwrap().backup = crate::assist::BACKUP_RUNWAYS.contains(&name.as_str());
+                names.push(name);
             }
         }
     }
@@ -93,7 +97,7 @@ pub type ApMode = u16;
 
 #[repr(u16)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ApReason { None = 0, Pilot, Limit, Ground, Stick, Touchdown, Rollout, Failure, Ditch }
+pub enum ApReason { None = 0, Pilot, Limit, Ground, Stick, Touchdown, Rollout, Failure, Ditch, Assist }
 
 /// `m.autopilot` (public).
 #[derive(Clone, Copy, Debug, Default)]
@@ -216,7 +220,8 @@ impl FixedWing {
         out.active = self.autopilot.on;
         out.n_cmd = None; out.p_cmd = None; out.power = None; out.pedal = None; out.ground_pitch = None;
         if !self.autopilot.on {
-            // assisted flight (assist.js) is not ported yet: m.assist is null
+            // assisted flight (src/flight/assist.js)
+            if self.assist.as_ref().is_some_and(|a| a.on) { self.assist_law(h, inp); }
             return;
         }
         let ad = self.ad;

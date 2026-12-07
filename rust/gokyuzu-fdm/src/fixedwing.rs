@@ -226,6 +226,8 @@ pub struct FixedWing {
     pub stuck: bool, pub phi_ge: f64, pub ge_lift: f64, pub aero_st: AeroSt, pub float_y: f64, pub zfw: f64,
     // module scratch of fixedwing.js that crosses function boundaries
     pub vb: Vec3, pub fw: Vec3, pub tw: Vec3, pub fwd: Vec3, pub right: Vec3, pub up: Vec3, pub omega_w: Vec3,
+    /// assisted flight layer (src/flight/assist.js), created by set_assist(true); None = JS null
+    pub assist: Option<crate::assist::FwAssist>,
 }
 
 fn guess_kind(name: &str) -> WheelKind {
@@ -287,7 +289,7 @@ impl FixedWing {
             wheels: Vec::new(), s0: 0.0, bump: 0.0, z_main: 0.0, y_ground: 0.0, gear_height: 0.0, structure: Vec::new(),
             tail_strike_deg: 15.0, reach: 0.0, hit_spheres: [HitSphere { r: Vec3::ZERO, rad: 0.0 }; 5], hit_radius: 0.0,
             fcs: FcsState::default(), fs: Default::default(), aps: Default::default(), ap: ApState::default(), failures: FailureManager::new(seed), fl: FwFailState::default(),
-            visual: Visual::default(), time: 0.0, events: Events::default(),
+            visual: Visual::default(), time: 0.0, events: Events::default(), assist: None,
             air_time: 0.0, no_contact_time: 0.0, ground_time: 0.0, fast_roll: false, takeoff_armed: true, liftoff: None,
             contact: true, g_smooth: 1.0, load_acc: 0.0, load_n: 0.0, agl_cg: 0.0, tail_was: false, hit_timer: 0.0,
             warn_timer: 0.0, runway_timer: 0.0, on_runway: true, lever_ref: None, lever_target: 0.0, lever_latched: false,
@@ -506,6 +508,8 @@ impl FixedWing {
         self.update_readouts(w, 1.0);
         self.pending_throttle = Some(self.lever_target);
         self.lever_latched = airborne; self.lever_ref = None;
+        // (an attached route is flown again from the new position: route following is not ported)
+        self.assist_reset();
     }
 
     pub(crate) fn reset_ground(&mut self, start: &Start, w: W, heading: f64, opts: &ResetOpts) {
@@ -722,8 +726,9 @@ impl FixedWing {
         let w = &mut world;
         if self.crashed { return; }
         if self.ditched { self.float_step(dt, w); return; }
-        let inp = *input;
         let dtc = clamp(if is_finite(dt) { dt } else { 0.0 }, 0.0, MAX_FRAME_DT);
+        // assisted flight: the input filter (src/flight/assist.js)
+        let inp = if self.assist.as_ref().is_some_and(|a| a.on) { self.assist_input(dtc, input, w) } else { *input };
         self.acc += dtc;
         self.load_acc = 0.0; self.load_n = 0.0;
         self.frame_input(&inp);

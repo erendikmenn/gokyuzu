@@ -84,5 +84,6 @@ pub fn rust_event_key(e: &Event) -> String {
         Ev::Failure => format!("failure/{}/{}", KINDS[e.code as usize], on(e.a[0])),
         Ev::Nav => "nav/".into(),
         Ev::Afcs => format!("afcs//{}", on(e.a[0])),
+        Ev::Assist => "assist".into(),
     }
 }

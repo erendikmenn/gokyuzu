@@ -4,7 +4,7 @@
 //! Body axes (three.js): nose -Z, up +Y, right +X. p = -omega.z (roll right), q = omega.x, r = -omega.y.
 //!
 //! Not ported yet (kept off): route following (`setRoute` / `_updateNav` / LNAV: `afcs.nav` stays None, `engageNav`
-//! returns false like the JS without a route) and assisted flight (`setAssist`, src/flight/assist.js).
+//! returns false like the JS without a route). Assisted flight (`set_assist`, src/flight/assist.js) is in assist.rs.
 use crate::events::{b, Ev, Events, Warn};
 use crate::failures::{FailCause, FailureManager};
 use crate::fixedwing::CrashKind;
@@ -340,6 +340,8 @@ pub struct HelicopterModel {
     // module scratch of helicopter.js that crosses function boundaries
     q_inv: Quat, vb: Vec3, fw: Vec3, tw: Vec3, ffric: Vec3, tfric: Vec3, fwd: Vec3, up: Vec3, n: Vec3, pw: Vec3, rw: Vec3,
     vc: Vec3, wf: Vec3, wl: Vec3, omega_w: Vec3, e1: Vec3, e2: Vec3, v1: Vec3, v2: Vec3, v3_: Vec3, hub_w: Vec3, coef: ClCd,
+    /// assisted flight layer (src/flight/assist.js), created by set_assist(true); None = JS null
+    pub assist: Option<crate::assist::HeliAssist>,
 }
 
 struct C { main: bool, p: Vec3 }
@@ -385,7 +387,7 @@ impl HelicopterModel {
         let om0 = p.om0;
         let z = Vec3::ZERO;
         let mut md = HelicopterModel {
-            sp, events: Events::default(),
+            sp, events: Events::default(), assist: None,
             position: z, quaternion: Quat::IDENTITY, velocity: z, omega: z,
             airspeed: 0.0, ias: 0.0, mach: 0.0, altitude: 0.0, agl: 0.0, heading: 0.0, pitch: 0.0, roll: 0.0, vertical_speed: 0.0,
             g_force: 1.0, aoa: 0.0, sideslip: 0.0, throttle: 0.0, on_ground: true, stalled: false, crashed: false,
@@ -1011,7 +1013,8 @@ impl HelicopterModel {
         self.power = need; self.torque = need / pp.pxmsn;
         self.prev_pos = self.pos; self.prev_quat = self.quat;
         self.update_readouts(w, 1.0, 0.0);
-        // TODO(route port): `if (this.route) { route.restart(...); lnav.reset(); _updateNav(0) }`; `assist.reset()`.
+        // TODO(route port): `if (this.route) { route.restart(...); lnav.reset(); _updateNav(0) }`.
+        self.assist_reset();
     }
 
     pub(crate) fn init_env_at(&mut self, w: W) {
@@ -1102,10 +1105,14 @@ impl HelicopterModel {
         let dtz = or(dt, 0.0);
         self.acc += clamp(dtz, 0.0, MAX_FRAME_DT);
         self.load_acc = 0.0; self.load_n = 0.0;
-        self.handle_lever(input);
+        // assisted flight: the input filter (may move the lever in `input`; Some = the model flies the layer's output)
+        let assisted = if self.assist.as_ref().is_some_and(|a| a.on) { self.assist_input(clamp(dtz, 0.0, MAX_FRAME_DT), input, w) } else { None };
+        let mut inp_o = assisted.unwrap_or_default();
+        let use_o = assisted.is_some();
+        self.handle_lever(if use_o { &inp_o } else { &*input });
         // TODO(route port): this._updateNav(dt)
         let ap_was_on = self.afcs.ap.on;
-        let inp = *input;
+        let inp = if use_o { inp_o } else { *input };
         while self.acc >= H {
             self.prev_pos = self.pos; self.prev_quat = self.quat;
             self.substep(H, &inp, w);
@@ -1121,7 +1128,12 @@ impl HelicopterModel {
             let g = self.load_acc / self.load_n;
             self.g_smooth += (g - self.g_smooth) * clamp(dt / 0.12, 0.0, 1.0);
         }
-        self.backdrive_lever(input);
+        if use_o {
+            // the JS back-drives the layer's own `out` object (the input the model flew), then copies the lever back
+            self.backdrive_lever(&mut inp_o);
+            if let Some(a) = self.assist.as_mut() { a.out.throttle = inp_o.throttle; }
+            input.throttle = inp_o.throttle;   // assisted flight: the lever the model flew (and back-drove)
+        } else { self.backdrive_lever(input); }
         if !self.crashed { self.fail_frame(dt); self.failures_frame(dt); }
         let alpha = if self.crashed { 1.0 } else { self.acc / H };
         self.update_readouts(w, alpha, dt);

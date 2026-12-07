@@ -26,3 +26,4 @@ pub mod heli_aero;
 pub mod heli_afcs;
 pub mod helicopter;
 pub mod heli_failures;
+pub mod assist;
