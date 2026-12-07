@@ -10,7 +10,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-gokyuzu-fdm = { path = "../gokyuzu-fdm" }
+gokyuzu-fdm = { path = "../gokyuzu-fdm", features = ["std"] }
 
 [features]
 # import the browser's Math.* (see gokyuzu-fdm's `host-math`)

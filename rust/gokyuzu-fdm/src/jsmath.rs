@@ -353,11 +353,13 @@ pub fn sqrt(x: f64) -> f64 {
             _mm_cvtsd_f64(_mm_sqrt_pd(_mm_set_sd(x)))
         }
     }
-    #[cfg(target_arch = "wasm32")]
+    // wasm32: `f64.sqrt` (IEEE correctly rounded); core has no stable sqrt, so it comes through std
+    #[cfg(all(target_arch = "wasm32", feature = "std"))]
     {
-        core::arch::wasm32::f64_sqrt(x)
+        extern crate std;
+        std::primitive::f64::sqrt(x)
     }
-    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64", target_arch = "wasm32")))]
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64", all(target_arch = "wasm32", feature = "std"))))]
     {
         sqrt_soft(x)
     }

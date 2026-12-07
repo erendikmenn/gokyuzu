@@ -13,5 +13,7 @@ v8-arm64-fma = []
 # wasm32 only: every transcendental in `jsmath` (sin ... tanh, pow) is imported from the embedding JS (import module
 # `gokyuzu_math`, names `gk_*`), so the WASM core computes with the browser's own Math.*. Mutually exclusive with the above.
 host-math = []
+# links std (wasm32: the `f64.sqrt` instruction; core has no stable sqrt). Off = no_std (sqrt_soft on wasm32).
+std = []
 
 [dependencies]

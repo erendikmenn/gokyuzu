@@ -1,2 +1,359 @@
-//! WASM binding of gokyuzu-fdm (raw exports, see docs/arch/rust-core.md). Native builds are std (tests only).
-#![cfg_attr(target_arch = "wasm32", no_std)]
+//! WASM binding of gokyuzu-fdm: raw `extern "C"` exports over linear memory (no wasm-bindgen), see
+//! docs/arch/rust-core.md. One handle = one boxed model. Per step nothing is allocated: inputs are arguments, the
+//! state and event blocks are preallocated `f64` arrays inside the handle that JS reads through a Float64Array view.
+//!
+//! The JS side (rust/gokyuzu-wasm/js/fdm-wasm.mjs) provides two import modules:
+//!   * `gokyuzu_math` (feature `host-math`): the browser's Math.* (see gokyuzu-fdm jsmath.rs),
+//!   * `gokyuzu_world`: the world queries (getGroundHeight, isWater, isOnRunway, hitTest, getObstacleSpan,
+//!     getObstacleHeight) of the world currently bound by `gk_fw_step` / `gk_fw_reset` (JS keeps one current world).
+//! wasm32 builds use std (dlmalloc + panic=abort); native builds exist for tests only (no world imports: world = none).
+use gokyuzu_fdm::autopilot::{runway_ends_from_json, RunwayEnd};
+use gokyuzu_fdm::events::EVENT_CAP;
+use gokyuzu_fdm::failures::{FailCause, FailInput, Kind, KINDS};
+use gokyuzu_fdm::fixedwing::{Action, FixedWing, Input, ResetOpts, Start};
+use gokyuzu_fdm::json::{self, Json};
+#[cfg(target_arch = "wasm32")]
+use gokyuzu_fdm::world::Span;
+use gokyuzu_fdm::world::{World, WorldCaps};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// memory helpers for JS (spec / runway JSON and strings are copied in once, outside the step loop)
+
+#[no_mangle]
+pub extern "C" fn gk_alloc(n: usize) -> *mut u8 {
+    let mut v: Vec<u8> = Vec::with_capacity(n.max(1));
+    let p = v.as_mut_ptr();
+    core::mem::forget(v);
+    p
+}
+
+/// # Safety
+/// `p` must come from `gk_alloc(n)` with the same `n`.
+#[no_mangle]
+pub unsafe extern "C" fn gk_free(p: *mut u8, n: usize) { drop(Vec::from_raw_parts(p, 0, n.max(1))); }
+
+unsafe fn str_arg<'a>(p: *const u8, n: usize) -> Option<&'a str> {
+    if p.is_null() || n == 0 { return None; }
+    core::str::from_utf8(core::slice::from_raw_parts(p, n)).ok()
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// world: imports on wasm32
+
+#[cfg(target_arch = "wasm32")]
+mod host {
+    #[link(wasm_import_module = "gokyuzu_world")]
+    extern "C" {
+        pub fn gk_ground(x: f64, z: f64) -> f64;
+        pub fn gk_water(x: f64, z: f64) -> i32;
+        pub fn gk_on_runway(x: f64, z: f64) -> i32;
+        /// hit handle ≥ 0 (host maps it to the obstacle), -1 = none
+        pub fn gk_hit(x: f64, y: f64, z: f64, r: f64) -> i32;
+        /// 1 = span written to the handle's scratch (bottom, top), 0 = none
+        pub fn gk_span(x: f64, z: f64) -> i32;
+        pub fn gk_obstacle_height(x: f64, z: f64) -> f64;
+    }
+}
+
+/// Capability bits (`gk_fw_set_world`): which world methods the JS world has.
+pub const CAP_GROUND: u32 = 1;
+pub const CAP_WATER: u32 = 2;
+pub const CAP_ON_RUNWAY: u32 = 4;
+pub const CAP_HIT_TEST: u32 = 8;
+pub const CAP_OBSTACLE_SPAN: u32 = 16;
+pub const CAP_OBSTACLE_HEIGHT: u32 = 32;
+pub const CAP_RUNWAYS: u32 = 64;
+
+pub struct HostWorld {
+    pub caps: WorldCaps,
+    pub present: bool,
+    pub ends: Vec<RunwayEnd>,
+    /// span written by the host: [bottom, top]
+    pub span: [f64; 2],
+}
+
+#[allow(unused_variables)]
+impl World for HostWorld {
+    fn caps(&self) -> WorldCaps { self.caps }
+    #[cfg(target_arch = "wasm32")]
+    fn ground_height(&mut self, x: f64, z: f64) -> f64 { unsafe { host::gk_ground(x, z) } }
+    #[cfg(target_arch = "wasm32")]
+    fn is_water(&mut self, x: f64, z: f64) -> bool { unsafe { host::gk_water(x, z) != 0 } }
+    #[cfg(target_arch = "wasm32")]
+    fn is_on_runway(&mut self, x: f64, z: f64) -> bool { unsafe { host::gk_on_runway(x, z) != 0 } }
+    #[cfg(target_arch = "wasm32")]
+    fn hit_test(&mut self, x: f64, y: f64, z: f64, r: f64) -> Option<u32> {
+        let h = unsafe { host::gk_hit(x, y, z, r) };
+        if h < 0 { None } else { Some(h as u32) }
+    }
+    #[cfg(target_arch = "wasm32")]
+    fn obstacle_span(&mut self, x: f64, z: f64) -> Option<Span> {
+        if unsafe { host::gk_span(x, z) } == 0 { return None; }
+        Some(Span { bottom: self.span[0], top: self.span[1] })
+    }
+    #[cfg(target_arch = "wasm32")]
+    fn obstacle_height(&mut self, x: f64, z: f64) -> f64 { unsafe { host::gk_obstacle_height(x, z) } }
+    fn runway_ends(&self) -> &[RunwayEnd] { &self.ends }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// fixed wing
+
+/// State block layout (f64 slots), refreshed by `gk_fw_step` / `gk_fw_reset` / `gk_fw_command` / `gk_fw_inject`.
+/// Keep in sync with FW_STATE in js/fdm-wasm.mjs.
+pub mod fw_slot {
+    pub const POS: usize = 0;          // position x, y, z (rendered = interpolated)
+    pub const QUAT: usize = 3;         // quaternion x, y, z, w (rendered)
+    pub const VEL: usize = 7;          // velocity x, y, z
+    pub const OMEGA: usize = 10;       // angular velocity x, y, z
+    pub const AIRSPEED: usize = 13;
+    pub const IAS: usize = 14;
+    pub const MACH: usize = 15;
+    pub const ALTITUDE: usize = 16;
+    pub const AGL: usize = 17;
+    pub const HEADING: usize = 18;
+    pub const PITCH: usize = 19;
+    pub const ROLL: usize = 20;
+    pub const VS: usize = 21;
+    pub const G: usize = 22;
+    pub const AOA: usize = 23;
+    pub const SIDESLIP: usize = 24;
+    pub const THROTTLE: usize = 25;
+    pub const GROUND_SPEED: usize = 26;
+    pub const BUFFET: usize = 27;
+    pub const FLAGS: usize = 28;       // bits: 1 onGround, 2 stalled, 4 crashed, 8 gearHandleDown, 16 parkingBrake, 32 ap.on, 64 athr, 128 lnav
+    pub const CRASH_REASON: usize = 29;
+    pub const CRASH_CAUSE: usize = 30;
+    pub const CRASH_HIT: usize = 31;   // NaN = none
+    pub const AILERON: usize = 32;
+    pub const ELEVATOR: usize = 33;
+    pub const RUDDER: usize = 34;
+    pub const TRIM: usize = 35;
+    pub const GEAR: usize = 36;
+    pub const FLAPS: usize = 37;
+    pub const FLAPS_INDEX: usize = 38;
+    pub const FLAPS_LABEL: usize = 39;
+    pub const SLATS: usize = 40;
+    pub const SPOILERS: usize = 41;
+    pub const SPEEDBRAKE: usize = 42;
+    pub const REVERSER: usize = 43;
+    pub const BRAKES: usize = 44;
+    pub const FUEL: usize = 45;
+    pub const MASS: usize = 46;
+    pub const WARNINGS: usize = 47;    // bit i = events::Warn i
+    pub const AP_ALTITUDE: usize = 48;
+    pub const AP_HEADING: usize = 49;
+    pub const AP_SPEED: usize = 50;
+    pub const AP_MODE: usize = 51;     // autopilot.rs mode code
+    pub const CANOPY: usize = 52;
+    pub const TVC_PITCH: usize = 53;
+    pub const ENG_COUNT: usize = 54;
+    pub const ENG: usize = 55;         // per engine (max 4): n1, thrust
+    pub const LEN: usize = ENG + 8;
+}
+
+pub struct FwHandle {
+    pub model: FixedWing,
+    pub world: HostWorld,
+    pub state: [f64; fw_slot::LEN],
+    /// events of the last call: [type, code, a0..a5] × count
+    pub events: [f64; EVENT_CAP * 8],
+    pub n_events: usize,
+}
+
+impl FwHandle {
+    fn publish(&mut self) {
+        use fw_slot::*;
+        let f = &self.model;
+        let s = &mut self.state;
+        s[POS] = f.position.x; s[POS + 1] = f.position.y; s[POS + 2] = f.position.z;
+        s[QUAT] = f.quaternion.x; s[QUAT + 1] = f.quaternion.y; s[QUAT + 2] = f.quaternion.z; s[QUAT + 3] = f.quaternion.w;
+        s[VEL] = f.velocity.x; s[VEL + 1] = f.velocity.y; s[VEL + 2] = f.velocity.z;
+        s[OMEGA] = f.omega.x; s[OMEGA + 1] = f.omega.y; s[OMEGA + 2] = f.omega.z;
+        s[AIRSPEED] = f.airspeed; s[IAS] = f.ias; s[MACH] = f.mach; s[ALTITUDE] = f.altitude; s[AGL] = f.agl;
+        s[HEADING] = f.heading; s[PITCH] = f.pitch; s[ROLL] = f.roll; s[VS] = f.vertical_speed; s[G] = f.g_force;
+        s[AOA] = f.aoa; s[SIDESLIP] = f.sideslip; s[THROTTLE] = f.throttle; s[GROUND_SPEED] = f.ground_speed; s[BUFFET] = f.buffet;
+        let ap = &f.autopilot;
+        let bits = [f.on_ground, f.stalled, f.crashed, f.gear_handle_down, f.parking_brake, ap.on, ap.athr, ap.lnav];
+        s[FLAGS] = bits.iter().enumerate().fold(0.0, |acc, (i, &b)| if b { acc + (1u32 << i) as f64 } else { acc });
+        s[CRASH_REASON] = f.crash_reason as u8 as f64;
+        s[CRASH_CAUSE] = f.crash_cause as u8 as f64;
+        s[CRASH_HIT] = f.crash_hit.map_or(f64::NAN, |h| h as f64);
+        s[AILERON] = f.aileron; s[ELEVATOR] = f.elevator; s[RUDDER] = f.rudder; s[TRIM] = f.trim;
+        s[GEAR] = f.gear; s[FLAPS] = f.flaps; s[FLAPS_INDEX] = f.flaps_index; s[FLAPS_LABEL] = f.flaps_label as f64;
+        s[SLATS] = f.slats; s[SPOILERS] = f.spoilers; s[SPEEDBRAKE] = f.speedbrake; s[REVERSER] = f.reverser;
+        s[BRAKES] = f.brakes; s[FUEL] = f.fuel; s[MASS] = f.mass;
+        s[WARNINGS] = f.warnings.iter().enumerate().fold(0.0, |acc, (i, &b)| if b { acc + (1u32 << i) as f64 } else { acc });
+        s[AP_ALTITUDE] = ap.altitude; s[AP_HEADING] = ap.heading; s[AP_SPEED] = ap.speed; s[AP_MODE] = ap.mode as f64;
+        s[CANOPY] = f.canopy; s[TVC_PITCH] = f.tvc_pitch;
+        let e = &f.pp.engines;
+        let n = e.len().min(4);
+        s[ENG_COUNT] = n as f64;
+        for i in 0..n { s[ENG + 2 * i] = e[i].n1; s[ENG + 2 * i + 1] = e[i].thrust; }
+        // events
+        let ev = f.events.as_slice();
+        self.n_events = ev.len();
+        for (i, e) in ev.iter().enumerate() {
+            let o = &mut self.events[i * 8..i * 8 + 8];
+            o[0] = e.ev as u8 as f64;
+            o[1] = e.code as f64;
+            o[2..8].copy_from_slice(&e.a);
+        }
+    }
+}
+
+unsafe fn fw<'a>(h: *mut FwHandle) -> &'a mut FwHandle { &mut *h }
+
+/// Create a fixed-wing model from its spec JSON (UTF-8 at `p`, `n` bytes) and the random-failure RNG seed
+/// (JS: `(Date.now() ^ 0x9e3779b9) >>> 0`). Returns null when the JSON is invalid.
+/// # Safety
+/// `p`/`n` must describe readable memory.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_new(p: *const u8, n: usize, seed: u32) -> *mut FwHandle {
+    let spec = match str_arg(p, n).and_then(|s| json::parse(s).ok()) { Some(j) => j, None => return core::ptr::null_mut() };
+    let model = FixedWing::with_seed(spec, &Json::Null, seed);
+    let h = Box::new(FwHandle {
+        model,
+        world: HostWorld { caps: WorldCaps::default(), present: false, ends: Vec::new(), span: [0.0; 2] },
+        state: [0.0; fw_slot::LEN],
+        events: [0.0; EVENT_CAP * 8],
+        n_events: 0,
+    });
+    let raw = Box::into_raw(h);
+    fw(raw).publish();
+    raw
+}
+
+/// # Safety
+/// `h` from `gk_fw_new`, not used afterwards.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_free(h: *mut FwHandle) { if !h.is_null() { drop(Box::from_raw(h)); } }
+
+/// Bind the world's capabilities (CAP_* bits; 0 with `present` = 0 → JS `world == null`) and its runways JSON
+/// (`world.runways`, may be empty). Call again when the world changes (not per step).
+/// # Safety
+/// Valid handle; `p`/`n` readable or null/0.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_set_world(h: *mut FwHandle, present: i32, caps: u32, p: *const u8, n: usize) {
+    let w = &mut fw(h).world;
+    w.present = present != 0;
+    w.caps = WorldCaps {
+        ground: caps & CAP_GROUND != 0, water: caps & CAP_WATER != 0, on_runway: caps & CAP_ON_RUNWAY != 0,
+        hit_test: caps & CAP_HIT_TEST != 0, obstacle_span: caps & CAP_OBSTACLE_SPAN != 0,
+        obstacle_height: caps & CAP_OBSTACLE_HEIGHT != 0, runways: caps & CAP_RUNWAYS != 0,
+    };
+    w.ends = match str_arg(p, n).and_then(|s| json::parse(s).ok()) { Some(j) => runway_ends_from_json(&j).0, None => Vec::new() };
+}
+
+/// Pointer to the world span scratch [bottom, top] the host writes in `gk_span`.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_span_ptr(h: *mut FwHandle) -> *mut f64 { fw(h).world.span.as_mut_ptr() }
+
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_state_ptr(h: *mut FwHandle) -> *const f64 { fw(h).state.as_ptr() }
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_events_ptr(h: *mut FwHandle) -> *const f64 { fw(h).events.as_ptr() }
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_events_len(h: *mut FwHandle) -> usize { fw(h).n_events }
+
+fn opt(x: f64) -> Option<f64> { if x.is_nan() { None } else { Some(x) } }
+fn opt_b(x: f64) -> Option<bool> { if x.is_nan() { None } else { Some(x != 0.0) } }
+
+/// reset(start, opts). NaN = absent for every optional value; booleans as 0/1.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_reset(
+    h: *mut FwHandle, x: f64, z: f64, heading: f64, altitude: f64, speed: f64,
+    mass: f64, fuel: f64, flap_index: f64, gear_down: f64, throttle: f64, vertical_speed: f64, approach: f64, bank: f64,
+    parking_brake: f64,
+) {
+    let hd = fw(h);
+    hd.model.events.clear();
+    let start = Start { x, z, heading: opt(heading), altitude: opt(altitude), speed: opt(speed) };
+    let opts = ResetOpts {
+        mass: opt(mass), fuel: opt(fuel), flap_index: opt(flap_index), gear_down: opt_b(gear_down), throttle: opt(throttle),
+        vertical_speed: opt(vertical_speed), approach: opt_b(approach), bank: opt(bank), parking_brake: opt_b(parking_brake),
+    };
+    let present = hd.world.present;
+    let w: Option<&mut dyn World> = if present { Some(&mut hd.world) } else { None };
+    hd.model.reset(&start, w, &opts);
+    hd.publish();
+}
+
+/// One frame (the model sub-steps at 240 Hz internally). Events of this call: `gk_fw_events_*`.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_step(h: *mut FwHandle, dt: f64, pitch: f64, roll: f64, yaw: f64, throttle: f64, brake: f64) {
+    let hd = fw(h);
+    hd.model.events.clear();
+    let input = Input { pitch, roll, yaw, throttle, brake };
+    let present = hd.world.present;
+    let w: Option<&mut dyn World> = if present { Some(&mut hd.world) } else { None };
+    hd.model.step(dt, &input, w);
+    hd.publish();
+}
+
+/// handleAction(action) for fixedwing::Action codes; returns the model's result code.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_command(h: *mut FwHandle, action: u32) -> i32 {
+    const A: [Action; 14] = [Action::Emergency, Action::FireHandle, Action::EngineRestart, Action::ApuStart, Action::GearAlternate,
+        Action::Gear, Action::FlapsDown, Action::FlapsUp, Action::Speedbrake, Action::Reverser, Action::Canopy, Action::Lights,
+        Action::Autopilot, Action::Nav];
+    let hd = fw(h);
+    hd.model.events.clear();
+    let r = match A.get(action as usize) { Some(&a) => hd.model.command(a) as i32, None => -128 };
+    hd.publish();
+    r
+}
+
+/// failures.inject(kind, o). Numbers NaN = absent; `cause` = FailCause code (0 = absent); strings as ptr/len (0 = absent).
+/// Returns 1 when injected.
+/// # Safety
+/// Valid handle; string args readable or null/0.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_inject(
+    h: *mut FwHandle, kind: u32, index: f64, restartable: f64, cause: u32, delay: f64, alternate: f64, random: i32,
+    systems_p: *const u8, systems_n: usize, which_p: *const u8, which_n: usize, mode_p: *const u8, mode_n: usize,
+) -> i32 {
+    let k: Kind = match KINDS.get(kind as usize) { Some(&k) => k, None => return 0 };
+    const C: [FailCause; 6] = [FailCause::None, FailCause::Failure, FailCause::Flameout, FailCause::Fire, FailCause::Shutdown, FailCause::Other];
+    let input = FailInput {
+        index: opt(index).filter(|x| x.fract() == 0.0 && x.is_finite()),
+        restartable: opt_b(restartable),
+        cause: match C.get(cause as usize) { Some(FailCause::None) | None => None, Some(&c) => Some(c) },
+        delay: opt(delay),
+        systems: str_arg(systems_p, systems_n),
+        which: str_arg(which_p, which_n),
+        alternate: opt_b(alternate),
+        mode: str_arg(mode_p, mode_n),
+        random: random != 0,
+    };
+    let hd = fw(h);
+    hd.model.events.clear();
+    let r = hd.model.failures_inject(k, &input) as i32;
+    hd.publish();
+    r
+}
+
+/// failures.clear(kind) (kind ≥ 6 → all).
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_clear(h: *mut FwHandle, kind: u32) {
+    let hd = fw(h);
+    hd.model.events.clear();
+    hd.model.failures_clear(KINDS.get(kind as usize).copied());
+    hd.publish();
+}

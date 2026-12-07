@@ -4,7 +4,7 @@
 //! results are the same natively and in WASM. Two opt-in features trade that for bit-exactness with a particular JS
 //! engine: `v8-arm64-fma` (native test harness; calls the host C `pow` like V8) and `host-math` (WASM; imports the
 //! browser's own `Math.*`).
-#![no_std]
+#![cfg_attr(not(feature = "std"), no_std)]
 extern crate alloc;
 
 pub mod jsmath;
