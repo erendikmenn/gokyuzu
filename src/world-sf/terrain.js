@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState } from './terrain-material.js';
 import { createHorizonRing } from './terrain-horizon.js';
+import { MAPEXP, mapExpOn, setupTerrainExp } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
 import { assetData, assetImage, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { queryNumber } from '../core/url-params.js';
@@ -202,6 +203,9 @@ export async function createTerrain(ctx) {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const detailTex = flat(128, 128, 128);
   const shared = createTerrainShared({ depthTex, waveTex, detailTex, rootMinX: RX, rootMinZ: RZ });
+  // ?mapexp= comparison prototype (İstanbul only, off by default): overlay uniforms before any tile material compiles
+  terrainMaterialState.exp = mapExpOn(ctx.map) ? MAPEXP : 0;
+  if (terrainMaterialState.exp) setupTerrainExp(shared, BASE);
   waterP.then((bmp) => {
     if (bmp && !disposed) {
       const t = new THREE.Texture(bmp);

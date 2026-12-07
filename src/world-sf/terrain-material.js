@@ -5,6 +5,7 @@
 //     environment), subsurface color from real bathymetry (assets/sf/terrain/water_depth.png), shore foam/turbidity
 // All tiles share one GPU program (customProgramCacheKey).
 import * as THREE from 'three';
+import { patchTerrainFragment } from './mapexp.js';
 
 /** Tileable wave slope texture (RG = d h/dx, d h/dz), from a sum of directional waves with integer wave numbers. */
 export function createWaveTexture(size = 256, seed = 7) {
@@ -251,7 +252,7 @@ const LIGHTS_BEGIN_SUNVIS = THREE.ShaderChunk.lights_fragment_begin
 let _id = 0;
 /** One material per tile; `tile` = { uImg: {value}, uImgXform: {value: Vector4} }. */
 const WATER_LEVEL = { simple: 0, medium: 1, high: 2 };
-export const terrainMaterialState = { water: 2, ocean: null };   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
+export const terrainMaterialState = { water: 2, ocean: null, exp: 0 };   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
 /** 'simple' | 'medium' | 'high' → applied to materials created afterwards; returns true if it changed. */
 export function setTerrainWaterQuality(w) {
   const v = WATER_LEVEL[w] ?? 2;
@@ -269,6 +270,8 @@ export function createTerrainMaterial(shared, tile) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0.0, color: 0xffffff });
   m.name = 'sf-terrain';
   m.defines = { SF_WATER: terrainMaterialState.water };
+  const exp = terrainMaterialState.exp;
+  if (exp) m.defines.MAPEXP = exp;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, tile);
     sh.vertexShader = sh.vertexShader
@@ -282,8 +285,9 @@ export function createTerrainMaterial(shared, tile) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + FRAG_SPEC)
       .replace('#include <lights_fragment_begin>', LIGHTS_BEGIN_SUNVIS);
+    if (exp) sh.fragmentShader = patchTerrainFragment(sh.fragmentShader);
   };
-  m.customProgramCacheKey = ocean ? () => 'sf-terrain-5o' : () => 'sf-terrain-5';   // defines (SF_WATER) are part of three's program key
+  m.customProgramCacheKey = ocean ? () => 'sf-terrain-5o' + (exp ? 'x' + exp : '') : () => 'sf-terrain-5' + (exp ? 'x' + exp : '');   // defines (SF_WATER) are part of three's program key
   m.userData.sfId = _id++;
   return m;
 }
