@@ -38,13 +38,13 @@ export const REF_POSES = {
 const SPAWN = { sf: 'KSFO-28R', ist: 'LTFM-35L' };
 const PY = fs.existsSync(path.join(REPO, '.venv/bin/python')) ? path.join(REPO, '.venv/bin/python') : 'python3';
 
-export async function captureClass(cls, map, dir, { base, poses, aircraft = 'f16', engine = 'chromium' } = {}) {
+export async function captureClass(cls, map, dir, { base, poses, aircraft = 'f16', engine = 'chromium', pageName = 'index.html', extra = '' } = {}) {
   const c = CLASSES[cls];
   fs.mkdirSync(dir, { recursive: true });
   const { browser, page, log } = await launch({ engine, width: c.width, height: c.height, dpr: c.dpr, gl: 'off', clock: 'virtual', hasTouch: c.touch, isMobile: c.mobile });
   const meta = {};
   try {
-    await openGame(page, { aircraft, spawn: SPAWN[map], quality: c.quality, pr: 0, extra: `${c.extra}${map === 'sf' ? '' : `&map=${map}`}&telemetry=0`, base });
+    await openGame(page, { aircraft, spawn: SPAWN[map], quality: c.quality, pr: 0, extra: `${c.extra}${map === 'sf' ? '' : `&map=${map}`}&telemetry=0${extra}`, base, pageName });
     await page.addStyleTag({ content: '#hud, #ui { display: none !important; }' });
     for (const pose of poses || REF_POSES[map]) {
       if (!POSES[pose] || poseMap(pose) !== map) { console.log('skip', pose); continue; }
@@ -73,16 +73,16 @@ export async function captureClass(cls, map, dir, { base, poses, aircraft = 'f16
   return meta;
 }
 
-export async function captureAll(dir, { classes, maps, poses, base, engine } = {}) {
+export async function captureAll(dir, { classes, maps, poses, base, engine, pageName, extra } = {}) {
   const all = {};
   for (const cls of classes) for (const map of maps) {
     const p = poses ? poses.filter((x) => poseMap(x) === map) : null;
     if (p && !p.length) continue;
-    Object.assign(all, await captureClass(cls, map, dir, { base, poses: p, engine }));
+    Object.assign(all, await captureClass(cls, map, dir, { base, poses: p, engine, pageName, extra }));
   }
   const metaFile = path.join(dir, 'capture.json');
   const prev = fs.existsSync(metaFile) ? JSON.parse(fs.readFileSync(metaFile, 'utf8')) : {};
-  fs.writeFileSync(metaFile, JSON.stringify({ ...prev, ...all, __base: base || '', __date: new Date().toISOString() }, null, 1));
+  fs.writeFileSync(metaFile, JSON.stringify({ ...prev, ...all, __base: base || '', __page: pageName || 'index.html', __extra: extra || '', __date: new Date().toISOString() }, null, 1));
   return all;
 }
 
@@ -100,15 +100,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const poses = arg('--poses', '') ? arg('--poses').split(',') : null;
   const base = arg('--base', undefined);
   const engine = flag('--webkit') ? 'webkit' : 'chromium';
+  // node path (docs/perf/webgpu-port.md): --page gpu.html [--extra '&renderer=webgl2n']; reference stays the WebGL default
+  const pageName = arg('--page', 'index.html'), extra = arg('--extra', '');
   if (cmd === 'capture') {
     const dir = path.resolve(arg('--out', path.join(OUT, 'refshots')));
-    await captureAll(dir, { classes, maps, poses, base, engine });
+    await captureAll(dir, { classes, maps, poses, base, engine, pageName, extra });
     console.log(`saved ${dir}`);
   } else if (cmd === 'compare') {
     process.exit(compare(path.resolve(arg('--ref', REF_DIR)), path.resolve(arg('--cand')), arg('--heatmaps', null)));
   } else if (cmd === 'gate') {
     const dir = path.join(OUT, `refgate-${Date.now()}`);
-    await captureAll(dir, { classes, maps, poses, base, engine });
+    await captureAll(dir, { classes, maps, poses, base, engine, pageName, extra });
     process.exit(compare(path.resolve(arg('--ref', REF_DIR)), dir, path.join(dir, 'heat')));
   } else if (cmd === 'noise') {
     const ref = path.resolve(arg('--ref', REF_DIR)), noise = path.resolve(arg('--noise'));
