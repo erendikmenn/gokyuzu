@@ -145,6 +145,19 @@ if (remoteBase) {
   }, 10000).unref();
 }
 
+// ------------------------------------------------------------------------------------------- local KTX2 overlay (opt-in)
+// tools/textures/encode_ktx2.py writes KTX2 copies of standalone textures into .cache/ktx2/assets/ (git-ignored, never
+// published), with assets/ktx2-manifest.json. They are served at their /assets/ URLs when no real file exists there,
+// before any --assets-from lookup (the game requests only files the manifest lists, and only with ?tex=ktx2).
+const KTX2_OVERLAY = path.join(repo, '.cache', 'ktx2');
+function ktx2Overlay(urlPath) {
+  if (!/^\/assets\/.+\.ktx2$|^\/assets\/ktx2-manifest\.json$/.test(urlPath)) return null;
+  const rel = path.posix.normalize(urlPath).slice(1);
+  if (rel.split('/').includes('..')) return null;
+  const file = path.join(KTX2_OVERLAY, rel);
+  return fs.existsSync(file) ? file : null;
+}
+
 // ------------------------------------------------------------------------------------------------------------ server
 function sendFile(req, res, file) {
   const stat = fs.statSync(file);
@@ -181,6 +194,7 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"version":"dev","target":"local"}');
       return;
     }
+    if (!fs.existsSync(file)) file = ktx2Overlay(urlPath) || file;
     if (!fs.existsSync(file) && remoteBase && REMOTE_PATH.test(urlPath)) {
       const rel = path.posix.normalize(urlPath).slice(1);
       if (rel.split('/').includes('..') || !REMOTE_PATH.test(`/${rel}`)) { res.writeHead(403).end(); return; }
