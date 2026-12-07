@@ -174,7 +174,7 @@ function loadLandingCard() {
   landingP = import('../ui/landing.js').then((m) => {
     landing = m.createLandingCard({ hud, getWorld: () => state.world, airports: AIRPORTS, prepareShare: (card) => import('../ui/share.js').then((x) => x.prepareLanding(card, { aircraft: aircraftShort(), map: MAPS[mapId] })) });
     state.landing = landing;   // test hook
-    if (state.flight) landing.attach(state.flight, state.def);
+    if (state.flight) landing.attach(state.view, state.def);   // (sim split: the score card reads the snapshot)
     return landing;
   }).catch((e) => { console.warn('[landing]', e); return null; });
   return landingP;
@@ -256,13 +256,13 @@ async function start() {
   if (state.mission) {   // missions hook: no first-flight tutorial over a mission (the briefing lists the essential controls)
     const cur = state.settings || settings;
     window.dispatchEvent(new CustomEvent('gokyuzu:settings', { detail: { ...cur, tutorial: false } }));   // (not saved)
-    onboarding.begin({ flight: state.flight, def: state.def, spawn });
+    onboarding.begin({ flight: state.view, def: state.def, spawn });
     window.dispatchEvent(new CustomEvent('gokyuzu:settings', { detail: cur }));   // hints stay on
     state.mission.begin();
     return;
   }
   // onboarding hook: tutorial on the first flight of the category, otherwise the key card + start message
-  onboarding.begin({ flight: state.flight, def: state.def, spawn });
+  onboarding.begin({ flight: state.view, def: state.def, spawn });   // (sim split: tutorial + assist HUD on the view; setAssist / approach → commands)
   loadChallenges();   // free-flight challenges hook
 }
 
@@ -348,7 +348,7 @@ async function loadAircraft({ def, rig, standIn }) {
   input.setAircraft(def.spec);
   hud.setAircraft(def);
   Object.assign(state, { def, rig, flight, view, standIn });
-  if (landing) landing.attach(flight, def);   // missions hook: landing score card
+  if (landing) landing.attach(view, def);   // missions hook: landing score card
   cameraRig.setAircraft(rigView, def);   // (reads bounds + eye now; follows whichever rig is current, see rigView)
   // audio streams in the background: the game starts without waiting and sounds fade in when their buffers arrive
   audio.loadAircraft(def.id).catch((e) => console.warn('[audio]', e));
@@ -667,11 +667,11 @@ function resetFlight() {
   const s = state.spawn;
   if (state.mission) state.mission.resetFlight();   // missions hook: the mission's start state, objectives and failures
   else state.flight.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : state.def.spec.spawnSpeed) : undefined }, state.world);
+  simHost.publish(null);   // sim split: the reset state into the view before the landing card / rig read it (no getVisualState: no side effect)
   if (landing) landing.reset();
   if (ffc) ffc.onReset();   // free-flight challenges hook: running runs end silently
   state.crashTimer = 0;
   if (input.setThrottle) input.setThrottle(state.flight.throttle ?? 0);   // lever follows the reset engine state
-  simHost.publish(null);   // sim split: the reset pose into the view before the rig reads it (no getVisualState: no side effect)
   syncRig();
   onboarding.reset();   // onboarding hook: a running tutorial starts over from its first step
 }
@@ -905,8 +905,8 @@ function simulate(dt, t0) {
     if (displayAcc > displayInterval || warnNow) { for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow); displayAcc = 0; }   // (avionics: readFlight(view))
     hud.update(fv, { world, spawn: state.spawn, view: cameraRig.view });
     navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
-    onboarding.update(dt, flight, { view: cameraRig.view, paused: state.paused });   // onboarding hook
-    if (landing) landing.update(dt, flight);   // missions hook: landing score card (idle without a touchdown)
+    onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
+    if (landing) landing.update(dt, fv);   // missions hook: landing score card (idle without a touchdown)
     if (state.mission) state.mission.update(dt, { paused: state.paused || !!state.warming });   // missions hook
     else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
     touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook

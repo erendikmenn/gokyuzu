@@ -122,12 +122,16 @@ const SCEN = [
   { name: 'airborne', start: (id) => ({ x: 0, z: 0, heading: 0.3, altitude: 600, speed: SPECS[id].spawnSpeed }) },
   { name: 'assist + route + failures', start: (id) => ({ x: end28L.x + 9000 * Math.sin(117.4 * Math.PI / 180), z: end28L.z - 9000 * Math.cos(117.4 * Math.PI / 180), heading: 297.4 * Math.PI / 180, altitude: 480, speed: SPECS[id].spawnSpeed }), assist: true, route: true, failures: true },
   { name: 'tower strike', start: (id) => ({ x: 0, z: 0, heading: 0, altitude: 120, speed: SPECS[id].spawnSpeed }), world: tower },
+  // helicopter "İnişe geç" from a hover over buildings, then over water (assist.app.blocked / water, stages 'blocked' / 'water')
+  { name: 'approach blocked + water', only: ['uh60'], start: () => ({ x: 0, z: 0, heading: 0, altitude: 40, speed: 0, hover: true }), assist: true, calm: true, approachAt: 120,
+    world: { ...world, getObstacleHeight: (x) => (x < 2000 ? 30 : -Infinity), isWater: (x) => x > 2000 }, moveAt: 1200 },
 ];
 const L = layout();
 const totals = { fields: 0, steps: 0 };
 const seen = {};   // group id → snapshots in which the model had it (coverage of the scenarios)
 let allHashesOk = true;
 for (const id of IDS) for (const sc of SCEN) {
+  if (sc.only && !sc.only.includes(id)) continue;
   const w = sc.world || world;
   const run = (publish) => {
     const f64 = createBuffer(L, { shared: sc.name === 'airborne' }), strings = new StringTable(), refs = new RefTable();
@@ -145,7 +149,8 @@ for (const id of IDS) for (const sc of SCEN) {
     const bad = [], stats = { fields: 0 };
     for (let i = 0; i < 60 * 40; i++) {
       if (m.pendingThrottle != null) { inp.throttle = m.pendingThrottle; m.pendingThrottle = null; }
-      if (i % 20 === 0) { inp.pitch = (r() - 0.45) * 0.6; inp.roll = (r() - 0.5) * 0.5; inp.yaw = (r() - 0.5) * 0.3; }
+      if (sc.calm) { inp.pitch = inp.roll = inp.yaw = 0; if (i === sc.approachAt) m.assist.requestApproach(w); if (i === sc.moveAt) m.reset({ x: 2500, z: 0, heading: 0, altitude: 40, speed: 0, hover: true }, w); }
+      else if (i % 20 === 0) { inp.pitch = (r() - 0.45) * 0.6; inp.roll = (r() - 0.5) * 0.5; inp.yaw = (r() - 0.5) * 0.3; }
       if (i % 90 === 0) inp.throttle = Math.min(1, Math.max(0, inp.throttle + (r() - 0.3) * 0.4));
       if (i === 600 && m.command) m.command('autopilot');
       if (i === 700 && sc.route && m.engageNav) m.engageNav();

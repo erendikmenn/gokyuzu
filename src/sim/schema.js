@@ -81,7 +81,7 @@ export const GROUPS = [
     on:b phase:s cue:s prot:s climbout:b landedApp:b manualApp:b kind:s cat:s
   `) },
   { id: 'assistApp', parent: 'assist', key: 'app', nullable: true, fields: F(`
-    rw:r name:s via:s stage:s gateDist along lateral dist vert dir glide trackCmd t
+    rw:r name:s via:s stage:s gateDist along lateral dist vert dir glide trackCmd t water:b blocked:b
   `) },
   { id: 'assistAt', parent: 'assist', key: 'at', nullable: true, fields: F('on:b tgt') },
   { id: 'failActive', parent: 'root', key: 'failures.active', map: FAILURE_KINDS, fields: F(`
