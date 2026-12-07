@@ -2,7 +2,7 @@
 // Static dev server for the repo root with correct MIME types, byte ranges and no caching.
 // Handles many parallel requests (several agents screenshot at once).
 //
-//   node tools/serve.mjs [port] [--root <dir>] [--assets-from [<base URL>]]
+//   node tools/serve.mjs [port] [--root <dir>] [--assets-from [<base URL>]] [--isolate]
 //
 //   port                 default 5173
 //   --root <dir>         default: the repo; e.g. --root dist to test the publish build
@@ -13,6 +13,9 @@
 //                        flight, no prefetching or mirroring. Upstream URLs carry the file's ?v=<directory hash> from the
 //                        site's assets/versions.json (or the request's own ?v=), so a changed file is fetched again
 //                        once and the CDN answers from the same cached objects the players get.
+//   --isolate            cross-origin isolation (COOP same-origin + COEP require-corp, CORP same-origin on every file):
+//                        SharedArrayBuffer for the worker SimHost (?sim=worker, docs/arch/sim-split.md). Local only:
+//                        the published site sends none of these (the production changes are listed in that doc).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -159,11 +162,14 @@ function ktx2Overlay(urlPath) {
 }
 
 // ------------------------------------------------------------------------------------------------------------ server
+const ISOLATE = argv.includes('--isolate') ? {
+  'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Resource-Policy': 'same-origin',
+} : {};
 function sendFile(req, res, file) {
   const stat = fs.statSync(file);
   const headers = {
     'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-    'Cache-Control': 'no-store', 'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': '*',
+    'Cache-Control': 'no-store', 'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': '*', ...ISOLATE,
   };
   const range = req.headers.range && /bytes=(\d*)-(\d*)/.exec(req.headers.range);
   if (range) {
@@ -211,7 +217,7 @@ http.createServer(async (req, res) => {
     res.end(String(e));
   }
 }).listen(port, () => {
-  console.log(`serving ${root} on http://localhost:${port}/`);
+  console.log(`serving ${root} on http://localhost:${port}/${ISOLATE['Cross-Origin-Opener-Policy'] ? ' (cross-origin isolated: COOP / COEP)' : ''}`);
   if (remoteBase) console.log(`missing /assets/ and /renders/ files: fetched on demand from ${remoteBase}, cached in ${path.relative(repo, CACHE)}/`);
   else if (!fs.existsSync(path.join(root, 'assets'))) console.log('no assets/ here: add --assets-from to fetch the game files on demand from the published site (tools/README.md)');
 });
