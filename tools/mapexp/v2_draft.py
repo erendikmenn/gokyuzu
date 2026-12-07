@@ -25,34 +25,63 @@ from regions import CACHE, REGIONS, ROOT, to_local
 from v2_rules import rules, landmark_exclusions, excluded, rng
 
 OUT = ROOT / '.cache/v2'
-X0, Z0, SX, SZ, RES = REGIONS['v2']
-N = int(SX / RES)
+L6_DIR = ROOT / '.cache/assets/assets/ist/terrain/img/6'
+L6, ROOT_X, ROOT_Z = 2048.0, -63488.0, -73728.0   # terrain quadtree L6 imagery tiles: 2048 m, 512 px (4 m)
 
 
-def px(coords):
-    return [((x - X0) / RES, (z - Z0) / RES) for x, z in coords]
+def l6_tile(i, j):
+    """One Sentinel-2 L6 imagery tile; missing ones come through the dev server (which caches the CDN copy)."""
+    f = L6_DIR / f'{i}_{j}.webp'
+    if not f.exists():
+        import urllib.request, urllib.error
+        try:
+            with urllib.request.urlopen(f'http://localhost:5197/assets/ist/terrain/img/6/{i}_{j}.webp', timeout=60) as r: data = r.read()
+        except urllib.error.HTTPError as e:
+            if e.code != 404: raise
+            return Image.new('RGB', (512, 512), (40, 64, 80))   # open sea: the game has no imagery tile there
+        f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(data)
+    return Image.open(f).convert('RGB')
 
 
-def sentinel():
-    tiles = ROOT / '.cache/assets/assets/ist/terrain/img/6'
-    mos = Image.new('RGB', (1024, 1024))
-    for di, i in enumerate((30, 31)):
-        for dj, j in enumerate((36, 37)):
-            mos.paste(Image.open(tiles / f'{i}_{j}.webp').convert('RGB'), (di * 512, dj * 512))
-    # mosaic covers x −2048…2048, z 0…4096 at 4 m
-    c = (int((X0 + 2048) / 4), int(Z0 / 4))
-    crop = mos.crop((c[0], c[1], c[0] + int(SX / 4), c[1] + int(SZ / 4)))
+def sentinel(X0, Z0, SX, SZ, N):
+    """Sentinel low frequency for any rectangle: mosaic of the L6 tiles it touches, blurred (σ 10 px)."""
+    i0, i1 = int((X0 - ROOT_X) // L6), int((X0 + SX - 1e-6 - ROOT_X) // L6)
+    j0, j1 = int((Z0 - ROOT_Z) // L6), int((Z0 + SZ - 1e-6 - ROOT_Z) // L6)
+    mos = Image.new('RGB', ((i1 - i0 + 1) * 512, (j1 - j0 + 1) * 512))
+    for i in range(i0, i1 + 1):
+        for j in range(j0, j1 + 1): mos.paste(l6_tile(i, j), ((i - i0) * 512, (j - j0) * 512))
+    c = ((X0 - (ROOT_X + i0 * L6)) / 4, (Z0 - (ROOT_Z + j0 * L6)) / 4)
+    crop = mos.crop((round(c[0]), round(c[1]), round(c[0] + SX / 4), round(c[1] + SZ / 4)))
     return np.asarray(crop.resize((N, N), Image.BICUBIC).filter(ImageFilter.GaussianBlur(10)), np.float32)
 
 
+def core_water(X0, Z0, SX, SZ, N, NZ=None):
+    """Water from the 2 m core overlay's coast distance (B channel); only inside the 8 km core region."""
+    cx0, cz0, csx, csz, _ = REGIONS['core']
+    assert cx0 <= X0 and cz0 <= Z0 and X0 + SX <= cx0 + csx and Z0 + SZ <= cz0 + csz, 'outside the core: no water raster'
+    ov = np.asarray(Image.open(ROOT / 'assets/ist/_exp/overlay/core.png'))
+    i0, j0 = int((X0 - cx0) / 2), int((Z0 - cz0) / 2)
+    cd = (ov[j0:j0 + int(SZ / 2), i0:i0 + int(SX / 2), 2].astype(np.float32) - 128) / 4
+    cd = np.asarray(Image.fromarray(cd).resize((N, NZ or N), Image.BILINEAR))   # (width, height): rectangles too
+    return cd < 0
+
+
 def main():
+    X0, Z0, SX, SZ, RES = REGIONS['v2']
+    els = json.loads((CACHE / 'osm_core.json').read_text())['elements']
+    bels = json.loads((CACHE / 'osm_v2_buildings.json').read_text())['elements']
+    render(X0, Z0, SX, SZ, RES, OUT, els, bels)
+
+
+def render(X0, Z0, SX, SZ, RES, OUT, els, bels, water=None, seed=7):
+    """Draft photo (+ G1 style draft when style), control lines, masks and building records of one rectangle."""
+    N = int(round(SX / RES))
+    px = lambda coords: [((x - X0) / RES, (z - Z0) / RES) for x, z in coords]
     OUT.mkdir(parents=True, exist_ok=True)
     frame = box(X0, Z0, X0 + SX, Z0 + SZ)
     region = frame.buffer(60)
-    els = json.loads((CACHE / 'osm_core.json').read_text())['elements']
-    bels = json.loads((CACHE / 'osm_v2_buildings.json').read_text())['elements']
     ex_ids, ex_zones = landmark_exclusions()
-    rs = np.random.default_rng(7)
+    rs = np.random.default_rng(seed)
 
     # ---- vectors ----
     areas, roads, rails, coast = {}, [], [], []
@@ -97,13 +126,7 @@ def main():
             for h in p.interiors: d.polygon(px(h.coords), fill=0)
         return im
 
-    land = bo.unary_union(coast) if False else None
-    # coast: reuse the 2 m core overlay's coast distance (B channel), upsampled
-    ov = np.asarray(Image.open(ROOT / 'assets/ist/_exp/overlay/core.png'))
-    i0, j0 = int((X0 - (-2048)) / 2), int((Z0 - (-4096)) / 2)
-    cd = (ov[j0:j0 + int(SZ / 2), i0:i0 + int(SX / 2), 2].astype(np.float32) - 128) / 4
-    cd = np.asarray(Image.fromarray(cd).resize((N, N), Image.BILINEAR))
-    water = cd < 0
+    if water is None: water = core_water(X0, Z0, SX, SZ, N)
 
     road_im = Image.new('L', (N, N), 0); rd = ImageDraw.Draw(road_im)
     side_im = Image.new('L', (N, N), 0); sd = ImageDraw.Draw(side_im)
@@ -126,7 +149,7 @@ def main():
     lmz = np.asarray(lm_mask) > 0
 
     # ---- G0 / G2 init: photo colours ----
-    S = sentinel()
+    S = sentinel(X0, Z0, SX, SZ, N)
     lum = S.mean(axis=2, keepdims=True)
     img = S * 0.55 + lum * 0.25 + np.array([200, 190, 175], np.float32) * 0.2   # tone from Sentinel, de-hazed
     noise = ndimage.gaussian_filter(rs.standard_normal((N, N)).astype(np.float32), 1.2) * 18
@@ -208,8 +231,9 @@ def main():
     st[edges_road] = st[edges_road] * 0.82
     Image.fromarray(np.clip(st, 0, 255).astype(np.uint8)).save(OUT / 'draft_style.png')
 
-    np.savez_compressed(OUT / 'masks.npz', road=road, bid=bid, water=water, landmark=lmz, cls=cls)
     (OUT / 'buildings.json').write_text(json.dumps({'region': [X0, Z0, SX, SZ, RES], 'buildings': buildings}))
+    np.savez_compressed(OUT / 'masks.tmp.npz', road=road, bid=bid, water=water, landmark=lmz, cls=cls)
+    (OUT / 'masks.tmp.npz').replace(OUT / 'masks.npz')   # last and atomic: its presence means the draft is complete
     n_lm = sum(b['landmark'] for b in buildings)
     print(f'{len(buildings)} buildings ({n_lm} landmark parts skipped), {len(roads)} roads, {len(rails)} rails; water {water.mean():.2f}')
 
