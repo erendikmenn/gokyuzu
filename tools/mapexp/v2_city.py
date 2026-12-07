@@ -13,7 +13,7 @@ Design (Fable, docs/map/harita-v2.md "Şehir ölçeği üretim hattı"):
     generation edges
   - drafts per 2048 m cell (one Sentinel L6 tile) with a 64 m margin (v2_draft.render): roads / areas from the core
     OSM extract, buildings from one Overpass query per cell (cached), water from the 2 m core overlay. Outside the 8 km
-    core only the game's 32 m water mask (coastline polygonisation is the next step, before the Boğaz ring)
+    core the OSM coastline mask (v2_pbf_water.py; the game's 32 m mask only until water.wkb is built)
   - per window one `codex exec` (own work folder, own thread; see v2_gptimage.own_images), state on disk
     (.cache/v2/city/win/<a>_<b>.json): pending → done | parked (3 gate rejects, best kept; assembled only with
     --include-parked after a look) | failed (5 attempts without an image) | draft (< 4 % land: no call); resumable;
@@ -121,19 +121,67 @@ _core_els = None
 
 
 def ensure_cell(cx, cz):
-    """Draft photo, control lines and masks of one 2048 m cell (+ 64 m margin) in .cache/v2/city/cell/<cx>_<cz>/."""
+    """Draft photo, control lines and masks of one 2048 m cell (+ 64 m margin) in .cache/v2/city/cell/<cx>_<cz>/.
+    A non-core cell drafted with another water source (stamp in water.json) is re-drafted; the draft it had is kept in
+    cell_old/<stamp>/ for v2_rewater.py (never overwritten). Only the draft command drafts (load_cell refuses stale cells)."""
     global _core_els
     d = CITY / 'cell' / f'{cx}_{cz}'
-    if (d / 'masks.npz').exists(): return d
+    wid = water_id()
+    stale = (d / 'masks.npz').exists()
+    if stale and cell_current(cx, cz): return d
     import v2_draft
     if _core_els is None: _core_els = json.loads((CACHE / 'osm_core.json').read_text())['elements']
     X0, Z0, S = cx * CELL - MARGIN, cz * CELL - MARGIN, CELL + 2 * MARGIN
     N = int(S / RES)
+    bels, water = overpass_buildings(cx, cz), core_water_pad(X0, Z0, S, N)   # inputs first: a failure keeps the old draft
+    if stale:
+        old = cell_old_dir(water_stamp(d), cx, cz)
+        if old.exists(): shutil.rmtree(d)
+        else: old.parent.mkdir(parents=True, exist_ok=True); shutil.move(str(d), old)
+        print(f'cell {cx},{cz}: water source changed, re-drafting (previous draft in {old.relative_to(CITY)})', flush=True)
+    d.mkdir(parents=True, exist_ok=True)
+    if wid:   # before render: masks.npz marks completion
+        tmp = d / 'water.tmp'; tmp.write_text(json.dumps({'water': wid})); tmp.replace(d / 'water.json')
+    else: (d / 'water.json').unlink(missing_ok=True)
     t = time.time()
-    v2_draft.render(X0, Z0, S, S, RES, d, _core_els, overpass_buildings(cx, cz), water=core_water_pad(X0, Z0, S, N),
-                    seed=(cx * 7919 + cz * 104729) & 0xffffffff)
+    v2_draft.render(X0, Z0, S, S, RES, d, _core_els, bels, water=water, seed=(cx * 7919 + cz * 104729) & 0xffffffff)
     print(f'cell {cx},{cz}: draft {time.time() - t:.0f} s', flush=True)
     return d
+
+
+def cell_current(cx, cz):
+    """Drafted, and with the current water: core cells (whole 2048 m body inside the 2 m core raster; crop() never
+    reads the margin) and drafts made before water.wkb existed count as current while there is no water.wkb."""
+    d = CITY / 'cell' / f'{cx}_{cz}'
+    if not (d / 'masks.npz').exists(): return False
+    wid = water_id()
+    return cell_in_core(cx, cz) or wid is None or water_stamp(d) == wid
+
+
+def cell_old_dir(stamp, cx, cz):
+    """Archive of a cell's draft made with water `stamp` (None = the game's 32 m mask, before water.wkb)."""
+    return CITY / 'cell_old' / (stamp or '32m').replace(':', '_') / f'{cx}_{cz}'
+
+
+def cell_in_core(cx, cz):
+    cx0, cz0, csx, csz, _ = REGIONS['core']
+    return cx0 <= cx * CELL and cz0 <= cz * CELL and (cx + 1) * CELL <= cx0 + csx and (cz + 1) * CELL <= cz0 + csz
+
+
+_water_meta = None
+
+
+def water_id():
+    """'<version>:<sha1>' of the built water.wkb (v2_pbf_water.py --build), None before it exists."""
+    global _water_meta
+    if not (CITY / 'osm' / 'water.wkb').exists(): return None
+    if _water_meta is None: _water_meta = json.loads((CITY / 'osm' / 'water_log.json').read_text())
+    return f"{_water_meta['version']}:{_water_meta['sha1']}"
+
+
+def water_stamp(d):
+    f = d / 'water.json'
+    return json.loads(f.read_text()).get('water') if f.exists() else None
 
 
 _wd = None
@@ -153,21 +201,56 @@ def coarse_water(X0, Z0, S, N):
     return ndimage.map_coordinates(_wd, [zz, xx], order=1, mode='nearest') > 0.5
 
 
+_water_geom = None
+
+
+def pbf_water(X0, Z0, S, N):
+    """Sea + lakes − piers from the Geofabrik extract (v2_pbf_water.py --build), rasterised at S/N m."""
+    global _water_geom
+    import shapely
+    from PIL import ImageDraw
+    from shapely.geometry import box as sbox
+    water_id()
+    fx0, fz0, fx1, fz1 = _water_meta['frame']
+    if X0 < fx0 or Z0 < fz0 or X0 + S > fx1 or Z0 + S > fz1:
+        raise RuntimeError(f'cell at {X0:.0f},{Z0:.0f} leaves the water.wkb frame {_water_meta["frame"]}: rebuild v2_pbf_water.py')
+    if _water_geom is None:
+        blob = (CITY / 'osm' / 'water.wkb').read_bytes()
+        if hashlib.sha1(blob).hexdigest()[:12] != _water_meta['sha1']:   # read between the two renames of a rebuild
+            raise RuntimeError('water.wkb does not match water_log.json (rebuild in progress?): retry')
+        _water_geom = shapely.from_wkb(blob)
+    g = _water_geom.intersection(sbox(X0, Z0, X0 + S, Z0 + S))
+    im = Image.new('L', (N, N), 0); d = ImageDraw.Draw(im); k = N / S
+    # PIL fills half a pixel fat on +x/+z; kept: the 2 m core raster is drawn the same way (seam match measured 0.0 m median)
+    px = lambda cs: [((x - X0) * k, (z - Z0) * k) for x, z in cs]
+    polys = [p for p in shapely.get_parts(shapely.get_parts(g)) if p.geom_type == 'Polygon' and not p.is_empty]
+    for p in sorted(polys, key=lambda p: -p.area):    # big first: a pond on an island is drawn after the island hole
+        d.polygon(px(p.exterior.coords), fill=255)
+        for h in p.interiors: d.polygon(px(h.coords), fill=0)
+    return np.asarray(im) > 127
+
+
+def outside_water(X0, Z0, S, N):
+    """Water outside the 2 m core raster: the OSM coastline mask when built, else the game's 32 m mask."""
+    if (CITY / 'osm' / 'water.wkb').exists(): return pbf_water(X0, Z0, S, N)
+    print(f'  cell at {X0:.0f},{Z0:.0f}: no water.wkb yet, 32 m game mask', flush=True)
+    return coarse_water(X0, Z0, S, N)
+
+
 def core_water_pad(X0, Z0, S, N):
-    """2 m core-overlay water where the cell lies in the 8 km core, the game's 32 m mask elsewhere (logged)."""
+    """2 m core-overlay water where the cell lies in the 8 km core, outside_water() elsewhere."""
     import v2_draft
     cx0, cz0, csx, csz, _ = REGIONS['core']
-    w = coarse_water(X0, Z0, S, N)
+    w = outside_water(X0, Z0, S, N)
     ix0, iz0 = max(X0, cx0), max(Z0, cz0)
     ix1, iz1 = min(X0 + S, cx0 + csx), min(Z0 + S, cz0 + csz)
     if ix1 <= ix0 or iz1 <= iz0:
-        print(f'  cell at {X0:.0f},{Z0:.0f}: outside the core, water from the 32 m game mask only', flush=True); return w
+        return w
     nx, nz = int(round((ix1 - ix0) / RES)), int(round((iz1 - iz0) / RES))
     sub = v2_draft.core_water(ix0, iz0, ix1 - ix0, iz1 - iz0, nx, nz)
     assert sub.shape == (nz, nx), (sub.shape, nz, nx)
     oi, oj = int(round((ix0 - X0) / RES)), int(round((iz0 - Z0) / RES))
     w[oj:oj + nz, oi:oi + nx] = sub
-    if (ix1 - ix0) * (iz1 - iz0) < S * S - 1: print(f'  cell at {X0:.0f},{Z0:.0f}: partly outside the core (32 m water there)', flush=True)
     return w
 
 
@@ -178,7 +261,8 @@ _cell_lock = threading.Lock()
 def load_cell(c):
     with _cell_lock:
         if c not in _cell_cache:
-            d = ensure_cell(*c)
+            if not cell_current(*c): raise RuntimeError(f'cell {c} missing or stale: run the draft command first')
+            d = CITY / 'cell' / f'{c[0]}_{c[1]}'
             m = dict(np.load(d / 'masks.npz'))
             _cell_cache[c] = {'photo': np.asarray(Image.open(d / 'draft_photo.png').convert('RGB')),
                               'control': np.asarray(Image.open(d / 'control.png').convert('L')), **m}
@@ -400,7 +484,7 @@ def run_window(pool, w, stop):
     if st['state'] != 'pending': return
     c, nbs = inputs(w)
     if (~c['water']).mean() < 0.04:   # sea: the draft is the result, no call
-        st.update(state='draft'); wsave(w, st); print(f'win {w}: water, draft only', flush=True); return
+        st.update(state='draft', water=water_id()); wsave(w, st); print(f'win {w}: water, draft only', flush=True); return
     while st['state'] == 'pending' and not stop and not STOP.exists():
         pool.acquire()
         outcome, rec = 'error', {'win': list(w)}
@@ -408,7 +492,9 @@ def run_window(pool, w, stop):
             rec, local = attempt(w, pool.effort, c, nbs); rec['win'] = list(w)
             outcome = rec['outcome']
             if local is not None:
-                keep = CITY / 'out' / f'{w[0]}_{w[1]}_a{len(st["attempts"])}.png'
+                n = len(st['attempts'])
+                while (CITY / 'out' / f'{w[0]}_{w[1]}_a{n}.png').exists(): n += 1   # earlier generations (st['prev']) keep theirs
+                keep = CITY / 'out' / f'{w[0]}_{w[1]}_a{n}.png'
                 keep.parent.mkdir(parents=True, exist_ok=True); shutil.move(str(local), keep); rec['file'] = str(keep.relative_to(CITY))
         except Limit as e:
             outcome = 'limit'; rec = {'win': list(w), **json.loads(str(e))}
@@ -429,6 +515,7 @@ def run_window(pool, w, stop):
                 b = max(rej, key=lambda a: a['gate']['road'] + a['gate']['roof'] + a['gate']['margin'])
                 st.update(state='parked', best=b['file'])
             else: st.update(state='failed')
+        if st['state'] != 'pending': st['water'] = water_id()   # the water the result was generated against (v2_rewater)
         wsave(w, st)
         print(f'win {w}: {outcome} {rec.get("s", 0):.0f} s {json.dumps(rec.get("gate", {}))[:160]} -> {st["state"]}', flush=True)
 
@@ -507,8 +594,8 @@ def main():
         cells = cells_needed(wins)
         for c in cells: ensure_cell(*c)
     elif a.cmd == 'run':
-        lack = [c for c in cells_needed(wins) if not (CITY / 'cell' / f'{c[0]}_{c[1]}' / 'masks.npz').exists()]
-        if lack: raise SystemExit(f'missing cell drafts {lack}: run the draft command first')
+        lack = [c for c in cells_needed(wins) if not cell_current(*c)]
+        if lack: raise SystemExit(f'missing or stale cell drafts {lack}: run the draft command first (then v2_rewater.py)')
         todo = [w for w in wins if wstate(w)['state'] == 'pending']
         if a.limit: todo = todo[:a.limit]
         print(f'{len(tiles)} tiles, {len(wins)} windows, {len(todo)} pending; jobs {a.jobs} (max {a.max_jobs})', flush=True)
@@ -525,6 +612,11 @@ def main():
         ex.shutdown(wait=True)
         pool.report()
     elif a.cmd == 'assemble':
+        lack = [c for c in cells_needed(wins) if not cell_current(*c)]
+        if lack: raise SystemExit(f'missing or stale cell drafts {lack}: run the draft command first (then v2_rewater.py)')
+        wid = water_id()
+        old = [f'{w[0]}_{w[1]}' for w in wins if wid and wstate(w)['state'] in ('done', 'parked', 'draft') and wstate(w).get('water') != wid]
+        if old: raise SystemExit(f'{len(old)} windows made against another water ({old[:8]}…): run v2_rewater.py --ring … --apply first')
         g2set = {k for k, t in count_tiles().items() if t['g2']}
         od = CITY / 'tiles'; od.mkdir(exist_ok=True)
         ok = ('done', 'draft', 'parked') if a.include_parked else ('done', 'draft')
