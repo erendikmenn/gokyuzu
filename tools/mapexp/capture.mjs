@@ -46,26 +46,22 @@ function poseFor(r, s) {
 
 const phone = profile === 'phone';
 const size = phone ? [412, 915] : [1920, 1080];
-const { browser, page, log } = await launch({ width: size[0], height: size[1], dpr: phone ? 2 : 1, gl: 'mem', clock: 'virtual', hasTouch: phone, isMobile: phone });
+const { browser, page, log, cdp } = await launch({ width: size[0], height: size[1], dpr: phone ? 2 : 1, gl: 'mem', clock: 'virtual', hasTouch: phone, isMobile: phone });
+// bytes on the wire (CDP: every response incl. range requests and workers' fetches)
+const net = { bytes: 0, exp: 0, url: new Map() };
+await cdp.send('Network.enable');
+cdp.on('Network.responseReceived', (e) => net.url.set(e.requestId, e.response.url));
+cdp.on('Network.loadingFinished', (e) => { net.bytes += e.encodedDataLength; if (/\/_exp\//.test(net.url.get(e.requestId) || '')) net.exp += e.encodedDataLength; net.url.delete(e.requestId); });
 // the default resource-timing buffer (250 entries) fills before the first frame: byte counts need every entry
 await page.addInitScript(() => performance.setResourceTimingBufferSize(100000));
 const extra = `&map=ist&telemetry=0${variant !== 'a' ? `&mapexp=${variant}` : ''}${phone ? '&device=phone&touch=1' : ''}`;
 const t0 = Date.now();
 const loadS = await openGame(page, { aircraft: 'a320neo', spawn: 'IST-AIR-HALIC', quality: phone ? 'low' : 'high', extra });
-const startBytes = await page.evaluate(() => {
-  const ready = window.__game.readyAt;
-  let b = 0, n = 0, exp = 0;
-  for (const e of performance.getEntriesByType('resource')) {
-    if (ready && e.responseEnd > ready) continue;
-    b += e.encodedBodySize || e.transferSize || 0; n++;
-    if (/\/_exp\//.test(e.name)) exp += e.encodedBodySize || 0;
-  }
-  return { mb: +(b / 1e6).toFixed(2), requests: n, expMb: +(exp / 1e6).toFixed(2) };
-});
+const startBytes = { mb: +(net.bytes / 1e6).toFixed(2), expMb: +(net.exp / 1e6).toFixed(2) };   // until the first playable frame (+ ≤ 100 ms polling)
 await page.addStyleTag({ content: '#hud, #ui { display: none !important; }' });
 await attach(page, { gpu: true, subs: true });
 const res = { variant, profile, size, loadS, startBytes, poses: {}, errors: [] };
-const tourStart = await page.evaluate(() => performance.now());
+const tourStart = { bytes: net.bytes, t: Date.now() };
 for (const r of regions) for (const s of shots) {
   const name = `${r}-${s}`;
   POSES[name] = poseFor(r, s);
@@ -94,16 +90,12 @@ for (const r of regions) for (const s of shots) {
   };
   console.log(`${profile}/${variant} ${name}: settled ${st.idle} ${st.ms} ms | cpu ${m?.cpuMs.mean} gpu ${m?.gpuMs?.mean} calls ${m?.info.calls} | gpu mem ${q.gpuMB} MB`);
 }
-const tour = await page.evaluate((t0) => {
-  let b = 0;
-  for (const e of performance.getEntriesByType('resource')) if (e.startTime >= t0) b += e.encodedBodySize || e.transferSize || 0;
-  return { mb: +(b / 1e6).toFixed(2), s: +((performance.now() - t0) / 1000).toFixed(0) };
-}, tourStart);
+const tour = { mb: +((net.bytes - tourStart.bytes) / 1e6).toFixed(2), s: Math.round((Date.now() - tourStart.t) / 1000) };
 res.tour = { ...tour, mbPerMin: +(tour.mb / (tour.s / 60)).toFixed(2) };
 res.errors = log.errors.slice(0, 20);
 res.mapexpLog = log.console.filter((l) => /mapexp/.test(l)).slice(0, 10);
 fs.writeFileSync(`${out}/result.json`, JSON.stringify(res, null, 1));
-console.log(`start ${startBytes.mb} MB (${startBytes.requests} req, exp ${startBytes.expMb}) | tour ${tour.mb} MB / ${tour.s} s | errors ${log.errors.length}`);
+console.log(`start ${startBytes.mb} MB (exp ${startBytes.expMb}) | tour ${tour.mb} MB / ${tour.s} s | errors ${log.errors.length}`);
 if (log.errors.length) console.log(log.errors.slice(0, 5).join('\n'));
 await browser.close();
 console.log('saved', out, ((Date.now() - t0) / 1000).toFixed(0), 's');
