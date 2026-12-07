@@ -4,6 +4,7 @@
 // per-vertex layer index, apply the per-building tint through the tint mask and light windows at night.
 import * as THREE from 'three';
 import { assetData } from '../core/assets.js';
+import { ktx2EntryAsync, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
 
 async function loadPixels(url, size) {
   const blob = await assetData(url, 'blob');
@@ -64,14 +65,37 @@ export function setAnisotropy(renderer, textures, value) {
   renderer.state.reset();
 }
 
+/**
+ * ?tex=ktx2 (src/core/ktx2-textures.js): the atlas as a KTX2 array texture (one layer per cell, mips from the encoder,
+ * tools/textures/encode_ktx2.py), sampled exactly like the DataArrayTexture (same layer order, rows top-down, no
+ * flipY). null when not listed / not loadable, or when the file does not match atlas.json: the caller slices the WebP.
+ */
+async function loadArrayKTX2(url, meta, srgb, anisotropy, ktx2Loader) {
+  const entry = await ktx2EntryAsync(url);
+  if (!entry) return null;
+  const tex = await loadKTX2(entry, ktx2Loader, 'city');
+  if (!tex) return null;
+  if (!tex.isCompressedArrayTexture || tex.image.width !== meta.cell || tex.image.height !== meta.cell || tex.image.depth !== meta.layers.length || !!entry.srgb !== srgb) {
+    console.warn('[city] KTX2 atlas does not match atlas.json, using the WebP', url);
+    tex.dispose();
+    return null;
+  }
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;   // (KTX2Loader leaves clamp)
+  tex.minFilter = tex.mipmaps.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = anisotropy;
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  return releaseAfterUpload(tex);
+}
+
 /** Loads the atlas and returns { material, uniforms, meta }. */
-export async function createCityMaterial(renderer, base, anisotropy = null) {
+export async function createCityMaterial(renderer, base, anisotropy = null, ktx2Loader = null) {
   const meta = await assetData(base + 'atlas.json', 'json');
   const aniso = Math.min(anisotropy || 16, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
-  const [alb, mat, nrm] = await Promise.all(['albedo', 'mat', 'nrm'].map((k) => loadPixels(base + meta.images[k], meta.size)));
-  const tAlbedo = toArrayTexture(alb, meta, true, aniso);
-  const tMat = toArrayTexture(mat, meta, false, aniso);
-  const tNrm = toArrayTexture(nrm, meta, false, aniso);
+  const [tAlbedo, tMat, tNrm] = await Promise.all(['albedo', 'mat', 'nrm'].map(async (k) => {
+    const url = base + meta.images[k], srgb = k === 'albedo';
+    return (await loadArrayKTX2(url, meta, srgb, aniso, ktx2Loader)) || toArrayTexture(await loadPixels(url, meta.size), meta, srgb, aniso);
+  }));
   const uniforms = {
     tCityAlbedo: { value: tAlbedo },
     tCityMat: { value: tMat },

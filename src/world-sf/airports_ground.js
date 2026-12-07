@@ -3,6 +3,7 @@
 // from ctx.terrain.getHeight per vertex. Log-depth aware depth bias keeps the layers ordered without z-fighting.
 import * as THREE from 'three';
 import { assetBitmap, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
+import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
 
 /** The active map's airport files (createAirports sets them): base = <assets>/airports/, tex = ground textures, props = props GLB. */
 export const airportFiles = { base: 'assets/sf/airports/', tex: 'assets/sf/airports/tex/', props: 'assets/sf/airports/props.glb' };
@@ -62,6 +63,44 @@ function loadInto(t, url, fails = 0, rank = 0) {
     if (isNetworkError(e)) return new Promise((r) => setTimeout(r, retryDelay(fails + 1))).then(() => loadInto(t, url, fails + 1, rank));
   });
 }
+/**
+ * ?tex=ktx2 (src/core/ktx2-textures.js): `t` is a CompressedTexture holder (the materials keep this object); once the
+ * manifest has loaded, a listed file's KTX2 levels are moved into it. The encoder stored these files flipped (the JPEGs
+ * upload with flipY, a compressed upload ignores it), so the same UV reads the same texel. Unlisted, too large for the
+ * device's cap, or failed: the holder turns back into a plain texture and `fallback` loads the JPEG (the holder was never
+ * uploaded as compressed: version 0 until then). Deciding after the manifest has loaded keeps the KTX2 / JPEG choice
+ * independent of request timing.
+ */
+function loadIntoKTX2(t, url, max, loader, fallback) {
+  const toPlain = () => {
+    t.isCompressedTexture = false;
+    t.generateMipmaps = true;
+    t.mipmaps = [];
+    t.image = null;
+    fallback();
+  };
+  ktx2EntryAsync(url).then(async (entry) => {
+    if (!entry || !entry.flipped || (max && Math.max(entry.width, entry.height) > max)) return toPlain();
+    const k = await loadKTX2(entry, loader && loader.ktx2, 'airports');
+    if (!k || k.isCompressedArrayTexture || k.image.width !== entry.width || k.image.height !== entry.height) {
+      if (k) k.dispose();
+      return toPlain();
+    }
+    t.mipmaps = k.mipmaps;
+    t.image = k.image;
+    t.format = k.format;
+    t.type = k.type;
+    t.minFilter = k.mipmaps.length > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+    t.userData.ktx2 = k.userData.ktx2;
+    t.userData.gkSize = `${k.image.width}x${k.image.height}`;
+    releaseAfterUpload(t);
+    t.needsUpdate = true;
+  }).catch((e) => {
+    console.warn('[airports] KTX2', url, (e && e.message) || e);
+    if (t.isCompressedTexture && !t.version) toPlain();
+  });
+}
+
 /** The 2048² original of a ground texture that started with its 1024² copy (see groundTextures): requested once the
  *  game is playable, one texture at a time, so each re-upload (16 MB + mips) lands in a different frame. */
 const upgrades = [];
@@ -110,9 +149,19 @@ export function groundTextures(loader, renderer, quality = null, ctx = null) {
       enumerable: true,
       get() {
         if (!t) {
-          t = new THREE.Texture();
-          loadInto(t, firstUrl(name));
-          if (later && later.has(name)) upgradeLater(t, urlOf(name), ctx);
+          const plain = (tex) => {
+            loadInto(tex, firstUrl(name));
+            if (later && later.has(name)) upgradeLater(tex, urlOf(name), ctx);
+          };
+          if (ktx2Wanted()) {   // the final size at once (no 1024² first view: a compressed upload costs no frame time)
+            t = new THREE.CompressedTexture([], 0, 0);
+            t.generateMipmaps = false;
+            const holder = t;
+            loadIntoKTX2(holder, urlOf(name), max, loader, () => plain(holder));
+          } else {
+            t = new THREE.Texture();
+            plain(t);
+          }
           t.wrapS = t.wrapT = THREE.RepeatWrapping;
           t.anisotropy = texOpts.aniso;
           t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;

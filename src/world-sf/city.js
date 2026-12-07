@@ -38,7 +38,7 @@ export async function createCity(ctx, options = {}) {
   const cls = q0 && q0.deviceClass, cp = (ctx.packs && ctx.packs.city) || {};
   const atlasVar = ctx.assets && (cls === 'phone' ? cp.atlasTiny || cp.atlasSmall : cls === 'tablet' ? cp.atlasSmall : null);
   const farUnload = FAR_UNLOAD_S[cls] || FAR_UNLOAD_S.default;
-  const materialP = createCityMaterial(ctx.renderer, atlasVar ? ctx.assets + atlasVar : base + 'atlas/', q0 && q0.anisotropy);
+  const materialP = createCityMaterial(ctx.renderer, atlasVar ? ctx.assets + atlasVar : base + 'atlas/', q0 && q0.anisotropy, ctx.loader?.ktx2);
   materialP.catch(() => {});
   const index = await assetData(base + 'index.json', 'json');
   const { material, materialFar, uniforms, textures } = await materialP;
