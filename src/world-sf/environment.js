@@ -1,5 +1,6 @@
 // W1: sky, sun + cascaded shadows, aerial perspective / marine haze, clouds, environment map, exposure.
-// Query params (for dev/tuning): sunEl, sunAz (deg), haze (marine haze multiplier), exposure, shadows=0, clouds=0, fogbank=0
+// Query params (for dev/tuning): sunEl, sunAz (deg), haze (marine haze multiplier), exposure, shadows=0, clouds=0, fogbank=0,
+// envI (environment intensity), envsun (sun disk in the environment map, see ENV_SUN_DISK_SCALE)
 import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, patchAerialPerspective } from './environment-atmosphere.js';
@@ -9,6 +10,8 @@ import { createShadowEconomy } from './environment-shadows.js';
 
 const D2R = Math.PI / 180;
 const NO_BANK = { inside: 0, topAbove: 0 };
+/** Brightness of the sun disk in the environment map relative to the sun disk of the visible sky dome (see below). */
+const ENV_SUN_DISK_SCALE = 0.2;
 
 export async function createEnvironment(ctx) {
   const { scene, renderer } = ctx;
@@ -116,6 +119,15 @@ export async function createEnvironment(ctx) {
   }
   envUniforms.uClouds.value = 0;
   envUniforms.uCamPos.value.set(0, 300, 0);
+  // The sun disk in the environment map at a fifth of its brightness (the visible dome keeps it). The lighting was tuned
+  // on three r186; r187's PMREM (cube mips instead of CubeUV) keeps far more of the disk's energy in its rough levels
+  // (measured: the env-only diffuse light of an up-facing surface ×1.5-1.8 with the disk, ×1.0-1.08 without it), which
+  // brightened every lit surface. The scale matches r186's diffuse / rough environment light; mirror-like reflections
+  // of the sun in the env map are dimmer than on r186. The direct sun is a SunLight, so the env copy of the sun is a
+  // double count; 0 would be the physical value (an art change). The disk is ~1.5 texels of a PMREM cube face, so the
+  // energy it leaves depends on where it falls: calibrated for the default sun (?sunEl=20, ?sunAz=255) only.
+  // ?envsun=1 = r187's own result. Measurements: docs/perf/three-r187-inventory.md.
+  envUniforms.uSunDisk = { value: sunDisk.clone().multiplyScalar(Math.max(0, num('envsun', ENV_SUN_DISK_SCALE))) };
   const envMat = new THREE.ShaderMaterial({ uniforms: envUniforms, vertexShader: skyMat.vertexShader, fragmentShader: skyMat.fragmentShader, side: THREE.BackSide, depthWrite: false, fog: false });
   const envDome = new THREE.Mesh(new THREE.SphereGeometry(100, 64, 32), envMat);
   envScene.add(envDome);
