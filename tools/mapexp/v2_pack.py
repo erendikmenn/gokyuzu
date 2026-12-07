@@ -1,7 +1,8 @@
 """Map v2 sample: pack the ground images for the engine (assets/ist/_exp/v2/, git-ignored).
 
-usage: .venv/bin/python tools/mapexp/v2_pack.py [g0 g1 g2]
-  g0 = .cache/v2/draft_photo.png (rule-based draft, no AI), g1/g2 = .cache/v2/<style>_ground.png (v2_generate.py)
+usage: .venv/bin/python tools/mapexp/v2_pack.py [g0 g1 g2 g1z g2z]
+  g0 = .cache/v2/draft_photo.png (rule-based draft, no AI), g1/g2 = .cache/v2/gpt/<style>_ground.png (v2_gptimage.py),
+  g1z/g2z = .cache/v2/<style>_ground.png (v2_generate.py, Z-Image)
 Writes <style>_ground.webp (4096², 0.5 m/px) and <style>_ground_small.webp (2048², 1 m/px, phones / tablets) and
 prints the bytes. Transport is WebP here; the GPU holds RGBA8 + mips (85 MB / 21 MB) — the city-scale estimate in
 the comparison page uses KTX2 (UASTC/ETC1S → ASTC/BC7) sizes instead.
@@ -15,7 +16,7 @@ from regions import ROOT
 
 V2 = ROOT / '.cache/v2'
 OUT = ROOT / 'assets/ist/_exp/v2'
-SRC = {'g0': 'draft_photo.png', 'g1': 'g1_ground.png', 'g2': 'g2_ground.png'}
+SRC = {'g0': 'draft_photo.png', 'g1': 'gpt/g1_ground.png', 'g2': 'gpt/g2_ground.png', 'g1z': 'g1_ground.png', 'g2z': 'g2_ground.png'}
 
 
 def main(styles):
@@ -32,4 +33,4 @@ def main(styles):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1:] or ['g0', 'g1', 'g2'])
+    main(sys.argv[1:] or ['g0', 'g1', 'g2', 'g1z', 'g2z'])

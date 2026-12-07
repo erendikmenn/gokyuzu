@@ -161,7 +161,7 @@ def main():
         stats['tiles'].append(rec)
         acc[sl] += out * fw[..., None]; wsum[sl] += fw
         print(f'tile {k + 1}/{len(order)} ({i},{j}) {rec["runs"]}', flush=True)
-        if a.tiles: Image.fromarray(out.astype(np.uint8)).save(V2 / f'{a.style}_tile{k}.png')
+        Image.fromarray(out.astype(np.uint8)).save(V2 / f'{a.style}_tile{k}.png')   # every tile on disk (an interrupted run keeps its work)
 
     res = np.where(wsum[..., None] > 0, acc / np.maximum(wsum, 1e-6)[..., None], draft)
     res[water] = draft[water]   # before the lock too: the model's water tone must not bleed onto the shore (Fable review)

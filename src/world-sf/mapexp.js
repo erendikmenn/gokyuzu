@@ -5,20 +5,22 @@
 //   d: c + İstanbul facade / roof atlas (assets/ist/_exp/atlas/) + 2–4 storey heights on the historic peninsula
 //   e: d + re-modelled Galata Kulesi (assets/ist/_exp/landmarks/)
 //   f: e + denser street trees (if built)
-//   g0 | g1 | g2 (map v2 sample, 2×2 km Sultanahmet / historic peninsula, tools/mapexp/v2_*.py): c (2 m coast) +
-//      a 0.5 m ground image over the v2 rect (g0: rule-based draft, no AI; g1: AI-drawn stylized; g2: AI-drawn photo)
+//   g0 | g1 | g2 | g1z | g2z (map v2 sample, 2×2 km Sultanahmet / historic peninsula, tools/mapexp/v2_*.py): c (2 m coast) +
+//      a 0.5 m ground image over the v2 rect (g0: rule-based draft, no AI; g1: AI-drawn stylized; g2: AI-drawn photo;
+//      g1/g2 drawn by GPT Image, g1z/g2z by the local Z-Image-Turbo + ControlNet)
 //      + rule-set building meshes there (roofs projected from the ground image); the live buildings in the rect hidden
 // Prototype path: GLSL through onBeforeCompile like the rest of the terrain; the permanent version is meant to be
 // written in TSL (see the comparison report).
 import * as THREE from 'three';
 import { assetData } from '../core/assets.js';
 
-const LEVELS = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5, g0: 2, g1: 2, g2: 2 };
+const LEVELS = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5, g0: 2, g1: 2, g2: 2, g1z: 2, g2z: 2 };
 const param = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('mapexp');
 /** 0 = off (the live game, variant A), 1 = b … 5 = f. */
 export const MAPEXP = param && LEVELS[param.toLowerCase()] !== undefined ? LEVELS[param.toLowerCase()] : 0;
-/** Map v2 sample style: 'g0' | 'g1' | 'g2', else null. */
-export const V2 = param && /^g[012]$/i.test(param) ? param.toLowerCase() : null;
+/** Map v2 sample style: 'g0' | 'g1' | 'g2' (GPT Image ground) | 'g1z' | 'g2z' (Z-Image ground, local model), else null. */
+export const V2 = param && /^g(0|[12]z?)$/i.test(param) ? param.toLowerCase() : null;
+const V2_FLAT = !!V2 && V2.startsWith('g1');   // stylized look
 /** The v2 rect (local m, tools/mapexp/regions.py 'v2'). */
 export const v2Rect = { x0: -900, z0: 900, x1: 1148, z1: 2948 };
 export const inV2 = (x, z) => !!V2 && x > v2Rect.x0 && x < v2Rect.x1 && z > v2Rect.z0 && z < v2Rect.z1;
@@ -51,7 +53,7 @@ export async function setupTerrainExp(shared, base) {
     uExpOv0: { value: empty }, uExpOv0X: { value: new THREE.Vector4(0, 0, 0, 0) },
     uExpOv1: { value: empty }, uExpOv1X: { value: new THREE.Vector4(0, 0, 0, 0) },
     uExpLc: { value: empty }, uExpLcX: { value: new THREE.Vector4(0, 0, 0, 0) },
-    uExpV2: { value: empty }, uExpV2X: { value: new THREE.Vector4(0, 0, 0, 0) }, uExpV2Style: { value: V2 === 'g1' ? 1 : 0 },
+    uExpV2: { value: empty }, uExpV2X: { value: new THREE.Vector4(0, 0, 0, 0) }, uExpV2Style: { value: V2_FLAT ? 1 : 0 },
   });
   const ov = async (name, slot) => {
     const meta = await assetData(expUrl(`overlay/${name}.json`), 'json');
@@ -317,7 +319,7 @@ vec3 v2Wall = cityAlb.rgb * cityTint;
 #endif
 diffuseColor.rgb *= mix(v2Wall, v2Roof, v2Up);
 cityMat.g = mix(cityMat.g, 0.9, v2Up);`);
-    if (V2 === 'g1') {
+    if (V2_FLAT) {
       shader.fragmentShader = '#define V2_FLAT\n' + shader.fragmentShader;
       // flat look: no atlas normal map
       shader.fragmentShader = shader.fragmentShader.replace(/float fade = uCityNormalScale \* [^;]+;/, 'float fade = 0.0;');
