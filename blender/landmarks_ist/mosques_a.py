@@ -41,19 +41,19 @@ Published figures (sources: TDV İslâm Ansiklopedisi [TDV], ArchNet [AN], Wikip
     walls with three window rows, 4 polygonal corner towers [AN, TDV]; side aisles of 3 domed bays [AN]; courtyard
     57 × 21.5 m with 36 domes [TDV, AN]; 1 minaret × 1 şerefe at the west end of the portico [TDV]. Minaret 47 m: tahmin.
   Ortaköy / Büyük Mecidiye (1854–56, Nikoğos Balyan): dome Ø13.85 m, rise 5.90 m, drum springing 19.70 m, top 25.60 m
-    [Ersen–Koçak 2014 restoration report]; hall 13.0 m square [same]; no courtyard; U-shaped 2-storey royal pavilion on the
+    [Ersen–Koçak 2014 restoration report]; inner square 13.0 m [same] (outer 21 m square: OSM); no courtyard; U-shaped 2-storey royal pavilion on the
     entrance side holding the 2 minarets × 1 şerefe [TDV]; raised ≈2 m above the quay. Minarets 37 m: tahmin.
   Dolmabahçe / Bezm-i Âlem Valide Sultan (1853–55, Garabet Balyan): hall 25 × 25 m [AN, Özel 2010 (İTÜ)]; dome on 4
     arches, rectangular corner weight towers [TDV]; 2-storey royal pavilion across the front with L wings; 2 minarets ×
-    1 şerefe at the pavilion corners, 40.25 m [ENW (Brebbia & Binda)]; courtyard walls demolished c. 1948. Dome Ø17 m,
-    crown 30 m: tahmin.
+    1 şerefe at the pavilion corners, 40.25 m [ENW (Brebbia & Binda)]; courtyard walls demolished c. 1948. Dome Ø20 m
+    (nearly filling the square on its four arches), crown 30 m: tahmin.
   Nusretiye (1823–26, Krikor Balyan): dome Ø15 m, inner height 29 m, hall 15.5 m square [TRW]; pear-shaped weight
     towers, 5-sided half-domed mihrab apse [TDV]; outer side arcades [AN]; 3-dome portico flanked by a two-winged royal
     pavilion; no courtyard; high base; 2 very slender minarets × 2 şerefe at the W and E corners [TDV]. Minarets 46 m,
     base 2.5 m: tahmin.
   Kılıç Ali Paşa (1578–80, Sinan): dome Ø12.7 m [TDV, ENW]; 2 semi-domes on the qibla axis (Ayasofya-like), small
     mihrab apse [TDV, AN]; 31.5 × 26 m without the portico [AN]; 5-dome inner portico + sloping-roofed outer portico on
-    3 sides [ENW, TDV]; walled forecourt, no arcaded courtyard; 1 minaret × 1 şerefe at the west corner [TDV]. Crown 26 m,
+    3 sides [ENW, TDV] (modelled across the front only, as mapped); walled forecourt, no arcaded courtyard; 1 minaret × 1 şerefe on its OSM base at the portico's north corner. Crown 26 m,
     minaret 45 m: tahmin.
   Mihrimah Sultan, Üsküdar / İskele (1543–48, Sinan): dome Ø11.4 m outer [ENW, TRW], crown 24.2 m [ENW, Yeni Rehber
     Ans.]; 3 semi-domes (qibla + both sides) [TDV, AN]; ≈27.3 × 21.8 m [Yeni Rehber Ans.]; double portico: 5-dome inner
@@ -72,6 +72,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from istkit import (Build, export_landmark, loft, ring, extrude, dome, half_dome, minaret, mosque, alem, gable_hip,  # noqa: E402
                     V, np, reset_scene)
+from lmkit import polygon_hole  # noqa: E402
 
 
 LAYOUT_A_PATH = os.path.join(HERE, 'layout_mosques_a.json')
@@ -154,7 +155,7 @@ def domed_block(b, x0, x1, y0, y1, z0, h, nx, ny, lod, wall='wall'):
 
 def portico(b, x0, x1, y0, y1, z0, h, n, lod, along='x'):
     """Son cemaat portico: open arcade (window texture on the outer face), lead slab, a row of n domes."""
-    block(b, x0, x1, y0, y1, z0, z0 + h)
+    block(b, x0, x1, y0, y1, z0 - 3.0, z0 + h)          # skirt for sloping ground
     if along == 'x':
         dome_row(b, x0, (y0 + y1) / 2, x1, (y0 + y1) / 2, n, z0 + h, min((x1 - x0) / n, y1 - y0) * 0.42, lod)
         portico_columns(b, x0, x1, y0 - 0.5, n, h, lod, z0)
@@ -266,10 +267,12 @@ def columns(b, pts, r, h, lod, z0=0.0):
         b['stone_plain'].box((x - r * 1.4, y - r * 1.4, z0 + h - 0.5), (x + r * 1.4, y + r * 1.4, z0 + h))
 
 
-def window_frames(b, poly, ts_u, ts_v, v0, z_top, lod, win_w=0.30, win_h=0.62, yc=0.48, out=0.16, margin=1.5):
+def window_frames(b, poly, ts_u, ts_v, v0, z_top, lod, win_w=0.30, win_h=0.62, yc=0.48, out=0.16, margin=1.5,
+                  arched=False):
     """LOD0: projecting stone surrounds (jambs, sill, lintel) on the painted windows of a wall extruded by
     istkit.extrude(poly, ..., ts_u, ts_v, v0) with the 'wall' texture (arched_window_tex: one window per tile, centre
-    u 0.5 / v yc, width win_w, height win_h), so they sit exactly on the texture's openings."""
+    u 0.5 / v yc, width win_w, height win_h), so they sit exactly on the texture's openings. arched: jambs stop at the
+    springing and an arch() band crowns each window (19th-century round-arched windows)."""
     if lod > 0:
         return
     from istkit import ccw
@@ -301,10 +304,19 @@ def window_frames(b, poly, ts_u, ts_v, v0, z_top, lod, win_w=0.30, win_h=0.62, y
                 c0 = V(x + nx * out / 2, y + ny * out / 2, 0.0)
                 ax_u, ax_n, ax_z = V(ux, uy, 0), V(nx, ny, 0), V(0, 0, 1)
                 t = 0.22                                    # frame band width
-                for du, dz, hu, hz in ((-(ww / 2 + t / 2), 0.0, t / 2, wh / 2 + t),       # jambs
-                                       ((ww / 2 + t / 2), 0.0, t / 2, wh / 2 + t),
-                                       (0.0, -(wh / 2 + t / 2), ww / 2 + t * 1.6, t / 2),   # sill
-                                       (0.0, wh / 2 + t, ww / 2 + t, t)):                 # lintel / hood
+                parts = [(-(ww / 2 + t / 2), 0.0, t / 2, wh / 2 + t),       # jambs
+                         ((ww / 2 + t / 2), 0.0, t / 2, wh / 2 + t),
+                         (0.0, -(wh / 2 + t / 2), ww / 2 + t * 1.6, t / 2),   # sill
+                         (0.0, wh / 2 + t, ww / 2 + t, t)]                  # lintel / hood
+                if arched:
+                    zs = wh / 2 - ww / 2                    # springing (relative to zc)
+                    jz, jh = (zs - wh / 2 - t) / 2, (zs + wh / 2 + t) / 2
+                    parts = [(-(ww / 2 + t / 2), jz, t / 2, jh), ((ww / 2 + t / 2), jz, t / 2, jh), parts[2]]
+                    r = ww / 2 + t / 2
+                    pa = (x + ux * r + nx * out, y + uy * r + ny * out)
+                    pb = (x - ux * r + nx * out, y - uy * r + ny * out)
+                    arch(b, pa, pb, zc + zs, lod, depth=out, n=8)        # faces outward (left of pa -> pb)
+                for du, dz, hu, hz in parts:
                     S.obox(c0 + ax_u * du + V(0, 0, zc + dz), -ax_u, ax_n, ax_z, hu, out / 2, hz, faces='xXYzZ')  # right-handed
         per += L
 
@@ -416,7 +428,8 @@ def kit(b, spec, lod):
     """istkit.mosque() at this LOD, with this module's finer courtyard."""
     mosque(b, lod_spec(spec, lod))
     w, d, hh, cy = spec['hall']
-    window_frames(b, rect(-w / 2, w / 2, cy - d / 2, cy + d / 2), 8.0, hh / 2.6, 0.0, hh, lod)
+    window_frames(b, rect(-w / 2, w / 2, cy - d / 2, cy + d / 2), 8.0, hh / 2.6, 0.0, hh, lod,
+                  arched=spec.get('arched_windows', False))
     if spec.get('court'):
         court(b, spec['court'], lod)
         cw, cd, ccy, ch = spec['court'][:4]
@@ -567,6 +580,178 @@ def build_mihrimah_e(lod):
     return b
 
 
+# ================================================================================================ Boğaz / Galata
+def pavilion(b, x0, x1, y0, y1, h, lod, roof_h=2.4, z0=0.0, frames=True):
+    """Two-storey royal pavilion / wing (19th-c. Balyan mosques): windowed walls, hipped lead roof, LOD0 surrounds."""
+    block(b, x0, x1, y0, y1, z0 - 3.0, z0 + h)
+    hl, hs, ang = (x1 - x0) / 2, (y1 - y0) / 2, 0.0
+    if hs > hl:
+        hl, hs, ang = hs, hl, math.pi / 2
+    gable_hip(b['lead'], (x0 + x1) / 2, (y0 + y1) / 2, ang, hl + 0.3, hs + 0.3, z0 + h, roof_h)
+    b.cbox((x0, y0, z0 + h), (x1, y1, z0 + h + roof_h))
+    if frames:
+        window_frames(b, rect(x0, x1, y0, y1), 8.0, max(2.0, h / 2.6), z0, z0 + h, lod, margin=1.0, arched=True)
+
+
+def sq_towers(b, pts, a, z0, z1, lod, cap=True):
+    """Square corner (weight) towers of side a, with a cornice and a small lead dome cap."""
+    for x, y in pts:
+        P = rect(x - a / 2, x + a / 2, y - a / 2, y + a / 2)
+        extrude(b['stone'], P, z0, z1, 3, 3)
+        if lod < 2:
+            extrude(b['stone_plain'], rect(x - a / 2 - 0.3, x + a / 2 + 0.3, y - a / 2 - 0.3, y + a / 2 + 0.3),
+                    z1 - 0.5, z1, 2, 2)
+        if cap and lod < 2:
+            dome(b['lead'], (x, y, z1), a * 0.42, a * 0.55, seg=16 if lod == 0 else 8, rings_n=4 if lod == 0 else 2)
+            alem(b, x, y, z1 + a * 0.55, h=1.4, r=0.08)
+        b.cbox((x - a / 2, y - a / 2, z0), (x + a / 2, y + a / 2, z1 + a * 0.55))
+
+
+def balustrade(b, poly, z, lod, step=1.6, h=1.1, th=0.25):
+    """Baroque / Empire roof parapet (Balyan mosques) on the edge of a flat roof `poly` (CCW rect): a stone rail ring
+    th thick (outer + inner faces, top), and at LOD0 urn-topped posts every `step` m and a top rail."""
+    from istkit import ccw
+    S = b['stone_plain']
+    P = ccw(poly)
+    xs, ys = [p[0] for p in P], [p[1] for p in P]
+    I = rect(min(xs) + th, max(xs) - th, min(ys) + th, max(ys) - th)
+
+    def rail(z0, z1):
+        extrude(S, P, z0, z1, 2, 2, top=False)
+        n = len(I)
+        for i in range(n):                           # inner faces (toward the roof): reversed winding
+            (xa, ya), (xb, yb) = I[i], I[(i + 1) % n]
+            S.quad((xb, yb, z0), (xa, ya, z0), (xa, ya, z1), (xb, yb, z1))
+        polygon_hole(S, P, I, z1)
+
+    rail(z, z + h * 0.25)
+    if lod > 0:
+        return
+    rail(z + h - 0.12, z + h)
+    M = rect(min(xs) + th / 2, max(xs) - th / 2, min(ys) + th / 2, max(ys) - th / 2)     # rail centre line
+    n = len(M)
+    for i in range(n):
+        (xa, ya), (xb, yb) = M[i], M[(i + 1) % n]
+        L = math.hypot(xb - xa, yb - ya)
+        k_n = max(1, round(L / step))
+        for k in range(k_n):
+            x, y = xa + (xb - xa) * k / k_n, ya + (yb - ya) * k / k_n
+            S.cylinder((x, y, z), 0.16, h, sides=6, cap_top=False)
+            dome(S, (x, y, z + h), 0.2, 0.32, seg=6, rings_n=2)
+
+
+def facade_arches(b, hx, y0, y1, z_spring, span, lod, sides='xXyY', n=12):
+    """LOD0: one great stone arch band (with soffit) on each named facade of the hall rect x ±hx, y0..y1 — the
+    19th-century 'dome on four arches' face (Ortaköy, Dolmabahçe). Arch rise = span / 2."""
+    if lod > 0:
+        return
+    cy = (y0 + y1) / 2
+    h = span / 2
+    if 'Y' in sides:
+        arch(b, (-h, y1), (h, y1), z_spring, lod, depth=0.8, n=n)
+    if 'y' in sides:
+        arch(b, (h, y0), (-h, y0), z_spring, lod, depth=0.8, n=n)
+    if 'X' in sides:
+        arch(b, (hx, cy + h), (hx, cy - h), z_spring, lod, depth=0.8, n=n)
+    if 'x' in sides:
+        arch(b, (-hx, cy - h), (-hx, cy + h), z_spring, lod, depth=0.8, n=n)
+
+
+def build_ortakoy(lod):
+    b, s = new('ortakoy_camii', lod)
+    pz = 2.0                                    # quay platform ≈2 m
+    platform(b, -18.2, 18.2, -30.4, 11.0, pz)
+    m = mark(b)
+    hh = 18.0                                   # walls rise to the four great arches (OSM outline 21.2 m square)
+    spec = {'hall': [21.2, 21.0, hh, 0.0], 'dome': [13.85, 19.2, 0.5, 25.6], 'semis': [], 'turrets': False,
+            'drum_windows': 16, 'drum_buttresses': False, 'arched_windows': True,
+            'lod0': {'seg': 128, 'rings': 28}, 'lod1': {'seg': 96, 'rings': 16}}
+    kit(b, spec, lod)
+    facade_arches(b, 10.6, -10.5, 10.5, 9.5, 13.0, lod, sides='xXY')
+    balustrade(b, rect(-10.6, 10.6, -10.5, 10.5), hh, lod, step=1.1)
+    sq_towers(b, [(sx * 10.6, sy * 10.5) for sx in (-1, 1) for sy in (-1, 1)], 3.0, -3.0, 21.5, lod)
+    # U-shaped two-storey royal pavilion on the entrance side (OSM), its open court between the wings
+    for sx in (-1, 1):
+        pavilion(b, min(sx * 7.4, sx * 17.7), max(sx * 7.4, sx * 17.7), -29.9, -16.4, 10.0, lod)
+    pavilion(b, -7.4, 7.4, -19.9, -16.4, 10.0, lod)
+    pavilion(b, -15.0, 15.0, -16.4, -10.5, 8.0, lod, roof_h=1.6)
+    lift(b, m, pz)
+    # 2 slender minarets × 1 şerefe at the pavilion / hall junction [TDV]; 37 m tahmin
+    minarets(b, [[sx * 13.2, -14.0, 37.0, 1, 1.15, pz] for sx in (-1, 1)], lod, balcony=0.6, cap_ratio=0.16)
+    return b
+
+
+def build_dolmabahce(lod):
+    b, s = new('dolmabahce_camii', lod)
+    hh = 18.0
+    zb, dh = dome_z(30.0, 8.0, 1.0)             # dome Ø20 / crown 30 m: tahmin (sits on the four façade arches)
+    spec = {'hall': [23.2, 26.1, hh, 0.0], 'dome': [20.0, zb, dh, 30.0], 'semis': [], 'turrets': False,
+            'drum_windows': 20, 'drum_buttresses': False, 'arched_windows': True,
+            'lod0': {'seg': 128, 'rings': 28}, 'lod1': {'seg': 96, 'rings': 16}}
+    kit(b, spec, lod)
+    facade_arches(b, 11.6, -13.05, 13.05, 8.0, 18.0, lod, sides='xXY')
+    balustrade(b, rect(-11.6, 11.6, -13.05, 13.05), hh, lod)
+    # rectangular corner weight towers rising above the roof [TDV]
+    sq_towers(b, [(sx * 11.0, sy * 12.4) for sx in (-1, 1) for sy in (-1, 1)], 3.4, -3.0, 25.0, lod)
+    # two-storey royal pavilion across the front with L wings (OSM)
+    pavilion(b, -27.2, 27.2, -21.25, -13.05, 11.0, lod)
+    for sx in (-1, 1):
+        pavilion(b, min(sx * 8.2, sx * 19.2), max(sx * 8.2, sx * 19.2), -28.6, -21.25, 11.0, lod)
+    # 2 minarets × 1 şerefe at the outer pavilion corners, 40.25 m [ENW]
+    minarets(b, [[sx * 25.4, -17.1, 40.25, 1, 1.3] for sx in (-1, 1)], lod, balcony=0.7, cap_ratio=0.16)
+    return b
+
+
+def build_nusretiye(lod):
+    b, s = new('nusretiye', lod)
+    pz = 2.5                                    # high base: tahmin
+    platform(b, -18.9, 14.2, -20.4, 9.5, pz)
+    platform(b, 13.7, 28.9, -10.1, -0.4, pz)    # under the hünkâr kasrı wing
+    m = mark(b)
+    zb, dh = dome_z(31.0, 6.5, 2.5)             # inner height 29 m [TRW] -> outer crown ≈31
+    spec = {'hall': [18.0, 23.0, 15.5, -2.5], 'dome': [15.0, zb, dh, 31.0], 'semis': [], 'turrets': True,
+            'turret_r': 1.3, 'drum_windows': 20, 'drum_buttresses': False, 'arched_windows': True,
+            'lod0': {'seg': 128, 'rings': 28}, 'lod1': {'seg': 96, 'rings': 16}}
+    kit(b, spec, lod)
+    apse(b, 9.0, 18.0, 8.0, lod)                                        # half-domed mihrab apse [TDV], OSM r ≈ 9
+    balustrade(b, rect(-9.0, 9.0, -14.0, 9.0), 15.5, lod, step=0.9)
+    for x0, x1 in ((-13.7, -9.0), (9.0, 13.7)):                         # outer side arcades [AN]
+        block(b, x0, x1, -14.0, 6.4, -3.0, 8.0)
+        window_frames(b, rect(x0, x1, -14.0, 6.4), 8.0, 8.0 / 2.6, 0.0, 8.0, lod, margin=1.0, arched=True)
+    pavilion(b, -18.4, -13.6, -14.4, -0.8, 10.0, lod, roof_h=1.6)      # pavilion wings
+    pavilion(b, 13.7, 28.4, -9.6, -0.9, 10.0, lod, roof_h=2.0)         # hünkâr kasrı wing
+    pavilion(b, -13.6, -5.7, -19.2, -14.0, 10.0, lod, roof_h=1.8)
+    pavilion(b, 7.3, 13.7, -19.2, -14.0, 10.0, lod, roof_h=1.8)
+    portico(b, -5.7, 7.3, -19.2, -14.0, 0.0, 9.0, 3, lod)               # 3-dome portico [TDV]
+    lift(b, m, pz)
+    # 2 very slender minarets × 2 şerefe at the hall's front corners [TDV]; 46 m tahmin
+    minarets(b, [[sx * 9.6, -14.6, 46.0, 2, 1.05, pz] for sx in (-1, 1)], lod, balcony=0.55, cap_ratio=0.15)
+    return b
+
+
+def build_kilic(lod):
+    b, s = new('kilic_ali_pasa', lod)
+    zb, dh = dome_z(26.0, 5.5, 2.5)             # crown 26 m: tahmin
+    spec = {'hall': [13.4, 25.9, 16.0, 0.0], 'dome': [12.7, zb, dh, 26.0], 'semis': ['+y', '-y'],
+            'exedrae': {'+y': 2}, 'turrets': True, 'turret_r': 0.7,
+            'lod0': {'seg': 128, 'rings': 28}, 'lod1': {'seg': 64, 'rings': 14}}
+    kit(b, spec, lod)
+    # two-storey side aisles under lower domed roofs [AN] (OSM: out to x ≈ ±13.9)
+    for x0, x1, y0 in ((-13.9, -6.7, -13.0), (6.7, 13.9, -9.2)):
+        block(b, x0, x1, y0, 12.9, -3.0, 11.0)
+        dome_row(b, (x0 + x1) / 2, -13.0, (x0 + x1) / 2, 12.9, 3, 11.0, 2.6, lod)
+        window_frames(b, rect(x0, x1, y0, 12.9), 8.0, 11.0 / 2.6, 0.0, 11.0, lod)
+    block(b, 6.7, 12.0, -13.0, -9.2, -3.0, 11.0)                        # east edge steps in (OSM)
+    apse(b, 12.9, 8.4, 9.0, lod)
+    portico(b, -13.9, 12.0, -18.5, -13.0, 0.0, 10.0, 5, lod)            # 5-dome inner portico [ENW, TDV]
+    # sloping-roofed outer portico across the front (OSM; its return along the sides is not mapped)
+    lean_to(b, -13.9, 10.0, -24.7, -18.5, 0.0, 6.0, 2.0, lod)
+    portico_columns(b, -13.9, 10.0, -24.4, 7, 6.0, lod)
+    # 1 minaret × 1 şerefe on the OSM base at the portico's north corner; 45 m tahmin
+    minarets(b, [[-15.6, -13.4, 45.0, 1, 1.6]], lod)
+    return b
+
+
 # ================================================================================================ export
 BUILDERS = {
     'fatih_camii': (build_fatih, (2200, 9000)),
@@ -576,6 +761,10 @@ BUILDERS = {
     'nuruosmaniye': (build_nuruosmaniye, (1800, 8000)),
     'laleli': (build_laleli, (1300, 6000)),
     'mihrimah_edirnekapi': (build_mihrimah_e, (1800, 8000)),
+    'ortakoy_camii': (build_ortakoy, (1300, 6000)),
+    'dolmabahce_camii': (build_dolmabahce, (1500, 7000)),
+    'nusretiye': (build_nusretiye, (1500, 7000)),
+    'kilic_ali_pasa': (build_kilic, (1300, 6000)),
 }
 
 
