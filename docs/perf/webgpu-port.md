@@ -87,7 +87,20 @@ way: SSIM 0.981–0.992 against WebGL, 40–99 % of the pixels changed.
   id is part of every render object's cache key, so screen and target pipelines never mix.
 - A `Color` background or the clear colour is cleared with its output-space value, as `WebGLBackground` does.
 
-A custom `scene.fogNode` (SF's neutral fog for now) is applied as given, after the transform.
+A custom `scene.fogNode` is applied as given, after the transform, unless it is flagged `beforeOutput`: then three's
+stock `setupFog` mixes it in linear HDR before the transform (SF's aerial perspective, which replaces
+`tonemapping_fragment` on WebGL). An app supplies it through `nodeEnv.sceneFog(scene)` (`node-ports.js`).
+
+Other backend-level facts the SF ports rely on:
+
+- WebGPU has no single-component 8/16-bit vertex formats: normalized `itemSize` 1 Int8/Uint8/Int16/Uint16 vertex
+  attributes are widened to float32 at upload (index buffers untouched; logged once).
+- Pipelines compile asynchronously and three skips a draw until its pipeline is ready, so a one-shot render into a
+  target can be lost. SF re-renders its sky LUT and environment map a few times in the first seconds on the node path.
+- Render-target V convention on both node backends: the texel sampled at `v` lies at clip `y = 1 − 2v`.
+- `?depth=log` turns the reversed-Z depth buffer off (log depth), to test the log-depth code paths.
+- TSL emits an expression where it is first used: a value that must be taken before a variable changes, or outside a
+  branch (derivatives, texture samples), needs `.toVar()`.
 
 Known limits of this scheme (review of the Ada pilot commit):
 
@@ -119,8 +132,9 @@ original stops drawing (instance flags), the replacement is its child and reads 
 - `world-sf/environment-shadows.js`: an inert economy on the node path (no colour-attachment strip, no far-cascade
   alternation). The SunLight shadow node runs its own cascades.
 - GPU memory meter on WebGPU: three's allocation counters (`createInfoMeter`), not the wrapped-GL meter.
-- SF fog: `scene.fogNode` is neutral until aerial perspective is ported. The game's `THREE.Fog` is a parameter block
-  (near = haze, far = time), which three's node fog would misread as range fog.
+- SF fog: the game's `THREE.Fog` is a parameter block (near = haze, far = time, colour = fog-bank amount / top),
+  read by the aerial-perspective fog node (`world-sf/node/atmo.js`). As on WebGL, the colour channels are read
+  sRGB-encoded (WebGL uploads `fog.color` in the output colour space): kept for parity, a latent WebGL-side quirk.
 
 ## Status
 
@@ -176,22 +190,96 @@ reported against it, not gated by it.
 |---|---|---|
 | landmarks.js | `sf-landmark-lights` (object port), `lm-rope`, `lm-far` | ported (8ebb162) |
 | airports_lights.js | `apt-lights` | ported (748fe54); night check at KSFO 28R matches WebGL |
-| city_material.js | `city_atlas_far_v1` | not yet (stock material; anisotropy seam above) |
-| environment.js (sky, SunLight) | `sf-sky` | not yet (flat fallback: grey sky) |
-| fog (aerial perspective) | – | not yet (neutral `scene.fogNode`) |
-| environment-clouds / -fogbank | `sf-clouds`, `sf-fogbank` | not yet (flat fallback) |
-| terrain-horizon / terrain-material | `sf-horizon-*`, `sf-terrain-*` | not yet (stock material: white terrain) |
-| airports_ground | `apt-bias-*` | not yet (`src/core/node-depth.js` bias helper drafted, uncommitted) |
-| environment-shadows | – | inert economy on the node path |
-| aircraft | `f16-canopy-glass`, an unnamed RawShaderMaterial, uh60 rotor | not yet |
+| city_material.js | `city_atlas_v1`, `city_atlas_far_v1` | ported (cf20cda); anisotropy hack WebGL-only |
+| environment.js + -atmosphere (sky LUT, dome) | `sf-sky-lut`, `sf-sky` | ported (941607f); SunLight is three's stock DirectionalLight |
+| fog (aerial perspective) | scene `fogNode` (`beforeOutput`) | ported (941607f) |
+| environment-clouds / -fogbank | `sf-clouds-q<N>`, `sf-fogbank-d<N>-m<N>` | ported (941607f); cloud pattern offset, see below |
+| terrain-horizon / terrain-material | `sf-horizon-1*`, `sf-terrain-5*-w<N>` | ported (9b145a3) |
+| airports_ground | `apt-bias-<n>-*` (`node-depth.js`) | ported (8b5d49c) |
+| environment-shadows | – | not yet: inert economy on the node path (both cascades every frame) |
+| aircraft | uh60 rotor disc `uh60rotor-xz/-yz` | ported (c31c662); hashed rotor shadow not yet |
+| aircraft | `f16-canopy-glass` patch, f16 / f22 ShaderMaterials (flame, plume) | not yet (stock / flat fallback) |
 
 Port notes (from the review of these commits): a port's `positionNode` does not reach the shadow pass (three builds
 the shadow material from the source material), the same as WebGL, where the depth material ignores the patch.
 Instanced ropes are widened in post-instance space on the node path (pre-instance in the GLSL): not pixel-identical.
 `material.clone()` of an `lm-rope` / `lm-far` material would copy `userData.uniforms` by value (frozen uniform).
 
-SF desktop capture on `gpu.html` (WebGPU) against `.cache/perf-ref-0187`, this state: SSIM 0.40–0.76 per pose
-(`.cache/perf-4b/sf-wg-1`), dominated by the unported sky and terrain. Not yet a quality gate.
+SF / İstanbul refshots after the ports (c4a0cb9..165ff41), `gpu.html` (WebGPU) and `gpu.html?renderer=webgl2n`
+against the default WebGL reference `.cache/perf-ref-0187` (SSIM / worst-tile SSIM; the default gate's noise floor is
+≥ 0.995). Default WebGL path re-checked after the series: PASS (free-ggb 0.9951, sfo-ground 0.9984). Captures:
+`.cache/perf-4c/ssim-{wg,wl}`; console clean (no `__errors` in any capture).
+
+| shot | webgpu | webgl2n |
+|---|---|---|
+| desktop-aircraft-close | 0.9879 / 0.800 | 0.9902 / 0.800 |
+| desktop-cockpit | 0.9861 / 0.925 | 0.9884 / 0.930 |
+| desktop-free-downtown | 0.9748 / 0.679 | 0.9839 / 0.712 |
+| desktop-free-ggb | 0.9880 / 0.826 | 0.9914 / 0.827 |
+| desktop-free-sfo | 0.9866 / 0.813 | 0.9904 / 0.874 |
+| desktop-ist-bogaz | 0.9894 / 0.906 | 0.9939 / 0.964 |
+| desktop-ist-free-15temmuz | 0.9937 / 0.938 | 0.9969 / 0.952 |
+| desktop-ist-free-ltfm | 0.9613 / 0.728 | 0.9802 / 0.845 |
+| desktop-ist-free-sultanahmet | 0.9869 / 0.914 | 0.9942 / 0.978 |
+| desktop-ist-ltfm-ground | 0.8490 / 0.196 | 0.8536 / 0.196 |
+| desktop-sfo-ground | 0.9872 / 0.859 | 0.9911 / 0.865 |
+| phone-aircraft-close | 0.9898 / 0.864 | 0.9898 / 0.864 |
+| phone-cockpit | 0.9916 / 0.965 | 0.9920 / 0.965 |
+| phone-free-downtown | 0.9910 / 0.872 | 0.9896 / 0.874 |
+| phone-free-ggb | 0.9898 / 0.903 | 0.9898 / 0.903 |
+| phone-free-sfo | 0.9752 / 0.832 | 0.9959 / 0.983 |
+| phone-ist-bogaz | 0.9706 / 0.548 | 0.8885 / 0.251 |
+| phone-ist-free-15temmuz | 0.9496 / 0.733 | 0.9292 / 0.565 |
+| phone-ist-free-ltfm | 0.9981 / 0.992 | 0.9982 / 0.992 |
+| phone-ist-free-sultanahmet | 0.9862 / 0.905 | 0.9864 / 0.936 |
+| phone-ist-ltfm-ground | 0.8281 / 0.257 | 0.8282 / 0.257 |
+| phone-sfo-ground | 0.9966 / 0.963 | 0.9967 / 0.932 |
+| tablet-aircraft-close | 0.9914 / 0.890 | 0.9922 / 0.890 |
+| tablet-cockpit | 0.9914 / 0.963 | 0.9921 / 0.963 |
+| tablet-free-downtown | 0.9889 / 0.753 | 0.9920 / 0.759 |
+| tablet-free-ggb | 0.9982 / 0.974 | 0.9986 / 0.974 |
+| tablet-free-sfo | 0.9917 / 0.861 | 0.9933 / 0.881 |
+| tablet-ist-bogaz | 0.9962 / 0.966 | 0.9946 / 0.960 |
+| tablet-ist-free-15temmuz | 0.9965 / 0.958 | 0.9979 / 0.986 |
+| tablet-ist-free-ltfm | 0.9726 / 0.832 | 0.9819 / 0.863 |
+| tablet-ist-free-sultanahmet | 0.9952 / 0.974 | 0.9978 / 0.991 |
+| tablet-ist-ltfm-ground | 0.8704 / 0.269 | 0.8720 / 0.269 |
+| tablet-sfo-ground | 0.9933 / 0.886 | 0.9944 / 0.888 |
+
+What is left:
+
+- `ist-ltfm-ground` (0.83–0.87, all classes, both backends) and the other low worst tiles: the high cloud layer. Its
+  pattern differs from WebGL in some captures. The same pose matches in another capture run (desktop-free-ggb 0.873
+  in a 2-pose run, 0.988 in the full run), and the port matches the GLSL term for term (Fable review). So the likely
+  cause is the cloud `uTime` / state at capture, not the material. Next step: pin `uTime` on both paths, then output
+  `fract(vWorld.xz / 5000)` on both to separate time from world position.
+- Phone `ist-bogaz` / `ist-free-15temmuz` on webgl2n: the Bosphorus water (wave phase), no structural difference.
+- `?depth=log` on WebGPU (desktop): free-ggb 0.8734 / 0.287 (the cloud case above), sfo-ground 0.9913 / 0.866. Same
+  as reversed-Z: the biased ground layers hold in log depth.
+- Not ported yet: environment-shadows economy (both cascades every frame on the node path), the f16 canopy patch,
+  the f16 / f22 ShaderMaterials (flame, plume: flat fallback, one console info line), the uh60 hashed rotor shadow.
+
+### Baseline perf (before the SF ports) and open questions
+
+Baseline A/A×2 on 8b9a873 (GO window 1; GPU busy 0 % before every run except ada-gl-2 33 % and ada-wl-2 44 %;
+Blender jobs from another project ran during the window, so CPU numbers are flagged). Raw: `.cache/perf-4c/base/`.
+Ada (runway): WebGL GPU 3.6–3.8 ms, webgl2n 3.5–4.2, WebGPU 5.0–5.3. SF desktop downtown-300: render ms WebGL
+2.25–2.61, WebGPU 3.47, webgl2n 3.45–3.63 at equal draws (376 / 377). SF numbers then were partial (sky and
+terrain unported). The post-port numbers need the next measurement window.
+
+Open questions (to measure in that window):
+
+- (a) WebGPU draws ×4 on sfo-ground (1217 vs 340) and cockpit (1158 vs 281). Probable cause: the environment-shadows
+  economy is inert on the node path, so three's shadow node renders both cascades every frame (shadow casters count
+  as draws). Check by counting draws with `shadows=0`.
+- (b) Node-path JS heap ~2× (desktop 620–650 vs 330 MB). Candidates: node graphs / builders kept per material
+  variant, duplicated per-tile node materials, and CPU copies of uploaded attributes. Needs a heap snapshot diff.
+- (c) Ada WebGPU GPU ms +25–35 % while webgl2n is even. webgl2n shares the per-material output transform and
+  reversed-Z, so those are unlikely. Remaining suspects: MSAA resolve on the canvas texture, the canvas format and
+  present path, texture filtering. Test with `antialias` off on both and with the canvas format.
+- (d) Node CPU +30–45 % at equal draws: per-render-object bookkeeping in `renderer.render` (render lists, uniform
+  group updates, bind groups). Render bundles (`BundleGroup`, seam `backend.bundleStatic`) would record the static
+  city / airport / landmark draws once. Profile before estimating the gain.
 
 ## Out of scope: render bundles, meshlets
 
