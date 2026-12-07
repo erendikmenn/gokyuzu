@@ -1,0 +1,298 @@
+// Assisted-flight parity scenarios (src/flight/assist.js) for record.mjs (fixed wing) and record-heli.mjs (UH-60):
+// the layer's readouts as extra recorded fields, its 'assist' events with their payload, and scripted pilots that use
+// the layer the way a player does (setAssist, stick released, "İnişe geç", the lever following pendingThrottle).
+//
+//   node rust/gokyuzu-parity/js/record.mjs <outDir> --assist [aircraft ...] [--scenario name ...]
+//   node rust/gokyuzu-parity/js/record-heli.mjs <outDir> --assist [--scenario name ...]
+//
+// The Rust replay (gokyuzu-parity src/assist_snap.rs) reads the same field names and builds the same event keys.
+import { runwayEnds } from '../../../src/flight/fixedwing-autopilot.js';
+
+const KT = 0.514444, DEG = 180 / Math.PI;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const b = (x) => (x ? 1 : 0);
+const nan = (x) => (x == null ? NaN : x);
+
+const PHASE = { ground: 0, takeoff: 1, initial: 2, flight: 3, rollout: 4, lift: 5, hover: 6 };
+const CUE = { '': 0, thr: 1, rotate: 2, gearUp: 3, approach: 4, lift: 5 };
+const PROT = { '': 0, stall: 1, overspeed: 2, pullUp: 3, terrain: 4, sink: 5, bank: 6, pitch: 7 };
+const STAGE = { gate: 0, in: 1, out: 2, final: 3, rollout: 4, slow: 5, descend: 6, water: 7, blocked: 8 };
+const VIA = { button: 0, gear: 1, lever: 2 };
+
+// ------------------------------------------------------------------------------------------------ recorded fields
+/** Fixed-wing layer fields (NaN while the layer does not exist / no approach). Runway ends: index in runwayEnds(). */
+export function fwAssistFields(f, world) {
+  const ends = runwayEnds(world.runways);
+  const rwId = (r) => (r ? ends.indexOf(r) : -1);
+  const A = (g) => () => (f.assist ? g(f.assist) : NaN);
+  const P = (g) => () => (f.assist && f.assist.app ? g(f.assist.app) : NaN);
+  return [
+    ['as.on', A((a) => b(a.on))], ['as.phase', A((a) => PHASE[a.phase])], ['as.cue', A((a) => CUE[a.cue])], ['as.prot', A((a) => PROT[a.prot])],
+    ['as.protT', A((a) => a.protT)], ['as.gRef', A((a) => a.gRef)], ['as.gT', A((a) => a.gT)], ['as.gFloor', A((a) => a.gFloor)],
+    ['as.gCeil', A((a) => a.gCeil)], ['as.relP', A((a) => a.relP)], ['as.gSlew', A((a) => a.gSlew)], ['as.phiRef', A((a) => nan(a.phiRef))],
+    ['as.phiT', A((a) => a.phiT)], ['as.relR', A((a) => a.relR)], ['as.bankMax', A((a) => a.bankMax)], ['as.thMax', A((a) => a.thMax)],
+    ['as.nAlpha', A((a) => a.nAlpha)], ['as.retard', A((a) => b(a.retard))], ['as.power', A((a) => nan(a.power))], ['as.airT', A((a) => a.airT)],
+    ['as.gndT', A((a) => a.gndT)], ['as.climbout', A((a) => b(a.climbout))], ['as.theta0', A((a) => a.theta0)],
+    ['as.flags', A((a) => b(a.toSet) + 2 * b(a.powerSet) + 4 * b(a.overSet) + 8 * b(a.pullSet) + 16 * b(a.rotAuto) + 32 * b(a.idleSet) + 64 * b(a.landedApp) + 128 * b(a.manualApp))],
+    ['as.rw', A((a) => rwId(a.rw))], ['as.rwT', A((a) => a.rwT)], ['as.lastLever', A((a) => a.lastLever)], ['as.lawT', A((a) => a.lawT)],
+    ['as.touchT', A((a) => a.touchT)], ['as.relDelayP', A((a) => nan(a.relDelayP))], ['as.relDelayR', A((a) => nan(a.relDelayR))],
+    ['as.levelRate', A((a) => nan(a.levelRate))], ['as.lastRoll', A((a) => a.lastRoll || 0)],
+    ['at.on', A((a) => b(a.at.on))], ['at.tgt', A((a) => a.at.tgt)], ['at.I', A((a) => a.at.I)], ['at.rate', A((a) => a.at.rate)],
+    ['at.prev', A((a) => a.at.prev)], ['at.lever0', A((a) => a.at.lever0)], ['at.bias', A((a) => a.at.bias ?? 0)],
+    ['out.pitch', A((a) => a.out.pitch)], ['out.roll', A((a) => a.out.roll)], ['out.yaw', A((a) => a.out.yaw)],
+    ['out.throttle', A((a) => a.out.throttle)], ['out.brake', A((a) => a.out.brake)],
+    ['app', A((a) => b(a.app))], ['app.stage', P((p) => STAGE[p.stage])], ['app.rw', P((p) => rwId(p.rw))], ['app.via', P((p) => VIA[p.via])],
+    ['app.gT', P((p) => p.gT)], ['app.phiT', P((p) => p.phiT)], ['app.trackCmd', P((p) => p.trackCmd)], ['app.along', P((p) => p.along)],
+    ['app.lateral', P((p) => p.lateral)], ['app.dist', P((p) => p.dist)], ['app.vert', P((p) => p.vert)], ['app.dir', P((p) => p.dir)],
+    ['app.glide', P((p) => p.glide)], ['app.cfgT', P((p) => p.cfgT)], ['app.sb', P((p) => b(p.sb))], ['app.gearSet', P((p) => b(p.gearSet))],
+    ['app.t', P((p) => p.t)], ['app.goAround', P((p) => b(p.goAround))], ['app.side', P((p) => p.side ?? 0)], ['app.cueRoll', P((p) => nan(p.cueRoll))],
+    ['app.cuePitch', P((p) => nan(p.cuePitch))], ['app.gsAlt', P((p) => nan(p.gsAlt))],
+    ['pendingThrottle', () => nan(f.pendingThrottle)], ['apOut.active', () => b(f.apOut.active)], ['apOut.nCmd', () => nan(f.apOut.nCmd)],
+    ['apOut.pCmd', () => nan(f.apOut.pCmd)], ['apOut.power', () => nan(f.apOut.power)],
+  ];
+}
+
+export function heliAssistFields(f) {
+  const A = (g) => () => (f.assist ? g(f.assist) : NaN);
+  const P = (g) => () => (f.assist && f.assist.app ? g(f.assist.app) : NaN);
+  return [
+    ['as.on', A((a) => b(a.on))], ['as.phase', A((a) => PHASE[a.phase])], ['as.cue', A((a) => CUE[a.cue])], ['as.prot', A((a) => PROT[a.prot])],
+    ['as.protT', A((a) => a.protT)], ['as.liftT', A((a) => a.liftT)], ['as.fwdT', A((a) => a.fwdT)], ['as.lastLever', A((a) => a.lastLever)],
+    ['as.airT', A((a) => a.airT)], ['as.relR', A((a) => a.relR || 0)], ['as.colRaised', A((a) => b(a.colRaised))],
+    ['out.pitch', A((a) => a.out.pitch)], ['out.roll', A((a) => a.out.roll)], ['out.yaw', A((a) => a.out.yaw)],
+    ['out.throttle', A((a) => a.out.throttle)], ['out.brake', A((a) => a.out.brake)],
+    ['app', A((a) => b(a.app))], ['app.stage', P((p) => STAGE[p.stage])], ['app.t', P((p) => p.t)], ['app.vert', P((p) => p.vert)],
+    ['app.water', P((p) => b(p.water))], ['app.clearT', P((p) => p.clearT || 0)], ['app.blocked', P((p) => b(p.blocked))],
+  ];
+}
+
+/** Recorded 'assist' event: [type, e.type, JSON of the rest] (src/assist_snap.rs builds the same string). */
+export function assistEvent(e) {
+  const { type, ...rest } = e;
+  return ['assist', type, JSON.stringify(rest)];
+}
+
+// ------------------------------------------------------------------------------------------------ worlds
+const ELEV = 4;
+/** City block / water variants of the flat helicopter world (gokyuzu-parity src/assist_snap.rs AssistWorld). */
+export function heliWorld(base, kind) {
+  if (kind === 'city') return { ...base, getObstacleHeight: (x, z) => (Math.abs(x - 20) < 15 && Math.abs(z) < 15 ? 60 : -Infinity) };
+  if (kind === 'water') return { ...base, isWater: (x, z) => x > 2000 };
+  return base;
+}
+
+// ------------------------------------------------------------------------------------------------ pilots
+const input = (o = {}) => ({ pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, ...o });
+
+/** Fixed-wing scenarios: (r, spec) like record.mjs; r has setAssist / requestApproach / cancelApproach / sync. */
+export const FW_ASSIST = {
+  // on the runway, assist on: a short throttle push (→ take-off power), stick sideways on the roll, a pull at the
+  // "rotate" cue, released after lift-off; gear up at the cue; hands-off climb-out; a roll held, released
+  'assist-takeoff'(r) {
+    r.reset({ x: 0, z: -60, heading: 0 });
+    r.setAssist(true);
+    const inp = input();
+    r.fly(1, inp);
+    r.fly(80, inp, (t, f, inp) => {
+      const a = f.assist;
+      if (t < 0.4 && inp.throttle < 0.3) inp.throttle += 0.02;
+      inp.roll = t > 5 && t < 6 ? 0.6 : t > 9 && t < 9.5 ? -0.8 : 0;
+      inp.pitch = a.cue === 'rotate' || (t > 10 && f.onGround && f.ias > f.vSpeeds.vr) ? 0.6 : (!f.onGround && f.agl < 30 ? 0.2 : 0);
+      if (a.cue === 'gearUp' && f.gearHandleDown) r.command('gear');
+      if (t > 45 && t < 49) inp.roll = 1;
+      if (t > 55 && t < 57) inp.pitch = -0.5;
+    });
+  },
+  // airborne at 2500 m: assist switched on in the air, hold; bank held into the limit; long pull at idle (low speed:
+  // nose down, take-off power); off / on in flight; push at full power (overspeed); a dive at the ground (sink floor,
+  // PULL UP); gear down low (sink limit) and up
+  'assist-prot'(r, spec) {
+    const F = spec.category === 'fighter';
+    r.reset({ x: 3000, z: -9000, heading: 1.2, altitude: 2500 }, {});
+    const inp = input({ throttle: r.f.pendingThrottle ?? 0.6 });
+    r.sync(inp);
+    r.setAssist(true);
+    r.fly(8, inp);
+    r.fly(10, inp, (t, f, inp) => { inp.roll = t < 7 ? 1 : 0; });
+    r.fly(12, inp);
+    inp.throttle = 0;
+    r.fly(35, inp, (t, f, inp) => { inp.pitch = t < 30 ? 1 : 0; });
+    r.setAssist(false);
+    r.fly(3, inp, (t, f, inp) => { inp.pitch = 0.1; });
+    r.setAssist(true);
+    r.fly(5, inp);
+    inp.throttle = 1;
+    r.fly(F ? 30 : 45, inp, (t, f, inp) => { inp.pitch = -1; });
+    inp.throttle = F ? 0.7 : 0.6;
+    r.fly(40, inp, (t, f, inp) => { inp.pitch = f.agl > 400 ? -1 : -0.3; inp.roll = t > 20 && t < 22 ? -0.7 : 0; });
+    r.command('gear');
+    r.fly(15, inp, (t, f, inp) => { inp.pitch = -0.6; });
+    inp.pitch = 0;
+    r.fly(10, inp, (t, f, inp) => { inp.pitch = 0.5; });
+    r.command('gear');
+    r.fly(20, inp, (t, f, inp) => { inp.pitch = 0; });
+  },
+  // "İnişe geç" 12 km out, offset and angled, gear / flaps up, hands-off to a stop on the test runway; a request on the
+  // ground; then throttle up from the stop (take-off again)
+  'assist-approach'(r, spec) {
+    const F = spec.category === 'fighter';
+    const d = 12000, lat = 1500;
+    r.reset({ x: lat, z: d - 300, heading: -25 / DEG, altitude: ELEV + d * Math.tan(3 / DEG) + 150, speed: (F ? 250 : 200) * KT },
+      { approach: false, gearDown: false, flapIndex: 0 });
+    const inp = input({ throttle: r.f.pendingThrottle ?? 0.5 });
+    r.sync(inp);
+    r.setAssist(true);
+    r.fly(0.5, inp);
+    r.requestApproach();
+    let stopT = null;
+    r.fly(420, inp, (t, f, inp) => {
+      if (f.onGround && f.groundSpeed < 0.5) { if (stopT == null) stopT = t; if (t > stopT + 3) return false; }
+    });
+    r.requestApproach();
+    inp.throttle = 0.4;
+    r.fly(40, inp, (t, f, inp) => { inp.pitch = f.assist.cue === 'rotate' ? 0.5 : 0; });
+  },
+  // behind the runway heading away from it at 700 m (outbound U-turn onto the final), autopilot engaged then
+  // "İnişe geç" (disengages it), ✕ (cancel) on the final with the gear down, a gear-down rule that stays off, a new
+  // request, a stick input on the final, the lever moved (speed bias, then full power: thrust back = go-around)
+  'assist-awkward'(r, spec) {
+    r.reset({ x: 2500, z: -1500, heading: Math.PI, altitude: 700 }, {});
+    const inp = input({ throttle: r.f.pendingThrottle ?? 0.5 });
+    r.sync(inp);
+    r.setAssist(true);
+    r.fly(2, inp);
+    r.command('autopilot');
+    r.fly(5, inp);
+    r.requestApproach();
+    let cancelled = 0, requested = false, gone = false;
+    r.fly(600, inp, (t, f, inp) => {
+      const a = f.assist, app = a.app;
+      if (app && app.stage === 'final' && f.gearHandleDown && !cancelled && app.along < 9000) { r.cancelApproach(); cancelled = t; }
+      if (cancelled && !requested && t > cancelled + 8) { r.requestApproach(); requested = true; }
+      inp.roll = app && app.stage === 'final' && app.along < 6000 && app.along > 5500 ? 0.5 : 0;
+      if (app && app.stage === 'final' && app.along < 5000 && app.along > 4800) inp.throttle = Math.min(1, inp.throttle + 0.004);
+      if (requested && !gone && app && app.stage === 'final' && app.along < 2500) { inp.throttle = 1; gone = true; }
+      if (gone && !a.at.on && f.agl > 300) return false;
+    });
+    r.requestApproach();
+    r.fly(400, inp, (t, f, inp) => { if (f.onGround && f.groundSpeed < 0.5) return false; });
+  },
+  // take-off roll started far down the runway, the stick never pulled: the runway running out rotates by itself
+  'assist-rotate'(r) {
+    r.reset({ x: 0, z: -1500, heading: 0 });
+    r.setAssist(true);
+    const inp = input();
+    r.sync(inp);
+    inp.throttle = 0.95;
+    r.fly(50, inp);
+  },
+  // short final (gear down, landing flaps), "İnişe geç", the stick held sideways low on the final: unstable → go-around,
+  // hands-off back onto the final; the assist reset in the air (R), then switched off on the final
+  'assist-goaround'(r, spec) {
+    const d = 5000;
+    r.reset({ x: 0, z: d - 300, heading: 0, altitude: ELEV + d * Math.tan(3 / DEG) }, { approach: true });
+    const inp = input({ throttle: r.f.pendingThrottle ?? 0.5 });
+    r.sync(inp);
+    r.setAssist(true);
+    r.fly(1, inp);
+    r.requestApproach();
+    let jab = false;
+    r.fly(160, inp, (t, f, inp) => {
+      if (!jab && f.agl < 110) jab = t;
+      inp.roll = jab && t < jab + 6 ? 1 : 0;
+    });
+    r.reset({ x: 0, z: d - 300, heading: 0, altitude: ELEV + d * Math.tan(3 / DEG) }, { approach: true });
+    r.sync(inp);
+    r.fly(5, inp);
+    r.requestApproach();
+    r.fly(20, inp);
+    r.setAssist(false);
+    r.fly(5, inp);
+  },
+  // San Francisco: gear lowered near a runway → assisted approach by itself ('gear'), flown to the stop
+  'assist-sf'(r, spec) {
+    // 10 km before KSFO 28R (runwayEnds index found by name at record time), on the extended centreline
+    const ends = runwayEnds(r.world.runways);
+    const rw = ends.find((e) => e.name === 'KSFO 28R');
+    const d = 10000;
+    r.reset({ x: rw.x - rw.dx * d, z: rw.z - rw.dz * d, heading: rw.course, altitude: rw.elevation + (d + 300) * Math.tan(3 / DEG) + 100, speed: 190 * KT },
+      { approach: false, gearDown: false, flapIndex: 1 });
+    const inp = input({ throttle: r.f.pendingThrottle ?? 0.5 });
+    r.sync(inp);
+    r.setAssist(true);
+    r.fly(3, inp);
+    r.command('gear');
+    r.fly(300, inp, (t, f) => { if (f.onGround && f.groundSpeed < 0.5) return false; });
+  },
+};
+
+/** Helicopter scenarios: (r) like record-heli.mjs; r.world is the world the recording flies in. */
+export const HELI_ASSIST = {
+  // lever raised on the ground → assisted lift-off into the hover hold; beep up; a firm forward push hands over to
+  // forward flight; stick released (wings level), bank / pitch limits; "İnişe geç": slow down, hover, coupled descent
+  'assist-lift'(r) {
+    r.reset({ x: 0, z: 0, heading: 0 });
+    r.setAssist(true);
+    const inp = input({ throttle: 0, brake: 0.5 });
+    r.fly(2, inp);
+    r.fly(20, inp, (t, f, inp) => { inp.brake = 0; if (t < 0.5) inp.throttle = Math.min(0.3, inp.throttle + 0.02); });
+    r.fly(25, inp, (t, f, inp) => { if (f.afcs.ap.on && f.afcs.ap.altitude < 40) inp.throttle += 0.003; });
+    r.fly(15, inp, (t, f, inp) => { inp.pitch = -0.9; });
+    r.fly(30, inp, (t, f, inp) => {
+      inp.pitch = t < 10 ? -0.3 : 0;
+      inp.roll = t > 12 && t < 16 ? 1 : 0;
+      if (t > 20 && t < 23) inp.pitch = -1;
+    });
+    r.requestApproach();
+    r.fly(150, inp, (t, f) => { if (f.onGround && !f.afcs.ap.on && t > 5) return false; });
+    r.fly(3, inp);
+  },
+  // hover, the target beeped below 2.5 m (vertical landing by the lever), lift again, the collective dumped in forward
+  // flight (sink floor: the lever comes up), then a request off / on
+  'assist-hover-land'(r) {
+    r.reset({ x: 100, z: -300, heading: 0.5 });
+    r.setAssist(true);
+    const inp = input();
+    r.fly(1, inp);
+    r.fly(15, inp, (t, f, inp) => { if (t < 0.5) inp.throttle = Math.min(0.35, inp.throttle + 0.03); });
+    r.fly(40, inp, (t, f, inp) => { if (f.afcs.ap.on && f.afcs.ap.altitude > 0.3 && t > 5) inp.throttle -= 0.002; });
+    r.fly(10, inp);
+    r.reset({ x: 0, z: -1000, heading: 0, altitude: ELEV + 120, speed: 30 });
+    inp.throttle = r.f.pendingThrottle; inp.pitch = 0; inp.roll = 0;
+    r.setAssist(true);
+    r.fly(5, inp);
+    r.fly(12, inp, (t, f, inp) => { inp.throttle = t < 4 ? 0.05 : inp.throttle; inp.pitch = t < 6 ? -0.4 : 0; });
+    r.fly(10, inp, (t, f, inp) => { inp.roll = t < 6 ? -1 : 0; });
+    r.requestApproach();
+    r.fly(5, inp);
+    r.cancelApproach();
+    r.setAssist(false);
+    r.fly(2, inp);
+    r.setAssist(true);
+    r.requestApproach();
+    r.fly(120, inp, (t, f) => { if (f.onGround && !f.afcs.ap.on && t > 5) return false; });
+  },
+  // "İnişe geç" next to a building (hold, no descent), with the AFCS off; over water (hover, never down)
+  'assist-city'(r) {
+    r.reset({ x: 0, z: 0, heading: 0, altitude: 120, speed: 0 });
+    r.setAssist(true);
+    const inp = input({ throttle: r.f.pendingThrottle });
+    r.fly(1, inp);
+    r.requestApproach();
+    r.fly(60, inp);
+    r.command('sas');            // AFCS off: the request cannot engage the hold ('noRunway' none)
+    r.requestApproach();
+    r.command('sas');
+    r.fly(5, inp);
+  },
+  'assist-water'(r) {
+    r.reset({ x: 2500, z: 0, heading: 0, altitude: 104, speed: 40 * KT });
+    r.setAssist(true);
+    const inp = input({ throttle: r.f.pendingThrottle });
+    r.fly(1, inp);
+    r.requestApproach();
+    r.fly(80, inp);
+    r.requestApproach();
+  },
+};
+export const HELI_WORLD = { 'assist-city': 'city', 'assist-water': 'water' };

@@ -2,16 +2,18 @@
 // step / command / inject / clear operations and the JS state after each, like record.mjs does for the fixed wing.
 //
 //   node rust/gokyuzu-parity/js/record-heli.mjs <outDir> [--scenario name ...]
+//   node rust/gokyuzu-parity/js/record-heli.mjs <outDir> --assist [--scenario name ...]   (assisted flight:
+//     assist-scenarios.mjs, the layer's fields and 'assist' events recorded too)
 //
 // The collective lever is written back by the model (`_backdriveLever`: AFCS altitude hold, lever pickup after a
 // reset), so the scripted pilot keeps ONE input object across frames (as input.js does) and every step records the
 // input BEFORE the step (`i`) and the lever value the model left in it AFTER the step (`o`). The Rust replay feeds `i`
 // and compares `o` with its own write-back.
 //
-// Out of scope (not ported yet, kept off here): route following / LNAV (no setRoute, 'nav' never engaged) and assisted
-// flight (no setAssist).
+// Out of scope (not ported yet, kept off here): route following / LNAV (no setRoute, 'nav' never engaged).
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { createHelicopterModel } from '../../../src/flight/helicopter.js';
+import { HELI_ASSIST, HELI_WORLD, heliAssistFields, assistEvent, heliWorld } from './assist-scenarios.mjs';
 
 const ROOT = new URL('../../../', import.meta.url);
 const DEG = 180 / Math.PI;
@@ -22,8 +24,9 @@ const args = process.argv.slice(2);
 const outDir = args.shift();
 if (!outDir) { console.error('usage: record-heli.mjs <outDir> [--scenario name ...]'); process.exit(2); }
 const pick = [];
-for (let i = 0; i < args.length; i++) if (args[i] === '--scenario') pick.push(args[++i]);
-const SCS = pick.length ? pick : SCENARIOS;
+let assistMode = false;
+for (let i = 0; i < args.length; i++) { if (args[i] === '--scenario') pick.push(args[++i]); else if (args[i] === '--assist') assistMode = true; }
+const SCS = pick.length ? pick : assistMode ? Object.keys(HELI_ASSIST) : SCENARIOS;
 mkdirSync(outDir, { recursive: true });
 
 // flat world (gokyuzu-parity/src/world.rs FlatWorld 'test'): ground 4 m, no water, no obstacles, runway strip along -Z
@@ -84,14 +87,17 @@ function fields(f) {
 const num = (x) => (Object.is(x, -0) ? '-0' : typeof x === 'number' && Number.isFinite(x) ? x : String(x));
 
 // ------------------------------------------------------------------------------------------------ recording wrapper
-function record(scenario, spec, script) {
+function record(scenario, spec, script, world0 = world) {
+  const world = heliWorld(world0, HELI_WORLD[scenario]);
+  const assist = scenario in HELI_ASSIST;
   const f = createHelicopterModel(spec);
-  const F = fields(f);
+  const F = assist ? fields(f).concat(heliAssistFields(f)) : fields(f);
   const ops = [];
   let events = [];
   for (const type of ['warning', 'autopilot', 'afcs', 'touchdown', 'takeoff', 'crash', 'failure']) {
     f.on(type, (e) => events.push([type, e.type ?? e.kind ?? e.reason ?? null, e.on ?? null]));
   }
+  if (assist) f.on('assist', (e) => events.push(assistEvent(e)));
   const snap = () => F.map(([, g]) => num(g()));
   const pre = (i) => [i.pitch ?? 0, i.roll ?? 0, i.yaw ?? 0, i.throttle, i.brake ?? 0].map(num);
   const api = {
@@ -107,6 +113,11 @@ function record(scenario, spec, script) {
     command(a) { const r = f.command(a); ops.push({ op: 'cmd', a, r: r === undefined ? null : r, s: snap(), ev: events }); events = []; return r; },
     inject(kind, opts = {}) { const r = f.failures.inject(kind, opts); ops.push({ op: 'inject', kind, opts, r, s: snap(), ev: events }); events = []; return r; },
     clear(kind) { f.failures.clear(kind); ops.push({ op: 'clear', kind: kind ?? null, s: snap(), ev: events }); events = []; },
+    // assisted flight
+    world,
+    setAssist(on) { f.setAssist(on); ops.push({ op: 'setAssist', on, s: snap(), ev: events }); events = []; },
+    requestApproach() { const r = f.assist.requestApproach(world); ops.push({ op: 'requestApproach', r, s: snap(), ev: events }); events = []; return r; },
+    cancelApproach() { f.assist.cancelApproach(); ops.push({ op: 'cancelApproach', s: snap(), ev: events }); events = []; },
     fly(secs, inp, pilot = null, dt = 1 / 60) {
       const n = Math.round(secs / dt);
       let t = 0;
@@ -121,7 +132,7 @@ function record(scenario, spec, script) {
     },
   };
   script(api);
-  const out = { aircraft: 'uh60', scenario, spec, fields: F.map(([n]) => n), ops };
+  const out = { aircraft: 'uh60', scenario, spec, fields: F.map(([n]) => n), ops, assist, world: HELI_WORLD[scenario] ?? 'flat' };
   const file = `${outDir}/uh60-${scenario}.json`;
   writeFileSync(file, JSON.stringify(out));
   const steps = ops.filter((o) => o.op === 'step').length;
@@ -264,4 +275,4 @@ const S = {
 };
 
 const spec = (await import(new URL('src/aircraft/uh60/spec.js', ROOT))).default;
-for (const sc of SCS) record(sc, spec, S[sc]);
+for (const sc of SCS) record(sc, spec, sc in HELI_ASSIST ? HELI_ASSIST[sc] : S[sc]);

@@ -57,7 +57,7 @@ pub fn get(f: &mut HelicopterModel, name: &str) -> f64 {
         "leverMode" => b(f.lever_mode == LeverMode::Pickup), "pendingThrottle" => f.pending_throttle.unwrap_or(f64::NAN),
         "stabAuto" => b(f.stabilator_auto), "doors" => f.doors, "airTime" => f.air_time,
         "vis.coning" => f.get_visual_state().rotor.coning, "vis.wheelSpeed" => f.get_visual_state().wheel_speed,
-        _ => panic!("unknown field {name}"),
+        _ => super::assist_snap::heli_get(f, name).unwrap_or_else(|| panic!("unknown field {name}")),
     }
 }
 
@@ -89,6 +89,7 @@ fn rust_event_key(e: &Event) -> String {
         Ev::Takeoff => "takeoff//".into(),
         Ev::Crash => format!("crash/{}/", crash_text(e.code, e.a[0])),
         Ev::Failure => format!("failure/{}/{}", KINDS[e.code as usize], on(e.a[0])),
+        Ev::Assist => super::assist_snap::event_key(e, &[], &[]),
         other => format!("{other:?}"),
     }
 }
@@ -97,7 +98,7 @@ pub fn run(rec: &Json, path: &Path, verbose: bool) -> Report {
     let mut fields: Vec<String> = rec.get("fields").as_arr().iter().map(|f| f.str().unwrap().to_string()).collect();
     let n_state = fields.len();
     fields.push("inp.throttle".into());
-    let mut w = super::world::FlatWorld::new("test");
+    let mut w = super::assist_snap::AssistWorld::new(rec.s("world"));
     let mut hm = HelicopterModel::new(rec.get("spec").clone(), &Json::Null);
     let mut rep = Report {
         name: path.file_stem().unwrap().to_string_lossy().into_owned(), frames: 0, ops: 0, exact_ops: 0, first: None,
@@ -138,6 +139,9 @@ pub fn run(rec: &Json, path: &Path, verbose: bool) -> Report {
                 };
                 hm.failures_inject(k, &input);
             }
+            "setAssist" => { hm.set_assist(op.get("on").truthy()); }
+            "requestApproach" => { hm.assist_request_approach(); }
+            "cancelApproach" => { hm.assist_cancel_approach(false); }
             "clear" => { let k = op.s("kind").map(|s| kind(s).expect("kind")); hm.failures_clear(k); }
             other => panic!("unknown op {other}"),
         }

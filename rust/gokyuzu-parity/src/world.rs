@@ -9,7 +9,7 @@ const ELEV: f64 = 4.0;
 
 struct Rect { ax: f64, az: f64, ux: f64, uz: f64, len: f64, half: f64 }
 
-pub struct FlatWorld { ends: Vec<RunwayEnd>, rects: Vec<Rect> }
+pub struct FlatWorld { ends: Vec<RunwayEnd>, rects: Vec<Rect>, #[allow(dead_code)] pub names: Vec<String> }
 
 fn sf_runways() -> Json {
     let p = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/sf/runways.json");
@@ -34,8 +34,8 @@ impl FlatWorld {
             }
         }
         let data = if which == "test" { test_runways() } else { sf };
-        let (ends, _) = runway_ends_from_json(&data);
-        FlatWorld { ends, rects }
+        let (ends, names) = runway_ends_from_json(&data);
+        FlatWorld { ends, rects, names }
     }
     fn real_runway(&self, x: f64, z: f64) -> bool {
         for r in &self.rects {

@@ -4,11 +4,14 @@
 // inputs and compares field by field.
 //
 //   node rust/gokyuzu-parity/js/record.mjs <outDir> [aircraft ...] [--scenario name ...]
+//   node rust/gokyuzu-parity/js/record.mjs <outDir> --assist [aircraft ...] [--scenario name ...]   (assisted flight:
+//     the scenarios of assist-scenarios.mjs, the layer's fields and 'assist' events recorded too)
 //
 // The scripted pilots read the JS model; the replay feeds their recorded inputs to Rust whether or not the two states
 // still agree, so a divergence shows as drift instead of a different flight.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createFixedWingModel } from '../../../src/flight/fixedwing.js';
+import { FW_ASSIST, fwAssistFields, assistEvent } from './assist-scenarios.mjs';
 
 const ROOT = new URL('../../../', import.meta.url);
 const KT = 0.514444, FT = 0.3048, DEG = 180 / Math.PI;
@@ -19,10 +22,10 @@ const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'landing', 'failures'];
 const args = process.argv.slice(2);
 const outDir = args.shift();
 if (!outDir) { console.error('usage: record.mjs <outDir> [aircraft ...] [--scenario name ...]'); process.exit(2); }
-const pick = { ac: [], sc: [] };
-for (let i = 0; i < args.length; i++) { if (args[i] === '--scenario') pick.sc.push(args[++i]); else pick.ac.push(args[i]); }
-const IDS = pick.ac.length ? pick.ac : FW;
-const SCS = pick.sc.length ? pick.sc : SCENARIOS;
+const pick = { ac: [], sc: [], assist: false };
+for (let i = 0; i < args.length; i++) { if (args[i] === '--scenario') pick.sc.push(args[++i]); else if (args[i] === '--assist') pick.assist = true; else pick.ac.push(args[i]); }
+const IDS = pick.ac.length ? pick.ac : pick.assist ? ['a320neo', 'b737', 'f16'] : FW;
+const SCS = pick.sc.length ? pick.sc : pick.assist ? Object.keys(FW_ASSIST) : SCENARIOS;
 mkdirSync(outDir, { recursive: true });
 
 const SF_RUNWAYS_TEXT = readFileSync(new URL('data/sf/runways.json', ROOT), 'utf8');
@@ -102,12 +105,14 @@ function record(id, scenario, runways, script) {
   const spec = (globalThis.__specs ||= {})[id];
   const f = createFixedWingModel(spec);
   const world = flatWorld(runways);
-  const F = fields(f);
+  const assist = scenario in FW_ASSIST;
+  const F = assist ? fields(f).concat(fwAssistFields(f, world)) : fields(f);
   const ops = [];
   let events = [];
   for (const type of ['warning', 'gear', 'flaps', 'reverser', 'autopilot', 'afterburner', 'stall', 'touchdown', 'takeoff', 'ditch', 'crash', 'failure', 'nav']) {
     f.on(type, (e) => events.push([type, e.type ?? e.kind ?? e.reason ?? null, e.on ?? e.down ?? null]));
   }
+  if (assist) f.on('assist', (e) => events.push(assistEvent(e)));
   const snap = () => F.map(([, g]) => num(g()));
   const api = {
     f, world,
@@ -120,6 +125,16 @@ function record(id, scenario, runways, script) {
     },
     command(a) { const r = f.command(a); ops.push({ op: 'cmd', a, r: r === undefined ? null : r, s: snap(), ev: events }); events = []; return r; },
     inject(kind, opts = {}) { const r = f.failures.inject(kind, opts); ops.push({ op: 'inject', kind, opts, r, s: snap(), ev: events }); events = []; return r; },
+    // assisted flight
+    setAssist(on) { f.setAssist(on); ops.push({ op: 'setAssist', on, s: snap(), ev: events }); events = []; },
+    requestApproach() { const r = f.assist.requestApproach(world); ops.push({ op: 'requestApproach', r, s: snap(), ev: events }); events = []; return r; },
+    cancelApproach() { f.assist.cancelApproach(); ops.push({ op: 'cancelApproach', s: snap(), ev: events }); events = []; },
+    /** The input module adopts pendingThrottle (input.js lever sync) and clears it. */
+    sync(inp) {
+      if (typeof f.pendingThrottle !== 'number' || !Number.isFinite(f.pendingThrottle)) return;
+      inp.throttle = f.pendingThrottle; f.pendingThrottle = null;
+      ops.push({ op: 'sync', s: snap(), ev: events }); events = [];
+    },
     /** fly(secs, inp, pilot) like the tests: step(0) first, then dt = 1/60 frames; pilot may stop the run. */
     fly(secs, inp, pilot = null, dt = 1 / 60) {
       const n = Math.round(secs / dt);
@@ -128,6 +143,7 @@ function record(id, scenario, runways, script) {
       for (let k = 0; k < n; k++) {
         if (pilot && pilot(t, f, inp) === false) break;
         api.step(dt, inp);
+        if (assist) api.sync(inp);
         t += dt;
         if (f.crashed) break;
       }
@@ -135,7 +151,7 @@ function record(id, scenario, runways, script) {
     },
   };
   script(api, spec);
-  const out = { aircraft: id, scenario, runways: runways === TEST_RUNWAYS ? 'test' : 'sf', spec, fields: F.map(([n]) => n), ops };
+  const out = { aircraft: id, scenario, runways: runways === TEST_RUNWAYS ? 'test' : 'sf', spec, fields: F.map(([n]) => n), ops, assist };
   const file = `${outDir}/${id}-${scenario}.json`;
   writeFileSync(file, JSON.stringify(out));
   const steps = ops.filter((o) => o.op === 'step').length;
@@ -261,5 +277,8 @@ const S = {
 
 for (const id of IDS) {
   (globalThis.__specs ||= {})[id] = (await import(new URL(`src/aircraft/${id}/spec.js`, ROOT))).default;
-  for (const sc of SCS) record(id, sc, sc === 'landing' ? TEST_RUNWAYS : SF_RUNWAYS, S[sc]);
+  for (const sc of SCS) {
+    if (sc in FW_ASSIST) record(id, sc, sc === 'assist-sf' ? SF_RUNWAYS : TEST_RUNWAYS, FW_ASSIST[sc]);
+    else record(id, sc, sc === 'landing' ? TEST_RUNWAYS : SF_RUNWAYS, S[sc]);
+  }
 }

@@ -7,6 +7,7 @@
 //! Per recording it prints: frames, first divergent operation (field, JS vs Rust), how many operations were bit-exact,
 //! the largest absolute difference per field group and its growth (drift). Exit status 1 when any recording is not
 //! bit-exact (or exceeds --tol when given).
+mod assist_snap;
 mod heli;
 mod snapshot;
 mod world;
@@ -79,6 +80,7 @@ fn run(path: &Path, verbose: bool) -> Report {
     let spec = rec.get("spec").clone();
     let fields: Vec<String> = rec.get("fields").as_arr().iter().map(|f| f.str().unwrap().to_string()).collect();
     let mut w = world::FlatWorld::new(rec.s("runways").unwrap_or("sf"));
+    let labels: Vec<String> = spec.get("flapDetents").as_arr().iter().map(|d| d.s("label").unwrap_or("").to_string()).collect();
     let mut fw = FixedWing::new(spec, &Json::Null);
     let mut rep = Report {
         name: path.file_stem().unwrap().to_string_lossy().into_owned(), frames: 0, ops: 0, exact_ops: 0, first: None,
@@ -124,6 +126,11 @@ fn run(path: &Path, verbose: bool) -> Report {
                 };
                 fw.failures_inject(k, &input);
             }
+            // assisted flight
+            "setAssist" => { fw.set_assist(op.get("on").truthy()); }
+            "requestApproach" => { fw.assist_request_approach(Some(&mut w)); }
+            "cancelApproach" => { fw.assist_cancel_approach(false); }
+            "sync" => { fw.pending_throttle = None; }   // the recorder's input module adopted the lever
             other => panic!("unknown op {other}"),
         }
         rep.ops += 1;
@@ -151,7 +158,7 @@ fn run(path: &Path, verbose: bool) -> Report {
         // events
         if rep.event_mismatch.is_none() {
             let want: Vec<String> = op.get("ev").as_arr().iter().map(snapshot::js_event_key).collect();
-            let got: Vec<String> = fw.events.as_slice().iter().map(snapshot::rust_event_key).collect();
+            let got: Vec<String> = fw.events.as_slice().iter().map(|e| if e.ev == gokyuzu_fdm::events::Ev::Assist { assist_snap::event_key(e, &w.names, &labels) } else { snapshot::rust_event_key(e) }).collect();
             if want != got { rep.event_mismatch = Some((oi, want.join(" "), got.join(" "))); }
         }
         if verbose && !exact && rep.first.as_ref().map(|f| f.0) == Some(oi) {

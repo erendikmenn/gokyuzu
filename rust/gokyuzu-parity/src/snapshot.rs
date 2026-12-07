@@ -46,7 +46,7 @@ pub fn get(f: &FixedWing, name: &str) -> f64 {
             v
         }
         "vs.vls" => f.v_speeds.vls, "vs.vr" => f.v_speeds.vr,
-        _ => panic!("unknown field {name}"),
+        _ => crate::assist_snap::fw_get(f, name).unwrap_or_else(|| panic!("unknown field {name}")),
     }
 }
 
@@ -65,7 +65,7 @@ pub fn js_event_key(e: &Json) -> String {
 }
 
 const KINDS: [&str; 6] = ["engine", "engineAll", "fire", "hydraulic", "gear", "tailRotor"];
-const AP_REASONS: [&str; 9] = ["", "pilot", "limit", "ground", "stick", "touchdown", "rollout", "failure", "ditch"];
+const AP_REASONS: [&str; 10] = ["", "pilot", "limit", "ground", "stick", "touchdown", "rollout", "failure", "ditch", "assist"];
 
 pub fn rust_event_key(e: &Event) -> String {
     let on = |x: f64| if x.is_nan() { String::new() } else { (x != 0.0).to_string() };
@@ -84,6 +84,6 @@ pub fn rust_event_key(e: &Event) -> String {
         Ev::Failure => format!("failure/{}/{}", KINDS[e.code as usize], on(e.a[0])),
         Ev::Nav => "nav/".into(),
         Ev::Afcs => format!("afcs//{}", on(e.a[0])),
-        Ev::Assist => "assist".into(),
+        Ev::Assist => "assist".into(),   // (keys with payload: assist_snap::event_key)
     }
 }
