@@ -630,6 +630,21 @@ export async function createLandmarks(ctx) {
       console.info('[mapexp] galata_kulesi from assets/ist/_exp/landmarks/');
     }
   }
+  // ?lm=a (İstanbul, landmark groups in progress): also load <base>index_<group>.json for every listed group (comma
+  // separated); ids already in index.json are kept from index.json. Without the flag nothing changes.
+  const lmGroups = typeof location === 'undefined' ? [] : (new URLSearchParams(location.search).get('lm') || '').split(',').filter((g) => /^[a-z0-9_]+$/.test(g));
+  for (const g of lmGroups) {
+    try {
+      const extra = await ctx.loader.loadJSON(`${base}index_${g}.json`);
+      const have = new Set((index.landmarks || []).map((d) => d.id));
+      const add = (extra.landmarks || []).filter((d) => !have.has(d.id));
+      index.landmarks = (index.landmarks || []).concat(add);
+      console.info(`[landmarks] ?lm=${g}: +${add.length} from index_${g}.json`);
+    } catch (e) {
+      if (isNetworkError(e)) throw e;
+      console.info(`[landmarks] ?lm=${g}: no ${base}index_${g}.json`, e.message);
+    }
+  }
   const sink = { warn: [], lamp: [] };
   // ?lmfar=0: every far-LOD mesh keeps its own material (A/B)
   FAR.enabled = typeof location === 'undefined' || new URLSearchParams(location.search).get('lmfar') !== '0';

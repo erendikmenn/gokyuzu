@@ -22,6 +22,51 @@ const SPEED_LO = 120, SPEED_HI = 260, LOOKAHEAD = 2.5;
 // İstanbul flight: +37 geometries a minute, +75 MB of buffers on a phone); they go after FAR_UNLOAD_S unused seconds
 const FAR_UNLOAD_S = { phone: 30, tablet: 45, default: 120 };
 
+/** ?lm=<g>[,<g>…] only: the exclusion zones of the preview landmark groups ([{ x0, z0, x1, z1, poly }], or null). */
+async function loadLmZones(map) {
+  if (typeof location === 'undefined' || !map || !map.data) return null;
+  const groups = (new URLSearchParams(location.search).get('lm') || '').split(',').filter((g) => /^[a-z0-9_]+$/.test(g));
+  const zones = [];
+  for (const g of groups) {
+    try {
+      const r = await fetch(`${map.data}landmarks-exclude-${g}.json`);
+      if (!r.ok) continue;
+      for (const lm of Object.values((await r.json()).landmarks || {})) {
+        for (const poly of lm.zones || []) {
+          const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
+          zones.push({ x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), poly });
+        }
+      }
+    } catch (e) { console.info(`[city] lm=${g}: no exclusion zones`, e && e.message); }
+  }
+  if (zones.length) console.info(`[city] lm: ${zones.length} landmark zones sink the city buildings in them`);
+  return zones.length ? zones : null;
+}
+
+/** The zones overlapping a tile (its vertices' x/z range, tile-local + cx/cz), or null. */
+function zonesInTile(zones, P, n, cx, cz) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let v = 0; v < n; v++) {
+    const x = P[v * 3], z = P[v * 3 + 2];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  const hit = zones.filter((q) => q.x1 >= x0 + cx && q.x0 <= x1 + cx && q.z1 >= z0 + cz && q.z0 <= z1 + cz);
+  return hit.length ? hit : null;
+}
+
+function inLmZones(zones, x, z) {
+  for (const q of zones) {
+    if (x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1) continue;
+    let inside = false;
+    const P = q.poly;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+      if ((P[i][1] > z) !== (P[j][1] > z) && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) inside = !inside;
+    }
+    if (inside) return true;
+  }
+  return false;
+}
+
 export async function createCity(ctx, options = {}) {
   const opt = { ...DEFAULTS, ...options };
   const q0 = ctx.quality;
@@ -48,6 +93,9 @@ export async function createCity(ctx, options = {}) {
       .catch((e) => { console.warn('[mapexp] atlas', e); return createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy); })
     : createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy);
   materialP.catch(() => {});
+  // ?lm=a (landmark groups in preview): city buildings inside the group's exclusion zones (data/<map>/landmarks-exclude-
+  // <g>.json, not baked into the tiles yet) are sunk like the map v2 sample, so the new models are not hidden in them
+  const lmZones = await loadLmZones(ctx.map);
   const index = await assetData(base + 'index.json', 'json');
   const { material, materialFar, uniforms, textures } = await materialP;
   const gltf = ctx.loader?.gltf || (await import('../core/assets.js')).createAssetLoader(ctx.renderer).gltf;
@@ -195,6 +243,8 @@ export async function createCity(ctx, options = {}) {
     const P = pos.array, n = pos.count;
     const anc = geo.getAttribute('uv1');
     const { cx, cz } = job;
+    if (job.lmZ === undefined) job.lmZ = lmZones ? zonesInTile(lmZones, P, n, cx, cz) : null;   // ?lm=: nearly always null
+    const LZ = job.lmZ;
     const end = Math.min(n, job.v + count);
     if (job.rec.placement === 'anchor' && anc) {
       const A = anc.array;
@@ -221,9 +271,13 @@ export async function createCity(ctx, options = {}) {
       for (let v = job.v; v < end; v++) {
         const a = A[v * 2], b = A[v * 2 + 1];
         let g = job.lastG;
-        if (a !== job.lastA || b !== job.lastB) { g = getH(a + cx, b + cz); job.lastA = a; job.lastB = b; job.lastG = g; }
+        if (a !== job.lastA || b !== job.lastB) {
+          g = getH(a + cx, b + cz); job.lastA = a; job.lastB = b; job.lastG = g;
+          if (LZ) job.lastSink = inLmZones(LZ, a + cx, b + cz);
+        }
         let y = P[v * 3 + 1];
         if (v2 && inV2(a + cx, b + cz)) { P[v * 3 + 1] = g - 40; continue; }   // map v2 sample: replaced
+        if (LZ && job.lastSink) { P[v * 3 + 1] = g - 40; continue; }   // ?lm=<g>: replaced by a preview landmark
         if (ES && y >= 0.05) {
           const s = ES.get(a * 65536 + b);
           if (s < 1) { y *= s; if (FA && (!NA || Math.abs(NA[v * NS + 1] / NN) < 0.5)) FA[v * FS + 1] *= s; }
@@ -241,6 +295,7 @@ export async function createCity(ctx, options = {}) {
         let y = P[v * 3 + 1];
         if (exp) y = peninsulaCap(P[v * 3] + cx, P[v * 3 + 2] + cz, y);   // ?mapexp=d: far blocks on the peninsula
         if (v2 && inV2(P[v * 3] + cx, P[v * 3 + 2] + cz)) y = 0;   // map v2 sample: far blocks in the rect flattened
+        if (LZ && inLmZones(LZ, P[v * 3] + cx, P[v * 3 + 2] + cz)) y = 0;   // ?lm=<g>: far blocks in the zones flattened
         P[v * 3 + 1] = y < 0.05 ? g - 2.0 : y + g;
       }
     }
