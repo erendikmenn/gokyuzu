@@ -25,6 +25,14 @@ Figures (sources also in CONTRACTS-IST.md §6.L; "tahmin" = estimated from the f
 - Küçüksu Kasrı (1856–57, Nigoğos Balyan): 15 × 27 m, a ≈ 3 m high basement + 2 storeys, sea facade in three parts
   (middle flat, sides convex), horseshoe double marble stair with a pool, a parapet hiding the roof (TR / EN Wikipedia).
   Cornice ≈ 14 m (tahmin).
+- Selimiye Kışlası (1800 / rebuilt 1825–28, corner towers 1842–50): ≈200 × 267 m round a court, 3 storeys (the east wing
+  2 on the higher ground), 7-storey corner towers (TR/EN Wikipedia). OSM: two ways, frame = their minimum rectangle
+  (192 × 258 m). Eaves ≈ mean corner ground + 17 m, towers + 13 m, pyramid 6 m + spire 7.5 m (tahmin).
+- Galataport: Paket Postanesi (1907–11), Galata / Karaköy Yolcu Salonu (1937–40) with its clock tower, the Antrepo,
+  İstanbul Modern (2023), Tophane Saat Kulesi (1847–48), the low new blocks over the underground cruise terminal (TR
+  Wikipedia, OSM levels). Heights from the OSM levels; tower / cupola sizes tahmin.
+- Fener Rum Lisesi (1881–83, Konstantinos Dimadis): red brick, 6 levels, central dome (EN/TR Wikipedia); OSM height
+  40 m = dome top over the downhill foot. Parapet 26 m, drum Ø14 m, corner turrets (tahmin).
 """
 import math
 import os
@@ -217,7 +225,7 @@ def facade_detail(b, P, g, lod, z0, z1, courses=(), bay=None, mat='stone_plain',
         return
     M = anchored(b, mat)
     for c in courses:
-        extrude(M, offset_poly(P, depth), g + c - 0.25, g + c + 0.25, 4, 4, top=True, bottom=True)
+        ring_wall(M, offset_poly(P, depth), g + c - 0.25, g + c + 0.25, depth + 0.05)   # band + ledge, no caps over the plan
     if not bay:
         return
     Q = ccw(P)
@@ -240,7 +248,7 @@ def facade_detail(b, P, g, lod, z0, z1, courses=(), bay=None, mat='stone_plain',
 
 def block(b, P, g, H, lod, wall='palace', ts=(6.0, 6.0), cornice=True, parapet=1.3, roof='lead', roof_h=None,
           roof_kind='hip', below=4.0, tol=None, plinth=0.0, plinth_mat='stone_plain', meta=True, courses=(),
-          pilasters=None, bays=None, cols=None, chim=None):
+          pilasters=None, bays=None, cols=None, chim=None, balusters=True):
     """Masonry block on the outline P (model frame) standing on design ground g: walls (wall texture from v = g),
     stone cornice, parapet / balustrade (Balyan palaces: hides the roof from the street, not from the air), and behind
     it a low roof: 'hip' = hipped over the oriented box when the outline fills it, else flat; 'flat'; 'gable_hip'
@@ -269,16 +277,30 @@ def block(b, P, g, H, lod, wall='palace', ts=(6.0, 6.0), cornice=True, parapet=1
             colonnade(anchored(b, 'stone_plain'), ccw(Ps), g + z0c, g + z1c, step, lod=lod)
     par = parapet if lod < 2 else 0.0
     if par > 0:
-        if lod == 0:
+        if lod == 0 and balusters:
             balustrade(anchored(b, 'stone_plain'), offset_poly(Ps, 0.2), g + H, par)
-        elif lod == 1:
+        elif lod == 1 and balusters:
             balustrade(anchored(b, 'stone_plain'), offset_poly(Ps, 0.2), g + H, par, step=2.6, post=0.2)
         else:
             ring_wall(anchored(b, 'stone_plain'), offset_poly(Ps, 0.2), g + H, g + H + par, 0.35)
         top = g + H + par
     fill = poly_area(Ps) / max(4 * hl * hs, 1e-6)
     rh = roof_h if roof_h is not None else min(3.5, hs * 0.35)
-    if roof_kind in ('hip', 'gable_hip') and rh > 0.2 and fill > 0.8 and hl < 90:
+    if roof_kind == 'mansard' and rh > 0.2:
+        # mansard on any outline: steep slopes to the outline inset by `rh` * 0.7, flat deck on top
+        R_ = anchored(b, roof)
+        O_ = ccw(simp(P, max(tol, 2.0)))
+        I_ = offset_poly(O_, -rh * 0.7)
+        n_ = len(O_)
+        for q in range(n_):
+            j = (q + 1) % n_
+            R_.quad((O_[q][0], O_[q][1], g + H), (O_[j][0], O_[j][1], g + H), (I_[j][0], I_[j][1], g + H + rh),
+                    (I_[q][0], I_[q][1], g + H + rh))
+        R_.polygon([(p[0], p[1], g + H + rh) for p in I_])
+        top = max(top, g + H + rh)
+        if chim and lod < 2:
+            chimneys(anchored(b, 'stone_plain'), cx, cy, ang, hl * 0.8, hs * 0.5, g + H + rh - 0.5, every=chim, h=1.8)
+    elif roof_kind in ('hip', 'gable_hip') and rh > 0.2 and fill > 0.8 and hl < 90:
         e = 0.6 if roof_kind == 'gable_hip' else -0.4
         anchored(b, roof).polygon([(p[0], p[1], g + H - 0.05) for p in ccw(Ps)])
         gable_hip(anchored(b, roof), cx, cy, ang, hl + e, hs + e, g + H - 0.05, rh)
@@ -645,7 +667,7 @@ def build_kuleli(lod):
     if lod < 2:
         colonnade(anchored(b, 'stone_plain'), O, g + 5.5, g + H - 0.7, 4.0, r=0.3, lod=lod)
     if lod < 2:
-        extrude(anchored(b, 'stone_plain'), offset_poly(O, 0.45), g + H - 0.7, g + H, 4, 4, top=False, bottom=True)
+        extrude(anchored(b, 'stone_plain'), offset_poly(O, 0.45), g + H - 0.7, g + H, 4, 4, top=False, bottom=False)   # no cap: it would close the courtyard
         ring_roof(anchored(b, 'rooftile'), offset_poly(O, 0.6), offset_poly(I, -0.6), g + H, 5.0)
     else:
         from lmkit import polygon_hole
@@ -826,7 +848,251 @@ G1 = {
                                       footprint=[tuple(p) for p in site('kucuksu_kasri')[0]['outline']] + [(0.0, 0.0)],
                                       extra={'minY': 1.0}),
 }
-LANDMARKS = {**G1}
+# ================================================================================================ group 2: Üsküdar / Galata
+def courtyard(b, O, I, z0, E, lod, wall='cream', ts=(8.0, 11.0), roof='rooftile', roof_h=5.0, v0=None):
+    """Courtyard block: outer walls on O, courtyard walls on I (same vertex count, I inside O), eaves at E, a ridged
+    ring roof (LOD0/1) or a flat ring (LOD2)."""
+    v0 = z0 if v0 is None else v0
+    extrude(anchored(b, wall), O, z0, E, ts[0], ts[1], top=False, v0=v0)
+    W = anchored(b, wall)
+    n = len(I)
+    per = 0.0
+    for i in range(n):
+        a, c = I[(i + 1) % n], I[i]
+        L = math.dist(a, c)
+        W.quad((a[0], a[1], z0), (c[0], c[1], z0), (c[0], c[1], E), (a[0], a[1], E),
+               uv=[(per / ts[0], (z0 - v0) / ts[1]), ((per + L) / ts[0], (z0 - v0) / ts[1]), ((per + L) / ts[0], (E - v0) / ts[1]),
+                   (per / ts[0], (E - v0) / ts[1])])
+        per += L
+    if lod < 2:
+        extrude(anchored(b, 'stone_plain'), offset_poly(O, 0.45), E - 0.7, E, 4, 4, top=False, bottom=False)   # no cap: it would close the courtyard
+        ring_roof(anchored(b, roof), offset_poly(O, 0.6), offset_poly(I, -0.6), E, roof_h)
+    else:
+        from lmkit import polygon_hole
+        polygon_hole(anchored(b, roof), O, I[::-1], E)
+
+
+def build_selimiye(lod):
+    """Selimiye Kışlası: the 4-wing courtyard barracks (≈200 × 267 m, OSM: two ways → their minimum rectangle), cream
+    walls under red tile ridged roofs, the sea (west) facade 3 storeys on a basement, the east wing 2 storeys on the
+    higher ground (one eaves level over the slope), the four corner towers (added 1842–50) rising above the roofs with
+    pyramidal lead roofs and slender spires; a pedimented centre bay on the sea facade."""
+    s, o, h = site('selimiye_kislasi')
+    b = Build('selimiye_kislasi', 'Selimiye Kışlası', lod)
+    C = [tuple(c[:2]) for c in s['corners']]
+    gs = [c[2] for c in s['corners']]
+    O = ccw(C)
+    gmin = min(gs)
+    E = round(float(np.mean(gs)) + 17.0, 1)          # eaves: ≈24 m over the lowest corner, ≈10 m over the highest
+    depth = 24.0                                     # wing depth (OSM north wing 25 m)
+    I = offset_poly(O, -depth)
+    cx, cy = np.mean(np.array(O), axis=0)
+    set_anchor(b, cx, cy, float(np.mean(gs)))
+    z0 = gmin - 4.0
+    courtyard(b, O, I, z0, E, lod, v0=gmin)
+    facade_detail(b, O, gmin, lod, z0=gmin, z1=E - 0.7, courses=(E - gmin - 12.0, E - gmin - 6.5), bay=8.0)
+    sea = np.array([-1.0, 0.0])
+    facade_bays(b, O, gmin, z0, E - gmin, lod, sea_dir=sea, wall='cream', ts=(8.0, 11.0), pediment=4.0, min_len=150.0,
+                side=False)
+    if lod < 2:
+        colonnade(anchored(b, 'stone_plain'), O, E - 12.0, E - 0.7, 5.0, r=0.3, lod=lod)
+    # corner towers: 16 m square (tahmin), to E + 13, a pyramidal lead roof 6 m + a slender spire 7.5 m
+    a = 8.0
+    roofk = 'lead' if lod < 2 else 'rooftile'
+    for k_, ((px, py), gc) in enumerate(zip(C, gs)):
+        # square aligned with the wings: corner + (a − 1.2) along both wing directions (projecting 1.2 m)
+        p_ = np.array([px, py])
+        e1 = np.array(C[(k_ + 1) % 4]) - p_
+        e2 = np.array(C[k_ - 1]) - p_
+        e1 /= np.hypot(*e1)
+        e2 /= np.hypot(*e2)
+        c = p_ + (e1 + e2) * (a - 1.2)
+        set_anchor(b, c[0], c[1], gc)
+        sq = ccw([tuple(c + e1 * sx * a + e2 * sy * a) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+        T = E + 13.0
+        extrude(anchored(b, 'cream'), sq, gc - 4.0, T, 8.0, 11.0, top=False, v0=gc)
+        if lod < 2:
+            facade_detail(b, sq, gc, lod, z0=gc, z1=T - 0.7, courses=(T - gc - 6.0, T - gc - 12.0), bay=5.3)
+            extrude(anchored(b, 'stone_plain'), offset_poly(sq, 0.5), T - 0.8, T + 0.3, 4, 4, top=False, bottom=True)
+        hip_roof(anchored(b, roofk), offset_poly(sq, 0.6), T, 6.0)
+        cone(anchored(b, roofk), (c[0], c[1], T + 5.5), 0.9, 7.5, n=8 if lod < 2 else 4)
+        if lod < 2:
+            alem(b, c[0], c[1], T + 12.9, h=1.8, r=0.1)
+        b.ccap((c[0], c[1], gc - 4.0), (c[0], c[1], T + 13.0), a * 1.2, solid=True)
+    set_anchor(b, cx, cy, float(np.mean(gs)))
+    if b.meta:
+        for k in range(4):
+            p0, p1 = np.array(O[k]), np.array(O[(k + 1) % 4])
+            L = float(np.hypot(*(p1 - p0)))
+            d = (p1 - p0) / L
+            nrm = np.array([d[1], -d[0]])
+            m = (p0 + p1) / 2 - nrm * depth / 2
+            b.meta.box((m[0] - L / 2, m[1] - depth / 2, z0), (m[0] + L / 2, m[1] + depth / 2, E + 5.0), b.name,
+                       math.atan2(d[1], d[0]))
+    return b
+
+
+def _gp_block(b, B, H, lod, wall, ts=(6.0, 6.0), **kw):
+    set_anchor(b, *np.mean(np.array(B['poly']), axis=0), B['g'])
+    return block(b, B['poly'], B['g'], H, lod, wall=wall, ts=ts, **kw)
+
+
+def _clock_faces(b, P, z, half=1.2):
+    """Square white clock faces centred on each edge of the outline P at height z (LOD0/1)."""
+    for a_, d_, n_, L_ in _edges(ccw(P)):
+        p = a_ + d_ * (L_ / 2) + n_ * 0.08
+        anchored(b, 'whitewash').obox(V(p[0], p[1], z), V(-d_[0], -d_[1], 0), V(n_[0], n_[1], 0), V(0, 0, 1), half, 0.06,
+                                      half, faces='Y')
+
+
+def build_galataport(lod):
+    """Galataport (Karaköy–Salıpazarı quay): the historic and new buildings over the underground cruise terminal.
+    Paket Postanesi (1907–11): long 4-storey stone block, dark mansard, corner cupolas; Galata (Karaköy) Yolcu Salonu
+    (1937–40): 2-storey hall with its clock tower; the Antrepo; İstanbul Modern (2023): white block with vertical fins;
+    Tophane Saat Kulesi (1847–48): small square clock tower with a pointed lead cap; the low new blocks: 2 storeys,
+    flat roofs."""
+    s, o, h = site('galataport')
+    b = Build('galataport', 'Galataport', lod)
+    sea = np.array([0.7, -0.7])
+    for B in s['buildings']:
+        r = B['role']
+        g = B['g']
+        if r == 'paket':
+            cx, cy, ang, hl, hs, top = _gp_block(b, B, 18.0, lod, 'palace', ts=(6.0, 13.0), parapet=0.0, roof_kind='mansard',
+                                                 roof_h=5.5, plinth=1.5, courses=(4.5, 9.0, 13.5), pilasters=6.0,
+                                                 cols=[(1.5, 4.5, 3.0)], chim=12.0, meta=False)
+            # corner cupolas: square drum + lead dome + finial over the four outermost convex corners of the outline
+            # (inset along the corner bisector so the drum stands on the walls below)
+            Pc = ccw(simp(B['poly'], 3.0))
+            ctr = np.mean(np.array(Pc), axis=0)
+            corners = []
+            for q_ in range(len(Pc)):
+                a_, c_, e_ = np.array(Pc[q_ - 1]), np.array(Pc[q_]), np.array(Pc[(q_ + 1) % len(Pc)])
+                d0, d1 = (c_ - a_) / np.hypot(*(c_ - a_)), (e_ - c_) / np.hypot(*(e_ - c_))
+                if d0[0] * d1[1] - d0[1] * d1[0] > 0.3:             # convex, not a near-straight vertex
+                    bis = (d1 - d0) / max(np.hypot(*(d1 - d0)), 1e-6)
+                    corners.append((float(np.hypot(*(c_ - ctr))), c_ + bis * 5.5, d1))
+            for _, c, u in sorted(corners, key=lambda t: -t[0])[:4]:
+                v = np.array([-u[1], u[0]])
+                q = [tuple(c + u * px * 3.8 + v * py * 3.8) for px, py in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                extrude(anchored(b, 'palace'), q, g + 17.0, g + 22.5, 6.0, 13.0, top=False, v0=g + 17.0)
+                dome(anchored(b, 'lead'), (c[0], c[1], g + 22.5), 4.2, 4.0, seg={0: 20, 1: 10, 2: 6}[lod],
+                     rings_n={0: 6, 1: 3, 2: 2}[lod])
+                if lod < 2:
+                    alem(b, c[0], c[1], g + 26.4, h=1.5, r=0.1)
+            if b.meta:
+                b.meta.box((cx - hl, cy - hs, g - 4.0), (cx + hl, cy + hs, g + 23.5), b.name, ang)
+        elif r == 'yolcu':
+            cx, cy, ang, hl, hs, top = _gp_block(b, B, 12.0, lod, 'cream', ts=(8.0, 11.0), parapet=1.0, roof_kind='flat',
+                                                 courses=(5.5,), pilasters=5.0, balusters=False)
+            # clock tower (≈30 m, tahmin) on the land-side corner
+            P = ccw(B['poly'])
+            far = np.array(min(P, key=lambda p: float(np.dot(np.array(p), sea))))
+            w = np.array([cx, cy]) - far
+            c = far + w / np.hypot(*w) * 5.0
+            u = np.array([math.cos(ang), math.sin(ang)])
+            v = np.array([-u[1], u[0]])
+            q = [tuple(c + u * px * 3.5 + v * py * 3.5) for px, py in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            extrude(anchored(b, 'cream'), q, g - 2.0, g + 30.0, 8.0, 11.0, top=False, v0=g)
+            if lod < 2:
+                _clock_faces(b, q, g + 26.5, 1.4)
+                extrude(anchored(b, 'stone_plain'), offset_poly(q, 0.4), g + 29.6, g + 30.6, 4, 4, top=False, bottom=True)
+            hip_roof(anchored(b, 'lead'), offset_poly(q, 0.3), g + 30.5, 3.0)
+            b.cbox((c[0] - 3.5, c[1] - 3.5, g - 2.0), (c[0] + 3.5, c[1] + 3.5, g + 33.5), ang)
+        elif r == 'antrepo':
+            _gp_block(b, B, 15.0, lod, 'cream', ts=(8.0, 11.0), parapet=1.0, roof_kind='flat', courses=(5.0, 10.0), pilasters=6.0, balusters=False)
+        elif r == 'modern':
+            # İstanbul Modern: white volume (≈20 m, tahmin) with dense vertical fins and a flat roof
+            _gp_block(b, B, 20.0, lod, 'whitewash' if lod < 2 else 'palace', ts=(4.0, 4.0), parapet=0.0, roof_kind='flat', cornice=False)
+            if lod < 2:
+                facade_detail(b, simp(B['poly'], 0.6), g, 0, z0=g + 4.0, z1=g + 20.0, bay=1.6 if lod == 0 else 4.0,
+                              mat='stone_plain', depth=0.6, width=0.25)
+        elif r == 'saat':
+            P = ccw(simp(B['poly'], 0.3))
+            cx, cy, ang, hl, hs = obb(P)
+            set_anchor(b, cx, cy, g)
+            extrude(anchored(b, 'cream'), P, g - 2.0, g + 16.0, 4.0, 4.0, top=False, v0=g)
+            if lod < 2:
+                facade_detail(b, P, g, lod, z0=g, z1=g + 15.3, courses=(4.0, 8.0, 12.0))
+                extrude(anchored(b, 'stone_plain'), offset_poly(P, 0.4), g + 15.3, g + 16.3, 4, 4, top=False, bottom=True)
+                _clock_faces(b, P, g + 13.8, 1.2)
+            hip_roof(anchored(b, 'lead'), offset_poly(P, 0.4), g + 16.2, 5.0)
+            if lod < 2:
+                alem(b, cx, cy, g + 21.0, h=1.5, r=0.1)
+            b.cbox((cx - hl, cy - hs, g - 2.0), (cx + hl, cy + hs, g + 21.5), ang)
+        else:
+            _gp_block(b, B, 10.0, lod, 'cream', ts=(8.0, 11.0), parapet=1.0, roof_kind='flat', courses=(5.0,),
+                      pilasters=8.0, balusters=False)
+    return b
+
+
+def build_fener(lod):
+    """Fener Rum Lisesi (Kırmızı Mektep, 1881–83, Konstantinos Dimadis): red-brick castle-like block on the slope over
+    the Haliç, 6 levels, crenellated parapets, the central drum and dome (observatory) whose top is the OSM height 40 m
+    over the downhill foot (terrain base: z = 0 at the lowest ground); round corner turrets (tahmin)."""
+    s, o, h = site('fener_rum_lisesi')
+    b = Build('fener_rum_lisesi', 'Fener Rum Lisesi', lod)
+    P = ccw(simp(s['outline'], {0: 0.5, 1: 1.2, 2: 3.0}[lod]))
+    up = s['g_max'] - s['g']                       # slope across the footprint (≈6 m)
+    Htop = s.get('height') or 40.0
+    H = 26.0                                       # parapet base over the downhill foot (6 levels on the slope, tahmin)
+    extrude(anchored(b, 'brick'), P, -4.0, H, 5.0, 6.5, top=False, v0=0.0)
+    cx, cy, ang, hl, hs = obb(P)
+    if lod < 2:
+        facade_detail(b, P, 0.0, lod, z0=0.0, z1=H - 0.6, courses=(up + 0.5, up + 6.5, up + 12.5), bay=4.0,
+                      mat='brick_plain', depth=0.45, width=0.8)
+        extrude(anchored(b, 'stone_plain'), offset_poly(P, 0.35), H - 0.6, H, 4, 4, top=False, bottom=True)
+        ring_wall(anchored(b, 'brick_plain'), offset_poly(P, 0.2), H, H + 1.0, 0.4)
+        if lod == 0:
+            merlons_on(anchored(b, 'brick_plain'), offset_poly(P, 0.05), H + 1.0, t=0.5, w=0.9, gap=0.9, h=0.9)
+    anchored(b, 'brick_plain' if lod < 2 else 'brick').polygon([(p[0], p[1], H - 0.05) for p in P])
+    if lod < 2:
+        # round corner turrets at the sharp convex corners (Ø4.6 m, to H + 4.5)
+        n = len(P)
+        sharp = []
+        for i in range(n):
+            a_, c_, e_ = np.array(P[i - 1]), np.array(P[i]), np.array(P[(i + 1) % n])
+            d0, d1 = c_ - a_, e_ - c_
+            if float(d0[0] * d1[1] - d0[1] * d1[0]) > 0 and min(np.hypot(*d0), np.hypot(*d1)) > 4.0:
+                sharp.append(c_)
+        nt = 12 if lod == 0 else 6
+        for c_ in sorted(sharp, key=lambda p_: -float(np.hypot(p_[0] - cx, p_[1] - cy)))[:4]:
+            inw = np.array([cx, cy]) - c_
+            inw /= np.hypot(*inw)
+            t = tuple(c_ + inw * 2.2)
+            loft(anchored(b, 'brick'), [ring(2.3, nt, c=t), ring(2.3, nt, c=t)], [H - 3.0, H + 4.5], 5.0, 6.5, cap_top=True)
+            if lod == 0:
+                merlons_on(anchored(b, 'brick_plain'), ring(2.1, nt, c=t), H + 4.5, t=0.4, w=0.7, gap=0.5, h=0.8)
+    # central drum + dome (top at the OSM height over the downhill foot)
+    nd = {0: 24, 1: 12, 2: 8}[lod]
+    # drum radius ≤ 7 m and inside the outline (re-entrant corners near the centre)
+    dmin = min(abs((np.array(P[(q + 1) % len(P)]) - np.array(P[q]))[0] * (cy - P[q][1]) -
+                   (np.array(P[(q + 1) % len(P)]) - np.array(P[q]))[1] * (cx - P[q][0])) /
+               max(math.dist(P[q], P[(q + 1) % len(P)]), 1e-6) for q in range(len(P)))
+    rd = max(4.0, min(7.0, dmin - 0.6))
+    loft(anchored(b, 'brick'), [ring(rd, nd, c=(cx, cy)), ring(rd, nd, c=(cx, cy))], [H - 1.0, Htop - 6.5], 5.0, 6.5,
+         cap_top=False, v0=0.0)
+    if lod < 2:
+        extrude(anchored(b, 'stone_plain'), offset_poly(ring(rd, nd, c=(cx, cy)), 0.4), Htop - 7.0, Htop - 6.3, 4, 4, top=False,
+                bottom=True)
+        colonnade(anchored(b, 'brick_plain'), ring(rd, nd, c=(cx, cy)), H + 1.0, Htop - 7.0, 1.9, r=0.28, skip_short=0, lod=lod)
+    dome(anchored(b, 'lead'), (cx, cy, Htop - 6.5), rd + 0.2, 6.0, seg=nd, rings_n={0: 7, 1: 4, 2: 2}[lod])
+    if lod < 2:
+        alem(b, cx, cy, Htop - 0.5, h=1.6, r=0.1)
+    if b.meta:
+        b.meta.box((cx - hl, cy - hs, -4.0), (cx + hl, cy + hs, H + 1.0), b.name, ang)
+    b.ccap((cx, cy, H), (cx, cy, Htop), rd + 0.2, solid=True)
+    return b
+
+
+G2 = {
+    'selimiye_kislasi': lambda: export_a('selimiye_kislasi', 'Selimiye Kışlası', build_selimiye, dists=(1800, 8000)),
+    'galataport': lambda: export_a('galataport', 'Galataport', build_galataport, dists=(1500, 6000)),
+    'fener_rum_lisesi': lambda: export_a('fener_rum_lisesi', 'Fener Rum Lisesi', build_fener, base='terrain', dists=(1500, 7000),
+                                         footprint=[tuple(p) for p in site('fener_rum_lisesi')[0]['outline']],
+                                         extra={'minY': 0.0}),
+}
+LANDMARKS = {**G1, **G2}
 
 
 def main():
