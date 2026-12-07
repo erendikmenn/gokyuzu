@@ -173,6 +173,8 @@ http.createServer(async (req, res) => {
     let file = path.join(root, urlPath);
     // inside the root only (a bare prefix test let /../<root name>-other/… reach a sibling directory)
     if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
+    // never serve local secrets or the repository itself (.local/: the Google Maps key of ?mapexp=g3; .git, .env*)
+    if (/(^|\/)(\.local|\.git|\.env[^/]*)(\/|$)/.test(urlPath)) { res.writeHead(403).end(); return; }
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
     // usage beacons (src/core/telemetry.js, only sent here with ?telemetry=1): answered like the CloudFront Function, printed for checks
     if (urlPath === '/_e') { console.log(`[beacon] ${url.search}`); res.writeHead(204, { 'Cache-Control': 'no-store' }).end(); return; }
