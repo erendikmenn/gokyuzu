@@ -170,3 +170,160 @@ Taslak Fable'a danışıldı; P1–P19 önerileri işlendi. Hiçbir adım ücret
 1. Kuru bölge sayımı (aşama 1).
 2. Dikey dilim: hizalı L8 karoları, normal imagery yolu, WebP – KTX2 A/B (aşama 3).
 3. Genişletilmiş G2 pilotu (aşama 5), Codex seri.
+
+## G3: Google Photorealistic 3D Tiles kıyas kolu
+
+Amaç: aynı Sultanahmet alanı ve aynı kameralarla Google'ın fotogrametrik 3B karolarını kıyas olarak görmek. Özellikle alçak irtifa görünümü, ağ baytı, bellek ve GPU ms önemli. Haritanın parçası olmayacak.
+
+### Kod (hazır, anahtar bekliyor)
+
+- **`src/world-sf/mapexp_g3.js`:**
+  - 3DTilesRendererJS (`3d-tiles-renderer` 0.5.4, Apache-2.0, devDependency) ile `GoogleCloudAuthPlugin` + `GLTFExtensionsPlugin` (Draco) kullanır.
+  - Bayrak: `?map=ist&mapexp=g3`.
+- **Çerçeve dönüşümü:** ECEF → Galata'da ENU → UTM 35N ızgarası. Meridyen yakınsaması 1,296°, ölçek 0,99969 (üç eksende), y = MSL (geoid ~36,9 m). Deniz seviyesine göre kalibrasyon için `&g3h=` parametresi var.
+- **Yalnız Google:** Google koşulları içeriklerinin Google olmayan bir haritayla birlikte kullanılmasını yasaklıyor. Bu yüzden G3'te şehir, simge yapı ve havalimanı katmanları hiç kurulmuyor. Arazi uçuş modelinin zemin yüksekliği için yükleniyor ama çizilmiyor.
+- **API anahtarı:**
+  - Repoda, URL'de, sunulan bir dosyada ya da logda yer almaz.
+  - Ölçümde `tools/mapexp/capture.mjs`, anahtarı `$GOOGLE_MAPS_KEY` ya da gitignore'lu `.local/google-maps-key.txt` dosyasından `window.__G3_KEY` olarak sayfaya verir. Modül anahtarı okuyunca `window`'dan siler.
+  - Elle denemede anahtar tarayıcının konsolunda bir kez `localStorage.setItem('g3key', …)` ile girilir.
+  - `serve.mjs` `/.local/`, `/.git` ve `.env*` yollarını sunmaz.
+  - Kayıtlarda `key=` ve `session=` değerleri gizlenir.
+  - Token otomatik yenilenmez; yenilense, hata alan her karo faturalanan root isteğini tekrarlardı.
+- **Anahtar ayarı (kullanıcı):**
+  - Google Cloud projesinde Map Tiles API etkinleştirilir; billing zorunlu.
+  - Anahtar API kısıtıyla yalnız Map Tiles API'ye bağlanır.
+  - HTTP referrer kısıtı `localhost` olur; günlük kota sınırı konur.
+- **Yayın derlemesi:** `tools/build/bundle.mjs` modülü boş bir stub'a çevirir; G3 canlıya çıkmaz.
+- **Ölçüm komutu:**
+  ```
+  CAPTURE_ARGS="--regions sultanahmet --shots 150,300,1000,3000,cockpit" sh tools/mapexp/run_all.sh .cache/v2/run "g3" "desktop phone"
+  ```
+  Kaydedilenler: poz başına Google tel üstü bayt (`googleMb`), karoların boşa çıkması (`g3Idle`), önbellek MB'ı (sabit 250–350 MB LRU), GPU ms, GPU bellek.
+- **Doğrulanmadı:** Yayın derlemesi ve tarayıcıda gerçek çalışma henüz denenmedi. Sessiz ölçüm penceresi açıktı ve anahtar yok. İlk iş: `bundle.mjs` ile derleme ve stub kontrolü; anahtar gelince 150 m pozunda hizalama kontrolü (Galata Kulesi ve Boğaz kıyısı bizim karelerle üst üste).
+
+### Koşullar ve fiyat (kaynaklar 2026-11-19 / 2026-11-24 / 2026-08-26 tarihli resmi sayfalar)
+
+- **Fiyat:**
+  - "Map Tiles API: Photorealistic 3D Tiles" SKU'su Enterprise kategorisinde.
+  - Ayda 1.000 olay ücretsiz; sonrası 1.000 olay başına 6,00 $ (100 bine kadar), daha üst kademelerde 5,10 → 2,40 $.
+  - Kullanım sayfasına göre yalnız root tileset isteği faturalanır; bir root oturumu en az 3 saatlik karo isteğine yetiyor. SKU detay sayfası ise "3D tile döndüren istek" diyor. Bu çelişki, ilk koşudan sonra Cloud Billing raporundan kontrol edilecek.
+  - Billing hesabı zorunlu.
+  - Kaynaklar: developers.google.com/maps/billing-and-pricing/pricing, …/documentation/tile/usage-and-billing, …/billing-and-pricing/sku-details/maps.
+- **Yasaklar:**
+  - Önbelleğe alma (yalnız HTTP Cache-Control/ETag kuralları geçerli).
+  - Önceden çekme, indeksleme, saklama, toplu indirme, offline kullanım.
+  - Görüntü analizi.
+  - Karolardan 3B ya da arazi modeli türetmek. Bizim haritaya mesh veya doku fırınlamak yasak; G3 yalnız kıyas için.
+  - Kaynaklar: …/documentation/tile/policies; cloud.google.com/maps-platform/terms 3.2.3.
+- **Atıf:**
+  - Resmi "Google Maps" logosu 16–19 dp yükseklikte gösterilmeli.
+  - Karoların `asset.copyright` alanları toplanıp tek satırda gösterilmeli.
+  - Kodda yalnız metin satırı var; resmi logo görseli eklenmedi. Bu yüzden G3 ekran görüntüleri yerel kalır.
+- **Google olmayan haritayla birlikte kullanım (ToS 3.2.3(e)):** G3 yalnız çizilir. Google karelerini bizim haritanın kareleriyle yan yana **yayımlamak** risklidir; kıyas sayfası yerelde kalır.
+- **Kıyas sonucu yayımlama (ToS 3.2.4):** sonuç açıklanırsa tekrar üretilebilir yöntem de yayımlanmalı.
+- **Oyunlar:** koşullarda oyun ya da simülatöre özel bir madde bulunamadı. Araç içi sistem ve COPPA kısıtları geçerli. Tanıtım videosu en fazla 30 s, atıf ve "for promotional purposes only" ibaresiyle.
+- **Kapsam:** kapsam tablosunda Türkiye için Map Tiles 2D/3D var; İstanbul'daki fotogerçekçi çözünürlük ilk koşuda görülecek.
+- **Atmosfer (Fable Q8):** oyunun sis ve hava perspektifi yaması Google'ın ışıklandırması gömülü malzemelerine de uygulanır (çift pus olabilir). Kıyasta bilinçli olarak açık bırakıldı ki kareler aynı atmosferde olsun; sayfada not edilecek.
+
+## Simge yapılar: 22 → ~85
+
+Mevcut 22 yapı:
+
+- Köprüler: bogazici, fsm, yss, galata_bridge, ataturk_bridge, halic_metro, halic_bridge.
+- Kuleler: galata_kulesi, kiz_kulesi, camlica_kulesi.
+- Camiler: camlica_camii, sultanahmet, ayasofya, suleymaniye, yeni_cami.
+- Saray ve yapılar: topkapi, dolmabahce, rumeli_hisari, haydarpasa.
+- Siluet kümeleri: skyline_levent, skyline_atasehir, skyline_west.
+
+Öncelik uçuş koridoruna göre verildi: önce Boğaz hattı ve Tarihi Yarımada, sonra Haliç, sonra LTFM/LTBA yaklaşmaları (Fable Q12).
+
+**A: Boğaz ve Tarihi Yarımada silueti (~25)**
+
+- Boğaz: Ortaköy Camii, Beylerbeyi Sarayı, Çırağan Sarayı, Kuleli Askeri Lisesi, Selimiye Kışlası, Anadolu Hisarı, Küçüksu Kasrı, Dolmabahçe Camii, Nusretiye Camii, Kılıç Ali Paşa Camii, Galataport.
+- Tarihi Yarımada: Fatih Camii, Yavuz Selim Camii, Şehzade Camii, Bayezid Camii + Beyazıt Kulesi, Nuruosmaniye Camii, Laleli Camii, Mihrimah Sultan (Edirnekapı), Valens Su Kemeri, Aya İrini, Sirkeci Garı, Ahırkapı Feneri.
+- Haliç: Fener Rum Lisesi (Kırmızı Mektep).
+- Üsküdar: Mihrimah Sultan Camii, Yeni Valide Camii.
+
+**B (~30)**
+
+- Theodosius surları (segmentler) + Yedikule, Tekfur Sarayı, Zeyrek Camii, Kariye, Küçük Ayasofya, Sveti Stefan Kilisesi, Rüstem Paşa Camii, Eyüp Sultan Camii, Feshane, Rahmi Koç Müzesi / Haliç Tersanesi, Haliç Kongre Merkezi.
+- Şemsi Paşa Camii, Dolmabahçe Saat Kulesi, Yıldız Hamidiye Camii, Galatasaray Adası, Kandilli Rasathanesi, Vaniköy Camii, Hidiv Kasrı.
+- Rumeli Feneri, Anadolu Feneri, Fenerbahçe Feneri.
+- AKM, Taksim Camii, Tüpraş Stadyumu, Florya Deniz Köşkü, Mimar Sinan Camii (Ataşehir), Haydarpaşa mendireği ve vinçleri, Kadıköy İskelesi.
+
+**C (~15)**
+
+- Tekil gökdelenler: Sapphire, Metropol, Skyland, Zorlu, Kanyon, Trump Towers, Spine, İstanbul Finans Merkezi.
+- Stadyumlar: Atatürk Olimpiyat, RAMS Park, Şükrü Saracoğlu.
+- Adalar: Aya Yorgi (Büyükada), Heybeliada Ruhban Okulu.
+- Boğaziçi Ün. Güney Kampüs (Albert Long Hall).
+- Havalimanı kuleleri (airports katmanında olmayanlar).
+
+Yalılar tek tek simge yapı değil; kıyı şeridinde cephe sınıfı olarak ele alınır (aşağıda).
+
+### Üretim yolu
+
+- **Parametrik Osmanlı camii kiti (otomatik, ~20 cami)** (Fable Q11):
+  - `blender/landmarks_ist/istkit.py` içinde.
+  - Parametreler: kubbe çapı, yarım kubbe sayısı, minare ve şerefe sayısı, avlu.
+  - Ayak izi OSM'den gelir; minareler instanced.
+  - İstanbul'da OSM `building:part` / `roof:shape` seyrek olduğu için önce kapsam sayılır; parça etiketi varsa kullanılır.
+  - Surlar, Valens Kemeri ve fenerler de aynı yolla (OSM çizgisi + profil).
+- **Elle (mevcut `monuments.py` hattı):** eşsiz siluetler. Ortaköy, Beylerbeyi, Çırağan, Kuleli, Selimiye, Küçüksu, Galataport, Sirkeci, Fener Rum Lisesi, Tüpraş Stadyumu, AKM, gökdelenler.
+- **AI destekli:** yalnız doku. Geometri elle ya da kitle yapılır. Cephe ve kubbe dokuları kendi render'ımız + tarif üzerinden GPT Image (Codex seri) ile üretilir. Telifli fotoğraf girdisi ve image-to-3D yok (lisans ve kalite riski).
+
+### Bütçe (Fable Q13)
+
+| Öncelik | LOD0 üçgen | LOD1 | LOD2 | Doku |
+|---|---|---|---|---|
+| A | 15–25k | 4–6k | 200–500 üçgen kutu | Ortak 2048² kit atlası (taş, kurşun kubbe, minare, saray cephesi) + yapıya özel 512² |
+| B | 5–8k | ~1,5k | 200–300 kutu | Ortak atlas + gerekiyorsa 256–512² |
+| C | 2–3k | ~600 | ≤200 kutu | Ortak atlas |
+
+- **Sahne tavanı:** aynı anda LOD0'da en fazla ~250k simge yapı üçgeni.
+- **Doku belleği:** kit atlası 2048² KTX2 ~5–6 MB GPU + ~65 × 512² ≈ 23 MB. Toplam ~30 MB; mesafeye göre akışla yerleşik kısım ~15 MB.
+- **CDN:** toplam ~20–25 MB; yakınlığa göre iner.
+
+## Semte göre cephe dokuları
+
+### Sınıflar
+
+| # | Sınıf | Nerede |
+|---|---|---|
+| 1 | Ahşap cumbalı ev | 2–3 kat, boyalı tahta; Tarihi Yarımada, Üsküdar, Kuzguncuk |
+| 2 | Tarihi kagir | Taş/tuğla; han, medrese, ibadet; yalnız `historic=*` ya da bu işlev etiketleri |
+| 3 | 19. yy kagir apartman | Beyoğlu, Galata, Cihangir, Nişantaşı; yüksek kat (4 m), söveler |
+| 4 | Boğaz yalısı | Ahşap, renkli; kıyıdan ≤ 60 m + 2–3 kat |
+| 5 | 1960–90 betonarme yap-sat apartman | Balkonlu sıva; şehrin çoğunluğu |
+| 6 | 2000 sonrası site / TOKİ blokları | Yeni konut alanları |
+| 7 | Gecekondu / plansız | 1–4 kat, açık tuğla, ham beton, yarım kat |
+| — | Cam kule | Levent–Maslak, Ataşehir; mevcut `glass_*` katmanları |
+| — | Sanayi | Mevcut `industrial_*` katmanları |
+
+### Sınıflandırma kaynağı (öncelik sırasıyla)
+
+1. OSM etiketleri: `historic`, `heritage`, `building=*`, `amenity=place_of_worship`, `start_date`, `building:levels`, `height`.
+2. İlçe ve mahalle sınırları (OSM admin_level 6/8) + kural tablosu. Örnekler: Fatih → 1/2/5; Beyoğlu çekirdeği → 3; kıyı şeridi → 4.
+3. Yükseklik: 60 m üstü → cam kule.
+4. GHSL çok zamanlı yapılaşma (1975–2020 epokları, CC BY 4.0). 100 m çözünürlükte olduğu için bina değil, mahalle düzeyinde yapım dönemi vekili olarak kullanılır (Fable Q15).
+5. Ayak izi düzeni ve yoğunluk:
+   - Düzenli, aynı yönlü büyük bloklar → TOKİ.
+   - Küçük, düzensiz, sık ayak izi → gecekondu.
+
+### Atlas ve bellek (Fable Q14)
+
+- İstanbul deney atlası 8×8 = 64 hücre; 35'i dolu, 29'u boş.
+- 7 yeni sınıf × 4 hücre = 28 hücre boş yerlere sığar. Cam kule ve sanayi mevcut katmanları kullanır.
+- 4096² dokular zaten ayrılı olduğu için **ek GPU belleği sıfır**.
+- Bugünkü deneyde atlas sıkıştırmasız (RGBA, 3 harita): G varyantlarındaki +252 MB GPU'nun ana nedeni bu. KTX2'ye (BC7/ASTC) geçişle 512² hücrede masaüstü ~70 MB, telefonda 256² ile ~17 MB. KTX2 geçişi şehir ölçeği planının 3. aşamasında.
+
+### Sultanahmet denemesi (öneri, Fable Q16)
+
+- 3 sınıf × 4 hücre = 12 hücre: sınıf 1 (ahşap cumbalı), sınıf 2 (tarihi kagir), sınıf 5 (1960–90 apartman). Boş atlas hücrelerine `blender/exp_ist_atlas/cells.py` ile boyanır.
+- `tools/mapexp/v2_rules.py`'de **aynı tohumla yalnız `wallLayer` seçimi** değişir; fark yalnız dokudan gelir. Kural:
+  - `historic=*`, ibadet, han ve medrese etiketliler → sınıf 2.
+  - Geri kalan ≤ 3 kat ve ≤ 220 m² → sınıf 1.
+  - Diğerleri → sınıf 5.
+- Bugün tarihi doku SF katmanlarına (`victorian`, `edwardian`, `apartment_brick`) bağlı; deneme bunu İstanbul'a özgü hale getirir.
+- `?mapexp=g2c` gibi yeni bir varyant olarak G2 ile kıyaslanır.
+- Hücre boyama ve yeniden üretim CPU/GPU işi: ölçüm penceresi kapandıktan sonra.
