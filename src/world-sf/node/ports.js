@@ -11,6 +11,7 @@ import { registerPort, registerObjectPort, withSource, nodeEnv } from '../../cor
 import { pointsSprite, px } from '../../core/node-sprites.js';
 import './environment.js';
 import './terrain.js';
+import './airports.js';
 
 const UD = (name, type) => materialReference(`userData.uniforms.${name}.value`, type);
 

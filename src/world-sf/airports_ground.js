@@ -170,6 +170,7 @@ function pavementMaterial({ name, map, tile, layer, rough, rubber = false, tint 
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.62, rub * 0.8);`);
   });
   mat.userData.tile = tile;
+  mat.userData.uniforms = uniforms;   // (node path: src/world-sf/node/airports.js)
   return mat;
 }
 
@@ -192,6 +193,7 @@ function paintMaterial(layer) {
   float rub = rubberAmount(vRw);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), rub * 0.8);`);
   });
+  mat.userData.uniforms = uniforms;   // (node path: src/world-sf/node/airports.js)
   return mat;
 }
 
