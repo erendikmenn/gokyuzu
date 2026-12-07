@@ -148,7 +148,52 @@ def g1_sites(dem):
     return S
 
 
-GROUPS = [g1_sites]
+# ------------------------------------------------------------------------------------------------ group 2: Üsküdar / Galata
+def g2_sites(dem):
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    S = {}
+    # Selimiye Kışlası: OSM maps the courtyard block as two ways (the U of three wings + the north wing); the frame is
+    # the minimum rotated rectangle of their union, each corner with its own ground (the site slopes to the sea, west)
+    els = load('sa_selimiye')
+    ids = ['w324885622', 'w324885621']
+    U = unary_union([Polygon(pts_of(find(els, i))).buffer(3.0) for i in ids]).buffer(-3.0)
+    if U.geom_type != "Polygon":
+        U = max(U.geoms, key=lambda q: q.area)
+    mrr = [tuple(map(float, p)) for p in U.minimum_rotated_rectangle.exterior.coords][:4]
+    o = centroid(mrr)
+    S['selimiye_kislasi'] = {'name': 'Selimiye Kışlası', 'origin': rnd(o), 'heading': 0.0,
+                             'corners': [[round(x - o[0], 2), round(-(z - o[1]), 2), round(max(dem.local(x, z), 1.5), 1)]
+                                         for x, z in mrr],
+                             'outline': poly_model(o, 0.0, [tuple(map(float, p)) for p in U.exterior.coords][:-1]),
+                             'g': round(max(1.5, min(dem.local(x, z) for x, z in mrr)), 1),
+                             'osm': ids, 'zones': [zone_of(mrr + [mrr[0]], 3.0)]}   # the whole rectangle: the courtyard too
+    # Galataport: the historic hero buildings (Paket Postanesi, Karaköy / Galata Yolcu Salonu, the Antrepo, İstanbul
+    # Modern, Tophane Saat Kulesi) and the low new blocks over the underground cruise terminal, quay side g ≥ 1.5
+    els = load('sa_galataport')
+    roles = {'w343046399': 'paket', 'w165483852': 'yolcu', 'w568515531': 'antrepo', 'w1017910432': 'modern',
+             'w1154598414': 'saat'}
+    low = ['w1017910428', 'w1017910429', 'w1017910430', 'w1017910431', 'w1017910420', 'w791102202', 'w343046396',
+           'w1123169403', 'w1123169404', 'w1123169405', 'w1444463640']
+    o = centroid(pts_of(find(els, 'w343046399')))
+    bl = [bld(dem, find(els, i), o, 0.0, {'role': roles.get(i, 'low')}) for i in list(roles) + low]
+    for b in bl:
+        b['g'] = max(b['g'], 1.5)
+    S['galataport'] = {'name': 'Galataport', 'origin': rnd(o), 'heading': 0.0, 'buildings': bl,
+                       'osm': list(roles) + low, 'zones': [zone_of(pts_of(find(els, i)), 1.5) for i in list(roles) + low]}
+    # Fener Rum Lisesi (Kırmızı Mektep): one outline on the slope above the Haliç (terrain base, z = 0 at the lowest
+    # ground; OSM height 40 = the dome top over the downhill foot)
+    els = load('sa_fener')
+    k = find(els, 'w330352317')
+    P = pts_of(k)
+    o = centroid(P)
+    S['fener_rum_lisesi'] = {'name': 'Fener Rum Lisesi', 'origin': rnd(o), 'heading': 0.0, 'outline': poly_model(o, 0.0, P),
+                             'g': ground_min(dem, P), 'g_max': round(max(dem.local(x, z) for x, z in P), 1),
+                             'height': num(k['tags'].get('height')), 'osm': ['w330352317'], 'zones': [zone_of(P, 2.0)]}
+    return S
+
+
+GROUPS = [g1_sites, g2_sites]
 
 
 def main():
