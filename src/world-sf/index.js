@@ -9,6 +9,7 @@ import { prepareTreeMaterial } from './city_trees.js';
 import { createLandmarks, prepareLandmarkStandIn } from './landmarks.js';
 import { createAirports } from './airports.js';
 import { isNetworkError } from '../core/assets.js';
+import { composeQueries } from '../sim/world-query.js';
 
 export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
@@ -127,15 +128,6 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   onProgress(1, 'Hazır');
   if (quality) for (const part of [environment, terrain, ...layers]) if (part && part.setQuality) { try { part.setQuality(quality); } catch (e) { console.error('[world] setQuality', e); } }
 
-  // runway rectangles for isOnRunway
-  const rects = [];
-  for (const apt of runways.airports) for (const r of apt.runways) {
-    const [a, b] = r.ends;
-    const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
-    rects.push({ ax: a.x, az: a.z, ux: dx / len, uz: dz / len, len, half: r.width / 2, airport: apt.icao, id: r.id });
-  }
-
-  const spanScratch = { bottom: -Infinity, top: -Infinity };
   let updateTime = 0;
   return {
     runways, landmarks, region, environment, terrain, layers,
@@ -146,47 +138,8 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       ctx.quality = q;
       for (const part of [environment, terrain, ...layers]) if (part && part.setQuality) { try { part.setQuality(q); } catch (e) { console.error('[world] setQuality', e); } }
     },
-    getGroundHeight: (x, z) => terrain.getHeight(x, z),
-    isWater: (x, z) => terrain.isWater(x, z),
-    runwayAt(x, z) {
-      for (const r of rects) {
-        const px = x - r.ax, pz = z - r.az;
-        const along = px * r.ux + pz * r.uz;
-        if (along < 0 || along > r.len) continue;
-        if (Math.abs(px * -r.uz + pz * r.ux) <= r.half) return r;
-      }
-      return null;
-    },
-    isOnRunway(x, z) { return this.runwayAt(x, z) !== null; },
-    getObstacleHeight(x, z) {
-      let h = -Infinity;
-      for (const l of layers) { const v = l.heightAt(x, z); if (v > h) h = v; }
-      return h;
-    },
-    /**
-     * Vertical extent of the obstacles above (x, z): { bottom, top }. Solid obstacles (buildings, towers) have
-     * bottom = -Infinity; bridge decks report their underside as bottom so flying under them is not a pull-up.
-     */
-    getObstacleSpan(x, z, out = { bottom: -Infinity, top: -Infinity }) {
-      let solidTop = -Infinity, spanTop = -Infinity, spanBottom = Infinity;
-      for (const l of layers) {
-        if (l.spanAt) {
-          const s = l.spanAt(x, z, spanScratch);
-          if (Number.isFinite(s.bottom)) { if (s.top > spanTop) { spanTop = s.top; spanBottom = s.bottom; } }
-          else if (s.top > solidTop) solidTop = s.top;
-        } else {
-          const t = l.heightAt(x, z);
-          if (t > solidTop) solidTop = t;
-        }
-      }
-      if (spanTop === -Infinity || solidTop >= spanTop) { out.bottom = -Infinity; out.top = solidTop; }
-      else { out.bottom = Math.max(spanBottom, solidTop); out.top = spanTop; }
-      return out;
-    },
-    hitTest(x, y, z, r) {
-      for (const l of layers) { const hit = l.hitTest(x, y, z, r); if (hit) return hit; }
-      return null;
-    },
+    // the sim's queries (src/sim/world-query.js: the same composition answers in the sim worker's world mirror)
+    ...composeQueries(terrain, layers, runways),
     /** The first playable frame is on screen (main.js, after the loading screen): post-start streaming may begin, at once
      *  or `delayS` seconds later (main.js: WebKit phones / tablets, see there). */
     setPlayable(delayS = 0) { if (delayS > 0) ctx.playableAt = performance.now() + delayS * 1000; else ctx.playable = true; },

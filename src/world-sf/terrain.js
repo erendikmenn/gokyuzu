@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState } from './terrain-material.js';
 import { createHorizonRing } from './terrain-horizon.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
+import { sampleNode, createHeightSampler } from './terrain-sampler.js';
 import { assetData, assetImage, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { queryNumber } from '../core/url-params.js';
 
@@ -652,51 +653,9 @@ export async function createTerrain(ctx) {
   }
 
   // ---------------- height queries ----------------
-  // deepest node whose height data is loaded: identical to the rendered surface near the camera (the rendered cut is
-  // the finest data there), and the full-resolution surface wherever finer data is cached or pinned
-  // Height data along any root path is a prefix (a tile is requested only below a ready parent, a parent is evicted only
-  // after its children, pins cover whole chains), so the answer is the deepest node with heights: the walk may start at
-  // the previous answer when it still has heights and contains the point (city placement, trees and draping query
-  // thousands of neighbouring points in a row: ~1 step instead of 8-10 from the root).
-  let lastNode = null;
-  function nodeAt(x, z) {
-    if (!root.heights) return null;
-    const lx = (x - RX) / ROOT, lz = (z - RZ) / ROOT;
-    if (lx < 0 || lz < 0 || lx >= 1 || lz >= 1) return null;
-    let n = lastNode;
-    if (!n || !n.heights || Math.floor(lx * (1 << n.L)) !== n.i || Math.floor(lz * (1 << n.L)) !== n.j) n = root;
-    while (n.children) {
-      const s = 1 << (n.L + 1);
-      const ci = Math.floor(lx * s) - 2 * n.i, cj = Math.floor(lz * s) - 2 * n.j;
-      const c = n.children[cj * 2 + ci];
-      if (!c || !c.heights) break;
-      n = c;
-    }
-    lastNode = n;
-    return n;
-  }
-  function sampleNode(n, x, z) {
-    const d = n.size / Q;
-    let fx = (x - n.x0) / d, fz = (z - n.z0) / d;
-    fx = Math.min(Math.max(fx, 0), Q); fz = Math.min(Math.max(fz, 0), Q);
-    const i = Math.min(Math.floor(fx), Q - 1), j = Math.min(Math.floor(fz), Q - 1);
-    const u = fx - i, v = fz - j;
-    const h = n.heights, s = (j + 1) * NS + (i + 1), b = n.hBase, k = n.hScale;
-    const h00 = b + h[s] * k, h10 = b + h[s + 1] * k, h01 = b + h[s + NS] * k, h11 = b + h[s + NS + 1] * k;
-    return v >= u ? h00 + v * (h01 - h00) + u * (h11 - h01) : h00 + u * (h10 - h00) + v * (h11 - h10);
-  }
-  function getHeight(x, z) {
-    const n = nodeAt(x, z);
-    return n ? sampleNode(n, x, z) : 0;
-  }
-  function isWater(x, z) {
-    const n = nodeAt(x, z);
-    if (!n) return true;
-    const d = n.size / Q;
-    const i = Math.min(Math.max(Math.round((x - n.x0) / d), 0), Q), j = Math.min(Math.max(Math.round((z - n.z0) / d), 0), Q);
-    const b = (j + 1) * NS + (i + 1);
-    return (n.wbits[b >> 3] >> (7 - (b & 7)) & 1) === 1;
-  }
+  // (src/world-sf/terrain-sampler.js: the same code samples the sim worker's mirror of these tiles)
+  const sampler = createHeightSampler(root, RX, RZ, ROOT);
+  const nodeAt = sampler.nodeAt, getHeight = sampler.getHeight, isWater = sampler.isWater;
 
   // ---------------- update / ready ----------------
   let lastExternal = -1e9;

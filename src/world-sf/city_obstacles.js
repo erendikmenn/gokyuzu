@@ -3,6 +3,7 @@
 // and a solids table (anchor x, anchor z, top above the anchor ground). Heights are resolved against the live terrain
 // exactly like the rendered buildings are placed: top = terrain(anchor) + topRel.
 
+import { createObstacleRaster } from './obstacle-raster.js';
 import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer } from '../core/assets.js';
 
 const HEADER = 4 + 4 + 4 + 4 + 4 + 2 + 2;
@@ -59,22 +60,12 @@ export function createCityObstacles({ base, index, terrain, maxTiles = 160 }) {
     return p;
   }
 
-  function solidTop(t, s) {
-    let g = t.ground[s];
-    if (Number.isNaN(g)) g = t.ground[s] = getH(t.solids[s * 3], t.solids[s * 3 + 1]);
-    return g + t.solids[s * 3 + 2];
-  }
-
-  function cellTop(x, z) {
-    const i = Math.floor(x / size), j = Math.floor(z / size);
-    const t = tiles.get(key(i, j));
-    if (t) t.used = ++useClock;
-    if (!t) { if (available.has(key(i, j))) load(i, j); return -Infinity; }
-    const c = Math.floor((x - t.x0) / cell), r = Math.floor((z - t.z0) / cell);
-    if (c < 0 || r < 0 || c >= t.w || r >= t.w) return -Infinity;
-    const v = t.raster[r * t.w + c];
-    return v ? solidTop(t, v - 1) : -Infinity;
-  }
+  // queries: src/world-sf/obstacle-raster.js (shared with the sim worker's world mirror); a miss loads the tile
+  const raster = createObstacleRaster(tiles, {
+    size, cell, getH,
+    touch: (t) => { t.used = ++useClock; },
+    miss: (i, j, k) => { if (available.has(k)) load(i, j); },
+  });
 
   return {
     load,
@@ -85,18 +76,8 @@ export function createCityObstacles({ base, index, terrain, maxTiles = 160 }) {
         for (let j = Math.floor((z - r) / size); j <= Math.floor((z + r) / size); j++) ps.push(load(i, j));
       return Promise.all(ps);
     },
-    heightAt: cellTop,
-    hitTest(x, y, z, r) {
-      const rr = Math.max(r, 0.5);
-      const n = Math.ceil(rr / cell);
-      for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) {
-        const px = x + a * cell, pz = z + b * cell;
-        if ((a * cell) ** 2 + (b * cell) ** 2 > (rr + cell) ** 2) continue;
-        const top = cellTop(px, pz);
-        if (top > y - rr) return 'bina';
-      }
-      return null;
-    },
+    heightAt: raster.heightAt,
+    hitTest: raster.hitTest,
     get loadedCount() { return tiles.size; },
   };
 }
