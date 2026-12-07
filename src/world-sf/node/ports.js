@@ -13,6 +13,7 @@ import './environment.js';
 import './terrain.js';
 import './airports.js';
 import './city.js';
+import './aircraft.js';
 
 const UD = (name, type) => materialReference(`userData.uniforms.${name}.value`, type);
 
