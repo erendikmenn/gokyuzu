@@ -2,10 +2,11 @@
 
 Run:  blender -b -P blender/landmarks_ist/mosques_a.py [-- fatih_camii yavuz_selim sehzade bayezid nuruosmaniye laleli
       mihrimah_edirnekapi ortakoy_camii dolmabahce_camii nusretiye kilic_ali_pasa mihrimah_uskudar yeni_valide]
-      then  python3 tools/geo/mosques_a_index.py
-Outputs: assets/ist/landmarks_a/<id>{,_lod1,_lod2}.glb + <id>.json + index_a.json — a folder of their own, so the live
-index (tools/geo/landmarks_ist_index.py globs assets/ist/landmarks/) never picks them up; the game shows them only with
-?lm=a (src/world-sf/landmarks_a.js). Frames / outlines: blender/landmarks_ist/layout_mosques_a.json
+      then  GEO_REGION=ist .venv/bin/python tools/geo/landmarks_ist_index.py --groups-only
+Outputs: assets/ist/landmarks/<id>{,_lod1,_lod2}.glb + <id>.json with "group": "a": the index builder writes them to
+index_a.json (not index.json), the game loads them only with ?lm=a and then sinks the city buildings inside their
+zones in data/ist/landmarks-exclude-a.json (written by mosques_a_layout.py). Frames / outlines:
+blender/landmarks_ist/layout_mosques_a.json
 (tools/geo/mosques_a_layout.py, OSM footprints from the Geofabrik extract, tools/geo/mosques_a_pbf.py).
 
 Frame (as istkit.mosque): origin = centre of the main dome on the ground, +Y toward the qibla wall, +X to the right.
@@ -69,16 +70,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import istkit  # noqa: E402
-import lmkit  # noqa: E402
 from istkit import (Build, export_landmark, loft, ring, extrude, dome, half_dome, minaret, mosque, alem, gable_hip,  # noqa: E402
                     V, np, reset_scene)
 
-# own output folder (see the docstring): export_landmark reads istkit.OUT / URL, Meta.save reads lmkit.OUT at call time
-OUT_A = os.path.join(lmkit.REPO, 'assets', 'ist', 'landmarks_a')
-istkit.OUT = OUT_A
-istkit.URL = 'assets/ist/landmarks_a/'
-lmkit.OUT = OUT_A
 
 LAYOUT_A_PATH = os.path.join(HERE, 'layout_mosques_a.json')
 LAYOUT_A = json.load(open(LAYOUT_A_PATH)) if os.path.exists(LAYOUT_A_PATH) else {'sites': {}}
@@ -124,10 +118,15 @@ def block(b, x0, x1, y0, y1, z0, z1, wall='wall', roof='lead', ts=8.0):
     b.cbox((x0, y0, z0), (x1, y1, z1))
 
 
-def platform(b, x0, x1, y0, y1, h):
-    """Raised stone platform / substructure (mosque floor at z = h), skirt down to -4 m."""
+def platform(b, x0, x1, y0, y1, h, shops=False, lod=0):
+    """Raised stone platform / substructure (mosque floor at z = h), skirt down to -4 m. shops: arched openings
+    (window texture + LOD0 surrounds, one row) for the vaulted shops under Laleli's terrace."""
     P = rect(x0, x1, y0, y1)
-    extrude(b['rubble'], P, -4.0, h, 4, 4, top=False)
+    if shops:
+        extrude(b['wall'], P, -4.0, h, ts_u=8.0, ts_v=h, top=False, v0=0.0)
+        window_frames(b, P, 8.0, h, 0.0, h, lod, margin=1.0)
+    else:
+        extrude(b['rubble'], P, -4.0, h, 4, 4, top=False)
     b['stone_plain'].polygon([(p[0], p[1], h) for p in P])
     b.cbox((x0, y0, -4.0), (x1, y1, h))
 
@@ -138,7 +137,7 @@ def dome_row(b, xa, ya, xb, yb, n, z, r, lod, h_ratio=0.8):
         return
     for k in range(n):
         t = (k + 0.5) / n
-        dome(b['lead'], (xa + (xb - xa) * t, ya + (yb - ya) * t, z), r, r * h_ratio, seg=8 if lod == 0 else 6, rings_n=2)
+        dome(b['lead'], (xa + (xb - xa) * t, ya + (yb - ya) * t, z), r, r * h_ratio, seg=20 if lod == 0 else 10, rings_n=5 if lod == 0 else 3)
 
 
 def domed_block(b, x0, x1, y0, y1, z0, h, nx, ny, lod, wall='wall'):
@@ -150,7 +149,7 @@ def domed_block(b, x0, x1, y0, y1, z0, h, nx, ny, lod, wall='wall'):
     r = min(sx, sy) * 0.42
     for i in range(nx):
         for j in range(ny):
-            dome(b['lead'], (x0 + sx * (i + 0.5), y0 + sy * (j + 0.5), z0 + h), r, r * 0.75, seg=8 if lod == 0 else 6, rings_n=2)
+            dome(b['lead'], (x0 + sx * (i + 0.5), y0 + sy * (j + 0.5), z0 + h), r, r * 0.75, seg=20 if lod == 0 else 10, rings_n=5 if lod == 0 else 3)
 
 
 def portico(b, x0, x1, y0, y1, z0, h, n, lod, along='x'):
@@ -196,16 +195,31 @@ def court_u(b, pts_out, pts_in, h, n_domes, lod, z0=0.0):
     for i in range(n - 1):
         a0, a1, b0, b1 = pts_out[i], pts_out[i + 1], pts_in[i], pts_in[i + 1]
         L.quad((a1[0], a1[1], z0 + h), (a0[0], a0[1], z0 + h), (b0[0], b0[1], z0 + h), (b1[0], b1[1], z0 + h))
-        if lod < 2:
+        if lod == 1:
             W.quad((b0[0], b0[1], z0), (b1[0], b1[1], z0), (b1[0], b1[1], z0 + h), (b0[0], b0[1], z0 + h),
                    uv=[(0, 0), (math.hypot(b1[0] - b0[0], b1[1] - b0[1]) / 5, 0),
                        (math.hypot(b1[0] - b0[0], b1[1] - b0[1]) / 5, 1.0), (0, 1.0)])
+        elif lod == 0:
+            # open arcade: spandrel band above the springing, columns at the bay lines, arches between them
+            # (the ring is clockwise, so arch(q, p) faces the court)
+            zc = z0 + h * 0.55
+            S = b['stone_plain']
+            S.quad((b0[0], b0[1], zc), (b1[0], b1[1], zc), (b1[0], b1[1], z0 + h), (b0[0], b0[1], z0 + h))
+            S.quad((b0[0], b0[1], z0 + h), (b1[0], b1[1], z0 + h), (b1[0], b1[1], zc), (b0[0], b0[1], zc))
+            L_ = math.hypot(b1[0] - b0[0], b1[1] - b0[1])
+            k_n = max(1, round(L_ / 4.0))
+            pts = [(b0[0] + (b1[0] - b0[0]) * k / k_n, b0[1] + (b1[1] - b0[1]) * k / k_n) for k in range(k_n + 1)]
+            columns(b, pts[:-1] if i < n - 2 else pts, 0.38, h * 0.55, lod, z0)
+            # portico width = perpendicular distance from the outer vertex to this inner edge
+            depth = abs((a0[0] - b0[0]) * (b1[1] - b0[1]) - (a0[1] - b0[1]) * (b1[0] - b0[0])) / L_ * 0.9
+            for p_, q_ in zip(pts[:-1], pts[1:]):
+                arch(b, q_, p_, zc, lod, depth=depth, rise=z0 + h - zc - 0.15)
     if lod < 2:
         mids = [((pts_out[i][0] + pts_in[i][0] + pts_out[i + 1][0] + pts_in[i + 1][0]) / 4,
                  (pts_out[i][1] + pts_in[i][1] + pts_out[i + 1][1] + pts_in[i + 1][1]) / 4) for i in range(n - 1)]
         step = max(1, (n - 1) // max(1, n_domes))
         for k, (mx, my) in enumerate(mids[::step][:n_domes]):
-            dome(L, (mx, my, z0 + h), 2.6, 2.1, seg=8 if lod == 0 else 6, rings_n=2)
+            dome(L, (mx, my, z0 + h), 2.6, 2.1, seg=20 if lod == 0 else 10, rings_n=5 if lod == 0 else 3)
     b['stone_plain'].polygon([(p[0], p[1], z0 + 0.05) for p in pts_in[::-1]])
     xs = [p[0] for p in pts_out]
     ys = [p[1] for p in pts_out]
@@ -240,7 +254,7 @@ def minarets(b, M, lod, z0=0.0, balcony=None, cap_ratio=0.18):
     for m in M:
         x, y, H, sh, r = m[:5]
         zz = m[5] if len(m) > 5 else z0
-        minaret(b, x, y, zz, H, r=r, sherefe=sh, sides={0: 16, 1: 10, 2: 4}[lod], balcony=balcony, cap_ratio=cap_ratio)
+        minaret(b, x, y, zz, H, r=r, sherefe=sh, sides={0: 24, 1: 12, 2: 4}[lod], balcony=balcony, cap_ratio=cap_ratio)
 
 
 def columns(b, pts, r, h, lod, z0=0.0):
@@ -248,24 +262,132 @@ def columns(b, pts, r, h, lod, z0=0.0):
     if lod > 0:
         return
     for x, y in pts:
-        b['stone_plain'].cylinder((x, y, z0), r, h - 0.5, sides=8, cap_top=False)
+        b['stone_plain'].cylinder((x, y, z0), r, h - 0.5, sides=12, cap_top=False)
         b['stone_plain'].box((x - r * 1.4, y - r * 1.4, z0 + h - 0.5), (x + r * 1.4, y + r * 1.4, z0 + h))
 
 
-def court_columns(b, court, lod, pw=7.0):
-    """Columns along the inner face of a mosque() courtyard (one per portico bay)."""
-    if lod > 0 or not court:
+def window_frames(b, poly, ts_u, ts_v, v0, z_top, lod, win_w=0.30, win_h=0.62, yc=0.48, out=0.16, margin=1.5):
+    """LOD0: projecting stone surrounds (jambs, sill, lintel) on the painted windows of a wall extruded by
+    istkit.extrude(poly, ..., ts_u, ts_v, v0) with the 'wall' texture (arched_window_tex: one window per tile, centre
+    u 0.5 / v yc, width win_w, height win_h), so they sit exactly on the texture's openings."""
+    if lod > 0:
         return
-    cw, cd, ccy, ch, nl, ns = court
-    ix, iy = cw / 2 - pw, cd / 2 - pw
-    pts = []
-    for k in range(nl + 1):
-        x = -ix + 2 * ix * k / nl
-        pts += [(x, ccy - iy), (x, ccy + iy)]
-    for k in range(1, ns):
-        y = ccy - iy + 2 * iy * k / ns
-        pts += [(-ix, y), (ix, y)]
-    columns(b, pts, 0.38, ch - 1.2, lod)
+    from istkit import ccw
+    S = b['stone_plain']
+    P = ccw(poly)
+    ww, wh = win_w * ts_u, win_h * ts_v
+    per = 0.0
+    for i in range(len(P)):
+        a, c = P[i], P[(i + 1) % len(P)]
+        L = math.hypot(c[0] - a[0], c[1] - a[1])
+        if L < 1e-3:
+            continue
+        ux, uy = (c[0] - a[0]) / L, (c[1] - a[1]) / L
+        nx, ny = uy, -ux                                   # outward normal of a CCW ring
+        k0 = math.ceil(per / ts_u - 0.5)
+        k = k0
+        while (k + 0.5) * ts_u < per + L:
+            s = (k + 0.5) * ts_u - per
+            k += 1
+            if s < margin + ww / 2 or s > L - margin - ww / 2:
+                continue
+            x, y = a[0] + ux * s, a[1] + uy * s
+            j = 0
+            while v0 + (j + yc + win_h / 2) * ts_v < z_top - 0.4:
+                zc = v0 + (j + yc) * ts_v
+                j += 1
+                if zc - wh / 2 < 0.3:
+                    continue
+                c0 = V(x + nx * out / 2, y + ny * out / 2, 0.0)
+                ax_u, ax_n, ax_z = V(ux, uy, 0), V(nx, ny, 0), V(0, 0, 1)
+                t = 0.22                                    # frame band width
+                for du, dz, hu, hz in ((-(ww / 2 + t / 2), 0.0, t / 2, wh / 2 + t),       # jambs
+                                       ((ww / 2 + t / 2), 0.0, t / 2, wh / 2 + t),
+                                       (0.0, -(wh / 2 + t / 2), ww / 2 + t * 1.6, t / 2),   # sill
+                                       (0.0, wh / 2 + t, ww / 2 + t, t)):                 # lintel / hood
+                    S.obox(c0 + ax_u * du + V(0, 0, zc + dz), -ax_u, ax_n, ax_z, hu, out / 2, hz, faces='xXYzZ')  # right-handed
+        per += L
+
+
+def arch(b, p0, p1, z_spring, lod, depth=0.7, n=8, rise=None):
+    """Arcade arch (LOD0): a semicircular stone band between two column heads p0 -> p1 (on the arcade line), facing
+    outward on the left of p0 -> p1, with its soffit. rise: max height above the springing (wide bays get a
+    segmental-looking, vertically squashed arch so it stays under the portico roof)."""
+    if lod > 0:
+        return
+    S = b['stone_plain']
+    dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+    L = math.hypot(dx, dy)
+    ux, uy = dx / L, dy / L
+    nx, ny = -uy, ux                                  # outward normal (left of the direction)
+    r = L / 2
+    cx, cy = (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2
+    band = 0.45
+    kz = 1.0 if rise is None else min(1.0, rise / (r + band))
+    for i in range(n):
+        t0, t1 = math.pi * i / n, math.pi * (i + 1) / n
+        pts = []
+        for t in (t0, t1):
+            for rr in (r, r + band):
+                pts.append((cx - ux * rr * math.cos(t), cy - uy * rr * math.cos(t), z_spring + rr * math.sin(t) * kz))
+        (a_in, a_out, b_in, b_out) = pts
+        off = (nx * 0.02, ny * 0.02, 0.0)
+        f = [tuple(p[k] + off[k] for k in range(3)) for p in (a_in, b_in, b_out, a_out)]
+        sof = [(a_in[0], a_in[1], a_in[2]), (a_in[0] - nx * depth, a_in[1] - ny * depth, a_in[2]),
+               (b_in[0] - nx * depth, b_in[1] - ny * depth, b_in[2]), (b_in[0], b_in[1], b_in[2])]
+        for q in (f, sof):            # both windings: single-sided materials, seen from the court and the portico
+            S.quad(*q)
+            S.quad(*q[::-1])
+
+
+def court(b, court_spec, lod, pw=7.0):
+    """Portico courtyard (as istkit.mosque()'s, finer for the A budget): outer wall, lead portico roof, inner arcade
+    (window texture + LOD0 columns and arches), nl / ns domes per long / short side, şadırvan, stone floor."""
+    cw, cd, ccy, ch, nl, ns = court_spec
+    W, L = b['wall'], b['lead']
+    ax, ay = cw / 2, cd / 2
+    outer = [(-ax, ccy - ay), (ax, ccy - ay), (ax, ccy + ay), (-ax, ccy + ay)]
+    inner = [(-ax + pw, ccy - ay + pw), (ax - pw, ccy - ay + pw), (ax - pw, ccy + ay - pw), (-ax + pw, ccy + ay - pw)]
+    extrude(W, outer, -3.0, ch, ts_u=6.0, ts_v=ch, top=False, v0=0.0)
+    for i in range(4):
+        a0, a1 = outer[i], outer[(i + 1) % 4]
+        b0, b1 = inner[i], inner[(i + 1) % 4]
+        L.quad((a0[0], a0[1], ch), (a1[0], a1[1], ch), (b1[0], b1[1], ch), (b0[0], b0[1], ch))
+    if lod < 2:
+        for i in range(4):
+            a0, a1 = inner[i], inner[(i + 1) % 4]
+            ln = math.hypot(a1[0] - a0[0], a1[1] - a0[1])
+            W.quad((a1[0], a1[1], ch * 0.55), (a0[0], a0[1], ch * 0.55), (a0[0], a0[1], ch), (a1[0], a1[1], ch),
+                   uv=[(0, 0.55), (ln / 5, 0.55), (ln / 5, 1.0), (0, 1.0)])
+        for i in range(4):            # back of the portico: the outer wall seen from inside
+            a0, a1 = outer[i], outer[(i + 1) % 4]
+            ln = math.hypot(a1[0] - a0[0], a1[1] - a0[1])
+            W.quad((a1[0], a1[1], 0.0), (a0[0], a0[1], 0.0), (a0[0], a0[1], ch), (a1[0], a1[1], ch),
+                   uv=[(0, 0), (ln / 6, 0), (ln / 6, 1.0), (0, 1.0)])
+        rr = pw * 0.42
+        sides = (((-ax + pw / 2, ccy - ay + pw / 2), (ax - pw / 2, ccy - ay + pw / 2), nl),
+                 ((-ax + pw / 2, ccy + ay - pw / 2), (ax - pw / 2, ccy + ay - pw / 2), nl),
+                 ((-ax + pw / 2, ccy - ay + pw / 2), (-ax + pw / 2, ccy + ay - pw / 2), ns),
+                 ((ax - pw / 2, ccy - ay + pw / 2), (ax - pw / 2, ccy + ay - pw / 2), ns))
+        for (xa, ya), (xb, yb), n in sides:
+            dome_row(b, xa, ya, xb, yb, n, ch, rr, lod)
+        # şadırvan
+        S = b['stone']
+        loft(S, [ring(3.2, 16 if lod == 0 else 8, c=(0, ccy))] * 2, [0, 3.0], 3, 3)
+        dome(L, (0, ccy, 3.0), 3.6, 2.2, seg=20 if lod == 0 else 10, rings_n=5 if lod == 0 else 3)
+        if lod == 0:
+            # inner arcade: columns at the bay lines, arches between them (the inner ring is CCW: arches face left,
+            # into the court)
+            zc = ch * 0.55
+            for i in range(4):
+                a0, a1 = inner[i], inner[(i + 1) % 4]
+                n = nl if i % 2 == 0 else ns
+                pts = [(a0[0] + (a1[0] - a0[0]) * k / n, a0[1] + (a1[1] - a0[1]) * k / n) for k in range(n + 1)]
+                columns(b, pts[:-1], 0.38, zc, lod)
+                for p, q in zip(pts[:-1], pts[1:]):
+                    arch(b, p, q, zc, lod, depth=pw, rise=ch - zc - 0.15)
+    b['stone_plain'].polygon([(p[0], p[1], 0.05) for p in inner])
+    b.cbox((-ax, ccy - ay, -3.0), (ax, ccy + ay, ch + 1.5))
 
 
 def portico_columns(b, x0, x1, y, n, h, lod, z0=0.0):
@@ -277,8 +399,12 @@ def lod_spec(spec, lod):
     LOD2, minarets built separately (minarets())."""
     s = dict(spec)
     s.pop('minarets', None)
-    s.setdefault('seg', {0: 40, 1: 24, 2: 10}[lod])
-    s.setdefault('rings', {0: 10, 1: 6, 2: 3}[lod])
+    s.pop('court', None)
+    for k in ('lod0', 'lod1', 'lod2'):
+        s.pop(k, None)
+    s.update(spec.get(f'lod{lod}', {}))          # per-LOD overrides (e.g. a coarser LOD1 for the domiest plans)
+    s.setdefault('seg', {0: 64, 1: 40, 2: 10}[lod])
+    s.setdefault('rings', {0: 16, 1: 10, 2: 3}[lod])
     if lod == 2:
         s['turrets'] = False
         s['corner_domes'] = []
@@ -287,9 +413,14 @@ def lod_spec(spec, lod):
 
 
 def kit(b, spec, lod):
-    """istkit.mosque() at this LOD + courtyard arcade columns."""
+    """istkit.mosque() at this LOD, with this module's finer courtyard."""
     mosque(b, lod_spec(spec, lod))
-    court_columns(b, spec.get('court'), lod)
+    w, d, hh, cy = spec['hall']
+    window_frames(b, rect(-w / 2, w / 2, cy - d / 2, cy + d / 2), 8.0, hh / 2.6, 0.0, hh, lod)
+    if spec.get('court'):
+        court(b, spec['court'], lod)
+        cw, cd, ccy, ch = spec['court'][:4]
+        window_frames(b, rect(-cw / 2, cw / 2, ccy - cd / 2, ccy + cd / 2), 6.0, ch, 0.0, ch, lod, margin=1.0)
 
 
 def dome_z(crown, rise, drum):
@@ -320,7 +451,7 @@ def build_fatih(lod):
 def build_yavuz(lod):
     b, s = new('yavuz_selim', lod)
     zb, dh = dome_z(32.5, 7.5, 2.0)
-    spec = {'hall': [30.0, 30.0, 22.0, 0.0], 'dome': [24.5, zb, dh, 32.5], 'semis': [], 'turrets': True, 'turret_r': 1.6,
+    spec = {'hall': [30.0, 30.0, 22.0, 0.0], 'dome': [24.5, zb, dh, 32.5], 'semis': [], 'turrets': True, 'turret_r': 1.6, 'lod1': {'seg': 48, 'rings': 12},
             'drum_windows': 20, 'court': [42.4, 38.2, -34.1, 9.0, 6, 5]}
     kit(b, spec, lod)
     # tabhane wings, 9 domed bays each (3 × 3) [AN, FK]
@@ -349,7 +480,7 @@ def build_bayezid(lod):
     b, s = new('bayezid', lod)
     zb, dh = dome_z(40.0, 7.0, 4.0)
     spec = {'hall': [40.0, 41.8, 18.0, 0.0], 'dome': [16.8, zb, dh, 40.0], 'semis': ['+y', '-y'],
-            'exedrae': {'+y': 2}, 'turrets': True, 'turret_r': 1.8,
+            'exedrae': {'+y': 2}, 'turrets': True, 'turret_r': 1.8, 'lod1': {'seg': 28, 'rings': 7},
             # 4 small domes over each side aisle [TDV, AN]
             'corner_domes': [[sx * 15.0, y, 7.0, 21.5] for sx in (-1, 1) for y in (-15.0, -5.0, 5.0, 15.0)],
             'court': [40.0, 42.7, -42.4, 9.0, 7, 5]}
@@ -381,13 +512,23 @@ def build_nuruosmaniye(lod):
     m = mark(b)
     zb, dh = dome_z(43.5, 10.0, 4.0)
     spec = {'hall': [34.0, 35.6, 24.0, 0.0], 'dome': [25.4, zb, dh, 43.5], 'semis': [], 'turrets': True, 'turret_r': 2.4,
-            'drum_windows': 32}
+            'drum_windows': 32, 'lod0': {'seg': 128, 'rings': 26}, 'lod1': {'seg': 64, 'rings': 14}}
     kit(b, spec, lod)
     apse(b, 17.8, 11.0, 15.0, lod)
     # horseshoe courtyard (OSM inner ring ≈17.8 m wide, reaching 42.7 m out) with its portico, no şadırvan [AN]
     n_arc = 12 if lod < 2 else 4          # 14 portico segments → 14 domes [FK]
     court_u(b, horseshoe(16.5, -17.8, -51.5, n_arc), horseshoe(8.9, -24.8, -42.7, n_arc), 9.0, 14, lod)
     portico(b, -16.5, 16.5, -24.8, -17.8, 0.0, 11.0, 5, lod)
+    # L-shaped three-storey royal pavilion (hünkâr kasrı) with its ramp on the north-east (-X) side [TDV]: size tahmin
+    block(b, -27.0, -17.0, -4.0, 14.0, 0.0, 14.0)
+    block(b, -27.0, -20.0, -14.0, -4.0, 0.0, 10.0)
+    for P in (rect(-27.0, -17.0, -4.0, 14.0), rect(-27.0, -20.0, -14.0, -4.0)):   # rubble base down to the street
+        extrude(b['rubble'], P, -pz - 3.0, 0.0, 4, 4, top=False)
+    b.cbox((-27.0, -14.0, -pz - 3.0), (-17.0, 14.0, 0.0))
+    gable_hip(b['lead'], -22.0, 5.0, math.pi / 2, 9.4, 5.4, 14.0, 3.2)
+    window_frames(b, rect(-27.0, -17.0, -4.0, 14.0), 8.0, 14.0 / 2.6, 0.0, 14.0, lod)
+    extrude(b['stone_plain'], rect(-31.0, -27.0, -12.0, 12.0), -pz - 3.0, -0.3, 4, 4)     # ramp up to the platform
+    b.cbox((-31.0, -12.0, -pz - 3.0), (-27.0, 12.0, -0.3))
     lift(b, m, pz)
     # minarets at the portico ends (OSM man_made=tower nodes ≈ (-18, -18) / (21, -27): placed symmetric)
     minarets(b, [[sx * 19.0, -20.5, 60.0, 2, 2.0, pz] for sx in (-1, 1)], lod)
@@ -397,11 +538,11 @@ def build_nuruosmaniye(lod):
 def build_laleli(lod):
     b, s = new('laleli', lod)
     pz = 6.0                                    # terrace over the vaulted shops (tahmin)
-    platform(b, -17.0, 17.0, -44.0, 14.0, pz)
+    platform(b, -17.0, 17.0, -44.0, 14.0, pz, shops=True, lod=lod)
     m = mark(b)
     zb, dh = dome_z(24.5, 5.5, 3.0)
     spec = {'hall': [28.4, 22.4, 12.0, 0.0], 'dome': [12.5, zb, dh, 24.5], 'semis': ['+y', '-y'], 'turrets': True,
-            'turret_r': 1.4, 'drum_windows': 24, 'drum_buttresses': False,
+            'turret_r': 1.4, 'drum_windows': 24, 'drum_buttresses': False, 'lod0': {'seg': 80, 'rings': 20},
             'corner_domes': [[sx * 10.5, -7.5, 5.0, 14.0] for sx in (-1, 1)],
             'court': [28.4, 30.6, -26.5, 7.0, 5, 4]}
     kit(b, spec, lod)
@@ -414,7 +555,7 @@ def build_mihrimah_e(lod):
     b, s = new('mihrimah_edirnekapi', lod)
     zb, dh = dome_z(37.0, 7.5, 3.5)
     hh = 14.0
-    spec = {'hall': [42.0, 30.0, hh, 0.0], 'dome': [20.0, zb, dh, 37.0], 'semis': [], 'turrets': True, 'turret_r': 2.6,
+    spec = {'hall': [42.0, 30.0, hh, 0.0], 'dome': [20.0, zb, dh, 37.0], 'semis': [], 'turrets': True, 'turret_r': 2.6, 'lod2': {'seg': 16, 'rings': 4},
             'drum_windows': 24,
             # side aisles of 3 domed bays ≈6 m [AN]
             'corner_domes': [[sx * 15.7, y, 5.6, hh + 1.5] for sx in (-1, 1) for y in (-9.5, 0.0, 9.5)],
@@ -443,9 +584,9 @@ def export(lid):
     s, o, h = site(lid)
     ol = s['outline']
     step = max(1, len(ol) // 24)
-    fp = [tuple(p) for p in ol[::step]] + [(0.0, 0.0)]
+    fp = [tuple(p) for p in ol[::step]] + [(0.0, 0.0)] + [tuple(p) for p in (s.get('annex') or [])]
     export_landmark(lid, s['name'], fn, o, h, base='terrain', footprint=fp, dists=dists,
-                    extra={'group': 'A', 'osm': s['osm']})
+                    extra={'group': 'a', 'osm': s['osm']})
 
 
 def main():
