@@ -5,7 +5,8 @@ Same tile grid as v2_generate.py (25 tiles of 1024², stride 768). 'block' = the
 (12, 13, 17, 18) used first for the like-for-like model comparison; 'all' = the whole 2×2 km (the user chose GPT Image
 for G1 / G2 after that comparison; Z-Image stays on the page as the local alternative). Input sent: only our own draft render (OSM shapes + Sentinel-2 colour, open data). One `codex exec` call per
 tile, the image tool used once; the output (1254²) is resized to 1024² and blended like v2_generate.py.
-Stops at the first plan usage-limit error (no retries, no other accounts). OpenAI's consumer Terms of Use forbid
+Stops at the first plan usage-limit error (no retries, no other accounts). Parallel runs (--jobs) are isolated: own
+work folder, own Codex thread, the fallback only takes images from that thread's folder written after the run began. OpenAI's consumer Terms of Use forbid
 extracting Output "automatically or programmatically": the user was told and decided to go ahead for this sample;
 a city-scale run is the user's later choice (paid Image API under the business terms, see the comparison page).
 Assembly as v2_generate.py: feather blend, water from the draft, low-frequency colour lock (σ 60 px).
@@ -57,38 +58,95 @@ def _feat_ctrl(im):
     e -= e.mean(); return e / (np.linalg.norm(e) + 1e-6)
 
 
-def placed_at(style, img):
-    """Which grid tile an output shows (edge correlation with the 25 control-line crops). Parallel Codex runs once
-    copied another run's newest image (5 of 25 G1 tiles in the first pass): every tile is checked."""
-    ctrl = Image.open(V2 / 'control.png')
-    f = _feat_ctrl(img)
-    sc = [float((f * _feat_ctrl(ctrl.crop((i, j, i + TILE, j + TILE)))).sum()) for i, j in GRID]
-    return int(np.argmax(sc)), sc
+def _feat_roof(im):
+    """Orange (tile roof) mask at 128², blurred and normalised: the roof layout survives the model's restyling better
+    than the edges do (dense invented detail moved the edge-only match to a wrong tile in 7 of 25 sample tiles)."""
+    a = np.asarray(im.convert('RGB').resize((128, 128), Image.BILINEAR), np.float32) / 255
+    m = ((a[..., 0] - a[..., 2]) > 0.16) & (a[..., 0] > a[..., 1])
+    f = ndimage_gaussian(m.astype(np.float32), 1.0); f -= f.mean(); return f / (np.linalg.norm(f) + 1e-6)
 
 
-def run(style, k, model):
+def ndimage_gaussian(x, s):
+    from scipy import ndimage
+    return ndimage.gaussian_filter(x, s)
+
+
+def match_score(img, draft_crop, ctrl_crop):
+    """Roof-mask correlation with the draft + edge correlation with the control lines (each in −1…1)."""
+    return float((_feat_roof(img) * _feat_roof(draft_crop)).sum() + (_feat_ctrl(img) * _feat_ctrl(ctrl_crop)).sum())
+
+
+def placed_at(style, img, k):
+    """Which of tile k and its grid neighbours the output shows, and the margin to the runner-up. The old edge-only
+    test over all 25 tiles rejected correct outputs; parallel runs no longer share files, so a wrong copy is not
+    possible any more, but a badly re-drawn output still fails here."""
+    ctrl, draft = Image.open(V2 / 'control.png'), Image.open(V2 / DRAFT[style]).convert('RGB')
+    nb = [q for q in range(25) if abs(q % 5 - k % 5) <= 1 and abs(q // 5 - k // 5) <= 1]
+    sc = {q: match_score(img, draft.crop((GRID[q][0], GRID[q][1], GRID[q][0] + TILE, GRID[q][1] + TILE)),
+                         ctrl.crop((GRID[q][0], GRID[q][1], GRID[q][0] + TILE, GRID[q][1] + TILE))) for q in nb}
+    best = sorted(sc, key=lambda q: -sc[q])
+    return best[0], (sc[best[0]] - sc[best[1]]) if len(best) > 1 else 1.0
+
+
+def _codex_events(out):
+    """codex exec --json: one JSON event per line. Returns (thread_id, usage dict or None)."""
+    tid, usage = None, None
+    for line in out.splitlines():
+        try: e = json.loads(line)
+        except ValueError: continue
+        if not isinstance(e, dict): continue
+        tid = tid or e.get('thread_id') or (e.get('thread') or {}).get('id')
+        if e.get('type') == 'turn.completed' and isinstance(e.get('usage'), dict): usage = e['usage']
+    return tid, usage
+
+
+def own_images(log, tid, t0):
+    """Images this run made: under ~/.codex/generated_images/<its own thread id>/ and written after it started.
+    Never another run's newest file (the old m[-1] fallback copied other parallel runs' outputs)."""
+    if not tid: return []
+    d = Path.home() / '.codex' / 'generated_images' / tid
+    named = {Path(x) for x in re.findall(r'(/[^\s"\']+generated_images/[^\s"\']+\.png)', log)}
+    files = [f for f in (d.glob('*.png') if d.is_dir() else []) if f.stat().st_mtime >= t0 - 1]
+    files += [f for f in named if f.parent == d and f.exists() and f.stat().st_mtime >= t0 - 1]
+    return sorted(set(files), key=lambda f: f.stat().st_mtime)
+
+
+QUALITY = ('Render at the highest quality and the largest square size the image tool offers; maximum detail, sharp, '
+           'no upscaling artefacts.')
+
+
+def run(style, k, model, effort='high', quality=True):
+    """One tile in its own work folder (.cache/v2/gpt/work/<style>_<k>_<t0>/): parallel runs share nothing on disk."""
     i, j = GRID[k]
-    src = OUT / f'{style}_in{k}.png'
+    t0 = time.time()
+    work = OUT / 'work' / f'{style}_{k}_{int(t0 * 1000)}'
+    work.mkdir(parents=True)
+    src = work / f'{style}_in{k}.png'
     Image.open(V2 / DRAFT[style]).convert('RGB').crop((i, j, i + TILE, j + TILE)).save(src)
     dst = OUT / f'{style}_g{k}.png'
-    prompt = (f'Use your image generation tool exactly once. {PROMPT[style]}\nAfter generating, copy the resulting image file into '
-              f'the current working directory as {dst.name} and print its absolute path. Do nothing else.')
-    t0 = time.time()
-    p = subprocess.run(['codex', 'exec', '--skip-git-repo-check', '-m', model, '-s', 'workspace-write', '-i', src.name, '-'],
-                       input=prompt, text=True, capture_output=True, cwd=OUT, timeout=900)
+    local = work / dst.name
+    prompt = (f'Use your image generation tool exactly once. {PROMPT[style]} {QUALITY if quality else ""}\nAfter generating, copy '
+              f'the resulting image file into the current working directory as {local.name} and print its absolute path. Do '
+              f'nothing else.')
+    cmd = ['codex', 'exec', '--json', '--skip-git-repo-check', '-m', model, '-s', 'workspace-write', '-C', str(work),
+           '-c', f'model_reasoning_effort="{effort}"', '-i', src.name, '-']
+    p = subprocess.run(cmd, input=prompt, text=True, capture_output=True, cwd=work, timeout=900)
     dt = time.time() - t0
-    tok = re.findall(r'tokens used\s*\n([\d.,]+)', p.stdout + p.stderr)
-    if not dst.exists():
-        m = re.findall(r'(/\S+generated_images/\S+\.png)', p.stdout + p.stderr)
-        if m: shutil.copy(m[-1], dst)
     log = p.stdout + p.stderr
-    if not dst.exists() and re.search(r'usage limit|rate.?limit|quota|429', log, re.I): raise LimitReached(f'tile {k}: plan limit\n{log[-800:]}')
-    if not dst.exists(): raise RuntimeError(f'tile {k}: no image\n{(p.stdout + p.stderr)[-1500:]}')
-    at, _ = placed_at(style, Image.open(dst))
-    if at != k:
-        dst.rename(OUT / f'{style}_g{k}_wrong{at}.png')
-        raise RuntimeError(f'tile {k}: output shows tile {at} (wrong image copied)')
-    return dt, (tok[-1] if tok else None)
+    tid, usage = _codex_events(p.stdout)
+    if not local.exists():
+        own = own_images(log, tid, t0)
+        if own: shutil.copy(own[-1], local)
+    if not local.exists() and re.search(r'usage limit|rate.?limit|quota|\b429\b', log, re.I): raise LimitReached(f'tile {k}: plan limit\n{log[-800:]}')
+    if not local.exists(): raise RuntimeError(f'tile {k}: no image (thread {tid})\n{log[-1500:]}')
+    im = Image.open(local)
+    at, margin = placed_at(style, im, k)
+    if at != k or margin < 0.3:
+        local.rename(work / f'wrong{at}.png')
+        raise RuntimeError(f'tile {k}: output matches tile {at} (margin {margin:.2f}): geometry not kept')
+    shutil.move(str(local), dst)
+    tok = usage and (usage.get('total_tokens') or sum(v for v in usage.values() if isinstance(v, int)))
+    return dt, tok, im.size, tid
 
 
 def main():
@@ -98,34 +156,44 @@ def main():
     ap.add_argument('style', choices=('g1', 'g2'))
     ap.add_argument('--tiles', default='all')
     ap.add_argument('--model', default='gpt-6-sol')
-    ap.add_argument('--jobs', type=int, default=1)   # 3 parallel runs mixed up outputs once (see placed_at)
+    ap.add_argument('--jobs', type=int, default=1)   # safe since every run has its own folder + thread-scoped fallback
+    ap.add_argument('--effort', default='high')
+    ap.add_argument('--no-quality', action='store_true')
+    ap.add_argument('--force', action='store_true')   # regenerate tiles that already exist (a failed one keeps the old file)
+    ap.add_argument('--out', default=None)   # e.g. .cache/v2/gpt_q: a trial that leaves .cache/v2/gpt alone
     ap.add_argument('--lock', type=float, default=60)
     a = ap.parse_args()
+    global OUT
+    if a.out: OUT = (ROOT / a.out).resolve()
     OUT.mkdir(parents=True, exist_ok=True)
     m = dict(np.load(V2 / 'masks.npz'))   # read now (v2_draft.py may rewrite the file meanwhile)
     ks = list(range(25)) if a.tiles == 'all' else BLOCK if a.tiles == 'block' else [int(x) for x in a.tiles.split(',')]
     statf = OUT / f'{a.style}_stats.json'
     stats = json.loads(statf.read_text()) if statf.exists() else {'style': a.style, 'model': a.model, 'tiles': {}}
-    todo = [k for k in ks if not (OUT / f'{a.style}_g{k}.png').exists()]
+    todo = [k for k in ks if a.force or not (OUT / f'{a.style}_g{k}.png').exists()]
+    stats.setdefault('runs', []).append({'start': time.time(), 'jobs': a.jobs, 'effort': a.effort, 'quality': not a.no_quality, 'tiles': todo})
+    stats.setdefault('errors', 0)
     stop = []
 
     def job(k):
         if stop: return
         try:
             try:
-                dt, tok = run(a.style, k, a.model)
+                dt, tok, size, tid = run(a.style, k, a.model, a.effort, not a.no_quality)
             except LimitReached:
                 raise
             except Exception as e:   # the image tool sometimes returns nothing: one retry, then give up on the tile
                 print(f'tile {k}: retry ({str(e)[:80]})', flush=True)
                 stats.setdefault('retries', 0); stats['retries'] += 1
-                dt, tok = run(a.style, k, a.model)
-            stats['tiles'][str(k)] = {'s': round(dt, 1), 'tokens': tok}
-            print(f'tile {k}: {dt:.0f} s', flush=True)
+                dt, tok, size, tid = run(a.style, k, a.model, a.effort, not a.no_quality)
+            stats['tiles'][str(k)] = {'s': round(dt, 1), 'tokens': tok, 'out': list(size), 'thread': tid, 'effort': a.effort}
+            print(f'tile {k}: {dt:.0f} s, {size[0]}x{size[1]}', flush=True)
         except LimitReached as e:
             stop.append(str(e)); print(e, flush=True)
         except Exception as e:
+            stats['errors'] += 1
             print(f'tile {k}: failed ({str(e)[:200]})', flush=True)
+    t_run = time.time()
     with ThreadPoolExecutor(a.jobs) as ex: list(ex.map(job, todo))
     draft = np.asarray(Image.open(V2 / DRAFT[a.style]).convert('RGB'), np.float32)
     N = draft.shape[0]
@@ -153,6 +221,7 @@ def main():
     ts = [t for t in stats['tiles'].values() if t.get('s')]
     stats['per_tile_s'] = round(sum(t['s'] for t in ts) / max(1, len(ts)), 1)
     stats['stopped'] = stop[:1]
+    stats['runs'][-1].update(wall_s=round(time.time() - t_run, 1), errors=stats['errors'], retries=stats.get('retries', 0))
     statf.write_text(json.dumps(stats, indent=1))
     print(json.dumps({k: v for k, v in stats.items() if k != 'tiles'}))
     if stop: raise SystemExit(2)
