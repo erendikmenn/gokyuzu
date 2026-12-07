@@ -1,0 +1,96 @@
+// SimHost (docs/arch/sim-split.md): owns the flight model and its snapshot buffer; the render side sees only the
+// FlightView it returns. This is the in-thread host, the default: the model is stepped on the main thread with the frame
+// dt exactly as before the split (main.js calls host.step(dt, input) where it called flight.step), then the frame's
+// VisualState is taken and published (host.frame()), and the view synced. Commands run at once (their return values
+// are the model's own), events reach the view's handlers synchronously, after a publish, so a handler reads the same
+// values the model holds at that moment.
+//
+//   const host = createInThreadHost({ world })
+//   const view = host.attach(model)            // a FlightView for this model (one view per model, like the model)
+//   host.step(dt, input)                        // model.step(dt, input, world)
+//   const vis = host.frame()                    // getVisualState() once, publish, sync → the view's VisualState
+//   host.view, host.model, host.f64, host.layout
+//
+// The worker host (src/sim/worker-host.js, ?sim=worker) implements the same interface over postMessage / a
+// SharedArrayBuffer.
+import { layout, createBuffer, StringTable, RefTable, AIRCRAFT_IDS, H } from './schema.js';
+import { createPublisher } from './publisher.js';
+import { FlightView } from './view.js';
+import { pushCommand, shiftCommand, applyCommand } from './commands.js';
+
+// A view whose model was replaced (re-attach) no longer commands anything: like calling a dropped model, harmless.
+let warnedDetached = false;
+const DETACHED = {
+  visual: null,
+  subscribe() {},
+  exec(name) {
+    if (!warnedDetached) { warnedDetached = true; console.warn(`[sim] '${name}' on a detached FlightView (its aircraft was replaced): ignored`); }
+    return undefined;
+  },
+};
+
+export function createInThreadHost({ world = null } = {}) {
+  const L = layout();
+  const f64 = createBuffer(L);
+  const strings = new StringTable(), refs = new RefTable();
+  const pub = createPublisher(L, f64, { strings, refs });
+  const ctx = { strings, refs, world };
+  let model = null, view = null, tick = 0, time = 0;
+  let subscribed = new Set();
+
+  function publish(vis) { pub.publish(model, vis, tick, time); view.sync(); }
+
+  const host = {
+    kind: 'thread',
+    layout: L, f64, strings, refs,
+    get model() { return model; },
+    get view() { return view; },
+    get tick() { return tick; },
+    setWorld(w) { ctx.world = w; },
+    /** A new flight model; returns its FlightView. */
+    attach(m) {
+      if (view) view._host = DETACHED;
+      model = m;
+      subscribed = new Set();
+      refs.clear();
+      pub.attach(m, AIRCRAFT_IDS.indexOf(m.spec && m.spec.id));
+      view = new FlightView({ layout: L, f64, strings, refs, host });
+      view.spec = m.spec;
+      publish(null);   // (no VisualState yet: getVisualState() has a side effect, the first frame() takes it)
+      return view;
+    },
+    /** One simulation step with the frame's dt (the model's own fixed sub-steps inside); world: the host's by default. */
+    step(dt, input, world = ctx.world) { model.step(dt, input, world); tick++; time += dt; },
+    /** The frame's VisualState (the model's getVisualState(), called once as main.js did), published + synced. */
+    frame() { publish(model.getVisualState()); return view.visual; },
+    /** Publish the model with a VisualState the caller took (main.js before the loop moved to step / frame). */
+    publish(vis) { publish(vis || null); return view; },
+    /** A view asked for the VisualState outside the frame (audio, every 30 ms): the model's call, as before. */
+    visual() { publish(model.getVisualState()); return view.visual; },
+    /** Command from the view: through the ring (the worker's path), applied now; the model's answer is returned. */
+    exec(name, ...args) {
+      pushCommand(L, f64, name, args, ctx);
+      let result;
+      for (let r = shiftCommand(L, f64, ctx); r; r = shiftCommand(L, f64, ctx)) {
+        result = applyCommand(model, r.name, r.args, ctx);
+        f64[H.ackSeq] = r.seq;
+        f64[H.ackValue] = typeof result === 'number' ? result : result === true ? 1 : 0;
+      }
+      publish(null);
+      return result;
+    },
+    /** The view's first handler for an event type: one subscription on the model, delivered after a publish. */
+    subscribe(type) {
+      if (subscribed.has(type) || !model) return;
+      subscribed.add(type);
+      const m = model, v = view;
+      m.on(type, (info) => {
+        if (model !== m) return;
+        pub.publish(m, null, tick, time);
+        v.sync();
+        v._dispatch(type, info);
+      });
+    },
+  };
+  return host;
+}

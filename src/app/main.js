@@ -8,6 +8,7 @@ import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
 import { createFixedWingModel } from '../flight/fixedwing.js';
 import { createHelicopterModel } from '../flight/helicopter.js';
 import { createInput } from '../flight/input.js';
+import { createInThreadHost } from '../sim/host.js';   // sim split (docs/arch/sim-split.md): the flight's snapshot + FlightView
 // (avionics, the cockpit displays: a chunk of its own, loaded when a cockpit's displays are bound; see avionics())
 import { createAudioSystem } from '../audio/index.js';
 import { createMenu, createLoadingScreen, createHUD, createCameraRig, createOnboarding } from '../ui/index.js';
@@ -118,11 +119,13 @@ const hud = createHUD(hudRoot, null);
 // onboarding hook (src/ui/tutorial.js): first-flight tutorial / key card / hints; "Eğitimi yeniden başlat" resets the flight
 const onboarding = createOnboarding(hudRoot, { input, hud, restart: () => { if (state.flight) resetFlight(); } });
 
+const simHost = createInThreadHost();   // sim split: in-thread host (the model is still stepped here, below)
 const state = { world: null, def: null, rig: null, flight: null, displays: [], paused: false, hudVisible: true, helpVisible: false, crashTimer: 0, spawn: null, userMuted: false,
   standIn: null, upgrade: null, warming: false, texQueue: [] };
 state.input = input;
 state.onboarding = onboarding;   // test hook
 window.__game = state;
+state.simHost = simHost;   // test hook (sim split)
 // navigation hook: one route for the session (kept across resets and aircraft changes; the flight model flies it with
 // its autopilot), the big map over the running game (J or a click on the minimap), the route on the minimap
 const navRoute = createRoute();
@@ -343,6 +346,8 @@ async function loadAircraft({ def, rig, standIn }) {
   input.setAircraft(def.spec);
   hud.setAircraft(def);
   Object.assign(state, { def, rig, flight, standIn });
+  simHost.setWorld(state.world);
+  state.view = simHost.attach(flight);   // sim split: the render side's flight (window.__game.view; __game.flight stays the model)
   if (landing) landing.attach(flight, def);   // missions hook: landing score card
   cameraRig.setAircraft(rigView, def);   // (reads bounds + eye now; follows whichever rig is current, see rigView)
   // audio streams in the background: the game starts without waiting and sounds fade in when their buffers arrive
@@ -875,13 +880,14 @@ function simulate(dt, t0) {
         // invert pitch (settings) on a copy so the input module's own smoothing state is untouched
         let inp = input.state;
         if (settings.invertPitch) { inp = Object.assign(invertedInput, input.state); inp.pitch = -inp.pitch; }
-        flight.step(dt, inp, world);
+        simHost.step(dt, inp, world);   // sim split: = flight.step(dt, inp, world), counts the host's sim tick / time
         if (inp !== input.state) input.state.throttle = inp.throttle;   // models may back-drive the lever (helicopter hold)
       }
       if (state.crashTimer > 0 && (state.crashTimer -= dt) <= 0) resetFlight();
     }
     syncRig();
     const vis = flight.getVisualState();
+    simHost.publish(vis);   // sim split: snapshot of this frame → state.view
     const rdt = state.warming ? 0 : dt;   // pre-warm frames place aircraft and camera without advancing their animations
     rig.update(rdt, vis);
     keepLightCount(rig);

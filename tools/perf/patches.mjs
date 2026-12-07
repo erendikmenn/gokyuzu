@@ -1,6 +1,14 @@
 // Runtime patches for experiments (applied inside a running game page by ab.mjs / capture.mjs; research only,
 // nothing here is written to game code). Each is a self-contained function serialised with toString().
 export const PATCHES = {
+  // sim split (docs/arch/sim-split.md): the in-thread host's per-frame snapshot (publish + view.sync) skipped → its CPU
+  // cost as the A/B difference (the view then goes stale: measurement only)
+  nosimpub: () => {
+    const h = window.__game.simHost; if (!h) return 'no sim host';
+    h.publish = () => h.view;
+    if (h.frame) h.frame = () => h.model.getVisualState();   // (the model's VisualState straight to the rig)
+    return 'sim publish off';
+  },
   // sky dome drawn after the opaque scene at the far plane (z = w) without writing gl_FragDepth → early-Z rejects every
   // pixel already covered by terrain/buildings (the dome stays depth-tested, LEQUAL against the cleared far depth)
   skylast: () => {
