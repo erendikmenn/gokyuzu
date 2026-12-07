@@ -141,6 +141,10 @@ original stops drawing (instance flags), the replacement is its child and reads 
   (three r187 sets a texture's anisotropy at upload).
 - `world-sf/environment-shadows.js` reaches the node economy (`world-sf/node/shadows.js`) through
   `renderer.nodeEnv.shadowEconomy` (shared modules must not import node-only code).
+- `BufferAttribute.onUpload` runs on the node path too (three r187's node backends never call it; the node backend
+  calls it after the first upload and keeps an empty array of the same type, which three still reads for the index
+  and vertex formats). `renderer.uploadGeometry(geometry)` uploads every attribute of a geometry (WebGLRenderer's
+  behaviour at a first draw; the node path uploads only what the material reads): used by the city's warm-up.
 - GPU memory meter on WebGPU: three's allocation counters (`createInfoMeter`), not the wrapped-GL meter.
 - SF fog: the game's `THREE.Fog` is a parameter block (near = haze, far = time, colour = fog-bank amount / top),
   read by the aerial-perspective fog node (`world-sf/node/atmo.js`). As on WebGL, the colour channels are read
@@ -292,8 +296,14 @@ Open questions (to measure in that window):
 - (a) WebGPU draws ×4 on sfo-ground (1217 vs 340) and cockpit (1158 vs 281). Probable cause: the environment-shadows
   economy is inert on the node path, so three's shadow node renders both cascades every frame (shadow casters count
   as draws). Check by counting draws with `shadows=0`.
-- (b) Node-path JS heap ~2× (desktop 620–650 vs 330 MB). Candidates: node graphs / builders kept per material
-  variant, duplicated per-tile node materials, and CPU copies of uploaded attributes. Needs a heap snapshot diff.
+- (b) Node-path JS heap ~2× (desktop 620–650 vs 330 MB). Answered: CPU copies of uploaded attributes. Heap snapshot
+  diff at desktop downtown-300 (WebGL 297 MB used / WebGPU 581 MB): +220 MB is ArrayBuffer data, 187 MB of it the city
+  tiles' vertex / index arrays. city.js frees them from `BufferAttribute.onUpload`, which three r187's node backends
+  never call; and the tile's warm-up draw (position-only override material) uploads only the attributes that material
+  reads, so the tile's shared buffer stayed until its last part went up. Fixed in `core/node-backend.js` (the callback
+  after the first upload and after three's memory accounting; `renderer.uploadGeometry()` at tile placement):
+  WebGPU 380 MB, webgl2n 362–388 MB (two runs; GC forced before each reading). The remaining +85 MB is the node system itself (`NodeData` 21 MB in 225k objects, node graphs, WGSL source strings, uniform
+  buffers): per material variant, not per tile.
 - (c) Ada WebGPU GPU ms +25–35 % while webgl2n is even. webgl2n shares the per-material output transform and
   reversed-Z, so those are unlikely. Remaining suspects: MSAA resolve on the canvas texture, the canvas format and
   present path, texture filtering. Test with `antialias` off on both and with the canvas format.

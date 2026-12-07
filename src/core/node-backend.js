@@ -57,6 +57,49 @@ function refreshEveryFrame(nm) {
 }
 
 /**
+ * BufferAttribute.onUpload on the node path. WebGLRenderer calls attribute.onUploadCallback once the data is on the GPU;
+ * three r187's node backends never do (the WebGL2 backend's call is commented out). The city tiles free their JS
+ * vertex / index arrays from that callback (city.js), so on the node path they stayed: 187 MB of attribute arrays at
+ * downtown-300, the bulk of the node path's ~2x JS heap (581 vs 297 MB). The callback now runs after the first
+ * upload, as in WebGLRenderer. The node backends still read the array's type after that (index format at draw time,
+ * vertex format at pipeline creation), so an array the callback dropped is replaced by an empty one of the same type.
+ */
+function uploadCallbacks(renderer) {
+  const attrs = renderer._attributes;
+  if (!attrs || !attrs.update) return;
+  const update = attrs.update.bind(attrs);
+  // (three's Attributes.update: per buffer, i.e. interleaved attributes come through as their shared buffer; the
+  // callback runs after three's memory accounting, which reads array.byteLength, so the GPU meter still counts them)
+  attrs.update = (attribute, type) => {
+    const fresh = (type === 1 || type === 2) && attrs.get(attribute).version === undefined;   // (AttributeType VERTEX / INDEX)
+    update(attribute, type);
+    if (!fresh || typeof attribute.onUploadCallback !== 'function') return;
+    const T = attribute.array && attribute.array.constructor;
+    attribute.onUploadCallback();
+    // (as on WebGL, the module owns a freed attribute: a later needsUpdate uploads nothing, and CPU reads (raycast,
+    // bounding boxes, a wireframe index) see an empty array here where WebGL would throw on null)
+    if (!attribute.array && T) attribute.array = new T(0);
+  };
+}
+
+/**
+ * renderer.uploadGeometry(geometry): every vertex attribute and the index on the GPU now. WebGLRenderer uploads all of a
+ * geometry's attributes at its first draw whatever the material reads; the node path only those the material's shader
+ * reads. The city's warm-up draw (1x1 target, position-only override material) therefore left normals and the facade
+ * attributes, and with them the tile's whole buffer (freed when its last part is uploaded), on the JS heap until the
+ * tile was first drawn for real. Registered with three's geometry bookkeeping, so geometry.dispose() frees the buffers.
+ */
+function installUploadGeometry(renderer) {
+  const geos = renderer._geometries, be = renderer.backend;
+  if (!geos || !geos.attributes || !geos.initGeometry) return;
+  renderer.uploadGeometry = (geo) => {   // (plain geometries: storage attributes are not vertex buffers here)
+    if (!geos.has(geo)) geos.initGeometry(geo);
+    for (const a of Object.values(geo.attributes)) if (!a.isStorageBufferAttribute && !a.isStorageInstancedBufferAttribute) geos.attributes.update(be.getBufferAttribute(a), 1);   // (AttributeType.VERTEX)
+    if (geo.index) geos.attributes.update(geo.index, 2);   // (AttributeType.INDEX)
+  };
+}
+
+/**
  * Wrap three's material conversion: a registered port (src/core/node-ports.js) builds the material; an unported
  * ShaderMaterial falls back to a flat material; an unported onBeforeCompile patch is dropped (three's own conversion of
  * the built-in material). Each unported kind says so once on the console.
@@ -304,6 +347,8 @@ export async function createNodeBackend({ request = 'webgpu', antialias = true, 
       return create(attribute, usage);
     };
   }
+  uploadCallbacks(renderer);
+  installUploadGeometry(renderer);
   const depth = renderer.reversedDepthBuffer ? 'reversed' : renderer.logarithmicDepthBuffer ? 'log' : 'standard';
   const gl = api === 'webgl' ? be.gl : null;
   const maxTex = api === 'webgpu' ? (be.device && be.device.limits.maxTextureDimension2D) || 8192 : gl.getParameter(gl.MAX_TEXTURE_SIZE);

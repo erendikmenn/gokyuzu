@@ -242,6 +242,9 @@ export async function createCity(ctx, options = {}) {
       warm.scene.remove(mesh);
       mesh.frustumCulled = true;
     }
+    // node path: a draw uploads only the attributes its material reads (WebGLRenderer: all of them), so every part goes
+    // up here and the tile's buffers are freed now, not at its first real draw (core/node-backend.js)
+    if (ctx.renderer && ctx.renderer.uploadGeometry) ctx.renderer.uploadGeometry(geo);
     mesh.visible = true;   // (added to the scene graph when its cell displays it)
     rec.mesh = mesh;
     rec.state = 'ready';
