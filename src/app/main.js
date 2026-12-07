@@ -671,16 +671,17 @@ function resetFlight() {
   if (ffc) ffc.onReset();   // free-flight challenges hook: running runs end silently
   state.crashTimer = 0;
   if (input.setThrottle) input.setThrottle(state.flight.throttle ?? 0);   // lever follows the reset engine state
-  syncRig(1);
+  simHost.publish(null);   // sim split: the reset pose into the view before the rig reads it (no getVisualState: no side effect)
+  syncRig();
   onboarding.reset();   // onboarding hook: a running tutorial starts over from its first step
 }
 
 let prevPos = new THREE.Vector3(), prevQuat = new THREE.Quaternion();
 function syncRig() {
-  const p = state.flight.position, q = state.flight.quaternion;
+  const p = state.view.position, q = state.view.quaternion;   // sim split: the render side reads the snapshot (FlightView)
   if (!Number.isFinite(p.x + p.y + p.z + q.x + q.y + q.z + q.w)) return;   // robustness: keep the last valid pose (the models crash themselves on NaN)
-  state.rig.object.position.copy(state.flight.position);
-  state.rig.object.quaternion.copy(state.flight.quaternion);
+  state.rig.object.position.copy(p);
+  state.rig.object.quaternion.copy(q);
 }
 
 // ---- actions ----
@@ -885,13 +886,13 @@ function simulate(dt, t0) {
       }
       if (state.crashTimer > 0 && (state.crashTimer -= dt) <= 0) resetFlight();
     }
+    simHost.publish(flight.getVisualState());   // sim split: snapshot of this frame → state.view (getVisualState once, as before)
+    const fv = state.view, vis = fv.visual;   // the render side's flight + VisualState (camera, rig: the snapshot)
     syncRig();
-    const vis = flight.getVisualState();
-    simHost.publish(vis);   // sim split: snapshot of this frame → state.view
     const rdt = state.warming ? 0 : dt;   // pre-warm frames place aircraft and camera without advancing their animations
     rig.update(rdt, vis);
     keepLightCount(rig);
-    cameraRig.update(rdt, flight);
+    cameraRig.update(rdt, fv);
     guardCamera();   // robustness hook
     rig.setView(cameraRig.view);
     if (state.upgrade) recordUpgrade(state.upgrade, rdt, vis, cameraRig.view);
@@ -910,7 +911,7 @@ function simulate(dt, t0) {
     else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
     touchUI.update(dt, flight, { view: cameraRig.view });   // mobile hook
     audio.update(dt, flight, { view: cameraRig.view, aircraftObject: rig.object, camera });
-    noteMotion(t0, flight, vis);   // frame pacing: parked with nothing moving
+    noteMotion(t0, fv, vis);   // frame pacing: parked with nothing moving
   }
 }
 // Camera sanity (robustness): a non-finite camera pose / lens draws nothing, and the rig's smoothing would keep it that
