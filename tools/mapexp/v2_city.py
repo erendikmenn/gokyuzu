@@ -101,28 +101,13 @@ def cells_of_rect(x0, z0, x1, z1):
 
 # ------------------------------------------------------------------------------------------------ drafts
 def overpass_buildings(cx, cz):
+    """Buildings of a cell: the Overpass file of the pilot cells if there is one, else the Geofabrik extract file
+    (v2_pbf_buildings.py, offline). Overpass itself is no longer queried for new cells (public service, overloaded)."""
     f = CITY / 'osm' / f'b_{cx}_{cz}.json'
     if f.exists(): return json.loads(f.read_text())['elements']
-    import requests
-    x0, z0 = cx * CELL - MARGIN - 60, cz * CELL - MARGIN - 60
-    x1, z1 = x0 + CELL + 2 * MARGIN + 120, z0 + CELL + 2 * MARGIN + 120
-    pts = [to_lonlat(x, z) for x in (x0, x1) for z in (z0, z1)]
-    s, w, n, e = min(p[1] for p in pts), min(p[0] for p in pts), max(p[1] for p in pts), max(p[0] for p in pts)
-    q = f'[out:json][timeout:180];(way["building"]({s},{w},{n},{e});relation["building"]["type"="multipolygon"]({s},{w},{n},{e}););out geom;'
-    for k in range(9):
-        url = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter',
-               'https://maps.mail.ru/osm/tools/overpass/api/interpreter'][k % 3]
-        try:
-            r = requests.post(url, data={'data': q}, headers={'User-Agent': 'gokyuzu-map-pipeline/1.0'}, timeout=300)
-            if r.status_code == 200:
-                d = r.json(); d['fetched'] = time.strftime('%Y-%m-%d')
-                f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps(d)); time.sleep(5)
-                return d['elements']
-            print(f'  overpass {r.status_code}', flush=True)
-        except Exception as e:
-            print(f'  overpass {type(e).__name__}', flush=True)
-        time.sleep(20 * (k + 1))
-    raise RuntimeError(f'cell {cx},{cz}: Overpass unavailable')
+    p = CITY / 'osm' / f'p_{cx}_{cz}.json'
+    if p.exists(): return json.loads(p.read_text())['elements']
+    raise RuntimeError(f'cell {cx},{cz}: no building file; run tools/mapexp/v2_pbf_buildings.py first')
 
 
 _core_els = None
@@ -502,6 +487,9 @@ def main():
         cells = sorted({c for w in wins for c in cells_of_rect(w[0] * SM, w[1] * SM, w[0] * SM + WM, w[1] * SM + WM)})
         for c in cells: ensure_cell(*c)
     elif a.cmd == 'run':
+        need = sorted({c for w in wins for c in cells_of_rect(w[0] * SM - SM, w[1] * SM - SM, w[0] * SM + WM + SM, w[1] * SM + WM + SM)})
+        lack = [c for c in need if not (CITY / 'cell' / f'{c[0]}_{c[1]}' / 'masks.npz').exists()]
+        if lack: raise SystemExit(f'missing cell drafts {lack}: run the draft command first')
         todo = [w for w in wins if wstate(w)['state'] == 'pending']
         if a.limit: todo = todo[:a.limit]
         print(f'{len(tiles)} tiles, {len(wins)} windows, {len(todo)} pending; jobs {a.jobs} (max {a.max_jobs})', flush=True)

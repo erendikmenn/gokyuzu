@@ -585,3 +585,14 @@ Kullanıcı kararı: G2 yalnız Codex seri yolundan üretilir; 2–3 paralel iş
     yayınlanmaz.
   - Denenip bırakılan: açık zeminde açık renkli ve düşük doygunluklu leke ölçümü. Uydurma yapı yerine rıhtım ve
     meydan döşemesini yakaladı. Gri uydurma için şimdilik örnekleme ile göz kontrolü yapılır.
+
+### Bina kaynağı: Geofabrik Türkiye özütü (2026-12-07)
+
+- Overpass, halka 1'in sık dokulu hücrelerinde (ör. 1,−1) 502 ve 504 verdi. Herkese açık bir servise yük
+  bindirmemek için yeni hücrelerde artık sorgu atılmıyor.
+- Yerine `data/ist/_cache/raw/osm/turkey-latest.osm.pbf` kullanılıyor (656 MB, Geofabrik, MD5 doğrulandı,
+  gitignore'da; `terrain_osm.py` de aynı dosyayı kullanır).
+- `v2_pbf_buildings.py` dosyayı pyosmium ile okur ve hücre başına `p_cx_cz.json` dosyalarını Overpass `out geom`
+  düzeninde yazar. Tam geçiş ~7 dk sürer.
+- Doğrulama: hücre (0,0) Overpass dosyasıyla aynı çıktı (2.169 eleman, 17 ilişki, toplam alan 672.567 m²).
+- Pilot hücrelerinin Overpass dosyaları (`b_*`) öncelikli kalır; taslakları zaten bunlardan üretildi.
