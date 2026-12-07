@@ -1,0 +1,17 @@
+[package]
+name = "gokyuzu-fdm"
+description = "Gökyüzü flight dynamics core (fixed-wing, helicopter, assist): a bit-exact port of src/flight/*.js"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+# Math functions reproduce V8 on arm64 (fdlibm compiled by clang with -ffp-contract=on: fused multiply-adds at the
+# contraction points). Test-only: makes the Rust core bit-exact with Node on an arm64 host. The default (off) is the
+# portable fdlibm, identical natively and in WASM (and to V8 on x86-64, except pow: V8 calls the host std::pow there).
+v8-arm64-fma = []
+# wasm32 only: every transcendental in `jsmath` (sin ... tanh, pow) is imported from the embedding JS (import module
+# `gokyuzu_math`, names `gk_*`), so the WASM core computes with the browser's own Math.*. Mutually exclusive with the above.
+host-math = []
+
+[dependencies]

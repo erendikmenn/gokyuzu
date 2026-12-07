@@ -1,0 +1,17 @@
+[package]
+name = "gokyuzu-wasm"
+description = "WASM binding of gokyuzu-fdm: raw exports over linear memory (no per-step allocation)"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gokyuzu-fdm = { path = "../gokyuzu-fdm" }
+
+[features]
+# import the browser's Math.* (see gokyuzu-fdm's `host-math`)
+host-math = ["gokyuzu-fdm/host-math"]
