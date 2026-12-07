@@ -3,13 +3,15 @@
 //!
 //! Body axes (three.js): nose -Z, up +Y, right +X. p = -omega.z (roll right), q = omega.x, r = -omega.y.
 //!
-//! Not ported yet (kept off): route following (`setRoute` / `_updateNav` / LNAV: `afcs.nav` stays None, `engageNav`
-//! returns false like the JS without a route). Assisted flight (`set_assist`, src/flight/assist.js) is in assist.rs.
+//! Route following (src/nav): `set_route` attaches a Route, `_updateNav` copies the LNAV guidance into `afcs.nav`
+//! (the AFCS flies it in 'nav' and hovers at the last point). Assisted flight (`set_assist`, src/flight/assist.js) is
+//! in assist.rs.
 use crate::events::{b, Ev, Events, Warn};
 use crate::failures::{FailCause, FailureManager};
 use crate::fixedwing::CrashKind;
 use crate::heli_aero::{ground_effect, induced_ratio, isa, solve_linear, surface_coefficients, ClCd, HIsa, DEG, G, KT, SHP};
-use crate::heli_afcs::{Afcs, HCtl, HMode, HPilot, HSens, HTrim};
+use crate::heli_afcs::{Afcs, HCtl, HMode, HNav, HPilot, HSens, HTrim};
+use crate::nav::{Lnav, LnavOut, NavCat, NavIn, Route};
 use crate::js::{is_finite, or};
 use crate::jsmath as m;
 use crate::json::Json;
@@ -342,6 +344,12 @@ pub struct HelicopterModel {
     vc: Vec3, wf: Vec3, wl: Vec3, omega_w: Vec3, e1: Vec3, e2: Vec3, v1: Vec3, v2: Vec3, v3_: Vec3, hub_w: Vec3, coef: ClCd,
     /// assisted flight layer (src/flight/assist.js), created by set_assist(true); None = JS null
     pub assist: Option<crate::assist::HeliAssist>,
+    // route following (src/nav): set_route() attaches a Route, `lnav.out` = the guidance (`nav`)
+    pub route: Option<alloc::boxed::Box<Route>>,
+    pub lnav: Lnav,
+    /// `this.nav !== null`
+    pub nav_present: bool,
+    pub nav_in: NavIn,
 }
 
 struct C { main: bool, p: Vec3 }
@@ -388,6 +396,8 @@ impl HelicopterModel {
         let z = Vec3::ZERO;
         let mut md = HelicopterModel {
             sp, events: Events::default(), assist: None,
+            route: None, lnav: Lnav::new(), nav_present: false,
+            nav_in: NavIn { category: NavCat::Helicopter, bank_max: 20.0 * DEG, roll_time: 1.0, heading_gain: f64::NAN, on_ground: true, ..Default::default() },
             position: z, quaternion: Quat::IDENTITY, velocity: z, omega: z,
             airspeed: 0.0, ias: 0.0, mach: 0.0, altitude: 0.0, agl: 0.0, heading: 0.0, pitch: 0.0, roll: 0.0, vertical_speed: 0.0,
             g_force: 1.0, aoa: 0.0, sideslip: 0.0, throttle: 0.0, on_ground: true, stalled: false, crashed: false,
@@ -1013,7 +1023,8 @@ impl HelicopterModel {
         self.power = need; self.torque = need / pp.pxmsn;
         self.prev_pos = self.pos; self.prev_quat = self.quat;
         self.update_readouts(w, 1.0, 0.0);
-        // TODO(route port): `if (this.route) { route.restart(...); lnav.reset(); _updateNav(0) }`.
+        // an attached route is flown again from the new position
+        if let Some(r) = self.route.as_mut() { r.restart(self.pos.x, self.pos.z, heading); self.lnav.reset(); self.update_nav(0.0); }
         self.assist_reset();
     }
 
@@ -1087,8 +1098,64 @@ impl HelicopterModel {
         -1
     }
 
-    /// Fly the route: false without a route (route following is not ported yet).
-    pub fn engage_nav(&mut self) -> bool { false }
+    // -------------------------------------------------------------------------------------------- route (LNAV)
+    /// `setRoute(route)`: attach a Route (or None); the AFCS flies it in 'nav' mode and hovers at its last point.
+    pub fn set_route(&mut self, route: Option<alloc::boxed::Box<Route>>) {
+        self.route = route;
+        self.lnav.reset();
+        self.nav_present = false;
+        self.afcs.nav = None;
+        if self.route.is_some() { self.update_nav(0.0); }
+    }
+
+    /// Moves the route out of the model (see FixedWing::take_route).
+    pub fn take_route(&mut self) -> Option<alloc::boxed::Box<Route>> { self.route.take() }
+
+    /// The attached route, for the host's edits (outside step()).
+    pub fn route_mut(&mut self) -> Option<&mut Route> { self.route.as_deref_mut() }
+
+    /// `this.nav`: the LNAV guidance, None while no route is attached.
+    pub fn nav(&self) -> Option<&LnavOut> { if self.nav_present { Some(&self.lnav.out) } else { None } }
+
+    /// Fly the route ("Rotayı uç" on the map): engage the AFCS in nav, or switch the engaged hold to nav.
+    pub fn engage_nav(&mut self) -> bool {
+        if self.crashed || self.route.is_none() { return false; }
+        self.update_nav(0.0);
+        let was = self.afcs.ap.on;
+        let r = self.route.as_mut().unwrap();
+        if r.active == 0 { r.restart_leg(); }
+        let s = self.sens;
+        if !self.afcs.engage_nav(&s) { return false; }
+        self.sync_autopilot();
+        if !was { let (on, md) = (self.autopilot.on, mode_code(self.autopilot.mode)); self.emit(Ev::Autopilot, 0, &[b(on), md]); }
+        true
+    }
+
+    /// `afcs.nav = this.nav` (the JS shares the object; the AFCS reads this subset of it).
+    #[inline]
+    fn nav_to_afcs(&mut self) {
+        let o = &self.lnav.out;
+        self.afcs.nav = Some(HNav { valid: o.valid, hover: o.hover, speed: o.speed, alt: o.alt, h_alt: o.h_alt, hx: o.hx, hz: o.hz, track_cmd: o.track_cmd });
+    }
+
+    pub(crate) fn update_nav(&mut self, dt: f64) {
+        let Some(route) = self.route.as_deref_mut() else { return; };
+        let s = &mut self.nav_in;
+        s.x = self.pos.x; s.z = self.pos.z; s.vx = self.velocity.x; s.vz = self.velocity.z; s.alt = self.pos.y;
+        s.hdg = self.heading * DEG; s.on_ground = self.on_ground;
+        self.lnav.update(Some(&mut *route), &self.nav_in, dt);
+        self.nav_present = true;
+        self.nav_to_afcs();
+        // guided hover reached the route's last point: the route is complete, the hover hold stays
+        let o = self.lnav.out;
+        if self.afcs.nav_hover && o.valid && o.hover && o.dist < 3.0 && m::hypot2(self.nav_in.vx, self.nav_in.vz) < 1.0 {
+            self.afcs.nav_hover = false;   // plain hover hold on the point from here (xRef / zRef stay on it)
+            let route = self.route.as_deref_mut().unwrap();
+            route.sequence();
+            self.lnav.update(Some(route), &self.nav_in, 0.0);
+            self.nav_to_afcs();
+        }
+    }
 
     pub(crate) fn sync_autopilot(&mut self) {
         let ap = self.afcs.ap;
@@ -1110,7 +1177,7 @@ impl HelicopterModel {
         let mut inp_o = assisted.unwrap_or_default();
         let use_o = assisted.is_some();
         self.handle_lever(if use_o { &inp_o } else { &*input });
-        // TODO(route port): this._updateNav(dt)
+        self.update_nav(dt);
         let ap_was_on = self.afcs.ap.on;
         let inp = if use_o { inp_o } else { *input };
         while self.acc >= H {
