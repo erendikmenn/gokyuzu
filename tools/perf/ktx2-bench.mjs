@@ -50,6 +50,8 @@ async function run(profile, mode, cal) {
   const { browser, page, cdp, log } = await launch({ width: P.width, height: P.height, dpr: P.dpr, hasTouch: P.touch, isMobile: P.mobile, cpuThrottle: P.cpu, extraArgs: ['--js-flags=--expose-gc'] });
   const res = { profile, mode, gpuBusyBefore: busy, poses: {} };
   page.on('crash', () => { res.crashed = true; });
+  // (the default resource timing buffer holds 250 entries: the texture requests of a long session fell out of it)
+  await page.addInitScript(() => { try { performance.setResourceTimingBufferSize(100000); } catch { /* ignore */ } });
   try {
     // effective throttle, measured on the game page before it loads anything heavy
     await page.goto(`${base}build.json`);
