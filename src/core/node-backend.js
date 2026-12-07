@@ -298,6 +298,7 @@ export async function createNodeBackend({ request = 'webgpu', antialias = true, 
   const gl = api === 'webgl' ? be.gl : null;
   const maxTex = api === 'webgpu' ? (be.device && be.device.limits.maxTextureDimension2D) || 8192 : gl.getParameter(gl.MAX_TEXTURE_SIZE);
   Object.assign(nodeEnv, { depth, api });   // (facts for the ports)
+  renderer.nodeEnv = nodeEnv;   // (for shared modules, which must not import node-only code: e.g. environment-shadows.js)
   const stats = { ported: 0, fallback: 0 };
   hookLibrary(renderer, stats);
   hookObjectPorts(stats);

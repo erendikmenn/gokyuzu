@@ -207,8 +207,7 @@ export async function createEnvironment(ctx) {
       const size = qq.shadowMapSize || 4096;
       if (sun.shadow.mapSize.x !== size) {
         sun.shadow.mapSize.set(size, size);
-        if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }   // reallocated on the next shadow pass
-        shadowEco.reset();
+        shadowEco.reset();   // (the map is reallocated / resized by the next shadow pass)
       }
       // shadowCascades 1 = a short shadow range (500 m) for both cascades; with 2 (high / ultra, 1.6 km) the far one is
       // re-rendered every second frame (environment-shadows.js). A real single cascade (only the near ~130 m, same texel size) is available as

@@ -14,6 +14,9 @@ import './terrain.js';
 import './airports.js';
 import './city.js';
 import './aircraft.js';
+import { createNodeShadowEconomy } from './shadows.js';
+
+nodeEnv.shadowEconomy = createNodeShadowEconomy;   // (environment-shadows.js createShadowEconomy on the node path)
 
 const UD = (name, type) => materialReference(`userData.uniforms.${name}.value`, type);
 

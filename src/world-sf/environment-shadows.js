@@ -17,9 +17,12 @@
 import * as THREE from 'three';
 
 export function createShadowEconomy(renderer, sun) {
-  // node path (WebGPURenderer): no WebGLShadowMap.render to wrap, no GL framebuffer to strip (node shadow maps are
-  // depth-only already), the SunLight's shadow node runs its own cascades: nothing to economise here yet
-  if (renderer.isWebGPURenderer) return inertEconomy();
+  // node path (WebGPURenderer): its own economy (src/world-sf/node/shadows.js: depth-only cascade targets, the far one
+  // every second frame), provided by the SF node ports; the inert stand-in where none is registered
+  if (renderer.isWebGPURenderer) {
+    const make = renderer.nodeEnv && renderer.nodeEnv.shadowEconomy;
+    return make ? make(renderer, sun) : inertEconomy();
+  }
   const q = new URLSearchParams(location.search);
   const shadow = sun.shadow;
   const origUpdate = shadow.updateMatrices.bind(shadow);
@@ -88,14 +91,17 @@ export function createShadowEconomy(renderer, sun) {
     setAlternate(on) { alternate = !!on && q.get('shadowfar') !== '1'; if (!alternate) skipFar = false; },
     get skipFar() { return skipFar; },
     get cascades() { return cascades; },
-    /** A new map (size change / quality): nothing to keep. */
-    reset() { farValid = false; strippedFb = null; },
+    /** A new map size (quality): the map is reallocated on the next shadow pass, nothing to keep. */
+    reset() {
+      if (shadow.map) { shadow.map.dispose(); shadow.map = null; }
+      farValid = false; strippedFb = null;
+    },
     /** The next pass must draw every cascade (e.g. after a pass was skipped: frozen shadow map). */
     invalidate() { farValid = false; },
   };
 }
 
-/** The node path's stand-in (same interface, does nothing; the far-cascade economy is not ported). */
+/** Stand-in where no node economy is registered (same interface, does nothing). */
 function inertEconomy() {
   return { setCascades() {}, beforeRender() {}, setAlternate() {}, get skipFar() { return false; }, get cascades() { return 2; }, reset() {}, invalidate() {} };
 }

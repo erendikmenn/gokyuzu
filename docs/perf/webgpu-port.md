@@ -137,8 +137,8 @@ original stops drawing (instance flags), the replacement is its child and reads 
   per part, culled per part instead of per instance) on WebGPU.
 - `world-sf/city_material.js setAnisotropy`: on the node path the new value takes effect only at the next upload
   (three r187 sets a texture's anisotropy at upload).
-- `world-sf/environment-shadows.js`: an inert economy on the node path (no colour-attachment strip, no far-cascade
-  alternation). The SunLight shadow node runs its own cascades.
+- `world-sf/environment-shadows.js` reaches the node economy (`world-sf/node/shadows.js`) through
+  `renderer.nodeEnv.shadowEconomy` (shared modules must not import node-only code).
 - GPU memory meter on WebGPU: three's allocation counters (`createInfoMeter`), not the wrapped-GL meter.
 - SF fog: the game's `THREE.Fog` is a parameter block (near = haze, far = time, colour = fog-bank amount / top),
   read by the aerial-perspective fog node (`world-sf/node/atmo.js`). As on WebGL, the colour channels are read
@@ -204,9 +204,19 @@ reported against it, not gated by it.
 | environment-clouds / -fogbank | `sf-clouds-q<N>`, `sf-fogbank-d<N>-m<N>` | ported (941607f); cloud pattern offset, see below |
 | terrain-horizon / terrain-material | `sf-horizon-1*`, `sf-terrain-5*-w<N>` | ported (9b145a3) |
 | airports_ground | `apt-bias-<n>-*` (`node-depth.js`) | ported (8b5d49c) |
-| environment-shadows | – | not yet: inert economy on the node path (both cascades every frame) |
+| environment-shadows | `EcoSunShadowNode` (`node/shadows.js`) | ported: one depth-only target per cascade (−128 MB on high), far cascade every second frame, 1-cascade mode |
 | aircraft | uh60 rotor disc `uh60rotor-xz/-yz` | ported (c31c662); hashed rotor shadow not yet |
 | aircraft | `f16-canopy-glass` patch, f16 / f22 ShaderMaterials (flame, plume) | not yet (stock / flat fallback) |
+
+Shadow economy on the node path (`src/world-sf/node/shadows.js`). three's `SunShadowNode` renders both cascades into
+one 2×1 atlas that has an RGBA8 colour texture nobody reads (128 MB for the atlas at 4096² per cascade) and clears the whole atlas
+before each pass (a WebGPU clear is a load op over the attachment, no scissor), so a cascade cannot be kept between
+frames. `EcoSunShadowNode` (installed as `sun.shadow.shadowNode`) gives each cascade its own depth-only render target
+(`count: 0`) and maps the atlas matrix onto it (`u = 2·u_atlas − i`), so three's cascade fitting, texel snapping and
+insets are unchanged. On 2-cascade presets the far cascade is drawn every second frame while the map updates every
+frame (paced refreshes draw both), as on WebGL. `?shadowfar=1` / `?shadowcolor=1` as on WebGL. Measured at SFO, high:
+`info.memory.texturesSize` −128 MB; a moving frame draws near 117 + far 122 (WebGPU; webgl2n 103 + 108), the next one
+near only. Live quality switch (4096 ↔ 2048, single cascade, shadows off → on) resizes / rebuilds both targets.
 
 Port notes (from the review of these commits): a port's `positionNode` does not reach the shadow pass (three builds
 the shadow material from the source material), the same as WebGL, where the depth material ignores the patch.

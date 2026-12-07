@@ -15,8 +15,9 @@
 
 const ports = [];
 /** The running backend's facts for factories (set by node-backend.js after init): depth mode, GPU API. */
-export const nodeEnv = { depth: 'reversed', api: 'webgpu', sceneFog: null };
-// (sceneFog(scene) → fog node for scene.fogNode, set by an app's ports: node-backend.js prepareScene)
+export const nodeEnv = { depth: 'reversed', api: 'webgpu', sceneFog: null, shadowEconomy: null };
+// (sceneFog(scene) → fog node for scene.fogNode, set by an app's ports: node-backend.js prepareScene;
+// shadowEconomy(renderer, sun) → the sun's shadow economy, read by shared modules as renderer.nodeEnv.shadowEconomy)
 
 /**
  * registerPort(test, factory, label): test = exact key string, RegExp on the key, or fn(material, key) → bool;
