@@ -1,6 +1,6 @@
 [package]
 name = "gokyuzu-parity"
-description = "Native parity runner: runs scenarios on the Rust core and writes traces for tests/rust-parity.test.mjs"
+description = "Native parity runner: replays JS recordings (js/record.mjs) on the Rust core and diffs every field and event"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
