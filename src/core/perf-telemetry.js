@@ -1,0 +1,367 @@
+// Performance telemetry (CONTRACTS-SF.md §11, "Performance fields"): what the anonymous beacons need to optimise CPU / GPU
+// load per device class and to plan the WebGPU renderer. Exists only where the statistics are on (telemetry.js
+// telemetryEnabled(): not localhost unless ?telemetry=1, not ?telemetry=0, not under Do Not Track / Global Privacy
+// Control); ?perftel=0 switches only this probe off (A/B of its cost). Otherwise main.js talks to a no-op object.
+//
+// Per drawn frame (main.js frame(), after the render): frame interval, simulate / render-submit ms, draw calls,
+// triangles, programs, GPU-memory upload delta, pixel-ratio changes, GPU ms from EXT_disjoint_timer_query_webgl2 on 1
+// frame in 31 (odd: the far shadow cascade is drawn every second frame, environment-shadows.js), polled on later frames,
+// never waited for. No allocation per frame: fixed typed-array grids and scalar counters.
+// Beacons: fields on the per-minute `hb` (fixed-grid histograms, additive: the report sums them and interpolates
+// percentiles), `pl` once per page 35 s after its first flight frame (load stages, first-30-s hitches, battery), `dev` once
+// per page after loading (WebGPU adapter / features, WebGL capabilities, coarse device facts). Every value is bucketed:
+// no raw strings beyond the GPU label `open` already carries, no limits, no screen size.
+
+// ---- fixed grids (upper bounds; the last bin is everything above). The report (tools/analytics/report.py) has the
+// same edges: change both together.
+export const FRAME_EDGES = [8, 12, 17, 20, 25, 30, 34, 40, 50, 67, 100, 150, 250, 500];   // frame interval ms (15 bins)
+export const CPU_EDGES = [0.5, 1, 2, 3, 4, 6, 8, 12, 16, 25, 33, 50, 100];               // sim / render / GPU ms (14 bins)
+export const RATIO_EDGES = [1.35, 1.75, 2.5, 4];   // interval / target interval (5 bins; 1.35: 144 Hz pacing's 20.8 / 16.7 ms = 1.25 stays on time)
+const LONG_MS = 50, LONG2_MS = 100, GPU_PERIOD = 31, FIRST_S = 30, PL_AFTER_MS = 35000;
+
+/** Index of the bin of `v` on `edges` (bins: ≤ edges[0], …, > last edge). */
+export function gridIndex(edges, v) {
+  let i = 0;
+  const n = edges.length;
+  while (i < n && v > edges[i]) i++;
+  return i;
+}
+/** Grid counts as a short string: dot-separated, trailing zero bins left out ('' when empty). */
+export function encodeGrid(counts) {
+  let end = counts.length;
+  while (end > 0 && counts[end - 1] === 0) end--;
+  let s = '';
+  for (let i = 0; i < end; i++) s += (i ? '.' : '') + counts[i];
+  return s;
+}
+export function decodeGrid(s, bins) {
+  const out = new Array(bins).fill(0);
+  String(s || '').split('.').forEach((x, i) => { if (i < bins && /^\d+$/.test(x)) out[i] = +x; });
+  return out;
+}
+/** Percentile (0–1) of grid counts, linear inside the bin (first bin from 0, the open last bin reports its lower edge). */
+export function gridQuantile(counts, edges, p) {
+  let total = 0;
+  for (const c of counts) total += c;
+  if (!total) return null;
+  const want = p * total;
+  let acc = 0;
+  for (let i = 0; i < counts.length; i++) {
+    if (acc + counts[i] >= want && counts[i] > 0) {
+      if (i >= edges.length) return edges[edges.length - 1];
+      const lo = i ? edges[i - 1] : 0, hi = edges[i];
+      return lo + (hi - lo) * ((want - acc) / counts[i]);
+    }
+    acc += counts[i];
+  }
+  return edges[edges.length - 1];
+}
+
+// ---- buckets (anonymity: coarse values only)
+export const bucketCores = (n) => (!(n > 0) ? undefined : n <= 2 ? '2' : n <= 4 ? '4' : n <= 8 ? '8' : '9+');
+export const bucketMemory = (gb) => (!(gb > 0) ? undefined : gb <= 2 ? '2' : gb < 8 ? '4' : '8');
+export const bucketDownlink = (mbps) => (!(mbps >= 0) ? undefined : mbps < 1 ? '<1' : mbps < 10 ? '1-10' : '10+');
+export const bucketBattery = (level) => (!(level >= 0 && level <= 1) ? undefined : String(Math.min(75, Math.floor(level * 4) * 25)));
+export const bucketTexture = (px) => (!(px > 0) ? undefined : px >= 16384 ? '16' : px >= 8192 ? '8' : '4');
+export const megapixels = (w, h) => { const mp = (w * h) / 1e6; return !(mp > 0) ? undefined : mp <= 1 ? '1' : mp <= 2 ? '2' : mp <= 4 ? '4' : mp <= 8 ? '8' : '8+'; };   // coarse: with `pr` it must not give the window size
+export const refreshHz = (vsyncMs) => {
+  if (!(vsyncMs > 0)) return undefined;
+  const hz = 1000 / vsyncMs;
+  let best = 60;
+  for (const r of [30, 48, 60, 75, 90, 100, 120, 144, 165, 240]) if (Math.abs(r - hz) < Math.abs(best - hz)) best = r;
+  return best;
+};
+const VENDORS = new Set(['amd', 'nvidia', 'intel', 'apple', 'qualcomm', 'arm', 'imagination', 'microsoft', 'google', 'mesa', 'samsung', 'broadcom']);
+/** WebGPU adapter vendor as one of a fixed list ('other' for anything else, '' when the browser hides it). */
+export function vendorTag(v) {
+  const s = String(v || '').toLowerCase().trim();
+  return !s ? '' : VENDORS.has(s) ? s : 'other';
+}
+const ARCH_RE = /^(?:(?:gcn|rdna|gen|xe|xe2|xe3|adreno|mali|common|metal|apple|valhall|bifrost|midgard|turing|ampere|ada|lovelace|hopper|blackwell|pascal|maxwell|kepler|volta|swiftshader)(?:-[a-z0-9]{1,6})?)$/;
+/** WebGPU adapter architecture as a known family name (else 'other'). */
+export function archTag(a) {
+  const s = String(a || '').toLowerCase().trim();
+  return !s ? '' : ARCH_RE.test(s) ? s : 'other';
+}
+const FEATURES = [['timestamp-query', 't'], ['texture-compression-bc', 'b'], ['texture-compression-etc2', 'e'], ['texture-compression-astc', 'a'],
+  ['shader-f16', 'h'], ['float32-filterable', 'f'], ['subgroups', 's'], ['dual-source-blending', 'd'], ['rg11b10ufloat-renderable', 'r']];
+export function featureTags(features) {
+  let s = '';
+  if (features && typeof features.has === 'function') for (const [k, c] of FEATURES) if (features.has(k)) s += c;
+  return s;
+}
+const GL_FORMATS = [['WEBGL_compressed_texture_s3tc', 'b'], ['EXT_texture_compression_bptc', 'p'], ['EXT_texture_compression_rgtc', 'r'],
+  ['WEBGL_compressed_texture_etc', 'e'], ['WEBGL_compressed_texture_astc', 'a'], ['WEBGL_compressed_texture_pvrtc', 'v']];
+export function compressedTags(extensions) {
+  const set = new Set(extensions || []);
+  let s = '';
+  for (const [k, c] of GL_FORMATS) if (set.has(k) || set.has(`WEBKIT_${k}`)) s += c;
+  return s;
+}
+const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100, r10 = (x) => Math.round(x / 10) * 10;
+
+// ---- GPU timer. Interface shared with a later WebGPU timestamp-query implementation (step 4):
+// { kind, begin() → bool (a query started), end(), poll() → ms | -1 (nothing new), busy }
+export function createGlTimer(gl) {
+  const ext = gl && typeof gl.getExtension === 'function' ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
+  if (!ext || typeof gl.createQuery !== 'function') return null;
+  let query = null, pending = false, open = false, polls = 0;
+  return {
+    kind: 'gl',
+    get busy() { return pending || open; },
+    begin() {
+      if (pending || open) return false;
+      polls = 0;
+      try { if (!query) query = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, query); open = true; } catch { open = false; }
+      return open;
+    },
+    end() { if (!open) return; try { gl.endQuery(ext.TIME_ELAPSED_EXT); pending = true; } catch { /* ignore */ } open = false; },
+    poll() {
+      if (!pending) return -1;
+      try {
+        if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
+          if (++polls > 120) { pending = false; gl.deleteQuery(query); query = null; }   // a result that never comes: start again
+          return -1;
+        }
+        pending = false;
+        const disjoint = gl.getParameter(ext.GPU_DISJOINT_EXT);
+        const ns = gl.getQueryParameter(query, gl.QUERY_RESULT);
+        return disjoint ? -1 : ns / 1e6;
+      } catch { pending = false; return -1; }
+    },
+    reset() { pending = false; open = false; query = null; },   // after a context loss the query object is gone
+  };
+}
+
+const NOOP = { enabled: false, frame() {}, gpuBegin() {}, gpuEnd() {}, mark() {}, minute() { return {}; }, loadFields() { return {}; }, deviceFields: async () => ({}), stats: null };
+const MODE = { flight: 0, cruise: 1, parked: 2 };
+
+/**
+ * The probe. renderer: THREE.WebGLRenderer; state: main.js state (t0 = load start, readyAt, prewarmMs, quality, world);
+ * meter: gpu-meter.js (allocation bytes); pacing: frame-pacing stats ({ target, vsync }). `send(type, data)` sends a beacon,
+ * `onMinute(fn)` registers the hb fields (telemetry.js). force: the unit tests (no DOM).
+ */
+export function createPerfProbe({ renderer, state = {}, meter = null, pacing = null, enabled = true, send = null, onMinute = null, now = () => performance.now() } = {}) {
+  if (!enabled || !renderer) return NOOP;
+  const gl = renderer.getContext ? renderer.getContext() : null;
+  let timer = null;
+  try { timer = createGlTimer(gl); } catch { timer = null; }
+  const NF = FRAME_EDGES.length + 1, NC = CPU_EDGES.length + 1, NR = RATIO_EDGES.length + 1;
+  const fh = new Uint32Array(NF), fr = new Uint32Array(NR), hs = new Uint32Array(NC), hr = new Uint32Array(NC), hg = new Uint32Array(NC);
+  const md = new Float64Array(3), jc = new Uint32Array(3);
+  // fractional / large running values live in a Float64Array: a double kept in a closure variable is boxed on every
+  // write in V8 (a heap number per frame); small integer counters stay variables (Smis, no allocation)
+  const D = new Float64Array(11);
+  const SUM_SIM = 0, SUM_REN = 1, CALLS = 2, TRIS = 3, UB = 4, LAST_TS = 5, LAST_PR = 6, LAST_ALLOC = 7, PREV_CPU = 8, FIRST_AT = 9, M30 = 10;
+  D[LAST_PR] = -1; D[LAST_ALLOC] = -1;
+  let j50 = 0, j100 = 0, gb = 0, nCpu = 0, nSim = 0, nInfo = 0, prc = 0;
+  let lastMode = -1, prevCompile = false, prevUpload = false, lastPrograms = -1;
+  let gpuN = 0, gpuOn = false, minutePrograms = -1;
+  // first 30 s of the flight and load stages
+  let p0 = -1, h30 = 0, pg = -1;
+  const marks = { world: 0, aircraft: 0 };
+  let plSent = false, devSent = false, battery = null;
+  const press = new Uint32Array(4);   // nominal, fair, serious, critical updates since the last hb
+  const PRESS = { nominal: 0, fair: 1, serious: 2, critical: 3 };
+
+  if (typeof navigator !== 'undefined' && typeof navigator.getBattery === 'function') {
+    try { navigator.getBattery().then((b) => { battery = b; }, () => {}); } catch { /* ignore */ }
+  }
+  if (typeof PressureObserver === 'function') {
+    try {
+      // eslint-disable-next-line no-undef
+      const po = new PressureObserver((records) => { for (const r of records) { const i = PRESS[r.state]; if (i !== undefined) press[i]++; } });
+      const p = po.observe('cpu', { sampleInterval: 2000 });
+      if (p && p.catch) p.catch(() => {});
+    } catch { /* not allowed (permissions policy) */ }
+  }
+  // rAF stops while the tab is hidden: the interval across a hidden period is not a frame
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => { D[LAST_TS] = 0; });
+  if (renderer.domElement && renderer.domElement.addEventListener) {
+    renderer.domElement.addEventListener('webglcontextlost', () => { if (timer) timer.reset(); gpuOn = false; }, false);
+  }
+
+  function programs() { const p = renderer.info && renderer.info.programs; return p ? p.length : 0; }
+
+  /**
+   * One drawn frame after the flight became ready; mode = the pacer's mode; t0 / tr / te = frame start, render start,
+   * render end; stepped = a simulation step ran this frame (draw-only frames have no simulate time).
+   */
+  function frame(ts, mode, t0, tr, te, stepped = true) {
+    const mi = MODE[mode];
+    if (mi === undefined) { D[LAST_TS] = 0; return; }
+    if (timer && timer.busy && !gpuOn) {
+      const g = timer.poll();
+      if (g >= 0) hg[gridIndex(CPU_EDGES, g)]++;
+    }
+    if (mi === 0) {   // main-thread and draw statistics of flight frames only (cruise / parked draw other pictures, slower)
+      const sim = tr - t0, ren = te - tr;
+      if (stepped) { hs[gridIndex(CPU_EDGES, sim)]++; nSim++; D[SUM_SIM] += sim; }
+      hr[gridIndex(CPU_EDGES, ren)]++; nCpu++; D[SUM_REN] += ren;
+      const ri = renderer.info && renderer.info.render;
+      if (ri) { D[CALLS] += ri.calls; D[TRIS] += ri.triangles; nInfo++; }
+    }
+    const np = programs();
+    const compiled = lastPrograms >= 0 && np > lastPrograms;
+    lastPrograms = np;
+    let uploaded = false;
+    if (meter && meter.stats) {
+      const a = meter.stats.textures + meter.stats.buffers;
+      const last = D[LAST_ALLOC];
+      if (last >= 0 && a > last) { D[UB] += a - last; uploaded = a - last > 1048576; }
+      D[LAST_ALLOC] = a;
+    }
+    const pr = renderer.getPixelRatio();
+    if (pr !== D[LAST_PR]) { if (D[LAST_PR] > 0) prc++; D[LAST_PR] = pr; }
+    if (!D[FIRST_AT]) { D[FIRST_AT] = te; p0 = np; }
+    const interval = mi === lastMode && D[LAST_TS] ? ts - D[LAST_TS] : 0;
+    D[LAST_TS] = ts; lastMode = mi;
+    if (interval > 0 && interval < 1000) {
+      md[mi] += interval;
+      const tgt = pacing && pacing.target > 0 ? 1000 / pacing.target : (pacing && pacing.vsync) || 16.7;
+      if (mi === 0) {
+        fh[gridIndex(FRAME_EDGES, interval)]++;
+        if (interval >= LONG_MS) {
+          j50++;
+          // the interval that ends now is mostly the previous frame's work: its compile / upload flags
+          jc[prevCompile ? 0 : prevUpload ? 1 : 2]++;
+          if (interval >= LONG2_MS) j100++;
+        }
+      }
+      if (mi <= 1) {
+        fr[gridIndex(RATIO_EDGES, interval / tgt)]++;
+        // late although the frame loop's own work was short: GPU / compositor bound, or main-thread work outside the
+        // frame loop (GC, worker messages, decode callbacks): "not frame-loop bound"
+        if (interval > 1.5 * tgt && D[PREV_CPU] < 0.5 * tgt) gb++;
+      }
+      if (te - D[FIRST_AT] < FIRST_S * 1000) { if (mi === 0) { if (interval >= LONG_MS) h30++; if (interval > D[M30]) D[M30] = interval; } }
+      else if (pg < 0) pg = np - p0;
+    }
+    D[PREV_CPU] = te - t0; prevCompile = compiled; prevUpload = uploaded;
+  }
+  function gpuBegin(mode) {
+    gpuOn = false;
+    if (!timer || !state.readyAt || mode !== 'flight' || timer.busy) return;   // (flight frames only: hg is their GPU time)
+    if (++gpuN % GPU_PERIOD) return;
+    gpuOn = timer.begin();
+  }
+  function gpuEnd() { if (gpuOn) { timer.end(); gpuOn = false; } }
+  function mark(stage) { if (stage in marks && !marks[stage]) marks[stage] = now(); }
+
+  function streamingQueues() {
+    const w = state.world;
+    if (!w) return undefined;
+    const ts = w.terrain && w.terrain.stats;
+    const city = w.layers ? w.layers.find((l) => l && l.stats && 'trees' in l.stats) : null;
+    const cs = city ? city.stats : null;
+    const t = ts ? (ts.pending || 0) + (ts.inflight || 0) : '';
+    const c = cs ? (cs.queued || 0) + (cs.active || 0) : '';
+    return `${t}.${c}`;
+  }
+  /** hb fields of the minute (then the minute's counters start again). */
+  function minute() {
+    const q = state.quality || {};
+    const out = {
+      fh: encodeGrid(fh), fr: encodeGrid(fr), hs: encodeGrid(hs), hr: encodeGrid(hr), hg: encodeGrid(hg) || undefined,
+      j50, j100, gb, jc: j50 ? encodeGrid(jc) : undefined,
+      sm: nSim ? r2(D[SUM_SIM] / nSim) : undefined, rm: nCpu ? r2(D[SUM_REN] / nCpu) : undefined,
+      dcl: nInfo ? Math.round(D[CALLS] / nInfo) : undefined, tri: nInfo ? Math.round(D[TRIS] / nInfo / 1000) : undefined,
+      md: `${Math.round(md[0] / 1000)}.${Math.round(md[1] / 1000)}.${Math.round(md[2] / 1000)}`,
+      q: q.id, sw: renderer.shadowMap && renderer.shadowMap.enabled ? 1 : 0, prc: prc || undefined,
+      hz: refreshHz(pacing && pacing.vsync), ub: Math.round(D[UB] / 1048576) || undefined,
+    };
+    try { out.mpx = megapixels(gl.drawingBufferWidth, gl.drawingBufferHeight); } catch { /* ignore */ }
+    const np = programs();
+    out.prg = np;
+    if (minutePrograms >= 0 && np > minutePrograms) out.pc = np - minutePrograms;
+    minutePrograms = np;
+    const mem = renderer.info && renderer.info.memory;
+    if (mem) { out.geo = mem.geometries; out.tx = mem.textures; }
+    try { if (meter) out.gm = r10(meter.bytes / 1048576); } catch { /* ignore */ }
+    if (typeof performance !== 'undefined' && performance.memory) out.hp = r10(performance.memory.usedJSHeapSize / 1048576);
+    try { out.sq = streamingQueues(); } catch { /* ignore */ }
+    if (press[0] + press[1] + press[2] + press[3]) out.cp = encodeGrid(press);
+    fh.fill(0); fr.fill(0); hs.fill(0); hr.fill(0); hg.fill(0); md.fill(0); jc.fill(0); press.fill(0);
+    j50 = j100 = gb = nCpu = nSim = nInfo = prc = 0; D[SUM_SIM] = D[SUM_REN] = D[CALLS] = D[TRIS] = D[UB] = 0;
+    return out;
+  }
+  /** pl fields: load stages (s), first-30-s hitches, programs, battery. */
+  function loadFields() {
+    const t0 = state.t0 || 0, s = (a, b) => (a && b && b >= a ? r1((b - a) / 1000) : undefined);
+    const q = state.quality || {};
+    const out = {
+      lw: s(t0, marks.world), la: s(marks.world, marks.aircraft), lp: state.prewarmMs >= 0 ? r1(state.prewarmMs / 1000) : undefined,
+      lt: s(t0, D[FIRST_AT]), h30, m30: Math.round(D[M30]), pg: pg >= 0 ? pg : programs() - p0, p0, q: q.id, gk: timer ? timer.kind : 'none',
+    };
+    if (battery) { out.bt = bucketBattery(battery.level); out.ch = battery.charging ? 1 : 0; }
+    return out;
+  }
+  /** dev fields (async: the WebGPU adapter; requestDevice only on desktops, destroyed at once). */
+  async function deviceFields() {
+    const out = {};
+    const nav = typeof navigator !== 'undefined' ? navigator : {};
+    try {
+      out.mt = bucketTexture(gl.getParameter(gl.MAX_TEXTURE_SIZE));
+      const ext = gl.getSupportedExtensions() || [];
+      out.ct = compressedTags(ext);
+      out.tq = ext.includes('EXT_disjoint_timer_query_webgl2') ? 1 : 0;
+      out.psc = ext.includes('KHR_parallel_shader_compile') ? 1 : 0;
+      out.cbf = ext.includes('EXT_color_buffer_float') ? 1 : 0;
+    } catch { /* lost context */ }
+    out.hc = bucketCores(nav.hardwareConcurrency);
+    out.dm = bucketMemory(nav.deviceMemory);
+    const c = nav.connection;
+    if (c) { out.net = /^(slow-2g|2g|3g|4g)$/.test(c.effectiveType) ? c.effectiveType : undefined; out.sd = c.saveData ? 1 : undefined; out.dl = bucketDownlink(c.downlink); }
+    out.coi = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated ? 1 : undefined;
+    out.pso = typeof PressureObserver === 'function' ? 1 : 0;
+    out.gk = timer ? timer.kind : 'none';
+    const gpu = nav.gpu;
+    out.wg = gpu ? 1 : 0;
+    if (gpu) {
+      const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+      try {
+        let adapter = await within(gpu.requestAdapter(), 2000);   // (no powerPreference: must not wake a hybrid laptop's discrete GPU)
+        if (!adapter) {
+          adapter = await within(gpu.requestAdapter({ featureLevel: 'compatibility' }), 2000).catch(() => null);
+          if (adapter) out.wfl = 1;
+        }
+        out.wa = adapter ? 1 : 0;
+        if (adapter) {
+          const info = adapter.info || {};
+          out.wv = vendorTag(info.vendor);
+          out.war = archTag(info.architecture);
+          if (adapter.isFallbackAdapter || info.isFallbackAdapter) out.wfb = 1;
+          out.wf = featureTags(adapter.features);
+          try { out.wcf = gpu.getPreferredCanvasFormat() === 'bgra8unorm' ? 'b' : 'r'; } catch { /* ignore */ }
+          const cls = (state.quality && state.quality.deviceClass) || '';
+          if (cls !== 'phone' && cls !== 'tablet') {   // a device costs memory: phones / tablets skip it
+            const dp = adapter.requestDevice();
+            try { const dev = await within(dp, 3000); out.wd = 1; dev.destroy(); } catch { out.wd = 0; dp.then((d) => d.destroy(), () => {}); }
+          }
+        }
+      } catch { out.wa = 'e'; }
+    }
+    return out;
+  }
+
+  // beacons: pl 35 s after the page's first flight frame (or at pagehide if the flight was shorter); dev once after
+  // loading: on the menu after 15 s, in a flight after pl (outside the first-30-s window pl measures)
+  const opened = now();
+  let tickTimer = 0;
+  function tick() {
+    const t = now();
+    if (!plSent && D[FIRST_AT] && t - D[FIRST_AT] >= PL_AFTER_MS) { plSent = true; if (send) send('pl', loadFields()); }
+    const idle = state.t0 ? plSent : t - opened > 15000;   // (not while the flight loads)
+    if (!devSent && idle) {
+      devSent = true;
+      const run = () => deviceFields().then((d) => { if (send) send('dev', d); }, () => {});
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 5000 }); else setTimeout(run, 0);
+    }
+    if (plSent && devSent && tickTimer) clearInterval(tickTimer);
+  }
+  if (send && typeof setInterval === 'function') tickTimer = setInterval(tick, 5000);
+  if (send && typeof addEventListener === 'function') addEventListener('pagehide', () => { if (!plSent && D[FIRST_AT]) { plSent = true; send('pl', loadFields()); } });
+  if (onMinute) onMinute(() => (D[FIRST_AT] ? minute() : null));
+
+  return { enabled: true, frame, gpuBegin, gpuEnd, mark, minute, loadFields, deviceFields, tick, get timer() { return timer; } };
+}

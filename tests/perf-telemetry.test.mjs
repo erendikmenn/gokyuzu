@@ -1,0 +1,133 @@
+// Performance telemetry (src/core/perf-telemetry.js, CONTRACTS-SF.md §11 "Performance fields"): fixed grids and their
+// percentiles, buckets (anonymity), the probe on a fake renderer (no allocation per frame, its cost), beacon URL sizes,
+// and the probe being off wherever the statistics are off. Run: node tests/perf-telemetry.test.mjs (no browser).
+const P = await import('../src/core/perf-telemetry.js');
+const { FRAME_EDGES, CPU_EDGES, RATIO_EDGES, gridIndex, encodeGrid, decodeGrid, gridQuantile, createPerfProbe } = P;
+
+const rows = [];
+const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
+
+// grids
+check('grid index: bins are (…, e0], (e0, e1], …, (last, ∞)', gridIndex(FRAME_EDGES, 0) === 0 && gridIndex(FRAME_EDGES, 8) === 0 && gridIndex(FRAME_EDGES, 8.01) === 1
+  && gridIndex(FRAME_EDGES, 16.7) === 2 && gridIndex(FRAME_EDGES, 33.4) === 6 && gridIndex(FRAME_EDGES, 9999) === FRAME_EDGES.length);
+check('grid encoding trims trailing zero bins and round-trips', encodeGrid([3, 0, 2, 0, 0]) === '3.0.2' && encodeGrid([0, 0]) === ''
+  && decodeGrid('3.0.2', 5).join() === '3,0,2,0,0' && decodeGrid('', 3).join() === '0,0,0' && decodeGrid('1.x.2', 3).join() === '1,0,2');
+{
+  // 100 frames at 16.7 ms (bin 17), 10 at 45 ms (bin 50): p50 inside (12, 17], p95 inside (40, 50]
+  const c = new Array(FRAME_EDGES.length + 1).fill(0);
+  c[gridIndex(FRAME_EDGES, 16.7)] = 100; c[gridIndex(FRAME_EDGES, 45)] = 10;
+  const p50 = gridQuantile(c, FRAME_EDGES, 0.5), p95 = gridQuantile(c, FRAME_EDGES, 0.95), p99 = gridQuantile(c, FRAME_EDGES, 0.99);
+  check('percentiles from a grid: p50 / p95 / p99 land in the right bins', p50 > 12 && p50 <= 17 && p95 > 40 && p95 <= 50 && p99 > 40 && p99 <= 50, `${p50} ${p95} ${p99}`);
+  check('percentile of an empty grid is null; the open last bin reports its lower edge', gridQuantile([0, 0], [1], 0.5) === null && gridQuantile([0, 5], [10], 0.5) === 10);
+}
+
+// buckets: coarse values only
+check('cores: 2 / 4 / 8 / 9+', P.bucketCores(1) === '2' && P.bucketCores(4) === '4' && P.bucketCores(6) === '8' && P.bucketCores(12) === '9+' && P.bucketCores(undefined) === undefined);
+check('device memory: 2 / 4 / 8', P.bucketMemory(0.5) === '2' && P.bucketMemory(4) === '4' && P.bucketMemory(8) === '8' && P.bucketMemory(null) === undefined);
+check('downlink: <1 / 1-10 / 10+', P.bucketDownlink(0.4) === '<1' && P.bucketDownlink(3.2) === '1-10' && P.bucketDownlink(55) === '10+');
+check('battery in 25 % steps', P.bucketBattery(0.07) === '0' && P.bucketBattery(0.5) === '50' && P.bucketBattery(1) === '75' && P.bucketBattery(2) === undefined);
+check('max texture: 4 / 8 / 16 k', P.bucketTexture(4096) === '4' && P.bucketTexture(8192) === '8' && P.bucketTexture(32768) === '16');
+check('megapixels coarse (1 / 2 / 4 / 8 / 8+), refresh rate to a common value', P.megapixels(1280, 720) === '1' && P.megapixels(1920, 1080) === '4' && P.megapixels(2560, 1600) === '8' && P.megapixels(5120, 2880) === '8+' && P.refreshHz(16.7) === 60 && P.refreshHz(8.3) === 120 && P.refreshHz(6.9) === 144);
+check('adapter vendor: fixed list, else other', P.vendorTag('NVIDIA') === 'nvidia' && P.vendorTag('apple') === 'apple' && P.vendorTag('Some Corp 123') === 'other' && P.vendorTag('') === '');
+check('adapter architecture: known families only', P.archTag('rdna-3') === 'rdna-3' && P.archTag('ampere') === 'ampere' && P.archTag('metal-3') === 'metal-3'
+  && P.archTag('gen-12lp') === 'gen-12lp' && P.archTag('my laptop gpu') === 'other' && P.archTag('ampere-ga102-serial12345') === 'other');
+check('WebGPU features and WebGL formats as letters', P.featureTags(new Set(['timestamp-query', 'shader-f16', 'texture-compression-bc'])) === 'tbh'
+  && P.compressedTags(['WEBGL_compressed_texture_s3tc', 'WEBKIT_WEBGL_compressed_texture_astc', 'EXT_texture_compression_bptc']) === 'bpa');
+
+// the probe on a fake renderer
+function fakeRenderer() {
+  const programs = new Array(40);
+  const gl = { drawingBufferWidth: 1920, drawingBufferHeight: 1080, getExtension: () => null, getParameter: () => 16384,
+    getSupportedExtensions: () => ['EXT_color_buffer_float', 'WEBGL_compressed_texture_s3tc'] };
+  return { programs, getContext: () => gl, getPixelRatio: () => 1, shadowMap: { enabled: true },
+    info: { render: { calls: 700, triangles: 1.2e6 }, memory: { geometries: 900, textures: 300 }, programs } };
+}
+const r = fakeRenderer();
+const meter = { stats: { textures: 1e8, buffers: 5e7 }, bytes: 4e8 };
+const pacing = { target: 60, vsync: 16.7 };
+let clock = 1000;
+const state = { readyAt: 1, t0: 1000, prewarmMs: 1800, quality: { id: 'high', deviceClass: 'desktop' }, world: { terrain: { stats: { pending: 3, inflight: 2 } }, layers: [{ stats: { trees: null, queued: 7, active: 2 } }] } };
+const probe = createPerfProbe({ renderer: r, state, meter, pacing, now: () => clock });
+probe.mark('world'); clock = 7000; probe.mark('aircraft');
+let ts = 10000; // (rAF time; the probe's first frame ends at ts + 5 → lt = 9.0 s after t0)
+function run(n, interval, simMs, renMs, mode = 'flight') {
+  for (let i = 0; i < n; i++) { ts += interval; probe.frame(ts, mode, ts, ts + simMs, ts + simMs + renMs); }
+}
+state.t0 = 1000;
+run(600, 16.7, 2, 3);
+run(5, 80, 70, 3);                      // CPU-bound hitches
+r.info.programs.push(1, 2);             // a compile ...
+run(1, 16.7, 2, 3); run(1, 120, 2, 3);  // ... then a long frame
+run(200, 50, 2, 3, 'cruise');           // cruise at 20 fps (its own target is not this one: ratio 3)
+const m = probe.minute();
+check('hb: frame grid holds the flight frames only (cruise left out)', decodeGrid(m.fh, FRAME_EDGES.length + 1).reduce((a, b) => a + b, 0) === 600 + 5 + 1 + 1 - 1, m.fh);
+check('hb: frames ≥ 50 / ≥ 100 ms and their causes (compile on the frame before the 120 ms one)', m.j50 === 6 && m.j100 === 1 && decodeGrid(m.jc, 3)[0] === 1 && decodeGrid(m.jc, 3)[2] === 5, `${m.j50} ${m.j100} ${m.jc}`);
+check('hb: ratio grid covers flight + cruise; GPU-bound proxy counts late frames with an idle main thread', decodeGrid(m.fr, RATIO_EDGES.length + 1).reduce((a, b) => a + b, 0) === 606 + 199 && m.gb >= 199, `${m.fr} gb ${m.gb}`);
+check('hb: simulate / render means and grids (flight frames only)', m.sm > 2 && m.sm < 3 && m.rm === 3 && decodeGrid(m.hr, CPU_EDGES.length + 1)[gridIndex(CPU_EDGES, 3)] === 607, `${m.sm} ${m.rm} ${m.hr}`);
+check('hb: draw calls, triangles (k), programs, memory, queues, covariates', m.dcl === 700 && m.tri === 1200 && m.prg === 42 && m.gm === 380 && m.sq === '5.9'
+  && m.q === 'high' && m.sw === 1 && m.mpx === '4' && m.hz === 60 && m.md === '11.10.0', JSON.stringify(m));
+const m2 = probe.minute();
+check('hb: the minute counters start again after a heartbeat', m2.fh === '' && m2.j50 === 0 && m2.sm === undefined && m2.pc === undefined);
+const pl = probe.loadFields();
+check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 6 && pl.lt === 9 && pl.lp === 1.8 && pl.h30 === 6 && pl.m30 === 120 && pl.p0 === 40 && pl.pg === 2 && pl.gk === 'none', JSON.stringify(pl));
+
+// no allocation per frame and the probe's own cost (node: the frame() call alone; the loop's own doubles stay in a
+// function so they are not boxed; a forced GC before, none during)
+{
+  const v8 = await import('node:v8'), vm = await import('node:vm');
+  v8.setFlagsFromString('--expose-gc');
+  const gc = vm.runInNewContext('gc');
+  const bench = (n, start) => { let t = start; for (let i = 0; i < n; i++) { t += 16.7; probe.frame(t, 'flight', t, t + 2, t + 5, true); } return t; };
+  let t = bench(100000, ts);   // warm-up (JIT)
+  gc();
+  const N = 400000, h0 = process.memoryUsage().heapUsed, t0 = process.hrtime.bigint();
+  t = bench(N, t);
+  const us = Number(process.hrtime.bigint() - t0) / 1e3 / N;
+  const grow = (process.memoryUsage().heapUsed - h0) / N;   // (no GC in between: one heap number per frame = 16 B / frame)
+  ts = t;
+  check('probe frame(): < 2 µs per call on this machine (target < 50 µs per frame)', us < 2, `${us.toFixed(3)} µs/frame`);
+  // (≈ 1 B / frame remains in Node, also when frame() returns at once: sporadic allocation outside the probe or heapUsed noise)
+  check('probe frame(): < 3 B per frame over 400 000 frames (no allocation per frame; boxed doubles would be 16+)', grow < 3, `${grow.toFixed(2)} B/frame`);
+}
+
+// URL sizes: the longest hb (existing fields + every performance field at its widest), pl and dev stay under 1.4 KB
+{
+  const wide = (bins) => new Array(bins).fill(99999).join('.');
+  const hb = { fh: wide(15), fr: wide(5), hs: wide(14), hr: wide(14), hg: wide(14), j50: 3600, j100: 3600, gb: 3600, jc: '3600.3600.3600', sm: 99.99, rm: 99.99,
+    dcl: 99999, tri: 99999, md: '60.60.60', q: 'medium', sw: 1, prc: 99, hz: 240, ub: 9999, mpx: 33.25, prg: 9999, pc: 999, geo: 99999, tx: 99999,
+    gm: 99990, hp: 99990, sq: '9999.9999', cp: '99.99.99.99',
+    a: 999, ac: 'a320neo', fps: 240, cap: 240, pr: '3.00', vw: 'c', lp: 1, zm: 1 };
+  const pl2 = { lw: 999.9, la: 999.9, lp: 999.9, lt: 999.9, h30: 9999, m30: 99999, pg: 9999, p0: 9999, q: 'medium', gk: 'none', bt: '75', ch: 1, as: 1 };
+  const dev = { mt: '16', ct: 'bpreav', tq: 1, psc: 1, cbf: 1, hc: '9+', dm: '8', net: 'slow-2g', sd: 1, dl: '1-10', coi: 1, pso: 1, gk: 'none',
+    wg: 1, wfl: 1, wa: 1, wv: 'imagination', war: 'blackwell-abcdef', wfb: 1, wf: 'tbeahfsdr', wcf: 'b', wd: 1 };
+  const url = (t, d) => `/_e?${new URLSearchParams({ t, s: 'abcdefghijkl', n: '999', m: '9999.9', ...Object.fromEntries(Object.entries(d).map(([k, v]) => [k, String(v)])), mp: 'ist', v: '2026-12-07-abcdef1' })}`.length;
+  const sizes = { hb: url('hb', hb), pl: url('pl', pl2), dev: url('dev', dev) };
+  check('beacon URL sizes: hb / pl / dev worst case < 1400 bytes', sizes.hb < 1400 && sizes.pl < 1400 && sizes.dev < 1400, JSON.stringify(sizes));
+  check('every value fits the 120-character cap of telemetry.js', Object.values({ ...hb, ...pl2, ...dev }).every((v) => String(v).length <= 120));
+  check('no performance field uses an envelope key (t s n m v)', ![...Object.keys(hb), ...Object.keys(pl2), ...Object.keys(dev)].some((k) => ['t', 's', 'n', 'm', 'v'].includes(k)));
+}
+
+// off where the statistics are off: the probe is a no-op object (DNT / GPC / ?telemetry=0 / localhost / ?perftel=0)
+{
+  const off = createPerfProbe({ renderer: fakeRenderer(), enabled: false });
+  check('disabled probe: no-op object, nothing measured', off.enabled === false && off.frame() === undefined && JSON.stringify(off.minute()) === '{}');
+  const { execFileSync } = await import('node:child_process');
+  const tel = new URL('../src/core/telemetry.js', import.meta.url).href;
+  const enabledFor = ({ host, search, dnt = null, gpc = false }) => execFileSync(process.execPath, ['--input-type=module', '-e', `
+    globalThis.location = { search: ${JSON.stringify(search)}, hostname: ${JSON.stringify(host)}, origin: 'https://' + ${JSON.stringify(host)}, pathname: '/' };
+    Object.defineProperty(globalThis, 'navigator', { value: { language: 'tr', doNotTrack: ${JSON.stringify(dnt)}, globalPrivacyControl: ${gpc}, userAgent: '' }, configurable: true });
+    globalThis.document = { referrer: '', hidden: false }; globalThis.window = globalThis; globalThis.addEventListener = () => {};
+    globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {}, key: () => null, length: 0 }; globalThis.sessionStorage = globalThis.localStorage;
+    const T = await import(${JSON.stringify(tel)});
+    console.log(T.telemetryEnabled() ? 1 : 0);`], { encoding: 'utf8' }).trim() === '1';
+  check('probe gate: on on the site, off under DNT / GPC (even with ?telemetry=1), ?telemetry=0 and plain localhost',
+    enabledFor({ host: 'game.example', search: '' }) && !enabledFor({ host: 'game.example', search: '?telemetry=1', dnt: '1' })
+    && !enabledFor({ host: 'game.example', search: '?telemetry=1', gpc: true }) && !enabledFor({ host: 'game.example', search: '?telemetry=0' })
+    && !enabledFor({ host: 'localhost', search: '' }) && enabledFor({ host: 'localhost', search: '?telemetry=1' }));
+}
+
+let failed = 0;
+console.log('\n=== performance telemetry ' + '='.repeat(60));
+for (const x of rows) { if (!x.ok) failed++; console.log(`${x.ok ? 'PASS' : 'FAIL'}  ${x.name.padEnd(100)} ${x.detail}`); }
+console.log(`\n${rows.length - failed}/${rows.length} passed${failed ? `, ${failed} FAILED` : ''}`);
+process.exit(failed ? 1 : 0);

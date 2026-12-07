@@ -24,7 +24,8 @@ import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          
 import { readResume, applyResume, clearResume } from '../core/gpu-resume.js';
 import { IS_MAC } from '../core/platform.js';
 import { goToMenu, guardUnload } from '../core/leave.js';
-import { startTelemetry, trackFlight, trackFail, setTelemetryMap } from '../core/telemetry.js';
+import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras } from '../core/telemetry.js';
+import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fields of the statistics (hb / pl / dev)
 import { createRoute } from '../nav/route.js';     // navigation hook: route planning + LNAV (src/nav)
 import { createNavMap } from '../ui/map.js';       // navigation hook: big map (J / minimap click)
 import { runDeviceGate, showInAppFailure, handoffFrom } from '../ui/touch-gate.js';   // mobile hook: weak / unsupported device gate
@@ -210,9 +211,11 @@ async function start() {
   if (!state.world) {
     const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
     state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null });
+    perf.mark('world');   // load stages (telemetry `pl`)
   }
   loading.setProgress(0.85, 'Uçak yükleniyor');
   await loadAircraft(await aircraftP);
+  perf.mark('aircraft');
   if (plan) {   // missions hook: the runtime drives resetFlight (start state), holds the flight for the briefing / results
     await landingP;
     state.mission = missionMod.createMissionRuntime(plan, {
@@ -728,6 +731,9 @@ const invertedInput = {};
 // menu, the loading screen, the pause screen, the mission cards and the big map, and while parked with nothing moving.
 const pacer = createFramePacer({ deviceClass: quality.deviceClass, setting: params.has('fps') ? params.get('fps') : settings.fps, enabled: params.get('pace') !== '0' });
 state.pacing = pacer.stats;   // test hook
+// performance telemetry (src/core/perf-telemetry.js): only where the statistics are on; ?perftel=0 switches it off (A/B)
+const perf = createPerfProbe({ renderer, state, meter: gpu.meter, pacing: pacer.stats, enabled: telemetryEnabled() && params.get('perftel') !== '0', send: trackEvent, onMinute: setHeartbeatExtras });
+state.perf = perf;   // test hook
 let loadFailed = false, lastInteraction = -1e9, lastMoveAt = 0, shadowAt = 0;
 const interact = () => { lastInteraction = performance.now(); };
 for (const ev of ['pointerdown', 'wheel', 'keydown', 'touchstart', 'touchmove']) addEventListener(ev, interact, { capture: true, passive: true });
@@ -834,9 +840,13 @@ function frame(ts) {
     if (state.readyAt) paceShadows(t0);
     const env = state.world && state.world.environment;
     if (env && env.beforeRender) env.beforeRender();   // shadow cascades drawn this frame (environment-shadows.js)
+    const tr = performance.now();
+    perf.gpuBegin(mode);   // (GPU timer query on 1 flight frame in 31, read back on later frames)
     try { renderer.render(scene, camera); gpu.renderOk(); } catch (e) { gpu.renderFailed(e); }
+    perf.gpuEnd();
     renderCount++;
     pacer.drawn(ts, mode, t0 - state.readyAt > 8000);   // (the first seconds of a flight stream and compile: not judged)
+    if (state.readyAt) perf.frame(ts, mode, t0, tr, performance.now(), sim);   // frame interval, simulate / render ms, draws
     if (mode === 'flight') {   // dynamic resolution judges flight frames only (other modes draw slower on purpose)
       const cpu = performance.now() - t0;
       fpsAcc += dt; fpsFrames++; fpsCpu += cpu;

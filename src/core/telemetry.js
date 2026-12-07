@@ -16,12 +16,19 @@ const params = new URLSearchParams(hasDom ? location.search : '');
 const local = hasDom && /^(localhost|127\.|\[::1\])/.test(location.hostname);
 const optedOut = hasDom && (navigator.doNotTrack === '1' || (typeof window !== 'undefined' && window.doNotTrack === '1') || navigator.globalPrivacyControl === true);
 const enabled = hasDom && !optedOut && (local ? params.get('telemetry') === '1' : params.get('telemetry') !== '0');
+/** The statistics are on for this page (the performance probe, src/core/perf-telemetry.js, exists only then). */
+export const telemetryEnabled = () => enabled;
 
 const sid = typeof crypto !== 'undefined' && crypto.getRandomValues
   ? Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(36).padStart(2, '0')).join('') : '';
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 const t0 = now();
 let seq = 0, version = '', errors = 0, active = 0, getState = null;
+// performance fields of the heartbeat (src/core/perf-telemetry.js): fn() → { key: value } | null, called once per hb
+let heartbeatExtras = null;
+export function setHeartbeatExtras(fn) { heartbeatExtras = typeof fn === 'function' ? fn : null; }
+// seconds the page was hidden (`hid` on `end`): background time of a flight left open
+let hiddenMs = 0, hiddenAt = 0;
 
 const minutes = () => ((now() - t0) / 60000).toFixed(1);
 
@@ -165,10 +172,19 @@ export function startTelemetry({ build, renderer, quality, state, extra = {} }) 
     // lp = 1: the browser throttles requestAnimationFrame to ~30 Hz (Low Power Mode / thermal, frame-pacing.js lowPower);
     // zm = 1: the page is zoomed in (a pinch / double tap got through on a phone or tablet)
     const vv = typeof visualViewport !== 'undefined' && visualViewport ? visualViewport.scale : 1;
-    send('hb', { a: active, ac: s.aircraft, fps: Math.round(s.fps || 0), cap, pr: s.pixelRatio && s.pixelRatio.toFixed(2), vw: s.view === 'cockpit' ? 'c' : 'e',
+    let perf = null;
+    if (heartbeatExtras) { try { perf = heartbeatExtras(); } catch { perf = null; } }
+    send('hb', { ...perf, a: active, ac: s.aircraft, fps: Math.round(s.fps || 0), cap, pr: s.pixelRatio && s.pixelRatio.toFixed(2), vw: s.view === 'cockpit' ? 'c' : 'e',
       lp: pacing && pacing.lowPower ? 1 : undefined, zm: vv > 1.01 ? 1 : undefined });
   }, 60000);
-  addEventListener('pagehide', () => send('end', withExtras('end', { a: active })));
+  if (document.addEventListener) document.addEventListener('visibilitychange', () => {
+    const t = now();
+    if (document.hidden) hiddenAt = t; else if (hiddenAt) { hiddenMs += t - hiddenAt; hiddenAt = 0; }
+  });
+  addEventListener('pagehide', () => {
+    const hid = Math.round((hiddenMs + (hiddenAt ? now() - hiddenAt : 0)) / 1000);
+    send('end', withExtras('end', { a: active, hid: hid || undefined }));
+  });
 }
 
 // Errors are caught from the moment this module loads (not only after startTelemetry): failures while loading used to
