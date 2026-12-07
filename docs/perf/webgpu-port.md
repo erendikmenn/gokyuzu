@@ -98,6 +98,11 @@ Other backend-level facts the SF ports rely on:
 - Pipelines compile asynchronously and three skips a draw until its pipeline is ready, so a one-shot render into a
   target can be lost. SF re-renders its sky LUT and environment map a few times in the first seconds on the node path.
 - Render-target V convention on both node backends: the texel sampled at `v` lies at clip `y = 1 − 2v`.
+- three refreshes an object's bindings only when its material observer sees a change (matrix, material properties,
+  geometry), not when a value inside `uniforms` / `userData.uniforms` changes. Ported materials force a full refresh
+  every frame (`refreshEveryFrame` in `node-backend.js`; ported draws therefore gain nothing from `object.static`
+  refresh skipping). Before that, a parked pose froze every per-frame uniform of an object that does not move (the
+  cloud layer's `uTime`: the "cloud time state" SSIM outliers).
 - `?depth=log` turns the reversed-Z depth buffer off (log depth), to test the log-depth code paths.
 - TSL emits an expression where it is first used: a value that must be taken before a variable changes, or outside a
   branch (derivatives, texture samples), needs `.toVar()`.

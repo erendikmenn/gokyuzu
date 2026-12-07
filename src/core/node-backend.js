@@ -34,6 +34,29 @@ function fallbackMaterial(m) {
 }
 
 /**
+ * A port reads the source material's uniforms with materialReference (object-group uniforms). three refreshes an
+ * object's bindings only when its NodeMaterialObserver sees a change (object matrix, material properties, geometry);
+ * it does not look into `uniforms` / `userData.uniforms`. So a uniform a module changes every frame on an object that
+ * does not move kept the value of the object's last refresh: the cloud layer's uTime while parked (the "cloud time
+ * state" SSIM outliers), terrain water and LOD morph, airport light blink, a spinning rotor on a parked helicopter.
+ * A ported material's observer therefore asks for a full refresh every frame (the flag three's SunShadowNode addon
+ * sets for its resized atlas bindings; object-port materials get it from three already, they carry node properties).
+ * Trade-off: ported draws no longer skip the refresh as `object.static` / static render bundles would. Cost at
+ * downtown-300 (314 draws): renderer.render 3.09-3.18 ms with, 3.14-3.23 ms without, i.e. within the noise.
+ */
+function refreshEveryFrame(nm) {
+  if (nm.setupObserver.refreshes) return nm;
+  const setupObserver = nm.setupObserver;
+  nm.setupObserver = function (builder) {
+    const o = setupObserver.call(this, builder);
+    o.hasNode = true;
+    return o;
+  };
+  nm.setupObserver.refreshes = true;
+  return nm;
+}
+
+/**
  * Wrap three's material conversion: a registered port (src/core/node-ports.js) builds the material; an unported
  * ShaderMaterial falls back to a flat material; an unported onBeforeCompile patch is dropped (three's own conversion of
  * the built-in material). Each unported kind says so once on the console.
@@ -48,7 +71,7 @@ function hookLibrary(renderer, stats) {
     if (port) {
       try {
         const nm = port.factory(m, key, convert);
-        if (nm) { stats.ported++; return nm; }
+        if (nm) { stats.ported++; return refreshEveryFrame(nm); }
       } catch (e) { console.warn(`[node] port ${port.label} failed for ${key || m.type}`, e); }
     }
     if (m.isShaderMaterial) {   // (RawShaderMaterial too)
