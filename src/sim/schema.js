@@ -10,8 +10,9 @@
 //
 //   [ header | slot 0 | slot 1 | input block | command ring | event ring ]
 //
-// Two snapshot slots: the writer fills the inactive one and then flips header.active (Atomics.store on a shared
-// buffer); the reader keeps the previous slot for interpolation. Each slot starts with its own seq / simTick / simTime /
+// Two snapshot slots: the writer marks the inactive one (seq = -1), fills it, sets its seq and then stores the active
+// index (an Int32 at header slot activeI32, Atomics.store); a reader checks the slot's seq before and after its copy
+// (src/sim/publisher.js: slot protocol) and keeps its own previous copy for interpolation. Each slot starts with its own seq / simTick / simTime /
 // shapeSeq, then one region per group (see GROUPS): present flag, element count, shape (the model's key order as field
 // indices), flag words, values.
 //
@@ -160,7 +161,7 @@ export class RefTable {
 // ---------------------------------------------------------------------------------------------------------- layout
 // header
 export const H = {
-  schemaVersion: 0, aircraftId: 1, active: 2, writes: 3, layoutSize: 4, strings: 5, supports: 6,
+  schemaVersion: 0, aircraftId: 1, writes: 3, layoutSize: 4, strings: 5, supports: 6,
   cmdHead: 8, cmdTail: 9, evHead: 10, evTail: 11, ackSeq: 12, ackValue: 13, ackKind: 14,
   activeI32: 15,   // 8 bytes read as two Int32 (Atomics): [active slot index, spare]
   size: 16,
@@ -180,10 +181,10 @@ const bitsOf = (t) => (t === 'b' ? 1 : t === 'n' ? 2 : 0);
  * Offsets for every group and field. Pure function of GROUPS: the Rust side generates its struct from the same list
  * (tests/sim-schema.test.mjs prints the summary). Returns { groups, byId, slotSize, slotBase[2], input, cmd, ev, size }.
  */
-export function layout() {
+export function layout(groupList = GROUPS) {
   const groups = [];
   let off = SLOT.size;
-  for (const g of GROUPS) {
+  for (const g of groupList) {
     const n = g.array || (g.map ? g.map.length : 1);
     const nf = g.fields.length;
     let bits = 0, vals = 0;
