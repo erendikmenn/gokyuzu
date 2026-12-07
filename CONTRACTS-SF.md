@@ -361,6 +361,62 @@ Players keep files in their browser cache, so every asset URL carries a content 
   - `dead` (the previous page of this tab died in flight): `prev`, `after` (s), `nav`, `pv` / `pq` (the dead page's
     version / preset), `wd` = 1 when the browser discarded the tab itself, `dc`, and `v` (this page's version).
   - `gfx` `ev=sw`: the software-renderer notice was shown (src/core/gpu-guard.js).
+  - `end` also carries `hid` (seconds the page was hidden).
+  - **Performance fields** (src/core/perf-telemetry.js; the probe exists only where the statistics are on, `?perftel=0`
+    switches only the probe off for A/B runs). main.js calls `perf.frame(ts, mode, t0, tr, te, sim)` after every drawn
+    frame once the flight is ready (flight / cruise / parked count; other modes reset the interval, so does a hidden tab),
+    `perf.gpuBegin(mode)` / `perf.gpuEnd()` around `renderer.render`, and `perf.mark('world' | 'aircraft')` while loading.
+    No allocation per frame (typed-array grids, doubles in a Float64Array, integer counters). GPU ms:
+    EXT_disjoint_timer_query_webgl2 on 1 flight frame in 31 (odd: the far shadow cascade is drawn every second frame), at
+    most one query in flight, read back on later frames, never waited for, dropped after 120 polls; the timer is a
+    small interface (`begin / end / poll / busy / kind`) that a WebGPU timestamp-query timer can implement (step 4).
+    Histograms are fixed grids sent as dot-separated bin counts with the trailing empty bins left out (`fh=0.0.3453.0.0.0.3`);
+    the report sums them (frame-weighted, additive in the day records) and interpolates percentiles. Grid upper edges
+    (the last bin is everything above; the report has the same lists): frame interval `FRAME_EDGES` 8 12 17 20 25 30 34 40
+    50 67 100 150 250 500 ms; CPU / GPU `CPU_EDGES` 0.5 1 2 3 4 6 8 12 16 25 33 50 100 ms; interval / target `RATIO_EDGES`
+    1.35 1.75 2.5 4 (1.35: 144 Hz pacing alternates 20.8 / 16.7 ms = 1.25, on time). Every value is bucketed or rounded; no raw strings beyond `open`'s GPU label, no limits, no screen size.
+
+    | beacon | key | meaning |
+    |---|---|---|
+    | `hb` | `fh` | frame interval grid, drawn frames in **flight** mode (cruise and parked draw slower on purpose) |
+    | | `fr` | interval / target grid (target = the pacer's frame rate for the mode, else the display interval), flight + cruise |
+    | | `hs` `hr` `hg` | flight frames: grids of simulate ms (frame start → render start, frames with a simulation step), render-submit ms (`renderer.render` on the main thread), GPU ms (timer query; absent without the extension) |
+    | | `sm` `rm` | mean simulate / render-submit ms (2 decimals) |
+    | | `j50` `j100` | flight frames ≥ 50 / ≥ 100 ms |
+    | | `jc` | causes of the ≥ 50 ms frames `c.u.o`: the frame before compiled a program / uploaded ≥ 1 MB to the GPU / neither |
+    | | `gb` | not frame-loop bound: interval > 1.5 × target while the previous frame's loop work was < 0.5 × target (GPU / compositor, or main-thread work outside the loop: GC, workers' messages) |
+    | | `md` | seconds of drawn frames per mode `flight.cruise.parked` |
+    | | `dcl` `tri` | mean draw calls / triangles (thousands) per drawn flight frame (`renderer.info.render`) |
+    | | `prg` `pc` `geo` `tx` | programs, programs compiled since the last hb, geometries, textures (`renderer.info`) |
+    | | `ub` | MB of net growth of the GPU allocations over the minute's frames (src/core/gpu-meter.js; a frame that frees as much as it uploads counts 0) |
+    | | `gm` `hp` | GPU memory estimate (gpu-meter) / JS heap (`performance.memory`, Chromium) in MB, rounded to 10 |
+    | | `sq` | streaming queues at the hb `terrain.city` (terrain pending + in flight, city queued + loading) |
+    | | `cp` | compute pressure updates in the minute `nominal.fair.serious.critical` (PressureObserver 'cpu', 2 s; where available) |
+    | | `prc` | pixel-ratio changes (dynamic resolution, quality) |
+    | | `q` `sw` `mpx` `hz` | covariates: preset, shadows on, drawing buffer megapixels 1 / 2 / 4 / 8 / 8+ (coarse: with `pr` it must not give the window size), display refresh rounded to 30/48/60/75/90/100/120/144/165/240 |
+    | `pl` | — | once per page, 35 s after its first flight frame (or at pagehide if shorter) |
+    | | `lw` `la` `lp` `lt` | load stages, s: loading start → world ready, world → aircraft ready, pre-warm, loading start → first flight frame |
+    | | `h30` `m30` `pg` `p0` | first 30 s after the first flight frame (wall time, pauses included): flight frames ≥ 50 ms, worst frame ms, programs compiled, programs at the first frame |
+    | | `bt` `ch` | battery level 0 / 25 / 50 / 75 (% floor), charging 1 / 0 (where `navigator.getBattery` exists) |
+    | | `q` `gk` | preset, GPU timer kind `gl` / `none` |
+    | `dev` | — | once per page after loading (menu: 15 s after opening; flight: after `pl`, outside the first-30-s window; flights shorter than 35 s send none), in an idle callback |
+    | | `wg` | `navigator.gpu` present 1 / 0 |
+    | | `wa` `wfl` | `requestAdapter()` (no powerPreference: must not wake a hybrid laptop's discrete GPU): 1 adapter, 0 none, `e` threw / > 2 s; `wfl` = 1 only a `featureLevel: 'compatibility'` adapter |
+    | | `wv` `war` | adapter vendor from a fixed list (amd, nvidia, intel, apple, qualcomm, arm, imagination, microsoft, google, mesa, samsung, broadcom; else `other`), architecture if a known family name (rdna-3, ampere, gen-12lp, metal-3 …; else `other`) |
+    | | `wfb` | fallback (software) adapter |
+    | | `wf` | features: `t` timestamp-query, `b` texture-compression-bc, `e` -etc2, `a` -astc, `h` shader-f16, `f` float32-filterable, `s` subgroups, `d` dual-source-blending, `r` rg11b10ufloat-renderable |
+    | | `wcf` | preferred canvas format `b` bgra8unorm / `r` rgba8unorm |
+    | | `wd` | desktops only: `requestDevice()` succeeded within 3 s 1 / 0 (destroyed at once) |
+    | | `mt` `ct` | WebGL max texture size 4 / 8 / 16 (k), compressed formats `b` s3tc `p` bptc `r` rgtc `e` etc `a` astc `v` pvrtc |
+    | | `tq` `psc` `cbf` | EXT_disjoint_timer_query_webgl2, KHR_parallel_shader_compile, EXT_color_buffer_float (1 / 0) |
+    | | `hc` `dm` | hardwareConcurrency 2 / 4 / 8 / 9+, deviceMemory 2 / 4 / 8 (GB) |
+    | | `net` `sd` `dl` | connection effectiveType, saveData 1, downlink `<1` / `1-10` / `10+` Mbit/s |
+    | | `coi` `pso` `gk` | crossOriginIsolated 1, PressureObserver available 1 / 0, GPU timer kind |
+
+    Context losses are counted from `gfx` `ev=lost`. Beacon size in a real flight: hb 330–360 B, pl ≈ 110 B, dev ≈ 165 B;
+    worst case hb 731 B (tests/perf-telemetry.test.mjs checks < 1400 B). Probe cost: ≤ ~5 µs of main-thread JS per frame
+    (Apple M4 Max, Chromium, an upper bound incl. the measuring wrapper; target 50 µs); the GPU side of the timer query
+    and the one-off adapter / device request are not in that figure; Safari / Firefox and low-end phones unmeasured.
 - CloudFront: the `/_e` behaviour runs the CloudFront Function `gokyuzu-beacon` (204 at the edge, uncached); standard access
   logs of both distributions go to `s3://<S3_BUCKET_LOGS>/<target>/` (deleted after 30 days; bucket and distribution ids
   come from the local deploy config, `tools/deploy/deploy.env.example`).
@@ -380,7 +436,14 @@ Players keep files in their browser cache, so every asset URL carries a content 
   take-off / landing / crash funnel per assist state and device; "Açma / kapatma (çip)": the chip tapped while on →
   "Kapat" / kept (why), tapped while off → on, and the people who switched it in Ayarlar instead; "Hatırlatmalar": the
   start callouts (seen with the assist on / off) and the suggestion after two crashes → the same page's chip switches.
-  `--field KEY` lists any beacon field's values per event type (e.g. `as`). "Ayarlar" (from `set`): people who mute, lower a
+  `--field KEY` lists any beacon field's values per event type (e.g. `as`). "Performans" (performance fields): per device
+  class (`open` dc: phones / tablets by system, desktops by GPU tier) frame interval p50 / p95 / p99, late frames against
+  the target, ≥ 50 / ≥ 100 ms frames per minute, GPU-bound share, simulate / render / GPU ms, draw calls, triangles, GPU
+  and heap MB, pressure, context losses per 100 flights; load stages and long-frame causes; WebGPU readiness by system ·
+  GPU family; battery / network / device facts. Dashboard (`--json`): Toplam `perf_device`, `perf_frames`, `perf_load`,
+  `webgpu`, Günlük `perf_daily`, from the day records' `perf` (per class: summed grids, counters, scalar fields binned on
+  the report's `VALUE_EDGES`) and `wg` (WebGPU flag counts per system · GPU family); records written before the fields
+  have neither (the tables start with the first build that sends them). "Ayarlar" (from `set`): people who mute, lower a
   volume (below its default bucket), zero the master volume, turn off assisted flight, reduce or turn off the spoken
   alerts, the alert chimes or the HUD warning texts, reduce flashing, and the settings changed most.
 - Gameplay events (`trackEvent(type, data)`, ≤ 40 per type and page; data keys never `t s n m v`, values short codes and
