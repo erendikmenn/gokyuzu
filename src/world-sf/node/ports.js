@@ -1,10 +1,13 @@
 // The SF game's ported materials for the node path (src/core/node-ports.js; docs/perf/webgpu-port.md): world modules
 // and aircraft. Node-only. The GLSL in the named module stays the reference: change both together.
+import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, Discard, vec4, float, uv, attribute, positionLocal, normalLocal, modelViewMatrix, materialReference, reference,
-  varying, normalize, smoothstep, clamp, max, mix, length, exp,
+  Fn, If, Discard, vec3, vec4, float, uv, attribute, positionLocal, positionGeometry, normalLocal, modelViewMatrix,
+  modelWorldMatrix, cameraViewMatrix, cameraProjectionMatrix, cameraPosition, cameraNear, cameraFar, materialReference,
+  reference, varying, varyingProperty, normalize, smoothstep, clamp, max, min, mix, length, exp, dot, fract, step, select,
+  degrees, asin, atan, viewZToLogarithmicDepth,
 } from 'three/tsl';
-import { registerPort, registerObjectPort } from '../../core/node-ports.js';
+import { registerPort, registerObjectPort, withSource, nodeEnv } from '../../core/node-ports.js';
 import { pointsSprite, px } from '../../core/node-sprites.js';
 
 const UD = (name, type) => materialReference(`userData.uniforms.${name}.value`, type);
@@ -51,3 +54,71 @@ registerPort('lm-far', (m, key, convert) => {
   return nm;
 }, 'landmark far LODs');
 
+// ---- airports_lights.js -----------------------------------------------------------------------------------------
+// one instanced camera-facing quad per light (VS / FS): beam, PAPI, flashers, beacon, pixel-size floor, extinction
+registerPort('apt-lights', (m) => {
+  const nm = withSource(new MeshBasicNodeMaterial(), m);
+  const U = (name, type) => materialReference(`uniforms.${name}.value`, type);
+  const uTime = U('uTime', 'float'), uDay = U('uDay', 'float'), uPxScale = U('uPxScale', 'float'), uMinPx = U('uMinPx', 'float');
+  // (uViewport: the drawing-buffer size, set by updateLights)
+  const uGain = U('uGain', 'float'), uFogDensity = U('uFogDensity', 'float'), uFarFade = U('uFarFade', 'float'), uViewport = U('uViewport', 'vec2');
+  const iPos = attribute('iPos', 'vec3'), iCol = attribute('iCol', 'vec4'), iDir = attribute('iDir', 'vec4'), iPar = attribute('iPar', 'vec4');
+  const vCol = varyingProperty('vec3', 'vAptCol'), vQ = varyingProperty('vec2', 'vAptQ'), vViewZ = varyingProperty('float', 'vAptViewZ');
+  nm.vertexNode = Fn(() => {
+    const wp = modelWorldMatrix.mul(vec4(iPos, 1)).xyz;
+    const toCam = normalize(cameraPosition.sub(wp));
+    const dist0 = max(length(cameraPosition.sub(wp)), 0.1);
+    const rw = max(iCol.w, uMinPx.mul(3).mul(dist0).div(uPxScale));
+    const mv = cameraViewMatrix.mul(vec4(wp.add(toCam.mul(min(rw.add(dist0.mul(0.08)), dist0.mul(0.5)))), 1));
+    const dist = max(mv.z.negate(), 0.1);
+    const I = mix(1, iPar.w.mul(0.55), uDay).toVar();
+    const col = iCol.rgb.toVar();
+    const kind = iPar.x;
+    If(iDir.w.greaterThan(-1), () => {
+      const c = dot(normalize(vec3(toCam.x, 0, toCam.z)), iDir.xyz);
+      I.mulAssign(smoothstep(iDir.w.sub(0.15), iDir.w.add(0.2), c));
+      I.mulAssign(smoothstep(-0.05, 0.02, toCam.y).mul(float(1).sub(smoothstep(0.55, 0.9, toCam.y).mul(0.8))));
+    });
+    If(kind.greaterThan(0.5).and(kind.lessThan(1.5)), () => {   // sequenced flasher
+      const t = fract(uTime.mul(2).sub(iPar.y.mul(0.5)));
+      I.mulAssign(select(t.lessThan(0.08), mix(6, 3, uDay), 0));
+    }).ElseIf(kind.greaterThan(1.5).and(kind.lessThan(2.5)), () => {   // PAPI
+      const el = degrees(asin(clamp(toCam.y, -1, 1)));
+      const w = smoothstep(iPar.z.sub(0.06), iPar.z.add(0.06), el);
+      col.assign(mix(vec3(1, 0.03, 0.02), vec3(1, 0.95, 0.85), w));
+    }).ElseIf(kind.greaterThan(2.5).and(kind.lessThan(3.5)), () => {   // wig-wag
+      I.mulAssign(float(0.08).add(step(0.5, fract(uTime.mul(0.8).add(iPar.y))).mul(1.1)));
+    }).ElseIf(kind.greaterThan(3.5).and(kind.lessThan(4.5)), () => {   // rotating beacon
+      const a = atan(toCam.x, toCam.z).div(6.2831853);
+      const ph = fract(uTime.mul(0.2).add(a));
+      const b1 = ph.sub(0.25).mul(18), b2 = ph.sub(0.75).mul(18);   // (x·x: pow() of a negative base is undefined)
+      const beam = exp(b1.mul(b1).negate()).add(exp(b2.mul(b2).negate()));
+      col.assign(select(ph.lessThan(0.5), vec3(0.2, 1, 0.45), vec3(1, 0.95, 0.9)));
+      I.mulAssign(float(0.15).add(beam.mul(3)));
+    }).ElseIf(kind.greaterThan(4.5), () => {   // obstruction flash
+      I.mulAssign(float(0.05).add(step(0.65, fract(uTime.mul(0.667).add(iPar.y))).mul(1.2)));
+    });
+    const natural = iCol.w.mul(uPxScale).div(dist).mul(mix(1.3, 0.5, uDay));
+    const pxs = clamp(natural, uMinPx.mul(mix(2.1, 1.6, uDay)), uMinPx.mul(mix(12, 5, uDay)));
+    I.mulAssign(mix(0.35, 1, clamp(natural.div(uMinPx), 0, 1)));
+    I.mulAssign(exp(uFogDensity.negate().mul(dist)).mul(float(1).sub(smoothstep(uFarFade.mul(0.7), uFarFade, dist))));
+    vCol.assign(col.mul(I).mul(uGain));
+    const corner = positionGeometry.xy.toVar();
+    vQ.assign(corner);
+    If(corner.y.lessThan(0), () => { corner.y.mulAssign(0.35); });
+    vViewZ.assign(mv.z);
+    const clip = cameraProjectionMatrix.mul(mv).toVar();
+    clip.xy.addAssign(corner.mul(pxs).div(uViewport).mul(2).mul(clip.w));
+    If(I.lessThan(0.002), () => { clip.assign(vec4(2, 2, 2, 1)); });
+    return clip;
+  })();
+  // log depth is written from positionView (the quad corner here): give it the light's view depth
+  if (nodeEnv.depth === 'log') nm.depthNode = viewZToLogarithmicDepth(vViewZ, cameraNear, cameraFar);
+  nm.colorNode = Fn(() => {
+    const r2 = dot(vQ, vQ);
+    If(r2.greaterThan(1), () => { Discard(); });
+    const core = exp(r2.mul(-18)), halo = exp(r2.mul(-4.5)).mul(0.16);
+    return vec4(vCol.mul(core.mul(2).add(halo)), 1);
+  })();
+  return nm;
+}, 'airport lights');
