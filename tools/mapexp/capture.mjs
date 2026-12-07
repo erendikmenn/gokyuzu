@@ -59,7 +59,7 @@ const extra = `&map=ist&telemetry=0${variant !== 'a' ? `&mapexp=${variant}` : ''
 const t0 = Date.now();
 const loadS = await openGame(page, { aircraft: 'a320neo', spawn: 'IST-AIR-HALIC', quality: phone ? 'low' : 'high', extra });
 // overlays load in the background (terrain.js): wait for them so every shot shows the variant (Fable review)
-if (variant !== 'a') await page.waitForFunction(() => window.__mapexpReady, null, { timeout: 90000, polling: 200 }).catch(() => console.log('mapexp overlays not ready'));
+if (variant !== 'a') await page.waitForFunction((g) => window.__mapexpReady && (!g || window.__mapexpV2), /^g\d/.test(variant),  { timeout: 90000, polling: 200 }).catch(() => console.log('mapexp overlays not ready'));
 const startBytes = { mb: +(net.bytes / 1e6).toFixed(2), expMb: +(net.exp / 1e6).toFixed(2) };   // until the first playable frame (+ ≤ 100 ms polling)
 await page.addStyleTag({ content: '#hud, #ui { display: none !important; }' });
 await attach(page, { gpu: true, subs: true });
