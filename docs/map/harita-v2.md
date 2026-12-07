@@ -360,3 +360,58 @@ Yalılar tek tek simge yapı değil; kıyı şeridinde cephe sınıfı olarak el
 - Bugün tarihi doku SF katmanlarına (`victorian`, `edwardian`, `apartment_brick`) bağlı; deneme bunu İstanbul'a özgü hale getirir.
 - `?mapexp=g2c` gibi yeni bir varyant olarak G2 ile kıyaslanır.
 - Hücre boyama ve yeniden üretim CPU/GPU işi: ölçüm penceresi kapandıktan sonra.
+
+## Dikey dilim: L8 karoları, WebP / KTX2 A/B (2026-12-07)
+
+Sultanahmet örneğinin zemini (G0 taslak foto ve G2 GPT çıktısı, 0,5 m/px) oyunun kendi L8 ızgarasına kesildi: 3×3 karo
+(i 123–125, j 146–148, 512 m), yani 1,5×1,5 km. 2×2 km örnek 512 m ızgarasına oturmadığı için kenarlar bırakıldı.
+Araç `tools/mapexp/v2_slice.py`; karolar `assets/ist/_exp/v2/l8/` altında, git dışı. Su içeren karolar RGBA (alfa = kara),
+öbürleri RGB. Binalara 4096² kaplama yerine bina başına çatı rengi gömülür (`roof.bin`, footprint altındaki zemin ortalaması).
+
+Motor: `?mapexp=g0s|g2s&slicefmt=webp|etc1s|uastc`. slice.json'daki L8 düğümleri imagery taşır (`n.slice`); WebP
+ImageBitmap'e, KTX2 oyunun paylaşılan KTX2 yükleyicisiyle doğrudan sıkıştırılmış dokuya gider (mip'ler dosyada).
+Canlı varsayılan değişmez.
+
+### Karo başına (1024 px, 0,5 m/px; PSNR kaynağa göre)
+
+| stil | WebP q85 | ETC1S | UASTC+zstd | WebP 512 | ETC1S 512 |
+|---|---|---|---|---|---|
+| G0 | 140 KB, 35,7 dB | 236 KB, 34,5 dB | 1.080 KB, 50,4 dB | 52 KB | 92 KB |
+| G2 | 320 KB, 35,5 dB | 277 KB, 30,4 dB | 1.246 KB, 41,6 dB | 86 KB | 102 KB |
+
+### Oyunda (masaüstü 1920×1080, Sultanahmet 300 m / 1000 m, `capture.mjs --qs`)
+
+| koşu | GPU bellek | ekran PSNR WebP'ye göre (300 / 1000 m) | GPU ms (300 / 1000) |
+|---|---|---|---|
+| A (canlı) | 770 / 780 MB | – | 5,3 / 4,0 |
+| G2 eski (4096² kaplama) | 1.045 / 1.053 MB | 27,1 / 32,3 dB (farklı yerleşim) | 7,3 / 5,8 |
+| G2s WebP | 1.011 / 1.018 MB | – | 7,6 / 6,0 |
+| G2s ETC1S | 967 / 976 MB | 45,3 / 53,3 dB | 8,5–9,5 / 6,3–9,7 |
+| G2s UASTC | 972 / 979 MB | 48,3 / 55,4 dB | 8,7 / 5,3 |
+| G0s WebP / ETC1S | 1.008 / 968 MB | – | 8,0 / 7,7 |
+
+- **GPU belleği:** KTX2 (masaüstünde BC7'ye çevrilir, 1 B/px) dokuz karoda ölçülen ~44 MB kazandırır. Beklenen ~38 MB:
+  karo başına RGBA8 + mip 5,6 MB, BC7 + mip 1,4 MB; fark ölçüm gürültüsü. Dilim, eski 4096² kaplamaya göre ETC1S ile ~78 MB daha az tutar.
+- **Not:** dilim karoları iç 1,5 km'yi kaplar; v2 binaları 2 km'lik dikdörtgenin tamamında. Dış bantta G2 çatı renkleri canlı
+  görüntünün üstünde kalır (bilinen, deneyle sınırlı).
+- **Görüntü:** ETC1S'nin karo PSNR'ı düşük (G2'de 30,4 dB), ama ekranda 300 m'de 45 dB. Uçuş irtifasında fark görülmüyor.
+  UASTC dört kat bayta karşılık görünür bir şey kazandırmıyor.
+- **GPU ms:** headless ölçümde biçimler arasında tutarlı bir sıra yok. ETC1S tekrarları 6,3–9,7 ms arasında oynuyor;
+  bir fark varsa bu gürültüden küçük. A'ya göre artışın binalardan geldiği ayrıca ölçülmedi, varsayım.
+- **Telefon:** `device=phone` pozlarında arazi seçimi L8'e inmiyor. Ölçüm sayacı yalnız roof.bin'i gördü, karo inmedi;
+  telefon rakamları dilimi ölçmüyor. Telefonda L8 dokusu ancak L7/L8 seçimi açılırsa veya 512 px
+  karo L7'ye birleştirilirse (2×2 → 1024 px, 1 m/px) anlam kazanır. Bu açık iş.
+
+### Bayt bütçesi (kuru sayımdaki 404 G2 karosu)
+
+| | WebP | ETC1S | WebP 512 (telefon) | ETC1S 512 |
+|---|---|---|---|---|
+| G2 404 karo | ~132 MB | ~115 MB | ~36 MB | ~42 MB |
+| G0 aynı karolar | ~58 MB | ~98 MB | ~22 MB | ~38 MB |
+
+Tahmin, Sultanahmet'in dokuz yoğun karosundan ölçeklendi; kırsal ya da su ağırlıklı karolar daha küçük çıkar.
+KTX2 yolu karoları paylaşılan sayfa-ömürlü önbellekten geçirmez (`parse`), düğüm boşalınca bellek serbest kalır.
+
+**Öneri:** G2 karoları masaüstünde ETC1S. G2'de WebP'den küçük, GPU belleği dörtte bir, ekranda ayırt edilmiyor.
+Telefona 512 px WebP veya ETC1S, telefon L8 seçimi çözülene kadar beklesin. G0 tabanı WebP kalır: ETC1S orada
+%70 büyüyor, GPU kazancı ise ancak çok karo aynı anda yerleşikken önemli. UASTC kullanılmaz.
