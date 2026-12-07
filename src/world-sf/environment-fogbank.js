@@ -240,6 +240,8 @@ export function createFogBank({ sunDir, sunE, amb, ground }) {
         #include <colorspace_fragment>
       }`,
   });
+  // (defines are part of WebGL's program key; the node path's graph cache key has none: the variant is in this key)
+  mat.customProgramCacheKey = () => `sf-fogbank-d${mat.defines.SF_BANK_DETAIL}-m${mat.defines.SF_BANK_MG}`;
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'sf-fogbank';
   mesh.frustumCulled = false;

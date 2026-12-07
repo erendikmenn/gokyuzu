@@ -169,6 +169,7 @@ export function createSkyLUT(renderer) {
       }`,
     depthTest: false, depthWrite: false,
   });
+  mat.userData.nodeKey = 'sf-sky-lut';   // (node path: src/world-sf/node/environment.js)
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
   quad.frustumCulled = false;
   const scene = new THREE.Scene();
@@ -211,7 +212,10 @@ vec3 sampleSkyLUT(sampler2D lut, vec3 dir, vec3 sunDir, float camH) {
  * fog-bank top above the camera in km, unused).
  * @param {{sunDir: THREE.Vector3, sunColor: number[], ambient: number[]}} p
  */
+/** The parameters of the last patchAerialPerspective() (the node path's aerial-perspective fog node reads them). */
+export const aerialParams = { sunDir: null, sunColor: null, ambient: null };
 export function patchAerialPerspective(p) {
+  Object.assign(aerialParams, p);
   const S = p.sunDir, C = p.sunColor, Am = p.ambient;
   const v3 = (a) => `vec3(${a.map((x) => x.toFixed(6)).join(',')})`;
   const C_ = THREE.ShaderChunk;

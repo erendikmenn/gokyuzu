@@ -142,6 +142,8 @@ export function createCloudLayer(THREE, { sunDir, sunE, amb }) {
         #include <colorspace_fragment>
       }`,
   });
+  // (defines are part of WebGL's program key; the node path's graph cache key has none: the variant is in this key)
+  mat.customProgramCacheKey = () => `sf-clouds-q${mat.defines.SF_CLOUD_Q}`;
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'sf-clouds';
   mesh.frustumCulled = false;

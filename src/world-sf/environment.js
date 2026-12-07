@@ -129,12 +129,32 @@ export async function createEnvironment(ctx) {
   // ?envsun=1 = r187's own result. Measurements: docs/perf/three-r187-inventory.md.
   envUniforms.uSunDisk = { value: sunDisk.clone().multiplyScalar(Math.max(0, num('envsun', ENV_SUN_DISK_SCALE))) };
   const envMat = new THREE.ShaderMaterial({ uniforms: envUniforms, vertexShader: skyMat.vertexShader, fragmentShader: skyMat.fragmentShader, side: THREE.BackSide, depthWrite: false, fog: false });
+  envMat.userData.nodeKey = 'sf-sky';   // (node path: the sky dome's port, src/world-sf/node/environment.js)
   const envDome = new THREE.Mesh(new THREE.SphereGeometry(100, 64, 32), envMat);
   envScene.add(envDome);
-  const envRT = pmrem.fromScene(envScene, 0, 1, 1000);
+  let envRT = pmrem.fromScene(envScene, 0, 1, 1000);
   scene.environment = envRT.texture;
   scene.environmentIntensity = num('envI', 1.0);
   pmrem.dispose();
+  // node path (WebGPURenderer, docs/perf/webgpu-port.md): pipelines compile asynchronously and a draw is skipped until
+  // its pipeline is ready, so the one-shot LUT and environment-map renders are repeated a few times during the first
+  // seconds (not on WebGL, where they compile synchronously)
+  let nodeRedo = renderer.isWebGPURenderer ? 6 : 0, nodeRedoT = 0;
+  const redoNode = (dt) => {
+    nodeRedoT += dt;
+    if (nodeRedoT < 0.5) return;
+    nodeRedoT = 0; nodeRedo--;
+    // (the environment map is baked from the 300 m LUT, as on WebGL; then the LUT goes back to the camera height)
+    const h = lut.uniforms.uCamH.value;
+    lut.uniforms.uCamH.value = 300;
+    lut.render();
+    const g = new THREE.PMREMGenerator(renderer), old = envRT;
+    envRT = g.fromScene(envScene, 0, 1, 1000);
+    scene.environment = envRT.texture;
+    g.dispose(); old.dispose();
+    lut.uniforms.uCamH.value = h;
+    lut.render();
+  };
 
   // ---------------- lights ----------------
   const sunColor = new THREE.Color(sunRGB[0], sunRGB[1], sunRGB[2]);
@@ -210,6 +230,7 @@ export async function createEnvironment(ctx) {
     get fogBankEnabled() { return !!bank && bank.mesh.visible; },
     update(dt, camera) {
       if (!bankGroundRequested) { bankGroundRequested = true; loadBankHeight().then((g) => bank.setGround(g)); }
+      if (nodeRedo > 0) redoNode(dt);
       time += dt;
       skyUniforms.uTime.value = time;
       if (scene.fog && scene.fog.isFog) scene.fog.far = time % 100000;
