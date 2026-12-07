@@ -48,6 +48,24 @@ BOXES = {
     'cbd_eu': ((41.030, 28.975, 41.125, 29.040), 'cbd'),
     'cbd_as': ((40.975, 29.080, 41.010, 29.150), 'cbd'),
 }
+# A-group unique silhouettes (blender/landmarks_ist/silhouettes_a.py, tools/geo/landmarks_ist_sil_a.py); prefix sa_
+BOXES.update({
+    'sa_beylerbeyi': ((41.0395, 29.0345, 41.0455, 29.0440), 'site'),
+    'sa_ciragan': ((41.0415, 29.0110, 41.0470, 29.0205), 'site'),
+    'sa_kuleli': ((41.0560, 29.0505, 41.0610, 29.0580), 'site'),
+    'sa_anadolu_hisari': ((41.0800, 29.0630, 41.0865, 29.0705), 'site'),
+    # Küçüksu Kasrı (41.0782–41.0799): the first pass's box missed it; sa_kucuksu.json was then taken from the earlier
+    # Overpass coverage cut of the same way (w230687140) — this box makes the next pass produce it
+    'sa_kucuksu': ((41.0770, 29.0630, 41.0805, 29.0675), 'site'),
+    'sa_selimiye': ((41.0000, 29.0090, 41.0100, 29.0225), 'site'),
+    'sa_galataport': ((41.0230, 28.9750, 41.0320, 28.9930), 'site'),
+    'sa_fener': ((41.0270, 28.9465, 41.0320, 28.9520), 'site'),
+    'sa_aya_irini': ((41.0075, 28.9785, 41.0110, 28.9825), 'site'),
+    'sa_valens': ((41.0120, 28.9470, 41.0195, 28.9650), 'site'),
+    'sa_sirkeci': ((41.0125, 28.9730, 41.0180, 28.9810), 'site'),
+    'sa_ahirkapi': ((41.0050, 28.9835, 41.0075, 28.9875), 'site'),
+    'sa_beyazit': ((41.0115, 28.9630, 41.0140, 28.9670), 'site'),
+})
 SITE_KEYS = ('building', 'building:part', 'man_made', 'historic', 'amenity', 'natural', 'bridge', 'bridge:support',
              'barrier', 'wall', 'tourism', 'leisure', 'place')
 BRIDGE_KEYS = ('bridge', 'man_made', 'bridge:support', 'building:part', 'natural')
