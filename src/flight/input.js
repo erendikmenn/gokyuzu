@@ -129,7 +129,7 @@ export function createInput(target = globalThis.window) {
   const fire = (action, arg) => {
     for (const cb of handlers[action] || []) { try { cb(arg); } catch (e) { console.error(e); } }
     if (action === 'emergency') {
-      const f = globalThis.__game && globalThis.__game.flight;
+      const f = globalThis.__game && (globalThis.__game.view || globalThis.__game.flight);   // (sim split: a command through the FlightView)
       if (f && f.command) { try { f.command('emergency'); } catch (e) { console.error(e); } }
     }
   };
@@ -264,10 +264,10 @@ export function createInput(target = globalThis.window) {
   function syncFromModel() {
     // the flight model asks the lever to follow it after a reset / autopilot disconnect
     const g = globalThis.__game;
-    const f = g && g.flight;
+    const f = g && (g.view || g.flight);   // sim split: read from the FlightView, cleared with a command
     if (f && typeof f.pendingThrottle === 'number' && Number.isFinite(f.pendingThrottle)) {
       setLever(f.pendingThrottle);
-      f.pendingThrottle = null;
+      if (f.clearPendingThrottle) f.clearPendingThrottle(); else f.pendingThrottle = null;
     }
   }
 

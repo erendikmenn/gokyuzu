@@ -30,7 +30,7 @@ function routeState(route) {
 
 /** Snapshot of the running flight (null when there is nothing worth resuming). */
 export function flightSnapshot(state) {
-  const f = state.flight, choice = state.choice;
+  const f = state.view || state.flight, choice = state.choice;   // (sim split: the snapshot)
   if (!f || !choice || f.crashed || !Number.isFinite(f.position.x) || !Number.isFinite(f.position.y)) return null;
   const ap = f.autopilot || {};
   return {
@@ -93,7 +93,7 @@ export function resumeStart(s) {
  * route, autopilot, camera. Returns a short Turkish summary.
  */
 export function applyResume(state, s, { input } = {}) {
-  const { flight: f, world } = state;
+  const f = state.view || state.flight, world = state.world;   // sim split: reset / autopilot through the FlightView's commands
   const start = resumeStart(s);
   const fixedWing = typeof f.command === 'function' && f.spec && f.spec.category !== 'helicopter';
   const opts = fixedWing && !s.onGround ? {
@@ -132,11 +132,15 @@ export function applyResume(state, s, { input } = {}) {
   if (s.ap && !s.onGround && f.command) {
     try {
       if (s.ap.lnav && f.engageNav) f.engageNav(); else f.command('autopilot');
-      const A = f.autopilot;
-      if (A && A.on) {
-        if (Number.isFinite(s.ap.altitude)) A.altitude = s.ap.altitude;
-        if (Number.isFinite(s.ap.heading) && !A.lnav) A.heading = s.ap.heading;
-        if (Number.isFinite(s.ap.speed)) A.speed = s.ap.speed;
+      // the saved targets once engaged (heading only outside LNAV): one command, the model applies it (src/sim/commands.js)
+      if (f.setAutopilotTargets) f.setAutopilotTargets({ altitude: s.ap.altitude, heading: s.ap.heading, speed: s.ap.speed });
+      else {
+        const A = f.autopilot;
+        if (A && A.on) {
+          if (Number.isFinite(s.ap.altitude)) A.altitude = s.ap.altitude;
+          if (Number.isFinite(s.ap.heading) && !A.lnav) A.heading = s.ap.heading;
+          if (Number.isFinite(s.ap.speed)) A.speed = s.ap.speed;
+        }
       }
     } catch (e) { console.warn('[resume] autopilot', e); }
   }

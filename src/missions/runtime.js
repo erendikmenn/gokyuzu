@@ -55,7 +55,7 @@ export function createMissionRuntime(plan, ctx) {
   const groundAt = (x, z) => { const h = world.getGroundHeight(x, z); return Number.isFinite(h) ? h : 0; };
   const markers = createMarkers(ctx.scene);
   const ui = createMissionUI(ctx.hud, { touch: !!ctx.touch, input: ctx.input, category: cat, missions: MISSIONS, paused: () => !!state.paused });
-  const ret = createMissionRetention({ mission, touch: !!ctx.touch, flight: () => state.flight });
+  const ret = createMissionRetention({ mission, touch: !!ctx.touch, flight: () => state.view || state.flight });   // (sim split: the FlightView)
   const idx = MISSIONS.findIndex((m) => m.id === mission.id);
   /** The next mission in the list that is unlocked (progress after this run), wrapping around. */
   function nextMission() {
@@ -70,7 +70,7 @@ export function createMissionRuntime(plan, ctx) {
   let phase = 'brief';        // brief | run | ending | result
   let cur = 0, endT = 0, result = null, failures = [], started = false, holdAudio = false, uiT = 0, runs = 0, gearT = 0, gearHinted = false;
   let assistRun = false;      // the assisted-flight layer was on at some moment of this run (its result goes to the "Destekli" lists)
-  const flight = () => state.flight;
+  const flight = () => state.view || state.flight;   // sim split: the FlightView (reset / failures / commands go to the host; a plain model in tests)
 
   function applyStart() {
     const f = flight();
@@ -90,6 +90,8 @@ export function createMissionRuntime(plan, ctx) {
   }
 
   // ---- failures (src/flight/failures.js; a minimal stand-in until a model has flight.failures) ----
+  // (sim split: every aircraft has failures, so the FlightView never reaches the stand-in; its direct writes, f.fuel = 0,
+  // would be lost at the next sync on a view: a plain-model path only)
   const stub = {
     fuel: null,
     inject(kind, opts) {

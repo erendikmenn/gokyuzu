@@ -339,8 +339,8 @@ async function loadAircraft({ def, rig, standIn }) {
   const flight = factory(def.spec, { contacts: rig.contacts });   // (a stand-in's contacts are the full model's)
   simHost.setWorld(state.world);
   const view = simHost.attach(flight);   // sim split: the render side's flight (window.__game.view; __game.flight stays the model)
-  bindFlightEvents(flight);
-  flight.setRoute(navRoute);         // navigation hook: LNAV guidance (flight.nav) + autopilot NAV mode
+  bindFlightEvents(view);            // sim split: the game's handlers on the view (same place in the model's listener lists)
+  view.setRoute(navRoute);           // navigation hook: LNAV guidance (flight.nav) + autopilot NAV mode (the route: a reference)
   navMap.setFlight(view, def);       // (reads the snapshot; «Rotayı uç» → view.engageNav(), a command)
   state.displays = [];
   const lazyCockpit = !!(def.model.cockpitUrl && rig.attachCockpit);
@@ -581,7 +581,7 @@ const mobileShadows = quality.deviceClass === 'phone' || quality.deviceClass ===
 function farCascadeTest(frustum) {
   const env = state.world && state.world.environment, sh = env && env.sun && env.sun.shadow;
   if (sh && sh.getFrustum && frustum === sh.getFrustum(1) && sh.getViewportCount() > 1) {
-    const f = state.flight;
+    const f = state.view;   // (sim split: the snapshot)
     if (this.__farSmall || (f && f.agl > FAR_AGL)) return false;
   }
   return this.__intersectsFrustum(frustum);
@@ -666,12 +666,11 @@ function bindFlightEvents(flight) {
 function resetFlight() {
   const s = state.spawn;
   if (state.mission) state.mission.resetFlight();   // missions hook: the mission's start state, objectives and failures
-  else state.flight.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : state.def.spec.spawnSpeed) : undefined }, state.world);
-  simHost.publish(null);   // sim split: the reset state into the view before the landing card / rig read it (no getVisualState: no side effect)
+  else state.view.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : state.def.spec.spawnSpeed) : undefined }, state.world);
   if (landing) landing.reset();
   if (ffc) ffc.onReset();   // free-flight challenges hook: running runs end silently
   state.crashTimer = 0;
-  if (input.setThrottle) input.setThrottle(state.flight.throttle ?? 0);   // lever follows the reset engine state
+  if (input.setThrottle) input.setThrottle(state.view.throttle ?? 0);   // lever follows the reset engine state
   syncRig();
   onboarding.reset();   // onboarding hook: a running tutorial starts over from its first step
 }
@@ -772,7 +771,7 @@ function paceMode(now) {
   for (const el of coverEls) if (el.classList.contains('on')) return 'covered';
   if (state.paused || (state.mission && state.mission.hold)) return 'overlay';
   if (navMap.isOpen) return 'map';
-  const f = state.flight;
+  const f = state.view;   // (sim split: the snapshot)
   if (f && f.onGround && !f.crashed && now - lastMoveAt >= PACE.parkedAfterMs) return 'parked';
   if (slowFor >= PACE.cruiseSecs && now - lastInteraction >= PACE.cruiseAfterMs && f && !f.onGround && !f.crashed && !state.crashTimer) return 'cruise';
   return 'flight';

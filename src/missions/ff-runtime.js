@@ -51,7 +51,7 @@ const SHOW_ORDER = { emergency: 0, series: 1, 'daily-land': 2, alcatraz: 3, land
 export function createFreeFlightChallenges(ctx) {
   const { state, camera, hud, landing, touch = false } = ctx;
   const world = state.world;
-  const f = state.flight;
+  const f = state.view || state.flight;   // sim split: the FlightView (inject / clear / suspend / reset are commands)
   const spec = (state.def && state.def.spec) || f.spec || {};
   const cat = spec.category === 'fighter' || spec.category === 'helicopter' ? spec.category : 'airliner';
   const ac = ctx.aircraft || (state.def && state.def.id) || 'f16';
