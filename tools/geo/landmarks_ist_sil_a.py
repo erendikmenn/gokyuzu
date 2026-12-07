@@ -1,0 +1,173 @@
+"""İstanbul A-group unique silhouettes: frames, footprints and ground heights for blender/landmarks_ist/silhouettes_a.py.
+
+Reads the sa_* OSM cut-outs (tools/geo/landmarks_ist_pbf.py --only sa_..., from the Geofabrik extract, offline) and the
+ground heights of the game's own terrain (terrain_hz_sampler.HzDem; the Copernicus cache of landmarks_ist_layout.py is
+used instead when present). Writes
+  blender/landmarks_ist/layout_sil_a.json   sites: origin {x, z}, heading, buildings (model frame, OSM tags, design
+                                            ground g), site-specific extras (walls, towers, line, parts)
+  data/ist/landmarks-exclude-a.json         OSM ids + zones these models replace (NOT applied to the live city: the
+                                            models load only with ?lm=a; merge into landmarks-exclude.json when they go
+                                            live)
+Separate from layout.json / landmarks-exclude.json so the A group merges without touching the live landmarks.
+Usage:  GEO_REGION=ist .venv/bin/python tools/geo/landmarks_ist_sil_a.py
+Model frame (Blender): +X = right, +Y = forward (heading), +Z = up; heading 0 = model +Y toward local −z (north).
+"""
+import json
+import math
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(__file__))
+from geo import DATA_DIR, ROOT, REGION_ID, lonlat_to_local  # noqa: E402
+from landmarks_ist_layout import (load, pts_of, osm_id, centroid, area, heading_of, poly_model, num, zone_of,  # noqa: E402
+                                  find, DEM_DIR)
+
+OUT = os.path.join(ROOT, 'blender', 'landmarks_ist', 'layout_sil_a.json')
+EXCL = os.path.join(DATA_DIR, 'landmarks-exclude-a.json')
+
+
+def dem_():
+    import glob
+    if glob.glob(os.path.join(DEM_DIR, 'Copernicus_DSM_COG_10_*_DEM.tif')):
+        from landmarks_ist_layout import Dem
+        return Dem()
+    from terrain_hz_sampler import HzDem
+    return HzDem()
+
+
+def ground_min(dem, P):
+    c = centroid(P)
+    return round(min(dem.local(x, z) for x, z in list(P) + [c]), 1)
+
+
+def bld(dem, e, o, h, extra=None):
+    t = e.get('tags', {})
+    P = pts_of(e)
+    d = {'id': osm_id(e), 'name': t.get('name', ''), 'poly': poly_model(o, h, P), 'height': num(t.get('height')),
+         'min_height': num(t.get('min_height')), 'levels': num(t.get('building:levels')), 'kind': t.get('building') or t.get('building:part'),
+         'roof': t.get('roof:shape'), 'g': ground_min(dem, P), 'area': round(area(P[:-1] if P[0] == P[-1] else P), 1)}
+    if extra:
+        d.update(extra)
+    return d
+
+
+def frame_of(P, prefer=None):
+    """Origin = centre of the minimum rotated rectangle, heading along its long side (prefer: unit vector the long
+    axis should point to, else east-ish)."""
+    from shapely.geometry import Polygon
+    mrr = list(Polygon(P).minimum_rotated_rectangle.exterior.coords)[:4]
+    e0 = np.array(mrr[1]) - np.array(mrr[0])
+    e1 = np.array(mrr[2]) - np.array(mrr[1])
+    v = e0 if np.linalg.norm(e0) >= np.linalg.norm(e1) else e1
+    pref = np.array(prefer if prefer is not None else (1.0, 0.0))
+    if np.dot(v, pref) < 0:
+        v = -v
+    c = np.mean(np.array(mrr), axis=0)
+    return (float(c[0]), float(c[1])), heading_of(v[0], v[1]), float(np.linalg.norm(v)), float(min(np.linalg.norm(e0), np.linalg.norm(e1)))
+
+
+def rnd(o):
+    return {'x': round(o[0], 2), 'z': round(o[1], 2)}
+
+
+def line_pts(dem, o, P, gmin=None):
+    """[[x, y, g], ...] model-frame points (heading 0) with design ground (≥ gmin)."""
+    out = []
+    for x, z in P:
+        g = dem.local(x, z)
+        if gmin is not None:
+            g = max(g, gmin)
+        out.append([round(x - o[0], 2), round(-(z - o[1]), 2), round(g, 1)])
+    return out
+
+
+def wall_line(e):
+    """World centreline of a wall way: the way itself, or the centreline of a sliver area (area=yes city_wall)."""
+    from shapely.geometry import LineString
+    from landmarks_ist_layout import sliver_centreline
+    P = pts_of(e)
+    closed = len(P) > 3 and np.allclose(P[0], P[-1])
+    C = sliver_centreline(P, 2.0) if closed else np.array(P, float)
+    return [tuple(map(float, p)) for p in LineString(C).simplify(0.6).coords]
+
+
+# ------------------------------------------------------------------------------------------------ group 1: Boğaz
+def g1_sites(dem):
+    S = {}
+    # Beylerbeyi Sarayı: main block + the two sea pavilions (sahil köşkleri; OSM ways without a building tag)
+    els = load('sa_beylerbeyi')
+    ids = ['w61736367', 'w61736405', 'w61736406']
+    o = centroid(pts_of(find(els, ids[0])))
+    bl = [bld(dem, find(els, i), o, 0.0) for i in ids]
+    for b in bl:
+        b['g'] = max(b['g'], 1.5)
+    S['beylerbeyi_sarayi'] = {'name': 'Beylerbeyi Sarayı', 'origin': rnd(o), 'heading': 0.0, 'buildings': bl,
+                              'osm': ids, 'zones': [zone_of(pts_of(find(els, i)), 1.5) for i in ids]}
+    # Çırağan Sarayı: palace block, the bridge over Çırağan Caddesi to Yıldız (Geçidi) and the high garden wall
+    els = load('sa_ciragan')
+    ids = ['w498861861', 'w895150392']
+    o = centroid(pts_of(find(els, ids[0])))
+    bl = [bld(dem, find(els, i), o, 0.0) for i in ids]
+    for b in bl:
+        b['g'] = max(b['g'], 1.5)
+    wall = line_pts(dem, o, pts_of(find(els, 'w1194327356')), 1.5)
+    S['ciragan_sarayi'] = {'name': 'Çırağan Sarayı', 'origin': rnd(o), 'heading': 0.0, 'buildings': bl, 'wall': wall,
+                           'osm': ids + ['w1194327356'], 'zones': [zone_of(pts_of(find(els, i)), 1.5) for i in ids]}
+    # Kuleli Askerî Lisesi: courtyard block (multipolygon: outer + courtyard); the sea (Boğaz) is to the west
+    els = load('sa_kuleli')
+    r = find(els, 'r4465498')
+    outer = [lonlat_to_local(g['lon'], g['lat']) for g in r['rings'][0]['outer']]
+    inner = [lonlat_to_local(g['lon'], g['lat']) for g in r['rings'][0]['inner'][0]]
+    o = centroid(outer)
+    S['kuleli'] = {'name': 'Kuleli Askerî Lisesi', 'origin': rnd(o), 'heading': 0.0,
+                   'outer': poly_model(o, 0.0, outer), 'inner': poly_model(o, 0.0, inner),
+                   'g': max(1.5, ground_min(dem, outer)), 'osm': ['r4465498'], 'zones': [zone_of(outer, 2.0)]}
+    # Anadolu Hisarı: the keep (OSM castle relation = the keep's outline), the walls (city_wall slivers) and the
+    # defensive tower (OSM height 20)
+    els = load('sa_anadolu_hisari')
+    keep = find(els, 'r13234926')
+    kp = [lonlat_to_local(g['lon'], g['lat']) for g in keep['rings'][0]['outer']]
+    o = centroid(kp)
+    walls = []
+    for i in ('w984747659', 'w984747662', 'w984747663', 'w984747665', 'w984747668'):
+        walls.append({'id': i, 'pts': line_pts(dem, o, wall_line(find(els, i)), 1.0)})
+    tw = find(els, 'w984747661')
+    S['anadolu_hisari'] = {'name': 'Anadolu Hisarı', 'origin': rnd(o), 'heading': 0.0,
+                           'keep': {'poly': poly_model(o, 0.0, kp), 'g': max(1.0, ground_min(dem, kp))},
+                           'walls': walls, 'towers': [bld(dem, tw, o, 0.0)],
+                           'osm': ['r13234926', 'w984747661'], 'zones': [zone_of(kp, 1.5), zone_of(pts_of(tw), 1.5)]}
+    # Küçüksu Kasrı: one block (15 × 27 m), the sea (Boğaz) to the west
+    els = load('sa_kucuksu')
+    k = find(els, 'w230687140')
+    P = pts_of(k)
+    o = centroid(P)
+    S['kucuksu_kasri'] = {'name': 'Küçüksu Kasrı', 'origin': rnd(o), 'heading': 0.0, 'outline': poly_model(o, 0.0, P),
+                          'g': ground_min(dem, P), 'osm': ['w230687140'], 'zones': [zone_of(P, 2.0)]}
+    return S
+
+
+GROUPS = [g1_sites]
+
+
+def main():
+    assert REGION_ID == 'ist', 'run with GEO_REGION=ist'
+    dem = dem_()
+    sites = {}
+    for fn in GROUPS:
+        sites.update(fn(dem))
+    for k, v in sites.items():
+        print(f"{k:20s} origin ({v['origin']['x']:.0f}, {v['origin']['z']:.0f}) osm {len(v['osm'])}")
+    json.dump({'note': 'tools/geo/landmarks_ist_sil_a.py (OSM © OpenStreetMap contributors, ODbL; ground: game terrain)',
+               'sites': sites}, open(OUT, 'w'), indent=1)
+    ex = {'version': 1, 'note': 'A-group landmarks (?lm=a): NOT applied to the live city; merge into landmarks-exclude.json '
+          'when these models go live. Same schema as landmarks-exclude.json.',
+          'landmarks': {k: {'name': v['name'], 'osmIds': v['osm'], 'zones': v['zones']} for k, v in sites.items()}}
+    ex['osmIds'] = sorted({i for v in sites.values() for i in v['osm']})
+    json.dump(ex, open(EXCL, 'w'), indent=1)
+    print('wrote', OUT, EXCL)
+
+
+if __name__ == '__main__':
+    main()
