@@ -305,6 +305,22 @@ Yalılar tek tek simge yapı değil; kıyı şeridinde cephe sınıfı olarak el
 - **Elle (mevcut `monuments.py` hattı):** eşsiz siluetler. Ortaköy, Beylerbeyi, Çırağan, Kuleli, Selimiye, Küçüksu, Galataport, Sirkeci, Fener Rum Lisesi, Tüpraş Stadyumu, AKM, gökdelenler.
 - **AI destekli:** yalnız doku. Geometri elle ya da kitle yapılır. Cephe ve kubbe dokuları kendi render'ımız + tarif üzerinden GPT Image (Codex seri) ile üretilir. Telifli fotoğraf girdisi ve image-to-3D yok (lisans ve kalite riski).
 
+### OSM kapsamı (A grubu, 2026-12-07; `tools/mapexp/lm_coverage.py`, `.cache/v2/lm/coverage.json`)
+
+- **Camiler:** 13 A grubu camisinin hiçbirinde `building:part`, `roof:shape=dome` ya da minare etiketi yok.
+  11'inde yalnız ayak izi var; Dolmabahçe ve Yavuz Selim sorgusu Overpass yükünden düştü. Parametrik cami kiti
+  (`istkit.mosque(spec)`) bu camilerde OSM parçalarından beslenemez; spec ayak izinden ve yayımlanmış ölçülerden
+  (kubbe çapı, minare sayısı / şerefe / yükseklik) elle yazılır. Mevcut 5 caminin spec'leri de böyle.
+- **İstisnalar:** Aya İrini 25 parça (18'inde yükseklik, 10 kubbe), Beylerbeyi 2, Çırağan 1, Sirkeci 9 parça.
+- **Eksikler:**
+  - Şehzade, Nuruosmaniye, Selimiye Kışlası ve Valens (Bozdoğan) ad sorgusuyla bulunamadı; OSM adları farklı.
+  - Birkaç ilişki tipi (multipolygon) ayak izinin alanı 0 hesaplandı (Bayezid, Laleli, Mihrimah Edirnekapı, Yeni
+    Valide, Kuleli).
+  - Sonraki adım: OSM kimliğiyle sorgu ve ilişki geometrisi.
+- **Sonuç:**
+  - A grubu cami hazırlığı = her cami için bir spec satırı (ayak izi + kaynaklı ölçü).
+  - Kit kodu hazır; yeni geometri üretimi Blender işi (CPU), ayrı adım.
+
 ### Bütçe (Fable Q13)
 
 | Öncelik | LOD0 üçgen | LOD1 | LOD2 | Doku |
@@ -461,3 +477,86 @@ içinde `wall_class`; atlas `blender/exp_ist_atlas/ist_atlas.py --classes` ile `
 - **Sonraki iyileştirmeler:**
   - Hücre kat yüksekliğini (3,4 / 4,5 m) bina katına (3,1 m) eşitlemek.
   - 150–300 m'de sınıflar ayrışsın diye söve ve pencere kontrastını artırmak.
+
+## Şehir ölçeği üretim hattı (G2, Codex; 2026-12-07)
+
+Kullanıcı kararı: G2 yalnız Codex seri yolundan üretilir; 2–3 paralel iş ile başlanır, hata düşükse 4–6'ya çıkılır.
+Önce 20 karoluk pilot ve kalite kapısı, sonra halka sırasıyla tam üretim (tarihi çekirdek önce).
+
+### Paralel güvenlik (v2_gptimage.py, v2_city.py)
+
+- Her Codex çağrısı kendi çalışma klasöründe koşar. `codex exec --json` ile oturum kimliği (thread id) alınır.
+- Görsel aracının çıktısı çalışma klasörüne kopyalanmamışsa yedek yol yalnız `~/.codex/generated_images/<o çağrının
+  thread'i>/` altında, çağrı başladıktan sonra yazılmış dosyalara bakar. Eski "logdaki en yeni dosya" yolu, paralel
+  işlerde başka işin görselini alabiliyordu.
+- `auth.json` ve `config.toml`'a dokunulmaz; yalnız `-c model_reasoning_effort="high"` geçilir.
+- **Yerleşim kontrolü düzeltildi.** Eski kontrol yalnız kenar korelasyonuna bakıyor ve 25 karonun hepsiyle
+  karşılaştırıyordu. Örnekte kabul edilmiş 25 karonun 7'sinde en iyi eşleşmeyi yanlış karoda buluyordu; kalite
+  denemesinde de 3 doğru çıktıyı reddetti. "Paralel karışma" diye görülen olayların bir kısmı aslında bu yanlış
+  retti. Yeni kontrol çatı maskesi + kenar korelasyonuna bakar, yalnız 8 komşuyla kıyaslar ve marj ≥ 0,3 ister:
+  29/29 doğru, marjlar 0,74–1,46.
+
+### Kalite denemesi (4 karo, 2 paralel iş)
+
+- İstem: "highest quality, largest size", reasoning effort high.
+- Çıktı boyutu **kontrol edilemiyor**: yine 1254². Görsel aracının boyut veya kalite parametresi CLI'dan açık değil.
+- Ayrıntı (yüksek frekans enerjisi) +%20–45; çatı uyumu 0,75–0,78 → 0,79–0,84; yol uyumu aynı.
+- Taslağa kayıt her iki sürümde de ≤ 1 px (4 çeyrekte faz korelasyonu). Süre 82–187 s/karo.
+- Karar: kalite istemi ve effort high varsayılan.
+
+### Tasarım (Fable)
+
+- **Blok yok, tek bir küresel pencere ızgarası.**
+  - Pencere 512 m (1024² px, 0,5 m), adım 384 m, Galata orijininden.
+  - Bir G2 karosuyla örtüşen her pencere üretilir.
+  - Her L8 karosu kendisiyle örtüşen pencerelerden yumuşak geçişle birleşir; karo kenarı hiçbir zaman üretim
+    kenarı olmaz.
+  - Renk kilidi (σ 60 px) karo + 256 px pay üzerinde, yalnız karada alınır; deniz rengi kıyıya hale yapmaz.
+  - Komşusu G2 olmayan kenarlarda dış 128 px taslağın düşük frekansına iner. Komşu karolar canlı L6 görüntüsünü
+    gösterir.
+- **Taslaklar:** 2048 m hücre (bir Sentinel L6 karosu) + 64 m pay (`v2_draft.render`).
+  - Yollar ve alanlar çekirdek OSM özütünden.
+  - Binalar hücre başına bir Overpass sorgusundan (önbellekte).
+  - Su 2 m çekirdek rasterından. Çekirdek dışında şimdilik oyunun 32 m maskesi; Boğaz halkasından önce kıyı
+    çizgisi poligonlaştırması gerekir.
+  - Binalar OSM'den; canlı şehrin Overture boşluk binalarının çatıları boyanmaz.
+- **Durum:** pencere başına JSON. Durumlar:
+  - `done`
+  - `parked`: 3 kapı reddi, en iyisi saklanır; yalnız `--include-parked` ile ve gözle bakıldıktan sonra birleşir.
+  - `failed`: 5 denemede görsel gelmedi.
+  - `draft`: karası %4'ün altında, çağrı yapılmaz.
+
+  Çökme ya da limit sonrası kaldığı yerden devam eder. `STOP` dosyası yeni iş vermeyi durdurur.
+- **Kapılar:**
+  - yerleşim (komşular arasında en iyi, marj ≥ 0,3);
+  - kayıt ≤ 3 px;
+  - yol ≥ 0,85;
+  - çatı ≥ 0,55;
+  - uydurma çatı ≤ %3.
+
+  Örnekteki 29 çıktının hepsi geçiyor; en dar marjlar çatı 0,56 ve yol 0,886.
+- **İş sayısı:** her 20 denemede bir yeniden ayarlanır.
+  - Hata ≤ %5 → +1 (en çok 6); > %15 → −1; > %30 → 1.
+  - Limit ya da 429 → iş sayısı yarıya iner, 15/30/60/120 dk beklenir, sonra tek bir deneme işiyle sürer.
+  - Ret oranı > %50 olursa (≥ 10 denemede) devre kesici durdurur.
+- **Kayıt:** `.cache/v2/city/runs.jsonl` deneme başına bir satır, 10 dakikada bir özet (pencere/saat, hata oranı).
+  `v2_city.py status` durumu gösterir.
+
+| | karo | pencere | hücre | 3 işle tahmini süre |
+|---|---|---|---|---|
+| Pilot | 20 | 60 | 8 | ~0,6 sa |
+| tarihi_beyoglu_kiyi | 165 | 395 | 29 | ~3,8 sa |
+| bogaz | 136 | 398 | 37 | ~3,8 sa |
+| marmara_surlar_yesilkoy | 34 | 96 | 12 | ~0,9 sa |
+| ltfm_guney | 10 | 37 | 14 | ~0,4 sa |
+| ltfj | 39 | 108 | 16 | ~1,0 sa |
+| ltba_23 | 20 | 58 | 9 | ~0,6 sa |
+| **toplam** | 404 | 1.081 | 107 | ~10 sa |
+
+**Açık işler:**
+
+- Çekirdek dışı su: kıyı çizgisini poligonlaştırmak, oyunun maskesiyle kara ve deniz etiketlemek.
+- Çekirdek dışı yollar ve alanlar: hücre başına Overpass sorgusu.
+- Motor: `city.json` ile L8 karolarını yüklemek; L7 ve L6 üst karoları G2'den küçültmek, yoksa L7→L8 geçişinde
+  renk sıçrar. Telefona birleştirilmiş L7 karo; L8 karolarına bayt bütçesi ve LRU.
+- Stil kayması: her ~100 çağrıda 3 kontrol penceresini yeniden üretip Lab istatistiği ve ayrıntıyı kıyaslamak.
