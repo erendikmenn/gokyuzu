@@ -347,7 +347,7 @@ Yalılar tek tek simge yapı değil; kıyı şeridinde cephe sınıfı olarak el
 
 - İstanbul deney atlası 8×8 = 64 hücre; 35'i dolu, 29'u boş.
 - 7 yeni sınıf × 4 hücre = 28 hücre boş yerlere sığar. Cam kule ve sanayi mevcut katmanları kullanır.
-- 4096² dokular zaten ayrılı olduğu için **ek GPU belleği sıfır**.
+- ~~4096² dokular zaten ayrılı olduğu için ek GPU belleği sıfır.~~ Yanlış: şehir malzemesi atlası hücre başına bir texture-array katmanına böler (`city_material.js`), yani her yeni katman bellek ister. g2c denemesinde 12 katman masaüstünde **+62 MB** ölçüldü (RGBA, 3 harita). KTX2 geçişiyle dörtte birine iner.
 - Bugünkü deneyde atlas sıkıştırmasız (RGBA, 3 harita): G varyantlarındaki +252 MB GPU'nun ana nedeni bu. KTX2'ye (BC7/ASTC) geçişle 512² hücrede masaüstü ~70 MB, telefonda 256² ile ~17 MB. KTX2 geçişi şehir ölçeği planının 3. aşamasında.
 
 ### Sultanahmet denemesi (öneri, Fable Q16)
@@ -415,3 +415,49 @@ KTX2 yolu karoları paylaşılan sayfa-ömürlü önbellekten geçirmez (`parse`
 **Öneri:** G2 karoları masaüstünde ETC1S. G2'de WebP'den küçük, GPU belleği dörtte bir, ekranda ayırt edilmiyor.
 Telefona 512 px WebP veya ETC1S, telefon L8 seçimi çözülene kadar beklesin. G0 tabanı WebP kalır: ETC1S orada
 %70 büyüyor, GPU kazancı ise ancak çok karo aynı anda yerleşikken önemli. UASTC kullanılmaz.
+
+## g2c: semt cephe sınıfları denemesi (2026-12-07)
+
+`?mapexp=g2c`: G2 zemini ve aynı bina geometrisi, yalnız duvar katmanı değişir. Kural `tools/mapexp/v2_rules.py`
+içinde `wall_class`; atlas `blender/exp_ist_atlas/ist_atlas.py --classes` ile `assets/ist/_exp/atlas_c/` dizinine
+(canlı 35 katman + 12); binalar `tools/mapexp/v2_buildings.py --classes` ile `buildings_c.{bin,json}` dosyalarına.
+
+**Sınıflar (her biri 4 varyant, varyant bina tohumundan):**
+
+- **Ahşap cumbalı** (`ahsap_0..3`): bindirme tahta; aşı boyası, Osmanlı kırmızısı, açık yeşil, boyasız eskimiş. Üst katta
+  konsollu cumba, kafes ya da kepenk.
+- **Tarihi kagir** (`kagir_0..3`): kesme taş + kemerli pencere, almaşık (taş + tuğla hatıl), tuğla + taş söve,
+  sıvalı kagir + alınlık.
+- **1960–90 apartman** (`apt6090_0..3`): açık balkon, PVC ile kapatılmış balkon, mozaik alt kat + sürekli balkon,
+  çıkmalı ve panjurlu.
+
+**Kural:** OSM özütünde `historic=*` yok, yalnız `building`, `name`, kat bilgisi var (`v2_rules.wall_class`).
+
+- **Kagir:** ibadet, kamu, okul ve müze tipleri; adında han, medrese, hamam, türbe, kütüphane, cami, çeşme, kasır,
+  saray geçenler (büyük-küçük harf katlanır; "iş hanı" ve "otel" hariç); ya da 2.500 m² üstü.
+- **Ahşap:** ≤ 3 kat, ≤ 150 m² ve kırma çatılı küçük binalar, 80 m'lik hücrelerin yaklaşık dörtte birinde. Konum
+  karması kullanıldığı için sokak dizileri halinde kümelenir. Kalan küçük binaların %35'i sıvalı kagir (`kagir_3`).
+- **Apartman:** diğerleri.
+- İlk sürümde (≤ 3 kat ve ≤ 220 m²) ahşap payı %49 çıktı. Bu, kat sayısının etiketsiz binalarda rastgele seçilmesinden
+  geliyordu ve Sultanahmet/Kumkapı için gerçekçi değildi (Fable incelemesi).
+- Sultanahmet'te 4.851 binada sonuç: 420 ahşap (%9), 570 kagir, 3.861 apartman.
+- Kagir binalarda dükkân cephesi yok. Geometrik cumba yalnız apartmanda; ahşap hücre cumbasını kendi boyar. Bu yüzden
+  geometri G2'den biraz farklı: 180 bin üçgen, G2'de 186 bin.
+- Ahşap ve kagir duvarlarda bina tint'i beyazdır, rengi hücre taşır. İlk sürümde çift boyama vardı, cephe çamur
+  kahvesine dönüyordu.
+
+**Ölçüm** (masaüstü, Sultanahmet):
+
+| | GPU bellek 150 / 300 m |
+|---|---|
+| G2 | 1.046 / 1.042 MB |
+| G2c | 1.108 / 1.112 MB |
+
+- GPU farkı ~+62 MB. 12 katman × 3 harita × 512² RGBA + mip hesabı ~50 MB veriyor; kalan ~12 MB açıklanmadı.
+- İlk kare baytı iki varyantta 61–63 MB; fark ölçüm oynaklığı içinde.
+- GPU ms bu koşularda oynak (11–15 ms); karşılaştırma sessiz pencerede tekrar gerekir.
+- **Yalnız masaüstü:** g2c telefon ve tablette de 4096 atlas_c'yi yükler; küçük atlas_c yok.
+- Görüntü: `.cache/v2/slice/desktop/g2c2`, `g2_ref3_150`. Fark 150 m'de belirgin, 300 m'de ince, 1000 m'de yok.
+- **Sonraki iyileştirmeler:**
+  - Hücre kat yüksekliğini (3,4 / 4,5 m) bina katına (3,1 m) eşitlemek.
+  - 150–300 m'de sınıflar ayrışsın diye söve ve pencere kontrastını artırmak.
