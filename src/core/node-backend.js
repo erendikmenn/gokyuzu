@@ -15,6 +15,8 @@ import { findPort, findObjectPort, materialKey, nodeEnv } from './node-ports.js'
 SunLight.registerNode(SunLightNode);
 
 const told = new Set();
+// experimental switches of the node path (query string; development only)
+const EXPERIMENTAL = { bundles: typeof location !== 'undefined' && new URLSearchParams(location.search).get('bundles') === '1' };
 function tellOnce(key, text) { if (told.has(key)) return; told.add(key); console.info(`[node] ${text}`); }
 const BASE_OBC = THREE.Material.prototype.onBeforeCompile;
 
@@ -269,6 +271,7 @@ export async function createNodeBackend({ request = 'webgpu', antialias = true, 
 
   const kind = request;
   console.info(`[renderer] WebGPURenderer (${kind}) on ${api === 'webgpu' ? 'WebGPU' : 'WebGL2'}, depth ${depth}`);
+  if (EXPERIMENTAL.bundles) tellOnce('bundles', '?bundles=1: render bundles are a stub in this build (backend.bundleStatic seam; static groups drawn as before)');
   return {
     kind, api, isNode: true, renderer, depth, stats,
     programCount() { return renderer.info.memory.programs || 0; },
@@ -292,5 +295,15 @@ export async function createNodeBackend({ request = 'webgpu', antialias = true, 
     /** SF game: its THREE.Fog is a parameter block for the WebGL aerial-perspective chunks (environment-atmosphere.js),
      * not a range fog: until the fog node is ported the node path draws without fog (fog(output, 0) = output). */
     prepareScene(scene) { scene.fogNode = fog(vec3(0), float(0)); },
+    /**
+     * Seam for render bundles / meshlets (out of scope in phase 4b; docs/perf/webgpu-port.md "Out of scope"): a module
+     * that builds a static group (city batches, landmark LODs, airport ground) may hand it here and add what comes
+     * back. Today it returns the group unchanged; ?bundles=1 (experimental) only says so once on the console. A later
+     * phase can wrap the group in three's BundleGroup on WebGPU here, without touching the callers.
+     */
+    bundleStatic(group) {
+      if (EXPERIMENTAL.bundles) tellOnce('bundles', '?bundles=1: render bundles are a stub in this build (static groups drawn as before)');
+      return group;
+    },
   };
 }

@@ -169,3 +169,34 @@ Headless Chromium 153, Apple Metal 3, 1280×720, DPR 1.
 
 The default gate (`ssim.py`: ≥ min(0.995, noise − 0.002)) is made for the same renderer; the node backends are
 reported against it, not gated by it.
+
+### SF modules
+
+| module | key(s) | state |
+|---|---|---|
+| landmarks.js | `sf-landmark-lights` (object port), `lm-rope`, `lm-far` | ported (8ebb162) |
+| airports_lights.js | `apt-lights` | ported (748fe54); night check at KSFO 28R matches WebGL |
+| city_material.js | `city_atlas_far_v1` | not yet (stock material; anisotropy seam above) |
+| environment.js (sky, SunLight) | `sf-sky` | not yet (flat fallback: grey sky) |
+| fog (aerial perspective) | – | not yet (neutral `scene.fogNode`) |
+| environment-clouds / -fogbank | `sf-clouds`, `sf-fogbank` | not yet (flat fallback) |
+| terrain-horizon / terrain-material | `sf-horizon-*`, `sf-terrain-*` | not yet (stock material: white terrain) |
+| airports_ground | `apt-bias-*` | not yet (`src/core/node-depth.js` bias helper drafted, uncommitted) |
+| environment-shadows | – | inert economy on the node path |
+| aircraft | `f16-canopy-glass`, an unnamed RawShaderMaterial, uh60 rotor | not yet |
+
+Port notes (from the review of these commits): a port's `positionNode` does not reach the shadow pass (three builds
+the shadow material from the source material), the same as WebGL, where the depth material ignores the patch.
+Instanced ropes are widened in post-instance space on the node path (pre-instance in the GLSL): not pixel-identical.
+`material.clone()` of an `lm-rope` / `lm-far` material would copy `userData.uniforms` by value (frozen uniform).
+
+SF desktop capture on `gpu.html` (WebGPU) against `.cache/perf-ref-0187`, this state: SSIM 0.40–0.76 per pose
+(`.cache/perf-4b/sf-wg-1`), dominated by the unported sky and terrain. Not yet a quality gate.
+
+## Out of scope: render bundles, meshlets
+
+Static geometry (city batches, landmark LODs, airport ground) could be recorded once into WebGPU render bundles
+(three's `BundleGroup`) or split into meshlets for GPU culling. Not part of 4b. The seam is
+`backend.bundleStatic(group)` on the node backend: it returns the group unchanged today; a module that adopts it
+adds what comes back. `?bundles=1` on a node page is the experimental switch: in this build it only logs that
+bundles are a stub.
