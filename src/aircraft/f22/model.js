@@ -199,7 +199,7 @@ export function createRig(gltfScene) {
       if (m && !/frame/i.test(m.name) && (m.transparent || /canopy/i.test(m.name))) {
         const g = new THREE.MeshPhysicalMaterial({
           name: 'f22_canopy_rt', color: new THREE.Color(0.62, 0.52, 0.30), metalness: 0.0, roughness: 0.04,
-          transparent: true, opacity: 0.42, iridescence: 1.0, iridescenceIOR: 1.9, iridescenceThicknessRange: [260, 520],
+          transparent: true, opacity: 0.42, iridescence: 1.0, iridescenceIOR: 1.9, iridescenceThicknessMinimum: 260, iridescenceThicknessMaximum: 520,
           specularIntensity: 1.0, specularColor: new THREE.Color(1.0, 0.82, 0.45), envMapIntensity: 1.6,
           side: THREE.DoubleSide, depthWrite: false,
         });
