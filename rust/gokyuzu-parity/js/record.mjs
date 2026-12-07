@@ -6,12 +6,16 @@
 //   node rust/gokyuzu-parity/js/record.mjs <outDir> [aircraft ...] [--scenario name ...]
 //   node rust/gokyuzu-parity/js/record.mjs <outDir> --assist [aircraft ...] [--scenario name ...]   (assisted flight:
 //     the scenarios of assist-scenarios.mjs, the layer's fields and 'assist' events recorded too)
+//   node rust/gokyuzu-parity/js/record.mjs <outDir> --route [aircraft ...] [--scenario name ...]   (route / LNAV:
+//     the scenarios of route-scenarios.mjs, route edits as operations, route + guidance fields)
 //
 // The scripted pilots read the JS model; the replay feeds their recorded inputs to Rust whether or not the two states
 // still agree, so a divergence shows as drift instead of a different flight.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createFixedWingModel } from '../../../src/flight/fixedwing.js';
 import { FW_ASSIST, fwAssistFields, assistEvent } from './assist-scenarios.mjs';
+import { FW_ROUTE, fwRouteFields, routeApi } from './route-scenarios.mjs';
+import { runwayEnds } from '../../../src/flight/fixedwing-autopilot.js';
 
 const ROOT = new URL('../../../', import.meta.url);
 const KT = 0.514444, FT = 0.3048, DEG = 180 / Math.PI;
@@ -22,10 +26,15 @@ const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'landing', 'failures'];
 const args = process.argv.slice(2);
 const outDir = args.shift();
 if (!outDir) { console.error('usage: record.mjs <outDir> [aircraft ...] [--scenario name ...]'); process.exit(2); }
-const pick = { ac: [], sc: [], assist: false };
-for (let i = 0; i < args.length; i++) { if (args[i] === '--scenario') pick.sc.push(args[++i]); else if (args[i] === '--assist') pick.assist = true; else pick.ac.push(args[i]); }
-const IDS = pick.ac.length ? pick.ac : pick.assist ? ['a320neo', 'b737', 'f16'] : FW;
-const SCS = pick.sc.length ? pick.sc : pick.assist ? Object.keys(FW_ASSIST) : SCENARIOS;
+const pick = { ac: [], sc: [], assist: false, route: false };
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--scenario') pick.sc.push(args[++i]); else if (args[i] === '--assist') pick.assist = true;
+  else if (args[i] === '--route') pick.route = true; else pick.ac.push(args[i]);
+}
+// route scenarios: the aircraft each one flies (all of them when aircraft are named)
+const ROUTE_AC = { 'route-enroute': ['a320neo'], 'route-direct': ['b737'], 'route-approach': ['a320neo', 'b737'], 'route-hdg': ['a320neo'], 'route-fighter': ['f16'] };
+const IDS = pick.ac.length ? pick.ac : pick.route ? ['a320neo', 'b737', 'f16'] : pick.assist ? ['a320neo', 'b737', 'f16'] : FW;
+const SCS = pick.sc.length ? pick.sc : pick.route ? Object.keys(FW_ROUTE) : pick.assist ? Object.keys(FW_ASSIST) : SCENARIOS;
 mkdirSync(outDir, { recursive: true });
 
 const SF_RUNWAYS_TEXT = readFileSync(new URL('data/sf/runways.json', ROOT), 'utf8');
@@ -105,9 +114,12 @@ function record(id, scenario, runways, script) {
   const spec = (globalThis.__specs ||= {})[id];
   const f = createFixedWingModel(spec);
   const world = flatWorld(runways);
-  const assist = scenario in FW_ASSIST;
-  const F = assist ? fields(f).concat(fwAssistFields(f, world)) : fields(f);
+  const route = scenario in FW_ROUTE;
+  // (route scenarios: the assist fields too, and the lever follows pendingThrottle like the input module)
+  const assist = scenario in FW_ASSIST || route;
   const ops = [];
+  let getRoute = () => null;
+  const F = assist ? fields(f).concat(fwAssistFields(f, world), route ? fwRouteFields(f, () => getRoute(), world) : []) : fields(f);
   let events = [];
   for (const type of ['warning', 'gear', 'flaps', 'reverser', 'autopilot', 'afterburner', 'stall', 'touchdown', 'takeoff', 'ditch', 'crash', 'failure', 'nav']) {
     f.on(type, (e) => events.push([type, e.type ?? e.kind ?? e.reason ?? null, e.on ?? e.down ?? null]));
@@ -150,8 +162,12 @@ function record(id, scenario, runways, script) {
       return t;
     },
   };
+  if (route) {
+    routeApi(api, f, world, runwayEnds(world.runways), (o) => { ops.push({ ...o, s: snap(), ev: events }); events = []; });
+    getRoute = api.getRoute;
+  }
   script(api, spec);
-  const out = { aircraft: id, scenario, runways: runways === TEST_RUNWAYS ? 'test' : 'sf', spec, fields: F.map(([n]) => n), ops, assist };
+  const out = { aircraft: id, scenario, runways: runways === TEST_RUNWAYS ? 'test' : 'sf', spec, fields: F.map(([n]) => n), ops, assist, route };
   const file = `${outDir}/${id}-${scenario}.json`;
   writeFileSync(file, JSON.stringify(out));
   const steps = ops.filter((o) => o.op === 'step').length;
@@ -278,7 +294,8 @@ const S = {
 for (const id of IDS) {
   (globalThis.__specs ||= {})[id] = (await import(new URL(`src/aircraft/${id}/spec.js`, ROOT))).default;
   for (const sc of SCS) {
-    if (sc in FW_ASSIST) record(id, sc, sc === 'assist-sf' ? SF_RUNWAYS : TEST_RUNWAYS, FW_ASSIST[sc]);
+    if (sc in FW_ROUTE) { if (pick.ac.length || ROUTE_AC[sc].includes(id)) record(id, sc, SF_RUNWAYS, FW_ROUTE[sc]); }
+    else if (sc in FW_ASSIST) record(id, sc, sc === 'assist-sf' ? SF_RUNWAYS : TEST_RUNWAYS, FW_ASSIST[sc]);
     else record(id, sc, sc === 'landing' ? TEST_RUNWAYS : SF_RUNWAYS, S[sc]);
   }
 }

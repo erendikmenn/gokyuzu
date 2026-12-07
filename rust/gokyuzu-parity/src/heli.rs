@@ -100,6 +100,7 @@ pub fn run(rec: &Json, path: &Path, verbose: bool) -> Report {
     fields.push("inp.throttle".into());
     let mut w = super::assist_snap::AssistWorld::new(rec.s("world"));
     let mut hm = HelicopterModel::new(rec.get("spec").clone(), &Json::Null);
+    let mut host = super::route_snap::RouteHost::default();
     let mut rep = Report {
         name: path.file_stem().unwrap().to_string_lossy().into_owned(), frames: 0, ops: 0, exact_ops: 0, first: None,
         stats: (0..fields.len()).map(|_| FieldStat::default()).collect(), fields: fields.clone(), event_mismatch: None,
@@ -108,6 +109,7 @@ pub fn run(rec: &Json, path: &Path, verbose: bool) -> Report {
     for (oi, op) in rec.get("ops").as_arr().iter().enumerate() {
         hm.events.clear();
         let mut lever_out: Option<(f64, f64)> = None;
+        let mut ret: Option<(String, String)> = None;
         match op.s("op").unwrap() {
             "reset" => {
                 let s = op.get("start");
@@ -143,13 +145,19 @@ pub fn run(rec: &Json, path: &Path, verbose: bool) -> Report {
             "requestApproach" => { hm.assist_request_approach(); }
             "cancelApproach" => { hm.assist_cancel_approach(false); }
             "clear" => { let k = op.s("kind").map(|s| kind(s).expect("kind")); hm.failures_clear(k); }
+            // route / LNAV
+            "setRoute" => {
+                if op.get("on").truthy() { let r = host.held.take().or_else(|| hm.take_route()); hm.set_route(r); }
+                else { if hm.route.is_some() { host.held = hm.take_route(); } hm.set_route(None); }
+            }
+            "routeNew" | "route" => { ret = super::route_snap::op(op, &mut host, &mut hm.route, &mut w); }
             other => panic!("unknown op {other}"),
         }
         rep.ops += 1;
         let s = op.get("s");
         let mut exact = true;
         for k in 0..fields.len() {
-            let (js, rs) = if k < n_state { (jnum(s.at(k)), get(&mut hm, &fields[k])) }
+            let (js, rs) = if k < n_state { (jnum(s.at(k)), match super::route_snap::heli_get(&hm, &host, &fields[k]) { Some(v) => v, None => get(&mut hm, &fields[k]) }) }
                 else { match lever_out { Some(v) => v, None => continue } };
             if !same(js, rs) {
                 exact = false;
@@ -167,8 +175,9 @@ pub fn run(rec: &Json, path: &Path, verbose: bool) -> Report {
         rep.pos_drift.0 = rep.pos_drift.0.max(dp);
         rep.pos_drift.1 = dp;
         if rep.event_mismatch.is_none() {
-            let want: Vec<String> = op.get("ev").as_arr().iter().map(js_event_key).collect();
-            let got: Vec<String> = hm.events.as_slice().iter().map(rust_event_key).collect();
+            let mut want: Vec<String> = op.get("ev").as_arr().iter().map(js_event_key).collect();
+            let mut got: Vec<String> = hm.events.as_slice().iter().map(rust_event_key).collect();
+            if let Some((a, b)) = ret { want.push(a); got.push(b); }   // a route call's return value
             if want != got { rep.event_mismatch = Some((oi, want.join(" "), got.join(" "))); }
         }
         if verbose && !exact && rep.first.as_ref().map(|f| f.0) == Some(oi) { eprintln!("  first divergence at op {oi}"); }

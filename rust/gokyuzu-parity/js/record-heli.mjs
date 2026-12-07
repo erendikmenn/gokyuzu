@@ -9,11 +9,13 @@
 // reset), so the scripted pilot keeps ONE input object across frames (as input.js does) and every step records the
 // input BEFORE the step (`i`) and the lever value the model left in it AFTER the step (`o`). The Rust replay feeds `i`
 // and compares `o` with its own write-back.
-//
-// Out of scope (not ported yet, kept off here): route following / LNAV (no setRoute, 'nav' never engaged).
+//   node rust/gokyuzu-parity/js/record-heli.mjs <outDir> --route [--scenario name ...]   (route / LNAV:
+//     route-scenarios.mjs, route edits as operations, route + guidance fields; the assist fields too)
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { createHelicopterModel } from '../../../src/flight/helicopter.js';
 import { HELI_ASSIST, HELI_WORLD, heliAssistFields, assistEvent, heliWorld } from './assist-scenarios.mjs';
+import { HELI_ROUTE, TEST_RUNWAYS, heliRouteFields, routeApi } from './route-scenarios.mjs';
+import { runwayEnds } from '../../../src/flight/fixedwing-autopilot.js';
 
 const ROOT = new URL('../../../', import.meta.url);
 const DEG = 180 / Math.PI;
@@ -24,9 +26,9 @@ const args = process.argv.slice(2);
 const outDir = args.shift();
 if (!outDir) { console.error('usage: record-heli.mjs <outDir> [--scenario name ...]'); process.exit(2); }
 const pick = [];
-let assistMode = false;
-for (let i = 0; i < args.length; i++) { if (args[i] === '--scenario') pick.push(args[++i]); else if (args[i] === '--assist') assistMode = true; }
-const SCS = pick.length ? pick : assistMode ? Object.keys(HELI_ASSIST) : SCENARIOS;
+let assistMode = false, routeMode = false;
+for (let i = 0; i < args.length; i++) { if (args[i] === '--scenario') pick.push(args[++i]); else if (args[i] === '--assist') assistMode = true; else if (args[i] === '--route') routeMode = true; }
+const SCS = pick.length ? pick : routeMode ? Object.keys(HELI_ROUTE) : assistMode ? Object.keys(HELI_ASSIST) : SCENARIOS;
 mkdirSync(outDir, { recursive: true });
 
 // flat world (gokyuzu-parity/src/world.rs FlatWorld 'test'): ground 4 m, no water, no obstacles, runway strip along -Z
@@ -89,9 +91,11 @@ const num = (x) => (Object.is(x, -0) ? '-0' : typeof x === 'number' && Number.is
 // ------------------------------------------------------------------------------------------------ recording wrapper
 function record(scenario, spec, script, world0 = world) {
   const world = heliWorld(world0, HELI_WORLD[scenario]);
-  const assist = scenario in HELI_ASSIST;
+  const route = scenario in HELI_ROUTE;
+  const assist = scenario in HELI_ASSIST || route;
   const f = createHelicopterModel(spec);
-  const F = assist ? fields(f).concat(heliAssistFields(f)) : fields(f);
+  let getRoute = () => null;
+  const F = assist ? fields(f).concat(heliAssistFields(f), route ? heliRouteFields(f, () => getRoute()) : []) : fields(f);
   const ops = [];
   let events = [];
   for (const type of ['warning', 'autopilot', 'afcs', 'touchdown', 'takeoff', 'crash', 'failure']) {
@@ -131,8 +135,13 @@ function record(scenario, spec, script, world0 = world) {
       return t;
     },
   };
+  if (route) {
+    // route approaches use the test runway's ends (the recording's world has no runway data, as the game's helicopter)
+    routeApi(api, f, world, runwayEnds(TEST_RUNWAYS), (o) => { ops.push({ ...o, s: snap(), ev: events }); events = []; });
+    getRoute = api.getRoute;
+  }
   script(api);
-  const out = { aircraft: 'uh60', scenario, spec, fields: F.map(([n]) => n), ops, assist, world: HELI_WORLD[scenario] ?? 'flat' };
+  const out = { aircraft: 'uh60', scenario, spec, fields: F.map(([n]) => n), ops, assist, route, world: HELI_WORLD[scenario] ?? 'flat' };
   const file = `${outDir}/uh60-${scenario}.json`;
   writeFileSync(file, JSON.stringify(out));
   const steps = ops.filter((o) => o.op === 'step').length;
@@ -275,4 +284,4 @@ const S = {
 };
 
 const spec = (await import(new URL('src/aircraft/uh60/spec.js', ROOT))).default;
-for (const sc of SCS) record(sc, spec, sc in HELI_ASSIST ? HELI_ASSIST[sc] : S[sc]);
+for (const sc of SCS) record(sc, spec, sc in HELI_ROUTE ? HELI_ROUTE[sc] : sc in HELI_ASSIST ? HELI_ASSIST[sc] : S[sc]);

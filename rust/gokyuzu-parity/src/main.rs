@@ -9,6 +9,7 @@
 //! bit-exact (or exceeds --tol when given).
 mod assist_snap;
 mod heli;
+mod route_snap;
 mod snapshot;
 mod world;
 
@@ -82,12 +83,14 @@ fn run(path: &Path, verbose: bool) -> Report {
     let mut w = world::FlatWorld::new(rec.s("runways").unwrap_or("sf"));
     let labels: Vec<String> = spec.get("flapDetents").as_arr().iter().map(|d| d.s("label").unwrap_or("").to_string()).collect();
     let mut fw = FixedWing::new(spec, &Json::Null);
+    let mut host = route_snap::RouteHost::default();
     let mut rep = Report {
         name: path.file_stem().unwrap().to_string_lossy().into_owned(), frames: 0, ops: 0, exact_ops: 0, first: None,
         stats: (0..fields.len()).map(|_| FieldStat::default()).collect(), fields: fields.clone(), event_mismatch: None, crashed: (false, false), pos_drift: (0.0, 0.0),
     };
     for (oi, op) in rec.get("ops").as_arr().iter().enumerate() {
         fw.events.clear();
+        let mut ret: Option<(String, String)> = None;
         match op.s("op").unwrap() {
             "reset" => {
                 let s = op.get("start");
@@ -131,6 +134,12 @@ fn run(path: &Path, verbose: bool) -> Report {
             "requestApproach" => { fw.assist_request_approach(Some(&mut w)); }
             "cancelApproach" => { fw.assist_cancel_approach(false); }
             "sync" => { fw.pending_throttle = None; }   // the recorder's input module adopted the lever
+            // route / LNAV
+            "setRoute" => {
+                if op.get("on").truthy() { let r = host.held.take().or_else(|| fw.take_route()); fw.set_route(r); }
+                else { if fw.route.is_some() { host.held = fw.take_route(); } fw.set_route(None); }
+            }
+            "routeNew" | "route" => { ret = route_snap::op(op, &mut host, &mut fw.route, &mut w); }
             other => panic!("unknown op {other}"),
         }
         rep.ops += 1;
@@ -139,7 +148,7 @@ fn run(path: &Path, verbose: bool) -> Report {
         let mut exact = true;
         for (k, name) in fields.iter().enumerate() {
             let js = jnum(s.at(k));
-            let rs = snapshot::get(&fw, name);
+            let rs = route_snap::fw_get(&fw, &host, name).unwrap_or_else(|| snapshot::get(&fw, name));
             if !same(js, rs) {
                 exact = false;
                 let st = &mut rep.stats[k];
@@ -157,8 +166,9 @@ fn run(path: &Path, verbose: bool) -> Report {
         rep.pos_drift.1 = dp;
         // events
         if rep.event_mismatch.is_none() {
-            let want: Vec<String> = op.get("ev").as_arr().iter().map(snapshot::js_event_key).collect();
-            let got: Vec<String> = fw.events.as_slice().iter().map(|e| if e.ev == gokyuzu_fdm::events::Ev::Assist { assist_snap::event_key(e, &w.names, &labels) } else { snapshot::rust_event_key(e) }).collect();
+            let mut want: Vec<String> = op.get("ev").as_arr().iter().map(snapshot::js_event_key).collect();
+            let mut got: Vec<String> = fw.events.as_slice().iter().map(|e| if e.ev == gokyuzu_fdm::events::Ev::Assist { assist_snap::event_key(e, &w.names, &labels) } else { snapshot::rust_event_key(e) }).collect();
+            if let Some((a, b)) = ret { want.push(a); got.push(b); }   // a route call's return value
             if want != got { rep.event_mismatch = Some((oi, want.join(" "), got.join(" "))); }
         }
         if verbose && !exact && rep.first.as_ref().map(|f| f.0) == Some(oi) {
