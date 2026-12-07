@@ -41,6 +41,7 @@ S.append(('Özet', f"""
 <li><b>G2</b> (<code>?mapexp=g2</code>): taslağın GPT Image ile foto-gerçekçi yeniden çizimi. {gpt_stats('g2')}.</li>
 <li>Üç G varyantında da binalar aynı: İstanbul kural setinden 4.851 bina, 186k üçgen (3.059 kırma çatı, 1.792 düz, 1.655 cumbalı). Çatı rengi zemin görüntüsünden projekte ediliyor; alandaki eski binalar gizleniyor.</li>
 </ul>
+<p><b>Öneri:</b> şehir geneli G0 (AI'sız kural taslağı + kural binaları) taban olsun. G2 (foto) yalnız alçak uçulan bölgelere kademeli üretilsin: tarihi çekirdek, Boğaz kıyısı, pist yaklaşmaları. G1 şehir ölçeğine gitmesin; ancak bütün dünya stilize edilirse anlamlı. Şehir ölçeği yolu (Image API / Codex / yerel) kullanıcının kararı; seçenekler ve maliyetler aşağıda.</p>
 <p class=mut>Yol/çatı oranları zayıf metriklerdir: yol = OSM yol piksellerinde gri oranı, çatı = bina izinde çatı rengi oranı. Görsel kıyas esas.</p>"""))
 
 S.append(('2B zemin kıyası', """
@@ -62,7 +63,7 @@ S.append(('Karo başına bayt', """
 <tr><th>G1 zemin WebP q88</th><td>3,7 MB</td><td>~0,23 MB</td><td>1,26 MB</td></tr>
 <tr><th>G2 zemin WebP q88</th><td>4,7 MB</td><td>~0,30 MB</td><td>1,26 MB</td></tr>
 <tr><th>Binalar (bin+json)</th><td>19,0 MB ham · 2,75 MB gzip</td><td>~0,17 MB gzip</td><td>aynı</td></tr></table>
-<p>GPU tarafı: 4096² RGBA8 + mip ≈ 85 MB (masaüstü GPU belleği A'ya göre ~+270 MB; zemin + bina + İstanbul atlası). Telefon 2048² ≈ 21 MB. ASTC/BasisU ile ~4–8× küçülür; örnekte sıkıştırılmış doku kullanılmadı.</p>"""))
+<p>İndirme ölçümü tel üstü bayttır; yerel <code>serve.mjs</code> sıkıştırmasız sunduğu için tablodaki "deney" payında binalar 19 MB ham sayıldı. gzip/brotli sunan CDN'de bu pay ~14–17 MB olur.</p><p>GPU tarafı: 4096² RGBA8 + mip ≈ 85 MB (masaüstü GPU belleği A'ya göre ~+270 MB; zemin + bina + şehir genelinde açılan İstanbul atlası). Telefon 2048² ≈ 21 MB. ASTC/BasisU ile ~4–8× küçülür; örnekte sıkıştırılmış doku kullanılmadı.</p>"""))
 
 S.append(('Model seçimi, lisans ve koşullar', """
 <ul>
@@ -75,7 +76,7 @@ S.append(('Model seçimi, lisans ve koşullar', """
 S.append(('Şehir ölçeği tahmini', """
 <p>Varsayım: İstanbul ~14.900 adet 512 m karo; ~8.000'i kara, ~5.700'ü kentsel. 1024² karo 768 adımla bindirilince çağrı sayısı ×1,78. Tümü 0,5 m kara: ~14.200 çağrı. %20 yeniden üretimle <b>stil başına ~17.000 çağrı</b>; iki stil ~34.000.</p>
 <table><tr><th>Yol</th><th>Stil başına süre</th><th>Stil başına maliyet</th><th>Not</th></tr>
-<tr><th>Codex / ChatGPT planı (bu örnek)</th><td>70–104 s/karo, seri → 330–490 saat (~14–20 gün kesintisiz)</td><td>Ek ücret yok; plan kotası belirleyici</td><td>Seri çalışmak zorunlu (paralelde karo karıştı). Haftalık kota sınırına takılınca durur. Koşulların "programatik çıkarma" maddesi bu yolu riskli kılıyor.</td></tr>
+<tr><td colspan=4 class=mut>Yalnız kentsel 5.700 karo (Fable F1): ~10.100 üretim; Codex seri ~240 saat; API medium ≈ $540, high ≈ $2.140; Batch ile yarısı. Önerilen kapsam: G0 taban + yalnız alçak uçuş bölgelerinde G2.</td></tr><tr><th>Codex / ChatGPT planı (bu örnek)</th><td>70–104 s/karo, seri → 330–490 saat (~14–20 gün kesintisiz)</td><td>Ek ücret yok; plan kotası belirleyici</td><td>Seri çalışmak zorunlu (paralelde karo karıştı). Haftalık kota sınırına takılınca durur. Koşulların "programatik çıkarma" maddesi bu yolu riskli kılıyor.</td></tr>
 <tr><th>OpenAI Image API (gpt-image-2, 1024²)</th><td>Paralel; birkaç saat–1 gün (hız sınırına bağlı)</td><td>medium ≈ $0,053 + girdi ~$0,01 → ~$1,1k · high ≈ $0,21 + girdi → ~$3,8k. Batch ile yarısı.</td><td>Ayrı API anahtarı ve kredi gerekir. Programatik kullanım için doğru kanal.</td></tr>
 <tr><th>Yerel Z-Image (M4 Max)</th><td>~75 s/karo → ~350 saat (~15 gün) tek makine</td><td>Elektrik dışında yok</td><td>Apache-2.0, tam kontrol; kalite GPT'nin gerisinde (çatı oranı 0,65–0,71; foto görünüm zayıf).</td></tr></table>
 <p><b>Depolama:</b> 0,5 m WebP 512 m karo başına ~0,23–0,30 MB → tüm kara 0,5 m ise stil başına ~2–2,4 GB. Katmanlı (0,5 m tarihi merkez/kent çekirdeği, 1 m kent, 2–4 m kırsal) ~0,8–1,2 GB. Binalar şehir geneli gzip ~1–1,5 GB tahmini (bina sayısıyla doğrusal).</p>
@@ -91,8 +92,11 @@ S.append(('Fable önerileri: uygulananlar ve uygulanmayanlar', """
 <li>Uygulandı: yeniden ankraj döngüsü dispose ile temizleniyor; uCityNight ve atlas ortak malzemeden paylaşılıyor; ağırlık merkezi alan içinde olmayan bina eleniyor; çatı testi vNormal ile; su, renk kilidinden önce ve sonra taslaktan; etek/ankraj (BELOW 8 m, en düşük köşe); etiketli kırma çatı avlulu veya düzensiz izde düz çatıya düşüyor; avlular zemin; cumba yüksekliği zemin katın üstünde; en iyi deneme saklanıyor.</li>
 <li>Uygulanmadı (örnek için kabul): telefon tespiti URL ile (<code>&amp;device=phone</code>), gerçek cihaz algılaması yok; sadakat metriği zayıf; alan içinde engel rasterları ve canlı ağaçlar güncellenmiyor; 85 m'lik tek bina düzeltilmedi; bitmap yüklemeden sonra kapatılmıyor; 186k üçgen için LOD yok; feather bölgesinde hafif hayalet; alan kenarında LOD1 kayması. Hepsi şehir ölçeğinde ele alınmalı.</li>
 </ul>
-<h3>Ekran ve performans değerlendirmesi</h3>
-<p>Yukarıdaki bölümdeki F maddeleri; hangilerinin bu örnekte uygulandığı orada işaretli.</p>"""))
+<h3>Ekran ve performans değerlendirmesi (F1–F16)</h3>
+<ul>
+<li>Uygulandı (bu sayfada): F9–F16 uyarılarının hepsi. F8'in bayt kısmı: tel üstü ölçüm kontrol edildi; yerel sunucunun sıkıştırmasız sunduğu yazıldı. Karar bölümü Fable'ın önerisi (G0 taban, G2 kademeli, G1 hayır) olarak aktarıldı. Şehir ölçeği tablosuna yalnız kentsel kapsam eklendi (F1).</li>
+<li>Uygulanmadı (şehir ölçeği işi; örnekte gerekmiyor): F1 Batch/A-B testi, F2 manifest ve hash, F3 referans karo ve LAB kontrolü, F4 düşük yoğunlukta AI kapatma ve yeni metrik, F5 KTX2 ve akış, F6 kenar alfa ve histogram eşleme, F7 çatı çeşitliliği ve anıt maskesi, F8 5+ tekrarlı yeniden ölçüm. F8'in yeniden ölçümü, altyapı oturumunun sessiz ölçüm penceresi sırasında yerel GPU kullanmamak için yapılmadı.</li>
+</ul>"""))
 
 S.append(('Bilinen sorunlar ve olaylar', """
 <ul>
