@@ -7,6 +7,7 @@
 //! Per recording it prints: frames, first divergent operation (field, JS vs Rust), how many operations were bit-exact,
 //! the largest absolute difference per field group and its growth (drift). Exit status 1 when any recording is not
 //! bit-exact (or exceeds --tol when given).
+mod heli;
 mod snapshot;
 mod world;
 
@@ -74,6 +75,7 @@ struct Report {
 fn run(path: &Path, verbose: bool) -> Report {
     let text = std::fs::read_to_string(path).expect("read recording");
     let rec = json::parse(&text).expect("parse recording");
+    if rec.s("aircraft") == Some("uh60") { return heli::run(&rec, path, verbose); }
     let spec = rec.get("spec").clone();
     let fields: Vec<String> = rec.get("fields").as_arr().iter().map(|f| f.str().unwrap().to_string()).collect();
     let mut w = world::FlatWorld::new(rec.s("runways").unwrap_or("sf"));
