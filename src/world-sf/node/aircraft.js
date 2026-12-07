@@ -3,7 +3,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
   Fn, If, Discard, vec2, vec3, vec4, float, positionGeometry, positionView, normalViewGeometry, varying, materialReference,
   materialColor, smoothstep, clamp, mix, max, min, abs, pow, length, normalize, dot, atan, floor, fract, sin, exp, select,
-  uv, property, diffuseColor,
+  uv, property, diffuseColor, reference, positionLocal, dFdx, dFdy, exp2, log2, ceil,
 } from 'three/tsl';
 import { registerPort, withSource } from '../../core/node-ports.js';
 
@@ -12,13 +12,10 @@ const rs = (e0, e1, x) => float(1).sub(smoothstep(e1, e0, x));   // (GLSL smooth
 const HALF_PI = 1.5707963;
 
 // ---- uh60/model.js: motion-blurred rotor disc (rotorGLSL + makeRotorDiscMaterial), key 'uh60rotor-<xz|yz>' ------------
-// (the disc's hashed-alpha shadow, customDepthMaterial 'uh60rotor-depth-*', is not ported yet: webgpu-port.md)
-registerPort(/^uh60rotor-(xz|yz)$/, (m, key, convert) => {
-  const nm = convert(m);
-  const xz = key.endsWith('xz');
-  const U = Object.fromEntries(['uPsi', 'uDelta', 'uFade', 'uR', 'uRoot', 'uChord', 'uTip', 'uSweep', 'uTaper', 'uCuffR', 'uCuffW',
-    'uBase', 'uGhost', 'uRing', 'uFres', 'uMaxA'].map((k) => [k, UD(k)]));
-  const p = varying(positionGeometry);
+const ROTOR_U = ['uPsi', 'uDelta', 'uFade', 'uR', 'uRoot', 'uChord', 'uTip', 'uSweep', 'uTaper', 'uCuffR', 'uCuffW', 'uBase',
+  'uGhost', 'uRing', 'uFres', 'uMaxA'];
+/** rotorDensity of rotorGLSL at the disc-local position p: { dens, tip } */
+function rotorDensity(p, xz, U) {
   const chord = (r) => {
     const k = max(r.sub(U.uTip).div(U.uR.sub(U.uTip)), 0);
     const c = select(r.greaterThan(U.uTip), U.uChord.mul(float(1).sub(U.uTaper.mul(pow(k, 1.2)))), U.uChord);
@@ -32,19 +29,45 @@ registerPort(/^uh60rotor-(xz|yz)$/, (m, key, convert) => {
     const d = max(U.uDelta.mul(r), 1e-4);
     return clamp(min(b, 0).sub(max(a, d.negate())).div(d), 0, 1);
   };
+  const r = xz ? length(p.xz) : length(vec3(p.y, p.z, 0));
+  const th = xz ? atan(p.z.negate(), p.x) : atan(p.z, p.y);
+  const x = th.sub(U.uPsi);
+  const u = x.sub(floor(x.div(HALF_PI)).mul(HALF_PI));   // (GLSL mod: WGSL % truncates)
+  const ghost = clamp(bladeCov(u, r).add(bladeCov(u.sub(HALF_PI), r)), 0, 1);
+  const solidity = chord(r).mul(4).div(r.mul(6.2831853));
+  const edge = rs(U.uR, U.uR.mul(0.88), r).mul(smoothstep(U.uCuffR, U.uCuffR.add(U.uR.mul(0.25)), r));
+  const disc = min(solidity, 0.075).mul(r.div(U.uR).mul(0.2).add(0.8)).mul(edge);
+  const tip0 = smoothstep(U.uR.mul(0.94), U.uR.mul(0.985), r).mul(float(1).sub(smoothstep(U.uR.mul(0.99), U.uR, r)));
+  const outside = r.greaterThan(U.uR).or(r.lessThan(U.uCuffR));
+  return {
+    dens: select(outside, float(0), U.uBase.mul(disc).add(U.uGhost.mul(ghost)).add(U.uRing.mul(tip0))),
+    tip: select(outside, float(0), tip0),
+  };
+}
+
+// three's alpha-hash threshold (r187 NodeMaterial alphaHash / GLSL alphahash_fragment; not exported by three/tsl)
+const hash2D = (v) => fract(sin(v.x.mul(17).add(v.y.mul(0.1))).mul(1e4).mul(abs(sin(v.y.mul(13).add(v.x))).add(0.1)));
+const hash3D = (v) => hash2D(vec2(hash2D(v.xy), v.z));
+const alphaHashThreshold = (pos) => {
+  const maxDeriv = max(length(dFdx(pos)), length(dFdy(pos)));
+  const pixScale = float(1).div(float(0.05).mul(maxDeriv)).toVar();
+  const ps = vec2(exp2(floor(log2(pixScale))), exp2(ceil(log2(pixScale))));
+  const al = vec2(hash3D(floor(ps.x.mul(pos))), hash3D(floor(ps.y.mul(pos))));
+  const lf = fract(log2(pixScale));
+  const x = lf.oneMinus().mul(al.x).add(lf.mul(al.y));
+  const a = min(lf, lf.oneMinus());
+  const cases = vec3(x.mul(x).div(a.mul(2).mul(a.oneMinus())), x.sub(a.mul(0.5)).div(a.oneMinus()),
+    float(1).sub(float(1).sub(x).mul(float(1).sub(x)).div(a.mul(2).mul(a.oneMinus()))));
+  return clamp(select(x.lessThan(a.oneMinus()), select(x.lessThan(a), cases.x, cases.y), cases.z), 1e-6, 1);
+};
+
+registerPort(/^uh60rotor-(xz|yz)$/, (m, key, convert) => {
+  const nm = convert(m);
+  const xz = key.endsWith('xz');
+  const U = Object.fromEntries(ROTOR_U.map((k) => [k, UD(k)]));
+  const p = varying(positionGeometry);
   nm.colorNode = Fn(() => {
-    const r = xz ? length(p.xz) : length(vec3(p.y, p.z, 0));
-    const th = xz ? atan(p.z.negate(), p.x) : atan(p.z, p.y);
-    const x = th.sub(U.uPsi);
-    const u = x.sub(floor(x.div(HALF_PI)).mul(HALF_PI));   // (GLSL mod: WGSL % truncates)
-    const ghost = clamp(bladeCov(u, r).add(bladeCov(u.sub(HALF_PI), r)), 0, 1);
-    const solidity = chord(r).mul(4).div(r.mul(6.2831853));
-    const edge = rs(U.uR, U.uR.mul(0.88), r).mul(smoothstep(U.uCuffR, U.uCuffR.add(U.uR.mul(0.25)), r));
-    const disc = min(solidity, 0.075).mul(r.div(U.uR).mul(0.2).add(0.8)).mul(edge);
-    const tip0 = smoothstep(U.uR.mul(0.94), U.uR.mul(0.985), r).mul(float(1).sub(smoothstep(U.uR.mul(0.99), U.uR, r)));
-    const outside = r.greaterThan(U.uR).or(r.lessThan(U.uCuffR));
-    const dens = select(outside, float(0), U.uBase.mul(disc).add(U.uGhost.mul(ghost)).add(U.uRing.mul(tip0)));
-    const tip = select(outside, float(0), tip0);
+    const { dens, tip } = rotorDensity(p, xz, U);
     // fresnel-like term: a disc seen edge-on shows much more blade per pixel
     const cosv = abs(dot(normalize(normalViewGeometry), normalize(positionView.negate())));
     const fres = U.uFres.mul(pow(float(1).sub(cosv), 4)).add(1);
@@ -52,6 +75,24 @@ registerPort(/^uh60rotor-(xz|yz)$/, (m, key, convert) => {
     If(a.lessThan(0.004), () => { Discard(); });
     return vec4(mix(materialColor.rgb, vec3(0.30), tip.mul(0.55)), a);
   })();
+  // the disc's faint shadow with blade streaks (WebGL: customDepthMaterial 'uh60rotor-depth-*', hashed alpha from the
+  // same density without the view term). three's shadow pass draws every caster with one shadow material and takes a
+  // mask from the SOURCE material (Renderer._getShadowNodes: maskShadowNode): set once on it, with the uniforms bound
+  // to this material's own objects (in the shadow pass the rendered material is the shadow material, so a
+  // materialReference would not find them). The version bump drops a shadow-node cache entry made before this port ran
+  // (and rebuilds the disc's main-pass pipeline once). Until the disc has been built in a main pass its shadow is a
+  // solid disc (normally one frame).
+  if (!m.maskShadowNode) {
+    const u = m.userData.uniforms;
+    const S = Object.fromEntries(ROTOR_U.map((k) => [k, reference('value', 'float', u[k])]));
+    m.maskShadowNode = Fn(() => {
+      const pos = positionLocal;
+      const { dens } = rotorDensity(pos, xz, S);
+      const a = clamp(dens.mul(0.7), 0, S.uMaxA).mul(S.uFade);
+      return a.greaterThanEqual(alphaHashThreshold(pos));
+    })();
+    m.needsUpdate = true;
+  }
   return nm;
 }, 'uh60 rotor disc');
 
