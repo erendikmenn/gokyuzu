@@ -873,20 +873,19 @@ function frame(ts) {
 function simulate(dt, t0) {
   const up = state.upgrade;   // LOD start: the full model replaces the stand-in between two frames once it is ready
   if (up && up.compiled && up.textures && !up.textures.length && up.replayed === up.log.length) swapAircraft(up);
-  const { flight, rig, world } = state;
-  if (flight && rig && world) {
+  const { rig, world } = state, fv = state.view;   // sim split: the loop talks to the SimHost; everything below reads the view
+  if (fv && rig && world) {
     if (!state.paused && !state.halted && !state.warming && !(state.mission && state.mission.hold)) {   // missions hook: held for the briefing / results
-      if (!flight.crashed) {
+      if (!fv.crashed) {
         // invert pitch (settings) on a copy so the input module's own smoothing state is untouched
         let inp = input.state;
         if (settings.invertPitch) { inp = Object.assign(invertedInput, input.state); inp.pitch = -inp.pitch; }
-        simHost.step(dt, inp, world);   // sim split: = flight.step(dt, inp, world), counts the host's sim tick / time
+        simHost.step(dt, inp, world);   // sim split: the in-thread host = flight.step(dt, inp, world) with the frame dt, as before
         if (inp !== input.state) input.state.throttle = inp.throttle;   // models may back-drive the lever (helicopter hold)
       }
       if (state.crashTimer > 0 && (state.crashTimer -= dt) <= 0) resetFlight();
     }
-    simHost.publish(flight.getVisualState());   // sim split: snapshot of this frame → state.view (getVisualState once, as before)
-    const fv = state.view, vis = fv.visual;   // the render side's flight + VisualState (camera, rig: the snapshot)
+    const vis = simHost.frame();   // sim split: getVisualState() once (as before), published + synced → state.view / view.visual
     syncRig();
     const rdt = state.warming ? 0 : dt;   // pre-warm frames place aircraft and camera without advancing their animations
     rig.update(rdt, vis);
