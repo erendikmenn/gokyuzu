@@ -19,18 +19,18 @@ use gokyuzu_fdm::world::{World, WorldCaps};
 // ---------------------------------------------------------------------------------------------------------------------
 // memory helpers for JS (spec / runway JSON and strings are copied in once, outside the step loop)
 
+fn byte_layout(n: usize) -> std::alloc::Layout { std::alloc::Layout::from_size_align(n.max(1), 8).unwrap() }
+
 #[no_mangle]
 pub extern "C" fn gk_alloc(n: usize) -> *mut u8 {
-    let mut v: Vec<u8> = Vec::with_capacity(n.max(1));
-    let p = v.as_mut_ptr();
-    core::mem::forget(v);
-    p
+    // SAFETY: non-zero size
+    unsafe { std::alloc::alloc(byte_layout(n)) }
 }
 
 /// # Safety
 /// `p` must come from `gk_alloc(n)` with the same `n`.
 #[no_mangle]
-pub unsafe extern "C" fn gk_free(p: *mut u8, n: usize) { drop(Vec::from_raw_parts(p, 0, n.max(1))); }
+pub unsafe extern "C" fn gk_free(p: *mut u8, n: usize) { if !p.is_null() { std::alloc::dealloc(p, byte_layout(n)); } }
 
 unsafe fn str_arg<'a>(p: *const u8, n: usize) -> Option<&'a str> {
     if p.is_null() || n == 0 { return None; }
@@ -49,8 +49,8 @@ mod host {
         pub fn gk_on_runway(x: f64, z: f64) -> i32;
         /// hit handle ≥ 0 (host maps it to the obstacle), -1 = none
         pub fn gk_hit(x: f64, y: f64, z: f64, r: f64) -> i32;
-        /// 1 = span written to the handle's scratch (bottom, top), 0 = none
-        pub fn gk_span(x: f64, z: f64) -> i32;
+        /// 1 = span written to `out` ([bottom, top]), 0 = none
+        pub fn gk_span(x: f64, z: f64, out: *mut f64) -> i32;
         pub fn gk_obstacle_height(x: f64, z: f64) -> f64;
     }
 }
@@ -68,7 +68,7 @@ pub struct HostWorld {
     pub caps: WorldCaps,
     pub present: bool,
     pub ends: Vec<RunwayEnd>,
-    /// span written by the host: [bottom, top]
+    /// span scratch the host writes through the pointer passed to `gk_span`: [bottom, top]
     pub span: [f64; 2],
 }
 
@@ -88,7 +88,8 @@ impl World for HostWorld {
     }
     #[cfg(target_arch = "wasm32")]
     fn obstacle_span(&mut self, x: f64, z: f64) -> Option<Span> {
-        if unsafe { host::gk_span(x, z) } == 0 { return None; }
+        // the pointer goes with the call, so the write is visible to the compiler (no hidden write behind &mut self)
+        if unsafe { host::gk_span(x, z, self.span.as_mut_ptr()) } == 0 { return None; }
         Some(Span { bottom: self.span[0], top: self.span[1] })
     }
     #[cfg(target_arch = "wasm32")]
@@ -245,12 +246,6 @@ pub unsafe extern "C" fn gk_fw_set_world(h: *mut FwHandle, present: i32, caps: u
     w.ends = match str_arg(p, n).and_then(|s| json::parse(s).ok()) { Some(j) => runway_ends_from_json(&j).0, None => Vec::new() };
 }
 
-/// Pointer to the world span scratch [bottom, top] the host writes in `gk_span`.
-/// # Safety
-/// Valid handle.
-#[no_mangle]
-pub unsafe extern "C" fn gk_fw_span_ptr(h: *mut FwHandle) -> *mut f64 { fw(h).world.span.as_mut_ptr() }
-
 /// # Safety
 /// Valid handle.
 #[no_mangle]
@@ -263,6 +258,61 @@ pub unsafe extern "C" fn gk_fw_events_ptr(h: *mut FwHandle) -> *const f64 { fw(h
 /// Valid handle.
 #[no_mangle]
 pub unsafe extern "C" fn gk_fw_events_len(h: *mut FwHandle) -> usize { fw(h).n_events }
+/// Events of the last call that did not fit the buffer (EVENT_CAP); 0 normally.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_events_dropped(h: *mut FwHandle) -> usize { fw(h).model.events.dropped }
+
+/// Active failures: bit k = failures::Kind k (`failures.active` keys).
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_failures_active(h: *mut FwHandle) -> u32 {
+    let fm = &fw(h).model.failures;
+    (0..6).fold(0, |m, k| if fm.active[k].is_some() { m | (1 << k) } else { m })
+}
+
+/// `failures.random` → `out` (5 f64): mode (0 off / 1 rare / 2 realistic), suspended, source (0 auto / 1 manual),
+/// count, elapsed.
+/// # Safety
+/// Valid handle; `out` writable for 5 f64.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_random_get(h: *mut FwHandle, out: *mut f64) {
+    let r = &fw(h).model.failures.random;
+    let v = [r.mode as u8 as f64, r.suspended as u8 as f64, r.source as u8 as f64, r.count as f64, r.elapsed];
+    core::ptr::copy_nonoverlapping(v.as_ptr(), out, 5);
+}
+
+/// `failures.random` writes (src/sim/commands.js, missions): mode, suspended, source as in `gk_fw_random_get`;
+/// a negative value leaves that field alone.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_random_set(h: *mut FwHandle, mode: i32, suspended: i32, source: i32) {
+    use gokyuzu_fdm::failures::{Mode, Source};
+    let r = &mut fw(h).model.failures.random;
+    match mode { 0 => r.mode = Mode::Off, 1 => r.mode = Mode::Rare, 2 => r.mode = Mode::Realistic, _ => {} }
+    if suspended >= 0 { r.suspended = suspended != 0; }
+    match source { 0 => r.source = Source::Auto, 1 => r.source = Source::Manual, _ => {} }
+}
+
+/// `failures.random.seed(n)` (an 'auto' source becomes 'manual', like the JS).
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_random_seed(h: *mut FwHandle, seed: u32) { fw(h).model.failures.random.seed(seed); }
+
+/// What the game host says (failures.js `_readHost`: `globalThis.__game` drives this model): present 0 = no game host
+/// (Node); mode = normMode(settings.failures) code; hold = onboarding.tutorialActive.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_random_host(h: *mut FwHandle, present: i32, mode: i32, hold: i32) {
+    use gokyuzu_fdm::failures::Mode;
+    let m = match mode { 1 => Mode::Rare, 2 => Mode::Realistic, _ => Mode::Off };
+    fw(h).model.failures.random.host = if present != 0 { Some((m, hold != 0)) } else { None };
+}
 
 fn opt(x: f64) -> Option<f64> { if x.is_nan() { None } else { Some(x) } }
 fn opt_b(x: f64) -> Option<bool> { if x.is_nan() { None } else { Some(x != 0.0) } }

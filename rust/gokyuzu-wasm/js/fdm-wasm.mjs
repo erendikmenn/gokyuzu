@@ -4,10 +4,14 @@
 //   const fw = fdm.createFixedWing(spec, { seed });      // spec = the aircraft JSON object
 //   fw.setWorld(world);                                  // the same world object the JS model gets (or null)
 //   fw.reset(start, opts); fw.step(dt, input);           // like FixedWingModel.reset / step
-//   fw.state[FW_STATE.IAS], fw.events()                  // Float64Array view of the state block, decoded events
+//   fw.state[FW_STATE.IAS]                               // Float64Array view of the state block
+//   fw.eventCount, fw.eventAt(i)                         // events of the LAST call (drain after every call)
 //
 // Per step nothing is allocated on either side: inputs are call arguments, the state is a view into WASM memory
-// (re-created only when memory grows). The world queries call back into the bound JS world object.
+// (re-created only when memory grows: don't keep `fw.state` across calls that can allocate: new model, setWorld,
+// inject). World queries call back into the bound JS world object. Events are cleared at the start of every call
+// (reset / step / command / inject / clear): read them before the next call. The JS model calls its listeners during
+// the call instead.
 // The WASM must be built with `--features host-math`: it imports the JS engine's own Math.* (bit-exact with the JS models).
 
 /** State block slots (rust/gokyuzu-wasm/src/lib.rs `fw_slot`). */
@@ -28,15 +32,18 @@ export const FW_ACTIONS = ['emergency', 'fireHandle', 'engineRestart', 'apuStart
   'speedbrake', 'reverser', 'canopy', 'lights', 'autopilot', 'nav'];
 /** failures.rs `Kind` order. */
 export const FAIL_KINDS = ['engine', 'engineAll', 'fire', 'hydraulic', 'gear', 'tailRotor'];
-const CAUSES = { failure: 1, flameout: 2, fire: 3, shutdown: 4 };
+/** failures.random.mode codes. */
+export const RANDOM_MODES = ['off', 'rare', 'realistic'];
+const CAUSES = new Map([['failure', 1], ['flameout', 2], ['fire', 3], ['shutdown', 4]]);
 const CAP = { ground: 1, water: 2, onRunway: 4, hitTest: 8, obstacleSpan: 16, obstacleHeight: 32, runways: 64 };
 
 const enc = new TextEncoder();
+// JS truthiness → 0/1, absent (undefined / null) → NaN; numbers: absent → NaN
+const optBool = (v) => (v === undefined || v === null ? NaN : v ? 1 : 0);
+const optNum = (v) => (v === undefined || v === null ? NaN : +v);
 
 export async function loadFdmWasm(source) {
-  let world = null;              // the world of the call in progress
-  let spanPtr = 0;               // its handle's span scratch (f64 × 2)
-  let hits = [];                 // hitTest results of the call in progress (index = handle)
+  let cur = null;                // the model whose call is in progress (world callbacks, hits)
   let ex = null;
   let f64 = null;
   const mem = () => (f64 && f64.buffer === ex.memory.buffer ? f64 : (f64 = new Float64Array(ex.memory.buffer)));
@@ -46,17 +53,18 @@ export async function loadFdmWasm(source) {
       gk_atan2: Math.atan2, gk_exp: Math.exp, gk_log: Math.log, gk_log2: Math.log2, gk_tanh: Math.tanh, gk_pow: Math.pow,
     },
     gokyuzu_world: {
-      gk_ground: (x, z) => world.getGroundHeight(x, z),
-      gk_water: (x, z) => (world.isWater(x, z) ? 1 : 0),
-      gk_on_runway: (x, z) => (world.isOnRunway(x, z) ? 1 : 0),
-      gk_hit: (x, y, z, r) => { const h = world.hitTest(x, y, z, r); if (!h) return -1; hits.push(h); return hits.length - 1; },
-      gk_span: (x, z) => {
-        const s = world.getObstacleSpan(x, z);
+      gk_ground: (x, z) => cur._world.getGroundHeight(x, z),
+      gk_water: (x, z) => (cur._world.isWater(x, z) ? 1 : 0),
+      gk_on_runway: (x, z) => (cur._world.isOnRunway(x, z) ? 1 : 0),
+      // hit objects of the call in progress; slots are reused (no allocation once the array has grown)
+      gk_hit: (x, y, z, r) => { const h = cur._world.hitTest(x, y, z, r); if (!h) return -1; cur._hits[cur._nHits] = h; return cur._nHits++; },
+      gk_span: (x, z, out) => {
+        const s = cur._world.getObstacleSpan(x, z);
         if (!s) return 0;
-        const m = mem(); m[spanPtr >> 3] = s.bottom; m[(spanPtr >> 3) + 1] = s.top;
+        const m = mem(); m[out >> 3] = s.bottom; m[(out >> 3) + 1] = s.top;
         return 1;
       },
-      gk_obstacle_height: (x, z) => world.getObstacleHeight(x, z),
+      gk_obstacle_height: (x, z) => cur._world.getObstacleHeight(x, z),
     },
   };
   const mod = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
@@ -72,12 +80,15 @@ export async function loadFdmWasm(source) {
 
   class FixedWingWasm {
     constructor(spec, { seed = (Date.now() ^ 0x9e3779b9) >>> 0 } = {}) {
-      this.h = withBytes(JSON.stringify(spec), (p, n) => ex.gk_fw_new(p, n, seed));
+      this.h = withBytes(JSON.stringify(spec), (p, n) => ex.gk_fw_new(p, n, seed >>> 0));
       if (!this.h) throw new Error('gokyuzu-wasm: invalid spec');
-      this._span = ex.gk_fw_span_ptr(this.h);
       this._world = null;
       this._state = null;
-      this.hits = [];              // hitTest objects referenced by FW_STATE.CRASH_HIT / crash events (last call)
+      this._hits = [];
+      this._nHits = 0;
+      /** The object world.hitTest returned for the crash (JS: crashReason's obstacle); kept until reset. */
+      this.crashHit = null;
+      this._rand = new Float64Array(5);
     }
     /** Float64Array view of the state block (cached; re-created only after the WASM memory grew). */
     get state() {
@@ -87,8 +98,9 @@ export async function loadFdmWasm(source) {
       }
       return this._state;
     }
-    /** Bind the world (capabilities and runways are read now; call again when the world object changes). */
+    /** Bind the world (capabilities and runways are read now; step(dt, input, world) rebinds when the object changes). */
     setWorld(w) {
+      this._check();
       this._world = w || null;
       let caps = 0;
       if (w) {
@@ -102,38 +114,95 @@ export async function loadFdmWasm(source) {
       }
       withBytes(w && w.runways ? JSON.stringify(w.runways) : '', (p, n) => ex.gk_fw_set_world(this.h, w ? 1 : 0, caps, p, n));
     }
-    _enter() { world = this._world; spanPtr = this._span; hits = this.hits; hits.length = 0; }
-    reset(start, o = {}) {
-      this._enter();
-      const n = (v) => (v === undefined || v === null ? NaN : +v);
-      const b = (v) => (typeof v === 'boolean' ? +v : NaN);
-      ex.gk_fw_reset(this.h, start.x ?? 0, start.z ?? 0, n(start.heading), n(start.altitude), n(start.speed),
-        n(o.mass), n(o.fuel), n(o.flapIndex), b(o.gearDown), n(o.throttle), n(o.verticalSpeed), b(o.approach), n(o.bank), b(o.parkingBrake));
+    _check() { if (!this.h) throw new Error('gokyuzu-wasm: model disposed'); }
+    /** Enter a call: one model call at a time (a world callback must not call into a model again). */
+    _enter(world) {
+      this._check();
+      if (cur) throw new Error('gokyuzu-wasm: re-entrant call (a world callback called a model)');
+      if (world !== undefined && world !== this._world) this.setWorld(world);
+      cur = this; this._nHits = 0;
     }
-    step(dt, i) {
-      this._enter();
-      ex.gk_fw_step(this.h, dt, i.pitch ?? 0, i.roll ?? 0, i.yaw ?? 0, i.throttle ?? 0, i.brake ?? 0);
+    _leave() {
+      cur = null;
+      const s = this.state;
+      if (this.crashHit === null && !Number.isNaN(s[FW_STATE.CRASH_HIT])) this.crashHit = this._hits[s[FW_STATE.CRASH_HIT]] ?? null;
+      this._hits.fill(null, 0, this._nHits);
     }
+    reset(start, o, world) {
+      o = o || {};
+      this._enter(world);
+      try {
+        this.crashHit = null;
+        ex.gk_fw_reset(this.h, optNum(start.x), optNum(start.z), optNum(start.heading), optNum(start.altitude), optNum(start.speed),
+          optNum(o.mass), optNum(o.fuel), optNum(o.flapIndex), optBool(o.gearDown), optNum(o.throttle), optNum(o.verticalSpeed),
+          optBool(o.approach), optNum(o.bank), optBool(o.parkingBrake));
+      } finally { this._leave(); }
+    }
+    step(dt, i, world) {
+      i = i || {};
+      this._enter(world);
+      try { ex.gk_fw_step(this.h, dt, i.pitch ?? 0, i.roll ?? 0, i.yaw ?? 0, i.throttle ?? 0, i.brake ?? 0); } finally { this._leave(); }
+    }
+    /** Model.command(action): true / false / undefined like the JS. */
     command(action) {
-      this._enter();
       const k = FW_ACTIONS.indexOf(action);
-      return k < 0 ? undefined : ex.gk_fw_command(this.h, k);
-    }
-    inject(kind, o = {}) {
+      if (k < 0) return undefined;
       this._enter();
+      let r;
+      try { r = ex.gk_fw_command(this.h, k); } finally { this._leave(); }
+      return r === 1 ? true : r === 0 ? false : undefined;
+    }
+    /** failures.inject(kind, opts) → boolean. */
+    inject(kind, o) {
+      o = o || {};
       const k = FAIL_KINDS.indexOf(kind);
       if (k < 0) return false;
       const num = (v) => (typeof v === 'number' ? v : NaN);
-      const bool = (v) => (typeof v === 'boolean' ? +v : NaN);
-      const cause = o.cause ? CAUSES[o.cause] ?? 5 : 0;
-      return withBytes(o.systems ? String(o.systems) : '', (sp, sn) => withBytes(o.which || '', (wp, wn) => withBytes(o.mode || '', (mp, mn) =>
-        ex.gk_fw_inject(this.h, k, num(o.index), bool(o.restartable), cause, num(o.delay), bool(o.alternate), o.random ? 1 : 0, sp, sn, wp, wn, mp, mn) === 1)));
+      const cause = o.cause ? CAUSES.get(o.cause) ?? 5 : 0;
+      this._enter();
+      try {
+        return withBytes(o.systems ? String(o.systems) : '', (sp, sn) => withBytes(o.which || '', (wp, wn) => withBytes(o.mode || '', (mp, mn) =>
+          ex.gk_fw_inject(this.h, k, num(o.index), optBool(o.restartable), cause, num(o.delay), optBool(o.alternate), o.random ? 1 : 0, sp, sn, wp, wn, mp, mn) === 1)));
+      } finally { this._leave(); }
     }
-    clear(kind) { this._enter(); const k = FAIL_KINDS.indexOf(kind); ex.gk_fw_clear(this.h, k < 0 ? 255 : k); }
-    /** Events of the last call: number of records; `eventAt(i)` → Float64Array [type, code, a0..a5] (view, no copy). */
-    get eventCount() { return ex.gk_fw_events_len(this.h); }
+    /** failures.clear(kind): undefined / null = all, an unknown kind = nothing (like the JS). */
+    clear(kind) {
+      let k = 255;
+      if (kind !== undefined && kind !== null) { k = FAIL_KINDS.indexOf(kind); if (k < 0) return; }
+      this._enter();
+      try { ex.gk_fw_clear(this.h, k); } finally { this._leave(); }
+    }
+    /** failures.has(kind). */
+    has(kind) { this._check(); const k = FAIL_KINDS.indexOf(kind); return k >= 0 && (ex.gk_fw_failures_active(this.h) & (1 << k)) !== 0; }
+    /** Bit mask of the active failures (bit k = FAIL_KINDS[k]). */
+    get activeMask() { this._check(); return ex.gk_fw_failures_active(this.h); }
+    /** failures.random: { mode, suspended, source, count, elapsed } (allocates: not for per-frame use). */
+    get random() {
+      this._check();
+      const p = ex.gk_alloc(40);
+      try { ex.gk_fw_random_get(this.h, p); this._rand.set(mem().subarray(p >> 3, (p >> 3) + 5)); } finally { ex.gk_free(p, 40); }
+      const r = this._rand;
+      return { mode: RANDOM_MODES[r[0]], suspended: r[1] === 1, source: r[2] === 1 ? 'manual' : 'auto', count: r[3], elapsed: r[4] };
+    }
+    /** failures.random writes: { mode?, suspended?, source? } (absent = unchanged). */
+    setRandom({ mode, suspended, source } = {}) {
+      this._check();
+      ex.gk_fw_random_set(this.h, mode === undefined ? -1 : RANDOM_MODES.indexOf(mode), suspended === undefined ? -1 : suspended ? 1 : 0,
+        source === undefined ? -1 : source === 'manual' ? 1 : 0);
+    }
+    /** failures.random.seed(n). */
+    seedRandom(n) { this._check(); ex.gk_fw_random_seed(this.h, n >>> 0); }
+    /** The game host's failure settings (failures.js _readHost); null = no game host. */
+    setRandomHost(host) {
+      this._check();
+      if (!host) ex.gk_fw_random_host(this.h, 0, 0, 0);
+      else ex.gk_fw_random_host(this.h, 1, Math.max(0, RANDOM_MODES.indexOf(host.mode)), host.hold ? 1 : 0);
+    }
+    /** Events of the last call: count, dropped (buffer overflow), `eventAt(i)` → Float64Array [type, code, a0..a5] view. */
+    get eventCount() { this._check(); return ex.gk_fw_events_len(this.h); }
+    get eventsDropped() { this._check(); return ex.gk_fw_events_dropped(this.h); }
     eventAt(i) { const p = (ex.gk_fw_events_ptr(this.h) >> 3) + i * 8; return mem().subarray(p, p + 8); }
-    dispose() { if (this.h) { ex.gk_fw_free(this.h); this.h = 0; } }
+    dispose() { if (this.h) { ex.gk_fw_free(this.h); this.h = 0; this._state = null; } }
   }
 
   return { exports: ex, createFixedWing: (spec, opts) => new FixedWingWasm(spec, opts) };
