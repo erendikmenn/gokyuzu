@@ -1,7 +1,7 @@
 // Loader + thin adapter for the Rust FDM core (rust/gokyuzu-wasm, raw extern "C" exports; see docs/arch/rust-core.md).
 //
 //   const fdm = await loadFdmWasm(wasmBytes);            // ArrayBuffer / Uint8Array / WebAssembly.Module
-//   const fw = fdm.createFixedWing(spec, { seed });      // spec = the aircraft JSON object
+//   const fw = fdm.createFixedWing(spec, { seed });      // spec = the aircraft JSON object (createHelicopter: UH-60)
 //   fw.setWorld(world);                                  // the same world object the JS model gets (or null)
 //   fw.reset(start, opts); fw.step(dt, input);           // like FixedWingModel.reset / step
 //   fw.state[FW_STATE.IAS]                               // Float64Array view of the state block
@@ -25,8 +25,26 @@ export const FW_STATE = Object.freeze({
 });
 /** FW_STATE.FLAGS bits. */
 export const FW_FLAG = Object.freeze({ ON_GROUND: 1, STALLED: 2, CRASHED: 4, GEAR_HANDLE_DOWN: 8, PARKING_BRAKE: 16, AP_ON: 32, ATHR: 64, LNAV: 128 });
+/** Helicopter state block slots (lib.rs `he_slot`). */
+export const HE_STATE = Object.freeze({
+  POS: 0, QUAT: 3, VEL: 7, OMEGA: 10, AIRSPEED: 13, IAS: 14, MACH: 15, ALTITUDE: 16, AGL: 17, HEADING: 18, PITCH: 19,
+  ROLL: 20, VS: 21, G: 22, AOA: 23, SIDESLIP: 24, THROTTLE: 25, FLAGS: 26, CRASH_REASON: 27, CRASH_CAUSE: 28,
+  CRASH_HIT: 29, AILERON: 30, ELEVATOR: 31, RUDDER: 32, BRAKES: 33, FUEL: 34, MASS: 35, WARNINGS: 36,
+  AP_ALTITUDE: 37, AP_HEADING: 38, AP_SPEED: 39, AP_MODE: 40, ROTOR_RPM: 41, COLLECTIVE: 42, TORQUE: 43,
+  STABILATOR: 44, VIBRATION: 45, THRUST: 46, POWER: 47, DOORS: 48, PENDING_THROTTLE: 49, LEVER_OUT: 50, ENG: 51, LEN: 61,
+});
+/** HE_STATE.FLAGS bits. */
+export const HE_FLAG = Object.freeze({ ON_GROUND: 1, STALLED: 2, CRASHED: 4, AP_ON: 8, AP_RADAR: 16, LNAV: 32, AFCS: 64, STABILATOR_AUTO: 128 });
 /** Event type codes (gokyuzu-fdm events.rs `Ev`), index = code. */
-export const EVENT_TYPES = [null, 'warning', 'gear', 'flaps', 'reverser', 'autopilot', 'afterburner', 'stall', 'touchdown', 'takeoff', 'ditch', 'crash', 'failure', 'nav'];
+export const EVENT_TYPES = [null, 'warning', 'gear', 'flaps', 'reverser', 'autopilot', 'afterburner', 'stall', 'touchdown', 'takeoff', 'ditch', 'crash', 'failure', 'nav', 'afcs'];
+/** Warning names (events.rs `WARN_NAMES`), index = Warn code: warning events' code, bits of FW_STATE / HE_STATE.WARNINGS. */
+export const WARN_NAMES = ['stall', 'overspeed', 'gear', 'bank', 'sinkRate', 'pullUp', 'engineFail', 'engineFire', 'hydraulic', 'gearUnsafe',
+  'lowEnergy', 'alphaFloor', 'togaLock', 'lowSpeed',
+  'gearLocked', 'gearAltDown', 'reverserInhibit', 'apUnavailable', 'tailStrike', 'apu', 'rat', 'epu', 'fireHandle',
+  'restartUnavailable', 'restartEnvelope', 'relight', 'apuEnvelope', 'noEmergency', 'tailRotor',
+  'lowRotor', 'highRotor', 'overtorque', 'vrs', 'lowFuel', 'engine'];
+/** helicopter.rs `HAction` order (gk_he_command). */
+export const HE_ACTIONS = ['nav', 'autopilot', 'lights', 'canopy', 'sas', 'afcs', 'stabilator', 'emergency', 'fireHandle'];
 /** fixedwing.rs `Action` order. */
 export const FW_ACTIONS = ['emergency', 'fireHandle', 'engineRestart', 'apuStart', 'gearAlternate', 'gear', 'flapsDown', 'flapsUp',
   'speedbrake', 'reverser', 'canopy', 'lights', 'autopilot', 'nav'];
@@ -78,9 +96,18 @@ export async function loadFdmWasm(source) {
     try { return fn(p, b.length); } finally { ex.gk_free(p, b.length); }
   }
 
-  class FixedWingWasm {
-    constructor(spec, { seed = (Date.now() ^ 0x9e3779b9) >>> 0 } = {}) {
-      this.h = withBytes(JSON.stringify(spec), (p, n) => ex.gk_fw_new(p, n, seed >>> 0));
+  /** Exports of one model kind: `gk_<prefix>_<name>` → f.name. */
+  const table = (prefix) => {
+    const f = {};
+    for (const k of Object.keys(ex)) if (k.startsWith(`gk_${prefix}_`)) f[k.slice(prefix.length + 4)] = ex[k];
+    return f;
+  };
+  const FW = table('fw'), HE = table('he');
+
+  class WasmModel {
+    constructor(f, S, actions, spec, { seed = (Date.now() ^ 0x9e3779b9) >>> 0 } = {}) {
+      this._f = f; this._S = S; this._actions = actions;
+      this.h = withBytes(JSON.stringify(spec), (p, n) => f.new(p, n, seed >>> 0));
       if (!this.h) throw new Error('gokyuzu-wasm: invalid spec');
       this._world = null;
       this._state = null;
@@ -93,8 +120,8 @@ export async function loadFdmWasm(source) {
     /** Float64Array view of the state block (cached; re-created only after the WASM memory grew). */
     get state() {
       if (!this._state || this._state.buffer !== ex.memory.buffer) {
-        const p = ex.gk_fw_state_ptr(this.h) >> 3;
-        this._state = mem().subarray(p, p + FW_STATE.LEN);
+        const p = this._f.state_ptr(this.h) >> 3;
+        this._state = mem().subarray(p, p + this._S.LEN);
       }
       return this._state;
     }
@@ -112,7 +139,7 @@ export async function loadFdmWasm(source) {
         if (w.getObstacleHeight) caps |= CAP.obstacleHeight;
         if (w.runways) caps |= CAP.runways;
       }
-      withBytes(w && w.runways ? JSON.stringify(w.runways) : '', (p, n) => ex.gk_fw_set_world(this.h, w ? 1 : 0, caps, p, n));
+      withBytes(w && w.runways ? JSON.stringify(w.runways) : '', (p, n) => this._f.set_world(this.h, w ? 1 : 0, caps, p, n));
     }
     _check() { if (!this.h) throw new Error('gokyuzu-wasm: model disposed'); }
     /** Enter a call: one model call at a time (a world callback must not call into a model again). */
@@ -125,15 +152,15 @@ export async function loadFdmWasm(source) {
     _leave() {
       cur = null;
       const s = this.state;
-      if (this.crashHit === null && !Number.isNaN(s[FW_STATE.CRASH_HIT])) this.crashHit = this._hits[s[FW_STATE.CRASH_HIT]] ?? null;
+      if (this.crashHit === null && !Number.isNaN(s[this._S.CRASH_HIT])) this.crashHit = this._hits[s[this._S.CRASH_HIT]] ?? null;
       this._hits.fill(null, 0, this._nHits);
     }
-    reset(start, o, world) {
+    _resetFw(start, o, world) {
       o = o || {};
       this._enter(world);
       try {
         this.crashHit = null;
-        ex.gk_fw_reset(this.h, optNum(start.x), optNum(start.z), optNum(start.heading), optNum(start.altitude), optNum(start.speed),
+        this._f.reset(this.h, optNum(start.x), optNum(start.z), optNum(start.heading), optNum(start.altitude), optNum(start.speed),
           optNum(o.mass), optNum(o.fuel), optNum(o.flapIndex), optBool(o.gearDown), optNum(o.throttle), optNum(o.verticalSpeed),
           optBool(o.approach), optNum(o.bank), optBool(o.parkingBrake));
       } finally { this._leave(); }
@@ -141,15 +168,18 @@ export async function loadFdmWasm(source) {
     step(dt, i, world) {
       i = i || {};
       this._enter(world);
-      try { ex.gk_fw_step(this.h, dt, i.pitch ?? 0, i.roll ?? 0, i.yaw ?? 0, i.throttle ?? 0, i.brake ?? 0); } finally { this._leave(); }
+      let lever;
+      try { lever = this._f.step(this.h, dt, i.pitch ?? 0, i.roll ?? 0, i.yaw ?? 0, i.throttle ?? 0, i.brake ?? 0); } finally { this._leave(); }
+      // helicopter: the model writes the lever back into the input (helicopter.js `inp.throttle = v`)
+      if (lever !== undefined && lever !== (i.throttle ?? 0)) i.throttle = lever;
     }
     /** Model.command(action): true / false / undefined like the JS. */
     command(action) {
-      const k = FW_ACTIONS.indexOf(action);
-      if (k < 0) return undefined;
+      const k = this._actions.indexOf(action);
+      if (k < 0 && this._actions === FW_ACTIONS) return undefined;   // (the helicopter's default branch handles unknown actions)
       this._enter();
       let r;
-      try { r = ex.gk_fw_command(this.h, k); } finally { this._leave(); }
+      try { r = this._f.command(this.h, k < 0 ? 255 : k); } finally { this._leave(); }
       return r === 1 ? true : r === 0 ? false : undefined;
     }
     /** failures.inject(kind, opts) → boolean. */
@@ -162,7 +192,7 @@ export async function loadFdmWasm(source) {
       this._enter();
       try {
         return withBytes(o.systems ? String(o.systems) : '', (sp, sn) => withBytes(o.which || '', (wp, wn) => withBytes(o.mode || '', (mp, mn) =>
-          ex.gk_fw_inject(this.h, k, num(o.index), optBool(o.restartable), cause, num(o.delay), optBool(o.alternate), o.random ? 1 : 0, sp, sn, wp, wn, mp, mn) === 1)));
+          this._f.inject(this.h, k, num(o.index), optBool(o.restartable), cause, num(o.delay), optBool(o.alternate), o.random ? 1 : 0, sp, sn, wp, wn, mp, mn) === 1)));
       } finally { this._leave(); }
     }
     /** failures.clear(kind): undefined / null = all, an unknown kind = nothing (like the JS). */
@@ -170,40 +200,63 @@ export async function loadFdmWasm(source) {
       let k = 255;
       if (kind !== undefined && kind !== null) { k = FAIL_KINDS.indexOf(kind); if (k < 0) return; }
       this._enter();
-      try { ex.gk_fw_clear(this.h, k); } finally { this._leave(); }
+      try { this._f.clear(this.h, k); } finally { this._leave(); }
     }
     /** failures.has(kind). */
-    has(kind) { this._check(); const k = FAIL_KINDS.indexOf(kind); return k >= 0 && (ex.gk_fw_failures_active(this.h) & (1 << k)) !== 0; }
+    has(kind) { this._check(); const k = FAIL_KINDS.indexOf(kind); return k >= 0 && (this._f.failures_active(this.h) & (1 << k)) !== 0; }
     /** Bit mask of the active failures (bit k = FAIL_KINDS[k]). */
-    get activeMask() { this._check(); return ex.gk_fw_failures_active(this.h); }
+    get activeMask() { this._check(); return this._f.failures_active(this.h); }
     /** failures.random: { mode, suspended, source, count, elapsed } (allocates: not for per-frame use). */
     get random() {
       this._check();
       const p = ex.gk_alloc(40);
-      try { ex.gk_fw_random_get(this.h, p); this._rand.set(mem().subarray(p >> 3, (p >> 3) + 5)); } finally { ex.gk_free(p, 40); }
+      try { this._f.random_get(this.h, p); this._rand.set(mem().subarray(p >> 3, (p >> 3) + 5)); } finally { ex.gk_free(p, 40); }
       const r = this._rand;
       return { mode: RANDOM_MODES[r[0]], suspended: r[1] === 1, source: r[2] === 1 ? 'manual' : 'auto', count: r[3], elapsed: r[4] };
     }
     /** failures.random writes: { mode?, suspended?, source? } (absent = unchanged). */
     setRandom({ mode, suspended, source } = {}) {
       this._check();
-      ex.gk_fw_random_set(this.h, mode === undefined ? -1 : RANDOM_MODES.indexOf(mode), suspended === undefined ? -1 : suspended ? 1 : 0,
+      this._f.random_set(this.h, mode === undefined ? -1 : RANDOM_MODES.indexOf(mode), suspended === undefined ? -1 : suspended ? 1 : 0,
         source === undefined ? -1 : source === 'manual' ? 1 : 0);
     }
     /** failures.random.seed(n). */
-    seedRandom(n) { this._check(); ex.gk_fw_random_seed(this.h, n >>> 0); }
+    seedRandom(n) { this._check(); this._f.random_seed(this.h, n >>> 0); }
     /** The game host's failure settings (failures.js _readHost); null = no game host. */
     setRandomHost(host) {
       this._check();
-      if (!host) ex.gk_fw_random_host(this.h, 0, 0, 0);
-      else ex.gk_fw_random_host(this.h, 1, Math.max(0, RANDOM_MODES.indexOf(host.mode)), host.hold ? 1 : 0);
+      if (!host) this._f.random_host(this.h, 0, 0, 0);
+      else this._f.random_host(this.h, 1, Math.max(0, RANDOM_MODES.indexOf(host.mode)), host.hold ? 1 : 0);
     }
     /** Events of the last call: count, dropped (buffer overflow), `eventAt(i)` → Float64Array [type, code, a0..a5] view. */
-    get eventCount() { this._check(); return ex.gk_fw_events_len(this.h); }
-    get eventsDropped() { this._check(); return ex.gk_fw_events_dropped(this.h); }
-    eventAt(i) { const p = (ex.gk_fw_events_ptr(this.h) >> 3) + i * 8; return mem().subarray(p, p + 8); }
-    dispose() { if (this.h) { ex.gk_fw_free(this.h); this.h = 0; this._state = null; } }
+    get eventCount() { this._check(); return this._f.events_len(this.h); }
+    get eventsDropped() { this._check(); return this._f.events_dropped(this.h); }
+    eventAt(i) { const p = (this._f.events_ptr(this.h) >> 3) + i * 8; return mem().subarray(p, p + 8); }
+    dispose() { if (this.h) { this._f.free(this.h); this.h = 0; this._state = null; } }
   }
 
-  return { exports: ex, createFixedWing: (spec, opts) => new FixedWingWasm(spec, opts) };
+  class FixedWingWasm extends WasmModel {
+    constructor(spec, opts) { super(FW, FW_STATE, FW_ACTIONS, spec, opts); }
+    reset(start, o, world) { this._resetFw(start, o, world); }
+  }
+
+  class HelicopterWasm extends WasmModel {
+    constructor(spec, opts) { super(HE, HE_STATE, HE_ACTIONS, spec, opts); }
+    /** reset({ x, z, heading, altitude?, speed }): helicopter.js reads x / z / heading / speed as given. */
+    reset(start, world) {
+      this._enter(world);
+      try {
+        this.crashHit = null;
+        this._f.reset(this.h, start.x, start.z, start.heading, optNum(start.altitude), start.speed);
+      } finally { this._leave(); }
+    }
+    setMass(kg) { this._enter(); try { this._f.set_mass(this.h, kg); } finally { this._leave(); } }
+    clearPendingThrottle() { this._check(); this._f.clear_pending_throttle(this.h); }
+  }
+
+  return {
+    exports: ex,
+    createFixedWing: (spec, opts) => new FixedWingWasm(spec, opts),
+    createHelicopter: (spec, opts) => new HelicopterWasm(spec, opts),
+  };
 }

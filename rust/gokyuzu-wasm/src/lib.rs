@@ -407,3 +407,308 @@ pub unsafe extern "C" fn gk_fw_clear(h: *mut FwHandle, kind: u32) {
     hd.model.failures_clear(KINDS.get(kind as usize).copied());
     hd.publish();
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// helicopter (src/flight/helicopter.js)
+
+use gokyuzu_fdm::helicopter::{HAction, HInput, HStart, HelicopterModel, HWARN};
+
+/// Helicopter state block layout (f64 slots). Keep in sync with HE_STATE in js/fdm-wasm.mjs.
+pub mod he_slot {
+    pub const POS: usize = 0;          // position x, y, z (rendered)
+    pub const QUAT: usize = 3;         // quaternion x, y, z, w (rendered)
+    pub const VEL: usize = 7;
+    pub const OMEGA: usize = 10;
+    pub const AIRSPEED: usize = 13;
+    pub const IAS: usize = 14;
+    pub const MACH: usize = 15;
+    pub const ALTITUDE: usize = 16;
+    pub const AGL: usize = 17;
+    pub const HEADING: usize = 18;
+    pub const PITCH: usize = 19;
+    pub const ROLL: usize = 20;
+    pub const VS: usize = 21;
+    pub const G: usize = 22;
+    pub const AOA: usize = 23;
+    pub const SIDESLIP: usize = 24;
+    pub const THROTTLE: usize = 25;
+    pub const FLAGS: usize = 26;       // bits: 1 onGround, 2 stalled, 4 crashed, 8 ap.on, 16 ap.radar, 32 ap.lnav, 64 afcs.enabled, 128 stabilatorAuto
+    pub const CRASH_REASON: usize = 27; // helicopter.rs HReason
+    pub const CRASH_CAUSE: usize = 28;  // HCause (1 = collective)
+    pub const CRASH_HIT: usize = 29;    // NaN = none
+    pub const AILERON: usize = 30;
+    pub const ELEVATOR: usize = 31;
+    pub const RUDDER: usize = 32;
+    pub const BRAKES: usize = 33;
+    pub const FUEL: usize = 34;
+    pub const MASS: usize = 35;
+    pub const WARNINGS: usize = 36;     // bit = events::Warn code (stall … tailRotor)
+    pub const AP_ALTITUDE: usize = 37;
+    pub const AP_HEADING: usize = 38;
+    pub const AP_SPEED: usize = 39;
+    pub const AP_MODE: usize = 40;      // heli_afcs HMode: 0 none, 1 hover, 2 cruise, 3 nav
+    pub const ROTOR_RPM: usize = 41;
+    pub const COLLECTIVE: usize = 42;
+    pub const TORQUE: usize = 43;
+    pub const STABILATOR: usize = 44;
+    pub const VIBRATION: usize = 45;
+    pub const THRUST: usize = 46;
+    pub const POWER: usize = 47;
+    pub const DOORS: usize = 48;
+    pub const PENDING_THROTTLE: usize = 49; // NaN = null (input.js lever sync request)
+    pub const LEVER_OUT: usize = 50;    // input.throttle after the last step (the model writes the lever back)
+    pub const ENG: usize = 51;          // per engine (2): n1, power, torque, fuelFlow, running
+    pub const LEN: usize = ENG + 10;
+}
+
+pub struct HeHandle {
+    pub model: HelicopterModel,
+    pub world: HostWorld,
+    pub state: [f64; he_slot::LEN],
+    pub events: [f64; EVENT_CAP * 8],
+    pub n_events: usize,
+    pub lever_out: f64,
+}
+
+impl HeHandle {
+    fn publish(&mut self) {
+        use he_slot::*;
+        let f = &self.model;
+        let s = &mut self.state;
+        s[POS] = f.position.x; s[POS + 1] = f.position.y; s[POS + 2] = f.position.z;
+        s[QUAT] = f.quaternion.x; s[QUAT + 1] = f.quaternion.y; s[QUAT + 2] = f.quaternion.z; s[QUAT + 3] = f.quaternion.w;
+        s[VEL] = f.velocity.x; s[VEL + 1] = f.velocity.y; s[VEL + 2] = f.velocity.z;
+        s[OMEGA] = f.omega.x; s[OMEGA + 1] = f.omega.y; s[OMEGA + 2] = f.omega.z;
+        s[AIRSPEED] = f.airspeed; s[IAS] = f.ias; s[MACH] = f.mach; s[ALTITUDE] = f.altitude; s[AGL] = f.agl;
+        s[HEADING] = f.heading; s[PITCH] = f.pitch; s[ROLL] = f.roll; s[VS] = f.vertical_speed; s[G] = f.g_force;
+        s[AOA] = f.aoa; s[SIDESLIP] = f.sideslip; s[THROTTLE] = f.throttle;
+        let ap = &f.autopilot;
+        let bits = [f.on_ground, f.stalled, f.crashed, ap.on, ap.radar, ap.lnav, f.afcs.enabled, f.stabilator_auto];
+        s[FLAGS] = bits.iter().enumerate().fold(0.0, |acc, (i, &b)| if b { acc + (1u32 << i) as f64 } else { acc });
+        s[CRASH_REASON] = f.crash_reason as u8 as f64;
+        s[CRASH_CAUSE] = f.crash_cause as u8 as f64;
+        s[CRASH_HIT] = f.crash_hit.map_or(f64::NAN, |h| h as f64);
+        s[AILERON] = f.aileron; s[ELEVATOR] = f.elevator; s[RUDDER] = f.rudder; s[BRAKES] = f.brakes;
+        s[FUEL] = f.fuel; s[MASS] = f.mass;
+        s[WARNINGS] = (0..HWARN.len()).fold(0.0, |acc, i| if f.warnings[i] { acc + (1u64 << (HWARN[i] as u16)) as f64 } else { acc });
+        s[AP_ALTITUDE] = ap.altitude; s[AP_HEADING] = ap.heading; s[AP_SPEED] = ap.speed; s[AP_MODE] = ap.mode as u8 as f64;
+        s[ROTOR_RPM] = f.rotor_rpm; s[COLLECTIVE] = f.collective; s[TORQUE] = f.torque; s[STABILATOR] = f.stabilator;
+        s[VIBRATION] = f.vibration; s[THRUST] = f.thrust; s[POWER] = f.power; s[DOORS] = f.doors;
+        s[PENDING_THROTTLE] = f.pending_throttle.unwrap_or(f64::NAN);
+        s[LEVER_OUT] = self.lever_out;
+        for (i, e) in f.engines.iter().enumerate() {
+            let o = ENG + 5 * i;
+            s[o] = e.n1; s[o + 1] = e.power; s[o + 2] = e.torque; s[o + 3] = e.fuel_flow; s[o + 4] = e.running as u8 as f64;
+        }
+        let ev = f.events.as_slice();
+        self.n_events = ev.len();
+        for (i, e) in ev.iter().enumerate() {
+            let o = &mut self.events[i * 8..i * 8 + 8];
+            o[0] = e.ev as u8 as f64;
+            o[1] = e.code as f64;
+            o[2..8].copy_from_slice(&e.a);
+        }
+    }
+}
+
+unsafe fn he<'a>(h: *mut HeHandle) -> &'a mut HeHandle { &mut *h }
+
+/// Create a helicopter model (spec JSON UTF-8, random-failure seed). Null when the JSON is invalid.
+/// # Safety
+/// `p`/`n` readable.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_new(p: *const u8, n: usize, seed: u32) -> *mut HeHandle {
+    let spec = match str_arg(p, n).and_then(|s| json::parse(s).ok()) { Some(j) => j, None => return core::ptr::null_mut() };
+    let raw = Box::into_raw(Box::new(HeHandle {
+        model: HelicopterModel::with_seed(spec, &Json::Null, seed),
+        world: HostWorld { caps: WorldCaps::default(), present: false, ends: Vec::new(), span: [0.0; 2] },
+        state: [0.0; he_slot::LEN],
+        events: [0.0; EVENT_CAP * 8],
+        n_events: 0,
+        lever_out: f64::NAN,
+    }));
+    he(raw).publish();
+    raw
+}
+
+/// # Safety
+/// `h` from `gk_he_new`, not used afterwards.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_free(h: *mut HeHandle) { if !h.is_null() { drop(Box::from_raw(h)); } }
+
+/// Same as `gk_fw_set_world`.
+/// # Safety
+/// Valid handle; `p`/`n` readable or null/0.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_set_world(h: *mut HeHandle, present: i32, caps: u32, p: *const u8, n: usize) {
+    let w = &mut he(h).world;
+    w.present = present != 0;
+    w.caps = WorldCaps {
+        ground: caps & CAP_GROUND != 0, water: caps & CAP_WATER != 0, on_runway: caps & CAP_ON_RUNWAY != 0,
+        hit_test: caps & CAP_HIT_TEST != 0, obstacle_span: caps & CAP_OBSTACLE_SPAN != 0,
+        obstacle_height: caps & CAP_OBSTACLE_HEIGHT != 0, runways: caps & CAP_RUNWAYS != 0,
+    };
+    w.ends = match str_arg(p, n).and_then(|s| json::parse(s).ok()) { Some(j) => runway_ends_from_json(&j).0, None => Vec::new() };
+}
+
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_state_ptr(h: *mut HeHandle) -> *const f64 { he(h).state.as_ptr() }
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_events_ptr(h: *mut HeHandle) -> *const f64 { he(h).events.as_ptr() }
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_events_len(h: *mut HeHandle) -> usize { he(h).n_events }
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_events_dropped(h: *mut HeHandle) -> usize { he(h).model.events.dropped }
+
+/// reset({ x, z, heading, altitude?, speed }): x / z / heading / speed are used as given (JS reads them raw);
+/// altitude NaN = absent (on the ground).
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_reset(h: *mut HeHandle, x: f64, z: f64, heading: f64, altitude: f64, speed: f64) {
+    let hd = he(h);
+    hd.model.events.clear();
+    let start = HStart { x, z, heading, altitude: opt(altitude), speed };
+    let present = hd.world.present;
+    let w: Option<&mut dyn World> = if present { Some(&mut hd.world) } else { None };
+    hd.model.reset(&start, w);
+    hd.lever_out = f64::NAN;
+    hd.publish();
+}
+
+/// One frame (120 Hz sub-steps inside). The lever the model writes back (`input.throttle`) is published in LEVER_OUT
+/// and returned.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_step(h: *mut HeHandle, dt: f64, pitch: f64, roll: f64, yaw: f64, throttle: f64, brake: f64) -> f64 {
+    let hd = he(h);
+    hd.model.events.clear();
+    let mut input = HInput { pitch, roll, yaw, throttle, brake };
+    let present = hd.world.present;
+    let w: Option<&mut dyn World> = if present { Some(&mut hd.world) } else { None };
+    hd.model.step(dt, &mut input, w);
+    hd.lever_out = input.throttle;
+    hd.publish();
+    input.throttle
+}
+
+/// command(action) for HE actions ['nav', 'autopilot', 'lights', 'canopy', 'sas', 'afcs', 'stabilator', 'emergency',
+/// 'fireHandle']; other codes = an unknown action. Returns -1 / 0 / 1 (undefined / false / true).
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_command(h: *mut HeHandle, action: u32) -> i32 {
+    const A: [HAction; 9] = [HAction::Nav, HAction::Autopilot, HAction::Lights, HAction::Canopy, HAction::Sas, HAction::Afcs,
+        HAction::Stabilator, HAction::Emergency, HAction::FireHandle];
+    let hd = he(h);
+    hd.model.events.clear();
+    let r = hd.model.command(A.get(action as usize).copied().unwrap_or(HAction::Other)) as i32;
+    hd.publish();
+    r
+}
+
+/// failures.inject (same arguments as `gk_fw_inject`).
+/// # Safety
+/// Valid handle; string args readable or null/0.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_inject(
+    h: *mut HeHandle, kind: u32, index: f64, restartable: f64, cause: u32, delay: f64, alternate: f64, random: i32,
+    systems_p: *const u8, systems_n: usize, which_p: *const u8, which_n: usize, mode_p: *const u8, mode_n: usize,
+) -> i32 {
+    let k: Kind = match KINDS.get(kind as usize) { Some(&k) => k, None => return 0 };
+    const C: [FailCause; 6] = [FailCause::None, FailCause::Failure, FailCause::Flameout, FailCause::Fire, FailCause::Shutdown, FailCause::Other];
+    let input = FailInput {
+        index: opt(index).filter(|x| x.fract() == 0.0 && x.is_finite()),
+        restartable: opt_b(restartable),
+        cause: match C.get(cause as usize) { Some(FailCause::None) | None => None, Some(&c) => Some(c) },
+        delay: opt(delay),
+        systems: str_arg(systems_p, systems_n),
+        which: str_arg(which_p, which_n),
+        alternate: opt_b(alternate),
+        mode: str_arg(mode_p, mode_n),
+        random: random != 0,
+    };
+    let hd = he(h);
+    hd.model.events.clear();
+    let r = hd.model.failures_inject(k, &input) as i32;
+    hd.publish();
+    r
+}
+
+/// failures.clear(kind) (kind ≥ 6 → all).
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_clear(h: *mut HeHandle, kind: u32) {
+    let hd = he(h);
+    hd.model.events.clear();
+    hd.model.failures_clear(KINDS.get(kind as usize).copied());
+    hd.publish();
+}
+
+/// setMass(kg).
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_set_mass(h: *mut HeHandle, kg: f64) {
+    let hd = he(h);
+    hd.model.events.clear();
+    hd.model.set_mass(kg);
+    hd.publish();
+}
+
+/// `pendingThrottle = null` (input.js adopted the lever sync request).
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_clear_pending_throttle(h: *mut HeHandle) { let hd = he(h); hd.model.pending_throttle = None; hd.publish(); }
+
+/// Active failures bit mask (bit k = Kind k).
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_failures_active(h: *mut HeHandle) -> u32 {
+    let fm = &he(h).model.failures;
+    (0..6).fold(0, |m, k| if fm.active[k].is_some() { m | (1 << k) } else { m })
+}
+
+/// `failures.random` of a helicopter: same as `gk_fw_random_get` / `_set` / `_seed` / `_host`.
+/// # Safety
+/// Valid handle; `out` writable for 5 f64.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_random_get(h: *mut HeHandle, out: *mut f64) {
+    let r = &he(h).model.failures.random;
+    let v = [r.mode as u8 as f64, r.suspended as u8 as f64, r.source as u8 as f64, r.count as f64, r.elapsed];
+    core::ptr::copy_nonoverlapping(v.as_ptr(), out, 5);
+}
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_random_set(h: *mut HeHandle, mode: i32, suspended: i32, source: i32) {
+    use gokyuzu_fdm::failures::{Mode, Source};
+    let r = &mut he(h).model.failures.random;
+    match mode { 0 => r.mode = Mode::Off, 1 => r.mode = Mode::Rare, 2 => r.mode = Mode::Realistic, _ => {} }
+    if suspended >= 0 { r.suspended = suspended != 0; }
+    match source { 0 => r.source = Source::Auto, 1 => r.source = Source::Manual, _ => {} }
+}
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_random_seed(h: *mut HeHandle, seed: u32) { he(h).model.failures.random.seed(seed); }
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_random_host(h: *mut HeHandle, present: i32, mode: i32, hold: i32) {
+    use gokyuzu_fdm::failures::Mode;
+    let m = match mode { 1 => Mode::Rare, 2 => Mode::Realistic, _ => Mode::Off };
+    he(h).model.failures.random.host = if present != 0 { Some((m, hold != 0)) } else { None };
+}

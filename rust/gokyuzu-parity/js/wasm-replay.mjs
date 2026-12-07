@@ -3,8 +3,9 @@
 //   node rust/gokyuzu-parity/js/wasm-replay.mjs <gokyuzu_wasm.wasm> <recording.json ...> [--reps N]
 // The WASM must be built with --features host-math (it then uses this Node's Math.*: bit-exact expected).
 import { readFileSync } from 'node:fs';
-import { loadFdmWasm, FW_STATE as S, FW_FLAG, EVENT_TYPES } from '../../gokyuzu-wasm/js/fdm-wasm.mjs';
+import { loadFdmWasm, FW_STATE as S, FW_FLAG, HE_STATE as HS, HE_FLAG, EVENT_TYPES } from '../../gokyuzu-wasm/js/fdm-wasm.mjs';
 import { createFixedWingModel } from '../../../src/flight/fixedwing.js';
+import { createHelicopterModel } from '../../../src/flight/helicopter.js';
 
 const args = process.argv.slice(2);
 const ri = args.indexOf('--reps');
@@ -39,26 +40,51 @@ const MAP = {
   'eng0.n1': (s) => s[S.ENG], 'eng0.thrust': (s) => s[S.ENG + 1],
 };
 
+const hflag = (st, b) => ((st[HS.FLAGS] & b) ? 1 : 0);
+const MAP_HE = {
+  'position.x': (s) => s[HS.POS], 'position.y': (s) => s[HS.POS + 1], 'position.z': (s) => s[HS.POS + 2], 'quaternion.w': (s) => s[HS.QUAT + 3],
+  'vel.x': (s) => s[HS.VEL], 'vel.y': (s) => s[HS.VEL + 1], 'vel.z': (s) => s[HS.VEL + 2],
+  'omega.x': (s) => s[HS.OMEGA], 'omega.y': (s) => s[HS.OMEGA + 1], 'omega.z': (s) => s[HS.OMEGA + 2],
+  airspeed: (s) => s[HS.AIRSPEED], ias: (s) => s[HS.IAS], mach: (s) => s[HS.MACH], aoa: (s) => s[HS.AOA], sideslip: (s) => s[HS.SIDESLIP],
+  agl: (s) => s[HS.AGL], heading: (s) => s[HS.HEADING], pitch: (s) => s[HS.PITCH], roll: (s) => s[HS.ROLL],
+  verticalSpeed: (s) => s[HS.VS], gForce: (s) => s[HS.G], rotorRPM: (s) => s[HS.ROTOR_RPM], vibration: (s) => s[HS.VIBRATION],
+  stabilator: (s) => s[HS.STABILATOR], throttle: (s) => s[HS.THROTTLE], brakes: (s) => s[HS.BRAKES], torque: (s) => s[HS.TORQUE],
+  power: (s) => s[HS.POWER], fuel: (s) => s[HS.FUEL], mass: (s) => s[HS.MASS], doors: (s) => s[HS.DOORS],
+  crashed: (s) => hflag(s, HE_FLAG.CRASHED), onGround: (s) => hflag(s, HE_FLAG.ON_GROUND), stalled: (s) => hflag(s, HE_FLAG.STALLED),
+  'ap.on': (s) => hflag(s, HE_FLAG.AP_ON), 'ap.altitude': (s) => s[HS.AP_ALTITUDE], 'ap.speed': (s) => s[HS.AP_SPEED], 'ap.heading': (s) => s[HS.AP_HEADING],
+  'eng0.n1': (s) => s[HS.ENG], 'eng1.n1': (s) => s[HS.ENG + 5], 'eng0.fuelFlow': (s) => s[HS.ENG + 3], 'eng1.torque': (s) => s[HS.ENG + 7],
+};
+
 const fdm = await loadFdmWasm(readFileSync(wasmPath));
+const same = (a, b) => Object.is(a, b) || (Number.isNaN(a) && Number.isNaN(b));
 let bad = 0;
 for (const file of args) {
   const rec = JSON.parse(readFileSync(file, 'utf8'));
-  const world = mkWorld(rec.runways);
-  const cols = rec.fields.map((n, k) => [n, k, MAP[n]]).filter((c) => c[2]);
+  const heli = rec.aircraft === 'uh60';
+  const world = heli ? { getGroundHeight: () => 4, isWater: () => false, isOnRunway: (x, z) => Math.abs(x) < 30 && z < 50 && z > -4050,
+    getObstacleHeight: () => -Infinity, hitTest: () => null } : mkWorld(rec.runways);
+  const cols = rec.fields.map((n, k) => [n, k, (heli ? MAP_HE : MAP)[n]]).filter((c) => c[2]);
+  const create = () => (heli ? fdm.createHelicopter(rec.spec) : fdm.createFixedWing(rec.spec));
+  const doReset = (m, o) => (heli ? m.reset(o.start) : m.reset(o.start, o.opts));
   const ops = rec.ops.map((o) => (o.op === 'step' ? { ...o, dt: num(o.dt), inp: { pitch: num(o.i[0]), roll: num(o.i[1]), yaw: num(o.i[2]), throttle: num(o.i[3]), brake: num(o.i[4]) } } : o));
   // ---- parity
-  const fw = fdm.createFixedWing(rec.spec);
+  const fw = create();
   fw.setWorld(world);
   let mism = null, evMism = null, maxPos = 0;
   ops.forEach((o, oi) => {
-    if (o.op === 'reset') fw.reset(o.start, o.opts);
+    if (o.op === 'reset') doReset(fw, o);
     else if (o.op === 'cmd') fw.command(o.a);
     else if (o.op === 'inject') fw.inject(o.kind, o.opts);
-    else fw.step(o.dt, o.inp);
+    else if (o.op === 'clear') fw.clear(o.kind ?? undefined);
+    else {
+      const inp = { ...o.inp };
+      fw.step(o.dt, inp);
+      if (heli && !mism && !same(num(o.o), inp.throttle)) mism = `op ${oi} lever: js ${num(o.o)} wasm ${inp.throttle}`;
+    }
     const st = fw.state;
     for (const [n, k, g] of cols) {
       const js = num(o.s[k]), rs = g(st);
-      if (!Object.is(js, rs) && !(Number.isNaN(js) && Number.isNaN(rs))) {
+      if (!same(js, rs)) {
         if (!mism) mism = `op ${oi} ${n}: js ${js} wasm ${rs}`;
         if (n.startsWith('position.')) maxPos = Math.max(maxPos, Math.abs(js - rs));
       }
@@ -75,20 +101,25 @@ for (const file of args) {
       const m = mk();
       let t = 0; frames = 0;
       for (const o of ops) {
-        if (o.op === 'reset') m.reset(o.start, o.opts);
+        if (o.op === 'reset') m.reset(o);
         else if (o.op === 'cmd') m.command(o.a);
         else if (o.op === 'inject') m.inject(o.kind, o.opts);
-        else { const t0 = process.hrtime.bigint(); m.step(o.dt, o.inp); t += Number(process.hrtime.bigint() - t0); frames++; }
+        else if (o.op === 'clear') m.clear(o.kind ?? undefined);
+        else { const inp = { ...o.inp }; const t0 = process.hrtime.bigint(); m.step(o.dt, inp); t += Number(process.hrtime.bigint() - t0); frames++; }
       }
       m.dispose?.();
       best = Math.min(best, t);
     }
     return best / frames / 1000;
   };
-  const tw = time(() => { const m = fdm.createFixedWing(rec.spec); m.setWorld(world); return m; });
+  const tw = time(() => {
+    const m = create(); m.setWorld(world);
+    return { reset: (o) => doReset(m, o), command: (a) => m.command(a), inject: (k, o) => m.inject(k, o), clear: (k) => m.clear(k), step: (dt, i) => m.step(dt, i), dispose: () => m.dispose() };
+  });
   const tj = time(() => {
-    const f = createFixedWingModel(rec.spec);
-    return { reset: (s, o) => f.reset(s, world, o), command: (a) => f.command(a), inject: (k, o) => f.failures.inject(k, o), step: (dt, i) => f.step(dt, i, world) };
+    const f = heli ? createHelicopterModel(rec.spec) : createFixedWingModel(rec.spec);
+    return { reset: (o) => (heli ? f.reset(o.start, world) : f.reset(o.start, world, o.opts)), command: (a) => f.command(a),
+      inject: (k, o) => f.failures.inject(k, o), clear: (k) => f.failures.clear(k), step: (dt, i) => f.step(dt, i, world) };
   });
   const ok = !mism && !evMism;
   if (!ok) bad++;
