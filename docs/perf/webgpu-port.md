@@ -152,7 +152,9 @@ original stops drawing (instance flags), the replacement is its child and reads 
 
 ## Status
 
-Work in progress; the sections below are filled per commit.
+Every module of Ada and SF / İstanbul is ported (no flat-fallback console line on any of 5 aircraft × 2 maps ×
+3 renderers; 29 of 30 combinations without any console output, one transient ANGLE warning burst, see "Console").
+Phase 4b state at e888dbf; final measurements and the answers to the open questions below.
 
 ### Ada (pilot): every material ported
 
@@ -229,92 +231,197 @@ the shadow material from the source material), the same as WebGL, where the dept
 Instanced ropes are widened in post-instance space on the node path (pre-instance in the GLSL): not pixel-identical.
 `material.clone()` of an `lm-rope` / `lm-far` material would copy `userData.uniforms` by value (frozen uniform).
 
-SF / İstanbul refshots after the ports (c4a0cb9..165ff41), `gpu.html` (WebGPU) and `gpu.html?renderer=webgl2n`
-against the default WebGL reference `.cache/perf-ref-0187` (SSIM / worst-tile SSIM; the default gate's noise floor is
-≥ 0.995). Default WebGL path re-checked after the series: PASS (free-ggb 0.9951, sfo-ground 0.9984). Captures:
-`.cache/perf-4c/ssim-{wg,wl}`; console clean (no `__errors` in any capture).
+SF / İstanbul refshots, final (e888dbf, GO window 2), `gpu.html` (WebGPU) and `gpu.html?renderer=webgl2n` against
+the default WebGL reference `.cache/perf-ref-0187` (SSIM / worst-tile SSIM; the default gate's noise floor is
+≥ 0.995). "before" = the first full capture after the SF ports (c4a0cb9..165ff41, WebGPU). Default WebGL path in the
+same window: 32/33 PASS, the one FAIL (desktop-free-sfo 0.9975 / 0.940) PASS on recapture (0.9984 / 0.964, its noise
+floor): 33/33. GPU busy before the captures: default 0 %, WebGPU 29 %, webgl2n 0 %. Captures: `.cache/perf-4e/ref-*`
+(heatmaps `ref-*-heat`); every shot settled, no console errors (`__errors`) in any capture.
 
-| shot | webgpu | webgl2n |
-|---|---|---|
-| desktop-aircraft-close | 0.9879 / 0.800 | 0.9902 / 0.800 |
-| desktop-cockpit | 0.9861 / 0.925 | 0.9884 / 0.930 |
-| desktop-free-downtown | 0.9748 / 0.679 | 0.9839 / 0.712 |
-| desktop-free-ggb | 0.9880 / 0.826 | 0.9914 / 0.827 |
-| desktop-free-sfo | 0.9866 / 0.813 | 0.9904 / 0.874 |
-| desktop-ist-bogaz | 0.9894 / 0.906 | 0.9939 / 0.964 |
-| desktop-ist-free-15temmuz | 0.9937 / 0.938 | 0.9969 / 0.952 |
-| desktop-ist-free-ltfm | 0.9613 / 0.728 | 0.9802 / 0.845 |
-| desktop-ist-free-sultanahmet | 0.9869 / 0.914 | 0.9942 / 0.978 |
-| desktop-ist-ltfm-ground | 0.8490 / 0.196 | 0.8536 / 0.196 |
-| desktop-sfo-ground | 0.9872 / 0.859 | 0.9911 / 0.865 |
-| phone-aircraft-close | 0.9898 / 0.864 | 0.9898 / 0.864 |
-| phone-cockpit | 0.9916 / 0.965 | 0.9920 / 0.965 |
-| phone-free-downtown | 0.9910 / 0.872 | 0.9896 / 0.874 |
-| phone-free-ggb | 0.9898 / 0.903 | 0.9898 / 0.903 |
-| phone-free-sfo | 0.9752 / 0.832 | 0.9959 / 0.983 |
-| phone-ist-bogaz | 0.9706 / 0.548 | 0.8885 / 0.251 |
-| phone-ist-free-15temmuz | 0.9496 / 0.733 | 0.9292 / 0.565 |
-| phone-ist-free-ltfm | 0.9981 / 0.992 | 0.9982 / 0.992 |
-| phone-ist-free-sultanahmet | 0.9862 / 0.905 | 0.9864 / 0.936 |
-| phone-ist-ltfm-ground | 0.8281 / 0.257 | 0.8282 / 0.257 |
-| phone-sfo-ground | 0.9966 / 0.963 | 0.9967 / 0.932 |
-| tablet-aircraft-close | 0.9914 / 0.890 | 0.9922 / 0.890 |
-| tablet-cockpit | 0.9914 / 0.963 | 0.9921 / 0.963 |
-| tablet-free-downtown | 0.9889 / 0.753 | 0.9920 / 0.759 |
-| tablet-free-ggb | 0.9982 / 0.974 | 0.9986 / 0.974 |
-| tablet-free-sfo | 0.9917 / 0.861 | 0.9933 / 0.881 |
-| tablet-ist-bogaz | 0.9962 / 0.966 | 0.9946 / 0.960 |
-| tablet-ist-free-15temmuz | 0.9965 / 0.958 | 0.9979 / 0.986 |
-| tablet-ist-free-ltfm | 0.9726 / 0.832 | 0.9819 / 0.863 |
-| tablet-ist-free-sultanahmet | 0.9952 / 0.974 | 0.9978 / 0.991 |
-| tablet-ist-ltfm-ground | 0.8704 / 0.269 | 0.8720 / 0.269 |
-| tablet-sfo-ground | 0.9933 / 0.886 | 0.9944 / 0.888 |
+| shot | webgpu before | webgpu | webgl2n |
+|---|---|---|---|
+| desktop-aircraft-close | 0.9879 / 0.800 | 0.9951 / 0.956 | 0.9974 / 0.957 |
+| desktop-cockpit | 0.9861 / 0.925 | 0.9912 / 0.926 | 0.9939 / 0.931 |
+| desktop-free-downtown | 0.9748 / 0.679 | 0.9784 / 0.831 | 0.9874 / 0.882 |
+| desktop-free-ggb | 0.9880 / 0.826 | 0.9886 / 0.826 | 0.9902 / 0.827 |
+| desktop-free-sfo | 0.9866 / 0.813 | 0.9876 / 0.820 | 0.9914 / 0.875 |
+| desktop-ist-bogaz | 0.9894 / 0.906 | 0.9914 / 0.907 | 0.9962 / 0.965 |
+| desktop-ist-free-15temmuz | 0.9937 / 0.938 | 0.9942 / 0.938 | 0.9976 / 0.952 |
+| desktop-ist-free-ltfm | 0.9613 / 0.728 | 0.9618 / 0.728 | 0.9808 / 0.845 |
+| desktop-ist-free-sultanahmet | 0.9869 / 0.914 | 0.9873 / 0.914 | 0.9946 / 0.978 |
+| desktop-ist-ltfm-ground | 0.8490 / 0.196 | 0.9900 / 0.924 | 0.9945 / 0.934 |
+| desktop-sfo-ground | 0.9872 / 0.859 | 0.9892 / 0.908 | 0.9929 / 0.918 |
+| phone-aircraft-close | 0.9898 / 0.864 | 0.9990 / 0.998 | 0.9990 / 0.998 |
+| phone-cockpit | 0.9916 / 0.965 | 0.9981 / 0.982 | 0.9969 / 0.958 |
+| phone-free-downtown | 0.9910 / 0.872 | 0.9974 / 0.930 | 0.9977 / 0.930 |
+| phone-free-ggb | 0.9898 / 0.903 | 0.9993 / 0.995 | 0.9993 / 0.995 |
+| phone-free-sfo | 0.9752 / 0.832 | 0.9991 / 0.989 | 0.9993 / 0.996 |
+| phone-ist-bogaz | 0.9706 / 0.548 | 0.9985 / 0.948 | 0.9995 / 0.998 |
+| phone-ist-free-15temmuz | 0.9496 / 0.733 | 0.9994 / 0.994 | 0.9997 / 0.997 |
+| phone-ist-free-ltfm | 0.9981 / 0.992 | 0.9986 / 0.992 | 0.9988 / 0.992 |
+| phone-ist-free-sultanahmet | 0.9862 / 0.905 | 0.9995 / 0.997 | 0.9996 / 0.998 |
+| phone-ist-ltfm-ground | 0.8281 / 0.257 | 0.9987 / 0.994 | 0.9989 / 0.994 |
+| phone-sfo-ground | 0.9966 / 0.963 | 0.9991 / 0.995 | 0.9989 / 0.962 |
+| tablet-aircraft-close | 0.9914 / 0.890 | 0.9968 / 0.966 | 0.9976 / 0.969 |
+| tablet-cockpit | 0.9914 / 0.963 | 0.9949 / 0.966 | 0.9957 / 0.973 |
+| tablet-free-downtown | 0.9889 / 0.753 | 0.9920 / 0.942 | 0.9951 / 0.959 |
+| tablet-free-ggb | 0.9982 / 0.974 | 0.9980 / 0.968 | 0.9990 / 0.974 |
+| tablet-free-sfo | 0.9917 / 0.861 | 0.9925 / 0.864 | 0.9940 / 0.884 |
+| tablet-ist-bogaz | 0.9962 / 0.966 | 0.9965 / 0.969 | 0.9983 / 0.977 |
+| tablet-ist-free-15temmuz | 0.9965 / 0.958 | 0.9966 / 0.958 | 0.9987 / 0.980 |
+| tablet-ist-free-ltfm | 0.9726 / 0.832 | 0.9732 / 0.832 | 0.9824 / 0.863 |
+| tablet-ist-free-sultanahmet | 0.9952 / 0.974 | 0.9955 / 0.974 | 0.9978 / 0.991 |
+| tablet-ist-ltfm-ground | 0.8704 / 0.269 | 0.9947 / 0.947 | 0.9962 / 0.950 |
+| tablet-sfo-ground | 0.9933 / 0.886 | 0.9959 / 0.959 | 0.9971 / 0.969 |
 
-What is left:
+What changed since "before": the cloud time-state outliers are gone (ported materials refresh their per-frame
+uniforms on static objects: `ist-ltfm-ground` 0.83–0.87 → 0.990–0.999; see the material observer note above),
+the aircraft materials are ported (aircraft-close 0.9879 → 0.9951), and the shadow economy is in. What is left:
 
-- `ist-ltfm-ground` (0.83–0.87, all classes, both backends) and the other low worst tiles: the high cloud layer. Its
-  pattern differs from WebGL in some captures. The same pose matches in another capture run (desktop-free-ggb 0.873
-  in a 2-pose run, 0.988 in the full run), and the port matches the GLSL term for term (Fable review). So the likely
-  cause is the cloud `uTime` / state at capture, not the material. Next step: pin `uTime` on both paths, then output
-  `fract(vWorld.xz / 5000)` on both to separate time from world position.
-- Phone `ist-bogaz` / `ist-free-15temmuz` on webgl2n: the Bosphorus water (wave phase), no structural difference.
-- `?depth=log` on WebGPU (desktop): free-ggb 0.8734 / 0.287 (the cloud case above), sfo-ground 0.9913 / 0.866. Same
-  as reversed-Z: the biased ground layers hold in log depth.
-- Not ported yet: environment-shadows economy (both cascades every frame on the node path), the f16 canopy patch,
-  the f16 / f22 ShaderMaterials (flame, plume: flat fallback, one console info line), the uh60 hashed rotor shadow.
+- `ist-free-ltfm` (WebGPU 0.9618 desktop / 0.9732 tablet, webgl2n 0.98): the LTFM taxiway shoulders. On the node
+  path the light shoulder band between pavement and grass is visible along every taxiway; in the WebGL reference it
+  is mostly covered (dark pavement up to the grass). Same on both node backends, so a layering difference between
+  the shoulder (bias layer 1), the taxiway (layer 2) and the terrain, not a WGSL issue. Not investigated further.
+- `free-downtown` desktop (WebGPU 0.9784, webgl2n 0.9874) and the WebGPU-only 1–2 % everywhere: texture filtering /
+  MSAA resolve differences (as on Ada), most visible in the dense facades.
+- Phone `ist-bogaz` / `ist-free-15temmuz`: the Bosphorus wave phase, now 0.998–0.9997.
+- `?depth=log` on WebGPU (desktop), measured before the observer fix: sfo-ground 0.9913 / 0.866; the biased ground
+  layers hold in log depth.
 
-### Baseline perf (before the SF ports) and open questions
+### Console
 
-Baseline A/A×2 on 8b9a873 (GO window 1; GPU busy 0 % before every run except ada-gl-2 33 % and ada-wl-2 44 %;
-Blender jobs from another project ran during the window, so CPU numbers are flagged). Raw: `.cache/perf-4c/base/`.
-Ada (runway): WebGL GPU 3.6–3.8 ms, webgl2n 3.5–4.2, WebGPU 5.0–5.3. SF desktop downtown-300: render ms WebGL
-2.25–2.61, WebGPU 3.47, webgl2n 3.45–3.63 at equal draws (376 / 377). SF numbers then were partial (sky and
-terrain unported). The post-port numbers need the next measurement window.
+5 aircraft (F-16C, F-22A, A320neo, 737-800, UH-60M) × SF / İstanbul × default / WebGPU / webgl2n, ground and cockpit
+pose each: 29 of 30 combinations without any console error or warning. The 30th (SF, F-22A, webgl2n) logged 12×
+`GL_INVALID_VALUE: glGetProgramiv: Program object expected` once; the same combination was clean in 3 reruns. Traced
+(getError after every `getProgramParameter`): three's WebGL2-backend `checkStatus` poll of `COMPLETION_STATUS_KHR`
+during the start's parallel-link burst, on a program that is valid at the WebGL level and never deleted, i.e. below
+three (ANGLE / Metal). Harmless (the poll gets null and retries the next frame), not fixed.
 
-Open questions (to measure in that window):
+### Measurements (phase 4b final)
 
-- (a) WebGPU draws ×4 on sfo-ground (1217 vs 340) and cockpit (1158 vs 281). Probable cause: the environment-shadows
-  economy is inert on the node path, so three's shadow node renders both cascades every frame (shadow casters count
-  as draws). Check by counting draws with `shadows=0`.
-- (b) Node-path JS heap ~2× (desktop 620–650 vs 330 MB). Answered: CPU copies of uploaded attributes. Heap snapshot
-  diff at desktop downtown-300 (WebGL 297 MB used / WebGPU 581 MB): +220 MB is ArrayBuffer data, 187 MB of it the city
-  tiles' vertex / index arrays. city.js frees them from `BufferAttribute.onUpload`, which three r187's node backends
-  never call; and the tile's warm-up draw (position-only override material) uploads only the attributes that material
-  reads, so the tile's shared buffer stayed until its last part went up. Fixed in `core/node-backend.js` (the callback
-  after the first upload and after three's memory accounting; `renderer.uploadGeometry()` at tile placement):
-  WebGPU 380 MB, webgl2n 362–388 MB (two runs; GC forced before each reading). The remaining +85 MB is the node system itself (`NodeData` 21 MB in 225k objects, node graphs, WGSL source strings, uniform
-  buffers): per material variant, not per tile.
-- (c) Ada WebGPU GPU ms +25–35 % while webgl2n is even. webgl2n shares the per-material output transform and
-  reversed-Z, so those are unlikely. Remaining suspects: MSAA resolve on the canvas texture, the canvas format and
-  present path, texture filtering. Test with `antialias` off on both and with the canvas format.
-- (d) Node CPU +30–45 % at equal draws: per-render-object bookkeeping in `renderer.render` (render lists, uniform
-  group updates, bind groups). Render bundles (`BundleGroup`, seam `backend.bundleStatic`) would record the static
-  city / airport / landmark draws once. Profile before estimating the gain.
+GO window 2 on e888dbf (2026-12-07 20:40–21:28), headless Chromium, Apple Silicon (ANGLE Metal / Dawn Metal), server
+`:5179`. Raw: `.cache/perf-4d/perf/` (`busy.log`, `ada-*.json`, `json/fin-*.json`). GPU busy (ioreg "Device
+Utilization %") right before each run: 0 % except ada-wl-aa0 44 %, ada-wg-sh0 23 %, sf-gl-1 31 %, sf-gl-2 11 % (the
+sample lags: most likely the previous run's tail; treat those runs as suspect), and before the uncapped Ada runs
+0 % (the first) then 65–100 % (the previous uncapped run saturating the GPU). Open during the window: the Claude desktop app (~130 % CPU), a GUI
+Blender (~1 % CPU), Safari: CPU numbers carry that load. Timer scopes differ: WebGL / webgl2n = one
+`EXT_disjoint_timer_query` around the main `renderer.render` (its shadow pass included); WebGPU = three's timestamp
+queries summed over every render pass of the frame. Cross-backend GPU ms are indicative only.
 
-## Out of scope: render bundles, meshlets
+Ada (`tools/perf/node-bench.mjs`, 1920×1080, A/A ×2, GPU ms median runway / fields):
 
-Static geometry (city batches, landmark LODs, airport ground) could be recorded once into WebGPU render bundles
-(three's `BundleGroup`) or split into meshlets for GPU culling. Not part of 4b. The seam is
-`backend.bundleStatic(group)` on the node backend: it returns the group unchanged today; a module that adopts it
-adds what comes back. `?bundles=1` on a node page is the experimental switch: in this build it only logs that
-bundles are a stub.
+| run | WebGL | WebGPU | webgl2n |
+|---|---|---|---|
+| 60 fps, GPU ms | 3.88 / 3.77, 3.65 / 4.20 | 5.12 / 5.18, 5.00 / 4.94 | 5.13 / 4.98, 5.17 / 4.92 |
+| 60 fps, CPU ms (rAF), runway | 0.82–0.85 | 1.11–1.13 | 1.06–1.08 |
+| antialias off (temporary flag), GPU ms | 3.61 / 3.35 | 4.89 / 4.77 | 3.42 / 3.16 |
+| shadows off (temporary flag), GPU ms | 3.69 / 3.92 | 4.76 / 4.31 | 3.81 / 3.62 |
+| uncapped (`--uncapped`), fps | 420.7 / 458.7, 420.2 / 460.0 | 479.5 / 549.3, 478.8 / 549.7 | 405.3 / 445.3, 401.5 / 426.3 |
+| uncapped, antialias off, fps | 437.5 / 465.8 | 487.5 / 551.5 | 414.8 / 445.2 |
+
+SF / İstanbul (`tools/perf/matrix.mjs --settle-draws 1000`, F-16C, A/A ×2; ranges = the two rounds; per drawn frame;
+"render" = `renderer.render` CPU). phone-cpu4: round 2's phone CPU numbers are close to the desktop ones (all three
+backends; round 1 / round 2 = 2.1–2.5×, not 4×), so the CDP 4× throttle is unverified in both rounds; phone CPU is
+quoted from round 1 (the lower bound of each range is round 2). Phone GPU numbers are this Mac's GPU at the phone
+viewport, not a phone GPU.
+
+#### desktop-high
+
+| map / pose | CPU ms/drawn gl · wg · wl | render ms gl · wg · wl | GPU ms/drawn gl · wg · wl | draws gl · wg · wl | heap MB gl · wg · wl | GPU busy before run (r1,r2) gl · wg · wl |
+|---|---|---|---|---|---|---|
+| sf bay-3000ft | 2.67–2.79 · 3.85–4.42 · 4.23–4.62 | 2.21–2.27 · 3.42–3.87 · 3.81–4.1 | 4.17–4.2 · 3.92–4.75 · 4.06–4.15 | 327 · 335 · 327 | 405–419 · 490–502 · 461–468 | 31,11 · 0,0 · 0,0 |
+| sf cockpit | 2.77–5.47 · 4.32–5.85 · 4.56–5.81 | 2.19–4.3 · 3.72–5.07 · 3.97–5.16 | 9.25–9.29 · 3.97–4.48 · 5.74–5.9 | 281 · 296 · 281 | 403–418 · 409–513 · 400–490 | 31,11 · 0,0 · 0,0 |
+| sf downtown-300 | 3.24–3.41 · 4.66–4.89 · 5.39–5.73 | 2.57–2.77 · 4.04–4.17 · 4.81–4.98 | 5.19–5.33 · 5.08–5.11 · 4.91–5.18 | 376 · 376 · 376 | 329–346 · 380–393 · 385–387 | 31,11 · 0,0 · 0,0 |
+| sf ggb-low | 3.48–3.71 · 5.11–5.52 · 5.83–6.17 | 2.93–3.18 · 4.63–4.94 · 5.37–5.6 | 5.38–5.4 · 4.88–4.92 · 5–5.13 | 477 · 477 · 477 | 384–404 · 460–467 · 448–466 | 31,11 · 0,0 · 0,0 |
+| sf sfo-ground | 2.96–4.35 · 4.63–5.41 · 4.96–5.96 | 2.31–3.46 · 3.96–4.75 · 4.31–5.32 | 4.33–4.49 · 3.6–3.64 · 4.05–4.29 | 340 · 355 · 340 | 390–403 · 468–470 · 454–468 | 31,11 · 0,0 · 0,0 |
+| ist ist-bagcilar | 2.2–2.35 · 3.63–4.51 · 3.55–3.81 | 1.68–1.84 · 3.09–3.84 · 3.12–3.3 | 4.14–4.22 · 3.04–4.65 · 3.45–3.48 | 278 · 277 · 277 | 242–255 · 297–317 · 291–373 | 0,0 · 0,0 · 0,0 |
+| ist ist-bogaz | 1.97–2.56 · 3.35–3.83 · 3.73–4.01 | 1.56–2.07 · 2.91–3.38 · 3.3–3.62 | 4.09–4.9 · 3.65–3.7 · 3.92–4.09 | 235 · 234 · 234 | 249–250 · 288–300 · 341–343 | 0,0 · 0,0 · 0,0 |
+| ist ist-cockpit | 2.2–5.29 · 3.57–5.44 · 3.56–5.39 | 1.64–3.92 · 2.96–4.53 · 3–4.53 | 8.08–8.49 · 4.37–4.47 · 5.45–5.49 | 151 · 166 · 151 | 243–255 · 295–296 · 287–347 | 0,0 · 0,0 · 0,0 |
+| ist ist-levent | 2.05–2.62 · 3.31–3.93 · 3.66–4 | 1.6–2.07 · 2.83–3.39 · 3.2–3.57 | 4.18–4.97 · 3.51–3.66 · 3.84–4.09 | 231 · 230 · 230 | 227–238 · 285–323 · 312–315 | 0,0 · 0,0 · 0,0 |
+| ist ist-ltfm-ground | 2.26–3.89 · 3.4–4.9 · 3.78–4.66 | 1.67–2.91 · 2.79–4.13 · 3.17–4.03 | 3.96–4.24 · 3.64–3.79 · 3.73–3.87 | 216 · 231 · 216 | 248–250 · 278–290 · 275–336 | 0,0 · 0,0 · 0,0 |
+| ist ist-peninsula | 2.28–2.79 · 3.79–3.93 · 4.25–4.26 | 1.76–2.22 · 3.21–3.38 · 3.72–3.76 | 3.97–5.04 · 4.27–4.31 · 4.64–4.71 | 296 · 295 · 295 | 257–316 · 284–285 · 269–273 | 0,0 · 0,0 · 0,0 |
+
+#### phone-cpu4
+
+| map / pose | CPU ms/drawn gl · wg · wl | render ms gl · wg · wl | GPU ms/drawn gl · wg · wl | draws gl · wg · wl | heap MB gl · wg · wl | GPU busy before run (r1,r2) gl · wg · wl |
+|---|---|---|---|---|---|---|
+| sf bay-3000ft | 3.41–7.96 · 5.12–9.98 · 5.11–9.95 | 2.96–6.32 · 4.48–8.3 · 4.57–8.27 | 2.21–2.22 · 1.36–1.37 · 1.53–1.54 | 218–219 · 218–219 · 218–219 | 242–287 · 229–298 · 240–319 | 31,11 · 0,0 · 0,0 |
+| sf cockpit | 4.52–8.53 · 6.37–11.18 · 6.25–10.83 | 3.39–6.27 · 5.12–8.7 · 5.03–8.41 | 6.59–7.23 · 1.71–1.72 · 4.76–4.95 | 160 · 175 · 160 | 241–285 · 238–307 · 252–307 | 31,11 · 0,0 · 0,0 |
+| sf downtown-300 | 3.44–7.49 · 4.74–9.35 · 4.98–9.18 | 2.71–5.51 · 3.79–7.12 · 4.06–7.17 | 2.95–2.98 · 1.46 · 1.94–1.96 | 210–211 · 210–211 · 210–211 | 240 · 258–266 · 242–251 | 31,11 · 0,0 · 0,0 |
+| sf ggb-low | 3.56–7.95 · 5.15–10.58 · 5.52–10.31 | 2.98–6.13 · 4.46–8.64 · 4.78–8.5 | 2.56 · 1.45–1.46 · 1.85 | 227–228 · 227–228 · 227–228 | 222–276 · 227–281 · 269–289 | 31,11 · 0,0 · 0,0 |
+| sf sfo-ground | 3.64–7.94 · 4.93–9.78 · 5.38–9.58 | 3.05–6.15 · 4.3–8.09 · 4.69–7.89 | 2.72 · 1.65 · 3.91–3.95 | 207 · 222 · 207 | 225–280 · 229–286 · 280–285 | 31,11 · 0,0 · 0,0 |
+| ist ist-bagcilar | 2.32–5.81 · 3.24–7.13 · 3.56–7.43 | 1.77–4.01 · 2.58–5.29 · 2.88–5.65 | 2.67 · 1.07 · 1.49–1.5 | 160 · 160 · 160 | 170–199 · 179 · 185–192 | 0,0 · 0,0 · 0,0 |
+| ist ist-bogaz | 2.2–5.89 · 2.93–7.36 · 3.38–7.31 | 1.82–4.28 · 2.48–5.66 · 2.88–5.77 | 1.94–1.95 · 1.05 · 1.3–1.31 | 152 · 152 · 152 | 160–188 · 164–175 · 171–172 | 0,0 · 0,0 · 0,0 |
+| ist ist-cockpit | 3.08–6.5 · 3.83–7.07 · 4.3–7.48 | 2.05–4.29 · 2.78–4.96 · 3.17–5.37 | 5.38 · 1.8 · 4.89–4.96 | 74 · 89 · 74 | 168–202 · 177–199 · 183–202 | 0,0 · 0,0 · 0,0 |
+| ist ist-levent | 2.29–5.77 · 3.2–7.14 · 3.62–7.02 | 1.8–4.11 · 2.62–5.41 · 2.94–5.44 | 2.29–2.31 · 1.11 · 1.48–1.49 | 148 · 148 · 148 | 173–177 · 167–171 · 164–167 | 0,0 · 0,0 · 0,0 |
+| ist ist-ltfm-ground | 2.4–5.75 · 2.84–6.32 · 3.62–6.89 | 2–4.24 · 2.45–4.84 · 3.07–5.39 | 2.4–2.41 · 1.7 · 3.13–3.14 | 143 · 158 · 143 | 157–185 · 170–171 · 177–182 | 0,0 · 0,0 · 0,0 |
+| ist ist-peninsula | 2.72–6.1 · 3.46–7.35 · 3.73–7.32 | 2.23–4.53 · 2.86–5.62 · 3.13–5.72 | 2.04–2.07 · 0.91 · 1.33–1.36 | 166 · 166 · 166 | 158–159 · 146–154 · 143–175 | 0,0 · 0,0 · 0,0 |
+
+Reading (Fable's interpretation of these numbers, followed):
+
+- CPU: the node path costs more everywhere. WebGPU +1.3–1.8 ms per frame on desktop SF / İstanbul (+40–65 %),
+  webgl2n slightly more; phone class (round 1, throttle unverified) WebGPU +1.9 ms (7.5 → 9.35 at downtown-300). This is three's per-object
+  work in `renderer.render`, not the backend (see (d)).
+- GPU: WebGPU equal to WebGL within the round-to-round spread on the SF / İstanbul flight poses (ranges overlap on
+  bay-3000ft, ist-bagcilar, ist-peninsula; the WebGL SF rounds started at 31 / 11 % GPU busy), lower on the parked
+  ground poses and about half in the cockpit views (4.0–4.5 vs 8.1–9.3 ms; large enough to be real, cause not
+  investigated). Ada uncapped: WebGPU 14–20 % more frames than WebGL.
+  webgl2n is about even with WebGL in SF / İstanbul and 3–7 % slower on Ada uncapped.
+- Heap: node path +40–90 MB over WebGL (after the fix in (b)).
+
+Answers to the open questions of the baseline window:
+
+- (a) WebGPU draws ×4 on sfo-ground / cockpit (1217 vs 340): not the shadows (the economy already paced them). The
+  airport props' `BatchedMesh`: WebGPU has no multi-draw, three issues one `drawIndexed` per merged draw (877 at
+  KSFO). Fixed (d4460ed): WebGPU takes the props' `InstancedBatch` path; draws now 355 vs 340 (sfo-ground), 296 vs
+  281 (cockpit). The environment-shadows economy is ported too (1091f19, −128 MB).
+- (b) JS heap ~2× (620–650 vs 330 MB in the baseline window): CPU copies of uploaded attributes. Heap snapshot diff
+  at desktop downtown-300 (forced GC: WebGL 297 / WebGPU 581 MB): +220 MB ArrayBuffer data, 187 MB of it the city
+  tiles' vertex / index arrays (three r187's node backends never call `onUpload`, and the warm-up draw uploaded only
+  what its override material reads; see "Seams"). Fixed (e888dbf): 380 MB WebGPU, 362–388 MB webgl2n after a forced
+  GC; matrix downtown-300 WebGPU 380–393 vs WebGL 329–346 MB. The remaining +85 MB is the node system (`NodeData`
+  21 MB in 225k objects, node graphs, WGSL strings, uniform buffers), per material variant, not per tile.
+- (c) Ada WebGPU GPU ms +30 % at 60 fps: a timer / clock artefact, not more GPU work. The gap repeats (A/A within
+  ±0.25 ms),
+  but uncapped WebGPU draws 14–20 % more frames than WebGL, and the WebGL timer itself reads 2.8 ms uncapped against
+  3.65–3.88 ms at 60 fps: at a light 60 fps load the GPU clocks down and every timer reads high, and the WebGPU sum
+  counts each pass with its own load / store and MSAA resolve. Antialias off changes WebGPU little (5.1 → 4.9 ms).
+  Use uncapped fps for cross-backend GPU comparisons and capped ms within one backend only. The webgl2n reading on Ada
+  (3.5–4.2 ms in the baseline window on 8b9a873, 5.1 now) is not explained by a code change (none found in Ada or
+  the backend); its antialias-off and shadows-off runs both land back at 3.2–3.8, which looks bimodal (power state)
+  rather than additive, and one of them started at 44 % GPU busy. The 5.1 ms webgl2n runs also resolved a timer
+  query every frame (359–360 samples in 6 s) where the 3.2–3.8 ms runs and WebGL resolved every second one
+  (184–189), another sign of a different GPU state. Uncapped, webgl2n is 3–7 % below WebGL with or without
+  antialias. Unconfirmed as a regression: needs the baseline commit and HEAD interleaved in one window.
+- (d) Node CPU +30–65 % at equal draws: CPU profile at downtown-300 (sampling, normalised by `updateMatrixWorld`):
+  `Renderer.render` ≈ 1.78× `WebGLRenderer.render`. Inside `_renderObjectDirect` (16.7 ms/s): self 3.6, bindings
+  update 3.2, geometry update 2.8 (dynamic attribute writes are small: trees' instance matrices ~0.05 MB/frame with
+  update ranges), backend draw 2.4, node updates ~3, `getForRender` 0.84, `_needsRenderUpdate` 0.54 ms/s, plus
+  projection 1.5; WebGL's `renderBufferDirect` 7.5 (`setProgram` 4.8). Render bundles: not implemented (Fable, see
+  below). r187's bundle replay still runs the full per-object refresh for every material whose observer asks for it
+  (all ported materials do, for their per-frame uniforms), objects inside a bundle are never frustum-culled and
+  their visibility / LOD is frozen at record time, and the WebGPU backend executes bundles after the pass's direct
+  draws (bundled opaques would draw after sky, water and transparents). Estimated gain 2–4 of ~18 ms/s, i.e. a few
+  % of `renderer.render`. `?bundles=1` stays a stub.
+
+### Recommendation
+
+Not the default yet, on any device class.
+
+- WebGPU is a candidate for desktop / Apple Silicon first (opt-in, then default): its extra CPU (+1.5 ms) fits a
+  16.6 ms frame there and its GPU time is equal or lower. Before that: one interleaved A/B/A window on a quiet machine
+  (throttle verified), then real hardware (an Intel or discrete-GPU desktop, an iPhone, a mid-range Android).
+- Phones are CPU-bound: WebGPU costs +1.9 ms on the throttled phone class (throttle unverified, see above). Not without real-device data and the CPU work below.
+- webgl2n has no case as a default (more CPU, no GPU gain): it stays the node path's fallback where WebGPU is missing.
+- First CPU work: narrow the per-frame refresh (an observer refresh only for ported materials that read per-frame
+  uniforms; `object.static` for the rest gives three's SHARED / NONE refresh without bundles), then measure.
+
+## What remains: render bundles, meshlets / GPU-driven pipeline
+
+The next roadmap step is GPU-driven drawing: static geometry (city batches, landmark LODs, airport ground) recorded
+once into WebGPU render bundles (three's `BundleGroup`) or split into meshlets for GPU culling. Only the seam exists:
+`backend.bundleStatic(group)` on the node backend returns the group unchanged; a module that adopts it adds what
+comes back, and `?bundles=1` only logs that bundles are a stub. Order (Fable): narrow the refresh first; then bundles
+for opaque, never-toggled layers only (airport ground, single-LOD landmarks), once the draw-order issue above is
+handled or shown harmless; streamed tiles, LOD groups and trees stay unbundled until a GPU-culling (meshlet) path
+exists.

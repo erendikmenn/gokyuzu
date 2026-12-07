@@ -9,11 +9,11 @@
 //     draw calls of the main render (backend.drawCalls()), programs (backend.programCount(): GL programs on WebGL,
 //     shader stages on the node path — not comparable across renderers), fps
 //   node tools/perf/node-bench.mjs --out <json> [--page ada.html] [--extra '&renderer=webgl2n'] [--base http://localhost:5177/]
-//        [--size 1920x1080] [--cpu 1] [--startup 30] [--settle 3000] [--ms 6000] [--only runway,fields]
+//        [--size 1920x1080] [--cpu 1] [--startup 30] [--settle 3000] [--ms 6000] [--only runway,fields] [--uncapped]
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
-import { GPU_ARGS, arg, gpuBusy } from './lib.mjs';
+import { GPU_ARGS, UNCAPPED_ARGS, arg, flag, gpuBusy } from './lib.mjs';
 // (the poses of tools/perf/ada-shots.mjs: that file runs on import, so they are repeated here)
 const ADA_POSES = [
   ['runway', [0, 0, 0], null],
@@ -33,7 +33,9 @@ const only = arg('--only', '') ? arg('--only', '').split(',') : null;
 const sleep = (t) => new Promise((r) => setTimeout(r, t));
 
 const busy0 = gpuBusy();
-const browser = await chromium.launch({ args: [...GPU_ARGS, '--enable-unsafe-webgpu'] });
+// --uncapped: vsync and the frame-rate limit off (the GPU runs saturated, i.e. at its top clock: GPU ms comparable across
+// backends; at 60 fps a light load lets the GPU clock down and its timer readings vary with the clock)
+const browser = await chromium.launch({ args: [...GPU_ARGS, ...(flag('--uncapped') ? UNCAPPED_ARGS : []), '--enable-unsafe-webgpu'] });
 const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text().slice(0, 200)}`); });
