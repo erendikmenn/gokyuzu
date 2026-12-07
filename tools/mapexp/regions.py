@@ -24,6 +24,8 @@ REGIONS = {
     'core': (-2048.0, -4096.0, 8192.0, 8192.0, 2.0),
     # LTFM 35L/35R final approach and thresholds
     'ltfm': (-23552.0, -26880.0, 4096.0, 4096.0, 2.0),
+    # map v2 sample: Sultanahmet / Ayasofya / Kapalıçarşı edge / Marmara shore, AI ground at 0.5 m
+    'v2': (-900.0, 900.0, 2048.0, 2048.0, 0.5),
 }
 
 

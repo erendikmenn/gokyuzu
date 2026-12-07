@@ -1,0 +1,218 @@
+"""Map v2 sample: rule-based draft orthophotos + ControlNet line image of the 'v2' region (0.5 m, 4096²).
+
+usage: .venv/bin/python tools/mapexp/v2_draft.py
+Inputs: .cache/mapexp/osm_core.json (roads, land use, coast), osm_v2_buildings.json, Sentinel-2 L6 imagery tiles from
+the dev server cache (.cache/assets/assets/ist/terrain/img/6/), data/ist/landmarks-exclude.json.
+Output (.cache/v2/):
+  draft_photo.png   G0 (no AI) and the init image of G2: Sentinel low frequency + OSM layers in photo colours
+  draft_style.png   init image of G1: the same layers in a flat İstanbul palette with vector outlines (world-constant)
+  control.png       white lines on black (building / road / park / coast edges) for the ControlNet ('hed' slot)
+  masks.npz         road, building (id index), water, landmark masks (fidelity checks, footprint alpha)
+  buildings.json    footprints (local m) + rule-set result per building (tools/mapexp/v2_rules.py)
+No shadows are drawn (the game lights the scene; Fable review).
+"""
+import json
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+from scipy import ndimage
+from shapely.geometry import Polygon, LineString, MultiPolygon, box
+from shapely.ops import unary_union
+
+import build_overlay as bo
+from regions import CACHE, REGIONS, ROOT, to_local
+from v2_rules import rules, landmark_exclusions, excluded, rng
+
+OUT = ROOT / '.cache/v2'
+X0, Z0, SX, SZ, RES = REGIONS['v2']
+N = int(SX / RES)
+
+
+def px(coords):
+    return [((x - X0) / RES, (z - Z0) / RES) for x, z in coords]
+
+
+def sentinel():
+    tiles = ROOT / '.cache/assets/assets/ist/terrain/img/6'
+    mos = Image.new('RGB', (1024, 1024))
+    for di, i in enumerate((30, 31)):
+        for dj, j in enumerate((36, 37)):
+            mos.paste(Image.open(tiles / f'{i}_{j}.webp').convert('RGB'), (di * 512, dj * 512))
+    # mosaic covers x −2048…2048, z 0…4096 at 4 m
+    c = (int((X0 + 2048) / 4), int(Z0 / 4))
+    crop = mos.crop((c[0], c[1], c[0] + int(SX / 4), c[1] + int(SZ / 4)))
+    return np.asarray(crop.resize((N, N), Image.BICUBIC).filter(ImageFilter.GaussianBlur(10)), np.float32)
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    frame = box(X0, Z0, X0 + SX, Z0 + SZ)
+    region = frame.buffer(60)
+    els = json.loads((CACHE / 'osm_core.json').read_text())['elements']
+    bels = json.loads((CACHE / 'osm_v2_buildings.json').read_text())['elements']
+    ex_ids, ex_zones = landmark_exclusions()
+    rs = np.random.default_rng(7)
+
+    # ---- vectors ----
+    areas, roads, rails, coast = {}, [], [], []
+    for el in els:
+        t = el.get('tags', {})
+        g = bo.geom_of(el)
+        if g is None or not g.intersects(region): continue
+        if t.get('natural') == 'coastline': coast.append(g if isinstance(g, LineString) else LineString(g.exterior.coords)); continue
+        hw = t.get('highway')
+        if hw in bo.ROAD and isinstance(g, LineString) and t.get('area') != 'yes':
+            if t.get('tunnel') in ('yes', 'building_passage') or str(t.get('layer', '0')).startswith('-') or t.get('footway') in ('sidewalk', 'crossing'): continue
+            rc, w = bo.ROAD[hw]
+            if t.get('oneway') in ('yes', '1') and rc <= 2: w *= 0.55
+            roads.append((rc, w, g)); continue
+        if t.get('railway') in ('tram', 'rail', 'light_rail') and isinstance(g, LineString) and t.get('tunnel') != 'yes':
+            rails.append((t['railway'], g)); continue
+        c = bo.area_class(t)
+        if c is not None and not isinstance(g, LineString):
+            areas.setdefault(c, []).extend([p for p in ([g] if isinstance(g, Polygon) else getattr(g, 'geoms', [])) if isinstance(p, Polygon)])
+
+    buildings = []
+    for el in bels:
+        g = bo.geom_of(el)
+        if g is None or isinstance(g, LineString) or not g.intersects(frame): continue
+        polys = [g] if isinstance(g, Polygon) else [p for p in getattr(g, 'geoms', []) if isinstance(p, Polygon)]
+        oid = ('w' if el['type'] == 'way' else 'r') + str(el['id'])
+        for k, p in enumerate(polys):
+            if p.area < 6: continue
+            p = p.simplify(0.15)
+            ex = excluded(oid, p, ex_ids, ex_zones)
+            r = rules(oid + (f'_{k}' if k else ''), el.get('tags', {}), p)
+            buildings.append({'id': oid + (f'_{k}' if k else ''), 'tags': {k2: v for k2, v in el.get('tags', {}).items() if k2.startswith(('building', 'roof', 'height', 'name'))},
+                              'ext': [list(map(lambda v: round(v, 2), c)) for c in p.exterior.coords],
+                              'holes': [[list(map(lambda v: round(v, 2), c)) for c in h.coords] for h in p.interiors],
+                              'landmark': ex, **r})
+
+    # ---- masks ----
+    def poly_mask(polys, val=1, img=None, mode='L'):
+        im = img or Image.new(mode, (N, N), 0); d = ImageDraw.Draw(im)
+        for p in polys:
+            d.polygon(px(p.exterior.coords), fill=val)
+            for h in p.interiors: d.polygon(px(h.coords), fill=0)
+        return im
+
+    land = bo.unary_union(coast) if False else None
+    # coast: reuse the 2 m core overlay's coast distance (B channel), upsampled
+    ov = np.asarray(Image.open(ROOT / 'assets/ist/_exp/overlay/core.png'))
+    i0, j0 = int((X0 - (-2048)) / 2), int((Z0 - (-4096)) / 2)
+    cd = (ov[j0:j0 + int(SZ / 2), i0:i0 + int(SX / 2), 2].astype(np.float32) - 128) / 4
+    cd = np.asarray(Image.fromarray(cd).resize((N, N), Image.BILINEAR))
+    water = cd < 0
+
+    road_im = Image.new('L', (N, N), 0); rd = ImageDraw.Draw(road_im)
+    side_im = Image.new('L', (N, N), 0); sd = ImageDraw.Draw(side_im)
+    for rc, w, g in sorted(roads, key=lambda r: -r[0]):
+        pts = px(g.coords)
+        if rc == 5: rd.line(pts, fill=5, width=max(1, round(w / RES)), joint='curve'); continue
+        sd.line(pts, fill=1, width=round((w + 4.0) / RES), joint='curve')
+        rd.line(pts, fill=rc, width=max(1, round(w / RES)), joint='curve')
+    road = np.asarray(road_im); side = np.asarray(side_im) > 0
+
+    bmask = Image.new('I', (N, N), 0); bd = ImageDraw.Draw(bmask)
+    lm_mask = Image.new('L', (N, N), 0); ld = ImageDraw.Draw(lm_mask)
+    for k, b in enumerate(buildings):
+        d = ld if b['landmark'] else bd
+        d.polygon(px(b['ext']), fill=1 if b['landmark'] else k + 1)
+        for h in b['holes']: d.polygon(px(h), fill=0)   # courtyards are ground (Fable review)
+    bid = np.asarray(bmask); lmk = np.asarray(lm_mask) > 0
+    for z in ex_zones:
+        if z.intersects(frame): ld.polygon(px(z.exterior.coords), fill=1)
+    lmz = np.asarray(lm_mask) > 0
+
+    # ---- G0 / G2 init: photo colours ----
+    S = sentinel()
+    lum = S.mean(axis=2, keepdims=True)
+    img = S * 0.55 + lum * 0.25 + np.array([200, 190, 175], np.float32) * 0.2   # tone from Sentinel, de-hazed
+    noise = ndimage.gaussian_filter(rs.standard_normal((N, N)).astype(np.float32), 1.2) * 18
+    def paint(mask, rgb, a=1.0):
+        nonlocal img
+        img[mask] = img[mask] * (1 - a) + np.array(rgb, np.float32) * a
+
+    cls_im = Image.new('L', (N, N), 0)
+    for c in bo.ORDER:
+        if c in areas: poly_mask(sorted(areas[c], key=lambda p: -p.area), c, cls_im)
+    cls = np.asarray(cls_im)
+    paint(cls == 1, (176, 160, 140), 0.25)
+    paint(np.isin(cls, (4, 10)), (96, 116, 66), 0.85)
+    paint(cls == 7, (196, 186, 166), 0.9)
+    paint(cls == 8, (110, 110, 112), 0.8)
+    paint(cls == 6, (78, 92, 62), 0.85)
+    paint(cls == 16, (184, 172, 150), 0.5)
+    # trees: crowns in parks / cemeteries / institutional grounds (cypresses in cemeteries)
+    crowns = Image.new('L', (N, N), 0); cdw = ImageDraw.Draw(crowns)
+    yy, xx = np.nonzero(np.isin(cls, (4, 5, 6, 16)) & (bid == 0) & ~side)
+    if len(xx):
+        pick = rs.choice(len(xx), size=min(len(xx) // 180, 60000), replace=False)
+        for q in pick:
+            x, y = xx[q], yy[q]; c = cls[y, x]
+            r = (1.6 if c == 6 else rs.uniform(3.0, 6.0)) / RES
+            cdw.ellipse([x - r, y - r, x + r, y + r], fill=255)
+    cr = ndimage.gaussian_filter(np.asarray(crowns, np.float32) / 255, 1.5)
+    img = img * (1 - cr[..., None] * 0.9) + np.array([46, 66, 38], np.float32) * cr[..., None] * 0.9
+    # streets
+    paint(side, (170, 164, 152), 0.9)
+    paint(road == 5, (182, 172, 152), 0.9)
+    paint(np.isin(road, (1, 2)), (72, 72, 74), 0.95)
+    paint(np.isin(road, (3, 4)), (92, 90, 88), 0.95)
+    rail_im = Image.new('L', (N, N), 0); rld = ImageDraw.Draw(rail_im)
+    for kind, g in rails:
+        rl = g.parallel_offset(0.72, 'left'), g.parallel_offset(0.72, 'right')
+        for l in rl:
+            for part in getattr(l, 'geoms', [l]):
+                if len(part.coords) > 1: rld.line(px(part.coords), fill=1, width=1)
+    paint(np.asarray(rail_im) > 0, (60, 58, 56), 0.8)
+    # roofs (the rule set's colour) and landmark grounds (courtyard stone; the models stand on top)
+    roof_rgb = np.zeros((len(buildings) + 1, 3), np.float32)
+    for k, b in enumerate(buildings): roof_rgb[k + 1] = b['roofRgb']
+    on_b = bid > 0
+    img[on_b] = roof_rgb[bid[on_b]]
+    paint(lmz & ~on_b, (200, 192, 176), 0.85)
+    paint(water, (38, 62, 76), 1.0)
+    photo = np.clip(img + noise[..., None] * (~water)[..., None], 0, 255).astype(np.uint8)
+    Image.fromarray(photo).save(OUT / 'draft_photo.png')
+
+    # ---- G1 init: flat İstanbul palette + vector outlines ----
+    P = {'ground': (226, 212, 188), 'park': (150, 178, 112), 'tree': (88, 130, 84), 'cem': (110, 138, 100), 'square': (238, 228, 206),
+         'street': (204, 200, 194), 'major': (176, 172, 170), 'side': (238, 232, 220), 'water': (92, 150, 176), 'line': (92, 72, 62)}
+    st = np.empty((N, N, 3), np.float32); st[:] = P['ground']
+    st[np.isin(cls, (4, 10))] = P['park']; st[cls == 6] = P['cem']; st[np.isin(cls, (7, 16))] = P['square']
+    st = st * (1 - cr[..., None]) + np.array(P['tree'], np.float32) * cr[..., None]
+    st[side] = P['side']; st[road == 5] = P['square']; st[np.isin(road, (3, 4))] = P['street']; st[np.isin(road, (1, 2))] = P['major']
+    STYLE_ROOF = {'hipped': [(206, 104, 72), (216, 122, 84), (194, 96, 70)], 'flat': [(214, 210, 200), (196, 192, 184)], 'dome': [(150, 158, 166)]}
+    sroof = np.zeros((len(buildings) + 1, 3), np.float32)
+    for k, b in enumerate(buildings): pal = STYLE_ROOF.get(b['roof'], STYLE_ROOF['flat']); sroof[k + 1] = pal[int(rng(b['id'], 'g1') * 97) % len(pal)]
+    st[on_b] = sroof[bid[on_b]]
+    st[lmz & ~on_b] = P['square']
+    st[water] = P['water']
+
+    # ---- lines: G1 outlines (0.5 m) and the ControlNet hint ----
+    line = Image.new('L', (N, N), 0); ln = ImageDraw.Draw(line)
+    for b in buildings:
+        if not b['landmark']: ln.line(px(b['ext']), fill=255, width=2)
+    edges_road = (ndimage.binary_dilation(road > 0) ^ (road > 0)) & (road != 5)
+    for c, ps in areas.items():
+        if c in (4, 6, 7, 10):
+            for p in ps: ln.line(px(p.exterior.coords), fill=160, width=1)
+    lines = np.maximum(np.asarray(line), edges_road.astype(np.uint8) * 200)
+    coast_edge = ndimage.binary_dilation(water) ^ water
+    lines = np.maximum(lines, coast_edge.astype(np.uint8) * 255)
+    Image.fromarray(lines).save(OUT / 'control.png')
+    olines = ndimage.gaussian_filter((np.asarray(line) > 0).astype(np.float32), 0.5)
+    st = st * (1 - olines[..., None] * 0.85) + np.array(P['line'], np.float32) * olines[..., None] * 0.85
+    st[edges_road] = st[edges_road] * 0.82
+    Image.fromarray(np.clip(st, 0, 255).astype(np.uint8)).save(OUT / 'draft_style.png')
+
+    np.savez_compressed(OUT / 'masks.npz', road=road, bid=bid, water=water, landmark=lmz, cls=cls)
+    (OUT / 'buildings.json').write_text(json.dumps({'region': [X0, Z0, SX, SZ, RES], 'buildings': buildings}))
+    n_lm = sum(b['landmark'] for b in buildings)
+    print(f'{len(buildings)} buildings ({n_lm} landmark parts skipped), {len(roads)} roads, {len(rails)} rails; water {water.mean():.2f}')
+
+
+if __name__ == '__main__':
+    main()
