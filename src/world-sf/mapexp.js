@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { assetData } from '../core/assets.js';
 
-const LEVELS = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5, g0: 2, g1: 2, g2: 2, g1z: 2, g2z: 2 };
+const LEVELS = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5, g0: 2, g1: 2, g2: 2, g1z: 2, g2z: 2, g0s: 2, g2s: 2 };
 const param = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('mapexp');
 /** 0 = off (the live game, variant A), 1 = b … 5 = f. */
 export const MAPEXP = param && LEVELS[param.toLowerCase()] !== undefined ? LEVELS[param.toLowerCase()] : 0;
@@ -22,10 +22,18 @@ export const MAPEXP = param && LEVELS[param.toLowerCase()] !== undefined ? LEVEL
 export const V2 = param && /^g(0|[12]z?)$/i.test(param) ? param.toLowerCase() : null;
 // G3: Google Photorealistic 3D Tiles drawn alone (mapexp_g3.js); no overlay level, every other layer hidden
 export const G3 = !!param && param.toLowerCase() === 'g3';
+// map v2 vertical slice (?mapexp=g0s|g2s&slicefmt=webp|etc1s|uastc; docs/map/harita-v2.md step 3): the same ground cut into
+// the terrain quadtree's own L8 imagery tiles (assets/ist/_exp/v2/l8/, tools/mapexp/v2_slice.py), loaded by terrain.js
+// through the normal imagery path; no 4096² overlay. Buildings as in g0/g2, roof colour baked per building (roof.bin).
+const SLICE_M = param && /^g([02])s$/i.exec(param);
+const SLICE_FMT = typeof location === 'undefined' ? 'webp' : (new URLSearchParams(location.search).get('slicefmt') || 'webp').toLowerCase();
+export const SLICE = SLICE_M ? { style: 'g' + SLICE_M[1], fmt: ['webp', 'etc1s', 'uastc'].includes(SLICE_FMT) ? SLICE_FMT : 'webp' } : null;
+/** Style of the v2 buildings (g0 / g1 / g2 …, or the slice's), null when the experiment is off. */
+export const V2B = V2 || (SLICE ? SLICE.style : null);
 const V2_FLAT = !!V2 && V2.startsWith('g1');   // stylized look
 /** The v2 rect (local m, tools/mapexp/regions.py 'v2'). */
 export const v2Rect = { x0: -900, z0: 900, x1: 1148, z1: 2948 };
-export const inV2 = (x, z) => !!V2 && x > v2Rect.x0 && x < v2Rect.x1 && z > v2Rect.z0 && z < v2Rect.z1;
+export const inV2 = (x, z) => !!V2B && x > v2Rect.x0 && x < v2Rect.x1 && z > v2Rect.z0 && z < v2Rect.z1;
 export const mapExpOn = (map) => MAPEXP > 0 && !!map && map.id === 'ist';
 export const mapExpStats = { bytes: 0, gpuBytes: 0, files: [] };
 
@@ -261,11 +269,12 @@ export const peninsulaBox = { x0: -5300, x1: 1500, z0: -300, z1: 3200 };
  * Returns the mesh (added by the caller) or null.
  */
 export async function createV2Buildings(ctx, getH, cityMaterial, { shadows = false } = {}) {
-  if (!V2) return null;
-  const [meta, bin, tex] = await Promise.all([
+  if (!V2B) return null;
+  const [meta, bin, tex, roofBin] = await Promise.all([
     assetData(expUrl('v2/buildings.json'), 'json'),
     assetData(expUrl('v2/buildings.bin'), 'arrayBuffer'),
-    v2Ground(),
+    SLICE ? null : v2Ground(),
+    SLICE ? assetData(expUrl(`v2/l8/${SLICE.style}/roof.bin`), 'arrayBuffer') : null,
   ]);
   mapExpStats.bytes += bin.byteLength; mapExpStats.files.push(['assets/ist/_exp/v2/buildings.bin', bin.byteLength]);
   const A = meta.attributes, T = { float32: Float32Array, int8: Int8Array, uint8: Uint8Array, uint32: Uint32Array };
@@ -278,6 +287,14 @@ export async function createV2Buildings(ctx, getH, cityMaterial, { shadows = fal
   geo.setAttribute('aLayer', new THREE.BufferAttribute(arr('aLayer'), 2));
   geo.setAttribute('aTint', new THREE.BufferAttribute(arr('aTint'), 4, true));
   geo.setIndex(new THREE.BufferAttribute(arr('index'), 1));
+  if (roofBin) {
+    // slice: one baked roof colour per building (mean of the ground under its footprint) instead of a ground texture
+    const rb = new Uint8Array(roofBin), roof = new Uint8Array(P.length);
+    if (rb.length !== meta.ranges.length * 3) console.warn(`[mapexp] roof.bin: ${rb.length / 3} colours for ${meta.ranges.length} buildings (stale file?)`);
+    meta.ranges.forEach(([, , v0, v1], k) => { for (let v = v0; v < v1; v++) roof.set(rb.subarray(k * 3, k * 3 + 3), v * 3); });
+    geo.setAttribute('aRoof', new THREE.BufferAttribute(roof, 3, true));
+    mapExpStats.bytes += roofBin.byteLength;
+  }
   // three reads normal.xyz of a 4-wide attribute (itemSize 4 → vec4 in GLSL is fine: the shader declares vec3 normal)
   const base = P.slice();
   const anchor = () => {
@@ -308,11 +325,21 @@ export async function createV2Buildings(ctx, getH, cityMaterial, { shadows = fal
     cityMaterial.onBeforeCompile(shader, r);
     shader.uniforms.uExpV2 = { value: tex };
     shader.uniforms.uExpV2X = { value: v2X };
+    if (roofBin) {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 aRoof;\nvarying vec3 vRoof;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoof = aRoof;');
+      shader.fragmentShader = '#define V2_BAKED\nvarying vec3 vRoof;\n' + shader.fragmentShader;
+    }
     shader.fragmentShader = shader.fragmentShader
       .replace('uniform float uCityNight;', 'uniform float uCityNight;\nuniform sampler2D uExpV2; uniform vec4 uExpV2X;')
       .replace('diffuseColor.rgb *= cityAlb.rgb * cityTint;', `
+#ifdef V2_BAKED
+vec3 v2Roof = pow(vRoof, vec3(2.2));
+#else
 vec2 v2uv = (vCityWorld.xz - uExpV2X.xy) * uExpV2X.zw;
 vec3 v2Roof = pow(texture(uExpV2, v2uv).rgb, vec3(2.2));
+#endif
 float v2Up = smoothstep(0.55, 0.7, (vec4(normalize(vNormal), 0.0) * viewMatrix).y);   // world-up faces only
 #ifdef V2_FLAT
 vec3 v2Wall = pow(vTint, vec3(2.2)) * (1.0 - 0.6 * smoothstep(0.1, 0.4, cityMat.b)) * mix(1.0, 0.8, step(21.5, vLayer) * step(vLayer, 26.5));
@@ -327,7 +354,7 @@ cityMat.g = mix(cityMat.g, 0.9, v2Up);`);
       shader.fragmentShader = shader.fragmentShader.replace(/float fade = uCityNormalScale \* [^;]+;/, 'float fade = 0.0;');
     }
   };
-  m.customProgramCacheKey = () => 'city_v2_' + V2;
+  m.customProgramCacheKey = () => 'city_v2_' + V2B + (roofBin ? '_baked' : '');
   m.name = 'v2_buildings';
   const mesh = new THREE.Mesh(geo, m);
   mesh.name = 'v2_buildings';

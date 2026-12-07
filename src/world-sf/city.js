@@ -8,7 +8,7 @@ import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayB
 import { createCityMaterial, prepareCityGeometry, setAnisotropy } from './city_material.js';
 import { createCityObstacles } from './city_obstacles.js';
 import { createCityTrees } from './city_trees.js';
-import { MAPEXP, V2, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox, inV2, createV2Buildings } from './mapexp.js';
+import { MAPEXP, V2B, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox, inV2, createV2Buildings } from './mapexp.js';
 
 const BASE = 'assets/sf/city/';
 function freeArray() { this.array = null; }
@@ -42,7 +42,7 @@ export async function createCity(ctx, options = {}) {
   const liveAtlas = atlasVar ? ctx.assets + atlasVar : base + 'atlas/';
   // ?mapexp=d+ (İstanbul comparison prototype): the experimental İstanbul facade / roof atlas, same layer layout
   const exp = mapExpOn(ctx.map) && MAPEXP >= 3;
-  const expAtlas = exp || (mapExpOn(ctx.map) && !!V2);   // g0–g2 use the İstanbul atlas too (shared with the v2 buildings)
+  const expAtlas = exp || (mapExpOn(ctx.map) && !!V2B);   // g0–g2 use the İstanbul atlas too (shared with the v2 buildings)
   const materialP = expAtlas
     ? createCityMaterial(ctx.renderer, expUrl(cls === 'phone' || cls === 'tablet' ? 'atlas_small/' : 'atlas/'), q0 && q0.anisotropy)
       .catch((e) => { console.warn('[mapexp] atlas', e); return createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy); })
@@ -59,7 +59,7 @@ export async function createCity(ctx, options = {}) {
   buildings.matrixWorldAutoUpdate = false;   // static tiles: their matrixWorld is set once (finish), no per-frame walk
   group.add(buildings);
   // ?mapexp=g0|g1|g2 (map v2 sample): rule-set buildings in the v2 rect; the live ones there are sunk (placeSlice)
-  const v2 = mapExpOn(ctx.map) && !!V2;
+  const v2 = mapExpOn(ctx.map) && !!V2B;
   if (v2) {
     createV2Buildings(ctx, getH, material, { shadows: opt.shadows })
       .then((m) => { if (m) group.add(m); })

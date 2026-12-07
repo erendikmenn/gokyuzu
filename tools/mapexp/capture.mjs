@@ -50,10 +50,10 @@ const phone = profile === 'phone';
 const size = phone ? [915, 412] : [1920, 1080];
 const { browser, page, log, cdp } = await launch({ width: size[0], height: size[1], dpr: phone ? 2 : 1, gl: 'mem', clock: 'virtual', hasTouch: phone, isMobile: phone });
 // bytes on the wire (CDP: every response incl. range requests and workers' fetches)
-const net = { bytes: 0, exp: 0, google: 0, url: new Map() };
+const net = { bytes: 0, exp: 0, google: 0, slice: 0, sliceN: 0, url: new Map() };   // slice: map v2 L8 slice tiles (g0s/g2s)
 await cdp.send('Network.enable');
 cdp.on('Network.responseReceived', (e) => net.url.set(e.requestId, e.response.url));
-cdp.on('Network.loadingFinished', (e) => { net.bytes += e.encodedDataLength; const u = net.url.get(e.requestId) || ''; if (/\/_exp\//.test(u)) net.exp += e.encodedDataLength; if (/googleapis\.com\//.test(u)) net.google += e.encodedDataLength; net.url.delete(e.requestId); });
+cdp.on('Network.loadingFinished', (e) => { net.bytes += e.encodedDataLength; const u = net.url.get(e.requestId) || ''; if (/\/_exp\//.test(u)) net.exp += e.encodedDataLength; if (/googleapis\.com\//.test(u)) net.google += e.encodedDataLength; if (/\/v2\/l8\/g\d\/\d+_\d+\./.test(u)) { net.slice += e.encodedDataLength; net.sliceN++; } net.url.delete(e.requestId); });
 // the default resource-timing buffer (250 entries) fills before the first frame: byte counts need every entry
 await page.addInitScript(() => performance.setResourceTimingBufferSize(100000));
 // G3 (Google Photorealistic 3D Tiles): the API key comes from $GOOGLE_MAPS_KEY or the gitignored .local/google-maps-key.txt
@@ -66,7 +66,7 @@ if (variant === 'g3') {
   if (key) await page.addInitScript((k) => { window.__G3_KEY = k; }, key);
   else console.log('g3: no API key ($GOOGLE_MAPS_KEY or .local/google-maps-key.txt): the run shows an empty world');
 }
-const extra = `&map=ist&telemetry=0${variant !== 'a' ? `&mapexp=${variant}` : ''}${phone ? '&device=phone&touch=1' : ''}`;
+const extra = `&map=ist&telemetry=0${variant !== 'a' ? `&mapexp=${variant}` : ''}${phone ? '&device=phone&touch=1' : ''}${arg('--qs', '')}`;   // --qs '&slicefmt=etc1s'
 const t0 = Date.now();
 const loadS = await openGame(page, { aircraft: 'a320neo', spawn: 'IST-AIR-HALIC', quality: phone ? 'low' : 'high', extra });
 // overlays load in the background (terrain.js): wait for them so every shot shows the variant (Fable review)
@@ -114,7 +114,9 @@ res.expTotalMb = +(net.exp / 1e6).toFixed(2);
 res.googleTotalMb = +(net.google / 1e6).toFixed(2);
 res.errors = log.errors.slice(0, 20).map(redactSecrets);
 res.mapexpLog = log.console.filter((l) => /mapexp/.test(l)).slice(0, 10).map(redactSecrets);
+if (net.sliceN) res.slice = { n: net.sliceN, mb: +(net.slice / 1e6).toFixed(2) };
 fs.writeFileSync(`${out}/result.json`, JSON.stringify(res, null, 1));
+console.log(`slice ${net.sliceN} files ${(net.slice / 1e6).toFixed(2)} MB`);
 console.log(`start ${startBytes.mb} MB (exp ${startBytes.expMb}) | tour ${tour.mb} MB / ${tour.s} s | errors ${log.errors.length}`);
 if (log.errors.length) console.log(log.errors.slice(0, 5).map(redactSecrets).join('\n'));
 await browser.close();
