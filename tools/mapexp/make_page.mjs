@@ -16,9 +16,9 @@ fs.mkdirSync(out, { recursive: true });
 
 const SET = arg('--set', 'be');
 const VARIANTS = SET === 'v2'
-  ? { a: 'A · mevcut', a2: 'A2 · mevcut, tekrar (gürültü tabanı)', g0: 'G0 · kural taslağı, AI yok (kontrol)', g1: 'G1 · stilize, GPT Image zemin', g2: 'G2 · foto-gerçekçi, GPT Image zemin', g1z: 'G1z · stilize, Z-Image zemin (yerel)', g2z: 'G2z · foto-gerçekçi, Z-Image zemin (yerel)' }
+  ? { a: 'A · mevcut', a2: 'A2 · mevcut, tekrar (gürültü tabanı)', g0: 'G0 · kural taslağı, AI yok (kontrol)', g1: 'G1 · stilize, GPT Image zemin', g2: 'G2 · foto-gerçekçi, GPT Image zemin', g1z: 'G1z · stilize, Z-Image zemin (yerel)', g2z: 'G2z · foto-gerçekçi, Z-Image zemin (yerel)', g3: 'G3 · Google Photorealistic 3D Tiles (yalnız Google)' }
   : { a: 'A · mevcut', a2: 'A2 · mevcut, tekrar (gürültü tabanı)', b: 'B · OSM zemin + yollar', c: 'C · B + 2 m kıyı', d: 'D · C + İstanbul atlası + yarımada 2–4 kat', e: 'E · D + yeni Galata Kulesi' };
-const data = { profiles: {}, regions: {}, shots: ['300', '1000', '3000', 'cockpit'] };
+const data = { profiles: {}, regions: {}, shots: SET === 'v2' ? ['150', '300', '1000', '3000', 'cockpit'] : ['300', '1000', '3000', 'cockpit'] };
 const toJpg = [];
 for (const profile of fs.existsSync(run) ? fs.readdirSync(run) : []) {
   const pdir = path.join(run, profile);
@@ -37,13 +37,15 @@ for (const profile of fs.existsSync(run) ? fs.readdirSync(run) : []) {
     }
   }
 }
+// only the shots some run actually has (150 m: G3 runs)
+data.shots = data.shots.filter((sh) => Object.values(data.profiles).some((pv) => Object.values(pv).some((r) => Object.keys(r.poses).some((k) => k.endsWith('-' + sh)))));
 if (toJpg.length) {
   const py = path.resolve('.venv/bin/python');
   const script = 'import sys,os\nfrom PIL import Image\nfor i in range(1,len(sys.argv),2):\n  os.makedirs(os.path.dirname(sys.argv[i+1]),exist_ok=True); Image.open(sys.argv[i]).convert("RGB").save(sys.argv[i+1],quality=90)';
   for (let i = 0; i < toJpg.length; i += 40) execFileSync(py, ['-c', script, ...toJpg.slice(i, i + 40).flat()]);
 }
 const REGION_LABEL = { sultanahmet: 'Tarihi Yarımada / Sultanahmet', galata: 'Galata – Karaköy – Haliç ağzı', ortakoy: 'Ortaköy / 15 Temmuz Köprüsü', ltfm: 'LTFM 35L son yaklaşma' };
-const SHOT_LABEL = { 300: '300 m', 1000: '1.000 m', 3000: '3.000 m', cockpit: 'Kokpit (A320)' };
+const SHOT_LABEL = { 150: '150 m', 300: '300 m', 1000: '1.000 m', 3000: '3.000 m', cockpit: 'Kokpit (A320)' };
 // extra images (atlas / landmark previews) copied next to the page
 for (const [k, rel] of Object.entries(notes.images || {})) {
   const src = path.resolve(rel);

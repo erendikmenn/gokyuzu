@@ -4,7 +4,7 @@
 // memory) + bytes downloaded before the first frame and during the pose tour.
 //
 // usage: PERF_BASE=http://localhost:5197/ node tools/mapexp/capture.mjs --variant a|b|c|d|e [--profile desktop|phone]
-//          [--regions sultanahmet,galata,ortakoy,ltfm] [--shots 300,1000,3000,cockpit] [--out .cache/mapexp/run]
+//          [--regions sultanahmet,galata,ortakoy,ltfm] [--shots 150,300,1000,3000,cockpit] (150: low-altitude view, G3 runs) [--out .cache/mapexp/run]
 //          [--ms 3000] [--no-measure]
 import { launch, openGame, attach, setPose, settle, measure, sleep, arg, flag, POSES } from '../perf/lib.mjs';
 import fs from 'node:fs';
@@ -25,7 +25,7 @@ export const REGIONS = {
   ortakoy: { t: [4650, -2380], from: [-0.62, 0.78], h: 5, label: 'Ortaköy / 15 Temmuz Köprüsü' },
   ltfm: { t: [-21450, -25795], from: [0.0, 1.0], h: 99, label: 'LTFM 35L son yaklaşma' },
 };
-const DIST = { 300: [300, 650, 55], 1000: [1000, 1800, 55], 3000: [3000, 4800, 55] };   // alt above target, horizontal dist, fov
+const DIST = { 150: [150, 350, 55], 300: [300, 650, 55], 1000: [1000, 1800, 55], 3000: [3000, 4800, 55] };   // alt above target, horizontal dist, fov
 function poseFor(r, s) {
   const R = REGIONS[r];
   const [tx, tz] = R.t, [fx, fz] = R.from;
@@ -50,18 +50,29 @@ const phone = profile === 'phone';
 const size = phone ? [915, 412] : [1920, 1080];
 const { browser, page, log, cdp } = await launch({ width: size[0], height: size[1], dpr: phone ? 2 : 1, gl: 'mem', clock: 'virtual', hasTouch: phone, isMobile: phone });
 // bytes on the wire (CDP: every response incl. range requests and workers' fetches)
-const net = { bytes: 0, exp: 0, url: new Map() };
+const net = { bytes: 0, exp: 0, google: 0, url: new Map() };
 await cdp.send('Network.enable');
 cdp.on('Network.responseReceived', (e) => net.url.set(e.requestId, e.response.url));
-cdp.on('Network.loadingFinished', (e) => { net.bytes += e.encodedDataLength; if (/\/_exp\//.test(net.url.get(e.requestId) || '')) net.exp += e.encodedDataLength; net.url.delete(e.requestId); });
+cdp.on('Network.loadingFinished', (e) => { net.bytes += e.encodedDataLength; const u = net.url.get(e.requestId) || ''; if (/\/_exp\//.test(u)) net.exp += e.encodedDataLength; if (/googleapis\.com\//.test(u)) net.google += e.encodedDataLength; net.url.delete(e.requestId); });
 // the default resource-timing buffer (250 entries) fills before the first frame: byte counts need every entry
 await page.addInitScript(() => performance.setResourceTimingBufferSize(100000));
+// G3 (Google Photorealistic 3D Tiles): the API key comes from $GOOGLE_MAPS_KEY or the gitignored .local/google-maps-key.txt
+// and goes straight into the page; it is never printed, and every logged line is redacted (redactSecrets) before it is
+// written to result.json
+const redactSecrets = (x) => String(x).replace(/([?&](key|session)=)[^&\s"']+/gi, '$1…');
+if (variant === 'g3') {
+  let key = process.env.GOOGLE_MAPS_KEY || '';
+  if (!key && fs.existsSync('.local/google-maps-key.txt')) key = fs.readFileSync('.local/google-maps-key.txt', 'utf8').trim();
+  if (key) await page.addInitScript((k) => { window.__G3_KEY = k; }, key);
+  else console.log('g3: no API key ($GOOGLE_MAPS_KEY or .local/google-maps-key.txt): the run shows an empty world');
+}
 const extra = `&map=ist&telemetry=0${variant !== 'a' ? `&mapexp=${variant}` : ''}${phone ? '&device=phone&touch=1' : ''}`;
 const t0 = Date.now();
 const loadS = await openGame(page, { aircraft: 'a320neo', spawn: 'IST-AIR-HALIC', quality: phone ? 'low' : 'high', extra });
 // overlays load in the background (terrain.js): wait for them so every shot shows the variant (Fable review)
-if (variant !== 'a') await page.waitForFunction((g) => window.__mapexpReady && (!g || window.__mapexpV2), /^g\d/.test(variant),  { timeout: 90000, polling: 200 }).catch(() => console.log('mapexp overlays not ready'));
-const startBytes = { mb: +(net.bytes / 1e6).toFixed(2), expMb: +(net.exp / 1e6).toFixed(2) };   // until the first playable frame (+ ≤ 100 ms polling)
+if (variant === 'g3') await page.waitForFunction(() => window.__g3 && window.__g3.rootLoaded, null, { timeout: 90000, polling: 200 }).catch(() => console.log('g3 root tileset not loaded'));
+else if (variant !== 'a') await page.waitForFunction((g) => window.__mapexpReady && (!g || window.__mapexpV2), /^g\d/.test(variant),  { timeout: 90000, polling: 200 }).catch(() => console.log('mapexp overlays not ready'));
+const startBytes = { mb: +(net.bytes / 1e6).toFixed(2), expMb: +(net.exp / 1e6).toFixed(2), googleMb: +(net.google / 1e6).toFixed(2) };   // until the first playable frame (+ ≤ 100 ms polling)
 await page.addStyleTag({ content: '#hud, #ui { display: none !important; }' });
 await attach(page, { gpu: true, subs: true });
 const res = { variant, profile, size, loadS, startBytes, poses: {}, errors: [] };
@@ -71,7 +82,10 @@ for (const r of regions) for (const s of shots) {
   POSES[name] = poseFor(r, s);
   await page.evaluate(() => window.__perf.freeze(false));
   await setPose(page, name);
+  const g0 = net.google;
   const st = await settle(page, { minMs: 5000, maxMs: 45000, quietMs: 2500 });
+  // G3 streams after the frame settles: wait until the tiles renderer has nothing queued (or 60 s)
+  const g3 = variant === 'g3' ? await page.waitForFunction(() => window.__g3 && window.__g3.idle(), null, { timeout: 60000, polling: 250 }).then(() => true, () => false) : null;
   let m = null;
   if (!flag('--no-measure')) {
     await sleep(400);
@@ -89,7 +103,7 @@ for (const r of regions) for (const s of shots) {
   await page.screenshot({ path: `${out}/${name}.png` });
   const q = await page.evaluate(() => ({ quality: window.__game.quality && window.__game.quality.id, gpuMB: window.__perf.gpuBytes ? Math.round((window.__perf.gpuBytes().tex + window.__perf.gpuBytes().buf) / 1048576) : null, texMB: window.__perf.gpuBytes ? Math.round(window.__perf.gpuBytes().tex / 1048576) : null }));
   res.poses[name] = {
-    settled: st.idle, settleMs: st.ms, ...q,
+    settled: st.idle, settleMs: st.ms, ...q, ...(variant === 'g3' ? { g3Idle: g3, googleMb: +((net.google - g0) / 1e6).toFixed(2), g3: await page.evaluate(() => window.__g3 && { ...window.__g3.stats }) } : {}),
     ...(m ? { cpuMs: m.cpuMs.mean, cpuP95: m.cpuMs.p95, gpuMs: m.gpuMs && m.gpuMs.mean, gpuP10: m.gpuMs && m.gpuMs.p10, renderMs: m.subMean.render, calls: m.info.calls, tris: m.info.triangles, programs: m.info.programs, fps: m.fps } : {}),
   };
   console.log(`${profile}/${variant} ${name}: settled ${st.idle} ${st.ms} ms | cpu ${m?.cpuMs.mean} gpu ${m?.gpuMs?.mean} calls ${m?.info.calls} | gpu mem ${q.gpuMB} MB`);
@@ -97,10 +111,11 @@ for (const r of regions) for (const s of shots) {
 const tour = { mb: +((net.bytes - tourStart.bytes) / 1e6).toFixed(2), s: Math.round((Date.now() - tourStart.t) / 1000) };
 res.tour = { ...tour, mbPerMin: +(tour.mb / (tour.s / 60)).toFixed(2) };
 res.expTotalMb = +(net.exp / 1e6).toFixed(2);
-res.errors = log.errors.slice(0, 20);
-res.mapexpLog = log.console.filter((l) => /mapexp/.test(l)).slice(0, 10);
+res.googleTotalMb = +(net.google / 1e6).toFixed(2);
+res.errors = log.errors.slice(0, 20).map(redactSecrets);
+res.mapexpLog = log.console.filter((l) => /mapexp/.test(l)).slice(0, 10).map(redactSecrets);
 fs.writeFileSync(`${out}/result.json`, JSON.stringify(res, null, 1));
 console.log(`start ${startBytes.mb} MB (exp ${startBytes.expMb}) | tour ${tour.mb} MB / ${tour.s} s | errors ${log.errors.length}`);
-if (log.errors.length) console.log(log.errors.slice(0, 5).join('\n'));
+if (log.errors.length) console.log(log.errors.slice(0, 5).map(redactSecrets).join('\n'));
 await browser.close();
 console.log('saved', out, ((Date.now() - t0) / 1000).toFixed(0), 's');
