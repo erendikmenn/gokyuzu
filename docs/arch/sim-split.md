@@ -1,0 +1,217 @@
+# Simulation / rendering split (step 3 of the infrastructure migration)
+
+Status: the in-thread host is the default and the only host. Everything on the render side reads a FlightView mirrored
+from a flat snapshot; every write goes through a command. The worker host, the Rust/WASM core and the multiplayer
+server build on this layout. They are not implemented here; see "What remains".
+
+Physics did not change. The game still steps the model on the main thread with the frame dt. All suites keep their
+output, including the assist sha256 trajectory hashes and fixedwing 258 / helicopter 57 / assist 71 / physics 26.
+
+## Pieces
+
+| file | role |
+|---|---|
+| `src/sim/schema.js` | The one description of what the simulation publishes: groups, field types, generated offsets, header, rings, string / reference tables. |
+| `src/sim/publisher.js` | Sim side: after a step, copies the model's readable state into the inactive slot and flips the active index. It only reads; it never calls `getVisualState()`. |
+| `src/sim/view.js` | Render side: `FlightView`, with the model's property names (CONTRACTS-SF.md §6.3), mirrored from the active slot. Its methods are commands. |
+| `src/sim/commands.js` | Stable command codes, a one-level value codec, the command / event rings, and `applyCommand` (the sim side of each command). |
+| `src/sim/host.js` | `createInThreadHost()`: owns the model, the buffer, the publisher and the view. `step(dt, input, world)`, `frame()`, `publish(vis)`, `visual()`, `exec()`, `listen()`. |
+
+```
+main.js simulate():
+  simHost.step(dt, input, world)    // = model.step(dt, input, world), with the frame dt, as before
+  const vis = simHost.frame()       // getVisualState() once, publish, view.sync() → state.view / view.visual
+  rig / camera / HUD / map / touch / audio / avionics / landing / tutorial … read state.view
+```
+
+`window.__game.flight` stays the model (the tests, the failure manager's host check); `window.__game.view` is the view;
+`window.__game.simHost` is the host.
+
+## Buffer layout (`layout()`, schema version 1)
+
+All values are Float64: 13,544 values (106 KB), in a SharedArrayBuffer when one is available.
+
+```
+[ header 16 | slot 0 (617) | slot 1 (617) | input block | command ring 64 × 64 | event ring 128 × 64 ]
+```
+
+- **Header**: schema version, aircraft id, write count, layout size, string-table count, failure-support bits, command
+  and event ring heads / tails, the last ack (seq, value, kind), and at `activeI32` an Int32 pair for `Atomics`.
+- **Slot**: `seq`, `simTick`, `simTime`, `shapeSeq`, then per group `present` (1 / 0 = null / −1 = undefined),
+  `count`, `shapeLen`, the shape (field indices in the model's key order), the flag words and the values.
+- **Groups (20)**:
+  - root: 68 fields, including position / quaternion / velocity / angularVelocity and the derived reverserCmd /
+    hasReverser / failSupport;
+  - warnings (20 flags), autopilot, vSpeeds, tvc, hydraulics, failInfo, lights;
+  - engines (array of 4 × 13);
+  - nav (29, LNAV guidance; `rw` and `route` are references);
+  - assist / assist.app (15, with `water` / `blocked`) / assist.at;
+  - failures.active (a map keyed by failure kind, with a field mask per record) and failures.random;
+  - the VisualState: visual (20, `gearCompression` a16), visual.engines, .tvc, .rotor, .lights.
+- **Field types**:
+  - `f`: number;
+  - `n`: number | null | undefined, with 2 flag bits that never straddle a word;
+  - `b`: flag bit;
+  - `s`: string id; 69 seeds have fixed ids, the rest are interned and announced;
+  - `r`: reference id, in-thread object identity;
+  - `v3`, `q4`, `aN`: arrays up to N.
+- **Shapes**: per group, the model's key order is written to the slot. Consumers iterate `warnings`, `vSpeeds` and
+  others, and the view rebuilds an object only when the key list changes. The view's objects keep their identity:
+  THREE `position` / `quaternion` / `velocity` / `angularVelocity`, `warnings`, `autopilot`, `engines` and
+  `failures.active`.
+- **Slot protocol (seqlock)**: the writer sets the slot's `seq` to −1, fills it, writes the new `seq`, then
+  `Atomics.store`s the active index. The reader checks `seq` before and after its copy and retries at most 4 times.
+  Before the worker host, the reader must decode from a private copy of the slot, so a torn read can never reach the
+  persistent objects (Fable, 3/9).
+
+## Commands and events
+
+- **Commands** (codes are stable; append only): command, reset, setAssist, engageNav, setRoute, failEngine,
+  failInject, failClear, failRandom, apTargets, clearPendingThrottle, assistApproach.
+  - A record is 64 Float64. The codec carries number / bool / string id / reference / Vector3 and one object level
+    (reset options: about 14 keys at most; missions use ≤ 3, gpu-resume 5).
+  - A full ring throws instead of overwriting.
+  - In-thread, `exec` pushes, drains at once, writes the ack (`ackSeq` stays monotonic) and republishes, so the
+    caller gets the model's own return value and reads fresh state right after. `engageNav`, `failures.inject`,
+    `assist.requestApproach` and the `suspended` getter rely on this.
+- **Moved to the sim side**: gpu-resume's autopilot targets (`apTargets`: altitude / speed, heading only outside LNAV,
+  only when engaged).
+- **Events**: in-thread, every `view.on` handler is its own model subscription (`host.listen`) at its own place in the
+  model's listener list.
+  - The handler runs after a publish + sync, so it sees the model's state as of its turn.
+  - Exceptions behave as on the model: the fixed-wing logs and continues, the helicopter propagates.
+  - `off()` makes the wrapper inert.
+  - A host without `listen()` (the worker) dispatches from the event ring in the view's subscription order.
+- **A detached view** (its aircraft was replaced) ignores commands, with one warning.
+- **`getVisualState()` has a side effect**: the fixed-wing wheel-speed decays per call. So the publisher never calls
+  it, `frame()` calls it once, and `view.getVisualState()` (audio, every 30 ms) calls the model through
+  `host.visual()`. The call count is today's.
+
+## Consumer map (traced at run time)
+
+The paths were traced with an accessor proxy in the browser: 5 aircraft × SF / Istanbul + missions. The 179 read
+paths are listed in `tests/sim-view.test.mjs` (`READ_PATHS`), and each resolves to the model's value on the view.
+
+| consumer | reads | writes / calls (now commands) | moved in |
+|---|---|---|---|
+| rig, camera, frame pacing, far shadow cascade | pose, velocity, agl, gForce, onGround, crashed, stalled, warnings, rotorRPM, VisualState | — | 5/9 camera + rig |
+| HUD, minimap, nav map, touch | ~all root fields, engines, autopilot, nav, failures.active, warnings | map: `engageNav()`; keys / touch: `command(a)` | 5/9 HUD … |
+| audio | airspeed, aoa, engines, autopilot, athrMode, nav, VisualState (`getVisualState` every 30 ms) | `on('autopilot')` | 5/9 audio |
+| avionics (readFlight) | ~120 fields, nav.route (reference; nav.js `_ndId` on its waypoints) | — | 5/9 avionics |
+| landing card, tutorial, hints, assist HUD | assist.*, assist.app.* (rw by reference), failInfo, apu, ditched | `setAssist`, `assist.requestApproach / cancelApproach`, events | 5/9 landing … |
+| missions runtime, free-flight challenges, retention hooks | objectives' fields | `reset`, `failures.inject / clear`, `random.suspended =`, `command`, events, `claimCrash(view)` | 6/9 |
+| gpu-resume | snapshot fields | `reset`, `engageNav` / `command`, `setAutopilotTargets` | 6/9 |
+| input.js | `pendingThrottle` | `clearPendingThrottle()`, `command('emergency')` | 6/9 |
+| main.js | — | `bindFlightEvents(view)`, `setRoute`, `reset`, `step` / `frame` | 6/9, 7/9 |
+
+Left on the model on purpose: `failures.js`'s host check (`__game.flight !== mgr.m`), the existence checks
+(`if (state.flight)`), and the plain-model fallbacks used by the Node tests (input.js, gpu-resume, the mission
+failure stand-in).
+
+Known differences, none read by a consumer:
+- the view's `visual` has its child groups last;
+- the helicopter's `vis.lights === flight.lights` identity is two mirrors on the view;
+- `failures.active` iterates in kind order, not injection order (two failures injected between two publishes);
+- the root keeps keys the model drops.
+
+## Cost
+
+| measurement | publish + sync per frame |
+|---|---|
+| Node, a320neo / uh60 (`frame()`) | 8–12 µs |
+| Node, publish alone | ~8 µs |
+| Chromium headless, 2000 publishes in a row, on a loaded shared machine | 20–23 µs |
+
+- **CPU per frame** (`tools/perf/ab.mjs`, `nosimpub` patch, 7 interleaved rounds, 1280×800 high): the difference is
+  below the noise.
+  - downtown-300 f16: 0.37 vs 0.38 ms;
+  - ist-peninsula a320neo: 0.37 vs 0.40 ms.
+- **Allocations**: no per-frame allocation once the shapes are known. Allocations happen only on a shape change, a
+  new failure record or a command.
+- A type-coded switch in the publisher was tried and gave no gain.
+
+## What remains
+
+### Worker host (`?sim=worker`), not implemented
+
+The same interface behind `src/sim/worker-host.js`:
+- **Transport**: a SharedArrayBuffer when `crossOriginIsolated`, otherwise postMessage. postMessage is a first-class
+  path, not a fallback.
+  - postMessage: the worker transfers or copies the slot (617 Float64 ≈ 5 KB) per tick, plus command acks and event
+    records as messages.
+  - SAB: the same buffer, with the seqlock above.
+- **Clock**: a fixed 1/60 s step in the worker. The render side interpolates between its own previous copy and the
+  latest slot; the snapshot already carries `simTick` / `simTime`.
+- **Blockers found while moving the consumers** (Fable, 6/9 + 7/9 review):
+  1. **Input back-drive**: the helicopter writes `inp.throttle` during the step (helicopter.js, collective hold), and
+     main.js copies it back to the lever. This needs a lever-out field in the snapshot.
+  2. **pendingThrottle read-and-clear**: with an async ack, a stale snapshot would re-apply the lever until the clear
+     lands. Use an edge or sequence number instead of a nullable.
+  3. **Synchronous return values**: `failures.inject` (missions, challenges), `engageNav()` (map), `requestApproach()`
+     (assist HUD), `view.throttle` right after `reset` (resetFlight, gpu-resume) and the `suspended` getter after a
+     set. Each needs an ack-based async variant, or its decision must move to the sim side as `apTargets` did.
+  4. **Route by reference**: the model calls `route.restart / sequence / restartLeg`, while missions, the map and
+     resume edit the same object. This needs route-edit commands, the nav state published back (already in the
+     snapshot), and the avionics' `_ndId` moved to a render-side map.
+  5. **World queries**: `step` and `reset` call `getGroundHeight`, obstacle, water and runway lookups. They need a
+     three-free world-query module (terrain sampler, obstacle grid, runways) that the worker can load. This is commit
+     8's first item, not done.
+  6. **Command arguments**: nested objects encode as references, which do not cross threads. Reset / inject options
+     must stay flat.
+  7. **Events from inside the step**: in-thread, handlers run mid-step, and a command from a handler runs at once.
+     In the worker, events arrive with the next snapshot and their commands are applied on the next tick.
+  8. **Failures RNG**: seed it from the host, so that sim and replays agree. This is a flag only today.
+  9. **Audio's 30 ms `getVisualState()`**: in a worker, read the published visual block. The wheel-speed decay then
+     follows the sim clock, which is a deliberate behaviour change for that mode only.
+- **Torn reads**: decode from a private copy of the slot (see the slot protocol above).
+
+### Rust/WASM core and multiplayer
+
+The schema is the contract.
+- A WASM core writes the same slot layout from linear memory; the JS publisher's field order and types are the
+  reference, with `tests/sim-parity.test.mjs` as the bit-exact oracle.
+- The multiplayer server shares the schema and the command codes. Other aircraft need only the root pose / velocity
+  plus the visual block, about 60 values per aircraft.
+
+## COEP / cross-origin isolation plan (SharedArrayBuffer)
+
+A SAB needs `crossOriginIsolated`, which takes COOP `same-origin` (production already sends it) plus COEP. Nothing in
+production changes with this commit.
+
+1. **Header**: `Cross-Origin-Embedder-Policy: require-corp` with `Cross-Origin-Resource-Policy: same-origin` on our
+   own responses. Our own assets need nothing more.
+   - Every cross-origin subresource must send CORP / CORS or it is blocked. Today these are map tiles and fonts
+     fetched by the dev server's `--assets-from`; production serves everything same-origin, so check that list first.
+   - `credentialless` is the softer alternative where Safari support allows it.
+2. **Report-Only on staging first**: `Cross-Origin-Embedder-Policy-Report-Only: require-corp` (plus a `report-to`
+   endpoint, or the browser console). Run the QA tours, collect what would break, fix it, then enforce on staging,
+   then on production.
+3. **Dev server**: `tools/serve.mjs` gets an opt-in flag that sends COOP + COEP + CORP, so `?sim=worker` can be tried
+   with a SAB locally. Without the flag, postMessage is used.
+4. **CloudFront / Cloudflare**: `infra/security/headers_policy.py` gains the header as a clearly disabled option
+   (report-only first), the same way CSP went report-only → enforce. On Cloudflare (staging), a transform rule adds
+   the Report-Only header on the staging hostname only. Neither is deployed here, and production behaviour is
+   unchanged.
+5. **Fallback stays**: postMessage keeps working without isolation (embeds, old Safari), so the worker mode never
+   depends on the header.
+
+## Tests
+
+- `tests/sim-schema.test.mjs`: layout determinism, regions, unique value slots / flag bits, tables.
+- `tests/sim-parity.test.mjs`:
+  - 21 runs (5 aircraft × ground / airborne / assist + route + failures / tower strike, plus the UH-60 «İnişe geç»
+    over buildings and water);
+  - every schema field equals the model after every step, about 8 million values;
+  - identical trajectory hashes with and without publishing;
+  - re-attach, SAB, a synthetic layout, cost.
+- `tests/sim-view.test.mjs` (58):
+  - the view equals the model after every frame;
+  - host-vs-direct trajectory hashes;
+  - 254 command return values and 267 events;
+  - mixed model / view handler order, throwing handlers, a command inside a handler;
+  - the main.js pattern, a detached view;
+  - the 179 traced reach-in paths, including a crash and a water end per aircraft;
+  - the VisualState clone, ring codec, cost.
+
+Every commit from 2/9 on was reviewed by a read-only Fable advisor. The opinions, and what was done with each, are in
+the commit messages.
