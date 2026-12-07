@@ -354,10 +354,11 @@ def arch(b, p0, p1, z_spring, lod, depth=0.7, n=8, rise=None):
             S.quad(*q[::-1])
 
 
-def court(b, court_spec, lod, pw=7.0):
+def court(b, court_spec, lod, pw=7.0, hall=None):
     """Portico courtyard (as istkit.mosque()'s, finer for the A budget): outer wall, lead portico roof, inner arcade
     (window texture + LOD0 columns and arches), nl / ns domes per long / short side, şadırvan, stone floor.
-    court_spec: [w, d, cy, h, nl, ns (, pw (, trim))]."""
+    court_spec: [w, d, cy, h, nl, ns (, pw (, trim))]. hall (x0, x1, y0, y1): the prayer hall rect; where the court's
+    +y wall lies on the hall front, its inner face is left out over the hall's width (coplanar with the hall wall)."""
     cw, cd, ccy, ch, nl, ns = court_spec[:6]
     if len(court_spec) > 6:                     # optional 7th value: portico width
         pw = court_spec[6]
@@ -380,9 +381,16 @@ def court(b, court_spec, lod, pw=7.0):
                    uv=[(0, 0.55), (ln / 5, 0.55), (ln / 5, 1.0), (0, 1.0)])
         for i in range(4):            # back of the portico: the outer wall seen from inside
             a0, a1 = outer[i], outer[(i + 1) % 4]
-            ln = math.hypot(a1[0] - a0[0], a1[1] - a0[1])
-            W.quad((a1[0], a1[1], 0.0), (a0[0], a0[1], 0.0), (a0[0], a0[1], ch), (a1[0], a1[1], ch),
-                   uv=[(0, 0), (ln / 6, 0), (ln / 6, 1.0), (0, 1.0)])
+            segs = [(a0, a1)]
+            if i == 2 and hall is not None and abs(ccy + ay - hall[2]) < 0.05:
+                # +y side (a0.x = ax -> a1.x = -ax) on the hall front: keep only the parts beyond the hall's width
+                y = ccy + ay
+                segs = [(p, q) for p, q in (((ax, y), (min(ax, hall[1]), y)), ((max(-ax, hall[0]), y), (-ax, y)))
+                        if p[0] - q[0] > 0.05]
+            for p, q in segs:
+                ln = math.hypot(q[0] - p[0], q[1] - p[1])
+                W.quad((q[0], q[1], 0.0), (p[0], p[1], 0.0), (p[0], p[1], ch), (q[0], q[1], ch),
+                       uv=[(0, 0), (ln / 6, 0), (ln / 6, 1.0), (0, 1.0)])
         rr = pw * 0.42
         hx_, y0_, y1_ = ax - pw / 2, ccy - ay + pw / 2, ccy + ay - pw / 2
         hb, s0, s1 = (ax - pw, ccy - ay + pw, ccy + ay - pw) if trim else (hx_, y0_, y1_)
@@ -419,6 +427,8 @@ def lod_spec(spec, lod):
     LOD2, minarets built separately (minarets())."""
     s = dict(spec)
     s.pop('minarets', None)
+    if spec.get('court'):                         # semi-dome skirts beyond the hall front stop on the portico roof
+        s['skirt_floor'] = {'-y': spec['court'][3]}
     s.pop('court', None)
     for k in ('lod0', 'lod1', 'lod2'):
         s.pop(k, None)
@@ -439,7 +449,7 @@ def kit(b, spec, lod):
     window_frames(b, rect(-w / 2, w / 2, cy - d / 2, cy + d / 2), 8.0, hh / 2.6, 0.0, hh, lod,
                   arched=spec.get('arched_windows', False))
     if spec.get('court'):
-        court(b, spec['court'], lod)
+        court(b, spec['court'], lod, hall=(-w / 2, w / 2, cy - d / 2, cy + d / 2))
         cw, cd, ccy, ch = spec['court'][:4]
         window_frames(b, rect(-cw / 2, cw / 2, ccy - cd / 2, ccy + cd / 2), 6.0, ch, 0.0, ch, lod, margin=1.0)
 
@@ -459,7 +469,7 @@ def build_fatih(lod):
     b, s = new('fatih_camii', lod)
     zb, dh = dome_z(44.0, 10.0, 4.0)
     spec = {'hall': [52.0, 51.8, 20.0, 0.0], 'dome': [26.0, zb, dh, 44.0], 'semis': ['+y', '-y', '+x', '-x'],
-            'turrets': True, 'turret_r': 2.4,
+            'turrets': True, 'turret_r': 2.4, 'lod1': {'seg': 36, 'rings': 9},
             'corner_domes': [[sx * 19.6, sy * 19.6, 10.0, 24.0] for sx in (-1, 1) for sy in (-1, 1)],
             # courtyard to the outline's far end (OSM inner ring 37.4 × 27.5 m); 22 domes: 7 + 7 + 4 + 4 [FK]; its hall-side
             # row is the son cemaat portico (taller in reality: not modelled)
@@ -786,7 +796,7 @@ def build_mihrimah_u(lod):
     zb, dh = dome_z(24.2, 5.7, 2.5)             # dome Ø11.4 outer, crown 24.2 m [ENW, Yeni Rehber]
     spec = {'hall': [30.4, 18.4, 14.0, 2.1], 'dome': [11.4, zb, dh, 24.2], 'semis': ['+y', '+x', '-x'],
             'turrets': True, 'turret_r': 0.9,
-            'corner_domes': [[sx * 12.2, -4.4, 5.2, 14.0] for sx in (-1, 1)],
+            'corner_domes': [[sx * 12.6, -4.4, 4.4, 14.0] for sx in (-1, 1)],
             'lod0': {'seg': 96, 'rings': 20}, 'lod1': {'seg': 48, 'rings': 10}}
     kit(b, spec, lod)
     portico(b, -12.4, 12.4, -13.0, -7.1, 0.0, 10.0, 5, lod, cols=False)   # 5-dome inner portico [AN]
