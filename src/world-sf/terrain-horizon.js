@@ -47,6 +47,7 @@ export function createHorizonRing({ rootMinX, rootMinZ, rootSize, waveUniform, o
         material.specularF90 = mix(0.3, 1.0, hzOcean);`);
   };
   m.customProgramCacheKey = () => (oceanGLSL ? 'sf-horizon-1o' : 'sf-horizon-1');
+  m.userData.uniforms = uniforms;   // (node path: src/world-sf/node/terrain.js)
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'sf-horizon-ring';
   mesh.position.y = -0.5;

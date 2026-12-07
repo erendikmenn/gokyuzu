@@ -283,7 +283,10 @@ export function createTerrainMaterial(shared, tile) {
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + FRAG_SPEC)
       .replace('#include <lights_fragment_begin>', LIGHTS_BEGIN_SUNVIS);
   };
-  m.customProgramCacheKey = ocean ? () => 'sf-terrain-5o' : () => 'sf-terrain-5';   // defines (SF_WATER) are part of three's program key
+  // defines (SF_WATER) are part of WebGL's program key; the node path's graph cache key has no defines, so the water
+  // level is in this key too (same partition of programs on WebGL)
+  m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` : () => `sf-terrain-5-w${m.defines.SF_WATER}`;
+  m.userData.uniforms = { ...shared, ...tile };   // (the node path's port reads them per tile: src/world-sf/node/terrain.js)
   m.userData.sfId = _id++;
   return m;
 }

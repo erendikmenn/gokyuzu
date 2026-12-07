@@ -1,0 +1,172 @@
+// SF / İstanbul terrain and horizon ring on the node path (docs/perf/webgpu-port.md). Node-only. GLSL reference:
+// src/world-sf/terrain-material.js (FRAG_MAP, FRAG_ROUGH, FRAG_NORMAL, FRAG_SPEC, LIGHTS_BEGIN_SUNVIS, morph) and
+// terrain-horizon.js. The ocean variants ('…o' keys) are İstanbul's (src/maps/ist.js oceanGLSL / horizonGLSL); a new
+// map with its own ocean GLSL needs its TSL twin here.
+import {
+  Fn, If, vec2, vec3, vec4, float, attribute, positionLocal, positionGeometry, positionWorld, normalWorldGeometry,
+  normalViewGeometry, cameraPosition, cameraViewMatrix, materialReference, varying, texture, smoothstep, clamp, mix,
+  max, abs, length, normalize, dot, reflect, sin, fwidth, dFdx, dFdy, specularColor, specularColorBlended, specularF90,
+} from 'three/tsl';
+import { registerPort } from '../../core/node-ports.js';
+
+const UD = (name, type) => materialReference(`userData.uniforms.${name}.value`, type);
+/** smoothstep with reversed edges (GLSL smoothstep(e0, e1, x), e0 > e1: undefined in WGSL; identical maths) */
+const rs = (e0, e1, x) => float(1).sub(smoothstep(e1, e0, x));
+/**
+ * A texture of the source material's userData.uniforms read per drawn object (each terrain tile has its own photo;
+ * the shared wave texture is replaced after the start), optionally with explicit gradients.
+ */
+function objTex(m, name, uv, gx = null, gy = null) {
+  const n = texture(m.userData.uniforms[name].value, uv);
+  if (gx) n.gradNode = [gx, gy];
+  return n.onObjectUpdate(({ material }) => material.userData.uniforms[name].value);
+}
+// GLSL mat2 constants (column-major): M * v
+const R1 = (v) => vec2(v.x.mul(0.8776).sub(v.y.mul(0.4794)), v.x.mul(0.4794).add(v.y.mul(0.8776)));
+const R2 = (v) => vec2(v.x.mul(0.4536).add(v.y.mul(0.8912)), v.x.mul(-0.8912).add(v.y.mul(0.4536)));
+const R3 = (v) => vec2(v.x.mul(-0.6663).sub(v.y.mul(0.7457)), v.x.mul(0.7457).sub(v.y.mul(0.6663)));
+
+/** Baked sun visibility on the sun / directional lights only (LIGHTS_BEGIN_SUNVIS). */
+function sunVisLighting(nm, vis) {
+  const base = nm.setupLightingModel.bind(nm);
+  nm.setupLightingModel = (builder) => {
+    const lm = base(builder);
+    const direct = lm.direct.bind(lm);
+    lm.direct = (p, b) => {
+      const l = p.lightNode && p.lightNode.light;
+      return direct(l && (l.isSunLight || l.isDirectionalLight) ? { ...p, lightColor: p.lightColor.mul(vis) } : p, b);
+    };
+    return lm;
+  };
+}
+
+// key: 'sf-terrain-5[o]-w<SF_WATER>' (terrain-material.js customProgramCacheKey)
+registerPort(/^sf-terrain-5/, (m, key, convert) => {
+  const nm = convert(m);
+  const water = +(/-w(\d)/.exec(key) || [0, 2])[1], ist = /^sf-terrain-5o/.test(key);
+  const uMorph = UD('uMorph', 'float'), uImgXform = UD('uImgXform', 'vec4'), uTile = UD('uTile', 'vec4');
+  const uDepthXform = UD('uDepthXform', 'vec4'), uLand = UD('uLand', 'vec4'), uTime = UD('uTime', 'float');
+  const uWaterDeep = UD('uWaterDeep', 'color'), uWaterShallow = UD('uWaterShallow', 'color'), uWaterOcean = UD('uWaterOcean', 'color');
+  const uWaveScale = UD('uWaveScale', 'float'), uLandSpec = UD('uLandSpec', 'float'), uSunVisOn = UD('uSunVisOn', 'float');
+  // vertex: morph toward the parent's height, imagery uv from the unmorphed position
+  nm.positionNode = vec3(positionLocal.x, mix(attribute('parentY', 'float'), positionLocal.y, uMorph), positionLocal.z);
+  const vSunVis = varying(attribute('sunVis', 'float'));
+  const vSfUv = varying(positionGeometry.xz.mul(uImgXform.xy).add(uImgXform.zw));
+  const world = positionWorld;
+  const landA = float(1).toVar('sfLandA'), dist = float(0).toVar('sfDist'), waterN = vec3(0, 1, 0).toVar('sfWaterN');
+
+  const waveSlope = (p, d, gx, gy) => {
+    const W = (uv, sx, sy) => objTex(m, 'uWaveTex', uv, sx, sy);
+    const t = uTime;
+    const region = water >= 1 ? W(p.div(2900), gx.div(2900), gy.div(2900)).b : float(0.5);
+    const region2 = water >= 1 ? W(R2(p).div(1100).add(0.37), R2(gx).div(1100), R2(gy).div(1100)).b : float(0.5);
+    let s = R1(W(R1(p).div(67).add(t.mul(vec2(0.012, 0.007))), R1(gx).div(67), R1(gy).div(67)).xy.sub(0.5)).mul(region.mul(0.8).add(0.6));
+    s = s.add(R2(W(R2(p).div(23.3).add(t.mul(vec2(-0.021, 0.029))), R2(gx).div(23.3), R2(gy).div(23.3)).xy.sub(0.5))
+      .mul(region2.mul(0.6).add(0.4)).mul(float(1).sub(smoothstep(900, 3500, d))));
+    if (water >= 1) s = s.add(R3(W(R3(p).div(241).add(t.mul(vec2(0.0041, -0.0019))), R3(gx).div(241), R3(gy).div(241)).xy.sub(0.5)).mul(0.7));
+    if (water >= 2) s = s.add(W(p.div(7.9).add(t.mul(vec2(0.06, 0.04))), gx.div(7.9), gy.div(7.9)).xy.sub(0.5).mul(0.35).mul(float(1).sub(smoothstep(60, 350, d))));
+    return s.mul(0.6).mul(uWaveScale);
+  };
+
+  nm.colorNode = Fn(() => {
+    const img = objTex(m, 'uImg', vSfUv);
+    const texels = length(fwidth(vSfUv.mul(512)));
+    const a = img.a.toVar();
+    a.assign(mix(a, smoothstep(0.25, 0.75, a), clamp(float(1).sub(texels), 0, 1)));
+    // water only on (near) flat faces; the allowed slope grows with the tile's vertex spacing
+    const fn = normalize(normalWorldGeometry);
+    const faceSlope = length(fn.xz).div(max(abs(fn.y), 1e-3));
+    const maxSlope = uTile.x.mul(0.035).add(0.2);
+    a.assign(max(a, smoothstep(maxSlope, maxSlope.mul(1.8), faceSlope)));
+    landA.assign(a);
+    const land = img.rgb.mul(uLand.rgb).toVar();
+    const l = dot(land, vec3(0.2126, 0.7152, 0.0722));
+    land.assign(max(mix(vec3(l), land, uLand.a), 0));
+    dist.assign(length(world.sub(cameraPosition)));
+    if (water >= 1) {   // close-range ground detail (sampled unconditionally: implicit derivatives; dfade 0 = no change)
+      const dfade = float(1).sub(smoothstep(80, 600, dist));
+      const g1 = objTex(m, 'uDetailTex', world.xz.div(23)).r, g2 = objTex(m, 'uDetailTex', world.xz.div(97).add(0.31)).g;
+      land.mulAssign(g1.sub(0.5).mul(0.45).add(g2.sub(0.5).mul(0.35)).mul(dfade).add(1));
+    }
+    const wcol = vec3(0).toVar();
+    // (materialised here, in uniform control flow: a TSL expression is emitted where it is first used; the water branch
+    // takes these explicit gradients)
+    const gx = dFdx(world.xz).toVar(), gy = dFdy(world.xz).toVar();
+    waterN.assign(vec3(0, 1, 0));   // (initialised outside the branch: read on land too)
+    If(landA.lessThan(1), () => {
+      const dUv = world.xz.mul(uDepthXform.xy).add(uDepthXform.zw);
+      const dEnc = objTex(m, 'uDepthTex', dUv, gx.mul(uDepthXform.xy), gy.mul(uDepthXform.xy));
+      const depth = dEnc.r.mul(dEnc.r).mul(60), shoreDist = dEnc.g.mul(dEnc.g).mul(2000);
+      const shore = rs(160, 0, shoreDist).mul(float(1).sub(a));
+      let ocean;
+      if (ist) ocean = dEnc.b;
+      else {
+        const coastX = world.z.greaterThan(-21200).select(float(-11100), float(-9700));
+        ocean = rs(coastX.add(500), coastX.sub(900), world.x);
+      }
+      const deep = mix(uWaterDeep, uWaterOcean, ocean);
+      wcol.assign(mix(uWaterShallow, deep, smoothstep(0.5, 14, depth)));
+      wcol.assign(mix(wcol, uWaterShallow.mul(1.35), shore.mul(0.6)));
+      const fade = float(1).sub(smoothstep(800, 12000, dist).mul(0.6));
+      const slope = waveSlope(world.xz, dist, gx, gy)
+        .mul(fade.mul(mix(0.55, 1, smoothstep(0.5, 6, depth))).mul(mix(0.35, 1, float(1).sub(smoothstep(0.4, 1.2, abs(world.y))))));
+      const n0 = normalize(vec3(slope.x.negate(), 1, slope.y.negate()));
+      const Vw = normalize(cameraPosition.sub(world));
+      const ry = reflect(Vw.negate(), n0).y;
+      waterN.assign(normalize(mix(n0, vec3(0, 1, 0), clamp(float(0.06).sub(ry).mul(6), 0, 1))));
+      const seaLvl = float(1).sub(smoothstep(0.4, 1.2, abs(world.y)));
+      const t = uTime;
+      const foamN = objTex(m, 'uWaveTex', world.xz.div(31).add(t.mul(vec2(0.013, 0.021))), gx.div(31), gy.div(31)).b;
+      const swash = rs(0.45, 0.02, float(1).sub(img.a)).mul(float(1).sub(a));
+      const surfZone = ocean.mul(rs(280, 40, shoreDist)).mul(rs(11, 1.5, depth)).mul(float(1).sub(a));
+      let surf;
+      if (water >= 1) {
+        const sets = objTex(m, 'uWaveTex', world.xz.div(610).add(vec2(0.37, t.mul(0.0015))), gx.div(610), gy.div(610)).b;
+        const crest = smoothstep(0.74, 0.97, sin(shoreDist.mul(0.075).add(t.mul(0.55)).add(foamN.mul(1.6)).add(sets.mul(4))).mul(0.5).add(0.5)).mul(smoothstep(0.3, 0.62, sets));
+        surf = surfZone.mul(crest.mul(0.85).add(rs(100, 15, shoreDist).mul(0.5))).mul(smoothstep(0.25, 0.7, foamN.add(0.15)));
+      } else surf = surfZone.mul(0.35).mul(rs(100, 15, shoreDist));
+      const foam = swash.mul(0.6).mul(smoothstep(0.3, 0.7, foamN)).add(surf).mul(seaLvl);
+      wcol.assign(mix(wcol, vec3(0.62), clamp(foam, 0, 1).mul(0.85)));
+    });
+    return vec4(mix(wcol, land, landA), 1);
+  })();
+  // FRAG_ROUGH: glassy water near, rougher far
+  nm.roughnessNode = mix(mix(0.05, 0.24, smoothstep(200, 7000, dist)), m.roughness, landA);
+  // FRAG_NORMAL: water normal (world → view) mixed with the surface normal
+  nm.normalNode = normalize(mix(cameraViewMatrix.mul(vec4(waterN, 0)).xyz, normalize(normalViewGeometry), landA));
+  // FRAG_SPEC: land weak non-fresnel-boosted specular, water F0 0.02
+  nm.setupSpecular = () => {
+    const sc = mix(vec3(0.02), vec3(uLandSpec.mul(0.04)), landA);
+    specularColor.assign(sc);
+    specularColorBlended.assign(sc);
+    specularF90.assign(mix(1, uLandSpec, landA));
+  };
+  sunVisLighting(nm, mix(1, vSunVis, uSunVisOn));
+  return nm;
+}, 'sf terrain');
+
+// horizon ring (terrain-horizon.js): Pacific / generic hazy land beyond the terrain root; 'sf-horizon-1o' = İstanbul
+registerPort(/^sf-horizon-1/, (m, key, convert) => {
+  const nm = convert(m);
+  const p = positionWorld.xz;
+  let ocean;
+  if (/^sf-horizon-1o/.test(key)) {
+    ocean = max(rs(-40000, -46000, p.y), smoothstep(8000, 14000, p.y).mul(rs(70000, 62000, p.y)).mul(smoothstep(-126000, -116000, p.x)).mul(rs(60000, 50000, p.x)));
+  } else {
+    const coastX = p.y.greaterThan(0).select(
+      mix(-12000, 10000, clamp(p.y.sub(55000).div(60000), 0, 1)),
+      mix(-58000, -95000, clamp(p.y.negate().sub(75000).div(80000), 0, 1)));
+    ocean = rs(coastX.add(3000), coastX.sub(3000), p.x);
+  }
+  const hz = ocean.toVar('hzOcean');
+  const land = vec3(0.20, 0.17, 0.12).mul(objTex(m, 'uWaveTex', p.div(23000)).b.mul(0.3).add(0.85));
+  nm.colorNode = vec4(mix(land, vec3(0.006, 0.022, 0.040), hz), 1);
+  nm.roughnessNode = mix(0.95, 0.22, hz);
+  nm.setupSpecular = () => {
+    const sc = mix(vec3(0.01), vec3(0.02), hz);
+    specularColor.assign(sc);
+    specularColorBlended.assign(sc);
+    specularF90.assign(mix(0.3, 1, hz));
+  };
+  return nm;
+}, 'sf horizon ring');

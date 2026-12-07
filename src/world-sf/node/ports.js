@@ -10,6 +10,7 @@ import {
 import { registerPort, registerObjectPort, withSource, nodeEnv } from '../../core/node-ports.js';
 import { pointsSprite, px } from '../../core/node-sprites.js';
 import './environment.js';
+import './terrain.js';
 
 const UD = (name, type) => materialReference(`userData.uniforms.${name}.value`, type);
 
