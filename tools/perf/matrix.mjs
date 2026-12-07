@@ -3,7 +3,9 @@
 //
 //   node tools/perf/matrix.mjs [--profiles desktop-high,desktop-ultra,laptop-igpu,tablet-chromium,tablet-webkit,phone-cpu4,phone-cpu6]
 //        [--maps sf,ist] [--aircraft f16,a320neo] [--ms 6000] [--startup 30] [--fly 60] [--poses sf:a,b;ist:c,d]
-//        [--lanes 1] [--rounds 1] [--tag name] [--base URL] [--no-profile] [--settle-max 25000] [--pose-pause]
+//        [--lanes 1] [--rounds 1] [--tag name] [--base URL] [--page index.html] [--no-profile] [--settle-max 25000] [--pose-pause]
+//   --page: the page to open under --base (e.g. an untracked copy of index.html whose import map points at another
+//   three.js build, to compare two library versions served by one server)
 //   profiles also: phone-webkit (the phone class in WebKit, i.e. an iPhone's engine), phone-portrait
 //   node tools/perf/matrix.mjs --report <matrix-json> [--report <second-json> …]   (markdown only, merges rounds → noise)
 //
@@ -256,7 +258,7 @@ export async function runOne({ profile, map, aircraft, full, ms, startupS, flyS,
   const reqs = netLog(page);
   const tNav = Date.now();
   try {
-    const loadWall = await openGame(page, { aircraft, spawn: M.spawn, quality: P.quality, pr: flag('--dynres') ? 0 : P.pr, extra: `${P.extra}${M.extra}&telemetry=0`, base, timeout: 300000 });
+    const loadWall = await openGame(page, { aircraft, spawn: M.spawn, quality: P.quality, pr: flag('--dynres') ? 0 : P.pr, extra: `${P.extra}${M.extra}&telemetry=0`, base, pageName: arg('--page', 'index.html'), timeout: 300000 });
     const t = await page.evaluate(() => ({ readyAt: window.__game.readyAt, t0: window.__game.t0, origin: performance.timeOrigin, prewarm: window.__game.prewarmInfo || null, now: performance.now() }));
     const readyEpoch = t.origin + t.readyAt;
     res.load = { ttfpS: +(t.readyAt / 1000).toFixed(2), loadingS: +((t.readyAt - t.t0) / 1000).toFixed(2), wallS: loadWall, prewarm: t.prewarm, net: netSum(reqs, 0, readyEpoch) };
