@@ -935,6 +935,173 @@ def rear_stucco(cv):
     cv.rect(7.1, 7.2, 0, H, M((150, 150, 146), rough=0.4, metal=0.5, noise=0.0), 0.1)
 
 
+# ------------------------------------------------------------------------------------- g2c: semt cephe sınıfları
+# Sultanahmet denemesi (docs/map/harita-v2.md "Semte göre cephe dokuları"): 3 sınıf × 4 varyant, canlı atlasın 35
+# katmanının ARKASINA eklenir (yalnız assets/ist/_exp/atlas_c/; canlı katman sırası değişmez).
+AHSAP = [((214, 170, 112), (64, 96, 74)), ((150, 74, 56), (236, 228, 210)), ((176, 190, 168), (92, 70, 52)),
+         ((150, 136, 118), (70, 66, 60))]   # (tahta, kepenk): aşı boyası, Osmanlı kırmızısı, açık yeşil, boyasız eskimiş
+
+
+def ahsap(cv, v):
+    """Ahşap cumbalı ev (Tarihi Yarımada, Kuzguncuk): bindirme tahta, üst katta kapalı cumba (konsollu), kafesli ya da
+    kepenkli ince uzun pencereler, köşe pilastrı. v: renk / düzen varyantı."""
+    W, H = cv.W, cv.H
+    wc, sc = AHSAP[v]
+    pat, bump = cv.boards(0.15 + 0.02 * (v % 2), wc, var=0.07 if v == 3 else 0.05, seed=300 + v)
+    wood = M(None, tint=0.15, rough=0.85, pat=pat * (1 + 0.08 * cv.fbm(1.2, 310 + v))[..., None],
+             bump=bump, noise=0.0, streak=0.18 if v == 3 else 0.1, nseed=320 + v)
+    trim = M((232, 226, 212) if v != 3 else (170, 160, 146), tint=0.3, rough=0.75, noise=0.05, nseed=330 + v, streak=0.1)
+    fh = H / 2
+    cv.fill(wood)
+    rng = cv.rng
+    cv.rect(-0.1, 0.1, 0, H, trim, 0.05)                    # köşe pilastrı (sarma: iki kenarda yarım)
+    # cumba: üst kat, cephenin bir kısmı; alt katta yalnız konsollar görünür
+    bx0, bx1 = (0.6, 4.4) if v % 2 == 0 else (2.8, 6.8)
+    pj = 0.7
+    cv.rect(bx0, bx1, fh, H, wood, pj)
+    cv.rect(bx0, bx1, fh, fh + 0.2, trim, pj + 0.05)
+    for k in range(5):
+        x = bx0 + 0.15 + k * (bx1 - bx0 - 0.3) / 4
+        cv.rect(x - 0.06, x + 0.06, fh - 0.55, fh, trim, 0.3 + 0.1 * (k % 2))   # eli böğründe
+    for f in range(2):
+        z0 = f * fh
+        cv.rect(0, W, z0, z0 + 0.16, trim, 0.06)
+        xs = [bx0 + 0.3 + k * (bx1 - bx0 - 0.6) / 3 for k in range(3)] if f == 1 else [0.7 + k * 2.2 for k in range(3)]
+        others = [x for x in (0.7, 5.3, 6.8) if not (bx0 - 0.5 < x < bx1 + 0.2)] if f == 1 else []
+        for k, x0 in enumerate(xs + others):
+            onb = f == 1 and k < 3
+            x1 = x0 + 0.68
+            zz0, zz1 = z0 + 0.85, z0 + 2.7
+            hb = pj + 0.02 if onb else 0.0
+            if onb:
+                cv.rect(x0 - 0.08, x1 + 0.08, zz0 - 0.08, zz1 + 0.1, trim, pj + 0.03)
+            else:
+                ext_frame(cv, x0, x1, zz0, zz1, trim, 0.09, 0.04)
+            cv.window(x0, x1, zz0, zz1, wood, WOOD_W, mull=(2, 3), fw=0.05, depth=0.07, shutter=0, transom=0.78)
+            if (v == 1 and f == 1) or rng.random() < 0.15:     # ahşap kafes
+                kz = M(tuple(int(c * 0.55) for c in wc), tint=0.2, rough=0.8, noise=0.05)
+                for q in range(9):
+                    zq = zz0 + 0.1 + q * (zz1 - zz0 - 0.2) / 8
+                    cv.rect(x0 + 0.04, x1 - 0.04, zq, zq + 0.02, kz, hb + 0.02)
+                for q in range(5):
+                    xq = x0 + 0.05 + q * (x1 - x0 - 0.1) / 4
+                    cv.rect(xq, xq + 0.02, zz0 + 0.05, zz1 - 0.05, kz, hb + 0.02)
+            elif rng.random() < 0.7:
+                louvre_shutter(cv, x0 + 0.02, x1 - 0.02, zz0 + 0.03, zz0 + (zz1 - zz0) * rng.uniform(0.3, 1.0), sc,
+                               h=hb - 0.02, tint=0.15)
+
+
+def kagir(cv, v):
+    """Tarihi kagir (han, medrese, 19. yy kagir): v0 kesme taş + sivri kemer, v1 almaşık (taş + tuğla hatıl),
+    v2 tuğla + taş söve, v3 sıvalı kagir + kat kornişi + alınlıklı pencereler."""
+    W, H = cv.W, cv.H
+    fh = H / 2
+    rng = cv.rng
+    stone = M((214, 204, 182), tint=0.25, rough=0.8, noise=0.05, nseed=410, streak=0.1)
+    if v == 0:
+        wall = stone_blocks(cv, (206, 194, 170), 0.9, 0.42, tint=0.25, seed=411)
+    elif v == 1:
+        sb = stone_blocks(cv, (198, 186, 160), 0.7, 0.45, tint=0.25, seed=412)
+        pat, bump = cv.bricks(0.28, 0.05, (164, 86, 62), (196, 184, 166), var=0.08, mw=0.012, seed=413)
+        br = M(None, tint=0.25, rough=0.9, pat=pat, bump=bump, noise=0.0, streak=0.08, nseed=414)
+        wall = sb
+    elif v == 2:
+        pat, bump = cv.bricks(0.23, 0.07, (156, 78, 58), (180, 168, 150), var=0.1, seed=415)
+        wall = M(None, tint=0.25, rough=0.9, pat=pat * (1 + 0.05 * cv.fbm(1.0, 416))[..., None], bump=bump, noise=0.0,
+                 streak=0.14, nseed=417)
+    else:
+        wall = plaster(cv, (224, 196, 150), seed=418, streak=0.16, dirt=0.1)
+        stone = M((236, 228, 210), tint=0.2, rough=0.8, noise=0.04, nseed=419, streak=0.1)
+    cv.fill(wall)
+    if v == 1:   # almaşık: her 0,9 m'de üç sıra tuğla hatıl + taşların arasında dikey tuğla
+        for k in range(int(H / 0.9)):
+            z = k * 0.9
+            cv.rect(0, W, z, z + 0.17, br, 0.005)
+    for f in range(2):
+        z0 = f * fh
+        cv.rect(0, W, z0, z0 + 0.3, stone, 0.1 if v != 1 else 0.04)
+        nb = 2 if v in (0, 1) else 3
+        for b in range(nb):
+            w = 1.3 if nb == 2 else 0.9
+            x0 = (b + 0.5) * W / nb - w / 2
+            x1 = x0 + w
+            zz0, zz1 = z0 + 1.0, z0 + (3.3 if v in (0, 1) else 3.1)
+            if v in (0, 1):   # sivri / yuvarlak kemer: tepe yarım daire + tuğla kemer taşı
+                r = w / 2
+                arch = lambda X, Z, r=r, h=zz1 - zz0 - r: (Z < h) | ((X - r) ** 2 + (Z - h) ** 2 < r * r)
+                cv.rect(x0 - 0.15, x1 + 0.15, zz0 - 0.1, zz1 + 0.15, br if v == 1 else stone, 0.05,
+                        mask=lambda X, Z, a=arch: a(X - 0.15, Z - 0.1) | (Z < 0.1))
+                cv.window(x0, x1, zz0, zz1, wall, IRON, mull=(2, 3), fw=0.05, depth=0.35, sill=stone, shutter=0,
+                          reveal=stone, mask=arch)
+            else:
+                ext_frame(cv, x0, x1, zz0, zz1, stone, 0.15, 0.06)
+                cv.rect(x0 - 0.3, x1 + 0.3, zz1 + 0.15, zz1 + 0.3, stone, 0.1)
+                if v == 3 and b == 1:   # üçgen alınlık
+                    cv.rect(x0 - 0.2, x1 + 0.2, zz1 + 0.3, zz1 + 0.6, stone, 0.08,
+                            mask=lambda X, Z, w=w + 0.4: Z < 0.3 * (1 - abs(X / w * 2 - 1)))
+                cv.window(x0, x1, zz0, zz1, wall, WOOD_W if v == 3 else IRON, mull=(2, 1), depth=0.25, transom=0.75,
+                          sill=stone, reveal=stone, shutter=0)
+                if v == 2 and rng.random() < 0.5:   # demir kepenk (han tipi)
+                    louvre_shutter(cv, x0 + 0.03, x1 - 0.03, zz0 + 0.03, zz1 - 0.03, (70, 60, 52), h=-0.15, tint=0.05)
+
+
+APT = [(232, 220, 196), (214, 196, 176), (226, 210, 168), (206, 204, 196)]
+
+
+def apt6090(cv, v):
+    """1960–90 betonarme yap-sat apartman: v0 açık balkon + dolu parapet, v1 PVC ile kapatılmış balkon, v2 alt kat
+    mozaik/fayans + sürekli balkon bandı, v3 boyalı sıva + çıkma (kapalı çıkıntı) + panjurlu pencereler."""
+    W, H = cv.W, cv.H
+    wall = plaster(cv, APT[v], seed=500 + v, streak=0.16, dirt=0.09)
+    slab = concrete(cv, (200, 196, 188), tint=0.3, seed=510 + v)
+    box = M((226, 224, 218), rough=0.5, noise=0.0)
+    fh = H / 2
+    cv.fill(wall)
+    rng = cv.rng
+    if v == 2:
+        pat, bump = cv.bricks(0.05, 0.05, (176, 170, 160), (150, 146, 140), var=0.18, mw=0.006, bond=0.0, seed=520,
+                              depth=0.002)
+        moz = M(None, tint=0.15, rough=0.4, pat=pat, bump=bump, noise=0.0)
+    for f in range(2):
+        z0 = f * fh
+        cv.rect(0, W, z0, z0 + 0.2, slab, 0.04)
+        if v == 0:
+            cv.window(0.5, 1.4, z0 + 0.2, z0 + 2.4, wall, PVC, mull=(1, 2), depth=0.1, box=box)
+            cv.window(1.7, 3.4, z0 + 1.0, z0 + 2.4, wall, PVC, mull=(2, 1), depth=0.1, box=box)
+            cv.rect(0.1, 3.8, z0, z0 + 0.18, slab, 1.2)
+            cv.rect(0.1, 3.8, z0 + 0.18, z0 + 1.0, wall, 1.15)
+            cv.window(4.6, 6.6, z0 + 0.9, z0 + 2.4, wall, PVC, mull=(2, 1), depth=0.1, sill=MARBLE, box=box)
+        elif v == 1:   # balkon PVC ile kapatılmış: çıkıntının üstü baştan başa pencere
+            cv.rect(0.2, 4.4, z0, z0 + 0.95, wall, 1.2)
+            cv.window(0.25, 4.35, z0 + 0.95, z0 + 2.65, wall, PVC, mull=(4, 1), depth=-1.1, fw=0.07)
+            cv.window(5.0, 6.8, z0 + 0.9, z0 + 2.4, wall, PVC, mull=(2, 1), depth=0.1, sill=MARBLE, box=box)
+        elif v == 2:
+            if f == 0:
+                cv.rect(0, W, 0, fh, moz, 0.01)
+            cv.window(0.5, 2.3, z0 + 1.0, z0 + 2.4, moz if f == 0 else wall, ALU, mull=(2, 1), depth=0.1, box=box)
+            cv.window(2.8, 3.7, z0 + 0.2, z0 + 2.4, moz if f == 0 else wall, ALU, mull=(1, 2), depth=0.1, box=box)
+            cv.window(4.4, 6.6, z0 + 1.0, z0 + 2.4, moz if f == 0 else wall, ALU, mull=(2, 1), depth=0.1, box=box)
+            cv.rect(0, W, z0 + 0.2, z0 + 0.35, slab, 1.0)                     # sürekli balkon döşemesi
+            railing(cv, 0, W, z0 + 0.35, z0 + 1.2, IRON if rng.random() < 0.5 else ALU, 0.98, step=0.13, bar=0.02)
+        else:
+            cv.rect(3.2, W - 0.2, z0, z0 + fh, wall, 0.6)                    # çıkma
+            cv.rect(3.2, W - 0.2, z0, z0 + 0.15, slab, 0.65)
+            for x0 in (0.6, 3.8, 5.6):
+                hh = 0.6 if x0 > 3 else 0.0
+                cv.window(x0, x0 + 1.4, z0 + 0.95, z0 + 2.4, wall, PVC, mull=(2, 1), depth=0.1 - hh, sill=MARBLE, box=box,
+                          shutter=rng.choice([0, 0.3, 0.6, 1.0]))
+        if rng.random() < 0.5:
+            cv.ac_unit(W - 0.95, z0 + 1.5, 0.7, 0.45)
+
+
+def _mk(fn, v): return lambda cv: fn(cv, v)
+
+
+CLASS_LAYERS = ([(f'ahsap_{v}', 'facade', 7.6, 6.8, 2) for v in range(4)] +
+                [(f'kagir_{v}', 'facade', 8.0, 9.0, 2) for v in range(4)] +
+                [(f'apt6090_{v}', 'facade', 7.6, 6.2, 2) for v in range(4)])
+
+
 # katman sırası canlı atlas.json ile aynı olmalı
 BUILDERS = {
     'glass_blue': glass_blue, 'glass_dark': glass_dark, 'glass_green': glass_green, 'office_stone': office_stone,
@@ -948,3 +1115,5 @@ BUILDERS = {
     'roof_membrane': roof_membrane, 'roof_tar': roof_tar, 'roof_shingle': roof_shingle, 'roof_tile': roof_tile,
     'roof_metal': roof_metal, 'roof_concrete': roof_concrete, 'rear_stucco': rear_stucco,
 }
+for _v in range(4):
+    BUILDERS[f'ahsap_{_v}'] = _mk(ahsap, _v); BUILDERS[f'kagir_{_v}'] = _mk(kagir, _v); BUILDERS[f'apt6090_{_v}'] = _mk(apt6090, _v)

@@ -8,7 +8,7 @@ import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayB
 import { createCityMaterial, prepareCityGeometry, setAnisotropy } from './city_material.js';
 import { createCityObstacles } from './city_obstacles.js';
 import { createCityTrees } from './city_trees.js';
-import { MAPEXP, V2B, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox, inV2, createV2Buildings } from './mapexp.js';
+import { MAPEXP, V2B, V2C, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox, inV2, createV2Buildings } from './mapexp.js';
 
 const BASE = 'assets/sf/city/';
 function freeArray() { this.array = null; }
@@ -44,7 +44,7 @@ export async function createCity(ctx, options = {}) {
   const exp = mapExpOn(ctx.map) && MAPEXP >= 3;
   const expAtlas = exp || (mapExpOn(ctx.map) && !!V2B);   // g0–g2 use the İstanbul atlas too (shared with the v2 buildings)
   const materialP = expAtlas
-    ? createCityMaterial(ctx.renderer, expUrl(cls === 'phone' || cls === 'tablet' ? 'atlas_small/' : 'atlas/'), q0 && q0.anisotropy)
+    ? createCityMaterial(ctx.renderer, expUrl(V2C ? 'atlas_c/' : cls === 'phone' || cls === 'tablet' ? 'atlas_small/' : 'atlas/'), q0 && q0.anisotropy)
       .catch((e) => { console.warn('[mapexp] atlas', e); return createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy); })
     : createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy);
   materialP.catch(() => {});

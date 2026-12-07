@@ -88,3 +88,34 @@ def excluded(el_id, poly, ids, zones):
 
 
 def as_point(x, z): return Point(x, z)
+
+
+# ---------------------------------------------------------------- g2c: district facade classes (Sultanahmet trial)
+# Same seed and rule set as above; only the wall layer changes (docs/map/harita-v2.md "Semte göre cephe dokuları").
+# The OSM extract carries building / name / levels only (no historic=*), so "historic masonry" is read from the
+# building type and the name: hans, medreses, hamams, tombs, libraries, places of worship, public halls.
+import re
+KAGIR_TYPES = {'mosque', 'church', 'synagogue', 'religious', 'chapel', 'public', 'civic', 'government', 'museum',
+               'university', 'school', 'historic', 'hospital', 'train_station', 'ruins'}
+KAGIR_NAME = re.compile(r'\b(han|hanı|medrese|medresesi|hamam|hamamı|türbe|türbesi|sebil|sebili|kütüphane|kütüphanesi|'
+                        r'cami|camii|mescit|mescidi|kilise|kilisesi|tekke|tekkesi|imaret|darüşşifa|bedesten|çeşme|çeşmesi|'
+                        r'kasır|kasrı|saray|sarayı)\b')
+NOT_KAGIR = re.compile(r'\b(iş ?hanı|hotel|otel)\b')
+
+
+def _fold(s): return s.replace('I', 'ı').replace('İ', 'i').lower()
+
+
+def wall_class(oid, tags, area, levels, roof, cx, cz):
+    """'kagir' | 'ahsap' | 'apt6090' and a variant 0–3 (same rng salt as the live wall pick).
+    Surviving wooden houses are few and stand in street runs: small (≤ 3 storeys, ≤ 150 m²) hipped-roof buildings in
+    about a quarter of 80 m cells (position hash, so they cluster), roughly 10 % of the stock; the other small
+    buildings are plastered masonry (kagir_3) or apartments. Fable g2c review."""
+    name = _fold(tags.get('name', ''))
+    var = int(rng(oid, 'wl') * 4) % 4
+    if tags.get('building') in KAGIR_TYPES or (KAGIR_NAME.search(name) and not NOT_KAGIR.search(name)) or area > 2500:
+        return 'kagir', var
+    if levels <= 3 and area <= 150 and roof == 'hipped':
+        if rng(f'{int(cx // 80)}_{int(cz // 80)}', 'ah') < 0.25: return 'ahsap', var
+        if rng(oid, 'km') < 0.35: return 'kagir', 3
+    return 'apt6090', var

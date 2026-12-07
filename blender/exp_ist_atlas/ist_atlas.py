@@ -1,6 +1,8 @@
 """DENEYSEL İstanbul cephe/çatı atlası üreticisi (tamamen prosedürel; numpy + PIL, Blender gerekmez).
 
   python3 blender/exp_ist_atlas/ist_atlas.py [--only a,b] [--live http://localhost:5197/assets/ist/city/atlas/] [-j 6]
+  python3 blender/exp_ist_atlas/ist_atlas.py --classes     g2c: canlı 35 katman + 12 semt sınıfı katmanı (cells.CLASS_LAYERS)
+                                                           -> assets/ist/_exp/atlas_c/ (canlı katman sırası aynen önde)
 
 Çıktı (gitignore'lu): assets/ist/_exp/atlas/
   atlas.json, atlas_albedo.webp, atlas_mat.webp, atlas_nrm.webp   canlı atlasla aynı ad / biçim / 4096 / 8x8 / katman sırası
@@ -49,8 +51,8 @@ GRID, CELL, SIZE = 8, 512, 4096
 
 def render(i):
     import istlib
-    from cells import BUILDERS
-    name, kind, W, H, floors = LAYERS[i]
+    from cells import BUILDERS, CLASS_LAYERS
+    name, kind, W, H, floors = (LAYERS + CLASS_LAYERS)[i]
     t = time.time()
     cv = istlib.Cv(W, H, kind, seed=1000 + i)
     BUILDERS[name](cv)
@@ -84,15 +86,23 @@ def main():
     ap.add_argument('--only', default='')
     ap.add_argument('--live', default=LIVE)
     ap.add_argument('-j', type=int, default=6)
+    ap.add_argument('--classes', action='store_true')
     a = ap.parse_args()
+    global OUT, LAYERS
+    live_n = len(LAYERS)
+    if a.classes:
+        from cells import CLASS_LAYERS
+        OUT = OUT + '_c'
+        LAYERS = LAYERS + CLASS_LAYERS
+        assert len(LAYERS) <= GRID * GRID
     os.makedirs(os.path.join(OUT, 'cells'), exist_ok=True)
 
     live_meta, old_alb = None, None
     try:
         live_meta = json.loads(fetch(a.live + 'atlas.json'))
-        for l, (n, k, W, H, f) in zip(live_meta['layers'], LAYERS):
+        for l, (n, k, W, H, f) in zip(live_meta['layers'], LAYERS[:live_n]):
             assert (l['name'], l['kind'], l['W'], l['H'], l['floors']) == (n, k, W, H, f), f'katman uyuşmazlığı: {l}'
-        assert len(live_meta['layers']) == len(LAYERS) and live_meta['size'] == SIZE and live_meta['grid'] == GRID
+        assert len(live_meta['layers']) == live_n and live_meta['size'] == SIZE and live_meta['grid'] == GRID
         old_alb = Image.open(io.BytesIO(fetch(a.live + live_meta['images']['albedo']))).convert('RGB')
         print('canlı atlas.json ile katman tablosu birebir aynı')
     except Exception as e:   # sunucu kapalıysa yalnız compare.png eski sütunu boş kalır
@@ -159,7 +169,7 @@ def main():
         box = (gx * CELL, gy * CELL, (gx + 1) * CELL, (gy + 1) * CELL)
         x = pad + (i % ncol) * (pw + pad)
         y = pad + (i // ncol) * (th + lab + pad)
-        if old_alb is not None:
+        if old_alb is not None and i < live_n:
             sheet.paste(old_alb.crop(box).resize((th, th), Image.LANCZOS), (x, y + lab))
         sheet.paste(A8.crop(box).resize((th, th), Image.LANCZOS), (x + th + 4, y + lab))
         d.text((x, y + 2), f'{i} {n}   eski | yeni', fill=(230, 230, 230))

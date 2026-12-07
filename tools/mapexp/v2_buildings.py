@@ -1,6 +1,8 @@
 """Map v2 sample: building meshes from the rule set (.cache/v2/buildings.json, see v2_rules.py) for ?mapexp=g0|g1|g2.
 
-usage: .venv/bin/python tools/mapexp/v2_buildings.py
+usage: .venv/bin/python tools/mapexp/v2_buildings.py [--classes]
+  --classes   g2c: walls from the district facade classes (v2_rules.wall_class) on the atlas_c layers
+              -> buildings_c.{bin,json}; everything else (seed, roofs, shop fronts) identical
 Per building (landmark parts skipped: the hand-made landmark models stand there):
   walls      footprint (+ courtyard holes) extruded from 4 m below the base to the eaves; facade u snapped so every
              wall holds whole atlas cells, v = metres / cell height (one storey = 3.1 m = half a 2-storey cell)
@@ -24,12 +26,17 @@ from scipy import ndimage
 from shapely.geometry import Polygon
 
 from regions import ROOT, REGIONS
-from v2_rules import L, rng
+import sys
+
+from v2_rules import L, rng, wall_class
 
 V2 = ROOT / '.cache/v2'
 OUT = ROOT / 'assets/ist/_exp/v2'
 X0, Z0, SX, SZ, RES = REGIONS['v2']
-LAYERS = {l['index']: l for l in json.loads((ROOT / 'assets/ist/_exp/atlas/atlas.json').read_text())['layers']}
+CLASSES = '--classes' in sys.argv
+SUFFIX = '_c' if CLASSES else ''
+LAYERS = {l['index']: l for l in json.loads((ROOT / f'assets/ist/_exp/atlas{SUFFIX}/atlas.json').read_text())['layers']}
+LAYER_ID = {l['name']: i for i, l in LAYERS.items()}
 GF_H = 4.2
 BELOW = 8.0   # skirt below the anchor (slopes; Fable review)
 
@@ -148,12 +155,20 @@ def main():
         top = b['height']
         wl = b['wallLayer']
         shop_ok = b['wall'] != 'civic_stone'
+        cumba_ok = b['cumba']
+        if CLASSES:
+            cls, var = wall_class(b['id'], b['tags'], poly.area, b['levels'], b['roof'], *poly.centroid.coords[0])
+            wl = LAYER_ID[f'{cls}_{var}']
+            shop_ok = cls != 'kagir'
+            cumba_ok = cumba_ok and cls == 'apt6090'      # ahşap cells paint their own cumba; no bay on masonry
+            if cls != 'apt6090': tint = white = (255, 255, 255, 255)   # the cell carries the colour (no double tint)
         hip = b['roof'] == 'hipped'
         rect = poly.minimum_rotated_rectangle if hip else None
         if hip and (rect.geom_type != 'Polygon' or len(rect.exterior.coords) != 5): hip = False
         cx, cz = poly.centroid.x, poly.centroid.y
         # the engine sinks live buildings by centroid with the same strict test (inV2): edge buildings stay live
         if not (X0 < cx < X0 + SX and Z0 < cz < Z0 + SZ): continue
+        if CLASSES: stats[cls] = stats.get(cls, 0) + 1
         # tagged hipped roofs on L-shapes / courtyards: flat instead (Fable review)
         if hip and (poly.interiors or poly.area / rect.area < 0.7): hip = False
         # walls
@@ -199,7 +214,7 @@ def main():
                     if inner.contains(shapely.Point(x, z)):
                         box(m, x, z, 1.0, 0.5, top, top + 0.5, L['roof_tar'], seed, (70, 90, 140, 255), ang=rng(b['id'], 'sa') * 3.14)
         # cumba: a bay window on the longest street-facing wall
-        if b['cumba'] and best and b['levels'] >= 3:
+        if cumba_ok and best and b['levels'] >= 3:
             ln, p0, p1, n = best
             d = np.subtract(p1, p0) / ln
             w = min(ln * 0.45, 6.0)
@@ -234,9 +249,9 @@ def main():
         buf = arr.tobytes(); pad = (-len(buf)) % 4
         meta[name] = {'offset': off, 'type': str(arr.dtype), 'size': size, 'count': int(arr.shape[0])}
         parts.append(buf + b'\0' * pad); off += len(buf) + pad
-    (OUT / 'buildings.bin').write_bytes(b''.join(parts))
+    (OUT / f'buildings{SUFFIX}.bin').write_bytes(b''.join(parts))
     stats.update(vertices=int(len(P)), triangles=int(len(I) // 3), bytes=off)
-    (OUT / 'buildings.json').write_text(json.dumps({'region': [X0, Z0, SX, SZ], 'attributes': meta, 'ranges': ranges, 'stats': stats}))
+    (OUT / f'buildings{SUFFIX}.json').write_text(json.dumps({'region': [X0, Z0, SX, SZ], 'attributes': meta, 'ranges': ranges, 'stats': stats}))
     print(json.dumps(stats))
 
 

@@ -14,12 +14,14 @@
 import * as THREE from 'three';
 import { assetData } from '../core/assets.js';
 
-const LEVELS = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5, g0: 2, g1: 2, g2: 2, g1z: 2, g2z: 2, g0s: 2, g2s: 2 };
+const LEVELS = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5, g0: 2, g1: 2, g2: 2, g1z: 2, g2z: 2, g0s: 2, g2s: 2, g2c: 2 };
 const param = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('mapexp');
 /** 0 = off (the live game, variant A), 1 = b … 5 = f. */
 export const MAPEXP = param && LEVELS[param.toLowerCase()] !== undefined ? LEVELS[param.toLowerCase()] : 0;
 /** Map v2 sample style: 'g0' | 'g1' | 'g2' (GPT Image ground) | 'g1z' | 'g2z' (Z-Image ground, local model), else null. */
-export const V2 = param && /^g(0|[12]z?)$/i.test(param) ? param.toLowerCase() : null;
+export const V2 = param && /^g(0|[12]z?|2c)$/i.test(param) ? param.toLowerCase() : null;
+/** ?mapexp=g2c: G2 with the district facade classes (atlas_c + buildings_c, tools/mapexp/v2_buildings.py --classes). */
+export const V2C = V2 === 'g2c';
 // G3: Google Photorealistic 3D Tiles drawn alone (mapexp_g3.js); no overlay level, every other layer hidden
 export const G3 = !!param && param.toLowerCase() === 'g3';
 // map v2 vertical slice (?mapexp=g0s|g2s&slicefmt=webp|etc1s|uastc; docs/map/harita-v2.md step 3): the same ground cut into
@@ -93,7 +95,7 @@ export async function setupTerrainExp(shared, base) {
 let v2GroundP = null;
 const v2X = new THREE.Vector4(v2Rect.x0, v2Rect.z0, 1 / (v2Rect.x1 - v2Rect.x0), 1 / (v2Rect.z1 - v2Rect.z0));
 /** The v2 ground image texture (one load, shared by the terrain and the building roofs). */
-const v2Ground = () => (v2GroundP ||= bitmapTexture(expUrl(`v2/${V2}_ground${v2Small() ? '_small' : ''}.webp`), { aniso: 16 }));
+const v2Ground = () => (v2GroundP ||= bitmapTexture(expUrl(`v2/${V2C ? 'g2' : V2}_ground${v2Small() ? '_small' : ''}.webp`), { aniso: 16 }));
 // phone / tablet ground image: from the ?device= override like tools/mapexp/capture.mjs (a real phone without the
 // parameter still gets 4096²: known sample limitation, Fable review)
 const v2Small = () => typeof location !== 'undefined' && /[?&]device=(phone|tablet)/.test(location.search);
@@ -271,12 +273,12 @@ export const peninsulaBox = { x0: -5300, x1: 1500, z0: -300, z1: 3200 };
 export async function createV2Buildings(ctx, getH, cityMaterial, { shadows = false } = {}) {
   if (!V2B) return null;
   const [meta, bin, tex, roofBin] = await Promise.all([
-    assetData(expUrl('v2/buildings.json'), 'json'),
-    assetData(expUrl('v2/buildings.bin'), 'arrayBuffer'),
+    assetData(expUrl(`v2/buildings${V2C ? '_c' : ''}.json`), 'json'),
+    assetData(expUrl(`v2/buildings${V2C ? '_c' : ''}.bin`), 'arrayBuffer'),
     SLICE ? null : v2Ground(),
     SLICE ? assetData(expUrl(`v2/l8/${SLICE.style}/roof.bin`), 'arrayBuffer') : null,
   ]);
-  mapExpStats.bytes += bin.byteLength; mapExpStats.files.push(['assets/ist/_exp/v2/buildings.bin', bin.byteLength]);
+  mapExpStats.bytes += bin.byteLength; mapExpStats.files.push([`assets/ist/_exp/v2/buildings${V2C ? '_c' : ''}.bin`, bin.byteLength]);
   const A = meta.attributes, T = { float32: Float32Array, int8: Int8Array, uint8: Uint8Array, uint32: Uint32Array };
   const arr = (k) => new T[A[k].type](bin, A[k].offset, A[k].count * A[k].size);
   const geo = new THREE.BufferGeometry();
