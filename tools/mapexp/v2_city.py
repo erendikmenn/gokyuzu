@@ -94,6 +94,11 @@ def windows_of(tiles):
 def cell_of(x, z): return (math.floor(x / CELL), math.floor(z / CELL))
 
 
+def cells_needed(wins):
+    """Cells a set of windows reads: each window's own rectangle plus its 8 neighbours (placement test crops)."""
+    return sorted({c for w in wins for c in cells_of_rect(w[0] * SM - SM, w[1] * SM - SM, w[0] * SM + WM + SM, w[1] * SM + WM + SM)})
+
+
 def cells_of_rect(x0, z0, x1, z1):
     c0, c1 = cell_of(x0, z0), cell_of(x1 - 1e-6, z1 - 1e-6)
     return [(cx, cz) for cx in range(c0[0], c1[0] + 1) for cz in range(c0[1], c1[1] + 1)]
@@ -481,14 +486,13 @@ def main():
     tiles = select(a) if a.cmd not in ('status', 'approve') else []
     wins = windows_of(tiles)
     if a.cmd == 'plan':
-        cells = sorted({c for w in wins for c in cells_of_rect(w[0] * SM, w[1] * SM, w[0] * SM + WM, w[1] * SM + WM)})
+        cells = cells_needed(wins)
         print(json.dumps({'tiles': len(tiles), 'windows': len(wins), 'cells': cells, 'est_h_at_3_jobs': round(len(wins) * 104 / 3 / 3600, 1)}))
     elif a.cmd == 'draft':
-        cells = sorted({c for w in wins for c in cells_of_rect(w[0] * SM, w[1] * SM, w[0] * SM + WM, w[1] * SM + WM)})
+        cells = cells_needed(wins)
         for c in cells: ensure_cell(*c)
     elif a.cmd == 'run':
-        need = sorted({c for w in wins for c in cells_of_rect(w[0] * SM - SM, w[1] * SM - SM, w[0] * SM + WM + SM, w[1] * SM + WM + SM)})
-        lack = [c for c in need if not (CITY / 'cell' / f'{c[0]}_{c[1]}' / 'masks.npz').exists()]
+        lack = [c for c in cells_needed(wins) if not (CITY / 'cell' / f'{c[0]}_{c[1]}' / 'masks.npz').exists()]
         if lack: raise SystemExit(f'missing cell drafts {lack}: run the draft command first')
         todo = [w for w in wins if wstate(w)['state'] == 'pending']
         if a.limit: todo = todo[:a.limit]

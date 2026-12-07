@@ -44,7 +44,7 @@ def main():
     if a.cells: cells = [tuple(map(int, c.split(','))) for c in a.cells]
     else:
         wins = V.windows_of([t for t, v in V.count_tiles().items() if v['g2']])
-        cells = sorted({c for w in wins for c in V.cells_of_rect(w[0] * V.SM, w[1] * V.SM, w[0] * V.SM + V.WM, w[1] * V.SM + V.WM)})
+        cells = V.cells_needed(wins)
         if not a.all: cells = [c for c in cells if not (od / f'b_{c[0]}_{c[1]}.json').exists() and not (od / f'p_{c[0]}_{c[1]}.json').exists()]
     if not cells: print('nothing to do'); return
     rects = {c: cell_rect(*c) for c in cells}
