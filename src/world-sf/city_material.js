@@ -149,6 +149,7 @@ if (uCityNight > 0.0 && cityMat.b > 0.05) {
 }`);
   };
   material.customProgramCacheKey = () => (far ? 'city_atlas_far_v1' : 'city_atlas_v1');
+  material.userData.uniforms = uniforms;   // (node path: src/world-sf/node/city.js)
   return material;
   };
   // near (L0): full shading incl. the atlas normal map; far (L1-L3, > 1.3 km): no normal-map TBN work

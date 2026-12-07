@@ -12,6 +12,7 @@ import { pointsSprite, px } from '../../core/node-sprites.js';
 import './environment.js';
 import './terrain.js';
 import './airports.js';
+import './city.js';
 
 const UD = (name, type) => materialReference(`userData.uniforms.${name}.value`, type);
 
