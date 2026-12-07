@@ -56,7 +56,9 @@ MODEL = 'gpt-6-sol'
 PILOT = [(i, j) for i in range(-4, -1) for j in range(1, 5)] + [(-1, 1), (-1, 0), (0, 0), (-1, -1), (0, -1), (0, 2), (0, 3), (1, 4)]
 GATE = {'placed_margin': 0.3, 'shift_px': 3.0, 'road': 0.85, 'roof': 0.55, 'invented': 0.03,
         'roof_min_bshare': 0.10,   # below this building share of the land the roof score is noise (parks, shore): not gated
-        'landmark_review': 0.01}   # landmark mask share of the land above which a passed window still needs a human look
+        'landmark_review': 0.01,   # landmark mask share of the land above which a passed window still needs a human look
+        'shift_min_struct': 0.03,  # below this share of land under buildings + roads the edge registration is noise: not gated
+        'low_bshare': 0.20}        # an invented-roofs reject below this building share gets one retry, then parks (OSM gaps)
 
 PROMPT = ('Edit the attached image: it is a 512 m x 512 m map draft (top-down, north up) of {place} in Istanbul at 0.5 m per '
           'pixel, made from OpenStreetMap shapes and Sentinel-2 colour. Turn it into a realistic orthographic nadir aerial '
@@ -264,11 +266,16 @@ def gates(w, out, c, neighbours):
     bshare = float(((c['bid'] > 0) & land).sum() / nland)
     lmshare = float(((c['landmark'] > 0) & land).sum() / nland)
     roof_gated = bshare >= GATE['roof_min_bshare']
+    struct = float((((c['bid'] > 0) | (c['road'] > 0)) & land).sum() / nland)
+    shift_gated = struct >= GATE['shift_min_struct']   # (13,13): no buildings, 255 px 'shift' from shore edges only
     g = {'placed': best[0][0] == w, 'margin': round(own - other, 3), 'road': round(road, 3), 'roof': round(roof, 3),
          'shift': round(shift, 1), 'scale': round(scale, 4), 'invented': round(invented, 4), 'size': list(out.size),
-         'bshare': round(bshare, 3), 'roof_gated': roof_gated, 'landmark': round(lmshare, 4)}
-    g['ok'] = bool(g['placed'] and g['margin'] >= GATE['placed_margin'] and shift <= GATE['shift_px'] and road >= GATE['road']
-                   and (roof >= GATE['roof'] or not roof_gated) and invented <= GATE['invented'])
+         'bshare': round(bshare, 3), 'roof_gated': roof_gated, 'landmark': round(lmshare, 4),
+         'struct': round(struct, 3), 'shift_gated': shift_gated}
+    fail = [k for k, bad in (('placed', not (g['placed'] and g['margin'] >= GATE['placed_margin'])),
+                             ('shift', shift_gated and shift > GATE['shift_px']), ('road', road < GATE['road']),
+                             ('roof', roof_gated and roof < GATE['roof']), ('invented', invented > GATE['invented'])) if bad]
+    g['fail'] = fail; g['ok'] = not fail
     return g
 
 
@@ -381,6 +388,13 @@ class Pool:
 STOP = CITY / 'STOP'   # touch it to stop dispatching (running calls finish)
 
 
+def low_cover_twice(atts):
+    """Two invented-roofs-only rejects on a window with little OSM building cover: likely buildings missing from OSM, a
+    third call will not fix that. Park (human look) instead of retrying."""
+    rej = [a['gate'] for a in atts if a['outcome'] == 'reject' and a.get('gate')]
+    return len(rej) >= 2 and all(g.get('fail') == ['invented'] and g.get('bshare', 1) < GATE['low_bshare'] for g in rej[-2:])
+
+
 def run_window(pool, w, stop):
     st = wstate(w)
     if st['state'] != 'pending': return
@@ -408,7 +422,8 @@ def run_window(pool, w, stop):
         if oks:
             st.update(state='done', best=oks[-1]['file'])
             if (oks[-1]['gate'] or {}).get('landmark', 0) > GATE['landmark_review']: st['review'] = 'landmark'
-        elif sum(a['outcome'] == 'reject' for a in st['attempts']) >= 3 or len(st['attempts']) >= 5:
+        elif (sum(a['outcome'] == 'reject' for a in st['attempts']) >= 3 or len(st['attempts']) >= 5
+              or low_cover_twice(st['attempts'])):
             rej = [a for a in st['attempts'] if a['outcome'] == 'reject']
             if rej:   # keep the best rejected one (highest roof + road), parked for a human look
                 b = max(rej, key=lambda a: a['gate']['road'] + a['gate']['roof'] + a['gate']['margin'])

@@ -596,3 +596,21 @@ Kullanıcı kararı: G2 yalnız Codex seri yolundan üretilir; 2–3 paralel iş
   düzeninde yazar. Tam geçiş ~7 dk sürer.
 - Doğrulama: hücre (0,0) Overpass dosyasıyla aynı çıktı (2.169 eleman, 17 ilişki, toplam alan 672.567 m²).
 - Pilot hücrelerinin Overpass dosyaları (`b_*`) öncelikli kalır; taslakları zaten bunlardan üretildi.
+
+### Halka 1 sonucu: tarihi_beyoglu_kiyi (2026-12-07)
+
+- **Pencereler:** 395 pencerenin 381'i `done`, 14'ü `draft` (13 deniz + 1 elle reddedilen).
+- **Denemeler:** 361 denemenin 319'u geçti, 42'si kapıdan döndü (%12). Hata %0, hiç 429 ya da limit gelmedi.
+- **Süre ve hız:** ortalama 86 s/çağrı. 4–6 paralel işle saatte ~130–195 pencere.
+- **Park edilen 5 pencere** gözle incelendi:
+  - (13,13): binası yok; hizalama ölçümü kıyı kenarından anlamsız bir kayma (255 px) çıkardı → kapı düzeltmesi, onaylandı.
+  - (−10,9): çekirdek dışındaki 32 m su maskesi kademeli; çıktı kıyıyı doğal çizmiş → onaylandı.
+  - (−4,−5) ve (9,0): OSM'de eksik binalar makul çatılarla dolmuş → onaylandı.
+  - (7,5): ızgara yollu boş liman/dolgu alanına bütün bir mahalle uydurulmuş → taslak kaldı. İleride liman tarifiyle
+    yeniden denenebilir.
+- **Kapı değişiklikleri:**
+  - Bina + yol payı %3'ün altındaki pencerelerde hizalama kapısı atlanıyor.
+  - Bina oranı %20'nin altındaki bir pencere iki kez yalnız uydurma çatı yüzünden dönerse 3. denemeye girmeden park
+    edilir; OSM boşluklarını yeni deneme düzeltmez.
+  - `gates()` artık hangi kapının düştüğünü yazıyor (`fail`).
+- **Anıt pencereleri:** 18 pencere `review` bekliyor.
