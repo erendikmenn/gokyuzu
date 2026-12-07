@@ -41,7 +41,8 @@ S.append(('Özet', f"""
 <li><b>G2</b> (<code>?mapexp=g2</code>): taslağın GPT Image ile foto-gerçekçi yeniden çizimi. {gpt_stats('g2')}.</li>
 <li>Üç G varyantında da binalar aynı: İstanbul kural setinden 4.851 bina, 186k üçgen (3.059 kırma çatı, 1.792 düz, 1.655 cumbalı). Çatı rengi zemin görüntüsünden projekte ediliyor; alandaki eski binalar gizleniyor.</li>
 </ul>
-<p><b>Öneri:</b> şehir geneli G0 (AI'sız kural taslağı + kural binaları) taban olsun. G2 (foto) yalnız alçak uçulan bölgelere kademeli üretilsin: tarihi çekirdek, Boğaz kıyısı, pist yaklaşmaları. G1 şehir ölçeğine gitmesin; ancak bütün dünya stilize edilirse anlamlı. Şehir ölçeği yolu (Image API / Codex / yerel) kullanıcının kararı; seçenekler ve maliyetler aşağıda.</p>
+<p><b>Karar (kullanıcı, 2026-12-07):</b> gerçekçi yön. Şehir geneli G0 taban, alçak uçuş bölgelerinde kademeli G2; G1 şehir ölçeğine gitmiyor. Ayrıntı ve uygulama planı: <code>docs/map/harita-v2.md</code>.</p>
+<p><b>Öneri (karar öncesi):</b> şehir geneli G0 (AI'sız kural taslağı + kural binaları) taban olsun. G2 (foto) yalnız alçak uçulan bölgelere kademeli üretilsin: tarihi çekirdek, Boğaz kıyısı, pist yaklaşmaları. G1 şehir ölçeğine gitmesin; ancak bütün dünya stilize edilirse anlamlı. Şehir ölçeği yolu (Image API / Codex / yerel) kullanıcının kararı; seçenekler ve maliyetler aşağıda.</p>
 <p class=mut>Yol/çatı oranları zayıf metriklerdir: yol = OSM yol piksellerinde gri oranı, çatı = bina izinde çatı rengi oranı. Görsel kıyas esas.</p>"""))
 
 S.append(('2B zemin kıyası', """
