@@ -8,6 +8,7 @@ import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayB
 import { createCityMaterial, prepareCityGeometry, setAnisotropy } from './city_material.js';
 import { createCityObstacles } from './city_obstacles.js';
 import { createCityTrees } from './city_trees.js';
+import { MAPEXP, mapExpOn, expUrl, peninsulaScale, peninsulaBox } from './mapexp.js';
 
 const BASE = 'assets/sf/city/';
 function freeArray() { this.array = null; }
@@ -38,7 +39,13 @@ export async function createCity(ctx, options = {}) {
   const cls = q0 && q0.deviceClass, cp = (ctx.packs && ctx.packs.city) || {};
   const atlasVar = ctx.assets && (cls === 'phone' ? cp.atlasTiny || cp.atlasSmall : cls === 'tablet' ? cp.atlasSmall : null);
   const farUnload = FAR_UNLOAD_S[cls] || FAR_UNLOAD_S.default;
-  const materialP = createCityMaterial(ctx.renderer, atlasVar ? ctx.assets + atlasVar : base + 'atlas/', q0 && q0.anisotropy);
+  const liveAtlas = atlasVar ? ctx.assets + atlasVar : base + 'atlas/';
+  // ?mapexp=d+ (İstanbul comparison prototype): the experimental İstanbul facade / roof atlas, same layer layout
+  const exp = mapExpOn(ctx.map) && MAPEXP >= 3;
+  const materialP = exp
+    ? createCityMaterial(ctx.renderer, expUrl(cls === 'phone' || cls === 'tablet' ? 'atlas_small/' : 'atlas/'), q0 && q0.anisotropy)
+      .catch((e) => { console.warn('[mapexp] atlas', e); return createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy); })
+    : createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy);
   materialP.catch(() => {});
   const index = await assetData(base + 'index.json', 'json');
   const { material, materialFar, uniforms, textures } = await materialP;
@@ -183,11 +190,33 @@ export async function createCity(ctx, options = {}) {
     const end = Math.min(n, job.v + count);
     if (job.rec.placement === 'anchor' && anc) {
       const A = anc.array;
+      if (exp && job.v === 0 && !job.expScale && cx > peninsulaBox.x0 - 600 && cx < peninsulaBox.x1 + 600 && cz > peninsulaBox.z0 - 600 && cz < peninsulaBox.z1 + 600) {
+        // ?mapexp=d: historic peninsula buildings to 2–4 storeys (per building = per ground anchor); facade v follows
+        const top = new Map();
+        for (let v = 0; v < n; v++) { const k = A[v * 2] * 65536 + A[v * 2 + 1]; const y = P[v * 3 + 1]; if (!(top.get(k) >= y)) top.set(k, y); }
+        const sc = new Map();
+        let lowered = 0;
+        for (let v = 0; v < n; v++) {
+          const k = A[v * 2] * 65536 + A[v * 2 + 1];
+          if (sc.has(k)) continue;
+          const s = peninsulaScale(A[v * 2] + cx, A[v * 2 + 1] + cz, top.get(k)) ?? 1;
+          sc.set(k, s);
+          if (s < 1) lowered++;
+        }
+        job.expScale = sc;
+        job.expFacade = geo.getAttribute('aFacade');
+        if (lowered) console.info(`[mapexp] tile ${job.rec.i}_${job.rec.j}: ${lowered} buildings lowered`);
+      }
+      const ES = job.expScale, FA = job.expFacade && job.expFacade.array, FS = job.expFacade && job.expFacade.itemSize;
       for (let v = job.v; v < end; v++) {
         const a = A[v * 2], b = A[v * 2 + 1];
         let g = job.lastG;
         if (a !== job.lastA || b !== job.lastB) { g = getH(a + cx, b + cz); job.lastA = a; job.lastB = b; job.lastG = g; }
-        const y = P[v * 3 + 1];
+        let y = P[v * 3 + 1];
+        if (ES && y >= 0.05) {
+          const s = ES.get(a * 65536 + b);
+          if (s < 1) { y *= s; if (FA) FA[v * FS + 1] *= s; }
+        }
         if (y < 0.05) {
           const gv = getH(P[v * 3] + cx, P[v * 3 + 2] + cz);
           P[v * 3 + 1] = (gv < g ? gv : g) - 1.5;
