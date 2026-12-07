@@ -126,9 +126,21 @@ Known differences, none read by a consumer:
   below the noise.
   - downtown-300 f16: 0.37 vs 0.38 ms;
   - ist-peninsula a320neo: 0.37 vs 0.40 ms.
-- **Allocations**: no per-frame allocation once the shapes are known. Allocations happen only on a shape change, a
-  new failure record or a command.
+- **Allocations**: not zero. A Node heap delta over 1e5 calls (`--expose-gc`) gives:
+  - publisher: about 17 B per publish, roughly 1 KB/s at 60 fps, all reclaimed by a minor GC;
+  - view.sync of an unchanged slot: 0.1 B;
+  - for-in over the model objects: 0.
+  The source is not isolated yet. Indexed loops in place of `for…of` made no difference. Beyond that, allocations
+  happen on a shape change, a new failure record or a command.
 - A type-coded switch in the publisher was tried and gave no gain.
+- The ab.mjs CPU column cannot resolve a 10–20 µs change (3–5 % of 0.37 ms, inside its scatter). It is a
+  gross-regression guard only. The deciding metric is in-page batched timing in a quiet slot, with an A/A spread next
+  to every A/B difference.
+- Later optimizations, in order (Fable):
+  1. write static fields once per aircraft / map;
+  2. a per-group writer generated at build time (not `new Function`: CSP has no `unsafe-eval`);
+  3. version counters on discrete groups.
+  None of these is needed unless the quiet-slot browser figure is over the 20 µs target.
 
 ## What remains
 
