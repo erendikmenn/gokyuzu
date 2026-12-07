@@ -33,6 +33,12 @@ Figures (sources also in CONTRACTS-IST.md §6.L; "tahmin" = estimated from the f
   Wikipedia, OSM levels). Heights from the OSM levels; tower / cupola sizes tahmin.
 - Fener Rum Lisesi (1881–83, Konstantinos Dimadis): red brick, 6 levels, central dome (EN/TR Wikipedia); OSM height
   40 m = dome top over the downhill foot. Parapet 26 m, drum Ø14 m, corner turrets (tahmin).
+- Aya İrini: main dome Ø15 m, 20 drum windows, 35 m (EN/TR Wikipedia); OSM Simple-3D parts for body / arms / west dome.
+- Valens Su Kemeri: ≈921 m surviving, top ≈63 m MSL, 1:1000, max 29 m over the ground, piers 3.70 m, spans ≈8 m
+  (EN/TR Wikipedia); the gap between the two OSM ways bridged (tahmin).
+- Sirkeci Garı (1888–90, August Jasmund): OSM 96 × 21 m; ≈12 m, clock towers ≈21 m (tahmin).
+- Ahırkapı Feneri (1857): 26 m, focal height 36 m, white flash every 6 s (TR/EN Wikipedia).
+- Beyazıt Kulesi (1828 / 1849 / 1889): 85 m with the 13 m pole (OSM / TR Wikipedia); shaft Ø tahmin.
 """
 import math
 import os
@@ -547,11 +553,11 @@ def _restore_anchor(b, a):
     set_anchor(b, a[0], -a[2], a[1])
 
 
-def export_a(lid, name, fn, base='absolute', dists=(1500, 7000), footprint=None, extra=None):
+def export_a(lid, name, fn, base='absolute', dists=(1500, 7000), footprint=None, extra=None, anchored=True):
     """export_landmark with the group tag (index_a.json, ?lm=a) and the site frame from layout_sil_a.json."""
     s, o, h = site(lid)
     ex = {'group': GROUP}
-    if base == 'absolute':
+    if base == 'absolute' and anchored:
         ex['anchored'] = True
     ex.update(extra or {})
     return export_landmark(lid, name, fn, o, h, base=base, footprint=footprint, dists=dists, extra=ex)
@@ -1092,7 +1098,331 @@ G2 = {
                                          footprint=[tuple(p) for p in site('fener_rum_lisesi')[0]['outline']],
                                          extra={'minY': 0.0}),
 }
-LANDMARKS = {**G1, **G2}
+# ================================================================================================ group 3: Tarihi Yarımada
+def build_aya_irini(lod):
+    """Aya İrini: brick basilica (OSM Simple-3D parts): the 15 m body, the two gabled cross arms (22 m), the main
+    (east) dome Ø15 m on a drum with 20 windows to 35 m (published), the lower west dome (OSM 24 m → 26 m, tahmin), the
+    atrium round its court (9 m, tahmin). Heights over the body's ground (the church stands in a hollow)."""
+    s, o, h = site('aya_irini')
+    b = Build('aya_irini', 'Aya İrini', lod)
+    Pt = s['parts']
+    g0 = Pt['base']['g']
+    O = ccw(simp(s['outer'], {0: 0.5, 1: 1.2, 2: 2.5}[lod]))
+    I = ccw(s['inner'])
+    cx, cy = np.mean(np.array(O), axis=0)
+    set_anchor(b, cx, cy, g0)
+    # atrium + aisles: outline walls to 9 m, a lead roof ring round the court, the court walls facing inward
+    extrude(anchored(b, 'brick_plain'), O, g0 - 6.0, g0 + 9.0, 5.0, 6.5, top=False, v0=g0)
+    W = anchored(b, 'brick_plain')
+    n = len(I)
+    for i in range(n):
+        a, c = I[(i + 1) % n], I[i]
+        W.quad((a[0], a[1], g0 - 1.0), (c[0], c[1], g0 - 1.0), (c[0], c[1], g0 + 9.0), (a[0], a[1], g0 + 9.0), 5.0)
+    from lmkit import polygon_hole
+    polygon_hole(anchored(b, 'lead'), O, I[::-1], g0 + 9.0)
+    # body (15 m) and the two gabled arms (22 m + 4 m roof)
+    block(b, Pt['base']['poly'], g0, 15.0, lod, wall='brick', ts=(5.0, 6.5), parapet=0.0, roof_kind='flat', below=6.0,
+          courses=(9.0,), meta=True, pilasters=4.2)
+    # the apse on the east end: a half-round wall (r 7 m, tahmin) with a semi-dome
+    Pb, i = sea_side(ccw(simp(Pt['base']['poly'], 1.0)), np.array([1.0, 0.0]))
+    a, e = np.array(Pb[i]), np.array(Pb[(i + 1) % len(Pb)])
+    d = (e - a) / np.hypot(*(e - a))
+    nrm = np.array([d[1], -d[0]])
+    m = (a + e) / 2
+    na = {0: 12, 1: 6, 2: 4}[lod]
+    ra = 7.0
+    arc = [m + d * (ra * math.cos(t)) + nrm * (ra * math.sin(t)) for t in np.linspace(0, math.pi, na + 1)]
+    apse = [tuple(p) for p in arc[::-1]]
+    extrude(anchored(b, 'brick'), apse, g0 - 6.0, g0 + 12.0, 5.0, 6.5, top=False, v0=g0)
+    L_ = anchored(b, 'lead')
+    for k in range(na):
+        t0, t1 = math.pi * k / na, math.pi * (k + 1) / na
+        p0 = m + d * (ra * math.cos(t0)) + nrm * (ra * math.sin(t0))
+        p1 = m + d * (ra * math.cos(t1)) + nrm * (ra * math.sin(t1))
+        L_.tri((p1[0], p1[1], g0 + 12.0), (p0[0], p0[1], g0 + 12.0), (m[0], m[1], g0 + 15.0))
+    if lod < 2:
+        facade_detail(b, apse, g0, lod, z0=g0, z1=g0 + 11.5, courses=(6.0,), bay=3.0 if lod == 0 else None)
+    for k in ('arm_w', 'arm_e'):
+        block(b, Pt[k]['poly'], g0, 18.0, lod, wall='brick', ts=(5.0, 6.5), parapet=0.0, roof_kind='gable_hip', roof_h=4.0,
+              below=-14.0, courses=(), meta=False, pilasters=3.5)
+    # domes on windowed drums
+    nd = {0: 28, 1: 14, 2: 8}[lod]
+    for k, z_drum, r_d, rise, nwin in (('dome_e', 9.0, 7.5, 8.0, 20), ('dome_w', 2.5, 7.8, 5.5, 0)):
+        P = np.array(Pt[k]['poly'])
+        c = P.mean(axis=0)
+        zb = g0 + 18.0
+        loft(anchored(b, 'brick'), [ring(r_d + 0.4, nd, c=tuple(c)), ring(r_d + 0.4, nd, c=tuple(c))], [zb, zb + z_drum], 5.0, 6.5,
+             cap_top=False, v0=g0)
+        if lod < 2:
+            extrude(anchored(b, 'stone_plain'), ring(r_d + 0.8, nd, c=tuple(c)), zb + z_drum - 0.4, zb + z_drum + 0.1, 4, 4,
+                    top=True, bottom=False)
+            if nwin:
+                colonnade(anchored(b, 'brick_plain'), ring(r_d + 0.4, nwin, c=tuple(c)), zb + 0.8, zb + z_drum - 0.6,
+                          2 * math.pi * (r_d + 0.4) / nwin, r=0.35, sides=6, skip_short=0, lod=lod)
+        dome(anchored(b, 'lead'), (c[0], c[1], zb + z_drum + 0.1), r_d + 0.6, rise, seg=nd, rings_n={0: 7, 1: 4, 2: 2}[lod])
+        b.ccap((c[0], c[1], zb), (c[0], c[1], zb + z_drum + rise), r_d + 0.6, solid=True)
+    return b
+
+
+def build_valens(lod):
+    """Valens (Bozdoğan) Su Kemeri: the surviving aqueduct bridge along its OSM centreline. Top 63.3 m MSL at the
+    western end falling 1:1000 eastward (published: top ≈63 m, max 29 m over the ground, slope 1:1000), piers 3.70 m
+    along the line, spans ≈8 m (bays 11.9 m), ≈4.2 m wide; two arch tiers where the bridge is higher than 16 m;
+    piers buried 9 m; bays whose top is < 2 m over the ground are left out (the conduit is underground there).
+    Absolute heights, no ground anchors: the arches must not follow the street level."""
+    s, o, h = site('valens')
+    b = Build('valens', 'Valens Su Kemeri', lod)
+    R = b['rubble']
+    S_ = b['stone_plain'] if lod < 2 else b['rubble']
+    W, PL, BAY = 4.2, 3.7, 11.9
+    x_west = min(p[0] for L in s['lines'] for p in L)
+    nseg = {0: 8, 1: 3, 2: 0}[lod]
+    for L in s['lines']:
+        A = np.array([p[:2] for p in L], float)
+        G = np.array([p[2] for p in L], float)
+        seg = np.hypot(*(A[1:] - A[:-1]).T)
+        cum = np.concatenate([[0.0], np.cumsum(seg)])
+        tot = float(cum[-1])
+        nb = max(1, int(round(tot / BAY)))
+        sp = np.linspace(0, tot, nb + 1)
+
+        def at(t):
+            x = np.interp(t, cum, A[:, 0])
+            y = np.interp(t, cum, A[:, 1])
+            return np.array([x, y])
+
+        def ground(t0, t1):
+            m = (cum >= t0) & (cum <= t1)
+            return float(G[m].min()) if m.any() else float(np.interp((t0 + t1) / 2, cum, G))
+
+        for i in range(nb):
+            t0, t1 = sp[i], sp[i + 1]
+            p0, p1 = at(t0), at(t1)
+            d = (p1 - p0) / max(np.hypot(*(p1 - p0)), 1e-6)
+            nrm = np.array([d[1], -d[0]])
+            top = 63.3 - 0.001 * (float((p0[0] + p1[0]) / 2) - x_west)
+            gb = ground(t0 - 2, t1 + 2)
+            H = top - gb
+            if H < 2.0:
+                continue
+            Lb = float(np.hypot(*(p1 - p0)))
+            w = Lb - PL
+            tiers = []
+            if lod == 2 or nseg == 0 or H < 6.0:      # LOD2 / low bays: a solid wall
+                tiers = []
+            elif H > 16.0:
+                zmid = top - H * 0.45
+                tiers = [(gb - 9.0, zmid - 1.2 - w / 2, zmid), (zmid, top - 1.5 - w / 2, top)]
+            else:
+                tiers = [(gb - 9.0, max(gb - 1.0, top - 1.8 - w / 2), top)]
+            if not tiers:
+                c = (p0 + p1) / 2
+                R.obox(V(c[0], c[1], (gb - 9.0 + top) / 2), V(-d[0], -d[1], 0), V(nrm[0], nrm[1], 0), V(0, 0, 1), Lb / 2, W / 2,
+                       (top - gb + 9.0) / 2, faces='xXyYZ')
+            # bay ends: close the pier where the neighbouring bay is missing (line ends, skipped bays)
+            prev_open = i > 0 and (63.3 - 0.001 * (float(at(sp[i - 1])[0] + p0[0]) / 2 - x_west)) - ground(sp[i - 1] - 2, t0 + 2) >= 2.0
+            next_open = i < nb - 1 and (63.3 - 0.001 * (float(p1[0] + at(sp[i + 2])[0]) / 2 - x_west)) - ground(t1 - 2, sp[i + 2] + 2) >= 2.0
+            for pc, sg, is_open in ((p0, -1, prev_open), (p1, 1, next_open)):
+                if is_open or not tiers:
+                    continue
+                f0, f1 = pc - nrm * (W / 2), pc + nrm * (W / 2)
+                q = [(f0[0], f0[1], gb - 9.0), (f1[0], f1[1], gb - 9.0), (f1[0], f1[1], top), (f0[0], f0[1], top)]
+                R.quad(*(q[::-1] if sg > 0 else q))
+            for z_bot, z_s, z_top in tiers:
+                # piers at both ends of the bay (each bay owns half of each pier)
+                for pc, sg in ((p0, 1), (p1, -1)):
+                    c = pc + d * (sg * PL / 4)
+                    R.obox(V(c[0], c[1], (z_bot + z_top) / 2), V(-d[0], -d[1], 0), V(nrm[0], nrm[1], 0), V(0, 0, 1), PL / 4,
+                           W / 2, (z_top - z_bot) / 2, faces='yY')
+                a_, b_ = p0 + d * (PL / 2), p1 - d * (PL / 2)
+                for pc in (a_, b_):      # the pier faces toward the opening (springing height only)
+                    sg = 1 if pc is a_ else -1
+                    f0, f1 = pc - nrm * (W / 2), pc + nrm * (W / 2)
+                    q = [(f0[0], f0[1], z_bot), (f1[0], f1[1], z_bot), (f1[0], f1[1], z_s), (f0[0], f0[1], z_s)]
+                    R.quad(*(q[::-1] if sg > 0 else q))   # facing the opening
+                # arch: intrados + the two spandrel faces up to the tier top
+                cm = (a_ + b_) / 2
+                ts_ = np.linspace(math.pi, 0, nseg + 1)
+                arc = [(cm + d * (w / 2 * math.cos(t)), z_s + w / 2 * math.sin(t)) for t in ts_]
+                for (q0, z0), (q1, z1) in zip(arc[:-1], arc[1:]):
+                    for side in (1, -1):
+                        e0, e1 = q0 + nrm * (side * W / 2), q1 + nrm * (side * W / 2)
+                        quad = [(e0[0], e0[1], z0), (e1[0], e1[1], z1), (e1[0], e1[1], z_top), (e0[0], e0[1], z_top)]
+                        R.quad(*(quad if side > 0 else quad[::-1]))
+                    i0, i1 = q0 - nrm * (W / 2), q0 + nrm * (W / 2)
+                    j0, j1 = q1 - nrm * (W / 2), q1 + nrm * (W / 2)
+                    R.quad((i0[0], i0[1], z0), (j0[0], j0[1], z1), (j1[0], j1[1], z1), (i1[0], i1[1], z0))   # faces down
+                if z_top < top:                 # floor of the upper openings (LOD0/1)
+                    e0, e1, e2, e3 = a_ - nrm * (W / 2), a_ + nrm * (W / 2), b_ + nrm * (W / 2), b_ - nrm * (W / 2)
+                    R.quad((e0[0], e0[1], z_top), (e1[0], e1[1], z_top), (e2[0], e2[1], z_top), (e3[0], e3[1], z_top))
+                if lod == 0 and z_top < top:    # string course between the tiers
+                    S_.obox(V(cm[0], cm[1], z_top + 0.2), V(-d[0], -d[1], 0), V(nrm[0], nrm[1], 0), V(0, 0, 1), Lb / 2,
+                            W / 2 + 0.25, 0.25, faces='yYZz')
+            if tiers:
+                f = [p0 - nrm * (W / 2), p0 + nrm * (W / 2), p1 + nrm * (W / 2), p1 - nrm * (W / 2)]
+                S_.quad(*[(q[0], q[1], top) for q in f])   # f runs −nrm → +nrm → along d: faces up
+            if b.meta:
+                c = (p0 + p1) / 2
+                b.meta.box((c[0] - Lb / 2, c[1] - W / 2, gb - 2.0), (c[0] + Lb / 2, c[1] + W / 2, top), b.name,
+                           math.atan2(d[1], d[0]))
+    return b
+
+
+def build_sirkeci(lod):
+    """Sirkeci Garı (1888–90, August Jasmund): the long station building (OSM 96 × 21 m) in banded stone, 2 storeys
+    (≈12 m, tahmin); the entrance pavilion on the north side under a curved (barrel) roof, flanked by the two short
+    clock towers (≈21 m, tahmin), end pavilions."""
+    s, o, h = site('sirkeci_gari')
+    b = Build('sirkeci_gari', 'Sirkeci Garı', lod)
+    g = s['g']
+    P = s['outline']
+    set_anchor(b, *np.mean(np.array(P), axis=0), g)
+    cx, cy, ang, hl, hs, top = block(b, P, g, 12.0, lod, wall='banded', ts=(5.0, 6.0), parapet=0.9, roof_kind='hip',
+                                     roof_h=2.5, courses=(5.5,), pilasters=5.0, balusters=False,
+                                     bays=dict(sea_dir=np.array([0.0, 1.0]), min_len=40.0, side=True))
+    Ps = ccw(simp(P, 1.0))
+    Pn, i = sea_side(Ps, np.array([0.0, 1.0]))
+    a, e = np.array(Pn[i]), np.array(Pn[(i + 1) % len(Pn)])
+    L = float(np.hypot(*(e - a)))
+    d = (e - a) / L
+    nrm = np.array([d[1], -d[0]])
+    m = a + d * (L / 2)
+    # entrance pavilion: 22 m wide, 4 m proud, 15 m, a barrel roof along its depth
+    wp, dp = 22.0, 4.0
+    q0, q1 = m - d * (wp / 2), m + d * (wp / 2)
+    Q = ccw([tuple(q0 - nrm * 8.0), tuple(q1 - nrm * 8.0), tuple(q1 + nrm * dp), tuple(q0 + nrm * dp)])
+    extrude(anchored(b, 'banded'), Q, g - 2.0, g + 15.0, 5.0, 6.0, top=False, v0=g)
+    nb_ = {0: 10, 1: 5, 2: 2}[lod]
+    Lr = anchored(b, 'lead')
+    for k in range(nb_):
+        t0, t1 = math.pi * k / nb_, math.pi * (k + 1) / nb_
+        u0 = -math.cos(t0) * wp / 2
+        u1 = -math.cos(t1) * wp / 2
+        z0, z1 = g + 15.0 + 5.0 * math.sin(t0), g + 15.0 + 5.0 * math.sin(t1)
+        A0, A1 = m + d * u0, m + d * u1
+        f0, f1, b0, b1 = A0 + nrm * dp, A1 + nrm * dp, A0 - nrm * 8.0, A1 - nrm * 8.0
+        Lr.quad((f0[0], f0[1], z0), (f1[0], f1[1], z1), (b1[0], b1[1], z1), (b0[0], b0[1], z0))
+    if lod < 2:
+        S = anchored(b, 'banded')
+        for zf in (dp, -8.0):           # the two lunette end walls under the barrel
+            arc = [m + d * (-math.cos(t) * wp / 2) + nrm * zf for t in np.linspace(0, math.pi, nb_ + 1)]
+            zz = [g + 15.0 + 5.0 * math.sin(t) for t in np.linspace(0, math.pi, nb_ + 1)]
+            mid = m + nrm * zf
+            for (p0_, z0_), (p1_, z1_) in zip(list(zip(arc, zz))[:-1], list(zip(arc, zz))[1:]):
+                tri_ = [(mid[0], mid[1], g + 15.0), (p0_[0], p0_[1], z0_), (p1_[0], p1_[1], z1_)]
+                S.tri(*(tri_[::-1] if zf > 0 else tri_))   # vertical: a fan (polygon() triangulates in plan)
+    # the two clock towers flanking the pavilion (5.5 m square, to 21 m, pyramid caps)
+    for sg in (-1, 1):
+        c = m + d * (sg * (wp / 2 + 2.75)) + nrm * (dp - 2.0)
+        q = [tuple(c + d * px * 2.75 + nrm * py * 2.75) for px, py in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        extrude(anchored(b, 'banded'), q, g - 2.0, g + 21.0, 5.0, 6.0, top=False, v0=g)
+        if lod < 2:
+            _clock_faces(b, q, g + 18.5, 1.1)
+            extrude(anchored(b, 'stone_plain'), offset_poly(q, 0.35), g + 20.6, g + 21.3, 4, 4, top=False, bottom=False)
+        hip_roof(anchored(b, 'lead'), offset_poly(q, 0.3), g + 21.2, 4.0)
+        b.cbox((c[0] - 2.75, c[1] - 2.75, g - 2.0), (c[0] + 2.75, c[1] + 2.75, g + 25.2), math.atan2(d[1], d[0]))
+    return b
+
+
+def build_ahirkapi(lod):
+    """Ahırkapı Feneri (1857): 26 m masonry tower (published), square base with a balcony, slightly conical white shaft
+    with a black band, corbelled gallery, glazed lantern and cap; keeper's house next to it; the light flashes white
+    every 6 s (period 6 s, duty 0.1)."""
+    s, o, h = site('ahirkapi_feneri')
+    b = Build('ahirkapi_feneri', 'Ahırkapı Feneri', lod)
+    t, hs_ = s['tower'], s['house']
+    g = t['g']
+    c = np.mean(np.array(t['poly']), axis=0)
+    set_anchor(b, c[0], c[1], g)
+    n = {0: 20, 1: 10, 2: 6}[lod]
+    Wt = anchored(b, 'whitewash')
+    q = [tuple(c + np.array([px, py]) * 2.6) for px, py in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    extrude(Wt, q, g - 2.0, g + 5.0, 4.0, 4.0, top=True)
+    if lod < 2:
+        balustrade(anchored(b, 'stone_plain'), offset_poly(q, -0.1), g + 5.0, 0.9, step=0.6 if lod == 0 else 1.5, post=0.07)
+    zb = g + 5.0
+    loft(Wt, [ring(2.1, n, c=tuple(c)), ring(1.7, n, c=tuple(c))], [zb, g + 22.0], 4.0, 4.0, cap_top=True)
+    # black band round the middle of the shaft
+    loft(anchored(b, 'lead'), [ring(1.98, n, c=tuple(c)), ring(1.91, n, c=tuple(c))], [g + 12.0, g + 15.0], 4.0, 4.0)
+    if lod < 2:
+        loft(Wt, [ring(1.75, n, c=tuple(c)), ring(2.6, n, c=tuple(c))], [g + 21.6, g + 22.4], 4.0, 4.0, cap_top=True)
+        balustrade(anchored(b, 'lead'), ring(2.5, n, c=tuple(c)), g + 22.4, 1.0, step=0.5 if lod == 0 else 1.2, post=0.05)
+    loft(anchored(b, 'glass' if lod < 2 else 'lead'), [ring(1.3, n, c=tuple(c)), ring(1.3, n, c=tuple(c))], [g + 22.0, g + 24.6],
+         4.0, 4.0)
+    cone(anchored(b, 'lead'), (c[0], c[1], g + 24.6), 1.6, 1.4, n=n)
+    if lod < 2:
+        alem(b, c[0], c[1], g + 25.6, h=0.5, r=0.06)
+    b.ccap((c[0], c[1], g - 2.0), (c[0], c[1], g + 26.0), 2.6, solid=True)
+    b.light((c[0], c[1], g + 23.5), '#fff4d6', size=3.0, period=6.0, duty=0.1, kind='nav')
+    # keeper's house: 1 storey, tile roof
+    set_anchor(b, *np.mean(np.array(hs_['poly']), axis=0), hs_['g'])
+    block(b, hs_['poly'], hs_['g'], 4.5, lod, wall='whitewash', ts=(4.0, 4.0), parapet=0.0, roof='rooftile' if lod < 2 else 'lead',
+          roof_kind='gable_hip', roof_h=2.2, below=2.0)
+    return b
+
+
+def build_beyazit(lod):
+    """Beyazıt Kulesi (1828, Senekerim Balyan; 1849 the three octagonal floors; 1889 the 13 m iron pole): 85 m (OSM /
+    TR Wikipedia). Stone shaft tapering to ≈48 m on a plinth (the OSM outline, Ø≈13 m, read as the base: the shaft
+    Ø≈11 → 9 m), corbel ring, the watch room with 13 round-arched windows, three stepped octagonal floors with
+    cornices, the iron pole (signal mast). Proportions tahmin."""
+    s, o, h = site('beyazit_kulesi')
+    b = Build('beyazit_kulesi', 'Beyazıt Kulesi', lod)
+    t = s['tower']
+    g = t['g']
+    c = tuple(np.mean(np.array(t['poly']), axis=0))
+    rp = math.sqrt(poly_area(t['poly']) / math.pi)     # OSM outline: the plinth
+    r0 = min(rp, 5.4)
+    set_anchor(b, c[0], c[1], g)
+    n = {0: 26, 1: 13, 2: 8}[lod]
+    Wt = anchored(b, 'whitewash')
+    S = anchored(b, 'stone_plain')
+    Htot = t['height'] or 85.0
+    loft(Wt, [ring(r0 + 0.3, n, c=c), ring(r0 + 0.3, n, c=c), ring(r0 - 0.8, n, c=c)], [g - 3.0, g + 3.0, g + 48.0], 4.0, 4.0)
+    loft(S if lod < 2 else Wt, [ring(rp, n, c=c), ring(rp, n, c=c)], [g - 2.0, g + 3.0], 4.0, 4.0, cap_top=True)
+    if lod < 2:                         # string courses on the shaft
+        for zc_, rc_ in ((g + 18.0, r0 - 0.05), (g + 33.0, r0 - 0.45)):
+            loft(S, [ring(rc_, n, c=c), ring(rc_ + 0.25, n, c=c), ring(rc_ + 0.25, n, c=c), ring(rc_, n, c=c)],
+                 [zc_ - 0.3, zc_ - 0.15, zc_ + 0.15, zc_ + 0.3], 4.0, 4.0)
+    # corbel ring under the watch room
+    loft(S if lod < 2 else Wt, [ring(r0 - 0.8, n, c=c), ring(r0 + 0.5, n, c=c)], [g + 48.0, g + 50.0], 4.0, 4.0)
+    # watch room (13 round-arched windows): drum + cornice
+    loft(Wt, [ring(r0 + 0.3, n, c=c), ring(r0 + 0.3, n, c=c)], [g + 50.0, g + 56.0], 4.0, 4.0, cap_top=True)
+    if lod < 2:
+        colonnade(S, ring(r0 + 0.3, 13, c=c), g + 50.4, g + 55.4, 2 * math.pi * (r0 + 0.3) / 13, r=0.3, sides=6, skip_short=0,
+                  lod=lod)
+        loft(S, [ring(r0 + 0.9, n, c=c), ring(r0 + 0.9, n, c=c)], [g + 55.6, g + 56.4], 4.0, 4.0, cap_top=True)
+    # three stepped octagonal floors (1849)
+    z = g + 56.4
+    for k, (r, hh) in enumerate(((r0 - 1.4, 5.0), (r0 - 2.3, 4.5), (r0 - 3.1, 4.0))):
+        oc = ring(r, 8, a0=math.pi / 8, c=c)
+        extrude(Wt, oc, z, z + hh, 3.0, 3.0, top=True, v0=z)
+        if lod < 2:
+            extrude(S, offset_poly(oc, 0.4), z + hh - 0.4, z + hh + 0.15, 4, 4, top=True, bottom=False)
+            if lod == 0:
+                colonnade(S, oc, z + 0.4, z + hh - 0.5, 1.5, r=0.14, sides=4, skip_short=0)
+        z += hh + 0.15
+    cone(anchored(b, 'lead'), (c[0], c[1], z), max(r0 - 3.8, 1.2), 1.6, n=8)
+    # iron signal pole to the full height
+    zt = g + Htot
+    anchored(b, 'lead').cylinder((c[0], c[1], z + 1.5), 0.22, zt - z - 1.5, sides=6 if lod < 2 else 4)
+    if lod < 2:
+        for zz in (zt - 9.0, zt - 4.0):
+            anchored(b, 'lead').obox(V(c[0], c[1], zz), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1), 1.4, 0.06, 0.06, faces='xXyYzZ')
+    b.ccap((c[0], c[1], g - 3.0), (c[0], c[1], z), r0 + 0.3, solid=True)
+    b.ccap((c[0], c[1], z), (c[0], c[1], zt), 0.4, solid=True)
+    b.light((c[0], c[1], zt + 0.3), '#ff2a14', size=3.0, period=0)
+    return b
+
+
+G3 = {
+    'aya_irini': lambda: export_a('aya_irini', 'Aya İrini', build_aya_irini, dists=(900, 4500)),
+    'valens': lambda: export_a('valens', 'Valens Su Kemeri', build_valens, dists=(1500, 6000), anchored=False),
+    'sirkeci_gari': lambda: export_a('sirkeci_gari', 'Sirkeci Garı', build_sirkeci, dists=(900, 4500)),
+    'ahirkapi_feneri': lambda: export_a('ahirkapi_feneri', 'Ahırkapı Feneri', build_ahirkapi, dists=(800, 4000)),
+    'beyazit_kulesi': lambda: export_a('beyazit_kulesi', 'Beyazıt Kulesi', build_beyazit, dists=(1500, 8000)),
+}
+LANDMARKS = {**G1, **G2, **G3}
 
 
 def main():
