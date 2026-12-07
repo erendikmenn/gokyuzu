@@ -133,6 +133,7 @@ def ensure_cell(cx, cz):
     if _core_els is None: _core_els = json.loads((CACHE / 'osm_core.json').read_text())['elements']
     X0, Z0, S = cx * CELL - MARGIN, cz * CELL - MARGIN, CELL + 2 * MARGIN
     N = int(S / RES)
+    els = _core_els if cell_in_core(cx, cz) else base_els(cx, cz)
     bels, water = overpass_buildings(cx, cz), core_water_pad(X0, Z0, S, N)   # inputs first: a failure keeps the old draft
     if stale:
         old = cell_old_dir(water_stamp(d), cx, cz)
@@ -144,7 +145,7 @@ def ensure_cell(cx, cz):
         tmp = d / 'water.tmp'; tmp.write_text(json.dumps({'water': wid})); tmp.replace(d / 'water.json')
     else: (d / 'water.json').unlink(missing_ok=True)
     t = time.time()
-    v2_draft.render(X0, Z0, S, S, RES, d, _core_els, bels, water=water, seed=(cx * 7919 + cz * 104729) & 0xffffffff)
+    v2_draft.render(X0, Z0, S, S, RES, d, els, bels, water=water, seed=(cx * 7919 + cz * 104729) & 0xffffffff)
     print(f'cell {cx},{cz}: draft {time.time() - t:.0f} s', flush=True)
     return d
 
@@ -171,12 +172,25 @@ def cell_in_core(cx, cz):
 _water_meta = None
 
 
+# base layers of non-core cells: o_<cx>_<cz>.json (v2_pbf_osm.py); core cells: osm_core.json. Bump this after
+# re-extracting the o_ files from a newer PBF: nothing else marks the cells stale.
+OSM_SRC = 'pbf-osm-1'
+
+
 def water_id():
-    """'<version>:<sha1>' of the built water.wkb (v2_pbf_water.py --build), None before it exists."""
+    """Id of the draft inputs a non-core cell is stamped with and a window records (st['water']):
+    '<water version>:<water.wkb sha1>+<OSM_SRC>'. None before water.wkb exists (the game's 32 m mask, core OSM only)."""
     global _water_meta
     if not (CITY / 'osm' / 'water.wkb').exists(): return None
     if _water_meta is None: _water_meta = json.loads((CITY / 'osm' / 'water_log.json').read_text())
-    return f"{_water_meta['version']}:{_water_meta['sha1']}"
+    return f"{_water_meta['version']}:{_water_meta['sha1']}+{OSM_SRC}"
+
+
+def base_els(cx, cz):
+    """Roads, rail and areas of a non-core cell (the core extract is cut at the core box)."""
+    f = CITY / 'osm' / f'o_{cx}_{cz}.json'
+    if not f.exists(): raise RuntimeError(f'cell {cx},{cz}: no base layer file; run tools/mapexp/v2_pbf_osm.py first')
+    return json.loads(f.read_text())['elements']
 
 
 def water_stamp(d):
