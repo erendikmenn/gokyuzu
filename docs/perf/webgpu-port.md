@@ -45,8 +45,10 @@ the performance probe read it.
 | `devFields()` | `rb=gl` `dz=l` | `rb=wg` / `wl`, `dz=r` / `l` |
 
 Node renderer construction: `new WebGPURenderer({ antialias, powerPreference, forceWebGL, reversedDepthBuffer: true,
-logarithmicDepthBuffer: true, trackTimestamp })`, then `await renderer.init()`. `compileAsync` and `initTexture` are
-the same API on both renderers.
+logarithmicDepthBuffer: false, trackTimestamp })`, then `await renderer.init()`; log depth is switched on right after
+the backend's init when reversed-Z did not survive (WebGL2 without `EXT_clip_control`; `?depth=log`), instead of passing both flags
+(three then drops log depth with a console warning on every WebGPU start). `compileAsync` and `initTexture` are the
+same API on both renderers.
 
 ### Material conversion seam
 

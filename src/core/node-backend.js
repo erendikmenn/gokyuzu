@@ -259,17 +259,27 @@ let protoPatched = false;
  */
 export async function createNodeBackend({ request = 'webgpu', antialias = true, powerPreference = 'high-performance', timestamps = false } = {}) {
   const forceWebGL = request === 'webgl2n';
-  // Depth: both flags. The WebGPU backend keeps reversed-Z (log depth is then switched off by three); the WebGL2 backend
-  // keeps reversed-Z only with EXT_clip_control, and three falls back to the logarithmic buffer without it (r187
-  // Renderer.init: the backend clears reversedDepthBuffer first, the renderer drops log depth only if reversed survived).
+  // Depth: reversed-Z, else the logarithmic buffer. The WebGPU backend keeps reversed-Z; the WebGL2 backend keeps it only
+  // with EXT_clip_control (r187: its init clears reversedDepthBuffer otherwise). Log depth is switched on right after
+  // the backend's init (the chosen one or three's automatic fallback) when reversed-Z did not survive: three's own
+  // rule for both flags drops log depth with a console warning on every WebGPU start.
   // ?depth=log (testing): reversed-Z off, i.e. the mode of a WebGL2 backend without EXT_clip_control (log depth; on
   // WebGPU too, where three then writes the logarithmic depth from the fragment stage)
   const forceLog = typeof location !== 'undefined' && new URLSearchParams(location.search).get('depth') === 'log';
-  const renderer = new THREE.WebGPURenderer({ antialias, powerPreference, forceWebGL, reversedDepthBuffer: !forceLog, logarithmicDepthBuffer: true, trackTimestamp: !!timestamps });
+  const renderer = new THREE.WebGPURenderer({ antialias, powerPreference, forceWebGL, reversedDepthBuffer: !forceLog, logarithmicDepthBuffer: false, trackTimestamp: !!timestamps });
+  const logIfNotReversed = (backend) => {
+    const init = backend.init.bind(backend);
+    backend.init = async (r) => { await init(r); r.logarithmicDepthBuffer = !r.reversedDepthBuffer; };
+    return backend;
+  };
+  logIfNotReversed(renderer.backend);
+  if (renderer._getFallback) { const fb = renderer._getFallback; renderer._getFallback = (e) => logIfNotReversed(fb(e)); }
   // before init: the WebGL2 backend sizes the canvas context (antialias) from currentSamples, 0 while a framebuffer
   // target is needed
   installMaterialOutput(renderer);
   await renderer.init();
+  // (safety net should the fallback hook above stop matching a later three: never plain depth)
+  if (!renderer.reversedDepthBuffer && !renderer.logarithmicDepthBuffer) renderer.logarithmicDepthBuffer = true;
   const be = renderer.backend;
   const api = be.isWebGPUBackend ? 'webgpu' : 'webgl';
   // WebGL2 backend: three's own timer queries would collide with perf-telemetry's EXT_disjoint_timer_query timer (one
