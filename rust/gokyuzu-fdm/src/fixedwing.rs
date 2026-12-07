@@ -16,6 +16,7 @@ use crate::json::Json;
 use crate::three::{v3, EulerYXZ, Quat, Vec3};
 use crate::util::{clamp, lerp, move_toward, smoothstep, wrap360, DEG, FT, G0, KT};
 use crate::world::{ground_at, is_water, on_runway_or, Span, World};
+use crate::nav::{Lnav, LnavOut, NavCat, NavIn, Route};
 use alloc::vec::Vec;
 
 pub const MAX_FRAME_DT: f64 = 0.25;
@@ -228,6 +229,12 @@ pub struct FixedWing {
     pub vb: Vec3, pub fw: Vec3, pub tw: Vec3, pub fwd: Vec3, pub right: Vec3, pub up: Vec3, pub omega_w: Vec3,
     /// assisted flight layer (src/flight/assist.js), created by set_assist(true); None = JS null
     pub assist: Option<crate::assist::FwAssist>,
+    // route following (src/nav): the host attaches a Route with set_route(); `lnav.out` = the guidance (`nav`)
+    pub route: Option<alloc::boxed::Box<Route>>,
+    pub lnav: Lnav,
+    /// `this.nav !== null` (the guidance is `lnav.out`; null until the first update after set_route)
+    pub nav_present: bool,
+    pub nav_in: NavIn,
 }
 
 fn guess_kind(name: &str) -> WheelKind {
@@ -238,10 +245,6 @@ fn guess_kind(name: &str) -> WheelKind {
 fn kind_of(s: &str) -> Option<WheelKind> {
     match s { "main" => Some(WheelKind::Main), "nose" => Some(WheelKind::Nose), "tail" => Some(WheelKind::Tail), "" => None, _ => Some(WheelKind::Tail) }
 }
-
-/// `_navIn` LNAV inputs (route following; unused until the route port).
-#[derive(Clone, Copy, Debug, Default)]
-pub struct NavIn { pub bank_max: f64, pub roll_time: f64, pub heading_gain: f64 }
 
 impl FixedWing {
     /// `createFixedWingModel(spec, { contacts })`. spec: the spec object as JSON; contacts: the rig contacts (JSON
@@ -290,6 +293,7 @@ impl FixedWing {
             tail_strike_deg: 15.0, reach: 0.0, hit_spheres: [HitSphere { r: Vec3::ZERO, rad: 0.0 }; 5], hit_radius: 0.0,
             fcs: FcsState::default(), fs: Default::default(), aps: Default::default(), ap: ApState::default(), failures: FailureManager::new(seed), fl: FwFailState::default(),
             visual: Visual::default(), time: 0.0, events: Events::default(), assist: None,
+            route: None, lnav: Lnav::new(), nav_present: false, nav_in: NavIn::default(),
             air_time: 0.0, no_contact_time: 0.0, ground_time: 0.0, fast_roll: false, takeoff_armed: true, liftoff: None,
             contact: true, g_smooth: 1.0, load_acc: 0.0, load_n: 0.0, agl_cg: 0.0, tail_was: false, hit_timer: 0.0,
             warn_timer: 0.0, runway_timer: 0.0, on_runway: true, lever_ref: None, lever_target: 0.0, lever_latched: false,
@@ -306,6 +310,10 @@ impl FixedWing {
         fwm.build_geometry(contacts);
         fwm.fcs_init();
         fwm.ap_init();
+        // _navIn: bankMax / rollTime / headingGain from spec.autopilot (same defaults as the autopilot)
+        let (bm, rr, kh) = (fwm.aps.bank_max, fwm.aps.roll_rate, fwm.aps.khdg);
+        fwm.nav_in = NavIn { category: NavCat::from_str(fwm.spec_json.s("category")), bank_max: bm * DEG, roll_time: bm / rr,
+            heading_gain: if fighter { 3.5 } else { kh }, on_ground: true, ..Default::default() };
         fwm.fl_init();
         let nw = fwm.wheels.len();
         fwm.visual = Visual {
@@ -480,6 +488,7 @@ impl FixedWing {
         self.act = Act::default();
         self.ap_reset();
         self.autopilot.on = false; self.autopilot.mode = Default::default();
+        self.lnav.reset();
     }
 
     /// `reset(start, world, opts)`. start.altitude None = on the ground.
@@ -508,7 +517,8 @@ impl FixedWing {
         self.update_readouts(w, 1.0);
         self.pending_throttle = Some(self.lever_target);
         self.lever_latched = airborne; self.lever_ref = None;
-        // (an attached route is flown again from the new position: route following is not ported)
+        // an attached route is flown again from the new position
+        if let Some(r) = self.route.as_mut() { r.restart(self.pos.x, self.pos.z, heading); self.update_nav(0.0); }
         self.assist_reset();
     }
 
@@ -718,8 +728,38 @@ impl FixedWing {
         ret
     }
 
-    /// engageNav(): false without a route (route following is not ported yet).
+    // -------------------------------------------------------------------------------------------- route (LNAV)
+    /// `setRoute(route)`: attach a Route (or None). The autopilot flies it in NAV; `lnav.out` carries the guidance.
+    pub fn set_route(&mut self, route: Option<alloc::boxed::Box<Route>>) {
+        self.route = route;
+        self.lnav.reset();
+        self.nav_present = false;
+        if self.route.is_none() { self.autopilot.approach_runway = None; if self.autopilot.lnav { self.autopilot.lnav = false; } }
+        else { self.update_nav(0.0); }
+    }
+
+    /// Moves the route out of the model (to hand it to another model with set_route). Nothing else changes: the host
+    /// calls set_route(None) first when the JS would detach it.
+    pub fn take_route(&mut self) -> Option<alloc::boxed::Box<Route>> { self.route.take() }
+
+    /// The attached route, for the host's edits (outside step()).
+    pub fn route_mut(&mut self) -> Option<&mut Route> { self.route.as_deref_mut() }
+
+    /// `this.nav`: the LNAV guidance, None while no route is attached.
+    pub fn nav(&self) -> Option<&LnavOut> { if self.nav_present { Some(&self.lnav.out) } else { None } }
+
+    /// engageNav(): fly the route (engage the autopilot in NAV, or switch HDG → NAV).
     pub fn engage_nav(&mut self) -> bool { if self.crashed { false } else { self.ap_engage_nav() } }
+
+    pub(crate) fn update_nav(&mut self, dt: f64) {
+        let Some(route) = self.route.as_deref_mut() else { return; };
+        let s = &mut self.nav_in;
+        s.x = self.pos.x; s.z = self.pos.z; s.vx = self.velocity.x; s.vz = self.velocity.z; s.alt = self.pos.y;
+        s.hdg = self.ad.psi; s.on_ground = self.wow;
+        self.lnav.update(Some(&mut *route), &self.nav_in, dt);
+        self.nav_present = true;
+        self.autopilot.approach_runway = route.approach.as_ref().map(|a| a.rw.id);
+    }
 
     // -------------------------------------------------------------------------------------------- step
     pub fn step(&mut self, dt: f64, input: &Input, mut world: Option<&mut dyn World>) {
@@ -732,6 +772,7 @@ impl FixedWing {
         self.acc += dtc;
         self.load_acc = 0.0; self.load_n = 0.0;
         self.frame_input(&inp);
+        self.update_nav(dt);
         let h = self.h;
         while self.acc >= h {
             self.prev_pos = self.pos; self.prev_quat = self.quat;
@@ -746,6 +787,7 @@ impl FixedWing {
         }
         self.frame_systems(dt, &inp, w);
         if !self.crashed { self.fl_frame(dt); self.failures_frame(dt); }
+        if self.route.is_some() { self.ap_frame(dt); }
         let t = if self.crashed { 1.0 } else { self.acc / h };
         self.update_readouts(w, t);
     }

@@ -1,15 +1,18 @@
-//! src/flight/fixedwing-autopilot.js: autopilot + autothrust, ILS approach and autoland.
-//! Route following (LNAV, src/nav) is not ported yet: the model has no route, so `A.lnav` stays false and the route
-//! branches (NAV, route approach, the pilot-monitoring frame()) are unreachable; they keep their place in comments.
-use crate::events::{b, Ev};
-use crate::fixedwing::{FixedWing, Input, W};
+//! src/flight/fixedwing-autopilot.js: autopilot + autothrust, ILS approach and autoland, and route following (NAV
+//! lateral mode over src/nav LNAV: leg altitude / speed targets, HDG on a roll input, the route approach arming the ILS
+//! of the selected runway, the pilot-monitoring `frame()` that configures gear / flaps on a route approach).
+use crate::events::{b, Ev, NavEv};
+use crate::fixedwing::{Action, FixedWing, Input, W};
 use crate::json::Json;
 use crate::jsmath as m;
-use crate::util::{clamp, move_toward, wrap180, wrap360, DEG, FT, G0};
+use crate::nav::clamp_fixed_wing;
+use crate::util::{clamp, move_toward, wrap180, wrap360, DEG, FT, G0, KT};
 use alloc::vec::Vec;
 
 const GS_ANGLE: f64 = 3.0 * DEG;
 const AIM_DIST: f64 = 300.0;
+const NM: f64 = 1852.0;
+const NAV_KHDG_FIGHTER: f64 = 3.5;
 
 /// One runway end of `runwayEnds(world.runways)`. Strings (airport, ident, name) stay with the host: `id` is the
 /// position in the list, which the host maps to `name`.
@@ -179,7 +182,9 @@ impl FixedWing {
         st.last_lever = None;
         st.app = None; st.phase = ApPhase::None; st.retard = false; st.search_t = 0.0;
         self.ap_reset_nav();
-        self.autopilot.lnav = false;   // no route
+        // a route with a leg to fly: NAV, the first leg from the present position
+        self.autopilot.lnav = self.route.as_ref().is_some_and(|r| r.has_active());
+        if self.autopilot.lnav { self.route.as_mut().unwrap().restart_leg(); }
         self.fcs.holding = false;
         self.ap_set_mode();
         let mode = self.autopilot.mode as f64;
@@ -187,8 +192,32 @@ impl FixedWing {
         true
     }
 
-    /// engageNav(): there is no route to fly yet.
-    pub(crate) fn ap_engage_nav(&mut self) -> bool { false }
+    /// engageNav() (map "Rotayı uç"): engage in NAV, or switch an engaged autopilot from HDG to NAV.
+    pub(crate) fn ap_engage_nav(&mut self) -> bool {
+        if !self.route.as_ref().is_some_and(|r| r.has_active()) { return false; }
+        if !self.autopilot.on { return self.ap_engage(); }
+        if self.ap.phase != ApPhase::None { return false; }   // LOC / G/S captured: the approach stays
+        self.autopilot.lnav = true;
+        if !self.autopilot.athr {   // re-arms a fighter's route A/THR
+            self.autopilot.athr = true; self.ap.athr_i = self.lever_power(); self.ap.last_lever = None;
+        }
+        self.ap_reset_nav();
+        if self.ap.app.is_some() { self.ap.app = None; }
+        self.route.as_mut().unwrap().restart_leg();
+        self.ap_set_mode();
+        true
+    }
+
+    /// Autothrottle off, autopilot on (fighter route + throttle input): the lever takes the present thrust.
+    fn ap_athr_off(&mut self) {
+        self.autopilot.athr = false;
+        let el = self.effective_lever();
+        self.pending_throttle = Some(el);
+        self.lever_target = el;
+        self.lever_latched = true; self.lever_ref = None;
+        self.lever = Some(self.lever_target);
+        self.emit(Ev::Nav, NavEv::Athr as u16, &[0.0]);
+    }
 
     pub fn ap_disengage(&mut self, reason: ApReason) {
         if !self.autopilot.on { return; }
@@ -242,10 +271,45 @@ impl FixedWing {
         let lever = inp.throttle;
         if let Some(last) = self.ap.last_lever { if !self.ap.retard {
             let d = lever - last;
-            // (route: a fighter's throttle movement turns A/THR off; no route here)
-            if d != 0.0 { self.autopilot.speed = clamp(self.autopilot.speed + d * (if fighter { 120.0 } else { 60.0 }), crate::js::or(self.v_speeds.vls, 50.0), p.vmo - 3.0); }
+            // route: a fighter's throttle movement takes the thrust back (A/THR off, AP stays); otherwise it moves the target
+            if d != 0.0 && fighter && self.autopilot.lnav && self.autopilot.athr { self.ap_athr_off(); }
+            else if d != 0.0 { self.autopilot.speed = clamp(self.autopilot.speed + d * (if fighter { 120.0 } else { 60.0 }), crate::js::or(self.v_speeds.vls, 50.0), p.vmo - 3.0); }
         } }
         self.ap.last_lever = Some(lever);
+
+        // ---- LNAV (route): altitude / speed targets per leg, approach arming for the selected runway
+        // (route present: JS cannot have `nav` without `route`; here a host may have taken the route without set_route(None))
+        let mut nav_ok = self.autopilot.lnav && self.nav_present && self.lnav.out.valid && self.route.is_some();
+        if self.autopilot.lnav && !nav_ok && self.ap.phase == ApPhase::None && !self.ap.route_app {
+            // route flown to its end (or cleared): hold the present heading
+            self.autopilot.lnav = false; self.autopilot.heading = wrap360(ad.psi / DEG);
+            self.autopilot.speed = clamp_fixed_wing(self, self.autopilot.speed);   // keep a safe speed
+            self.emit(Ev::Nav, NavEv::End as u16, &[]);
+        }
+        if self.autopilot.lnav && !captured && m::abs(inp.roll) > 0.3 {
+            // the pilot turns: heading select (HDG); the route stays for later ("Rotayı uç" on the map)
+            self.autopilot.lnav = false; nav_ok = false; self.autopilot.heading = wrap360(ad.psi / DEG);
+            self.autopilot.speed = clamp_fixed_wing(self, self.autopilot.speed);
+            if self.ap.route_app && self.ap.phase == ApPhase::None { self.ap.route_app = false; self.ap.app = None; }
+            self.emit(Ev::Nav, NavEv::Hdg as u16, &[]);
+        }
+        if nav_ok {
+            let nav = self.lnav.out;
+            let ver = self.route.as_ref().unwrap().version as f64;
+            if nav.seq as f64 != self.ap.nav_seq || ver != self.ap.nav_ver {
+                self.ap.nav_seq = nav.seq as f64; self.ap.nav_ver = ver;
+                if crate::js::is_finite(nav.alt) && self.ap.phase == ApPhase::None { self.autopilot.altitude = clamp(nav.alt, 0.0, p.service_ceiling); }
+            }
+            if crate::js::is_finite(nav.speed) && nav.speed != self.ap.nav_speed {
+                self.ap.nav_speed = nav.speed;
+                if self.ap.phase == ApPhase::None { self.autopilot.speed = clamp_fixed_wing(self, nav.speed); }   // the leg's speed (the final keeps its own)
+            }
+            if let (true, Some(rw)) = (nav.app_arm, nav.rw) {
+                if self.ap.phase == ApPhase::None && self.ap.app != Some(rw.id as usize) {
+                    self.ap.app = Some(rw.id as usize); self.ap.app_rw = rw; self.ap.route_app = true;
+                }
+            }
+        }
 
         // ---- approach arming / guidance
         let want_app = self.ap.route_app || self.sys.gear_handle_down || self.flap_index_target >= p.app_flap_arm;
@@ -262,6 +326,13 @@ impl FixedWing {
         }
         if !want_app && self.ap.app.is_some() && self.ap.phase == ApPhase::None { self.ap.app = None; }
         let mut hdg_cmd = self.autopilot.heading * DEG;
+        if nav_ok && self.ap.app.is_none() {
+            // commanded track → heading (drift correction: heading − track)
+            let (vx, vz) = (self.velocity.x, self.velocity.z);
+            let drift = if m::hypot2(vx, vz) > 20.0 { wrap180((ad.psi - m::atan2(vx, -vz)) / DEG) * DEG } else { 0.0 };
+            hdg_cmd = self.lnav.out.track_cmd + clamp(drift, -0.3, 0.3);
+            self.autopilot.heading = wrap360(hdg_cmd / DEG);
+        }
         let mut vs_cmd: Option<f64> = None;
         let v = m::max2(ad.v, 30.0);
         if self.ap.app.is_some() {
@@ -312,8 +383,10 @@ impl FixedWing {
 
         let bank_max = p.bank_max * DEG;
         let hdg_err = wrap180((hdg_cmd - ad.psi) / DEG) * DEG;
-        // (NAV_KHDG_FIGHTER only on a route)
-        let mut bank_cmd = clamp(hdg_err * p.khdg, -bank_max, bank_max);
+        // NAV: fighters (30°/s roll rate) tighten the heading law so turns roll out on the new leg
+        let nav_hdg = (nav_ok && self.ap.app.is_none()) || (self.ap.route_app && self.ap.phase == ApPhase::None);
+        let khdg = if fighter && nav_hdg { NAV_KHDG_FIGHTER } else { p.khdg };
+        let mut bank_cmd = clamp(hdg_err * khdg, -bank_max, bank_max);
         if self.ap.phase == ApPhase::Flare || self.ap.phase == ApPhase::Land { bank_cmd = clamp(bank_cmd, -8.0 * DEG, 8.0 * DEG); }
         let p_max = p.roll_rate * DEG;
         self.ap_out.p_cmd = Some(clamp((bank_cmd - ad.phi) * 0.8, -p_max, p_max));
@@ -341,12 +414,46 @@ impl FixedWing {
         if self.ap.retard { self.ap_out.power = Some(0.0); self.ap.athr_i = 0.0; }
         else if !self.autopilot.athr { self.ap_out.power = None; self.ap.athr_i = self.lever_power(); }
         else {
-            let spd = self.autopilot.speed;   // (route: clampFixedWing)
+            let spd = if self.autopilot.lnav { clamp_fixed_wing(self, self.autopilot.speed) } else { self.autopilot.speed };
             let e = spd - ias;
             self.ap.athr_i = clamp(self.ap.athr_i + p.athr_ki * e * h, 0.0, p_max_t);
             self.ap_out.power = Some(clamp(self.ap.athr_i + p.athr_kp * e - p.athr_kd * self.ap.ias_rate, 0.0, p_max_t));
         }
         self.ap_set_mode();
         let _ = b;
+    }
+
+    /// `ap.frame(dt)`, once per frame when a route is attached: on a route approach flown by the autopilot the
+    /// pilot-monitoring assist configures the aircraft when the pilot has not (gear at the glide-slope capture or inside
+    /// 7.5 NM on the final legs; airliners also extend the flaps one detent at a time).
+    pub(crate) fn ap_frame(&mut self, dt: f64) {
+        if !self.autopilot.on || !self.autopilot.lnav || self.wow { return; }
+        let Some(route) = self.route.as_ref() else { return; };
+        if route.approach.is_none() { return; }
+        if !(route.on_approach() || self.ap.phase != ApPhase::None) { return; }
+        let (v, ias) = (self.v_speeds, self.ias);
+        let on_gs = self.ap.phase == ApPhase::Gs || self.ap.phase == ApPhase::Land;
+        let d_thr = if self.ap.app.is_some() {
+            let mut g = Geo::default();
+            approach_geometry(&self.ap.app_rw, self.pos.x, self.pos.z, &mut g);
+            g.dist_threshold
+        } else { f64::INFINITY };
+        if !self.sys.gear_handle_down && (on_gs || (self.ap.route_app && d_thr < 7.5 * NM)) && ias < crate::js::or(v.vle, f64::INFINITY) - 5.0 * KT {
+            self.command(Action::Gear);
+        }
+        self.ap.cfg_t -= dt;
+        if self.fighter || self.ap.cfg_t > 0.0 || self.ap.phase == ApPhase::Flare { return; }
+        let n = self.det.len();
+        let k = self.sys.flap_index;
+        let k_l = self.s.landing_flap_index.unwrap_or((n - 1) as f64);
+        if k >= k_l { return; }
+        let vfe_next = match self.det[(k + 1.0) as usize].vfe { Some(x) if crate::js::truthy(x) => x, _ => f64::INFINITY };
+        let vls = crate::js::or(self.v_speeds.vls, 0.0);
+        let want;
+        if on_gs {
+            want = true;
+            if self.autopilot.speed > vfe_next - 8.0 * KT { self.autopilot.speed = m::max2(vfe_next - 8.0 * KT, vls + 5.0 * KT); }
+        } else { want = self.autopilot.speed < vls + 12.0 * KT; }
+        if want && self.ias < vfe_next - 4.0 * KT { self.command(Action::FlapsDown); self.ap.cfg_t = 4.0; }
     }
 }

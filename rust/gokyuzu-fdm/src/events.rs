@@ -17,7 +17,7 @@ pub enum Ev {
     Ditch = 10,       // a0 vs, a1 pitch, a2 roll, a3 ias
     Crash = 11,       // code = reason, a0 cause, a1..a3 position, a4 hit handle (NaN), a5 kind
     Failure = 12,     // code = kind, a0 on, payload per kind (see failures.rs)
-    Nav = 13,         // code = nav event type, a0 = on (athr)
+    Nav = 13,         // code = NavEv, a0 = on (athr: 0; NaN for the others)
     Afcs = 14,        // helicopter AFCS (SAS/FPS) switched: a0 = on
     Assist = 15,      // assisted flight UI message: code = AssistEv, payload per type (see AssistEv)
 }
@@ -37,6 +37,13 @@ pub const ASSIST_EV_NAMES: &[&str] = &[
     "power", "overspeed", "pullUp", "gear", "flaps", "speedbrake", "atOff", "approach", "noRunway", "goAround", "landed",
     "hover", "rotate", "takeoffPower", "water", "obstacle", "forward",
 ];
+
+/// `'nav'` event types (`e.type`, fixedwing-autopilot.js): athr (`{ type: 'athr', on: false }`), end, hdg.
+#[repr(u16)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NavEv { Athr = 0, End, Hdg }
+
+pub const NAV_EV_NAMES: &[&str] = &["athr", "end", "hdg"];
 
 /// Warning keys (`warnings.*` and the warning-event `type`s).
 #[repr(u16)]

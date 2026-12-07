@@ -1,5 +1,5 @@
 //! The recorder's field names (js/record.mjs `fields`) read from the Rust model, and event keys on both sides.
-use gokyuzu_fdm::events::{Ev, Event, WARN_NAMES};
+use gokyuzu_fdm::events::{Ev, Event, NAV_EV_NAMES, WARN_NAMES};
 use gokyuzu_fdm::fixedwing::FixedWing;
 use gokyuzu_fdm::json::Json;
 
@@ -82,7 +82,7 @@ pub fn rust_event_key(e: &Event) -> String {
         Ev::Ditch => "ditch//".into(),
         Ev::Crash => "crash".into(),
         Ev::Failure => format!("failure/{}/{}", KINDS[e.code as usize], on(e.a[0])),
-        Ev::Nav => "nav/".into(),
+        Ev::Nav => format!("nav/{}", NAV_EV_NAMES[e.code as usize]),
         Ev::Afcs => format!("afcs//{}", on(e.a[0])),
         Ev::Assist => "assist".into(),   // (keys with payload: assist_snap::event_key)
     }
