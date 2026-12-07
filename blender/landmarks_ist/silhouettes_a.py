@@ -218,7 +218,7 @@ def facade_detail(b, P, g, lod, z0, z1, courses=(), bay=None, mat='stone_plain',
     M = anchored(b, mat)
     for c in courses:
         extrude(M, offset_poly(P, depth), g + c - 0.25, g + c + 0.25, 4, 4, top=True, bottom=True)
-    if not bay or lod > 0:
+    if not bay:
         return
     Q = ccw(P)
     n = len(Q)
@@ -240,11 +240,13 @@ def facade_detail(b, P, g, lod, z0, z1, courses=(), bay=None, mat='stone_plain',
 
 def block(b, P, g, H, lod, wall='palace', ts=(6.0, 6.0), cornice=True, parapet=1.3, roof='lead', roof_h=None,
           roof_kind='hip', below=4.0, tol=None, plinth=0.0, plinth_mat='stone_plain', meta=True, courses=(),
-          pilasters=None):
+          pilasters=None, bays=None, cols=None, chim=None):
     """Masonry block on the outline P (model frame) standing on design ground g: walls (wall texture from v = g),
     stone cornice, parapet / balustrade (Balyan palaces: hides the roof from the street, not from the air), and behind
     it a low roof: 'hip' = hipped over the oriented box when the outline fills it, else flat; 'flat'; 'gable_hip'
-    (eaves, no parapet).  Returns (cx, cy, ang, hl, hs, top)."""
+    (eaves, no parapet).  LOD0 / LOD1 relief: string courses, pilasters (LOD0), `bays` = facade_bays kwargs (projecting
+    bays), `cols` = [(z0, z1, step)] engaged columns on every edge (LOD0), `chim` = chimney spacing on the roof.
+    Returns (cx, cy, ang, hl, hs, top)."""
     tol = tol if tol is not None else {0: 0.6, 1: 1.6, 2: 3.5}[lod]
     Ps = simp(P, tol)
     cx, cy, ang, hl, hs = obb(Ps)
@@ -258,9 +260,21 @@ def block(b, P, g, H, lod, wall='palace', ts=(6.0, 6.0), cornice=True, parapet=1
     facade_detail(b, Ps, g, lod, z0=g + plinth, z1=g + H - 0.7, courses=courses, bay=pilasters)
     if lod < 2 and cornice:
         extrude(anchored(b, 'stone_plain'), offset_poly(Ps, 0.45), g + H - 0.7, g + H, 4, 4, top=False, bottom=True)
+        if lod == 0:
+            extrude(anchored(b, 'stone_plain'), offset_poly(Ps, 0.25), g + H - 1.3, g + H - 0.7, 4, 4, top=False, bottom=True)
+    if bays is not None:            # one coarse outline for every LOD (the bays must not appear / vanish between LODs)
+        facade_bays(b, simp(P, 3.5), g, g - below, H, lod, wall=wall, ts=ts, **bays)
+    if cols and lod < 2:
+        for z0c, z1c, step in cols:
+            colonnade(anchored(b, 'stone_plain'), ccw(Ps), g + z0c, g + z1c, step, lod=lod)
     par = parapet if lod < 2 else 0.0
     if par > 0:
-        ring_wall(anchored(b, 'stone_plain'), offset_poly(Ps, 0.2), g + H, g + H + par, 0.35)
+        if lod == 0:
+            balustrade(anchored(b, 'stone_plain'), offset_poly(Ps, 0.2), g + H, par)
+        elif lod == 1:
+            balustrade(anchored(b, 'stone_plain'), offset_poly(Ps, 0.2), g + H, par, step=2.6, post=0.2)
+        else:
+            ring_wall(anchored(b, 'stone_plain'), offset_poly(Ps, 0.2), g + H, g + H + par, 0.35)
         top = g + H + par
     fill = poly_area(Ps) / max(4 * hl * hs, 1e-6)
     rh = roof_h if roof_h is not None else min(3.5, hs * 0.35)
@@ -269,6 +283,8 @@ def block(b, P, g, H, lod, wall='palace', ts=(6.0, 6.0), cornice=True, parapet=1
         anchored(b, roof).polygon([(p[0], p[1], g + H - 0.05) for p in ccw(Ps)])
         gable_hip(anchored(b, roof), cx, cy, ang, hl + e, hs + e, g + H - 0.05, rh)
         top = max(top, g + H + rh)
+        if chim and lod < 2:
+            chimneys(anchored(b, 'stone_plain'), cx, cy, ang, hl, hs * 0.75, g + H + rh * 0.4, every=chim, h=rh * 0.6 + 1.8)
     else:
         anchored(b, roof).polygon([(p[0], p[1], g + H - 0.05) for p in ccw(Ps)])
     if b.meta and meta:
@@ -336,6 +352,179 @@ def merlons_on(mb, P, z, t=0.9, w=1.1, gap=1.3, h=1.1, closed=True):
                     faces='xXyYZ')
 
 
+def _edges(P, closed=True):
+    """(a, d, nrm, L) per edge of a CCW outline (nrm = outward normal)."""
+    n = len(P)
+    for i in range(n if closed else n - 1):
+        a, e = np.array(P[i][:2], float), np.array(P[(i + 1) % n][:2], float)
+        L = float(np.hypot(*(e - a)))
+        if L < 1e-6:
+            continue
+        d = (e - a) / L
+        yield a, d, np.array([d[1], -d[0]]), L
+
+
+def balustrade(mb, P, z, h=1.2, step=0.65, closed=True, post=0.13):
+    """Balustrade along an outline: square balusters every `step` m (4 sides), plinth + top rail (LOD0)."""
+    for a, d, nrm, L in _edges(P, closed):
+        k = max(1, int(L // step))
+        for q in range(k + 1):
+            p = a + d * (q * L / k)
+            mb.obox(V(p[0], p[1], z + h / 2), V(-d[0], -d[1], 0), V(nrm[0], nrm[1], 0), V(0, 0, 1), post, post, h / 2 - 0.15,
+                    faces='xXyY')
+        for z0, z1 in ((z - 0.05, z + 0.2), (z + h - 0.2, z + h)):
+            c = a + d * (L / 2)
+            mb.obox(V(c[0], c[1], (z0 + z1) / 2), V(-d[0], -d[1], 0), V(nrm[0], nrm[1], 0), V(0, 0, 1), L / 2, 0.22, (z1 - z0) / 2,
+                    faces='yYZ')
+
+
+def colonnade(mb, P, z0, z1, step, r=0.35, sides=12, closed=True, inset=0.0, skip_short=6.0, lod=0):
+    """Engaged columns along the outline (a cylinder every `step` m, just proud of the wall), square base and abacus
+    (LOD0); LOD1: hexagonal shafts only."""
+    if lod == 1:
+        sides = 6
+    for a, d, nrm, L in _edges(P, closed):
+        if L < skip_short:
+            continue
+        k = max(1, int(round(L / (step * (1.3 if lod == 1 else 1.0)))))
+        for q in range(k):
+            p = a + d * ((q + 0.5) * L / k) + nrm * (r * 0.6 - inset)
+            mb.cylinder((p[0], p[1], z0 + (0.3 if lod == 0 else 0)), r, z1 - z0 - (0.65 if lod == 0 else 0), sides=sides,
+                        cap_top=False)
+            if lod == 0:
+                for zc in (z0 + 0.15, z1 - 0.175):
+                    mb.obox(V(p[0], p[1], zc), V(-d[0], -d[1], 0), V(nrm[0], nrm[1], 0), V(0, 0, 1), r * 1.35, r * 1.35,
+                            0.175, faces='xXyYZ')
+
+
+def chimneys(mb, cx, cy, ang, hl, hs, z, every=11.0, h=2.6):
+    """Rows of masonry chimneys on a low roof (two rows along the long axis), each with a cap slab."""
+    u = np.array([math.cos(ang), math.sin(ang)])
+    v = np.array([-u[1], u[0]])
+    k = max(1, int(2 * hl * 0.8 // every))
+    for s in (-0.45, 0.45):
+        for q in range(k):
+            t = (q + 0.5) / k * 2 * hl * 0.8 - hl * 0.8
+            p = np.array([cx, cy]) + u * t + v * (s * hs)
+            mb.obox(V(p[0], p[1], z + h / 2), V(u[0], u[1], 0), V(v[0], v[1], 0), V(0, 0, 1), 0.9, 0.45, h / 2, faces='xXyY')
+            mb.obox(V(p[0], p[1], z + h + 0.12), V(u[0], u[1], 0), V(v[0], v[1], 0), V(0, 0, 1), 1.15, 0.65, 0.12,
+                    faces='xXyYZz')
+
+
+def risalit(b, a, d, nrm, t, w, dep, g, z0, H, lod, wall='palace', ts=(6.0, 6.0), cols=None, pediment=0.0, par=1.2):
+    """Projecting facade bay centred at a + d·t: a box `w` wide, `dep` deep from z0 to g + H (its own cornice, balustrade
+    or a triangular pediment, columns on its face)."""
+    c = a + d * t
+    q0, q1 = c - d * (w / 2), c + d * (w / 2)
+    Q = [tuple(q0 - nrm * 0.5), tuple(q1 - nrm * 0.5), tuple(q1 + nrm * dep), tuple(q0 + nrm * dep)]
+    Q = ccw(Q)
+    extrude(anchored(b, wall), Q, z0, g + H, ts[0], ts[1], top=True, v0=g)
+    if lod >= 2:
+        return
+    S = anchored(b, 'stone_plain')
+    extrude(S, offset_poly(Q, 0.35), g + H - 0.6, g + H + 0.15, 4, 4, top=True, bottom=True)
+    if pediment > 0:
+        f0, f1 = q0 + nrm * (dep + 0.3), q1 + nrm * (dep + 0.3)
+        m = (f0 + f1) / 2
+        S.tri((f0[0], f0[1], g + H + 0.15), (f1[0], f1[1], g + H + 0.15), (m[0], m[1], g + H + 0.15 + pediment))
+        b0, b1 = q0 - nrm * 0.5, q1 - nrm * 0.5
+        mb_ = b0 + (b1 - b0) / 2
+        S.tri((b1[0], b1[1], g + H + 0.15), (b0[0], b0[1], g + H + 0.15), (mb_[0], mb_[1], g + H + 0.15 + pediment))
+        L_ = anchored(b, 'lead')
+        L_.quad((f1[0], f1[1], g + H + 0.15), (b1[0], b1[1], g + H + 0.15), (mb_[0], mb_[1], g + H + 0.15 + pediment),
+                (m[0], m[1], g + H + 0.15 + pediment))
+        L_.quad((b0[0], b0[1], g + H + 0.15), (f0[0], f0[1], g + H + 0.15), (m[0], m[1], g + H + 0.15 + pediment),
+                (mb_[0], mb_[1], g + H + 0.15 + pediment))
+    elif par > 0:
+        balustrade(S, offset_poly(Q, 0.15), g + H + 0.15, par, step=0.65 if lod == 0 else 2.6)
+    if cols:
+        n_, zc0, zc1 = cols
+        n_ = max(2, min(n_, int(w / 3.0)))
+        face = [tuple(q0 + nrm * dep), tuple(q1 + nrm * dep)]
+        colonnade(S, face, zc0, zc1, w / n_, closed=False, skip_short=0, r=0.45, lod=lod)
+
+
+def facade_bays(b, P, g, z0, H, lod, sea_dir=None, wall='palace', ts=(6.0, 6.0), dep=2.2, cols=None, pediment=0.0,
+                min_len=40.0, side=True):
+    """Projecting bays on every long edge: a centre bay (wider, columns, pediment / balustrade) and, on edges > 70 m,
+    two end bays; edges facing `sea_dir` get the fullest treatment."""
+    for a, d, nrm, L in _edges(ccw(P)):
+        if L < min_len:
+            continue
+        sea = sea_dir is not None and float(np.dot(nrm, sea_dir)) > 0.6
+        if not sea and not side:
+            continue
+        wc = min(0.28 * L, 30.0)
+        risalit(b, a, d, nrm, L / 2, wc, dep, g, z0, H + 1.0, lod, wall, ts, cols=cols if sea or L > 60 else None,
+                pediment=pediment if sea else 0.0)
+        if L > 70:
+            for t in (0.09 * L, 0.91 * L):
+                risalit(b, a, d, nrm, t, min(0.12 * L, 14.0), dep * 0.6, g, z0, H + 0.5, lod, wall, ts)
+
+
+def quay(b, A, B, g_top, out, lod, depth=3.5, gates=0, rail=True, anchor=True):
+    """Quay (rıhtım) along the shore line A -> B (model frame, sea on the right of A->B... i.e. along `out`): a stone
+    platform `out` m wide at g_top, its sea wall down to -depth, an iron / stone railing and `gates` sea gates (two
+    piers + an arched lintel) spread along it."""
+    A, B = np.array(A, float), np.array(B, float)
+    d = (B - A) / float(np.hypot(*(B - A)))
+    if float(np.dot(np.array([d[1], -d[0]]), out)) < 0:     # keep (−d, nrm, z) right-handed: swap the ends
+        A, B = B, A
+    L = float(np.hypot(*(B - A)))
+    d = (B - A) / L
+    nrm = np.array([d[1], -d[0]])
+    m = (A + B) / 2
+    saved = getattr(b, '_anchor', None)
+    if anchor:                      # absolute + anchored sites: the quay keeps its own design ground
+        set_anchor(b, m[0], m[1], g_top)
+    if lod == 2:                    # no extra material at LOD2 (collision only)
+        if b.meta:
+            Q = ccw([tuple(A), tuple(B), tuple(B + nrm * 6.0), tuple(A + nrm * 6.0)])
+            cx, cy, ang, hl, hs = obb(Q)
+            b.meta.box((cx - hl, cy - hs, -depth), (cx + hl, cy + hs, g_top + 1.0), b.name, ang)
+        if anchor and saved is not None:
+            _restore_anchor(b, saved)
+        return
+    S = anchored(b, 'stone_plain') if anchor else b['stone_plain']
+    Q = ccw([tuple(A), tuple(B), tuple(B + nrm * 6.0), tuple(A + nrm * 6.0)])
+    extrude(S, Q, -depth, g_top, 4, 4, top=True)
+    if lod < 2 and rail:
+        e0, e1 = A + nrm * 5.8, B + nrm * 5.8
+        if lod == 0:
+            balustrade(S, [tuple(e0), tuple(e1)], g_top, 1.0, step=1.6, closed=False, post=0.12)
+        else:
+            c = (e0 + e1) / 2
+            S.obox(V(c[0], c[1], g_top + 0.5), V(-d[0], -d[1], 0), V(nrm[0], nrm[1], 0), V(0, 0, 1), L / 2, 0.15, 0.5,
+                   faces='yYZ')
+    if lod < 2 and gates:
+        for k in range(gates):
+            p = A + d * ((k + 0.5) * L / gates) + nrm * 3.0
+            for sg in (-1, 1):
+                c = p + d * (sg * 3.2)
+                S.obox(V(c[0], c[1], g_top + 3.5), V(-d[0], -d[1], 0), V(nrm[0], nrm[1], 0), V(0, 0, 1), 0.9, 0.9, 3.5,
+                       faces='xXyYZ')
+            S.obox(V(p[0], p[1], g_top + 7.4), V(-d[0], -d[1], 0), V(nrm[0], nrm[1], 0), V(0, 0, 1), 4.4, 1.0, 0.4,
+                   faces='xXyYZz')
+            if lod == 0:
+                ar = [p + d * (2.3 * math.cos(t)) for t in np.linspace(0, math.pi, 9)]
+                zz = [g_top + 5.2 + 1.8 * math.sin(t) for t in np.linspace(0, math.pi, 9)]
+                for (p0, z0), (p1, z1) in zip(zip(ar[:-1], zz[:-1]), zip(ar[1:], zz[1:])):
+                    for s in (-1, 1):
+                        o0, o1 = p0 + nrm * (s * 0.9), p1 + nrm * (s * 0.9)
+                        Qa = [(o0[0], o0[1], z0), (o1[0], o1[1], z1), (o1[0], o1[1], g_top + 7.0), (o0[0], o0[1], g_top + 7.0)]
+                        S.quad(*(Qa[::-1] if s > 0 else Qa))   # arch runs along -d
+    if b.meta:
+        cx, cy, ang, hl, hs = obb(Q)
+        b.meta.box((cx - hl, cy - hs, -depth), (cx + hl, cy + hs, g_top + (7.8 if gates else 1.0 if rail else 0)), b.name, ang)
+    if anchor and saved is not None:
+        _restore_anchor(b, saved)
+
+
+def _restore_anchor(b, a):
+    """Put back an anchor saved from b._anchor (Three local (x, g, z)) for the builders' later geometry / collision."""
+    set_anchor(b, a[0], -a[2], a[1])
+
+
 def export_a(lid, name, fn, base='absolute', dists=(1500, 7000), footprint=None, extra=None):
     """export_landmark with the group tag (index_a.json, ?lm=a) and the site frame from layout_sil_a.json."""
     s, o, h = site(lid)
@@ -354,14 +543,28 @@ def build_beylerbeyi(lod):
     b = Build('beylerbeyi_sarayi', 'Beylerbeyi Sarayı', lod)
     main, *pav = s['buildings']
     set_anchor(b, *np.mean(np.array(main['poly']), axis=0), main['g'])
-    block(b, main['poly'], main['g'], 17.5, lod, wall='palace', ts=(7.5, 13.0), parapet=1.4, roof_h=3.2, plinth=4.5,
-          courses=(4.5, 11.0), pilasters=7.5)
+    g = main['g']
+    sea = np.array([-1.0, 0.0])
+    block(b, main['poly'], g, 17.5, lod, wall='palace', ts=(7.5, 13.0), parapet=1.4, roof_h=3.2, plinth=4.5,
+          courses=(4.5, 11.0), pilasters=7.5, chim=9.0, cols=[(4.5, 11.0, 3.75), (11.0, 16.8, 3.75)],
+          bays=dict(sea_dir=sea, cols=(6, g + 4.5, g + 17.0), min_len=30.0))
+    fronts = []
     for p in pav:
         set_anchor(b, *np.mean(np.array(p['poly']), axis=0), p['g'])
         cx, cy, ang, hl, hs, top = block(b, p['poly'], p['g'], 7.0, lod, wall='palace', ts=(7.5, 13.0), parapet=0,
-                                         roof_kind='none', plinth=1.5, meta=False, courses=(1.5,))
+                                         roof_kind='none', plinth=1.5, meta=False, courses=(1.5,),
+                                         cols=[(1.5, 7.0, 2.4)])
         tent_roof(anchored(b, 'lead'), simp(p['poly'], 0.8), p['g'] + 7.0, 4.2, eave=1.0 if lod < 2 else 0.4)
+        if lod < 2:
+            alem(b, cx, cy, p['g'] + 11.2, h=1.4, r=0.1)
         b.cbox((cx - hl - 1, cy - hs - 1, p['g'] - 4), (cx + hl + 1, cy + hs + 1, p['g'] + 11.2), ang)
+        Pp, i = sea_side(p['poly'], sea)
+        fronts.append((np.array(Pp[i]) + np.array(Pp[(i + 1) % len(Pp)])) / 2)
+    if len(fronts) == 2:
+        # quay (rıhtım) along the shore between the two sea pavilions, a sea gate in the middle (tahmin: 1.5 m MSL)
+        A, B = fronts
+        u = (B - A) / np.hypot(*(B - A))
+        quay(b, A - u * 18, B + u * 18, 1.5, sea, lod, gates=1)
     return b
 
 
@@ -372,14 +575,27 @@ def build_ciragan(lod):
     b = Build('ciragan_sarayi', 'Çırağan Sarayı', lod)
     main, gate = s['buildings']
     set_anchor(b, *np.mean(np.array(main['poly']), axis=0), main['g'])
-    block(b, main['poly'], main['g'], 19.0, lod, wall='palace', ts=(6.0, 15.0), parapet=1.5, roof_h=3.5, plinth=4.0,
-          courses=(4.0, 11.5), pilasters=6.0)
+    sea = np.array([0.42, -0.91])       # the sea facade faces SE (OSM outline: three edges, the long 122 m one is the street)
+    gm = main['g']
+    block(b, main['poly'], gm, 19.0, lod, wall='palace', ts=(6.0, 15.0), parapet=1.5, roof_h=3.5, plinth=4.0,
+          courses=(4.0, 11.5), pilasters=6.0, chim=10.0, cols=[(4.0, 11.5, 3.0), (11.5, 18.3, 3.0)],
+          bays=dict(sea_dir=sea, cols=(8, gm + 4.0, gm + 19.0), min_len=30.0))
+    # the marble quay in front of the sea facade with three sea gates (Çırağan's famous gates, 1.5 m MSL tahmin)
+    cx, cy, ang, hl, hs = obb(main['poly'])
+    u = np.array([math.cos(ang), math.sin(ang)])
+    v = np.array([-u[1], u[0]])
+    if hs > hl:
+        u, v, hl, hs = v, -u, hs, hl
+    if float(np.dot(v, sea)) < 0:
+        v = -v
+    c = np.array([cx, cy]) + v * (hs + 2.5)
+    quay(b, c - u * (hl + 10), c + u * (hl + 10), 1.5, sea, lod, gates=3)
     # bridge: deck slab spanning the street (underside ≈ 6 m over the road), parapets
     g = gate['g']
     gx, gy = np.mean(np.array(gate['poly']), axis=0)
     set_anchor(b, gx, gy, g)
     P = simp(gate['poly'], 0.5)
-    extrude(anchored(b, 'white'), P, g + 6.0, g + 9.5, 4, 4, top=True, bottom=True)
+    extrude(anchored(b, 'white' if lod < 2 else 'palace'), P, g + 6.0, g + 9.5, 4, 4, top=True, bottom=True)
     if lod < 2:
         ring_wall(anchored(b, 'white'), P, g + 9.5, g + 10.7, 0.4)
     if b.meta:
@@ -387,7 +603,7 @@ def build_ciragan(lod):
         b.meta.box((cx - hl, cy - hs, g + 6.0), (cx + hl, cy + hs, g + 10.7), b.name, ang)
     # garden wall along Çırağan Caddesi (≈ 7 m, tahmin), each vertex on its own ground
     w = s['wall'] if lod == 0 else simplify_line(s['wall'], 3.0)
-    ribbon_wall(b, 'white', w, 7.0, 1.4)
+    ribbon_wall(b, 'white' if lod < 2 else 'palace', w, 7.0, 1.4)
     return b
 
 
@@ -423,6 +639,11 @@ def build_kuleli(lod):
                uv=[(per / 8, -1 / 11), ((per + L) / 8, -1 / 11), ((per + L) / 8, H / 11), (per / 8, H / 11)])
         per += L
     facade_detail(b, O, g, lod, z0=g, z1=g + H - 0.7, courses=(5.5, 11.0), bay=8.0)
+    sea = np.array([-1.0, 0.0])
+    facade_bays(b, O, g, g - 4.0, H, lod, sea_dir=sea, wall='cream', ts=(8.0, 11.0), pediment=3.5, min_len=50.0,
+                side=False)
+    if lod < 2:
+        colonnade(anchored(b, 'stone_plain'), O, g + 5.5, g + H - 0.7, 4.0, r=0.3, lod=lod)
     if lod < 2:
         extrude(anchored(b, 'stone_plain'), offset_poly(O, 0.45), g + H - 0.7, g + H, 4, 4, top=False, bottom=True)
         ring_roof(anchored(b, 'rooftile'), offset_poly(O, 0.6), offset_poly(I, -0.6), g + H, 5.0)
@@ -432,20 +653,37 @@ def build_kuleli(lod):
     # towers at the two ends of the sea (west) facade
     P, i = sea_side(O, np.array([-1.0, 0.0]))
     ends = [np.array(P[i]), np.array(P[(i + 1) % len(P)])]
+    # square shaft to 29 m, an octagonal belvedere stage with arched openings to 34 m, a tall lead cone to ≈46 m + alem
     a = 5.0
     for e in ends:
         inward = np.array([cx, cy]) - e
         inward /= np.hypot(*inward)
         c = e + inward * (a * 0.9)
-        nt = 8 if lod < 2 else 4
+        nt = {0: 16, 1: 8, 2: 4}[lod]
         sq = [(c[0] - a, c[1] - a), (c[0] + a, c[1] - a), (c[0] + a, c[1] + a), (c[0] - a, c[1] + a)]
-        extrude(anchored(b, 'cream'), sq, g - 4.0, g + 27.0, 8.0, 11.0, top=False, v0=g)
+        extrude(anchored(b, 'cream'), sq, g - 4.0, g + 29.0, 8.0, 11.0, top=False, v0=g)
+        top = g + 29.0
         if lod < 2:
-            extrude(anchored(b, 'stone_plain'), offset_poly(sq, 0.5), g + 26.2, g + 27.4, 4, 4, top=True, bottom=True)
-        cone(anchored(b, 'lead'), (c[0], c[1], g + 27.4), a * 1.05, 11.0, n=nt, u_turns=4, smooth=False)
+            S = anchored(b, 'stone_plain')
+            facade_detail(b, sq, g, lod, z0=g, z1=g + 28.3, courses=(5.5, 11.0, 17.5, 23.5), bay=3.3)
+            extrude(S, offset_poly(sq, 0.5), g + 28.2, g + 29.4, 4, 4, top=True, bottom=True)
+            if lod == 0:
+                balustrade(S, offset_poly(sq, 0.3), g + 29.4, 1.0, step=1.1)
+            oc = ring(a * 0.82, 8, a0=math.pi / 8, c=(c[0], c[1]))
+            extrude(anchored(b, 'cream'), [tuple(p[:2]) for p in oc], g + 29.4, g + 34.0, 4.0, 4.6, top=False, v0=g + 29.4)
+            if lod == 0:
+                colonnade(S, [tuple(p[:2]) for p in oc], g + 29.4, g + 34.0, 2.0, r=0.22, sides=6, skip_short=0)
+            extrude(S, offset_poly([tuple(p[:2]) for p in oc], 0.4), g + 34.0, g + 34.6, 4, 4, top=True, bottom=True)
+            top = g + 34.6
+        cone(anchored(b, 'lead' if lod < 2 else 'rooftile'), (c[0], c[1], top), a * (0.9 if lod < 2 else 1.05), 12.0, n=nt, u_turns=4, smooth=lod < 2)
         if lod < 2:
-            alem(b, c[0], c[1], g + 38.2, h=2.2, r=0.12)
-        b.ccap((c[0], c[1], g - 4.0), (c[0], c[1], g + 38.4), a * 1.3, solid=True)
+            alem(b, c[0], c[1], top + 11.8, h=2.4, r=0.14)
+        b.ccap((c[0], c[1], g - 4.0), (c[0], c[1], top + 12.0), a * 1.3, solid=True)
+    # the quay along the Boğaz front (1.2 m MSL, tahmin) with the landing gate
+    A, B = np.array(P[i]), np.array(P[(i + 1) % len(P)])
+    u = (B - A) / np.hypot(*(B - A))
+    nrm = np.array([u[1], -u[0]])
+    quay(b, A + nrm * 3.0 - u * 25, B + nrm * 3.0 + u * 25, 1.2, sea, lod, gates=1)
     if b.meta:
         # one box per wing (the courtyard stays open)
         for k in range(len(O)):
@@ -471,11 +709,37 @@ def build_anadolu(lod):
     P = simp(k['poly'], {0: 0.6, 1: 1.2, 2: 3.0}[lod])
     cx, cy, ang, hl, hs = obb(P)
     set_anchor(b, cx, cy, g)
-    extrude(anchored(b, 'rubble'), P, g - 4.0, g + 25.0, 4, 4, top=True)
+    # the OSM castle outline (≈23 × 22 m) = the inner ward: its walls 13 m (tahmin) round the 25 m keep (≈11 m square,
+    # tahmin from photos) standing in the middle; crenellations on both
+    R = anchored(b, 'rubble')
+    if lod < 2:
+        for tol in (0.6 if lod == 0 else 1.2, 1.5, 2.5, 4.0):        # no inverted inner edges at the rounded corners
+            P = ccw(simp(k['poly'], tol))
+            Qi = offset_poly(P, -2.0)
+            n_ = len(P)
+            if all(np.dot(np.subtract(P[(q + 1) % n_], P[q]), np.subtract(Qi[(q + 1) % n_], Qi[q])) > 0 for q in range(n_)):
+                break
+        ring_wall(R, P, g - 4.0, g + 13.0, 2.0)
+        R.polygon([(p[0], p[1], g + 0.5) for p in ccw(P)])
+    else:
+        extrude(R, P, g - 4.0, g + 13.0, 4, 4, top=True)
+    u = np.array([math.cos(ang), math.sin(ang)])
+    v = np.array([-u[1], u[0]])
+    kq = [tuple(np.array([cx, cy]) + u * sx * 5.5 + v * sy * 5.5) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    extrude(R, kq, g - 4.0, g + 25.0, 4, 4, top=True)
+    if lod < 2:
+        extrude(anchored(b, 'stone_plain'), offset_poly(kq, 0.35), g + 24.2, g + 24.7, 4, 4, top=False, bottom=True)
     if lod == 0:
-        merlons_on(anchored(b, 'rubble'), offset_poly(P, -0.45), g + 25.0)
+        merlons_on(R, offset_poly(kq, -0.4), g + 25.0, w=0.9, gap=0.9)
+        for a_, d_, n_, L_ in _edges(ccw(kq)):          # corbel course under the keep's parapet
+            for q in range(int(L_ // 0.9)):
+                p_ = a_ + d_ * ((q + 0.5) * L_ / int(L_ // 0.9)) + n_ * 0.2
+                R.obox(V(p_[0], p_[1], g + 23.6), V(-d_[0], -d_[1], 0), V(n_[0], n_[1], 0), V(0, 0, 1), 0.2, 0.25, 0.35,
+                       faces='xXYz')
+        merlons_on(R, offset_poly(P, -0.5), g + 13.0)
     if b.meta:
-        b.meta.box((cx - hl, cy - hs, g - 4.0), (cx + hl, cy + hs, g + 26.1), b.name, ang)
+        b.meta.box((cx - hl, cy - hs, g - 4.0), (cx + hl, cy + hs, g + 14.1), b.name, ang)
+        b.meta.box((cx - 5.5, cy - 5.5, g - 4.0), (cx + 5.5, cy + 5.5, g + 26.1), b.name, ang)
     for wl in s['walls']:
         pts = wl['pts'] if lod == 0 else simplify_line(wl['pts'], 1.5 if lod == 1 else 4.0)
         if len(pts) < 2:
@@ -493,7 +757,7 @@ def build_anadolu(lod):
         r = math.sqrt(poly_area(Pt) / math.pi)
         Ht = t['height'] or 20.0
         set_anchor(b, tx_, ty_, t['g'])
-        n = {0: 16, 1: 10, 2: 6}[lod]
+        n = {0: 32, 1: 12, 2: 6}[lod]
         loft(anchored(b, 'rubble'), [ring(r + 0.4, n, c=(tx_, ty_)), ring(r, n, c=(tx_, ty_))], [t['g'] - 4.0, t['g'] + Ht], 4, 4,
              cap_top=True)
         if lod == 0:
@@ -510,7 +774,7 @@ def build_kucuksu(lod):
     P = simp(s['outline'], 0.8 if lod < 2 else 2.0)
     P, i = sea_side(P, np.array([-1.0, 0.0]))
     block(b, P, 0.0, 14.0, lod, wall='palace', ts=(4.5, 11.0), parapet=1.2, roof_h=2.2, plinth=3.0, below=3.0,
-          courses=(3.0, 8.5), pilasters=4.5)
+          courses=(3.0, 8.5), pilasters=4.5, cols=[(3.0, 8.5, 2.25), (8.5, 13.3, 2.25)], chim=6.0)
     a, c = np.array(P[i]), np.array(P[(i + 1) % len(P)])
     L = float(np.hypot(*(c - a)))
     d = (c - a) / L
@@ -523,15 +787,33 @@ def build_kucuksu(lod):
             bay = [tuple(p) for p in arc[::-1]]
             extrude(b['palace'], bay, -3.0, 14.0, 4.5, 11.0, top=False, v0=3.0)
             b['stone_plain'].polygon([(p[0], p[1], 14.0) for p in ccw(bay)])
+        # horseshoe double stair: a landing at the first-floor door (3 m), two curving flights of 14 steps down to the
+        # garden, balustrades on both
         m = a + d * (L / 2)
+        S = b['stone_plain']
+        S.obox(V(*(m + nrm * 1.6), 1.5), V(-d[0], -d[1], 0), V(nrm[0], nrm[1], 0), V(0, 0, 1), 2.4, 1.6, 1.5, faces='xXyYZ')
+        if lod == 0:
+            balustrade(S, [tuple(m + nrm * 3.1 - d * 2.3), tuple(m + nrm * 3.1 + d * 2.3)], 3.0, 1.0, step=0.5,
+                       closed=False, post=0.08)
         for sg in (-1, 1):
-            p0 = m + nrm * 1.0 + d * (sg * 2.0)
-            p1 = m + nrm * 6.5 + d * (sg * 4.5)
-            u = (p1 - p0) / np.hypot(*(p1 - p0))
-            Ls = float(np.hypot(*(p1 - p0)))
-            mid = (p0 + p1) / 2
-            b['stone_plain'].obox(V(mid[0], mid[1], 0.9), V(u[0], u[1], 0), V(-u[1], u[0], 0), V(0, 0, 1), Ls / 2, 1.2, 1.9,
-                                  faces='xXyYZ')
+            ns = 14 if lod == 0 else 5
+            for k in range(ns):
+                t = (k + 0.5) / ns
+                ang = t * math.pi * 0.55
+                p = m + d * (sg * (2.4 + 4.2 * math.sin(ang))) + nrm * (1.6 + 4.6 * (1 - math.cos(ang)) + 1.2 * t)
+                tan = d * (sg * math.cos(ang)) + nrm * math.sin(ang)
+                tan /= np.hypot(*tan)
+                zt = 3.0 * (1 - t)
+                S.obox(V(p[0], p[1], zt / 2 - 0.3), V(tan[0], tan[1], 0), V(-tan[1], tan[0], 0), V(0, 0, 1),
+                       0.55 if lod == 0 else 1.3, 1.1, zt / 2 + 0.3, faces='xXyYZ')
+        # pool between the flights, quay with an iron railing along the shore (tahmin)
+        if lod == 0:
+            pc = m + nrm * 6.0
+            S.cylinder((pc[0], pc[1], -0.3), 1.8, 0.8, sides=16)
+    P2, j = sea_side(P, np.array([-1.0, 0.0]))
+    A, B = np.array(P2[j]), np.array(P2[(j + 1) % len(P2)])
+    u = (B - A) / np.hypot(*(B - A))
+    quay(b, A + nrm * 11.0 - u * 25, B + nrm * 11.0 + u * 25, -0.4, np.array([-1.0, 0.0]), lod, gates=0, anchor=False)
     return b
 
 

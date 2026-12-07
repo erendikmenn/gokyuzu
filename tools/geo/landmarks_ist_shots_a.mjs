@@ -36,7 +36,7 @@ for (const lm of flag('--off') ? ['a', ''] : ['a']) {
       const el = dist < 600 ? 0.32 : dist < 2000 ? 0.25 : 0.18;
       const pos = [wx + Math.sin(az) * dist, gy + hgt * 0.4 + dist * el, wz - Math.cos(az) * dist];
       const name = `${id}_${dist}${lm ? '' : '_off'}`;
-      POSES[name] = { map: 'ist', ac: { x: wx + 20000, z: wz + 20000, alt: 3000, hdg: 0 }, free: { pos, look: [wx, gy + hgt * 0.3, wz], fov: dist < 600 ? 50 : 40 } };
+      POSES[name] = { map: 'ist', ac: { x: wx + 20000, z: wz + 20000, alt: 3000, hdg: 0 }, free: { pos, look: [wx, gy + hgt * 0.3, wz], fov: dist < 600 ? 50 : dist < 2000 ? 30 : 24 } };
       await setPose(page, name);
       await settle(page, { minMs: 3500, maxMs: 40000, quietMs: 2000 });
       const p = path.join(out, `${name}.png`);
