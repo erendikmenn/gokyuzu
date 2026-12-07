@@ -604,9 +604,10 @@ def alem(b, x, y, z, h=3.0, r=0.18):
         g.cylinder((x, y, z + h * zz - rr), rr, 2 * rr, sides=6, r_top=rr * 0.6, cap_top=True)
 
 
-def minaret(b, x, y, z0, H, r=1.6, sherefe=3, base_h=None, lod=None, cap_ratio=0.18, sides=None, stone='stone'):
+def minaret(b, x, y, z0, H, r=1.6, sherefe=3, base_h=None, lod=None, cap_ratio=0.18, sides=None, stone='stone', balcony=None):
     """Ottoman pencil minaret standing at (x, y) on ground z0, total height H (to the tip of the cone, alem excluded).
-    Square base (kürsü) -> transition -> polygonal shaft with `sherefe` balconies -> petek -> lead cone (külah)."""
+    Square base (kürsü) -> transition -> polygonal shaft with `sherefe` balconies -> petek -> lead cone (külah).
+    balcony: şerefe overhang (m; default 1.05, 0.8 at LOD2), smaller for the slender 19th-century minarets."""
     lod = b.lod if lod is None else lod
     n = sides or {0: 12, 1: 8, 2: 6}[lod]
     S = b[stone]
@@ -637,7 +638,7 @@ def minaret(b, x, y, z0, H, r=1.6, sherefe=3, base_h=None, lod=None, cap_ratio=0
         loft(S, [ring(rk, n, c=(x, y)), ring(rk * 0.985, n, c=(x, y))], [za, zb], 4, 4, smooth=lod < 2)
     for k, z in enumerate(lv):
         rk = r * (1 - 0.04 * (2 * k + 1))
-        rb = rk + (1.05 if lod < 2 else 0.8)
+        rb = rk + (balcony if balcony is not None else (1.05 if lod < 2 else 0.8))
         if lod == 2:
             S.cylinder((x, y, z - 0.6), rb, 1.2, sides=n, cap_top=True, cap_bottom=True)
             continue
@@ -673,6 +674,8 @@ def mosque(b, spec):
       minarets: [[x, y, H, sherefe, r]...]
       side_galleries: [[x0, x1, y0, y1, h, n]] low domed galleries (revak) along the hall
       stone: material key ('stone' / 'ochre')
+      drum_buttresses: bool      buttresses around the drum below LOD2 (default True; off for small 19th-c. domes)
+      seg / rings: int           dome segments / meridian rings (default per LOD: 24/16/10, 6/4/3)
     """
     lod = b.lod
     st = spec.get('stone', 'stone')
@@ -681,8 +684,8 @@ def mosque(b, spec):
     w, d, hh, cy = spec['hall']
     D, zb, dh, crown = spec['dome']
     R = D / 2
-    seg = {0: 24, 1: 16, 2: 10}[lod]
-    rn = {0: 6, 1: 4, 2: 3}[lod]
+    seg = spec.get('seg', {0: 24, 1: 16, 2: 10}[lod])
+    rn = spec.get('rings', {0: 6, 1: 4, 2: 3}[lod])
     # --- prayer hall block (walls with windows) + flat lead-covered roof slab
     hx, hy = w / 2, d / 2
     hall = [(-hx, cy - hy), (hx, cy - hy), (hx, cy + hy), (-hx, cy + hy)]
@@ -722,7 +725,7 @@ def mosque(b, spec):
     # --- drum with windows + dome + alem
     nwin = spec.get('drum_windows', max(12, int(D * 1.2) // 2 * 2))
     loft(Dr, [ring(R * 0.98, seg), ring(R * 0.98, seg)], [zb, zb + dh], u_turns=nwin, ts_v=dh, v0=zb)
-    if lod < 2:
+    if lod < 2 and spec.get('drum_buttresses', True):
         # buttresses around the drum
         nb = min(nwin, 24) if lod == 0 else 8
         for k in range(nb):
