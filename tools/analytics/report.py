@@ -19,6 +19,8 @@ Maps (src/maps/index.js): İstanbul beacons carry mp=ist (open / fly / mission /
 (else the page's), minutes and heartbeats follow the session; sessions rebuilt from asset requests go by assets/<map>/.
 "Platformlar": per browser / system and per GPU family (the `open` beacon's gpu / dc): reaching a flight, load time,
 frame rate against the cap, pixel ratio, dead pages, graphics events; and the visitors whose browser sends no beacon.
+"Performans": the performance fields (src/core/perf-telemetry.js: hb grids, pl, dev) per device class: frame interval
+percentiles, long frames, GPU-bound share, simulate / render / GPU ms, draw calls, memory, load stages, WebGPU readiness.
 "Geri dönen oyuncular": retention from the identifier-free visit fields of `open` (d0 / vn / vd / vo,
 src/core/telemetry.js), by cohort day and device. --field KEY lists the values of any beacon field by event type
 (e.g. --field as: the assisted-flight flag).
@@ -1303,6 +1305,272 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
                            first_seen=first_seen, sessions=sessions, real=real, since=since, last_at=last_at, target=target)
 
 
+# ── Performance fields (src/core/perf-telemetry.js, CONTRACTS-SF.md §11 "Performance fields") ─────────────────────────
+# hb carries fixed-grid histograms per active minute (frame interval fh, interval / target fr, simulate hs, render submit
+# hr, GPU hg) and scalars; pl (once per flight, 35 s in) the load stages and first-30-s hitches; dev (once per page) the
+# WebGPU adapter and WebGL capabilities. Grids are summed (additive: frame-weighted percentiles, also in the day records
+# of the dashboard); scalars are binned on VALUE_EDGES so the day records stay additive too. The edges are those of
+# src/core/perf-telemetry.js: change both together. Beacons from builds without these fields simply have none.
+FRAME_EDGES = [8, 12, 17, 20, 25, 30, 34, 40, 50, 67, 100, 150, 250, 500]
+CPU_EDGES = [0.5, 1, 2, 3, 4, 6, 8, 12, 16, 25, 33, 50, 100]
+RATIO_EDGES = [1.35, 1.75, 2.5, 4]
+GRIDS = {'fh': FRAME_EDGES, 'fr': RATIO_EDGES, 'hs': CPU_EDGES, 'hr': CPU_EDGES, 'hg': CPU_EDGES}
+LOAD_EDGES = [0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 60, 120]
+VALUE_EDGES = {   # scalar fields binned by the report: hb (per minute) and pl (per flight)
+    'dcl': [100, 200, 300, 400, 500, 700, 1000, 1500, 2000, 3000], 'tri': [100, 250, 500, 750, 1000, 1500, 2000, 3000, 5000],
+    'gm': [128, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096], 'hp': [64, 128, 192, 256, 384, 512, 768, 1024, 1536],
+    'lw': LOAD_EDGES, 'la': LOAD_EDGES, 'lp': LOAD_EDGES, 'lt': LOAD_EDGES,
+    'h30': [0, 1, 2, 3, 5, 10, 20, 50, 100], 'pg': [0, 1, 2, 5, 10, 20, 50, 100],
+}
+HB_VALUES, PL_VALUES = ('dcl', 'tri', 'gm', 'hp'), ('lw', 'la', 'lp', 'lt', 'h30', 'pg')
+WG_FLAGS = (('wg', 'navigator.gpu'), ('wa', 'adaptör'), ('wd', 'cihaz'), ('wfb', 'yedek'), ('t', 'timestamp-query'),
+            ('b', 'BC'), ('e', 'ETC2'), ('a', 'ASTC'), ('h', 'shader-f16'), ('tq', 'WebGL zaman sorgusu'))
+PERF_MIN = 20                             # fewer active minutes (or flights) than this: no percentiles in a dashboard row
+WG_MIN = 5                                # WebGPU groups with fewer pages are folded into "diğer"
+
+
+def grid(s, n):
+    """A grid field ('3.0.2', trailing zero bins left out) as n counts; anything malformed counts as empty."""
+    out = [0] * n
+    for i, x in enumerate(str(s or '').split('.')[:n]):
+        if x.isdigit():
+            out[i] = int(x)
+    return out
+
+
+def add_into(dst, src):
+    """Element-wise sum of count lists (dst grows to src's length)."""
+    if len(dst) < len(src):
+        dst.extend([0] * (len(src) - len(dst)))
+    for i, x in enumerate(src):
+        dst[i] += x
+    return dst
+
+
+def grid_quantile(counts, edges, p):
+    """Percentile p (0–1) of grid counts, linear inside a bin; the open last bin reports its lower edge; None if empty."""
+    total = sum(counts)
+    if not total:
+        return None
+    want, acc = p * total, 0
+    for i, c in enumerate(counts):
+        if c and acc + c >= want:
+            if i >= len(edges):
+                return float(edges[-1])
+            lo = edges[i - 1] if i else 0
+            return lo + (edges[i] - lo) * (want - acc) / c
+        acc += c
+    return float(edges[-1])
+
+
+def value_bin(key, v):
+    """Bin of a scalar field on VALUE_EDGES[key] (None when not a number)."""
+    x = num(v)
+    if x is None:
+        return None
+    edges = VALUE_EDGES[key]
+    return bisect.bisect_left(edges, x)
+
+
+def perf_class(op, evs, visitor):
+    """Performance group of a page: phone / tablet by system (WebKit vs the rest), desktops by the GPU tier of the
+    `open` device class (dc kind/os/tier); without dc (old builds) the device kind and '?'."""
+    parts = (op.get('dc') or '').split('/')
+    if len(parts) == 3 and parts[0] in ('phone', 'tablet', 'desktop'):
+        return f'{parts[0]}/{parts[1]}' if parts[0] != 'desktop' else f'desktop/{parts[2]}'
+    return f"{flight_device(evs, visitor)}/?"
+
+
+def perf_class_tr(k):
+    kind, rest = k.split('/', 1)
+    return f"{DEVICE_TR.get(kind, kind)} · {rest}"
+
+
+def wg_group(op, visitor):
+    return f"{visitor['system']} · {gpu_family(op.get('gpu'))}"
+
+
+def wg_flags(q):
+    """The WebGPU / capability flags of one `dev` beacon (1 each)."""
+    wf = q.get('wf') or ''
+    f = {'n': 1, 'wg': q.get('wg') == '1', 'wa': q.get('wa') == '1', 'wd': q.get('wd') == '1', 'wfb': q.get('wfb') == '1',
+         'tq': q.get('tq') == '1'}
+    for c in 'tbeah':
+        f[c] = c in wf
+    return {k: int(v) for k, v in f.items()}
+
+
+def new_perf():
+    return {'min': 0, 'fl': 0, 'lost': 0, 'j50': 0, 'j100': 0, 'gb': 0, 'g': {k: [] for k in GRIDS}, 'jc': [], 'cp': [], 'md': [],
+            'v': {k: [] for k in VALUE_EDGES}}
+
+
+def perf_add_hb(p, q):
+    p['min'] += 1
+    for k in GRIDS:
+        if q.get(k):
+            add_into(p['g'][k], grid(q[k], len(GRIDS[k]) + 1))
+    for k in ('j50', 'j100', 'gb'):
+        p[k] += int(num(q.get(k)) or 0)
+    if q.get('jc'):
+        add_into(p['jc'], grid(q['jc'], 3))
+    if q.get('cp'):
+        add_into(p['cp'], grid(q['cp'], 4))
+    if q.get('md'):
+        add_into(p['md'], grid(q['md'], 3))
+    for k in HB_VALUES:
+        b = value_bin(k, q.get(k))
+        if b is not None:
+            add_into(p['v'][k], [0] * b + [1])
+
+
+def perf_add_pl(p, q):
+    p['fl'] += 1
+    for k in PL_VALUES:
+        b = value_bin(k, q.get(k))
+        if b is not None:
+            add_into(p['v'][k], [0] * b + [1])
+
+
+def perf_merge(dst, src):
+    for k in ('min', 'fl', 'lost', 'j50', 'j100', 'gb'):
+        dst[k] += src.get(k, 0)
+    for k in GRIDS:
+        add_into(dst['g'][k], src.get('g', {}).get(k, []))
+    for k in ('jc', 'cp', 'md'):
+        add_into(dst[k], src.get(k, []))
+    for k in VALUE_EDGES:
+        add_into(dst['v'][k], src.get('v', {}).get(k, []))
+    return dst
+
+
+def perf_events(beacons, visitors):
+    """[(at, session id, performance class, WebGPU group, beacon)] of the hb (with performance fields), pl, dev and gfx
+    lost beacons of players (not "sen" / test), with the page's class from its `open`."""
+    out = []
+    for sid, evs in beacons.items():
+        vid = evs[0][2]
+        if visitors[vid]['who']:
+            continue
+        op = next((q for _, q, _ in evs if q.get('t') == 'open'), {})
+        cls, grp = perf_class(op, evs, visitors[vid]), wg_group(op, visitors[vid])
+        for at, q, _ in evs:
+            t = q.get('t')
+            if (t == 'hb' and q.get('fh') is not None) or t in ('pl', 'dev') or (t == 'gfx' and q.get('ev') == 'lost'):
+                out.append((at, sid, cls, grp, q))
+    return out
+
+
+def perf_tables(events):
+    """({class: perf}, {WebGPU group: flag counts}, environment counters) from perf_events()."""
+    pf, wg, env = defaultdict(new_perf), defaultdict(Counter), Counter()
+    for _, _, cls, grp, q in events:
+        t = q.get('t')
+        if t == 'hb':
+            perf_add_hb(pf[cls], q)
+        elif t == 'pl':
+            perf_add_pl(pf[cls], q)
+            if q.get('bt'):
+                env[f"pil {q['bt']}–{int(q['bt']) + 25} %"] += 1
+            if q.get('ch') in ('0', '1'):
+                env['şarjda' if q['ch'] == '1' else 'pilde'] += 1
+        elif t == 'gfx':
+            pf[cls]['lost'] += 1
+        elif t == 'dev':
+            wg[grp].update(wg_flags(q))
+            for k, label in (('net', 'ağ'), ('dl', 'hız (Mbit/s)'), ('hc', 'çekirdek'), ('dm', 'bellek (GB)'), ('mt', 'en büyük doku (k)'),
+                             ('wv', 'WebGPU üretici'), ('war', 'WebGPU mimari')):
+                if q.get(k):
+                    env[f'{label}: {q[k]}'] += 1
+            if q.get('sd') == '1':
+                env['veri tasarrufu'] += 1
+    return pf, wg, env
+
+
+def perf_row(p):
+    """Summary numbers of one perf aggregate (None where there is too little data)."""
+    g = p['g']
+    fh, fr, mins = g['fh'], g['fr'], p['min']
+    frames = sum(fh)
+    fmin = (p['md'][0] / 60 if p['md'] and p['md'][0] else mins)
+
+    def q(k, edges, pp, n_min=1):
+        return grid_quantile(g[k], edges, pp) if sum(g[k]) >= n_min else None
+    late = share(sum(fr[1:]), sum(fr)) if sum(fr) else None
+    v = p['v']
+    cp = p['cp'] + [0] * (4 - len(p['cp']))
+    jc = p['jc'] + [0] * (3 - len(p['jc']))
+    return {
+        'min': mins, 'frames': frames, 'f50': q('fh', FRAME_EDGES, .5), 'f95': q('fh', FRAME_EDGES, .95), 'f99': q('fh', FRAME_EDGES, .99),
+        # per minute of drawn flight frames (md[0], seconds; a paused / hidden minute rolls into the next hb), else per hb
+        'late': late, 'j50m': round(p['j50'] / fmin, 2) if fmin else None, 'j100m': round(p['j100'] / fmin, 2) if fmin else None,
+        'gb': share(p['gb'], sum(fr)) if sum(fr) else None,
+        's95': q('hs', CPU_EDGES, .95), 'r50': q('hr', CPU_EDGES, .5), 'r95': q('hr', CPU_EDGES, .95),
+        'g50': q('hg', CPU_EDGES, .5, 10), 'g95': q('hg', CPU_EDGES, .95, 10), 'gn': sum(g['hg']),
+        'dcl': grid_quantile(v['dcl'], VALUE_EDGES['dcl'], .5), 'tri': grid_quantile(v['tri'], VALUE_EDGES['tri'], .5),
+        'gm50': grid_quantile(v['gm'], VALUE_EDGES['gm'], .5), 'gm95': grid_quantile(v['gm'], VALUE_EDGES['gm'], .95),
+        'hp50': grid_quantile(v['hp'], VALUE_EDGES['hp'], .5),
+        'press': share(cp[2] + cp[3], sum(cp)) if sum(cp) else None,
+        'jc': [share(x, sum(jc)) for x in jc] if sum(jc) else [None, None, None],
+        'fl': p['fl'], 'lost': p['lost'],
+        **{k: grid_quantile(v[k], VALUE_EDGES[k], .5) for k in PL_VALUES},
+        'lt90': grid_quantile(v['lt'], VALUE_EDGES['lt'], .9),
+    }
+
+
+def rnd(x, d=1):
+    return None if x is None else round(x, d)
+
+
+def report_perf(beacons, visitors, min_n=5):
+    """Performans (performance fields, newer builds): per device class the frame interval p50 / p95 / p99 (all drawn
+    flight frames of the active minutes), late frames against the pacing target, frames ≥ 50 / ≥ 100 ms per minute,
+    GPU-bound share (late frame, idle main thread), simulate / render-submit / GPU ms, draw calls and triangles, GPU and
+    JS memory, compute pressure; load stages and first-30-s hitches (pl); the causes of long frames; WebGPU readiness by
+    system · GPU family (dev); battery, network and device facts; context losses per 100 flights."""
+    pf, wg, env = perf_tables(perf_events(beacons, visitors))
+    if not pf and not wg:
+        return
+    f = lambda x, d=1: '-' if x is None else f'{x:.{d}f}'
+    print('\nPerformans (performans alanları olan sürümler; ms; dk = aktif uçuş dakikası):')
+    print(f"  {'':<26}{'dk':>6}{'p50':>6}{'p95':>6}{'p99':>6}{'geç%':>6}{'50+/dk':>7}{'100+/dk':>8}{'GPU%':>6}{'sim95':>6}{'rnd95':>6}"
+          f"{'gpu50':>6}{'gpu95':>6}{'çizim':>6}{'üçgen':>7}{'GPUMB':>7}{'heap':>6}{'ısı%':>6}{'kayıp':>6}")
+    rows = sorted(pf.items(), key=lambda kv: -kv[1]['min'])
+    for k, p in rows:
+        r = perf_row(p)
+        if r['min'] < min_n and r['fl'] < min_n:
+            continue
+        lost = f"{100 * p['lost'] / p['fl']:.1f}" if p['fl'] else '-'
+        print(f"  {perf_class_tr(k)[:25]:<26}{r['min']:>6}{f(r['f50']):>6}{f(r['f95']):>6}{f(r['f99']):>6}{f(r['late'], 0):>6}{f(r['j50m'], 2):>7}"
+              f"{f(r['j100m'], 2):>8}{f(r['gb'], 0):>6}{f(r['s95']):>6}{f(r['r95']):>6}{f(r['g50']):>6}{f(r['g95']):>6}{f(r['dcl'], 0):>6}"
+              f"{f(r['tri'], 0):>7}{f(r['gm50'], 0):>7}{f(r['hp50'], 0):>6}{f(r['press'], 0):>6}{lost:>6}")
+    print('  (geç% = hedef kare süresinin 1,35 katından uzun kareler; GPU% = kare döngüsünün işi kısayken geç kalan kareler (GPU / bileşimci ya da döngü dışı iş); '
+          'ısı% = basınç ölçümünde serious / critical payı; kayıp = 100 uçuşta bağlam kaybı)')
+    print('  Yükleme (pl, medyan sn) ve uzun kare nedenleri:')
+    for k, p in rows:
+        r = perf_row(p)
+        if r['fl'] < min_n:
+            continue
+        jc = r['jc']
+        print(f"    {perf_class_tr(k)[:25]:<26}uçuş {r['fl']} · dünya {f(r['lw'])} · uçak {f(r['la'])} · ön ısıtma {f(r['lp'])} · ilk kare {f(r['lt'])} "
+              f"(p90 {f(r['lt90'])}) · ilk 30 sn 50 ms+ kare {f(r['h30'], 0)} · yeni program {f(r['pg'], 0)} · uzun kare: derleme {f(jc[0], 0)} % · "
+              f"yükleme {f(jc[1], 0)} % · diğer {f(jc[2], 0)} %")
+    if wg:
+        print(f'  WebGPU hazırlığı (dev, sayfa; en az {min_n} sayfalık gruplar):')
+        print(f"    {'':<40}{'sayfa':>6}" + ''.join(f'{label[:9]:>10}' for _, label in WG_FLAGS))
+        for k, c in sorted(wg.items(), key=lambda kv: -kv[1]['n']):
+            if c['n'] < min_n:
+                continue
+            print(f"    {k[:39]:<40}{c['n']:>6}" + ''.join(f"{f(share(c[x], c['n']), 0):>10}" for x, _ in WG_FLAGS))
+    if env:
+        print('  Pil / ağ / cihaz (pl, dev; sayfa): ' + ' · '.join(f'{k} {v}' for k, v in sorted(env.items())))
+    cp = []
+    for p in pf.values():
+        add_into(cp, p['cp'])
+    if sum(cp):
+        print('  Basınç (PressureObserver cpu, güncelleme payı): ' + ' · '.join(f'{n} %{100 * x / sum(cp):.0f}' for n, x in zip(('nominal', 'fair', 'serious', 'critical'), cp)))
+
+
 # ── Dashboard snapshot: --json and the hourly stats feed (infra/stats-feed/) ──────────────────────────────────────────
 # The snapshot follows the private dashboard's ingest contract v1: {v, generated_at, source, range, stale, cards, tables};
 # tables carry id, title, tab (genel | gunluk | haftalik | toplam | saatlik), columns and rows; titles and columns are
@@ -1392,6 +1660,9 @@ def event_keys(q):
         out.append('as:on')
     elif t == 'assist' and st == 'hint' and q.get('k') in ('start', 'crash'):
         out.append(f"as:hint:{q['k']}")
+    elif t == 'dev':                                                         # report_perf: WebGPU readiness per person
+        out.append('wg:dev')
+        out += [f'wg:{k}' for k in ('wg', 'wa', 'wd') if q.get(k) == '1']
     if st == 'open' and t in ('ffp', 'mmenu'):                               # report_funnel
         out.append('t:open')
     if (t == 'mission' and st == 'start') or (t == 'ffc' and st in ('start', 'done', 'fail') and q.get('id') != 'land'):
@@ -1483,6 +1754,25 @@ def day_records(d, days, skip=frozenset()):
                 for k, n in (('n', 1), ('g', f['ground']), ('gto', f['ground'] and f['to'] > 0), ('to', f['to']), ('ld', f['ld']),
                              ('rw', f['rw']), ('rwf', f['rw'] > 0), ('aa', f['aa']), ('cr', len(f['cr']))):
                     a[k] += int(n)
+    # performance fields by the beacon's own day: 'perf' = {class: grids, counters, binned values}, 'wg' = {system · GPU
+    # family: WebGPU / capability flag counts of the `dev` pages} (both additive; records before them have neither)
+    for at, _, cls, grp, q in perf_events(d.beacons, d.visitors):
+        day = at.astimezone(IST).date()
+        if day not in wanted:
+            continue
+        c, t = rec(day)['c'], q.get('t')
+        if t == 'dev':
+            w = c.setdefault('wg', {}).setdefault(grp, {})
+            for k, n in wg_flags(q).items():
+                w[k] = w.get(k, 0) + n
+            continue
+        pf = c.setdefault('perf', {}).setdefault(cls, new_perf())
+        if t == 'hb':
+            perf_add_hb(pf, q)
+        elif t == 'pl':
+            perf_add_pl(pf, q)
+        else:
+            pf['lost'] += 1
     for (day, method, uri, status), n in d.api_day.items():
         if day in wanted:
             rec(day)['c']['api'][f'{method} {uri} {status}'] += n
@@ -1754,6 +2044,7 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
                    'note': 'Kimliksiz sayaç: kohort = tarayıcının ilk ziyaret günü; D1 / D7 = 1. / 7. gün yeniden gelenlerin yüzdesi, '
                            'o gün bitince dolar (27 Eylül sonrası sürümler).', 'columns': ['Kohort', 'Yeni', 'Masaüstü', 'Telefon', 'Tablet', 'D1 (%)', 'D7 (%)', '7 gün içinde (%)'],
                    'rows': ret_rows})
+    tables += perf_dashboard(R, days, keys)
     if hourly is not None:
         tables.append({'id': 'hourly', 'title': 'Son 48 saat', 'tab': HOURLY_TAB,
                        'note': 'Türkiye saati, en yeni üstte (bu saat sürüyor); oyuncu = uçuş sinyali ya da uçak modeli indiren; kayıtlar ~1 saat gecikebilir.',
@@ -1766,6 +2057,107 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
         mark_stale(payload, f"En yeni kayıt {last_at.astimezone(IST):%d.%m %H:%M}: erişim kayıtları gelmiyor olabilir."
                    if last_at else 'Okunan erişim kaydı yok.')
     return payload
+
+
+def perf_dashboard(R, days, keys):
+    """The performance tables of the snapshot (Toplam: perf_device, perf_frames, perf_load, webgpu; Günlük: perf_daily)
+    from the day records' 'perf' / 'wg' (CONTRACTS-SF.md §11 "Performance fields"). Percentiles need PERF_MIN active minutes
+    (load stages: WG_MIN flights), else null; WebGPU groups with fewer than WG_MIN pages are folded into "diğer"."""
+    P, WG, total, wg_all, daily = defaultdict(new_perf), defaultdict(Counter), new_perf(), Counter(), []
+    for day in days:
+        c = R[day]['c']
+        dp, dw = new_perf(), Counter()
+        for cls, p in c.get('perf', {}).items():
+            perf_merge(P[cls], p)
+            perf_merge(dp, p)
+        for grp, w in c.get('wg', {}).items():
+            WG[grp].update(w)
+            dw.update(w)
+        perf_merge(total, dp)
+        wg_all.update(dw)
+        if dp['min'] or dw['n']:
+            daily.append((day, perf_row(dp), dw))
+    if not total['min'] and not total['fl'] and not wg_all['n']:
+        return []
+    order = sorted(P, key=lambda k: (-P[k]['min'], k))
+    groups = [(perf_class_tr(k), P[k]) for k in order] + [('Tümü', total)]
+
+    def ok(r, x, d=1):
+        return rnd(x, d) if r['min'] >= PERF_MIN else None
+    dev_rows = []
+    for label, p in groups:
+        r = perf_row(p)
+        dev_rows.append([label, r['min'], ok(r, r['f50']), ok(r, r['f95']), ok(r, r['f99']), ok(r, r['late']), ok(r, r['j50m'], 2),
+                         ok(r, r['j100m'], 2), ok(r, r['gb']), ok(r, r['s95']), ok(r, r['r95']), ok(r, r['g50']), ok(r, r['g95']),
+                         ok(r, r['dcl'], 0), ok(r, r['tri'], 0), ok(r, r['gm50'], 0), ok(r, r['gm95'], 0), ok(r, r['hp50'], 0), ok(r, r['press']),
+                         round(100 * p['lost'] / p['fl'], 1) if p['fl'] >= WG_MIN else None])
+    bins = (('≤ 12 ms (%)', (0, 1)), ('12–17 ms (%)', (2,)), ('17–34 ms (%)', (3, 4, 5, 6)), ('34–50 ms (%)', (7, 8)),
+            ('50–100 ms (%)', (9, 10)), ('100–250 ms (%)', (11, 12)), ('> 250 ms (%)', (13, 14)))
+    frame_rows = []
+    for label, p in groups:
+        fh = p['g']['fh'] + [0] * (len(FRAME_EDGES) + 1 - len(p['g']['fh']))
+        n, fr = sum(fh), p['g']['fr']
+        if not n:
+            continue
+        frame_rows.append([label, n] + [share(sum(fh[i] for i in idx), n) for _, idx in bins] + [share(fr[0], sum(fr)) if fr and sum(fr) else None])
+    load_rows = []
+    for label, p in groups:
+        r = perf_row(p)
+        if not r['fl'] and not sum(p['jc']):
+            continue
+        okf = lambda x, d=1: rnd(x, d) if r['fl'] >= WG_MIN else None
+        load_rows.append([label, r['fl'], okf(r['lw']), okf(r['la']), okf(r['lp']), okf(r['lt']), okf(r['lt90']), okf(r['h30'], 0), okf(r['pg'], 0)]
+                         + [rnd(x) if sum(p['jc']) >= WG_MIN else None for x in r['jc']])
+    flags = [k for k, _ in WG_FLAGS]
+    wg_rows = []
+    np_ = len(keys.get('wg:dev', ()))
+    if np_:
+        wg_rows.append(['Tümü (kişi)', np_, share(len(keys.get('wg:wg', ())), np_), share(len(keys.get('wg:wa', ())), np_),
+                        share(len(keys.get('wg:wd', ())), np_)] + [None] * (len(flags) - 3))
+    if wg_all['n']:
+        wg_rows.append(['Tümü (sayfa)', wg_all['n']] + [share(wg_all[k], wg_all['n']) for k in flags])
+    other = Counter()
+    for grp, c in sorted(WG.items(), key=lambda kv: (-kv[1]['n'], kv[0])):
+        if c['n'] < WG_MIN:
+            other.update(c)
+            continue
+        wg_rows.append([grp, c['n']] + [share(c[k], c['n']) for k in flags])
+    if other['n']:
+        wg_rows.append([f'diğer (< {WG_MIN} sayfalık gruplar)', other['n']] + [share(other[k], other['n']) for k in flags])
+    day_rows = [[day.isoformat(), r['min'], ok(r, r['f50']), ok(r, r['f95']), ok(r, r['f99']), ok(r, r['j50m'], 2), ok(r, r['gb']),
+                 ok(r, r['r95']), ok(r, r['g95']), share(dw['wa'], dw['n']) if dw['n'] else None] for day, r, dw in reversed(daily)]
+    since = 'Performans alanları olan sürümlerden beri'
+    return [
+        {'id': 'perf_device', 'title': 'Performans: cihaz sınıfı', 'tab': 'toplam',
+         'note': f'{since}; aktif uçuş dakikalarının bütün kareleri (yüzdelikler sabit ızgaradan). Geç kare = hedef kare süresinin 1,35 '
+                 "katından uzun; GPU'ya bağlı = kare döngüsünün işi kısayken geç kalan kare (GPU / bileşimci, ya da döngü dışı ana iş parçacığı işi); GPU ms yalnız zaman sorgusu olan tarayıcılarda "
+                 f'(çoğunlukla masaüstü Chromium). {PERF_MIN} dakikadan az veride boş.',
+         'columns': ['Cihaz sınıfı', 'Aktif dk', 'Kare p50 (ms)', 'Kare p95 (ms)', 'Kare p99 (ms)', 'Geç kare (%)', '50 ms+ kare / dk',
+                     '100 ms+ kare / dk', "GPU'ya bağlı kare (%)", 'Simülasyon p95 (ms)', 'Render p95 (ms)', 'GPU p50 (ms)', 'GPU p95 (ms)',
+                     'Çizim çağrısı (medyan)', 'Üçgen, bin (medyan)', 'GPU bellek p50 (MB)', 'GPU bellek p95 (MB)', 'JS heap p50 (MB)',
+                     'Basınç serious+ (%)', 'Bağlam kaybı / 100 uçuş'], 'rows': dev_rows},
+        {'id': 'perf_frames', 'title': 'Kare süresi dağılımı', 'tab': 'toplam',
+         'note': f'{since}; uçuş modundaki karelerin kare aralığına göre payı. Hedefte = hedef kare süresinin en çok 1,35 katı '
+                 '(30 fps sınırlı telefonda 33 ms hedeftir).',
+         'columns': ['Cihaz sınıfı', 'Kare'] + [label for label, _ in bins] + ['Hedefte (%)'], 'rows': frame_rows},
+        {'id': 'perf_load', 'title': 'Yükleme aşamaları', 'tab': 'toplam',
+         'note': f'{since}; uçuş başına (uçuşun 35. saniyesinde gelen sinyal), saniye medyanı. Dünya = yükleme başından dünya hazır, '
+                 'uçak = dünyadan uçak hazır, ön ısıtma = gölgelendirici derleme + ilk yüklemeler, ilk kare = yükleme başından ilk uçuş karesi. '
+                 'Uzun kare nedeni: 50 ms+ karenin önceki karesinde yeni program derlendi / 1 MB+ GPU yüklemesi / ikisi de değil.',
+         'columns': ['Cihaz sınıfı', 'Uçuş', 'Dünya p50 (sn)', 'Uçak p50 (sn)', 'Ön ısıtma p50 (sn)', 'İlk kare p50 (sn)', 'İlk kare p90 (sn)',
+                     'İlk 30 sn 50 ms+ kare (medyan)', 'İlk 30 sn yeni program (medyan)', 'Uzun kare: derleme (%)', 'Uzun kare: yükleme (%)',
+                     'Uzun kare: diğer (%)'], 'rows': load_rows},
+        {'id': 'webgpu', 'title': 'WebGPU hazırlığı', 'tab': 'toplam',
+         'note': f'{since}; sayfa başına bir ölçüm (yükleme bittikten sonra). Adaptör = requestAdapter() bir adaptör verdi; cihaz = '
+                 'requestDevice() açıldı (yalnız masaüstü; hemen kapatılır); yedek = yazılım adaptörü. İlk satır kişi sayısı. '
+                 f'{WG_MIN} sayfadan küçük gruplar "diğer" satırında.',
+         'columns': ['Sistem · GPU ailesi', 'Sayfa', 'navigator.gpu (%)', 'Adaptör (%)', 'Cihaz açıldı (%)', 'Yedek adaptör (%)',
+                     'timestamp-query (%)', 'BC (%)', 'ETC2 (%)', 'ASTC (%)', 'shader-f16 (%)', 'WebGL zaman sorgusu (%)'], 'rows': wg_rows},
+        {'id': 'perf_daily', 'title': 'Performans (günlük)', 'tab': 'gunluk',
+         'note': f'Türkiye günleri; bütün cihazlar birlikte, aktif uçuş dakikalarının kareleri. {PERF_MIN} dakikadan az veride boş.',
+         'columns': ['Gün', 'Aktif dk', 'Kare p50 (ms)', 'Kare p95 (ms)', 'Kare p99 (ms)', '50 ms+ kare / dk', "GPU'ya bağlı kare (%)",
+                     'Render p95 (ms)', 'GPU p95 (ms)', 'WebGPU adaptör (%)'], 'rows': day_rows},
+    ]
 
 
 def feed_snapshot(d, now, state=None):
@@ -1939,6 +2331,7 @@ def main():
         print('Eksik dosya (403):' if a.target == 'production' else 'IP kilidine takılan istek:', top(blocked, 5))
 
     report_platforms(beacons, visitors, requests)
+    report_perf(beacons, visitors)   # performance fields: frame times, CPU / GPU ms, memory, load stages, WebGPU readiness
     report_mobile(beacons, visitors, top)   # social-app webviews: banner, hand-off to the browser; touch screens' pointer queries
 
     # wave 7 (§12): missions, daily mission, landing score, shares, failures, leaderboard, retention
