@@ -138,6 +138,7 @@ function makePlume(width, height, length, seed) {
       },
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
     });
+    mat.customProgramCacheKey = () => 'f22-plume';   // (the node path's port key, docs/perf/webgpu-port.md)
     const m = new THREE.Mesh(geo, mat);
     m.frustumCulled = false;
     m.renderOrder = 10;

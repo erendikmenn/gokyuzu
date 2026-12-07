@@ -97,7 +97,7 @@ const FLAME_FS = /* glsl */`
   }`;
 
 function flameMaterial(colA, colB, gain, diamond, seed) {
-  return new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 }, uAB: { value: 0 }, uLen: { value: 1 }, uColA: { value: new THREE.Color(colA) }, uColB: { value: new THREE.Color(colB) },
       uGain: { value: gain }, uDiamond: { value: diamond }, uSeed: { value: seed },
@@ -105,6 +105,8 @@ function flameMaterial(colA, colB, gain, diamond, seed) {
     vertexShader: FLAME_VS, fragmentShader: FLAME_FS,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, fog: false,
   });
+  m.customProgramCacheKey = () => 'f16-flame';   // (the node path's port key, docs/perf/webgpu-port.md)
+  return m;
 }
 
 function flameCone(r0, r1, len, mat) {

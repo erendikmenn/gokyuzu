@@ -206,7 +206,7 @@ reported against it, not gated by it.
 | airports_ground | `apt-bias-<n>-*` (`node-depth.js`) | ported (8b5d49c) |
 | environment-shadows | `EcoSunShadowNode` (`node/shadows.js`) | ported: one depth-only target per cascade (−128 MB on high), far cascade every second frame, 1-cascade mode |
 | aircraft | uh60 rotor disc `uh60rotor-xz/-yz` | ported (c31c662); hashed rotor shadow not yet |
-| aircraft | `f16-canopy-glass` patch, f16 / f22 ShaderMaterials (flame, plume) | not yet (stock / flat fallback) |
+| aircraft | `f16-canopy-glass`, `f16-flame`, `f22-plume` | ported: canopy re-weights three's `totalDiffuse` (no shader premultiply; the GLSL's back-face × 0.22 is dead code on WebGL: BackSide pass with a flipped front face, so not ported), flame / plume raw output. Forced afterburner / plume shots vs WebGL: F-16 0.9902 / 0.9939, F-22 0.9898 / 0.9938 (webgpu / webgl2n) |
 
 Shadow economy on the node path (`src/world-sf/node/shadows.js`). three's `SunShadowNode` renders both cascades into
 one 2×1 atlas that has an RGBA8 colour texture nobody reads (128 MB for the atlas at 4096² per cascade) and clears the whole atlas
