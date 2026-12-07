@@ -8,3 +8,17 @@
 extern crate alloc;
 
 pub mod jsmath;
+pub mod js;
+pub mod json;
+pub mod three;
+pub mod util;
+pub mod atmosphere;
+pub mod engine;
+pub mod aero;
+pub mod events;
+pub mod world;
+pub mod failures;
+pub mod fw_failures;
+pub mod fcs;
+pub mod autopilot;
+pub mod fixedwing;
