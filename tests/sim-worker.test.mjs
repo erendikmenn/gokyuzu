@@ -321,6 +321,226 @@ function compareWorlds(a, b, seed, n = 6000) {
   check('world feed hooks in place: terrain decode / pin pack / unload (before the release), city tile in / evict, landmark rebuild, props off', ok);
 }
 
+// ---- 4. the worker host (Node worker_threads, the same simulation side as the browser's worker) -----------------------
+const { Worker } = await import('node:worker_threads');
+const { startWorkerHost } = await import('../src/sim/worker-host.js');
+const { createHash } = await import('node:crypto');
+/** A worker_threads Worker with the Web Worker surface the host uses. */
+function nodeWorker() {
+  const w = new Worker(new URL('./sim-worker-node.mjs', import.meta.url));
+  w.unref();
+  return {
+    postMessage: (m, t) => w.postMessage(m, t),
+    set onmessage(f) { w.on('message', (data) => f({ data })); },
+    addEventListener: (type, f) => { if (type === 'error') w.on('error', f); },
+    terminate: () => w.terminate(),
+  };
+}
+const TEST_WORLD = (waterX) => ({ module: new URL('./sim-worker-world.mjs', import.meta.url).href, export: 'makeWorld', args: ['sf', 4, waterX] });
+// the base commit's "Assist off" hashes (tests/assist.test.mjs, 21c5220): mode 'never', first 12 hex
+const BASE_HASHES = {
+  'a320neo ground': 'a3b40d6fb0fe', 'a320neo air': 'a9d80ae8b097', 'b737 ground': '5997e8d1429c', 'b737 air': '7654b9e4340c',
+  'f16 ground': '8d1d658a8be9', 'f16 air': 'b2e7574f4b2e', 'f22 ground': '2d2121715609', 'f22 air': 'f23496258e52',
+  'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
+};
+/** The "Assist off" run of tests/assist.test.mjs (mode 'never'): f = the model (in-thread) or a FlightView (worker). */
+async function assistOffRun(id, air, f, { step, after = async () => {} }) {
+  const r = rng(id.length * 7 + (air ? 1 : 0));
+  const inp = { pitch: 0, roll: 0, yaw: 0, throttle: air ? 0.6 : 0, brake: 0 };
+  const h = createHash('sha256');
+  for (let i = 0; i < 60 * 60; i++) {
+    if (f.pendingThrottle != null) { inp.throttle = f.pendingThrottle; if (f.clearPendingThrottle) f.clearPendingThrottle(); else f.pendingThrottle = null; }
+    if (i % 20 === 0) { inp.pitch = (r() - 0.45) * 0.6; inp.roll = (r() - 0.5) * 0.5; inp.yaw = (r() - 0.5) * 0.3; }
+    if (i % 90 === 0) inp.throttle = Math.min(1, Math.max(0, inp.throttle + (r() - 0.3) * 0.4));
+    if (i === 1200 && f.command) f.command('autopilot');
+    step(inp);
+    await after(inp);
+    h.update(`${f.position.x},${f.position.y},${f.position.z},${f.quaternion.x},${f.quaternion.w},${f.throttle},${f.crashed}`);
+    if (f.crashed) break;
+  }
+  return h.digest('hex');
+}
+{
+  const { makeWorld } = await import('./sim-worker-world.mjs');
+  const world = makeWorld('sf', 4, 3000);
+  const startOf = (id, air) => (air ? { x: 0, z: 0, heading: 0.3, altitude: 600, speed: SPECS[id].spawnSpeed } : { x: 0, z: 0, heading: 0 });
+  for (const shared of [false, true]) {
+    const host = await startWorkerHost({ worker: nodeWorker(), world: null, testWorld: TEST_WORLD(3000), shared });
+    const rowsOut = [];
+    let allOk = true;
+    const t0 = performance.now();
+    for (const id of Object.keys(SPECS)) for (const air of [false, true]) {
+      // in-thread (the model) vs the worker (the view), same inputs
+      const m = model(id);
+      m.reset(startOf(id, air), world);
+      const hThread = await assistOffRun(id, air, m, { step: (inp) => m.step(1 / 60, inp, world) });
+      const v = await host.create({ spec: SPECS[id] }, {});
+      v.reset(startOf(id, air));
+      await host.flush();
+      let lever = null;
+      const hWorker = await assistOffRun(id, air, v, {
+        step: (inp) => { if (lever !== inp) { lever = inp; host.setLever(inp); } host.step(1 / 60, inp); },
+        after: () => host.flush(),
+      });
+      const key = `${id} ${air ? 'air' : 'ground'}`;
+      const ok = hThread === hWorker && hWorker.slice(0, 12) === BASE_HASHES[key];
+      if (!ok) allOk = false;
+      rowsOut.push(`${key} ${hWorker.slice(0, 12)}${ok ? '' : ` ≠ ${hThread.slice(0, 12)} / ${BASE_HASHES[key]}`}`);
+    }
+    const ms = performance.now() - t0;
+    check(`Worker host (${host.transport}): the 10 "Assist off" runs give the in-thread hashes and the base commit's, byte for byte`, allOk, `${(ms / 1000).toFixed(1)} s; ${rowsOut.filter((x) => x.includes('≠')).join('; ') || rowsOut.map((x) => x.split(' ').pop()).join(' ')}`);
+    host.stop();
+  }
+
+  // Assist on (events, pendingThrottle, assist commands from the model itself): the same flight through both hosts
+  {
+    const host = await startWorkerHost({ worker: nodeWorker(), world: null, testWorld: TEST_WORLD(3000), shared: false });
+    const diffs = [];
+    for (const [id, air] of [['a320neo', false], ['f16', true], ['uh60', true]]) {
+      const m = model(id);
+      m.reset(startOf(id, air), world); m.setAssist(true);
+      const evT = []; m.on('assist', (e) => evT.push(e.type));
+      const hThread = await assistOffRun(id, air, m, { step: (inp) => m.step(1 / 60, inp, world) });
+      const v = await host.create({ spec: SPECS[id] }, {});
+      v.reset(startOf(id, air)); v.setAssist(true);
+      const evW = []; v.on('assist', (e) => evW.push(e.type));
+      await host.flush();
+      let lever = null;
+      const hWorker = await assistOffRun(id, air, v, {
+        step: (inp) => { if (lever !== inp) { lever = inp; host.setLever(inp); } host.step(1 / 60, inp); },
+        after: () => host.flush(),
+      });
+      if (hThread !== hWorker || evT.join() !== evW.join()) diffs.push(`${id} ${hThread.slice(0, 8)}/${hWorker.slice(0, 8)} ev ${evT.length}/${evW.length}`);
+    }
+    check('Worker host: Assist on (its events, its lever moves) flies the in-thread flight, event for event', diffs.length === 0, diffs.join('; ') || 'a320neo ground, f16 air, uh60 air');
+
+    // events: the handler reads the model as of its emit; commands apply without a step; failInject's provisional answer
+    const v = await host.create({ spec: SPECS.a320neo }, {});
+    v.reset(startOf('a320neo', true));
+    await host.flush();
+    let seen = null;
+    v.on('failure', (e) => { seen = { kind: e.kind, on: e.on, has: v.failures.has(e.kind) }; });
+    await host.flush();
+    const ans = v.failures.inject('fire', { engine: 0 });
+    const ans2 = v.failures.inject('nosuch');
+    await host.flush();
+    check('Worker host: an event reaches the view handler with the model state of its emit; inject answers provisionally', ans === true && ans2 === false && seen && seen.kind === 'fire' && seen.on === true && seen.has === true, JSON.stringify({ ans, ans2, seen }));
+
+    // reset: a barrier (steps are dropped until its snapshot), afterSync runs once the view shows it
+    const inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 };
+    for (let i = 0; i < 30; i++) host.step(1 / 60, inp);
+    await host.flush();
+    const tickBefore = host.tick;
+    v.reset({ x: 500, z: -200, heading: 1 });
+    let atSync = null;
+    host.afterSync(() => { atSync = { x: v.position.x, z: v.position.z, ground: v.onGround }; });
+    host.step(1 / 60, inp);   // dropped: the reset is on its way
+    await host.flush();
+    check('Worker host: reset is a barrier (a step before its snapshot is dropped, the tick stays) and afterSync sees the reset aircraft', tickBefore > 0 && host.tick === tickBefore && atSync && Math.abs(atSync.x - 500) < 1e-6 && Math.abs(atSync.z + 200) < 1e-6, JSON.stringify({ tickBefore, tick: host.tick, atSync }));
+
+    // a command with no step (paused / crashed): applied and published at once
+    const flaps0 = v.flapsIndex, tick0 = host.tick;
+    v.command('flapsDown');
+    await host.flush();
+    const flaps1 = v.flapsIndex;
+    check('Worker host: a command without a step is applied and in the view after its result', flaps1 === flaps0 + 1 && host.tick === tick0, `flapsIndex ${flaps0} → ${flaps1}`);
+
+    // a failing message (an unknown aircraft) answers like a result: create rejects, the old view goes on stepping
+    let err = null;
+    try { await host.create({ spec: { id: 'nosuch' } }, {}); } catch (e) { err = e; }
+    const t1 = host.tick;
+    host.step(1 / 60, inp);
+    await host.flush();
+    check('Worker host: a failed create rejects and leaves no barrier behind (the previous aircraft steps on)', err && host.errors === 1 && host.tick === t1 + 1 && host.view === v, `${err && err.message.split('\n')[0]}; tick ${t1} → ${host.tick}`);
+    host.stop();
+  }
+
+  // pipelined, as in the browser (no flush per step: up to 2 steps in flight, the rest of the dt merged): the sim
+  // clock still adds up, the helicopter's collective hold keeps the page's lever (no pilot input seen), no errors
+  for (const shared of [false, true]) {
+    const host = await startWorkerHost({ worker: nodeWorker(), world: null, testWorld: TEST_WORLD(3000), shared });
+    const v = await host.create({ spec: SPECS.uh60 }, {});
+    v.reset(startOf('uh60', true)); v.setAssist(true);
+    await host.flush();
+    const inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 };
+    host.setLever(inp);
+    let posted = 0, writes = 0, last = inp.throttle;
+    for (let i = 0; i < 1200; i++) {
+      if (v.pendingThrottle != null) { inp.throttle = v.pendingThrottle; v.clearPendingThrottle(); }
+      if (i === 60) v.command('autopilot');   // (coupled: the AFCS writes the collective lever every step)
+      host.step(1 / 60, inp); posted += 1 / 60;
+      host.frame();
+      if (inp.throttle !== last) { writes++; last = inp.throttle; }
+      if (i % 4 === 3) await new Promise((r) => setTimeout(r, 4));   // (a burst of 4 frames: steps wait, their dt merges)
+    }
+    await host.flush();
+    host.step(0, inp);   // (the dt still merged waiting: posted with the next step)
+    await host.flush();
+    const simTime = host.f64[host.layout.slotBase[0] + 2];
+    check(`Worker host (${host.transport}) pipelined: the merged dt adds up to the frames' dt, the coupled AFCS drives the page lever and stays on (no phantom pilot input), no errors`, Math.abs(simTime - posted) < 1e-6 && host.errors === 0 && !v.crashed && v.autopilot.on && writes > 100 && Math.abs(v.throttle - inp.throttle) < 0.05, `AP ${v.autopilot.on}; sim ${simTime.toFixed(4)} s / frames ${posted.toFixed(4)} s, ${writes} lever writes, lever ${inp.throttle.toFixed(3)} model ${v.throttle.toFixed(3)}`);
+    host.stop();
+  }
+
+  // the lever under latency, at the worker core: a step posted before the page saw the model's lever write carries
+  // the old lever; the model gets its own written value (else it reads a pilot input), a new lever is the pilot's
+  {
+    const { createSimWorker } = await import('../src/sim/worker-core.js');
+    const core = createSimWorker(() => {}, { loadSpec: async (id) => SPECS[id], loadWorld: async () => world });
+    let id = 1;
+    const send = (m) => core.onMessage({ id: id++, ...m });
+    await send({ t: 'init', buffer: null, world: {} });
+    await send({ t: 'create', aircraft: 'uh60', contacts: [], failureSeed: 1 });
+    await send({ t: 'cmd', name: 'reset', args: [startOf('uh60', true)] });
+    const seen = [];
+    const step0 = core.model.step.bind(core.model);
+    core.model.step = (dt, inp, w) => { seen.push(inp.throttle); step0(dt, inp, w); };
+    const inp = (thr) => ({ pitch: 0, roll: 0, yaw: 0, throttle: thr, brake: 0 });
+    for (let i = 0; i < 10; i++) await send({ t: 'step', dt: 1 / 60, input: inp(0.6) });   // (the page never saw a write)
+    await send({ t: 'cmd', name: 'command', args: ['autopilot'] });
+    const n0 = seen.length;
+    for (let i = 0; i < 30; i++) await send({ t: 'step', dt: 1 / 60, input: inp(0.6) });   // stale: the page lags
+    const stale = seen.slice(n0 + 1);
+    const written = stale.filter((x) => x !== 0.6).length, apHeld = core.model.autopilot.on;
+    await send({ t: 'step', dt: 1 / 60, input: inp(0.83) });   // the pilot moves it
+    check('Worker core: a step carrying the page\'s stale lever gets the model\'s written lever; a new lever value is the pilot\'s', written === stale.length && apHeld === true && seen[seen.length - 1] === 0.83, `${written}/${stale.length} stale steps substituted; AP held ${apHeld}; pilot ${seen[seen.length - 1]}`);
+  }
+
+  // route mirroring: the page owns the route, the worker sequences it; the same flight and the same sequencing as in-thread
+  {
+    const { createRoute } = await import('../src/nav/route.js');
+    const fly = async (f, step, route) => {
+      const r = rng(5);
+      const inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.8, brake: 0 };
+      const h = createHash('sha256');
+      const seqs = [];
+      for (let i = 0; i < 60 * 90; i++) {
+        if (i === 60) f.engageNav();
+        if (i === 1800) route.add(9000, -9000);   // a page edit mid-flight: the structure, not the sequencing
+        if (i % 30 === 0) inp.throttle = Math.min(1, Math.max(0.5, inp.throttle + (r() - 0.5) * 0.1));
+        await step(inp);
+        if (seqs[seqs.length - 1] !== route.active) seqs.push(route.active);
+        h.update(`${f.position.x},${f.position.y},${f.position.z},${f.quaternion.x},${f.quaternion.w},${route.active}`);
+        if (f.crashed) break;
+      }
+      return { hash: h.digest('hex'), seqs: seqs.join('>'), active: route.active };
+    };
+    const mkRoute = () => { const rt = createRoute(); rt.add(2000, -6000, { alt: 900 }); rt.add(6000, -9000, { alt: 1000 }); rt.add(9000, -4000, { alt: 1000 }); return rt; };
+    const start = { x: 0, z: 0, heading: 0.3, altitude: 800, speed: SPECS.f16.spawnSpeed };
+    const m = model('f16');
+    m.reset(start, world);
+    const rT = mkRoute(); m.setRoute(rT);
+    const a = await fly(m, (inp) => m.step(1 / 60, inp, world), rT);
+    const host = await startWorkerHost({ worker: nodeWorker(), world: null, testWorld: TEST_WORLD(3000), shared: false });
+    const v = await host.create({ spec: SPECS.f16 }, {});
+    v.reset(start);
+    const rW = mkRoute(); v.setRoute(rW);
+    await host.flush();
+    const b = await fly(v, async (inp) => { host.step(1 / 60, inp); await host.flush(); }, rW);
+    check('Worker host: a route flown by nav sequences as in-thread (mirrored structure, the worker\'s sequencing reported back), page edit mid-flight included', a.hash === b.hash && a.seqs === b.seqs && a.seqs.length > 3, `legs ${a.seqs} / ${b.seqs}; ${a.hash.slice(0, 12)} / ${b.hash.slice(0, 12)}`);
+    host.stop();
+  }
+}
+
 let failed = 0;
 console.log('\n=== sim worker ' + '='.repeat(80));
 for (const r of rows) { if (!r.ok) failed++; console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name.padEnd(112)} ${r.detail}`); }

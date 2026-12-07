@@ -155,6 +155,8 @@ export class RefTable {
     return i;
   }
   ref(i) { return i === -1 ? null : i === -2 ? undefined : this.list[i]; }
+  /** A remote table learns a reference (the worker announces its ids; the page resolves them to its own objects). */
+  set(i, o) { this.list[i] = o; if (o !== null && typeof o === 'object') this.ids.set(o, i); }
   clear() { this.list.length = 0; this.ids.clear(); }
 }
 

@@ -215,7 +215,9 @@ export class FlightView {
   reset(start, world, opts) { return this._host.exec('reset', start, opts); }   // (the world is the host's)
   setAssist(on) { this._host.exec('setAssist', on); return this.assist; }
   engageNav() { return this._host.exec('engageNav'); }
-  setRoute(route) { return this._host.exec('setRoute', route ? this._refs.id(route) : -1); }   // (a reference: the route stays a main-thread object)
+  setRoute(route) {   // (a reference: the route stays a main-thread object; a worker host mirrors it)
+    return this._host.setRoute ? this._host.setRoute(route) : this._host.exec('setRoute', route ? this._refs.id(route) : -1);
+  }
   failEngine(i, failed = true) { return this._host.exec('failEngine', i, failed); }
   /** Autopilot targets (gpu-resume: re-engaged with the saved altitude / heading / speed). */
   setAutopilotTargets(t) { return this._host.exec('apTargets', t); }

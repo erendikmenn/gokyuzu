@@ -20,7 +20,7 @@ import { pushCommand, shiftCommand, applyCommand } from './commands.js';
 
 // A view whose model was replaced (re-attach) no longer commands anything: like calling a dropped model, harmless.
 let warnedDetached = false;
-const DETACHED = {
+export const DETACHED = {
   visual: null,
   subscribe() {},
   listen() { return null; },
@@ -88,6 +88,8 @@ export function createInThreadHost({ world = null } = {}) {
       publish(null);
       return result;
     },
+    /** Run fn once the view shows the effect of every command sent so far (in-thread: at once). */
+    afterSync(fn) { fn(); },
     /** One view handler = one model subscription, delivered after a publish + sync (see FlightView.on). */
     listen(type, cb) {
       if (!model) return null;
