@@ -91,9 +91,7 @@ Taslak Fable'a danışıldı; P1–P19 önerileri işlendi. Hiçbir adım ücret
 
 **5. G2 pilotu** (20 karo, P17, P18)
 - Karolar kuru sayımdan seçilir: düşük yoğunluklu bir LTFM karosu, dik Boğaz yamacı, simge maskeli bir karo, adım 768 ile 896, aynı karonun iki üretimi.
-- Codex gpt-6-sol ile Image API gpt-image-2 medium/high karşılaştırılır.
-  - API kısmı kullanıcı onayıyla, ~$2–5.
-  - Batch'in görüntü düzenleme uç noktasını kapsadığı ve güncel fiyatlar pilot öncesi doğrulanır.
+- Üretim Codex gpt-6-sol ile, seri yapılır (karar aşağıda). API karşılaştırması yapılmaz; ücretli çağrı yok.
 - **Kalite kapıları:**
   - `placed_at` konum doğrulaması.
   - Karo LAB ortalama/sapma eşiği.
@@ -140,7 +138,13 @@ Taslak Fable'a danışıldı; P1–P19 önerileri işlendi. Hiçbir adım ücret
 | Image API gpt-image-2 high | Paralel, ~1 gün | ~$0,22/çağrı → **~$365**; Batch kapsarsa ~$182 | Aynı |
 | Adaylarla (~1.955 çağrı) | +%18 | medium ~$123, high ~$430 | — |
 
-Öneri: pilot sonucuna göre Image API medium; kapıdan geçemeyen karolar high ile yeniden üretilir. Ödeme ve kredi kararı kullanıcınındır.
+**Karar (kullanıcı, 2026-12-07): Codex seri.** Ücretli API kullanılmaz. Bunun sonuçları:
+
+- **Tek iş:** aynı anda yalnız bir Codex işi çalışır; paralel çalışmada karo karışması yaşandı.
+- **Konum doğrulaması:** her karo `placed_at` kapısından geçer; geçemeyen reddedilir.
+- **Kota:** betik plan kotası limitinde durur (`LimitReached`). Limit başka hesapla ya da paralel oturumla aşılmaz. Kota açıldığında manifest'ten (karo kimliği, girdi hash'i, durum) kaldığı yerden devam edilir.
+- **Süre:** ~1.655 çağrı × ~104 s ≈ 48 saat saf üretim. Haftalık kota yüzünden takvim süresi haftalardır. Öncelik halkaları sırasıyla üretildiği için her halka bitince yayına hazır olur.
+- **Koşullar:** OpenAI koşullarındaki "programatik çıkarma" maddesi riski kullanıcı tarafından kabul edildi (açık kaynak, ticari olmayan proje).
 
 ### Ölçüm planı
 
@@ -165,4 +169,4 @@ Taslak Fable'a danışıldı; P1–P19 önerileri işlendi. Hiçbir adım ücret
 
 1. Kuru bölge sayımı (aşama 1).
 2. Dikey dilim: hizalı L8 karoları, normal imagery yolu, WebP – KTX2 A/B (aşama 3).
-3. Genişletilmiş G2 pilotu (aşama 5). API kısmı onaya bağlı.
+3. Genişletilmiş G2 pilotu (aşama 5), Codex seri.
