@@ -1,0 +1,121 @@
+//! src/nav port vs tests/nav.test.mjs geometry (KSFO 28R from the Golden Gate, straight in, established on final,
+//! helicopter, no env) and a route + LNAV sequence. Expected values: the JS model in Node 26.8.2 arm64 (bit patterns),
+//! so the file runs with `--features v8-arm64-fma` only (portable fdlibm is within 1 ulp).
+#![cfg(feature = "v8-arm64-fma")]
+use gokyuzu_fdm::autopilot::runway_ends_from_json;
+use gokyuzu_fdm::json;
+use gokyuzu_fdm::nav::{build_approach, Bounds, From, Lnav, NavCat, NavEnv, NavIn, NavPhase, Route, Wp, WpKind};
+use gokyuzu_fdm::world::{World, WorldCaps};
+
+struct Flat;
+impl World for Flat {
+    fn caps(&self) -> WorldCaps { WorldCaps { ground: true, ..Default::default() } }
+    fn ground_height(&mut self, _x: f64, _z: f64) -> f64 { 4.0 }
+}
+
+const RAD: f64 = std::f64::consts::PI / 180.0;
+const BOUNDS: Bounds = Bounds { min_x: -16467.0, max_x: 20799.0, min_z: -28016.0, max_z: 7745.0 };
+const GGB: &[(WpKind, u64, u64, u64)] = &[
+    (WpKind::Base, 0x40d539321dedccb1, 0x40b44f6557bf0fd8, 0x408d870a3d70a3d7),
+    (WpKind::If, 0x40ccc0f86ebb0948, 0x40bcfb5390ca2e6e, 0x408400a3d70a3d71),
+    (WpKind::Faf, 0x40c796fc67521e94, 0x40b79f10f6a16775, 0x408400a3d70a3d71),
+    (WpKind::Thr, 0x40988e8f5c28f5c3, 0x408290f5c28f5c29, 0x4010000000000000),
+];
+const STRAIGHT: &[(WpKind, u64, u64, u64)] = &[
+    (WpKind::If, 0x40ccc0f86ebb0948, 0x40bcfb5390ca2e6e, 0x408400a3d70a3d71),
+    (WpKind::Faf, 0x40c796fc67521e94, 0x40b79f10f6a16775, 0x408400a3d70a3d71),
+    (WpKind::Thr, 0x40988e8f5c28f5c3, 0x408290f5c28f5c29, 0x4010000000000000),
+];
+const EST: &[(WpKind, u64, u64, u64)] = &[
+    (WpKind::Faf, 0x40bbb62097c44f84, 0x40ab08c002ca5e4e, 0x4074f47ae147ae15),
+    (WpKind::Thr, 0x40988e8f5c28f5c3, 0x408290f5c28f5c29, 0x4010000000000000),
+];
+const HELI: &[(WpKind, u64, u64, u64)] = &[
+    (WpKind::Base, 0x40b7abae038279c5, 0x409345ed2e1ee45c, 0x4071251eb851eb85),
+    (WpKind::If, 0x40af8aa4907ceace, 0x409d476283a1e044, 0x4066dc28f5c28f5c),
+    (WpKind::Hov, 0x4097b98acb77f060, 0x4081b3d74bdba2fa, 0x4027000000000000),
+];
+const FIGHTERNOENV: &[(WpKind, u64, u64, u64)] = &[
+    (WpKind::Base, 0x40d0b23e03a663fa, 0x40aea0020a6da789, 0x4088c3d70a3d70a4),
+    (WpKind::If, 0x40c6552ecded8ea4, 0x40b651065aac1db4, 0x407e7ae147ae147b),
+    (WpKind::Faf, 0x40c28c77e56a35b5, 0x40b263783ce6a841, 0x407e7ae147ae147b),
+    (WpKind::Thr, 0x40988e8f5c28f5c3, 0x408290f5c28f5c29, 0x4010000000000000),
+];
+
+fn ksfo28r() -> gokyuzu_fdm::autopilot::RunwayEnd {
+    let p = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/sf/runways.json");
+    let (ends, names) = runway_ends_from_json(&json::parse(&std::fs::read_to_string(p).unwrap()).unwrap());
+    let i = names.iter().position(|n| n == "KSFO 28R").unwrap();
+    assert_eq!(i, 4);
+    ends[i]
+}
+
+fn check(name: &str, got: &[Wp], want: &[(WpKind, u64, u64, u64)]) {
+    assert_eq!(got.len(), want.len(), "{name}: point count");
+    for (g, w) in got.iter().zip(want) {
+        assert_eq!(g.kind, w.0, "{name}");
+        assert_eq!((g.x.to_bits(), g.z.to_bits(), g.alt.unwrap().to_bits()), (w.1, w.2, w.3), "{name} {:?}", g.kind);
+        assert!(g.fixed_alt);
+    }
+}
+
+fn build(cat: NavCat, from: From, env: Option<NavEnv>) -> Vec<Wp> {
+    let rw = ksfo28r();
+    let mut out = [Wp::default(); 4];
+    let mut id = 1;
+    let mut flat = Flat;
+    let mut w: Option<&mut dyn World> = Some(&mut flat);
+    let n = build_approach(&rw, cat, &from, env.as_ref(), &mut w, &mut id, &mut out);
+    assert_eq!(id, 1 + n as u32, "one id per point");
+    out[..n].to_vec()
+}
+
+#[test]
+fn approach_geometry_matches_js() {
+    let rw = ksfo28r();
+    let env = Some(NavEnv { obstacle: false, bounds: Some(BOUNDS) });
+    check("ggb", &build(NavCat::Airliner, From { x: -14500.0, z: -23500.0, track: 100.0 * RAD }, env), GGB);
+    check("straight", &build(NavCat::Airliner, From { x: rw.x - rw.dx * 30000.0, z: rw.z - rw.dz * 30000.0 + 1500.0, track: rw.course },
+        Some(NavEnv { obstacle: false, bounds: None })), STRAIGHT);
+    check("est", &build(NavCat::Airliner, From { x: rw.x - rw.dx * 9000.0, z: rw.z - rw.dz * 9000.0, track: rw.course }, env), EST);
+    check("heli", &build(NavCat::Helicopter, From { x: -14500.0, z: -23500.0, track: 0.0 }, env), HELI);
+    check("fighter, no env", &build(NavCat::Fighter, From { x: 0.0, z: 0.0, track: f64::NAN }, None), FIGHTERNOENV);
+}
+
+#[test]
+fn route_and_lnav_match_js() {
+    let rw = ksfo28r();
+    let mut flat = Flat;
+    let mut w: Option<&mut dyn World> = Some(&mut flat);
+    let mut r = Route::new(17);
+    r.env = Some(NavEnv { obstacle: false, bounds: Some(BOUNDS) });
+    r.set_position(-1500.0, -14500.0, 340.0 * RAD);
+    let _a = r.add(-4000.0, -21000.0, None, Some(900.0), &mut w);
+    let b = r.add(3000.0, -25000.0, None, Some(1200.0), &mut w);
+    let _c = r.add(9000.0, -17000.0, Some(1), None, &mut w);
+    r.set_default_alt(Some(1500.0));
+    assert!(r.set_speed(b, None, Some(0.7)));
+    assert!(r.set_approach(&rw, Some(NavCat::Airliner), None, &mut w));
+    let ids: Vec<u32> = (0..r.len()).map(|i| r.wp(i).id).collect();
+    assert_eq!(ids, vec![17, 19, 18, 20, 21, 22, 23]);
+    let mut l = Lnav::new();
+    let mut s = NavIn { x: -1500.0, z: -14500.0, vx: 0.0, vz: -120.0, alt: 600.0, hdg: 0.0, category: NavCat::Airliner, bank_max: 25.0 * RAD,
+        roll_time: 5.0, heading_gain: 2.0, on_ground: false };
+    let want: &[(bool, usize, usize, WpKind, NavPhase, u32, [u64; 10])] = &[
+        (true, 0, 7, WpKind::Wpt, NavPhase::Enroute, 0, [0x40bb3431b31117ca, 0x40752f665ad6c92f, 0xbfd77fc6ae0c8e62, 0x0000000000000000, 0x8000000000000000, 0xbfd77fc6ae0c8e62, 0x408c200000000000, 0x4060138d4fdf3b64, 0x40f58d12b9d9729e, 0x40a897ccd58e5663]),
+        (true, 1, 7, WpKind::Wpt, NavPhase::Enroute, 1, [0x40ca50b8a06f2503, 0x405a99da241bde48, 0x3ffde8a225150891, 0x40648a41462fcf46, 0x406020f71f0f34ce, 0x3ffcb0bb53932e6b, 0x4097700000000000, 0x4060138d4fdf3b64, 0x40f3d1cf2b821ace, 0x40a897ccd58e5663]),
+        (true, 2, 7, WpKind::Wpt, NavPhase::Enroute, 2, [0x40c2e78635f55667, 0x407448fa2441c5be, 0xbfe4978fa3269ee1, 0xc06e36b851eb8502, 0x40743f851eb85200, 0xbfe100edf132e775, 0x4092c00000000000, 0x406cd5cfb051d68a, 0x40f073a8de32e0fa, 0x40a897ccd58e5663]),
+        (true, 3, 7, WpKind::Base, NavPhase::Approach, 3, [0x40e135f9ede54540, 0x406286fd26106962, 0x4004b0e6e79fb26c, 0xc0325f1b3c14c098, 0x40721ca29be16f87, 0x4004c252333d7167, 0x408d870a3d70a3d7, 0x405b02209aaa3ad2, 0x40ec093710e9361d, 0x40a897ccd58e5663]),
+        (true, 4, 7, WpKind::If, NavPhase::Approach, 4, [0x40bbfffb43f29045, 0x406e86a8d2b46518, 0xbffe0a09b86dd0fa, 0x40900449fa64454c, 0x407039a9c86b00be, 0xc002f9b4b1a1f633, 0x408400a3d70a3d71, 0x405b02209aaa3ad2, 0x40d577fed0fca411, 0x40a897ccd58e5663]),
+        (true, 5, 7, WpKind::Faf, NavPhase::Final, 5, [0x40a850c69d125a1c, 0x4072641f5ed72298, 0xbff1790c0e4bba6d, 0x4065879dfaccde2f, 0xc06017eed1460f7e, 0xbff2c0023109753f, 0x408400a3d70a3d71, 0x4057266516db0dd8, 0x40cd32c2383e8f33, 0x40a897ccd58e5663]),
+    ];
+    for (k, wnt) in want.iter().enumerate() {
+        let o = *l.update(Some(&mut r), &s, 0.1);
+        assert_eq!((o.valid, o.index, o.count, o.kind, o.phase, o.seq), (wnt.0, wnt.1, wnt.2, Some(wnt.3), wnt.4, wnt.5), "update {k}");
+        let got = [o.dist, o.brg, o.course, o.xtk, o.along, o.track_cmd, o.alt, o.speed, o.remaining, o.turn_radius].map(f64::to_bits);
+        assert_eq!(got, wnt.6, "update {k}: dist brg course xtk along trackCmd alt speed remaining turnRadius");
+        let wp = *r.wp(r.active.min(r.len() - 1));
+        s.x = s.x + (wp.x - s.x) * 0.97; s.z = s.z + (wp.z - s.z) * 0.97;
+    }
+    assert_eq!((r.version, r.seq, r.active), (6, 5, 5));
+}
