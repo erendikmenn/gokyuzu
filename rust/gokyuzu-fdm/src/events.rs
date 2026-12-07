@@ -18,6 +18,7 @@ pub enum Ev {
     Crash = 11,       // code = reason, a0 cause, a1..a3 position, a4 hit handle (NaN), a5 kind
     Failure = 12,     // code = kind, a0 on, payload per kind (see failures.rs)
     Nav = 13,         // code = nav event type, a0 = on (athr)
+    Afcs = 14,        // helicopter AFCS (SAS/FPS) switched: a0 = on
 }
 
 /// Warning keys (`warnings.*` and the warning-event `type`s).
@@ -29,6 +30,8 @@ pub enum Warn {
     // event-only types
     GearLocked, GearAltDown, ReverserInhibit, ApUnavailable, TailStrike, Apu, Rat, Epu, FireHandle,
     RestartUnavailable, RestartEnvelope, Relight, ApuEnvelope, NoEmergency, TailRotor,
+    // helicopter
+    LowRotor, HighRotor, Overtorque, Vrs, LowFuel, Engine,
 }
 
 pub const WARN_NAMES: &[&str] = &[
@@ -36,6 +39,7 @@ pub const WARN_NAMES: &[&str] = &[
     "lowEnergy", "alphaFloor", "togaLock", "lowSpeed",
     "gearLocked", "gearAltDown", "reverserInhibit", "apUnavailable", "tailStrike", "apu", "rat", "epu", "fireHandle",
     "restartUnavailable", "restartEnvelope", "relight", "apuEnvelope", "noEmergency", "tailRotor",
+    "lowRotor", "highRotor", "overtorque", "vrs", "lowFuel", "engine",
 ];
 
 #[derive(Clone, Copy, Debug)]

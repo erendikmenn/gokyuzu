@@ -22,3 +22,7 @@ pub mod fw_failures;
 pub mod fcs;
 pub mod autopilot;
 pub mod fixedwing;
+pub mod heli_aero;
+pub mod heli_afcs;
+pub mod helicopter;
+pub mod heli_failures;

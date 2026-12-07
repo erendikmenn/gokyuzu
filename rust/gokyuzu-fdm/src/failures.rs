@@ -279,6 +279,7 @@ fn inject_opts<M: FailModel>(md: &mut M, kind: Kind, drawn: &FailOpts) -> bool {
     let Some(mut o) = md.fail_normalize(kind, &input) else { return false };
     if kind == Kind::Hydraulic { o.systems = drawn.systems; }
     if kind == Kind::Gear { o.which = drawn.which; }
+    if kind == Kind::TailRotor { o.mode = drawn.mode; }
     o.random = true;
     if md.fm_ref().has(kind) { off(md, kind, false); }
     md.fm().active[kind as usize] = Some(o);
