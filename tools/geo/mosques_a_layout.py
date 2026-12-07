@@ -5,7 +5,7 @@ own so the shared layout.json is untouched until the mosques join the live set. 
   origin {x, z}   local m: centre of the main dome (see below)      heading   rad, 0 = grid north, clockwise; model +Y
   outline         model-frame outer ring of the OSM mosque polygon   court     model-frame courtyard (inner ring), if any
   ext             [x0, x1, y0, y1] of the outline (model frame)      towers    OSM man_made=tower nodes (minarets) inside
-  osm, zones      ids and buffered footprint for the city exclusions (same use as layout.json sites)
+  osm, zones      ids and buffered footprint, also merged into data/ist/landmarks-exclude-a.json (?lm=a city sink)
 Frame: the axis is the length-weighted dominant edge direction of the outline (mod 90°); of its four directions the one
 nearest the qibla (≈151.6° true ≈ 150.3° on the UTM 35N grid here) is +Y. Real qiblas deviate ±10°, so the qibla only
 picks the direction. Dome centre: with a courtyard (inner ring) the hall spans from the courtyard's qibla edge + the
@@ -27,6 +27,9 @@ from landmarks_ist_layout import centroid, heading_of, to_model, osm_id, zone_of
 
 RAW = os.path.join(DATA_DIR, '_cache', 'raw', 'osm_landmarks')
 OUT = os.path.join(ROOT, 'blender', 'landmarks_ist', 'layout_mosques_a.json')
+EXCL = os.path.join(DATA_DIR, 'landmarks-exclude-a.json')
+# model-frame rects (relative to the dome-centre origin) of parts built outside the OSM outline (mosques_a.py)
+ANNEX = {'nuruosmaniye': [(-32.0, -15.0), (-16.0, -15.0), (-16.0, 15.0), (-32.0, 15.0)]}   # hünkâr kasrı + ramp
 QIBLA_GRID = 150.3
 
 # id -> (name, cut-out, OSM mosque element, portico depth in front of the hall (m), (dx, dy) dome offset in the model frame)
@@ -112,11 +115,16 @@ def main():
                 if x0 - 3 <= X <= x1 + 3 and y0 - 3 <= Y <= y1 + 3:
                     towers.append([round(float(X - ox), 2), round(float(Y - oy), 2), osm_id(n)])
         ids = [oid] + [t[2] for t in towers]
+        zones = [zone_of(outer, 3.0)]
+        annex = ANNEX.get(lid)
+        if annex:                       # modelled parts outside the OSM outline: their own zone (model rect -> world)
+            zones.append([[round(o[0] + X * math.cos(h) + Y * math.sin(h), 1), round(o[1] + X * math.sin(h) - Y * math.cos(h), 1)]
+                          for X, Y in annex])
         sites[lid] = {'name': name, 'origin': {'x': round(o[0], 2), 'z': round(o[1], 2)}, 'heading': round(h, 6),
                       'headingDeg': round(hd, 1), 'outline': outline,
                       'ext': [round(float(x0 - ox), 2), round(float(x1 - ox), 2), round(float(y0 - oy), 2), round(float(y1 - oy), 2)],
                       'court': rel(court) if court is not None else None, 'towers': towers, 'osm': ids,
-                      'zones': [zone_of(outer, 3.0)]}
+                      'annex': annex, 'zones': zones}
         cs = ''
         if court is not None:
             cs = f" court x {court[:, 0].min() - ox:.1f}..{court[:, 0].max() - ox:.1f} y {court[:, 1].min() - oy:.1f}..{court[:, 1].max() - oy:.1f}"
@@ -124,6 +132,15 @@ def main():
     json.dump({'note': 'A-group mosques (tools/geo/mosques_a_layout.py, OSM © OpenStreetMap contributors, ODbL).',
                'sites': sites}, open(OUT, 'w'), indent=1)
     print('wrote', OUT)
+    # ?lm=a city exclusions (shared with the other A-group landmarks): update only the mosque entries
+    ex = json.load(open(EXCL)) if os.path.exists(EXCL) else {
+        'version': 1, 'note': 'A-group landmarks (?lm=a): NOT applied to the live city; merge into landmarks-exclude.json '
+        'when these models go live. Same schema as landmarks-exclude.json.', 'landmarks': {}}
+    for lid, v in sites.items():
+        ex['landmarks'][lid] = {'name': v['name'], 'osmIds': v['osm'], 'zones': v['zones']}
+    ex['osmIds'] = sorted({i for v in ex['landmarks'].values() for i in v['osmIds']})
+    json.dump(ex, open(EXCL, 'w'), indent=1)
+    print('wrote', EXCL, f"({len(ex['landmarks'])} landmarks)")
 
 
 if __name__ == '__main__':
