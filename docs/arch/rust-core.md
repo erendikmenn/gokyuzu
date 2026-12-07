@@ -176,34 +176,74 @@ Per 60 Hz frame (`step()` only, best of 5, all 24 recordings, same process, JS w
 The fighters gain the most (≈ 3.2×), the airliners less (1.4–2.4×). This was not profiled further. The JS timings
 vary by ±20 % between runs (JIT warm-up), the WASM ones by a few per cent.
 
-## Hooking it into the sim host (not done: next steps)
+## Game-side adapter (`?fdm=wasm`): design note
 
-The flight model sits behind `src/sim/host.js` (docs/arch/sim-split.md). A WASM model fits there as a model object
-with the JS model's interface:
+Not implemented. It is coded once the sim worker work (`feature/sim-worker`: SimHost in a worker, three-free world
+queries) is merged, against that interface. This section fixes the shape so the two pieces meet without rework.
 
-1. **Flag**: `?fdm=wasm` (or a setting) in main.js picks `createWasmFixedWing(spec)` instead of `createFixedWingModel`.
-   The loader fetches `gokyuzu_wasm.wasm` once (`WebAssembly.compileStreaming`). If it fails, fall back to JS.
-2. **Model shim** (`src/flight/wasm-model.js`, to write): wraps `fdm-wasm.mjs` in the FixedWingModel interface the
-   publisher and `applyCommand` read:
-   - readable properties come from the state block (position / quaternion as THREE objects updated in place);
-   - `on(type, cb)` / `_emit` come from the event records, with JS info objects built per event (events are rare);
-   - crash text comes from `(reason, cause, hit)` with fixedwing.js's wording;
-   - autobrake codes 1000 / 1001, autopilot mode codes → strings, `approachRunway` ids;
-   - `failures` exposes inject / clear / random (mode, suspended, `seed` → a setter export, to add);
-   - `getVisualState()` needs a visual export (`get_visual_state` exists in Rust; publish it into a second block).
-3. **Setters the host writes** (`src/sim/commands.js`: `pendingThrottle = null`, autopilot targets, `random.suspended`,
-   seed): small `gk_fw_set_*` exports. The fields are already `pub` in Rust.
-4. **Event timing**: JS emits mid-substep and handlers read the model at that moment. The WASM delivers events after the
-   call, against end-of-frame state. The in-thread host already publishes before handlers run (sim-split.md), so the
-   view's handlers see the same thing. Code that reads `window.__game.flight` inside a handler would see end-of-frame
-   values.
-5. **Worker host**: the WASM is self-contained (Math and world imports only), so it runs unchanged inside a worker.
-   The world (terrain, runways, obstacles) must exist in the worker; that is the worker host's own blocker
-   (sim-split.md "What remains").
-6. **Tests**: run `wasm-replay.mjs` in CI on the recordings, and add a game-level smoke test with `?fdm=wasm`.
+### Where it plugs in
 
-Not ported yet, so a flight that needs it stays on JS: route / LNAV (`setRoute`, `engageNav`). The assist layer's
-readout is in the state block; the shim maps it back to `assist.phase / cue / prot / app / at` objects.
+`SimHost` (src/sim/host.js) owns a model object: `attach(model)`, `step(dt, input, world)`, `frame()` →
+`model.getVisualState()`, `exec(name, …args)` → `applyCommand(model, …)`, `listen(type, cb)` → `model.on`. The
+publisher reads the model's properties in schema key order. The adapter is therefore a **model object**, not a new
+host: `src/flight/wasm-model.js` wraps `fdm-wasm.mjs` in the FixedWingModel / HelicopterModel interface. Both hosts
+(in-thread and worker) take it unchanged.
+
+1. **Factory and flag.** main.js picks the factory in one place (`def.spec.category === 'helicopter' ?
+   createHelicopterModel : createFixedWingModel`, src/app/main.js). A `createWasmFixedWing / createWasmHelicopter`
+   pair with the same `(spec, { contacts, failureSeed })` signature replaces them there (and in the worker's init)
+   when `?fdm=wasm` is set, the module compiled, and the spec is ported. Otherwise the JS factories are used. Compile once and early (`WebAssembly.compileStreaming`, awaited at boot / in the worker's init message),
+   because `attach` is synchronous. If the fetch or compile fails, fall back to JS with one console warning. The
+   failure seed comes from `host.newSeed()` as for the JS model (`opts.failureSeed` → `gk_*_new(…, seed)`).
+2. **World.** The WASM imports `gokyuzu_world.{gk_ground, gk_water, gk_on_runway, gk_hit, gk_span, gk_obstacle_height}`.
+   These map one to one onto `composeQueries` (src/sim/world-query.js): `getGroundHeight`, `isWater`, `isOnRunway`,
+   `hitTest`, `getObstacleSpan`, `getObstacleHeight`. The page world and the worker's world mirror both provide
+   them. `hitTest` objects go through a handle table (the host's `RefTable` fits) and come back as `crashHit`.
+   Runways go in once per map as JSON (`gk_*_set_world`).
+3. **Reads.** Getters over the state block, cached per step: scalars direct; `position` / `quaternion` / `velocity`
+   as THREE objects updated in place after each `step`; enum codes → strings through the adapter's tables
+   (`ASSIST_*`, `WARN_NAMES` / `HE_WARN_NAMES`, autopilot modes, autobrake 1000 / 1001); `warnings` as an object
+   rebuilt from the bit mask (keys in the JS model's order: the schema's shapes depend on it). The publisher's slot
+   must equal the JS model's. The acceptance test is `tests/sim-parity.test.mjs` run with the WASM model under
+   `host-math`, bit-exact over every schema field.
+4. **Commands.** `applyCommand` calls model methods by name. The shim provides the same names (`command`,
+   `failures.inject / clear / random`, `setAssist`, `assist.requestApproach / cancelApproach`, `engageNav`,
+   `setRoute`, `setMass`, `reset`). It also provides the setters commands.js writes (`pendingThrottle = null` →
+   `clearPendingThrottle()`, autopilot targets, `random.suspended`, seed) as small `gk_*_set_*` exports; the Rust
+   fields are already `pub`. Return values are synchronous WASM calls in both hosts.
+5. **Events.** `on(type, cb)` keeps the JS listener list; after each call the shim drains the event records and
+   builds the JS info objects (events are rare, so this allocation is outside the per-step path). The crash text is
+   built from `(reason, cause, hit)` with fixedwing.js / helicopter.js wording. Timing differs from JS: the WASM
+   reports events after the call, against end-of-call state, while JS emits mid-substep. The in-thread host already
+   publishes before handlers run, and the worker delivers events with the next snapshot, so view handlers see the
+   same thing either way. Only code that reads `__game.flight` inside a handler would see end-of-frame values.
+6. **Visual state.** `getVisualState()` needs a visual export (`get_visual_state` exists in Rust). It is published into
+   a second preallocated block, and the shim returns one reused object, as the JS model does.
+
+### The worker blockers (sim-split.md "What remains"), as seen from the WASM core
+
+| blocker | WASM core today |
+|---|---|
+| 1. helicopter input back-drive | `gk_he_step` returns the lever; the adapter writes `input.throttle`. The snapshot's lever-out field reads it. |
+| 2. `pendingThrottle` read-and-clear | `PENDING_THROTTLE` slot (NaN = null) + `clearPendingThrottle()`. An edge / sequence counter for the worker is a one-slot addition. |
+| 3. synchronous return values | Every export returns synchronously inside the worker. Only the render side needs the ack path, which is the same as for the JS model. |
+| 4. route by reference | Route / LNAV port (in progress): the route lives in the Rust model and map edits become commands (`gk_*_route_*`). The nav state is published back. |
+| 5. world queries | The world imports above, served by `composeQueries` in the worker. |
+| 6. flat command arguments | The ABI is already flat (numbers + JSON strings for spec / runways). |
+| 7. events from inside the step | The WASM already delivers events after the call. A command from a handler applies on the next call. |
+| 8. failures RNG seed | `gk_*_new(…, seed)`, `random_seed`, `random_host`. |
+| 9. audio's 30 ms `getVisualState()` | The visual block, read without stepping. |
+
+### Order of work (after `feature/sim-worker` merges)
+
+1. `wasm-model.js` fixed wing: reads + commands + events, with `sim-parity.test.mjs` / `sim-view.test.mjs` run over it
+   (bit-exact schema, identical command returns and event streams).
+2. Helicopter shim on the same base.
+3. Route commands once the Route / LNAV port lands, then `?fdm=wasm` in both hosts, with a game-level smoke test.
+4. CI: `wasm-replay.mjs` over the recordings, plus the sim suites with the WASM model.
+
+Until then, a flight that needs route / LNAV stays on JS. The assist layer's readout is already in the state block;
+the shim maps it back to `assist.phase / cue / prot / app / at` objects.
 
 ## Status
 
