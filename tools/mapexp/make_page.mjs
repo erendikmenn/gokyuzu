@@ -2,6 +2,7 @@
 // Local comparison page of the İstanbul map experiment: before/after slider (A ↔ variant) per region and shot, cost
 // tables per variant and device profile, commentary. Output outside git: .cache/mapexp/compare/index.html (+ JPEGs).
 // usage: node tools/mapexp/make_page.mjs [--run .cache/mapexp/run] [--notes .cache/mapexp/notes.json] [--out .cache/mapexp/compare]
+//          [--set v2]   (map v2 sample: A / G0 / G1 / G2, both slider sides selectable)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -13,7 +14,10 @@ const notesPath = path.resolve(arg('--notes', '.cache/mapexp/notes.json'));
 const notes = fs.existsSync(notesPath) ? JSON.parse(fs.readFileSync(notesPath, 'utf8')) : {};
 fs.mkdirSync(out, { recursive: true });
 
-const VARIANTS = { a: 'A · mevcut', a2: 'A2 · mevcut, tekrar (gürültü tabanı)', b: 'B · OSM zemin + yollar', c: 'C · B + 2 m kıyı', d: 'D · C + İstanbul atlası + yarımada 2–4 kat', e: 'E · D + yeni Galata Kulesi' };
+const SET = arg('--set', 'be');
+const VARIANTS = SET === 'v2'
+  ? { a: 'A · mevcut', a2: 'A2 · mevcut, tekrar (gürültü tabanı)', g0: 'G0 · kural taslağı, AI yok (kontrol)', g1: 'G1 · stilize, GPT Image zemin', g2: 'G2 · foto-gerçekçi, GPT Image zemin', g1z: 'G1z · stilize, Z-Image zemin (yerel)', g2z: 'G2z · foto-gerçekçi, Z-Image zemin (yerel)' }
+  : { a: 'A · mevcut', a2: 'A2 · mevcut, tekrar (gürültü tabanı)', b: 'B · OSM zemin + yollar', c: 'C · B + 2 m kıyı', d: 'D · C + İstanbul atlası + yarımada 2–4 kat', e: 'E · D + yeni Galata Kulesi' };
 const data = { profiles: {}, regions: {}, shots: ['300', '1000', '3000', 'cockpit'] };
 const toJpg = [];
 for (const profile of fs.existsSync(run) ? fs.readdirSync(run) : []) {
@@ -47,8 +51,15 @@ for (const [k, rel] of Object.entries(notes.images || {})) {
   else delete notes.images[k];
 }
 
+// other files referenced from the notes' html (videos, 2D crops): copied to files/<name>
+for (const [k, rel] of Object.entries(notes.files || {})) {
+  const src = path.resolve(rel);
+  if (fs.existsSync(src)) { fs.mkdirSync(path.join(out, 'files'), { recursive: true }); fs.copyFileSync(src, path.join(out, 'files', k)); }
+  else console.warn('missing', rel);
+}
+
 const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>İstanbul harita kıyası</title>
+<title>${SET === 'v2' ? 'Harita v2 örneği' : 'İstanbul harita kıyası'}</title>
 <style>
 :root{--bg:#f6f5f2;--fg:#1d1d1f;--mut:#6b6b70;--card:#fff;--line:#e2e0db;--acc:#0b6bcb;--good:#1a7f37;--bad:#b3261e}
 @media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#ececef;--mut:#9a9aa2;--card:#1d1d21;--line:#2e2e34;--acc:#5aa3f0;--good:#4cc36b;--bad:#f2796f}}
@@ -59,7 +70,7 @@ main{max-width:1500px;margin:0 auto;padding:20px 16px 60px}h1{font-size:24px;mar
 .seg button{border:0;background:transparent;color:var(--fg);padding:6px 11px;font:inherit;font-size:13px;cursor:pointer}
 .seg button.on{background:var(--acc);color:#fff}
 .cmp{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden;user-select:none;touch-action:none;cursor:ew-resize}
-.cmp.phone{aspect-ratio:412/915;max-width:420px}
+.cmp.phone{aspect-ratio:915/412;max-width:920px}
 .cmp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 .cmp .top{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
 .cmp .line{position:absolute;top:0;bottom:0;left:var(--x);width:2px;background:#fff;box-shadow:0 0 4px #000}
@@ -71,16 +82,17 @@ th:first-child,td:first-child{text-align:left}.wrap{overflow-x:auto}.up{color:va
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}.grid img{width:100%;border-radius:8px}
 ul{margin:6px 0;padding-left:20px}code{font-size:12px}
 </style></head><body><main>
-<h1>İstanbul haritası: karşılaştırmalı prototip</h1>
-<div class="mut">Dal <code>exp/harita-kiyas</code> · varyantlar yalnız <code>?map=ist&amp;mapexp=b…e</code> bayrağıyla açılır, canlı oyun değişmez · sabit kadraj, donmuş saat/güneş, <code>?telemetry=0</code></div>
+<h1>${SET === 'v2' ? 'Harita v2 örneği: 2×2 km Sultanahmet / Tarihi Yarımada' : 'İstanbul haritası: karşılaştırmalı prototip'}</h1>
+<div class="mut">Dal <code>exp/harita-kiyas</code> · varyantlar yalnız <code>?map=ist&amp;mapexp=${SET === 'v2' ? 'g0|g1|g2' : 'b…e'}</code> bayrağıyla açılır, canlı oyun değişmez · sabit kadraj, donmuş saat/güneş, <code>?telemetry=0</code></div>
 <div class="bar">
  <div><span class="mut">Profil </span><span class="seg" id="sProfile"></span></div>
  <div><span class="mut">Bölge </span><span class="seg" id="sRegion"></span></div>
  <div><span class="mut">Kadraj </span><span class="seg" id="sShot"></span></div>
- <div><span class="mut">A ile kıyasla </span><span class="seg" id="sVar"></span></div>
+ <div><span class="mut">Sol </span><span class="seg" id="sLeft"></span></div>
+ <div><span class="mut">Sağ </span><span class="seg" id="sVar"></span></div>
 </div>
 <div class="cmp" id="cmp" style="--x:50%"><img id="iB" alt=""><img id="iA" class="top" alt=""><div class="line"></div><span class="tag tl" id="tA">A</span><span class="tag tr" id="tB"></span></div>
-<div class="mut" style="margin-top:6px">Sürükle: sol taraf A (mevcut), sağ taraf seçili varyant. Klavye ←/→.</div>
+<div class="mut" style="margin-top:6px">Sürükle: sol taraf ve sağ taraf yukarıdaki seçimler. Klavye ←/→.</div>
 <div class="card"><h3 id="poseTitle"></h3><div class="wrap"><table id="tPose"></table></div></div>
 <h2>Varyant başına maliyet (tüm kadrajların ortalaması)</h2>
 <div class="card"><div class="wrap"><table id="tSum"></table></div><div class="mut" id="sumNote"></div></div>
@@ -88,21 +100,22 @@ ul{margin:6px 0;padding-left:20px}code{font-size:12px}
 </main>
 <script>
 const D=${JSON.stringify(data)};const N=${JSON.stringify(notes)};const V=${JSON.stringify(VARIANTS)};const RL=${JSON.stringify(REGION_LABEL)};const SL=${JSON.stringify(SHOT_LABEL)};
-let st={profile:Object.keys(D.profiles)[0]||'desktop',region:'galata',shot:'300',v:'c'};
-try{Object.assign(st,JSON.parse(localStorage.getItem('mapexp.st')||'{}'))}catch(e){}
+const SKEY='mapexp.st.${SET}';
+let st={profile:Object.keys(D.profiles)[0]||'desktop',region:'${SET === 'v2' ? 'sultanahmet' : 'galata'}',shot:'300',v:'${SET === 'v2' ? 'g2' : 'c'}',l:'a'};
+try{Object.assign(st,JSON.parse(localStorage.getItem(SKEY)||'{}'))}catch(e){}
 const regions=Object.keys(RL).filter(r=>D.regions[r]);
 function seg(id,items,key){const el=document.getElementById(id);el.innerHTML='';for(const [k,l] of items){const b=document.createElement('button');b.textContent=l;b.className=st[key]===k?'on':'';b.onclick=()=>{st[key]=k;render()};el.appendChild(b)}}
 const f=(x,d=1)=>x==null||Number.isNaN(x)?'–':(+x).toFixed(d);
 function delta(x,a,d=1,unit=''){if(x==null||a==null)return'';const dd=x-a;if(Math.abs(dd)<Math.pow(10,-d)/2)return'';const p=a?(' / '+(dd>0?'+':'')+Math.round(100*dd/a)+'%'):'';return' <span class="'+(dd>0?'up':'dn')+'">('+(dd>0?'+':'')+dd.toFixed(d)+unit+p+')</span>'}
 function render(){
- try{localStorage.setItem('mapexp.st',JSON.stringify(st))}catch(e){}
+ try{localStorage.setItem(SKEY,JSON.stringify(st))}catch(e){}
  const P=D.profiles[st.profile]||{};const vs=Object.keys(V).filter(v=>P[v]);
- if(!P[st.v]||st.v==='a')st.v=vs.find(v=>v!=='a')||'a';
- seg('sProfile',Object.keys(D.profiles).map(p=>[p,p==='phone'?'Telefon (low, 412×915@2)':'Masaüstü (high, 1920×1080)']),'profile');
- seg('sRegion',regions.map(r=>[r,RL[r]]),'region');seg('sShot',D.shots.map(s=>[s,SL[s]]),'shot');seg('sVar',vs.filter(v=>v!=='a').map(v=>[v,V[v].split(' · ')[0]]),'v');
+ if(!P[st.v])st.v=vs.find(v=>v!=='a')||'a';if(!P[st.l])st.l='a';
+ seg('sProfile',Object.keys(D.profiles).map(p=>[p,p==='phone'?'Telefon (low, 915×412@2, yatay)':'Masaüstü (high, 1920×1080)']),'profile');
+ seg('sRegion',regions.map(r=>[r,RL[r]]),'region');seg('sShot',D.shots.map(s=>[s,SL[s]]),'shot');seg('sLeft',vs.map(v=>[v,V[v].split(' · ')[0]]),'l');seg('sVar',vs.map(v=>[v,V[v].split(' · ')[0]]),'v');
  const pose=st.region+'-'+st.shot;const cmp=document.getElementById('cmp');cmp.className='cmp'+(st.profile==='phone'?' phone':'');
- document.getElementById('iA').src='img/'+st.profile+'/a/'+pose+'.jpg';document.getElementById('iB').src='img/'+st.profile+'/'+st.v+'/'+pose+'.jpg';
- document.getElementById('tB').textContent=V[st.v];document.getElementById('tA').textContent=V.a;
+ document.getElementById('iA').src='img/'+st.profile+'/'+st.l+'/'+pose+'.jpg';document.getElementById('iB').src='img/'+st.profile+'/'+st.v+'/'+pose+'.jpg';
+ document.getElementById('tB').textContent=V[st.v];document.getElementById('tA').textContent=V[st.l];
  document.getElementById('poseTitle').textContent=RL[st.region]+' · '+SL[st.shot]+' · '+(st.profile==='phone'?'telefon profili':'masaüstü');
  const a=P.a&&P.a.poses[pose];let h='<tr><th>Varyant</th><th>GPU ms</th><th>GPU p10</th><th>CPU ms/kare</th><th>renderer.render ms</th><th>Çizim çağrısı</th><th>Üçgen (M)</th><th>GPU bellek MB</th><th>Doku MB</th></tr>';
  for(const v of vs){const r=P[v].poses[pose];if(!r)continue;h+='<tr><td>'+V[v]+'</td><td>'+f(r.gpuMs,2)+delta(r.gpuMs,a&&a.gpuMs,2)+'</td><td>'+f(r.gpuP10,2)+'</td><td>'+f(r.cpuMs,2)+delta(r.cpuMs,a&&a.cpuMs,2)+'</td><td>'+f(r.renderMs,2)+'</td><td>'+f(r.calls,0)+delta(r.calls,a&&a.calls,0)+'</td><td>'+f(r.tris/1e6,2)+'</td><td>'+f(r.gpuMB,0)+delta(r.gpuMB,a&&a.gpuMB,0)+'</td><td>'+f(r.texMB,0)+'</td></tr>'}

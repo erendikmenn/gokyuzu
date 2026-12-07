@@ -46,7 +46,8 @@ function poseFor(r, s) {
 }
 
 const phone = profile === 'phone';
-const size = phone ? [412, 915] : [1920, 1080];
+// phones fly in landscape (portrait shows the 'turn the phone' gate and pauses the game)
+const size = phone ? [915, 412] : [1920, 1080];
 const { browser, page, log, cdp } = await launch({ width: size[0], height: size[1], dpr: phone ? 2 : 1, gl: 'mem', clock: 'virtual', hasTouch: phone, isMobile: phone });
 // bytes on the wire (CDP: every response incl. range requests and workers' fetches)
 const net = { bytes: 0, exp: 0, url: new Map() };
