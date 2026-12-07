@@ -910,7 +910,7 @@ function simulate(dt, t0) {
     if (state.mission) state.mission.update(dt, { paused: state.paused || !!state.warming });   // missions hook
     else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
     touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook
-    audio.update(dt, flight, { view: cameraRig.view, aircraftObject: rig.object, camera });
+    audio.update(dt, fv, { view: cameraRig.view, aircraftObject: rig.object, camera });   // (its getVisualState() every 30 ms → the model's, through the host)
     noteMotion(t0, fv, vis);   // frame pacing: parked with nothing moving
   }
 }
