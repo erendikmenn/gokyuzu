@@ -6,15 +6,16 @@
 // Uniforms are read from the source material per object (materialReference('uniforms.<name>.value')), so the two water
 // materials (ocean, lake) share one graph but keep their own level / colours / foam. Textures that one module shares
 // between its materials (water normal / height maps, cloud atlas, terrain detail / farm masks) are bound once.
-import { MeshBasicNodeMaterial, PointsNodeMaterial, Sprite } from 'three/webgpu';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
   Fn, If, Discard, vec2, vec3, vec4, float, texture, uv, attribute, varying, positionLocal, positionWorld, positionView,
   cameraPosition, cameraViewMatrix, cameraProjectionMatrix, materialReference, normalize, mix, smoothstep, pow,
   clamp, abs, max, min, dot, reflect, sin, cos, fract, floor, mod, step, length, exp, fwidth, dFdx, dFdy, cross, sign,
-  normalView, faceDirection, materialColor, vertexColor, instancedBufferAttribute, modelViewMatrix, screenDPR, reference,
+  normalView, faceDirection, materialColor, vertexColor, modelViewMatrix, reference,
   viewZToLogarithmicDepth, cameraNear, cameraFar,
 } from 'three/tsl';
 import { registerPort, registerObjectPort, withSource, nodeEnv } from '../../core/node-ports.js';
+import { pointsSprite, px } from '../../core/node-sprites.js';
 
 const U = (name, type) => materialReference(`uniforms.${name}.value`, type);
 const UD = (name, type) => materialReference(`userData.uniforms.${name}.value`, type);
@@ -287,21 +288,13 @@ registerPort('ada-terrain', (m, key, convert) => {
 // An instanced sprite (one quad per light) reading the Points geometry's own attributes, so the PAPI colour updates
 // (glowGeo.attributes.color.needsUpdate) carry over.
 registerObjectPort('ada-runway-glow', (points) => {
-  const src = points.material, geo = points.geometry;
-  const nm = withSource(new PointsNodeMaterial(), src);
-  nm.sizeAttenuation = false;
+  const { nm, attr, finish } = pointsSprite(points);
   nm.rawOutput = true;   // (glowMat's GLSL has no colorspace_fragment: linear values written as they are)
-  // (the attributes themselves are marked per-instance: three's WebGPU vertex layout reads the attribute's flag, not
-  // the node's; the Points object that owned them no longer draws)
-  for (const k of ['position', 'color', 'size']) Object.assign(geo.attributes[k], { isInstancedBufferAttribute: true, meshPerAttribute: 1 });
-  const iPos = instancedBufferAttribute(geo.attributes.position);
-  const iCol = instancedBufferAttribute(geo.attributes.color);
-  const iSize = instancedBufferAttribute(geo.attributes.size);
-  const uScale = reference('value', 'float', src.uniforms.uScale);
+  const iPos = attr('position'), iCol = attr('color'), iSize = attr('size');
+  const uScale = reference('value', 'float', points.material.uniforms.uScale);
   nm.positionNode = iPos;
   const d = modelViewMatrix.mul(vec4(iPos, 1)).z.negate();
-  // gl_PointSize is in device pixels; the sprite's size is multiplied by the pixel ratio
-  nm.sizeNode = clamp(iSize.mul(uScale).div(d), 2.5, 48).div(screenDPR);
+  nm.sizeNode = px(clamp(iSize.mul(uScale).div(d), 2.5, 48));
   const vColor = varying(iCol), vFade = varying(float(1).sub(smoothstep(3000, 7000, d)));
   nm.colorNode = Fn(() => {
     const c = uv().sub(0.5);
@@ -310,10 +303,5 @@ registerObjectPort('ada-runway-glow', (points) => {
     If(a.lessThan(0.01), () => { Discard(); });
     return vec4(vColor.mul(0.5).mul(a), a);
   })();
-  const sprite = new Sprite(nm);
-  sprite.count = geo.attributes.position.count;
-  sprite.frustumCulled = false;
-  sprite.renderOrder = points.renderOrder;
-  sprite.name = `${points.name || 'points'}:node`;
-  return sprite;
+  return finish();
 }, 'ada runway glow');

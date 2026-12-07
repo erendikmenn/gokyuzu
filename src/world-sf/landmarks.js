@@ -57,6 +57,7 @@ function createGlow(maxCount) {
   points.frustumCulled = false;
   points.renderOrder = 10;
   points.name = 'landmark_lights';
+  points.userData.nodeObject = 'sf-landmark-lights';   // (node path: an instanced sprite, src/world-sf/node/ports.js)
   const lights = [];
   let lastT = -1, lastNight = -1, lastCount = -1, boundsDirty = false;
   return {
@@ -250,6 +251,7 @@ function widenRopes(m) {
       }`);
   };
   m.customProgramCacheKey = () => 'lm-rope';
+  m.userData.uniforms = { uLmPixel: ROPE.uLmPixel };   // (node path: read by src/world-sf/node/ports.js)
 }
 
 function applyShadows(root, cast, receive) {
@@ -313,6 +315,7 @@ function farMaterial(side) {
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vLmPbr.y;');
   };
   m.customProgramCacheKey = () => 'lm-far';
+  m.userData.uniforms = { uLmLamp: FAR.lamp };   // (node path: read by src/world-sf/node/ports.js)
   FAR.mats.set(side, m);
   return m;
 }
