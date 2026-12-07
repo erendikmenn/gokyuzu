@@ -156,12 +156,21 @@ class RandomFailures {
     this.count = 0;
     this._acc = 0;
     this._hostHold = false;
+    this._host = null;
     this._rng = makeRng((Date.now() ^ 0x9e3779b9) >>> 0);
   }
   seed(n) { this._rng.seed(n); this.source = this.source === 'auto' ? 'manual' : this.source; }
+  /** The sim host's seed (src/sim: the worker draws the same sequence as the in-thread model); `source` is kept. */
+  hostSeed(n) { this._rng.seed(n); }
+  /** A host without window.__game (the sim worker): { mode, hold } as the page's settings / tutorial state say. Read by
+   *  reference once a second while source is 'auto' (the host mutates or replaces it); replaces the window.__game read
+   *  and its ownership check until setHost(null). The seed fixes the sequence from the model's creation: a worker and
+   *  an in-thread model agree only when both draw from the start (the RNG state itself is not published). */
+  setHost(h) { this._host = h || null; }
   reset() { this.elapsed = 0; this._acc = 0; }
 
   _readHost() {
+    if (this._host) { this.mode = normMode(this._host.mode); this._hostHold = !!this._host.hold; return; }
     const g = globalThis.__game;
     if (!g || g.flight !== this.mgr.m) { this._hostHold = false; return; }
     this.mode = normMode(g.settings && g.settings.failures);

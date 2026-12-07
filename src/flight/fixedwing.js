@@ -1,6 +1,7 @@
 // Fixed-wing flight model (P1): a 6-DOF rigid body parameterized entirely by `spec` (src/aircraft/<id>/spec.js).
 //
-//   createFixedWingModel(spec, { contacts }) -> FlightModel (CONTRACTS-SF.md §6.3)
+//   createFixedWingModel(spec, { contacts, failureSeed }) -> FlightModel (CONTRACTS-SF.md §6.3; failureSeed: the sim host's
+//   seed for the random-failure scheduler, src/flight/failures.js hostSeed)
 //
 // Physics: body-axis forces and moments integrated with fixed sub-steps (spec.substep, default 1/240 s; semi-implicit
 // Euler, frames of up to 0.25 s are split, the rendered pose is interpolated between the last two sub-steps).
@@ -58,8 +59,10 @@ function groundAt(world, x, z) {
 function isWater(world, x, z) { return !!(world && world.isWater && world.isWater(x, z)); }
 function guessKind(name = '') { return /nose/i.test(name) ? 'nose' : /tail/i.test(name) ? 'tail' : 'main'; }
 
-export function createFixedWingModel(spec, { contacts } = {}) {
-  return new FixedWingModel(spec, contacts);
+export function createFixedWingModel(spec, { contacts, failureSeed } = {}) {
+  const m = new FixedWingModel(spec, contacts);
+  if (Number.isFinite(failureSeed)) m.failures.random.hostSeed(failureSeed);   // sim host's seed (src/sim, worker replay)
+  return m;
 }
 
 export class FixedWingModel {

@@ -345,7 +345,8 @@ async function buildStandIn(def) {
 
 async function loadAircraft({ def, rig, standIn }) {
   const factory = def.spec.category === 'helicopter' ? createHelicopterModel : createFixedWingModel;
-  const flight = factory(def.spec, { contacts: rig.contacts });   // (a stand-in's contacts are the full model's)
+  state.failureSeed = simHost.newSeed();   // random failures: the host's seed (kept: a worker / replay is handed the same)
+  const flight = factory(def.spec, { contacts: rig.contacts, failureSeed: state.failureSeed });   // (a stand-in's contacts are the full model's)
   simHost.setWorld(state.world);
   const view = simHost.attach(flight);   // sim split: the render side's flight (window.__game.view; __game.flight stays the model)
   bindFlightEvents(view);            // sim split: the game's handlers on the view (same place in the model's listener lists)

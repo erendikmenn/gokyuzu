@@ -30,6 +30,13 @@ const DETACHED = {
   },
 };
 
+/** A 32-bit seed from the platform's CSPRNG (Date.now() where there is none). */
+export function newSeed() {
+  const c = globalThis.crypto;
+  if (c && c.getRandomValues) return c.getRandomValues(new Uint32Array(1))[0];
+  return (Date.now() ^ 0x9e3779b9) >>> 0;
+}
+
 export function createInThreadHost({ world = null } = {}) {
   const L = layout();
   const f64 = createBuffer(L);
@@ -47,6 +54,9 @@ export function createInThreadHost({ world = null } = {}) {
     get view() { return view; },
     get tick() { return tick; },
     setWorld(w) { ctx.world = w; },
+    /** Seed for a new model's random-failure scheduler (factory opts.failureSeed): the host owns it, so a worker or a
+     *  replay given the same seed draws the same failures. */
+    newSeed,
     /** A new flight model; returns its FlightView. */
     attach(m) {
       if (view) view._host = DETACHED;

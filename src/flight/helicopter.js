@@ -116,8 +116,10 @@ function stabScheduleDeg(sched, kt) {
   return sched[sched.length - 1][1];
 }
 
-export function createHelicopterModel(spec, { contacts } = {}) {
-  return new HelicopterModel(spec, contacts);
+export function createHelicopterModel(spec, { contacts, failureSeed } = {}) {
+  const m = new HelicopterModel(spec, contacts);
+  if (Number.isFinite(failureSeed)) m.failures.random.hostSeed(failureSeed);   // sim host's seed (src/sim, worker replay)
+  return m;
 }
 
 export class HelicopterModel {
