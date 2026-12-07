@@ -64,6 +64,52 @@ Pipeline state (side, blending, depth, transparency) stays the source material's
 into the source's cache key: three caches built graphs by `customProgramCacheKey()` plus the material's properties,
 without `name` / `userData`.
 
+### Output transform (tone mapping, sRGB, fog) per material
+
+`WebGLRenderer` tone-maps and sRGB-encodes inside every material's fragment shader, skips tone mapping for
+`toneMapped: false`, blends in sRGB and mixes fog after the encode (`fog_fragment` follows `tonemapping_fragment` and
+`colorspace_fragment`, with the fog colour uploaded in the output colour space). Stock `WebGPURenderer` renders into a
+linear framebuffer target and runs one ACES + sRGB pass over everything: `toneMapped` is ignored (sky, clouds, glows,
+HUD and cockpit displays come out greyed) and the fog is mixed before the encode. First Ada capture on WebGPU this
+way: SSIM 0.981–0.992 against WebGL, 40–99 % of the pixels changed.
+
+`node-backend.js installMaterialOutput` puts the transform back into the materials:
+
+- `needsFrameBufferTarget` is pinned to false (no intermediate target, no output pass, MSAA on the canvas). Done
+  before `init()`: the WebGL2 backend creates its canvas context with `antialias` only when no framebuffer target is
+  needed.
+- `renderer.contextNode` is a context whose `getOutput` (the hook three's XR layers use) applies
+  `renderOutput(toneMapped ? toneMapping : none, outputColorSpace)` per material, then the scene fog with its colour
+  converted to the output space, then a port's own `afterOutput(color, builder, fog)` step (GLSL that edits
+  `gl_FragColor` after `colorspace_fragment`, e.g. Ada's cloud fog). `rawOutput = true` on a port skips the transform
+  (GLSL without `colorspace_fragment`, e.g. Ada's runway glow).
+- Renders into a render target (shadow maps, PMREM, RTT) use the plain context: linear output, as WebGL. The context
+  id is part of every render object's cache key, so screen and target pipelines never mix.
+- A `Color` background or the clear colour is cleared with its output-space value, as `WebGLBackground` does.
+
+A custom `scene.fogNode` (SF's neutral fog for now) is applied as given, after the transform.
+
+Known limits of this scheme (review of the Ada pilot commit):
+
+- Anything that reads the canvas back (viewport texture nodes, transmission) gets encoded, tone-mapped colour. Nothing
+  in `src` uses them.
+- `PassNode` / `RenderPipeline` render into targets under the plain context, without the pass's own merged context.
+  Revisit before adopting post-processing.
+- `renderer.toneMapping` / `outputColorSpace` are baked into the graphs; changing them at run time needs a rebuild.
+- A texture or node `scene.background` is tone-mapped (WebGL's background is not). Ada and SF use a Color and domes.
+- `compileAsync` is not wrapped: a pre-warm compile for a render target builds under the screen context (wasted, not
+  wrong).
+- Object ports are one-way: `clone()` of a ported object draws twice, and the original geometry's attributes stay
+  flagged per-instance.
+
+### Object ports
+
+`THREE.Points` with a per-vertex `gl_PointSize` draws 1-px points on `WebGPURenderer`; sized points need an
+instanced `Sprite` with a `PointsNodeMaterial`. A module tags such an object (`userData.nodeObject = key`), and
+`node-ports.js registerObjectPort(key, factory)` builds the replacement when the object is added to a parent. The
+original stops drawing (instance flags), the replacement is its child and reads the original's buffer attributes
+(marked per-instance), so the module's own updates (`needsUpdate`) keep working.
+
 ### Seams (WebGL-API stand-ins to remove as callers port)
 
 - `renderer.capabilities` (`getMaxAnisotropy`, `maxTextureSize`) and `renderer.extensions.has()` (true for
@@ -79,3 +125,47 @@ without `name` / `userData`.
 ## Status
 
 Work in progress; the sections below are filled per commit.
+
+### Ada (pilot): every material ported
+
+`src/ada/node/ports.js`, keys set in `src/ada/world/{sky,water,clouds,runway,terrainMesh}.js` (`userData` only: the
+WebGL path is unchanged, Ada shots on `ada.html` before / after: SSIM 1.0000 on 4 poses, 0.9997 on the chase pose,
+equal to the run-to-run noise).
+
+| port | source | what it does |
+|---|---|---|
+| `ada-sky` | ShaderMaterial | `skyColor()` gradient, sun halo and disc; the dome keeps its real depth (no `xyww`) |
+| `ada-water` | ShaderMaterial | ocean and lake: height-texture depth, scrolling normals, fresnel sky reflection, glint, foam, shallow alpha |
+| `ada-clouds` | ShaderMaterial | billboarded puffs (`vertexNode`), atlas tile, sun-side light, own fog (`afterOutput`) |
+| `ada-runway` | MeshStandard + patch | markings from `uv` (edges, centreline, keys, numbers, touchdown zone); numbers sampled outside the branch |
+| `ada-terrain` | MeshStandard + patch | field colours, detail / rock / canopy terms, bump normal in view space |
+| `ada-runway-glow` | Points (object port) | instanced sprite, `gl_PointSize` formula in device pixels, raw output |
+
+Shots: `tools/perf/ada-shots.mjs` (fixed poses on Playwright's paused clock, HUD hidden; `--hide <nodeKey>` and
+`--eval` for layer-by-layer debugging), compared with `tools/perf/ssim.py`. Reference: `ada.html` (WebGL).
+Headless Chromium 153, Apple Metal 3, 1280×720, DPR 1.
+
+| pose | noise (WebGL A/A) | webgl2n | webgpu |
+|---|---|---|---|
+| runway (chase) | 0.9997 / 0.967 | 0.9955 / 0.825 | 0.9916 / 0.809 |
+| runway-low | 1.0000 / 0.997 | 0.9993 / 0.940 | 0.9954 / 0.919 |
+| fields | 1.0000 / 1.000 | 0.9991 / 0.938 | 0.9941 / 0.929 |
+| coast | 1.0000 / 1.000 | 0.9998 / 0.994 | 0.9940 / 0.932 |
+| clouds | 1.0000 / 1.000 | 0.9971 / 0.874 | 0.9912 / 0.870 |
+
+(SSIM / worst-tile SSIM.) What is left:
+
+- Both: anti-aliased edges (mountain silhouettes, trees, wires) and shadow filtering around the aircraft. The water
+  animates from the page's frame count, which differs by a few frames between backends (the lake in "clouds").
+- `runway` (chase): the WebGL reference has a dotted line along |x| = 10 m (its GLSL samples the numbers texture
+  inside a branch, so the mip level is undefined at the branch edge). The port samples outside the branch and has no
+  line. A WebGL-side bug, not fixed here.
+- Log-depth mode (WebGL2 without `EXT_clip_control`) is untested: both test machines' backends run reversed-Z. The
+  cloud port writes the billboard's depth explicitly there.
+- The terrain port samples textures and takes `fwidth` inside branches, as its GLSL does; derivatives are undefined
+  at the branch edges on both.
+- WebGPU only: 1–2 % of pixels differ by a few levels everywhere (PSNR 36–43 dB against 44–56 dB on webgl2n):
+  different texture filtering and MSAA resolve. No structure in the difference image.
+
+The default gate (`ssim.py`: ≥ min(0.995, noise − 0.002)) is made for the same renderer; the node backends are
+reported against it, not gated by it.

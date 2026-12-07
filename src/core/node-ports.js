@@ -53,3 +53,19 @@ export function findPort(m, key = materialKey(m)) {
 }
 
 export const portCount = () => ports.length;
+
+// ---- object ports -----------------------------------------------------------------------------------------------
+// For a draw that has no node-material equivalent on the same object type: THREE.Points with a per-vertex size
+// (gl_PointSize) draws 1-px points on WebGPURenderer; sized points are an instanced Sprite with a PointsNodeMaterial.
+// The module tags the object (object.userData.nodeObject = key) and keeps it and its geometry; node-backend.js stops
+// drawing it (isPoints / isMesh switched off on the instance; its children still render) and adds the factory's
+// replacement as a child (identity transform, so it follows the original's transform and visibility). The
+// replacement should read the original's buffer attributes directly (instancedBufferAttribute(attr)), so the module's
+// needsUpdate on them keeps working.
+const objectPorts = new Map();
+/** registerObjectPort(key, factory(object) → Object3D, label) */
+export function registerObjectPort(key, factory, label = key) { objectPorts.set(key, { factory, label }); }
+export function findObjectPort(o) {
+  const k = o && o.userData && o.userData.nodeObject;
+  return (k && objectPorts.get(k)) || null;
+}

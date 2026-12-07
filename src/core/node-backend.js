@@ -2,11 +2,14 @@
 // WebGPURenderer on WebGPU, or on its WebGL2 backend (forced with ?renderer=webgl2n, or three's own fallback when the
 // browser has no WebGPU adapter). Node-only (imports three.webgpu.js and TSL); loaded by src/core/node-entry.js.
 import * as THREE from 'three';
-import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { vec3, float, fog } from 'three/tsl';
+import { MeshBasicNodeMaterial, NodeMaterial } from 'three/webgpu';
+import {
+  vec3, vec4, float, fog, mix, context, renderOutput, output, reference, renderGroup, workingToColorSpace, rangeFogFactor,
+  densityFogFactor,
+} from 'three/tsl';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
-import { findPort, materialKey, nodeEnv } from './node-ports.js';
+import { findPort, findObjectPort, materialKey, nodeEnv } from './node-ports.js';
 
 // r187: a light class needs its node implementation registered before WebGPURenderer can light with it
 SunLight.registerNode(SunLightNode);
@@ -56,6 +59,34 @@ function hookLibrary(renderer, stats) {
   };
 }
 
+let objectHooked = false, objectStats = null;
+/**
+ * Object ports (node-ports.js registerObjectPort): an object tagged userData.nodeObject is ported the moment it is
+ * added to a parent: its own draw is switched off (instance flags) and the replacement becomes its child.
+ */
+function hookObjectPorts(stats) {
+  objectStats = stats;
+  if (objectHooked) return;
+  objectHooked = true;
+  const add = THREE.Object3D.prototype.add;
+  THREE.Object3D.prototype.add = function (...objs) {
+    const r = add.apply(this, objs);
+    for (const o of objs) {
+      const port = o && o.userData && !o.userData.__nodePorted && findObjectPort(o);
+      if (!port) continue;
+      o.userData.__nodePorted = true;
+      try {
+        const rep = port.factory(o);
+        if (!rep) continue;
+        o.isPoints = false; o.isMesh = false; o.isLine = false; o.isSprite = false;   // (the renderer skips it; children still render)
+        add.call(o, rep);
+        objectStats.ported++;
+      } catch (e) { console.warn(`[node] object port ${port.label} failed`, e); }
+    }
+    return r;
+  };
+}
+
 /** perf-telemetry GPU timer on WebGPU timestamp queries (kind 'wg'): sampled, never waited for. */
 function createWgpuTimer(renderer) {
   let open = false, pending = false, value = -1, gen = 0, polls = 0;
@@ -83,6 +114,117 @@ function createWgpuTimer(renderer) {
 }
 
 /**
+ * WebGLRenderer applies tone mapping and the sRGB transfer in every material's fragment shader, skipped per material
+ * by material.toneMapped = false (sky, clouds, glows, HUD and cockpit displays, plumes), and blends in sRGB.
+ * WebGPURenderer instead renders into a linear framebuffer target and runs one output pass for everything
+ * (needsFrameBufferTarget): toneMapped is ignored and the "unlit" materials come out ACES-greyed. This puts the
+ * output transform back into the materials, per material, for renders to the canvas:
+ *  - needsFrameBufferTarget is pinned to false (no intermediate target, no output pass; MSAA on the canvas);
+ *  - renderer.contextNode is a context whose getOutput does renderOutput(toneMapped ? toneMapping : none, sRGB),
+ *    the same hook three uses for XR layers (r187 XRManager);
+ *  - renders into a render target (shadow maps, PMREM, RTT) swap back to the plain context: linear output there, as
+ *    in WebGL. contextNode id is part of every render object's cache key, so the two never share a pipeline;
+ *  - fog goes after the output transform, as WebGL's fog_fragment comes after tonemapping_ / colorspace_fragment
+ *    (the linear fog colour mixed into the encoded colour: Ada's sky is matched to exactly that);
+ *  - a port of GLSL that writes gl_FragColor without tonemapping_ / colorspace_fragment sets material.rawOutput = true
+ *    (no output transform: the value goes to the canvas as written, as in WebGL);
+ *  - a port can add its own after-output step (material.afterOutput(vec4Node, builder, fog) → vec4Node, fog = the
+ *    scene fog's { color (output space), near, far, factor } nodes or null: GLSL that edits
+ *    gl_FragColor after colorspace_fragment, e.g. Ada's cloud fog);
+ *  - a Color background / clear colour is cleared with its output-space (sRGB) value, as WebGLBackground does.
+ */
+function installMaterialOutput(renderer) {
+  const plain = renderer.contextNode;
+  const fogParts = new WeakMap();
+  // scene.fog in the output pass's terms: WebGL uploads fogColor in the output colour space (refreshFogUniforms,
+  // getUnlitUniformColorSpace) and mixes it into the encoded colour, so the fog colour is converted here too
+  const partsOf = (f) => {
+    let p = fogParts.get(f);
+    if (!p) {
+      const ref = (name, type) => reference(name, type, f).setGroup(renderGroup);
+      const color = workingToColorSpace(vec4(ref('color', 'color'), 1), renderer.outputColorSpace).rgb;
+      const near = f.isFog ? ref('near', 'float') : null, far = f.isFog ? ref('far', 'float') : null;
+      const factor = f.isFogExp2 ? densityFogFactor(ref('density', 'float')) : rangeFogFactor(near, far);
+      p = { color, near, far, factor };
+      fogParts.set(f, p);
+    }
+    return p;
+  };
+  const nodeMaterialOf = new WeakMap();   // builder → the node material being built (builder.material is the source)
+  const getOutput = (outputNode, builder) => {
+    const m = nodeMaterialOf.get(builder) || builder.material;
+    const tm = m && m.toneMapped === false ? THREE.NoToneMapping : renderer.toneMapping;
+    let out = outputNode;
+    if (!(m && m.rawOutput === true)) {   // (rawOutput: a GLSL source without tonemapping_ / colorspace_fragment)
+      out = renderOutput(outputNode, tm, renderer.outputColorSpace);
+      out.premultipliedAlpha = !!(m && m.premultipliedAlpha);
+    }
+    const sceneFog = builder.scene && builder.scene.fog;
+    const parts = sceneFog && (sceneFog.isFog || sceneFog.isFogExp2) ? partsOf(sceneFog) : null;
+    if (m && m.fog === true && builder.fogNode) {
+      if (builder.scene && builder.scene.fogNode) { output.assign(out); out = vec4(builder.fogNode.toVar()); }   // (a custom fog node: as given)
+      else if (parts) {
+        // premultiplied output: WebGL fogs before premultiplying, i.e. the fog colour enters scaled by alpha
+        const fc = m.premultipliedAlpha ? parts.color.mul(out.a) : parts.color;
+        out = vec4(mix(out.rgb, fc, parts.factor), out.a);
+      }
+    }
+    if (m && typeof m.afterOutput === 'function') out = m.afterOutput(out, builder, parts);
+    return out;
+  };
+  // the flag rides on the function: three's getSharedContext() (shadow / RTT material builds) drops getOutput, and
+  // with it the fog skip below
+  getOutput.fogAfterOutput = true;
+  getOutput.nodeMaterialOf = nodeMaterialOf;
+  const screen = context({ ...plain.getFlowContextData(), getOutput });
+  if (!protoPatched) {
+    protoPatched = true;
+    const fogAfter = (builder) => { const g = builder.context.getOutput; return g && g.fogAfterOutput ? g : null; };
+    const setupOutput = NodeMaterial.prototype.setupOutput;
+    NodeMaterial.prototype.setupOutput = function (builder, outputNode) {
+      const g = fogAfter(builder);
+      if (g) g.nodeMaterialOf.set(builder, this);
+      return setupOutput.call(this, builder, outputNode);
+    };
+    const setupFog = NodeMaterial.prototype.setupFog;
+    NodeMaterial.prototype.setupFog = function (builder, outputNode) {
+      return fogAfter(builder) ? outputNode : setupFog.call(this, builder, outputNode);
+    };
+  }
+  Object.defineProperty(renderer, 'needsFrameBufferTarget', { configurable: true, get: () => false });
+  renderer.contextNode = screen;
+  const render = renderer.render.bind(renderer);
+  // (the previous context is restored, not assumed: shadow maps render from inside a render, e.g. ShadowNode
+  // updateBefore, and a render-target render can nest inside a screen render and the other way round)
+  renderer.render = (scene, camera) => {
+    const prev = renderer.contextNode;
+    if (renderer.getRenderTarget() !== null) {
+      renderer.contextNode = plain;
+      try { render(scene, camera); } finally { renderer.contextNode = prev; }
+      return;
+    }
+    renderer.contextNode = screen;
+    const bg = scene.background;
+    try {
+      if (bg && bg.isColor) {
+        // raw output-space numbers: Background clears with getRGB(working space)
+        scene.background = bg.getRGB(new THREE.Color(), renderer.outputColorSpace);
+        try { render(scene, camera); } finally { scene.background = bg; }
+      } else if (!bg) {
+        const cc = renderer._clearColor;   // (Color4) the renderer's clear colour, same treatment
+        const keep = cc.clone();
+        const o = cc.getRGB(new THREE.Color(), renderer.outputColorSpace);
+        cc.setRGB(o.r, o.g, o.b, THREE.LinearSRGBColorSpace);
+        try { render(scene, camera); } finally { cc.copy(keep); }
+      } else render(scene, camera);
+    } finally { renderer.contextNode = prev; }
+  };
+  // compileAsync is left as it is: a compile for a render target meanwhile would hold the plain context across its
+  // awaits. Pre-warm compiles target the canvas, under the screen context like the frames that follow.
+}
+let protoPatched = false;
+
+/**
  * createNodeBackend({ request: 'webgpu' | 'webgl2n', antialias, powerPreference, timestamps }) → Backend.
  * timestamps: track GPU timestamp queries (perf telemetry / tools); off otherwise (every pass would write two queries).
  */
@@ -92,6 +234,9 @@ export async function createNodeBackend({ request = 'webgpu', antialias = true, 
   // keeps reversed-Z only with EXT_clip_control, and three falls back to the logarithmic buffer without it (r187
   // Renderer.init: the backend clears reversedDepthBuffer first, the renderer drops log depth only if reversed survived).
   const renderer = new THREE.WebGPURenderer({ antialias, powerPreference, forceWebGL, reversedDepthBuffer: true, logarithmicDepthBuffer: true, trackTimestamp: !!timestamps });
+  // before init: the WebGL2 backend sizes the canvas context (antialias) from currentSamples, 0 while a framebuffer
+  // target is needed
+  installMaterialOutput(renderer);
   await renderer.init();
   const be = renderer.backend;
   const api = be.isWebGPUBackend ? 'webgpu' : 'webgl';
@@ -104,6 +249,7 @@ export async function createNodeBackend({ request = 'webgpu', antialias = true, 
   Object.assign(nodeEnv, { depth, api });   // (facts for the ports)
   const stats = { ported: 0, fallback: 0 };
   hookLibrary(renderer, stats);
+  hookObjectPorts(stats);
 
   // WebGL-API stand-ins read by modules that are not ported yet (texture anisotropy / size caps, the BatchedMesh switch).
   // Seams to remove as the callers move to the backend (docs/perf/webgpu-port.md "Seams").

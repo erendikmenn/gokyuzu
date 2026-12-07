@@ -127,6 +127,7 @@ export function createClouds(sky) {
     depthWrite: false,
     fog: true,
     toneMapped: false,
+    userData: { nodeKey: 'ada-clouds' },   // (node path: src/ada/node/ports.js)
   });
 
   const mesh = new THREE.Mesh(geo, mat);
