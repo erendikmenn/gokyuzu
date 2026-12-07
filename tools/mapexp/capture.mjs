@@ -14,7 +14,7 @@ const variant = arg('--variant', 'a');
 const profile = arg('--profile', 'desktop');
 const regions = arg('--regions', 'sultanahmet,galata,ortakoy,ltfm').split(',');
 const shots = arg('--shots', '300,1000,3000,cockpit').split(',');
-const out = path.resolve(arg('--out', '.cache/mapexp/run'), profile, variant);
+const out = path.resolve(arg('--out', '.cache/mapexp/run'), profile, arg('--tag', variant));   // --tag a2: a repeat (noise floor)
 const ms = Number(arg('--ms', 3000));
 fs.mkdirSync(out, { recursive: true });
 
@@ -31,8 +31,9 @@ function poseFor(r, s) {
   const [tx, tz] = R.t, [fx, fz] = R.from;
   const n = Math.hypot(fx, fz), ux = fx / n, uz = fz / n;
   if (s === 'cockpit') {
-    // aircraft 1.8 km out (LTFM: 2.5 km on a 3° final), flying toward the target, level
-    const d = r === 'ltfm' ? 2500 : 1800, alt = r === 'ltfm' ? 99 + 2500 * Math.tan(3 * Math.PI / 180) + 4 : 260;
+    // aircraft 2 km out (LTFM: 2.5 km on a 3° final), flying toward the target, level
+    // the target ~4° below the horizon: visible over the A320 glareshield (8° hid it)
+    const d = r === 'ltfm' ? 2500 : 2000, alt = r === 'ltfm' ? 99 + 2500 * Math.tan(3 * Math.PI / 180) + 4 : R.h + 150;
     const x = tx + ux * d, z = tz + uz * d;
     const hdg = (Math.atan2(-ux, uz) * 180 / Math.PI + 360) % 360;   // heading toward the target: dir (sin h, -cos h) = -u
     return { map: 'ist', ac: { x, z, alt, hdg }, cam: 'cockpit', label: `${R.label}, kokpit` };
@@ -57,6 +58,8 @@ await page.addInitScript(() => performance.setResourceTimingBufferSize(100000));
 const extra = `&map=ist&telemetry=0${variant !== 'a' ? `&mapexp=${variant}` : ''}${phone ? '&device=phone&touch=1' : ''}`;
 const t0 = Date.now();
 const loadS = await openGame(page, { aircraft: 'a320neo', spawn: 'IST-AIR-HALIC', quality: phone ? 'low' : 'high', extra });
+// overlays load in the background (terrain.js): wait for them so every shot shows the variant (Fable review)
+if (variant !== 'a') await page.waitForFunction(() => window.__mapexpReady, null, { timeout: 90000, polling: 200 }).catch(() => console.log('mapexp overlays not ready'));
 const startBytes = { mb: +(net.bytes / 1e6).toFixed(2), expMb: +(net.exp / 1e6).toFixed(2) };   // until the first playable frame (+ ≤ 100 ms polling)
 await page.addStyleTag({ content: '#hud, #ui { display: none !important; }' });
 await attach(page, { gpu: true, subs: true });
@@ -92,6 +95,7 @@ for (const r of regions) for (const s of shots) {
 }
 const tour = { mb: +((net.bytes - tourStart.bytes) / 1e6).toFixed(2), s: Math.round((Date.now() - tourStart.t) / 1000) };
 res.tour = { ...tour, mbPerMin: +(tour.mb / (tour.s / 60)).toFixed(2) };
+res.expTotalMb = +(net.exp / 1e6).toFixed(2);
 res.errors = log.errors.slice(0, 20);
 res.mapexpLog = log.console.filter((l) => /mapexp/.test(l)).slice(0, 10);
 fs.writeFileSync(`${out}/result.json`, JSON.stringify(res, null, 1));

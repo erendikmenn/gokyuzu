@@ -30,6 +30,7 @@ async function bitmapTexture(url, { mips = true, linear = true } = {}) {
   t.generateMipmaps = mips;
   t.minFilter = mips ? THREE.LinearMipmapLinearFilter : (linear ? THREE.LinearFilter : THREE.NearestFilter);
   t.magFilter = linear ? THREE.LinearFilter : THREE.NearestFilter;
+  t.anisotropy = 8;   // grazing cockpit angles: roads / coast stay sharp (Fable review)
   t.needsUpdate = true;
   mapExpStats.gpuBytes += bmp.width * bmp.height * 4 * (mips ? 4 / 3 : 1);
   return t;
@@ -51,11 +52,14 @@ export async function setupTerrainExp(shared, base) {
   };
   const lc = async () => {
     const meta = await assetData(base + 'landclass.json', 'json');
-    const t = await bitmapTexture(base + 'landclass.png', { mips: false, linear: false });
+    // the published landclass.png is paletted (createImageBitmap expands it to colours): a grey copy whose value is
+    // the class id (tools/mapexp/landclass_ids.py)
+    const t = await bitmapTexture(expUrl('overlay/landclass_ids.png'), { mips: false, linear: false });
     shared.uExpLc.value = t;
     shared.uExpLcX.value.set(meta.x0, meta.z0, 1 / (meta.width * meta.res), 1 / (meta.height * meta.res));
   };
   await Promise.all([ov('core', 0), ov('ltfm', 1), lc()].map((p) => p.catch((e) => console.warn('[mapexp] overlay', e))));
+  if (typeof window !== 'undefined') window.__mapexpReady = true;   // tools/mapexp/capture.mjs waits for it
   console.info(`[mapexp] level ${MAPEXP}: overlays ${(mapExpStats.bytes / 1e6).toFixed(1)} MB download, ~${(mapExpStats.gpuBytes / 1048576).toFixed(0)} MB GPU`);
 }
 
@@ -75,7 +79,8 @@ void sfExpSample(sampler2D t, vec4 xf, vec2 gx, vec2 gy) {
   vec4 l = textureGrad(t, uv, gx * xf.zw, gy * xf.zw);
   ivec2 sz = textureSize(t, 0);
   vec4 n = texelFetch(t, clamp(ivec2(uv * vec2(sz)), ivec2(0), sz - 1), 0);
-  sfExpLin = mix(sfExpLin, l, w); sfExpNear = w > 0.5 ? n : sfExpNear; sfExpIn = max(sfExpIn, w);
+  // distances are not blended toward a default (roads would narrow in the edge band); the effects scale with sfExpIn
+  sfExpLin = l; sfExpNear = n; sfExpIn = max(sfExpIn, smoothstep(0.0, 1.0, w));
 }
 `;
 
@@ -83,7 +88,7 @@ void sfExpSample(sampler2D t, vec4 xf, vec2 gx, vec2 gy) {
 const COAST = /* glsl */`
   sfExpIn = 0.0; sfExpLin = vec4(0.0, 1.0, 0.5, 0.0); sfExpNear = vec4(0.0);
   vec2 sfEgx = dFdx(vSfWorld.xz), sfEgy = dFdy(vSfWorld.xz);
-  sfExpPx = max(max(length(sfEgx), length(sfEgy)), 0.02);
+  sfExpPx = max(sqrt(length(sfEgx) * length(sfEgy)), 0.02);   // geometric mean of the two axes (anisotropic footprint)
   sfExpSample(uExpOv0, uExpOv0X, sfEgx, sfEgy);
   sfExpSample(uExpOv1, uExpOv1X, sfEgx, sfEgy);
 #if MAPEXP >= 2
@@ -103,7 +108,6 @@ const LAND = /* glsl */`
     float gNear = 1.0 - smoothstep(40.0, 1200.0, sfDist);
     float n1 = texture2D(uDetailTex, vSfWorld.xz / 7.0).r - 0.5;
     float n2 = texture2D(uDetailTex, vSfWorld.xz / 29.0 + 0.17).g - 0.5;
-    float lum = dot(land, vec3(0.2126, 0.7152, 0.0722));
     // 16 m landclass everywhere in the core (outside the 2 m overlays): per-class grain so magnified 4 m photo pixels
     // read as canopy / roofs instead of beige blur
     vec2 lcUv = (vSfWorld.xz - uExpLcX.xy) * uExpLcX.zw;
@@ -133,7 +137,7 @@ const LAND = /* glsl */`
       // roads: asphalt with a sub-pixel edge, lighter kerb / sidewalk band; pedestrian ways = stone paving
       float rd = (sfExpLin.g * 255.0 - 128.0) / 8.0;   // m, < 0 on the carriageway
       float onRoad = 1.0 - smoothstep(-0.5 * sfExpPx - 0.1, 0.5 * sfExpPx + 0.1, rd);
-      float kerb = (1.0 - smoothstep(1.2, 2.6 + sfExpPx, rd)) * (1.0 - onRoad) * gNear;
+      float kerb = (1.0 - smoothstep(1.2, 2.6 + sfExpPx, rd)) * (1.0 - onRoad) * gNear * step(rcl, 4.5);   // no kerb along footways
       vec3 asph = rcl < 1.5 ? vec3(0.050) : rcl < 2.5 ? vec3(0.058) : rcl < 4.5 ? vec3(0.072, 0.070, 0.068) : vec3(0.20, 0.18, 0.15);
       asph *= 1.0 + n1 * 0.18 * gNear;
       land = mix(land, vec3(0.17, 0.165, 0.155), kerb * sfExpIn * 0.7);
@@ -157,7 +161,8 @@ const WATER = /* glsl */`
       wcol = mix(wcol, vec3(0.030, 0.068, 0.060), shoreW * 0.55 * sfExpIn);
       float lap = smoothstep(4.5 + sfExpPx, 0.0, -cd) * (1.0 - smoothstep(-0.2, 0.4, cd));
       float fn2 = textureGrad(uWaveTex, vSfWorld.xz / 9.0 + uTime * vec2(0.05, 0.03), sfGx / 9.0, sfGy / 9.0).b;
-      float foamC = lap * smoothstep(0.35, 0.75, fn2 + 0.25 * sin(-cd * 2.2 + uTime * 1.3));
+      // the 2.9 m swash bands only while a texel is resolved (moiré beyond ~1 km otherwise)
+      float foamC = lap * smoothstep(0.35, 0.75, fn2 + 0.25 * sin(-cd * 2.2 + uTime * 1.3) * smoothstep(1.5, 0.5, sfExpPx));
       swash = mix(swash, 0.0, sfExpIn);
       wcol = mix(wcol, vec3(0.55), clamp(foamC, 0.0, 1.0) * 0.7 * sfExpIn * (1.0 - smoothstep(600.0, 2500.0, sfDist)));
     }
@@ -198,5 +203,10 @@ export function peninsulaScale(x, z, wallTop) {
   const storeys = 2 + Math.floor(hash(Math.round(x), Math.round(z)) * 3);   // 2–4
   const target = storeys * 3.2 + 1.2;
   return wallTop > target ? target / wallTop : 1;
+}
+/** Merged far blocks (LOD1+, per-vertex placement): no per-building anchor, so a height cap (≈ 4 storeys). */
+export function peninsulaCap(x, z, y) {
+  if (MAPEXP < 3 || y < 0.05 || !inPoly(x, z, PENINSULA)) return y;
+  return Math.min(y, 14.0);
 }
 export const peninsulaBox = { x0: -5300, x1: 1500, z0: -300, z1: 3200 };

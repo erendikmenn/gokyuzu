@@ -8,7 +8,7 @@ import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayB
 import { createCityMaterial, prepareCityGeometry, setAnisotropy } from './city_material.js';
 import { createCityObstacles } from './city_obstacles.js';
 import { createCityTrees } from './city_trees.js';
-import { MAPEXP, mapExpOn, expUrl, peninsulaScale, peninsulaBox } from './mapexp.js';
+import { MAPEXP, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox } from './mapexp.js';
 
 const BASE = 'assets/sf/city/';
 function freeArray() { this.array = null; }
@@ -205,9 +205,11 @@ export async function createCity(ctx, options = {}) {
         }
         job.expScale = sc;
         job.expFacade = geo.getAttribute('aFacade');
+        job.expNormal = geo.getAttribute('normal');   // facade v only on walls (roof cells keep their plan-based UV)
         if (lowered) console.info(`[mapexp] tile ${job.rec.i}_${job.rec.j}: ${lowered} buildings lowered`);
       }
       const ES = job.expScale, FA = job.expFacade && job.expFacade.array, FS = job.expFacade && job.expFacade.itemSize;
+      const NA = job.expNormal && job.expNormal.array, NS = job.expNormal && job.expNormal.itemSize, NN = job.expNormal && job.expNormal.normalized ? 127 : 1;
       for (let v = job.v; v < end; v++) {
         const a = A[v * 2], b = A[v * 2 + 1];
         let g = job.lastG;
@@ -215,7 +217,7 @@ export async function createCity(ctx, options = {}) {
         let y = P[v * 3 + 1];
         if (ES && y >= 0.05) {
           const s = ES.get(a * 65536 + b);
-          if (s < 1) { y *= s; if (FA) FA[v * FS + 1] *= s; }
+          if (s < 1) { y *= s; if (FA && (!NA || Math.abs(NA[v * NS + 1] / NN) < 0.5)) FA[v * FS + 1] *= s; }
         }
         if (y < 0.05) {
           const gv = getH(P[v * 3] + cx, P[v * 3 + 2] + cz);
@@ -227,7 +229,8 @@ export async function createCity(ctx, options = {}) {
     } else {
       for (let v = job.v; v < end; v++) {
         const g = getH(P[v * 3] + cx, P[v * 3 + 2] + cz);
-        const y = P[v * 3 + 1];
+        let y = P[v * 3 + 1];
+        if (exp) y = peninsulaCap(P[v * 3] + cx, P[v * 3 + 2] + cz, y);   // ?mapexp=d: far blocks on the peninsula
         P[v * 3 + 1] = y < 0.05 ? g - 2.0 : y + g;
       }
     }

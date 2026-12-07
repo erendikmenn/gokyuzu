@@ -42,7 +42,7 @@ def area_class(t):
     if t.get('place') == 'square' or 'area:highway' in t or (t.get('highway') == 'pedestrian' and t.get('area') == 'yes'): return 7
     if am == 'parking' or lu == 'garages': return 8
     if lu == 'cemetery' or am == 'grave_yard': return 6
-    if le in ('pitch', 'stadium', 'sports_centre', 'track', 'golf_course'): return 10
+    if le in ('pitch', 'golf_course'): return 10   # stadium / sports_centre outlines are mostly stands and halls
     if na in ('beach', 'sand') : return 11
     if lu in ('forest',) or na in ('wood', 'scrub', 'heath'): return 5
     if lu in ('grass', 'meadow', 'village_green', 'recreation_ground', 'flowerbed') or le in ('park', 'garden', 'playground', 'dog_park') or na == 'grassland': return 4
@@ -56,6 +56,15 @@ def area_class(t):
 
 
 ORDER = [1, 2, 3, 13, 12, 16, 15, 4, 5, 6, 10, 11, 8, 7, 14]   # draw order (later wins)
+
+
+def signed_dist(mask, px, inside_negative):
+    """Signed distance (m) to the mask edge, measured to the pixel boundary (EDT counts to the next pixel centre: -0.5 px
+    on each side, so the slope across the edge is right)."""
+    d_out = ndimage.distance_transform_edt(~mask).astype(np.float32)
+    d_in = ndimage.distance_transform_edt(mask).astype(np.float32)
+    sd = np.where(mask, -(d_in - 0.5), d_out - 0.5) * px
+    return sd if inside_negative else -sd
 
 
 def geom_of(el):
@@ -119,18 +128,24 @@ def main():
         hw = t.get('highway')
         if hw in ROAD and isinstance(g, LineString) and t.get('area') != 'yes':
             if t.get('tunnel') in ('yes', 'building_passage') or t.get('covered') == 'yes' or str(t.get('layer', '0')).startswith('-'): continue
+            if t.get('footway') in ('sidewalk', 'crossing'): continue   # drawn along the carriageway: would widen it
             rc, w = ROAD[hw]
+            oneway = t.get('oneway') in ('yes', '1', '-1')
+            if oneway and rc <= 2: w = w * 0.55   # dual carriageways are two one-way ways in OSM
             try:
-                if 'width' in t: w = float(t['width'].split()[0].replace(',', '.'))
-                elif 'lanes' in t and rc <= 3: w = max(w, int(t['lanes']) * 3.3 + 1.0)
+                if 'width' in t: w = float(''.join(ch for ch in t['width'].split()[0].replace(',', '.') if ch.isdigit() or ch == '.'))
+                elif 'lanes' in t and rc <= 3: w = int(t['lanes'].split(';')[0]) * 3.5 + (1.0 if oneway else 2.0)
             except ValueError:
                 pass
             roads.append((rc, min(w, 40.0), g)); continue
         if 'railway' in t and isinstance(g, LineString):
-            if t.get('tunnel') == 'yes': continue
+            if t.get('tunnel') == 'yes' or t['railway'] not in ('rail', 'light_rail'): continue   # trams run in the street
             rails.append(g); continue
         if t.get('man_made') in ('pier', 'breakwater', 'quay'):
-            if isinstance(g, LineString): piers.append(g.buffer(float(t.get('width', 4)) / 2, cap_style='flat'))
+            if isinstance(g, LineString):
+                try: pw = float(str(t.get('width', '4')).split()[0].replace(',', '.'))
+                except ValueError: pw = 4.0
+                piers.append(g.buffer(pw / 2, cap_style='flat'))
             else: piers += polys_of(g)
         c = area_class(t)
         if c is None: continue
@@ -160,7 +175,7 @@ def main():
         for x, y in px(g.coords, S)[::1]:
             rd.ellipse([x - r, y - r, x + r, y + r], fill=1)
     rm = np.array(rmask, dtype=bool)
-    sd = (ndimage.distance_transform_edt(~rm).astype(np.float32) - ndimage.distance_transform_edt(rm).astype(np.float32)) * (res / S)
+    sd = signed_dist(rm, res / S, inside_negative=True)
     sd = sd.reshape(H, S, W, S).mean(axis=(1, 3))
     G = np.clip(np.round(128 + sd * 8), 0, 255).astype(np.uint8)
     A = np.array(rcls)
@@ -202,7 +217,7 @@ def main():
         cd.polygon(px(p.exterior.coords, S), fill=1)
         for r in p.interiors: cd.polygon(px(r.coords, S), fill=0)
     cmk = np.array(cm, dtype=bool)
-    sdc = (ndimage.distance_transform_edt(cmk).astype(np.float32) - ndimage.distance_transform_edt(~cmk).astype(np.float32)) * (res / S)
+    sdc = signed_dist(cmk, res / S, inside_negative=False)
     sdc = sdc.reshape(H, S, W, S).mean(axis=(1, 3))
     B = np.clip(np.round(128 + sdc * 4), 0, 255).astype(np.uint8)
     land_frac = float(cmk.mean())

@@ -5,5 +5,6 @@
 OUT=${1:-.cache/mapexp/run}; VARIANTS=${2:-"a b c d e"}; PROFILES=${3:-"desktop phone"}
 export PERF_BASE=${PERF_BASE:-http://localhost:5197/}
 for p in $PROFILES; do for v in $VARIANTS; do
-  timeout 1500 node tools/mapexp/capture.mjs --variant "$v" --profile "$p" --out "$OUT" || echo "FAILED $p $v"
+  # "a2" = a second run of A (run-to-run noise floor)
+  vv=${v%2}; timeout 1500 node tools/mapexp/capture.mjs --variant "$vv" --tag "$v" --profile "$p" --out "$OUT" || echo "FAILED $p $v"
 done; done
