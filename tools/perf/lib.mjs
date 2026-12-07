@@ -205,20 +205,36 @@ export async function setPose(page, poseName, { hold = 'pause' } = {}) {
 /**
  * Wait until streaming is idle around the current camera (terrain nothing in flight / pending, city queue empty, no
  * new textures or geometries for a while) or maxMs. Returns { ms, idle, stats }.
+ * drawsMs > 0 (--settle-draws MS in matrix.mjs / ab.mjs): also wait until the main-pass draw calls (probe.js drawsMain:
+ * the main render() without its shadow pass, which the game redraws only every few seconds while still) of the drawn
+ * frames of the last drawsMs, all since settle began, agree: at least 90 % within drawsTol of their median, at least
+ * 3 frames (a parked page draws 5 fps: use >= 1000 ms; with probe gl off drawsMain stays 0 and the check passes
+ * vacuously). The cockpit's displays and the LOD / culling of a fresh pose can keep changing the draw count after the
+ * streaming counters are quiet.
  */
-export async function settle(page, { minMs = 3000, maxMs = 30000, quietMs = 1500 } = {}) {
+export async function settle(page, { minMs = 3000, maxMs = 30000, quietMs = 1500, drawsMs = 0, drawsTol = 0.02 } = {}) {
   const t0 = Date.now();
+  const pt0 = drawsMs > 0 ? await page.evaluate(() => window.__perf.realNow()) : 0;
   let lastSig = '', quietSince = Date.now(), st = null;
   while (Date.now() - t0 < maxMs) {
-    st = await page.evaluate(() => {
+    st = await page.evaluate(([win, tol, start]) => {
       const g = window.__game, w = g.world, ts = w.terrain.stats || {};
       const city = (w.layers || []).find((l) => l.object && l.object.name === 'city');
       const cs = city && city.stats ? city.stats : {};
       const i = g.renderer.info.memory;
-      return { tIn: ts.inflight || 0, tPend: ts.pending || 0, tLoaded: ts.loaded, tTex: ts.textures, cQ: cs.queued || 0, cA: cs.active || 0, cLoaded: cs.loaded, trees: JSON.stringify(cs.trees || null), tex: i.textures, geo: i.geometries };
-    });
+      let draws = null;
+      if (win > 0 && window.__perf && window.__perf.frames) {
+        const now = window.__perf.realNow(), fr = window.__perf.frames;
+        const d = [];
+        for (let k = fr.length - 1; k >= 0 && fr[k].t >= now - win; k--) if (fr[k].drawn && fr[k].t >= start) d.push(fr[k].drawsMain);
+        const med = d.length ? [...d].sort((a, b) => a - b)[d.length >> 1] : 0;
+        const inTol = d.filter((x) => Math.abs(x - med) <= tol * med).length;
+        draws = { ok: d.length >= 3 && inTol >= 0.9 * d.length, n: d.length, median: med, min: d.length ? Math.min(...d) : null, max: d.length ? Math.max(...d) : null };
+      }
+      return { tIn: ts.inflight || 0, tPend: ts.pending || 0, tLoaded: ts.loaded, tTex: ts.textures, cQ: cs.queued || 0, cA: cs.active || 0, cLoaded: cs.loaded, trees: JSON.stringify(cs.trees || null), tex: i.textures, geo: i.geometries, draws };
+    }, [drawsMs, drawsTol, pt0]);
     const sig = `${st.tLoaded}|${st.tTex}|${st.cLoaded}|${st.trees}|${st.tex}|${st.geo}`;   // trees: instance counts per species/tile
-    const busy = st.tIn + st.tPend + st.cQ + st.cA > 0;
+    const busy = st.tIn + st.tPend + st.cQ + st.cA > 0 || (st.draws && !st.draws.ok);
     if (sig !== lastSig || busy) { lastSig = sig; quietSince = Date.now(); }
     if (Date.now() - t0 >= minMs && Date.now() - quietSince >= quietMs) return { ms: Date.now() - t0, idle: true, stats: st };
     await sleep(250);

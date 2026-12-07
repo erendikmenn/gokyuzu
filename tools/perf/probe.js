@@ -43,7 +43,7 @@
   const cur = () => P.cur || (P.cur = newFrame());
   // drawn: the game's main render() ran in this rAF callback (frame pacing skips most callbacks on capped devices: per-refresh
   // averages understate the cost of a drawn frame, per-second sums are the energy proxies); tris: triangles drawn
-  function newFrame() { return { cpu: 0, sub: {}, up: {}, upBytes: 0, upCount: 0, compileMs: 0, linkCount: 0, draws: 0, instDraws: 0, mips: 0, gpu: null, gpuShadow: null, gpuParts: 0, drawn: false, tris: 0 }; }
+  function newFrame() { return { cpu: 0, sub: {}, up: {}, upBytes: 0, upCount: 0, compileMs: 0, linkCount: 0, draws: 0, drawsMain: 0, drawsShadow: 0, instDraws: 0, mips: 0, gpu: null, gpuShadow: null, gpuParts: 0, drawn: false, tris: 0 }; }
   P.addSub = (name, ms) => { const f = cur(); f.sub[name] = (f.sub[name] || 0) + ms; };
 
   // ------------------------------------------------------------------ rAF wrapper
@@ -379,11 +379,14 @@
       w.__perfWrapped = true; w.__orig = f;
       obj[name] = w;
     };
-    {   // drawn frames + triangles (independent of subs / gpu)
+    {   // drawn frames + triangles (independent of subs / gpu); drawsMain: GL draws of the main render() minus its shadow
+        // pass (the game redraws the shadow casters only every few seconds while still, so total draws per frame jump)
+      const sm = r.shadowMap, smr0 = sm.render;
+      sm.render = function (...a) { const f = cur(), d0 = f.draws; try { return smr0.apply(this, a); } finally { f.drawsShadow += f.draws - d0; } };
       const render0 = r.render;
       r.render = function (scene, camera) {
-        const main = !r.getRenderTarget();
-        try { return render0.call(this, scene, camera); } finally { if (main) { const f = cur(); f.drawn = true; f.tris += r.info.render.triangles; } }
+        const main = !r.getRenderTarget(), f0 = cur(), d0 = f0.draws, s0 = f0.drawsShadow;
+        try { return render0.call(this, scene, camera); } finally { if (main) { const f = cur(); f.drawn = true; f.tris += r.info.render.triangles; if (f === f0) f.drawsMain += (f.draws - d0) - (f.drawsShadow - s0); } }
       };
     }
     if (subs) {
@@ -471,7 +474,7 @@
           drawnFps: r2(dr.length / S), cpuMs: r2(fr.reduce((a, f) => a + f.cpu, 0) / S), gpuMs: gpuF.length ? r2(gpuF.reduce((a, f) => a + f.gpu, 0) / S) : null,
           draws: Math.round(fr.reduce((a, f) => a + f.draws, 0) / S), mtris: r2(fr.reduce((a, f) => a + f.tris, 0) / 1e6 / S),
           uploadMB: r2(fr.reduce((a, f) => a + f.upBytes, 0) / 1048576 / S), sub: subSec,
-          perDrawn: dr.length ? { cpuMs: r2(mean(dr.map((f) => f.cpu))), draws: r2(mean(dr.map((f) => f.draws))), ktris: r2(mean(dr.map((f) => f.tris)) / 1000), gpuMs: r2(mean(dr.filter((f) => f.gpu != null && !f.gpuDisjoint).map((f) => f.gpu))) } : null,
+          perDrawn: dr.length ? { cpuMs: r2(mean(dr.map((f) => f.cpu))), draws: r2(mean(dr.map((f) => f.draws))), drawsMain: r2(pct(dr.map((f) => f.drawsMain), 0.5)), ktris: r2(mean(dr.map((f) => f.tris)) / 1000), gpuMs: r2(mean(dr.filter((f) => f.gpu != null && !f.gpuDisjoint).map((f) => f.gpu))) } : null,
         };
       })(),
       longTasks: { count: lts.length, totalMs: Math.round(lts.reduce((a, l) => a + l.ms, 0)), max: Math.round(Math.max(0, ...lts.map((l) => l.ms))) },

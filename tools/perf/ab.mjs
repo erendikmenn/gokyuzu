@@ -12,6 +12,7 @@
 //   (4th field = server base URL: compare two commits served side by side, e.g. "prod=index.html|||http://localhost:5197/")
 //          [--gl mem  (GL-level GPU bytes per variant after settling)]
 //          [--preset high] [--rounds 5] [--ms 3000] [--size 2560x1440] [--aircraft f16] [--tag name] [--shots]
+//          [--settle-draws MS  (also wait until the main-pass draw calls of the last MS agree within 2 %, see lib.mjs settle)]
 import { launch, openGame, attach, setPose, settle, measure, save, arg, flag, OUT, sleep, gpuBusy } from './lib.mjs';
 import { PATCHES } from './patches.mjs';
 import fs from 'node:fs';
@@ -28,6 +29,8 @@ const rounds = Number(arg('--rounds', 5));
 const ms = Number(arg('--ms', 3000));
 const [width, height] = arg('--size', '2560x1440').split('x').map(Number);
 const aircraft = arg('--aircraft', 'f16');
+const settleDraws = Number(arg('--settle-draws', 0));
+if (!Number.isFinite(settleDraws)) throw new Error('--settle-draws needs a window in ms (e.g. 1000)');
 const spawn = arg('--spawn', 'KSFO-28R');
 const tag = arg('--tag', `ab-${Date.now()}`);
 if (flag('--shots')) fs.mkdirSync(`${OUT}/${tag}`, { recursive: true });
@@ -46,12 +49,15 @@ for (const v of variants) {
   await attach(page, { gpu: true, subs: true });
   pages.push({ v, page, errors });
 }
-const res = {}, busy = [], mem = {};
+const res = {}, busy = [], mem = {}, settled = {};
 for (const pose of poses) {
   for (const { v, page } of pages) {
     for (const p of pages) await p.page.evaluate((on) => window.__perf.hold(on), p.page !== page);
     await setPose(page, pose);
-    await settle(page, { minMs: 3000, maxMs: 30000 });
+    const st = await settle(page, { minMs: 3000, maxMs: 30000, drawsMs: settleDraws });
+    const sd = st.stats && st.stats.draws;
+    settled[`${pose}|${v.name}`] = { idle: st.idle, ms: st.ms, draws: sd };
+    console.log(`  settle ${pose}|${v.name}: idle ${st.idle} in ${st.ms} ms` + (sd ? `, main-pass draws ${sd.min}-${sd.max} (median ${sd.median}, ${sd.n} frames)` : ''));
     if (v.patch) for (const p of v.patch.split('+')) await page.evaluate(`(${PATCHES[p].toString()})()`);
     await sleep(600);
     if (flag('--shots')) await page.screenshot({ path: `${OUT}/${tag}/${pose}-${v.name}.png` });
@@ -69,7 +75,7 @@ for (const pose of poses) {
       for (const p of pages) await p.page.evaluate((on) => window.__perf.hold(on), p.page !== page);
       await sleep(400);
       const m = await measure(page, ms);
-      round[v.name] = { gpu: m.gpuMs && m.gpuMs.mean, gpuP10: m.gpuMs && m.gpuMs.p10, shadow: m.gpuMs && m.gpuMs.shadowMean, cpu: m.cpuMs.mean, render: m.subMean.render, fps: m.fps, p95: m.frameMs.p95, calls: m.info.calls, tris: m.info.triangles };
+      round[v.name] = { gpu: m.gpuMs && m.gpuMs.mean, gpuP10: m.gpuMs && m.gpuMs.p10, shadow: m.gpuMs && m.gpuMs.shadowMean, cpu: m.cpuMs.mean, render: m.subMean.render, fps: m.fps, p95: m.frameMs.p95, calls: m.info.calls, drawsMain: m.perSec && m.perSec.perDrawn ? m.perSec.perDrawn.drawsMain : null, tris: m.info.triangles };
     }
     const base = round[variants[0].name];
     for (const v of variants) {
@@ -86,7 +92,7 @@ const med = (a) => { const s = a.filter((x) => x != null).sort((x, y) => x - y);
 const summary = {};
 for (const [k, list] of Object.entries(res)) summary[k] = Object.fromEntries(Object.keys(list[0]).map((f) => [f, med(list.map((x) => x[f]))]));
 console.log(`\nmedians over ${rounds} interleaved rounds (preset ${preset}, ${width}x${height}); other-process GPU busy while parked: ${JSON.stringify(busy)}`);
-for (const [k, s] of Object.entries(summary)) console.log(`${k.padEnd(30)} gpu ${String(s.gpu).padEnd(6)} (x${s.gpuRatio}) p10 ${String(s.gpuP10).padEnd(6)} (x${s.gpuP10Ratio}) shadow ${String(s.shadow).padEnd(5)} cpu ${String(s.cpu).padEnd(5)} (x${s.cpuRatio}) render ${s.render} fps ${s.fps} calls ${s.calls}`);
+for (const [k, s] of Object.entries(summary)) console.log(`${k.padEnd(30)} gpu ${String(s.gpu).padEnd(6)} (x${s.gpuRatio}) p10 ${String(s.gpuP10).padEnd(6)} (x${s.gpuP10Ratio}) shadow ${String(s.shadow).padEnd(5)} cpu ${String(s.cpu).padEnd(5)} (x${s.cpuRatio}) render ${s.render} fps ${s.fps} calls ${s.calls} main-pass draws/drawn ${s.drawsMain}`);
 for (const [k, m] of Object.entries(mem)) console.log(`${k.padEnd(30)} memory ${JSON.stringify(m)}`);
 for (const p of pages) if (p.errors.length) console.log(`errors ${p.v.name}:`, p.errors.slice(0, 3));
-save(`${tag}.json`, { variants, poses, preset, rounds, busy, summary, memory: mem, raw: res });
+save(`${tag}.json`, { variants, poses, preset, rounds, busy, summary, memory: mem, settled, raw: res });

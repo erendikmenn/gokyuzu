@@ -3,7 +3,7 @@
 //
 //   node tools/perf/matrix.mjs [--profiles desktop-high,desktop-ultra,laptop-igpu,tablet-chromium,tablet-webkit,phone-cpu4,phone-cpu6]
 //        [--maps sf,ist] [--aircraft f16,a320neo] [--ms 6000] [--startup 30] [--fly 60] [--poses sf:a,b;ist:c,d]
-//        [--lanes 1] [--rounds 1] [--tag name] [--base URL] [--page index.html] [--no-profile] [--settle-max 25000] [--pose-pause]
+//        [--lanes 1] [--rounds 1] [--tag name] [--base URL] [--page index.html] [--no-profile] [--settle-max 25000] [--settle-draws N] [--pose-pause]
 //   --page: the page to open under --base (e.g. an untracked copy of index.html whose import map points at another
 //   three.js build, to compare two library versions served by one server)
 //   profiles also: phone-webkit (the phone class in WebKit, i.e. an iPhone's engine), phone-portrait
@@ -251,7 +251,7 @@ function netSum(reqs, t0, t1) {
 }
 
 // ------------------------------------------------------------------------------------------ one run
-export async function runOne({ profile, map, aircraft, full, ms, startupS, flyS, poses, base, doProfile, settleMax, log = console.log }) {
+export async function runOne({ profile, map, aircraft, full, ms, startupS, flyS, poses, base, doProfile, settleMax, settleDraws = 0, log = console.log }) {
   const P = PROFILES[profile], M = MAPS[map];
   const res = { profile, map, aircraft, label: P.label, engine: P.engine, cpu: P.cpu, date: new Date().toISOString(), poses: {} };
   const { browser, page, cdp, log: plog } = await launch({ engine: P.engine, width: P.width, height: P.height, dpr: P.dpr, gl: 'light', heap: P.engine === 'chromium', cpuThrottle: P.cpu, hasTouch: P.touch, isMobile: P.mobile });
@@ -308,13 +308,13 @@ export async function runOne({ profile, map, aircraft, full, ms, startupS, flyS,
     for (const pose of list) {
       await setPose(page, pose, { hold: flag('--pose-pause') ? 'pause' : 'step' });   // flight pacing (30 fps phones), not the 5 fps pause
       await wrapExtras(page);
-      const s = await settle(page, { minMs: 3000, maxMs: settleMax, quietMs: 1500 });
+      const s = await settle(page, { minMs: 3000, maxMs: settleMax, quietMs: 1500, drawsMs: settleDraws });
       await sleep(400);
       const a = await page.evaluate(() => { window.__perf.mark(); return performance.now(); });
       let prof = null;
       if (doProfile && cdp) { await profileStart(cdp, 1000); await sleep(ms); prof = await profileStop(cdp); } else await sleep(ms);
       const b = await page.evaluate(() => performance.now());
-      const row = { settled: s.idle, settleMs: s.ms, ...(await windowStats(page, a, b)), probe: await probeSummary(page), state: await gameState(page), profile: prof, gpuBusy: gpuBusy() };
+      const row = { settled: s.idle, settleMs: s.ms, settleDraws: s.stats && s.stats.draws, ...(await windowStats(page, a, b)), probe: await probeSummary(page), state: await gameState(page), profile: prof, gpuBusy: gpuBusy() };
       res.poses[pose] = row;
       const sub = row.probe.subMean || {};
       const ps = row.probe.perSec || {}, pd = ps.perDrawn || {}, pss = ps.sub || {};
@@ -402,6 +402,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
   const ms = Number(arg('--ms', 6000)), startupS = Number(arg('--startup', 30)), flyS = Number(arg('--fly', 60));
   const lanes = Number(arg('--lanes', 1)), rounds = Number(arg('--rounds', 1));
   const settleMax = Number(arg('--settle-max', 25000));
+  const settleDraws = Number(arg('--settle-draws', 0));
+  if (!Number.isFinite(settleDraws)) throw new Error('--settle-draws needs a window in ms (e.g. 1000)');
   const base = arg('--base', BASE);
   const doProfile = !flag('--no-profile');
   const tag = arg('--tag', `matrix-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}`);
@@ -425,7 +427,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
     while (next < jobs.length) {
       const j = jobs[next++];
       log(`[lane ${id}] ${j.profile} ${j.map} ${j.aircraft} (round ${j.round + 1}/${rounds}, job ${next}/${jobs.length})`);
-      const r = await runOne({ ...j, ms, startupS, flyS, poses: poseOverride[j.map] || MAPS[j.map].poses, base, doProfile, settleMax, log });
+      const r = await runOne({ ...j, ms, startupS, flyS, poses: poseOverride[j.map] || MAPS[j.map].poses, base, doProfile, settleMax, settleDraws, log });
       r.round = j.round;
       out.runs.push(r);
       save(file, out);
