@@ -337,17 +337,17 @@ async function buildStandIn(def) {
 async function loadAircraft({ def, rig, standIn }) {
   const factory = def.spec.category === 'helicopter' ? createHelicopterModel : createFixedWingModel;
   const flight = factory(def.spec, { contacts: rig.contacts });   // (a stand-in's contacts are the full model's)
+  simHost.setWorld(state.world);
+  const view = simHost.attach(flight);   // sim split: the render side's flight (window.__game.view; __game.flight stays the model)
   bindFlightEvents(flight);
   flight.setRoute(navRoute);         // navigation hook: LNAV guidance (flight.nav) + autopilot NAV mode
-  navMap.setFlight(flight, def);
+  navMap.setFlight(view, def);       // (reads the snapshot; «Rotayı uç» → view.engageNav(), a command)
   state.displays = [];
   const lazyCockpit = !!(def.model.cockpitUrl && rig.attachCockpit);
   if (!lazyCockpit) bindDisplays(def, rig);
   input.setAircraft(def.spec);
   hud.setAircraft(def);
-  Object.assign(state, { def, rig, flight, standIn });
-  simHost.setWorld(state.world);
-  state.view = simHost.attach(flight);   // sim split: the render side's flight (window.__game.view; __game.flight stays the model)
+  Object.assign(state, { def, rig, flight, view, standIn });
   if (landing) landing.attach(flight, def);   // missions hook: landing score card
   cameraRig.setAircraft(rigView, def);   // (reads bounds + eye now; follows whichever rig is current, see rigView)
   // audio streams in the background: the game starts without waiting and sounds fade in when their buffers arrive
@@ -705,7 +705,7 @@ gpu = createGpuGuard({
 });
 state.gpu = gpu;
 const SYSTEM_ACTIONS = ['gear', 'flapsDown', 'flapsUp', 'speedbrake', 'reverser', 'canopy', 'lights', 'autopilot'];
-for (const a of SYSTEM_ACTIONS) input.on(a, () => { if (state.flight && state.flight.command) state.flight.command(a); });
+for (const a of SYSTEM_ACTIONS) input.on(a, () => { if (state.view) state.view.command(a); });   // sim split: a command (republishes: touch reads reverserCmd right after)
 input.on('autopilot', () => { if (audio.acknowledge) audio.acknowledge(); });   // silences an AP-disconnect alert (the causing press is ignored by audio)
 input.on('camera', () => hud.showMessage(`Kamera: ${cameraRig.next()}`, 1000));
 input.on('cameraPrev', () => hud.showMessage(`Kamera: ${cameraRig.prev()}`, 1000));
@@ -903,13 +903,13 @@ function simulate(dt, t0) {
     const warn = warnMask(flight.warnings), warnNow = warn !== lastWarnMask;   // a warning that comes or goes: drawn now
     lastWarnMask = warn;
     if (displayAcc > displayInterval || warnNow) { for (const d of state.displays) d.display.update(displayAcc, flight, world, warnNow); displayAcc = 0; }
-    hud.update(flight, { world, spawn: state.spawn, view: cameraRig.view });
-    navMap.update(dt, flight, world);   // navigation hook: track trail, map redraw while open
+    hud.update(fv, { world, spawn: state.spawn, view: cameraRig.view });
+    navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
     onboarding.update(dt, flight, { view: cameraRig.view, paused: state.paused });   // onboarding hook
     if (landing) landing.update(dt, flight);   // missions hook: landing score card (idle without a touchdown)
     if (state.mission) state.mission.update(dt, { paused: state.paused || !!state.warming });   // missions hook
     else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
-    touchUI.update(dt, flight, { view: cameraRig.view });   // mobile hook
+    touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook
     audio.update(dt, flight, { view: cameraRig.view, aircraftObject: rig.object, camera });
     noteMotion(t0, fv, vis);   // frame pacing: parked with nothing moving
   }

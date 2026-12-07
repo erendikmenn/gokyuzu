@@ -420,7 +420,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     if (flightRef.hasRev) return p >= REV_ZONE ? (p - REV_ZONE) / (1 - REV_ZONE) : (REV_ZONE - p) / REV_ZONE;
     return p;
   }
-  const revCmd = () => { const f = flightRef.f; return !!(f && ((f.sys && f.sys.reverserCmd) || false)); };
+  const revCmd = () => { const f = flightRef.f; return !!(f && (f.reverserCmd !== undefined ? f.reverserCmd : f.sys && f.sys.reverserCmd)); };   // (FlightView: a root field)
   function buildMarks() {
     marks.textContent = '';
     const mark = (p, text, cls = '') => {
@@ -712,7 +712,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     const cat = spec.category === 'fighter' || spec.category === 'helicopter' ? spec.category : 'airliner';
     flightRef.cat = cat;
     flightRef.det = cat === 'fighter' && spec.abDetent ? spec.abDetent : null;
-    flightRef.hasRev = cat === 'airliner' && !!(f && f.pp ? f.pp.hasRev : true);
+    flightRef.hasRev = cat === 'airliner' && !!(f && f.hasReverser !== undefined ? f.hasReverser : f && f.pp ? f.pp.hasRev : true);   // (FlightView: a root field)
     releaseAll();
     layout();
   }
