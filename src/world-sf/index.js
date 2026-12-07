@@ -9,6 +9,7 @@ import { prepareTreeMaterial } from './city_trees.js';
 import { createLandmarks, prepareLandmarkStandIn } from './landmarks.js';
 import { createAirports } from './airports.js';
 import { isNetworkError } from '../core/assets.js';
+import { G3 } from './mapexp.js';
 
 export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
@@ -96,6 +97,10 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // the three layers are independent once the terrain exists: their index / manifest / atlas downloads run in parallel
   // (they used to wait for each other); scene and hit-test order stay airports, city, landmarks
   const steps = [['Havalimanları', createAirports], ['Şehir', createCity], ['Simge yapılar', createLandmarks]];
+  // map experiment G3 (?map=ist&mapexp=g3): Google Photorealistic 3D Tiles, alone (mapexp_g3.js)
+  // (Google's terms: their content is never drawn together with another map, so G3 builds no other layer; the terrain
+  // stays loaded but hidden for the ground height)
+  if (G3 && map && map.id === 'ist') steps.splice(0, steps.length, ['Google 3D', (c) => import('./mapexp_g3.js').then((m) => m.createG3Tiles(c))]);
   let made = 0;
   const pendingLabel = () => (steps.find((st) => !st.done) || steps[steps.length - 1])[0];
   onProgress(0.3, steps.map((st) => st[0]).join(', '));
@@ -115,6 +120,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   }));
   const layers = built.filter(Boolean);
   for (const l of layers) scene.add(l.object);
+  for (const l of layers) if (l.hideOthers) l.hideOthers([terrain.object, ...layers.map((o) => o.object)]);
   // readiness of the start area: progress = parts done (terrain + each layer)
   const parts = [['Arazi', terrain.ready], ...layers.map((l, k) => [steps[built.indexOf(l)][0], l.ready])];
   let readyN = 0;

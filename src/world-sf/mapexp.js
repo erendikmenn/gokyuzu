@@ -20,6 +20,8 @@ const param = typeof location === 'undefined' ? null : new URLSearchParams(locat
 export const MAPEXP = param && LEVELS[param.toLowerCase()] !== undefined ? LEVELS[param.toLowerCase()] : 0;
 /** Map v2 sample style: 'g0' | 'g1' | 'g2' (GPT Image ground) | 'g1z' | 'g2z' (Z-Image ground, local model), else null. */
 export const V2 = param && /^g(0|[12]z?)$/i.test(param) ? param.toLowerCase() : null;
+// G3: Google Photorealistic 3D Tiles drawn alone (mapexp_g3.js); no overlay level, every other layer hidden
+export const G3 = !!param && param.toLowerCase() === 'g3';
 const V2_FLAT = !!V2 && V2.startsWith('g1');   // stylized look
 /** The v2 rect (local m, tools/mapexp/regions.py 'v2'). */
 export const v2Rect = { x0: -900, z0: 900, x1: 1148, z1: 2948 };
