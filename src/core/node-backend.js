@@ -164,7 +164,8 @@ function installMaterialOutput(renderer) {
     const sceneFog = builder.scene && builder.scene.fog;
     const parts = sceneFog && (sceneFog.isFog || sceneFog.isFogExp2) ? partsOf(sceneFog) : null;
     if (m && m.fog === true && builder.fogNode) {
-      if (builder.scene && builder.scene.fogNode) { output.assign(out); out = vec4(builder.fogNode.toVar()); }   // (a custom fog node: as given)
+      if (builder.fogNode.beforeOutput) { /* applied by the stock fog slot, before this transform (see setupFog below) */ }
+      else if (builder.scene && builder.scene.fogNode) { output.assign(out); out = vec4(builder.fogNode.toVar()); }   // (a custom fog node: as given)
       else if (parts) {
         // premultiplied output: WebGL fogs before premultiplying, i.e. the fog colour enters scaled by alpha
         const fc = m.premultipliedAlpha ? parts.color.mul(out.a) : parts.color;
@@ -189,8 +190,11 @@ function installMaterialOutput(renderer) {
       return setupOutput.call(this, builder, outputNode);
     };
     const setupFog = NodeMaterial.prototype.setupFog;
+    // a fog node flagged beforeOutput (SF aerial perspective: WebGL applies it in linear HDR before tone mapping)
+    // keeps three's own slot: after the lighting, before premultiplied alpha and the output transform
     NodeMaterial.prototype.setupFog = function (builder, outputNode) {
-      return fogAfter(builder) ? outputNode : setupFog.call(this, builder, outputNode);
+      const before = builder.fogNode && builder.fogNode.beforeOutput === true;
+      return fogAfter(builder) && !before ? outputNode : setupFog.call(this, builder, outputNode);
     };
   }
   Object.defineProperty(renderer, 'needsFrameBufferTarget', { configurable: true, get: () => false });
@@ -235,7 +239,10 @@ export async function createNodeBackend({ request = 'webgpu', antialias = true, 
   // Depth: both flags. The WebGPU backend keeps reversed-Z (log depth is then switched off by three); the WebGL2 backend
   // keeps reversed-Z only with EXT_clip_control, and three falls back to the logarithmic buffer without it (r187
   // Renderer.init: the backend clears reversedDepthBuffer first, the renderer drops log depth only if reversed survived).
-  const renderer = new THREE.WebGPURenderer({ antialias, powerPreference, forceWebGL, reversedDepthBuffer: true, logarithmicDepthBuffer: true, trackTimestamp: !!timestamps });
+  // ?depth=log (testing): reversed-Z off, i.e. the mode of a WebGL2 backend without EXT_clip_control (log depth; on
+  // WebGPU too, where three then writes the logarithmic depth from the fragment stage)
+  const forceLog = typeof location !== 'undefined' && new URLSearchParams(location.search).get('depth') === 'log';
+  const renderer = new THREE.WebGPURenderer({ antialias, powerPreference, forceWebGL, reversedDepthBuffer: !forceLog, logarithmicDepthBuffer: true, trackTimestamp: !!timestamps });
   // before init: the WebGL2 backend sizes the canvas context (antialias) from currentSamples, 0 while a framebuffer
   // target is needed
   installMaterialOutput(renderer);
@@ -245,6 +252,25 @@ export async function createNodeBackend({ request = 'webgpu', antialias = true, 
   // WebGL2 backend: three's own timer queries would collide with perf-telemetry's EXT_disjoint_timer_query timer (one
   // TIME_ELAPSED query at a time): off; the GL timer is used there
   if (api === 'webgl') be.trackTimestamp = false;
+  // WebGPU has no single-component 8 / 16-bit vertex formats (three r187: "Vertex format not supported yet", and the
+  // pipeline fails): such an attribute (e.g. the terrain's baked sun visibility, Uint8 normalized) is widened to float32
+  // on its first upload, on this backend only (the module's own typed array is replaced on the attribute)
+  if (api === 'webgpu' && be.attributeUtils) {
+    const au = be.attributeUtils, create = au.createAttribute.bind(au);
+    const SMALL = [Int8Array, Uint8Array, Int16Array, Uint16Array];
+    au.createAttribute = (attribute, usage) => {
+      // (vertex buffers only: index buffers come through here too, GPUBufferUsage.VERTEX = 0x20)
+      const a = attribute && !attribute.isInterleavedBufferAttribute && (usage & 0x20) ? attribute : null;
+      if (a && a.itemSize === 1 && a.normalized && SMALL.some((T) => a.array instanceof T)) {
+        const s = a.normalized ? { Int8Array: 127, Uint8Array: 255, Int16Array: 32767, Uint16Array: 65535 }[a.array.constructor.name] : 1;
+        const f = new Float32Array(a.array.length);
+        for (let i = 0; i < f.length; i++) f[i] = s === 1 ? a.array[i] : Math.max(a.array[i] / s, -1);
+        a.array = f; a.normalized = false;
+        tellOnce('widen', 'single-component 8/16-bit vertex attributes widened to float32 (no such WebGPU vertex format)');
+      }
+      return create(attribute, usage);
+    };
+  }
   const depth = renderer.reversedDepthBuffer ? 'reversed' : renderer.logarithmicDepthBuffer ? 'log' : 'standard';
   const gl = api === 'webgl' ? be.gl : null;
   const maxTex = api === 'webgpu' ? (be.device && be.device.limits.maxTextureDimension2D) || 8192 : gl.getParameter(gl.MAX_TEXTURE_SIZE);
@@ -293,8 +319,9 @@ export async function createNodeBackend({ request = 'webgpu', antialias = true, 
     },
     devFields() { return { rb: api === 'webgpu' ? 'wg' : 'wl', dz: depth[0] }; },
     /** SF game: its THREE.Fog is a parameter block for the WebGL aerial-perspective chunks (environment-atmosphere.js),
-     * not a range fog: until the fog node is ported the node path draws without fog (fog(output, 0) = output). */
-    prepareScene(scene) { scene.fogNode = fog(vec3(0), float(0)); },
+     * not a range fog. The app's ports register nodeEnv.sceneFog(scene) → fog node (SF: aerial perspective, flagged
+     * beforeOutput); without one the node path draws without fog (fog(output, 0) = output). */
+    prepareScene(scene) { scene.fogNode = nodeEnv.sceneFog ? nodeEnv.sceneFog(scene) : fog(vec3(0), float(0)); },
     /**
      * Seam for render bundles / meshlets (out of scope in phase 4b; docs/perf/webgpu-port.md "Out of scope"): a module
      * that builds a static group (city batches, landmark LODs, airport ground) may hand it here and add what comes
