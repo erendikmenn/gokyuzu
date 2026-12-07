@@ -174,7 +174,7 @@ _water_meta = None
 
 # base layers of non-core cells: o_<cx>_<cz>.json (v2_pbf_osm.py); core cells: osm_core.json. Bump this after
 # re-extracting the o_ files from a newer PBF: nothing else marks the cells stale.
-OSM_SRC = 'pbf-osm-1'
+OSM_SRC = 'pbf-osm-2'   # 2: relations typed from the relation object (multipolygon only)
 
 
 def water_id():
