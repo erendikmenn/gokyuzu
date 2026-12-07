@@ -308,7 +308,8 @@ def spec_yeni_cami():
     return s, o, h, {
         'hall': [min(Wd, 42.0), hall, 20.0, 26.0 - hall / 2 - 0.5], 'dome': [17.5, 25.0, 3.5, 36.0],
         'semis': ['+y', '-y', '+x', '-x'], 'exedrae': {'+y': 2}, 'turrets': True, 'turret_r': 1.8,
-        'corner_domes': [[sx * 14.0, 26.0 - hall / 2 + sy * 14.0, 7.0, 20.5] for sx in (-1, 1) for sy in (-1, 1)],
+        # corner domes clear of the ±x semi-dome tympana (istkit.semi_skirt): x 14 -> 17.5, Ø 7 -> 6
+        'corner_domes': [[sx * 17.5, 26.0 - hall / 2 + sy * 14.0, 6.0, 20.5] for sx in (-1, 1) for sy in (-1, 1)],
         'court': [min(Wd, 40.0), abs(court_far - (26.0 - hall)), (court_far + 26.0 - hall) / 2, 8.0, 5, 4],
         'minarets': [[sx * (min(Wd, 40.0) / 2 - 1.5), 26.0 - hall - 1.5, 52.0, 3, 1.7] for sx in (-1, 1)],
     }
