@@ -185,17 +185,29 @@ export class FlightView {
   getVisualState() { return this._host && this._host.visual ? this._host.visual() : this.visual; }
 
   // ------------------------------------------------------------------------------------------------- events
+  // In-thread every handler is its own subscription on the model (host.listen), at its own place in the model's
+  // listener list: handlers still on the model and handlers on the view keep today's order while consumers move over,
+  // and each one sees the model's state as of its turn (an earlier handler may have changed it). A host without
+  // listen() (the worker) delivers events from its ring through _dispatch, in the view's subscription order.
   on(event, cb) {
     const list = this._handlers[event] || (this._handlers[event] = []);
-    if (!list.length && this._host) this._host.subscribe(event);
-    list.push(cb);
+    const h = this._host;
+    if (h && h.listen) list.push({ cb, sub: h.listen(event, cb) });
+    else { if (!list.length && h && h.subscribe) h.subscribe(event); list.push({ cb, sub: null }); }
   }
-  off(event, cb) { const l = this._handlers[event]; if (l) { const i = l.indexOf(cb); if (i >= 0) l.splice(i, 1); } }
+  off(event, cb) {
+    const l = this._handlers[event];
+    if (!l) return;
+    const i = l.findIndex((e) => e.cb === cb);
+    if (i < 0) return;
+    if (l[i].sub) l[i].sub.dead = true;   // (the model has no off(): its wrapper stays, inert)
+    l.splice(i, 1);
+  }
   /** Host → view: one event (handlers run in subscription order; a throwing handler does not stop the others). */
   _dispatch(event, info) {
     const l = this._handlers[event];
     if (!l) return;
-    for (let i = 0; i < l.length; i++) { try { l[i](info); } catch (e) { console.error(e); } }
+    for (let i = 0; i < l.length; i++) { try { l[i].cb(info); } catch (e) { console.error(e); } }
   }
 
   // ------------------------------------------------------------------------------------------------- commands

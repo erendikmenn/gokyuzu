@@ -12,7 +12,7 @@ import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
 import { createRoute } from '../src/nav/route.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
-import { layout, createBuffer, StringTable, RefTable, GROUPS } from '../src/sim/schema.js';
+import { layout, createBuffer, StringTable, RefTable, GROUPS, H } from '../src/sim/schema.js';
 import { createInThreadHost } from '../src/sim/host.js';
 import { pushEvent, shiftEvent, pushCommand, shiftCommand, COMMANDS } from '../src/sim/commands.js';
 
@@ -197,6 +197,72 @@ check('Events: view handlers get the model\'s info object; the view already show
   console.warn = warn;
   check('Detached view (after re-attach): commands are ignored (no effect on the new model), one warning', r1 === undefined && r2 === undefined && B.gear === gearB && !B.failures.has('engine') && warned === 1);
 }
+// event order while consumers move: model and view handlers interleave in registration order; off(); fresh state
+{
+  const host = createInThreadHost({ world });
+  const A = model('a320neo');
+  const view = host.attach(A);
+  A.reset({ x: 0, z: 0, heading: 0, altitude: 600, speed: SPECS.a320neo.spawnSpeed }, world);
+  const order = [];
+  let seen = null;
+  A.on('gear', () => order.push('m1'));
+  const v2 = () => order.push('v2');
+  view.on('gear', v2);
+  A.on('gear', () => { order.push('m3'); A.throttle = 0.123 + order.length; });
+  view.on('gear', () => { order.push('v4'); seen = view.throttle === A.throttle && A.throttle > 0.12; });
+  A.command('gear');
+  const first = order.join();
+  view.off('gear', v2); order.length = 0;
+  A.command('gear');
+  check('Events: model and view handlers run in registration order (mixed migration), a view handler sees changes made by earlier handlers, off() works',
+    first === 'm1,v2,m3,v4' && order.join() === 'm1,m3,v4' && seen === true, `${first} / ${order.join()}`);
+}
+// a throwing view handler behaves as a throwing model handler (fixed-wing: logged, the rest run; helicopter: propagates);
+// a command issued inside a handler (nested exec) leaves view = model and an empty ring
+{
+  const host = createInThreadHost({ world });
+  const A = model('a320neo');
+  const view = host.attach(A);
+  A.reset({ x: 0, z: 0, heading: 0, altitude: 600, speed: SPECS.a320neo.spawnSpeed }, world);
+  let after = false, nested = null;
+  const err = console.error; console.error = () => {};
+  view.on('gear', () => { throw new Error('test'); });
+  view.on('gear', () => { after = true; nested = view.command('flaps'); });
+  A.command('gear');
+  console.error = err;
+  host.frame();
+  const fwOk = after && nested !== null && !compareView(view, A, A._visual).length && host.f64[H.cmdHead] === host.f64[H.cmdTail];
+  const H2 = createInThreadHost({ world });
+  const B = model('uh60');
+  const v2 = H2.attach(B);
+  B.reset({ x: 0, z: 0, heading: 0 }, world);
+  B.on('probe', () => { throw new Error('model'); });
+  let mThrew = false; try { B._emit('probe', {}); } catch { mThrew = true; }
+  const C = model('uh60'); const H3 = createInThreadHost({ world }); const v3 = H3.attach(C);
+  C.reset({ x: 0, z: 0, heading: 0 }, world);
+  v3.on('probe', () => { throw new Error('view'); });
+  let vThrew = false; try { C._emit('probe', {}); } catch { vThrew = true; }
+  void v2;
+  check('Events: a throwing view handler acts as a model handler would (fixed-wing logs and continues, helicopter propagates); a command inside a handler keeps view = model', fwOk && mThrew && vThrew, `fixed-wing ${fwOk}, helicopter model ${mThrew} / view ${vThrew}`);
+}
+// the rig's VisualState and the upgrade log's copy: structuredClone(view.visual) equals the model's VisualState clone
+{
+  const bad = [];
+  for (const id of IDS) {
+    const host = createInThreadHost({ world });
+    const A = model(id);
+    const view = host.attach(A);
+    A.reset({ x: 0, z: 0, heading: 0, altitude: 300, speed: SPECS[id].spawnSpeed }, world);
+    for (let i = 0; i < 120; i++) { host.step(1 / 60, { pitch: 0, roll: 0.1, yaw: 0, throttle: 0.8, brake: 0 }); host.publish(A.getVisualState()); }
+    const norm = (o) => JSON.stringify(o, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((x) => [x, v[x]])) : v));
+    const a = norm(structuredClone(view.visual)), b = norm(structuredClone(A._visual));
+    if (a !== b) bad.push(`${id}: ${a.slice(0, 120)} vs ${b.slice(0, 120)}`);
+    A.reset({ x: 500, z: 700, heading: 1, altitude: 200, speed: SPECS[id].spawnSpeed }, world);
+    host.publish(null);
+    if (view.position.x !== A.position.x || view.quaternion.w !== A.quaternion.w) bad.push(`${id}: pose after reset + publish(null)`);
+  }
+  check('VisualState: structuredClone(view.visual) has the model\'s keys and values (rig, LOD upgrade log); a reset pose reaches the view with publish(null)', !bad.length, bad.join(' | ').slice(0, 300));
+}
 // the main.js pattern: host.step(dt, input, world) + getVisualState() taken by the caller + host.publish(vis)
 {
   const host = createInThreadHost({ world });
@@ -219,6 +285,101 @@ check('Events: view handlers get the model\'s info object; the view already show
   const tick = host.tick;
   check('main.js pattern: host.step + publish(vis) flies the direct model\'s trajectory, the view matches every frame, the host counts sim ticks',
     !bad && ha.digest('hex') === hb.digest('hex') && tick === 1200, `${bad} bad frames, tick ${tick}`);
+}
+// ---- reach-ins: every path the game read from the model at run time resolves to the same value on the view -----------
+// (the consumer map of docs/arch/sim-split.md: traced in the browser over 5 aircraft x 2 maps + missions; plus the
+// static reach-ins of touch.js as root fields; nav.js's _ndId writes on route waypoints stay on the shared Route object)
+const READ_PATHS = `
+  agl airspeed altitude aoa apu assist assist.app assist.app.along assist.app.dir assist.app.dist assist.app.glide
+  assist.app.name assist.app.rw assist.app.rw.aimX assist.app.rw.aimZ assist.app.rw.dx assist.app.rw.dz
+  assist.app.rw.elevation assist.app.stage assist.app.trackCmd assist.app.vert assist.at assist.at.on assist.at.tgt
+  assist.cue assist.on assist.prot athrMode autobrake autopilot autopilot.altitude autopilot.athr autopilot.heading
+  autopilot.lnav autopilot.mode autopilot.on autopilot.radar autopilot.speed brakes canopy collective crashCause
+  crashed ditched engines engines.length engines[] engines[].afterburner engines[].failed engines[].fuelFlow
+  engines[].n1 engines[].running engines[].thrust engines[].torque failInfo failInfo.apuAvail failInfo.gearAlt
+  failInfo.relighting failInfo.restartable failures failures.active failures.active.size failures.random flaps
+  flapsIndex flapsLabel fuel gForce gear gearHandleDown heading hydraulics hydraulics.B hydraulics.G hydraulics.Y ias
+  mach nav nav.brg nav.count nav.dist nav.index nav.kind nav.legSpeed nav.route nav.route.active nav.route.approach
+  nav.route.hasActive nav.route.user nav.route.version nav.route.waypoints nav.route.waypoints.length
+  nav.route.waypoints[] nav.route.waypoints[].kind nav.route.waypoints[].x nav.route.waypoints[].z nav.rw nav.spdMach
+  nav.valid onGround parkingBrake pendingThrottle pitch position position.x position.y position.z quaternion
+  quaternion._w quaternion._x quaternion._y quaternion._z quaternion.w quaternion.x quaternion.y quaternion.z
+  reverser roll rotorRPM sideslip slats spec spec.category spec.emptyMass spec.engine spec.engine.n1Idle
+  spec.flapDetents spec.flapDetents.length spec.idleN1 spec.landingFlapIndex spec.limits spec.limits.mmo
+  spec.limits.vmo spec.mass spec.mass.empty speedbrake spoilers stalled throttle torque vSpeeds vSpeeds.greenDot
+  vSpeeds.mmo vSpeeds.v2 vSpeeds.vapp vSpeeds.vfe vSpeeds.vfeNext vSpeeds.vle vSpeeds.vls vSpeeds.vmo vSpeeds.vr
+  vSpeeds.vref vSpeeds.vs1g velocity velocity.x velocity.y velocity.z verticalSpeed warnings warnings.alphaFloor
+  warnings.bank warnings.engineFail warnings.engineFire warnings.gear warnings.gearUnsafe warnings.highRotor
+  warnings.hydraulic warnings.lowEnergy warnings.lowFuel warnings.lowRotor warnings.lowSpeed warnings.overspeed
+  warnings.overtorque warnings.pullUp warnings.sinkRate warnings.stall warnings.tailRotor warnings.togaLock
+  warnings.vrs
+  reverserCmd hasReverser`.trim().split(/\s+/);
+function resolve(o, path) {
+  let vals = [o];
+  for (const k of path.split('.')) {
+    const arr = k.endsWith('[]'), key = arr ? k.slice(0, -2) : k;
+    const next = [];
+    for (const v of vals) {
+      if (v == null) { next.push(undefined); continue; }
+      const x = v[key];
+      if (arr) { if (x && typeof x.length === 'number') for (const e of Array.from(x)) next.push(e); else next.push(undefined); } else next.push(x);
+    }
+    vals = next;
+  }
+  return vals;
+}
+// leaves equal; objects: both objects (their fields are paths of their own)
+const NEVER_SET = ['spec.emptyMass', 'spec.idleN1'];   // (spec keys some consumers probe; no aircraft spec has them)
+const sameLeaf = (a, b) => (b !== null && typeof b === 'object' ? a !== null && typeof a === 'object' : Object.is(a, b));
+{
+  const seen = new Set(), bad = [];
+  let crashes = 0, ditchings = 0;
+  const derived = { reverserCmd: (m) => !!(m.sys && m.sys.reverserCmd), hasReverser: (m) => !!(m.pp && m.pp.hasRev) };
+  for (const id of IDS) {
+    const host = createInThreadHost({ world });
+    const A = model(id);
+    const view = host.attach(A);
+    const route = createRoute(); route.add(-4000, -2000); route.add(-8000, 1000);
+    view.setRoute(route);
+    view.reset({ x: 0, z: 0, heading: 0, altitude: 600, speed: SPECS[id].spawnSpeed }, world);
+    view.setAssist(true);
+    const inp = { pitch: 0.02, roll: 0.05, yaw: 0, throttle: 0.7, brake: 0 };
+    const compareAll = () => {
+      for (const p of READ_PATHS) {
+        const ms = p in derived ? [derived[p](A)] : resolve(A, p), vs = resolve(view, p);
+        if (ms.some((x) => x !== undefined)) seen.add(p);
+        const refField = /(^|\.)(route|rw|spec)$/.test(p);   // references: the very same object
+        if (ms.length !== vs.length || ms.some((x, k) => (refField ? !Object.is(vs[k], x) : !sameLeaf(vs[k], x)))) { if (bad.length < 6) bad.push(`${id} ${p}: ${vs.slice(0, 3)} vs ${ms.slice(0, 3)}`); }
+      }
+    };
+    for (let i = 0; i < 1800; i++) {
+      if (i === 200) view.command('autopilot');
+      if (i === 300) view.engageNav();
+      if (i === 600) view.failures.inject(id === 'uh60' ? 'tailRotor' : 'engine', { index: 0 });
+      if (i === 900) view.command('gear');
+      if (i === 1000 && view.assist && view.assist.requestApproach) view.assist.requestApproach();
+      host.step(1 / 60, inp);
+      host.frame();
+      if (i % 30) continue;
+      compareAll();
+    }
+    // a crash leg (crashCause / crashReason / ditched …): into the test tower, then onto water
+    host.setWorld(tower);
+    view.setAssist(false);
+    if (view.autopilot && view.autopilot.on) view.command('autopilot');
+    view.failures.clear();
+    view.reset({ x: 0, z: -1200, heading: 0, altitude: 120, speed: SPECS[id].spawnSpeed }, tower);
+    for (let i = 0; i < 1800 && !A.crashed; i++) { host.step(1 / 60, { ...inp, pitch: 0, roll: 0, throttle: id === 'uh60' ? 0.45 : 0.7 }); host.frame(); if (i % 10 === 0) compareAll(); }
+    compareAll();
+    if (view.crashed) crashes++;
+    host.setWorld(world);
+    view.reset({ x: 6000, z: 0, heading: Math.PI / 2, altitude: 40, speed: SPECS[id].spawnSpeed * 0.8 }, world);
+    for (let i = 0; i < 1500 && !A.crashed; i++) { host.step(1 / 60, { ...inp, pitch: -0.05, throttle: 0 }); host.frame(); if (i % 10 === 0) compareAll(); }
+    compareAll();
+    if (view.crashed || view.ditched) ditchings++;
+  }
+  const unseen = READ_PATHS.filter((p) => !seen.has(p) && !NEVER_SET.includes(p));
+  check('Reach-ins: every traced read path (+ touch.js root fields) gives the model\'s value on the view, 5 aircraft in flight, a crash and a ditching; every path exercised', !bad.length && !unseen.length && crashes === IDS.length, bad.length ? bad.join(' | ') : `${READ_PATHS.length} paths, ${seen.size} with values, ${crashes} crashes, ${ditchings} water ends${unseen.length ? `; not set in this run: ${unseen.join(' ')}` : ''}`);
 }
 // ---- ring codec ---------------------------------------------------------------------------------------------------------
 {

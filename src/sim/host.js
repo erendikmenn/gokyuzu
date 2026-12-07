@@ -23,6 +23,7 @@ let warnedDetached = false;
 const DETACHED = {
   visual: null,
   subscribe() {},
+  listen() { return null; },
   exec(name) {
     if (!warnedDetached) { warnedDetached = true; console.warn(`[sim] '${name}' on a detached FlightView (its aircraft was replaced): ignored`); }
     return undefined;
@@ -36,7 +37,6 @@ export function createInThreadHost({ world = null } = {}) {
   const pub = createPublisher(L, f64, { strings, refs });
   const ctx = { strings, refs, world };
   let model = null, view = null, tick = 0, time = 0;
-  let subscribed = new Set();
 
   function publish(vis) { pub.publish(model, vis, tick, time); view.sync(); }
 
@@ -51,7 +51,6 @@ export function createInThreadHost({ world = null } = {}) {
     attach(m) {
       if (view) view._host = DETACHED;
       model = m;
-      subscribed = new Set();
       refs.clear();
       pub.attach(m, AIRCRAFT_IDS.indexOf(m.spec && m.spec.id));
       view = new FlightView({ layout: L, f64, strings, refs, host });
@@ -73,23 +72,25 @@ export function createInThreadHost({ world = null } = {}) {
       let result;
       for (let r = shiftCommand(L, f64, ctx); r; r = shiftCommand(L, f64, ctx)) {
         result = applyCommand(model, r.name, r.args, ctx);
-        f64[H.ackSeq] = r.seq;
+        f64[H.ackSeq] = Math.max(f64[H.ackSeq], r.seq);   // (a command issued inside an event handler acks first: keep it monotonic)
         f64[H.ackValue] = typeof result === 'number' ? result : result === true ? 1 : 0;
       }
       publish(null);
       return result;
     },
-    /** The view's first handler for an event type: one subscription on the model, delivered after a publish. */
-    subscribe(type) {
-      if (subscribed.has(type) || !model) return;
-      subscribed.add(type);
+    /** One view handler = one model subscription, delivered after a publish + sync (see FlightView.on). */
+    listen(type, cb) {
+      if (!model) return null;
       const m = model, v = view;
-      m.on(type, (info) => {
-        if (model !== m) return;
+      const sub = (info) => {
+        if (sub.dead || model !== m) return;
         pub.publish(m, null, tick, time);
         v.sync();
-        v._dispatch(type, info);
-      });
+        cb(info);
+      };
+      sub.dead = false;
+      m.on(type, sub);
+      return sub;
     },
   };
   return host;
