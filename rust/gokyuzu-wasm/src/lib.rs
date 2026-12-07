@@ -150,7 +150,12 @@ pub mod fw_slot {
     pub const TVC_PITCH: usize = 53;
     pub const ENG_COUNT: usize = 54;
     pub const ENG: usize = 55;         // per engine (max 4): n1, thrust
-    pub const LEN: usize = ENG + 8;
+    /// assist layer (src/flight/assist.js readouts for the HUD guidance), NaN when the layer was never created:
+    /// on, phase, cue, prot (assist.rs enums), then the approach (NaN when none): runway end id, via, stage, dist,
+    /// lateral, vert, glide, cueRoll, cuePitch; then the auto thrust: on, tgt
+    pub const ASSIST: usize = 63;
+    pub const PENDING_THROTTLE: usize = 78; // NaN = null (input.js lever sync request)
+    pub const LEN: usize = 79;
 }
 
 pub struct FwHandle {
@@ -191,6 +196,17 @@ impl FwHandle {
         let n = e.len().min(4);
         s[ENG_COUNT] = n as f64;
         for i in 0..n { s[ENG + 2 * i] = e[i].n1; s[ENG + 2 * i + 1] = e[i].thrust; }
+        let a = &mut s[ASSIST..ASSIST + 15];
+        a.fill(f64::NAN);
+        if let Some(x) = &f.assist {
+            a[0] = x.on as u8 as f64; a[1] = x.phase as u8 as f64; a[2] = x.cue as u8 as f64; a[3] = x.prot as u8 as f64;
+            if let Some(p) = &x.app {
+                a[4] = p.rw.id as f64; a[5] = p.via as u8 as f64; a[6] = p.stage as u8 as f64; a[7] = p.dist; a[8] = p.lateral;
+                a[9] = p.vert; a[10] = p.glide; a[11] = p.cue_roll; a[12] = p.cue_pitch;
+            }
+            a[13] = x.at.on as u8 as f64; a[14] = x.at.tgt;
+        }
+        s[PENDING_THROTTLE] = f.pending_throttle.unwrap_or(f64::NAN);
         // events
         let ev = f.events.as_slice();
         self.n_events = ev.len();
@@ -442,7 +458,7 @@ pub mod he_slot {
     pub const BRAKES: usize = 33;
     pub const FUEL: usize = 34;
     pub const MASS: usize = 35;
-    pub const WARNINGS: usize = 36;     // bit = events::Warn code (stall … tailRotor)
+    pub const WARNINGS: usize = 36;     // bit i = helicopter::HWARN[i] (JS HE_WARN_NAMES; fits 32 bits)
     pub const AP_ALTITUDE: usize = 37;
     pub const AP_HEADING: usize = 38;
     pub const AP_SPEED: usize = 39;
@@ -458,7 +474,10 @@ pub mod he_slot {
     pub const PENDING_THROTTLE: usize = 49; // NaN = null (input.js lever sync request)
     pub const LEVER_OUT: usize = 50;    // input.throttle after the last step (the model writes the lever back)
     pub const ENG: usize = 51;          // per engine (2): n1, power, torque, fuelFlow, running
-    pub const LEN: usize = ENG + 10;
+    /// assist layer, NaN when never created: on, phase, cue, prot, then the approach (NaN when none): stage, dist,
+    /// vert, lateral, glide, water
+    pub const ASSIST: usize = 61;
+    pub const LEN: usize = ASSIST + 10;
 }
 
 pub struct HeHandle {
@@ -490,7 +509,7 @@ impl HeHandle {
         s[CRASH_HIT] = f.crash_hit.map_or(f64::NAN, |h| h as f64);
         s[AILERON] = f.aileron; s[ELEVATOR] = f.elevator; s[RUDDER] = f.rudder; s[BRAKES] = f.brakes;
         s[FUEL] = f.fuel; s[MASS] = f.mass;
-        s[WARNINGS] = (0..HWARN.len()).fold(0.0, |acc, i| if f.warnings[i] { acc + (1u64 << (HWARN[i] as u16)) as f64 } else { acc });
+        s[WARNINGS] = (0..HWARN.len()).fold(0.0, |acc, i| if f.warnings[i] { acc + (1u32 << i) as f64 } else { acc });
         s[AP_ALTITUDE] = ap.altitude; s[AP_HEADING] = ap.heading; s[AP_SPEED] = ap.speed; s[AP_MODE] = ap.mode as u8 as f64;
         s[ROTOR_RPM] = f.rotor_rpm; s[COLLECTIVE] = f.collective; s[TORQUE] = f.torque; s[STABILATOR] = f.stabilator;
         s[VIBRATION] = f.vibration; s[THRUST] = f.thrust; s[POWER] = f.power; s[DOORS] = f.doors;
@@ -499,6 +518,14 @@ impl HeHandle {
         for (i, e) in f.engines.iter().enumerate() {
             let o = ENG + 5 * i;
             s[o] = e.n1; s[o + 1] = e.power; s[o + 2] = e.torque; s[o + 3] = e.fuel_flow; s[o + 4] = e.running as u8 as f64;
+        }
+        let a = &mut s[ASSIST..ASSIST + 10];
+        a.fill(f64::NAN);
+        if let Some(x) = &f.assist {
+            a[0] = x.on as u8 as f64; a[1] = x.phase as u8 as f64; a[2] = x.cue as u8 as f64; a[3] = x.prot as u8 as f64;
+            if let Some(p) = &x.app {
+                a[4] = p.stage as u8 as f64; a[5] = p.dist; a[6] = p.vert; a[7] = p.lateral; a[8] = p.glide; a[9] = p.water as u8 as f64;
+            }
         }
         let ev = f.events.as_slice();
         self.n_events = ev.len();
@@ -670,7 +697,7 @@ pub unsafe extern "C" fn gk_he_set_mass(h: *mut HeHandle, kg: f64) {
 /// # Safety
 /// Valid handle.
 #[no_mangle]
-pub unsafe extern "C" fn gk_he_clear_pending_throttle(h: *mut HeHandle) { let hd = he(h); hd.model.pending_throttle = None; hd.publish(); }
+pub unsafe extern "C" fn gk_he_clear_pending_throttle(h: *mut HeHandle) { let hd = he(h); hd.model.events.clear(); hd.model.pending_throttle = None; hd.publish(); }
 
 /// Active failures bit mask (bit k = Kind k).
 /// # Safety
@@ -712,3 +739,76 @@ pub unsafe extern "C" fn gk_he_random_host(h: *mut HeHandle, present: i32, mode:
     let m = match mode { 1 => Mode::Rare, 2 => Mode::Realistic, _ => Mode::Off };
     he(h).model.failures.random.host = if present != 0 { Some((m, hold != 0)) } else { None };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// assist layer (src/flight/assist.js: model.setAssist / assist.requestApproach / assist.cancelApproach)
+
+/// setAssist(on): creates the layer on first use; returns 1 when the layer exists (also after setAssist(false)).
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_set_assist(h: *mut FwHandle, on: i32) -> i32 {
+    let hd = fw(h);
+    hd.model.events.clear();
+    let r = hd.model.set_assist(on != 0) as i32;
+    hd.publish();
+    r
+}
+/// assist.requestApproach() (world = the bound world). 1 = an approach started.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_assist_request_approach(h: *mut FwHandle) -> i32 {
+    let hd = fw(h);
+    hd.model.events.clear();
+    let present = hd.world.present;
+    let w: Option<&mut dyn World> = if present { Some(&mut hd.world) } else { None };
+    let r = hd.model.assist_request_approach(w) as i32;
+    hd.publish();
+    r
+}
+/// assist.cancelApproach(silent).
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_assist_cancel_approach(h: *mut FwHandle, silent: i32) {
+    let hd = fw(h);
+    hd.model.events.clear();
+    hd.model.assist_cancel_approach(silent != 0);
+    hd.publish();
+}
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_set_assist(h: *mut HeHandle, on: i32) -> i32 {
+    let hd = he(h);
+    hd.model.events.clear();
+    let r = hd.model.set_assist(on != 0) as i32;
+    hd.publish();
+    r
+}
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_assist_request_approach(h: *mut HeHandle) -> i32 {
+    let hd = he(h);
+    hd.model.events.clear();
+    let r = hd.model.assist_request_approach() as i32;
+    hd.publish();
+    r
+}
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_assist_cancel_approach(h: *mut HeHandle, silent: i32) {
+    let hd = he(h);
+    hd.model.events.clear();
+    hd.model.assist_cancel_approach(silent != 0);
+    hd.publish();
+}
+
+/// `pendingThrottle = null` (input.js adopted the lever sync request).
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_clear_pending_throttle(h: *mut FwHandle) { let hd = fw(h); hd.model.events.clear(); hd.model.pending_throttle = None; hd.publish(); }

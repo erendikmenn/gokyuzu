@@ -4,6 +4,7 @@
 // The WASM must be built with --features host-math (it then uses this Node's Math.*: bit-exact expected).
 import { readFileSync } from 'node:fs';
 import { loadFdmWasm, FW_STATE as S, FW_FLAG, HE_STATE as HS, HE_FLAG, EVENT_TYPES } from '../../gokyuzu-wasm/js/fdm-wasm.mjs';
+import { heliWorld } from './assist-scenarios.mjs';
 import { createFixedWingModel } from '../../../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../../../src/flight/helicopter.js';
 
@@ -46,7 +47,7 @@ const MAP_HE = {
   'vel.x': (s) => s[HS.VEL], 'vel.y': (s) => s[HS.VEL + 1], 'vel.z': (s) => s[HS.VEL + 2],
   'omega.x': (s) => s[HS.OMEGA], 'omega.y': (s) => s[HS.OMEGA + 1], 'omega.z': (s) => s[HS.OMEGA + 2],
   airspeed: (s) => s[HS.AIRSPEED], ias: (s) => s[HS.IAS], mach: (s) => s[HS.MACH], aoa: (s) => s[HS.AOA], sideslip: (s) => s[HS.SIDESLIP],
-  agl: (s) => s[HS.AGL], heading: (s) => s[HS.HEADING], pitch: (s) => s[HS.PITCH], roll: (s) => s[HS.ROLL],
+  warnings: (s) => s[HS.WARNINGS], agl: (s) => s[HS.AGL], heading: (s) => s[HS.HEADING], pitch: (s) => s[HS.PITCH], roll: (s) => s[HS.ROLL],
   verticalSpeed: (s) => s[HS.VS], gForce: (s) => s[HS.G], rotorRPM: (s) => s[HS.ROTOR_RPM], vibration: (s) => s[HS.VIBRATION],
   stabilator: (s) => s[HS.STABILATOR], throttle: (s) => s[HS.THROTTLE], brakes: (s) => s[HS.BRAKES], torque: (s) => s[HS.TORQUE],
   power: (s) => s[HS.POWER], fuel: (s) => s[HS.FUEL], mass: (s) => s[HS.MASS], doors: (s) => s[HS.DOORS],
@@ -61,9 +62,12 @@ let bad = 0;
 for (const file of args) {
   const rec = JSON.parse(readFileSync(file, 'utf8'));
   const heli = rec.aircraft === 'uh60';
-  const world = heli ? { getGroundHeight: () => 4, isWater: () => false, isOnRunway: (x, z) => Math.abs(x) < 30 && z < 50 && z > -4050,
-    getObstacleHeight: () => -Infinity, hitTest: () => null } : mkWorld(rec.runways);
-  const cols = rec.fields.map((n, k) => [n, k, (heli ? MAP_HE : MAP)[n]]).filter((c) => c[2]);
+  const world = heli ? heliWorld({ getGroundHeight: () => 4, isWater: () => false, isOnRunway: (x, z) => Math.abs(x) < 30 && z < 50 && z > -4050,
+    getObstacleHeight: () => -Infinity, hitTest: () => null }, rec.world) : mkWorld(rec.runways);
+  // assist readouts (recorded by assist-scenarios.mjs as enum numbers)
+  const A = heli ? HS.ASSIST : S.ASSIST;
+  const ASSIST_MAP = { 'as.on': (s) => s[A], 'as.phase': (s) => s[A + 1], 'as.cue': (s) => s[A + 2], 'as.prot': (s) => s[A + 3] };
+  const cols = rec.fields.map((n, k) => [n, k, (heli ? MAP_HE : MAP)[n] ?? ASSIST_MAP[n]]).filter((c) => c[2]);
   const create = () => (heli ? fdm.createHelicopter(rec.spec) : fdm.createFixedWing(rec.spec));
   const doReset = (m, o) => (heli ? m.reset(o.start) : m.reset(o.start, o.opts));
   const ops = rec.ops.map((o) => (o.op === 'step' ? { ...o, dt: num(o.dt), inp: { pitch: num(o.i[0]), roll: num(o.i[1]), yaw: num(o.i[2]), throttle: num(o.i[3]), brake: num(o.i[4]) } } : o));
@@ -76,6 +80,10 @@ for (const file of args) {
     else if (o.op === 'cmd') fw.command(o.a);
     else if (o.op === 'inject') fw.inject(o.kind, o.opts);
     else if (o.op === 'clear') fw.clear(o.kind ?? undefined);
+    else if (o.op === 'setAssist') fw.setAssist(o.on);
+    else if (o.op === 'requestApproach') { const r = fw.requestApproach(); if (!mism && r !== !!o.r) mism = `op ${oi} requestApproach: js ${o.r} wasm ${r}`; }
+    else if (o.op === 'cancelApproach') fw.cancelApproach();
+    else if (o.op === 'sync') fw.clearPendingThrottle();
     else {
       const inp = { ...o.inp };
       fw.step(o.dt, inp);
@@ -105,6 +113,10 @@ for (const file of args) {
         else if (o.op === 'cmd') m.command(o.a);
         else if (o.op === 'inject') m.inject(o.kind, o.opts);
         else if (o.op === 'clear') m.clear(o.kind ?? undefined);
+        else if (o.op === 'setAssist') m.setAssist(o.on);
+        else if (o.op === 'requestApproach') m.requestApproach();
+        else if (o.op === 'cancelApproach') m.cancelApproach();
+        else if (o.op === 'sync') m.sync();
         else { const inp = { ...o.inp }; const t0 = process.hrtime.bigint(); m.step(o.dt, inp); t += Number(process.hrtime.bigint() - t0); frames++; }
       }
       m.dispose?.();
@@ -114,12 +126,16 @@ for (const file of args) {
   };
   const tw = time(() => {
     const m = create(); m.setWorld(world);
-    return { reset: (o) => doReset(m, o), command: (a) => m.command(a), inject: (k, o) => m.inject(k, o), clear: (k) => m.clear(k), step: (dt, i) => m.step(dt, i), dispose: () => m.dispose() };
+    return { reset: (o) => doReset(m, o), command: (a) => m.command(a), inject: (k, o) => m.inject(k, o), clear: (k) => m.clear(k), step: (dt, i) => m.step(dt, i),
+      setAssist: (on) => m.setAssist(on), requestApproach: () => m.requestApproach(), cancelApproach: () => m.cancelApproach(), sync: () => m.clearPendingThrottle(),
+      dispose: () => m.dispose() };
   });
   const tj = time(() => {
     const f = heli ? createHelicopterModel(rec.spec) : createFixedWingModel(rec.spec);
     return { reset: (o) => (heli ? f.reset(o.start, world) : f.reset(o.start, world, o.opts)), command: (a) => f.command(a),
-      inject: (k, o) => f.failures.inject(k, o), clear: (k) => f.failures.clear(k), step: (dt, i) => f.step(dt, i, world) };
+      inject: (k, o) => f.failures.inject(k, o), clear: (k) => f.failures.clear(k), step: (dt, i) => f.step(dt, i, world),
+      setAssist: (on) => f.setAssist(on), requestApproach: () => f.assist.requestApproach(world), cancelApproach: () => f.assist.cancelApproach(),
+      sync: () => { f.pendingThrottle = null; } };
   });
   const ok = !mism && !evMism;
   if (!ok) bad++;

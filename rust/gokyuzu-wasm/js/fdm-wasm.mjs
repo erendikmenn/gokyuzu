@@ -21,7 +21,10 @@ export const FW_STATE = Object.freeze({
   CRASH_REASON: 29, CRASH_CAUSE: 30, CRASH_HIT: 31, AILERON: 32, ELEVATOR: 33, RUDDER: 34, TRIM: 35, GEAR: 36,
   FLAPS: 37, FLAPS_INDEX: 38, FLAPS_LABEL: 39, SLATS: 40, SPOILERS: 41, SPEEDBRAKE: 42, REVERSER: 43, BRAKES: 44,
   FUEL: 45, MASS: 46, WARNINGS: 47, AP_ALTITUDE: 48, AP_HEADING: 49, AP_SPEED: 50, AP_MODE: 51, CANOPY: 52,
-  TVC_PITCH: 53, ENG_COUNT: 54, ENG: 55, LEN: 63,
+  TVC_PITCH: 53, ENG_COUNT: 54, ENG: 55,
+  // assist (NaN = layer never created): +0 on, +1 phase, +2 cue, +3 prot, approach (NaN = none): +4 runway end id, +5 via,
+  // +6 stage, +7 dist, +8 lateral, +9 vert, +10 glide, +11 cueRoll, +12 cuePitch; auto thrust: +13 on, +14 tgt
+  ASSIST: 63, PENDING_THROTTLE: 78, LEN: 79,
 });
 /** FW_STATE.FLAGS bits. */
 export const FW_FLAG = Object.freeze({ ON_GROUND: 1, STALLED: 2, CRASHED: 4, GEAR_HANDLE_DOWN: 8, PARKING_BRAKE: 16, AP_ON: 32, ATHR: 64, LNAV: 128 });
@@ -31,18 +34,30 @@ export const HE_STATE = Object.freeze({
   ROLL: 20, VS: 21, G: 22, AOA: 23, SIDESLIP: 24, THROTTLE: 25, FLAGS: 26, CRASH_REASON: 27, CRASH_CAUSE: 28,
   CRASH_HIT: 29, AILERON: 30, ELEVATOR: 31, RUDDER: 32, BRAKES: 33, FUEL: 34, MASS: 35, WARNINGS: 36,
   AP_ALTITUDE: 37, AP_HEADING: 38, AP_SPEED: 39, AP_MODE: 40, ROTOR_RPM: 41, COLLECTIVE: 42, TORQUE: 43,
-  STABILATOR: 44, VIBRATION: 45, THRUST: 46, POWER: 47, DOORS: 48, PENDING_THROTTLE: 49, LEVER_OUT: 50, ENG: 51, LEN: 61,
+  STABILATOR: 44, VIBRATION: 45, THRUST: 46, POWER: 47, DOORS: 48, PENDING_THROTTLE: 49, LEVER_OUT: 50, ENG: 51,
+  // assist (NaN = never created): +0 on, +1 phase, +2 cue, +3 prot, approach: +4 stage, +5 dist, +6 vert, +7 lateral, +8 glide, +9 water
+  ASSIST: 61, LEN: 71,
 });
 /** HE_STATE.FLAGS bits. */
 export const HE_FLAG = Object.freeze({ ON_GROUND: 1, STALLED: 2, CRASHED: 4, AP_ON: 8, AP_RADAR: 16, LNAV: 32, AFCS: 64, STABILATOR_AUTO: 128 });
 /** Event type codes (gokyuzu-fdm events.rs `Ev`), index = code. */
-export const EVENT_TYPES = [null, 'warning', 'gear', 'flaps', 'reverser', 'autopilot', 'afterburner', 'stall', 'touchdown', 'takeoff', 'ditch', 'crash', 'failure', 'nav', 'afcs'];
-/** Warning names (events.rs `WARN_NAMES`), index = Warn code: warning events' code, bits of FW_STATE / HE_STATE.WARNINGS. */
+export const EVENT_TYPES = [null, 'warning', 'gear', 'flaps', 'reverser', 'autopilot', 'afterburner', 'stall', 'touchdown', 'takeoff', 'ditch', 'crash', 'failure', 'nav', 'afcs', 'assist'];
+/** 'assist' events: code → e.type (events.rs ASSIST_EV_NAMES); assist.rs readout enums → assist.js strings. */
+export const ASSIST_EVENTS = ['power', 'overspeed', 'pullUp', 'gear', 'flaps', 'speedbrake', 'atOff', 'approach', 'noRunway', 'goAround',
+  'landed', 'hover', 'rotate', 'takeoffPower', 'water', 'obstacle', 'forward'];
+export const ASSIST_PHASES = ['ground', 'takeoff', 'initial', 'flight', 'rollout', 'lift', 'hover'];
+export const ASSIST_CUES = ['', 'thr', 'rotate', 'gearUp', 'approach', 'lift'];
+export const ASSIST_PROTS = ['', 'stall', 'overspeed', 'pullUp', 'terrain', 'sink', 'bank', 'pitch'];
+export const ASSIST_STAGES = ['gate', 'in', 'out', 'final', 'rollout', 'slow', 'descend', 'water', 'blocked'];
+/** Warning names (events.rs `WARN_NAMES`), index = Warn code: warning events' code, bits of FW_STATE.WARNINGS. */
 export const WARN_NAMES = ['stall', 'overspeed', 'gear', 'bank', 'sinkRate', 'pullUp', 'engineFail', 'engineFire', 'hydraulic', 'gearUnsafe',
   'lowEnergy', 'alphaFloor', 'togaLock', 'lowSpeed',
   'gearLocked', 'gearAltDown', 'reverserInhibit', 'apUnavailable', 'tailStrike', 'apu', 'rat', 'epu', 'fireHandle',
   'restartUnavailable', 'restartEnvelope', 'relight', 'apuEnvelope', 'noEmergency', 'tailRotor',
   'lowRotor', 'highRotor', 'overtorque', 'vrs', 'lowFuel', 'engine'];
+/** HE_STATE.WARNINGS bit i (helicopter.rs `HWARN`). */
+export const HE_WARN_NAMES = ['stall', 'overspeed', 'gear', 'bank', 'sinkRate', 'pullUp', 'lowRotor', 'highRotor', 'overtorque', 'vrs',
+  'lowFuel', 'engineFail', 'engineFire', 'tailRotor'];
 /** helicopter.rs `HAction` order (gk_he_command). */
 export const HE_ACTIONS = ['nav', 'autopilot', 'lights', 'canopy', 'sas', 'afcs', 'stabilator', 'emergency', 'fireHandle'];
 /** fixedwing.rs `Action` order. */
@@ -231,6 +246,13 @@ export async function loadFdmWasm(source) {
     /** Events of the last call: count, dropped (buffer overflow), `eventAt(i)` → Float64Array [type, code, a0..a5] view. */
     get eventCount() { this._check(); return this._f.events_len(this.h); }
     get eventsDropped() { this._check(); return this._f.events_dropped(this.h); }
+    /** `pendingThrottle = null` (input.js adopted the lever sync request; PENDING_THROTTLE slot). */
+    clearPendingThrottle() { this._check(); this._f.clear_pending_throttle(this.h); }
+    /** model.setAssist(on): the layer is created on first use; true once the layer exists, also after setAssist(false) (JS returns the layer or null). */
+    setAssist(on) { this._enter(); try { return this._f.set_assist(this.h, on ? 1 : 0) === 1; } finally { this._leave(); } }
+    /** assist.requestApproach() / cancelApproach(silent). */
+    requestApproach() { this._enter(); try { return this._f.assist_request_approach(this.h) === 1; } finally { this._leave(); } }
+    cancelApproach(silent = false) { this._enter(); try { this._f.assist_cancel_approach(this.h, silent ? 1 : 0); } finally { this._leave(); } }
     eventAt(i) { const p = (this._f.events_ptr(this.h) >> 3) + i * 8; return mem().subarray(p, p + 8); }
     dispose() { if (this.h) { this._f.free(this.h); this.h = 0; this._state = null; } }
   }
@@ -251,7 +273,6 @@ export async function loadFdmWasm(source) {
       } finally { this._leave(); }
     }
     setMass(kg) { this._enter(); try { this._f.set_mass(this.h, kg); } finally { this._leave(); } }
-    clearPendingThrottle() { this._check(); this._f.clear_pending_throttle(this.h); }
   }
 
   return {
