@@ -201,7 +201,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const WHITE = new THREE.Color(1, 1, 1);
 
 /**
- * The props batch where WebGL has no WEBGL_multi_draw (Firefox): three.js then draws a BatchedMesh one instance at a time,
+ * The props batch where WebGL has no WEBGL_multi_draw (Firefox; also WebGPU on the node path, which has no multi-draw):
+ * three.js then draws a BatchedMesh one instance at a time,
  * in the view and again in every shadow pass (SFO: 1,418 draw calls per frame against 360 in Chrome). This draws the
  * same instances as one InstancedMesh per part geometry, with the calls of the BatchedMesh used here (addGeometry,
  * addInstance, setMatrixAt, setColorAt, setVisibleAt, computeBoundingSphere). Hidden instances are left out of the

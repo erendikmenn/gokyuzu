@@ -125,8 +125,11 @@ original stops drawing (instance flags), the replacement is its child and reads 
 
 ### Seams (WebGL-API stand-ins to remove as callers port)
 
-- `renderer.capabilities` (`getMaxAnisotropy`, `maxTextureSize`) and `renderer.extensions.has()` (true for
-  `WEBGL_multi_draw` only: `BatchedMesh` draws natively) on the node renderer.
+- `renderer.capabilities` (`getMaxAnisotropy`, `maxTextureSize`) and `renderer.extensions.has()` on the node
+  renderer. `extensions.has()` is the WebGL2 backend's real extension list, false on WebGPU. WebGPU has no
+  multi-draw: three issues one `drawIndexed` per merged `BatchedMesh` draw there (SFO's airport props: 877 draws in
+  the view and again in the far shadow cascade), so the props take their `InstancedBatch` path (one `InstancedMesh`
+  per part, culled per part instead of per instance) on WebGPU.
 - `world-sf/city_material.js setAnisotropy`: on the node path the new value takes effect only at the next upload
   (three r187 sets a texture's anisotropy at upload).
 - `world-sf/environment-shadows.js`: an inert economy on the node path (no colour-attachment strip, no far-cascade

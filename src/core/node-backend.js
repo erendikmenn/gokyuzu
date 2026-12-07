@@ -282,7 +282,11 @@ export async function createNodeBackend({ request = 'webgpu', antialias = true, 
   // WebGL-API stand-ins read by modules that are not ported yet (texture anisotropy / size caps, the BatchedMesh switch).
   // Seams to remove as the callers move to the backend (docs/perf/webgpu-port.md "Seams").
   if (!renderer.capabilities) renderer.capabilities = { getMaxAnisotropy: () => renderer.getMaxAnisotropy(), maxTextureSize: maxTex, logarithmicDepthBuffer: depth === 'log' };
-  if (!renderer.extensions) renderer.extensions = { has: (n) => n === 'WEBGL_multi_draw' };   // BatchedMesh draws natively here
+  // BatchedMesh: three's WebGL2 backend draws it with one multi-draw where the browser has WEBGL_multi_draw; WebGPU has
+  // no multi-draw, so three issues one drawIndexed per merged draw (SFO's props batch: 877 per pass, in the view and in
+  // the far shadow cascade). Without multi-draw the airport props take their InstancedBatch path (airports_props.js,
+  // one InstancedMesh per part), as WebGLRenderer does in Firefox.
+  if (!renderer.extensions) renderer.extensions = { has: (n) => api === 'webgl' && !!(be.extensions && be.extensions.has(n)) };
 
   // device / context lost: latched, so a subscriber that comes later (the GPU guard is created after loading starts)
   // still hears about a loss during loading
