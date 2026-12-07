@@ -5,22 +5,30 @@
 //   d: c + İstanbul facade / roof atlas (assets/ist/_exp/atlas/) + 2–4 storey heights on the historic peninsula
 //   e: d + re-modelled Galata Kulesi (assets/ist/_exp/landmarks/)
 //   f: e + denser street trees (if built)
+//   g0 | g1 | g2 (map v2 sample, 2×2 km Sultanahmet / historic peninsula, tools/mapexp/v2_*.py): c (2 m coast) +
+//      a 0.5 m ground image over the v2 rect (g0: rule-based draft, no AI; g1: AI-drawn stylized; g2: AI-drawn photo)
+//      + rule-set building meshes there (roofs projected from the ground image); the live buildings in the rect hidden
 // Prototype path: GLSL through onBeforeCompile like the rest of the terrain; the permanent version is meant to be
 // written in TSL (see the comparison report).
 import * as THREE from 'three';
 import { assetData } from '../core/assets.js';
 
-const LEVELS = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5 };
+const LEVELS = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5, g0: 2, g1: 2, g2: 2 };
 const param = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('mapexp');
 /** 0 = off (the live game, variant A), 1 = b … 5 = f. */
 export const MAPEXP = param && LEVELS[param.toLowerCase()] !== undefined ? LEVELS[param.toLowerCase()] : 0;
+/** Map v2 sample style: 'g0' | 'g1' | 'g2', else null. */
+export const V2 = param && /^g[012]$/i.test(param) ? param.toLowerCase() : null;
+/** The v2 rect (local m, tools/mapexp/regions.py 'v2'). */
+export const v2Rect = { x0: -900, z0: 900, x1: 1148, z1: 2948 };
+export const inV2 = (x, z) => !!V2 && x > v2Rect.x0 && x < v2Rect.x1 && z > v2Rect.z0 && z < v2Rect.z1;
 export const mapExpOn = (map) => MAPEXP > 0 && !!map && map.id === 'ist';
 export const mapExpStats = { bytes: 0, gpuBytes: 0, files: [] };
 
 const EXP_ROOT = new URL('../../assets/ist/_exp/', import.meta.url).href;
 export const expUrl = (p) => EXP_ROOT + p;
 
-async function bitmapTexture(url, { mips = true, linear = true } = {}) {
+async function bitmapTexture(url, { mips = true, linear = true, aniso = 8 } = {}) {
   const blob = await assetData(url, 'blob');
   mapExpStats.bytes += blob.size; mapExpStats.files.push([url.replace(/^.*\/assets\//, 'assets/'), blob.size]);
   const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
@@ -30,7 +38,7 @@ async function bitmapTexture(url, { mips = true, linear = true } = {}) {
   t.generateMipmaps = mips;
   t.minFilter = mips ? THREE.LinearMipmapLinearFilter : (linear ? THREE.LinearFilter : THREE.NearestFilter);
   t.magFilter = linear ? THREE.LinearFilter : THREE.NearestFilter;
-  t.anisotropy = 8;   // grazing cockpit angles: roads / coast stay sharp (Fable review)
+  t.anisotropy = aniso;   // grazing cockpit angles: roads / coast stay sharp (Fable review)
   t.needsUpdate = true;
   mapExpStats.gpuBytes += bmp.width * bmp.height * 4 * (mips ? 4 / 3 : 1);
   return t;
@@ -43,6 +51,7 @@ export async function setupTerrainExp(shared, base) {
     uExpOv0: { value: empty }, uExpOv0X: { value: new THREE.Vector4(0, 0, 0, 0) },
     uExpOv1: { value: empty }, uExpOv1X: { value: new THREE.Vector4(0, 0, 0, 0) },
     uExpLc: { value: empty }, uExpLcX: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uExpV2: { value: empty }, uExpV2X: { value: new THREE.Vector4(0, 0, 0, 0) }, uExpV2Style: { value: V2 === 'g1' ? 1 : 0 },
   });
   const ov = async (name, slot) => {
     const meta = await assetData(expUrl(`overlay/${name}.json`), 'json');
@@ -58,12 +67,27 @@ export async function setupTerrainExp(shared, base) {
     shared.uExpLc.value = t;
     shared.uExpLcX.value.set(meta.x0, meta.z0, 1 / (meta.width * meta.res), 1 / (meta.height * meta.res));
   };
-  await Promise.all([ov('core', 0), ov('ltfm', 1), lc()].map((p) => p.catch((e) => console.warn('[mapexp] overlay', e))));
+  // v2: the 0.5 m ground image (4096², phones / tablets 2048²); sRGB bytes, decoded in the shader
+  const v2 = async () => {
+    if (!V2) return;
+    shared.uExpV2.value = await v2Ground();
+    shared.uExpV2X.value.copy(v2X);
+  };
+  await Promise.all([ov('core', 0), ov('ltfm', 1), lc(), v2()].map((p) => p.catch((e) => console.warn('[mapexp] overlay', e))));
   if (typeof window !== 'undefined') window.__mapexpReady = true;   // tools/mapexp/capture.mjs waits for it
   console.info(`[mapexp] level ${MAPEXP}: overlays ${(mapExpStats.bytes / 1e6).toFixed(1)} MB download, ~${(mapExpStats.gpuBytes / 1048576).toFixed(0)} MB GPU`);
 }
 
+let v2GroundP = null;
+const v2X = new THREE.Vector4(v2Rect.x0, v2Rect.z0, 1 / (v2Rect.x1 - v2Rect.x0), 1 / (v2Rect.z1 - v2Rect.z0));
+/** The v2 ground image texture (one load, shared by the terrain and the building roofs). */
+const v2Ground = () => (v2GroundP ||= bitmapTexture(expUrl(`v2/${V2}_ground${v2Small() ? '_small' : ''}.webp`), { aniso: 16 }));
+// phone / tablet ground image: from the ?device= override like tools/mapexp/capture.mjs (a real phone without the
+// parameter still gets 4096²: known sample limitation, Fable review)
+const v2Small = () => typeof location !== 'undefined' && /[?&]device=(phone|tablet)/.test(location.search);
+
 const PARS = /* glsl */`
+uniform sampler2D uExpV2; uniform vec4 uExpV2X; uniform float uExpV2Style;
 uniform sampler2D uExpOv0; uniform vec4 uExpOv0X;
 uniform sampler2D uExpOv1; uniform vec4 uExpOv1X;
 uniform sampler2D uExpLc; uniform vec4 uExpLcX;
@@ -71,6 +95,7 @@ float sfExpIn;      // 0..1 inside a 2 m overlay (fades out over the last 150 m 
 vec4 sfExpLin;      // linear sample (G road distance, B coast distance)
 vec4 sfExpNear;     // nearest texel (R class, A road class)
 float sfExpPx;      // metres per screen pixel on the ground
+vec2 sfEgx, sfEgy;  // world xz gradients (taken in uniform control flow)
 void sfExpSample(sampler2D t, vec4 xf, vec2 gx, vec2 gy) {
   vec2 uv = (vSfWorld.xz - xf.xy) * xf.zw;
   vec2 e = min(uv, 1.0 - uv) / max(xf.zw, vec2(1e-9));   // metres to the edge
@@ -87,7 +112,7 @@ void sfExpSample(sampler2D t, vec4 xf, vec2 gx, vec2 gy) {
 // after the land coverage `a` (imagery alpha + slope rule) is known: 2 m coast distance replaces the imagery alpha
 const COAST = /* glsl */`
   sfExpIn = 0.0; sfExpLin = vec4(0.0, 1.0, 0.5, 0.0); sfExpNear = vec4(0.0);
-  vec2 sfEgx = dFdx(vSfWorld.xz), sfEgy = dFdy(vSfWorld.xz);
+  sfEgx = dFdx(vSfWorld.xz); sfEgy = dFdy(vSfWorld.xz);
   sfExpPx = max(sqrt(length(sfEgx) * length(sfEgy)), 0.02);   // geometric mean of the two axes (anisotropic footprint)
   sfExpSample(uExpOv0, uExpOv0X, sfEgx, sfEgy);
   sfExpSample(uExpOv1, uExpOv1X, sfEgx, sfEgy);
@@ -148,6 +173,19 @@ const LAND = /* glsl */`
       float coping = smoothstep(0.0, 0.3, cd) * (1.0 - smoothstep(1.0, 1.6 + sfExpPx, cd));
       land = mix(land, vec3(0.30, 0.29, 0.27), coping * sfExpIn * 0.8 * (1.0 - far));
 #endif
+    }
+    // map v2 sample: the 0.5 m ground image replaces the land colour inside the v2 rect (fades over the last 40 m)
+    if (uExpV2X.z > 0.0) {
+      vec2 vuv = (vSfWorld.xz - uExpV2X.xy) * uExpV2X.zw;
+      vec2 ve = min(vuv, 1.0 - vuv) / uExpV2X.zw;
+      float vin = clamp(min(ve.x, ve.y) / 40.0, 0.0, 1.0);
+      if (vin > 0.0) {
+        vec3 g = textureGrad(uExpV2, vuv, sfEgx * uExpV2X.zw, sfEgy * uExpV2X.zw).rgb;
+        g = pow(g, vec3(2.2));   // sRGB bytes -> linear
+        // photo (g0/g2): the image already holds the detail, so only a faint 7 m grain while it is magnified
+        if (uExpV2Style < 0.5) g *= 1.0 + n1 * 0.12 * smoothstep(0.25, 0.05, sfExpPx);
+        land = mix(land, g, vin);
+      }
     }
   }
 `;
@@ -210,3 +248,90 @@ export function peninsulaCap(x, z, y) {
   return Math.min(y, 14.0);
 }
 export const peninsulaBox = { x0: -5300, x1: 1500, z0: -300, z1: 3200 };
+
+// ---------------- map v2 sample: rule-set buildings (tools/mapexp/v2_buildings.py) ----------------
+/**
+ * Loads assets/ist/_exp/v2/buildings.{json,bin} into one mesh on the city atlas material, patched so every upward face
+ * (roofs, parapet tops, tanks) takes its colour from the v2 ground image at its world xz (the roofs the image model
+ * drew), walls keep the atlas. g1: flat stylized walls (tint colour, windows from the atlas window mask, no normal map).
+ * Returns the mesh (added by the caller) or null.
+ */
+export async function createV2Buildings(ctx, getH, cityMaterial, { shadows = false } = {}) {
+  if (!V2) return null;
+  const [meta, bin, tex] = await Promise.all([
+    assetData(expUrl('v2/buildings.json'), 'json'),
+    assetData(expUrl('v2/buildings.bin'), 'arrayBuffer'),
+    v2Ground(),
+  ]);
+  mapExpStats.bytes += bin.byteLength; mapExpStats.files.push(['assets/ist/_exp/v2/buildings.bin', bin.byteLength]);
+  const A = meta.attributes, T = { float32: Float32Array, int8: Int8Array, uint8: Uint8Array, uint32: Uint32Array };
+  const arr = (k) => new T[A[k].type](bin, A[k].offset, A[k].count * A[k].size);
+  const geo = new THREE.BufferGeometry();
+  const P = arr('position');
+  geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(arr('normal'), 4, true));
+  geo.setAttribute('aFacade', new THREE.BufferAttribute(arr('aFacade'), 2));
+  geo.setAttribute('aLayer', new THREE.BufferAttribute(arr('aLayer'), 2));
+  geo.setAttribute('aTint', new THREE.BufferAttribute(arr('aTint'), 4, true));
+  geo.setIndex(new THREE.BufferAttribute(arr('index'), 1));
+  // three reads normal.xyz of a 4-wide attribute (itemSize 4 → vec4 in GLSL is fine: the shader declares vec3 normal)
+  const base = P.slice();
+  const anchor = () => {
+    for (const [cx, cz, v0, v1, pts] of meta.ranges) {
+      let g = getH(cx, cz);
+      for (let k = 0; k + 1 < pts.length; k += 2) g = Math.min(g, getH(pts[k], pts[k + 1]));   // slopes: lowest corner
+      for (let v = v0; v < v1; v++) P[v * 3 + 1] = base[v * 3 + 1] + g;
+    }
+    geo.attributes.position.needsUpdate = true;
+    geo.computeBoundingSphere(); geo.computeBoundingBox();
+  };
+  anchor();
+  let reanchorId = 0;
+  // finer terrain arrives after load (getHeight samples what is loaded): re-anchor while the sampled level changes
+  const tr = ctx.terrain;
+  if (tr && tr.levelAt) {
+    const probe = meta.ranges.filter((_, k) => k % 97 === 0);
+    let last = -2;
+    reanchorId = setInterval(() => {   // no time cap: the player may reach the rect any time (Fable review)
+      const lv = probe.reduce((s, r) => s + tr.levelAt(r[0], r[1]), 0);
+      if (lv !== last) { last = lv; anchor(); }
+    }, 1000);
+  }
+  // the city's own material program + uniforms (atlas textures, uCityNight) shared, so night lights and memory follow
+  // the city (Fable review): a new MeshStandardMaterial whose onBeforeCompile runs the city's patch, then ours
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.0, envMapIntensity: 1.0 });
+  m.onBeforeCompile = (shader, r) => {
+    cityMaterial.onBeforeCompile(shader, r);
+    shader.uniforms.uExpV2 = { value: tex };
+    shader.uniforms.uExpV2X = { value: v2X };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('uniform float uCityNight;', 'uniform float uCityNight;\nuniform sampler2D uExpV2; uniform vec4 uExpV2X;')
+      .replace('diffuseColor.rgb *= cityAlb.rgb * cityTint;', `
+vec2 v2uv = (vCityWorld.xz - uExpV2X.xy) * uExpV2X.zw;
+vec3 v2Roof = pow(texture(uExpV2, v2uv).rgb, vec3(2.2));
+float v2Up = smoothstep(0.55, 0.7, (vec4(normalize(vNormal), 0.0) * viewMatrix).y);   // world-up faces only
+#ifdef V2_FLAT
+vec3 v2Wall = pow(vTint, vec3(2.2)) * (1.0 - 0.6 * smoothstep(0.1, 0.4, cityMat.b)) * mix(1.0, 0.8, step(21.5, vLayer) * step(vLayer, 26.5));
+#else
+vec3 v2Wall = cityAlb.rgb * cityTint;
+#endif
+diffuseColor.rgb *= mix(v2Wall, v2Roof, v2Up);
+cityMat.g = mix(cityMat.g, 0.9, v2Up);`);
+    if (V2 === 'g1') {
+      shader.fragmentShader = '#define V2_FLAT\n' + shader.fragmentShader;
+      // flat look: no atlas normal map
+      shader.fragmentShader = shader.fragmentShader.replace(/float fade = uCityNormalScale \* [^;]+;/, 'float fade = 0.0;');
+    }
+  };
+  m.customProgramCacheKey = () => 'city_v2_' + V2;
+  m.name = 'v2_buildings';
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.name = 'v2_buildings';
+  mesh.castShadow = shadows; mesh.receiveShadow = true;
+  mesh.userData.reanchor = anchor;
+  mesh.userData.dispose = () => { clearInterval(reanchorId); geo.dispose(); m.dispose(); };
+  mesh.userData.stats = meta.stats;
+  if (typeof window !== 'undefined') window.__mapexpV2 = true;   // tools/mapexp/capture.mjs waits for it
+  console.info(`[mapexp] v2 buildings: ${meta.stats.buildings} buildings, ${meta.stats.triangles} triangles, ${(bin.byteLength / 1e6).toFixed(1)} MB`);
+  return mesh;
+}

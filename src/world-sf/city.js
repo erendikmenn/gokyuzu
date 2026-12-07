@@ -8,7 +8,7 @@ import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayB
 import { createCityMaterial, prepareCityGeometry, setAnisotropy } from './city_material.js';
 import { createCityObstacles } from './city_obstacles.js';
 import { createCityTrees } from './city_trees.js';
-import { MAPEXP, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox } from './mapexp.js';
+import { MAPEXP, V2, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox, inV2, createV2Buildings } from './mapexp.js';
 
 const BASE = 'assets/sf/city/';
 function freeArray() { this.array = null; }
@@ -42,7 +42,8 @@ export async function createCity(ctx, options = {}) {
   const liveAtlas = atlasVar ? ctx.assets + atlasVar : base + 'atlas/';
   // ?mapexp=d+ (İstanbul comparison prototype): the experimental İstanbul facade / roof atlas, same layer layout
   const exp = mapExpOn(ctx.map) && MAPEXP >= 3;
-  const materialP = exp
+  const expAtlas = exp || (mapExpOn(ctx.map) && !!V2);   // g0–g2 use the İstanbul atlas too (shared with the v2 buildings)
+  const materialP = expAtlas
     ? createCityMaterial(ctx.renderer, expUrl(cls === 'phone' || cls === 'tablet' ? 'atlas_small/' : 'atlas/'), q0 && q0.anisotropy)
       .catch((e) => { console.warn('[mapexp] atlas', e); return createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy); })
     : createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy);
@@ -57,6 +58,13 @@ export async function createCity(ctx, options = {}) {
   buildings.name = 'city_buildings';
   buildings.matrixWorldAutoUpdate = false;   // static tiles: their matrixWorld is set once (finish), no per-frame walk
   group.add(buildings);
+  // ?mapexp=g0|g1|g2 (map v2 sample): rule-set buildings in the v2 rect; the live ones there are sunk (placeSlice)
+  const v2 = mapExpOn(ctx.map) && !!V2;
+  if (v2) {
+    createV2Buildings(ctx, getH, material, { shadows: opt.shadows })
+      .then((m) => { if (m) group.add(m); })
+      .catch((e) => console.warn('[mapexp] v2 buildings', e));
+  }
 
   // ---- tile registry ------------------------------------------------------------------------------------------
   const levels = index.levels.map((l) => ({ ...l, map: new Map() }));
@@ -215,6 +223,7 @@ export async function createCity(ctx, options = {}) {
         let g = job.lastG;
         if (a !== job.lastA || b !== job.lastB) { g = getH(a + cx, b + cz); job.lastA = a; job.lastB = b; job.lastG = g; }
         let y = P[v * 3 + 1];
+        if (v2 && inV2(a + cx, b + cz)) { P[v * 3 + 1] = g - 40; continue; }   // map v2 sample: replaced
         if (ES && y >= 0.05) {
           const s = ES.get(a * 65536 + b);
           if (s < 1) { y *= s; if (FA && (!NA || Math.abs(NA[v * NS + 1] / NN) < 0.5)) FA[v * FS + 1] *= s; }
@@ -231,6 +240,7 @@ export async function createCity(ctx, options = {}) {
         const g = getH(P[v * 3] + cx, P[v * 3 + 2] + cz);
         let y = P[v * 3 + 1];
         if (exp) y = peninsulaCap(P[v * 3] + cx, P[v * 3 + 2] + cz, y);   // ?mapexp=d: far blocks on the peninsula
+        if (v2 && inV2(P[v * 3] + cx, P[v * 3 + 2] + cz)) y = 0;   // map v2 sample: far blocks in the rect flattened
         P[v * 3 + 1] = y < 0.05 ? g - 2.0 : y + g;
       }
     }
