@@ -17,6 +17,9 @@
 import * as THREE from 'three';
 
 export function createShadowEconomy(renderer, sun) {
+  // node path (WebGPURenderer): no WebGLShadowMap.render to wrap, no GL framebuffer to strip (node shadow maps are
+  // depth-only already), the SunLight's shadow node runs its own cascades: nothing to economise here yet
+  if (renderer.isWebGPURenderer) return inertEconomy();
   const q = new URLSearchParams(location.search);
   const shadow = sun.shadow;
   const origUpdate = shadow.updateMatrices.bind(shadow);
@@ -90,4 +93,9 @@ export function createShadowEconomy(renderer, sun) {
     /** The next pass must draw every cascade (e.g. after a pass was skipped: frozen shadow map). */
     invalidate() { farValid = false; },
   };
+}
+
+/** The node path's stand-in (same interface, does nothing; the far-cascade economy is not ported). */
+function inertEconomy() {
+  return { setCascades() {}, beforeRender() {}, setAlternate() {}, get skipFar() { return false; }, get cascades() { return 2; }, reset() {}, invalidate() {} };
 }

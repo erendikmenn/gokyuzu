@@ -13,7 +13,7 @@
 //      seconds → step the quality down live before the browser has to kill the context
 //   3. texture policy (src/core/gpu-textures.js): downscale oversized GLB textures, drop decoded CPU copies after upload
 //   4. `gfx` telemetry on loss / restore / reload / budget step / resume, with a memory snapshot.
-import { attachGpuMeter } from './gpu-meter.js';
+import { attachGpuMeter, createInfoMeter } from './gpu-meter.js';
 import { createTexturePolicy } from './gpu-textures.js';
 import { saveSnapshot, markSnapshotClosed, markSnapshotAlive } from './gpu-resume.js';
 import { lowerQuality, setQualityCap, QUALITY } from './quality.js';
@@ -30,8 +30,8 @@ function losses() { try { return (JSON.parse(sessionStorage.getItem(LOSS_KEY) ||
 export function noteGpuFailure() { return addLoss(); }
 function addLoss() { const l = losses(); l.push(Date.now()); try { sessionStorage.setItem(LOSS_KEY, JSON.stringify(l)); } catch { /* ignore */ } return l.length; }
 
-export function shortGpuName(renderer) {
-  try { return gpuLabel(rendererString(renderer.getContext())) || gpuLabel(detectDevice().gpu); } catch { return gpuLabel(detectDevice().gpu); }
+export function shortGpuName(renderer, backend = null) {
+  try { return gpuLabel(rendererString(backend ? backend.gl() : renderer.getContext())) || gpuLabel(detectDevice().gpu); } catch { return gpuLabel(detectDevice().gpu); }
 }
 
 // ---- notice (Turkish, over everything; the canvas behind it may be empty) ----
@@ -120,12 +120,14 @@ export function softwareNotice({ force = null } = {}) {
  *   onStepDown(id, reason)  apply the lower preset live (budget monitor); returns true when applied
  *   onInAppFailure(retry)   optional: a social-app webview lost the context — show its own screen and return true
  */
-export function createGpuGuard({ renderer, state, getQuality, onHalt = () => {}, onStepDown = () => false, onInAppFailure = null }) {
+export function createGpuGuard({ renderer, backend = null, state, getQuality, onHalt = () => {}, onStepDown = () => false, onInAppFailure = null }) {
   const canvas = renderer.domElement;
-  const meter = attachGpuMeter(renderer.getContext());
-  const textures = createTexturePolicy(renderer, getQuality);
+  // (node path on WebGPU: no GL context to wrap; three's allocation counters instead, src/core/gpu-meter.js)
+  const gl = backend ? backend.gl() : renderer.getContext();
+  const meter = gl ? attachGpuMeter(gl) : createInfoMeter(renderer, !!(getQuality() || {}).antialias);
+  const textures = createTexturePolicy(renderer, getQuality, backend);
   const t0 = performance.now();
-  const gpuName = shortGpuName(renderer);   // read now: a lost context answers null
+  const gpuName = shortGpuName(renderer, backend);   // read now: a lost context answers null
   softwareNotice();   // software renderer: why the game is slow and how to turn the graphics card on (before the menu)
   let failing = false, restored = false, renderErrors = 0, lastRenderError = '';
   let acc = 0, snapAcc = 0, sweepAcc = 6, overFor = 0, lastStep = -1e9, budgetReported = false, lastMb = 0, fallingAt = -1e9;
@@ -207,6 +209,9 @@ export function createGpuGuard({ renderer, state, getQuality, onHalt = () => {},
     meter.reset();
     fail('lost', e.statusMessage || '');
   }, false);
+  // node path: WebGPU device lost / the WebGL2 backend's context lost (three reports both through onDeviceLost; it has
+  // no restore path) → the same snapshot-and-reload recovery
+  if (backend && backend.isNode) backend.onLost((info) => { meter.reset(); fail('lost', `${info.api}${info.reason ? ' ' + info.reason : ''}${info.message ? ': ' + info.message : ''}`); });
   canvas.addEventListener('webglcontextrestored', () => {
     restored = true;
     report('restored');
@@ -238,7 +243,6 @@ export function createGpuGuard({ renderer, state, getQuality, onHalt = () => {},
       const span = acc;
       acc = 0;
       // WebKit sometimes drops the context without a webglcontextlost event (its GPU process died): notice it ourselves
-      const gl = renderer.getContext();
       if (gl && gl.isContextLost && gl.isContextLost()) { fail('lost', 'silent'); return; }
       if ((sweepAcc += span) >= 8) { sweepAcc = 0; textures.sweep(state.scene); }
       const q = getQuality();

@@ -45,6 +45,10 @@ function toArrayTexture(pixels, meta, srgb, anisotropy) {
 /** Change the anisotropic filtering of already-uploaded array textures without re-uploading them. */
 export function setAnisotropy(renderer, textures, value) {
   if (!renderer) return;
+  // node path (WebGPURenderer): no raw GL. The value is stored, but three r187 applies a texture's anisotropy only when
+  // it (re)uploads it (Sampler.update reacts to texture.version), so a live change takes effect at the next upload only:
+  // a seam (docs/perf/webgpu-port.md)
+  if (renderer.isWebGPURenderer) { const v = Math.max(1, Math.min(value, renderer.getMaxAnisotropy())); for (const t of textures) t.anisotropy = v; return; }
   const gl = renderer.getContext();
   const ext = gl.getExtension('EXT_texture_filter_anisotropic');
   if (!ext) return;

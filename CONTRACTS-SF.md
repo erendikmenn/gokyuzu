@@ -398,7 +398,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `lw` `la` `lp` `lt` | load stages, s: loading start → world ready, world → aircraft ready, pre-warm, loading start → first flight frame |
     | | `h30` `m30` `pg` `p0` | first 30 s after the first flight frame (wall time, pauses included): flight frames ≥ 50 ms, worst frame ms, programs compiled, programs at the first frame |
     | | `bt` `ch` | battery level 0 / 25 / 50 / 75 (% floor), charging 1 / 0 (where `navigator.getBattery` exists) |
-    | | `q` `gk` | preset, GPU timer kind `gl` / `none` |
+    | | `q` `gk` | preset, GPU timer kind `gl` (EXT_disjoint_timer_query_webgl2) / `wg` (WebGPU timestamp queries, node path) / `none` |
     | `dev` | — | once per page after loading (menu: 15 s after opening; flight: after `pl`, outside the first-30-s window; flights shorter than 35 s send none), in an idle callback |
     | | `wg` | `navigator.gpu` present 1 / 0 |
     | | `wa` `wfl` | `requestAdapter()` (no powerPreference: must not wake a hybrid laptop's discrete GPU): 1 adapter, 0 none, `e` threw / > 2 s; `wfl` = 1 only a `featureLevel: 'compatibility'` adapter |
@@ -412,6 +412,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `hc` `dm` | hardwareConcurrency 2 / 4 / 8 / 9+, deviceMemory 2 / 4 / 8 (GB) |
     | | `net` `sd` `dl` | connection effectiveType, saveData 1, downlink `<1` / `1-10` / `10+` Mbit/s |
     | | `coi` `pso` `gk` | crossOriginIsolated 1, PressureObserver available 1 / 0, GPU timer kind |
+    | | `rb` `dz` | renderer backend `gl` WebGLRenderer (index.html) / `wg` WebGPURenderer on WebGPU / `wl` WebGPURenderer on its WebGL2 backend (node path, gpu.html); depth buffer `l` logarithmic / `r` reversed-Z / `s` standard (src/core/renderer-backend.js). On the node path the program counts (`prg` `pc` `pg` `p0`) count shader modules (vertex and fragment apart), not linked programs; with `rb=wg` there are no `ct` `tq` `psc` `cbf`, `mt` comes from the device limits, `gm` / `ub` from three's own allocation counters (not comparable with the WebGL meter) and `hg` is the sum of the frame's render-pass durations |
 
     Context losses are counted from `gfx` `ev=lost`. Beacon size in a real flight: hb 330–360 B, pl ≈ 110 B, dev ≈ 165 B;
     worst case hb 731 B (tests/perf-telemetry.test.mjs checks < 1400 B). Probe cost: ≤ ~5 µs of main-thread JS per frame

@@ -135,3 +135,39 @@ export function attachGpuMeter(gl) {
   gl.__gpuMeter = meter;
   return meter;
 }
+
+/**
+ * Approximate meter of a WebGPURenderer on WebGPU (node path, src/core/renderer-backend.js): three's own allocation
+ * counters (renderer.info.memory: textures, attributes, index and uniform buffers, in bytes) instead of wrapped GL
+ * calls; the canvas is estimated like above. Same interface as attachGpuMeter's meter. Not comparable 1:1 with the WebGL
+ * meter (no driver-side mip / padding accounting); the budget monitor reads it the same way.
+ */
+export function createInfoMeter(renderer, antialias = true) {
+  const mem = () => (renderer.info && renderer.info.memory) || {};
+  const m = { buffers: 0, textures: 0, renderbuffers: 0, peak: 0, texCount: 0, bufCount: 0 };
+  const read = () => {
+    const i = mem();
+    m.textures = i.texturesSize || 0; m.texCount = i.textures || 0;
+    m.buffers = (i.attributesSize || 0) + (i.indexAttributesSize || 0) + (i.uniformBuffersSize || 0) + (i.storageAttributesSize || 0);
+    m.bufCount = (i.attributes || 0) + (i.indexAttributes || 0);
+    const t = m.textures + m.buffers;
+    if (t > m.peak) m.peak = t;
+    return t;
+  };
+  const meter = {
+    framebufferBytes() {
+      const c = renderer.domElement, px = (c && c.width * c.height) || 0;
+      return px * (antialias ? 4 * (4 + 4) + 4 + 4 : 4 + 4 + 4);
+    },
+    get bytes() { return read() + meter.framebufferBytes(); },
+    get peak() { read(); return m.peak + meter.framebufferBytes(); },
+    reset() { m.peak = 0; },
+    snapshot() {
+      const MB = (b) => Math.round(b / 1048576);
+      read();
+      return { gpu: MB(meter.bytes), tex: MB(m.textures), buf: MB(m.buffers), rb: 0, fb: MB(meter.framebufferBytes()), peak: MB(meter.peak), nt: m.texCount, nb: m.bufCount };
+    },
+    get stats() { read(); return m; },
+  };
+  return meter;
+}

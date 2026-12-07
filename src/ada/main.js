@@ -9,6 +9,7 @@ import { createHUD } from './game/hud.js';
 import { createCameraRig } from './game/camera.js';
 import { createMissions } from './game/missions.js';
 import { createAudio } from './game/audio.js';
+import { rendererRequest, wrapWebGL, createNodeBackend } from '../core/renderer-backend.js';
 
 const app = document.getElementById('app');
 const hudEl = document.getElementById('hud');
@@ -16,7 +17,14 @@ const overlay = document.getElementById('overlay');
 const loading = document.getElementById('loading');
 
 // ---- renderer / scene / camera ----
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// renderer backend (src/core/renderer-backend.js): WebGLRenderer on ada.html (unchanged); WebGPURenderer + TSL on the
+// node page ada-gpu.html (?renderer=webgl2n: its WebGL2 backend)
+const params = new URLSearchParams(location.search);
+const rendererKind = rendererRequest(params, THREE);
+const backend = rendererKind === 'webgl'
+  ? wrapWebGL(new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }))
+  : await createNodeBackend({ request: rendererKind, antialias: true, powerPreference: 'high-performance', timestamps: params.get('gputime') === '1' });
+const renderer = backend.renderer;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -108,7 +116,7 @@ resetFlight();
 const timer = new THREE.Timer();
 timer.connect(document);
 let fpsAcc = 0, fpsFrames = 0;
-window.__game = { flight, world, aircraft, camera, cameraRig, missions, input, get state() { return missionState; } };
+window.__game = { flight, world, aircraft, camera, cameraRig, missions, input, renderer, scene, backend, get state() { return missionState; } };
 
 function frame(timestamp) {
   timer.update(timestamp);

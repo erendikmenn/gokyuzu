@@ -27,6 +27,7 @@ import { IS_MAC } from '../core/platform.js';
 import { goToMenu, guardUnload } from '../core/leave.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras } from '../core/telemetry.js';
 import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fields of the statistics (hb / pl / dev)
+import { rendererRequest, wrapWebGL, createNodeBackend } from '../core/renderer-backend.js';   // WebGL / WebGPU (node path)
 import { createRoute } from '../nav/route.js';     // navigation hook: route planning + LNAV (src/nav)
 import { createNavMap } from '../ui/map.js';       // navigation hook: big map (J / minimap click)
 import { runDeviceGate, showInAppFailure, handoffFrom } from '../ui/touch-gate.js';   // mobile hook: weak / unsupported device gate
@@ -62,7 +63,14 @@ setTelemetryMap(mapId);
 Object.assign(mapHooks, { BRIDGES, AIRPORTS, AIRPORT_ORDER, TIPS, TOUCH_TIPS, TOWERS, setNavData });   // tables a map module switches over
 
 // ---- renderer ----
-const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+// renderer backend (src/core/renderer-backend.js): WebGLRenderer on index.html (unchanged); WebGPURenderer + TSL on the
+// node page gpu.html (?renderer=webgl2n: its WebGL2 backend), created asynchronously
+const rendererKind = rendererRequest(params, THREE);
+const backend = rendererKind === 'webgl'
+  ? wrapWebGL(new THREE.WebGLRenderer({ antialias: quality.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance' }))
+  : await createNodeBackend({ request: rendererKind, antialias: quality.antialias, powerPreference: 'high-performance',
+    timestamps: params.get('gputime') === '1' || (telemetryEnabled() && params.get('perftel') !== '0') });
+const renderer = backend.renderer;
 // Dynamic resolution: start at min(display pixel ratio, preset cap) and step down when the frame rate drops
 // (weak GPUs, Retina over downtown), stepping back up after a sustained smooth period. ?pr=<n> pins it.
 let maxPixelRatio, minPixelRatio;
@@ -85,6 +93,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
+if (backend.isNode) backend.prepareScene(scene);   // (node path: the WebGL fog parameter block is not a fog there)
 // Light stand-ins while the world loads: every aircraft brings a landing SpotLight and main.js a cockpit PointLight, but
 // only once its model is loaded, after the world's layers have compiled their shaders (city, airports ... precompile at
 // creation). Three.js keys programs by light counts, so those programs were compiled again after the start (e.g. the
@@ -494,8 +503,7 @@ function texturesIn(root) {
   const out = new Set();
   const add = (t) => {
     if (!t || !t.isTexture || t.isRenderTargetTexture || t.isCubeTexture || t.isVideoTexture || t.isCanvasTexture) return;
-    const p = renderer.properties.get(t);
-    if (!p.__webglTexture || p.__version !== t.version) out.add(t);
+    if (!backend.textureReady(t)) out.add(t);
   };
   root.traverse((o) => {
     for (const m of [].concat(o.material || [])) {
@@ -533,26 +541,26 @@ const nextFrame = () => new Promise((r) => { requestAnimationFrame(() => r()); s
 const afterFrames = (n, fn) => (n <= 0 ? fn() : requestAnimationFrame(() => afterFrames(n - 1, fn)));
 async function prewarm() {
   if (document.hidden || params.get('prewarm') === '0') return;
-  const t = performance.now(), info = { programs0: renderer.info.programs.length };
+  const t = performance.now(), info = { programs0: backend.programCount() };
   state.warming = true;   // the loop keeps streaming and places aircraft + camera, but neither steps the flight nor renders
   try {
     await nextFrame();
     info.frameMs = Math.round(performance.now() - t);
     // (again while the world keeps streaming during the wait: the second pass only finds what arrived meanwhile)
     for (let pass = 0, until = performance.now() + 5000; pass < 3 && performance.now() < until; pass++) {
-      const n = renderer.info.programs.length;
+      const n = backend.programCount();
       await Promise.race([renderer.compileAsync(scene, camera), sleep(until - performance.now())]);
-      if (pass > 0 && renderer.info.programs.length === n) break;
+      if (pass > 0 && backend.programCount() === n) break;
     }
     info.compileMs = Math.round(performance.now() - t) - info.frameMs;
-    info.programs1 = renderer.info.programs.length;
+    info.programs1 = backend.programCount();
     while (state.texQueue.length) renderer.initTexture(state.texQueue.shift());   // the aircraft's textures not uploaded yet
     state.warming = 'render';   // one frame rendered behind the loading screen (uploads the textures of the start view)
     for (let n = renderCount, i = 0; renderCount === n && i < 8; i++) await nextFrame();
     await nextFrame();   // (presented before the loading screen starts to fade)
   } catch (e) { console.warn('[app] prewarm', e); } finally { state.warming = false; }
   state.prewarmMs = Math.round(performance.now() - t);
-  state.prewarmInfo = Object.assign(info, { totalMs: state.prewarmMs, programs2: renderer.info.programs.length });
+  state.prewarmInfo = Object.assign(info, { totalMs: state.prewarmMs, programs2: backend.programCount() });
 }
 
 /**
@@ -697,7 +705,7 @@ const cameraRig = createCameraRig(camera, renderer.domElement, worldProxy);
 Object.assign(state, { camera, cameraRig, renderer, scene, hud, audio });   // test hooks (CONTRACTS-SF.md §7)
 // robustness hook: context loss / GPU budget guard (src/core/gpu-guard.js); state.gpu is a test hook
 gpu = createGpuGuard({
-  renderer, state, getQuality: () => quality,
+  renderer, backend, state, getQuality: () => quality,
   onHalt: () => { state.halted = true; audio.setPaused(true); },
   onStepDown: (id) => { setQualityLive(resolveQuality(id), `Grafik belleği sınırda: kalite ${QUALITY[id].label} yapıldı`); return true; },
   onInAppFailure: (retry) => showInAppFailure(retry),   // mobile hook: X / Instagram webview → "Safari'de aç" instead of a reload
@@ -737,8 +745,9 @@ const invertedInput = {};
 const pacer = createFramePacer({ deviceClass: quality.deviceClass, setting: params.has('fps') ? params.get('fps') : settings.fps, enabled: params.get('pace') !== '0' });
 state.pacing = pacer.stats;   // test hook
 // performance telemetry (src/core/perf-telemetry.js): only where the statistics are on; ?perftel=0 switches it off (A/B)
-const perf = createPerfProbe({ renderer, state, meter: gpu.meter, pacing: pacer.stats, enabled: telemetryEnabled() && params.get('perftel') !== '0', send: trackEvent, onMinute: setHeartbeatExtras });
+const perf = createPerfProbe({ renderer, backend, state, meter: gpu.meter, pacing: pacer.stats, enabled: telemetryEnabled() && params.get('perftel') !== '0', send: trackEvent, onMinute: setHeartbeatExtras });
 state.perf = perf;   // test hook
+state.backend = backend;   // test hook (renderer backend: kind, api, depth)
 let loadFailed = false, lastInteraction = -1e9, lastMoveAt = 0, shadowAt = 0;
 const interact = () => { lastInteraction = performance.now(); };
 for (const ev of ['pointerdown', 'wheel', 'keydown', 'touchstart', 'touchmove']) addEventListener(ev, interact, { capture: true, passive: true });
@@ -811,12 +820,19 @@ function noteMotion(now, flight, vis) {
  * casters are static), so the caster pass (35 % of the draw calls on high) is skipped there; refreshed every 2 s for
  * content that streams in meanwhile, and on the first frame anything moves again.
  */
+/** What autoUpdate / needsUpdate of the shadow pass are set on: WebGLRenderer's shadow map; on the node path (no such
+ * switches on WebGPURenderer's shadowMap) the sun's shadow, whose shadow node honours them. */
+function shadowTarget() {
+  const env = backend.isNode && state.world && state.world.environment;
+  return env && env.sun ? env.sun.shadow : renderer.shadowMap;
+}
 function paceShadows(now) {
   const sm = renderer.shadowMap;
   if (!sm.enabled) return;
   const still = now - lastMoveAt > 300 && now - lastInteraction > 300;
-  sm.autoUpdate = !still || !pacer.enabled || pacer.stalled;
-  if (still && now - shadowAt > 2000) { sm.needsUpdate = true; shadowAt = now; }
+  const t = shadowTarget();
+  t.autoUpdate = !still || !pacer.enabled || pacer.stalled;
+  if (still && now - shadowAt > 2000) { t.needsUpdate = true; shadowAt = now; }
   if (!still) shadowAt = now;
 }
 function frame(ts) {
@@ -934,7 +950,7 @@ function setQualityLive(q, message) {
   pixelRatioLimits();
   pixelRatio = Math.min(Math.max(pixelRatio, minPixelRatio), maxPixelRatio);
   renderer.setPixelRatio(pixelRatio);
-  renderer.shadowMap.needsUpdate = true;   // (a new map size / range while the picture is still: frame pacing)
+  shadowTarget().needsUpdate = true;   // (a new map size / range while the picture is still: frame pacing)
   if (shadowsChanged) {
     renderer.shadowMap.enabled = q.shadows;
     scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });

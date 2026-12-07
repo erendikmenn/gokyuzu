@@ -100,7 +100,7 @@ export function compressedTags(extensions) {
 }
 const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100, r10 = (x) => Math.round(x / 10) * 10;
 
-// ---- GPU timer. Interface shared with a later WebGPU timestamp-query implementation (step 4):
+// ---- GPU timer. Interface shared with the WebGPU timestamp-query implementation (src/core/node-backend.js, kind 'wg'):
 // { kind, begin() → bool (a query started), end(), poll() → ms | -1 (nothing new), busy }
 export function createGlTimer(gl) {
   const ext = gl && typeof gl.getExtension === 'function' ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
@@ -137,15 +137,16 @@ const NOOP = { enabled: false, frame() {}, gpuBegin() {}, gpuEnd() {}, mark() {}
 const MODE = { flight: 0, cruise: 1, parked: 2 };
 
 /**
- * The probe. renderer: THREE.WebGLRenderer; state: main.js state (t0 = load start, readyAt, prewarmMs, quality, world);
+ * The probe. renderer: THREE.WebGLRenderer or WebGPURenderer; backend: src/core/renderer-backend.js (optional: without it
+ * the WebGL renderer is read directly); state: main.js state (t0 = load start, readyAt, prewarmMs, quality, world);
  * meter: gpu-meter.js (allocation bytes); pacing: frame-pacing stats ({ target, vsync }). `send(type, data)` sends a beacon,
  * `onMinute(fn)` registers the hb fields (telemetry.js). force: the unit tests (no DOM).
  */
-export function createPerfProbe({ renderer, state = {}, meter = null, pacing = null, enabled = true, send = null, onMinute = null, now = () => performance.now() } = {}) {
+export function createPerfProbe({ renderer, backend = null, state = {}, meter = null, pacing = null, enabled = true, send = null, onMinute = null, now = () => performance.now() } = {}) {
   if (!enabled || !renderer) return NOOP;
-  const gl = renderer.getContext ? renderer.getContext() : null;
+  const gl = backend ? backend.gl() : renderer.getContext ? renderer.getContext() : null;   // (null on WebGPU)
   let timer = null;
-  try { timer = createGlTimer(gl); } catch { timer = null; }
+  try { timer = backend ? backend.createGpuTimer(createGlTimer) : createGlTimer(gl); } catch { timer = null; }
   const NF = FRAME_EDGES.length + 1, NC = CPU_EDGES.length + 1, NR = RATIO_EDGES.length + 1;
   const fh = new Uint32Array(NF), fr = new Uint32Array(NR), hs = new Uint32Array(NC), hr = new Uint32Array(NC), hg = new Uint32Array(NC);
   const md = new Float64Array(3), jc = new Uint32Array(3);
@@ -181,7 +182,8 @@ export function createPerfProbe({ renderer, state = {}, meter = null, pacing = n
     renderer.domElement.addEventListener('webglcontextlost', () => { if (timer) timer.reset(); gpuOn = false; }, false);
   }
 
-  function programs() { const p = renderer.info && renderer.info.programs; return p ? p.length : 0; }
+  // (node path: shader modules, vertex and fragment counted apart: renderer-backend.js; only its changes are used)
+  function programs() { if (backend) return backend.programCount(); const p = renderer.info && renderer.info.programs; return p ? p.length : 0; }
 
   /**
    * One drawn frame after the flight became ready; mode = the pacer's mode; t0 / tr / te = frame start, render start,
@@ -199,7 +201,7 @@ export function createPerfProbe({ renderer, state = {}, meter = null, pacing = n
       if (stepped) { hs[gridIndex(CPU_EDGES, sim)]++; nSim++; D[SUM_SIM] += sim; }
       hr[gridIndex(CPU_EDGES, ren)]++; nCpu++; D[SUM_REN] += ren;
       const ri = renderer.info && renderer.info.render;
-      if (ri) { D[CALLS] += ri.calls; D[TRIS] += ri.triangles; nInfo++; }
+      if (ri) { D[CALLS] += backend ? backend.drawCalls() : ri.calls; D[TRIS] += ri.triangles; nInfo++; }
     }
     const np = programs();
     const compiled = lastPrograms >= 0 && np > lastPrograms;
@@ -270,7 +272,7 @@ export function createPerfProbe({ renderer, state = {}, meter = null, pacing = n
       q: q.id, sw: renderer.shadowMap && renderer.shadowMap.enabled ? 1 : 0, prc: prc || undefined,
       hz: refreshHz(pacing && pacing.vsync), ub: Math.round(D[UB] / 1048576) || undefined,
     };
-    try { out.mpx = megapixels(gl.drawingBufferWidth, gl.drawingBufferHeight); } catch { /* ignore */ }
+    try { out.mpx = gl ? megapixels(gl.drawingBufferWidth, gl.drawingBufferHeight) : megapixels(renderer.domElement.width, renderer.domElement.height); } catch { /* ignore */ }
     const np = programs();
     out.prg = np;
     if (minutePrograms >= 0 && np > minutePrograms) out.pc = np - minutePrograms;
@@ -300,7 +302,8 @@ export function createPerfProbe({ renderer, state = {}, meter = null, pacing = n
   async function deviceFields() {
     const out = {};
     const nav = typeof navigator !== 'undefined' ? navigator : {};
-    try {
+    if (!gl && backend) out.mt = bucketTexture(backend.maxTextureSize());   // (WebGPU: device limits, no GL extensions)
+    else try {
       out.mt = bucketTexture(gl.getParameter(gl.MAX_TEXTURE_SIZE));
       const ext = gl.getSupportedExtensions() || [];
       out.ct = compressedTags(ext);
@@ -315,6 +318,7 @@ export function createPerfProbe({ renderer, state = {}, meter = null, pacing = n
     out.coi = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated ? 1 : undefined;
     out.pso = typeof PressureObserver === 'function' ? 1 : 0;
     out.gk = timer ? timer.kind : 'none';
+    if (backend) Object.assign(out, backend.devFields());   // rb: renderer backend, dz: depth buffer mode (CONTRACTS-SF.md §11)
     const gpu = nav.gpu;
     out.wg = gpu ? 1 : 0;
     if (gpu) {

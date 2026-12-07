@@ -1,0 +1,67 @@
+// Renderer backend adapter (phase 4b of the three.js migration, docs/perf/webgpu-port.md). One object that hides what
+// differs between the default WebGLRenderer and three's WebGPURenderer (the "node path": TSL materials, WebGPU with
+// three's WebGL2 backend as fallback), for main.js, the GPU guard, the texture policy and the performance probe.
+//
+// Pages: index.html / ada.html load three.module.js and always draw with WebGLRenderer, exactly as before (this module
+// only wraps it). gpu.html / ada-gpu.html load three.webgpu.js (import map "three" → src/core/three-node.js) through
+// src/core/node-entry.js, which registers the node backend here before the app starts:
+//   gpu.html                    WebGPURenderer on WebGPU; three falls back to its WebGL2 backend without navigator.gpu
+//                               or an adapter (?renderer=webgpu is the same)
+//   gpu.html?renderer=webgl2n   WebGPURenderer forced onto its WebGL2 backend (the node path on WebGL2)
+// The two three builds never load together (separate import maps). This module imports no three and no TSL itself, so
+// the default page's bundle (tools/build/bundle.mjs) never pulls three.webgpu.js in.
+//
+// Backend = {
+//   kind       'webgl' (WebGLRenderer) | 'webgpu' | 'webgl2n' (WebGPURenderer, as requested)
+//   api        'webgl' | 'webgpu'   the GPU API actually in use (a webgpu request may end on WebGL2)
+//   isNode     WebGPURenderer (TSL materials)
+//   depth      'log' | 'reversed' | 'standard'   the depth buffer mode
+//   renderer
+//   programCount()      linked programs (WebGL) | shader modules (node: info.memory.programs counts vertex and fragment
+//                       stages separately, not comparable with WebGL; only its changes are used: pre-warm, `pc`)
+//   drawCalls()         draw calls of the last render (WebGL info.render.calls = node info.render.drawCalls)
+//   textureReady(tex)   uploaded at its current version
+//   gl()                the WebGL2 context, null on WebGPU (meter, renderer string, dev fields)
+//   maxTextureSize()
+//   onLost(fn)          context / device lost → fn({ api, reason, message }) (node only; the WebGL path keeps gpu-guard's events)
+//   createGpuTimer(glTimer)  perf-telemetry's GPU timer ({ kind, begin, end, poll, busy, reset }) or null; glTimer =
+//                       perf-telemetry's createGlTimer(gl) (EXT_disjoint_timer_query_webgl2), used wherever the API is WebGL2
+//   devFields()         { rb, dz } for the `dev` beacon (CONTRACTS-SF.md §11)
+// }
+
+/** Renderer asked for by the page and the query: 'webgl' on the default pages, 'webgpu' | 'webgl2n' on the node pages. */
+export function rendererRequest(params, THREE) {
+  if (!THREE || typeof THREE.WebGPURenderer !== 'function') {
+    const r = params && params.get('renderer');
+    if (r && r !== 'webgl') console.info(`[renderer] ?renderer=${r} needs the node page (gpu.html / ada-gpu.html); drawing with WebGLRenderer`);
+    return 'webgl';
+  }
+  return params && params.get('renderer') === 'webgl2n' ? 'webgl2n' : 'webgpu';
+}
+
+let nodeFactory = null;
+/** node-entry.js: the node backend's constructor (only node pages have it). */
+export function setNodeBackendFactory(f) { nodeFactory = f; }
+
+/** WebGPURenderer backend (async: device / context creation). opts: { request, antialias, powerPreference, timestamps }. */
+export async function createNodeBackend(opts) {
+  if (!nodeFactory) throw new Error('node backend not registered (open the node page: gpu.html / ada-gpu.html)');
+  return nodeFactory(opts);
+}
+
+/** The default WebGLRenderer, wrapped (no behaviour of its own: every method reads what the callers read before). */
+export function wrapWebGL(renderer) {
+  const logDepth = !!(renderer.capabilities && renderer.capabilities.logarithmicDepthBuffer);
+  return {
+    kind: 'webgl', api: 'webgl', isNode: false, renderer,
+    depth: logDepth ? 'log' : 'standard',
+    programCount() { const p = renderer.info && renderer.info.programs; return p ? p.length : 0; },
+    drawCalls() { return renderer.info.render.calls; },
+    textureReady(t) { const p = renderer.properties.get(t); return !!p.__webglTexture && p.__version === t.version; },
+    gl() { return renderer.getContext(); },
+    maxTextureSize() { return renderer.capabilities.maxTextureSize; },
+    onLost() {},
+    createGpuTimer(glTimer) { return glTimer ? glTimer(renderer.getContext()) : null; },
+    devFields() { return { rb: 'gl', dz: logDepth ? 'l' : 's' }; },
+  };
+}
