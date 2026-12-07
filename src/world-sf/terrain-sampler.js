@@ -60,3 +60,37 @@ export function createHeightSampler(root, RX, RZ, ROOT) {
   }
   return { nodeAt, getHeight, isWater };
 }
+
+// ---- the sim worker's world mirror (src/sim/world-query.js) --------------------------------------------------------
+/** A node's height tile as a message (copies: the tile's own buffer may be released right after). */
+export function exportNode(n) {
+  return { t: 'tn', L: n.L, i: n.i, j: n.j, hBase: n.hBase, hScale: n.hScale, heights: n.heights.slice(), wbits: n.wbits.slice() };
+}
+export function dropNode(n) { return { t: 'tn', L: n.L, i: n.i, j: n.j, drop: true }; }
+
+/**
+ * The same quadtree rebuilt from exportNode / dropNode messages: nodes are created on first use and changed in place
+ * (the sampler's cached last node keeps its identity, as on the page). { apply(msg), getHeight, isWater, nodeAt }.
+ */
+export function createTreeMirror(RX, RZ, ROOT) {
+  const mk = (L, i, j) => { const size = ROOT / (1 << L); return { L, i, j, size, x0: RX + i * size, z0: RZ + j * size, children: null, heights: null, hBase: 0, hScale: 0, wbits: null }; };
+  const root = mk(0, 0, 0);
+  function node(L, i, j) {
+    let n = root;
+    for (let l = 1; l <= L; l++) {
+      const ci = (i >> (L - l)) - 2 * n.i, cj = (j >> (L - l)) - 2 * n.j;
+      if (!n.children) n.children = [mk(l, 2 * n.i, 2 * n.j), mk(l, 2 * n.i + 1, 2 * n.j), mk(l, 2 * n.i, 2 * n.j + 1), mk(l, 2 * n.i + 1, 2 * n.j + 1)];
+      n = n.children[cj * 2 + ci];
+    }
+    return n;
+  }
+  const sampler = createHeightSampler(root, RX, RZ, ROOT);
+  return {
+    root, ...sampler,
+    apply(m) {
+      const n = node(m.L, m.i, m.j);
+      if (m.drop) { n.heights = null; n.wbits = null; return; }
+      n.hBase = m.hBase; n.hScale = m.hScale; n.heights = m.heights; n.wbits = m.wbits;
+    },
+  };
+}

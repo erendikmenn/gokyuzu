@@ -312,6 +312,7 @@ export async function createAirports(ctx) {
     },
     heightAt(x, z) { return colliders.heightAt(x, z); },
     hitTest(x, y, z, r) { return colliders.hitTest(x, y, z, r); },
+    query: colliders.query,   // (sim worker's world mirror)
   };
 }
 

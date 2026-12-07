@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState } from './terrain-material.js';
 import { createHorizonRing } from './terrain-horizon.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
-import { sampleNode, createHeightSampler } from './terrain-sampler.js';
+import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
 import { assetData, assetImage, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { queryNumber } from '../core/url-params.js';
 
@@ -77,7 +77,7 @@ function flatPlaceholder({ region }) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(b.maxX - b.minX, b.maxZ - b.minZ).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6d7a5a, roughness: 1 }));
   mesh.position.set((b.minX + b.maxX) / 2, 4, (b.minZ + b.maxZ) / 2);
   mesh.receiveShadow = true;
-  return { object: mesh, getHeight: () => 4, isWater: () => false, getNormal: (x, z, o = new THREE.Vector3()) => o.set(0, 1, 0), update() {}, ready: Promise.resolve(), stats: {}, dispose() {} };
+  return { object: mesh, getHeight: () => 4, isWater: () => false, query: { kind: 'const', height: 4, water: false }, getNormal: (x, z, o = new THREE.Vector3()) => o.set(0, 1, 0), update() {}, ready: Promise.resolve(), stats: {}, dispose() {} };
 }
 let _perim = null;
 function perimeter() {
@@ -135,6 +135,7 @@ export async function createTerrain(ctx) {
     }
   }
   const root = nodes.get(key(0, 0, 0));
+  let querySink = null;   // sim worker's world mirror: tiles in / out (see the height queries)
 
   // ---------------- quality (CONTRACTS-SF.md §8) ----------------
   const IMG_DEEPEST = Math.max(...index.nodes.filter((r) => r[8]).map((r) => r[0]));   // 8 (1 m/px)
@@ -310,6 +311,7 @@ export async function createTerrain(ctx) {
     const wOff = 8 + NS * NS * 2, wLen = (NS * NS + 7) >> 3;
     n.wbits = new Uint8Array(ab, wOff, wLen);
     n.sunVis = ab.byteLength >= wOff + wLen + NV * NV ? new Uint8Array(ab, wOff + wLen, NV * NV) : null;
+    if (querySink) querySink(exportNode(n));   // sim worker's world mirror (src/sim/world-query.js)
   }
 
   /** Precomputed compressed height pack (tools/geo/terrain_pinpack.py): airports at full depth + landmarks.
@@ -341,6 +343,7 @@ export async function createTerrain(ctx) {
         n.heights = u; n.hBase = cmin * q; n.hScale = q;
         n.wbits = new Uint8Array(buf.slice(off + NS * NS * 2, off + TS));
         n.sunVis = null; n.packed = true; n.pinned = true;
+        if (querySink) querySink(exportNode(n));   // (sim worker's world mirror)
         count++;
       }
       off += TS;
@@ -519,6 +522,7 @@ export async function createTerrain(ctx) {
       n.tex = null;
       texCount--;
     }
+    if (!n.pinned && n.heights && querySink) querySink(dropNode(n));   // sim worker's world mirror
     if (!n.pinned) { if (n.heights) releaseArrayBuffer(n.heights.buffer); n.heights = null; n.wbits = null; }   // (one buffer per tile: heights, water bits, sun visibility)
     n.state = UNLOADED; n.retry = 0; n.retryAt = 0; n.drawn = false;
     loadedCount--;
@@ -656,6 +660,9 @@ export async function createTerrain(ctx) {
   // (src/world-sf/terrain-sampler.js: the same code samples the sim worker's mirror of these tiles)
   const sampler = createHeightSampler(root, RX, RZ, ROOT);
   const nodeAt = sampler.nodeAt, getHeight = sampler.getHeight, isWater = sampler.isWater;
+  // the same tiles for the sim worker's world mirror: a snapshot, then every tile in / out (copied at once: an evicted
+  // tile's buffer is released)
+  const query = { kind: 'tree', RX, RZ, ROOT, snapshot: () => [...nodes.values()].filter((n) => n.heights).map(exportNode), set sink(f) { querySink = f; }, get sink() { return querySink; } };
 
   // ---------------- update / ready ----------------
   let lastExternal = -1e9;
@@ -785,6 +792,7 @@ export async function createTerrain(ctx) {
     object,
     getHeight,
     isWater,
+    query,
     /** Level of the height data getHeight(x, z) samples (-1 outside / nothing loaded): tells placed objects whether
      *  finer terrain arrived since they were placed. */
     levelAt(x, z) { const n = nodeAt(x, z); return n ? n.L : -1; },

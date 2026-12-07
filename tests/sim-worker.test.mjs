@@ -164,6 +164,163 @@ function makeTree(seed, depth = 3, holes = 0.3, RX = -5000, RZ = -3000, ROOT = 1
     s1.bottom === -Infinity && s1.top === 100 && s2.bottom === 58 && s2.top === 62 && L.heightAt(0, 500) === 93 && L.hitTest(300, 60, 0, 1) === 'köprü' && L.hitTest(300, 40, 0, 1) === null && L.hitTest(0, 50, 0, 1) === 'kule');
 }
 
+// ---- 3. the worker's world mirror: fed from the page's stores, answers like them --------------------------------------
+/** A page-side world built like createSFWorld's, from the real store modules, with the same query hooks. */
+async function makePageWorld(seed) {
+  const { createHeightSampler, exportNode, dropNode } = await import('../src/world-sf/terrain-sampler.js');
+  const { createObstacleRaster, exportTile, tileKey } = await import('../src/world-sf/obstacle-raster.js');
+  const { Colliders } = await import('../src/world-sf/colliders.js');
+  const { createCollision, exportPrims } = await import('../src/world-sf/landmark-collision.js');
+  const { composeQueries } = await import('../src/sim/world-query.js');
+  const r = rng(seed), T = makeTree(seed, 4, 0.25, -8000, -8000, 16384);
+  const S = createHeightSampler(T.root, T.RX, T.RZ, T.ROOT);
+  const tq = { kind: 'tree', RX: T.RX, RZ: T.RZ, ROOT: T.ROOT, sink: null, snapshot: () => [...T.nodes.values()].filter((n) => n.heights).map(exportNode) };
+  const terrain = { ...S, query: tq, evict(n) { if (tq.sink) tq.sink(dropNode(n)); n.heights = null; n.wbits = null; }, load(n, h) { n.heights = h.heights; n.wbits = h.wbits; n.hBase = h.hBase; n.hScale = h.hScale; if (tq.sink) tq.sink(exportNode(n)); } };
+  // airports: colliders as addAirport makes them (terrain-relative buildings, jet bridges, towers) + parked aircraft
+  const coll = new Colliders();
+  const meta = { origin: [500, -300], buildings: [], jetbridges: [], structures: [] };
+  for (let k = 0; k < 40; k++) { const x = r() * 3000, z = r() * 3000; meta.buildings.push({ poly: [[x, z], [x + 40, z], [x + 40, z + 25], [x, z + 30]], anchor: [x, z], h: 10 + r() * 30, name: `bina ${k}` }); }
+  for (let k = 0; k < 10; k++) { const x = r() * 3000, z = r() * 3000; meta.jetbridges.push({ c: [[x, z], [x + 20, z + 5], [x + 30, z + 20]] }); }
+  for (let k = 0; k < 5; k++) meta.structures.push({ collide: [r() * 3000, r() * 3000, 6, 40], name: 'kule' });
+  coll.addAirport(meta, { terrain });
+  const parked = [];
+  for (let k = 0; k < 30; k++) parked.push(coll.addBox(500 + r() * 3000, -300 + r() * 3000, r() * 6, 20, 15, 1 + r() * 2, 8, 'park halindeki uçak'));
+  const airports = { heightAt: (x, z) => coll.heightAt(x, z), hitTest: (x, y, z, rr) => coll.hitTest(x, y, z, rr), query: coll.query, parked };
+  // city: 1 km raster tiles, LRU by touch, loads on a miss (here: synchronously, from a generated set)
+  const tiles = new Map(), avail = new Map(), loads = [];
+  const makeTile = (i, j) => {
+    const w = 250, n = 60, raster = new Uint16Array(w * w), solids = new Float32Array(n * 3);
+    for (let s = 0; s < n; s++) { solids[s * 3] = i * 1000 + r() * 1000; solids[s * 3 + 1] = j * 1000 + r() * 1000; solids[s * 3 + 2] = 5 + r() * 80; }
+    for (let c = 0; c < raster.length; c += 1 + Math.floor(r() * 9)) raster[c] = 1 + Math.floor(r() * n);
+    return { solids, raster, n, w, x0: i * 1000, z0: j * 1000, ground: new Float32Array(n).fill(NaN), used: 0 };
+  };
+  for (let i = -6; i < 6; i++) for (let j = -6; j < 6; j++) if (r() < 0.6) avail.set(tileKey(i, j), [i, j]);
+  const cq = {
+    kind: 'raster', size: 1000, cell: 4, sink: null, keys: () => [...avail.keys()],
+    snapshot: () => [...tiles].map(([k, t]) => exportTile(k, t)),
+    touch(k) { const t = tiles.get(k); if (t) t.used++; },
+    load(i, j) { const k = tileKey(i, j); if (!avail.has(k) || tiles.has(k)) return; loads.push(k); tiles.set(k, makeTile(i, j)); if (cq.sink) cq.sink(exportTile(k, tiles.get(k))); },
+    evict(k) { tiles.delete(k); if (cq.sink) cq.sink({ t: 'ct', k, drop: true }); },
+  };
+  for (const [k, [i, j]] of avail) if (r() < 0.5) tiles.set(k, makeTile(i, j));
+  const raster = createObstacleRaster(tiles, { size: 1000, cell: 4, getH: (x, z) => terrain.getHeight(x, z), touch: (t) => { t.used++; }, miss: () => {} });
+  const city = { heightAt: raster.heightAt, hitTest: raster.hitTest, query: cq };
+  // landmarks: towers, decks and masts; rebuilt on demand
+  let lc = null;
+  const lq = { kind: 'prims', sink: null, snapshot: () => [exportPrims(lc)] };
+  const buildLandmarks = () => {
+    lc = createCollision((x, z) => terrain.getHeight(x, z));
+    for (let k = 0; k < 25; k++) { const x = -6000 + r() * 12000, z = -6000 + r() * 12000; lc.addBox(x, 40 + r() * 60, z, 10 + r() * 30, 5 + r() * 40, 8 + r() * 30, r() * 6, `yapı ${k}`); }
+    for (let k = 0; k < 10; k++) { const x = -6000 + r() * 12000, z = -6000 + r() * 12000; lc.addCapsule(x, 5 + r() * 100, z, x + r() * 300, 5 + r() * 100, z + r() * 300, 1 + r() * 4, `kablo ${k}`); }
+    for (let k = 0; k < 10; k++) { const x = -6000 + r() * 12000, z = -6000 + r() * 12000, g = terrain.getHeight(x, z); lc.addBox(x, g + 60, z, 80, 3, 15, r() * 6, `köprü ${k}`); }   // floating decks
+    if (lq.sink) lq.sink({ t: 'lm', lazy: () => exportPrims(lc) });
+  };
+  buildLandmarks();
+  const landmarks = { heightAt: (x, z) => lc.heightAt(x, z), spanAt: (x, z, o) => lc.spanAt(x, z, o), hitTest: (x, y, z, rr) => lc.hitTest(x, y, z, rr), query: lq, rebuild: buildLandmarks };
+  const empty = { heightAt: () => -Infinity, spanAt: (x, z, out = {}) => Object.assign(out, { bottom: -Infinity, top: -Infinity }), hitTest: () => null, query: { kind: 'empty', snapshot: () => [] } };
+  const runways = JSON.parse((await import('node:fs')).readFileSync(new URL('../data/sf/runways.json', import.meta.url), 'utf8'));
+  const layers = [airports, city, landmarks, empty];
+  const hot = () => [...lc.prims.map((p) => (p.t === 0 ? [p.cx, p.cz] : [p.ax, p.az])), ...runways.airports.flatMap((ap) => ap.runways.map((rw) => [(rw.ends[0].x + rw.ends[1].x) / 2, (rw.ends[0].z + rw.ends[1].z) / 2]))];
+  return { terrain, layers, runways, tiles, loads, T, hot, ...composeQueries(terrain, layers, runways) };
+}
+/** Every query at n points, page vs mirror: number of differences (first one in `first`). */
+function compareWorlds(a, b, seed, n = 6000) {
+  const r = rng(seed);
+  let diff = 0, first = '';
+  const hits = { obst: 0, span: 0, hit: 0, water: 0, rw: 0 };
+  const same = (x, y) => (Object.is(x, y) || (typeof x === 'object' && x && y && x.bottom === y.bottom && x.top === y.top) || (x && y && x.id !== undefined && x.id === y.id));
+  for (let k = 0; k < n; k++) {
+    // a third of the points next to the landmarks and runways (else most answers would be empty on both sides)
+    const h = k % 3 === 0 && a.hot ? a.hot()[Math.floor(r() * a.hot().length)] : null;
+    const x = h ? h[0] + (r() - 0.5) * 120 : -8000 + r() * 16000, z = h ? h[1] + (r() - 0.5) * 120 : -8000 + r() * 16000;
+    const y = h ? a.getGroundHeight(x, z) + r() * 120 : r() * 150, rad = r() * 20;
+    const q = [
+      ['getGroundHeight', a.getGroundHeight(x, z), b.getGroundHeight(x, z)], ['isWater', a.isWater(x, z), b.isWater(x, z)],
+      ['isOnRunway', a.isOnRunway(x, z), b.isOnRunway(x, z)], ['getObstacleHeight', a.getObstacleHeight(x, z), b.getObstacleHeight(x, z)],
+      ['getObstacleSpan', { ...a.getObstacleSpan(x, z) }, { ...b.getObstacleSpan(x, z) }], ['hitTest', a.hitTest(x, y, z, rad), b.hitTest(x, y, z, rad)],
+    ];
+    if (q[3][1] > -Infinity) hits.obst++;
+    if (q[4][1].bottom > -Infinity) hits.span++;
+    if (q[5][1]) hits.hit++;
+    if (q[1][1]) hits.water++;
+    if (q[2][1]) hits.rw++;
+    for (const [name, va, vb] of q) if (!same(va, vb)) { diff++; if (!first) first = `${name}(${x.toFixed(1)}, ${z.toFixed(1)}): ${JSON.stringify(va)} vs ${JSON.stringify(vb)}`; }
+  }
+  const few = Object.entries(hits).filter(([, v]) => v < 20).map(([k]) => k);   // (each answer kind seen often enough)
+  if (few.length && !first) { diff++; first = `too few non-empty answers: ${few.join(', ')} ${JSON.stringify(hits)}`; }
+  return { diff, first, hits };
+}
+{
+  const { createWorldFeed, createWorldMirror } = await import('../src/sim/world-query.js');
+  const page = await makePageWorld(21);
+  const feed = createWorldFeed(page), mirror = createWorldMirror();
+  const ship = () => { const { msgs, transfer } = feed.flush(); const copy = structuredClone(msgs, { transfer }); mirror.apply(copy); mirror.report(); return msgs.length; };
+  const n0 = ship();
+  const c0 = compareWorlds(page, mirror.world, 1);
+  check('world mirror: after the first flush every query answers as the page\'s world (6,000 points × 6 queries)', feed && c0.diff === 0, c0.first || `${n0} messages, non-empty answers ${JSON.stringify(c0.hits)}`);
+  // changes: terrain tiles out / in (one evicted and reloaded between flushes), city tiles in / out, parked aircraft
+  // off, a landmark rebuild
+  const withH = [...page.T.nodes.values()].filter((nd) => nd.L >= 2 && nd.heights && !(nd.children || []).some((c) => c.heights));
+  const saved = withH.slice(0, 12).map((nd) => ({ nd, h: { heights: nd.heights.slice(), wbits: nd.wbits.slice(), hBase: nd.hBase, hScale: nd.hScale } }));
+  for (const { nd } of saved) page.terrain.evict(nd);
+  page.terrain.load(saved[0].nd, saved[0].h);   // (out and in again before the flush: coalesced)
+  const cityQ = page.layers[1].query;
+  for (const k of [...page.tiles.keys()].slice(0, 5)) cityQ.evict(k);
+  cityQ.load(3, 3); cityQ.load(-2, 4); cityQ.load(0, 0);
+  const { setColliderOff } = await import('../src/world-sf/colliders.js');
+  for (const it of page.layers[0].parked.slice(0, 10)) setColliderOff(it, true);
+  setColliderOff(page.layers[0].parked[0], false);
+  page.layers[2].rebuild();
+  const owner = page.layers[0].parked[0].owner;   // colliders added after the snapshot (an airport finishing its props)
+  for (let k = 0; k < 8; k++) owner.addBox(600 + k * 300, 200, k, 20, 15, 1, 8, 'park halindeki uçak');
+  owner.addAirport({ origin: [-4000, -4000], buildings: [{ poly: [[0, 0], [60, 0], [60, 60], [0, 60]], anchor: [0, 0], h: 45, name: 'hangar' }], jetbridges: [], structures: [] }, { terrain: page.terrain });
+  const n1 = ship();
+  const c1 = compareWorlds(page, mirror.world, 2);
+  check('world mirror: terrain tiles out / in (coalesced), city tiles in / out, parked aircraft switched off / on, landmark rebuild, colliders added after the snapshot', c1.diff === 0, c1.first || `${n1} messages`);
+  // query-driven streaming: the mirror's misses load on the page, its hits are reported for the LRU
+  const before = page.loads.length;
+  for (let k = 0; k < 2000; k++) mirror.world.getObstacleHeight(-6000 + k * 6, -5900 + k * 5.9);
+  const rep = mirror.report();
+  feed.onReport(rep);
+  ship();
+  // (a solid's ground is memoized in a Float32Array at its first query, and that first answer is the unrounded value:
+  // page and mirror memoize at their own first query, so both are warmed first; same rule as in-thread)
+  compareWorlds(page, mirror.world, 3);
+  const c2 = compareWorlds(page, mirror.world, 3);
+  check('world mirror: obstacle misses in the worker load the tile on the page (then mirrored), hits are reported for the LRU', rep && rep.missed.length > 0 && rep.touched.length > 0 && page.loads.length > before && c2.diff === 0, c2.first || `${rep && rep.missed.length} missed, ${rep && rep.touched.length} touched, ${page.loads.length - before} loaded`);
+  const flat = { terrain: { query: { kind: 'const', height: 4, water: false }, getHeight: () => 4, isWater: () => false }, layers: [], runways: page.runways };
+  const m2 = createWorldMirror(); m2.apply(createWorldFeed(flat).flush().msgs);
+  check('world mirror: the flat placeholder terrain; a world part without a query hook → no feed (in-thread fallback)', m2.world.getGroundHeight(1, 2) === 4 && !m2.world.isWater(0, 0) && createWorldFeed({ terrain: { getHeight() {} }, layers: [] }) === null);
+  // a city tile in and out between two flushes: only the drop goes; an item without a desc keeps the indices; after
+  // stop() the hooks are inert
+  const [k0] = [...page.tiles.keys()];
+  cityQ.evict(k0); const ij = k0.split('_').map(Number); cityQ.load(ij[0], ij[1]); cityQ.evict(k0);
+  const f3 = feed.flush();
+  const ctMsgs = f3.msgs.filter((m) => m.t === 'ct' && m.k === k0);
+  mirror.apply(structuredClone(f3.msgs, { transfer: f3.transfer }));
+  const { applyItem, Colliders } = await import('../src/world-sf/colliders.js');
+  const cc = new Colliders(); applyItem(cc, { t: 'co', desc: null, anchor: null, off: false }, null); applyItem(cc, { t: 'co', desc: ['addCircle', 0, 0, 5, 0, 10, 'kule'], anchor: null, off: false }, null);
+  feed.stop();
+  owner.addBox(0, 0, 0, 10, 10, 0, 5, 'x'); page.layers[2].rebuild(); cityQ.load(5, 5);
+  check('world feed: tile in → out between flushes coalesces to the drop; an item without a desc keeps the indices; inert after stop()',
+    ctMsgs.length === 1 && ctMsgs[0].drop && !mirror.world.layers && cc.items.length === 2 && cc.items[1].index === 1 && cc.heightAt(0, 0) === 10 && feed.pending === 0);
+}
+// the page's real hooks (terrain.js / city_obstacles.js / landmarks.js / airports_props.js run only in a browser): their
+// call sites are where the mirror needs them
+{
+  const fs = await import('node:fs');
+  const src = (f) => fs.readFileSync(new URL(`../src/world-sf/${f}`, import.meta.url), 'utf8');
+  const terrain = src('terrain.js'), city = src('city_obstacles.js'), lm = src('landmarks.js'), props = src('airports_props.js');
+  const decode = terrain.slice(terrain.indexOf('function decodeHeights'), terrain.indexOf('async function loadPinPack'));
+  const pin = terrain.slice(terrain.indexOf('async function loadPinPack'), terrain.indexOf('async function loadPinPack') + 2500);
+  const unload = terrain.slice(terrain.indexOf('function unloadNode'), terrain.indexOf('function unloadNode') + 1200);
+  const ok = /querySink\(exportNode\(n\)\)/.test(decode) && /n\.pinned = true;\s*\n\s*if \(querySink\) querySink\(exportNode\(n\)\)/.test(pin)
+    && unload.indexOf('querySink(dropNode(n))') >= 0 && unload.indexOf('querySink(dropNode(n))') < unload.indexOf('releaseArrayBuffer(n.heights.buffer)')
+    && /tiles\.set\(k, [^\n]*\n\s*if \(query\.sink\) query\.sink\(exportTile/.test(city) && /tiles\.delete\(oldK\);\s*\n\s*if \(query\.sink\)/.test(city)
+    && /if \(query\.sink\) query\.sink\(\{ t: 'lm'/.test(lm) && /setColliderOff\(c, !keep\)/.test(props) && !/c\.off = !keep/.test(props);
+  check('world feed hooks in place: terrain decode / pin pack / unload (before the release), city tile in / evict, landmark rebuild, props off', ok);
+}
+
 let failed = 0;
 console.log('\n=== sim worker ' + '='.repeat(80));
 for (const r of rows) { if (!r.ok) failed++; console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name.padEnd(112)} ${r.detail}`); }

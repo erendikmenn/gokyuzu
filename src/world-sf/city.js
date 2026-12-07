@@ -514,5 +514,6 @@ export async function createCity(ctx, options = {}) {
     // buildings only: trees are not obstacles for physics/GPWS (a helicopter must not land on treetops)
     heightAt(x, z) { return obstacles.heightAt(x, z); },
     hitTest(x, y, z, r) { return obstacles.hitTest(x, y, z, r); },
+    query: obstacles.query,   // (sim worker's world mirror)
   };
 }

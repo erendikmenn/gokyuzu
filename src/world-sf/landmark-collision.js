@@ -16,6 +16,7 @@ export function createCollision(groundAt = () => 0) {
   const ground = (x, z) => { const g = groundAt(x, z); return Number.isFinite(g) ? g : 0; };
   function insert(p, minX, minZ, maxX, maxZ) {
     p.stamp = 0;
+    p.bb = [minX, minZ, maxX, maxZ];   // (the sim worker's mirror inserts the same primitive into the same cells)
     prims.push(p);
     for (let ix = Math.floor(minX / CELL); ix <= Math.floor(maxX / CELL); ix++) {
       for (let iz = Math.floor(minZ / CELL); iz <= Math.floor(maxZ / CELL); iz++) {
@@ -63,6 +64,8 @@ export function createCollision(groundAt = () => 0) {
   const tmp = { top: 0, bot: 0 };
   return {
     prims,
+    /** A primitive exported by exportPrims (its extents were resolved against the page's terrain at build time). */
+    insertRaw(p) { insert(p, p.bb[0], p.bb[1], p.bb[2], p.bb[3]); },
     addBox(cx, cy, cz, hx, hy, hz, yaw, name) {
       const c = Math.cos(yaw), s = Math.sin(yaw);
       const ex = Math.abs(hx * c) + Math.abs(hz * s), ez = Math.abs(hx * s) + Math.abs(hz * c);
@@ -139,4 +142,9 @@ export function createCollision(groundAt = () => 0) {
       return null;
     },
   };
+}
+
+/** The grid's primitives as a message (copies, without the hit-test stamps): the sim worker's mirror inserts them. */
+export function exportPrims(collision) {
+  return { t: 'lm', prims: collision.prims.map((p) => { const { stamp, ...q } = p; return q; }) };
 }

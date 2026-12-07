@@ -40,3 +40,14 @@ export function createObstacleRaster(tiles, { size, cell, getH, touch = null, mi
 
   return { heightAt: cellTop, hitTest };
 }
+
+// ---- the sim worker's world mirror (src/sim/world-query.js) --------------------------------------------------------
+/** A resident tile as a message (copies; the mirror resolves its own ground under each solid). */
+export function exportTile(k, t) {
+  return { t: 'ct', k, solids: t.solids.slice(), raster: t.raster.slice(), n: t.n, w: t.w, x0: t.x0, z0: t.z0 };
+}
+/** Tiles rebuilt from exportTile messages; drop: { k, drop: true }. */
+export function applyTile(tiles, m) {
+  if (m.drop) { tiles.delete(m.k); return; }
+  tiles.set(m.k, { k: m.k, solids: m.solids, raster: m.raster, n: m.n, w: m.w, x0: m.x0, z0: m.z0, ground: new Float32Array(m.n).fill(NaN) });
+}

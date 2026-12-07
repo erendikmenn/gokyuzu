@@ -4,12 +4,19 @@
 // Buildings (extruded footprints), jet bridges (capsules), towers (cylinders) and parked aircraft (oriented boxes)
 // in a uniform 64 m grid. heightAt returns the tallest top covering (x, z); hitTest checks a sphere.
 export class Colliders {
-  constructor() { this.cell = 64; this.grid = new Map(); this.items = []; }
+  constructor() {
+    this.cell = 64; this.grid = new Map(); this.items = [];
+    // the sim worker's world mirror (src/sim/world-query.js) replays the same add* calls in the same order
+    this.query = { kind: 'colliders', sink: null, snapshot: () => this.items.map(exportItem) };
+  }
   _key(i, j) { return i * 100003 + j; }
   add(item) {
     // item: { minX, maxX, minZ, maxZ, base, top, name, test(x,z,r) -> bool (2D inside/within r), ground?() }
     // with item.ground set, base/top are relative to the (current) terrain height at the item's anchor
+    item.index = this.items.length;
+    item.owner = this;
     this.items.push(item);
+    if (this.query.sink) this.query.sink({ t: 'co', lazy: () => exportItem(item) });   // (lazy: addAirport sets the anchor next)
     const c = this.cell;
     for (let i = Math.floor(item.minX / c); i <= Math.floor(item.maxX / c); i++) {
       for (let j = Math.floor(item.minZ / c); j <= Math.floor(item.maxZ / c); j++) {
@@ -26,16 +33,16 @@ export class Colliders {
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const [x, z] of pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
     const flat = new Float64Array(pts.flat());
-    this.add({ minX, maxX, minZ, maxZ, base, top, name, test: (x, z, r) => polyDist(flat, x, z) <= r });
+    this.add({ minX, maxX, minZ, maxZ, base, top, name, test: (x, z, r) => polyDist(flat, x, z) <= r, desc: ['addPolygon', pts, base, top, name] });
   }
   addCapsule(ax, az, bx, bz, rad, base, top, name) {
     this.add({
       minX: Math.min(ax, bx) - rad, maxX: Math.max(ax, bx) + rad, minZ: Math.min(az, bz) - rad, maxZ: Math.max(az, bz) + rad, base, top, name,
-      test: (x, z, r) => segDist(ax, az, bx, bz, x, z) <= rad + r,
+      test: (x, z, r) => segDist(ax, az, bx, bz, x, z) <= rad + r, desc: ['addCapsule', ax, az, bx, bz, rad, base, top, name],
     });
   }
   addCircle(cx, cz, rad, base, top, name) {
-    this.add({ minX: cx - rad, maxX: cx + rad, minZ: cz - rad, maxZ: cz + rad, base, top, name, test: (x, z, r) => Math.hypot(x - cx, z - cz) <= rad + r });
+    this.add({ minX: cx - rad, maxX: cx + rad, minZ: cz - rad, maxZ: cz + rad, base, top, name, test: (x, z, r) => Math.hypot(x - cx, z - cz) <= rad + r, desc: ['addCircle', cx, cz, rad, base, top, name] });
   }
   addBox(cx, cz, hdg, halfLen, halfWid, base, top, name) {
     const s = Math.sin(hdg), c = Math.cos(hdg);
@@ -48,12 +55,13 @@ export class Colliders {
         const ex = Math.max(Math.abs(along) - halfLen, 0), ey = Math.max(Math.abs(across) - halfWid, 0);
         return Math.hypot(ex, ey) <= r;
       },
+      desc: ['addBox', cx, cz, hdg, halfLen, halfWid, base, top, name],
     });
   }
   addAirport(meta, ctx) {
     const [ox, oz] = meta.origin;
     const T = ctx.terrain;
-    const rel = (item, ax, az) => { item.ground = () => T.getHeight(ax, az); return item; };
+    const rel = (item, ax, az) => { item.ground = () => T.getHeight(ax, az); item.anchor = [ax, az]; return item; };
     for (const b of meta.buildings || []) {
       const pts = b.poly.map(([x, z]) => [x + ox, z + oz]);
       this.addPolygon(pts, b.minh || 0, b.h, b.name);
@@ -124,4 +132,23 @@ function polyDist(f, x, z) {
     d = Math.min(d, segDist(xi, zi, xj, zj, x, z));
   }
   return inside ? 0 : d;
+}
+
+// ---- the sim worker's world mirror (src/sim/world-query.js) --------------------------------------------------------
+/** An item as a message: the add* call that made it, its terrain anchor (ground() at query time) and its off flag. */
+export function exportItem(it) { return { t: 'co', desc: it.desc || null, anchor: it.anchor || null, off: !!it.off }; }
+/** Replay an exported item on a mirror's Colliders (same order → same index, same hit order); terrain: the mirror's. */
+export function applyItem(colliders, m, terrain) {
+  if (m.t === 'coOff') { const it = colliders.items[m.i]; if (it) it.off = m.off; return; }
+  if (!m.desc) { colliders.items.push({ off: true, index: colliders.items.length });  return; }   // (unknown kind: keeps the indices)
+  colliders[m.desc[0]](...m.desc.slice(1));
+  const it = colliders.items[colliders.items.length - 1];
+  if (m.anchor) { const [ax, az] = m.anchor; it.ground = () => terrain.getHeight(ax, az); it.anchor = m.anchor; }
+  it.off = m.off;
+}
+/** A parked aircraft hidden / shown by the quality settings (airports_props.js): stops / resumes colliding. */
+export function setColliderOff(it, off) {
+  const was = !!it.off;
+  it.off = off;
+  if (was !== !!off && it.owner && it.owner.query.sink) it.owner.query.sink({ t: 'coOff', i: it.index, off: !!off });
 }

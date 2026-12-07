@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createTraffic } from './landmarks_traffic.js';
 import { isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
-import { createCollision } from './landmark-collision.js';
+import { createCollision, exportPrims } from './landmark-collision.js';
 
 const BASE = 'assets/sf/landmarks/';
 const _v = new THREE.Vector3();
@@ -478,7 +478,7 @@ export async function createLandmarks(ctx) {
   const base = ctx.map ? `${ctx.map.assets}landmarks/` : BASE;   // the active map's (src/maps/index.js)
   const root = new THREE.Group();
   root.name = 'landmarks';
-  const empty = { object: root, update() {}, heightAt: () => -Infinity, spanAt: (x, z, out = {}) => Object.assign(out, { bottom: -Infinity, top: -Infinity }), hitTest: () => null, ready: Promise.resolve() };
+  const empty = { object: root, update() {}, heightAt: () => -Infinity, spanAt: (x, z, out = {}) => Object.assign(out, { bottom: -Infinity, top: -Infinity }), hitTest: () => null, query: { kind: 'empty', snapshot: () => [] }, ready: Promise.resolve() };
   let index;
   try {
     index = await ctx.loader.loadJSON(`${base}index.json`);
@@ -503,6 +503,7 @@ export async function createLandmarks(ctx) {
   const items = index.landmarks.map((def) => new Landmark(def, ctx, root, sink, qs));
   const groundAt = (x, z) => (ctx.terrain ? ctx.terrain.getHeight(x, z) : 0);
   let collision = createCollision(groundAt);
+  const query = { kind: 'prims', sink: null, snapshot: () => [exportPrims(collision)] };   // (sim worker's world mirror)
   const glow = createGlow(8192);
   root.add(glow.points);
 
@@ -541,6 +542,7 @@ export async function createLandmarks(ctx) {
         }
       }
     }
+    if (query.sink) query.sink({ t: 'lm', lazy: () => exportPrims(collision) });   // the sim worker's world mirror rebuilds too
   }
   buildWorldData();
   // the terrain may still be streaming: re-place terrain-based landmarks once it is ready
@@ -625,6 +627,7 @@ export async function createLandmarks(ctx) {
     // obstacles (see createCollision). Pass `out` to avoid allocating.
     spanAt: (x, z, out) => collision.spanAt(x, z, out),
     hitTest: (x, y, z, r) => collision.hitTest(x, y, z, r),
+    query,
     replace() { for (const it of items) it.place(); buildWorldData(); },
     /** Live quality change (CONTRACTS-SF.md §8): q.landmarkLodScale scales the LOD switch distances, q.shadows
      * (false = no landmark shadows; otherwise only the nearest LOD casts), traffic density 35 % / 70 % / 100 %. */

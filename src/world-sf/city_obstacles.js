@@ -3,7 +3,7 @@
 // and a solids table (anchor x, anchor z, top above the anchor ground). Heights are resolved against the live terrain
 // exactly like the rendered buildings are placed: top = terrain(anchor) + topRel.
 
-import { createObstacleRaster } from './obstacle-raster.js';
+import { createObstacleRaster, exportTile } from './obstacle-raster.js';
 import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer } from '../core/assets.js';
 
 const HEADER = 4 + 4 + 4 + 4 + 4 + 2 + 2;
@@ -40,11 +40,13 @@ export function createCityObstacles({ base, index, terrain, maxTiles = 160 }) {
         const raster = new Uint16Array(buf.slice(HEADER + n * 12, HEADER + n * 12 + w * h * 2));
         const ground = new Float32Array(n).fill(NaN);
         tiles.set(k, { solids, raster, n, w, x0: i * size, z0: j * size, ground, used: ++useClock });
+        if (query.sink) query.sink(exportTile(k, tiles.get(k)));   // sim worker's world mirror
         while (tiles.size > MAX) {
           let oldK = null, oldU = Infinity;
           for (const [kk, tt] of tiles) if (tt.used < oldU) { oldU = tt.used; oldK = kk; }
           const old = tiles.get(oldK);
           tiles.delete(oldK);
+          if (query.sink) query.sink({ t: 'ct', k: oldK, drop: true });
           for (const a of [old.solids, old.raster, old.ground]) releaseArrayBuffer(a.buffer);   // memory back now, not at a full GC
         }
         pending.delete(k);
@@ -59,6 +61,16 @@ export function createCityObstacles({ base, index, terrain, maxTiles = 160 }) {
     pending.set(k, p);
     return p;
   }
+
+  // the sim worker's world mirror (src/sim/world-query.js): resident tiles, then every tile in / out; the worker's
+  // queries come back as touch (LRU) and load (a miss), since here they drive the streaming
+  const query = {
+    kind: 'raster', size, cell, sink: null,
+    keys: () => [...available],   // (the tiles there are: the worker reports only misses the page can load)
+    snapshot: () => [...tiles].map(([k, t]) => exportTile(k, t)),
+    touch(k) { const t = tiles.get(k); if (t) t.used = ++useClock; },
+    load(i, j) { if (available.has(key(i, j))) load(i, j); },
+  };
 
   // queries: src/world-sf/obstacle-raster.js (shared with the sim worker's world mirror); a miss loads the tile
   const raster = createObstacleRaster(tiles, {
@@ -78,6 +90,7 @@ export function createCityObstacles({ base, index, terrain, maxTiles = 160 }) {
     },
     heightAt: raster.heightAt,
     hitTest: raster.hitTest,
+    query,
     get loadedCount() { return tiles.size; },
   };
 }

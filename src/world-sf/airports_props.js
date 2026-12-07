@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isNetworkError } from '../core/assets.js';
 import { airportFiles } from './airports_ground.js';
+import { setColliderOff } from './colliders.js';
 
 const ROOT = new URL('../../', import.meta.url).href;
 const NEAR_DIST = 900;
@@ -497,7 +498,7 @@ export function setPropsDensity(p, acFrac, vehFrac, lodScale = 1) {
     const keep = ALWAYS.has(it.type) || it.rank < (it.ac ? acFrac : vehFrac);
     it.hidden = !keep;
     for (const iid of it.ids) p.batch.setVisibleAt(iid, keep && !it.near);
-    if (it.coll) for (const c of it.coll) c.off = !keep;
+    if (it.coll) for (const c of it.coll) setColliderOff(c, !keep);   // (also tells the sim worker's world mirror)
   }
   for (const e of p.nearSets) for (const it of e.list) it.near = undefined;
   p.timer = 0;
