@@ -107,7 +107,40 @@ Taslak Fable'a danışıldı; P1–P19 önerileri işlendi. Hiçbir adım ücret
 
 **7. Yayın öncesi ölçüm** (aşağıdaki plan) ve bayrak arkasında deneme.
 
-### G2 bölgeleri ve karo sayısı (tahmin; aşama 1 kesinleştirir)
+### Kuru sayım sonucu (aşama 1, 2026-12-07)
+
+Betik: `tools/mapexp/v2_count.py`; çıktısı `.cache/v2/count/tiles.json` ve `regions.png` (git dışında).
+
+**Yöntem**
+
+- Karolar: terrain quadtree'nin L8 karoları (512 m). İstanbul kökü −124 / −144 × 512 olduğu için ızgara Galata orijininden 512'nin katlarına hizalı.
+- Kara/su: oyunun kendi `water_depth.png` dokusu (32 m). Kıyı şeritleri yalnız denize bağlı ana su kütlesinden ölçülür; baraj gölleri sayılmaz.
+- Bina sayısı: OpenStreetMap (Overpass), bölge başına tek sorgu, önbellekli.
+- Bir karo G2 olur, eğer:
+  - bölge karonun en az %20'sini kaplıyorsa,
+  - kara oranı en az %15 ise,
+  - karoda en az 40 bina varsa.
+  - Aksi halde G0 kalır.
+
+| Bölge | Kara km² (bölge içi) | G2 karo | Seyrek (G0 kalır) | Çağrı, adım 768 (×1,78×1,4) | Çağrı, adım 896 (×1,31×1,4) |
+|---|---|---|---|---|---|
+| Tarihi Yarımada + Galata/Beyoğlu + Haliç + Üsküdar/Kadıköy kıyısı | 44,1 | 165 | 32 | 411 | 303 |
+| Boğaz iki kıyı, 1 km | 53,7 | 136 | 121 | 339 | 249 |
+| Marmara kıyısı Zeytinburnu–Yeşilköy | 10,0 | 34 | 20 | 85 | 62 |
+| LTFM güney (34/35/36) + 09/27 | 29,1 | 10 | 127 | 25 | 18 |
+| LTFJ 06/24 | 20,4 | 39 | 61 | 97 | 72 |
+| LTBA 23 | 6,1 | 20 | 6 | 50 | 37 |
+| **Toplam** | | **404** | 367 | **1.007** | **741** |
+
+**Sonuçlar**
+
+- Tahminden (~665 karo, ~1.655 çağrı) belirgin biçimde az.
+- LTFM yaklaşmaları büyük ölçüde orman ve köy üstünde (127 seyrek karo); orada G2 neredeyse gereksiz.
+- Boğaz şeridinin yarısı yeşil yamaç.
+- Codex seri, karo başına ~104 s ile: 1.007 çağrı ≈ 29 saat, 741 çağrı ≈ 21 saat saf üretim. Takvim süresi kotaya bağlı.
+- Adım seçimi (768 ya da 896) pilotta karar verilecek.
+
+### G2 bölgeleri ve karo sayısı (ilk tahmin, kuru sayım öncesi)
 
 - Çağrı = L8 karo × 1,78 (768 adım bindirme) × 1,4. Şeritlerde kenar payı ~%15 ve yeniden üretim payı %20–25 (P17).
 - Adım 896 seçilirse çarpan ×1,31'e iner.
