@@ -44,10 +44,10 @@ MOSQUES = {
     # Nusretiye / Kılıç Ali Paşa — the hall sits at the qibla end behind the entrance pavilions / porticoes (half the
     # published hall depth in from the qibla wall); Mihrimah Üsküdar — between its two OSM minaret nodes, hall behind them
     'mihrimah_edirnekapi': ('Mihrimah Sultan Camii (Edirnekapı)', 'ma_mihrimah_edirnekapi', 'r7318379', 7.0, (0.0, -14.3)),
-    'ortakoy_camii': ('Ortaköy (Büyük Mecidiye) Camii', 'ma_ortakoy', 'w498861735', 0.0, (0.0, 11.7)),
-    'dolmabahce_camii': ('Dolmabahçe (Bezm-i Âlem Valide Sultan) Camii', 'ma_dolmabahce_camii', 'w498861874', 0.0, (0.0, 8.3)),
-    'nusretiye': ('Nusretiye Camii', 'ma_nusretiye', 'w498861882', 0.0, (0.0, 4.5)),
-    'kilic_ali_pasa': ('Kılıç Ali Paşa Camii', 'ma_kilic_ali_pasa', 'w165574748', 0.0, (0.0, 4.5)),
+    'ortakoy_camii': ('Ortaköy (Büyük Mecidiye) Camii', 'ma_ortakoy', 'w498861735', 0.0, (0.0, 9.7)),
+    'dolmabahce_camii': ('Dolmabahçe (Bezm-i Âlem Valide Sultan) Camii', 'ma_dolmabahce_camii', 'w498861874', 0.0, (0.0, 7.75)),
+    'nusretiye': ('Nusretiye Camii', 'ma_nusretiye', 'w498861882', 0.0, (-5.0, 0.6)),
+    'kilic_ali_pasa': ('Kılıç Ali Paşa Camii', 'ma_kilic_ali_pasa', 'w165574748', 0.0, (1.5, 4.5)),
     'mihrimah_uskudar': ('Mihrimah Sultan Camii (Üsküdar)', 'ma_mihrimah_uskudar', 'w333931123', 0.0, (-0.9, 11.5)),
     'yeni_valide': ('Yeni Valide Camii', 'ma_yeni_valide', 'r7321116', 6.0, (0.0, 0.0)),
 }
