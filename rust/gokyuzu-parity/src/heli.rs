@@ -124,6 +124,13 @@ pub fn run(rec: &Json, path: &Path, verbose: bool) -> Report {
                 lever_out = Some((jnum(op.get("o")), inp.throttle));
                 rep.frames += 1;
             }
+            "weather" => {
+                let c = op.get("cfg");
+                hm.set_weather(if c.is_null() { None } else {
+                    Some(gokyuzu_fdm::weather::WeatherCfg::normalized(c.f_or("windFromDeg", 0.0), c.f_or("windKt", 0.0), c.f_or("gustKt", 0.0),
+                        c.f_or("turbulence", 0.0), c.f_or("oatDevC", 0.0), c.f_or("seed", 0.0)))
+                });
+            }
             "cmd" => { hm.command(action(op.s("a").unwrap())); }
             "inject" => {
                 let k = kind(op.s("kind").unwrap()).expect("kind");

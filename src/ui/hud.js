@@ -248,6 +248,7 @@ const DASH_NEG = [7, 6];
 const HDG_LAB = Array.from({ length: 36 }, (_, i) => String(i).padStart(2, '0'));   // heading tape labels per 10°
 const _q = new THREE.Quaternion(), _qc = new THREE.Quaternion();
 const _v = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _d = new THREE.Vector3();
+const _wnd = { x: 0, y: 0, z: 0 }, _vAir = new THREE.Vector3();   // (weather: wind, air-relative velocity)
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 
 function attitude(f, out) {
@@ -260,8 +261,10 @@ function attitude(f, out) {
   out.roll = Math.atan2(-_r.y, _u.y) / DEG;
   const hz = Math.hypot(_f.x, _f.z);
   out.hdg = Number.isFinite(f.heading) ? wrap360(f.heading) : (hz > 1e-3 ? wrap360(Math.atan2(_f.x, -_f.z) / DEG) : 0);
-  // angle of attack / sideslip from the body-frame velocity (robust to unit conventions of f.aoa)
-  const v = f.velocity;
+  // angle of attack / sideslip from the body-frame velocity through the air (robust to unit conventions of f.aoa);
+  // weather (src/flight/weather.js): less the wind the model reports
+  let v = f.velocity;
+  if (v && typeof f.windAt === 'function') { f.windAt(_wnd); if (_wnd.x || _wnd.y || _wnd.z) v = _vAir.copy(v).sub(_wnd); }
   if (v && v.lengthSq() > 25) {
     _q.copy(q).invert();
     _v.copy(v).applyQuaternion(_q);

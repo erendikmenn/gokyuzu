@@ -900,6 +900,20 @@ pub unsafe extern "C" fn gk_he_reset(h: *mut HeHandle, x: f64, z: f64, heading: 
     hd.publish();
 }
 
+/// model.setWeather(n) (helicopter.js): on = 0 → off; else the normalizeWeather() settings.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_set_weather(h: *mut HeHandle, on: i32, wind_from_deg: f64, wind_kt: f64, gust_kt: f64, turbulence: f64,
+    oat_dev_c: f64, seed: f64) {
+    let hd = he(h);
+    hd.model.events.clear();
+    hd.model.set_weather(if on != 0 {
+        Some(gokyuzu_fdm::weather::WeatherCfg::normalized(wind_from_deg, wind_kt, gust_kt, turbulence, oat_dev_c, seed))
+    } else { None });
+    hd.publish();
+}
+
 /// One frame (120 Hz sub-steps inside). The lever the model writes back (`input.throttle`) is published in LEVER_OUT
 /// and returned.
 /// # Safety

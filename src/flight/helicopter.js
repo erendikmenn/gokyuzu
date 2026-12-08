@@ -185,7 +185,7 @@ export class HelicopterModel {
     this._o = { fx: 0, fy: 0, fz: 0, mx: 0, my: 0, mz: 0, T: 0, CT: 0, mu: 0, lam: 0, Vn: 0, u: 0, vh: 0, Pmr: 0, Qmr: 0,
       Ttr: 0, Ptr: 0, sev: 0, coning: 0, tgtLon: 0, tgtLat: 0, viss: 0, tauI: 0.1, vissT: 0, tauIT: 0.05, tauF: 0.07,
       Kb: 0, skew: 0, dTdcol: 0, dTtrdped: 0, wake: 0, thT: 0, stall: 0, nx: 0, ny: 1, nz: 0, vrs: 0 };
-    this._sens = { theta: 0, phi: 0, psi: 0, p: 0, q: 0, r: 0, V: 0, Vg: 0, u: 0, gsF: 0, gsR: 0, vz: 0, alt: 0, agl: 0, x: 0, z: 0, beta: 0,
+    this._sens = { theta: 0, phi: 0, psi: 0, p: 0, q: 0, r: 0, V: 0, Vg: 0, uAirF: 0, u: 0, gsF: 0, gsR: 0, vz: 0, alt: 0, agl: 0, x: 0, z: 0, beta: 0,
       wow: 1, Bq: 1, Bp: 5, Br: 1, Acol: 15, torque: 0, nr: 1, collective: 0, onGround: true };
     this._pilot = { pitch: 0, roll: 0, yaw: 0, leverDelta: 0 };
     this._ctl = { cLon: 0, cLat: 0, cPed: 0, collective: NaN };
@@ -850,7 +850,9 @@ export class HelicopterModel {
       const sa = Math.max(0, speed + hw);
       let t = this.trim({ speed: sa, altitude: alt, zHub });
       if (!t.converged && !(t.speed >= 0)) t = this.trim({ speed: 0, altitude: alt, zHub });
-      const v0 = Math.max(0, (t.speed ?? sa) - hw);   // over the ground; clipped to the trimmable speed (retreating-blade stall)
+      // over the ground: the requested speed (a tail wind clamps the trim at 0 airspeed, the start stays a hover), clipped
+      // to the trimmable speed (retreating-blade stall)
+      const v0 = this._wx ? Math.max(0, Math.min(speed, (t.speed ?? sa) - hw)) : (t.speed ?? speed);
       _euler.set(t.pitch, -heading, -t.roll, 'YXZ');
       this._quat.setFromEuler(_euler);
       this._pos.set(x, alt, z);
@@ -1134,6 +1136,8 @@ export class HelicopterModel {
     const S = this._sens;
     S.theta = theta; S.phi = phi; S.psi = psi; S.p = p; S.q = q; S.r = r; S.V = V; S.gsF = gsF; S.gsR = gsR;
     S.Vg = this._wx ? vel.length() : V;   // speed over the ground (= V without wind)
+    // forward horizontal speed through the air (= gsF without wind)
+    S.uAirF = this._wx ? (vel.x - _wv.x) * sps - (vel.z - _wv.z) * cps : gsF;
     S.vz = vel.y; S.alt = pos.y; S.agl = agl; S.x = pos.x; S.z = pos.z;
     S.beta = V > 5 ? Math.asin(clamp(_vb.x / V, -1, 1)) : 0;
     S.u = Math.max(0, -_vb.z);

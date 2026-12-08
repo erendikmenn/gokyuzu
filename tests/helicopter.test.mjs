@@ -1185,6 +1185,18 @@ let curve = [];
     check('34d. Turbulence: same seed → bit-identical flight (also after a reset), another seed → a different one',
       a.every((v, i) => Object.is(v, b[i])) && a.some((v, i) => v !== c[i]), `seed 11 vs 12: Δx ${(a[0] - c[0]).toFixed(2)} m, Δroll ${(a[4] - c[4]).toFixed(2)}°`);
   }
+  // f) reset at speed 0 in a 12 kt tail wind: a hover over the point (the trim clamps at 0 airspeed), not a drift downwind
+  {
+    const f = make();
+    f.setWeather({ windFromDeg: 180, windKt: 12 });
+    f.reset({ x: 0, z: 0, heading: 0, altitude: GROUND + 30, speed: 0 }, flatWorld);
+    const gs0 = hspeed(f);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 20, 1 / 60, holdPilot({}));
+    const drift = Math.hypot(f.position.x, f.position.z);
+    check('34f. Reset at speed 0 in a 12 kt tail wind: starts at 0 ground speed, point held (< 15 m)',
+      gs0 < 0.01 && drift < 15 && !f.crashed, `start GS ${gs0.toFixed(2)} m/s, drift ${drift.toFixed(1)} m, heading ${unwrap(f.heading).toFixed(1)}°`);
+  }
   // e) ISA +20 °C at 1000 m: less engine power available, more hover power (density altitude)
   {
     const a = make(), b = make();

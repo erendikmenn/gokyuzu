@@ -89,7 +89,7 @@ pub struct HNav { pub valid: bool, pub hover: bool, pub speed: f64, pub alt: f64
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HSens {
     pub wow: f64, pub on_ground: bool, pub collective: f64, pub gs_f: f64, pub gs_r: f64, pub agl: f64, pub alt: f64,
-    pub psi: f64, pub theta: f64, pub phi: f64, pub v: f64, pub x: f64, pub z: f64, pub p: f64, pub q: f64, pub r: f64,
+    pub psi: f64, pub theta: f64, pub phi: f64, pub v: f64, pub vg: f64, pub u_air_f: f64, pub x: f64, pub z: f64, pub p: f64, pub q: f64, pub r: f64,
     pub beta: f64, pub bq: f64, pub bp: f64, pub br: f64, pub vz: f64, pub acol: f64, pub torque: f64, pub nr: f64,
 }
 
@@ -322,7 +322,8 @@ impl Afcs {
             self.frozen_lon = self.trim_lon; self.frozen_lat = self.trim_lat; self.frozen_ped = self.trim_ped;
         }
 
-        let uh = m::max2(0.0, s.gs_f);
+        // weather: ground speed near the hover, airspeed from ≈ 30…50 kt (= gs_f without wind)
+        let uh = m::max2(0.0, s.gs_f + (s.u_air_f - s.gs_f) * smoothstep(15.0, 25.0, s.v));
         let u_prev = match self.u_prev { Some(v) => v, None => uh };
         self.u_dot += ((uh - u_prev) / m::max2(h, 1e-4) - self.u_dot) * m::min2(1.0, h / 0.4);
         self.u_prev = Some(uh);
@@ -459,7 +460,7 @@ impl Afcs {
         self.ph_ref = clamp(self.ph_ref, m::max2(-k::ROLL_LIMIT, s.phi - k::REF_LEAD), m::min2(k::ROLL_LIMIT, s.phi + k::REF_LEAD));
 
         // ---------------- yaw ----------------
-        let w_b = if self.ap.on && self.ap.mode == HMode::Hover { 0.0 } else { smoothstep(8.0, 12.0, s.v) };
+        let w_b = if self.ap.on && self.ap.mode == HMode::Hover { 0.0 } else { smoothstep(8.0, 12.0, m::min2(s.v, s.vg)) };   // ground speed (= v without wind)
         let psi_dot_h;
         if bsy { psi_dot_h = sy * k::YAW_RATE; self.psi_ref = s.psi; self.yaw_captured = false; }
         else if w_b > 0.05 || w_f > 0.95 { psi_dot_h = 0.0; self.psi_ref = s.psi; self.yaw_captured = true; }

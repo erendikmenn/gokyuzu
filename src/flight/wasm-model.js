@@ -826,6 +826,13 @@ export class WasmHelicopter extends WasmBase {
     this._after();
     return r;
   }
+  /** setWeather(cfg): src/flight/weather.js settings (null = off); returns the normalized settings, as helicopter.js. */
+  setWeather(cfg) {
+    const n = normalizeWeather(cfg);
+    this._w.setWeather(n);
+    this._after();
+    return n;
+  }
   setAssist(on) {
     this._syncRoute();
     const exists = this._w.setAssist(on);
