@@ -8,7 +8,7 @@
 //
 //   bridge    any aircraft, under the deck between the towers of 15 Temmuz, FSM, YSS; re-armed after each pass
 //   gates     Boğaz low pass (with its 500 ft corridor), Haliç, Boğaz tour, historic peninsula rings, and the Kız Kulesi
-//             orbit (UH-60: 120–320 m / 100–500 ft, right; fixed wing: 1–2 km / 700–1.450 ft, left): gate 1 (the first
+//             orbit (UH-60: 120–450 m / 100–500 ft, right; fixed wing: 1–2 km / 700–1.450 ft, left): gate 1 (the first
 //             checkpoint, 45° of circle) starts the clock, all gates / the full circle complete it
 //   climb     fixed wing: from a standstill on a runway to 10,000 ft MSL (clock from the take-off roll)
 //   alcatraz  UH-60: hover 5 s over the Yenikapı pad, then land on it (ist-yarimada's last two objectives)
@@ -42,9 +42,9 @@ export const CHALLENGES = [
     score: { base: 1000 }, stars: [1000, 1450, 1650],
   },
   {
-    id: 'ist-kiz-kulesi', kind: 'gates', mission: 'ist-kiz-kulesi', aircraft: ['uh60'], trackable: true,
+    id: 'ist-kiz-kulesi', v: 2, kind: 'gates', mission: 'ist-kiz-kulesi', aircraft: ['uh60'], trackable: true,
     title: 'Kız Kulesi turu',
-    hint: 'Kız Kulesi\'nin çevresinde sağa (saat yönünde) tam tur: kuleden 120–320 m uzakta, 100–500 ft. İlk 45°\'de süre başlar.',
+    hint: 'Kız Kulesi\'nin çevresinde sağa (saat yönünde) tam tur: kuleden 120–450 m uzakta, 100–500 ft. İlk 45°\'de süre başlar.',
     near: 1500, limit: 600, score: { par: 90, perSec: 5 }, stars: [850, 1000, 1120],
   },
   {
@@ -72,7 +72,7 @@ export const CHALLENGES = [
     near: 1500, limit: 900, score: { par: 300, perSec: 3 }, stars: [1150, 1700, 2050],
   },
   {
-    id: 'ist-yarimada', kind: 'gates', mission: 'ist-yarimada', aircraft: ['uh60'], trackable: true,
+    id: 'ist-yarimada', v: 2, kind: 'gates', mission: 'ist-yarimada', aircraft: ['uh60'], trackable: true,
     title: 'Tarihi Yarımada halkaları',
     hint: 'Galata Kulesi, Haliç, Süleymaniye, Ayasofya · Sultanahmet, Topkapı Sarayı ve Sarayburnu halkaları. 1. halkada süre başlar.',
     near: 1200, limit: 900, score: { par: 300, perSec: 4 }, stars: [1300, 1750, 2050],
@@ -129,7 +129,7 @@ export const CHALLENGES = [
     message: () => 'İki motor durdu: kolektifi indir, otorotasyon!',
   },
 ];
-for (const c of CHALLENGES) c.board = `ff-${c.id}`;
+for (const c of CHALLENGES) c.board = `ff-${c.id}${c.v ? `-v${c.v}` : ''}`;   // (v: retuned with its mission → a new board, the old one archived)
 
 export const challengeById = (id) => CHALLENGES.find((c) => c.id === id) || null;
 /** The challenges an aircraft can do (the panel lists only these). */

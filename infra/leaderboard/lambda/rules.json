@@ -1,5 +1,5 @@
 {
- "source": "San Francisco: 10 missions + 12 free-flight boards; İstanbul: 19 missions + 18 free-flight boards (src/missions/catalog.js, challenges.js, landing-challenges.js, ist/catalog.js, ist/challenges.js) via infra/leaderboard/build_rules.mjs",
+ "source": "San Francisco: 10 missions + 12 free-flight boards; İstanbul: 26 missions + 18 free-flight boards (src/missions/catalog.js, challenges.js, landing-challenges.js, ist/catalog.js, ist/challenges.js) via infra/leaderboard/build_rules.mjs",
  "strict": true,
  "aircraft": [
   "f16",
@@ -400,7 +400,7 @@
    "starsMin": 1,
    "daily": true
   },
-  "ist-kiz-kulesi": {
+  "ist-kiz-kulesi-v2": {
    "aircraft": [
     "uh60"
    ],
@@ -415,6 +415,23 @@
     2200
    ],
    "daily": true
+  },
+  "ist-kiz-kulesi": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 3059,
+   "secMin": 3,
+   "secMax": 360,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    1750,
+    2200
+   ],
+   "daily": true,
+   "archived": true
   },
   "ist-tirmanis": {
    "aircraft": [
@@ -459,6 +476,54 @@
    "starsMin": 1,
    "daily": true
   },
+  "ist-heli-asili": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 2828,
+   "secMin": 3,
+   "secMax": 300,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    1900,
+    2350
+   ],
+   "daily": true
+  },
+  "ist-heli-ileri": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 3466,
+   "secMin": 3,
+   "secMax": 360,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    2050,
+    2450
+   ],
+   "daily": true
+  },
+  "ist-yarimada-v2": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 5500,
+   "secMin": 3,
+   "secMax": 600,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    2900,
+    3550
+   ],
+   "daily": true
+  },
   "ist-yarimada": {
    "aircraft": [
     "uh60"
@@ -472,6 +537,23 @@
     1000,
     2900,
     3550
+   ],
+   "daily": true,
+   "archived": true
+  },
+  "ist-heli-tur-v2": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 6249,
+   "secMin": 3,
+   "secMax": 960,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    3600,
+    4400
    ],
    "daily": true
   },
@@ -489,7 +571,8 @@
     3600,
     4400
    ],
-   "daily": true
+   "daily": true,
+   "archived": true
   },
   "ist-kiz-kulesi-jet": {
    "aircraft": [
@@ -568,6 +651,81 @@
     1000,
     2200,
     2700
+   ],
+   "daily": true
+  },
+  "ist-heli-inis": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 2927,
+   "secMin": 3,
+   "secMax": 360,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    2000,
+    2450
+   ],
+   "daily": true
+  },
+  "ist-arama-kurtarma": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 2640,
+   "secMin": 3,
+   "secMax": 1260,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    1800,
+    2150
+   ],
+   "daily": true
+  },
+  "ist-gece-ils": {
+   "aircraft": [
+    "a320neo"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 2200,
+   "secMin": 3,
+   "secMax": 360,
+   "starsMin": 1,
+   "daily": true
+  },
+  "ist-gece-bogaz": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 3477,
+   "secMin": 3,
+   "secMax": 660,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    2350,
+    2700
+   ],
+   "daily": true
+  },
+  "ist-gece-kopru": {
+   "aircraft": [
+    "f16"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 2971,
+   "secMin": 3,
+   "secMax": 210,
+   "starsMin": 1,
+   "stars": [
+    1000,
+    1750,
+    2250
    ],
    "daily": true
   },
@@ -706,7 +864,7 @@
    ],
    "daily": false
   },
-  "ff-ist-kiz-kulesi": {
+  "ff-ist-kiz-kulesi-v2": {
    "aircraft": [
     "uh60"
    ],
@@ -721,6 +879,23 @@
     1120
    ],
    "daily": false
+  },
+  "ff-ist-kiz-kulesi": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 1375,
+   "secMin": 1,
+   "secMax": 660,
+   "starsMin": 1,
+   "stars": [
+    850,
+    1000,
+    1120
+   ],
+   "daily": false,
+   "archived": true
   },
   "ff-ist-kiz-kulesi-jet": {
    "aircraft": [
@@ -801,7 +976,7 @@
    ],
    "daily": false
   },
-  "ff-ist-yarimada": {
+  "ff-ist-yarimada-v2": {
    "aircraft": [
     "uh60"
    ],
@@ -816,6 +991,23 @@
     2050
    ],
    "daily": false
+  },
+  "ff-ist-yarimada": {
+   "aircraft": [
+    "uh60"
+   ],
+   "scoreMin": 0,
+   "scoreMax": 2971,
+   "secMin": 1,
+   "secMax": 960,
+   "starsMin": 1,
+   "stars": [
+    1300,
+    1750,
+    2050
+   ],
+   "daily": false,
+   "archived": true
   },
   "ff-ist-tirmanis": {
    "aircraft": [

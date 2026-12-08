@@ -12,12 +12,14 @@ import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { createRoute } from '../src/nav/route.js';
-import { MISSIONS, BRIDGES, PLACES, PADS, PATHS, RW_ENDS, RW_FALLBACK, DEPARTURE_ONLY, BACKUP_RUNWAYS, runwayThresholds, departureOnlyEnds, useRunways, buildMission, dailyMissionId, dailyMission } from '../src/missions/ist/catalog.js';
+import { MISSIONS, ALL_MISSIONS, WIND_READY, SAR_BOATS, BRIDGES, PLACES, PADS, PATHS, RW_ENDS, RW_FALLBACK, DEPARTURE_ONLY, BACKUP_RUNWAYS, runwayThresholds, departureOnlyEnds, useRunways, buildMission, dailyMissionId, dailyMission } from '../src/missions/ist/catalog.js';
 import { MISSIONS as SF_MISSIONS } from '../src/missions/catalog.js';
 import { CHALLENGES as SF_CHALLENGES, createChallengeTracker, loadChallengeSet } from '../src/missions/challenges.js';
 import { CHALLENGES, challengesFor, maxChallengeScore } from '../src/missions/ist/challenges.js';
 import { createObjective } from '../src/missions/objectives.js';
 import { scoreLanding, sampleTouchdown } from '../src/missions/landing-score.js';
+import { missionMaxScore } from '../src/missions/score-max.js';
+import { WEEKLY_POOL } from '../src/retention/weekly.js';
 import { dirOf, bearing, clamp, wrap180, KT, FT, FPM, DEG } from '../src/missions/util.js';
 
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/ist/runways.json', import.meta.url), 'utf8'));
@@ -182,27 +184,28 @@ function runner(m) {
 const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ; };
 
 // =====================================================================================================================
-// 1. catalog: 16–20 missions, every aircraft, 90 daily variations, geometry inside the map, texts
+// 1. catalog: 16–32 missions, every aircraft, 90 daily variations, geometry inside the map, texts
 {
   const ac = new Set(MISSIONS.map((m) => m.aircraft));
   const lv = [1, 2, 3].map((l) => MISSIONS.filter((m) => m.level === l).length);
   const ids = MISSIONS.map((m) => m.id);
-  check(`Catalog: ${MISSIONS.length} missions (16–20), ids ist-<name> (unique, ≤ 40 chars, no clash with San Francisco), all five aircraft, levels 1–3`,
-    MISSIONS.length >= 16 && MISSIONS.length <= 20 && ids.every((id) => /^ist-[a-z0-9-]+$/.test(id) && id.length <= 40) && new Set(ids).size === ids.length
+  check(`Catalog: ${MISSIONS.length} missions (16–32), ids ist-<name> (unique, ≤ 40 chars, no clash with San Francisco), all five aircraft, levels 1–3`,
+    MISSIONS.length >= 16 && MISSIONS.length <= 32 && ids.every((id) => /^ist-[a-z0-9-]+$/.test(id) && id.length <= 40) && new Set(ids).size === ids.length
     && !ids.some((id) => SF_MISSIONS.some((m) => m.id === id)) && ac.size === 5 && lv.every((n) => n >= 4),
     `${ids.join(' ')} | aircraft ${[...ac].join(',')} | per level ${lv.join('/')}`);
   const bad = [];
   const DAYS = [];
   for (let i = 0; i < 90; i++) { const d = new Date(Date.UTC(2026, 9, 1) + i * 86400e3); DAYS.push(d.toISOString().slice(0, 10).replace(/-/g, '')); }
   const ascii = /\b(Kiz|Halic|Bogaz|Camlica|Sabiha Gokcen|Ataturk|Istanbul|Uskudar|Kopru|Koprusu|Dolmabahce|Suleymaniye|Topkapi|Sarayburnu Hisari)\b/;
-  for (const def of MISSIONS) {
+  for (const def of ALL_MISSIONS) {   // (the crosswind missions too, hidden until WIND_READY)
     for (const day of [null, ...DAYS]) {
-      const m = buildMission(def.id, day);
+      const m = buildMission(def.id, day, { hidden: true });
       const st = m.start;
       const e = st.runway || st.final ? ENDS.find((r) => r.name === (st.runway || st.final)) : null;
       if ((st.runway || st.final) && !e) bad.push(`${def.id} ${day} start runway ${st.runway || st.final}`);
       if (!e && !inside(st.x, st.z)) bad.push(`${def.id} ${day} start outside`);
-      if (!e && !(st.alt > 20 && st.kt > 0)) bad.push(`${def.id} ${day} start alt/kt`);
+      // a helicopter may start in a hover or on the ground (kt 0)
+      if (!e && !(st.alt > 20 && st.kt > 0) && !(def.aircraft === 'uh60' && st.kt === 0)) bad.push(`${def.id} ${day} start alt/kt`);
       if (e && st.final) { const x0 = e.x - e.dx * st.dist, z0 = e.z - e.dz * st.dist; if (!inside(x0, z0)) bad.push(`${def.id} ${day} final outside`); }
       for (const o of m.objectives) {
         if (o.target && !ENDS.find((r) => r.name === o.target)) bad.push(`${def.id} target ${o.target}`);
@@ -218,7 +221,7 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
         if ((o.type === 'pad' || o.type === 'hover') && !inside(o.x, o.z)) bad.push(`${def.id} pad`);
       }
       for (const p of m.route || []) if (!inside(p.x, p.z) || !(p.alt > 100)) bad.push(`${def.id} route point`);
-      if (!m.title || !m.brief || !m.goal || !m.teaches || /\{\w+\}/.test(m.brief + m.goal)) bad.push(`${def.id} text`);
+      if (!m.title || !m.brief || !m.goal || !m.teaches || /\{\w+\}/.test(m.brief + m.goal + (m.en ? m.en.brief + m.en.goal : ''))) bad.push(`${def.id} text`);
       if (ascii.test(m.title + m.brief + m.goal + m.teaches + (m.note || ''))) bad.push(`${def.id} ASCII place name`);
       const sentences = m.brief.split(/[.!?](\s|$)/).filter((x) => x && x.trim().length > 2).length;
       if (sentences < 1 || sentences > 3) bad.push(`${def.id} brief ${sentences} sentences`);
@@ -227,7 +230,7 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
       if (!(m.limit > 30)) bad.push(`${def.id} limit`);
     }
   }
-  check(`Catalog: ${MISSIONS.length} missions × (default + 90 daily variations) build — starts in region.json bounds, runways / bridges / targets exist, low frames over water, ≤ 16 gates, texts filled (no ASCII place names), 1–3 sentence briefs`,
+  check(`Catalog: ${ALL_MISSIONS.length} missions × (default + 90 daily variations) build — starts in region.json bounds, runways / bridges / targets exist, low frames over water, ≤ 16 gates, texts filled (no ASCII place names), 1–3 sentence briefs`,
     bad.length === 0, [...new Set(bad)].slice(0, 8).join('; '));
   // daily
   const a = dailyMissionId('20260924'), b = dailyMissionId('20260924'), m1 = dailyMission('20260924'), m2 = dailyMission('20260924');
@@ -388,6 +391,42 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
 }
 
 // =====================================================================================================================
+// 3a. versioned missions (retuned → board `<id>-v<n>`): the weekly pool builds its boards from the plain mission /
+//     challenge id, so a versioned one there would submit to a board with no rule
+{
+  const vM = ALL_MISSIONS.filter((m) => m.v).map((m) => m.id), vC = CHALLENGES.filter((c) => c.v).map((c) => c.id);
+  const bad = WEEKLY_POOL.filter((p) => (p.mission && vM.includes(p.mission)) || (p.ff && vC.includes(p.ff)));
+  const boards = vM.every((id) => buildMission(id, null).board === `${id}-v2` && buildMission(id, null).notice);
+  check('Versioned missions: board <id>-v2 + notice, none in the weekly pool', boards && vM.length === 3 && bad.length === 0, `${vM.join(',')} | ${vC.join(',')} | pool ${bad.map((p) => p.mission || p.ff).join(',')}`);
+}
+
+// 3b. crosswind landings (LTFJ / LTFM, 15–25 kt): hidden until the wind physics lands (WIND_READY); the weather sits
+//     80° off the runway course, the landing card uses the crosswind profile (some bank and crab are the technique)
+//     and the score is centreline + touchdown zone + vertical speed + decrab on top of the base
+{
+  const out = []; let ok = WIND_READY || (MISSIONS.every((m) => !m.wind) && ALL_MISSIONS.filter((m) => m.wind).length === 3);
+  for (const [id, kt, ac] of [['ist-yanruzgar-1', 15, 'A320'], ['ist-yanruzgar-2', 20, 'B737'], ['ist-yanruzgar-3', 25, 'A320']]) {
+    const m = buildMission(id, null, { hidden: true }), e = ENDS.find((r) => r.name === m.start.final), w = m.weather || {};
+    const rel = wrap180(w.windFromDeg - e.course / DEG), xw = w.windKt * Math.abs(Math.sin(rel * DEG));
+    const deep = buildMission(id, null) === null || WIND_READY;   // (no deep link before the wind physics)
+    if (!(e && w.windKt === kt && xw >= 0.95 * kt && m.objectives[0].profile === 'crosswind' && m.manual && deep
+      && /Rüzgâr/.test(m.conditions || '') && m.en && /Wind/.test(m.en.conditions || '') && !/\{\w+\}/.test(m.brief + m.en.brief))) ok = false;
+    const at = (along, lat) => ({ x: e.x + e.dx * along - e.dz * lat, z: e.z + e.dz * along + e.dx * lat });
+    const td = (o) => ({ ...at(o.along, o.lat), heading: e.course / DEG + o.crab, track: e.course / DEG, vs: -o.fpm / FPM, roll: o.roll, pitch: 4, gs: 70, onRunway: true });
+    const land = (o) => { const r = runner(m), t = td(o), card = scoreLanding(t, { category: 'airliner', ends: ENDS, profile: 'crosswind' }); r.onLanding(card, t); return { r, card, score: r.score(0), stars: r.done ? r.stars(0) : 0 }; };
+    const good = land({ along: 450, lat: 1.5, fpm: 180, crab: 3, roll: 4 });          // wing low, a little crab left: technique
+    const bounced = (() => { const r = runner(m), t = td({ along: 450, lat: 1.5, fpm: 180, crab: 3, roll: 4 }), card = scoreLanding(t, { category: 'airliner', ends: ENDS, profile: 'crosswind', bounces: 1 }); r.onLanding(card, t); return r.score(0); })();
+    const sloppy = land({ along: 900, lat: 9, fpm: 420, crab: 9, roll: 9 });
+    const plain = scoreLanding(td({ along: 450, lat: 1.5, fpm: 180, crab: 3, roll: 4 }), { category: 'airliner', ends: ENDS });
+    const rows = good.r.obs[0].parts.map((p) => p[0]).join(',');
+    const max = missionMaxScore(m);
+    if (!(good.r.done && good.stars === 3 && good.card.points > plain.points && rows === 'İniş,Merkez çizgi,Temas bölgesi,Dikey hız,Yengeç açısı'
+      && bounced === good.score - 150 && sloppy.r.done && sloppy.score < good.score && sloppy.stars < good.stars && max === 1000 + 400 + 300 + 300 + 200 && good.score <= max)) ok = false;
+    out.push(`${id} ${ac} ${m.start.final} wind ${w.windFromDeg}° ${w.windKt} kt (xw ${xw.toFixed(1)}): good ${good.score} ${good.stars}★ (card ${good.card.points}, plain ${plain.points}) · sloppy ${sloppy.score} ${sloppy.stars}★ · max ${max}`);
+  }
+  check('Crosswind missions (hidden until WIND_READY): 15/20/25 kt, ≥ 95 % across the runway, crosswind card profile, score rows centreline / TDZ / vertical speed / crab, max score', ok, out.join(' || '));
+}
+
 // 4. missions flown by the flight models (fake İstanbul world)
 
 /**
@@ -600,9 +639,11 @@ function ringRoute(gates, x0, z0) {
   return out;
 }
 /** Fly a helicopter mission: stages = [{ route: (f) => points, kt, pad?: { x, z, y } }] per objective index. */
+let HELI_ASSIST = false;   // the assist layer on (the game's default; the hand-flown tests below fly without it)
 function flyHeli(id, day, stagesFor, secs = 900) {
   const m = buildMission(id, day);
   const f = createHelicopterModel(SPECS.uh60, {});
+  if (HELI_ASSIST) f.setAssist(true);
   start(m, f);
   const r = runner(m);
   const smp = sampler(); const inp = input({ throttle: f.collective });
@@ -722,7 +763,7 @@ const hbrief = (res) => `${brief(res)}${res.card ? `; landing ${res.card.points}
     if (stage === 1) { const h = m.objectives[1]; return { steer: heliGoto(h.x, h.z, 20) }; }
     return null;
   }, 300);
-  check('Mission ist-kiz-kulesi (UH-60): 360° right round Kız Kulesi (120–320 m, 100–500 ft), then 5 s hover beside it → ≥ 2★',
+  check('Mission ist-kiz-kulesi (UH-60): 360° right round Kız Kulesi (120–450 m, 100–500 ft), then 5 s hover beside it → ≥ 2★',
     res.r.done && res.stars >= 2 && !res.f.crashed, hbrief(res));
 }
 
@@ -811,6 +852,56 @@ function autoland(id, day, ac) {
 }
 const cbrief = (res) => `${res.m.params.rw || ''} ${res.card ? `${res.card.points} pts ${res.card.stars}★ ${res.card.label}: ${res.card.fpm} ft/min, cl ${res.card.cl} m, ${res.card.tdz} m, ${res.card.runway}` : `no touchdown${res.f.crashed ? ` CRASH ${res.f.crashReason}` : ''}`} → ${res.score} (${res.stars}★)`;
 
+// 4t. the helicopter missions with the assist layer on, as most players fly them: the UH-60's NAV autopilot on the
+//     rings, the hover hold over the pads. Ground starts: the lever comes up like a player's until the assist's
+//     lift-off engages the hover hold (≈ 2 m), then back to the hover collective (the hold stops climbing)
+{
+  HELI_ASSIST = true;
+  const liftOff = (then) => { let up = false; return (f, inp) => {
+    if (!up) { if (!f.autopilot.on) { inp.throttle = Math.min(0.9, inp.throttle + 0.08 / 60); return; } up = true; inp.throttle = f.afcs.hoverTrim.collective; }
+    if (then) then(f, inp);
+  }; };
+  // (the stick centred first: a leftover input reads as the pilot taking over and drops the NAV to a hold)
+  const navOnce = (pts, kt) => { let on = false; return (f, inp) => { if (!on) { on = true; inp.pitch = 0; inp.roll = 0; inp.yaw = 0; heliNav(f, pts, kt); } }; };
+  const S = {
+    'ist-heli-asili': (st, m) => { const o = m.objectives; if (st === 0) return { steer: liftOff(null) }; if (st === 1) return { land: { x: o[1].x, z: o[1].z } }; return null; },
+    'ist-heli-ileri': (st, m) => { const o = m.objectives; if (st === 0) return { route: ringRoute(o[0].gates, m.start.x, m.start.z), kt: 30 }; if (st === 1) return { steer: heliGoto(o[1].x, o[1].z, o[1].y + 15, 30) }; return null; },
+    'ist-heli-inis': (st, m) => { const o = m.objectives; if (st === 0) return { steer: heliGoto(o[0].x, o[0].z, o[0].y + 10, 50, o[0].y + 80) }; if (st === 1) return { land: { x: o[1].x, z: o[1].z } }; return null; },
+    'ist-arama-kurtarma': (st, m) => { const o = m.objectives; if (st === 0) return { steer: liftOff(navOnce(ringRoute(o[0].gates, m.start.x, m.start.z), 100)) }; if (st === 1) return { steer: heliGoto(o[1].x, o[1].z, o[1].y + 22, 40, 150) }; if (st === 2) return { steer: heliGoto(o[2].x, o[2].z, o[2].y + 10, 60, 150), land: { x: o[2].x, z: o[2].z } }; return null; },
+    'ist-kiz-kulesi': (st, m) => {   // hand-flown circle of 220 m at 60 kt (the NAV's 20° bank can't hold it), assist limits on
+      const k = PLACES.kizKulesi, o = m.objectives;
+      if (st === 0) return { steer: heliOrbit(k.x, k.z, 220, 80, 60, m.params.dir === 'left' ? -1 : 1) };
+      if (st === 1) return { steer: heliGoto(o[1].x, o[1].z, 20) };
+      return null;
+    },
+    'ist-heli-tur': (st, m) => {
+      const o = m.objectives, b = BRIDGES.bogazici;
+      if (st === 0) return { steer: heliGoto(o[0].x, o[0].z, 95, 50) };
+      if (st === 1) return { steer: navOnce(ringRoute(o[1].gates, o[0].x, o[0].z), 60) };   // (from the hover hold: AP off first)
+      if (st === 2) return { route: [{ x: 2350, z: -1400, y: 60 }, { x: 3598, z: -1371, y: 40 }, { x: 4300, z: -1880, y: 30 }, { x: b.x, z: b.z, y: 30 }, { x: 5656, z: -2976, y: 40 }, { x: 6025, z: -4224, y: 60 }], kt: 60 };
+      if (st === 3) return { route: ringRoute(o[3].gates, 5656, -2976), kt: 60 };
+      if (st === 4) { const p = o[4]; return { steer: heliGoto(p.x, p.z, p.y + 10, 50, 330), land: { x: p.x, z: p.z } }; }
+      return null;
+    },
+    'ist-gece-bogaz': (st, m) => (st === 0 ? { route: ringRoute(m.objectives[0].gates, m.start.x, m.start.z), kt: 80 } : null),
+    'ist-yarimada': (st, m) => { const o = m.objectives; if (st === 0) return { route: ringRoute(o[0].gates, m.start.x, m.start.z), kt: 60 }; if (st === 1) return { steer: heliGoto(o[1].x, o[1].z, o[1].y + 10, 60, 150) }; if (st === 2) return { land: { x: o[2].x, z: o[2].z } }; return null; },
+  };
+  const waterOk = SAR_BOATS.every((B) => world.isWater(B.x, B.z));
+  check('SAR boats: all three on the water', waterOk, SAR_BOATS.map((B) => `${B.x},${B.z} ${world.isWater(B.x, B.z)}`).join(' '));
+  const sarDef = MISSIONS.find((x) => x.id === 'ist-arama-kurtarma');
+  for (const boat of [1, 2]) {
+    const save = sarDef.params.boat; sarDef.params.boat = boat;
+    const res = flyHeli('ist-arama-kurtarma', null, S['ist-arama-kurtarma'], 1300);
+    sarDef.params.boat = save;
+    check(`Mission ist-arama-kurtarma boat ${boat} (UH-60, assist on) → ≥ 2★ within the limit`, res.r.done && res.stars >= 2 && !res.f.crashed && res.t < res.m.limit, hbrief(res));
+  }
+  for (const [id, fn] of Object.entries(S)) {
+    const res = flyHeli(id, null, fn, 1300);
+    check(`Mission ${id} (UH-60, assist on): flown with the NAV autopilot / hover hold → ≥ 2★, no crash`, res.r.done && res.stars >= 2 && !res.f.crashed, hbrief(res));
+  }
+  HELI_ASSIST = false;
+}
+
 // 4k. "İstanbul Havalimanı'na iniş" (A320) on five of its runways (north- and southbound finals) and 4l. "Sabiha
 //     Gökçen'e iniş" (737) on both: autoland → a touchdown in the zone on the asked runway, ≥ 2★
 {
@@ -834,6 +925,20 @@ const cbrief = (res) => `${res.m.params.rw || ''} ${res.card ? `${res.card.point
     out2.push(cbrief(res));
   }
   check('Mission ist-saw-inis (737): finals to LTFJ 06L / 06R over Pendik, autoland → ≥ 2★', ok2, out2.join(' || '));
+}
+
+// 4u. night missions: the gece flag reaches the plan (dark sky, lit city), the night ILS to LTFJ 06L autolands, the
+//     F-16 goes under the lit 15 Temmuz deck from the southern Boğaz start
+{
+  const nights = ['ist-gece-ils', 'ist-gece-bogaz', 'ist-gece-kopru'].map((id) => buildMission(id, null));
+  const flags = nights.every((m) => m.night === true && /Gece/.test(m.conditions || '') && m.en && /Night/.test(m.en.conditions || ''));
+  const ils = autoland('ist-gece-ils', null, 'a320neo');
+  let climbing = false;
+  const km = buildMission('ist-gece-kopru', null);
+  const kb = flyFighter('ist-gece-kopru', null, 'f16', [{ x: km.start.x, z: km.start.z, y: 60 }, ...bogazPath(1, 4, 35)], { kt: 280 }, 150, (r, f) => { if (r.cur === 1 && !climbing) { climbing = true; return climbOut(f); } return null; });
+  check('Night missions: night flag + "Gece" / "Night" conditions; night ILS LTFJ 06L autoland → ≥ 2★; F-16 under 15 Temmuz at night → ≥ 2★',
+    flags && ils.r.done && ils.stars >= 2 && ils.card.runway === 'LTFJ 06L' && kb.r.done && kb.stars >= 2 && !kb.f.crashed,
+    `flags ${flags} | ${cbrief(ils)} | ${brief(kb)}${!kb.r.done ? ' | ' + kb.trace.slice(-5).join(' | ') : ''}`);
 }
 
 // 4m. "Boğaz turu" (737): the mission's route on LNAV, autopilot NAV → Kız Kulesi, 15 Temmuz, FSM, YSS rings (both ways)
@@ -1110,7 +1215,7 @@ function ffTracker(aircraft, category, hooks = {}) {
   const ids = (ac) => challengesFor(ac).map((c) => c.id).join(',');
   const boards = new Set(CHALLENGES.map((c) => c.board));
   const KINDS = ['bridge', 'gates', 'climb', 'alcatraz', 'landing', 'emergency'];   // the tracker's kinds
-  const bad = CHALLENGES.filter((c) => !(c.board === `ff-${c.id}` && /^ff-ist-[a-z0-9-]+$/.test(c.board) && c.board.length <= 40 && buildMission(c.mission) && KINDS.includes(c.kind)
+  const bad = CHALLENGES.filter((c) => !(c.board === `ff-${c.id}${c.v ? `-v${c.v}` : ''}` && /^ff-ist-[a-z0-9-]+$/.test(c.board) && c.board.length <= 40 && buildMission(c.mission) && KINDS.includes(c.kind)
     && c.title && c.hint && typeof c.trackable === 'boolean' && maxChallengeScore(c) > 0 && (c.stars === 'landing' || c.stars === 'ditch' || (c.stars.length === 3 && c.stars[2] <= maxChallengeScore(c)))
     && (c.kind !== 'gates' || (c.score.par > 0 && c.score.perSec > 0 && c.near > 0)) && (c.kind !== 'bridge' || BRIDGES[c.bridge])
     && (c.kind !== 'alcatraz' || (buildMission(c.mission).objectives.some((o) => o.type === 'hover') && buildMission(c.mission).objectives.some((o) => o.type === 'pad')))

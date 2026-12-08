@@ -168,11 +168,37 @@ function bogazDist(S, i, step, x, z) {
 
 const tk = BRIDGES.bogazici, fsm = BRIDGES.fsm, yss = BRIDGES.yss;
 
+/** Search-and-rescue boats (open water ≥ 600 m from land on the DEM coastline; tests/missions-ist.test.mjs checks). */
+export const SAR_BOATS = [
+  { x: 2500, z: 8000, name: 'Kadıköy açıklarında', en: 'off Kadıköy' },
+  { x: 5500, z: 11500, name: 'Kınalıada\'nın kuzeybatısında', en: 'north-west of Kınalıada' },
+  { x: 8000, z: 14500, name: 'Burgazada açıklarında', en: 'off Burgazada' },
+];
+
+/**
+ * A crosswind landing on runway end `name`: wind from 80° off the landing course on side p.side (−1 left, +1 right;
+ * a little headwind, never a tailwind), p.kt at 10 m, gusts `gust` kt above it; a manual straight-in from p.dist.
+ * Scored as the landing's parts: centreline, touchdown zone, sink rate, crab (objectives.js Land, score.xw), with the
+ * crosswind landing profile (a wing-low touchdown is the technique, landing-score.js).
+ */
+function xwindLanding(name, p, { gust, turb }) {
+  const e = RW_ENDS[name];
+  const from = Math.round((e.hdg + p.side * 80 + 360) % 360);
+  return {
+    start: { final: name, dist: p.dist },
+    weather: { windFromDeg: from, windKt: p.kt, gustKt: gust ? p.kt + gust : 0, turbulence: turb, seed: hashString(`${name}-${p.kt}-${p.side}`) },
+    objectives: [{ type: 'land', runways: [name], minStars: 1, target: name, profile: 'crosswind', label: `${name.slice(5)} pistine in` }],
+    limit: 300, manual: true,
+    score: { base: 1000, xw: { cl: 400, tdz: 300, vs: 300, crab: 200 } },
+    stars: [1000, 1700, 2000],
+  };
+}
+
 // ------------------------------------------------------------------------------------------------------------ missions
 // Every mission: id, title, aircraft, minutes (typical), level (1–3), unlock? (total İstanbul stars), teaches, brief (1–3
 // sentences), goal (one line), params (defaults) → build(p) → { start, objectives, failures?, limit, manual?, score,
 // stars, route? }, daily(r) → params, dailyNote(p).
-export const MISSIONS = [
+const ALL = [
   // ============================================================================================ level 1
   {
     id: 'ist-15temmuz', fogBank: false, title: '15 Temmuz Şehitler Köprüsü\'nün altından', aircraft: 'f16', minutes: 2, level: 1,
@@ -246,8 +272,8 @@ export const MISSIONS = [
     dailyNote: (p) => `Pist ${p.rw} · ${(p.dist / 1852).toFixed(1).replace('.', ',')} NM`,
   },
   {
-    id: 'ist-kiz-kulesi', fogBank: false, title: 'Kız Kulesi turu', aircraft: 'uh60', minutes: 3, level: 1, teaches: 'Helikopterle sabit yarıçaplı tur ve hover',
-    brief: 'Kız Kulesi\'nin çevresinde {dirText} bir tam tur at: kuleden 120–320 m uzakta, 100–500 ft arasında kal. Sonra kulenin batısında, denizin üstünde 5 sn asılı kal.',
+    id: 'ist-kiz-kulesi', v: 2, fogBank: false, title: 'Kız Kulesi turu', aircraft: 'uh60', minutes: 3, level: 1, teaches: 'Helikopterle sabit yarıçaplı tur ve hover',
+    brief: 'Kız Kulesi\'nin çevresinde {dirText} bir tam tur at: 60 kt civarında uç, kuleden 120–450 m uzakta ve 100–500 ft arasında kal (hızlıysan çember genişler). Sonra kulenin batısında, denizin üstünde 5 sn asılı kal.',
     goal: 'Kulenin çevresinde 360° tur, sonra kulenin yanında hover.',
     params: { from: 0, dir: 'right' },
     build: (p) => {
@@ -255,10 +281,12 @@ export const MISSIONS = [
       const froms = [[1400, 500], [3000, 1400], [2300, -1100]];
       const [x, z] = froms[p.from] || froms[0];
       return {
-        start: { x, z, hdg: Math.round(bearing(x, z, k.x, k.z)), alt: 120, kt: 80 },
+        // 60 kt: the assist's bank limit (27–30°) gives a ≈ 170 m circle; at the old 80 kt start the circle could not
+        // be flown inside the old 320 m band with the assist on (mission data: 72 of 639 players finished)
+        start: { x, z, hdg: Math.round(bearing(x, z, k.x, k.z)), alt: 120, kt: 60 },
         objectives: [
-          { type: 'orbit', shape: 'ring', x: k.x, z: k.z, rmin: 120, rmax: 320, ymin: 30, ymax: 150, dir: p.dir, grace: 8, label: `Kız Kulesi'nin çevresinde tur (${p.dir === 'left' ? 'sola' : 'sağa'})` },
-          { type: 'hover', x: k.x - 90, z: k.z + 30, y: 0, r: 20, hmin: 8, hmax: 35, t: 5, maxKt: 6, ty: 20, doneMsg: 'Harika! Kız Kulesi turu tamam.', label: 'Kulenin yanında 5 sn asılı kal' },
+          { type: 'orbit', shape: 'ring', x: k.x, z: k.z, rmin: 120, rmax: 450, rIdeal: 220, ymin: 30, ymax: 150, dir: p.dir, grace: 10, label: `Kız Kulesi'nin çevresinde tur (${p.dir === 'left' ? 'sola' : 'sağa'})` },
+          { type: 'hover', x: k.x - 90, z: k.z + 30, y: 0, r: 25, hmin: 8, hmax: 35, t: 5, maxKt: 6, ty: 20, doneMsg: 'Harika! Kız Kulesi turu tamam.', label: 'Kulenin yanında 5 sn asılı kal' },
         ],
         limit: 300,
         score: { base: 1000, par: 170, perSec: 4 },     // + orbit up to 800, hover steadiness up to 300
@@ -338,28 +366,87 @@ export const MISSIONS = [
     daily: (r) => ({ rw: r() < 0.5 ? '06L' : '06R', dist: 7000 + Math.round(r() * 3000) }),
     dailyNote: (p) => `Pist ${p.rw} · ${(p.dist / 1852).toFixed(1).replace('.', ',')} NM`,
   },
+  // ---- helicopter training chain (Yenikapı → Kısıklı → the autorotation): `next` walks it on "Sonraki görev"
+  {
+    id: 'ist-heli-asili', fogBank: false, title: 'Helikopter eğitimi 1: Asılı kalma', aircraft: 'uh60', minutes: 2, level: 1, next: 'ist-heli-ileri',
+    teaches: 'Kalkış, asılı kalma (hover) ve yere koyma',
+    brief: 'Yenikapı meydanında, motorlar çalışıyor. Kolektifi yavaşça kaldır: helikopter yerden kesilince 5–15 m\'de, işaretli dairenin üstünde 10 sn asılı kal; destekli uçuşta hover tutucu kalkışta kendiliğinden devreye girer. Sonra kolektifi indirip yere koy.',
+    goal: '10 sn hover, sonra aynı yere yumuşak iniş.',
+    en: {
+      title: 'Helicopter training 1: Hovering', teaches: 'Lift-off, hovering and setting down',
+      brief: 'Yenikapı event field, engines running. Raise the collective slowly: once airborne, hover 5–15 m over the marked circle for 10 s; with assisted flight on, the hover hold engages by itself at lift-off. Then lower the collective and set it down.',
+      goal: '10 s hover, then a soft landing on the same spot.',
+    },
+    params: { hdg: 200 },
+    build: (p) => {
+      const f = YENIKAPI_FIELD;
+      return {
+        start: { x: f.x, z: f.z, hdg: p.hdg, kt: 0 },
+        objectives: [
+          { type: 'hover', x: f.x, z: f.z, y: f.y, r: 15, hmin: 5, hmax: 15, t: 10, maxKt: 5, ty: 10, doneMsg: 'Güzel hover! Şimdi kolektifi indir, yavaşça in.', label: '5–15 m\'de 10 sn asılı kal' },
+          { type: 'pad', x: f.x, z: f.z, y: f.y, r: 15, label: 'Dairenin içine geri in' },
+        ],
+        limit: 240,
+        score: { base: 1000, par: 90, perSec: 3, landing: 6 },   // + hover up to 300, pad accuracy up to 400, landing up to 600
+        stars: [1000, 1900, 2350],
+      };
+    },
+    daily: (r) => ({ hdg: [200, 110, 290][Math.floor(r() * 3)] }),
+    dailyNote: (p) => `Burun ${String(p.hdg).padStart(3, '0')}°`,
+  },
+  {
+    id: 'ist-heli-ileri', fogBank: false, title: 'Helikopter eğitimi 2: Yavaş ileri uçuş', aircraft: 'uh60', minutes: 3, level: 1, next: 'ist-heli-inis',
+    teaches: 'Hover\'dan ileri uçuşa geçiş, sabit hız ve yükseklik',
+    brief: 'Yenikapı açıklarında, denizin 35 m üstünde asılı duruyorsun. Burnu hafifçe indirip hızlan ve sahil boyunca dört kapıdan {kt} kt (±15 kt) ile, 25–45 m yükseklikte geç. Sonra yavaşla ve meydanın üstünde 5 sn asılı kal.',
+    goal: '{kt} kt ile 4 kapı, sonra meydanın üstünde hover.',
+    en: {
+      title: 'Helicopter training 2: Slow forward flight', teaches: 'From the hover into forward flight, steady speed and height',
+      brief: 'You are hovering 35 m over the sea off Yenikapı. Lower the nose slightly to accelerate and fly through four gates along the shore at {kt} kt (±15 kt), 25–45 m high. Then slow down and hover over the field for 5 s.',
+      goal: '4 gates at {kt} kt, then a hover over the field.',
+    },
+    params: { kt: 30 },
+    build: (p) => {
+      const f = YENIKAPI_FIELD;
+      // frames over the water 500 m off the shore (DEM coastline), westbound towards the field
+      const gates = [[-900, 3150], [-1350, 3150], [-1800, 3150], [-2250, 3150]].map(([x, z]) => ({ x, z, y: 35, hw: 40, hh: 12, kt: p.kt }));
+      return {
+        start: { x: -300, z: 3200, hdg: 268, alt: 35, kt: 0 },
+        objectives: [
+          { type: 'gates', shape: 'frame', gates, tol: 8, kt: p.kt, ktTol: 15, label: `${p.kt} kt ile kapılardan geç` },
+          { type: 'hover', x: f.x, z: f.z, y: f.y, r: 20, hmin: 8, hmax: 30, t: 5, maxKt: 5, ty: 15, doneMsg: 'Tamam! İleri uçuşa hâkimsin.', label: 'Meydanın üstünde 5 sn asılı kal' },
+        ],
+        limit: 300,
+        score: { base: 1000, par: 150, perSec: 3, gate: 150, gateAcc: 100, gateKt: 100 },   // + hover up to 300
+        stars: [1000, 2050, 2450],
+      };
+    },
+    daily: (r) => ({ kt: [25, 30, 35][Math.floor(r() * 3)] }),
+    dailyNote: (p) => `${p.kt} kt`,
+  },
 
   // ============================================================================================ level 2
   {
-    id: 'ist-yarimada', fogBank: false, title: 'Tarihi Yarımada turu', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'Alçak şehir uçuşu ve pede iniş',
-    brief: 'Galata Kulesi, Haliç, Süleymaniye, Ayasofya ile Sultanahmet, Topkapı Sarayı ve Sarayburnu: altı halkadan sırayla geç. Sonra surların boyunca Yenikapı sahilindeki helikopter pedine uç, üstünde 5 sn asılı kal ve pedin ortasına in.',
+    id: 'ist-yarimada', v: 2, fogBank: false, title: 'Tarihi Yarımada turu', aircraft: 'uh60', minutes: 5, level: 2, teaches: 'Alçak şehir uçuşu ve pede iniş',
+    brief: 'Galata Kulesi, Haliç, Süleymaniye, Ayasofya ile Sultanahmet, Topkapı Sarayı ve Sarayburnu: altı halkadan sırayla geç. 60 kt civarında uç: Galata\'dan Haliç\'e ve Ayasofya\'dan Topkapı\'ya keskin dönüşler var. Sonra surların boyunca Yenikapı sahilindeki helikopter pedine uç, üstünde 5 sn asılı kal ve pedin ortasına in.',
     goal: 'Altı halka, Yenikapı pedinde hover ve iniş.',
     params: { alt: 0 },
     build: (p) => {
       const d = p.alt || 0;         // daily: all rings a little higher (m)
+      // r 50–55 + tol 15: the ≈ 100° turn Ayasofya → Topkapı at the assist's bank limit crossed the Topkapı ring 61 m
+      // off its centre (the old capture: 57 m; now 70 m)
       const gates = [
-        { x: 60, z: 80, y: 125 + d, r: 40, name: 'Galata Kulesi' },
-        { x: -344, z: 491, y: 90 + d, r: 40, name: 'Haliç' },
-        { x: -600, z: 960, y: 170 + d, r: 45, name: 'Süleymaniye' },
-        { x: 395, z: 2060, y: 150 + d, r: 45, name: 'Ayasofya · Sultanahmet' },
-        { x: 900, z: 1430, y: 125 + d, r: 45, name: 'Topkapı Sarayı' },
-        { x: 1300, z: 900, y: 70 + d, r: 45, name: 'Sarayburnu' },
+        { x: 60, z: 80, y: 125 + d, r: 50, name: 'Galata Kulesi' },
+        { x: -344, z: 491, y: 90 + d, r: 50, name: 'Haliç' },
+        { x: -600, z: 960, y: 170 + d, r: 55, name: 'Süleymaniye' },
+        { x: 395, z: 2060, y: 150 + d, r: 55, name: 'Ayasofya · Sultanahmet' },
+        { x: 900, z: 1430, y: 125 + d, r: 55, name: 'Topkapı Sarayı' },
+        { x: 1300, z: 900, y: 70 + d, r: 55, name: 'Sarayburnu' },
       ];
       const pad = PADS.yenikapi;
       return {
-        start: { x: 1500, z: 200, hdg: Math.round(bearing(1500, 200, gates[0].x, gates[0].z)), alt: 150, kt: 70 },
+        start: { x: 1500, z: 200, hdg: Math.round(bearing(1500, 200, gates[0].x, gates[0].z)), alt: 150, kt: 60 },
         objectives: [
-          { type: 'gates', shape: 'ring', gates, tol: 12, label: 'Halkalardan geç' },
+          { type: 'gates', shape: 'ring', gates, tol: 15, label: 'Halkalardan geç' },
           { type: 'hover', x: pad.x, z: pad.z, y: pad.y, r: 14, hmin: 3, hmax: 20, t: 5, maxKt: 6, label: 'Pedin üstünde 5 sn asılı kal' },
           { type: 'pad', x: pad.x, z: pad.z, y: pad.y, r: 12, label: 'Yenikapı pedine in' },
         ],
@@ -372,7 +459,7 @@ export const MISSIONS = [
     dailyNote: (p) => (p.alt ? `Halkalar ${p.alt} m daha yüksek` : 'Alçak halkalar'),
   },
   {
-    id: 'ist-heli-tur', fogBank: false, title: 'İstanbul helikopter turu', aircraft: 'uh60', minutes: 8, level: 2, teaches: 'Uzun görsel uçuş: hover, halkalar, köprü altı, pede iniş',
+    id: 'ist-heli-tur', v: 2, fogBank: false, title: 'İstanbul helikopter turu', aircraft: 'uh60', minutes: 8, level: 2, teaches: 'Uzun görsel uçuş: hover, halkalar, köprü altı, pede iniş',
     brief: 'Galata Kulesi\'nin yanında asılı kal, sonra Haliç, Sarayburnu, Kız Kulesi ve Dolmabahçe halkalarından geç. 15 Temmuz Şehitler Köprüsü\'nün altından Rumeli Hisarı\'na uç, Çamlıca\'dan geçip Kısıklı pedine in.',
     goal: 'Galata\'da hover, 6 halka, köprü altı, Kısıklı pedine iniş.',
     params: { dir: 0 },
@@ -380,23 +467,24 @@ export const MISSIONS = [
       const g = PLACES.galataKulesi, pad = PADS.kisikli;
       const hov = { x: g.x + 60, z: g.z + 60 };      // ≈ 85 m south-east of the tower, at the balcony height
       const ringsA = [
-        { x: -344, z: 491, y: 90, r: 45, name: 'Haliç' },
-        { x: 1300, z: 900, y: 70, r: 45, name: 'Sarayburnu' },
-        { x: 2380, z: 380, y: 50, r: 45, name: 'Kız Kulesi' },
-        { x: 2350, z: -1400, y: 60, r: 45, name: 'Dolmabahçe' },
+        { x: -344, z: 491, y: 90, r: 55, name: 'Haliç' },
+        { x: 1300, z: 900, y: 70, r: 55, name: 'Sarayburnu' },
+        { x: 2380, z: 380, y: 50, r: 55, name: 'Kız Kulesi' },
+        { x: 2350, z: -1400, y: 60, r: 55, name: 'Dolmabahçe' },
       ];
       ringsA[0].from = [hov.x, hov.z];
       const ringsB = [
-        { x: 6950, z: -6550, y: 80, r: 45, name: 'Rumeli Hisarı', from: [6200, -4400] },
-        { x: 7700, z: -1250, y: 330, r: 50, name: 'Çamlıca' },
+        { x: 6950, z: -6550, y: 80, r: 55, name: 'Rumeli Hisarı', from: [6200, -4400] },
+        { x: 7700, z: -1250, y: 330, r: 55, name: 'Çamlıca' },
       ];
       return {
         start: { x: 1500, z: 200, hdg: Math.round(bearing(1500, 200, hov.x, hov.z)), alt: 150, kt: 70 },
         objectives: [
-          { type: 'hover', x: hov.x, z: hov.z, y: 0, r: 25, hmin: 80, hmax: 110, t: 5, maxKt: 6, ty: 95, doneMsg: 'Güzel! Şimdi Haliç\'e.', label: 'Galata Kulesi\'nin yanında 5 sn asılı kal' },
-          { type: 'gates', shape: 'ring', gates: ringsA, tol: 12, label: 'Haliç, Sarayburnu, Kız Kulesi, Dolmabahçe' },
+          // (r 35, 75–120 m: a hover with no ground reference next to the tower; the label says the height band)
+          { type: 'hover', x: hov.x, z: hov.z, y: 0, r: 35, hmin: 75, hmax: 120, t: 5, maxKt: 6, ty: 95, doneMsg: 'Güzel! Şimdi Haliç\'e.', label: 'Galata Kulesi\'nin yanında 75–120 m\'de 5 sn asılı kal' },
+          { type: 'gates', shape: 'ring', gates: ringsA, tol: 15, label: 'Haliç, Sarayburnu, Kız Kulesi, Dolmabahçe' },
           { type: 'bridge', bridge: 'bogazici', label: '15 Temmuz Şehitler Köprüsü\'nün altından geç' },
-          { type: 'gates', shape: 'ring', gates: ringsB, tol: 12, label: 'Rumeli Hisarı ve Çamlıca' },
+          { type: 'gates', shape: 'ring', gates: ringsB, tol: 15, label: 'Rumeli Hisarı ve Çamlıca' },
           { type: 'pad', x: pad.x, z: pad.z, y: pad.y, r: 12, label: 'Kısıklı pedine in' },
         ],
         limit: 900,
@@ -532,6 +620,183 @@ export const MISSIONS = [
     daily: (r) => ({ rw: r() < 0.6 ? '05' : '23', dist: 8000 + Math.round(r() * 3000) }),
     dailyNote: (p) => `Pist ${p.rw} · ${(p.dist / 1852).toFixed(1).replace('.', ',')} NM`,
   },
+  {
+    id: 'ist-heli-inis', fogBank: false, title: 'Helikopter eğitimi 3: Yaklaşma ve pede iniş', aircraft: 'uh60', minutes: 3, level: 2, next: 'ist-otorotasyon',
+    teaches: 'Süzülerek yaklaşma, pedin üstünde hover, hassas iniş',
+    brief: 'Kısıklı heliportu Çamlıca tepesinin eteğinde, 450 ft yükseklikte. 1,5 km uzaktan, pedin 150 m üstünden başlıyorsun: 40–60 kt ile sığ bir açıyla alçal, pedin üstünde yavaşla, 5–20 m\'de 3 sn asılı kal ve ortasına in.',
+    goal: 'Pedin üstünde hover, sonra pedin ortasına yumuşak iniş.',
+    en: {
+      title: 'Helicopter training 3: Approach and pad landing', teaches: 'Shallow approach, hover over the pad, precision landing',
+      brief: 'The Kısıklı heliport sits at the foot of Çamlıca hill, 450 ft up. You start 1.5 km out, 150 m above the pad: descend on a shallow path at 40–60 kt, slow down over the pad, hover 5–20 m above it for 3 s and land in its centre.',
+      goal: 'A hover over the pad, then a soft landing in its centre.',
+    },
+    params: { from: 0 },
+    build: (p) => {
+      const pad = PADS.kisikli;
+      const brg = [250, 200, 300][p.from] ?? 250;   // from the Üsküdar side (west), from the south, from the north-west
+      const b = dirOf(brg), x = Math.round(pad.x + b.dx * 1500), z = Math.round(pad.z + b.dz * 1500);
+      return {
+        start: { x, z, hdg: Math.round(bearing(x, z, pad.x, pad.z)), alt: pad.y + 150, kt: 60 },
+        objectives: [
+          { type: 'hover', x: pad.x, z: pad.z, y: pad.y, r: 15, hmin: 5, hmax: 20, t: 3, maxKt: 5, ty: 12, label: 'Pedin üstünde 3 sn asılı kal' },
+          { type: 'pad', x: pad.x, z: pad.z, y: pad.y, r: 12, label: 'Kısıklı pedine in' },
+        ],
+        limit: 300,
+        score: { base: 1000, par: 120, perSec: 3, landing: 6 },
+        stars: [1000, 2000, 2450],
+      };
+    },
+    daily: (r) => ({ from: Math.floor(r() * 3) }),
+    dailyNote: (p) => ['Batıdan', 'Güneyden', 'Kuzeybatıdan'][p.from] || '',
+  },
+  {
+    id: 'ist-arama-kurtarma', fogBank: false, title: 'Marmara\'da arama kurtarma', aircraft: 'uh60', minutes: 10, level: 2,
+    teaches: 'Uzun intikal, deniz üstünde vinç hover\'ı, dönüş',
+    brief: 'Motoru arızalanan bir tekne {place} sürükleniyor. Yenikapı\'dan kalk ve arama bölgesine uç; halkadan geçince teknenin yeri işaretlenir. Teknenin 15–30 m üstünde, 15 m içinde 15 sn sabit dur (vinç), sonra kazazedeyi Yenikapı meydanına getir.',
+    goal: 'Arama bölgesi, teknenin üstünde 15 sn vinç hover\'ı, Yenikapı\'ya iniş.',
+    en: {
+      title: 'Search and rescue over the Marmara', teaches: 'Long transit, a hoist hover over the sea, the return',
+      brief: 'A boat with a failed engine is drifting {placeEn}. Take off from Yenikapı and fly to the search area; past its ring the boat\'s position is marked. Hold 15–30 m over it, within 15 m, for 15 s (hoist), then bring the survivor back to the Yenikapı field.',
+      goal: 'Search area, a 15 s hoist hover over the boat, landing at Yenikapı.',
+    },
+    params: { boat: 0 },
+    build: (p) => {
+      const f = YENIKAPI_FIELD;
+      const B = SAR_BOATS[p.boat] || SAR_BOATS[0];
+      // the search area: a ring 600 m short of the boat on the line from the field (the boat is found from there)
+      const L = Math.hypot(B.x - f.x, B.z - f.z), ux = (B.x - f.x) / L, uz = (B.z - f.z) / L;
+      const area = { x: Math.round(B.x - ux * 600), z: Math.round(B.z - uz * 600) };
+      return {
+        start: { x: f.x, z: f.z, hdg: Math.round(bearing(f.x, f.z, B.x, B.z)), kt: 0 },
+        place: B.name, placeEn: B.en,
+        objectives: [
+          { type: 'gates', shape: 'ring', gates: [{ x: area.x, z: area.z, y: 150, r: 300, name: 'Arama bölgesi' }], tol: 50, label: 'Arama bölgesine uç' },
+          { type: 'hover', x: B.x, z: B.z, y: 0, r: 15, hmin: 15, hmax: 30, t: 15, maxKt: 5, ty: 22, doneMsg: 'Kazazede alındı! Yenikapı\'ya dön.', label: 'Teknenin üstünde 15 sn vinç hover\'ı' },
+          { type: 'pad', x: f.x, z: f.z, y: f.y, r: 60, label: 'Yenikapı meydanına in' },
+        ],
+        limit: 1200,   // (the far boat, off Burgazada: ≈ 32 km out and back at 100 kt + the hoist ≈ 15 min)
+        score: { base: 1000, gate: 100, gateAcc: 0, landing: 6 },   // + hoist hover up to 300, field accuracy up to 400
+        stars: [1000, 1800, 2150],
+      };
+    },
+    daily: (r) => ({ boat: Math.floor(r() * SAR_BOATS.length) }),
+    dailyNote: (p) => (SAR_BOATS[p.boat] || SAR_BOATS[0]).name,
+  },
+
+  // ---- night (environment.js night: sun 10° below the horizon, airport / bridge / landmark lights, city windows)
+  {
+    id: 'ist-gece-ils', night: true, title: 'Gece ILS: Sabiha Gökçen 06L', aircraft: 'a320neo', minutes: 3, level: 2,
+    teaches: 'Gece aletli yaklaşma, PAPI ve yaklaşma ışıkları',
+    brief: 'Gece, Sabiha Gökçen 06L\'nin ILS\'indesin. Bu pistin süzülüş açısı 3,5°: normalden diktir, PAPI\'yi iki beyaz iki kırmızıda tut. Yaklaşma ışıkları seni eşiğe götürür; eşikte gazı kes ve burnu hafifçe kaldır.',
+    goal: '06L pistine gece inişi: temas bölgesine, 200 ft/dk civarında.',
+    en: {
+      title: 'Night ILS: Sabiha Gökçen 06L', teaches: 'A night instrument approach, PAPI and approach lights',
+      brief: 'Night, established on the Sabiha Gökçen 06L ILS. This runway\'s glide slope is 3.5°, steeper than usual: keep the PAPI at two white, two red. The approach lights lead you to the threshold; at the threshold close the thrust levers and raise the nose slightly.',
+      goal: 'A night landing on 06L: in the touchdown zone, about 200 ft/min.',
+    },
+    params: { dist: 10000 },
+    build: (p) => ({
+      start: { final: 'LTFJ 06L', dist: p.dist },
+      objectives: [{ type: 'land', runways: ['LTFJ 06L'], minStars: 1, target: 'LTFJ 06L', label: '06L pistine in' }],
+      limit: 300, manual: true,
+      score: { base: 0, landing: 20 },
+      stars: 'landing',
+    }),
+    daily: (r) => ({ dist: 8000 + Math.round(r() * 5000) }),
+    dailyNote: (p) => `${(p.dist / 1852).toFixed(1).replace('.', ',')} NM`,
+  },
+  {
+    id: 'ist-gece-bogaz', night: true, fogBank: false, title: 'Boğaz\'da gece turu', aircraft: 'uh60', minutes: 6, level: 2,
+    teaches: 'Gece görsel uçuş: ışıklı köprüler ve kıyılar',
+    brief: 'Gece, Kız Kulesi\'nin açığında {altFt} ft\'tesin. Boğaz\'ı kuzeye doğru uç: Kız Kulesi, Dolmabahçe, 15 Temmuz Şehitler Köprüsü, Rumeli Hisarı ve Fatih Sultan Mehmet Köprüsü\'ndeki halkalardan geç; köprü kulelerinin kırmızı ışıkları yol gösterir. Rota hazır: NAV ile de uçabilirsin.',
+    goal: 'Boğaz boyunca 5 halka.',
+    en: {
+      title: 'Night tour of the Bosphorus', teaches: 'Night visual flight: lit bridges and shores',
+      brief: 'Night, {altFt} ft off Kız Kulesi (Maiden\'s Tower). Fly north up the Bosphorus through the rings at Kız Kulesi, Dolmabahçe, the 15 Temmuz Şehitler Bridge, Rumeli Hisarı and the Fatih Sultan Mehmet Bridge; the red tower lights show the way. A route is ready: you may fly it with NAV.',
+      goal: '5 rings along the Bosphorus.',
+    },
+    params: { altFt: 500 },
+    build: (p) => {
+      const y = p.altFt * FT, k = PLACES.kizKulesi;
+      // rings on the centreline, high enough over the decks (64 m) and below the towers' tops only between them
+      const rings = [{ x: k.x, z: k.z - 250, name: 'Kız Kulesi' }, { x: 2648, z: -1100, name: 'Dolmabahçe' }, { x: tk.x, z: tk.z, name: '15 Temmuz' },
+        { x: 6800, z: -6200, name: 'Rumeli Hisarı' }, { x: fsm.x, z: fsm.z, name: 'Fatih Sultan Mehmet' }];
+      const s = { x: 1960, z: 1500 };
+      const gates = [], route = [];
+      let from = s;
+      for (const r of rings) { gates.push({ x: r.x, z: r.z, y, r: 60, name: r.name, from: [from.x, from.z] }); route.push({ x: r.x, z: r.z, alt: y }); from = r; }
+      return {
+        start: { x: s.x, z: s.z, hdg: Math.round(bearing(s.x, s.z, rings[0].x, rings[0].z)), alt: y, kt: 80 },
+        objectives: [{ type: 'gates', shape: 'ring', gates, tol: 20, label: 'Boğaz halkalarından geç' }],
+        route,
+        limit: 600,
+        score: { base: 1000, par: 330, perSec: 2, gate: 200, gateAcc: 100 },
+        stars: [1000, 2350, 2700],
+      };
+    },
+    daily: (r) => ({ altFt: [500, 600, 700][Math.floor(r() * 3)] }),
+    dailyNote: (p) => `${fmtFt(p.altFt)} ft`,
+  },
+  {
+    id: 'ist-gece-kopru', night: true, fogBank: false, title: 'Gece köprü altı: 15 Temmuz', aircraft: 'f16', minutes: 2, level: 2,
+    teaches: 'Gece alçak irtifa: ışıklara göre mesafe ve yükseklik',
+    brief: 'Gece, Boğaz\'ın girişinde alçaktasın. Köprü yaklaşık {dist} km ileride: kulelerin kırmızı ışıkları ve tabliyenin lamba dizisi seçilir, deniz karanlık. Radar altimetreye bak, 30–40 m\'de kalıp kulelerin tam ortasından, tabliyenin altından geç.',
+    goal: 'Tabliyenin altından geç, sonra 1.500 ft\'e tırman.',
+    en: {
+      title: 'Night bridge pass: 15 Temmuz', teaches: 'Low level at night: judging distance and height by the lights',
+      brief: 'Night, low at the mouth of the Bosphorus. The bridge is about {dist} km ahead: the red tower lights and the row of deck lamps stand out, the sea is dark. Watch the radar altimeter, hold 30–40 m and pass right between the towers, under the deck.',
+      goal: 'Pass under the deck, then climb to 1,500 ft.',
+    },
+    params: { from: 0, kt: 280 },
+    build: (p) => {
+      const S = [bogazStart(1, 1), { x: 1960, z: 1500, hdg: 359 }][p.from] || bogazStart(1, 1);
+      return {
+        start: { x: S.x, z: S.z, hdg: S.hdg, alt: 120, kt: p.kt },
+        dist: bogazDist(S, p.from ? 1 : 2, 1, tk.x, tk.z),
+        objectives: [
+          { type: 'bridge', bridge: 'bogazici', label: 'Köprünün altından geç' },
+          { type: 'altitude', min: 1500 * FT, label: '1.500 ft\'e tırman' },
+        ],
+        limit: 150, manual: true,
+        score: { base: 1000, par: 90, perSec: 10 },
+        stars: [1000, 1750, 2250],
+      };
+    },
+    daily: (r) => ({ from: Math.floor(r() * 2), kt: 260 + Math.round(r() * 40) }),
+    dailyNote: (p) => ['Kabataş açıklarından', 'Kız Kulesi\'nden'][p.from] || '',
+  },
+
+  // ---- crosswind landings (wind: src/flight/weather.js through flight.setWeather; listed once WIND_READY)
+  {
+    id: 'ist-yanruzgar-1', wind: true, title: 'Yan rüzgârda iniş 1: Sabiha Gökçen', aircraft: 'a320neo', minutes: 3, level: 2,
+    teaches: 'Yengeç (crab) yaklaşma, eksende kalma',
+    brief: 'Sabiha Gökçen 06L\'ye son yaklaşmadasın, rüzgâr {wind}, pistin {sideText} esiyor. Burnu rüzgâra çevirip (yengeç) merkez hattında kal; flare\'de dümenle burnu piste hizala, rüzgâr tarafındaki kanadı hafifçe indir.',
+    goal: '06L\'ye iniş: eksende, temas bölgesinde, yumuşak.',
+    en: {
+      title: 'Crosswind landing 1: Sabiha Gökçen', teaches: 'Crabbed approach, holding the centreline',
+      brief: 'On final for Sabiha Gökçen 06L, wind {windEn}, blowing across the runway from the {sideTextEn}. Point the nose into the wind (crab) to stay on the centreline; in the flare align the nose with the runway with the rudder and lower the upwind wing slightly.',
+      goal: 'Land on 06L: on the centreline, in the touchdown zone, softly.',
+    },
+    params: { side: -1, kt: 15, dist: 9000 },
+    build: (p) => xwindLanding('LTFJ 06L', p, { gust: 0, turb: 'light' }),
+    daily: (r) => ({ side: r() < 0.5 ? -1 : 1, kt: 13 + Math.round(r() * 4), dist: 8000 + Math.round(r() * 3000) }),
+    dailyNote: (p) => `${p.side < 0 ? 'Soldan' : 'Sağdan'} ${p.kt} kt`,
+  },
+  {
+    id: 'ist-yanruzgar-2', wind: true, title: 'Yan rüzgârda iniş 2: İstanbul Havalimanı', aircraft: 'b737', minutes: 3, level: 2,
+    teaches: 'Hamleli yan rüzgâr, kanat alçak (wing-low) teması',
+    brief: 'İstanbul Havalimanı 35R, rüzgâr {wind}, pistin {sideText} hamleli esiyor. Hamlelerde hızı birkaç knot yukarıda tut, eksende kal; temastan hemen önce yengeci dümenle al ve rüzgâr kanadını indir.',
+    goal: '35R\'ye iniş: eksende, temas bölgesinde, yumuşak.',
+    en: {
+      title: 'Crosswind landing 2: Istanbul Airport', teaches: 'Gusty crosswind, a wing-low touchdown',
+      brief: 'Istanbul Airport 35R, wind {windEn}, gusting across the runway from the {sideTextEn}. Carry a few knots extra in the gusts and stay on the centreline; just before touchdown take the crab out with the rudder and lower the upwind wing.',
+      goal: 'Land on 35R: on the centreline, in the touchdown zone, softly.',
+    },
+    params: { side: 1, kt: 20, dist: 9000 },
+    build: (p) => xwindLanding('LTFM 35R', p, { gust: 6, turb: 'light' }),
+    daily: (r) => ({ side: r() < 0.5 ? -1 : 1, kt: 18 + Math.round(r() * 4), dist: 8000 + Math.round(r() * 3000) }),
+    dailyNote: (p) => `${p.side < 0 ? 'Soldan' : 'Sağdan'} ${p.kt} kt`,
+  },
 
   // ============================================================================================ level 3
   {
@@ -642,34 +907,79 @@ export const MISSIONS = [
     daily: (r) => ({ from: Math.floor(r() * 3), altFt: 1200 + Math.round(r() * 4) * 200 }),
     dailyNote: (p) => `${['Güneyden', 'Güneybatıdan', 'Güneydoğudan'][p.from] || ''} · ${fmtFt(p.altFt)} ft`,
   },
+  {
+    id: 'ist-yanruzgar-3', wind: true, title: 'Yan rüzgârda iniş 3: Fırtına', aircraft: 'a320neo', minutes: 3, level: 3, unlock: 3,
+    teaches: 'Sınıra yakın yan rüzgâr ve türbülans',
+    brief: 'Kuzeyden fırtına: Sabiha Gökçen 06R\'ye rüzgâr {wind}, pistin solundan, orta türbülans. Bu, A320\'nin gösterilmiş yan rüzgâr sınırına (38 kt) yaklaşıyor: yaklaşmada yengeçle eksende kal, hamlelere karşı hızı koru; flare\'de yengeci al, kanadı rüzgâra indir ve pisti kaçırırsan pas geç.',
+    goal: '06R\'ye iniş: eksende, temas bölgesinde, yumuşak.',
+    en: {
+      title: 'Crosswind landing 3: Gale', teaches: 'A crosswind near the limit, with turbulence',
+      brief: 'A northerly gale: wind for Sabiha Gökçen 06R {windEn}, from the left of the runway, moderate turbulence. That approaches the A320\'s demonstrated crosswind (38 kt): crab to stay on the centreline, protect the speed against the gusts; in the flare take out the crab, lower the wing into the wind, and go around if you lose the runway.',
+      goal: 'Land on 06R: on the centreline, in the touchdown zone, softly.',
+    },
+    params: { side: -1, kt: 25, dist: 9000 },
+    build: (p) => xwindLanding('LTFJ 06R', p, { gust: 8, turb: 'moderate' }),
+    daily: (r) => ({ side: -1, kt: 23 + Math.round(r() * 4), dist: 8000 + Math.round(r() * 3000) }),
+    dailyNote: (p) => `${p.kt} kt, hamle ${p.kt + 8} kt`,
+  },
 ];
 
+/**
+ * The crosswind missions need the flight models' weather (src/flight/weather.js, flight.setWeather: the physics
+ * session's work, not on this branch yet). Until it is merged they are not listed (menu, daily cycle, leaderboard);
+ * the merge sets this to true. Tests read ALL_MISSIONS.
+ */
+const VERSION_NOTICE = 'Yeni sürüm: toleranslar daha gerçekçi ayarlandı, sıralama tablosu yeniden başladı (eski skorlar arşivde).';
+const VERSION_NOTICE_EN = 'New version: tolerances retuned to be more realistic, the leaderboard starts afresh (old scores archived).';
+export const WIND_READY = false;
+export const ALL_MISSIONS = ALL;
+export const MISSIONS = ALL.filter((m) => !m.wind || WIND_READY);
+
+/** A playable mission (the hidden crosswind ones are not: no deep link before WIND_READY). */
 export const missionById = (id) => MISSIONS.find((m) => m.id === id) || null;
 
 /**
  * A playable mission: the definition built with its parameters (daily: the day's variation). Text placeholders in
  * brief / goal are filled from the parameters and the built mission.
- * → { id, def, title, aircraft, brief, goal, day, note, params, map: 'ist', ...build(params) }
+ * → { id, def, title, aircraft, brief, goal, day, note, params, map: 'ist', night, conditions (Turkish: 'Gece · Rüzgâr
+ *     330° 15 kt'), en? ({ title, teaches, brief, goal, conditions }: missions with an English text), ...build(params) }
  */
-export function buildMission(id, day = null) {
-  const def = missionById(id);
+/** opts.hidden: also the hidden missions (tests, tools). */
+export function buildMission(id, day = null, { hidden = false } = {}) {
+  const def = missionById(id) || (hidden ? ALL.find((m) => m.id === id) : null);
   if (!def) return null;
   const d = parseDay(day);
   const params = { ...def.params, ...(d && def.daily ? def.daily(rng(hashString(`gokyuzu-var-${d}-${id}`))) : {}) };
   const built = def.build(params);
-  const fill = (s) => String(s || '').replace(/\{(\w+)\}/g, (m, k) => {
-    if (k === 'alt' || k === 'altFt') return fmtFt(params.altFt);
-    if (k === 'dist') return km(built.dist ?? params.dist ?? 0);
+  const w = built.weather || null;
+  const windTxt = (en) => (w ? `${String(w.windFromDeg).padStart(3, '0')}° ${w.windKt} kt${w.gustKt > w.windKt ? (en ? `, gusting ${w.gustKt} kt` : `, hamle ${w.gustKt} kt`) : ''}` : '');
+  const fillWith = (en) => (s) => String(s || '').replace(/\{(\w+)\}/g, (m, k) => {
+    if (k === 'alt' || k === 'altFt') return en ? String(Math.round(params.altFt)).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : fmtFt(params.altFt);
+    if (k === 'dist') return en ? (Math.round((built.dist ?? params.dist ?? 0) / 100) / 10).toFixed(1) : km(built.dist ?? params.dist ?? 0);
     if (k === 'side') return params.index === 1 ? 'sağ' : 'sol';
     if (k === 'back') return params.rw === '24L' ? '06R' : '06L';
     if (k === 'target') return built.targetName || '';
-    if (k === 'dirText') return params.dir === 'left' ? 'sola (saat yönünün tersine)' : 'sağa (saat yönünde)';
+    if (k === 'dirText') return en ? (params.dir === 'left' ? 'left (anticlockwise)' : 'right (clockwise)') : params.dir === 'left' ? 'sola (saat yönünün tersine)' : 'sağa (saat yönünde)';
+    if (k === 'place' || k === 'placeEn') return (en ? built.placeEn : built.place) || '';
+    if (k === 'wind' || k === 'windEn') return windTxt(en);
+    if (k === 'sideText' || k === 'sideTextEn') return en ? (params.side < 0 ? 'left' : 'right') : params.side < 0 ? 'solundan' : 'sağından';
     return params[k] != null ? String(params[k]) : m;
   });
-  return {
+  const fill = fillWith(false), fillEn = fillWith(true);
+  // the briefing's conditions line (night / wind), Turkish and English
+  const cond = (en) => [def.night ? (en ? 'Night' : 'Gece') : '', w ? `${en ? 'Wind' : 'Rüzgâr'} ${windTxt(en)}` : ''].filter(Boolean).join(' · ');
+  const out = {
     ...built, id, def, day: d, params, map: MAP_ID, title: def.title, aircraft: def.aircraft, level: def.level, minutes: def.minutes,
     teaches: def.teaches, brief: fill(def.brief), goal: fill(def.goal), note: d && def.dailyNote ? def.dailyNote(params) : '',
+    night: !!def.night, conditions: cond(false),
+    // def.v: the mission's tolerances changed (2026-12: the helicopter retunes) → a new leaderboard `<id>-v<v>`; the
+    // old board keeps its scores (archive, no new entries: build_rules only knows the new id). Progress / stars stay
+    // under the id.
+    board: def.v ? `${id}-v${def.v}` : id,
+    notice: def.v ? VERSION_NOTICE : '',
   };
+  if (def.en) out.en = { title: def.en.title, teaches: def.en.teaches, brief: fillEn(def.en.brief), goal: fillEn(def.en.goal), conditions: cond(true), notice: def.v ? VERSION_NOTICE_EN : '' };
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------------- daily mission
