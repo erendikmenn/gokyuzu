@@ -5,7 +5,7 @@ import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, g
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
 import { createSFWorld } from '../world-sf/index.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
-import { loadLivery, applyLivery, liverySpec } from '../aircraft/livery.js';   // display liveries (SoloTürk)
+import { loadLivery, applyLivery, liverySpec, loadLiveryIndex } from '../aircraft/livery.js';   // display liveries (local brand assets)
 import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
 import { aerialParams } from '../world-sf/environment-atmosphere.js';
 import { createFixedWingModel } from '../flight/fixedwing.js';
@@ -356,7 +356,7 @@ const PLAY_DELAY_WEBKIT = 3;
 async function prepareAircraft(id, { lodOk, livery = '' }) {
   const def = await loadAircraftDefinition(id);
   // the livery package downloads with the model (a failed one: the standard paint, the flight goes on)
-  const liveryP = liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : Promise.resolve(null);
+  const liveryP = (livery ? loadLiveryIndex(def) : Promise.resolve()).then(() => (liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : null));
   let prepared = null;
   if (lodOk && lodStartWanted(def)) {
     try { prepared = await buildStandIn(def); } catch (e) { console.warn('[app] LOD start unavailable, loading the full model:', e && e.message); }

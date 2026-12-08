@@ -1,7 +1,7 @@
 // Liveries (src/aircraft/livery.js) and the display-smoke trails (src/app/smoke.js).
 // Run: node tests/livery-smoke.test.mjs
 import * as THREE from 'three';
-import { applyLivery, liveryIds, liverySpec } from '../src/aircraft/livery.js';
+import { applyLivery, liveryIds, liverySpec, loadLiveryIndex } from '../src/aircraft/livery.js';
 import { createSmoke, SMOKE_PRESETS } from '../src/app/smoke.js';
 import { loadAircraftDefinition } from '../src/aircraft/registry.js';
 
@@ -9,11 +9,18 @@ const results = [];
 const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail });
 
 // ---- liveries
-const def = await loadAircraftDefinition('f16');
-check('F-16 offers the standard paint and SoloTürk', liveryIds(def).join() === ',soloturk', liveryIds(def));
+const f16 = await loadAircraftDefinition('f16');
+check('F-16: liveries come from an asset index, not from the code (no third-party marks in git)',
+  typeof f16.model.liveriesUrl === 'string' && !('liveries' in f16.model));
+const bare = { model: {} };
+check('no index: the standard paint only', (await loadLiveryIndex(bare)) && liveryIds(bare).join() === '');
+// a definition with a loaded index (what the asset build writes, see blender/aircraft/f16/textures.py --livery)
+const def = { model: {}, liveries: { show: { name: 'Gösteri', url: 'x.glb', materials: { skin: { roughness: 0.62 }, skin_plain: { color: 0x141517, roughness: 0.4 } },
+  hideMaterials: ['band_yellow'], smoke: { color: 'white', points: [[-4.8, 0, 2.4], [4.8, 0, 2.4]] } } } };
+check('index ids: the standard paint first', liveryIds(def).join() === ',show', liveryIds(def));
 check('unknown / empty id: standard paint', liverySpec(def, '') === null && liverySpec(def, 'nope') === null);
-const spec = liverySpec(def, 'soloturk');
-check('SoloTürk: wingtip smoke points', spec && spec.smoke && spec.smoke.points.length === 2);
+const spec = liverySpec(def, 'show');
+check('the spec carries its id and smoke points', spec && spec.id === 'show' && spec.smoke.points.length === 2);
 
 const origMap = new THREE.Texture(); origMap.anisotropy = 8;
 const skin = new THREE.MeshStandardMaterial({ name: 'skin', map: origMap, roughness: 0.5, metalness: 0.3 });
@@ -33,7 +40,7 @@ check('the base-colour map is swapped', skin.map === paint && paint.anisotropy =
 check('material overrides apply', skin.roughness === 0.62 && plain.color.getHex() === 0x141517 && plain.roughness === 0.4);
 check('untouched materials stay', !other.userData.liveryOrig);
 check('hidden materials hide their mesh', mMesh.visible === false);
-check('rig.livery names it', rig.livery === 'soloturk');
+check('rig.livery names it', rig.livery === 'show');
 
 applyLivery(rig, livery);   // a second rig sharing the (cached) materials: same result, nothing compounds
 check('re-applying is idempotent', skin.map === paint && plain.color.getHex() === 0x141517);

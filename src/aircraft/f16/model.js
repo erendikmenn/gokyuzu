@@ -21,21 +21,9 @@ export const model = {
     screen_rwr: 'f16.rwr',
   },
   thumbnail: ROOT + 'renders/aircraft/f16/thumb.jpg',
-  // display liveries (src/aircraft/livery.js); the colour maps: blender/aircraft/f16/textures.py --livery <id>
-  liveries: {
-    soloturk: {
-      name: 'SoloTürk',
-      url: ROOT + 'assets/aircraft/f16/f16_livery_soloturk.glb',
-      // gloss display paint; the plain-coloured parts (intake lip, hood, wingtip launchers) black
-      materials: { skin: { roughness: 0.62 }, skin_lod: { roughness: 0.62 }, skin_plain: { color: 0x141517, roughness: 0.4 } },
-      // no missiles at a display: the smoke pods sit on the wingtip launchers
-      // the wingtip stores stay: SoloTürk flies AIM-9-bodied smoke pods there (photos); only the live-round bands go
-      hideMaterials: ['band_yellow', 'band_brown'],
-      // smoke from the tail of those pods (aim9x() in blender/aircraft/f16/f16_parts.py: y 4.815, s 11.12, z 1.878 →
-      // model x, y = z - CG_Z, z = s - CG_S)
-      smoke: { color: 'white', points: [[-4.815, -0.02, 2.39], [4.815, -0.02, 2.39]] },
-    },
-  },
+  // display liveries (src/aircraft/livery.js): an index the asset build writes when local brand liveries exist
+  // (blender/aircraft/f16/textures.py --livery <id>); absent → the standard paint only
+  liveriesUrl: ROOT + 'assets/aircraft/f16/liveries.json',
 };
 
 const D2R = Math.PI / 180;

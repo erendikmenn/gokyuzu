@@ -46,7 +46,10 @@ MARKINGS = brand.markings('f16', {'tail_code': 'GK', 'tail_code_pos': (13.28, 4.
 MARKINGS_PLUGIN = brand.module('markings/f16.py')
 FAST = '--fast' in sys.argv
 # --livery <name>: a display livery on the same atlas (base colour only: skin_color_<name>.jpg + a 1024² copy for the
-# LOD, normal / ORM stay shared). blender/aircraft/f16/livery_<name>.py paints it.
+# LOD, normal / ORM stay shared), painted by the local brand module liveries/f16/<name>.py (outside git,
+# blender/common/brand.py). The module provides paint(...), markings(...), roundel_tr and META (menu name, swatch,
+# material overrides, hidden materials, smoke points), which goes into assets/aircraft/f16/liveries.json for the game
+# (src/aircraft/livery.js). Without brand files the repository builds no livery and the game offers none.
 LIVERY = sys.argv[sys.argv.index('--livery') + 1] if '--livery' in sys.argv else None
 W = H = LY.W
 RNG = np.random.default_rng(1604)
@@ -404,8 +407,9 @@ def main():
     base = to_lin(base)
     LIV = None
     if LIVERY:
-        import importlib
-        LIV = importlib.import_module('livery_' + LIVERY)
+        rel = f'liveries/f16/{LIVERY}.py'
+        brand.require(rel, f'The F-16 livery {LIVERY!r}')
+        LIV = brand.module(rel)
         base, radome = LIV.paint(sf, S, Y, Z, NY, NZ, PT, (REG_FUS, REG_WINGU, REG_WINGL, REG_STABU, REG_STABL, REG_FIN, REG_MISC))
         base = to_lin(base)
     # a display aircraft is kept clean: weathering at a fraction of the service paint's
@@ -613,6 +617,16 @@ def main():
         img.save(os.path.join(OUT, f'skin_color_{LIVERY}.jpg'), quality=92)
         img.resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, f'skin_color_{LIVERY}_lod.jpg'), quality=90)
         img.resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, f'skin_color_{LIVERY}_preview.jpg'), quality=85)
+        # the game's livery index: one entry per built livery (merged, so several liveries can be built one by one)
+        idx_p = os.path.join(OUT, '..', 'liveries.json')
+        try:
+            with open(idx_p, encoding='utf-8') as f:
+                idx = json.load(f)
+        except (OSError, ValueError):
+            idx = {}
+        idx[LIVERY] = {**LIV.META, 'url': f'f16_livery_{LIVERY}.glb'}
+        with open(idx_p, 'w', encoding='utf-8') as f:
+            json.dump(idx, f, ensure_ascii=False, indent=1, sort_keys=True)
         print(f'[tex] livery {LIVERY} done {time.time() - t0:.1f}s')
         return
     img.save(os.path.join(OUT, 'skin_color.jpg'), quality=92)

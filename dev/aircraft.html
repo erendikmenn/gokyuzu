@@ -19,7 +19,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createAssetLoader } from '../src/core/assets.js';
 import { loadAircraftDefinition } from '../src/aircraft/registry.js';
 import { createDisplay } from '../src/avionics/index.js';
-import { loadLivery, applyLivery } from '../src/aircraft/livery.js';
+import { loadLivery, applyLivery, loadLiveryIndex } from '../src/aircraft/livery.js';
 import { createSmoke, SMOKE_COLORS } from '../src/app/smoke.js';
 
 const q = new URLSearchParams(location.search);
@@ -48,7 +48,7 @@ const def = await loadAircraftDefinition(q.get('id') || 'f16');
 const gltf = def.model.url ? await loader.loadGLTF(def.model.url) : null;
 const rig = def.createRig(gltf ? gltf.scene : null);
 rig.object.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-const livery = q.get('livery') ? await loadLivery(loader, def, q.get('livery')) : null;
+const livery = q.get('livery') ? await loadLiveryIndex(def).then(() => loadLivery(loader, def, q.get('livery'))) : null;
 applyLivery(rig, livery);
 // detailed cockpit (CONTRACTS-SF.md §6.2.1): a second GLB attached to the rig; ?cockpit=0 previews interior_lite only
 if (def.model.cockpitUrl && rig.attachCockpit && q.get('cockpit') !== '0') {

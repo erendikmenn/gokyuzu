@@ -1,7 +1,7 @@
 // Main menu: cinematic Golden Gate dusk scene, aircraft cards, grouped spawn list, controls summary, "Uç".
 import { injectCSS, BASE_CSS } from './styles.js';
 import { el, clamp, rootUrl, storageGet, storageSet, keyChips } from './util.js';
-import { assetUrl } from '../core/assets.js';
+import { assetUrl, assetData } from '../core/assets.js';
 import { goldenGateSceneSVG, planformSVG, SCENE_VB } from './art.js';
 import { AIRCRAFT_INFO, CATEGORY_LABEL, AIRPORTS, AIRPORT_ORDER, MENU_CONTROLS } from './data.js';
 import { shared } from './shared.js';
@@ -496,7 +496,29 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     initSpawn(stored);
     // display liveries (src/aircraft/livery.js): the paint per aircraft, kept across maps; '' = the standard paint
     const liveries = storageGet(`${STORE_KEY}.liveries`) || {};
-    const liveryFor = (a) => (a && a.liveries && a.liveries.some((l) => l.id === liveries[a.id]) ? liveries[a.id] : '');
+    // the offered liveries come from the asset build (model.liveriesUrl, src/aircraft/livery.js): none without one
+    const liveryLists = new Map();   // aircraft id → [{ id, name, swatch }] (null while loading)
+    const COLOR = /^#[0-9a-f]{3,8}$/i;
+    function fetchLiveries(a) {
+      if (!a || liveryLists.has(a.id)) return;
+      liveryLists.set(a.id, null);
+      import(new URL(`../aircraft/${a.id}/model.js`, import.meta.url).href)
+        .then((m) => (m && m.model && m.model.liveriesUrl ? assetData(m.model.liveriesUrl, 'json') : {}))
+        .catch(() => ({}))
+        .then((j) => {
+          const out = [];
+          for (const [id, e] of Object.entries(j || {})) {
+            if (!e || !/^[a-z0-9_-]+$/i.test(id) || typeof e.name !== 'string') continue;
+            const sw = Array.isArray(e.swatch) && e.swatch.length === 2 && e.swatch.every((c) => COLOR.test(c)) ? e.swatch : ['#202226', '#8a9096'];
+            out.push({ id, name: e.name.slice(0, 24), swatch: sw });
+          }
+          liveryLists.set(a.id, out);
+          if (!closed && currentAircraft() === a && out.length) { renderHero(false); refresh(); }
+        });
+    }
+    const liveriesOf = (a) => (a && liveryLists.get(a.id)) || [];
+    // (while the list loads the stored choice stands: main.js drops an id the index does not have)
+    const liveryFor = (a) => (!a || !liveries[a.id] ? '' : liveryLists.get(a.id) === null || liveriesOf(a).some((l) => l.id === liveries[a.id]) ? liveries[a.id] : '');
     let closed = false, hintBox = null;
 
     const root = el('div', touch ? 'gkm gkm-touch' : 'gkm', container);
@@ -694,7 +716,8 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         const ex = el('div', 'gkm-extra', heroText);
         for (const [k, v] of info.extra) { const s = el('span', null, ex, k); el('b', null, s, v); }
       }
-      if (a.liveries && a.liveries.length) renderPaint(a);
+      fetchLiveries(a);
+      if (liveriesOf(a).length) renderPaint(a);
     }
     function renderPaint(a) {
       const row = el('div', 'gkm-paint', heroText);
@@ -703,7 +726,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       group.style.margin = '0';
       group.setAttribute('role', 'radiogroup');
       group.setAttribute('aria-label', 'Boya');
-      const opts = [{ id: '', name: 'Standart', swatch: ['#8a9096', '#5d6369'] }, ...a.liveries];
+      const opts = [{ id: '', name: 'Standart', swatch: ['#8a9096', '#5d6369'] }, ...liveriesOf(a)];
       const btns = opts.map((o) => {
         const b = el('button', null, group);
         b.type = 'button';
@@ -767,7 +790,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       selLabel.textContent = s ? `${apt ? `${apt.short} · ` : ''}${lab.title}` : '—';
       spawnMap.setSelected(spawnId);
       const info = a ? AIRCRAFT_INFO[a.id] : null;
-      const liv = a && a.liveries ? a.liveries.find((l) => l.id === liveryFor(a)) : null;
+      const liv = liveriesOf(a).find((l) => l.id === liveryFor(a)) || null;
       flySub.textContent = a ? `${(info && info.short) || a.name}${liv ? ` ${liv.name}` : ''} · ${apt ? `${apt.short} ` : ''}${lab.title}` : '';
     }
 
