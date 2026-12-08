@@ -98,6 +98,14 @@ fn base_leg_shrinks_to_half() {
     let b = pts.iter().find(|p| p.kind == WpKind::Base).expect("base point");
     let f = pts.iter().find(|p| p.kind == WpKind::If).expect("IF");
     assert_eq!((b.x, b.z - f.z), (2600.0, 2600.0), "base leg 0.5 × 5200 m");
+    // 100 m less map: 0.5 does not fit either → B stays outside at 0.5 on the same side (tests/nav.test.mjs twin)
+    let env = Some(NavEnv { obstacle: false, bounds: Some(Bounds { min_x: -30000.0, max_x: 30000.0, min_z: -30000.0, max_z: 14400.0 }) });
+    let n = build_approach(&rw, NavCat::Airliner, &From { x: 20000.0, z: 0.0, track: f64::NAN }, env.as_ref(), &mut w, &mut id, &mut out);
+    let pts = &out[..n];
+    let b = pts.iter().find(|p| p.kind == WpKind::Base).expect("base point");
+    let f = pts.iter().find(|p| p.kind == WpKind::If).expect("IF");
+    assert_eq!((f.z, b.x, b.z - f.z), (8.0 * 1852.0, 2600.0, 2600.0), "IF at 8 NM, base 0.5 × 5200 m");
+    assert!(b.z > 14400.0 + 3000.0, "base outside the map");
 }
 
 #[test]
