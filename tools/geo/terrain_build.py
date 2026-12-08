@@ -191,6 +191,11 @@ def main():
     # ---------------- airports: flatten aerodrome + runway rectangles to the airport elevation ----------------
     if DEM_SOURCE != '3dep':   # ist: sloped airport surfaces through the runway profiles (terrain_airports.py)
         h2 = terrain_airports.flatten(apts, h2, water2, CORE['x0'], CORE['z0'], D2, log)
+        # landmark grade zones (data/ist/terrain_grade.json): DSM residue under a landmark set to its real ground, here so
+        # the shore ramp / pyramid and both the JS client and the Rust sim see the graded heights
+        import terrain_grade_zones
+        h2 = terrain_grade_zones.apply(terrain_grade_zones.load(), h2, water2, CORE['x0'], CORE['z0'], D2,
+                                       [a['zone'] for a in apts], log)
     for apt in (runways['airports'] if DEM_SOURCE == '3dep' else []):
         elev = apt['elevation']
         cx, cz = apt['center']['x'], apt['center']['z']
