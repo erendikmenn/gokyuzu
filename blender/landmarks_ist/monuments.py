@@ -240,7 +240,7 @@ def minaret_specs(s, r_tall=2.3, r_short=2.1):
     return out
 
 
-def spec_camlica():
+def spec_camlica(tymp=False):
     s, o, h = site('camlica_camii')
     M = minaret_specs(s, 2.6, 2.4)
     tall = [m for m in M if m[2] > 100]
@@ -257,6 +257,10 @@ def spec_camlica():
         'corner_domes': [[sx * (hx - 9), sy * (hy - 9), 12.0, 30.5] for sx in (-1, 1) for sy in (-1, 1)],
         'court': [cw, abs(court_near - court_far), (court_near + court_far) / 2, 10.0, 7, 5],
         'minarets': M,
+        # ?lm=ty variant: with exedra_fit the middle +y (qibla) exedra passes ~1.9 m beyond the hall wall and its skirt
+        # would run down to the ground as a windowless tower over the qibla facade; stop it on the hall roof (30 m).
+        # The live model has no tympana, so it is unchanged
+        **({'skirt_floor': {'+y': 30.0}} if tymp else {}),
     }
 
 
@@ -300,34 +304,45 @@ def spec_suleymaniye():
     }
 
 
-def spec_yeni_cami():
+def spec_yeni_cami(tymp=False):
     s, o, h = site('yeni_cami')
     L, Wd = s['length'], s['width']
     hall = 41.0
     court_far = -(L - 26.0) + 1.0
+    cx, cd = (17.5, 6.0) if tymp else (14.0, 7.0)
     return s, o, h, {
         'hall': [min(Wd, 42.0), hall, 20.0, 26.0 - hall / 2 - 0.5], 'dome': [17.5, 25.0, 3.5, 36.0],
         'semis': ['+y', '-y', '+x', '-x'], 'exedrae': {'+y': 2}, 'turrets': True, 'turret_r': 1.8,
-        'corner_domes': [[sx * 14.0, 26.0 - hall / 2 + sy * 14.0, 7.0, 20.5] for sx in (-1, 1) for sy in (-1, 1)],
+        # with tympana (?lm=ty variant) the corner domes move clear of the ±x semi-dome tympana (istkit.semi_skirt):
+        # x 14 -> 17.5, Ø 7 -> 6; the live model keeps 14 / 7
+        'corner_domes': [[sx * cx, 26.0 - hall / 2 + sy * 14.0, cd, 20.5] for sx in (-1, 1) for sy in (-1, 1)],
         'court': [min(Wd, 40.0), abs(court_far - (26.0 - hall)), (court_far + 26.0 - hall) / 2, 8.0, 5, 4],
         'minarets': [[sx * (min(Wd, 40.0) / 2 - 1.5), 26.0 - hall - 1.5, 52.0, 3, 1.7] for sx in (-1, 1)],
     }
 
 
-def build_mosque(lid, name, spec_fn):
+def build_mosque(lid, name, spec_fn, tymp=False):
     def fn(lod):
         s, o, h, spec = spec_fn()
-        b = Build(lid, name, lod)
+        if tymp:
+            spec = dict(spec, tympana=True, exedra_fit=True)
+        b = Build(f'{lid}_ty' if tymp else lid, name, lod)
         mosque(b, spec)
         return b
     return fn
 
 
-def export_mosque(lid, name, spec_fn, dists=(2200, 9000)):
+def export_mosque(lid, name, spec_fn, dists=(2200, 9000), tymp=False):
+    """tymp=True exports the semi-dome tympanum variant as <lid>_ty (group 'ty', replaces <lid>; the
+    game's default on İstanbul, ?lm=old shows <lid>)."""
     s, o, h, spec = spec_fn()
     w, d, hh, cy = spec['hall']
     fp = [(-w / 2, cy - d / 2), (w / 2, cy - d / 2), (w / 2, cy + d / 2), (-w / 2, cy + d / 2), (0.0, 0.0)]
-    export_landmark(lid, name, build_mosque(lid, name, spec_fn), o, h, base='terrain', footprint=fp, dists=dists)
+    if tymp:
+        export_landmark(f'{lid}_ty', name, build_mosque(lid, name, spec_fn, tymp=True), o, h, base='terrain', footprint=fp,
+                        dists=dists, extra={'group': 'ty', 'replaces': lid})
+    else:
+        export_landmark(lid, name, build_mosque(lid, name, spec_fn), o, h, base='terrain', footprint=fp, dists=dists)
 
 
 # ---- Ayasofya (Hagia Sophia): ochre plaster, shallow ribbed dome on a low windowed drum, two great semi-domes along the
@@ -939,6 +954,12 @@ LANDMARKS = {
     'sultanahmet': lambda: export_mosque('sultanahmet', 'Sultanahmet Camii', spec_sultanahmet),
     'suleymaniye': lambda: export_mosque('suleymaniye', 'Süleymaniye Camii', spec_suleymaniye),
     'yeni_cami': lambda: export_mosque('yeni_cami', 'Yeni Cami', spec_yeni_cami, dists=(1800, 8000)),
+    # semi-dome tympanum variants (group 'ty', the game's default; ?lm=old = the live ids above): built only when named
+    'camlica_camii_ty': lambda: export_mosque('camlica_camii', 'Çamlıca Camii', lambda: spec_camlica(tymp=True), dists=(2600, 11000),
+                                                tymp=True),
+    'sultanahmet_ty': lambda: export_mosque('sultanahmet', 'Sultanahmet Camii', spec_sultanahmet, tymp=True),
+    'suleymaniye_ty': lambda: export_mosque('suleymaniye', 'Süleymaniye Camii', spec_suleymaniye, tymp=True),
+    'yeni_cami_ty': lambda: export_mosque('yeni_cami', 'Yeni Cami', lambda: spec_yeni_cami(tymp=True), dists=(1800, 8000), tymp=True),
     'ayasofya': lambda: export_landmark('ayasofya', 'Ayasofya-i Kebir Camii', build_ayasofya, site('ayasofya')[1], site('ayasofya')[2],
                                         base='terrain', footprint=[(-33, -38), (33, -38), (33, 38), (-33, 38), (0, 0)], dists=(2200, 9000)),
     'haydarpasa': lambda: export_landmark('haydarpasa', 'Haydarpaşa Garı', build_haydarpasa, site('haydarpasa')[1], site('haydarpasa')[2],
@@ -958,7 +979,7 @@ for _k in SKY:
 def main():
     reset_scene()
     palace_mats()
-    names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else list(LANDMARKS)
+    names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [k for k in LANDMARKS if not k.endswith('_ty')]
     for n in names:
         LANDMARKS[n]()
 

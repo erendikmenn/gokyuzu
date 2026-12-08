@@ -26,7 +26,7 @@ const platform = `${os.platform()}-${os.arch()}`;
 export const KTX_DIR = path.join(HERE, '.bin', `ktx-${VERSION}-${platform}`);
 export const KTX_BIN = path.join(KTX_DIR, 'bin', 'ktx');
 
-function run(cmd, args, opts = {}) { return execFileSync(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], ...opts }).toString(); }
+function run(cmd, args, opts = {}) { const out = execFileSync(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], ...opts }); return out ? out.toString() : ''; }   // stdio 'inherit': no output buffer (null)
 
 export function ktxVersion() {
   try { return run(KTX_BIN, ['--version']).trim(); } catch { return null; }

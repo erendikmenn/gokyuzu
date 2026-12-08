@@ -8,6 +8,8 @@ import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayB
 import { createCityMaterial, prepareCityGeometry, setAnisotropy } from './city_material.js';
 import { createCityObstacles } from './city_obstacles.js';
 import { createCityTrees } from './city_trees.js';
+import { landmarkGroups } from './landmark-groups.js';
+import { MAPEXP, V2B, V2C, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox, inV2, createV2Buildings } from './mapexp.js';
 
 const BASE = 'assets/sf/city/';
 function freeArray() { this.array = null; }
@@ -20,6 +22,53 @@ const SPEED_LO = 120, SPEED_HI = 260, LOOKAHEAD = 2.5;
 // far tiles (L2 blocks, L3 towers) are small but were never unloaded: a long flight kept every one it passed (a 10-min
 // İstanbul flight: +37 geometries a minute, +75 MB of buffers on a phone); they go after FAR_UNLOAD_S unused seconds
 const FAR_UNLOAD_S = { phone: 30, tablet: 45, default: 120 };
+
+/** ?lm=<g>[,<g>…] only: the exclusion zones of the preview landmark groups ([{ x0, z0, x1, z1, poly }], or null). */
+async function loadLmZones(map) {
+  if (typeof location === 'undefined' || !map || !map.data) return null;
+  // only the groups named in ?lm= (no map id → no default groups: the default 'ty' mosques stand on the live sites and
+  // carry no zones of their own; 'old' is dropped)
+  const groups = landmarkGroups(new URLSearchParams(location.search));
+  const zones = [];
+  for (const g of groups) {
+    try {
+      const r = await fetch(`${map.data}landmarks-exclude-${g}.json`);
+      if (!r.ok) continue;
+      for (const lm of Object.values((await r.json()).landmarks || {})) {
+        for (const poly of lm.zones || []) {
+          const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
+          zones.push({ x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), poly });
+        }
+      }
+    } catch (e) { console.info(`[city] lm=${g}: no exclusion zones`, e && e.message); }
+  }
+  if (zones.length) console.info(`[city] lm: ${zones.length} landmark zones sink the city buildings in them`);
+  return zones.length ? zones : null;
+}
+
+/** The zones overlapping a tile (its vertices' x/z range, tile-local + cx/cz), or null. */
+function zonesInTile(zones, P, n, cx, cz) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let v = 0; v < n; v++) {
+    const x = P[v * 3], z = P[v * 3 + 2];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  const hit = zones.filter((q) => q.x1 >= x0 + cx && q.x0 <= x1 + cx && q.z1 >= z0 + cz && q.z0 <= z1 + cz);
+  return hit.length ? hit : null;
+}
+
+function inLmZones(zones, x, z) {
+  for (const q of zones) {
+    if (x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1) continue;
+    let inside = false;
+    const P = q.poly;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+      if ((P[i][1] > z) !== (P[j][1] > z) && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) inside = !inside;
+    }
+    if (inside) return true;
+  }
+  return false;
+}
 
 export async function createCity(ctx, options = {}) {
   const opt = { ...DEFAULTS, ...options };
@@ -38,8 +87,18 @@ export async function createCity(ctx, options = {}) {
   const cls = q0 && q0.deviceClass, cp = (ctx.packs && ctx.packs.city) || {};
   const atlasVar = ctx.assets && (cls === 'phone' ? cp.atlasTiny || cp.atlasSmall : cls === 'tablet' ? cp.atlasSmall : null);
   const farUnload = FAR_UNLOAD_S[cls] || FAR_UNLOAD_S.default;
-  const materialP = createCityMaterial(ctx.renderer, atlasVar ? ctx.assets + atlasVar : base + 'atlas/', q0 && q0.anisotropy, ctx.loader?.ktx2);
+  const liveAtlas = atlasVar ? ctx.assets + atlasVar : base + 'atlas/';
+  // ?mapexp=d+ (İstanbul comparison prototype): the experimental İstanbul facade / roof atlas, same layer layout
+  const exp = mapExpOn(ctx.map) && MAPEXP >= 3;
+  const expAtlas = exp || (mapExpOn(ctx.map) && !!V2B);   // g0–g2 use the İstanbul atlas too (shared with the v2 buildings)
+  const materialP = expAtlas
+    ? createCityMaterial(ctx.renderer, expUrl(V2C ? 'atlas_c/' : cls === 'phone' || cls === 'tablet' ? 'atlas_small/' : 'atlas/'), q0 && q0.anisotropy, ctx.loader?.ktx2)
+      .catch((e) => { console.warn('[mapexp] atlas', e); return createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2); })
+    : createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2);
   materialP.catch(() => {});
+  // ?lm=a (landmark groups in preview): city buildings inside the group's exclusion zones (data/<map>/landmarks-exclude-
+  // <g>.json, not baked into the tiles yet) are sunk like the map v2 sample, so the new models are not hidden in them
+  const lmZones = await loadLmZones(ctx.map);
   const index = await assetData(base + 'index.json', 'json');
   const { material, materialFar, uniforms, textures } = await materialP;
   const gltf = ctx.loader?.gltf || (await import('../core/assets.js')).createAssetLoader(ctx.renderer).gltf;
@@ -50,6 +109,13 @@ export async function createCity(ctx, options = {}) {
   buildings.name = 'city_buildings';
   buildings.matrixWorldAutoUpdate = false;   // static tiles: their matrixWorld is set once (finish), no per-frame walk
   group.add(buildings);
+  // ?mapexp=g0|g1|g2 (map v2 sample): rule-set buildings in the v2 rect; the live ones there are sunk (placeSlice)
+  const v2 = mapExpOn(ctx.map) && !!V2B;
+  if (v2) {
+    createV2Buildings(ctx, getH, material, { shadows: opt.shadows })
+      .then((m) => { if (m) group.add(m); })
+      .catch((e) => console.warn('[mapexp] v2 buildings', e));
+  }
 
   // ---- tile registry ------------------------------------------------------------------------------------------
   const levels = index.levels.map((l) => ({ ...l, map: new Map() }));
@@ -180,14 +246,45 @@ export async function createCity(ctx, options = {}) {
     const P = pos.array, n = pos.count;
     const anc = geo.getAttribute('uv1');
     const { cx, cz } = job;
+    if (job.lmZ === undefined) job.lmZ = lmZones ? zonesInTile(lmZones, P, n, cx, cz) : null;   // ?lm=: nearly always null
+    const LZ = job.lmZ;
     const end = Math.min(n, job.v + count);
     if (job.rec.placement === 'anchor' && anc) {
       const A = anc.array;
+      if (exp && job.v === 0 && !job.expScale && cx > peninsulaBox.x0 - 600 && cx < peninsulaBox.x1 + 600 && cz > peninsulaBox.z0 - 600 && cz < peninsulaBox.z1 + 600) {
+        // ?mapexp=d: historic peninsula buildings to 2–4 storeys (per building = per ground anchor); facade v follows
+        const top = new Map();
+        for (let v = 0; v < n; v++) { const k = A[v * 2] * 65536 + A[v * 2 + 1]; const y = P[v * 3 + 1]; if (!(top.get(k) >= y)) top.set(k, y); }
+        const sc = new Map();
+        let lowered = 0;
+        for (let v = 0; v < n; v++) {
+          const k = A[v * 2] * 65536 + A[v * 2 + 1];
+          if (sc.has(k)) continue;
+          const s = peninsulaScale(A[v * 2] + cx, A[v * 2 + 1] + cz, top.get(k)) ?? 1;
+          sc.set(k, s);
+          if (s < 1) lowered++;
+        }
+        job.expScale = sc;
+        job.expFacade = geo.getAttribute('aFacade');
+        job.expNormal = geo.getAttribute('normal');   // facade v only on walls (roof cells keep their plan-based UV)
+        if (lowered) console.info(`[mapexp] tile ${job.rec.i}_${job.rec.j}: ${lowered} buildings lowered`);
+      }
+      const ES = job.expScale, FA = job.expFacade && job.expFacade.array, FS = job.expFacade && job.expFacade.itemSize;
+      const NA = job.expNormal && job.expNormal.array, NS = job.expNormal && job.expNormal.itemSize, NN = job.expNormal && job.expNormal.normalized ? 127 : 1;
       for (let v = job.v; v < end; v++) {
         const a = A[v * 2], b = A[v * 2 + 1];
         let g = job.lastG;
-        if (a !== job.lastA || b !== job.lastB) { g = getH(a + cx, b + cz); job.lastA = a; job.lastB = b; job.lastG = g; }
-        const y = P[v * 3 + 1];
+        if (a !== job.lastA || b !== job.lastB) {
+          g = getH(a + cx, b + cz); job.lastA = a; job.lastB = b; job.lastG = g;
+          if (LZ) job.lastSink = inLmZones(LZ, a + cx, b + cz);
+        }
+        let y = P[v * 3 + 1];
+        if (v2 && inV2(a + cx, b + cz)) { P[v * 3 + 1] = g - 40; continue; }   // map v2 sample: replaced
+        if (LZ && job.lastSink) { P[v * 3 + 1] = g - 40; continue; }   // ?lm=<g>: replaced by a preview landmark
+        if (ES && y >= 0.05) {
+          const s = ES.get(a * 65536 + b);
+          if (s < 1) { y *= s; if (FA && (!NA || Math.abs(NA[v * NS + 1] / NN) < 0.5)) FA[v * FS + 1] *= s; }
+        }
         if (y < 0.05) {
           const gv = getH(P[v * 3] + cx, P[v * 3 + 2] + cz);
           P[v * 3 + 1] = (gv < g ? gv : g) - 1.5;
@@ -198,7 +295,10 @@ export async function createCity(ctx, options = {}) {
     } else {
       for (let v = job.v; v < end; v++) {
         const g = getH(P[v * 3] + cx, P[v * 3 + 2] + cz);
-        const y = P[v * 3 + 1];
+        let y = P[v * 3 + 1];
+        if (exp) y = peninsulaCap(P[v * 3] + cx, P[v * 3 + 2] + cz, y);   // ?mapexp=d: far blocks on the peninsula
+        if (v2 && inV2(P[v * 3] + cx, P[v * 3 + 2] + cz)) y = 0;   // map v2 sample: far blocks in the rect flattened
+        if (LZ && inLmZones(LZ, P[v * 3] + cx, P[v * 3 + 2] + cz)) y = 0;   // ?lm=<g>: far blocks in the zones flattened
         P[v * 3 + 1] = y < 0.05 ? g - 2.0 : y + g;
       }
     }

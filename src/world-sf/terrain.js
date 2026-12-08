@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState } from './terrain-material.js';
 import { createHorizonRing } from './terrain-horizon.js';
+import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
 import { assetData, assetImage, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
@@ -136,11 +137,21 @@ export async function createTerrain(ctx) {
   }
   const root = nodes.get(key(0, 0, 0));
   let querySink = null;   // sim worker's world mirror: tiles in / out (see the height queries)
+  // map v2 vertical slice (?mapexp=g0s|g2s, mapexp.js SLICE): our own L8 imagery tiles (tools/mapexp/v2_slice.py) on the
+  // existing L8 nodes, below the region's deepest imagery level; loaded like any other imagery tile
+  if (SLICE && ctx.map && ctx.map.id === 'ist' && mapExpOn(ctx.map)) {
+    try {
+      const sl = await assetData(expUrl('v2/l8/slice.json'), 'json');
+      let k = 0;
+      for (const [i, j] of sl.tiles) { const n = nodes.get(key(8, i, j)); if (n) { n.img = true; n.slice = true; k++; } }
+      console.info(`[mapexp] slice ${SLICE.style} ${SLICE.fmt}: ${k} L8 imagery tiles`);
+    } catch (e) { if (isNetworkError(e)) throw e; console.warn('[mapexp] slice.json', e && e.message); }
+  }
 
   // ---------------- quality (CONTRACTS-SF.md §8) ----------------
   const IMG_DEEPEST = Math.max(...index.nodes.filter((r) => r[8]).map((r) => r[0]));   // 8 (1 m/px)
   const qual = { geo: 1, tex: 1, imgCap: IMG_DEEPEST, maxTex: 520, maxTiles: 950, aniso: 8 };
-  const hasImg = (n) => n.img && n.L <= qual.imgCap;
+  const hasImg = (n) => n.img && (n.L <= qual.imgCap || n.slice);
   function refreshChildImg() { for (const n of nodes.values()) if (n.children) n.childImg = n.children.some(hasImg); }
   function readQuality(q) {
     if (!q) return;
@@ -204,6 +215,9 @@ export async function createTerrain(ctx) {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const detailTex = flat(128, 128, 128);
   const shared = createTerrainShared({ depthTex, waveTex, detailTex, rootMinX: RX, rootMinZ: RZ });
+  // ?mapexp= comparison prototype (İstanbul only, off by default): overlay uniforms before any tile material compiles
+  terrainMaterialState.exp = mapExpOn(ctx.map) ? MAPEXP : 0;
+  if (terrainMaterialState.exp) setupTerrainExp(shared, BASE);
   waterP.then((bmp) => {
     if (bmp && !disposed) {
       const t = new THREE.Texture(bmp);
@@ -253,8 +267,8 @@ export async function createTerrain(ctx) {
     inflight++;
     try {
       const hp = n.heights && !n.packed ? Promise.resolve(null) : fetchHeights(n);
-      const ip = hasImg(n) ? assetData(`${BASE}img/${n.L}/${n.i}_${n.j}.webp`, 'blob')
-        .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })) : null;
+      const ip = !hasImg(n) ? null : n.slice ? sliceImage(n) : assetData(`${BASE}img/${n.L}/${n.i}_${n.j}.webp`, 'blob')
+        .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
       const [buf, bmp] = await Promise.all([hp, ip]);
       if (buf) decodeHeights(n, buf);
       n.bitmap = bmp;
@@ -272,6 +286,18 @@ export async function createTerrain(ctx) {
     } finally {
       inflight--;
     }
+  }
+
+  /** Slice tile (mapexp SLICE): WebP -> ImageBitmap, or KTX2 (ETC1S / UASTC) -> a GPU-ready CompressedTexture through the
+   *  game's shared KTX2 loader. Phones get the 512 px (1 m/px) files (UASTC has no 512 px file: ETC1S there). */
+  function sliceImage(n) {
+    const phone = ctx.quality && ctx.quality.deviceClass === 'phone';
+    const fmt = phone && SLICE.fmt === 'uastc' ? 'etc1s' : SLICE.fmt;
+    const base = expUrl(`v2/l8/${SLICE.style}/${n.i}_${n.j}${phone ? '.512' : ''}`);
+    if (fmt === 'webp') return assetData(`${base}.webp`, 'blob').then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+    // parse, not load: loader.ktx2.load is the page-lifetime shared cache (assets.js shareKTX2, keepData), which would
+    // keep every visited tile's mips in memory; this path also gets the same retry / network-error handling as WebP
+    return assetData(`${base}.${fmt}.ktx2`, 'arrayBuffer').then((buf) => new Promise((res, rej) => loader.ktx2.parse(buf, res, rej)));
   }
 
   // Height files hold the 4 children of one node, which the selection always requests together: siblings share one
@@ -418,11 +444,12 @@ export async function createTerrain(ctx) {
     if (n.bitmap && !hasImg(n)) { if (n.bitmap.close) n.bitmap.close(); n.bitmap = null; }   // level dropped by quality
     // texture
     if (n.bitmap) {
-      const t = new THREE.Texture(n.bitmap);
+      const ready = n.bitmap.isTexture;   // KTX2 slice tile: already a CompressedTexture with its mip chain
+      const t = ready ? n.bitmap : new THREE.Texture(n.bitmap);
       t.colorSpace = THREE.SRGBColorSpace;
       t.flipY = false;
       t.premultiplyAlpha = false;
-      t.generateMipmaps = true;
+      t.generateMipmaps = !ready;
       t.minFilter = THREE.LinearMipmapLinearFilter;
       t.magFilter = THREE.LinearFilter;
       t.anisotropy = Math.min(qual.aniso, maxAniso);
@@ -430,7 +457,7 @@ export async function createTerrain(ctx) {
       t.needsUpdate = true;
       const tt = performance.now();
       renderer.initTexture(t);
-      if (qual.release) { const b = t.image; t.image = null; if (b && b.close) b.close(); }   // robustness: keep only the GPU copy (never re-uploaded)
+      if (qual.release && !ready) { const b = t.image; t.image = null; if (b && b.close) b.close(); }   // robustness: keep only the GPU copy (never re-uploaded)
       prof.tex = Math.max(prof.tex || 0, performance.now() - tt);
       n.tex = t;
       texCount++;

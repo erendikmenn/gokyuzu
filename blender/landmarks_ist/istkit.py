@@ -604,9 +604,10 @@ def alem(b, x, y, z, h=3.0, r=0.18):
         g.cylinder((x, y, z + h * zz - rr), rr, 2 * rr, sides=6, r_top=rr * 0.6, cap_top=True)
 
 
-def minaret(b, x, y, z0, H, r=1.6, sherefe=3, base_h=None, lod=None, cap_ratio=0.18, sides=None, stone='stone'):
+def minaret(b, x, y, z0, H, r=1.6, sherefe=3, base_h=None, lod=None, cap_ratio=0.18, sides=None, stone='stone', balcony=None):
     """Ottoman pencil minaret standing at (x, y) on ground z0, total height H (to the tip of the cone, alem excluded).
-    Square base (kürsü) -> transition -> polygonal shaft with `sherefe` balconies -> petek -> lead cone (külah)."""
+    Square base (kürsü) -> transition -> polygonal shaft with `sherefe` balconies -> petek -> lead cone (külah).
+    balcony: şerefe overhang (m; default 1.05, 0.8 at LOD2), smaller for the slender 19th-century minarets."""
     lod = b.lod if lod is None else lod
     n = sides or {0: 12, 1: 8, 2: 6}[lod]
     S = b[stone]
@@ -637,7 +638,7 @@ def minaret(b, x, y, z0, H, r=1.6, sherefe=3, base_h=None, lod=None, cap_ratio=0
         loft(S, [ring(rk, n, c=(x, y)), ring(rk * 0.985, n, c=(x, y))], [za, zb], 4, 4, smooth=lod < 2)
     for k, z in enumerate(lv):
         rk = r * (1 - 0.04 * (2 * k + 1))
-        rb = rk + (1.05 if lod < 2 else 0.8)
+        rb = rk + (balcony if balcony is not None else (1.05 if lod < 2 else 0.8))
         if lod == 2:
             S.cylinder((x, y, z - 0.6), rb, 1.2, sides=n, cap_top=True, cap_bottom=True)
             continue
@@ -660,6 +661,33 @@ def minaret(b, x, y, z0, H, r=1.6, sherefe=3, base_h=None, lod=None, cap_ratio=0
     return z0 + H
 
 
+def semi_skirt(mb, c, r, ang, z_bot, z_top, seg, rect=None, ts_u=8.0, n_v=None, z_out=-4.0):
+    """Half-cylinder wall (tympanum / skirt) under a semi-dome or exedra from half_dome(c, r, .., ang, seg): closes the
+    gap between the roof (z_bot) and the springing (z_top) on the curved side, its top ring on half_dome's rim vertices.
+    rect (x0, x1, y0, y1): roof outline; skirt segments with an end more than 0.5 m outside it run down to z_out
+    (ground, or a court portico roof) so there is no open underside. UV: u = arc / ts_u; n_v window rows over the gap
+    (wall texture), or metric v = z / ts_u when n_v is None (stone)."""
+    c = V(c)
+    d = V(math.cos(ang), math.sin(ang), 0.0)
+    s = V(-math.sin(ang), math.cos(ang), 0.0)
+    hgt = max(z_top - z_bot, 1e-3)
+    pts = []
+    for i in range(seg + 1):
+        a = -math.pi / 2 + math.pi * i / seg
+        p = c + d * (r * math.cos(a)) + s * (r * math.sin(a))
+        out = False
+        if rect is not None:
+            x0, x1, y0, y1 = rect
+            out = p[0] < x0 - 0.5 or p[0] > x1 + 0.5 or p[1] < y0 - 0.5 or p[1] > y1 + 0.5
+        pts.append((p, out, r * math.pi * i / seg / ts_u))
+    vz = (lambda z: (z - z_bot) / hgt * n_v) if n_v else (lambda z: (z - z_bot) / ts_u)
+    for (p0, o0, u0), (p1, o1, u1) in zip(pts[:-1], pts[1:]):
+        zb = z_out if (o0 or o1) else z_bot             # per quad: rectangular, no wedge against the hall wall
+        mid = (p0 + p1) / 2 - c
+        mb.quad_facing((p0[0], p0[1], zb), (p1[0], p1[1], zb), (p1[0], p1[1], z_top), (p0[0], p0[1], z_top),
+                       V(mid[0], mid[1], 0.0), uv=[(u0, vz(zb)), (u1, vz(zb)), (u1, vz(z_top)), (u0, vz(z_top))])
+
+
 def mosque(b, spec):
     """Classical Ottoman mosque from a spec (frame: +Y toward the qibla wall, origin at the central dome centre on
     the ground). Units m. Keys:
@@ -673,6 +701,18 @@ def mosque(b, spec):
       minarets: [[x, y, H, sherefe, r]...]
       side_galleries: [[x0, x1, y0, y1, h, n]] low domed galleries (revak) along the hall
       stone: material key ('stone' / 'ochre')
+      drum_buttresses: bool      buttresses around the drum below LOD2 (default True; off for small 19th-c. domes)
+      seg / rings: int           dome segments / meridian rings (default per LOD: 24/16/10, 6/4/3)
+      skirt_floor: {dir: z}      where a semi-dome's tympanum passes beyond the hall it runs down to z (default:
+                                 the court portico roof for '-y' when there is a court, else the ground)
+      tympana: bool (default False)   build the tympanum walls (semi_skirt) under semi-domes and exedrae that spring
+                                 above the hall roof; off by default so the live mosques keep their geometry (the A-group
+                                 lod_spec and the *_ty monument variants turn it on)
+      exedra_fit: bool (default False)   exedrae sit on the semi-dome rim instead of the old R*0.78 offset: centre at
+                                 sqrt(R² - rr²) from the semi-dome centre, springing at z_semi - rr*0.9 - 0.3, finer
+                                 mesh (seg max(6, seg//3), 3 rings); 3 exedrae use rr 0.36R and a π/3 step (else 0.42R,
+                                 π/2.6). Off by default so the A group and live mosques keep their geometry (only the
+                                 *_ty monument variants turn it on)
     """
     lod = b.lod
     st = spec.get('stone', 'stone')
@@ -681,8 +721,9 @@ def mosque(b, spec):
     w, d, hh, cy = spec['hall']
     D, zb, dh, crown = spec['dome']
     R = D / 2
-    seg = {0: 24, 1: 16, 2: 10}[lod]
-    rn = {0: 6, 1: 4, 2: 3}[lod]
+    seg = spec.get('seg', {0: 24, 1: 16, 2: 10}[lod])
+    rn = spec.get('rings', {0: 6, 1: 4, 2: 3}[lod])
+    tymp = spec.get('tympana', False)
     # --- prayer hall block (walls with windows) + flat lead-covered roof slab
     hx, hy = w / 2, d / 2
     hall = [(-hx, cy - hy), (hx, cy - hy), (hx, cy + hy), (-hx, cy + hy)]
@@ -707,14 +748,37 @@ def mosque(b, spec):
         dvec = V(math.cos(a), math.sin(a), 0)
         c = dvec * sq + V(0, 0, z_semi)
         half_dome(L, c, R, semi_h + R * 0.25, a, seg=seg // 2, rings_n=max(2, rn - 1))
+        # tympanum under the semi-dome: the springing sits above the hall roof (gap up to ~14 m), else open underneath
+        hall_rect = (-hx, hx, cy - hy, cy + hy)
+        gap = z_semi - hh
+        # where the skirt passes beyond the hall front it stops on the adjoining court portico roof, not the ground
+        z_out = spec.get('skirt_floor', {}).get(key)
+        if z_out is None and key == '-y' and spec.get('court'):
+            z_out = spec['court'][3]
+        z_out = -4.0 if z_out is None else z_out
+        if tymp and gap > 0.05:
+            semi_skirt(W if gap >= 3.0 else S, c, R, a, hh, z_semi, seg // 2, rect=hall_rect, z_out=z_out,
+                       n_v=max(1, round(gap / 4.5)) if gap >= 3.0 else None, ts_u=8.0 if gap >= 3.0 else 4.0)
         ex = spec.get('exedrae', {}).get(key, 0)
         if ex and lod < 2:
-            rr = R * 0.42
+            fit = spec.get('exedra_fit', False)
+            if fit:
+                # exedrae on the semi-dome rim (centre where the exedra circle meets the semi-dome circle)
+                rr = R * (0.36 if ex >= 3 else 0.42)
+                step = math.pi / 3 if ex >= 3 else math.pi / 2.6
+                dist = math.sqrt(R * R - rr * rr)
+                ex_seg, ex_rn = max(6, seg // 3), 3
+            else:
+                rr, step, dist = R * 0.42, math.pi / 2.6, R * 0.78
+                ex_seg, ex_rn = max(4, seg // 4), 2
             for k in range(ex):
-                t = (k - (ex - 1) / 2) * (math.pi / 2.6)
-                cc = c + (dvec * math.cos(t) + V(-math.sin(a), math.cos(a), 0) * math.sin(t)) * (R * 0.78)
-                cc[2] = z_semi - R * 0.35
-                half_dome(L, cc, rr, rr * 0.9, a + t, seg=max(4, seg // 4), rings_n=2)
+                t = (k - (ex - 1) / 2) * step
+                cc = c + (dvec * math.cos(t) + V(-math.sin(a), math.cos(a), 0) * math.sin(t)) * dist
+                cc[2] = z_semi - rr * 0.9 - 0.3 if fit else z_semi - R * 0.35
+                half_dome(L, cc, rr, rr * 0.9, a + t, seg=ex_seg, rings_n=ex_rn)
+                if tymp and cc[2] - hh > 0.05:
+                    semi_skirt(S, V(cc[0], cc[1], 0.0), rr, a + t, hh, cc[2], ex_seg if fit else max(4, seg // 4),
+                               rect=hall_rect, z_out=z_out, ts_u=4.0)
         # collision: a box over the semi-dome footprint
         lo = V(min(c[0], c[0] + dvec[0] * R) - R * abs(dvec[1]), min(c[1], c[1] + dvec[1] * R) - R * abs(dvec[0]), hh)
         hi = V(max(c[0], c[0] + dvec[0] * R) + R * abs(dvec[1]), max(c[1], c[1] + dvec[1] * R) + R * abs(dvec[0]), z_semi + semi_h + R * 0.25)
@@ -722,7 +786,7 @@ def mosque(b, spec):
     # --- drum with windows + dome + alem
     nwin = spec.get('drum_windows', max(12, int(D * 1.2) // 2 * 2))
     loft(Dr, [ring(R * 0.98, seg), ring(R * 0.98, seg)], [zb, zb + dh], u_turns=nwin, ts_v=dh, v0=zb)
-    if lod < 2:
+    if lod < 2 and spec.get('drum_buttresses', True):
         # buttresses around the drum
         nb = min(nwin, 24) if lod == 0 else 8
         for k in range(nb):

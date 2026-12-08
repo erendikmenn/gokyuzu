@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { createTraffic } from './landmarks_traffic.js';
 import { isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
 import { createCollision, exportPrims } from './landmark-collision.js';
+import { MAPEXP, mapExpOn } from './mapexp.js';
+import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
 
 const BASE = 'assets/sf/landmarks/';
 const _v = new THREE.Vector3();
@@ -486,6 +488,32 @@ export async function createLandmarks(ctx) {
     if (isNetworkError(e)) throw e;   // connection lost, not a missing build
     (ctx.map && ctx.map.id !== 'sf' ? console.info : console.warn)(`[landmarks] no ${base}index.json yet`, e.message);
     return empty;
+  }
+  // ?mapexp=e+ (İstanbul comparison prototype): re-modelled Galata Kulesi from assets/ist/_exp/landmarks/
+  if (mapExpOn(ctx.map) && MAPEXP >= 4) {
+    for (const d of index.landmarks || []) {
+      if (d.id !== 'galata_kulesi') continue;
+      d.lods = d.lods.map((l) => ({ ...l, url: l.url.replace('assets/ist/landmarks/', 'assets/ist/_exp/landmarks/') }));
+      console.info('[mapexp] galata_kulesi from assets/ist/_exp/landmarks/');
+    }
+  }
+  // Landmark groups (İstanbul, landmark-groups.js): also load <base>index_<group>.json for the map's default groups
+  // (ist: 'ty', the mosque kit: sultanahmet_ty ... "replaces" the live sultanahmet ...) and every group listed in ?lm=
+  // (comma separated, e.g. ?lm=a). ?lm=old: none of the default groups (the old mosque models). Ids already in index.json
+  // are kept from index.json; an added entry with "replaces": "<id>" takes the place of that live landmark.
+  const mapId = ctx.map ? ctx.map.id : null;
+  const lmGroups = typeof location === 'undefined' ? [] : landmarkGroups(new URLSearchParams(location.search), mapId);
+  const lmDefaults = (mapId && LM_DEFAULT[mapId]) || [];
+  for (const g of lmGroups) {
+    const tag = lmDefaults.includes(g) ? `lm ${g} (default)` : `?lm=${g}`;
+    try {
+      const extra = await ctx.loader.loadJSON(`${base}index_${g}.json`);
+      const { added, removed } = mergeLandmarkGroup(index, extra);
+      console.info(`[landmarks] ${tag}: +${added.length} from index_${g}.json${removed.length ? `, replacing ${removed.join(', ')}` : ''}`);
+    } catch (e) {
+      if (isNetworkError(e)) throw e;
+      console.info(`[landmarks] ${tag}: no ${base}index_${g}.json`, e.message);
+    }
   }
   const sink = { warn: [], lamp: [] };
   // ?lmfar=0: every far-LOD mesh keeps its own material (A/B)

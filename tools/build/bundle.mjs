@@ -38,6 +38,19 @@ const IMPORT_MAP_RE = /\n?[ \t]*<script type="importmap">([\s\S]*?)<\/script>/;
 const MODULE_RE = /<script type="module" src="([^"]+)"><\/script>/g;
 const posix = (p) => p.split(path.sep).join('/');
 
+/** esbuild plugin: local-only experiments become stubs in the publish build. src/world-sf/mapexp_g3.js (?mapexp=g3, Google
+ *  Photorealistic 3D Tiles, a devDependency that also needs an API key) never ships: its factory resolves to null, so the
+ *  world skips the layer. */
+function experimentStubPlugin() {
+  return {
+    name: 'experiment-stub',
+    setup(build) {
+      build.onResolve({ filter: /(^|\/)mapexp_g3\.js$/ }, () => ({ path: 'mapexp_g3', namespace: 'experiment-stub' }));
+      build.onLoad({ filter: /.*/, namespace: 'experiment-stub' }, () => ({ contents: 'export async function createG3Tiles() { return null; }\nexport const redact = (s) => String(s);\n', loader: 'js' }));
+    },
+  };
+}
+
 /** esbuild plugin: bare specifiers through the page's import map (exact keys and "prefix/" keys, longest prefix first). */
 function importMapPlugin(pageDir, imports) {
   const exact = new Map(), prefixes = [];
@@ -124,7 +137,7 @@ export async function bundlePage({ root, dist, page, define = {} }) {
     minify: true, lineLimit: LINE_LIMIT, target: TARGET, charset: 'utf8', legalComments: 'eof',
     sourcemap: 'external', sourcesContent: true,
     metafile: true, logLevel: 'silent', define,
-    plugins: [importMapPlugin(pageDir, imports), sourceUrlPlugin(root, JS_DIR)],
+    plugins: [experimentStubPlugin(), importMapPlugin(pageDir, imports), sourceUrlPlugin(root, JS_DIR)],
   });
   // a dynamic import esbuild could not follow would fetch an unbundled module at runtime: fail instead
   const noMatch = (w) => /^The glob pattern import\(.*\) did not match any files$/.test(w.text);
