@@ -8,8 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import * as THREE from 'three';
-import { createFixedWingModel } from '../src/flight/fixedwing.js';
-import { createHelicopterModel } from '../src/flight/helicopter.js';
+import { createFixedWingModel, createHelicopterModel } from './fdm.mjs';
 import { createRoute } from '../src/nav/route.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { layout, createBuffer, StringTable, RefTable, GROUPS, H } from '../src/sim/schema.js';

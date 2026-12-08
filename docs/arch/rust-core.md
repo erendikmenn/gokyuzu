@@ -222,8 +222,8 @@ vary by ±20 % between runs (JIT warm-up), the WASM ones by a few per cent.
 
 ## Game-side adapter (`?fdm=wasm`): design note
 
-Not implemented. It is coded once the sim worker work (`feature/sim-worker`: SimHost in a worker, three-free world
-queries) is merged, against that interface. This section fixes the shape so the two pieces meet without rework.
+The adapter is `src/flight/wasm-model.js` (fixed wing: adapter steps 1–5, helicopter: step 6a); the `?fdm=wasm` flag in
+the hosts is still open. This section fixed the shape so the two pieces meet without rework.
 
 ### Where it plugs in
 
@@ -248,8 +248,9 @@ host: `src/flight/wasm-model.js` wraps `fdm-wasm.mjs` in the FixedWingModel / He
    as THREE objects updated in place after each `step`; enum codes → strings through the adapter's tables
    (`ASSIST_*`, `WARN_NAMES` / `HE_WARN_NAMES`, autopilot modes, autobrake 1000 / 1001); `warnings` as an object
    rebuilt from the bit mask (keys in the JS model's order: the schema's shapes depend on it). The publisher's slot
-   must equal the JS model's. The acceptance test is `tests/sim-parity.test.mjs` run with the WASM model under
-   `host-math`, bit-exact over every schema field.
+   must equal the JS model's. The acceptance test is `tests/sim-wasm.test.mjs`: the JS model and the WASM adapter side
+   by side through the publisher, bit-exact over every schema field (sim-parity over the WASM model checks the
+   publisher against the adapter's own properties, not against JS).
 4. **Commands.** `applyCommand` calls model methods by name. The shim provides the same names (`command`,
    `failures.inject / clear / random`, `setAssist`, `assist.requestApproach / cancelApproach`, `engageNav`,
    `setRoute`, `setMass`, `reset`). It also provides the setters commands.js writes (`pendingThrottle = null` →
@@ -287,7 +288,15 @@ host: `src/flight/wasm-model.js` wraps `fdm-wasm.mjs` in the FixedWingModel / He
    lift / landing / blocked / water, route LNAV to the hover point, random failures).
 3. Route: `route_load` + write-back (see blocker 4; adapter step 5, the helicopter through the same base in step 6a), then `?fdm=wasm` in both
    hosts, with a game-level smoke test.
-4. CI: `wasm-replay.mjs` over the recordings, plus the sim suites with the WASM model.
+4. CI: `wasm-replay.mjs` over the recordings, plus the sim suites with the WASM model (local only for now: CI runs
+   the JS mode). The sim suites (sim-parity, sim-view, sim-worker) build their models through `tests/fdm.mjs`:
+   `GK_FDM=wasm` (`npm run test:wasm`, with sim-wasm; the build at `GK_FDM_WASM` or the `wasm` profile output, its
+   date logged) runs them over the WASM adapter unchanged. What that shows: sim-parity / sim-view, that the
+   publisher, host and view are neutral over the adapter (WASM against itself: the JS reference is sim-wasm);
+   sim-worker, the in-thread WASM model against the worker (still the JS model, the worker-core test too) and the
+   JS-recorded hashes (`BASE_HASHES`, `ASSIST_ON_HASHES`, `ROUTE_HASH`), which keep anchoring the runs once the
+   worker builds WASM models. Its scheduler unit tests (failures.js fire / tick) stay on the JS model. A throwing
+   listener: the WASM fixed wing logs it, the WASM helicopter rethrows it after the call (as the JS models).
 
 The assist layer's readout is already in the state block; the shim maps it back to `assist.phase / cue / prot / app / at`
 objects, and the NAV block to the `nav` object (`kind` / `phase` strings, `rw` → the runway end).
@@ -303,5 +312,6 @@ objects, and the NAV block to the `nav` object (`kind` / `phase` strings, `rw` �
 - [x] route / LNAV (src/nav): 952bc18; fixed-wing hooks 3089365; helicopter hooks 052afbd; route parity 2b69a7f;
       route in the WASM 8895b9d
 - [x] the host shim (`src/flight/wasm-model.js`): fixed wing (adapter steps 1–5), helicopter (step 6a)
-- [ ] the `?fdm=wasm` flag in both hosts (worker `init { fdm }`, main.js, fallback), the sim suites with `GK_FDM=wasm`
+- [x] the sim suites with `GK_FDM=wasm` (`tests/fdm.mjs`, `npm run test:wasm`; adapter step 7)
+- [ ] the `?fdm=wasm` flag in both hosts (worker `init { fdm }`, main.js, fallback)
 - [ ] a live JS / WASM compare of route approaches over terrain and obstacles (the recordings' world is flat)

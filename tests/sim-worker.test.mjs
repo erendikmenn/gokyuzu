@@ -1,8 +1,9 @@
 // Worker SimHost prerequisites and host (docs/arch/sim-split.md "Worker host"): the host-seeded random-failure
 // scheduler, … Run: node tests/sim-worker.test.mjs
 // No framework: prints a PASS/FAIL table, exits 1 on failure.
-import { createFixedWingModel } from '../src/flight/fixedwing.js';
-import { createHelicopterModel } from '../src/flight/helicopter.js';
+import { createFixedWingModel, createHelicopterModel } from './fdm.mjs';
+import { createFixedWingModel as jsFixedWing } from '../src/flight/fixedwing.js';
+import { createHelicopterModel as jsHelicopter } from '../src/flight/helicopter.js';
 import { newSeed } from '../src/sim/host.js';
 import { NS } from '../src/world-sf/terrain-sampler.js';
 
@@ -12,11 +13,13 @@ const SPECS = {};
 for (const id of ['a320neo', 'b737', 'f16', 'f22', 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 const FLAT = { runways: { airports: [] }, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null };
 const model = (id, opts) => (SPECS[id].category === 'helicopter' ? createHelicopterModel : createFixedWingModel)(SPECS[id], opts);
+// (section 1 tests failures.js's scheduler itself: fire / _readHost / tick, always on the JS model)
+const jsModel = (id, opts) => (SPECS[id].category === 'helicopter' ? jsHelicopter : jsFixedWing)(SPECS[id], opts);
 
 // ---- 1. random failures seeded by the host ------------------------------------------------------------------------
 {
   const draws = (id, seed) => {
-    const m = model(id, { failureSeed: seed });
+    const m = jsModel(id, { failureSeed: seed });
     const r = m.failures.random, out = [];
     for (let i = 0; i < 12; i++) { out.push(r.fire('rare', 'cruise')); m.failures.clear(); }
     return { out: out.join(','), source: r.source };
@@ -33,7 +36,7 @@ const model = (id, opts) => (SPECS[id].category === 'helicopter' ? createHelicop
   const s1 = newSeed(), s2 = newSeed();
   check('newSeed(): 32-bit unsigned integers from the platform CSPRNG', Number.isInteger(s1) && s1 >= 0 && s1 < 2 ** 32 && s1 !== s2, `${s1} ${s2}`);
   // a host without window.__game (the worker): settings and tutorial state through setHost
-  const m = model('a320neo', { failureSeed: 7 }), r = m.failures.random;
+  const m = jsModel('a320neo', { failureSeed: 7 }), r = m.failures.random;
   r.setHost({ mode: 'realistic', hold: true });
   r._readHost();
   const held = r.mode === 'realistic' && r._hostHold === true;
@@ -42,7 +45,7 @@ const model = (id, opts) => (SPECS[id].category === 'helicopter' ? createHelicop
   check('setHost({ mode, hold }): the scheduler reads the host\'s settings instead of window.__game', held && r.mode === 'off' && r._hostHold === false);
   // through tick(): no window.__game here; a held host never fires, a hosted mode fires (realistic, after the 60 s grace)
   const run = (hold) => {
-    const f = model('a320neo', { failureSeed: 99 });
+    const f = jsModel('a320neo', { failureSeed: 99 });
     f.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: 200 }, FLAT);   // (cruise: parked has no hazard)
     f.failures.random.setHost({ mode: 'realistic', hold });
     f.failures.random.elapsed = 1e4;
@@ -343,6 +346,10 @@ const BASE_HASHES = {
   'f16 ground': '8d1d658a8be9', 'f16 air': 'b2e7574f4b2e', 'f22 ground': '2d2121715609', 'f22 air': 'f23496258e52',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
 };
+// the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex): with GK_FDM=wasm they
+// anchor these checks to JS even once both sides run the WASM core
+const ASSIST_ON_HASHES = { 'a320neo ground': '2afd7b235314', 'f16 air': 'bb27854761f1', 'uh60 air': 'c1fba260d142' };
+const ROUTE_HASH = '99da7e0b2b29';
 /** The "Assist off" run of tests/assist.test.mjs (mode 'never'): f = the model (in-thread) or a FlightView (worker). */
 async function assistOffRun(id, air, f, { step, after = async () => {} }) {
   const r = rng(id.length * 7 + (air ? 1 : 0));
@@ -410,9 +417,10 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
         step: (inp) => { if (lever !== inp) { lever = inp; host.setLever(inp); } host.step(1 / 60, inp); },
         after: () => host.flush(),
       });
-      if (hThread !== hWorker || evT.join() !== evW.join()) diffs.push(`${id} ${hThread.slice(0, 8)}/${hWorker.slice(0, 8)} ev ${evT.length}/${evW.length}`);
+      const gold = ASSIST_ON_HASHES[`${id} ${air ? 'air' : 'ground'}`];
+      if (hThread !== hWorker || evT.join() !== evW.join() || hThread.slice(0, 12) !== gold) diffs.push(`${id} ${hThread.slice(0, 12)}/${hWorker.slice(0, 12)} (JS ${gold}) ev ${evT.length}/${evW.length}`);
     }
-    check('Worker host: Assist on (its events, its lever moves) flies the in-thread flight, event for event', diffs.length === 0, diffs.join('; ') || 'a320neo ground, f16 air, uh60 air');
+    check('Worker host: Assist on (its events, its lever moves) flies the in-thread flight, event for event, and the JS-recorded hashes', diffs.length === 0, diffs.join('; ') || 'a320neo ground, f16 air, uh60 air');
 
     // events: the handler reads the model as of its emit; commands apply without a step; failInject's provisional answer
     const v = await host.create({ spec: SPECS.a320neo }, {});
@@ -536,7 +544,7 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
     const rW = mkRoute(); v.setRoute(rW);
     await host.flush();
     const b = await fly(v, async (inp) => { host.step(1 / 60, inp); await host.flush(); }, rW);
-    check('Worker host: a route flown by nav sequences as in-thread (mirrored structure, the worker\'s sequencing reported back), page edit mid-flight included', a.hash === b.hash && a.seqs === b.seqs && a.seqs.length > 3, `legs ${a.seqs} / ${b.seqs}; ${a.hash.slice(0, 12)} / ${b.hash.slice(0, 12)}`);
+    check('Worker host: a route flown by nav sequences as in-thread (mirrored structure, the worker\'s sequencing reported back), page edit mid-flight included; the JS-recorded hash', a.hash === b.hash && a.hash.slice(0, 12) === ROUTE_HASH && a.seqs === b.seqs && a.seqs.length > 3, `legs ${a.seqs} / ${b.seqs}; ${a.hash.slice(0, 12)} / ${b.hash.slice(0, 12)} (JS ${ROUTE_HASH})`);
     host.stop();
   }
 }
