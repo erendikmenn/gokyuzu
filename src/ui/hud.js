@@ -260,11 +260,12 @@ function attitude(f, out) {
   out.roll = Math.atan2(-_r.y, _u.y) / DEG;
   const hz = Math.hypot(_f.x, _f.z);
   out.hdg = Number.isFinite(f.heading) ? wrap360(f.heading) : (hz > 1e-3 ? wrap360(Math.atan2(_f.x, -_f.z) / DEG) : 0);
-  // angle of attack / sideslip: the model's published values (degrees, through the air: weather.js wind included; every
-  // host publishes them), else from the body-frame velocity
-  if (Number.isFinite(f.aoa) && Number.isFinite(f.sideslip)) { out.aoa = f.aoa; out.beta = f.sideslip; return out; }
+  // angle of attack / sideslip above 5 m/s through the air (taxiing: 0): the model's published values (degrees, through
+  // the air: weather.js wind included; every host publishes them), else from the body-frame velocity
   const v = f.velocity;
-  if (v && v.lengthSq() > 25) {
+  const spd = Number.isFinite(f.airspeed) ? f.airspeed : v ? v.length() : 0;   // (= |velocity| without wind)
+  if (spd > 5 && Number.isFinite(f.aoa) && Number.isFinite(f.sideslip)) { out.aoa = f.aoa; out.beta = f.sideslip; return out; }
+  if (v && spd > 5) {
     _q.copy(q).invert();
     _v.copy(v).applyQuaternion(_q);
     out.aoa = Math.atan2(-_v.y, -_v.z) / DEG;
@@ -428,6 +429,7 @@ export function createHUD(container) {
     q[i++] = ap ? (ap.on ? 1 : 0) + 2 * (ap.athr ? 1 : 0) + 4 * (ap.lnav ? 1 : 0) : 0;
     q[i++] = ap ? num(ap.altitude) : 0; q[i++] = ap ? num(ap.heading) : 0; q[i++] = ap ? num(ap.speed) : 0;
     q[i++] = w ? (w.stall ? 1 : 0) + (w.overspeed ? 2 : 0) : 0;
+    q[i++] = num(f.aoa); q[i++] = num(f.sideslip);   // (the slip indicator moves with the wind alone)
     q[i++] = n && n.valid ? n.dist + 1e6 * n.index : -1; q[i++] = n && n.valid ? n.brg : 0;
     q[i++] = aptCache ? aptCache.brg + 1000 * aptCache.dist : -1;
     const cam = compact() ? null : shared.camera, cq = cam && cam.quaternion;   // (camera: the full HUD's pitch ladder)

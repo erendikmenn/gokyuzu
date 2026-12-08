@@ -36,6 +36,7 @@ pub struct Weather {
     pub w20: f64,
     pub sig_hi: f64,
     pub turb_on: bool,
+    pub windy: bool,
     pub s: u32,
     pub gu: f64,
     pub gv: f64,
@@ -70,6 +71,7 @@ impl Weather {
             ..Default::default()
         };
         w.turb_on = n.turbulence > 0.0 || w.sig_u0 > 0.0;
+        w.windy = n.wind_kt > 0.0 || n.gust_kt > 0.0 || n.turbulence > 0.0;   // moving air (autopilot wind laws)
         w.reset();
         w
     }

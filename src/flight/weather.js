@@ -42,9 +42,10 @@ export function makeWeather(n) {
     sigU0: n.gustKt > n.windKt ? ((n.gustKt - n.windKt) * KT) / 3 : 0,   // peak gust ≈ mean + 3σ
     w20: Math.max(45 * KT * n.turbulence, 0.93 * W),                      // low-altitude σw = 0.1·W20
     sigHi: hiSigma(n.turbulence),
-    turbOn: false, s: 0, gu: 0, gv: 0, gw: 0, gx: 0, gy: 0, gz: 0,
+    turbOn: false, windy: false, s: 0, gu: 0, gv: 0, gw: 0, gx: 0, gy: 0, gz: 0,
   };
   w.turbOn = n.turbulence > 0 || w.sigU0 > 0;
+  w.windy = n.windKt > 0 || n.gustKt > 0 || n.turbulence > 0;   // (moving air: the autopilot's wind laws; an OAT- / seed-only setting is still air)
   weatherReset(w);
   return w;
 }

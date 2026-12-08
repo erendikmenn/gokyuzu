@@ -67,13 +67,18 @@ teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumala
   - rudder (yan kayma komutu) burnu pist yönüne çevirir;
   - ≤ 5° rüzgâr tarafı kanat aşağı yatış, yanal hızı eksene tutar (PI).
 - Savaş uçaklarında autoland yok; davranış değişmedi.
-- İkisi de yalnız hava açıkken çalışır. Hava yokken LOC ve flare yasası staging ile bit-aynıdır (kayıtlar karşılaştırıldı).
+- İkisi de yalnız hava hareketliyken çalışır (`windKt`, `gustKt` ya da `turbulence` > 0). Hava yokken ya da yalnız OAT
+  veya seed verildiğinde LOC ve flare yasası staging ile bit-aynıdır (kayıtlar karşılaştırıldı).
 
 **Helikopter AFCS.**
 - Pedallar ortadayken burnu bağıl rüzgâra çeviren yasa (8–12 m/s) artık `min(hava hızı, yer hızı)`'na bakar. Yan
   rüzgârda nokta üzerinde hover'da baş tutulur. Arka rüzgârda yer hızı yüksek, hava hızı ≈ 0 iken burun avlanmaz.
 - Hız tutma, hover civarında yer hızını, ≈30–50 kt'den sonra hava hızını kullanır. Cruise tutma bu yüzden rüzgârda IAS
   tutar.
+  - Harman ağırlığı yakalama anında donar; pilot çubuğu oynatırken ya da oturma (settling) sırasında güncellenir.
+  - Her karede güncellenen bir harman, arka rüzgârda tutulan büyüklüğü hava hızına göre monoton olmaktan çıkarıyordu
+    (eğim `1 − W·b'`). Hold hover'a kaçıyordu.
+- Hover/cruise seçimi (cruise'dan hover'a geçiş, nav devri) yer hızına bakar.
 - Rüzgâr yoksa ikisi de eskisiyle bit-aynıdır.
 
 ## Ölçümler (JS testleri)
@@ -91,6 +96,8 @@ teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumala
 | A320 / 737 AP iniş, 15 kt yan rüzgâr | temas eksenden 1,9 / 2,5 m, baş 0,6 / 0,5°, yatış 4,6 / 4,9°, çökme 0,83 / 0,82 m/s (önce 170 m kaçıyordu) |
 | A320 / 737 AP iniş, 25 kt yan rüzgâr | temas 2,3 / 3,3 m, baş 0,2 / 0,4°, çökme 0,87 m/s |
 | Rüzgârlı tırmanış 150→600 m, 25 kt karşı rüzgâr | süre ±%5, yerde mesafe −%11…−24 |
+| UH-60 cruise hold, 20 kt arka rüzgâr, 77 / 70 kt GS (350 m) | 90 s boyunca her karede cruise, IAS sapması ≤ 0,33 kt |
+| UH-60 karşı rüzgârda hover, nav bağla ve temizle | hover'da kalıyor, 60 s'de sapma 0,4 m |
 | UH-60, ISA +20 / 1000 m | kullanılabilir güç 2752 → 2311 kW, HOGE gücü 1846 → 1890 kW |
 
 Testler:
@@ -104,7 +111,7 @@ Testler:
   - ISA +30;
   - rüzgârlı tırmanış (tüm uçaklar);
   - 15 / 25 kt yan rüzgârda AP iniş (yolcu jetleri).
-- `tests/helicopter.test.mjs`, 34a–f.
+- `tests/helicopter.test.mjs`, 34a–i.
 
 **Parite kayıtları** (native, WASM replay, canlı):
 - sabit kanat: `wind-takeoff`, `wind-climb`, `wind-landing`;
@@ -128,4 +135,15 @@ Testler:
   28, V)` hava hızına bakıyor.
 - **Hamle adımı.** Önceki alt adımın `ad.V` / `psi` değerlerini kullanıyor (etkisi ≈ 2e-4 m).
 - **Savaş uçağı wind-landing kayıtları.** Elle flare'de kazayla bitiyor; kaza sonrası parite kapsanmıyor.
+- **Helikopter NAV.** Rota hızında IAS ile TAS karışıyor. Bu önceden vardı ve düzeltmek havasız yolu da değiştirir;
+  ayrı iş.
+- **Hover modunda `ap.speed`.** Hover'da tutulan değer yayınlanıyor; 0 yayınlamak havasız kayıtları değiştirir.
+- **OAT uçuşta değişirse** helikopter trim tablosu ancak bir sonraki reset'te yenilenir.
+- **Worker yanıtı.** `setWeather`'ın worker yanıtı tahminle (normalize) dönüyor; worker tarafı normalize edilmiş değeri
+  geri yollamıyor.
+- **Statik sürtünme.** Takılı durum yaw momentine bakmıyor; staging'de de var, rüzgârdan bağımsız.
+- **AP'siz eller-serbest tutuş, arka rüzgârda düşük hava hızı: hatalı.** 20 kt arka rüzgârda 60 kt GS / 27 KIAS'ta
+  eller serbest bırakılınca hava hızı ≈ 15 s'de 0'a düşüyor; helikopter tırmanıp burnunu rüzgâra çeviriyor (90 s'de
+  IAS 59 / GS 27, +150 m). 77 kt GS / 44 KIAS düzgün (IAS 40 sabit). Olası neden: yer hızına bakan hover artırımı
+  (`wAug`) ile hız tutmanın düşük hava hızında çakışması. İncelenmedi; hava UI'ından önce bakılmalı.
 - **METAR vekili kapsam dışı.**

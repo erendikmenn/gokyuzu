@@ -306,7 +306,7 @@ export function createAutopilot(m) {
       const trackCmd = st.app.course + Math.asin(clamp(vLatDes / Math.max(gsSpeed, 30), -0.5, 0.5));
       // weather: drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed (without
       // weather the law is the old one, bit for bit)
-      if (m._wx) {
+      if (m._wx && m._wx.windy) {
         const driftL = gsSpeed > 20 ? wrap180((ad.psi - Math.atan2(m.velocity.x, -m.velocity.z)) / DEG) * DEG : 0;
         hdgCmd = trackCmd + clamp(driftL, -0.3, 0.3);
       } else hdgCmd = trackCmd;
@@ -364,7 +364,7 @@ export function createAutopilot(m) {
     // decrab (airliners, below decrabHeight in the flare): the rudder (sideslip command) yaws the nose onto the runway
     // course, a wing-low bank (≤ 5°) holds the centerline track against the sideslip
     // (weather only: without it the old flare, bit for bit)
-    if (m._wx && st.phase === 'FLARE' && !fighter && m.agl < DECRAB_H) {
+    if (m._wx && m._wx.windy && st.phase === 'FLARE' && !fighter && m.agl < DECRAB_H) {
       const c = st.app.course;
       const crab = wrap180((ad.psi - c) / DEG) * DEG;
       out.pedal = clamp((ad.beta + 1.5 * crab) / ((spec.fcs?.betaMax ?? 8) * DEG), -1, 1);

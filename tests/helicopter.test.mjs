@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
 import spec from '../src/aircraft/uh60/spec.js';
+import { createRoute } from '../src/nav/route.js';
 
 const DEG = 180 / Math.PI;
 const KT = 0.514444;
@@ -1199,18 +1200,51 @@ let curve = [];
   }
   // g) AFCS cruise hold in wind: engaged at 80 kt over the ground into a 30 kt head wind / with a 20 kt tail wind, it
   //    holds the airspeed it captured (capture and feedback through the same speed), not the ground speed
-  for (const [from, kt] of [[0, 30], [180, 20]]) {
+  for (const [from, kt] of [[0, 30], [180, 20], [180, 30]]) {
     const f = make();
     f.setWeather({ windFromDeg: from, windKt: kt });
     f.reset({ x: 0, z: 0, heading: 0, altitude: 500, speed: 80 * KT }, flatWorld);
     const inp = newInput({ throttle: f.pendingThrottle });
     fly(f, flatWorld, inp, 3);
     f.command('autopilot');
-    const ias0 = f.ias;
-    fly(f, flatWorld, inp, 90);
-    check(`34g. AFCS cruise hold in a ${kt} kt ${from ? 'tail' : 'head'} wind: IAS held (±3 kt) for 90 s, ground speed ≠ IAS`,
-      f.autopilot.on && Math.abs(f.ias - ias0) < 3 * KT && Math.abs(hspeed(f) - f.ias) > 10 * KT && !f.crashed,
+    const ias0 = f.ias, gs0 = hspeed(f), lowAir = ias0 < 15;   // (below ≈ 30 kt through the air the hold is over the ground)
+    let minGs = gs0, gs60 = gs0;
+    fly(f, flatWorld, inp, 90, 1 / 60, (t, f) => { minGs = Math.min(minGs, hspeed(f)); if (Math.abs(t - 60) < 0.009) gs60 = hspeed(f); });
+    check(`34g. AFCS cruise hold in a ${kt} kt ${from ? 'tail' : 'head'} wind: ${lowAir ? 'slow through the air: stays in cruise, ground speed held (≥ 85 %, not falling over the last 30 s)' : 'IAS held (±3 kt) for 90 s, ground speed ≠ IAS'}`,
+      f.autopilot.on && f.autopilot.mode === 'cruise' && !f.crashed && (lowAir ? minGs > 0.85 * gs0 && hspeed(f) > gs60 - 0.5 * KT : Math.abs(f.ias - ias0) < 3 * KT && Math.abs(hspeed(f) - f.ias) > 10 * KT),
       `IAS ${(ias0 / KT).toFixed(1)} → ${(f.ias / KT).toFixed(1)} kt, GS ${(hspeed(f) / KT).toFixed(1)} kt, AP ${f.autopilot.on} ${f.autopilot.mode ?? ''}`);
+  }
+  // h) cruise hold engaged at 350 m with 77 / 70 kt over the ground in a 20 kt tail wind (≈ 44 / 37 KIAS, inside the
+  //    ground → air blend): every frame cruise, IAS within 3 kt for 90 s (the blend is frozen at the capture)
+  for (const gs of [77, 70]) {
+    const f = make();
+    f.setWeather({ windFromDeg: 180, windKt: 20 });
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: gs * KT }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 1 / 60);
+    f.command('autopilot');
+    const ias0 = f.ias;
+    let ok = f.autopilot.on, worst = 0;
+    fly(f, flatWorld, inp, 90, 1 / 60, (t, f) => { worst = Math.max(worst, Math.abs(f.ias - ias0)); if (f.afcs.ap.mode !== 'cruise') ok = false; });
+    check(`34h. Cruise hold at ${gs} kt GS in a 20 kt tail wind (350 m): cruise every frame, IAS within 3 kt for 90 s`,
+      ok && worst < 3 * KT && !f.crashed, `IAS₀ ${(ias0 / KT).toFixed(1)} kt, worst |ΔIAS| ${(worst / KT).toFixed(2)} kt, mode ${f.afcs.ap.mode}`);
+  }
+  // i) route engaged in a hover in a 20 kt head wind, then cleared: the hold that follows is a hover (ground speed ≈ 0,
+  //    over the ground), the point held (< 5 m in 60 s)
+  {
+    const f = make();
+    f.setWeather({ windFromDeg: 0, windKt: 20 });
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 300, speed: 0 }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 0.5);
+    const r = createRoute(); f.setRoute(r); r.add(0, -20000, { alt: 300 }); r.add(0, -40000, { alt: 300 });
+    f.engageNav(); fly(f, flatWorld, inp, 1 / 60);
+    f.setRoute(null); fly(f, flatWorld, inp, 1 / 60);
+    const mode = f.afcs.ap.mode, x0 = f.position.x, z0 = f.position.z;
+    let dr = 0;
+    fly(f, flatWorld, inp, 60, 1 / 60, (t, f) => { dr = Math.max(dr, Math.hypot(f.position.x - x0, f.position.z - z0)); });
+    check('34i. Route engaged and cleared in a hover in a 20 kt head wind: hover hold follows (over the ground), point held < 5 m in 60 s',
+      mode === 'hover' && f.afcs.ap.mode === 'hover' && dr < 5 && !f.crashed, `mode after clear ${mode}, drift ${dr.toFixed(2)} m, IAS ${(f.ias / KT).toFixed(1)} kt`);
   }
   // e) ISA +20 °C at 1000 m: less engine power available, more hover power (density altitude)
   {

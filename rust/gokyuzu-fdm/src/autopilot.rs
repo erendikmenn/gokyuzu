@@ -371,7 +371,7 @@ impl FixedWing {
             let track_cmd = rw.course + m::asin(clamp(v_lat_des / m::max2(gs_speed, 30.0), -0.5, 0.5));
             // drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed
             // (weather only: without it the old law, bit for bit)
-            if self.wx.is_some() {
+            if self.wx.as_ref().map_or(false, |w| w.windy) {
                 let drift_l = if gs_speed > 20.0 { wrap180((ad.psi - m::atan2(self.velocity.x, -self.velocity.z)) / DEG) * DEG } else { 0.0 };
                 hdg_cmd = track_cmd + clamp(drift_l, -0.3, 0.3);
             } else { hdg_cmd = track_cmd; }
@@ -427,7 +427,7 @@ impl FixedWing {
         // decrab (airliners, below DECRAB_H in the flare): the rudder (sideslip command) yaws the nose onto the runway
         // course, a wing-low bank (<= 5°) holds the centerline track against the sideslip
         // (weather only: without it the old flare, bit for bit)
-        if self.wx.is_some() && self.ap.phase == ApPhase::Flare && !fighter && self.agl < DECRAB_H {
+        if self.wx.as_ref().map_or(false, |w| w.windy) && self.ap.phase == ApPhase::Flare && !fighter && self.agl < DECRAB_H {
             let c = self.ap.app_rw.course;
             let crab = wrap180((ad.psi - c) / DEG) * DEG;
             self.ap_out.pedal = Some(clamp((ad.beta + 1.5 * crab) / (self.fs.beta_max * DEG), -1.0, 1.0));
