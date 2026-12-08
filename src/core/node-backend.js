@@ -2,7 +2,7 @@
 // WebGPURenderer on WebGPU, or on its WebGL2 backend (forced with ?renderer=webgl2n, or three's own fallback when the
 // browser has no WebGPU adapter). Node-only (imports three.webgpu.js and TSL); loaded by src/core/node-entry.js.
 import * as THREE from 'three';
-import { MeshBasicNodeMaterial, NodeMaterial } from 'three/webgpu';
+import { MeshBasicNodeMaterial, NodeMaterial, NodeMaterialObserver } from 'three/webgpu';
 import {
   vec3, vec4, float, fog, mix, context, renderOutput, output, reference, renderGroup, workingToColorSpace, rangeFogFactor,
   densityFogFactor,
@@ -99,21 +99,25 @@ let policyInstalled = false;
 export function installRefreshPolicy(renderer) {   // (exported for tests/renderer-backend.test.mjs)
   const nodes = renderer._nodes;
   if (policyInstalled) return;
+  installInstancingRule();
   if (!nodes || typeof nodes.needsRefresh !== 'function') {
     console.warn('[node] renderer._nodes.needsRefresh not found (three changed?): refresh policy not installed, shadow-map bindings may go stale');
     return;
   }
   policyInstalled = true;
-  const orig = nodes.needsRefresh.bind(nodes);
+  const needsRefresh = nodes.needsRefresh;
   nodes.needsRefresh = (ro) => {
     policyWhy = '';
-    let r = orig(ro);
+    // (both fields added to every render object at once, in one order: three's own code reads render objects on every
+    // draw, and render objects of two hidden classes would make those reads polymorphic)
+    if (ro.__refreshEpoch === undefined) { ro.__refreshEpoch = -1; ro.__watchVersion = -1; }
+    let r = needsRefresh.call(nodes, ro);
     const o = ro.getMonitor();
-    if (o.watchSkip) {   // ('observe' ports)
+    if (o.watchSkip !== undefined) {   // ('observe' ports)
       const m = ro.material;
       const v = watchVersion(m, nodes.nodeFrame.renderId, o.watchSkip);
       if (ro.__watchVersion !== v) {
-        if (ro.__watchVersion === undefined && o.watchShared) o.watchShared(m);
+        if (ro.__watchVersion === -1 && o.watchShared) o.watchShared(m);
         ro.__watchVersion = v;
         if (r !== FULL) { r = FULL; policyWhy = 'watch'; }
       }
@@ -128,14 +132,41 @@ export function installRefreshPolicy(renderer) {   // (exported for tests/render
 }
 
 /**
+ * Instanced meshes with DynamicDrawUsage instance buffers (city trees, street cars, mission markers): three's observer
+ * gives them a FULL refresh on every draw (NodeMaterialObserver.hasDynamicInstancing), and Attributes.update re-uploads
+ * a dynamic buffer on every FULL whatever its version, i.e. the whole instance buffer once per render pass, every frame.
+ * Without that rule the observer's equals() decides, and it already compares instanceMatrix / instanceColor (identity
+ * and version) and the morph texture version: a draw takes FULL, and the buffer its upload, in the frames where the
+ * module called needsUpdate or replaced the attribute (a tree rebuild, moving cars), as on WebGLRenderer, which also
+ * uploads on a version change only. Each render object (main pass, shadow pass) compares its own stored version, so a
+ * draw culled or hidden in the frame of the change catches up when it is next drawn. Kept for object.static === true:
+ * equals() is skipped for static objects, so three's rule is what refreshes them. Not covered: a static render bundle
+ * (BundleGroup.static) with a dynamic instanced mesh in it would go stale (none today; see bundleStatic below).
+ * Page-wide (prototype; shadow-pass materials have observers too).
+ */
+let instancingPatched = false;
+export function installInstancingRule() {   // (exported for tests/renderer-backend.test.mjs)
+  if (instancingPatched) return;
+  const P = NodeMaterialObserver && NodeMaterialObserver.prototype;
+  if (!P || typeof P.hasDynamicInstancing !== 'function') {
+    console.warn('[node] NodeMaterialObserver.hasDynamicInstancing not found (three changed?): dynamic instanced meshes keep a full refresh every frame');
+    return;
+  }
+  instancingPatched = true;
+  const hasDynamicInstancing = P.hasDynamicInstancing;
+  P.hasDynamicInstancing = function (object) { return object.static === true && hasDynamicInstancing.call(this, object); };
+}
+
+/**
  * Refresh tally (development, ?refreshstats=1): what three's per-draw refresh decision (NodeMaterialObserver.needsRefresh
  * through renderer._nodes.needsRefresh) returns, per material key and cause. FULL re-reads and uploads every binding
  * group of the draw (plus geometry and update-before nodes), SHARED only the render-group uniforms, NONE nothing:
  * FULL is where the node path's per-draw CPU goes (docs/perf/webgpu-port.md "Refresh"). Causes, in three's order:
  *   hasNode:nodes (the source material carries nodes), hasNode:port (refreshEveryFrame), hasNode:late (set during the
- *   build, i.e. a shadow node's _setupCascades), skinned, dynamic-instancing, first, velocity, changed (equals(): matrix,
- *   material properties, geometry, lights, target switch, disposed attributes), epoch / watch (installRefreshPolicy:
- *   bindings epoch, an 'observe' port's uniform snapshot).
+ *   build, i.e. a shadow node's _setupCascades), skinned, dynamic-instancing (static objects only, installInstancingRule),
+ *   first, velocity, instances (an instanced mesh's instance buffers replaced or updated since the draw's last FULL),
+ *   changed (equals(): matrix, material properties, geometry, lights, target switch, disposed attributes), epoch / watch
+ *   (installRefreshPolicy: bindings epoch, an 'observe' port's uniform snapshot).
  * Passes: 'main' = renders to the canvas, 'rt' = renders into a render target (shadow maps, warm-up, RTT).
  * window.__nodeRefresh: reset(), read() → { renders, main: {full, shared, none}, rt: {…}, keys: { key: {…, causes} } }.
  * The cause is classified before three's call (firstInitialization() has a side effect). The tally sits on the per-draw
@@ -176,6 +207,11 @@ function installRefreshTally(renderer) {
     else if (o.hasAnimation) cause = 'skinned';
     else if (o.hasDynamicInstancing(ro.object)) cause = 'dynamic-instancing';
     else if (!o.renderObjects.has(ro)) cause = 'first';
+    else if (ro.object.isInstancedMesh === true && ro.object.static !== true) {   // (read before three's call: equals() syncs these fields; static objects skip equals())
+      const d = o.renderObjects.get(ro), obj = ro.object, ic = obj.instanceColor;
+      if (d.instanceMatrix !== obj.instanceMatrix || d.instanceMatrixVersion !== obj.instanceMatrix.version
+        || d.instanceColor !== ic || d.instanceColorVersion !== (ic !== null ? ic.version : null)) cause = 'instances';
+    }
     const r = orig(ro);
     const main = renderer.getRenderTarget() === null;
     const pass = main ? 'main' : 'rt';
