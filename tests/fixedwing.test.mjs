@@ -179,7 +179,7 @@ function autoland(id, opts = {}) {
   const rad = (d) => d * Math.PI / 180;
   const start = { x: 1464 + Math.sin(rad(117.4)) * 9000, z: 796 - Math.cos(rad(117.4)) * 9000, heading: rad(297.4), altitude: 480, speed: SPECS[id].spawnSpeed };
   f.reset(start, world);
-  const res = { td: null, crash: null, modes: [], stopped: false, lat: NaN, dist: NaN, warnings: [] };
+  const res = { td: null, crash: null, modes: [], stopped: false, lat: NaN, dist: NaN, warnings: [], flareMargin: Infinity };
   f.on('touchdown', (e) => { if (!res.td) res.td = e; });
   f.on('warning', (e) => { if (e.on && !res.td && ['pullUp', 'sinkRate', 'gear', 'stall', 'overspeed', 'bank', 'lowEnergy', 'alphaFloor', 'lowSpeed'].includes(e.type)) res.warnings.push(e.type); });
   f.on('crash', (e) => { res.crash = e.reason; });
@@ -188,6 +188,9 @@ function autoland(id, opts = {}) {
   const rw = runwayEnds(RUNWAYS).find((r) => r.name === 'KSFO 28L');
   fly(f, world, inp, 300, 1 / 60, (t, f, inp) => {
     if (f.autopilot.mode && res.modes[res.modes.length - 1] !== f.autopilot.mode) res.modes.push(f.autopilot.mode);
+    // flare: the commanded V/S never steeper than the glide path's descent (m/s; > 0 = shallower)
+    const st = f.ap.st;
+    if (st.phase === 'FLARE' && !res.td) res.flareMargin = Math.min(res.flareMargin, st.vsCmd + Math.hypot(f.velocity.x, f.velocity.z) * st.app.gsTan);
     if (res.td && !f.autopilot.on) { inp.throttle = 0; if (fighter(id)) inp.brake = 1; }  // idle after disconnect (fighters: no autobrake)
     if (res.td && isNaN(res.lat)) { const g = approachGeometry(rw, f.position.x, f.position.z); res.lat = g.lateral; res.dist = g.distThreshold * -1; }
     if (res.td && f.groundSpeed < 1) { res.stopped = true; return false; }
@@ -851,6 +854,11 @@ for (const id of IDS) {
     note(id, 'Autoland (AIR-SFO-FINAL → 28L): touchdown', res.td ? `${(res.td.verticalSpeed / FPM).toFixed(0)} fpm, ${res.td.pitch.toFixed(1)}°, ${res.lat.toFixed(1)} m off CL, ${res.dist.toFixed(0)} m past thr.` : '—', isF ? 'no real autoland (bonus)' : 'CAT III autoland');
     check(id, `Autopilot APP: LOC/GS capture, flare, touchdown on 28L, ${isF ? 'hand-over at touchdown' : 'rollout to a stop (autobrake)'}`, res.td && res.td.onRunway && Math.abs(res.td.verticalSpeed) < 2.5 && Math.abs(res.lat) < 15 && res.stopped && !res.crash && res.modes.includes('G/S') && res.modes.includes('FLARE') && res.td.pitch < spec.structure.tail.strikeDeg - 1,
       res.crash || `modes ${[...new Set(res.modes)].join(' → ')}, V/S ${res.td?.verticalSpeed.toFixed(2)}, lateral ${res.lat?.toFixed(1)} m`);
+    check(id, 'Autoland flare: the commanded V/S never steeper than the glide path\'s descent (no nose-down at the flare entry)',
+      res.flareMargin > -0.05 && Number.isFinite(res.flareMargin), `min margin ${res.flareMargin.toFixed(2)} m/s`);
+    if (!isF) check(id, 'Autoland touchdown window (CAT III): 60–245 fpm, 150–800 m past the threshold, pitch ≥ 2° below tail strike',
+      res.td && Math.abs(res.td.verticalSpeed) > 0.3 && Math.abs(res.td.verticalSpeed) < 1.25 && res.dist > 150 && res.dist < 800 && res.td.pitch < spec.structure.tail.strikeDeg - 2,
+      res.td ? `${(res.td.verticalSpeed / FPM).toFixed(0)} fpm, ${res.dist.toFixed(0)} m, ${res.td.pitch.toFixed(1)}° (tail strike ${spec.structure.tail.strikeDeg}°)` : 'no touchdown');
   }
 
   // ---------------------------------------------------------------------------------------------- 10b ground ops

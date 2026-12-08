@@ -272,7 +272,7 @@ export function createAutopilot(m) {
       hdgCmd = nav.trackCmd + clamp(drift, -0.3, 0.3);
       A.heading = wrap360(hdgCmd / DEG);
     }
-    let vsCmd;
+    let vsCmd, flareFF = 0;
     const V = Math.max(ad.V, 30);
     if (st.app) {
       const g = approachGeometry(st.app, m._pos.x, m._pos.z, st.geo);
@@ -302,8 +302,15 @@ export function createAutopilot(m) {
       if (st.phase === 'GS' || st.phase === 'LAND') {
         vsCmd = -gsSpeed * st.app.gsTan + clamp((g.gsAlt - m.altitude) * 0.15, -3, 3);
       } else if (st.phase === 'FLARE') {
-        const hw = Math.max(m.agl, 0);
-        vsCmd = -((P.flareSink ?? 0.45) + hw / (P.flareTau ?? 3.2));
+        // exponential flare toward flareSink, never steeper than the glide path's descent (at 15 m the law alone asked
+        // for ~5 m/s against ~3.7 on the path: the nose went down first). Airliners: the command's own rate,
+        // d(vsCmd)/dt = -vs / τ, fed forward into the load factor (the flight-path loop lags a ramp by ~1 m/s: the
+        // touchdown came at ~300 fpm, not the flareSink's ~90 fpm). Fighters (no autoland; tail clearance): without it.
+        // (An airliner holds the path rate from flareHeight down to ~10 m, without the GS altitude correction: the
+        // round-out proper starts there, and the feed-forward steps in (~0.1 g) as the clamp lets go.)
+        const hw = Math.max(m.agl, 0), tau = P.flareTau ?? 3.2, vsPath = -gsSpeed * st.app.gsTan;
+        vsCmd = Math.max(-((P.flareSink ?? 0.45) + hw / tau), vsPath);
+        flareFF = !fighter && vsCmd > vsPath ? -ad.vs / tau : 0;
         if (hw < (P.retardHeight ?? 6)) st.retard = true;
       }
     }
@@ -331,7 +338,7 @@ export function createAutopilot(m) {
     // ---- vertical: V/S → flight path → load factor
     const gCmd = Math.asin(clamp(vsCmd / V, -0.6, 0.6));
     const Kg = P.Kgamma ?? (fighter ? 1.2 : 0.8);
-    out.nCmd = m.fcs.nLevel(ad.gamma, ad.phi, true) + (V * Kg * (gCmd - ad.gamma)) / G0;
+    out.nCmd = m.fcs.nLevel(ad.gamma, ad.phi, true) + (V * Kg * (gCmd - ad.gamma) + flareFF) / G0;
     out.nCmd = clamp(out.nCmd, fighter ? -1 : 0.5, fighter ? 4 : 1.6);
 
     // ---- rollout: nose down, centerline via the rudder / nose wheel, idle
