@@ -17,5 +17,7 @@ const core = createSimWorker((msg, transfer) => self.postMessage(msg, transfer |
     if (!Object.hasOwn(SPECS, id)) return Promise.reject(new Error(`sim worker: unknown aircraft ${id}`));
     return SPECS[id]().then((m) => m.default);
   },
+  // init { fdm }: the WASM core, loaded when the page asks for it (startWorkerHost({ fdm }))
+  loadFdm: (src) => import('../flight/wasm-load.js').then((m) => m.loadWasmFactories(src, m.fetchBytes)),
 });
 self.onmessage = (e) => { core.onMessage(e.data); };

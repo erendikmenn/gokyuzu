@@ -1,7 +1,8 @@
 // Worker SimHost (?sim=worker; docs/arch/sim-split.md "Worker host"): the flight model runs in a worker
 // (src/sim/worker-core.js); the page keeps the FlightView, decoded from a private copy of the published slot.
 //
-//   const host = await startWorkerHost({ worker, world })   // null when the world cannot be mirrored
+//   const host = await startWorkerHost({ worker, world, fdm })   // null when the world cannot be mirrored; fdm: the
+//                           WASM core (Module / bytes / absolute URL) or null; host.fdm: 'wasm' | 'js' (+ fdmError)
 //   const view = await host.create(def, { contacts, failureSeed })   // resolves with the first snapshot
 //   host.step(dt, input)    posts the step (lockstep: the frame's dt, as the in-thread host); at most 2 in flight,
 //                           more dt is merged into the next step (clamped to 0.1 s like main.js)
@@ -30,7 +31,7 @@ const PREDICT = {
   assistApproach: (v, on) => (on ? !!(v.assist && v.assist.on) && !v.crashed && !v.onGround : undefined),
 };
 
-export async function startWorkerHost({ worker, world, shared = typeof SharedArrayBuffer === 'function' && !!globalThis.crossOriginIsolated, testWorld = null, timeoutMs = 15000 }) {
+export async function startWorkerHost({ worker, world, shared = typeof SharedArrayBuffer === 'function' && !!globalThis.crossOriginIsolated, testWorld = null, fdm = null, timeoutMs = 15000 }) {
   const feed = testWorld ? null : createWorldFeed(world);
   if (!feed && !testWorld) return null;
   const L = layout();
@@ -141,20 +142,25 @@ export async function startWorkerHost({ worker, world, shared = typeof SharedArr
     host.errors++;
     const w = waiters.get(r.id);
     if (w) { waiters.delete(r.id); w(r); }
+    // a trap in the WASM core: the worker dropped the model (its state is undefined), so this host is done
+    if (r.fatal && !failed) { fail(new Error(`flight model core failed: ${String(r.message).split('\n')[0]}`)); worker.terminate(); }
   }
   worker.onmessage = (ev) => {
+    if (failed) return;   // (a failed / stopped host takes nothing more: no late slot or events after onFail)
     const r = ev.data || ev;
     if (r.t === 'res') onResult(r);
     else if (r.t === 'ready') { const w = waiters.get(r.id); if (w) { waiters.delete(r.id); w(r); } }
     else if (r.t === 'error') onError(r);
   };
-  if (worker.addEventListener) worker.addEventListener('error', (e) => {
+  function fail(e) {
+    if (failed) return;   // (once: a fatal error and the worker's 'error' event may both come; not after stop())
     failed = e;
     console.error('[sim worker] failed', e && e.message);
     for (const w of [...waiters.values()]) w({ t: 'error', message: `sim worker failed: ${e && e.message || 'load error'}` });   // (no waiting out the timeout)
     waiters.clear();
     if (host.onFail) host.onFail(e);   // (main.js: off the worker)
-  });
+  }
+  if (worker.addEventListener) worker.addEventListener('error', fail);
   const wait = (id) => new Promise((resolve, reject) => {
     if (failed) { resolve({ t: 'error', message: 'sim worker failed' }); return; }
     const t = setTimeout(() => { if (waiters.has(id)) { waiters.delete(id); reject(new Error('sim worker: no answer')); } }, timeoutMs);
@@ -170,7 +176,7 @@ export async function startWorkerHost({ worker, world, shared = typeof SharedArr
 
   const host = {
     kind: 'worker', transport: sab ? 'sab' : 'postMessage', layout: L, f64, strings, refs, model: null,
-    errors: 0, onFail: null,
+    errors: 0, onFail: null, fdm: 'js', fdmError: undefined,
     get view() { return view; },
     get tick() { return tick; },
     get inFlight() { return inFlight; },
@@ -239,8 +245,12 @@ export async function startWorkerHost({ worker, world, shared = typeof SharedArr
     flush() { return wait(send({ t: 'ping' })); },
     stop() { if (feed) feed.stop(); if (routeOff) routeOff(); worker.terminate(); failed = failed || 'stopped'; },
   };
-  const initId = send({ t: 'init', buffer: sab ? sab.buffer : null, world: testWorld });
+  // fdm: the WASM core for the worker's models (a WebAssembly.Module, its bytes, or an absolute URL), null = JS
+  // (a Module is the cheap form: it clones without a recompile; bytes are copied, the page may keep them)
+  const initId = send({ t: 'init', buffer: sab ? sab.buffer : null, world: testWorld, fdm: fdm instanceof URL ? fdm.href : fdm });
   const ready = await wait(initId);
   if (ready.t === 'error') throw new Error(ready.message);
+  host.fdm = ready.fdm || 'js';                 // what the worker runs ('wasm' only when the core loaded)
+  if (ready.fdmError) host.fdmError = ready.fdmError;
   return host;
 }

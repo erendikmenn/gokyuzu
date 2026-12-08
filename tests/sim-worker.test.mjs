@@ -1,9 +1,10 @@
 // Worker SimHost prerequisites and host (docs/arch/sim-split.md "Worker host"): the host-seeded random-failure
 // scheduler, … Run: node tests/sim-worker.test.mjs
 // No framework: prints a PASS/FAIL table, exits 1 on failure.
-import { createFixedWingModel, createHelicopterModel } from './fdm.mjs';
+import { createFixedWingModel, createHelicopterModel, FDM, WASM_PATH } from './fdm.mjs';
 import { createFixedWingModel as jsFixedWing } from '../src/flight/fixedwing.js';
 import { createHelicopterModel as jsHelicopter } from '../src/flight/helicopter.js';
+import { readFileSync } from 'node:fs';
 import { newSeed } from '../src/sim/host.js';
 import { NS } from '../src/world-sf/terrain-sampler.js';
 
@@ -329,6 +330,13 @@ const { Worker } = await import('node:worker_threads');
 const { startWorkerHost } = await import('../src/sim/worker-host.js');
 const { createHash } = await import('node:crypto');
 /** A worker_threads Worker with the Web Worker surface the host uses. */
+// the worker side runs the suite's flight models too (GK_FDM=wasm: init { fdm } with the .wasm path); a worker that
+// does not (a silent JS fallback would pass on the JS-recorded hashes) fails the run
+async function startHost(o) {
+  const host = await startWorkerHost({ worker: nodeWorker(), fdm: WASM_PATH, ...o });
+  if (host.fdm !== FDM) throw new Error(`sim worker runs ${host.fdm} models, the suite ${FDM}${host.fdmError ? `: ${host.fdmError}` : ''}`);
+  return host;
+}
 function nodeWorker() {
   const w = new Worker(new URL('./sim-worker-node.mjs', import.meta.url));
   w.unref();
@@ -372,7 +380,7 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
   const world = makeWorld('sf', 4, 3000);
   const startOf = (id, air) => (air ? { x: 0, z: 0, heading: 0.3, altitude: 600, speed: SPECS[id].spawnSpeed } : { x: 0, z: 0, heading: 0 });
   for (const shared of [false, true]) {
-    const host = await startWorkerHost({ worker: nodeWorker(), world: null, testWorld: TEST_WORLD(3000), shared });
+    const host = await startHost({ world: null, testWorld: TEST_WORLD(3000), shared });
     const rowsOut = [];
     let allOk = true;
     const t0 = performance.now();
@@ -401,7 +409,7 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
 
   // Assist on (events, pendingThrottle, assist commands from the model itself): the same flight through both hosts
   {
-    const host = await startWorkerHost({ worker: nodeWorker(), world: null, testWorld: TEST_WORLD(3000), shared: false });
+    const host = await startHost({ world: null, testWorld: TEST_WORLD(3000), shared: false });
     const diffs = [];
     for (const [id, air] of [['a320neo', false], ['f16', true], ['uh60', true]]) {
       const m = model(id);
@@ -466,7 +474,7 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
   // pipelined, as in the browser (no flush per step: up to 2 steps in flight, the rest of the dt merged): the sim
   // clock still adds up, the helicopter's collective hold keeps the page's lever (no pilot input seen), no errors
   for (const shared of [false, true]) {
-    const host = await startWorkerHost({ worker: nodeWorker(), world: null, testWorld: TEST_WORLD(3000), shared });
+    const host = await startHost({ world: null, testWorld: TEST_WORLD(3000), shared });
     const v = await host.create({ spec: SPECS.uh60 }, {});
     v.reset(startOf('uh60', true)); v.setAssist(true);
     await host.flush();
@@ -493,10 +501,13 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
   // the old lever; the model gets its own written value (else it reads a pilot input), a new lever is the pilot's
   {
     const { createSimWorker } = await import('../src/sim/worker-core.js');
-    const core = createSimWorker(() => {}, { loadSpec: async (id) => SPECS[id], loadWorld: async () => world });
+    const loadFdm = (src) => import('../src/flight/wasm-load.js').then((m) => m.loadWasmFactories(src, (p) => readFileSync(p)));
+    let ready = null;
+    const core = createSimWorker((m) => { if (m.t === 'ready') ready = m; }, { loadSpec: async (id) => SPECS[id], loadWorld: async () => world, loadFdm });
     let id = 1;
     const send = (m) => core.onMessage({ id: id++, ...m });
-    await send({ t: 'init', buffer: null, world: {} });
+    await send({ t: 'init', buffer: null, world: {}, fdm: WASM_PATH });
+    if (!ready || ready.fdm !== FDM) throw new Error(`worker core runs ${ready && ready.fdm} models, the suite ${FDM}${ready && ready.fdmError ? `: ${ready.fdmError}` : ''}`);
     await send({ t: 'create', aircraft: 'uh60', contacts: [], failureSeed: 1 });
     await send({ t: 'cmd', name: 'reset', args: [startOf('uh60', true)] });
     const seen = [];
@@ -511,6 +522,103 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
     const written = stale.filter((x) => x !== 0.6).length, apHeld = core.model.autopilot.on;
     await send({ t: 'step', dt: 1 / 60, input: inp(0.83) });   // the pilot moves it
     check('Worker core: a step carrying the page\'s stale lever gets the model\'s written lever; a new lever value is the pilot\'s', written === stale.length && apHeld === true && seen[seen.length - 1] === 0.83, `${written}/${stale.length} stale steps substituted; AP held ${apHeld}; pilot ${seen[seen.length - 1]}`);
+  }
+
+  // init { fdm }: a core that does not load leaves the JS models and says why; re-creating frees the previous WASM model
+  {
+    const host = await startWorkerHost({ worker: nodeWorker(), world: null, testWorld: TEST_WORLD(3000), shared: false, fdm: '/nonexistent/gokyuzu.wasm' });
+    const v = await host.create({ spec: SPECS.a320neo }, {});
+    const fellBack = host.fdm === 'js' && /nonexistent/.test(host.fdmError || '') && !!v;
+    host.stop();
+    let freed = 'skipped (JS models)';
+    if (WASM_PATH) {
+      const { createSimWorker } = await import('../src/sim/worker-core.js');
+      const loadFdm = (src) => import('../src/flight/wasm-load.js').then((m) => m.loadWasmFactories(src, (p) => readFileSync(p)));
+      const core = createSimWorker(() => {}, { loadSpec: async (id) => SPECS[id], loadWorld: async () => world, loadFdm });
+      let id = 1;
+      const send = (m) => core.onMessage({ id: id++, ...m });
+      await send({ t: 'init', buffer: null, world: {}, fdm: WASM_PATH });
+      await send({ t: 'create', aircraft: 'a320neo', contacts: [], failureSeed: 1 });
+      const m1 = core.model;
+      await send({ t: 'create', aircraft: 'uh60', contacts: [], failureSeed: 1 });
+      freed = core.model !== m1 && m1._w.h === 0 && core.model._w.h !== 0;
+    }
+    check('Worker host: init { fdm } that does not load answers fdm \'js\' with the reason (the models stay JS); a re-create frees the previous WASM model',
+      fellBack && freed !== false, `fdm ${host.fdm} (${(host.fdmError || '').slice(0, 60)}); re-create: ${freed === true ? 'old handle freed' : freed}`);
+  }
+
+  // a failing WASM core (a trap; a world callback thrown through it: model.poisoned) is fatal: the worker drops model and
+  // core and refuses what follows; the page's host fails once (onFail), terminates the worker and takes no late result.
+  // (A stand-in core: the JS model with a step that traps.)
+  {
+    const { createSimWorker } = await import('../src/sim/worker-core.js');
+    const trapping = (make, how) => (spec, o) => {
+      const m = make(spec, o);
+      m.dispose = () => { throw new Error('dispose called on a failed core'); };
+      const step0 = m.step.bind(m);
+      let n = 0;
+      m.step = (...a) => { if (++n < 5) return step0(...a); if (how === 'poison') { m.poisoned = true; throw new Error('world callback'); } throw new WebAssembly.RuntimeError('unreachable'); };
+      return m;
+    };
+    const loadFdm = (how) => async () => ({ fixedWing: trapping(jsFixedWing, how), helicopter: trapping(jsHelicopter, how) });
+    const results = [];
+    for (const how of ['trap', 'poison']) {
+      // the worker side alone
+      const posts = [];
+      const core = createSimWorker((m) => posts.push(m), { loadSpec: async (id) => SPECS[id], loadWorld: async () => world, loadFdm: loadFdm(how) });
+      let id = 1;
+      const send = (m) => core.onMessage({ id: id++, ...m });
+      await send({ t: 'init', buffer: null, world: {}, fdm: 'stand-in' });
+      await send({ t: 'create', aircraft: 'a320neo', contacts: [], failureSeed: 1 });
+      await send({ t: 'cmd', name: 'reset', args: [startOf('a320neo', true)] });
+      for (let i = 0; i < 6; i++) await send({ t: 'step', dt: 1 / 60, input: { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 } });
+      await send({ t: 'ping' });
+      const errs = posts.filter((m) => m.t === 'error');
+      const coreOk = errs.length === 3 && errs[0].fatal === 1 && !errs[1].fatal && !errs[2].fatal && core.model === null && posts.filter((m) => m.t === 'res' && m.step).length === 4;
+      // through the page's host (an in-process stand-in worker)
+      const fake = { onmessage: null, terminated: false, postMessage(m) { queueMicrotask(() => wcore.onMessage(m)); }, terminate() { this.terminated = true; } };
+      const wcore = createSimWorker((m) => queueMicrotask(() => fake.onmessage && fake.onmessage({ data: m })), { loadSpec: async (id) => SPECS[id], loadWorld: async () => world, loadFdm: loadFdm(how) });
+      const err = console.error; console.error = () => {};
+      let fails = 0, errs0 = -1, errs1 = -1, host = null;
+      try {
+        host = await startWorkerHost({ worker: fake, world: null, testWorld: { stand: 'in' }, shared: false, fdm: 'stand-in' });
+        host.onFail = () => { fails++; };
+        const v = await host.create({ spec: SPECS.a320neo }, {});
+        v.reset(startOf('a320neo', true));
+        await host.flush();
+        const inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 };
+        for (let i = 0; i < 6; i++) { host.step(1 / 60, inp); await host.flush(); }
+        // late messages from the worker after the failure (a fatal again, a result): taken no more
+        errs0 = host.errors;
+        fake.onmessage({ data: { t: 'error', id: 9999, step: 1, fatal: 1, message: 'late' } });
+        fake.onmessage({ data: { t: 'res', id: 10000, seq: 1e6, header: [0, 0, 0, 0] } });
+        errs1 = host.errors;
+      } finally { console.error = err; }
+      const hostOk = host.fdm === 'wasm' && fails === 1 && fake.terminated && errs0 >= 1 && errs1 === errs0;
+      results.push(`${how}: core ${coreOk} (${errs.map((e) => (e.fatal ? 'fatal' : 'error')).join(' ')}), host ${hostOk} (fdm ${host.fdm}, onFail ×${fails}, terminated ${fake.terminated}, errors ${errs0}→${errs1})`);
+      if (!coreOk || !hostOk) results.bad = true;
+    }
+    check('Worker: a failing WASM core (trap / a world callback thrown through it) is fatal: model and core dropped, later messages refused; the host fails once and terminates the worker', !results.bad, results.join('; '));
+    // the real core: a world callback that throws marks the WASM model poisoned (fdm-wasm.mjs gokyuzu_world), and the
+    // worker core reports it fatal
+    let real = 'skipped (JS models)';
+    if (WASM_PATH) {
+      const posts = [];
+      let calls = 0;
+      const bad = { ...world, getGroundHeight: (x, z) => { if (++calls > 50) throw new Error('mirror store'); return world.getGroundHeight(x, z); } };
+      const loadFdmReal = (src) => import('../src/flight/wasm-load.js').then((m) => m.loadWasmFactories(src, (p) => readFileSync(p)));
+      const core = createSimWorker((m) => posts.push(m), { loadSpec: async (id) => SPECS[id], loadWorld: async () => bad, loadFdm: loadFdmReal });
+      let id = 1;
+      const send = (m) => core.onMessage({ id: id++, ...m });
+      await send({ t: 'init', buffer: null, world: {}, fdm: WASM_PATH });
+      await send({ t: 'create', aircraft: 'a320neo', contacts: [], failureSeed: 1 });
+      const m = core.model;
+      await send({ t: 'cmd', name: 'reset', args: [startOf('a320neo', true)] });
+      for (let i = 0; i < 60 && core.model; i++) await send({ t: 'step', dt: 1 / 60, input: { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 } });
+      const fatal = posts.filter((p) => p.t === 'error' && p.fatal);
+      real = m.poisoned === true && fatal.length === 1 && /mirror store/.test(fatal[0].message) && core.model === null;
+    }
+    check('Worker: a world callback that throws through the real WASM core poisons the model and is fatal', real !== false, `${real === true ? 'model.poisoned, fatal: 1' : real}`);
   }
 
   // route mirroring: the page owns the route, the worker sequences it; the same flight and the same sequencing as in-thread
@@ -538,7 +646,7 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
     m.reset(start, world);
     const rT = mkRoute(); m.setRoute(rT);
     const a = await fly(m, (inp) => m.step(1 / 60, inp, world), rT);
-    const host = await startWorkerHost({ worker: nodeWorker(), world: null, testWorld: TEST_WORLD(3000), shared: false });
+    const host = await startHost({ world: null, testWorld: TEST_WORLD(3000), shared: false });
     const v = await host.create({ spec: SPECS.f16 }, {});
     v.reset(start);
     const rW = mkRoute(); v.setRoute(rW);

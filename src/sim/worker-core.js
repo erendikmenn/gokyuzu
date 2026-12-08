@@ -3,7 +3,10 @@
 // src/sim/worker.js runs it in a Web Worker, tests/sim-worker-node.mjs in a Node worker_threads Worker.
 //
 // Page → worker (src/sim/worker-host.js posts them; each carries an id):
-//   init { buffer? }           a SharedArrayBuffer to publish into (else a private buffer whose slot is posted back)
+//   init { buffer?, fdm? }     a SharedArrayBuffer to publish into (else a private buffer whose slot is posted back);
+//                              fdm: the WASM core for the models (a WebAssembly.Module, its bytes or a URL / path the
+//                              entry's loadFdm reads; null = the JS models). Answered with ready { shared, fdm: 'wasm' |
+//                              'js', fdmError? }: a core that does not load leaves the JS models (the page decides)
 //   feed { msgs }              world feed (src/sim/world-query.js createWorldFeed), always before what depends on it
 //   create { aircraft, contacts, failureSeed }   a new model (its spec module: src/aircraft/<id>/spec.js)
 //   sub { type }               the view subscribed to a model event
@@ -48,7 +51,7 @@ export function routeData(r) {
   };
 }
 
-export function createSimWorker(post, { loadSpec, loadWorld = null } = {}) {
+export function createSimWorker(post, { loadSpec, loadWorld = null, loadFdm = null } = {}) {
   const L = layout();
   const strings = new StringTable(), refs = new RefTable();
   let interns = [];
@@ -58,6 +61,8 @@ export function createSimWorker(post, { loadSpec, loadWorld = null } = {}) {
   let testWorld = null;
   const ctx = { strings, refs, get world() { return testWorld || mirror.world; } };
   let model = null, aircraftId = -1, tick = 0, time = 0;
+  let fdm = null;   // the WASM factories (loadFdm: { fixedWing, helicopter }), null = the JS models
+  let dead = null;  // the WASM core trapped (or a world callback threw through it): nothing runs on it any more
   const input = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 };
   const subscribed = new Set();
   let events = [];
@@ -145,6 +150,7 @@ export function createSimWorker(post, { loadSpec, loadWorld = null } = {}) {
   }
 
   async function handle(msg) {
+    if (dead) throw new Error(`sim worker: the flight model core failed earlier (${dead})`);
     switch (msg.t) {
       case 'init': {
         shared = !!msg.buffer;
@@ -152,7 +158,14 @@ export function createSimWorker(post, { loadSpec, loadWorld = null } = {}) {
         pub = createPublisher(L, f64, { strings, refs });
         active32 = new Int32Array(f64.buffer, f64.byteOffset + H.activeI32 * 8, 2);
         if (msg.world && loadWorld) testWorld = await loadWorld(msg.world);
-        post({ t: 'ready', id: msg.id, shared });
+        let fdmError;
+        if (msg.fdm != null) {
+          try {
+            if (!loadFdm) throw new Error('this worker entry cannot load a WASM core');
+            fdm = await loadFdm(msg.fdm);
+          } catch (e) { fdm = null; fdmError = String(e && e.message || e); }
+        }
+        post({ t: 'ready', id: msg.id, shared, fdm: fdm ? 'wasm' : 'js', ...(fdmError ? { fdmError } : {}) });
         return;
       }
       case 'feed': mirror.apply(msg.msgs); return;
@@ -161,8 +174,11 @@ export function createSimWorker(post, { loadSpec, loadWorld = null } = {}) {
       case 'sub': if (!subscribed.has(msg.type)) { subscribed.add(msg.type); subscribe(msg.type); } return;
       case 'create': {
         const spec = await loadSpec(msg.aircraft);
-        const make = spec.category === 'helicopter' ? createHelicopterModel : createFixedWingModel;
+        const heli = spec.category === 'helicopter';
+        const make = fdm ? (heli ? fdm.helicopter : fdm.fixedWing) : heli ? createHelicopterModel : createFixedWingModel;
+        const old = model;
         model = make(spec, { contacts: msg.contacts, failureSeed: msg.failureSeed });
+        if (old && old.dispose) old.dispose();   // (a WASM model: its core handle; after the new one is built)
         model.failures.random.setHost(failHost);
         aircraftId = AIRCRAFT_IDS.indexOf(spec.id);
         refs.clear(); refsSent = 0;
@@ -218,7 +234,19 @@ export function createSimWorker(post, { loadSpec, loadWorld = null } = {}) {
   let chain = Promise.resolve();
   return {
     onMessage(msg) {
-      chain = chain.then(() => handle(msg)).catch((e) => { post({ t: 'error', id: msg && msg.id, step: msg && msg.t === 'step' ? 1 : 0, message: String(e && e.stack || e) }); });
+      chain = chain.then(() => handle(msg)).catch((e) => {
+        // the WASM core failed: a trap (Rust panic = abort), stack exhaustion (RangeError / InternalError), or a world
+        // callback that threw through it (model.poisoned). Its state (one instance for every model) is undefined: the
+        // model and the core are dropped without calling into them again, every later message fails, and the page's
+        // host gives up on this worker (fatal)
+        // (with a core loaded every model is a WASM one, the first create's included; a stack overflow counts only on the
+        // messages that call into the core)
+        const core = msg && (msg.t === 'create' || msg.t === 'cmd' || msg.t === 'step' || msg.t === 'vis');
+        const fatal = !!fdm && (!!(model && model.poisoned) || (typeof WebAssembly === 'object' && e instanceof WebAssembly.RuntimeError)
+          || (core && !!e && (e.name === 'RangeError' || e.name === 'InternalError')));
+        if (fatal) { dead = String(e && e.message || e); model = null; fdm = null; }
+        post({ t: 'error', id: msg && msg.id, step: msg && msg.t === 'step' ? 1 : 0, ...(fatal ? { fatal: 1 } : {}), message: String(e && e.stack || e) });
+      });
       return chain;
     },
     get model() { return model; },

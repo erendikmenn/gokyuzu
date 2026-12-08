@@ -293,9 +293,10 @@ host: `src/flight/wasm-model.js` wraps `fdm-wasm.mjs` in the FixedWingModel / He
    `GK_FDM=wasm` (`npm run test:wasm`, with sim-wasm; the build at `GK_FDM_WASM` or the `wasm` profile output, its
    date logged) runs them over the WASM adapter unchanged. What that shows: sim-parity / sim-view, that the
    publisher, host and view are neutral over the adapter (WASM against itself: the JS reference is sim-wasm);
-   sim-worker, the in-thread WASM model against the worker (still the JS model, the worker-core test too) and the
-   JS-recorded hashes (`BASE_HASHES`, `ASSIST_ON_HASHES`, `ROUTE_HASH`), which keep anchoring the runs once the
-   worker builds WASM models. Its scheduler unit tests (failures.js fire / tick) stay on the JS model. A throwing
+   sim-worker, the in-thread WASM model against the worker's (`init { fdm }` with the .wasm path; a worker or an
+   in-process worker core that does not run the suite's models fails the run) and the JS-recorded hashes
+   (`BASE_HASHES`, `ASSIST_ON_HASHES`, `ROUTE_HASH`) that anchor both to JS. Its scheduler unit tests (failures.js
+   fire / tick) stay on the JS model. A throwing
    listener: the WASM fixed wing logs it, the WASM helicopter rethrows it after the call (as the JS models).
 
 The assist layer's readout is already in the state block; the shim maps it back to `assist.phase / cue / prot / app / at`
@@ -313,5 +314,11 @@ objects, and the NAV block to the `nav` object (`kind` / `phase` strings, `rw` �
       route in the WASM 8895b9d
 - [x] the host shim (`src/flight/wasm-model.js`): fixed wing (adapter steps 1–5), helicopter (step 6a)
 - [x] the sim suites with `GK_FDM=wasm` (`tests/fdm.mjs`, `npm run test:wasm`; adapter step 7)
-- [ ] the `?fdm=wasm` flag in both hosts (worker `init { fdm }`, main.js, fallback)
+- [x] the worker SimHost on the WASM core: `startWorkerHost({ fdm })` → `init { fdm }` (a Module, bytes or an
+      absolute URL; the entries load it through `src/flight/wasm-load.js`, so the page graph does not carry the
+      adapter); `ready { fdm: 'wasm' | 'js', fdmError? }` → `host.fdm` (a core that does not load leaves JS models);
+      re-create disposes the previous WASM model. A failing core (a trap / Rust panic, stack exhaustion, or a world
+      callback that threw through it: `model.poisoned`) is fatal: the worker drops model and core and refuses later
+      messages, the host fails once (`onFail`), terminates the worker and takes no late result (adapter step 8)
+- [ ] the `?fdm=wasm` flag in main.js (both hosts), serving the .wasm, the fallback
 - [ ] a live JS / WASM compare of route approaches over terrain and obstacles (the recordings' world is flat)

@@ -12,6 +12,8 @@ if (want !== 'js' && want !== 'wasm') throw new Error(`GK_FDM=${want}: 'js' (def
 export const FDM = want;
 
 let fixedWing = jsFixedWing, helicopter = jsHelicopter;
+/** The .wasm path with GK_FDM=wasm (the worker SimHost's init { fdm }), else null. */
+export let WASM_PATH = null;
 if (FDM === 'wasm') {
   const path = process.env.GK_FDM_WASM || fileURLToPath(new URL('../rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm', import.meta.url));
   // (asked for explicitly: a missing build is an error, not a silent JS run)
@@ -19,6 +21,7 @@ if (FDM === 'wasm') {
   const { loadFdmWasm } = await import('../rust/gokyuzu-wasm/js/fdm-wasm.mjs');
   const { createWasmFixedWing, createWasmHelicopter } = await import('../src/flight/wasm-model.js');
   const fdm = await loadFdmWasm(readFileSync(path));
+  WASM_PATH = path;
   fixedWing = (spec, opts) => createWasmFixedWing(fdm, spec, opts);
   helicopter = (spec, opts) => createWasmHelicopter(fdm, spec, opts);
   console.log(`flight models: WASM core (${path}, built ${statSync(path).mtime.toISOString()})`);
