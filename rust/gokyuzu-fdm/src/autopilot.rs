@@ -68,7 +68,7 @@ pub fn approach_geometry(rw: &RunwayEnd, x: f64, z: f64, out: &mut Geo) {
 }
 
 /// Index of the best runway end for an approach, or None. `only`: the end id the approach is restricted to
-/// (`Some(u32::MAX)` for a name no end has).
+/// (an id no world end has, e.g. a route approach's end outside the world: none).
 pub fn find_approach(ends: &[RunwayEnd], x: f64, z: f64, heading: f64, max_dist: f64, only: Option<u32>) -> Option<usize> {
     let mut best = None; let mut best_score = f64::INFINITY;
     let mut g = Geo::default();
@@ -106,14 +106,16 @@ pub enum ApReason { None = 0, Pilot, Limit, Ground, Stick, Touchdown, Rollout, F
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Autopilot {
     pub on: bool, pub altitude: f64, pub heading: f64, pub speed: f64, pub mode: ApMode, pub athr: bool, pub lnav: bool,
-    /// approachRunway: None = null; Some(id) restricts the approach arming to that end (u32::MAX: a name no end has)
+    /// approachRunway: None = null; Some(id) restricts the approach arming to that end (an id >= len, e.g. an off-world
+    /// end's from the host or u32::MAX: a name no end has)
     pub approach_runway: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ApState {
     pub athr_i: f64, pub ias_prev: f64, pub ias_rate: f64, pub last_lever: Option<f64>,
-    /// st.app: index into world.runway_ends()
+    /// st.app: the armed end's id (an index into world.runway_ends() when searched; a route approach's end id, which a
+    /// host may set >= the world's ends for an end outside it: compared with rw.id, never used as an index; a world end's id is its index, so the two agree)
     pub app: Option<usize>, pub app_rw: RunwayEnd,
     pub phase: ApPhase, pub geo: Geo, pub search_t: f64, pub vs_cmd: f64, pub retard: bool, pub rollout_t: f64,
     pub route_app: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_speed: f64, pub cfg_t: f64,

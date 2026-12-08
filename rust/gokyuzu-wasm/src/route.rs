@@ -28,7 +28,7 @@ pub mod nav_slot {
     pub const SPEED: usize = 13;
     pub const PHASE: usize = 14;       // nav::NavPhase
     pub const APP_ARM: usize = 15;
-    pub const RW: usize = 16;          // runway end id (index in the bound world's ends), -1 = null
+    pub const RW: usize = 16;          // runway end id (index in the bound world's ends, or the host's id >= 2^31 for an end outside it), -1 = null
     pub const HOVER: usize = 17;
     pub const HX: usize = 18;
     pub const HZ: usize = 19;
@@ -89,7 +89,8 @@ pub mod load_slot {
     pub const N_USER: usize = 14;
     pub const N_APP: usize = 15;         // -1: no approach
     pub const APP_CAT: usize = 16;       // NavCat
-    /// the approach's runway end: id (its index in the bound world's ends, by name; -1 = not there), then x, z, course,
+    /// the approach's runway end: id (its index in the bound world's ends, by name; for an end not there a host id
+    /// >= 2^31 distinct per end, or -1 = u32::MAX for all of them), then x, z, course,
     /// dx, dz, elevation, length, width, aimX, aimZ, landing, px, pz, displaced, backup
     pub const RW: usize = 17;
     pub const FROM: usize = 33;          // present, x, z, track
@@ -229,7 +230,7 @@ pub fn write_mirror(o: &mut [f64], route: Option<&Route>) -> i32 {
     let n = r.n_wp.min(CAP);
     o[0] = r.n_wp as f64; o[1] = r.user.len() as f64; o[2] = r.active as f64; o[3] = b(r.finished);
     o[4] = r.version as f64; o[5] = r.seq as f64; o[6] = r.origin_x; o[7] = r.origin_z;
-    o[8] = r.approach.as_ref().map_or(-1.0, |a| a.rw.id as f64);
+    o[8] = r.approach.as_ref().map_or(-1.0, |a| a.rw.id as f64);   // (the end's id: world index, or a host's routeLoad id)
     o[9] = r.approach.as_ref().map_or(-1.0, |a| a.category as u8 as f64);
     o[10] = or_nan(r.default_alt); o[11] = or_nan(r.default_spd); o[12] = or_nan(r.default_mach);
     o[13] = r.remaining();
