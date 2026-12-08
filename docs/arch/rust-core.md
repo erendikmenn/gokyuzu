@@ -154,7 +154,8 @@ are preallocated `f64` blocks inside the handle.
   (the page's Route as it stands, `route::load_slot` buffer: header, then the user and approach waypoints; into the
   attached route, else the held one; the LNAV state stays, it sees the edit through `version` as in JS; the approach
   end's id is the host's: wasm-model.js gives the bound world's index, or for an end the world lacks a per-object id
-  from 2^31 up, so the autopilot's re-arm test `ap.app != rw.id` matches JS's object test). The NAV block in the state
+  from 2^31 up, so the autopilot's re-arm test `ap.app != rw.id` matches JS's object test; the end itself travels
+  whole, 17 values ending with `gsTan`, so an off-world end keeps its own glide path). The NAV block in the state
   (FW 79..111, HE 71..103) carries lnav.js `out` and the route header every call.
 
 The span is written through the pointer passed with `gk_span`, never behind a live `&mut`.
@@ -181,13 +182,16 @@ covers the UH-60: a main-rotor strike on an obstacle and a water crash. All six 
 
 Given a generated `assets/ist` folder (second argument or `GOKYUZU_IST_ASSETS`; not in git), it also flies route
 approaches over the real Istanbul terrain and city buildings (`ist-world.mjs` builds the world queries,
-`wasm-live-ist.mjs` the cases). These are 10 approaches (airliners, F-16 and UH-60, to real and synthetic runway ends,
-one final with synthetic towers), flown to the stop or the hover. Three hand-flown F-16 passes cover the building
+`wasm-live-ist.mjs` the cases). These are 13 approaches (airliners, F-16 and UH-60, to real and synthetic runway ends,
+one final with synthetic towers, three on the AIP glide slopes injected into the map's ends: A320 straight in to LTFJ 24L
+at 3.5°, A320 started on the LTFJ 06L 3.5° path (setFlight's on-final descent), B737 via a base point to LTBA 23 at
+3.2°, each checked on its own path 4 km out), flown to the stop or the
+hover. Three hand-flown F-16 passes cover the building
 raster. Each approach first compares the `setApproach` result and the whole route against the WASM route mirror. It
 then re-runs `buildApproach` in JS with reference envs and asserts that the terrain / bounds / obstacle branches fire:
 IF distance cut, raised IF and base altitudes, mirrored and shrunk base leg, hover height over the ground. The flight
 then compares state, every NAV slot, the route header and events per frame. The expected values depend on which tiles
-the folder holds (taken from a partial cache: 569 terrain / 10 obstacle tiles). All 19 cases are bit-exact.
+the folder holds (taken from a partial cache: 569 terrain / 10 obstacle tiles). All 22 cases are bit-exact.
 
 Helicopter: `createHelicopter(spec, { seed })` has the same surface plus `setMass`, `clearPendingThrottle` and
 `reset(start, world)`. It exports `gk_he_*` and publishes the `HE_STATE` block (201 slots since state v2; the first 105) including rotor RPM, torque,
@@ -385,5 +389,11 @@ until the first aircraft is built), and `__game.fdmReason` (a string) why it is 
       (clearApproach / clear / the route detached, LNAV off: HDG hold. With the gear down, also when the assist lowered
       it, the unrestricted search arms the ILS ahead again, the deselected runway included): fixedwing-autopilot.js +
       autopilot.rs, `route-rearm`
+- [x] per-end glide slope: runways.json `glideslope` (deg, 2.5..4.5, else 3°; AIP AD 2.19: LTFJ 06L / 24R / 24L 3.5°,
+      LTBA 23 3.2°) → runwayEnds `gs` / `gsTan`, `RunwayEnd.gs_tan`; the autopilot G/S, route IF level / FAF, assist
+      gate / glide path, setFlight on final, route_load (17-value end) follow it; JS-only: the ILS needle
+      (avionics/nav.js), GPWS glide slope, assist HUD gates, mission final starts. Without the field: the same doubles
+      (the 67 recordings re-recorded identical; the assist HUD gates and ff-runtime finalDist now use gsTan, 1 ulp from
+      their old tan(3 * π / 180)); `wasm-live-ist.mjs` flies 3.5° and 3.2°
 - [ ] the paired browser A/B JS ↔ WASM (plan: docs/perf/fdm-wasm-ab.md)
 - [ ] a live JS / WASM compare of route approaches over terrain and obstacles (the recordings' world is flat)

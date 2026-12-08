@@ -57,6 +57,12 @@ export async function runIstRoutes(fdm, ist, rootUrl) {
     synthRunway('A', 'A', 'B', 5500, -4500, 40, 7.8), synthRunway('H', 'H', 'G', 6000, -1500, 120, 15.7)] }]) };
   const W0 = ist.world, WA = { ...ist.world, runways: aug };
   const ends0 = runwayEnds(real), endsA = runwayEnds(aug);
+  // the AIP glide slopes (AD 2.19; docs/map/havalimani-denetim.md) on the map's ends: LTFJ 06L / 24R / 24L 3.5°,
+  // LTBA 23 3.2° (runways.json `glideslope`, runwayEnds gsTan); the other ends keep 3°
+  const GS = { 'LTFJ 06L': 3.5, 'LTFJ 24R': 3.5, 'LTFJ 24L': 3.5, 'LTBA 23': 3.2 };
+  const gsRw = { ...real, airports: real.airports.map((ap) => ({ ...ap, runways: ap.runways.map((r) => ({ ...r,
+    ends: r.ends.map((e) => (GS[`${ap.icao} ${e.ident}`] ? { ...e, glideslope: GS[`${ap.icao} ${e.ident}`] } : e)) })) })) };
+  const WG = { ...ist.world, runways: gsRw }, endsG = runwayEnds(gsRw);
 
   // tower world (G): LTFM 35L final with a tower at 6.75 NM that rejects IF distances ≥ 7 NM (the stepped dIf search)
   // and one on the IF → capture segment, sized at run time to set the IF altitude (topAlong + 150 ft)
@@ -71,6 +77,11 @@ export async function runIstRoutes(fdm, ist, rootUrl) {
     { name: 'b737-LTFM17L', id: 'b737', world: W0, ends: ends0, rw: 'LTFM 17L', from: [27646, 14373], secs: 1500, land: true,
       expect: { dIfNm: 5.5, dIfNoBoundsNm: 8, baseK: 0.5, bIn: false, altBFt: 2700, altBFlatFt: 2500 } },   // shrunk to the last factor, still outside
     { name: 'b737-LTBA05', id: 'b737', world: W0, ends: ends0, rw: 'LTBA 05', from: [-6354, -20627], secs: 1500, land: true, expect: { b2: true } },
+    // steeper glide paths: straight in below the 3.5° path (G/S captured from below) / via a base point onto 3.2°
+    { name: 'a320-LTFJ24L-3.5', id: 'a320neo', world: WG, ends: endsG, rw: 'LTFJ 24L', straight: 20000, secs: 1500, land: true, gs: 3.5 },
+    // started on the 3.5° path 8 km out (setFlight's on-final configuration and descent rate from the end's slope)
+    { name: 'a320-LTFJ06L-onfinal', id: 'a320neo', world: WG, ends: endsG, rw: 'LTFJ 06L', straight: 8000, onPath: true, secs: 1500, land: true, gs: 3.5 },
+    { name: 'b737-LTBA23-3.2', id: 'b737', world: WG, ends: endsG, rw: 'LTBA 23', from: [5000, -6000], secs: 1500, land: true, gs: 3.2 },
     { name: 'f16-LTFM09-ret', id: 'f16', world: W0, ends: ends0, rw: 'LTFM 09', from: [646, -26627], secs: 5, rejected: true },
     { name: 'f16-TST9-09a', id: 'f16', world: WA, ends: endsA, rw: 'TST9 09', from: [646, -26627], secs: 1500, land: true, brakeOnTouchdown: true, expect: { baseK: 0.7, bIn: true } },
     { name: 'f16-TST9-09b', id: 'f16', world: WA, ends: endsA, rw: 'TST9 09', from: [2646, 16373], secs: 1500, land: true, brakeOnTouchdown: true, expect: { baseK: 0.8, bIn: true } },
@@ -156,11 +167,13 @@ export async function runIstRoutes(fdm, ist, rootUrl) {
     const world = c.world, ends = c.ends;
     const rw = ends.find((e) => e.name === c.rw);
     if (!rw) { console.log(c.name.padEnd(20), 'NO RUNWAY', c.rw); return false; }
+    if (c.gs && rw.gsTan !== Math.tan(c.gs * RAD)) { console.log(c.name.padEnd(20), 'GLIDESLOPE not read', rw.gsTan); return false; }
     const cat = c.heli ? 'helicopter' : spec.category === 'fighter' ? 'fighter' : 'airliner';
     let start;
     if (c.straight) {
       const p = onFinal(rw, c.straight);
-      start = { x: p.x, z: p.z, heading: rw.course, altitude: c.heli ? rw.elevation + 250 : rw.elevation + 900, speed: c.heli ? 35 : spec.spawnSpeed };
+      const alt = c.onPath ? rw.elevation + (c.straight + 300) * rw.gsTan : c.heli ? rw.elevation + 250 : rw.elevation + 900;
+      start = { x: p.x, z: p.z, heading: rw.course, altitude: alt, speed: c.heli ? 35 : spec.spawnSpeed };
     } else {
       const [x, z] = c.from;
       start = { x, z, heading: courseTo(x, z, rw.x, rw.z), altitude: c.heli ? world.getGroundHeight(x, z) + 250 : 1000, speed: c.heli ? 40 : spec.spawnSpeed };
@@ -174,6 +187,8 @@ export async function runIstRoutes(fdm, ist, rootUrl) {
     const ij = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 }, iw = { ...ij };
     if (c.heli) { js.reset(start, world); wa.reset(start); }
     else { js.reset(start, world, {}); wa.reset(start, {}); }
+    // on the path: setFlight's on-final start descends at the end's slope
+    const vs0 = c.onPath ? Math.atan2(-js.velocity.y, Math.hypot(js.velocity.x, js.velocity.z)) / RAD : null;
     // input.js lever sync (the recorders' sync op): adopt and clear on both sides
     const sync = () => {
       if (typeof js.pendingThrottle !== 'number' || !Number.isFinite(js.pendingThrottle)) return;
@@ -278,8 +293,11 @@ export async function runIstRoutes(fdm, ist, rootUrl) {
     cmd('autopilot');
     if (c.heli) cmd('nav');
     let stop = null;
+    // steeper glide path: the height over the threshold when passing 4 km out (300 m aim point: 4300 m along the path)
+    let gsAt4 = null;
     const n = Math.round(c.secs * 60);
     for (let k = 0; k < n && !js.crashed; k++) {
+      if (c.gs && gsAt4 == null && -((js.position.x - rw.x) * rw.dx + (js.position.z - rw.z) * rw.dz) < 4000) gsAt4 = js.position.y - rw.elevation;
       if (c.land && js.onGround) {
         if (c.brakeOnTouchdown || js.groundSpeed < 30) ij.brake = iw.brake = 0.6;
         if (js.groundSpeed < 1) { stop ??= k; if (k > stop + 120) break; }
@@ -289,6 +307,18 @@ export async function runIstRoutes(fdm, ist, rootUrl) {
     }
     const okFlight = !diff && !evDiff;
     const okEnd = c.rejected || js.crashed === false && (!c.land || (js.onGround && js.groundSpeed < 1)) && (!c.hoverEnd || route.finished);
+    if (c.onPath && !evBad) {
+      ev += ` start ${vs0.toFixed(4)}°`;
+      // (setFlight: vs = -V tan(gs), the path angle asin(vs / V); 3.5°: 3.5065°, 3°: 3.0041°)
+      const want0 = Math.asin(rw.gsTan) / RAD;
+      if (!(Math.abs(vs0 - want0) < 1e-6)) evBad = `on-final start: descending at ${vs0}°, expected ${want0}°`;
+    }
+    // on the end's path, nearer to it than to the 3° one (at 4300 m: 3° 225 m, 3.2° 240 m, 3.5° 263 m)
+    if (c.gs && !evBad) {
+      const want = 4300 * Math.tan(c.gs * RAD), h3 = 4300 * Math.tan(3 * RAD);
+      ev += ` h@4km=${gsAt4 == null ? '-' : gsAt4.toFixed(1)} (${c.gs}°: ${want.toFixed(1)}, 3°: ${h3.toFixed(1)})`;
+      if (!(Math.abs(gsAt4 - want) < (want - h3) / 2)) evBad = `glide path: ${gsAt4} m at 4 km, expected ${want.toFixed(1)}`;
+    }
     const ok = okFlight && !evBad && okEnd;
     const st = (js.crashed ? `crash "${js.crashReason}"` : c.land ? (js.onGround ? `on ground ${js.groundSpeed.toFixed(1)} m/s` : 'airborne') : c.heli ? (route.finished ? 'hover, route done' : `flying, wp ${route.active}/${route.waypoints.length} rem ${(route.remaining() / 1000).toFixed(1)} km`) : `flying, wp ${route.active}/${route.waypoints.length} ${js.autopilot.mode} rem ${(route.remaining() / 1000).toFixed(1)} km`);
     console.log(c.name.padEnd(20), String(frames).padStart(6), 'frames', okFlight ? 'bit-exact' : 'DIFF', `| ${st}${js.warnings && js.warnings.pullUp ? ', pullUp' : ''} | ${ev}`);
