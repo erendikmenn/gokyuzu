@@ -146,7 +146,8 @@ with integrated graphics. A change that is fine on a desktop GPU can make the ga
   export PERF_BASE=http://localhost:5173/         # the tools default to :5195, a clean worktree of the baseline
   node tools/perf/matrix.mjs --profiles phone-cpu4,tablet-webkit,laptop-igpu --maps sf,ist   # device matrix
   node tools/perf/soak.mjs --map ist --profile phone-cpu4                                    # 10-minute flight
-  node tools/perf/ab.mjs --variants "…"           # interleaved A/B of two variants (see its header)
+  node tools/perf/ab.mjs --config plan.json     # paired, interleaved A/B with a pre-registered rule (see its header)
+  node tools/perf/ab-parked.mjs --variants "…"   # A/B of variants in one browser, parked pages (see its header)
   ```
 
   Compare against a baseline served from a clean worktree of the commit before your change (plan.md §9 shows how).
