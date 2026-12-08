@@ -557,12 +557,17 @@ aircraft). Mission mode is unchanged and never builds any of this.
   thresholds) — a product decision: the old 1★ undersold every legacy record, and only records an older client wrote
   are affected. A record outside the board's score rules (`boardScoreRange`, the same formulas as `build_rules.mjs`
   scoreMin / scoreMax; e.g. a bridge run flown under a looser older formula) is not offered: the server would refuse it.
-  A submission is remembered per page (`createSubmissions`) by progress key, board, list and score (a better run from
-  another tab is offered again): confirmed ones and those in flight count as sent; a landing's results that do not
+  A submission is remembered (`createSubmissions`) by progress key, board, list and score (a better run from
+  another tab is offered again): confirmed ones and those in flight count as sent; a confirmation that names a better
+  server best (`improved: false`, `best.score`) confirms that score too. Confirmed scores and failed payloads are kept
+  across reloads in the store (`submissionStore`: per progress key `sent = { 'board|list': score }` and `unsent =
+  { 'board|list': { k, o, day } }`), so a failed record its list can no longer beat (a tie, the maximum) is still offered; a landing's results that do not
   open their card go out quietly (`flushBatch`, `quiet`) when they are their own list's best (`lb = { m?, as? }`:
   `newListBest`, so an assisted landing under a better manual one still goes to the "Destekli" list), and a failed one
-  keeps its payload — and a daily one its day — for "Sıralama" (offered when the stored best is already sent; a daily
-  board with nothing for today offers an earlier day's failed result for that day). Of two failed runs with the same
+  keeps its payload — and a daily one its day — for "Sıralama" (offered when the stored best is already sent, or when
+  it is that record — the stored one on a tie with more stars; a daily board with nothing to send for today offers an
+  earlier day's failed result for that day, while the leaderboard takes the day: UTC yesterday … tomorrow, as
+  `validate.mjs` checkDay). The lifetime best counts for its own list even when `lb` exists (an older tab raised it). Of two failed runs with the same
   score the one with more stars is kept; a failed run a confirmed one of its list beats or ties is not. A failure never
   clears another submission's confirmation. `bb` / `sb` keep the run's time (`sec`): the board's offer and that run's
   own result are one submission. The board record is the best one the board can take: a record without its aircraft
@@ -570,7 +575,8 @@ aircraft). Mission mode is unchanged and never builds any of this.
   first contact, `card.at`, so a touchdown at 23:59:59 rated after midnight counts for its own day); "Sıralama" reads
   the day once. A weekly pick is the week the run began in (`runStart`): a series counts for the week of its first
   touchdown (`r.startedAt`) — begun on Sunday and finished after Monday 00:00 it is Sunday's week's, never Monday's —
-  else its end − its time. The first noted run of an unversioned board seeds `sb` from a stored completion at least as
+  else its end − its time; a week whose board no longer takes scores (`weekWritable`: the leaderboard writes a week
+  within a day of it) gets no weekly POST, the run's own result stays. The first noted run of an unversioned board seeds `sb` from a stored completion at least as
   high.
 - **Deploy order** (rules vs client): the leaderboard Lambda's rules (`build_rules.mjs` → `lambda/rules.json`) ship
   before the client or with it. The rules are strict: a client that submits to a board the live rules lack (a new

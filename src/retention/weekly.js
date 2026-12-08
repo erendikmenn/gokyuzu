@@ -38,6 +38,9 @@ export const weekMonday = (week) => fmtDay(mondayOfWeek1(+week.slice(0, 4)) + (+
 export const addWeeks = (week, n) => isoWeek(fmtDay(ymd(weekMonday(week)) + n * 7 * DAY));
 /** The Istanbul week at `date`. */
 export const currentWeek = (date = new Date()) => isoWeek(istanbulDay(date));
+/** Whether a week's board still takes scores at `now` (ms): the leaderboard writes a weekly board within a day of its
+ *  week (infra/leaderboard/lambda/validate.mjs checkWeek: now − 1 day, now or now + 1 day in it). */
+export const weekWritable = (week, now = Date.now()) => [now - DAY, now, now + DAY].some((t) => currentWeek(new Date(t)) === week);
 /** Weeks since 29 December 2025 (the Monday of 2026's week 1). */
 export const weekIndex = (week) => Math.round((ymd(weekMonday(week)) - Date.UTC(2025, 11, 29)) / (7 * DAY));
 /** Seconds until the next Istanbul Monday 00:00 (the next weekly challenge). */

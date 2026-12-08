@@ -203,8 +203,10 @@ export function recordChallenge(id, { ok, score, stars, ac, assisted = false, bo
   const T = Number.isFinite(sec) ? { sec } : {};
   if (ok) {
     const first = !p.done;
-    // the best of this run's list (no lb yet, an older store: the lifetime best counts for its own list only)
-    const L = assisted ? 'as' : 'm', lb = p.lb || (p.done && Number.isFinite(p.best) ? { [p.as ? 'as' : 'm']: p.best } : {});
+    // the best of this run's list; the lifetime best counts for its own list (no lb yet, an older store; or an older
+    // client, still open in another tab, raised it without lb)
+    const L = assisted ? 'as' : 'm', lb = { ...(p.lb || {}) };
+    if (p.done && Number.isFinite(p.best)) { const BL = p.as ? 'as' : 'm'; lb[BL] = Math.max(lb[BL] ?? -Infinity, p.best); }
     newListBest = !(lb[L] >= score);
     p.lb = { ...lb, [L]: Math.max(lb[L] ?? -Infinity, score) };
     p.done = true;
@@ -281,8 +283,11 @@ export function boardOffer(map, key, def, board, submitted, range = null) {
  * sent (`has`: "Sıralama" offers neither). A quiet submission (`quiet`: retention/lb.js submitQuiet → result | null)
  * that failed keeps its payload for "Sıralama" (`retry`: the stored best may not be it — an assisted run under a
  * better manual one), until a submission of it is confirmed. A failure never clears another submission's confirmation.
+ * A confirmation that names the server's best on that list (`add(k, best)`: improved: false, a better one stands) counts
+ * that best as confirmed too. `persist` (submissionStore): both kept across reloads — a failed record of a list it can
+ * no longer beat (a tie with the stored one, the maximum) stays offered after a reload.
  */
-export function createSubmissions() {
+export function createSubmissions(persist = null) {
   const done = new Set(), flying = new Map(), failed = new Map();   // failed: progress key → [{ k, o, day }]
   const fly = (k, d) => { const n = (flying.get(k) || 0) + d; if (n > 0) flying.set(k, n); else flying.delete(k); };
   // (a confirmed submission ends the retry of that record and of any failed one of the same list it beats or ties)
@@ -294,9 +299,19 @@ export function createSubmissions() {
       if (m.length) failed.set(pk, m); else failed.delete(pk);
     }
   };
+  const confirm = (k) => { done.add(k); drop(k); if (persist) persist.sent(k); };
+  if (persist) {
+    const seed = persist.load();
+    for (const k of seed.done) done.add(k);
+    for (const x of seed.failed) if (!beaten(x.k)) failed.set(x.pk, [...(failed.get(x.pk) || []), { k: x.k, o: x.o, day: x.day || '' }]);
+  }
   return {
     has: (k) => done.has(k) || flying.has(k),
-    add(k) { done.add(k); drop(k); },
+    /** k confirmed; best: the server's best on its list (its answer's best.score), when higher, confirmed as well */
+    add(k, best = null) {
+      confirm(k);
+      if (Number.isFinite(best) && best > score(k)) confirm(`${list(k)}|${best}`);
+    },
     /** pk: progress key, k: submissionKey, o: { score, stars, sec, ac, assisted } (the panel's offer), post: () => promise,
      *  day: a daily challenge's day (its retry goes to that day's board) */
     quiet(pk, k, o, post, day = '') {
@@ -305,27 +320,67 @@ export function createSubmissions() {
       try { p = Promise.resolve(post()); } catch (e) { p = Promise.reject(e); }   // (the POST starts now)
       const end = (r) => {
         fly(k, -1);
-        if (r) this.add(k);
+        if (r) this.add(k, r.best ? r.best.score : null);
         else if (!beaten(k)) {   // (not when a confirmed one of its list already beats or ties it)
           // one entry per record: of two failed runs with the same score, the one with more stars (the stored record's)
           const l = failed.get(pk) || [], was = l.find((x) => x.k === k);
-          if (!was || (o.stars || 0) > (was.o.stars || 0)) failed.set(pk, [...l.filter((x) => x !== was), { k, o, day }]);
+          if (!was || (o.stars || 0) > (was.o.stars || 0)) {
+            failed.set(pk, [...l.filter((x) => x !== was), { k, o, day }]);
+            if (persist && o.stars >= 1) persist.failed(pk, { k, o, day });   // (not a payload never posted: lb.js sends ≥ 1★)
+          }
         }
         return r || null;
       };
       return p.then(end, () => end(null));
     },
-    /** A failed quiet submission of progress key pk to offer again → { k, o, day } | null */
-    retry(pk) { const l = failed.get(pk); return (l && l.find((x) => !this.has(x.k))) || null; },
-    /** The same for any day of a daily challenge (`<id>@…`) from `minDay` on (the server takes yesterday's), the latest
-     *  day first → { k, o, day } | null */
-    retryDaily(id, minDay = '') {
-      const keys = [...failed.keys()].filter((pk) => pk.startsWith(`${id}@`) && pk.slice(id.length + 1) >= minDay).sort().reverse();
-      for (const pk of keys) { const x = this.retry(pk); if (x) return x; }
+    /** A failed quiet submission of progress key pk to offer again → { k, o, day } | null; ok(x): the caller's own test
+     *  (a payload kept across reloads may be of another board — a retuned challenge's old one — or outside its rules) */
+    retry(pk, ok = null) { const l = failed.get(pk); return (l && l.find((x) => !this.has(x.k) && (!ok || ok(x)))) || null; },
+    /** The same for any day of a daily challenge (`<id>@…`) within [minDay, maxDay] (the days the server takes: UTC
+     *  yesterday … tomorrow), the latest day first → { k, o, day } | null */
+    retryDaily(id, minDay = '', maxDay = '99999999', ok = null) {
+      const keys = [...failed.keys()].filter((pk) => { const d = pk.slice(id.length + 1); return pk.startsWith(`${id}@`) && d >= minDay && d <= maxDay; }).sort().reverse();
+      for (const pk of keys) { const x = this.retry(pk, ok); if (x) return x; }
       return null;
     },
   };
 }
+/**
+ * createSubmissions' memory across reloads, in a map's challenge store: per progress key, `sent` ({ 'board|list': the
+ * best score the server confirmed }) and `unsent` ({ 'board|list': the best failed quiet submission { k, o, day } }; a
+ * tie: the one with more stars). An entry the store no longer has (a daily day dropped) is not created again.
+ */
+export function submissionStore(map) {
+  const split = (k) => { const i = k.indexOf('|'), j = k.lastIndexOf('|'); return { pk: k.slice(0, i), bl: k.slice(i + 1, j), score: Number(k.slice(j + 1)) }; };
+  const edit = (pk, fn) => { const s = readStore(map), p = s.e[pk]; if (p && fn(p) !== false) writeStore(s, map); };
+  return {
+    load() {
+      const out = { done: [], failed: [] };
+      for (const [pk, p] of Object.entries(readStore(map).e)) {
+        if (isObj(p.sent)) for (const [bl, sc] of Object.entries(p.sent)) if (Number.isFinite(sc)) out.done.push(`${pk}|${bl}|${sc}`);
+        if (isObj(p.unsent)) for (const x of Object.values(p.unsent)) if (isObj(x) && typeof x.k === 'string' && isObj(x.o)) out.failed.push({ pk, k: x.k, o: x.o, day: x.day || '' });
+      }
+      return out;
+    },
+    sent(k) {
+      const { pk, bl, score } = split(k);
+      edit(pk, (p) => {
+        p.sent = { ...(isObj(p.sent) ? p.sent : {}), [bl]: Math.max(p.sent && Number.isFinite(p.sent[bl]) ? p.sent[bl] : -Infinity, score) };
+        if (isObj(p.unsent) && p.unsent[bl] && split(p.unsent[bl].k).score <= score) { delete p.unsent[bl]; if (!Object.keys(p.unsent).length) delete p.unsent; }
+      });
+    },
+    failed(pk, x) {
+      const { bl, score } = split(x.k);
+      edit(pk, (p) => {
+        const was = isObj(p.unsent) ? p.unsent[bl] : null, ws = was ? split(was.k).score : -Infinity;
+        if ((isObj(p.sent) && p.sent[bl] >= score) || ws > score || (ws === score && (was.o.stars || 0) >= (x.o.stars || 0))) return false;
+        p.unsent = { ...(isObj(p.unsent) ? p.unsent : {}), [bl]: { k: x.k, o: x.o, day: x.day || '' } };
+      });
+    },
+  };
+}
+/** 'YYYYMMDD' (UTC) at time ms: the days a daily board takes are UTC ones (leaderboard validate.mjs checkDay). */
+export const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10).replace(/-/g, '');
 /** Progress key of a result: a daily challenge's day is the run's own (r.day), not the entry's day when it is read. */
 export const resultKey = (e, r) => (e.def.daily ? `${e.id}@${(r && r.day) || e.day}` : e.id);
 /** When a run began (the weekly board it counts for): the series' first touchdown (startedAt), else its end − its time.

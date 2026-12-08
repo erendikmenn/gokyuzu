@@ -24,14 +24,14 @@
 //   ffc.onReset()                main.js resetFlight()
 //   ffc.toggle()
 // ctx = { state, scene, camera, hud, landing, touch, aircraft, set, leave(url), compile(object3d) → Promise, canToggle() }
-import { createChallengeTracker, loadChallengeProgress, recordChallenge, boardOffer, submissionKey, createSubmissions, boardScoreRange, resultKey, runStart, loadChallengeSet, CHALLENGES } from './challenges.js';
+import { createChallengeTracker, loadChallengeProgress, recordChallenge, boardOffer, submissionKey, createSubmissions, submissionStore, utcDay, boardScoreRange, resultKey, runStart, loadChallengeSet, CHALLENGES } from './challenges.js';
 
 export { loadChallengeSet };
 import { LANDING_BANDS } from './landing-score.js';
-import { dirOf, fmtDist, fmtInt, FPM, KT, resolveStart, istanbulDay } from './util.js';
+import { dirOf, fmtDist, fmtInt, FPM, KT, resolveStart } from './util.js';
 import { landingChallenges, endLabel } from './landing-challenges.js';
 import { noteActivity, noteLanding, applyAccent, streakLine } from '../retention/activity.js';
-import { weeklyFor } from '../retention/weekly.js';
+import { weeklyFor, weekWritable } from '../retention/weekly.js';
 import { submitQuiet } from '../retention/lb.js';
 import { boardFor } from '../retention/boards.js';
 import { suggestInstall } from '../retention/install.js';
@@ -67,7 +67,7 @@ export function createFreeFlightChallenges(ctx) {
   let sessionShown = 0;   // session results already shown in a crash view (a crash reopens it only for something new)
   const set = ctx.set || { map: 'sf' };   // (loadChallengeSet)
   let progress = loadChallengeProgress(set.map);
-  const submitted = createSubmissions();   // (confirmed, in flight, failed quiet ones kept for "Sıralama")
+  const submitted = createSubmissions(submissionStore(set.map));   // (confirmed, in flight, failed quiet ones kept for "Sıralama"; across reloads)
   applyAccent();   // retention: the picked badge's HUD accent
   // progress key: a daily challenge keeps its best per day (id@YYYYMMDD)
   const pkey = (e) => (e.def.daily ? `${e.id}@${e.day}` : e.id);
@@ -199,7 +199,7 @@ export function createFreeFlightChallenges(ctx) {
       submit: r.ok && !r.submitted ? { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, assisted: !!r.assisted } : null,
       onPlay: () => playMission(e.id),
       // (the run's own day: an answer arriving after İstanbul midnight must not mark tomorrow's key)
-      onSubmitted: () => { r.submitted = true; submitted.add(submissionKey(resultKey(e, r), e.board, r.assisted, r.score)); },
+      onSubmitted: (res) => { r.submitted = true; submitted.add(submissionKey(resultKey(e, r), e.board, r.assisted, r.score), res && res.best ? res.best.score : null); },
       weekly: r.weekly || null,
     };
   }
@@ -212,20 +212,23 @@ export function createFreeFlightChallenges(ctx) {
     const today = e.def.daily ? e.day : undefined, key = resultKey(e, { day: today });
     const best = progress[key];
     // the stored best (never an older record to a versioned board, none outside the board's score rules; with its run's
-    // time), else a quiet submission of this page that failed (e.g. an assisted run under a better manual one: not the
-    // stored best; the same record: its payload, with its stars as flown); a daily challenge with nothing for today: a
-    // failed one of an earlier day, offered for that day (the server takes yesterday's)
-    const stored = boardOffer(set.map, key, e.def, e.board, submitted, boardScoreRange(set, e.def));
-    const sk = stored ? submissionKey(key, e.board, stored.assisted, stored.score) : null, failedOne = submitted.retry(key);
-    let again = failedOne && (!stored || failedOne.k === sk) ? failedOne : null;
-    // (only while today has no record of its own; yesterday at the earliest: the server refuses older days)
-    if (!stored && !again && e.def.daily && !best) again = submitted.retryDaily(e.id, istanbulDay(new Date(Date.now() - 86400e3)));
+    // time), else a quiet submission that failed (this page's or an earlier one's: e.g. an assisted run under a better
+    // manual one, not the stored best; the same record: the payload with more stars, the stored one on a tie); a daily
+    // challenge with nothing to send for today: a failed one of an earlier day, offered for that day (the days the server
+    // takes: UTC yesterday … tomorrow)
+    const range = boardScoreRange(set, e.def), stored = boardOffer(set.map, key, e.def, e.board, submitted, range);
+    // (a failed payload only for this board — one kept across reloads may be a retuned challenge's old board's — and
+    // inside its score rules)
+    const mine = (x) => x.k.split('|')[1] === e.board && (!range || (x.o.score >= range[0] && x.o.score <= range[1]));
+    const sk = stored ? submissionKey(key, e.board, stored.assisted, stored.score) : null, failedOne = submitted.retry(key, mine);
+    let again = failedOne && (!stored || (failedOne.k === sk && !((stored.stars || 0) > (failedOne.o.stars || 0)))) ? failedOne : null;
+    if (!stored && !again && e.def.daily) { const now = Date.now(); again = submitted.retryDaily(e.id, utcDay(now - 86400e3), utcDay(now + 86400e3), mine); }
     const offer = again ? again.o : stored;
     const k = again ? again.k : sk;
     const day = again && again.day ? again.day : today;
     const r = { id, board: e.board, title: e.def.title, ac, ok: false, noRun: true, day };
     panel.showResult(r, {
-      best, onPlay: () => playMission(id), onSubmitted: () => { if (k) submitted.add(k); },
+      best, onPlay: () => playMission(id), onSubmitted: (res) => { if (k) submitted.add(k, res && res.best ? res.best.score : null); },
       submit: offer,
     });
   }
@@ -324,8 +327,9 @@ export function createFreeFlightChallenges(ctx) {
       if (st && st.newDay) streakToast(st);
       // (the week the run started in: one begun on Sunday evening and finished after Monday 00:00 still counts for it —
       // a series from its first landing; an assisted result: the weekly board's "Destekli" list)
+      // (a week whose board no longer takes scores — the series outlasted its day of grace — is not sent)
       const wk = weeklyFor({ ff: e.id }, runStart(r));
-      if (wk) r.weekly = { pick: wk, p: submitQuiet({ board: boardFor(wk.board, r.assisted), score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, weekly: wk.key, assisted: !!r.assisted }) };
+      if (wk && weekWritable(wk.week)) r.weekly = { pick: wk, p: submitQuiet({ board: boardFor(wk.board, r.assisted), score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, weekly: wk.key, assisted: !!r.assisted }) };
     }
     if (crashing) return;   // the crash handler shows the flight's results
     if (batch) { batch.push({ e, r, prog }); return; }   // a landing's results: flushBatch() picks the one to show
