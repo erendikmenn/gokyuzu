@@ -73,7 +73,7 @@ const backend = rendererKind === 'webgl'
   : await createNodeBackend({ request: rendererKind, antialias: quality.antialias, powerPreference: 'high-performance',
     timestamps: params.get('gputime') === '1' || (telemetryEnabled() && params.get('perftel') !== '0') });
 const renderer = backend.renderer;
-if (!backend.isNode) setShadowRenderer(renderer);   // (WebGL-only rig work, src/core/shadow-proxy.js webglHost)
+if (!backend.isNode) setShadowRenderer(renderer);   // (shadow-only proxies of the rigs, src/core/shadow-proxy.js)
 // Dynamic resolution: start at min(display pixel ratio, preset cap) and step down when the frame rate drops
 // (weak GPUs, Retina over downtown), stepping back up after a sustained smooth period. ?pr=<n> pins it.
 let maxPixelRatio, minPixelRatio;
@@ -365,6 +365,7 @@ async function prepareAircraft(id, { lodOk }) {
   }
   const { rig } = prepared;
   setupShadows(rig.object);
+  rigShadowProxies(rig);
   if (state.rig) scene.remove(state.rig.object);
   scene.add(rig.object);
   // dim flight-deck flood light (always present so the light count never changes; only lit in cockpit view)
@@ -551,6 +552,7 @@ function upgradeAircraft() {
     if (state.upgrade !== up) return;
     const rig = def.createRig(gltf.scene);
     setupShadows(rig.object);
+    rigShadowProxies(rig);
     rig.object.visible = false;   // hidden: its lights do not count yet (the stand-in's do), nothing is drawn
     rig.object.position.copy(from.object.position); rig.object.quaternion.copy(from.object.quaternion);
     scene.add(rig.object);
@@ -604,7 +606,8 @@ function disposeStandIn(from, standIn, keep) {
   keep.object.traverse((o) => { for (const m of [].concat(o.material || [])) kept.add(m); });
   const mats = new Set(standIn && standIn.lodParts ? standIn.lodParts.materials : []);
   from.object.traverse((o) => { for (const m of [].concat(o.material || [])) if (m && !kept.has(m)) mats.add(m); });
-  for (const m of mats) m.dispose();
+  for (const m of mats) if (m.name !== 'shadow-proxy') m.dispose();   // (the proxies' material is shared, module-cached)
+  from.object.traverse((o) => { if (o.userData.shadowProxy && o.geometry) o.geometry.dispose(); });   // (their own geometries)
 }
 const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'specularMap',
   'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'sheenColorMap', 'sheenRoughnessMap', 'transmissionMap', 'thicknessMap',
@@ -704,6 +707,11 @@ function farCascadeTest(frustum) {
     if (this.__farSmall || (f && f.agl > FAR_AGL)) return false;
   }
   return this.__intersectsFrustum(frustum);
+}
+/** The rig's shadow-only proxies (src/core/shadow-proxy.js rigidShadowProxies), after setupShadows has set its meshes'
+ *  shadow flags; none while shadows are off (made when the quality switch turns them on). */
+function rigShadowProxies(rig) {
+  if (rig && rig.shadowProxies && renderer.shadowMap.enabled && !backend.isNode) rig.shadowProxies();
 }
 function setupShadows(root) {
   if (mobileShadows) root.updateMatrixWorld(true);
@@ -1076,6 +1084,7 @@ function setQualityLive(q, message) {
   shadowTarget().needsUpdate = true;   // (a new map size / range while the picture is still: frame pacing)
   if (shadowsChanged) {
     renderer.shadowMap.enabled = q.shadows;
+    if (q.shadows) { rigShadowProxies(state.rig); if (state.upgrade && state.upgrade.rig) rigShadowProxies(state.upgrade.rig); }
     scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
   }
   if (state.world && state.world.setQuality) state.world.setQuality(q);

@@ -8,8 +8,7 @@
 // their meshes casting).
 import * as THREE from 'three';
 
-const PASS = new WeakMap();   // renderer → { in: boolean }
-
+const PASS = new WeakMap();   // renderer → { in: boolean, n: passes so far }
 let HOST = null;              // the game's renderer (setShadowRenderer), for proxies made where no renderer is at hand
 
 /** The game's WebGLRenderer (src/app/main.js; not on the node path): rigs build their proxies against it. */
@@ -20,9 +19,9 @@ export function webglHost() { return !!HOST; }
 function passFlag(renderer) {
   let f = PASS.get(renderer);
   if (f) return f;
-  f = { in: false };
+  f = { in: false, n: 0 };
   const sm = renderer.shadowMap, render = sm.render;
-  sm.render = function (...a) { f.in = true; try { return render.apply(this, a); } finally { f.in = false; } };
+  sm.render = function (...a) { f.in = true; f.n++; try { return render.apply(this, a); } finally { f.in = false; } };
   PASS.set(renderer, f);
   return f;
 }
@@ -33,7 +32,8 @@ export function proxyCaster(mesh, { instanced = false } = {}) {
   const m = mesh.material;
   if (!mesh.isMesh || (mesh.isInstancedMesh && !instanced) || mesh.isBatchedMesh || mesh.isSkinnedMesh || Array.isArray(m) || !m) return false;
   if (mesh.customDepthMaterial || Object.keys(mesh.geometry.morphAttributes || {}).length) return false;
-  if (m.alphaTest > 0 || m.alphaToCoverage || m.transparent || (m.displacementMap && m.displacementScale !== 0)) return false;
+  if (m.alphaTest > 0 || m.alphaToCoverage || m.transparent || m.transmission > 0 || m.blending === THREE.AdditiveBlending) return false;
+  if (m.displacementMap && m.displacementScale !== 0) return false;
   if (m.clippingPlanes && m.clippingPlanes.length) return false;
   return m.visible !== false && !m.wireframe;
 }
@@ -63,6 +63,7 @@ function proxyMaterial(side) {
  * count). Returns null on the node path. The caller turns its own meshes' castShadow off.
  */
 export function shadowProxy(renderer, geometry, side, instances = 0) {
+  renderer = renderer || HOST;
   if (!renderer || renderer.isWebGPURenderer || !renderer.shadowMap) return null;
   const flag = passFlag(renderer);
   const mesh = instances > 0 ? new THREE.InstancedMesh(geometry, proxyMaterial(side), instances) : new THREE.Mesh(geometry, proxyMaterial(side));
@@ -95,4 +96,80 @@ export function proxyGeometry(geos) {
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeBoundingSphere();
   return geo;
+}
+
+/**
+ * Rigid groups of a model (an aircraft rig): every mesh belongs to the nearest node at or above it that the rig moves or
+ * shows / hides (`moving`, `toggles`), else to `root`; the opaque casting meshes of a group (2 or more) cast through one
+ * proxy child of that node, in its frame. While any of a group's meshes (or a node between it and the group's node) is
+ * hidden, not casting or off every layer, the proxy stands down and the others cast themselves; otherwise the meshes skip
+ * the shadow pass. Call it after the host has set the meshes' shadow flags (src/app/main.js setupShadows): meshes that
+ * do not cast are left out, and the proxy casts into a shadow frustum only where one of its meshes' own frustum tests
+ * (the host's mobile far-cascade rule included) would; meshes the host keeps out of the far cascade (`__farSmall`) get a
+ * proxy of their own. Mirrored meshes and meshes without a frustum test keep casting (three flips a mirrored mesh's
+ * faces, a baked copy would not; an untested one would be drawn anyway). Returns the proxies (none on the node path,
+ * without a host renderer or with its shadows off).
+ */
+export function rigidShadowProxies(root, { moving = new Set(), toggles = new Set(), renderer = null } = {}) {
+  const r = renderer || HOST;
+  if (!r || r.isWebGPURenderer || !r.shadowMap || !r.shadowMap.enabled) return [];
+  const flag = passFlag(r);
+  root.updateMatrixWorld(true);
+  const groups = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || !o.castShadow || !o.frustumCulled || o.userData.shadowProxy || o.userData.placeholder || !proxyCaster(o)) return;
+    let a = o;
+    while (a !== root && !moving.has(a) && !toggles.has(a)) a = a.parent;
+    if (a === o) return;   // (the mesh itself moves or toggles: nothing rigid to share)
+    if (!groups.has(a)) groups.set(a, new Map());
+    const k = `${shadowSideOf(o.material)}${o.__farSmall ? 'f' : ''}`, bySide = groups.get(a);
+    if (!bySide.has(k)) bySide.set(k, []);
+    bySide.get(k).push(o);
+  });
+  const out = [], M = new THREE.Matrix4(), inv = new THREE.Matrix4(), p = new THREE.Vector3();
+  for (const [node, bySide] of groups) {
+    inv.copy(node.matrixWorld).invert();
+    for (const all of bySide.values()) {
+      const list = all.filter((o) => M.multiplyMatrices(inv, o.matrixWorld).determinant() > 0);
+      if (list.length < 2) continue;
+      const geo = proxyGeometry(list.map((o) => o.geometry));
+      const pos = geo.attributes.position;
+      let v0 = 0;
+      for (const o of list) {
+        M.multiplyMatrices(inv, o.matrixWorld);
+        const P = o.geometry.attributes.position;
+        for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i).applyMatrix4(M); pos.setXYZ(v0 + i, p.x, p.y, p.z); }
+        v0 += P.count;
+      }
+      geo.computeBoundingSphere();
+      const proxy = shadowProxy(r, geo, shadowSideOf(list[0].material));
+      proxy.name = `${node.name || 'rig'}_shadow`;
+      // all of the group's meshes casting and on screen (each up to the group's node): the proxy casts, they do not
+      // (worked out once per shadow pass)
+      let seen = -1, shown = false;
+      const allShown = () => {
+        if (seen === flag.n) return shown;
+        seen = flag.n; shown = true;
+        for (const o of list) {
+          if (!o.castShadow || o.layers.mask === 0) { shown = false; break; }
+          for (let q = o; q !== node; q = q.parent) if (!q.visible) { shown = false; break; }
+          if (!shown) break;
+        }
+        return shown;
+      };
+      const own = list.map((o) => o.intersectsFrustum);
+      const test = proxy.intersectsFrustum;
+      proxy.intersectsFrustum = function (frustum) {
+        if (!flag.in || !allShown() || !test.call(this, frustum)) return false;
+        for (let i = 0; i < list.length; i++) if (own[i].call(list[i], frustum)) return true;
+        return false;
+      };
+      list.forEach((o, i) => {
+        o.intersectsFrustum = function (frustum) { return !(flag.in && allShown()) && own[i].call(this, frustum); };
+      });
+      node.add(proxy);
+      out.push(proxy);
+    }
+  }
+  return out;
 }

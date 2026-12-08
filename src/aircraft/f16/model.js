@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
 import { stowedParts, matName } from '../stowed.js';
-import { webglHost } from '../../core/shadow-proxy.js';
+import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 
 // URLs are resolved relative to this module so that pages outside the repo root (dev/*.html) load the same files.
 const ROOT = new URL('../../../', import.meta.url).href;
@@ -565,10 +565,26 @@ export function createRig(gltfScene) {
   const petalSet = mergeOff ? null : instancePetals(petals.map((a) => a.node));
   if (!petalSet && !mergeOff && webglHost() && petals.length > 1 && petals[0].node.isMesh && !petals[0].node.userData.placeholder) console.warn('[f16] nozzle petals not instanced (geometry / UVs / material differ): 14 draws each pass');
 
+  // shadow casters: 82 meshes, each one draw per cascade (164 of a desktop's ~550 calls per frame). Each rigid group (the
+  // airframe, every moving node's own parts, every part the rig shows and hides) casts through one shadow-only proxy
+  // (../../core/shadow-proxy.js); ?acshadow=0 keeps every mesh casting (A/B). Built by the host once it has set the
+  // meshes' shadow flags (src/app/main.js setupShadows → rig.shadowProxies(); once, none while shadows are off)
+  let shadowProxies = null;
+  if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
+    const moving = new Set([...Object.values(S), ...legs, ...twists, ...doors, ...wheels.map((w) => w.a), ...petals].filter(Boolean).map((a) => a.node));
+    // (meshes hidden one by one: braces, stowed gear, door linings, need no group of their own: a group stands down while
+    // one of its meshes is hidden)
+    const toggles = new Set([nodes.pilot_helmet, interior, interiorLite, nodes.interior_lod].filter(Boolean));   // (interior: the live one, the cockpit's own once attached)
+    const made = rigidShadowProxies(gltfScene, { moving, toggles });
+    if (made.length) shadowProxies = null;
+    return made;
+  };
+
   // initial pose: gear down, everything neutral
   update(0, { gear: 1, engines: [{ n1: 0, afterburner: 0 }], lights: {} });
   applyView();
 
-  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining]};   // (stowed: test hook)
+  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining],
+    shadowProxies: () => (shadowProxies ? shadowProxies() : []) };   // (stowed: test hook)
   return rig;
 }
