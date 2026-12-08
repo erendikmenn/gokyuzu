@@ -1544,6 +1544,15 @@ for (const id of IDS) {
     check(id, 'Ground effect: induced-drag factor at h/b 0.1 / 0.25 / 1 within ±0.05 of FAA PHAK', phi.every((v, i) => Math.abs(v - ref[i]) <= 0.05),
       `${phi.map((v) => v.toFixed(2)).join(' / ')} vs ${ref.join(' / ')}`);
   }
+  // sideslip drag: smooth and small at small β (the side force along body x already gives |CYb|·sin²β along −v)
+  {
+    const f = model(id);
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: 150 }, flatWorld());
+    const st = { ...f._aeroSt }, out = {};
+    const cd = (b) => { st.beta = b * RAD; return f.aero.drag(st, out); };
+    const d1 = cd(1) - cd(0), d10 = cd(10) - cd(0);
+    check(id, 'Sideslip drag: ΔCD(1°) < 0.0005 (no kink at β = 0), ΔCD(10°) 0.005–0.03', d1 < 0.0005 && d10 > 0.005 && d10 < 0.03, `ΔCD 1° ${d1.toFixed(5)}, 10° ${d10.toFixed(4)}`);
+  }
 }
 
 // ======================================================================================================

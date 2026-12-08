@@ -123,8 +123,10 @@ export function createAero(spec) {
         const plate = CD0 + CD90 * sa * sa;
         if (plate > CD) CD += (plate - CD) * sep;
       }
-      // sideslip adds some drag
-      CD += 0.5 * Math.abs(Math.sin(st.beta)) * Math.abs(A.CYb ?? 0.8) * 0.3;
+      // sideslip drag, smooth in β (was 0.15 |CYb| |sin β|: a kink at β = 0 and ≈ 10 × too much at 1°; same at ≈ 10°;
+      // docs/flight/fizik-denetimi.md fix 5)
+      const sb = Math.sin(st.beta);
+      CD += 0.9 * Math.abs(A.CYb ?? 0.8) * sb * sb;
       out.CD = CD;
       out.K = K;
       return CD;
