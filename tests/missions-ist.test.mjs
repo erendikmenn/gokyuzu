@@ -14,7 +14,7 @@ import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { createRoute } from '../src/nav/route.js';
 import { MISSIONS, ALL_MISSIONS, WIND_READY, SAR_BOATS, BRIDGES, PLACES, PADS, PATHS, RW_ENDS, RW_FALLBACK, DEPARTURE_ONLY, BACKUP_RUNWAYS, runwayThresholds, departureOnlyEnds, useRunways, buildMission, dailyMissionId, dailyMission } from '../src/missions/ist/catalog.js';
 import { MISSIONS as SF_MISSIONS } from '../src/missions/catalog.js';
-import { CHALLENGES as SF_CHALLENGES, createChallengeTracker, loadChallengeSet } from '../src/missions/challenges.js';
+import { CHALLENGES as SF_CHALLENGES, createChallengeTracker, loadChallengeSet, recordChallenge, loadChallengeProgress, submittableBest } from '../src/missions/challenges.js';
 import { CHALLENGES, challengesFor, maxChallengeScore } from '../src/missions/ist/challenges.js';
 import { createObjective } from '../src/missions/objectives.js';
 import { scoreLanding, sampleTouchdown } from '../src/missions/landing-score.js';
@@ -400,6 +400,28 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
   check('Versioned missions: board <id>-v2 + notice, none in the weekly pool', boards && vM.length === 3 && bad.length === 0, `${vM.join(',')} | ${vC.join(',')} | pool ${bad.map((p) => p.mission || p.ff).join(',')}`);
 }
 
+// 3a2. a stored free-flight record from before a challenge's board was versioned never goes to the new board
+//      ("Sıralama" opened later submits the stored best); unversioned boards keep submitting old records
+{
+  const mem = {}, saved = globalThis.localStorage;
+  globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
+  try {
+    recordChallenge('ist-kiz-kulesi', { ok: true, score: 1210, stars: 3, ac: 'uh60' }, 'ist');    // pre-version records (no board noted)
+    recordChallenge('ist-yarimada', { ok: true, score: 1500, stars: 3, ac: 'uh60' }, 'ist');
+    recordChallenge('ist-bogazici', { ok: true, score: 1600, stars: 3, ac: 'f16' }, 'ist');
+    const P = () => loadChallengeProgress('ist');
+    const old1 = submittableBest(P()['ist-kiz-kulesi'], 'ff-ist-kiz-kulesi-v2'), old2 = submittableBest(P()['ist-yarimada'], 'ff-ist-yarimada-v2');
+    const legacy = submittableBest(P()['ist-bogazici'], 'ff-ist-bogazici');
+    recordChallenge('ist-bogazici', { ok: true, score: 1200, stars: 2, ac: 'f16', board: 'ff-ist-bogazici' }, 'ist');   // a lower run later: the old best stays offered
+    const legacy2 = submittableBest(P()['ist-bogazici'], 'ff-ist-bogazici');
+    recordChallenge('ist-kiz-kulesi', { ok: true, score: 900, stars: 2, ac: 'uh60', board: 'ff-ist-kiz-kulesi-v2' }, 'ist');   // a v2 run, lower than the v1 record
+    const v2 = submittableBest(P()['ist-kiz-kulesi'], 'ff-ist-kiz-kulesi-v2');
+    check('Versioned free-flight boards: a pre-version record is never submitted to -v2, a v2 run is (its own score), unversioned boards keep old records',
+      old1 === null && old2 === null && legacy && legacy.score === 1600 && legacy2 && legacy2.score === 1600 && v2 && v2.score === 900 && v2.stars === 2 && P()['ist-kiz-kulesi'].best === 1210,
+      JSON.stringify({ old1, old2, legacy, v2 }));
+  } finally { if (saved === undefined) delete globalThis.localStorage; else globalThis.localStorage = saved; }
+}
+
 // 3b. crosswind landings (LTFJ / LTFM, 15–25 kt): hidden until the wind physics lands (WIND_READY); the weather sits
 //     80° off the runway course, the landing card uses the crosswind profile (some bank and crab are the technique)
 //     and the score is centreline + touchdown zone + vertical speed + decrab on top of the base
@@ -417,11 +439,12 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
     const good = land({ along: 450, lat: 1.5, fpm: 180, crab: 3, roll: 4 });          // wing low, a little crab left: technique
     const bounced = (() => { const r = runner(m), t = td({ along: 450, lat: 1.5, fpm: 180, crab: 3, roll: 4 }), card = scoreLanding(t, { category: 'airliner', ends: ENDS, profile: 'crosswind', bounces: 1 }); r.onLanding(card, t); return r.score(0); })();
     const sloppy = land({ along: 900, lat: 9, fpm: 420, crab: 9, roll: 9 });
+    const crabbed = land({ along: 450, lat: 1.5, fpm: 180, crab: 12, roll: 4 });    // no decrab at all: not 3★
     const plain = scoreLanding(td({ along: 450, lat: 1.5, fpm: 180, crab: 3, roll: 4 }), { category: 'airliner', ends: ENDS });
     const rows = good.r.obs[0].parts.map((p) => p[0]).join(',');
     const max = missionMaxScore(m);
     if (!(good.r.done && good.stars === 3 && good.card.points > plain.points && rows === 'İniş,Merkez çizgi,Temas bölgesi,Dikey hız,Yengeç açısı'
-      && bounced === good.score - 150 && sloppy.r.done && sloppy.score < good.score && sloppy.stars < good.stars && max === 1000 + 400 + 300 + 300 + 200 && good.score <= max)) ok = false;
+      && bounced === good.score - 150 && bounced < m.stars[2] && crabbed.r.done && crabbed.stars < 3 && sloppy.r.done && sloppy.score < good.score && sloppy.stars < good.stars && max === 1000 + 400 + 300 + 300 + 200 && good.score <= max)) ok = false;
     out.push(`${id} ${ac} ${m.start.final} wind ${w.windFromDeg}° ${w.windKt} kt (xw ${xw.toFixed(1)}): good ${good.score} ${good.stars}★ (card ${good.card.points}, plain ${plain.points}) · sloppy ${sloppy.score} ${sloppy.stars}★ · max ${max}`);
   }
   check('Crosswind missions (hidden until WIND_READY): 15/20/25 kt, ≥ 95 % across the runway, crosswind card profile, score rows centreline / TDZ / vertical speed / crab, max score', ok, out.join(' || '));
@@ -619,7 +642,7 @@ function heliNav(f, points, kt) {
   const route = createRoute();
   route.env = { groundAt: (x, z) => world.getGroundHeight(x, z), bounds: REGION.local };
   route.setPosition(f.position.x, f.position.z, f.heading * DEG);
-  route.setDefaultSpeed({ ias: kt * KT });
+  if (kt != null) route.setDefaultSpeed({ ias: kt * KT });   // (null: the NAV's own speed, as the game without routeKt)
   for (const p of points) route.add(p.x, p.z, { alt: p.y });
   f.setRoute(route);
   f.command('nav');
@@ -655,7 +678,7 @@ function flyHeli(id, day, stagesFor, secs = 900) {
     if (r.cur !== stage && !landing) {
       stage = r.cur;
       const st = stagesFor(stage, m, f);
-      if (st && st.route) { heliNav(f, st.route, st.kt || 80); manual = null; }
+      if (st && st.route) { heliNav(f, st.route, st.kt === null ? null : st.kt || 80); manual = null; }
       if (st && st.steer) { if (f.autopilot.on) f.command('autopilot'); inp.throttle = f.collective; manual = st.steer; }
       if (st && st.land) landing = st.land;
     }
@@ -883,7 +906,6 @@ const cbrief = (res) => `${res.m.params.rw || ''} ${res.card ? `${res.card.point
       if (st === 4) { const p = o[4]; return { steer: heliGoto(p.x, p.z, p.y + 10, 50, 330), land: { x: p.x, z: p.z } }; }
       return null;
     },
-    'ist-gece-bogaz': (st, m) => (st === 0 ? { route: ringRoute(m.objectives[0].gates, m.start.x, m.start.z), kt: 80 } : null),
     'ist-yarimada': (st, m) => { const o = m.objectives; if (st === 0) return { route: ringRoute(o[0].gates, m.start.x, m.start.z), kt: 60 }; if (st === 1) return { steer: heliGoto(o[1].x, o[1].z, o[1].y + 10, 60, 150) }; if (st === 2) return { land: { x: o[2].x, z: o[2].z } }; return null; },
   };
   const waterOk = SAR_BOATS.every((B) => world.isWater(B.x, B.z));
@@ -899,6 +921,19 @@ const cbrief = (res) => `${res.m.params.rw || ''} ${res.card ? `${res.card.point
     const res = flyHeli(id, null, fn, 1300);
     check(`Mission ${id} (UH-60, assist on): flown with the NAV autopilot / hover hold → ≥ 2★, no crash`, res.r.done && res.stars >= 2 && !res.f.crashed, hbrief(res));
   }
+  // the night Bosphorus tour as the game flies it: the mission's own route at its routeKt (runtime.js applyStart), every
+  // daily height, with and without the assist
+  const gb = MISSIONS.find((x) => x.id === 'ist-gece-bogaz');
+  const outB = []; let okB = true;
+  for (const altFt of [500, 600, 700]) for (const assist of [true, false]) {
+    const save = gb.params.altFt; gb.params.altFt = altFt; HELI_ASSIST = assist;
+    let res;
+    try { res = flyHeli('ist-gece-bogaz', null, (st, m) => (st === 0 ? { route: m.route.map((p) => ({ x: p.x, z: p.z, y: p.alt })), kt: m.routeKt ?? null } : null), 700); } finally { gb.params.altFt = save; }
+    if (!(res.r.done && res.stars >= 2 && res.t < res.m.score.par + 30 && !res.f.crashed)) okB = false;
+    outB.push(`${altFt} ft assist ${assist}: ${brief(res)}`);
+  }
+  HELI_ASSIST = true;
+  check('Mission ist-gece-bogaz: the mission route at routeKt on NAV (as runtime.js sets it), 500/600/700 ft, assist on/off → ≥ 2★ within par + 30 s', okB, outB.join(' || '));
   HELI_ASSIST = false;
 }
 

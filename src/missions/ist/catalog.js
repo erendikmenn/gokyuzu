@@ -190,7 +190,8 @@ function xwindLanding(name, p, { gust, turb }) {
     objectives: [{ type: 'land', runways: [name], minStars: 1, target: name, profile: 'crosswind', label: `${name.slice(5)} pistine in` }],
     limit: 300, manual: true,
     score: { base: 1000, xw: { cl: 400, tdz: 300, vs: 300, crab: 200 } },
-    stars: [1000, 1700, 2000],
+    // 3★ above 2050: a full 12° crab (0 crab points) or a bounce (−150) on an otherwise perfect landing is 2★
+    stars: [1000, 1800, 2100],
   };
 }
 
@@ -725,10 +726,13 @@ const ALL = [
       const gates = [], route = [];
       let from = s;
       for (const r of rings) { gates.push({ x: r.x, z: r.z, y, r: 60, name: r.name, from: [from.x, from.z] }); route.push({ x: r.x, z: r.z, alt: y }); from = r; }
+      // an exit point 400 m past the last ring (the NAV starts its hover at the route's end: not in the last ring's plane)
+      const a = rings[rings.length - 2], b = rings[rings.length - 1], L = Math.hypot(b.x - a.x, b.z - a.z);
+      route.push({ x: Math.round(b.x + (b.x - a.x) / L * 400), z: Math.round(b.z + (b.z - a.z) / L * 400), alt: y });
       return {
         start: { x: s.x, z: s.z, hdg: Math.round(bearing(s.x, s.z, rings[0].x, rings[0].z)), alt: y, kt: 80 },
         objectives: [{ type: 'gates', shape: 'ring', gates, tol: 20, label: 'Boğaz halkalarından geç' }],
-        route,
+        route, routeKt: 80,   // (the UH-60's NAV picks 110 kt without it: Dolmabahçe missed)
         limit: 600,
         score: { base: 1000, par: 330, perSec: 2, gate: 200, gateAcc: 100 },
         stars: [1000, 2350, 2700],

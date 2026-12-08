@@ -283,7 +283,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
         const rows = el('div', 'gkq-rows', c);
         for (const [label, value, pts] of r.rows) {
           const row = el('div', 'gkq-row', rows);
-          el('span', null, row, label); el('em', null, row, value || ''); el('b', null, row, pts ? `+${fmtInt(pts)}` : '');
+          el('span', null, row, label); el('em', null, row, value || ''); el('b', null, row, pts ? `${pts > 0 ? '+' : ''}${fmtInt(pts)}` : '');   // (a penalty row: no '+')
         }
       }
       if (r.ok && !r.newBest && r.prevBest > 0) el('div', 'gkq-best', c, `En iyin: ${fmtInt(r.prevBest)} puan`);

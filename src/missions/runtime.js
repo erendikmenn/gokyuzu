@@ -81,6 +81,9 @@ export function createMissionRuntime(plan, ctx) {
     const nr = ctx.navRoute;
     if (nr) {
       nr.clear();
+      // the route's speed: the mission's routeKt (a helicopter's NAV would pick its cruise, too fast for the rings), else
+      // automatic (also clears a previous mission's)
+      if (nr.setDefaultSpeed) nr.setDefaultSpeed(mission.route && mission.routeKt ? { ias: mission.routeKt * 0.514444 } : {});
       if (mission.route) {
         if (nr.setPosition) nr.setPosition(st.x, st.z, st.heading);
         for (const p of mission.route) nr.add(p.x, p.z, { alt: p.alt });

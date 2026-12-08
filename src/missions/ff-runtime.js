@@ -24,7 +24,7 @@
 //   ffc.onReset()                main.js resetFlight()
 //   ffc.toggle()
 // ctx = { state, scene, camera, hud, landing, touch, aircraft, set, leave(url), compile(object3d) → Promise, canToggle() }
-import { createChallengeTracker, loadChallengeProgress, recordChallenge, loadChallengeSet, CHALLENGES } from './challenges.js';
+import { createChallengeTracker, loadChallengeProgress, recordChallenge, submittableBest, loadChallengeSet, CHALLENGES } from './challenges.js';
 
 export { loadChallengeSet };
 import { LANDING_BANDS } from './landing-score.js';
@@ -209,7 +209,7 @@ export function createFreeFlightChallenges(ctx) {
     const r = { id, board: e.board, title: e.def.title, ac, ok: false, noRun: true, day: e.def.daily ? e.day : undefined };
     panel.showResult(r, {
       best, onPlay: () => playMission(id), onSubmitted: () => submitted.add(pkey(e)),
-      submit: best && best.done && !submitted.has(pkey(e)) ? { score: best.best, stars: best.stars, ac: best.ac || ac, assisted: !!best.as } : null,
+      submit: (() => { const sb = !submitted.has(pkey(e)) && submittableBest(best, e.board); return sb ? { ...sb, ac: sb.ac || ac } : null; })(),   // (never an older record to a versioned board)
     });
   }
   /**
@@ -293,7 +293,7 @@ export function createFreeFlightChallenges(ctx) {
     // done / fail
     const r = data;
     if (e.def.objective && e.def.objective.profile && landing && landing.setProfile) landing.setProfile(null);
-    const prog = recordChallenge(pkey(e), { ok: r.ok, score: r.score, stars: r.stars, ac, assisted: !!r.assisted }, set.map);
+    const prog = recordChallenge(pkey(e), { ok: r.ok, score: r.score, stars: r.stars, ac, assisted: !!r.assisted, board: e.board }, set.map);
     progress = loadChallengeProgress(set.map);
     session.push(r);
     if (session.length > 20) session.shift();

@@ -217,7 +217,7 @@ check('shipped rules: every catalog mission present with its aircraft (rerun bui
     for (const c of CHALLENGES) {
       const r = SHIPPED.missions[c.board];
       const ok = r && c.board === `ff-${c.id}` && r.daily === false && c.aircraft.every((a) => r.aircraft.includes(a)) && r.aircraft.length === c.aircraft.length
-        && r.scoreMax >= maxChallengeScore(c) && (!Array.isArray(c.stars) || JSON.stringify(r.stars) === JSON.stringify(c.stars));
+        && r.scoreMax >= maxChallengeScore(c) && (!Array.isArray(c.stars) || JSON.stringify(r.stars) === JSON.stringify(c.lower ? c.stars : [0, c.stars[1], c.stars[2]]));   // (1★ at 0: any completion)
       if (!ok) { ffOk = false; detail += `${c.board} `; }
     }
     ffOk = ffOk && CHALLENGES.length >= 8;
@@ -250,7 +250,7 @@ check('shipped rules: every catalog mission present with its aircraft (rerun bui
     for (const c of IC) {
       const r = SHIPPED.missions[c.board];
       if (!r || !/^ff-ist-/.test(c.board) || r.daily !== false || r.aircraft.length !== c.aircraft.length || r.scoreMax < imax(c)
-        || (Array.isArray(c.stars) && JSON.stringify(r.stars) !== JSON.stringify(c.stars))) { ok = false; detail += `${c.board} `; }
+        || (Array.isArray(c.stars) && JSON.stringify(r.stars) !== JSON.stringify(c.lower ? c.stars : [0, c.stars[1], c.stars[2]]))) { ok = false; detail += `${c.board} `; }
     }
     ok = ok && IM.length >= 16 && IC.length >= 12;
     detail += `${IM.length} missions, ${IC.length} boards`;
@@ -262,6 +262,10 @@ check('shipped rules: every catalog mission present with its aircraft (rerun bui
   const heli = { mission: 'ist-heli-tur-v2', score: 4400, stars: 3, ac: 'uh60', sid: SID, sec: 600 };
   check('shipped rules ist-heli-tur: a 3-star UH-60 run accepted (also as daily), the F-16 refused, 3 stars for 3.500 refused',
     checkScore(heli, sctx).ok && checkScore({ ...heli, day: '20260924' }, sctx).ok && checkScore({ ...heli, ac: 'f16' }, sctx).error === 'ac' && checkScore({ ...heli, score: 3500 }, sctx).error === 'stars');
+  check('shipped rules ff boards: a low-score completion (1★, below the old 850 first threshold) accepted, 3★ claimed on 900 refused',
+    checkScore({ mission: 'ff-ist-kiz-kulesi-v2', score: 621, stars: 1, ac: 'uh60', sid: SID, sec: 120 }, sctx).ok
+    && checkScore({ mission: 'ff-ist-yarimada-v2', score: 900, stars: 1, ac: 'uh60', sid: SID, sec: 300 }, sctx).ok
+    && checkScore({ mission: 'ff-ist-yarimada-v2', score: 900, stars: 3, ac: 'uh60', sid: SID, sec: 300 }, sctx).error === 'stars');
   check('shipped rules ff-ist-bogazici / ff-ist-yenikapi-ped: any aircraft under the bridge, the pad only for the UH-60, no daily boards',
     checkScore({ mission: 'ff-ist-bogazici', score: 1700, stars: 3, ac: 'b737', sid: SID }, sctx).ok
     && checkScore({ mission: 'ff-ist-bogazici', score: 1700, stars: 3, ac: 'b737', sid: SID, day: '20260924' }, sctx).error === 'day'

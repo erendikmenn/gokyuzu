@@ -74,7 +74,9 @@ async function addMap(name, mapId, catalogPath, challengesPath) {
       missions[c.board] = {
         aircraft: c.aircraft.filter((a) => AIRCRAFT.includes(a)),
         scoreMin: 0, scoreMax: Math.ceil(ch.maxChallengeScore(c) * 1.1), secMin: 1, secMax: c.limit ? c.limit + 60 : 7200, starsMin: 1,
-        ...(Array.isArray(c.stars) && c.stars.length === 3 ? { stars: c.stars } : {}),
+        // (the first star at 0: the tracker gives every completed run at least 1★, whatever its score; the 2★ / 3★
+        // thresholds still bound the claimed stars)
+        ...(Array.isArray(c.stars) && c.stars.length === 3 ? { stars: c.lower ? c.stars : [0, c.stars[1], c.stars[2]] } : {}),
         daily: false,
       };
       // (a versioned board `ff-<id>-v<n>`: the old `ff-<id>` stays readable, archived)
