@@ -1,0 +1,12 @@
+{
+  "tag": "ist-aa",
+  "profile": "desktop-high",
+  "map": "ist",
+  "poses": ["ist-ltfm-apron", "ist-ltfm-final-35l", "ist-ltfj-apron", "ist-ltba-apron", "ist-bogaz-low", "ist-sultanahmet-300"],
+  "blocks": 4,
+  "seed": 1,
+  "ms": 8000,
+  "arms": [
+    { "name": "aa", "aa": true, "A": { "commit": "HEAD", "copy": 2 }, "B": { "commit": "HEAD", "copy": 1 } }
+  ]
+}

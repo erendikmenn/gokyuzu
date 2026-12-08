@@ -12,7 +12,7 @@
 // plan.json:
 //   { "tag": "phone-rn", "profile": "phone-cpu4", "poses": ["downtown-300", "ggb-low"], "blocks": 4, "seed": 1,
 //     "ms": 8000, "primary": "render", "world": "pooled", "drawsCheck": true, "gpu": false, "isolate": false,
-//     "aircraft": "f16", "minWarmS": 20, "extraBlocks": 1, "flyWarmS": 10, "flyMs": 20000, "workerLoop": false, "caffeinate": true, "pacingSteadyS": 0,
+//     "map": "sf", "aircraft": "f16", "minWarmS": 20, "extraBlocks": 1, "flyWarmS": 10, "flyMs": 20000, "workerLoop": false, "caffeinate": true, "pacingSteadyS": 0,
 //     "arms": [
 //       { "name": "aa", "aa": true, "A": { "commit": "aa4a861", "copy": 2, "page": "gpu.html", "api": "webgpu" },
 //                                   "B": { "commit": "aa4a861", "copy": 1, "page": "gpu.html", "api": "webgpu" } },
@@ -23,6 +23,11 @@
 //   "&renderer=webgl2n", "&sim=worker"); api (the backend that must run: webgl / webgpu / webgl2; else R1).
 //   Two exports of one sha (copy 1 / 2) give an A/A with separate roots. Per arm, "world" ("pooled" / "per-side") and
 //   "drawsCheck" override the plan's (the R7 / R8 variants of the rule), "noExtra": true keeps it out of the extra blocks.
+//
+//   map: "sf" (default) or "ist": the page opens at that map's spawn (tools/perf/matrix.mjs MAPS: KSFO-28R / LTFM-35L,
+//   &map=ist) and every pose must belong to it (tools/perf/lib.mjs poseMap; "fly-sfo" is San Francisco only). İstanbul
+//   poses: ist-ltfm-apron, ist-ltfm-final-35l, ist-ltfj-apron, ist-ltba-apron, ist-bogaz-low, ist-sultanahmet-300 (and
+//   the older ist-peninsula, ist-bogaz, ist-ltfm-ground, ...), e.g. tools/perf/plans/ist-aa.json.
 //
 // Schedule: per arm, blocks of four runs, ABBA or BAAB (seeded); the arms' blocks alternate (arm 1 block 1, arm 2
 // block 1, …), so an A/A arm measures the noise floor in the same time window as the comparison. Pairs = runs (1, 2)
@@ -48,8 +53,8 @@
 //   5. browser closed (its processes reaped: up to 5 s, then SIGKILL, logged as leftover); GPU busy sampled every 0.7 s
 //      through 3 s at least, until 3 samples in a row are <= 25 % or 15 s (samples and decay time logged); calibration again; server stopped (SIGTERM, SIGKILL after 3 s); host snapshot
 // Everything goes to $PERF_OUT/<tag>.jsonl (one line per run) and <tag>.meta.json (plan, schedule, rule, harness sha).
-import { launch, openGame, attach, setPose, settle, sleep, arg, flag, OUT, POSES, gpuBusy } from './lib.mjs';
-import { PROFILES } from './matrix.mjs';
+import { launch, openGame, attach, setPose, settle, sleep, arg, flag, OUT, POSES, poseMap, gpuBusy } from './lib.mjs';
+import { PROFILES, MAPS } from './matrix.mjs';
 import { schedule, evaluate, RULE, STOP, runStatus, posePairCount, stopCheck } from './ab-stats.mjs';
 import { spawn, execSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -64,9 +69,14 @@ const PORTS = { A: 5184, B: 5185 };
 // ------------------------------------------------------------------------------------------ plan
 export function loadPlan(file) {
   const p = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const plan = { blocks: 4, seed: 1, ms: 8000, primary: 'render', world: 'pooled', drawsCheck: true, gpu: false, isolate: false, aircraft: 'f16', minWarmS: 20, extraBlocks: 0, flyWarmS: 10, flyMs: 20000, workerLoop: false, caffeinate: false, ...p };
+  const plan = { blocks: 4, seed: 1, ms: 8000, primary: 'render', world: 'pooled', drawsCheck: true, gpu: false, isolate: false, map: 'sf', aircraft: 'f16', minWarmS: 20, extraBlocks: 0, flyWarmS: 10, flyMs: 20000, workerLoop: false, caffeinate: false, ...p };
   if (!PROFILES[plan.profile]) throw new Error(`unknown profile ${plan.profile}`);
-  for (const pose of plan.poses) if (pose !== 'fly-sfo' && !POSES[pose]) throw new Error(`unknown pose ${pose}`);
+  if (!MAPS[plan.map]) throw new Error(`unknown map ${plan.map}`);
+  for (const pose of plan.poses) {
+    if (pose === 'fly-sfo') { if (plan.map !== 'sf') throw new Error('fly-sfo is a San Francisco pose'); continue; }
+    if (!POSES[pose]) throw new Error(`unknown pose ${pose}`);
+    if (poseMap(pose) !== plan.map) throw new Error(`pose ${pose} belongs to map ${poseMap(pose)}, the plan runs ${plan.map}`);
+  }
   if (!plan.arms || !plan.arms.length) throw new Error('plan needs arms');
   if (plan.extraBlocks > 2) throw new Error('extraBlocks: at most 2');
   if (PROFILES[plan.profile].engine !== 'chromium') throw new Error(`${plan.profile}: the harness needs CDP (CPU throttle, task time), Chromium profiles only`);
@@ -422,7 +432,9 @@ export async function runOne({ plan, arm, run, sideName, side, root, log }) {
     const { page, cdp } = L;
     await cdp.send('Performance.enable');
     rec.tNav = new Date().toISOString();
-    rec.loadS = await openGame(page, { aircraft: plan.aircraft, spawn: 'KSFO-28R', quality: P.quality, pr: P.pr, extra: `${P.extra}&telemetry=0${plan.gpu ? '&gputime=1' : ''}${side.extra || ''}`, base, pageName: rec.page, timeout: 300000 });
+    const M = MAPS[plan.map];
+    rec.map = plan.map;
+    rec.loadS = await openGame(page, { aircraft: plan.aircraft, spawn: M.spawn, quality: P.quality, pr: P.pr, extra: `${P.extra}${M.extra}&telemetry=0${plan.gpu ? '&gputime=1' : ''}${side.extra || ''}`, base, pageName: rec.page, timeout: 300000 });
     rec.info = await page.evaluate(() => { const g = window.__game, b = g.backend; return { backend: b ? { kind: b.kind, api: b.api, isNode: !!b.isNode } : { kind: 'webgl', api: 'webgl' }, quality: g.quality && g.quality.id, deviceClass: g.quality && g.quality.deviceClass, coi: window.crossOriginIsolated, sim: g.simHost ? `${g.simHost.kind || 'thread'}${g.simHost.transport ? '/' + g.simHost.transport : ''}` : null }; });
     rec.backend = rec.info.backend;
     await attach(page, { gpu: !!plan.gpu, subs: true });
@@ -519,7 +531,7 @@ async function main() {
   const logFile = path.join(OUT, `${plan.tag}.log`);
   const log = (s) => { const l = `${new Date().toISOString().slice(11, 19)} ${s}`; console.log(l); fs.appendFileSync(logFile, l + '\n'); };
   const est = arms.length * plan.blocks * 4;
-  log(`plan ${plan.tag}: ${plan.profile}, poses ${plan.poses.join(',')}, ${arms.map((a) => `${a.name} [${a.sched.runs.map((r) => r.side).join('')}]`).join(' | ')}; ${est} runs`);
+  log(`plan ${plan.tag}: ${plan.profile}, map ${plan.map}, poses ${plan.poses.join(',')}, ${arms.map((a) => `${a.name} [${a.sched.runs.map((r) => r.side).join('')}]`).join(' | ')}; ${est} runs`);
   if (flag('--dry')) { for (const a of arms) log(`  ${a.name}: A ${JSON.stringify(a.A)} B ${JSON.stringify(a.B)}`); return; }
   const resume = flag('--resume');
   if (fs.existsSync(out) && !resume) throw new Error(`${out} exists: pick another tag (or --resume a paused session)`);
