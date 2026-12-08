@@ -647,3 +647,21 @@ Kullanıcı kararı: G2 yalnız Codex seri yolundan üretilir; 2–3 paralel iş
   - (7,5): liman dolgusuna uydurma mahalle → `draft` kaldı. Liman/dolgu istemiyle yeniden denenecek.
 - **Halka 2 (bogaz) ilk gözlem:** retlerin hepsi uydurma çatı; bunlar ormanlık sırtlarda ve yalı/villa alanlarında,
   bina oranı %15'in altında. Düşük örtü kuralı bu pencereleri iki retten sonra park ediyor.
+
+### Halka 2 sonucu: bogaz (2026-12-08)
+
+- **Üretim:** 136 karo, 398 pencere. Son çalışma 6 paralel işle 0,9 saat sürdü: 219 deneme, 165 `ok`, hata oranı %0,5.
+  - Durum: 352 `done`, 37 `parked`, 9 `draft` (karası %4’ün altında kalan, deniz sayılan pencereler: sonuç olarak taslak kalıyor, Codex çağrısı yapılmıyor).
+- **Park edilen 37 pencere** (`review/parked_ring2_overview.jpg`, `parked_ring2_p1–p4.jpg`):
+  - En iyi denemede 35 pencere uydurma çatı kapısına takıldı (32’si yalnız bu kapıya). Bina oranı medyanı 0,066, en yüksek 0,17; bunlar
+    seyrek yamaç evleri ve sırt yerleşimleri.
+  - Kullanıcı onayı (2026-12-08): 33'ü `done` yapıldı; pencere kaydında `human.decision = 'approve parked'`.
+  - `parked` bırakılan 4 pencere (`human.decision = 'hold parked'`), ileride yeniden denenecek:
+    - (15,−30): taslakta olmayan kıyı ve mahalle uydurulmuş.
+    - (19,−27): tamamen deniz olan taslağa kara eklenmiş.
+    - (22,−19) ve (16,−30): sokak ızgarasına sık mahalle doldurulmuş (uydurma %23 / %17); doğrulanmadan onaylanmıyor.
+- **Birleştirme:** 132 karo birleştirildi. Bekletilen pencereler yüzünden 4 karo bekliyor: (12,−23), (14,−21),
+  (16,−15), (16,−14).
+  - Halka 1'in kenar karoları (−10,5), (−9,4), (−8,5), (4,−5) komşuları tamamlanınca yeniden birleştirildi.
+  - `edge_tiles.json` artık yalnız bekleyen 4 karoya komşu halka 2 karolarını tutuyor.
+  - Mozaikler: `review/mosaic_ring2.jpg`, halka 1 ve 2 birlikte `review/mosaic_ring12.jpg`.
