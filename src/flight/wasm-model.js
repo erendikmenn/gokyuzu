@@ -27,7 +27,8 @@
 // Helicopter (createWasmHelicopter(fdm, spec, { contacts, failureSeed }), the HelicopterModel interface): the same scheme;
 // touchdown handlers see position, velocity, heading, pitch, roll, verticalSpeed, ias, airspeed, autopilot.on as at
 // the emit, crash handlers the warnings. Differences: model.afcs is a { enabled, navHover } readout (the controller
-// runs in the core; nothing outside src/flight reads more), trim() throws (not wired), assist.app has no clearT.
+// runs in the core; nothing outside src/flight reads more), trim() throws (not wired), assist.app has no clearT. A
+// throwing listener propagates (as helicopter.js; the fixed wing logs it), after the call: the rest of its events are dropped.
 import { createFixedWingModel } from './fixedwing.js';
 import { createHelicopterModel } from './helicopter.js';
 import { runwayEnds } from './fixedwing-autopilot.js';
@@ -343,9 +344,10 @@ class WasmBase {
   _after() {
     this._pull();
     this.failures._sync();
-    this._deliver();
-    const r = this._routeRestart;
-    if (r) { this._routeRestart = null; r._changed('restart'); }   // (version + 1: the core's, set at the load / write-back)
+    try { this._deliver(); } finally {
+      const r = this._routeRestart;
+      if (r) { this._routeRestart = null; r._changed('restart'); }   // (version + 1: the core's, set at the load / write-back)
+    }
   }
   _deliver() {
     const w = this._w, n = w.eventCount;
@@ -367,7 +369,12 @@ class WasmBase {
       const type = out[i], at = type === 'touchdown' || type === 'crash';
       if (at && !snap) snap = this._emitSnap(w.state);
       // (shown again before every listener: one that calls the model pulls the state of now)
-      for (const cb of this._listeners.get(type)) { if (at) this._showAtEmit(type, snap, out[i + 2], out[i + 3]); try { cb(out[i + 1]); } catch (err) { console.error(err); } }
+      for (const cb of this._listeners.get(type)) {
+        if (at) this._showAtEmit(type, snap, out[i + 2], out[i + 3]);
+        // a throwing listener: fixedwing.js logs it and goes on; helicopter.js lets it propagate (here after the call:
+        // the state of now first, the rest of the call's events are not delivered)
+        try { cb(out[i + 1]); } catch (err) { if (this._listenerThrows) { this._pull(); throw err; } console.error(err); }
+      }
       if (at) this._pull();   // (the state now: a handler may also have called the model)
     }
   }
@@ -675,6 +682,7 @@ export class WasmHelicopter extends WasmBase {
   constructor(fdm, spec, { contacts, failureSeed } = {}) {
     const tpl = createHelicopterModel(spec, { contacts, failureSeed });
     super(fdm.createHelicopter(spec, Number.isFinite(failureSeed) ? { seed: failureSeed, contacts } : { contacts }), tpl, HS);
+    hidden(this, '_listenerThrows', true);   // (helicopter.js _emit: no try / catch around the handlers)
     hidden(this, '_apLnav', false);   // autopilot.lnav: helicopter.js adds the key at its first _syncAutopilot (reset / step)
     hidden(this, '_crashKey', -1);
     const vis = structuredClone(tpl.getVisualState());

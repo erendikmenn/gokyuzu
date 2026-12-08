@@ -235,13 +235,15 @@ check('Events: view handlers get the model\'s info object; the view already show
   const H2 = createInThreadHost({ world });
   const B = model('uh60');
   const v2 = H2.attach(B);
-  B.reset({ x: 0, z: 0, heading: 0 }, world);
-  B.on('probe', () => { throw new Error('model'); });
-  let mThrew = false; try { B._emit('probe', {}); } catch { mThrew = true; }
+  // (a real event: the AFCS engaged in the air emits 'autopilot'; the error must be the handler's own)
+  const air = { x: 0, z: 0, heading: 0, altitude: 300, speed: 30 };
+  B.reset(air, world);
+  B.on('autopilot', () => { throw new Error('model'); });
+  let mThrew = false; try { B.command('autopilot'); } catch (e) { mThrew = e.message === 'model'; }
   const C = model('uh60'); const H3 = createInThreadHost({ world }); const v3 = H3.attach(C);
-  C.reset({ x: 0, z: 0, heading: 0 }, world);
-  v3.on('probe', () => { throw new Error('view'); });
-  let vThrew = false; try { C._emit('probe', {}); } catch { vThrew = true; }
+  C.reset(air, world);
+  v3.on('autopilot', () => { throw new Error('view'); });
+  let vThrew = false; try { C.command('autopilot'); } catch (e) { vThrew = e.message === 'view'; }
   void v2;
   check('Events: a throwing view handler acts as a model handler would (fixed-wing logs and continues, helicopter propagates); a command inside a handler keeps view = model', fwOk && mThrew && vThrew, `fixed-wing ${fwOk}, helicopter model ${mThrew} / view ${vThrew}`);
 }
