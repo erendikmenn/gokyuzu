@@ -972,8 +972,7 @@ def build_dolmabahce(lod, ty=False):
             b.ccap((cx, cy, bl['g'] - 2.0), (cx, cy, bl['g'] + 27.5), 5.5, solid=True)
             continue
         if bl['id'] == s['muayede'] and ty:
-            # the Muayede block: two tall storeys of baroque bays (photo: arched doors, arched windows) under the grey hipped roof
-            palace_building(b, bl, 27.0, wall='palace_ty', roof_h=6.0, ts=(8.4, 13.5))
+            muayede_ty(b, bl, lod)
             continue
         if bl['id'] == s['muayede']:
             cx, cy, ang, hl, hs, g = palace_building(b, bl, 26.0, wall='palace', roof_h=2.0)
@@ -1011,6 +1010,28 @@ DOLMA_SHORE = [(-318.38, -193.57), (-312.32, -186.74), (158.91, 3.65), (189.88, 
 DOLMA_GATES = (-235.0, -120.0, -40.0, 60.0, 200.0, 320.0)      # sea gates along the quay (x, model frame)
 
 
+def muayede_ty(b, bl, lod):
+    """The Muayede block as the photo reads it from the water: the footprint at the wings' eave (16 m over its ground,
+    so the long white front runs on unbroken), and a central pavilion only a little higher (+6 m), projecting 0.6 m
+    from the front, with two tall storeys of bays, a white cornice, an attic parapet with urns and a low hipped roof."""
+    cx, cy, ang, hl, hs, g = palace_building(b, bl, 16.0, wall='palace_ty', roof_h=0.0, ts=(5.0, 8.0))
+    ca, sa = math.cos(ang), math.sin(ang)
+    rect = lambda a_, b_: [(cx + ca * u - sa * v, cy + sa * u + ca * v) for u, v in ((-a_, -b_), (a_, -b_), (a_, b_), (-a_, b_))]
+    A, B, H = 21.0, hs + 0.6, 22.0
+    extrude(anchored(b, 'palace_ty'), rect(A, B), g - 4.0, g + H, 6.25, 10.0, top=False, v0=g)
+    extrude(anchored(b, 'white'), rect(A + 0.5, B + 0.5), g + H, g + H + 0.7, 4, 1, top=False, bottom=True)   # cornice
+    extrude(anchored(b, 'white'), rect(A + 0.2, B + 0.2), g + H + 0.7, g + H + 2.0, 4, 2, top=True)        # attic
+    gable_hip(anchored(b, 'lead'), cx, cy, ang, A - 0.5, B - 0.5, g + H + 2.0, 3.5)
+    if lod == 0:                                                     # urns on the attic, every ~5 m along the front
+        for sgn in (-1, 1):
+            for k in range(-4, 5):
+                u, v = k * 5.0, sgn * (B + 0.2)
+                x, y = cx + ca * u - sa * v, cy + sa * u + ca * v
+                anchored(b, 'white').box((x - 0.35, y - 0.35, g + H + 2.0), (x + 0.35, y + 0.35, g + H + 2.9))
+    if b.meta:
+        b.meta.box((cx - A, cy - B, g - 4.0), (cx + A, cy + B, g + H + 5.5), b.name, ang)
+
+
 def dolmabahce_quay(b, lod):
     """The quay: a level stone edge along the water's line (absolute +1.2 m, NOT re-snapped to the terrain: the runtime
     shifts only anchors on land, so an anchored edge on the shoreline would zigzag between water and land), a white
@@ -1036,19 +1057,31 @@ def dolmabahce_quay(b, lod):
         b.meta.anchor = None
     mb = b['stone_plain']
     rows = []
-    offs = ((0.0, Z, False), (7.0, Z, False), (16.0, 0.35, True)) if lod < 2 else ((0.0, Z, False), (16.0, 0.35, True))
+    offs = ((0.0, Z, False), (7.0, Z, False), (16.0, 0.35, True), (32.0, 0.35, True)) if lod < 2 else ((0.0, Z, False), (16.0, 0.35, True))
+    # LOD0/1: the bands 7 -> 16 -> 32 m inland are the palace's garden lawn (photo), not paving; it covers the sandy
+    # DSM bump in front of the wings. Visual only (no collision).
+    # TODO(terrain grade zone 'dolmabahce_garden', data/ist/terrain_grade.json): once the baked terrain drops the DSM
+    # bump here (~8 m -> ~2 m) and the model is re-anchored, the lawn can lie flat again.
+    gm = b['garden'] if lod < 2 else mb
+    grows = []
     for (x, y), nv in zip(P, nrm):
-        row = []
+        row, grow = [], []
         for off, z, anc in offs:
             q = (x + nv[0] * off, y + nv[1] * off)
-            mb.anchor = (float(q[0]), 0.0, float(-q[1])) if anc else None
+            mb.anchor = gm.anchor = (float(q[0]), 0.0, float(-q[1])) if anc else None
             row.append(mb.add_verts([(q[0], q[1], z)]))
-        mb.anchor = None
+            if lod < 2 and off > 0:
+                grow.append(gm.add_verts([(q[0], q[1], z)]))
+        mb.anchor = gm.anchor = None
         row.append(mb.add_verts([(x, y, -2.5)]))                    # quay face down into the water
         rows.append(row)
+        grows.append(grow)
     k = len(offs)
-    for A, C in zip(rows[:-1], rows[1:]):
+    for A, C, GA, GC in zip(rows[:-1], rows[1:], grows[:-1], grows[1:]):
         for j in range(k - 1):                                      # apron (up)
+            if lod < 2 and j >= 1:
+                gm.face((GA[j - 1], GC[j - 1], GC[j], GA[j]), [(0, 0), (4, 0), (4, 4), (0, 4)])
+                continue
             mb.face((A[j], C[j], C[j + 1], A[j + 1]), [(0, 0), (4, 0), (4, 4), (0, 4)])
         mb.face((A[k], C[k], C[0], A[0]), [(0, 0), (4, 0), (4, 1), (0, 1)])   # quay face (seaward)
     # no city trees on the quay and the garden front: the tree data plants a belt along the shore the photo has not
@@ -1085,8 +1118,10 @@ def dolmabahce_quay(b, lod):
             ang = math.atan2(nv[1], nv[0])
             ca, sa = math.cos(ang), math.sin(ang)
             sq = lambda r: [(q[0] + ca * u - sa * v, q[1] + sa * u + ca * v) for u, v in ((-r, -r), (r, -r), (r, r), (-r, r))]
-            extrude(w, sq(0.45), Z, Z + 2.6, 2, 2, top=False)
-            extrude(b['lead'], sq(0.55), Z + 2.6, Z + 2.9, 2, 1, top=True)
+            extrude(w, sq(0.6), Z, Z + 3.0, 2, 2, top=False)
+            extrude(w, sq(0.75), Z + 3.0, Z + 3.3, 2, 1, top=True, bottom=True)
+            if lod == 0:
+                b['dark'].box((q[0] - 0.22, q[1] - 0.22, Z + 3.3), (q[0] + 0.22, q[1] + 0.22, Z + 4.0))     # lantern
     # sea gates: a white pier pair with lead caps and a 'palace' lintel panel over the opening
     for gc, d in gates:
         nv = np.array([-d[1], d[0]])
