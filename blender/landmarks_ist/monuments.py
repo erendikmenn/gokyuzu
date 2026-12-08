@@ -1037,6 +1037,10 @@ def dolmabahce_quay(b, lod):
         for j in range(k - 1):                                      # apron (up)
             mb.face((A[j], C[j], C[j + 1], A[j + 1]), [(0, 0), (4, 0), (4, 4), (0, 4)])
         mb.face((A[k], C[k], C[0], A[0]), [(0, 0), (4, 0), (4, 1), (0, 1)])   # quay face (seaward)
+    # no city trees on the quay and the garden front: the tree data plants a belt along the shore the photo has not
+    if b.meta:
+        b.meta.clear([(x - nv[0] * 4.0, y - nv[1] * 4.0) for (x, y), nv in zip(P, nrm)]
+                     + [(x + nv[0] * 40.0, y + nv[1] * 40.0) for (x, y), nv in reversed(list(zip(P, nrm)))])
     # gate centres: interpolated on the shore polyline at x = gx (rigid, the same at every LOD)
     gates = []
     for gx in DOLMA_GATES:

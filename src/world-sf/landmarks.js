@@ -540,6 +540,7 @@ export async function createLandmarks(ctx) {
     collision = createCollision(groundAt);
     glow.clear();
     const q = new THREE.Vector3();
+    const clear = [];   // tree clearing zones (world x, z) of the placed models -> ctx.treeClear (clear-zones.js)
     for (const it of items) {
       const { def, group } = it;
       const yawW = -def.heading;
@@ -568,8 +569,10 @@ export async function createLandmarks(ctx) {
           q.set(L.p[0], L.p[1] + dy(L), L.p[2]).applyMatrix4(world);
           glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn');
         }
+        for (const poly of def.clear || []) clear.push(poly.map((p) => { q.set(p[0], 0, p[1]).applyMatrix4(world); return [q.x, q.z]; }));
       }
     }
+    if (ctx.treeClear) ctx.treeClear.set('landmarks', clear);
     if (query.sink) query.sink({ t: 'lm', lazy: () => exportPrims(collision) });   // the sim worker's world mirror rebuilds too
   }
   buildWorldData();

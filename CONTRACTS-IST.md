@@ -107,7 +107,12 @@ above the hall roof (`istkit.semi_skirt`) only with the spec key `tympana: True`
 tympanum variants are `blender -b -P blender/landmarks_ist/monuments.py -- sultanahmet_ty suleymaniye_ty yeni_cami_ty
 camlica_camii_ty` (built only when named) → `<id>_ty{,_lod1,_lod2}.glb` + `<id>_ty.json` with `"group": "ty"`,
 `"replaces": "<id>"` (Yeni Cami's corner domes move clear of the ±x tympana: x 14 → 17.5 m, Ø 7 → 6 m; LOD0 +2–4 %).
-The game swaps them in for those four by default (`?lm=ty` still accepted, same result). The `_ty` variants also set `exedra_fit: True` (default
+The game swaps them in for those four by default (`?lm=ty` still accepted, same result). The group also carries the rebuilt structures
+(feature/landmarks-5: `kiz_kulesi_ty`, `halic_metro_ty`, `dolmabahce_ty`, `galata_bridge_ty`, same `group` / `replaces` keys;
+built only when named). **Tree clearing zones**: a landmark JSON may list `"clear": [[[x, z], …], …]` (Three local frame,
+like `collision`; `Meta.clear()` in `lmkit.py`); the landmark layer places them with the model into `ctx.treeClear`
+(`src/world-sf/clear-zones.js`) and the city tree layer plants no tree inside (tiles already loaded reload) —
+Dolmabahçe's quay and garden front. `tests/clear-zones.test.mjs`. The `_ty` variants also set `exedra_fit: True` (default
 False; A group and live mosques unchanged): exedrae sit on the semi-dome rim (centre sqrt(R² − rr²) out, springing
 z_semi − 0.9·rr − 0.3, 3 exedrae rr 0.36R at π/3 steps, mesh seg max(6, seg//3) / 3 rings). Caveat: Çamlıca's middle +y
 exedra passes the hall wall by ~1.9 m and `semi_skirt` drops those segments to z_out −4 (reads like a mihrab
