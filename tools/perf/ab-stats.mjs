@@ -138,7 +138,7 @@ export const RULE = {
   nodeLoopTol: 0.1,        // R3: the Node-side loop before / after the run within 10 % of its session median
   pairNodeLoopTol: 0.05,   // R3: the two runs' mean Node-side loop within 5 %
   gpuBusyBefore: 10,       // R4: GPU busy % before the run (after the quiet wait)
-  gpuBusyAfter: 25,        // R4: GPU busy % 3 s after the browser closed
+  gpuBusyAfter: 25,        // R4: GPU busy % after the browser closed (from pilot 4 on: not 3 samples in a row <= 25 % within 15 s)
   load1: 8,                // R5: 1-min load average before / after the run
   fpsTol: 0.02,            // R6: drawn fps within 2 % of the session median of the pose
   halvesTol: 0.1,          // R6: the window's two halves (primary metric) within 10 %

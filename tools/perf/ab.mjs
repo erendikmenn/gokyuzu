@@ -44,7 +44,8 @@
 //      settle (draw counts too), a `ms` window split in halves: render ms per drawn frame, world ms/s, CPU ms per drawn
 //      frame (rAF callbacks), GPU ms per drawn frame (with "gpu"), main-thread task ms (CDP Performance metrics), draws,
 //      drawn fps; quality / pixel ratio / canvas at the window's start and end; timestamps
-//   5. browser closed (its processes reaped: up to 5 s, then SIGKILL, logged as leftover); GPU busy 3 s later; calibration again; server stopped (SIGTERM, SIGKILL after 3 s); host snapshot
+//   5. browser closed (its processes reaped: up to 5 s, then SIGKILL, logged as leftover); GPU busy sampled every 0.7 s
+//      through 3 s at least, until 3 samples in a row are <= 25 % or 15 s (samples and decay time logged); calibration again; server stopped (SIGTERM, SIGKILL after 3 s); host snapshot
 // Everything goes to $PERF_OUT/<tag>.jsonl (one line per run) and <tag>.meta.json (plan, schedule, rule, harness sha).
 import { launch, openGame, attach, setPose, settle, sleep, arg, flag, OUT, POSES, gpuBusy } from './lib.mjs';
 import { PROFILES } from './matrix.mjs';
@@ -281,6 +282,26 @@ async function reapBrowser(procs) {
   return left;
 }
 
+/**
+ * GPU busy after a browser close: samples every 0.7 s, always through 3 s (the old single reading, at3s), until 3
+ * samples in a row are <= max, or maxMs. value = the last of those 3 (or the highest of the last 3 samples when it
+ * never held: then R4 excludes); decayMs = when the low run began.
+ */
+async function gpuDecay(max = 25, maxMs = 15000) {
+  const t0 = Date.now(), samples = [];
+  let at3s = null, low = 0, lowFrom = null;
+  while (true) {
+    const b = gpuBusy(), t = Date.now() - t0;
+    samples.push([t, b]);
+    if (b == null) return { value: null, decayMs: null, samples, at3s };
+    if (at3s == null && t >= 3000) at3s = b;
+    if (b <= max) { if (!low) lowFrom = t; low++; } else low = 0;
+    if (low >= 3 && at3s != null) return { value: b, decayMs: lowFrom, samples, at3s };
+    if (t >= maxMs) return { value: low >= 3 ? b : Math.max(...samples.slice(-3).map((x) => x[1])), decayMs: null, samples, at3s };
+    await sleep(700);
+  }
+}
+
 /** Wait until ioreg GPU busy <= 5 % for 3 samples in a row, up to maxMs. */
 async function waitGpuQuiet(maxMs = 120000) {
   const t0 = Date.now(), seen = [];
@@ -456,8 +477,10 @@ export async function runOne({ plan, arm, run, sideName, side, root, log }) {
       const left = await reapBrowser(pids);
       if (left.length) leftovers.push({ at: 'run', pids: left });
     }
-    await sleep(3000);
-    rec.gpuBusyAfterClose = gpuBusy();
+    // R4 after close (from pilot 4 on): GPU busy sampled every 0.7 s, through 3 s at least, until 3 samples in a row are
+    // <= 25 % or 15 s; gpuBusyAfterClose = the last of those, else the highest of the last 3 (then R4 excludes)
+    rec.gpuAfter = await gpuDecay();
+    rec.gpuBusyAfterClose = rec.gpuAfter.value;
     if (srv) { try { rec.calAfter = await calibrate(base); } catch (e) { rec.calAfterError = String(e.message || e); } }
     await stopServer(srv);
     rec.host = { ...(rec.host || {}), after: hostSnapshot() };

@@ -506,7 +506,9 @@ run, or that pose of either run, is excluded):
   more than 5 % apart. A run below 60 % of the requested throttle after load fails (R1).
 - R3: the Node-side loop before or after the run more than 10 % off its session median. Pair: the two runs' means more
   than 5 % apart. (The fresh-browser calibration is logged only: it varied up to 14 % between runs.)
-- R4: GPU busy > 10 % before the run (after up to 120 s of waiting) or > 25 % 3 s after the browser closed.
+- R4: GPU busy > 10 % before the run (after up to 120 s of waiting), or, after the browser closed, not 3 samples in
+  a row ≤ 25 % within 15 s (sampled every 0.7 s, always through 3 s; samples, decay time and the 3-s reading
+  logged). Until pilot 4 the after-close part was one reading 3 s after the close, > 25 % excluded.
 - R5: 1-min load average > 8 before or after; battery power; low-power mode; a thermal or speed-limit warning;
   display asleep or screen locked.
 - R6 (per pose): not settled; quality, pixel ratio or canvas changed in the window; drawn fps more than 2 % off the
@@ -546,6 +548,21 @@ and Node loop, with flat window halves. The level switched once: when a headless
 process tree, using 8-14 % of a core in the host snapshots, disappeared. Background CPU was 0.29-0.33 cores in the
 fast windows and 0.44-0.99 in the others, well under R9's 1.5. Settle, R7 and R9 are unchanged; R7 caught the
 state through its effect. The phone session runs again from scratch under the tag `w3-phone`.
+
+R4's after-close part was changed after pilot 4, the first 8 runs of the desktop session `w4-desk` (2026-12-08
+10:47-10:58 UTC, paused by the stop rule, discarded). Its single reading 3 s after the close exceeded 25 % only on
+desktop, in about a third of the runs, while the machine was idle: CPU 97-98 % idle, load 1.3-3.6, no foreign
+browser, no leftover process. A GPU counter that still carries the run's own 1920×1080 work 3 s later would give
+this pattern. So would an intermittent event after the close: the 3-s readings are bimodal (0, or 16-48), and the
+explanation is untested until `w5-desk`'s logged samples show which. The change covers desktop sessions from `w5-desk` on; the phone verdicts were collected under the
+single reading, the rule in force then, and stand as they are.
+
+| session | runs | GPU busy 3 s after close above 25 % |
+|---|---|---|
+| `w2-desk` (pilot 3), desktop-high | 8 | 31, 48 |
+| `w4-desk` (pilot 4), desktop-high | 8 | 45, 40, 47 |
+| smoke 4-6, desktop-high | 12 | none above 25 (25, 25, 16, 19, 22) |
+| `w3-phone`, phone-cpu4 | 32 | none (0-16) |
 
 Session stop (operational, not part of the rule; `ab-stats.mjs` STOP). A session pauses itself, and continues with
 `--resume` under the same plan and rule, in four cases:
