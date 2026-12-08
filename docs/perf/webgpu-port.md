@@ -152,12 +152,24 @@ Now (`src/core/node-backend.js` installRefreshPolicy, `src/core/node-ports.js`):
 - Limits: an in-place edit of a typed array or plain object inside a uniform is not seen (identity compare); a render
   target's texture disposes through its target (not counted). A texture a factory baked into the graph
   (`texture(m.uniforms.x.value)`) re-binds on a version bump, but a replaced texture object stays baked (as before).
-- Not refreshed by the policy: three's own FULL causes. Trees and street cars (`InstancedMesh` with
-  `DynamicDrawUsage`) take FULL every frame (three's dynamic-instancing rule); object ports (node materials) and the
-  shadow pass's depth materials too.
+- Dynamic instancing (`installInstancingRule`): three gives an `InstancedMesh` with a `DynamicDrawUsage` instance
+  buffer (city trees, street cars, mission markers) FULL on every draw, and `Attributes.update` re-uploads such a buffer
+  on every FULL whatever its version: the trees' whole instance buffers, once per pass, every frame. That rule is off
+  on the node path (kept for `object.static === true`, where three skips `equals()`): `equals()` already compares
+  `instanceMatrix` / `instanceColor` by identity and version, so a draw takes FULL, and the buffer its upload, in the
+  frames the module flagged or replaced it, as WebGLRenderer uploads on a version change only. Each render object
+  (main and shadow pass) keeps its own stored version, so a draw that was culled or hidden in the frame of a change
+  catches up when it is next drawn. Not covered: a static render bundle with a dynamic instanced mesh in it would go
+  stale (none today). The street cars still change every frame near the landmarks (FULL while moving); a vehicle type
+  with no car drawn no longer flags its buffer (`landmarks_traffic.js`).
+- Remaining FULL draws (downtown-300, about 9 of 402 per frame): street cars (4, moving), the 'frame' ports in view
+  (sky dome, clouds, fog bank, F-16 flame: 1 each; per-frame uniforms, left as they are: about 10 µs per frame, and each
+  would need its own correctness proof), the landmark-lights object port (1, a node material), tree rebuilds (0.1-0.2);
+  in the shadow pass three's override node material (tallied as 'ShadowMaterial', hasNode).
 - `?refreshstats=1` (development): `window.__nodeRefresh.read()` counts FULL / SHARED / NONE per material key and
-  cause (hasNode by nodes / port / late, skinned, dynamic instancing, first use, epoch, watch, velocity, other observed
-  change), main pass vs render targets; `tools/perf/matrix.mjs` and `node-bench.mjs` record it per pose. It sits on the per-draw
+  cause (hasNode by nodes / port / late, skinned, dynamic instancing (static objects only), first use, instances (an
+  instanced mesh's buffers replaced or updated), epoch, watch, velocity, other observed change), main pass vs render
+  targets; `tools/perf/matrix.mjs` and `node-bench.mjs` record it per pose. It sits on the per-draw
   path: do not compare timings of such a run.
 
 Measured (2026-12-08, Apple Silicon, A = 354b6d6, B = this change; interleaved ABABA / BABAB sequences, one server
@@ -170,6 +182,8 @@ late-1, late-2 (phone):
 |---|---|---|
 | FULL share of main-pass draws, downtown-300 WebGPU / webgl2n | 0.973 / 0.973 | 0.125 / 0.125 |
 | same, ggb-low / phone preset / Ada | | 0.108 / 0.111 / 0.128 |
+| after the dynamic-instancing change (`491a679`), downtown-300 WebGPU / webgl2n | | 0.024 / 0.024 |
+| same, ggb-low WebGPU / bay-3000 WebGPU | | 0.026 / 0.018 |
 
 | render ms per drawn frame | early (10:14-10:27) | late (10:43-10:59) | gain |
 |---|---|---|---|
@@ -673,6 +687,25 @@ Ground poses: the pacing switch (pre-registered after `w5-desk`, before any new 
   (CDP) as the primary metric, render / world / draws co-reported; R7 per side, no R8, no A/A floor (none measured for
   this pose). The CDP CPU throttle does not reach workers: on phone-cpu4 the worker side's sim runs unthrottled, so
   that profile's result overstates the gain. Results: docs/arch/sim-split.md.
+- (e) refresh tail (pre-registered 2026-12-08 before any data of it; rule R1-R10, estimate and verdict as above,
+  unchanged): `gpu.html` (WebGPU) on both sides, downtown-300 + ggb-low, `pacingSteadyS` 0 (airborne poses; 3 is for
+  plans with ground poses). A = `68d85b2` (`feature/altyapi`), B = `6493164` (`feature/refresh-tail`: render-object
+  shape `0cff2e9`, dynamic instancing `491a679`, idle traffic buffers `6493164`; later commits on the branch are docs).
+  Plans (seed, schedule) in `<tag>.meta.json`.
+  - `rt-phone` (seed 62): phone-cpu4, render ms per drawn frame, 4 blocks (up to 2 extra for the comparison), A/A arm
+    on B (two exports, no extra blocks). Run first.
+  - `rt-desk` (seed 61): desktop-high, CPU ms per drawn frame, 3 blocks (up to 2 extra), A/A arm on B. Its floor is
+    measured here, on `gpu.html` (`w5-desk`'s 0.09-0.10 ms was on `index.html`).
+  - R7: the comparison per side, no pair part (`68d85b2..6493164` changes `src/world-sf/landmarks_traffic.js`, world
+    code); the A/A arms pooled. R8 on (the change does not change the draws).
+  - Acceptance of the change is the refresh tally: FULL share of main-pass draws at downtown-300 0.125 → 0.024, which
+    meets the 0.05 target set for this work (set after the tally existed; not part of this pre-registration). The A/B
+    is a non-regression check: a resolved positive estimate at any pose or profile is a regression, to be fixed or the
+    change reverted before merge; an unresolved or bounded result is an accepted outcome.
+  - Expected size: scaled from (b), which removed about 340 FULL draws per frame for −0.22 / −0.36 ms (phone) and
+    −0.7 / −0.8 ms (desktop), about 40 fewer FULL draws give about 0.03-0.09 ms, plus the instance-buffer uploads
+    (not measured separately). That is under the phone floors (0.12 / 0.14 ms), so "unresolved, bounded" is the likely
+    outcome on both profiles. Fixed poses show the largest gain (no tree rebuilds in the window).
 
 **Results (2026-12-08; one session per profile; Fable's reading)**
 
@@ -776,11 +809,12 @@ Not the default yet, on any device class.
 - webgl2n has no case as a default (more CPU, no GPU gain): it stays the node path's fallback where WebGPU is missing.
 - The per-frame refresh is narrowed (see Refresh): desktop render CPU −0.7 to −0.8 ms (~17 %). On the throttled
   phone class (paired A/B, `w3-phone`), `109ed11` → `aa4a861` is resolved at −0.22 ms (downtown-300) and −0.36 ms
-  (ggb-low) render per drawn frame, both above the A/A floor. Next: the real-device recipe above. Remaining FULL
-  draws: dynamic-instanced trees / cars, the 'frame' ports and the shadow pass's depth materials.
+  (ggb-low) render per drawn frame, both above the A/A floor. Next: the real-device recipe above.
 - WebGL → WebGPU on desktop-high costs +0.49 ms main-thread CPU per drawn frame at downtown-300 (paired, partial
-  session); ggb-low and sfo-ground are still open. Remaining FULL draws: dynamic-instanced trees / cars, the
-  'frame' ports and the shadow pass's depth materials.
+  session); ggb-low and sfo-ground are still open.
+- Refresh tail (see Refresh): dynamic-instanced trees no longer refresh every frame; FULL share at downtown-300 0.125 →
+  0.024. Remaining FULL draws: moving street cars, four 'frame' ports in view, one object port, three's shadow
+  material. Paired A/B (e): pending.
 
 ## What remains: render bundles, meshlets / GPU-driven pipeline
 
