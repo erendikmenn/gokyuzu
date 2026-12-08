@@ -274,7 +274,7 @@ export function createTerrainMaterial(shared, tile) {
   const exp = terrainMaterialState.exp;
   if (exp) m.defines.MAPEXP = exp;
   const night = terrainMaterialState.night;
-  if (night) { m.defines.SF_NIGHT = 1; m.defines.SF_NIGHT_GAIN = '0.4'; if (night > 1) m.defines.SF_NIGHT_WATER = '0.8'; }
+  if (night) { m.defines.SF_NIGHT = 1; m.defines.SF_NIGHT_GAIN = '0.25'; if (night > 1) m.defines.SF_NIGHT_WATER = '0.5'; }
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, tile);
     sh.vertexShader = sh.vertexShader

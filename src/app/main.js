@@ -1036,8 +1036,8 @@ function simulate(dt, t0) {
     if (state.cockpitFill) {
       // night (docs/visual/gece.md "cockpit"): a dim warm flood instead of the daylight fill, same light (count unchanged)
       const nk = NIGHTFX.cockpit && world.environment ? world.environment.night : 0;
-      if (nk > 0 && !state.cockpitFill.userData.night) { state.cockpitFill.userData.night = true; state.cockpitFill.color.setHex(0xffb070); }
-      state.cockpitFill.intensity = cameraRig.view === 'cockpit' ? (nk > 0 ? 2.5 - 2.0 * nk : 2.5) : 0;
+      if (nk > 0 && !state.cockpitFill.userData.night) { state.cockpitFill.userData.night = true; state.cockpitFill.color.setHex(0xffc89a); }
+      state.cockpitFill.intensity = cameraRig.view === 'cockpit' ? (nk > 0 ? 2.5 - 1.8 * nk : 2.5) : 0;
       // the flight decks' baked daylight (emissive panel / dome textures, e.g. the A320's ck_*_baked) dimmed to a
       // night panel level; displays (screen_*) and lamp lenses (light_*) keep theirs. Checked once a second in the
       // cockpit view (the detailed cockpit streams in later).

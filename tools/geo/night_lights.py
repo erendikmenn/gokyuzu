@@ -7,7 +7,7 @@ what falls inside region.json's local box and rasterises it on a square grid ove
 local frame's +Z, i.e. south at the bottom, like the terrain tiles):
 
   R  warm (sodium-coloured) light: secondary / tertiary / residential / unclassified / living streets, weighted by road
-     class (lamp spacing and power), anti-aliased lines ~1 px, plus a small spill blur; plus 0.45 x the built-up
+     class (lamp spacing and power), anti-aliased lines ~1 px, plus a small spill blur; plus 0.2 x the built-up
      density (building count per cell, log-scaled and blurred: lit yards, shop fronts, windows seen from far)
   G  white (LED) street light: motorway / trunk / primary and their links (İstanbul's arterials are LED white)
   B  0 (unused; an RGB PNG compresses the empty channel to almost nothing)
@@ -101,19 +101,20 @@ def main():
         arr = np.asarray(img.resize((N, N), Image.BOX), np.float32) / 255.0 * w
         k = 0 if ch == 'R' else 1
         out[:, :, k] = np.maximum(out[:, :, k], arr)
-    for k in (0, 1):   # light spill around the lamps (~1 cell)
+    for k in (0,):   # light spill around the sodium lamps (~1 cell); none for the LED arterials (wide coastal
+                     # roads would smear into a milky band at the 31 m cell size; LED optics are full cut-off anyway)
         img = Image.fromarray((np.clip(out[:, :, k], 0, 1) * 255).astype(np.uint8))
         spill = np.asarray(img.filter(ImageFilter.GaussianBlur(1.2)), np.float32) / 255.0
         out[:, :, k] = np.clip(np.maximum(out[:, :, k], 0.0) * 0.75 + spill * 0.6, 0, 1)
     dens = np.log1p(bcount) / math.log1p(max(4.0, np.percentile(bcount[bcount > 0], 98) if nb else 4.0))
     img = Image.fromarray((np.clip(dens, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5))
-    out[:, :, 0] = np.clip(out[:, :, 0] + 0.45 * np.asarray(img, np.float32) / 255.0, 0, 1)
+    out[:, :, 0] = np.clip(out[:, :, 0] + 0.2 * np.asarray(img, np.float32) / 255.0, 0, 1)
     out[:, :, 2] = 0.0
     out = np.sqrt(np.clip(out, 0, 1))   # (sqrt-encoded)
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGB').save(a.out, optimize=True)
     meta = {'box': list(box[:2]) + [box[0] + span, box[1] + span], 'size': N, 'cell': span / N,
-            'channels': 'sqrt-encoded: R warm (sodium roads + 0.45 built-up density), G white (LED) arterials, B unused',
+            'channels': 'sqrt-encoded: R warm (sodium roads + 0.2 built-up density), G white (LED) arterials, B unused',
             'sources': 'OpenStreetMap contributors (ODbL): highway=*, building=*', 'roads': nroads, 'buildings': nb}
     json.dump(meta, open(os.path.splitext(a.out)[0] + '.json', 'w'), indent=1)
     print(f'wrote {a.out} ({os.path.getsize(a.out) / 1e6:.2f} MB), cell {span / N:.1f} m')

@@ -28,13 +28,13 @@ vec3 nightSky(vec3 dir, float horizon) {
     g += uGlowC[i].z * exp(-dd / 30000.0) * mix(1.0, ang * ang * ang, smoothstep(3000.0, 15000.0, dd));
   }
   float e = max(el - horizon, 0.0);
-  vec3 col = vec3(0.0022, 0.0028, 0.0045) + vec3(1.0, 0.70, 0.48) * 0.024 * exp(-e / 0.11) * min(g, 1.2);
+  vec3 col = vec3(0.0022, 0.0028, 0.0045) + vec3(1.0, 0.84, 0.50) * 0.024 * exp(-e / 0.11) * min(g, 1.2);
   // below the horizon (the environment map's lower half): the dark ground with the city's light on it
   col = mix(vec3(1.0, 0.76, 0.56) * 0.006 * g, col, smoothstep(horizon - 0.02, horizon + 0.005, el));
   if (uMoonOn > 0.5) {
     float cm = dot(dir, uMoonDir);
     float d = acos(clamp(cm, -1.0, 1.0));
-    const float MR = 0.0058;   // (angular radius: 1.3 × the real 0.26°, so the disk reads at phone resolution)
+    const float MR = 0.0085;   // (angular radius: ~1.9 × the real 0.26°, so the disk reads at phone resolution)
     if (d < MR * 1.2) {
       vec3 t1 = normalize(cross(uMoonDir, vec3(0.0, 1.0, 0.0))), t2 = cross(t1, uMoonDir);
       vec3 off = dir - uMoonDir * cm;
@@ -46,7 +46,7 @@ vec3 nightSky(vec3 dir, float horizon) {
       float aa = 1.0 - smoothstep(1.0 - 1.5 * fwidth(r), 1.0, r);
       col = mix(col, vec3(1.0, 0.96, 0.88) * (0.012 + 0.95 * lit * maria), aa);
     }
-    col += vec3(0.62, 0.70, 0.95) * (0.010 * exp(-d / 0.05) + 0.03 * exp(-d / 0.008)) * (1.0 - step(d, MR));
+    col += vec3(0.62, 0.70, 0.95) * (0.015 * exp(-d / 0.07) + 0.045 * exp(-d / 0.012)) * (1.0 - step(d, MR));
   }
   return col;
 }
@@ -115,7 +115,7 @@ export function createStars(count = 1800) {
         float tw = 1.0 + (0.08 + 0.25 * (1.0 - vis)) * sin(uTime * (7.0 + fract(aMag * 13.7) * 9.0) + aMag * 41.0);
         float size = (2.5 + 1.3 * clamp(2.0 - aMag, 0.0, 3.5)) * uPx;
         vCol = aCol * clamp(0.10 + f * 6.0, 0.0, 2.0) * vis * tw;
-        gl_PointSize = size;
+        gl_PointSize = uPx > 1.5 ? min(size, 1.5 * uPx) : size;   // (high-DPR phones: at most 1.5 CSS px)
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         if (vis <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         #include <logdepthbuf_vertex>

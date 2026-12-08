@@ -39,7 +39,7 @@ export const LIGHT_TYPES = [
 // pixel radius and brightness follow log10(E) (the X-Plane / FlightGear approach: a disc that shrinks to a 1 px dot,
 // then only its alpha falls), instead of a fixed pixel floor that turns every far light into a 7 px blob.
 export const LIGHT_CD = [
-  1500, 1500, 900, 300, 900, 1500, 500, 3000, 900, 6000, 3000, 2, 12, 600, 32, 1500, 800, 250, 30, 30, 1500, 1500,
+  3000, 3000, 900, 300, 900, 1500, 500, 3000, 900, 6000, 3000, 8, 30, 600, 32, 1500, 800, 250, 30, 30, 1500, 3000,
 ];
 
 const VS = /* glsl */`
@@ -111,7 +111,7 @@ void main() {
     // radius: a 0.75 px dot at the threshold growing ~0.55 px per decade (uMinPx = 1.5 px at 900 px height), the lamp's
     // own glow size when that is larger (near); brightness: alpha ramp below the threshold, then slow growth
     // (an absolute floor of 0.9 px: uMinPx scales with the drawing-buffer height, 0.65 px on a 390 px phone canvas)
-    px = max(max(uMinPx * (0.5 + 0.37 * clamp(s, 0.0, 6.0)), 0.9 + 0.3 * clamp(s, 0.0, 6.0)), natural * 0.6);
+    px = max(max(uMinPx * (0.5 + 0.30 * clamp(s, 0.0, 6.0)), 1.2 + 0.2 * clamp(s, 0.0, 6.0)), natural * 0.6);   // (Fable: 1.2 px floor, slower growth: far rows no longer merge into a bar)
     I = clamp(s * 0.8 + 0.6, 0.0, 1.0) * (0.55 + 0.18 * clamp(s, 0.0, 6.0));
     I *= 1.0 - smoothstep(uFarFade * 0.7, uFarFade, dist);
   }

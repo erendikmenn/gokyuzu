@@ -71,8 +71,9 @@ export const NIGHT_GROUND_FRAG = /* glsl */`
 {
   vec2 nl = texture2D(uNightTex, vSfWorld.xz * uNightXform.xy + uNightXform.zw).rg;
   nl *= nl;
-  vec3 lamp = nl.r * vec3(1.0, 0.56, 0.22) + nl.g * vec3(1.0, 0.90, 0.78) * 0.8;
-  totalEmissiveRadiance += (diffuseColor.rgb + 0.06) * lamp * SF_NIGHT_GAIN * sfLandA;
+  nl = smoothstep(0.12, 0.9, nl);   // contrast: streets read as lines, empty hills go dark (Fable review)
+  vec3 lamp = nl.r * vec3(1.0, 0.62, 0.28) + nl.g * vec3(1.0, 0.90, 0.78) * 0.5;
+  totalEmissiveRadiance += (min(diffuseColor.rgb, vec3(0.20)) + 0.06) * lamp * SF_NIGHT_GAIN * sfLandA;   // (pale shore albedo capped: no milky band)
 #ifdef SF_NIGHT_WATER
   // water (docs/visual/gece.md "water" v2): the shore's lights mirrored in the waves. The light map is read where the
   // reflected ray passes the height of the street lamps (~12 m) and of the lit facades (~45 m): horizontally
@@ -86,10 +87,12 @@ export const NIGHT_GROUND_FRAG = /* glsl */`
     vec2 rd = Rw.xz / rl;
     float tq = rl / max(Rw.y, 0.02);
     float fr = 0.02 + 0.98 * pow(1.0 - clamp(dot(Vw, sfWaterN), 0.0, 1.0), 5.0);
-    vec2 w1 = textureLod(uNightTex, (vSfWorld.xz + rd * min(12.0 * tq, 500.0)) * uNightXform.xy + uNightXform.zw, 2.0).rg;
-    vec2 w2 = textureLod(uNightTex, (vSfWorld.xz + rd * min(45.0 * tq, 1500.0)) * uNightXform.xy + uNightXform.zw, 3.5).rg;
-    vec2 wl = w1 * w1 * 0.6 + w2 * w2 * 0.4;
-    vec3 wlamp = wl.r * vec3(1.0, 0.56, 0.22) + wl.g * vec3(1.0, 0.90, 0.78) * 0.8;
+    float d1 = min(12.0 * tq, 500.0), d2 = min(45.0 * tq, 1500.0);
+    vec2 w1 = textureLod(uNightTex, (vSfWorld.xz + rd * d1) * uNightXform.xy + uNightXform.zw, 2.0).rg;
+    vec2 w2 = textureLod(uNightTex, (vSfWorld.xz + rd * d2) * uNightXform.xy + uNightXform.zw, 3.5).rg;
+    // (fade with the distance to the mirrored light: streaks near the shores, a dark mid-channel)
+    vec2 wl = w1 * w1 * 0.6 * (1.0 - smoothstep(0.0, 400.0, d1)) + w2 * w2 * 0.4 * (1.0 - smoothstep(0.0, 900.0, d2));
+    vec3 wlamp = wl.r * vec3(1.0, 0.62, 0.28) + wl.g * vec3(1.0, 0.90, 0.78) * 0.8;
     totalEmissiveRadiance += wlamp * fr * SF_NIGHT_WATER * (1.0 - sfLandA);
   }
 #endif
