@@ -96,7 +96,7 @@ function observeRefresh(nm, port, key) {
  */
 let policyWhy = '';   // (why the policy turned the last decision into FULL: read by the tally)
 let policyInstalled = false;
-function installRefreshPolicy(renderer) {
+export function installRefreshPolicy(renderer) {   // (exported for tests/renderer-backend.test.mjs)
   const nodes = renderer._nodes;
   if (policyInstalled) return;
   if (!nodes || typeof nodes.needsRefresh !== 'function') {

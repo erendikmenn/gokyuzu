@@ -101,10 +101,9 @@ Other backend-level facts the SF ports rely on:
   target can be lost. SF re-renders its sky LUT and environment map a few times in the first seconds on the node path.
 - Render-target V convention on both node backends: the texel sampled at `v` lies at clip `y = 1 − 2v`.
 - three refreshes an object's bindings only when its material observer sees a change (matrix, material properties,
-  geometry), not when a value inside `uniforms` / `userData.uniforms` changes. Ported materials force a full refresh
-  every frame (`refreshEveryFrame` in `node-backend.js`; ported draws therefore gain nothing from `object.static`
-  refresh skipping). Before that, a parked pose froze every per-frame uniform of an object that does not move (the
-  cloud layer's `uTime`: the "cloud time state" SSIM outliers).
+  geometry), not when a value inside `uniforms` / `userData.uniforms` changes: a parked pose froze every per-frame
+  uniform of an object that does not move (the cloud layer's `uTime`: the "cloud time state" SSIM outliers). Each
+  port therefore declares a refresh policy (see "Refresh" below).
 - `?depth=log` turns the reversed-Z depth buffer off (log depth), to test the log-depth code paths.
 - TSL emits an expression where it is first used: a value that must be taken before a variable changes, or outside a
   branch (derivatives, texture samples), needs `.toVar()`.
@@ -121,6 +120,74 @@ Known limits of this scheme (review of the Ada pilot commit):
   wrong).
 - Object ports are one-way: `clone()` of a ported object draws twice, and the original geometry's attributes stay
   flagged per-instance.
+
+### Refresh (per-draw binding updates)
+
+Per draw, `Renderer._renderObjectDirect` asks the material observer (`NodeMaterialObserver.needsRefresh`, through
+`renderer._nodes.needsRefresh`) how much to update: FULL (update-before nodes, geometry, every binding group: the
+object-group uniforms are re-read and uploaded), SHARED (render-group uniforms only; three gives it to the first draw
+of each material key per render) or NONE. FULL is where the node path's extra CPU went: in phase 4b 97 % of the
+main-pass draws at downtown-300 took it every frame, because
+
+- `EcoSunShadowNode` (copied from three's `SunShadowNode` addon) set `observer.hasNode` on every shadow-receiving
+  material, for its resized atlas bindings: every lit draw, ported or not;
+- every ported material forced it too (`refreshEveryFrame`), for its per-frame uniforms.
+
+Now (`src/core/node-backend.js` installRefreshPolicy, `src/core/node-ports.js`):
+
+- Shadows: the sun shadow uniforms are render-group ones (SHARED). A recreated, resized or reset cascade target bumps a
+  bindings epoch (`invalidateBindings()`: target creation and resize, `_reset`, the economy's `reset()` /
+  `setCascades()`, i.e. before the frame on a live quality switch); every draw takes one FULL refresh afterwards.
+- Ports: `registerPort(test, factory, label, { refresh, shared })`, per material key, never per instance.
+  - `'frame'` (default, a new port's safe choice): FULL every frame. Sky LUT / dome, clouds, fog bank, airport
+    lights, F-16 flame, F-22 plume, UH-60 rotor (reads a holder outside the material), Ada sky / water / clouds.
+  - `'observe'`: three's own tracking plus a snapshot of the source material's `uniforms` / `userData.uniforms` taken
+    once per material per render (`watchVersion`: values, vectors / colours by copy, textures by identity, version and
+    dispose count, replaced holders); a draw whose material changed since its last FULL refresh takes one. City atlas
+    (night windows, normal scale), airport ground, landmark ropes / far LODs, F-16 canopy, SF terrain and horizon
+    ring, Ada runway / terrain.
+  - `shared`: uniforms every material of a key holds as one object and that change while the draws stand still are
+    read with `.setGroup(renderGroup)` (SHARED, once per render) and left out of the snapshot: terrain `uTime` (water),
+    `uSunVisOn`. A material of the key holding its own object is reported once on the console.
+- Limits: an in-place edit of a typed array or plain object inside a uniform is not seen (identity compare); a render
+  target's texture disposes through its target (not counted). A texture a factory baked into the graph
+  (`texture(m.uniforms.x.value)`) re-binds on a version bump, but a replaced texture object stays baked (as before).
+- Not refreshed by the policy: three's own FULL causes. Trees and street cars (`InstancedMesh` with
+  `DynamicDrawUsage`) take FULL every frame (three's dynamic-instancing rule); object ports (node materials) and the
+  shadow pass's depth materials too.
+- `?refreshstats=1` (development): `window.__nodeRefresh.read()` counts FULL / SHARED / NONE per material key and
+  cause (hasNode by nodes / port / late, skinned, dynamic instancing, first use, epoch, watch, velocity, other observed
+  change), main pass vs render targets; `tools/perf/matrix.mjs` and `node-bench.mjs` record it per pose. It sits on the per-draw
+  path: do not compare timings of such a run.
+
+Measured (2026-12-08, Apple Silicon, A = 354b6d6, B = this change; interleaved ABABA / BABAB sequences, one server
+root switched per run, GPU busy 0-5 % before every run, 8 s windows, settled draws; Codex jobs ran in the first
+~30 min, `top` per run). Render cells: mean A (A/A spread) / mean B per sequence, ';' between two sequences of one
+phase; gains B - A from unrounded means, in order early, late-1, late-2 (desktop) and early ABABA, early BABAB,
+late-1, late-2 (phone):
+
+| | base | now |
+|---|---|---|
+| FULL share of main-pass draws, downtown-300 WebGPU / webgl2n | 0.973 / 0.973 | 0.125 / 0.125 |
+| same, ggb-low / phone preset / Ada | | 0.108 / 0.111 / 0.128 |
+
+| render ms per drawn frame | early (10:14-10:27) | late (10:43-10:59) | gain |
+|---|---|---|---|
+| desktop-high downtown-300, A / B | 4.01 (spread 0.16) / 3.33 | 4.07, 4.09 / 3.34, 3.36 | -0.68 / -0.73 / -0.72 |
+| desktop-high ggb-low | 4.61 (0.15) / 3.81 | 4.68, 4.62 / 3.83, 3.87 | -0.80 / -0.85 / -0.75 |
+| phone-cpu4 downtown-300 | 3.69 / 4.38; 3.61 / 3.77 | 5.63 (1.08) / 5.28; 5.21 / 4.66 | +0.69 / +0.16 / -0.35 / -0.55 |
+| phone-cpu4 ggb-low | 4.83 / 4.47; 4.81 / 4.67 | 6.36 (0.87) / 6.09; 6.26 / 5.94 | -0.37 / -0.14 / -0.27 / -0.31 |
+
+- Desktop: -0.7 ms (downtown-300) and -0.8 ms (ggb-low) of `renderer.render`, about 17 %, in every sequence and
+  both orders; no A and B run overlap. GPU ms within spread (A 4.73-5.05, B 4.82-5.21), draws equal, heap noisy
+  without a trend.
+- Phone (throttle measured 3.67-4.2x in every run): no regression shown, no gain proven. ggb-low favours the branch
+  in all four sequences (~0.3 ms); downtown-300 changes sign. The early downtown B runs were slow in every subsystem
+  (world 14-16 vs 10 ms/s, which the change does not touch), inside the Codex phase. The absolute phone level moved
+  from ~3.6-4.8 to ~4.5-6.5 ms between phases for A and B alike, with the same measured throttle (unexplained).
+  Expected gain is small there: shadows are off, so ~50 fewer FULL draws per frame (desktop ~340, ~2 us each).
+- Pixels: refshots default 33/33; node path within 0.001 of the previous per-shot SSIM (webgl2n tablet-ist-bogaz
+  0.9956-0.9972 on base and branch alike). Pinned-time shots branch vs base: SSIM 1.0. Console sweep clean.
 
 ### Object ports
 
@@ -399,7 +466,7 @@ Answers to the open questions of the baseline window:
   update ranges), backend draw 2.4, node updates ~3, `getForRender` 0.84, `_needsRenderUpdate` 0.54 ms/s, plus
   projection 1.5; WebGL's `renderBufferDirect` 7.5 (`setProgram` 4.8). Render bundles: not implemented (Fable, see
   below). r187's bundle replay still runs the full per-object refresh for every material whose observer asks for it
-  (all ported materials do, for their per-frame uniforms), objects inside a bundle are never frustum-culled and
+  (in phase 4b all ported materials and every shadow receiver did; see Refresh for the narrowed policy), objects inside a bundle are never frustum-culled and
   their visibility / LOD is frozen at record time, and the WebGPU backend executes bundles after the pass's direct
   draws (bundled opaques would draw after sky, water and transparents). Estimated gain 2–4 of ~18 ms/s, i.e. a few
   % of `renderer.render`. `?bundles=1` stays a stub.
@@ -408,13 +475,16 @@ Answers to the open questions of the baseline window:
 
 Not the default yet, on any device class.
 
-- WebGPU is a candidate for desktop / Apple Silicon first (opt-in, then default): its extra CPU (+1.5 ms) fits a
+- WebGPU is a candidate for desktop / Apple Silicon first (opt-in, then default): its extra CPU (+1.5 ms in phase 4b, ~0.7 ms less now) fits a
   16.6 ms frame there and its GPU time is equal or lower. Before that: one interleaved A/B/A window on a quiet machine
   (throttle verified), then real hardware (an Intel or discrete-GPU desktop, an iPhone, a mid-range Android).
-- Phones are CPU-bound: WebGPU costs +1.9 ms on the throttled phone class (throttle unverified, see above). Not without real-device data and the CPU work below.
+- Phones are CPU-bound: WebGPU costs +1.9 ms on the throttled phone class (phase 4b, throttle unverified then; `matrix.mjs` now checks it). Not without real-device data.
 - webgl2n has no case as a default (more CPU, no GPU gain): it stays the node path's fallback where WebGPU is missing.
-- First CPU work: narrow the per-frame refresh (an observer refresh only for ported materials that read per-frame
-  uniforms; `object.static` for the rest gives three's SHARED / NONE refresh without bundles), then measure.
+- The per-frame refresh is narrowed (see Refresh): desktop render CPU -0.7 to -0.8 ms (~17 %); on the throttled
+  phone class no regression and a likely gain of ~0.3-0.5 ms (ggb-low consistent, downtown-300 unresolved). Next phone measurement: a quiet machine, at least 6 interleaved
+  A/B pairs per pose as paired differences, with a contamination rule fixed in advance (drop a run whose world time
+  is >20 % off the session median); then a real device. Remaining FULL draws: dynamic-instanced trees / cars, the
+  'frame' ports and the shadow pass's depth materials.
 
 ## What remains: render bundles, meshlets / GPU-driven pipeline
 

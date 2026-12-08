@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const B = await import('../src/core/renderer-backend.js');
 const { createPerfProbe } = await import('../src/core/perf-telemetry.js');
-const { registerPort, findPort, materialKey } = await import('../src/core/node-ports.js');
+const { registerPort, findPort, materialKey, refreshState, invalidateBindings, watchVersion } = await import('../src/core/node-ports.js');
 
 const rows = [];
 const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
@@ -48,6 +48,88 @@ const mA = mk({ name: 'sf-sky' }), mB = mk({ name: 'x', customProgramCacheKey: (
 check('port key: userData.nodeKey, else an own customProgramCacheKey(), else the name', materialKey(mA) === 'sf-sky' && materialKey(mB) === 'apt-bias-2-apt-apron' && materialKey(mC) === 'ada-water');
 registerPort('sf-sky', () => 'sky'); registerPort(/^apt-bias-/, () => 'bias');
 check('port lookup: exact string and RegExp', findPort(mA).factory() === 'sky' && findPort(mB).factory() === 'bias' && findPort(mC) === null);
+
+// refresh policy (node-backend.js installRefreshPolicy; docs/perf/webgpu-port.md "Refresh")
+{
+  registerPort('rp-default', () => 'd'); registerPort('rp-observe', () => 'o', 'observe port', { refresh: 'observe', shared: ['uTime'] });
+  const pd = findPort(mk({ name: 'rp-default' })), po = findPort(mk({ name: 'rp-observe' }));
+  check('port registry: refresh "frame" by default, "observe" with its shared names on request',
+    pd.refresh === 'frame' && pd.shared.length === 0 && po.refresh === 'observe' && po.shared[0] === 'uTime');
+  const e0 = refreshState.epoch; invalidateBindings();
+  check('bindings epoch: invalidateBindings() moves it', refreshState.epoch === e0 + 1);
+
+  // material uniform snapshot: once per material per render id, a version that moves on a real change only
+  class V { constructor(x) { this.x = x; } equals(o) { return o.x === this.x; } clone() { return new V(this.x); } copy(o) { this.x = o.x; return this; } }
+  const listeners = [];
+  const tex = { isTexture: true, version: 1, addEventListener: (t, f) => listeners.push(f) };
+  const shared = { uTime: { value: 0 } };
+  const m = { uniforms: { uA: { value: 1 }, uV: { value: new V(1) }, uT: { value: tex }, uArr: { value: [new V(1), 2] } },
+    userData: { uniforms: { uB: { value: 0.5 }, uTime: shared.uTime } } };
+  const skip = new Set(['uTime']);
+  let id = 1;
+  const v0 = watchVersion(m, id, skip);
+  const same = () => watchVersion(m, ++id, skip);
+  const r = [];
+  r.push(same() === v0);   // nothing changed
+  shared.uTime.value = 5; r.push(same() === v0);   // a shared (render-group) name: not watched
+  m.uniforms.uA.value = 2; const v1 = watchVersion(m, ++id, skip); r.push(v1 > v0);   // number
+  m.uniforms.uA.value = 3; r.push(watchVersion(m, id, skip) === v1);   // same render id: no re-snapshot
+  r.push(same() > v1);
+  let v = same(); m.uniforms.uV.value.x = 2; r.push(same() > v);   // vector changed in place
+  v = same(); tex.version++; r.push(same() > v);   // texture version (late image / needsUpdate)
+  v = same(); listeners.forEach((f) => f()); r.push(same() > v);   // texture disposed
+  v = same(); m.uniforms.uT.value = { isTexture: true, version: 1, addEventListener() {} }; r.push(same() > v);   // texture swapped
+  v = same(); m.uniforms.uArr.value[0].x = 7; r.push(same() > v);   // array element
+  v = same(); m.userData.uniforms.uB.value = 0.75; r.push(same() > v);   // userData.uniforms
+  v = same(); m.uniforms.uA = { value: 3 }; r.push(same() > v);   // { value } holder replaced (same value)
+  v = same(); m.uniforms.uNew = { value: 1 }; r.push(same() > v);   // uniform added
+  v = same(); r.push(same() === v);
+  check('observe snapshot: moves on numbers, vectors in place, texture version / dispose / swap, arrays, userData.uniforms, replaced or added holders; not on shared names or within one render',
+    r.every(Boolean), r.map((x) => (x ? 1 : 0)).join(''));
+}
+
+// the policy wrapper on a fake renderer: three's decision passes through; an epoch bump gives every draw one FULL;
+// an 'observe' material's change gives its draw one FULL; frame ports keep three's answer (hasNode FULL)
+{
+  const { installRefreshPolicy } = await import('../src/core/node-backend.js');
+  const FULL = 2, SHARED = 1, NONE = 0;
+  let answer = NONE;
+  const nodes = { nodeFrame: { renderId: 1 }, needsRefresh() { return answer; } };
+  installRefreshPolicy({ _nodes: nodes });
+  const obsMon = { watchSkip: new Set(), watchShared: () => { sharedChecks++; } };
+  let sharedChecks = 0;
+  const mat = { uniforms: { uA: { value: 1 } } };
+  const roObs = { material: mat, getMonitor: () => obsMon };
+  const roPlain = { material: {}, getMonitor: () => ({}) };
+  const frame = () => { nodes.nodeFrame.renderId++; return [nodes.needsRefresh(roObs), nodes.needsRefresh(roPlain)]; };
+  const r = [];
+  const first = frame(); r.push(first[0] === FULL && first[1] === FULL && sharedChecks === 1);   // first sight: FULL once (epoch), shared check once
+  answer = SHARED; let f = frame(); r.push(f[0] === SHARED && f[1] === SHARED);   // three's answer passes through
+  answer = NONE; f = frame(); r.push(f[0] === NONE && f[1] === NONE);
+  mat.uniforms.uA.value = 2; f = frame(); r.push(f[0] === FULL && f[1] === NONE);   // observed change: that draw only
+  f = frame(); r.push(f[0] === NONE);   // once
+  invalidateBindings(); f = frame(); r.push(f[0] === FULL && f[1] === FULL);   // epoch: every draw once
+  f = frame(); r.push(f[0] === NONE && f[1] === NONE && sharedChecks === 1);
+  answer = FULL; f = frame(); r.push(f[0] === FULL && f[1] === FULL);   // three's FULL (hasNode: 'frame' ports) stays
+  check('refresh policy wrapper: passes three through, one FULL per draw after an epoch bump, one FULL for an observed change of that draw\'s material, keeps three\'s FULL',
+    r.every(Boolean), r.map((x) => (x ? 1 : 0)).join(''));
+}
+
+// three r187 assumptions the policy wraps (re-check on a three upgrade: node_modules/three)
+{
+  const T = (f) => fs.readFileSync(path.join(ROOT, 'node_modules/three/src', f), 'utf8');
+  const obs = T('materials/nodes/manager/NodeMaterialObserver.js'), nm = T('renderers/common/nodes/NodeManager.js'), rr = T('renderers/common/Renderer.js');
+  check('three: observer FULL on hasNode / dynamic instancing / first use, SHARED once per observer per render, NONE otherwise',
+    /if \( this\.hasNode \|\| this\.hasAnimation \|\| this\.hasDynamicInstancing\( renderObject\.object \) \|\| this\.firstInitialization\( renderObject \)/.test(obs)
+    && /if \( this\.renderId !== renderId \)/.test(obs) && /refreshType = RenderObjectRefreshType\.SHARED/.test(obs));
+  check('three: renderer._nodes.nodeFrame is the frame the monitors get (renderId), render objects have getMonitor(), FULL = 2',
+    /getNodeFrame\( renderer = this\.renderer[^)]*\) \{\s*const nodeFrame = this\.nodeFrame;/.test(nm) && /getMonitor\(\) \{/.test(T('renderers/common/RenderObject.js'))
+    && /RenderObjectRefreshType = \{[^}]*FULL: 2/.test(T('constants.js')));
+  check('three: the renderer asks renderer._nodes.needsRefresh(renderObject) (NodeManager → the render object\'s monitor)',
+    (rr.match(/this\._nodes\.needsRefresh\( renderObject \)/g) || []).length >= 2 && /needsRefresh\( renderObject \) \{[\s\S]{0,200}monitor\.needsRefresh\( renderObject, nodeFrame \)/.test(nm));
+  check('three: SHARED refresh updates the nodes and uploads the shared (render-group) uniform groups only',
+    /RenderObjectRefreshType\.SHARED \) \{\s*this\._nodes\.updateBefore\( renderObject \);\s*this\._nodes\.updateForRender\( renderObject \);\s*this\._bindings\.updateSharedForRender\( renderObject \);/.test(rr));
+}
 
 // probe with a node backend (fake): draw calls and programs from the backend, dev fields carry rb / dz
 {
