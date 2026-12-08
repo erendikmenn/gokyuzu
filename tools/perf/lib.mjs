@@ -156,6 +156,7 @@ export const POSES = {
   'ist-ltfj-final-06l':    { map: 'ist', ac: { x: 22484, z: 16395, alt: 429, hdg: 64.1 }, cam: 'chase', label: 'LTFJ 06L final, 3 NM out on the 3.5° glide path (429 m), chase view' },
   'ist-ltfj-final-06l-ck': { map: 'ist', ac: { x: 24983, z: 15181, alt: 259, hdg: 64.1 }, cam: 'cockpit', label: 'LTFJ 06L final, 1.5 NM out on the 3.5° glide path (259 m), cockpit view' },
   'ist-free-bogaz-high':   { map: 'ist', ac: { x: -5000, z: 9000, alt: 2000, hdg: 0 }, free: { pos: [1200, 650, 4600], look: [5200, 0, -3200], fov: 60 }, label: 'Free camera: the Boğaz from 650 m over the Marmara, looking north-east (city, bridges, water)' },
+  'ist-free-moon': { map: 'ist', ac: { x: -5000, z: 9000, alt: 2000, hdg: 0 }, free: { pos: [1200, 650, 4600], look: [7240, 4070, 11798], fov: 60 }, label: 'Free camera: 650 m over the Marmara toward the night moon (az 140°, el 35°), stars, the Asian shore below' },
 };
 /** Map of a pose ('sf' unless the pose says otherwise). */
 export const poseMap = (name) => (POSES[name] && POSES[name].map) || 'sf';

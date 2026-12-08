@@ -9,6 +9,7 @@ import { NOISE_GLSL, CLOUD_GLSL, createCloudLayer } from './environment-clouds.j
 import { createFogBank, loadBankHeight } from './environment-fogbank.js';
 import { createShadowEconomy } from './environment-shadows.js';
 import { NIGHTFX } from './night.js';
+import { NIGHT_SKY_PARS, NIGHT_SKY_MAIN, NIGHT_SKY_DITHER, nightSkyUniforms, createStars } from './night_sky.js';
 
 const D2R = Math.PI / 180;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -37,6 +38,11 @@ export async function createEnvironment(ctx) {
   // heading convention: azimuth clockwise from north (-Z); +X = east
   const sunDirection = new THREE.Vector3(Math.sin(sunAz) * Math.cos(sunEl), Math.sin(sunEl), -Math.cos(sunAz) * Math.cos(sunEl)).normalize();
   ctx.sunDirection = sunDirection;   // shared with the terrain (baked terrain shadows are valid for this sun only)
+  // the moon (night pages): azimuth 140°, elevation 35°; its phase in the night sky follows the real sun
+  const ma = 140 * D2R, me = 35 * D2R;
+  const moonDir = new THREE.Vector3(Math.sin(ma) * Math.cos(me), Math.sin(me), -Math.cos(ma) * Math.cos(me));
+  // night sky (NIGHTFX.sky, src/world-sf/night_sky.js): WebGL only, the node path keeps the LUT sky
+  const nightSky = nightK > 0 && NIGHTFX.sky && !renderer.isWebGPURenderer;
 
   // sun color at low altitude (through the whole atmosphere, incl. the haze layer)
   const Tg = sunTransmittance(30, sunDirection.y);
@@ -72,6 +78,7 @@ export async function createEnvironment(ctx) {
     uSunE: { value: new THREE.Vector3(...sunRGB) }, uAmb: { value: new THREE.Vector3(...ambient) },
     uCamPos: { value: new THREE.Vector3() }, uBank: { value: new THREE.Vector2() },
   };
+  if (nightSky) Object.assign(skyUniforms, nightSkyUniforms(ctx.map && ctx.map.id, moonDir, sunDirection));
   const skyMat = new THREE.ShaderMaterial({
     name: 'sf-sky',
     uniforms: skyUniforms,
@@ -95,14 +102,19 @@ export async function createEnvironment(ctx) {
       uniform vec2 uBank;
       ${NOISE_GLSL}
       ${CLOUD_GLSL}
+      ${NIGHT_SKY_PARS}
       void main() {
         #include <logdepthbuf_fragment>
         vec3 dir = normalize(vDir);
+#ifdef SF_NIGHT_SKY
+        vec3 col = vec3(0.0);
+#else
         vec3 col = sampleSkyLUT(uLut, dir, uSunDir, uCamH);
+#endif
         float r = ATM_RG + max(uCamH, 1.0);
         float horizon = -acos(clamp(ATM_RG / r, -1.0, 1.0));
         float el = asin(clamp(dir.y, -1.0, 1.0));
-        float cs = dot(dir, uSunDir);
+${NIGHT_SKY_MAIN}        float cs = dot(dir, uSunDir);
         float sunR = 0.00475;
         float d = acos(clamp(cs, -1.0, 1.0));
         if (d < sunR * 1.3 && el > horizon) {
@@ -117,9 +129,11 @@ export async function createEnvironment(ctx) {
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+${NIGHT_SKY_DITHER}
       }`,
     side: THREE.BackSide, depthWrite: false, fog: false,
   });
+  if (nightSky) skyMat.defines = { SF_NIGHT_SKY: 1 };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), skyMat);
   dome.name = 'sf-sky-dome';
   dome.frustumCulled = false;
@@ -128,6 +142,8 @@ export async function createEnvironment(ctx) {
   // (inside the far plane: 60 km, or less when the far plane is nearer; the dome's colour depends on direction only)
   dome.onBeforeRender = (r, s, cam) => { dome.position.copy(cam.position); dome.scale.setScalar(Math.min(60000, cam.far * 0.9)); dome.updateMatrixWorld(); };
   scene.add(dome);
+  const stars = nightSky ? createStars() : null;
+  if (stars) { stars.material.uniforms.uPx.value = renderer.getPixelRatio ? renderer.getPixelRatio() : 1; dome.add(stars); }
 
   // ---------------- environment map (PMREM of the sky, ground-ish lower hemisphere) ----------------
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -149,7 +165,8 @@ export async function createEnvironment(ctx) {
   // ?envsun=1 = r187's own result. Measurements: docs/perf/three-r187-inventory.md.
   envUniforms.uSunDisk = { value: sunDisk.clone().multiplyScalar(Math.max(0, num('envsun', ENV_SUN_DISK_SCALE))) };
   const envMat = new THREE.ShaderMaterial({ uniforms: envUniforms, vertexShader: skyMat.vertexShader, fragmentShader: skyMat.fragmentShader, side: THREE.BackSide, depthWrite: false, fog: false });
-  envMat.userData.nodeKey = 'sf-sky';   // (node path: the sky dome's port, src/world-sf/node/environment.js)
+  envMat.userData.nodeKey = 'sf-sky';
+  if (nightSky) { envMat.defines = { SF_NIGHT_SKY: 1 }; envUniforms.uMoonOn.value = 0; }   // (no moon disk, no dither in the env map)   // (node path: the sky dome's port, src/world-sf/node/environment.js)
   const envDome = new THREE.Mesh(new THREE.SphereGeometry(100, 64, 32), envMat);
   envScene.add(envDome);
   let envRT = pmrem.fromScene(envScene, 0, 1, 1000);
@@ -202,8 +219,6 @@ export async function createEnvironment(ctx) {
   // no night-only light count in every lit program and one directional light less per fragment. ctx.sunDirection stays
   // the real sun (sky LUT, the terrain's baked sun visibility); env.lightDirection is the light's.)
   let moon = null;
-  const ma = 140 * D2R, me = 35 * D2R;
-  const moonDir = new THREE.Vector3(Math.sin(ma) * Math.cos(me), Math.sin(me), -Math.cos(ma) * Math.cos(me));
   if (nightK > 0) {
     const day = sunTransmittance(30, Math.sin(20 * D2R)).map((t) => t * ATMO.sunE);
     const moonI = 0.03 * nightK * Math.max(...day);
@@ -284,6 +299,7 @@ export async function createEnvironment(ctx) {
       if (nodeRedo > 0) redoNode(dt);
       time += dt;
       skyUniforms.uTime.value = time;
+      if (stars) stars.material.uniforms.uTime.value = time;
       if (scene.fog && scene.fog.isFog) scene.fog.far = time % 100000;
       const b = bank && bank.mesh.visible ? bank.update(dt, camera) : NO_BANK;
       skyUniforms.uBank.value.set(b.inside, b.topAbove);
@@ -293,7 +309,7 @@ export async function createEnvironment(ctx) {
       const h = Math.max(camera.position.y, 1);
       skyUniforms.uCamH.value = h;
       lutTimer += dt;
-      if (lutTimer > 0.2 && Math.abs(h - lastLutH) > Math.max(20, lastLutH * 0.03)) {
+      if (!nightSky && lutTimer > 0.2 && Math.abs(h - lastLutH) > Math.max(20, lastLutH * 0.03)) {
         lut.uniforms.uCamH.value = h;
         lut.render();
         lastLutH = h;
