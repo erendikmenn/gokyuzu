@@ -118,7 +118,7 @@ export const challengeById = (id) => CHALLENGES.find((c) => c.id === id) || null
 /** The challenges an aircraft can do (the panel lists only these). */
 export const challengesFor = (aircraft) => CHALLENGES.filter((c) => c.aircraft.includes(aircraft));
 
-/** The highest score a challenge can give (infra/leaderboard/build_rules.mjs adds a margin); build = its map's buildMission. */
+/** The highest score a challenge can give (infra/leaderboard/build_rules.mjs: scoreMax, exact); build = its map's buildMission. */
 export function maxChallengeScore(c, build = buildMission) {
   const sc = c.score || {};
   if (c.kind === 'bridge') return (sc.base || 0) + 500 + 300;
@@ -143,7 +143,9 @@ export function maxChallengeScore(c, build = buildMission) {
 export function minChallengeScore(c, build = buildMission) {
   const sc = c.score || {};
   if (c.lower) return 0;
-  if (c.kind === 'bridge' || c.kind === 'climb' || c.kind === 'emergency') return sc.base || 0;
+  // (an emergency landing on a runway needs 1★ (minStars): ≥ 40 card points; the ditch can complete with a 0★ card)
+  if (c.kind === 'emergency') return (sc.base || 0) + (c.objective && c.objective.type === 'land' && (c.objective.minStars ?? 1) >= 1 ? 40 * (sc.landing ?? 10) : 0);
+  if (c.kind === 'bridge' || c.kind === 'climb') return sc.base || 0;
   if (c.kind === 'gates') {
     const m = build(c.mission), ms = { ...(m.score || {}), ...sc }, o = m.objectives[0];
     if (o.type !== 'gates') return 0;   // (an orbit: its three parts can all be 0)

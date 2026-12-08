@@ -143,7 +143,9 @@ export const challengesFor = (aircraft) => CHALLENGES.filter((c) => c.aircraft.i
 export function minChallengeScore(c) {
   const sc = c.score || {};
   if (c.lower) return 0;
-  if (c.kind === 'bridge' || c.kind === 'climb' || c.kind === 'emergency') return sc.base || 0;
+  // (an emergency landing on a runway needs 1★ (minStars): ≥ 40 card points; the ditch can complete with a 0★ card)
+  if (c.kind === 'emergency') return (sc.base || 0) + (c.objective && c.objective.type === 'land' && (c.objective.minStars ?? 1) >= 1 ? 40 * (sc.landing ?? 10) : 0);
+  if (c.kind === 'bridge' || c.kind === 'climb') return sc.base || 0;
   if (c.kind === 'gates') {
     const m = buildMission(c.mission), ms = { ...(m.score || {}), ...sc }, o = m.objectives[0];
     return o.type === 'gates' ? o.gates.length * (ms.gate ?? 200) : 0;
@@ -154,7 +156,7 @@ export function minChallengeScore(c) {
 }
 
 /**
- * The highest score a challenge can give (infra/leaderboard/build_rules.mjs adds a margin): the tracker's scoring with
+ * The highest score a challenge can give (infra/leaderboard/build_rules.mjs: scoreMax, exact): the tracker's scoring with
  * the İstanbul objectives' extras (orbit 800; gates speed windows and corridor).
  */
 export function maxChallengeScore(c) {

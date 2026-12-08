@@ -10,7 +10,7 @@
 // no new entries.
 // Free-flight challenges (src/missions/challenges.js) get their own boards `ff-<id>` (not comparable to the missions:
 // any start, every fitting aircraft): the challenge's aircraft, its lowest score (minChallengeScore: the points every
-// completed run gets, no margin) and highest (+10 %), its run limit (+60 s; no limit: the default) and star thresholds;
+// completed run gets, no margin) and highest (maxChallengeScore, exact: no daily variations), its run limit (+60 s; no limit: the default) and star thresholds;
 // no daily boards. Landing missions (stars: 'landing') get the thresholds their touchdown card implies (starList).
 // Maps: San Francisco (src/missions/catalog.js + challenges.js) and İstanbul (src/missions/ist/catalog.js +
 // challenges.js: missions `ist-<name>`, boards `ff-ist-<name>`), one rules file for both.
@@ -40,6 +40,17 @@ function starList(m) {
   const k = sc.landing ?? (o.type === 'pad' ? 8 : 10), b = sc.base || 0;
   const one = o.type === 'pad' || (o.minStars ?? 1) >= 1;
   return [one ? b + 40 * k : 0, b + 70 * k, b + 90 * k];
+}
+
+// A free-flight landing (kind 'landing') or runway emergency (a land objective that needs 1★) rates its card the same
+// way: [40, 70, 90] × score.landing (+ base). The ditch keeps no thresholds (its runway fallback may score a 0★ card).
+function ffLandingStars(c) {
+  if (c.stars !== 'landing') return null;
+  const sc = c.score || {}, o = c.objective;
+  const land = c.kind === 'landing' || (c.kind === 'emergency' && o && o.type === 'land' && (o.minStars ?? 1) >= 1);
+  if (!land || sc.xw) return null;
+  const k = sc.landing ?? 10, b = sc.base || 0;
+  return [b + 40 * k, b + 70 * k, b + 90 * k];
 }
 
 const warnings = new Set();
@@ -86,12 +97,14 @@ async function addMap(name, mapId, catalogPath, challengesPath) {
     challenges = ch.CHALLENGES;
     for (const c of challenges) {
       if (missions[c.board]) { warnings.add(`${c.board}: clashes with a mission id or another board`); continue; }
+      const stars = Array.isArray(c.stars) && c.stars.length === 3 ? (c.lower ? c.stars : [0, c.stars[1], c.stars[2]]) : ffLandingStars(c);
       missions[c.board] = {
         aircraft: c.aircraft.filter((a) => AIRCRAFT.includes(a)),
-        scoreMin: ch.minChallengeScore ? ch.minChallengeScore(c) : 0, scoreMax: Math.ceil(ch.maxChallengeScore(c) * 1.1), secMin: 1, secMax: c.limit ? c.limit + 60 : 7200, starsMin: 1,
+        // (the exact maximum: the free-flight formulas have no daily variations to cover)
+        scoreMin: ch.minChallengeScore ? ch.minChallengeScore(c) : 0, scoreMax: Math.ceil(ch.maxChallengeScore(c)), secMin: 1, secMax: c.limit ? c.limit + 60 : 7200, starsMin: 1,
         // (the first star at 0: the tracker gives every completed run at least 1★, whatever its score; the 2★ / 3★
-        // thresholds still bound the claimed stars)
-        ...(Array.isArray(c.stars) && c.stars.length === 3 ? { stars: c.lower ? c.stars : [0, c.stars[1], c.stars[2]] } : {}),
+        // thresholds still bound the claimed stars; a landing / runway emergency: its card's, as starList)
+        ...(stars ? { stars } : {}),
         daily: false,
       };
       // (a versioned board `ff-<id>-v<n>`: the old `ff-<id>` stays readable, archived)
@@ -108,9 +121,11 @@ async function addMap(name, mapId, catalogPath, challengesPath) {
     landing = lc.landingChallenges(mapId);
     for (const c of landing) {
       if (missions[c.board]) { warnings.add(`${c.board}: clashes with a mission id or another board`); continue; }
+      const stars = lc.landingChallengeStars(c);
       missions[c.board] = {
         aircraft: c.aircraft.filter((a) => AIRCRAFT.includes(a)),
-        scoreMin: lc.minLandingChallengeScore(c), scoreMax: Math.ceil(lc.maxLandingChallengeScore(c) * 1.1), secMin: 1, secMax: 7200, starsMin: 1,
+        scoreMin: lc.minLandingChallengeScore(c), scoreMax: Math.ceil(lc.maxLandingChallengeScore(c)), secMin: 1, secMax: 7200, starsMin: 1,
+        ...(stars ? { stars } : {}),
         daily: !!c.daily, ...(c.daily ? { dailyOnly: true } : {}),
       };
     }

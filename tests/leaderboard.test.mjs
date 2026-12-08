@@ -276,7 +276,16 @@ check('shipped rules: every catalog mission present with its aircraft (rerun bui
   check('shipped rules landing missions: [800, 1400, 1800] (1★ / 2★ / 3★ card × 20); ist-gece-ils 1500 with 3★ refused, 2★ accepted, 799 refused',
     ['ist-ltfm-inis', 'ist-saw-inis', 'ist-gece-ils', 'sfo-28r'].every((id) => JSON.stringify(SHIPPED.missions[id].stars) === '[800,1400,1800]')
     && sub('ist-gece-ils', 1500, 3, 'a320neo').error === 'stars' && sub('ist-gece-ils', 1500, 2, 'a320neo').ok
-    && sub('ist-gece-ils', 799, 1, 'a320neo').error === 'stars' && sub('ist-gece-ils', 1850, 3, 'a320neo').ok);
+    && sub('ist-gece-ils', 799, 1, 'a320neo').error === 'stars' && sub('ist-gece-ils', 1860, 3, 'a320neo').ok);
+  check('shipped rules ff boards: the exact maximum (Kız Kulesi v2 1250 accepted, 1251 / 1375 refused), card-based stars (ff-landing 800/3★, ff-land-series 1200/3★ refused; 1800 / 2700 accepted)',
+    sub('ff-ist-kiz-kulesi-v2', 1250, 3).ok && sub('ff-ist-kiz-kulesi-v2', 1251, 3).error === 'score' && sub('ff-ist-kiz-kulesi-v2', 1375, 3).error === 'score'
+    && sub('ff-landing', 800, 3, 'a320neo').error === 'stars' && sub('ff-landing', 1800, 3, 'a320neo').ok && sub('ff-ist-daily-land', 1500, 3, 'a320neo').error === 'day'
+    && sub('ff-land-series', 1200, 3, 'a320neo').error === 'stars' && sub('ff-land-series', 2700, 3, 'a320neo').ok && sub('ff-ist-land-series', 2100, 2, 'a320neo').ok);
+  check('shipped rules emergency floors from the objective: ff-eng / ff-ist-motor 1479 refused, 1480 accepted (base + 40 × 12); flameout / autorotation 1400; ditch 1000 (a 0★ runway card completes it)',
+    ['ff-eng', 'ff-ist-motor'].every((b) => sub(b, 1479, 1, 'a320neo').error === 'score' && sub(b, 1480, 1, 'a320neo').ok)
+    && ['ff-flameout', 'ff-ist-alev'].every((b) => sub(b, 1399, 1, 'f16').error === 'score' && sub(b, 1400, 1, 'f16').ok)
+    && ['ff-autorot', 'ff-ist-otorotasyon'].every((b) => sub(b, 1399, 1).error === 'score' && sub(b, 1400, 1).ok)
+    && ['ff-ditch', 'ff-ist-denize-inis'].every((b) => sub(b, 1000, 1, 'a320neo').ok && sub(b, 999, 1, 'a320neo').error === 'score'));
   check('shipped rules ff-ist-bogazici / ff-ist-yenikapi-ped: any aircraft under the bridge, the pad only for the UH-60, no daily boards',
     checkScore({ mission: 'ff-ist-bogazici', score: 1700, stars: 3, ac: 'b737', sid: SID }, sctx).ok
     && checkScore({ mission: 'ff-ist-bogazici', score: 1700, stars: 3, ac: 'b737', sid: SID, day: '20260924' }, sctx).error === 'day'

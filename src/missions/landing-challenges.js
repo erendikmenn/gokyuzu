@@ -78,9 +78,18 @@ export function endLabel(name) {
   return ident ? `${AIRPORT_SHORT[icao] || icao} ${ident}` : String(name || '');
 }
 
-/** The highest score a landing challenge gives (build_rules adds a margin). */
+/** The highest score a landing challenge gives (build_rules: scoreMax, exact). */
 export function maxLandingChallengeScore(c) {
   return c.kind === 'series' ? (c.need || 3) * 100 * (c.score.landing || 10) : 100 * (c.score.landing || 20);
+}
+/**
+ * Star thresholds of a landing challenge's board: a card's 1★ / 2★ / 3★ need 40 / 70 / 90 points (landing-score.js;
+ * fpm and bounces only lower them), worth score.landing each; a series' stars are its worst card's, so every one of
+ * its `need` landings met the threshold. null without score.landing.
+ */
+export function landingChallengeStars(c) {
+  const k = c.score && c.score.landing, n = c.kind === 'series' ? (c.need || 3) : 1;
+  return k ? [40, 70, 90].map((p) => n * p * k) : null;
 }
 /** The lowest score a completed landing challenge gives: every landing needs 1★, i.e. ≥ 40 card points (no margin). */
 export function minLandingChallengeScore(c) {
