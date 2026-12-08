@@ -565,16 +565,33 @@ single reading, the rule in force then, and stand as they are.
 | `w3-phone`, phone-cpu4 | 32 | none (0-16) |
 
 Session stop (operational, not part of the rule; `ab-stats.mjs` STOP). A session pauses itself, and continues with
-`--resume` under the same plan and rule, in four cases:
-- 3 runs in a row whose background-CPU or R10 wait timed out;
-- more than 3 runs in a row excluded;
-- more than a third of at least 4 complete pairs excluded;
-- more than 15 min of R10 waiting beyond the 6 s minimum per run.
-The pair-based stops are checked only when a pair has just completed, so no valid pair spans a pause. The share
-limit was 30 % until `w3-phone` paused at 2 of 6 excluded pairs (an A/A pair on R7's pair part, an rn pair on R6
-halves). It was then set
-to one third, the verdict rule's own limit, without looking at the direction of any effect; the pause log did show
-four rn values at n = 2, as descriptive output.
+`--resume` under the same plan and rule, in four cases. Only machine-state reasons count. Content reasons (R6, R7,
+R8, fly, "no value") never pause: a pause cannot cure scene variance, which extra blocks and the verdict rule handle.
+Every other reason (R1-R5, R9, R10) is machine-state.
+- 3 runs in a row whose background-CPU or R10 wait timed out.
+- More than 3 runs in a row excluded by a machine-state reason of their own or of their pair, at some pose.
+- More than a third of the pose-pairs (arm × pair × pose) excluded by a machine-state reason, with at least 4
+  complete pairs since the process started.
+- More than 15 min of R10 waiting beyond the 6 s minimum per run.
+
+The pair-based stops are checked only when a pair has just completed, so no valid pair spans a pause. The log also
+prints valid / complete pairs per cell, which is not a stop.
+
+History of the stop rule:
+- The share limit was 30 % until `w3-phone` paused at 2 of 6 excluded pairs (an A/A pair on R7's pair part, an rn
+  pair on R6 halves). It was then set to one third, the verdict rule's own limit, without looking at the direction
+  of any effect. The pause log did show four rn values at n = 2, as descriptive output.
+- The machine-state-only, pose-pair form replaced "excluded at any pose, any reason" after `w5-desk` paused three
+  times. The first two pauses came on a quiet machine (load 1.2-1.5, GPU 0 %, background CPU 0.3-0.5 cores); the
+  third followed two disturbed runs (see Results).
+  - 11:18 UTC: 2 of 5 pairs (R6 halves at sfo-ground, and R10 at 0.027 cores).
+  - 11:33 UTC: 4 runs in a row, that is two pairs, each excluded at one pose (R9 pair at downtown-300, R7 pair at
+    sfo-ground).
+  - 11:45 UTC: 3 of 4 pairs, after a resume had reset the count.
+- That change was judged on exclusion flags only:
+  - Over w5-desk, 4 of 42 pose-pairs were machine-excluded, so the new form would not have paused.
+  - On `w4-desk`'s R4 pattern, the new form still pauses at pair 4.
+  - The verdict rule is unchanged.
 
 **Estimate and verdict** (per comparison, pose and the plan's primary metric; B − A):
 - Estimate: the order-balanced mean of the paired differences (mean of the A-first pairs' mean and the B-first pairs'

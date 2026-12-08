@@ -307,22 +307,32 @@ export function ruleCounts(rows) {
 
 // ------------------------------------------------------------------------------------------ session stop (operational)
 /**
- * When a session stops itself (a paused window, not a data rule): more than `share` of the completed pairs excluded
- * (once at least `minPairs` pairs are complete), or more than `consecutive` runs in a row excluded by their own
- * reasons, or `quietTimeouts` runs in a row whose background-CPU or foreign-browser (R10) wait timed out; ab.mjs also
- * stops after `foreignWaitMin` minutes of R10 waiting in all.
+ * When a session stops itself (a paused window, not a data rule). Only machine-state reasons count: a reason is
+ * `content` when it is R6, R7, R8, a fly reason or "no <primary> value" (scene variance, which a pause cannot cure;
+ * extra blocks and the verdict rule handle it); every other reason (R1-R5, R9, R10) is machine-state. The session
+ * pauses when, with at least `minPairs` complete pairs since the process started, more than `share` of the pose-pairs
+ * (arm x pair x pose) are excluded by a machine-state reason; or more than `consecutive` runs in a row are excluded by
+ * a machine-state reason of their own or of their pair at some pose; or `quietTimeouts` runs in a row timed out on
+ * the background-CPU or foreign-browser (R10) wait. ab.mjs also stops after `foreignWaitMin` minutes of R10 waiting.
+ * (Machine-state only and pose-pairs from w5-desk's three content-driven pauses on: operational, the verdict rule is
+ * unchanged.)
  */
-export const STOP = { share: 1 / 3, minPairs: 4, consecutive: 3, quietTimeouts: 3, foreignWaitMin: 15 };
+export const STOP = { share: 1 / 3, minPairs: 4, consecutive: 3, quietTimeouts: 3, foreignWaitMin: 15, content: /^(A: |B: )?(?:(?:R6|R7|R8|fly)\b|no \w+ value$)/ };
+
+/** A machine-state reason (counts for the session stop), as opposed to a content one. */
+export const machineReason = (r, S = STOP) => !S.content.test(r);
 
 /**
- * Exclusion status of the runs of evaluated, complete pairs: Map idx -> true when a reason of the run itself (run or
- * pose level, "A: " / "B: ") or of its pair excludes it at some pose. `ev` = evaluate() over complete pairs only.
+ * Exclusion status of the runs of evaluated, complete pairs: Map idx -> true when a machine-state reason of the run
+ * itself (run or pose level, "A: " / "B: ") or of its pair excludes it at some pose. `ev` = evaluate() over complete
+ * pairs only.
  */
-export function runStatus(ev) {
+export function runStatus(ev, S = STOP) {
   const st = new Map();
   for (const p of Object.values(ev.poses)) for (const row of p.pairs) {
     for (const idx of [row.a, row.b]) if (!st.has(idx)) st.set(idx, false);
     for (const r of row.reasons) {
+      if (!machineReason(r, S)) continue;
       if (r.startsWith('A: ')) st.set(row.a, true);
       else if (r.startsWith('B: ')) st.set(row.b, true);
       else { st.set(row.a, true); st.set(row.b, true); }
@@ -332,8 +342,25 @@ export function runStatus(ev) {
 }
 
 /**
- * Stop decision. runs = [{ t, excluded, quietTimedOut }] in time order (excluded: null while the run's pair is not
- * complete); pairs = { done, excluded } over all arms (a pair counts as excluded when it is at any pose).
+ * Pose-pair counts of evaluated, complete pairs: { posePairs, machineExcluded, cells: { pose: { complete, valid,
+ * content } } } (content = excluded by content reasons only).
+ */
+export function posePairCount(ev, S = STOP) {
+  const out = { posePairs: 0, machineExcluded: 0, cells: {} };
+  for (const [pose, p] of Object.entries(ev.poses)) {
+    const c = out.cells[pose] = { complete: 0, valid: 0, content: 0 };
+    for (const row of p.pairs) {
+      out.posePairs++; c.complete++;
+      if (!row.excluded) { c.valid++; continue; }
+      if (row.reasons.some((r) => machineReason(r, S))) out.machineExcluded++; else c.content++;
+    }
+  }
+  return out;
+}
+
+/**
+ * Stop decision. runs = [{ t, excluded, quietTimedOut }] in time order (excluded: machine-state, null while the run's
+ * pair is not complete); pairs = { done, posePairs, machineExcluded } over all arms since the process started.
  * pairEnd: the last run completed a pair; the share and run-streak stops apply only then (a stop between the two runs
  * of a pair would leave a healthy first run to be paired after the pause). Returns { stop, why, rule }.
  */
@@ -345,8 +372,8 @@ export function stopCheck(runs, pairs, S = STOP, { pairEnd = true } = {}) {
   const known = runs.filter((r) => r.excluded != null);
   let c = 0;
   for (let i = known.length - 1; i >= 0 && known[i].excluded; i--) c++;
-  if (c > S.consecutive) return { stop: true, rule: 'streak', why: `${c} runs in a row excluded` };
-  if (pairs.done >= S.minPairs && pairs.excluded / pairs.done > S.share) return { stop: true, rule: 'share', why: `${pairs.excluded} of ${pairs.done} pairs excluded (${Math.round(100 * pairs.excluded / pairs.done)} %)` };
+  if (c > S.consecutive) return { stop: true, rule: 'streak', why: `${c} runs in a row excluded by machine-state reasons` };
+  if (pairs.done >= S.minPairs && pairs.posePairs && pairs.machineExcluded / pairs.posePairs > S.share) return { stop: true, rule: 'share', why: `${pairs.machineExcluded} of ${pairs.posePairs} pose-pairs excluded by machine-state reasons (${Math.round(100 * pairs.machineExcluded / pairs.posePairs)} %)` };
   return { stop: false, why: '' };
 }
 

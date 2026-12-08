@@ -5,8 +5,9 @@
 //   node tools/perf/ab.mjs --config <plan.json> [--dry] [--smoke] [--resume]
 //   --resume: continue a paused session (same tag): runs already in <tag>.jsonl are skipped, the schedule is the same.
 //   The session pauses (exit code 3, ab-stats.mjs STOP; counted since this process started): 3 runs in a row whose
-//   background-CPU or foreign-browser (R10) wait timed out, more than 3 runs in a row excluded, more than a third of >= 4
-//   complete pairs excluded, or more than 15 min of R10 waiting in all. The numbers go to the log.
+//   background-CPU or foreign-browser (R10) wait timed out, more than 3 runs in a row excluded by a machine-state
+//   reason, more than a third of the pose-pairs excluded by a machine-state reason (>= 4 complete pairs), or more than
+//   15 min of R10 waiting in all. Content reasons (R6, R7, R8, fly, no value) never pause. The numbers go to the log.
 //
 // plan.json:
 //   { "tag": "phone-rn", "profile": "phone-cpu4", "poses": ["downtown-300", "ggb-low"], "blocks": 4, "seed": 1,
@@ -49,7 +50,7 @@
 // Everything goes to $PERF_OUT/<tag>.jsonl (one line per run) and <tag>.meta.json (plan, schedule, rule, harness sha).
 import { launch, openGame, attach, setPose, settle, sleep, arg, flag, OUT, POSES, gpuBusy } from './lib.mjs';
 import { PROFILES } from './matrix.mjs';
-import { schedule, evaluate, RULE, STOP, runStatus, stopCheck } from './ab-stats.mjs';
+import { schedule, evaluate, RULE, STOP, runStatus, posePairCount, stopCheck } from './ab-stats.mjs';
 import { spawn, execSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -534,20 +535,20 @@ async function main() {
   // counted since this process started
   const sessionState = (pairEnd) => {
     const every = fs.readFileSync(out, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)), all = every.filter((r) => r.t0 >= since);
-    const status = new Map(), pairs = { done: 0, excluded: 0 };
+    const status = new Map(), pairs = { done: 0, posePairs: 0, machineExcluded: 0 }, cells = [];
     for (const a of arms) {
       const ar = every.filter((r) => r.arm === a.name), have = new Set(all.filter((r) => r.arm === a.name).map((r) => r.idx));
       const complete = a.sched.pairs.filter((p) => have.has(p.a) && have.has(p.b));
       if (!complete.length) continue;
       const ev = evaluate(ar, complete, { cpu: PROFILES[plan.profile].cpu, poses: plan.poses, primary: plan.primary, worldPerSide: (a.world || plan.world) === 'per-side', checkDraws: a.drawsCheck ?? plan.drawsCheck });
       for (const [idx, x] of runStatus(ev)) status.set(`${a.name}:${idx}`, x);
-      const exPairs = new Set();
-      for (const p of Object.values(ev.poses)) for (const row of p.pairs) if (row.excluded) exPairs.add(`${row.a}-${row.b}`);
-      pairs.done += complete.length; pairs.excluded += exPairs.size;
+      const pc = posePairCount(ev);
+      pairs.done += complete.length; pairs.posePairs += pc.posePairs; pairs.machineExcluded += pc.machineExcluded;
+      for (const [pose, c] of Object.entries(pc.cells)) cells.push(`${a.name}/${pose} ${c.valid}/${c.complete}${c.content ? ` (content ${c.content})` : ''}`);
     }
     const runs = all.sort((x, y) => (x.t0 < y.t0 ? -1 : 1)).map((r) => ({ t: r.t0, excluded: status.has(`${r.arm}:${r.idx}`) ? status.get(`${r.arm}:${r.idx}`) : null, quietTimedOut: !!((r.cpuQuiet && r.cpuQuiet.quiet === false) || (r.foreignQuiet && r.foreignQuiet.quiet === false)) }));
     const tail = runs.slice(-6).map((r) => (r.excluded == null ? (r.quietTimedOut ? 'q' : '?') : r.excluded ? 'x' : 'o')).join('');
-    return { pairs, tail, check: stopCheck(runs, pairs, STOP, { pairEnd }) };
+    return { pairs, cells, tail, check: stopCheck(runs, pairs, STOP, { pairEnd }) };
   };
   const doBlock = async (a, b, sched) => {
     for (const run of sched.runs.filter((r) => r.block === b)) {
@@ -562,7 +563,7 @@ async function main() {
       let st = { check: { stop: false } };
       try {
         st = sessionState(pairEnd);
-        log(`  session since ${since.slice(11, 19)}: ${st.pairs.excluded}/${st.pairs.done} complete pairs excluded, last runs ${st.tail}`);
+        log(`  session since ${since.slice(11, 19)}: ${st.pairs.machineExcluded}/${st.pairs.posePairs} pose-pairs machine-excluded (${st.pairs.done} complete pairs), last runs ${st.tail}; valid/complete per cell (not a stop): ${st.cells.join(', ')}`);
       } catch (e) { log(`  stop check failed (measurement continues): ${e.message}`); }
       // the R10 wait budget: at a pair's end, or on a run excluded by its own timed-out wait (no pair straddles a pause)
       const foreignOut = !!(rec.foreignQuiet && rec.foreignQuiet.quiet === false);

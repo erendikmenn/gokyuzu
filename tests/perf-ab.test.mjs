@@ -116,22 +116,42 @@ const run = (idx, side, o = {}, po = {}) => ({ idx, side, calBefore: 60, calAfte
   check('session medians: calibration, page loop (all samples), Node loop (before and after)', med.calMedian === 60 && med.loopMedian === 250 && near(med.nodeLoopMedian, 60.25));
 }
 
-// session stop (operational)
+// session stop (operational): machine-state reasons only, pose-pairs
 {
-  const ev = { poses: { p: { pairs: [{ a: 1, b: 2, reasons: [] }, { a: 3, b: 4, reasons: ['A: R9 x'] }, { a: 5, b: 6, reasons: ['R8 pair draws'] }] }, q: { pairs: [{ a: 1, b: 2, reasons: ['B: R6 halves'] }] } } };
+  const row = (a, b, reasons) => ({ a, b, reasons, excluded: reasons.length > 0 });
+  const ev = { poses: {
+    p: { pairs: [row(1, 2, []), row(3, 4, ['A: R9 x']), row(5, 6, ['R8 draws 340 / 355']), row(7, 8, ['R10 x'])] },
+    q: { pairs: [row(1, 2, ['B: R6 halves 4.23 / 4.70']), row(3, 4, ['R7 pair world 11.3 / 10.3 ms/s']), row(5, 6, ['A: fly end 400 m off the median']), row(7, 8, ['B: no cpu value'])] } } };
   const st = S.runStatus(ev);
-  check('runStatus: own reasons mark that run, pair reasons both, any pose counts',
-    st.get(1) === false && st.get(2) === true && st.get(3) === true && st.get(4) === false && st.get(5) === true && st.get(6) === true);
+  check('runStatus: machine-state reasons only; own reasons mark that run, pair reasons both, any pose counts',
+    st.get(1) === false && st.get(2) === false && st.get(3) === true && st.get(4) === false && st.get(5) === false && st.get(6) === false && st.get(7) === true && st.get(8) === true);
+  check('machineReason: R6 / R7 / R8 / fly / no value are content; R1-R5, R9, R10 machine-state',
+    ['R6 halves', 'B: R7 world 7.5 ms/s vs 10.3', 'R8 draws', 'A: fly end 400 m', 'no render value'].every((x) => !S.machineReason(x))
+    && ['R1 failed: x (R8) no cpu value', 'A: R1 pose failed: Timeout; no frame value', 'R1 failed', 'A: R2 throttle', 'R3 pair host loop', 'R4 GPU busy 30 % after close', 'B: R5 load 9', 'R9 pair background CPU', 'A: R10 foreign browser'].every((x) => S.machineReason(x)));
+  const pc = S.posePairCount(ev);
+  check('posePairCount: pose-pairs, machine-excluded, per cell valid / complete / content-only',
+    pc.posePairs === 8 && pc.machineExcluded === 2 && pc.cells.p.valid === 1 && pc.cells.p.content === 1 && pc.cells.q.valid === 0 && pc.cells.q.content === 4, JSON.stringify(pc));
   const r = (excluded, q = false) => ({ excluded, quietTimedOut: q });
-  check('stopCheck: 4 excluded runs in a row stop (3 do not); unknown runs are skipped',
-    S.stopCheck([r(false), r(true), r(true), r(null), r(true), r(true)], { done: 3, excluded: 0 }).stop && !S.stopCheck([r(false), r(true), r(true), r(true)], { done: 3, excluded: 0 }).stop);
+  const P = (done, posePairs, machineExcluded) => ({ done, posePairs, machineExcluded });
+  check('stopCheck: 4 machine-excluded runs in a row stop (3 do not); unknown runs are skipped',
+    S.stopCheck([r(false), r(true), r(true), r(null), r(true), r(true)], P(3, 9, 0)).stop && !S.stopCheck([r(false), r(true), r(true), r(true)], P(3, 9, 0)).stop);
   check('stopCheck: 3 timed-out quiet waits in a row stop',
-    S.stopCheck([r(null, true), r(null, true), r(null, true)], { done: 0, excluded: 0 }).stop && !S.stopCheck([r(null, true), r(null, true), r(null)], { done: 0, excluded: 0 }).stop);
+    S.stopCheck([r(null, true), r(null, true), r(null, true)], P(0, 0, 0)).stop && !S.stopCheck([r(null, true), r(null, true), r(null)], P(0, 0, 0)).stop);
   check('stopCheck: between the runs of a pair only the quiet-wait stop applies',
-    !S.stopCheck([r(true), r(true), r(true), r(true), r(true)], { done: 4, excluded: 4 }, S.STOP, { pairEnd: false }).stop
-    && S.stopCheck([r(null, true), r(null, true), r(null, true)], { done: 0, excluded: 0 }, S.STOP, { pairEnd: false }).rule === 'quiet');
-  check('stopCheck: more than a third of at least 4 complete pairs excluded stops (2 of 6 does not)',
-    S.stopCheck([], { done: 4, excluded: 2 }).stop && !S.stopCheck([], { done: 6, excluded: 2 }).stop && !S.stopCheck([], { done: 10, excluded: 3 }).stop && !S.stopCheck([], { done: 3, excluded: 3 }).stop);
+    !S.stopCheck([r(true), r(true), r(true), r(true), r(true)], P(4, 12, 12), S.STOP, { pairEnd: false }).stop
+    && S.stopCheck([r(null, true), r(null, true), r(null, true)], P(0, 0, 0), S.STOP, { pairEnd: false }).rule === 'quiet');
+  check('stopCheck: more than a third of the pose-pairs machine-excluded, with >= 4 complete pairs, stops',
+    S.stopCheck([], P(4, 12, 5)).stop && !S.stopCheck([], P(4, 12, 4)).stop && !S.stopCheck([], P(3, 9, 9)).stop);
+  // a w4-desk-like R4-after pattern (run level: all poses, every run) stops at pair 4; one single-pose R9 in 4 three-pose pairs does not
+  const runEv = (n, reasonsOf) => ({ poses: Object.fromEntries(['x', 'y', 'z'].map((pose) => [pose, { pairs: Array.from({ length: n }, (_, i) => row(2 * i, 2 * i + 1, reasonsOf(i, pose))) }])) });
+  const w4 = runEv(4, (i) => (i % 2 ? ['A: R4 GPU busy 45 % after close'] : ['B: R4 GPU busy 40 % after close']));
+  const w4c = S.posePairCount(w4), w4s = S.runStatus(w4);
+  const one = runEv(4, (i, pose) => (i === 1 && pose === 'y' ? ['R9 pair background CPU 0.46 / 1.07 cores'] : []));
+  const onec = S.posePairCount(one);
+  check('stopCheck (share): an R4-after pattern on every run stops at pair 4; a single-pose R9 in 4 pairs does not; content-only exclusions never stop',
+    S.stopCheck([...w4s.keys()].sort((x, y) => x - y).map((k) => r(w4s.get(k))), P(4, w4c.posePairs, w4c.machineExcluded)).stop
+    && !S.stopCheck([r(false), r(false), r(true), r(true), r(false), r(false)], P(4, onec.posePairs, onec.machineExcluded)).stop
+    && !S.stopCheck([], P(4, 12, S.posePairCount(runEv(4, () => ['R6 halves 1 / 2'])).machineExcluded)).stop);
 }
 
 // estimate + verdict
