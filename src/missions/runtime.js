@@ -15,7 +15,7 @@
 // players' choices on the cards: retry, next (to), menu (ph = brief | result).
 import { loadMissionCatalog, AIRCRAFT_SHORT } from './catalog.js';
 import { createObjective } from './objectives.js';
-import { DEG, KT, FPM, clamp, dirOf, resolveStart, setMissionRoute, startFlight, propsArmed } from './util.js';
+import { DEG, KT, FPM, clamp, dirOf, resolveStart, setMissionRoute, startFlight, propsArmed, resetMarkers } from './util.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { LANDING_BANDS } from './landing-score.js';
 import { createMarkers } from '../world-sf/markers.js';
@@ -126,10 +126,9 @@ export function createMissionRuntime(plan, ctx) {
   // ---- markers of the current objective ----
   let orbitA0;
   function showMarkers() {
-    markers.clear();
     const o = objectives[cur];
     // (the SAR boat's strobe: from afar only during the hover over it, i.e. past the search ring; else within 2.5 km)
-    if (markers.armProps) markers.armProps(propsArmed(mission, cur));
+    resetMarkers(markers, propsArmed(mission, cur));
     if (!o) return;
     const d = o.def;
     if (d.type === 'gates' || d.type === 'orbit') {   // (orbit: checkpoint rings on its circle + a beacon at the centre)
@@ -222,7 +221,7 @@ export function createMissionRuntime(plan, ctx) {
   function showResult() {
     phase = 'result';
     setHold(true);
-    markers.clear();
+    resetMarkers(markers, false);   // (the strobe too: a search failed at the hover must not keep flashing from afar)
     prepareShare();
     const next = nextMission();
     const act = (st, extra) => trackEvent('mission', { id: mission.id, st, d: mission.day ? 1 : undefined, ...extra });

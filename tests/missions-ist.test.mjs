@@ -22,7 +22,7 @@ import { missionMaxScore } from '../src/missions/score-max.js';
 import { checkScore } from '../infra/leaderboard/lambda/validate.mjs';
 const SCTX = { rules: JSON.parse(readFileSync(new URL('../infra/leaderboard/lambda/rules.json', import.meta.url), 'utf8')), stage: 'production', now: Date.UTC(2026, 11, 8, 12) };
 import { WEEKLY_POOL } from '../src/retention/weekly.js';
-import { dirOf, bearing, clamp, wrap180, KT, FT, FPM, DEG, setMissionRoute, startFlight, propsArmed } from '../src/missions/util.js';
+import { dirOf, bearing, clamp, wrap180, KT, FT, FPM, DEG, setMissionRoute, startFlight, propsArmed, resetMarkers } from '../src/missions/util.js';
 
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/ist/runways.json', import.meta.url), 'utf8'));
 const FALLBACK_BEFORE = JSON.stringify(RW_ENDS);
@@ -1055,12 +1055,19 @@ const cbrief = (res) => `${res.m.params.rw || ''} ${res.card ? `${res.card.point
     mk.armProps(false); const farOff = flashes(far), nearOff = flashes(near);
     mk.armProps(true); const farOn = flashes(far);
     mk.armProps(false); const farAgain = flashes(far);
+    // the result screen (runtime showResult → resetMarkers(markers, false)): a search failed during the armed hover
+    mk.armProps(true); resetMarkers(mk, false); const farResult = flashes(far), keptResult = pg.children.length === 1;
     const sar = buildMission('ist-arama-kurtarma', null);
     const phases = sar.objectives.map((_, i) => propsArmed(sar, i)).join(',');
     mk.dispose();
     check('SAR boat prop: on the hoist point in every variant, drawn by markers.setProps, kept across clear()', ok && kept, `variants ${ok}, kept ${kept}`);
-    check('SAR strobe: unarmed 7 km away never flashes, 2 km away it does; armed it flashes from 7 km; armed only at the hover objective (ring, hover, pad)',
-      farOff === 0 && nearOff > 0 && farOn > 0 && farAgain === 0 && phases === 'false,true,false', `far ${farOff} near ${nearOff} armed ${farOn} disarmed ${farAgain} phases ${phases}`);
+    check('SAR strobe: unarmed 7 km away never flashes, 2 km away it does; armed it flashes from 7 km; armed only at the hover objective (ring, hover, pad); the result screen disarms it (7 km: 0 flashes, the boat kept)',
+      farOff === 0 && nearOff > 0 && farOn > 0 && farAgain === 0 && phases === 'false,true,false' && farResult === 0 && keptResult, `far ${farOff} near ${nearOff} armed ${farOn} disarmed ${farAgain} result ${farResult} phases ${phases}`);
+    { // runtime.js uses it in both places (showMarkers, showResult): no bare markers.clear() left
+      const src = readFileSync(new URL('../src/missions/runtime.js', import.meta.url), 'utf8');
+      check('runtime: objective markers and the result screen go through resetMarkers (the result screen disarms the strobe)',
+        !/markers\.clear\(\)/.test(src) && /resetMarkers\(markers, false\)/.test(src.slice(src.indexOf('function showResult()'), src.indexOf('ui.showResult(result'))), '');
+    }
   }
   check('SAR boats: all three on the water', waterOk, SAR_BOATS.map((B) => `${B.x},${B.z} ${world.isWater(B.x, B.z)}`).join(' '));
   const sarDef = MISSIONS.find((x) => x.id === 'ist-arama-kurtarma');
