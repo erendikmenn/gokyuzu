@@ -16,6 +16,8 @@ use gokyuzu_fdm::json::{self, Json};
 use gokyuzu_fdm::world::Span;
 use gokyuzu_fdm::world::{World, WorldCaps};
 
+pub mod route;
+
 // ---------------------------------------------------------------------------------------------------------------------
 // memory helpers for JS (spec / runway JSON and strings are copied in once, outside the step loop)
 
@@ -155,7 +157,10 @@ pub mod fw_slot {
     /// lateral, vert, glide, cueRoll, cuePitch; then the auto thrust: on, tgt
     pub const ASSIST: usize = 63;
     pub const PENDING_THROTTLE: usize = 78; // NaN = null (input.js lever sync request)
-    pub const LEN: usize = 79;
+    /// route guidance + route header (route::nav_slot, 33 slots), then the autopilot's approach runway end id (-1 = null)
+    pub const NAV: usize = 79;
+    pub const AP_APPROACH_RUNWAY: usize = NAV + crate::route::nav_slot::LEN;
+    pub const LEN: usize = AP_APPROACH_RUNWAY + 1;
 }
 
 pub struct FwHandle {
@@ -165,6 +170,11 @@ pub struct FwHandle {
     /// events of the last call: [type, code, a0..a5] × count
     pub events: [f64; EVENT_CAP * 8],
     pub n_events: usize,
+    /// the detached route (model.setRoute(null) keeps it here; the map still edits it)
+    pub route_held: Option<Box<gokyuzu_fdm::nav::Route>>,
+    pub route_mirror: [f64; route::mirror::LEN],
+    /// runway ends for setApproach (gk_*_route_runways), empty = the bound world's
+    pub route_ends: Vec<RunwayEnd>,
 }
 
 impl FwHandle {
@@ -207,6 +217,8 @@ impl FwHandle {
             a[13] = x.at.on as u8 as f64; a[14] = x.at.tgt;
         }
         s[PENDING_THROTTLE] = f.pending_throttle.unwrap_or(f64::NAN);
+        route::publish_nav(&mut s[NAV..NAV + route::nav_slot::LEN], f.nav(), route::current(&self.route_held, &f.route));
+        s[AP_APPROACH_RUNWAY] = ap.approach_runway.map_or(-1.0, |i| i as f64);
         // events
         let ev = f.events.as_slice();
         self.n_events = ev.len();
@@ -235,6 +247,9 @@ pub unsafe extern "C" fn gk_fw_new(p: *const u8, n: usize, seed: u32) -> *mut Fw
         state: [0.0; fw_slot::LEN],
         events: [0.0; EVENT_CAP * 8],
         n_events: 0,
+        route_held: None,
+        route_mirror: [f64::NAN; route::mirror::LEN],
+        route_ends: Vec::new(),
     });
     let raw = Box::into_raw(h);
     fw(raw).publish();
@@ -477,7 +492,10 @@ pub mod he_slot {
     /// assist layer, NaN when never created: on, phase, cue, prot, then the approach (NaN when none): stage, dist,
     /// vert, lateral, glide, water
     pub const ASSIST: usize = 61;
-    pub const LEN: usize = ASSIST + 10;
+    /// route guidance + route header (route::nav_slot, 33 slots), then afcs.navHover
+    pub const NAV: usize = ASSIST + 10;
+    pub const NAV_HOVER: usize = NAV + crate::route::nav_slot::LEN;
+    pub const LEN: usize = NAV_HOVER + 1;
 }
 
 pub struct HeHandle {
@@ -487,6 +505,10 @@ pub struct HeHandle {
     pub events: [f64; EVENT_CAP * 8],
     pub n_events: usize,
     pub lever_out: f64,
+    pub route_held: Option<Box<gokyuzu_fdm::nav::Route>>,
+    pub route_mirror: [f64; route::mirror::LEN],
+    /// runway ends for setApproach (gk_*_route_runways), empty = the bound world's
+    pub route_ends: Vec<RunwayEnd>,
 }
 
 impl HeHandle {
@@ -515,6 +537,8 @@ impl HeHandle {
         s[VIBRATION] = f.vibration; s[THRUST] = f.thrust; s[POWER] = f.power; s[DOORS] = f.doors;
         s[PENDING_THROTTLE] = f.pending_throttle.unwrap_or(f64::NAN);
         s[LEVER_OUT] = self.lever_out;
+        route::publish_nav(&mut s[NAV..NAV + route::nav_slot::LEN], f.nav(), route::current(&self.route_held, &f.route));
+        s[NAV_HOVER] = f.afcs.nav_hover as u8 as f64;
         for (i, e) in f.engines.iter().enumerate() {
             let o = ENG + 5 * i;
             s[o] = e.n1; s[o + 1] = e.power; s[o + 2] = e.torque; s[o + 3] = e.fuel_flow; s[o + 4] = e.running as u8 as f64;
@@ -553,6 +577,9 @@ pub unsafe extern "C" fn gk_he_new(p: *const u8, n: usize, seed: u32) -> *mut He
         events: [0.0; EVENT_CAP * 8],
         n_events: 0,
         lever_out: f64::NAN,
+        route_held: None,
+        route_mirror: [f64::NAN; route::mirror::LEN],
+        route_ends: Vec::new(),
     }));
     he(raw).publish();
     raw
@@ -812,3 +839,9 @@ pub unsafe extern "C" fn gk_he_assist_cancel_approach(h: *mut HeHandle, silent: 
 /// Valid handle.
 #[no_mangle]
 pub unsafe extern "C" fn gk_fw_clear_pending_throttle(h: *mut FwHandle) { let hd = fw(h); hd.model.events.clear(); hd.model.pending_throttle = None; hd.publish(); }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// route / LNAV (src/nav: route.js edits, model.setRoute / engageNav), see route.rs
+
+route_exports!(gk_fw_route_new, gk_fw_set_route, gk_fw_route_call, gk_fw_route_mirror_ptr, gk_fw_route_mirror, gk_fw_engage_nav, gk_fw_route_runways, FwHandle, fw);
+route_exports!(gk_he_route_new, gk_he_set_route, gk_he_route_call, gk_he_route_mirror_ptr, gk_he_route_mirror, gk_he_engage_nav, gk_he_route_runways, HeHandle, he);

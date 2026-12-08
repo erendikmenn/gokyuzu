@@ -3,8 +3,11 @@
 //   node rust/gokyuzu-parity/js/wasm-replay.mjs <gokyuzu_wasm.wasm> <recording.json ...> [--reps N]
 // The WASM must be built with --features host-math (it then uses this Node's Math.*: bit-exact expected).
 import { readFileSync } from 'node:fs';
-import { loadFdmWasm, FW_STATE as S, FW_FLAG, HE_STATE as HS, HE_FLAG, EVENT_TYPES } from '../../gokyuzu-wasm/js/fdm-wasm.mjs';
+import { loadFdmWasm, FW_STATE as S, FW_FLAG, HE_STATE as HS, HE_FLAG, NAV_SLOT as NV, EVENT_TYPES } from '../../gokyuzu-wasm/js/fdm-wasm.mjs';
 import { heliWorld } from './assist-scenarios.mjs';
+import { TEST_RUNWAYS } from './route-scenarios.mjs';
+import { createRoute } from '../../../src/nav/route.js';
+import { runwayEnds } from '../../../src/flight/fixedwing-autopilot.js';
 import { createFixedWingModel } from '../../../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../../../src/flight/helicopter.js';
 
@@ -56,6 +59,40 @@ const MAP_HE = {
   'eng0.n1': (s) => s[HS.ENG], 'eng1.n1': (s) => s[HS.ENG + 5], 'eng0.fuelFlow': (s) => s[HS.ENG + 3], 'eng1.torque': (s) => s[HS.ENG + 7],
 };
 
+/** The JS side of the timing run: one Route per routeNew, the recorded ids mapped to this process's ids (route.js's
+ *  module-level counter differs from the recorder's). Timing only: the parity run above is the WASM's. */
+function jsRoute(f, ends, world) {
+  let route = null; const ids = new Map();
+  const id = (x) => ids.get(x) ?? x;
+  return {
+    routeNew: (o) => {
+      route = createRoute();
+      route.env = { groundAt: (x, z) => { const h = world.getGroundHeight(x, z); return Number.isFinite(h) ? h : 0; },
+        obstacleAt: world.getObstacleHeight ? (x, z) => world.getObstacleHeight(x, z) : null, bounds: o.bounds };
+    },
+    setRoute: (on) => f.setRoute(on ? route : null),
+    route: (o) => {
+      const a = o.args.map((v) => (v === '-0' ? -0 : v));
+      switch (o.fn) {
+        case 'add': ids.set(o.r, route.add(a[0], a[1], { ...(a[2] != null && { index: a[2] }), alt: a[3] }).id); break;
+        case 'move': route.move(id(a[0]), a[1], a[2]); break;
+        case 'remove': route.remove(id(a[0])); break;
+        case 'setAlt': route.setAlt(id(a[0]), a[1]); break;
+        case 'setDefaultAlt': route.setDefaultAlt(a[0]); break;
+        case 'setSpeed': route.setSpeed(id(a[0]), { ias: a[1], mach: a[2] }); break;
+        case 'setDefaultSpeed': route.setDefaultSpeed({ ias: a[0], mach: a[1] }); break;
+        case 'directTo': route.directTo(id(a[0])); break;
+        case 'directToPoint': ids.set(o.r, route.directToPoint(a[0], a[1], a[2]).id); break;
+        case 'setApproach': route.setApproach(ends[a[0]], a[1]); break;
+        case 'clearApproach': route.clearApproach(); break;
+        case 'clear': route.clear(); break;
+        case 'setPosition': route.setPosition(a[0], a[1], a[2]); break;
+        default: throw new Error(`route.${o.fn}`);
+      }
+    },
+  };
+}
+
 const fdm = await loadFdmWasm(readFileSync(wasmPath));
 const same = (a, b) => Object.is(a, b) || (Number.isNaN(a) && Number.isNaN(b));
 let bad = 0;
@@ -67,13 +104,28 @@ for (const file of args) {
   // assist readouts (recorded by assist-scenarios.mjs as enum numbers)
   const A = heli ? HS.ASSIST : S.ASSIST;
   const ASSIST_MAP = { 'as.on': (s) => s[A], 'as.phase': (s) => s[A + 1], 'as.cue': (s) => s[A + 2], 'as.prot': (s) => s[A + 3] };
-  const cols = rec.fields.map((n, k) => [n, k, (heli ? MAP_HE : MAP)[n] ?? ASSIST_MAP[n]]).filter((c) => c[2]);
+  // route guidance + route header (route-scenarios.mjs fields; the rest of rt.* / ap.* internals are native-only)
+  const N0 = heli ? HS.NAV : S.NAV;
+  const NAV_MAP = { 'rt.version': (s) => s[N0 + NV.RT + 1], 'rt.seq': (s) => s[N0 + NV.RT + 2], 'rt.active': (s) => s[N0 + NV.RT + 3], 'rt.finished': (s) => s[N0 + NV.RT + 4],
+    'nav.present': (s) => s[N0 + NV.PRESENT] };
+  for (const [k, v] of Object.entries({ valid: 'VALID', index: 'INDEX', count: 'COUNT', kind: 'KIND', dist: 'DIST', brg: 'BRG', course: 'COURSE', xtk: 'XTK',
+    along: 'ALONG', legLength: 'LEG_LENGTH', trackCmd: 'TRACK_CMD', alt: 'ALT', speed: 'SPEED', phase: 'PHASE', appArm: 'APP_ARM', rw: 'RW', hover: 'HOVER',
+    hx: 'HX', hz: 'HZ', hAlt: 'H_ALT', remaining: 'REMAINING', seq: 'SEQ', finished: 'FINISHED', turnRadius: 'TURN_RADIUS', legSpeed: 'LEG_SPEED',
+    spdMach: 'SPD_MACH', spdAuto: 'SPD_AUTO' })) NAV_MAP[`nav.${k}`] = (s) => s[N0 + NV[v]];
+  if (heli) Object.assign(NAV_MAP, { 'afcs.navHover': (s) => s[HS.NAV_HOVER], 'a.lnav': (s) => hflag(s, HE_FLAG.LNAV), 'a.on': (s) => hflag(s, HE_FLAG.AP_ON) });
+  else Object.assign(NAV_MAP, { 'ap.lnav': (s) => flag(s, FW_FLAG.LNAV), 'ap.athr': (s) => flag(s, FW_FLAG.ATHR), 'ap.approachRunway': (s) => s[S.AP_APPROACH_RUNWAY] });
+  const cols = rec.fields.map((n, k) => [n, k, (heli ? MAP_HE : MAP)[n] ?? ASSIST_MAP[n] ?? NAV_MAP[n]]).filter((c) => c[2]);
+  const routeRunways = heli ? TEST_RUNWAYS : null;   // (route-scenarios.mjs: the helicopter's approaches use the test runway)
+  // (recorded args: numbers as num() wrote them, '-0' for −0; strings otherwise = the approach category)
+  const routeArgs = (o) => o.args.map((a) => (a === '-0' ? -0 : a)).concat([null, null, null, null]).slice(0, 4);
+  const jsRet = (r) => (r === null || r === undefined ? null : r);
   const create = () => (heli ? fdm.createHelicopter(rec.spec) : fdm.createFixedWing(rec.spec));
   const doReset = (m, o) => (heli ? m.reset(o.start) : m.reset(o.start, o.opts));
   const ops = rec.ops.map((o) => (o.op === 'step' ? { ...o, dt: num(o.dt), inp: { pitch: num(o.i[0]), roll: num(o.i[1]), yaw: num(o.i[2]), throttle: num(o.i[3]), brake: num(o.i[4]) } } : o));
   // ---- parity
   const fw = create();
   fw.setWorld(world);
+  if (rec.route) fw.setRouteRunways(routeRunways);
   let mism = null, evMism = null, maxPos = 0;
   ops.forEach((o, oi) => {
     if (o.op === 'reset') doReset(fw, o);
@@ -84,6 +136,12 @@ for (const file of args) {
     else if (o.op === 'requestApproach') { const r = fw.requestApproach(); if (!mism && r !== !!o.r) mism = `op ${oi} requestApproach: js ${o.r} wasm ${r}`; }
     else if (o.op === 'cancelApproach') fw.cancelApproach();
     else if (o.op === 'sync') fw.clearPendingThrottle();
+    else if (o.op === 'routeNew') fw.newRoute(o.firstId, o.bounds);
+    else if (o.op === 'setRoute') fw.setRoute(o.on);
+    else if (o.op === 'route') {
+      const r = fw.routeCall(o.fn, ...routeArgs(o));
+      if (!mism && jsRet(o.r) !== r) mism = `op ${oi} route.${o.fn}: js ${o.r} wasm ${r}`;
+    }
     else {
       const inp = { ...o.inp };
       fw.step(o.dt, inp);
@@ -91,6 +149,10 @@ for (const file of args) {
     }
     const st = fw.state;
     for (const [n, k, g] of cols) {
+      // helicopter ap.altitude / ap.speed: recorded from afcs.ap, while HE_STATE publishes the model's public
+      // `autopilot` (helicopter.js _syncAutopilot: refreshed by the step and by commands, not by assist.js's
+      // requestApproach / cancelApproach, which write afcs.ap directly)
+      if (heli && (o.op === 'requestApproach' || o.op === 'cancelApproach') && (n === 'ap.altitude' || n === 'ap.speed')) continue;
       const js = num(o.s[k]), rs = g(st);
       if (!same(js, rs)) {
         if (!mism) mism = `op ${oi} ${n}: js ${js} wasm ${rs}`;
@@ -117,6 +179,9 @@ for (const file of args) {
         else if (o.op === 'requestApproach') m.requestApproach();
         else if (o.op === 'cancelApproach') m.cancelApproach();
         else if (o.op === 'sync') m.sync();
+        else if (o.op === 'routeNew') m.routeNew(o);
+        else if (o.op === 'setRoute') m.setRoute(o.on);
+        else if (o.op === 'route') m.route(o);
         else { const inp = { ...o.inp }; const t0 = process.hrtime.bigint(); m.step(o.dt, inp); t += Number(process.hrtime.bigint() - t0); frames++; }
       }
       m.dispose?.();
@@ -128,14 +193,16 @@ for (const file of args) {
     const m = create(); m.setWorld(world);
     return { reset: (o) => doReset(m, o), command: (a) => m.command(a), inject: (k, o) => m.inject(k, o), clear: (k) => m.clear(k), step: (dt, i) => m.step(dt, i),
       setAssist: (on) => m.setAssist(on), requestApproach: () => m.requestApproach(), cancelApproach: () => m.cancelApproach(), sync: () => m.clearPendingThrottle(),
-      dispose: () => m.dispose() };
+      routeNew: (o) => { if (rec.route) m.setRouteRunways(routeRunways); m.newRoute(o.firstId, o.bounds); }, setRoute: (on) => m.setRoute(on),
+      route: (o) => m.routeCall(o.fn, ...routeArgs(o)), dispose: () => m.dispose() };
   });
   const tj = time(() => {
     const f = heli ? createHelicopterModel(rec.spec) : createFixedWingModel(rec.spec);
     return { reset: (o) => (heli ? f.reset(o.start, world) : f.reset(o.start, world, o.opts)), command: (a) => f.command(a),
       inject: (k, o) => f.failures.inject(k, o), clear: (k) => f.failures.clear(k), step: (dt, i) => f.step(dt, i, world),
       setAssist: (on) => f.setAssist(on), requestApproach: () => f.assist.requestApproach(world), cancelApproach: () => f.assist.cancelApproach(),
-      sync: () => { f.pendingThrottle = null; } };
+      sync: () => { f.pendingThrottle = null; },
+      ...jsRoute(f, heli ? runwayEnds(TEST_RUNWAYS) : runwayEnds(world.runways), world) };
   });
   const ok = !mism && !evMism;
   if (!ok) bad++;

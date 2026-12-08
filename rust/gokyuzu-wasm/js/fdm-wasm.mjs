@@ -24,7 +24,9 @@ export const FW_STATE = Object.freeze({
   TVC_PITCH: 53, ENG_COUNT: 54, ENG: 55,
   // assist (NaN = layer never created): +0 on, +1 phase, +2 cue, +3 prot, approach (NaN = none): +4 runway end id, +5 via,
   // +6 stage, +7 dist, +8 lateral, +9 vert, +10 glide, +11 cueRoll, +12 cuePitch; auto thrust: +13 on, +14 tgt
-  ASSIST: 63, PENDING_THROTTLE: 78, LEN: 79,
+  ASSIST: 63, PENDING_THROTTLE: 78,
+  // route guidance (NAV_SLOT offsets from NAV) + the autopilot's approach runway end id (-1 = null)
+  NAV: 79, AP_APPROACH_RUNWAY: 112, LEN: 113,
 });
 /** FW_STATE.FLAGS bits. */
 export const FW_FLAG = Object.freeze({ ON_GROUND: 1, STALLED: 2, CRASHED: 4, GEAR_HANDLE_DOWN: 8, PARKING_BRAKE: 16, AP_ON: 32, ATHR: 64, LNAV: 128 });
@@ -36,8 +38,29 @@ export const HE_STATE = Object.freeze({
   AP_ALTITUDE: 37, AP_HEADING: 38, AP_SPEED: 39, AP_MODE: 40, ROTOR_RPM: 41, COLLECTIVE: 42, TORQUE: 43,
   STABILATOR: 44, VIBRATION: 45, THRUST: 46, POWER: 47, DOORS: 48, PENDING_THROTTLE: 49, LEVER_OUT: 50, ENG: 51,
   // assist (NaN = never created): +0 on, +1 phase, +2 cue, +3 prot, approach: +4 stage, +5 dist, +6 vert, +7 lateral, +8 glide, +9 water
-  ASSIST: 61, LEN: 71,
+  ASSIST: 61,
+  // route guidance (NAV_SLOT offsets from NAV), then afcs.navHover
+  NAV: 71, NAV_HOVER: 104, LEN: 105,
 });
+/** Offsets in the NAV region (route.rs `nav_slot`): lnav.js `out` (NaN while model.nav is null), then the route header. */
+export const NAV_SLOT = Object.freeze({
+  PRESENT: 0, VALID: 1, INDEX: 2, COUNT: 3, KIND: 4, DIST: 5, BRG: 6, COURSE: 7, XTK: 8, ALONG: 9, LEG_LENGTH: 10,
+  TRACK_CMD: 11, ALT: 12, SPEED: 13, PHASE: 14, APP_ARM: 15, RW: 16, HOVER: 17, HX: 18, HZ: 19, H_ALT: 20, REMAINING: 21,
+  SEQ: 22, FINISHED: 23, TURN_RADIUS: 24, LEG_SPEED: 25, SPD_MACH: 26, SPD_AUTO: 27,
+  // the route (held, else attached): +0 present, +1 version, +2 seq, +3 active, +4 finished
+  RT: 28, LEN: 33,
+});
+/** nav::WpKind / NavPhase / NavCat codes → route.js / lnav.js strings. */
+export const WP_KINDS = ['wpt', 'base', 'if', 'faf', 'thr', 'hov'];
+export const NAV_PHASES = ['', 'enroute', 'approach', 'final', 'hover', 'done'];
+export const NAV_CATEGORIES = ['airliner', 'fighter', 'helicopter'];
+/** Route methods (route.rs `call`): name → code. */
+export const ROUTE_CALLS = { add: 0, move: 1, remove: 2, setAlt: 3, setDefaultAlt: 4, setSpeed: 5, setDefaultSpeed: 6, directTo: 7,
+  directToPoint: 8, setApproach: 9, clearApproach: 10, clear: 11, setPosition: 12, restart: 13 };
+/** f64 argument: a number, else NaN (null / undefined = absent). */
+const fnum = (v) => (typeof v === 'number' ? v : NaN);
+/** Route mirror block (route.rs `mirror`): header length, values per waypoint. */
+export const ROUTE_MIRROR = Object.freeze({ HDR: 14, WP: 10, CAP: 128 });
 /** HE_STATE.FLAGS bits. */
 export const HE_FLAG = Object.freeze({ ON_GROUND: 1, STALLED: 2, CRASHED: 4, AP_ON: 8, AP_RADAR: 16, LNAV: 32, AFCS: 64, STABILATOR_AUTO: 128 });
 /** Event type codes (gokyuzu-fdm events.rs `Ev`), index = code. */
@@ -248,6 +271,45 @@ export async function loadFdmWasm(source) {
     get eventsDropped() { this._check(); return this._f.events_dropped(this.h); }
     /** `pendingThrottle = null` (input.js adopted the lever sync request; PENDING_THROTTLE slot). */
     clearPendingThrottle() { this._check(); this._f.clear_pending_throttle(this.h); }
+    /** createRoute() for this model (route.env from the bound world; bounds { minX, maxX, minZ, maxZ } or null);
+     *  firstId: the id the next waypoint gets (route.js `nextId`). Replaces a detached route. */
+    newRoute(firstId, bounds = null) {
+      this._enter();
+      try { this._f.route_new(this.h, firstId >>> 0, bounds ? 1 : 0, fnum(bounds && bounds.minX), fnum(bounds && bounds.maxX), fnum(bounds && bounds.minZ), fnum(bounds && bounds.maxZ)); }
+      finally { this._leave(); }
+    }
+    /** The runway data setApproach indexes (runways.json; null = the bound world's runways): the map's runways, which
+     *  a helicopter's world does not carry. */
+    setRouteRunways(runways) { this._check(); withBytes(runways ? JSON.stringify(runways) : '', (p, n) => this._f.route_runways(this.h, p, n)); }
+    /** model.setRoute(route) (true) / setRoute(null) (false: the route stays, detached, for the map's edits). */
+    setRoute(on) { this._enter(); try { this._f.set_route(this.h, on ? 1 : 0); } finally { this._leave(); } }
+    /** A Route method by name (ROUTE_CALLS); null / undefined arguments → NaN. Returns the JS value: a waypoint id,
+     *  true / false, or null. setApproach(runwayEndIndex, category) takes the index into setRouteRunways' ends, else the
+     *  bound world's (the NAV block's RW and the mirror's approach id use the same table). `add(x, z, index, alt)`: a
+     *  null index appends (route.js inserts at 0 for an explicit null), so pass undefined / null for "append" only. */
+    routeCall(name, a0, a1, a2, a3) {
+      const code = ROUTE_CALLS[name];
+      if (code === undefined) throw new Error(`gokyuzu-wasm: unknown route method ${name}`);
+      const arg = (x) => (typeof x === 'string' ? NAV_CATEGORIES.indexOf(x) : fnum(x));
+      this._enter();
+      let v;
+      try { v = this._f.route_call(this.h, code, arg(a0), arg(a1), arg(a2), arg(a3)); } finally { this._leave(); }
+      if (Number.isNaN(v)) return null;
+      if (name === 'add' || name === 'directToPoint') return v;
+      return name === 'setApproach' ? true : v === 1;
+    }
+    /** The route's waypoints (mirror block, refreshed now): { count, header: Float64Array, wp(i): Float64Array } or null.
+     *  The views are valid until the next model call (a route edit can grow memory; the next routeMirror() overwrites
+     *  them): copy what you keep. header[0] > count when the route is longer than ROUTE_MIRROR.CAP. */
+    routeMirror() {
+      this._check();
+      const n = this._f.route_mirror(this.h);
+      if (n < 0) return null;
+      const p = this._f.route_mirror_ptr(this.h) >> 3, M = ROUTE_MIRROR, m = mem();
+      return { count: n, header: m.subarray(p, p + M.HDR), wp: (i) => m.subarray(p + M.HDR + i * M.WP, p + M.HDR + (i + 1) * M.WP) };
+    }
+    /** engageNav() ("Rotayı uç"). */
+    engageNav() { this._enter(); try { return this._f.engage_nav(this.h) === 1; } finally { this._leave(); } }
     /** model.setAssist(on): the layer is created on first use; true once the layer exists, also after setAssist(false) (JS returns the layer or null). */
     setAssist(on) { this._enter(); try { return this._f.set_assist(this.h, on ? 1 : 0) === 1; } finally { this._leave(); } }
     /** assist.requestApproach() / cancelApproach(silent). */
