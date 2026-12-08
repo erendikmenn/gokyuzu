@@ -104,16 +104,19 @@ export function installRefreshPolicy(renderer) {   // (exported for tests/render
     return;
   }
   policyInstalled = true;
-  const orig = nodes.needsRefresh.bind(nodes);
+  const needsRefresh = nodes.needsRefresh;
   nodes.needsRefresh = (ro) => {
     policyWhy = '';
-    let r = orig(ro);
+    // (both fields added to every render object at once, in one order: three's own code reads render objects on every
+    // draw, and render objects of two hidden classes would make those reads polymorphic)
+    if (ro.__refreshEpoch === undefined) { ro.__refreshEpoch = -1; ro.__watchVersion = -1; }
+    let r = needsRefresh.call(nodes, ro);
     const o = ro.getMonitor();
-    if (o.watchSkip) {   // ('observe' ports)
+    if (o.watchSkip !== undefined) {   // ('observe' ports)
       const m = ro.material;
       const v = watchVersion(m, nodes.nodeFrame.renderId, o.watchSkip);
       if (ro.__watchVersion !== v) {
-        if (ro.__watchVersion === undefined && o.watchShared) o.watchShared(m);
+        if (ro.__watchVersion === -1 && o.watchShared) o.watchShared(m);
         ro.__watchVersion = v;
         if (r !== FULL) { r = FULL; policyWhy = 'watch'; }
       }
