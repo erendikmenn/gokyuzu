@@ -240,7 +240,7 @@ def minaret_specs(s, r_tall=2.3, r_short=2.1):
     return out
 
 
-def spec_camlica():
+def spec_camlica(tymp=False):
     s, o, h = site('camlica_camii')
     M = minaret_specs(s, 2.6, 2.4)
     tall = [m for m in M if m[2] > 100]
@@ -257,6 +257,10 @@ def spec_camlica():
         'corner_domes': [[sx * (hx - 9), sy * (hy - 9), 12.0, 30.5] for sx in (-1, 1) for sy in (-1, 1)],
         'court': [cw, abs(court_near - court_far), (court_near + court_far) / 2, 10.0, 7, 5],
         'minarets': M,
+        # ?lm=ty variant: with exedra_fit the middle +y (qibla) exedra passes ~1.9 m beyond the hall wall and its skirt
+        # would run down to the ground as a windowless tower over the qibla facade; stop it on the hall roof (30 m).
+        # The live model has no tympana, so it is unchanged
+        **({'skirt_floor': {'+y': 30.0}} if tymp else {}),
     }
 
 
@@ -950,7 +954,8 @@ LANDMARKS = {
     'suleymaniye': lambda: export_mosque('suleymaniye', 'Süleymaniye Camii', spec_suleymaniye),
     'yeni_cami': lambda: export_mosque('yeni_cami', 'Yeni Cami', spec_yeni_cami, dists=(1800, 8000)),
     # semi-dome tympanum variants (group 'ty', ?lm=ty): built only when named explicitly
-    'camlica_camii_ty': lambda: export_mosque('camlica_camii', 'Çamlıca Camii', spec_camlica, dists=(2600, 11000), tymp=True),
+    'camlica_camii_ty': lambda: export_mosque('camlica_camii', 'Çamlıca Camii', lambda: spec_camlica(tymp=True), dists=(2600, 11000),
+                                                tymp=True),
     'sultanahmet_ty': lambda: export_mosque('sultanahmet', 'Sultanahmet Camii', spec_sultanahmet, tymp=True),
     'suleymaniye_ty': lambda: export_mosque('suleymaniye', 'Süleymaniye Camii', spec_suleymaniye, tymp=True),
     'yeni_cami_ty': lambda: export_mosque('yeni_cami', 'Yeni Cami', lambda: spec_yeni_cami(tymp=True), dists=(1800, 8000), tymp=True),
