@@ -199,6 +199,39 @@ def slate_tex(lod, name='ist_slate', base='#4E555C', seed=351):
     return texture(f'{name}{lod}', f, 'jpg')
 
 
+def shop_tex(lod, name='ist_shop', seed=393):
+    """Galata Köprüsü lower level (_ty): one tile = 3 restaurant fronts (12 m) over the ~4.2 m storey. From the bottom:
+    dark plinth, glazed fronts with mullions and warm-lit bays, a coloured sign board per shop, the white awning band."""
+    size = 256 if lod == 0 else 64
+
+    def f():
+        h = w = size
+        r = rng(seed)
+        yy, xx = np.mgrid[0:h, 0:w]
+        u, v = xx / w, 1 - yy / h
+        img = np.zeros((h, w, 3)) + srgb('#2B3136')[None, None, :]
+        shop = np.minimum((u * 3).astype(int), 2)
+        bay = (u * 12).astype(int)
+        lit = r.random(12) < 0.55
+        warm = np.where(lit[bay][:, :, None], srgb('#B88E58')[None, None, :], srgb('#2B3136')[None, None, :])
+        front = (v > 0.08) & (v < 0.62)
+        img = np.where((front & (v > 0.14) & (v < 0.56))[:, :, None], warm * (0.85 + 0.15 * fbm(h, w, seed, 2, 4))[:, :, None], img)
+        mull = (np.abs((u * 12) % 1 - 0.5) > 0.44) | (np.abs((u * 3) % 1 - 0.5) > 0.47)
+        img = np.where((front & mull)[:, :, None], srgb('#D6D6D0')[None, None, :], img)
+        img = np.where((v <= 0.08)[:, :, None], srgb('#3A3936')[None, None, :], img)
+        pal = [srgb(c) for c in ('#B8322A', '#E0B43A', '#2E5E9A', '#F2F0EA', '#3F7A4A', '#C8502E')]
+        cols = np.array([pal[int(i)] for i in r.integers(0, len(pal), 3)])
+        sign = (v >= 0.62) & (v < 0.78)
+        img = np.where(sign[:, :, None], cols[shop], img)
+        txt = sign & (v > 0.66) & (v < 0.74) & ((u * 3) % 1 > 0.2) & ((u * 3) % 1 < 0.8) & ((xx // 3) % 3 != 0)
+        img = np.where(txt[:, :, None], srgb('#F4F1E8')[None, None, :] * 0.9 + cols[shop] * 0.1, img)
+        awn = v >= 0.78
+        stripe = 0.93 + 0.07 * (((v - 0.78) * 40).astype(int) % 2)
+        img = np.where(awn[:, :, None], srgb('#ECEAE3')[None, None, :] * stripe[:, :, None], img)
+        return np.clip(img, 0, 1)
+    return texture(f'{name}{lod}', f, 'jpg')
+
+
 def tvbud_tex(lod, seed=391):
     """Çamlıca Kulesi upper body: off-white panels, a dark ribbon window band per floor (tile = 6 m × one 4.5 m floor),
     fine vertical panel joints."""
@@ -276,6 +309,8 @@ def mats(lod):
             'sky_glass': flat('sky_glass', '#B2BCC3', rough=0.2, metal=0.3),
             'steel': flat('steel', '#4C5358', rough=0.45, metal=0.5),
             'tvbud': flat('tvbud', '#C9CCCC', rough=0.6),
+            'shop': flat('shop_emit', '#5A4C42', emissive=lin('#FFD9A8'), emissive_strength=0.25),
+            'rail_teal': flat('rail_teal', '#9FBDB8', rough=0.55),
             'sky_solid': flat('sky_solid', '#E6E6E4', rough=0.6),
         }
         _M[lod] = M
@@ -329,6 +364,10 @@ def mats(lod):
         'concrete': material(p + 'concrete', albedo=ca, rough=0.9),
         'road': material(p + 'road', albedo=road, rough=0.9),
         'rail': material(p + 'rail_clip', albedo=rail, alpha_img=True, rough=0.55, double_sided=True),
+        # Galata Köprüsü (_ty): pale teal railings, restaurant fronts on the lower level (night-lit)
+        'rail_teal': material(p + 'railteal_clip', albedo=tx.railing_texture(f'ist_railteal{lod}', color='#9FBDB8', w=64, h=64),
+                              alpha_img=True, rough=0.55, double_sided=True),
+        'shop': material(p + 'shop_emit', albedo=shop_tex(lod), rough=0.6, emissive_img=shop_tex(lod), emissive_strength=0.35),
         'cable': material(p + 'steel_cable', color=lin('#A3A9AC'), rough=0.45, metal=0.5),
         'glass': material(p + 'glass_emit', albedo=ga, rough_img=go, emissive_img=ge, emissive_strength=0.9),
         'glass2': material(p + 'glass2_emit', albedo=g2a, rough=0.2, emissive_img=g2e, emissive_strength=0.9),

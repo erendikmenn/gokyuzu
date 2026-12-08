@@ -834,8 +834,8 @@ class Girder:
     """Straight / curved girder or pontoon bridges (Haliç O-1, Galata, Atatürk)."""
 
     def __init__(self, key, lid, name, lod, road_top, depth, road_half, walk_half, pier_step, split=0.0, pontoon=False,
-                 bascule=None, lower=False, lamp_h=9.0):
-        self.key, self.lod = key, lod
+                 bascule=None, lower=False, lamp_h=9.0, ty=False):
+        self.key, self.lod, self.ty = key, lod, ty
         self.br = BR[key]
         self.g = ground_fn(self.br)
         self.b = Build(lid, name, lod)
@@ -868,8 +868,11 @@ class Girder:
             pts = [(0.0, s, self.road(s)) for s in stations(br['s0'], br['s1'], step)]
         deck = Deck(pts, self.rh, self.wh, self.depth, self.wh * 0.75, lanes=4)
         self.deck = deck
-        deck.build(b, girder='paint', split=self.split)
+        deck.build(b, girder='paint_w' if self.ty else 'paint', split=self.split, railing=not self.ty)
         P = deck.path
+        if self.ty and lod < 2:
+            for x in (-self.wh + 0.15, self.wh - 0.15):           # pale teal railings (photo)
+                P.rail(b['rail_teal'], x, 0.2, 1.5, ts=2.0)
         # collision: grounded when the underside is near the water (pontoons / low decks), floating otherwise
         deck.collision(b, top_extra=1.4)
         # piers
@@ -879,7 +882,8 @@ class Girder:
                 c = P.at(s)
                 gz = self.g(s)
                 zt = self.road(s) - self.depth - 0.8
-                if zt - gz > 1.5:
+                in_gap = self.ty and self.bascule and abs(s - self.bascule[0]) < self.bascule[1] + 1.0   # open water
+                if zt - gz > 1.5 and not in_gap:
                     t = P.tangent_at(s)
                     yaw = math.atan2(t[1], t[0]) - math.pi / 2
                     offs = [-self.wh * 0.5, self.wh * 0.5] if not self.split else [-(self.split / 2 + (self.wh - self.split / 2) / 2),
@@ -894,7 +898,9 @@ class Girder:
                 c = P.at(s)
                 b['paint'].box((c[0] - self.wh + 1, c[1] - 7, -1.5), (c[0] + self.wh - 1, c[1] + 7, self.road(s) - self.depth))
         # bascule towers (Galata): four small control houses with pyramid roofs at the bascule ends
-        if self.bascule:
+        if self.bascule and self.ty:
+            self.ty_towers()
+        elif self.bascule:
             bc, half = self.bascule
             for sy in (bc - half, bc + half):
                 for sx in (-1, 1):
@@ -904,7 +910,9 @@ class Girder:
                     hip_roof(b['lead'], [(q[0] - 3.6, q[1] - 3.6), (q[0] + 3.6, q[1] - 3.6), (q[0] + 3.6, q[1] + 3.6), (q[0] - 3.6, q[1] + 3.6)], 16.0, 4.5)
                     b.cbox((q[0] - 3.4, q[1] - 3.4, -4.0), (q[0] + 3.4, q[1] + 3.4, 20.5))
         # lower level (Galata): restaurant arcades under both deck edges, from the shores to the bascule
-        if self.lower and lod < 2:
+        if self.lower and lod < 2 and self.ty:
+            self.ty_lower()
+        elif self.lower and lod < 2:
             bc, half = self.bascule
             for a, c in ((P.s[0] + 25, bc - half - 4), (bc + half + 4, P.s[-1] - 25)):
                 for sx in (-1, 1):
@@ -932,6 +940,70 @@ class Girder:
         lamp_row(b, deck, P.s[0] + 15, P.s[-1], 30.0, -self.wh + 0.3, h=self.lamp_h)
         lanes(b, deck, P.s[0], P.s[-1], 2, x0=1.0 + self.split / 2, lane_w=3.4, speed=14.0)
         return b
+
+    # -- Galata _ty -------------------------------------------------------------------------------------------------
+    def ty_towers(self):
+        """Four pale control towers at the bascule's ends, astride the deck edges, ~13 m over the road, each with a tall
+        arched opening on its water face (the lower-level promenade runs through it) and a dark window band."""
+        b, lod, P = self.b, self.lod, self.deck.path
+        bc, half = self.bascule
+        z_top = self.top + 13.0
+        for sy, inward in ((bc - half - 5.0, -1), (bc + half + 5.0, 1)):
+            t = P.tangent_at(sy)
+            tv = V(t[0], t[1], 0)
+            for sx in (-1, 1):
+                c = P.at(sy, sx * (self.wh + 1.0), 0)
+                c = V(c[0], c[1], 0.0)                               # absolute heights below (P.at carries the road z)
+                nv = P.at(sy, sx * 10.0, 0) - P.at(sy, 0.0, 0)
+                nv = V(nv[0], nv[1], 0) / max(float(np.hypot(nv[0], nv[1])), 1e-6)       # outward (to the water)
+                sq = [c + tv * u + nv * w for u, w in ((-4.5, -4.0), (4.5, -4.0), (4.5, 4.0), (-4.5, 4.0))]
+                extrude(b['paint_w'], [(q[0], q[1]) for q in sq], -3.0, z_top, 4, 4, top=True)
+                b.cbox((c[0] - 4.5, c[1] - 4.5, -3.0), (c[0] + 4.5, c[1] + 4.5, z_top + 0.6))
+                if lod >= 2:
+                    continue
+                extrude(b['steel'], [(q[0], q[1]) for q in [c + tv * u + nv * w for u, w in
+                                                            ((-4.8, -4.3), (4.8, -4.3), (4.8, 4.3), (-4.8, 4.3))]],
+                        z_top, z_top + 0.6, 4, 1, top=True, bottom=True)
+                f0 = c + nv * 4.05                                   # water face (proud by 5 cm)
+                # arched opening: 5 m wide, 1.0 .. 6.0 m straight jambs, semicircle to 8.5 m (convex: a fan)
+                m = 8 if lod == 0 else 4
+                ring = [f0 + tv * 2.5 + V(0, 0, 1.0), f0 + tv * 2.5 + V(0, 0, 6.0)]
+                ring += [f0 + tv * (2.5 * math.cos(math.pi * k / m)) + V(0, 0, 6.0 + 2.5 * math.sin(math.pi * k / m)) for k in range(1, m)]
+                ring += [f0 - tv * 2.5 + V(0, 0, 6.0), f0 - tv * 2.5 + V(0, 0, 1.0)]
+                o = f0 + V(0, 0, 4.0)
+                for a_, c_ in zip(ring, ring[1:] + ring[:1]):
+                    b['dark'].tri_facing(o, a_, c_, nv)
+                # window band over the road level, on the water face and on the face towards the bascule channel
+                for fc, fn in ((f0, nv), (c - tv * (inward * 4.55), -tv * inward)):
+                    side = V(-fn[1], fn[0], 0)
+                    hw = 3.6
+                    q = [fc - side * hw + V(0, 0, self.top + 5.0), fc + side * hw + V(0, 0, self.top + 5.0),
+                         fc + side * hw + V(0, 0, self.top + 7.4), fc - side * hw + V(0, 0, self.top + 7.4)]
+                    b['glass2'].tri_facing(q[0], q[1], q[2], fn)
+                    b['glass2'].tri_facing(q[0], q[2], q[3], fn)
+
+    def ty_lower(self):
+        """Lower level: restaurant fronts (shop texture) 1.8 m in from each deck edge, a white awning over the promenade
+        outside them, the promenade floor and its teal railing, from the shores to the bascule."""
+        b, P = self.b, self.deck.path
+        bc, half = self.bascule
+        lo = 1.0 - self.top                                         # lower floor (abs. +1.0 m)
+        hi = self.deck.dz_top - self.deck.depth                     # the upper deck's underside
+        for a, c in ((P.s[0] + 25, bc - half - 10), (bc + half + 10, P.s[-1] - 25)):
+            i0, i1 = max(0, P.index_at(a) - 1), P.index_at(c)     # reach the tower at both ends
+            for sx in (-1, 1):
+                xf = sx * (self.wh - 1.8)
+                P.strip(b['shop'], xf, xf, lo, hi, uv='along', ts=12.0, i0=i0, i1=i1, flip=sx > 0)
+                x0, x1 = sorted((sx * (self.wh - 9.0), sx * (self.wh - 0.2)))
+                P.strip(b['concrete'], x0, x1, lo, i0=i0, i1=i1, ts=4.0)
+                a0, a1 = sorted((xf, sx * (self.wh - 0.5)))
+                za, zb = (lo + 3.5, lo + 3.2) if sx > 0 else (lo + 3.2, lo + 3.5)
+                P.strip(b['white'], a0, a1, za, zb, i0=i0, i1=i1, ts=4.0)                  # awning (top)
+                P.strip(b['white'], a0, a1, za - 0.05, zb - 0.05, i0=i0, i1=i1, ts=4.0, flip=True)   # (underside)
+                xv = sx * (self.wh - 0.5)                                                    # valance at its edge
+                P.strip(b['white'], xv, xv, lo + 2.5, lo + 3.2, i0=i0, i1=i1, ts=4.0, flip=sx > 0)
+                P.strip(b['white'], xv, xv, lo + 2.5, lo + 3.2, i0=i0, i1=i1, ts=4.0, flip=sx < 0)
+                P.rail(b['rail_teal'], sx * (self.wh - 0.25), lo, lo + 1.1, ts=2.0, i0=i0, i1=i1)
 
 
 def build_path_bridge(lid, name, cls_fn, dists=(2500, 9000), span=None, extra=None):
@@ -994,6 +1066,25 @@ def galata_bridge():
     build_path_bridge('galata_bridge', 'Galata Köprüsü', mk, dists=(2000, 8000), span=span)
 
 
+def galata_bridge_ty():
+    """The _ty rebuild (group 'ty', replaces galata_bridge) after the Commons photo "Golden Horn - Bosphorous River
+    cruise - Istanbul, Turkey (10582808425)" (David Berkowitz, CC BY 2.0): pale fascia, teal railings, the lower level's
+    restaurant fronts with coloured signs under a white awning, four pale control towers at the 80 m bascule."""
+    br = BR['galata_bridge']
+    g = np.array(br['ground'])
+    wet = g[g[:, 1] < 0.5, 0]
+    bc = float((wet.min() + wet.max()) / 2)
+
+    def mk(lod):
+        return Girder('galata_bridge', 'galata_bridge_ty', 'Galata Köprüsü', lod, road_top=7.8, depth=1.8, road_half=17.5,
+                      walk_half=21.0, pier_step=24.0, bascule=(bc, 40.0), lower=True, lamp_h=8.0, ty=True)
+
+    def span(o):
+        return bc - 40.0, bc + 40.0
+    build_path_bridge('galata_bridge_ty', 'Galata Köprüsü', mk, dists=(2000, 8000), span=span,
+                      extra={'group': 'ty', 'replaces': 'galata_bridge'})
+
+
 def ataturk_bridge():
     def mk(lod):
         return Girder('ataturk_bridge', 'ataturk_bridge', 'Atatürk Köprüsü', lod, road_top=5.2, depth=1.6, road_half=10.5,
@@ -1013,6 +1104,7 @@ BRIDGES = {
     'halic_metro_ty': halic_metro_ty,
     'halic_bridge': halic_bridge,
     'galata_bridge': galata_bridge,
+    'galata_bridge_ty': galata_bridge_ty,
     'ataturk_bridge': ataturk_bridge,
 }
 
