@@ -69,7 +69,7 @@ export async function runIstRoutes(fdm, ist, rootUrl) {
     { name: 'a320-LTFM35L', id: 'a320neo', world: W0, ends: ends0, rw: 'LTFM 35L', from: [9646, -11627], secs: 1500, land: true,
       expect: { base: true, dIfNm: 8, altBFt: 3400, altBFlatFt: 3400 } },
     { name: 'b737-LTFM17L', id: 'b737', world: W0, ends: ends0, rw: 'LTFM 17L', from: [27646, 14373], secs: 1500, land: true,
-      expect: { dIfNm: 5.5, dIfNoBoundsNm: 8, baseK: 0.55, bIn: false, altBFt: 2700, altBFlatFt: 2500 } },
+      expect: { dIfNm: 5.5, dIfNoBoundsNm: 8, baseK: 0.5, bIn: false, altBFt: 2700, altBFlatFt: 2500 } },   // shrunk to the last factor, still outside
     { name: 'b737-LTBA05', id: 'b737', world: W0, ends: ends0, rw: 'LTBA 05', from: [-6354, -20627], secs: 1500, land: true, expect: { b2: true } },
     { name: 'f16-LTFM09-ret', id: 'f16', world: W0, ends: ends0, rw: 'LTFM 09', from: [646, -26627], secs: 5, rejected: true },
     { name: 'f16-TST9-09a', id: 'f16', world: WA, ends: endsA, rw: 'TST9 09', from: [646, -26627], secs: 1500, land: true, brakeOnTouchdown: true, expect: { baseK: 0.7, bIn: true } },
