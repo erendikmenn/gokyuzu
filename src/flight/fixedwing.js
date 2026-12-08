@@ -33,6 +33,7 @@ import { createAutopilot, findApproach, approachGeometry, runwayEnds } from './f
 import { createLnav } from '../nav/lnav.js';
 import { FailureManager } from './failures.js';
 import { createFixedWingFailures, createFx } from './fixedwing-failures.js';
+import { normalizeWeather, makeWeather, weatherReset, weatherAdvance, windAt, oatThrustFactor } from './weather.js';
 import { createAssist } from './assist.js';
 
 const MAX_FRAME_DT = 0.25;
@@ -43,7 +44,7 @@ const LE_TREND = 10;
 
 // scratch (no allocations in the hot loop)
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
-const _vb = new THREE.Vector3(), _Fb = new THREE.Vector3(), _Tb = new THREE.Vector3();
+const _vb = new THREE.Vector3(), _Fb = new THREE.Vector3(), _Tb = new THREE.Vector3(), _wv = new THREE.Vector3();
 const _Fw = new THREE.Vector3(), _Tw = new THREE.Vector3(), _Ffric = new THREE.Vector3(), _Tfric = new THREE.Vector3();
 const _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _up = new THREE.Vector3();
 const _n = new THREE.Vector3(), _pw = new THREE.Vector3(), _rw = new THREE.Vector3(), _vc = new THREE.Vector3();
@@ -112,7 +113,7 @@ export class FixedWingModel {
     this._acc = 0;
     this._handlers = {};
     this.I = { pitch: 1, yaw: 1, roll: 1 };
-    this.ad = { V: 0, alpha: 0, beta: 0, M: 0, qbar: 0, ias: 0, p: 0, q: 0, r: 0, phi: 0, theta: 0, psi: 0, gamma: 0, vs: 0, nz: 1, h: 0, rho: RHO0, a: 340, sigma: 1, theta0: 1, delta: 1 };
+    this.ad = { V: 0, alpha: 0, beta: 0, M: 0, qbar: 0, ias: 0, p: 0, q: 0, r: 0, phi: 0, theta: 0, psi: 0, gamma: 0, vs: 0, nz: 1, h: 0, rho: RHO0, a: 340, sigma: 1, theta0: 1, delta: 1, sigmaIsa: 1 };
     this.cfg = {}; this.lp = {}; this.co = {}; this.cd = {};
     this.mom = { Mbase: 0, Mde: 1, MalphaDim: -1, Lbase: 0, Lda: 1, Nbase: 0, Ndr: 1 };
     this.act = { elevator: 0, aileron: 0, rudder: 0, trim: 0, tvc: 0 };
@@ -135,6 +136,7 @@ export class FixedWingModel {
     this.nav = null;
     this._lnav = createLnav();
     this.assist = null;             // assisted flight layer (src/flight/assist.js), created by setAssist(true)
+    this._wx = null;                // weather state (src/flight/weather.js), null = still standard air
     this._navIn = { x: 0, z: 0, vx: 0, vz: 0, alt: 0, hdg: 0, category: spec.category, bankMax: (spec.autopilot?.bankMax ?? (this.fighter ? 45 : 25)) * DEG, onGround: true,
       rollTime: (spec.autopilot?.bankMax ?? (this.fighter ? 45 : 25)) / (spec.autopilot?.rollRate ?? (this.fighter ? 30 : 5)),
       headingGain: this.fighter ? 3.5 : (spec.autopilot?.Khdg ?? 2.0) };
@@ -261,6 +263,7 @@ export class FixedWingModel {
     sys.reverserCmd = false; sys.canopyCmd = false; sys.canopy = 0; sys.altFlaps = false; sys.autobrake = ''; sys.autobrakeActive = false;
     sys.rtoArmed = false; sys.brake = 0; sys.leverLock = false;
     this.pp.setSpool(0);
+    if (this._wx) weatherReset(this._wx);
     const airborne = start.altitude != null && Number.isFinite(start.altitude);
     if (!airborne) this._resetGround(start, world, heading, opts);
     else this._resetAir(start, world, heading, opts);
@@ -281,6 +284,23 @@ export class FixedWingModel {
     if (on && !this.assist) this.assist = createAssist(this);
     if (this.assist) this.assist.setEnabled(!!on);
     return this.assist;
+  }
+
+  /**
+   * Weather (src/flight/weather.js): { windFromDeg, windKt, gustKt, turbulence, oatDevC, seed }; null = off.
+   * Kept across resets (a reset re-seeds the turbulence). Returns the normalized settings (null when off).
+   */
+  setWeather(cfg) {
+    const n = normalizeWeather(cfg);
+    this._wx = n ? makeWeather(n) : null;
+    this.pp.oatK = n ? oatThrustFactor(n.oatDevC, this.fighter) : 1;
+    return n;
+  }
+
+  /** Current wind at the aircraft (world m/s: the velocity of the air, gust included); zero without weather. */
+  windAt(out = { x: 0, y: 0, z: 0 }) {
+    if (!this._wx) { out.x = 0; out.y = 0; out.z = 0; return out; }
+    return windAt(this._wx, this._aglCG, out);
   }
 
   _resetGround(start, world, heading, opts) {
@@ -330,7 +350,7 @@ export class FixedWingModel {
       flapIndex = spec.landingFlapIndex ?? spec.flapDetents.length - 1;
       gearDown = true;
       const vapp = this._vs1g(flapIndex, 0.2) * (spec.vlsFactor ?? (this.fighter ? 1.2 : 1.23)) + 5 * KT;
-      if (onFinal || !(start.speed > vapp)) speed = tasFromCas(vapp, start.altitude);
+      if (onFinal || !(start.speed > vapp)) speed = tasFromCas(vapp, start.altitude, this._wx ? this._wx.oatDevC : 0);
     }
     if (opts.flapIndex != null) flapIndex = opts.flapIndex;
     if (opts.gearDown != null) gearDown = opts.gearDown;
@@ -345,6 +365,7 @@ export class FixedWingModel {
     this._aglCG = start.altitude - groundAt(world, start.x, start.z) - this.gearHeight;
     const bank = (opts.bank ?? 0) * DEG;
     this.velocity.set(Math.sin(heading) * Math.cos(gamma), Math.sin(gamma), -Math.cos(heading) * Math.cos(gamma)).multiplyScalar(speed);
+    if (this._wx) this.velocity.add(windAt(this._wx, this._aglCG, _wv));   // speed is through the air
     let alpha = 3 * DEG, T = 0;
     _euler.set(alpha + gamma, -heading, -bank, 'YXZ');
     this._quat.setFromEuler(_euler);
@@ -361,7 +382,7 @@ export class FixedWingModel {
       T = (D + this.mass * G0 * Math.sin(gamma)) / Math.max(Math.cos(alpha), 0.5);
     }
     // engines
-    this.pp.limits(this.ad.h, this.ad.M, this.ad.sigma);
+    this.pp.limits(this.ad.h, this.ad.M, this.ad.sigmaIsa);
     const count = spec.engines || 1;
     const Te = T / count;
     let power = this.pp.powerFor(Te), ab = 0;
@@ -552,6 +573,7 @@ export class FixedWingModel {
   _substep(h, inp, world) {
     const spec = this.spec, sys = this.sys, ad = this.ad;
     this._systems(h, inp);
+    if (this._wx) weatherAdvance(this._wx, h, this._aglCG, ad.V, ad.psi);
     this._airData(world);
     // IAS trend (m/s², 1 s filter): FAC low-energy warning and alpha-floor phase advance
     if (this._iasPrev != null) this._iasRate += ((ad.ias - this._iasPrev) / h - this._iasRate) * (h / 1.0);
@@ -651,13 +673,18 @@ export class FixedWingModel {
     const spec = this.spec, ad = this.ad, sys = this.sys;
     const quat = this._quat, vel = this.velocity, omega = this._omega;
     _qInv.copy(quat).invert();
-    _vb.copy(vel).applyQuaternion(_qInv);
+    // air-relative velocity: the inertial velocity less the wind (weather.js), in body axes
+    _vb.copy(vel);
+    if (this._wx) _vb.sub(windAt(this._wx, this._aglCG, _wv));
+    _vb.applyQuaternion(_qInv);
     const V = _vb.length();
     const h = this._pos.y;
-    isa(h, _air);
+    const dT = this._wx ? this._wx.oatDevC : 0;
+    isa(h, _air, dT);
     ad.h = h; ad.rho = _air.rho; ad.a = _air.a; ad.sigma = _air.sigma; ad.theta0 = _air.theta; ad.delta = _air.delta;
+    ad.sigmaIsa = _air.sigmaIsa;
     ad.V = V; ad.M = V / _air.a; ad.qbar = 0.5 * _air.rho * V * V;
-    ad.ias = casFromTas(V, h);
+    ad.ias = casFromTas(V, h, dT);
     if (V > 0.5) { ad.alpha = Math.atan2(-_vb.y, -_vb.z); ad.beta = Math.asin(clamp(_vb.x / V, -1, 1)); }
     else { ad.alpha = 0; ad.beta = 0; }
     ad.p = -omega.z; ad.q = omega.x; ad.r = -omega.y;
@@ -720,7 +747,7 @@ export class FixedWingModel {
     fcs.alphaFloor = !!this._floor;
     this._effLever = this._leverFromPower(power, ab);
     const reverse = sys.reverserCmd;
-    return this.pp.update(h, { power: reverse ? lever : power, ab, reverse, fuel: this.fuel }, { h: ad.h, M: ad.M, sigma: ad.sigma, theta: ad.theta0, delta: ad.delta });
+    return this.pp.update(h, { power: reverse ? lever : power, ab, reverse, fuel: this.fuel }, { h: ad.h, M: ad.M, sigma: ad.sigmaIsa, theta: ad.theta0, delta: ad.delta });
   }
 
   /**

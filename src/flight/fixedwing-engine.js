@@ -55,16 +55,18 @@ export function createPowerplant(spec) {
   const pp = {
     engines, st, count, hasAB, hasRev, windmill: wm,
     degraded: false, // some engine out or catching up: per-engine thrust (see updateDegraded)
+    oatK: 1,         // max-thrust factor for the ISA temperature deviation (weather.js oatThrustFactor; 1 = standard day)
     /** Recompute `degraded` after an engine state change. */
     refresh() { pp.degraded = engines.some((e) => e.out || e.xs >= 0); if (!pp.degraded) st.yaw = 0; },
     /** Thrust fraction x^exp for a lever power fraction (inverse used by trim). */
     spoolFor(power) { return Math.pow(clamp(power, 0, 1), 1 / exp); },
-    /** Max dry / wet / idle thrust (per engine) at altitude h and Mach M, sigma = density ratio. */
+    /** Max dry / wet / idle thrust (per engine) at altitude h and Mach M, sigma = standard-day density ratio. */
     limits(h, M, sigma) {
       st.tmil = E.thrust * interp2(E.dry, h, M);
       if (h > dryTop) st.tmil *= sigma / sigDry;
       st.twet = hasAB ? E.thrustAB * interp2(E.wet, h, M) : st.tmil;
       if (hasAB && h > wetTop) st.twet *= sigma / sigWet;
+      if (pp.oatK !== 1) { st.tmil *= pp.oatK; st.twet *= pp.oatK; }
       const idle = (E.idle ?? 0.05) * Math.pow(sigma, 0.7) * (1 - M / (E.idleMach ?? 0.6));
       st.tidle = E.thrust * Math.max(idle, -(E.idleFloor ?? 0.02) * sigma);
       return st;

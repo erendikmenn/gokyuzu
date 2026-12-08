@@ -7,6 +7,7 @@ import { casFromTas, tasFromCas, isa } from '../src/flight/fixedwing-atmosphere.
 import { turkishDative } from '../src/flight/fixedwing-util.js';
 import { runwayEnds, approachGeometry } from '../src/flight/fixedwing-autopilot.js';
 import { createInput } from '../src/flight/input.js';
+import { makeWeather, normalizeWeather, weatherAdvance } from '../src/flight/weather.js';
 
 const KT = 0.514444, FT = 0.3048, FPM = FT / 60, DEG = 180 / Math.PI, RAD = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1620,6 +1621,115 @@ if (IDS.includes('b737')) {
   check('b737', 'Full rudder at 160 KIAS (flaps 40): steady sideslip β 15–22°, wheel to hold the wings < 85 %', beta > 15 && beta < 22 && wheel < 0.85,
     `β ${beta.toFixed(1)}°, wheel ${(wheel * 100).toFixed(0)} %`);
   note('b737', 'Full rudder steady sideslip 160 KIAS flaps 40 (static)', `β ${beta.toFixed(1)}°, wheel ${(wheel * 100).toFixed(0)} %`, '≈15–20° (estimate), lateral control > rudder');
+}
+
+// ======================================================================================================
+// weather (src/flight/weather.js): wind + boundary-layer shear, Dryden turbulence, ISA temperature deviation
+const stateKey = (f) => [f.position.x, f.position.y, f.position.z, f.velocity.x, f.velocity.y, f.velocity.z, f.ias, f.fuel].join(',');
+for (const id of IDS) {
+  const spec = SPECS[id], F = fighter(id), world = flatWorld();
+  // weather switched off again = the model that never had any (no new arithmetic on the default path)
+  {
+    const a = model(id), b = model(id);
+    b.setWeather({ windKt: 30, turbulence: 'severe', oatDevC: 20 }); b.setWeather(null);
+    for (const f of [a, b]) { f.reset({ x: 0, z: 0, heading: 20, altitude: 1500, speed: F ? 200 : 140 }, world); fly(f, world, input({ throttle: f.throttle, roll: 0.2 }), 10); }
+    check(id, 'Weather: setWeather(null) flies bit-identical to a model that never had weather', stateKey(a) === stateKey(b));
+  }
+  // Galilean invariance: uniform wind (above the 300 m boundary layer), no turbulence → the still-air flight carried along
+  {
+    const a = model(id), b = model(id);
+    b.setWeather({ windFromDeg: 250, windKt: 25 });
+    const start = { x: 0, z: 0, heading: 30, altitude: 3000, speed: F ? 220 : 140 };
+    a.reset(start, world); b.reset(start, world);
+    const W = b.windAt(), i = input({ throttle: a.throttle, pitch: 0.05, roll: 0.25 });
+    fly(a, world, i, 20); fly(b, world, { ...i }, 20);
+    const t = b._time;
+    const dx = b._pos.x - W.x * t - a._pos.x, dz = b._pos.z - W.z * t - a._pos.z, dy = b._pos.y - a._pos.y;   // (_pos: the integrated state; position is render-interpolated)
+    const ok = Math.hypot(dx, dy, dz) < 1e-6 * (1 + Math.hypot(W.x, W.z) * t) && Math.abs(b.ias - a.ias) < 1e-9 && Math.abs(b.fuel - a.fuel) < 1e-9 && a._time === b._time;
+    check(id, 'Weather: uniform wind = the still-air flight + W·t (Galilean); IAS, fuel identical', ok,
+      `Δpos ${Math.hypot(dx, dy, dz).toExponential(1)} m after ${t.toFixed(1)} s in ${(Math.hypot(W.x, W.z) / KT).toFixed(1)} kt, ΔIAS ${(b.ias - a.ias).toExponential(1)}`);
+  }
+  // airborne reset in a crosswind: the speed is through the air, the nose on the requested heading, the track drifts
+  {
+    const f = model(id);
+    f.setWeather({ windFromDeg: 90, windKt: 20 });
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 1000, speed: tasFromCas((F ? 250 : 160) * KT, 1000) }, world);
+    const w = f.windAt(), track = Math.atan2(f.velocity.x, -f.velocity.z) / RAD, want = Math.atan2(w.x, f.airspeed) / RAD;
+    check(id, 'Weather: reset in a 20 kt crosswind: IAS as requested, heading as requested, track drifts by atan(W/TAS)',
+      Math.abs(f.ias / KT - (F ? 250 : 160)) < 0.05 && Math.abs(((f.heading + 540) % 360) - 180) < 0.01 && Math.abs(track - want) < 0.2,
+      `IAS ${(f.ias / KT).toFixed(2)} kt, heading ${f.heading.toFixed(2)}°, track ${track.toFixed(2)}° (want ${want.toFixed(2)}°)`);
+  }
+  // takeoff roll to a fixed IAS: shorter into the wind, longer with it
+  {
+    const roll = (cfg) => {
+      const f = model(id); f.setWeather(cfg);
+      f.reset({ x: 0, z: 0, heading: 0 }, world, { parkingBrake: false });
+      const vr = F ? 150 * KT : 140 * KT, inp = input({ throttle: 1 });
+      fly(f, world, inp, 90, 1 / 60, (t, f) => { inp.yaw = clamp(-f.position.x * 0.05, -1, 1); if (f.ias >= vr) return false; });
+      return -f.position.z;
+    };
+    const d0 = roll(null), dh = roll({ windFromDeg: 0, windKt: 20 }), dt = roll({ windFromDeg: 180, windKt: 10 });
+    const rh = dh / d0 - 1, rt = dt / d0 - 1;
+    check(id, 'Weather: ground roll to rotation IAS: 20 kt headwind −15…−32 %, 10 kt tailwind +7…+25 %', rh > -0.32 && rh < -0.15 && rt > 0.07 && rt < 0.25,
+      `still ${d0.toFixed(0)} m, headwind ${(rh * 100).toFixed(1)} %, tailwind ${(rt * 100).toFixed(1)} %`);
+  }
+  // crosswind on the runway, brakes set, full power run-up: the aircraft stays upright and on its wheels
+  {
+    const f = model(id);
+    f.setWeather({ windFromDeg: 90, windKt: 30, gustKt: 42, turbulence: 'moderate', seed: 3 });
+    f.reset({ x: 0, z: 0, heading: 0 }, world);
+    fly(f, world, input({ throttle: F ? spec.abDetent : 0.6, brake: 1 }), 20);
+    check(id, 'Weather: parked in a 30 kt crosswind gusting 42, brakes set, run-up: no crash, stays upright', !f.crashed && Math.abs(f.roll) < 3,
+      f.crashed ? f.crashReason : `roll ${f.roll.toFixed(2)}°`);
+  }
+  // turbulence: the same seed flies the same flight, another seed another; nz RMS at cruise in moderate turbulence
+  {
+    const run = (seed) => {
+      const f = model(id);
+      f.setWeather({ turbulence: 'moderate', seed });
+      f.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: F ? 220 : 140 }, world);
+      const inp = input({ throttle: f.throttle });
+      let s2 = 0, n = 0;
+      fly(f, world, inp, 120, 1 / 60, (t, f, inp) => { inp.pitch = clamp(-f.verticalSpeed * 0.02, -0.3, 0.3); inp.roll = clamp(-f.roll * 0.03, -0.3, 0.3); if (t > 10) { s2 += (f.gForce - 1) ** 2; n++; } });
+      return { key: stateKey(f), nz: Math.sqrt(s2 / n), crashed: f.crashed };
+    };
+    const a = run(11), b = run(11), c = run(12);
+    check(id, 'Weather: turbulence repeats with the seed (same seed → same flight, other seed → other); moderate nz RMS 0.03–0.3 g',
+      a.key === b.key && a.key !== c.key && !a.crashed && a.nz > 0.03 && a.nz < 0.3, `nz RMS ${a.nz.toFixed(3)} g`);
+    note(id, 'Moderate turbulence at 3 km: nz RMS (gentle attitude-holding pilot)', `${a.nz.toFixed(3)} g`, '≈0.1–0.2 g (airliner, MIL-F-8785C moderate)');
+  }
+  // OAT: a hot day lengthens the ground roll (lower density, and above ISA+15 less thrust for the airliners)
+  {
+    const roll = (dT) => {
+      const f = model(id); f.setWeather(dT ? { oatDevC: dT } : null);
+      f.reset({ x: 0, z: 0, heading: 0 }, world, { parkingBrake: false });
+      const vr = F ? 150 * KT : 140 * KT, inp = input({ throttle: 1 });
+      fly(f, world, inp, 90, 1 / 60, (t, f) => { if (f.ias >= vr) return false; });
+      return -f.position.z;
+    };
+    const d0 = roll(0), d30 = roll(30), r = d30 / d0 - 1;
+    check(id, 'Weather: ISA+30 lengthens the ground roll to rotation IAS by 10–45 %', r > 0.1 && r < 0.45, `ISA ${d0.toFixed(0)} m, ISA+30 ${d30.toFixed(0)} m (${(r * 100).toFixed(1)} %)`);
+  }
+}
+// ISA deviation: density and TAS at a fixed IAS (sea level, ISA+20: ρ −6.5 %, TAS +3.4 %)
+{
+  const a = isa(0, {}), b = isa(0, {}, 20);
+  const dr = b.rho / a.rho - 1, dv = tasFromCas(150 * KT, 0, 20) / tasFromCas(150 * KT, 0) - 1;
+  check('common', 'ISA+20 at sea level: ρ −6.5 % (±0.3), TAS at 150 KIAS +3.4 % (±0.3), pressure unchanged, standard-day σ kept',
+    Math.abs(dr + 0.065) < 0.003 && Math.abs(dv - 0.034) < 0.003 && a.p === b.p && b.sigmaIsa === a.sigma, `ρ ${(dr * 100).toFixed(2)} %, TAS ${(dv * 100).toFixed(2)} %`);
+}
+// Dryden statistics from the weather module (10 min, cruise, moderate): mean ≈ 0, σ ±12 %, correlation time ≈ L/V ±25 %
+{
+  const w = makeWeather(normalizeWeather({ turbulence: 'moderate', seed: 5 }));
+  const dt = 1 / 240, V = 140, N = 240 * 600, us = new Float64Array(N);
+  for (let k = 0; k < N; k++) { weatherAdvance(w, dt, 3000, V, 0); us[k] = w.gu; }
+  let m = 0; for (const u of us) m += u; m /= N;
+  let v = 0; for (const u of us) v += (u - m) ** 2; v /= N;
+  const lag = Math.round((533 / V) / dt);
+  let c = 0; for (let k = 0; k + lag < N; k++) c += (us[k] - m) * (us[k + lag] - m); c /= (N - lag) * v;
+  const sd = Math.sqrt(v);
+  check('common', 'Dryden u-gust at cruise, moderate: |mean| < 0.6 m/s, σ 3.0 m/s ±12 %, autocorrelation at L/V ≈ e⁻¹ (0.25–0.5)',
+    Math.abs(m) < 0.6 && Math.abs(sd - 3) < 0.36 && c > 0.25 && c < 0.5, `mean ${m.toFixed(2)}, σ ${sd.toFixed(2)}, ρ(L/V) ${c.toFixed(2)}`);
 }
 
 // ======================================================================================================
