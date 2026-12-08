@@ -166,6 +166,7 @@ export class HelicopterModel {
     this._lnav = createLnav();
     this.assist = null;           // assisted flight layer (src/flight/assist.js), created by setAssist(true)
     this._wx = null;              // weather state (src/flight/weather.js), null = still standard air
+    this._aglCG = 0;              // CG height over the surface below (readouts)
     this._wxAgl = 0; this._wxV = 0; this._oatK = 1;
     this._navIn = { x: 0, z: 0, vx: 0, vz: 0, alt: 0, hdg: 0, category: 'helicopter', bankMax: 20 * DEG, rollTime: 1, onGround: true };
     this.mass = spec.mass.typical;
@@ -896,9 +897,12 @@ export class HelicopterModel {
    */
   setWeather(cfg) {
     const n = normalizeWeather(cfg);
+    const wasWindy = !!(this._wx && this._wx.windy);
     this._wx = n ? makeWeather(n) : null;
     this._oatK = n ? clamp(1 - 0.008 * n.oatDevC, 0.7, 1.05) : 1;   // turboshaft power available vs OAT
-    this._sampleSens();   // (an AP engaged before the next step captures through the new air)
+    // moving air on / off: an AP engaged before the next step captures through the new air (a calm setting changes no
+    // sensor: the sample stays the substep's)
+    if (wasWindy || !!(this._wx && this._wx.windy)) this._sampleSens();
     return n;
   }
 
@@ -910,7 +914,7 @@ export class HelicopterModel {
     const S = this._sens, pos = this._pos, vel = this.velocity, omega = this._omega;
     const e = _euler.setFromQuaternion(this._quat, 'YXZ');
     const theta = e.x, phi = -e.z, psi = -e.y;
-    const agl = pos.y - this._hStatic - this._surfCG;
+    const agl = this._aglCG;        // (the readouts': the surface under the present position)
     _vb.copy(vel);
     if (this._wx) _vb.sub(windAt(this._wx, agl, _wv));
     _qInv.copy(this._quat).invert();
@@ -975,7 +979,7 @@ export class HelicopterModel {
       case 'nav': this.engageNav(); break;
       case 'autopilot': {
         if (this.afcs.ap.on) { this.afcs.disengage(); this._leverMode = 'pickup'; this._leverHeld = this._col; this.pendingThrottle = this._col; }
-        else if (!this.afcs.engage(this._sens)) { this._emit('autopilot', { on: false, mode: null, refused: true }); return; }
+        else if (!this._engageAfcs()) { this._emit('autopilot', { on: false, mode: null, refused: true }); return; }
         this._syncAutopilot();
         this._emit('autopilot', { on: this.autopilot.on, mode: this.autopilot.mode });
         break;
@@ -1010,12 +1014,23 @@ export class HelicopterModel {
     if (this.route) this._updateNav(0);
   }
 
+  /**
+   * O: the AFCS hold engaged from the present state (a route edited in this frame: guidance first; the height over the
+   * surface under the present position, not the last substep's: a roof edge crossed in that step).
+   */
+  _engageAfcs() {
+    if (this.route) this._updateNav(0);
+    this._sens.agl = this._aglCG;
+    return this.afcs.engage(this._sens);
+  }
+
   /** Fly the route ("Rotayı uç" on the map): engage the AFCS in nav, or switch the engaged hold to nav. */
   engageNav() {
     if (this.crashed || !this.route) return false;
     this._updateNav(0);
     const was = this.afcs.ap.on;
     if (this.route.active === 0) this.route.restartLeg();
+    this._sens.agl = this._aglCG;
     if (!this.afcs.engageNav(this._sens)) return false;
     this._syncAutopilot();
     if (!was) this._emit('autopilot', { on: true, mode: this.autopilot.mode });

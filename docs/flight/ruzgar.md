@@ -83,25 +83,37 @@ teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumala
     ekseni boyunca hava hızıdır, geri besleme yer hızıyla harmanlıdır; eskiden AP kapalı helikopter yere iniyordu).
 - Hover/cruise seçimi (cruise'dan hover'a geçiş, nav devri) yatay yer hızına bakar (düşey hız seçimi etkilemez).
 - Rüzgâr yasaları (reset tohumu, yer hızı / hava hızı sensörleri) yalnız hareketli havada (`windy`) açılır: `{}`,
-  `{seed}`, `{windKt: 0}` nesneleri havasız ile bit-aynıdır (34o). `setWeather` her çağrıda sensörleri örnekler.
-- `setWeather` ya da reset ile aynı karede AP bağlanırsa sensörler o an örneklenmiş olur (`_sampleSens`): AP yeni
-  durumu yakalar.
+  `{seed}`, `{windKt: 0}` nesneleri havasız ile bit-aynıdır (34o). `setWeather` sensörleri yalnız hareketli havaya giriş/çıkışta örnekler.
+- Reset ile ya da hareketli havayı açan/kapatan `setWeather` ile aynı karede AP bağlanırsa sensörler o an örneklenmiş
+  olur (`_sampleSens`): AP yeni durumu yakalar.
 - Destekli iniş ("İnişe geç") rüzgârda: yavaşlama komutu düştükçe harman da komutun harmanına iner (≈ 30 kt altında
   yere göre frenleme); komut 0'a inince hover tutucuya geçer. Arka rüzgârda cruise tutucu havaya göre geri uçup
   rüzgâra dönüyordu.
 - Rüzgâr yoksa bunlar eskisiyle bit-aynıdır. Aşağıdakiler ise staging'de rüzgârsız da var olan hatalardı ve
   havasız davranışı da değiştirir:
-  - AP kapanınca (pilot, SAS kapat/aç, yerde bırakma, arıza) eller serbest hız tutucu o anki hızı alır. Önce AP'nin ya
+  - AP kapanınca (pilot, SAS kapat/aç, yerde bırakma; motor / kuyruk rotoru arızası AP'yi kapatmaz) eller serbest hız tutucu o anki hızı alır. Önce AP'nin ya
     da rotanın girişte yakaladığı hıza dönüyordu (hover'dan NAV ile 110 kt'a çıkıp AP kapatınca 30 s'de 8 kt, +133 m).
   - NAV'dan çıkış ve cruise → hover geçişi yatay yer hızına bakar (`hypot(gsF, gsR) < 9`); dik alçalma/tırmanma
     cruise seçtirmez.
   - Rota silinip hover seçilince hover trimi, integratörler ve konum referansı pilot devralmasındaki gibi yenilenir
     (yatış sonrası 60 s'de 441 m sürüklenme → doğrudan hover bağlamayla aynı: 35 m'de durur, sonra noktayı tutar).
-  - Reset ve `setWeather` sonunda AFCS sensörleri o anki durumdan örneklenir (`_sampleSens`): aynı karede bağlanan AP
+  - Reset sonunda (ve hareketli hava açılıp kapanınca `setWeather` sonunda) AFCS sensörleri o anki durumdan örneklenir (`_sampleSens`): aynı karede bağlanan AP
     yeni uçuşu yakalar (önce önceki uçuşun hızını tutuyordu); park hâlinden havada reset sonrası AP hemen bağlanır.
   - Değişen havasız parite kayıtları: `landing` (reset sonrası AP artık reddedilmiyor; senaryo ikinci komutu yalnız AP
-    kapalıysa veriyor), `climb` (50 s'de AP kapanınca), `turn` (SAS kapat/aç), `assist-lift` (alçalırken hover
-    geçişi bir kare erken). Diğer havasız helikopter kayıtları staging ile bayt bayt aynı.
+    kapalıysa veriyor), `climb` (50 s'de AP kapanınca), `turn` (SAS kapat/aç), `assist-lift` (hover'a +0,35 m/s
+    tırmanırken geçiş bir kare erken: 3B hız yerine yatay). Ayrıca `assist-city`, `assist-water`
+    ("İnişe geç" AP'yi karenin sonundaki yükseklikle bağlar; < 0,1 m) ve `route-heli`, `route-heli-edit` (O'dan önce
+    rota rehberliği tazelenir). Diğer havasız helikopter kayıtları staging ile bayt bayt aynı.
+  - SAS kapalıyken O, rota ve "İnişe geç" reddedilir (`engage` `enabled`'a bakar; havada reset sonrası da).
+  - O ve rota bağlarken yükseklik referansı o anki konumun altındaki yüzeyden (`_aglCG`): çatı kenarını geçtiği
+    karede O artık terk edilen zemine göre yakalamıyor (48,4 m yerine 98,4 m → 149 m'ye tırmanış).
+  - O'dan önce rota rehberliği tazelenir (`_updateNav(0)`): aynı karede eklenen noktalar NAV olarak bağlanır.
+  - Eller serbest tutucu tohumlanırken `settling` temizlenir: SAS çubuk hareketi sırasında kapatılıp açılınca hedef
+    hız kaymaz (77 → 48 kt yerine 77 kt).
+  - "İnişe geç" rotanın son noktasına güdümlü hover'dayken de sıradan hover tutucu kurar (`navHover` temizlenir); hemen
+    ardından rota uzatılsa da iniş sürer.
+  - `setWeather` sensörleri yalnız hareketli havaya giriş ve çıkışta örnekler; sakin bir ayarı tekrarlamak örnek yaşını
+    değiştirmez (40 kt eşiğinde aynı karede O, ayar çağrılmamış gibi seçer).
 
 ## Ölçümler (JS testleri)
 

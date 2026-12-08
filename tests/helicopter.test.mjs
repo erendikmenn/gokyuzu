@@ -1326,8 +1326,8 @@ let curve = [];
       fly(f, flatWorld, inp, 90);
       ias.push(f.ias / KT, f.afcs.ap.on && f.afcs.ap.mode === 'cruise');
     }
-    check('34n. AP engaged in the frame of setWeather (20 kt tail wind at 77 kt GS) = engaged a frame later (AP on in cruise, ±1 kt IAS after 90 s)',
-      ias[1] && ias[3] && Math.abs(ias[0] - ias[2]) < 1, `IAS ${ias[0].toFixed(2)} / ${ias[2].toFixed(2)} kt, cruise ${ias[1]} / ${ias[3]}`);
+    check('34n. AP engaged in the frame of setWeather (20 kt tail wind at 77 kt GS) = engaged a frame later (AP on in cruise, ≈ 43.7 KIAS, ±1 kt after 90 s)',
+      ias[1] && ias[3] && Math.abs(ias[0] - ias[2]) < 1 && Math.abs(ias[0] - 43.65) < 1.5, `IAS ${ias[0].toFixed(2)} / ${ias[2].toFixed(2)} kt, cruise ${ias[1]} / ${ias[3]}`);
   }
   // o) calm weather objects ({}, seed only, zero wind): the wind laws stay off, the flight is bit-identical to no
   //    weather (hands-off reset at 45 kt, then the AP and a route engaged and cleared)
@@ -1395,11 +1395,13 @@ let curve = [];
     navLeg(f, 350, 110); const ok = f.engageNav();
     fly(f, flatWorld, inp, 120);
     const gs0 = hspeed(f);
-    if (exit === 'autopilot') f.command('autopilot'); else { f.command('sas'); fly(f, flatWorld, inp, 0.5); f.command('sas'); }
+    let sw = true;
+    if (exit === 'autopilot') { f.command('autopilot'); sw = !f.afcs.ap.on; }
+    else { f.command('sas'); sw = !f.afcs.enabled && !f.afcs.ap.on; fly(f, flatWorld, inp, 0.5); f.command('sas'); sw = sw && f.afcs.enabled && !f.afcs.ap.on; }
     let dg = 0, dh = 0;
     fly(f, flatWorld, inp, 30, 1 / 60, (t, f) => { dg = Math.max(dg, Math.abs(hspeed(f) - gs0)); dh = Math.max(dh, Math.abs(f.position.y - 350)); });
     check(`35a. Route from the hover at 110 kt, then ${exit === 'sas' ? 'SAS off / on' : 'AP off'}: hands-off hold keeps the speed (±5 kt) and altitude (±15 m) for 30 s`,
-      ok && gs0 > 100 * KT && dg < 5 * KT && dh < 15 && !f.crashed, `GS ${(gs0 / KT).toFixed(1)} kt, worst |ΔGS| ${(dg / KT).toFixed(1)} kt, worst |Δh| ${dh.toFixed(1)} m`);
+      ok && sw && !f.afcs.ap.on && gs0 > 100 * KT && dg < 5 * KT && dh < 15 && !f.crashed, `switched ${sw}, GS ${(gs0 / KT).toFixed(1)} kt, worst |ΔGS| ${(dg / KT).toFixed(1)} kt, worst |Δh| ${dh.toFixed(1)} m`);
   }
   // b) rolled for a second from the hover, route engaged for one frame and cleared: the hover hold from there works
   //    like a hover hold engaged directly (hover trim, integrators, position new): stops (< 60 m), then holds the point
@@ -1438,8 +1440,16 @@ let curve = [];
     const mode = f.afcs.ap.mode;
     inp.throttle = lever;
     fly(f, flatWorld, inp, 30);
-    check('35c. Descending ≈ 20 m/s with almost no forward speed, route engaged and cleared: hover hold (horizontal ground speed)',
-      vy < -12 && hs0 < 3 && nav === 'nav' && mode === 'hover' && !f.crashed, `vy ${vy.toFixed(1)} m/s, horizontal ${hs0.toFixed(2)} m/s, ${nav} → ${mode}, GS after 30 s ${hspeed(f).toFixed(2)} m/s`);
+    // (and a cruise hold sinking 12 m/s with no forward speed: hover hold in the next frame)
+    const g = make();
+    g.reset({ x: 0, z: 0, heading: 0, altitude: 600, speed: 0 }, flatWorld);
+    const ing = newInput({ throttle: g.pendingThrottle });
+    fly(g, flatWorld, ing, 1);
+    g.command('autopilot'); g.afcs.ap.mode = 'cruise'; g.velocity.y = -12;
+    fly(g, flatWorld, ing, 1 / 60);
+    const cr = g.afcs.ap.mode;
+    check('35c. Descending ≈ 20 m/s with almost no forward speed, route engaged and cleared / a cruise hold sinking 12 m/s: hover hold (horizontal ground speed)',
+      vy < -12 && hs0 < 3 && nav === 'nav' && mode === 'hover' && cr === 'hover' && !f.crashed, `vy ${vy.toFixed(1)} m/s, horizontal ${hs0.toFixed(2)} m/s, ${nav} → ${mode}, cruise sinking → ${cr}, GS after 30 s ${hspeed(f).toFixed(2)} m/s`);
   }
   // d) AP engaged in the frame of a reset: captures the new flight (40 kt at 500 m), not the previous one (100 kt);
   //    an airborne reset of a parked model engages at once (no weight on wheels from the parked state)
@@ -1457,14 +1467,112 @@ let curve = [];
     g.reset({ x: 0, z: 0, heading: 0 }, flatWorld);
     g.reset({ x: 0, z: 0, heading: 0, altitude: 100, speed: 20 }, flatWorld);
     g.command('autopilot');
-    const h = make(); let gEv = false;
+    const h = make(); let gEv = false, refused = 0;
+    h.reset({ x: 0, z: 0, heading: 0, altitude: 200, speed: 30 }, flatWorld);
+    fly(h, flatWorld, newInput({ throttle: h.pendingThrottle }), 2);
     h.reset({ x: 0, z: 0, heading: 0 }, flatWorld);
-    h.on('autopilot', (e) => { if (e.on) gEv = true; });
+    h.on('autopilot', (e) => { if (e.on) gEv = true; if (e.refused) refused++; });
     h.command('autopilot');
-    const parkedOff = !h.afcs.ap.on && !gEv;
+    const hr = createRoute(); h.setRoute(hr); hr.add(0, -4000, { alt: 200 }); hr.add(0, -9000, { alt: 200 });
+    const hn = h.engageNav();
+    const parkedOff = !h.afcs.ap.on && !gEv && refused === 1 && !hn;
     check('35d. AP engaged in the frame of a reset: holds the new flight (40 kt ±3, 500 m ±10); airborne reset of a parked model engages at once, a parked one refuses',
       mode === 'cruise' && Math.abs(hspeed(f) - 40 * KT) < 3 * KT && Math.abs(f.position.y - 500) < 10 && g.afcs.ap.on && parkedOff && !f.crashed,
       `mode ${mode}, GS ${(hspeed(f) / KT).toFixed(1)} kt, alt ${f.position.y.toFixed(1)} m; parked → airborne engaged ${g.afcs.ap.on}; parked refused ${parkedOff}`);
+  }
+}
+
+{
+  const navLeg2 = (f, pts) => { const r = createRoute(); f.setRoute(r); for (const [x, z, alt] of pts) r.add(x, z, alt === undefined ? {} : { alt }); return r; };
+  // e) SAS off: O, the route button and "İnişe geç" do not engage a hold (refused, AP stays off), also right after an
+  //    airborne reset
+  {
+    const f = make();
+    f.reset({ x: 0, z: 0, heading: 0 }, flatWorld);
+    f.command('sas');
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: 40 }, flatWorld);
+    let on = false, refused = 0;
+    f.on('autopilot', (e) => { if (e.on) on = true; if (e.refused) refused++; });
+    f.command('autopilot');
+    const a = f.afcs.ap.on;
+    navLeg2(f, [[0, -4000, 350], [0, -9000, 350]]);
+    const n = f.engageNav();
+    f.setAssist(true);
+    const l = f.assist.requestApproach();
+    check('35e. SAS off (also right after an airborne reset): O, the route and "İnişe geç" are refused, AP stays off',
+      !f.afcs.enabled && !a && !n && !l && !f.afcs.ap.on && !on && refused >= 1, `O ${a}, route ${n}, landing ${l}, engaged event ${on}, refused ${refused}`);
+  }
+  // f) O in the frame the helicopter crosses onto a 50 m roof (100 m MSL): the radar height captured is over the roof
+  //    (≈ 48 m), not over the ground left behind; altitude held (±3 m) for 20 s
+  {
+    const roof = { ...flatWorld, getObstacleHeight: (x, z) => (z < -100 && z > -600 ? GROUND + 50 : -Infinity) };
+    // (the start nudged until the roof edge falls between the last substep's sample and the end of a frame)
+    let f, inp, cap = null;
+    for (let k = 0; k < 400 && cap === null; k++) {
+      f = make();
+      f.reset({ x: 0, z: -70 - k * 0.013, heading: 0, altitude: GROUND + 100, speed: 12 }, roof);
+      inp = newInput({ throttle: f.pendingThrottle });
+      for (let i = 0; i < 600 && cap === null && f.agl > 60; i++) {
+        f.step(1 / 60, inp, roof);
+        if (f.agl < 60 && f._sens.agl > 60) { f.command('autopilot'); cap = { ap: f.afcs.ap.altitude, agl: f.agl, radar: f.afcs.ap.radar }; }
+      }
+    }
+    let lo = 1e9, hi = -1e9;
+    if (cap) fly(f, roof, inp, 20, 1 / 60, (t, f) => { lo = Math.min(lo, f.position.y); hi = Math.max(hi, f.position.y); });
+    check('35f. O in the frame of crossing onto a 50 m roof: radar height captured over the roof, altitude held ±3 m for 20 s',
+      cap && cap.radar && Math.abs(cap.ap - cap.agl) < 0.5 && hi - (GROUND + 100) < 3 && (GROUND + 100) - lo < 3,
+      cap ? `captured ${cap.ap.toFixed(2)} m (agl ${cap.agl.toFixed(2)}), altitude ${(lo - GROUND).toFixed(1)}…${(hi - GROUND).toFixed(1)} m` : 'no crossing frame');
+  }
+  // g) SAS off during a pitch input at 90 kt, cyclic centred, SAS on 0.5 s later: the hands-off hold keeps the speed at
+  //    SAS on (±3 kt after 30 s; the old settling flag does not move it)
+  {
+    const f = make();
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 400, speed: 90 * KT }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 5);
+    fly(f, flatWorld, inp, 1, 1 / 60, (t, f, inp) => { inp.pitch = 1; });
+    f.command('sas'); inp.pitch = 0;
+    fly(f, flatWorld, inp, 0.5);
+    f.command('sas');
+    fly(f, flatWorld, inp, 1 / 60);
+    const g0 = hspeed(f);
+    fly(f, flatWorld, inp, 30);
+    check('35g. SAS off during a pitch input at 90 kt, SAS on 0.5 s later: the hands-off hold keeps the speed at SAS on (±3 kt after 30 s)',
+      Math.abs(hspeed(f) - g0) < 3 * KT && !f.crashed, `GS at SAS on ${(g0 / KT).toFixed(1)} kt → ${(hspeed(f) / KT).toFixed(1)} kt`);
+  }
+  // h) route points added in the frame of O (route attached, empty): the hold engages in nav and flies it (climbs to
+  //    the 500 m points)
+  {
+    const f = make();
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: 40 }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    const r = createRoute(); f.setRoute(r);
+    fly(f, flatWorld, inp, 1);
+    r.add(0, -6000, { alt: 500 }); r.add(0, -12000, { alt: 500 });
+    f.command('autopilot');
+    const mode = f.afcs.ap.mode;
+    fly(f, flatWorld, inp, 10);
+    check('35h. Route points added in the frame of O: engaged in nav, climbing toward the 500 m points',
+      mode === 'nav' && f.afcs.ap.mode === 'nav' && f.position.y > 360, `mode ${mode} → ${f.afcs.ap.mode}, alt ${f.position.y.toFixed(1)} m`);
+  }
+  // i) "İnişe geç" in the guided hover to the route's last point (250 m away), the route extended before the next step:
+  //    the landing keeps an ordinary hover hold and touches down within 200 s
+  {
+    const f = make();
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 300, speed: 0 }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 1);
+    const r = navLeg2(f, [[0, -250, 300]]);
+    f.engageNav();
+    fly(f, flatWorld, inp, 1);
+    const guided = f.afcs.navHover;
+    f.setAssist(true);
+    const req = f.assist.requestApproach();
+    r.add(0, -20000, { alt: 300 });
+    let td = null;
+    for (let i = 0; i < 200 * 60 && td === null; i++) { f.step(1 / 60, inp, flatWorld); if (f.onGround) td = (i + 1) / 60; }
+    check('35i. "İnişe geç" in the guided hover, the route extended right after: touchdown within 200 s',
+      guided && req && td !== null && !f.crashed, `guided ${guided}, requested ${req}, touchdown ${td === null ? '—' : td.toFixed(1) + ' s'}, mode ${f.afcs.ap.mode}`);
   }
 }
 

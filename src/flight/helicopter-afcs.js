@@ -91,7 +91,7 @@ export class AFCS {
   }
 
   engage(s) {
-    if (s.wow > 0.3) return false;
+    if (!this.enabled || s.wow > 0.3) return false;   // (SAS off: no hold to couple)
     const ap = this.ap;
     ap.on = true;
     this.navHover = false;
@@ -246,7 +246,7 @@ export class AFCS {
     // ≈ 30 to 50 kt, so the cruise hold holds airspeed; = gsF without wind)
     if (this.seedHold) {
       this.seedHold = false;
-      if (!ap.on) { this.uB = holdBlend(s); this.vHold = holdSpeed(s, this.uB); this.uPrev = this.vHold; }
+      if (!ap.on) { this.uB = holdBlend(s); this.vHold = holdSpeed(s, this.uB); this.uPrev = this.vHold; this.settling = false; }
     }
     // (frozen while hands-off: the hold holds; route following: through the air from the hover on, as captured from
     // ≈ 50 kt; = gsF without wind)

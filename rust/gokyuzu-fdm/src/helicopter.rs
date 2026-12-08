@@ -963,9 +963,11 @@ impl HelicopterModel {
     // -------------------------------------------------------------------------------------------- reset
     /// Weather (helicopter.js setWeather): None = off. Kept across resets (a reset re-seeds the turbulence).
     pub fn set_weather(&mut self, cfg: Option<WeatherCfg>) {
+        let was_windy = self.wx.as_ref().map_or(false, |w| w.windy);
         self.wx = cfg.map(Weather::new);
         self.oat_k = match cfg { Some(c) => clamp(1.0 - 0.008 * c.oat_dev_c, 0.7, 1.05), None => 1.0 };   // turboshaft power vs OAT
-        self.sample_sens();
+        // moving air on / off only (a calm setting changes no sensor)
+        if was_windy || self.wx.as_ref().map_or(false, |w| w.windy) { self.sample_sens(); }
     }
 
     /// AFCS sensors from the present state between steps (helicopter.js _sampleSens): an AP engaged after a reset /
@@ -973,7 +975,7 @@ impl HelicopterModel {
     pub(crate) fn sample_sens(&mut self) {
         let e = EulerYXZ::from_quaternion(&self.quat);
         let (theta, phi, psi) = (e.x, -e.z, -e.y);
-        let agl = self.pos.y - self.h_static - self.surf_cg;
+        let agl = self.agl_cg;   // (the readouts': the surface under the present position)
         let vel = self.velocity;
         let mut vb = vel;
         let mut wv = Vec3::default();
@@ -1138,7 +1140,7 @@ impl HelicopterModel {
             HAction::Autopilot => {
                 if self.afcs.ap.on {
                     self.afcs.disengage(); self.lever_mode = LeverMode::Pickup; self.lever_held = self.col; self.pending_throttle = Some(self.col);
-                } else if !self.afcs.engage(&self.sens) {
+                } else if !self.engage_afcs() {
                     self.emit(Ev::Autopilot, 0, &[0.0, -1.0, 1.0]);
                     return -1;
                 }
@@ -1191,12 +1193,21 @@ impl HelicopterModel {
     pub fn nav(&self) -> Option<&LnavOut> { if self.nav_present { Some(&self.lnav.out) } else { None } }
 
     /// Fly the route ("Rotayı uç" on the map): engage the AFCS in nav, or switch the engaged hold to nav.
+    /// O: the hold engaged from the present state (helicopter.js _engageAfcs: route guidance first, fresh height).
+    fn engage_afcs(&mut self) -> bool {
+        if self.route.is_some() { self.update_nav(0.0); }
+        self.sens.agl = self.agl_cg;
+        let s = self.sens;
+        self.afcs.engage(&s)
+    }
+
     pub fn engage_nav(&mut self) -> bool {
         if self.crashed || self.route.is_none() { return false; }
         self.update_nav(0.0);
         let was = self.afcs.ap.on;
         let r = self.route.as_mut().unwrap();
         if r.active == 0 { r.restart_leg(); }
+        self.sens.agl = self.agl_cg;
         let s = self.sens;
         if !self.afcs.engage_nav(&s) { return false; }
         self.sync_autopilot();
