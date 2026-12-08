@@ -42,7 +42,10 @@ export const FW_STATE = Object.freeze({
   ASSIST2: 226,
   // at the last touchdown event (what a JS handler reads then): position x y z, velocity x y z, heading, pitch, roll,
   // verticalSpeed, ias, airspeed, groundSpeed; the warnings bits at the crash event
-  TD_SNAP: 234, CRASH_WARN: 247, LEN: 248,
+  TD_SNAP: 234, CRASH_WARN: 247,
+  // the attached route's sequencing state (route.rs publish_dyn): +0 present, +1 version, +2 seq, +3 active, +4 finished,
+  // +5 originX, +6 originZ, +7 px, +8 pz, +9 ptrack, +10 pValid
+  ROUTE_DYN: 248, LEN: 259,
 });
 /** failures.rs FailCause / Which codes → strings (FailCause 5 = a cause string the caller gave: not kept by the core). */
 export const FAIL_CAUSES = Object.freeze(['', 'failure', 'flameout', 'fire', 'shutdown', null]);
@@ -98,6 +101,11 @@ export const ROUTE_CALLS = { add: 0, move: 1, remove: 2, setAlt: 3, setDefaultAl
 const fnum = (v) => (typeof v === 'number' ? v : NaN);
 /** Route mirror block (route.rs `mirror`): header length, values per waypoint. */
 export const ROUTE_MIRROR = Object.freeze({ HDR: 14, WP: 10, CAP: 128 });
+/** assist.rs BACKUP_RUNWAYS (assist.js): a runway end's `backup` flag. */
+const BACKUP_NAMES = new Set(['LTFM 16L', 'LTFM 34R', 'LTFM 17R', 'LTFM 35L']);
+/** route_load buffer (route.rs `load_slot`): header offsets; then the waypoints × ROUTE_MIRROR.WP. */
+export const ROUTE_LOAD = Object.freeze({ VERSION: 0, CATEGORY: 1, DEFAULT_ALT: 2, ACTIVE: 5, FINISHED: 6, SEQ: 7, ORIGIN: 8, P: 10,
+  N_USER: 14, N_APP: 15, APP_CAT: 16, RW: 17, FROM: 33, HDR: 37 });
 /** HE_STATE.FLAGS bits. */
 export const HE_FLAG = Object.freeze({ ON_GROUND: 1, STALLED: 2, CRASHED: 4, AP_ON: 8, AP_RADAR: 16, LNAV: 32, AFCS: 64, STABILATOR_AUTO: 128 });
 /** Event type codes (gokyuzu-fdm events.rs `Ev`), index = code. */
@@ -352,6 +360,38 @@ export async function loadFdmWasm(source) {
       if (n < 0) return null;
       const p = this._f.route_mirror_ptr(this.h) >> 3, M = ROUTE_MIRROR, m = mem();
       return { count: n, header: m.subarray(p, p + M.HDR), wp: (i) => m.subarray(p + M.HDR + i * M.WP, p + M.HDR + (i + 1) * M.WP) };
+    }
+    /** The page's Route (src/nav/route.js object) into the model as it stands: into the attached route, else the
+     *  held one (attach it with setRoute(true)). endId(rw): the runway end's index in the bound world's ends, -1 when
+     *  it is not there (the autopilot then has no world end for it). Not per frame: call it when the route changed. */
+    routeLoad(route, endId) {
+      this._check();
+      const L = ROUTE_LOAD, W = ROUTE_MIRROR.WP, A = route.approach, user = route.user, pts = A ? A.points : [];
+      const nu = user.length, n = L.HDR + (nu + pts.length) * W;
+      const d = new Float64Array(n);
+      const cat = (c) => Math.max(0, NAV_CATEGORIES.indexOf(c));
+      d[L.VERSION] = route.version; d[L.CATEGORY] = cat(route.category);
+      d[L.DEFAULT_ALT] = fnum(route.defaultAlt); d[L.DEFAULT_ALT + 1] = fnum(route.defaultSpd); d[L.DEFAULT_ALT + 2] = fnum(route.defaultMach);
+      d[L.ACTIVE] = route.active; d[L.FINISHED] = route.finished ? 1 : 0; d[L.SEQ] = route.seq;
+      d[L.ORIGIN] = route.origin.x; d[L.ORIGIN + 1] = route.origin.z;
+      d[L.P] = route.px; d[L.P + 1] = route.pz; d[L.P + 2] = route.ptrack; d[L.P + 3] = route.pValid ? 1 : 0;
+      d[L.N_USER] = nu; d[L.N_APP] = A ? pts.length : -1; d[L.APP_CAT] = A ? cat(A.category) : NaN;
+      if (A) {
+        const r = A.rw;
+        d.set([endId(r), r.x, r.z, r.course, r.dx, r.dz, r.elevation, r.length, r.width, r.aimX, r.aimZ, r.landing === false ? 0 : 1,
+          r.px, r.pz, r.displaced, BACKUP_NAMES.has(r.name) ? 1 : 0], L.RW);
+        const f = A.from;
+        if (f) d.set([1, f.x, f.z, fnum(f.track)], L.FROM);
+      }
+      const wp = (w, i) => {
+        d.set([w.id, w.x, w.z, fnum(w.alt), fnum(w.spd), fnum(w.mach), Math.max(0, WP_KINDS.indexOf(w.kind)), w.fixedAlt ? 1 : 0,
+          w.fixedSpd ? 1 : 0, w.hover ? 1 : 0], L.HDR + i * W);
+      };
+      user.forEach(wp);
+      pts.forEach((w, k) => wp(w, nu + k));
+      const p = ex.gk_alloc(n * 8);
+      try { mem().set(d, p >> 3); if (this._f.route_load(this.h, p, n) !== 1) throw new Error('gokyuzu-wasm: route_load refused the route'); }
+      finally { ex.gk_free(p, n * 8); }
     }
     /** engageNav() ("Rotayı uç"). */
     engageNav() { this._enter(); try { return this._f.engage_nav(this.h) === 1; } finally { this._leave(); } }

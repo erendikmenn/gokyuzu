@@ -190,7 +190,10 @@ pub mod fw_slot {
     /// at the crash event
     pub const TD_SNAP: usize = ASSIST2 + 8;
     pub const CRASH_WARN: usize = TD_SNAP + 13;
-    pub const LEN: usize = CRASH_WARN + 1;
+    /// the attached route's sequencing state (route::publish_dyn: present, version, seq, active, finished, origin x / z,
+    /// px, pz, ptrack, pValid), which the host writes back to the page's Route
+    pub const ROUTE_DYN: usize = CRASH_WARN + 1;
+    pub const LEN: usize = ROUTE_DYN + crate::route::DYN_LEN;
 }
 
 /// Visual block slots (`gk_fw_visual`: FixedWing::get_visual_state, src/flight/fixedwing.js getVisualState).
@@ -305,6 +308,7 @@ impl FwHandle {
         }
         s[TD_SNAP..TD_SNAP + 13].copy_from_slice(&f.emit_snap.td);
         s[CRASH_WARN] = f.emit_snap.crash_warn;
+        route::publish_dyn(&mut s[ROUTE_DYN..ROUTE_DYN + route::DYN_LEN], f.route.as_deref());
         let fm = &f.failures;
         let r = &fm.random;
         s[RANDOM..RANDOM + 5].copy_from_slice(&[r.mode as u8 as f64, r.suspended as u8 as f64, r.source as u8 as f64, r.count as f64, r.elapsed]);
@@ -990,5 +994,5 @@ pub unsafe extern "C" fn gk_fw_clear_pending_throttle(h: *mut FwHandle) { let hd
 // ---------------------------------------------------------------------------------------------------------------------
 // route / LNAV (src/nav: route.js edits, model.setRoute / engageNav), see route.rs
 
-route_exports!(gk_fw_route_new, gk_fw_set_route, gk_fw_route_call, gk_fw_route_mirror_ptr, gk_fw_route_mirror, gk_fw_engage_nav, gk_fw_route_runways, FwHandle, fw);
-route_exports!(gk_he_route_new, gk_he_set_route, gk_he_route_call, gk_he_route_mirror_ptr, gk_he_route_mirror, gk_he_engage_nav, gk_he_route_runways, HeHandle, he);
+route_exports!(gk_fw_route_new, gk_fw_set_route, gk_fw_route_call, gk_fw_route_mirror_ptr, gk_fw_route_mirror, gk_fw_engage_nav, gk_fw_route_runways, gk_fw_route_load, FwHandle, fw);
+route_exports!(gk_he_route_new, gk_he_set_route, gk_he_route_call, gk_he_route_mirror_ptr, gk_he_route_mirror, gk_he_engage_nav, gk_he_route_runways, gk_he_route_load, HeHandle, he);

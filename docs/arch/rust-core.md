@@ -124,7 +124,7 @@ cd rust && PATH=$(brew --prefix rustup)/bin:$PATH \
 ABI (rust/gokyuzu-wasm/src/lib.rs). One handle per model. Inputs are call arguments (NaN = absent). State and events
 are preallocated `f64` blocks inside the handle.
 - `gk_fw_new(specPtr, specLen, contactsPtr, contactsLen, seed) → handle` (rig contacts JSON, null/0 = spec.contacts; `gk_he_new` the same), `gk_fw_free`, `gk_alloc` / `gk_free` (spec / contacts / runway JSON / strings, not per step)
-- `gk_fw_visual(h) → ptr`: getVisualState() into the visual block (`fw_vis`, 58 f64), once per frame; the state block (`fw_slot`, 248 f64) carries the v2 readouts (failure readouts, vSpeeds, hydraulics, failInfo, per-engine values), then `failures.random`, `failures.active` per kind and the rest of the assist readouts (`ASSIST2`), after the route slots; `TD_SNAP` (13) / `CRASH_WARN` hold the readouts at the last touchdown emit and the warnings at the crash emit (the core's `EmitSnap`), so the adapter shows the touchdown / crash handlers the model as the JS ones see it mid-step
+- `gk_fw_visual(h) → ptr`: getVisualState() into the visual block (`fw_vis`, 58 f64), once per frame; the state block (`fw_slot`, 259 f64) carries the v2 readouts (failure readouts, vSpeeds, hydraulics, failInfo, per-engine values), then `failures.random`, `failures.active` per kind and the rest of the assist readouts (`ASSIST2`), after the route slots; `TD_SNAP` (13) / `CRASH_WARN` hold the readouts at the last touchdown emit and the warnings at the crash emit (the core's `EmitSnap`), so the adapter shows the touchdown / crash handlers the model as the JS ones see it mid-step; `ROUTE_DYN` (11) the attached route's sequencing state (version, seq, active, finished, origin, px / pz / ptrack / pValid)
 - `gk_fw_ap_set(h, altitude, heading, speed)` (NaN = unchanged): autopilot target writes (src/sim/commands.js apTargets)
 - `gk_fw_set_world(h, present, capBits, runwaysPtr, runwaysLen)`
 - `gk_fw_reset(h, x, z, heading, altitude, speed, mass, fuel, flapIndex, gearDown, throttle, vs, approach, bank, parkingBrake)`
@@ -144,7 +144,9 @@ are preallocated `f64` blocks inside the handle.
   (add / move / remove / setAlt / setDefaultAlt / setSpeed / setDefaultSpeed / directTo / directToPoint / setApproach /
   clearApproach / clear / setPosition / restart; NaN = null), `gk_fw_route_runways(h, json)` (the runway ends
   setApproach indexes: the map's, which a helicopter's world lacks), `gk_fw_route_mirror(h)` / `_mirror_ptr` (the
-  waypoint list, on demand when the NAV block's version / seq changed), `gk_fw_engage_nav(h)`. The NAV block in the state
+  waypoint list, on demand when the NAV block's version / seq changed), `gk_fw_engage_nav(h)`, `gk_fw_route_load(h, ptr, n)`
+  (the page's Route as it stands, `route::load_slot` buffer: header, then the user and approach waypoints; into the
+  attached route, else the held one; the LNAV state stays, it sees the edit through `version` as in JS). The NAV block in the state
   (FW 79..111, HE 71..103) carries lnav.js `out` and the route header every call.
 
 The span is written through the pointer passed with `gk_span`, never behind a live `&mut`.
@@ -265,7 +267,7 @@ host: `src/flight/wasm-model.js` wraps `fdm-wasm.mjs` in the FixedWingModel / He
 | 1. helicopter input back-drive | `gk_he_step` returns the lever; the adapter writes `input.throttle`. The snapshot's lever-out field reads it. |
 | 2. `pendingThrottle` read-and-clear | `PENDING_THROTTLE` slot (NaN = null) + `clearPendingThrottle()`. An edge / sequence counter for the worker is a one-slot addition. |
 | 3. synchronous return values | Every export returns synchronously inside the worker. Only the render side needs the ack path, which is the same as for the JS model. |
-| 4. route by reference | The route lives in the Rust model (held by the handle while detached); map edits are `gk_*_route_call` commands, the NAV block publishes guidance + route version / seq, the mirror block the waypoints. The map's names, `legs()` and `clearance()` are computed from the mirror on the render side. |
+| 4. route by reference | The page's Route stays the JS object (route.js edits, buildApproach, names, listeners). The adapter loads it into the core with `gk_*_route_load` before a call when its version / waypoints changed, and writes the core's sequencing state (`ROUTE_DYN`) back after every call; the restart on reset becomes `route._changed('restart')`. `nav.name` / `nav.rw` / `nav.route` come from the JS Route. (`route_call` / the mirror remain for the parity replay.) |
 | 5. world queries | The world imports above, served by `composeQueries` in the worker. |
 | 6. flat command arguments | The ABI is already flat (numbers + JSON strings for spec / runways). |
 | 7. events from inside the step | The WASM already delivers events after the call. A command from a handler applies on the next call. |
@@ -277,14 +279,8 @@ host: `src/flight/wasm-model.js` wraps `fdm-wasm.mjs` in the FixedWingModel / He
 1. `wasm-model.js` fixed wing: reads + commands + events, with `sim-parity.test.mjs` / `sim-view.test.mjs` run over it
    (bit-exact schema, identical command returns and event streams).
 2. Helicopter shim on the same base.
-3. Route commands: `navRoute` becomes a proxy over `routeCall` / `routeMirror`, then `?fdm=wasm` in both hosts, with
-   a game-level smoke test. What the proxy rebuilds on the JS side:
-   - names (`String(i + 1)`, GİRİŞ, IF, FAF, the runway ident) and the approach's runway from an id → runway end table;
-   - `route.on(cb)`: fired when the NAV block's route version / seq changes (edits, sequencing, the restart on reset);
-   - `legs()`, `clearance()`, `onApproach`, `approachStart` and the approach object setApproach returns (the WASM call
-     returns true), from the mirror;
-   - aircraft change: the route is rebuilt on the new handle from the mirror (no handle-to-handle move export);
-   - a new world: `newRoute` again (the route's runway end copies and obstacle flag come from the world at creation).
+3. Route: `route_load` + write-back (see blocker 4; done for the fixed wing, adapter step 5), then `?fdm=wasm` in both
+   hosts, with a game-level smoke test.
 4. CI: `wasm-replay.mjs` over the recordings, plus the sim suites with the WASM model.
 
 The assist layer's readout is already in the state block; the shim maps it back to `assist.phase / cue / prot / app / at`

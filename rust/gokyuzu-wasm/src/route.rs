@@ -6,7 +6,8 @@
 //! the mirror act on "the route" = held, else the attached one (the parity replay's `RouteHost`, src/route_snap.rs).
 //! Edits run outside `step()` (they may allocate: a user waypoint past the reserved capacity), the step itself does not.
 use gokyuzu_fdm::autopilot::RunwayEnd;
-use gokyuzu_fdm::nav::{Bounds, LnavOut, NavCat, NavEnv, Route};
+use gokyuzu_fdm::nav::route::Approach;
+use gokyuzu_fdm::nav::{Bounds, From, LnavOut, NavCat, NavEnv, Route, Wp, WpKind};
 use gokyuzu_fdm::world::World;
 
 /// LnavOut + route header slots (relative to the model's NAV base); NaN while there is no nav / route.
@@ -74,6 +75,31 @@ pub mod call {
     pub const RESTART: u32 = 13;         // (x, z, track) → NaN
 }
 
+/// `gk_*_route_load` buffer: the page's Route (src/nav/route.js) as it stands, header then `n_user + n_app` waypoints
+/// × `mirror::WP` (user points, then the approach points). NaN = null.
+pub mod load_slot {
+    pub const VERSION: usize = 0;
+    pub const CATEGORY: usize = 1;       // NavCat
+    pub const DEFAULT_ALT: usize = 2;    // + DEFAULT_SPD, DEFAULT_MACH
+    pub const ACTIVE: usize = 5;
+    pub const FINISHED: usize = 6;
+    pub const SEQ: usize = 7;
+    pub const ORIGIN: usize = 8;         // x, z
+    pub const P: usize = 10;             // px, pz, ptrack, pValid
+    pub const N_USER: usize = 14;
+    pub const N_APP: usize = 15;         // -1: no approach
+    pub const APP_CAT: usize = 16;       // NavCat
+    /// the approach's runway end: id (its index in the bound world's ends, by name; -1 = not there), then x, z, course,
+    /// dx, dz, elevation, length, width, aimX, aimZ, landing, px, pz, displaced, backup
+    pub const RW: usize = 17;
+    pub const FROM: usize = 33;          // present, x, z, track
+    pub const HDR: usize = 37;
+}
+
+/// The attached route's sequencing state (`publish_dyn`, the host writes it back to the page's Route): present,
+/// version, seq, active, finished, originX, originZ, px, pz, ptrack, pValid.
+pub const DYN_LEN: usize = 11;
+
 fn b(x: bool) -> f64 { if x { 1.0 } else { 0.0 } }
 fn opt(x: f64) -> Option<f64> { if x.is_nan() { None } else { Some(x) } }
 fn or_nan(x: Option<f64>) -> f64 { x.unwrap_or(f64::NAN) }
@@ -123,6 +149,59 @@ pub fn route_call(r: &mut Route, code: u32, a: [f64; 4], rw: Option<RunwayEnd>, 
     }
 }
 
+fn kind_of(c: f64) -> WpKind {
+    match c as u8 { 1 => WpKind::Base, 2 => WpKind::If, 3 => WpKind::Faf, 4 => WpKind::Thr, 5 => WpKind::Hov, _ => WpKind::Wpt }
+}
+fn cat_of(c: f64) -> NavCat { match c as u8 { 1 => NavCat::Fighter, 2 => NavCat::Helicopter, _ => NavCat::Airliner } }
+fn wp_of(p: &[f64]) -> Wp {
+    Wp { id: p[0] as u32, x: p[1], z: p[2], alt: opt(p[3]), spd: opt(p[4]), mach: opt(p[5]), kind: kind_of(p[6]),
+         fixed_alt: p[7] == 1.0, fixed_spd: p[8] == 1.0, hover: p[9] == 1.0 }
+}
+
+/// Overwrites `r` with the page's route (`load_slot` buffer). The LNAV state (lnav.rs lastSeq / lastVersion / legStartAlt)
+/// is the model's and stays: it sees the edit through `version` as the JS one does. env / next_id stay (the core makes no
+/// edits for this host). False (nothing changed) for a malformed buffer.
+pub fn load_route(r: &mut Route, d: &[f64]) -> bool {
+    use load_slot::*;
+    if d.len() < HDR { return false; }
+    let nu = d[N_USER] as usize;
+    let na = if d[N_APP] < 0.0 { None } else { Some(d[N_APP] as usize) };
+    if na.is_some_and(|a| a > 4) || nu > d.len() { return false; }
+    let n = nu + na.unwrap_or(0);
+    if n.checked_mul(mirror::WP).and_then(|x| x.checked_add(HDR)) != Some(d.len()) { return false; }
+    let wp = |i: usize| wp_of(&d[HDR + i * mirror::WP..HDR + (i + 1) * mirror::WP]);
+    r.user.clear();
+    for i in 0..nu { r.user.push(wp(i)); }
+    r.approach = na.map(|a| {
+        let e = &d[RW..RW + 16];
+        let rw = RunwayEnd { id: if e[0] < 0.0 { u32::MAX } else { e[0] as u32 }, x: e[1], z: e[2], course: e[3], dx: e[4], dz: e[5],
+            elevation: e[6], length: e[7], width: e[8], aim_x: e[9], aim_z: e[10], landing: e[11] == 1.0, px: e[12], pz: e[13],
+            displaced: e[14], backup: e[15] == 1.0 };
+        let mut points = [Wp::default(); 4];
+        for (k, p) in points.iter_mut().enumerate().take(a) { *p = wp(nu + k); }
+        let from = if d[FROM] == 1.0 { Some(From { x: d[FROM + 1], z: d[FROM + 2], track: d[FROM + 3] }) } else { None };
+        Approach { rw, category: cat_of(d[APP_CAT]), points, len: a, from }
+    });
+    r.n_wp = n;
+    r.category = cat_of(d[CATEGORY]);
+    r.default_alt = opt(d[DEFAULT_ALT]); r.default_spd = opt(d[DEFAULT_ALT + 1]); r.default_mach = opt(d[DEFAULT_ALT + 2]);
+    r.active = d[ACTIVE] as usize; r.finished = d[FINISHED] == 1.0;
+    r.version = d[VERSION] as u32; r.seq = d[SEQ] as u32;
+    r.origin_x = d[ORIGIN]; r.origin_z = d[ORIGIN + 1];
+    r.px = d[P]; r.pz = d[P + 1]; r.ptrack = d[P + 2]; r.p_valid = d[P + 3] == 1.0;
+    true
+}
+
+/// The attached route's sequencing state (DYN_LEN slots; NaN without one).
+pub fn publish_dyn(s: &mut [f64], r: Option<&Route>) {
+    s.fill(f64::NAN);
+    s[0] = b(r.is_some());
+    if let Some(r) = r {
+        s[1..DYN_LEN].copy_from_slice(&[r.version as f64, r.seq as f64, r.active as f64, b(r.finished), r.origin_x, r.origin_z,
+            r.px, r.pz, r.ptrack, b(r.p_valid)]);
+    }
+}
+
 /// LnavOut + route header into the state block's NAV slots.
 pub fn publish_nav(s: &mut [f64], nav: Option<&LnavOut>, route: Option<&Route>) {
     use nav_slot::*;
@@ -166,7 +245,22 @@ pub fn write_mirror(o: &mut [f64], route: Option<&Route>) -> i32 {
 /// Exports for one model type: `$p` prefix, `$H` handle, `$get` handle accessor.
 #[macro_export]
 macro_rules! route_exports {
-    ($new:ident, $set:ident, $call:ident, $mirror_ptr:ident, $mirror:ident, $engage:ident, $runways:ident, $H:ty, $get:ident) => {
+    ($new:ident, $set:ident, $call:ident, $mirror_ptr:ident, $mirror:ident, $engage:ident, $runways:ident, $load:ident, $H:ty, $get:ident) => {
+        /// The page's Route as it stands (`route::load_slot` buffer, `n` f64): into the attached route, else the held one
+        /// (a new one when there is none; attach it with set_route). No step, no events, not published until the next
+        /// call. Returns 1, 0 for a malformed buffer. Not per step (it may allocate).
+        /// # Safety
+        /// `p`/`n` readable (f64-aligned).
+        #[no_mangle]
+        pub unsafe extern "C" fn $load(h: *mut $H, p: *const f64, n: usize) -> i32 {
+            let hd = $get(h);
+            let d = if p.is_null() || n == 0 { &[][..] } else { core::slice::from_raw_parts(p, n) };
+            if hd.model.route.is_none() && hd.route_held.is_none() {
+                hd.route_held = Some($crate::route::new_route(1, hd.world.caps.obstacle_height, None));
+            }
+            let r = match hd.model.route_mut() { Some(r) => r, None => hd.route_held.as_deref_mut().unwrap() };
+            $crate::route::load_route(r, d) as i32
+        }
         /// The runway ends setApproach picks from (runways.json; empty / invalid = the bound world's). The map's
         /// runways, which a helicopter's world does not carry. Not per step. Fixed wing: leave it unset or pass the
         /// world's own runways.json, because the autopilot looks the approach's end id up in the world's ends.

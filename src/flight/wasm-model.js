@@ -17,6 +17,9 @@
 // them during it), with the same info objects (types, keys, key order). A listener that reads the model sees its state
 // at the end of the call, except `touchdown` / `crash`: their handlers see the model as at the emit (touchdown: the
 // readouts sampleTouchdown reads, groundSpeed, autopilot.on, crashed; crash: warnings), then the end-of-call state again.
+// Route: setRoute(route) takes the page's src/nav/route.js object; the core flies a copy, loaded (route_load) before a
+// call when the page edited it, and its sequencing state (active, seq, finished, origin, px…) is written back into the
+// object after every call (the restart on reset: route._changed('restart'), as route.restart does in JS).
 // Known differences: gear / flaps handlers see the new gearHandleDown / flapsIndex (the JS readouts lag a step; nothing in
 // src subscribes to 'gear' / 'flaps'). assist.requestApproach() uses the bound world (JS: the world of the last step with
 // the layer on, so before the first such step the JS answers noRunway 'none' and the core starts the approach). failures: a façade over the core's manager (active / random as the JS objects publish them).
@@ -26,8 +29,11 @@ import { turkishDative } from './fixedwing-util.js';
 import { FAILURE_KINDS } from './failures.js';
 import { FW_STATE as S, FW_FLAG, FW_FLAG2, FW_VIS as V, WARN_NAMES, ATHR_MODES, CONTROL_LAWS, APU_STATES, VSPEED_KEYS,
   FAIL_INFO_KEYS, FW_ACTIONS, EVENT_TYPES, RANDOM_MODES, FAIL_CAUSES, FAIL_WHICH, AP_REASONS, NAV_EVENTS, ASSIST_EVENTS, ASSIST_PHASES,
-  ASSIST_CUES, ASSIST_PROTS, ASSIST_STAGES, ASSIST_VIAS } from '../../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
+  ASSIST_CUES, ASSIST_PROTS, ASSIST_STAGES, ASSIST_VIAS,
+  NAV_SLOT as NS, WP_KINDS, NAV_PHASES } from '../../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
 
+/** The approach runway id of a route approach to an end the bound world does not have (route.rs load: u32::MAX). */
+const NO_END = 4294967295;
 // fixedwing.rs Reason → fixedwing.js _crash texts (Obstacle: `${turkishDative(hit)} çarptı`); Cause → crashCause
 const CRASH_TEXTS = ['', 'Sayısal hata', 'Uçak suya düştü', 'Uçak araziye çarptı', 'Uçak yere çakıldı', 'Çok sert iniş: iniş takımı kırıldı',
   'İniş takımı kırıldı', 'İniş takımları açılmadan gövde üzerine inildi', 'Kuyruk yere sert çarptı', 'Çok sert iniş',
@@ -242,6 +248,16 @@ export class WasmFixedWing {
     hidden(this, '_ends', []);
     hidden(this, '_pending', null);
     hidden(this, '_vsGreenDot', false);   // vSpeeds.greenDot: the JS model adds it at the first reset / step
+    // route (src/nav/route.js object, as the JS model holds it): the core flies a copy, loaded when the page edited it
+    // (version / waypoints / the bound world's ends changed), its sequencing state written back after every call
+    hidden(this, '_routeVer', -1);
+    hidden(this, '_routeWps', null);
+    hidden(this, '_routeEnds', null);
+    hidden(this, '_navRan', false);   // the call ran LNAV (lnav.js update: nav.name is set then)
+    // nav: lnav.js's out object (one per model, key order of its literal), null while no route is attached
+    hidden(this, '_navOut', { ...tpl._lnav.out });
+    hidden(this, '_navApName', null);       // fixedwing.js _updateNav: approachRunway = route.approach.name (then)
+    hidden(this, '_routeRestart', null);   // route.restart in the call: route._changed('restart') after the events
     // autobrake codes (fixedwing.rs ab_code): 0 '', 1 'RTO', 2 + i decel key i, 1000 'MED', 1001 the landing key
     const ab = spec.autobrake || {};
     hidden(this, '_abNames', ['', 'RTO', ...Object.keys(ab.decel || {})]);
@@ -309,10 +325,11 @@ export class WasmFixedWing {
     this._ap.altitude = s[S.AP_ALTITUDE]; this._ap.heading = s[S.AP_HEADING]; this._ap.speed = s[S.AP_SPEED];
     A.mode = apModeName(s[S.AP_MODE]); A.athr = (fl & FW_FLAG.ATHR) !== 0; A.lnav = (fl & FW_FLAG.LNAV) !== 0;
     // the core's id of the runway end (runway_ends_from_json over the bound world's runways: same order and skips as
-    // runwayEnds). Open (adapter step 5): a route approach to an end set with setRouteRunways indexes that table, and
-    // an end the world does not know (u32::MAX) carries the route approach's own name in JS
+    // runwayEnds). A route approach to an end the world does not have (route_load: u32::MAX): the approach's own name
     const ar = s[S.AP_APPROACH_RUNWAY];
-    A.approachRunway = ar >= 0 && this._ends[ar] ? this._ends[ar].name : null;
+    A.approachRunway = ar >= 0 && this._ends[ar] ? this._ends[ar].name
+      : ar === NO_END ? this._navApName : null;
+    this._pullNav(s);
     const n = Math.min(s[S.ENG_COUNT], this.engines.length);
     for (let i = 0; i < n; i++) { this.engines[i].n1 = s[S.ENG + 2 * i]; this.engines[i].thrust = s[S.ENG + 2 * i + 1]; }
     if (this.tvc) this.tvc.pitch = s[S.TVC_PITCH];
@@ -350,15 +367,80 @@ export class WasmFixedWing {
     }
   }
 
+  /** nav (lnav.js out) from the NAV slots; the route's sequencing state back into the page's Route. */
+  _pullNav(s) {
+    const N = S.NAV, r = this.route;
+    if (s[N + NS.PRESENT] !== 1) this.nav = null;
+    else {
+      const o = this._navOut;
+      o.valid = s[N + NS.VALID] === 1; o.index = s[N + NS.INDEX]; o.count = s[N + NS.COUNT];
+      // (lnav.js sets the name with the leg it computes: from the route's waypoint, when LNAV ran in this call)
+      // (and rw: lnav.js writes both on its valid path only, the invalid ones keep the old values)
+      if (this._navRan && o.valid && r && r.waypoints[o.index]) {
+        o.name = r.waypoints[o.index].name;
+        o.rw = s[N + NS.RW] === -1 ? null : r.approach ? r.approach.rw : null;
+      }
+      const k = s[N + NS.KIND];
+      o.kind = k < 0 ? '' : WP_KINDS[k];
+      o.dist = s[N + NS.DIST]; o.brg = s[N + NS.BRG]; o.course = s[N + NS.COURSE]; o.xtk = s[N + NS.XTK]; o.along = s[N + NS.ALONG];
+      o.legLength = s[N + NS.LEG_LENGTH]; o.trackCmd = s[N + NS.TRACK_CMD]; o.alt = s[N + NS.ALT]; o.speed = s[N + NS.SPEED];
+      o.phase = NAV_PHASES[s[N + NS.PHASE]]; o.appArm = s[N + NS.APP_ARM] === 1;
+      o.hover = s[N + NS.HOVER] === 1; o.hx = s[N + NS.HX]; o.hz = s[N + NS.HZ]; o.hAlt = s[N + NS.H_ALT];
+      o.remaining = s[N + NS.REMAINING]; o.seq = s[N + NS.SEQ]; o.finished = s[N + NS.FINISHED] === 1; o.route = r;
+      o.turnRadius = s[N + NS.TURN_RADIUS]; o.legSpeed = s[N + NS.LEG_SPEED]; o.spdMach = s[N + NS.SPD_MACH]; o.spdAuto = s[N + NS.SPD_AUTO] === 1;
+      this.nav = o;
+    }
+    if (this._navRan && r) this._navApName = r.approach ? r.approach.name : null;
+    this._navRan = false;
+    // write-back: only while the page's route is the one loaded (an edit since then is loaded by the next call)
+    const d = S.ROUTE_DYN;
+    if (!r || s[d] !== 1 || this._routeStale(r)) return;
+    r.seq = s[d + 2]; r.active = s[d + 3]; r.finished = s[d + 4] === 1; r.origin.x = s[d + 5]; r.origin.z = s[d + 6];
+    r.px = s[d + 7]; r.pz = s[d + 8]; r.ptrack = s[d + 9]; r.pValid = s[d + 10] === 1;
+    // route.restart() (reset with a route) is an edit in JS: version + 1, the listeners (the map) told
+    // (its listeners are told at the end of _after, once the call's events are out: one may call the model)
+    if (s[d + 1] !== r.version) { this._routeVer = s[d + 1]; this._routeRestart = r; }
+  }
+
+  /** Before a call that may fly / sequence the route: load the page's route when it changed since the last load. */
+  _syncRoute() {
+    const r = this.route;
+    if (r && this._routeStale(r)) this._loadRoute(r);
+  }
+  /** The page edited the route since the last load (or the world's runway ends changed). */
+  _routeStale(r) { return r.version !== this._routeVer || r.waypoints !== this._routeWps || this._ends !== this._routeEnds; }
+  _loadRoute(r) {
+    const ends = this._ends;
+    this._w.routeLoad(r, (rw) => ends.findIndex((e) => e.name === rw.name));
+    this._routeVer = r.version; this._routeWps = r.waypoints; this._routeEnds = ends;
+  }
+
+  /** setRoute(route | null): attach the page's Route (the core flies a copy of it) or detach. */
+  setRoute(route) {
+    route = route || null;
+    if (route) this._loadRoute(route);
+    this._w.setRoute(!!route);
+    this.route = route;
+    if (!route) this._routeVer = -1;
+    this._navRan = !!route;
+    this._after();
+  }
+  /** Fly the route (engage the autopilot in NAV, or HDG → NAV). */
+  engageNav() { this._syncRoute(); const r = this._w.engageNav(); this._after(); return r; }
+
   _bind(world) {
     if (world === undefined || world === this._world) return;
     this._world = world || null;
     this._ends = runwayEnds(world && world.runways);
   }
 
-  reset(start, world, opts) { this._bind(world); this._w.reset(start, opts, world); this._vsGreenDot = true; this._after(); }
+  reset(start, world, opts) {
+    this._bind(world); this._syncRoute();
+    this._w.reset(start, opts, world); this._vsGreenDot = true; this._navRan = true; this._after();
+  }
   step(dt, input, world) {
-    this._bind(world);
+    this._bind(world); this._syncRoute();
+    this._navRan = !this.crashed && !this.ditched;   // (fixedwing.js step: no _updateNav when crashed / ditched)
     this.failures.random._pushHost();
     this._w.step(dt, input, world);
     this._vsGreenDot = true;
@@ -366,6 +448,7 @@ export class WasmFixedWing {
   }
   /** setAssist(on): the layer is created on first use (then model.assist); returns it, or null (never created). */
   setAssist(on) {
+    this._syncRoute();
     const exists = this._w.setAssist(on);
     if (exists && !this.assist) this.assist = new WasmAssist(this);
     this._after();
@@ -373,6 +456,7 @@ export class WasmFixedWing {
   }
   command(action) {
     if (!FW_ACTIONS.includes(action)) return undefined;   // (the JS switch's default: the core is not called, no events)
+    this._syncRoute();
     const r = this._w.command(action);
     this._after();
     return r;
@@ -384,6 +468,11 @@ export class WasmFixedWing {
   _after() {
     this._pull();
     this.failures._sync();
+    this._deliver();
+    const r = this._routeRestart;
+    if (r) { this._routeRestart = null; r._changed('restart'); }   // (version + 1: the core's, set at the load / write-back)
+  }
+  _deliver() {
     const w = this._w, n = w.eventCount;
     if (!n) return;
     if (w.eventsDropped && !this._dropWarned) { this._dropWarned = true; console.warn(`wasm-model: ${w.eventsDropped} events of one call dropped (buffer full)`); }

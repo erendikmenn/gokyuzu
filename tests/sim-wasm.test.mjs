@@ -15,6 +15,7 @@ import { loadFdmWasm } from '../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
 import { layout, createBuffer, StringTable, RefTable, H, AIRCRAFT_IDS } from '../src/sim/schema.js';
 import { createPublisher } from '../src/sim/publisher.js';
 import { sampleTouchdown } from '../src/missions/landing-score.js';
+import { createRoute } from '../src/nav/route.js';
 
 const wasmPath = process.env.GK_FDM_WASM || fileURLToPath(new URL('../rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm', import.meta.url));
 if (!existsSync(wasmPath)) { console.log(`sim-wasm: skipped (no WASM build at ${wasmPath})`); process.exit(0); }
@@ -31,7 +32,7 @@ function rng(seed) { let s = (seed * 2654435761) >>> 0 || 1; return () => { s ^=
 
 // Fields the WASM model does not publish yet (group.field; group.* = the whole group). The adapter's next steps empty
 // this list: route (step 5).
-const MISSING = new Set(['nav.*']);
+const MISSING = new Set([]);
 // event info objects: same keys in the same order, values bit for bit (THREE vectors by x / y / z)
 const EVENTS = ['warning', 'gear', 'flaps', 'reverser', 'autopilot', 'afterburner', 'stall', 'touchdown', 'takeoff', 'ditch', 'crash', 'failure', 'nav', 'assist'];
 function sameInfo(a, b) {
@@ -79,7 +80,8 @@ function compare(L, fa, sa, fb, sb, ra, rb) {
           case 'n': va = [bit(wa, f.bit), bit(wa, f.bit + 1), fa[ea + g.words + f.val]]; vb = [bit(wb, f.bit), bit(wb, f.bit + 1), fb[eb + g.words + f.val]]; break;
           case 's': va = sa.str(fa[ea + g.words + f.val]); vb = sb.str(fb[eb + g.words + f.val]); break;
           // references: two tables; the same object (runway ends: runwayEnds caches one list per runways object)
-          case 'r': va = ra.ref(fa[ea + g.words + f.val]); vb = rb.ref(fb[eb + g.words + f.val]); break;
+          // (each model flies its own Route: the WASM one's counts as the JS one's twin)
+          case 'r': va = ra.ref(fa[ea + g.words + f.val]); vb = rb.ref(fb[eb + g.words + f.val]); if (vb && vb === twinRoute.get(va)) vb = va; break;
           case 'v3': case 'q4': { const k = f.type === 'v3' ? 3 : 4; va = Array.from(fa.subarray(ea + g.words + f.val, ea + g.words + f.val + k)); vb = Array.from(fb.subarray(eb + g.words + f.val, eb + g.words + f.val + k)); break; }
           case 'f': va = fa[ea + g.words + f.val]; vb = fb[eb + g.words + f.val]; break;
           default: {   // aN: count, then the values
@@ -100,6 +102,22 @@ const rw28L = runwayEnds(RUNWAYS).find((e) => e.name === 'KSFO 28L');
 const onFinal = (id, d) => ({ x: rw28L.x - rw28L.dx * d, z: rw28L.z - rw28L.dz * d, heading: rw28L.course,
   altitude: rw28L.elevation + (d + 300) * Math.tan(3 * Math.PI / 180), speed: SPECS[id].spawnSpeed });
 const lastDetent = (id) => SPECS[id].flapDetents.length - 1;
+// route scenario: each model flies its own Route (the page's object; built by the same edits), from 26 km out on the
+// KSFO 28L centreline: two user points (one 3 km right), then the approach
+const routes = new Map();
+const twinRoute = new Map();   // the JS model's Route → the WASM model's
+const along = (d, lat = 0) => ({ x: rw28L.x - rw28L.dx * d - rw28L.dz * lat, z: rw28L.z - rw28L.dz * d + rw28L.dx * lat });
+const routeOf = (m) => {
+  let r = routes.get(m);
+  if (!r) {
+    r = createRoute(); r.env = { groundAt: () => 4, bounds: null };
+    r.restarts = 0; r.on((k) => { if (k === 'restart') r.restarts++; });
+    routes.set(m, r);
+  }
+  return r;
+};
+const routeStart = (id) => ({ ...along(26000), heading: rw28L.course, altitude: 1200, speed: SPECS[id].spawnSpeed });
+const ROUTE_DYN = ['version', 'seq', 'active', 'finished', 'px', 'pz', 'ptrack', 'pValid', 'restarts'];
 // cmds: frame → command (both models; the return values are compared too)
 const SCEN = [
   { name: 'ground', start: () => ({ x: 0, z: 0, heading: 0 }), cmds: { 60: 'flapsDown', 120: 'flapsDown', 180: 'speedbrake', 240: 'lights', 300: 'canopy', 360: 'reverser', 420: 'reverser', 480: 'speedbrake', 540: 'flapsUp', 600: 'autopilot' } },
@@ -156,6 +174,20 @@ const SCEN = [
       5: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach(),
       2400: (m) => { m.assist.cancelApproach(); return m.assist.manualApp; }, 2500: (m) => m.assist.requestApproach() },
     pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, calm: true, secs: 150 },
+  { name: 'route LNAV', route: true, calm: true, secs: 75, start: routeStart,
+    cmds: {
+      1: (m) => { const r = routeOf(m), a = along(20000, 3000), b = along(15000); r.add(a.x, a.z); r.add(b.x, b.z, { alt: 900 });
+        r.setApproach(rw28L, SPECS[m.spec.id] && SPECS[m.spec.id].category === 'fighter' ? 'fighter' : 'airliner'); m.setRoute(r); return r.length; },
+      2: (m) => m.engageNav(),
+      // edits while flying: an inserted point, the default altitude, then detach / attach, a direct-to and a reset
+      600: (m) => { const r = routeOf(m), c = along(22000, -1500); return r.add(c.x, c.z, { index: 1 }).kind; },
+      900: (m) => { routeOf(m).setDefaultAlt(1000); return routeOf(m).version; },
+      1500: (m) => { m.setRoute(null); return m.nav; },
+      1560: (m) => { m.setRoute(routeOf(m)); return m.engageNav(); },
+      2400: (m) => { const r = routeOf(m); return r.directTo(r.waypoints[r.approachStart].id); },
+      3000: (m) => { m.reset(routeStart(m.spec.id), world); return routeOf(m).restarts; },
+      3001: (m) => m.engageNav(),
+    } },
   { name: 'ILS autoland', start: (id) => onFinal(id, 9000), opts: (id) => ({ approach: true, gearDown: true, flapIndex: lastDetent(id) }), cmds: { 1: 'autopilot' }, calm: true, secs: 120 },
 ];
 for (const id of IDS) for (const sc of SCEN) {
@@ -165,6 +197,7 @@ for (const id of IDS) for (const sc of SCEN) {
   if (sc.contacts) mo.contacts = sc.contacts(id);
   const js = createFixedWingModel(SPECS[id], mo), wm = createWasmFixedWing(fdm, SPECS[id], mo);
   const ea = [], eb = [];
+  if (sc.route) twinRoute.set(routeOf(js), routeOf(wm));
   // what the game's handlers read of the model at the event (src/ui/landing.js sampleTouchdown, mission-hooks / ff-runtime
   // autopilot.on, tutorial / assist-hud crashed / assist, the tutorial's crash telemetry warnings)
   const atEvent = (m, t) => t === 'touchdown'
@@ -222,6 +255,12 @@ for (const id of IDS) for (const sc of SCEN) {
     const b = compare(L, P.f64, P.strings, Q.f64, Q.strings, P.refs, Q.refs);
     if (b.length && bad.length < 6) bad.push(`step ${i}: ${b.slice(0, 4).join('; ')}`);
     cmpEvents(`step ${i}`);
+    // the route's sequencing state (written back into the page's Route)
+    if (sc.route && routes.has(js) && bad.length < 6) {
+      const a = routes.get(js), b = routes.get(wm);
+      const k = ROUTE_DYN.find((f) => !Object.is(a[f], b && b[f])) ?? (!Object.is(a.origin.x, b.origin.x) || !Object.is(a.origin.z, b.origin.z) ? 'origin' : null);
+      if (k) bad.push(`step ${i}: route.${k} js ${JSON.stringify(a[k] ?? a.origin)} wasm ${JSON.stringify(b && (b[k] ?? b.origin))}`);
+    }
     if (js.crashed && i % 60 === 59) break;
     if (sc.calm && js.onGround && js.groundSpeed < 1) break;
   }
