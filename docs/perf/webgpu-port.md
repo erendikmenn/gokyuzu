@@ -471,6 +471,100 @@ Answers to the open questions of the baseline window:
   draws (bundled opaques would draw after sky, water and transparents). Estimated gain 2–4 of ~18 ms/s, i.e. a few
   % of `renderer.render`. `?bundles=1` stays a stub.
 
+### Paired A/B measurements
+
+The phone class could not settle sub-0.5 ms questions with the A/B/A runs above: A/A spread 0.1-1.1 ms and a level
+shift between phases at the same measured throttle. `tools/perf/ab.mjs` is a paired, interleaved harness whose
+exclusion rule and verdict were fixed before the data below was collected (statistics: `tools/perf/ab-stats.mjs`,
+tested by `tests/perf-ab.test.mjs`; report: `tools/perf/ab-report.mjs`). The earlier runner (one browser, parked
+pages) is now `tools/perf/ab-parked.mjs`; its medians took the upper middle of an even count (up to ×1.13 at 6
+rounds) and are true medians now.
+
+**Method**
+- Two sides, each a root (a commit exported with `git archive`, or a directory) served by its own `tools/serve.mjs`:
+  A on :5184, B on :5185, started for the run and stopped after it. An A/A serves two separate exports of one commit.
+- Blocks of four runs, ABBA or BAAB (seeded); the pairs are runs (1, 2) and (3, 4). The blocks of an A/A arm and of
+  the comparison alternate in one session, so the noise floor is measured in the same time window.
+- One run = one fresh browser (Chromium profiles of `matrix.mjs`): wait for background CPU ≤ 1.5 cores, then GPU
+  busy ≤ 5 %; host snapshot; unthrottled calibration; game load; at least 20 s of rendering since the first playable frame; per
+  pose (fixed order, flight step frozen at the game's frame pacing) settle, then an 8 s window in two halves. GPU
+  timing is off unless a plan asks for it (the timer queries cost CPU, unevenly between WebGL and WebGPU).
+- Logged per run: the fixed JS loop in the throttled page (absolute ms, after load and before / after every pose),
+  the same loop in the harness's Node process and in a fresh unthrottled browser, before and after; GPU busy before
+  (with the waited time) and 3 s after close; load average; `top` (second sample); `pmset -g therm / batt /
+  assertions`, power mode, screen lock; scheduling priority of the renderer and GPU processes; per pose render ms per
+  drawn frame, world ms/s, CPU ms per drawn frame, main-thread task ms (CDP), GPU ms, draws, drawn fps, quality /
+  pixel ratio / canvas at the window's start and end, background CPU during the window (machine busy cores from
+  `os.cpus()` minus the CPU of the harness's own processes: servers, browsers) with the E / P cluster split.
+
+**Exclusion rule** (frozen; session medians over all runs of an arm, before exclusions; a pair is dropped when either
+run, or that pose of either run, is excluded):
+
+- R1: the run failed, the page logged errors, or the backend is not the one the side expects.
+- R2 (throttled profiles): a page-loop sample more than 10 % off the session median page loop, or the run's mean page
+  loop / session median unthrottled calibration outside 3.4-4.6× (4× profiles). Pair: the two runs' mean page loop
+  more than 5 % apart. A run below 60 % of the requested throttle after load fails (R1).
+- R3: the Node-side loop before or after the run more than 10 % off its session median. Pair: the two runs' means more
+  than 5 % apart. (The fresh-browser calibration is logged only: it varied up to 14 % between runs.)
+- R4: GPU busy > 10 % before the run (after up to 120 s of waiting) or > 25 % 3 s after the browser closed.
+- R5: 1-min load average > 8 before or after; battery power; low-power mode; a thermal or speed-limit warning;
+  display asleep or screen locked.
+- R6 (per pose): not settled; quality, pixel ratio or canvas changed in the window; drawn fps more than 2 % off the
+  session median of its side; the window's halves more than 10 % apart on the primary metric.
+- R7 (per pose): world ms/s more than 20 % and more than 1 ms/s off the session median (pooled across sides when both
+  run the same world code, per side otherwise). Pair, pooled comparisons only: the two runs' world ms/s more than 10 %
+  and more than 1 ms/s apart.
+- R8 (per pose pair): median main-pass draws more than 1 % apart (not for comparisons that change the draws).
+- R9 (per pose): background CPU during the window > 1.5 cores. Pair: the two runs' background CPU more than 0.5 cores
+  apart. A run whose background-CPU quiet wait timed out (3 samples of 2 s ≤ 1.5 cores, up to 120 s) is excluded;
+  so is a pose whose background CPU was not measured.
+- Fly pose (`fly-sfo`, (d) only): the pose is excluded when the aircraft crashed, the autopilot is off, or its
+  position at the window's end is more than 300 m from the session median of its side.
+
+R2, R3, R7 (pair part) and R9 were revised after a discarded A/A pilot (two smoke blocks, phone-cpu4, 4 s windows),
+from its covariates only: in the pilot, render ms per drawn frame of identical builds ran 4.96-6.61 ms and followed
+the background CPU of other processes (another agent's test run started mid-block), while the throttled page loop
+moved 4 % and the unthrottled calibration up to 14 % from browser-launch noise alone.
+
+**Estimate and verdict** (per comparison, pose and the plan's primary metric; B − A):
+- Estimate: the order-balanced mean of the paired differences (mean of the A-first pairs' mean and the B-first pairs'
+  mean). Interval: paired t (95 %, df = n − 1), centred on that estimate and widened by sqrt(n (1/nA + 1/nB)) / 2 for
+  unequal order counts; with one order only it is the plain interval, flagged order-confounded. Test: exact sign-flip
+  randomisation on the plain mean (conservative when an order effect inflates the spread). The sign test, the
+  median and a seeded percentile bootstrap are reported as descriptive only (the bootstrap is 22-30 % too narrow at
+  n = 6-8). A fit of the difference on the pair's background-CPU difference is a sensitivity analysis, never the
+  verdict.
+- A/A floor: max(|lo|, |hi|) of the A/A interval of the same profile, pose and page.
+- Resolved: the interval excludes 0, sign-flip p ≤ 0.05 and |estimate| > floor. Bounded null: the interval contains
+  0; reported as "unresolved, bounded: |effect| < max(|lo|, |hi|)". Unresolved: the interval excludes 0 but the
+  sign-flip test (p > 0.05) or the A/A floor does not confirm it. Inconclusive: fewer than 6 valid pairs, or more than
+  a third of the scheduled pairs excluded (after at most two extra blocks, added on the exclusion flags alone).
+- Harness acceptance (A/A): |estimate| ≤ bound and half-width ≤ bound, bound = 0.15 ms (desktop-high) / 0.3 ms
+  (phone-cpu4), on the primary metric at 6-8 pairs, with the same inconclusive gate. An A/A interval that excludes 0
+  gets one repeat. If the phone
+  misses, sub-0.3 ms phone effects cannot be gated on this machine.
+
+**Comparisons and primary metrics** (fixed in advance):
+- (a) A/A: phone-cpu4 on `gpu.html` (WebGPU; the page of (b)), judged on render ms per drawn frame; desktop-high on
+  `index.html`, judged on CPU ms per drawn frame (the primary metric and the floor of (c)).
+- (b) refresh narrowing, phone-cpu4, `gpu.html`, downtown-300 + ggb-low: A = `109ed11` (`feature/altyapi` right
+  before the refresh commits), B = `aa4a861`; render ms per drawn frame; R7 pooled (neither side changes the world
+  code). The table above used A = `354b6d6`, whose range to `aa4a861` also holds the sim-worker prerequisites (world-sf
+  and `main.js` moves), so it would not isolate the refresh policy. `109ed11..aa4a861` touches `src/core/node-backend.js`,
+  `src/core/node-ports.js`, `src/ada/node/ports.js`, `src/world-sf/node/{aircraft,airports,city,ports,shadows,terrain}.js`
+  (the refresh policy, the shadow bindings epoch and the dev-only refresh tally, off by default), plus
+  `tools/perf/matrix.mjs`, `tools/perf/node-bench.mjs`, a test and this doc (not served to the page).
+- (c) WebGL (`index.html`) vs WebGPU (`gpu.html`), `aa4a861`, desktop-high, downtown-300 + ggb-low + sfo-ground: CPU
+  ms per drawn frame (render ms and main-thread task ms per drawn frame co-reported; WebGPU works outside rAF too).
+  GPU ms from one extra block with timing on, not judged (different timer scopes). R7 per side, no R8 (the backends
+  differ in world-side work and draw submission).
+- (d) `?sim=worker` vs in-thread, `aa4a861`, `index.html`, desktop-high and phone-cpu4, served with `--isolate` on both
+  sides (the SAB transport): the `fly-sfo` pose only (airborne over SFO with the autopilot, a320neo; `setPose`'s frozen
+  step does not hold under the worker, so the static poses are not comparable), 20 s windows; main-thread task ms/s
+  (CDP) as the primary metric, render / world / draws co-reported; R7 per side, no R8, no A/A floor (none measured for
+  this pose). The CDP CPU throttle does not reach workers: on phone-cpu4 the worker side's sim runs unthrottled, so
+  that profile's result overstates the gain. Results: docs/arch/sim-split.md.
+
 ### Recommendation
 
 Not the default yet, on any device class.
