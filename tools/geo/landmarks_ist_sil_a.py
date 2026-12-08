@@ -7,7 +7,7 @@ used instead when present). Writes
                                             ground g), site-specific extras (walls, towers, line, parts)
   data/ist/landmarks-exclude-a.json         OSM ids + zones these models replace (NOT applied to the live city: the
                                             models load only with ?lm=a; merge into landmarks-exclude.json when they go
-                                            live)
+                                            live); only these ids are set, the A-group mosque entries are kept
 Separate from layout.json / landmarks-exclude.json so the A group merges without touching the live landmarks.
 Usage:  GEO_REGION=ist .venv/bin/python tools/geo/landmarks_ist_sil_a.py
 Model frame (Blender): +X = right, +Y = forward (heading), +Z = up; heading 0 = model +Y toward local −z (north).
@@ -272,10 +272,13 @@ def main():
         print(f"{k:20s} origin ({v['origin']['x']:.0f}, {v['origin']['z']:.0f}) osm {len(v['osm'])}")
     json.dump({'note': 'tools/geo/landmarks_ist_sil_a.py (OSM © OpenStreetMap contributors, ODbL; ground: game terrain)',
                'sites': sites}, open(OUT, 'w'), indent=1)
-    ex = {'version': 1, 'note': 'A-group landmarks (?lm=a): NOT applied to the live city; merge into landmarks-exclude.json '
-          'when these models go live. Same schema as landmarks-exclude.json.',
-          'landmarks': {k: {'name': v['name'], 'osmIds': v['osm'], 'zones': v['zones']} for k, v in sites.items()}}
-    ex['osmIds'] = sorted({i for v in sites.values() for i in v['osm']})
+    # shared with the A-group mosques (mosques_a_layout.py): update only these ids, keep the other entries
+    ex = json.load(open(EXCL)) if os.path.exists(EXCL) else {
+        'version': 1, 'note': 'A-group landmarks (?lm=a): NOT applied to the live city; merge into landmarks-exclude.json '
+        'when these models go live. Same schema as landmarks-exclude.json.', 'landmarks': {}}
+    for k, v in sites.items():
+        ex['landmarks'][k] = {'name': v['name'], 'osmIds': v['osm'], 'zones': v['zones']}
+    ex['osmIds'] = sorted({i for v in ex['landmarks'].values() for i in v['osmIds']})
     json.dump(ex, open(EXCL, 'w'), indent=1)
     print('wrote', OUT, EXCL)
 
