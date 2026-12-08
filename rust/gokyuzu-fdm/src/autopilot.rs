@@ -306,10 +306,10 @@ impl FixedWing {
                 self.ap.nav_speed = nav.speed;
                 if self.ap.phase == ApPhase::None { self.autopilot.speed = clamp_fixed_wing(self, nav.speed); }   // the leg's speed (the final keeps its own)
             }
-            if let (true, Some(rw)) = (nav.app_arm, nav.rw) {
-                if self.ap.phase == ApPhase::None && self.ap.app != Some(rw.id as usize) {
-                    self.ap.app = Some(rw.id as usize); self.ap.app_rw = rw; self.ap.route_app = true;
-                }
+            if self.ap.phase == ApPhase::None {
+                if let (true, Some(rw)) = (nav.app_arm, nav.rw) {
+                    if self.ap.app != Some(rw.id as usize) { self.ap.app = Some(rw.id as usize); self.ap.app_rw = rw; self.ap.route_app = true; }
+                } else if self.ap.route_app { self.ap.route_app = false; self.ap.app = None; }   // off the final legs: NAV (fixedwing-autopilot.js says when the search re-arms)
             }
         }
 
