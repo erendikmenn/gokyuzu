@@ -9,6 +9,7 @@ import { createFixedWingModel } from '../flight/fixedwing.js';
 import { createHelicopterModel } from '../flight/helicopter.js';
 import { createInput } from '../flight/input.js';
 import { createInThreadHost } from '../sim/host.js';   // sim split (docs/arch/sim-split.md): the flight's snapshot + FlightView
+import { startWorkerHost } from '../sim/worker-host.js';   // ?sim=worker: the flight model in a Web Worker
 // (avionics, the cockpit displays: a chunk of its own, loaded when a cockpit's displays are bound; see avionics())
 import { createAudioSystem } from '../audio/index.js';
 import { createMenu, createLoadingScreen, createHUD, createCameraRig, createOnboarding } from '../ui/index.js';
@@ -128,7 +129,13 @@ const hud = createHUD(hudRoot, null);
 // onboarding hook (src/ui/tutorial.js): first-flight tutorial / key card / hints; "Eğitimi yeniden başlat" resets the flight
 const onboarding = createOnboarding(hudRoot, { input, hud, restart: () => { if (state.flight) resetFlight(); } });
 
-const simHost = createInThreadHost();   // sim split: in-thread host (the model is still stepped here, below)
+const threadHost = createInThreadHost();
+let simHost = threadHost;   // sim split: in-thread host (the model is still stepped here, below)
+// ?sim=worker (docs/arch/sim-split.md "Worker host"): the model runs in a worker once the world is known; the in-thread
+// host stays the fallback (a world the feed cannot mirror, no Worker, a worker that fails to start)
+const SIM_WORKER = new URLSearchParams(location.search).get('sim') === 'worker' && typeof Worker === 'function';
+let workerHost = null, workerWorld = null;
+const failHostSent = { mode: undefined, hold: undefined };
 const state = { world: null, def: null, rig: null, flight: null, displays: [], paused: false, hudVisible: true, helpVisible: false, crashTimer: 0, spawn: null, userMuted: false,
   standIn: null, upgrade: null, warming: false, texQueue: [] };
 state.input = input;
@@ -241,6 +248,7 @@ async function start() {
   resetFlight();
   let resumeNote = null;
   if (resumed) { try { resumeNote = applyResume(state, resumed, { input }); } catch (e) { console.warn('[resume]', e); } }   // robustness hook
+  if (simHost.kind === 'worker') await simHost.flush();   // (the reset / resume in the view before the pre-warm frames place the aircraft)
   loading.setProgress(0.95, 'Görüntü hazırlanıyor');
   await prewarm();
   loading.setProgress(1, 'Hazır');
@@ -343,12 +351,44 @@ async function buildStandIn(def) {
   return { def, rig, standIn: { rig, lodParts, cockpit: null } };
 }
 
+/** ?sim=worker: the worker host for this world (started once; null → the in-thread host). */
+async function workerHostFor(world) {
+  if (workerHost && workerWorld === world) return workerHost;
+  if (workerHost) { workerHost.stop(); workerHost = null; }
+  try {
+    workerHost = await startWorkerHost({ worker: new Worker(new URL('../sim/worker.bundle.js', import.meta.url), { type: 'module' }), world });
+  } catch (e) { console.warn('[sim] worker host failed to start: in-thread', e); workerHost = null; }
+  if (!workerHost) { console.warn('[sim] ?sim=worker: this world cannot be mirrored, the simulation stays in-thread'); return null; }
+  workerWorld = world;
+  workerHost.setLever(input.state);   // (the helicopter's collective hold moves the lever)
+  workerHost.onFail = () => {   // the worker died mid-flight: no model on this thread to go on with → reload in-thread
+    if (simHost.kind !== 'worker') return;   // (before / instead of create: loadAircraft falls back in-thread)
+    hud.showMessage('Simülasyon iş parçacığı durdu: yeniden yükleniyor', 3000);
+    const u = new URL(location.href); u.searchParams.delete('sim');
+    setTimeout(() => { state.leaving = true; location.replace(u.href); }, 1500);
+  };
+  failHostSent.mode = failHostSent.hold = undefined;
+  console.info(`[sim] worker host (${workerHost.transport})`);
+  return workerHost;
+}
+
 async function loadAircraft({ def, rig, standIn }) {
   const factory = def.spec.category === 'helicopter' ? createHelicopterModel : createFixedWingModel;
   state.failureSeed = simHost.newSeed();   // random failures: the host's seed (kept: a worker / replay is handed the same)
-  const flight = factory(def.spec, { contacts: rig.contacts, failureSeed: state.failureSeed });   // (a stand-in's contacts are the full model's)
-  simHost.setWorld(state.world);
-  const view = simHost.attach(flight);   // sim split: the render side's flight (window.__game.view; __game.flight stays the model)
+  let flight, view;
+  const wh = SIM_WORKER && state.world ? await workerHostFor(state.world) : null;
+  if (wh) {
+    try {
+      view = flight = await wh.create(def, { contacts: rig.contacts, failureSeed: state.failureSeed });   // (no model on this thread: __game.flight is the view)
+      simHost = state.simHost = wh;
+    } catch (e) { console.warn('[sim] worker create failed: in-thread', e); wh.stop(); workerHost = null; }
+  }
+  if (!view) {
+    simHost = state.simHost = threadHost;
+    flight = factory(def.spec, { contacts: rig.contacts, failureSeed: state.failureSeed });   // (a stand-in's contacts are the full model's)
+    simHost.setWorld(state.world);
+    view = simHost.attach(flight);   // sim split: the render side's flight (window.__game.view; __game.flight stays the model)
+  }
   bindFlightEvents(view);            // sim split: the game's handlers on the view (same place in the model's listener lists)
   view.setRoute(navRoute);           // navigation hook: LNAV guidance (flight.nav) + autopilot NAV mode (the route: a reference)
   navMap.setFlight(view, def);       // (reads the snapshot; «Rotayı uç» → view.engageNav(), a command)
@@ -672,6 +712,14 @@ function bindFlightEvents(flight) {
   });
 }
 
+/** ?sim=worker: the random-failure scheduler's settings / tutorial state (in-thread it reads window.__game). */
+function sendFailureHost() {
+  const mode = settings.failures, hold = !!onboarding.tutorialActive;
+  if (mode === failHostSent.mode && hold === failHostSent.hold) return;
+  failHostSent.mode = mode; failHostSent.hold = hold;
+  simHost.setFailureHost(mode, hold);
+}
+
 function resetFlight() {
   const s = state.spawn;
   if (state.mission) state.mission.resetFlight();   // missions hook: the mission's start state, objectives and failures
@@ -679,8 +727,10 @@ function resetFlight() {
   if (landing) landing.reset();
   if (ffc) ffc.onReset();   // free-flight challenges hook: running runs end silently
   state.crashTimer = 0;
-  if (input.setThrottle) input.setThrottle(state.view.throttle ?? 0);   // lever follows the reset engine state
-  syncRig();
+  simHost.afterSync(() => {   // (a worker host: once the reset is in the view; in-thread: now)
+    if (input.setThrottle) input.setThrottle(state.view.throttle ?? 0);   // lever follows the reset engine state
+    syncRig();
+  });
   onboarding.reset();   // onboarding hook: a running tutorial starts over from its first step
 }
 
@@ -897,6 +947,7 @@ function simulate(dt, t0) {
         // invert pitch (settings) on a copy so the input module's own smoothing state is untouched
         let inp = input.state;
         if (settings.invertPitch) { inp = Object.assign(invertedInput, input.state); inp.pitch = -inp.pitch; }
+        if (simHost.kind === 'worker') sendFailureHost();
         simHost.step(dt, inp, world);   // sim split: the in-thread host = flight.step(dt, inp, world) with the frame dt, as before
         if (inp !== input.state) input.state.throttle = inp.throttle;   // models may back-drive the lever (helicopter hold)
       }

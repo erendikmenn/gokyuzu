@@ -105,7 +105,8 @@ export async function startWorkerHost({ worker, world, shared = typeof SharedArr
     if (r.report && feed) feed.onReport(r.report);
     header(r.header);
     // events: each handler sees the model as of its emit (its own slot copy), as in-thread
-    if (r.events && view) for (const e of r.events) { adopt(e.slot); syncView(); view._dispatch(e.type, e.info); }
+    // (events of steps posted before a reset / create are the old flight's: a late crash would reset the new one again)
+    if (r.events && view && !(barrier && r.id < barrier)) for (const e of r.events) { adopt(e.slot); syncView(); view._dispatch(e.type, e.info); }
     if (adopt(r.slot, r.seq)) syncView();
     // helicopter hold: the model moved the lever; unless the pilot moved it since (it shows the value sent with that
     // step or the last write), the page's lever follows (src/sim/worker-core.js substitutes the same way)
@@ -150,9 +151,12 @@ export async function startWorkerHost({ worker, world, shared = typeof SharedArr
   if (worker.addEventListener) worker.addEventListener('error', (e) => {
     failed = e;
     console.error('[sim worker] failed', e && e.message);
-    if (host.onFail) host.onFail(e);   // (main.js: back to the in-thread host)
+    for (const w of [...waiters.values()]) w({ t: 'error', message: `sim worker failed: ${e && e.message || 'load error'}` });   // (no waiting out the timeout)
+    waiters.clear();
+    if (host.onFail) host.onFail(e);   // (main.js: off the worker)
   });
   const wait = (id) => new Promise((resolve, reject) => {
+    if (failed) { resolve({ t: 'error', message: 'sim worker failed' }); return; }
     const t = setTimeout(() => { if (waiters.has(id)) { waiters.delete(id); reject(new Error('sim worker: no answer')); } }, timeoutMs);
     waiters.set(id, (r) => { clearTimeout(t); resolve(r); });
   });
