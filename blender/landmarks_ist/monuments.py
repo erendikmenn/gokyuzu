@@ -151,7 +151,7 @@ def rail_band(mb, pts, z0, z1, closed=True, ts=2.0):
 # roofs on a railed stone quay ~1 m above the water. The OSM heights of the annex parts (10-15 m) are building:part
 # guesses and would hide the shaft; w398303494 (8 x 8 m, 18 m) is the tower's own base block, built here as the shaft.
 KIZ_TOWER_IDS = ('w398219280', 'w398210643', 'w398303494')
-KIZ_DOME = [(3.35, 17.0), (3.45, 17.45), (3.25, 18.1), (2.75, 18.75), (2.0, 19.3), (1.25, 19.65)]   # bell: flared foot, waist
+KIZ_DOME = [(3.15, 17.7), (3.25, 18.3), (3.05, 19.2), (2.8, 20.1), (2.0, 20.85), (1.2, 21.35)]   # bell: flared foot, waist
 
 
 def build_kiz_ty(lod):
@@ -181,19 +181,26 @@ def build_kiz_ty(lod):
         b.cbox((cx - hl, cy - hs, quay), (cx + hl, cy + hs, eave + 1.5), yaw=ang)
     a = 3.35
     n = 8 if lod < 2 else 6
-    z_bal, z_drum, z_dome = 11.7, 12.0, 17.0
+    z_bal, z_drum, z_dome = 13.75, 14.05, 17.7          # photo: balcony ~13 m over the quay, dome springing ~16.5 m
     base = next((bl for bl in s['buildings'] if bl['id'] == 'w398210643'), None)
     yaw = obb([tuple(p) for p in base['poly']])[2] if base else 0.0                     # the shaft follows its OSM base
     cy_, sy_ = math.cos(yaw), math.sin(yaw)
 
     def sq(r):
         return [(x * cy_ - y * sy_, x * sy_ + y * cy_) for x, y in ((-r, -r), (r, -r), (r, r), (-r, r))]
-    extrude(b['stone'], sq(a), 0.0, z_bal - 0.4, 4, 4, top=False)
-    extrude(b['white'], sq(a + 0.25), z_bal - 0.4, z_bal, 4, 4, top=True, bottom=True)         # cornice
-    gal = ring(4.4, 16 if lod < 2 else 8)
-    loft(b['stone_plain'], [gal, gal], [z_bal, z_drum], cap_top=True, cap_bottom=True)
+    extrude(b['kiz_stone'], sq(a), 0.0, z_bal - 0.5, 4, 4, top=False)
+    extrude(b['white'], sq(a + 0.3), z_bal - 0.5, z_bal - 0.2, 4, 4, top=False, bottom=True)        # cornice
+    # the gallery: a square balcony slab 1.1 m out from the shaft on stone corbels, dark iron railing
+    extrude(b['stone_plain'], sq(a + 1.1), z_bal - 0.2, z_drum, 4, 4, top=True, bottom=True)
+    if lod == 0:
+        for i in range(4):
+            for f in (-0.6, 0.0, 0.6):
+                cx, cy = (a + 0.55) * math.cos(i * math.pi / 2), (a + 0.55) * math.sin(i * math.pi / 2)
+                tx_, ty_ = -math.sin(i * math.pi / 2) * f * a, math.cos(i * math.pi / 2) * f * a
+                x, y = cx * cy_ - cy * sy_ + tx_ * cy_ - ty_ * sy_, cx * sy_ + cy * cy_ + tx_ * sy_ + ty_ * cy_
+                b['stone_plain'].box((x - 0.3, y - 0.3, z_bal - 1.2), (x + 0.3, y + 0.3, z_bal - 0.2))
     if rails:
-        rail_band(b['rail'], ring(4.3, 16), z_drum, z_drum + 1.05)
+        rail_band(b['rail_dark'], sq(a + 1.0), z_drum, z_drum + 1.1)
     drum = ring(3.05, n, math.pi / n + yaw)
     loft(b['drum_w'], [drum, drum], [z_drum, z_dome - 0.45], u_turns=n, ts_v=z_dome - 0.45 - z_drum,
          v0=z_drum)
@@ -206,13 +213,13 @@ def build_kiz_ty(lod):
     if lod < 2:
         lan = ring(0.95, 8)
         loft(b['white'], [lan, lan], [z_lan, z_lan + 1.1], cap_top=True)
-        rail_band(b['rail'], ring(1.45, 12), z_lan, z_lan + 0.8)
+        rail_band(b['rail_dark'], ring(1.45, 12), z_lan, z_lan + 0.8)
         cone(b['lead'], (0, 0, z_lan + 1.1), 1.15, 0.9, n=8)
-    pole0, pole1 = (z_lan + 1.8 if lod < 2 else z_lan), 31.0
+    pole0, pole1 = (z_lan + 1.8 if lod < 2 else z_lan), 33.5                  # photo: pole top ~32.5 m over the quay
     b['paint_w'].cylinder((0, 0, pole0), 0.13 if lod < 2 else 0.2, pole1 - pole0, sides=6 if lod < 2 else 4, r_top=0.07)
     if lod < 2:
         b['gold'].cylinder((0, 0, pole1), 0.18, 0.5, sides=6, r_top=0.0)
-        fa, fb, fz0, fz1 = (-0.1, 0.0), (-2.8, 0.0), 27.6, 29.4
+        fa, fb, fz0, fz1 = (-0.1, 0.0), (-3.3, 0.0), 28.4, 30.5
         b['red'].quad((fa[0], fa[1], fz0), (fb[0], fb[1], fz0), (fb[0], fb[1], fz1), (fa[0], fa[1], fz1))
         b['red'].quad((fb[0], fb[1], fz0), (fa[0], fa[1], fz0), (fa[0], fa[1], fz1), (fb[0], fb[1], fz1))
     b.cbox((-a, -a, 0.0), (a, a, z_dome), yaw=yaw)

@@ -292,6 +292,8 @@ def mats(lod):
             'tile_red': flat('tile_red', '#B9573A'),
             'drum_w': flat('drumw_emit', '#E6E1D6', emissive=lin('#FFD9A8'), emissive_strength=0.25),
             'annex': flat('annex_emit', '#E9E4D9', emissive=lin('#FFD9A8'), emissive_strength=0.2),
+            'kiz_stone': flat('kizstone_emit', '#B8AD96', emissive=lin('#FFD9A8'), emissive_strength=0.25),
+            'rail_dark': flat('rail_dark', '#2C3034', rough=0.5),
             'dark': flat('dark', '#1B1F23', rough=0.5),
             'gold': flat('gold', '#C9A447', rough=0.35, metal=0.9),
             'paint': flat('paint', '#C4C8CA', rough=0.55),
@@ -321,8 +323,11 @@ def mats(lod):
     # Kız Kulesi (_ty): white-plastered storey / annexes with small windows
     drum_w = arched_window_tex(lod, 'ist_drumwin_w', base='#EDE8DC', seed=333, cols=1, rows=1, win_w=0.22, win_h=0.42,
                                y_center=0.55)
-    annex = arched_window_tex(lod, 'ist_annexwin', base='#EFEBE2', seed=335, cols=1, rows=1, win_w=0.24, win_h=0.48,
-                              y_center=0.5)
+    annex = arched_window_tex(lod, 'ist_annexwin', base='#EFEBE2', seed=335, cols=1, rows=1, win_w=0.3, win_h=0.58,
+                              y_center=0.47, frame='#8E8676')
+    # Kız Kulesi (_ty) shaft: weathered rubble-and-ashlar with a small arched window per 4 x 4 m tile
+    kiz = arched_window_tex(lod, 'ist_kizstone', base='#C0B59E', seed=337, cols=1, rows=1, win_w=0.16, win_h=0.3,
+                            y_center=0.55, frame='#7E7464')
     ld = lead_tex(lod)
     rb = rubble_tex(lod)
     oc = plaster_tex(lod, 'ist_ochre', '#D39A6C', seed=343)
@@ -357,6 +362,9 @@ def mats(lod):
         'tile_red': material(p + 'tile_red', color=lin('#B9573A'), rough=0.8),
         'drum_w': material(p + 'drumw_emit', albedo=drum_w, rough=0.85, emissive_img=drum_w, emissive_strength=0.28),
         'annex': material(p + 'annex_emit', albedo=annex, rough=0.85, emissive_img=annex, emissive_strength=0.22),
+        'kiz_stone': material(p + 'kizstone_emit', albedo=kiz, rough=0.9, emissive_img=kiz, emissive_strength=0.25),
+        'rail_dark': material(p + 'raildark_clip', albedo=tx.railing_texture(f'ist_raildark{lod}', color='#2C3034', w=64, h=64),
+                              alpha_img=True, rough=0.5, double_sided=True),
         'dark': material(p + 'dark', color=lin('#1B1F23'), rough=0.5),
         'gold': material(p + 'gold', color=lin('#C9A447'), rough=0.35, metal=0.9),
         'paint': material(p + 'paint', albedo=pa, rough=0.5),
