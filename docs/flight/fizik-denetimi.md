@@ -20,7 +20,8 @@ sınırları, helikopter hover/ileri uçuş/otorotasyon değerlerinin çoğu ger
 ve yarıçapı g·tanφ/V ile %0.4 içinde örtüşüyor, motor kesik süzülmede enerji defteri %0.4 içinde kapanıyor, stall hızı √m
 ile ölçekleniyor, ters uçuş −1 g'de tutuluyor.
 
-Bulunan gerçek hatalar (Aşama 2'de düzeltilecek; 1, 2 ve 5 JS + Rust kodu, 3 ve 4 yalnız uçak verisi):
+Bulunan gerçek hatalar (Aşama 2'de hepsi düzeltildi; 1, 2, 5 ve 6 JS + Rust kodu, 3 ve 4 yalnız uçak verisi; sonuçlar
+"Düzeltme sonuçları" bölümünde):
 
 1. **Yer etkisi formülü yanlış (A).** Muhtemelen McCormick'in `(16h/b)²` terimi `16(h/b)²` yazılmış; yer etkisi 2–4 kat
    güçlü (b/4 yükseklikte indüklenmiş sürükleme gerçekte %23 azalır, modelde %50). Uçak pist üstünde fazla "süzülüyordu". Yerine düzeltilmiş McCormick değil (PHAK'a göre çok zayıf)
@@ -28,8 +29,11 @@ Bulunan gerçek hatalar (Aşama 2'de düzeltilecek; 1, 2 ve 5 JS + Rust kodu, 3 
 2. **İtki tablosunun üstünde itki düşmüyordu (A).** Tablo savaş uçaklarında 18 km'de, yolcu uçaklarında 12,5 km'de bitiyor ve
    bunun üstünde itki sabit kalıyordu; F-16 70.000 ft'te bile dakikada 3.600 ft tırmanabiliyordu (gerçek tavan ≈ 50–60 bin ft).
 3. **Art yakıcı yakıt tüketimi ≈ %35 düşük (B).** F-16 maks. AB'de 17 t/h yakıyordu, gerçek ≈ 25 t/h.
-4. **737'nin yön kararlılığı zayıf (B).** Tam dümende 32° yan kayma (gerçek ≈ 15–20°) ve kanatçık uçağı tutamıyordu.
+4. **737'nin yön kararlılığı zayıf (B).** Tam dümende 32° yan kayma (gerçek ≈ 15–20°) ve kanatçık uçağı tutamıyordu. Ayrıca
+   dört uçakta da dümenin yatış momentinin (`Cldr`) işareti tersti.
 5. **Yan kayma sürüklemesi β'ya doğrusal ve küçük açılarda çok büyük (B).** 1° yan kaymada CD0'ın %12'si kadar sürükleme.
+6. **Kuyruk-önce temasında iniş kontrolü yok (A, Aşama 2'de bulundu).** Kuyruk önce değince ana tekerlerin inişi için ne
+   touchdown olayı ne de sert iniş kontrolü çalışıyordu.
 
 Büyük eksikler (plan, aşağıda): rüzgâr / türbülans / sıcaklık sapması hiç yok; yolcu uçaklarında tırmanma itkisi (CLB)
 yok, kol tam ileride tüm tırmanış TOGA ile yapılıyor.
@@ -162,11 +166,58 @@ Kod düzeltmeleri JS ve Rust'ta aynı anda, ayrı commit'lerde; her birine önce
 |---|---|---|---|
 | 1 | A + B | Yer etkisi: `φ = k/(1+k)`, `k = 33·(h/b)^1.5` (Hoerner-Borst / Lan-Roskam; PHAK'a uyar: 0,51 / 0,80 / 0,92 / 0,97). `(h/b)^1.5` bit eşliği için `hb·√hb`. Yerdeki kaldırma artışı aynı kalsın diye `groundEffectLift` yolcu uçaklarında 0,10 → 0,13, savaş uçaklarında 0,08 → 0,14. | `fixedwing-aero.js`, `aero.rs`, `*/spec.js` |
 | 2 | A | Tablonun üst irtifasının üstünde itki σ/σ_üst ile düşer (11–20 km izotermal katmanda σ oranı = δ oranı). Rölanti zaten σ ile ölçekleniyor; yakıt akışı itkiyle orantılı. | `fixedwing-engine.js`, `engine.rs` |
-| 3 | B | AB artış SFC'si: F-16 `tsfcAB` 5,2e-5 → 1,0e-4 (toplam ≈1,9 lb/lbf/h, ≈25 t/h); F-22 5,0e-5 → 1,2e-4 (tahmin). İsteğe bağlı: F-16 MIL `tsfc` 2,1e-5 → 1,95e-5 (F-22'de de aynı +%9 var; F119 verisi yayımlanmadığından dokunulmaz). | `f16/spec.js`, `f22/spec.js` |
-| 4 | B | 737 `Cnb` 0,13 → 0,19, `Cndr` 0,07 → 0,065 → tam dümende β ≈ 20°, kanatçık ≈ %80 ile tutulur, VMCA ≈ 107 kt (tahmin; düzeltmeden sonra ölçülür). | `b737/spec.js` |
+| 3 | B | AB artış SFC'si: F-16 `tsfcAB` 5,2e-5 → 0,9e-4 (toplam ≈1,9 lb/lbf/h, ≈25 t/h; 1,0e-4 aralığın üstüne çıktı); F-22 5,0e-5 → 1,2e-4 (tahmin). İsteğe bağlı: F-16 MIL `tsfc` 2,1e-5 → 1,95e-5 (F-22'de de aynı +%9 var; F119 verisi yayımlanmadığından dokunulmaz). | `f16/spec.js`, `f22/spec.js` |
+| 4 | B | 737 `Cnb` 0,13 → 0,19, `Cndr` 0,07 → 0,065 → tam dümende β ≈ 20°. Ölçümde kanatçık yine yetmedi (%102): sebep `Cldr`'nin işaretiydi. Modelde dümen + burnu sağa çeviriyor, dikme CG'nin üstünde olduğu için sağ dümen sola yatırır; yani `Cldr` < 0 olmalı. Dört uçakta da işaret çevrildi (737/A320 −0,008, F-16 −0,012, F-22 −0,01). FBW yasaları `Cldr`'yi zaten yatış momenti tabanına katıp sönümlediği için A320/F-16/F-22'de görünür etki ≈ 0. | `*/spec.js` |
 | 5 | B | Yan kayma sürüklemesi `0,15·|CYb|·|sin β|` → `0,9·|CYb|·sin²β` (≈10°'de aynı, 1°'de ≈10 kat küçük, β=0'da kırılma yok). | `fixedwing-aero.js`, `aero.rs` |
+| 6 | A | Kuyruk-önce teması: touchdown olayı ve sert iniş kontrolleri "herhangi bir temas"ın kenarına bağlıydı. Kuyruk önce değince ana tekerlerin inişi hiç kontrol edilmiyordu: olay yok, batma hızı kontrolü yok. 18 m/s'de yere çarpan F-16 sağlam kalıyordu. Yeni `_wheelWas` / `wheel_was` bayrağı yalnız tekerlek temasının kenarını izliyor. Denetim sırasında bulundu. | `fixedwing.js`, `fixedwing.rs` |
 
-Sonuçlar ve parite durumu: bkz. "Düzeltme sonuçları" bölümü (Aşama 2 sonunda eklenir).
+Sonuçlar ve parite durumu: bkz. "Düzeltme sonuçları".
+
+## Düzeltme sonuçları
+
+Ölçüm: `node tools/qa/flight-audit.mjs` (denetim betiği JS iç alanlarını kullanır; Rust tarafı aşağıdaki parite koşusuyla
+doğrulanır).
+
+| Ölçüm | Önce | Sonra | Referans |
+|---|---|---|---|
+| Yer etkisi φ @ h/b 0,1 / 0,25 / 1 (dört uçak) | 0,14 / 0,50 / 0,94 | 0,51 / 0,80 / 0,97 | 0,52 / 0,77 / 0,99 (PHAK) |
+| F-16 servis tavanı (100 fpm, maks. AB) | ölçülemedi (Ps tablonun üstünde artıyordu) | 61.900 ft | "50.000 ft üstü" (alt sınır; açık not) |
+| F-22 servis tavanı | ölçülemedi | 63.700 ft | ≈65.000 ft (−%2) |
+| F-16 maks. AB yakıt akışı (SL statik) | 17,0 t/h | 24,7 t/h (SFC 1,88) | ≈25–26,5 t/h |
+| F-22 maks. AB yakıt akışı | 34,8 t/h | 57,6 t/h (SFC 1,80) | ≈60 t/h (tahmin) |
+| 737 tam dümen, kanatlar düz, 160 KIAS flap 40 | β 32°, kanatçık yetmiyor | β 20,3°, kanatçık ort. %71 (maks. %81) | ≈15–20° (tahmin), kanatçık > dümen |
+| Yan kayma ΔCD @ 1° / 10° | ≈0,0026 / ≈0,026 | 0,0003 / 0,025 | sin²β, β=0'da kırılma yok |
+| Kuyruk-önce iniş: touchdown olayı / sert iniş kontrolü | 0 olay / yok | 1 olay / var | — |
+
+Notlar:
+- 737 tam dümende ilk 3 saniyede β ≈ 30°'ye çıkıp kanatçık doyuyor; bu, basamak dümen girdisinin aşmasıdır. Kararlı değer
+  20°. Denetim satırı artık başlığı kanatçıkla tutmaya çalışmıyor (o döngü ıraksıyordu: Δbaşlık 45°). Bunun yerine kanatları
+  düz tutup 10–20 s ortalamasını alıyor.
+- A320 kanatlar düz yan kayma β 7,2° (FBW β sınırı); doğrudan yasadaki değerler C4'te.
+- Yer etkisi düzeltmesinin yan etkileri:
+  - F-22 `vlsFactor` 1,2 → 1,26 (VAPP ≈ 140 kt = vRef). Eski yastıkla saklanan pas kuyruk çarpmasına dönüşüyordu.
+  - Yastık azaldığı için inişler biraz daha sert. Otomatik iniş ≈ −300 fpm ile değiyor, hedef `flareSink` 0,45 m/s (≈ −90 fpm).
+    `flareHeight` / `flareTau` yeniden ayarı ayrı bir iş (otopilot dosyası Rust oturumunun alanında).
+  - A320 "V1'de motor arızası, dümensiz" testi eskiden 89° başlık sapmasına dayanıyordu. O sapma uçağın aşırı yastıkla
+    tırmanmasından geliyordu; yeni modelde uçak yerleşiyor. Test artık yan kaymaya dayanıyor (dümenliye göre > 3 kat, > 8°, burun
+    ölü motora).
+- F-16 servis tavanı 61.900 ft: resmi "50.000 ft üstü" bir alt sınır. Hafif, temiz F-16 için makul ama doğrulanmadı.
+- Her düzeltmeye önce eski kodda düşen bir test eklendi (`tests/fixedwing.test.mjs` "physics audit regressions"). Son durum:
+  277/277.
+
+Parite ve kayıtlar:
+- Native (`--features v8-arm64-fma`) 69/69 ve WASM 69/69 kayıt bit-eşit: fw 28, heli 9, assist 25, route 7. Fw kümesine yeni
+  `ceiling` senaryosu eklendi (düzeltme 2).
+- JS kayıtları her düzeltmede yeniden üretiliyor; değişen sabit kayıt yok.
+- `tests/sim-worker.test.mjs` golden hash'leri yeniden kaydedildi, çünkü tüm sabit kanatlı uçuşlar değişti:
+  - "Assist off": 8 sabit kanat koşusu (yer + hava);
+  - "Assist on": a320neo yer, f16 hava;
+  - rota uçuşu.
+  Helikopter hash'leri aynı. Worker ve in-thread her durumda birbirine eşit.
+- `npm test`, `npm run test:wasm` ve `cargo test` (gokyuzu-fdm, gokyuzu-parity) yeşil.
+- Yeni plan maddesi (C6): yolcu uçaklarında kanatçık aeroelastik kaybı `1/(1+q/rollQref)` iniş hızında bile ≈ %30.
+  `1/(1+(q/qref)²)` daha fiziksel, ama `Clda` bununla birlikte kalibre edildiği için yatış hızlarının iki uçakta yeniden
+  ayarı gerekir. Uçuş spoiler'ları da yatış kontrolü olarak modellenmiyor.
 
 ## Açık kalan büyük model önerileri (C, plan)
 
@@ -197,11 +248,16 @@ düşünülmeli (yasa testleriyle birlikte).
 
 **C5. A320 CONF FULL α maks. hızı.** VS1g'nin %12 üstünde (beklenen birkaç %); denetlenmedi, açık soru.
 
+**C6. Kanatçık aeroelastik kaybı ve uçuş spoiler'ları.** Bkz. "Düzeltme sonuçları"; iki yolcu uçağında yatış hızı
+yeniden kalibrasyonu gerektirir.
+
+**Takip (küçük).** Otomatik iniş flare ayarı (≈ −300 fpm teması; hedef ≈ −90 fpm), Rust oturumuyla koordineli.
+
 ## Yeniden üretme
 
 ```bash
 node tools/qa/flight-audit.mjs
 node tests/fixedwing.test.mjs
 node tests/helicopter.test.mjs
-GK_FDM=wasm node tools/qa/flight-audit.mjs   # aynı senaryolar Rust/WASM çekirdeğiyle
+zsh parity.sh   # Rust eşliği: record.mjs / record-heli.mjs → gokyuzu-parity (native) + wasm-replay.mjs; bkz. rust/gokyuzu-parity
 ```

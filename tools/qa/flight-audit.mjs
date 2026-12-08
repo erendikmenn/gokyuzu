@@ -152,22 +152,22 @@ for (const id of IDS) {
     const ref = [0.524, 0.765, 0.93, 0.986];
     row(id, 'Yer etkisi: indüklenmiş sürükleme çarpanı φ @ h/b = 0.1 / 0.25 / 0.5 / 1', code.map((v) => v.toFixed(2)).join(' / '), ref.map((v) => v.toFixed(2)).join(' / ') + ' (PHAK / Wieselsberger)', 'FAA PHAK (FAA-H-8083-25) yer etkisi; Wieselsberger (1922)', pct(code[1], ref[1]));
   }
-  // ------------------------------------------------------------------ sideslip: full rudder, wings-level steady heading (cross-control)
+  // ------------------------------------------------------------------ sideslip: full rudder, wings held level with the wheel
+  // (a steady-heading sideslip needs a small bank; wings level gives the same β where Cn = 0 and shows the wheel it takes)
   {
     const f = createFixedWingModel(spec);
     const h = 1000, ias = (isF ? 250 : 160) * KT;
     f.reset({ x: 0, z: 0, heading: 0, altitude: h, speed: tasFromCas(ias, h) }, world, isF ? {} : { flapIndex: spec.landingFlapIndex, gearDown: true });
     const inp = input({ throttle: f.throttle, yaw: 1 });
-    let hdg0 = f.heading;
-    fly(f, inp, 20, (t, f, inp) => {
-      // hold the heading with aileron (cross control), keep speed with throttle
-      let dh = f.heading - hdg0; if (dh > 180) dh -= 360; if (dh < -180) dh += 360;
-      inp.roll = clamp(-0.08 * dh - 0.03 * f.ad.r * DEG - 0.01 * f.ad.p * DEG, -1, 1);
+    let t = 0, bSum = 0, n = 0, wMax = 0, wSum = 0;
+    fly(f, inp, 20, (_, f, inp) => {
+      inp.roll = clamp(-0.15 * f.roll - 0.05 * f.ad.p * DEG, -1, 1);
       if (spec.fcs.law !== 'airbus') inp.pitch = clamp(-0.004 * f.verticalSpeed - 0.05 * f.ad.q * DEG, -1, 1);
       inp.throttle = clamp(inp.throttle + 0.002 * (ias - f.ias), 0, 1);
+      t += 1 / 60;
+      if (t > 10) { bSum += f.ad.beta * DEG; wSum += Math.abs(inp.roll); wMax = Math.max(wMax, Math.abs(inp.roll)); n++; }
     });
-    let dh = f.heading - hdg0; if (dh > 180) dh -= 360; if (dh < -180) dh += 360;
-    row(id, `Tam dümen, düz başlık yan kayması @ ${Math.round(ias / KT)} KIAS${isF ? '' : ' (iniş konfig.)'}`, `β ${(f.ad.beta * DEG).toFixed(1)}°, yatış ${f.roll.toFixed(1)}°, Δbaşlık ${dh.toFixed(1)}°`, isF ? 'F-16: FBW β sınırlı (≈ birkaç °)' : '≈ 10–15° (tasarım yan rüzgâr 33–38 kt @ VREF)', 'yan rüzgâr sertifikası');
+    row(id, `Tam dümen, kanatlar düz yan kayma @ ${Math.round(ias / KT)} KIAS${isF ? '' : ' (iniş konfig.)'} (10–20 s ort.)`, `β ${Math.abs(bSum / n).toFixed(1)}°, aileron ort. %${(100 * wSum / n).toFixed(0)} (maks. %${(100 * wMax).toFixed(0)})`, isF ? 'F-16: FBW β sınırlı (≈ birkaç °)' : '≈ 15–20° (tahmin); aileron < %100', isF ? 'FBW yan kayma sınırı' : 'yan rüzgâr sertifikası; 737 dümen/aileron dengesi');
   }
   // ------------------------------------------------------------------ weight: 1 g stall speed vs √m, climb rate at two weights
   {
