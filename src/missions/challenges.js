@@ -272,10 +272,11 @@ export function boardOffer(map, key, def, board, submitted, range = null) {
  * better manual one), until a submission of it is confirmed. A failure never clears another submission's confirmation.
  */
 export function createSubmissions() {
-  const done = new Set(), flying = new Map(), failed = new Map();   // failed: progress key → [{ k, o }]
+  const done = new Set(), flying = new Map(), failed = new Map();   // failed: progress key → [{ k, o, day }]
   const fly = (k, d) => { const n = (flying.get(k) || 0) + d; if (n > 0) flying.set(k, n); else flying.delete(k); };
   // (a confirmed submission ends the retry of that record and of any failed one of the same list it beats or ties)
   const list = (k) => k.slice(0, k.lastIndexOf('|')), score = (k) => Number(k.slice(k.lastIndexOf('|') + 1));
+  const beaten = (k) => { for (const d of done) if (list(d) === list(k) && score(d) >= score(k)) return true; return false; };
   const drop = (k) => {
     for (const [pk, l] of failed) {
       const m = l.filter((x) => x.k !== k && !(list(x.k) === list(k) && score(x.k) <= score(k)));
@@ -285,21 +286,33 @@ export function createSubmissions() {
   return {
     has: (k) => done.has(k) || flying.has(k),
     add(k) { done.add(k); drop(k); },
-    /** pk: progress key, k: submissionKey, o: { score, stars, sec, ac, assisted } (the panel's offer), post: () => promise */
-    quiet(pk, k, o, post) {
+    /** pk: progress key, k: submissionKey, o: { score, stars, sec, ac, assisted } (the panel's offer), post: () => promise,
+     *  day: a daily challenge's day (its retry goes to that day's board) */
+    quiet(pk, k, o, post, day = '') {
       fly(k, 1);
       let p;
       try { p = Promise.resolve(post()); } catch (e) { p = Promise.reject(e); }   // (the POST starts now)
       const end = (r) => {
         fly(k, -1);
         if (r) this.add(k);
-        else if (!done.has(k)) { const l = (failed.get(pk) || []).filter((x) => x.k !== k); l.push({ k, o }); failed.set(pk, l); }
+        else if (!beaten(k)) {   // (not when a confirmed one of its list already beats or ties it)
+          // one entry per record: of two failed runs with the same score, the one with more stars (the stored record's)
+          const l = failed.get(pk) || [], was = l.find((x) => x.k === k);
+          if (!was || (o.stars || 0) > (was.o.stars || 0)) failed.set(pk, [...l.filter((x) => x !== was), { k, o, day }]);
+        }
         return r || null;
       };
       return p.then(end, () => end(null));
     },
-    /** A failed quiet submission of progress key pk to offer again → { k, o } | null */
+    /** A failed quiet submission of progress key pk to offer again → { k, o, day } | null */
     retry(pk) { const l = failed.get(pk); return (l && l.find((x) => !this.has(x.k))) || null; },
+    /** The same for any day of a daily challenge (`<id>@…`) from `minDay` on (the server takes yesterday's), the latest
+     *  day first → { k, o, day } | null */
+    retryDaily(id, minDay = '') {
+      const keys = [...failed.keys()].filter((pk) => pk.startsWith(`${id}@`) && pk.slice(id.length + 1) >= minDay).sort().reverse();
+      for (const pk of keys) { const x = this.retry(pk); if (x) return x; }
+      return null;
+    },
   };
 }
 /** Progress key of a result: a daily challenge's day is the run's own (r.day), not the entry's day when it is read. */
