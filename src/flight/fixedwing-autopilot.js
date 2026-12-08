@@ -20,28 +20,20 @@
 import { DEG, G0, FT, KT, clamp, wrap360, wrap180, moveToward } from './fixedwing-util.js';
 import { clampFixedWing } from '../nav/speed.js';   // route speeds: VLS / VMO / MMO / VFE / VLE limits
 
-const GS_DEFAULT = 3;            // glide slope (deg) of an end without its own `glideslope`
-const AIM_DIST = 300;           // m past the threshold (glide path origin, TCH ~ 50 ft)
-const NM = 1852;
-const NAV_KHDG_FIGHTER = 3.5;
-
+const GS_ANGLE = 3 * DEG;       // default glide path (an end without a usable `glideslope`)
+const GS_TAN = Math.tan(GS_ANGLE);
 /**
- * Runway ends of world.runways (airports → runways → ends) as approach candidates (cached per data object).
- * `landing` is false for an end the data closes to landings (departure-only runways, e.g. LTFM 09/27: `landing: false`
- * on the end, `departureOnly` on the runway): kept in the list (take-off, a landing score if someone lands there
- * anyway) but never chosen as an approach / ILS / autoland / route-approach target.
- * A displaced threshold (`displaced` m on the end, e.g. LTBA 05: 130 m) moves x / z (the landing threshold: glide path,
- * aim point, approach points, touchdown zone) that far along the runway; px / pz stay on the pavement end (take-off
- * starts) and `length` is the whole pavement (the landing distance is length − displaced).
- * `glideslope` (deg, on the end; AIP AD 2.19, e.g. LTFJ 06L/24R/24L 3.5°, LTBA 23 3.2°) sets the end's glide path:
- * gs (rad), gsTan = tan(gs) and gsDeg (deg); missing, not a finite number or outside 2.5..4.5: 3°. The glide path still starts
- * AIM_DIST past the threshold.
+ * Usable `glideslope` of a runways.json end in degrees — a finite number (not a string / boolean) in 2.5–4.5, e.g. a
+ * published 3.5° ILS GP — else null (the end flies the 3° default). The one rule every reader shares (runwayEnds,
+ * the ILS needle in src/avionics/nav.js, src/missions/ist/catalog.js; tools/geo/airports_build.py mirrors it).
  */
-const _cache = new WeakMap();
-/** A runways.json end's glide slope in degrees: its `glideslope` when a finite number in 2.5..4.5, else 3. */
-export function glideslopeDeg(e) {
+export function endGlideslopeDeg(e) {
   const g = e && e.glideslope;
-  return Number.isFinite(g) && g >= 2.5 && g <= 4.5 ? g : GS_DEFAULT;
+  return Number.isFinite(g) && g >= 2.5 && g <= 4.5 ? g : null;
+}
+/** Glide path angle of a runways.json end (rad): its `glideslope` (endGlideslopeDeg), else 3°. */
+export function endGlideslope(e) {
+  return (endGlideslopeDeg(e) ?? 3) * DEG;
 }
 /**
  * Glide-slope deviation in dots (+ = above the path) of a point `h` m above the threshold elevation and `along` m
@@ -56,6 +48,23 @@ export function glideslopeDots(e, h, along) {
   const gp = !e ? 3 : Number.isFinite(e.gsDeg) ? e.gsDeg : Number.isFinite(e.gs) ? e.gs / DEG : Number.isFinite(e.gsTan) ? Math.atan(e.gsTan) / DEG : 3;
   return (theta - gp) / (0.35 * (gp / 3));
 }
+const AIM_DIST = 300;           // m past the threshold (glide path origin, TCH ~ 50 ft)
+const NM = 1852;
+const NAV_KHDG_FIGHTER = 3.5;
+
+/**
+ * Runway ends of world.runways (airports → runways → ends) as approach candidates (cached per data object).
+ * `landing` is false for an end the data closes to landings (departure-only runways, e.g. LTFM 09/27: `landing: false`
+ * on the end, `departureOnly` on the runway): kept in the list (take-off, a landing score if someone lands there
+ * anyway) but never chosen as an approach / ILS / autoland / route-approach target.
+ * A displaced threshold (`displaced` m on the end, e.g. LTBA 05: 130 m) moves x / z (the landing threshold: glide path,
+ * aim point, approach points, touchdown zone) that far along the runway; px / pz stay on the pavement end (take-off
+ * starts) and `length` is the whole pavement (the landing distance is length − displaced).
+ * `gs` / `gsTan` / `gsDeg`: the end's glide path angle (rad), its tangent and the angle in degrees, from an optional
+ * `glideslope` (degrees) on the end, 3° without one (endGlideslope); every glide path consumer reads these instead of
+ * a fixed 3°.
+ */
+const _cache = new WeakMap();
 export function runwayEnds(runways) {
   if (!runways || typeof runways !== 'object') return [];
   if (_cache.has(runways)) return _cache.get(runways);
@@ -69,7 +78,7 @@ export function runwayEnds(runways) {
         const dx = Math.sin(crs), dz = -Math.cos(crs);
         const disp = e.displaced > 0 ? e.displaced : 0;
         const x = disp ? e.x + dx * disp : e.x, z = disp ? e.z + dz * disp : e.z;
-        const gsDeg = glideslopeDeg(e), gs = gsDeg * DEG;
+        const gsDeg = endGlideslopeDeg(e) ?? 3, gs = gsDeg * DEG;   // = endGlideslope(e)
         list.push({
           airport: apt.icao, ident: e.ident, name: `${apt.icao} ${e.ident}`,
           x, z, course: crs, dx, dz, elevation: e.elevation ?? r.elevation ?? apt.elevation ?? 0,   // (sloped runways: the threshold's own)
@@ -92,7 +101,7 @@ export function approachGeometry(rw, x, z, out = {}) {
   // right of the course direction (dx, dz) is (-dz, dx)
   out.lateral = vx * -rw.dz + vz * rw.dx;
   out.distThreshold = out.along - AIM_DIST;
-  out.gsAlt = rw.elevation + Math.max(out.along, 0) * rw.gsTan;
+  out.gsAlt = rw.elevation + Math.max(out.along, 0) * (rw.gsTan ?? GS_TAN);
   return out;
 }
 
@@ -313,7 +322,7 @@ export function createAutopilot(m) {
         if (vapp && m.flapIndexTarget >= (P.appFlap ?? 0)) A.speed = moveToward(A.speed, vapp, 1.0 * h);
       }
       if (st.phase === 'GS' || st.phase === 'LAND') {
-        vsCmd = -gsSpeed * st.app.gsTan + clamp((g.gsAlt - m.altitude) * 0.15, -3, 3);
+        vsCmd = -gsSpeed * (st.app.gsTan ?? GS_TAN) + clamp((g.gsAlt - m.altitude) * 0.15, -3, 3);
       } else if (st.phase === 'FLARE') {
         // exponential flare toward flareSink, never steeper than the glide path's descent (at 15 m the law alone asked
         // for ~5 m/s against ~3.7 on the path: the nose went down first). Airliners: the command's own rate,

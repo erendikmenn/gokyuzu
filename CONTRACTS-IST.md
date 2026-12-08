@@ -290,9 +290,17 @@ needs `['assets/ist/terrain', 'h']` in `SKIP_UNDER` like San Francisco's):
   bbox statistics touch the region; its OpenStreetMap rows are dropped, its Microsoft ML footprints (conf ≥ 0.8, no OSM
   overlap) fill gaps); OurAirports runways.csv (public domain, AIP end elevations); AIP aerodrome elevations. Caches:
   `assets/ist/{city,airports}/_cache/` (gitignored, never published).
-- **`data/ist/runways.json`** (`tools/geo/airports_runways.py`), San Francisco's format: LTFM 16L/34R, 16R/34L, 17L/35R,
-  17R/35L, 18/36 (3749 / 3749 / 4095 / 4100 / 3037 m, 45–60 m wide; AIP 3750 / 3750 / 4100 / 4100 / 3060), LTFJ 06L/24R
-  3001 m, 06R/24L 3540 m, LTBA 05/23 2717 m (its only runway today; 17/35 is Millet Bahçesi; `displaced` 209 / 61 m).
+- **`data/ist/runways.json`** (`tools/geo/airports_runways.py`, thresholds from AIP AD 2.12), San Francisco's format:
+  LTFM 16L/34R, 16R/34L, 17L/35R, 17R/35L, 18/36 (3750 / 3750 / 4100 / 4100 / 3060 m, 45–60 m wide) and 09/27 (2820 ×
+  45 m, departures only: `departureOnly`, ends `landing: false`), LTFJ 06L/24R 3000 m, 06R/24L 3540 m, LTBA 05/23
+  2580 × 60 m (its only runway today; 17/35 is Millet Bahçesi) with a 130 m displaced threshold on 05 (`displaced`
+  130, LDA 2450 m) and none on 23 (LDA 2580 m). AIP lengths; the file's `length` is the UTM grid length, 0–1.2 m shorter
+  (audit: `docs/map/havalimani-denetim.md`). Optional **`ends[i].glideslope`** (degrees): the published ILS / PAPI
+  approach angle where it is not 3° (AIP AD 2.14 / 2.19: LTFJ 06L / 24R / 24L 3.5, LTBA 23 3.2; written only on those
+  ends). Readers take it when finite and 2.5..4.5, else 3° (JS `runwayEnds()` `gs` / `gsTan`
+  (`src/flight/fixedwing-autopilot.js` `endGlideslope`), missions `runwayThresholds()` `gs`, Rust
+  `runway_ends_from_json` `gs_tan` (`claude/fdm-wasm-adapter` d47cd34), `airports_build.py` `end_glideslope`); the
+  aim point stays THR + 300 m.
   `ends[i]` = physical pavement ends; `headingTrue` = direction between the ends in the local frame (grid north, what
   the game flies; LTFM 358.0°), `headingGeo` = geodetic true bearing (+1.1–1.5° convergence). **`ends[i].elevation`** =
   published end elevation (LTFM 94–99 m south → 62–67 m north, LTFJ 88–93 m, LTBA 27–28 m); runway `elevation` = the
@@ -302,7 +310,12 @@ needs `['assets/ist/terrain', 'h']` in `SKIP_UNDER` like San Francisco's):
 - **Airports** `assets/ist/airports/` (`airports_fetch.py` → `airports_build.py` → Blender `build_buildings.py` →
   `tools/assets/textures.mjs --only assets/ist/airports`): `<icao>.json/.bin` exactly as San Francisco's (surfaces,
   markings with ICAO leading-zero designators, 22.2k lights, ALSF-2 / MALSR stations at their end's elevation, PAPI,
-  localizer / glideslope, holds + signs, 1085 stands, OSM jet bridges, windsocks, floodlights, colliders) plus
+  localizer / glideslope (per-end config keys in `build_ltfm / build_ltfj / build_ltba`, from AIP AD 2.14 / 2.19:
+  `papi_angle` (deg; default the end's `glideslope` rule above; units at angle + 0.5 / 0.17 / −0.17 / −0.5),
+  `gp_side` 'L' / 'R' (glide-slope mast side, default opposite the PAPI), `als_len` (m: ALS stations and flashers
+  beyond it dropped, a cut, not rounded to the nearest station), `als_side_rows` (False: no ALSF-2 red side rows),
+  `ils` (False: ALS without LOC / GP masts), `cl` (False on either end: no centreline lights on the runway); checked by
+  `tools/geo/airports_papi_check.py`), holds + signs, 1085 stands, OSM jet bridges, windsocks, floodlights, colliders) plus
   `gridRot` (radians); towers as `tower_generic` (LTFM 90 m, LTFJ 91 m, LTBA); `<icao>_buildings.glb` (188 / 177 / 161
   buildings, KTX2 facades in `shared/`); `manifest.json` `{ buildings, lods, airports, tex, props }` with `tex` / `props`
   pointing at San Francisco's identical generic files (no second copy); `exclusions.json` (OSM ids + airside zones

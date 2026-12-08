@@ -566,6 +566,85 @@ for (const [id, rwName, spawn] of [['a320neo', 'KSFO 28R', 'GGB'], ['b737', 'KSF
   check('Displaced threshold: approach / glide path and the ILS of LTBA 05 measured from the displaced threshold',
     app && app.name === 'LTBA 05' && Math.abs(g.distThreshold - 8000) < 1e-6 && ils.valid && ils.runway === '05' && ilsThr < 0.05 && Math.abs(ils.dme * NM - 8000) < 1e-3,
     `${app && app.name}, ${g.distThreshold.toFixed(1)} m to the threshold, ILS ${ils.runway} threshold offset ${ilsThr.toFixed(3)} m, DME ${(ils.dme * NM).toFixed(1)} m`);
+  // glide path angle per end (runways.json `glideslope`, degrees; none = 3°): the 3° default is bit for bit the old
+  // fixed constant (runwayEnds gsTan, ILS dots), a 3.5° end flies / shows its own path
+  {
+    const S0 = { x: px, z: pz, track: e05.course * DEG, gs: 140, alt: (e05.elevation + 8300 * e05.gsTan + 17) * 3.28084 };   // 17 m above the path
+    const il0 = { ...ilsFor(nav, S0) };
+    const rw05 = nav.runways.find((q) => q.ends.some((x) => x.ident === '05')), th = rw05.ends.find((x) => x.ident === '05'), far = rw05.ends.find((x) => x !== th);
+    const ux = (far.x - th.x) / rw05.length, uz = (far.z - th.z) / rw05.length, tx = th.x + ux * th.displaced, tz = th.z + uz * th.displaced;
+    const alongOld = (S0.x - tx) * ux + (S0.z - tz) * uz, gpaOld = Math.atan2(S0.alt / 3.28084 - il0.elev, Math.max(50, 300 - alongOld)) / RAD;
+    const gsOld = Math.min(2.5, Math.max(-2.5, (3 - gpaOld) / 0.35));
+    // data/ist: AIP glide slopes on LTFJ 06L / 24R / 24L (3.5°) and LTBA 23 (3.2°), every other end 3° bit for bit
+    const AIP_GS = { 'LTFJ 06L': 3.5, 'LTFJ 24R': 3.5, 'LTFJ 24L': 3.5, 'LTBA 23': 3.2 };
+    const tan3 = runwayEnds(IST).every((x) => (AIP_GS[x.name] ? x.gsTan === Math.tan(AIP_GS[x.name] * RAD) : x.gsTan === Math.tan(3 * RAD) && x.gs === 3 * RAD))
+      && runwayEnds(RUNWAYS).every((x) => x.gsTan === Math.tan(3 * RAD));
+    const IST35 = JSON.parse(JSON.stringify(IST)), IST9 = JSON.parse(JSON.stringify(IST));
+    const end35 = (J) => J.airports.find((a) => a.icao === 'LTBA').runways[0].ends.find((x) => x.ident === '05');
+    end35(IST35).glideslope = 3.5; end35(IST9).glideslope = 9;
+    const f35 = runwayEnds(IST35).find((x) => x.name === 'LTBA 05'), f9 = runwayEnds(IST9).find((x) => x.name === 'LTBA 05');
+    const g35 = approachGeometry(f35, px, pz, {});
+    const onPath = { ...S0, alt: (f35.elevation + 8300 * Math.tan(3.5 * RAD)) * 3.28084 };
+    const i35 = { ...ilsFor(navData({ runways: IST35 }), onPath) }, i3 = { ...ilsFor(navData({ runways: IST }), onPath) };
+    check('Glide path per end: 3° default bit-identical (runwayEnds gsTan = tan 3°, ILS dots = (3 − gpa) / 0.35); glideslope 3.5 → own path and ILS centred on it; out of range → 3°',
+      tan3 && il0.gs === gsOld && Math.abs(gsOld) > 0.1 && Math.abs(gsOld) < 2.5 && il0.gpAngle === 3 && Math.abs(f35.gs - 3.5 * RAD) < 1e-15 && f9.gsTan === Math.tan(3 * RAD)
+        && Math.abs(g35.gsAlt - (f35.elevation + 8300 * Math.tan(3.5 * RAD))) < 1e-9 && i35.gpAngle === 3.5 && Math.abs(i35.gs) < 0.05 && i3.gs < -1,
+      `ILS ${il0.gs.toFixed(4)} dots (old formula ${gsOld.toFixed(4)}); 3.5° end on its path: ${i35.gs.toFixed(3)} dots, same point on a 3° ILS ${i3.gs.toFixed(2)}`);
+  }
+  // LTFJ 24L (AIP: ILS GP and PAPI 3.5°): on its 3.5° path the ILS glide slope needle is centred and the PAPI shows
+  // 2 white / 2 red. PAPI as tools/geo/airports_build.py builds it (checked there by tools/geo/airports_papi_check.py):
+  // units at THR + 330 m, left, hw + 15 + 9 j m out, 0.9 m high, angles gs + (0.5, 0.17, −0.17, −0.5); the runtime
+  // (src/world-sf/airports_lights.js) shows a unit white when the elevation angle to it exceeds its angle
+  {
+    const e = runwayEnds(IST).find((x) => x.name === 'LTFJ 24L');
+    const rw = IST.airports.find((a) => a.icao === 'LTFJ').runways.find((r) => r.ends.some((x) => x.ident === '24L'));
+    const far = rw.ends.find((x) => x.ident !== '24L'), slope = (far.elevation - e.elevation) / rw.length;
+    const gsDeg = e.gs / RAD, units = [0.5, 0.17, -0.17, -0.5].map((d) => gsDeg + d);
+    const nav24 = navData({ runways: IST });
+    const out = [];
+    let ok = Math.abs(gsDeg - 3.5) < 1e-12 && Math.abs(e.gsTan - Math.tan(3.5 * RAD)) < 1e-15;
+    for (const d of [2000, 4000, 8000]) {
+      const x = e.x - e.dx * d, z = e.z - e.dz * d, y = e.elevation + (d + 300) * e.gsTan;
+      const il = { ...ilsFor(nav24, { x, z, track: e.course * DEG, gs: 140, alt: y * 3.28084 }) };
+      let white = 0;
+      units.forEach((ang, j) => {
+        const lat = -(rw.width / 2 + 15 + 9 * j);   // left of the landing direction
+        const ux = e.x + e.dx * 330 - e.dz * lat, uz = e.z + e.dz * 330 + e.dx * lat;   // lateral along (−dz, dx); the side barely matters here
+        const uy = e.elevation + slope * 330 + 0.9;
+        if (Math.atan2(y - uy, Math.hypot(x - ux, z - uz)) / RAD > ang) white++;
+      });
+      ok = ok && il.valid && il.runway === '24L' && il.gpAngle === 3.5 && Math.abs(il.gs) < 0.05 && white === 2;
+      out.push(`${d / 1000} km: ILS ${il.valid ? il.runway : '-'} ${il.gs?.toFixed(3)} dots, PAPI ${white} white`);
+    }
+    check('Glide path per end: LTFJ 24L on its AIP 3.5° path → ILS glide slope centred (GP 3.5°), PAPI (4.0 / 3.67 / 3.33 / 3.0°) 2 white 2 red', ok, out.join('; '));
+  }
+  // GPWS Mode 5 glide-slope dots (src/audio/index.js computeIls → glideslopeDots): measured on the end's own glide path,
+  // 1 dot = 0.35° × gp / 3 like the ILS needle; on a 3.5° end on its path ≈ 0 (the fixed 3° formula said +1.43, i.e.
+  // "GLIDESLOPE" only after ~2.8 dots below the real beam); every 3° end bit for bit (θ − 3) / 0.35
+  {
+    const e24 = runwayEnds(IST).find((x) => x.name === 'LTFJ 24L');
+    const oldDots = (rw, h, along) => (Math.atan2(h, along) * 57.2958 - 3) / 0.35;
+    const out = [];
+    let ok = e24.gsDeg === 3.5;
+    for (const d of [1500, 4000, 9000]) {
+      const on = glideslopeDots(e24, d * e24.gsTan, d), old = oldDots(e24, d * e24.gsTan, d);
+      const below = glideslopeDots(e24, d * Math.tan((3.5 - 0.35 * 3.5 / 3 * 1.5) * RAD), d);   // 1.5 dots below the 3.5° beam
+      ok = ok && Math.abs(on) < 1e-3 && old > 1.4 && Math.abs(below + 1.5) < 1e-3;
+      out.push(`${d / 1000} km: ${on.toFixed(4)} (old ${old.toFixed(2)})`);
+    }
+    let same = true, n = 0;
+    for (const e of [...runwayEnds(IST), ...runwayEnds(RUNWAYS)]) {
+      if (e.gsDeg !== 3) continue;
+      for (const [h, d] of [[50, 900], [120.3, 2400.7], [400, 7000], [900, 12000], [-5, 300]]) { same = same && glideslopeDots(e, h, d) === oldDots(e, h, d); n++; }
+    }
+    // Mode 5 (src/audio/alertlogic.js): soft "GLIDESLOPE" from 1.3 dots below. 600 ft, 1.5 dots under the 3.5° beam:
+    // now −1.5 (alert), the fixed 3° formula read it as −0.32 (no alert)
+    const h6 = 600 / 3.28084, d6 = h6 / Math.tan((3.5 - 0.35 * 3.5 / 3 * 1.5) * RAD);
+    const m5 = glideslopeDots(e24, h6, d6), m5Old = oldDots(e24, h6, d6);
+    ok = ok && -m5 >= 1.3 && -m5Old < 1.3;
+    check('GPWS Mode 5: glide-slope dots on the end\'s own GP (LTFJ 24L 3.5° on path ≈ 0 dots, 1.5 below = −1.5); every 3° end bit-identical to (θ − 3) / 0.35',
+      ok && same && n > 50, `${out.join('; ')}; 600 ft 1.5 dots low: ${m5.toFixed(2)} (old ${m5Old.toFixed(2)}); ${n} 3° samples identical`);
+  }
   const r = createRoute();
   r.env = ENV;
   r.setApproach(e05, 'airliner');

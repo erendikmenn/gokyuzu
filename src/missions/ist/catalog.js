@@ -17,7 +17,7 @@
 // `gokyuzu.missions.ist`, this module's buildMission / dailyMissionId); tests and infra/leaderboard/build_rules.mjs use
 // the exports directly.
 import { hashString, rng, istanbulDay, parseDay, dirOf, bearing, FT } from '../util.js';
-import { glideslopeDeg } from '../../flight/fixedwing-autopilot.js';
+import { endGlideslopeDeg } from '../../flight/fixedwing-autopilot.js';   // the per-end glide slope rule
 
 export { istanbulDay, parseDay };
 
@@ -73,8 +73,8 @@ export const PATHS = {
  * Runway ends of a runways.json object as { 'LTFM 35R': { x, z, hdg (true heading of the landing direction), elev, px,
  * pz, gs } }, read like the engine (src/flight/fixedwing-autopilot.js runwayEnds): x / z = the landing threshold (a
  * `displaced` threshold moved that far along the runway, e.g. LTBA 05: 130 m), px / pz = the pavement end; elev = the
- * end's own elevation on sloped runways (ends[i].elevation), else the runway's, else the airport's; gs = the glide
- * slope in degrees (glideslopeDeg: the end's `glideslope`, else 3).
+ * end's own elevation on sloped runways (ends[i].elevation), else the runway's, else the airport's; gs = the end's
+ * `glideslope` (degrees, 2.5–4.5) when the file gives one (missing: 3°).
  */
 export function runwayThresholds(runways) {
   const out = {};
@@ -82,8 +82,9 @@ export function runwayThresholds(runways) {
     for (const r of a.runways || []) {
       for (const e of r.ends || []) {
         const d = e.displaced > 0 ? e.displaced : 0, { dx, dz } = dirOf(e.headingTrue);
-        out[`${a.icao} ${e.ident}`] = { x: e.x + dx * d, z: e.z + dz * d, hdg: e.headingTrue, elev: e.elevation ?? r.elevation ?? a.elevation ?? 0, px: e.x, pz: e.z,
-          gs: glideslopeDeg(e) };
+        const t = out[`${a.icao} ${e.ident}`] = { x: e.x + dx * d, z: e.z + dz * d, hdg: e.headingTrue, elev: e.elevation ?? r.elevation ?? a.elevation ?? 0, px: e.x, pz: e.z };
+        const gs = endGlideslopeDeg(e);
+        if (gs != null) t.gs = gs;   // degrees (as runwayEnds)
       }
     }
   }
@@ -108,10 +109,10 @@ export function departureOnlyEnds(runways) {
  * values (DHMİ AIP; tests/missions-ist.test.mjs keeps this table equal to it).
  */
 export const RW_FALLBACK = {
-  'LTFJ 06L': { x: 27211.9, z: 14099.1, hdg: 62.6, elev: 89.0, px: 27211.9, pz: 14099.1 },
+  'LTFJ 06L': { x: 27211.9, z: 14099.1, hdg: 62.6, elev: 89.0, px: 27211.9, pz: 14099.1, gs: 3.5 },   // ILS / PAPI 3.5°
   'LTFJ 06R': { x: 28024.8, z: 14944.9, hdg: 62.6, elev: 82.3, px: 28024.8, pz: 14944.9 },
   'LTBA 05': { x: -13555.0, z: 6879.4, hdg: 57.38, elev: 28.3, px: -13664.5, pz: 6949.5 },   // 130 m displaced threshold
-  'LTBA 23': { x: -11491.8, z: 5559.1, hdg: 237.38, elev: 27.4, px: -11491.8, pz: 5559.1 },
+  'LTBA 23': { x: -11491.8, z: 5559.1, hdg: 237.38, elev: 27.4, px: -11491.8, pz: 5559.1, gs: 3.2 },   // ILS / PAPI 3.2°
   'LTFM 35R': { x: -21237.4, z: -25801.7, hdg: 358.02, elev: 94.5, px: -21237.4, pz: -25801.7 },
   'LTFM 34L': { x: -22947.9, z: -26092.7, hdg: 358.02, elev: 99.1, px: -22947.9, pz: -26092.7 },
   'LTFM 09': { x: -17992.7, z: -24953.1, hdg: 87.98, elev: 83.5, px: -17992.7, pz: -24953.1 },
@@ -134,13 +135,13 @@ export function useRunways(runways) {
 }
 export { RW_ENDS };
 
-/**
- * A point `d` m before a runway threshold on its extended centreline (+ the glide path height to the aim point: the
- * end's `gs`, 3° for the fallback table).
- */
+const GS = Math.tan(3 * Math.PI / 180);
+/** A point `d` m before a runway threshold on its extended centreline (+ the end's glide path height to the aim point:
+ *  `gs` degrees, 3° without one). */
 function onFinal(name, d) {
   const e = RW_ENDS[name], { dx, dz } = dirOf(e.hdg);
-  return { x: e.x - dx * d, z: e.z - dz * d, y: e.elev + (d + 300) * Math.tan((e.gs ?? 3) * Math.PI / 180), hdg: e.hdg };
+  const gs = e.gs ?? 3;
+  return { x: e.x - dx * d, z: e.z - dz * d, y: e.elev + (d + 300) * (gs === 3 ? GS : Math.tan(gs * Math.PI / 180)), hdg: e.hdg };
 }
 /** Point `d` m beyond ring `r` on the line from `from` (the NAV autopilot turns after the ring, never before it). */
 function lead(r, from, d) { const L = Math.hypot(r.x - from.x, r.z - from.z); return { x: r.x + (r.x - from.x) / L * d, z: r.z + (r.z - from.z) / L * d }; }
@@ -510,7 +511,7 @@ export const MISSIONS = [
   },
   {
     id: 'ist-ataturk-pas', title: 'Atatürk\'te pas geçme', aircraft: 'b737', minutes: 5, level: 2, teaches: 'Pas geçme ve trafik paterni',
-    brief: 'Atatürk Havalimanı\'nın {rw} pistine yaklaşıyorsun. Karar noktasındaki kapıdan geçince pistte bir araç görünecek: tam güç, burnu kaldır, pozitif tırmanışta takımı topla ve 2.000 ft\'e tırman, sonra dönüp in.',
+    brief: 'Bakım sonrası test uçuşunda Atatürk Havalimanı\'nın {rw} pistine yaklaşıyorsun (meydan tarifeli yolcu uçuşlarına kapalı; kargo, bakım ve genel havacılık trafiğine açık). Karar noktasındaki kapıdan geçince pistte bir araç görünecek: tam güç, burnu kaldır, pozitif tırmanışta takımı topla ve 2.000 ft\'e tırman, sonra dönüp in.',
     goal: 'Kapı, pas geçme (2.000 ft), sonra Atatürk\'e iniş.',
     params: { rw: '05', dist: 9000 },
     build: (p) => {
@@ -598,7 +599,7 @@ export const MISSIONS = [
   },
   {
     id: 'ist-marmara', fogBank: false, title: 'Marmara\'ya mecburi iniş', aircraft: 'a320neo', minutes: 3, level: 3, unlock: 3, teaches: 'Çift motor arızası, suya iniş',
-    brief: 'Atatürk\'ün 23 pistinden kalktın ve Marmara\'nın üstünde kuş sürüsüne girdin: iki motor birden durdu. Takım kapalı, kanatlar düz, burun hafif yukarıda ve hız en düşük güvenli değerdeyken denize koy.',
+    brief: 'Bakımdan çıkan uçağı intikal uçuşuyla teslim etmek için Atatürk\'ün 23 pistinden kalktın ve Marmara\'nın üstünde kuş sürüsüne girdin: iki motor birden durdu. Takım kapalı, kanatlar düz, burun hafif yukarıda ve hız en düşük güvenli değerdeyken denize koy.',
     goal: 'Marmara\'ya kontrollü suya iniş (ditching).',
     params: { hdg: 232, altFt: 2000 },
     build: (p) => {
