@@ -12,7 +12,7 @@
 // plan.json:
 //   { "tag": "phone-rn", "profile": "phone-cpu4", "poses": ["downtown-300", "ggb-low"], "blocks": 4, "seed": 1,
 //     "ms": 8000, "primary": "render", "world": "pooled", "drawsCheck": true, "gpu": false, "isolate": false,
-//     "aircraft": "f16", "minWarmS": 20, "extraBlocks": 1, "flyWarmS": 10, "flyMs": 20000, "workerLoop": false, "caffeinate": true,
+//     "aircraft": "f16", "minWarmS": 20, "extraBlocks": 1, "flyWarmS": 10, "flyMs": 20000, "workerLoop": false, "caffeinate": true, "pacingSteadyS": 0,
 //     "arms": [
 //       { "name": "aa", "aa": true, "A": { "commit": "aa4a861", "copy": 2, "page": "gpu.html", "api": "webgpu" },
 //                                   "B": { "commit": "aa4a861", "copy": 1, "page": "gpu.html", "api": "webgpu" } },
@@ -453,9 +453,25 @@ export async function runOne({ plan, arm, run, sideName, side, root, log }) {
           const st = await settle(page, { minMs: 3000, maxMs: plan.settleMax || 25000, quietMs: 1500, drawsMs: 1000 });
           p.settled = st.idle; p.settleMs = st.ms;
           await sleep(400);
+          // pacingSteadyS (plan field, default 0 = off): the window opens only once the game's frame pacing mode has
+          // been unchanged for that long (a ground pose goes 'parked' 4 s after the last motion), bounded by settleMax
+          if (plan.pacingSteadyS > 0) {
+            const mode = () => page.evaluate(() => (window.__game.pacing ? window.__game.pacing.mode : null));
+            let m = await mode(), since = Date.now();
+            const until = Date.now() + Math.max(0, (plan.settleMax || 25000) - st.ms);
+            while (Date.now() - since < plan.pacingSteadyS * 1000 && Date.now() < until) {
+              await sleep(250);
+              const now = await mode();
+              if (now !== m) { m = now; since = Date.now(); }
+            }
+            p.pacingSteady = { mode: m, ok: m != null && Date.now() - since >= plan.pacingSteadyS * 1000 };
+            if (!p.pacingSteady.ok) p.settled = false;
+          }
         }
         p.sinceReadyS = +(await sinceReady()).toFixed(1);
         Object.assign(p, await window_(page, cdp, pose === 'fly-sfo' ? plan.flyMs : plan.ms));
+        // (with pacingSteadyS: a window whose start and end pacing differ is not settled, R6)
+        if (plan.pacingSteadyS > 0 && p.start && p.end && p.start.pacing !== p.end.pacing) p.settled = false;
         if (pose === 'fly-sfo') p.fly = await flyState(page);
         await sample(`${pose}:after`);
       } catch (e) { p.error = String(e && e.message || e); }

@@ -593,6 +593,23 @@ History of the stop rule:
   - On `w4-desk`'s R4 pattern, the new form still pauses at pair 4.
   - The verdict rule is unchanged.
 
+Ground poses: the pacing switch (pre-registered after `w5-desk`, before any new data; plan field `pacingSteadyS`):
+- What w5-desk showed:
+  - In all 44 sfo-ground windows of `w2-desk`, `w4-desk` and `w5-desk`, the game's frame pacing was "flight" at the
+    window's start and "parked" at its end. The game goes parked 4 s after the last motion; settle is 3 s + 0.4 s.
+  - On WebGL, render's second half was higher in 20 of 22 runs (median about +4 %, against medians of +0.5 % and
+    +1.2 % at the other poses). R6 halves caught it, and R6 does not check pacing.
+  - Whether the switch causes the drift is open.
+- With `pacingSteadyS` > 0 (3 for new plans with ground poses; default 0, so earlier plans replay unchanged):
+  - The window opens only once the pacing mode has been unchanged for that many seconds, within `settleMax`.
+    Otherwise, or when the page reports no pacing mode, the pose is not settled (R6).
+  - A window whose start and end pacing differ is not settled (R6).
+- No threshold moves. sfo-ground then measures the parked steady state. All non-fly poses of such a plan open their
+  window at least `pacingSteadyS` later than before, so the next desktop sessions take new tags and no cell of such a
+  plan is pooled with earlier sessions.
+- First a short A/A-only smoke checks parked → parked. Its halves drift is reported descriptively, and no threshold
+  changes whatever it shows.
+
 **Estimate and verdict** (per comparison, pose and the plan's primary metric; B − A):
 - Estimate: the order-balanced mean of the paired differences (mean of the A-first pairs' mean and the B-first pairs'
   mean). Interval: paired t (95 %, df = n − 1), centred on that estimate and widened by sqrt(n (1/nA + 1/nB)) / 2 for
