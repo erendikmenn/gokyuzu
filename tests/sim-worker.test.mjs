@@ -263,6 +263,15 @@ function compareWorlds(a, b, seed, n = 6000) {
   const n0 = ship();
   const c0 = compareWorlds(page, mirror.world, 1);
   check('world mirror: after the first flush every query answers as the page\'s world (6,000 points × 6 queries)', feed && c0.diff === 0, c0.first || `${n0} messages, non-empty answers ${JSON.stringify(c0.hits)}`);
+  {   // the off-axis tower ring ([1505, 1500, 12, 30, 45] + origin [500, -300]) at a point only it covers (the axis
+      // cylinder [1500, 1500, 6, 40] is 14 m away): hit at 35 m, free at 20 m, top = ground at the tower's anchor + 45
+    const px = 2014, pz = 1200, g = page.terrain.getHeight(2000, 1200);
+    const ring = (w) => [w.hitTest(px, g + 35, pz, 0) === 'kule', w.hitTest(px, g + 20, pz, 0) !== 'kule', w.getObstacleHeight(px, pz)];
+    const P = ring(page), M = ring(mirror.world);
+    check('world mirror: an off-axis tower ring (collide_extra) hits at 35 m, not at 20 m, tops at ground + 45 (page and mirror)',
+      P[0] && P[1] && page.layers[0].heightAt(px, pz) === g + 45 && M[0] && M[1] && M[2] === P[2] && P[2] >= g + 45,
+      JSON.stringify({ P, M, g, airports: page.layers[0].heightAt(px, pz) }));
+  }
   // changes: terrain tiles out / in (one evicted and reloaded between flushes), city tiles in / out, parked aircraft
   // off, a landmark rebuild
   const withH = [...page.T.nodes.values()].filter((nd) => nd.L >= 2 && nd.heights && !(nd.children || []).some((c) => c.heights));
