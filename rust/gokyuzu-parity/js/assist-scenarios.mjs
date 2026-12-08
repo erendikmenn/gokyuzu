@@ -304,6 +304,16 @@ export const HELI_ASSIST = {
     const inp = input({ throttle: r.f.pendingThrottle });
     r.fly(1, inp);
     r.fly(4, inp, (t, f, inp) => { inp.throttle = 0.05; inp.pitch = -0.2; });
+    // the descent leaves the sink protection holding the lever up (colRaised); both engines fail with the player's lever
+    // on the raised value for one frame: then only the power-off branch (`colRaised && !powered`) hands the lever back —
+    // without it the flag stayed set and the lever was eased down later (the frame's lever and flag are recorded)
+    // (lastLever ≈ 0.702 here, over the hover collective ≈ 0.618, sinking ≈ 3.8 m/s at ≈ 29 m)
+    const a = r.f.assist, held = Math.round(a.lastLever * 1000) / 1000;
+    if (!a.colRaised || !(held > r.f.afcs.hoverTrim.collective)) throw new Error('assist-autorotation: the descent no longer leaves colRaised set over the hover collective (the frame would not guard the power-off branch)');
+    inp.throttle = held; inp.pitch = 0;
+    r.inject('engineAll', {});
+    r.step(1 / 60, inp);
+    if (r.f.assist.colRaised || inp.throttle !== held) throw new Error(`assist-autorotation: power off did not hand the lever back (colRaised ${r.f.assist.colRaised}, lever ${inp.throttle})`);
     r.reset({ x: 0, z: -1500, heading: 0, altitude: ELEV + 400, speed: 40 });
     inp.throttle = r.f.pendingThrottle; inp.pitch = 0;
     r.setAssist(true);

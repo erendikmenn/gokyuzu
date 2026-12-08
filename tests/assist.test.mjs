@@ -747,6 +747,26 @@ const summary = {};
     ok && of > 0.9, `${out.join(' | ')} | flare +12° at 10 m → ${of.toFixed(2)}`);
 }
 
+// 8d. both engines fail while the sink protection holds the lever up (colRaised): the lever is the player's again at
+//     once — with the lever still on the raised value (no move that would end it) and sinking, the flag clears and the
+//     lever stays where it is (the `colRaised && !powered` branch; powered, the same frame keeps the flag)
+{
+  const stub = (powered) => ({
+    spec: { category: 'helicopter' }, crashed: false, onGround: false, _wow: 0, afcs: { ap: { on: false }, hoverTrim: { collective: 0.618 } },
+    agl: 29, verticalSpeed: -0.5, velocity: { x: 10, y: 0, z: 0 }, _pos: { x: 0, z: 0 }, fuel: 100, engines: [{ running: powered }, { running: powered }],
+    torque: 0.5, rotorRPM: 1, collective: 0.7, pitch: 0, roll: 0, command() {}, _emit() {},
+  });
+  const run = (powered) => {
+    const a = createAssist(stub(powered)); a.setEnabled(true);
+    a.colRaised = true; a.lastLever = 0.702;
+    const o = a.input(1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: 0.702 }, null);
+    return { flag: a.colRaised, lever: o.throttle };
+  };
+  const off = run(false), on = run(true);
+  check('8d. power lost after a sink save (lever on the raised 0.702, sinking): the flag clears and the lever stays (powered: the flag stays)',
+    off.flag === false && off.lever === 0.702 && on.flag === true, JSON.stringify({ off, on }));
+}
+
 // 8b. power off (both engines out): an autorotation flown the textbook way (lever down, 60 kt, flare at 25 m, cushion)
 //     ends the same with the layer on as without it — the sink floor never raises the lever power-off (it bled the rotor
 //     speed in the flare: every assisted autorotation crashed), the nose-up flare is not cut at 15 m
