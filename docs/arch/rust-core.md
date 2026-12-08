@@ -288,7 +288,7 @@ host: `src/flight/wasm-model.js` wraps `fdm-wasm.mjs` in the FixedWingModel / He
    scenarios in `tests/sim-wasm.test.mjs`: lift-off, commands, engine failures, touchdown / crash snapshots, assist
    lift / landing / blocked / water, route LNAV to the hover point, random failures).
 3. Route: `route_load` + write-back (see blocker 4; adapter step 5, the helicopter through the same base in step 6a), then `?fdm=wasm` in both
-   hosts (adapter steps 8–9; checked by hand in the browser, an automated game-level smoke test is still open).
+   hosts (adapter steps 8–9), with a game-level smoke test (`tools/qa/fdm-wasm.mjs`).
 4. CI: `wasm-replay.mjs` over the recordings, plus the sim suites with the WASM model (local only for now: CI runs
    the JS mode). The sim suites (sim-parity, sim-view, sim-worker) build their models through `tests/fdm.mjs`:
    `GK_FDM=wasm` (`npm run test:wasm`, with sim-wasm; the build at `GK_FDM_WASM` or the `wasm` profile output, its
@@ -330,10 +330,23 @@ until the first aircraft is built), and `__game.fdmReason` (a string) why it is 
   `onFail` (only while the worker host is the active one; a failed create takes the fallback above) reloads without
   `sim` and, when the worker ran the WASM core, without `fdm`. That holds for any worker death, not only a core
   failure: the same core would otherwise be tried again in-thread.
-- **Not covered.** The publish build (`dist/`) bundles the adapter chunk but does not copy the .wasm, and main.js
-  names it by its place in the source tree (`/rust/target/…`), so with the flag a published build falls back to JS
-  (the reason is the host's answer: an HTTP error, or a compile error if it serves a page). `dist/` has no worker
-  entry (`worker.bundle.js`) either, so `&sim=worker` falls back in-thread there (a worker that fails to start). Both are separate work.
+- **The publish build.** `tools/deploy/build_dist.mjs` copies the core to `dist/js/gokyuzu_wasm-<content hash>.wasm`
+  and bundles the worker entry as `dist/js/worker-<content hash>.js` (`bundleWorker`, tools/build/bundle.mjs).
+  - The page bundle gets both names through esbuild `define` (`globalThis.__GK_FDM_WASM__` / `__GK_WORKER__`;
+    without them, as in development, main.js uses the source paths). The page's own hash therefore pins one core and
+    one worker.
+  - The core has no version handshake with the adapter, so the hashed name is the versioning. A `?v=` on a fixed key
+    would not protect a page opened before a deploy: S3 overwrites the key.
+  - `deploy.sh` runs cargo first (it rebuilds only when the Rust sources changed) and uploads the `.wasm` with
+    `application/wasm`, immutable like the chunks. `prune_js.mjs` counts `.wasm` among a deploy's chunks.
+  - `build_dist` refuses a missing core, or one older than the Rust sources, for a deploy (`DEPLOY_TARGET`). For a
+    local build it warns and ships none (`__GK_FDM_WASM__ = ''`: `?fdm=wasm` falls back without a fetch).
+    `--no-wasm` ships none on purpose.
+  - `tools/deploy/check_dist.mjs` asserts `__game.fdm === 'wasm'` with `&fdm=wasm` and with `&sim=worker&fdm=wasm`
+    (`--no-fdm` for a build without the core), and fails on any request into `/rust/` or `/src/**/*.js`.
+- **Smoke test.** `tools/qa/fdm-wasm.mjs [--base <url>]` runs against the dev server or a served `dist/`. It checks
+  the a320neo in-thread take-off, the uh60 worker hover, the 404 fallback, an unrelated `RangeError` (no reload) and
+  a core trap (reload on JS).
 
 ## Status
 
@@ -355,6 +368,8 @@ until the first aircraft is built), and `__game.fdmReason` (a string) why it is 
       messages, the host fails once (`onFail`), terminates the worker and takes no late result (adapter step 8)
 - [x] the `?fdm=wasm` flag in main.js (both hosts), the fallback, the in-thread failure path (adapter step 9; see
       "Using `?fdm=wasm`")
-- [ ] the .wasm (and the worker entry) in the publish build (`dist/`)
-- [ ] an automated game-level smoke test with `?fdm=wasm` (so far by hand in the browser)
+- [x] the .wasm and the worker entry in the publish build (content-hashed in `dist/js/`; checked with a local
+      build, never deployed)
+- [x] a game-level smoke test with `?fdm=wasm` (`tools/qa/fdm-wasm.mjs`)
+- [ ] the paired browser A/B JS ↔ WASM (plan: docs/perf/fdm-wasm-ab.md)
 - [ ] a live JS / WASM compare of route approaches over terrain and obstacles (the recordings' world is flat)

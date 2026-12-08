@@ -206,18 +206,16 @@ The flight model runs in a Web Worker behind the flag; the in-thread host stays 
   - Frames during a reset / create barrier drop their dt, as a paused frame does.
   - `setAssist` has no PREDICT entry: it returns the view's `assist` as of the last snapshot.
   - A worker that fails to load is logged as "cannot be mirrored", and every `loadAircraft` tries a new Worker.
-- **Required production changes** (not applied here):
-  1. **Build**: `tools/build/bundle.mjs` needs a second entry for `src/sim/worker.js`, with the import-map plugin
-     for `three` and no splitting.
-     - The bundle rewrites main.js's `import.meta.url` to `../src/app/main.js`, so
-       `new URL('../sim/worker.bundle.js', import.meta.url)` resolves to `<site>/src/sim/worker.bundle.js`. Emit it to
-       `dist/src/sim/worker.bundle.js`.
-     - `tools/build/build_dist.mjs` filters `.js` out of `src/`, `tools/build/prune_js.mjs` removes unbundled
-       `src/**/*.js`, and `tools/deploy/deploy.sh` excludes `src/*.js` from the upload. All three need an exception
-       for this file.
-     - Version it (`?v=<build>` or a hashed name): it is unhashed under a 5-minute cache while pages are `no-cache`,
-       so a new page could run a stale worker with another schema layout.
-     - Without it, `?sim=worker` on the published site falls back to in-thread after the load error.
+- **Required production changes** (1 applied, see there):
+  1. **Build** (done on claude/fdm-wasm-adapter, with the WASM flight core; docs/arch/rust-core.md "The publish
+     build"): `bundleWorker` in tools/build/bundle.mjs bundles `src/sim/worker.js` as one file (import-map plugin for
+     `three`, no splitting) into `dist/js/worker-<content hash>.js`. The page bundle gets the name through esbuild
+     `define` (`globalThis.__GK_WORKER__`), and main.js loads `../../js/<name>`.
+     - The hashed name is the versioning. A `?v=` on a fixed key would not pin a file to a page: S3 overwrites the key,
+       so a page opened before a deploy could still start the new worker with another schema layout. `js/` is
+       immutable, never deleted by the sync, and pruned by deploy generation (prune_js.mjs), so a page always gets
+       the worker of its own build.
+     - So no exceptions are needed for `src/**/*.js` (build_dist, prune_js, deploy.sh).
   2. **CSP**: `worker-src 'self' blob:` already allows the worker. No change.
   3. **Headers for SAB** (optional: postMessage works without them): see the plan below. Add
      `Cross-Origin-Embedder-Policy` (Report-Only first) and `Cross-Origin-Resource-Policy: same-origin` to
