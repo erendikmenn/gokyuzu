@@ -414,7 +414,12 @@ export function buildApproach(rw, category, from, env) {
         const B2 = approachPoint(rw, dIf + L, -s * L);
         if (inBounds(B2, bounds)) { s = -s; B = B2; }
         else {
-          // shorter base legs, 0.85 … 0.50 of the full length (exact factors: an accumulated k -= 0.05 skipped 0.5)
+          // shorter base legs, 0.85 … 0.50 of the full length (exact factors: an accumulated k -= 0.05 skipped 0.5).
+          // If 0.50 does not fit either, B stays outside at 0.50 on this side: at most 0.5·base·√2 past the IF, which
+          // the IF search kept within the map bounds + 3000 m (margin -3000 widens them; not checked for the dIfMin
+          // fallback, when no candidate passed), so B normally lies in the world beyond the map. No clamp: the 45°
+          // intercept matters more (a clamped or dropped base point turns onto the final at up to 90° / 180°), and a
+          // shorter leg would be tighter than the turn radius.
           for (let i = 17; i >= 10 && !inBounds(B, bounds); i--) { L = P.base * (i / 20); B = approachPoint(rw, dIf + L, s * L); }
         }
       }

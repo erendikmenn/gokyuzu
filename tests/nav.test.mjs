@@ -507,6 +507,14 @@ for (const [id, rwName, spawn] of [['a320neo', 'KSFO 28R', 'GGB'], ['b737', 'KSF
   const L = B && IF ? B.z - IF.z : NaN;
   check('Approach: base leg shrunk down to 0.5 × the full length to stay inside the map (last factor tried)',
     !!B && L === 0.5 * 5200 && B.x === 2600 && B.z < bounds.maxZ + 3000, B ? `base leg ${L} m at x ${B.x}, z ${B.z.toFixed(0)}` : 'no base point');
+  // 100 m less map: 0.5 does not fit either → B stays outside at 0.5 on the same side (no clamp, no drop); the IF
+  // itself (8 NM = 14816 m) is still inside
+  const tight = { ...bounds, maxZ: 14400 };
+  const pts2 = buildApproach(rw, 'airliner', { x: 20000, z: 0, track: NaN }, { bounds: tight });
+  const B2 = pts2.find((p) => p.kind === 'base'), IF2 = pts2.find((p) => p.kind === 'if');
+  check('Approach: a base leg that does not fit even at 0.5 stays at 0.5 outside the map (not clamped or dropped)',
+    !!B2 && !!IF2 && IF2.z === 8 * 1852 && B2.x === 2600 && B2.z - IF2.z === 2600 && B2.z > tight.maxZ + 3000,
+    B2 ? `IF z ${IF2 && IF2.z}, base at x ${B2.x}, z ${B2.z.toFixed(0)}` : 'no base point');
 }
 
 // ======================================================================================================================
