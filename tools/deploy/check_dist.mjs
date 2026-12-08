@@ -4,7 +4,7 @@
 // map is chosen by its spawn ids: src/maps/index.js)
 import { chromium } from 'playwright';
 const base = process.argv.slice(2).find((a) => !a.startsWith('--')) || 'http://localhost:5190/';
-const cases = [['f16', 'KNGZ-24'], ['f22', 'AIR-GGB'], ['a320neo', 'KSFO-28R'], ['b737', 'AIR-SFO-FINAL'], ['uh60', 'AIR-CITY'], ['a320neo', 'KOAK-30']];
+const cases = [['f16', 'KNGZ-24'], ['f22', 'AIR-GGB'], ['a320neo', 'KSFO-28R'], ['b737', 'AIR-SFO-FINAL'], ['uh60', 'AIR-CITY'], ['a320neo', 'KOAK-30'], ['nf5', 'KNGZ-24']];
 // the worker host and the WASM flight core from the build's own js/ (content-hashed): both fall back silently (a console
 // warning), so these cases assert that they ran (a --no-wasm build: pass --no-fdm, the worker case then expects JS)
 const fdmCases = process.argv.includes('--no-fdm') ? [['uh60', 'KNGZ-24', '&sim=worker', { fdm: 'js', sim: 'worker' }]]
