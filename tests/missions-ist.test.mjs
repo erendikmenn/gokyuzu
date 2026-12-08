@@ -422,6 +422,20 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
   } finally { if (saved === undefined) delete globalThis.localStorage; else globalThis.localStorage = saved; }
 }
 
+// 3a3. fail codes for the anonymous telemetry (`why`): passed by the objective, not read from the Turkish message
+{
+  const pad = createObjective({ type: 'pad', x: 0, z: 0, y: 0, r: 10, outFail: 'Ped dışına indin' }, env(null)); pad.start();
+  pad.onLanding({ stars: 3, fpm: 100 }, { x: 40, z: 0 });
+  const pad2 = createObjective({ type: 'pad', x: 0, z: 0, y: 0, r: 10 }, env(null)); pad2.start();
+  pad2.onLanding({ stars: 0, fpm: 900 }, { x: 2, z: 0 });
+  const land = createObjective({ type: 'land', runways: ['LTFJ 06L'] }, env(null)); land.start();
+  land.onLanding({ stars: 3, fpm: 100, onRunway: true, runway: 'LTFJ 06R', points: 90, label: 'Güzel', parts: {} }, {});
+  const off = createObjective({ type: 'land', runways: ['LTFJ 06L'] }, env(null)); off.start();
+  off.onLanding({ stars: 3, fpm: 100, onRunway: false, runway: null, points: 90, label: 'Güzel', parts: {} }, {});
+  const got = [pad, pad2, land, off].map((o) => `${o.status}:${o.failCode}`).join(' ');
+  check('Fail codes: pad outFail → padout, hard pad touchdown → hard, wrong runway → wrongrw, off the runway → offrw', got === 'fail:padout fail:hard fail:wrongrw fail:offrw', got);
+}
+
 // 3b. crosswind landings (LTFJ / LTFM, 15–25 kt): hidden until the wind physics lands (WIND_READY); the weather sits
 //     80° off the runway course, the landing card uses the crosswind profile (some bank and crab are the technique)
 //     and the score is centreline + touchdown zone + vertical speed + decrab on top of the base
@@ -909,6 +923,7 @@ const cbrief = (res) => `${res.m.params.rw || ''} ${res.card ? `${res.card.point
     'ist-yarimada': (st, m) => { const o = m.objectives; if (st === 0) return { route: ringRoute(o[0].gates, m.start.x, m.start.z), kt: 60 }; if (st === 1) return { steer: heliGoto(o[1].x, o[1].z, o[1].y + 10, 60, 150) }; if (st === 2) return { land: { x: o[2].x, z: o[2].z } }; return null; },
   };
   const waterOk = SAR_BOATS.every((B) => world.isWater(B.x, B.z));
+
   check('SAR boats: all three on the water', waterOk, SAR_BOATS.map((B) => `${B.x},${B.z} ${world.isWater(B.x, B.z)}`).join(' '));
   const sarDef = MISSIONS.find((x) => x.id === 'ist-arama-kurtarma');
   for (const boat of [1, 2]) {

@@ -60,7 +60,8 @@ class Objective {
   // previous run rated the next one: a 3★ runway landing after a failed ditching showed 1★)
   start() { this.status = 'active'; this.failReason = ''; this.points = 0; this.parts = []; this.progress = ''; this.message = null; this.landing = null; this.ditch = null; }
   done(points = 0) { this.status = 'done'; this.points = Math.round(points); }
-  fail(reason) { this.status = 'fail'; this.failReason = reason; }
+  /** code: the telemetry `why` (anonymous enum: corridor, ground, padout, hard, deponly, offrw, wrongrw, ditch; obj = other). */
+  fail(reason, code = 'obj') { this.status = 'fail'; this.failReason = reason; this.failCode = code; }
   say(text) { this.message = text; }
   update() {}
   onTouchdown() {}
@@ -218,7 +219,7 @@ class Gates extends Objective {
     if (this.hiT === 0) this.say(`Çok yüksek: ${fmtFt(this.ceil)} ft altında kal!`);
     this.hiT += s.dt;
     const grace = this.def.grace ?? 3;
-    if (this.above > grace) { this.fail(`Alçak kalmadın: ${fmtFt(this.ceil)} ft üstünde ${Math.round(this.above)} sn`); return true; }
+    if (this.above > grace) { this.fail(`Alçak kalmadın: ${fmtFt(this.ceil)} ft üstünde ${Math.round(this.above)} sn`, 'corridor'); return true; }
     return false;
   }
 }
@@ -351,7 +352,7 @@ class GoAround extends Objective {
   start() { super.start(); this.y0 = NaN; this.yMin = 0; this.called = false; this.lastFt = -1; }
   update(s) {
     if (!this.called) { this.called = true; this.y0 = s.y; this.yMin = s.y; this.say(this.def.call || 'PAS GEÇ! Tam güç, burnu kaldır, pozitif tırmanışta takımı topla'); }
-    if (s.onGround) { this.fail('Piste değdin: pas geçerken tekerlekler yere değmemeli'); return; }
+    if (s.onGround) { this.fail('Piste değdin: pas geçerken tekerlekler yere değmemeli', 'ground'); return; }
     if (s.y < this.yMin) this.yMin = s.y;
     const ft = Math.round(s.y / FT / 100) * 100;
     if (ft !== this.lastFt) { this.lastFt = ft; this.progress = `${fmtFt(Math.max(0, s.y))} / ${fmtFt(this.def.min)} ft`; }
@@ -362,7 +363,7 @@ class GoAround extends Objective {
       this.done(pts);
     }
   }
-  onLanding() { if (this.status === 'active') this.fail('Piste değdin: pas geçerken tekerlekler yere değmemeli'); }
+  onLanding() { if (this.status === 'active') this.fail('Piste değdin: pas geçerken tekerlekler yere değmemeli', 'ground'); }
 }
 
 const DEGR = 180 / Math.PI;
@@ -376,11 +377,11 @@ class Pad extends Objective {
   onLanding(card, td) {
     const d = this.def, dist = Math.hypot(td.x - d.x, td.z - d.z);
     if (dist > d.r) {
-      if (d.outFail) this.fail(`${d.outFail} (${Math.round(dist - d.r)} m)`);   // e.g. an autorotation: no second try
+      if (d.outFail) this.fail(`${d.outFail} (${Math.round(dist - d.r)} m)`, 'padout');   // e.g. an autorotation: no second try
       else this.say(`Ped dışı (${Math.round(dist)} m): kalk ve pedin ortasına in`);
       return;
     }
-    if (card.stars < 1) { this.fail(`Sert iniş (${card.fpm} ft/dk)`); return; }
+    if (card.stars < 1) { this.fail(`Sert iniş (${card.fpm} ft/dk)`, 'hard'); return; }
     const sc = this.env.score || {};
     const pAcc = Math.round(400 * band(dist, 1.5, d.r));
     const pLand = Math.round((sc.landing ?? 8) * card.points);
@@ -401,18 +402,18 @@ class Land extends Objective {
   onLanding(card) {
     const d = this.def;
     const apt = card.runway ? card.runway.split(' ')[0] : '';
-    if (d.exclude && card.runway && d.exclude.includes(card.runway)) { this.fail(`Pist ${card.runway.split(' ')[1]} yalnız kalkışa açık: iniş sayılmaz`); return; }
+    if (d.exclude && card.runway && d.exclude.includes(card.runway)) { this.fail(`Pist ${card.runway.split(' ')[1]} yalnız kalkışa açık: iniş sayılmaz`, 'deponly'); return; }
     let allowed;
     if (d.runways) allowed = card.onRunway && d.runways.includes(card.runway);
     else if (d.airports) allowed = card.onRunway && d.airports.includes(apt);
     else allowed = d.heli ? true : card.onRunway;
     if (!allowed) {
-      if (!card.onRunway && !d.heli) this.fail('Pist dışına indin');
-      else if (d.runways) this.fail(`Yanlış pist: ${d.runways[0].replace(/^K/, '').replace(' ', ' ')} olmalıydı`);
-      else this.fail('Yanlış havalimanı');
+      if (!card.onRunway && !d.heli) this.fail('Pist dışına indin', 'offrw');
+      else if (d.runways) this.fail(`Yanlış pist: ${d.runways[0].replace(/^K/, '').replace(' ', ' ')} olmalıydı`, 'wrongrw');
+      else this.fail('Yanlış havalimanı', 'wrongrw');
       return;
     }
-    if (card.stars < (d.minStars ?? 1)) { this.fail(`İniş çok sert (${card.fpm} ft/dk)`); return; }
+    if (card.stars < (d.minStars ?? 1)) { this.fail(`İniş çok sert (${card.fpm} ft/dk)`, 'hard'); return; }
     const sc = this.env.score || {};
     this.landing = card;
     if (sc.xw && card.parts && card.cl != null) {   // crosswind: the three things the mission is about, plus the decrab
@@ -453,7 +454,7 @@ class Ditch extends Objective {
         : d.fpm > 900 ? `Suya çok sert çarptın (${Math.round(d.fpm)} ft/dk)`
         : Math.abs(d.roll) > 10 ? 'Kanat suya saplandı: kanatlar düz olmalı'
         : d.kt >= 190 ? `Suya çok hızlı girdin (${Math.round(d.kt)} kt)`
-        : d.pitch <= 2 ? 'Burun suya gömüldü: burnu hafif yukarıda tut' : 'Burun çok yukarıdaydı: kuyruk suya çarptı');
+        : d.pitch <= 2 ? 'Burun suya gömüldü: burnu hafif yukarıda tut' : 'Burun çok yukarıdaydı: kuyruk suya çarptı', 'ditch');
       return;
     }
     const sc = this.env.score || {};
