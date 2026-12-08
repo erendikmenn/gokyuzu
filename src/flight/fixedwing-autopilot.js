@@ -35,14 +35,15 @@ export function endGlideslope(e) {
 }
 /**
  * Glide-slope deviation in dots (+ = above the path) of a point `h` m above the threshold elevation and `along` m
- * before the aim point of a runwayEnds() end, on that end's own glide path (gsDeg, 3° without one). 1 dot =
+ * before the aim point of a runwayEnds() end, on that end's own glide path (gsDeg, else gs or atan(gsTan), else 3°). 1 dot =
  * 0.35° × gp / 3, the scale of the ILS needle (src/avionics/nav.js ilsFor): the beam's angular width grows with its
  * angle, so ±2 dots is the same fraction of the sector on a 3.5° GP as on a 3° one. At 3° exactly the old fixed
  * (θ − 3) / 0.35 (GPWS Mode 5, src/audio/index.js).
  */
 export function glideslopeDots(e, h, along) {
   const theta = Math.atan2(h, along) * 57.2958;
-  const gp = e && Number.isFinite(e.gsDeg) ? e.gsDeg : 3;
+  // an end without gsDeg (a route / fdm-wasm end carries only gsTan, or gs): its angle from those, else 3°
+  const gp = !e ? 3 : Number.isFinite(e.gsDeg) ? e.gsDeg : Number.isFinite(e.gs) ? e.gs / DEG : Number.isFinite(e.gsTan) ? Math.atan(e.gsTan) / DEG : 3;
   return (theta - gp) / (0.35 * (gp / 3));
 }
 /** tan(glide path) of a runwayEnds() end; `tan3` (the caller's own 3° constant, kept bit for bit) for a 3° or unknown end. */
