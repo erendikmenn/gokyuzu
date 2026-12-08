@@ -80,8 +80,8 @@ const FS = /* glsl */`
 
 /** Quality presets: segments per emitter, metres / seconds between emitted points, life (s). */
 export const SMOKE_PRESETS = {
-  desktop: { perEmitter: 256, segLen: 9, segTime: 0.12, life: 26, near: 10 },
-  phone: { perEmitter: 96, segLen: 16, segTime: 0.22, life: 14, near: 10 },
+  desktop: { perEmitter: 256, segLen: 9, segTime: 0.12, life: 26, near: 5 },
+  phone: { perEmitter: 96, segLen: 16, segTime: 0.22, life: 14, near: 6 },
 };
 
 // linear RGB (the shader writes them through the output colour-space conversion): red ≈ sRGB (200, 30, 40), a smoke red,
@@ -131,11 +131,13 @@ export function createSmoke(scene, { preset = 'desktop', maxEmitters = 4 } = {})
   mesh.visible = false;   // until the first segment
   scene.add(mesh);
 
-  // dirty instance range of this frame (one upload per attribute)
-  let lo = Infinity, hi = -1;
-  const touch = (i) => { if (i < lo) lo = i; if (i > hi) hi = i; };
+  // dirty instance range per emitter ring (rings are far apart in the buffer: one span each, not one across them)
+  const dLo = new Int32Array(maxEmitters).fill(0x7fffffff), dHi = new Int32Array(maxEmitters).fill(-1);
+  const touch = (i) => { const k = (i / P.perEmitter) | 0; if (i < dLo[k]) dLo[k] = i; if (i > dHi[k]) dHi[k] = i; };
+  const p0a = aP0.array, p1a = aP1.array;
   const write = (i, p0, p1, t0, t1, c, alive) => {
-    aP0.array.set([p0.x, p0.y, p0.z], i * 3); aP1.array.set([p1.x, p1.y, p1.z], i * 3);
+    p0a[i * 3] = p0.x; p0a[i * 3 + 1] = p0.y; p0a[i * 3 + 2] = p0.z;
+    p1a[i * 3] = p1.x; p1a[i * 3 + 1] = p1.y; p1a[i * 3 + 2] = p1.z;
     aT.array[i * 2] = t0; aT.array[i * 2 + 1] = t1;
     aCol.array[i * 4] = c[0]; aCol.array[i * 4 + 1] = c[1]; aCol.array[i * 4 + 2] = c[2]; aCol.array[i * 4 + 3] = alive ? 1 : 0;
     touch(i);
@@ -183,14 +185,25 @@ export function createSmoke(scene, { preset = 'desktop', maxEmitters = 4 } = {})
     return e;
   }
 
+  // the update ranges stay until the mesh is drawn (a frame that updates without rendering would otherwise drop them),
+  // cleared after the draw; when they pile up (many updates without a draw, or a renderer that never calls
+  // onAfterRender) the list is emptied and stays empty until the next draw: an empty list is a full upload
+  const ATTRS = [[aP0, 3], [aP1, 3], [aT, 2], [aCol, 4]];
+  const MAX_RANGES = 4 * maxEmitters;
+  let drawn = false, full = false;
+  mesh.onAfterRender = () => { drawn = true; };
   function upload() {
-    if (hi < lo) return;
-    for (const [a, n] of [[aP0, 3], [aP1, 3], [aT, 2], [aCol, 4]]) {
-      a.clearUpdateRanges();
-      a.addUpdateRange(lo * n, (hi - lo + 1) * n);
+    let any = 0;
+    for (let k = 0; k < maxEmitters; k++) if (dHi[k] >= dLo[k]) any++;
+    if (!any) return;
+    if (drawn) { for (const [a] of ATTRS) a.clearUpdateRanges(); full = false; }
+    else if (!full && aP0.updateRanges.length + any > MAX_RANGES) { for (const [a] of ATTRS) a.clearUpdateRanges(); full = true; }
+    for (const [a, n] of ATTRS) {
+      if (!full) for (let k = 0; k < maxEmitters; k++) if (dHi[k] >= dLo[k]) a.addUpdateRange(dLo[k] * n, (dHi[k] - dLo[k] + 1) * n);
       a.needsUpdate = true;
     }
-    lo = Infinity; hi = -1;
+    drawn = false;
+    dLo.fill(0x7fffffff); dHi.fill(-1);
   }
 
   return {

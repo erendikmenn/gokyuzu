@@ -1088,7 +1088,7 @@ function simulate(dt, t0) {
     syncRig();
     const rdt = state.warming ? 0 : dt;   // pre-warm frames place aircraft and camera without advancing their animations
     rig.update(rdt, vis);
-    updateSmoke(rig, fv, rdt);
+    updateSmoke(rig, fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);   // (the smoke ages with the sim clock)
     keepLightCount(rig);
     cameraRig.update(rdt, fv);
     guardCamera();   // robustness hook
