@@ -1522,6 +1522,22 @@ for (const id of IDS) {
 }
 
 // ======================================================================================================
+// physics audit regressions (docs/flight/fizik-denetimi.md)
+for (const id of IDS) {
+  const spec = SPECS[id];
+  // thrust keeps falling with the air density above the lapse table's top altitude (was held at the top-row value)
+  {
+    const f = model(id);
+    const E = spec.engine, top = E.dry.alt[E.dry.alt.length - 1], M = fighter(id) ? 1.4 : 0.78;
+    const at = (h) => { f.pp.limits(h, M, isa(h).sigma); return { dry: f.pp.st.tmil, wet: f.pp.st.twet }; };
+    const a = at(top), b = at(top + 3000), want = isa(top + 3000).sigma / isa(top).sigma;
+    const rd = b.dry / a.dry, rw = b.wet / a.wet;
+    check(id, `Thrust above the lapse table (${(top / 1000).toFixed(1)} → ${((top + 3000) / 1000).toFixed(1)} km) falls with σ`, Math.abs(rd - want) < 0.01 && Math.abs(rw - want) < 0.01,
+      `dry ×${rd.toFixed(3)}, wet ×${rw.toFixed(3)}, σ ratio ${want.toFixed(3)}`);
+  }
+}
+
+// ======================================================================================================
 // report
 let failed = 0;
 const pad = (s, n) => String(s).padEnd(n);
