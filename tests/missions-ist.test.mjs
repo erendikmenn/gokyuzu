@@ -19,6 +19,8 @@ import { CHALLENGES, challengesFor, maxChallengeScore } from '../src/missions/is
 import { createObjective } from '../src/missions/objectives.js';
 import { scoreLanding, sampleTouchdown } from '../src/missions/landing-score.js';
 import { missionMaxScore } from '../src/missions/score-max.js';
+import { checkScore } from '../infra/leaderboard/lambda/validate.mjs';
+const SCTX = { rules: JSON.parse(readFileSync(new URL('../infra/leaderboard/lambda/rules.json', import.meta.url), 'utf8')), stage: 'production', now: Date.UTC(2026, 11, 8, 12) };
 import { WEEKLY_POOL } from '../src/retention/weekly.js';
 import { dirOf, bearing, clamp, wrap180, KT, FT, FPM, DEG } from '../src/missions/util.js';
 
@@ -408,17 +410,45 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
   try {
     recordChallenge('ist-kiz-kulesi', { ok: true, score: 1210, stars: 3, ac: 'uh60' }, 'ist');    // pre-version records (no board noted)
     recordChallenge('ist-yarimada', { ok: true, score: 1500, stars: 3, ac: 'uh60' }, 'ist');
-    recordChallenge('ist-bogazici', { ok: true, score: 1600, stars: 3, ac: 'f16' }, 'ist');
+    recordChallenge('ist-bogazici', { ok: true, score: 1700, stars: 3, ac: 'f16' }, 'ist');
     const P = () => loadChallengeProgress('ist');
     const old1 = submittableBest(P()['ist-kiz-kulesi'], 'ff-ist-kiz-kulesi-v2'), old2 = submittableBest(P()['ist-yarimada'], 'ff-ist-yarimada-v2');
     const legacy = submittableBest(P()['ist-bogazici'], 'ff-ist-bogazici');
-    recordChallenge('ist-bogazici', { ok: true, score: 1200, stars: 2, ac: 'f16', board: 'ff-ist-bogazici' }, 'ist');   // a lower run later: the old best stays offered
+    recordChallenge('ist-bogazici', { ok: true, score: 1200, stars: 1, ac: 'f16', board: 'ff-ist-bogazici' }, 'ist');   // a lower run later: the old best stays offered
     const legacy2 = submittableBest(P()['ist-bogazici'], 'ff-ist-bogazici');
-    recordChallenge('ist-kiz-kulesi', { ok: true, score: 900, stars: 2, ac: 'uh60', board: 'ff-ist-kiz-kulesi-v2' }, 'ist');   // a v2 run, lower than the v1 record
+    recordChallenge('ist-kiz-kulesi', { ok: true, score: 900, stars: 1, ac: 'uh60', board: 'ff-ist-kiz-kulesi-v2' }, 'ist');   // a v2 run, lower than the v1 record (900: 1★ on [0, 1000, 1120])
     const v2 = submittableBest(P()['ist-kiz-kulesi'], 'ff-ist-kiz-kulesi-v2');
-    check('Versioned free-flight boards: a pre-version record is never submitted to -v2, a v2 run is (its own score), unversioned boards keep old records',
-      old1 === null && old2 === null && legacy && legacy.score === 1600 && legacy2 && legacy2.score === 1600 && v2 && v2.score === 900 && v2.stars === 2 && P()['ist-kiz-kulesi'].best === 1210,
+    // what "Sıralama" would send must pass the shipped server rules (score floor, stars for the score, aircraft)
+    const send = (o, board) => o && checkScore({ mission: board, score: o.score, stars: o.stars, ac: o.ac, sid: 'abcdefghijklmnopqrstuv', sec: 120 }, SCTX).ok;
+    check('Versioned free-flight boards: a pre-version record is never submitted to -v2, a v2 run is (its own score), unversioned boards keep old records; every offer passes the server rules',
+      old1 === null && old2 === null && legacy && legacy.score === 1700 && legacy2 && legacy2.score === 1700 && v2 && v2.score === 900 && v2.stars === 1 && P()['ist-kiz-kulesi'].best === 1210
+      && send(v2, 'ff-ist-kiz-kulesi-v2') && send(legacy2, 'ff-ist-bogazici'),
       JSON.stringify({ old1, old2, legacy, v2 }));
+    // an unversioned board offers the lifetime best: an older client (another tab, no board noted) raising p.best after a
+    // noted run is not lost; a tie with the legacy record keeps it as flown; a legacy 0-point completion is still offered
+    const B = 'ff-ist-fsm';
+    recordChallenge('ist-fsm', { ok: true, score: 1500, stars: 2, ac: 'f16', board: B }, 'ist');
+    recordChallenge('ist-fsm', { ok: true, score: 1750, stars: 3, ac: 'f22' }, 'ist');   // the older client
+    recordChallenge('ist-fsm', { ok: true, score: 1600, stars: 2, ac: 'f16', board: B }, 'ist');
+    const life = submittableBest(P()['ist-fsm'], B);
+    recordChallenge('ist-yss', { ok: true, score: 1800, stars: 3, ac: 'f16' }, 'ist');
+    recordChallenge('ist-yss', { ok: true, score: 1800, stars: 3, ac: 'uh60', assisted: true, board: 'ff-ist-yss' }, 'ist');
+    const tie = submittableBest(P()['ist-yss'], 'ff-ist-yss');
+    recordChallenge('ist-kiz-kulesi-jet', { ok: true, score: 0, stars: 1, ac: 'f16' }, 'ist');
+    const zero = submittableBest(P()['ist-kiz-kulesi-jet'], 'ff-ist-kiz-kulesi-jet');
+    recordChallenge('ist-bogaz-alcak', { ok: true, score: 1300, stars: 1, ac: 'f16', board: 'ff-ist-bogaz-alcak' }, 'ist');   // a first run, nothing stored
+    const fresh = P()['ist-bogaz-alcak'];
+    recordChallenge('ist-kiz-kulesi-jet', { ok: false, score: 0, stars: 0, ac: 'f16' }, 'ist');   // (unchanged: done already)
+    mem['gokyuzu.ffc.ist'] = JSON.stringify({ v: 1, e: { ...JSON.parse(mem['gokyuzu.ffc.ist']).e, 'ist-halic': { best: 0, stars: 0, runs: 2, done: false } } });   // two failed runs, no completion
+    recordChallenge('ist-halic', { ok: true, score: 0, stars: 1, ac: 'f16', board: 'ff-ist-halic' }, 'ist');
+    const firstZero = P()['ist-halic'].sb;
+    check('Unversioned free-flight boards: the lifetime best (an older tab\'s 1750 after a noted 1500 / 1600), a tie keeps the legacy run (f16, unassisted), a legacy 0-point completion offered, a first run seeds nothing from an empty record',
+      life && life.score === 1750 && life.stars === 3 && life.ac === 'f22' && send(life, B)
+      && tie && tie.score === 1800 && tie.ac === 'f16' && !tie.assisted && send(tie, 'ff-ist-yss')
+      && zero && zero.score === 0 && zero.stars === 1 && send({ ...zero, ac: 'f16' }, 'ff-ist-kiz-kulesi-jet')
+      && fresh.sb && fresh.sb.best === 1300 && fresh.sb.ac === 'f16'
+      && firstZero && firstZero.best === 0 && firstZero.stars === 1 && firstZero.ac === 'f16',   // (failed runs only before: no 0★ seed)
+      JSON.stringify({ life, tie, zero, fresh, firstZero }));
   } finally { if (saved === undefined) delete globalThis.localStorage; else globalThis.localStorage = saved; }
 }
 
