@@ -125,8 +125,6 @@ pub struct Afcs {
     pub v_hold: f64, pub settling: bool, pub u_dot: f64, pub u_prev: Option<f64>, pub u_b: Option<f64>,
     /// weather, airborne reset: blend / held speed / history from the first sample (helicopter-afcs.js seedHold)
     pub seed_hold: bool,
-    /// AP engaged in the frame of a reset / set_weather (stale sensors): engaged again from the first fresh sample
-    pub recapture: bool,
     /// cruise hold -> hover hold now (assisted landing braking in a wind)
     pub to_hover: bool,
     pub hover_augment: bool,
@@ -145,7 +143,7 @@ impl Afcs {
             trim_lon: 0.0, trim_lat: 0.0, trim_ped: 0.0, th_ref: 0.0, ph_ref: 0.0, psi_ref: 0.0,
             yaw_captured: true, hdg_captured: false, hdg_ref: 0.0, col_i: 0.0,
             iu: 0.0, iv: 0.0, i_v: 0.0, iu_a: 0.0, iv_a: 0.0, iv_l: 0.0, rel_p: 9.0, rel_r: 9.0,
-            v_hold: 0.0, settling: false, u_dot: 0.0, u_prev: None, u_b: None, seed_hold: false, recapture: false, to_hover: false,
+            v_hold: 0.0, settling: false, u_dot: 0.0, u_prev: None, u_b: None, seed_hold: false, to_hover: false,
             hover_augment: true,
             pos_captured: false, x_ref: 0.0, z_ref: 0.0, th_base: 0.0, ph_base: 0.0, ph_trim_f: 0.0, bank_by_pilot: false,
             frozen_lon: 0.0, frozen_lat: 0.0, frozen_ped: 0.0,
@@ -167,7 +165,7 @@ impl Afcs {
         // `t && t.speed ? t.speed : 0`
         self.v_hold = match t { Some(t) if !(t.speed == 0.0 || t.speed != t.speed) => t.speed, _ => 0.0 };
         self.settling = false; self.u_dot = 0.0; self.u_prev = None; self.u_b = None;
-        self.seed_hold = seed; self.recapture = false; self.to_hover = false;
+        self.seed_hold = seed; self.to_hover = false;
         self.pos_captured = false; self.x_ref = 0.0; self.z_ref = 0.0;
         self.th_base = h.theta; self.ph_base = h.phi;
         self.ph_trim_f = h.phi;
@@ -206,7 +204,7 @@ impl Afcs {
         true
     }
 
-    pub fn disengage(&mut self) { self.ap.on = false; self.ap.mode = HMode::None; self.nav_hover = false; }
+    pub fn disengage(&mut self) { if self.ap.on { self.seed_hold = true; } self.ap.on = false; self.ap.mode = HMode::None; self.nav_hover = false; }
 
     pub fn engage_nav(&mut self, s: &HSens) -> bool {
         if !self.nav_valid() { return false; }
@@ -262,7 +260,7 @@ impl Afcs {
     /// `ap.mode = s.V < 9 ? 'hover' : 'cruise'` + the matching radar/altitude/speed captures (nav exits).
     fn nav_exit(&mut self, s: &HSens) {
         let ap = &mut self.ap;
-        ap.mode = if s.vg < 9.0 { HMode::Hover } else { HMode::Cruise };   // (over the ground; = v without wind)
+        ap.mode = if m::hypot2(s.gs_f, s.gs_r) < 9.0 { HMode::Hover } else { HMode::Cruise };   // (horizontal, over the ground)
         ap.radar = ap.mode == HMode::Hover && s.agl < 120.0;
         ap.altitude = if ap.radar { s.agl } else { s.alt };
         let ub = hold_blend(s); ap.speed = hold_speed(s, ub);
@@ -286,7 +284,6 @@ impl Afcs {
             return;
         }
 
-        if self.recapture { self.recapture = false; if self.ap.on { self.ap.on = false; self.engage(s); } }
         if self.ap.on && s.wow > 0.5 && !(self.is_landing() && s.collective > 0.02) { self.disengage(); }
         // guided hover and the route edited meanwhile (helicopter-afcs.js): the moved point / its altitude, a point
         // beyond it → nav again below 11 m/s, the route gone → plain hover hold here
@@ -314,6 +311,10 @@ impl Afcs {
                 }
             } else if !self.nav_valid() {
                 self.nav_exit(s);
+                if self.ap.mode == HMode::Hover {   // (as on a takeover)
+                    self.th_base = self.hover_trim.theta; self.ph_base = self.hover_trim.phi; self.iu = 0.0; self.iv = 0.0;
+                    self.pos_captured = false;
+                }
             } else {
                 let nav = self.nav.unwrap();
                 if nav.hover { self.engage2_hover(s); }
@@ -325,7 +326,7 @@ impl Afcs {
         }
         if self.nav_hover && (bsp || bsr || !self.ap.on || self.ap.mode != HMode::Hover) { self.nav_hover = false; }
         // slowed down through the air and over the ground (= v without wind)
-        if self.ap.on && self.ap.mode == HMode::Cruise && (s.vg < 9.0 || self.to_hover) {
+        if self.ap.on && self.ap.mode == HMode::Cruise && (m::hypot2(s.gs_f, s.gs_r) < 9.0 || self.to_hover) {
             self.ap.mode = HMode::Hover; self.ap.radar = s.agl < 120.0;
             self.ap.altitude = if self.ap.radar { s.agl } else { s.alt };
             self.th_base = self.hover_trim.theta; self.ph_base = self.hover_trim.phi; self.iu = 0.0; self.iv = 0.0;
@@ -347,7 +348,7 @@ impl Afcs {
         // weather: ground speed near the hover, airspeed from ≈ 30…50 kt (= gs_f without wind)
         if self.seed_hold {
             self.seed_hold = false;
-            let ub = hold_blend(s); self.u_b = Some(ub); self.v_hold = hold_speed(s, ub); self.u_prev = Some(self.v_hold);
+            if !self.ap.on { let ub = hold_blend(s); self.u_b = Some(ub); self.v_hold = hold_speed(s, ub); self.u_prev = Some(self.v_hold); }
         }
         // frozen while hands-off; route following: through the air from the hover on (= gs_f without wind)
         if self.ap.on && self.ap.mode == HMode::Nav { self.u_b = Some(1.0); }

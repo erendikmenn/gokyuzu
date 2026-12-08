@@ -1306,10 +1306,10 @@ let curve = [];
       const r = createRoute(); f.setRoute(r); r.add(0, -60000, { alt: 350 }); r.add(0, -120000, { alt: 350 }); r.setDefaultSpeed({ ias: 110 * KT });
       f.engageNav();
       fly(f, flatWorld, inp, 180);
-      tas.push(f.airspeed / KT);
+      tas.push(f.airspeed / KT, f.afcs.ap.on && f.afcs.ap.mode === 'nav');
     }
-    check('34m. Route at 110 kt in a 12 kt head wind, engaged in the hover / at 80 kt GS: same TAS (±2 kt) after 180 s',
-      Math.abs(tas[0] - tas[1]) < 2, `TAS ${tas.map((v) => v.toFixed(1)).join(' / ')} kt`);
+    check('34m. Route at 110 kt in a 12 kt head wind, engaged in the hover / at 80 kt GS: AP in nav, 110 ± 2 KTAS both after 180 s',
+      tas[1] && tas[3] && Math.abs(tas[0] - 110) < 2 && Math.abs(tas[2] - 110) < 2, `TAS ${tas[0].toFixed(1)} / ${tas[2].toFixed(1)} kt, nav ${tas[1]} / ${tas[3]}`);
   }
   // n) AP engaged in the frame of a setWeather (stale sensors): captures from the first fresh sample, the same IAS as
   //    engaged a frame later (±1 kt after 90 s)
@@ -1324,10 +1324,49 @@ let curve = [];
       if (adv) fly(f, flatWorld, inp, 1 / 60);
       f.command('autopilot');
       fly(f, flatWorld, inp, 90);
-      ias.push(f.ias / KT);
+      ias.push(f.ias / KT, f.afcs.ap.on && f.afcs.ap.mode === 'cruise');
     }
-    check('34n. AP engaged in the frame of setWeather (20 kt tail wind at 77 kt GS) = engaged a frame later (±1 kt IAS after 90 s)',
-      Math.abs(ias[0] - ias[1]) < 1, `IAS ${ias.map((v) => v.toFixed(2)).join(' / ')} kt`);
+    check('34n. AP engaged in the frame of setWeather (20 kt tail wind at 77 kt GS) = engaged a frame later (AP on in cruise, ±1 kt IAS after 90 s)',
+      ias[1] && ias[3] && Math.abs(ias[0] - ias[2]) < 1, `IAS ${ias[0].toFixed(2)} / ${ias[2].toFixed(2)} kt, cruise ${ias[1]} / ${ias[3]}`);
+  }
+  // o) calm weather objects ({}, seed only, zero wind): the wind laws stay off, the flight is bit-identical to no
+  //    weather (hands-off reset at 45 kt, then the AP and a route engaged and cleared)
+  {
+    const run = (wx) => {
+      const f = make();
+      if (wx !== undefined) f.setWeather(wx);
+      f.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: 45 * KT }, flatWorld);
+      const inp = newInput({ throttle: f.pendingThrottle });
+      const tr = [], rec = (t, f) => { tr.push(f.position.x, f.position.y, f.position.z, f.afcs.vHold); };
+      fly(f, flatWorld, inp, 30, 1 / 60, rec);
+      f.command('autopilot');
+      fly(f, flatWorld, inp, 10, 1 / 60, rec);
+      const r = createRoute(); f.setRoute(r); r.add(0, -40000, { alt: 350 }); r.add(0, -90000, { alt: 350 }); f.engageNav();
+      fly(f, flatWorld, inp, 10, 1 / 60, rec);
+      f.setRoute(null);
+      fly(f, flatWorld, inp, 10, 1 / 60, rec);
+      tr.push(['hover', 'cruise', 'nav'].indexOf(f.afcs.ap.mode));
+      return tr;
+    };
+    const a = run(null), same = (b) => b.length === a.length && b.every((v, i) => Object.is(v, a[i]));
+    const r = [{}, { seed: 7 }, { windKt: 0, oatDevC: 0 }].map((w) => same(run(w)));
+    check('34o. Calm weather objects ({}, seed only, zero wind): bit-identical to no weather (hands-off reset, AP, route engaged / cleared)',
+      r.every(Boolean), `{} ${r[0]}, seed ${r[1]}, zero wind ${r[2]}`);
+  }
+  // p) "İnişe geç" in the frame of a setWeather, a route attached (AP off): the landing goes on, touchdown within 200 s
+  for (const wx of [{ windKt: 0 }, { windFromDeg: 180, windKt: 20 }]) {
+    const f = make();
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: 100 * KT }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    f.setAssist(true);
+    fly(f, flatWorld, inp, 1);
+    const r = createRoute(); f.setRoute(r); r.add(0, -40000, { alt: 350 }); r.add(0, -90000, { alt: 350 }); r.setDefaultSpeed({ ias: 110 * KT });
+    f.setWeather(wx);
+    const req = f.assist.requestApproach();
+    let td = null;
+    for (let i = 0; i < 200 * 60 && td === null; i++) { f.step(1 / 60, inp, flatWorld); if (f.onGround) td = (i + 1) / 60; }
+    check(`34p. "İnişe geç" in the frame of setWeather (${wx.windKt ? '20 kt tail wind' : 'zero wind'}), route attached: touchdown within 200 s`,
+      req && td !== null && !f.crashed, `requested ${req}, touchdown ${td === null ? '—' : td.toFixed(1) + ' s'}, mode ${f.afcs.ap.mode}`);
   }
   // e) ISA +20 °C at 1000 m: less engine power available, more hover power (density altitude)
   {
@@ -1338,6 +1377,94 @@ let curve = [];
       tb.powerAvailable < 0.9 * ta.powerAvailable && tb.power > ta.power,
       `available ${(ta.powerAvailable / 1000).toFixed(0)} → ${(tb.powerAvailable / 1000).toFixed(0)} kW, HOGE ${(ta.power / 1000).toFixed(0)} → ${(tb.power / 1000).toFixed(0)} kW`);
     note('ISA +20 °C, 1000 m: power available / HOGE power', `${(tb.powerAvailable / 1000).toFixed(0)} / ${(tb.power / 1000).toFixed(0)} kW`, `ISA: ${(ta.powerAvailable / 1000).toFixed(0)} / ${(ta.power / 1000).toFixed(0)} kW`);
+  }
+}
+
+// =================================================================================================
+// 35. AFCS mode changes in still air (the hands-off hold, route exits, AP in the frame of a reset)
+// =================================================================================================
+{
+  const navLeg = (f, alt, kt) => { const r = createRoute(); f.setRoute(r); r.add(0, -40000, { alt }); r.add(0, -90000, { alt }); if (kt) r.setDefaultSpeed({ ias: kt * KT }); return r; };
+  // a) route engaged in the hover, 110 kt, then the AP off (or the SAS off and on): the hands-off hold keeps the speed
+  //    flown (not the one captured at the route's entry), altitude within 15 m for 30 s
+  for (const exit of ['autopilot', 'sas']) {
+    const f = make();
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: 0 }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 1);
+    navLeg(f, 350, 110); const ok = f.engageNav();
+    fly(f, flatWorld, inp, 120);
+    const gs0 = hspeed(f);
+    if (exit === 'autopilot') f.command('autopilot'); else { f.command('sas'); fly(f, flatWorld, inp, 0.5); f.command('sas'); }
+    let dg = 0, dh = 0;
+    fly(f, flatWorld, inp, 30, 1 / 60, (t, f) => { dg = Math.max(dg, Math.abs(hspeed(f) - gs0)); dh = Math.max(dh, Math.abs(f.position.y - 350)); });
+    check(`35a. Route from the hover at 110 kt, then ${exit === 'sas' ? 'SAS off / on' : 'AP off'}: hands-off hold keeps the speed (±5 kt) and altitude (±15 m) for 30 s`,
+      ok && gs0 > 100 * KT && dg < 5 * KT && dh < 15 && !f.crashed, `GS ${(gs0 / KT).toFixed(1)} kt, worst |ΔGS| ${(dg / KT).toFixed(1)} kt, worst |Δh| ${dh.toFixed(1)} m`);
+  }
+  // b) rolled for a second from the hover, route engaged for one frame and cleared: the hover hold from there works
+  //    like a hover hold engaged directly (hover trim, integrators, position new): stops (< 60 m), then holds the point
+  {
+    const run = (viaNav) => {
+      const f = make();
+      f.reset({ x: 0, z: 0, heading: 0, altitude: 300, speed: 0 }, flatWorld);
+      const inp = newInput({ throttle: f.pendingThrottle });
+      fly(f, flatWorld, inp, 0.5);
+      fly(f, flatWorld, inp, 1, 1 / 60, (t, f, inp) => { inp.roll = 1; });
+      inp.roll = 0;
+      if (viaNav) { navLeg(f, 300, 0); f.engageNav(); fly(f, flatWorld, inp, 1 / 60); f.setRoute(null); fly(f, flatWorld, inp, 1 / 60); }
+      else { f.command('autopilot'); fly(f, flatWorld, inp, 2 / 60); }
+      const mode = f.afcs.ap.mode, x0 = f.position.x, z0 = f.position.z;
+      let dr = 0, x30 = 0, z30 = 0, late = 0;
+      fly(f, flatWorld, inp, 60, 1 / 60, (t, f) => { dr = Math.max(dr, Math.hypot(f.position.x - x0, f.position.z - z0)); if (Math.abs(t - 30) < 0.009) { x30 = f.position.x; z30 = f.position.z; } if (t > 30) late = Math.max(late, Math.hypot(f.position.x - x30, f.position.z - z30)); });
+      return { mode, dr, late, crashed: f.crashed };
+    };
+    const a = run(true), b = run(false);
+    check('35b. Rolled from the hover, route engaged one frame and cleared: hover hold like a direct engage (stops < 60 m, then < 1 m in 30 s)',
+      a.mode === 'hover' && a.dr < 60 && a.late < 1 && Math.abs(a.dr - b.dr) < 5 && !a.crashed, `via route ${a.mode}: ${a.dr.toFixed(1)} m, then ${a.late.toFixed(2)} m | direct: ${b.dr.toFixed(1)} m`);
+  }
+  // c) descending at ≈ 20 m/s with almost no forward speed, route engaged and cleared: the hold that follows is a hover
+  //    hold (horizontal ground speed, not the descent)
+  {
+    const f = make();
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 600, speed: 0 }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 0.5);
+    const lever = inp.throttle;
+    fly(f, flatWorld, inp, 4, 1 / 60, (t, f, inp) => { inp.throttle = 0; });
+    const vy = f.velocity.y, hs0 = hspeed(f);
+    navLeg(f, 600, 0); f.engageNav(); fly(f, flatWorld, inp, 1 / 60);
+    const nav = f.afcs.ap.mode;
+    f.setRoute(null); fly(f, flatWorld, inp, 1 / 60);
+    const mode = f.afcs.ap.mode;
+    inp.throttle = lever;
+    fly(f, flatWorld, inp, 30);
+    check('35c. Descending ≈ 20 m/s with almost no forward speed, route engaged and cleared: hover hold (horizontal ground speed)',
+      vy < -12 && hs0 < 3 && nav === 'nav' && mode === 'hover' && !f.crashed, `vy ${vy.toFixed(1)} m/s, horizontal ${hs0.toFixed(2)} m/s, ${nav} → ${mode}, GS after 30 s ${hspeed(f).toFixed(2)} m/s`);
+  }
+  // d) AP engaged in the frame of a reset: captures the new flight (40 kt at 500 m), not the previous one (100 kt);
+  //    an airborne reset of a parked model engages at once (no weight on wheels from the parked state)
+  {
+    const f = make();
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: 100 * KT }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 5);
+    f.reset({ x: 0, z: 0, heading: 1, altitude: 500, speed: 40 * KT }, flatWorld);
+    inp.throttle = f.pendingThrottle;
+    f.command('autopilot');
+    const mode = f.afcs.ap.mode;
+    fly(f, flatWorld, inp, 60);
+    const g = make();
+    g.reset({ x: 0, z: 0, heading: 0 }, flatWorld);
+    g.reset({ x: 0, z: 0, heading: 0, altitude: 100, speed: 20 }, flatWorld);
+    g.command('autopilot');
+    const h = make(); let gEv = false;
+    h.reset({ x: 0, z: 0, heading: 0 }, flatWorld);
+    h.on('autopilot', (e) => { if (e.on) gEv = true; });
+    h.command('autopilot');
+    const parkedOff = !h.afcs.ap.on && !gEv;
+    check('35d. AP engaged in the frame of a reset: holds the new flight (40 kt ±3, 500 m ±10); airborne reset of a parked model engages at once, a parked one refuses',
+      mode === 'cruise' && Math.abs(hspeed(f) - 40 * KT) < 3 * KT && Math.abs(f.position.y - 500) < 10 && g.afcs.ap.on && parkedOff && !f.crashed,
+      `mode ${mode}, GS ${(hspeed(f) / KT).toFixed(1)} kt, alt ${f.position.y.toFixed(1)} m; parked → airborne engaged ${g.afcs.ap.on}; parked refused ${parkedOff}`);
   }
 }
 
