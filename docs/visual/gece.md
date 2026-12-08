@@ -62,8 +62,10 @@ water parts render nothing (a 1×1 black texture), the rest works. Contract, two
   8-bit, non-interlaced, grey / grey+alpha / RGB / RGBA (indexed and interlaced are rejected), every chunk CRC and the
   IHDR methods are valid, the image data inflates to the right size with valid row filters. An error for a deploy,
   a warning for a local build.
-Results: `globalThis.__gkNightGround` = 'loaded' (with the uploaded size), 'missing' (404), 'rejected' (bad pair),
-'error' (network). `tools/deploy/check_dist.mjs` waits for it: 'loaded' on İstanbul (--ist); on San Francisco both
+Results (`globalThis.__gkNightGround`): 'loaded' (with the uploaded size); 'missing' when a file of the pair is not
+there or does not parse (404 / 403, a 200 with bad JSON, a PNG the browser cannot decode); 'rejected' when both
+decoded but fail the size / sidecar contract above; 'error' when the load threw past that (a network error, or reading
+the decoded pixels back failed). `tools/deploy/check_dist.mjs` waits for it: 'loaded' on İstanbul (--ist); on San Francisco both
 files are answered 404 by the check itself and must both be requested ('missing'). © OpenStreetMap contributors (ODbL), already in NOTICE.
 
 Budget: night phone frame ≤ day phone frame × 1.10 (same pose, same commit), measured on the Mac mini

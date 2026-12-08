@@ -43,6 +43,9 @@ export function decodePngSize(buf) {
     }
     else if (type === 'IDAT') idat.push(data);
     else if (type === 'IEND') break;
+    // (an unknown critical chunk (upper-case first letter) means a decoder must refuse the file; PLTE belongs to the
+    // indexed type, which the contract does not take)
+    else if (type.charCodeAt(0) >= 65 && type.charCodeAt(0) <= 90) throw new Error(`PNG: critical chunk ${type} not supported`);
     off += 12 + len;
   }
   if (!w || !h || depth !== 8 || !ch || interlace) throw new Error(`unsupported PNG (${w}x${h}, depth ${depth}, channels ${ch}, interlace ${interlace})`);

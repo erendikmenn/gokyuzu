@@ -5,7 +5,7 @@
 // layers). Night pages only (SF_NIGHT_LAND / SF_NIGHT_WATER defines on the terrain program); a missing map leaves a 1×1 black texture.
 //
 // GPU: the PNG's R and G only, as an RG8 texture with mipmaps (2048² ≈ 11 MB with mips; phones / tablets take a 1024²
-// box-filtered copy, ≈ 2.8 MB). Values are sqrt-encoded (the shader squares them).
+// copy, scaled by the image decoder where it can, ≈ 2.8 MB). Values are sqrt-encoded (the shader squares them).
 import * as THREE from 'three';
 import { assetData, isNetworkError } from '../core/assets.js';
 import { nightPairError } from './night_pair.js';
@@ -23,13 +23,10 @@ const report = (state, w = 0, h = 0) => { globalThis.__gkNightGround = { state, 
 
 /** Fills shared.uNightTex / uNightXform when the map has loaded (never throws on a missing or bad map). */
 export async function loadNightGround(base, renderer, shared, deviceClass) {
-  // (allSettled: when one of the pair fails the other is still awaited, so a decoded bitmap is always closed)
-  const [rm, rb] = await Promise.allSettled([
-    assetData(base + 'night_lights.json', 'json'),
-    assetData(base + 'night_lights.png', 'blob').then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })),
-  ]);
+  // both files fetched in parallel (allSettled: a failure of one still waits for the other); the PNG is decoded only
+  // once the sidecar is known, so phones can have it scaled down by the decoder
+  const [rm, rb] = await Promise.allSettled([assetData(base + 'night_lights.json', 'json'), assetData(base + 'night_lights.png', 'blob')]);
   if (rm.status === 'rejected' || rb.status === 'rejected') {
-    if (rb.status === 'fulfilled' && rb.value.close) rb.value.close();
     // (a network error from either file wins and is thrown: terrain.js reports it as 'error', nothing retries; a plain
     // 404 is 'missing')
     const errs = [rm, rb].filter((r) => r.status === 'rejected').map((r) => r.reason);
@@ -39,15 +36,34 @@ export async function loadNightGround(base, renderer, shared, deviceClass) {
     report('missing');
     return null;
   }
-  const meta = rm.value, bmp = rb.value;
-  const W = bmp.width, H = bmp.height;
-  const bad = nightPairError(meta, W, H);
-  if (bad) {
-    if (bmp.close) bmp.close();
-    console.warn('[night] night_lights pair rejected, the ground stays dark:', bad);
-    report('rejected', W, H);
+  const meta = rm.value;
+  const N = meta && meta.size;
+  const pre = nightPairError(meta, N, N);   // (box and size first; the image is checked against them below)
+  if (pre) { console.warn('[night] night_lights pair rejected, the ground stays dark:', pre); report('rejected'); return null; }
+  // phones / tablets take half the size. Asked of the decoder (createImageBitmap resizeWidth / resizeHeight: decoded
+  // and scaled off the main thread where supported, 4 MB of pixels read back instead of 16 MB); a browser that
+  // ignores the option returns the full image, which is box-filtered below as before
+  const half = (deviceClass === 'phone' || deviceClass === 'tablet') && N >= 2048;
+  const w = half ? N >> 1 : N, h = w;
+  let bmp;
+  try {
+    bmp = await createImageBitmap(rb.value, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(half ? { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' } : {}) });
+  } catch (e) {
+    console.info('[night] night_lights.png does not decode: the ground stays dark', e && e.message);
+    report('missing');
     return null;
   }
+  const scaled = half && bmp.width === w && bmp.height === h;
+  // (scaled by the decoder: the image's own size is no longer visible, the release build checks it against the sidecar)
+  const bad = scaled ? '' : nightPairError(meta, bmp.width, bmp.height);
+  if (bad) {
+    const bw = bmp.width, bh = bmp.height;
+    if (bmp.close) bmp.close();
+    console.warn('[night] night_lights pair rejected, the ground stays dark:', bad);
+    report('rejected', bw, bh);
+    return null;
+  }
+  const W = bmp.width, H = bmp.height;
   let src;
   try {
     const cv = new OffscreenCanvas(W, H), cx = cv.getContext('2d', { willReadFrequently: true });
@@ -56,18 +72,24 @@ export async function loadNightGround(base, renderer, shared, deviceClass) {
   } finally {
     if (bmp.close) bmp.close();
   }
-  const half = (deviceClass === 'phone' || deviceClass === 'tablet') && W >= 2048;
-  const w = half ? W >> 1 : W, h = half ? H >> 1 : H;
+  // R / G packed in slices of rows, yielding once a slice has taken 4 ms: a map that arrives during the flight costs a
+  // few short tasks on a slow phone instead of one long one (a fast machine packs it in one go)
   const rg = new Uint8Array(w * h * 2);
-  if (half) {
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i0 = ((2 * y) * W + 2 * x) * 4, i1 = i0 + W * 4, o = (y * w + x) * 2;
-      // (box filter in the stored sqrt domain: fine for a glow map)
-      rg[o] = (src[i0] + src[i0 + 4] + src[i1] + src[i1 + 4] + 2) >> 2;
-      rg[o + 1] = (src[i0 + 1] + src[i0 + 5] + src[i1 + 1] + src[i1 + 5] + 2) >> 2;
+  const ROWS = 64, box = half && !scaled;
+  let tY = performance.now();
+  for (let y0 = 0; y0 < h; y0 += ROWS) {
+    const y1 = Math.min(h, y0 + ROWS);
+    if (box) {
+      for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) {
+        const i0 = ((2 * y) * W + 2 * x) * 4, i1 = i0 + W * 4, o = (y * w + x) * 2;
+        // (box filter in the stored sqrt domain: fine for a glow map)
+        rg[o] = (src[i0] + src[i0 + 4] + src[i1] + src[i1 + 4] + 2) >> 2;
+        rg[o + 1] = (src[i0 + 1] + src[i0 + 5] + src[i1 + 1] + src[i1 + 5] + 2) >> 2;
+      }
+    } else {
+      for (let i = y0 * w, n = y1 * w; i < n; i++) { rg[i * 2] = src[i * 4]; rg[i * 2 + 1] = src[i * 4 + 1]; }
     }
-  } else {
-    for (let i = 0, n = w * h; i < n; i++) { rg[i * 2] = src[i * 4]; rg[i * 2 + 1] = src[i * 4 + 1]; }
+    if (y1 < h && performance.now() - tY > 4) { await new Promise((r) => setTimeout(r, 0)); tY = performance.now(); }
   }
   const t = new THREE.DataTexture(rg, w, h, THREE.RGFormat, THREE.UnsignedByteType);
   t.flipY = false;   // row 0 = north (box minZ), like the other terrain textures
