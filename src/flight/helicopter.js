@@ -166,6 +166,7 @@ export class HelicopterModel {
     this._lnav = createLnav();
     this.assist = null;           // assisted flight layer (src/flight/assist.js), created by setAssist(true)
     this._wx = null;              // weather state (src/flight/weather.js), null = still standard air
+    this._sensStale = false;      // weather set / weather reset since the last sensor sample (AP capture deferred)
     this._wxAgl = 0; this._wxV = 0; this._oatK = 1;
     this._navIn = { x: 0, z: 0, vx: 0, vz: 0, alt: 0, hdg: 0, category: 'helicopter', bankMax: 20 * DEG, rollTime: 1, onGround: true };
     this.mass = spec.mass.typical;
@@ -803,7 +804,7 @@ export class HelicopterModel {
     const P = this.P, s = this._s;
     this.failures.reset();          // a new flight: no failures (missions inject after the reset)
     this._resetInternals();
-    if (this._wx) weatherReset(this._wx);
+    if (this._wx) { weatherReset(this._wx); this._sensStale = true; }
     this._wxAgl = 0; this._wxV = 0;
     this.fuel = this.spec.mass.fuel;
     this.mass = this.spec.mass.empty + this._payload + this.fuel;
@@ -869,7 +870,7 @@ export class HelicopterModel {
       s.stab = this._stabilatorAngle((Math.max(0, -_v1.z) * Math.sqrt(this._atm.sigma)) / KT, t.collective, 0);
       this._aero(0);
       this._col = t.collective;
-      this.afcs.reset({ cLon: t.cLon, cLat: t.cLat, cPed: t.cPed, theta: t.pitch, phi: t.roll, collective: t.collective, speed: Math.max(0, -_v1.z) }, heading);
+      this.afcs.reset({ cLon: t.cLon, cLat: t.cLat, cPed: t.cPed, theta: t.pitch, phi: t.roll, collective: t.collective, speed: Math.max(0, -_v1.z) }, heading, !!this._wx);
       this._leverMode = 'pickup'; this._leverHeld = t.collective; this._syncLever = true; this.pendingThrottle = t.collective;
       this._contact = false; this.onGround = false; this._wow = 0;
       this._airTime = 5; this._noContactTime = 5; this._groundTime = 0; this._takeoffArmed = false;
@@ -895,6 +896,7 @@ export class HelicopterModel {
    */
   setWeather(cfg) {
     const n = normalizeWeather(cfg);
+    if (n || this._wx) this._sensStale = true;
     this._wx = n ? makeWeather(n) : null;
     this._oatK = n ? clamp(1 - 0.008 * n.oatDevC, 0.7, 1.05) : 1;   // turboshaft power available vs OAT
     return n;
@@ -949,6 +951,7 @@ export class HelicopterModel {
       case 'autopilot': {
         if (this.afcs.ap.on) { this.afcs.disengage(); this._leverMode = 'pickup'; this._leverHeld = this._col; this.pendingThrottle = this._col; }
         else if (!this.afcs.engage(this._sens)) { this._emit('autopilot', { on: false, mode: null, refused: true }); return; }
+        else if (this._sensStale) this.afcs.recapture = true;
         this._syncAutopilot();
         this._emit('autopilot', { on: this.autopilot.on, mode: this.autopilot.mode });
         break;
@@ -990,6 +993,7 @@ export class HelicopterModel {
     const was = this.afcs.ap.on;
     if (this.route.active === 0) this.route.restartLeg();
     if (!this.afcs.engageNav(this._sens)) return false;
+    if (this._sensStale) this.afcs.recapture = true;
     this._syncAutopilot();
     if (!was) this._emit('autopilot', { on: true, mode: this.autopilot.mode });
     return true;
@@ -1136,13 +1140,14 @@ export class HelicopterModel {
     // ---- AFCS ----
     const S = this._sens;
     S.theta = theta; S.phi = phi; S.psi = psi; S.p = p; S.q = q; S.r = r; S.V = V; S.gsF = gsF; S.gsR = gsR;
-    S.Vg = this._wx ? vel.length() : V;   // speed over the ground (= V without wind)
+    S.Vg = this._wx ? Math.hypot(vel.x, vel.z) : V;   // horizontal speed over the ground (= V without wind)
     // forward horizontal speed through the air (= gsF without wind)
     S.uAirF = this._wx ? (vel.x - _wv.x) * sps - (vel.z - _wv.z) * cps : gsF;
     S.vz = vel.y; S.alt = pos.y; S.agl = agl; S.x = pos.x; S.z = pos.z;
     S.beta = V > 5 ? Math.asin(clamp(_vb.x / V, -1, 1)) : 0;
     S.u = Math.max(0, -_vb.z);
     S.wow = this._wow;
+    this._sensStale = false;
     const Mflap = o.Kb + Math.max(o.T, 0) * P.hub[1];
     const I = this._inertia();
     S.Bq = (Mflap * P.Blon) / I.x;

@@ -78,8 +78,16 @@ teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumala
   - Harman ağırlığı yakalama anında donar; pilot çubuğu oynatırken ya da oturma (settling) sırasında güncellenir.
   - Her karede güncellenen bir harman, arka rüzgârda tutulan büyüklüğü hava hızına göre monoton olmaktan çıkarıyordu
     (eğim `1 − W·b'`). Hold hover'a kaçıyordu.
-- Hover/cruise seçimi (cruise'dan hover'a geçiş, nav devri) yer hızına bakar.
-- Rüzgâr yoksa ikisi de eskisiyle bit-aynıdır.
+  - Rota takibi (NAV) harmanı 1'de tutar: hover'dan bağlansa da hızı hava içinden tutar (bağlanma anından bağımsız).
+  - Havada reset (hava açık): harman, tutulan hız ve ivme geçmişi ilk örnekten birlikte kurulur (reset hızı burun
+    ekseni boyunca hava hızıdır, geri besleme yer hızıyla harmanlıdır; eskiden AP kapalı helikopter yere iniyordu).
+- Hover/cruise seçimi (cruise'dan hover'a geçiş, nav devri) yatay yer hızına bakar (düşey hız seçimi etkilemez).
+- `setWeather` ya da hava açıkken reset ile aynı karede AP bağlanırsa (sensörler bayat), AP ilk taze örnekte yeniden
+  bağlanır ve referanslarını oradan alır.
+- Destekli iniş ("İnişe geç") rüzgârda: yavaşlama komutu düştükçe harman da komutun harmanına iner (≈ 30 kt altında
+  yere göre frenleme); komut 0'a inince hover tutucuya geçer. Arka rüzgârda cruise tutucu havaya göre geri uçup
+  rüzgâra dönüyordu.
+- Rüzgâr yoksa hepsi eskisiyle bit-aynıdır.
 
 ## Ölçümler (JS testleri)
 
@@ -98,6 +106,10 @@ teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumala
 | Rüzgârlı tırmanış 150→600 m, 25 kt karşı rüzgâr | süre ±%5, yerde mesafe −%11…−24 |
 | UH-60 cruise hold, 20 kt arka rüzgâr, 77 / 70 kt GS (350 m) | 90 s boyunca her karede cruise, IAS sapması ≤ 0,33 kt |
 | UH-60 karşı rüzgârda hover, nav bağla ve temizle | hover'da kalıyor, 60 s'de sapma 0,4 m |
+| UH-60 havada reset, AP kapalı, eller serbest, 20 / 30 kt arka rüzgâr, 50–77 kt GS | 90 s'de irtifa ±4,2 m, IAS ve GS sabit (önce 70 kt / 20 kt'ta 58,7 s'de yere iniyordu) |
+| UH-60 destekli iniş, 100 kt GS, 30 kt arka rüzgâr (350 m) | 137 s'de temas (önce 600 s'de hâlâ cruise) |
+| UH-60 NAV 110 kt, 12 kt karşı rüzgâr, hover'dan / 80 kt'tan bağlama | ikisi de 110,0 KTAS (önce 129,5 / 110,0) |
+| UH-60 `setWeather` ile aynı karede AP | 43,65 KIAS = bir kare sonra bağlama (önce 75,6) |
 | UH-60, ISA +20 / 1000 m | kullanılabilir güç 2752 → 2311 kW, HOGE gücü 1846 → 1890 kW |
 
 Testler:
@@ -111,11 +123,14 @@ Testler:
   - ISA +30;
   - rüzgârlı tırmanış (tüm uçaklar);
   - 15 / 25 kt yan rüzgârda AP iniş (yolcu jetleri).
-- `tests/helicopter.test.mjs`, 34a–i.
+  - sakin ayarlar (yalnız tohum, sıfır rüzgâr): LOC sürüklenme ve decrab kapalı, iniş izi havasız ile bit-aynı.
+- `tests/helicopter.test.mjs`, 34a–n (34i NAV'ın bağlandığını da doğrular; 34j cruise→hover seçicisi yer hızında;
+  34k eller serbest reset; 34l destekli iniş; 34m NAV hava hızı; 34n bayat sensörle bağlama).
 
 **Parite kayıtları** (native, WASM replay, canlı):
 - sabit kanat: `wind-takeoff`, `wind-climb`, `wind-landing`;
-- helikopter: `wind-takeoff`, `wind-hover`, `wind-climb`.
+- helikopter: `wind-takeoff`, `wind-hover`, `wind-climb`, `wind-handsoff`; asist `assist-wind-land`; rota
+  `route-heli-wind` (rota kimlikleri kaymasın diye listenin sonunda).
 
 ## Açık işler
 
@@ -142,8 +157,12 @@ Testler:
 - **Worker yanıtı.** `setWeather`'ın worker yanıtı tahminle (normalize) dönüyor; worker tarafı normalize edilmiş değeri
   geri yollamıyor.
 - **Statik sürtünme.** Takılı durum yaw momentine bakmıyor; staging'de de var, rüzgârdan bağımsız.
-- **AP'siz eller-serbest tutuş, arka rüzgârda düşük hava hızı: hatalı.** 20 kt arka rüzgârda 60 kt GS / 27 KIAS'ta
-  eller serbest bırakılınca hava hızı ≈ 15 s'de 0'a düşüyor; helikopter tırmanıp burnunu rüzgâra çeviriyor (90 s'de
-  IAS 59 / GS 27, +150 m). 77 kt GS / 44 KIAS düzgün (IAS 40 sabit). Olası neden: yer hızına bakan hover artırımı
-  (`wAug`) ile hız tutmanın düşük hava hızında çakışması. İncelenmedi; hava UI'ından önce bakılmalı.
+- **Destekli inişte arka rüzgâr.** Hover tutucu arka rüzgârı kuyruktan alarak tutuyor (30 kt'ta havaya göre ≈ 25 m/s
+  geri); burnu rüzgâra çevirmiyor.
+- **HUD α/β.** Eşik staging gibi yer hızı (`|v|² > 25`) ve hava hızı > 5 m/s; park hâlinde yan rüzgârda 0. Üstünde
+  modelin yayınladığı değerler (sakin havada staging'den ≤ 0,14° fark, Fable kabul etti). HUD için düğüm testi yok.
+- **Staging'de var olan helikopter hataları (rüzgârdan bağımsız, ayrı iş):** NAV'dan AP kapatılınca `vHold` eski
+  değerde kalıyor (110 → 8 kt, +130 m); yatış sonrası NAV hemen silinince hover noktayı tutmuyor; dik alçalma /
+  tırmanmada NAV çıkışı cruise seçiyor (havasız yolda hâlâ 3B hava hızı; rüzgâr yolunda düzeldi); havasız reset ile aynı karede AP bağlanınca
+  önceki uçuşun sensörleri kullanılıyor.
 - **METAR vekili kapsam dışı.**

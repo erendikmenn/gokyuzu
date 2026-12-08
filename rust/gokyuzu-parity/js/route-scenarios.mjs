@@ -449,4 +449,18 @@ export const HELI_ROUTE = {
     r.rt.move(id, r.f.position.x, r.f.position.z);
     r.fly(15, inp);
   },
+  // route engaged from the hover in a 12 kt head wind at 350 m (nav holds the speed through the air from the hover on)
+  'route-heli-wind'(r) {
+    r.reset({ x: 0, z: 0, heading: 0 });   // (a snapshot needs a reset model)
+    r.weather({ windFromDeg: 0, windKt: 12 });
+    r.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: 0 });
+    const inp = input({ throttle: r.f.pendingThrottle });
+    r.routeNew(null);
+    r.rt.add(0, -30000, { alt: 350 });
+    r.rt.add(0, -60000);
+    r.setRoute(true);
+    r.fly(1, inp);
+    r.command('nav');
+    r.fly(90, inp);
+  },
 };

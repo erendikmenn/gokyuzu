@@ -285,6 +285,17 @@ export const HELI_ASSIST = {
     r.command('sas');
     r.fly(5, inp);
   },
+  // "İnişe geç" at 100 kt over the ground in a 30 kt tail wind: braking over the ground to the hover hold, descent
+  'assist-wind-land'(r) {
+    r.reset({ x: 0, z: 0, heading: 0 });   // (a snapshot needs a reset model)
+    r.weather({ windFromDeg: 180, windKt: 30 });
+    r.reset({ x: 0, z: 3000, heading: 0, altitude: 350, speed: 100 * 0.514444 });
+    r.setAssist(true);
+    const inp = input({ throttle: r.f.pendingThrottle });
+    r.fly(2, inp);
+    r.requestApproach();
+    r.fly(200, inp, (t, f) => { if (f.onGround && !f.afcs.ap.on && t > 5) return false; });
+  },
   'assist-water'(r) {
     r.reset({ x: 2500, z: 0, heading: 0, altitude: 104, speed: 40 * KT });
     r.setAssist(true);

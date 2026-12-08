@@ -39,7 +39,8 @@ const GAINS = {
 };
 
 /** Ground → air blend of the held speed for the present airspeed: 0 near the hover, 1 from ≈ 50 kt. */
-const holdBlend = (s) => smoothstep(15, 25, s.V);
+export const holdBlendAt = (v) => smoothstep(15, 25, v);
+const holdBlend = (s) => holdBlendAt(s.V);
 /**
  * The speed the cruise hold captures and holds (m/s): gsF + (uAirF − gsF)·b (weather: uAirF = the forward speed
  * through the air); = max(0, gsF) without wind. b is frozen while the hold holds (set at the capture): a blend that
@@ -63,7 +64,7 @@ export class AFCS {
   }
 
   /** Initialise references and integrators from a trim state (or the hover trim when t is null). */
-  reset(t, psi) {
+  reset(t, psi, seed = false) {
     const h = t || this.hoverTrim;
     this.trimLon = h.cLon; this.trimLat = h.cLat; this.trimPed = h.cPed;
     this.thRef = h.theta; this.phRef = h.phi; this.psiRef = psi;
@@ -73,6 +74,11 @@ export class AFCS {
     this.Iu = 0; this.Iv = 0; this.IV = 0; this.IuA = 0; this.IvA = 0; this.IvL = 0; this.relP = 9; this.relR = 9;
     this.vHold = t && t.speed ? t.speed : 0;
     this.settling = false; this.uDot = 0; this.uPrev = undefined; this.uB = undefined;
+    // weather, airborne reset: blend, held speed and its history from the first sample (the reset's speed is along the
+    // nose through the air, the feedback a blend of it with the ground speed); the AP engaged in the frame of a reset /
+    // setWeather (stale sensors) takes its references again from the first fresh sample
+    this.seedHold = !!seed; this.recapture = false;
+    this.toHover = false;       // cruise hold → hover hold now (assisted landing braking in a wind)
     this.hoverAugment = this.hoverAugment ?? true;
     this.posCaptured = false; this.xRef = 0; this.zRef = 0;
     this.thBase = h.theta; this.phBase = h.phi;
@@ -182,6 +188,7 @@ export class AFCS {
     }
 
     const ap = this.ap;
+    if (this.recapture) { this.recapture = false; if (ap.on) { ap.on = false; this.engage(s); } }
     // on the wheels the hold releases; a coupled landing first lowers the collective to flat pitch
     if (ap.on && s.wow > 0.5 && !(this.isLanding() && s.collective > 0.02)) this.disengage();
     // guided hover and the route edited meanwhile: the last point moved → fly to it (its altitude changed → the height
@@ -216,10 +223,11 @@ export class AFCS {
     }
     if (this.navHover && (sp || sr || !ap.on || ap.mode !== 'hover')) this.navHover = false;
     // slowed down over the ground (Vg = V without wind): cruise hold becomes hover hold
-    if (ap.on && ap.mode === 'cruise' && (s.Vg ?? s.V) < 9) {
+    if (ap.on && ap.mode === 'cruise' && ((s.Vg ?? s.V) < 9 || this.toHover)) {
       ap.mode = 'hover'; ap.radar = s.agl < 120; ap.altitude = ap.radar ? s.agl : s.alt;
       this.thBase = this.hoverTrim.theta; this.phBase = this.hoverTrim.phi; this.Iu = 0; this.Iv = 0; this.posCaptured = false;
     }
+    this.toHover = false;
 
     // ---------------- ground (weight on wheels): loops frozen at the hover trim ----------------
     const wow = s.wow;
@@ -235,7 +243,11 @@ export class AFCS {
     // filtered forward acceleration (airspeed-hold damping)
     // (forward horizontal speed: attitude-independent; weather: over the ground near the hover, through the air from
     // ≈ 30 to 50 kt, so the cruise hold holds airspeed; = gsF without wind)
-    if (sp || this.settling || this.uB === undefined) this.uB = holdBlend(s);   // (frozen while hands-off: the hold holds)
+    if (this.seedHold) { this.seedHold = false; this.uB = holdBlend(s); this.vHold = holdSpeed(s, this.uB); this.uPrev = this.vHold; }
+    // (frozen while hands-off: the hold holds; route following: through the air from the hover on, as captured from
+    // ≈ 50 kt; = gsF without wind)
+    if (ap.on && ap.mode === 'nav') this.uB = 1;
+    else if (sp || this.settling || this.uB === undefined) this.uB = holdBlend(s);
     const uh = holdSpeed(s, this.uB);
     if (this.uPrev === undefined) this.uPrev = uh;
     this.uDot += ((uh - this.uPrev) / Math.max(h, 1e-4) - this.uDot) * Math.min(1, h / 0.4);
