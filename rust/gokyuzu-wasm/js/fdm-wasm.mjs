@@ -359,7 +359,8 @@ export async function loadFdmWasm(source) {
     setRoute(on) { this._enter(); try { this._f.set_route(this.h, on ? 1 : 0); } finally { this._leave(); } }
     /** A Route method by name (ROUTE_CALLS); null / undefined arguments → NaN. Returns the JS value: a waypoint id,
      *  true / false, or null. setApproach(runwayEndIndex, category) takes the index into setRouteRunways' ends, else the
-     *  bound world's (the NAV block's RW and the mirror's approach id use the same table). `add(x, z, index, alt)`: a
+     *  bound world's. The NAV block's RW and the mirror's approach id are the end's id: that index, or after routeLoad
+     *  the id its endId gave (>= 2^31 for an end outside the world). `add(x, z, index, alt)`: a
      *  null index appends (route.js inserts at 0 for an explicit null), so pass undefined / null for "append" only. */
     routeCall(name, a0, a1, a2, a3) {
       const code = ROUTE_CALLS[name];
@@ -383,8 +384,9 @@ export async function loadFdmWasm(source) {
       return { count: n, header: m.subarray(p, p + M.HDR), wp: (i) => m.subarray(p + M.HDR + i * M.WP, p + M.HDR + (i + 1) * M.WP) };
     }
     /** The page's Route (src/nav/route.js object) into the model as it stands: into the attached route, else the
-     *  held one (attach it with setRoute(true)). endId(rw): the runway end's index in the bound world's ends, -1 when
-     *  it is not there (the autopilot then has no world end for it). Not per frame: call it when the route changed. */
+     *  held one (attach it with setRoute(true)). endId(rw): the runway end's index in the bound world's ends, or for an
+     *  end not there an id >= 2^31 (< 2^32 - 1) distinct per end (the autopilot compares ends by id; no world end has it);
+     *  -1 still reads as "not there" (u32::MAX, one id for all such ends). Not per frame: call it when the route changed. */
     routeLoad(route, endId) {
       this._check();
       const L = ROUTE_LOAD, W = ROUTE_MIRROR.WP, A = route.approach, user = route.user, pts = A ? A.points : [];

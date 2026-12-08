@@ -39,8 +39,18 @@ import { FW_STATE as S, FW_FLAG, FW_FLAG2, FW_VIS as V, WARN_NAMES, ATHR_MODES, 
   ASSIST_CUES, ASSIST_PROTS, ASSIST_STAGES, ASSIST_VIAS,
   NAV_SLOT as NS, WP_KINDS, NAV_PHASES, HE_STATE as HS, HE_VIS as HV, HE_FLAG, HE_WARN_NAMES, HE_ACTIONS } from '../../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
 
-/** The approach runway id of a route approach to an end the bound world does not have (route.rs load: u32::MAX). */
-const NO_END = 4294967295;
+/** Runway end ids of route approaches to ends the bound world does not have: one per end object, from 2^31 up (world
+ *  ends are indices), so two such ends never compare equal in the core's re-arm test (autopilot.rs `ap.app != rw.id`)
+ *  where JS compares the objects (fixedwing-autopilot.js `st.app !== nav.rw`). No world end matches one, as no world
+ *  end has the name of an off-world end (fixedwing.js approachRunway). Shared by all models of the page. */
+const OFF_WORLD = 0x80000000;
+const offIds = new WeakMap();
+let offNext = OFF_WORLD;
+function offWorldId(rw) {
+  let id = offIds.get(rw);
+  if (id === undefined) { offIds.set(rw, (id = offNext)); offNext = offNext >= 0xfffffffd ? OFF_WORLD : offNext + 1; }   // (ids 0x80000000..0xfffffffd; u32::MAX stays route.rs's "none")
+  return id;
+}
 // fixedwing.rs Reason → fixedwing.js _crash texts (Obstacle: `${turkishDative(hit)} çarptı`); Cause → crashCause
 const CRASH_TEXTS = ['', 'Sayısal hata', 'Uçak suya düştü', 'Uçak araziye çarptı', 'Uçak yere çakıldı', 'Çok sert iniş: iniş takımı kırıldı',
   'İniş takımı kırıldı', 'İniş takımları açılmadan gövde üzerine inildi', 'Kuyruk yere sert çarptı', 'Çok sert iniş',
@@ -258,6 +268,7 @@ class WasmBase {
     hidden(this, '_ends', []);
     hidden(this, '_pending', null);
     hidden(this, '_dropWarned', false);
+    hidden(this, '_endWarned', false);
     // route (src/nav/route.js object, as the JS model holds it): the core flies a copy, loaded when the page edited it
     // (version / waypoints / the bound world's ends changed), its sequencing state written back after every call
     hidden(this, '_routeVer', -1);
@@ -314,7 +325,17 @@ class WasmBase {
   _routeStale(r) { return r.version !== this._routeVer || r.waypoints !== this._routeWps || this._ends !== this._routeEnds; }
   _loadRoute(r) {
     const ends = this._ends;
-    this._w.routeLoad(r, (rw) => ends.findIndex((e) => e.name === rw.name));
+    this._w.routeLoad(r, (rw) => {
+      const i = ends.findIndex((e) => e.name === rw.name);
+      if (i < 0) return offWorldId(rw);
+      // (the core compares ends by this index, JS by object: one end object per world keeps them equal. An end of the
+      // same name from another runways object, e.g. the map's shared.runways before the world was bound: when the
+      // gear / flap search already armed the world's end, JS re-arms on the route's object and sets routeApp, the core
+      // sees the same index and keeps route_app false (mode name, auto gear, heading gain then differ). An off-world id
+      // instead would break the by-name approachRunway restriction, hence only the warning)
+      if (ends[i] !== rw && !this._endWarned) { this._endWarned = true; console.warn('[fdm] route approach end is not the bound world\'s object:', rw.name); }
+      return i;
+    });
     this._routeVer = r.version; this._routeWps = r.waypoints; this._routeEnds = ends;
   }
 
@@ -457,12 +478,13 @@ export class WasmFixedWing extends WasmBase {
     A.on = (fl & FW_FLAG.AP_ON) !== 0;
     this._ap.altitude = s[S.AP_ALTITUDE]; this._ap.heading = s[S.AP_HEADING]; this._ap.speed = s[S.AP_SPEED];
     A.mode = apModeName(s[S.AP_MODE]); A.athr = (fl & FW_FLAG.ATHR) !== 0; A.lnav = (fl & FW_FLAG.LNAV) !== 0;
+    this._pullNav(s);
     // the core's id of the runway end (runway_ends_from_json over the bound world's runways: same order and skips as
-    // runwayEnds). A route approach to an end the world does not have (route_load: u32::MAX): the approach's own name
+    // runwayEnds). A route approach to an end the world does not have (an OFF_WORLD id): the approach's own name, as
+    // _updateNav last wrote it (_pullNav, above, updates _navApName first)
     const ar = s[S.AP_APPROACH_RUNWAY];
     A.approachRunway = ar >= 0 && this._ends[ar] ? this._ends[ar].name
-      : ar === NO_END ? this._navApName : null;
-    this._pullNav(s);
+      : ar >= OFF_WORLD ? this._navApName : null;
     const n = Math.min(s[S.ENG_COUNT], this.engines.length);
     for (let i = 0; i < n; i++) { this.engines[i].n1 = s[S.ENG + 2 * i]; this.engines[i].thrust = s[S.ENG + 2 * i + 1]; }
     if (this.tvc) this.tvc.pitch = s[S.TVC_PITCH];

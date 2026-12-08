@@ -117,6 +117,8 @@ const routeOf = (m) => {
   }
   return r;
 };
+const OFF_RUNWAYS = { ...RUNWAYS, airports: RUNWAYS.airports.filter((a) => a.icao === 'KSFO').map((a) => ({ ...a, icao: 'XOFF' })) };
+const offEnd = (ident) => runwayEnds(OFF_RUNWAYS).find((e) => e.name === `XOFF ${ident}`);
 const routeStart = (id) => ({ ...along(26000), heading: rw28L.course, altitude: 1200, speed: SPECS[id].spawnSpeed });
 const ROUTE_DYN = ['version', 'seq', 'active', 'finished', 'px', 'pz', 'ptrack', 'pValid', 'restarts'];
 // cmds: frame → command (both models; the return values are compared too)
@@ -189,6 +191,25 @@ const SCEN = [
       3000: (m) => { m.reset(routeStart(m.spec.id), world); return routeOf(m).restarts; },
       3001: (m) => m.engageNav(),
     } },
+  // route approaches to runway ends the bound world does not have (the same KSFO geometry under another ICAO: a separate
+  // runways object, as the map's shared.runways): established on XOFF 28L's final, then switched to the parallel
+  // XOFF 28R while armed (APP, before the G/S capture). JS re-arms on the new end object; the core must too (distinct off-world ids, not one u32::MAX for both)
+  { name: 'route approach off-world', route: true, calm: true, secs: 70, start: (id) => {
+    const d = SPECS[id].category === 'fighter' ? 12000 : 16000;   // outside the IF, before it in flight order (route.js APPROACH dIf: 6 / 8 NM)
+    return { ...along(d, 600), heading: rw28L.course, altitude: rw28L.elevation + (d + 300) * Math.tan(3 * Math.PI / 180) + 150, speed: SPECS[id].spawnSpeed };
+  },
+    cmds: {
+      1: (m) => { const r = routeOf(m); r.setApproach(offEnd('28L'), SPECS[m.spec.id] && SPECS[m.spec.id].category === 'fighter' ? 'fighter' : 'airliner'); m.setRoute(r); return r.length; },
+      2: (m) => m.engageNav(),
+      // (setApproach keeps route.active, past the new 2-point approach: LNAV is invalid until the direct-to its FAF)
+      600: (m) => { m._offWorldArmed = / APP$/.test(m.autopilot.mode); const r = routeOf(m); r.setApproach(offEnd('28R'), r.approach.category); return [m.autopilot.approachRunway, m.autopilot.mode, r.length, r.active].join(); },
+      601: (m) => { const r = routeOf(m); return r.directTo(r.waypoints[r.approachStart].id); },
+      660: (m) => [m.autopilot.approachRunway, m.autopilot.mode].join(),
+    },
+    // armed (APP, no G/S yet) at the switch, else neither side re-arms and the scenario proves nothing; on 28R at the end
+    expect: (ev, m) => { const R = offEnd('28R'), L = offEnd('28L'), xt = (e) => Math.abs((m.position.x - e.x) * e.dz - (m.position.z - e.z) * e.dx);
+      return m._offWorldArmed === true && xt(R) < 30 && xt(L) > 150; },
+    expectWhat: 'armed on XOFF 28L at the switch, then on XOFF 28R\'s centreline' },
   { name: 'ILS autoland', start: (id) => onFinal(id, 9000), opts: (id) => ({ approach: true, gearDown: true, flapIndex: lastDetent(id) }), cmds: { 1: 'autopilot' }, calm: true, secs: 120 },
 ];
 function runScenario(id, sc, heli) {
