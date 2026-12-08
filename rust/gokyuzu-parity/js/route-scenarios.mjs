@@ -318,7 +318,8 @@ export const FW_ROUTE = {
   // approach starts at BASE, the old arm goes (NAV flies BASE / IF), 19L's LOC arms again (f16, gear up: the route on
   // the FAF leg; a320neo, gear down by the assist: the search restricted to 19L, on the IF leg). Then (f16) the same
   // with the gear down by the pilot: the restricted search. Then a point appended in front of the active FAF (route
-  // order: 6 km behind the aircraft): the arm goes (f16: NAV to the point; a320neo: the gear search re-arms 28R at once)
+  // order: 6 km behind the aircraft): the arm goes (f16: NAV to the point; a320neo: the gear search re-arms 28R at once).
+  // Then the approach taken away while armed (clearApproach / clear / detached / detached and re-attached)
   'route-rearm'(r, spec) {
     const ends = runwayEnds(r.world.runways);
     const rw = ends.find((e) => e.name === 'KSFO 28R'), d = 14000;
@@ -362,6 +363,21 @@ export const FW_ROUTE = {
     const p = { x: rw.x - rw.dx * 20000 + rw.dz * 4000, z: rw.z - rw.dz * 20000 - rw.dx * 4000 };
     r.rt.add(p.x, p.z);
     r.fly(40, inp);
+    // armed, then the approach taken away (clearApproach, clear, the route detached, detached and attached again
+    // before a step): the arm goes with it (HDG; the a320neo's gear, lowered by the assist, lets the unrestricted
+    // search arm 28R again at once)
+    for (const take of [() => r.rt.clearApproach(), () => r.rt.clear(), () => r.setRoute(false), () => { r.setRoute(false); r.setRoute(true); }]) {
+      r.rt.clear();
+      r.setRoute(true);
+      r.reset(start(), { approach: false, gearDown: false, flapIndex: 1 });
+      r.sync(inp);
+      r.fly(0.5, inp);
+      r.rt.setApproach('KSFO 28R', spec.category);
+      r.command('autopilot');
+      r.fly(5, inp);
+      take();
+      r.fly(30, inp);
+    }
   },
 };
 

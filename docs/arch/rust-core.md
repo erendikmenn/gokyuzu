@@ -83,7 +83,8 @@ in-flight edits (add / move / remove / altitude / speed, fly-by turns, route end
 re-attach, a320neo and b737 "Bu piste yaklaş" approach with ILS handover and autoland, roll back to HDG + routeApp
 cancel, f16 Mach legs and A/THR off by the lever, uh60 enroute → hover approach → hover hold, reset and NAV again,
 assist `requestApproach` in nav mode, a320neo and f16 `route-rearm` (an armed route approach restarted at BASE: the
-arm dropped, NAV, the new runway armed again by the route or the gear search; a point appended in front of the FAF). Ops: `routeNew` (with route.js's next id), `route` (a Route method + its return
+arm dropped, NAV, the new runway armed again by the route or the gear search; a point appended in front of the FAF;
+the approach taken away while armed: clearApproach, clear, detached, detached and re-attached). Ops: `routeNew` (with route.js's next id), `route` (a Route method + its return
 value), `setRoute`; recorded fields: the route (version, seq, active, waypoint ids / kinds / positions / altitudes /
 speeds, defaults) and every LNAV output.
 
@@ -380,7 +381,9 @@ until the first aircraft is built), and `__game.fdmReason` (a string) why it is 
       its first point, built from the present position (map.js approach(rw), setFlight on a category change; a
       route-approach parity step). An approach already captured (LOC / G/S) keeps flying its ILS; an armed one (LOC
       armed, no G/S) is dropped when LNAV leaves the final legs (NAV flies them; with the gear down / approach flaps
-      the search may re-arm at once, restricted to the route's runway): fixedwing-autopilot.js + autopilot.rs,
-      `route-rearm`
+      the search may re-arm at once, restricted to the route's runway), and when the approach is taken away
+      (clearApproach / clear / the route detached, LNAV off: HDG hold. With the gear down, also when the assist lowered
+      it, the unrestricted search arms the ILS ahead again, the deselected runway included): fixedwing-autopilot.js +
+      autopilot.rs, `route-rearm`
 - [ ] the paired browser A/B JS ↔ WASM (plan: docs/perf/fdm-wasm-ab.md)
 - [ ] a live JS / WASM compare of route approaches over terrain and obstacles (the recordings' world is flat)
