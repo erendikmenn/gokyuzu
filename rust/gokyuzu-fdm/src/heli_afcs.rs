@@ -180,7 +180,7 @@ impl Afcs {
     fn nav_valid(&self) -> bool { matches!(self.nav, Some(n) if n.valid) }
 
     pub fn engage(&mut self, s: &HSens) -> bool {
-        if s.wow > 0.3 { return false; }
+        if !self.enabled || s.wow > 0.3 { return false; }   // (SAS off: no hold to couple)
         self.ap.on = true;
         self.nav_hover = false;
         self.col_i = s.collective;
@@ -348,7 +348,7 @@ impl Afcs {
         // weather: ground speed near the hover, airspeed from ≈ 30…50 kt (= gs_f without wind)
         if self.seed_hold {
             self.seed_hold = false;
-            if !self.ap.on { let ub = hold_blend(s); self.u_b = Some(ub); self.v_hold = hold_speed(s, ub); self.u_prev = Some(self.v_hold); }
+            if !self.ap.on { let ub = hold_blend(s); self.u_b = Some(ub); self.v_hold = hold_speed(s, ub); self.u_prev = Some(self.v_hold); self.settling = false; }
         }
         // frozen while hands-off; route following: through the air from the hover on (= gs_f without wind)
         if self.ap.on && self.ap.mode == HMode::Nav { self.u_b = Some(1.0); }

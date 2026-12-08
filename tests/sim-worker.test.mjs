@@ -662,6 +662,39 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
   }
 }
 
+// GPU resume through the worker host (?sim=worker): the saved hold (lnav off) is engaged before the route comes back,
+// in message order (command, then the route's posts), so the worker holds cruise and does not fly the unselected
+// route; a saved LNAV resumes in nav (src/core/gpu-resume.js)
+{
+  const { createRoute } = await import('../src/nav/route.js');
+  const { applyResume } = await import('../src/core/gpu-resume.js');
+  for (const lnav of [false, true]) {
+    const host = await startHost({ world: null, testWorld: TEST_WORLD(null), shared: false });
+    const v = await host.create({ spec: SPECS.uh60 }, {});
+    const navRoute = createRoute(); v.setRoute(navRoute);
+    v.reset({ x: 0, z: 0, heading: 0 });
+    await host.flush();
+    const hs = { v: 1, x: 0, z: 0, y: 350, heading: 0, speed: 40, onGround: false, spawn: 's', aircraft: 'uh60', throttle: NaN,
+      ap: { lnav, altitude: 350, heading: 0, speed: 40 },
+      route: { user: [{ x: -3000, z: -5000, alt: 650 }, { x: -3000, z: -12000, alt: 650 }], defaultAlt: null, approach: null, approachActive: -1 } };
+    applyResume({ view: v, world: null, navRoute }, hs, {});
+    await host.flush();
+    const inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 };
+    host.setLever(inp);
+    const h0 = v.heading;
+    for (let i = 0; i < 30 * 60; i++) {
+      if (v.pendingThrottle != null) { inp.throttle = v.pendingThrottle; v.clearPendingThrottle(); }
+      host.step(1 / 60, inp); await host.flush();
+    }
+    const dh = Math.abs(((v.heading - h0 + 540) % 360) - 180), mode = v.autopilot.mode;
+    check(lnav ? 'Worker host: GPU resume with a saved LNAV (UH-60): nav'
+      : 'Worker host: GPU resume of a hold with an unselected route (UH-60, lnav off): cruise, altitude ±5 m, heading ±2° for 30 s, route on the map',
+    lnav ? mode === 'nav' && !v.crashed : mode === 'cruise' && Math.abs(v.position.y - 350) < 5 && dh < 2 && navRoute.user.length === 2 && !v.crashed,
+    `mode ${mode}, alt ${v.position.y.toFixed(1)} m, Δhdg ${dh.toFixed(1)}°, points ${navRoute.user.length}`);
+    host.stop();
+  }
+}
+
 let failed = 0;
 console.log('\n=== sim worker ' + '='.repeat(80));
 for (const r of rows) { if (!r.ok) failed++; console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name.padEnd(112)} ${r.detail}`); }

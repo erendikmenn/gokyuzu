@@ -707,6 +707,9 @@ class HeliAssist {
     // a route on the map: the hold flew it (nav resets the speed target every step, so it never slowed down); the
     // landing takes over from the present flight like a pilot input does (cruise / hover hold)
     if (m.afcs.ap.mode === 'nav') { const nav = m.afcs.nav; m.afcs.nav = null; m.afcs.engage(m._sens); m.afcs.nav = nav; }
+    // the guided hover to the route's last point stays as it is: it flies on to the point and the landing goes down there
+    // (route complete on arrival; no re-selection / re-capture: at 40 kt+ the selector would pick cruise, the sensors may
+    // lag a roof edge by a frame)
     this.app = { stage: 'slow', name: '', t: 0, dist: 0, dir: 0, glide: 0, vert: 0, lateral: 0, water: false };
     this._emit('approach', { runway: '', via: 'button' });
     return true;

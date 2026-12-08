@@ -797,6 +797,7 @@ impl HeliAssist {
         if !m.afcs.ap.on { m.command(HAction::Autopilot); }
         if !m.afcs.ap.on { Self::emit(m, AssistEv::NoRunway, &[1.0]); return false; }
         if m.afcs.ap.mode == HMode::Nav { let nav = m.afcs.nav.take(); let s = m.sens; m.afcs.engage(&s); m.afcs.nav = nav; }
+        // the guided hover to the route's last point stays as it is: it flies on to the point and lands there
         self.app = Some(HApp::new(Stage::Slow));
         Self::emit(m, AssistEv::Approach, &[f64::NAN, Via::Button as u8 as f64]);
         true
