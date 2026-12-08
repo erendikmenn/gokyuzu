@@ -124,7 +124,8 @@ export function shadowOnly(obj, renderer, side) {
  * do not cast are left out, and the proxy casts into a shadow frustum only where one of its meshes' own frustum tests
  * (the host's mobile far-cascade rule included) would; meshes the host keeps out of the far cascade (`__farSmall`) get a
  * proxy of their own. Mirrored meshes and meshes without a frustum test keep casting (three flips a mirrored mesh's
- * faces, a baked copy would not; an untested one would be drawn anyway). Returns the proxies (none on the node path,
+ * faces, a baked copy would not; an untested one would be drawn anyway); meshes off every layer or without positions are
+ * left out (never drawn). Returns the proxies (none on the node path,
  * without a host renderer or with its shadows off).
  */
 export function rigidShadowProxies(root, { moving = new Set(), toggles = new Set(), renderer = null } = {}) {
@@ -134,7 +135,9 @@ export function rigidShadowProxies(root, { moving = new Set(), toggles = new Set
   root.updateMatrixWorld(true);
   const groups = new Map();
   root.traverse((o) => {
-    if (!o.isMesh || !o.castShadow || !o.frustumCulled || o.userData.shadowProxy || o.userData.placeholder || !proxyCaster(o)) return;
+    // (meshes off every layer are never drawn: ../aircraft/merge-static.js leaves its originals so, with empty geometry)
+    if (!o.isMesh || !o.castShadow || !o.frustumCulled || o.userData.shadowProxy || o.userData.placeholder || o.layers.mask === 0
+      || !o.geometry.attributes.position || !proxyCaster(o)) return;
     let a = o;
     while (a !== root && !moving.has(a) && !toggles.has(a)) a = a.parent;
     if (a === o) return;   // (the mesh itself moves or toggles: nothing rigid to share)
