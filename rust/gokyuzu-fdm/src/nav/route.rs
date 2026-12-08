@@ -481,8 +481,9 @@ pub fn build_approach(rw: &RunwayEnd, category: NavCat, from: &From, env: Option
                 #[allow(unused_assignments)]   // (route.js flips `s` too; nothing reads it afterwards)
                 if in_bounds(b2, bounds) { s = -s; b = b2; }
                 else {
-                    let mut k = 0.85;
-                    while k >= 0.5 && !in_bounds(b, bounds) { l = p.base * k; b = approach_point(rw, d_if + l, s * l); k -= 0.05; }
+                    // shorter base legs, 0.85 … 0.50 of the full length (route.js: exact factors i / 20)
+                    let mut i = 17;
+                    while i >= 10 && !in_bounds(b, bounds) { l = p.base * (i as f64 / 20.0); b = approach_point(rw, d_if + l, s * l); i -= 1; }
                 }
             }
             let mut alt_b = alt_if + p.base_above;

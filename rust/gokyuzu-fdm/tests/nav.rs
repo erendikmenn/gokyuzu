@@ -82,6 +82,24 @@ fn approach_geometry_matches_js() {
     check("fighter, no env", &build(NavCat::Fighter, From { x: 0.0, z: 0.0, track: f64::NAN }, None), FIGHTERNOENV);
 }
 
+/// tests/nav.test.mjs "base leg shrunk down to 0.5": full length and the mirrored side outside the map → 0.85 … 0.50
+/// of the base length; only 0.5 fits (route.js once stopped at 0.55: an accumulated k -= 0.05 skipped 0.5).
+#[test]
+fn base_leg_shrinks_to_half() {
+    let j = json::parse(r#"{"airports":[{"icao":"TST","elevation":0,"runways":[{"id":"36/18","width":45,"elevation":0,
+        "ends":[{"ident":"36","x":0,"z":0,"headingTrue":0},{"ident":"18","x":0,"z":-3000,"headingTrue":180}]}]}]}"#).unwrap();
+    let rw = runway_ends_from_json(&j).0[0];
+    let env = Some(NavEnv { obstacle: false, bounds: Some(Bounds { min_x: -30000.0, max_x: 30000.0, min_z: -30000.0, max_z: 14500.0 }) });
+    let mut out = [Wp::default(); 4];
+    let mut id = 1;
+    let mut w: Option<&mut dyn World> = None;
+    let n = build_approach(&rw, NavCat::Airliner, &From { x: 20000.0, z: 0.0, track: f64::NAN }, env.as_ref(), &mut w, &mut id, &mut out);
+    let pts = &out[..n];
+    let b = pts.iter().find(|p| p.kind == WpKind::Base).expect("base point");
+    let f = pts.iter().find(|p| p.kind == WpKind::If).expect("IF");
+    assert_eq!((b.x, b.z - f.z), (2600.0, 2600.0), "base leg 0.5 × 5200 m");
+}
+
 #[test]
 fn route_and_lnav_match_js() {
     let rw = ksfo28r();
