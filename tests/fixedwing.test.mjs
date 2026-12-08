@@ -1698,6 +1698,42 @@ for (const id of IDS) {
       a.key === b.key && a.key !== c.key && !a.crashed && a.nz > 0.03 && a.nz < 0.3, `nz RMS ${a.nz.toFixed(3)} g`);
     note(id, 'Moderate turbulence at 3 km: nz RMS (gentle attitude-holding pilot)', `${a.nz.toFixed(3)} g`, '≈0.1–0.2 g (airliner, MIL-F-8785C moderate)');
   }
+  // windy climb through the boundary layer: power up, a fixed climb attitude from 150 to 600 m AGL; a 25 kt head wind
+  // (growing with height: shear) leaves the climb time (air mass) about the same and shortens the distance over the ground
+  {
+    const climb = (cfg) => {
+      const f = model(id); f.setWeather(cfg);
+      f.reset({ x: 0, z: 0, heading: 0, altitude: ELEV + 150, speed: (F ? 300 : 180) * KT }, world);
+      const inp = input({ throttle: f.throttle }), th = F ? 15 : 8;
+      const t = fly(f, world, inp, 240, 1 / 60, (t, f, inp) => {
+        inp.throttle = Math.min(1, inp.throttle + 0.5 / 60);   // (the lever picks up from its present position)
+        inp.pitch = clamp(0.06 * (th - f.pitch), -0.5, 0.5); inp.roll = clamp(-f.roll * 0.03, -0.3, 0.3);
+        if (f.agl >= 600) return false;
+      });
+      return { t, d: -f.position.z, crashed: f.crashed, crashReason: f.crashReason, agl: f.agl };
+    };
+    const a = climb(null), b = climb({ windFromDeg: 0, windKt: 25 });
+    const rt = b.t / a.t - 1, rd = b.d / a.d - 1;
+    check(id, 'Weather: windy climb 150→600 m AGL at a fixed climb attitude: time within ±15 % of still air, 25 kt head wind −10…−45 % ground distance',
+      !a.crashed && !b.crashed && a.agl >= 600 && b.agl >= 600 && Math.abs(rt) < 0.15 && rd < -0.1 && rd > -0.45, `${a.crashed || b.crashed ? `crash ${a.crashReason ?? ""} ${b.crashReason ?? ""} ` : ""}still ${a.t.toFixed(1)} s / ${a.d.toFixed(0)} m, head wind ${(rt * 100).toFixed(1)} % time, ${(rd * 100).toFixed(1)} % distance`);
+  }
+  // crosswind autoland (airliners): the localizer crabs into the wind (drift correction), the flare decrabs (rudder) with
+  // a wing-low bank; touchdown on the centerline, nose on the runway course, inside the CAT III sink window
+  if (!F) for (const kt of [15, 25]) {
+    const w = flatWorld({ runways: TEST_RUNWAYS, isOnRunway: (x, z) => Math.abs(x) < 30 && z < 50 && z > -4050 });
+    const f = model(id);
+    f.setWeather({ windFromDeg: 90, windKt: kt });
+    const d = 8000;
+    f.reset({ x: 0, z: d - 300, heading: 0, altitude: ELEV + d * Math.tan(3 * RAD) }, w, {});
+    const inp = input({ throttle: f.throttle });
+    f.step(0, inp, w); f.command('autopilot');
+    let td = null, crab = 0;
+    f.on('touchdown', (e) => { if (!td) td = { x: f.position.x, vs: e.verticalSpeed, hdg: ((f.heading + 540) % 360) - 180, roll: e.roll }; });
+    fly(f, w, inp, 200, 1 / 60, (t, f) => { if (f.agl > 100 && f.agl < 300) crab = ((f.heading + 540) % 360) - 180; if (td && f.groundSpeed < 20) return false; });
+    check(id, `Weather: ${kt} kt crosswind autoland: crabbed on the final, touchdown within ±5 m of the centerline, decrabbed (|hdg| < 2°), wings ≤ 6°, sink 0.3–1.25 m/s`,
+      td && !f.crashed && crab > 3 && Math.abs(td.x) < 5 && Math.abs(td.hdg) < 2 && Math.abs(td.roll) < 6 && -td.vs > 0.3 && -td.vs < 1.25 && Math.abs(f.position.x) < 5,
+      td ? `final crab ${crab.toFixed(1)}°, touchdown x ${td.x.toFixed(1)} m, heading ${td.hdg.toFixed(1)}°, roll ${td.roll.toFixed(1)}°, sink ${(-td.vs).toFixed(2)} m/s, stop x ${f.position.x.toFixed(1)} m` : f.crashReason ?? 'no touchdown');
+  }
   // OAT: a hot day lengthens the ground roll (lower density, and above ISA+15 less thrust for the airliners)
   {
     const roll = (dT) => {

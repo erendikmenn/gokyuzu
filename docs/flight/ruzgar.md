@@ -55,6 +55,14 @@ teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumala
   - Yolcu jeti (flat-rated): dT ≤ 15 iken 1, üstünde `max(0,6, 1 − 0,008·(dT − 15))`.
   - Turboşaft (UH-60): `clamp(1 − 0,008·dT, 0,7, 1,05)`, kullanılabilir güce uygulanır.
 
+**Otopilot yan rüzgâr (sabit kanat, `fixedwing-autopilot.js` ↔ `autopilot.rs`).**
+- LOC ve route-approach, NAV ile aynı sürüklenme düzeltmesini kullanır (`heading − track`, ±0,3 rad). Son yaklaşma
+  rüzgâra crab yaparak eksende kalır.
+- Yolcu jetlerinde flare'in 5 m altında decrab yapılır:
+  - rudder (yan kayma komutu) burnu pist yönüne çevirir;
+  - ≤ 5° rüzgâr tarafı kanat aşağı yatış, yanal hızı eksene tutar (PI).
+- Savaş uçaklarında autoland yok; davranış değişmedi.
+
 **Helikopter AFCS.**
 - Pedallar ortadayken burnu bağıl rüzgâra çeviren yasa (8–12 m/s) artık `min(hava hızı, yer hızı)`'na bakar. Yan
   rüzgârda nokta üzerinde hover'da baş tutulur. Arka rüzgârda yer hızı yüksek, hava hızı ≈ 0 iken burun avlanmaz.
@@ -74,6 +82,9 @@ teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumala
 | UH-60, 20 kt karşı rüzgârda hover (≈ 24 kt hub'da) | güç = aynı hava hızında sakin hava trimi (%0,0); sakin hover 1792 kW → 1456 kW |
 | UH-60, 15 kt yan rüzgârda hover | sapma < 8 m, baş 0°, disk rüzgâra yatık |
 | UH-60, 12 kt arka rüzgârda `speed: 0` reset | başlangıç GS 0, 20 s'de sapma 4,9 m |
+| A320 / 737 AP iniş, 15 kt yan rüzgâr | temas eksenden 1,9 / 2,5 m, baş 0,6 / 0,5°, yatış 4,6 / 4,9°, çökme 0,83 / 0,82 m/s (önce 170 m kaçıyordu) |
+| A320 / 737 AP iniş, 25 kt yan rüzgâr | temas 2,3 / 3,3 m, baş 0,2 / 0,4°, çökme 0,87 m/s |
+| Rüzgârlı tırmanış 150→600 m, 25 kt karşı rüzgâr | süre ±%5, yerde mesafe −%11…−24 |
 | UH-60, ISA +20 / 1000 m | kullanılabilir güç 2752 → 2311 kW, HOGE gücü 1846 → 1890 kW |
 
 Testler:
@@ -84,7 +95,9 @@ Testler:
   - karşı ve arka rüzgârda koşu;
   - 30 kt yan rüzgârda (hamle 42) park;
   - türbülans tohumu tekrarı;
-  - ISA +30.
+  - ISA +30;
+  - rüzgârlı tırmanış (tüm uçaklar);
+  - 15 / 25 kt yan rüzgârda AP iniş (yolcu jetleri).
 - `tests/helicopter.test.mjs`, 34a–f.
 
 **Parite kayıtları** (native, WASM replay, canlı):
@@ -93,14 +106,6 @@ Testler:
 
 ## Açık işler
 
-- **Otopilot yan rüzgâr (sabit kanat).** LOC/LNAV sürüklenmeyi düzeltmiyor ve decrab yok. 15 kt yan rüzgârda A320
-  otomatik inişi eksenden 170 m kaçırıyor. Düzeltme:
-  - iz (track) ya da xtrack integrali;
-  - ≈30 ft'te decrab;
-  - A320 `betaMax` 8 → 15.
-
-  `fixedwing-autopilot.js` / `autopilot.rs` dosyalarında, Rust oturumuyla koordineli yapılacak. Ardından yan rüzgârda
-  AP iniş testi eklenecek (temas ±5 m).
 - **WASM durum bloğu.** Rüzgâr alanları yok (`windAt` WASM modelde açık değil). HUD'un AoA/β düzeltmesi yalnızca JS
   modelde çalışıyor (`?fdm=wasm`'da eylemsiz hızdan).
 - **`nav/speed.js`.** Mach↔CAS dönüşümleri dT'yi bilmiyor (küçük etki).
@@ -108,4 +113,8 @@ Testler:
   - Yan rüzgârda reset trimi yanal bileşeni içermiyor (AFCS birkaç saniyede oturtuyor).
   - Kullanılabilir güç iletim sınırıyla (3400 shp) `min`'lenmiyor. Rüzgârdan bağımsız, önceden var olan bir durum:
     ISA+20 / 1000 m'de kullanılabilir kayıp gerçekte 2535 → 2311 kW.
+- **Assist (assist.js).** İz hatasıyla (`trackCmd − track`) çalıştığı için rüzgârı kendiliğinden düzeltir. Yan rüzgârlı
+  bir assist iniş testi henüz yok; senaryolar oturumu görevleri `seed` ile tekrarlanabilir kuruyor.
+- **A320 `betaMax`.** 8° yeterli çıktı: 25 kt'de decrab sonrası temas başı 0,2°. Denetimdeki 8 → 15 önerisi
+  uygulanmadı.
 - **METAR vekili kapsam dışı.**
