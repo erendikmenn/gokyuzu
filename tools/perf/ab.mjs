@@ -72,6 +72,7 @@ export function loadPlan(file) {
   const plan = { blocks: 4, seed: 1, ms: 8000, primary: 'render', world: 'pooled', drawsCheck: true, gpu: false, isolate: false, map: 'sf', aircraft: 'f16', minWarmS: 20, extraBlocks: 0, flyWarmS: 10, flyMs: 20000, workerLoop: false, caffeinate: false, ...p };
   if (!PROFILES[plan.profile]) throw new Error(`unknown profile ${plan.profile}`);
   if (!MAPS[plan.map]) throw new Error(`unknown map ${plan.map}`);
+  if (!Array.isArray(plan.poses) || !plan.poses.length) throw new Error('plan needs poses');
   for (const pose of plan.poses) {
     if (pose === 'fly-sfo') { if (plan.map !== 'sf') throw new Error('fly-sfo is a San Francisco pose'); continue; }
     if (!POSES[pose]) throw new Error(`unknown pose ${pose}`);

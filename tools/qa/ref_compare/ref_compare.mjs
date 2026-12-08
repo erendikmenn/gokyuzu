@@ -36,9 +36,9 @@ export function refStatus(s, dir = refDir) {
   const file = r.file ? path.join(dir, r.file) : null;
   const present = !!(file && fs.existsSync(file));
   const problems = [];
-  if (!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:\S+/.test(r.url || '')) problems.push('ref.url is not a Commons file page');
+  if (!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:\S+$/.test(r.url || '')) problems.push('ref.url is not a Commons file page');
   if (!(r.author || '').trim()) problems.push('ref.author missing');
-  if (!/^(CC0(\s*1\.0)?|CC BY(-SA)?\s+[1-4]\.[05](\s+[A-Za-z-]+)?)$/i.test((r.licence || '').trim())) problems.push(`licence "${r.licence || ''}" is not CC0 / CC BY / CC BY-SA`);
+  if (!/^(CC0(\s*1\.0)?|CC BY(-SA)?\s+[1-4]\.[05](\s+([a-z]{2,3}|Unported|Generic|International|IGO))?)$/i.test((r.licence || '').trim())) problems.push(`licence "${r.licence || ''}" is not CC0 / CC BY / CC BY-SA`);
   return { file, present, ok: present && !problems.length, problems };
 }
 
@@ -59,6 +59,8 @@ function check() {
     return `${s.id.padEnd(15)} ${s.subject.padEnd(40)} ${poseText(s.pose).padEnd(66)} ref ${st.present ? 'present' : 'missing'}${st.problems.length ? ` (${st.problems.join('; ')})` : ' (source ok)'}`;
   });
   console.log(`subjects ${SUBJECTS_FILE}\nreferences ${refDir}\n\n${rows.join('\n')}`);
+  // an empty ref (not chosen yet) or a missing photo is expected; a filled-in ref with a bad source / licence is an error (exit 1)
+  if (pick().some((s) => { const r = s.ref || {}; return (r.url || r.file || r.licence) && refStatus(s).problems.length; })) process.exitCode = 1;
 }
 
 /** Side-by-side image of one subject: game | reference (or a placeholder), caption with pose and attribution. */
@@ -123,7 +125,7 @@ async function compose(out, results) {
     const page = await browser.newPage({ viewport: { width: 3400, height: 1000 } });
     for (const x of results) Object.assign(x, await composeOne(page, x.subject, out));
   } finally { await browser.close(); }
-  fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(results.map((x) => ({ ...x, subject: x.subject.id })), null, 1));
+  fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(results.map((x) => { const r = x.subject.ref || {}; return { ...x, subject: x.subject.id, attribution: x.ref ? { url: r.url, title: r.title || r.file, author: r.author, licence: r.licence } : null }; }), null, 1));
   writeIndex(out, results);
   console.log(`saved ${path.join(out, 'index.html')}`);
 }

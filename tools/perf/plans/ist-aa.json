@@ -6,6 +6,9 @@
   "blocks": 4,
   "seed": 1,
   "ms": 8000,
+  "caffeinate": true,
+  "pacingSteadyS": 5,
+  "extraBlocks": 1,
   "arms": [
     { "name": "aa", "aa": true, "A": { "commit": "HEAD", "copy": 2 }, "B": { "commit": "HEAD", "copy": 1 } }
   ]
