@@ -494,6 +494,21 @@ for (const [id, rwName, spawn] of [['a320neo', 'KSFO 28R', 'GGB'], ['b737', 'KSF
     thr && Math.hypot(thr.x - e05.x, thr.z - e05.z) < 1e-6, thr ? `${Math.hypot(thr.x - raw.x, thr.z - raw.z).toFixed(1)} m from the pavement end` : 'no threshold point');
 }
 
+// base leg shrunk into the map: full length and the mirrored side both outside → factors 0.85, 0.80, …, 0.50 of
+// P.base (exact steps; an accumulated k -= 0.05 ended at 0.4999999999999998 and never tried 0.5). Runway at the origin
+// landing north (approach side +z); the map ends 3000 m (inBounds margin) past z = 14500: a base at dIf + 0.5·5200 =
+// 17416 m fits, 0.55 (17676 m) does not
+{
+  const rw = runwayEnds({ airports: [{ icao: 'TST', elevation: 0, runways: [{ id: '36/18', width: 45, elevation: 0,
+    ends: [{ ident: '36', x: 0, z: 0, headingTrue: 0 }, { ident: '18', x: 0, z: -3000, headingTrue: 180 }] }] }] })[0];
+  const bounds = { minX: -30000, maxX: 30000, minZ: -30000, maxZ: 14500 };
+  const pts = buildApproach(rw, 'airliner', { x: 20000, z: 0, track: NaN }, { bounds });
+  const B = pts.find((p) => p.kind === 'base'), IF = pts.find((p) => p.kind === 'if');
+  const L = B && IF ? B.z - IF.z : NaN;
+  check('Approach: base leg shrunk down to 0.5 × the full length to stay inside the map (last factor tried)',
+    !!B && L === 0.5 * 5200 && B.x === 2600 && B.z < bounds.maxZ + 3000, B ? `base leg ${L} m at x ${B.x}, z ${B.z.toFixed(0)}` : 'no base point');
+}
+
 // ======================================================================================================================
 let failed = 0;
 console.log('\n=== navigation (route, LNAV, route approach) ' + '='.repeat(50));

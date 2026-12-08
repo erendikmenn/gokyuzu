@@ -414,7 +414,8 @@ export function buildApproach(rw, category, from, env) {
         const B2 = approachPoint(rw, dIf + L, -s * L);
         if (inBounds(B2, bounds)) { s = -s; B = B2; }
         else {
-          for (let k = 0.85; k >= 0.5 && !inBounds(B, bounds); k -= 0.05) { L = P.base * k; B = approachPoint(rw, dIf + L, s * L); }
+          // shorter base legs, 0.85 … 0.50 of the full length (exact factors: an accumulated k -= 0.05 skipped 0.5)
+          for (let i = 17; i >= 10 && !inBounds(B, bounds); i--) { L = P.base * (i / 20); B = approachPoint(rw, dIf + L, s * L); }
         }
       }
       let altB = altIf + P.baseAbove;
