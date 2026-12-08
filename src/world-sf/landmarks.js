@@ -747,14 +747,17 @@ export async function createLandmarks(ctx) {
     if (changed) buildWorldData();
   };
 
-  // day/night from the scene's sun (directional light elevation)
+  // day/night from the scene's sun (SunLight / directional light elevation)
   let sunLight = null;
+  let sunCheck = 0;   // s until the next scene search for the sun (a full traverse: not every frame)
   let night = 0;
   let t = 0;
   const camPos = new THREE.Vector3();
   function findSun() {
     let best = null;
-    ctx.scene.traverse((o) => { if (o.isDirectionalLight && (!best || o.intensity > best.intensity)) best = o; });
+    // the environment's sun is a three.js SunLight (isSunLight, direction from its position, no target); a
+    // DirectionalLight elsewhere (as src/world-sf/airports.js findSun)
+    ctx.scene.traverse((o) => { if ((o.isDirectionalLight || o.isSunLight) && (!best || o.intensity > best.intensity)) best = o; });
     return best;
   }
 
@@ -767,7 +770,8 @@ export async function createLandmarks(ctx) {
       for (const it of items) it.update(camPos);
       refine(dt, camPos);
       if (traffic) traffic.update(dt, camPos);
-      if (!sunLight || !sunLight.parent) sunLight = findSun();
+      sunCheck -= dt;
+      if ((!sunLight || !sunLight.parent) && sunCheck <= 0) { sunLight = findSun(); sunCheck = sunLight ? 0 : 2; }
       if (sunLight) {
         _v.copy(sunLight.position);
         if (sunLight.target) _v.sub(sunLight.target.position);
