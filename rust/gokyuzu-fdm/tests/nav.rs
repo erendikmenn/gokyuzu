@@ -173,3 +173,66 @@ fn route_and_lnav_match_js() {
     }
     assert_eq!((r.version, r.seq, r.active), (6, 5, 5));
 }
+
+fn sf_end(name: &str) -> gokyuzu_fdm::autopilot::RunwayEnd {
+    let p = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/sf/runways.json");
+    let (ends, names) = runway_ends_from_json(&json::parse(&std::fs::read_to_string(p).unwrap()).unwrap());
+    ends[names.iter().position(|n| n == name).unwrap()]
+}
+
+/// tests/nav.test.mjs "setApproach while flying the approach": the new approach from its first point, leg from the
+/// present position (another runway, another category); past the user points it is built from the present position.
+#[test]
+fn set_approach_while_flying_restarts() {
+    let mut w: Option<&mut dyn World> = None;
+    let (r28r, r28l) = (sf_end("KSFO 28R"), sf_end("KSFO 28L"));
+    let at = |rw: &gokyuzu_fdm::autopilot::RunwayEnd, d: f64, lat: f64| (rw.x - d * rw.dx - lat * rw.dz, rw.z - d * rw.dz + lat * rw.dx);
+    let (p0, p1) = (at(&r28r, 30000.0, 4000.0), at(&r28r, 9000.0, 0.0));
+    let env = Some(NavEnv { obstacle: false, bounds: Some(BOUNDS) });
+    let flown = |user: bool, w: &mut Option<&mut dyn World>| {
+        let mut r = Route::new(1);
+        r.set_position(p0.0, p0.1, r28r.course);
+        if user { let u = at(&r28r, 25000.0, 3000.0); r.add(u.0, u.1, None, None, w); }
+        assert!(r.set_approach(&r28r, Some(NavCat::Airliner), env, w));
+        while r.wp(r.active).kind != WpKind::Thr { r.sequence(); }
+        r.set_position(p1.0, p1.1, r28r.course);
+        r
+    };
+    let s = NavIn { x: p1.0, z: p1.1, vx: 70.0 * r28r.course.sin(), vz: -70.0 * r28r.course.cos(), alt: 500.0, hdg: r28r.course,
+        category: NavCat::Airliner, bank_max: 25.0 * RAD, roll_time: 5.0, heading_gain: 2.0, on_ground: false };
+    // another runway: 2 points from 28R's final
+    let mut r = flown(false, &mut w);
+    assert_eq!((r.len(), r.wp(0).kind, r.active), (3, WpKind::If, 2));
+    let mut l = Lnav::new();
+    assert!(l.update(Some(&mut r), &s, 1.0 / 60.0).app_arm);
+    assert!(r.set_approach(&r28l, Some(NavCat::Airliner), env, &mut w));
+    let o = *l.update(Some(&mut r), &s, 1.0 / 60.0);
+    assert_eq!((r.len(), r.active, r.has_active(), r.finished), (2, 0, true, false));
+    assert_eq!((o.valid, o.kind, o.rw.map(|e| e.id)), (true, Some(WpKind::Faf), Some(r28l.id)));
+    assert_eq!((r.origin_x, r.origin_z), p1);
+    // another category (map.js setFlight)
+    let mut rc = flown(false, &mut w);
+    assert!(rc.set_approach(&r28r, Some(NavCat::Fighter), None, &mut w));
+    assert_eq!((rc.len(), rc.wp(0).kind, rc.active, rc.has_active(), (rc.origin_x, rc.origin_z)), (2, WpKind::Faf, 0, true, p1));
+    // a longer approach: established on 28R (THR leg active), then 28L from 30 km out → its first point
+    let mut rl = Route::new(1);
+    rl.set_position(p1.0, p1.1, r28r.course);
+    assert!(rl.set_approach(&r28r, Some(NavCat::Airliner), env, &mut w));
+    rl.sequence();
+    assert_eq!((rl.len(), rl.active), (2, 1));
+    rl.set_position(p0.0, p0.1, r28r.course);
+    assert!(rl.set_approach(&r28l, Some(NavCat::Airliner), env, &mut w));
+    assert_eq!((rl.len(), rl.wp(0).kind, rl.active, rl.has_active(), (rl.origin_x, rl.origin_z)), (3, WpKind::If, 0, true, p0));
+    // user point passed
+    let mut ru = flown(true, &mut w);
+    assert!(ru.set_approach(&r28l, Some(NavCat::Airliner), env, &mut w));
+    let f = ru.approach.as_ref().unwrap().from.unwrap();
+    assert_eq!((ru.user.len(), ru.active, ru.has_active(), (f.x, f.z)), (1, 1, true, p1));
+    // flown to the end, then a user point moved: rebuilt from that point as before (no restart)
+    let mut rf = flown(true, &mut w);
+    while rf.has_active() { rf.sequence(); }
+    let u0 = rf.user[0];
+    assert!(rf.move_wp(u0.id, u0.x + 500.0, u0.z, &mut w));
+    let f = rf.approach.as_ref().unwrap().from.unwrap();
+    assert_eq!((rf.finished, f.x, f.z), (true, u0.x + 500.0, u0.z));
+}

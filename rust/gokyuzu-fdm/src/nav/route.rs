@@ -205,7 +205,7 @@ impl Route {
             self.finished = false;
             self.reset_origin();
         } else if index < self.active { self.active += 1; }
-        self.rebuild_approach(false, w);
+        self.rebuild_approach(false, false, w);
         self.compile();
         self.changed();
         id
@@ -214,7 +214,7 @@ impl Route {
     pub fn move_wp(&mut self, id: u32, x: f64, z: f64, w: W) -> bool {
         let Some(i) = self.find_user(id) else { return false; };
         self.user[i].x = x; self.user[i].z = z;
-        self.rebuild_approach(false, w);
+        self.rebuild_approach(false, false, w);
         self.compile();
         self.changed();
         true
@@ -225,7 +225,7 @@ impl Route {
         self.user.remove(i);
         if i < self.active { self.active -= 1; }
         else if i == self.active { self.reset_origin(); }   // TO waypoint deleted: direct to the next one
-        self.rebuild_approach(false, w);
+        self.rebuild_approach(false, false, w);
         self.compile();
         self.changed();
         true
@@ -323,9 +323,11 @@ impl Route {
         if env.is_some() { self.env = env; }
         if let Some(c) = category { self.category = c; }
         self.approach = Some(Approach { rw: *rw, category: self.category, points: [Wp::default(); 4], len: 0, from: None });
-        let was_idle = !self.has_active();
-        self.rebuild_approach(true, w);
-        if was_idle { self.active = self.user.len(); self.finished = false; self.reset_origin(); }
+        // idle or flying the old approach: fly the new one from its first point, built from the present position
+        // (route.js setApproach)
+        let restart = !self.has_active() || self.active >= self.user.len();
+        if restart { self.active = self.user.len(); self.finished = false; self.reset_origin(); }
+        self.rebuild_approach(true, restart, w);
         self.compile();
         self.changed();
         true
@@ -342,11 +344,12 @@ impl Route {
     }
 
     /// Recompute the approach points from the point before them (only while the approach is not being flown yet).
-    fn rebuild_approach(&mut self, force: bool, w: W) {
+    /// `here`: from the present position (set_approach's restart: the user points are behind the aircraft)
+    fn rebuild_approach(&mut self, force: bool, here: bool, w: W) {
         let Some(a) = self.approach.as_ref() else { return; };
         let nu = self.user.len();
         if !force && self.active >= nu && a.len > 0 && self.has_active() { return; }
-        let from = if nu > 0 {
+        let from = if nu > 0 && !here {
             let last = self.user[nu - 1];
             let prev = if nu > 1 { Some((self.user[nu - 2].x, self.user[nu - 2].z)) }
                 else if self.active < nu { Some((self.origin_x, self.origin_z)) } else { None };
