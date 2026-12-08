@@ -435,6 +435,7 @@ def lod_spec(spec, lod):
     s.update(spec.get(f'lod{lod}', {}))          # per-LOD overrides (e.g. a coarser LOD1 for the domiest plans)
     s.setdefault('seg', {0: 64, 1: 40, 2: 10}[lod])
     s.setdefault('rings', {0: 16, 1: 10, 2: 3}[lod])
+    s.setdefault('tympana', True)                # A group: semi-dome tympana on (istkit.mosque default is off)
     if lod == 2:
         s['turrets'] = False
         s['corner_domes'] = []

@@ -19,7 +19,7 @@ Figures (sources also in CONTRACTS-IST.md §6.L; "tahmin" = estimated from the f
   Basement + 2 storeys ≈ 19 m to the parapet (tahmin).
 - Kuleli Askerî Lisesi (1871, Garabed Amira Balyan; "towers on both sides" give the name; masonry walls, 2 storeys
   on a high ground floor): TR/EN Wikipedia; flag 43 m (TR Wikipedia, 2006). Block ≈ 17 m, the two end towers
-  ≈ 38 m to the spire tip (tahmin).
+  ≈ 46 m to the alem (tahmin).
 - Anadolu Hisarı (1395, Bayezid I; reinforced by Mehmed II): 7 000 m², main castle walls 65 m (E–W) × 80 m (N–S),
   2.5 m thick, inner walls 3 m thick, rectangular 4-storey keep 25 m (TR / EN Wikipedia). Walls 9 m (tahmin).
 - Küçüksu Kasrı (1856–57, Nigoğos Balyan): 15 × 27 m, a ≈ 3 m high basement + 2 storeys, sea facade in three parts

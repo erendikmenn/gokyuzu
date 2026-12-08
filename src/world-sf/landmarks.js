@@ -631,15 +631,18 @@ export async function createLandmarks(ctx) {
     }
   }
   // ?lm=a (İstanbul, landmark groups in progress): also load <base>index_<group>.json for every listed group (comma
-  // separated); ids already in index.json are kept from index.json. Without the flag nothing changes.
+  // separated); ids already in index.json are kept from index.json. An entry with "replaces": "<id>" (e.g. ?lm=ty, the
+  // semi-dome tympanum variants sultanahmet_ty ...) takes the place of that live landmark. Without the flag nothing changes.
   const lmGroups = typeof location === 'undefined' ? [] : (new URLSearchParams(location.search).get('lm') || '').split(',').filter((g) => /^[a-z0-9_]+$/.test(g));
   for (const g of lmGroups) {
     try {
       const extra = await ctx.loader.loadJSON(`${base}index_${g}.json`);
+      const repl = new Set((extra.landmarks || []).map((d) => d.replaces).filter(Boolean));
+      if (repl.size) index.landmarks = (index.landmarks || []).filter((d) => !repl.has(d.id));
       const have = new Set((index.landmarks || []).map((d) => d.id));
       const add = (extra.landmarks || []).filter((d) => !have.has(d.id));
       index.landmarks = (index.landmarks || []).concat(add);
-      console.info(`[landmarks] ?lm=${g}: +${add.length} from index_${g}.json`);
+      console.info(`[landmarks] ?lm=${g}: +${add.length} from index_${g}.json${repl.size ? `, replacing ${[...repl].join(', ')}` : ''}`);
     } catch (e) {
       if (isNetworkError(e)) throw e;
       console.info(`[landmarks] ?lm=${g}: no ${base}index_${g}.json`, e.message);

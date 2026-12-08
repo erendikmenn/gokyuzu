@@ -85,12 +85,25 @@ triangles in total, 4.9 MB published (SF 32 MB), textures ≤ 512² (LOD1 128²,
 | `topkapi` `dolmabahce` `rumeli_hisari` `haydarpasa` | palaces, fortress, station | every OSM building inside the Topkapı walls (lead roofs, kitchens with domes + chimneys, Babüsselam towers, Adalet Kulesi ≈43 m); Dolmabahçe palace blocks + Muayede dome (≈36 m) + Saat Kulesi 27 m; Rumeli Hisarı walls along the OSM outline + 3 towers (Ø23.3 / 23.3 / 26.7 m, 28 / 22 / 21 m); Haydarpaşa block + 2 conical turrets |
 | `skyline_levent` `skyline_atasehir` `skyline_west` | skyscrapers ≥ 150 m (obstacles) | OSM footprints and heights (İstanbul Sapphire 238 m + antenna to 261 m, Skyland 284 / 287 m, TCMB 352 m, Metropol 301 m, Spine 202 m, …; Endem TV Kulesi 236 m as a tower), glass facades, red lights |
 
-**A-group mosques (preview, `?lm=a` on `?map=ist`; not in the live set yet)** — `blender/landmarks_ist/mosques_a.py`
-(same kit) → `assets/ist/landmarks/<id>{,_lod1,_lod2}.glb` + `<id>.json` with `"group": "a"`; the shared preview
-mechanism does the rest: `tools/geo/landmarks_ist_index.py --groups-only` → `index_a.json`, `landmarks.js` loads it only
-with `?lm=a`, and `city.js` sinks / flattens the city buildings inside the zones of `data/ist/landmarks-exclude-a.json`
-(per mosque: OSM ids + the footprint outline buffered 3 m, written by `tools/geo/mosques_a_layout.py`); without the
-flag nothing changes. Frames from the OSM footprints
+**Landmark groups (preview flags, `?lm=<g>` on `?map=ist`, comma separated, e.g. `?lm=a,ty`)** — a generator writes
+`assets/ist/landmarks/<id>{,_lod1,_lod2}.glb` + `<id>.json` with `"group": "<g>"`; `tools/geo/landmarks_ist_index.py
+--groups-only` collects them into `index_<g>.json` (never into `index.json`); `landmarks.js` loads `index_<g>.json` only
+with `?lm=<g>` (ids already in `index.json` win), and an entry with `"replaces": "<id>"` takes the place of that live
+landmark. For the A group `city.js` also sinks the generic city buildings (near tiles) / flattens the far blocks inside
+the zones of `data/ist/landmarks-exclude-a.json` (merge into `landmarks-exclude.json` when these go live). Without the
+flag nothing changes. Screenshots: `tools/geo/landmarks_ist_shots_a.mjs --group <g> --ids … [--off]`.
+
+**Semi-dome tympana (`?lm=ty`)** — `istkit.mosque()` builds tympanum walls under semi-domes and exedrae that spring
+above the hall roof (`istkit.semi_skirt`) only with the spec key `tympana: True` (default False). The A group turns it on
+(`mosques_a.lod_spec`); the live sultanahmet / suleymaniye / yeni_cami / camlica_camii keep the old geometry. Their
+tympanum variants are `blender -b -P blender/landmarks_ist/monuments.py -- sultanahmet_ty suleymaniye_ty yeni_cami_ty
+camlica_camii_ty` (built only when named) → `<id>_ty{,_lod1,_lod2}.glb` + `<id>_ty.json` with `"group": "ty"`,
+`"replaces": "<id>"` (Yeni Cami's corner domes move clear of the ±x tympana: x 14 → 17.5 m, Ø 7 → 6 m; LOD0 +2–4 %).
+`?lm=ty` swaps them in for the live models.
+
+**A-group mosques (preview, `?lm=a`; not in the live set yet)** — `blender/landmarks_ist/mosques_a.py` (same kit,
+group mechanism above; zones per mosque: OSM ids + the footprint outline buffered 3 m, written by
+`tools/geo/mosques_a_layout.py`). Frames from the OSM footprints
 (Geofabrik extract, `tools/geo/mosques_a_pbf.py` → `tools/geo/mosques_a_layout.py` →
 `blender/landmarks_ist/layout_mosques_a.json`): +Y = the footprint axis nearest the qibla, dome centre from the
 courtyard (OSM inner ring) + portico depth. None of them has OSM parts / minaret tags: minaret positions follow the
@@ -99,8 +112,7 @@ platform / terrace where there is one (Nuruosmaniye +4 m, Laleli +6 m above mode
 Fatih 21.3k / 5.3k / 342, Yavuz 15.4k / 4.3k / 222, Şehzade 19.0k / 5.7k / 362, Bayezid 24.5k / 4.9k / 272, Nuruosmaniye
 16.0k / 4.2k / 335, Laleli 18.2k / 4.1k / 262, Mihrimah Edirnekapı 21.6k / 5.4k / 242. The Nuruosmaniye royal pavilion and ramp stand beside the platform
 (street level), with a zone of their own in `landmarks-exclude-a.json`. Semi-domes stand on tympana down to the hall
-roof (`istkit.semi_skirt`); this kit fix also changes the live sultanahmet / suleymaniye / yeni_cami / camlica_camii
-GLBs when they are regenerated (LOD0 +2–4 %; Yeni Cami corner domes moved clear). Sources: TDV İslâm Ansiklopedisi (TDV), ArchNet (AN),
+roof (`tympana: True`, see above). Sources: TDV İslâm Ansiklopedisi (TDV), ArchNet (AN),
 Wikipedia EN / TR, Fatih Kaymakamlığı (FK), Vakıflar Restorasyon Yıllığı 9 (VGM), Columbia MCID; Boğaz / Galata: Ersen–Koçak 2014 (Ortaköy restoration report), Özel 2010 (İTÜ), Brebbia & Binda; Üsküdar: Yeni Rehber Ansiklopedisi, Gündoğdu 2014, kulturenvanteri.com.
 | id | mosque | key figures used (source) |
 |---|---|---|
@@ -145,18 +157,16 @@ assets/ist/landmarks`. The generators reuse San Francisco's Blender kit (`blende
 published). Dev preview without the game: `$P tools/geo/landmarks_ist_devctx.py` then
 `assets/ist/landmarks/_dev/preview.html?id=<id>&dist=&az=&el=[&night=1&hitmarkers=1]`.
 
-**A group, unique silhouettes (preview behind `?lm=a`; the files ship with `assets/` / `data/ist/` but nothing loads them without the flag)** — `blender/landmarks_ist/silhouettes_a.py` (frames /
+**A group, unique silhouettes (preview behind `?lm=a`, group mechanism above; the files ship with `assets/` /
+`data/ist/` but nothing loads them without the flag)** — `blender/landmarks_ist/silhouettes_a.py` (frames /
 footprints / ground: `tools/geo/landmarks_ist_sil_a.py` → `blender/landmarks_ist/layout_sil_a.json`; OSM from the
 Geofabrik extract via `landmarks_ist_pbf.py` boxes `sa_*`, ground from the game's own terrain height tiles
-`tools/geo/terrain_hz_sampler.py` when the Copernicus cache is absent). Each `<id>.json` carries `"group": "a"`;
-`landmarks_ist_index.py --groups-only` writes `index_a.json`, which `landmarks.js` loads only with `?lm=a`; with the same
-flag `city.js` sinks the generic city buildings (near tiles) / flattens the far blocks inside the zones of `data/ist/landmarks-exclude-a.json` (merge into
-`landmarks-exclude.json` when these go live). "tahmin" = estimated from storeys / footprint.
+`tools/geo/terrain_hz_sampler.py` when the Copernicus cache is absent). "tahmin" = estimated from storeys / footprint.
 | id | landmark | key figures used (source) |
 |---|---|---|
 | `beylerbeyi_sarayi` | Beylerbeyi Sarayı | 1863–65 (Sarkis Balyan); basement + 2 storeys, balustrade round the roof, 2 sea pavilions with tent roofs (TR Wikipedia after Batur 1994, Milli Saraylar); cornice ≈18 m (tahmin); OSM w61736367, w61736405/406 |
 | `ciragan_sarayi` | Çırağan Sarayı | 1863–71 (Balyan), burnt 1910, restored 1987–92; marble facade, garden wall, bridge over Çırağan Cd. (EN/TR Wikipedia); ≈19 m to the parapet (tahmin); OSM w498861861, w895150392, w1194327356 |
-| `kuleli` | Kuleli Askerî Lisesi | 1871 (Garabed Amira Balyan), courtyard block with the two end towers that give the name (TR/EN Wikipedia); block 17 m, towers ≈38 m to the spire tip (tahmin); OSM r4465498 |
+| `kuleli` | Kuleli Askerî Lisesi | 1871 (Garabed Amira Balyan), courtyard block with the two end towers that give the name (TR/EN Wikipedia); block 17 m, towers ≈46 m to the alem (square shaft 29 m, octagonal belvedere to 34 m, lead cone; tahmin); OSM r4465498 |
 | `anadolu_hisari` | Anadolu Hisarı | 1395 (Bayezid I); keep 25 m, 4 storeys; walls 2.5 m thick (TR/EN Wikipedia), 9 m high (tahmin); tower 20 m (OSM height); OSM r13234926, city_wall w984747659/662/663/665/668, w984747661 |
 | `kucuksu_kasri` | Küçüksu Kasrı | 1856–57 (Nigoğos Balyan); 15 × 27 m, ≈3 m basement + 2 storeys, convex side bays, double stair (TR/EN Wikipedia); cornice ≈14 m (tahmin); OSM w230687140 |
 | `selimiye_kislasi` | Selimiye Kışlası | ≈200 × 267 m, 4 wings round a court, 3 storeys (east wing 2 on the higher ground), 7-storey corner towers added 1842–50 (TR/EN Wikipedia); frame = minimum rectangle of OSM w324885622 + w324885621 (192 × 258 m); one eaves level ≈ mean corner ground + 17 m, towers + 13 m with pyramid + spire (tahmin) |

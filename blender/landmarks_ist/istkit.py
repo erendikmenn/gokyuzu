@@ -705,6 +705,9 @@ def mosque(b, spec):
       seg / rings: int           dome segments / meridian rings (default per LOD: 24/16/10, 6/4/3)
       skirt_floor: {dir: z}      where a semi-dome's tympanum passes beyond the hall it runs down to z (default:
                                  the court portico roof for '-y' when there is a court, else the ground)
+      tympana: bool (default False)   build the tympanum walls (semi_skirt) under semi-domes and exedrae that spring
+                                 above the hall roof; off by default so the live mosques keep their geometry (the A-group
+                                 lod_spec and the *_ty monument variants turn it on)
     """
     lod = b.lod
     st = spec.get('stone', 'stone')
@@ -715,6 +718,7 @@ def mosque(b, spec):
     R = D / 2
     seg = spec.get('seg', {0: 24, 1: 16, 2: 10}[lod])
     rn = spec.get('rings', {0: 6, 1: 4, 2: 3}[lod])
+    tymp = spec.get('tympana', False)
     # --- prayer hall block (walls with windows) + flat lead-covered roof slab
     hx, hy = w / 2, d / 2
     hall = [(-hx, cy - hy), (hx, cy - hy), (hx, cy + hy), (-hx, cy + hy)]
@@ -747,7 +751,7 @@ def mosque(b, spec):
         if z_out is None and key == '-y' and spec.get('court'):
             z_out = spec['court'][3]
         z_out = -4.0 if z_out is None else z_out
-        if gap > 0.05:
+        if tymp and gap > 0.05:
             semi_skirt(W if gap >= 3.0 else S, c, R, a, hh, z_semi, seg // 2, rect=hall_rect, z_out=z_out,
                        n_v=max(1, round(gap / 4.5)) if gap >= 3.0 else None, ts_u=8.0 if gap >= 3.0 else 4.0)
         ex = spec.get('exedrae', {}).get(key, 0)
@@ -758,7 +762,7 @@ def mosque(b, spec):
                 cc = c + (dvec * math.cos(t) + V(-math.sin(a), math.cos(a), 0) * math.sin(t)) * (R * 0.78)
                 cc[2] = z_semi - R * 0.35
                 half_dome(L, cc, rr, rr * 0.9, a + t, seg=max(4, seg // 4), rings_n=2)
-                if cc[2] - hh > 0.05:
+                if tymp and cc[2] - hh > 0.05:
                     semi_skirt(S, V(cc[0], cc[1], 0.0), rr, a + t, hh, cc[2], max(4, seg // 4), rect=hall_rect,
                                z_out=z_out, ts_u=4.0)
         # collision: a box over the semi-dome footprint
