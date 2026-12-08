@@ -11,7 +11,7 @@
 //   const vis = host.frame()                    // getVisualState() once, publish, sync → the view's VisualState
 //   host.view, host.model, host.f64, host.layout
 //
-// A worker host (?sim=worker, not implemented yet: docs/arch/sim-split.md "What remains") is to implement the same
+// The worker host (?sim=worker: src/sim/worker-host.js, docs/arch/sim-split.md "Worker host") implements the same
 // interface over postMessage / a SharedArrayBuffer.
 import { layout, createBuffer, StringTable, RefTable, AIRCRAFT_IDS, H } from './schema.js';
 import { createPublisher } from './publisher.js';

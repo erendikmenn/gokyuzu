@@ -1,8 +1,9 @@
 # Simulation / rendering split (step 3 of the infrastructure migration)
 
-Status: the in-thread host is the default and the only host. Everything on the render side reads a FlightView mirrored
-from a flat snapshot; every write goes through a command. The worker host, the Rust/WASM core and the multiplayer
-server build on this layout. They are not implemented here; see "What remains".
+Status: the in-thread host is the default. A worker host runs the model in a Web Worker behind `?sim=worker` (see
+"Worker host" under "What remains"). Everything on the render side reads a FlightView mirrored from a flat snapshot;
+every write goes through a command. The Rust/WASM core and the multiplayer server build on this layout and are not
+implemented here.
 
 Physics did not change. The game still steps the model on the main thread with the frame dt. All suites keep their
 output, including the assist sha256 trajectory hashes and fixedwing 258 / helicopter 57 / assist 71 / physics 26.
@@ -61,7 +62,7 @@ All values are Float64: 13,544 values (106 KB), in a SharedArrayBuffer when one 
   `failures.active`.
 - **Slot protocol (seqlock)**: the writer sets the slot's `seq` to −1, fills it, writes the new `seq`, then
   `Atomics.store`s the active index. The reader checks `seq` before and after its copy and retries at most 4 times.
-  Before the worker host, the reader must decode from a private copy of the slot, so a torn read can never reach the
+  The worker host decodes from a private copy of the slot, so a torn read can never reach the
   persistent objects (Fable, 3/9).
 
 ## Commands and events
@@ -144,38 +145,88 @@ Known differences, none read by a consumer:
 
 ## What remains
 
-### Worker host (`?sim=worker`), not implemented
+### Worker host (`?sim=worker`)
 
-The same interface behind `src/sim/worker-host.js`:
-- **Transport**: a SharedArrayBuffer when `crossOriginIsolated`, otherwise postMessage. postMessage is a first-class
-  path, not a fallback.
-  - postMessage: the worker transfers or copies the slot (617 Float64 ≈ 5 KB) per tick, plus command acks and event
-    records as messages.
-  - SAB: the same buffer, with the seqlock above.
-- **Clock**: a fixed 1/60 s step in the worker. The render side interpolates between its own previous copy and the
-  latest slot; the snapshot already carries `simTick` / `simTime`.
-- **Blockers found while moving the consumers** (Fable, 6/9 + 7/9 review):
-  1. **Input back-drive**: the helicopter writes `inp.throttle` during the step (helicopter.js, collective hold), and
-     main.js copies it back to the lever. This needs a lever-out field in the snapshot.
-  2. **pendingThrottle read-and-clear**: with an async ack, a stale snapshot would re-apply the lever until the clear
-     lands. Use an edge or sequence number instead of a nullable.
-  3. **Synchronous return values**: `failures.inject` (missions, challenges), `engageNav()` (map), `requestApproach()`
-     (assist HUD), `view.throttle` right after `reset` (resetFlight, gpu-resume) and the `suspended` getter after a
-     set. Each needs an ack-based async variant, or its decision must move to the sim side as `apTargets` did.
-  4. **Route by reference**: the model calls `route.restart / sequence / restartLeg`, while missions, the map and
-     resume edit the same object. This needs route-edit commands, the nav state published back (already in the
-     snapshot), and the avionics' `_ndId` moved to a render-side map.
-  5. **World queries**: `step` and `reset` call `getGroundHeight`, obstacle, water and runway lookups. They need a
-     three-free world-query module (terrain sampler, obstacle grid, runways) that the worker can load. This is commit
-     8's first item, not done.
-  6. **Command arguments**: nested objects encode as references, which do not cross threads. Reset / inject options
-     must stay flat.
-  7. **Events from inside the step**: in-thread, handlers run mid-step, and a command from a handler runs at once.
-     In the worker, events arrive with the next snapshot and their commands are applied on the next tick.
-  8. **Failures RNG**: seed it from the host, so that sim and replays agree. This is a flag only today.
-  9. **Audio's 30 ms `getVisualState()`**: in a worker, read the published visual block. The wheel-speed decay then
-     follows the sim clock, which is a deliberate behaviour change for that mode only.
-- **Torn reads**: decode from a private copy of the slot (see the slot protocol above).
+The flight model runs in a Web Worker behind the flag; the in-thread host stays the default and the fallback.
+- **Pieces**:
+  - `src/sim/worker-core.js`: the simulation side (model, world mirror, publisher). It is transport-agnostic.
+  - `src/sim/worker.js`: the browser entry. The dev server bundles it on request as `/src/sim/worker.bundle.js`,
+    because module workers have no import map for `three`.
+  - `tests/sim-worker-node.mjs`: the Node `worker_threads` entry used by the tests.
+  - `src/sim/worker-host.js`: the page side, with the in-thread host's interface (`create`, `step`, `frame`, `exec`,
+    `afterSync`, `flush`).
+- **Startup (`main.js`)**: the worker host starts when the world is known, and the aircraft is created in the worker.
+  `__game.flight` is then the FlightView. It falls back to in-thread when:
+  - the world cannot be mirrored (the sea placeholder);
+  - the worker fails to load;
+  - `create` fails.
+
+  A worker that dies mid-flight reloads the page in-thread.
+- **Clock**: lockstep with the frame dt, the same dt sequence as in-thread, so the trajectories are identical (the
+  test hashes below).
+  - At most 2 steps are in flight. Frames beyond that merge their dt into the next step, clamped to 0.1 s like
+    main.js.
+  - The view shows the newest result, normally the previous frame's step: one frame of latency, with no
+    interpolation yet.
+  - A free-running fixed-step clock with interpolation is future work.
+- **Transport**: the view always decodes a private copy of the slot.
+  - SAB when `crossOriginIsolated`: the page copies the announced slot (or a newer one) under the seqlock, into a
+    scratch buffer first.
+  - postMessage otherwise: the slot (≈ 5 KB) is posted with each result.
+  - Commands, steps, events, interned strings and references always go by message.
+- **Blockers above, how they were resolved**:
+  1. **Input back-drive**: the result carries the model's lever write. The worker treats a step that carries a lever
+     value the page may still show as the written lever, so the AFCS does not see phantom pilot input.
+  2. **pendingThrottle**: the clear is a command, and the page masks the field until the clear's ack has passed.
+  3. **Synchronous return values**: `exec` returns a provisional answer for `failInject`, `engageNav` and
+     `assistApproach` (PREDICT), and the model's own answer is in the next snapshot. `resetFlight` waits for the reset
+     with `afterSync`, and the start awaits `flush()` before the pre-warm frames.
+  4. **Route**: the page owns the structure (user points, approach, defaults) and the worker owns the sequencing.
+     - Each structural edit re-posts the structure, plus its dynamic state only when the page changed it.
+     - The worker reports `active` / `seq` / `origin` against the structure version it ran on.
+  5. **World queries**: `src/sim/world-query.js` holds a feed of the terrain quadtree, the city obstacle raster, the
+     airport colliders and the landmark prims, and a mirror in the worker with synchronous queries.
+  6. **Command arguments**: posted as plain data (structured clone).
+  7. **Events**: each event carries the slot as of its emit, so a handler reads the model as of that moment. Commands
+     sent from a handler apply before the next step the page posts. Up to 2 steps may already be posted, so this can
+     be up to 2 steps later than in-thread. Events from steps posted before a reset are dropped.
+  8. **Failures RNG**: seeded by the host (`failureSeed`). The settings and tutorial state are sent as `failHost`.
+  9. **Audio `getVisualState()`**: reads the published VisualState; the wheel-speed decay follows the sim clock.
+- **Open issues**:
+  - Provisional return values (`failures.inject` in missions and challenges, `engageNav` toast / telemetry,
+    `requestApproach` telemetry, the `setAssist` return) can be wrong for one frame.
+  - A route edit made in the same frame as a sequencing happens one frame later on the worker. Its report is
+    discarded by version, and the next report corrects it.
+  - The pendingThrottle mask can drop a second value that a step already in flight set.
+  - The worker's ground memo stores Float32: on the first query of a node the mirror can differ in the last bits
+    (known divergence; the hashes use a static world).
+  - The sea placeholder world has no feed, so it stays in-thread.
+  - SAB: an `adopt` that loses the seqlock race skips that sync, with no retry; `afterSync` callbacks still fire, and
+    the next result syncs.
+  - Frames during a reset / create barrier drop their dt, as a paused frame does.
+  - `setAssist` has no PREDICT entry: it returns the view's `assist` as of the last snapshot.
+  - A worker that fails to load is logged as "cannot be mirrored", and every `loadAircraft` tries a new Worker.
+- **Required production changes** (not applied here):
+  1. **Build**: `tools/build/bundle.mjs` needs a second entry for `src/sim/worker.js`, with the import-map plugin
+     for `three` and no splitting.
+     - The bundle rewrites main.js's `import.meta.url` to `../src/app/main.js`, so
+       `new URL('../sim/worker.bundle.js', import.meta.url)` resolves to `<site>/src/sim/worker.bundle.js`. Emit it to
+       `dist/src/sim/worker.bundle.js`.
+     - `tools/build/build_dist.mjs` filters `.js` out of `src/`, `tools/build/prune_js.mjs` removes unbundled
+       `src/**/*.js`, and `tools/deploy/deploy.sh` excludes `src/*.js` from the upload. All three need an exception
+       for this file.
+     - Version it (`?v=<build>` or a hashed name): it is unhashed under a 5-minute cache while pages are `no-cache`,
+       so a new page could run a stale worker with another schema layout.
+     - Without it, `?sim=worker` on the published site falls back to in-thread after the load error.
+  2. **CSP**: `worker-src 'self' blob:` already allows the worker. No change.
+  3. **Headers for SAB** (optional: postMessage works without them): see the plan below. Add
+     `Cross-Origin-Embedder-Policy` (Report-Only first) and `Cross-Origin-Resource-Policy: same-origin` to
+     `infra/security/headers_policy.py` as a disabled option, plus a Cloudflare transform rule on staging only.
+     Production already sends COOP `same-origin`.
+     - COEP must be on every response, the worker script's included, not only on HTML: the Cloudflare rule covers
+       all paths (`tools/serve.mjs --isolate` already does this).
+     - Report-Only COEP never sets `crossOriginIsolated`, so the SAB path stays untested on staging until COEP is
+       enforced there.
 
 ### Rust/WASM core and multiplayer
 
@@ -198,7 +249,7 @@ production changes with this commit.
 2. **Report-Only on staging first**: `Cross-Origin-Embedder-Policy-Report-Only: require-corp` (plus a `report-to`
    endpoint, or the browser console). Run the QA tours, collect what would break, fix it, then enforce on staging,
    then on production.
-3. **Dev server**: `tools/serve.mjs` gets an opt-in flag that sends COOP + COEP + CORP, so `?sim=worker` can be tried
+3. **Dev server** (done): `node tools/serve.mjs 5182 --isolate` sends COOP + COEP + CORP, so `?sim=worker` runs
    with a SAB locally. Without the flag, postMessage is used.
 4. **CloudFront / Cloudflare**: `infra/security/headers_policy.py` gains the header as a clearly disabled option
    (report-only first), the same way CSP went report-only → enforce. On Cloudflare (staging), a transform rule adds
@@ -208,6 +259,16 @@ production changes with this commit.
    depends on the header.
 
 ## Tests
+
+- `tests/sim-worker.test.mjs`:
+  - the host-seeded failure RNG;
+  - the pure moves and the world feed / mirror parity;
+  - the worker host in a Node worker: the 10 "Assist off" hashes through the worker (postMessage and SAB) equal
+    the in-thread run and the base commit's;
+  - Assist on (events in order);
+  - an event's slot, the reset barrier and `afterSync`, a command without a step;
+  - a failed create, pipelined steps (dt adds up, the coupled AFCS stays on);
+  - the stale lever at the core, a route flown by nav with a mid-flight edit.
 
 - `tests/sim-schema.test.mjs`: layout determinism, regions, unique value slots / flag bits, tables.
 - `tests/sim-parity.test.mjs`:
