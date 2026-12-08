@@ -520,11 +520,32 @@ run, or that pose of either run, is excluded):
   so is a pose whose background CPU was not measured.
 - Fly pose (`fly-sfo`, (d) only): the pose is excluded when the aircraft crashed, the autopilot is off, or its
   position at the window's end is more than 300 m from the session median of its side.
+- R10 (from pilot 2 on; sessions recorded before it lack the fields and are judged without it): before a run, wait
+  until no browser process outside the harness's own process tree (command matching chrome / chromium / headless /
+  playwright / webkit / firefox / safari) uses ≥ 1 % of a core: 3 samples of 2 s in a row, up to 120 s. On a timeout
+  the run is excluded. Per pose: the pose is excluded when any such process used more than 0.02 cores during the
+  window, or when that could not be measured. After every browser close (run and calibration) the harness waits up
+  to 5 s for that browser's processes to exit, kills the rest and logs them. Logged per pose, not gated: the five
+  largest processes outside the tree, the P-cluster load minus the harness's own CPU, and rig + camera + HUD + audio
+  ms/s. A browser process that starts inside the window counts with all its CPU; one that exits before the window
+  ends (whenever it started) is missed. Scope: Chrome and its helpers, headless shells, Playwright browsers, Firefox,
+  Safari and the system WebKit helpers (used by some non-browser apps). Electron apps (Claude, Slack, VS Code) do not
+  match and are covered by R9 only. An open Chrome or Safari with live tabs will usually block the wait, so close
+  them for a session.
 
 R2, R3, R7 (pair part) and R9 were revised after a discarded A/A pilot (two smoke blocks, phone-cpu4, 4 s windows),
 from its covariates only: in the pilot, render ms per drawn frame of identical builds ran 4.96-6.61 ms and followed
 the background CPU of other processes (another agent's test run started mid-block), while the throttled page loop
 moved 4 % and the unthrottled calibration up to 14 % from browser-launch noise alone.
+
+R10 was added after pilot 2, also from its covariates only. Pilot 2 was the first 8 runs of the phone session,
+2026-12-08 09:30-09:40 UTC; it paused itself on the stop rule and is discarded. Across identical builds, world ms/s
+and every other timed per-frame section (landmarks, rig, camera, HUD, audio) ran 1.5-2× apart, and render ms per
+drawn frame followed (3.8-6.4 ms). All of this happened at constant draws, settle time, throttled page loop (±1.3 %)
+and Node loop, with flat window halves. The level switched once: when a headless Chrome outside the harness's
+process tree, using 8-14 % of a core in the host snapshots, disappeared. Background CPU was 0.29-0.33 cores in the
+fast windows and 0.44-0.99 in the others, well under R9's 1.5. Settle, R7 and R9 are unchanged; R7 caught the
+state through its effect. The phone session runs again from scratch under the tag `w3-phone`.
 
 **Estimate and verdict** (per comparison, pose and the plan's primary metric; B − A):
 - Estimate: the order-balanced mean of the paired differences (mean of the A-first pairs' mean and the B-first pairs'
@@ -548,8 +569,11 @@ moved 4 % and the unthrottled calibration up to 14 % from browser-launch noise a
 - (a) A/A: phone-cpu4 on `gpu.html` (WebGPU; the page of (b)), judged on render ms per drawn frame; desktop-high on
   `index.html`, judged on CPU ms per drawn frame (the primary metric and the floor of (c)).
 - (b) refresh narrowing, phone-cpu4, `gpu.html`, downtown-300 + ggb-low: A = `109ed11` (`feature/altyapi` right
-  before the refresh commits), B = `aa4a861`; render ms per drawn frame; R7 pooled (neither side changes the world
-  code). The table above used A = `354b6d6`, whose range to `aa4a861` also holds the sim-worker prerequisites (world-sf
+  before the refresh commits), B = `aa4a861`; render ms per drawn frame. R7 is per side, with no pair part. It was
+  pooled until two discarded desktop smoke sessions (4 runs each, sfo-ground, 4 s windows) showed world ms/s
+  differing by commit: 7.7-7.8 at `109ed11` vs 9.5-10.1 at `aa4a861` (where in world.update is not yet known),
+  so a pooled pair check would exclude every pair. World ms/s is co-reported. The table above used A = `354b6d6`,
+  whose range to `aa4a861` also holds the sim-worker prerequisites (world-sf
   and `main.js` moves), so it would not isolate the refresh policy. `109ed11..aa4a861` touches `src/core/node-backend.js`,
   `src/core/node-ports.js`, `src/ada/node/ports.js`, `src/world-sf/node/{aircraft,airports,city,ports,shadows,terrain}.js`
   (the refresh policy, the shadow bindings epoch and the dev-only refresh tally, off by default), plus

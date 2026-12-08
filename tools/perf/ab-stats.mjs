@@ -147,6 +147,7 @@ export const RULE = {
   drawsTol: 0.01,          // R8: the pair's median main-pass draws within 1 %
   otherCores: 1.5,         // R9: background CPU during the window (cores: machine busy minus the harness's own tree)
   pairOtherCores: 0.5,     // R9: the two runs' background CPU for the pose within 0.5 cores
+  foreignCores: 0.02,      // R10: CPU of any browser process outside the harness's tree during the window (cores)
   flyPosM: 300,            // fly scenario: end position within 300 m of the session median (per side)
   minPairs: 6,             // inconclusive below 6 valid pairs or with more than a third of the pairs excluded
   maxExcludedShare: 1 / 3,
@@ -198,6 +199,8 @@ export function runReasons(run, ctx, R = RULE) {
     if (h.displayOn === false) out.push(`R5 display asleep ${k}`);
   }
   if (run.cpuQuiet && run.cpuQuiet.quiet === false) out.push('R9 background CPU quiet wait timed out');
+  // R10 from pilot 2 on (sessions recorded before it carry no foreignQuiet field and are judged without it)
+  if (run.foreignQuiet && run.foreignQuiet.quiet === false) out.push('R10 foreign browser before run');
   return out;
 }
 
@@ -221,6 +224,11 @@ export function poseReasons(p, ctx, R = RULE) {
   const oc = p.host && p.host.otherCores;
   if (oc == null) out.push('R9 background CPU not measured');
   else if (oc > R.otherCores) out.push(`R9 background CPU ${oc.toFixed(2)} cores`);
+  if (p.host && 'foreignBrowser' in p.host) {
+    const fb = p.host.foreignBrowser;
+    if (fb == null) out.push('R10 foreign browser CPU not measured');
+    else if (fb > R.foreignCores) out.push(`R10 foreign browser in window ${fb.toFixed(3)} cores`);
+  }
   if (p.fly) {
     if (p.fly.crashed) out.push('fly crashed');
     if (p.fly.ap === false) out.push('fly autopilot off');
@@ -291,7 +299,7 @@ export function evaluate(runs, pairs, { cpu = 1, poses, primary = 'render', worl
 export function ruleCounts(rows) {
   const c = {};
   for (const p of rows) {
-    const keys = new Set(p.reasons.map((x) => { const m = /\b(R\d)\b/.exec(x); return m ? m[1] : /fly/.test(x) ? 'fly' : 'other'; }));
+    const keys = new Set(p.reasons.map((x) => { const m = /\b(R\d+)\b/.exec(x); return m ? m[1] : /fly/.test(x) ? 'fly' : 'other'; }));
     for (const k of keys) c[k] = (c[k] || 0) + 1;
   }
   return c;
@@ -301,9 +309,10 @@ export function ruleCounts(rows) {
 /**
  * When a session stops itself (a paused window, not a data rule): more than `share` of the completed pairs excluded
  * (once at least `minPairs` pairs are complete), or more than `consecutive` runs in a row excluded by their own
- * reasons, or `quietTimeouts` runs in a row whose background-CPU quiet wait timed out.
+ * reasons, or `quietTimeouts` runs in a row whose background-CPU or foreign-browser (R10) wait timed out; ab.mjs also
+ * stops after `foreignWaitMin` minutes of R10 waiting in all.
  */
-export const STOP = { share: 0.3, minPairs: 4, consecutive: 3, quietTimeouts: 3 };
+export const STOP = { share: 0.3, minPairs: 4, consecutive: 3, quietTimeouts: 3, foreignWaitMin: 15 };
 
 /**
  * Exclusion status of the runs of evaluated, complete pairs: Map idx -> true when a reason of the run itself (run or

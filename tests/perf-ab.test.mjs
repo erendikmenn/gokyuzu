@@ -82,6 +82,13 @@ const run = (idx, side, o = {}, po = {}) => ({ idx, side, calBefore: 60, calAfte
   check('R7: world > 20 % AND > 1 ms/s off the median (12.5 vs 10 excluded; 1.3 vs 1.0 kept: under 1 ms/s)',
     S.poseReasons(pose({ world: 12.5 }), pc).some((r) => r.startsWith('R7')) && S.poseReasons(pose({ world: 11.9 }), pc).length === 0 && S.poseReasons(pose({ world: 1.3 }), { ...pc, worldMedian: 1 }).length === 0);
   check('R9: background CPU during the window > 1.5 cores excludes the pose', S.poseReasons(pose({ host: { otherCores: 1.6 } }), pc).some((r) => r.startsWith('R9')) && S.poseReasons(pose({ host: { otherCores: 1.5 } }), pc).length === 0);
+  check('R10: a foreign browser > 0.02 cores in the window, or not measured, excludes the pose; records without the field are judged without R10; a timed-out foreign-browser wait excludes the run',
+    S.poseReasons(pose({ host: { otherCores: 0.5, foreignBrowser: 0.08 } }), pc).some((r) => r.startsWith('R10 foreign browser in window'))
+    && S.poseReasons(pose({ host: { otherCores: 0.5, foreignBrowser: 0.02 } }), pc).length === 0
+    && S.poseReasons(pose({ host: { otherCores: 0.5, foreignBrowser: null } }), pc).some((r) => r.startsWith('R10') && r.includes('not measured'))
+    && S.poseReasons(pose({ host: { otherCores: 0.5 } }), pc).length === 0
+    && S.runReasons(run(0, 'A', { foreignQuiet: { quiet: false } }), ctx).some((r) => r.startsWith('R10')) && S.runReasons(run(0, 'A', { foreignQuiet: { quiet: true } }), ctx).length === 0
+    && JSON.stringify(S.ruleCounts([{ reasons: ['A: R10 foreign browser in window 0.08 cores', 'R1 x'] }])) === '{"R10":1,"R1":1}');
   check('fly: crash, autopilot off, end position > 300 m off', S.poseReasons(pose({ fly: { crashed: true, ap: true, pos: [0, 0, 0] } }), { ...pc, posMedian: [0, 0, 0] }).length === 1
     && S.poseReasons(pose({ fly: { crashed: false, ap: false, pos: [0, 0, 0] } }), pc).length === 1 && S.poseReasons(pose({ fly: { ap: true, pos: [400, 0, 0] } }), { ...pc, posMedian: [0, 0, 0] }).length === 1);
   const A = run(0, 'A');

@@ -5,8 +5,8 @@
 //   node tools/perf/ab.mjs --config <plan.json> [--dry] [--smoke] [--resume]
 //   --resume: continue a paused session (same tag): runs already in <tag>.jsonl are skipped, the schedule is the same.
 //   The session pauses (exit code 3, ab-stats.mjs STOP; counted since this process started): 3 runs in a row whose
-//   background-CPU quiet wait timed out, more than 3 runs in a row excluded, or more than 30 % of >= 4 complete pairs
-//   excluded. The numbers go to the log.
+//   background-CPU or foreign-browser (R10) wait timed out, more than 3 runs in a row excluded, more than 30 % of >= 4
+//   complete pairs excluded, or more than 15 min of R10 waiting in all. The numbers go to the log.
 //
 // plan.json:
 //   { "tag": "phone-rn", "profile": "phone-cpu4", "poses": ["downtown-300", "ggb-low"], "blocks": 4, "seed": 1,
@@ -30,7 +30,8 @@
 // Chromium profiles only (CDP). A side with &sim=worker allows only the fly-sfo pose (setPose does not freeze the worker).
 // One run = one side: its root served alone by its own tools/serve.mjs (side A on :5184, side B on :5185; started for
 // the run, stopped after it) and one fresh browser:
-//   1. wait for background CPU <= 1.5 cores (3 2-s samples, up to 120 s), then GPU busy <= 5 % (3 samples, up to
+//   1. wait for background CPU <= 1.5 cores (3 2-s samples, up to 120 s), then for no browser outside this harness's
+//      process tree using >= 1 % of a core (R10; 3 2-s samples, up to 120 s), then GPU busy <= 5 % (3 samples, up to
 //      120 s; waited times logged); host snapshot (load average, `top` (its second sample: the first shows 0 % CPU),
 //      pmset therm / batt / powermode / assertions, screen lock, a fixed loop in this Node process); the side's server
 //      started (an export is used only when complete; the server must stay up through the run)
@@ -43,7 +44,7 @@
 //      settle (draw counts too), a `ms` window split in halves: render ms per drawn frame, world ms/s, CPU ms per drawn
 //      frame (rAF callbacks), GPU ms per drawn frame (with "gpu"), main-thread task ms (CDP Performance metrics), draws,
 //      drawn fps; quality / pixel ratio / canvas at the window's start and end; timestamps
-//   5. browser closed; GPU busy 3 s later; calibration again; server stopped (SIGTERM, SIGKILL after 3 s); host snapshot
+//   5. browser closed (its processes reaped: up to 5 s, then SIGKILL, logged as leftover); GPU busy 3 s later; calibration again; server stopped (SIGTERM, SIGKILL after 3 s); host snapshot
 // Everything goes to $PERF_OUT/<tag>.jsonl (one line per run) and <tag>.meta.json (plan, schedule, rule, harness sha).
 import { launch, openGame, attach, setPose, settle, sleep, arg, flag, OUT, POSES, gpuBusy } from './lib.mjs';
 import { PROFILES } from './matrix.mjs';
@@ -175,14 +176,17 @@ const psSecs = (t) => { const [d, rest] = t.includes('-') ? t.split('-') : [0, t
 /** Machine CPU (per-core busy ms from os.cpus()) and the CPU time of this harness's own process tree (servers, browsers). */
 function cpuSample() {
   const cores = os.cpus().map((c) => ({ busy: c.times.user + c.times.nice + c.times.sys + c.times.irq, all: c.times.user + c.times.nice + c.times.sys + c.times.irq + c.times.idle }));
+  let others = null;
   const mine = tryRun(() => {
-    const rows = sh('ps -A -o pid=,ppid=,time=').split('\n').map((l) => l.trim().split(/\s+/)).filter((r) => r.length === 3).map(([pid, ppid, t]) => ({ pid: +pid, ppid: +ppid, s: psSecs(t) }));
+    const rows = sh('ps -A -o pid=,ppid=,time=,comm=').split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(l)).filter(Boolean)
+      .map((m) => ({ pid: +m[1], ppid: +m[2], s: psSecs(m[3]), comm: m[4].trim() }));
     const set = new Set([process.pid]);
     let grew = true;
     while (grew) { grew = false; for (const r of rows) if (!set.has(r.pid) && set.has(r.ppid)) { set.add(r.pid); grew = true; } }
+    others = new Map(rows.filter((r) => !set.has(r.pid)).map((r) => [r.pid, { s: r.s, comm: r.comm }]));
     return rows.filter((r) => set.has(r.pid)).reduce((a, r) => a + r.s, 0);
   });
-  return { t: Date.now(), cores, mine };
+  return { t: Date.now(), cores, mine, others };
 }
 /**
  * Background CPU between two samples: machine busy cores (sum over cores of busy share), this harness's own tree (cores),
@@ -201,8 +205,19 @@ function cpuDelta(a, b) {
   // in clusters of PCLUSTER (6 on M4 Max: checked against per-core load patterns; on other machines read it as a hint)
   const cl = { E: r2(per.slice(0, NE).reduce((s, x) => s + x, 0)) };
   for (let i = NE, k = 1; i < per.length; i += PCLUSTER, k++) cl[`P${k}`] = r2(per.slice(i, i + PCLUSTER).reduce((s, x) => s + x, 0));
-  return { wall: r2(wall), machineCores: r2(machine), mineCores: r2(mine), otherCores: mine == null ? null : r2(Math.max(0, machine - mine)), clusters: cl, perCore: per.map((x) => +x.toFixed(2)) };
+  // processes outside the tree, alive at both samples: the five largest, and the largest browser (R10)
+  let top = null, foreignBrowser = null;
+  if (a.others && b.others) {
+    const list = [];
+    // (a process started between the samples: all its CPU time falls inside; one that exited before the second is missed)
+    for (const [pid, x] of b.others) { const y = a.others.get(pid), same = y && y.comm === x.comm; list.push({ pid, comm: x.comm.split('/').pop().slice(0, 40), cores: (same ? x.s - y.s : x.s) / wall, browser: BROWSER_RE.test(x.comm) }); }
+    top = list.sort((p, q) => q.cores - p.cores).slice(0, 5).map((p) => ({ pid: p.pid, comm: p.comm, cores: +p.cores.toFixed(3) }));
+    foreignBrowser = +list.filter((p) => p.browser).reduce((m, p) => Math.max(m, p.cores), 0).toFixed(3);
+  }
+  const pGap = mine == null ? null : r2(Object.entries(cl).filter(([k]) => k !== 'E').reduce((s, [, v]) => s + v, 0) - mine);
+  return { wall: r2(wall), machineCores: r2(machine), mineCores: r2(mine), otherCores: mine == null ? null : r2(Math.max(0, machine - mine)), clusters: cl, perCore: per.map((x) => +x.toFixed(2)), foreignBrowser, top, pGap };
 }
+const BROWSER_RE = /chrome|chromium|headless|playwright|webkit|firefox|safari/i;
 const NE = Number(tryRun(() => sh('sysctl -n hw.perflevel1.logicalcpu').trim()) || 0);
 const PCLUSTER = 6;
 
@@ -223,6 +238,49 @@ async function waitCpuQuiet(max = 1.5, maxMs = 120000) {
   return { waitedMs: Date.now() - t0, samples: seen.slice(-6), quiet: false };
 }
 
+/**
+ * R10: wait until no browser process outside this harness's tree uses >= 1 % of a core (2-s samples, 3 in a row, up to
+ * maxMs; a run whose wait timed out is excluded).
+ */
+async function waitForeignQuiet(max = 0.01, maxMs = 120000) {
+  const t0 = Date.now(), seen = [];
+  let a = cpuSample();
+  while (Date.now() - t0 < maxMs) {
+    await sleep(2000);
+    const b = cpuSample(), d = cpuDelta(a, b);
+    a = b;
+    seen.push(d ? { cores: d.foreignBrowser, top: d.top && d.top.slice(0, 3) } : null);
+    if (seen.length >= 3 && seen.slice(-3).every((x) => x && x.cores != null && x.cores < max)) return { waitedMs: Date.now() - t0, samples: seen.slice(-3), quiet: true };
+  }
+  return { waitedMs: Date.now() - t0, samples: seen.slice(-3), quiet: false };
+}
+
+/** This harness's own browser processes (descendants matching BROWSER_RE): pids to check after a close. */
+function ownBrowserPids() {
+  return tryRun(() => {
+    const rows = sh('ps -A -o pid=,ppid=,comm=').split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map((m) => ({ pid: +m[1], ppid: +m[2], comm: m[3] }));
+    const set = new Set([process.pid]);
+    let grew = true;
+    while (grew) { grew = false; for (const r of rows) if (!set.has(r.pid) && set.has(r.ppid)) { set.add(r.pid); grew = true; } }
+    return rows.filter((r) => set.has(r.pid) && BROWSER_RE.test(r.comm)).map((r) => ({ pid: r.pid, comm: r.comm.trim() }));
+  }) || [];
+}
+/**
+ * After a browser close: wait up to 5 s for its processes ({ pid, comm } taken before the close) to exit, then SIGKILL
+ * the rest, each only if its pid still runs the same command (no reused pid is signalled).
+ */
+async function reapBrowser(procs) {
+  const alive = () => procs.filter(({ pid }) => { try { process.kill(pid, 0); return true; } catch { return false; } });
+  for (let i = 0; i < 25 && alive().length; i++) await sleep(200);
+  const left = [];
+  for (const { pid, comm } of alive()) {
+    const now = tryRun(() => sh(`ps -o comm= -p ${pid}`).trim());
+    if (now !== comm) continue;
+    try { process.kill(pid, 'SIGKILL'); left.push({ pid, comm: comm.split('/').pop() }); } catch {}
+  }
+  return left;
+}
+
 /** Wait until ioreg GPU busy <= 5 % for 3 samples in a row, up to maxMs. */
 async function waitGpuQuiet(maxMs = 120000) {
   const t0 = Date.now(), seen = [];
@@ -235,9 +293,15 @@ async function waitGpuQuiet(maxMs = 120000) {
   return { waitedMs: Date.now() - t0, samples: seen.slice(-6), quiet: false, last: seen[seen.length - 1] };
 }
 
+const leftovers = [];   // browser processes of this harness that outlived close() (killed; logged per run)
 async function calibrate(base) {
   const { browser, page } = await launch({ width: 400, height: 300 });
-  try { await page.goto(`${base}robots.txt`); return await pageLoopMs(page); } finally { await browser.close(); }
+  try { await page.goto(`${base}robots.txt`); return await pageLoopMs(page); } finally {
+    const pids = ownBrowserPids();
+    await browser.close();
+    const left = await reapBrowser(pids);
+    if (left.length) leftovers.push({ at: 'calibrate', pids: left });
+  }
 }
 
 // ------------------------------------------------------------------------------------------ in-page measurement
@@ -280,6 +344,7 @@ async function window_(page, cdp, ms) {
     start, end, secs: s.secs, drawnFps: ps.drawnFps, fps: s.fps,
     render: ps.drawnFps ? r3((sub.render || 0) / ps.drawnFps) : null, world: r3(sub.world), cpu: r3(pd.cpuMs), gpu: r3(pd.gpuMs), gpuSamples: s.gpuMs ? s.gpuMs.samples : 0,
     task: k2 != null && k0 != null ? r3((k2 - k0) / secs) : null, taskPerDrawn: k2 != null && k0 != null && drawn ? r3((k2 - k0) / drawn) : null,
+    aux: r3(['rig', 'camera', 'hud', 'audio'].reduce((t, k) => t + (sub[k] || 0), 0)),
     drawsMain: pd.drawsMain, draws: pd.draws, ktris: pd.ktris, sub: Object.fromEntries(Object.entries(sub).map(([k, v]) => [k, r3(v)])),
     halves: { render: h.map((x) => r3(x.render)), cpu: h.map((x) => r3(x.cpu)), task: taskHalf.map(r3), drawn: h.map((x) => x.drawn) },
     hitches: s.hitches, longTasks: s.longTasks, heapMB: s.heapMB, host,
@@ -322,7 +387,9 @@ export async function runOne({ plan, arm, run, sideName, side, root, log }) {
   let browser = null, srv = null;
   try {
     // background CPU first, then the GPU: the GPU reading (R4) is the one taken right before the run
+    leftovers.length = 0;
     rec.cpuQuiet = await waitCpuQuiet();
+    rec.foreignQuiet = await waitForeignQuiet();
     rec.quiet = await waitGpuQuiet();
     rec.gpuBusyBefore = rec.quiet.last;
     rec.host = { before: hostSnapshot() };
@@ -383,12 +450,18 @@ export async function runOne({ plan, arm, run, sideName, side, root, log }) {
   } catch (e) {
     rec.error = String(e && e.stack || e);
   } finally {
-    if (browser) await browser.close().catch(() => {});
+    if (browser) {
+      const pids = ownBrowserPids();
+      await browser.close().catch(() => {});
+      const left = await reapBrowser(pids);
+      if (left.length) leftovers.push({ at: 'run', pids: left });
+    }
     await sleep(3000);
     rec.gpuBusyAfterClose = gpuBusy();
     if (srv) { try { rec.calAfter = await calibrate(base); } catch (e) { rec.calAfterError = String(e.message || e); } }
     await stopServer(srv);
     rec.host = { ...(rec.host || {}), after: hostSnapshot() };
+    rec.leftover = leftovers.slice();
     rec.t1 = new Date().toISOString();
   }
   return rec;
@@ -413,6 +486,7 @@ async function main() {
   const done = new Set(resume && fs.existsSync(out) ? fs.readFileSync(out, 'utf8').trim().split('\n').filter(Boolean).map((l) => { const r = JSON.parse(l); return `${r.arm}:${r.idx}`; }) : []);
   if (resume) log(`resume: ${done.size} runs already measured`);
   const since = new Date().toISOString();
+  let foreignWaitedMs = 0;   // R10 waits of this process (stop at STOP.foreignWaitMin minutes)
   for (const a of arms) { a.roots = { A: sideRoot(a.A), B: sideRoot(a.B) }; log(`  ${a.name}: A ${a.roots.A} ${a.A.page || 'index.html'}${a.A.extra || ''} | B ${a.roots.B} ${a.B.page || 'index.html'}${a.B.extra || ''}`); }
   // the machine must not idle-sleep or dim during the session: an assertion held only while this process lives
   if (plan.caffeinate) spawn('caffeinate', ['-dims', '-w', String(process.pid)], { stdio: 'ignore' }).unref();
@@ -423,13 +497,14 @@ async function main() {
     if (!fs.existsSync(metaFile)) throw new Error(`--resume: ${metaFile} missing`);
     const old = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
     if (JSON.stringify(old.plan) !== JSON.stringify(plan)) throw new Error('--resume: the plan differs from the paused session\'s');
+    if (JSON.stringify(old.rule) !== JSON.stringify(RULE)) throw new Error('--resume: the exclusion rule differs from the paused session\'s');
     started = old.started; harness0 = old.harness; resumes = [...(old.resumes || []), { at: new Date().toISOString(), harness, done: done.size }];
   }
   const writeMeta = () => fs.writeFileSync(metaFile, JSON.stringify({ plan, harness: harness0, resumes, rule: RULE, started, arms: arms.map((a) => ({ name: a.name, aa: !!a.aa, A: a.A, B: a.B, world: a.world, drawsCheck: a.drawsCheck, noExtra: !!a.noExtra, roots: a.roots, schedule: a.sched })) }, null, 1));
   // resuming into a still busy machine: stop again before measuring anything
   if (resumes.length) {
-    const q = await waitCpuQuiet();
-    if (!q.quiet) { log(`PAUSED ${new Date().toISOString()}: still not quiet at resume (background CPU ${JSON.stringify(q.samples)}); nothing measured`); process.exit(3); }
+    const q = await waitCpuQuiet(), f = q.quiet ? await waitForeignQuiet() : null;
+    if (!q.quiet || !f.quiet) { log(`PAUSED ${new Date().toISOString()}: still not quiet at resume (background CPU ${JSON.stringify(q.samples)}${f ? `, foreign browsers ${JSON.stringify(f.samples)}` : ''}); nothing measured`); process.exit(3); }
   }
   writeMeta();
   // stop state: per arm evaluate() on its complete pairs (medians over all the arm's runs, as the rule); pairs and runs
@@ -447,7 +522,7 @@ async function main() {
       for (const p of Object.values(ev.poses)) for (const row of p.pairs) if (row.excluded) exPairs.add(`${row.a}-${row.b}`);
       pairs.done += complete.length; pairs.excluded += exPairs.size;
     }
-    const runs = all.sort((x, y) => (x.t0 < y.t0 ? -1 : 1)).map((r) => ({ t: r.t0, excluded: status.has(`${r.arm}:${r.idx}`) ? status.get(`${r.arm}:${r.idx}`) : null, quietTimedOut: !!(r.cpuQuiet && r.cpuQuiet.quiet === false) }));
+    const runs = all.sort((x, y) => (x.t0 < y.t0 ? -1 : 1)).map((r) => ({ t: r.t0, excluded: status.has(`${r.arm}:${r.idx}`) ? status.get(`${r.arm}:${r.idx}`) : null, quietTimedOut: !!((r.cpuQuiet && r.cpuQuiet.quiet === false) || (r.foreignQuiet && r.foreignQuiet.quiet === false)) }));
     const tail = runs.slice(-6).map((r) => (r.excluded == null ? (r.quietTimedOut ? 'q' : '?') : r.excluded ? 'x' : 'o')).join('');
     return { pairs, tail, check: stopCheck(runs, pairs, STOP, { pairEnd }) };
   };
@@ -458,10 +533,17 @@ async function main() {
       log(`[${a.name} block ${b + 1} ${run.order} run ${run.pos + 1}/4] side ${run.side} ${side.commit || side.root} ${side.page || 'index.html'}${side.extra || ''}`);
       const rec = await runOne({ plan, arm: a, run, sideName: run.side, side, root: a.roots[run.side], log });
       fs.appendFileSync(out, JSON.stringify(rec) + '\n');
-      log(`  done: waited ${rec.quiet && (rec.quiet.waitedMs / 1000).toFixed(1)} s (GPU ${rec.gpuBusyBefore} %) + ${rec.cpuQuiet && (rec.cpuQuiet.waitedMs / 1000).toFixed(0)} s (background CPU ${rec.cpuQuiet && JSON.stringify(rec.cpuQuiet.samples)}), host loop ${rec.host.before && rec.host.before.nodeLoopMs} ms, cal ${rec.calBefore} -> ${rec.calAfter} ms, throttle ${JSON.stringify(rec.throttle)}, loop ${rec.loopMs} ms, load ${rec.host.before && rec.host.before.load1}, ${rec.info ? `${rec.info.backend.api} ${rec.info.quality} ${rec.info.sim}` : ''}${rec.error ? ` ERROR ${rec.error.split('\n')[0]}` : ''}`);
-      let st;
-      try { st = sessionState(run.pos % 2 === 1); } catch (e) { log(`  stop check failed (measurement continues): ${e.message}`); continue; }
-      log(`  session since ${since.slice(11, 19)}: ${st.pairs.excluded}/${st.pairs.done} complete pairs excluded, last runs ${st.tail}`);
+      foreignWaitedMs += Math.max(0, ((rec.foreignQuiet && rec.foreignQuiet.waitedMs) || 0) - 6000);   // (beyond the minimum 3 samples)
+      log(`  done: waited ${rec.quiet && (rec.quiet.waitedMs / 1000).toFixed(1)} s (GPU ${rec.gpuBusyBefore} %) + ${rec.cpuQuiet && (rec.cpuQuiet.waitedMs / 1000).toFixed(0)} s (background CPU ${rec.cpuQuiet && JSON.stringify(rec.cpuQuiet.samples)}) + ${rec.foreignQuiet && (rec.foreignQuiet.waitedMs / 1000).toFixed(0)} s (foreign browsers, ${(foreignWaitedMs / 60000).toFixed(1)} min in all${rec.foreignQuiet && !rec.foreignQuiet.quiet ? `, timed out: ${JSON.stringify(rec.foreignQuiet.samples[rec.foreignQuiet.samples.length - 1])}` : ''}), leftover ${JSON.stringify(rec.leftover || [])}, host loop ${rec.host.before && rec.host.before.nodeLoopMs} ms, cal ${rec.calBefore} -> ${rec.calAfter} ms, throttle ${JSON.stringify(rec.throttle)}, loop ${rec.loopMs} ms, load ${rec.host.before && rec.host.before.load1}, ${rec.info ? `${rec.info.backend.api} ${rec.info.quality} ${rec.info.sim}` : ''}${rec.error ? ` ERROR ${rec.error.split('\n')[0]}` : ''}`);
+      const pairEnd = run.pos % 2 === 1;
+      let st = { check: { stop: false } };
+      try {
+        st = sessionState(pairEnd);
+        log(`  session since ${since.slice(11, 19)}: ${st.pairs.excluded}/${st.pairs.done} complete pairs excluded, last runs ${st.tail}`);
+      } catch (e) { log(`  stop check failed (measurement continues): ${e.message}`); }
+      // the R10 wait budget: at a pair's end, or on a run excluded by its own timed-out wait (no pair straddles a pause)
+      const foreignOut = !!(rec.foreignQuiet && rec.foreignQuiet.quiet === false);
+      if (!st.check.stop && (pairEnd || foreignOut) && foreignWaitedMs > STOP.foreignWaitMin * 60000) st.check = { stop: true, rule: 'foreign', why: `${(foreignWaitedMs / 60000).toFixed(1)} min waited on foreign browsers beyond the minimum (R10)` };
       if (st.check.stop) {
         writeMeta();
         log(`PAUSED ${new Date().toISOString()}: ${st.check.why}; continue with --resume`);
