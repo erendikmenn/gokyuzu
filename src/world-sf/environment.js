@@ -1,6 +1,7 @@
 // W1: sky, sun + cascaded shadows, aerial perspective / marine haze, clouds, environment map, exposure.
 // Query params (for dev/tuning): sunEl, sunAz (deg), haze (marine haze multiplier), exposure, shadows=0, clouds=0, fogbank=0,
-// envI (environment intensity), envsun (sun disk in the environment map, see ENV_SUN_DISK_SCALE)
+// envI (environment intensity), envsun (sun disk in the environment map, see ENV_SUN_DISK_SCALE), night=1 (a moonless
+// night: sun 10° below the horizon; a mission's `night: true` reaches here as ctx.night)
 import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, patchAerialPerspective } from './environment-atmosphere.js';
@@ -9,6 +10,7 @@ import { createFogBank, loadBankHeight } from './environment-fogbank.js';
 import { createShadowEconomy } from './environment-shadows.js';
 
 const D2R = Math.PI / 180;
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const NO_BANK = { inside: 0, topAbove: 0 };
 /** Brightness of the sun disk in the environment map relative to the sun disk of the visible sky dome (see below). */
 const ENV_SUN_DISK_SCALE = 0.2;
@@ -17,7 +19,16 @@ export async function createEnvironment(ctx) {
   const { scene, renderer } = ctx;
   const q = new URLSearchParams(location.search);
   const num = (k, d) => (q.has(k) && q.get(k) !== '' && !Number.isNaN(+q.get(k)) ? +q.get(k) : d);
-  const sunEl = num('sunEl', 20) * D2R, sunAz = num('sunAz', 255) * D2R;
+  const night = !!ctx.night || q.get('night') === '1';
+  const sunElDeg = num('sunEl', night ? -10 : 20);
+  const sunEl = sunElDeg * D2R, sunAz = num('sunAz', 255) * D2R;
+  // night factor: 0 with the sun up, 1 from 8° below the horizon (nautical twilight on). The sky LUT and the sun light go
+  // dark by themselves (sunTransmittance is 0 below ≈ −3°); the ambient (multiple scattering) term does not, so it is
+  // scaled down to a floor of a few per cent (starlight + the city's sky glow) — clouds, haze, the hemisphere fill and
+  // the aerial perspective all read it. The airport lights, landmark floodlights / obstruction lights and the aircraft
+  // lights fade in from the sun's elevation already (airports.js, landmarks.js); the city's window lights are switched
+  // on through env.night (src/world-sf/index.js).
+  const nightK = clamp01(-sunElDeg / 8);
   const haze = num('haze', 0.85);
   const useBank = q.get('fogbank') !== '0';
   const useClouds = q.get('clouds') !== '0';
@@ -30,13 +41,14 @@ export async function createEnvironment(ctx) {
   const Tg = sunTransmittance(30, sunDirection.y);
   const sunRGB = Tg.map((t) => t * ATMO.sunE);
   const ms = ATMO.sunE * (ATMO.ms * 0.25 / Math.PI + 0.012 * Math.max(sunDirection.y + 0.2, 0));
-  const ambient = [ms * 0.92, ms * 0.98, ms * 1.08];
+  const amb = 1 - 0.95 * nightK;
+  const ambient = [ms * 0.92 * amb, ms * 0.98 * amb, ms * (1.08 - 0.1 * nightK) * amb];
 
   patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient });
   // THREE.Fog as a parameter block for the patched chunks: near = haze multiplier, far = time (s)
   scene.fog = new THREE.Fog(0x000000, haze, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = num('exposure', 1.05);
+  renderer.toneMappingExposure = num('exposure', 1.05 + 0.45 * nightK);   // (eyes adapted to the dark)
 
   // ---------------- sky ----------------
   const lut = createSkyLUT(renderer);
@@ -159,11 +171,12 @@ export async function createEnvironment(ctx) {
   // ---------------- lights ----------------
   const sunColor = new THREE.Color(sunRGB[0], sunRGB[1], sunRGB[2]);
   const sunIntensity = Math.max(sunColor.r, sunColor.g, sunColor.b);
-  sunColor.multiplyScalar(1 / sunIntensity);
+  // (below ≈ −3° the transmittance is 0: a white light of intensity 0, not 0 × 1/0 = NaN in the colour uniforms)
+  if (sunIntensity > 1e-6) sunColor.multiplyScalar(1 / sunIntensity); else sunColor.setRGB(1, 1, 1);
   const sun = new SunLight(sunColor, sunIntensity);
   sun.name = 'sf-sun';
   sun.position.copy(sunDirection);
-  const shadowsOn = q.get('shadows') !== '0';
+  const shadowsOn = q.get('shadows') !== '0' && sunIntensity > 1e-3;   // (no sun, no shadow pass: night costs less, not more)
   sun.castShadow = shadowsOn;
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.camera.near = 1;
@@ -173,10 +186,24 @@ export async function createEnvironment(ctx) {
   sun.shadow.normalBias = 0.35;
   sun.shadow.radius = 1.5;
   scene.add(sun);
+  // night: a dim bluish moon light, ≈ 3 % of the default sun, no shadows; only created at night (the day's light set
+  // and shader programs are unchanged). The layers get the night factor explicitly (index.js: setNight / setDaylight):
+  // their sun searches take the brightest directional light, which at night is this one. (The UH-60's cabin fill
+  // finds it too and reads ≈ 3 % day from its intensity: dark, as wanted.)
+  let moon = null;
+  if (nightK > 0) {
+    const day = sunTransmittance(30, Math.sin(20 * D2R)).map((t) => t * ATMO.sunE);
+    moon = new THREE.DirectionalLight(new THREE.Color(0.62, 0.72, 1.0), 0.03 * nightK * Math.max(...day));
+    moon.name = 'sf-moon';
+    const ma = 140 * D2R, me = 35 * D2R;
+    moon.position.set(Math.sin(ma) * Math.cos(me), Math.sin(me), -Math.cos(ma) * Math.cos(me));
+    moon.castShadow = false;
+    scene.add(moon);
+  }
   // depth-only atlas, a real single cascade on 1-cascade presets, the far cascade every second frame (environment-shadows.js)
   const shadowEco = createShadowEconomy(renderer, sun);
   // weak hemisphere fill for non-PBR (Lambert/Phong) materials, which ignore scene.environment
-  const hemi = new THREE.HemisphereLight(new THREE.Color(ambient[0] * 1.6, ambient[1] * 1.7, ambient[2] * 2.1), new THREE.Color(0.18, 0.17, 0.15), 0.15);
+  const hemi = new THREE.HemisphereLight(new THREE.Color(ambient[0] * 1.6, ambient[1] * 1.7, ambient[2] * 2.1), new THREE.Color(0.18 * amb, 0.17 * amb, 0.15 * amb), 0.15);
   hemi.name = 'sf-hemi';
   scene.add(hemi);
 
@@ -195,7 +222,9 @@ export async function createEnvironment(ctx) {
   let time = 0, lutTimer = 0, lastLutH = 300, quality = null;
   const env = {
     sunDirection,
-    sun, hemi, dome, bank, clouds,
+    /** 0 = day … 1 = night (sun ≥ 8° below the horizon): the city's window lights (index.js). */
+    night: nightK,
+    sun, moon, hemi, dome, bank, clouds,
     sunColor: sunColor.clone().multiplyScalar(sunIntensity),
     skyUniforms,
     lut,
