@@ -20,7 +20,7 @@ import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
 import { createInput } from '../src/flight/input.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
-import { assistWanted, pickRunway, landingEnds, BACKUP_RUNWAYS } from '../src/flight/assist.js';
+import { assistWanted, pickRunway, landingEnds, BACKUP_RUNWAYS, createAssist } from '../src/flight/assist.js';
 import { createAssistChipFlow } from '../src/ui/assist-hud.js';
 
 const KT = 0.514444, DEG = Math.PI / 180;
@@ -724,6 +724,58 @@ const summary = {};
   check('Chip on mid-flight, hands off (parked, climb, cruise, hand-flown final; all fixed-wing types and the UH-60): no crash, no jolt (≤ 0.35 g, ≤ 3°/s), same heading, no climb-out, no thrust jump but the approach\'s auto thrust',
     !badOn.length, badOn.length ? badOn.join('; ') : `final: auto thrust ${notes.join(', ')}`);
   check('Chip on mid-flight with a stick held through the switch (pull + roll, push): never rougher than the same flight without it (+0.25 g, +4°/s pitch, +5°/s roll)', !rough.length, rough.join('; '));
+}
+
+// 8c. power off, low: the relaxed limit is for the nose-up flare only; a nose-down attitude is still pulled back at the
+//     powered limit (a full forward stick at −12° / −16° below 15 m gives no nose-down command), the flare passes
+{
+  const stub = (agl, pitch, powered) => ({
+    spec: { category: 'helicopter' }, crashed: false, onGround: false, _wow: 0, afcs: { ap: { on: false }, hoverTrim: { collective: 0.5 } },
+    agl, verticalSpeed: -1, velocity: { x: 10, y: 0, z: 0 }, _pos: { x: 0, z: 0 }, fuel: 100, engines: [{ running: powered }, { running: powered }],
+    torque: 0.5, rotorRPM: 1, collective: 0.3, pitch, roll: 0, command() {}, _emit() {},
+  });
+  const out = []; let ok = true;
+  for (const agl of [3, 6, 10]) for (const th of [-12, -16]) for (const powered of [false, true]) {
+    const a = createAssist(stub(agl, th, powered)); a.setEnabled(true);
+    const o = a.input(1 / 60, { pitch: -1, roll: 0, yaw: 0, throttle: 0.3 }, null);
+    if (!(o.pitch >= 0)) ok = false;
+    out.push(`${agl} m ${th}° ${powered ? 'on' : 'off'} → ${o.pitch.toFixed(2)}`);
+  }
+  const flare = createAssist(stub(10, 12, false)); flare.setEnabled(true);
+  const of = flare.input(1 / 60, { pitch: 1, roll: 0, yaw: 0, throttle: 0.3 }, null).pitch;
+  check('8c. power off below 15 m: nose down still limited at 10° (full forward stick → no nose-down command), the nose-up flare to 20° passes',
+    ok && of > 0.9, `${out.join(' | ')} | flare +12° at 10 m → ${of.toFixed(2)}`);
+}
+
+// 8b. power off (both engines out): an autorotation flown the textbook way (lever down, 60 kt, flare at 25 m, cushion)
+//     ends the same with the layer on as without it — the sink floor never raises the lever power-off (it bled the rotor
+//     speed in the flare: every assisted autorotation crashed), the nose-up flare is not cut at 15 m
+{
+  const world = makeWorld('sf', 4);
+  const run = (assist) => {
+    const f = model('uh60');
+    f.reset({ x: 0, z: -3000, heading: 0, altitude: 4 + 450, speed: 80 * KT }, world);
+    if (assist) f.setAssist(true);
+    const inp = { pitch: 0, roll: 0, yaw: 0, throttle: f.pendingThrottle ?? f.collective, brake: 0 };
+    let t = 0, td = null, sink = 0, cush = 0.3;
+    f.on('touchdown', (i) => { if (!td) td = { vs: i.verticalSpeed ?? f.verticalSpeed }; });
+    const stick = (pT) => { inp.pitch = Math.max(-1, Math.min(1, (pT - f.pitch) * 0.12 - (f.angularVelocity ? f.angularVelocity.x * 0.8 : 0))); inp.roll = Math.max(-1, Math.min(1, -f.roll * 0.05)); };
+    for (; t < 120 && !td && !f.crashed; t += 1 / 60) {
+      if (t > 2 && !f.failures.has('engineAll')) f.failures.inject('engineAll', {});
+      const kt = f.ias / KT, agl = f.agl;
+      if (t <= 2) stick(2);
+      else if (agl > 25) { inp.throttle = 0.1; stick(Math.max(-6, Math.min(12, 2 + (kt - 60) * 0.4))); }
+      else if (agl > 8 && kt > 12) { inp.throttle = 0.1; stick(18); }
+      else { cush = Math.max(0.1, Math.min(1, cush + (-0.8 - f.verticalSpeed) * 0.02)); inp.throttle = cush; stick(5); }
+      f.step(1 / 60, inp, world);
+      if (f.assist && f.assist.prot === 'sink' && t > 2) sink++;
+    }
+    return { crashed: f.crashed, why: f.crashReason, fpm: td ? Math.round(-td.vs * 196.85) : null, sink };
+  };
+  const off = run(false), on = run(true);
+  check('UH-60 autorotation with the layer on: no sink protection power-off, a survivable touchdown like without the layer (±150 ft/min)',
+    !on.crashed && !off.crashed && on.sink === 0 && on.fpm != null && Math.abs(on.fpm - off.fpm) <= 150,
+    `on: ${on.crashed ? `crash ${on.why}` : `${on.fpm} ft/min`}, sink frames ${on.sink} | off: ${off.crashed ? `crash ${off.why}` : `${off.fpm} ft/min`}`);
 }
 
 // 9. cost per frame (phones): the layer's own work is a small fraction of the model step

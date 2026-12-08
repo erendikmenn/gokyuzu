@@ -618,7 +618,7 @@ export async function createLandmarks(ctx) {
   // day/night from the scene's sun (SunLight / directional light elevation)
   let sunLight = null;
   let sunCheck = 0;   // s until the next scene search for the sun (a full traverse: not every frame)
-  let night = 0;
+  let night = 0, nightOverride = null;   // (setNight: the environment's night factor wins over the light search)
   let t = 0;
   const camPos = new THREE.Vector3();
   function findSun() {
@@ -639,8 +639,9 @@ export async function createLandmarks(ctx) {
       refine(dt, camPos);
       if (traffic) traffic.update(dt, camPos);
       sunCheck -= dt;
-      if ((!sunLight || !sunLight.parent) && sunCheck <= 0) { sunLight = findSun(); sunCheck = sunLight ? 0 : 2; }
-      if (sunLight) {
+      if (nightOverride != null) night = nightOverride;
+      else if ((!sunLight || !sunLight.parent) && sunCheck <= 0) { sunLight = findSun(); sunCheck = sunLight ? 0 : 2; }
+      if (nightOverride == null && sunLight) {
         _v.copy(sunLight.position);
         if (sunLight.target) _v.sub(sunLight.target.position);
         const el = _v.normalize().y;
@@ -654,6 +655,8 @@ export async function createLandmarks(ctx) {
       const hpx = ctx.renderer ? ctx.renderer.domElement.height : 900;
       ROPE.uLmPixel.value = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / Math.max(1, hpx);
     },
+    /** Night factor 0..1 from the environment (src/world-sf/environment.js `night`); null: from the sun light again. */
+    setNight(v) { nightOverride = v; },
     heightAt: (x, z) => collision.heightAt(x, z),
     // { bottom, top } of the obstacles at (x, z); bottom is the deck/cable underside for bridges, -Infinity for grounded
     // obstacles (see createCollision). Pass `out` to avoid allocating.

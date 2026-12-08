@@ -6,6 +6,8 @@
 // objective's maximum, over the default and 120 daily variations, +10 % margin), the time limit (+60 s), the star
 // thresholds (a submission may not claim more stars than its score earns; landing/ditch missions rate the touchdown
 // instead) and at least one star (only completed runs are submitted). Unknown mission ids are refused (strict).
+// A retuned mission (def.v / challenge v) gets the board `<id>-v<n>`; its old board keeps an `archived` rule: readable,
+// no new entries.
 // Free-flight challenges (src/missions/challenges.js) get their own boards `ff-<id>` (not comparable to the missions:
 // any start, every fitting aircraft): the challenge's aircraft, its highest score (+10 %), its run limit (+60 s; no
 // limit: the default) and star thresholds; no daily boards.
@@ -40,7 +42,8 @@ async function addMap(name, mapId, catalogPath, challengesPath) {
   }
   const { MISSIONS, buildMission } = catalog;
   for (const def of MISSIONS) {
-    if (missions[def.id]) { warnings.add(`${def.id}: duplicate mission id (${name})`); continue; }
+    const board = def.v ? `${def.id}-v${def.v}` : def.id;   // (a retuned mission: its new board; the old one gets no rule → archive)
+    if (missions[board]) { warnings.add(`${board}: duplicate mission id (${name})`); continue; }
     let max = 0, limit = 0;
     const variants = [buildMission(def.id)];
     for (let i = 0; i < 120; i++) variants.push(buildMission(def.id, new Date(DAY0 + i * 86400e3).toISOString().slice(0, 10).replace(/-/g, '')));
@@ -52,12 +55,14 @@ async function addMap(name, mapId, catalogPath, challengesPath) {
     // [1000, 1750, 2350] against the plain mission's [1000, 2125, 2625]; the plain mission's alone refused their stars)
     const lists = variants.map((m) => m.stars).filter((x) => Array.isArray(x) && x.length === 3);
     const stars = lists.length === variants.length ? [0, 1, 2].map((i) => Math.min(...lists.map((x) => x[i]))) : variants[0].stars;
-    missions[def.id] = {
+    missions[board] = {
       aircraft: AIRCRAFT.includes(def.aircraft) ? [def.aircraft] : AIRCRAFT,
       scoreMin: 0, scoreMax: Math.ceil(max * 1.1), secMin: 3, secMax: limit ? limit + 60 : 7200, starsMin: 1,
       ...(Array.isArray(stars) && stars.length === 3 ? { stars } : {}),
       daily: typeof def.daily === 'function',
     };
+    // the old board of a retuned mission: still readable, no new entries (validate.mjs checkScore: 'archived')
+    if (def.v && !missions[def.id]) missions[def.id] = { ...missions[board], archived: true };
   }
   // free-flight challenges: boards ff-<id>
   let challenges = [];
@@ -69,9 +74,14 @@ async function addMap(name, mapId, catalogPath, challengesPath) {
       missions[c.board] = {
         aircraft: c.aircraft.filter((a) => AIRCRAFT.includes(a)),
         scoreMin: 0, scoreMax: Math.ceil(ch.maxChallengeScore(c) * 1.1), secMin: 1, secMax: c.limit ? c.limit + 60 : 7200, starsMin: 1,
-        ...(Array.isArray(c.stars) && c.stars.length === 3 ? { stars: c.stars } : {}),
+        // (the first star at 0: the tracker gives every completed run at least 1★, whatever its score; the 2★ / 3★
+        // thresholds still bound the claimed stars)
+        ...(Array.isArray(c.stars) && c.stars.length === 3 ? { stars: c.lower ? c.stars : [0, c.stars[1], c.stars[2]] } : {}),
         daily: false,
       };
+      // (a versioned board `ff-<id>-v<n>`: the old `ff-<id>` stays readable, archived)
+      const old = c.v ? c.board.replace(/-v\d+$/, '') : null;
+      if (old && !missions[old]) missions[old] = { ...missions[c.board], archived: true };
     }
   } catch (e) {
     console.error(`build_rules: ${challengesPath} not usable (${e.message}); no ${name} free-flight boards`);

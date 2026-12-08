@@ -57,9 +57,11 @@ export function createMissionRuntime(plan, ctx) {
   const ui = createMissionUI(ctx.hud, { touch: !!ctx.touch, input: ctx.input, category: cat, missions: MISSIONS, paused: () => !!state.paused });
   const ret = createMissionRetention({ mission, touch: !!ctx.touch, flight: () => state.view || state.flight });   // (sim split: the FlightView)
   const idx = MISSIONS.findIndex((m) => m.id === mission.id);
-  /** The next mission in the list that is unlocked (progress after this run), wrapping around. */
+  /** The next mission: the definition's `next` (a training chain) when unlocked, else the next unlocked one in the list. */
   function nextMission() {
     const prog = loadProgress();
+    const chained = mission.def && mission.def.next ? MISSIONS.find((m) => m.id === mission.def.next) : null;
+    if (chained && isUnlocked(chained, prog)) return chained;
     for (let k = 1; k < MISSIONS.length; k++) { const m = MISSIONS[(idx + k) % MISSIONS.length]; if (isUnlocked(m, prog)) return m; }
     return null;
   }
@@ -79,12 +81,19 @@ export function createMissionRuntime(plan, ctx) {
     const nr = ctx.navRoute;
     if (nr) {
       nr.clear();
+      // the route's speed: the mission's routeKt (a helicopter's NAV would pick its cruise, too fast for the rings), else
+      // automatic (also clears a previous mission's)
+      if (nr.setDefaultSpeed) nr.setDefaultSpeed(mission.route && mission.routeKt ? { ias: mission.routeKt * 0.514444 } : {});
       if (mission.route) {
         if (nr.setPosition) nr.setPosition(st.x, st.z, st.heading);
         for (const p of mission.route) nr.add(p.x, p.z, { alt: p.alt });
       }
     }
     f.reset({ x: st.x, z: st.z, heading: st.heading, altitude: st.altitude, speed: st.speed }, world, st.opts);
+    // the mission's weather (src/flight/weather.js settings; none = calm air: a mission's score never depends on the
+    // weather the player had set in free flight). Models without weather ignore it.
+    if (f.setWeather) { try { f.setWeather(mission.weather || null); } catch (e) { console.warn('[missions] weather', e); } }
+    else if (mission.weather) console.error('[missions] this flight model has no setWeather: the mission flies in calm air', mission.id);
     if (f.failures) { try { f.failures.clear(); if (f.failures.random) f.failures.random.suspended = true; } catch (e) { console.warn('[missions] failures', e); } }
     stub.clear();
   }

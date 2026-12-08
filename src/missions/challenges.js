@@ -153,7 +153,7 @@ export function loadChallengeProgress(map) { return readStore(map).e; }
  * Record a finished run → { newBest, prevBest, prevStars }. A daily challenge's id is `<id>@YYYYMMDD` (the last 14 days
  * kept). `assisted`: the best came from an assisted landing (as: 1; the panel's "Sıralama" submits it to the "Destekli" list).
  */
-export function recordChallenge(id, { ok, score, stars, ac, assisted = false }, map) {
+export function recordChallenge(id, { ok, score, stars, ac, assisted = false, board = null }, map) {
   const s = readStore(map);
   if (id.includes('@') && !s.e[id]) {
     const pre = id.slice(0, id.indexOf('@') + 1);
@@ -168,9 +168,25 @@ export function recordChallenge(id, { ok, score, stars, ac, assisted = false }, 
     p.done = true;
     if (score > (p.best || 0)) { p.best = score; p.ac = ac; newBest = true; if (assisted) p.as = 1; else delete p.as; }
     p.stars = Math.max(p.stars || 0, stars || 0);
+    // the best that may go to `board` (a retuned challenge's board `-v<n>` must not get a record flown before it)
+    // (an unversioned board's first noted run starts from the legacy record, so an older, higher best stays offered)
+    if (board && !p.sb && !/-v\d+$/.test(board) && prev.prevBest > score) p.sb = { b: board, best: prev.prevBest, stars: prev.prevStars, ac: p.ac, ...(p.as ? { as: 1 } : {}) };
+    if (board && (!p.sb || p.sb.b !== board || score > p.sb.best)) p.sb = { b: board, best: score, stars: stars || 0, ac, ...(assisted ? { as: 1 } : {}) };
   }
   writeStore(s, map);
   return { newBest, ...prev };
+}
+
+/**
+ * The stored best a board may still receive ("Sıralama" opened later): the best flown for that board (p.sb), or for an
+ * unversioned board a record from before boards were noted (p.best). A versioned board `…-v<n>` never gets an older
+ * record. → { score, stars, ac, assisted } | null
+ */
+export function submittableBest(p, board) {
+  if (!p || !p.done) return null;
+  if (p.sb && p.sb.b === board) return { score: p.sb.best, stars: p.sb.stars, ac: p.sb.ac, assisted: !!p.sb.as };
+  if (p.sb || /-v\d+$/.test(String(board || '')) || !(p.best > 0)) return null;
+  return { score: p.best, stars: p.stars, ac: p.ac, assisted: !!p.as };
 }
 
 /**

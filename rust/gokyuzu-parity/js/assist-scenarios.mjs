@@ -294,5 +294,50 @@ export const HELI_ASSIST = {
     r.fly(80, inp);
     r.requestApproach();
   },
+  // power off with the layer on: the collective dumped low and fast (the sink floor raises it: colRaised), both engines
+  // fail (the raised lever is the player's again, no sink protection power-off), lever down, glide, a flare kept
+  // nose-up below 15 m (power-off pitch limit 20° to 6 m), cushion with the lever (a rough controller: the recording
+  // compares the run, it does not judge the touchdown)
+  'assist-autorotation'(r) {
+    r.reset({ x: 0, z: -1500, heading: 0, altitude: ELEV + 60, speed: 35 });
+    r.setAssist(true);
+    const inp = input({ throttle: r.f.pendingThrottle });
+    r.fly(1, inp);
+    r.fly(4, inp, (t, f, inp) => { inp.throttle = 0.05; inp.pitch = -0.2; });
+    r.reset({ x: 0, z: -1500, heading: 0, altitude: ELEV + 400, speed: 40 });
+    inp.throttle = r.f.pendingThrottle; inp.pitch = 0;
+    r.setAssist(true);
+    r.fly(2, inp);
+    r.inject('engineAll', {});
+    r.fly(120, inp, (t, f, inp) => {
+      const kt = f.ias / KT, agl = f.agl;
+      inp.roll = clamp(-f.roll * 0.05, -1, 1);
+      if (agl > 25) { inp.throttle = 0.1; inp.pitch = clamp((2 + (kt - 60) * 0.4 - f.pitch) * 0.12, -1, 1); }
+      else if (agl > 8 && kt > 12) { inp.throttle = 0.1; inp.pitch = clamp((18 - f.pitch) * 0.12, -1, 1); }
+      else { inp.throttle = clamp(inp.throttle + (-0.8 - f.verticalSpeed) * 0.02, 0.1, 1); inp.pitch = clamp((5 - f.pitch) * 0.12, -1, 1); }
+      if (f.onGround || f.crashed) return false;
+    });
+    r.fly(3, inp);
+  },
+  // both engines fail while the sink protection holds the lever up (colRaised): the lever goes back to the player
+  // (the `colRaised && !powered` branch), then a rough flare and cushion. Fast and low (≤ 40 m, > 12 m/s): the sink
+  // floor is ≈ 2 m/s there, so lever 0.05 trips it within a second or two
+  'assist-sink-poweroff'(r) {
+    r.reset({ x: 0, z: -1500, heading: 0, altitude: ELEV + 35, speed: 30 });
+    r.setAssist(true);
+    const inp = input({ throttle: r.f.pendingThrottle });
+    r.fly(1, inp);
+    inp.throttle = 0.05;
+    for (let i = 0; i < 100 && !(r.f.assist && r.f.assist.colRaised); i++) r.fly(0.1, inp);
+    r.inject('engineAll', {});
+    r.fly(40, inp, (t, f, inp) => {
+      const kt = f.ias / KT;
+      inp.roll = clamp(-f.roll * 0.05, -1, 1);
+      if (f.agl > 8 && kt > 12) { inp.throttle = 0.1; inp.pitch = clamp((15 - f.pitch) * 0.12, -1, 1); }
+      else { inp.throttle = clamp(inp.throttle + (-0.8 - f.verticalSpeed) * 0.02, 0.1, 1); inp.pitch = clamp((5 - f.pitch) * 0.12, -1, 1); }
+      if (f.onGround || f.crashed) return false;
+    });
+    r.fly(3, inp);
+  },
 };
 export const HELI_WORLD = { 'assist-city': 'city', 'assist-water': 'water' };
