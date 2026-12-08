@@ -1,7 +1,7 @@
 // The WASM flight-model factories for a host that loads the core itself (the worker SimHost's entries: src/sim/worker.js,
 // tests/sim-worker-node.mjs): src is a compiled WebAssembly.Module, the bytes (ArrayBuffer / view), or a string the
-// entry's `read` turns into bytes (a URL: fetch; a path: the file). Imported by the entries only, so the page's graph
-// (worker-host.js → worker-core.js) does not carry the adapter.
+// entry's `read` turns into bytes (a URL: fetch; a path: the file). Imported on demand only (the worker entries, and
+// main.js with ?fdm=wasm), so the page's static graph (main.js, worker-host.js → worker-core.js) does not carry the adapter.
 import { loadFdmWasm } from '../../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
 import { createWasmFixedWing, createWasmHelicopter } from './wasm-model.js';
 

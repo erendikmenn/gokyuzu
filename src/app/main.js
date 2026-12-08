@@ -135,6 +135,44 @@ let simHost = threadHost;   // sim split: in-thread host (the model is still ste
 // host stays the fallback (a world the feed cannot mirror, no Worker, a worker that fails to start)
 const SIM_WORKER = new URLSearchParams(location.search).get('sim') === 'worker' && typeof Worker === 'function';
 let workerHost = null, workerWorld = null;
+// ?fdm=wasm (docs/arch/rust-core.md "Game-side adapter"): the flight models on the Rust core (src/flight/wasm-model.js),
+// in either host. The module is compiled once at startup (the worker gets the same Module); the in-thread core is
+// instantiated only when a model is built here. A core that does not load leaves the JS models (__game.fdm says which).
+const FDM_WASM = params.get('fdm') === 'wasm';
+const fdmCore = FDM_WASM ? compileFdm() : null;   // Promise<{ module } | { error }>: never rejects
+let fdmThread = null;                               // Promise<{ fixedWing, helicopter } | { error }>, once
+async function compileFdm() {
+  const url = new URL('../../rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm', import.meta.url);
+  try {
+    const res = await fetch(url, AbortSignal.timeout ? { signal: AbortSignal.timeout(10000) } : undefined);
+    if (!res.ok) throw new Error(`${url.pathname}: HTTP ${res.status} (build it: cd rust && cargo build --profile wasm --target wasm32-unknown-unknown -p gokyuzu-wasm --features host-math)`);
+    return { module: await WebAssembly.compile(await res.arrayBuffer()) };
+  } catch (e) { return { error: e && e.name === 'TimeoutError' ? new Error(`${url.pathname}: no answer in 10 s`) : e }; }
+}
+function threadFactories(module) {
+  return fdmThread || (fdmThread = import('../flight/wasm-load.js').then((m) => m.loadWasmFactories(module)).catch((e) => ({ error: e })));
+}
+/** The flight model in use and why it is not the one asked for (console, HUD once the flight shows). */
+function noteFdm(kind, reason) {
+  state.fdm = kind; state.fdmReason = reason ? String(reason.message || reason) : undefined;
+  if (!FDM_WASM) return;
+  if (kind === 'wasm') console.info('[fdm] WASM core');
+  else console.warn('[fdm] ?fdm=wasm: the JS flight model is used', reason);   // (the HUD line: after loading.hide())
+}
+/** In-thread WASM model whose core failed (a trap, a world callback thrown through it): reload on the JS model. */
+function fdmFailed(e) {
+  if (state.fdm !== 'wasm' || simHost.kind === 'worker' || state.leaving) return false;
+  const f = state.flight;
+  if (!((f && f.poisoned) || e instanceof WebAssembly.RuntimeError || (e && (e.name === 'RangeError' || e.name === 'InternalError')))) return false;
+  console.error('[fdm] the WASM core failed: reloading on the JS model', e);
+  state.halted = true; audio.setPaused(true);
+  hud.showMessage('WASM uçuş modeli durdu: JS modeliyle yeniden yükleniyor', 3000);
+  const u = new URL(location.href); u.searchParams.delete('fdm');
+  setTimeout(() => { state.leaving = true; location.replace(u.href); }, 1500);
+  return true;
+}
+// (a core call outside simulate's step — frame(), a command, a reset — that failed: the same reload; fdmFailed filters)
+if (FDM_WASM) window.addEventListener('error', (ev) => { if (!state.halted) fdmFailed(ev.error); });
 const failHostSent = { mode: undefined, hold: undefined };
 const state = { world: null, def: null, rig: null, flight: null, displays: [], paused: false, hudVisible: true, helpVisible: false, crashTimer: 0, spawn: null, userMuted: false,
   standIn: null, upgrade: null, warming: false, texQueue: [] };
@@ -253,6 +291,7 @@ async function start() {
   await prewarm();
   loading.setProgress(1, 'Hazır');
   loading.hide();
+  if (FDM_WASM && state.fdm !== 'wasm') hud.showMessage('WASM uçuş modeli yüklenemedi: JS modeli kullanılıyor', 4000);
   // deferred world loading (streaming) starts now; on WebKit phones / tablets a moment later (?playdelay=<s> for A/B)
   if (state.world && state.world.setPlayable) state.world.setPlayable(playDelay());
   state.readyAt = performance.now();   // dynamic resolution ignores the first seconds (shader compiles, tile bursts)
@@ -352,11 +391,12 @@ async function buildStandIn(def) {
 }
 
 /** ?sim=worker: the worker host for this world (started once; null → the in-thread host). */
-async function workerHostFor(world) {
+async function workerHostFor(world, fdmModule = null) {
   if (workerHost && workerWorld === world) return workerHost;
   if (workerHost) { workerHost.stop(); workerHost = null; }
   try {
-    workerHost = await startWorkerHost({ worker: new Worker(new URL('../sim/worker.bundle.js', import.meta.url), { type: 'module' }), world });
+    // (init is sent once per world: the compiled core goes with it, a structured-cloned Module, no second fetch)
+    workerHost = await startWorkerHost({ worker: new Worker(new URL('../sim/worker.bundle.js', import.meta.url), { type: 'module' }), world, fdm: fdmModule });
   } catch (e) { console.warn('[sim] worker host failed to start: in-thread', e); workerHost = null; }
   if (!workerHost) { console.warn('[sim] ?sim=worker: this world cannot be mirrored, the simulation stays in-thread'); return null; }
   workerWorld = world;
@@ -365,6 +405,7 @@ async function workerHostFor(world) {
     if (simHost.kind !== 'worker') return;   // (before / instead of create: loadAircraft falls back in-thread)
     hud.showMessage('Simülasyon iş parçacığı durdu: yeniden yükleniyor', 3000);
     const u = new URL(location.href); u.searchParams.delete('sim');
+    if (state.fdm === 'wasm') u.searchParams.delete('fdm');   // (a failed core would fail again in-thread)
     setTimeout(() => { state.leaving = true; location.replace(u.href); }, 1500);
   };
   failHostSent.mode = failHostSent.hold = undefined;
@@ -376,18 +417,35 @@ async function loadAircraft({ def, rig, standIn }) {
   const factory = def.spec.category === 'helicopter' ? createHelicopterModel : createFixedWingModel;
   state.failureSeed = simHost.newSeed();   // random failures: the host's seed (kept: a worker / replay is handed the same)
   let flight, view;
-  const wh = SIM_WORKER && state.world ? await workerHostFor(state.world) : null;
+  let core = fdmCore ? await fdmCore : null;   // ?fdm=wasm: the compiled core (or why not)
+  const wh = SIM_WORKER && state.world ? await workerHostFor(state.world, core && core.module) : null;
   if (wh) {
     try {
       view = flight = await wh.create(def, { contacts: rig.contacts, failureSeed: state.failureSeed });   // (no model on this thread: __game.flight is the view)
       simHost = state.simHost = wh;
-    } catch (e) { console.warn('[sim] worker create failed: in-thread', e); wh.stop(); workerHost = null; }
+      // (a worker that could not use the page's Module stays on JS: a stale bundle or an import error there, not the binary)
+      noteFdm(wh.fdm, core && core.error ? core.error : wh.fdmError);
+    } catch (e) {
+      console.warn('[sim] worker create failed: in-thread', e);
+      if (wh.fdm === 'wasm') core = { error: e };   // (the core may be why: not the same Module in-thread)
+      wh.stop(); workerHost = null;
+    }
   }
   if (!view) {
     simHost = state.simHost = threadHost;
-    flight = factory(def.spec, { contacts: rig.contacts, failureSeed: state.failureSeed });   // (a stand-in's contacts are the full model's)
+    let make = factory, reason = core && core.error;
+    if (core && core.module) {
+      const f = await threadFactories(core.module);
+      if (f.error) reason = f.error;
+      else make = def.spec.category === 'helicopter' ? f.helicopter : f.fixedWing;
+    }
+    const prev = simHost.model, opts = { contacts: rig.contacts, failureSeed: state.failureSeed };   // (a stand-in's contacts are the full model's)
+    try { flight = make(def.spec, opts); }
+    catch (e) { if (make === factory) throw e; reason = e; make = factory; flight = factory(def.spec, opts); }   // (a spec the core refuses: JS)
     simHost.setWorld(state.world);
     view = simHost.attach(flight);   // sim split: the render side's flight (window.__game.view; __game.flight stays the model)
+    if (prev && prev !== flight && prev.dispose) prev.dispose();   // (a WASM model: its core handle; after the attach drops it)
+    noteFdm(make === factory ? 'js' : 'wasm', reason);
   }
   bindFlightEvents(view);            // sim split: the game's handlers on the view (same place in the model's listener lists)
   view.setRoute(navRoute);           // navigation hook: LNAV guidance (flight.nav) + autopilot NAV mode (the route: a reference)
@@ -948,7 +1006,8 @@ function simulate(dt, t0) {
         let inp = input.state;
         if (settings.invertPitch) { inp = Object.assign(invertedInput, input.state); inp.pitch = -inp.pitch; }
         if (simHost.kind === 'worker') sendFailureHost();
-        simHost.step(dt, inp, world);   // sim split: the in-thread host = flight.step(dt, inp, world) with the frame dt, as before
+        try { simHost.step(dt, inp, world); }   // sim split: the in-thread host = flight.step(dt, inp, world) with the frame dt, as before
+        catch (e) { if (!fdmFailed(e)) throw e; return; }   // (?fdm=wasm: a failed core reloads on the JS model; no frame() on it)
         if (inp !== input.state) input.state.throttle = inp.throttle;   // models may back-drive the lever (helicopter hold)
       }
       if (state.crashTimer > 0 && (state.crashTimer -= dt) <= 0) resetFlight();
