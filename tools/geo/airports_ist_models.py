@@ -427,6 +427,7 @@ def tulip_tower(name, center_local, top=90.0, plan=(11.35, 6.0), rot=0.0, podium
                 fm.face(q, [(u0, v0), (u1, v0), (u1, vt), (u0, vt)], 'ist_atlas')
             else:
                 fm.sw(q, 'ist_white')
+    n_shaft = len(fm.faces)                               # the shaft's faces (collision fit below)
     # the tray (cantilevered lip, the shaft's top turned 85°) and the two cabs: dark glazing with white mullions under
     # overhanging white roof discs
     T = dict(phi=twist(74.0), ox=lean(74.0))
@@ -468,14 +469,45 @@ def tulip_tower(name, center_local, top=90.0, plan=(11.35, 6.0), rot=0.0, podium
             fm.loft([pr(z0, f0), pr(z1, f1)], mat)
         fm.cap(Polygon([(p[0], p[1]) for p in pr(12.0, 0.93)]).difference(Polygon([(p[0], p[1]) for p in ell(12.0, 6.4, 4.6)])),
                12.0, 'ist_roof')
-    # off-axis collision rings ([dx, dz] local = Blender (x, -y), r, base, top): the flared, leaning upper shaft and
-    # the tray with the cabs (the main cylinder `r` covers the slim column on the axis)
-    def ring_at(r, b0, b1, ox_):
-        q = W(ox_, 0.0, 0.0)
-        return [round(q[0], 2), round(-q[1], 2), round(r, 2), round(b0 * k, 1), round(b1 * k, 1)]
-    # radii = the long half axis at the band's top x 1.12 (main petal ridge), centred on the lean there
-    extra = [ring_at(8.0 * 1.12, 44.0, 52.0, lean(52.0)), ring_at(10.6 * 1.12, 52.0, 62.0, lean(62.0)),
-             ring_at(14.6 * 1.12, 62.0, 73.6, lean(74.0)), ring_at(15.9, 73.6, 89.4, lean(74.0))]
+    # off-axis collision rings ([dx, dz] local = Blender (x, -y), r, base, top), fitted to this mesh: each band's
+    # vertices lie in a ring of that band (r = the farthest vertex from its centre + 2 cm), so no ring reaches past the
+    # shell it covers (tools/geo/test_tulip_collision.py). The axis cylinder `r` covers the slim column below 44 m.
+    def band_pts(faces, z0, z1, lo_open):
+        """Every edge clipped to [z0, z1] (z0 open: (z0, z1]) and sampled every <= 5 cm: the distance to the nearest
+        of several centres is not convex along an edge, so the ends alone do not bound the shell between them."""
+        lo, hi = z0 * k, z1 * k
+        out = []
+        for _, P, _ in faces:
+            for a_, b_ in zip(P, P[1:] + P[:1]):
+                dz = b_[2] - a_[2]
+                if abs(dz) < 1e-9:
+                    t0, t1 = (0.0, 1.0) if lo - 1e-6 <= a_[2] <= hi + 1e-6 else (1.0, 0.0)
+                else:
+                    t0, t1 = sorted(((lo - a_[2]) / dz, (hi - a_[2]) / dz))
+                    t0, t1 = max(t0, 0.0), min(t1, 1.0)
+                if t0 > t1:
+                    continue
+                n = max(1, math.ceil(math.dist(a_, b_) * (t1 - t0) / 0.05))
+                for q in range(n + 1):
+                    t = t0 + (t1 - t0) * q / n
+                    p_ = tuple(a_[m] + (b_[m] - a_[m]) * t for m in range(3))
+                    if not lo_open or p_[2] > lo + 1e-3:
+                        out.append(p_)
+        return out
+
+    def fit(centres, z0, z1, faces=None, lo_open=False):
+        pts = band_pts(faces if faces is not None else fm.faces, z0, z1, lo_open)
+        if not centres:                                   # the band's own centre (mean of its points)
+            centres = [(sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))]
+        r = max(min(math.hypot(p[0] - cx, p[1] - cy) for cx, cy in centres) for p in pts) + 0.03
+        return [[round(cx, 2), round(-cy, 2), round(r, 2), round(z0 * k, 1), round(z1 * k, 1)] for cx, cy in centres]
+    pc, ps = math.cos(T['phi']), math.sin(T['phi'])
+    extra = []
+    for z0, z1 in ((44.0, 52.0), (52.0, 57.0), (57.0, 62.0), (62.0, 66.0), (66.0, 69.0), (69.0, 72.0), (72.0, 73.6)):
+        extra += fit(None, z0, z1, faces=fm.faces[:n_shaft])                                # the leaning flare
+    extra += fit([W(lean(74.0), 0.0, 0.0)[:2]], 73.6, 75.6)                                  # the tray (+ shaft top)
+    extra += fit([W(CX + u * pc, u * ps, 0.0)[:2] for u in (-5.5, 0.0, 5.5)], 75.6, 88.0, lo_open=True)   # cabs
+    extra += fit([cc], 88.0, 89.4, lo_open=True)                                             # roof box
     return fm, {'cab0': round(75.6 * k, 1), 'top': round(88.0 * k, 1), 'r': round(ax * 0.75, 1), 'collide_extra': extra}
 
 
