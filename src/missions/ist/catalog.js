@@ -107,10 +107,10 @@ export function departureOnlyEnds(runways) {
  * values (DHMİ AIP; tests/missions-ist.test.mjs keeps this table equal to it).
  */
 export const RW_FALLBACK = {
-  'LTFJ 06L': { x: 27211.9, z: 14099.1, hdg: 62.6, elev: 89.0, px: 27211.9, pz: 14099.1 },
+  'LTFJ 06L': { x: 27211.9, z: 14099.1, hdg: 62.6, elev: 89.0, px: 27211.9, pz: 14099.1, gs: 3.5 },   // ILS / PAPI 3.5°
   'LTFJ 06R': { x: 28024.8, z: 14944.9, hdg: 62.6, elev: 82.3, px: 28024.8, pz: 14944.9 },
   'LTBA 05': { x: -13555.0, z: 6879.4, hdg: 57.38, elev: 28.3, px: -13664.5, pz: 6949.5 },   // 130 m displaced threshold
-  'LTBA 23': { x: -11491.8, z: 5559.1, hdg: 237.38, elev: 27.4, px: -11491.8, pz: 5559.1 },
+  'LTBA 23': { x: -11491.8, z: 5559.1, hdg: 237.38, elev: 27.4, px: -11491.8, pz: 5559.1, gs: 3.2 },   // ILS / PAPI 3.2°
   'LTFM 35R': { x: -21237.4, z: -25801.7, hdg: 358.02, elev: 94.5, px: -21237.4, pz: -25801.7 },
   'LTFM 34L': { x: -22947.9, z: -26092.7, hdg: 358.02, elev: 99.1, px: -22947.9, pz: -26092.7 },
   'LTFM 09': { x: -17992.7, z: -24953.1, hdg: 87.98, elev: 83.5, px: -17992.7, pz: -24953.1 },

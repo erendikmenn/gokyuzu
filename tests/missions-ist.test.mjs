@@ -122,7 +122,7 @@ function start(m, f) {
   if (st.runway || st.final) {
     const e = ENDS.find((r) => r.name === (st.runway || st.final));
     if (st.runway) f.reset({ x: e.x + e.dx * 45, z: e.z + e.dz * 45, heading: e.course }, world);
-    else f.reset({ x: e.x - e.dx * st.dist, z: e.z - e.dz * st.dist, heading: e.course, altitude: e.elevation + (st.dist + 300) * Math.tan(3 * DEG) }, world);
+    else f.reset({ x: e.x - e.dx * st.dist, z: e.z - e.dz * st.dist, heading: e.course, altitude: e.elevation + (st.dist + 300) * e.gsTan }, world);
   } else {
     const opts = {};
     if (st.gear != null) opts.gearDown = !!st.gear;
@@ -251,7 +251,7 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
   const file = runwayThresholds(RUNWAYS);
   for (const [name, e] of Object.entries(RW_FALLBACK)) {
     const r = file[name];
-    if (!r || Math.hypot(r.x - e.x, r.z - e.z) > 1 || Math.abs(wrap180(r.hdg - e.hdg)) > 0.05 || Math.abs(r.elev - e.elev) > 0.2) bad.push(`${name} ${r ? `${r.x.toFixed(1)},${r.z.toFixed(1)} ${r.hdg} ${r.elev}` : 'missing'}`);
+    if (!r || Math.hypot(r.x - e.x, r.z - e.z) > 1 || Math.abs(wrap180(r.hdg - e.hdg)) > 0.05 || Math.abs(r.elev - e.elev) > 0.2 || (r.gs ?? 3) !== (e.gs ?? 3)) bad.push(`${name} ${r ? `${r.x.toFixed(1)},${r.z.toFixed(1)} ${r.hdg} ${r.elev} gs ${r.gs ?? 3}` : 'missing'}`);
   }
   for (const [name, e] of Object.entries(RW_FALLBACK)) {
     const r = file[name];
@@ -261,7 +261,7 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
   const eng = ENDS.filter((x) => { const t = file[x.name]; return !t || Math.hypot(t.x - x.x, t.z - x.z) > 0.05 || Math.abs(t.elev - x.elevation) > 0.01; }).map((x) => x.name);
   const perEnd = file['LTFM 17L'] && file['LTFM 35R'] && file['LTFM 17L'].elev < file['LTFM 35R'].elev - 20;
   const b05 = file['LTBA 05'], disp = Math.hypot(b05.x - b05.px, b05.z - b05.pz);
-  check('Geometry: runway thresholds read from data/ist/runways.json = the engine\'s runwayEnds() (per-end elevations, LTBA 05 displaced 130 m), the built-in fallback table = the file (±1 m, ±0.05°, ±0.2 m)',
+  check('Geometry: runway thresholds read from data/ist/runways.json = the engine\'s runwayEnds() (per-end elevations, LTBA 05 displaced 130 m), the built-in fallback table = the file (±1 m, ±0.05°, ±0.2 m, glide slope)',
     bad.length === 0 && eng.length === 0 && perEnd && Math.abs(disp - 130) < 0.5 && JSON.parse(FALLBACK_BEFORE)['LTFM 35R'].elev === RW_FALLBACK['LTFM 35R'].elev && RW_ENDS['LTFM 17L'] && RW_ENDS['LTFM 17L'].elev === file['LTFM 17L'].elev,
     [...bad, ...eng].join('; ') || `LTFM 35R ${file['LTFM 35R'].elev} m, 17L ${file['LTFM 17L'].elev} m; LTBA 05 threshold ${disp.toFixed(1)} m past the pavement end`);
   const bb = [];
@@ -938,7 +938,7 @@ check('Mission ist-aktarma (A320): take-off from LTFM 35R / 34L / 09 (departures
         if (f.verticalSpeed > 2 && f.gearHandleDown) f.command('gear');
         if (r.cur === 2) {   // the circuit, abbreviated: 8 km final, gear down, autopilot ILS
           phase = 2;
-          f.reset({ x: e.x - e.dx * 8000, z: e.z - e.dz * 8000, heading: e.course, altitude: e.elevation + 8300 * Math.tan(3 * DEG) }, world);
+          f.reset({ x: e.x - e.dx * 8000, z: e.z - e.dz * 8000, heading: e.course, altitude: e.elevation + 8300 * e.gsTan }, world);
           inp.pitch = 0; inp.roll = 0; inp.throttle = f.throttle; f.step(0, inp, world); f.command('autopilot');
           smp.s.first = true;
         }
@@ -982,7 +982,7 @@ check('Mission ist-aktarma (A320): take-off from LTFM 35R / 34L / 09 (departures
     r.update(smp.s); smp.s.first = false;
     if (r.cur === 1 && !relanded) {
       relanded = true;
-      f.reset({ x: e.x - e.dx * 8000, z: e.z - e.dz * 8000, heading: e.course, altitude: e.elevation + 8300 * Math.tan(3 * DEG) }, world);
+      f.reset({ x: e.x - e.dx * 8000, z: e.z - e.dz * 8000, heading: e.course, altitude: e.elevation + 8300 * e.gsTan }, world);
       f.failures.inject('engine', { index: 0 });
       inp.pitch = 0; inp.roll = 0; inp.throttle = f.throttle; f.step(0, inp, world); f.command('autopilot');
       smp.s.first = true;

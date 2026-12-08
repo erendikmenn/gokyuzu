@@ -218,7 +218,8 @@
        "z": 14099.06,
        "headingTrue": 62.6,
        "headingGeo": 64.1,
-       "elevation": 89.0
+       "elevation": 89.0,
+       "glideslope": 3.5
       },
       {
        "ident": "24R",
@@ -226,7 +227,8 @@
        "z": 12718.45,
        "headingTrue": 242.6,
        "headingGeo": 244.1,
-       "elevation": 92.7
+       "elevation": 92.7,
+       "glideslope": 3.5
       }
      ]
     },
@@ -255,7 +257,8 @@
        "z": 13315.7,
        "headingTrue": 242.6,
        "headingGeo": 244.11,
-       "elevation": 93.9
+       "elevation": 93.9,
+       "glideslope": 3.5
       }
      ]
     }
@@ -297,7 +300,8 @@
        "z": 5559.1,
        "headingTrue": 237.38,
        "headingGeo": 238.57,
-       "elevation": 27.4
+       "elevation": 27.4,
+       "glideslope": 3.2
       }
      ]
     }
