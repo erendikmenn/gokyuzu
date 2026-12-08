@@ -1156,7 +1156,9 @@ impl HelicopterModel {
         self.nav_to_afcs();
         // guided hover reached the route's last point: the route is complete, the hover hold stays
         let o = self.lnav.out;
-        if self.afcs.nav_hover && o.valid && o.hover && o.dist < 3.0 && m::hypot2(self.nav_in.vx, self.nav_in.vz) < 1.0 {
+        // (on the point the AFCS flies to: an edit that moved it next to the aircraft is taken up by the AFCS first)
+        if self.afcs.nav_hover && o.valid && o.hover && o.dist < 3.0 && m::hypot2(self.nav_in.vx, self.nav_in.vz) < 1.0
+            && self.afcs.x_ref == o.hx && self.afcs.z_ref == o.hz {
             self.afcs.nav_hover = false;   // plain hover hold on the point from here (xRef / zRef stay on it)
             let route = self.route.as_deref_mut().unwrap();
             route.sequence();

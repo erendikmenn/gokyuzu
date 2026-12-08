@@ -107,6 +107,8 @@ pub struct Afcs {
     pub trim_pitch: Vec<f64>,
     pub nav: Option<HNav>,
     pub nav_hover: bool,
+    /// the route's hover altitude (nav.hAlt) the guided hover took its height reference from (helicopter-afcs.js navAlt)
+    pub nav_alt: f64,
     pub trim_lon: f64, pub trim_lat: f64, pub trim_ped: f64,
     pub th_ref: f64, pub ph_ref: f64, pub psi_ref: f64,
     pub yaw_captured: bool, pub hdg_captured: bool, pub hdg_ref: f64,
@@ -125,7 +127,7 @@ impl Afcs {
         let mut a = Afcs {
             enabled: true,
             ap: HAp { on: false, mode: HMode::None, altitude: 0.0, heading: 0.0, speed: 0.0, radar: false },
-            hover_trim: ht, trim_pitch: Vec::new(), nav: None, nav_hover: false,
+            hover_trim: ht, trim_pitch: Vec::new(), nav: None, nav_hover: false, nav_alt: f64::NAN,
             trim_lon: 0.0, trim_lat: 0.0, trim_ped: 0.0, th_ref: 0.0, ph_ref: 0.0, psi_ref: 0.0,
             yaw_captured: true, hdg_captured: false, hdg_ref: 0.0, col_i: 0.0,
             iu: 0.0, iv: 0.0, i_v: 0.0, iu_a: 0.0, iv_a: 0.0, iv_l: 0.0, rel_p: 9.0, rel_r: 9.0,
@@ -157,6 +159,7 @@ impl Afcs {
         self.ap.on = false; self.ap.mode = HMode::None;
         self.frozen_lon = h.c_lon; self.frozen_lat = h.c_lat; self.frozen_ped = h.c_ped;
         self.nav_hover = false;
+        self.nav_alt = f64::NAN;
     }
 
     #[inline]
@@ -193,20 +196,31 @@ impl Afcs {
         if !self.ap.on { return self.engage(s); }
         self.nav_hover = false;
         if self.nav.map_or(false, |n| n.hover) { self.engage2_hover(s); return true; }
+        self.to_nav(s);
+        true
+    }
+
+    /// The engaged hold becomes route following (helicopter-afcs.js toNav).
+    fn to_nav(&mut self, s: &HSens) {
         self.ap.mode = HMode::Nav; self.ap.radar = false; self.ap.altitude = s.alt;
         self.th_base = s.theta; self.ph_base = s.phi; self.iu = 0.0; self.iv = 0.0; self.i_v = 0.0; self.pos_captured = false;
         self.settling = false; self.v_hold = m::max2(0.0, s.gs_f);
-        true
+    }
+
+    /// Guided hover's height reference from the route's hover altitude (helicopter-afcs.js hoverAlt).
+    fn hover_alt(&mut self, s: &HSens, nav: &HNav) {
+        let ground = s.alt - s.agl;
+        let target = if m::is_finite(nav.h_alt) { nav.h_alt } else { s.alt };
+        self.ap.radar = target - ground < 100.0;
+        self.ap.altitude = if self.ap.radar { m::max2(target - ground, 1.0) } else { target };
+        self.nav_alt = nav.h_alt;
     }
 
     pub fn engage2_hover(&mut self, s: &HSens) {
         let nav = match self.nav { Some(n) => n, None => return };
         self.ap.mode = HMode::Hover;
         self.nav_hover = true;
-        let ground = s.alt - s.agl;
-        let target = if m::is_finite(nav.h_alt) { nav.h_alt } else { s.alt };
-        self.ap.radar = target - ground < 100.0;
-        self.ap.altitude = if self.ap.radar { m::max2(target - ground, 1.0) } else { target };
+        self.hover_alt(s, &nav);
         self.th_base = self.hover_trim.theta; self.ph_base = self.hover_trim.phi; self.iu = 0.0; self.iv = 0.0;
         self.pos_captured = true; self.x_ref = nav.hx; self.z_ref = nav.hz;
         self.hdg_ref = s.psi; self.hdg_captured = true; self.psi_ref = s.psi; self.yaw_captured = true;
@@ -254,6 +268,20 @@ impl Afcs {
         }
 
         if self.ap.on && s.wow > 0.5 && !(self.is_landing() && s.collective > 0.02) { self.disengage(); }
+        // guided hover and the route edited meanwhile (helicopter-afcs.js): the moved point / its altitude, a point
+        // beyond it → nav again below 11 m/s, the route gone → plain hover hold here
+        if self.ap.on && self.ap.mode == HMode::Hover && self.nav_hover && !bsp && !bsr {
+            match self.nav {
+                Some(nav) if nav.valid => {
+                    if nav.hover {
+                        if nav.hx != self.x_ref || nav.hz != self.z_ref { self.x_ref = nav.hx; self.z_ref = nav.hz; self.pos_captured = true; }
+                        let (a, b) = (nav.h_alt, self.nav_alt);
+                        if !(a == b || (a.is_nan() && b.is_nan())) { self.hover_alt(s, &nav); }
+                    } else if m::hypot2(s.gs_f, s.gs_r) < 11.0 { self.nav_hover = false; self.to_nav(s); }
+                }
+                _ => { self.nav_hover = false; self.pos_captured = false; }
+            }
+        }
         if self.ap.on && self.ap.mode == HMode::Hover && !self.ap.radar && s.agl < 100.0 {
             self.ap.altitude -= s.alt - s.agl; self.ap.radar = true;
         }
