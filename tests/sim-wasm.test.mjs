@@ -22,7 +22,7 @@ const wasmPath = process.env.GK_FDM_WASM || fileURLToPath(new URL('../rust/targe
 if (!existsSync(wasmPath)) { console.log(`sim-wasm: skipped (no WASM build at ${wasmPath})`); process.exit(0); }
 const fdm = await loadFdmWasm(readFileSync(wasmPath));
 
-const IDS = ['a320neo', 'b737', 'f16', 'f22'];
+const IDS = ['a320neo', 'b737', 'f16', 'f22', 'nf5'];
 const SPECS = {};
 for (const id of [...IDS, 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url), 'utf8'));

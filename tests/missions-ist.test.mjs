@@ -32,7 +32,7 @@ const BRIDGE_FILE = new URL('../data/ist/bridges.json', import.meta.url);
 const BRIDGE_DATA = existsSync(BRIDGE_FILE) ? JSON.parse(readFileSync(BRIDGE_FILE, 'utf8')) : null;
 const ENDS = runwayEnds(RUNWAYS);
 const SPECS = {};
-for (const id of ['a320neo', 'b737', 'f16', 'f22', 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
+for (const id of ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 
 const rows = [];
 function check(name, ok, detail = '') { rows.push({ name, ok: !!ok, detail }); }

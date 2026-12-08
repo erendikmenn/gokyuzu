@@ -24,7 +24,7 @@ import { missionMaxScore } from '../../src/missions/score-max.js';
 import { landingBoardStars } from '../../src/missions/landing-challenges.js';
 
 const OUT = new URL('./lambda/rules.json', import.meta.url);
-const AIRCRAFT = ['f16', 'f22', 'a320neo', 'b737', 'uh60'];
+const AIRCRAFT = ['f16', 'f22', 'nf5', 'a320neo', 'b737', 'uh60'];
 
 // the most points a mission can give (src/missions/score-max.js, also used by the challenge links)
 const maxScore = (m, warn) => missionMaxScore(m, warn);

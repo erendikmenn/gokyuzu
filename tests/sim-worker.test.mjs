@@ -11,7 +11,7 @@ import { NS } from '../src/world-sf/terrain-sampler.js';
 const rows = [];
 function check(name, ok, detail = '') { rows.push({ name, ok: !!ok, detail: String(detail) }); }
 const SPECS = {};
-for (const id of ['a320neo', 'b737', 'f16', 'f22', 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
+for (const id of ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 const FLAT = { runways: { airports: [] }, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null };
 const model = (id, opts) => (SPECS[id].category === 'helicopter' ? createHelicopterModel : createFixedWingModel)(SPECS[id], opts);
 // (section 1 tests failures.js's scheduler itself: fire / _readHost / tick, always on the JS model)
@@ -365,6 +365,7 @@ const BASE_HASHES = {
   'a320neo ground': '7c82ce62bac5', 'a320neo air': 'f96e32501457', 'b737 ground': '385f64c4b3b2', 'b737 air': '829b92468b5e',
   'f16 ground': '41c7bc1ff8ce', 'f16 air': '8a964c3cbc73', 'f22 ground': '5d9228918963', 'f22 air': 'fcf11768267b',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
+  'nf5 ground': '2f9918aca38b', 'nf5 air': '3bad46a0ade6',   // NF-5A, recorded when it was added (JS = WASM)
 };
 // the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; the fixed-wing ones
 // re-recorded after the physics audit fixes): with GK_FDM=wasm they

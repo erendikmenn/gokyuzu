@@ -20,7 +20,7 @@ import { runwayEnds } from '../../../src/flight/fixedwing-autopilot.js';
 const ROOT = new URL('../../../', import.meta.url);
 const KT = 0.514444, FT = 0.3048, DEG = 180 / Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const FW = ['a320neo', 'b737', 'f16', 'f22'];
+const FW = ['a320neo', 'b737', 'f16', 'f22', 'nf5'];
 const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'landing', 'failures', 'ceiling', 'wind-takeoff', 'wind-climb', 'wind-landing'];
 
 const args = process.argv.slice(2);

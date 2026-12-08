@@ -40,8 +40,8 @@ import { createObjective } from './objectives.js';
 import { FT, KT, FPM, fmtTime, fmtInt, istanbulDay } from './util.js';
 import { dailyLandingEnd, endLabel, maxLandingChallengeScore, minLandingChallengeScore, landingBoardStars, DAILY_LAND_MIN_LENGTH, NO_DAILY_LANDING } from './landing-challenges.js';
 
-const ALL = ['f16', 'f22', 'a320neo', 'b737', 'uh60'];
-const FIXED = ['f16', 'f22', 'a320neo', 'b737'];
+const ALL = ['f16', 'f22', 'nf5', 'a320neo', 'b737', 'uh60'];
+const FIXED = ['f16', 'f22', 'nf5', 'a320neo', 'b737'];
 const CLIMB_FT = 10000;
 const NEAR_BRIDGE = 3000;          // m: the bridge objective runs only this close to the bridge
 const GATE_GAP = 150;              // s between two gates before a started run is dropped (a helicopter needs ~70 s per bay-tour leg)

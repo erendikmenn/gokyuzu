@@ -177,7 +177,7 @@ const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k)
     check(`landing (${map}): Günün inişi — one runway per day, the same for everyone, rotating over most runways, never twice in a row`,
       dailyLandingEnd(names, '20260927', map) === dailyLandingEnd([...names].reverse(), '20260927', map) && seen.size >= names.length - 2 && repeats === 0, `${seen.size}/${names.length}`);
     const lc = landingChallenges(map);
-    check(`landing (${map}): İniş serisi + Günün inişi, boards ${lc.map((c) => c.board).join(' / ')}`, lc.length === 2 && lc.every((c) => c.board.startsWith('ff-') && c.board.length <= 31 && c.final && c.aircraft.length === 5)
+    check(`landing (${map}): İniş serisi + Günün inişi, boards ${lc.map((c) => c.board).join(' / ')}`, lc.length === 2 && lc.every((c) => c.board.startsWith('ff-') && c.board.length <= 31 && c.final && c.aircraft.length === 6)
       && maxLandingChallengeScore(lc[0]) === 3000 && maxLandingChallengeScore(lc[1]) === 2000 && maxChallengeScore(lc[0]) === 3000 && maxChallengeScore(lc[1]) === 2000);
   }
   check('landing: runway labels', endLabel('KSFO 28R') === 'SFO 28R' && endLabel('LTFJ 06L') === 'Sabiha Gökçen 06L' && endLabel('KXXX 01') === 'KXXX 01');

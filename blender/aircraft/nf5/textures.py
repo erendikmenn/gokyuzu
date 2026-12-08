@@ -1,0 +1,434 @@
+"""NF-5A skin atlas painter (project venv: numpy, pillow, scipy).
+
+  .venv/bin/python blender/aircraft/nf5/textures.py [--livery <name>]
+
+Reads the Cycles bakes of build.py --bake (assets/aircraft/nf5/_bake: world position, world normal, surface class,
+AO per atlas texel) and paints every texel from the world point it maps to, so the scheme runs on across UV seams.
+Outputs (assets/aircraft/nf5/tex/):
+  nf5_color.png 4096² (no AO), nf5_normal.png 2048², nf5_orm.png 1024² (R AO = glTF occlusion, G roughness, B metallic)
+  + nf5_color_lod.jpg 1024² (AO multiplied in: the LOD has no ORM / normal map).
+With --livery <name>: only the base colour of the local brand livery liveries/nf5/<name>.py (outside git,
+blender/common/brand.py) -> nf5_color_<name>.jpg + _lod.jpg copy, and its entry in assets/aircraft/nf5/liveries.json.
+
+The repository's own paint (paint_default) is a FICTIONAL red-white display scheme without any national, team or unit
+marking (ASSETS-LICENSE.md). A livery module provides:
+  paint(T)    -> (M, 3) sRGB base colour of the texels (T: the texel context below)
+  META        -> the game's livery index entry (name, swatch, default, smoke, ...)
+Texel context T: s (m aft of the pitot tip), y (right), z (above ground), ns / ny / nz (outward normal), region masks
+fus / wing / tank / stab / fin, helpers T.hex(), T.s01(), T.stamp() (RGBA decal projected from the side / top / bottom),
+T.fus_top(s), T.fus_width(s, z), geom (the geometry module).
+"""
+import os
+import sys
+import json
+import time
+import math
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from scipy import ndimage
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
+sys.path.append(os.path.join(REPO, 'blender', 'common'))
+import geom as G  # noqa: E402
+import brand  # noqa: E402
+
+CACHE = os.path.join(REPO, 'assets', 'aircraft', 'nf5', '_bake')
+OUT = os.path.join(REPO, 'assets', 'aircraft', 'nf5', 'tex')
+# must match skin.py
+POS_OFF = np.array([4.5, 15.0 - G.CG_S, 1.5], np.float32)
+POS_SCALE = np.array([9.0, 15.5, 5.0], np.float32)
+Image.MAX_IMAGE_PIXELS = None
+FONT_BOLD = '/System/Library/Fonts/Supplemental/Arial Bold.ttf'
+if not os.path.exists(FONT_BOLD):
+    FONT_BOLD = '/System/Library/Fonts/Helvetica.ttc'
+
+
+def s01(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def hexc(h):
+    h = h.lstrip('#')
+    return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], np.float32) / 255.0
+
+
+def to_lin(c):
+    c = np.asarray(c, np.float32)
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def to_srgb(c):
+    c = np.clip(c, 0, 1)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(c, 1 / 2.4) - 0.055)
+
+
+# ------------------------------------------------------------------------------------------------ value noise
+_rng = np.random.RandomState(5)
+_PERM = np.concatenate([_rng.permutation(256)] * 2).astype(np.int32)
+_VAL = _rng.rand(256).astype(np.float32)
+
+
+def vnoise(p):
+    pi = np.floor(p).astype(np.int32)
+    pf = (p - pi).astype(np.float32)
+    w = pf * pf * (3 - 2 * pf)
+    xi, yi, zi = pi[:, 0] & 255, pi[:, 1] & 255, pi[:, 2] & 255
+    out = np.zeros(len(p), np.float32)
+    for dx in (0, 1):
+        wx = w[:, 0] if dx else 1 - w[:, 0]
+        for dy in (0, 1):
+            wy = w[:, 1] if dy else 1 - w[:, 1]
+            for dz in (0, 1):
+                wz = w[:, 2] if dz else 1 - w[:, 2]
+                h = _PERM[_PERM[_PERM[(xi + dx) & 255] + ((yi + dy) & 255)] + ((zi + dz) & 255)]
+                out += wx * wy * wz * _VAL[h]
+    return out
+
+
+def fbm(p, octaves=3):
+    amp, tot, norm, q = 1.0, np.zeros(len(p), np.float32), 0.0, p.copy()
+    for _ in range(octaves):
+        tot += amp * vnoise(q)
+        norm += amp
+        amp *= 0.5
+        q = q * 2.03 + 17.3
+    return tot / norm
+
+
+# ------------------------------------------------------------------------------------------------ fuselage tables
+class FusTable:
+    """Half width of the fuselage at (s, z) and its top / bottom lines, tabulated from geom.half_section."""
+
+    def __init__(self):
+        self.s = np.arange(G.FUS_S0, G.FUS_S1 + 1e-6, 0.01)
+        self.z = np.arange(0.80, 2.80, 0.005)
+        Wt = np.zeros((len(self.s), len(self.z)), np.float32)
+        self.top = np.zeros(len(self.s), np.float32)
+        self.bot = np.zeros(len(self.s), np.float32)
+        for i, s in enumerate(self.s):
+            h = G.half_section(s)
+            k = int(np.argmax(h[:, 0]))
+            up, lo = h[:k + 1], h[k:]
+            w = np.zeros(len(self.z), np.float32)
+            zu = up[::-1, 1]
+            m = self.z >= h[k, 1]
+            w[m] = np.interp(self.z[m], zu, up[::-1, 0], right=0.0)
+            m2 = ~m
+            w[m2] = np.interp(self.z[m2], lo[::-1, 1], lo[::-1, 0], left=0.0)
+            Wt[i] = w
+            self.top[i], self.bot[i] = h[0, 1], h[-1, 1]
+        self.W = Wt
+
+    def width(self, s, z):
+        i = np.clip(np.round((s - self.s[0]) / 0.01).astype(np.int32), 0, len(self.s) - 1)
+        j = np.clip(np.round((z - self.z[0]) / 0.005).astype(np.int32), 0, len(self.z) - 1)
+        out = self.W[i, j]
+        return np.where((s < self.s[0]) | (s > self.s[-1]), 0.0, out)
+
+    def top_at(self, s):
+        return np.interp(s, self.s, self.top)
+
+    def bot_at(self, s):
+        return np.interp(s, self.s, self.bot)
+
+
+# ------------------------------------------------------------------------------------------------ texel context
+class Texels:
+    def __init__(self):
+        t0 = time.time()
+        pos = np.load(os.path.join(CACHE, 'pos.npy')).astype(np.float32)
+        self.H, self.W = pos.shape[:2]
+        nrm = np.load(os.path.join(CACHE, 'nrm.npy')).astype(np.float32)
+        cls = np.load(os.path.join(CACHE, 'cls.npy')).astype(np.float32)[..., 0]
+        cls = ndimage.zoom(cls, self.H / cls.shape[0], order=0)
+        ao = np.load(os.path.join(CACHE, 'ao.npy')).astype(np.float32)[..., 0]
+        ao = ndimage.zoom(ndimage.gaussian_filter(ao, 1.0), self.H / ao.shape[0], order=1)
+        self.mask = pos[..., 3] > 0.5
+        self.iy, self.ix = np.nonzero(self.mask)
+        P = pos[self.iy, self.ix, :3] * POS_SCALE - POS_OFF
+        N = nrm[self.iy, self.ix, :3] * 2 - 1
+        N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-6
+        del pos, nrm
+        self.s = (G.CG_S - P[:, 1]).astype(np.float32)
+        self.y = P[:, 0].astype(np.float32)
+        self.z = (P[:, 2] + G.CG_Z).astype(np.float32)
+        self.ns, self.ny, self.nz = -N[:, 1], N[:, 0], N[:, 2]
+        self.cls = cls[self.iy, self.ix]
+        self.ao = np.clip(ao[self.iy, self.ix], 0, 1)
+        self.M = len(self.s)
+        self.paint = self.cls < 0.2
+        self.dark = (self.cls >= 0.2) & (self.cls < 0.4)
+        self.hot = (self.cls >= 0.4) & (self.cls < 0.6)
+        self.bright = (self.cls >= 0.6) & (self.cls < 0.8)
+        self.geom = G
+        self.ft = FusTable()
+        self.ay = np.abs(self.y)
+        self._regions()
+        print(f'[nf5 tex] {self.M} texels ({self.mask.mean() * 100:.0f} % of the atlas), load {time.time() - t0:.1f}s')
+
+    def fus_top(self, s):
+        return self.ft.top_at(s)
+
+    def fus_width(self, s, z):
+        return self.ft.width(s, z)
+
+    def _regions(self):
+        s, ay, z = self.s, self.ay, self.z
+        fw = self.ft.width(s, z)
+        outside = ay > fw + 0.004
+        self.tank = (np.hypot(ay - G.TANK_Y, z - G.TANK_Z) < 0.24) & (s > G.TANK_S0 - 0.1) & (s < G.TANK_S1 + 0.2)
+        self.fin = (ay < 0.075) & (z > self.ft.top_at(s) - 0.004) & (s > 10.0) & ~self.tank
+        stz = G.STAB_Z0 - (ay - G.STAB_Y0) * math.tan(G.STAB_ANH)
+        self.stab = (s > 11.6) & outside & (np.abs(z - stz) < 0.07) & (ay < 2.25) & ~self.tank
+        self.wing = (s > 5.9) & (s < 10.4) & (ay > 0.84) & (ay < G.TANK_Y) & (np.abs(z - G.WING_Z) < 0.09) & \
+            ~self.tank & ~self.stab
+        self.fus = ~(self.tank | self.fin | self.stab | self.wing)
+        self.upper = self.nz > 0
+
+    # helpers for painters
+    hex = staticmethod(hexc)
+    s01 = staticmethod(s01)
+
+    def stamp(self, col, img, plane, center, width, side=0, mask=None, angle=0.0, facing=0.25):
+        """Composite an RGBA PIL image (sRGB) onto col (M, 3, sRGB), projected from 'side' (center (s, z)), 'top' or
+        'bottom' (center (s, y)); width in metres along the image x axis. side: +1 right / -1 left / 0 both.
+        Text reads correctly from the viewer's side (nose to the right on the right side, to the left on the left)."""
+        if angle:
+            img = img.rotate(angle, expand=True, resample=Image.BICUBIC)
+        a = np.asarray(img, np.float32) / 255.0
+        h_px, w_px = a.shape[:2]
+        mpp = width / w_px
+        hgt = h_px * mpp
+        sel = np.ones(self.M, bool) if mask is None else mask.copy()
+        if plane == 'side':
+            sides = (1, -1) if side == 0 else (side,)
+            for sd in sides:
+                m = sel & (self.ny * sd > facing)
+                u = ((center[0] - self.s) * sd) / width + 0.5
+                v = (center[1] - self.z) / hgt + 0.5
+                self._blend(col, a, m, u, v)
+        else:
+            want = self.nz > facing if plane == 'top' else self.nz < -facing
+            sides = (1, -1) if side == 0 else (side,)
+            for sd in sides:
+                cy = center[1] * sd
+                m = sel & want
+                if side == 0 and center[1] != 0:
+                    m &= (self.y * sd) > 0
+                u = ((self.y - cy) if plane == 'top' else (cy - self.y)) / width + 0.5
+                v = (self.s - center[0]) / hgt + 0.5
+                self._blend(col, a, m, u, v)
+        return col
+
+    def _blend(self, col, a, m, u, v):
+        m = m & (u >= 0) & (u < 1) & (v >= 0) & (v < 1)
+        idx = np.nonzero(m)[0]
+        if not len(idx):
+            return
+        H, W = a.shape[:2]
+        X = np.clip(u[idx] * W - 0.5, 0, W - 1.001)
+        Y = np.clip(v[idx] * H - 0.5, 0, H - 1.001)
+        x0, y0 = X.astype(np.int32), Y.astype(np.int32)
+        fx, fy = (X - x0)[:, None], (Y - y0)[:, None]
+        x1, y1 = np.minimum(x0 + 1, W - 1), np.minimum(y0 + 1, H - 1)
+        smp = (a[y0, x0] * (1 - fx) + a[y0, x1] * fx) * (1 - fy) + (a[y1, x0] * (1 - fx) + a[y1, x1] * fx) * fy
+        al = smp[:, 3:4]
+        col[idx] = col[idx] * (1 - al) + smp[:, :3] * al
+
+
+def text_img(text, height_px, rgb=(255, 255, 255), font=FONT_BOLD):
+    f = ImageFont.truetype(font, int(height_px))
+    l, t, r, b = f.getbbox(text)
+    im = Image.new('RGBA', (r - l + 8, b - t + 8), (0, 0, 0, 0))
+    ImageDraw.Draw(im).text((4 - l, 4 - t), text, font=f, fill=tuple(rgb) + (255,))
+    return im
+
+
+# ------------------------------------------------------------------------------------------------ the repository's paint
+def paint_default(T):
+    """Fictional display scheme ("Gökyüzü" house colours): gloss white, a deep red belly below a sweeping line with a
+    thin navy pinstripe, red nose tip, red fin top with a white sweep, red-tipped tanks and stabilators, red wing
+    undersides. No markings of any kind."""
+    WHITE, RED, NAVY = hexc('#f1f1ee'), hexc('#a2101c'), hexc('#1d2a4a')
+    s, y, z, ay, nz = T.s, T.y, T.z, T.ay, T.nz
+    col = np.tile(WHITE, (T.M, 1))
+
+    def put(c, w):
+        w = np.clip(w, 0, 1)[:, None]
+        col[:] = col * (1 - w) + c[None, :] * w
+
+    # fuselage: belly line rises from z 1.18 at the nose to 1.62 at the tail; navy pinstripe 4 cm above it
+    line = np.interp(s, [0.5, 3.0, 6.0, 10.0, 13.9], [1.32, 1.20, 1.18, 1.40, 1.62])
+    f = T.fus
+    put(RED, f * s01(line + 0.012, line - 0.012, z))
+    d = np.abs(z - (line + 0.07))
+    put(NAVY, f * s01(0.020, 0.012, d) * (s > 1.6))
+    put(RED, f * s01(1.02, 0.98, s))                                   # nose tip
+    # fin: red upper half with a white sweep
+    zf = np.interp(s, [10.5, 13.5], [2.9, 3.4])
+    put(RED, T.fin * s01(zf - 0.01, zf + 0.01, z))
+    put(NAVY, T.fin * s01(0.02, 0.012, np.abs(z - (zf - 0.06))))
+    put(NAVY, T.fin * s01(0.012, 0.007, np.abs(z - (zf - 0.12))))
+    # tanks: red nose + tail cones; stabilators: red tips; wings: red undersides + red tip band on top
+    put(RED, T.tank * (s01(G.TANK_S0 + 0.95, G.TANK_S0 + 0.9, s) + s01(G.TANK_S1 - 0.55, G.TANK_S1 - 0.5, s)))
+    put(RED, T.stab * s01(1.60, 1.64, ay))
+    put(RED, T.wing * (nz < 0))
+    put(RED, T.wing * (nz >= 0) * s01(3.20, 3.24, ay))
+    put(NAVY, T.wing * (nz >= 0) * s01(0.020, 0.012, np.abs(ay - 3.13)))
+    return col
+
+
+# ------------------------------------------------------------------------------------------------ panel lines
+def panel_lines(T):
+    """Height field (M,) of recessed panel lines, from world-space rules (approximate F-5 breakdown)."""
+    s, y, z, ay = T.s, T.y, T.z, T.ay
+    w = 0.0035
+    L = np.zeros(T.M, np.float32)
+
+    def ln(d, width=w):
+        return s01(width, width * 0.35, np.abs(d))
+    f = T.fus
+    for sk in (1.05, 2.05, 2.62, 3.30, 4.02, 6.55, 7.35, 8.45, 9.55, 10.55, 11.55, 12.45, 13.30):
+        L = np.maximum(L, f * ln(s - sk))
+    for zk, s0, s1 in ((1.46, 2.1, 13.3), (1.98, 6.6, 12.0), (1.15, 2.6, 12.5)):
+        L = np.maximum(L, f * ln(z - zk) * (s > s0) * (s < s1))
+    for s0, s1, z0, z1 in ((3.45, 3.95, 1.55, 1.90), (7.55, 8.25, 1.55, 1.92), (9.7, 10.4, 1.20, 1.42),
+                           (11.7, 12.3, 1.55, 1.85), (2.2, 2.55, 1.20, 1.42)):
+        inside = (s > s0 - w) & (s < s1 + w) & (z > z0 - w) & (z < z1 + w)
+        d = np.minimum.reduce([np.abs(s - s0), np.abs(s - s1), np.abs(z - z0), np.abs(z - z1)])
+        L = np.maximum(L, f * inside * (T.ay > 0.25) * ln(d))
+    # wings: spar lines and two ribs
+    c = G.wing_chord(np.clip(ay, 0, G.WING_SEMI))
+    x = (s - G.wing_le(np.clip(ay, 0, G.WING_SEMI))) / np.maximum(c, 0.3)
+    for xf in (0.42, 0.66):
+        L = np.maximum(L, T.wing * ln((x - xf) * c))
+    for yk in (1.35, 2.45, 3.30):
+        L = np.maximum(L, T.wing * ln(ay - yk) * (x > 0.16) * (x < 0.74))
+    # fin and stabilators
+    L = np.maximum(L, T.stab * ln(ay - 1.15))
+    # tanks: two joints
+    L = np.maximum(L, T.tank * (ln(s - 7.15) + ln(s - 9.05)))
+    return np.clip(L, 0, 1)
+
+
+# ------------------------------------------------------------------------------------------------ main
+def build(livery=None):
+    t0 = time.time()
+    os.makedirs(OUT, exist_ok=True)
+    T = Texels()
+    LIV = None
+    if livery:
+        rel = f'liveries/nf5/{livery}.py'
+        brand.require(rel, f'The NF-5A livery {livery!r}')
+        LIV = brand.module(rel)
+        base = np.asarray(LIV.paint(T), np.float32)
+    else:
+        base = paint_default(T)
+    # inside faces of the windscreen / canopy frames and the canopy's aft fairing (two-sided parts): cockpit grey,
+    # whatever the livery paints outside
+    inner = (T.s > 4.0) & (T.s < 6.6) & (T.z > 1.95) & (T.ay < 0.62) & \
+        (T.ny * T.y + T.nz * (T.z - 2.10) < -0.05 * np.hypot(T.y, T.z - 2.10))
+    base[inner] = hexc('#3d4246')
+    base = to_lin(base)
+    P = np.stack([T.s, T.y, T.z], 1)
+    # light weathering: a display aircraft is kept clean (gloss paint, faint mottling, belly and exhaust grime)
+    mott = fbm(P * np.array([1.6, 1.6, 1.6]) + 3.0, 3)
+    # (no per-texel grain: it cost the colour map its ETC1S encoding in tools/assets/textures.mjs, 4.8 → 1.2 MB)
+    base *= (0.975 + 0.04 * mott)[:, None]
+    lines = panel_lines(T)
+    base *= (1 - 0.22 * lines)[:, None]
+    belly = s01(-0.3, -0.85, T.nz) * T.fus * (T.s > 6.0) * (T.s < 11.5)
+    base *= (1 - 0.07 * belly * fbm(P * 2.2 + 9.0, 2))[:, None]
+    soot = T.fus * s01(12.6, 13.86, T.s) * (0.6 + 0.4 * fbm(P * 3.0 + 1.0, 2))
+    soot_col = to_lin(hexc('#3c3a37'))
+    base = base * (1 - 0.30 * soot[:, None]) + soot_col[None, :] * 0.30 * soot[:, None]
+    # metal / dark classes
+    hot_col = to_lin(hexc('#7a7e83')) * (0.85 + 0.3 * fbm(P * 5.0, 2))[:, None]
+    band = s01(14.05, 14.30, T.s)
+    hot_col = hot_col * (1 - 0.35 * band[:, None]) + to_lin(hexc('#55595e'))[None, :] * 0.35 * band[:, None]
+    ribs = 0.5 + 0.5 * np.cos(np.arctan2(T.z - G.NOZ_Z, T.ay - G.NOZ_Y) * 18)
+    hot_col *= (1 - 0.12 * (T.s > 14.11) * ribs)[:, None]
+    base = np.where(T.hot[:, None], hot_col, base)
+    base = np.where(T.dark[:, None], to_lin(hexc('#151515'))[None, :], base)
+    base = np.where(T.bright[:, None], to_lin(hexc('#c9cbcd'))[None, :], base)
+    print(f'[nf5 tex] paint {time.time() - t0:.1f}s')
+
+    # Ambient occlusion is not in the colour map (as on the F-16): it is the R channel of the ORM map, exported as the
+    # glTF occlusion texture (skin.py). A flat colour map is what passes the ETC1S quality gate of
+    # tools/assets/textures.mjs (4096² ≈ 1.1 MB instead of 4.8 MB UASTC); the source is a PNG because JPEG artefacts
+    # alone cost that gate ~0.4 dB. The LOD has no ORM map: its 1024² colour keeps the AO multiplied in.
+    H, W = T.H, T.W
+    suffix = f'_{livery}' if livery else ''
+    # (a livery's map goes into a livery package GLB, blender/common/livery_glb.py, which takes JPEG: quality 95 keeps
+    # the gate's margin there, its large flat paint areas encode better than the default's)
+    full = f'nf5_color{suffix}.jpg' if livery else 'nf5_color.png'
+    for ao_k, name in ((0.0, full), (0.45, f'nf5_color{suffix}_lod.jpg')):
+        img = np.zeros((H, W, 3), np.float32)
+        img[T.iy, T.ix] = to_srgb(base * (1 - ao_k + ao_k * T.ao)[:, None])
+        img = fill(img, T.mask)
+        out = Image.fromarray((np.flipud(np.clip(img, 0, 1)) * 255 + 0.5).astype(np.uint8))
+        if name.endswith('.png'):
+            out.save(os.path.join(OUT, name), compress_level=6)
+        elif ao_k == 0:
+            out.save(os.path.join(OUT, name), quality=95, subsampling=0)
+        else:   # (a livery's LOD copy at 512²: in the hero profile it is UASTC, ~0.25 MB instead of ~1 MB at 1024²)
+            n = 512 if livery else 1024
+            out.resize((n, n), Image.LANCZOS).save(os.path.join(OUT, name), quality=90)
+    del img
+    if LIV is not None:
+        idx_p = os.path.join(OUT, '..', 'liveries.json')
+        try:
+            with open(idx_p, encoding='utf-8') as f:
+                idx = json.load(f)
+        except (OSError, ValueError):
+            idx = {}
+        idx[livery] = {**LIV.META, 'url': f'nf5_livery_{livery}.glb'}
+        with open(idx_p, 'w', encoding='utf-8') as f:
+            json.dump(idx, f, ensure_ascii=False, indent=1, sort_keys=True)
+        print(f'[nf5 tex] livery {livery} done {time.time() - t0:.1f}s')
+        return
+
+    # ORM: gloss paint, metals
+    rough = 0.15 + 0.04 * (mott - 0.5) + 0.08 * lines + 0.10 * belly + 0.25 * soot
+    metal = np.zeros(T.M, np.float32)
+    rough = np.where(T.hot, 0.42 + 0.12 * fbm(P * 4.0, 2), rough)
+    metal = np.where(T.hot, 0.85, metal)
+    rough = np.where(T.dark, 0.85, rough)
+    rough = np.where(T.bright, 0.15, rough)
+    metal = np.where(T.bright, 1.0, metal)
+    orm = np.zeros((H, W, 3), np.float32)
+    orm[..., 0] = 1
+    orm[T.iy, T.ix, 0] = np.clip(T.ao, 0.15, 1)
+    orm[T.iy, T.ix, 1] = np.clip(rough, 0.05, 1)
+    orm[T.iy, T.ix, 2] = metal
+    orm = fill(orm, T.mask)
+    # 1024²: roughness / metallic vary slowly (UASTC 2048² was 1.6 MB of the GLB for no visible gain)
+    o2 = orm.reshape(H // 4, 4, W // 4, 4, 3).mean(axis=(1, 3))
+    oi = Image.fromarray((np.flipud(o2) * 255 + 0.5).astype(np.uint8))
+    oi.save(os.path.join(OUT, 'nf5_orm.png'))
+    del orm, o2
+    # normal map from the height field (UV-space gradient; smart-project islands keep metric aspect)
+    hgt = np.zeros((H, W), np.float32)
+    hgt[T.iy, T.ix] = -lines
+    hgt = fill(hgt[..., None], T.mask)[..., 0]
+    hgt = ndimage.gaussian_filter(hgt, 0.8)
+    h2 = hgt.reshape(H // 2, 2, W // 2, 2).mean(axis=(1, 3))
+    gy, gx = np.gradient(h2)
+    k = 2.0
+    n = np.stack([-gx * k, gy * k, np.ones_like(h2)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    ni = Image.fromarray((np.flipud(n * 0.5 + 0.5) * 255 + 0.5).astype(np.uint8))
+    ni.save(os.path.join(OUT, 'nf5_normal.png'))
+    print(f'[nf5 tex] written in {time.time() - t0:.1f}s')
+
+
+def fill(img, mask):
+    idx = ndimage.distance_transform_edt(~mask, return_distances=False, return_indices=True)
+    return img[idx[0], idx[1]]
+
+
+if __name__ == '__main__':
+    build(sys.argv[sys.argv.index('--livery') + 1] if '--livery' in sys.argv else None)

@@ -21,6 +21,9 @@ export const model = {
     screen_rwr: 'f16.rwr',
   },
   thumbnail: ROOT + 'renders/aircraft/f16/thumb.jpg',
+  // display liveries (src/aircraft/livery.js): an index the asset build writes when local brand liveries exist
+  // (blender/aircraft/f16/textures.py --livery <id>); absent → the standard paint only
+  liveriesUrl: ROOT + 'assets/aircraft/f16/liveries.json',
 };
 
 const D2R = Math.PI / 180;
