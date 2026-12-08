@@ -108,6 +108,34 @@ fn base_leg_shrinks_to_half() {
     assert!(b.z > 14400.0 + 3000.0, "base outside the map");
 }
 
+/// tests/nav.test.mjs "a NaN altitude / speed counts as none": Some(NaN) = None in the setters (route.js orNull).
+#[test]
+fn nan_alt_speed_is_none() {
+    let mut w: Option<&mut dyn World> = None;
+    let mut r = Route::new(1);
+    r.set_position(0.0, 0.0, 0.0);
+    let a = r.add(1000.0, -5000.0, None, None, &mut w);
+    let b = r.add(3000.0, -8000.0, None, Some(f64::NAN), &mut w);
+    r.set_default_alt(Some(1500.0));
+    assert!(r.set_alt(a, Some(f64::NAN)));
+    let (ia, ib) = (r.index_of(a).unwrap(), r.index_of(b).unwrap());
+    assert_eq!((r.wp(ia).alt, r.wp(ib).alt, r.alt_for(Some(r.wp(ia)))), (None, None, Some(1500.0)));
+    r.set_default_alt(Some(f64::NAN));
+    assert_eq!(r.default_alt, None);
+    assert!(r.set_speed(a, Some(f64::NAN), Some(0.8)));
+    assert_eq!((r.wp(ia).spd, r.wp(ia).mach), (None, Some(0.8)));
+    r.set_default_speed(Some(f64::NAN), None);
+    assert_eq!((r.default_spd, r.default_mach), (None, None));
+    r.set_default_speed(Some(f64::NAN), Some(0.8));
+    assert_eq!((r.default_spd, r.default_mach), (None, Some(0.8)));
+    assert!(r.set_speed(a, None, Some(f64::NAN)));
+    assert_eq!((r.wp(ia).spd, r.wp(ia).mach), (None, None));
+    assert!(r.set_alt(a, Some(f64::INFINITY)));
+    assert_eq!(r.wp(ia).alt, Some(f64::INFINITY));
+    assert!(r.set_alt(a, Some(-5.0)));
+    assert_eq!(r.wp(ia).alt, Some(0.0));
+}
+
 #[test]
 fn route_and_lnav_match_js() {
     let rw = ksfo28r();

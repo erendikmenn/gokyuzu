@@ -122,6 +122,9 @@ pub struct Route {
     pub next_id: u32,
 }
 
+/// An altitude / speed argument: Some(NaN) counts as None (route.js orNull: a NaN is no value; ±Infinity stays).
+fn num(v: Option<f64>) -> Option<f64> { v.filter(|x| !x.is_nan()) }
+
 impl Route {
     /// `createRoute()`; `first_id`: the id the next waypoint gets (JS: the module counter, 1 at load).
     pub fn new(first_id: u32) -> Route {
@@ -190,6 +193,7 @@ impl Route {
 
     /// `add(x, z, { index, alt })`: append (or insert at `index` of the user list) a user waypoint; returns its id.
     pub fn add(&mut self, x: f64, z: f64, index: Option<i64>, alt: Option<f64>, w: W) -> u32 {
+        let alt = num(alt);
         let id = self.next_id; self.next_id += 1;
         let wpt = Wp { id, x, z, alt, spd: None, mach: None, kind: WpKind::Wpt, fixed_alt: false, fixed_spd: false, hover: false };
         let was_empty = !self.has_active();
@@ -230,13 +234,13 @@ impl Route {
     pub fn set_alt(&mut self, id: u32, alt: Option<f64>) -> bool {
         let Some(i) = self.index_of(id) else { return false; };
         if self.wp(i).fixed_alt { return false; }
-        self.wp_mut(i).alt = alt.map(|a| m::max2(0.0, a));
+        self.wp_mut(i).alt = num(alt).map(|a| m::max2(0.0, a));
         self.changed();
         true
     }
 
     pub fn set_default_alt(&mut self, alt: Option<f64>) {
-        self.default_alt = alt.map(|a| m::max2(0.0, a));
+        self.default_alt = num(alt).map(|a| m::max2(0.0, a));
         self.changed();
     }
 
@@ -244,6 +248,7 @@ impl Route {
     pub fn set_speed(&mut self, id: u32, ias: Option<f64>, mach: Option<f64>) -> bool {
         let Some(i) = self.index_of(id) else { return false; };
         if self.wp(i).fixed_spd { return false; }
+        let (ias, mach) = (num(ias), num(mach));
         let p = self.wp_mut(i);
         p.spd = ias.map(|v| m::max2(0.0, v));
         p.mach = if ias.is_none() { mach.map(|v| m::max2(0.0, v)) } else { None };
@@ -252,6 +257,7 @@ impl Route {
     }
 
     pub fn set_default_speed(&mut self, ias: Option<f64>, mach: Option<f64>) {
+        let (ias, mach) = (num(ias), num(mach));
         self.default_spd = ias.map(|v| m::max2(0.0, v));
         self.default_mach = if ias.is_none() { mach.map(|v| m::max2(0.0, v)) } else { None };
         self.changed();
