@@ -1565,6 +1565,27 @@ for (const id of IDS) {
   }
 }
 
+// 737 full rudder, landing configuration, 160 KIAS: static balance from the model's own coefficients. Steady sideslip
+// where the yawing moment of full rudder is cancelled (Cn = 0), and the wheel needed to cancel the rolling moment
+// (dihedral + rudder roll) there: β ≈ 15–22°, wheel < 100 % (the 737's lateral control beats full rudder at landing
+// speeds; the rudder-hardover crossover ≈ 187 kt was flaps 1). Was β 32° (Cnb 0.13 / Cndr 0.07) and Cldr had the wrong sign
+// (rudder roll added to the dihedral roll): wheel > 100 %.
+if (IDS.includes('b737')) {
+  const spec = SPECS.b737, f = model('b737'), world = flatWorld();
+  f.reset({ x: 0, z: 0, heading: 0, altitude: 1000, speed: tasFromCas(160 * KT, 1000) }, world, { flapIndex: spec.landingFlapIndex, gearDown: true });
+  const st = { ...f._aeroSt, phat: 0, qhat: 0, rhat: 0 }, co = {};
+  const mom = (b) => { st.beta = b * RAD; return f.aero.moments(st, co); };
+  // right rudder (+) yaws the nose right: the sideslip settles at β < 0 (wind from the left), Cnβ·sin β = −Cnδr
+  let lo = -60, hi = 0;
+  for (let k = 0; k < 50; k++) { const b = (lo + hi) / 2; mom(b); if (co.Cn + co.Cndr > 0) hi = b; else lo = b; }
+  mom(hi);
+  const beta = -hi;
+  const wheel = Math.abs(co.Cl + co.Cldr) / co.Clda;
+  check('b737', 'Full rudder at 160 KIAS (flaps 40): steady sideslip β 15–22°, wheel to hold the wings < 85 %', beta > 15 && beta < 22 && wheel < 0.85,
+    `β ${beta.toFixed(1)}°, wheel ${(wheel * 100).toFixed(0)} %`);
+  note('b737', 'Full rudder steady sideslip 160 KIAS flaps 40 (static)', `β ${beta.toFixed(1)}°, wheel ${(wheel * 100).toFixed(0)} %`, '≈15–20° (estimate), lateral control > rudder');
+}
+
 // ======================================================================================================
 // report
 let failed = 0;

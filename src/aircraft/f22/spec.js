@@ -32,7 +32,7 @@ export default {
     Cm0: 0, CmalphaMach: { x: [0, 0.9, 1.1, 1.5, 2.0], y: [-0.05, -0.07, -0.35, -0.45, -0.4] }, Cmalpha: -0.05,
     Cmq: -4.5, CmdeMach: { x: [0, 1.0, 1.3, 2.0], y: [0.38, 0.4, 0.28, 0.22] }, Cmde: 0.38,
     CmStall: -0.15, CmHighAlpha: { alpha: 55, k: -0.8 },
-    Clb: -0.05, Clp: -0.30, Clr: 0.08, Clda: 0.07, CldaMach: { x: [0, 1.0, 1.5, 2.0], y: [1, 0.85, 0.6, 0.45] }, Cldr: 0.01, ClpStallLoss: 0.4,
+    Clb: -0.05, Clp: -0.30, Clr: 0.08, Clda: 0.07, CldaMach: { x: [0, 1.0, 1.5, 2.0], y: [1, 0.85, 0.6, 0.45] }, Cldr: -0.01, ClpStallLoss: 0.4,
     Cnb: 0.14, CnbAlpha: 30, CnbHighAlphaLoss: 0.6, Cnr: -0.30, Cnp: -0.02, Cndr: 0.06, Cnda: -0.003,
     CYb: -0.9, CYdr: 0.12,
   },

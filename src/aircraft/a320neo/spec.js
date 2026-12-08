@@ -41,7 +41,7 @@ export default {
     gearCD: 0.018, spoilerCD: 0.10, spoilerCL: 0.9, groundEffectLift: 0.13,
     speedbrakeCD: 0,              // no separate board: the in-flight speedbrake drag is the spoilers' (see speedbrakeMax)
     Cm0: 0.05, Cmalpha: -1.1, Cmq: -22, Cmde: 0.5, CmStall: -0.6,
-    Clb: -0.12, Clp: -0.45, Clr: 0.12, Clda: 0.075, rollQref: 9000, Cldr: 0.008,
+    Clb: -0.12, Clp: -0.45, Clr: 0.12, Clda: 0.075, rollQref: 9000, Cldr: -0.008,   // < 0: right rudder (+) rolls left (fin above the CG)
     Cnb: 0.13, Cnr: -0.20, Cnp: -0.04, Cndr: 0.07, Cnda: -0.005,
     CYb: -0.9, CYdr: 0.18,
   },
