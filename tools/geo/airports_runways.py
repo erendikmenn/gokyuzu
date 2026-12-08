@@ -71,6 +71,15 @@ WIDTH = {'LTFM': {'16R/34L': 60, '17L/35R': 60, '16L/34R': 45, '17R/35L': 45, '1
          'LTFJ': {'06L/24R': 45, '06R/24L': 60}, 'LTBA': {'05/23': 60}}
 
 
+def aip_key(ref, aip):
+    """The AIP_ENDS key an OSM runway `ref` belongs to, or None: the runway ("09/27") or one of its ends ("09":
+    LTFM's RWY 09 is tagged ref=09 in OSM since it opened, with no "27"). Such ways take the AIP branch, never the
+    OSM one (ident_nums needs a two-ended ref)."""
+    if ref in aip:
+        return ref
+    return next((k for k in aip if ref in k.split('/')), None)
+
+
 def ident_nums(ref):
     a, b = ref.split('/')
     num = lambda s: int(''.join(c for c in s if c.isdigit()))
@@ -232,10 +241,15 @@ def main():
         by_ref, disp_pieces = runs[apt['icao']]
         rws = []
         aip = AIP_ENDS.get(apt['icao'], {}) if REGION_ID == 'ist' else {}
-        for ref in aip:                    # (end order as the OSM-built file had it: missions / spawns read ends[0])
-            rws.append(aip_runway(apt['icao'], ref, by_ref[ref][0][1] if ref in by_ref else None))
+        aip_tags = {}                      # AIP key -> tags of the first OSM way mapped to it (width, surface)
         for ref, pieces in sorted(by_ref.items()):
-            if ref in aip:
+            k = aip_key(ref, aip)
+            if k is not None and (k not in aip_tags or ref == k):
+                aip_tags[k] = pieces[0][1]
+        for ref in aip:                    # (end order as the OSM-built file had it: missions / spawns read ends[0])
+            rws.append(aip_runway(apt['icao'], ref, aip_tags.get(ref)))
+        for ref, pieces in sorted(by_ref.items()):
+            if aip_key(ref, aip) is not None:
                 continue
             line = join_pieces([p for p, _ in pieces])
             tags = pieces[0][1]
