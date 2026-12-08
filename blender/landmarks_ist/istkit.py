@@ -256,6 +256,9 @@ def mats(lod):
             'white': flat('white', '#EFEBE2'),
             'slate': flat('slate', '#4E555C', rough=0.6),
             'tile': flat('tile', '#9C5B42'),
+            'tile_red': flat('tile_red', '#B9573A'),
+            'drum_w': flat('drumw_emit', '#E6E1D6', emissive=lin('#FFD9A8'), emissive_strength=0.25),
+            'annex': flat('annex_emit', '#E9E4D9', emissive=lin('#FFD9A8'), emissive_strength=0.2),
             'dark': flat('dark', '#1B1F23', rough=0.5),
             'gold': flat('gold', '#C9A447', rough=0.35, metal=0.9),
             'paint': flat('paint', '#C4C8CA', rough=0.55),
@@ -280,6 +283,11 @@ def mats(lod):
     st = stone_tex(lod)
     wall = arched_window_tex(lod, 'ist_wallwin', cols=1, rows=1, win_w=0.30, win_h=0.62, y_center=0.48)
     drum = arched_window_tex(lod, 'ist_drumwin', base='#CFC5AF', cols=1, rows=1, win_w=0.42, win_h=0.78, y_center=0.5)
+    # Kız Kulesi (_ty): white-plastered storey / annexes with small windows
+    drum_w = arched_window_tex(lod, 'ist_drumwin_w', base='#EDE8DC', seed=333, cols=1, rows=1, win_w=0.22, win_h=0.42,
+                               y_center=0.55)
+    annex = arched_window_tex(lod, 'ist_annexwin', base='#EFEBE2', seed=335, cols=1, rows=1, win_w=0.24, win_h=0.48,
+                              y_center=0.5)
     ld = lead_tex(lod)
     rb = rubble_tex(lod)
     oc = plaster_tex(lod, 'ist_ochre', '#D39A6C', seed=343)
@@ -311,6 +319,9 @@ def mats(lod):
         'white': material(p + 'white', albedo=wh, rough=0.8),
         'slate': material(p + 'slate', albedo=sl, rough=0.6),
         'tile': material(p + 'tile', color=lin('#9C5B42'), rough=0.8),
+        'tile_red': material(p + 'tile_red', color=lin('#B9573A'), rough=0.8),
+        'drum_w': material(p + 'drumw_emit', albedo=drum_w, rough=0.85, emissive_img=drum_w, emissive_strength=0.28),
+        'annex': material(p + 'annex_emit', albedo=annex, rough=0.85, emissive_img=annex, emissive_strength=0.22),
         'dark': material(p + 'dark', color=lin('#1B1F23'), rough=0.5),
         'gold': material(p + 'gold', color=lin('#C9A447'), rough=0.35, metal=0.9),
         'paint': material(p + 'paint', albedo=pa, rough=0.5),

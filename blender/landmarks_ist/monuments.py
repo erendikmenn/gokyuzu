@@ -132,6 +132,96 @@ def build_kiz(lod):
     return b
 
 
+def rail_band(mb, pts, z0, z1, closed=True, ts=2.0):
+    """See-through railing (alpha-clipped 'rail' texture, double sided) along a 2D polyline."""
+    n = len(pts)
+    u = 0.0
+    for i in range(n if closed else n - 1):
+        (x0, y0), (x1, y1) = pts[i], pts[(i + 1) % n]
+        L = math.hypot(x1 - x0, y1 - y0)
+        mb.quad((x0, y0, z0), (x1, y1, z0), (x1, y1, z1), (x0, y0, z1),
+                uv=[(u / ts, 0.0), ((u + L) / ts, 0.0), ((u + L) / ts, 1.0), (u / ts, 1.0)])
+        u += L
+
+
+# the _ty rebuild (group 'ty'): proportions measured on the Commons photo "Kız Kulesi Mars 2013" (Arild Vågen,
+# CC BY-SA 3.0), scaled to the flagpole top (~31 m above the sea; balcony ~11.7 m, dome base ~17 m): a ~6.7 m square
+# ashlar shaft to the balcony, a gallery with a railing, a white octagonal storey with small windows, a bell-shaped
+# lead dome, a small railed lantern, a tall flagpole with the flag; low white annexes (eave 2.4-4.3 m) under red-tile hipped
+# roofs on a railed stone quay ~1 m above the water. The OSM heights of the annex parts (10-15 m) are building:part
+# guesses and would hide the shaft; w398303494 (8 x 8 m, 18 m) is the tower's own base block, built here as the shaft.
+KIZ_TOWER_IDS = ('w398219280', 'w398210643', 'w398303494')
+KIZ_DOME = [(3.35, 17.0), (3.45, 17.45), (3.25, 18.1), (2.75, 18.75), (2.0, 19.3), (1.25, 19.65)]   # bell: flared foot, waist
+
+
+def build_kiz_ty(lod):
+    s, o, h = site('kiz_kulesi')
+    b = Build('kiz_kulesi_ty', 'Kız Kulesi', lod)
+    rails = lod < 2
+    quay = 1.0
+    isl = s['islet']
+    if isl:
+        P = ccw([tuple(p) for p in isl])
+        extrude(b['stone_plain'], P, -3.0, quay, 4, 4, top=True)
+        if rails:
+            rail_band(b['rail'], P, quay, quay + 1.1)
+        if b.meta:
+            x0, y0 = np.min(np.array(isl), axis=0)
+            x1, y1 = np.max(np.array(isl), axis=0)
+            b.cbox((x0, y0, -3.0), (x1, y1, quay))
+    for bl in s['buildings']:
+        if bl['id'] in KIZ_TOWER_IDS:
+            continue
+        P = [tuple(p) for p in bl['poly']]
+        H = bl['height'] or 6.0
+        eave = quay + (4.3 if H >= 12 else 3.2 if H >= 8 else 2.4)          # white plaster, one window row per band
+        extrude(b['annex'], P, quay - 0.2, eave, 4, eave - quay, top=False, v0=quay)
+        cx, cy, ang, hl, hs = obb(P)
+        gable_hip(b['tile_red'], cx, cy, ang, hl + 0.45, hs + 0.45, eave, min(1.5, hs * 0.62))
+        b.cbox((cx - hl, cy - hs, quay), (cx + hl, cy + hs, eave + 1.5), yaw=ang)
+    a = 3.35
+    n = 8 if lod < 2 else 6
+    z_bal, z_drum, z_dome = 11.7, 12.0, 17.0
+    base = next((bl for bl in s['buildings'] if bl['id'] == 'w398210643'), None)
+    yaw = obb([tuple(p) for p in base['poly']])[2] if base else 0.0                     # the shaft follows its OSM base
+    cy_, sy_ = math.cos(yaw), math.sin(yaw)
+
+    def sq(r):
+        return [(x * cy_ - y * sy_, x * sy_ + y * cy_) for x, y in ((-r, -r), (r, -r), (r, r), (-r, r))]
+    extrude(b['stone'], sq(a), 0.0, z_bal - 0.4, 4, 4, top=False)
+    extrude(b['white'], sq(a + 0.25), z_bal - 0.4, z_bal, 4, 4, top=True, bottom=True)         # cornice
+    gal = ring(4.4, 16 if lod < 2 else 8)
+    loft(b['stone_plain'], [gal, gal], [z_bal, z_drum], cap_top=True, cap_bottom=True)
+    if rails:
+        rail_band(b['rail'], ring(4.3, 16), z_drum, z_drum + 1.05)
+    drum = ring(3.05, n, math.pi / n + yaw)
+    loft(b['drum_w'], [drum, drum], [z_drum, z_dome - 0.45], u_turns=n, ts_v=z_dome - 0.45 - z_drum,
+         v0=z_drum)
+    lip = ring(3.45, n, math.pi / n + yaw)
+    loft(b['white'], [lip, lip], [z_dome - 0.45, z_dome], cap_top=True, cap_bottom=True)
+    seg = 16 if lod == 0 else 10 if lod == 1 else 6
+    loft(b['lead'], [ring(r, seg) for r, _ in KIZ_DOME], [z for _, z in KIZ_DOME], u_turns=8, ts_v=2.0, cap_top=True,
+         smooth=lod < 2)
+    z_lan = KIZ_DOME[-1][1]
+    if lod < 2:
+        lan = ring(0.95, 8)
+        loft(b['white'], [lan, lan], [z_lan, z_lan + 1.1], cap_top=True)
+        rail_band(b['rail'], ring(1.45, 12), z_lan, z_lan + 0.8)
+        cone(b['lead'], (0, 0, z_lan + 1.1), 1.15, 0.9, n=8)
+    pole0, pole1 = (z_lan + 1.8 if lod < 2 else z_lan), 31.0
+    b['paint_w'].cylinder((0, 0, pole0), 0.13 if lod < 2 else 0.2, pole1 - pole0, sides=6 if lod < 2 else 4, r_top=0.07)
+    if lod < 2:
+        b['gold'].cylinder((0, 0, pole1), 0.18, 0.5, sides=6, r_top=0.0)
+        fa, fb, fz0, fz1 = (-0.1, 0.0), (-2.8, 0.0), 27.6, 29.4
+        b['red'].quad((fa[0], fa[1], fz0), (fb[0], fb[1], fz0), (fb[0], fb[1], fz1), (fa[0], fa[1], fz1))
+        b['red'].quad((fb[0], fb[1], fz0), (fa[0], fa[1], fz0), (fa[0], fa[1], fz1), (fb[0], fb[1], fz1))
+    b.cbox((-a, -a, 0.0), (a, a, z_dome), yaw=yaw)
+    b.ccap((0, 0, z_dome), (0, 0, z_lan + 1.8), 3.0, solid=True)
+    b.ccap((0, 0, z_lan + 1.8), (0, 0, pole1), 0.3, solid=True)
+    b.light((0, 0, z_lan + 2.3), '#fff4d6', size=3.0, period=3.0, duty=0.3, kind='nav')   # above the lantern cone
+    return b
+
+
 # ================================================================================================ Çamlıca Kulesi
 # Küçük Çamlıca TV-Radyo Kulesi (Melike Altınışık Architects, 2020). Official table (camlicakule.istanbul via TR Wikipedia):
 # 203.5 m concrete + 165.5 m steel antenna = 369 m (587 m ASL), 45 floors at 4.5 m, observation 148.5 / 153 m, restaurant
@@ -960,6 +1050,8 @@ LANDMARKS = {
     'sultanahmet_ty': lambda: export_mosque('sultanahmet', 'Sultanahmet Camii', spec_sultanahmet, tymp=True),
     'suleymaniye_ty': lambda: export_mosque('suleymaniye', 'Süleymaniye Camii', spec_suleymaniye, tymp=True),
     'yeni_cami_ty': lambda: export_mosque('yeni_cami', 'Yeni Cami', lambda: spec_yeni_cami(tymp=True), dists=(1800, 8000), tymp=True),
+    'kiz_kulesi_ty': lambda: export_landmark('kiz_kulesi_ty', 'Kız Kulesi', build_kiz_ty, site('kiz_kulesi')[1], 0.0,
+                                             base='absolute', dists=(1500, 7000), extra={'group': 'ty', 'replaces': 'kiz_kulesi'}),
     'ayasofya': lambda: export_landmark('ayasofya', 'Ayasofya-i Kebir Camii', build_ayasofya, site('ayasofya')[1], site('ayasofya')[2],
                                         base='terrain', footprint=[(-33, -38), (33, -38), (33, 38), (-33, 38), (0, 0)], dists=(2200, 9000)),
     'haydarpasa': lambda: export_landmark('haydarpasa', 'Haydarpaşa Garı', build_haydarpasa, site('haydarpasa')[1], site('haydarpasa')[2],
