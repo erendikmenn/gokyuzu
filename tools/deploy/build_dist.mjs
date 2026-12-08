@@ -73,6 +73,22 @@ addTree('node_modules/three/examples/jsm/libs/draco');
 addTree('node_modules/three/examples/jsm/libs/basis');
 // game assets
 addTree('assets');
+// the night light map (docs/visual/gece.md "ground") is a generated pair outside git: a release must carry both files
+// of every map that has one (a missing pair silently ships a dark night ground, and the next deploy's sync --delete
+// would remove a pair uploaded by hand) → an error for a deploy, a warning for a local build
+for (const m of ['ist']) {
+  const base = path.join(root, 'assets', m, 'terrain', 'night_lights');
+  const have = ['.png', '.json'].filter((e) => fs.existsSync(base + e));
+  let msg = have.length === 2 ? '' : `assets/${m}/terrain/night_lights.png + .json: ${have.length ? 'only ' + have.join(' ') : 'missing'} (GEO_REGION=${m} python tools/geo/night_lights.py <osm.pbf>)`;
+  if (!msg) {
+    const meta = JSON.parse(fs.readFileSync(base + '.json', 'utf8'));
+    const png = fs.readFileSync(base + '.png');
+    const w = png.readUInt32BE(16), h = png.readUInt32BE(20);   // (IHDR)
+    const b = meta.box;
+    if (!(Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1]) || w !== h || meta.size !== w) msg = `assets/${m}/terrain/night_lights: the pair does not match (box ${JSON.stringify(b)}, size ${meta.size}, image ${w}x${h})`;
+  }
+  if (msg) { if (process.env.DEPLOY_TARGET) throw new Error(msg); console.warn(`WARNING: ${msg}: the night ground stays dark`); }
+}
 // menu thumbnails (and optionally the render gallery)
 for (const id of fs.readdirSync(path.join(root, 'renders/aircraft'))) addFile(`renders/aircraft/${id}/thumb.jpg`);
 if (withGallery) {
