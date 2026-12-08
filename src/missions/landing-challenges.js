@@ -91,6 +91,20 @@ export function landingChallengeStars(c) {
   const k = c.score && c.score.landing, n = c.kind === 'series' ? (c.need || 3) : 1;
   return k ? [40, 70, 90].map((p) => n * p * k) : null;
 }
+/**
+ * Star thresholds of a landing-rated free-flight board (the leaderboard's `stars`, infra/leaderboard/build_rules.mjs):
+ * a landing challenge's (above); a catalog landing / runway emergency (stars 'landing'): base + the card's 40 / 70 / 90
+ * points × score.landing; null otherwise (a crosswind-rated or ditching board has no score thresholds).
+ */
+export function landingBoardStars(c) {
+  if (c.kind === 'series' || c.kind === 'daily-land') return landingChallengeStars(c);
+  if (c.stars !== 'landing') return null;
+  const sc = c.score || {}, o = c.objective;
+  const land = c.kind === 'landing' || (c.kind === 'emergency' && o && o.type === 'land' && (o.minStars ?? 1) >= 1);
+  if (!land || sc.xw) return null;
+  const k = sc.landing ?? 10, b = sc.base || 0;
+  return [b + 40 * k, b + 70 * k, b + 90 * k];
+}
 /** The lowest score a completed landing challenge gives: every landing needs 1★, i.e. ≥ 40 card points (no margin). */
 export function minLandingChallengeScore(c) {
   const k = c.score && c.score.landing;

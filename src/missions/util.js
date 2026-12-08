@@ -105,6 +105,12 @@ export function propsArmed(mission, cur) {
   if (!d || d.type !== 'hover') return false;
   return (mission.props || []).some((p) => Math.hypot(p.x - d.x, p.z - d.z) <= Math.max(d.r || 0, 30));
 }
+/** Markers for a mission phase (runtime.js): the objective markers cleared (the props stay) and the props' strobe armed
+ *  as `armed` says — false on the result screen, so a far camera no longer sees a finished (or failed) search's boat. */
+export function resetMarkers(markers, armed = false) {
+  markers.clear();
+  if (markers.armProps) markers.armProps(armed);
+}
 
 /**
  * A mission's flight start: the mission's weather first (src/flight/weather.js settings; none = calm air: a score never

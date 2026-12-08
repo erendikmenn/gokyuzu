@@ -548,9 +548,22 @@ aircraft). Mission mode is unchanged and never builds any of this.
   "Sıralama" reads the store again and offers `boardOffer` (`submittableBest`): a versioned board `…-v<n>` only its own
   `sb` (never an older record); an unversioned board the higher of `sb` and the stored best (a tie keeps `sb`; a noted
   best behind the stored one is replaced by it before the next run, which then must beat it); `sb` noted for another
-  board: nothing; a record without its aircraft: nothing; stars unknown: rated from the score (threshold boards), else
-  1★. A submission is remembered per page by progress key, board, list and score (a better run from another tab is
-  offered again). The first noted run of an unversioned board seeds `sb` from a stored completion at least as high.
+  board: nothing; a record without its aircraft: nothing (an older client's 0-point completion kept no `ac`; it is not
+  sent under the aircraft flown now, which may not be the one that flew it — the next completion offers its own run);
+  stars unknown: the fewer of `stars` (the most any run earned) and what the score proves on the board's thresholds
+  (`boardStarsFor`: a threshold board's, a landing-rated board's card thresholds `landingBoardStars`, the same as the
+  shipped rules), a board that rates no score 1★. A submission is remembered per page by progress key, board, list and
+  score (a better run from another tab is offered again); a landing's results that do not open their card go out
+  quietly (`flushBatch`, `sendMarked`: marked while in flight, unmarked if the POST failed, so it stays offered). A daily challenge's key is its
+  run's day (`resultKey`: `r.day`), so an answer after İstanbul midnight marks the day it was flown; a weekly pick is
+  the week the run began in (`runStart`: a series' first landing, `r.startedAt`, else its end − its time). The first
+  noted run of an unversioned board seeds `sb` from a stored completion at least as high.
+- **Deploy order** (rules vs client): the leaderboard Lambda's rules (`build_rules.mjs` → `lambda/rules.json`) ship
+  before the client or with it. The rules are strict: a client that submits to a board the live rules lack (a new
+  `ff-<id>-v<n>`, a new challenge) gets `mission` and the result is lost from the board. Archived boards (a retuned
+  challenge's old `ff-<id>`, e.g. ff-ist-kiz-kulesi, ff-ist-yarimada; retuned missions ist-kiz-kulesi, ist-yarimada,
+  ist-heli-tur) stay readable; a tab still open on the old client submitting to them gets `archived` (accepted: the
+  record stays local and goes to the new board only when flown there).
   **Telemetry** (§11): `ffc` start / done / fail / cancel / drop and `ffp` for the panel. Gate runs, the
   climb, Alcatraz (after the hover) and emergencies send `start` first; the bridge and the landing entry are instant
   (`done` only). The climb's `start` is every take-off roll from a standstill on a runway. A flight reset ends a run

@@ -12,7 +12,7 @@ import { buildMission as buildIstMission } from '../src/missions/ist/catalog.js'
 import { pendingNews } from '../src/retention/news.js';
 import { landingChallenges, landingEndNames, dailyLandingEnd, endLabel, maxLandingChallengeScore, NO_DAILY_LANDING } from '../src/missions/landing-challenges.js';
 import { BACKUP_RUNWAYS } from '../src/missions/ist/catalog.js';
-import { createChallengeTracker, CHALLENGES, maxChallengeScore } from '../src/missions/challenges.js';
+import { createChallengeTracker, CHALLENGES, maxChallengeScore, runStart } from '../src/missions/challenges.js';
 import { MISSIONS } from '../src/missions/catalog.js';
 import { MISSIONS as IST_MISSIONS } from '../src/missions/ist/catalog.js';
 import { CHALLENGES as IST_CHALLENGES } from '../src/missions/ist/challenges.js';
@@ -207,6 +207,36 @@ const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k)
   land('KSFO 28L', { fpm: 100 });
   const crashAbort = (tr.onCrash('Kaza'), ev.filter((x) => x.type === 'abort' && x.data === 'broken').length === 2);
   check('İniş serisi: a crash breaks it (not a failed run)', crashAbort && !ev.some((x) => x.type === 'fail'));
+  { // a series begun on Sunday evening (İstanbul) and finished after Monday 00:00 counts for its first landing's week
+    // (ff-runtime: weeklyFor(…, runStart(r)); a series' time is null, its end would pick next week's board)
+    const T0 = Date.UTC(2026, 11, 13, 20, 50), T1 = Date.UTC(2026, 11, 13, 21, 20), now0 = Date.now, evs = [];
+    const ts = createChallengeTracker({ aircraft: 'a320neo', category: 'airliner', ends: ENDS, challenges: landingChallenges('sf'), map: 'sf', emit: (type, e, data) => evs.push({ type, id: e.id, data }) });
+    const at = (t, name) => { Date.now = () => t; const c = card(name, { fpm: 120 }); ts.onLanding(c.card, c.td); };
+    try { at(T0, 'KSFO 28R'); at(T0 + 600e3, 'KOAK 30'); at(T1, 'KNGZ 24'); } finally { Date.now = now0; }
+    const r = (evs.find((x) => x.type === 'done' && x.id === 'land-series') || {}).data;
+    const wk = (ms) => isoWeek(istanbulDay(new Date(ms)));
+    check('İniş serisi Sunday 23:50 → Monday 00:20 (İstanbul): its run starts at the first landing, the week it began in',
+      r && r.time == null && r.startedAt === T0 && runStart(r, T1).getTime() === T0 && wk(runStart(r, T1).getTime()) === '202650' && wk(T1) === '202651',
+      r && JSON.stringify({ startedAt: r.startedAt, w0: wk(T0), w1: wk(T1) }));
+  }
+  { // ff-landing (En iyi iniş): every result is the card's points × 20 — a 20-point step, its stars the card's, each
+    // accepted by the shipped rules and one point off (not a multiple of 20) never produced
+    const evl = [], LD = CHALLENGES.find((c) => c.id === 'landing');
+    const tl = createChallengeTracker({ aircraft: 'a320neo', category: 'airliner', ends: ENDS, challenges: [LD], map: 'sf', emit: (type, e, data) => evl.push({ type, id: e.id, data }) });
+    const out = [];
+    for (const o of [{ fpm: 60 }, { fpm: 140, lat: 6 }, { fpm: 260, along: 700 }, { fpm: 380, lat: 12, along: 900 }, { fpm: 90, along: 250 }]) {
+      const c = card('KSFO 28R', o); evl.length = 0; tl.onLanding(c.card, c.td);
+      const d = (evl.find((x) => x.type === 'done') || {}).data;
+      out.push({ pts: c.card.points, st: c.card.stars, d });
+    }
+    const RULES = JSON.parse(readFileSync(new URL('../infra/leaderboard/lambda/rules.json', import.meta.url), 'utf8'));
+    const sctxL = { rules: RULES, stage: 'production', now: Date.UTC(2026, 11, 8, 12) };
+    const done = out.filter((x) => x.d);
+    check('ff-landing: each result = card points × 20 (a 20-point step), the card\'s stars, accepted by the shipped rules',
+      done.length >= 3 && new Set(done.map((x) => x.d.score)).size >= 3 && done.every((x) => x.d.score === x.pts * 20 && x.d.score % 20 === 0 && x.d.stars === x.st
+        && checkScore({ mission: 'ff-landing', score: x.d.score, stars: x.d.stars, ac: 'a320neo', sid: 'abcdefghijklmnopqrstuv' }, sctxL).ok),
+      out.map((x) => `${x.pts}/${x.st}★ → ${x.d ? `${x.d.score}/${x.d.stars}★` : '-'}`).join(' '));
+  }
   { // İstanbul: a good landing on a departure-only runway breaks the series with that reason (it said "en az 1 yıldız gerekli")
     const { loadMissionCatalog } = await import('../src/missions/catalog.js');
     const catalog = await loadMissionCatalog('ist', RW.ist);

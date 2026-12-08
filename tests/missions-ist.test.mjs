@@ -14,15 +14,15 @@ import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { createRoute } from '../src/nav/route.js';
 import { MISSIONS, ALL_MISSIONS, WIND_READY, SAR_BOATS, BRIDGES, PLACES, PADS, PATHS, RW_ENDS, RW_FALLBACK, DEPARTURE_ONLY, BACKUP_RUNWAYS, runwayThresholds, departureOnlyEnds, useRunways, buildMission, dailyMissionId, dailyMission } from '../src/missions/ist/catalog.js';
 import { MISSIONS as SF_MISSIONS } from '../src/missions/catalog.js';
-import { CHALLENGES as SF_CHALLENGES, createChallengeTracker, loadChallengeSet, recordChallenge, loadChallengeProgress, submittableBest, boardOffer, submissionKey } from '../src/missions/challenges.js';
+import { CHALLENGES as SF_CHALLENGES, createChallengeTracker, loadChallengeSet, recordChallenge, loadChallengeProgress, submittableBest, boardOffer, submissionKey, sendMarked, resultKey, boardStarsFor } from '../src/missions/challenges.js';
 import { CHALLENGES, challengesFor, maxChallengeScore } from '../src/missions/ist/challenges.js';
-import { createObjective, hoverReadout } from '../src/missions/objectives.js';
+import { createObjective, hoverReadout, hoverCheck } from '../src/missions/objectives.js';
 import { scoreLanding, sampleTouchdown } from '../src/missions/landing-score.js';
 import { missionMaxScore } from '../src/missions/score-max.js';
 import { checkScore } from '../infra/leaderboard/lambda/validate.mjs';
 const SCTX = { rules: JSON.parse(readFileSync(new URL('../infra/leaderboard/lambda/rules.json', import.meta.url), 'utf8')), stage: 'production', now: Date.UTC(2026, 11, 8, 12) };
 import { WEEKLY_POOL } from '../src/retention/weekly.js';
-import { dirOf, bearing, clamp, wrap180, KT, FT, FPM, DEG, setMissionRoute, startFlight, propsArmed } from '../src/missions/util.js';
+import { dirOf, bearing, clamp, wrap180, KT, FT, FPM, DEG, setMissionRoute, startFlight, propsArmed, resetMarkers } from '../src/missions/util.js';
 
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/ist/runways.json', import.meta.url), 'utf8'));
 const FALLBACK_BEFORE = JSON.stringify(RW_ENDS);
@@ -454,7 +454,8 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
       && mixed && mixed.score === 1800 && mixed.ac === 'f22' && !mixed.assisted && send(mixed, 'ff-ist-bogaz-turu'),
       JSON.stringify({ life, tie, mixed }));
     // the stored record keeps its run's stars and aircraft: an older tab's 1820 after a 1800/3★ landing is offered with
-    // the stars its score proves (a landing board: 1), not the lifetime 3★; a first 0-point completion keeps its aircraft,
+    // the fewer of the most any run earned (3) and what its score proves on the board's card thresholds ([800, 1400,
+    // 1800]: 3); a first 0-point completion keeps its aircraft,
     // an older client's 0-point completion (no aircraft stored) is not offered under the current aircraft
     recordChallenge('ist-inis', { ok: true, score: 1800, stars: 3, ac: 'a320neo', board: 'ff-ist-inis' }, 'ist');
     oldClient('ist-inis', 1820, 2, 'a320neo');
@@ -469,8 +470,8 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
     st.e['ist-tirmanis'] = { best: 0, stars: 0, runs: 2, done: false }; mem['gokyuzu.ffc.ist'] = JSON.stringify(st);   // two failed runs, no completion
     recordChallenge('ist-tirmanis', { ok: true, score: 1100, stars: 1, ac: 'f16', board: 'ff-ist-tirmanis' }, 'ist');
     const firstRun = P()['ist-tirmanis'].sb;
-    check('Stored records as flown: an older tab\'s 1820/2★ after 1800/3★ offered as 1820/1★ (stars unknown, a landing board), a first 0-point completion keeps its F-16, an older client\'s 0-point one is not offered, a first run after failed runs seeds nothing',
-      land && land.score === 1820 && land.stars === 1 && send(land, 'ff-ist-inis')
+    check('Stored records as flown: an older tab\'s 1820 after 1800/3★ offered as 1820/3★ (stars unknown: min(lifetime 3, the card thresholds\' 3)), a first 0-point completion keeps its F-16, an older client\'s 0-point one is not offered, a first run after failed runs seeds nothing',
+      land && land.score === 1820 && land.stars === 3 && send(land, 'ff-ist-inis')
       && zeroNew && zeroNew.score === 0 && zeroNew.ac === 'f16' && send(zeroNew, 'ff-ist-kiz-kulesi-jet') && zeroOld === null
       && fresh.sb && fresh.sb.best === 1300 && fresh.sb.ac === 'f16' && firstRun && firstRun.best === 1100 && firstRun.stars === 1,
       JSON.stringify({ land, zeroNew, zeroOld, firstRun }));
@@ -485,7 +486,67 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
     const o3 = offer('ist-halic', sub);
     check('"Sıralama" in an open tab: 1500 offered, not again once sent; another tab\'s F-22 2000 offered then (store read again, stars from the score)',
       o1 && o1.score === 1500 && o2 === null && o3 && o3.score === 2000 && o3.ac === 'f22' && o3.stars === 2 && send(o3, 'ff-ist-halic'), JSON.stringify({ o1, o2, o3 }));
+    // an older client's records only (no bb / sb): stars from the board's thresholds, bounded by the most any run earned
+    // — a 2000-point landing record (lifetime 3★) goes out with 3★, not 1★; a 1500 one with lifetime 1★ stays 1★ (its
+    // score would prove 2); a threshold board's 1700 with lifetime 2★: 2
+    const st2 = JSON.parse(mem['gokyuzu.ffc.ist']);
+    st2.e['ist-inis'] = { best: 2000, stars: 3, runs: 1, done: true, ac: 'a320neo' };
+    st2.e['ist-fsm'] = { best: 1700, stars: 2, runs: 1, done: true, ac: 'f16' };
+    mem['gokyuzu.ffc.ist'] = JSON.stringify(st2);
+    const l3 = offer('ist-inis'), t2 = offer('ist-fsm');
+    st2.e['ist-inis'] = { best: 1500, stars: 1, runs: 1, done: true, ac: 'a320neo' }; mem['gokyuzu.ffc.ist'] = JSON.stringify(st2);
+    const l1 = offer('ist-inis');
+    check('An older client\'s record: stars = min(the most any run earned, what the score proves on the board) — landing 2000/lifetime 3★ → 3★, 1500/lifetime 1★ → 1★, threshold board 1700/lifetime 2★ → 2★; each passes the server rules',
+      l3 && l3.score === 2000 && l3.stars === 3 && send(l3, 'ff-ist-inis') && l1 && l1.stars === 1 && send(l1, 'ff-ist-inis')
+      && t2 && t2.score === 1700 && t2.stars === 2 && send(t2, 'ff-ist-fsm'), JSON.stringify({ l3, l1, t2 }));
+    // a quiet submission (flushBatch: a landing's results whose card does not open): not offered while in flight, offered
+    // again once the POST failed (null or thrown), not again once the server took it
+    const sent = new Set(), key = submissionKey('ist-halic', 'ff-ist-halic', false, 2000);
+    const q = (res) => sendMarked(res, () => sent.add(key), () => sent.delete(key));
+    let release; const pending = q(() => new Promise((ok) => { release = ok; }));
+    const offInFlight = offer('ist-halic', sent);
+    release(null); const r0 = await pending;
+    const offFailed = offer('ist-halic', sent);
+    const rThrow = await q(() => { throw new Error('net'); }), offThrown = offer('ist-halic', sent);
+    const r1 = await q(() => Promise.resolve({ rank: 3 }));
+    const offSent = offer('ist-halic', sent);
+    check('Quiet submissions: not offered in "Sıralama" while in flight, a failed POST (null / thrown) offered again, a taken one not again',
+      offInFlight === null && r0 === null && offFailed && offFailed.score === 2000 && rThrow === null && offThrown && offThrown.score === 2000
+      && r1 && r1.rank === 3 && offSent === null, JSON.stringify({ offInFlight, offFailed, offSent }));
   } finally { if (saved === undefined) delete globalThis.localStorage; else globalThis.localStorage = saved; }
+}
+
+// 3a2a. a daily challenge's progress / submission key is its run's day: an answer after İstanbul midnight (the entry
+//       already on the next day) marks the day the run was flown; boards' stars on the client = the shipped rules'
+{
+  const e = { id: 'ist-daily-land', day: '20261210', def: { daily: true } };
+  const k = resultKey(e, { day: '20261209' }), kNone = resultKey(e, {}), kPlain = resultKey({ id: 'ist-inis', day: '20261210', def: {} }, { day: '20261209' });
+  check('Daily key: the run\'s own day (20261209 after midnight), the entry\'s day without one, a plain challenge its id',
+    k === 'ist-daily-land@20261209' && kNone === 'ist-daily-land@20261210' && kPlain === 'ist-inis', `${k} ${kNone} ${kPlain}`);
+  const { landingChallenges } = await import('../src/missions/landing-challenges.js');
+  const bad = [];
+  for (const defs of [SF_CHALLENGES, CHALLENGES, landingChallenges('sf'), landingChallenges('ist')]) {
+    for (const c of defs) {
+      const board = c.board || `ff-${c.id}`, rule = SCTX.rules.missions[board];
+      if (!rule) { bad.push(`${board}: no rule`); continue; }
+      // (a sweep plus every threshold and the point below it: a >= / > slip shows)
+      const step = Math.max(1, Math.round((rule.scoreMax - rule.scoreMin) / 400)), scores = [];
+      for (let sc = rule.scoreMin; sc <= rule.scoreMax; sc += step) scores.push(sc);
+      for (const t of Array.isArray(rule.stars) ? rule.stars : []) scores.push(t, t - 1);
+      for (const sc of scores.filter((x) => x >= rule.scoreMin && x <= rule.scoreMax)) {
+        const st = boardStarsFor(c, sc);
+        const ok = st == null ? !(Array.isArray(rule.stars) && !rule.lower) : checkScore({ mission: board, score: sc, stars: st, ac: rule.aircraft[0], sid: 'abcdefghijklmnopqrstuv', sec: 60, ...(rule.daily ? { day: '20261208' } : {}) }, SCTX).ok
+          && (st === 3 || !checkScore({ mission: board, score: sc, stars: st + 1, ac: rule.aircraft[0], sid: 'abcdefghijklmnopqrstuv', sec: 60, ...(rule.daily ? { day: '20261208' } : {}) }, SCTX).ok);
+        if (!ok) { bad.push(`${board} ${sc}: ${st}`); break; }
+      }
+    }
+  }
+  { // ff-runtime wires them: the result's key, the run's start week, the in-flight mark of a quiet submission
+    const src = readFileSync(new URL('../src/missions/ff-runtime.js', import.meta.url), 'utf8');
+    check('ff-runtime: results keyed by resultKey (record, best, acknowledgement), the weekly pick from runStart, quiet submissions through sendMarked',
+      (src.match(/resultKey\(e, r\)/g) || []).length >= 3 && /weeklyFor\(\{ ff: e\.id \}, runStart\(r\)\)/.test(src) && /sendMarked\(\(\) => submitQuiet\(/.test(src) && !/markWhenSent/.test(src), '');
+  }
+  check('Client stars for a score (boardStarsFor) = the shipped rules\' on every free-flight board: accepted, and one more refused (null only where the rules rate no score)', bad.length === 0, bad.slice(0, 6).join('; '));
 }
 
 // 3a2b. a mission's weather is set before the reset (runtime.js applyStart → startFlight): reset() trims the aircraft and
@@ -525,6 +586,10 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
   check('Hover HUD: green only while the timer runs (grounded at 10 m: not green, "yerde"; 18 m: green inside the +4 m slack, "(5–15, +4)"; 20 m: ▼)',
     !gnd.ok && !gnd.runs && /yerde/.test(gnd.text) && at18.ok && at18.runs && at18.text === '18 m (5–15, +4)' && !at20.ok && !at20.runs && at20.text.startsWith('▼') && air.ok && air.runs,
     JSON.stringify([gnd, at18, at20, air]));
+  // per frame: no allocation (CONTRIBUTING.md) — the check and the readout are one object each, overwritten per call
+  const c1 = hoverCheck(hd, smp(10)), ok1 = c1.ok, c2 = hoverCheck(hd, smp(30)), r1 = hoverReadout(hd, smp(10)), r2 = hoverReadout(hd, smp(30));
+  check('Hover check / readout: the same object on consecutive calls (no per-frame allocation), its fields the latest sample\'s',
+    c1 === c2 && ok1 && !c2.ok && c2.hi && r1 === r2 && !r2.ok && r2.text.startsWith('▼'), JSON.stringify({ c2, r2 }));
 }
 
 // 3a3. fail codes for the anonymous telemetry (`why`): passed by the objective, not read from the Turkish message
@@ -1051,12 +1116,19 @@ const cbrief = (res) => `${res.m.params.rw || ''} ${res.card ? `${res.card.point
     mk.armProps(false); const farOff = flashes(far), nearOff = flashes(near);
     mk.armProps(true); const farOn = flashes(far);
     mk.armProps(false); const farAgain = flashes(far);
+    // the result screen (runtime showResult → resetMarkers(markers, false)): a search failed during the armed hover
+    mk.armProps(true); resetMarkers(mk, false); const farResult = flashes(far), keptResult = pg.children.length === 1;
     const sar = buildMission('ist-arama-kurtarma', null);
     const phases = sar.objectives.map((_, i) => propsArmed(sar, i)).join(',');
     mk.dispose();
     check('SAR boat prop: on the hoist point in every variant, drawn by markers.setProps, kept across clear()', ok && kept, `variants ${ok}, kept ${kept}`);
-    check('SAR strobe: unarmed 7 km away never flashes, 2 km away it does; armed it flashes from 7 km; armed only at the hover objective (ring, hover, pad)',
-      farOff === 0 && nearOff > 0 && farOn > 0 && farAgain === 0 && phases === 'false,true,false', `far ${farOff} near ${nearOff} armed ${farOn} disarmed ${farAgain} phases ${phases}`);
+    check('SAR strobe: unarmed 7 km away never flashes, 2 km away it does; armed it flashes from 7 km; armed only at the hover objective (ring, hover, pad); the result screen disarms it (7 km: 0 flashes, the boat kept)',
+      farOff === 0 && nearOff > 0 && farOn > 0 && farAgain === 0 && phases === 'false,true,false' && farResult === 0 && keptResult, `far ${farOff} near ${nearOff} armed ${farOn} disarmed ${farAgain} result ${farResult} phases ${phases}`);
+    { // runtime.js uses it in both places (showMarkers, showResult): no bare markers.clear() left
+      const src = readFileSync(new URL('../src/missions/runtime.js', import.meta.url), 'utf8');
+      check('runtime: objective markers and the result screen go through resetMarkers (the result screen disarms the strobe)',
+        !/markers\.clear\(\)/.test(src) && /resetMarkers\(markers, false\)/.test(src.slice(src.indexOf('function showResult()'), src.indexOf('ui.showResult(result'))), '');
+    }
   }
   check('SAR boats: all three on the water', waterOk, SAR_BOATS.map((B) => `${B.x},${B.z} ${world.isWater(B.x, B.z)}`).join(' '));
   const sarDef = MISSIONS.find((x) => x.id === 'ist-arama-kurtarma');
@@ -1445,7 +1517,9 @@ function ffTracker(aircraft, category, hooks = {}) {
   W.put({ x: 1400, y: 120, z: 500, onGround: false, first: true });
   circle(W.put, 220, 80, -1, 372, 270);        // the wrong way round: never completes
   check('Free flight Kız Kulesi: UH-60 right circle (220 m, 80 m) → run from the first checkpoint, done; F-16 left circle (1.5 km, 320 m) → done; the wrong way → no result',
-    sh && dh && dh.data.ok && dh.data.stars >= 2 && df && df.data.ok && df.data.stars >= 2 && !W.last('done'),
+    sh && dh && dh.data.ok && dh.data.stars >= 2 && df && df.data.ok && df.data.stars >= 2 && !W.last('done')
+    // (the results as the tracker produced them, as "Sıralama" would send them: the shipped rules take them)
+    && [[dh, 'uh60'], [df, 'f16']].every(([d, ac]) => checkScore({ mission: d.data.board, score: d.data.score, stars: d.data.stars, ac, sid: 'abcdefghijklmnopqrstuv', sec: Math.round(d.data.time) }, SCTX).ok),
     `${dh ? `${dh.data.score} ${dh.data.stars}★ in ${dh.data.time.toFixed(0)} s` : 'heli no done'} | ${df ? `${df.data.score} ${df.data.stars}★ in ${df.data.time.toFixed(0)} s` : 'jet no done'}`);
 }
 // 5c. gates runs: Boğaz low pass (clock from gate 1; 4 s above 500 ft costs the "Alçak kalma" points), Haliç frames

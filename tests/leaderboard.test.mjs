@@ -277,9 +277,13 @@ check('shipped rules: every catalog mission present with its aircraft (rerun bui
     ['ist-ltfm-inis', 'ist-saw-inis', 'ist-gece-ils', 'sfo-28r'].every((id) => JSON.stringify(SHIPPED.missions[id].stars) === '[800,1400,1800]')
     && sub('ist-gece-ils', 1500, 3, 'a320neo').error === 'stars' && sub('ist-gece-ils', 1500, 2, 'a320neo').ok
     && sub('ist-gece-ils', 799, 1, 'a320neo').error === 'stars' && sub('ist-gece-ils', 1860, 3, 'a320neo').ok);
-  check('shipped rules ff boards: the exact maximum (Kız Kulesi v2 1250 accepted, 1251 / 1375 refused), card-based stars (ff-landing 800/3★, ff-land-series 1200/3★ refused; 1800 / 2700 accepted)',
-    sub('ff-ist-kiz-kulesi-v2', 1250, 3).ok && sub('ff-ist-kiz-kulesi-v2', 1251, 3).error === 'score' && sub('ff-ist-kiz-kulesi-v2', 1375, 3).error === 'score'
+  // (Kız Kulesi v2: the theoretical maximum (0 s, every ring perfect) is the board's cap; a score the tracker really
+  // produces is checked in tests/missions-ist.test.mjs 5b; the daily landing with its day reaches the star check)
+  const subDay = (mission, score, stars) => checkScore({ mission, score, stars, ac: 'a320neo', sid: SID, sec: 120, day: '20260924' }, sctx);
+  check('shipped rules ff boards: the exact maximum (Kız Kulesi v2 cap 1250, 1251 / 1375 refused), card-based stars (ff-landing 800/3★, ff-land-series 1200/3★, ff-ist-daily-land 1500/3★ with its day refused; 1800 / 2700 / 1500/2★ accepted)',
+    SHIPPED.missions['ff-ist-kiz-kulesi-v2'].scoreMax === 1250 && sub('ff-ist-kiz-kulesi-v2', 1251, 3).error === 'score' && sub('ff-ist-kiz-kulesi-v2', 1375, 3).error === 'score'
     && sub('ff-landing', 800, 3, 'a320neo').error === 'stars' && sub('ff-landing', 1800, 3, 'a320neo').ok && sub('ff-ist-daily-land', 1500, 3, 'a320neo').error === 'day'
+    && subDay('ff-ist-daily-land', 1500, 3).error === 'stars' && subDay('ff-ist-daily-land', 1500, 2).ok
     && sub('ff-land-series', 1200, 3, 'a320neo').error === 'stars' && sub('ff-land-series', 2700, 3, 'a320neo').ok && sub('ff-ist-land-series', 2100, 2, 'a320neo').ok);
   check('shipped rules emergency floors from the objective: ff-eng / ff-ist-motor 1479 refused, 1480 accepted (base + 40 × 12); flameout / autorotation 1400; ditch 1000 (a 0★ runway card completes it)',
     ['ff-eng', 'ff-ist-motor'].every((b) => sub(b, 1479, 1, 'a320neo').error === 'score' && sub(b, 1480, 1, 'a320neo').ok)
