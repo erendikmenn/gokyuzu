@@ -941,9 +941,14 @@ def build_topkapi(lod):
     return b
 
 
-def build_dolmabahce(lod):
+def build_dolmabahce(lod, ty=False):
+    """ty: the _ty rebuild (group 'ty', replaces dolmabahce) after the Commons photo "Dolmabahçe Palace from the
+    Bosphorus" (Radosław Botev, CC BY 3.0 pl): no dome on the Muayede hall (from the water it reads as a tall block,
+    ~27 m to the cornice, under a grey hipped roof), two-storey wings ~15-16 m, and the white quay along the shore."""
     s, o, h = site('dolmabahce')
-    b = Build('dolmabahce', 'Dolmabahçe Sarayı', lod)
+    b = Build('dolmabahce_ty' if ty else 'dolmabahce', 'Dolmabahçe Sarayı', lod)
+    # ty: the wings' eaves level with each other ~19 m (abs.) whatever their own design ground, the Muayede ~11 m above
+    g_mu = next(bl['g'] for bl in s['buildings'] if bl['id'] == s['muayede'])
     for bl in s['buildings']:
         nm = bl['name']
         if bl['id'] == s['clock']:
@@ -959,6 +964,9 @@ def build_dolmabahce(lod):
                 alem(b, cx, cy, bl['g'] + 26.8, h=1.5, r=0.1)
             b.ccap((cx, cy, bl['g'] - 2.0), (cx, cy, bl['g'] + 27.5), 5.5, solid=True)
             continue
+        if bl['id'] == s['muayede'] and ty:
+            palace_building(b, bl, 27.0, wall='palace', roof_h=6.0)
+            continue
         if bl['id'] == s['muayede']:
             cx, cy, ang, hl, hs, g = palace_building(b, bl, 26.0, wall='palace', roof_h=2.0)
             # the ceremonial hall's great dome (crown ≈ 36 m) rising over the roof
@@ -968,9 +976,9 @@ def build_dolmabahce(lod):
             b.ccap((cx, cy, g + 26.0), (cx, cy, g + 36.5), 17.0)
             continue
         if 'Selamlık' in nm:
-            H = 22.0
+            H = 16.0 - (bl['g'] - g_mu) if ty else 22.0
         elif 'Harem' in nm:
-            H = 19.0
+            H = 16.0 - (bl['g'] - g_mu) if ty else 19.0
         elif 'Resim' in nm:
             H = 18.0
         elif 'Kapı' in nm:
@@ -978,7 +986,101 @@ def build_dolmabahce(lod):
         else:
             H = bl['height'] or (bl['levels'] * 5.0 if bl['levels'] else 10.0)
         palace_building(b, bl, H, wall='palace' if H >= 14 else 'white', roof_h=min(3.0, H * 0.15))
+    if ty:
+        dolmabahce_quay(b, lod)
     return b
+
+
+# the shore in front of the palace (OSM natural=coastline way 4512609, ODbL; model frame), south-west -> north-east
+DOLMA_SHORE = [(-318.38, -193.57), (-312.32, -186.74), (158.91, 3.65), (189.88, 16.35), (245.52, 37.95), (284.37, 53.27),
+               (342.42, 76.18), (381.71, 91.56)]
+DOLMA_GATES = (-235.0, -120.0, -40.0, 60.0, 200.0, 320.0)      # sea gates along the quay (x, model frame)
+
+
+def dolmabahce_quay(b, lod):
+    """The quay: a level stone edge along the water's line (absolute +1.2 m, NOT re-snapped to the terrain: the runtime
+    shifts only anchors on land, so an anchored edge on the shoreline would zigzag between water and land), a white
+    parapet with piers, ornate sea gates; behind it a paved apron sloping to a row 16 m inland that is anchored to its
+    own design ground (0 m) and follows the terrain, covering its beach / tree strip in front of the façade."""
+    Z = 1.2
+    step = {0: 15.0, 1: 30.0, 2: 80.0}[lod]
+    P = []
+    for (xa, ya), (xc, yc) in zip(DOLMA_SHORE[:-1], DOLMA_SHORE[1:]):
+        n = max(1, int(math.ceil(math.hypot(xc - xa, yc - ya) / step)))
+        P += [(xa + (xc - xa) * k / n, ya + (yc - ya) * k / n) for k in range(n)]
+    P.append(DOLMA_SHORE[-1])
+    nrm = []
+    for i in range(len(P)):
+        a, c = P[max(0, i - 1)], P[min(len(P) - 1, i + 1)]
+        d = np.array(c) - np.array(a)
+        d = d / max(np.hypot(*d), 1e-6)
+        nrm.append(np.array([-d[1], d[0]]))                         # landward (left of travel: OSM coastline)
+    for mb in b.mb.values():
+        mb.anchor = None
+    b._anchor = None
+    if b.meta:
+        b.meta.anchor = None
+    mb = b['stone_plain']
+    rows = []
+    offs = ((0.0, Z, False), (7.0, Z, False), (16.0, 0.35, True)) if lod < 2 else ((0.0, Z, False), (16.0, 0.35, True))
+    for (x, y), nv in zip(P, nrm):
+        row = []
+        for off, z, anc in offs:
+            q = (x + nv[0] * off, y + nv[1] * off)
+            mb.anchor = (float(q[0]), 0.0, float(-q[1])) if anc else None
+            row.append(mb.add_verts([(q[0], q[1], z)]))
+        mb.anchor = None
+        row.append(mb.add_verts([(x, y, -2.5)]))                    # quay face down into the water
+        rows.append(row)
+    k = len(offs)
+    for A, C in zip(rows[:-1], rows[1:]):
+        for j in range(k - 1):                                      # apron (up)
+            mb.face((A[j], C[j], C[j + 1], A[j + 1]), [(0, 0), (4, 0), (4, 4), (0, 4)])
+        mb.face((A[k], C[k], C[0], A[0]), [(0, 0), (4, 0), (4, 1), (0, 1)])   # quay face (seaward)
+    # gate centres: interpolated on the shore polyline at x = gx (rigid, the same at every LOD)
+    gates = []
+    for gx in DOLMA_GATES:
+        for (xa, ya), (xc, yc) in zip(DOLMA_SHORE[:-1], DOLMA_SHORE[1:]):
+            if xa <= gx <= xc:
+                t = (gx - xa) / (xc - xa)
+                d = np.array([xc - xa, yc - ya]) / math.hypot(xc - xa, yc - ya)
+                gates.append((np.array([xa + (xc - xa) * t, ya + (yc - ya) * t]), d))
+                break
+    # parapet: white wall Z..Z+1.1 at 0.4 m inland (outer / inner / top faces), one collision box per segment
+    w = b['white']
+    R = [(np.array(p_) + nv * 0.4, nv) for p_, nv in zip(P, nrm)]
+    for (pa, na), (pc, nc) in zip(R[:-1], R[1:]):
+        ao, ai, co, ci = pa - na * 0.22, pa + na * 0.22, pc - nc * 0.22, pc + nc * 0.22
+        w.quad((ao[0], ao[1], Z), (co[0], co[1], Z), (co[0], co[1], Z + 1.1), (ao[0], ao[1], Z + 1.1), 2.0)   # sea side
+        w.quad((ci[0], ci[1], Z), (ai[0], ai[1], Z), (ai[0], ai[1], Z + 1.1), (ci[0], ci[1], Z + 1.1), 2.0)   # land side
+        w.quad((ao[0], ao[1], Z + 1.1), (co[0], co[1], Z + 1.1), (ci[0], ci[1], Z + 1.1), (ai[0], ai[1], Z + 1.1), 2.0)
+        if b.meta:
+            m_, d = (pa + pc) / 2, pc - pa
+            b.meta.obox((m_[0], m_[1], Z - 1.0), (d[0], d[1]), 0.3, float(np.hypot(*d)) / 2 + 0.1, 2.2, b.name)
+    if lod < 2:
+        for (q, nv) in R:                                           # parapet piers at the stations, not in a gateway
+            if any(np.hypot(*(q - gc)) < 5.5 for gc, _ in gates):
+                continue
+            ang = math.atan2(nv[1], nv[0])
+            ca, sa = math.cos(ang), math.sin(ang)
+            sq = [(q[0] + ca * u - sa * v, q[1] + sa * u + ca * v) for u, v in ((-0.45, -0.45), (0.45, -0.45), (0.45, 0.45), (-0.45, 0.45))]
+            extrude(w, sq, Z, Z + 1.7, 2, 2, top=True)
+    # sea gates: a white pier pair with lead caps and a 'palace' lintel panel over the opening
+    for gc, d in gates:
+        nv = np.array([-d[1], d[0]])
+        c = gc + nv * 0.4
+        ang = math.atan2(d[1], d[0])
+        for sgn in (-1, 1):
+            q = c + d * (sgn * 4.2)
+            sq = lambda r: [(q[0] + math.cos(ang) * u - math.sin(ang) * v, q[1] + math.sin(ang) * u + math.cos(ang) * v)
+                            for u, v in ((-r, -r), (r, -r), (r, r), (-r, r))]
+            extrude(w, sq(1.1), Z, Z + 7.2, 2, 4, top=lod >= 2)
+            if lod < 2:
+                extrude(b['lead'], sq(1.3), Z + 7.2, Z + 7.8, 2, 1, top=True)
+        if lod < 2:
+            quad = [c - d * 3.1 - nv * 0.3, c + d * 3.1 - nv * 0.3, c + d * 3.1 + nv * 0.3, c - d * 3.1 + nv * 0.3]
+            extrude(b['palace'], [tuple(p_) for p_ in quad], Z + 5.0, Z + 7.0, 6, 2.0, top=True, bottom=True)
+        b.cbox((c[0] - 5.3, c[1] - 1.2, Z), (c[0] + 5.3, c[1] + 1.2, Z + 7.8), yaw=ang)
 
 
 # ================================================================================================ skyscrapers
@@ -1063,6 +1165,9 @@ LANDMARKS = {
                                        dists=(1800, 8000), extra={'anchored': True}),
     'dolmabahce': lambda: export_landmark('dolmabahce', 'Dolmabahçe Sarayı', build_dolmabahce, site('dolmabahce')[1], 0.0,
                                           base='absolute', dists=(1800, 8000), extra={'anchored': True}),
+    'dolmabahce_ty': lambda: export_landmark('dolmabahce_ty', 'Dolmabahçe Sarayı', lambda lod: build_dolmabahce(lod, ty=True),
+                                             site('dolmabahce')[1], 0.0, base='absolute', dists=(1800, 8000),
+                                             extra={'anchored': True, 'group': 'ty', 'replaces': 'dolmabahce'}),
 }
 for _k in SKY:
     LANDMARKS[_k] = (lambda k: (lambda: build_skyline(k)))(_k)
