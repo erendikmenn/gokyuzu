@@ -30,7 +30,10 @@ function analyse({ runs, meta }) {
   const res = {};
   for (const a of meta.arms) {
     const ar = runs.filter((r) => r.arm === a.name);
-    const ev = evaluate(ar, a.schedule.pairs, { cpu, poses: plan.poses, primary: plan.primary, worldPerSide: (a.world || plan.world) === 'per-side', checkDraws: a.drawsCheck ?? plan.drawsCheck });
+    const perSide = (a.world || plan.world) === 'per-side';
+    const ev = evaluate(ar, a.schedule.pairs, { cpu, poses: plan.poses, primary: plan.primary, worldPerSide: perSide, checkDraws: a.drawsCheck ?? plan.drawsCheck });
+    // (b) and other per-side-world comparisons: also judged with pooled R7 and its pair part, descriptive only
+    const evPooled = perSide ? evaluate(ar, a.schedule.pairs, { cpu, poses: plan.poses, primary: plan.primary, worldPerSide: false, checkDraws: a.drawsCheck ?? plan.drawsCheck }) : null;
     const poses = {};
     for (const pose of plan.poses) {
       const e = ev.poses[pose];
@@ -47,7 +50,9 @@ function analyse({ runs, meta }) {
       const oc = (idx) => { const r = byRun.get(idx), h = r && r.poses && r.poses[pose] && r.poses[pose].host; return h ? h.otherCores : null; };
       const sv = valid.filter((p) => p.d != null && oc(p.a) != null && oc(p.b) != null);
       const sens = olsAdjust(sv.map((p) => p.d), sv.map((p) => oc(p.b) - oc(p.a)));
-      poses[pose] = { primary: plan.primary, counts: e.counts, sens, total: e.pairs.length, excluded: e.pairs.filter((p) => p.excluded).map((p) => ({ block: p.block, pair: p.pair, reasons: p.reasons })), metrics, worldMedian: e.worldMedian, fpsMedian: e.fpsMedian };
+      let pooled = null;
+      if (evPooled) { const ep = evPooled.poses[pose], vp = ep.pairs.filter((p) => !p.excluded && p.d != null); pooled = { n: vp.length, s: vp.length ? summarize(vp.map((p) => p.d), vp.map((p) => p.first)) : null }; }
+      poses[pose] = { primary: plan.primary, counts: e.counts, sens, pooled, total: e.pairs.length, excluded: e.pairs.filter((p) => p.excluded).map((p) => ({ block: p.block, pair: p.pair, reasons: p.reasons })), metrics, worldMedian: e.worldMedian, fpsMedian: e.fpsMedian };
     }
     res[a.name] = { aa: a.aa, A: a.A, B: a.B, runReasons: ev.runReasons, poses };
   }
@@ -90,6 +95,7 @@ for (const [name, a] of Object.entries(R)) {
   for (const [pose, p] of Object.entries(a.poses)) {
     out.push(`- ${pose}: ` + Object.entries(p.metrics).filter(([k]) => k !== p.primary).map(([k, m]) => `${k} ${f2(m.a)} / ${f2(m.b)} / ${m.s ? `${sgn(m.s.estimate)} [${sgn(m.s.lo)}..${sgn(m.s.hi)}]` : '–'}`).join('; '));
     out.push(`  - exclusions per rule: ${JSON.stringify(p.counts)}; sensitivity: ${p.primary} difference at equal background CPU ${p.sens ? sgn(p.sens.adjusted) : '–'} ${UNIT[p.primary] || 'ms'} (slope ${p.sens && p.sens.slope != null ? sgn(p.sens.slope) : '–'} ${UNIT[p.primary] || 'ms'} per core, n ${p.sens ? p.sens.n : 0})`);
+    if (p.pooled) out.push(`  - sensitivity, pooled R7 with its pair part (descriptive, not the verdict): n ${p.pooled.n}, estimate ${p.pooled.s ? sgn(p.pooled.s.estimate) : '–'} [${p.pooled.s ? `${sgn(p.pooled.s.lo)}..${sgn(p.pooled.s.hi)}` : '–'}]`);
     if (p.excluded.length) out.push(`  - excluded pairs: ${p.excluded.map((x) => `b${x.block + 1}p${x.pair + 1} (${x.reasons.join('; ')})`).join(' | ')}`);
   }
   out.push('');

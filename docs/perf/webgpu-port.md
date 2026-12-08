@@ -547,6 +547,18 @@ process tree, using 8-14 % of a core in the host snapshots, disappeared. Backgro
 fast windows and 0.44-0.99 in the others, well under R9's 1.5. Settle, R7 and R9 are unchanged; R7 caught the
 state through its effect. The phone session runs again from scratch under the tag `w3-phone`.
 
+Session stop (operational, not part of the rule; `ab-stats.mjs` STOP). A session pauses itself, and continues with
+`--resume` under the same plan and rule, in four cases:
+- 3 runs in a row whose background-CPU or R10 wait timed out;
+- more than 3 runs in a row excluded;
+- more than a third of at least 4 complete pairs excluded;
+- more than 15 min of R10 waiting beyond the 6 s minimum per run.
+The pair-based stops are checked only when a pair has just completed, so no valid pair spans a pause. The share
+limit was 30 % until `w3-phone` paused at 2 of 6 excluded pairs (an A/A pair on R7's pair part, an rn pair on R6
+halves). It was then set
+to one third, the verdict rule's own limit, without looking at the direction of any effect; the pause log did show
+four rn values at n = 2, as descriptive output.
+
 **Estimate and verdict** (per comparison, pose and the plan's primary metric; B − A):
 - Estimate: the order-balanced mean of the paired differences (mean of the A-first pairs' mean and the B-first pairs'
   mean). Interval: paired t (95 %, df = n − 1), centred on that estimate and widened by sqrt(n (1/nA + 1/nB)) / 2 for
@@ -569,15 +581,20 @@ state through its effect. The phone session runs again from scratch under the ta
 - (a) A/A: phone-cpu4 on `gpu.html` (WebGPU; the page of (b)), judged on render ms per drawn frame; desktop-high on
   `index.html`, judged on CPU ms per drawn frame (the primary metric and the floor of (c)).
 - (b) refresh narrowing, phone-cpu4, `gpu.html`, downtown-300 + ggb-low: A = `109ed11` (`feature/altyapi` right
-  before the refresh commits), B = `aa4a861`; render ms per drawn frame. R7 is per side, with no pair part. It was
-  pooled until two discarded desktop smoke sessions (4 runs each, sfo-ground, 4 s windows) showed world ms/s
-  differing by commit: 7.7-7.8 at `109ed11` vs 9.5-10.1 at `aa4a861` (where in world.update is not yet known),
-  so a pooled pair check would exclude every pair. World ms/s is co-reported. The table above used A = `354b6d6`,
-  whose range to `aa4a861` also holds the sim-worker prerequisites (world-sf
-  and `main.js` moves), so it would not isolate the refresh policy. `109ed11..aa4a861` touches `src/core/node-backend.js`,
-  `src/core/node-ports.js`, `src/ada/node/ports.js`, `src/world-sf/node/{aircraft,airports,city,ports,shadows,terrain}.js`
-  (the refresh policy, the shadow bindings epoch and the dev-only refresh tally, off by default), plus
-  `tools/perf/matrix.mjs`, `tools/perf/node-bench.mjs`, a test and this doc (not served to the page).
+  before the refresh commits), B = `aa4a861`; render ms per drawn frame.
+  - R7 is per side, with no pair part. The rule pools R7 only when both sides run the same world code, and
+    `109ed11..aa4a861` changes `src/world-sf/node/*`.
+  - It was set pooled at first and changed before the `w3-phone` session started (commit `144aec1`). Two discarded
+    desktop smoke sessions prompted the change (4 runs each, sfo-ground, 4 s windows): world ms/s 7.7-8.3 at
+    `109ed11`, and at `aa4a861` 9.5-10.1 in three runs and 7.7 in one. The world-unchanged sections (audio) rose with
+    it, so the cause, commit or thread speed state, is open.
+  - Also reported, descriptive only: (b) judged with pooled R7 and its pair part. World ms/s is co-reported.
+  - The table above used A = `354b6d6`, whose range to `aa4a861` also holds the sim-worker prerequisites (world-sf
+    and `main.js` moves), so it would not isolate the refresh policy.
+  - `109ed11..aa4a861` touches `src/core/node-backend.js`, `src/core/node-ports.js`, `src/ada/node/ports.js` and
+    `src/world-sf/node/{aircraft,airports,city,ports,shadows,terrain}.js` (the refresh policy, the shadow bindings
+    epoch and the dev-only refresh tally, off by default), plus `tools/perf/matrix.mjs`, `tools/perf/node-bench.mjs`,
+    a test and this doc (not served to the page).
 - (c) WebGL (`index.html`) vs WebGPU (`gpu.html`), `aa4a861`, desktop-high, downtown-300 + ggb-low + sfo-ground: CPU
   ms per drawn frame (render ms and main-thread task ms per drawn frame co-reported; WebGPU works outside rAF too).
   GPU ms from one extra block with timing on, not judged (different timer scopes). R7 per side, no R8 (the backends
