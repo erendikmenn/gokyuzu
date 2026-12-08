@@ -14,6 +14,16 @@ const AIM_DIST: f64 = 300.0;
 const NM: f64 = 1852.0;
 const NAV_KHDG_FIGHTER: f64 = 3.5;
 
+/// Glide-slope deviation in dots (+ = above the path) of a point `h` m above the threshold elevation and `along` m
+/// before the aim point, on a glide path of `gs_deg` degrees (3° when not finite): 1 dot = 0.35° × gp / 3, the ILS
+/// needle's scale (fixedwing-autopilot.js glideslopeDots; there the end's gsDeg / gs / gsTan). No Rust consumer yet
+/// (GPWS Mode 5 and the ILS needle are JS): RunwayEnd carries no gs_deg until one needs it (route_load RW 18).
+pub fn glideslope_dots(gs_deg: f64, h: f64, along: f64) -> f64 {
+    let theta = m::atan2(h, along) * 57.2958;
+    let gp = if gs_deg.is_finite() { gs_deg } else { GS_DEFAULT };
+    (theta - gp) / (0.35 * (gp / 3.0))
+}
+
 /// One runway end of `runwayEnds(world.runways)`. Strings (airport, ident, name) stay with the host: `id` is the
 /// position in the list, which the host maps to `name`.
 #[derive(Clone, Copy, Debug, Default)]

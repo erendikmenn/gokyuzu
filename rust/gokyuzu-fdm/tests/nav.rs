@@ -96,6 +96,21 @@ fn runway_end_glideslope() {
 }
 
 #[test]
+fn glideslope_dots_matches_js() {
+    // (gs_deg, h, along) → glideslopeDots({ gsDeg }, h, along) in V8 (NaN / ∞: an end without one, 3°)
+    let cases: [(f64, f64, f64, u64); 9] = [
+        (3.0, 60.0, 1200.0, 0xbfd928f5c3c55a53), (3.0, 150.0, 2500.0, 0x3ff3d2ba826d75a1),
+        (3.5, 183.4, 3000.0, 0xbf70c1c50b9fb249), (3.5, 100.0, 3000.0, 0xc00f2ae8a5e9c814),
+        (3.2, 400.0, 9000.0, 0xbffc146c05d45e26), (2.5, 10.0, 150.0, 0x40120588a7869dd3),
+        (4.5, -5.0, 800.0, 0xc02281cc658817a5), (f64::NAN, 60.0, 1200.0, 0xbfd928f5c3c55a53), (f64::INFINITY, 60.0, 1200.0, 0xbfd928f5c3c55a53),
+    ];
+    for (g, h, a, w) in cases {
+        let v = gokyuzu_fdm::autopilot::glideslope_dots(g, h, a);
+        assert_eq!(v.to_bits(), w, "gs {g} h {h} along {a}: {v} vs {}", f64::from_bits(w));
+    }
+}
+
+#[test]
 fn approach_geometry_matches_js() {
     let rw = ksfo28r();
     let env = Some(NavEnv { obstacle: false, bounds: Some(BOUNDS) });
