@@ -15,7 +15,7 @@ import { essentialKeys } from './tutorial-keys.js';
 import { shared } from './shared.js';
 import { STAR, ARROW, injectPartsCSS, starRow, createPointer, showLeaderboard } from './mission-parts.js';   // (shared with the free-flight panel)
 import { AIRCRAFT_SHORT, LEVEL_LABEL, MISSIONS } from '../missions/catalog.js';
-import { fmtDist, fmtInt, fmtTime, bearing, wrap180, dayLabel, FT } from '../missions/util.js';
+import { fmtDist, fmtInt, fmtTime, bearing, wrap180, dayLabel, FT, KT } from '../missions/util.js';
 import { ASSIST_MANUAL_NOTE } from './assist-hud.js';   // assisted flight: a mission flown by hand suspends it
 import { storedSettings } from '../core/settings.js';
 
@@ -39,6 +39,7 @@ const CSS = `
 .gkq-s3.on { display: flex; }
 .gkq-s3 svg { width: calc(18px * var(--ps, 1)); height: calc(18px * var(--ps, 1)); fill: var(--gk-orange-2); flex: 0 0 auto; transition: transform .12s linear; }
 .gkq-dv.up { color: #9fe0ff; } .gkq-dv.down { color: #ffd08a; }
+.gkq-dv.ok { color: #8fe3a0; } .gkq-dv.warn { color: #ffc46b; }
 .gkq-steps { display: flex; gap: 3px; margin-top: calc(6px * var(--ps, 1)); }
 .gkq-steps i { flex: 1 1 0; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .14); }
 .gkq-steps i.done { background: var(--gk-teal); } .gkq-steps i.cur { background: rgba(255, 162, 74, .8); }
@@ -226,7 +227,19 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       arrow.style.transform = `rotate(${Math.round(rel)}deg)`;
       dist = fmtDist(d);
       if (distEl.textContent !== dist) distEl.textContent = dist;
-      const showDv = o.def.type === 'gates' || o.def.type === 'hover' || o.def.type === 'bridge';
+      if (o.def.type === 'hover') {
+        // the hover's own height band (the numbers Hover.update tests: height above def.y, hmax + 4 m slack, r, maxKt)
+        // and which condition stops the timer: "12 m (5–15)", ▲ / ▼ outside the band, "hız" too fast, "uzak" off the circle
+        const hd = o.def, hgt = s.y - hd.y, lo = hgt < hd.hmin, hi = hgt > hd.hmax + 4;
+        const fast = s.gs > hd.maxKt * KT, far = d > hd.r;
+        const txt = `${lo ? '▲ ' : hi ? '▼ ' : ''}${Math.round(hgt)} m (${hd.hmin}–${hd.hmax})${fast ? ' · hız' : ''}${far ? ' · uzak' : ''}`;
+        const good = !lo && !hi && !fast && !far;
+        if (dvEl.textContent !== txt) dvEl.textContent = txt;
+        setCls(dvEl, 'up', false); setCls(dvEl, 'down', false); setCls(dvEl, 'ok', good); setCls(dvEl, 'warn', !good);
+        return;
+      }
+      setCls(dvEl, 'ok', false); setCls(dvEl, 'warn', false);
+      const showDv = o.def.type === 'gates' || o.def.type === 'bridge';
       const dv = (tg.y - s.y) / FT;
       const dvTxt = showDv && Math.abs(dv) >= 40 ? `${dv > 0 ? '▲' : '▼'} ${fmtInt(Math.abs(Math.round(dv / 10) * 10))} ft` : '';
       if (dvEl.textContent !== dvTxt) { dvEl.textContent = dvTxt; setCls(dvEl, 'up', dv > 0); setCls(dvEl, 'down', dv < 0); }
