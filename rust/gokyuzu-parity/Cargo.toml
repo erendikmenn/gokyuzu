@@ -1,0 +1,13 @@
+[package]
+name = "gokyuzu-parity"
+description = "Native parity runner: replays JS recordings (js/record.mjs) on the Rust core and diffs every field and event"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false
+
+[features]
+v8-arm64-fma = ["gokyuzu-fdm/v8-arm64-fma"]
+
+[dependencies]
+gokyuzu-fdm = { path = "../gokyuzu-fdm" }
