@@ -5,7 +5,7 @@
 //   node tools/perf/ab.mjs --config <plan.json> [--dry] [--smoke] [--resume]
 //   --resume: continue a paused session (same tag): runs already in <tag>.jsonl are skipped, the schedule is the same.
 //   The session pauses (exit code 3, ab-stats.mjs STOP; counted since this process started): 3 runs in a row whose
-//   background-CPU or foreign-browser (R10) wait timed out, more than 3 runs in a row excluded, more than 30 % of >= 4
+//   background-CPU or foreign-browser (R10) wait timed out, more than 3 runs in a row excluded, more than a third of >= 4
 //   complete pairs excluded, or more than 15 min of R10 waiting in all. The numbers go to the log.
 //
 // plan.json:

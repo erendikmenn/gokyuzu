@@ -130,8 +130,8 @@ const run = (idx, side, o = {}, po = {}) => ({ idx, side, calBefore: 60, calAfte
   check('stopCheck: between the runs of a pair only the quiet-wait stop applies',
     !S.stopCheck([r(true), r(true), r(true), r(true), r(true)], { done: 4, excluded: 4 }, S.STOP, { pairEnd: false }).stop
     && S.stopCheck([r(null, true), r(null, true), r(null, true)], { done: 0, excluded: 0 }, S.STOP, { pairEnd: false }).rule === 'quiet');
-  check('stopCheck: more than 30 % of at least 4 complete pairs excluded stops',
-    S.stopCheck([], { done: 4, excluded: 2 }).stop && !S.stopCheck([], { done: 10, excluded: 3 }).stop && !S.stopCheck([], { done: 3, excluded: 3 }).stop);
+  check('stopCheck: more than a third of at least 4 complete pairs excluded stops (2 of 6 does not)',
+    S.stopCheck([], { done: 4, excluded: 2 }).stop && !S.stopCheck([], { done: 6, excluded: 2 }).stop && !S.stopCheck([], { done: 10, excluded: 3 }).stop && !S.stopCheck([], { done: 3, excluded: 3 }).stop);
 }
 
 // estimate + verdict

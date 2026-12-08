@@ -312,7 +312,7 @@ export function ruleCounts(rows) {
  * reasons, or `quietTimeouts` runs in a row whose background-CPU or foreign-browser (R10) wait timed out; ab.mjs also
  * stops after `foreignWaitMin` minutes of R10 waiting in all.
  */
-export const STOP = { share: 0.3, minPairs: 4, consecutive: 3, quietTimeouts: 3, foreignWaitMin: 15 };
+export const STOP = { share: 1 / 3, minPairs: 4, consecutive: 3, quietTimeouts: 3, foreignWaitMin: 15 };
 
 /**
  * Exclusion status of the runs of evaluated, complete pairs: Map idx -> true when a reason of the run itself (run or
