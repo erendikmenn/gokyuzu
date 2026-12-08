@@ -297,6 +297,50 @@ export function ruleCounts(rows) {
   return c;
 }
 
+// ------------------------------------------------------------------------------------------ session stop (operational)
+/**
+ * When a session stops itself (a paused window, not a data rule): more than `share` of the completed pairs excluded
+ * (once at least `minPairs` pairs are complete), or more than `consecutive` runs in a row excluded by their own
+ * reasons, or `quietTimeouts` runs in a row whose background-CPU quiet wait timed out.
+ */
+export const STOP = { share: 0.3, minPairs: 4, consecutive: 3, quietTimeouts: 3 };
+
+/**
+ * Exclusion status of the runs of evaluated, complete pairs: Map idx -> true when a reason of the run itself (run or
+ * pose level, "A: " / "B: ") or of its pair excludes it at some pose. `ev` = evaluate() over complete pairs only.
+ */
+export function runStatus(ev) {
+  const st = new Map();
+  for (const p of Object.values(ev.poses)) for (const row of p.pairs) {
+    for (const idx of [row.a, row.b]) if (!st.has(idx)) st.set(idx, false);
+    for (const r of row.reasons) {
+      if (r.startsWith('A: ')) st.set(row.a, true);
+      else if (r.startsWith('B: ')) st.set(row.b, true);
+      else { st.set(row.a, true); st.set(row.b, true); }
+    }
+  }
+  return st;
+}
+
+/**
+ * Stop decision. runs = [{ t, excluded, quietTimedOut }] in time order (excluded: null while the run's pair is not
+ * complete); pairs = { done, excluded } over all arms (a pair counts as excluded when it is at any pose).
+ * pairEnd: the last run completed a pair; the share and run-streak stops apply only then (a stop between the two runs
+ * of a pair would leave a healthy first run to be paired after the pause). Returns { stop, why, rule }.
+ */
+export function stopCheck(runs, pairs, S = STOP, { pairEnd = true } = {}) {
+  let q = 0;
+  for (let i = runs.length - 1; i >= 0 && runs[i].quietTimedOut; i--) q++;
+  if (q >= S.quietTimeouts) return { stop: true, rule: 'quiet', why: `${q} runs in a row with a timed-out background-CPU wait` };
+  if (!pairEnd) return { stop: false, why: '' };
+  const known = runs.filter((r) => r.excluded != null);
+  let c = 0;
+  for (let i = known.length - 1; i >= 0 && known[i].excluded; i--) c++;
+  if (c > S.consecutive) return { stop: true, rule: 'streak', why: `${c} runs in a row excluded` };
+  if (pairs.done >= S.minPairs && pairs.excluded / pairs.done > S.share) return { stop: true, rule: 'share', why: `${pairs.excluded} of ${pairs.done} pairs excluded (${Math.round(100 * pairs.excluded / pairs.done)} %)` };
+  return { stop: false, why: '' };
+}
+
 // ------------------------------------------------------------------------------------------ estimate + verdict
 /**
  * Summary of valid paired differences `d` (B - A) with the side that ran first in each pair (`first`).

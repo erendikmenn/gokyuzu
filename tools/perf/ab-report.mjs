@@ -68,6 +68,7 @@ if (opt('--floor')) {
 const out = [];
 out.push(`## ${plan.tag}: ${plan.profile}, primary ${plan.primary} (B - A, ${UNIT[plan.primary] || 'ms'}), ${S.runs.length} runs, ${S.runs[0] ? S.runs[0].t0 : ''} .. ${S.runs.length ? S.runs[S.runs.length - 1].t1 : ''}`, '');
 out.push(`harness ${S.meta.harness}; rule thresholds ${JSON.stringify(S.meta.rule)}`, '');
+if (S.meta.resumes && S.meta.resumes.length) out.push(`paused and resumed: ${S.meta.resumes.map((r) => `${r.at} after ${r.done} runs (harness ${r.harness})`).join('; ')}`, '');
 for (const [name, a] of Object.entries(R)) {
   const side = (s) => `${s.commit || s.root}${s.copy ? `#${s.copy}` : ''} ${s.page || 'index.html'}${s.extra || ''}`;
   out.push(`### ${name}${a.aa ? ' (A/A)' : ''}: A = ${side(a.A)}, B = ${side(a.B)}`, '');

@@ -109,6 +109,24 @@ const run = (idx, side, o = {}, po = {}) => ({ idx, side, calBefore: 60, calAfte
   check('session medians: calibration, page loop (all samples), Node loop (before and after)', med.calMedian === 60 && med.loopMedian === 250 && near(med.nodeLoopMedian, 60.25));
 }
 
+// session stop (operational)
+{
+  const ev = { poses: { p: { pairs: [{ a: 1, b: 2, reasons: [] }, { a: 3, b: 4, reasons: ['A: R9 x'] }, { a: 5, b: 6, reasons: ['R8 pair draws'] }] }, q: { pairs: [{ a: 1, b: 2, reasons: ['B: R6 halves'] }] } } };
+  const st = S.runStatus(ev);
+  check('runStatus: own reasons mark that run, pair reasons both, any pose counts',
+    st.get(1) === false && st.get(2) === true && st.get(3) === true && st.get(4) === false && st.get(5) === true && st.get(6) === true);
+  const r = (excluded, q = false) => ({ excluded, quietTimedOut: q });
+  check('stopCheck: 4 excluded runs in a row stop (3 do not); unknown runs are skipped',
+    S.stopCheck([r(false), r(true), r(true), r(null), r(true), r(true)], { done: 3, excluded: 0 }).stop && !S.stopCheck([r(false), r(true), r(true), r(true)], { done: 3, excluded: 0 }).stop);
+  check('stopCheck: 3 timed-out quiet waits in a row stop',
+    S.stopCheck([r(null, true), r(null, true), r(null, true)], { done: 0, excluded: 0 }).stop && !S.stopCheck([r(null, true), r(null, true), r(null)], { done: 0, excluded: 0 }).stop);
+  check('stopCheck: between the runs of a pair only the quiet-wait stop applies',
+    !S.stopCheck([r(true), r(true), r(true), r(true), r(true)], { done: 4, excluded: 4 }, S.STOP, { pairEnd: false }).stop
+    && S.stopCheck([r(null, true), r(null, true), r(null, true)], { done: 0, excluded: 0 }, S.STOP, { pairEnd: false }).rule === 'quiet');
+  check('stopCheck: more than 30 % of at least 4 complete pairs excluded stops',
+    S.stopCheck([], { done: 4, excluded: 2 }).stop && !S.stopCheck([], { done: 10, excluded: 3 }).stop && !S.stopCheck([], { done: 3, excluded: 3 }).stop);
+}
+
 // estimate + verdict
 {
   // order effect: A-first pairs read +0.4, B-first +0.2 (true effect 0.3, drift ±0.1); 3 A-first + 1 B-first left

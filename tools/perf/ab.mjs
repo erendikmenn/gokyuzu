@@ -2,7 +2,11 @@
 // Paired, interleaved A/B harness with a pre-registered contamination rule (docs/perf/webgpu-port.md "Paired A/B
 // measurements"; statistics and rule in tools/perf/ab-stats.mjs, report in tools/perf/ab-report.mjs).
 //
-//   node tools/perf/ab.mjs --config <plan.json> [--dry] [--smoke]
+//   node tools/perf/ab.mjs --config <plan.json> [--dry] [--smoke] [--resume]
+//   --resume: continue a paused session (same tag): runs already in <tag>.jsonl are skipped, the schedule is the same.
+//   The session pauses (exit code 3, ab-stats.mjs STOP; counted since this process started): 3 runs in a row whose
+//   background-CPU quiet wait timed out, more than 3 runs in a row excluded, or more than 30 % of >= 4 complete pairs
+//   excluded. The numbers go to the log.
 //
 // plan.json:
 //   { "tag": "phone-rn", "profile": "phone-cpu4", "poses": ["downtown-300", "ggb-low"], "blocks": 4, "seed": 1,
@@ -43,7 +47,7 @@
 // Everything goes to $PERF_OUT/<tag>.jsonl (one line per run) and <tag>.meta.json (plan, schedule, rule, harness sha).
 import { launch, openGame, attach, setPose, settle, sleep, arg, flag, OUT, POSES, gpuBusy } from './lib.mjs';
 import { PROFILES } from './matrix.mjs';
-import { schedule, evaluate, RULE } from './ab-stats.mjs';
+import { schedule, evaluate, RULE, STOP, runStatus, stopCheck } from './ab-stats.mjs';
 import { spawn, execSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -393,7 +397,7 @@ export async function runOne({ plan, arm, run, sideName, side, root, log }) {
 // ------------------------------------------------------------------------------------------ session
 async function main() {
   const file = arg('--config', null);
-  if (!file) { console.error('usage: node tools/perf/ab.mjs --config <plan.json> [--dry] [--smoke]'); process.exit(2); }
+  if (!file) { console.error('usage: node tools/perf/ab.mjs --config <plan.json> [--dry] [--smoke] [--resume]'); process.exit(2); }
   const plan = loadPlan(file);
   if (flag('--smoke')) { plan.tag = `${plan.tag}-smoke`; plan.blocks = 1; plan.extraBlocks = 0; }
   const harness = tryRun(() => sh('git rev-parse --short=12 HEAD', { cwd: REPO }).trim() + (sh('git status --porcelain tools/perf', { cwd: REPO }).trim() ? '+dirty' : ''));
@@ -404,19 +408,65 @@ async function main() {
   const est = arms.length * plan.blocks * 4;
   log(`plan ${plan.tag}: ${plan.profile}, poses ${plan.poses.join(',')}, ${arms.map((a) => `${a.name} [${a.sched.runs.map((r) => r.side).join('')}]`).join(' | ')}; ${est} runs`);
   if (flag('--dry')) { for (const a of arms) log(`  ${a.name}: A ${JSON.stringify(a.A)} B ${JSON.stringify(a.B)}`); return; }
-  if (fs.existsSync(out)) throw new Error(`${out} exists: pick another tag`);
+  const resume = flag('--resume');
+  if (fs.existsSync(out) && !resume) throw new Error(`${out} exists: pick another tag (or --resume a paused session)`);
+  const done = new Set(resume && fs.existsSync(out) ? fs.readFileSync(out, 'utf8').trim().split('\n').filter(Boolean).map((l) => { const r = JSON.parse(l); return `${r.arm}:${r.idx}`; }) : []);
+  if (resume) log(`resume: ${done.size} runs already measured`);
+  const since = new Date().toISOString();
   for (const a of arms) { a.roots = { A: sideRoot(a.A), B: sideRoot(a.B) }; log(`  ${a.name}: A ${a.roots.A} ${a.A.page || 'index.html'}${a.A.extra || ''} | B ${a.roots.B} ${a.B.page || 'index.html'}${a.B.extra || ''}`); }
   // the machine must not idle-sleep or dim during the session: an assertion held only while this process lives
   if (plan.caffeinate) spawn('caffeinate', ['-dims', '-w', String(process.pid)], { stdio: 'ignore' }).unref();
-  const started = new Date().toISOString();
-  fs.writeFileSync(path.join(OUT, `${plan.tag}.meta.json`), JSON.stringify({ plan, harness, rule: RULE, started, arms: arms.map((a) => ({ name: a.name, aa: !!a.aa, A: a.A, B: a.B, world: a.world, drawsCheck: a.drawsCheck, noExtra: !!a.noExtra, roots: a.roots, schedule: a.sched })) }, null, 1));
+  const metaFile = path.join(OUT, `${plan.tag}.meta.json`);
+  let started = new Date().toISOString(), harness0 = harness, resumes = [];
+  if (resume && fs.existsSync(out)) {
+    // a resumed session must be the same plan (the schedule and the sides follow from it); the first harness sha is kept
+    if (!fs.existsSync(metaFile)) throw new Error(`--resume: ${metaFile} missing`);
+    const old = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+    if (JSON.stringify(old.plan) !== JSON.stringify(plan)) throw new Error('--resume: the plan differs from the paused session\'s');
+    started = old.started; harness0 = old.harness; resumes = [...(old.resumes || []), { at: new Date().toISOString(), harness, done: done.size }];
+  }
+  const writeMeta = () => fs.writeFileSync(metaFile, JSON.stringify({ plan, harness: harness0, resumes, rule: RULE, started, arms: arms.map((a) => ({ name: a.name, aa: !!a.aa, A: a.A, B: a.B, world: a.world, drawsCheck: a.drawsCheck, noExtra: !!a.noExtra, roots: a.roots, schedule: a.sched })) }, null, 1));
+  // resuming into a still busy machine: stop again before measuring anything
+  if (resumes.length) {
+    const q = await waitCpuQuiet();
+    if (!q.quiet) { log(`PAUSED ${new Date().toISOString()}: still not quiet at resume (background CPU ${JSON.stringify(q.samples)}); nothing measured`); process.exit(3); }
+  }
+  writeMeta();
+  // stop state: per arm evaluate() on its complete pairs (medians over all the arm's runs, as the rule); pairs and runs
+  // counted since this process started
+  const sessionState = (pairEnd) => {
+    const every = fs.readFileSync(out, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)), all = every.filter((r) => r.t0 >= since);
+    const status = new Map(), pairs = { done: 0, excluded: 0 };
+    for (const a of arms) {
+      const ar = every.filter((r) => r.arm === a.name), have = new Set(all.filter((r) => r.arm === a.name).map((r) => r.idx));
+      const complete = a.sched.pairs.filter((p) => have.has(p.a) && have.has(p.b));
+      if (!complete.length) continue;
+      const ev = evaluate(ar, complete, { cpu: PROFILES[plan.profile].cpu, poses: plan.poses, primary: plan.primary, worldPerSide: (a.world || plan.world) === 'per-side', checkDraws: a.drawsCheck ?? plan.drawsCheck });
+      for (const [idx, x] of runStatus(ev)) status.set(`${a.name}:${idx}`, x);
+      const exPairs = new Set();
+      for (const p of Object.values(ev.poses)) for (const row of p.pairs) if (row.excluded) exPairs.add(`${row.a}-${row.b}`);
+      pairs.done += complete.length; pairs.excluded += exPairs.size;
+    }
+    const runs = all.sort((x, y) => (x.t0 < y.t0 ? -1 : 1)).map((r) => ({ t: r.t0, excluded: status.has(`${r.arm}:${r.idx}`) ? status.get(`${r.arm}:${r.idx}`) : null, quietTimedOut: !!(r.cpuQuiet && r.cpuQuiet.quiet === false) }));
+    const tail = runs.slice(-6).map((r) => (r.excluded == null ? (r.quietTimedOut ? 'q' : '?') : r.excluded ? 'x' : 'o')).join('');
+    return { pairs, tail, check: stopCheck(runs, pairs, STOP, { pairEnd }) };
+  };
   const doBlock = async (a, b, sched) => {
     for (const run of sched.runs.filter((r) => r.block === b)) {
+      if (done.has(`${a.name}:${run.idx}`)) continue;
       const side = a[run.side];
       log(`[${a.name} block ${b + 1} ${run.order} run ${run.pos + 1}/4] side ${run.side} ${side.commit || side.root} ${side.page || 'index.html'}${side.extra || ''}`);
       const rec = await runOne({ plan, arm: a, run, sideName: run.side, side, root: a.roots[run.side], log });
       fs.appendFileSync(out, JSON.stringify(rec) + '\n');
       log(`  done: waited ${rec.quiet && (rec.quiet.waitedMs / 1000).toFixed(1)} s (GPU ${rec.gpuBusyBefore} %) + ${rec.cpuQuiet && (rec.cpuQuiet.waitedMs / 1000).toFixed(0)} s (background CPU ${rec.cpuQuiet && JSON.stringify(rec.cpuQuiet.samples)}), host loop ${rec.host.before && rec.host.before.nodeLoopMs} ms, cal ${rec.calBefore} -> ${rec.calAfter} ms, throttle ${JSON.stringify(rec.throttle)}, loop ${rec.loopMs} ms, load ${rec.host.before && rec.host.before.load1}, ${rec.info ? `${rec.info.backend.api} ${rec.info.quality} ${rec.info.sim}` : ''}${rec.error ? ` ERROR ${rec.error.split('\n')[0]}` : ''}`);
+      let st;
+      try { st = sessionState(run.pos % 2 === 1); } catch (e) { log(`  stop check failed (measurement continues): ${e.message}`); continue; }
+      log(`  session since ${since.slice(11, 19)}: ${st.pairs.excluded}/${st.pairs.done} complete pairs excluded, last runs ${st.tail}`);
+      if (st.check.stop) {
+        writeMeta();
+        log(`PAUSED ${new Date().toISOString()}: ${st.check.why}; continue with --resume`);
+        process.exit(3);
+      }
     }
   };
   for (let b = 0; b < plan.blocks; b++) for (const a of arms) await doBlock(a, b, a.sched);
@@ -425,17 +475,18 @@ async function main() {
     const runs = fs.readFileSync(out, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     for (const a of arms) {
       if (a.noExtra) continue;   // (an arm can opt out, e.g. the A/A arms: extra blocks go to the comparison)
-      const ar = runs.filter((r) => r.arm === a.name);
-      const ev = evaluate(ar, a.sched.pairs, { cpu: PROFILES[plan.profile].cpu, poses: plan.poses, primary: plan.primary, worldPerSide: (a.world || plan.world) === 'per-side', checkDraws: a.drawsCheck ?? plan.drawsCheck });
-      const short = plan.poses.filter((p) => ev.poses[p].valid.length < RULE.minPairs || ev.poses[p].excludedShare > RULE.maxExcludedShare);
-      if (!short.length) continue;
       const nb = plan.blocks + x;
+      // decided on the blocks before nb only (a resumed session may already hold part of block nb: then it is finished)
+      const ar = runs.filter((r) => r.arm === a.name), begun = ar.some((r) => r.block === nb);
+      const ev = evaluate(ar.filter((r) => r.block < nb), a.sched.pairs, { cpu: PROFILES[plan.profile].cpu, poses: plan.poses, primary: plan.primary, worldPerSide: (a.world || plan.world) === 'per-side', checkDraws: a.drawsCheck ?? plan.drawsCheck });
+      const short = plan.poses.filter((p) => ev.poses[p].valid.length < RULE.minPairs || ev.poses[p].excludedShare > RULE.maxExcludedShare);
+      if (!short.length && !begun) continue;
       const ext = schedule(1, plan.seed * 1000 + arms.indexOf(a), nb);   // (the arm's seeded sequence continued; run idx = block * 4 + pos)
       a.sched.runs.push(...ext.runs); a.sched.pairs.push(...ext.pairs);
-      log(`extra block ${nb + 1} for ${a.name}: ${short.join(',')} below ${RULE.minPairs} valid pairs or above a third excluded`);
+      writeMeta();
+      log(`extra block ${nb + 1} for ${a.name}: ${begun ? 'resumed' : `${short.join(',')} below ${RULE.minPairs} valid pairs or above a third excluded`}`);
       await doBlock(a, nb, ext);
     }
-    fs.writeFileSync(path.join(OUT, `${plan.tag}.meta.json`), JSON.stringify({ plan, harness, rule: RULE, started, arms: arms.map((a) => ({ name: a.name, aa: !!a.aa, A: a.A, B: a.B, world: a.world, drawsCheck: a.drawsCheck, noExtra: !!a.noExtra, roots: a.roots, schedule: a.sched })) }, null, 1));
   }
   log(`window closed (last measured run ended) ${new Date().toISOString()}; results ${out}; report: node tools/perf/ab-report.mjs ${out}`);
 }
