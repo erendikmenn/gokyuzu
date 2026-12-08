@@ -69,6 +69,10 @@ class MD:
         o.sharp = list(self.sharp)
         return o
 
+    def flipped(self):
+        self.faces = [f[::-1] for f in self.faces]
+        return self
+
     def mirrored(self):
         """Mirror across y = 0 (winding flipped)."""
         V = self.verts.copy()
@@ -167,23 +171,28 @@ FUS_KEYS = np.array([
     [4.05, 2.060, 1.015, 0.462, 1.500, 3.2, 2.5, 2.000],
     [4.60, 2.100, 1.005, 0.478, 1.510, 4.2, 2.6, 2.030],
     [5.20, 2.110, 1.000, 0.488, 1.520, 4.8, 2.6, 2.040],
-    [5.80, 2.150, 0.990, 0.493, 1.520, 4.6, 2.7, 2.050],
-    [6.20, 2.290, 0.975, 0.505, 1.500, 3.8, 2.8, 2.070],
-    [6.45, 2.420, 0.965, 0.560, 1.480, 3.0, 2.8, 2.090],
-    [6.80, 2.415, 0.950, 0.690, 1.450, 2.4, 2.9, 2.080],
-    [7.20, 2.395, 0.935, 0.790, 1.430, 2.4, 3.0, 2.060],
-    [7.60, 2.370, 0.925, 0.810, 1.420, 2.4, 3.0, 2.040],
-    [8.20, 2.330, 0.915, 0.800, 1.420, 2.4, 3.0, 2.010],
-    [8.80, 2.270, 0.910, 0.770, 1.420, 2.4, 3.0, 1.980],
-    [9.60, 2.190, 0.910, 0.735, 1.420, 2.4, 3.0, 1.940],
-    [10.40, 2.110, 0.915, 0.715, 1.420, 2.5, 3.0, 1.900],
-    [11.20, 2.035, 0.925, 0.700, 1.420, 2.5, 3.0, 1.860],
-    [12.00, 1.965, 0.940, 0.685, 1.410, 2.6, 3.0, 1.820],
-    [12.80, 1.900, 0.960, 0.665, 1.400, 2.7, 3.0, 1.790],
-    [13.50, 1.840, 0.985, 0.640, 1.390, 2.8, 3.0, 1.760],
-    [14.12, 1.790, 1.010, 0.620, 1.380, 2.8, 3.0, 1.730],
+    [5.80, 2.180, 0.990, 0.493, 1.520, 4.6, 2.7, 2.050],
+    [6.20, 2.420, 0.975, 0.505, 1.500, 3.8, 2.8, 2.070],
+    # behind the canopy (opaque rear part ends at 6.45, z 2.53): a straight fairing slope down to ~8.3 (2.30), then
+    # the shallower spine line to the dorsal fillet (2.09 @ 10.68) -- beam-on photo
+    [6.45, 2.530, 0.965, 0.560, 1.480, 3.0, 2.8, 2.090],
+    [6.80, 2.487, 0.950, 0.690, 1.450, 2.5, 2.9, 2.080],
+    [7.20, 2.438, 0.935, 0.785, 1.430, 2.4, 3.0, 2.060],
+    [7.60, 2.388, 0.925, 0.800, 1.420, 2.4, 3.0, 2.040],
+    # area rule: waist behind the intake shoulders at mid root chord, wider again over the engine bay
+    [8.20, 2.313, 0.915, 0.760, 1.420, 2.4, 3.0, 2.010],
+    [8.80, 2.255, 0.910, 0.705, 1.420, 2.4, 3.0, 1.980],
+    [9.40, 2.205, 0.910, 0.685, 1.420, 2.4, 3.0, 1.940],
+    [10.00, 2.150, 0.912, 0.692, 1.420, 2.5, 3.0, 1.920],
+    [10.70, 2.090, 0.918, 0.712, 1.420, 2.5, 3.0, 1.900],
+    [11.40, 2.030, 0.928, 0.720, 1.420, 2.6, 3.0, 1.860],
+    [12.10, 1.970, 0.942, 0.712, 1.410, 2.7, 3.1, 1.820],
+    [12.80, 1.910, 0.960, 0.685, 1.400, 2.8, 3.2, 1.790],
+    [13.35, 1.865, 0.975, 0.650, 1.370, 3.0, 3.3, 1.760],
+    [13.68, 1.835, 0.985, 0.628, 1.340, 3.0, 3.3, 1.730],
+    [13.86, 1.700, 0.990, 0.618, 1.310, 3.0, 3.3, 1.700],
 ])
-FUS_S0, FUS_S1 = 0.52, 14.12
+FUS_S0, FUS_S1 = 0.52, 13.86      # painted skin ends at 13.86; bare nozzle shrouds to 14.36
 # cockpit opening (under the windscreen + canopy): s range, cut along the zs rim
 CK_S0, CK_S1 = 4.05, 6.45
 # ring sampling (per half): top -> rim, rim -> max width, max width -> bottom
@@ -200,8 +209,44 @@ def _se(t, n):
     return np.sign(t) * np.abs(t) ** (2.0 / n)
 
 
+# tail: the section turns into the hull of the two nozzle shrouds (a stadium around both engines)
+WRAP_S0, WRAP_S1 = 12.95, 13.86
+WRAP_TOP_S0 = 13.60
+WRAP_R = 0.318
+
+
+def _stadium_half(nu_pts, nl_pts):
+    """Right half of the hull around two circles (y = +-NOZ_Y, z = NOZ_Z, r = WRAP_R): top -> max width -> bottom."""
+    yc, zc, r = NOZ_Y, NOZ_Z, WRAP_R
+    flat, arc = yc, math.pi / 2 * r
+
+    def path(n, sign):
+        out = []
+        for u in np.linspace(0, flat + arc, n):
+            if u <= flat:
+                out.append((u, zc + sign * r))
+            else:
+                a = (u - flat) / r
+                out.append((yc + r * math.sin(a), zc + sign * r * math.cos(a)))
+        return np.array(out)
+    up = path(nu_pts, 1)
+    lo = path(nl_pts, -1)[::-1]
+    return np.concatenate([up[:-1], lo])
+
+
 def half_section(s, p=None):
     """(NHALF, 2) (y, z) points of the right half section at station s, from the top centerline to the bottom."""
+    if s > WRAP_S0:
+        se = _half_section(s, p)
+        # sides / belly blend from WRAP_S0, the top centreline only behind the fin trailing edge (13.60)
+        i = np.arange(NHALF)
+        s0 = np.interp(i, [0, N_TOP, N_TOP + N_UP], [WRAP_TOP_S0, WRAP_TOP_S0, WRAP_S0])
+        t = smoothstep(0, 1, (s - s0) / (WRAP_S1 - s0))[:, None]
+        return se * (1 - t) + _stadium_half(N_TOP + N_UP + 1, N_LO + 1) * t
+    return _half_section(s, p)
+
+
+def _half_section(s, p=None):
     if p is None:
         p = fus_params(s)[0]
     zt, zb, w, zw, nu, nl, zs = p
@@ -224,7 +269,7 @@ def fus_stations():
     s += list(np.linspace(1.75, 4.0, 15))
     s += list(np.linspace(CK_S0, CK_S1, 25))      # cockpit (canopy rim)
     s += list(np.linspace(6.55, 8.0, 14))
-    s += list(np.linspace(8.15, 14.12, 40))
+    s += list(np.linspace(8.15, FUS_S1, 40))
     return np.unique(np.round(np.array(s), 4))
 
 
@@ -267,6 +312,7 @@ def fuselage():
     md.faces = [md.faces[k] for k in ok]
     md.mat = [md.mat[k] for k in ok]
     md.name = 'fuselage'
+    md.flipped()                                   # outward normals
     return md, S, rings
 
 
@@ -304,13 +350,21 @@ def fus_top_z(s, y):
 # ----------------------------------------------------------------------------------------------------------------------
 # Canopy: windscreen (fixed) + canopy (hinged at the rear). Sections from the rim (sill) up to the top line.
 CANOPY_TOP = np.array([[4.05, 2.075], [4.40, 2.245], [4.75, 2.410], [4.95, 2.480], [5.30, 2.548], [5.70, 2.570],
-                       [6.05, 2.545], [6.30, 2.490], [6.45, 2.425]])
+                       [6.00, 2.565], [6.20, 2.553], [6.45, 2.530]])
 WS_BOW = 4.93          # windscreen arch (front of the moving canopy)
+CANOPY_GLASS_END = 6.10  # transparency ends here; the canopy's aft part is an opaque fairing down onto the spine
 CANOPY_HINGE = (6.43, 0.0, 2.16)
+CANOPY_BLEND0 = 6.02     # from here the canopy section morphs into the fuselage section (no step at 6.45)
 
 
 def canopy_top(s):
     return float(pchip(CANOPY_TOP[:, 0], CANOPY_TOP[:, 1], s)[0])
+
+
+def _resample(P, n):
+    d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+    u = np.linspace(0, d[-1], n)
+    return np.column_stack([np.interp(u, d, P[:, k]) for k in range(P.shape[1])])
 
 
 def canopy_section(s, n=14, lift=0.0, inset=0.0):
@@ -322,6 +376,17 @@ def canopy_section(s, n=14, lift=0.0, inset=0.0):
     ne = 2.15
     y = ry * _se(np.sin(a), ne)
     z = rz + (zt - rz) * _se(np.cos(a), ne)
+    t = smoothstep(CANOPY_BLEND0, CK_S1, s)
+    if t > 0:
+        h = half_section(s)[:N_TOP + 1][::-1]          # rim -> top (right half)
+        h = _resample(h, n + 1)
+        fy = np.r_[-h[:, 0], h[::-1, 0][1:]]
+        fz = np.r_[h[:, 1], h[::-1, 1][1:]] + lift
+        if inset:
+            fy = np.sign(fy) * np.maximum(np.abs(fy) - inset, 0)
+            fz = fz - inset
+        y = y * (1 - t) + fy * t
+        z = z * (1 - t) + fz * t
     return np.column_stack([np.full(len(a), s), y, z])
 
 
@@ -436,9 +501,11 @@ def wing_hinge(y0, y1, frac, upper=False):
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Tip tanks (display-smoke liquid on the real aircraft): bodies of revolution
-TANK_PROFILE = np.array([[0.00, 0.000], [0.06, 0.040], [0.20, 0.078], [0.45, 0.120], [0.80, 0.158], [1.20, 0.186],
-                         [1.55, 0.198], [1.80, 0.200], [2.55, 0.200], [2.85, 0.190], [3.10, 0.150], [3.25, 0.095],
-                         [3.33, 0.050], [3.36, 0.030]])
+# area-ruled: full body ahead of the wing tip, a waist at 8.2-8.5 where the tip chord starts, a second bulge behind it
+TANK_PROFILE = np.array([[0.00, 0.000], [0.06, 0.040], [0.20, 0.078], [0.45, 0.120], [0.80, 0.160], [1.05, 0.183],
+                         [1.30, 0.197], [1.50, 0.200], [1.72, 0.193], [1.88, 0.184], [2.02, 0.183], [2.20, 0.190],
+                         [2.45, 0.197], [2.62, 0.195], [2.85, 0.182], [3.06, 0.150], [3.22, 0.100], [3.31, 0.055],
+                         [3.36, 0.030]])
 
 
 def revolve(profile, origin, axis=(1, 0, 0), n=24, up=(0, 0, 1), close0=True, close1=True):
@@ -500,7 +567,7 @@ def stabilator_right():
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Fin + rudder. Sections are horizontal (z levels); LE / TE as functions of z; a dorsal fillet at the root.
-FIN_Z = np.array([1.70, 1.86, 1.96, 2.06, 2.16, 2.30, 2.60, 3.00, 3.40, 3.80, 4.02])
+FIN_Z = np.array([1.60, 1.86, 1.96, 2.06, 2.16, 2.30, 2.60, 3.00, 3.40, 3.80, 4.02])
 RUD_Z0, RUD_Z1 = 2.12, 3.62
 RUD_C = 0.70
 
@@ -508,7 +575,7 @@ RUD_C = 0.70
 def fin_le(z):
     # straight LE (11.13 at z 2.25 .. 12.39 at 4.02, i.e. 35.4°) bending into the dorsal fillet below z 2.25
     straight = 10.85 + (z - 1.85) * 0.7097
-    fil = np.interp(z, [1.70, 1.86, 1.96, 2.06, 2.16, 2.30], [10.30, 10.42, 10.53, 10.66, 10.86, 11.16])
+    fil = np.interp(z, [1.60, 1.86, 1.96, 2.06, 2.16, 2.30], [10.20, 10.42, 10.53, 10.66, 10.86, 11.16])
     return np.where(z < 2.30, np.maximum(fil, 0), straight)
 
 
@@ -517,7 +584,7 @@ def fin_te(z):
 
 
 def fin_t_abs(z):
-    return float(np.interp(z, [1.70, 2.0, 2.3, 4.02], [0.115, 0.110, 0.105, 0.030]))
+    return float(np.interp(z, [1.60, 2.0, 2.3, 4.02], [0.115, 0.110, 0.105, 0.030]))
 
 
 def fin_loop(z, c0, c1, n):
@@ -530,7 +597,7 @@ def fin_loop(z, c0, c1, n):
 
 def fin_parts():
     fixed = MD(name='fin')
-    zs_a = [1.70, 1.86, 1.96, 2.06, RUD_Z0]
+    zs_a = [1.60, 1.86, 1.96, 2.06, RUD_Z0]
     zs_b = list(np.linspace(RUD_Z0, RUD_Z1, 8))
     zs_c = [RUD_Z1, 3.82, 4.02]
     fixed.add(loft_closed([fin_loop(z, 0.0, 1.0, 40) for z in zs_a]))
@@ -538,7 +605,7 @@ def fin_parts():
     fixed.add(loft_closed([fin_loop(z, 0.0, 1.0, 40) for z in zs_c]))
     g = 0.006
     rud = loft_closed([fin_loop(z, RUD_C + 0.006, 1.0, 8) for z in np.linspace(RUD_Z0 + g, RUD_Z1 - g, 5)])
-    return {'fin': fixed, 'rudder': rud}
+    return {'fin': fixed.flipped(), 'rudder': rud.flipped()}
 
 
 def rudder_hinge():
@@ -550,26 +617,36 @@ def rudder_hinge():
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Intakes: D-shaped side inlets just aft of the cockpit, splitter plates ahead of the inner wall
-INT_S0 = 5.90               # lip station (at the outer edge; the lip is raked 0.06 m)
-INT_Z0, INT_Z1 = 1.14, 1.84
-INT_YI, INT_YO = 0.515, 0.800
+INT_S0 = 5.90               # lip station
+# mouth: z 1.15-1.66 (0.51 tall, read off the beam-on photo), 0.26 wide outside the splitter gap.
+# Behind the lip the duct fairing stays a shoulder on the fuselage side, drops towards the wing root and sinks into
+# the fuselage at ~9.0 (the wing comes out of that shoulder).
+#            s     yo     yi     z0     z1
+INT_KEYS = np.array([
+    [5.90, 0.775, 0.515, 1.150, 1.660],
+    [6.30, 0.790, 0.500, 1.150, 1.665],
+    [6.70, 0.800, 0.450, 1.155, 1.650],
+    [7.10, 0.805, 0.400, 1.160, 1.620],
+    [7.50, 0.800, 0.400, 1.165, 1.580],
+    [7.90, 0.785, 0.400, 1.170, 1.530],
+    [8.30, 0.758, 0.400, 1.170, 1.470],
+    [8.70, 0.718, 0.400, 1.170, 1.420],
+    [9.05, 0.672, 0.400, 1.170, 1.380],
+])
+INT_Z0, INT_Z1 = 1.15, 1.66
+INT_YI, INT_YO = 0.515, 0.775
 
 
 def intake_section(s, inset=0.0, n=24):
-    """Right intake: (2n+2, 3) loop starting at the inner wall bottom, round the outside, back down the inner wall."""
-    t = np.clip((s - 6.70) / (7.50 - 6.70), 0, 1)
-    tt = t * t * (3 - 2 * t)
-    yo = INT_YO - 0.065 * tt - inset
-    yi = INT_YI + inset - 0.12 * tt
-    z0 = INT_Z0 + inset + 0.10 * tt
-    z1 = INT_Z1 - inset - 0.10 * tt
+    """Right intake: (n+1+k, 3) loop starting at the inner wall bottom, round the outside, back down the inner wall."""
+    yo, yi, z0, z1 = pchip(INT_KEYS[:, 0], INT_KEYS[:, 1:], s)[0]
+    yo, yi, z0, z1 = yo - inset, yi + inset, z0 + inset, z1 - inset
     zc, h = (z0 + z1) / 2, (z1 - z0) / 2
     a = np.linspace(-math.pi / 2, math.pi / 2, n + 1)
     ne = 2.6
     yy = yi + (yo - yi) * _se(np.cos(a), ne)
     zz = zc + h * _se(np.sin(a), ne)
     pts = np.column_stack([np.full(n + 1, s), yy, zz])
-    # inner wall (straight) from top back to bottom, a few points
     k = 5
     wall = np.column_stack([np.full(k, s), np.full(k, yi), np.linspace(z1, z0, k + 2)[1:-1]])
     return np.concatenate([pts, wall])
@@ -577,12 +654,11 @@ def intake_section(s, inset=0.0, n=24):
 
 def intake_right():
     """Outer shell + lip + duct (dark, slot 1)."""
-    S_out = [INT_S0, 6.05, 6.3, 6.6, 6.9, 7.2, 7.5]
+    S_out = [INT_S0, 6.05, 6.3, 6.6, 6.9, 7.2, 7.5, 7.8, 8.1, 8.4, 8.7, 9.05]
     outer = [intake_section(s) for s in S_out]
     lipA = intake_section(INT_S0 - 0.018, inset=0.012)
     lipB = intake_section(INT_S0 + 0.010, inset=0.030)
     duct = [intake_section(s, inset=0.030) for s in (INT_S0 + 0.06, 6.25, 6.6)]
-    # outer shell aft of the lip: loops reversed order so the lip/duct shell stays a single strip
     shell = grid(np.array([lipB, lipA, outer[0]] + outer[1:]), wrap=True)
     shell.set_mat(0)
     d = grid(np.array([lipB] + duct), wrap=True, cap1=True)
@@ -592,9 +668,18 @@ def intake_right():
     md.add(shell)
     md.add(d)
     # splitter plate (thin box) ahead of the inner wall
-    sp = box_poly_extrude([(5.66, 1.10), (6.30, 1.10), (6.30, 1.88), (5.66, 1.88), (5.62, 1.49)], INT_YI - 0.030,
+    sp = box_poly_extrude([(5.68, 1.12), (6.30, 1.12), (6.30, 1.70), (5.68, 1.70), (5.64, 1.41)], INT_YI - 0.030,
                           INT_YI - 0.012, axis='y')
     md.add(sp.set_mat(0))
+    return md
+
+
+def lerx_right():
+    """Small F-5A leading-edge root extension: a thin strake from the intake side into the wing LE (~0.3 x 0.55 m)."""
+    y0, y1 = 0.74, 1.04
+    poly = [(6.12, y0), (wing_le(y1) + 0.03, y1), (wing_le(y0) + 0.45, y0)]
+    md = box_poly_extrude(poly, WING_Z - 0.010, WING_Z + 0.014, axis='z')
+    md.name = 'lerx_R'
     return md
 
 
@@ -662,7 +747,9 @@ NOZ_R = 0.270
 def nozzle(side):
     """Outer shroud + lip + dark inner cone for one engine (side -1 = left = engine 1)."""
     y = side * NOZ_Y
-    prof_out = [(13.70, 0.300), (13.95, 0.296), (14.20, 0.283), (NOZ_EXIT, NOZ_R)]
+    # bare metal band aft of the painted skin (13.86), a small step where the nozzle petals start (14.10)
+    prof_out = [(13.70, 0.302), (13.86, 0.300), (13.98, 0.296), (14.10, 0.290), (14.115, 0.284), (14.24, 0.278),
+                (NOZ_EXIT, NOZ_R)]
     md = MD(name='nozzle')
     rings = []
     n = 36
@@ -670,7 +757,7 @@ def nozzle(side):
         a = np.linspace(0, 2 * math.pi, n, endpoint=False)
         rings.append(np.column_stack([np.full(n, s), y + r * np.cos(a), NOZ_Z + r * np.sin(a)]))
     sh = grid(np.array(rings), wrap=True, flip=True)
-    sh.mat = [0] * (n * 3) + [1] * n * 2
+    sh.mat = [0] * (n * (len(prof_out) - 1)) + [1] * n * 2
     md.add(sh)
     # inner: dark cylinder + turbine cone (emissive glow is a runtime effect)
     inner = [(NOZ_EXIT - 0.10, NOZ_R - 0.030), (13.90, 0.215), (13.70, 0.20)]

@@ -77,6 +77,23 @@ def lower_wing_z(s, y):
     return G.WING_Z - G.thick65(x, G.WING_T) * c + 0.004 * 4 * x * (1 - x) * c
 
 
+def tube(pts, r, n=8):
+    """Closed tube along a polyline (design frame)."""
+    P = np.asarray(pts, float)
+    rings = []
+    for i in range(len(P)):
+        t = P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]
+        t /= np.linalg.norm(t)
+        u = np.cross(t, (0, 0, 1.0))
+        if np.linalg.norm(u) < 1e-6:
+            u = np.cross(t, (0, 1.0, 0))
+        u /= np.linalg.norm(u)
+        v = np.cross(t, u)
+        a = np.linspace(0, 2 * math.pi, n, endpoint=False)
+        rings.append([P[i] + r * (math.cos(x) * u + math.sin(x) * v) for x in a])
+    return G.grid(np.array(rings), wrap=True, cap0=True, cap1=True)
+
+
 # ----------------------------------------------------------------------------------------------------------------------
 def build(M):
     """Build all exterior objects. Returns dict of named objects."""
@@ -91,18 +108,37 @@ def build(M):
                       (0.0, 0.0, 1.350), axis=(1, 0, 0), n=12, close1=False))
     static.append(U.mesh_object(pit, 'pitot', [M['chrome']], auto_angle=30))
     ant = G.MD()
-    ant.add(G.box_poly_extrude([(8.60, 2.24), (8.95, 2.21), (9.10, 2.52), (8.98, 2.53)], -0.012, 0.012, axis='y'))
+    # dorsal blade (photo: centred ~8.78, top ~2.65, raked aft)
+    zb_ = G.fus_top_z(8.72, 0) - 0.04
+    ant.add(G.box_poly_extrude([(8.57, zb_), (8.87, zb_), (8.99, 2.64), (8.85, 2.655)], -0.012, 0.012, axis='y'))
     ant.add(G.box_poly_extrude([(2.70, 1.08), (2.92, 1.08), (2.98, 0.80), (2.88, 0.79)], -0.010, 0.010, axis='y'))
     # AoA vane + small blade on the belly
     ant.add(G.box_poly_extrude([(10.6, 0.93), (10.85, 0.93), (10.95, 0.78), (10.80, 0.78)], -0.010, 0.010, axis='y'))
     static.append(U.mesh_object(ant, 'antennas', [M['skin']], auto_angle=30))
+    # small details: aft-fuselage side pipes, fin-root side fairings, arrestor hook
+    det = G.MD()
+    for sd in (1, -1):
+        pts = [(s_, sd * (G.fus_surface_y(s_, z_) - 0.008), z_)
+               for s_, z_ in zip(np.linspace(12.75, 13.85, 8), np.linspace(1.645, 1.600, 8))]
+        det.add(tube(pts, 0.020, n=8))
+        yb = G.fus_surface_y(11.75, 1.87) - 0.020
+        det.add(G.revolve([(0.0, 0.0), (0.12, 0.030), (0.35, 0.042), (0.70, 0.040), (0.85, 0.026), (0.92, 0.0)],
+                          (11.30, sd * yb, 1.87), axis=(1, 0, 0), n=12))
+    zb0 = G.fus_bottom_z(12.45, 0)
+    zb1 = G.fus_bottom_z(13.40, 0)
+    det.add(G.box_poly_extrude([(12.45, zb0 + 0.02), (13.40, zb1 + 0.02), (13.50, zb1 - 0.055), (13.42, zb1 - 0.065),
+                                (13.38, zb1 - 0.030), (12.45, zb0 - 0.028)], -0.022, 0.022, axis='y'))
+    static.append(U.mesh_object(det, 'details', [M['skin']], auto_angle=40))
 
     # intakes
     ir = G.intake_right()
     static.append(U.mesh_object(ir, 'intake_R', [M['skin'], M['skin_dark']], auto_angle=45))
     static.append(U.mesh_object(ir.mirrored(), 'intake_L', [M['skin'], M['skin_dark']], auto_angle=45))
 
-    # wings (fixed) + tip tanks + fin + nozzles
+    # wings (fixed) + LERX + tip tanks + fin + nozzles
+    lx = G.lerx_right()
+    static.append(U.mesh_object(lx, 'lerx_R', [M['skin']], auto_angle=30))
+    static.append(U.mesh_object(lx.mirrored(), 'lerx_L', [M['skin']], auto_angle=30))
     wr = G.wing_right()
     static.append(U.mesh_object(wr['wing'], 'wing_R', [M['skin']], auto_angle=35))
     static.append(U.mesh_object(wr['wing'].mirrored(), 'wing_L', [M['skin']], auto_angle=35))
@@ -185,7 +221,7 @@ def build(M):
         if parent is not None:
             U.parent_keep(E[name], parent)
         return E[name]
-    E_('eye_pilot', 5.55, 0.0, 2.37)
+    E_('eye_pilot', 5.57, 0.0, 2.36)
     E_('contact_nose', G.NOSE_AXLE[0], 0.0, 0.0)
     E_('contact_main_L', G.MAIN_AXLE[0], -G.MAIN_WHEEL_Y, 0.0)
     E_('contact_main_R', G.MAIN_AXLE[0], G.MAIN_WHEEL_Y, 0.0)
@@ -211,7 +247,7 @@ def build(M):
 def build_canopy(M):
     O = {}
     S_ws = np.linspace(4.05, G.WS_BOW, 8)
-    S_cn = np.linspace(G.WS_BOW + 0.012, 6.45, 14)
+    S_cn = np.linspace(G.WS_BOW + 0.012, G.CANOPY_GLASS_END, 12)
     # windscreen: glass loft + bow frame
     ws = G.grid(np.array([G.canopy_section(s) for s in S_ws]))
     ws_o = U.mesh_object(ws.set_mat(0), 'windscreen', [M['canopy_glass']], auto_angle=None)
@@ -228,9 +264,14 @@ def build_canopy(M):
     cn = G.grid(np.array([G.canopy_section(s) for s in S_cn]))
     cg = U.mesh_object(cn.set_mat(0), 'canopy_glass', [M['canopy_glass']], auto_angle=None)
     cf = G.MD()
-    aft = [G.canopy_section(s, lift=0.010) for s in (6.30, 6.46)]
+    # aft bow at the end of the glass, then the opaque aft fairing down onto the spine (two-sided)
+    aft = [G.canopy_section(s, lift=0.010) for s in (G.CANOPY_GLASS_END - 0.04, G.CANOPY_GLASS_END + 0.03)]
     cf.add(G.grid(np.array(aft)))
     cf.add(G.grid(np.array(aft), flip=True))
+    fair = [G.canopy_section(s, lift=0.002) for s in np.linspace(G.CANOPY_GLASS_END, G.CK_S1, 9)]
+    cf.add(G.grid(np.array(fair)))
+    cf.add(G.grid(np.array([G.canopy_section(s, lift=-0.010) for s in np.linspace(G.CANOPY_GLASS_END, G.CK_S1, 9)]),
+                  flip=True))
     # sill rails (both sides): strips from the rim up 4 cm along the canopy
     for sd in (1, -1):
         rows = []
