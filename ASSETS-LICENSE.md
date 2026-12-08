@@ -80,7 +80,8 @@ terms:
    public version its own name and logo.
 3. **Map data (ODbL 1.0).** Assets that hold data derived from OpenStreetMap or Overture Maps are Derivative Databases
    under the Open Database License 1.0: the city tiles (building footprints, heights, tree positions, obstacles), the
-   airport layouts, the landmark placement data, and the water, shore and land-class layers of the terrain. The
+   airport layouts, the landmark placement data, and the water, shore and land-class layers of the terrain, and the night light map
+   (`terrain/night_lights.png` + `.json`: road and building lights from OpenStreetMap). The
    database in these files is ODbL; textures and models embedded in them are CC BY-NC 4.0 as database contents. See
    [data/README.md](data/README.md).
 4. **FlightGear-derived sounds (GPL-2.0).** The autopilot-disconnect sounds of the A320neo and the 737 are derived from

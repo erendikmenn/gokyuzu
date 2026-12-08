@@ -73,7 +73,13 @@ void main() {
   float kind = iPar.x;
   if (iDir.w > -1.0) {
     vec3 d = iDir.xyz;
-    float c = dot(normalize(vec3(toCam.x, 0.0, toCam.z) + vec3(1e-6, 0.0, 0.0)), d);   // (straight above: not NaN)
+#ifdef APT_NIGHT
+    // (straight above the lamp the horizontal direction is undefined: treat it as on the beam axis, not NaN)
+    float hl = length(toCam.xz);
+    float c = hl > 1e-4 ? dot(vec3(toCam.x, 0.0, toCam.z) / hl, d) : 1.0;
+#else
+    float c = dot(normalize(vec3(toCam.x, 0.0, toCam.z)), d);
+#endif
     I *= smoothstep(iDir.w - 0.15, iDir.w + 0.2, c);
     // vertical beam: most lights visible from 0..25 deg above
     I *= smoothstep(-0.05, 0.02, toCam.y) * (1.0 - smoothstep(0.55, 0.9, toCam.y) * 0.8);
@@ -112,6 +118,7 @@ void main() {
     // own glow size when that is larger (near); brightness: alpha ramp below the threshold, then slow growth
     // (an absolute floor of 0.9 px: uMinPx scales with the drawing-buffer height, 0.65 px on a 390 px phone canvas)
     px = max(max(uMinPx * (0.5 + 0.30 * clamp(s, 0.0, 6.0)), 1.2 + 0.2 * clamp(s, 0.0, 6.0)), natural * 0.6);   // (Fable: 1.2 px floor, slower growth: far rows no longer merge into a bar)
+    px = min(px, uMinPx * 40.0);   // (near field: a floodlight 20 m away stays a glow, not a quarter of the screen)
     I = clamp(s * 0.8 + 0.6, 0.0, 1.0) * (0.55 + 0.18 * clamp(s, 0.0, 6.0));
     I *= 1.0 - smoothstep(uFarFade * 0.7, uFarFade, dist);
   }
@@ -155,7 +162,8 @@ export function buildLights(meta, A, ctx) {
   if (!P) return null;
   const n = T.length;
   const iPos = new Float32Array(n * 3), iCol = new Float32Array(n * 4), iDir = new Float32Array(n * 4), iPar = new Float32Array(n * 4);
-  const night = ctx.nightK > 0 && NIGHTFX.apt;   // the night candela model (docs/visual/gece.md "apt"), night pages only
+  // the night candela model (docs/visual/gece.md "apt"): night pages, WebGL only (the node backends port 'apt-lights')
+  const night = ctx.nightK > 0 && NIGHTFX.apt && !(ctx.renderer && ctx.renderer.isWebGPURenderer);
   const iCd = night ? new Float32Array(n) : null;
   for (let i = 0; i < n; i++) {
     const x = P[3 * i], zz = P[3 * i + 1], h = P[3 * i + 2];

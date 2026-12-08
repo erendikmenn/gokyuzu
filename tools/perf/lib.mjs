@@ -151,10 +151,10 @@ export const POSES = {
   'ist-bogaz-low':       { map: 'ist', ac: { x: 4073, z: -1581, alt: 80, hdg: 50.5 }, cam: 'chase', label: 'Boğaz at 80 m, 1.2 km before 15 Temmuz Şehitler Köprüsü (above the deck, under the tower tops)' },
   // over the Marmara off Kumkapı, 1.3 km south-west of Sultanahmet Camii, heading 45° (Sultanahmet, Ayasofya and Topkapı right of the aircraft, the Boğaz mouth ahead)
   'ist-sultanahmet-300': { map: 'ist', ac: { x: -847, z: 2899, alt: 300, hdg: 45 }, cam: 'chase', label: 'Sultanahmet at 300 m from off Kumkapı (1.3 km south-west), chase view' },
-  // night look (docs/visual/gece.md; open with &night=1): LTFJ 06L (threshold 27211.9, 14099.1, 89 m; grid heading 64.1°),
+  // night look (docs/visual/gece.md; open with &night=1): LTFJ 06L (threshold 27211.9, 14099.1, 89 m; grid heading 62.6°: runways.json headingTrue, the 64.1° geographic bearing is off the local grid),
   // 3.5° glide path aimed 300 m past the threshold, 3 NM (chase) and 1.5 NM (cockpit, open with --aircraft a320neo)
-  'ist-ltfj-final-06l':    { map: 'ist', ac: { x: 22484, z: 16395, alt: 429, hdg: 64.1 }, cam: 'chase', label: 'LTFJ 06L final, 3 NM out on the 3.5° glide path (429 m), chase view' },
-  'ist-ltfj-final-06l-ck': { map: 'ist', ac: { x: 24983, z: 15181, alt: 259, hdg: 64.1 }, cam: 'cockpit', label: 'LTFJ 06L final, 1.5 NM out on the 3.5° glide path (259 m), cockpit view' },
+  'ist-ltfj-final-06l':    { map: 'ist', ac: { x: 22546, z: 16518, alt: 429, hdg: 62.6 }, cam: 'chase', label: 'LTFJ 06L final, 3 NM out on the 3.5° glide path (429 m), chase view' },
+  'ist-ltfj-final-06l-ck': { map: 'ist', ac: { x: 25012, z: 15239, alt: 259, hdg: 62.6 }, cam: 'cockpit', label: 'LTFJ 06L final, 1.5 NM out on the 3.5° glide path (259 m), cockpit view' },
   'ist-free-bogaz-high':   { map: 'ist', ac: { x: -5000, z: 9000, alt: 2000, hdg: 0 }, free: { pos: [1200, 650, 4600], look: [5200, 0, -3200], fov: 60 }, label: 'Free camera: the Boğaz from 650 m over the Marmara, looking north-east (city, bridges, water)' },
   'ist-free-moon': { map: 'ist', ac: { x: -5000, z: 9000, alt: 2000, hdg: 0 }, free: { pos: [1200, 650, 4600], look: [7240, 4070, 11798], fov: 60 }, label: 'Free camera: 650 m over the Marmara toward the night moon (az 140°, el 35°), stars, the Asian shore below' },
 };

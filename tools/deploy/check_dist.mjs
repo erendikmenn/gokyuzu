@@ -11,6 +11,9 @@ const fdmCases = process.argv.includes('--no-fdm') ? [['uh60', 'KNGZ-24', '&sim=
   : [['uh60', 'KNGZ-24', '&sim=worker&fdm=wasm', { fdm: 'wasm', sim: 'worker' }], ['f16', 'KNGZ-24', '&fdm=wasm', { fdm: 'wasm', sim: 'thread' }]];
 cases.push(...fdmCases);
 if (process.argv.includes('--ist')) cases.push(['f16', 'LTBA-05'], ['a320neo', 'LTFM-35L'], ['b737', 'IST-AIR-LTFJ-FINAL'], ['uh60', 'IST-HOVER-GALATA'], ['f22', 'IST-AIR-BOGAZ']);
+// night smoke (docs/visual/gece.md): the night light map pair really loaded (not the black fallback)
+const nightCase = process.argv.includes('--ist') ? [['a320neo', 'IST-AIR-LTFJ-FINAL', '&night=1']] : [];
+cases.push(...nightCase);
 const UNVERSIONED_OK = new Set(['/assets/versions.json', '/assets/audio/manifest.json']);
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let bad = 0;
@@ -32,6 +35,10 @@ for (const [ac, sp, extra = '', expect = null] of cases) {
   await page.goto(`${base}index.html?aircraft=${ac}&spawn=${sp}${extra}`);
   await page.waitForTimeout(15000);
   const ok = await page.evaluate(() => !!(window.__game && window.__game.flight && window.__game.rig)).catch(() => false);
+  if (extra.includes('night=1')) {
+    const ng = await page.evaluate(() => globalThis.__gkNightGround || null).catch(() => null);
+    if (!ng || ng.state !== 'loaded') errors.add(`night light map not loaded: ${JSON.stringify(ng)}`);
+  }
   if (expect) {
     const got = await page.evaluate(() => ({ fdm: window.__game.fdm, sim: window.__game.simHost && window.__game.simHost.kind, reason: window.__game.fdmReason })).catch(() => ({}));
     if (got.fdm !== expect.fdm || got.sim !== expect.sim) errors.add(`expected ${JSON.stringify(expect)}, got ${JSON.stringify(got)}`);

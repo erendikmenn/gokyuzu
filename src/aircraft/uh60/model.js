@@ -1,5 +1,6 @@
 // UH-60M Black Hawk — model + rig (aircraft agent uh60). Blender source: blender/aircraft/uh60/build.py
 import * as THREE from 'three';
+import { NIGHTFX } from '../../world-sf/night.js';
 
 // URLs resolved against this module so they work from index.html and from dev/ pages alike
 const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -282,16 +283,15 @@ export function createRig(gltfScene) {
   const _sd = new THREE.Vector3();
   function interiorFill(dt) {
     if (!interiorMats.size && !hullMat) return;
-    if (!sunLight && (sunSearch -= dt) <= 0) {
+    let root = object;
+    while (root.parent) root = root.parent;
+    // night pages: the environment's night factor (environment.js), unless ?nightfx turns the cockpit part off
+    const nk = NIGHTFX.cockpit && root.userData ? root.userData.nightK : 0;
+    if (!(nk > 0) && !sunLight && (sunSearch -= dt) <= 0) {
       sunSearch = 2;
-      let root = object;
-      while (root.parent) root = root.parent;
       root.traverse((o) => { if (o.isDirectionalLight && (!sunLight || o.intensity > sunLight.intensity)) sunLight = o; });
     }
     let day = 0.6;
-    let root = object;
-    while (root.parent) root = root.parent;
-    const nk = root.userData && root.userData.nightK;   // night pages: the environment's night factor (environment.js)
     if (nk > 0) day = 0.6 * (1 - nk);
     else if (sunLight) {
       _sd.copy(sunLight.position).sub(sunLight.target.position).normalize();

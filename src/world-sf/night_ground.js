@@ -2,7 +2,7 @@
 // buildings (tools/geo/night_lights.py → assets/<map>/terrain/night_lights.png + .json). The terrain adds
 // emissive = (photo albedo + a floor) × (warm lamp × R + white LED × G) on land, so streets, avenues and built-up areas
 // glow in the colours of their lamps (no procedural lamp points; the city's windows and the airports are their own
-// layers). Night pages only (SF_NIGHT define on the terrain program); a missing map leaves a 1×1 black texture.
+// layers). Night pages only (SF_NIGHT_LAND / SF_NIGHT_WATER defines on the terrain program); a missing map leaves a 1×1 black texture.
 //
 // GPU: the PNG's R and G only, as an RG8 texture with mipmaps (2048² ≈ 11 MB with mips; phones / tablets take a 1024²
 // box-filtered copy, ≈ 2.8 MB). Values are sqrt-encoded (the shader squares them).
@@ -15,7 +15,23 @@ export function blackTexture() {
   return t;
 }
 
-/** Fills shared.uNightTex / uNightXform when the map has loaded (never throws on a missing map). */
+/**
+ * The sidecar and image agree and make sense: 4 finite ordered bounds, a square power-of-two image of 256..4096 px
+ * matching meta.size. Returns an error string or ''. (A bad pair must leave the black fallback, never NaN / Inf UVs.)
+ */
+export function nightPairError(meta, W, H) {
+  const b = meta && meta.box;
+  if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) return 'box is not 4 finite numbers';
+  if (!(b[2] > b[0] && b[3] > b[1])) return 'box is not ordered (minX, minZ, maxX, maxZ)';
+  if (!(W === H && W >= 256 && W <= 4096 && (W & (W - 1)) === 0)) return `image ${W}x${H} is not a square power of two 256..4096`;
+  if (meta.size !== undefined && meta.size !== W) return `image ${W} px does not match size ${meta.size}`;
+  return '';
+}
+
+// (what happened to the map, for tools/deploy/check_dist.mjs and perf records: state, uploaded texture size)
+const report = (state, w = 0, h = 0) => { globalThis.__gkNightGround = { state, w, h }; };
+
+/** Fills shared.uNightTex / uNightXform when the map has loaded (never throws on a missing or bad map). */
 export async function loadNightGround(base, renderer, shared, deviceClass) {
   let meta, bmp;
   try {
@@ -24,15 +40,28 @@ export async function loadNightGround(base, renderer, shared, deviceClass) {
       assetData(base + 'night_lights.png', 'blob').then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })),
     ]);
   } catch (e) {
+    if (bmp && bmp.close) bmp.close();
     if (isNetworkError(e)) throw e;
     console.info('[night] no night_lights map: the ground stays dark', e && e.message);
+    report('missing');
     return null;
   }
   const W = bmp.width, H = bmp.height;
-  const cv = new OffscreenCanvas(W, H), cx = cv.getContext('2d', { willReadFrequently: true });
-  cx.drawImage(bmp, 0, 0);
-  const src = cx.getImageData(0, 0, W, H).data;
-  bmp.close && bmp.close();
+  const bad = nightPairError(meta, W, H);
+  if (bad) {
+    if (bmp.close) bmp.close();
+    console.warn('[night] night_lights pair rejected, the ground stays dark:', bad);
+    report('rejected', W, H);
+    return null;
+  }
+  let src;
+  try {
+    const cv = new OffscreenCanvas(W, H), cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(bmp, 0, 0);
+    src = cx.getImageData(0, 0, W, H).data;
+  } finally {
+    if (bmp.close) bmp.close();
+  }
   const half = (deviceClass === 'phone' || deviceClass === 'tablet') && W >= 2048;
   const w = half ? W >> 1 : W, h = half ? H >> 1 : H;
   const rg = new Uint8Array(w * h * 2);
@@ -58,6 +87,7 @@ export async function loadNightGround(base, renderer, shared, deviceClass) {
   const [x0, z0, x1, z1] = meta.box;
   shared.uNightXform.value.set(1 / (x1 - x0), 1 / (z1 - z0), -x0 / (x1 - x0), -z0 / (z1 - z0));
   shared.uNightTex.value = t;
+  report('loaded', w, h);
   return t;
 }
 
@@ -67,13 +97,15 @@ export async function loadNightGround(base, renderer, shared, deviceClass) {
  * reaches ~0.15 linear, an LED arterial ~0.4; the floor term keeps dark-photo streets from going black.
  */
 export const NIGHT_GROUND_FRAG = /* glsl */`
-#ifdef SF_NIGHT
+#if defined(SF_NIGHT_LAND) || defined(SF_NIGHT_WATER)
 {
-  vec2 nl = texture2D(uNightTex, vSfWorld.xz * uNightXform.xy + uNightXform.zw).rg;
+#ifdef SF_NIGHT_LAND
+  vec2 nl = sfNightAt(vSfWorld.xz);
   nl *= nl;
   nl = smoothstep(0.12, 0.9, nl);   // contrast: streets read as lines, empty hills go dark (Fable review)
   vec3 lamp = nl.r * vec3(1.0, 0.62, 0.28) + nl.g * vec3(1.0, 0.90, 0.78) * 0.5;
   totalEmissiveRadiance += (min(diffuseColor.rgb, vec3(0.20)) + 0.06) * lamp * SF_NIGHT_GAIN * sfLandA;   // (pale shore albedo capped: no milky band)
+#endif
 #ifdef SF_NIGHT_WATER
   // water (docs/visual/gece.md "water" v2): the shore's lights mirrored in the waves. The light map is read where the
   // reflected ray passes the height of the street lamps (~12 m) and of the lit facades (~45 m): horizontally
@@ -88,8 +120,8 @@ export const NIGHT_GROUND_FRAG = /* glsl */`
     float tq = rl / max(Rw.y, 0.02);
     float fr = 0.02 + 0.98 * pow(1.0 - clamp(dot(Vw, sfWaterN), 0.0, 1.0), 5.0);
     float d1 = min(12.0 * tq, 500.0), d2 = min(45.0 * tq, 1500.0);
-    vec2 w1 = textureLod(uNightTex, (vSfWorld.xz + rd * d1) * uNightXform.xy + uNightXform.zw, 2.0).rg;
-    vec2 w2 = textureLod(uNightTex, (vSfWorld.xz + rd * d2) * uNightXform.xy + uNightXform.zw, 3.5).rg;
+    vec2 w1 = sfNightLod(vSfWorld.xz + rd * d1, 2.0);
+    vec2 w2 = sfNightLod(vSfWorld.xz + rd * d2, 3.5);
     // (fade with the distance to the mirrored light: streaks near the shores, a dark mid-channel)
     vec2 wl = w1 * w1 * 0.6 * (1.0 - smoothstep(0.0, 400.0, d1)) + w2 * w2 * 0.4 * (1.0 - smoothstep(0.0, 900.0, d2));
     vec3 wlamp = wl.r * vec3(1.0, 0.62, 0.28) + wl.g * vec3(1.0, 0.90, 0.78) * 0.8;
@@ -100,8 +132,12 @@ export const NIGHT_GROUND_FRAG = /* glsl */`
 #endif
 `;
 export const NIGHT_GROUND_PARS = /* glsl */`
-#ifdef SF_NIGHT
+#if defined(SF_NIGHT_LAND) || defined(SF_NIGHT_WATER)
 uniform sampler2D uNightTex;
 uniform vec4 uNightXform;
+// the light map at a world xz; 0 outside its box (the texture clamps to its edge, the terrain root is ~2x the box)
+float sfNightIn(vec2 uv) { return all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))) ? 1.0 : 0.0; }
+vec2 sfNightAt(vec2 xz) { vec2 uv = xz * uNightXform.xy + uNightXform.zw; return texture2D(uNightTex, uv).rg * sfNightIn(uv); }
+vec2 sfNightLod(vec2 xz, float lod) { vec2 uv = xz * uNightXform.xy + uNightXform.zw; return textureLod(uNightTex, uv, lod).rg * sfNightIn(uv); }
 #endif
 `;

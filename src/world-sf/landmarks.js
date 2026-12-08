@@ -559,13 +559,13 @@ export async function createLandmarks(ctx) {
     qs.traffic = q.id === 'low' ? 0.35 : q.id === 'medium' ? 0.7 : 1;
   };
   readQuality(ctx.quality);
-  const nightBridge = ctx.nightK > 0 && NIGHTFX.bridge;
+  const nightBridge = ctx.nightK > 0 && NIGHTFX.bridge && !(ctx.renderer && ctx.renderer.isWebGPURenderer);   // (WebGL only, like the rest of the night look)
   if (nightBridge) for (const def of index.landmarks) if (NECKLACE[def.id]) def.lights = [...(def.lights || []), ...necklaceLights(NECKLACE[def.id])];
   const items = index.landmarks.map((def) => new Landmark(def, ctx, root, sink, qs));
   const groundAt = (x, z) => (ctx.terrain ? ctx.terrain.getHeight(x, z) : 0);
   let collision = createCollision(groundAt);
   const query = { kind: 'prims', sink: null, snapshot: () => [exportPrims(collision)] };   // (sim worker's world mirror)
-  const glow = createGlow(8192, nightBridge && !(ctx.renderer && ctx.renderer.isWebGPURenderer));
+  const glow = createGlow(8192, nightBridge);
   root.add(glow.points);
 
   // world-space collision primitives and lights (rebuilt when the terrain placement changes)
