@@ -245,28 +245,41 @@ function farMergeable(o) {
   if (m.envMapIntensity !== 1 || !m.toneMapped || !m.fog || m.visible === false || m.polygonOffset || !m.depthWrite || !m.depthTest || !m.colorWrite || m.blending !== THREE.NormalBlending) return false;
   if (!o.visible || o.renderOrder || !o.frustumCulled || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return false;
   for (const k of TEX_SLOTS) if (m[k]) return false;
-  if (!g.attributes.position || !g.attributes.normal || g.attributes._anchor || Object.keys(g.morphAttributes || {}).length) return false;
+  if (!g.attributes.position || !g.attributes.normal || Object.keys(g.morphAttributes || {}).length) return false;
+  if (g.attributes._anchor && g.attributes._anchor.itemSize !== 3) return false;
   return true;
 }
+const _col = new THREE.Vector3();
+/** Anchored meshes re-snap by shifting their own Y (applyAnchors): merged, the shift is applied along the LOD's Y, the same
+ *  thing only when the mesh → LOD transform keeps Y as it is (no tilt, no Y scale). */
+function anchorKeepsY(M) { _col.setFromMatrixColumn(M, 1); return Math.abs(_col.x) < 1e-6 && Math.abs(_col.y - 1) < 1e-6 && Math.abs(_col.z) < 1e-6; }
 /** Merge the mergeable meshes of an LOD object into one far mesh per face side; returns the draw calls saved. */
 function collapseLod(obj) {
   obj.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
   const bySide = new Map();
-  obj.traverse((o) => { if (farMergeable(o)) { const k = o.material.side; if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(o); } });
-  let saved = 0;
   const M = new THREE.Matrix4(), N = new THREE.Matrix3(), p = new THREE.Vector3(), nv = new THREE.Vector3(), c = new THREE.Color();
+  obj.traverse((o) => {
+    if (!farMergeable(o) || o.userData.shadowProxy) return;
+    if (o.geometry.attributes._anchor && !anchorKeepsY(M.multiplyMatrices(inv, o.matrixWorld))) return;
+    const k = o.material.side; if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(o);
+  });
+  let saved = 0;
   for (const [side, list] of bySide) {
     if (list.length < 2) continue;
     let nV = 0, nI = 0;
     for (const o of list) { const g = o.geometry; nV += g.attributes.position.count; nI += g.index ? g.index.count : g.attributes.position.count; }
     const pos = new Float32Array(nV * 3), nor = new Float32Array(nV * 3), col = new Float32Array(nV * 3);
     const pbr = new Uint8Array(nV * 2), emit = new Float32Array(nV * 4);
+    // terrain anchors travel with their vertices (a source without them: ground -100 = never re-snapped, anchorShift)
+    const anchored = list.some((o) => o.geometry.attributes._anchor);
+    const anc = anchored ? new Float32Array(nV * 3) : null;
     const idx = nV > 65535 ? new Uint32Array(nI) : new Uint16Array(nI);
     let v0 = 0, i0 = 0;
     for (const o of list) {
       const g = o.geometry, m = o.material, P = g.attributes.position, Nn = g.attributes.normal;
       const C = m.vertexColors ? g.attributes.color : null;
+      const y0 = g.attributes._anchor && g.userData.y0 ? g.userData.y0 : null;
       M.multiplyMatrices(inv, o.matrixWorld);
       N.getNormalMatrix(M);
       const lamp = m.userData.baseEmissive !== undefined;
@@ -275,12 +288,18 @@ function collapseLod(obj) {
       const r8 = Math.round(THREE.MathUtils.clamp(m.roughness, 0, 1) * 255), m8 = Math.round(THREE.MathUtils.clamp(m.metalness, 0, 1) * 255);
       for (let i = 0; i < P.count; i++) {
         const k = v0 + i;
-        p.fromBufferAttribute(P, i).applyMatrix4(M); pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z;
+        p.fromBufferAttribute(P, i);
+        if (y0) p.y = y0[i];   // (a shared geometry an earlier copy already re-snapped: its design heights)
+        p.applyMatrix4(M); pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z;
         nv.fromBufferAttribute(Nn, i).applyMatrix3(N).normalize(); nor[k * 3] = nv.x; nor[k * 3 + 1] = nv.y; nor[k * 3 + 2] = nv.z;
         if (C) c.setRGB(C.getX(i), C.getY(i), C.getZ(i)); else c.setRGB(1, 1, 1);
         col[k * 3] = c.r * m.color.r; col[k * 3 + 1] = c.g * m.color.g; col[k * 3 + 2] = c.b * m.color.b;
         pbr[k * 2] = r8; pbr[k * 2 + 1] = m8;
         emit[k * 4] = er; emit[k * 4 + 1] = eg; emit[k * 4 + 2] = eb; emit[k * 4 + 3] = lamp ? 1 : 0;
+      }
+      if (anc) {
+        const A = g.attributes._anchor;
+        for (let i = 0; i < P.count; i++) { const k = (v0 + i) * 3; if (A) { anc[k] = A.getX(i); anc[k + 1] = A.getY(i); anc[k + 2] = A.getZ(i); } else anc[k + 1] = -100; }
       }
       if (g.index) { const I = g.index; for (let j = 0; j < I.count; j++) idx[i0 + j] = I.getX(j) + v0; i0 += I.count; }
       else { for (let j = 0; j < P.count; j++) idx[i0 + j] = v0 + j; i0 += P.count; }
@@ -292,6 +311,7 @@ function collapseLod(obj) {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setAttribute('aLmPbr', new THREE.BufferAttribute(pbr, 2, true));
     geo.setAttribute('aLmEmit', new THREE.BufferAttribute(emit, 4));
+    if (anc) geo.setAttribute('_anchor', new THREE.BufferAttribute(anc, 3));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
@@ -475,7 +495,7 @@ class Landmark {
       const f = this.shadowFlags(i);
       prepareMaterials(obj, this.sink, { shadows: f.receive, cast: f.cast });
       if (this.inst) obj = this.instantiate(obj);
-      else if (!this.def.anchored && FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
+      else if (FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
       if (this.def.anchored) this.applyAnchors(obj);
       if (i === 0 && !this.inst && PROXY.enabled && this.def.shadows !== false) buildProxy(obj, this.ctx.renderer, f.cast);   // (before hiding)
       obj.visible = false;
