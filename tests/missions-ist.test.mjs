@@ -16,7 +16,7 @@ import { MISSIONS, ALL_MISSIONS, WIND_READY, SAR_BOATS, BRIDGES, PLACES, PADS, P
 import { MISSIONS as SF_MISSIONS } from '../src/missions/catalog.js';
 import { CHALLENGES as SF_CHALLENGES, createChallengeTracker, loadChallengeSet, recordChallenge, loadChallengeProgress, submittableBest, boardOffer, submissionKey } from '../src/missions/challenges.js';
 import { CHALLENGES, challengesFor, maxChallengeScore } from '../src/missions/ist/challenges.js';
-import { createObjective, hoverReadout } from '../src/missions/objectives.js';
+import { createObjective, hoverReadout, hoverCheck } from '../src/missions/objectives.js';
 import { scoreLanding, sampleTouchdown } from '../src/missions/landing-score.js';
 import { missionMaxScore } from '../src/missions/score-max.js';
 import { checkScore } from '../infra/leaderboard/lambda/validate.mjs';
@@ -525,6 +525,10 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
   check('Hover HUD: green only while the timer runs (grounded at 10 m: not green, "yerde"; 18 m: green inside the +4 m slack, "(5–15, +4)"; 20 m: ▼)',
     !gnd.ok && !gnd.runs && /yerde/.test(gnd.text) && at18.ok && at18.runs && at18.text === '18 m (5–15, +4)' && !at20.ok && !at20.runs && at20.text.startsWith('▼') && air.ok && air.runs,
     JSON.stringify([gnd, at18, at20, air]));
+  // per frame: no allocation (CONTRIBUTING.md) — the check and the readout are one object each, overwritten per call
+  const c1 = hoverCheck(hd, smp(10)), ok1 = c1.ok, c2 = hoverCheck(hd, smp(30)), r1 = hoverReadout(hd, smp(10)), r2 = hoverReadout(hd, smp(30));
+  check('Hover check / readout: the same object on consecutive calls (no per-frame allocation), its fields the latest sample\'s',
+    c1 === c2 && ok1 && !c2.ok && c2.hi && r1 === r2 && !r2.ok && r2.text.startsWith('▼'), JSON.stringify({ c2, r2 }));
 }
 
 // 3a3. fail codes for the anonymous telemetry (`why`): passed by the objective, not read from the Turkish message

@@ -227,21 +227,28 @@ class Gates extends Objective {
 // ----------------------------------------------------------------------------------------------------------- hover
 /** The hover's slack over hmax (the timer still runs up to hmax + HOVER_SLACK m: a gust or a beep up is forgiven). */
 export const HOVER_SLACK = 4;
+const HC = { h: 0, hgt: 0, ground: false, lo: false, hi: false, fast: false, far: false, ok: false };   // (hoverCheck's)
+const HR = { text: '', ok: false };   // (hoverReadout's)
 /**
  * One sample against a hover objective (Hover.update and the HUD's readout share it): height over def.y, distance to the
  * centre, and each condition that stops the timer — on the ground, below / above the band (hmax + slack), too fast,
- * off the circle; ok = the timer runs.
+ * off the circle; ok = the timer runs. Per frame: one module-level object, overwritten by the next call (read its fields
+ * at once; CONTRIBUTING.md, no per-frame allocation).
  */
 export function hoverCheck(d, s) {
   const h = Math.hypot(s.x - d.x, s.z - d.z), hgt = s.y - d.y;
   const ground = !!s.onGround, lo = hgt < d.hmin, hi = hgt > d.hmax + HOVER_SLACK, fast = s.gs > d.maxKt * KT, far = h > d.r;
-  return { h, hgt, ground, lo, hi, fast, far, ok: !ground && !lo && !hi && !fast && !far };
+  HC.h = h; HC.hgt = hgt; HC.ground = ground; HC.lo = lo; HC.hi = hi; HC.fast = fast; HC.far = far;
+  HC.ok = !ground && !lo && !hi && !fast && !far;
+  return HC;
 }
-/** The HUD's hover readout: "▲ 3 m (5–15, +4) · hız · uzak · yerde" and whether it shows as running (ok) or not. */
+/** The HUD's hover readout: "▲ 3 m (5–15, +4) · hız · uzak · yerde" and whether it shows as running (ok) or not (one
+ *  module-level object too, overwritten by the next call). */
 export function hoverReadout(d, s) {
   const c = hoverCheck(d, s);
-  const text = `${c.lo ? '▲ ' : c.hi ? '▼ ' : ''}${Math.round(c.hgt)} m (${d.hmin}–${d.hmax}, +${HOVER_SLACK})${c.fast ? ' · hız' : ''}${c.far ? ' · uzak' : ''}${c.ground ? ' · yerde' : ''}`;
-  return { text, ok: c.ok };
+  HR.text = `${c.lo ? '▲ ' : c.hi ? '▼ ' : ''}${Math.round(c.hgt)} m (${d.hmin}–${d.hmax}, +${HOVER_SLACK})${c.fast ? ' · hız' : ''}${c.far ? ' · uzak' : ''}${c.ground ? ' · yerde' : ''}`;
+  HR.ok = c.ok;
+  return HR;
 }
 
 class Hover extends Objective {
