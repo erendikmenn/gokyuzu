@@ -29,6 +29,7 @@ import util  # noqa: E402
 import geom as G  # noqa: E402
 import bpyutil as U  # noqa: E402
 import airframe as AF  # noqa: E402
+import skin as SK  # noqa: E402
 
 REPO = util.REPO
 ASSETS = os.path.join(REPO, 'assets', 'aircraft', 'nf5')
@@ -37,11 +38,11 @@ RENDERS = os.path.join(REPO, 'renders', 'aircraft', 'nf5')
 
 def args():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    o = {'preview': None, 'renders': None, 'samples': 128, 'pct': 100}
+    o = {'preview': None, 'renders': None, 'samples': 128, 'pct': 100, 'skinview': None, 'color': ''}
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a in ('--preview', '--samples', '--pct'):
+        if a in ('--preview', '--samples', '--pct', '--skinview', '--color'):
             o[a[2:]] = argv[i + 1]
             i += 1
         elif a == '--renders':
@@ -151,6 +152,71 @@ def preview(outdir):
         json.dump(meta, f, indent=1)
 
 
+def uv_hash(objs):
+    import hashlib
+    import numpy as np
+    h = hashlib.sha1()
+    for ob in sorted(objs, key=lambda o: o.name):
+        uv = ob.data.uv_layers['atlas'].data
+        a = np.empty(len(uv) * 2, np.float32)
+        uv.foreach_get('uv', a)
+        h.update(ob.name.encode())
+        h.update(np.round(a, 5).tobytes())
+    return h.hexdigest()
+
+
+def skin_up(color_suffix=''):
+    """Unwrap the atlas (deterministic smart project) and put the painted skin material on it."""
+    objs = SK.atlas_objects()
+    SK.unwrap(objs)
+    hp = os.path.join(SK.CACHE, 'uv_hash.txt')
+    h = uv_hash(objs)
+    if os.path.exists(hp) and open(hp).read().strip() != h:
+        print('[nf5] WARNING: atlas UVs differ from the bake (re-run --bake and textures.py)')
+    m = SK.skin_material('skin', color_suffix)
+    SK.apply_skin(objs, m)
+    return objs
+
+
+def skinview(outdir, samples, pct):
+    """Cycles views of the painted exterior (milestone checks): 34front, 34rear, side, top, bottom."""
+    os.makedirs(outdir, exist_ok=True)
+    sc = bpy.context.scene
+    util.setup_cycles(samples=samples, width=1600, height=900)
+    sc.render.resolution_percentage = pct
+    util.nishita_sky(sun_elevation_deg=38, sun_rotation_deg=200, strength=0.55)
+    util.add_sun(elevation_deg=38, azimuth_deg=200, strength=2.4)
+    sc.view_settings.view_transform = 'AgX'
+    sc.view_settings.look = 'AgX - Punchy'
+    sc.view_settings.exposure = -1.3
+    bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, -G.CG_Z))
+    ground = bpy.context.object
+    ground.name = 'r_ground'
+    gm = U.principled('r_ground', (0.32, 0.32, 0.30), 0.85, 0.0)
+    ground.data.materials.append(gm)
+    shots = {
+        '34front': ((12.5, 13.0, 4.6), (0, 0.4, -0.4), 50),
+        '34rear': ((-12.5, -13.0, 5.4), (0, -0.4, -0.2), 50),
+        'side': ((30.0, G.CG_S - 7.2, 0.4), (0, G.CG_S - 7.2, 0.4), 0),
+        'sideL': ((-30.0, G.CG_S - 7.2, 0.4), (0, G.CG_S - 7.2, 0.4), 0),
+        'top': ((0.0, G.CG_S - 7.2, 30.0), (0, G.CG_S - 7.2, 0), 0),
+        'bottom': ((0.0, G.CG_S - 7.2, -30.0), (0, G.CG_S - 7.2, 0), 0),
+        'front34low': ((9.0, 11.0, -2.2), (0, 0.6, 0.2), 45),
+    }
+    for name, (loc, tgt, lens) in shots.items():
+        cam = util.add_camera(loc, tgt, lens=lens or 50, name='cam_' + name)
+        if not lens:
+            cam.data.type = 'ORTHO'
+            cam.data.ortho_scale = 15.6
+        if name == 'bottom':
+            cam.rotation_euler = (math.pi, 0, math.pi)
+        if name == 'top':
+            cam.rotation_euler = (0, 0, 0)
+        sc.camera = cam
+        ground.hide_render = name in ('bottom', 'front34low')
+        util.render_still(os.path.join(outdir, f'{name}.png'))
+
+
 def main():
     t0 = time.time()
     o = args()
@@ -159,6 +225,15 @@ def main():
     report()
     if o['preview']:
         preview(o['preview'])
+    if o.get('bake'):
+        objs = SK.atlas_objects()
+        SK.unwrap(objs)
+        SK.bake_passes(objs)
+        with open(os.path.join(SK.CACHE, 'uv_hash.txt'), 'w') as f:
+            f.write(uv_hash(objs))
+    if o['skinview']:
+        skin_up(o['color'])
+        skinview(o['skinview'], o['samples'], o['pct'])
     if o.get('blend'):
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ASSETS, 'nf5.blend'))
     print(f'[nf5] done in {time.time() - t0:.1f}s')

@@ -1,0 +1,27 @@
+#!/bin/sh
+# NF-5A full asset pipeline. Run from the repo root:  sh blender/aircraft/nf5/make_all.sh
+#   1. UV unwrap + Cycles bakes of the exterior (position / normal / class / AO) -> assets/aircraft/nf5/_bake/*.npy
+#      (only when missing; delete assets/aircraft/nf5/_bake to force a re-bake)
+#   2. exterior atlas (numpy/PIL, world-space paint)  -> assets/aircraft/nf5/tex/nf5_color.jpg, nf5_orm.png, nf5_normal.png (+ _lod)
+#   3. display liveries (local brand files)            -> assets/aircraft/nf5/nf5_livery_<name>.glb, liveries.json
+set -e
+BLENDER="${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}"   # Blender 5.2; override with the BLENDER env var
+B="perl -e 'alarm 1800; exec @ARGV' \"\$BLENDER\""
+PY=.venv/bin/python
+if [ ! -f assets/aircraft/nf5/_bake/uv_hash.txt ]; then
+  eval $B -b -P blender/aircraft/nf5/build.py -- --bake
+fi
+$PY blender/aircraft/nf5/textures.py
+# display liveries (local brand files liveries/nf5/<name>.py, outside git: blender/common/brand.py): base colour on the
+# same atlas -> a livery package GLB + assets/aircraft/nf5/liveries.json (src/aircraft/livery.js); KTX2 / phone copy:
+# node tools/assets/textures.mjs afterwards, like every export. Without brand files (or GOKYUZU_BRAND=off): no liveries.
+BRAND_LIV="${GOKYUZU_BRAND_DIR:-$HOME/.config/gokyuzu/brand}/liveries/nf5"
+case "${GOKYUZU_BRAND:-on}" in 0|off|no|none|false) BRAND_LIV=/nonexistent ;; esac
+rm -f assets/aircraft/nf5/liveries.json
+for P in "$BRAND_LIV"/*.py; do
+  [ -f "$P" ] || continue
+  L=$(basename "$P" .py)
+  $PY blender/aircraft/nf5/textures.py --livery $L
+  $PY blender/common/livery_glb.py assets/aircraft/nf5/nf5_livery_$L.glb \
+    skin=assets/aircraft/nf5/tex/nf5_color_$L.jpg skin_lod=assets/aircraft/nf5/tex/nf5_color_${L}_lod.jpg
+done

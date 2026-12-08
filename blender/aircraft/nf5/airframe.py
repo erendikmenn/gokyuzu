@@ -67,7 +67,7 @@ def conform_panel(s0, s1, y0, y1, zfun, thick=0.012, ns=8, ny=4, offset=0.002):
         a, b = idx[k], idx[(k + 1) % len(idx)]
         F.append((a, b, b + n, a + n))
     md = G.MD(V, F)
-    return md
+    return md.flipped()            # outward normals
 
 
 def lower_wing_z(s, y):

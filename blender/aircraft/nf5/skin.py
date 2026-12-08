@@ -1,0 +1,259 @@
+"""NF-5A exterior skin: one UV atlas over every painted part, Cycles bakes of world position / world normal / surface
+class / AO into assets/aircraft/nf5/_bake/*.npy (gitignored), then textures.py (project venv) paints the atlas in world
+coordinates. skin_material() is the final glTF material (base colour + ORM + normal, UV map 'atlas').
+
+Surface classes (baked as a grey level, read back by textures.py):
+  0.1 paint (skin, canopy frame)   0.3 flat black (intake ducts, tail base)   0.5 hot metal (nozzles)
+  0.7 bright metal (pitot)
+"""
+import os
+import math
+import time
+import numpy as np
+import bpy
+
+import geom as G
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
+CACHE = os.path.join(REPO, 'assets', 'aircraft', 'nf5', '_bake')
+TEX = os.path.join(REPO, 'assets', 'aircraft', 'nf5', 'tex')
+
+CLASS = {'skin': 0.1, 'canopy_frame': 0.1, 'skin_dark': 0.3, 'nozzle_in': 0.3, 'nozzle': 0.5, 'chrome': 0.7}
+ATLAS_MATS = set(CLASS)
+# world position packing: blender X (span) -4.5..4.5, Y (length) CG_S-15..CG_S+0.5, Z -1.5..3.5
+POS_OFF = (4.5, 15.0 - G.CG_S, 1.5)
+POS_SCALE = (9.0, 15.5, 5.0)
+BAKE_SIZE = 4096
+
+
+def atlas_objects():
+    out = []
+    for ob in bpy.data.objects:
+        if ob.type != 'MESH':
+            continue
+        n = ob.name
+        if n in ('airframe', 'canopy', 'windscreen_frame') or n.startswith(('ctl_', 'gear_door_')):
+            out.append(ob)
+    return out
+
+
+def unwrap(objs, margin=0.0016):
+    """Smart-project all atlas faces into one UV map 'atlas' (faces of non-atlas materials, e.g. nav lenses, are
+    unwrapped too but never sampled)."""
+    if bpy.context.object and bpy.context.object.mode != 'OBJECT':
+        bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+        while len(o.data.uv_layers):
+            o.data.uv_layers.remove(o.data.uv_layers[0])
+        o.data.uv_layers.new(name='atlas')
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(50), island_margin=margin, area_weight=0.0,
+                             correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.uv.pack_islands(margin=margin, rotate=True, scale=True)
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def _emit_mat(name, build):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    em = nt.nodes.new('ShaderNodeEmission')
+    nt.links.new(em.outputs[0], out.inputs['Surface'])
+    build(nt, em)
+    img = nt.nodes.new('ShaderNodeTexImage')
+    nt.nodes.active = img
+    return m, img
+
+
+def _bake_image(name, size):
+    if name in bpy.data.images:
+        bpy.data.images.remove(bpy.data.images[name])
+    img = bpy.data.images.new(name, size, size, alpha=True, float_buffer=True)
+    img.colorspace_settings.name = 'Non-Color'
+    img.generated_color = (0, 0, 0, 0)
+    return img
+
+
+def _vec_affine(nt, src, add, scale):
+    a = nt.nodes.new('ShaderNodeVectorMath')
+    a.operation = 'ADD'
+    a.inputs[1].default_value = add
+    nt.links.new(src, a.inputs[0])
+    m = nt.nodes.new('ShaderNodeVectorMath')
+    m.operation = 'MULTIPLY'
+    m.inputs[1].default_value = scale
+    nt.links.new(a.outputs[0], m.inputs[0])
+    return m.outputs[0]
+
+
+def bake_passes(objs, size=BAKE_SIZE, ao_size=2048, ao_samples=96):
+    os.makedirs(CACHE, exist_ok=True)
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'
+    if os.environ.get('NF5_DEVICE', 'GPU').upper() == 'CPU':
+        sc.cycles.device = 'CPU'
+    else:
+        prefs = bpy.context.preferences.addons['cycles'].preferences
+        prefs.compute_device_type = 'METAL'
+        prefs.get_devices()
+        for d in prefs.devices:
+            d.use = True
+        sc.cycles.device = 'GPU'
+    sc.render.bake.margin = 12
+    sc.render.bake.margin_type = 'EXTEND'
+    sc.render.bake.target = 'IMAGE_TEXTURES'
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new('bakeworld')
+    sc.world.light_settings.distance = 1.2
+    orig = {o.name: [s.material for s in o.material_slots] for o in objs}
+
+    def select_all():
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in objs:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+
+    def assign(fn):
+        for o in objs:
+            for i, slot in enumerate(o.material_slots):
+                slot.material = fn(orig[o.name][i])
+
+    def run(name, img, typ, samples):
+        sc.cycles.samples = samples
+        select_all()
+        t0 = time.time()
+        bpy.ops.object.bake(type=typ, margin=12, use_clear=True)
+        print(f'[nf5] bake {name}: {time.time() - t0:.1f}s')
+        a = np.empty(img.size[0] * img.size[1] * 4, np.float32)
+        img.pixels.foreach_get(a)
+        a = a.reshape(img.size[1], img.size[0], 4)
+        np.save(os.path.join(CACHE, f'{name}.npy'), a if name == 'pos' else a.astype(np.float16))
+
+    # world position
+    img = _bake_image('bk_pos', size)
+    m, node = _emit_mat('bk_pos', lambda nt, em: nt.links.new(
+        _vec_affine(nt, nt.nodes.new('ShaderNodeNewGeometry').outputs['Position'], POS_OFF,
+                    tuple(1 / v for v in POS_SCALE)), em.inputs['Color']))
+    node.image = img
+    assign(lambda _: m)
+    run('pos', img, 'EMIT', 1)
+    # world normal (smooth corner normals via a colour attribute)
+    for o in objs:
+        me = o.data
+        R = o.matrix_world.to_3x3()
+        if 'wnrm' in me.color_attributes:
+            me.color_attributes.remove(me.color_attributes['wnrm'])
+        att = me.color_attributes.new('wnrm', 'FLOAT_COLOR', 'CORNER')
+        cn = me.corner_normals
+        vals = np.empty(len(me.loops) * 4, np.float32)
+        for i in range(len(me.loops)):
+            n = (R @ cn[i].vector).normalized()
+            vals[i * 4:i * 4 + 4] = (n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, 1.0)
+        att.data.foreach_set('color', vals)
+    img = _bake_image('bk_nrm', size)
+
+    def nrm_build(nt, em):
+        a = nt.nodes.new('ShaderNodeAttribute')
+        a.attribute_name = 'wnrm'
+        a.attribute_type = 'GEOMETRY'
+        nt.links.new(a.outputs['Color'], em.inputs['Color'])
+    m, node = _emit_mat('bk_nrm', nrm_build)
+    node.image = img
+    assign(lambda _: m)
+    run('nrm', img, 'EMIT', 1)
+    # class
+    img = _bake_image('bk_cls', size // 2)
+    cls_mats = {}
+    for code in sorted(set(CLASS.values())) + [0.9]:
+        mm, node = _emit_mat(f'bk_cls_{code}', lambda nt, em, c=code: em.inputs['Color'].__setattr__(
+            'default_value', (c, c, c, 1)))
+        node.image = img
+        cls_mats[code] = mm
+    assign(lambda om: cls_mats[CLASS.get(om.name if om else 'skin', 0.9)])
+    run('cls', img, 'EMIT', 1)
+    # ambient occlusion: gear legs / wheels / pilot / interior hidden
+    hidden = []
+    for o in bpy.data.objects:
+        if o.type == 'MESH' and o not in objs and (o.name.startswith(('gear_nose', 'gear_main', 'wheel_', 'nose_axle',
+                                                                       'pilot', 'interior', 'canopy_glass',
+                                                                       'windscreen'))):
+            o.hide_render = True
+            hidden.append(o)
+    img = _bake_image('bk_ao', ao_size)
+    m, node = _emit_mat('bk_ao', lambda nt, em: None)
+    node.image = img
+    assign(lambda _: m)
+    run('ao', img, 'AO', ao_samples)
+    for o in objs:
+        for i, slot in enumerate(o.material_slots):
+            slot.material = orig[o.name][i]
+        if 'wnrm' in o.data.color_attributes:
+            o.data.color_attributes.remove(o.data.color_attributes['wnrm'])
+    for o in hidden:
+        o.hide_render = False
+
+
+def skin_material(name='skin', suffix='', lod=''):
+    """glTF material (suffix: livery colour map, lod: '_lod' 1024² maps): baseColor (sRGB) + ORM (R = AO, G = roughness, B = metallic) + tangent-space normal, UV 'atlas'."""
+    if name in bpy.data.materials:
+        bpy.data.materials[name].name = name + '_src'
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    m.use_backface_culling = True
+    nt = m.node_tree
+    p = nt.nodes['Principled BSDF']
+    uv = nt.nodes.new('ShaderNodeUVMap')
+    uv.uv_map = 'atlas'
+
+    def img(file, noncolor):
+        n = nt.nodes.new('ShaderNodeTexImage')
+        n.image = bpy.data.images.load(os.path.join(TEX, file), check_existing=True)
+        if noncolor:
+            n.image.colorspace_settings.name = 'Non-Color'
+        nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
+        return n
+    bc = img(f'nf5_color{suffix}{lod}.jpg', False)
+    nt.links.new(bc.outputs['Color'], p.inputs['Base Color'])
+    orm = img(f'nf5_orm{lod}.png', True)
+    sep = nt.nodes.new('ShaderNodeSeparateColor')
+    nt.links.new(orm.outputs['Color'], sep.inputs['Color'])
+    nt.links.new(sep.outputs['Green'], p.inputs['Roughness'])
+    nt.links.new(sep.outputs['Blue'], p.inputs['Metallic'])
+    nm = img(f'nf5_normal{lod}.png', True)
+    nmap = nt.nodes.new('ShaderNodeNormalMap')
+    nmap.uv_map = 'atlas'
+    nt.links.new(nm.outputs['Color'], nmap.inputs['Color'])
+    nt.links.new(nmap.outputs['Normal'], p.inputs['Normal'])
+    m.diffuse_color = (0.85, 0.85, 0.85, 1)
+    return m
+
+
+def _base(n):
+    return n[:-4] if n.endswith('_src') else n
+
+
+def apply_skin(objs, mat):
+    """Replace every atlas-class material slot with the skin material (lenses etc. keep their own)."""
+    for o in objs:
+        me = o.data
+        mats = [s.material for s in o.material_slots]
+        keep = [mm for mm in mats if mm is not None and _base(mm.name) not in ATLAS_MATS]
+        new = [mat] + keep
+        remap = []
+        for mm in mats:
+            remap.append(0 if (mm is None or _base(mm.name) in ATLAS_MATS) else new.index(mm))
+        idx = np.empty(len(me.polygons), np.int32)
+        me.polygons.foreach_get('material_index', idx)
+        if len(remap):
+            idx = np.array(remap, np.int32)[np.clip(idx, 0, len(remap) - 1)]
+        me.materials.clear()
+        for mm in new:
+            me.materials.append(mm)
+        me.polygons.foreach_set('material_index', idx)
