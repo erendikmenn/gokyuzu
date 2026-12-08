@@ -1156,11 +1156,7 @@ const cbrief = (res) => `${res.m.params.rw || ''} ${res.card ? `${res.card.point
     check('SAR boat prop: on the hoist point in every variant, drawn by markers.setProps, kept across clear()', ok && kept, `variants ${ok}, kept ${kept}`);
     check('SAR strobe: unarmed 7 km away never flashes, 2 km away it does; armed it flashes from 7 km; armed only at the hover objective (ring, hover, pad); the result screen disarms it (7 km: 0 flashes, the boat kept)',
       farOff === 0 && nearOff > 0 && farOn > 0 && farAgain === 0 && phases === 'false,true,false' && farResult === 0 && keptResult, `far ${farOff} near ${nearOff} armed ${farOn} disarmed ${farAgain} result ${farResult} phases ${phases}`);
-    { // runtime.js uses it in both places (showMarkers, showResult): no bare markers.clear() left
-      const src = readFileSync(new URL('../src/missions/runtime.js', import.meta.url), 'utf8');
-      check('runtime: objective markers and the result screen go through resetMarkers (the result screen disarms the strobe)',
-        !/markers\.clear\(\)/.test(src) && /resetMarkers\(markers, false\)/.test(src.slice(src.indexOf('function showResult()'), src.indexOf('ui.showResult(result'))), '');
-    }
+    // (the runtime itself disarming it on the result screen: tests/runtime-wiring.test.mjs)
   }
   check('SAR boats: all three on the water', waterOk, SAR_BOATS.map((B) => `${B.x},${B.z} ${world.isWater(B.x, B.z)}`).join(' '));
   const sarDef = MISSIONS.find((x) => x.id === 'ist-arama-kurtarma');
