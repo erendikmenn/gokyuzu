@@ -59,7 +59,10 @@ SWATCH_DEFS = [
     ('ist_glass', (0.05, 0.08, 0.1), 0.08, 0.5),         # dark glazing (non-emissive: link bridges, shaft windows)
     ('ist_red', (0.55, 0.02, 0.03), 0.45, 0.1),          # signal red
     ('ist_hangar', (0.49, 0.5, 0.52), 0.45, 0.5),        # hangar cladding average (sign background)
+    ('ist_perf', (0.74, 0.75, 0.76), 0.4, 0.25),         # perforated GRC (TWR-1's upper faces): dot pattern, see PATTERNS
 ]
+# swatches drawn with a pattern instead of a flat colour (faces map their corners onto patch_uv, not the centre)
+PATTERNS = {'ist_perf'}
 SWATCH = {n: (k, c, r, m) for k, (n, c, r, m) in enumerate(SWATCH_DEFS)}
 
 # lettering strips: name -> (row index from the top in 64 px rows, text, text colour (sRGB), background swatch).
@@ -95,6 +98,13 @@ def swatch_uv(name):
     k = SWATCH[name][0]
     col, row = k % COLS, k // COLS
     return ((col + 0.5) * S / W, 1.0 - (row + 0.5) * S / H)
+
+
+def patch_uv(name, pad=4):
+    """Blender UV rectangle (u0, v0, u1, v1) of a pattern swatch, `pad` texels inside its edges."""
+    k = SWATCH[name][0]
+    col, row = k % COLS, k // COLS
+    return ((col * S + pad) / W, 1.0 - ((row + 1) * S - pad) / H, ((col + 1) * S - pad) / W, 1.0 - (row * S + pad) / H)
 
 
 def strip_uv(name, pad=2):
@@ -152,6 +162,14 @@ def main():
         box = [col * S, row * S, col * S + S - 1, row * S + S - 1]
         d.rectangle(box, fill=tuple(_srgb(v) for v in c))
         dm.rectangle(box, fill=(0, int(round(r * 255)), int(round(m * 255))))
+        if name == 'ist_perf':
+            # 6 x 6 staggered dark dots (each face maps the patch once: ~1 dot per 0.4-0.6 m on the tower's facets)
+            dot = tuple(int(v * 0.55) for v in (_srgb(c[0]), _srgb(c[1]), _srgb(c[2])))
+            for iy in range(6):
+                for ix in range(6):
+                    cx = col * S + 4 + (ix + 0.5 + 0.5 * (iy % 2)) * (S - 8) / 6.5
+                    cy = row * S + 4 + (iy + 0.5) * (S - 8) / 6
+                    d.ellipse([cx - 1.6, cy - 1.6, cx + 1.6, cy + 1.6], fill=dot)
     for name, (row, text, ink, bg) in STRIPS.items():
         bgc = tuple(_srgb(v) for v in SWATCH[bg][1])
         f, track, x0, x1 = strip_layout(name)
