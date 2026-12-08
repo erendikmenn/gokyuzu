@@ -274,7 +274,8 @@ export function sendMarked(send, mark, unmark) {
 }
 /** Progress key of a result: a daily challenge's day is the run's own (r.day), not the entry's day when it is read. */
 export const resultKey = (e, r) => (e.def.daily ? `${e.id}@${(r && r.day) || e.day}` : e.id);
-/** When a run began (the weekly board it counts for): the series' first landing (startedAt), else its end − its time. */
+/** When a run began (the weekly board it counts for): the series' first touchdown (startedAt), else its end − its time.
+ *  A series begun on Sunday and finished after Monday 00:00 counts for Sunday's week, never Monday's. */
 export const runStart = (r, now = Date.now()) => new Date(Number.isFinite(r.startedAt) ? r.startedAt : now - 1000 * (Number.isFinite(r.time) ? r.time : 0));
 
 /**
@@ -319,10 +320,10 @@ export function createChallengeTracker(o = {}) {
       progress: () => '',
     };
   }
-  function finish(e, ok, { score = 0, stars = 0, time = null, rows = [], reason = '', landing = null, assisted = !!(landing && landing.assisted), startedAt = null } = {}) {
+  function finish(e, ok, { score = 0, stars = 0, time = null, rows = [], reason = '', landing = null, assisted = !!(landing && landing.assisted), startedAt = null, day = null } = {}) {
     e.status = 'idle';
     const r = { id: e.id, board: e.board, title: e.def.title, ok, reason, score: ok ? Math.round(score) : 0, stars: ok ? stars : 0, time, rows, ac: aircraft, landing };
-    if (e.def.daily) r.day = e.day || istanbulDay();
+    if (e.def.daily) r.day = day || e.day || istanbulDay();
     if (Number.isFinite(startedAt)) r.startedAt = startedAt;   // (wall clock: a series spans landings, its time is null)
     if (assisted) r.assisted = true;   // a landing with assisted flight / the autopilot (card.assisted): the "Destekli" lists
     e.last = r;
@@ -634,7 +635,7 @@ export function createChallengeTracker(o = {}) {
         return;
       }
       run.push(card);
-      if (run.length === 1) { e.status = 'run'; e.t0 = 0; e.runs++; t0Wall = Date.now(); emit('start', e, null); }
+      if (run.length === 1) { e.status = 'run'; e.t0 = 0; e.runs++; t0Wall = Number.isFinite(card.at) ? card.at : Date.now(); emit('start', e, null); }
       if (run.length < need) { emit('message', e, `${def.title}: ${run.length}/${need}`); return; }
       const rows = run.map((c, i) => [`${i + 1}. iniş${c.runway ? ` · ${c.runway.replace(/^K/, '')}` : ''}`, `${'★'.repeat(c.stars)} ${c.points}/100`, c.points * k]);
       const score = run.reduce((a, c) => a + c.points, 0) * k;
@@ -656,6 +657,7 @@ export function createChallengeTracker(o = {}) {
     const names = [...new Set(ends.filter((x) => x.landing !== false && (x.length || 0) >= DAILY_LAND_MIN_LENGTH && !NO_DAILY_LANDING.includes(x.name)).map((x) => x.name))].sort();
     let day = null, end = null;
     const tgt = { x: 0, y: 0, z: 0 };
+    const endOf = (d) => ends.find((x) => x.name === dailyLandingEnd(names, d, map)) || null;
     const refresh = () => {
       const d = istanbulDay();
       if (d === day) return;
@@ -670,14 +672,18 @@ export function createChallengeTracker(o = {}) {
     Object.defineProperty(e, 'target', { get: () => { refresh(); return end ? tgt : null; } });
     e.onLanding = (card, td) => {
       refresh();
-      if (!card || !end || !card.onRunway) return;
-      if (card.runway !== end.name) { emit('message', e, `Günün inişi bugün ${endLabel(end.name)} pistinde`); return; }
+      // (the day of the first contact: a touchdown at 23:59:59 whose card is rated after midnight is that day's landing)
+      const tdDay = card && Number.isFinite(card.at) ? istanbulDay(new Date(card.at)) : day;
+      const dEnd = tdDay === day ? end : endOf(tdDay);
+      if (!card || !dEnd || !card.onRunway) return;
+      if (card.runway !== dEnd.name && tdDay !== day) return;   // (yesterday's touchdown on another runway: no hint about today's)
+      if (card.runway !== dEnd.name) { emit('message', e, `Günün inişi bugün ${endLabel(end ? end.name : dEnd.name)} pistinde`); return; }
       if (card.stars < 1) { emit('message', e, 'Günün inişi: en az 1 yıldız gerekli'); return; }
       const obj = createObjective({ type: 'land', any: true, minStars: 1, label: def.title }, env(def.score));
       obj.start();
       obj.onLanding(card, td);
       obj.message = null;
-      if (obj.status === 'done') { e.runs++; finish(e, true, { score: obj.points, stars: card.stars, rows: [[`Pist ${endLabel(end.name)}`, '', 0], ...obj.parts], landing: card }); }
+      if (obj.status === 'done') { e.runs++; finish(e, true, { score: obj.points, stars: card.stars, rows: [[`Pist ${endLabel(dEnd.name)}`, '', 0], ...obj.parts], landing: card, day: tdDay }); }
     };
     e.markers = () => { refresh(); return end ? { type: 'runway', end, heli: category === 'helicopter' } : null; };
     e.progress = () => { refresh(); return end ? `Bugün: ${endLabel(end.name)}` : ''; };
