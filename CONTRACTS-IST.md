@@ -111,7 +111,8 @@ The game swaps them in for those four by default (`?lm=ty` still accepted, same 
 False; A group and live mosques unchanged): exedrae sit on the semi-dome rim (centre sqrt(R² − rr²) out, springing
 z_semi − 0.9·rr − 0.3, 3 exedrae rr 0.36R at π/3 steps, mesh seg max(6, seg//3) / 3 rings). Caveat: Çamlıca's middle +y
 exedra passes the hall wall by ~1.9 m and `semi_skirt` drops those segments to z_out −4 (reads like a mihrab
-projection); if unwanted, reduce rr or pass `skirt_floor['+y']`. Regeneration + low-angle check (`--el 0.06`) pending.
+projection); `spec_camlica(tymp=True)` therefore passes `skirt_floor['+y'] = 30` (hall roof, b8b5c4a). The four `_ty` mosques were
+regenerated with it and checked from low angle (`--el 0.06`, .cache/lm-ty/shots_low, 2026-12-08).
 
 **A-group mosques (preview, `?lm=a`; not in the live set yet)** — `blender/landmarks_ist/mosques_a.py` (same kit,
 group mechanism above; zones per mosque: OSM ids + the footprint outline buffered 3 m, written by
