@@ -145,7 +145,52 @@ Boya kuralı F-16 ile aynı. Depodaki varsayılan boya kurgusal bir kırmızı-b
 
 ## 6. Ölçümler ve sonuçlar
 
-(NF-5 uçuş modeli zarf testleri, model üçgen ve çizim çağrısı sayıları, GLB boyutları: işler bitince eklenecek.)
+### 6.1 NF-5A uçuş modeli: ölçülen ve kaynak değerler
+
+Spec: `src/aircraft/nf5/spec.js`. Değerlerin yanındaki [K..] kodları `docs/aircraft/nf5-veri.md` içindeki kaynaklara karşılık gelir. Ölçümler `tests/fixedwing.test.mjs` içindeki nf5 bölümlerinden alındı (JS FDM). Rust ikizi native ve WASM'da 7/7 senaryoda bit-exact.
+
+| Ölçüm | Model | Kaynak |
+|---|---|---|
+| Motor ivmelenmesi, rölanti → %95 MIL | 3,1 s | — |
+| AB statik itki | 19,2 kN/motor | 19,13 kN [K11][K17] |
+| Kalkış koşusu / 35 ft'e mesafe (AB) | 609 / 919 m | 808 m [K9] |
+| VR / VLOF | 146 / 165 kt | — |
+| Ps, SL 450 KIAS | 26.302 fpm | — |
+| En iyi SL tırmanma | 26.925 fpm | 28.700 fpm [K9] |
+| Azami Mach, 11 km | M1,39 | M1,40 [K5][K9] |
+| Azami hız, SL | M1,04 (679 KIAS) | 710 KIAS sınırı |
+| 12 km'de MIL ile | M0,97–1,00 | — |
+| g sınırları (FCS) | +7,16 / −3,08 g | +7,33 / −3 g [K21] |
+| Tam çekişte azami AoA | 26,1° | — |
+| Azami yuvarlanma hızı | 219°/s | — |
+| Stall, flaplı (İNİŞ) | 130 kt | 128 kt [K5] |
+| Stall, temiz | 137 kt | ≈141 kt (128 kt'tan türetilmiş) |
+| Servis tavanı (AB, Ps 100 fpm) | 15.469 m | 14.500–15.500 m [K13][K9] |
+| AB yakıt akışı, SL | 8.385 kg/sa (SFC 2,13) | SFC 2,22 [K18][K19] |
+| İniş durma mesafesi | 1.035 m | — |
+| Hava freni ivmesi, 250/350/450 KIAS | +1,3 / +2,7 / +4,4 kt/s | — |
+
+#### FCS yasası
+
+Seçilen yasa `fighter`: g komutu, yuvarlanma hızı komutu ve AoA tavanı. `nMax` 7,33, `nMin` −3, `rollRateMax` 220°/s, `alphaLimit` 26°.
+
+Gerçek F-5'te fly-by-wire yok; mekanik kumandalı bir uçak. Buna rağmen `conventional` yasa seçilmedi, çünkü o yasa 737'ye göre ayarlı. Yetkisi pullG ile sınırlı ve kanat düzleyici içeriyor. Bu yüzden klavye ya da dokunmatik ile 6 g'yi tekrarlanabilir biçimde çekmek mümkün olmuyor.
+
+`fighter` yasası, iyi bir gösteri pilotunun elini temsil ediyor. AoA tavanı stall açısının üstünde tutuldu. Böylece F-5 gibi uçak stall'a girebiliyor ve çubuk bırakılınca toparlanıyor.
+
+#### Belirsizlikler
+
+- **Atalet momentleri:** F-5F'ten ölçeklenerek tahmin edildi.
+- **CD0(Mach) ve temiz CLmax:** kaynakta yok. Azami Mach, tırmanma ve flaplı stall hedeflerine göre geri hesaplandı.
+- **Flaplar:** manevra flapının ara konumu modellenmedi. FDM'de savaş uçağı flapı iki konumlu, bu yüzden flaplar yalnız YUKARI ve İNİŞ.
+- **Burun dikmesi:** NF-5A'nın iki konumlu burun dikmesi modellenmedi.
+- **Teker ve kuyruk kontak noktaları:** tahmini. Blender modeli bunlarla eşleşmeli ya da spec modele göre güncellenmeli.
+- **Leaderboard:** `rules.json` yeniden üretildi, ancak Lambda'ya yüklenmesi ayrı bir deploy işi.
+- **Ses dosyası yolları:** ses profili F-16 dosyalarını J85 için tizleştirerek kullanıyor. NF-5'e özgü kayıt yok.
+
+### 6.2 Görsel model
+
+(Üçgen ve çizim çağrısı sayıları, GLB boyutları: model bitince eklenecek.)
 
 ## 7. Telefon bütçesi
 
