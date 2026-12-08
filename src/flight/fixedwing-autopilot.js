@@ -34,7 +34,7 @@ const NAV_KHDG_FIGHTER = 3.5;
  * aim point, approach points, touchdown zone) that far along the runway; px / pz stay on the pavement end (take-off
  * starts) and `length` is the whole pavement (the landing distance is length − displaced).
  * `glideslope` (deg, on the end; AIP AD 2.19, e.g. LTFJ 06L/24R/24L 3.5°, LTBA 23 3.2°) sets the end's glide path:
- * gs (rad) and gsTan = tan(gs); missing, not a finite number or outside 2.5..4.5: 3°. The glide path still starts
+ * gs (rad), gsTan = tan(gs) and gsDeg (deg); missing, not a finite number or outside 2.5..4.5: 3°. The glide path still starts
  * AIM_DIST past the threshold.
  */
 const _cache = new WeakMap();
@@ -42,6 +42,19 @@ const _cache = new WeakMap();
 export function glideslopeDeg(e) {
   const g = e && e.glideslope;
   return Number.isFinite(g) && g >= 2.5 && g <= 4.5 ? g : GS_DEFAULT;
+}
+/**
+ * Glide-slope deviation in dots (+ = above the path) of a point `h` m above the threshold elevation and `along` m
+ * before the aim point of a runwayEnds() end, on that end's own glide path (gsDeg, else gs or atan(gsTan), else 3°). 1 dot =
+ * 0.35° × gp / 3, the scale of the ILS needle (src/avionics/nav.js ilsFor): the beam's angular width grows with its
+ * angle, so ±2 dots is the same fraction of the sector on a 3.5° GP as on a 3° one. At 3° exactly the old fixed
+ * (θ − 3) / 0.35 (GPWS Mode 5, src/audio/index.js). Twin: autopilot.rs glideslope_dots (no Rust consumer yet).
+ */
+export function glideslopeDots(e, h, along) {
+  const theta = Math.atan2(h, along) * 57.2958;
+  // an end without gsDeg (a route / fdm-wasm end carries only gsTan, or gs): its angle from those, else 3°
+  const gp = !e ? 3 : Number.isFinite(e.gsDeg) ? e.gsDeg : Number.isFinite(e.gs) ? e.gs / DEG : Number.isFinite(e.gsTan) ? Math.atan(e.gsTan) / DEG : 3;
+  return (theta - gp) / (0.35 * (gp / 3));
 }
 export function runwayEnds(runways) {
   if (!runways || typeof runways !== 'object') return [];
@@ -56,14 +69,14 @@ export function runwayEnds(runways) {
         const dx = Math.sin(crs), dz = -Math.cos(crs);
         const disp = e.displaced > 0 ? e.displaced : 0;
         const x = disp ? e.x + dx * disp : e.x, z = disp ? e.z + dz * disp : e.z;
-        const gs = glideslopeDeg(e) * DEG;
+        const gsDeg = glideslopeDeg(e), gs = gsDeg * DEG;
         list.push({
           airport: apt.icao, ident: e.ident, name: `${apt.icao} ${e.ident}`,
           x, z, course: crs, dx, dz, elevation: e.elevation ?? r.elevation ?? apt.elevation ?? 0,   // (sloped runways: the threshold's own)
           length: Math.hypot(o.x - e.x, o.z - e.z), width: r.width ?? 45,
           aimX: x + dx * AIM_DIST, aimZ: z + dz * AIM_DIST,
           landing: e.landing !== false && !r.departureOnly,
-          px: e.x, pz: e.z, displaced: disp, gs, gsTan: Math.tan(gs),
+          px: e.x, pz: e.z, displaced: disp, gs, gsTan: Math.tan(gs), gsDeg,
         });
       }
     }

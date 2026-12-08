@@ -397,7 +397,8 @@ export function ilsFor(nav, S) {
           o.loc = clamp(-locAng / 1.0, -2.5, 2.5);
           const dGpi = Math.max(50, 300 - along);
           const gpa = Math.atan2(S.alt / FT - o.elev, dGpi) / DEG;
-          o.gs = clamp((glideslopeDeg(th) - gpa) / 0.35, -2.5, 2.5);   // the end's glide slope (3°; LTFJ 06L 3.5°)
+          const gp = glideslopeDeg(th);                                // the end's glide slope (3°; LTFJ 06L 3.5°)
+          o.gs = clamp((gp - gpa) / (0.35 * (gp / 3)), -2.5, 2.5);     // 1 dot = 0.35° × gp / 3 (at 3°: (3 − gpa) / 0.35)
           o.gsValid = along < 0 && dGpi < 18 * NM;
           o.dme = Math.hypot(dx, dz) / NM;
           o.ident = 'I' + ap.icao.slice(1) ;

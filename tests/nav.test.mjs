@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
-import { approachGeometry, findApproach, runwayEnds } from '../src/flight/fixedwing-autopilot.js';
+import { approachGeometry, findApproach, runwayEnds, glideslopeDots } from '../src/flight/fixedwing-autopilot.js';
 import { navData, ilsFor } from '../src/avionics/nav.js';
 import { createRoute, findRunwayEnd, buildApproach, courseTo, NM } from '../src/nav/route.js';
 import { createLnav } from '../src/nav/lnav.js';
@@ -762,9 +762,24 @@ for (const [what, edit] of [['clearApproach', (f, r) => r.clearApproach()], ['cl
   const nav = navData({ runways: GSRW });
   const S = (alt) => ({ x: px, z: pz, track: e.course * DEG, gs: 140, alt: alt * 3.28084 });
   const on = { ...ilsFor(nav, S(h)) }, on3 = { ...ilsFor(nav, S(e.elevation + (d + 300) * t3)) };
-  check('Glide slope: approach geometry and the ILS needle on a 3.5° end (KSFO 28R): G/S altitude on 3.5°, needle centred on it, 1.4 dots fly-up on the 3° path',
-    Math.abs(g.gsAlt - h) < 1e-9 && on.valid && on.runway === '28R' && Math.abs(on.gs) < 0.02 && on3.gs > 1.3 && on3.gs < 1.5,
+  // (1 dot = 0.35° × gp / 3: 0.408° on 3.5°, so the 3° path, 0.5° low, reads ~1.22 dots; the fixed 0.35° read 1.43)
+  check('Glide slope: approach geometry and the ILS needle on a 3.5° end (KSFO 28R): G/S altitude on 3.5°, needle centred on it, ~1.22 dots fly-up on the 3° path (1 dot = 0.35° × gp / 3)',
+    Math.abs(g.gsAlt - h) < 1e-9 && on.valid && on.runway === '28R' && Math.abs(on.gs) < 0.02 && on3.gs > 1.15 && on3.gs < 1.3,
     `gsAlt ${g.gsAlt.toFixed(1)} m (want ${h.toFixed(1)}), needle on 3.5° ${on.gs.toFixed(3)}, on 3° ${on3.gs.toFixed(2)} dots`);
+  // GPWS Mode 5 dots (glideslopeDots): the end's own path, 1 dot = 0.35° × gp / 3 (the needle's scale); at 3° the old
+  // fixed (θ − 3) / 0.35 bit for bit; an end carrying only gs or gsTan (route / fdm-wasm ends) reads the same
+  {
+    const al = 3000, sc = 0.35 * 3.5 / 3;
+    const onP = glideslopeDots(e, al * Math.tan(3.5 / 57.2958), al);
+    const low = glideslopeDots(e, al * Math.tan((3.5 - 1.5 * sc) / 57.2958), al);
+    const viaGs = glideslopeDots({ gs: e.gs }, 200, al), viaTan = glideslopeDots({ gsTan: e.gsTan }, 200, al), full = glideslopeDots(e, 200, al);
+    const e3 = E('10L'), pts = [[60, 1200], [150, 2500], [400, 9000], [10, 150]];
+    const same3 = pts.every(([hh, aa]) => Object.is(glideslopeDots(e3, hh, aa), (Math.atan2(hh, aa) * 57.2958 - 3) / 0.35))
+      && pts.every(([hh, aa]) => Object.is(glideslopeDots(null, hh, aa), (Math.atan2(hh, aa) * 57.2958 - 3) / 0.35));
+    check('Glide slope: GPWS dots on a 3.5° end (on the path ≈ 0, 1.5 dots low = −1.5 at 1 dot = 0.408°), 3° ends / no end bit-identical to (θ − 3) / 0.35, gs- / gsTan-only ends alike',
+      Math.abs(onP) < 1e-4 && Math.abs(low + 1.5) < 1e-4 && same3 && Math.abs(viaGs - full) < 1e-12 && Math.abs(viaTan - full) < 1e-12 && e.gsDeg === 3.5 && e3.gsDeg === 3,
+      `on ${onP.toExponential(2)}, low ${low.toFixed(5)}, 3° same ${same3}, gs ${viaGs - full}, gsTan ${viaTan - full}`);
+  }
   // route approach: the IF level (intercepting the path from below) and the FAF, where that level meets the path, both
   // from the end's glide path: higher IF level on 3.5°, the FAF on the 3.5° path (not the 3° one)
   const fafOf = (rw) => {

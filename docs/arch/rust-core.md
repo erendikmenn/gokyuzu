@@ -395,6 +395,10 @@ until the first aircraft is built), and `__game.fdmReason` (a string) why it is 
       (avionics/nav.js), GPWS glide slope, assist HUD gates, mission final starts. Without the field: the same doubles
       (the 67 recordings re-recorded identical; the assist HUD gates and ff-runtime finalDist now use gsTan, 1 ulp from
       their old tan(3 * π / 180)); `wasm-live-ist.mjs` flies 3.5° and 3.2°
+- [x] glide-slope dot scale 1 dot = 0.35° × gp / 3 (the GP sector grows with its angle; 3.5°: 0.408°): the ILS needle
+      and GPWS Mode 5 (`glideslopeDots`, same body as feature/apt-denetim 0dba13e / d0f410a), runwayEnds `gsDeg`; 3° ends
+      bit-identical. Rust: `autopilot::glideslope_dots(gs_deg, h, along)` (no consumer yet; `RunwayEnd` gets `gs_deg` and
+      route_load an 18th value when one needs it)
 - [x] helicopter guided hover (navHover) and the route edited meanwhile: the last point moved / its altitude changed is
       flown to (heading, integrators kept), a point added beyond flies the route again (below 11 m/s), cleared /
       detached / the point removed leaves a plain hover hold where the aircraft is; the route completes only on the
