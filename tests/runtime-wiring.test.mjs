@@ -169,7 +169,7 @@ const world = (runways) => ({ runways, getGroundHeight: () => 0, getObstacleHeig
   {
     for (const k of Object.keys(mem)) delete mem[k];
     lbCalls.length = 0; globalThis.__lb.reply = async () => ({ rank: 1 });
-    const yday = istanbulDay(new Date(dayMs(day) - 12 * 3600e3)), at = dayMs(day) - 21 * 3600e3 - 1000;
+    const yday = istanbulDay(new Date(dayMs(day) - 12 * 3600e3)), at = dayMs(day) - 3 * 3600e3 - 1000;   // (İstanbul UTC+3: 23:59:59 yesterday)
     const names = landingEndNames(RW.sf), yEnd = dailyLandingEnd(names, yday, 'sf');
     const { ffc, land } = make();
     land(yEnd, { fpm: 120, at });

@@ -222,7 +222,7 @@ const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k)
   { // the card's first contact (card.at, src/ui/landing.js) decides: a touchdown at 23:59:59 on the day's runway, rated
     // after midnight (the bounce window), is that day's Günün inişi; a series begun then counts for its own week
     const today = istanbulDay(), dayMs = (d) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
-    const yday = istanbulDay(new Date(dayMs(today) - 12 * 3600e3)), at = dayMs(today) - 21 * 3600e3 - 1000;   // (İstanbul UTC+3: 23:59:59 yesterday)
+    const yday = istanbulDay(new Date(dayMs(today) - 12 * 3600e3)), at = dayMs(today) - 3 * 3600e3 - 1000;   // (İstanbul UTC+3: 23:59:59 yesterday)
     const evd = [], LDD = landingChallenges('sf');
     const td = createChallengeTracker({ aircraft: 'a320neo', category: 'airliner', ends: ENDS, challenges: LDD, map: 'sf', emit: (type, e, data) => evd.push({ type, id: e.id, data }) });
     const names = landingEndNames(RW.sf), yEnd = dailyLandingEnd(names, yday, 'sf'), tEnd = dailyLandingEnd(names, today, 'sf');
