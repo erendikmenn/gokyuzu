@@ -69,6 +69,40 @@ check('pair: missing box', nightPairError({ size: 2048 }, 2048, 2048) !== '');
 check('pair: size mismatch', nightPairError({ box: [0, 0, 1, 1], size: 2048 }, 4, 4) !== '');
 check('pair: not square', nightPairError({ box: [0, 0, 1, 1] }, 2048, 1024) !== '');
 
+check('pair: 1536 (not a power of two)', nightPairError({ box: [0, 0, 1, 1], size: 1536 }, 1536, 1536) !== '');
+check('pair: null sidecar', nightPairError(null, 2048, 2048) !== '');
+
+// ---- release check on a built tree (tools/deploy/night_pair_check.mjs): never throws, catches what the loader rejects
+{
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), zlib = await import('node:zlib');
+  const { nightDistError } = await import('../tools/deploy/night_pair_check.mjs');
+  const png = (w, h) => {   // a real 8-bit RGB PNG, black
+    const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+    const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t, 'latin1'), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+    const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 2;
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(Buffer.alloc(h * (1 + w * 3)))), chunk('IEND', Buffer.alloc(0))]);
+  };
+  const tree = (pngBytes, json, { link = false } = {}) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'night-')), t = path.join(d, 'assets/ist/terrain');
+    fs.mkdirSync(t, { recursive: true });
+    if (pngBytes) {
+      if (link) { fs.writeFileSync(path.join(d, 'real.png'), pngBytes); fs.symlinkSync(path.join(d, 'real.png'), path.join(t, 'night_lights.png')); }
+      else fs.writeFileSync(path.join(t, 'night_lights.png'), pngBytes);
+    }
+    if (json !== undefined) fs.writeFileSync(path.join(t, 'night_lights.json'), json);
+    return d;
+  };
+  const good = JSON.stringify({ box: [0, 0, 1, 1], size: 256 });
+  const run = (d) => { try { return nightDistError(d, 'ist'); } catch (e) { return 'THREW ' + e.message; } };
+  check('release: good pair', run(tree(png(256, 256), good)) === '', run(tree(png(256, 256), good)));
+  check('release: 1536 rejected', /power of two/.test(run(tree(png(1536, 1536), JSON.stringify({ box: [0, 0, 1, 1], size: 1536 })))));
+  check('release: 24-byte PNG header only', /PNG|truncated/.test(run(tree(png(256, 256).subarray(0, 24), good))));
+  check('release: 12-byte PNG, no exception', !/^THREW/.test(run(tree(png(256, 256).subarray(0, 12), good))) && run(tree(png(256, 256).subarray(0, 12), good)) !== '');
+  check('release: JSON null, no exception', !/^THREW/.test(run(tree(png(256, 256), 'null'))) && run(tree(png(256, 256), 'null')) !== '');
+  check('release: linked PNG is not published', /missing|only/.test(run(tree(png(256, 256), good, { link: true }))));
+  check('release: json missing', /only/.test(run(tree(png(256, 256), undefined))));
+}
+
 // ---- mapexp buildings take the city's night defines
 {
   const src = (await import('node:fs')).readFileSync(new URL('../src/world-sf/mapexp.js', import.meta.url), 'utf8');

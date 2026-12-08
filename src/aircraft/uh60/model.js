@@ -286,15 +286,20 @@ export function createRig(gltfScene) {
     let root = object;
     while (root.parent) root = root.parent;
     // night pages: the environment's night factor (environment.js), unless ?nightfx turns the cockpit part off
-    const nk = NIGHTFX.cockpit && root.userData ? root.userData.nightK : 0;
+    const night = root.userData && root.userData.nightK > 0;
+    const nk = NIGHTFX.cockpit && night ? root.userData.nightK : 0;
     if (!(nk > 0) && !sunLight && (sunSearch -= dt) <= 0) {
       sunSearch = 2;
-      root.traverse((o) => { if (o.isDirectionalLight && (!sunLight || o.intensity > sunLight.intensity)) sunLight = o; });
+      // (night pages with the cockpit part off: the moon is the environment's SunLight (NIGHTFX.moon), which has no
+      // target; day pages keep the staging search, DirectionalLights only)
+      root.traverse((o) => { if ((o.isDirectionalLight || (night && o.isSunLight)) && (!sunLight || o.intensity > sunLight.intensity)) sunLight = o; });
     }
     let day = 0.6;
     if (nk > 0) day = 0.6 * (1 - nk);
     else if (sunLight) {
-      _sd.copy(sunLight.position).sub(sunLight.target.position).normalize();
+      _sd.copy(sunLight.position);
+      if (sunLight.target) _sd.sub(sunLight.target.position);
+      _sd.normalize();
       day = smooth(-0.04, 0.25, _sd.y) * Math.min(1.2, sunLight.intensity / 3);
     }
     dayLevel = Math.min(1, day);

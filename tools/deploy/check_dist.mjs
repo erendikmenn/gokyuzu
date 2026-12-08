@@ -11,16 +11,21 @@ const fdmCases = process.argv.includes('--no-fdm') ? [['uh60', 'KNGZ-24', '&sim=
   : [['uh60', 'KNGZ-24', '&sim=worker&fdm=wasm', { fdm: 'wasm', sim: 'worker' }], ['f16', 'KNGZ-24', '&fdm=wasm', { fdm: 'wasm', sim: 'thread' }]];
 cases.push(...fdmCases);
 if (process.argv.includes('--ist')) cases.push(['f16', 'LTBA-05'], ['a320neo', 'LTFM-35L'], ['b737', 'IST-AIR-LTFJ-FINAL'], ['uh60', 'IST-HOVER-GALATA'], ['f22', 'IST-AIR-BOGAZ']);
-// night smoke (docs/visual/gece.md): the night light map pair really loaded (not the black fallback)
-const nightCase = process.argv.includes('--ist') ? [['a320neo', 'IST-AIR-LTFJ-FINAL', '&night=1']] : [];
-cases.push(...nightCase);
+// night smoke (docs/visual/gece.md "ground"): on İstanbul the light map pair really loads (not the black fallback);
+// on San Francisco (no pair) the expected 404s of the pair leave the fallback ('missing') and nothing else fails
+cases.push(['a320neo', 'KSFO-28R', '&night=1', null, 'missing']);
+if (process.argv.includes('--ist')) cases.push(['a320neo', 'IST-AIR-LTFJ-FINAL', '&night=1', null, 'loaded']);
 const UNVERSIONED_OK = new Set(['/assets/versions.json', '/assets/audio/manifest.json']);
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let bad = 0;
-for (const [ac, sp, extra = '', expect = null] of cases) {
+for (const [ac, sp, extra = '', expect = null, night = null] of cases) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = new Set();
-  page.on('response', (r) => { if (r.status() >= 400) errors.add(`${r.status()} ${r.url().replace(base, '/')}`); });
+  page.on('response', (r) => {
+    if (r.status() < 400) return;
+    if (night === 'missing' && r.status() === 404 && /\/terrain\/night_lights\.(png|json)(\?|$)/.test(r.url())) return;   // (expected)
+    errors.add(`${r.status()} ${r.url().replace(base, '/')}`);
+  });
   // CONTRACTS-SF.md §9: every game file under assets/ and renders/ is requested with ?v=<hash> (except the two maps
   // that are always revalidated: the version map itself and the audio manifest, whose entries carry per-file hashes)
   page.on('request', (r) => {
@@ -31,13 +36,17 @@ for (const [ac, sp, extra = '', expect = null] of cases) {
     if (!u.searchParams.has('v') && !UNVERSIONED_OK.has(u.pathname)) errors.add(`unversioned ${u.pathname}`);
   });
   page.on('pageerror', (e) => errors.add(`pageerror ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error' && !/ERR_ABORTED/.test(m.text())) errors.add(`console ${m.text().slice(0, 160)}`); });
+  page.on('console', (m) => {
+    if (m.type() !== 'error' || /ERR_ABORTED/.test(m.text())) return;
+    if (night === 'missing' && /status of 404/.test(m.text()) && /\/terrain\/night_lights\./.test((m.location() || {}).url || '')) return;   // (expected)
+    errors.add(`console ${m.text().slice(0, 160)}`);
+  });
   await page.goto(`${base}index.html?aircraft=${ac}&spawn=${sp}${extra}`);
   await page.waitForTimeout(15000);
   const ok = await page.evaluate(() => !!(window.__game && window.__game.flight && window.__game.rig)).catch(() => false);
-  if (extra.includes('night=1')) {
-    const ng = await page.evaluate(() => globalThis.__gkNightGround || null).catch(() => null);
-    if (!ng || ng.state !== 'loaded') errors.add(`night light map not loaded: ${JSON.stringify(ng)}`);
+  if (night) {   // the loader's own result (night_ground.js), waited for (the map streams in after the start)
+    const ng = await page.waitForFunction(() => globalThis.__gkNightGround, null, { timeout: 60000 }).then((h) => h.jsonValue()).catch(() => null);
+    if (!ng || ng.state !== night) errors.add(`night light map: expected ${night}, got ${JSON.stringify(ng)}`);
   }
   if (expect) {
     const got = await page.evaluate(() => ({ fdm: window.__game.fdm, sim: window.__game.simHost && window.__game.simHost.kind, reason: window.__game.fdmReason })).catch(() => ({}));

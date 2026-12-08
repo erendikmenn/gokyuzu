@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { bundlePage, bundleWorker, JS_DIR } from '../build/bundle.mjs';
+import { nightDistError } from './night_pair_check.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const outIdx = process.argv.indexOf('--out');
@@ -75,18 +76,11 @@ addTree('node_modules/three/examples/jsm/libs/basis');
 addTree('assets');
 // the night light map (docs/visual/gece.md "ground") is a generated pair outside git: a release must carry both files
 // of every map that has one (a missing pair silently ships a dark night ground, and the next deploy's sync --delete
-// would remove a pair uploaded by hand) → an error for a deploy, a warning for a local build
+// would remove a pair uploaded by hand). Checked in the built dist (what is published: addTree skips links), with the
+// loader's own contract (src/world-sf/night_pair.js), the PNG fully decoded → an error for a deploy, a warning for a
+// local build (never an exception there)
 for (const m of ['ist']) {
-  const base = path.join(root, 'assets', m, 'terrain', 'night_lights');
-  const have = ['.png', '.json'].filter((e) => fs.existsSync(base + e));
-  let msg = have.length === 2 ? '' : `assets/${m}/terrain/night_lights.png + .json: ${have.length ? 'only ' + have.join(' ') : 'missing'} (GEO_REGION=${m} python tools/geo/night_lights.py <osm.pbf>)`;
-  if (!msg) {
-    const meta = JSON.parse(fs.readFileSync(base + '.json', 'utf8'));
-    const png = fs.readFileSync(base + '.png');
-    const w = png.readUInt32BE(16), h = png.readUInt32BE(20);   // (IHDR)
-    const b = meta.box;
-    if (!(Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1]) || w !== h || meta.size !== w) msg = `assets/${m}/terrain/night_lights: the pair does not match (box ${JSON.stringify(b)}, size ${meta.size}, image ${w}x${h})`;
-  }
+  const msg = nightDistError(dist, m);
   if (msg) { if (process.env.DEPLOY_TARGET) throw new Error(msg); console.warn(`WARNING: ${msg}: the night ground stays dark`); }
 }
 // menu thumbnails (and optionally the render gallery)
