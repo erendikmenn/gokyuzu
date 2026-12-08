@@ -665,3 +665,26 @@ Kullanıcı kararı: G2 yalnız Codex seri yolundan üretilir; 2–3 paralel iş
   - Halka 1'in kenar karoları (−10,5), (−9,4), (−8,5), (4,−5) komşuları tamamlanınca yeniden birleştirildi.
   - `edge_tiles.json` artık yalnız bekleyen 4 karoya komşu halka 2 karolarını tutuyor.
   - Mozaikler: `review/mosaic_ring2.jpg`, halka 1 ve 2 birlikte `review/mosaic_ring12.jpg`.
+
+### Halka 3–6 sonucu: ltfj, marmara_surlar_yesilkoy, ltba_23, ltfm_guney (2026-12-08)
+
+- **Havalimanı taslakları önce:** aerodrome içi kuru çim, pist/taksi yolu/apron kaplaması, askerî alan maskesi ve
+  `invented_open` kapısı (5d74406). Değişiklikten etkilenen 5 hücre `draft --redraw … --tag airfield1` ile yeniden çizildi;
+  fotoğraf katmanı değişmedi.
+- **Üretim:** 6 paralel iş. LTFJ 39 karo / 108 pencere, Marmara 34 / 96, LTBA 23 20 / 58, LTFM güney 10 / 37.
+  - LTFM güney iki çalışmada devre kesiciye takıldı (42 denemede 22 ret, sonra 15'te 10). Taslağı bulanık / boş açık
+    alanlar; yeniden çalıştırma durduruldu, kalan pencereler insan bakışına bırakıldı.
+- **Park edilen pencereler** (`review/parked_{ltfj,marmara_surlar_yesilkoy,ltba_23,ltfm_guney}.jpg`). Ölçüt: taslakta olmayan
+  mahalle, kıyı/su ya da yapı uyduruluyorsa tut; yalnız `placed` ya da hafif uydurma (birkaç ev, doku) ise onay. Öneriler
+  Fable ile çapraz kontrol edildi.
+  - Kullanıcı onayı (2026-12-08): 39 park + bekleyen 2 pencere (-27,−69), (−26,−66) `done`
+    (`human.decision = 'approve parked'`). Bekleyen ikisi `water` damgası olmadan kalmıştı (damga yalnız `pending` dışı
+    durumlarda yazılıyor); aynı günkü su kimliğiyle damgalandı.
+  - `parked` bırakılan 8 pencere (`human.decision = 'hold parked'`), ileride yeniden denenecek:
+    - (69,40), (69,42): boş sokak bloklarına yoğun konut dolduruluyor.
+    - (70,40): taslakta kara olan yere deniz ve yoğun konut.
+    - (−27,14): düz dolgu şeridi kayalık kıyıya dönüşüyor.
+    - (−28,−66): taslakta olmayan bütün bir mahalle.
+    - (−59,−65), (−58,−66), (−58,−65): askerî alanda uydurma yapı; gerçek askerî alanda yapı uydurulmuyor.
+- **Birleştirme:** LTFJ 37/39, Marmara 32/34, LTBA 23 20/20, LTFM güney 8/10 karo. Bekleyen 6 karo: (51,31), (52,30),
+  (−21,10), (−20,10), (−44,−49), (−21,−50). Mozaikler `review/mosaic_{ring}.jpg`.
