@@ -55,9 +55,15 @@ verilen irtifalar ±0.15 m yuvarlama taşır.
 Tablolar ve öneriler denetim anının oyununu anlatır; danışman onayından sonra uygulananlar:
 
 - **#1–#4** `data/ist/runways.json` uçlarına `glideslope`: LTFJ 06L / 24R / 24L 3.5, LTBA 23 3.2 (yalnız bu dört alan;
-  `tools/geo/airports_runways.py` `GLIDESLOPE`). JS `runwayEnds()` `gs` / `gsTan`, Rust `claude/fdm-wasm-adapter`
-  40af5d3 / 1f6d3f6 / d47cd34 / edaa397. PAPI birimleri ucun açısından: 3.5° → 4.0 / 3.67 / 3.33 / 3.0, 3.2° → 3.7 /
-  3.37 / 3.03 / 2.7 (`airports_build.py` `end_glideslope`, JS ile aynı kural: sonlu ve 2.5–4.5, yoksa 3).
+  `tools/geo/airports_runways.py` `GLIDESLOPE`). JS `runwayEnds()` `gs` / `gsTan` / `gsDeg`: bu dalda `a1d87da`
+  (40af5d3 / 1f6d3f6 öbür daldaki JS karşılıkları); Rust `claude/fdm-wasm-adapter` `d47cd34` / `edaa397`. Kural tek
+  yerde: `endGlideslopeDeg` (`fixedwing-autopilot.js`; `nav.js` `ilsFor` ve `missions/ist/catalog.js` onu çağırır):
+  yalnız sayı, sonlu ve 2.5–4.5, yoksa 3. PAPI birimleri ucun açısından: 3.5° → 4.0 / 3.67 / 3.33 / 3.0, 3.2° → 3.7 /
+  3.37 / 3.03 / 2.7 (`airports_build.py` `end_glideslope` aynı kural; `"3.5"` dizgesi / boolean artık 3°).
+- **GPWS Mode 5** (`src/audio/index.js` `computeIls`): GS sapması sabit 3°'ye göre ölçülüyordu; 3.5° uçlarda yol
+  üstünde +1.43 nokta, "GLIDESLOPE" ancak gerçek yolun ~2.8 nokta altında. Artık `glideslopeDots()` ucun kendi
+  açısıyla, ILS ibresiyle aynı ölçekte (1 nokta = 0.35° × gp / 3); 3° uçlarda eski `(θ − 3) / 0.35` ile bit-birebir
+  (`tests/nav.test.mjs`).
 - **#5** LTBA 05 PAPI ve GP direği sağda. **GP direği tarafı** AIP AD 2.19'dan: LTFM 34L / 35R / 18, LTFJ 24R / 24L,
   LTBA 23 solda (`gp_side`); diğerleri varsayılan (PAPI'nin karşısı = sağ) zaten AIP ile aynı.
 - **#6** LTFJ 24L ALSF-2. **#7** LTBA 23 ALSF-2, 420 m'de kesik (`als_len`): istasyonlar 1300 ft = 396 m'ye kadar,
@@ -70,10 +76,16 @@ Tablolar ve öneriler denetim anının oyununu anlatır; danışman onayından s
   **#9** (Calvert) ertelendi.
 - PAPI ↔ MEHT (AIP AD 2.14; PAPI'nin THR'den uzaklığı yayımlanmıyor): oyun PAPI'yi THR + 330 m'ye, 0.9 m yüksekliğe
   koyuyor; ortadaki yeşil-yol (2 beyaz / 2 kırmızı) göz yüksekliği THR üstünde 330·tan(a) + 0.9 m: LTBA 05 (3.0°)
-  59.7 ft (MEHT 65 ft), LTBA 23 (3.2°) 63.5 ft (MEHT 66 ft), LTFJ 3.5° uçları 69.2 ft (MEHT yayımlanmamış). AIP
-  MEHT'leri PAPI'nin ~344–361 m'de olduğunu ima ediyor (oyun 330 m, 15–30 m önde; bilgi, değiştirilmedi).
-- Denetim: `tools/geo/airports_papi_check.py` (PAPI açıları ve 2 beyaz / 2 kırmızı, LTBA 23 ALS, LTFM yedek pist
-  ışıkları), `tests/nav.test.mjs` (LTFJ 24L 3.5° yolunda ILS GS ibresi ~0 ve PAPI 2 / 2).
+  59.7 ft (MEHT 65 ft), LTBA 23 (3.2°) 63.5 ft (MEHT 66 ft), LTFJ 3.5° uçları 69.2 ft (MEHT yayımlanmamış).
+  **Düzeltme:** önceki sürüm buradan PAPI mesafesini merkez açıyla (a) türetip ~344–361 m demişti; MEHT yol-üstü
+  sektörün alt sınırındaki göz yüksekliğidir (B birimi ≈ a − 0.17°), bununla `(MEHT − birim yüksekliği 0.7–0.9 m) /
+  tan(a − 0.17°)`: LTBA 05 ~382–387 m, LTBA 23 ~361–367 m. Oyunun 330 m'si **bilinçli olarak değişmiyor**: oyunun
+  süzülüş yolu THR + 300 m'deki nişan noktasına iniyor (`AIM_DIST`), PAPI'nin 2 / 2'si o yolla çakışsın diye birimler
+  nişan noktasının hemen ötesinde; AIP mesafesine taşımak yolu PAPI'den ayırırdı.
+- Denetim: `tools/geo/airports_papi_check.py` (PAPI açıları ve 2 beyaz / 2 kırmızı — yokuşlu pistte 1 km'de yalnız 1
+  ya da 2 beyaz kabul —, PAPI tarafı üretilen birimlerden ve GP direği tarafı üretilen `glideslope` yapısından AIP'ye
+  karşı, LTBA 23 ALS, LTFM yedek pist ışıkları), `tests/nav.test.mjs` (LTFJ 24L 3.5° yolunda ILS GS ibresi ~0, PAPI
+  2 / 2, GPWS GS noktası ~0).
 - Yeni bulgu (değiştirilmedi): PAPI mesafesi pist eğimine göre düzeltilmiyor. LTFM'nin kuzey uçları (16L, 16R, 17L,
   17R, 18) ~%0.9 yokuşa iniyor; THR + 330 m'deki birimler THR'den ~3 m yüksekte kalıyor ve 3° süzülüş yolunda 1 km
   kala 1 beyaz / 3 kırmızı (hafif alçak) görünüyor; 2–8 km'de 2 / 2. Gerçekte PAPI, ILS ile çakışacak biçimde eğime
