@@ -6,10 +6,16 @@ import {
   Fn, If, vec2, vec3, vec4, float, attribute, positionLocal, positionGeometry, positionWorld, normalWorldGeometry,
   normalViewGeometry, cameraPosition, cameraViewMatrix, materialReference, varying, texture, smoothstep, clamp, mix,
   max, abs, length, normalize, dot, reflect, sin, fwidth, dFdx, dFdy, specularColor, specularColorBlended, specularF90,
+  renderGroup,
 } from 'three/tsl';
 import { registerPort } from '../../core/node-ports.js';
 
 const UD = (name, type) => materialReference(`userData.uniforms.${name}.value`, type);
+// the uniforms every tile material holds as the same object (terrain-material.js createTerrainShared) and that change
+// while tiles stand still: render-group, i.e. read once per render (three's SHARED refresh), not per drawn tile. The
+// tiles' own values (morph, imagery transform, photo, the shared textures) are watched per material ('observe').
+const SHARED = ['uTime', 'uSunVisOn'];
+const US = (name, type) => UD(name, type).setGroup(renderGroup);
 /** smoothstep with reversed edges (GLSL smoothstep(e0, e1, x), e0 > e1: undefined in WGSL; identical maths) */
 const rs = (e0, e1, x) => float(1).sub(smoothstep(e1, e0, x));
 /**
@@ -45,9 +51,9 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
   const nm = convert(m);
   const water = +(/-w(\d)/.exec(key) || [0, 2])[1], ist = /^sf-terrain-5o/.test(key);
   const uMorph = UD('uMorph', 'float'), uImgXform = UD('uImgXform', 'vec4'), uTile = UD('uTile', 'vec4');
-  const uDepthXform = UD('uDepthXform', 'vec4'), uLand = UD('uLand', 'vec4'), uTime = UD('uTime', 'float');
+  const uDepthXform = UD('uDepthXform', 'vec4'), uLand = UD('uLand', 'vec4'), uTime = US('uTime', 'float');
   const uWaterDeep = UD('uWaterDeep', 'color'), uWaterShallow = UD('uWaterShallow', 'color'), uWaterOcean = UD('uWaterOcean', 'color');
-  const uWaveScale = UD('uWaveScale', 'float'), uLandSpec = UD('uLandSpec', 'float'), uSunVisOn = UD('uSunVisOn', 'float');
+  const uWaveScale = UD('uWaveScale', 'float'), uLandSpec = UD('uLandSpec', 'float'), uSunVisOn = US('uSunVisOn', 'float');
   // vertex: morph toward the parent's height, imagery uv from the unmorphed position
   nm.positionNode = vec3(positionLocal.x, mix(attribute('parentY', 'float'), positionLocal.y, uMorph), positionLocal.z);
   const vSunVis = varying(attribute('sunVis', 'float'));
@@ -143,7 +149,7 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
   };
   sunVisLighting(nm, mix(1, vSunVis, uSunVisOn));
   return nm;
-}, 'sf terrain');
+}, 'sf terrain', { refresh: 'observe', shared: SHARED });
 
 // horizon ring (terrain-horizon.js): Pacific / generic hazy land beyond the terrain root; 'sf-horizon-1o' = İstanbul
 registerPort(/^sf-horizon-1/, (m, key, convert) => {
@@ -169,4 +175,4 @@ registerPort(/^sf-horizon-1/, (m, key, convert) => {
     specularF90.assign(mix(0.3, 1, hz));
   };
   return nm;
-}, 'sf horizon ring');
+}, 'sf horizon ring', { refresh: 'observe' });

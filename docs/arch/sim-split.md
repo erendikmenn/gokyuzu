@@ -123,7 +123,7 @@ Known differences, none read by a consumer:
 | Node, publish alone | ~8 µs |
 | Chromium headless, 2000 publishes in a row, on a loaded shared machine | 20–23 µs |
 
-- **CPU per frame** (`tools/perf/ab.mjs`, `nosimpub` patch, 7 interleaved rounds, 1280×800 high): the difference is
+- **CPU per frame** (`tools/perf/ab.mjs`, now `ab-parked.mjs`, `nosimpub` patch, 7 interleaved rounds, 1280×800 high): the difference is
   below the noise.
   - downtown-300 f16: 0.37 vs 0.38 ms;
   - ist-peninsula a320neo: 0.37 vs 0.40 ms.
@@ -268,6 +268,16 @@ All runs held 60 fps (rAF) with p95 16.7 ms, no long frames, the autopilot on, n
   - run 8–10 randomised rounds, and drop runs whose calibration drifts;
   - use a heavier sim (helicopter, assist);
   - measure on a real mid-range phone.
+
+#### Paired A/B under the harness: not yet measured
+
+The paired, pre-registered A/B harness (`tools/perf/ab.mjs`, docs/perf/webgpu-port.md "Paired A/B measurements")
+has comparison (d), `?sim=worker` vs in-thread, planned:
+- desktop-high and phone-cpu4, `--isolate` on both sides, the `fly-sfo` pose, 20 s windows;
+- main-thread task ms/s as the primary metric, no A/A floor.
+
+Its sessions (`w5-sw-desk`, `w5-sw-phone`) did not run on 2026-12-08: the measurement window closed after the
+desktop session. So the n = 2 reading above (no regression, saving not resolvable) is still the only measurement.
 
 ### Rust/WASM core and multiplayer
 

@@ -10,6 +10,9 @@
 //     shader stages on the node path — not comparable across renderers), fps
 //   node tools/perf/node-bench.mjs --out <json> [--page ada.html] [--extra '&renderer=webgl2n'] [--base http://localhost:5177/]
 //        [--size 1920x1080] [--cpu 1] [--startup 30] [--settle 3000] [--ms 6000] [--only runway,fields] [--uncapped]
+//   --extra '&renderer=webgpu&refreshstats=1': per pose also the node path's refresh tally (FULL / SHARED / NONE per
+//   material key and cause, src/core/node-backend.js installRefreshTally; it costs CPU per draw, so timings of such a run
+//   are not comparable with a normal run)
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -111,8 +114,10 @@ for (const [name, pos, look] of ADA_POSES) {
     g.cameraRig.update = () => { g.camera.position.set(pos[0], pos[1], pos[2]); g.camera.lookAt(look[0], look[1], look[2]); g.camera.updateMatrixWorld(); };
   }, [pos, look]);
   await sleep(settleMs);
-  const i0 = await page.evaluate(() => window.__bench.frames.length);
+  const i0 = await page.evaluate(() => { if (window.__nodeRefresh) window.__nodeRefresh.reset(); return window.__bench.frames.length; });
   await sleep(ms);
+  // ?refreshstats=1 (--extra): the node path's refresh tally over the window (src/core/node-backend.js)
+  const refresh = await page.evaluate(() => (window.__nodeRefresh ? window.__nodeRefresh.read() : null));
   const fr = await page.evaluate((i0) => window.__bench.frames.slice(i0).map((f) => [f.t, f.cpu, f.render, f.draws, f.gpu]), i0);
   const prg = await page.evaluate(() => { const be = window.__game.backend; return be ? be.programCount() : window.__game.renderer.info.programs.length; });
   const dts = fr.slice(1).map((f, i) => f[0] - fr[i][0]), gpu = fr.map((f) => f[4]).filter((x) => x != null);
@@ -121,8 +126,10 @@ for (const [name, pos, look] of ADA_POSES) {
     cpuMs: r2(mean(fr.map((f) => f[1]))), cpuP95: r2(pct(fr.map((f) => f[1]), 0.95)),
     renderMs: r2(mean(fr.map((f) => f[2]))), gpuMs: r2(pct(gpu, 0.5)), gpuMean: r2(mean(gpu)), gpuSamples: gpu.length,
     draws: pct(fr.map((f) => f[3]), 0.5), programs: prg,
+    ...(refresh ? { refresh } : {}),
   };
-  console.log(name, JSON.stringify(poses[name]));
+  const { refresh: rf, ...shown } = poses[name];
+  console.log(name, JSON.stringify(shown), rf ? `refresh FULL share main ${rf.fullShareMain} (${JSON.stringify(rf.main)} over ${rf.renders} renders)` : '');
 }
 const res = { page: page0, extra, size: [width, height], cpu, gpuBusyBefore: busy0, gpuBusyAfter: gpuBusy(), readyS, ...info, startup, poses, errors: [...new Set(errors)].slice(0, 20), date: new Date().toISOString() };
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });

@@ -214,7 +214,7 @@ All rows 60 fps (vsync). Cockpit views have a mean ≈ 2× the p10: the frames t
   float depth target) gave ×0.99–1.00 GPU at downtown / Golden Gate / cockpit (Apple's tile renderer hides most of
   it); drawing the sky last at the far plane: ×0.98–0.99. On NVIDIA/AMD/Intel (immediate-mode GPUs, 29 % of
   sessions are Windows) `gl_FragDepth` disables early-Z/Hi-Z entirely, so the 45–94 % hidden fragments may matter
-  there: measure on one Windows iGPU before deciding (`ab.mjs` with the shim).
+  there: measure on one Windows iGPU before deciding (`ab-parked.mjs` with the shim).
 - **Terrain land branch** (`patches.mjs terrainbranch`): ×0.90, ×0.92, ×0.90 of the whole GPU frame at
   downtown / cockpit / Golden Gate; exact output.
 
@@ -258,6 +258,12 @@ All rows 60 fps (vsync). Cockpit views have a mean ≈ 2× the p10: the frames t
 - **HUD / DOM**: 0.2 ms/frame (0.8 ms at 4× CPU); layout 0.4 ms/s, style 0.2 ms/s, paint 0.2 ms/s, compositor
   commit 12 ms/s (30 ms/s at 4×). The HUD only touches changed DOM nodes; no layout thrash was seen.
 - **Audio**: < 0.1 ms/frame main thread (0.16 at 4× CPU).
+- **Paired A/B status (2026-12-08; `ab.mjs`, docs/perf/webgpu-port.md "Results")**:
+  - Phone class (phone-cpu4: CDP 4× CPU throttle on the desktop GPU, not a device): the refresh narrowing `109ed11` → `aa4a861` is resolved at −0.22 ms (downtown-300) and
+    −0.36 ms (ggb-low) render per drawn frame; A/A passed at both poses.
+  - Desktop-high, partial session: A/A passed at downtown-300 and ggb-low. WebGL → WebGPU is +0.49 ms main-thread
+    CPU per drawn frame at downtown-300.
+  - Deferred: (c) ggb-low and sfo-ground, `?sim=worker` vs in-thread, and real devices.
 
 ### 4.5 Memory, streaming and a 10-minute flight
 
@@ -478,7 +484,7 @@ PERF_BASE=http://localhost:5196/ node tools/perf/capture.mjs --out cand --preset
   upload, GPU bytes) and a capture pair of a root with only the converted files swapped (as done for the F-16, KSFO and
   Golden Gate files in this study, `wt2` on :5196).
 - Performance is verified with the same numbers as this study: `scenes.mjs` (per preset, per pose),
-  `ab.mjs` (interleaved A/B for GPU changes on a shared GPU), `load.mjs` (network profiles), `soak.mjs` (10-minute
+  `ab-parked.mjs` (interleaved A/B for GPU changes on a shared GPU), `ab.mjs` (paired A/B with a pre-registered exclusion rule, docs/perf/webgpu-port.md "Paired A/B measurements"), `load.mjs` (network profiles), `soak.mjs` (10-minute
   flight). A change is only "done" when its measured gain is in the PR description with the command that produced it.
 
 
@@ -511,7 +517,8 @@ interleaved A/B (`ab.mjs`, variants on two servers), captures with a second prod
 | `probe.js` | in-page probe injected before any game code: rAF CPU time per frame, WebGL2 hooks (texture/buffer upload time and bytes, compile/link stalls, draw calls, mipmap generations, live GPU bytes per texture/buffer/renderbuffer incl. block-compressed formats), long tasks, per-frame heap deltas, `hold()` to park the game loop, virtual clock + `freeze()`; after start `attach()` wraps world layers, `renderer.render`, HUD, avionics, audio, camera, rig, flight and adds EXT_disjoint_timer_query_webgl2 GPU timing (shadow pass separately) |
 | `lib.mjs` | launch (GPU flags, CPU throttling, network emulation), start a flight, fixed poses, streaming settle, measurement summaries, per-layer draw calls / memory, paired GPU ablation, fragment (overdraw) report, GPU-busy / quiet wait |
 | `scenes.mjs` | scene × preset matrix (+ cockpit per aircraft), optional ablation, fragments, screenshots |
-| `ab.mjs` + `patches.mjs` | interleaved, randomised A/B of variants in one browser (URL/shim experiments and runtime patches) |
+| `ab-parked.mjs` + `patches.mjs` | interleaved, randomised A/B of variants in one browser with parked pages (URL/shim experiments and runtime patches; was `ab.mjs` until the paired harness, whose medians took the upper middle of an even count) |
+| `ab.mjs` + `ab-stats.mjs` + `ab-report.mjs` | paired A/B: one fresh browser per run, ABBA / BAAB blocks, two server roots (:5184 / :5185), per-run host covariates (throttled loop, background CPU, power, thermal), a pre-registered exclusion rule and verdict (docs/perf/webgpu-port.md "Paired A/B measurements") |
 | `overdraw.mjs` | shaded vs visible fragments per layer (contention-free GPU work metric) |
 | `soak.mjs` | 10-minute autopilot flight: series of frame/CPU/GPU/upload/alloc/heap/GPU-memory/streaming samples + a trace window (GC, layout), a CPU profile window (top functions, long-task attribution) and a heap-allocation sampling window |
 | `load.mjs` + `serve-prod.mjs` | cold/warm loads through the menu under network profiles against an HTTP/2 + Brotli server with the deploy cache policy (`--revalidate` = expired cache, `--br-binary` = Brotli for .bin/.glb); Chrome trace summary per thread |

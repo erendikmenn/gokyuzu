@@ -190,7 +190,7 @@ registerPort('ada-runway', (m, key, convert) => {
     return dc;
   })();
   return nm;
-}, 'ada runway');
+}, 'ada runway', { refresh: 'observe' });
 
 // ---- terrain (terrainMesh.js onBeforeCompile) -----------------------------------------------------------------------
 const fhash = (p) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
@@ -282,7 +282,7 @@ registerPort('ada-terrain', (m, key, convert) => {
   })();
   nm.vertexColors = false;   // (the vertex colour is folded into colorNode above)
   return nm;
-}, 'ada terrain');
+}, 'ada terrain', { refresh: 'observe' });
 
 // ---- runway light glow (runway.js glowMat: THREE.Points with gl_PointSize) -------------------------------------------
 // An instanced sprite (one quad per light) reading the Points geometry's own attributes, so the PAPI colour updates

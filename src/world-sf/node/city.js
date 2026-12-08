@@ -46,4 +46,4 @@ registerPort(/^city_atlas(_far)?_v1$/, (m, key, convert) => {
   const on = step(cell, mat.b.mul(0.7)).mul(uNight);
   nm.emissiveNode = select(uNight.greaterThan(0).and(mat.b.greaterThan(0.05)), vec3(1, 0.78, 0.5).mul(on).mul(1.6 * 4).mul(alb.rgb), vec3(0));
   return nm;
-}, 'city atlas');
+}, 'city atlas', { refresh: 'observe' });

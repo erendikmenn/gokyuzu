@@ -69,4 +69,4 @@ registerPort(/^apt-bias-\d-/, (m, key, convert) => {
   })();
   if (rubber) nm.roughnessNode = mix(materialRoughness, 0.62, rub.mul(0.8));
   return nm;
-}, 'airport ground');
+}, 'airport ground', { refresh: 'observe' });

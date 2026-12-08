@@ -9,7 +9,7 @@ import {
 } from 'three/tsl';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
-import { findPort, findObjectPort, materialKey, nodeEnv } from './node-ports.js';
+import { findPort, findObjectPort, materialKey, nodeEnv, refreshState, watchVersion } from './node-ports.js';
 
 // r187: a light class needs its node implementation registered before WebGPURenderer can light with it
 SunLight.registerNode(SunLightNode);
@@ -19,6 +19,7 @@ const told = new Set();
 const EXPERIMENTAL = { bundles: typeof location !== 'undefined' && new URLSearchParams(location.search).get('bundles') === '1' };
 function tellOnce(key, text) { if (told.has(key)) return; told.add(key); console.info(`[node] ${text}`); }
 const BASE_OBC = THREE.Material.prototype.onBeforeCompile;
+const FULL = THREE.RenderObjectRefreshType.FULL;
 
 /**
  * Fallback for a ShaderMaterial / RawShaderMaterial that has no port: a flat neutral colour (the source has no colour /
@@ -44,16 +45,168 @@ function fallbackMaterial(m) {
  * Trade-off: ported draws no longer skip the refresh as `object.static` / static render bundles would. Cost at
  * downtown-300 (314 draws): renderer.render 3.09-3.18 ms with, 3.14-3.23 ms without, i.e. within the noise.
  */
+let tallyInPort = false;
 function refreshEveryFrame(nm) {
   if (nm.setupObserver.refreshes) return nm;
   const setupObserver = nm.setupObserver;
   nm.setupObserver = function (builder) {
     const o = setupObserver.call(this, builder);
+    tallyInPort = true;   // (refresh tally: who set the flag)
     o.hasNode = true;
+    tallyInPort = false;
     return o;
   };
   nm.setupObserver.refreshes = true;
   return nm;
+}
+
+/**
+ * registerPort(..., { refresh: 'observe' }) (node-ports.js): no per-frame full refresh; three's own change tracking plus
+ * a snapshot of the source material's `uniforms` / `userData.uniforms` (node-ports.js watchVersion), taken once per
+ * material per render (the observer is shared by every material of the key, the snapshot is per material): a value
+ * that changed since a draw's last full refresh makes that draw refresh in full (installRefreshPolicy).
+ */
+function observeRefresh(nm, port, key) {
+  if (nm.setupObserver.observes) return nm;
+  const skip = new Set(port.shared || []);
+  const setupObserver = nm.setupObserver;
+  const sharedRef = {};   // name → holder object of the first material of the key
+  nm.setupObserver = function (builder) {
+    const o = setupObserver.call(this, builder);
+    o.watchSkip = skip;
+    o.watchShared = skip.size ? (m) => {
+      // (development check: a render-group uniform is read once per render from one material of the key)
+      for (const n of skip) {
+        const h = (m.userData && m.userData.uniforms && m.userData.uniforms[n]) || (m.uniforms && m.uniforms[n]);
+        if (!(n in sharedRef)) sharedRef[n] = h;
+        else if (sharedRef[n] !== h) tellOnce(`shared:${key}:${n}`, `port ${port.label}: uniform ${n} is declared shared but "${key}" materials hold different objects (stale values, unless the first material is gone: a rebuilt map)`);
+      }
+    } : null;
+    return o;
+  };
+  nm.setupObserver.observes = true;
+  return nm;
+}
+
+/**
+ * Refresh policy on top of three's per-draw decision (renderer._nodes.needsRefresh → NodeMaterialObserver.needsRefresh;
+ * docs/perf/webgpu-port.md "Refresh"): FULL also when the bindings epoch (node-ports.js invalidateBindings, e.g. the
+ * sun's shadow targets recreated or resized) moved since the draw's last full refresh. The epoch seen is kept on the
+ * render object (also on a FULL three decided itself), so each draw refreshes once per bump.
+ */
+let policyWhy = '';   // (why the policy turned the last decision into FULL: read by the tally)
+let policyInstalled = false;
+export function installRefreshPolicy(renderer) {   // (exported for tests/renderer-backend.test.mjs)
+  const nodes = renderer._nodes;
+  if (policyInstalled) return;
+  if (!nodes || typeof nodes.needsRefresh !== 'function') {
+    console.warn('[node] renderer._nodes.needsRefresh not found (three changed?): refresh policy not installed, shadow-map bindings may go stale');
+    return;
+  }
+  policyInstalled = true;
+  const orig = nodes.needsRefresh.bind(nodes);
+  nodes.needsRefresh = (ro) => {
+    policyWhy = '';
+    let r = orig(ro);
+    const o = ro.getMonitor();
+    if (o.watchSkip) {   // ('observe' ports)
+      const m = ro.material;
+      const v = watchVersion(m, nodes.nodeFrame.renderId, o.watchSkip);
+      if (ro.__watchVersion !== v) {
+        if (ro.__watchVersion === undefined && o.watchShared) o.watchShared(m);
+        ro.__watchVersion = v;
+        if (r !== FULL) { r = FULL; policyWhy = 'watch'; }
+      }
+    }
+    const ep = refreshState.epoch;
+    if (ro.__refreshEpoch === ep) return r;
+    ro.__refreshEpoch = ep;
+    if (r !== FULL) policyWhy = 'epoch';
+    if (refreshState.seen !== ep) { refreshState.seen = ep; refreshState.bumps++; }
+    return FULL;
+  };
+}
+
+/**
+ * Refresh tally (development, ?refreshstats=1): what three's per-draw refresh decision (NodeMaterialObserver.needsRefresh
+ * through renderer._nodes.needsRefresh) returns, per material key and cause. FULL re-reads and uploads every binding
+ * group of the draw (plus geometry and update-before nodes), SHARED only the render-group uniforms, NONE nothing:
+ * FULL is where the node path's per-draw CPU goes (docs/perf/webgpu-port.md "Refresh"). Causes, in three's order:
+ *   hasNode:nodes (the source material carries nodes), hasNode:port (refreshEveryFrame), hasNode:late (set during the
+ *   build, i.e. a shadow node's _setupCascades), skinned, dynamic-instancing, first, velocity, changed (equals(): matrix,
+ *   material properties, geometry, lights, target switch, disposed attributes), epoch / watch (installRefreshPolicy:
+ *   bindings epoch, an 'observe' port's uniform snapshot).
+ * Passes: 'main' = renders to the canvas, 'rt' = renders into a render target (shadow maps, warm-up, RTT).
+ * window.__nodeRefresh: reset(), read() → { renders, main: {full, shared, none}, rt: {…}, keys: { key: {…, causes} } }.
+ * The cause is classified before three's call (firstInitialization() has a side effect). The tally sits on the per-draw
+ * path: CPU timings of a ?refreshstats=1 run are not comparable with a normal run.
+ */
+let tallyInstalled = false;
+function installRefreshTally(renderer) {
+  const nodes = renderer._nodes;
+  if (tallyInstalled || !nodes || typeof nodes.needsRefresh !== 'function') return;
+  tallyInstalled = true;   // (one renderer per page: the prototype patch and window.__nodeRefresh are page-wide)
+  // who sets observer.hasNode: an accessor on every observer (set up before any material is built)
+  const setupObserver = NodeMaterial.prototype.setupObserver;
+  NodeMaterial.prototype.setupObserver = function (builder) {
+    const o = setupObserver.call(this, builder);
+    let v = o.hasNode;
+    o.__hnBy = v ? 'nodes' : '';
+    Object.defineProperty(o, 'hasNode', {
+      configurable: true, enumerable: true,
+      get: () => v,
+      set: (x) => {
+        if (x && !v) o.__hnBy = tallyInPort ? 'port' : 'late';
+        else if (x && v && !tallyInPort) o.__hnBy = `${o.__hnBy}+late`.replace('+late+late', '+late');
+        v = x;
+      },
+    });
+    return o;
+  };
+  const NAMES = ['none', 'shared', 'full'];
+  let T;
+  const reset = () => { T = { renders: 0, bumps0: refreshState.bumps, main: { full: 0, shared: 0, none: 0 }, rt: { full: 0, shared: 0, none: 0 }, keys: {} }; };
+  reset();
+  const keyOf = (m) => (m && (materialKey(m) || m.type)) || '?';
+  const orig = nodes.needsRefresh.bind(nodes);
+  nodes.needsRefresh = (ro) => {
+    const o = ro.getMonitor();
+    let cause = '';
+    if (o.hasNode) cause = `hasNode:${o.__hnBy || 'nodes'}`;
+    else if (o.hasAnimation) cause = 'skinned';
+    else if (o.hasDynamicInstancing(ro.object)) cause = 'dynamic-instancing';
+    else if (!o.renderObjects.has(ro)) cause = 'first';
+    const r = orig(ro);
+    const main = renderer.getRenderTarget() === null;
+    const pass = main ? 'main' : 'rt';
+    const name = NAMES[r] || 'none';
+    T[pass][name]++;
+    const k = keyOf(ro.material);
+    let e = T.keys[k];
+    if (!e) e = T.keys[k] = { main: { full: 0, shared: 0, none: 0 }, rt: { full: 0, shared: 0, none: 0 }, causes: {} };
+    e[pass][name]++;
+    if (r === 2) {
+      const c = `${pass}:${cause || policyWhy || (o.needsVelocity(renderer) ? 'velocity' : 'changed')}`;
+      e.causes[c] = (e.causes[c] || 0) + 1;
+    }
+    return r;
+  };
+  // main-pass renders (frames) counted at the renderer
+  const render = renderer.render;
+  renderer.render = function (scene, camera) {
+    if (renderer.getRenderTarget() === null) T.renders++;
+    return render.call(this, scene, camera);
+  };
+  if (typeof window !== 'undefined') {
+    window.__nodeRefresh = {
+      reset,
+      read() {
+        const share = (p) => { const n = p.full + p.shared + p.none; return n ? +(p.full / n).toFixed(4) : 0; };
+        return { ...JSON.parse(JSON.stringify(T)), fullShareMain: share(T.main), fullShareRt: share(T.rt), epochBumps: refreshState.bumps - T.bumps0 };
+      },
+    };
+  }
+  tellOnce('refreshstats', '?refreshstats=1: refresh tally on (window.__nodeRefresh.read())');
 }
 
 /**
@@ -114,7 +267,7 @@ function hookLibrary(renderer, stats) {
     if (port) {
       try {
         const nm = port.factory(m, key, convert);
-        if (nm) { stats.ported++; return refreshEveryFrame(nm); }
+        if (nm) { stats.ported++; return port.refresh === 'observe' ? observeRefresh(nm, port, key) : refreshEveryFrame(nm); }
       } catch (e) { console.warn(`[node] port ${port.label} failed for ${key || m.type}`, e); }
     }
     if (m.isShaderMaterial) {   // (RawShaderMaterial too)
@@ -357,6 +510,8 @@ export async function createNodeBackend({ request = 'webgpu', antialias = true, 
   const stats = { ported: 0, fallback: 0 };
   hookLibrary(renderer, stats);
   hookObjectPorts(stats);
+  installRefreshPolicy(renderer);
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('refreshstats') === '1') installRefreshTally(renderer);
 
   // WebGL-API stand-ins read by modules that are not ported yet (texture anisotropy / size caps, the BatchedMesh switch).
   // Seams to remove as the callers move to the backend (docs/perf/webgpu-port.md "Seams").

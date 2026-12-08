@@ -493,7 +493,8 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
     host.step(0, inp);   // (the dt still merged waiting: posted with the next step)
     await host.flush();
     const simTime = host.f64[host.layout.slotBase[0] + 2];
-    check(`Worker host (${host.transport}) pipelined: the merged dt adds up to the frames' dt, the coupled AFCS drives the page lever and stays on (no phantom pilot input), no errors`, Math.abs(simTime - posted) < 1e-6 && host.errors === 0 && !v.crashed && v.autopilot.on && writes > 100 && Math.abs(v.throttle - inp.throttle) < 0.05, `AP ${v.autopilot.on}; sim ${simTime.toFixed(4)} s / frames ${posted.toFixed(4)} s, ${writes} lever writes, lever ${inp.throttle.toFixed(3)} model ${v.throttle.toFixed(3)}`);
+    // (a worker lagging > 0.1 s behind, e.g. on a loaded machine, drops dt at the step clamp: counted, so it adds up)
+    check(`Worker host (${host.transport}) pipelined: the merged dt adds up to the frames' dt (less the clamp's counted drop), the coupled AFCS drives the page lever and stays on (no phantom pilot input), no errors`, Math.abs(simTime + host.droppedDt - posted) < 1e-6 && host.droppedDt < 5 && host.errors === 0 && !v.crashed && v.autopilot.on && writes > 100 && Math.abs(v.throttle - inp.throttle) < 0.05, `AP ${v.autopilot.on}; sim ${simTime.toFixed(4)} s + dropped ${host.droppedDt.toFixed(4)} s / frames ${posted.toFixed(4)} s, ${writes} lever writes, lever ${inp.throttle.toFixed(3)} model ${v.throttle.toFixed(3)}`);
     host.stop();
   }
 
