@@ -263,7 +263,7 @@ def renders(samples):
     # cockpit view
     cockpit()
     sc.render.resolution_x, sc.render.resolution_y = 1600, 900
-    eye = G.bl(5.57, 0.0, 2.36)
+    eye = G.bl(AF.EYE[0], 0.0, AF.EYE[1])
     for ob in bpy.data.objects:
         if under(ob, 'interior_lite'):
             ob.hide_render = True
@@ -300,7 +300,7 @@ def ckview(outdir, samples, pct):
     for ob in bpy.data.objects:
         if under(ob, 'interior_lite'):
             ob.hide_render = True
-    eye = G.bl(5.57, 0.0, 2.36)
+    eye = G.bl(AF.EYE[0], 0.0, AF.EYE[1])
     shots = {
         'ck_front': ((4.78, 0.0, 1.86), 26),
         'ck_panel': ((4.78, 0.0, 1.82), 38),

@@ -219,7 +219,7 @@ def skin_material(name='skin', suffix='', lod=''):
             n.image.colorspace_settings.name = 'Non-Color'
         nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
         return n
-    bc = img(f'nf5_color{suffix}{lod}.jpg', False)
+    bc = img(f'nf5_color{suffix}{lod}.jpg' if lod or suffix else 'nf5_color.png', False)   # (liveries: JPEG)
     nt.links.new(bc.outputs['Color'], p.inputs['Base Color'])
     m.diffuse_color = (0.85, 0.85, 0.85, 1)
     if lod:     # (the LOD is a far / cold-start stand-in: colour map only keeps nf5_lod.glb small)
@@ -231,6 +231,14 @@ def skin_material(name='skin', suffix='', lod=''):
     nt.links.new(orm.outputs['Color'], sep.inputs['Color'])
     nt.links.new(sep.outputs['Green'], p.inputs['Roughness'])
     nt.links.new(sep.outputs['Blue'], p.inputs['Metallic'])
+    # R = ambient occlusion -> glTF occlusionTexture (the exporter reads the 'glTF Material Output' group)
+    g = bpy.data.node_groups.get('glTF Material Output')
+    if g is None:
+        g = bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree')
+        g.interface.new_socket('Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
+    gn = nt.nodes.new('ShaderNodeGroup')
+    gn.node_tree = g
+    nt.links.new(sep.outputs['Red'], gn.inputs['Occlusion'])
     nm = img(f'nf5_normal{lod}.png', True)
     nmap = nt.nodes.new('ShaderNodeNormalMap')
     nmap.uv_map = 'atlas'

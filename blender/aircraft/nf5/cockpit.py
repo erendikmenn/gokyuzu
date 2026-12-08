@@ -1,7 +1,7 @@
 """NF-5A detailed cockpit (second GLB, root empty 'interior', same frame as the exterior).
 
 Geometry in the design frame (s aft of the pitot, y right, z above ground), built around the pilot's eye
-(geom: eye_pilot 5.57 / 0 / 2.36) inside the canopy rim (geom.rim, CK_S0..CK_S1):
+(eye_pilot: airframe.EYE, s 5.72 / z 2.30) inside the canopy rim (geom.rim, CK_S0..CK_S1):
   tub: side walls under the sill, side consoles (top 1.72 m, s 4.92-6.20), floor, footwell, aft bulkhead
   main instrument panel (s ~4.78, tilted 8 deg, analog dials with raised bezels), centre pedestal, glareshield hood
   HUD body + wide combiner glass (separate transparent object 'ck_sight_glass'), ejection seat (pan, back,
@@ -53,8 +53,9 @@ MATS = [
     ('ck_metal', (0.30, 0.31, 0.32), 0.4, 0.6),
     ('ck_rubber', (0.008, 0.008, 0.008), 0.9, 0.0),
     ('ck_white', (0.70, 0.70, 0.68), 0.5, 0.0),
+    ('ck_mirror', (0.035, 0.06, 0.11), 0.1, 0.0),           # mirror glass: reads as reflected sky (no real reflection)
 ]
-TUB, DARK, PANEL, CONSOLE, SEAT, CUSHION, YELLOW, METAL, RUBBER, WHITE = range(10)
+TUB, DARK, PANEL, CONSOLE, SEAT, CUSHION, YELLOW, METAL, RUBBER, WHITE, MIRROR = range(11)
 
 
 def panel_s(z):
@@ -194,13 +195,13 @@ def seat():
         md.add(rot_sz(rail, (6.05, 1.56), math.radians(15)).set_mat(METAL))
         md.add(G.box((5.78, sd * 0.235, 1.62), (0.46, 0.03, 0.16)).set_mat(SEAT))
         # arm rests / ejection handles on the seat sides (yellow-black)
-        md.add(G.box((5.70, sd * 0.255, 1.74), (0.22, 0.03, 0.03)).set_mat(SEAT))
+        md.add(G.box((5.70, sd * 0.222, 1.74), (0.22, 0.026, 0.03)).set_mat(SEAT))   # (inboard of the consoles, y 0.25)
         # ejection handgrips at the front of the arm rests: yellow with black bands
         for k in range(4):
             z0 = 1.70 + k * 0.025
-            md.add(G.cylinder((5.56, sd * 0.245, z0), (5.56, sd * 0.245, z0 + 0.025), 0.016, n=10).set_mat(
+            md.add(G.cylinder((5.56, sd * 0.215, z0), (5.56, sd * 0.215, z0 + 0.025), 0.016, n=10).set_mat(
                 YELLOW if k % 2 == 0 else RUBBER))
-        md.add(G.cylinder((5.56, sd * 0.245, 1.80), (5.62, sd * 0.245, 1.80), 0.010, n=8).set_mat(YELLOW))
+        md.add(G.cylinder((5.56, sd * 0.215, 1.80), (5.62, sd * 0.215, 1.80), 0.010, n=8).set_mat(YELLOW))
     # face-curtain style handle loop on top of the headrest box
     md.add(G.cylinder((5.84, -0.07, 2.50), (5.84, 0.07, 2.50), 0.01, n=8).set_mat(YELLOW))
     # parachute / survival pack edge under the pan
@@ -250,7 +251,7 @@ def frame():
         k = int(np.argmin(np.abs(sec[:, 1] - y)))
         z = sec[k, 2] - 0.05
         md.add(G.box((G.WS_BOW + 0.02, y, z), (0.015, 0.09, 0.045)).set_mat(DARK))
-        md.add(G.box((G.WS_BOW + 0.028, y, z), (0.002, 0.08, 0.036)).set_mat(TUB))   # (mirror face: no reflection, mid grey)
+        md.add(G.box((G.WS_BOW + 0.028, y, z), (0.002, 0.08, 0.036)).set_mat(MIRROR))
     return md
 
 

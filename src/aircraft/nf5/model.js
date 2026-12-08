@@ -21,9 +21,9 @@ export const model = {
   // display liveries (src/aircraft/livery.js): an index the asset build writes when local brand liveries exist
   // (blender/aircraft/nf5/textures.py --livery <id>); absent → the standard paint only
   liveriesUrl: ROOT + 'assets/aircraft/nf5/liveries.json',
-  // display smoke (src/app/smoke.js) when the livery brings none: wingtip generators (nodes smoke_L / smoke_R),
-  // the colours an aerobatic team flies; a livery's own smoke spec wins
-  smoke: { colors: ['white', 'red'], points: [[-3.735, -0.25, 2.06], [3.735, -0.25, 2.06]] },
+  // display smoke (src/app/smoke.js) when the livery brings none: oil sprayed into the exhaust, so the trails leave
+  // the two nozzles (nodes smoke_L / smoke_R, 0.25 m aft of the exits); a livery's own smoke spec wins
+  smoke: { colors: ['white', 'red'], points: [[-0.3, -0.045, 6.86], [0.3, -0.045, 6.86]] },
 };
 
 const D2R = Math.PI / 180;
@@ -270,7 +270,7 @@ export function createRig(gltfScene) {
 
   // ---- eye, contacts, bounds
   const wpos = (n) => { const o = nodes[n]; return o ? o.getWorldPosition(new THREE.Vector3()) : null; };
-  const eye = { pilot: wpos('eye_pilot') || new THREE.Vector3(0, 1.01, -2.18) };
+  const eye = { pilot: wpos('eye_pilot') || new THREE.Vector3(0, 0.95, -2.03) };
   const contacts = [
     { name: 'contact_nose', position: wpos('contact_nose') || new THREE.Vector3(0, -1.35, -4.12), kind: 'nose' },
     { name: 'contact_main_L', position: wpos('contact_main_L') || new THREE.Vector3(-1.675, -1.35, 0.55), kind: 'main' },

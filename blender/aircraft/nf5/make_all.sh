@@ -2,7 +2,7 @@
 # NF-5A full asset pipeline. Run from the repo root:  sh blender/aircraft/nf5/make_all.sh
 #   1. UV unwrap + Cycles bakes of the exterior (position / normal / class / AO) -> assets/aircraft/nf5/_bake/*.npy
 #      (only when missing; delete assets/aircraft/nf5/_bake to force a re-bake)
-#   2. exterior atlas (numpy/PIL, world-space paint)  -> assets/aircraft/nf5/tex/nf5_color.jpg, nf5_orm.png, nf5_normal.png (+ _lod)
+#   2. exterior atlas (numpy/PIL, world-space paint)  -> assets/aircraft/nf5/tex/nf5_color.png, nf5_orm.png, nf5_normal.png (+ _lod)
 #   3. display liveries (local brand files)            -> assets/aircraft/nf5/nf5_livery_<name>.glb, liveries.json
 #   4. cockpit: panel / console art (PIL), cockpit bake (albedo x soft light, Cycles; only when missing, delete
 #      tex/nf5_cockpit.jpg to force) -> assets/aircraft/nf5/nf5_cockpit.glb (root 'interior')

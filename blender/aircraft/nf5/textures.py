@@ -5,9 +5,10 @@
 Reads the Cycles bakes of build.py --bake (assets/aircraft/nf5/_bake: world position, world normal, surface class,
 AO per atlas texel) and paints every texel from the world point it maps to, so the scheme runs on across UV seams.
 Outputs (assets/aircraft/nf5/tex/):
-  nf5_color.jpg 4096², nf5_normal.png 2048², nf5_orm.png 2048² (R AO, G roughness, B metallic) + nf5_color_lod.jpg 1024² (the LOD has no ORM / normal map).
+  nf5_color.png 4096² (no AO), nf5_normal.png 2048², nf5_orm.png 1024² (R AO = glTF occlusion, G roughness, B metallic)
+  + nf5_color_lod.jpg 1024² (AO multiplied in: the LOD has no ORM / normal map).
 With --livery <name>: only the base colour of the local brand livery liveries/nf5/<name>.py (outside git,
-blender/common/brand.py) -> nf5_color_<name>.jpg + _lod copy, and its entry in assets/aircraft/nf5/liveries.json.
+blender/common/brand.py) -> nf5_color_<name>.jpg + _lod.jpg copy, and its entry in assets/aircraft/nf5/liveries.json.
 
 The repository's own paint (paint_default) is a FICTIONAL red-white display scheme without any national, team or unit
 marking (ASSETS-LICENSE.md). A livery module provides:
@@ -335,8 +336,8 @@ def build(livery=None):
     P = np.stack([T.s, T.y, T.z], 1)
     # light weathering: a display aircraft is kept clean (gloss paint, faint mottling, belly and exhaust grime)
     mott = fbm(P * np.array([1.6, 1.6, 1.6]) + 3.0, 3)
-    fine = vnoise(P * 28.0)
-    base *= (0.975 + 0.04 * mott + 0.012 * (fine - 0.5))[:, None]
+    # (no per-texel grain: it cost the colour map its ETC1S encoding in tools/assets/textures.mjs, 4.8 → 1.2 MB)
+    base *= (0.975 + 0.04 * mott)[:, None]
     lines = panel_lines(T)
     base *= (1 - 0.22 * lines)[:, None]
     belly = s01(-0.3, -0.85, T.nz) * T.fus * (T.s > 6.0) * (T.s < 11.5)
@@ -353,17 +354,29 @@ def build(livery=None):
     base = np.where(T.hot[:, None], hot_col, base)
     base = np.where(T.dark[:, None], to_lin(hexc('#151515'))[None, :], base)
     base = np.where(T.bright[:, None], to_lin(hexc('#c9cbcd'))[None, :], base)
-    base *= (0.55 + 0.45 * T.ao)[:, None]
     print(f'[nf5 tex] paint {time.time() - t0:.1f}s')
 
+    # Ambient occlusion is not in the colour map (as on the F-16): it is the R channel of the ORM map, exported as the
+    # glTF occlusion texture (skin.py). A flat colour map is what passes the ETC1S quality gate of
+    # tools/assets/textures.mjs (4096² ≈ 1.1 MB instead of 4.8 MB UASTC); the source is a PNG because JPEG artefacts
+    # alone cost that gate ~0.4 dB. The LOD has no ORM map: its 1024² colour keeps the AO multiplied in.
     H, W = T.H, T.W
-    img = np.zeros((H, W, 3), np.float32)
-    img[T.iy, T.ix] = to_srgb(base)
-    img = fill(img, T.mask)
-    out = Image.fromarray((np.flipud(img) * 255 + 0.5).astype(np.uint8))
     suffix = f'_{livery}' if livery else ''
-    out.save(os.path.join(OUT, f'nf5_color{suffix}.jpg'), quality=92, subsampling=0)
-    out.resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, f'nf5_color{suffix}_lod.jpg'), quality=90)
+    # (a livery's map goes into a livery package GLB, blender/common/livery_glb.py, which takes JPEG: quality 95 keeps
+    # the gate's margin there, its large flat paint areas encode better than the default's)
+    full = f'nf5_color{suffix}.jpg' if livery else 'nf5_color.png'
+    for ao_k, name in ((0.0, full), (0.45, f'nf5_color{suffix}_lod.jpg')):
+        img = np.zeros((H, W, 3), np.float32)
+        img[T.iy, T.ix] = to_srgb(base * (1 - ao_k + ao_k * T.ao)[:, None])
+        img = fill(img, T.mask)
+        out = Image.fromarray((np.flipud(np.clip(img, 0, 1)) * 255 + 0.5).astype(np.uint8))
+        if name.endswith('.png'):
+            out.save(os.path.join(OUT, name), compress_level=6)
+        elif ao_k == 0:
+            out.save(os.path.join(OUT, name), quality=95, subsampling=0)
+        else:   # (a livery's LOD copy at 512²: in the hero profile it is UASTC, ~0.25 MB instead of ~1 MB at 1024²)
+            n = 512 if livery else 1024
+            out.resize((n, n), Image.LANCZOS).save(os.path.join(OUT, name), quality=90)
     del img
     if LIV is not None:
         idx_p = os.path.join(OUT, '..', 'liveries.json')
@@ -392,7 +405,8 @@ def build(livery=None):
     orm[T.iy, T.ix, 1] = np.clip(rough, 0.05, 1)
     orm[T.iy, T.ix, 2] = metal
     orm = fill(orm, T.mask)
-    o2 = orm.reshape(H // 2, 2, W // 2, 2, 3).mean(axis=(1, 3))
+    # 1024²: roughness / metallic vary slowly (UASTC 2048² was 1.6 MB of the GLB for no visible gain)
+    o2 = orm.reshape(H // 4, 4, W // 4, 4, 3).mean(axis=(1, 3))
     oi = Image.fromarray((np.flipud(o2) * 255 + 0.5).astype(np.uint8))
     oi.save(os.path.join(OUT, 'nf5_orm.png'))
     del orm, o2

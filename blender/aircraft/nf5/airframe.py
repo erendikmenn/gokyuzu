@@ -16,6 +16,10 @@ from mathutils import Vector
 import geom as G
 import bpyutil as U
 
+# pilot eye (s, z): 0.24 m ahead of the seat back, low enough that the game's fighter cockpit camera (74° vertical FOV,
+# head pitched 2° down: src/ui/camera.js) frames the whole main panel down to the gear handle (panel bottom ~37.5° down)
+EYE = (5.72, 2.30)
+
 MAT_DEFS = {
     # name: (color (linear), roughness, metallic)
     'skin': ((0.80, 0.80, 0.80), 0.35, 0.0),
@@ -222,7 +226,7 @@ def build(M):
         if parent is not None:
             U.parent_keep(E[name], parent)
         return E[name]
-    E_('eye_pilot', 5.57, 0.0, 2.36)
+    E_('eye_pilot', EYE[0], 0.0, EYE[1])
     E_('contact_nose', G.NOSE_AXLE[0], 0.0, 0.0)
     E_('contact_main_L', G.MAIN_AXLE[0], -G.MAIN_WHEEL_Y, 0.0)
     E_('contact_main_R', G.MAIN_AXLE[0], G.MAIN_WHEEL_Y, 0.0)
@@ -238,8 +242,9 @@ def build(M):
     E_('light_landing_L', 6.30, -0.66, 1.10)
     E_('light_landing_R', 6.30, 0.66, 1.10)
     E_('light_taxi', 3.53, 0.0, 0.80, parent=O['gear_nose'])
-    E_('smoke_L', G.TANK_S1 + 0.05, -G.TANK_Y, G.TANK_Z)
-    E_('smoke_R', G.TANK_S1 + 0.05, G.TANK_Y, G.TANK_Z)
+    # display smoke: oil sprayed into the exhaust, the trails leave the nozzles (0.25 m aft of the exit)
+    E_('smoke_L', G.NOZ_EXIT + 0.25, -G.NOZ_Y, G.NOZ_Z)
+    E_('smoke_R', G.NOZ_EXIT + 0.25, G.NOZ_Y, G.NOZ_Z)
     O.update(E)
     return O
 
