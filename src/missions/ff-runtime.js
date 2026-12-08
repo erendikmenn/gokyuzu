@@ -24,7 +24,7 @@
 //   ffc.onReset()                main.js resetFlight()
 //   ffc.toggle()
 // ctx = { state, scene, camera, hud, landing, touch, aircraft, set, leave(url), compile(object3d) → Promise, canToggle() }
-import { createChallengeTracker, loadChallengeProgress, recordChallenge, submittableBest, loadChallengeSet, CHALLENGES } from './challenges.js';
+import { createChallengeTracker, loadChallengeProgress, recordChallenge, boardOffer, submissionKey, loadChallengeSet, CHALLENGES } from './challenges.js';
 
 export { loadChallengeSet };
 import { LANDING_BANDS } from './landing-score.js';
@@ -198,18 +198,21 @@ export function createFreeFlightChallenges(ctx) {
       newBest: prog ? prog.newBest : false, prevBest: prog ? prog.prevBest : 0, best: progress[pkey(e)] || null,
       submit: r.ok && !r.submitted ? { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, assisted: !!r.assisted } : null,
       onPlay: () => playMission(e.id),
-      onSubmitted: () => { r.submitted = true; submitted.add(pkey(e)); },
+      onSubmitted: () => { r.submitted = true; submitted.add(submissionKey(pkey(e), e.board, r.assisted, r.score)); },
       weekly: r.weekly || null,
     };
   }
   function showBoard(id) {
     const e = byId[id];
     if (!e) return;
+    // (the store read again: another tab may have flown a better run since this page loaded)
+    progress = loadChallengeProgress(set.map);
     const best = progress[pkey(e)];
     const r = { id, board: e.board, title: e.def.title, ac, ok: false, noRun: true, day: e.def.daily ? e.day : undefined };
+    const offer = boardOffer(set.map, pkey(e), e.def, e.board, submitted);   // (never an older record to a versioned board)
     panel.showResult(r, {
-      best, onPlay: () => playMission(id), onSubmitted: () => submitted.add(pkey(e)),
-      submit: (() => { const sb = !submitted.has(pkey(e)) && submittableBest(best, e.board); return sb ? { ...sb, ac: sb.ac || ac } : null; })(),   // (never an older record to a versioned board)
+      best, onPlay: () => playMission(id), onSubmitted: () => { if (offer) submitted.add(submissionKey(pkey(e), e.board, offer.assisted, offer.score)); },
+      submit: offer,
     });
   }
   /**
@@ -333,7 +336,7 @@ export function createFreeFlightChallenges(ctx) {
       if (x === primary) continue;
       const worth = x.r.ok && (x.prog.newBest || x.e.def.kind === 'series');
       if (worth && !x.r.submitted) {
-        x.r.submitted = true; submitted.add(pkey(x.e));
+        x.r.submitted = true; submitted.add(submissionKey(pkey(x.e), x.e.board, x.r.assisted, x.r.score));
         submitQuiet({ board: boardFor(x.e.board, x.r.assisted), day: x.r.day || '', score: x.r.score, stars: x.r.stars, sec: x.r.time == null ? undefined : x.r.time, ac, assisted: !!x.r.assisted });
       }
     }

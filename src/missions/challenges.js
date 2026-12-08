@@ -175,6 +175,9 @@ export function loadChallengeProgress(map) { return readStore(map).e; }
 /**
  * Record a finished run → { newBest, prevBest, prevStars }. A daily challenge's id is `<id>@YYYYMMDD` (the last 14 days
  * kept). `assisted`: the best came from an assisted landing (as: 1; the panel's "Sıralama" submits it to the "Destekli" list).
+ * Stored: best / ac / as (the lifetime best, as older clients write it) and stars (the most stars ever: older clients),
+ * bb = { best, stars, ac, as? } (the best run as flown, written with the first completion too, 0 points included), sb
+ * (the best flown for the noted board). An older client (another tab) may raise best without bb: then bb is stale.
  */
 export function recordChallenge(id, { ok, score, stars, ac, assisted = false, board = null }, map) {
   const s = readStore(map);
@@ -185,36 +188,69 @@ export function recordChallenge(id, { ok, score, stars, ac, assisted = false, bo
   }
   const p = s.e[id] || (s.e[id] = { best: 0, stars: 0, runs: 0, done: false });
   const prev = { prevBest: p.best || 0, prevStars: p.stars || 0 };
-  const hadLegacy = !!p.done && Number.isFinite(p.best);   // (a completion stored before this run: maybe before boards were noted)
+  const unversioned = board && !/-v\d+$/.test(board);
+  const legacy = p.done && Number.isFinite(p.best) ? bestRun(p) : null;   // (the stored best before this run, as known)
+  // an unversioned board's noted best behind the lifetime best (an older tab flew higher since): the lifetime best is the
+  // board's leader again, so this run replaces it only when strictly higher (a tie no longer swaps aircraft / list)
+  if (unversioned && legacy && p.sb && p.sb.b === board && legacy.score > p.sb.best) p.sb = sbOf(board, legacy);
   p.runs = (p.runs || 0) + 1;
   let newBest = false;
   if (ok) {
+    const first = !p.done;
     p.done = true;
-    if (score > (p.best || 0)) { p.best = score; p.ac = ac; newBest = true; if (assisted) p.as = 1; else delete p.as; }
+    if (score > (p.best || 0) || (first && !(p.best > score))) {   // (a first completion: its record, 0 points too)
+      p.best = score; p.ac = ac; newBest = score > prev.prevBest; if (assisted) p.as = 1; else delete p.as;
+      p.bb = { best: score, stars: stars || 0, ac, ...(assisted ? { as: 1 } : {}) };
+    }
     p.stars = Math.max(p.stars || 0, stars || 0);
     // the best that may go to `board` (a retuned challenge's board `-v<n>` must not get a record flown before it)
-    // (an unversioned board's first noted run starts from the legacy record, so an older best, higher or equal, stays
+    // (an unversioned board's first noted run starts from the stored record, so an older best, higher or equal, stays
     // offered as it was flown)
-    if (board && !p.sb && !/-v\d+$/.test(board) && hadLegacy && prev.prevBest >= score) p.sb = { b: board, best: prev.prevBest, stars: prev.prevStars, ac: p.ac, ...(p.as ? { as: 1 } : {}) };
+    if (unversioned && !p.sb && legacy && legacy.score >= score) p.sb = sbOf(board, legacy);
     if (board && (!p.sb || p.sb.b !== board || score > p.sb.best)) p.sb = { b: board, best: score, stars: stars || 0, ac, ...(assisted ? { as: 1 } : {}) };
   }
   writeStore(s, map);
   return { newBest, ...prev };
 }
+/** The stored lifetime best as flown: bb when it is that run, else what an older client kept (stars unknown: null). */
+function bestRun(p) {
+  if (p.bb && p.bb.best === p.best) return { score: p.best, stars: p.bb.stars, ac: p.bb.ac ?? null, assisted: !!p.bb.as };
+  return { score: p.best, stars: null, ac: p.ac ?? null, assisted: !!p.as };
+}
+const sbOf = (b, r) => ({ b, best: r.score, stars: r.stars, ac: r.ac, ...(r.assisted ? { as: 1 } : {}) });
 
 /**
  * The stored best a board may still receive ("Sıralama" opened later). A versioned board `…-v<n>`: only the best flown
- * for it (p.sb), never an older record. An unversioned board: the lifetime best, the higher of p.sb and p.best (an older
- * client, still open in another tab, keeps raising p.best without noting a board; a tie keeps p.sb, as flown), and
- * before any noted run the legacy record (a 0-point completion too). → { score, stars, ac, assisted } | null
+ * for it (p.sb), never an older record. An unversioned board: the lifetime best, the higher of p.sb and the stored best
+ * (an older client, still open in another tab, raises p.best without noting a board; a tie keeps p.sb, as flown), and
+ * before any noted run the stored record (a 0-point completion too); sb noted for another board: nothing.
+ * → { score, stars, ac, assisted } | null; stars null: not known (an older client's record: the caller rates the score);
+ * a record without its aircraft is never offered (it would go out under the current one).
  */
 export function submittableBest(p, board) {
   if (!p || !p.done) return null;
-  const sb = p.sb && p.sb.b === board ? { score: p.sb.best, stars: p.sb.stars, ac: p.sb.ac, assisted: !!p.sb.as } : null;
-  if (/-v\d+$/.test(String(board || ''))) return sb;
-  if (p.sb && !sb) return null;   // (noted for another board)
-  const legacy = Number.isFinite(p.best) ? { score: p.best, stars: p.stars, ac: p.ac, assisted: !!p.as } : null;
-  return sb && (!legacy || sb.score >= legacy.score) ? sb : legacy;
+  const sb = p.sb && p.sb.b === board ? { score: p.sb.best, stars: p.sb.stars ?? null, ac: p.sb.ac ?? null, assisted: !!p.sb.as } : null;
+  let r;
+  if (/-v\d+$/.test(String(board || ''))) r = sb;
+  else if (p.sb && !sb) r = null;   // (noted for another board)
+  else {
+    const legacy = Number.isFinite(p.best) ? bestRun(p) : null;
+    r = sb && (!legacy || sb.score >= legacy.score) ? sb : legacy;
+  }
+  return r && r.ac ? r : null;
+}
+
+/** Key of one submission (a stored best sent from "Sıralama" or a result): progress key, board, list, score. */
+export const submissionKey = (key, board, assisted, score) => `${key}|${board}|${assisted ? 'as' : 'm'}|${score}`;
+/**
+ * What "Sıralama" offers for a challenge (ff-runtime showBoard): the stored best a board may receive, read from the
+ * store now (another tab may have flown since), unless that very record (board, list, score) was already sent this page.
+ * Stars unknown (an older client's record): rated from the score (threshold boards), else 1.
+ */
+export function boardOffer(map, key, def, board, submitted) {
+  const o = submittableBest(loadChallengeProgress(map)[key], board);
+  if (!o || submitted.has(submissionKey(key, board, o.assisted, o.score))) return null;
+  return o.stars != null ? o : { ...o, stars: Array.isArray(def.stars) && !def.lower ? starsFor(def, o.score) : 1 };
 }
 
 /**

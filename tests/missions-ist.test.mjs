@@ -14,7 +14,7 @@ import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { createRoute } from '../src/nav/route.js';
 import { MISSIONS, ALL_MISSIONS, WIND_READY, SAR_BOATS, BRIDGES, PLACES, PADS, PATHS, RW_ENDS, RW_FALLBACK, DEPARTURE_ONLY, BACKUP_RUNWAYS, runwayThresholds, departureOnlyEnds, useRunways, buildMission, dailyMissionId, dailyMission } from '../src/missions/ist/catalog.js';
 import { MISSIONS as SF_MISSIONS } from '../src/missions/catalog.js';
-import { CHALLENGES as SF_CHALLENGES, createChallengeTracker, loadChallengeSet, recordChallenge, loadChallengeProgress, submittableBest } from '../src/missions/challenges.js';
+import { CHALLENGES as SF_CHALLENGES, createChallengeTracker, loadChallengeSet, recordChallenge, loadChallengeProgress, submittableBest, boardOffer, submissionKey } from '../src/missions/challenges.js';
 import { CHALLENGES, challengesFor, maxChallengeScore } from '../src/missions/ist/challenges.js';
 import { createObjective } from '../src/missions/objectives.js';
 import { scoreLanding, sampleTouchdown } from '../src/missions/landing-score.js';
@@ -407,48 +407,84 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
 {
   const mem = {}, saved = globalThis.localStorage;
   globalThis.localStorage = { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
+  // an older client (before boards were noted: no bb / sb), as it wrote its store
+  const oldClient = (id, score, stars, ac) => {
+    const st = JSON.parse(mem['gokyuzu.ffc.ist'] || '{"v":1,"e":{}}'), p = st.e[id] || (st.e[id] = { best: 0, stars: 0, runs: 0, done: false });
+    p.runs++; p.done = true;
+    if (score > (p.best || 0)) { p.best = score; p.ac = ac; delete p.as; }
+    p.stars = Math.max(p.stars || 0, stars);
+    mem['gokyuzu.ffc.ist'] = JSON.stringify(st);
+  };
+  const def = (id) => CHALLENGES.find((c) => c.id === id);
+  const offer = (id, sub = new Set()) => boardOffer('ist', id, def(id), def(id).board, sub);
   try {
-    recordChallenge('ist-kiz-kulesi', { ok: true, score: 1210, stars: 3, ac: 'uh60' }, 'ist');    // pre-version records (no board noted)
-    recordChallenge('ist-yarimada', { ok: true, score: 1500, stars: 3, ac: 'uh60' }, 'ist');
-    recordChallenge('ist-bogazici', { ok: true, score: 1700, stars: 3, ac: 'f16' }, 'ist');
+    oldClient('ist-kiz-kulesi', 1210, 3, 'uh60');    // pre-version records (no board noted)
+    oldClient('ist-yarimada', 1500, 3, 'uh60');
+    oldClient('ist-bogazici', 1700, 3, 'f16');
     const P = () => loadChallengeProgress('ist');
     const old1 = submittableBest(P()['ist-kiz-kulesi'], 'ff-ist-kiz-kulesi-v2'), old2 = submittableBest(P()['ist-yarimada'], 'ff-ist-yarimada-v2');
-    const legacy = submittableBest(P()['ist-bogazici'], 'ff-ist-bogazici');
+    const legacy = offer('ist-bogazici');
     recordChallenge('ist-bogazici', { ok: true, score: 1200, stars: 1, ac: 'f16', board: 'ff-ist-bogazici' }, 'ist');   // a lower run later: the old best stays offered
-    const legacy2 = submittableBest(P()['ist-bogazici'], 'ff-ist-bogazici');
+    const legacy2 = offer('ist-bogazici');
     recordChallenge('ist-kiz-kulesi', { ok: true, score: 900, stars: 1, ac: 'uh60', board: 'ff-ist-kiz-kulesi-v2' }, 'ist');   // a v2 run, lower than the v1 record (900: 1★ on [0, 1000, 1120])
-    const v2 = submittableBest(P()['ist-kiz-kulesi'], 'ff-ist-kiz-kulesi-v2');
+    const v2 = offer('ist-kiz-kulesi');
     // what "Sıralama" would send must pass the shipped server rules (score floor, stars for the score, aircraft)
-    const send = (o, board) => o && checkScore({ mission: board, score: o.score, stars: o.stars, ac: o.ac, sid: 'abcdefghijklmnopqrstuv', sec: 120 }, SCTX).ok;
-    check('Versioned free-flight boards: a pre-version record is never submitted to -v2, a v2 run is (its own score), unversioned boards keep old records; every offer passes the server rules',
-      old1 === null && old2 === null && legacy && legacy.score === 1700 && legacy2 && legacy2.score === 1700 && v2 && v2.score === 900 && v2.stars === 1 && P()['ist-kiz-kulesi'].best === 1210
+    const send = (o, board) => !!o && checkScore({ mission: board, score: o.score, stars: o.stars, ac: o.ac, sid: 'abcdefghijklmnopqrstuv', sec: 120 }, SCTX).ok;
+    check('Versioned free-flight boards: a pre-version record is never submitted to -v2, a v2 run is (its own score), unversioned boards keep old records (stars rated from the score); every offer passes the server rules',
+      old1 === null && old2 === null && legacy && legacy.score === 1700 && legacy.stars === 3 && legacy2 && legacy2.score === 1700 && v2 && v2.score === 900 && v2.stars === 1 && P()['ist-kiz-kulesi'].best === 1210
       && send(v2, 'ff-ist-kiz-kulesi-v2') && send(legacy2, 'ff-ist-bogazici'),
       JSON.stringify({ old1, old2, legacy, v2 }));
-    // an unversioned board offers the lifetime best: an older client (another tab, no board noted) raising p.best after a
-    // noted run is not lost; a tie with the legacy record keeps it as flown; a legacy 0-point completion is still offered
+    // an unversioned board offers the lifetime best: an older client (another tab) raising p.best after a noted run is
+    // not lost; a tie with the stored record keeps it as flown; a mixed-client tie does not swap aircraft / list
     const B = 'ff-ist-fsm';
     recordChallenge('ist-fsm', { ok: true, score: 1500, stars: 2, ac: 'f16', board: B }, 'ist');
-    recordChallenge('ist-fsm', { ok: true, score: 1750, stars: 3, ac: 'f22' }, 'ist');   // the older client
+    oldClient('ist-fsm', 1750, 3, 'f22');
     recordChallenge('ist-fsm', { ok: true, score: 1600, stars: 2, ac: 'f16', board: B }, 'ist');
-    const life = submittableBest(P()['ist-fsm'], B);
-    recordChallenge('ist-yss', { ok: true, score: 1800, stars: 3, ac: 'f16' }, 'ist');
+    const life = offer('ist-fsm');
+    oldClient('ist-yss', 1800, 3, 'f16');
     recordChallenge('ist-yss', { ok: true, score: 1800, stars: 3, ac: 'uh60', assisted: true, board: 'ff-ist-yss' }, 'ist');
-    const tie = submittableBest(P()['ist-yss'], 'ff-ist-yss');
-    recordChallenge('ist-kiz-kulesi-jet', { ok: true, score: 0, stars: 1, ac: 'f16' }, 'ist');
-    const zero = submittableBest(P()['ist-kiz-kulesi-jet'], 'ff-ist-kiz-kulesi-jet');
+    const tie = offer('ist-yss');
+    recordChallenge('ist-bogaz-turu', { ok: true, score: 1500, stars: 1, ac: 'f16', board: 'ff-ist-bogaz-turu' }, 'ist');
+    oldClient('ist-bogaz-turu', 1800, 3, 'f22');
+    recordChallenge('ist-bogaz-turu', { ok: true, score: 1800, stars: 3, ac: 'b737', assisted: true, board: 'ff-ist-bogaz-turu' }, 'ist');
+    const mixed = offer('ist-bogaz-turu');
+    check('Unversioned free-flight boards: the lifetime best (an older tab\'s F-22 1750 after a noted 1500 / 1600), a tie keeps the stored run (F-16, unassisted), a mixed-client tie (F-16 1500, older tab F-22 1800, assisted 737 1800) keeps the F-22',
+      life && life.score === 1750 && life.stars === 3 && life.ac === 'f22' && !life.assisted && send(life, B)
+      && tie && tie.score === 1800 && tie.ac === 'f16' && !tie.assisted && send(tie, 'ff-ist-yss')
+      && mixed && mixed.score === 1800 && mixed.ac === 'f22' && !mixed.assisted && send(mixed, 'ff-ist-bogaz-turu'),
+      JSON.stringify({ life, tie, mixed }));
+    // the stored record keeps its run's stars and aircraft: an older tab's 1820 after a 1800/3★ landing is offered with
+    // the stars its score proves (a landing board: 1), not the lifetime 3★; a first 0-point completion keeps its aircraft,
+    // an older client's 0-point completion (no aircraft stored) is not offered under the current aircraft
+    recordChallenge('ist-inis', { ok: true, score: 1800, stars: 3, ac: 'a320neo', board: 'ff-ist-inis' }, 'ist');
+    oldClient('ist-inis', 1820, 2, 'a320neo');
+    const land = offer('ist-inis');
+    recordChallenge('ist-kiz-kulesi-jet', { ok: true, score: 0, stars: 1, ac: 'f16', board: 'ff-ist-kiz-kulesi-jet' }, 'ist');
+    const zeroNew = offer('ist-kiz-kulesi-jet');
+    oldClient('ist-halic', 0, 1, 'f16');
+    const zeroOld = offer('ist-halic');
     recordChallenge('ist-bogaz-alcak', { ok: true, score: 1300, stars: 1, ac: 'f16', board: 'ff-ist-bogaz-alcak' }, 'ist');   // a first run, nothing stored
     const fresh = P()['ist-bogaz-alcak'];
-    recordChallenge('ist-kiz-kulesi-jet', { ok: false, score: 0, stars: 0, ac: 'f16' }, 'ist');   // (unchanged: done already)
-    mem['gokyuzu.ffc.ist'] = JSON.stringify({ v: 1, e: { ...JSON.parse(mem['gokyuzu.ffc.ist']).e, 'ist-halic': { best: 0, stars: 0, runs: 2, done: false } } });   // two failed runs, no completion
-    recordChallenge('ist-halic', { ok: true, score: 0, stars: 1, ac: 'f16', board: 'ff-ist-halic' }, 'ist');
-    const firstZero = P()['ist-halic'].sb;
-    check('Unversioned free-flight boards: the lifetime best (an older tab\'s 1750 after a noted 1500 / 1600), a tie keeps the legacy run (f16, unassisted), a legacy 0-point completion offered, a first run seeds nothing from an empty record',
-      life && life.score === 1750 && life.stars === 3 && life.ac === 'f22' && send(life, B)
-      && tie && tie.score === 1800 && tie.ac === 'f16' && !tie.assisted && send(tie, 'ff-ist-yss')
-      && zero && zero.score === 0 && zero.stars === 1 && send({ ...zero, ac: 'f16' }, 'ff-ist-kiz-kulesi-jet')
-      && fresh.sb && fresh.sb.best === 1300 && fresh.sb.ac === 'f16'
-      && firstZero && firstZero.best === 0 && firstZero.stars === 1 && firstZero.ac === 'f16',   // (failed runs only before: no 0★ seed)
-      JSON.stringify({ life, tie, zero, fresh, firstZero }));
+    const st = JSON.parse(mem['gokyuzu.ffc.ist']);
+    st.e['ist-tirmanis'] = { best: 0, stars: 0, runs: 2, done: false }; mem['gokyuzu.ffc.ist'] = JSON.stringify(st);   // two failed runs, no completion
+    recordChallenge('ist-tirmanis', { ok: true, score: 1100, stars: 1, ac: 'f16', board: 'ff-ist-tirmanis' }, 'ist');
+    const firstRun = P()['ist-tirmanis'].sb;
+    check('Stored records as flown: an older tab\'s 1820/2★ after 1800/3★ offered as 1820/1★ (stars unknown, a landing board), a first 0-point completion keeps its F-16, an older client\'s 0-point one is not offered, a first run after failed runs seeds nothing',
+      land && land.score === 1820 && land.stars === 1 && send(land, 'ff-ist-inis')
+      && zeroNew && zeroNew.score === 0 && zeroNew.ac === 'f16' && send(zeroNew, 'ff-ist-kiz-kulesi-jet') && zeroOld === null
+      && fresh.sb && fresh.sb.best === 1300 && fresh.sb.ac === 'f16' && firstRun && firstRun.best === 1100 && firstRun.stars === 1,
+      JSON.stringify({ land, zeroNew, zeroOld, firstRun }));
+    // "Sıralama" in a tab left open: the store is read again when the board opens, and a submission is remembered by
+    // board, list and score — a better run flown in another tab since is still offered
+    const sub = new Set();
+    recordChallenge('ist-halic', { ok: true, score: 1500, stars: 1, ac: 'f16', board: 'ff-ist-halic' }, 'ist');
+    const o1 = offer('ist-halic', sub);
+    sub.add(submissionKey('ist-halic', 'ff-ist-halic', o1.assisted, o1.score));
+    const o2 = offer('ist-halic', sub);
+    oldClient('ist-halic', 2000, 2, 'f22');
+    const o3 = offer('ist-halic', sub);
+    check('"Sıralama" in an open tab: 1500 offered, not again once sent; another tab\'s F-22 2000 offered then (store read again, stars from the score)',
+      o1 && o1.score === 1500 && o2 === null && o3 && o3.score === 2000 && o3.ac === 'f22' && o3.stars === 2 && send(o3, 'ff-ist-halic'), JSON.stringify({ o1, o2, o3 }));
   } finally { if (saved === undefined) delete globalThis.localStorage; else globalThis.localStorage = saved; }
 }
 

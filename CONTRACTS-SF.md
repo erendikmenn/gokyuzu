@@ -540,14 +540,17 @@ aircraft). Mission mode is unchanged and never builds any of this.
   rules from `CHALLENGES` (scoreMin: the points every completed run gets, `minChallengeScore`). Assisted results go to
   `as-ff-<id>` (§12 board ids). A retuned challenge (`v: n`) gets the board `ff-<id>-v<n>`; the old board stays
   readable, archived (no new entries).
-- **Progress**: localStorage `gokyuzu.ffc` `{ v: 1, e: { [id]: { best, stars, runs, done, ac, as?, sb? } } }`
-  (`gokyuzu.missions` untouched; another map: `gokyuzu.ffc.<map>`). `best` / `stars` / `ac` / `as`: the lifetime best
-  (every run, any board). `sb = { b, best, stars, ac, as? }`: the best flown for board `b`, noted since boards were
-  versioned; "Sıralama" opened later submits `submittableBest(p, board)`: a versioned board `…-v<n>` only its own `sb`
-  (never an older record); an unversioned board the higher of `sb` and `best` (an older client in another tab raises
-  `best` without noting a board; a tie keeps `sb`), and an entry without `sb` its legacy `best` (a 0-point completion
-  too; `sb` noted for another board: nothing). The first noted run of an unversioned board seeds `sb` from a stored
-  completion at least as high.
+- **Progress**: localStorage `gokyuzu.ffc` `{ v: 1, e: { [id]: { best, stars, runs, done, ac, as?, bb?, sb? } } }`
+  (`gokyuzu.missions` untouched; another map: `gokyuzu.ffc.<map>`). `best` / `ac` / `as`: the lifetime best (every run,
+  any board; older clients write only these and `stars`, the most stars ever). `bb = { best, stars, ac, as? }`: the
+  best run as flown, written with the first completion too (0 points included); stale when an older client raised
+  `best` since (then the record's stars are unknown). `sb = { b, best, stars, ac, as? }`: the best flown for board `b`.
+  "Sıralama" reads the store again and offers `boardOffer` (`submittableBest`): a versioned board `…-v<n>` only its own
+  `sb` (never an older record); an unversioned board the higher of `sb` and the stored best (a tie keeps `sb`; a noted
+  best behind the stored one is replaced by it before the next run, which then must beat it); `sb` noted for another
+  board: nothing; a record without its aircraft: nothing; stars unknown: rated from the score (threshold boards), else
+  1★. A submission is remembered per page by progress key, board, list and score (a better run from another tab is
+  offered again). The first noted run of an unversioned board seeds `sb` from a stored completion at least as high.
   **Telemetry** (§11): `ffc` start / done / fail / cancel / drop and `ffp` for the panel. Gate runs, the
   climb, Alcatraz (after the hover) and emergencies send `start` first; the bridge and the landing entry are instant
   (`done` only). The climb's `start` is every take-off roll from a standstill on a runway. A flight reset ends a run
