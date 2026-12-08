@@ -4,6 +4,8 @@
 #      (only when missing; delete assets/aircraft/nf5/_bake to force a re-bake)
 #   2. exterior atlas (numpy/PIL, world-space paint)  -> assets/aircraft/nf5/tex/nf5_color.jpg, nf5_orm.png, nf5_normal.png (+ _lod)
 #   3. display liveries (local brand files)            -> assets/aircraft/nf5/nf5_livery_<name>.glb, liveries.json
+#   4. cockpit: panel / console art (PIL), cockpit bake (albedo x soft light, Cycles; only when missing, delete
+#      tex/nf5_cockpit.jpg to force) -> assets/aircraft/nf5/nf5_cockpit.glb (root 'interior')
 set -e
 BLENDER="${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}"   # Blender 5.2; override with the BLENDER env var
 B="perl -e 'alarm 1800; exec @ARGV' \"\$BLENDER\""
@@ -25,3 +27,5 @@ for P in "$BRAND_LIV"/*.py; do
   $PY blender/common/livery_glb.py assets/aircraft/nf5/nf5_livery_$L.glb \
     skin=assets/aircraft/nf5/tex/nf5_color_$L.jpg skin_lod=assets/aircraft/nf5/tex/nf5_color_${L}_lod.jpg
 done
+$PY blender/aircraft/nf5/cockpit_art.py
+eval $B -b -P blender/aircraft/nf5/build.py -- --cockpit

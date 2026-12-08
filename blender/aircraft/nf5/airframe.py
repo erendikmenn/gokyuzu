@@ -392,8 +392,9 @@ def build_interior_lite(M):
                                   s - 0.01, s + 0.01, axis='s')
         md.add(wall.set_mat(0))
     # instrument panel + glareshield
-    md.add(G.box_poly_extrude([(-0.30, 1.62), (0.30, 1.62), (0.30, 1.96), (-0.30, 1.96)], 4.52, 4.56, axis='s').set_mat(0))
-    md.add(G.box_poly_extrude([(4.18, 2.00), (4.55, 2.00), (4.62, 1.95), (4.18, 1.96)], -0.30, 0.30, axis='y').set_mat(0))
+    # (positions as in cockpit.py: panel face at s 4.78, hood from 4.34)
+    md.add(G.box_poly_extrude([(-0.32, 1.62), (0.32, 1.62), (0.32, 2.00), (-0.32, 2.00)], 4.74, 4.78, axis='s').set_mat(0))
+    md.add(G.box_poly_extrude([(4.34, 2.02), (4.78, 2.02), (4.84, 1.99), (4.34, 1.99)], -0.32, 0.32, axis='y').set_mat(0))
     # seat
     md.add(G.box((5.70, 0, 1.62), (0.45, 0.46, 0.14)).set_mat(1))
     md.add(G.box_poly_extrude([(5.68, 1.60), (5.90, 1.60), (6.02, 2.28), (5.82, 2.30)], -0.24, 0.24, axis='y').set_mat(1))

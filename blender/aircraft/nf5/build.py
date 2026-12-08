@@ -8,6 +8,9 @@ Stages:
                   (assets/aircraft/nf5/_bake/*.npy) -> then run textures.py with the project venv
   --export        nf5.glb (exterior + interior_lite) and nf5_cockpit.glb (root 'interior')
   --lod           nf5_lod.glb (LOD1, parked pose, <= 8k triangles) and nf5_lod2.glb (<= 2.5k triangles)
+  --cockpit       detailed cockpit (cockpit.py): baked atlas tex/nf5_cockpit.jpg (re-baked only when missing or with
+                  --ckbake; run cockpit_art.py first) -> nf5_cockpit.glb (root 'interior')
+  --ckview DIR    Cycles views from the pilot's eye (implies --cockpit)
   --renders       Cycles renders into renders/aircraft/nf5/ (side, front_34, rear_34, top, bottom, cockpit, thumb.jpg)
 Wrap every run in a time limit: perl -e 'alarm 1800; exec @ARGV' Blender -b -P ...
 """
@@ -30,6 +33,7 @@ import geom as G  # noqa: E402
 import bpyutil as U  # noqa: E402
 import airframe as AF  # noqa: E402
 import skin as SK  # noqa: E402
+import cockpit as CK  # noqa: E402
 
 REPO = util.REPO
 ASSETS = os.path.join(REPO, 'assets', 'aircraft', 'nf5')
@@ -42,7 +46,7 @@ def args():
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a in ('--preview', '--samples', '--pct', '--skinview', '--color', '--glbcheck'):
+        if a in ('--preview', '--samples', '--pct', '--skinview', '--color', '--glbcheck', '--ckview'):
             o[a[2:]] = argv[i + 1]
             i += 1
         elif a == '--renders':
@@ -178,6 +182,48 @@ def skin_up(color_suffix=''):
     return objs
 
 
+def cockpit(bake=False):
+    root, ck, glass = CK.build()
+    CK.atlas_uv(ck)
+    path = os.path.join(CK.TEX, 'nf5_cockpit.jpg')
+    if bake or not os.path.exists(path):
+        CK.bake(ck)
+    CK.finalize(ck, path)
+    out = os.path.join(ASSETS, 'nf5_cockpit.glb')
+    util.export_glb(out, objects=[root, ck, glass], draco=True)
+    print(f'[nf5] cockpit {U.tri_count(ck) + U.tri_count(glass)} tris -> {out} {os.path.getsize(out) // 1024} KB')
+    return root
+
+
+def ckview(outdir, samples, pct):
+    """Cycles views from the pilot's eye (pilot / interior_lite hidden, canopy closed)."""
+    os.makedirs(outdir, exist_ok=True)
+    sc = bpy.context.scene
+    util.setup_cycles(samples=samples, width=1600, height=900)
+    sc.render.resolution_percentage = pct
+    util.nishita_sky(sun_elevation_deg=50, sun_rotation_deg=150, strength=0.55)
+    util.add_sun(elevation_deg=50, azimuth_deg=150, strength=2.4)
+    sc.view_settings.view_transform = 'ACES 1.3'
+    sc.view_settings.look = 'None'
+    sc.view_settings.exposure = -1.0
+    for ob in bpy.data.objects:
+        if under(ob, 'interior_lite'):
+            ob.hide_render = True
+    eye = G.bl(5.57, 0.0, 2.36)
+    shots = {
+        'ck_front': ((4.78, 0.0, 1.86), 26),
+        'ck_panel': ((4.78, 0.0, 1.82), 38),
+        'ck_left': ((5.15, -0.42, 1.80), 22),
+        'ck_right': ((5.15, 0.42, 1.80), 22),
+        'ck_wide': ((4.40, 0.0, 2.05), 16),
+    }
+    for name, (tgt, lens) in shots.items():
+        cam = util.add_camera(eye, G.bl(*tgt), lens=lens, name='cam_' + name)
+        cam.data.clip_start = 0.02
+        sc.camera = cam
+        util.render_still(os.path.join(outdir, f'{name}.png'))
+
+
 def skinview(outdir, samples, pct):
     """Cycles views of the painted exterior (milestone checks): 34front, 34rear, side, top, bottom."""
     os.makedirs(outdir, exist_ok=True)
@@ -237,6 +283,11 @@ def main():
     if o['skinview']:
         skin_up(o['color'])
         skinview(o['skinview'], o['samples'], o['pct'])
+    if o.get('cockpit') or o.get('ckview'):
+        cockpit(bake=o.get('ckbake'))
+        if o.get('ckview'):
+            skin_up(o['color'])
+            ckview(o['ckview'], o['samples'], o['pct'])
     if o.get('glbcheck'):
         # quick painted-exterior GLB for a three.js look check (not the game export: that is --export)
         skin_up(o['color'])
