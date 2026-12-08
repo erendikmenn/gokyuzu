@@ -171,8 +171,12 @@ function fdmFailed(e) {
   setTimeout(() => { state.leaving = true; location.replace(u.href); }, 1500);
   return true;
 }
-// (a core call outside simulate's step — frame(), a command, a reset — that failed: the same reload; fdmFailed filters)
-if (FDM_WASM) window.addEventListener('error', (ev) => { if (!state.halted) fdmFailed(ev.error); });
+// (a core call outside simulate's step — frame(), a command, a reset from the loop or an input handler — that trapped
+// or poisoned the model: the same reload. Page-wide, so only a WASM trap or a poisoned model, not any RangeError)
+if (FDM_WASM) window.addEventListener('error', (ev) => {
+  const f = state.flight;
+  if (!state.halted && (ev.error instanceof WebAssembly.RuntimeError || (f && f.poisoned))) fdmFailed(ev.error);
+});
 const failHostSent = { mode: undefined, hold: undefined };
 const state = { world: null, def: null, rig: null, flight: null, displays: [], paused: false, hudVisible: true, helpVisible: false, crashTimer: 0, spawn: null, userMuted: false,
   standIn: null, upgrade: null, warming: false, texQueue: [] };
