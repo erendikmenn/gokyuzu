@@ -1553,6 +1553,16 @@ for (const id of IDS) {
     const d1 = cd(1) - cd(0), d10 = cd(10) - cd(0);
     check(id, 'Sideslip drag: ΔCD(1°) < 0.0005 (no kink at β = 0), ΔCD(10°) 0.005–0.03', d1 < 0.0005 && d10 > 0.005 && d10 < 0.03, `ΔCD 1° ${d1.toFixed(5)}, 10° ${d10.toFixed(4)}`);
   }
+  // afterburner fuel flow, sea level static, max AB: F110-GE-129 29,000 lbf × SFC ≈ 1.9 ≈ 25 t/h; F119 (estimate) ≈ 2 × 26 t/h
+  if (fighter(id)) {
+    const f = model(id);
+    f.reset({ x: 0, z: 0, heading: 0 }, flatWorld(), {});
+    const inp = input({ throttle: 1, brake: 1 });
+    fly(f, flatWorld(), inp, 15);
+    const ff = f.pp.st.fuelFlow * 3600, lbPerLbfH = (f.pp.st.fuelFlow * 3600 / 0.4536) / (f.pp.st.thrust / 4.44822);
+    const [lo, hi] = id === 'f16' ? [23000, 27500] : [48000, 62000];
+    check(id, `Max-AB fuel flow SL static ${lo / 1000}–${hi / 1000} t/h (overall SFC ≈ 1.7–2.0 lb/lbf/h)`, ff > lo && ff < hi, `${ff.toFixed(0)} kg/h, SFC ${lbPerLbfH.toFixed(2)} lb/lbf/h`);
+  }
 }
 
 // ======================================================================================================

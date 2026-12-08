@@ -77,7 +77,7 @@ export default {
     idle: 0.07, idleMach: 0.4, idleFloor: 0.15, thrustExp: 1.6,
     n1Idle: 0.68, n1Max: 1.0, accel: [0.15, 0.5], decel: [0.2, 0.5],
     abDelay: 0.5, abRate: 0.5,
-    tsfc: 2.0e-5, tsfcMach: 0.35, tsfcAB: 5.0e-5, ffIdle: 0.12,
+    tsfc: 2.0e-5, tsfcMach: 0.35, tsfcAB: 1.2e-4, ffIdle: 0.12,
     thrustLineY: 0,
   },
 
