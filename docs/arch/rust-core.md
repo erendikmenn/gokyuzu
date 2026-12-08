@@ -395,5 +395,12 @@ until the first aircraft is built), and `__game.fdmReason` (a string) why it is 
       (avionics/nav.js), GPWS glide slope, assist HUD gates, mission final starts. Without the field: the same doubles
       (the 67 recordings re-recorded identical; the assist HUD gates and ff-runtime finalDist now use gsTan, 1 ulp from
       their old tan(3 * π / 180)); `wasm-live-ist.mjs` flies 3.5° and 3.2°
+- [x] helicopter guided hover (navHover) and the route edited meanwhile: the last point moved / its altitude changed is
+      flown to (heading, integrators kept), a point added beyond flies the route again (below 11 m/s), cleared /
+      detached / the point removed leaves a plain hover hold where the aircraft is; the route completes only on the
+      point the AFCS flies to (helicopter-afcs.js + heli_afcs.rs, `afcs.navAlt`; `route-heli-edit`, sim-wasm
+      'route navHover edit')
+- [x] autoland flare: never steeper than the glide path's descent; airliners feed the command's rate (−vs / τ) into
+      the load factor (touchdown ≈ −140 fpm, was ≈ −290; fighters unchanged): fixedwing-autopilot.js + autopilot.rs
 - [ ] the paired browser A/B JS ↔ WASM (plan: docs/perf/fdm-wasm-ab.md)
 - [ ] a live JS / WASM compare of route approaches over terrain and obstacles (the recordings' world is flat)

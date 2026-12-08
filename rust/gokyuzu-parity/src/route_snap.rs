@@ -5,6 +5,7 @@
 //! (`model.route`) and in `RouteHost::held` while detached; `RouteHost::get` is the recorder's `getRoute()`.
 use super::jnum;
 use gokyuzu_fdm::fixedwing::FixedWing;
+use gokyuzu_fdm::heli_afcs::HMode;
 use gokyuzu_fdm::helicopter::HelicopterModel;
 use gokyuzu_fdm::json::Json;
 use gokyuzu_fdm::nav::{Bounds, LnavOut, NavCat, NavEnv, Route};
@@ -74,6 +75,8 @@ pub fn heli_get(h: &HelicopterModel, host: &RouteHost, name: &str) -> Option<f64
     Some(match name {
         "afcs.navHover" => b(h.afcs.nav_hover), "afcs.posCaptured" => b(h.afcs.pos_captured),
         "afcs.xRef" => h.afcs.x_ref, "afcs.zRef" => h.afcs.z_ref,
+        "afcs.navAlt" => h.afcs.nav_alt, "afcs.altitude" => h.afcs.ap.altitude,
+        "afcs.mode" => match h.afcs.ap.mode { HMode::Hover => 0.0, HMode::Cruise => 1.0, HMode::Nav => 2.0, HMode::None => -1.0 },
         "a.lnav" => b(h.autopilot.lnav), "a.on" => b(h.autopilot.on),
         _ => return None,
     })

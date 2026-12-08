@@ -269,6 +269,8 @@ function runScenario(id, sc, heli) {
       cmdsRun++;
       const a = typeof c === 'function' ? c(js) : js.command(c), b = typeof c === 'function' ? c(wm) : wm.command(c);
       if (!Object.is(a, b) && bad.length < 6) bad.push(`frame ${i} command ${c}: js ${a} wasm ${b}`);
+      // (a command's expected return, where the scenario names one: e.g. an edit made while navHover holds)
+      if (sc.want && i in sc.want && !Object.is(a, sc.want[i]) && bad.length < 6) bad.push(`frame ${i} command: returned ${a}, expected ${sc.want[i]}`);
       cmp(`frame ${i} ${c}`);
     }
     // (each model its own input object: the helicopter writes its lever back into it)
@@ -365,6 +367,20 @@ const HSCEN = [
       901: 'nav',
     },
     navHover: true, expect: (ev, m) => m.afcs.navHover === false && routeOf(m).finished && m.autopilot.mode === 'hover', expectWhat: 'the route flown to the hover point' },
+  // the guided hover and the page's route edited meanwhile (route_load before the step): the point moved, its altitude
+  // raised, a point added beyond (nav again), the route cleared in the second guided hover (plain hover hold); `want`:
+  // each edit lands while navHover holds (the hover at the moved point ~1-25 s, at the added one ~99-116 s)
+  { name: 'route navHover edit', route: true, calm: true, secs: 130, start: () => ({ x: 0, z: 0, heading: 0, altitude: 34, speed: 0 }),
+    cmds: {
+      1: (m) => { const r = routeOf(m); r.add(0, -250); m.setRoute(r); return r.length; },
+      60: 'autopilot',
+      360: (m) => { const r = routeOf(m); r.move(r.user[0].id, 150, -250); return m.afcs.navHover; },
+      900: (m) => { const r = routeOf(m); r.setAlt(r.user[0].id, 60); return m.afcs.navHover; },
+      1500: (m) => { const r = routeOf(m); r.add(150, -2500, { alt: 60 }); return m.afcs.navHover; },
+      6300: (m) => { const r = routeOf(m); r.clear(); return [m.afcs.navHover, m.autopilot.mode].join(); },
+    },
+    want: { 360: true, 900: true, 1500: true, 6300: 'true,hover' },
+    navHover: true, expect: (ev, m) => m.afcs.navHover === false && m.autopilot.mode === 'hover' && !m.autopilot.lnav, expectWhat: 'a plain hover hold after the edits' },
   // the random scheduler (setHost, a draw after the grace period: random: true), mode / suspend / seed writes
   { name: 'random draw', seed: 1739, start: () => ({ x: 0, z: 0, heading: 0, altitude: 400, speed: 40 }), secs: 66,
     cmds: { 1: (m) => { m.failures.random.setHost({ mode: 'rare', hold: false }); return m.failures.random.source; }, 30: 'autopilot',

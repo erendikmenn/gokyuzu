@@ -80,6 +80,7 @@ export function heliRouteFields(f, getRoute) {
   const A = f.afcs;
   return routeFields(f, getRoute, ends).concat([
     ['afcs.navHover', () => b(A.navHover)], ['afcs.posCaptured', () => b(A.posCaptured)], ['afcs.xRef', () => A.xRef], ['afcs.zRef', () => A.zRef],
+    ['afcs.navAlt', () => A.navAlt], ['afcs.mode', () => ['hover', 'cruise', 'nav'].indexOf(A.ap.mode)], ['afcs.altitude', () => A.ap.altitude],
     ['a.lnav', () => b(f.autopilot.lnav)], ['a.on', () => b(f.autopilot.on)],
   ]);
 }
@@ -410,5 +411,42 @@ export const HELI_ROUTE = {
     r.fly(2, inp);
     r.requestApproach();
     r.fly(90, inp, (t, f) => { if (f.onGround && !f.afcs.ap.on && t > 5) return false; });
+  },
+  // the guided hover (route's last point) and the route edited meanwhile (helicopter-afcs.js): the point moved / its
+  // altitude changed (flown to), a point added beyond (nav again), the route cleared / detached / the point removed
+  // (plain hover hold here), the point moved onto the slow aircraft (held there, not the old reference)
+  'route-heli-edit'(r) {
+    r.reset({ x: 0, z: 0, heading: 0, altitude: 40, speed: 0 });
+    const inp = input({ throttle: r.f.pendingThrottle });
+    const ahead = (d) => [r.f.position.x, r.f.position.z - d];
+    const fresh = () => { r.routeNew(null); const [x, z] = ahead(250); const id = r.rt.add(x, z, { alt: 40 }); r.setRoute(true); return id; };
+    let id = fresh();
+    r.fly(1, inp);
+    r.command('autopilot');
+    r.fly(5, inp);
+    r.rt.move(id, r.f.position.x + 150, r.f.position.z - 200);
+    r.fly(60, inp, (t, f) => { if (f.route.finished && t > 5) return false; });
+    // altitude raised, then a point 2 km beyond, flown to its hover
+    id = fresh();
+    r.command('nav');
+    r.fly(5, inp);
+    r.rt.setAlt(id, 70);
+    r.fly(5, inp);
+    { const [x, z] = ahead(2000); r.rt.add(x, z, { alt: 60 }); }
+    r.fly(150, inp, (t, f) => { if (f.route.finished && t > 5) return false; });
+    // taken away while the guided hover flies to the point: clear / detached / the point removed
+    for (const k of ['clear', 'off', 'remove']) {
+      id = fresh();
+      r.command('nav');
+      r.fly(5, inp);
+      if (k === 'clear') r.rt.clear(); else if (k === 'off') r.setRoute(false); else r.rt.remove(id);
+      r.fly(10, inp);
+    }
+    // moved onto the slow aircraft right after engaging
+    id = fresh();
+    r.command('nav');
+    r.fly(0.3, inp);
+    r.rt.move(id, r.f.position.x, r.f.position.z);
+    r.fly(15, inp);
   },
 };
