@@ -269,6 +269,16 @@ All runs held 60 fps (rAF) with p95 16.7 ms, no long frames, the autopilot on, n
   - use a heavier sim (helicopter, assist);
   - measure on a real mid-range phone.
 
+#### Paired A/B under the harness: not yet measured
+
+The paired, pre-registered A/B harness (`tools/perf/ab.mjs`, docs/perf/webgpu-port.md "Paired A/B measurements")
+has comparison (d), `?sim=worker` vs in-thread, planned:
+- desktop-high and phone-cpu4, `--isolate` on both sides, the `fly-sfo` pose, 20 s windows;
+- main-thread task ms/s as the primary metric, no A/A floor.
+
+Its sessions (`w5-sw-desk`, `w5-sw-phone`) did not run on 2026-12-08: the measurement window closed after the
+desktop session. So the n = 2 reading above (no regression, saving not resolvable) is still the only measurement.
+
 ### Rust/WASM core and multiplayer
 
 The schema is the contract.

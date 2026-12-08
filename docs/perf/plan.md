@@ -258,6 +258,12 @@ All rows 60 fps (vsync). Cockpit views have a mean ≈ 2× the p10: the frames t
 - **HUD / DOM**: 0.2 ms/frame (0.8 ms at 4× CPU); layout 0.4 ms/s, style 0.2 ms/s, paint 0.2 ms/s, compositor
   commit 12 ms/s (30 ms/s at 4×). The HUD only touches changed DOM nodes; no layout thrash was seen.
 - **Audio**: < 0.1 ms/frame main thread (0.16 at 4× CPU).
+- **Paired A/B status (2026-12-08; `ab.mjs`, docs/perf/webgpu-port.md "Results")**:
+  - Phone class (phone-cpu4: CDP 4× CPU throttle on the desktop GPU, not a device): the refresh narrowing `109ed11` → `aa4a861` is resolved at −0.22 ms (downtown-300) and
+    −0.36 ms (ggb-low) render per drawn frame; A/A passed at both poses.
+  - Desktop-high, partial session: A/A passed at downtown-300 and ggb-low. WebGL → WebGPU is +0.49 ms main-thread
+    CPU per drawn frame at downtown-300.
+  - Deferred: (c) ggb-low and sfo-ground, `?sim=worker` vs in-thread, and real devices.
 
 ### 4.5 Memory, streaming and a 10-minute flight
 

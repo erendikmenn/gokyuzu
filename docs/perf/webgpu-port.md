@@ -491,7 +491,7 @@ rounds) and are true medians now.
   timing is off unless a plan asks for it (the timer queries cost CPU, unevenly between WebGL and WebGPU).
 - Logged per run: the fixed JS loop in the throttled page (absolute ms, after load and before / after every pose),
   the same loop in the harness's Node process and in a fresh unthrottled browser, before and after; GPU busy before
-  (with the waited time) and 3 s after close; load average; `top` (second sample); `pmset -g therm / batt /
+  (with the waited time) and after close (every 0.7 s, R4); load average; `top` (second sample); `pmset -g therm / batt /
   assertions`, power mode, screen lock; scheduling priority of the renderer and GPU processes; per pose render ms per
   drawn frame, world ms/s, CPU ms per drawn frame, main-thread task ms (CDP), GPU ms, draws, drawn fps, quality /
   pixel ratio / canvas at the window's start and end, background CPU during the window (machine busy cores from
@@ -553,9 +553,23 @@ R4's after-close part was changed after pilot 4, the first 8 runs of the desktop
 10:47-10:58 UTC, paused by the stop rule, discarded). Its single reading 3 s after the close exceeded 25 % only on
 desktop, in about a third of the runs, while the machine was idle: CPU 97-98 % idle, load 1.3-3.6, no foreign
 browser, no leftover process. A GPU counter that still carries the run's own 1920×1080 work 3 s later would give
-this pattern. So would an intermittent event after the close: the 3-s readings are bimodal (0, or 16-48), and the
-explanation is untested until `w5-desk`'s logged samples show which. The change covers desktop sessions from `w5-desk` on; the phone verdicts were collected under the
-single reading, the rule in force then, and stand as they are.
+this pattern. So would an intermittent event after the close: the 3-s readings are bimodal (0, or 16-48). The change
+covers desktop sessions from `w5-desk` on; the phone verdicts were collected under the single reading, the rule in
+force then, and stand as they are.
+
+`w5-desk`'s logged samples support neither explanation:
+- All 28 runs passed. In every run the first sample, about 20 ms after the close, read 18-55 %.
+- Of the 140 later samples, only 2 were non-zero (14 % and 19 %), and every 3-s sample read 0.
+- So the counter does not decay slowly, and post-close events are rare and small.
+- Across the single-reading sessions (`w1-phone`, `w2-desk`, `w3-phone`, `w4-desk`, smoke 4-6), 24 of 68 readings
+  were non-zero, at levels that scale with the profile's GPU load.
+- Hypothesis (untested): ioreg's "Device Utilization %" is not refreshed while the GPU idles. The first read after a
+  quiet spell then returns the run's last interval, and reading it refreshes it. The 31-48 % of pilots 3 and 4
+  would be the run's own utilization.
+- `at3s` is the fifth poll, not a replica of the old single read. Whether the new reading still catches a truly busy
+  GPU (a positive control) is also untested.
+- In short, the new reading removes the after-close exclusions (0 of 28 runs, against 5 of 16 in pilots 3-4 on an
+  idle machine); its mechanism is a hypothesis and its discrimination is untested.
 
 | session | runs | GPU busy 3 s after close above 25 % |
 |---|---|---|
@@ -660,6 +674,59 @@ Ground poses: the pacing switch (pre-registered after `w5-desk`, before any new 
   this pose). The CDP CPU throttle does not reach workers: on phone-cpu4 the worker side's sim runs unthrottled, so
   that profile's result overstates the gain. Results: docs/arch/sim-split.md.
 
+**Results (2026-12-08; one session per profile; Fable's reading)**
+
+- `w3-phone` (phone-cpu4, `gpu.html`, complete: 32 runs, 09:59-10:47 UTC, one pause then a resume; harness `144aec1`,
+  runs 12-31 on `f1efc52`, which changed only the stop share and the report; rule thresholds identical).
+
+  | cell | estimate (B − A, render ms per drawn frame) | 95 % CI | n | verdict |
+  |---|---|---|---|---|
+  | A/A downtown-300 | +0.04 | −0.04..+0.12 | 7/8 | PASS (bound 0.3), floor 0.12 |
+  | A/A ggb-low | −0.05 | −0.14..+0.04 | 7/8 | PASS, floor 0.14 |
+  | (b) downtown-300, `109ed11` → `aa4a861` | −0.22 | −0.31..−0.13 | 7/8 | resolved (7/7 same sign, p = 0.016) |
+  | (b) ggb-low | −0.36 | −0.42..−0.29 | 8/8 | resolved (p = 0.008) |
+
+  - Effect size: on phone-cpu4 (CDP 4× CPU throttle on the desktop's GPU), going from `109ed11` to `aa4a861` lowers
+    render ms per drawn frame by 0.22 ms (about 6 %) at downtown-300 and by 0.36 ms (about 8 %) at ggb-low, in
+    throttled milliseconds. Drawn fps is 30 on both sides.
+  - Robustness: with all 8 pairs and no exclusions the estimates are −0.20 and −0.36. Judged with pooled R7 instead,
+    they are −0.24 and −0.34, descriptive only. World ms/s shows no resolved difference (+0.20
+    [−0.54..+0.95] and −0.54 [−1.30..+0.22] ms/s).
+  - Not claimed:
+    - a real-device size, or that the effect exists on a phone GPU;
+    - attribution to the refresh policy alone (the range also holds the shadow-bindings epoch and the dev tally);
+    - sfo-ground, WebGL, or any fps change;
+    - reproducibility across days.
+  - The R4 change does not touch these verdicts: the single 3-s reading never exceeded 16 % on the phone.
+- `w5-desk` (desktop-high, partial):
+  - The session ran 28 runs, 11:04-11:45 UTC, paused three times (see Session stop), and the measurement window was
+    then closed. The (c) arm finished its 3 planned blocks; the extra block owed for ggb-low was not run.
+  - Primary metric: CPU ms per drawn frame. B − A; for (c), B = WebGPU.
+
+  | cell | estimate | 95 % CI | n | status |
+  |---|---|---|---|---|
+  | A/A downtown-300 | −0.02 | −0.09..+0.06 | 6/8 | PASS (bound 0.15), floor 0.09 |
+  | A/A ggb-low | +0.02 | −0.06..+0.10 | 8/8 | PASS, floor 0.10 |
+  | A/A sfo-ground | +0.04 | −0.09..+0.16 | 4/8 | inconclusive |
+  | (c) downtown-300, WebGL → WebGPU | +0.49 | +0.44..+0.54 | 6/6 | resolved (6/6 same sign, p = 0.031, floor 0.09); partial session |
+  | (c) ggb-low | +0.55 | +0.50..+0.60 | 4/6 | inconclusive; descriptive only |
+  | (c) sfo-ground | +0.19 | +0.12..+0.27 | 6/6 | unresolved (A/A inconclusive: no floor); descriptive only |
+
+  - (c) downtown-300 is a main-thread result: WebGPU costs 0.49 ms more main-thread CPU per drawn frame on
+    desktop-high (task ms agrees: +29.5 ms/s at 60 fps). It does not say WebGPU uses more CPU in all: in one
+    process sample per run (descriptive), the GPU process used less CPU on WebGPU (18.5-19.9 % of a core against
+    22.7-24.8 %), and the renderer process slightly more (18.3-20.2 % against 16.8-19.2 %).
+  - At sfo-ground, `gpu.html` draws 15 more main draws (355 against 340), and most non-render sections ran 12-33 %
+    lower on it (world −24 %, HUD −22 %, audio −25 %; camera −4 %), which no graphics API explains. So sfo is
+    confounded twice. World ms/s is lower on WebGPU at downtown-300 (−2.2 ms/s, mostly landmarks −1.7, then terrain
+    and city); not claimed as a gain.
+  - aa-desk runs 14-15 (11:41-11:43 UTC) ran faster, not slower, while the calibration loops ran 1-4 % slower and
+    WindowServer and another app were active. The rule caught sfo-ground and downtown-300. The ggb-low pair passed
+    and stays in its A/A cell; pairing absorbs a common shift.
+- Deferred to a later window: the rest of (c) in a fresh session (new tag, with `pacingSteadyS`), and (d) on both
+  profiles (`w5-sw-desk`, `w5-sw-phone`). `w5-desk` is not resumed, because the ground-pose procedure
+  changed.
+
 **Real-device check (recipe; not run yet).** The throttled profiles stand in for a phone: a 4× slower main thread
 on a desktop GPU, with workers unthrottled. Before the phone numbers decide anything, repeat (b) on real devices
 with the same design: ABBA blocks, 6-8 pairs, a fresh tab per run, 20 s warm-up, the same poses and windows.
@@ -707,10 +774,12 @@ Not the default yet, on any device class.
   (throttle verified), then real hardware (an Intel or discrete-GPU desktop, an iPhone, a mid-range Android).
 - Phones are CPU-bound: WebGPU costs +1.9 ms on the throttled phone class (phase 4b, throttle unverified then; `matrix.mjs` now checks it). Not without real-device data.
 - webgl2n has no case as a default (more CPU, no GPU gain): it stays the node path's fallback where WebGPU is missing.
-- The per-frame refresh is narrowed (see Refresh): desktop render CPU -0.7 to -0.8 ms (~17 %); on the throttled
-  phone class no regression and a likely gain of ~0.3-0.5 ms (ggb-low consistent, downtown-300 unresolved). Next phone measurement: a quiet machine, at least 6 interleaved
-  A/B pairs per pose as paired differences, with a contamination rule fixed in advance (drop a run whose world time
-  is >20 % off the session median); then a real device. Remaining FULL draws: dynamic-instanced trees / cars, the
+- The per-frame refresh is narrowed (see Refresh): desktop render CPU −0.7 to −0.8 ms (~17 %). On the throttled
+  phone class (paired A/B, `w3-phone`), `109ed11` → `aa4a861` is resolved at −0.22 ms (downtown-300) and −0.36 ms
+  (ggb-low) render per drawn frame, both above the A/A floor. Next: the real-device recipe above. Remaining FULL
+  draws: dynamic-instanced trees / cars, the 'frame' ports and the shadow pass's depth materials.
+- WebGL → WebGPU on desktop-high costs +0.49 ms main-thread CPU per drawn frame at downtown-300 (paired, partial
+  session); ggb-low and sfo-ground are still open. Remaining FULL draws: dynamic-instanced trees / cars, the
   'frame' ports and the shadow pass's depth materials.
 
 ## What remains: render bundles, meshlets / GPU-driven pipeline
