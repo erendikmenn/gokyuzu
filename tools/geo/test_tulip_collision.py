@@ -2,13 +2,15 @@
 the axis cylinder dims['collide_r'] / dims['top'], as airports_build.py / colliders.js build them) against its own mesh:
   - every point of every mesh edge (40 steps) and of every face's interior (barycentric grid of 8) from the foot to
     the roof box top (89.4 m; the thin antennas above excepted) lies in a ring whose height band contains it;
-  - the axis core (collide_r, 0 .. top) lies inside the shell at every height (0.25 m steps, 360 directions);
+  - the axis core (collide_r, 0 .. top) lies inside the shell at every height (0.25 m steps between the levels, 360
+    directions; each height must have a cross-section);
   - no off-axis ring stands more than 3 m off the mesh (the 4 petal ridges stand 12 % proud of the shell between them): points on its rim (96 around, every <= 1 m (>= 5 heights) from its base to its top;
     rim points inside another ring of that height skipped) lie within 3 m of the nearest mesh triangle;
   - a zero-radius probe at 84 m, 20 m out on the lean side (beside the cab storeys, outside the glass) hits nothing;
   - a 0.6 m probe at 74.6 m, 3 m off the tray's narrow side (13 m from its centre), hits nothing;
   - a probe on the shaft's centre line at 43.3 m hits;
-  - if assets/ist/airports/ltfm.json is built: its rings miss the 0.6 m probe at (-0.56, 74.6, -21.85) from the
+  - a 0.6 m probe at (8.408, -3.629, 43.3) (rot 0, the shaft's flank) hits the bands (the old axis cylinder missed it);
+  - if assets/ist/airports/ltfm.json is built: the tulip is there by name with its rings (>= 20), and they miss the 0.6 m probe at (-0.56, 74.6, -21.85) from the
     tower's anchor (off the narrow side of the tray, as built).
 Run: GEO_REGION=ist <geo venv>/python -B tools/geo/test_tulip_collision.py"""
 import json
@@ -81,9 +83,9 @@ for rot in (0.0, 0.7, 2.4):
                f'({len(gaps)} of {len(S_)} outside, worst {gaps.max() if len(gaps) else 0:.2f} m out)', not len(gaps)))
     # the axis core stays inside the mesh: at every height (0.25 m) the shell's cross-section, cast from the axis in 360
     # directions, is farther out than collide_r (its outermost crossing per direction)
-    core, low = axis[2], (np.inf, None)
+    core, low, bare = axis[2], (np.inf, None), []
     dirs = np.array([(math.cos(2 * math.pi * q / 360), math.sin(2 * math.pi * q / 360)) for q in range(360)])
-    for z in np.arange(0.25, dims['top'] + 1e-6, 0.25):
+    for z in np.arange(0.125, dims['top'], 0.25):        # between the profile / storey levels, never on a vertex level
         P0 = []                                           # each triangle crossing z gives one segment (its two crossings)
         for U, V, W_ in ((A, B, C),):                    # (one pass: U, V, W_ = the triangles' corners)
             mab = (U[:, 2] - z) * (V[:, 2] - z) < 0
@@ -97,6 +99,7 @@ for rot in (0.0, 0.7, 2.4):
                 if m1.any():
                     P0.append((x_(U1, V1, m1), x_(U2, V2, m1)))
         if not P0:
+            bare.append(round(float(z), 3))               # no cross-section here: the core would stand in the open
             continue
         Pa = np.concatenate([p for p, _ in P0]); Pb = np.concatenate([q for _, q in P0])
         e = Pb - Pa
@@ -109,8 +112,8 @@ for rot in (0.0, 0.7, 2.4):
         mn = float(outer.min())
         if mn < low[0]:
             low = (mn, round(float(z), 2))
-    ok.append((f'rot {rot}: the axis core (r {core}) inside the shell at every height (nearest outer shell {low[0]:.2f} m at {low[1]} m)',
-               low[0] >= core))
+    ok.append((f'rot {rot}: the axis core (r {core}) inside the shell at every height (a cross-section at each, {len(bare)} without; '
+               f'nearest outer shell {low[0]:.2f} m at {low[1]} m)', low[0] >= core and not bare))
     worst, where = 0.0, None
     for cx, cy, r, b0, b1 in extra:
         near = (np.minimum(np.minimum(A[:, 2], B[:, 2]), C[:, 2]) <= b1 + STANDOFF) & \
@@ -143,11 +146,20 @@ for rot in (0.0, 0.7, 2.4):
     lx = 5.0 * (43.3 / 74.0) ** 2.5                       # the shaft's lean at 43.3 m (tulip_tower lean())
     h = hits(rings, lx * c, lx * s, 43.3)
     ok.append((f'rot {rot}: probe on the shaft centre at 43.3 m hits ({len(h)} rings)', bool(h)))
+    if rot == 0.0:
+        # on the shaft's flank at 43.3 m, 9.16 m out: the old collider (axis cylinder r 8.5, rings from 44 m) missed it
+        old = hits([(0.0, 0.0, 8.5, 0.0, 88.0)], 8.408, -3.629, 43.3, 0.6)
+        h = hits(extra, 8.408, -3.629, 43.3, 0.6)
+        ok.append((f'rot 0.0: 0.6 m probe at (8.408, -3.629, 43.3) on the shaft\'s flank: the bands hit ({len(h)}), '
+                   f'the old axis cylinder alone missed ({len(old)})', bool(h) and not old))
 
 asset = os.path.join(ROOT, 'assets', 'ist', 'airports', 'ltfm.json')
 if os.path.exists(asset):
-    st = next((s for s in json.load(open(asset)).get('structures', []) if s.get('collide_extra')), None)
-    if st:
+    st = next((s for s in json.load(open(asset)).get('structures', []) if s.get('name') == 'İstanbul Havalimanı kulesi'), None)
+    n_ring = len(st.get('collide_extra') or []) if st else 0
+    ok.append((f'ltfm.json: the tulip (İstanbul Havalimanı kulesi) present with its collide_extra rings ({n_ring})',
+               bool(st) and n_ring >= 20))
+    if st and n_ring:
         ax_, az_ = st['collide'][:2]
         rg = [(x, z, r, b0, b1) for x, z, r, b0, b1 in st['collide_extra']]
         h = hits(rg, ax_ - 0.56, az_ - 21.85, 74.6, 0.6)
