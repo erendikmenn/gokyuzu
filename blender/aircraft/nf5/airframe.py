@@ -119,16 +119,17 @@ def build(M):
     det = G.MD()
     for sd in (1, -1):
         pts = [(s_, sd * (G.fus_surface_y(s_, z_) - 0.008), z_)
-               for s_, z_ in zip(np.linspace(12.75, 13.85, 8), np.linspace(1.645, 1.600, 8))]
+               for s_, z_ in zip(np.linspace(12.37, 13.84, 10), np.linspace(1.645, 1.620, 10))]
         det.add(tube(pts, 0.020, n=8))
-        yb = G.fus_surface_y(11.75, 1.87) - 0.020
-        det.add(G.revolve([(0.0, 0.0), (0.12, 0.030), (0.35, 0.042), (0.70, 0.040), (0.85, 0.026), (0.92, 0.0)],
-                          (11.30, sd * yb, 1.87), axis=(1, 0, 0), n=12))
+        yb = G.fus_surface_y(11.05, 1.87) - 0.020
+        det.add(G.revolve([(0.0, 0.0), (0.09, 0.030), (0.25, 0.042), (0.50, 0.040), (0.61, 0.026), (0.66, 0.0)],
+                          (10.76, sd * yb, 1.87), axis=(1, 0, 0), n=12))
     zb0 = G.fus_bottom_z(12.45, 0)
     zb1 = G.fus_bottom_z(13.40, 0)
     det.add(G.box_poly_extrude([(12.45, zb0 + 0.02), (13.40, zb1 + 0.02), (13.50, zb1 - 0.055), (13.42, zb1 - 0.065),
                                 (13.38, zb1 - 0.030), (12.45, zb0 - 0.028)], -0.022, 0.022, axis='y'))
     static.append(U.mesh_object(det, 'details', [M['skin']], auto_angle=40))
+    static.append(U.mesh_object(G.tail_fairing(), 'tail_fairing', [M['skin']], auto_angle=45))
 
     # intakes
     ir = G.intake_right()

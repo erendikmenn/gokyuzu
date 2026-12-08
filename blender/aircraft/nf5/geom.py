@@ -175,22 +175,22 @@ FUS_KEYS = np.array([
     [6.20, 2.420, 0.975, 0.505, 1.500, 3.8, 2.8, 2.070],
     # behind the canopy (opaque rear part ends at 6.45, z 2.53): a straight fairing slope down to ~8.3 (2.30), then
     # the shallower spine line to the dorsal fillet (2.09 @ 10.68) -- beam-on photo
-    [6.45, 2.530, 0.965, 0.560, 1.480, 3.0, 2.8, 2.090],
-    [6.80, 2.487, 0.950, 0.690, 1.450, 2.5, 2.9, 2.080],
-    [7.20, 2.438, 0.935, 0.785, 1.430, 2.4, 3.0, 2.060],
-    [7.60, 2.388, 0.925, 0.800, 1.420, 2.4, 3.0, 2.040],
+    [6.45, 2.540, 0.965, 0.560, 1.480, 3.0, 2.8, 2.090],
+    [6.80, 2.512, 0.950, 0.690, 1.450, 2.5, 2.9, 2.080],
+    [7.20, 2.462, 0.935, 0.785, 1.430, 2.4, 3.0, 2.060],
+    [7.60, 2.405, 0.925, 0.800, 1.420, 2.4, 3.0, 2.040],
     # area rule: waist behind the intake shoulders at mid root chord, wider again over the engine bay
-    [8.20, 2.313, 0.915, 0.760, 1.420, 2.4, 3.0, 2.010],
+    [8.20, 2.318, 0.915, 0.760, 1.420, 2.4, 3.0, 2.010],
     [8.80, 2.255, 0.910, 0.705, 1.420, 2.4, 3.0, 1.980],
     [9.40, 2.205, 0.910, 0.685, 1.420, 2.4, 3.0, 1.940],
     [10.00, 2.150, 0.912, 0.692, 1.420, 2.5, 3.0, 1.920],
     [10.70, 2.090, 0.918, 0.712, 1.420, 2.5, 3.0, 1.900],
     [11.40, 2.030, 0.928, 0.720, 1.420, 2.6, 3.0, 1.860],
     [12.10, 1.970, 0.942, 0.712, 1.410, 2.7, 3.1, 1.820],
-    [12.80, 1.910, 0.960, 0.685, 1.400, 2.8, 3.2, 1.790],
-    [13.35, 1.865, 0.975, 0.650, 1.370, 3.0, 3.3, 1.760],
-    [13.68, 1.835, 0.985, 0.628, 1.340, 3.0, 3.3, 1.730],
-    [13.86, 1.700, 0.990, 0.618, 1.310, 3.0, 3.3, 1.700],
+    [12.80, 1.910, 0.957, 0.685, 1.400, 2.8, 3.2, 1.790],
+    [13.35, 1.865, 0.972, 0.650, 1.370, 3.0, 3.3, 1.760],
+    [13.68, 1.835, 0.982, 0.628, 1.340, 3.0, 3.3, 1.730],
+    [13.86, 1.700, 0.987, 0.618, 1.310, 3.0, 3.3, 1.700],
 ])
 FUS_S0, FUS_S1 = 0.52, 13.86      # painted skin ends at 13.86; bare nozzle shrouds to 14.36
 # cockpit opening (under the windscreen + canopy): s range, cut along the zs rim
@@ -350,7 +350,7 @@ def fus_top_z(s, y):
 # ----------------------------------------------------------------------------------------------------------------------
 # Canopy: windscreen (fixed) + canopy (hinged at the rear). Sections from the rim (sill) up to the top line.
 CANOPY_TOP = np.array([[4.05, 2.075], [4.40, 2.245], [4.75, 2.410], [4.95, 2.480], [5.30, 2.548], [5.70, 2.570],
-                       [6.00, 2.565], [6.20, 2.553], [6.45, 2.530]])
+                       [6.00, 2.567], [6.20, 2.558], [6.45, 2.540]])
 WS_BOW = 4.93          # windscreen arch (front of the moving canopy)
 CANOPY_GLASS_END = 6.10  # transparency ends here; the canopy's aft part is an opaque fairing down onto the spine
 CANOPY_HINGE = (6.43, 0.0, 2.16)
@@ -381,7 +381,11 @@ def canopy_section(s, n=14, lift=0.0, inset=0.0):
         h = half_section(s)[:N_TOP + 1][::-1]          # rim -> top (right half)
         h = _resample(h, n + 1)
         fy = np.r_[-h[:, 0], h[::-1, 0][1:]]
-        fz = np.r_[h[:, 1], h[::-1, 1][1:]] + lift
+        fz = np.r_[h[:, 1], h[::-1, 1][1:]]
+        ftop = h[-1, 1]
+        if ftop > rz + 1e-3:          # keep the canopy top line: scale the fuselage shape to it (no dip)
+            fz = rz + (fz - rz) * (canopy_top(s) - rz) / (ftop - rz)
+        fz = fz + lift
         if inset:
             fy = np.sign(fy) * np.maximum(np.abs(fy) - inset, 0)
             fz = fz - inset
@@ -671,6 +675,25 @@ def intake_right():
     sp = box_poly_extrude([(5.68, 1.12), (6.30, 1.12), (6.30, 1.70), (5.68, 1.70), (5.64, 1.41)], INT_YI - 0.030,
                           INT_YI - 0.012, axis='y')
     md.add(sp.set_mat(0))
+    return md
+
+
+def tail_fairing():
+    """Tail-cone fairing above / between the nozzles: from the fin TE root (13.55) back to ~14.09, top nearly level
+    ~0.13 m above the nozzle band, slanted rear end; plus a small block on top at 13.94-14.07 (beam-on photo)."""
+    S = np.linspace(13.50, 14.09, 12)
+    loops = []
+    n = 24
+    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    for s_ in S:
+        zt = float(np.interp(s_, [13.50, 13.72, 14.00, 14.09], [1.86, 1.80, 1.745, 1.735]))
+        zb = float(np.interp(s_, [13.50, 13.96, 14.09], [1.50, 1.50, 1.715]))
+        w = float(np.interp(s_, [13.50, 13.86, 14.09], [0.22, 0.21, 0.17]))
+        zc, h = (zt + zb) / 2, (zt - zb) / 2
+        loops.append(np.column_stack([np.full(n, s_), w * _se(np.cos(a), 3.0), zc + h * _se(np.sin(a), 3.0)]))
+    md = grid(np.array(loops), wrap=True, cap0=True, cap1=True)
+    md.add(box((14.005, 0.0, 1.735 + 0.035), (0.13, 0.10, 0.08)))
+    md.name = 'tail_fairing'
     return md
 
 
