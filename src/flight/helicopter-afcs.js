@@ -346,7 +346,8 @@ export class AFCS {
     // ---------------- yaw: heading hold (hover) / turn coordination (forward flight) ----------------
     // Above ≈ 10 kt with the pedals centred the nose is kept into the relative wind (sideslip → yaw rate), so a
     // lateral drift cannot build up in the transition; not while the hover hold flies a commanded sideward translation.
-    const wB = ap.on && ap.mode === 'hover' ? 0 : smoothstep(8, 12, s.V);
+    // Blended on the speed over the ground (Vg = V without wind): hovering over a point in a cross wind keeps the heading.
+    const wB = ap.on && ap.mode === 'hover' ? 0 : smoothstep(8, 12, s.Vg ?? s.V);
     let psiDotH;
     if (sy) { psiDotH = sy * K.yawRate; this.psiRef = s.psi; this.yawCaptured = false; }
     else if (wB > 0.05 || wF > 0.95) { psiDotH = 0; this.psiRef = s.psi; this.yawCaptured = true; }

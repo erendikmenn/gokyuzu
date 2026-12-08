@@ -15,8 +15,12 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const moveToward = (v, target, maxDelta) => (Math.abs(target - v) <= maxDelta ? target : v + Math.sign(target - v) * maxDelta);
 export const wrapPi = (a) => { a %= 2 * Math.PI; if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI; return a; };
 
-/** International Standard Atmosphere (troposphere + lower stratosphere). Writes { rho, T, a, sigma } into `out`. */
-export function isa(h, out) {
+/**
+ * International Standard Atmosphere (troposphere + lower stratosphere). Writes { rho, T, a, sigma, sigmaIsa } into
+ * `out`; dT (K): deviation from the standard temperature (same pressure: ρ ∝ 1/T). sigmaIsa = the standard-day density
+ * ratio (engine lapse); dT = 0 runs exactly the old arithmetic.
+ */
+export function isa(h, out, dT = 0) {
   const hh = clamp(h, -500, 20000);
   let T, rho;
   if (hh <= 11000) {
@@ -26,10 +30,16 @@ export function isa(h, out) {
     T = 216.65;
     rho = 0.36392 * Math.exp(-(hh - 11000) / 6341.6);
   }
+  if (dT) {
+    out.sigmaIsa = rho / RHO0;
+    rho = (rho * T) / (T + dT);
+    T += dT;
+  }
   out.rho = rho;
   out.T = T;
   out.a = Math.sqrt(1.4 * 287.053 * T);
   out.sigma = rho / RHO0;
+  if (!dT) out.sigmaIsa = out.sigma;
   return out;
 }
 
