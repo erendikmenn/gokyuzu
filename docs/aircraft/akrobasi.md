@@ -117,7 +117,8 @@ Yalnız referans olarak kullanıldılar; dağıtılmıyorlar.
   | telefon (`quality.deviceClass === 'phone'`) | 96 | 16 m | 14 s |
 
 - **Kullanım:** dumanlı uçakta N (gamepad: L3, dokunmatik: DUMAN düğmesi) dumanı açar ve renkler arasında döner (NF-5: beyaz → kırmızı → kapalı). Bu uçakların ters itkisi olmadığı için tuş çakışması yok. Yerde ve kazadan sonra duman çıkmaz. Duman simülasyon saatiyle yaşlanır; duraklatınca durur.
-- **Duman tanımı:** `model.smoke` (uçağın kendi dumanı) ya da kaplama indeksindeki `smoke`, `{ color | colors, points }` biçiminde.
+- **Duman tanımı:** `model.smoke` (uçağın kendi dumanı) ya da kaplama indeksindeki `smoke`, `{ color | colors, points }` biçiminde. F-16 SoloTürk'te kanat ucu podlarından, NF-5A'da iki lüleden çıkar.
+- **NF-5 incelemesinden sonra:** lülenin hemen arkasında kısa bir boşluk ve yumuşak belirme (keskin başlangıç kenarı yok); yarı genişlik `0,15 + 0,9·√yaş`, en çok 4 m, ±%12 dalga; kameraya yakın solma 10 m'den başlar (takip kamerası eksendeki izin içinde kalmasın); kırmızı lineer RGB'de tanımlı, ekranda yaklaşık sRGB (200, 30, 40), somon değil.
 - **Telefon maliyeti:** §7'deki ölçüme bakın.
 
 ## 5. NF-5A 2000 (Türk Yıldızları)
@@ -141,7 +142,11 @@ Uçuş modeli JS ile Rust/WASM ikizinde bit-exact çalışır (`rust/gokyuzu-par
 
 Blender betikleri `blender/aircraft/nf5/`, çıktılar `assets/aircraft/nf5/` altında. Ayrıntılar: §6.
 
-Boya kuralı F-16 ile aynı. Depodaki varsayılan boya kurgusal bir kırmızı-beyaz gösteri düzenidir. Gerçek işaretler yerel brand dosyalarından gelir: `markings.json` içindeki `nf5` anahtarı ve `markings/nf5.py`. Bunlar ay-yıldız, takım yazısı ve seri numaralarıdır.
+Boya kuralı F-16 ile aynı:
+- Gerçek Türk Yıldızları düzeni bir brand kaplamasıdır: `~/.config/gokyuzu/brand/liveries/nf5/turkishstars.py` (git dışı). Ay-yıldız, kuyruk işaretleri ve yazılar fotoğraflara göre çizildi. Kaplama indekste `default: true` taşır, yani brand'li derlemede (canlı site) varsayılan boyadır.
+- Depodaki yedek boya kurgusaldır ve işaretsizdir: beyaz gövde, kırmızı karın, lacivert ince çizgi. Brand yoksa bu görünür.
+- Gerçek düzen için referans fotoğraflar (yalnız bakıldı): Commons "Turkish Stars, Canadair NF-5A, 71-3046 - 2016 KLu Open Dagen" (CC BY 2.0) ve Leeuwarden 2016 alt görünüş (CC BY 2.0).
+- Belirsiz kalanlar: yatay kuyruk üst desen ayrıntısı, kanat altı ay-yıldızların sayısı ve konumu.
 
 ## 6. Ölçümler ve sonuçlar
 
@@ -190,7 +195,22 @@ Gerçek F-5'te fly-by-wire yok; mekanik kumandalı bir uçak. Buna rağmen `conv
 
 ### 6.2 Görsel model
 
-(Üçgen ve çizim çağrısı sayıları, GLB boyutları: model bitince eklenecek.)
+Blender betikleri `blender/aircraft/nf5/` altında; `make_all.sh` geometri, bake, doku, dışa aktarma, kokpit, brand kaplamaları ve KTX2 adımlarını sırayla çalıştırır.
+
+| Dosya | Masaüstü | Telefon | Üçgen | Draw call |
+|---|---|---|---|---|
+| nf5.glb | 1,88 MB | 1,21 MB | 45,9k | 40 takım açık, ~28 uçuşta |
+| nf5_lod.glb | 0,28 MB | — | 7,4k | 10 |
+| nf5_cockpit.glb | 0,82 MB | 0,17 MB | 4,8k | 2 |
+| nf5_livery_turkishstars.glb (brand) | 1,10 MB | 0,45 MB | — | 0 (yalnız doku) |
+
+Karşılaştırma: F-16 5,10 MB, F-22 4,53 MB masaüstü. Renk haritası ETC1S, normal UASTC 2048, ORM 1024 (AO, F-16'daki gibi ORM'un occlusion kanalında).
+
+- **Geometri:** yayımlanmış ölçülerden (uzunluk 14,36 m, açıklık 7,87 m, kanat 15,79 m²) ve lisanslı yan fotoğraf bindirmesinden çıkarıldı. Fable iki turda inceledi (area-rule beli, kanopi arkası kaporta, kuyruk konisi, giriş omzu, tip-tank beli, küçük LERX).
+- **Kokpit:** F-5A genel yerleşimi, jenerik çizim. Analog panel, F-5 2000 tarzı HUD camı (sembolsüz; oyunun kendi HUD'u var), çift gaz kolu, fırlatma koltuğu.
+- **Rig:** kanatçık, flap, LEF, stabilatör, dümen, iki hava freni, kanopi, iniş takımı ve kapılar, ölçekli çift art yakıcı, seyir/beacon/iniş/taksi ışıkları. Yönler sayısal olarak ve görüntüyle doğrulandı.
+- **Duman:** Türk Yıldızları'nda duman yağı egzoza püskürtülür; iz iki lüleden çıkar. Renkler beyaz ve kırmızı.
+- **Doğrulanmamış ölçüler:** kanatçık açıklığı, hava girişi genişliği.
 
 ## 7. Telefon bütçesi
 
