@@ -248,6 +248,8 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       el('span', null, g, 'Hedef');
       g.append(m.goal);
       if (m.note) el('div', 'gkq-note', c, `Bugünün farkı: ${m.note}`);
+      if (m.conditions) el('div', 'gkq-note', c, m.conditions);   // night / wind (catalog buildMission)
+      if (m.notice) el('div', 'gkq-note', c, m.notice);   // a versioned mission (new leaderboard)
       if (m.manual && storedSettings().assist !== false) el('div', 'gkq-note', c, ASSIST_MANUAL_NOTE);   // (the setting is not changed)
       criteria(c, m);
       const keys = el('div', 'gkq-keys', c);
@@ -294,7 +296,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       onEnter = primary;
       // leaderboard (src/net/leaderboard.js): shown only when the service answers
       const lb = el('div', 'gkq-lb', c);
-      showLeaderboard(lb, { board: m.id, day: m.day || '', ok: r.ok, score: r.score, stars: r.stars, sec: r.time, ac: m.aircraft, title: m.day ? 'Günün sıralaması' : 'Sıralama',
+      showLeaderboard(lb, { board: m.board || m.id, day: m.day || '', ok: r.ok, score: r.score, stars: r.stars, sec: r.time, ac: m.aircraft, title: m.day ? 'Günün sıralaması' : 'Sıralama',
         assisted: !!r.assisted }).catch(() => {});   // (r.assisted: src/retention/mission-hooks.js → the "Destekli" list)
     },
     debug() { return { strip: root.classList.contains('on') ? `${objEl.textContent} ${progEl.textContent} ${time.textContent}` : null, card: card ? card.className : null, pointer: ptr.state, dist }; },

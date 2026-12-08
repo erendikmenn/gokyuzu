@@ -20,9 +20,11 @@
 //   hover    { x, z, y, r, hmin, hmax, t, maxKt, ty?, doneMsg? }   ty: pointer height above y (default 8)
 //   pad      { x, z, y, r, profile?, outFail? }   helicopter touchdown on a pad (outFail: a touchdown outside fails)
 //   land     { runways?, airports?, any?, heli?, minStars, target, profile?, exclude? }   exclude: runway ends that fail
-//            (departures-only runways)
+//            (departures-only runways). With score.xw = { cl, tdz, vs, crab } (crosswind missions) the landing is
+//            scored as its four parts instead of the card's points: centreline, touchdown zone, sink rate, crab at
+//            touchdown (each part 0..1 of the landing card × its weight)
 //   ditch    {}
-//   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, shape: 'ring' }
+//   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, rIdeal? (checkpoint circle + radius score centre; default the band's middle), shape: 'ring' }
 //            fly `deg` (360) degrees around (x, z) in the given direction (left = counter-clockwise seen from above)
 //            inside the radius band and the altitude band (m MSL). Outside the band nothing counts; more than `grace`
 //            s (default 8) outside starts the circle again. Points: 400 radius accuracy + 200 altitude accuracy + 200
@@ -252,7 +254,7 @@ class Orbit extends Objective {
   constructor(def, env) {
     super(def, env);
     const n = def.n || 8;
-    this.rMid = (def.rmin + def.rmax) / 2; this.yMid = (def.ymin + def.ymax) / 2;
+    this.rMid = def.rIdeal ?? (def.rmin + def.rmax) / 2; this.yMid = (def.ymin + def.ymax) / 2;
     this.sgn = def.dir === 'left' ? -1 : 1;          // bearings grow clockwise: right = +1, left = -1
     this.deg = def.deg || 360;
     this.gates = [];
@@ -413,6 +415,22 @@ class Land extends Objective {
     if (card.stars < (d.minStars ?? 1)) { this.fail(`İniş çok sert (${card.fpm} ft/dk)`); return; }
     const sc = this.env.score || {};
     this.landing = card;
+    if (sc.xw && card.parts && card.cl != null) {   // crosswind: the three things the mission is about, plus the decrab
+      const f1 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+      const w = sc.xw, p = card.parts;
+      const rows = [
+        ['Merkez çizgi', `${f1(card.cl)} m${card.side ? ` ${card.side}` : ''}`, Math.round((w.cl ?? 0) * p.cl)],
+        ['Temas bölgesi', `eşikten ${card.tdz} m`, Math.round((w.tdz ?? 0) * p.tdz)],
+        ['Dikey hız', `${card.fpm} ft/dk`, Math.round((w.vs ?? 0) * p.sink)],
+        ['Yengeç açısı', `${f1(card.crab)}°`, Math.round((w.crab ?? 0) * (p.crab ?? 0))],
+      ];
+      let sum = rows.reduce((a, r) => a + r[2], 0);
+      // a bounce costs 150 (the rows above only see the first touchdown)
+      if (card.bounces) { const pen = Math.min(sum, 150 * card.bounces); rows.push(['Zıplama', String(card.bounces), -pen]); sum -= pen; }
+      this.parts = [['İniş', `${card.label} · ${card.points}/100`, 0], ...rows];
+      this.done(sum);
+      return;
+    }
     const pl = Math.round((sc.landing ?? 10) * card.points);
     this.parts = [['İniş', `${card.label} · ${card.points}/100`, pl], ...landingRows(card)];
     let pts = pl;

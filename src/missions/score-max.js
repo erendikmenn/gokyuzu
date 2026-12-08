@@ -12,7 +12,7 @@ export const OBJECTIVE_MAX = {
     + (Number.isFinite(o.ceiling) ? sc.low ?? 300 : 0),
   hover: () => 300,
   pad: (o, sc) => 400 + (sc.landing ?? 8) * 100,                      // accuracy + landing card (0–100 points)
-  land: (o, sc) => (sc.landing ?? 10) * 100 + (sc.runwayBonus ?? 0),
+  land: (o, sc) => (sc.xw ? Object.values(sc.xw).reduce((a, v) => a + v, 0) : (sc.landing ?? 10) * 100 + (sc.runwayBonus ?? 0)),   // (crosswind: the four parts)
   ditch: (o, sc) => (sc.ditch ?? 10) * 100,
   orbit: () => 400 + 200 + 200,                                       // radius + height + no restart
   goaround: () => 400,                                                // height kept after the call

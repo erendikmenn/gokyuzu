@@ -71,7 +71,9 @@ export function findLandingRunway(td, ends, out = {}) {
 
 /**
  * Score a touchdown. opts: { category: 'airliner'|'fighter'|'helicopter', ends: runwayEnds(runways), bounces: 0..,
- * profile: 'autorotation' (helicopter power-off landing bands) }.
+ * profile: 'autorotation' (helicopter power-off landing bands) | 'crosswind' (fixed wing: a wing-low touchdown — up to
+ * 6° of bank — and up to 5° of remaining crab are the technique, not a fault; 0 at 12° each) }.
+ * parts.crab (0..1): the crab part of the attitude score (fixed wing).
  * → { cat, fpm, cl, side, tdz, runway ('KSFO 28R' | null), onRunway, bank, crab, drift (kt), bounces, points (0..100),
  *     stars (0..3), label, code, parts: { sink, cl, tdz, att, bounce } each 0..1, ok: { sink, cl, tdz, att, bounce } 'good'|'ok'|'bad' }
  */
@@ -115,8 +117,10 @@ export function scoreLanding(td, { category = 'airliner', ends = [], bounces = 0
       r.crab = +Math.abs(wrap180(td.heading - td.track)).toFixed(1);
       r.ok.tdz = 'bad';
     }
-    att = 0.6 * band(bank, 2, 8) + 0.4 * band(r.crab, 2, 10);
-    r.parts.cl = cl; r.parts.tdz = tdz; r.parts.att = att;
+    const xw = profile === 'crosswind';
+    const crab = band(r.crab, xw ? 5 : 2, xw ? 12 : 10);
+    att = 0.6 * band(bank, xw ? 6 : 2, xw ? 12 : 8) + 0.4 * crab;
+    r.parts.cl = cl; r.parts.tdz = tdz; r.parts.att = att; r.parts.crab = crab;
     r.ok.cl = rate(cl); r.ok.att = rate(att);
     points = 40 * sink + 20 * cl + 20 * tdz + 10 * att + 10 * bounce;
     if (!r.onRunway) points = Math.min(points, 20);
