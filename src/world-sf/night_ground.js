@@ -8,6 +8,7 @@
 // box-filtered copy, ≈ 2.8 MB). Values are sqrt-encoded (the shader squares them).
 import * as THREE from 'three';
 import { assetData, isNetworkError } from '../core/assets.js';
+import { nightPairError } from './night_pair.js';
 
 export function blackTexture() {
   const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
@@ -15,37 +16,27 @@ export function blackTexture() {
   return t;
 }
 
-/**
- * The sidecar and image agree and make sense: 4 finite ordered bounds, a square power-of-two image of 256..4096 px
- * matching meta.size. Returns an error string or ''. (A bad pair must leave the black fallback, never NaN / Inf UVs.)
- */
-export function nightPairError(meta, W, H) {
-  const b = meta && meta.box;
-  if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) return 'box is not 4 finite numbers';
-  if (!(b[2] > b[0] && b[3] > b[1])) return 'box is not ordered (minX, minZ, maxX, maxZ)';
-  if (!(W === H && W >= 256 && W <= 4096 && (W & (W - 1)) === 0)) return `image ${W}x${H} is not a square power of two 256..4096`;
-  if (meta.size !== undefined && meta.size !== W) return `image ${W} px does not match size ${meta.size}`;
-  return '';
-}
+export { nightPairError } from './night_pair.js';
 
 // (what happened to the map, for tools/deploy/check_dist.mjs and perf records: state, uploaded texture size)
 const report = (state, w = 0, h = 0) => { globalThis.__gkNightGround = { state, w, h }; };
 
 /** Fills shared.uNightTex / uNightXform when the map has loaded (never throws on a missing or bad map). */
 export async function loadNightGround(base, renderer, shared, deviceClass) {
-  let meta, bmp;
-  try {
-    [meta, bmp] = await Promise.all([
-      assetData(base + 'night_lights.json', 'json'),
-      assetData(base + 'night_lights.png', 'blob').then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })),
-    ]);
-  } catch (e) {
-    if (bmp && bmp.close) bmp.close();
+  // (allSettled: when one of the pair fails the other is still awaited, so a decoded bitmap is always closed)
+  const [rm, rb] = await Promise.allSettled([
+    assetData(base + 'night_lights.json', 'json'),
+    assetData(base + 'night_lights.png', 'blob').then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })),
+  ]);
+  if (rm.status === 'rejected' || rb.status === 'rejected') {
+    if (rb.status === 'fulfilled' && rb.value.close) rb.value.close();
+    const e = rm.status === 'rejected' ? rm.reason : rb.reason;
     if (isNetworkError(e)) throw e;
     console.info('[night] no night_lights map: the ground stays dark', e && e.message);
     report('missing');
     return null;
   }
+  const meta = rm.value, bmp = rb.value;
   const W = bmp.width, H = bmp.height;
   const bad = nightPairError(meta, W, H);
   if (bad) {

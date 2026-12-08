@@ -1,0 +1,42 @@
+// Release check of the night light map pair (docs/visual/gece.md "ground"), used by build_dist.mjs: the files as they
+// are in the built dist, against the loader's contract (src/world-sf/night_pair.js), the PNG fully decoded.
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { nightPairError } from '../../src/world-sf/night_pair.js';
+
+/** '' when dist/assets/<map>/terrain/night_lights.{png,json} are regular files the game loader takes, else why not. */
+export function nightDistError(dist, m) {
+  const rel = `assets/${m}/terrain/night_lights`;
+  try {
+    const have = ['.png', '.json'].filter((e) => { try { return fs.lstatSync(path.join(dist, rel + e)).isFile(); } catch { return false; } });
+    if (have.length !== 2) return `${rel}.png + .json: ${have.length ? 'only ' + have.join(' ') : 'missing'} in the build (regular files in assets/; GEO_REGION=${m} python tools/geo/night_lights.py <osm.pbf>)`;
+    const meta = JSON.parse(fs.readFileSync(path.join(dist, rel + '.json'), 'utf8'));
+    const png = fs.readFileSync(path.join(dist, rel + '.png'));
+    const { w, h } = decodePngSize(png);
+    const bad = nightPairError(meta, w, h);
+    return bad ? `${rel}: ${bad}` : '';
+  } catch (e) {
+    return `${rel}: ${e.message}`;
+  }
+}
+/** Width / height of an 8-bit RGB(A) / grey PNG after inflating all its image data (throws when it does not decode). */
+export function decodePngSize(buf) {
+  const SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (buf.length < 33 || !buf.subarray(0, 8).equals(SIG)) throw new Error('not a PNG');
+  let off = 8, w = 0, h = 0, ch = 0, depth = 0, interlace = 0;
+  const idat = [];
+  while (off + 8 <= buf.length) {
+    const len = buf.readUInt32BE(off), type = buf.toString('latin1', off + 4, off + 8);
+    if (off + 12 + len > buf.length) throw new Error('truncated PNG');
+    const data = buf.subarray(off + 8, off + 8 + len);
+    if (type === 'IHDR') { w = data.readUInt32BE(0); h = data.readUInt32BE(4); depth = data[8]; ch = { 0: 1, 2: 3, 4: 2, 6: 4 }[data[9]] || 0; interlace = data[12]; }
+    else if (type === 'IDAT') idat.push(data);
+    else if (type === 'IEND') break;
+    off += 12 + len;
+  }
+  if (!w || !h || depth !== 8 || !ch || interlace) throw new Error(`unsupported PNG (${w}x${h}, depth ${depth}, channels ${ch}, interlace ${interlace})`);
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  if (raw.length !== h * (1 + w * ch)) throw new Error(`PNG data ${raw.length} B, expected ${h * (1 + w * ch)}`);
+  return { w, h };
+}
