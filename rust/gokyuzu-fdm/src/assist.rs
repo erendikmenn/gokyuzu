@@ -789,7 +789,7 @@ impl HeliAssist {
 
     pub fn reset(&mut self) {
         self.phase = Phase::Ground; self.cue = Cue::None; self.prot = Prot::None; self.prot_t = 0.0;
-        self.app = None; self.lift_t = 0.0; self.fwd_t = 0.0; self.last_lever = 0.0; self.air_t = 0.0;
+        self.app = None; self.lift_t = 0.0; self.fwd_t = 0.0; self.last_lever = 0.0; self.air_t = 0.0; self.col_raised = false;
     }
 
     pub fn request_approach(&mut self, m: &mut HelicopterModel) -> bool {
@@ -909,13 +909,14 @@ impl HeliAssist {
             let (th, ph, agl2) = (m.pitch, m.roll, m.agl);
             let low = agl2 < 15.0;
             // (power off: the autorotation flare needs its nose-up attitude down to a few metres — 20° to 6 m, then down to
-            // 10° at 3 m for the touchdown attitude; with power the step at 15 m as before)
-            let p_lim = if powered { if low { 10.0 } else { 20.0 } } else { 10.0 + 10.0 * clamp((agl2 - 3.0) / 3.0, 0.0, 1.0) };
+            // 10° at 3 m for the touchdown attitude; nose down and with power the step at 15 m as before)
+            let p_dn = if low { 10.0 } else { 20.0 };
+            let p_up = if powered { p_dn } else { 10.0 + 10.0 * clamp((agl2 - 3.0) / 3.0, 0.0, 1.0) };
             let r_lim = if low { 12.0 } else { 30.0 };
-            if th > p_lim - 3.0 && o.pitch > 0.0 { o.pitch = 0.0; if prot == Prot::None { prot = Prot::Pitch; } }
-            if th < -p_lim + 3.0 && o.pitch < 0.0 { o.pitch = 0.0; if prot == Prot::None { prot = Prot::Pitch; } }
-            if th > p_lim { o.pitch = -clamp(0.06 * (th - p_lim), 0.0, 0.5); }
-            if th < -p_lim { o.pitch = clamp(0.06 * (-p_lim - th), 0.0, 0.5); }
+            if th > p_up - 3.0 && o.pitch > 0.0 { o.pitch = 0.0; if prot == Prot::None { prot = Prot::Pitch; } }
+            if th < -p_dn + 3.0 && o.pitch < 0.0 { o.pitch = 0.0; if prot == Prot::None { prot = Prot::Pitch; } }
+            if th > p_up { o.pitch = -clamp(0.06 * (th - p_up), 0.0, 0.5); }
+            if th < -p_dn { o.pitch = clamp(0.06 * (-p_dn - th), 0.0, 0.5); }
             if m::abs(ph) > r_lim - 3.0 && m::sign(o.roll) == m::sign(ph) { o.roll = 0.0; if prot == Prot::None { prot = Prot::Bank; } }
             if m::abs(ph) > r_lim { o.roll = -m::sign(ph) * clamp(0.05 * (m::abs(ph) - r_lim), 0.0, 0.5); }
             self.rel_r = if m::abs(or(raw.roll, 0.0)) > 0.04 { 0.0 } else { or(self.rel_r, 0.0) + dt };

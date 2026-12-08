@@ -692,7 +692,7 @@ class HeliAssist {
 
   reset() {
     this.phase = 'ground'; this.cue = ''; this.prot = ''; this.protT = 0;
-    this.app = null; this.liftT = 0; this.fwdT = 0; this.lastLever = 0; this.airT = 0;
+    this.app = null; this.liftT = 0; this.fwdT = 0; this.lastLever = 0; this.airT = 0; this.colRaised = false;
   }
 
   _emit(type, extra) { this.m._emit('assist', extra ? Object.assign({ type }, extra) : { type }); }
@@ -815,12 +815,12 @@ class HeliAssist {
       // back (the AFCS would hold whatever attitude it was left at); nose down + sinking low: pull out
       const th = m.pitch, ph = m.roll, agl2 = m.agl, low = agl2 < 15;
       // (power off: the autorotation flare needs its nose-up attitude down to a few metres — 20° to 6 m, then down to 10°
-      // at 3 m for the touchdown attitude; with power the step at 15 m as before)
-      const pLim = powered ? (low ? 10 : 20) : 10 + 10 * clamp((agl2 - 3) / 3, 0, 1), rLim = low ? 12 : 30;
-      if (th > pLim - 3 && o.pitch > 0) { o.pitch = 0; prot = prot || 'pitch'; }
-      if (th < -pLim + 3 && o.pitch < 0) { o.pitch = 0; prot = prot || 'pitch'; }
-      if (th > pLim) o.pitch = -clamp(0.06 * (th - pLim), 0, 0.5);
-      if (th < -pLim) o.pitch = clamp(0.06 * (-pLim - th), 0, 0.5);
+      // at 3 m for the touchdown attitude; nose down and with power the step at 15 m as before)
+      const pDn = low ? 10 : 20, pUp = powered ? pDn : 10 + 10 * clamp((agl2 - 3) / 3, 0, 1), rLim = low ? 12 : 30;
+      if (th > pUp - 3 && o.pitch > 0) { o.pitch = 0; prot = prot || 'pitch'; }
+      if (th < -pDn + 3 && o.pitch < 0) { o.pitch = 0; prot = prot || 'pitch'; }
+      if (th > pUp) o.pitch = -clamp(0.06 * (th - pUp), 0, 0.5);
+      if (th < -pDn) o.pitch = clamp(0.06 * (-pDn - th), 0, 0.5);
       if (Math.abs(ph) > rLim - 3 && Math.sign(o.roll) === Math.sign(ph)) { o.roll = 0; prot = prot || 'bank'; }
       if (Math.abs(ph) > rLim) o.roll = -Math.sign(ph) * clamp(0.05 * (Math.abs(ph) - rLim), 0, 0.5);
       // stick released for a moment: wings level (the AFCS would hold the bank it was left at)

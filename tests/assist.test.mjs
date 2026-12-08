@@ -20,7 +20,7 @@ import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
 import { createInput } from '../src/flight/input.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
-import { assistWanted, pickRunway, landingEnds, BACKUP_RUNWAYS } from '../src/flight/assist.js';
+import { assistWanted, pickRunway, landingEnds, BACKUP_RUNWAYS, createAssist } from '../src/flight/assist.js';
 import { createAssistChipFlow } from '../src/ui/assist-hud.js';
 
 const KT = 0.514444, DEG = Math.PI / 180;
@@ -724,6 +724,27 @@ const summary = {};
   check('Chip on mid-flight, hands off (parked, climb, cruise, hand-flown final; all fixed-wing types and the UH-60): no crash, no jolt (≤ 0.35 g, ≤ 3°/s), same heading, no climb-out, no thrust jump but the approach\'s auto thrust',
     !badOn.length, badOn.length ? badOn.join('; ') : `final: auto thrust ${notes.join(', ')}`);
   check('Chip on mid-flight with a stick held through the switch (pull + roll, push): never rougher than the same flight without it (+0.25 g, +4°/s pitch, +5°/s roll)', !rough.length, rough.join('; '));
+}
+
+// 8c. power off, low: the relaxed limit is for the nose-up flare only; a nose-down attitude is still pulled back at the
+//     powered limit (a full forward stick at −12° / −16° below 15 m gives no nose-down command), the flare passes
+{
+  const stub = (agl, pitch, powered) => ({
+    spec: { category: 'helicopter' }, crashed: false, onGround: false, _wow: 0, afcs: { ap: { on: false }, hoverTrim: { collective: 0.5 } },
+    agl, verticalSpeed: -1, velocity: { x: 10, y: 0, z: 0 }, _pos: { x: 0, z: 0 }, fuel: 100, engines: [{ running: powered }, { running: powered }],
+    torque: 0.5, rotorRPM: 1, collective: 0.3, pitch, roll: 0, command() {}, _emit() {},
+  });
+  const out = []; let ok = true;
+  for (const agl of [3, 6, 10]) for (const th of [-12, -16]) for (const powered of [false, true]) {
+    const a = createAssist(stub(agl, th, powered)); a.setEnabled(true);
+    const o = a.input(1 / 60, { pitch: -1, roll: 0, yaw: 0, throttle: 0.3 }, null);
+    if (!(o.pitch >= 0)) ok = false;
+    out.push(`${agl} m ${th}° ${powered ? 'on' : 'off'} → ${o.pitch.toFixed(2)}`);
+  }
+  const flare = createAssist(stub(10, 12, false)); flare.setEnabled(true);
+  const of = flare.input(1 / 60, { pitch: 1, roll: 0, yaw: 0, throttle: 0.3 }, null).pitch;
+  check('8c. power off below 15 m: nose down still limited at 10° (full forward stick → no nose-down command), the nose-up flare to 20° passes',
+    ok && of > 0.9, `${out.join(' | ')} | flare +12° at 10 m → ${of.toFixed(2)}`);
 }
 
 // 8b. power off (both engines out): an autorotation flown the textbook way (lever down, 60 kt, flare at 25 m, cushion)
