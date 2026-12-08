@@ -31,6 +31,9 @@ node tools/make_gallery.mjs >/dev/null
 # .phone.glb, desktops an uncompressed texture); the check covers the aircraft and every map's airports / landmarks
 # (assets/sf, assets/ist: tools/assets/lib/policy.mjs FAMILIES). One-time setup on a new machine: node tools/assets/setup.mjs
 node tools/assets/textures.mjs --check || { echo "Önce: node tools/assets/textures.mjs (KTX2 dönüşümü güncel değil)"; exit 1; }
+# the WASM flight core (?fdm=wasm, docs/arch/rust-core.md): cargo rebuilds it when the Rust sources changed (build_dist.mjs
+# refuses a missing or stale one for a deploy; rustup from Homebrew if cargo is not on PATH)
+( cd rust && PATH="$PATH:$(brew --prefix rustup 2>/dev/null)/bin" cargo build --quiet --locked --profile wasm --target wasm32-unknown-unknown -p gokyuzu-wasm --features host-math ) || { echo "Önce: WASM uçuş çekirdeği derlenemedi (rust/, cargo)"; exit 1; }
 DEPLOY_TARGET="$TARGET" node tools/deploy/build_dist.mjs --gallery
 # node_modules/: only three's Draco/Basis decoders are files now (three itself is in the JS bundle). The unbundled modules of
 # the pre-bundle site (three/build, the rest of three/examples/jsm) stay for pages opened before; prune_js.mjs removes them.
@@ -81,7 +84,9 @@ aws s3 cp dist/assets/versions.json $BUCKET/assets/versions.json --only-show-err
 # uploaded before the pages that name them. Never --delete here: pages opened before this deploy still import their
 # lazy chunks (aircraft, sounds) from their own build; prune_js.mjs below removes chunks no open page can need.
 # Source maps (*.map) are never uploaded (kept locally: dist/js and node_modules/.cache/gokyuzu/sourcemaps/).
-aws s3 sync dist/js $BUCKET/js --size-only --only-show-errors --exclude "*.map" --cache-control "public, max-age=31536000, immutable" --content-type "text/javascript; charset=utf-8"
+aws s3 sync dist/js $BUCKET/js --size-only --only-show-errors --exclude "*.map" --exclude "*.wasm" --cache-control "public, max-age=31536000, immutable" --content-type "text/javascript; charset=utf-8"
+# the WASM flight core (?fdm=wasm), content-hashed in js/ like the chunks, with its own type
+aws s3 sync dist/js $BUCKET/js --size-only --only-show-errors --exclude "*" --include "*.wasm" --cache-control "public, max-age=31536000, immutable" --content-type "application/wasm"
 # the rest (pages, build.json, icons, fonts/images under src/, data/): 5 min; the unbundled src/**/*.js of the pre-bundle
 # site is left to prune_js.mjs
 aws s3 sync dist $BUCKET --delete --only-show-errors --exclude "assets/*" --exclude "node_modules/*" --exclude "renders/*" --exclude "js/*" --exclude "src/*.js" --exclude "*.map" --cache-control "public, max-age=300"

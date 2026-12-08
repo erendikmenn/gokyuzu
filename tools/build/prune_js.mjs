@@ -4,7 +4,8 @@
 // Chunk names carry their content hash (tools/build/bundle.mjs), so uploading never changes a file anybody uses; deleting
 // can: a tab opened before a deploy keeps importing its lazy chunks (aircraft model/spec, sound profiles) from the build
 // it started with.
-//  - every deploy records its chunk list in js/_deploys/<UTC time>.json
+//  - every deploy records its chunk list in js/_deploys/<UTC time>.json (chunks = every .js and .wasm in dist/js: the
+//    page chunks, the worker entry, the WASM flight core)
 //  - kept: the chunks of the current deploy, of the one before it, and of every deploy replaced less than RETAIN_DAYS ago
 //  - the unbundled modules of the last deploy before the bundle (src/**/*.js, node_modules/three/build/, the rest of
 //    node_modules/three/examples/jsm/ except the Draco/Basis decoders; deploy.sh's syncs leave them alone) count as
@@ -60,7 +61,8 @@ async function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
   const dist = argv.includes('--dist') ? path.resolve(argv[argv.indexOf('--dist') + 1]) : path.join(root, 'dist');
   const jsDir = path.join(dist, 'js');
-  const current = fs.existsSync(jsDir) ? fs.readdirSync(jsDir).filter((f) => f.endsWith('.js')) : [];
+  // (the WASM flight core lives in js/ too, content-hashed like the chunks: unlisted it would be deleted as stale)
+  const current = fs.existsSync(jsDir) ? fs.readdirSync(jsDir).filter((f) => /\.(js|wasm)$/.test(f)) : [];
   if (!current.length) throw new Error(`${jsDir}: no chunks (not a bundled build); nothing pruned`);
 
   const jsKeys = listKeys(bucket, 'js/');

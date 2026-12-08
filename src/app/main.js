@@ -142,10 +142,14 @@ const FDM_WASM = params.get('fdm') === 'wasm';
 const fdmCore = FDM_WASM ? compileFdm() : null;   // Promise<{ module } | { error }>: never rejects
 let fdmThread = null;                               // Promise<{ fixedWing, helicopter } | { error }>, once
 async function compileFdm() {
-  const url = new URL('../../rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm', import.meta.url);
+  // the publish build names its content-hashed copy (tools/build/bundle.mjs define; '' = a build without one)
+  const built = globalThis.__GK_FDM_WASM__;
+  if (built === '') return { error: new Error('this build ships no WASM flight core') };
+  const url = typeof built === 'string' ? new URL(`../../js/${built}`, import.meta.url)
+    : new URL('../../rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm', import.meta.url);
   try {
     const res = await fetch(url, AbortSignal.timeout ? { signal: AbortSignal.timeout(10000) } : undefined);
-    if (!res.ok) throw new Error(`${url.pathname}: HTTP ${res.status} (build it: cd rust && cargo build --profile wasm --target wasm32-unknown-unknown -p gokyuzu-wasm --features host-math)`);
+    if (!res.ok) throw new Error(`${url.pathname}: HTTP ${res.status}${typeof built === 'string' ? '' : ' (build it: cd rust && cargo build --profile wasm --target wasm32-unknown-unknown -p gokyuzu-wasm --features host-math)'}`);
     return { module: await WebAssembly.compile(await res.arrayBuffer()) };
   } catch (e) { return { error: e && e.name === 'TimeoutError' ? new Error(`${url.pathname}: no answer in 10 s`) : e }; }
 }
@@ -400,7 +404,9 @@ async function workerHostFor(world, fdmModule = null) {
   if (workerHost) { workerHost.stop(); workerHost = null; }
   try {
     // (init is sent once per world: the compiled core goes with it, a structured-cloned Module, no second fetch)
-    workerHost = await startWorkerHost({ worker: new Worker(new URL('../sim/worker.bundle.js', import.meta.url), { type: 'module' }), world, fdm: fdmModule });
+    // (the publish build's content-hashed entry, bundle.mjs define; the dev server bundles worker.bundle.js on request)
+    const workerUrl = typeof globalThis.__GK_WORKER__ === 'string' ? new URL(`../../js/${globalThis.__GK_WORKER__}`, import.meta.url) : new URL('../sim/worker.bundle.js', import.meta.url);
+    workerHost = await startWorkerHost({ worker: new Worker(workerUrl, { type: 'module' }), world, fdm: fdmModule });
   } catch (e) { console.warn('[sim] worker host failed to start: in-thread', e); workerHost = null; }
   if (!workerHost) { console.warn('[sim] ?sim=worker: this world cannot be mirrored, the simulation stays in-thread'); return null; }
   workerWorld = world;

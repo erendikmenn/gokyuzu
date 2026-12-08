@@ -16,6 +16,11 @@
 //    second copy of a module).
 //  - The page is rewritten: no import map, the entry chunk as its module script, <link rel="modulepreload"> for every chunk
 //    the entry imports statically (they would otherwise be discovered only after the entry has downloaded).
+//  - The worker SimHost's entry (src/sim/worker.js, ?sim=worker) is its own single-file bundle, js/worker-<hash>.js
+//    (bundleWorker: no splitting, a module worker cannot share the page's chunks through an import map). The page
+//    bundle learns its name, and the WASM flight core's (js/gokyuzu_wasm-<hash>.wasm, copied by build_dist.mjs), through
+//    esbuild `define` (globalThis.__GK_WORKER__ / __GK_FDM_WASM__): the page's own content hash then pins one worker
+//    and one core. Development has neither global (tools/serve.mjs bundles the worker on request).
 //  - Source maps are written next to the chunks as external files without a sourceMappingURL comment (browsers never ask
 //    for them); deploy.sh does not upload *.map, build_dist.mjs archives them locally (see tools/build/symbolicate.mjs).
 import fs from 'node:fs';
@@ -99,7 +104,7 @@ function staticClosure(outputs, key) {
  * (Preloading the five lazily imported aircraft model chunks the menu needs for its thumbnails was measured too: 4G menu
  * 1.20 s either way, fast 3G 5.43 vs 5.51 s, so only the entry's static imports are preloaded.)
  */
-export async function bundlePage({ root, dist, page }) {
+export async function bundlePage({ root, dist, page, define = {} }) {
   const pagePath = path.join(root, page);
   const pageDir = path.dirname(pagePath);
   let html = fs.readFileSync(pagePath, 'utf8');
@@ -118,7 +123,7 @@ export async function bundlePage({ root, dist, page }) {
     entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]',
     minify: true, lineLimit: LINE_LIMIT, target: TARGET, charset: 'utf8', legalComments: 'eof',
     sourcemap: 'external', sourcesContent: true,
-    metafile: true, logLevel: 'silent',
+    metafile: true, logLevel: 'silent', define,
     plugins: [importMapPlugin(pageDir, imports), sourceUrlPlugin(root, JS_DIR)],
   });
   // a dynamic import esbuild could not follow would fetch an unbundled module at runtime: fail instead
@@ -150,4 +155,35 @@ export async function bundlePage({ root, dist, page }) {
   fs.writeFileSync(out, html);
 
   return { page, entry, preload, outputs: Object.keys(outputs).filter((k) => k.endsWith('.js')).map(rel), metafile: res.metafile };
+}
+
+/**
+ * The worker SimHost's entry as one file, dist/js/worker-<content hash>.js (no splitting: its dynamic imports, the
+ * aircraft specs and the WASM loader, are inlined). Bare imports resolve through `page`'s import map, as for the page.
+ * Returns the file name (relative to dist/js).
+ */
+export async function bundleWorker({ root, dist, page = 'index.html', entry = 'src/sim/worker.js' }) {
+  const pagePath = path.join(root, page);
+  const map = IMPORT_MAP_RE.exec(fs.readFileSync(pagePath, 'utf8'));
+  const imports = map ? JSON.parse(map[1]).imports || {} : {};
+  const outdir = path.join(dist, JS_DIR);
+  const res = await esbuild.build({
+    absWorkingDir: root,
+    entryPoints: [{ in: path.join(root, entry), out: 'worker' }],
+    bundle: true, splitting: false, format: 'esm', outdir,
+    entryNames: '[name]-[hash]',
+    minify: true, lineLimit: LINE_LIMIT, target: TARGET, charset: 'utf8', legalComments: 'eof',
+    sourcemap: 'external', sourcesContent: true,
+    metafile: true, logLevel: 'silent',
+    plugins: [importMapPlugin(path.dirname(pagePath), imports), sourceUrlPlugin(root, JS_DIR)],
+  });
+  const bad = res.warnings.filter((w) => /import|require|resolve/i.test(w.text));
+  if (bad.length) throw new Error(`${entry}: ${bad.map((w) => w.text).join('; ')}`);
+  const outs = Object.keys(res.metafile.outputs).filter((k) => k.endsWith('.js'));
+  if (outs.length !== 1) throw new Error(`${entry}: expected one output file, got ${outs.join(', ')}`);
+  const file = path.resolve(root, outs[0]);
+  // a worker bundle has no chunks to import: any import() left would fetch an unbundled module
+  const left = fs.readFileSync(file, 'utf8').match(/\bimport\([^)]{0,60}/g);
+  if (left) throw new Error(`${entry}: the worker bundle keeps a runtime import: ${left[0]}…`);
+  return posix(path.relative(outdir, file));
 }

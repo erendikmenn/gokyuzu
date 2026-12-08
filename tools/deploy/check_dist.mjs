@@ -5,11 +5,16 @@
 import { chromium } from 'playwright';
 const base = process.argv.slice(2).find((a) => !a.startsWith('--')) || 'http://localhost:5190/';
 const cases = [['f16', 'KNGZ-24'], ['f22', 'AIR-GGB'], ['a320neo', 'KSFO-28R'], ['b737', 'AIR-SFO-FINAL'], ['uh60', 'AIR-CITY'], ['a320neo', 'KOAK-30']];
+// the worker host and the WASM flight core from the build's own js/ (content-hashed): both fall back silently (a console
+// warning), so these cases assert that they ran (a --no-wasm build: pass --no-fdm, the worker case then expects JS)
+const fdmCases = process.argv.includes('--no-fdm') ? [['uh60', 'KNGZ-24', '&sim=worker', { fdm: 'js', sim: 'worker' }]]
+  : [['uh60', 'KNGZ-24', '&sim=worker&fdm=wasm', { fdm: 'wasm', sim: 'worker' }], ['f16', 'KNGZ-24', '&fdm=wasm', { fdm: 'wasm', sim: 'thread' }]];
+cases.push(...fdmCases);
 if (process.argv.includes('--ist')) cases.push(['f16', 'LTBA-05'], ['a320neo', 'LTFM-35L'], ['b737', 'IST-AIR-LTFJ-FINAL'], ['uh60', 'IST-HOVER-GALATA'], ['f22', 'IST-AIR-BOGAZ']);
 const UNVERSIONED_OK = new Set(['/assets/versions.json', '/assets/audio/manifest.json']);
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let bad = 0;
-for (const [ac, sp] of cases) {
+for (const [ac, sp, extra = '', expect = null] of cases) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = new Set();
   page.on('response', (r) => { if (r.status() >= 400) errors.add(`${r.status()} ${r.url().replace(base, '/')}`); });
@@ -17,15 +22,21 @@ for (const [ac, sp] of cases) {
   // that are always revalidated: the version map itself and the audio manifest, whose entries carry per-file hashes)
   page.on('request', (r) => {
     const u = new URL(r.url());
+    // the source tree is not published: a request for it is a path the bundle did not rewrite
+    if (u.origin === new URL(base).origin && (/^\/rust\//.test(u.pathname) || /^\/src\/.*\.m?js$/.test(u.pathname))) errors.add(`source path ${u.pathname}`);
     if (u.origin !== new URL(base).origin || !/^\/(assets|renders)\//.test(u.pathname)) return;
     if (!u.searchParams.has('v') && !UNVERSIONED_OK.has(u.pathname)) errors.add(`unversioned ${u.pathname}`);
   });
   page.on('pageerror', (e) => errors.add(`pageerror ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/ERR_ABORTED/.test(m.text())) errors.add(`console ${m.text().slice(0, 160)}`); });
-  await page.goto(`${base}index.html?aircraft=${ac}&spawn=${sp}`);
+  await page.goto(`${base}index.html?aircraft=${ac}&spawn=${sp}${extra}`);
   await page.waitForTimeout(15000);
   const ok = await page.evaluate(() => !!(window.__game && window.__game.flight && window.__game.rig)).catch(() => false);
-  console.log(`${ac}@${sp}: ready=${ok} problems=${errors.size}`);
+  if (expect) {
+    const got = await page.evaluate(() => ({ fdm: window.__game.fdm, sim: window.__game.simHost && window.__game.simHost.kind, reason: window.__game.fdmReason })).catch(() => ({}));
+    if (got.fdm !== expect.fdm || got.sim !== expect.sim) errors.add(`expected ${JSON.stringify(expect)}, got ${JSON.stringify(got)}`);
+  }
+  console.log(`${ac}@${sp}${extra}: ready=${ok} problems=${errors.size}`);
   for (const e of errors) console.log('   ', e);
   bad += errors.size + (ok ? 0 : 1);
   await page.close();
