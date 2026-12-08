@@ -28,7 +28,7 @@ vec3 nightSky(vec3 dir, float horizon) {
     g += uGlowC[i].z * exp(-dd / 30000.0) * mix(1.0, ang * ang * ang, smoothstep(3000.0, 15000.0, dd));
   }
   float e = max(el - horizon, 0.0);
-  vec3 col = vec3(0.0022, 0.0028, 0.0045) + vec3(1.0, 0.84, 0.50) * 0.024 * exp(-e / 0.11) * min(g, 1.2);
+  vec3 col = vec3(0.0022, 0.0028, 0.0045) + vec3(1.0, 0.72, 0.38) * 0.024 * exp(-e / 0.11) * min(g, 1.2);
   // below the horizon (the environment map's lower half): the dark ground with the city's light on it
   col = mix(vec3(1.0, 0.76, 0.56) * 0.006 * g, col, smoothstep(horizon - 0.02, horizon + 0.005, el));
   if (uMoonOn > 0.5) {

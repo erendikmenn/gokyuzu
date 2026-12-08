@@ -43,16 +43,16 @@ like the day ones. WebGPU (node path): the night shader parts are off there (its
 |---|---|---|---|
 | moon | light set | the SunLight *is* the moon at night (az 140°, el 35°, bluish, 3 % of the day sun), no second DirectionalLight (environment.js) | −1 light per lit fragment |
 | tone | mapper | night-only NeutralToneMapping, exposure 1 (environment.js) | 0 |
-| sky | dome + env | `SF_NIGHT_SKY`: no LUT fetch; zenith floor 0.003 + sodium skyglow 0.024·exp(−e/0.11) weighted toward the map's city centres; moon disk lit by the real sun (phase), aureole; ±0.5/255 dither; ~1800 stars as one Points draw; env map baked from the same shader without the disk (night_sky.js). No LUT re-render with altitude at night | sky px: fewer ops than the LUT path; +1 draw (stars) |
+| sky | dome + env | `SF_NIGHT_SKY`: no LUT fetch; zenith floor 0.003 + skyglow (1, .72, .38)·0.024·exp(−e/0.11) weighted toward the map's city centres; moon disk (r 0.0085 rad) lit by the real sun (phase), aureole; stars capped at 1.5 CSS px on high-DPR screens; ±0.5/255 dither; ~1800 stars as one Points draw; env map baked from the same shader without the disk (night_sky.js). No LUT re-render with altitude at night | sky px: fewer ops than the LUT path; +1 draw (stars) |
 | clouds | cloud layer | `SF_CLOUD_NIGHT`: moon direction / colour, city glow on the bases (environment-clouds.js) | +3 ALU |
 | city | windows | `CITY_NIGHT_WIN`: integer hash on a flat per-building seed; lit share 25-35 % per building; 70/20/10 warm/neutral/cool; brightness mix(0.25,1.6,h²); with distance the cells merge 2×2 per level (log2 of the cell's pixel size, two levels blended) keeping the lit share: ~1 px stable dots, no sparkle, no flat beige facade (city_material.js) | 2 × 3 hashes per city px |
-| ground | terrain | `SF_NIGHT`: OSM night light map (tools/geo/night_lights.py: sodium streets + 0.45 × building density in R, LED arterials in G, sqrt, 2048², 31 m) → RG8 + mips (phone/tablet 1024²); emissive = (albedo + 0.06) × lamp × 0.4 on land (night_ground.js) | +1 fetch on terrain px; 11 MB (2.8 MB phone) |
-| water | terrain water | `SF_NIGHT_WATER`: 2 blurred light-map fetches where the reflected ray passes lamp (12 m) / facade (45 m) height, × Fresnel (night_ground.js); the moon glitter comes from the moon light on the existing wave normals | +2 fetches on water px |
-| apt | airport lights | `APT_NIGHT`: candela per type; E = cd/d² (log) sets radius (≥ 0.9 px) and alpha; fixes Fable #2-6 (NaN below the camera, distance-scaled depth pull, flasher pulse, phone px floor, additive cyan clusters) (airports_lights.js) | ≤ before |
+| ground | terrain | `SF_NIGHT`: OSM night light map (tools/geo/night_lights.py: sodium streets with ~1-cell spill + 0.2 × building density in R, LED arterials without spill in G, sqrt, 2048², 31 m) → RG8 + mips (phone/tablet 1024²); lamp = smoothstep(0.12, 0.9, map), sodium (1, .62, .28) + LED × 0.5; emissive = (min(albedo, 0.20) + 0.06) × lamp × 0.25 on land (night_ground.js) | +1 fetch on terrain px; 11 MB (2.8 MB phone) |
+| water | terrain water | `SF_NIGHT_WATER`: 2 blurred light-map fetches where the reflected ray passes lamp (12 m) / facade (45 m) height, × Fresnel × 0.5, each faded out by its mirror distance (400 / 900 m) (night_ground.js); the moon glitter comes from the moon light on the existing wave normals | +2 fetches on water px |
+| apt | airport lights | `APT_NIGHT`: candela per type; E = cd/d² (log) sets radius (≥ 1.2 px, growing slowly with brightness) and alpha; runway edge / centreline-class lights 3000 cd, taxiway centreline 8, edge 30; fixes Fable #2-6 (NaN below the camera, distance-scaled depth pull, flasher pulse, phone px floor, additive cyan clusters) (airports_lights.js) | ≤ before |
 | bridge | landmark glow | LED necklaces along both main cables of 15 Temmuz and FSM (~430 points); night glow program outputs sRGB (Fable #7) and drops the 35 % floor (landmarks.js) | +430 points in the same draw |
-| cockpit | aircraft | warm flood 0.5, baked panel emissive × 0.08 (main.js); A320 landing SpotLight under the nose at night: from between the wing roots its cone lit the flight deck like day (a320neo/model.js) | 0 |
+| cockpit | aircraft | warm flood (~3800 K) 0.7, baked panel emissive × 0.08 (main.js); A320 landing SpotLight under the nose at night: from between the wing roots its cone lit the flight deck like day (a320neo/model.js) | 0 |
 
-Asset to publish with the next asset upload: `assets/ist/terrain/night_lights.png` + `.json` (2.1 MB; generated
+Asset to publish with the next asset upload: `assets/ist/terrain/night_lights.png` + `.json` (1.9 MB; generated
 locally with `GEO_REGION=ist python tools/geo/night_lights.py <turkey-latest.osm.pbf>`). Without it the ground and
 water parts render nothing (a 1×1 black texture), the rest works. © OpenStreetMap contributors (ODbL), already in NOTICE.
 
@@ -64,6 +64,7 @@ Budget: night phone frame ≤ day phone frame × 1.10 (same pose, same commit), 
 2. NeutralToneMapping on night pages only.
 3. Moon = the SunLight; `ctx.sunDirection` stays the real sun (LUT, baked terrain shadows), `env.lightDirection` is the light's.
 4. WebGPU: night parts off (a079b0f look) in this step.
+5. Second review (3bf2273): ground contrast and gain, shore albedo cap, airport from the air, water fade, sky/moon/star/cockpit trims. The milky shore band at Sultanahmet came from the LED arterial's spill blur (not the water): G has no spill now.
 
 ## 4. Follow-ups (not in this branch)
 - A320 landing SpotLight: the day position also puts the flight deck in its cone (hidden by the sun); moving it for
