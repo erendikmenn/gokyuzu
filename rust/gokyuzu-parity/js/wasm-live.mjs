@@ -1,11 +1,17 @@
 // Side-by-side check of the FFI paths the recordings don't reach (their world is flat and dry): world.getObstacleSpan
 // (look-ahead PULL UP), world.hitTest (obstacle crash + the hit object), isWater (ditching / water crash).
 // Runs the JS model and the WASM core in lockstep in Node with the same inputs and compares the state every frame.
-//   node rust/gokyuzu-parity/js/wasm-live.mjs <gokyuzu_wasm.wasm>      (host-math build)
+//   node rust/gokyuzu-parity/js/wasm-live.mjs <gokyuzu_wasm.wasm> [assets/ist]      (host-math build)
+// With the generated Istanbul asset folder (2nd argument or GOKYUZU_IST_ASSETS) also the route approaches over the
+// real terrain and city obstacles (wasm-live-ist.mjs); skipped without it. The expected values there depend on WHICH
+// tiles the folder holds (the sampler answers from the deepest loaded node): they were taken from a partial browser
+// cache (569 terrain tiles, 10 obstacle tiles), and the run checks those counts first.
 import { readFileSync } from 'node:fs';
 import { loadFdmWasm, FW_STATE as S, FW_FLAG, HE_STATE as HS, HE_FLAG, EVENT_TYPES } from '../../gokyuzu-wasm/js/fdm-wasm.mjs';
 import { createFixedWingModel } from '../../../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../../../src/flight/helicopter.js';
+import { loadIstWorld } from './ist-world.mjs';
+import { runIstRoutes } from './wasm-live-ist.mjs';
 
 const ROOT = new URL('../../../', import.meta.url);
 const SPECS = {};
@@ -125,4 +131,15 @@ for (const c of HCASES) {
   if (evDiff) console.log('   events', evDiff);
   wa.dispose();
 }
+
+// ---- route approaches over the real Istanbul terrain + city obstacles (generated assets, not in git)
+const istDir = process.argv[3] ?? process.env.GOKYUZU_IST_ASSETS;
+const data = (f) => JSON.parse(readFileSync(new URL(`data/ist/${f}`, ROOT), 'utf8'));
+const istWorld = istDir ? loadIstWorld(istDir, data('runways.json')) : null;
+if (istWorld) {
+  console.log(`ist: ${istWorld.terrainTiles} terrain tiles, ${istWorld.obstacleTiles} obstacle tiles`);
+  if (istWorld.terrainTiles !== 569 || istWorld.obstacleTiles !== 10) console.log('    (not the cache the expectations were taken from: branch checks may fail)');
+  bad += await runIstRoutes(fdm, { world: istWorld, region: data('region.json') }, ROOT);
+} else if (istDir) { console.log(`ist: no terrain/index.json in ${istDir}`); bad++; }   // asked for: fail
+else console.log('ist: skipped (no assets/ist folder given)');
 process.exit(bad ? 1 : 0);
