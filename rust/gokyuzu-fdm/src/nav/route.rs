@@ -23,7 +23,6 @@ use alloc::vec::Vec;
 pub const NM: f64 = 1852.0;
 const DEG: f64 = PI / 180.0;
 const AIM: f64 = 300.0;
-#[inline] fn gs_tan() -> f64 { m::tan(3.0 * DEG) }
 
 type W<'a, 'b> = &'a mut Option<&'b mut dyn World>;
 
@@ -386,7 +385,7 @@ impl Route {
 fn approach_point(rw: &RunwayEnd, along: f64, lateral: f64) -> (f64, f64) {
     (rw.x - rw.dx * along - rw.dz * lateral, rw.z - rw.dz * along + rw.dx * lateral)
 }
-#[inline] fn gs_alt_at(rw: &RunwayEnd, d_thr: f64) -> f64 { rw.elevation + m::max2(d_thr + AIM, 0.0) * gs_tan() }
+#[inline] fn gs_alt_at(rw: &RunwayEnd, d_thr: f64) -> f64 { rw.elevation + m::max2(d_thr + AIM, 0.0) * rw.gs_tan }
 #[inline]
 fn in_bounds(p: (f64, f64), b: Option<&Bounds>) -> bool {
     let margin = -3000.0;
@@ -503,7 +502,7 @@ pub fn build_approach(rw: &RunwayEnd, category: NavCat, from: &From, env: Option
         }
         push(&mut n, ifp.0, ifp.1, WpKind::If, alt_if);
         if !heli {
-            let mut d_faf = (alt_if - elev) / gs_tan() - AIM;
+            let mut d_faf = (alt_if - elev) / rw.gs_tan - AIM;
             d_faf = m::min2(d_faf, d_if - 0.5 * NM);
             let f = approach_point(rw, d_faf, 0.0);
             push(&mut n, f.0, f.1, WpKind::Faf, alt_if);

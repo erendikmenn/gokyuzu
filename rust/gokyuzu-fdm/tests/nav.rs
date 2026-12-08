@@ -70,6 +70,31 @@ fn build(cat: NavCat, from: From, env: Option<NavEnv>) -> Vec<Wp> {
     out[..n].to_vec()
 }
 
+/// runwayEnds gsTan (fixedwing-autopilot.js): the end's `glideslope` (deg) when a number in 2.5..4.5, else 3°; the
+/// expected doubles are V8's Math.tan(g * Math.PI / 180) (node, bit patterns)
+#[test]
+fn runway_end_glideslope() {
+    let txt = r#"{"airports":[{"icao":"TST","elevation":10,"runways":[
+        {"ends":[{"ident":"A","x":0,"z":0,"headingTrue":90,"glideslope":3.5},{"ident":"B","x":3000,"z":0,"headingTrue":270,"glideslope":3.2}]},
+        {"ends":[{"ident":"C","x":0,"z":100,"headingTrue":90,"glideslope":2.5},{"ident":"D","x":3000,"z":100,"headingTrue":270,"glideslope":4.5}]},
+        {"ends":[{"ident":"E","x":0,"z":200,"headingTrue":90,"glideslope":2.4},{"ident":"F","x":3000,"z":200,"headingTrue":270,"glideslope":4.6}]},
+        {"ends":[{"ident":"G","x":0,"z":300,"headingTrue":90,"glideslope":"3.5"},{"ident":"H","x":3000,"z":300,"headingTrue":270,"glideslope":null}]},
+        {"ends":[{"ident":"I","x":0,"z":400,"headingTrue":90},{"ident":"J","x":3000,"z":400,"headingTrue":270,"glideslope":true}]}]}]}"#;
+    let (ends, names) = runway_ends_from_json(&json::parse(txt).unwrap());
+    let (t3, t35, t32, t25, t45) = (0x3faad53144273e73u64, 0x3faf50b4fa91688au64, 0x3faca00ffeafc647u64, 0x3fa65aba23cf256du64, 0x3fb425cb88f37c5au64);
+    let want = [t35, t32, t25, t45, t3, t3, t3, t3, t3, t3];
+    for (i, w) in want.iter().enumerate() {
+        assert_eq!(ends[i].gs_tan.to_bits(), *w, "{}: {} vs {}", names[i], ends[i].gs_tan, f64::from_bits(*w));
+    }
+    // the SF data has no glideslope: every end 3°, and the G/S altitude 6000 m before the 28R aim point on it
+    let rw = ksfo28r();
+    assert_eq!(rw.gs_tan.to_bits(), t3);
+    let mut g = gokyuzu_fdm::autopilot::Geo::default();
+    let mut e35 = rw; e35.gs_tan = f64::from_bits(t35);
+    gokyuzu_fdm::autopilot::approach_geometry(&e35, rw.aim_x - rw.dx * 6000.0, rw.aim_z - rw.dz * 6000.0, &mut g);
+    assert_eq!(g.gs_alt, rw.elevation + 6000.0 * f64::from_bits(t35));
+}
+
 #[test]
 fn approach_geometry_matches_js() {
     let rw = ksfo28r();

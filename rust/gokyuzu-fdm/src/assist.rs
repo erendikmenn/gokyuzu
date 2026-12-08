@@ -27,7 +27,6 @@ use crate::world::{is_water, on_runway_or};
 fn tail_strike_or_12(d: f64) -> f64 { if d != d { 12.0 } else { d } }
 
 const AIM: f64 = 300.0;
-#[inline] fn tan_gs() -> f64 { m::tan(3.0 * DEG) }
 
 /// İstanbul Havalimanı's backup runways ("yedek pist"): never an assisted approach target.
 pub const BACKUP_RUNWAYS: [&str; 4] = ["LTFM 16L", "LTFM 34R", "LTFM 17R", "LTFM 35L"];
@@ -576,7 +575,7 @@ impl FwAssist {
         let d_phi = a.phi_t - ad.phi;
         a.cue_roll = if m::abs(d_phi) > 6.0 * DEG { m::sign(d_phi) } else { 0.0 };
         let vs_cmd;
-        let tgs = tan_gs();
+        let tgs = rw.gs_tan;
         let nominal = gsp * tgs;
         if a.stage == Stage::Final {
             a.gs_alt = g.gs_alt; a.vert = y - g.gs_alt;

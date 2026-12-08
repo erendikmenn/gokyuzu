@@ -117,7 +117,7 @@ export const ROUTE_MIRROR = Object.freeze({ HDR: 14, WP: 10, CAP: 128 });
 const BACKUP_NAMES = new Set(['LTFM 16L', 'LTFM 34R', 'LTFM 17R', 'LTFM 35L']);
 /** route_load buffer (route.rs `load_slot`): header offsets; then the waypoints × ROUTE_MIRROR.WP. */
 export const ROUTE_LOAD = Object.freeze({ VERSION: 0, CATEGORY: 1, DEFAULT_ALT: 2, ACTIVE: 5, FINISHED: 6, SEQ: 7, ORIGIN: 8, P: 10,
-  N_USER: 14, N_APP: 15, APP_CAT: 16, RW: 17, FROM: 33, HDR: 37 });
+  N_USER: 14, N_APP: 15, APP_CAT: 16, RW: 17, FROM: 34, HDR: 38 });
 /** HE_STATE.FLAGS bits. */
 export const HE_FLAG = Object.freeze({ ON_GROUND: 1, STALLED: 2, CRASHED: 4, AP_ON: 8, AP_RADAR: 16, LNAV: 32, AFCS: 64, STABILATOR_AUTO: 128 });
 /** Event type codes (gokyuzu-fdm events.rs `Ev`), index = code. */
@@ -402,7 +402,7 @@ export async function loadFdmWasm(source) {
       if (A) {
         const r = A.rw;
         d.set([endId(r), r.x, r.z, r.course, r.dx, r.dz, r.elevation, r.length, r.width, r.aimX, r.aimZ, r.landing === false ? 0 : 1,
-          r.px, r.pz, r.displaced, BACKUP_NAMES.has(r.name) ? 1 : 0], L.RW);
+          r.px, r.pz, r.displaced, BACKUP_NAMES.has(r.name) ? 1 : 0, r.gsTan], L.RW);
         const f = A.from;
         if (f) d.set([1, f.x, f.z, fnum(f.track)], L.FROM);
       }

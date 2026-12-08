@@ -562,10 +562,11 @@ impl FixedWing {
     pub(crate) fn reset_air(&mut self, start: &Start, w: W, heading: f64, opts: &ResetOpts) {
         let alt0 = start.altitude.unwrap();
         let rw = match w { Some(ww) if ww.caps().runways => find_approach(ww.runway_ends(), start.x, start.z, heading, 25000.0, None), _ => None };
-        let mut on_final = false;
+        let (mut on_final, mut gs_tan) = (false, 0.0);
         if let Some(ri) = rw {
             let ends = w.as_ref().unwrap().runway_ends();
             let r = &ends[ri];
+            gs_tan = r.gs_tan;
             let mut g = Geo::default();
             approach_geometry(r, start.x, start.z, &mut g);
             let d_alt = alt0 - g.gs_alt;
@@ -589,7 +590,7 @@ impl FixedWing {
         self.sys.gear_handle_down = gear_down; self.sys.gear = if gear_down { 1.0 } else { 0.0 };
         self.sys.parking_brake = false;
         if gear_down && self.s.airliner { self.sys.gs_armed = true; self.sys.autobrake = self.s.ab_landing; }
-        let vs = opts.vertical_speed.unwrap_or(if on_final { -speed * m::tan(3.0 * DEG) } else { 0.0 });
+        let vs = opts.vertical_speed.unwrap_or(if on_final { -speed * gs_tan } else { 0.0 });
         let gamma = m::asin(clamp(vs / speed, -0.5, 0.5));
         self.pos.set(start.x, alt0, start.z);
         self.agl_cg = alt0 - ground_at(w, start.x, start.z) - self.gear_height;

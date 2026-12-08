@@ -91,10 +91,10 @@ pub mod load_slot {
     pub const APP_CAT: usize = 16;       // NavCat
     /// the approach's runway end: id (its index in the bound world's ends, by name; for an end not there a host id
     /// >= 2^31 distinct per end, or -1 = u32::MAX for all of them), then x, z, course,
-    /// dx, dz, elevation, length, width, aimX, aimZ, landing, px, pz, displaced, backup
+    /// dx, dz, elevation, length, width, aimX, aimZ, landing, px, pz, displaced, backup, gsTan
     pub const RW: usize = 17;
-    pub const FROM: usize = 33;          // present, x, z, track
-    pub const HDR: usize = 37;
+    pub const FROM: usize = 34;          // present, x, z, track
+    pub const HDR: usize = 38;
 }
 
 /// The attached route's sequencing state (`publish_dyn`, the host writes it back to the page's Route): present,
@@ -174,10 +174,10 @@ pub fn load_route(r: &mut Route, d: &[f64]) -> bool {
     r.user.clear();
     for i in 0..nu { r.user.push(wp(i)); }
     r.approach = na.map(|a| {
-        let e = &d[RW..RW + 16];
+        let e = &d[RW..RW + 17];
         let rw = RunwayEnd { id: if e[0] < 0.0 { u32::MAX } else { e[0] as u32 }, x: e[1], z: e[2], course: e[3], dx: e[4], dz: e[5],
             elevation: e[6], length: e[7], width: e[8], aim_x: e[9], aim_z: e[10], landing: e[11] == 1.0, px: e[12], pz: e[13],
-            displaced: e[14], backup: e[15] == 1.0 };
+            displaced: e[14], backup: e[15] == 1.0, gs_tan: e[16] };
         let mut points = [Wp::default(); 4];
         for (k, p) in points.iter_mut().enumerate().take(a) { *p = wp(nu + k); }
         let from = if d[FROM] == 1.0 { Some(From { x: d[FROM + 1], z: d[FROM + 2], track: d[FROM + 3] }) } else { None };

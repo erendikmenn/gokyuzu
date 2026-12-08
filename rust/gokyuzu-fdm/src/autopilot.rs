@@ -9,7 +9,7 @@ use crate::nav::clamp_fixed_wing;
 use crate::util::{clamp, move_toward, wrap180, wrap360, DEG, FT, G0, KT};
 use alloc::vec::Vec;
 
-const GS_ANGLE: f64 = 3.0 * DEG;
+const GS_DEFAULT: f64 = 3.0;     // glide slope (deg) of an end without its own `glideslope`
 const AIM_DIST: f64 = 300.0;
 const NM: f64 = 1852.0;
 const NAV_KHDG_FIGHTER: f64 = 3.5;
@@ -23,6 +23,8 @@ pub struct RunwayEnd {
     pub aim_x: f64, pub aim_z: f64, pub landing: bool, pub px: f64, pub pz: f64, pub displaced: f64,
     /// one of assist.js BACKUP_RUNWAYS (by name: never an assisted approach target)
     pub backup: bool,
+    /// tan of the end's glide slope (runwayEnds gsTan): the end's `glideslope` (deg) when a number in 2.5..4.5, else 3°
+    pub gs_tan: f64,
 }
 
 /// `runwayEnds(runways)` from the JSON data (airports → runways → ends). Also returns the names (for tests / tools).
@@ -42,10 +44,12 @@ pub fn runway_ends_from_json(runways: &Json) -> (Vec<RunwayEnd>, Vec<alloc::stri
                 let (x, z) = if disp != 0.0 { (ex + dx * disp, ez + dz * disp) } else { (ex, ez) };
                 let elevation = e.f("elevation").or(r.f("elevation")).or(apt.f("elevation")).unwrap_or(0.0);
                 let landing = !matches!(e.get("landing"), Json::Bool(false)) && !r.get("departureOnly").truthy();
+                let gs = (match e.f("glideslope") { Some(g) if g >= 2.5 && g <= 4.5 => g, _ => GS_DEFAULT }) * DEG;
                 list.push(RunwayEnd {
                     id: list.len() as u32, x, z, course: crs, dx, dz, elevation,
                     length: m::hypot2(o.f_or("x", f64::NAN) - ex, o.f_or("z", f64::NAN) - ez), width: r.f_or("width", 45.0),
                     aim_x: x + dx * AIM_DIST, aim_z: z + dz * AIM_DIST, landing, px: ex, pz: ez, displaced: disp, backup: false,
+                    gs_tan: m::tan(gs),
                 });
                 let name = alloc::format!("{} {}", apt.s("icao").unwrap_or("undefined"), e.s("ident").unwrap_or("undefined"));
                 list.last_mut().unwrap().backup = crate::assist::BACKUP_RUNWAYS.contains(&name.as_str());
@@ -64,7 +68,7 @@ pub fn approach_geometry(rw: &RunwayEnd, x: f64, z: f64, out: &mut Geo) {
     out.along = -(vx * rw.dx + vz * rw.dz);
     out.lateral = vx * -rw.dz + vz * rw.dx;
     out.dist_threshold = out.along - AIM_DIST;
-    out.gs_alt = rw.elevation + m::max2(out.along, 0.0) * m::tan(GS_ANGLE);
+    out.gs_alt = rw.elevation + m::max2(out.along, 0.0) * rw.gs_tan;
 }
 
 /// Index of the best runway end for an approach, or None. `only`: the end id the approach is restricted to
@@ -368,7 +372,7 @@ impl FixedWing {
                 if crate::js::truthy(vapp) && self.flap_index_target >= p.app_flap_speed { self.autopilot.speed = move_toward(self.autopilot.speed, vapp, 1.0 * h); }
             }
             match self.ap.phase {
-                ApPhase::Gs | ApPhase::Land => { vs_cmd = Some(-gs_speed * m::tan(GS_ANGLE) + clamp((g.gs_alt - self.altitude) * 0.15, -3.0, 3.0)); }
+                ApPhase::Gs | ApPhase::Land => { vs_cmd = Some(-gs_speed * rw.gs_tan + clamp((g.gs_alt - self.altitude) * 0.15, -3.0, 3.0)); }
                 ApPhase::Flare => {
                     let hw = m::max2(self.agl, 0.0);
                     vs_cmd = Some(-(p.flare_sink + hw / p.flare_tau));
