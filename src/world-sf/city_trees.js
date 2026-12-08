@@ -11,6 +11,9 @@
 import * as THREE from 'three';
 import { assetData, withRetry, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
 
+const SKIP_EMPTY = typeof location === 'undefined' || new URLSearchParams(location.search).get('treeempty') !== '1';
+function hasInstances() { return this.count > 0; }
+
 const CELL = 250;
 const DEF = { r0: 260, r1: 1900, rShrub: 650, tileRadius: 2300, maxPerSpecies: 40000, maxNearPerSpecies: 4000, frameBudgetMs: 2 };
 
@@ -89,7 +92,11 @@ export async function createCityTrees(ctx) {
       im.instanceMatrix = sh.m;
       im.instanceColor = sh.c;
       im.count = 0;
-      im.frustumCulled = false;
+      // no frustum test (the instances cover the whole view), but a set with no instances is skipped by the view and
+      // shadow passes: every species × LOD × part is always in the scene, and the empty ones (all LOD0 parts beyond
+      // the near ring: 24 view + 48 shadow draw calls per frame over downtown) were drawn with 0 instances. Kept visible,
+      // so the shader pre-warm still compiles them. ?treeempty=1 draws them again (A/B).
+      if (SKIP_EMPTY) { im.frustumCulled = true; im.intersectsFrustum = hasInstances; } else im.frustumCulled = false;
       im.castShadow = l === 0 && qual.shadows;
       im.receiveShadow = true;
       im.name = `tree_${sp}_lod${l}`;
