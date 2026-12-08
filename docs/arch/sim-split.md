@@ -228,6 +228,47 @@ The flight model runs in a Web Worker behind the flag; the in-thread host stays 
      - Report-Only COEP never sets `crossOriginIsolated`, so the SAB path stays untested on staging until COEP is
        enforced there.
 
+#### Measurement (2026-12-08): main-thread CPU, in-thread vs worker
+
+**Setup**
+- Playwright Chromium (ANGLE / Metal) on the M-series dev Mac, dev server with `--isolate`, so the worker used the
+  SAB transport.
+- Flight: a320neo airborne over SFO on autopilot, chase view. 10 s warm-up, then a 30 s window.
+- Main-thread time: CDP `Performance.getMetrics` TaskDuration delta per rAF frame. The display runs at 60 Hz; the
+  phone class steps and draws at 30 Hz.
+- Two rounds, with the order reversed in round 2. GPU busy (ioreg) was sampled before each run.
+- CPU throttle: a fixed JS loop timed against an unthrottled calibration, on the page at start, after load and at
+  the end, and once in a dedicated worker. A phone-cpu4 run fails if the page reads below 60 % of 4×.
+
+| profile | mode | r1 ms / frame | r2 ms / frame | A/A spread | GPU busy before (r1 / r2) | page throttle | worker throttle |
+|---|---|---|---|---|---|---|---|
+| desktop-high | in-thread | 3.872 | 3.741 | 0.13 (3.4 %) | 0 / 43 % | 1.0× | 1.0× |
+| desktop-high | worker | 3.857 | 3.485 | 0.37 (10 %) | 45 / 12 % | 1.0× | 1.0× |
+| phone-cpu4 | in-thread | 2.514 | 3.472 | 0.96 (32 %)¹ | 46 / 10 % | 3.9–4.2× | 1.0–1.1× |
+| phone-cpu4 | worker | 2.438 | 2.647 | 0.21 (8 %) | 7 / 4 % | 4.2–4.6× | 1.1× |
+
+¹ That run's unthrottled calibration was about 11 % slower than the others' (machine drift).
+
+All runs held 60 fps (rAF) with p95 16.7 ms, no long frames, the autopilot on, no crash and no worker errors.
+
+**Verdict** (Fable's reading):
+- Worker minus in-thread was −0.4 % and −6.8 % on desktop, and −3 % and −24 % on phone-cpu4.
+- The sign is negative in all four pairs, but every difference is within the same-mode A/A spread. The phone −24 %
+  comes from the drifted run.
+- So: no regression, and the saving is not resolvable at n = 2. No magnitude is claimed. The expected saving, the
+  model step of about 0.1–0.3 ms per frame, is inside the noise.
+- GPU busy before a run did not track the results. It is a single system-wide sample, and main-thread task time is
+  mostly insensitive to it.
+
+**Caveat**: CDP CPU throttling does not reach dedicated workers (measured 1.0–1.1× while the page ran at 4×).
+- phone-cpu4 therefore shows the main-thread relief under a slow main thread. It says nothing about the worker's own
+  latency, its back-pressure or the device's total CPU.
+- Next time:
+  - instrument the step, publish, decode and message handling per tick, in both modes;
+  - run 8–10 randomised rounds, and drop runs whose calibration drifts;
+  - use a heavier sim (helicopter, assist);
+  - measure on a real mid-range phone.
+
 ### Rust/WASM core and multiplayer
 
 The schema is the contract.
