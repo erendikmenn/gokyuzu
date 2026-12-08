@@ -494,6 +494,31 @@ for (const [id, rwName, spawn] of [['a320neo', 'KSFO 28R', 'GGB'], ['b737', 'KSF
     thr && Math.hypot(thr.x - e05.x, thr.z - e05.z) < 1e-6, thr ? `${Math.hypot(thr.x - raw.x, thr.z - raw.z).toFixed(1)} m from the pavement end` : 'no threshold point');
 }
 
+// NaN altitude / speed = none (route.js orNull), as the Rust core's route ABI reads NaN; ±Infinity and negatives as before
+{
+  const r = createRoute();
+  r.setPosition(0, 0, 0);
+  const a = r.add(1000, -5000), b = r.add(3000, -8000, { alt: NaN });
+  r.setDefaultAlt(1500);
+  r.setAlt(a.id, NaN);
+  const altOk = a.alt === null && r.altFor(a) === 1500 && b.alt === null;
+  r.setDefaultAlt(NaN);
+  const defOk = r.defaultAlt === null;
+  r.setSpeed(a.id, { ias: NaN, mach: 0.8 });
+  const spdOk = a.spd === null && a.mach === 0.8;
+  r.setDefaultSpeed({ ias: NaN });
+  const defSpdOk = r.defaultSpd === null && r.defaultMach === null;
+  r.setDefaultSpeed({ ias: NaN, mach: 0.8 });
+  const defMachOk = r.defaultSpd === null && r.defaultMach === 0.8;
+  r.setSpeed(a.id, { mach: NaN });
+  const machOk = a.spd === null && a.mach === null;
+  r.setAlt(a.id, Infinity); const inf = a.alt;
+  r.setAlt(a.id, -5); const neg = a.alt;
+  check('Route: a NaN altitude / speed counts as none (default altitude, the Mach applies); Infinity kept, negatives 0',
+    altOk && defOk && spdOk && defSpdOk && defMachOk && machOk && inf === Infinity && neg === 0,
+    JSON.stringify({ alt: altOk, def: defOk, spd: [a.spd, a.mach], defSpd: [r.defaultSpd, r.defaultMach], defMachOk, machOk, inf, neg }));
+}
+
 // base leg shrunk into the map: full length and the mirrored side both outside → factors 0.85, 0.80, …, 0.50 of
 // P.base (exact steps; an accumulated k -= 0.05 ended at 0.4999999999999998 and never tried 0.5). Runway at the origin
 // landing north (approach side +z); the map ends 3000 m (inBounds margin) past z = 14500: a base at dIf + 0.5·5200 =

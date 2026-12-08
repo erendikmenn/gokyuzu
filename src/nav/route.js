@@ -40,6 +40,9 @@ let nextId = 1;
 const round100ft = (m) => Math.round(m / (100 * FT)) * 100 * FT;
 const floor100ft = (m) => Math.floor(m / (100 * FT) + 1e-6) * 100 * FT;
 const ceil100ft = (m) => Math.ceil(m / (100 * FT) - 1e-6) * 100 * FT;
+// an altitude / speed argument: null stays null, NaN becomes null (as the Rust core's route ABI reads NaN), the rest
+// max(0, v) (±Infinity kept: both sides agree on them)
+const orNull = (v) => { if (v == null) return null; v = Math.max(0, v); return v === v ? v : null; };
 const wrapPi = (a) => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? a + Math.PI : a - Math.PI; };
 
 /** True course (rad, 0 = north, clockwise) from (x0,z0) to (x1,z1). */
@@ -117,7 +120,7 @@ export class Route {
 
   /** Append (or insert at `index` of the user list) a user waypoint; returns it. */
   add(x, z, { index = this.user.length, alt = null } = {}) {
-    const w = { id: nextId++, x, z, alt, spd: null, mach: null, kind: 'wpt', name: '' };
+    const w = { id: nextId++, x, z, alt: alt === alt ? alt : null, spd: null, mach: null, kind: 'wpt', name: '' };   // (NaN = none; no clamp here)
     const wasEmpty = !this.hasActive;
     index = Math.max(0, Math.min(this.user.length, index));
     this.user.splice(index, 0, w);
@@ -154,13 +157,13 @@ export class Route {
   setAlt(id, alt) {
     const w = this.waypoints.find((p) => p.id === id);
     if (!w || w.fixedAlt) return false;
-    w.alt = alt == null ? null : Math.max(0, alt);
+    w.alt = orNull(alt);
     this._changed('alt');
     return true;
   }
 
   setDefaultAlt(alt) {
-    this.defaultAlt = alt == null ? null : Math.max(0, alt);
+    this.defaultAlt = orNull(alt);
     this._changed('alt');
   }
 
@@ -168,16 +171,16 @@ export class Route {
   setSpeed(id, { ias = null, mach = null } = {}) {
     const w = this.waypoints.find((p) => p.id === id);
     if (!w || w.fixedSpd) return false;
-    w.spd = ias == null ? null : Math.max(0, ias);
-    w.mach = ias == null && mach != null ? Math.max(0, mach) : null;
+    w.spd = orNull(ias);
+    w.mach = w.spd == null ? orNull(mach) : null;   // (a NaN ias counts as none: the Mach then applies)
     this._changed('spd');
     return true;
   }
 
   /** Route default speed for points without their own: { ias } or { mach }; both null = automatic per category. */
   setDefaultSpeed({ ias = null, mach = null } = {}) {
-    this.defaultSpd = ias == null ? null : Math.max(0, ias);
-    this.defaultMach = ias == null && mach != null ? Math.max(0, mach) : null;
+    this.defaultSpd = orNull(ias);
+    this.defaultMach = this.defaultSpd == null ? orNull(mach) : null;
     this._changed('spd');
   }
 
