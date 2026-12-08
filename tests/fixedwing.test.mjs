@@ -1247,8 +1247,10 @@ for (const id of IDS) {
     check(id, 'Engine failure at V1 → rudder keeps the heading (≤ 15°), OEI climb (> 400 fpm, > 700 ft), no crash; failure event + ENG FAIL flag',
       a.failed && !f.crashed && a.maxDev < 15 && f.verticalSpeed / FPM > 400 && f.agl / FT > 700 && !!ev && f.warnings.engineFail && f.engines[0].thrust < 0 && f.engines[1].thrust > 0,
       `max Δhdg ${a.maxDev.toFixed(1)}°, max β ${a.maxBeta.toFixed(1)}°, ${(f.agl / FT).toFixed(0)} ft at ${(f.verticalSpeed / FPM).toFixed(0)} fpm, ${kt(f.ias).toFixed(0)} kt, thrust ${(f.engines[0].thrust / 1000).toFixed(1)} / ${(f.engines[1].thrust / 1000).toFixed(1)} kN`);
-    check(id, 'Engine failure at V1 without rudder: the live engine yaws the aircraft toward the dead one (heading and sideslip far larger)',
-      b.maxDev > 3 * a.maxDev && b.maxBeta > 8 && wrap180(b.f.heading) < 0, `hands off pedals: max Δhdg ${b.maxDev.toFixed(0)}° (to the left), max β ${b.maxBeta.toFixed(1)}°`);
+    // (sideslip, not the heading: how far the heading drifts depends on whether the uncorrected aircraft can climb out
+    // at all, which it barely can with 13–16° of sideslip; docs/flight/fizik-denetimi.md fix 1)
+    check(id, 'Engine failure at V1 without rudder: the live engine yaws the aircraft toward the dead one (sideslip far larger, nose left)',
+      b.maxBeta > 3 * a.maxBeta && b.maxBeta > 8 && wrap180(b.f.heading) < 0, `hands off pedals: max Δhdg ${b.maxDev.toFixed(0)}° (to the left), max β ${b.maxBeta.toFixed(1)}° vs ${a.maxBeta.toFixed(1)}° with rudder`);
   }
   if (IDS.includes('f22')) {
     const f = model('f22');
@@ -1534,6 +1536,13 @@ for (const id of IDS) {
     const rd = b.dry / a.dry, rw = b.wet / a.wet;
     check(id, `Thrust above the lapse table (${(top / 1000).toFixed(1)} → ${((top + 3000) / 1000).toFixed(1)} km) falls with σ`, Math.abs(rd - want) < 0.01 && Math.abs(rw - want) < 0.01,
       `dry ×${rd.toFixed(3)}, wet ×${rw.toFixed(3)}, σ ratio ${want.toFixed(3)}`);
+  }
+  // ground effect: induced-drag factor φ vs FAA PHAK (−47.6 % at h = b/10, −23.5 % at b/4, −1.4 % at b)
+  {
+    const f = model(id), b = spec.span;
+    const phi = [0.1, 0.25, 1].map((hb) => f.aero.groundEffect(hb * b)), ref = [0.524, 0.765, 0.986];
+    check(id, 'Ground effect: induced-drag factor at h/b 0.1 / 0.25 / 1 within ±0.05 of FAA PHAK', phi.every((v, i) => Math.abs(v - ref[i]) <= 0.05),
+      `${phi.map((v) => v.toFixed(2)).join(' / ')} vs ${ref.join(' / ')}`);
   }
 }
 

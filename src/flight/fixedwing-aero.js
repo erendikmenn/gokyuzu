@@ -79,11 +79,15 @@ export function createAero(spec) {
       return lp.CLa * (alpha - alpha0) + lp.dCL;
     },
 
-    /** Ground-effect factor on induced drag (1 = free air) at wing height h (m above ground). */
+    /**
+     * Ground-effect factor on induced drag (1 = free air) at wing height h (m above ground): Hoerner-Borst / Lan-Roskam
+     * φ = k / (1 + k), k = 33 (h/b)^1.5 (FAA PHAK: −47.6 % at b/10, −23.5 % at b/4, −1.4 % at b). (h/b)^1.5 as hb·√hb
+     * (same operations in the Rust twin). Was 16 (h/b)², 2–4 × too strong (docs/flight/fizik-denetimi.md, fix 1).
+     */
     groundEffect(h) {
       const hb = Math.max(h, 0.1) / b;
       if (hb > 1.5) return 1;
-      const k = 16 * hb * hb;
+      const k = 33 * hb * Math.sqrt(hb);
       return k / (1 + k);
     },
 

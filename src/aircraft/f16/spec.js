@@ -30,7 +30,7 @@ export default {
     // Inclined plates: CN ≈ 1.15 at 60° (Hoerner, Fluid-Dynamic Drag §13) → drag area ≈ 1.38 × 1.15 × sin 60° ≈ 1.4 m²,
     // + ~10 % fuselage interference → ΔCD ≈ 0.055 on 27.87 m². Model, 12 t idle, level at 3 km: 250 KIAS 1.7 → 3.8 kt/s,
     // 350 KIAS 2.3 → 6.6 kt/s, 450 KIAS 3.5 → 10.0 kt/s (was 0.07: 4.4 / 7.7 / 11.3 kt/s).
-    gearCD: 0.03, speedbrakeCD: 0.055, groundEffectLift: 0.08,
+    gearCD: 0.03, speedbrakeCD: 0.055, groundEffectLift: 0.14,
     Cm0: 0, CmalphaMach: { x: [0, 0.8, 0.95, 1.1, 1.4, 2.0], y: [-0.08, -0.1, -0.22, -0.55, -0.65, -0.55] }, Cmalpha: -0.08,
     Cmq: -5.5, CmdeMach: { x: [0, 0.9, 1.2, 2.0], y: [0.55, 0.6, 0.45, 0.32] }, Cmde: 0.55,
     CmStall: -0.3, CmHighAlpha: { alpha: 40, k: -0.6 },

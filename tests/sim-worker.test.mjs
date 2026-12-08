@@ -348,15 +348,17 @@ function nodeWorker() {
   };
 }
 const TEST_WORLD = (waterX) => ({ module: new URL('./sim-worker-world.mjs', import.meta.url).href, export: 'makeWorld', args: ['sf', 4, waterX] });
-// the base commit's "Assist off" hashes (tests/assist.test.mjs, 21c5220): mode 'never', first 12 hex
+// the base commit's "Assist off" hashes (tests/assist.test.mjs, 21c5220): mode 'never', first 12 hex; the fixed-wing
+// "ground" runs re-recorded after the ground-effect fix (docs/flight/fizik-denetimi.md fix 1)
 const BASE_HASHES = {
-  'a320neo ground': 'a3b40d6fb0fe', 'a320neo air': 'a9d80ae8b097', 'b737 ground': '5997e8d1429c', 'b737 air': '7654b9e4340c',
-  'f16 ground': '8d1d658a8be9', 'f16 air': 'b2e7574f4b2e', 'f22 ground': '2d2121715609', 'f22 air': 'f23496258e52',
+  'a320neo ground': '8e827e2a5af2', 'a320neo air': 'a9d80ae8b097', 'b737 ground': 'acf294dbe8cd', 'b737 air': '7654b9e4340c',
+  'f16 ground': '745ec4735bf1', 'f16 air': 'b2e7574f4b2e', 'f22 ground': 'ead18cdac744', 'f22 air': 'f23496258e52',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
 };
-// the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex): with GK_FDM=wasm they
+// the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; a320neo ground re-recorded
+// after the ground-effect fix): with GK_FDM=wasm they
 // anchor these checks to JS even once both sides run the WASM core
-const ASSIST_ON_HASHES = { 'a320neo ground': '2afd7b235314', 'f16 air': 'bb27854761f1', 'uh60 air': 'c1fba260d142' };
+const ASSIST_ON_HASHES = { 'a320neo ground': '63aceaa57248', 'f16 air': 'bb27854761f1', 'uh60 air': 'c1fba260d142' };
 const ROUTE_HASH = '99da7e0b2b29';
 /** The "Assist off" run of tests/assist.test.mjs (mode 'never'): f = the model (in-thread) or a FlightView (worker). */
 async function assistOffRun(id, air, f, { step, after = async () => {} }) {

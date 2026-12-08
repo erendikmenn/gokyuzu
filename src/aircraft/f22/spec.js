@@ -28,7 +28,7 @@ export default {
     // profile drag ΔCd ≈ 0.9 (cf/c)^1.38 sin²δ on the flapped areas, DATCOM / Roskam) ≈ 0.022 wing + 0.006 split rudders
     // → ΔCD ≈ 0.03 on 78 m² (JSBSim f22.xml uses 0.024). Model, 29.3 t idle, level at 3 km: 250 KIAS 1.8 → 3.2 kt/s,
     // 350 KIAS 2.3 → 5.0 kt/s, 450 KIAS 3.4 → 7.8 kt/s (was 0.05: 4.1 / 6.8 / 10.7 kt/s).
-    gearCD: 0.02, speedbrakeCD: 0.03, groundEffectLift: 0.08,
+    gearCD: 0.02, speedbrakeCD: 0.03, groundEffectLift: 0.14,
     Cm0: 0, CmalphaMach: { x: [0, 0.9, 1.1, 1.5, 2.0], y: [-0.05, -0.07, -0.35, -0.45, -0.4] }, Cmalpha: -0.05,
     Cmq: -4.5, CmdeMach: { x: [0, 1.0, 1.3, 2.0], y: [0.38, 0.4, 0.28, 0.22] }, Cmde: 0.38,
     CmStall: -0.15, CmHighAlpha: { alpha: 55, k: -0.8 },
@@ -120,7 +120,7 @@ export default {
   autopilot: { vsMax: 60, bankMax: 45, rollRate: 30, athrMax: 1.0, Kgamma: 1.2, flareHeight: 9, flareSink: 1.0, flareTau: 5, retardHeight: 4 },
 
   vSpeedMass: 29300,
-  vRotate: 125 * KT, v2: 145 * KT, vRef: 140 * KT,
+  vRotate: 125 * KT, v2: 145 * KT, vRef: 140 * KT, vlsFactor: 1.26,   // VAPP ≈ 140 kt = vRef (was 1.2 → 134 kt; with the corrected ground effect the flare tail-struck)
   cruiseSpeed: 255, cruiseMach: 0.86, cruiseAltitude: 11000,
   supercruiseMach: 1.5, maxMach: 2.25,
   serviceCeiling: 19800,
