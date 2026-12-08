@@ -887,11 +887,16 @@ impl HeliAssist {
                     else if fast { -m::max2(0.0, (agl - 15.0) * 0.15) } else { -(1.0 + 0.3 * agl) };
                 vz_min = m::max2(vz_min, floor);
             }
-            if vz < vz_min && m.torque < 1.02 && m.rotor_rpm > 0.97 {
+            // (power off — both engines out or no fuel — the collective holds the rotor speed: raising it bleeds NR
+            // and turns an autorotation flare into a drop; the protection is for a descent the engines can stop)
+            let powered = m.fuel > 0.0 && m.engines.iter().any(|e| e.running);
+            if powered && vz < vz_min && m.torque < 1.02 && m.rotor_rpm > 0.97 {
                 let mut lev = m::max2(or(raw.throttle, 0.0), m.collective) + 0.6 * (vz_min - vz) * dt;
                 if vz < vz_min - 3.0 { lev = m::max2(lev, m.afcs.hover_trim.collective); }
                 raw.throttle = m::min2(1.0, lev);
                 prot = Prot::Sink; self.col_raised = true;
+            } else if self.col_raised && !powered {
+                self.col_raised = false;   // (power lost after a save: the lever is the player's again, for the autorotation)
             } else if self.col_raised {
                 let hover = m.afcs.hover_trim.collective;
                 let lev = or(raw.throttle, 0.0);
@@ -903,7 +908,10 @@ impl HeliAssist {
             o.yaw = or(raw.yaw, 0.0); o.brake = or(raw.brake, 0.0); o.throttle = raw.throttle;
             let (th, ph, agl2) = (m.pitch, m.roll, m.agl);
             let low = agl2 < 15.0;
-            let (p_lim, r_lim) = if low { (10.0, 12.0) } else { (20.0, 30.0) };
+            // (power off: the autorotation flare needs its nose-up attitude down to a few metres — 20° to 6 m, then down to
+            // 10° at 3 m for the touchdown attitude; with power the step at 15 m as before)
+            let p_lim = if powered { if low { 10.0 } else { 20.0 } } else { 10.0 + 10.0 * clamp((agl2 - 3.0) / 3.0, 0.0, 1.0) };
+            let r_lim = if low { 12.0 } else { 30.0 };
             if th > p_lim - 3.0 && o.pitch > 0.0 { o.pitch = 0.0; if prot == Prot::None { prot = Prot::Pitch; } }
             if th < -p_lim + 3.0 && o.pitch < 0.0 { o.pitch = 0.0; if prot == Prot::None { prot = Prot::Pitch; } }
             if th > p_lim { o.pitch = -clamp(0.06 * (th - p_lim), 0.0, 0.5); }

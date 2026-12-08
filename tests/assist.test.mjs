@@ -726,6 +726,37 @@ const summary = {};
   check('Chip on mid-flight with a stick held through the switch (pull + roll, push): never rougher than the same flight without it (+0.25 g, +4°/s pitch, +5°/s roll)', !rough.length, rough.join('; '));
 }
 
+// 8b. power off (both engines out): an autorotation flown the textbook way (lever down, 60 kt, flare at 25 m, cushion)
+//     ends the same with the layer on as without it — the sink floor never raises the lever power-off (it bled the rotor
+//     speed in the flare: every assisted autorotation crashed), the nose-up flare is not cut at 15 m
+{
+  const world = makeWorld('sf', 4);
+  const run = (assist) => {
+    const f = model('uh60');
+    f.reset({ x: 0, z: -3000, heading: 0, altitude: 4 + 450, speed: 80 * KT }, world);
+    if (assist) f.setAssist(true);
+    const inp = { pitch: 0, roll: 0, yaw: 0, throttle: f.pendingThrottle ?? f.collective, brake: 0 };
+    let t = 0, td = null, sink = 0, cush = 0.3;
+    f.on('touchdown', (i) => { if (!td) td = { vs: i.verticalSpeed ?? f.verticalSpeed }; });
+    const stick = (pT) => { inp.pitch = Math.max(-1, Math.min(1, (pT - f.pitch) * 0.12 - (f.angularVelocity ? f.angularVelocity.x * 0.8 : 0))); inp.roll = Math.max(-1, Math.min(1, -f.roll * 0.05)); };
+    for (; t < 120 && !td && !f.crashed; t += 1 / 60) {
+      if (t > 2 && !f.failures.has('engineAll')) f.failures.inject('engineAll', {});
+      const kt = f.ias / KT, agl = f.agl;
+      if (t <= 2) stick(2);
+      else if (agl > 25) { inp.throttle = 0.1; stick(Math.max(-6, Math.min(12, 2 + (kt - 60) * 0.4))); }
+      else if (agl > 8 && kt > 12) { inp.throttle = 0.1; stick(18); }
+      else { cush = Math.max(0.1, Math.min(1, cush + (-0.8 - f.verticalSpeed) * 0.02)); inp.throttle = cush; stick(5); }
+      f.step(1 / 60, inp, world);
+      if (f.assist && f.assist.prot === 'sink' && t > 2) sink++;
+    }
+    return { crashed: f.crashed, why: f.crashReason, fpm: td ? Math.round(-td.vs * 196.85) : null, sink };
+  };
+  const off = run(false), on = run(true);
+  check('UH-60 autorotation with the layer on: no sink protection power-off, a survivable touchdown like without the layer (±150 ft/min)',
+    !on.crashed && !off.crashed && on.sink === 0 && on.fpm != null && Math.abs(on.fpm - off.fpm) <= 150,
+    `on: ${on.crashed ? `crash ${on.why}` : `${on.fpm} ft/min`}, sink frames ${on.sink} | off: ${off.crashed ? `crash ${off.why}` : `${off.fpm} ft/min`}`);
+}
+
 // 9. cost per frame (phones): the layer's own work is a small fraction of the model step
 {
   const world = makeWorld('sf', 4);

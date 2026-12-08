@@ -791,11 +791,16 @@ class HeliAssist {
       const fast = Math.hypot(m.velocity.x, m.velocity.z) > 12;
       let vzMin = -(0.8 + Math.sqrt(3 * Math.max(agl - 2, 0)));
       if (agl < 40) vzMin = Math.max(vzMin, overWater ? (agl < 6 ? 0.5 : -(0.5 + 0.1 * agl)) : fast ? -Math.max(0, (agl - 15) * 0.15) : -(1.0 + 0.3 * agl));
-      if (vz < vzMin && m.torque < 1.02 && m.rotorRPM > 0.97) {
+      // (power off — both engines out or no fuel — the collective holds the rotor speed: raising it bleeds NR and
+      // turns an autorotation flare into a drop; the protection is for a descent the engines can stop)
+      const powered = m.fuel > 0 && m.engines.some((e) => e.running);
+      if (powered && vz < vzMin && m.torque < 1.02 && m.rotorRPM > 0.97) {
         let lev = Math.max(Number(raw.throttle) || 0, m.collective) + 0.6 * (vzMin - vz) * dt;
         if (vz < vzMin - 3) lev = Math.max(lev, m.afcs.hoverTrim.collective);   // well past it: at least the hover collective at once
         raw.throttle = Math.min(1, lev);
         prot = 'sink'; this.colRaised = true;
+      } else if (this.colRaised && !powered) {
+        this.colRaised = false;   // (power lost after a save: the lever is the player's again, for the autorotation)
       } else if (this.colRaised) {
         // after the save the lever it raised comes back down to about a level hover (not to a climb the player never
         // asked for); a lever the player moves himself ends it
@@ -809,7 +814,9 @@ class HeliAssist {
       // attitude limits (tighter close to the ground): the stick stops pushing past them and the attitude is brought
       // back (the AFCS would hold whatever attitude it was left at); nose down + sinking low: pull out
       const th = m.pitch, ph = m.roll, agl2 = m.agl, low = agl2 < 15;
-      const pLim = low ? 10 : 20, rLim = low ? 12 : 30;
+      // (power off: the autorotation flare needs its nose-up attitude down to a few metres — 20° to 6 m, then down to 10°
+      // at 3 m for the touchdown attitude; with power the step at 15 m as before)
+      const pLim = powered ? (low ? 10 : 20) : 10 + 10 * clamp((agl2 - 3) / 3, 0, 1), rLim = low ? 12 : 30;
       if (th > pLim - 3 && o.pitch > 0) { o.pitch = 0; prot = prot || 'pitch'; }
       if (th < -pLim + 3 && o.pitch < 0) { o.pitch = 0; prot = prot || 'pitch'; }
       if (th > pLim) o.pitch = -clamp(0.06 * (th - pLim), 0, 0.5);
