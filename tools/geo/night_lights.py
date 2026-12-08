@@ -110,6 +110,9 @@ def main():
     img = Image.fromarray((np.clip(dens, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5))
     out[:, :, 0] = np.clip(out[:, :, 0] + 0.2 * np.asarray(img, np.float32) / 255.0, 0, 1)
     out[:, :, 2] = 0.0
+    # a dark 1-texel frame: the texture clamps to its edge and the terrain root is ~2x the box, so a lit edge texel
+    # would stretch into a light strip tens of km long (the shader also zeroes samples outside the box)
+    out[0, :, :] = out[-1, :, :] = out[:, 0, :] = out[:, -1, :] = 0.0
     out = np.sqrt(np.clip(out, 0, 1))   # (sqrt-encoded)
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGB').save(a.out, optimize=True)
@@ -117,6 +120,9 @@ def main():
             'channels': 'sqrt-encoded: R warm (sodium roads + 0.2 built-up density), G white (LED) arterials, B unused',
             'sources': 'OpenStreetMap contributors (ODbL): highway=*, building=*', 'roads': nroads, 'buildings': nb}
     json.dump(meta, open(os.path.splitext(a.out)[0] + '.json', 'w'), indent=1)
+    chk = np.asarray(Image.open(a.out).convert('RGB'))
+    edge = np.concatenate([chk[0], chk[-1], chk[:, 0], chk[:, -1]])
+    assert chk.shape[:2] == (N, N) and not edge[:, :2].any(), 'night_lights: the border must be dark (R = G = 0)'
     print(f'wrote {a.out} ({os.path.getsize(a.out) / 1e6:.2f} MB), cell {span / N:.1f} m')
 
 
