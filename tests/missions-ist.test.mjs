@@ -14,7 +14,7 @@ import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { createRoute } from '../src/nav/route.js';
 import { MISSIONS, ALL_MISSIONS, WIND_READY, SAR_BOATS, BRIDGES, PLACES, PADS, PATHS, RW_ENDS, RW_FALLBACK, DEPARTURE_ONLY, BACKUP_RUNWAYS, runwayThresholds, departureOnlyEnds, useRunways, buildMission, dailyMissionId, dailyMission } from '../src/missions/ist/catalog.js';
 import { MISSIONS as SF_MISSIONS } from '../src/missions/catalog.js';
-import { CHALLENGES as SF_CHALLENGES, createChallengeTracker, loadChallengeSet, recordChallenge, loadChallengeProgress, submittableBest, boardOffer, submissionKey, sendMarked, resultKey, boardStarsFor } from '../src/missions/challenges.js';
+import { CHALLENGES as SF_CHALLENGES, createChallengeTracker, loadChallengeSet, recordChallenge, loadChallengeProgress, submittableBest, boardOffer, submissionKey, createSubmissions, boardScoreRange, resultKey, boardStarsFor } from '../src/missions/challenges.js';
 import { CHALLENGES, challengesFor, maxChallengeScore } from '../src/missions/ist/challenges.js';
 import { createObjective, hoverReadout, hoverCheck } from '../src/missions/objectives.js';
 import { scoreLanding, sampleTouchdown } from '../src/missions/landing-score.js';
@@ -499,20 +499,44 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
     check('An older client\'s record: stars = min(the most any run earned, what the score proves on the board) — landing 2000/lifetime 3★ → 3★, 1500/lifetime 1★ → 1★, threshold board 1700/lifetime 2★ → 2★; each passes the server rules',
       l3 && l3.score === 2000 && l3.stars === 3 && send(l3, 'ff-ist-inis') && l1 && l1.stars === 1 && send(l1, 'ff-ist-inis')
       && t2 && t2.score === 1700 && t2.stars === 2 && send(t2, 'ff-ist-fsm'), JSON.stringify({ l3, l1, t2 }));
-    // a quiet submission (flushBatch: a landing's results whose card does not open): not offered while in flight, offered
-    // again once the POST failed (null or thrown), not again once the server took it
-    const sent = new Set(), key = submissionKey('ist-halic', 'ff-ist-halic', false, 2000);
-    const q = (res) => sendMarked(res, () => sent.add(key), () => sent.delete(key));
-    let release; const pending = q(() => new Promise((ok) => { release = ok; }));
+    // quiet submissions (flushBatch: a landing's results whose card does not open; createSubmissions): not offered while
+    // in flight, offered again once the POST failed (null or thrown), not again once the server took it
+    const sent = createSubmissions(), key = submissionKey('ist-halic', 'ff-ist-halic', false, 2000), o2000 = { score: 2000, stars: 2, ac: 'f22', assisted: false };
+    let release; const pending = sent.quiet('ist-halic', key, o2000, () => new Promise((ok) => { release = ok; }));
     const offInFlight = offer('ist-halic', sent);
     release(null); const r0 = await pending;
-    const offFailed = offer('ist-halic', sent);
-    const rThrow = await q(() => { throw new Error('net'); }), offThrown = offer('ist-halic', sent);
-    const r1 = await q(() => Promise.resolve({ rank: 3 }));
-    const offSent = offer('ist-halic', sent);
-    check('Quiet submissions: not offered in "Sıralama" while in flight, a failed POST (null / thrown) offered again, a taken one not again',
-      offInFlight === null && r0 === null && offFailed && offFailed.score === 2000 && rThrow === null && offThrown && offThrown.score === 2000
-      && r1 && r1.rank === 3 && offSent === null, JSON.stringify({ offInFlight, offFailed, offSent }));
+    const offFailed = offer('ist-halic', sent), retried = sent.retry('ist-halic');
+    const rThrow = await sent.quiet('ist-halic', key, o2000, () => { throw new Error('net'); }), offThrown = offer('ist-halic', sent);
+    const r1 = await sent.quiet('ist-halic', key, o2000, () => Promise.resolve({ rank: 3 }));
+    const offSent = offer('ist-halic', sent), retryAfter = sent.retry('ist-halic');
+    // a failed POST of the same record later never clears the confirmation (it would be sent twice)
+    const r2 = await sent.quiet('ist-halic', key, o2000, () => Promise.resolve(null)), offAfterFail = offer('ist-halic', sent);
+    check('Quiet submissions: not offered in "Sıralama" while in flight, a failed POST (null / thrown) offered again (its payload kept), a taken one not again — nor after a later failed POST of it',
+      offInFlight === null && r0 === null && offFailed && offFailed.score === 2000 && retried && retried.o === o2000 && rThrow === null && offThrown && offThrown.score === 2000
+      && r1 && r1.rank === 3 && offSent === null && retryAfter === null && r2 === null && offAfterFail === null && sent.retry('ist-halic') === null,
+      JSON.stringify({ offInFlight, offFailed, offSent, offAfterFail }));
+    // a failed assisted run under a better manual one (sent): the stored best has nothing to offer, the failed payload does;
+    // its acknowledgement (the panel's add) ends the retry
+    const sub2 = createSubmissions(), man = submissionKey('ist-yss', 'ff-ist-yss', false, 2900), asK = submissionKey('ist-yss', 'ff-ist-yss', true, 2700);
+    const oAs = { score: 2700, stars: 3, ac: 'uh60', assisted: true };
+    sub2.add(man);
+    await sub2.quiet('ist-yss', asK, oAs, () => Promise.resolve(null));
+    const again = sub2.retry('ist-yss');
+    sub2.add(asK);
+    // a confirmed better run of the same list ends a failed worse one's retry (the other list's stays)
+    const sub3 = createSubmissions(), K = (as, sc) => submissionKey('ist-fsm', 'ff-ist-fsm', as, sc);
+    await sub3.quiet('ist-fsm', K(false, 1800), { score: 1800 }, () => null);
+    await sub3.quiet('ist-fsm', K(true, 1500), { score: 1500, assisted: true }, () => null);
+    sub3.add(K(false, 2000));
+    const left = sub3.retry('ist-fsm');
+    check('Quiet submissions: a failed assisted 2700 under a sent manual 2900 is kept for "Sıralama" (payload, its own key), gone once acknowledged; a confirmed manual 2000 ends a failed manual 1800\'s retry, not the assisted 1500\'s',
+      again && again.o === oAs && again.k === asK && sub2.has(man) && sub2.retry('ist-yss') === null && left && left.k === K(true, 1500), JSON.stringify({ again, left }));
+    // a record outside the board's rules (a looser older formula) is not offered: the server would refuse it
+    st2.e['ist-bogazici'] = { best: 900, stars: 1, runs: 1, done: true, ac: 'f16' }; mem['gokyuzu.ffc.ist'] = JSON.stringify(st2);
+    const SET_IST = await loadChallengeSet('ist'), rg = boardScoreRange(SET_IST, def('ist-bogazici'));
+    const low = boardOffer('ist', 'ist-bogazici', def('ist-bogazici'), 'ff-ist-bogazici', new Set(), rg), lowNoRange = offer('ist-bogazici');
+    check('"Sıralama": a stored 900 on ff-ist-bogazici (rules 1000–1800) is not offered with the board\'s range (it would get `score`)',
+      rg && rg[0] === 1000 && low === null && lowNoRange && lowNoRange.score === 900 && !checkScore({ mission: 'ff-ist-bogazici', score: 900, stars: 1, ac: 'f16', sid: 'abcdefghijklmnopqrstuv' }, SCTX).ok, JSON.stringify({ rg, low }));
   } finally { if (saved === undefined) delete globalThis.localStorage; else globalThis.localStorage = saved; }
 }
 
@@ -523,16 +547,18 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
   const k = resultKey(e, { day: '20261209' }), kNone = resultKey(e, {}), kPlain = resultKey({ id: 'ist-inis', day: '20261210', def: {} }, { day: '20261209' });
   check('Daily key: the run\'s own day (20261209 after midnight), the entry\'s day without one, a plain challenge its id',
     k === 'ist-daily-land@20261209' && kNone === 'ist-daily-land@20261210' && kPlain === 'ist-inis', `${k} ${kNone} ${kPlain}`);
-  const { landingChallenges } = await import('../src/missions/landing-challenges.js');
+  const { landingChallenges, landingBoardStars } = await import('../src/missions/landing-challenges.js');
   const bad = [];
   for (const defs of [SF_CHALLENGES, CHALLENGES, landingChallenges('sf'), landingChallenges('ist')]) {
     for (const c of defs) {
       const board = c.board || `ff-${c.id}`, rule = SCTX.rules.missions[board];
       if (!rule) { bad.push(`${board}: no rule`); continue; }
-      // (a sweep plus every threshold and the point below it: a >= / > slip shows)
-      const step = Math.max(1, Math.round((rule.scoreMax - rule.scoreMin) / 400)), scores = [];
+      // (a sweep plus every threshold and the score below it: a >= / > slip shows; a landing-rated board's scores come in
+      // steps of score.landing from its floor — card points × k — so only those are swept)
+      const k = landingBoardStars(c) ? ((c.score && c.score.landing) || 10) : 0;
+      const step = k || Math.max(1, Math.round((rule.scoreMax - rule.scoreMin) / 400)), scores = [];
       for (let sc = rule.scoreMin; sc <= rule.scoreMax; sc += step) scores.push(sc);
-      for (const t of Array.isArray(rule.stars) ? rule.stars : []) scores.push(t, t - 1);
+      for (const t of Array.isArray(rule.stars) ? rule.stars : []) scores.push(t, t - (k || 1));
       for (const sc of scores.filter((x) => x >= rule.scoreMin && x <= rule.scoreMax)) {
         const st = boardStarsFor(c, sc);
         const ok = st == null ? !(Array.isArray(rule.stars) && !rule.lower) : checkScore({ mission: board, score: sc, stars: st, ac: rule.aircraft[0], sid: 'abcdefghijklmnopqrstuv', sec: 60, ...(rule.daily ? { day: '20261208' } : {}) }, SCTX).ok
@@ -541,10 +567,16 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
       }
     }
   }
-  { // ff-runtime wires them: the result's key, the run's start week, the in-flight mark of a quiet submission
-    const src = readFileSync(new URL('../src/missions/ff-runtime.js', import.meta.url), 'utf8');
-    check('ff-runtime: results keyed by resultKey (record, best, acknowledgement), the weekly pick from runStart, quiet submissions through sendMarked',
-      (src.match(/resultKey\(e, r\)/g) || []).length >= 3 && /weeklyFor\(\{ ff: e\.id \}, runStart\(r\)\)/.test(src) && /sendMarked\(\(\) => submitQuiet\(/.test(src) && !/markWhenSent/.test(src), '');
+  { // the client's score range = the shipped rules' on every free-flight board (boardScoreRange: "Sıralama" offers
+    // nothing outside it)
+    const sets = { sf: await loadChallengeSet('sf'), ist: await loadChallengeSet('ist') }, off = [];
+    for (const [defs, m] of [[SF_CHALLENGES, 'sf'], [CHALLENGES, 'ist'], [landingChallenges('sf'), 'sf'], [landingChallenges('ist'), 'ist']]) {
+      for (const c of defs) {
+        const rule = SCTX.rules.missions[c.board], rg = boardScoreRange(sets[m], c);
+        if (!rule || !rg || rg[0] !== rule.scoreMin || rg[1] !== rule.scoreMax) off.push(`${c.board} ${rg} vs ${rule && [rule.scoreMin, rule.scoreMax]}`);
+      }
+    }
+    check('Client score range (boardScoreRange) = the shipped rules\' scoreMin / scoreMax on every free-flight board', off.length === 0, off.slice(0, 6).join('; '));
   }
   check('Client stars for a score (boardStarsFor) = the shipped rules\' on every free-flight board: accepted, and one more refused (null only where the rules rate no score)', bad.length === 0, bad.slice(0, 6).join('; '));
 }

@@ -24,7 +24,7 @@
 //   ffc.onReset()                main.js resetFlight()
 //   ffc.toggle()
 // ctx = { state, scene, camera, hud, landing, touch, aircraft, set, leave(url), compile(object3d) → Promise, canToggle() }
-import { createChallengeTracker, loadChallengeProgress, recordChallenge, boardOffer, submissionKey, sendMarked, resultKey, runStart, loadChallengeSet, CHALLENGES } from './challenges.js';
+import { createChallengeTracker, loadChallengeProgress, recordChallenge, boardOffer, submissionKey, createSubmissions, boardScoreRange, resultKey, runStart, loadChallengeSet, CHALLENGES } from './challenges.js';
 
 export { loadChallengeSet };
 import { LANDING_BANDS } from './landing-score.js';
@@ -67,7 +67,7 @@ export function createFreeFlightChallenges(ctx) {
   let sessionShown = 0;   // session results already shown in a crash view (a crash reopens it only for something new)
   const set = ctx.set || { map: 'sf' };   // (loadChallengeSet)
   let progress = loadChallengeProgress(set.map);
-  const submitted = new Set();
+  const submitted = createSubmissions();   // (confirmed, in flight, failed quiet ones kept for "Sıralama")
   applyAccent();   // retention: the picked badge's HUD accent
   // progress key: a daily challenge keeps its best per day (id@YYYYMMDD)
   const pkey = (e) => (e.def.daily ? `${e.id}@${e.day}` : e.id);
@@ -208,12 +208,20 @@ export function createFreeFlightChallenges(ctx) {
     if (!e) return;
     // (the store read again: another tab may have flown a better run since this page loaded)
     progress = loadChallengeProgress(set.map);
-    const key = pkey(e);   // (the day the board opened for: kept for its acknowledgement)
+    // (the day read once: the record looked up, the submission's day and its acknowledgement all of the same day)
+    const day = e.def.daily ? e.day : undefined, key = resultKey(e, { day });
     const best = progress[key];
-    const r = { id, board: e.board, title: e.def.title, ac, ok: false, noRun: true, day: e.def.daily ? e.day : undefined };
-    const offer = boardOffer(set.map, key, e.def, e.board, submitted);   // (never an older record to a versioned board)
+    const r = { id, board: e.board, title: e.def.title, ac, ok: false, noRun: true, day };
+    // the stored best (never an older record to a versioned board, none outside the board's score rules), else a quiet
+    // submission of this page that failed (e.g. an assisted run under a better manual one: not the stored best)
+    // (the same record as a failed quiet one: its payload, which keeps the run's time)
+    const stored = boardOffer(set.map, key, e.def, e.board, submitted, boardScoreRange(set, e.def));
+    const sk = stored ? submissionKey(key, e.board, stored.assisted, stored.score) : null, failedOne = submitted.retry(key);
+    const again = failedOne && (!stored || failedOne.k === sk) ? failedOne : null;
+    const offer = again ? again.o : stored;
+    const k = again ? again.k : sk;
     panel.showResult(r, {
-      best, onPlay: () => playMission(id), onSubmitted: () => { if (offer) submitted.add(submissionKey(key, e.board, offer.assisted, offer.score)); },
+      best, onPlay: () => playMission(id), onSubmitted: () => { if (k) submitted.add(k); },
       submit: offer,
     });
   }
@@ -338,10 +346,12 @@ export function createFreeFlightChallenges(ctx) {
       if (x === primary) continue;
       const worth = x.r.ok && (x.prog.newBest || x.e.def.kind === 'series');
       if (worth && !x.r.submitted) {
-        // (marked sent while in flight, unmarked if the server did not take it: a failed POST stays on offer in "Sıralama")
-        const key = submissionKey(resultKey(x.e, x.r), x.e.board, x.r.assisted, x.r.score), r = x.r;
-        sendMarked(() => submitQuiet({ board: boardFor(x.e.board, r.assisted), day: r.day || '', score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, assisted: !!r.assisted }),
-          () => { r.submitted = true; submitted.add(key); }, () => { r.submitted = false; submitted.delete(key); });
+        // (sent while in flight; a failed POST is kept, with its payload, for "Sıralama")
+        const r = x.r, pk = resultKey(x.e, r), k = submissionKey(pk, x.e.board, r.assisted, r.score);
+        const o = { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, assisted: !!r.assisted };
+        r.submitted = true;
+        submitted.quiet(pk, k, o, () => submitQuiet({ board: boardFor(x.e.board, r.assisted), day: r.day || '', ...o }))
+          .then((res) => { if (!res) r.submitted = false; });
       }
     }
   }

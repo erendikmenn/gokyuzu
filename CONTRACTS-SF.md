@@ -552,18 +552,29 @@ aircraft). Mission mode is unchanged and never builds any of this.
   sent under the aircraft flown now, which may not be the one that flew it — the next completion offers its own run);
   stars unknown: the fewer of `stars` (the most any run earned) and what the score proves on the board's thresholds
   (`boardStarsFor`: a threshold board's, a landing-rated board's card thresholds `landingBoardStars`, the same as the
-  shipped rules), a board that rates no score 1★. A submission is remembered per page by progress key, board, list and
-  score (a better run from another tab is offered again); a landing's results that do not open their card go out
-  quietly (`flushBatch`, `sendMarked`: marked while in flight, unmarked if the POST failed, so it stays offered). A daily challenge's key is its
-  run's day (`resultKey`: `r.day`), so an answer after İstanbul midnight marks the day it was flown; a weekly pick is
-  the week the run began in (`runStart`: a series' first landing, `r.startedAt`, else its end − its time). The first
-  noted run of an unversioned board seeds `sb` from a stored completion at least as high.
+  shipped rules), a board that rates no score 1★. Both are upper bounds, so this can rate a legacy record above the run
+  that flew it (an older tab's 1820/2★ after a 1800/3★: offered 1820/3★, which the score supports on the card
+  thresholds) — a product decision: the old 1★ undersold every legacy record, and only records an older client wrote
+  are affected. A record outside the board's score rules (`boardScoreRange`, the same formulas as `build_rules.mjs`
+  scoreMin / scoreMax; e.g. a bridge run flown under a looser older formula) is not offered: the server would refuse it.
+  A submission is remembered per page (`createSubmissions`) by progress key, board, list and score (a better run from
+  another tab is offered again): confirmed ones and those in flight count as sent; a landing's results that do not
+  open their card go out quietly (`flushBatch`, `quiet`), and a failed one keeps its payload for "Sıralama" (offered
+  when the stored best is already sent, e.g. an assisted run under a better manual one). A failure never clears another
+  submission's confirmation. A daily challenge's key is its run's day (`resultKey`: `r.day`, the day of the landing's
+  first contact, `card.at`, so a touchdown at 23:59:59 rated after midnight counts for its own day); "Sıralama" reads
+  the day once. A weekly pick is the week the run began in (`runStart`): a series counts for the week of its first
+  touchdown (`r.startedAt`) — begun on Sunday and finished after Monday 00:00 it is Sunday's week's, never Monday's —
+  else its end − its time. The first noted run of an unversioned board seeds `sb` from a stored completion at least as
+  high.
 - **Deploy order** (rules vs client): the leaderboard Lambda's rules (`build_rules.mjs` → `lambda/rules.json`) ship
   before the client or with it. The rules are strict: a client that submits to a board the live rules lack (a new
   `ff-<id>-v<n>`, a new challenge) gets `mission` and the result is lost from the board. Archived boards (a retuned
   challenge's old `ff-<id>`, e.g. ff-ist-kiz-kulesi, ff-ist-yarimada; retuned missions ist-kiz-kulesi, ist-yarimada,
   ist-heli-tur) stay readable; a tab still open on the old client submitting to them gets `archived` (accepted: the
-  record stays local and goes to the new board only when flown there).
+  record stays local and goes to the new board only when flown there). The new rules are narrower than the live ones on
+  some boards (e.g. ff-bridge scoreMin 0 → 1000, scoreMax 1981 → 1800): a stored completion outside them is not offered
+  by the new client (`boardScoreRange`); an old client still open would get `score` for it (its record stays local).
   **Telemetry** (§11): `ffc` start / done / fail / cancel / drop and `ffp` for the panel. Gate runs, the
   climb, Alcatraz (after the hover) and emergencies send `start` first; the bridge and the landing entry are instant
   (`done` only). The climb's `start` is every take-off roll from a standstill on a runway. A flight reset ends a run
