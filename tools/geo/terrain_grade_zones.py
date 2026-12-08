@@ -8,7 +8,8 @@ Data: data/<region>/terrain_grade.json (tracked):
   {"zones": [{"id": str, "enabled": bool, "poly": [[x, z], ...] (local frame, m), "h": m MSL, "blend": m (15-30)}]}
 A zone that is not enabled is skipped: enable it in the same change that re-anchors the landmark model to the graded
 ground, and rebuild every terrain-sampled derivative (city / trees / roads tiles) with the terrain bake.
-No JSON = no-op. Water samples never change. A zone overlapping an airport zone is an error.
+No JSON = no-op. Water samples never change. A zone whose polygon or blend band meets an airport zone, or that lies
+within APPROACH_CLEAR (6 km) of a runway rectangle (the approach grading), is an error.
 Test: <geo venv>/python tools/geo/test_terrain_grade_zones.py
 """
 import json
@@ -38,20 +39,27 @@ def _smoothstep(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
-def apply(zones, h, water, x0, z0, d, airport_zones=(), log=print):
-    """Grade h (sample centres x0 + i*d, z0 + j*d; rows = z) in place-safe fashion and return it: inside an enabled
-    zone the land samples become zone['h'], within zone['blend'] m outside they ease back to the DEM (smoothstep of
-    the distance), beyond that and on water nothing changes."""
-    from scipy import ndimage
-    from rasterio import features
-    from affine import Affine
+APPROACH_CLEAR = 6000.0      # m from any runway rectangle: the approach grading (terrain_airports.grade_approaches)
+                             # reaches 5.6 km past a threshold, and its clearance report runs before these zones
+
+
+def apply(zones, h, water, x0, z0, d, airport_zones=(), runways=(), log=print):
+    """Grade h (sample centres x0 + i*d, z0 + j*d; rows = z) and return it: inside an enabled zone the land samples
+    become zone['h'], within zone['blend'] m outside they ease back to the DEM (smoothstep of the exact sample-polygon
+    distance, so a polygon a few samples wide grades cleanly), beyond that and on water nothing changes. No enabled
+    zone: h itself is returned (no copy). A zone (with its blend) meeting an airport zone, or nearer than
+    APPROACH_CLEAR to a runway rectangle, is an error."""
+    import shapely
     from shapely.geometry import Polygon
 
-    h = np.array(h, np.float32, copy=True)
+    live = [z for z in zones if z.get('enabled', False)]
     for zn in zones:
         if not zn.get('enabled', False):
             log(f'grade zone {zn["id"]}: disabled')
-            continue
+    if not live:
+        return h
+    h = np.array(h, np.float32, copy=True)
+    for zn in live:
         poly = Polygon(zn['poly'])
         if not poly.is_valid or poly.area <= 0:
             raise ValueError(f'grade zone {zn["id"]}: invalid polygon')
@@ -59,6 +67,9 @@ def apply(zones, h, water, x0, z0, d, airport_zones=(), log=print):
         for az in airport_zones:                          # the blend band counts too
             if az is not None and poly.buffer(B).intersects(az):
                 raise ValueError(f'grade zone {zn["id"]} (with its blend) overlaps an airport zone')
+        for rw in runways:
+            if rw is not None and poly.distance(rw) < APPROACH_CLEAR + B:
+                raise ValueError(f'grade zone {zn["id"]} is within {APPROACH_CLEAR:.0f} m of a runway (approach grading)')
         tgt = float(zn['h'])
         bx0, bz0, bx1, bz1 = poly.bounds
         i0 = max(0, int((bx0 - B - x0) / d) - 1); i1 = min(h.shape[1], int((bx1 + B - x0) / d) + 2)
@@ -66,12 +77,10 @@ def apply(zones, h, water, x0, z0, d, airport_zones=(), log=print):
         if i1 <= i0 or j1 <= j0:
             log(f'grade zone {zn["id"]}: outside the grid')
             continue
-        shape = (j1 - j0, i1 - i0)
-        T = Affine(d, 0, x0 + i0 * d - d / 2, 0, d, z0 + j0 * d - d / 2)
-        inside = features.rasterize([(poly, 1)], out_shape=shape, transform=T, dtype=np.uint8, fill=0).astype(bool)
-        dout = ndimage.distance_transform_edt(~inside) * d
-        w = (1.0 - _smoothstep(0.0, B, dout)).astype(np.float32)
-        w[inside] = 1.0
+        X, Z = np.meshgrid(x0 + np.arange(i0, i1) * d, z0 + np.arange(j0, j1) * d)
+        dist = shapely.distance(poly, shapely.points(X.ravel(), Z.ravel())).reshape(X.shape)   # 0 inside
+        inside = dist <= 0.0
+        w = (1.0 - _smoothstep(0.0, B, dist)).astype(np.float32)
         sub = h[j0:j1, i0:i1].copy()
         land = ~water[j0:j1, i0:i1]
         h[j0:j1, i0:i1] = np.where(land, sub + (tgt - sub) * w, sub)
