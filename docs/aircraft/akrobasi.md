@@ -201,4 +201,5 @@ Gerçek F-5'te fly-by-wire yok; mekanik kumandalı bir uçak. Buna rağmen `conv
 - Üçüncü taraf 3B model ya da doku kullanılmadı (§2). Oyun içi atıf satırına model atfı gerekmez.
 - Referans fotoğraflar yalnız bakmak için kullanıldı. Hiçbiri depoya ya da varlık paketine girmedi.
 - Gerçek işaretler ve kaplamalar (SoloTürk boyası, Türk Yıldızları işaretleri) yerel brand dosyalarındadır ve depo lisansının kapsamı dışındadır. Canlı sitede gösterilebilirler (ASSETS-LICENSE.md). Oyun içi feragat metni (`src/ui/panels.js` DISCLAIMER) Türk Hava Kuvvetleri, SoloTürk ve Türk Yıldızları adlarını ve işaretlerini anar.
-- Boyalar fotoğraflara sadık çizildi. Amblemler (kartal, logo, yıldız) basitleştirilmiş siluetlerdir ve resmî çizimlerin kopyası değildir.
+- Boyalar fotoğraflara sadık çizildi. Ay-yıldız, kuyruk işaretleri ve yazılar **resmî işaretlerin temsilî kopyasıdır**. Amblemler (kartal, logo, yıldız) basitleştirilmiş siluetlerdir ve resmî çizimlerin birebir kopyası değildir.
+- **Varsayılan boya:** kaplama indeksinde `default: true` taşıyan giriş, seçim yapılmamışsa uçuşta ve menüde varsayılandır (`defaultLivery`, `src/aircraft/livery.js`). NF-5A'da bu, gerçek Türk Yıldızları düzenidir (brand kaplaması). Brand dosyası olmayan derlemede git'teki kurgusal gösteri boyası görünür. F-16'nın varsayılanı standart THK boyası kalır; SoloTürk seçilebilen bir kaplamadır.
