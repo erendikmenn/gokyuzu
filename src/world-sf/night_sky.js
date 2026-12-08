@@ -35,6 +35,7 @@ vec3 nightSky(vec3 dir, float horizon) {
     float cm = dot(dir, uMoonDir);
     float d = acos(clamp(cm, -1.0, 1.0));
     const float MR = 0.0085;   // (angular radius: ~1.9 × the real 0.26°, so the disk reads at phone resolution)
+    float fwR = fwidth(d) / MR;   // (the disk edge's derivative, taken before the non-uniform branch)
     if (d < MR * 1.2) {
       vec3 t1 = normalize(cross(uMoonDir, vec3(0.0, 1.0, 0.0))), t2 = cross(t1, uMoonDir);
       vec3 off = dir - uMoonDir * cm;
@@ -43,7 +44,7 @@ vec3 nightSky(vec3 dir, float horizon) {
       vec3 n = p.x * t1 + p.y * t2 - sqrt(max(1.0 - r * r, 0.0)) * uMoonDir;   // (the hemisphere facing the camera)
       float lit = smoothstep(-0.03, 0.10, dot(n, uRealSun));                 // phase: lit by the real sun
       float maria = 0.82 - 0.24 * smoothstep(0.45, 0.8, 0.5 + 0.5 * sin(p.x * 4.7 + 1.3) * sin(p.y * 3.9 - 0.6 + p.x));
-      float aa = 1.0 - smoothstep(1.0 - 1.5 * fwidth(r), 1.0, r);
+      float aa = 1.0 - smoothstep(1.0 - 1.5 * fwR, 1.0, r);
       col = mix(col, vec3(1.0, 0.96, 0.88) * (0.012 + 0.95 * lit * maria), aa);
     }
     col += vec3(0.62, 0.70, 0.95) * (0.015 * exp(-d / 0.07) + 0.045 * exp(-d / 0.012)) * (1.0 - step(d, MR));
@@ -101,12 +102,12 @@ export function createStars(count = 1800) {
   geo.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
   const mat = new THREE.ShaderMaterial({
     name: 'sf-stars',
-    uniforms: { uTime: { value: 0 }, uPx: { value: 1 } },
+    uniforms: { uTime: { value: 0 }, uPx: { value: 1 }, uCapCss: { value: 1e3 } },
     vertexShader: /* glsl */`
       #include <common>
       #include <logdepthbuf_pars_vertex>
       attribute float aMag; attribute vec3 aCol;
-      uniform float uTime; uniform float uPx;
+      uniform float uTime; uniform float uPx; uniform float uCapCss;
       varying vec3 vCol;
       void main() {
         float up = normalize(position).y;
@@ -115,7 +116,7 @@ export function createStars(count = 1800) {
         float tw = 1.0 + (0.08 + 0.25 * (1.0 - vis)) * sin(uTime * (7.0 + fract(aMag * 13.7) * 9.0) + aMag * 41.0);
         float size = (2.5 + 1.3 * clamp(2.0 - aMag, 0.0, 3.5)) * uPx;
         vCol = aCol * clamp(0.10 + f * 6.0, 0.0, 2.0) * vis * tw;
-        gl_PointSize = uPx > 1.5 ? min(size, 1.5 * uPx) : size;   // (high-DPR phones: at most 1.5 CSS px)
+        gl_PointSize = min(size, uCapCss * uPx);   // (uPx: drawing-buffer px per CSS px now; high-DPR displays: at most 1.5 CSS px)
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         if (vis <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         #include <logdepthbuf_vertex>

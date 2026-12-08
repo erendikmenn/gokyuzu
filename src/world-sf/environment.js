@@ -59,7 +59,7 @@ export async function createEnvironment(ctx) {
   // night (NIGHTFX.tone, docs/visual/gece.md): Khronos PBR Neutral keeps the lights' hues (ACES turns sodium orange
   // yellow and aviation red orange) and has almost no toe (ACES crushes the moonlit range to black). Night pages
   // only: the mapper is a program define, a night page compiles its programs with it at load.
-  if (nightK > 0 && NIGHTFX.tone) {
+  if (nightK > 0 && NIGHTFX.tone && !renderer.isWebGPURenderer) {
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = num('exposure', 1.0);
   }
@@ -143,7 +143,14 @@ ${NIGHT_SKY_DITHER}
   dome.onBeforeRender = (r, s, cam) => { dome.position.copy(cam.position); dome.scale.setScalar(Math.min(60000, cam.far * 0.9)); dome.updateMatrixWorld(); };
   scene.add(dome);
   const stars = nightSky ? createStars() : null;
-  if (stars) { stars.material.uniforms.uPx.value = renderer.getPixelRatio ? renderer.getPixelRatio() : 1; dome.add(stars); }
+  if (stars) {
+    // star size cap from the display's DPR (the render ratio may be capped below it on phones), scaled each frame by
+    // the current render ratio (dynamic resolution)
+    const dpr = typeof window !== 'undefined' && window.devicePixelRatio ? window.devicePixelRatio : 1;
+    stars.material.uniforms.uCapCss.value = dpr > 1.5 ? 1.5 : 1e3;
+    stars.material.uniforms.uPx.value = renderer.getPixelRatio ? renderer.getPixelRatio() : 1;
+    dome.add(stars);
+  }
 
   // ---------------- environment map (PMREM of the sky, ground-ish lower hemisphere) ----------------
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -304,7 +311,7 @@ ${NIGHT_SKY_DITHER}
       if (nodeRedo > 0) redoNode(dt);
       time += dt;
       skyUniforms.uTime.value = time;
-      if (stars) stars.material.uniforms.uTime.value = time;
+      if (stars) { stars.material.uniforms.uTime.value = time; if (renderer.getPixelRatio) stars.material.uniforms.uPx.value = renderer.getPixelRatio(); }
       if (scene.fog && scene.fog.isFog) scene.fog.far = time % 100000;
       const b = bank && bank.mesh.visible ? bank.update(dt, camera) : NO_BANK;
       skyUniforms.uBank.value.set(b.inside, b.topAbove);
