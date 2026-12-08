@@ -218,7 +218,9 @@ impl Aero {
             let plate = cd0 + self.cd90 * sa * sa;
             if plate > cd { cd += (plate - cd) * sep; }
         }
-        cd += 0.5 * m::abs(m::sin(st.beta)) * self.cyb_drag * 0.3;
+        // sideslip drag, smooth in β (fixedwing-aero.js)
+        let sb = m::sin(st.beta);
+        cd += 0.9 * self.cyb_drag * sb * sb;
         out.cd = cd;
         out.k = k;
         cd
