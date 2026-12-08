@@ -46,12 +46,12 @@ TR = {  # Turkish names used by collisions
 
 def end_glideslope(end):
     """Approach angle (deg) of a runways.json end: its optional `glideslope` when finite and 2.5-4.5, else 3.0 (the
-    rule of src/flight/fixedwing-autopilot.js endGlideslope and the Rust runway_ends_from_json)."""
+    rule of src/flight/fixedwing-autopilot.js endGlideslopeDeg and the Rust runway_ends_from_json). Only a JSON number
+    counts: a string such as "3.5" or a boolean is not a glide slope there (Number.isFinite / as_f64), so not here."""
     g = end.get('glideslope')
-    try:
-        g = float(g)
-    except (TypeError, ValueError):
+    if isinstance(g, bool) or not isinstance(g, (int, float)):
         return 3.0
+    g = float(g)
     return g if math.isfinite(g) and 2.5 <= g <= 4.5 else 3.0
 
 
