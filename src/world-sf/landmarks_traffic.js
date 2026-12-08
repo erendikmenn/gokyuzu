@@ -129,6 +129,7 @@ export async function createTraffic(ctx, items, prepare) {
       inst.forEach((im, k) => {
         if (!im) return;
         im.count = n[k];
+        if (!n[k]) return;   // (nothing drawn: no upload; the next frame with cars writes and flags the buffer again)
         im.instanceMatrix.needsUpdate = true;
         if (im.instanceColor) im.instanceColor.needsUpdate = true;
       });
