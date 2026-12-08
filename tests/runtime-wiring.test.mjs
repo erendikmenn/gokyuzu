@@ -6,6 +6,8 @@
 //   - free flight: a quiet submission is "sent" while in flight, offered again in "Sıralama" when the POST failed;
 //     a Günün inişi touchdown at 23:59:59 rated after midnight is recorded for its own day; a series begun then goes
 //     to the weekly board of the week it began in
+//   - the real landing card (src/ui/landing.js, a minimal fake DOM) with the clock frozen across a Sunday 23:59:59
+//     touchdown and its Monday 00:00:01.5 rating: the POSTs it leads to pass the shipped validator
 import * as nodeModule from 'node:module';
 import { readFileSync } from 'node:fs';
 
@@ -94,12 +96,15 @@ const world = (runways) => ({ runways, getGroundHeight: () => 0, getObstacleHeig
     const td = { x: e.x + e.dx * along, z: e.z + e.dz * along, heading: e.course / DEG, track: e.course / DEG, vs: -(o.fpm ?? 120) / FPM, roll: 0, pitch: 4, gs: 70, onRunway: true };
     const c = scoreLanding(td, { category: 'airliner', ends: ENDS });
     if (o.at) c.at = o.at;
+    if (o.assisted) c.assisted = true;
     return { c, td };
   };
   const make = () => {
     const listeners = [];
     const landing = { onResult: (cb) => listeners.push(cb), reset() {}, setProfile() {}, debug: () => ({ pending: null }) };
-    const ffc = createFreeFlightChallenges({ state: { world: world(RW.sf), flight: fakeFlight(), def: { id: 'a320neo', spec: { category: 'airliner' } } }, camera: null, hud: null, landing, set, aircraft: 'a320neo', canToggle: () => true });
+    const fl = fakeFlight();
+    const ffc = createFreeFlightChallenges({ state: { world: world(RW.sf), flight: fl, def: { id: 'a320neo', spec: { category: 'airliner' } } }, scene: { add() {}, remove() {} }, camera: null, hud: null, landing, set, aircraft: 'a320neo', canToggle: () => true });
+    ffc.__f = fl;
     return { ffc, land: (name, o) => { const { c, td } = card(name, o); for (const cb of listeners) cb(c, td); return c; } };
   };
   const board = (ffc, id) => { ffc.panel.opts.onBoard(id); const v = ffc.panel.shown[ffc.panel.shown.length - 1]; return v && v.x.submit; };
@@ -126,6 +131,39 @@ const world = (runways) => ({ runways, getGroundHeight: () => 0, getObstacleHeig
   check('Free flight: a landing best sent quietly (its card did not open) is not offered in "Sıralama" in flight or once taken; a failed POST is offered again',
     ok.quiet && ok.after === null && bad.quiet && bad.after && bad.after.score === bad.quiet.score && pend.inFlight === null && pend.after === null && pend.afterRelease && pend.afterRelease.score === pend.quiet.score,
     JSON.stringify({ ok: [!!ok.quiet, ok.after], bad: bad.after, pend: [pend.inFlight, pend.after, pend.afterRelease && pend.afterRelease.score] }));
+
+  // an assisted landing under a better manual one: its card does not open (the series' does), and it leads the
+  // "Destekli" list → it goes out quietly to as-ff-landing
+  {
+    for (const k of Object.keys(mem)) delete mem[k];
+    lbCalls.length = 0; globalThis.__lb.reply = async () => ({ rank: 1 });
+    const { land } = make();
+    land('KSFO 28R', { fpm: 90 }); land('KOAK 30', { fpm: 200 });
+    const c3 = land('KNGZ 24', { fpm: 260, assisted: true });
+    await tick();
+    const as = lbCalls.find((o) => o.board === 'as-ff-landing');
+    check('Free flight: an assisted landing below the manual best (the first on the "Destekli" list) goes out quietly to as-ff-landing',
+      as && as.score === c3.points * 20 && as.assisted, JSON.stringify(lbCalls.map((o) => [o.board, o.score])));
+  }
+
+  // a timed run (Alçak geçiş, 5 gates): its time goes with the stored record, so "Sıralama" and the result are one
+  // submission (the same board, score, stars, sec, aircraft)
+  {
+    for (const k of Object.keys(mem)) delete mem[k];
+    lbCalls.length = 0;
+    const { ffc } = make();
+    const f = ffc.__f, e = ffc.tracker.byId['low-pass'], G = e.gates;
+    const put = (x, y, z, dt) => { f.position = { x, y, z }; f.velocity = { x: 0, y: 0, z: 0 }; ffc.update(dt); };
+    put(G[0].x - G[0].nx * 300, 40, G[0].z - G[0].nz * 300, 0.1);
+    for (const g of G) { put(g.x - g.nx * 60, 40, g.z - g.nz * 60, 6); put(g.x + g.nx * 60, 40, g.z + g.nz * 60, 0.5); }
+    const r = ffc.session.find((x) => x.id === 'low-pass');
+    await new Promise((ok) => setTimeout(ok, 1300));
+    const res = ffc.panel.shown.find((v) => v.r.id === 'low-pass');
+    const o = board(ffc, 'low-pass');
+    check('Free flight: a timed run\'s "Sıralama" offer carries its time — the same submission as its result (score, stars, sec)',
+      r && r.ok && Number.isFinite(r.time) && o && res && res.x.submit && o.sec === r.time && o.score === res.x.submit.score && o.stars === res.x.submit.stars && o.sec === res.x.submit.sec,
+      JSON.stringify({ r: r && [r.ok, r.score, r.time], o, sub: res && res.x.submit }));
+  }
 
   // Günün inişi at 23:59:59 yesterday (İstanbul), rated after midnight: yesterday's record and submission
   {
@@ -162,6 +200,79 @@ const world = (runways) => ({ runways, getGroundHeight: () => 0, getObstacleHeig
     check('Free flight: an İniş serisi begun on a Sunday 23:59:59 (the week\'s pick) and finished now goes to that week\'s weekly board',
       wk && weekly && weekly.board === wk.board, JSON.stringify({ sun: sun && new Date(sun).toISOString(), want: wk && wk.board, got: weekly && weekly.board }));
   }
+}
+
+// ---- 3. the real landing card across a real midnight (clock frozen: Sunday 23:59:59 → Monday 00:00:01.5 İstanbul) ----
+{
+  const { createLandingCard } = await import('../src/ui/landing.js');
+  const { checkScore } = await import('../infra/leaderboard/lambda/validate.mjs');
+  const RULES = JSON.parse(readFileSync(new URL('../infra/leaderboard/lambda/rules.json', import.meta.url), 'utf8'));
+  // a minimal DOM: elements that take what the card writes; a missing child is a fresh element
+  class FakeEl {
+    constructor(tag) {
+      this.tagName = tag; this.style = {}; this.dataset = {}; this.attrs = {}; this.kids = [];
+      this.classList = { add() {}, remove() {}, toggle() {}, contains: () => false };
+      this.children = new Proxy(this.kids, { get: (t, k) => (k in t ? t[k] : /^\d+$/.test(String(k)) ? (t[k] = new FakeEl('i')) : undefined) });
+    }
+    appendChild(c) { this.kids.push(c); return c; } append(...c) { this.kids.push(...c); } prepend() {} remove() {} replaceChildren() {}
+    setAttribute(k, v) { this.attrs[k] = v; } getAttribute(k) { return this.attrs[k] ?? null; } removeAttribute(k) { delete this.attrs[k]; }
+    addEventListener() {} removeEventListener() {} contains() { return false; } querySelector() { return null; } querySelectorAll() { return []; }
+    blur() {} focus() {} getBoundingClientRect() { return { width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 }; }
+  }
+  const savedDoc = globalThis.document;
+  globalThis.document = { createElement: (t) => new FakeEl(t), body: new FakeEl('body'), head: new FakeEl('head'), documentElement: new FakeEl('html'),
+    activeElement: null, getElementById: () => null, querySelector: () => null, addEventListener() {} };
+  const RealDate = Date;
+  let NOW = RealDate.now();
+  globalThis.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(NOW); } static now() { return NOW; } };
+  try {
+    // a Sunday (İstanbul) of a week whose free-flight pick is İniş serisi
+    const today = RealDate.UTC(2026, 11, 9);
+    let sun = null;
+    for (let w = 1; w < 120 && !sun; w++) {
+      const t = today - w * 7 * 86400e3, dow = new RealDate(t).getUTCDay(), s0 = t + ((7 - dow) % 7) * 86400e3;
+      if (weeklyFor({ ff: 'land-series' }, new RealDate(s0 + 12 * 3600e3))) sun = s0;
+    }
+    const at = (h, m, sec) => sun + (h - 3) * 3600e3 + m * 60e3 + sec * 1000;   // (İstanbul UTC+3 on day `sun`)
+    const sunDay = istanbulDay(new RealDate(sun + 12 * 3600e3)), names = landingEndNames(RW.sf), dEnd = dailyLandingEnd(names, sunDay, 'sf');
+    const ENDS = runwayEnds(RW.sf), others = ['KOAK 30', 'KNGZ 24', 'KSFO 28R', 'KSFO 10L'].filter((n) => n !== dEnd);
+    const handlers = {};
+    const f = fakeFlight({ on: (ev, cb) => { (handlers[ev] = handlers[ev] || []).push(cb); }, spec: { category: 'airliner' }, onGround: true });
+    const lc = createLandingCard({ hud: { mountLayer() {} }, getWorld: () => ({ runways: RW.sf }) });
+    lc.attach(f, { id: 'a320neo', spec: { category: 'airliner' } });
+    for (const k of Object.keys(mem)) delete mem[k];
+    lbCalls.length = 0;
+    globalThis.__lb.reply = async (o) => (o.board === 'ff-daily-land' ? null : { rank: 1 });   // (the daily POST fails)
+    const set = await loadChallengeSet('sf');
+    const ffc = createFreeFlightChallenges({ state: { world: world(RW.sf), flight: f, def: { id: 'a320neo', spec: { category: 'airliner' } } }, camera: null, hud: null, landing: lc, set, aircraft: 'a320neo', canToggle: () => true });
+    // a touchdown at `t0`: the card rates it once 2.5 s on the ground have passed (the clock runs on)
+    const touch = (name, t0) => {
+      const e = ENDS.find((r) => r.name === name), sp = 70;
+      f.position = { x: e.x + e.dx * 380, y: e.elevation || 0, z: e.z + e.dz * 380 };
+      f.velocity = { x: e.dx * sp, y: 0, z: e.dz * sp };
+      f.heading = e.course / DEG; f.verticalSpeed = -120 / FPM; f.onGround = true;
+      NOW = t0;
+      for (const cb of handlers.touchdown) cb({ verticalSpeed: -120 / FPM, onRunway: true });
+      for (let i = 0; i < 60 && lc.debug().pending; i++) { NOW += 100; lc.update(0.1, f); }
+    };
+    touch(others[0], at(23, 50, 0)); touch(others[1], at(23, 55, 0));
+    touch(dEnd, at(23, 59, 59));   // rated Monday 00:00:01.5: the series completes, Günün inişi goes out quietly (and fails)
+    const rated = NOW;
+    await new Promise((ok) => setTimeout(ok, 0));
+    const sctx = { rules: RULES, stage: 'production', now: rated };
+    const body = (o) => ({ mission: o.board, day: o.day || undefined, score: o.score, stars: o.stars, ac: o.ac, sec: o.sec, sid: 'abcdefghijklmnopqrstuv' });
+    const daily = lbCalls.find((o) => o.board === 'ff-daily-land'), weekly = lbCalls.find((o) => o.weekly);
+    const wk = weeklyFor({ ff: 'land-series' }, new RealDate(at(23, 50, 0)));
+    // Monday: "Sıralama" of Günün inişi offers Sunday's failed result, for Sunday
+    NOW = rated + 60e3;
+    ffc.panel.opts.onBoard('daily-land');
+    const v = ffc.panel.shown[ffc.panel.shown.length - 1];
+    check(`Landing card across midnight (${sunDay} 23:59:59 → Monday 00:00:01.5): Günün inişi POST for ${sunDay} and the series' weekly POST (${wk && wk.board}) pass the shipped validator; Monday's "Sıralama" offers the failed daily result for ${sunDay}`,
+      istanbulDay(new RealDate(rated)) !== sunDay && daily && daily.day === sunDay && checkScore(body(daily), sctx).ok
+      && wk && weekly && weekly.board === wk.board && checkScore(body(weekly), sctx).ok
+      && v && v.r.id === 'daily-land' && v.r.day === sunDay && v.x.submit && v.x.submit.score === daily.score && v.x.submit.stars === daily.stars,
+      JSON.stringify({ sunDay, rated: new RealDate(rated).toISOString(), daily, weekly, dv: daily && checkScore(body(daily), sctx), wv: weekly && checkScore(body(weekly), sctx), offer: v && [v.r.id, v.r.day, v.x.submit] }));
+  } finally { globalThis.Date = RealDate; if (savedDoc === undefined) delete globalThis.document; else globalThis.document = savedDoc; }
 }
 
 // ---- report -------------------------------------------------------------------------------------------------------------

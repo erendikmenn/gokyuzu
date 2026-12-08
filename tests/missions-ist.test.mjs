@@ -537,6 +537,40 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
     const low = boardOffer('ist', 'ist-bogazici', def('ist-bogazici'), 'ff-ist-bogazici', new Set(), rg), lowNoRange = offer('ist-bogazici');
     check('"Sıralama": a stored 900 on ff-ist-bogazici (rules 1000–1800) is not offered with the board\'s range (it would get `score`)',
       rg && rg[0] === 1000 && low === null && lowNoRange && lowNoRange.score === 900 && !checkScore({ mission: 'ff-ist-bogazici', score: 900, stars: 1, ac: 'f16', sid: 'abcdefghijklmnopqrstuv' }, SCTX).ok, JSON.stringify({ rg, low }));
+    // ... and the best one inside them is: a legacy 1900 (rules ≤ 1800) then a valid 1700 → 1700 offered; an unidentified
+    // 0 then an F-22's 0 on the jet orbit → the F-22's (a record without its aircraft gives way to a tie that has it)
+    const st3 = JSON.parse(mem['gokyuzu.ffc.ist']);
+    st3.e['ist-fsm'] = { best: 1900, stars: 3, runs: 1, done: true, ac: 'f16' };
+    st3.e['ist-kiz-kulesi-jet'] = { best: 0, stars: 1, runs: 1, done: true };
+    mem['gokyuzu.ffc.ist'] = JSON.stringify(st3);
+    const rgF = boardScoreRange(SET_IST, def('ist-fsm')), rgJ = boardScoreRange(SET_IST, def('ist-kiz-kulesi-jet'));
+    recordChallenge('ist-fsm', { ok: true, score: 1700, stars: 3, ac: 'f16', board: 'ff-ist-fsm', range: rgF }, 'ist');
+    recordChallenge('ist-kiz-kulesi-jet', { ok: true, score: 0, stars: 1, ac: 'f22', board: 'ff-ist-kiz-kulesi-jet', range: rgJ }, 'ist');
+    const inF = boardOffer('ist', 'ist-fsm', def('ist-fsm'), 'ff-ist-fsm', new Set(), rgF), inJ = boardOffer('ist', 'ist-kiz-kulesi-jet', def('ist-kiz-kulesi-jet'), 'ff-ist-kiz-kulesi-jet', new Set(), rgJ);
+    // ... and keeps it over the next runs: a lower 1600, then a failed run, leave the 1700; an F-16 0 later keeps the
+    // F-22's (a tie, as flown)
+    recordChallenge('ist-fsm', { ok: true, score: 1600, stars: 2, ac: 'f16', board: 'ff-ist-fsm', range: rgF }, 'ist');
+    const inF2 = boardOffer('ist', 'ist-fsm', def('ist-fsm'), 'ff-ist-fsm', new Set(), rgF);
+    recordChallenge('ist-fsm', { ok: false, score: 0, stars: 0, ac: 'f16', board: 'ff-ist-fsm', range: rgF }, 'ist');
+    const inF3 = boardOffer('ist', 'ist-fsm', def('ist-fsm'), 'ff-ist-fsm', new Set(), rgF);
+    recordChallenge('ist-kiz-kulesi-jet', { ok: true, score: 0, stars: 1, ac: 'f16', board: 'ff-ist-kiz-kulesi-jet', range: rgJ }, 'ist');
+    const inJ2 = boardOffer('ist', 'ist-kiz-kulesi-jet', def('ist-kiz-kulesi-jet'), 'ff-ist-kiz-kulesi-jet', new Set(), rgJ);
+    check('"Sıralama" offers the best record the board can take, and keeps it: a valid 1700 under a legacy 1900 (rules ≤ 1800) — still after a 1600 and a failed run; an F-22 0 under an unidentified 0 — still after an F-16 0',
+      rgF[1] < 1900 && inF && inF.score === 1700 && send(inF, 'ff-ist-fsm') && inF2 && inF2.score === 1700 && inF3 && inF3.score === 1700
+      && inJ && inJ.score === 0 && inJ.ac === 'f22' && send(inJ, 'ff-ist-kiz-kulesi-jet') && inJ2 && inJ2.ac === 'f22', JSON.stringify({ rgF, inF, inF2, inF3, inJ, inJ2 }));
+    // the run's time goes with the stored record: the board's offer and that run's own result are one submission
+    // (src/ui/mission-parts.js: board, day, score, stars, sec, ac)
+    recordChallenge('ist-halic', { ok: true, score: 2280, stars: 3, ac: 'f16', board: 'ff-ist-halic', sec: 48 }, 'ist');
+    const timed = offer('ist-halic');
+    check('"Sıralama": the stored record carries its run\'s time (2280 in 48 s → sec 48)', timed && timed.score === 2280 && timed.sec === 48, JSON.stringify(timed));
+    // a result worth sending to its own list: an assisted 1760 after a manual 2000 is the "Destekli" list's best (also
+    // from an older store without lb); a lower assisted one is not
+    const st4 = JSON.parse(mem['gokyuzu.ffc.ist']); st4.e['ist-saw'] = { best: 2000, stars: 3, runs: 1, done: true, ac: 'a320neo' }; mem['gokyuzu.ffc.ist'] = JSON.stringify(st4);
+    const a1 = recordChallenge('ist-saw', { ok: true, score: 1760, stars: 2, ac: 'a320neo', assisted: true, board: 'ff-ist-inis' }, 'ist');
+    const a2 = recordChallenge('ist-saw', { ok: true, score: 1700, stars: 2, ac: 'a320neo', assisted: true, board: 'ff-ist-inis' }, 'ist');
+    const m2 = recordChallenge('ist-saw', { ok: true, score: 1900, stars: 3, ac: 'a320neo', board: 'ff-ist-inis' }, 'ist');
+    check('Per-list best: an assisted 1760 after a manual 2000 (an older store) is newListBest (not newBest); a lower assisted 1700 is not; a manual 1900 under 2000 is not',
+      a1.newListBest && !a1.newBest && !a2.newListBest && !m2.newListBest, JSON.stringify({ a1, a2, m2 }));
   } finally { if (saved === undefined) delete globalThis.localStorage; else globalThis.localStorage = saved; }
 }
 

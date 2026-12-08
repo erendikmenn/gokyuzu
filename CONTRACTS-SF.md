@@ -540,7 +540,7 @@ aircraft). Mission mode is unchanged and never builds any of this.
   rules from `CHALLENGES` (scoreMin: the points every completed run gets, `minChallengeScore`). Assisted results go to
   `as-ff-<id>` (§12 board ids). A retuned challenge (`v: n`) gets the board `ff-<id>-v<n>`; the old board stays
   readable, archived (no new entries).
-- **Progress**: localStorage `gokyuzu.ffc` `{ v: 1, e: { [id]: { best, stars, runs, done, ac, as?, bb?, sb? } } }`
+- **Progress**: localStorage `gokyuzu.ffc` `{ v: 1, e: { [id]: { best, stars, runs, done, ac, as?, bb?, sb?, lb? } } }`
   (`gokyuzu.missions` untouched; another map: `gokyuzu.ffc.<map>`). `best` / `ac` / `as`: the lifetime best (every run,
   any board; older clients write only these and `stars`, the most stars ever). `bb = { best, stars, ac, as? }`: the
   best run as flown, written with the first completion too (0 points included); stale when an older client raised
@@ -559,9 +559,14 @@ aircraft). Mission mode is unchanged and never builds any of this.
   scoreMin / scoreMax; e.g. a bridge run flown under a looser older formula) is not offered: the server would refuse it.
   A submission is remembered per page (`createSubmissions`) by progress key, board, list and score (a better run from
   another tab is offered again): confirmed ones and those in flight count as sent; a landing's results that do not
-  open their card go out quietly (`flushBatch`, `quiet`), and a failed one keeps its payload for "Sıralama" (offered
-  when the stored best is already sent, e.g. an assisted run under a better manual one). A failure never clears another
-  submission's confirmation. A daily challenge's key is its run's day (`resultKey`: `r.day`, the day of the landing's
+  open their card go out quietly (`flushBatch`, `quiet`) when they are their own list's best (`lb = { m?, as? }`:
+  `newListBest`, so an assisted landing under a better manual one still goes to the "Destekli" list), and a failed one
+  keeps its payload — and a daily one its day — for "Sıralama" (offered when the stored best is already sent; a daily
+  board with nothing for today offers an earlier day's failed result for that day). Of two failed runs with the same
+  score the one with more stars is kept; a failed run a confirmed one of its list beats or ties is not. A failure never
+  clears another submission's confirmation. `bb` / `sb` keep the run's time (`sec`): the board's offer and that run's
+  own result are one submission. The board record is the best one the board can take: a record without its aircraft
+  gives way to a tie that has it, one outside the board's rules to a run inside them. A daily challenge's key is its run's day (`resultKey`: `r.day`, the day of the landing's
   first contact, `card.at`, so a touchdown at 23:59:59 rated after midnight counts for its own day); "Sıralama" reads
   the day once. A weekly pick is the week the run began in (`runStart`): a series counts for the week of its first
   touchdown (`r.startedAt`) — begun on Sunday and finished after Monday 00:00 it is Sunday's week's, never Monday's —

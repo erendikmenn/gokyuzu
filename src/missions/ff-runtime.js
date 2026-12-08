@@ -28,7 +28,7 @@ import { createChallengeTracker, loadChallengeProgress, recordChallenge, boardOf
 
 export { loadChallengeSet };
 import { LANDING_BANDS } from './landing-score.js';
-import { dirOf, fmtDist, fmtInt, FPM, KT, resolveStart } from './util.js';
+import { dirOf, fmtDist, fmtInt, FPM, KT, resolveStart, istanbulDay } from './util.js';
 import { landingChallenges, endLabel } from './landing-challenges.js';
 import { noteActivity, noteLanding, applyAccent, streakLine } from '../retention/activity.js';
 import { weeklyFor } from '../retention/weekly.js';
@@ -209,17 +209,21 @@ export function createFreeFlightChallenges(ctx) {
     // (the store read again: another tab may have flown a better run since this page loaded)
     progress = loadChallengeProgress(set.map);
     // (the day read once: the record looked up, the submission's day and its acknowledgement all of the same day)
-    const day = e.def.daily ? e.day : undefined, key = resultKey(e, { day });
+    const today = e.def.daily ? e.day : undefined, key = resultKey(e, { day: today });
     const best = progress[key];
-    const r = { id, board: e.board, title: e.def.title, ac, ok: false, noRun: true, day };
-    // the stored best (never an older record to a versioned board, none outside the board's score rules), else a quiet
-    // submission of this page that failed (e.g. an assisted run under a better manual one: not the stored best)
-    // (the same record as a failed quiet one: its payload, which keeps the run's time)
+    // the stored best (never an older record to a versioned board, none outside the board's score rules; with its run's
+    // time), else a quiet submission of this page that failed (e.g. an assisted run under a better manual one: not the
+    // stored best; the same record: its payload, with its stars as flown); a daily challenge with nothing for today: a
+    // failed one of an earlier day, offered for that day (the server takes yesterday's)
     const stored = boardOffer(set.map, key, e.def, e.board, submitted, boardScoreRange(set, e.def));
     const sk = stored ? submissionKey(key, e.board, stored.assisted, stored.score) : null, failedOne = submitted.retry(key);
-    const again = failedOne && (!stored || failedOne.k === sk) ? failedOne : null;
+    let again = failedOne && (!stored || failedOne.k === sk) ? failedOne : null;
+    // (only while today has no record of its own; yesterday at the earliest: the server refuses older days)
+    if (!stored && !again && e.def.daily && !best) again = submitted.retryDaily(e.id, istanbulDay(new Date(Date.now() - 86400e3)));
     const offer = again ? again.o : stored;
     const k = again ? again.k : sk;
+    const day = again && again.day ? again.day : today;
+    const r = { id, board: e.board, title: e.def.title, ac, ok: false, noRun: true, day };
     panel.showResult(r, {
       best, onPlay: () => playMission(id), onSubmitted: () => { if (k) submitted.add(k); },
       submit: offer,
@@ -306,7 +310,8 @@ export function createFreeFlightChallenges(ctx) {
     // done / fail
     const r = data;
     if (e.def.objective && e.def.objective.profile && landing && landing.setProfile) landing.setProfile(null);
-    const prog = recordChallenge(resultKey(e, r), { ok: r.ok, score: r.score, stars: r.stars, ac, assisted: !!r.assisted, board: e.board }, set.map);
+    const prog = recordChallenge(resultKey(e, r), { ok: r.ok, score: r.score, stars: r.stars, ac, assisted: !!r.assisted, board: e.board,
+      sec: Number.isFinite(r.time) ? r.time : null, range: boardScoreRange(set, e.def) }, set.map);
     progress = loadChallengeProgress(set.map);
     session.push(r);
     if (session.length > 20) session.shift();
@@ -344,13 +349,14 @@ export function createFreeFlightChallenges(ctx) {
     else if (hud) lines.forEach((t, i) => setTimeout(() => { if (!crashing) hud.showMessage(t, 2600); }, (touch ? 7500 : 0) + 2800 * i));
     for (const x of list) {
       if (x === primary) continue;
-      const worth = x.r.ok && (x.prog.newBest || x.e.def.kind === 'series');
+      // (a new best of its own list: an assisted landing under a better manual one still leads the "Destekli" list)
+      const worth = x.r.ok && (x.prog.newListBest || x.e.def.kind === 'series');
       if (worth && !x.r.submitted) {
         // (sent while in flight; a failed POST is kept, with its payload, for "Sıralama")
         const r = x.r, pk = resultKey(x.e, r), k = submissionKey(pk, x.e.board, r.assisted, r.score);
         const o = { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, assisted: !!r.assisted };
         r.submitted = true;
-        submitted.quiet(pk, k, o, () => submitQuiet({ board: boardFor(x.e.board, r.assisted), day: r.day || '', ...o }))
+        submitted.quiet(pk, k, o, () => submitQuiet({ board: boardFor(x.e.board, r.assisted), day: r.day || '', ...o }), r.day || '')
           .then((res) => { if (!res) r.submitted = false; });
       }
     }

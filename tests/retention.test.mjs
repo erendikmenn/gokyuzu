@@ -12,7 +12,7 @@ import { buildMission as buildIstMission } from '../src/missions/ist/catalog.js'
 import { pendingNews } from '../src/retention/news.js';
 import { landingChallenges, landingEndNames, dailyLandingEnd, endLabel, maxLandingChallengeScore, NO_DAILY_LANDING } from '../src/missions/landing-challenges.js';
 import { BACKUP_RUNWAYS } from '../src/missions/ist/catalog.js';
-import { createChallengeTracker, CHALLENGES, maxChallengeScore, runStart } from '../src/missions/challenges.js';
+import { createChallengeTracker, CHALLENGES, maxChallengeScore, runStart, createSubmissions, submissionKey } from '../src/missions/challenges.js';
 import { MISSIONS } from '../src/missions/catalog.js';
 import { MISSIONS as IST_MISSIONS } from '../src/missions/ist/catalog.js';
 import { CHALLENGES as IST_CHALLENGES } from '../src/missions/ist/challenges.js';
@@ -235,6 +235,25 @@ const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k)
     check(`Günün inişi / İniş serisi: a touchdown at 23:59:59 (${yday}, ${yEnd}) rated after midnight counts for ${yday}; the series starts at that contact`,
       !!(d && d.day === yday && s1 && sr && sr.startedAt === at && isoWeek(istanbulDay(runStart(sr))) === isoWeek(yday)),
       JSON.stringify({ yday, yEnd, tEnd, day: d && d.day, startedAt: sr && sr.startedAt }));
+  }
+  { // failed quiet submissions (createSubmissions): two failed runs with the same score keep the one with more stars
+    // (either order: the stored record's, so "Sıralama" never sends 2★ for it); a failed one a confirmed submission of
+    // its list already beats or ties is not kept; a daily one keeps its day
+    const pk = 'land-series', k = submissionKey(pk, 'ff-land-series', false, 2700);
+    const s1 = createSubmissions();
+    await s1.quiet(pk, k, { score: 2700, stars: 3 }, () => null); await s1.quiet(pk, k, { score: 2700, stars: 2 }, () => null);
+    const s2 = createSubmissions();
+    await s2.quiet(pk, k, { score: 2700, stars: 2 }, () => null); await s2.quiet(pk, k, { score: 2700, stars: 3 }, () => null);
+    const s3 = createSubmissions();
+    s3.add(submissionKey(pk, 'ff-land-series', false, 2900));
+    await s3.quiet(pk, k, { score: 2700, stars: 3 }, () => null);
+    await s3.quiet(pk, submissionKey(pk, 'ff-land-series', true, 2700), { score: 2700, stars: 3, assisted: true }, () => null);
+    const s4 = createSubmissions(), dk = submissionKey('daily-land@20261208', 'ff-daily-land', false, 1800);
+    await s4.quiet('daily-land@20261208', dk, { score: 1800, stars: 3 }, () => null, '20261208');
+    const y = s4.retryDaily('daily-land');
+    check('Failed quiet submissions: equal score keeps the 3★ payload (3★→2★ and 2★→3★); a confirmed 2900 leaves no retry of a failed 2700 (the assisted list\'s stays); a daily one keeps its day',
+      s1.retry(pk).o.stars === 3 && s2.retry(pk).o.stars === 3 && s3.retry(pk) && s3.retry(pk).o.assisted === true && y && y.day === '20261208' && y.k === dk,
+      JSON.stringify({ a: s1.retry(pk), b: s2.retry(pk), c: s3.retry(pk), y }));
   }
   { // ff-landing (En iyi iniş): every result is the card's points × 20 — a 20-point step, its stars the card's, each
     // accepted by the shipped rules and one point off (not a multiple of 20) never produced
