@@ -9,7 +9,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
-import { createWasmFixedWing, apModeName } from '../src/flight/wasm-model.js';
+import { createWasmFixedWing, apModeName, crashText } from '../src/flight/wasm-model.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { loadFdmWasm } from '../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
 import { layout, createBuffer, StringTable, RefTable, H, AIRCRAFT_IDS } from '../src/sim/schema.js';
@@ -29,11 +29,18 @@ function check(name, ok, detail = '') { rows.push({ name, ok: !!ok, detail }); }
 function rng(seed) { let s = (seed * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 
 // Fields the WASM model does not publish yet (group.field; group.* = the whole group). The adapter's next steps empty
-// this list: commands / failures / events / crash text (step 3), assist (4), route (5).
-const MISSING = new Set([
-  'root.crashReason', 'root.crashCause',
-  'nav.*', 'assist.*', 'assistApp.*', 'assistAt.*', 'failActive.*', 'failRandom.*',
-]);
+// this list: assist (step 4), route (5).
+const MISSING = new Set(['nav.*', 'assist.*', 'assistApp.*', 'assistAt.*']);
+// event info objects: same keys in the same order, values bit for bit (THREE vectors by x / y / z)
+const EVENTS = ['warning', 'gear', 'flaps', 'reverser', 'autopilot', 'afterburner', 'stall', 'touchdown', 'takeoff', 'ditch', 'crash', 'failure', 'nav'];
+function sameInfo(a, b) {
+  if (a && a.isVector3) return !!(b && b.isVector3) && Object.is(a.x, b.x) && Object.is(a.y, b.y) && Object.is(a.z, b.z);
+  if (a === null || typeof a !== 'object') return Object.is(a, b);
+  if (b === null || typeof b !== 'object') return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i] && sameInfo(a[k], b[k]));
+}
+const showInfo = (e) => `${e[0]} ${JSON.stringify(e[1])}${e[2] ? ` at ${JSON.stringify(e[2])}` : ''}`;
 const missing = (g, f) => MISSING.has(`${g.id}.${f}`) || MISSING.has(`${g.id}.*`);
 
 // raw decoder of one group element (no view.js): words + values as published
@@ -104,6 +111,36 @@ const SCEN = [
   { name: 'rig contacts', contacts: (id) => SPECS[id].contacts.map((c) => ({ name: c.name, kind: c.kind,
     position: { x: c.position.x, y: c.position.y - (c.kind === 'main' ? 0.15 : 0), z: c.position.z + (c.kind === 'main' ? 0.3 : 0) } })),
     start: () => ({ x: 0, z: 0, heading: 0 }), pilot: (i, inp) => { inp.throttle = i < 600 ? 0.9 : 0; inp.pitch = i > 300 && i < 600 ? 0.4 : 0; inp.brake = i > 700 ? 1 : 0; }, secs: 15 },
+  // failures through the façade (inject / clear, the emergency key, fire handle, restart, APU, alternate gear), a cause
+  // string of the caller's, the random scheduler's writes, autopilot target writes (commands.js apTargets)
+  { name: 'failures', seed: 99, start: (id) => ({ x: 0, z: 0, heading: 0.2, altitude: 1500, speed: SPECS[id].spawnSpeed }),
+    cmds: {
+      30: (m) => { m.failures.random.mode = 'realistic'; m.failures.random.suspended = true; return m.failures.random.source; },
+      60: 'autopilot',
+      90: (m) => { const A = m.autopilot; A.altitude += 300; A.heading = 1.1; A.speed = 140; return A.altitude; },
+      120: (m) => m.failures.inject('fire', { index: 0, delay: 4 }),
+      420: 'fireHandle', 450: 'emergency',
+      600: (m) => m.failures.inject('hydraulic', {}),
+      700: (m) => m.failures.inject('engine', { index: m.engines.length - 1, cause: 'bird' }),
+      760: (m) => m.failures.inject('gear', { which: 'left' }),
+      800: 'gear', 900: 'emergency', 1000: 'gearAlternate',
+      1100: (m) => m.failures.clear('hydraulic'),
+      1200: (m) => m.failures.inject('engineAll', { restartable: true }),
+      1300: 'engineRestart', 1400: 'apuStart', 1500: 'emergency',
+      1800: (m) => { m.failures.clear(); return m.failures.active.size; },
+      1900: (m) => { m.failures.random.suspended = false; m.failures.random.seed(5); return m.failures.random.source; },
+    }, pilot: (i, inp) => { inp.throttle = 0.7; inp.pitch = 0.02; inp.roll = 0; }, secs: 40 },
+  // an engine failure, then a fire on another (running) engine: the model rewrites the 'engine' entry in place (_set)
+  { name: 'fire after failure', start: (id) => ({ x: 0, z: 0, heading: 0, altitude: 1500, speed: SPECS[id].spawnSpeed }),
+    cmds: { 60: (m) => m.failures.inject('engine', { index: 0 }), 120: (m) => m.failures.inject('fire', { index: m.engines.length - 1, delay: 1 }) },
+    pilot: (i, inp) => { inp.throttle = 0.7; inp.pitch = 0.02; }, secs: 8 },
+  // the random scheduler through setHost (seed 1739: its first draw fires, right after the 60 s grace period):
+  // random: true in the event and in active, count; unknown actions / kinds call nothing and emit nothing
+  { name: 'random draw', seed: 1739, start: (id) => ({ x: 0, z: 0, heading: 0, altitude: 2500, speed: SPECS[id].spawnSpeed }),
+    cmds: { 1: (m) => { m.failures.random.setHost({ mode: 'rare', hold: false }); return m.failures.random.source; },
+      // (right after a call that emitted: a stale buffer would be delivered again)
+      3700: (m) => [m.command('gear'), m.command('sas'), m.failures.inject('bogus', {}), m.failures.clear('bogus'), m.failures.random.count].join() },
+    pilot: (i, inp) => { inp.throttle = 0.75; inp.pitch = 0.01; }, secs: 63 },
   { name: 'ILS autoland', start: (id) => onFinal(id, 9000), opts: (id) => ({ approach: true, gearDown: true, flapIndex: lastDetent(id) }), cmds: { 1: 'autopilot' }, calm: true, secs: 120 },
 ];
 for (const id of IDS) for (const sc of SCEN) {
@@ -112,11 +149,26 @@ for (const id of IDS) for (const sc of SCEN) {
   const mo = sc.seed ? { failureSeed: sc.seed } : {};
   if (sc.contacts) mo.contacts = sc.contacts(id);
   const js = createFixedWingModel(SPECS[id], mo), wm = createWasmFixedWing(fdm, SPECS[id], mo);
+  const ea = [], eb = [];
+  // (touchdown: what a handler reads of the model then, autopilot.on / crashed: mission scoring does)
+  const rec = (m, log) => (t) => m.on(t, (info) => log.push([t, info, t === 'touchdown' ? { apOn: m.autopilot.on, crashed: m.crashed } : null]));
+  for (const t of EVENTS) { rec(js, ea)(t); rec(wm, eb)(t); }
+  let nEvents = 0;
+  const cmpEvents = (what) => {
+    nEvents += ea.length;
+    const k = ea.findIndex((e, j) => !eb[j] || e[0] !== eb[j][0] || !sameInfo(e[1], eb[j][1]) || !sameInfo(e[2], eb[j][2]));
+    if ((k >= 0 || ea.length !== eb.length) && bad.length < 6) {
+      const j = k >= 0 ? k : Math.min(ea.length, eb.length);
+      bad.push(`${what}: event ${j}: js ${ea[j] ? showInfo(ea[j]) : '—'} wasm ${eb[j] ? showInfo(eb[j]) : '—'}`);
+    }
+    ea.length = 0; eb.length = 0;
+  };
   P.pub.attach(js, AIRCRAFT_IDS.indexOf(id)); Q.pub.attach(wm, AIRCRAFT_IDS.indexOf(id));
   const opts = sc.opts ? sc.opts(id) : undefined;
   js.reset(sc.start(id), world, opts); wm.reset(sc.start(id), world, opts);
   const bad = [];
   const cmp = (what) => {
+    cmpEvents(what);
     P.pub.publish(js, null, 0, 0); Q.pub.publish(wm, null, 0, 0);
     const b = compare(L, P.f64, P.strings, Q.f64, Q.strings, P.refs, Q.refs);
     if (b.length && bad.length < 6) bad.push(`${what}: ${b.slice(0, 4).join('; ')}`);
@@ -135,7 +187,7 @@ for (const id of IDS) for (const sc of SCEN) {
     }
     const c = sc.cmds && sc.cmds[i];
     if (c) {
-      const a = js.command(c), b = wm.command(c);
+      const a = typeof c === 'function' ? c(js) : js.command(c), b = typeof c === 'function' ? c(wm) : wm.command(c);
       if (!Object.is(a, b) && bad.length < 6) bad.push(`frame ${i} command ${c}: js ${a} wasm ${b}`);
       cmp(`frame ${i} ${c}`);
     }
@@ -150,23 +202,30 @@ for (const id of IDS) for (const sc of SCEN) {
     P.pub.publish(js, vis ? js.getVisualState() : null, i + 1, (i + 1) / 60); Q.pub.publish(wm, vis ? wm.getVisualState() : null, i + 1, (i + 1) / 60);
     const b = compare(L, P.f64, P.strings, Q.f64, Q.strings, P.refs, Q.refs);
     if (b.length && bad.length < 6) bad.push(`step ${i}: ${b.slice(0, 4).join('; ')}`);
+    cmpEvents(`step ${i}`);
     if (js.crashed && i % 60 === 59) break;
     if (sc.calm && js.onGround && js.groundSpeed < 1) break;
   }
   check(`WASM ${id} ${sc.name}: published snapshot equals the JS model's (bit-exact; ${MISSING.size} fields / groups not yet published)`, !bad.length,
-    bad.length ? bad.join(' | ').slice(0, 500) : `${steps} steps; AP ${[...modes].filter(Boolean).join(' / ') || '—'}; ${[...seen].join(' ') || 'no warnings'}${js.crashed ? '; crashed' : ''}`);
+    bad.length ? bad.join(' | ').slice(0, 600) : `${steps} steps, ${nEvents} events; AP ${[...modes].filter(Boolean).join(' / ') || '—'}; ${[...seen].join(' ') || 'no warnings'}${js.crashed ? `; crashed: ${js.crashReason}` : ''}${js.failures.active.size ? `; failures ${[...js.failures.active.keys()].join(' ')}` : ''}`);
   wm.dispose();
 }
-// the parts the WASM model does not drive yet refuse instead of answering for the template (adapter step 3)
+// the parts the WASM model does not drive refuse instead of answering for the template
 {
   const wm = createWasmFixedWing(fdm, SPECS.a320neo, {});
   wm.reset({ x: 0, z: 0, heading: 0, altitude: 600, speed: 120 }, world);
   const throws = (fn) => { try { fn(); return false; } catch { return true; } };
-  const alt = wm.autopilot.altitude;
-  check('Not yet wired: failures.inject / clear and autopilot target writes throw (nothing answers for the template)',
-    throws(() => wm.failures.inject('engine', { index: 0 })) && throws(() => wm.failures.clear()) && throws(() => { wm.autopilot.altitude = alt + 300; })
-    && wm.failures.active.size === 0 && wm.autopilot.altitude === alt && wm.failures.supports('engine') === true, `AP altitude ${alt}`);
+  check('Not wired: failures.setRandom / random.reset / random.fire throw; inject / clear / AP targets reach the core',
+    throws(() => wm.failures.setRandom({})) && throws(() => wm.failures.random.reset()) && throws(() => wm.failures.random.fire())
+    && wm.failures.inject('engine', { index: 0 }) === true && wm.failures.active.has('engine') && wm.engines[0].out
+    && (wm.failures.clear(), wm.failures.active.size === 0) && wm.failures.supports('engine') === true);
   wm.dispose();
+}
+// crash texts: every reason code, the stall / low-speed prefixes, an obstacle's name (fixedwing.js _crash)
+{
+  const t = [crashText(2, 0, null), crashText(4, 1, null), crashText(13, 2, null), crashText(19, 1, 'Galata Kulesi'), crashText(19, 0, null)];
+  check('Crash texts as fixedwing.js _crash writes them', t[0] === 'Uçak suya düştü' && t[1] === 'Hız çok düştü (stall), uçak yere çakıldı'
+    && t[2] === 'Hız çok düştü, kuyruk yere çarptı' && t[3] === "Hız çok düştü (stall), Galata Kulesi'ne çarptı" && t[4] === 'bir engele çarptı', t.join(' / '));
 }
 // apModeName covers every code the core publishes (autopilot.rs: 0, 1 + lat * 8 + vert * 2 + app, 100..102)
 {

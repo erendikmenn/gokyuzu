@@ -12,7 +12,8 @@ pub enum Ev {
     Autopilot = 5,    // a0 = on, a1 = mode code (NaN: mode absent; -1: mode null), code = reason, a2 = refused
     Afterburner = 6,  // a0 = on
     Stall = 7,        // a0 = on
-    Touchdown = 8,    // a0 vs, a1 onRunway, a2 pitch, a3 roll, code bits: 1 belly, 2 water, 4 ditched
+    Touchdown = 8,    // a0 vs, a1 onRunway, a2 pitch, a3 roll, code bits: 1 belly, 2 water, 4 ditched; a4 autopilot.on,
+                      // a5 crashed at the emit (fixed wing: the adapter shows them to the handlers, delivered after the call)
     Takeoff = 9,      // a0 x, a1 z, a2 airspeed, a3 ias
     Ditch = 10,       // a0 vs, a1 pitch, a2 roll, a3 ias
     Crash = 11,       // code = reason, a0 cause, a1..a3 position, a4 hit handle (NaN), a5 kind

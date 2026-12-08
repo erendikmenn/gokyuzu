@@ -1338,7 +1338,8 @@ impl FixedWing {
             if self.air_time > 1.0 {
                 self.takeoff_armed = true;
                 let onr = on_runway_or(w, pos.x, pos.z, false);
-                self.emit(Ev::Touchdown, 0, &[vs, b(onr), pitch_deg, roll_deg]);
+                let at = [b(self.autopilot.on), b(self.crashed)];
+                self.emit(Ev::Touchdown, 0, &[vs, b(onr), pitch_deg, roll_deg, at[0], at[1]]);
             }
             self.air_time = 0.0;
         }
@@ -1405,7 +1406,8 @@ impl FixedWing {
             let e = EulerYXZ::from_quaternion(&quat);
             self.takeoff_armed = true;
             let onr = on_runway_or(w, pos.x, pos.z, false);
-            self.emit(Ev::Touchdown, 1, &[vel.y, b(onr), e.x / DEG, -e.z / DEG]);
+            let at = [b(self.autopilot.on), b(self.crashed)];
+            self.emit(Ev::Touchdown, 1, &[vel.y, b(onr), e.x / DEG, -e.z / DEG, at[0], at[1]]);
             self.air_time = 0.0;
         }
         hit
@@ -1428,7 +1430,7 @@ impl FixedWing {
         }
         if self.autopilot.on { self.ap_disengage(crate::autopilot::ApReason::Ditch); }
         self.emit(Ev::Ditch, 0, &[vs, pitch, roll, ias]);
-        self.emit(Ev::Touchdown, 2 | 4, &[vs, 0.0, pitch, roll]);
+        self.emit(Ev::Touchdown, 2 | 4, &[vs, 0.0, pitch, roll, b(self.autopilot.on), b(self.crashed)]);
         true
     }
 

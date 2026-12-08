@@ -177,7 +177,13 @@ pub mod fw_slot {
     /// per engine (max 4): afterburner, fuelFlow, nozzle, reverser, failed, fire, out
     pub const ENG2: usize = FAIL_INFO + 8;
     pub const ENG2_N: usize = 7;
-    pub const LEN: usize = ENG2 + 4 * ENG2_N;
+    /// failures.random: mode (0 off / 1 rare / 2 realistic), suspended, source (0 auto / 1 manual), count, elapsed
+    pub const RANDOM: usize = ENG2 + 4 * ENG2_N;
+    /// failures.active per kind (failures::Kind order, FAIL_N values each; all NaN = not active): index, restartable,
+    /// cause (FailCause), delay, systems (mask over hydSystems), which (Which), alternate, mode (tail rotor), random
+    pub const FAIL_ACTIVE: usize = RANDOM + 5;
+    pub const FAIL_N: usize = 9;
+    pub const LEN: usize = FAIL_ACTIVE + 6 * FAIL_N;
 }
 
 /// Visual block slots (`gk_fw_visual`: FixedWing::get_visual_state, src/flight/fixedwing.js getVisualState).
@@ -283,6 +289,17 @@ impl FwHandle {
             let x = &e[i];
             s[ENG2 + ENG2_N * i..ENG2 + ENG2_N * (i + 1)].copy_from_slice(&[x.afterburner, x.fuel_flow, x.nozzle, x.reverser,
                 x.failed as u8 as f64, x.fire as u8 as f64, x.out as u8 as f64]);
+        }
+        let fm = &f.failures;
+        let r = &fm.random;
+        s[RANDOM..RANDOM + 5].copy_from_slice(&[r.mode as u8 as f64, r.suspended as u8 as f64, r.source as u8 as f64, r.count as f64, r.elapsed]);
+        for k in 0..6 {
+            let o = &mut s[FAIL_ACTIVE + FAIL_N * k..FAIL_ACTIVE + FAIL_N * (k + 1)];
+            match &fm.active[k] {
+                None => o.fill(f64::NAN),
+                Some(a) => o.copy_from_slice(&[a.index as f64, a.restartable as u8 as f64, a.cause as u8 as f64, a.delay, a.systems as f64,
+                    a.which as u8 as f64, a.alternate as u8 as f64, a.mode as f64, a.random as u8 as f64]),
+            }
         }
         // events
         let ev = f.events.as_slice();
@@ -425,13 +442,27 @@ pub unsafe extern "C" fn gk_fw_random_set(h: *mut FwHandle, mode: i32, suspended
     match mode { 0 => r.mode = Mode::Off, 1 => r.mode = Mode::Rare, 2 => r.mode = Mode::Realistic, _ => {} }
     if suspended >= 0 { r.suspended = suspended != 0; }
     match source { 0 => r.source = Source::Auto, 1 => r.source = Source::Manual, _ => {} }
+    fw(h).publish();
+}
+
+/// Autopilot target writes (src/sim/commands.js apTargets: `autopilot.altitude = …`); NaN leaves a target alone.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_ap_set(h: *mut FwHandle, altitude: f64, heading: f64, speed: f64) {
+    let x = fw(h);
+    let a = &mut x.model.autopilot;
+    if !altitude.is_nan() { a.altitude = altitude; }
+    if !heading.is_nan() { a.heading = heading; }
+    if !speed.is_nan() { a.speed = speed; }
+    x.publish();
 }
 
 /// `failures.random.seed(n)` (an 'auto' source becomes 'manual', like the JS).
 /// # Safety
 /// Valid handle.
 #[no_mangle]
-pub unsafe extern "C" fn gk_fw_random_seed(h: *mut FwHandle, seed: u32) { fw(h).model.failures.random.seed(seed); }
+pub unsafe extern "C" fn gk_fw_random_seed(h: *mut FwHandle, seed: u32) { fw(h).model.failures.random.seed(seed); fw(h).publish(); }
 
 /// What the game host says (failures.js `_readHost`: `globalThis.__game` drives this model): present 0 = no game host
 /// (Node); mode = normMode(settings.failures) code; hold = onboarding.tutorialActive.

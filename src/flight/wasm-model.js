@@ -12,10 +12,36 @@
 // every call the values the WASM state block carries are copied into those properties (position / quaternion /
 // velocity / angularVelocity stay the same THREE objects). Keys the state block does not carry yet keep the template's
 // initial values: tests/sim-wasm.test.mjs lists them (MISSING) and the next steps fill them in.
+//
+// Events: the core records them during a call; they are delivered to the listeners after the call (the JS model calls
+// them during it), with the same info objects (types, keys, key order). A listener that reads the model sees its state
+// at the end of the call, except `touchdown`: autopilot.on / crashed as they were at the emit (mission scoring reads
+// them). Known difference: gear / flaps handlers see the new gearHandleDown / flapsIndex (the JS readouts lag a step). failures: a façade over the core's manager (active / random as the JS objects publish them).
 import { createFixedWingModel } from './fixedwing.js';
 import { runwayEnds } from './fixedwing-autopilot.js';
+import { turkishDative } from './fixedwing-util.js';
+import { FAILURE_KINDS } from './failures.js';
 import { FW_STATE as S, FW_FLAG, FW_FLAG2, FW_VIS as V, WARN_NAMES, ATHR_MODES, CONTROL_LAWS, APU_STATES, VSPEED_KEYS,
-  FAIL_INFO_KEYS, ENG2_KEYS } from '../../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
+  FAIL_INFO_KEYS, FW_ACTIONS, EVENT_TYPES, RANDOM_MODES, FAIL_CAUSES, FAIL_WHICH, AP_REASONS, NAV_EVENTS } from '../../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
+
+// fixedwing.rs Reason → fixedwing.js _crash texts (Obstacle: `${turkishDative(hit)} çarptı`); Cause → crashCause
+const CRASH_TEXTS = ['', 'Sayısal hata', 'Uçak suya düştü', 'Uçak araziye çarptı', 'Uçak yere çakıldı', 'Çok sert iniş: iniş takımı kırıldı',
+  'İniş takımı kırıldı', 'İniş takımları açılmadan gövde üzerine inildi', 'Kuyruk yere sert çarptı', 'Çok sert iniş',
+  'Yatış açısı çok fazlaydı, kanat yere vurdu', 'Burun tekerleği önce yere çarptı', 'Gövde yere sert çarptı', 'Kuyruk yere çarptı',
+  'Burun yere çarptı', 'Gövde yere çarptı', 'Motor yere çarptı', 'Kanat ucu yere çarptı', 'Uçak ters döndü ve yere çakıldı'];
+const CRASH_OBSTACLE = 19;
+const CRASH_CAUSES = ['', 'stall', 'lowspeed'];
+/** fixedwing.js _crash's text for the core's reason / cause codes (hit: the object world.hitTest returned). */
+export function crashText(code, causeCode, hit) {
+  let reason = code === CRASH_OBSTACLE ? `${turkishDative(hit)} çarptı` : CRASH_TEXTS[code] ?? '';
+  const cause = CRASH_CAUSES[causeCode] ?? '';
+  if (cause) {
+    const r = code === CRASH_OBSTACLE ? reason : reason.charAt(0).toLocaleLowerCase('tr') + reason.slice(1);
+    reason = `Hız çok düştü${cause === 'stall' ? ' (stall)' : ''}, ${r}`;
+  }
+  return reason;
+}
+const normMode = (m) => (m === 'off' || m === 'rare' || m === 'realistic' ? m : m === true ? 'rare' : 'off');   // failures.js
 
 const LAT = ['HDG', 'NAV', 'LOC'], VERT = ['ALT', 'CLB', 'DES', 'G/S'];
 // autopilot.rs ApMode codes: 0 = '', 1 + lateral * 8 + vertical * 2 + app, 100 LAND / 101 FLARE / 102 ROLLOUT
@@ -25,9 +51,9 @@ AP_MODES[100] = 'LAND'; AP_MODES[101] = 'FLARE'; AP_MODES[102] = 'ROLLOUT';
 /** autopilot.rs ApMode code → fixedwing-autopilot.js A.mode string (no allocation: a table). */
 export function apModeName(c) { return AP_MODES[c] ?? ''; }
 
-/** A part of the JS model the WASM model does not drive yet: any call throws instead of answering for a model that is
- *  not flying (the template's own objects would accept a failure injection and report it). */
-function notWired(what) { return () => { throw new Error(`wasm-model: ${what} is not wired to the WASM core yet`); }; }
+/** A part of the JS model the WASM model does not drive: any call throws instead of answering for a model that is not
+ *  flying (the template's own objects would accept it and report it). */
+function notWired(what) { return () => { throw new Error(`wasm-model: ${what} is not wired to the WASM core`); }; }
 
 // root number fields copied from the state block as they are
 const NUM = [
@@ -51,6 +77,116 @@ const VIS_LIGHTS = ['nav', 'strobe', 'beacon', 'landing', 'taxi'];
 const VIS_ENG = ['n1', 'throttle', 'afterburner', 'nozzle', 'reverser'];
 
 const hidden = (o, k, v) => Object.defineProperty(o, k, { value: v, writable: true, enumerable: false, configurable: true });
+
+/** failures.random over the core (failures.js RandomFailures: the published keys read the state block). */
+class WasmRandom {
+  constructor(m) {
+    hidden(this, '_m', m);
+    hidden(this, '_host', null);
+    hidden(this, '_hostOut', { mode: 'off', hold: false });
+    // (the JS object's published keys, in its order; `last` is not carried by the core)
+    for (const k of ['mode', 'suspended', 'source', 'elapsed']) {
+      Object.defineProperty(this, k, { enumerable: true, configurable: true, get: () => this._get(k), set: (v) => this._set(k, v) });
+    }
+    this.last = null;
+    Object.defineProperty(this, 'count', { enumerable: true, configurable: true, get: () => this._get('count'), set: notWired('failures.random.count =') });
+  }
+  _get(k) {
+    const s = this._m._w.state, o = S.RANDOM;
+    switch (k) {
+      case 'mode': return RANDOM_MODES[s[o]];
+      case 'suspended': return s[o + 1] !== 0;
+      case 'source': return s[o + 2] === 1 ? 'manual' : 'auto';
+      case 'count': return s[o + 3];
+      default: return s[o + 4];
+    }
+  }
+  _set(k, v) {
+    const w = this._m._w;
+    if (k === 'mode') w.setRandom({ mode: normMode(v) });
+    else if (k === 'suspended') w.setRandom({ suspended: !!v });
+    else if (k === 'source') w.setRandom({ source: v === 'auto' ? 'auto' : 'manual' });   // (tick tests === 'auto')
+    else throw new Error(`wasm-model: failures.random.${k} is read-only here`);
+  }
+  seed(n) { this._m._w.seedRandom(n); }
+  /** The sim host's seed: the RNG only (`source` is kept). */
+  hostSeed(n) { const src = this.source; this._m._w.seedRandom(n); this._m._w.setRandom({ source: src }); }
+  setHost(h) { this._host = h || null; }
+  /** What _readHost would see now (pushed to the core before every step: it reads it once a second, as the JS). */
+  _pushHost() {
+    const h = this._host, o = this._hostOut, g = globalThis.__game;
+    if (h) { o.mode = normMode(h.mode); o.hold = !!h.hold; }
+    else if (g && g.flight === this._m) { o.mode = normMode(g.settings && g.settings.failures); o.hold = !!(g.onboarding && g.onboarding.tutorialActive); }
+    else { this._m._w.setRandomHost(null); return; }
+    this._m._w.setRandomHost(o);
+  }
+}
+WasmRandom.prototype.reset = notWired('failures.random.reset');
+WasmRandom.prototype.fire = notWired('failures.random.fire');
+
+/** model.failures over the core (failures.js FailureManager): active = a Map rebuilt from the state block when it changes. */
+class WasmFailures {
+  constructor(m, tpl) {
+    hidden(this, '_m', m);
+    hidden(this, '_tf', tpl.failures);
+    hidden(this, '_hyd', tpl._fl && tpl._fl.T ? tpl._fl.T.hydSystems : []);
+    hidden(this, '_sig', new Float64Array(6 * S.FAIL_N).fill(NaN));
+    hidden(this, '_cause', [null, null, null, null, null, null]);   // a cause string the caller gave (FailCause 5)
+    this.active = new Map();
+    this.random = new WasmRandom(m);
+  }
+  supports(kind) { return this._tf.supports(kind); }
+  has(kind) { return this.active.has(kind); }
+  inject(kind, opts) {
+    const k = FAILURE_KINDS.indexOf(kind);
+    if (k < 0) return false;   // (the core is not called: no events)
+    const r = this._m._w.inject(kind, opts);
+    if (r) {
+      // (before the events are decoded) a cause string of the caller's; re-injecting replaces: the new one goes last
+      this._cause[k] = opts && opts.cause && !FAIL_CAUSES.includes(opts.cause) ? String(opts.cause) : null;
+      this.active.delete(kind);
+    }
+    this._m._after();
+    return r;
+  }
+  clear(kind) {
+    if (kind !== undefined && kind !== null && !FAILURE_KINDS.includes(kind)) return;   // (as the JS: nothing, no events)
+    this._m._w.clear(kind);
+    this._m._after();
+  }
+  /** failures.active.get(kind)-shaped object (normalize's keys, then random) from the state slots at `o`. */
+  _opts(k, s, o) {
+    const random = s[o + 8] === 1;
+    let r;
+    switch (FAILURE_KINDS[k]) {
+      case 'engine': r = { index: s[o], restartable: s[o + 1] === 1, cause: this._causeName(k, s[o + 2]) }; break;
+      case 'engineAll': r = { restartable: s[o + 1] === 1, cause: this._causeName(k, s[o + 2]) }; break;
+      case 'fire': r = { index: s[o], delay: s[o + 3] }; break;
+      case 'hydraulic': r = { systems: this._systems(s[o + 4]) }; break;
+      case 'gear': r = { which: FAIL_WHICH[s[o + 5]], alternate: s[o + 6] === 1 }; break;
+      default: r = { mode: s[o + 7] === 1 ? 'fixed' : 'drive' };
+    }
+    if (random) r.random = true;
+    return r;
+  }
+  _causeName(k, c) { return c === 5 ? this._cause[k] : FAIL_CAUSES[c]; }
+  _systems(mask) { const out = []; for (let i = 0; i < this._hyd.length; i++) if (mask & (1 << i)) out.push(this._hyd[i]); return out.join('+'); }
+  /** After a call: rebuild the changed kinds of `active` (no allocation when nothing changed). */
+  _sync() {
+    const s = this._m._w.state, sig = this._sig, N = S.FAIL_N;
+    for (let k = 0; k < 6; k++) {
+      const o = S.FAIL_ACTIVE + N * k;
+      let same = true;
+      for (let j = 0; j < N; j++) if (!Object.is(s[o + j], sig[k * N + j])) { same = false; break; }
+      const kind = FAILURE_KINDS[k], on = !Number.isNaN(s[o + 8]);   // (an active kind's slots are all numbers)
+      if (same && on === this.active.has(kind)) continue;
+      for (let j = 0; j < N; j++) sig[k * N + j] = s[o + j];
+      if (!on) this.active.delete(kind);
+      else this.active.set(kind, this._opts(k, s, o));
+    }
+  }
+}
+WasmFailures.prototype.setRandom = notWired('failures.setRandom');
 
 export class WasmFixedWing {
   constructor(fdm, spec, { contacts, failureSeed } = {}) {
@@ -80,17 +216,19 @@ export class WasmFixedWing {
       }
       this[k] = tpl[k];
     }
-    // the template's failure manager would accept injections the core never sees: until the adapter wires them
-    // (step 3), a façade with the same shape (the published groups read `active` / `random`) that refuses changes
-    const tf = tpl.failures;
-    this.failures = { active: new Map(), random: tf.random, supports: (kind) => tf.supports(kind),
-      inject: notWired('failures.inject'), clear: notWired('failures.clear'), setRandom: notWired('failures.setRandom') };
+    // failures: the core's manager behind the JS FailureManager's shape (the published groups read active / random)
+    this.failures = new WasmFailures(this, tpl);
+    hidden(this, '_crashKey', -1);
+    hidden(this, '_dropWarned', false);
     this.warnings = { ...tpl.warnings };
-    // autopilot targets written by commands.js (apTargets) are not passed to the core yet: refuse them (step 3)
+    // autopilot targets (commands.js apTargets writes them): passed to the core
     const ap = { ...tpl.autopilot };
     hidden(this, '_ap', { altitude: 0, heading: 0, speed: 0 });
     for (const k of ['altitude', 'heading', 'speed']) {
-      Object.defineProperty(ap, k, { enumerable: true, configurable: true, get: () => this._ap[k], set: notWired(`autopilot.${k} =`) });
+      Object.defineProperty(ap, k, { enumerable: true, configurable: true, get: () => this._ap[k], set: (v) => {
+        this._w.apSet(k === 'altitude' ? v : NaN, k === 'heading' ? v : NaN, k === 'speed' ? v : NaN);
+        this._pull();
+      } });
     }
     this.autopilot = ap;
     this.engines = tpl.engines.map((e) => ({ ...e }));
@@ -137,6 +275,13 @@ export class WasmFixedWing {
     if (this.tvc) this.tvc.pitch = s[S.TVC_PITCH];
     const pt = s[S.PENDING_THROTTLE];
     this._pending = Number.isNaN(pt) ? null : pt;
+    // crash text: built when the reason changes (the obstacle's name comes from the object world.hitTest returned)
+    const ck = s[S.CRASH_REASON] * 4 + s[S.CRASH_CAUSE];
+    if (ck !== this._crashKey) {
+      this._crashKey = ck;
+      this.crashReason = crashText(s[S.CRASH_REASON], s[S.CRASH_CAUSE], this._w.crashHit);
+      this.crashCause = CRASH_CAUSES[s[S.CRASH_CAUSE]] ?? '';
+    }
     // ---- state v2
     const f2 = s[S.FLAGS2];
     for (let i = 0; i < FLAG2.length; i++) this[FLAG2[i][0]] = (f2 & FLAG2[i][1]) !== 0;
@@ -167,11 +312,92 @@ export class WasmFixedWing {
     this._ends = runwayEnds(world && world.runways);
   }
 
-  reset(start, world, opts) { this._bind(world); this._w.reset(start, opts, world); this._vsGreenDot = true; this._pull(); }
-  step(dt, input, world) { this._bind(world); this._w.step(dt, input, world); this._vsGreenDot = true; this._pull(); }
-  command(action) { const r = this._w.command(action); this._pull(); return r; }
-  /** Event listeners (kept; the core's events are delivered from step 3 of the adapter on). */
+  reset(start, world, opts) { this._bind(world); this._w.reset(start, opts, world); this._vsGreenDot = true; this._after(); }
+  step(dt, input, world) {
+    this._bind(world);
+    this.failures.random._pushHost();
+    this._w.step(dt, input, world);
+    this._vsGreenDot = true;
+    this._after();
+  }
+  command(action) {
+    if (!FW_ACTIONS.includes(action)) return undefined;   // (the JS switch's default: the core is not called, no events)
+    const r = this._w.command(action);
+    this._after();
+    return r;
+  }
   on(type, cb) { let l = this._listeners.get(type); if (!l) this._listeners.set(type, (l = [])); l.push(cb); return this; }
+
+  /** After a call into the core (only then: the event buffer is the call's): copy the state, rebuild failures.active,
+   *  deliver the call's events. */
+  _after() {
+    this._pull();
+    this.failures._sync();
+    const w = this._w, n = w.eventCount;
+    if (!n) return;
+    if (w.eventsDropped && !this._dropWarned) { this._dropWarned = true; console.warn(`wasm-model: ${w.eventsDropped} events of one call dropped (buffer full)`); }
+    // decode them all first: a listener may call the model, and the next call clears the core's buffer
+    let out = null;
+    for (let i = 0; i < n; i++) {
+      const e = w.eventAt(i), type = EVENT_TYPES[e[0]];
+      if (!this._listeners.has(type)) continue;
+      const info = this._eventInfo(type, e);
+      // touchdown: the autopilot / crash state at the emit (the JS handlers see it mid-step; mission scoring reads
+      // autopilot.on there), shown to the handlers while it is delivered
+      if (info) (out || (out = [])).push(type, info, type === 'touchdown' ? e[6] : NaN, type === 'touchdown' ? e[7] : NaN);
+    }
+    if (!out) return;
+    const A = this.autopilot;
+    for (let i = 0; i < out.length; i += 4) {
+      const at = !Number.isNaN(out[i + 2]);
+      if (at) { A.on = out[i + 2] === 1; this.crashed = out[i + 3] === 1; }
+      for (const cb of this._listeners.get(out[i])) { try { cb(out[i + 1]); } catch (err) { console.error(err); } }
+      if (at) { const fl = w.state[S.FLAGS]; A.on = (fl & FW_FLAG.AP_ON) !== 0; this.crashed = (fl & FW_FLAG.CRASHED) !== 0; }   // (the state now: a handler may have called the model)
+    }
+  }
+
+  /** The JS model's info object of a core event record [type, code, a0..a5] (fixedwing.js _emit sites). */
+  _eventInfo(type, e) {
+    const c = e[1], a0 = e[2], a1 = e[3], a2 = e[4], a3 = e[5], a4 = e[6], a5 = e[7];
+    switch (type) {
+      case 'warning': return Number.isNaN(a1) ? { type: WARN_NAMES[c], on: a0 === 1 } : { type: WARN_NAMES[c], on: a0 === 1, index: a1 };
+      case 'gear': return a1 === 1 ? { down: a0 === 1, alternate: true } : { down: a0 === 1 };
+      case 'flaps': {
+        const label = this.spec.flapDetents[a1].label;
+        return a2 === 1 ? { index: a0, label, auto: true } : { index: a0, label };
+      }
+      case 'reverser': case 'afterburner': case 'stall': return { on: a0 === 1 };
+      case 'autopilot':
+        if (a0 === 1) return { on: true, mode: apModeName(a1) };
+        if (a1 === -1) return a2 === 1 ? { on: false, mode: null, refused: true } : { on: false, mode: null };
+        return { on: false, reason: AP_REASONS[c] ?? '' };
+      case 'touchdown':
+        if (c & 2) return { verticalSpeed: a0, onRunway: false, pitch: a2, roll: a3, water: true, ditched: true };
+        if (c & 1) return { verticalSpeed: a0, onRunway: a1 === 1, pitch: a2, roll: a3, belly: true };
+        return { verticalSpeed: a0, onRunway: a1 === 1, pitch: a2, roll: a3 };
+      case 'takeoff': return { x: a0, z: a1, airspeed: a2, ias: a3 };
+      case 'ditch': return { verticalSpeed: a0, pitch: a1, roll: a2, ias: a3 };
+      case 'crash': return { reason: this.crashReason, cause: this.crashCause, position: this.position.clone().set(a1, a2, a3) };
+      case 'failure': {
+        const f = this.failures, kind = FAILURE_KINDS[c];
+        const info = { kind, on: a0 === 1 };
+        switch (kind) {
+          case 'engine': info.index = a1; info.restartable = a2 === 1; info.cause = f._causeName(c, a3); break;
+          case 'engineAll': info.restartable = a2 === 1; info.cause = f._causeName(c, a3); break;
+          case 'fire': info.index = a1; info.delay = a4; break;
+          case 'hydraulic': info.systems = f._systems(a3); break;
+          case 'gear': info.which = FAIL_WHICH[a3]; info.alternate = a2 === 1; break;
+          default: info.mode = a3 === 1 ? 'fixed' : 'drive';
+        }
+        if (a5 & 1) info.random = true;
+        if (a5 & 2) info.extinguished = true;
+        if (a5 & 4) info.restarted = true;
+        return info;
+      }
+      case 'nav': return Number.isNaN(a0) ? { type: NAV_EVENTS[c] } : { type: NAV_EVENTS[c], on: a0 === 1 };
+      default: return null;   // 'assist': adapter step 4
+    }
+  }
   /** VisualState (CONTRACTS-SF.md §6.2): the core's getVisualState() into the same object every call, as the JS model. */
   getVisualState() {
     const b = this._w.visual(), v = this._visual;

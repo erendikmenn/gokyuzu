@@ -32,8 +32,18 @@ export const FW_STATE = Object.freeze({
   // hydraulics bits (hydSystems order), vSpeeds (12: VSPEED_KEYS), failInfo (8: FAIL_INFO_KEYS), per engine (max 4) 7 values
   // (ENG2_KEYS)
   FLAGS2: 113, AUTOBRAKE: 114, ATHR_MODE: 115, CONTROL_LAW: 116, APU: 117, HYD: 118, VSPEEDS: 119, FAIL_INFO: 131, ENG2: 139,
-  ENG2_N: 7, LEN: 167,
+  ENG2_N: 7,
+  // failures.random: +0 mode (RANDOM_MODES), +1 suspended, +2 source (0 auto / 1 manual), +3 count, +4 elapsed;
+  // failures.active per kind (FAIL_KINDS order, FAIL_N each, NaN = not active): +0 index, +1 restartable, +2 cause
+  // (FAIL_CAUSES), +3 delay, +4 systems (mask over hydSystems), +5 which (FAIL_WHICH), +6 alternate, +7 mode, +8 random
+  RANDOM: 167, FAIL_ACTIVE: 172, FAIL_N: 9, LEN: 226,
 });
+/** failures.rs FailCause / Which codes → strings (FailCause 5 = a cause string the caller gave: not kept by the core). */
+export const FAIL_CAUSES = Object.freeze(['', 'failure', 'flameout', 'fire', 'shutdown', null]);
+export const FAIL_WHICH = Object.freeze(['all', 'nose', 'left', 'right']);
+/** autopilot.rs ApReason → the 'autopilot' event's reason. */
+export const AP_REASONS = Object.freeze(['', 'pilot', 'limit', 'ground', 'stick', 'touchdown', 'rollout', 'failure', 'ditch', 'assist']);
+export const NAV_EVENTS = Object.freeze(['athr', 'end', 'hdg']);
 /** FW_STATE.FLAGS2 bits. */
 export const FW_FLAG2 = Object.freeze({ DITCHED: 1, TAIL_STRIKE: 2, RAT: 4, EPU: 8, REVERSER_CMD: 16 });
 export const ATHR_MODES = Object.freeze(['', 'A.FLOOR', 'TOGA LK']);
@@ -295,6 +305,8 @@ export async function loadFdmWasm(source) {
     /** Events of the last call: count, dropped (buffer overflow), `eventAt(i)` → Float64Array [type, code, a0..a5] view. */
     get eventCount() { this._check(); return this._f.events_len(this.h); }
     get eventsDropped() { this._check(); return this._f.events_dropped(this.h); }
+    /** Autopilot target writes (commands.js apTargets); undefined / null leaves a target alone. Fixed wing only. */
+    apSet(altitude, heading, speed) { this._check(); this._f.ap_set(this.h, optNum(altitude), optNum(heading), optNum(speed)); }
     /** `pendingThrottle = null` (input.js adopted the lever sync request; PENDING_THROTTLE slot). */
     clearPendingThrottle() { this._check(); this._f.clear_pending_throttle(this.h); }
     /** createRoute() for this model (route.env from the bound world; bounds { minX, maxX, minZ, maxZ } or null);
