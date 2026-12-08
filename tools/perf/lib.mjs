@@ -138,6 +138,18 @@ export const POSES = {
   'ist-free-15temmuz':   { map: 'ist', ac: { x: 5000, z: 5000, alt: 2000, hdg: 0 }, free: { pos: [4380, 95, -1880], look: [4999, 80, -2344], fov: 60 }, label: 'Free camera: 15 Temmuz Şehitler Köprüsü from the Boğaz' },
   'ist-free-sultanahmet': { map: 'ist', ac: { x: 5000, z: 5000, alt: 2000, hdg: 0 }, free: { pos: [720, 160, 2850], look: [400, 35, 2050], fov: 50 }, label: 'Free camera: Sultanahmet and Ayasofya from the Marmara' },
   'ist-free-ltfm':       { map: 'ist', ac: { x: 5000, z: 5000, alt: 2000, hdg: 0 }, free: { pos: [-21000, 170, -24600], look: [-19901, 105, -25905], fov: 55 }, label: 'Free camera: LTFM terminal and runways' },
+  // İstanbul airport / landmark realism poses (any spawn; positions from data/ist/runways.json, landmarks.json,
+  // bridges.json and the airports' stand / terminal layout, local frame of data/ist/region.json). Apron poses: parked
+  // (no alt = on the ground) on a taxilane clear of the stands, chase view toward the terminal.
+  'ist-ltfm-apron':      { map: 'ist', ac: { x: -20700, z: -25900, hdg: 90 }, cam: 'chase', label: 'LTFM apron west of the main terminal\'s west pier, facing east (ground, chase view)' },
+  // 3° glide path aimed 300 m past the 35L threshold (-21447, -25794; 94.5 m), 3 NM (5556 m) out on the extended centreline
+  'ist-ltfm-final-35l':  { map: 'ist', ac: { x: -21254, z: -20241, alt: 401, hdg: 358.02 }, cam: 'chase', label: 'LTFM 35L final, 3 NM out on the 3° glide path (401 m), chase view' },
+  'ist-ltfj-apron':      { map: 'ist', ac: { x: 28720, z: 12965, hdg: 0 }, cam: 'chase', label: 'LTFJ apron south of the terminal, facing north (ground, chase view)' },
+  'ist-ltba-apron':      { map: 'ist', ac: { x: -12520, z: 5845, hdg: 340 }, cam: 'chase', label: 'LTBA apron taxilane behind the international terminal\'s stands, facing NNW (ground, chase view)' },
+  // on the Boğaz centre line 1.2 km south-west of 15 Temmuz Şehitler Köprüsü (deck axis 140.5°: the strait runs 50.5°)
+  'ist-bogaz-low':       { map: 'ist', ac: { x: 4073, z: -1581, alt: 80, hdg: 50.5 }, cam: 'chase', label: 'Boğaz at 80 m, 1.2 km before 15 Temmuz Şehitler Köprüsü (above the deck, under the tower tops)' },
+  // over the Marmara off Kumkapı, 1.3 km south-west of Sultanahmet Camii, heading 45° (Sultanahmet, Ayasofya and Topkapı right of the aircraft, the Boğaz mouth ahead)
+  'ist-sultanahmet-300': { map: 'ist', ac: { x: -847, z: 2899, alt: 300, hdg: 45 }, cam: 'chase', label: 'Sultanahmet at 300 m from off Kumkapı (1.3 km south-west), chase view' },
 };
 /** Map of a pose ('sf' unless the pose says otherwise). */
 export const poseMap = (name) => (POSES[name] && POSES[name].map) || 'sf';
@@ -162,7 +174,7 @@ export async function setPose(page, poseName, { hold = 'pause' } = {}) {
     } else {
       let alt = p.ac.alt;
       if (p.ac.agl && g.world && g.world.getGroundHeight) alt += Math.max(0, g.world.getGroundHeight(p.ac.x, p.ac.z) || 0);   // (coarse until the heights stream in: ±10 m)
-      start = { x: p.ac.x, z: p.ac.z, heading: rad(p.ac.hdg), altitude: alt, speed: g.def.spec.spawnSpeed };
+      start = { x: p.ac.x, z: p.ac.z, heading: rad(p.ac.hdg), altitude: alt, speed: alt != null ? g.def.spec.spawnSpeed : undefined };   // (no alt: on the ground)
     }
     const fl = g.flight;
     if (fl.__perfStep) { fl.step = fl.__perfStep; delete fl.__perfStep; }
@@ -184,8 +196,14 @@ export async function setPose(page, poseName, { hold = 'pause' } = {}) {
         c.position.set(o.position.x + (e[0] * rx + e[4] * ry + e[8] * rz) * L, o.position.y + (e[1] * rx + e[5] * ry + e[9] * rz) * L, o.position.z + (e[2] * rx + e[6] * ry + e[10] * rz) * L);
         c.lookAt(o.position.x, o.position.y, o.position.z);
       } else {
-        c.position.set(...p.free.pos);
-        c.lookAt(...p.free.look);
+        // pos[1]: m MSL, or with free.agl m above the ground under the camera (getGroundHeight: the sea surface over water)
+        const y = p.free.pos[1] + (p.free.agl && g.world.getGroundHeight ? Math.max(0, g.world.getGroundHeight(p.free.pos[0], p.free.pos[2]) || 0) : 0);
+        c.position.set(p.free.pos[0], y, p.free.pos[2]);
+        if (p.free.look) c.lookAt(...p.free.look);
+        else {   // free.hdg (deg, 0 = north = -Z, clockwise) and free.pitch (deg, + = up)
+          const h = rad(p.free.hdg || 0), pt = rad(p.free.pitch || 0);
+          c.lookAt(c.position.x + Math.sin(h) * Math.cos(pt), y + Math.sin(pt), c.position.z - Math.cos(h) * Math.cos(pt));
+        }
       }
       c.fov = p.free.fov || 60;
       c.updateProjectionMatrix();
@@ -240,6 +258,40 @@ export async function settle(page, { minMs = 3000, maxMs = 30000, quietMs = 1500
     await sleep(250);
   }
   return { ms: Date.now() - t0, idle: false, stats: st };
+}
+
+/**
+ * Screenshot of the current pose with time frozen (the quality harness's step; launch with clock 'virtual'): settle,
+ * a fixed number of frames with time running, then time stops at a fixed animation phase (water, clouds, fog) and the
+ * frame is saved. Returns { settled, ms, quality, meterMB, url, cam: { pos, groundY, agl }, ac: { pos, agl, onGround } }
+ * (pose validation: neither the camera nor the aircraft below the ground).
+ */
+export async function frozenShot(page, file, { minMs = 5000, maxMs = 45000, quietMs = 2500, shot = {} } = {}) {
+  const st = await settle(page, { minMs, maxMs, quietMs });
+  // a fixed number of frames with time running (same animation phase in every capture), then time stops
+  await page.evaluate(() => new Promise((r) => { let n = 0; const f = () => (++n >= 30 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }));
+  await page.evaluate(() => {
+    window.__perf.freeze(true);
+    // animation time → a fixed value, so water waves, clouds and the fog bank are in the same phase in every capture
+    // (the virtual clock runs during loading/settling for a varying number of frames)
+    const w = window.__game.world, T = 1000;
+    if (w.terrain && w.terrain.shared && w.terrain.shared.uTime) w.terrain.shared.uTime.value = T;
+    const e = w.environment;
+    if (e && e.skyUniforms && e.skyUniforms.uTime) e.update(T - e.skyUniforms.uTime.value, window.__game.camera);
+  });
+  await sleep(1200);
+  await page.screenshot({ path: file, ...shot });
+  // the preset actually running (the GPU budget monitor or a context-loss reload may have stepped it down)
+  const q = await page.evaluate(() => {
+    const g = window.__game, c = g.camera.position, f = g.flight.position, gh = (x, z) => g.world.getGroundHeight(x, z);
+    const r1 = (x) => Math.round(x * 10) / 10;
+    return {
+      quality: g.quality && g.quality.id, meterMB: g.gpu && g.gpu.meter ? Math.round(g.gpu.meter.bytes / 1048576) : null, url: location.search,
+      cam: { pos: [r1(c.x), r1(c.y), r1(c.z)], groundY: r1(gh(c.x, c.z)), agl: r1(c.y - gh(c.x, c.z)) },
+      ac: { pos: [r1(f.x), r1(f.y), r1(f.z)], agl: r1(f.y - gh(f.x, f.z)), onGround: !!g.flight.onGround },
+    };
+  });
+  return { settled: st.idle, ms: st.ms, ...q };
 }
 
 /** Measure for `ms`: frame/CPU/GPU statistics from the probe. */
