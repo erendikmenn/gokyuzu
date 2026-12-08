@@ -42,7 +42,7 @@ def args():
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a in ('--preview', '--samples', '--pct', '--skinview', '--color'):
+        if a in ('--preview', '--samples', '--pct', '--skinview', '--color', '--glbcheck'):
             o[a[2:]] = argv[i + 1]
             i += 1
         elif a == '--renders':
@@ -185,10 +185,11 @@ def skinview(outdir, samples, pct):
     util.setup_cycles(samples=samples, width=1600, height=900)
     sc.render.resolution_percentage = pct
     util.nishita_sky(sun_elevation_deg=38, sun_rotation_deg=200, strength=0.55)
-    util.add_sun(elevation_deg=38, azimuth_deg=200, strength=2.4)
-    sc.view_settings.view_transform = 'AgX'
-    sc.view_settings.look = 'AgX - Punchy'
-    sc.view_settings.exposure = -1.3
+    sun = util.add_sun(elevation_deg=38, azimuth_deg=200, strength=2.4)
+    # ACES 1.3: the game renders with three.js ACESFilmicToneMapping, so the paint reads the same here
+    sc.view_settings.view_transform = 'ACES 1.3'
+    sc.view_settings.look = 'None'
+    sc.view_settings.exposure = -1.4
     bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, -G.CG_Z))
     ground = bpy.context.object
     ground.name = 'r_ground'
@@ -209,11 +210,13 @@ def skinview(outdir, samples, pct):
             cam.data.type = 'ORTHO'
             cam.data.ortho_scale = 15.6
         if name == 'bottom':
-            cam.rotation_euler = (math.pi, 0, math.pi)
+            cam.rotation_euler = (math.pi, 0, math.pi / 2)        # nose to the right, full frame
         if name == 'top':
             cam.rotation_euler = (0, 0, 0)
         sc.camera = cam
         ground.hide_render = name in ('bottom', 'front34low')
+        # the bottom view is lit from below (a sun under the horizon), every other shot by the day sun
+        sun.rotation_euler = (math.radians(90 + 55 if name == 'bottom' else 90 - 38), 0, math.radians(200))
         util.render_still(os.path.join(outdir, f'{name}.png'))
 
 
@@ -234,6 +237,11 @@ def main():
     if o['skinview']:
         skin_up(o['color'])
         skinview(o['skinview'], o['samples'], o['pct'])
+    if o.get('glbcheck'):
+        # quick painted-exterior GLB for a three.js look check (not the game export: that is --export)
+        skin_up(o['color'])
+        bpy.ops.export_scene.gltf(filepath=o['glbcheck'], export_format='GLB', export_apply=True,
+                                  export_image_format='JPEG')
     if o.get('blend'):
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ASSETS, 'nf5.blend'))
     print(f'[nf5] done in {time.time() - t0:.1f}s')

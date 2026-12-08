@@ -251,7 +251,7 @@ def paint_default(T):
     """Fictional display scheme ("Gökyüzü" house colours): gloss white, a deep red belly below a sweeping line with a
     thin navy pinstripe, red nose tip, red fin top with a white sweep, red-tipped tanks and stabilators, red wing
     undersides. No markings of any kind."""
-    WHITE, RED, NAVY = hexc('#f1f1ee'), hexc('#b5121f'), hexc('#1d2a4a')
+    WHITE, RED, NAVY = hexc('#f1f1ee'), hexc('#a2101c'), hexc('#1d2a4a')
     s, y, z, ay, nz = T.s, T.y, T.z, T.ay, T.nz
     col = np.tile(WHITE, (T.M, 1))
 
@@ -270,6 +270,7 @@ def paint_default(T):
     zf = np.interp(s, [10.5, 13.5], [2.9, 3.4])
     put(RED, T.fin * s01(zf - 0.01, zf + 0.01, z))
     put(NAVY, T.fin * s01(0.02, 0.012, np.abs(z - (zf - 0.06))))
+    put(NAVY, T.fin * s01(0.012, 0.007, np.abs(z - (zf - 0.12))))
     # tanks: red nose + tail cones; stabilators: red tips; wings: red undersides + red tip band on top
     put(RED, T.tank * (s01(G.TANK_S0 + 0.95, G.TANK_S0 + 0.9, s) + s01(G.TANK_S1 - 0.55, G.TANK_S1 - 0.5, s)))
     put(RED, T.stab * s01(1.60, 1.64, ay))
@@ -306,7 +307,6 @@ def panel_lines(T):
     for yk in (1.35, 2.45, 3.30):
         L = np.maximum(L, T.wing * ln(ay - yk) * (x > 0.16) * (x < 0.74))
     # fin and stabilators
-    L = np.maximum(L, T.fin * ln(z - 2.95) * (s < 12.9))
     L = np.maximum(L, T.stab * ln(ay - 1.15))
     # tanks: two joints
     L = np.maximum(L, T.tank * (ln(s - 7.15) + ln(s - 9.05)))
@@ -340,9 +340,9 @@ def build(livery=None):
     soot_col = to_lin(hexc('#3c3a37'))
     base = base * (1 - 0.30 * soot[:, None]) + soot_col[None, :] * 0.30 * soot[:, None]
     # metal / dark classes
-    hot_col = to_lin(hexc('#7d7469')) * (0.85 + 0.3 * fbm(P * 5.0, 2))[:, None]
+    hot_col = to_lin(hexc('#5b5e62')) * (0.85 + 0.3 * fbm(P * 5.0, 2))[:, None]
     band = s01(14.05, 14.30, T.s)
-    hot_col = hot_col * (1 - 0.35 * band[:, None]) + to_lin(hexc('#5a4f5e'))[None, :] * 0.35 * band[:, None]
+    hot_col = hot_col * (1 - 0.35 * band[:, None]) + to_lin(hexc('#3e4145'))[None, :] * 0.35 * band[:, None]
     ribs = 0.5 + 0.5 * np.cos(np.arctan2(T.z - G.NOZ_Z, T.ay - G.NOZ_Y) * 18)
     hot_col *= (1 - 0.12 * (T.s > 14.11) * ribs)[:, None]
     base = np.where(T.hot[:, None], hot_col, base)
@@ -374,7 +374,7 @@ def build(livery=None):
         return
 
     # ORM: gloss paint, metals
-    rough = 0.24 + 0.05 * (mott - 0.5) + 0.10 * lines + 0.12 * belly + 0.25 * soot
+    rough = 0.15 + 0.04 * (mott - 0.5) + 0.08 * lines + 0.10 * belly + 0.25 * soot
     metal = np.zeros(T.M, np.float32)
     rough = np.where(T.hot, 0.42 + 0.12 * fbm(P * 4.0, 2), rough)
     metal = np.where(T.hot, 0.85, metal)
