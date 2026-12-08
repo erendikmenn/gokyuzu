@@ -333,7 +333,8 @@ def build_mosque(lid, name, spec_fn, tymp=False):
 
 
 def export_mosque(lid, name, spec_fn, dists=(2200, 9000), tymp=False):
-    """tymp=True exports the semi-dome tympanum variant as <lid>_ty (group 'ty', replaces <lid>; shown with ?lm=ty)."""
+    """tymp=True exports the semi-dome tympanum variant as <lid>_ty (group 'ty', replaces <lid>; the
+    game's default on İstanbul, ?lm=old shows <lid>)."""
     s, o, h, spec = spec_fn()
     w, d, hh, cy = spec['hall']
     fp = [(-w / 2, cy - d / 2), (w / 2, cy - d / 2), (w / 2, cy + d / 2), (-w / 2, cy + d / 2), (0.0, 0.0)]
@@ -953,7 +954,7 @@ LANDMARKS = {
     'sultanahmet': lambda: export_mosque('sultanahmet', 'Sultanahmet Camii', spec_sultanahmet),
     'suleymaniye': lambda: export_mosque('suleymaniye', 'Süleymaniye Camii', spec_suleymaniye),
     'yeni_cami': lambda: export_mosque('yeni_cami', 'Yeni Cami', spec_yeni_cami, dists=(1800, 8000)),
-    # semi-dome tympanum variants (group 'ty', ?lm=ty): built only when named explicitly
+    # semi-dome tympanum variants (group 'ty', the game's default; ?lm=old = the live ids above): built only when named
     'camlica_camii_ty': lambda: export_mosque('camlica_camii', 'Çamlıca Camii', lambda: spec_camlica(tymp=True), dists=(2600, 11000),
                                                 tymp=True),
     'sultanahmet_ty': lambda: export_mosque('sultanahmet', 'Sultanahmet Camii', spec_sultanahmet, tymp=True),

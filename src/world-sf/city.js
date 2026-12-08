@@ -8,6 +8,7 @@ import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayB
 import { createCityMaterial, prepareCityGeometry, setAnisotropy } from './city_material.js';
 import { createCityObstacles } from './city_obstacles.js';
 import { createCityTrees } from './city_trees.js';
+import { landmarkGroups } from './landmark-groups.js';
 import { MAPEXP, V2B, V2C, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox, inV2, createV2Buildings } from './mapexp.js';
 
 const BASE = 'assets/sf/city/';
@@ -25,7 +26,9 @@ const FAR_UNLOAD_S = { phone: 30, tablet: 45, default: 120 };
 /** ?lm=<g>[,<g>…] only: the exclusion zones of the preview landmark groups ([{ x0, z0, x1, z1, poly }], or null). */
 async function loadLmZones(map) {
   if (typeof location === 'undefined' || !map || !map.data) return null;
-  const groups = (new URLSearchParams(location.search).get('lm') || '').split(',').filter((g) => /^[a-z0-9_]+$/.test(g));
+  // only the groups named in ?lm= (no map id → no default groups: the default 'ty' mosques stand on the live sites and
+  // carry no zones of their own; 'old' is dropped)
+  const groups = landmarkGroups(new URLSearchParams(location.search));
   const zones = [];
   for (const g of groups) {
     try {

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { createTraffic } from './landmarks_traffic.js';
 import { isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
 import { MAPEXP, mapExpOn } from './mapexp.js';
+import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
 
 const BASE = 'assets/sf/landmarks/';
 const CELL = 128;                     // collision grid cell (m)
@@ -630,31 +631,22 @@ export async function createLandmarks(ctx) {
       console.info('[mapexp] galata_kulesi from assets/ist/_exp/landmarks/');
     }
   }
-  // ?lm=a (İstanbul, landmark groups in progress): also load <base>index_<group>.json for every listed group (comma
-  // separated); ids already in index.json are kept from index.json. An entry with "replaces": "<id>" (e.g. ?lm=ty, the
-  // semi-dome tympanum variants sultanahmet_ty ...) takes the place of that live landmark. Without the flag nothing changes.
-  const lmGroups = typeof location === 'undefined' ? [] : (new URLSearchParams(location.search).get('lm') || '').split(',').filter((g) => /^[a-z0-9_]+$/.test(g));
+  // Landmark groups (İstanbul, landmark-groups.js): also load <base>index_<group>.json for the map's default groups
+  // (ist: 'ty', the mosque kit: sultanahmet_ty ... "replaces" the live sultanahmet ...) and every group listed in ?lm=
+  // (comma separated, e.g. ?lm=a). ?lm=old: none of the default groups (the old mosque models). Ids already in index.json
+  // are kept from index.json; an added entry with "replaces": "<id>" takes the place of that live landmark.
+  const mapId = ctx.map ? ctx.map.id : null;
+  const lmGroups = typeof location === 'undefined' ? [] : landmarkGroups(new URLSearchParams(location.search), mapId);
+  const lmDefaults = (mapId && LM_DEFAULT[mapId]) || [];
   for (const g of lmGroups) {
+    const tag = lmDefaults.includes(g) ? `lm ${g} (default)` : `?lm=${g}`;
     try {
       const extra = await ctx.loader.loadJSON(`${base}index_${g}.json`);
-      // pick the entries to add first; only those may replace a live landmark (a group entry whose own id is already
-      // in index.json is skipped, so its "replaces" must not delete the live model without a substitute)
-      const have = new Set((index.landmarks || []).map((d) => d.id));
-      const add = (extra.landmarks || []).filter((d) => !have.has(d.id));
-      const repl = new Set(add.map((d) => d.replaces).filter(Boolean));
-      const removed = [];
-      if (repl.size) {
-        index.landmarks = (index.landmarks || []).filter((d) => {
-          if (!repl.has(d.id)) return true;
-          removed.push(d.id);
-          return false;
-        });
-      }
-      index.landmarks = (index.landmarks || []).concat(add);
-      console.info(`[landmarks] ?lm=${g}: +${add.length} from index_${g}.json${removed.length ? `, replacing ${removed.join(', ')}` : ''}`);
+      const { added, removed } = mergeLandmarkGroup(index, extra);
+      console.info(`[landmarks] ${tag}: +${added.length} from index_${g}.json${removed.length ? `, replacing ${removed.join(', ')}` : ''}`);
     } catch (e) {
       if (isNetworkError(e)) throw e;
-      console.info(`[landmarks] ?lm=${g}: no ${base}index_${g}.json`, e.message);
+      console.info(`[landmarks] ${tag}: no ${base}index_${g}.json`, e.message);
     }
   }
   const sink = { warn: [], lamp: [] };

@@ -85,21 +85,29 @@ triangles in total, 4.9 MB published (SF 32 MB), textures ≤ 512² (LOD1 128²,
 | `topkapi` `dolmabahce` `rumeli_hisari` `haydarpasa` | palaces, fortress, station | every OSM building inside the Topkapı walls (lead roofs, kitchens with domes + chimneys, Babüsselam towers, Adalet Kulesi ≈43 m); Dolmabahçe palace blocks + Muayede dome (≈36 m) + Saat Kulesi 27 m; Rumeli Hisarı walls along the OSM outline + 3 towers (Ø23.3 / 23.3 / 26.7 m, 28 / 22 / 21 m); Haydarpaşa block + 2 conical turrets |
 | `skyline_levent` `skyline_atasehir` `skyline_west` | skyscrapers ≥ 150 m (obstacles) | OSM footprints and heights (İstanbul Sapphire 238 m + antenna to 261 m, Skyland 284 / 287 m, TCMB 352 m, Metropol 301 m, Spine 202 m, …; Endem TV Kulesi 236 m as a tower), glass facades, red lights |
 
-**Landmark groups (preview flags, `?lm=<g>` on `?map=ist`, comma separated, e.g. `?lm=a,ty`)** — a generator writes
-`assets/ist/landmarks/<id>{,_lod1,_lod2}.glb` + `<id>.json` with `"group": "<g>"`; `tools/geo/landmarks_ist_index.py
---groups-only` collects them into `index_<g>.json` (never into `index.json`); `landmarks.js` loads `index_<g>.json` only
-with `?lm=<g>` (ids already in `index.json` win), and an entry with `"replaces": "<id>"` takes the place of that live
-landmark. For the A group `city.js` also sinks the generic city buildings (near tiles) / flattens the far blocks inside
-the zones of `data/ist/landmarks-exclude-a.json` (merge into `landmarks-exclude.json` when these go live). Without the
-flag nothing changes. Screenshots: `tools/geo/landmarks_ist_shots_a.mjs --group <g> --ids … [--off]`.
+**Landmark groups (`?lm=<g>` on `?map=ist`, comma separated, e.g. `?lm=a`; default `ty`, fallback `?lm=old`)** — a
+generator writes `assets/ist/landmarks/<id>{,_lod1,_lod2}.glb` + `<id>.json` with `"group": "<g>"`;
+`tools/geo/landmarks_ist_index.py --groups-only` collects them into `index_<g>.json` (never into `index.json`).
+`src/world-sf/landmark-groups.js` decides what loads: the map's default groups (`LM_DEFAULT`, İstanbul `['ty']`, the
+mosque kit below) on every load, then the groups listed in `?lm=` (only `[a-z0-9_]` names; `?lm=ty` = no flag, kept for
+older links). `?lm=old` drops the default groups (the old `index.json` mosques; it wins over `ty` named next to it, other
+groups still load: `?lm=old,a`). `landmarks.js` merges each `index_<g>.json` (`mergeLandmarkGroup`: ids already in
+`index.json` win; an added entry with `"replaces": "<id>"` takes the place of that live landmark, a skipped one replaces
+nothing). A missing `index_<g>.json` is only logged, so a deploy without `index_ty.json` shows the old mosques. For the
+A group `city.js` also sinks the generic city buildings (near tiles) / flattens the far blocks inside the zones of
+`data/ist/landmarks-exclude-a.json` (merge into `landmarks-exclude.json` when these go live); it reads zones only for
+the groups named in `?lm=` (the default `ty` mosques stand on the live sites and have none). Tests:
+`tests/landmark-groups.test.mjs`, hostile `?lm=` row in `tests/urlparams.test.mjs`. Screenshots:
+`tools/geo/landmarks_ist_shots_a.mjs --group <g> --ids … [--off]` (`--off` for `ty` = `?lm=old`).
 
-**Semi-dome tympana (`?lm=ty`)** — `istkit.mosque()` builds tympanum walls under semi-domes and exedrae that spring
+**Semi-dome tympana — the mosque kit (group `ty`, İstanbul default since 2026-12-08; old models `?lm=old`)** — `istkit.mosque()` builds tympanum walls under semi-domes and exedrae that spring
 above the hall roof (`istkit.semi_skirt`) only with the spec key `tympana: True` (default False). The A group turns it on
-(`mosques_a.lod_spec`); the live sultanahmet / suleymaniye / yeni_cami / camlica_camii keep the old geometry. Their
+(`mosques_a.lod_spec`); `index.json`'s sultanahmet / suleymaniye / yeni_cami / camlica_camii keep the old geometry
+(the `?lm=old` fallback). Their
 tympanum variants are `blender -b -P blender/landmarks_ist/monuments.py -- sultanahmet_ty suleymaniye_ty yeni_cami_ty
 camlica_camii_ty` (built only when named) → `<id>_ty{,_lod1,_lod2}.glb` + `<id>_ty.json` with `"group": "ty"`,
 `"replaces": "<id>"` (Yeni Cami's corner domes move clear of the ±x tympana: x 14 → 17.5 m, Ø 7 → 6 m; LOD0 +2–4 %).
-`?lm=ty` swaps them in for the live models. The `_ty` variants also set `exedra_fit: True` (default
+The game swaps them in for those four by default (`?lm=ty` still accepted, same result). The `_ty` variants also set `exedra_fit: True` (default
 False; A group and live mosques unchanged): exedrae sit on the semi-dome rim (centre sqrt(R² − rr²) out, springing
 z_semi − 0.9·rr − 0.3, 3 exedrae rr 0.36R at π/3 steps, mesh seg max(6, seg//3) / 3 rings). Caveat: Çamlıca's middle +y
 exedra passes the hall wall by ~1.9 m and `semi_skirt` drops those segments to z_out −4 (reads like a mihrab

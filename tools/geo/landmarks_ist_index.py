@@ -4,7 +4,8 @@ into assets/ist/landmarks/index.json (same schema as assets/sf/landmarks/index.j
 
 Landmarks whose <id>.json carries "group": "<g>" (work in progress, e.g. the A group: silhouettes_a.py / mosques_a.py)
 are left out of index.json and written to index_<g>.json instead; the game loads those only with ?lm=<g>
-(src/world-sf/landmarks.js), so the live default does not change.
+(src/world-sf/landmarks.js), except a map's default groups (src/world-sf/landmark-groups.js LM_DEFAULT: İstanbul 'ty',
+the mosque kit, loaded without a flag; ?lm=old falls back to the index.json models).
 
 Usage: GEO_REGION=ist .venv/bin/python tools/geo/landmarks_ist_index.py [--groups-only]
   --groups-only: write only the index_<g>.json files (a checkout without the other landmarks' JSONs must not rewrite
