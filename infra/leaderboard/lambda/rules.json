@@ -184,7 +184,7 @@
     "uh60"
    ],
    "scoreMin": 1000,
-   "scoreMax": 1981,
+   "scoreMax": 1800,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
@@ -204,7 +204,7 @@
     "uh60"
    ],
    "scoreMin": 1000,
-   "scoreMax": 3301,
+   "scoreMax": 3000,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
@@ -224,7 +224,7 @@
     "uh60"
    ],
    "scoreMin": 900,
-   "scoreMax": 2228,
+   "scoreMax": 2025,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
@@ -243,7 +243,7 @@
     "b737"
    ],
    "scoreMin": 1000,
-   "scoreMax": 4400,
+   "scoreMax": 4000,
    "secMin": 1,
    "secMax": 360,
    "starsMin": 1,
@@ -259,7 +259,7 @@
     "uh60"
    ],
    "scoreMin": 1320,
-   "scoreMax": 2750,
+   "scoreMax": 2500,
    "secMin": 1,
    "secMax": 300,
    "starsMin": 1,
@@ -279,10 +279,15 @@
     "uh60"
    ],
    "scoreMin": 800,
-   "scoreMax": 2200,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
    "daily": false
   },
   "ff-eng": {
@@ -290,22 +295,32 @@
     "a320neo",
     "b737"
    ],
-   "scoreMin": 1000,
-   "scoreMax": 2420,
+   "scoreMin": 1480,
+   "scoreMax": 2200,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
+   "stars": [
+    1480,
+    1840,
+    2080
+   ],
    "daily": false
   },
   "ff-flameout": {
    "aircraft": [
     "f16"
    ],
-   "scoreMin": 1000,
-   "scoreMax": 2200,
+   "scoreMin": 1400,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
+   "stars": [
+    1400,
+    1700,
+    1900
+   ],
    "daily": false
   },
   "ff-ditch": {
@@ -314,7 +329,7 @@
     "b737"
    ],
    "scoreMin": 1000,
-   "scoreMax": 2200,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
@@ -324,11 +339,16 @@
    "aircraft": [
     "uh60"
    ],
-   "scoreMin": 1000,
-   "scoreMax": 2420,
+   "scoreMin": 1400,
+   "scoreMax": 2200,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
+   "stars": [
+    1400,
+    1700,
+    1900
+   ],
    "daily": false
   },
   "ff-land-series": {
@@ -340,10 +360,15 @@
     "uh60"
    ],
    "scoreMin": 1200,
-   "scoreMax": 3301,
+   "scoreMax": 3000,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
+   "stars": [
+    1200,
+    2100,
+    2700
+   ],
    "daily": false
   },
   "ff-daily-land": {
@@ -355,10 +380,15 @@
     "uh60"
    ],
    "scoreMin": 800,
-   "scoreMax": 2200,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
    "daily": true,
    "dailyOnly": true
   },
@@ -833,7 +863,7 @@
     "uh60"
    ],
    "scoreMin": 1000,
-   "scoreMax": 1981,
+   "scoreMax": 1800,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
@@ -853,7 +883,7 @@
     "uh60"
    ],
    "scoreMin": 1000,
-   "scoreMax": 1981,
+   "scoreMax": 1800,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
@@ -873,7 +903,7 @@
     "uh60"
    ],
    "scoreMin": 1000,
-   "scoreMax": 1981,
+   "scoreMax": 1800,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
@@ -889,7 +919,7 @@
     "uh60"
    ],
    "scoreMin": 0,
-   "scoreMax": 1375,
+   "scoreMax": 1250,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
@@ -905,7 +935,7 @@
     "uh60"
    ],
    "scoreMin": 0,
-   "scoreMax": 1375,
+   "scoreMax": 1250,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
@@ -925,7 +955,7 @@
     "b737"
    ],
    "scoreMin": 0,
-   "scoreMax": 1541,
+   "scoreMax": 1400,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
@@ -945,7 +975,7 @@
     "uh60"
    ],
    "scoreMin": 1200,
-   "scoreMax": 4125,
+   "scoreMax": 3750,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
@@ -965,7 +995,7 @@
     "uh60"
    ],
    "scoreMin": 1200,
-   "scoreMax": 3631,
+   "scoreMax": 3300,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
@@ -985,7 +1015,7 @@
     "uh60"
    ],
    "scoreMin": 1200,
-   "scoreMax": 2971,
+   "scoreMax": 2700,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
@@ -1001,7 +1031,7 @@
     "uh60"
    ],
    "scoreMin": 900,
-   "scoreMax": 2971,
+   "scoreMax": 2700,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
@@ -1017,7 +1047,7 @@
     "uh60"
    ],
    "scoreMin": 900,
-   "scoreMax": 2971,
+   "scoreMax": 2700,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
@@ -1037,7 +1067,7 @@
     "b737"
    ],
    "scoreMin": 1000,
-   "scoreMax": 4400,
+   "scoreMax": 4000,
    "secMin": 1,
    "secMax": 360,
    "starsMin": 1,
@@ -1053,7 +1083,7 @@
     "uh60"
    ],
    "scoreMin": 1320,
-   "scoreMax": 2750,
+   "scoreMax": 2500,
    "secMin": 1,
    "secMax": 300,
    "starsMin": 1,
@@ -1073,10 +1103,15 @@
     "uh60"
    ],
    "scoreMin": 800,
-   "scoreMax": 2200,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
    "daily": false
   },
   "ff-ist-motor": {
@@ -1084,22 +1119,32 @@
     "a320neo",
     "b737"
    ],
-   "scoreMin": 1000,
-   "scoreMax": 2420,
+   "scoreMin": 1480,
+   "scoreMax": 2200,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
+   "stars": [
+    1480,
+    1840,
+    2080
+   ],
    "daily": false
   },
   "ff-ist-alev": {
    "aircraft": [
     "f16"
    ],
-   "scoreMin": 1000,
-   "scoreMax": 2200,
+   "scoreMin": 1400,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
+   "stars": [
+    1400,
+    1700,
+    1900
+   ],
    "daily": false
   },
   "ff-ist-denize-inis": {
@@ -1108,7 +1153,7 @@
     "b737"
    ],
    "scoreMin": 1000,
-   "scoreMax": 2200,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 960,
    "starsMin": 1,
@@ -1118,11 +1163,16 @@
    "aircraft": [
     "uh60"
    ],
-   "scoreMin": 1000,
-   "scoreMax": 2420,
+   "scoreMin": 1400,
+   "scoreMax": 2200,
    "secMin": 1,
    "secMax": 660,
    "starsMin": 1,
+   "stars": [
+    1400,
+    1700,
+    1900
+   ],
    "daily": false
   },
   "ff-ist-land-series": {
@@ -1134,10 +1184,15 @@
     "uh60"
    ],
    "scoreMin": 1200,
-   "scoreMax": 3301,
+   "scoreMax": 3000,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
+   "stars": [
+    1200,
+    2100,
+    2700
+   ],
    "daily": false
   },
   "ff-ist-daily-land": {
@@ -1149,10 +1204,15 @@
     "uh60"
    ],
    "scoreMin": 800,
-   "scoreMax": 2200,
+   "scoreMax": 2000,
    "secMin": 1,
    "secMax": 7200,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
    "daily": true,
    "dailyOnly": true
   }

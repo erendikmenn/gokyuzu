@@ -225,14 +225,31 @@ class Gates extends Objective {
 }
 
 // ----------------------------------------------------------------------------------------------------------- hover
+/** The hover's slack over hmax (the timer still runs up to hmax + HOVER_SLACK m: a gust or a beep up is forgiven). */
+export const HOVER_SLACK = 4;
+/**
+ * One sample against a hover objective (Hover.update and the HUD's readout share it): height over def.y, distance to the
+ * centre, and each condition that stops the timer — on the ground, below / above the band (hmax + slack), too fast,
+ * off the circle; ok = the timer runs.
+ */
+export function hoverCheck(d, s) {
+  const h = Math.hypot(s.x - d.x, s.z - d.z), hgt = s.y - d.y;
+  const ground = !!s.onGround, lo = hgt < d.hmin, hi = hgt > d.hmax + HOVER_SLACK, fast = s.gs > d.maxKt * KT, far = h > d.r;
+  return { h, hgt, ground, lo, hi, fast, far, ok: !ground && !lo && !hi && !fast && !far };
+}
+/** The HUD's hover readout: "▲ 3 m (5–15, +4) · hız · uzak · yerde" and whether it shows as running (ok) or not. */
+export function hoverReadout(d, s) {
+  const c = hoverCheck(d, s);
+  const text = `${c.lo ? '▲ ' : c.hi ? '▼ ' : ''}${Math.round(c.hgt)} m (${d.hmin}–${d.hmax}, +${HOVER_SLACK})${c.fast ? ' · hız' : ''}${c.far ? ' · uzak' : ''}${c.ground ? ' · yerde' : ''}`;
+  return { text, ok: c.ok };
+}
+
 class Hover extends Objective {
   constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y + (def.ty ?? 8), z: def.z }; this.held = 0; this.sumH = 0; this.n = 0; this.lastTenth = -1; }
   start() { super.start(); this.held = 0; this.sumH = 0; this.n = 0; this.lastTenth = -1; this.progress = `0 / ${this.def.t} sn`; }
   update(s) {
     const d = this.def;
-    const h = Math.hypot(s.x - d.x, s.z - d.z);
-    const hgt = s.y - d.y;
-    const ok = !s.onGround && h <= d.r && hgt >= d.hmin && hgt <= d.hmax + 4 && s.gs <= d.maxKt * KT;
+    const { h, ok } = hoverCheck(d, s);
     if (ok) { this.held += s.dt; this.sumH += h * s.dt; this.n += s.dt; }
     else this.held = Math.max(0, this.held - s.dt * 1.5);
     const tenth = Math.floor(this.held * 2);
