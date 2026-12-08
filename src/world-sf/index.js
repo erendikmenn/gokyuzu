@@ -91,6 +91,8 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   if (prewarmP) prewarmP.catch(() => {});
   onProgress(0.05, 'Gökyüzü ve ışık');
   const environment = await createEnvironment(ctx);
+  // night factor for the layers' night parts (docs/visual/gece.md, src/world-sf/night.js): 0 on day pages
+  ctx.nightK = environment.night;
   onProgress(0.15, 'Arazi ve hava fotoğrafları');
   const terrain = await createTerrain(ctx);
   scene.add(terrain.object);

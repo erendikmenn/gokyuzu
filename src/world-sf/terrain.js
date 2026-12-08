@@ -6,6 +6,8 @@
 //  - getHeight(x,z) samples exactly the triangles that are rendered near the camera (same data, same diagonal split)
 import * as THREE from 'three';
 import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState } from './terrain-material.js';
+import { NIGHTFX } from './night.js';
+import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
@@ -218,6 +220,13 @@ export async function createTerrain(ctx) {
   // ?mapexp= comparison prototype (İstanbul only, off by default): overlay uniforms before any tile material compiles
   terrainMaterialState.exp = mapExpOn(ctx.map) ? MAPEXP : 0;
   if (terrainMaterialState.exp) setupTerrainExp(shared, BASE);
+  // night ground light (docs/visual/gece.md "ground"): night pages, WebGL only; the map streams in after the start
+  terrainMaterialState.night = ctx.nightK > 0 && NIGHTFX.ground && !renderer.isWebGPURenderer ? (NIGHTFX.water ? 2 : 1) : 0;
+  if (terrainMaterialState.night) {
+    shared.uNightTex = { value: blackTexture() };
+    shared.uNightXform = { value: new THREE.Vector4(0, 0, 0, 0) };
+    loadNightGround(BASE, renderer, shared, ctx.quality && ctx.quality.deviceClass).catch(() => {});
+  }
   waterP.then((bmp) => {
     if (bmp && !disposed) {
       const t = new THREE.Texture(bmp);

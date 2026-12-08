@@ -88,6 +88,9 @@ async function loadArrayKTX2(url, meta, srgb, anisotropy, ktx2Loader) {
   return releaseAfterUpload(tex);
 }
 
+/** Night windows (docs/visual/gece.md "city"): set by city.js before the materials are made, night pages only. */
+export const cityMaterialState = { nightWin: false, winGain: 1.6 };
+
 /** Loads the atlas and returns { material, uniforms, meta }. */
 export async function createCityMaterial(renderer, base, anisotropy = null, ktx2Loader = null) {
   const meta = await assetData(base + 'atlas.json', 'json');
@@ -106,6 +109,8 @@ export async function createCityMaterial(renderer, base, anisotropy = null, ktx2
   const make = (far) => {
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.0, envMapIntensity: 1.0 });
   material.name = far ? 'city_atlas_far' : 'city_atlas';
+  const nightWin = cityMaterialState.nightWin;
+  if (nightWin) material.defines = { CITY_NIGHT_WIN: 1, CITY_WIN_GAIN: cityMaterialState.winGain.toFixed(3) };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -117,8 +122,14 @@ varying vec2 vFacade;
 varying float vLayer;
 varying float vSeed;
 varying vec3 vTint;
-varying vec3 vCityWorld;`)
+varying vec3 vCityWorld;
+#ifdef CITY_NIGHT_WIN
+flat varying uint vSeedU;
+#endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef CITY_NIGHT_WIN
+vSeedU = floatBitsToUint(aLayer.y);
+#endif
 vFacade = aFacade;
 vLayer = aLayer.x;
 vSeed = aLayer.y;
@@ -140,7 +151,24 @@ varying vec3 vTint;
 varying vec3 vCityWorld;
 vec4 cityMat;
 vec4 cityNrm;
-float cityHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`)
+#ifdef CITY_NIGHT_WIN
+flat varying uint vSeedU;
+#endif
+float cityHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+#ifdef CITY_NIGHT_WIN
+float cityHashU(uint a, uint b, uint c) {   // (lowbias32 of a mixed key -> [0,1))
+  uint h = a * 0x9e3779b9u ^ b * 0x85ebca6bu ^ c * 0xc2b2ae35u;
+  h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
+  return float(h >> 8) * (1.0 / 16777216.0);
+}
+vec3 cityWinCells(vec2 cc, float lvl, uint bs, float litShare) {
+  uvec2 ci = uvec2(ivec2(floor(cc / exp2(lvl))) + 32768);
+  uint k = ci.x * 65536u + ci.y, l = uint(lvl) * 4u;
+  float h1 = cityHashU(bs, k, l + 1u), h2 = cityHashU(bs, k, l + 2u), h3 = cityHashU(bs, k, l + 3u);
+  vec3 wc = h2 < 0.70 ? vec3(1.0, 0.62, 0.32) : h2 < 0.90 ? vec3(1.0, 0.84, 0.64) : vec3(0.78, 0.86, 1.0);
+  return step(h1, litShare) * wc * mix(0.25, 1.6, h3 * h3);
+}
+#endif`)
       .replace('#include <map_fragment>', `
 vec3 cityUV = vec3(vFacade.x, -vFacade.y, floor(vLayer + 0.5));
 vec4 cityAlb = texture(tCityAlbedo, cityUV);
@@ -166,13 +194,31 @@ diffuseColor.rgb *= cityAlb.rgb * cityTint;`)
   if (fade > 0.001 && scale > 0.0) normal = normalize(mat3(T * scale, B * scale, N) * mapN);
 }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifdef CITY_NIGHT_WIN
+// night windows (docs/visual/gece.md "city"): per building a lit share of 25-35 %, per window cell ~70 % warm / 20 %
+// neutral / 10 % cool and a brightness spread; integer hash (no sin() banding on phones). Distance: where a window cell
+// gets smaller than a pixel the cells are merged 2x2 per level (log2 of the cell's pixel size, two levels blended) with
+// the same lit share, so the lit area and its energy stay the same while the dots stay ~1 px and stable, instead of
+// sparkling (a079b0f) or turning into an evenly lit beige facade (a pure average).
+if (uCityNight > 0.0) {
+  float win = smoothstep(0.05, 0.35, cityMat.b);
+  uint bs = vSeedU;   // (flat: bit-exact per building)
+  float litShare = 0.25 + 0.10 * cityHashU(bs, 0u, 7u);
+  vec2 cc = vFacade * vec2(2.0, 4.0);
+  float lv = max(log2(max(fwidth(cc.x), fwidth(cc.y)) * 1.5), 0.0);
+  float l0 = floor(lv);
+  vec3 e = mix(cityWinCells(cc, l0, bs, litShare), cityWinCells(cc, l0 + 1.0, bs, litShare), fract(lv));
+  totalEmissiveRadiance += e * win * uCityNight * CITY_WIN_GAIN;
+}
+#else
 if (uCityNight > 0.0 && cityMat.b > 0.05) {
   float cell = cityHash(floor(vFacade * vec2(2.0, 4.0)) + vSeed * 91.7);
   float on = step(cell, cityMat.b * 0.7) * uCityNight;
   totalEmissiveRadiance += on * vec3(1.0, 0.78, 0.5) * 1.6 * cityAlb.rgb * 4.0;
-}`);
+}
+#endif`);
   };
-  material.customProgramCacheKey = () => (far ? 'city_atlas_far_v1' : 'city_atlas_v1');
+  material.customProgramCacheKey = () => (far ? 'city_atlas_far_v1' : 'city_atlas_v1') + (nightWin ? '_nw' : '');
   material.userData.uniforms = uniforms;   // (node path: src/world-sf/node/city.js)
   return material;
   };

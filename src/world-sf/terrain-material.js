@@ -6,6 +6,7 @@
 // All tiles share one GPU program (customProgramCacheKey).
 import * as THREE from 'three';
 import { patchTerrainFragment } from './mapexp.js';
+import { NIGHT_GROUND_PARS, NIGHT_GROUND_FRAG } from './night_ground.js';
 
 /** Tileable wave slope texture (RG = d h/dx, d h/dz), from a sum of directional waves with integer wave numbers. */
 export function createWaveTexture(size = 256, seed = 7) {
@@ -252,7 +253,7 @@ const LIGHTS_BEGIN_SUNVIS = THREE.ShaderChunk.lights_fragment_begin
 let _id = 0;
 /** One material per tile; `tile` = { uImg: {value}, uImgXform: {value: Vector4} }. */
 const WATER_LEVEL = { simple: 0, medium: 1, high: 2 };
-export const terrainMaterialState = { water: 2, ocean: null, exp: 0 };   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
+export const terrainMaterialState = { water: 2, ocean: null, exp: 0, night: 0 };   // night: 1 = the night ground light, 2 = + the lights mirrored in the water (night_ground.js; terrain.js sets it on night pages, WebGL only)   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
 /** 'simple' | 'medium' | 'high' → applied to materials created afterwards; returns true if it changed. */
 export function setTerrainWaterQuality(w) {
   const v = WATER_LEVEL[w] ?? 2;
@@ -272,6 +273,8 @@ export function createTerrainMaterial(shared, tile) {
   m.defines = { SF_WATER: terrainMaterialState.water };
   const exp = terrainMaterialState.exp;
   if (exp) m.defines.MAPEXP = exp;
+  const night = terrainMaterialState.night;
+  if (night) { m.defines.SF_NIGHT = 1; m.defines.SF_NIGHT_GAIN = '0.25'; if (night > 1) m.defines.SF_NIGHT_WATER = '0.5'; }
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, tile);
     sh.vertexShader = sh.vertexShader
@@ -279,18 +282,20 @@ export function createTerrainMaterial(shared, tile) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y = mix(parentY, transformed.y, uMorph);')
       .replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_MAIN);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
+      .replace('#include <common>', '#include <common>\n' + FRAG_PARS + (night ? NIGHT_GROUND_PARS : ''))
       .replace('#include <map_fragment>', ocean ? FRAG_MAP.replace(PACIFIC, ocean) : FRAG_MAP)
       .replace('#include <roughnessmap_fragment>', FRAG_ROUGH)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + FRAG_SPEC)
       .replace('#include <lights_fragment_begin>', LIGHTS_BEGIN_SUNVIS);
+    if (night) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT_GROUND_FRAG);
     if (exp) sh.fragmentShader = patchTerrainFragment(sh.fragmentShader);
   };
   // defines (SF_WATER) are part of WebGL's program key; the node path's graph cache key has no defines, so the water
   // level is in this key too (same partition of programs on WebGL)
   // (?mapexp: MAPEXP is a define too, so its level is in the key: 'x' + exp)
-  m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '');
+  const nk = night ? 'n' + night : '';
+  m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk;
   m.userData.uniforms = { ...shared, ...tile };   // (the node path's port reads them per tile: src/world-sf/node/terrain.js)
   m.userData.sfId = _id++;
   return m;
