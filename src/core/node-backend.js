@@ -9,7 +9,7 @@ import {
 } from 'three/tsl';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
-import { findPort, findObjectPort, materialKey, nodeEnv } from './node-ports.js';
+import { findPort, findObjectPort, materialKey, nodeEnv, refreshState } from './node-ports.js';
 
 // r187: a light class needs its node implementation registered before WebGPURenderer can light with it
 SunLight.registerNode(SunLightNode);
@@ -19,6 +19,7 @@ const told = new Set();
 const EXPERIMENTAL = { bundles: typeof location !== 'undefined' && new URLSearchParams(location.search).get('bundles') === '1' };
 function tellOnce(key, text) { if (told.has(key)) return; told.add(key); console.info(`[node] ${text}`); }
 const BASE_OBC = THREE.Material.prototype.onBeforeCompile;
+const FULL = THREE.RenderObjectRefreshType.FULL;
 
 /**
  * Fallback for a ShaderMaterial / RawShaderMaterial that has no port: a flat neutral colour (the source has no colour /
@@ -60,13 +61,42 @@ function refreshEveryFrame(nm) {
 }
 
 /**
+ * Refresh policy on top of three's per-draw decision (renderer._nodes.needsRefresh → NodeMaterialObserver.needsRefresh;
+ * docs/perf/webgpu-port.md "Refresh"): FULL also when the bindings epoch (node-ports.js invalidateBindings, e.g. the
+ * sun's shadow targets recreated or resized) moved since the draw's last full refresh. The epoch seen is kept on the
+ * render object (also on a FULL three decided itself), so each draw refreshes once per bump.
+ */
+let policyWhy = '';   // (why the policy turned the last decision into FULL: read by the tally)
+let policyInstalled = false;
+function installRefreshPolicy(renderer) {
+  const nodes = renderer._nodes;
+  if (policyInstalled) return;
+  if (!nodes || typeof nodes.needsRefresh !== 'function') {
+    console.warn('[node] renderer._nodes.needsRefresh not found (three changed?): refresh policy not installed, shadow-map bindings may go stale');
+    return;
+  }
+  policyInstalled = true;
+  const orig = nodes.needsRefresh.bind(nodes);
+  nodes.needsRefresh = (ro) => {
+    policyWhy = '';
+    const r = orig(ro);
+    const ep = refreshState.epoch;
+    if (ro.__refreshEpoch === ep) return r;
+    ro.__refreshEpoch = ep;
+    if (r !== FULL) policyWhy = 'epoch';
+    if (refreshState.seen !== ep) { refreshState.seen = ep; refreshState.bumps++; }
+    return FULL;
+  };
+}
+
+/**
  * Refresh tally (development, ?refreshstats=1): what three's per-draw refresh decision (NodeMaterialObserver.needsRefresh
  * through renderer._nodes.needsRefresh) returns, per material key and cause. FULL re-reads and uploads every binding
  * group of the draw (plus geometry and update-before nodes), SHARED only the render-group uniforms, NONE nothing:
  * FULL is where the node path's per-draw CPU goes (docs/perf/webgpu-port.md "Refresh"). Causes, in three's order:
  *   hasNode:nodes (the source material carries nodes), hasNode:port (refreshEveryFrame), hasNode:late (set during the
  *   build, i.e. a shadow node's _setupCascades), skinned, dynamic-instancing, first, velocity, changed (equals(): matrix,
- *   material properties, geometry, lights, target switch, disposed attributes).
+ *   material properties, geometry, lights, target switch, disposed attributes), epoch (installRefreshPolicy).
  * Passes: 'main' = renders to the canvas, 'rt' = renders into a render target (shadow maps, warm-up, RTT).
  * window.__nodeRefresh: reset(), read() → { renders, main: {full, shared, none}, rt: {…}, keys: { key: {…, causes} } }.
  * The cause is classified before three's call (firstInitialization() has a side effect). The tally sits on the per-draw
@@ -96,7 +126,7 @@ function installRefreshTally(renderer) {
   };
   const NAMES = ['none', 'shared', 'full'];
   let T;
-  const reset = () => { T = { renders: 0, main: { full: 0, shared: 0, none: 0 }, rt: { full: 0, shared: 0, none: 0 }, keys: {} }; };
+  const reset = () => { T = { renders: 0, bumps0: refreshState.bumps, main: { full: 0, shared: 0, none: 0 }, rt: { full: 0, shared: 0, none: 0 }, keys: {} }; };
   reset();
   const keyOf = (m) => (m && (materialKey(m) || m.type)) || '?';
   const orig = nodes.needsRefresh.bind(nodes);
@@ -117,7 +147,7 @@ function installRefreshTally(renderer) {
     if (!e) e = T.keys[k] = { main: { full: 0, shared: 0, none: 0 }, rt: { full: 0, shared: 0, none: 0 }, causes: {} };
     e[pass][name]++;
     if (r === 2) {
-      const c = `${pass}:${cause || (o.needsVelocity(renderer) ? 'velocity' : 'changed')}`;
+      const c = `${pass}:${cause || policyWhy || (o.needsVelocity(renderer) ? 'velocity' : 'changed')}`;
       e.causes[c] = (e.causes[c] || 0) + 1;
     }
     return r;
@@ -133,7 +163,7 @@ function installRefreshTally(renderer) {
       reset,
       read() {
         const share = (p) => { const n = p.full + p.shared + p.none; return n ? +(p.full / n).toFixed(4) : 0; };
-        return { ...JSON.parse(JSON.stringify(T)), fullShareMain: share(T.main), fullShareRt: share(T.rt) };
+        return { ...JSON.parse(JSON.stringify(T)), fullShareMain: share(T.main), fullShareRt: share(T.rt), epochBumps: refreshState.bumps - T.bumps0 };
       },
     };
   }
@@ -441,6 +471,7 @@ export async function createNodeBackend({ request = 'webgpu', antialias = true, 
   const stats = { ported: 0, fallback: 0 };
   hookLibrary(renderer, stats);
   hookObjectPorts(stats);
+  installRefreshPolicy(renderer);
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('refreshstats') === '1') installRefreshTally(renderer);
 
   // WebGL-API stand-ins read by modules that are not ported yet (texture anisotropy / size caps, the BatchedMesh switch).

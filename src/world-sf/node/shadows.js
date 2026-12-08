@@ -12,9 +12,16 @@
 //   3. setCascades(1) (no preset uses it): only the near cascade is drawn, the far one is never selected.
 // The sampling is SunShadowNode's, per target: the atlas matrix of cascade i is mapped onto its own target
 // (u_tile = 2·u_atlas − i), so the cascade cameras, the texel snapping and the tile insets stay three's.
+// Refresh: SunShadowNode sets observer.hasNode on every receiving material, i.e. a full binding refresh of every lit
+// draw every frame, for its resized atlas. Here the shadow uniforms are render-group ones (three's SHARED refresh) and
+// whatever can recreate or resize a target bumps the bindings epoch instead (node-ports.js invalidateBindings): every
+// draw takes one full refresh afterwards. The bumps before the frame (reset(), setCascades()) are the ones that matter:
+// a draw's full refresh then runs after the shadow pass in its updateBefore has resized the targets; the bumps in the
+// pass itself are a fallback (a draw that only got the shared refresh catches up one frame later).
 import { DepthTexture, GreaterEqualCompare, LessEqualCompare, Matrix4 } from 'three/webgpu';
 import { If, float, mix, normalWorld, positionView, reference, renderGroup, shadowPositionWorld, smoothstep, uniform, vec4 } from 'three/tsl';
 import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
+import { invalidateBindings } from '../../core/node-ports.js';
 
 // atlas uv of cascade i → uv of its own target
 const TILE = [0, 1].map((i) => new Matrix4().set(2, 0, 0, -i, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
@@ -33,6 +40,7 @@ class EcoSunShadowNode extends SunShadowNode {
   setupRenderTarget(shadow, builder) {
     if (!this.targets) {
       const w = shadow.mapSize.width, h = shadow.mapSize.height;
+      invalidateBindings();
       this.targets = [0, 1].map((i) => {
         const depthTexture = new DepthTexture(w, h);
         depthTexture.name = `SunShadowDepthTexture${i}`;
@@ -48,7 +56,6 @@ class EcoSunShadowNode extends SunShadowNode {
 
   /** SunShadowNode._setupCascades with one depth texture per cascade. */
   _setupCascades(builder, filterFn) {
-    builder.observer.hasNode = true;
     const { shadow, targets } = this;
     // (setupShadow set the filtering of the first depth texture only)
     targets[1].depthTexture.minFilter = targets[0].depthTexture.minFilter;
@@ -93,6 +100,7 @@ class EcoSunShadowNode extends SunShadowNode {
     for (let i = 0; i < n; i++) {
       const rt = targets[i], d = rt.depthTexture.image;
       if (d.width !== w || d.height !== h) { d.width = w; d.height = h; }   // (a count-0 target is sized by its depth texture)
+      if (rt.width !== w || rt.height !== h) invalidateBindings();
       rt.setSize(w, h);
       renderer.setRenderTarget(rt);
       renderer.clear();
@@ -106,6 +114,7 @@ class EcoSunShadowNode extends SunShadowNode {
   }
 
   _reset() {
+    invalidateBindings();
     if (this.targets) this.targets[1].dispose();
     this.targets = null;
     this.eco.farValid = false;
@@ -125,6 +134,7 @@ export function createNodeShadowEconomy(renderer, sun) {
       if (c === state.cascades) return;
       state.cascades = c;
       state.farValid = false;
+      invalidateBindings();   // (the far target may be resized by the next pass)
       sun.shadow.needsUpdate = true;
     },
     beforeRender() {
@@ -135,7 +145,7 @@ export function createNodeShadowEconomy(renderer, sun) {
     get skipFar() { return state.skipFar; },
     get cascades() { return state.cascades; },
     /** A new map size / quality: the targets are resized by the next pass, which must draw every cascade. */
-    reset() { state.farValid = false; sun.shadow.needsUpdate = true; },
+    reset() { state.farValid = false; sun.shadow.needsUpdate = true; invalidateBindings(); },
     invalidate() { state.farValid = false; },
   };
 }

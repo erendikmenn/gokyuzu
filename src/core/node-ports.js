@@ -27,6 +27,13 @@ export const nodeEnv = { depth: 'reversed', api: 'webgpu', sceneFog: null, shado
  */
 export function registerPort(test, factory, label = String(test)) { ports.push({ test, factory, label }); }
 
+/**
+ * Bindings epoch: a module that recreates GPU resources the draws bind (e.g. the sun's shadow-map targets) without a
+ * change three's observer sees calls invalidateBindings(); every draw takes a full refresh once afterwards.
+ */
+export const refreshState = { epoch: 0, seen: 0, bumps: 0 };   // (bumps: epochs the draws have seen, for the tally)
+export function invalidateBindings() { refreshState.epoch++; }
+
 const SCALARS = ['side', 'transparent', 'opacity', 'blending', 'depthWrite', 'depthTest', 'depthFunc', 'toneMapped', 'alphaTest',
   'alphaToCoverage', 'premultipliedAlpha', 'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits', 'forceSinglePass',
   'colorWrite', 'vertexColors', 'fog', 'wireframe', 'name'];
