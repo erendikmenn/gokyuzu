@@ -16,6 +16,12 @@ if (process.argv.includes('--ist')) cases.push(['f16', 'LTBA-05'], ['a320neo', '
 cases.push(['a320neo', 'KSFO-28R', '&night=1', null, 'missing']);
 if (process.argv.includes('--ist')) cases.push(['a320neo', 'IST-AIR-LTFJ-FINAL', '&night=1', null, 'loaded']);
 const UNVERSIONED_OK = new Set(['/assets/versions.json', '/assets/audio/manifest.json']);
+// the San Francisco pair, exactly: the build's origin and its two pathnames (any query)
+const BASE_URL = new URL(base);
+const SF_PAIR = new Set(['png', 'json'].map((e) => new URL(`assets/sf/terrain/night_lights.${e}`, BASE_URL).pathname));
+const isSfPair = (url) => { try { const u = new URL(url); return u.origin === BASE_URL.origin && SF_PAIR.has(u.pathname); } catch { return false; } };
+// page.evaluate with a deadline (a hung page must not stall the check); undefined on timeout or error
+const evalT = (page, fn, ms = 10000) => Promise.race([page.evaluate(fn).catch(() => undefined), new Promise((r) => setTimeout(r, ms, undefined))]);
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let bad = 0;
 for (const [ac, sp, extra = '', expect = null, night = null] of cases) {
@@ -25,14 +31,14 @@ for (const [ac, sp, extra = '', expect = null, night = null] of cases) {
   // and both must have been asked for
   const nightAsked = new Set();
   if (night === 'missing') {
-    await page.route(/\/assets\/sf\/terrain\/night_lights\.(png|json)(\?|$)/, (route) => {
+    await page.route(isSfPair, (route) => {
       nightAsked.add(new URL(route.request().url()).pathname.split('.').pop());
       return route.fulfill({ status: 404, body: 'not found' });
     });
   }
   page.on('response', (r) => {
     if (r.status() < 400) return;
-    if (night === 'missing' && /\/assets\/sf\/terrain\/night_lights\.(png|json)(\?|$)/.test(r.url())) return;   // (expected)
+    if (night === 'missing' && isSfPair(r.url())) return;   // (expected)
     errors.add(`${r.status()} ${r.url().replace(base, '/')}`);
   });
   // CONTRACTS-SF.md §9: every game file under assets/ and renders/ is requested with ?v=<hash> (except the two maps
@@ -47,7 +53,7 @@ for (const [ac, sp, extra = '', expect = null, night = null] of cases) {
   page.on('pageerror', (e) => errors.add(`pageerror ${e.message}`));
   page.on('console', (m) => {
     if (m.type() !== 'error' || /ERR_ABORTED/.test(m.text())) return;
-    if (night === 'missing' && /status of 40[34]/.test(m.text()) && /\/assets\/sf\/terrain\/night_lights\./.test((m.location() || {}).url || '')) return;   // (expected)
+    if (night === 'missing' && /status of 40[34]/.test(m.text()) && isSfPair((m.location() || {}).url || '')) return;   // (expected)
     errors.add(`console ${m.text().slice(0, 160)}`);
   });
   await page.goto(`${base}index.html?aircraft=${ac}&spawn=${sp}${extra}`);
@@ -55,14 +61,18 @@ for (const [ac, sp, extra = '', expect = null, night = null] of cases) {
   // observation window for late requests / errors starts there; then the flight and its rig must exist
   const started = await page.waitForFunction(() => window.__game && window.__game.readyAt, null, { timeout: 90000, polling: 100 }).then(() => true, () => false);
   await page.waitForTimeout(5000);
-  const ok = started && await page.evaluate(() => !!(window.__game && window.__game.flight && window.__game.rig)).catch(() => false);
-  if (night) {   // the loader's own result (night_ground.js), waited for (the map streams in after the start)
+  // (a page whose evaluate times out is hung: its later checks are skipped and it counts as not ready)
+  const okV = started ? await evalT(page, () => !!(window.__game && window.__game.flight && window.__game.rig && !window.__game.halted)) : false;
+  const hung = okV === undefined;
+  const ok = okV === true;
+  if (hung) errors.add('page did not answer within 10 s');
+  if (night && !hung) {   // the loader's own result (night_ground.js), waited for (the map streams in after the start)
     const ng = await page.waitForFunction(() => globalThis.__gkNightGround, null, { timeout: 60000 }).then((h) => h.jsonValue()).catch(() => null);
     if (!ng || ng.state !== night) errors.add(`night light map: expected ${night}, got ${JSON.stringify(ng)}`);
     if (night === 'missing' && !(nightAsked.has('png') && nightAsked.has('json'))) errors.add(`night light map: expected requests for .png and .json, got ${[...nightAsked].join(' ') || 'none'}`);
   }
-  if (expect) {
-    const got = await page.evaluate(() => ({ fdm: window.__game.fdm, sim: window.__game.simHost && window.__game.simHost.kind, reason: window.__game.fdmReason })).catch(() => ({}));
+  if (expect && !hung) {
+    const got = (await evalT(page, () => ({ fdm: window.__game.fdm, sim: window.__game.simHost && window.__game.simHost.kind, reason: window.__game.fdmReason }))) || {};
     if (got.fdm !== expect.fdm || got.sim !== expect.sim) errors.add(`expected ${JSON.stringify(expect)}, got ${JSON.stringify(got)}`);
   }
   console.log(`${ac}@${sp}${extra}: ready=${ok} problems=${errors.size}`);
