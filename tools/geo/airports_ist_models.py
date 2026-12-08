@@ -30,6 +30,7 @@ class FM:
         self.ax, self.ay = anchor_local[0], -anchor_local[1]
         self.faces = []
         self.kind = kind
+        self.smooth_angle = None        # degrees: weld the vertices and smooth-shade edges flatter than this (curved shells)
 
     # local (x, z) -> Blender (x, y) relative to the anchor
     def B(self, p):
@@ -136,8 +137,11 @@ class FM:
         f = []
         for mat, pts, uvs in self.faces:
             f.append([mat, [round(float(c), 3) for p in pts for c in p], [round(float(c), 5) for q in uvs for c in q]])
-        return {'name': self.name, 'kind': self.kind or self.name.split('_')[0],
-                'anchor': [round(self.ax - origin[0], 3), round(self.ay + origin[1], 3)], 'faces': f}
+        d = {'name': self.name, 'kind': self.kind or self.name.split('_')[0],
+             'anchor': [round(self.ax - origin[0], 3), round(self.ay + origin[1], 3)], 'faces': f}
+        if self.smooth_angle:
+            d['smooth_angle'] = self.smooth_angle
+        return d
 
     def tris(self):
         return sum(len(p) - 2 for _, p, _ in self.faces)
@@ -361,60 +365,88 @@ def _ring(z, rx, ry, rot, n=24, lobes=0, lobe_amp=0.0):
 def tulip_tower(name, center_local, top=90.0, plan=(11.35, 6.0), rot=0.0, podium=None):
     """İstanbul Havalimanı main ATC tower "TWR-1" (AECOM + Pininfarina, 2018; the tulip): an elliptical, white GRC-clad
     shaft, narrowest at about a third of its height, flaring like a tulip into a cantilevered tray at 74 m, two stacked
-    glazed cabs (ground control ~78 m, air control ~85 m), roof ~88 m + antennas to 90+ m; a sweeping wing with three
-    seams on one side. Proportions measured on the Commons photo "Istanbul airport tower.jpg" (A. Mueseler) scaled to the
-    90 m height; plan = the cab's half axes (OSM way 572703385: 22.7 x 12.0 m), rot = its long axis (radians, Blender).
-    podium = (half axes, rot, centre offset (Blender XY)) of the elliptical podium it rises from (OSM way 572703382: 85.5 x 35.2 m, ~10 m tall)."""
+    glazed cabs (ground control ~78 m, air control ~85 m) under white roof discs that overhang the glass, roof ~88 m +
+    antennas to 90+ m. One side carries a second, outer shell (the "wing"): it starts on the shaft's broad face at the
+    foot and sweeps up to the narrow end at the tray, a dark recessed slot along its leading edge. Proportions measured
+    on the Commons photos "Istanbul airport tower.jpg" (A. Mueseler) and 'Istanbul Airport "Lalekule"' (TurkAviator),
+    scaled to the 90 m height; plan = the cab's half axes (OSM way 572703385: 22.7 x 12.0 m), rot = its long axis
+    (radians, Blender). The OSM cab's long axis is perpendicular to the podium's, which the photo's widths confirm
+    (podium / cab width ~2.1 only fits that). podium = (half axes, rot, centre offset (Blender XY)) of the elliptical
+    podium it rises from (OSM way 572703382: 85.5 x 35.2 m, ~10 m tall, white with dark ribbon windows)."""
     fm = FM(name, center_local, kind='tower')
+    fm.smooth_angle = 35.0                                # the curved shaft and wing read faceted under flat shading
     k = top / 90.0
     ax, ay = plan
     q = ay / ax                                           # plan aspect (short / long)
     n = 32
+    c, s_ = math.cos(rot), math.sin(rot)
+
+    def P(z, a, t, dx=0.0, off=0.0):
+        """Point at plan angle t on the shaft ellipse of long half axis a (offset `off` m outward), Blender XY."""
+        x, y = (a + off) * math.cos(t) - dx, (a * q + off) * math.sin(t)      # dx < 0: toward +x, away from the wing
+        return (x * c - y * s_, x * s_ + y * c, z * k)
+
     def ell(z, a, dx=0.0):
-        pts = _ring(z * k, a, a * q, rot, n)
-        c, s_ = math.cos(rot), math.sin(rot)
-        return [(p[0] + dx * c, p[1] + dx * s_, p[2]) for p in pts]
-    # shaft: long half axis a(z) (m); the flare leans slightly toward the wing side (-x of the plan)
+        return [P(z, a, 2 * math.pi * i / n, dx) for i in range(n)]
+    # shaft: long half axis a(z) (m); the flare leans slightly away from the wing (+x of the plan): the cab overhangs the
+    # side opposite the slot, as on the photo
     prof = [(-2.0, 7.8, 0.0), (10.0, 7.6, 0.0), (25.0, 7.3, -0.2), (40.0, 7.9, -0.5), (50.0, 8.9, -0.8), (60.0, 10.6, -1.0),
             (67.0, 12.2, -1.1), (72.0, 13.6, -1.2), (74.0, 14.3, -1.2)]
     rings = [ell(z, a_, dx) for z, a_, dx in prof]
     for i in range(len(rings) - 1):
         fm.loft([rings[i], rings[i + 1]], 'ist_white')
-    # tray (cantilevered lip) and the two cabs
+    # the wing: an outer shell off the shaft (0.8 m at the foot, 2.5 m at mid height, 1.0 m under the tray) from a fixed
+    # trailing edge (plan angle 65°, behind the silhouette seen from the photo's side) to a leading edge that sweeps 70°
+    # counter-clockwise from the foot (187°) to the tray (257°); the dark slot closes the leading edge. Handed and turned
+    # so that, from the ref_compare pose ltfm_tower (the Commons photo), the slot rises from the foot to the right.
+    def lerp_prof(z):
+        for (z0, a0, d0), (z1, a1, d1) in zip(prof, prof[1:]):
+            if z <= z1:
+                f = (z - z0) / (z1 - z0)
+                return a0 + (a1 - a0) * f, d0 + (d1 - d0) * f
+        return prof[-1][1], prof[-1][2]
+    zs = [0.0, 8.0, 16.0, 24.0, 32.0, 40.0, 47.0, 54.0, 60.0, 65.0, 69.0, 72.0, 74.0]
+    m = 16
+    lead = lambda z: math.radians(187.0 + 70.0 * (z / 74.0) ** 1.3)
+    trail = math.radians(65.0)
+    shell, slot_in = [], []
+    bulge = lambda z: 0.8 + 1.7 * math.sin(math.pi * min(z, 74.0) / 74.0) ** 1.5 + 0.2 * z / 74.0
+    for z in zs:
+        a_, dx = lerp_prof(z)
+        t0 = lead(z)
+        o = bulge(z)
+        # rows run counter-clockwise (outward faces): trailing edge first, leading edge last; the offset eases to a
+        # 0.15 m floor with zero slope at the trailing edge (a smooth, straight seam; the faceted shaft never pokes through)
+        shell.append([P(z, a_, trail + (t0 - trail) * j / m, dx, 0.15 + o * 0.5 * (1.0 - math.cos(math.pi * j / m)))
+                      for j in range(m + 1)])
+        slot_in.append(P(z, a_, t0 + math.radians(13.0), dx, 0.02))
+    for i in range(len(zs) - 1):
+        fm.loft([shell[i], shell[i + 1]], 'ist_white', closed=False)
+        # leading edge: dark slot from the shaft (a little ahead of the edge) out to the shell edge
+        fm.paint([slot_in[i], shell[i][-1], shell[i + 1][-1], slot_in[i + 1]][::-1], 'ist_glass')
+    # tray (cantilevered lip) and the two cabs: light blue-grey sky-reflecting glass under overhanging white roof discs
     fm.loft([ell(74.0, 14.3, -1.2), ell(75.2, 14.3, -1.2)], 'ist_white')
     fm.cap(Polygon([(p[0], p[1]) for p in ell(75.2, 14.3, -1.2)]), 75.2 * k, 'ist_white')
-    fm.loft([ell(75.2, 10.3), ell(80.6, 10.8)], 'glass_cab')
-    fm.loft([ell(80.6, 11.4), ell(81.8, 11.4)], 'ist_white')
-    fm.cap(Polygon([(p[0], p[1]) for p in ell(80.6, 11.4)]), 80.6 * k, 'ist_soffit', up=False)
-    fm.cap(Polygon([(p[0], p[1]) for p in ell(81.8, 11.4)]), 81.8 * k, 'ist_white')
-    fm.loft([ell(81.8, 10.4), ell(86.8, 10.9)], 'glass_cab')
-    fm.loft([ell(86.8, 11.7), ell(88.4, 11.7)], 'ist_white')
-    fm.cap(Polygon([(p[0], p[1]) for p in ell(86.8, 11.7)]), 86.8 * k, 'ist_soffit', up=False)
-    fm.cap(Polygon([(p[0], p[1]) for p in ell(88.4, 11.7)]), 88.4 * k, 'ist_white')
+    fm.loft([ell(75.2, 10.3), ell(80.6, 10.8)], 'glass_cab_ist')
+    fm.loft([ell(80.6, 12.6), ell(81.8, 12.6)], 'ist_white')
+    fm.cap(Polygon([(p[0], p[1]) for p in ell(80.6, 12.6)]), 80.6 * k, 'ist_soffit', up=False)
+    fm.cap(Polygon([(p[0], p[1]) for p in ell(81.8, 12.6)]), 81.8 * k, 'ist_white')
+    fm.loft([ell(81.8, 10.4), ell(86.8, 10.9)], 'glass_cab_ist')
+    fm.loft([ell(86.8, 13.0), ell(88.4, 13.0)], 'ist_white')
+    fm.cap(Polygon([(p[0], p[1]) for p in ell(86.8, 13.0)]), 86.8 * k, 'ist_soffit', up=False)
+    fm.cap(Polygon([(p[0], p[1]) for p in ell(88.4, 13.0)]), 88.4 * k, 'ist_white')
     fm.box(0.0, 0.0, 88.4 * k, 5.0, 3.0, 1.6, 'ist_white', rot=rot)
     for dx, h in ((-3.0, 5.5), (0.5, 7.0), (3.5, 4.5)):
-        fm.box(dx * math.cos(rot), dx * math.sin(rot), 90.0 * k, 0.2, 0.2, h, 'metal_grey')
-    # the wing's three seams: grey strips standing 0.15 m off the shaft on the -x side of the plan
-    for j, t in enumerate((math.radians(160), math.radians(180), math.radians(200))):
-        c, s_ = math.cos(rot), math.sin(rot)
-        pts = []
-        for z, a_, dx in prof[1:]:
-            x, y = (a_ + 0.15) * math.cos(t) + dx, (a_ + 0.15) * q * math.sin(t)
-            pts.append((x * c - y * s_, x * s_ + y * c, z * k))
-        for i in range(len(pts) - 1):
-            p0, p1 = pts[i], pts[i + 1]
-            d = 0.25
-            nx, ny = -math.sin(t + rot) * d, math.cos(t + rot) * d
-            quad = [(p0[0] - nx, p0[1] - ny, p0[2]), (p0[0] + nx, p0[1] + ny, p0[2]), (p1[0] + nx, p1[1] + ny, p1[2]), (p1[0] - nx, p1[1] - ny, p1[2])]
-            fm.sw(quad, 'ist_soffit')
-            fm.sw(quad[::-1], 'ist_soffit')
-    # elliptical podium with glazed bands
+        fm.box(dx * c, dx * s_, 90.0 * k, 0.2, 0.2, h, 'metal_grey')
+    # elliptical podium: white with four dark ribbon-window bands
     if podium:
         (pa, pb), prot, (ox, oy) = podium
         pr = lambda z, f=1.0: [(p[0] + ox, p[1] + oy, p[2]) for p in _ring(z, pa * f, pb * f, prot, 40)]
-        fm.loft([pr(-2.0), pr(3.2)], 'ist_white')
-        fm.loft([pr(3.2, 0.99), pr(6.4, 0.99)], 'ist_glass')
-        fm.loft([pr(6.4), pr(10.0)], 'ist_white')
+        bands = [(-2.0, 1.8, 'ist_white', 1.0), (1.8, 2.6, 'ist_glass', 0.99), (2.6, 4.2, 'ist_white', 1.0),
+                 (4.2, 5.0, 'ist_glass', 0.99), (5.0, 6.6, 'ist_white', 1.0), (6.6, 7.4, 'ist_glass', 0.99),
+                 (7.4, 8.6, 'ist_white', 1.0), (8.6, 9.2, 'ist_glass', 0.99), (9.2, 10.0, 'ist_white', 1.0)]
+        for z0, z1, mat, f in bands:
+            fm.loft([pr(z0, f), pr(z1, f)], mat)
         fm.cap(Polygon([(p[0], p[1]) for p in pr(10.0)]).difference(Polygon([(p[0], p[1]) for p in ell(10.0, 7.6)])), 10.0, 'ist_roof')
     return fm, {'cab0': round(75.2 * k, 1), 'top': round(88.4 * k, 1), 'r': round(ax * 0.75, 1)}
 

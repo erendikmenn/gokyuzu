@@ -22,6 +22,8 @@ sys.path.insert(0, os.path.join(REPO, 'blender', 'common'))
 sys.path.insert(0, os.path.join(REPO, 'blender', 'airports'))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
+import bmesh  # noqa: E402
+import math  # noqa: E402
 import util  # noqa: E402
 import materials as M  # noqa: E402
 from geom import MB  # noqa: E402
@@ -66,9 +68,18 @@ def add_models(models):
         for mat, v, uv in ob['faces']:
             pts = [tuple(v[i:i + 3]) for i in range(0, len(v), 3)]
             uvs = [tuple(uv[i:i + 2]) for i in range(0, len(uv), 2)]
-            mb.face(pts, uvs, mat, bool(ob.get('smooth')))
+            mb.face(pts, uvs, mat, bool(ob.get('smooth') or ob.get('smooth_angle')))
             n_tri += len(pts) - 2
         o = mb.to_object(ob['name'], (ob['anchor'][0], ob['anchor'][1], 0.0))
+        if o is not None and ob.get('smooth_angle'):
+            # faces arrive unwelded: weld coincident vertices (UVs are per corner), then keep edges sharper than the
+            # angle hard (cab discs, the wing's slot) and smooth the rest (the curved shaft and wing)
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-3)
+            bm.to_mesh(o.data)
+            bm.free()
+            o.data.set_sharp_from_angle(angle=math.radians(ob['smooth_angle']))
         if o is not None:
             o['kind'] = ob.get('kind', ob['name'].split('_')[0])
             n_obj += 1
