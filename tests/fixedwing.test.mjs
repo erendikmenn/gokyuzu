@@ -1563,6 +1563,34 @@ for (const id of IDS) {
     const [lo, hi] = id === 'f16' ? [23000, 27500] : [48000, 62000];
     check(id, `Max-AB fuel flow SL static ${lo / 1000}–${hi / 1000} t/h (overall SFC ≈ 1.7–2.0 lb/lbf/h)`, ff > lo && ff < hi, `${ff.toFixed(0)} kg/h, SFC ${lbPerLbfH.toFixed(2)} lb/lbf/h`);
   }
+  // tail-first touchdown: the tail skid touches first, then the mains come down. The touchdown event and the
+  // hard-landing checks key on the first WHEEL contact (they keyed on any contact, so a tail-first landing skipped both).
+  // Set-up: pitched 3° past the tail-strike angle, tail 2 cm into the ground, mains above it, tail velocity ≈ 0;
+  // nose-down rate w rotates the mains onto the runway at ≈ w × (tail-to-main arm).
+  {
+    const world = flatWorld();
+    const tailFirst = (w) => {
+      const f = model(id);
+      f.reset({ x: 0, z: -1500, heading: 0, altitude: ELEV + 30, speed: 45 }, world, { approach: true, throttle: 0 });
+      const tail = f._structure.find((s) => s.kind === 'tail');
+      const th = (f.tailStrikeDeg + 3) * RAD, c = Math.cos(th), sn = Math.sin(th);
+      f._quat.set(Math.sin(th / 2), 0, 0, Math.cos(th / 2));
+      const yTail = tail.r.y * c - tail.r.z * sn;
+      f._pos.y = ELEV - 0.02 - yTail;
+      f._omega.set(-w, 0, 0);
+      // CG velocity so the tail point is about still vertically: ω × r_tail (world) has y = w·(r.y·sn + r.z·c)
+      f.velocity.set(0, -0.2 - w * (tail.r.y * sn + tail.r.z * c), -45);
+      f._airTime = 5;
+      let td = 0, vs = null, tailFirst = false;
+      f.on('touchdown', (e) => { td++; vs = e.verticalSpeed; });
+      fly(f, world, input({ throttle: 0 }), 6, 1 / 60, (t, f) => { if (td === 0 && f.tailStrike) tailFirst = true; });
+      return { f, td, vs, tailFirst };
+    };
+    const soft = tailFirst(0.05), hard = tailFirst(1.2);
+    check(id, 'Tail-first touchdown: the mains coming down give one touchdown event; slammed down → hard-landing crash',
+      soft.tailFirst && !soft.f.crashed && soft.td === 1 && soft.vs < 0 && hard.tailFirst && hard.f.crashed && /çok sert iniş|uçak yere çakıldı/i.test(hard.f.crashReason),
+      `soft: tail first ${soft.tailFirst}, ${soft.td} event(s) at ${soft.vs?.toFixed(2)} m/s, crash ${soft.f.crashed ? soft.f.crashReason : 'no'}; hard: ${hard.f.crashReason || 'no crash'}`);
+  }
 }
 
 // 737 full rudder, landing configuration, 160 KIAS: static balance from the model's own coefficients. Steady sideslip
