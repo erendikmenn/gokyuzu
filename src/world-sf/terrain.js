@@ -226,7 +226,8 @@ export async function createTerrain(ctx) {
   if (terrainMaterialState.night) {
     shared.uNightTex = { value: blackTexture() };
     shared.uNightXform = { value: new THREE.Vector4(0, 0, 0, 0) };
-    loadNightGround(BASE, renderer, shared, ctx.quality && ctx.quality.deviceClass).catch(() => {});
+    // (a network error is not retried: the ground stays dark; the result is still reported for checks / perf records)
+    loadNightGround(BASE, renderer, shared, ctx.quality && ctx.quality.deviceClass).catch((e) => { globalThis.__gkNightGround = { state: 'error', w: 0, h: 0, message: String(e && e.message || e) }; });
   }
   waterP.then((bmp) => {
     if (bmp && !disposed) {

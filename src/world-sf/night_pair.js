@@ -7,8 +7,10 @@ export const NIGHT_MIN = 256, NIGHT_MAX = 4096;
 export const nightSizeOk = (w, h) => w === h && w >= NIGHT_MIN && w <= NIGHT_MAX && (w & (w - 1)) === 0;
 
 /**
- * The sidecar and the image agree and make sense: 4 finite ordered bounds, an image of a supported size matching
- * meta.size. Returns an error string or ''. (A bad pair must leave the black fallback, never NaN / Inf UVs.)
+ * The sidecar and the image agree and make sense: 4 finite ordered bounds, an image of a supported size equal to the
+ * required meta.size. Returns an error string or ''. (A bad pair must leave the black fallback, never NaN / Inf UVs.)
+ * The PNG itself: 8-bit, non-interlaced, grey / grey+alpha / RGB / RGBA (R and G are read; the release build
+ * decodes it fully: tools/deploy/night_pair_check.mjs).
  */
 export function nightPairError(meta, W, H) {
   if (!meta || typeof meta !== 'object') return 'sidecar is not a JSON object';
@@ -16,6 +18,6 @@ export function nightPairError(meta, W, H) {
   if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) return 'box is not 4 finite numbers';
   if (!(b[2] > b[0] && b[3] > b[1])) return 'box is not ordered (minX, minZ, maxX, maxZ)';
   if (!nightSizeOk(W, H)) return `image ${W}x${H} is not a square power of two ${NIGHT_MIN}..${NIGHT_MAX}`;
-  if (meta.size !== undefined && meta.size !== W) return `image ${W} px does not match size ${meta.size}`;
+  if (meta.size !== W) return `image ${W} px does not match size ${meta.size}`;
   return '';
 }

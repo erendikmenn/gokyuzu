@@ -54,11 +54,17 @@ like the day ones. WebGPU (node path): the night shader parts are off there (its
 
 Asset to publish with the next asset upload: `assets/ist/terrain/night_lights.png` + `.json` (1.9 MB; generated
 locally with `GEO_REGION=ist python tools/geo/night_lights.py <turkey-latest.osm.pbf>`). Without it the ground and
-water parts render nothing (a 1×1 black texture), the rest works. Contract (src/world-sf/night_pair.js, the same for
-the loader and the release build): a square power-of-two PNG of 256..4096 px matching the sidecar's `size`, a `box` of 4
-finite ordered bounds. `tools/deploy/build_dist.mjs` checks the pair as built into dist (regular files, PNG fully decoded;
-an error for a deploy, a warning locally); `tools/deploy/check_dist.mjs` waits for the loader's result
-(`globalThis.__gkNightGround`): 'loaded' on İstanbul (--ist), 'missing' with only the pair's 404s on San Francisco. © OpenStreetMap contributors (ODbL), already in NOTICE.
+water parts render nothing (a 1×1 black texture), the rest works. Contract, two levels:
+- loader and release build (src/world-sf/night_pair.js): a square power-of-two image of 256..4096 px, equal to the
+  sidecar's required `size`, and a `box` of 4 finite ordered bounds. The loader checks these on the decoded bitmap
+  (the browser decodes any PNG it can) and keeps the black fallback otherwise.
+- release build only (tools/deploy/night_pair_check.mjs, on the files as built into dist, regular files): the PNG is
+  8-bit, non-interlaced, grey / grey+alpha / RGB / RGBA (indexed and interlaced are rejected), every chunk CRC and the
+  IHDR methods are valid, the image data inflates to the right size with valid row filters. An error for a deploy,
+  a warning for a local build.
+Results: `globalThis.__gkNightGround` = 'loaded' (with the uploaded size), 'missing' (404), 'rejected' (bad pair),
+'error' (network). `tools/deploy/check_dist.mjs` waits for it: 'loaded' on İstanbul (--ist); on San Francisco both
+files are answered 404 by the check itself and must both be requested ('missing'). © OpenStreetMap contributors (ODbL), already in NOTICE.
 
 Budget: night phone frame ≤ day phone frame × 1.10 (same pose, same commit), measured on the Mac mini
 (phone-cpu4 profile, `tools/perf/ab.mjs`, A = day, B = `&night=1`).
