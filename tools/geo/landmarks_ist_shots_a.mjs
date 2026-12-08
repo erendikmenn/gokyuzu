@@ -7,10 +7,10 @@ import { launch, openGame, setPose, settle, arg, flag, POSES } from '../perf/lib
 import fs from 'node:fs';
 import path from 'node:path';
 
-// --ids a:270,b (optional per-id azimuth in degrees: 0 = camera north of the model, 90 = east)
+// --ids a:270,b,c:130:o (optional per-id azimuth in degrees: 0 = camera north of the model, 90 = east; :o = aim at the site origin)
 const spec = arg('--ids', '').split(',').filter(Boolean).map((s) => s.split(':'));
 const ids = spec.map((s) => s[0]);
-const azOf = Object.fromEntries(spec.filter((s) => s[1] != null).map((s) => [s[0], Number(s[1])]));
+const azOf = Object.fromEntries(spec.filter((s) => s[1] != null && s[1] !== '').map((s) => [s[0], Number(s[1])]));
 const out = path.resolve(arg('--out', '.cache/lm_shots'));
 const dists = arg('--dists', '350,1200,4000').split(',').map(Number);
 fs.mkdirSync(out, { recursive: true });
@@ -25,7 +25,9 @@ for (const lm of flag('--off') ? ['a', ''] : ['a']) {
     const d = defs[id];
     if (!d) { console.log('no', id, 'in index_a.json'); continue; }
     const b = d.bounds;
-    const c = [(b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2];
+    // id:az:o aims at the site origin (e.g. Galataport: the Paket Postanesi) instead of the bounds centre
+    const atOrigin = spec.some((q) => q[0] === id && q[2] === 'o');
+    const c = atOrigin ? [0, 0] : [(b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2];
     // model local -> world (group rotation.y = -heading)
     const h = d.heading, cs = Math.cos(-h), sn = Math.sin(-h);
     const wx = d.origin.x + c[0] * cs + c[1] * sn, wz = d.origin.z - c[0] * sn + c[1] * cs;
@@ -35,8 +37,8 @@ for (const lm of flag('--off') ? ['a', ''] : ['a']) {
     for (const dist of dists) {
       const el = dist < 600 ? 0.32 : dist < 2000 ? 0.25 : 0.18;
       const pos = [wx + Math.sin(az) * dist, gy + hgt * 0.4 + dist * el, wz - Math.cos(az) * dist];
-      const name = `${id}_${dist}${lm ? '' : '_off'}`;
-      POSES[name] = { map: 'ist', ac: { x: wx + 20000, z: wz + 20000, alt: 3000, hdg: 0 }, free: { pos, look: [wx, gy + hgt * 0.3, wz], fov: dist < 600 ? 50 : 40 } };
+      const name = `${id}${atOrigin ? '_o' : ''}_${dist}${lm ? '' : '_off'}`;
+      POSES[name] = { map: 'ist', ac: { x: wx + 20000, z: wz + 20000, alt: 3000, hdg: 0 }, free: { pos, look: [wx, gy + hgt * 0.3, wz], fov: dist < 600 ? 50 : dist < 2000 ? 30 : 24 } };
       await setPose(page, name);
       await settle(page, { minMs: 3500, maxMs: 40000, quietMs: 2000 });
       const p = path.join(out, `${name}.png`);

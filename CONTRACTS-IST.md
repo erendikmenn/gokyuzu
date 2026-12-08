@@ -145,6 +145,29 @@ assets/ist/landmarks`. The generators reuse San Francisco's Blender kit (`blende
 published). Dev preview without the game: `$P tools/geo/landmarks_ist_devctx.py` then
 `assets/ist/landmarks/_dev/preview.html?id=<id>&dist=&az=&el=[&night=1&hitmarkers=1]`.
 
+**A group, unique silhouettes (preview behind `?lm=a`; the files ship with `assets/` / `data/ist/` but nothing loads them without the flag)** — `blender/landmarks_ist/silhouettes_a.py` (frames /
+footprints / ground: `tools/geo/landmarks_ist_sil_a.py` → `blender/landmarks_ist/layout_sil_a.json`; OSM from the
+Geofabrik extract via `landmarks_ist_pbf.py` boxes `sa_*`, ground from the game's own terrain height tiles
+`tools/geo/terrain_hz_sampler.py` when the Copernicus cache is absent). Each `<id>.json` carries `"group": "a"`;
+`landmarks_ist_index.py --groups-only` writes `index_a.json`, which `landmarks.js` loads only with `?lm=a`; with the same
+flag `city.js` sinks the generic city buildings (near tiles) / flattens the far blocks inside the zones of `data/ist/landmarks-exclude-a.json` (merge into
+`landmarks-exclude.json` when these go live). "tahmin" = estimated from storeys / footprint.
+| id | landmark | key figures used (source) |
+|---|---|---|
+| `beylerbeyi_sarayi` | Beylerbeyi Sarayı | 1863–65 (Sarkis Balyan); basement + 2 storeys, balustrade round the roof, 2 sea pavilions with tent roofs (TR Wikipedia after Batur 1994, Milli Saraylar); cornice ≈18 m (tahmin); OSM w61736367, w61736405/406 |
+| `ciragan_sarayi` | Çırağan Sarayı | 1863–71 (Balyan), burnt 1910, restored 1987–92; marble facade, garden wall, bridge over Çırağan Cd. (EN/TR Wikipedia); ≈19 m to the parapet (tahmin); OSM w498861861, w895150392, w1194327356 |
+| `kuleli` | Kuleli Askerî Lisesi | 1871 (Garabed Amira Balyan), courtyard block with the two end towers that give the name (TR/EN Wikipedia); block 17 m, towers ≈38 m to the spire tip (tahmin); OSM r4465498 |
+| `anadolu_hisari` | Anadolu Hisarı | 1395 (Bayezid I); keep 25 m, 4 storeys; walls 2.5 m thick (TR/EN Wikipedia), 9 m high (tahmin); tower 20 m (OSM height); OSM r13234926, city_wall w984747659/662/663/665/668, w984747661 |
+| `kucuksu_kasri` | Küçüksu Kasrı | 1856–57 (Nigoğos Balyan); 15 × 27 m, ≈3 m basement + 2 storeys, convex side bays, double stair (TR/EN Wikipedia); cornice ≈14 m (tahmin); OSM w230687140 |
+| `selimiye_kislasi` | Selimiye Kışlası | ≈200 × 267 m, 4 wings round a court, 3 storeys (east wing 2 on the higher ground), 7-storey corner towers added 1842–50 (TR/EN Wikipedia); frame = minimum rectangle of OSM w324885622 + w324885621 (192 × 258 m); one eaves level ≈ mean corner ground + 17 m, towers + 13 m with pyramid + spire (tahmin) |
+| `galataport` | Galataport | Paket Postanesi 1907–11 (OSM w343046399, 3 levels + ground floor → 18 m + 5.5 m mansard, 4 corner cupolas, tahmin), Galata / Karaköy Yolcu Salonu 1937–40 (w165483852, hall 12 m, clock tower ≈30 m, tahmin), Antrepo (w568515531, 15 m), İstanbul Modern 2023 (w1017910432, ≈20 m, tahmin), Tophane Saat Kulesi 1847–48 (w1154598414, 4 levels → 16 m + cap), low new blocks 10 m (OSM w1017910420/28–31, w791102202, w343046396, w1123169403–05, w1444463640) |
+| `fener_rum_lisesi` | Fener Rum Lisesi (Kırmızı Mektep) | 1881–83, Konstantinos Dimadis, red brick, 6 levels, dome over the centre (EN/TR Wikipedia); OSM w330352317 height 40 = dome top over the downhill foot (terrain base); parapet 26 m, drum Ø ≤ 14 m (fits inside the outline), 4 turrets (tahmin) |
+| `aya_irini` | Aya İrini | brick basilica, main dome Ø15 m on a drum with 20 windows, 35 m (EN/TR Wikipedia); OSM r4742554 (outline + atrium court) and the Simple-3D parts w776243839–43 (body 15 m, cross arms 22 m, west dome 24 m → 26 m, tahmin); atrium 9 m (tahmin); heights over the body's ground (hollow) |
+| `valens` | Valens (Bozdoğan) Su Kemeri | surviving bridge ≈921 m, top ≈63 m MSL, slope 1:1000, max 29 m over the ground, piers 3.70 m, spans ≈8 m (EN/TR Wikipedia); OSM w23276526 + w440782193 centreline, the ≈132 m gap between them bridged (tahmin); two tiers where > 16 m, bays < 2 m over the ground left out; absolute heights (no ground anchors) |
+| `sirkeci_gari` | Sirkeci Garı | 1888–90, August Jasmund (EN/TR Wikipedia); OSM r21063255 (96 × 21 m); 2 storeys ≈12 m, barrel-roofed entrance pavilion, clock towers ≈21 m (tahmin) |
+| `ahirkapi_feneri` | Ahırkapı Feneri | 1857, 26 m masonry tower, focal height 36 m, white flash every 6 s (TR/EN Wikipedia, light lists); OSM w109169902 (tower), w112174244 (keeper's house); band / gallery sizes tahmin |
+| `beyazit_kulesi` | Beyazıt Kulesi | 85 m (OSM w639302102 height / TR Wikipedia), 1828 Senekerim Balyan, 3 octagonal floors 1849, 13 m iron pole 1889; OSM outline Ø≈13 m read as the plinth, shaft Ø≈11 → 9 m to ≈48 m (tahmin) |
+
 ### 6.T Terrain, water, imagery (terrain agent)
 `assets/ist/terrain/` has the same files and formats as `assets/sf/terrain/` (README there; the engine only swaps the base
 path), ~345 MB of which ~140 MB are published (`h/` is the build input, not published: `tools/deploy/build_dist.mjs`
