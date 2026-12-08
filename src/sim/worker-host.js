@@ -171,6 +171,8 @@ export async function startWorkerHost({ worker, world, shared = typeof SharedArr
   const host = {
     kind: 'worker', transport: sab ? 'sab' : 'postMessage', layout: L, f64, strings, refs, model: null,
     errors: 0, onFail: null,
+    /** Frame dt the 0.1 s step clamp dropped while the worker lagged (seconds, cumulative per host; a hitch, as the in-thread dt clamp). */
+    droppedDt: 0,
     get view() { return view; },
     get tick() { return tick; },
     get inFlight() { return inFlight; },
@@ -199,8 +201,9 @@ export async function startWorkerHost({ worker, world, shared = typeof SharedArr
     subscribe(type) { send({ t: 'sub', type }); },
     step(dt, input) {
       if (!view || barrier) return;   // (a reset / create on its way: its snapshot first)
-      if (inFlight >= 2) { pendingDt = Math.min(0.1, pendingDt + dt); return; }
+      if (inFlight >= 2) { const m = pendingDt + dt; pendingDt = Math.min(0.1, m); host.droppedDt += m - pendingDt; return; }
       const d = Math.min(0.1, dt + pendingDt);
+      host.droppedDt += dt + pendingDt - d;
       pendingDt = 0;
       send({ t: 'step', step: 1, dt: d, input: { pitch: input.pitch, roll: input.roll, yaw: input.yaw, throttle: input.throttle, brake: input.brake } });
       inFlight++;
