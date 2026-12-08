@@ -14,6 +14,7 @@ import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { loadFdmWasm } from '../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
 import { layout, createBuffer, StringTable, RefTable, H, AIRCRAFT_IDS } from '../src/sim/schema.js';
 import { createPublisher } from '../src/sim/publisher.js';
+import { sampleTouchdown } from '../src/missions/landing-score.js';
 
 const wasmPath = process.env.GK_FDM_WASM || fileURLToPath(new URL('../rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm', import.meta.url));
 if (!existsSync(wasmPath)) { console.log(`sim-wasm: skipped (no WASM build at ${wasmPath})`); process.exit(0); }
@@ -29,10 +30,10 @@ function check(name, ok, detail = '') { rows.push({ name, ok: !!ok, detail }); }
 function rng(seed) { let s = (seed * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 
 // Fields the WASM model does not publish yet (group.field; group.* = the whole group). The adapter's next steps empty
-// this list: assist (step 4), route (5).
-const MISSING = new Set(['nav.*', 'assist.*', 'assistApp.*', 'assistAt.*']);
+// this list: route (step 5).
+const MISSING = new Set(['nav.*']);
 // event info objects: same keys in the same order, values bit for bit (THREE vectors by x / y / z)
-const EVENTS = ['warning', 'gear', 'flaps', 'reverser', 'autopilot', 'afterburner', 'stall', 'touchdown', 'takeoff', 'ditch', 'crash', 'failure', 'nav'];
+const EVENTS = ['warning', 'gear', 'flaps', 'reverser', 'autopilot', 'afterburner', 'stall', 'touchdown', 'takeoff', 'ditch', 'crash', 'failure', 'nav', 'assist'];
 function sameInfo(a, b) {
   if (a && a.isVector3) return !!(b && b.isVector3) && Object.is(a.x, b.x) && Object.is(a.y, b.y) && Object.is(a.z, b.z);
   if (a === null || typeof a !== 'object') return Object.is(a, b);
@@ -106,6 +107,10 @@ const SCEN = [
   // pull up at idle into the stall, then a full-power dive (stall / overspeed warnings, flags), with the sim host's seed
   { name: 'stall + dive', seed: 1234, start: (id) => ({ x: 0, z: 0, heading: 0, altitude: 3000, speed: SPECS[id].spawnSpeed }),
     pilot: (i, inp) => { if (i < 900) { inp.throttle = 0; inp.pitch = 0.7; inp.roll = 0; } else { inp.throttle = 1; inp.pitch = -0.5; inp.roll = 0; } } },
+  // a dive into the ground from 405 m (a320neo: the 0.2 s warning timer fires on the crash frame, after the crash, so the
+  // end-of-step warnings differ from the ones at the emit: the crash handlers must see the latter)
+  { name: 'dive crash', start: (id) => ({ x: 0, z: 0, heading: 0, altitude: 405, speed: SPECS[id].spawnSpeed }),
+    pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = -0.6; inp.roll = 0; inp.yaw = 0; } },
   // reset options: on the KSFO 28L final in the approach configuration, AP on → LOC / G/S, LAND, FLARE, ROLLOUT
   // rig contacts (the GLB's, here the spec's moved: main gear 0.15 m lower and 0.3 m aft) instead of spec.contacts
   { name: 'rig contacts', contacts: (id) => SPECS[id].contacts.map((c) => ({ name: c.name, kind: c.kind,
@@ -141,6 +146,16 @@ const SCEN = [
       // (right after a call that emitted: a stale buffer would be delivered again)
       3700: (m) => [m.command('gear'), m.command('sas'), m.failures.inject('bogus', {}), m.failures.clear('bogus'), m.failures.random.count].join() },
     pilot: (i, inp) => { inp.throttle = 0.75; inp.pitch = 0.01; }, secs: 63 },
+  // assisted flight: the take-off (power, rotation, gear and the climb-out with their cues / events)
+  { name: 'assist take-off', start: () => ({ x: 0, z: 0, heading: 0 }), cmds: { 1: (m) => !!m.setAssist(true) },
+    pilot: (i, inp) => { inp.throttle = i > 30 ? 0.95 : 0; inp.pitch = 0; inp.roll = 0; }, secs: 60 },
+  // "İnişe geç" from the air: the assisted approach to a picked runway (stages, auto thrust, configuration), cancel
+  // ("İnişi bırak"), again; the noRunway answer before the layer is on
+  { name: 'assist approach', start: (id) => onFinal(id, 16000), opts: () => ({ gearDown: false }),
+    cmds: { 1: (m) => m.setAssist(false) === null, 2: (m) => !!m.setAssist(true), 3: (m) => !!m.setAssist(false), 4: (m) => m.assist.requestApproach(),
+      5: (m) => !!m.setAssist(true), 60: (m) => m.assist.requestApproach(),
+      2400: (m) => { m.assist.cancelApproach(); return m.assist.manualApp; }, 2500: (m) => m.assist.requestApproach() },
+    pilot: (i, inp) => { inp.throttle = 0.5; inp.pitch = 0; inp.roll = 0; }, calm: true, secs: 150 },
   { name: 'ILS autoland', start: (id) => onFinal(id, 9000), opts: (id) => ({ approach: true, gearDown: true, flapIndex: lastDetent(id) }), cmds: { 1: 'autopilot' }, calm: true, secs: 120 },
 ];
 for (const id of IDS) for (const sc of SCEN) {
@@ -150,8 +165,12 @@ for (const id of IDS) for (const sc of SCEN) {
   if (sc.contacts) mo.contacts = sc.contacts(id);
   const js = createFixedWingModel(SPECS[id], mo), wm = createWasmFixedWing(fdm, SPECS[id], mo);
   const ea = [], eb = [];
-  // (touchdown: what a handler reads of the model then, autopilot.on / crashed: mission scoring does)
-  const rec = (m, log) => (t) => m.on(t, (info) => log.push([t, info, t === 'touchdown' ? { apOn: m.autopilot.on, crashed: m.crashed } : null]));
+  // what the game's handlers read of the model at the event (src/ui/landing.js sampleTouchdown, mission-hooks / ff-runtime
+  // autopilot.on, tutorial / assist-hud crashed / assist, the tutorial's crash telemetry warnings)
+  const atEvent = (m, t) => t === 'touchdown'
+    ? { td: sampleTouchdown(m, {}), as: m.airspeed, gs: m.groundSpeed, ap: m.autopilot.on, crashed: m.crashed, assist: !!(m.assist && m.assist.on), app: !!(m.assist && m.assist.app) }
+    : t === 'crash' ? { warnings: { ...m.warnings }, reason: m.crashReason } : null;
+  const rec = (m, log) => (t) => m.on(t, (info) => log.push([t, info, atEvent(m, t)]));
   for (const t of EVENTS) { rec(js, ea)(t); rec(wm, eb)(t); }
   let nEvents = 0;
   const cmpEvents = (what) => {

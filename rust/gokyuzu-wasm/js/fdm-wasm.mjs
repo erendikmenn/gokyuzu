@@ -36,7 +36,13 @@ export const FW_STATE = Object.freeze({
   // failures.random: +0 mode (RANDOM_MODES), +1 suspended, +2 source (0 auto / 1 manual), +3 count, +4 elapsed;
   // failures.active per kind (FAIL_KINDS order, FAIL_N each, NaN = not active): +0 index, +1 restartable, +2 cause
   // (FAIL_CAUSES), +3 delay, +4 systems (mask over hydSystems), +5 which (FAIL_WHICH), +6 alternate, +7 mode, +8 random
-  RANDOM: 167, FAIL_ACTIVE: 172, FAIL_N: 9, LEN: 226,
+  RANDOM: 167, FAIL_ACTIVE: 172, FAIL_N: 9,
+  // assist readouts beyond ASSIST (NaN: no layer / no approach): +0 climbout, +1 landedApp, +2 manualApp, +3 app.gateDist,
+  // +4 app.along, +5 app.dir, +6 app.trackCmd, +7 app.t
+  ASSIST2: 226,
+  // at the last touchdown event (what a JS handler reads then): position x y z, velocity x y z, heading, pitch, roll,
+  // verticalSpeed, ias, airspeed, groundSpeed; the warnings bits at the crash event
+  TD_SNAP: 234, CRASH_WARN: 247, LEN: 248,
 });
 /** failures.rs FailCause / Which codes → strings (FailCause 5 = a cause string the caller gave: not kept by the core). */
 export const FAIL_CAUSES = Object.freeze(['', 'failure', 'flameout', 'fire', 'shutdown', null]);
@@ -103,6 +109,7 @@ export const ASSIST_PHASES = ['ground', 'takeoff', 'initial', 'flight', 'rollout
 export const ASSIST_CUES = ['', 'thr', 'rotate', 'gearUp', 'approach', 'lift'];
 export const ASSIST_PROTS = ['', 'stall', 'overspeed', 'pullUp', 'terrain', 'sink', 'bank', 'pitch'];
 export const ASSIST_STAGES = ['gate', 'in', 'out', 'final', 'rollout', 'slow', 'descend', 'water', 'blocked'];
+export const ASSIST_VIAS = Object.freeze(['button', 'gear', 'lever']);
 /** Warning names (events.rs `WARN_NAMES`), index = Warn code: warning events' code, bits of FW_STATE.WARNINGS. */
 export const WARN_NAMES = ['stall', 'overspeed', 'gear', 'bank', 'sinkRate', 'pullUp', 'engineFail', 'engineFire', 'hydraulic', 'gearUnsafe',
   'lowEnergy', 'alphaFloor', 'togaLock', 'lowSpeed',

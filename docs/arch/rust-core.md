@@ -124,7 +124,7 @@ cd rust && PATH=$(brew --prefix rustup)/bin:$PATH \
 ABI (rust/gokyuzu-wasm/src/lib.rs). One handle per model. Inputs are call arguments (NaN = absent). State and events
 are preallocated `f64` blocks inside the handle.
 - `gk_fw_new(specPtr, specLen, contactsPtr, contactsLen, seed) → handle` (rig contacts JSON, null/0 = spec.contacts; `gk_he_new` the same), `gk_fw_free`, `gk_alloc` / `gk_free` (spec / contacts / runway JSON / strings, not per step)
-- `gk_fw_visual(h) → ptr`: getVisualState() into the visual block (`fw_vis`, 58 f64), once per frame; the state block (`fw_slot`, 226 f64) carries the v2 readouts (failure readouts, vSpeeds, hydraulics, failInfo, per-engine values), then `failures.random` and `failures.active` per kind, after the route slots
+- `gk_fw_visual(h) → ptr`: getVisualState() into the visual block (`fw_vis`, 58 f64), once per frame; the state block (`fw_slot`, 248 f64) carries the v2 readouts (failure readouts, vSpeeds, hydraulics, failInfo, per-engine values), then `failures.random`, `failures.active` per kind and the rest of the assist readouts (`ASSIST2`), after the route slots; `TD_SNAP` (13) / `CRASH_WARN` hold the readouts at the last touchdown emit and the warnings at the crash emit (the core's `EmitSnap`), so the adapter shows the touchdown / crash handlers the model as the JS ones see it mid-step
 - `gk_fw_ap_set(h, altitude, heading, speed)` (NaN = unchanged): autopilot target writes (src/sim/commands.js apTargets)
 - `gk_fw_set_world(h, present, capBits, runwaysPtr, runwaysLen)`
 - `gk_fw_reset(h, x, z, heading, altitude, speed, mass, fuel, flapIndex, gearDown, throttle, vs, approach, bank, parkingBrake)`

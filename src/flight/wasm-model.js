@@ -15,14 +15,18 @@
 //
 // Events: the core records them during a call; they are delivered to the listeners after the call (the JS model calls
 // them during it), with the same info objects (types, keys, key order). A listener that reads the model sees its state
-// at the end of the call, except `touchdown`: autopilot.on / crashed as they were at the emit (mission scoring reads
-// them). Known difference: gear / flaps handlers see the new gearHandleDown / flapsIndex (the JS readouts lag a step). failures: a façade over the core's manager (active / random as the JS objects publish them).
+// at the end of the call, except `touchdown` / `crash`: their handlers see the model as at the emit (touchdown: the
+// readouts sampleTouchdown reads, groundSpeed, autopilot.on, crashed; crash: warnings), then the end-of-call state again.
+// Known differences: gear / flaps handlers see the new gearHandleDown / flapsIndex (the JS readouts lag a step; nothing in
+// src subscribes to 'gear' / 'flaps'). assist.requestApproach() uses the bound world (JS: the world of the last step with
+// the layer on, so before the first such step the JS answers noRunway 'none' and the core starts the approach). failures: a façade over the core's manager (active / random as the JS objects publish them).
 import { createFixedWingModel } from './fixedwing.js';
 import { runwayEnds } from './fixedwing-autopilot.js';
 import { turkishDative } from './fixedwing-util.js';
 import { FAILURE_KINDS } from './failures.js';
 import { FW_STATE as S, FW_FLAG, FW_FLAG2, FW_VIS as V, WARN_NAMES, ATHR_MODES, CONTROL_LAWS, APU_STATES, VSPEED_KEYS,
-  FAIL_INFO_KEYS, FW_ACTIONS, EVENT_TYPES, RANDOM_MODES, FAIL_CAUSES, FAIL_WHICH, AP_REASONS, NAV_EVENTS } from '../../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
+  FAIL_INFO_KEYS, FW_ACTIONS, EVENT_TYPES, RANDOM_MODES, FAIL_CAUSES, FAIL_WHICH, AP_REASONS, NAV_EVENTS, ASSIST_EVENTS, ASSIST_PHASES,
+  ASSIST_CUES, ASSIST_PROTS, ASSIST_STAGES, ASSIST_VIAS } from '../../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
 
 // fixedwing.rs Reason → fixedwing.js _crash texts (Obstacle: `${turkishDative(hit)} çarptı`); Cause → crashCause
 const CRASH_TEXTS = ['', 'Sayısal hata', 'Uçak suya düştü', 'Uçak araziye çarptı', 'Uçak yere çakıldı', 'Çok sert iniş: iniş takımı kırıldı',
@@ -54,6 +58,8 @@ export function apModeName(c) { return AP_MODES[c] ?? ''; }
 /** A part of the JS model the WASM model does not drive: any call throws instead of answering for a model that is not
  *  flying (the template's own objects would accept it and report it). */
 function notWired(what) { return () => { throw new Error(`wasm-model: ${what} is not wired to the WASM core`); }; }
+// (a prototype stub, not enumerable: the publisher walks the groups with for…in)
+const stub = (C, k, what) => Object.defineProperty(C.prototype, k, { value: notWired(what), writable: true, configurable: true });
 
 // root number fields copied from the state block as they are
 const NUM = [
@@ -121,8 +127,8 @@ class WasmRandom {
     this._m._w.setRandomHost(o);
   }
 }
-WasmRandom.prototype.reset = notWired('failures.random.reset');
-WasmRandom.prototype.fire = notWired('failures.random.fire');
+stub(WasmRandom, 'reset', 'failures.random.reset');
+stub(WasmRandom, 'fire', 'failures.random.fire');
 
 /** model.failures over the core (failures.js FailureManager): active = a Map rebuilt from the state block when it changes. */
 class WasmFailures {
@@ -186,7 +192,44 @@ class WasmFailures {
     }
   }
 }
-WasmFailures.prototype.setRandom = notWired('failures.setRandom');
+stub(WasmFailures, 'setRandom', 'failures.setRandom');
+
+/** model.assist over the core (assist.js FixedWingAssist: the published keys, in its order; the readouts are copied in
+ *  after every call). */
+class WasmAssist {
+  constructor(m) {
+    hidden(this, '_m', m);
+    this.kind = 'fixedwing';
+    this.cat = m.spec.category === 'fighter' ? 'fighter' : 'airliner';
+    this.on = false;
+    this.app = null;
+    this.at = { on: false, tgt: 0 };
+    this.phase = 'ground'; this.cue = ''; this.prot = '';
+    this.climbout = false; this.landedApp = false; this.manualApp = false;
+  }
+  /** "İnişe geç" (the bound world's runways). */
+  requestApproach() { const r = this._m._w.requestApproach(); this._m._after(); return r; }
+  cancelApproach(silent = false) { this._m._w.cancelApproach(silent); this._m._after(); }
+  setEnabled(on) { this._m.setAssist(on); }
+  /** (the core's layer → these keys; app: a new object when the runway changes or after none) */
+  _pull(s, ends) {
+    const o = S.ASSIST, o2 = S.ASSIST2;
+    this.on = s[o] === 1; this.phase = ASSIST_PHASES[s[o + 1]]; this.cue = ASSIST_CUES[s[o + 2]]; this.prot = ASSIST_PROTS[s[o + 3]];
+    this.climbout = s[o2] === 1; this.landedApp = s[o2 + 1] === 1; this.manualApp = s[o2 + 2] === 1;
+    this.at.on = s[o + 13] === 1; this.at.tgt = s[o + 14];
+    if (Number.isNaN(s[o + 6])) { this.app = null; return; }
+    const rw = ends[s[o + 4]] ?? null;
+    let a = this.app;
+    if (!a || a.rw !== rw) {
+      // (gT / phiT / cfgT / sb / gearSet: shape only, the core's values are not published)
+      a = this.app = { rw, name: rw ? rw.name : '', via: '', stage: '', gateDist: 0, gT: 0, phiT: 0, trackCmd: 0, along: 0, lateral: 0,
+        dist: 0, vert: 0, dir: 0, glide: 0, cfgT: 1, sb: false, gearSet: false, t: 0 };
+    }
+    a.via = ASSIST_VIAS[s[o + 5]]; a.stage = ASSIST_STAGES[s[o + 6]]; a.gateDist = s[o2 + 3]; a.trackCmd = s[o2 + 6];
+    a.along = s[o2 + 4]; a.lateral = s[o + 8]; a.dist = s[o + 7]; a.vert = s[o + 9]; a.dir = s[o2 + 5]; a.glide = s[o + 10]; a.t = s[o2 + 7];
+  }
+}
+stub(WasmAssist, 'reset', 'assist.reset');
 
 export class WasmFixedWing {
   constructor(fdm, spec, { contacts, failureSeed } = {}) {
@@ -282,6 +325,7 @@ export class WasmFixedWing {
       this.crashReason = crashText(s[S.CRASH_REASON], s[S.CRASH_CAUSE], this._w.crashHit);
       this.crashCause = CRASH_CAUSES[s[S.CRASH_CAUSE]] ?? '';
     }
+    if (this.assist) this.assist._pull(s, this._ends);
     // ---- state v2
     const f2 = s[S.FLAGS2];
     for (let i = 0; i < FLAG2.length; i++) this[FLAG2[i][0]] = (f2 & FLAG2[i][1]) !== 0;
@@ -320,6 +364,13 @@ export class WasmFixedWing {
     this._vsGreenDot = true;
     this._after();
   }
+  /** setAssist(on): the layer is created on first use (then model.assist); returns it, or null (never created). */
+  setAssist(on) {
+    const exists = this._w.setAssist(on);
+    if (exists && !this.assist) this.assist = new WasmAssist(this);
+    this._after();
+    return this.assist;
+  }
   command(action) {
     if (!FW_ACTIONS.includes(action)) return undefined;   // (the JS switch's default: the core is not called, no events)
     const r = this._w.command(action);
@@ -342,18 +393,36 @@ export class WasmFixedWing {
       const e = w.eventAt(i), type = EVENT_TYPES[e[0]];
       if (!this._listeners.has(type)) continue;
       const info = this._eventInfo(type, e);
-      // touchdown: the autopilot / crash state at the emit (the JS handlers see it mid-step; mission scoring reads
-      // autopilot.on there), shown to the handlers while it is delivered
+      // touchdown: the autopilot / crash state at the emit (e[6], e[7]); touchdown / crash: what else a JS handler reads
+      // then (TD_SNAP / CRASH_WARN: the readouts of the step before, the live velocity, the warnings). Landing scoring,
+      // mission scoring and telemetry read them: shown to the handlers while the event is delivered
       if (info) (out || (out = [])).push(type, info, type === 'touchdown' ? e[6] : NaN, type === 'touchdown' ? e[7] : NaN);
     }
     if (!out) return;
-    const A = this.autopilot;
+    let snap = null;   // (copied before any handler runs: a later call overwrites the slots)
     for (let i = 0; i < out.length; i += 4) {
-      const at = !Number.isNaN(out[i + 2]);
-      if (at) { A.on = out[i + 2] === 1; this.crashed = out[i + 3] === 1; }
-      for (const cb of this._listeners.get(out[i])) { try { cb(out[i + 1]); } catch (err) { console.error(err); } }
-      if (at) { const fl = w.state[S.FLAGS]; A.on = (fl & FW_FLAG.AP_ON) !== 0; this.crashed = (fl & FW_FLAG.CRASHED) !== 0; }   // (the state now: a handler may have called the model)
+      const type = out[i], at = type === 'touchdown' || type === 'crash';
+      if (at && !snap) { const s = w.state; snap = { td: Array.from(s.subarray(S.TD_SNAP, S.TD_SNAP + 13)), warn: s[S.CRASH_WARN] }; }
+      // (shown again before every listener: one that calls the model pulls the state of now)
+      for (const cb of this._listeners.get(type)) { if (at) this._showAtEmit(type, snap, out[i + 2], out[i + 3]); try { cb(out[i + 1]); } catch (err) { console.error(err); } }
+      if (at) this._pull();   // (the state now: a handler may also have called the model)
     }
+  }
+
+  /** The model as a JS handler sees it at a touchdown / crash emit inside the step (until the next _pull): only what the src
+   *  handlers read (touchdown: position, velocity, heading, pitch, roll, verticalSpeed, ias, airspeed, groundSpeed,
+   *  autopilot.on, crashed; crash: warnings). Everything else (quaternion, altitude, agl, onGround, aoa, crashReason …)
+   *  stays at the end of the call while the handlers run. */
+  _showAtEmit(type, snap, apOn, crashed) {
+    if (type === 'crash') {
+      for (const [k, bit] of this._warnKeys) this.warnings[k] = (snap.warn & bit) !== 0;
+      return;
+    }
+    const t = snap.td;
+    this.position.set(t[0], t[1], t[2]); this.velocity.set(t[3], t[4], t[5]);
+    this.heading = t[6]; this.pitch = t[7]; this.roll = t[8]; this.verticalSpeed = t[9]; this.ias = t[10]; this.airspeed = t[11];
+    this.groundSpeed = t[12];
+    this.autopilot.on = apOn === 1; this.crashed = crashed === 1;
   }
 
   /** The JS model's info object of a core event record [type, code, a0..a5] (fixedwing.js _emit sites). */
@@ -395,7 +464,19 @@ export class WasmFixedWing {
         return info;
       }
       case 'nav': return Number.isNaN(a0) ? { type: NAV_EVENTS[c] } : { type: NAV_EVENTS[c], on: a0 === 1 };
-      default: return null;   // 'assist': adapter step 4
+      case 'assist': {   // assist.js _emit: { type, ...extra } (events.rs AssistEv payloads)
+        const t = ASSIST_EVENTS[c], name = (id) => (Number.isNaN(id) ? '' : this._ends[id] ? this._ends[id].name : '');
+        switch (t) {
+          case 'noRunway': return { type: t, why: a0 === 0 ? 'ground' : 'none' };
+          case 'approach': return a2 === 1 ? { type: t, off: true } : { type: t, runway: name(a0), via: ASSIST_VIAS[a1] };
+          case 'gear': return { type: t, down: a0 === 1 };
+          case 'flaps': return { type: t, label: this.spec.flapDetents[a0].label };
+          case 'speedbrake': return { type: t, on: a0 === 1 };
+          case 'landed': return { type: t, runway: name(a0) };
+          default: return { type: t };
+        }
+      }
+      default: return null;
     }
   }
   /** VisualState (CONTRACTS-SF.md §6.2): the core's getVisualState() into the same object every call, as the JS model. */

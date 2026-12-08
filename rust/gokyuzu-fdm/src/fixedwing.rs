@@ -124,6 +124,13 @@ pub struct VisEngine { pub n1: f64, pub throttle: f64, pub afterburner: f64, pub
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Lights { pub nav: bool, pub strobe: bool, pub beacon: bool, pub landing: bool, pub taxi: bool }
 
+/// What a JS handler reads of the model at an emit inside the physics step (the readouts are the previous step's then,
+/// the velocity is live): kept for the adapter, which delivers events after the call (no effect on the flight).
+/// `td`: position x y z, velocity x y z, heading, pitch, roll, verticalSpeed, ias, airspeed, groundSpeed at the last
+/// touchdown event; `crash_warn`: the warnings bits at the crash event.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EmitSnap { pub td: [f64; 13], pub crash_warn: f64 }
+
 #[derive(Clone, Debug, Default)]
 pub struct Visual {
     pub time: f64, pub airspeed: f64, pub mach: f64, pub on_ground: bool, pub aoa: f64, pub aileron: f64, pub elevator: f64,
@@ -211,6 +218,7 @@ pub struct FixedWing {
     pub failures: FailureManager,
     pub fl: FwFailState,
     pub visual: Visual,
+    pub emit_snap: EmitSnap,
     pub time: f64,
     pub events: Events,
     // _resetInternals fields
@@ -292,7 +300,7 @@ impl FixedWing {
             wheels: Vec::new(), s0: 0.0, bump: 0.0, z_main: 0.0, y_ground: 0.0, gear_height: 0.0, structure: Vec::new(),
             tail_strike_deg: 15.0, reach: 0.0, hit_spheres: [HitSphere { r: Vec3::ZERO, rad: 0.0 }; 5], hit_radius: 0.0,
             fcs: FcsState::default(), fs: Default::default(), aps: Default::default(), ap: ApState::default(), failures: FailureManager::new(seed), fl: FwFailState::default(),
-            visual: Visual::default(), time: 0.0, events: Events::default(), assist: None,
+            visual: Visual::default(), emit_snap: EmitSnap::default(), time: 0.0, events: Events::default(), assist: None,
             route: None, lnav: Lnav::new(), nav_present: false, nav_in: NavIn::default(),
             air_time: 0.0, no_contact_time: 0.0, ground_time: 0.0, fast_roll: false, takeoff_armed: true, liftoff: None,
             contact: true, g_smooth: 1.0, load_acc: 0.0, load_n: 0.0, agl_cg: 0.0, tail_was: false, hit_timer: 0.0,
@@ -1339,6 +1347,7 @@ impl FixedWing {
                 self.takeoff_armed = true;
                 let onr = on_runway_or(w, pos.x, pos.z, false);
                 let at = [b(self.autopilot.on), b(self.crashed)];
+                self.snap_touchdown();
                 self.emit(Ev::Touchdown, 0, &[vs, b(onr), pitch_deg, roll_deg, at[0], at[1]]);
             }
             self.air_time = 0.0;
@@ -1407,6 +1416,7 @@ impl FixedWing {
             self.takeoff_armed = true;
             let onr = on_runway_or(w, pos.x, pos.z, false);
             let at = [b(self.autopilot.on), b(self.crashed)];
+            self.snap_touchdown();
             self.emit(Ev::Touchdown, 1, &[vel.y, b(onr), e.x / DEG, -e.z / DEG, at[0], at[1]]);
             self.air_time = 0.0;
         }
@@ -1430,6 +1440,7 @@ impl FixedWing {
         }
         if self.autopilot.on { self.ap_disengage(crate::autopilot::ApReason::Ditch); }
         self.emit(Ev::Ditch, 0, &[vs, pitch, roll, ias]);
+        self.snap_touchdown();
         self.emit(Ev::Touchdown, 2 | 4, &[vs, 0.0, pitch, roll, b(self.autopilot.on), b(self.crashed)]);
         true
     }
@@ -1504,6 +1515,7 @@ impl FixedWing {
         self.velocity.set(0.0, 0.0, 0.0);
         self.omega.set(0.0, 0.0, 0.0);
         if self.autopilot.on { self.autopilot.on = false; self.autopilot.mode = Default::default(); self.ap_out.active = false; }
+        self.emit_snap.crash_warn = self.warnings.iter().enumerate().fold(0.0, |acc, (i, &w)| if w { acc + (1u32 << i) as f64 } else { acc });
         let p = self.pos;
         self.emit(Ev::Crash, reason as u16, &[cause as u8 as f64, p.x, p.y, p.z, hit.map_or(f64::NAN, |h| h as f64), kind as u8 as f64]);
     }
@@ -1551,6 +1563,12 @@ impl FixedWing {
         if self.contact || ad.v < 5.0 { self.stalled = false; }
         else if !self.stalled && ad.alpha > a_s + 0.5 * DEG { self.stalled = true; }
         else if self.stalled && ad.alpha < a_s - 1.0 * DEG { self.stalled = false; }
+    }
+
+    fn snap_touchdown(&mut self) {
+        let (p, v) = (self.position, self.velocity);
+        self.emit_snap.td = [p.x, p.y, p.z, v.x, v.y, v.z, self.heading, self.pitch, self.roll, self.vertical_speed, self.ias,
+            self.airspeed, self.ground_speed];
     }
 
     pub fn get_visual_state(&mut self) -> &Visual {

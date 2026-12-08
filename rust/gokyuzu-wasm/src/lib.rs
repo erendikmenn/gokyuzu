@@ -183,7 +183,14 @@ pub mod fw_slot {
     /// cause (FailCause), delay, systems (mask over hydSystems), which (Which), alternate, mode (tail rotor), random
     pub const FAIL_ACTIVE: usize = RANDOM + 5;
     pub const FAIL_N: usize = 9;
-    pub const LEN: usize = FAIL_ACTIVE + 6 * FAIL_N;
+    /// assist readouts the ASSIST block lacks (NaN while the layer was never created; the app values NaN without an
+    /// approach): climbout, landedApp, manualApp, app.gateDist, app.along, app.dir, app.trackCmd, app.t
+    pub const ASSIST2: usize = FAIL_ACTIVE + 6 * FAIL_N;
+    /// what a JS handler reads at the last touchdown event (FixedWing::emit_snap.td, 13 values), then the warnings bits
+    /// at the crash event
+    pub const TD_SNAP: usize = ASSIST2 + 8;
+    pub const CRASH_WARN: usize = TD_SNAP + 13;
+    pub const LEN: usize = CRASH_WARN + 1;
 }
 
 /// Visual block slots (`gk_fw_visual`: FixedWing::get_visual_state, src/flight/fixedwing.js getVisualState).
@@ -290,6 +297,14 @@ impl FwHandle {
             s[ENG2 + ENG2_N * i..ENG2 + ENG2_N * (i + 1)].copy_from_slice(&[x.afterburner, x.fuel_flow, x.nozzle, x.reverser,
                 x.failed as u8 as f64, x.fire as u8 as f64, x.out as u8 as f64]);
         }
+        let a2 = &mut s[ASSIST2..ASSIST2 + 8];
+        a2.fill(f64::NAN);
+        if let Some(x) = &f.assist {
+            a2[0] = x.climbout as u8 as f64; a2[1] = x.landed_app as u8 as f64; a2[2] = x.manual_app as u8 as f64;
+            if let Some(p) = &x.app { a2[3] = p.gate_dist; a2[4] = p.along; a2[5] = p.dir; a2[6] = p.track_cmd; a2[7] = p.t; }
+        }
+        s[TD_SNAP..TD_SNAP + 13].copy_from_slice(&f.emit_snap.td);
+        s[CRASH_WARN] = f.emit_snap.crash_warn;
         let fm = &f.failures;
         let r = &fm.random;
         s[RANDOM..RANDOM + 5].copy_from_slice(&[r.mode as u8 as f64, r.suspended as u8 as f64, r.source as u8 as f64, r.count as f64, r.elapsed]);
