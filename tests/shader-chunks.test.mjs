@@ -50,7 +50,10 @@ for (const f of files) {
       check(`${at} replace #include <${inc[1]}>`, chunks[inc[1]] !== undefined && libText.includes(s), chunks[inc[1]] === undefined ? 'no such ShaderChunk' : 'not in any ShaderLib program');
     } else if (/[;(]/.test(s)) {
       patched++;
-      check(`${at} replace '${s.slice(0, 48)}'`, allGlsl.includes(s), 'anchor text not found in three GLSL');
+      // (a patch on top of the game's own patch, e.g. src/world-sf/mapexp.js over city_material.js: the anchor is GLSL
+      // the game injects itself, so it must exist in another source file instead)
+      const own = !allGlsl.includes(s) && files.some((g) => g !== f && readFileSync(g, 'utf8').includes(s));
+      check(`${at} replace '${s.slice(0, 48)}'${own ? ' (game GLSL)' : ''}`, allGlsl.includes(s) || own, 'anchor text not found in three GLSL or the game\'s own injected GLSL');
     }
   }
   // 2. reads of THREE.ShaderChunk.x / ShaderChunk['x'] and global overwrites ShaderChunk.x = …
