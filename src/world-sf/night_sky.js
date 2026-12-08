@@ -3,7 +3,7 @@
 // same program as before (SF_NIGHT_SKY is a define), the node path keeps its LUT sky.
 //
 // Dome radiance (linear, before Neutral tone mapping at exposure 1): a zenith floor of airglow + starlight
-// (≈ 0.003, bluish) and the city's sodium / LED skyglow toward the horizon, 0.03 · exp(−elevation / 0.18 rad), stronger
+// (≈ 0.003, bluish) and the city's sodium / LED skyglow toward the horizon, 0.024 · exp(−elevation / 0.11 rad), stronger
 // toward the map's city centres (a bright dome over the centre, darker over the sea / the countryside). The environment
 // map is baked from the same shader without the moon disk (no stars either: they are not in the env scene), which also
 // fixes the night PMREM that lit the cockpit and the buildings like dusk.
@@ -28,7 +28,7 @@ vec3 nightSky(vec3 dir, float horizon) {
     g += uGlowC[i].z * exp(-dd / 30000.0) * mix(1.0, ang * ang * ang, smoothstep(3000.0, 15000.0, dd));
   }
   float e = max(el - horizon, 0.0);
-  vec3 col = vec3(0.0022, 0.0028, 0.0045) + vec3(1.0, 0.72, 0.50) * 0.024 * exp(-e / 0.18) * g;
+  vec3 col = vec3(0.0022, 0.0028, 0.0045) + vec3(1.0, 0.70, 0.48) * 0.024 * exp(-e / 0.11) * min(g, 1.2);
   // below the horizon (the environment map's lower half): the dark ground with the city's light on it
   col = mix(vec3(1.0, 0.76, 0.56) * 0.006 * g, col, smoothstep(horizon - 0.02, horizon + 0.005, el));
   if (uMoonOn > 0.5) {
