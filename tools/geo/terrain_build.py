@@ -195,7 +195,7 @@ def main():
         # the shore ramp / pyramid and both the JS client and the Rust sim see the graded heights
         import terrain_grade_zones
         h2 = terrain_grade_zones.apply(terrain_grade_zones.load(), h2, water2, CORE['x0'], CORE['z0'], D2,
-                                       [a['zone'] for a in apts], log)
+                                       [a['zone'] for a in apts], [p for _, _, p in rw_land], log)
     for apt in (runways['airports'] if DEM_SOURCE == '3dep' else []):
         elev = apt['elevation']
         cx, cz = apt['center']['x'], apt['center']['z']
