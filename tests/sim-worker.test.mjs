@@ -349,17 +349,18 @@ function nodeWorker() {
 }
 const TEST_WORLD = (waterX) => ({ module: new URL('./sim-worker-world.mjs', import.meta.url).href, export: 'makeWorld', args: ['sf', 4, waterX] });
 // the base commit's "Assist off" hashes (tests/assist.test.mjs, 21c5220): mode 'never', first 12 hex; the fixed-wing
-// "ground" runs re-recorded after the ground-effect fix (docs/flight/fizik-denetimi.md fix 1)
+// runs re-recorded after the physics audit fixes (docs/flight/fizik-denetimi.md: ground effect, sideslip drag, AB fuel,
+// rudder roll sign / 737 Cnb, tail-first touchdown); the helicopter's are unchanged
 const BASE_HASHES = {
-  'a320neo ground': '8e827e2a5af2', 'a320neo air': 'a9d80ae8b097', 'b737 ground': 'acf294dbe8cd', 'b737 air': '7654b9e4340c',
-  'f16 ground': '745ec4735bf1', 'f16 air': 'b2e7574f4b2e', 'f22 ground': 'ead18cdac744', 'f22 air': 'f23496258e52',
+  'a320neo ground': '7c82ce62bac5', 'a320neo air': 'f96e32501457', 'b737 ground': '385f64c4b3b2', 'b737 air': '829b92468b5e',
+  'f16 ground': '41c7bc1ff8ce', 'f16 air': '8a964c3cbc73', 'f22 ground': '5d9228918963', 'f22 air': 'fcf11768267b',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
 };
-// the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; a320neo ground re-recorded
-// after the ground-effect fix): with GK_FDM=wasm they
+// the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; the fixed-wing ones
+// re-recorded after the physics audit fixes): with GK_FDM=wasm they
 // anchor these checks to JS even once both sides run the WASM core
-const ASSIST_ON_HASHES = { 'a320neo ground': '63aceaa57248', 'f16 air': 'bb27854761f1', 'uh60 air': 'c1fba260d142' };
-const ROUTE_HASH = '99da7e0b2b29';
+const ASSIST_ON_HASHES = { 'a320neo ground': 'd9653b8c18a1', 'f16 air': 'b2a68487b945', 'uh60 air': 'c1fba260d142' };
+const ROUTE_HASH = '4d15d886648d';
 /** The "Assist off" run of tests/assist.test.mjs (mode 'never'): f = the model (in-thread) or a FlightView (worker). */
 async function assistOffRun(id, air, f, { step, after = async () => {} }) {
   const r = rng(id.length * 7 + (air ? 1 : 0));
