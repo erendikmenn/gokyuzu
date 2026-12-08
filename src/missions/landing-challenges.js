@@ -82,3 +82,8 @@ export function endLabel(name) {
 export function maxLandingChallengeScore(c) {
   return c.kind === 'series' ? (c.need || 3) * 100 * (c.score.landing || 10) : 100 * (c.score.landing || 20);
 }
+/** The lowest score a completed landing challenge gives: every landing needs 1★, i.e. ≥ 40 card points (no margin). */
+export function minLandingChallengeScore(c) {
+  const k = c.score && c.score.landing;
+  return k ? (c.kind === 'series' ? (c.need || 3) : 1) * 40 * k : 0;
+}

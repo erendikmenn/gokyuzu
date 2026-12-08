@@ -38,7 +38,7 @@
 import { buildMission, BRIDGES, SF_CATALOG, loadMissionCatalog } from './catalog.js';
 import { createObjective } from './objectives.js';
 import { FT, KT, FPM, fmtTime, fmtInt, istanbulDay } from './util.js';
-import { dailyLandingEnd, endLabel, maxLandingChallengeScore, DAILY_LAND_MIN_LENGTH, NO_DAILY_LANDING } from './landing-challenges.js';
+import { dailyLandingEnd, endLabel, maxLandingChallengeScore, minLandingChallengeScore, DAILY_LAND_MIN_LENGTH, NO_DAILY_LANDING } from './landing-challenges.js';
 
 const ALL = ['f16', 'f22', 'a320neo', 'b737', 'uh60'];
 const FIXED = ['f16', 'f22', 'a320neo', 'b737'];
@@ -132,6 +132,27 @@ export function maxChallengeScore(c, build = buildMission) {
   if (c.kind === 'series' || c.kind === 'daily-land') return maxLandingChallengeScore(c);
   if (c.objective && c.objective.type === 'ditch') return (sc.base || 0) + (sc.ditch ?? 10) * 100;
   return (sc.base || 0) + (sc.landing ?? 10) * 100 + (sc.runwayBonus || 0);
+}
+
+/**
+ * The lowest score a completed challenge gives (infra/leaderboard/build_rules.mjs: scoreMin, no margin): the points no
+ * completed run can miss. Bridge / climb / emergency: the base; gates: every gate's own points (accuracy, speed and the
+ * time bonus can all be 0); Alcatraz: the base + a 1★ landing on the pad (≥ 40 card points × score.landing); a landing:
+ * a 1★ card (≥ 40 points). Lower-is-better boards: 0.
+ */
+export function minChallengeScore(c, build = buildMission) {
+  const sc = c.score || {};
+  if (c.lower) return 0;
+  if (c.kind === 'bridge' || c.kind === 'climb' || c.kind === 'emergency') return sc.base || 0;
+  if (c.kind === 'gates') {
+    const m = build(c.mission), ms = { ...(m.score || {}), ...sc }, o = m.objectives[0];
+    if (o.type !== 'gates') return 0;   // (an orbit: its three parts can all be 0)
+    return o.gates.length * (ms.gate ?? 200);
+  }
+  if (c.kind === 'alcatraz') return (sc.base || 0) + 40 * (sc.landing ?? 8);
+  if (c.kind === 'landing') return 40 * (sc.landing ?? 10);
+  if (c.kind === 'series' || c.kind === 'daily-land') return minLandingChallengeScore(c);
+  return 0;
 }
 
 // ------------------------------------------------------------------------------------------------------- progress

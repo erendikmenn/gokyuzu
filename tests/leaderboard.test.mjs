@@ -266,6 +266,17 @@ check('shipped rules: every catalog mission present with its aircraft (rerun bui
     checkScore({ mission: 'ff-ist-kiz-kulesi-v2', score: 621, stars: 1, ac: 'uh60', sid: SID, sec: 120 }, sctx).ok
     && checkScore({ mission: 'ff-ist-yarimada-v2', score: 900, stars: 1, ac: 'uh60', sid: SID, sec: 300 }, sctx).ok
     && checkScore({ mission: 'ff-ist-yarimada-v2', score: 900, stars: 3, ac: 'uh60', sid: SID, sec: 300 }, sctx).error === 'stars');
+  // score floors (build_rules: minChallengeScore / minLandingChallengeScore, the points every completed run gets; landing
+  // missions: the 1★ / 2★ / 3★ card points × score.landing)
+  const sub = (mission, score, stars, ac = 'uh60') => checkScore({ mission, score, stars, ac, sid: SID, sec: 120 }, sctx);
+  check('shipped rules floors: ff-ist-bogazici 999 refused / 1000 accepted (the base), ff-ist-yarimada-v2 899 / 900 (6 rings × 150), ff-ist-kiz-kulesi-v2 425 accepted (an orbit: no floor)',
+    sub('ff-ist-bogazici', 999, 1, 'f16').error === 'score' && sub('ff-ist-bogazici', 1000, 1, 'f16').ok
+    && sub('ff-ist-yarimada-v2', 899, 1).error === 'score' && sub('ff-ist-yarimada-v2', 900, 1).ok
+    && sub('ff-ist-kiz-kulesi-v2', 425, 1).ok);
+  check('shipped rules landing missions: [800, 1400, 1800] (1★ / 2★ / 3★ card × 20); ist-gece-ils 1500 with 3★ refused, 2★ accepted, 799 refused',
+    ['ist-ltfm-inis', 'ist-saw-inis', 'ist-gece-ils', 'sfo-28r'].every((id) => JSON.stringify(SHIPPED.missions[id].stars) === '[800,1400,1800]')
+    && sub('ist-gece-ils', 1500, 3, 'a320neo').error === 'stars' && sub('ist-gece-ils', 1500, 2, 'a320neo').ok
+    && sub('ist-gece-ils', 799, 1, 'a320neo').error === 'stars' && sub('ist-gece-ils', 1850, 3, 'a320neo').ok);
   check('shipped rules ff-ist-bogazici / ff-ist-yenikapi-ped: any aircraft under the bridge, the pad only for the UH-60, no daily boards',
     checkScore({ mission: 'ff-ist-bogazici', score: 1700, stars: 3, ac: 'b737', sid: SID }, sctx).ok
     && checkScore({ mission: 'ff-ist-bogazici', score: 1700, stars: 3, ac: 'b737', sid: SID, day: '20260924' }, sctx).error === 'day'
@@ -286,6 +297,10 @@ for (const id of ids) {
     && (r.aircraft.length === SHIPPED.aircraft.length || checkScore({ ...p, ac: SHIPPED.aircraft.find((a) => !r.aircraft.includes(a)) }, sctx).error === 'ac')
     && checkScore({ ...p, stars: 0 }, sctx).error === 'stars');
 }
+check('shipped rules: every floor fits (0 ≤ scoreMin ≤ scoreMax, scoreMin ≤ the 2★ threshold; thresholds ascending, 3★ ≤ scoreMax)',
+  ids.every((id) => { const r = SHIPPED.missions[id];
+    return r.scoreMin >= 0 && r.scoreMin <= r.scoreMax && (!Array.isArray(r.stars) || r.lower || (r.stars[0] <= r.stars[1] && r.stars[1] <= r.stars[2] && r.scoreMin <= r.stars[1] && r.stars[2] <= r.scoreMax)); }),
+  ids.filter((id) => { const r = SHIPPED.missions[id]; return !(r.scoreMin >= 0 && r.scoreMin <= r.scoreMax && (!Array.isArray(r.stars) || r.lower || (r.stars[0] <= r.stars[1] && r.stars[1] <= r.stars[2] && r.scoreMin <= r.stars[1] && r.stars[2] <= r.scoreMax))); }).join(' '));
 check('shipped rules: selftest refused in production, unknown ids refused', checkScore({ ...good, mission: 'selftest' }, sctx).error === 'mission'
   && checkScore({ ...good, mission: 'made-up' }, sctx).error === 'mission');
 // landing challenges (src/missions/landing-challenges.js) on both maps and the weekly boards over the shipped rules
