@@ -21,6 +21,18 @@ export const model = {
     screen_rwr: 'f16.rwr',
   },
   thumbnail: ROOT + 'renders/aircraft/f16/thumb.jpg',
+  // display liveries (src/aircraft/livery.js); the colour maps: blender/aircraft/f16/textures.py --livery <id>
+  liveries: {
+    soloturk: {
+      name: 'SoloTürk',
+      url: ROOT + 'assets/aircraft/f16/f16_livery_soloturk.glb',
+      // gloss display paint; the plain-coloured parts (intake lip, hood, wingtip launchers) black
+      materials: { skin: { roughness: 0.62 }, skin_lod: { roughness: 0.62 }, skin_plain: { color: 0x141517, roughness: 0.4 } },
+      // no missiles at a display: the smoke pods sit on the wingtip launchers
+      hideMaterials: ['missile', 'seeker_dome', 'band_yellow', 'band_brown'],
+      smoke: { color: 'white', points: [[-5.0, 0.02, 1.85], [5.0, 0.02, 1.85]] },
+    },
+  },
 };
 
 const D2R = Math.PI / 180;

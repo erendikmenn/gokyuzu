@@ -45,6 +45,9 @@ MARKINGS = brand.markings('f16', {'tail_code': 'GK', 'tail_code_pos': (13.28, 4.
                                   'fin_cap_rgb': None})
 MARKINGS_PLUGIN = brand.module('markings/f16.py')
 FAST = '--fast' in sys.argv
+# --livery <name>: a display livery on the same atlas (base colour only: skin_color_<name>.jpg + a 1024² copy for the
+# LOD, normal / ORM stay shared). blender/aircraft/f16/livery_<name>.py paints it.
+LIVERY = sys.argv[sys.argv.index('--livery') + 1] if '--livery' in sys.argv else None
 W = H = LY.W
 RNG = np.random.default_rng(1604)
 
@@ -399,6 +402,14 @@ def main():
     radome = (sf.REG == REG_FUS) & (S < 2.205)
     base = np.where(radome[..., None], GRAY_RADOME[None, None, :], base)
     base = to_lin(base)
+    LIV = None
+    if LIVERY:
+        import importlib
+        LIV = importlib.import_module('livery_' + LIVERY)
+        base, radome = LIV.paint(sf, S, Y, Z, NY, NZ, PT, (REG_FUS, REG_WINGU, REG_WINGL, REG_STABU, REG_STABL, REG_FIN, REG_MISC))
+        base = to_lin(base)
+    # a display aircraft is kept clean: weathering at a fraction of the service paint's
+    WX = 0.35 if LIVERY else 1.0
 
     # --------------------------------------------------------------- weathering: patches, mottling, noise
     T_lat = np.where(any_ > anz, Z, Y)
@@ -413,7 +424,7 @@ def main():
     pv = pv + touch * (p4 - 0.45) * 0.14
     mott = (value_noise((H, W), 96, 3) - 0.5) * 0.05 + (value_noise((H, W), 24, 5) - 0.5) * 0.025
     fine = (RNG.random((H, W)).astype(np.float32) - 0.5) * 0.018
-    lum = 1.0 + pv + mott + fine
+    lum = 1.0 + (pv + mott + fine) * WX
     # slight blue/green tint variation typical of repainted panels
     tint = np.stack([1.0 - 0.012 * (patch - 0.5), 1.0 + 0.006 * (patch2 - 0.5), 1.0 + 0.015 * (patch - 0.5)], -1)
     col = base * lum[..., None] * tint
@@ -426,11 +437,11 @@ def main():
     streak = directional_smear(lines, sf.AFT.astype(np.float32), 60, 22.0)
     streak_n = value_noise((H, W), 8, 17)
     grime = np.clip(streak * 2.2 * (0.4 + 0.8 * streak_n), 0, 1)
-    col = col * (1 - ((0.10 + 0.06 * smooth01(0.2, 0.8, NZ)) * grime)[..., None])
+    col = col * (1 - ((0.10 + 0.06 * smooth01(0.2, 0.8, NZ)) * grime * WX)[..., None])
 
     # exhaust / heat soot on the aft fuselage and strakes
     soot = smooth01(12.7, 13.9, S) * (sf.REG == REG_FUS) * (0.6 + 0.4 * smooth01(2.3, 1.4, Z))
-    soot = soot * (0.7 + 0.5 * value_noise((H, W), 40, 23))
+    soot = soot * (0.7 + 0.5 * value_noise((H, W), 40, 23)) * WX
     soot_col = to_lin(srgb('#4a4640'))
     col = col * (1 - 0.55 * soot[..., None]) + soot_col[None, None, :] * 0.55 * soot[..., None] * 0.35
     # underside fluid stains around gear wells
@@ -446,7 +457,7 @@ def main():
     # leading-edge wear (wings): lighter scuffs near the LE
     le_d = np.where(np.isin(sf.REG, [REG_WINGU, REG_WINGL]), S - PT.wing_le(np.clip(np.abs(Y), 0.8, 4.61)), 9)
     wear = smooth01(0.06, 0.0, le_d) * value_noise((H, W), 6, 41)
-    col = col * (1 + 0.10 * wear[..., None])
+    col = col * (1 + 0.10 * WX * wear[..., None])
 
     # --------------------------------------------------------------- rivets (height & tiny color)
     rivet = np.zeros((H, W), np.float32)
@@ -467,8 +478,10 @@ def main():
     INS = tuple(int(c * 255) for c in GRAY_INSIG) + (255,)
     BLACKISH = (38, 40, 42, 255)
     MK = MARKINGS
+    if LIV:
+        LIV.markings(ov, LY, PT, fus_px_at, text_stamp, paste, FONT_BOLD, LIV.roundel_tr)
     # tail code + serial + unit band on both fin sides
-    for name in ('FIN_R', 'FIN_L'):
+    for name in (() if LIV else ('FIN_R', 'FIN_L')):
         # tail code (two letters)
         cx, cy = LY.planar_px(name, *MK['tail_code_pos'], *LY.PLANAR_FLIPS[name])
         st = text_stamp(MK['tail_code'], 0.56 * kt, BLACKISH, FONT_BOLD)
@@ -508,14 +521,15 @@ def main():
                                      fill=tuple(MK['fin_cap_rgb']) + (255,))
 
     # national insignia (generic roundel unless the local markings plugin draws one): intake sides + upper left wing +
-    # lower right wing
-    for side_, sg in (('R', 1), ('L', -1)):
+    # lower right wing (a livery draws its own)
+    for side_, sg in ((('R', 1), ('L', -1)) if not LIV else ()):
         cx, cy = fus_px_at(side_, 6.25, sg * 0.79, 1.36)
         paste(ov, insignia(int(0.34 * k), INS), cx, cy)
-    cx, cy = LY.planar_px('WU_L', 9.35, 3.05, *LY.PLANAR_FLIPS['WU_L'])
-    paste(ov, insignia(int(0.52 * LY.K_WING), INS), cx, cy, angle=90)
-    cx, cy = LY.planar_px('WL_R', 9.35, 3.05, *LY.PLANAR_FLIPS['WL_R'])
-    paste(ov, insignia(int(0.52 * LY.K_WING), INS), cx, cy, angle=90)
+    if not LIV:
+        cx, cy = LY.planar_px('WU_L', 9.35, 3.05, *LY.PLANAR_FLIPS['WU_L'])
+        paste(ov, insignia(int(0.52 * LY.K_WING), INS), cx, cy, angle=90)
+        cx, cy = LY.planar_px('WL_R', 9.35, 3.05, *LY.PLANAR_FLIPS['WL_R'])
+        paste(ov, insignia(int(0.52 * LY.K_WING), INS), cx, cy, angle=90)
 
     # ejection-seat warning triangles + rescue markings below the canopy (both sides)
     for side_, sg in (('R', 1), ('L', -1)):
@@ -595,6 +609,12 @@ def main():
         idx = ndimage.distance_transform_edt(inv, return_distances=False, return_indices=True)
         cols = cols[idx[0], idx[1]]
     img = Image.fromarray((np.clip(cols, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGB')
+    if LIVERY:
+        img.save(os.path.join(OUT, f'skin_color_{LIVERY}.jpg'), quality=92)
+        img.resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, f'skin_color_{LIVERY}_lod.jpg'), quality=90)
+        img.resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, f'skin_color_{LIVERY}_preview.jpg'), quality=85)
+        print(f'[tex] livery {LIVERY} done {time.time() - t0:.1f}s')
+        return
     img.save(os.path.join(OUT, 'skin_color.jpg'), quality=92)
 
     # --------------------------------------------------------------- height -> normal

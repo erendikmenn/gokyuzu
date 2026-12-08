@@ -5,6 +5,7 @@
 #   3. skin atlas incl. AO (numpy/PIL)              -> tex/skin_color.jpg, skin_normal.png, skin_orm.png
 #   4. cockpit bake (albedo x soft light, Cycles) + GLB export
 #        -> assets/aircraft/f16/f16.glb (exterior + interior_lite), f16_cockpit.glb (detailed cockpit), f16_lod.glb
+#   4b. display liveries (livery_<name>.py)      -> assets/aircraft/f16/f16_livery_<name>.glb
 #   5. Cycles renders + menu thumbnail              -> renders/aircraft/f16/
 set -e
 BLENDER="${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}"   # Blender 5.2; override with the BLENDER env var
@@ -20,6 +21,13 @@ if [ ! -f assets/aircraft/f16/tex/skin_ao.png ]; then
   $PY blender/aircraft/f16/textures.py
 fi
 eval $B -b -P blender/aircraft/f16/build.py -- --export --lod
+# display liveries: base colour on the same atlas -> a livery package GLB (src/aircraft/livery.js); KTX2 / phone copy:
+# node tools/assets/textures.mjs afterwards, like every export
+for L in soloturk; do
+  $PY blender/aircraft/f16/textures.py --livery $L
+  $PY blender/common/livery_glb.py assets/aircraft/f16/f16_livery_$L.glb \
+    skin=assets/aircraft/f16/tex/skin_color_$L.jpg skin_lod=assets/aircraft/f16/tex/skin_color_${L}_lod.jpg
+done
 if [ "$1" != "--no-renders" ]; then
   eval $B -b -P blender/aircraft/f16/build.py -- --renders
   eval $B -b -P blender/aircraft/f16/build.py -- --renders --shots cockpit,ck_game,ck_front,ck_left,ck_right,ck_ref00,ck_ref08,ck_hud --samples 160
