@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { NIGHTFX, parseNightFx } from '../src/world-sf/night.js';
 import { buildLights } from '../src/world-sf/airports_lights.js';
 import { createTerrainMaterial, terrainMaterialState } from '../src/world-sf/terrain-material.js';
-import { nightPairError } from '../src/world-sf/night_ground.js';
+import { nightPairError, loadNightGround } from '../src/world-sf/night_ground.js';
 import { materialKey } from '../src/core/node-ports.js';
 
 const rows = [];
@@ -117,6 +117,52 @@ check('pair: null sidecar', nightPairError(null, 2048, 2048) !== '');
   }
   check('release: size missing', /does not match size/.test(run(tree(png(256, 256), JSON.stringify({ box: [0, 0, 1, 1] })))));
   check('release: json missing', /only/.test(run(tree(png(256, 256), undefined))));
+}
+
+// ---- loader with fake browser APIs (decode / canvas / fetch)
+{
+  const N = 2048;
+  const header = (w, h, colorType) => {   // signature + IHDR start (all the loader reads before decoding)
+    const b = Buffer.alloc(33); Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(b, 0);
+    b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = colorType;
+    return new Blob([b]);
+  };
+  const pixels = new Uint8ClampedArray(N * N * 4);
+  for (let i = 0; i < pixels.length; i++) pixels[i] = (i * 2654435761 >>> 24) & 255;
+  const run = async ({ colorType = 2, hw = N, resizeThrows = false, resizeHonoured = false, meta = { box: [0, 0, 1, 1], size: N } } = {}) => {
+    const calls = [];
+    const io = {
+      assetData: async (url) => (url.endsWith('.json') ? meta : header(hw, hw, colorType)),
+      createImageBitmap: async (blob, o) => {
+        calls.push(o.resizeWidth ? 'resize' : 'plain');
+        if (o.resizeWidth && resizeThrows) throw new Error('resize not supported');
+        if (o.resizeWidth && resizeHonoured) return { width: o.resizeWidth, height: o.resizeHeight, data: pixels.subarray(0, o.resizeWidth * o.resizeHeight * 4), close() {} };
+        return { width: N, height: N, data: pixels, close() {} };
+      },
+      OffscreenCanvas: class { getContext() { return { drawImage(b) { this.b = b; }, getImageData() { return { data: this.b.data }; } }; } },
+    };
+    const shared = { uNightTex: { value: null }, uNightXform: { value: new THREE.Vector4() } };
+    globalThis.__gkNightGround = null;
+    await loadNightGround('/x/', { initTexture() {} }, shared, 'phone', io);
+    return { ng: globalThis.__gkNightGround, tex: shared.uNightTex.value, calls };
+  };
+  const boxOk = (tex) => {
+    const w = N >> 1, d = tex.image.data;
+    for (const [x, y] of [[0, 0], [17, 3], [511, 700], [w - 1, w - 1]]) {
+      const i0 = ((2 * y) * N + 2 * x) * 4, i1 = i0 + N * 4, o = (y * w + x) * 2;
+      if (d[o] !== ((pixels[i0] + pixels[i0 + 4] + pixels[i1] + pixels[i1 + 4] + 2) >> 2)) return false;
+      if (d[o + 1] !== ((pixels[i0 + 1] + pixels[i0 + 5] + pixels[i1 + 1] + pixels[i1 + 5] + 2) >> 2)) return false;
+    }
+    return true;
+  };
+  let r = await run({ resizeThrows: true });
+  check('loader: resize throws -> plain decode, box filter', r.ng && r.ng.state === 'loaded' && r.ng.w === 1024 && r.ng.h === 1024 && r.calls.join() === 'resize,plain' && boxOk(r.tex), JSON.stringify(r.ng) + ' ' + r.calls);
+  r = await run({ resizeHonoured: true });
+  check('loader: resize honoured -> 1024, no box', r.ng.state === 'loaded' && r.ng.w === 1024 && r.calls.join() === 'resize');
+  r = await run({ colorType: 6 });
+  check('loader: RGBA -> no resize asked, box filter', r.ng.state === 'loaded' && r.ng.w === 1024 && r.calls.join() === 'plain' && boxOk(r.tex), r.calls.join());
+  r = await run({ hw: 1024 });
+  check('loader: header size != sidecar -> rejected before decode', r.ng.state === 'rejected' && r.calls.length === 0, JSON.stringify(r.ng));
 }
 
 // ---- mapexp buildings take the city's night defines

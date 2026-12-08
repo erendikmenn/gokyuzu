@@ -62,19 +62,25 @@ for (const [ac, sp, extra = '', expect = null, night = null] of cases) {
   const started = await page.waitForFunction(() => window.__game && window.__game.readyAt, null, { timeout: 90000, polling: 100 }).then(() => true, () => false);
   await page.waitForTimeout(5000);
   // (a page whose evaluate times out is hung: its later checks are skipped and it counts as not ready)
-  const okV = started ? await evalT(page, () => !!(window.__game && window.__game.flight && window.__game.rig && !window.__game.halted)) : false;
-  const hung = okV === undefined;
-  const ok = okV === true;
-  if (hung) errors.add('page did not answer within 10 s');
-  if (night && !hung) {   // the loader's own result (night_ground.js), waited for (the map streams in after the start)
-    const ng = await page.waitForFunction(() => globalThis.__gkNightGround, null, { timeout: 60000 }).then((h) => h.jsonValue()).catch(() => null);
-    if (!ng || ng.state !== night) errors.add(`night light map: expected ${night}, got ${JSON.stringify(ng)}`);
+  const okV = started ? await evalT(page, () => !!(window.__game && window.__game.flight && window.__game.rig)) : false;
+  let hung = okV === undefined;
+  if (night && !hung) {   // the loader's own result (night_ground.js), compared inside the page (the map streams in later)
+    const hit = await page.waitForFunction((want) => globalThis.__gkNightGround && globalThis.__gkNightGround.state === want, night, { timeout: 60000 }).then(() => true, () => false);
+    if (!hit) {
+      const ng = await evalT(page, () => globalThis.__gkNightGround || null);
+      errors.add(`night light map: expected ${night}, got ${JSON.stringify(ng)}`);
+    }
     if (night === 'missing' && !(nightAsked.has('png') && nightAsked.has('json'))) errors.add(`night light map: expected requests for .png and .json, got ${[...nightAsked].join(' ') || 'none'}`);
   }
   if (expect && !hung) {
     const got = (await evalT(page, () => ({ fdm: window.__game.fdm, sim: window.__game.simHost && window.__game.simHost.kind, reason: window.__game.fdmReason }))) || {};
     if (got.fdm !== expect.fdm || got.sim !== expect.sim) errors.add(`expected ${JSON.stringify(expect)}, got ${JSON.stringify(got)}`);
   }
+  // last: the game did not halt meanwhile (an FDM failure stops it)
+  const halted = hung ? undefined : await evalT(page, () => !!(window.__game && window.__game.halted));
+  if (halted === undefined) hung = true;
+  if (hung) errors.add('page did not answer within 10 s');
+  const ok = okV === true && halted === false;
   console.log(`${ac}@${sp}${extra}: ready=${ok} problems=${errors.size}`);
   for (const e of errors) console.log('   ', e);
   bad += errors.size + (ok ? 0 : 1);
