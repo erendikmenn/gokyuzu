@@ -21,7 +21,7 @@
 // context is created and resumed inside a user gesture and unlocked with a silent buffer.
 import * as THREE from 'three';
 import { band, clamp, db, sstep } from './util.js';
-import { approachGeometry, findApproach, glideslopeDots } from '../flight/fixedwing-autopilot.js';
+import { approachGeometry, keepApproach, glideslopeDots } from '../flight/fixedwing-autopilot.js';
 import { detectDevice } from '../core/gpu-device.js';   // mobile hook: staged decoding on phones / tablets
 import { activeMap } from '../maps/index.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
@@ -658,7 +658,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (!runways || !f.position || s.onGround || s.ft > 2500) { I.ilsRw = null; return; }
     if (!I.ilsRw || s.t - (I.ilsT ?? -9) > 1) {
       I.ilsT = s.t;
-      I.ilsRw = findApproach(runways, f.position.x, f.position.z, num(f.heading) * Math.PI / 180, 20000);
+      I.ilsRw = keepApproach(I.ilsRw, runways, f.position.x, f.position.z, num(f.heading) * Math.PI / 180, 20000);   // (kept on the short final)
     }
     const rw = I.ilsRw;
     if (!rw) return;

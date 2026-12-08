@@ -115,6 +115,22 @@ export function findApproach(runways, x, z, headingRad, maxDist = 35000, only = 
   return best;
 }
 
+const _kg = {};   // (keepApproach's scratch geometry)
+/**
+ * findApproach that keeps `prev` through the short final: findApproach skips an end closer than 1500 m to its aim point
+ * (an approach is not started there), so a reader that re-picks every second (GPWS Mode 5, src/audio/index.js) lost the
+ * runway exactly where the low-altitude envelope applies. prev stays while it is 150..1500 m out and still ahead
+ * (within findApproach's 35° / 75° cone); otherwise the usual search. JS only (its one reader is the audio; no Rust twin).
+ */
+export function keepApproach(prev, runways, x, z, headingRad, maxDist = 35000) {
+  if (prev) {
+    const g = approachGeometry(prev, x, z, _kg);
+    if (g.along >= 150 && g.along < 1500 && Math.atan2(Math.abs(g.lateral), g.along) <= 35 * DEG
+      && Math.abs(wrap180((headingRad - prev.course) / DEG)) * DEG <= 75 * DEG) return prev;
+  }
+  return findApproach(runways, x, z, headingRad, maxDist);
+}
+
 export function createAutopilot(m) {
   const spec = m.spec;
   const P = spec.autopilot || {};
