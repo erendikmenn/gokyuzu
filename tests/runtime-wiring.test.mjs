@@ -45,7 +45,7 @@ globalThis.__lb = { mode: 'ok', submit(o) { lbCalls.push(o); return globalThis._
 
 const { planMission, createMissionRuntime } = await import('../src/missions/runtime.js');
 const { createFreeFlightChallenges } = await import('../src/missions/ff-runtime.js');
-const { loadChallengeSet, submissionKey } = await import('../src/missions/challenges.js');
+const { loadChallengeSet, submissionKey, recordChallenge } = await import('../src/missions/challenges.js');
 const { useRunways } = await import('../src/missions/ist/catalog.js');
 const { runwayEnds } = await import('../src/flight/fixedwing-autopilot.js');
 const { scoreLanding } = await import('../src/missions/landing-score.js');
@@ -107,7 +107,8 @@ const world = (runways) => ({ runways, getGroundHeight: () => 0, getObstacleHeig
     ffc.__f = fl;
     return { ffc, land: (name, o) => { const { c, td } = card(name, o); for (const cb of listeners) cb(c, td); return c; } };
   };
-  const board = (ffc, id) => { ffc.panel.opts.onBoard(id); const v = ffc.panel.shown[ffc.panel.shown.length - 1]; return v && v.x.submit; };
+  const view = (ffc, id) => { ffc.panel.opts.onBoard(id); return ffc.panel.shown[ffc.panel.shown.length - 1]; };
+  const board = (ffc, id) => { const v = view(ffc, id); return v && v.x.submit; };
   const tick = () => new Promise((ok) => setTimeout(ok, 0));
 
   // a landing whose card does not open (the series' does): its best goes out quietly
@@ -169,7 +170,7 @@ const world = (runways) => ({ runways, getGroundHeight: () => 0, getObstacleHeig
   {
     for (const k of Object.keys(mem)) delete mem[k];
     lbCalls.length = 0; globalThis.__lb.reply = async () => ({ rank: 1 });
-    const yday = istanbulDay(new Date(dayMs(day) - 12 * 3600e3)), at = dayMs(day) - 21 * 3600e3 - 1000;
+    const yday = istanbulDay(new Date(dayMs(day) - 12 * 3600e3)), at = dayMs(day) - 3 * 3600e3 - 1000;   // (İstanbul UTC+3: 23:59:59 yesterday)
     const names = landingEndNames(RW.sf), yEnd = dailyLandingEnd(names, yday, 'sf');
     const { ffc, land } = make();
     land(yEnd, { fpm: 120, at });
@@ -182,7 +183,9 @@ const world = (runways) => ({ runways, getGroundHeight: () => 0, getObstacleHeig
       JSON.stringify({ keys: Object.keys(store), res: res && res.day }));
   }
 
-  // İniş serisi begun on a Sunday 23:59:59 of a week whose pick it is, finished now: that week's weekly board
+  // İniş serisi begun on a Sunday 23:59:59 of a week whose pick it is, finished now (days later): that week's board no
+  // longer takes scores (the leaderboard writes a week within a day of it) → no weekly POST; the series' own result stays
+  // (finished within the day of grace: section 3)
   {
     let sun = null;
     for (let w = 1; w < 80 && !sun; w++) {
@@ -194,11 +197,70 @@ const world = (runways) => ({ runways, getGroundHeight: () => 0, getObstacleHeig
     lbCalls.length = 0; globalThis.__lb.reply = async () => ({ rank: 1 });
     const at = sun ? sun + 21 * 3600e3 - 1000 : 0;   // 23:59:59 İstanbul that Sunday
     const wk = sun ? weeklyFor({ ff: 'land-series' }, new Date(at)) : null;
-    const { land } = make();
+    const { ffc, land } = make();
     if (sun) { land('KSFO 28R', { fpm: 120, at }); land('KOAK 30', { fpm: 120 }); land('KNGZ 24', { fpm: 120 }); }
-    const weekly = lbCalls.find((o) => o.weekly);
-    check('Free flight: an İniş serisi begun on a Sunday 23:59:59 (the week\'s pick) and finished now goes to that week\'s weekly board',
-      wk && weekly && weekly.board === wk.board, JSON.stringify({ sun: sun && new Date(sun).toISOString(), want: wk && wk.board, got: weekly && weekly.board }));
+    await tick();
+    const weekly = lbCalls.find((o) => o.weekly), r = ffc.session.find((x) => x.id === 'land-series');
+    check('Free flight: an İniş serisi begun on a Sunday 23:59:59 (the week\'s pick) and finished days later sends nothing to that week\'s expired weekly board; its own result stays',
+      wk && !weekly && r && r.ok && !r.weekly, JSON.stringify({ sun: sun && new Date(sun).toISOString(), week: wk && wk.board, got: weekly && weekly.board, r: r && [r.ok, r.score] }));
+  }
+  // across a reload: a failed assisted record (the manual one confirmed) is still offered by "Sıralama" — the next page
+  // neither re-offers the confirmed manual one nor loses the assisted one (a tie at the maximum could never resend it)
+  {
+    for (const k of Object.keys(mem)) delete mem[k];
+    lbCalls.length = 0; globalThis.__lb.reply = async (o) => (o.board === 'as-ff-landing' ? null : { rank: 1 });
+    const dEnd = dailyLandingEnd(landingEndNames(RW.sf), day, 'sf'), rw = ['KSFO 28R', 'KOAK 30', 'KNGZ 24', 'KSFO 10L'].filter((n) => n !== dEnd);
+    const a = make();
+    const cm = a.land(rw[0], { fpm: 90 });   // (not the day's runway: its result opens, nothing goes out quietly)
+    const vm = view(a.ffc, 'landing'), m = vm && vm.x.submit;
+    if (vm && vm.x.onSubmitted) vm.x.onSubmitted({ rank: 1, improved: true, best: { score: m.score } });   // ("Sıralama": the manual best taken)
+    a.land(rw[1], { fpm: 200 }); const ca = a.land(rw[2], { fpm: 260, assisted: true });
+    await tick();
+    const b = make();   // (a reload: a new page, the same store)
+    const o = board(b.ffc, 'landing');
+    check('Free flight, after a reload: "Sıralama" offers the failed assisted landing (as-ff-landing), not the manual best already taken',
+      m && m.score === cm.points * 20 && o && o.assisted === true && o.score === ca.points * 20,
+      JSON.stringify({ m, o, calls: lbCalls.map((x) => [x.board, x.score]) }));
+  }
+
+  // a failed submission of the stored record's score with fewer stars (a tie flown worse): "Sıralama" offers the stored
+  // 3★ one — once sent, the equal 3★ could no longer repair a 2★ entry
+  {
+    for (const k of Object.keys(mem)) delete mem[k];
+    const pk = 'land-series', k = submissionKey(pk, 'ff-land-series', false, 2700);
+    mem['gokyuzu.ffc'] = JSON.stringify({ v: 1, e: { [pk]: { best: 2700, stars: 3, runs: 2, done: true, ac: 'a320neo',
+      bb: { best: 2700, stars: 3, ac: 'a320neo' }, sb: { b: 'ff-land-series', best: 2700, stars: 3, ac: 'a320neo' }, lb: { m: 2700 },
+      unsent: { 'ff-land-series|m': { k, o: { score: 2700, stars: 2, ac: 'a320neo', assisted: false }, day: '' } } } } });
+    const { ffc } = make();
+    const o = board(ffc, 'land-series');
+    check('Free flight: a failed tie with fewer stars (2★) gives way to the stored 3★ record in "Sıralama"',
+      o && o.score === 2700 && o.stars === 3, JSON.stringify(o));
+  }
+
+  // a failed payload kept from an older page for another board (the challenge since retuned: ff-landing → a versioned
+  // board) or outside the board's score rules is never offered to the current board
+  {
+    for (const k of Object.keys(mem)) delete mem[k];
+    const e = make().ffc.tracker.byId['landing'], pk = 'landing';
+    const old = submissionKey(pk, 'ff-landing-v0', true, 1900), big = submissionKey(pk, e.board, false, 999999);
+    mem['gokyuzu.ffc'] = JSON.stringify({ v: 1, e: { [pk]: { best: 0, stars: 0, runs: 1, done: false,
+      unsent: { 'ff-landing-v0|as': { k: old, o: { score: 1900, stars: 3, ac: 'a320neo', assisted: true }, day: '' },
+        [`${e.board}|m`]: { k: big, o: { score: 999999, stars: 3, ac: 'a320neo', assisted: false }, day: '' } } } } });
+    const { ffc } = make();
+    const o = board(ffc, 'landing');
+    check('Free flight: a failed payload kept for another board (a retuned challenge\'s old one) or outside the board\'s rules is not offered',
+      o === null || o === undefined, JSON.stringify({ board: e.board, o }));
+  }
+
+  // an older client (another tab) raised the lifetime best past its list's noted best: a lower run of that list is no
+  // longer the list's best (not sent quietly as one)
+  {
+    for (const k of Object.keys(mem)) delete mem[k];
+    mem['gokyuzu.ffc'] = JSON.stringify({ v: 1, e: { landing: { best: 2000, stars: 3, runs: 3, done: true, ac: 'a320neo', lb: { m: 1800 } } } });
+    const r = recordChallenge('landing', { ok: true, score: 1900, stars: 3, ac: 'a320neo', board: 'ff-landing' }, 'sf');
+    const ra = recordChallenge('landing', { ok: true, score: 1700, stars: 2, ac: 'a320neo', assisted: true, board: 'ff-landing' }, 'sf');
+    check('Free flight: the lifetime best counts for its own list even when lb exists (an older tab\'s 2000 over lb.m 1800: a manual 1900 is not the list\'s best; the assisted list\'s first is)',
+      r.newListBest === false && ra.newListBest === true, JSON.stringify({ r, ra }));
   }
 }
 
@@ -272,6 +334,24 @@ const world = (runways) => ({ runways, getGroundHeight: () => 0, getObstacleHeig
       && wk && weekly && weekly.board === wk.board && checkScore(body(weekly), sctx).ok
       && v && v.r.id === 'daily-land' && v.r.day === sunDay && v.x.submit && v.x.submit.score === daily.score && v.x.submit.stars === daily.stars,
       JSON.stringify({ sunDay, rated: new RealDate(rated).toISOString(), daily, weekly, dv: daily && checkScore(body(daily), sctx), wv: weekly && checkScore(body(weekly), sctx), offer: v && [v.r.id, v.r.day, v.x.submit] }));
+
+    // Monday's own Günün inişi, taken from "Sıralama": Sunday's failed one is offered again, for Sunday
+    const monDay = istanbulDay(new RealDate(at(23, 59, 59) + 12 * 3600e3)), mEnd = dailyLandingEnd(names, monDay, 'sf');
+    touch(mEnd, at(24, 10, 0));
+    const vm = (() => { ffc.panel.opts.onBoard('daily-land'); return ffc.panel.shown[ffc.panel.shown.length - 1]; })();
+    const mon = vm && vm.x.submit && vm.r.day === monDay ? vm.x.submit : null;
+    if (mon) vm.x.onSubmitted({ rank: 1, improved: true, best: { score: mon.score } });
+    const offerAt = (t) => { NOW = t; ffc.panel.opts.onBoard('daily-land'); const x = ffc.panel.shown[ffc.panel.shown.length - 1]; return x && x.x.submit ? { day: x.r.day, ...x.x.submit } : null; };
+    const o1 = offerAt(at(24, 20, 0));
+    check(`Günün inişi: with Monday's own record taken, "Sıralama" still offers Sunday's failed one for ${sunDay}`,
+      mon && o1 && o1.day === sunDay && o1.score === daily.score, JSON.stringify({ monDay, mon, o1 }));
+    // the days the server takes are UTC ones: Tuesday 00:30 İstanbul (Monday UTC) still Sunday's; Tuesday 03:30 (Tuesday
+    // UTC) no longer
+    const tue1 = at(48, 30, 0), tue2 = at(51, 30, 0), o2 = offerAt(tue1), o3 = offerAt(tue2);
+    check(`Günün inişi: a failed daily result is offered as long as the leaderboard takes its day (UTC yesterday … tomorrow): ${sunDay} at Tuesday 00:30 İstanbul yes, at 03:30 no`,
+      o2 && o2.day === sunDay && checkScore(body({ ...o2, board: 'ff-daily-land', ac: daily.ac }), { ...sctx, now: tue1 }).ok && o3 === null
+      && !checkScore(body({ ...daily }), { ...sctx, now: tue2 }).ok,
+      JSON.stringify({ o2, o3 }));
   } finally { globalThis.Date = RealDate; if (savedDoc === undefined) delete globalThis.document; else globalThis.document = savedDoc; }
 }
 

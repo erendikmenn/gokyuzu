@@ -222,7 +222,7 @@ const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k)
   { // the card's first contact (card.at, src/ui/landing.js) decides: a touchdown at 23:59:59 on the day's runway, rated
     // after midnight (the bounce window), is that day's Günün inişi; a series begun then counts for its own week
     const today = istanbulDay(), dayMs = (d) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
-    const yday = istanbulDay(new Date(dayMs(today) - 12 * 3600e3)), at = dayMs(today) - 21 * 3600e3 - 1000;   // (İstanbul UTC+3: 23:59:59 yesterday)
+    const yday = istanbulDay(new Date(dayMs(today) - 12 * 3600e3)), at = dayMs(today) - 3 * 3600e3 - 1000;   // (İstanbul UTC+3: 23:59:59 yesterday)
     const evd = [], LDD = landingChallenges('sf');
     const td = createChallengeTracker({ aircraft: 'a320neo', category: 'airliner', ends: ENDS, challenges: LDD, map: 'sf', emit: (type, e, data) => evd.push({ type, id: e.id, data }) });
     const names = landingEndNames(RW.sf), yEnd = dailyLandingEnd(names, yday, 'sf'), tEnd = dailyLandingEnd(names, today, 'sf');
@@ -254,6 +254,22 @@ const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k)
     check('Failed quiet submissions: equal score keeps the 3★ payload (3★→2★ and 2★→3★); a confirmed 2900 leaves no retry of a failed 2700 (the assisted list\'s stays); a daily one keeps its day',
       s1.retry(pk).o.stars === 3 && s2.retry(pk).o.stars === 3 && s3.retry(pk) && s3.retry(pk).o.assisted === true && y && y.day === '20261208' && y.k === dk,
       JSON.stringify({ a: s1.retry(pk), b: s2.retry(pk), c: s3.retry(pk), y }));
+  }
+  { // the server's best in a confirmation (improved: false, a better entry stands) ends the retry of what it beats; the
+    // daily retry keeps to the days the leaderboard takes (both bounds)
+    const pk = 'landing', K = (sc) => submissionKey(pk, 'ff-landing', false, sc);
+    const s5 = createSubmissions();
+    await s5.quiet(pk, K(2500), { score: 2500, stars: 3 }, () => ({ rank: 4, improved: false, best: { score: 2900, stars: 3 } }));
+    await s5.quiet(pk, K(2700), { score: 2700, stars: 3 }, () => null);
+    const s6 = createSubmissions();
+    s6.add(K(2500), 2900);   // ("Sıralama": the same answer)
+    await s6.quiet(pk, K(2700), { score: 2700, stars: 3 }, () => null);
+    await s6.quiet(pk, K(3000), { score: 3000, stars: 3 }, () => null);
+    const s7 = createSubmissions(), fk = submissionKey('daily-land@20261211', 'ff-daily-land', false, 1800);
+    await s7.quiet('daily-land@20261211', fk, { score: 1800, stars: 3 }, () => null, '20261211');
+    check('Quiet submissions: a confirmation naming a better server best (2900) leaves no retry of a failed 2700 (a failed 3000 stays); a failed daily of 20261211 is not offered on 20261209 (UTC: up to tomorrow)',
+      s5.retry(pk) === null && s6.retry(pk) && s6.retry(pk).o.score === 3000 && s7.retryDaily('daily-land', '20261208', '20261210') === null && s7.retryDaily('daily-land', '20261210', '20261212'),
+      JSON.stringify({ a: s5.retry(pk), b: s6.retry(pk) }));
   }
   { // ff-landing (En iyi iniş): every result is the card's points × 20 — a 20-point step, its stars the card's, each
     // accepted by the shipped rules and one point off (not a multiple of 20) never produced
