@@ -930,6 +930,8 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     // ---------- keyboard (captured before the game input sees it) ----------
     function onKey(e) {
       if (closed || shared.modalOpen) return;            // the settings / credits modal handles its own keys
+      // the paint chips' radio group moves with the arrows itself (its handler stops the event there)
+      if ((e.code === 'ArrowRight' || e.code === 'ArrowLeft') && e.target && e.target.closest && e.target.closest('.gkm-paint')) return;
       e.stopPropagation();
       if (e.type !== 'keydown' || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.code;

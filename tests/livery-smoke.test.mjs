@@ -79,6 +79,18 @@ sm.clear();
 check('clear drops the trail', alive() === 0);
 let threw = false; sm.emitter(); try { sm.emitter(); } catch { threw = true; }
 check('emitter budget enforced', threw);
+// two rings: one update range each (not one span over the buffer); ranges kept until the mesh is drawn
+{
+  const s2 = createSmoke(new THREE.Scene(), { preset: 'phone', maxEmitters: 2 });
+  const a = s2.emitter(), b = s2.emitter(), q = new THREE.Vector3(), r = new THREE.Vector3(100, 0, 0);
+  let tt = 0;
+  for (let i = 0; i < 30; i++) { q.z -= 5; r.z -= 5; a.emit(q, true); b.emit(r, true); tt += 1 / 60; s2.update(tt); s2.mesh.onAfterRender(); }
+  const g = s2.mesh.geometry.getAttribute('aP0');
+  check('one update range per ring', g.updateRanges.length === 2 && g.updateRanges.every((u) => u.count <= 3 * 3), JSON.stringify(g.updateRanges));
+  q.z -= 5; a.emit(q, true); tt += 1 / 60; s2.update(tt);   // updated, not drawn
+  q.z -= 5; a.emit(q, true); tt += 1 / 60; s2.update(tt);
+  check('ranges of an undrawn frame are kept', g.updateRanges.length >= 2, g.updateRanges.length);
+}
 check('fog uniforms present (fog: true materials need them)', 'fogColor' in sm.material.uniforms && 'fogDensity' in sm.material.uniforms);
 sm.dispose();
 
