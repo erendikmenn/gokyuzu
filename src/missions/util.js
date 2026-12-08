@@ -97,6 +97,35 @@ export function fmtDist(m) {
 }
 
 /**
+ * A mission's flight start: the mission's weather first (src/flight/weather.js settings; none = calm air: a score never
+ * depends on the weather the player had set in free flight), then the reset — reset() trims the aircraft and primes the
+ * autopilot's sensors in the air it is given: the other way round a windy mission started on a calm trim and a calm
+ * one after it on the wind's. Models without weather ignore it (an error if the mission has weather).
+ */
+export function startFlight(f, mission, st, world) {
+  if (f.setWeather) { try { f.setWeather(mission.weather || null); } catch (e) { console.warn('[missions] weather', e); } }
+  else if (mission.weather) console.error('[missions] this flight model has no setWeather: the mission flies in calm air', mission.id);
+  f.reset({ x: st.x, z: st.z, heading: st.heading, altitude: st.altitude, speed: st.speed }, world, st.opts);
+}
+
+/**
+ * The NAV route of a mission (route.js): cleared, then the mission's points flown from the start; a mission's routeKt
+ * goes on each of its points (not the route default: that one is the player's, survives clear() and the GPU-resume
+ * snapshot, and carried 80 kt into free flight). No route: the route is just cleared.
+ */
+export function setMissionRoute(nr, mission, st) {
+  if (!nr) return;
+  nr.clear();
+  if (!mission.route) return;
+  if (nr.setPosition) nr.setPosition(st.x, st.z, st.heading);
+  const ias = mission.routeKt ? mission.routeKt * KT : null;
+  for (const p of mission.route) {
+    const w = nr.add(p.x, p.z, { alt: p.alt });
+    if (ias && w && nr.setSpeed) nr.setSpeed(w.id, { ias });
+  }
+}
+
+/**
  * Mission start spec (catalog) → { x, z, heading (rad), altitude?, speed? (m/s), opts }. ends = runwayEnds(runways):
  * a take-off start stands 45 m down the runway from the pavement end (px / pz), a final start `dist` m before the landing
  * threshold (x / z: displaced thresholds included) on the end's glide path (gsTan, 3° by default) aimed 300 m past it.

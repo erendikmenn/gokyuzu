@@ -15,7 +15,7 @@
 // players' choices on the cards: retry, next (to), menu (ph = brief | result).
 import { loadMissionCatalog, AIRCRAFT_SHORT } from './catalog.js';
 import { createObjective } from './objectives.js';
-import { DEG, KT, FPM, clamp, dirOf, resolveStart } from './util.js';
+import { DEG, KT, FPM, clamp, dirOf, resolveStart, setMissionRoute, startFlight } from './util.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { LANDING_BANDS } from './landing-score.js';
 import { createMarkers } from '../world-sf/markers.js';
@@ -78,24 +78,11 @@ export function createMissionRuntime(plan, ctx) {
     const f = flight();
     const st = plan.start;
     // route for the NAV autopilot (bay tour): the gates as waypoints, flown from the start position
-    const nr = ctx.navRoute;
-    if (nr) {
-      nr.clear();
-      // the route's speed: the mission's routeKt (a helicopter's NAV would pick its cruise, too fast for the rings), else
-      // automatic (also clears a previous mission's)
-      if (nr.setDefaultSpeed) nr.setDefaultSpeed(mission.route && mission.routeKt ? { ias: mission.routeKt * 0.514444 } : {});
-      if (mission.route) {
-        if (nr.setPosition) nr.setPosition(st.x, st.z, st.heading);
-        for (const p of mission.route) nr.add(p.x, p.z, { alt: p.alt });
-      }
-    }
-    f.reset({ x: st.x, z: st.z, heading: st.heading, altitude: st.altitude, speed: st.speed }, world, st.opts);
+    // (each point at the mission's routeKt: a helicopter's NAV would pick its cruise, too fast for the rings)
+    setMissionRoute(ctx.navRoute, mission, st);
+    startFlight(f, mission, st, world);
     // mission props (the SAR boat): on the water / ground under them, for the whole run (markers.clear keeps them)
     if (markers.setProps) markers.setProps((mission.props || []).map((p) => ({ ...p, y: Math.max(0, groundAt(p.x, p.z)) })));   // (sea level 0)
-    // the mission's weather (src/flight/weather.js settings; none = calm air: a mission's score never depends on the
-    // weather the player had set in free flight). Models without weather ignore it.
-    if (f.setWeather) { try { f.setWeather(mission.weather || null); } catch (e) { console.warn('[missions] weather', e); } }
-    else if (mission.weather) console.error('[missions] this flight model has no setWeather: the mission flies in calm air', mission.id);
     if (f.failures) { try { f.failures.clear(); if (f.failures.random) f.failures.random.suspended = true; } catch (e) { console.warn('[missions] failures', e); } }
     stub.clear();
   }

@@ -22,7 +22,7 @@ import { missionMaxScore } from '../src/missions/score-max.js';
 import { checkScore } from '../infra/leaderboard/lambda/validate.mjs';
 const SCTX = { rules: JSON.parse(readFileSync(new URL('../infra/leaderboard/lambda/rules.json', import.meta.url), 'utf8')), stage: 'production', now: Date.UTC(2026, 11, 8, 12) };
 import { WEEKLY_POOL } from '../src/retention/weekly.js';
-import { dirOf, bearing, clamp, wrap180, KT, FT, FPM, DEG } from '../src/missions/util.js';
+import { dirOf, bearing, clamp, wrap180, KT, FT, FPM, DEG, setMissionRoute, startFlight } from '../src/missions/util.js';
 
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/ist/runways.json', import.meta.url), 'utf8'));
 const FALLBACK_BEFORE = JSON.stringify(RW_ENDS);
@@ -452,6 +452,17 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
   } finally { if (saved === undefined) delete globalThis.localStorage; else globalThis.localStorage = saved; }
 }
 
+// 3a2b. a mission's weather is set before the reset (runtime.js applyStart → startFlight): reset() trims the aircraft and
+//       primes the autopilot in the air it is given; a calm mission after a windy one clears the wind first, too
+{
+  const calls = [];
+  const f = { setWeather: (w) => calls.push(`w:${w ? w.windKt : 'calm'}`), reset: () => calls.push('reset') };
+  const st = { x: 0, z: 0, heading: 0, altitude: 300, speed: 60 };
+  startFlight(f, { id: 'x', weather: { windFromDeg: 150, windKt: 20 } }, st, null);
+  startFlight(f, { id: 'y' }, st, null);
+  check('Mission start: setWeather before reset (windy, then calm)', calls.join(' ') === 'w:20 reset w:calm reset', calls.join(' '));
+}
+
 // 3a3. fail codes for the anonymous telemetry (`why`): passed by the objective, not read from the Turkish message
 {
   const pad = createObjective({ type: 'pad', x: 0, z: 0, y: 0, r: 10, outFail: 'Ped dışına indin' }, env(null)); pad.start();
@@ -723,6 +734,12 @@ function flyHeli(id, day, stagesFor, secs = 900) {
       stage = r.cur;
       const st = stagesFor(stage, m, f);
       if (st && st.route) { heliNav(f, st.route, st.kt === null ? null : st.kt || 80); manual = null; }
+      if (st && st.mission) {   // the mission's own route as runtime.js applyStart sets it (setMissionRoute)
+        const route = createRoute();
+        route.env = { groundAt: (x, z) => world.getGroundHeight(x, z), bounds: REGION.local };
+        setMissionRoute(route, st.mission, { x: f.position.x, z: f.position.z, heading: f.heading * DEG });
+        f.setRoute(route); f.command('nav'); manual = null;
+      }
       if (st && st.steer) { if (f.autopilot.on) f.command('autopilot'); inp.throttle = f.collective; manual = st.steer; }
       if (st && st.land) landing = st.land;
     }
@@ -984,12 +1001,12 @@ const cbrief = (res) => `${res.m.params.rw || ''} ${res.card ? `${res.card.point
   for (const altFt of [500, 600, 700]) for (const assist of [true, false]) {
     const save = gb.params.altFt; gb.params.altFt = altFt; HELI_ASSIST = assist;
     let res;
-    try { res = flyHeli('ist-gece-bogaz', null, (st, m) => (st === 0 ? { route: m.route.map((p) => ({ x: p.x, z: p.z, y: p.alt })), kt: m.routeKt ?? null } : null), 700); } finally { gb.params.altFt = save; }
+    try { res = flyHeli('ist-gece-bogaz', null, (st, m) => (st === 0 ? { mission: m } : null), 700); } finally { gb.params.altFt = save; }
     if (!(res.r.done && res.stars >= 2 && res.t < res.m.score.par + 30 && !res.f.crashed)) okB = false;
     outB.push(`${altFt} ft assist ${assist}: ${brief(res)}`);
   }
   HELI_ASSIST = true;
-  check('Mission ist-gece-bogaz: the mission route at routeKt on NAV (as runtime.js sets it), 500/600/700 ft, assist on/off → ≥ 2★ within par + 30 s', okB, outB.join(' || '));
+  check('Mission ist-gece-bogaz: the mission route at routeKt on NAV (runtime.js setMissionRoute: routeKt on each point), 500/600/700 ft, assist on/off → ≥ 2★ within par + 30 s', okB, outB.join(' || '));
   HELI_ASSIST = false;
 }
 
