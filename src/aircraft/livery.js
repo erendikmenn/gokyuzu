@@ -26,6 +26,15 @@ export function loadLiveryIndex(def) {
   return indexes.get(url).then((ix) => { def.liveries = ix; return ix; });
 }
 
+/**
+ * The livery a flight wears when none was chosen (`livery` null): the index entry marked `default: true` (a brand
+ * livery that is the real scheme of the type, e.g. a display team's), else '' (the standard paint); after loadLiveryIndex.
+ */
+export function defaultLivery(def) {
+  const L = (def && def.liveries) || {};
+  return Object.keys(L).find((id) => L[id].default === true) || '';
+}
+
 /** The livery ids a definition offers ('' = the standard paint first); after loadLiveryIndex. */
 export function liveryIds(def) {
   return ['', ...Object.keys((def && def.liveries) || {})];

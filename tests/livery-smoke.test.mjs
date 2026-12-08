@@ -1,7 +1,7 @@
 // Liveries (src/aircraft/livery.js) and the display-smoke trails (src/app/smoke.js).
 // Run: node tests/livery-smoke.test.mjs
 import * as THREE from 'three';
-import { applyLivery, liveryIds, liverySpec, loadLiveryIndex } from '../src/aircraft/livery.js';
+import { applyLivery, defaultLivery, liveryIds, liverySpec, loadLiveryIndex } from '../src/aircraft/livery.js';
 import { createSmoke, SMOKE_PRESETS } from '../src/app/smoke.js';
 import { loadAircraftDefinition } from '../src/aircraft/registry.js';
 
@@ -19,6 +19,9 @@ const def = { model: {}, liveries: { show: { name: 'Gösteri', url: 'x.glb', mat
   hideMaterials: ['band_yellow'], smoke: { color: 'white', points: [[-4.8, 0, 2.4], [4.8, 0, 2.4]] } } } };
 check('index ids: the standard paint first', liveryIds(def).join() === ',show', liveryIds(def));
 check('unknown / empty id: standard paint', liverySpec(def, '') === null && liverySpec(def, 'nope') === null);
+check('no default flag: the standard paint is the default', defaultLivery(def) === '' && defaultLivery(bare) === '');
+check('an entry marked default: true is the default livery', defaultLivery({ liveries: { a: { url: 'a.glb' }, real: { url: 'r.glb', default: true } } }) === 'real');
+check('default must be literally true', defaultLivery({ liveries: { a: { url: 'a.glb', default: 'yes' } } }) === '');
 const spec = liverySpec(def, 'show');
 check('the spec carries its id and smoke points', spec && spec.id === 'show' && spec.smoke.points.length === 2);
 

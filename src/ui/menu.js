@@ -510,15 +510,25 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
           for (const [id, e] of Object.entries(j || {})) {
             if (!e || !/^[a-z0-9_-]+$/i.test(id) || typeof e.name !== 'string') continue;
             const sw = Array.isArray(e.swatch) && e.swatch.length === 2 && e.swatch.every((c) => COLOR.test(c)) ? e.swatch : ['#202226', '#8a9096'];
-            out.push({ id, name: e.name.slice(0, 24), swatch: sw });
+            out.push({ id, name: e.name.slice(0, 24), swatch: sw, default: e.default === true });
           }
           liveryLists.set(a.id, out);
           if (!closed && currentAircraft() === a && out.length) { renderHero(false); refresh(); }
         });
     }
     const liveriesOf = (a) => (a && liveryLists.get(a.id)) || [];
-    // (while the list loads the stored choice stands: main.js drops an id the index does not have)
-    const liveryFor = (a) => (!a || !liveries[a.id] ? '' : liveryLists.get(a.id) === null || liveriesOf(a).some((l) => l.id === liveries[a.id]) ? liveries[a.id] : '');
+    // (while the list loads the stored choice stands: main.js drops an id the index does not have; no stored choice →
+    // the index's default livery, null while the list loads = main.js picks it)
+    const liveryFor = (a) => {
+      if (!a) return '';
+      if (!Object.prototype.hasOwnProperty.call(liveries, a.id)) {
+        if (liveryLists.get(a.id) == null) return null;
+        const d = liveriesOf(a).find((l) => l.default);
+        return d ? d.id : '';
+      }
+      const id = liveries[a.id];
+      return !id ? '' : liveryLists.get(a.id) === null || liveriesOf(a).some((l) => l.id === id) ? id : '';
+    };
     let closed = false, hintBox = null;
 
     const root = el('div', touch ? 'gkm gkm-touch' : 'gkm', container);

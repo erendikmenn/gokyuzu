@@ -5,7 +5,7 @@ import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, g
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
 import { createSFWorld } from '../world-sf/index.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
-import { loadLivery, applyLivery, liverySpec, loadLiveryIndex } from '../aircraft/livery.js';   // display liveries (local brand assets)
+import { loadLivery, applyLivery, liverySpec, loadLiveryIndex, defaultLivery } from '../aircraft/livery.js';   // display liveries (local brand assets)
 import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
 import { aerialParams } from '../world-sf/environment-atmosphere.js';
 import { createFixedWingModel } from '../flight/fixedwing.js';
@@ -254,7 +254,7 @@ async function start() {
   if (missionReq) plan = await planMissionFor(missionReq, runways, mapId);
   if (resumed) choice = { aircraftId: resumed.aircraft, spawnId: spawns.some((s) => s.id === resumed.spawn) ? resumed.spawn : spawns[0].id, livery: resumed.livery || '' };
   else if (plan) choice = { aircraftId: plan.aircraft, spawnId: plan.spawn.id, mission: missionReq };
-  else if (direct) choice = { aircraftId: direct.id, spawnId: spawns.some((s) => s.id === params.get('spawn')) ? params.get('spawn') : (map.defaultSpawns && map.defaultSpawns[direct.id]) || direct.defaultSpawn, livery: params.get('livery') || '' };
+  else if (direct) choice = { aircraftId: direct.id, spawnId: spawns.some((s) => s.id === params.get('spawn')) ? params.get('spawn') : (map.defaultSpawns && map.defaultSpawns[direct.id]) || direct.defaultSpawn, livery: params.has('livery') ? params.get('livery') : null };
   else choice = await createMenu(uiRoot, { aircraft: AIRCRAFT, spawns, maps: { id: mapId, list: Object.values(MAPS), load: (id) => loadMap(id, loader) } });
   if (choice.map && choice.map !== mapId) ({ runways, spawns, map } = await loadMap(mapId = choice.map, loader));   // the menu's map choice
   useMap(mapId);
@@ -274,7 +274,7 @@ async function start() {
   state.t0 = t0;
   // the aircraft is built while the world loads (its lights and materials are then part of the scene the loading frames
   // compile): the full model, or on a cold start on the ground its LOD stand-in with the full model after the first frame
-  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !resumed && !spawn.altitude, livery: (plan && plan.livery) || choice.livery || '' });
+  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !resumed && !spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery });
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
     const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
@@ -353,10 +353,11 @@ const PLAY_DELAY_WEBKIT = 3;
  * stand-in (the full GLB's node skeleton from its first ~100 KB + the 0.4–0.6 MB LOD mesh) with the full model's exact
  * contacts, eye points, bounds, lights and effects; upgradeAircraft() swaps the full model in after the first frame.
  */
-async function prepareAircraft(id, { lodOk, livery = '' }) {
+async function prepareAircraft(id, { lodOk, livery = null }) {
   const def = await loadAircraftDefinition(id);
   // the livery package downloads with the model (a failed one: the standard paint, the flight goes on)
-  const liveryP = (livery ? loadLiveryIndex(def) : Promise.resolve()).then(() => (liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : null));
+  // (livery null/undefined: the index's default livery; '' the standard paint)
+  const liveryP = (livery === '' ? Promise.resolve() : loadLiveryIndex(def)).then(() => { if (livery == null) livery = defaultLivery(def); }).then(() => (liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : null));
   let prepared = null;
   if (lodOk && lodStartWanted(def)) {
     try { prepared = await buildStandIn(def); } catch (e) { console.warn('[app] LOD start unavailable, loading the full model:', e && e.message); }
