@@ -1,9 +1,9 @@
 # Rust flight-dynamics core (step 4 of the infrastructure migration)
 
 Status: the fixed-wing models (`src/flight/fixedwing*.js`, `failures.js`), the UH-60 helicopter
-(`helicopter*.js`, AFCS included) and the assist layer (`assist.js`) are ported to Rust and packaged as WASM. The package is **not wired into the game**:
-nothing under `src/` imports it. A host can load it behind a flag (see "Hooking it into the sim host" below). Route / LNAV
-is not ported yet (see "Status").
+(`helicopter*.js`, AFCS included), the assist layer (`assist.js`) and route / LNAV (`src/nav`) are ported to Rust
+and packaged as WASM. The package is **not wired into the game**: nothing under `src/` imports it. A host can load it
+behind a flag (see "Game-side adapter" below).
 
 Physics did not change. The port reproduces the JS models operation by operation, and a parity harness proves this
 (below). Wind and span aerodynamics stay out until the user approves them.
@@ -18,6 +18,7 @@ rust/
     js.rs, json.rs, three.rs, util.rs     JS semantics (truthiness, ??, ||), spec JSON, three.js r187 Vector3/Quaternion/Euler
     atmosphere.rs engine.rs aero.rs fcs.rs autopilot.rs fixedwing.rs fw_failures.rs failures.rs events.rs world.rs
     helicopter.rs heli_aero.rs heli_afcs.rs heli_failures.rs assist.rs
+    nav/ route.rs lnav.rs speed.rs   src/nav: route model + approach procedures, LNAV guidance, route speeds
   gokyuzu-wasm/             raw extern "C" exports (no wasm-bindgen) + js/fdm-wasm.mjs (loader / adapter)
   gokyuzu-parity/           native parity runner + JS recorder, zero-allocation test, benchmarks
 ```
@@ -77,6 +78,14 @@ in 7 scenarios each (takeoff, rotate, protections, approach, go-around, awkward 
 WASM), `cancelApproach` and the lever `sync`; the layer's readout (phase, cue, protection, approach stage /
 geometry, autothrottle) is recorded as fields, and `assist` events with their payload.
 
+Route (`--route`, scenarios in `js/route-scenarios.mjs`, replayed by `src/route_snap.rs`): a320neo enroute with
+in-flight edits (add / move / remove / altitude / speed, fly-by turns, route end), b737 direct-to + reset + detach /
+re-attach, a320neo and b737 "Bu piste yaklaş" approach with ILS handover and autoland, roll back to HDG + routeApp
+cancel, f16 Mach legs and A/THR off by the lever, uh60 enroute → hover approach → hover hold, reset and NAV again,
+assist `requestApproach` in nav mode. Ops: `routeNew` (with route.js's next id), `route` (a Route method + its return
+value), `setRoute`; recorded fields: the route (version, seq, active, waypoint ids / kinds / positions / altitudes /
+speeds, defaults) and every LNAV output.
+
 The input is recorded before each step. The lever the model writes back into it (`inp.throttle`, collective hold) is
 recorded after the step and compared too, as is the crash text.
 
@@ -84,19 +93,23 @@ recorded after the step and compared too, as is the crash text.
 
 | build | result |
 |---|---|
-| native, `v8-arm64-fma`, vs Node 26.8.2 arm64 | fixed wing **24/24**, uh60 **9/9**, assist **25/25 bit-exact**: every field after every op, identical event stream |
+| native, `v8-arm64-fma`, vs Node 26.8.2 arm64 | fixed wing **24/24**, uh60 **9/9**, assist **25/25**, route **7/7 bit-exact**: every field after every op, identical event stream, route call return values |
 | native, portable fdlibm | events identical; max position drift 2.1e-9 m (fixed wing), 3.1e-12 m (uh60) |
-| WASM (`host-math`) in Node 26.8.2 | **24/24 + 9/9 + 25/25 bit-exact** (`gokyuzu-parity/js/wasm-replay.mjs`: published state block, event types, helicopter lever write-back) |
+| WASM (`host-math`) in Node 26.8.2 | **24/24 + 9/9 + 25/25 + 7/7 bit-exact** (`gokyuzu-parity/js/wasm-replay.mjs`: published state block, event types, helicopter lever write-back) |
 
-`tests/zero_alloc.rs`, `tests/zero_alloc_heli.rs` and `tests/zero_alloc_assist.rs` use a counting global allocator: **0 heap allocations per step**.
+`tests/zero_alloc.rs`, `tests/zero_alloc_heli.rs`, `tests/zero_alloc_assist.rs` and `tests/zero_alloc_route.rs` use a counting global allocator: **0 heap allocations per step**.
 They cover every fixed-wing scenario, and for the helicopter: lift-off, AFCS hover landing, fire, tail rotor, emergency
 and an autorotation crash; for assist: assisted takeoff, approach and go-around, helicopter lift / hover landing.
-`tests/assist_runways.rs` checks the backup-runway selection.
+For route: an a320neo route with an in-flight edit, approach and autoland, a uh60 route to the hover point (route
+edits are host calls between steps and may allocate; the step does not). `tests/assist_runways.rs` checks the
+backup-runway selection; gokyuzu-fdm `tests/nav.rs` checks approach geometry and a route + LNAV sequence against the
+JS model's bit patterns.
 
 Not covered by the recordings (flat world without water / obstacles), compared line by line in review instead:
 ditching and float, obstacle hits and the look-ahead span, skids and structure checks, canopy, speedbrake / RTO
 autobrake, alpha floor / TOGA LK, random failures (mulberry32 draws), APU / RAT / EPU, ISA above 11 km; assist's
-no-runway paths and `setAssist(false)` in flight.
+no-runway paths and `setAssist(false)` in flight; route approaches over terrain / obstacles (IF distance shortened,
+raised base altitude) and outside the map bounds.
 
 ## WASM package
 
@@ -122,13 +135,23 @@ are preallocated `f64` blocks inside the handle.
 - imports: `gokyuzu_world.{gk_ground, gk_water, gk_on_runway, gk_hit, gk_span(x, z, outPtr), gk_obstacle_height}`,
   `gokyuzu_math.gk_*` (host-math).
 - assist: `gk_fw_set_assist(h, on) → 1` once the layer exists, `gk_fw_assist_request_approach(h) → 0/1` (uses the
-  bound world), `gk_fw_assist_cancel_approach(h, silent)`, `gk_fw_clear_pending_throttle(h)`; the same with `gk_he_`. The span is written through the pointer passed with the call, never behind a
-  live `&mut`.
+  bound world), `gk_fw_assist_cancel_approach(h, silent)`, `gk_fw_clear_pending_throttle(h)`; the same with `gk_he_`.
+- route (rust/gokyuzu-wasm/src/route.rs; the same with `gk_he_`): `gk_fw_route_new(h, firstId, hasBounds, minX, maxX,
+  minZ, maxZ)` (createRoute + env; replaces the detached route), `gk_fw_set_route(h, on)` (`setRoute(route | null)`:
+  the route lives in the model while attached, in the handle while detached), `gk_fw_route_call(h, code, a0..a3) → f64`
+  (add / move / remove / setAlt / setDefaultAlt / setSpeed / setDefaultSpeed / directTo / directToPoint / setApproach /
+  clearApproach / clear / setPosition / restart; NaN = null), `gk_fw_route_runways(h, json)` (the runway ends
+  setApproach indexes: the map's, which a helicopter's world lacks), `gk_fw_route_mirror(h)` / `_mirror_ptr` (the
+  waypoint list, on demand when the NAV block's version / seq changed), `gk_fw_engage_nav(h)`. The NAV block in the state
+  (FW 79..111, HE 71..103) carries lnav.js `out` and the route header every call.
+
+The span is written through the pointer passed with `gk_span`, never behind a live `&mut`.
 
 `js/fdm-wasm.mjs`: `loadFdmWasm(bytes)` → `createFixedWing(spec, { seed })` with `setWorld / reset / step / command /
 inject / clear / has / activeMask / random / setRandom / seedRandom / setRandomHost / state / eventCount / eventAt /
 crashHit / dispose`, plus `setAssist / requestApproach / cancelApproach / clearPendingThrottle` and the
-`ASSIST_*` name tables (events, phases, cues, protections, stages). The adapter follows the JS model's API semantics:
+`ASSIST_*` name tables (events, phases, cues, protections, stages), and `newRoute / setRoute / setRouteRunways /
+routeCall(name, …) / routeMirror / engageNav` with `NAV_SLOT`, `WP_KINDS`, `NAV_PHASES`, `ROUTE_CALLS`. The adapter follows the JS model's API semantics:
 - `command` → true / false / undefined;
 - `clear(unknown)` is a no-op;
 - `inject(kind, null)` and `step(dt, null)` are accepted;
@@ -145,8 +168,8 @@ crash and the hit object) and with water (water crash, ditching + float step), f
 covers the UH-60: a main-rotor strike on an obstacle and a water crash. All six cases are bit-exact.
 
 Helicopter: `createHelicopter(spec, { seed })` has the same surface plus `setMass`, `clearPendingThrottle` and
-`reset(start, world)`. It exports `gk_he_*` and publishes the `HE_STATE` block, 71 slots including rotor RPM, torque,
-power, stabilator, `pendingThrottle`, the lever written back and the assist readout (61..70). `HE_STATE.WARNINGS`
+`reset(start, world)`. It exports `gk_he_*` and publishes the `HE_STATE` block, 105 slots including rotor RPM, torque,
+power, stabilator, `pendingThrottle`, the lever written back, the assist readout (61..70) and the NAV block + `navHover`. `HE_STATE.WARNINGS`
 bit i is `HWARN[i]` (`HE_WARN_NAMES`), so it stays within JS's 32-bit bit operations. `step(dt, input)` writes the lever into
 `input.throttle` exactly like helicopter.js.
 
@@ -156,7 +179,8 @@ Size of `gokyuzu_wasm.wasm`:
 
 | build | raw | gzip -9 | brotli |
 |---|---|---|---|
-| fixed wing + helicopter + assist, `wasm` profile (opt-level s, strip): shipped | 320 KB | 133 KB | 112 KB |
+| fixed wing + helicopter + assist + route, `wasm` profile (opt-level s, strip): shipped | 356 KB | 147 KB | 123 KB |
+| fixed wing + helicopter + assist, `wasm` profile | 320 KB | 133 KB | 112 KB |
 | fixed wing + helicopter, `wasm` profile | 278 KB | 118 KB | 99 KB |
 | fixed wing only, `wasm` profile | 190 KB | 84 KB | 73 KB |
 | fixed wing only, `release` (opt-level 3) | 273 KB | 101 KB | 85 KB |
@@ -172,6 +196,8 @@ Per 60 Hz frame (`step()` only, best of 5, all 24 recordings, same process, JS w
 | UH-60 JS / WASM (opt-level s) | 1.9–2.8 µs / 1.4–2.6 µs (1.1–1.5×) |
 | assisted, fixed wing JS / WASM (opt-level s) | 6.8–10.2 µs / 3.4–5.3 µs (1.6–2.8×) |
 | assisted, UH-60 JS / WASM | 1.8–2.4 µs / 1.6–2.5 µs (1.0–1.2×) |
+| on a route, airliners JS / WASM | 6.6–7.1 µs / 5.0–5.2 µs (1.3–1.4×) |
+| on a route, f16 / uh60 JS / WASM | 9.5 / 2.2 µs → 3.5 / 1.9 µs (2.7× / 1.1×) |
 
 The fighters gain the most (≈ 3.2×), the airliners less (1.4–2.4×). This was not profiled further. The JS timings
 vary by ±20 % between runs (JIT warm-up), the WASM ones by a few per cent.
@@ -227,7 +253,7 @@ host: `src/flight/wasm-model.js` wraps `fdm-wasm.mjs` in the FixedWingModel / He
 | 1. helicopter input back-drive | `gk_he_step` returns the lever; the adapter writes `input.throttle`. The snapshot's lever-out field reads it. |
 | 2. `pendingThrottle` read-and-clear | `PENDING_THROTTLE` slot (NaN = null) + `clearPendingThrottle()`. An edge / sequence counter for the worker is a one-slot addition. |
 | 3. synchronous return values | Every export returns synchronously inside the worker. Only the render side needs the ack path, which is the same as for the JS model. |
-| 4. route by reference | Route / LNAV port (in progress): the route lives in the Rust model and map edits become commands (`gk_*_route_*`). The nav state is published back. |
+| 4. route by reference | The route lives in the Rust model (held by the handle while detached); map edits are `gk_*_route_call` commands, the NAV block publishes guidance + route version / seq, the mirror block the waypoints. The map's names, `legs()` and `clearance()` are computed from the mirror on the render side. |
 | 5. world queries | The world imports above, served by `composeQueries` in the worker. |
 | 6. flat command arguments | The ABI is already flat (numbers + JSON strings for spec / runways). |
 | 7. events from inside the step | The WASM already delivers events after the call. A command from a handler applies on the next call. |
@@ -239,11 +265,18 @@ host: `src/flight/wasm-model.js` wraps `fdm-wasm.mjs` in the FixedWingModel / He
 1. `wasm-model.js` fixed wing: reads + commands + events, with `sim-parity.test.mjs` / `sim-view.test.mjs` run over it
    (bit-exact schema, identical command returns and event streams).
 2. Helicopter shim on the same base.
-3. Route commands once the Route / LNAV port lands, then `?fdm=wasm` in both hosts, with a game-level smoke test.
+3. Route commands: `navRoute` becomes a proxy over `routeCall` / `routeMirror`, then `?fdm=wasm` in both hosts, with
+   a game-level smoke test. What the proxy rebuilds on the JS side:
+   - names (`String(i + 1)`, GİRİŞ, IF, FAF, the runway ident) and the approach's runway from an id → runway end table;
+   - `route.on(cb)`: fired when the NAV block's route version / seq changes (edits, sequencing, the restart on reset);
+   - `legs()`, `clearance()`, `onApproach`, `approachStart` and the approach object setApproach returns (the WASM call
+     returns true), from the mirror;
+   - aircraft change: the route is rebuilt on the new handle from the mirror (no handle-to-handle move export);
+   - a new world: `newRoute` again (the route's runway end copies and obstacle flag come from the world at creation).
 4. CI: `wasm-replay.mjs` over the recordings, plus the sim suites with the WASM model.
 
-Until then, a flight that needs route / LNAV stays on JS. The assist layer's readout is already in the state block;
-the shim maps it back to `assist.phase / cue / prot / app / at` objects.
+The assist layer's readout is already in the state block; the shim maps it back to `assist.phase / cue / prot / app / at`
+objects, and the NAV block to the `nav` object (`kind` / `phase` strings, `rw` → the runway end).
 
 ## Status
 
@@ -253,4 +286,7 @@ the shim maps it back to `assist.phase / cue / prot / app / at` objects.
 - [x] WASM review fixes + live FFI test: 9cecb51
 - [x] helicopter + AFCS + failures: fba29b3; uh60 parity b028d3f; helicopter in the WASM: 9d9a7a7
 - [x] assist.js: 8d726ab; assist parity e0e1b55; assist in the WASM + heli WARNINGS fix: 063505e
-- [ ] route / LNAV (src/nav), then the host shim and the flag
+- [x] route / LNAV (src/nav): 952bc18; fixed-wing hooks 3089365; helicopter hooks 052afbd; route parity 2b69a7f;
+      route in the WASM 8895b9d
+- [ ] the host shim (`src/flight/wasm-model.js`) and the `?fdm=wasm` flag, after `feature/sim-worker` merges
+- [ ] a live JS / WASM compare of route approaches over terrain and obstacles (the recordings' world is flat)
