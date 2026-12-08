@@ -486,6 +486,28 @@ for (const [id, rwName, spawn] of [['a320neo', 'KSFO 28R', 'GGB'], ['b737', 'KSF
   check('Displaced threshold: approach / glide path and the ILS of LTBA 05 measured from the displaced threshold',
     app && app.name === 'LTBA 05' && Math.abs(g.distThreshold - 8000) < 1e-6 && ils.valid && ils.runway === '05' && ilsThr < 0.05 && Math.abs(ils.dme * NM - 8000) < 1e-3,
     `${app && app.name}, ${g.distThreshold.toFixed(1)} m to the threshold, ILS ${ils.runway} threshold offset ${ilsThr.toFixed(3)} m, DME ${(ils.dme * NM).toFixed(1)} m`);
+  // glide path angle per end (runways.json `glideslope`, degrees; none = 3°): the 3° default is bit for bit the old
+  // fixed constant (runwayEnds gsTan, ILS dots), a 3.5° end flies / shows its own path
+  {
+    const S0 = { x: px, z: pz, track: e05.course * DEG, gs: 140, alt: (e05.elevation + 8300 * Math.tan(3 * RAD) + 17) * 3.28084 };   // 17 m above the path
+    const il0 = { ...ilsFor(nav, S0) };
+    const rw05 = nav.runways.find((q) => q.ends.some((x) => x.ident === '05')), th = rw05.ends.find((x) => x.ident === '05'), far = rw05.ends.find((x) => x !== th);
+    const ux = (far.x - th.x) / rw05.length, uz = (far.z - th.z) / rw05.length, tx = th.x + ux * th.displaced, tz = th.z + uz * th.displaced;
+    const alongOld = (S0.x - tx) * ux + (S0.z - tz) * uz, gpaOld = Math.atan2(S0.alt / 3.28084 - il0.elev, Math.max(50, 300 - alongOld)) / RAD;
+    const gsOld = Math.min(2.5, Math.max(-2.5, (3 - gpaOld) / 0.35));
+    const tan3 = runwayEnds(IST).every((x) => x.gsTan === Math.tan(3 * RAD) && x.gs === 3 * RAD) && runwayEnds(RUNWAYS).every((x) => x.gsTan === Math.tan(3 * RAD));
+    const IST35 = JSON.parse(JSON.stringify(IST)), IST9 = JSON.parse(JSON.stringify(IST));
+    const end35 = (J) => J.airports.find((a) => a.icao === 'LTBA').runways[0].ends.find((x) => x.ident === '05');
+    end35(IST35).glideslope = 3.5; end35(IST9).glideslope = 9;
+    const f35 = runwayEnds(IST35).find((x) => x.name === 'LTBA 05'), f9 = runwayEnds(IST9).find((x) => x.name === 'LTBA 05');
+    const g35 = approachGeometry(f35, px, pz, {});
+    const onPath = { ...S0, alt: (f35.elevation + 8300 * Math.tan(3.5 * RAD)) * 3.28084 };
+    const i35 = { ...ilsFor(navData({ runways: IST35 }), onPath) }, i3 = { ...ilsFor(navData({ runways: IST }), onPath) };
+    check('Glide path per end: 3° default bit-identical (runwayEnds gsTan = tan 3°, ILS dots = (3 − gpa) / 0.35); glideslope 3.5 → own path and ILS centred on it; out of range → 3°',
+      tan3 && il0.gs === gsOld && Math.abs(gsOld) > 0.1 && Math.abs(gsOld) < 2.5 && il0.gpAngle === 3 && Math.abs(f35.gs - 3.5 * RAD) < 1e-15 && f9.gsTan === Math.tan(3 * RAD)
+        && Math.abs(g35.gsAlt - (f35.elevation + 8300 * Math.tan(3.5 * RAD))) < 1e-9 && i35.gpAngle === 3.5 && Math.abs(i35.gs) < 0.05 && i3.gs < -1,
+      `ILS ${il0.gs.toFixed(4)} dots (old formula ${gsOld.toFixed(4)}); 3.5° end on its path: ${i35.gs.toFixed(3)} dots, same point on a 3° ILS ${i3.gs.toFixed(2)}`);
+  }
   const r = createRoute();
   r.env = ENV;
   r.setApproach(e05, 'airliner');

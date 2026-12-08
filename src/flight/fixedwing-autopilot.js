@@ -18,7 +18,17 @@
 import { DEG, G0, FT, KT, clamp, wrap360, wrap180, moveToward } from './fixedwing-util.js';
 import { clampFixedWing } from '../nav/speed.js';   // route speeds: VLS / VMO / MMO / VFE / VLE limits
 
-const GS_ANGLE = 3 * DEG;
+const GS_ANGLE = 3 * DEG;       // default glide path (an end without a usable `glideslope`)
+const GS_TAN = Math.tan(GS_ANGLE);
+/** Glide path angle of a runways.json end (rad): its `glideslope` (degrees, 2.5–4.5, e.g. a published 3.5° ILS GP), else 3°. */
+export function endGlideslope(e) {
+  const g = e && e.glideslope;
+  return (Number.isFinite(g) && g >= 2.5 && g <= 4.5 ? g : 3) * DEG;
+}
+/** tan(glide path) of a runwayEnds() end; `tan3` (the caller's own 3° constant, kept bit for bit) for a 3° or unknown end. */
+export function gsTanOr(e, tan3) {
+  return e && Number.isFinite(e.gsTan) && e.gs !== GS_ANGLE ? e.gsTan : tan3;
+}
 const AIM_DIST = 300;           // m past the threshold (glide path origin, TCH ~ 50 ft)
 const NM = 1852;
 const NAV_KHDG_FIGHTER = 3.5;
@@ -31,6 +41,8 @@ const NAV_KHDG_FIGHTER = 3.5;
  * A displaced threshold (`displaced` m on the end, e.g. LTBA 05: 130 m) moves x / z (the landing threshold: glide path,
  * aim point, approach points, touchdown zone) that far along the runway; px / pz stay on the pavement end (take-off
  * starts) and `length` is the whole pavement (the landing distance is length − displaced).
+ * `gs` / `gsTan`: the end's glide path angle (rad) and its tangent, from an optional `glideslope` (degrees) on the
+ * end, 3° without one (endGlideslope); every glide path consumer reads these instead of a fixed 3°.
  */
 const _cache = new WeakMap();
 export function runwayEnds(runways) {
@@ -46,13 +58,14 @@ export function runwayEnds(runways) {
         const dx = Math.sin(crs), dz = -Math.cos(crs);
         const disp = e.displaced > 0 ? e.displaced : 0;
         const x = disp ? e.x + dx * disp : e.x, z = disp ? e.z + dz * disp : e.z;
+        const gs = endGlideslope(e);
         list.push({
           airport: apt.icao, ident: e.ident, name: `${apt.icao} ${e.ident}`,
           x, z, course: crs, dx, dz, elevation: e.elevation ?? r.elevation ?? apt.elevation ?? 0,   // (sloped runways: the threshold's own)
           length: Math.hypot(o.x - e.x, o.z - e.z), width: r.width ?? 45,
           aimX: x + dx * AIM_DIST, aimZ: z + dz * AIM_DIST,
           landing: e.landing !== false && !r.departureOnly,
-          px: e.x, pz: e.z, displaced: disp,
+          px: e.x, pz: e.z, displaced: disp, gs, gsTan: Math.tan(gs),
         });
       }
     }
@@ -68,7 +81,7 @@ export function approachGeometry(rw, x, z, out = {}) {
   // right of the course direction (dx, dz) is (-dz, dx)
   out.lateral = vx * -rw.dz + vz * rw.dx;
   out.distThreshold = out.along - AIM_DIST;
-  out.gsAlt = rw.elevation + Math.max(out.along, 0) * Math.tan(GS_ANGLE);
+  out.gsAlt = rw.elevation + Math.max(out.along, 0) * (rw.gsTan ?? GS_TAN);
   return out;
 }
 
@@ -277,7 +290,7 @@ export function createAutopilot(m) {
         if (vapp && m.flapIndexTarget >= (P.appFlap ?? 0)) A.speed = moveToward(A.speed, vapp, 1.0 * h);
       }
       if (st.phase === 'GS' || st.phase === 'LAND') {
-        vsCmd = -gsSpeed * Math.tan(GS_ANGLE) + clamp((g.gsAlt - m.altitude) * 0.15, -3, 3);
+        vsCmd = -gsSpeed * (st.app.gsTan ?? GS_TAN) + clamp((g.gsAlt - m.altitude) * 0.15, -3, 3);
       } else if (st.phase === 'FLARE') {
         const hw = Math.max(m.agl, 0);
         vsCmd = -((P.flareSink ?? 0.45) + hw / (P.flareTau ?? 3.2));

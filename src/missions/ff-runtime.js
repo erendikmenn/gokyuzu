@@ -36,7 +36,7 @@ import { submitQuiet } from '../retention/lb.js';
 import { boardFor } from '../retention/boards.js';
 import { suggestInstall } from '../retention/install.js';
 import { resultOpen } from '../retention/result-flag.js';
-import { runwayEnds } from '../flight/fixedwing-autopilot.js';
+import { runwayEnds, gsTanOr } from '../flight/fixedwing-autopilot.js';
 import { createMarkers } from '../world-sf/markers.js';
 import { createChallengesPanel } from '../ui/challenges-panel.js';
 import { shared } from '../ui/shared.js';
@@ -213,11 +213,11 @@ export function createFreeFlightChallenges(ctx) {
     });
   }
   /**
-   * How far out a final approach can start: the longest of the usual distances whose 3° path (aimed 300 m past the
+   * How far out a final approach can start: the longest of the usual distances whose glide path (3° unless the end says otherwise; aimed 300 m past the
    * threshold, as src/missions/util.js resolveStart) stays 25 m over the terrain and the obstacles all the way in; 0: none.
    */
   function finalDist(end, heli) {
-    const T = Math.tan(3 * Math.PI / 180);
+    const T = gsTanOr(end, Math.tan(3 * Math.PI / 180));   // the end's glide path (3° by default)
     const top = (x, z) => { const o = world.getObstacleHeight ? world.getObstacleHeight(x, z) : -Infinity; return Math.max(groundAt(x, z), Number.isFinite(o) ? o : -Infinity); };
     for (const D of heli ? [1500, 1000] : cat === 'fighter' ? [7000, 4500, 3000, 2000] : [6000, 4500, 3000, 2000]) {
       let ok = true;

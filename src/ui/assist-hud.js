@@ -36,6 +36,7 @@ import { AIRPORTS } from './data.js';
 import { loadSettings, storedSettings, patchSettings } from '../core/settings.js';
 import { trackEvent, setEventExtras } from '../core/telemetry.js';
 import { assistWanted } from '../flight/assist.js';
+import { gsTanOr } from '../flight/fixedwing-autopilot.js';
 import { resultOpen } from '../retention/result-flag.js';   // <html class="gk-result-open">
 
 // { landed: successful assisted landings, tip: 1 once the tip was shown, hs: start callouts shown (one per flight, the
@@ -589,11 +590,12 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (!cam || !rw || a.stage !== 'final' || f.onGround) { if (pathOn) { pathOn = false; pathEl.setAttribute('d', ''); } return; }
     const W = window.innerWidth, H = window.innerHeight;
     const from = Math.min(Math.max(a.along - 300, 0), 9000);
+    const gsTan = gsTanOr(rw, Math.tan(3 * Math.PI / 180));   // the end's glide path (3° by default)
     let d = '', n = 0;
     for (let s = from; s >= 0 && n < 18; s -= 500) {
       const along = s + 300;                                  // metres before the aim point
       const x = rw.aimX - rw.dx * along, z = rw.aimZ - rw.dz * along;
-      const y = rw.elevation + along * Math.tan(3 * Math.PI / 180);
+      const y = rw.elevation + along * gsTan;
       // a gate: 60 m wide, 30 m tall, square to the final
       const hw = 30, hh = 15;
       let seg = '', ok = true;

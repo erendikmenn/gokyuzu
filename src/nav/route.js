@@ -19,7 +19,7 @@ export const NM = 1852;
 const FT = 0.3048;
 const KT = 0.514444;
 const DEG = Math.PI / 180;
-const GS_TAN = Math.tan(3 * DEG);
+const GS_TAN = Math.tan(3 * DEG);  // fallback: a runway end carries its own gsTan (runwayEnds, 3° by default)
 const AIM = 300;                  // glide path origin past the threshold (fixedwing-autopilot.js AIM_DIST)
 
 /**
@@ -332,7 +332,7 @@ function approachPoint(rw, along, lateral = 0) {
   return { x: rw.x - rw.dx * along - rw.dz * lateral, z: rw.z - rw.dz * along + rw.dx * lateral };
 }
 // glide path height at dThr m before the threshold (its origin is AIM m past the threshold, as in approachGeometry)
-const gsAltAt = (rw, dThr) => rw.elevation + Math.max(dThr + AIM, 0) * GS_TAN;
+const gsAltAt = (rw, dThr) => rw.elevation + Math.max(dThr + AIM, 0) * (rw.gsTan ?? GS_TAN);
 // procedure points may lie a little outside the map area: the 3D world (terrain, water) continues ~10 km beyond it
 function inBounds(p, b, margin = -3000) {
   if (!b) return true;
@@ -424,7 +424,7 @@ export function buildApproach(rw, category, from, env) {
     }
     pts.push({ ...IF, kind: 'if', name: 'IF', alt: altIf });
     if (!heli) {
-      let dFaf = (altIf - elev) / GS_TAN - AIM;
+      let dFaf = (altIf - elev) / (rw.gsTan ?? GS_TAN) - AIM;
       dFaf = Math.min(dFaf, dIf - 0.5 * NM);
       const F = approachPoint(rw, dFaf);
       pts.push({ ...F, kind: 'faf', name: 'FAF', alt: altIf });

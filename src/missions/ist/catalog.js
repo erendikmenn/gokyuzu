@@ -72,7 +72,8 @@ export const PATHS = {
  * Runway ends of a runways.json object as { 'LTFM 35R': { x, z, hdg (true heading of the landing direction), elev, px,
  * pz } }, read like the engine (src/flight/fixedwing-autopilot.js runwayEnds): x / z = the landing threshold (a
  * `displaced` threshold moved that far along the runway, e.g. LTBA 05: 130 m), px / pz = the pavement end; elev = the
- * end's own elevation on sloped runways (ends[i].elevation), else the runway's, else the airport's.
+ * end's own elevation on sloped runways (ends[i].elevation), else the runway's, else the airport's; gs = the end's
+ * `glideslope` (degrees, 2.5–4.5) when the file gives one (missing: 3°).
  */
 export function runwayThresholds(runways) {
   const out = {};
@@ -80,7 +81,8 @@ export function runwayThresholds(runways) {
     for (const r of a.runways || []) {
       for (const e of r.ends || []) {
         const d = e.displaced > 0 ? e.displaced : 0, { dx, dz } = dirOf(e.headingTrue);
-        out[`${a.icao} ${e.ident}`] = { x: e.x + dx * d, z: e.z + dz * d, hdg: e.headingTrue, elev: e.elevation ?? r.elevation ?? a.elevation ?? 0, px: e.x, pz: e.z };
+        const t = out[`${a.icao} ${e.ident}`] = { x: e.x + dx * d, z: e.z + dz * d, hdg: e.headingTrue, elev: e.elevation ?? r.elevation ?? a.elevation ?? 0, px: e.x, pz: e.z };
+        if (Number.isFinite(e.glideslope) && e.glideslope >= 2.5 && e.glideslope <= 4.5) t.gs = e.glideslope;   // degrees (as runwayEnds)
       }
     }
   }
@@ -132,10 +134,12 @@ export function useRunways(runways) {
 export { RW_ENDS };
 
 const GS = Math.tan(3 * Math.PI / 180);
-/** A point `d` m before a runway threshold on its extended centreline (+ the 3° glide path height to the aim point). */
+/** A point `d` m before a runway threshold on its extended centreline (+ the end's glide path height to the aim point:
+ *  `gs` degrees, 3° without one). */
 function onFinal(name, d) {
   const e = RW_ENDS[name], { dx, dz } = dirOf(e.hdg);
-  return { x: e.x - dx * d, z: e.z - dz * d, y: e.elev + (d + 300) * GS, hdg: e.hdg };
+  const gs = e.gs ?? 3;
+  return { x: e.x - dx * d, z: e.z - dz * d, y: e.elev + (d + 300) * (gs === 3 ? GS : Math.tan(gs * Math.PI / 180)), hdg: e.hdg };
 }
 /** Point `d` m beyond ring `r` on the line from `from` (the NAV autopilot turns after the ring, never before it). */
 function lead(r, from, d) { const L = Math.hypot(r.x - from.x, r.z - from.z); return { x: r.x + (r.x - from.x) / L * d, z: r.z + (r.z - from.z) / L * d }; }

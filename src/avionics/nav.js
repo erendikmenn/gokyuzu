@@ -361,10 +361,12 @@ export function reliefFor(G, palette = 'chart') {
 
 // ---------------------------------------------------------------- ILS (computed from runway geometry)
 let ILS_FREQ = { KSFO: ['109.55', '111.70', '108.90', '109.30', '111.30', '108.50', '110.75', '109.90'], KOAK: ['111.90', '108.70', '109.90', '110.90', '111.50', '109.30', '108.10', '110.30'], KNGZ: ['110.10', '109.10'] };
-const ilsOut = { valid: false, ident: '', freq: '', course: 0, courseTrue: 0, dme: 0, loc: 0, gs: 0, gsValid: false, runway: '', airport: '', elev: 0, thx: 0, thz: 0, ux: 0, uz: 0 };
+const ilsOut = { valid: false, ident: '', freq: '', course: 0, courseTrue: 0, dme: 0, loc: 0, gs: 0, gsValid: false, gpAngle: 3, runway: '', airport: '', elev: 0, thx: 0, thz: 0, ux: 0, uz: 0 };
 /**
  * Best ILS for the aircraft: a runway end ahead of it (within 25 NM, ±35° of track, inside the ±10° localizer sector).
  * loc/gs deviations in dots (+loc = course is to the right, +gs = glide path is above). Returned object is reused.
+ * gpAngle = the glide path angle (degrees): the end's `glideslope` (2.5–4.5, runways.json) or 3; one dot = 0.35° at
+ * 3°, scaled in proportion to the angle (the glide slope sector widens with it).
  */
 export function ilsFor(nav, S) {
   const o = ilsOut; o.valid = false; o.gsValid = false;
@@ -396,7 +398,9 @@ export function ilsFor(nav, S) {
           o.loc = clamp(-locAng / 1.0, -2.5, 2.5);
           const dGpi = Math.max(50, 300 - along);
           const gpa = Math.atan2(S.alt / FT - o.elev, dGpi) / DEG;
-          o.gs = clamp((3 - gpa) / 0.35, -2.5, 2.5);
+          const gp = Number.isFinite(th.glideslope) && th.glideslope >= 2.5 && th.glideslope <= 4.5 ? th.glideslope : 3;
+          o.gpAngle = gp;
+          o.gs = clamp((gp - gpa) / (0.35 * (gp / 3)), -2.5, 2.5);   // (at 3°: exactly (3 − gpa) / 0.35)
           o.gsValid = along < 0 && dGpi < 18 * NM;
           o.dme = Math.hypot(dx, dz) / NM;
           o.ident = 'I' + ap.icao.slice(1) ;

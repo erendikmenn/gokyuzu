@@ -39,7 +39,7 @@
 import { DEG, KT, G0, clamp, lerp, smoothstep, moveToward, wrapPi } from './fixedwing-util.js';
 import { runwayEnds, approachGeometry, findApproach } from './fixedwing-autopilot.js';
 
-const TAN_GS = Math.tan(3 * DEG);
+const TAN_GS = Math.tan(3 * DEG);              // fallback; a runway end carries its own gsTan (runwayEnds)
 const AIM = 300;                               // glide-path aim point past the threshold (fixedwing-autopilot.js)
 /** İstanbul Havalimanı's backup runways ("yedek pist", src/missions/ist/catalog.js): never an assisted approach target. */
 export const BACKUP_RUNWAYS = new Set(['LTFM 16L', 'LTFM 34R', 'LTFM 17R', 'LTFM 35L']);
@@ -534,16 +534,17 @@ class FixedWingAssist {
     a.dir = Math.abs(trkErr) > 6 * DEG ? Math.sign(trkErr) : 0;                    // where the path is: sola / sağa
     const dPhi = a.phiT - ad.phi;
     a.cueRoll = Math.abs(dPhi) > 6 * DEG ? Math.sign(dPhi) : 0;                   // flight director: stick left / right
-    // vertical: the gate altitude until the final, then the 3° glide path (from below: level until it is intercepted)
+    // vertical: the gate altitude until the final, then the end's glide path (3° unless the data says otherwise) (from below: level until it is intercepted)
     let vsCmd;
-    const nominal = gsp * TAN_GS;
+    const gsTan = rw.gsTan ?? TAN_GS;
+    const nominal = gsp * gsTan;
     if (a.stage === 'final') {
       a.gsAlt = g.gsAlt; a.vert = y - g.gsAlt;
       vsCmd = -nominal + clamp((g.gsAlt - y) * 0.15, -4, nominal + 1);
     } else {
       // the gate altitude; inside the gate the glide path's height (the final then starts on it), never below 150 m
       // (250 m outbound)
-      const gateAlt = rw.elevation + (a.gateDist + AIM) * TAN_GS;
+      const gateAlt = rw.elevation + (a.gateDist + AIM) * gsTan;
       let altT = Math.max(Math.min(gateAlt, g.gsAlt), rw.elevation + (a.stage === 'out' ? 250 : 150));
       if (a.goAround) altT = Math.max(altT, gateAlt + 150);
       a.gsAlt = altT; a.vert = y - altT;

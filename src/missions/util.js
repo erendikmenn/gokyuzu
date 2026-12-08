@@ -99,7 +99,7 @@ export function fmtDist(m) {
 /**
  * Mission start spec (catalog) → { x, z, heading (rad), altitude?, speed? (m/s), opts }. ends = runwayEnds(runways):
  * a take-off start stands 45 m down the runway from the pavement end (px / pz), a final start `dist` m before the landing
- * threshold (x / z: displaced thresholds included) on the 3° path aimed 300 m past it.
+ * threshold (x / z: displaced thresholds included) on the end's glide path (gsTan, 3° by default) aimed 300 m past it.
  */
 export function resolveStart(start, ends) {
   if (start.runway || start.final) {
@@ -107,7 +107,7 @@ export function resolveStart(start, ends) {
     if (!e) throw new Error(`mission start: runway ${start.runway || start.final} not found`);
     if (start.runway) return { x: (e.px ?? e.x) + e.dx * 45, z: (e.pz ?? e.z) + e.dz * 45, heading: e.course, opts: {} };
     const d = start.dist || 8000;
-    return { x: e.x - e.dx * d, z: e.z - e.dz * d, heading: e.course, altitude: e.elevation + (d + 300) * Math.tan(3 * DEG), opts: {} };
+    return { x: e.x - e.dx * d, z: e.z - e.dz * d, heading: e.course, altitude: e.elevation + (d + 300) * (e.gsTan ?? Math.tan(3 * DEG)), opts: {} };
   }
   const opts = {};
   if (start.gear != null) opts.gearDown = !!start.gear;
