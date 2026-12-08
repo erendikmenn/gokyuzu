@@ -32,7 +32,7 @@ CON_S = (4.60, 6.30)
 CON_Y = (-0.46, 0.46)
 CON_PPM = 1400
 
-PANEL_BG = (38, 41, 44)
+PANEL_BG = (22, 23, 25)
 FACE = (14, 14, 15)
 INK = (232, 232, 226)
 BEZEL = (58, 61, 64)
@@ -267,29 +267,37 @@ def panel():
 def console():
     W = int((CON_Y[1] - CON_Y[0]) * CON_PPM)
     H = int((CON_S[1] - CON_S[0]) * CON_PPM)
-    im = Image.new('RGBA', (W, H), (42, 45, 48, 255))
+    im = Image.new('RGBA', (W, H), (112, 117, 120, 255))   # console structure: mid grey
     d = ImageDraw.Draw(im)
 
     def cp(s, y):
+        # the plates are laid out on a nominal 0.30..0.44 m band; the console tops run 0.25..0.345 m
+        if abs(y) >= 0.28:
+            y = math.copysign(0.25 + (abs(y) - 0.30) * (0.095 / 0.14), y)
         return ((y - CON_Y[0]) * CON_PPM, (s - CON_S[0]) * CON_PPM)
 
     def plate(s0, s1, y0, y1, label, knobs=(), toggles=(), digits=None):
         x0, a = cp(s0, y0)
         x1, b = cp(s1, y1)
         x0, x1 = min(x0, x1), max(x0, x1)
-        d.rectangle((x0, a, x1, b), fill=(30, 32, 34), outline=(84, 88, 92), width=4)
+        d.rectangle((x0, a, x1, b), fill=(18, 18, 19), outline=(84, 88, 92), width=4)
         for fx, fy in ((x0 + 12, a + 12), (x1 - 12, a + 12), (x0 + 12, b - 12), (x1 - 12, b - 12)):
             d.ellipse((fx - 5, fy - 5, fx + 5, fy + 5), fill=(100, 100, 100))
         text_c(d, ((x0 + x1) / 2, a + 22), label, 18, fill=(215, 215, 210))
         for (s, y, r) in knobs:
             cx, cy = cp(s, y)
-            R = r * CON_PPM
+            R = r * CON_PPM * 0.75
             d.ellipse((cx - R, cy - R, cx + R, cy + R), fill=(15, 15, 15), outline=(120, 120, 120), width=3)
             d.line([(cx, cy), (cx + R * 0.8, cy - R * 0.4)], fill=(230, 230, 230), width=3)
         for (s, y) in toggles:
             cx, cy = cp(s, y)
             d.ellipse((cx - 9, cy - 9, cx + 9, cy + 9), fill=(170, 170, 170))
             d.ellipse((cx - 4, cy - 4, cx + 4, cy + 4), fill=(230, 230, 230))
+        # a row of small toggle switches along the plate's aft edge
+        for k in range(3):
+            cx, cy = cp(s1 - 0.035, y0 + (y1 - y0) * (0.25 + 0.25 * k))
+            d.rectangle((cx - 7, cy - 7, cx + 7, cy + 7), fill=(60, 60, 60))
+            d.line([(cx, cy), (cx, cy - 18)], fill=(215, 215, 215), width=4)
         if digits:
             s, y, t = digits
             cx, cy = cp(s, y)
@@ -297,24 +305,24 @@ def console():
             text_c(d, (cx, cy), t, 22, fill=(240, 190, 80))
 
     # left console (y < 0): throttle quadrant, fuel / engine start, UHF radio
-    plate(4.80, 5.12, -0.44, -0.30, 'ENGINE', toggles=[(4.88, -0.40), (4.95, -0.40), (5.02, -0.40), (4.88, -0.34),
-                                                         (4.95, -0.34)], knobs=[(5.06, -0.36, 0.014)])
-    plate(5.12, 5.48, -0.44, -0.30, 'THROTTLE', toggles=[(5.42, -0.33)])
-    x0, a = cp(5.16, -0.39)
-    x1, b = cp(5.42, -0.35)
+    plate(4.92, 5.20, -0.44, -0.30, 'ENGINE', toggles=[(4.98, -0.40), (5.05, -0.40), (5.12, -0.40), (4.98, -0.34),
+                                                         (5.05, -0.34)], knobs=[(5.14, -0.36, 0.014)])
+    plate(5.20, 5.52, -0.44, -0.30, 'THROTTLE', toggles=[(5.47, -0.33)])
+    x0, a = cp(5.26, -0.39)
+    x1, b = cp(5.46, -0.35)
     d.rectangle((x0, a, x1, b), fill=(6, 6, 6))
     for k in range(6):
         yy = a + (b - a) * k / 5
         d.line([(x1 + 2, yy), (x1 + 12, yy)], fill=(220, 220, 220), width=3)
-    plate(5.48, 5.86, -0.44, -0.30, 'UHF', knobs=[(5.56, -0.40, 0.016), (5.78, -0.40, 0.016), (5.67, -0.33, 0.012)],
-          digits=(5.67, -0.37, '243.0'))
+    plate(5.52, 5.86, -0.44, -0.30, 'UHF', knobs=[(5.60, -0.40, 0.016), (5.79, -0.40, 0.016), (5.69, -0.33, 0.012)],
+          digits=(5.69, -0.37, '243.0'))
     plate(5.86, 6.18, -0.44, -0.30, 'FUEL', toggles=[(5.94, -0.38), (6.02, -0.38), (6.10, -0.38)],
           knobs=[(6.02, -0.33, 0.012)])
     # right console (y > 0): lights, nav, IFF, oxygen
-    plate(4.80, 5.14, 0.30, 0.44, 'LIGHTS', knobs=[(4.88, 0.37, 0.013), (4.98, 0.37, 0.013), (5.08, 0.37, 0.013)])
-    plate(5.14, 5.50, 0.30, 0.44, 'TACAN', knobs=[(5.22, 0.39, 0.016), (5.42, 0.39, 0.016)],
-          digits=(5.32, 0.37, 'CH 109'))
-    plate(5.50, 5.84, 0.30, 0.44, 'IFF', knobs=[(5.58, 0.40, 0.012), (5.66, 0.40, 0.012), (5.74, 0.40, 0.012)],
+    plate(4.92, 5.20, 0.30, 0.44, 'LIGHTS', knobs=[(4.99, 0.37, 0.013), (5.06, 0.37, 0.013), (5.13, 0.37, 0.013)])
+    plate(5.20, 5.52, 0.30, 0.44, 'TACAN', knobs=[(5.27, 0.39, 0.016), (5.45, 0.39, 0.016)],
+          digits=(5.36, 0.37, 'CH 109'))
+    plate(5.52, 5.84, 0.30, 0.44, 'IFF', knobs=[(5.58, 0.40, 0.012), (5.66, 0.40, 0.012), (5.74, 0.40, 0.012)],
           toggles=[(5.58, 0.34), (5.66, 0.34), (5.74, 0.34)])
     plate(5.84, 6.18, 0.30, 0.44, 'OXYGEN', knobs=[(5.95, 0.37, 0.020)], toggles=[(6.08, 0.35), (6.08, 0.40)])
     return im

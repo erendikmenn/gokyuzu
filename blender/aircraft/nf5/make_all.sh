@@ -29,3 +29,9 @@ for P in "$BRAND_LIV"/*.py; do
 done
 $PY blender/aircraft/nf5/cockpit_art.py
 eval $B -b -P blender/aircraft/nf5/build.py -- --cockpit
+# 5. exterior GLB (nf5.glb, ~45k tris) + LOD (nf5_lod.glb, single lodUrl like the F-16/F-22: aircraft-lod.js grafts it
+#    onto the full GLB's node skeleton, so there is no LOD2), the review renders + thumb.jpg (renders/aircraft/nf5; this
+#    step re-exports the cockpit GLB), then KTX2 + phone copies of every GLB (last: it rewrites the GLBs in place)
+eval $B -b -P blender/aircraft/nf5/build.py -- --export --lod
+eval $B -b -P blender/aircraft/nf5/build.py -- --renders
+node tools/assets/textures.mjs --only aircraft/nf5

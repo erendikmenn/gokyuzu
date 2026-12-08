@@ -182,6 +182,97 @@ def skin_up(color_suffix=''):
     return objs
 
 
+def exterior_objects():
+    return [ob for ob in bpy.data.objects if ob.type in ('MESH', 'EMPTY') and not under(ob, 'interior')
+            and not ob.name.startswith(('r_', 'cam_', 'lod', 'NF5_lod'))]
+
+
+def export_exterior(path):
+    objs = exterior_objects()
+    util.export_glb(path, objects=objs, draco=True)
+    ext = sum(U.tri_count(ob) for ob in objs if ob.type == 'MESH')
+    print(f'[nf5] exported {path} {os.path.getsize(path) // 1024} KB, {ext} tris, '
+          f'{sum(len(ob.data.materials) for ob in objs if ob.type == "MESH")} primitives')
+
+
+def export_lod(path, target=7600):
+    """LOD1: the whole exterior in its parked pose joined into one mesh and decimated to <= 8k triangles; skin ->
+    'skin_lod' (1024² maps, swapped by liveries like 'skin'). Contacts as '<name>_' empties (F-16 pattern)."""
+    lod_skin = SK.skin_material('skin_lod', '', '_lod')
+    dg = bpy.context.evaluated_depsgraph_get()
+    dups = []
+    for ob in exterior_objects():
+        if ob.type != 'MESH' or ob.name in ('pilot',):
+            continue
+        me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+        me.transform(ob.matrix_world)
+        if 'atlas' not in me.uv_layers:
+            while len(me.uv_layers):
+                me.uv_layers.remove(me.uv_layers[0])
+            me.uv_layers.new(name='atlas')
+        for i, m in enumerate(me.materials):
+            if m is not None and m.name == 'skin':
+                me.materials[i] = lod_skin
+        d = bpy.data.objects.new('lod_' + ob.name, me)
+        bpy.context.scene.collection.objects.link(d)
+        dups.append(d)
+    with bpy.context.temp_override(active_object=dups[0], selected_editable_objects=dups, object=dups[0]):
+        bpy.ops.object.join()
+    lod = dups[0]
+    lod.name = 'nf5_lod'
+    n0 = U.tri_count(lod)
+    if n0 > target:
+        dm = lod.modifiers.new('dec', 'DECIMATE')
+        dm.ratio = target / n0 * 0.97
+        dm.use_collapse_triangulate = True
+        with bpy.context.temp_override(object=lod, active_object=lod):
+            bpy.ops.object.modifier_apply(modifier='dec')
+    n1 = U.tri_count(lod)
+    lod.data.shade_smooth()
+    lod.data.set_sharp_from_angle(angle=math.radians(40))
+    root = U.empty('NF5_lod', size=1.0)
+    lod.parent = root
+    for nm in ('contact_nose', 'contact_main_L', 'contact_main_R'):
+        e = U.empty(nm + '_', bpy.data.objects[nm].matrix_world.translation, size=0.05)
+        e.parent = root
+    objs = [root, lod] + [c for c in root.children if c.type == 'EMPTY']
+    util.export_glb(path, objects=objs, draco=True)
+    print(f'[nf5] LOD {n0} -> {n1} tris, {len(lod.data.materials)} primitives -> {path} {os.path.getsize(path) // 1024} KB')
+    for ob in objs:
+        bpy.data.objects.remove(ob)
+
+
+def renders(samples):
+    """Cycles renders of the standard (repository) paint into renders/aircraft/nf5/ + the menu thumbnail."""
+    skin_up('')
+    skinview(RENDERS, samples, 100)
+    sc = bpy.context.scene
+    for a, b in (('34front', 'front_34'), ('34rear', 'rear_34')):
+        src = os.path.join(RENDERS, a + '.png')
+        if os.path.exists(src):
+            os.replace(src, os.path.join(RENDERS, b + '.png'))
+    # thumbnail 800x450 (front 3/4)
+    sc.render.resolution_x, sc.render.resolution_y = 800, 450
+    sc.render.resolution_percentage = 100
+    sc.camera = bpy.data.objects['cam_34front']
+    bpy.data.objects['r_ground'].hide_render = False
+    sc.render.image_settings.file_format = 'JPEG'
+    sc.render.image_settings.quality = 88
+    util.render_still(os.path.join(RENDERS, 'thumb.jpg'))
+    sc.render.image_settings.file_format = 'PNG'
+    # cockpit view
+    cockpit()
+    sc.render.resolution_x, sc.render.resolution_y = 1600, 900
+    eye = G.bl(5.57, 0.0, 2.36)
+    for ob in bpy.data.objects:
+        if under(ob, 'interior_lite'):
+            ob.hide_render = True
+    cam = util.add_camera(eye, G.bl(4.78, 0.0, 1.86), lens=26, name='cam_cockpit')
+    cam.data.clip_start = 0.02
+    sc.camera = cam
+    util.render_still(os.path.join(RENDERS, 'cockpit.png'))
+
+
 def cockpit(bake=False):
     root, ck, glass = CK.build()
     CK.atlas_uv(ck)
@@ -288,6 +379,14 @@ def main():
         if o.get('ckview'):
             skin_up(o['color'])
             ckview(o['ckview'], o['samples'], o['pct'])
+    if o.get('export') or o.get('lod'):
+        skin_up('')
+        if o.get('export'):
+            export_exterior(os.path.join(ASSETS, 'nf5.glb'))
+        if o.get('lod'):
+            export_lod(os.path.join(ASSETS, 'nf5_lod.glb'))
+    if o.get('renders'):
+        renders(o['samples'])
     if o.get('glbcheck'):
         # quick painted-exterior GLB for a three.js look check (not the game export: that is --export)
         skin_up(o['color'])

@@ -2,9 +2,9 @@
 
 Geometry in the design frame (s aft of the pitot, y right, z above ground), built around the pilot's eye
 (geom: eye_pilot 5.57 / 0 / 2.36) inside the canopy rim (geom.rim, CK_S0..CK_S1):
-  tub: side walls under the sill, side consoles (top 1.80 m, s 4.78-6.20), floor, footwell, aft bulkhead
+  tub: side walls under the sill, side consoles (top 1.72 m, s 4.92-6.20), floor, footwell, aft bulkhead
   main instrument panel (s ~4.78, tilted 8 deg, analog dials with raised bezels), centre pedestal, glareshield hood
-  gunsight body + reflector glass (separate transparent object 'ck_sight_glass'), ejection seat (pan, back,
+  HUD body + wide combiner glass (separate transparent object 'ck_sight_glass'), ejection seat (pan, back,
   headrest, rails, yellow-black handles), centre stick, two throttles on the left console, rudder pedals, gear handle,
   canopy sill rails, three rear-view mirrors on the windscreen bow
 Texturing: the panel and console tops sample the PIL art of cockpit_art.py (planar UV 'UVMap'); every other face is a
@@ -36,13 +36,14 @@ CON_Y = (-0.46, 0.46)
 
 PANEL_S = 4.78            # panel face station at its bottom edge (z 1.62)
 PANEL_TILT = math.radians(8)
-CONSOLE_Z = 1.80
-CONSOLE_S = (4.78, 6.20)
+CONSOLE_Z = 1.72
+CONSOLE_S = (4.92, 6.20)
 FLOOR_Z = 1.40
+CON_IN = 0.25             # console inner edge (|y|)
 
 # slot: (name, linear colour, roughness, metallic)
 MATS = [
-    ('ck_tub', (0.105, 0.115, 0.122), 0.75, 0.0),
+    ('ck_tub', (0.20, 0.21, 0.215), 0.75, 0.0),            # mid grey structure; panels / dials black
     ('ck_dark', (0.016, 0.017, 0.018), 0.7, 0.0),
     ('ck_panel', (0.02, 0.02, 0.02), 0.6, 0.0),
     ('ck_console', (0.02, 0.02, 0.02), 0.6, 0.0),
@@ -96,7 +97,7 @@ def tub():
         ry, rz = G.rim(s)
         ry -= 0.014
         con = CONSOLE_S[0] <= s <= CONSOLE_S[1]
-        yc = 0.30 if con else ry - 0.035
+        yc = CON_IN if con else ry - 0.035
         # right side profile from the sill down (mirrored for the left)
         walls.append([(s, ry, rz - 0.004), (s, ry - 0.02, CONSOLE_Z + 0.06), (s, ry - 0.035, CONSOLE_Z)])
         tops.append([(s, ry - 0.035, CONSOLE_Z), (s, yc, CONSOLE_Z)])
@@ -107,8 +108,8 @@ def tub():
             R[..., 1] *= sd
             md.add(G.grid(R, flip=sd > 0).set_mat(mat))
     # floor
-    fl = np.array([[(s, -0.75 * (0.30 if CONSOLE_S[0] <= s <= CONSOLE_S[1] else G.rim(s)[0] - 0.049), FLOOR_Z),
-                    (s, 0.75 * (0.30 if CONSOLE_S[0] <= s <= CONSOLE_S[1] else G.rim(s)[0] - 0.049), FLOOR_Z)] for s in S])
+    fl = np.array([[(s, -0.75 * (CON_IN if CONSOLE_S[0] <= s <= CONSOLE_S[1] else G.rim(s)[0] - 0.049), FLOOR_Z),
+                    (s, 0.75 * (CON_IN if CONSOLE_S[0] <= s <= CONSOLE_S[1] else G.rim(s)[0] - 0.049), FLOOR_Z)] for s in S])
     md.add(G.grid(fl, flip=True).set_mat(DARK))
     # console end caps (front / aft vertical faces) are the grid's degenerate-free steps above; aft bulkhead + footwell
     # front wall
@@ -157,21 +158,22 @@ def panel():
     # gear handle (lower left of the panel)
     gs = panel_s(1.67)
     md.add(G.cylinder((gs, -0.257, 1.67), (gs + 0.07, -0.257, 1.665), 0.006, n=8).set_mat(METAL))
-    md.add(G.revolve([(0, 0.0), (0, 0.016), (0.012, 0.016), (0.012, 0.0)], (gs + 0.065, -0.257, 1.665), axis=(1, 0, 0),
-                     n=16).set_mat(WHITE))
+    md.add(G.revolve([(0, 0.0), (0, 0.014), (0.002, 0.019), (0.012, 0.019), (0.014, 0.014), (0.014, 0.0)],
+                     (gs + 0.07, -0.264, 1.665), axis=(0, 1, 0), n=18).set_mat(WHITE))   # wheel-shaped knob
     return md
 
 
 def gunsight():
+    """NF-5A 2000 head-up display: projector body on the glareshield and a wide combiner glass in a frame (no
+    symbology: the game draws its own HUD)."""
     md = G.MD()
-    md.add(G.box((4.62, 0, 2.06), (0.15, 0.10, 0.05)).set_mat(DARK))
-    md.add(G.box((4.67, 0, 2.095), (0.05, 0.07, 0.03)).set_mat(DARK))
-    # combiner frame: two posts and a top bar around the glass
+    md.add(G.box((4.64, 0, 2.065), (0.20, 0.17, 0.06)).set_mat(DARK))
+    md.add(G.box((4.70, 0, 2.105), (0.08, 0.14, 0.03)).set_mat(DARK))
+    s0, z0, s1, z1, hw = 4.71, 2.11, 4.65, 2.245, 0.085
     for sd in (1, -1):
-        md.add(G.cylinder((4.66, sd * 0.052, 2.085), (4.62, sd * 0.052, 2.165), 0.004, n=6).set_mat(METAL))
-    md.add(G.cylinder((4.62, -0.052, 2.165), (4.62, 0.052, 2.165), 0.004, n=6).set_mat(METAL))
-    glass = G.MD(np.array([(4.66, -0.05, 2.085), (4.66, 0.05, 2.085), (4.62, 0.05, 2.163), (4.62, -0.05, 2.163)]),
-                 [(0, 1, 2, 3), (3, 2, 1, 0)])
+        md.add(G.cylinder((s0, sd * (hw + 0.006), z0 - 0.01), (s1, sd * (hw + 0.006), z1 + 0.006), 0.006, n=6).set_mat(DARK))
+    md.add(G.cylinder((s1, -hw - 0.006, z1 + 0.006), (s1, hw + 0.006, z1 + 0.006), 0.006, n=6).set_mat(DARK))
+    glass = G.MD(np.array([(s0, -hw, z0), (s0, hw, z0), (s1, hw, z1), (s1, -hw, z1)]), [(0, 1, 2, 3), (3, 2, 1, 0)])
     return md, glass
 
 
@@ -192,8 +194,13 @@ def seat():
         md.add(rot_sz(rail, (6.05, 1.56), math.radians(15)).set_mat(METAL))
         md.add(G.box((5.78, sd * 0.235, 1.62), (0.46, 0.03, 0.16)).set_mat(SEAT))
         # arm rests / ejection handles on the seat sides (yellow-black)
-        md.add(G.box((5.70, sd * 0.255, 1.72), (0.22, 0.03, 0.03)).set_mat(YELLOW))
-        md.add(G.cylinder((5.60, sd * 0.255, 1.70), (5.60, sd * 0.255, 1.76), 0.012, n=8).set_mat(YELLOW))
+        md.add(G.box((5.70, sd * 0.255, 1.74), (0.22, 0.03, 0.03)).set_mat(SEAT))
+        # ejection handgrips at the front of the arm rests: yellow with black bands
+        for k in range(4):
+            z0 = 1.70 + k * 0.025
+            md.add(G.cylinder((5.56, sd * 0.245, z0), (5.56, sd * 0.245, z0 + 0.025), 0.016, n=10).set_mat(
+                YELLOW if k % 2 == 0 else RUBBER))
+        md.add(G.cylinder((5.56, sd * 0.245, 1.80), (5.62, sd * 0.245, 1.80), 0.010, n=8).set_mat(YELLOW))
     # face-curtain style handle loop on top of the headrest box
     md.add(G.cylinder((5.84, -0.07, 2.50), (5.84, 0.07, 2.50), 0.01, n=8).set_mat(YELLOW))
     # parachute / survival pack edge under the pan
@@ -213,11 +220,12 @@ def controls():
     md.add(G.box((5.27, 0, 1.86), (0.02, 0.012, 0.03)).set_mat(DARK))
     md.add(G.box((5.31, 0.012, 1.905), (0.012, 0.012, 0.012)).set_mat(METAL))
     # throttles: two levers in the left-console slot, handles at ~80 %
-    for k, y in enumerate((-0.362, -0.382)):
-        p0 = (5.26, y, CONSOLE_Z)
-        p1 = (5.20, y, CONSOLE_Z + 0.10)
-        md.add(G.cylinder(p0, p1, 0.007, n=8).set_mat(METAL))
-        md.add(G.box((5.195, y - 0.004 if k == 0 else y + 0.004, CONSOLE_Z + 0.115), (0.06, 0.022, 0.04)).set_mat(DARK))
+    for k, y in enumerate((-0.286, -0.310)):
+        p0 = (5.40, y, CONSOLE_Z)
+        p1 = (5.34, y, CONSOLE_Z + 0.10)
+        md.add(G.cylinder(p0, p1, 0.006, n=8).set_mat(METAL))
+        md.add(G.box((5.335, y, CONSOLE_Z + 0.115), (0.06, 0.020, 0.045)).set_mat(DARK))
+        md.add(G.box((5.31, y, CONSOLE_Z + 0.135), (0.012, 0.016, 0.010)).set_mat(WHITE))
     # rudder pedals
     for sd in (1, -1):
         y = sd * 0.13
@@ -242,7 +250,7 @@ def frame():
         k = int(np.argmin(np.abs(sec[:, 1] - y)))
         z = sec[k, 2] - 0.05
         md.add(G.box((G.WS_BOW + 0.02, y, z), (0.015, 0.09, 0.045)).set_mat(DARK))
-        md.add(G.box((G.WS_BOW + 0.028, y, z), (0.002, 0.08, 0.036)).set_mat(METAL))
+        md.add(G.box((G.WS_BOW + 0.028, y, z), (0.002, 0.08, 0.036)).set_mat(TUB))   # (mirror face: no reflection, mid grey)
     return md
 
 
@@ -297,7 +305,7 @@ def build(M_ext=None):
     ob = U.mesh_object(md, 'ck_mesh', mats, auto_angle=35)
     art_uv(ob)
     U.parent_keep(ob, root)
-    gm = U.principled('ck_sight_glass', (0.35, 0.55, 0.45), 0.02, 0.0, alpha=0.18)
+    gm = U.principled('ck_sight_glass', (0.30, 0.50, 0.42), 0.02, 0.0, alpha=0.14)
     go = U.mesh_object(glass, 'ck_sight_glass', [gm], smooth=False, merge=0)
     U.parent_keep(go, root)
     return root, ob, go

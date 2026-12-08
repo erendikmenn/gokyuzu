@@ -5,7 +5,7 @@
 Reads the Cycles bakes of build.py --bake (assets/aircraft/nf5/_bake: world position, world normal, surface class,
 AO per atlas texel) and paints every texel from the world point it maps to, so the scheme runs on across UV seams.
 Outputs (assets/aircraft/nf5/tex/):
-  nf5_color.jpg 4096², nf5_normal.png 2048², nf5_orm.png 2048² (R AO, G roughness, B metallic) + *_lod 1024² copies.
+  nf5_color.jpg 4096², nf5_normal.png 2048², nf5_orm.png 2048² (R AO, G roughness, B metallic) + nf5_color_lod.jpg 1024² (the LOD has no ORM / normal map).
 With --livery <name>: only the base colour of the local brand livery liveries/nf5/<name>.py (outside git,
 blender/common/brand.py) -> nf5_color_<name>.jpg + _lod copy, and its entry in assets/aircraft/nf5/liveries.json.
 
@@ -326,6 +326,11 @@ def build(livery=None):
         base = np.asarray(LIV.paint(T), np.float32)
     else:
         base = paint_default(T)
+    # inside faces of the windscreen / canopy frames and the canopy's aft fairing (two-sided parts): cockpit grey,
+    # whatever the livery paints outside
+    inner = (T.s > 4.0) & (T.s < 6.6) & (T.z > 1.95) & (T.ay < 0.62) & \
+        (T.ny * T.y + T.nz * (T.z - 2.10) < -0.05 * np.hypot(T.y, T.z - 2.10))
+    base[inner] = hexc('#3d4246')
     base = to_lin(base)
     P = np.stack([T.s, T.y, T.z], 1)
     # light weathering: a display aircraft is kept clean (gloss paint, faint mottling, belly and exhaust grime)
@@ -340,9 +345,9 @@ def build(livery=None):
     soot_col = to_lin(hexc('#3c3a37'))
     base = base * (1 - 0.30 * soot[:, None]) + soot_col[None, :] * 0.30 * soot[:, None]
     # metal / dark classes
-    hot_col = to_lin(hexc('#5b5e62')) * (0.85 + 0.3 * fbm(P * 5.0, 2))[:, None]
+    hot_col = to_lin(hexc('#7a7e83')) * (0.85 + 0.3 * fbm(P * 5.0, 2))[:, None]
     band = s01(14.05, 14.30, T.s)
-    hot_col = hot_col * (1 - 0.35 * band[:, None]) + to_lin(hexc('#3e4145'))[None, :] * 0.35 * band[:, None]
+    hot_col = hot_col * (1 - 0.35 * band[:, None]) + to_lin(hexc('#55595e'))[None, :] * 0.35 * band[:, None]
     ribs = 0.5 + 0.5 * np.cos(np.arctan2(T.z - G.NOZ_Z, T.ay - G.NOZ_Y) * 18)
     hot_col *= (1 - 0.12 * (T.s > 14.11) * ribs)[:, None]
     base = np.where(T.hot[:, None], hot_col, base)
@@ -390,7 +395,6 @@ def build(livery=None):
     o2 = orm.reshape(H // 2, 2, W // 2, 2, 3).mean(axis=(1, 3))
     oi = Image.fromarray((np.flipud(o2) * 255 + 0.5).astype(np.uint8))
     oi.save(os.path.join(OUT, 'nf5_orm.png'))
-    oi.resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, 'nf5_orm_lod.png'))
     del orm, o2
     # normal map from the height field (UV-space gradient; smart-project islands keep metric aspect)
     hgt = np.zeros((H, W), np.float32)
@@ -404,7 +408,6 @@ def build(livery=None):
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     ni = Image.fromarray((np.flipud(n * 0.5 + 0.5) * 255 + 0.5).astype(np.uint8))
     ni.save(os.path.join(OUT, 'nf5_normal.png'))
-    ni.resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, 'nf5_normal_lod.png'))
     print(f'[nf5 tex] written in {time.time() - t0:.1f}s')
 
 

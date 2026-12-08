@@ -201,7 +201,7 @@ def bake_passes(objs, size=BAKE_SIZE, ao_size=2048, ao_samples=96):
 
 
 def skin_material(name='skin', suffix='', lod=''):
-    """glTF material (suffix: livery colour map, lod: '_lod' 1024² maps): baseColor (sRGB) + ORM (R = AO, G = roughness, B = metallic) + tangent-space normal, UV 'atlas'."""
+    """glTF material (suffix: livery colour map, lod: '_lod' 1024² colour map only): baseColor (sRGB) + ORM (R = AO, G = roughness, B = metallic) + tangent-space normal, UV 'atlas'."""
     if name in bpy.data.materials:
         bpy.data.materials[name].name = name + '_src'
     m = bpy.data.materials.new(name)
@@ -221,6 +221,11 @@ def skin_material(name='skin', suffix='', lod=''):
         return n
     bc = img(f'nf5_color{suffix}{lod}.jpg', False)
     nt.links.new(bc.outputs['Color'], p.inputs['Base Color'])
+    m.diffuse_color = (0.85, 0.85, 0.85, 1)
+    if lod:     # (the LOD is a far / cold-start stand-in: colour map only keeps nf5_lod.glb small)
+        p.inputs['Roughness'].default_value = 0.35
+        p.inputs['Metallic'].default_value = 0.0
+        return m
     orm = img(f'nf5_orm{lod}.png', True)
     sep = nt.nodes.new('ShaderNodeSeparateColor')
     nt.links.new(orm.outputs['Color'], sep.inputs['Color'])
@@ -231,7 +236,6 @@ def skin_material(name='skin', suffix='', lod=''):
     nmap.uv_map = 'atlas'
     nt.links.new(nm.outputs['Color'], nmap.inputs['Color'])
     nt.links.new(nmap.outputs['Normal'], p.inputs['Normal'])
-    m.diffuse_color = (0.85, 0.85, 0.85, 1)
     return m
 
 

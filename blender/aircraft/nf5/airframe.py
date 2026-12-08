@@ -346,8 +346,8 @@ def build_gear(M):
         ml.add(G.box((px - 0.09, axy, 0.42), (0.03, 0.04, 0.24)).set_mat(0))
         # strut fairing door (outboard of the strut)
         ml.add(G.box_poly_extrude([(px - 0.20, 1.04), (px + 0.20, 1.04), (px + 0.17, 0.48), (px - 0.17, 0.48)],
-                                  (G.MAIN_PIVOT[1] + 0.075) * sd, (G.MAIN_PIVOT[1] + 0.09) * sd, axis='y').set_mat(2))
-        leg = U.mesh_object(ml, f'gear_main_{side}', [M['gear'], M['chrome'], M['skin']], auto_angle=40)
+                                  (G.MAIN_PIVOT[1] + 0.075) * sd, (G.MAIN_PIVOT[1] + 0.09) * sd, axis='y').set_mat(0))
+        leg = U.mesh_object(ml, f'gear_main_{side}', [M['gear'], M['chrome']], auto_angle=40)
         axis = (0, 1, 0) if sd > 0 else (0, -1, 0)
         U.set_origin_basis(leg, Vector(G.bl(px, py, pz)), axis)
         U.set_prop(leg, retract_angle=math.radians(96))
