@@ -282,6 +282,13 @@ impl FixedWing {
         // ---- LNAV (route): altitude / speed targets per leg, approach arming for the selected runway
         // (route present: JS cannot have `nav` without `route`; here a host may have taken the route without set_route(None))
         let mut nav_ok = self.autopilot.lnav && self.nav_present && self.lnav.out.valid && self.route.is_some();
+        // the route's approach is gone, or LNAV is off, while its LOC is armed, not captured: the arm goes too
+        // (fixedwing-autopilot.js; JS compares the end object, here the id: the same end, see ApState.app. A host
+        // rebinding the world between route loads can change the id of the same end: see wasm-model.js _loadRoute)
+        if self.ap.route_app && self.ap.phase == ApPhase::None && !nav_ok {
+            let app_id = self.route.as_ref().and_then(|r| r.approach.as_ref()).map(|a| a.rw.id as usize);
+            if !self.autopilot.lnav || app_id.is_none() || app_id != self.ap.app { self.ap.route_app = false; self.ap.app = None; }
+        }
         if self.autopilot.lnav && !nav_ok && self.ap.phase == ApPhase::None && !self.ap.route_app {
             // route flown to its end (or cleared): hold the present heading
             self.autopilot.lnav = false; self.autopilot.heading = wrap360(ad.psi / DEG);
