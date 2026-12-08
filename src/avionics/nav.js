@@ -5,6 +5,7 @@ import { DEG, NM, FT, clamp, wrap360, makeCanvas, touchCanvas, font } from './co
 
 // ---------------------------------------------------------------- airports & runways
 import { activeMap } from '../maps/index.js';
+import { endGlideslopeDeg } from '../flight/fixedwing-autopilot.js';   // the per-end glide slope rule
 let fallbackJSON = null, fetching = false;
 const prepared = new WeakMap();
 const EMPTY = { airports: [], runways: [], decl: 12.9 };
@@ -398,7 +399,7 @@ export function ilsFor(nav, S) {
           o.loc = clamp(-locAng / 1.0, -2.5, 2.5);
           const dGpi = Math.max(50, 300 - along);
           const gpa = Math.atan2(S.alt / FT - o.elev, dGpi) / DEG;
-          const gp = Number.isFinite(th.glideslope) && th.glideslope >= 2.5 && th.glideslope <= 4.5 ? th.glideslope : 3;
+          const gp = endGlideslopeDeg(th) ?? 3;
           o.gpAngle = gp;
           o.gs = clamp((gp - gpa) / (0.35 * (gp / 3)), -2.5, 2.5);   // (at 3°: exactly (3 − gpa) / 0.35)
           o.gsValid = along < 0 && dGpi < 18 * NM;

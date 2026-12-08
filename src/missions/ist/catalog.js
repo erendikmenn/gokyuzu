@@ -17,6 +17,7 @@
 // `gokyuzu.missions.ist`, this module's buildMission / dailyMissionId); tests and infra/leaderboard/build_rules.mjs use
 // the exports directly.
 import { hashString, rng, istanbulDay, parseDay, dirOf, bearing, FT } from '../util.js';
+import { endGlideslopeDeg } from '../../flight/fixedwing-autopilot.js';   // the per-end glide slope rule
 
 export { istanbulDay, parseDay };
 
@@ -82,7 +83,8 @@ export function runwayThresholds(runways) {
       for (const e of r.ends || []) {
         const d = e.displaced > 0 ? e.displaced : 0, { dx, dz } = dirOf(e.headingTrue);
         const t = out[`${a.icao} ${e.ident}`] = { x: e.x + dx * d, z: e.z + dz * d, hdg: e.headingTrue, elev: e.elevation ?? r.elevation ?? a.elevation ?? 0, px: e.x, pz: e.z };
-        if (Number.isFinite(e.glideslope) && e.glideslope >= 2.5 && e.glideslope <= 4.5) t.gs = e.glideslope;   // degrees (as runwayEnds)
+        const gs = endGlideslopeDeg(e);
+        if (gs != null) t.gs = gs;   // degrees (as runwayEnds)
       }
     }
   }
