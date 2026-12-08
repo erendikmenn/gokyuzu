@@ -5,7 +5,8 @@
 // (ctx.terrain.getHeight) and answers heightAt / hitTest from 4 m building obstacle rasters (trees are not obstacles).
 import * as THREE from 'three';
 import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
-import { createCityMaterial, prepareCityGeometry, setAnisotropy } from './city_material.js';
+import { createCityMaterial, prepareCityGeometry, setAnisotropy, cityMaterialState } from './city_material.js';
+import { NIGHTFX } from './night.js';
 import { createCityObstacles } from './city_obstacles.js';
 import { createCityTrees } from './city_trees.js';
 import { landmarkGroups } from './landmark-groups.js';
@@ -91,6 +92,8 @@ export async function createCity(ctx, options = {}) {
   // ?mapexp=d+ (İstanbul comparison prototype): the experimental İstanbul facade / roof atlas, same layer layout
   const exp = mapExpOn(ctx.map) && MAPEXP >= 3;
   const expAtlas = exp || (mapExpOn(ctx.map) && !!V2B);   // g0–g2 use the İstanbul atlas too (shared with the v2 buildings)
+  // (night windows: docs/visual/gece.md; WebGL only: the node path keeps its port of the a079b0f windows)
+  cityMaterialState.nightWin = !!(ctx.nightK > 0 && NIGHTFX.city && !(ctx.renderer && ctx.renderer.isWebGPURenderer));
   const materialP = expAtlas
     ? createCityMaterial(ctx.renderer, expUrl(V2C ? 'atlas_c/' : cls === 'phone' || cls === 'tablet' ? 'atlas_small/' : 'atlas/'), q0 && q0.anisotropy, ctx.loader?.ktx2)
       .catch((e) => { console.warn('[mapexp] atlas', e); return createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2); })
