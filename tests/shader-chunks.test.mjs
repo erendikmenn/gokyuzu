@@ -34,6 +34,9 @@ const lineOf = (text, i) => text.slice(0, i).split('\n').length;
 const STR = String.raw`(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|\x60((?:[^\x60\\$]|\\.)*)\x60)`;
 let patched = 0, own = 0;
 const overwritten = new Set();
+// patches on top of the game's own shader patches: file → the files whose injected GLSL it patches
+const LAYERED = { 'src/world-sf/mapexp.js': ['src/world-sf/city_material.js'] };
+const codeOf = (f) => readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
 for (const f of files) {
   const text = readFileSync(f, 'utf8');
@@ -50,9 +53,9 @@ for (const f of files) {
       check(`${at} replace #include <${inc[1]}>`, chunks[inc[1]] !== undefined && libText.includes(s), chunks[inc[1]] === undefined ? 'no such ShaderChunk' : 'not in any ShaderLib program');
     } else if (/[;(]/.test(s)) {
       patched++;
-      // (a patch on top of the game's own patch, e.g. src/world-sf/mapexp.js over city_material.js: the anchor is GLSL
-      // the game injects itself, so it must exist in another source file instead)
-      const own = !allGlsl.includes(s) && files.some((g) => g !== f && readFileSync(g, 'utf8').includes(s));
+      // (a patch layered on the game's own patch: the anchor is GLSL the game injects itself, so it must be in the
+      // layered-on file's code, comments stripped; only the known layers in LAYERED)
+      const own = !allGlsl.includes(s) && (LAYERED[rel(f)] || []).some((g) => codeOf(path.join(ROOT, g)).includes(s));
       check(`${at} replace '${s.slice(0, 48)}'${own ? ' (game GLSL)' : ''}`, allGlsl.includes(s) || own, 'anchor text not found in three GLSL or the game\'s own injected GLSL');
     }
   }
