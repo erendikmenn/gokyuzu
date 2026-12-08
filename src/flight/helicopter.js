@@ -967,7 +967,9 @@ export class HelicopterModel {
     this.afcs.nav = this.nav;
     // guided hover reached the route's last point: the route is complete, the hover hold stays
     const A = this.afcs;
-    if (A.navHover && this.nav.valid && this.nav.hover && this.nav.dist < 3 && Math.hypot(S.vx, S.vz) < 1) {
+    // (on the point the AFCS flies to: an edit that moved it next to the aircraft is taken up by the AFCS first)
+    if (A.navHover && this.nav.valid && this.nav.hover && this.nav.dist < 3 && Math.hypot(S.vx, S.vz) < 1
+      && A.xRef === this.nav.hx && A.zRef === this.nav.hz) {
       A.navHover = false;                  // plain hover hold on the point from here (xRef / zRef stay on it)
       this.route.sequence();
       this.nav = this._lnav.update(this.route, S, 0);

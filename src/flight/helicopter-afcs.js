@@ -68,6 +68,7 @@ export class AFCS {
     this.ap.on = false; this.ap.mode = null;
     this.frozenLon = h.cLon; this.frozenLat = h.cLat; this.frozenPed = h.cPed;
     this.navHover = false;
+    this.navAlt = NaN;          // the route's hover altitude (nav.hAlt) the guided hover took its height reference from
   }
 
   engage(s) {
@@ -100,13 +101,18 @@ export class AFCS {
   engageNav(s) {
     if (!(this.nav && this.nav.valid)) return false;
     if (!this.ap.on) return this.engage(s);
-    const ap = this.ap;
     this.navHover = false;
     if (this.nav.hover) { this.engage2Hover(s); return true; }
+    this.toNav(s);
+    return true;
+  }
+
+  /** The engaged hold becomes route following ('nav'): altitude / attitude / integrators from the present state. */
+  toNav(s) {
+    const ap = this.ap;
     ap.mode = 'nav'; ap.radar = false; ap.altitude = s.alt;
     this.thBase = s.theta; this.phBase = s.phi; this.Iu = 0; this.Iv = 0; this.IV = 0; this.posCaptured = false;
     this.settling = false; this.vHold = Math.max(0, s.gsF);
-    return true;
   }
 
   /** Guided hover hold: fly to the route's last point and hold it there (radar height below 100 m). */
@@ -114,13 +120,20 @@ export class AFCS {
     const ap = this.ap, nav = this.nav;
     ap.mode = 'hover';
     this.navHover = true;
+    this.hoverAlt(s);
+    this.thBase = this.hoverTrim.theta; this.phBase = this.hoverTrim.phi; this.Iu = 0; this.Iv = 0;
+    this.posCaptured = true; this.xRef = nav.hx; this.zRef = nav.hz;
+    this.hdgRef = s.psi; this.hdgCaptured = true; this.psiRef = s.psi; this.yawCaptured = true;
+  }
+
+  /** Guided hover's height reference from the route's hover altitude (radar below 100 m over the ground, NaN: here). */
+  hoverAlt(s) {
+    const ap = this.ap, nav = this.nav;
     const ground = s.alt - s.agl;
     const target = Number.isFinite(nav.hAlt) ? nav.hAlt : s.alt;
     ap.radar = target - ground < 100;
     ap.altitude = ap.radar ? Math.max(target - ground, 1) : target;
-    this.thBase = this.hoverTrim.theta; this.phBase = this.hoverTrim.phi; this.Iu = 0; this.Iv = 0;
-    this.posCaptured = true; this.xRef = nav.hx; this.zRef = nav.hz;
-    this.hdgRef = s.psi; this.hdgCaptured = true; this.psiRef = s.psi; this.yawCaptured = true;
+    this.navAlt = nav.hAlt;
   }
 
   /** Hover hold beeped below the ground: coupled descent to touchdown (height hold released on the wheels). */
@@ -158,6 +171,19 @@ export class AFCS {
     const ap = this.ap;
     // on the wheels the hold releases; a coupled landing first lowers the collective to flat pitch
     if (ap.on && s.wow > 0.5 && !(this.isLanding() && s.collective > 0.02)) this.disengage();
+    // guided hover and the route edited meanwhile: the last point moved → fly to it (its altitude changed → the height
+    // reference again; heading / integrators kept), a point beyond it → route following again (below 11 m/s: lnav's
+    // hover test is dist < 120 || (dist < 400 && gs < 12)), the route cleared / gone → a plain hover hold here (the
+    // height reference kept). Once the guided hover is done (route finished, pilot took over) edits do not reach it
+    if (ap.on && ap.mode === 'hover' && this.navHover && !sp && !sr) {
+      const nav = this.nav;
+      if (!nav || !nav.valid) { this.navHover = false; this.posCaptured = false; }
+      else if (nav.hover) {
+        if (nav.hx !== this.xRef || nav.hz !== this.zRef) { this.xRef = nav.hx; this.zRef = nav.hz; this.posCaptured = true; }
+        const a = nav.hAlt, b = this.navAlt;
+        if (!(a === b || (a !== a && b !== b))) this.hoverAlt(s);
+      } else if (Math.hypot(s.gsF, s.gsR) < 11) { this.navHover = false; this.toNav(s); }
+    }
     // hover hold engaged high up (baro): switch to the radar height reference below 100 m AGL
     if (ap.on && ap.mode === 'hover' && !ap.radar && s.agl < 100) { ap.altitude -= s.alt - s.agl; ap.radar = true; }
     if (ap.on && ap.mode === 'nav') {

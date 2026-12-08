@@ -292,6 +292,86 @@ for (const [id, rwName, spawn] of [['a320neo', 'KSFO 28R', 'GGB'], ['b737', 'KSF
     mode0 === 'nav' && done && d < 3 && Math.abs(f.altitude - 150) < 3 && !f.crashed, `mode ${mode0}, done ${done && done.toFixed(0)} s, ${d.toFixed(2)} m from the point at ${f.altitude.toFixed(1)} m`);
 }
 
+// 8d. helicopter guided hover (the route's last point, AFCS hover + navHover) and the route edited meanwhile: a moved
+// point is flown to (its altitude too), a point added beyond it is flown again, a cleared / detached route or the
+// point removed leaves a plain hover hold where the aircraft is. After the hover is done edits do not reach the AFCS.
+{
+  const P0 = { x: 0, z: -250 };
+  const hov = (edit, secs, each, alt = ELEV + 30) => {
+    const f = createHelicopterModel(SPECS.uh60, {});
+    f.reset({ x: 0, z: 0, heading: 0, altitude: ELEV + 30, speed: 0 }, world);
+    const route = createRoute();
+    f.setRoute(route);
+    const w = route.add(P0.x, P0.z, { alt });
+    const inp = input({ throttle: f.collective });
+    fly(f, inp, 1);
+    f.command('autopilot');
+    const nh0 = f.afcs.navHover && f.autopilot.mode === 'hover';
+    const ctx = edit(route, w, f, inp);
+    let done = null;
+    fly(f, inp, secs, (t) => { if (!done && route.finished) done = t; if (each) return each(t, f, route); });
+    return { f, route, nh0, done, ctx, d: (p) => Math.hypot(f.position.x - p.x, f.position.z - p.z) };
+  };
+  const gsOf = (f) => Math.hypot(f.velocity.x, f.velocity.z);
+  const off = (f) => !f.afcs.navHover && !f.autopilot.lnav;
+  // A: moved 150 m sideways / its altitude raised 30 m, 5 s into the guided hover
+  const a1 = hov((route, w, f, inp) => { fly(f, inp, 5); route.move(w.id, 150, -250); }, 150);
+  check('UH-60 guided hover, last point moved 150 m: flies to the new point, route done there (< 3 m), NAV off',
+    a1.nh0 && a1.done && a1.d({ x: 150, z: -250 }) < 3 && off(a1.f) && a1.f.autopilot.mode === 'hover',
+    `done ${a1.done && a1.done.toFixed(0)} s, ${a1.d({ x: 150, z: -250 }).toFixed(1)} m from the new point (${a1.d(P0).toFixed(0)} m from the old), navHover ${a1.f.afcs.navHover}, lnav ${a1.f.autopilot.lnav}`);
+  const a2 = hov((route, w, f, inp) => { fly(f, inp, 5); route.setAlt(w.id, ELEV + 60); }, 150);
+  check('UH-60 guided hover, hover altitude raised 30 m: hovers at the new altitude (± 3 m), route done',
+    a2.nh0 && a2.done && Math.abs(a2.f.altitude - (ELEV + 60)) < 3 && a2.d(P0) < 3, `${a2.f.altitude.toFixed(1)} m (want ${ELEV + 60}), ${a2.d(P0).toFixed(1)} m from the point`);
+  // the point moved next to the aircraft while it is still slow: the route must not complete on the old reference
+  let a3p = null;
+  const a3 = hov((route, w, f, inp) => { fly(f, inp, 0.3); a3p = { x: f.position.x, z: f.position.z }; route.move(w.id, a3p.x, a3p.z); }, 30);
+  check('UH-60 guided hover, point moved onto the slow aircraft: holds the new point (< 3 m after 30 s), not the old one',
+    a3.nh0 && a3.d(a3p) < 3 && a3.done, `${a3.d(a3p).toFixed(1)} m from the new point, ${a3.d(P0).toFixed(0)} m from the old, done ${a3.done && a3.done.toFixed(1)} s`);
+  // B: a point added 3 km beyond / the last point moved 1500 m away: route following again, done at the new end
+  const P1 = { x: 0, z: -3250 };
+  let b1Nav = null, b1Gs = 0;
+  const b1 = hov((route, w, f, inp) => { fly(f, inp, 5); route.add(P1.x, P1.z, { alt: ELEV + 60 }); }, 400, (t, f, route) => {
+    if (b1Nav == null && f.autopilot.mode === 'nav') b1Nav = t;
+    b1Gs = Math.max(b1Gs, gsOf(f));
+    if (route.finished && t > 30) return false;
+  });
+  check('UH-60 guided hover, point added 3 km beyond: NAV again within 5 s, flies on (> 20 m/s), hovers at the new end',
+    b1.nh0 && b1Nav != null && b1Nav < 5 && b1Gs > 20 && b1.done && b1.d(P1) < 3,
+    `nav after ${b1Nav && b1Nav.toFixed(1)} s, max gs ${b1Gs.toFixed(1)} m/s, done ${b1.done && b1.done.toFixed(0)} s, ${b1.d(P1).toFixed(1)} m from it`);
+  const P2 = { x: 0, z: -1750 };
+  const b2 = hov((route, w, f, inp) => { fly(f, inp, 5); route.move(w.id, P2.x, P2.z); }, 300, (t, f, route) => { if (route.finished && t > 30) return false; });
+  check('UH-60 guided hover, last point moved 1500 m away: flies there and hovers (< 3 m), route done',
+    b2.nh0 && b2.done && b2.d(P2) < 3, `done ${b2.done && b2.done.toFixed(0)} s, ${b2.d(P2).toFixed(1)} m from the new point`);
+  // C: cleared / detached / the point removed, 5 s in (the point still ~200 m ahead): plain hover here, NAV off
+  for (const [what, edit] of [['clear()', (route) => route.clear()], ['setRoute(null)', (route, w, f) => f.setRoute(null)], ['remove(last)', (route, w) => route.remove(w.id)]]) {
+    let alt0 = null, pAt = null, drift = 0;
+    const c = hov((route, w, f, inp) => { fly(f, inp, 5); alt0 = f.autopilot.altitude; edit(route, w, f); }, 25, (t, f) => {
+      if (t >= 15 && !pAt) pAt = { x: f.position.x, z: f.position.z };
+      if (pAt) drift = Math.max(drift, Math.hypot(f.position.x - pAt.x, f.position.z - pAt.z));
+    });
+    check(`UH-60 guided hover, route ${what}: plain hover hold where it is (gs < 0.5, drift < 2 m), NAV off, altitude reference kept`,
+      c.nh0 && off(c.f) && c.f.autopilot.mode === 'hover' && gsOf(c.f) < 0.5 && drift < 2 && c.d(P0) > 100 && c.f.autopilot.altitude === alt0,
+      `gs ${gsOf(c.f).toFixed(2)} m/s, drift ${drift.toFixed(2)} m, ${c.d(P0).toFixed(0)} m from the old point, navHover ${c.f.afcs.navHover}, lnav ${c.f.autopilot.lnav}, alt ref ${c.f.autopilot.altitude} / ${alt0}`);
+  }
+  // kept: no edit → the height reference is not re-taken every step (hAlt NaN: the present altitude at engagement)
+  let k1Same = true, k1Ref = null;
+  const k1 = hov(() => null, 60, (t, f) => {
+    if (!f.afcs.navHover) return;
+    if (k1Ref == null) k1Ref = f.autopilot.altitude; else if (f.autopilot.altitude !== k1Ref) k1Same = false;
+  }, null);
+  check('UH-60 guided hover without an edit (hover altitude none): the height reference stays as engaged',
+    k1.nh0 && k1Same && k1.done, `ref ${k1Ref}, constant ${k1Same}, done ${k1.done && k1.done.toFixed(0)} s`);
+  // kept: after the guided hover is done, a point added does not move the hold (fly it again: "Rotayı uç")
+  let k2p = null;
+  const k2 = hov((route, w, f, inp) => {
+    fly(f, inp, 150, () => !route.finished ? undefined : false);
+    k2p = { x: f.position.x, z: f.position.z };
+    route.add(0, -1500, { alt: ELEV + 30 });
+  }, 20);
+  check('UH-60 hover done, then a point added: the hover hold stays (< 3 m), NAV off until "Rotayı uç"',
+    k2.nh0 && k2p && k2.d(k2p) < 3 && k2.f.autopilot.mode === 'hover' && !k2.f.autopilot.lnav, `${k2.d(k2p).toFixed(2)} m, mode ${k2.f.autopilot.mode}, lnav ${k2.f.autopilot.lnav}`);
+}
+
 // 8c. route edits while a leg is flown (FMS-like): a point inserted before a passed one keeps the TO waypoint; a point
 //     inserted on the active leg becomes the TO waypoint; deleting the TO waypoint flies on to the next one
 {
