@@ -688,3 +688,24 @@ Kullanıcı kararı: G2 yalnız Codex seri yolundan üretilir; 2–3 paralel iş
     - (−59,−65), (−58,−66), (−58,−65): askerî alanda uydurma yapı; gerçek askerî alanda yapı uydurulmuyor.
 - **Birleştirme:** LTFJ 37/39, Marmara 32/34, LTBA 23 20/20, LTFM güney 8/10 karo. Bekleyen 6 karo: (51,31), (52,30),
   (−21,10), (−20,10), (−44,−49), (−21,−50). Mozaikler `review/mosaic_{ring}.jpg`.
+
+## Tutulan pencerelerin yeniden denenmesi ve LTFM adaları (2026-12-08 akşam)
+
+- **Yeniden deneme:** askerî olmayan 9 tutulan pencere `pending`'e döndürüldü; eski kayıt `prev` listesinde, kapılar
+  aynı. İki çalışma yapıldı (ilkinde devre kesici 12 denemede 10 ret ile durdu; set zaten zor pencerelerden oluşuyor).
+  - Kapıdan geçen 4 pencereye gözle bakıldı (`review/retry_held_done.jpg`):
+    - (16,−30), (69,40), (70,40): taslağa sadık, deniz ya da yoğun konut uydurulmamış → `done`
+      (`human.decision = 'approve retry'`).
+    - (−27,14): kapıdan geçti ama alttaki düz dolgu şeridi yine kayalık araziye dönüyor → yeniden `parked`.
+  - Yine park olan 5 pencere: (15,−30), (19,−27), (22,−19), (69,42), (−28,−66).
+  - Askerî (−59,−65), (−58,−66), (−58,−65) denenmedi, tutulmaya devam ediyor.
+- **LTFM güney adaları** (`review/ltfm_islands.jpg`; sol şimdiki birleştirme, sağ önizleme). Öneri, Fable onaylı:
+  - (−44,−49) tek kare: G2'den çıkar, taslak kalsın. 4 penceresinin 3'ü askerî; tek pencereyle önizleme taslağın
+    ortasında sert bir dikdörtgen yama veriyor.
+  - (−44,−40)+(−43,−40) ikilisi ve 4'lü grup: olduğu gibi kalsın. Kenarlar temiz sönüyor; yalnız çatı yoğunluğu sıçraması var.
+  - 3'lü grup (−21,−51), (−21,−50), (−20,−50): (−28,−66) geçerse tamamla. Geçmezse köy kare köşesinde ikiye bölünüyor;
+    o durumda grubu bırakmak ya da yeniden bakmak gerekiyor.
+  - Fable notu: üst karede G2 ormanı taslağın koyu örtüsünden açık tonlu, ormanın içinde soluk kare gibi duruyor.
+    Kenar sönümü bunu gizlemiyor; kare boyunca taslağın alçak frekansına ton eşleme gerekiyor (ileriki iş).
+- **Birleştirme (yeniden deneme sonrası):** Boğaz 132/136, LTFJ 38/39 karo. Bekleyenler: (51,31) ← (69,42);
+  (12,−23) ← (15,−30); (14,−21) ← (19,−27); (16,−15), (16,−14) ← (22,−19).

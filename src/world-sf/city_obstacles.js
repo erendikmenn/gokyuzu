@@ -15,7 +15,9 @@ async function gunzip(buf) {
   return out;
 }
 
-export function createCityObstacles({ base, index, terrain, maxTiles = 160 }) {
+export function createCityObstacles({ base, index, terrain, maxTiles = 160, adjust = null }) {
+  // adjust(x, z, h) -> h: a solid's height above ground as the city mesh shows it (?mapexp=d lowers the historic
+  // peninsula's buildings per ground anchor: collision follows), computed once per solid
   const size = index.size, cell = index.cell;
   const available = new Set(index.tiles);
   const tiles = new Map();      // key -> { solids, raster, n, x0, z0, ground }
@@ -39,6 +41,9 @@ export function createCityObstacles({ base, index, terrain, maxTiles = 160 }) {
         const solids = new Float32Array(buf, HEADER, n * 3);
         const raster = new Uint16Array(buf.slice(HEADER + n * 12, HEADER + n * 12 + w * h * 2));
         const ground = new Float32Array(n).fill(NaN);
+        // ?mapexp=d: heights as drawn, written into the solids once at load, so the sim worker's mirror (exportTile)
+        // collides with the same lowered buildings
+        if (adjust) for (let s = 0; s < n; s++) solids[s * 3 + 2] = adjust(solids[s * 3], solids[s * 3 + 1], solids[s * 3 + 2]);
         tiles.set(k, { solids, raster, n, w, x0: i * size, z0: j * size, ground, used: ++useClock });
         if (query.sink) query.sink(exportTile(k, tiles.get(k)));   // sim worker's world mirror
         while (tiles.size > MAX) {
