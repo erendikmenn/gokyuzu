@@ -222,8 +222,9 @@ vary by ±20 % between runs (JIT warm-up), the WASM ones by a few per cent.
 
 ## Game-side adapter (`?fdm=wasm`): design note
 
-The adapter is `src/flight/wasm-model.js` (fixed wing: adapter steps 1–5, helicopter: step 6a); the `?fdm=wasm` flag in
-the hosts is still open. This section fixed the shape so the two pieces meet without rework.
+The adapter is `src/flight/wasm-model.js` (fixed wing: adapter steps 1–5, helicopter: step 6a); the worker takes it in
+step 8, and main.js got the `?fdm=wasm` flag in step 9. This section fixed the shape before the pieces were written; item 1
+and "Using `?fdm=wasm`" below describe what main.js does now.
 
 ### Where it plugs in
 
@@ -233,12 +234,12 @@ publisher reads the model's properties in schema key order. The adapter is there
 host: `src/flight/wasm-model.js` wraps `fdm-wasm.mjs` in the FixedWingModel / HelicopterModel interface. Both hosts
 (in-thread and worker) take it unchanged.
 
-1. **Factory and flag.** main.js picks the factory in one place (`def.spec.category === 'helicopter' ?
-   createHelicopterModel : createFixedWingModel`, src/app/main.js). A `createWasmFixedWing / createWasmHelicopter`
-   pair with the same `(spec, { contacts, failureSeed })` signature replaces them there (and in the worker's init)
-   when `?fdm=wasm` is set, the module compiled, and the spec is ported. Otherwise the JS factories are used. Compile once and early (`WebAssembly.compileStreaming`, awaited at boot / in the worker's init message),
-   because `attach` is synchronous. If the fetch or compile fails, fall back to JS with one console warning. The
-   failure seed comes from `host.newSeed()` as for the JS model (`opts.failureSeed` → `gk_*_new(…, seed)`).
+1. **Factory and flag.** main.js picks the factory in one place (`loadAircraft`, by `def.spec.category`). With
+   `?fdm=wasm` it compiles the .wasm once at boot (`fetch` + `WebAssembly.compile`, never rejecting: `{ module }` or
+   `{ error }`), because `attach` is synchronous. The in-thread host builds `createWasmFixedWing / createWasmHelicopter`
+   from that module (same `(spec, { contacts, failureSeed })` signature); the worker gets the module in
+   `init { fdm }`. If the fetch or compile fails, the JS factories are used (see "Using `?fdm=wasm`"). The failure
+   seed comes from `host.newSeed()` as for the JS model (`opts.failureSeed` → `gk_*_new(…, seed)`).
 2. **World.** The WASM imports `gokyuzu_world.{gk_ground, gk_water, gk_on_runway, gk_hit, gk_span, gk_obstacle_height}`.
    These map one to one onto `composeQueries` (src/sim/world-query.js): `getGroundHeight`, `isWater`, `isOnRunway`,
    `hitTest`, `getObstacleSpan`, `getObstacleHeight`. The page world and the worker's world mirror both provide
@@ -287,7 +288,7 @@ host: `src/flight/wasm-model.js` wraps `fdm-wasm.mjs` in the FixedWingModel / He
    scenarios in `tests/sim-wasm.test.mjs`: lift-off, commands, engine failures, touchdown / crash snapshots, assist
    lift / landing / blocked / water, route LNAV to the hover point, random failures).
 3. Route: `route_load` + write-back (see blocker 4; adapter step 5, the helicopter through the same base in step 6a), then `?fdm=wasm` in both
-   hosts, with a game-level smoke test.
+   hosts (adapter steps 8–9; checked by hand in the browser, an automated game-level smoke test is still open).
 4. CI: `wasm-replay.mjs` over the recordings, plus the sim suites with the WASM model (local only for now: CI runs
    the JS mode). The sim suites (sim-parity, sim-view, sim-worker) build their models through `tests/fdm.mjs`:
    `GK_FDM=wasm` (`npm run test:wasm`, with sim-wasm; the build at `GK_FDM_WASM` or the `wasm` profile output, its
@@ -301,6 +302,38 @@ host: `src/flight/wasm-model.js` wraps `fdm-wasm.mjs` in the FixedWingModel / He
 
 The assist layer's readout is already in the state block; the shim maps it back to `assist.phase / cue / prot / app / at`
 objects, and the NAV block to the `nav` object (`kind` / `phase` strings, `rw` → the runway end).
+
+### Using `?fdm=wasm`
+
+Build the core once (`cd rust && cargo build --profile wasm --target wasm32-unknown-unknown -p gokyuzu-wasm --features
+host-math`), start the dev server (`npm run dev`), and add `?fdm=wasm` to the game URL; with `&sim=worker` the worker
+host runs it. main.js fetches `rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm` relative to itself (the dev
+server serves the repository), compiles it once at boot, and hands the same `WebAssembly.Module` to the in-thread
+factories (`src/flight/wasm-load.js`, imported only with the flag) or to the worker's `init { fdm }`.
+`window.__game.fdm` (main.js's `state`) says which model runs (`'wasm'` / `'js'`, also `'js'` without the flag; unset
+until the first aircraft is built), and `__game.fdmReason` (a string) why it is not the one asked for.
+
+- **Fallback.** A missing or broken .wasm (a network or HTTP error: the HTTP message names the build command; a 10 s
+  timeout where `AbortSignal.timeout` exists; a compile error), an in-thread instantiate or adapter import that
+  failed, a model the core will not build (a refused spec, or a trap in its constructor), a worker that cannot use the
+  module, or a worker create that failed while the worker ran the core (the in-thread fallback then does not retry the
+  same module) leaves the JS models: one `[fdm]` console warning, and a HUD line after the loading screen. Without the
+  flag nothing changes: no fetch, no import, no listener.
+- **In-thread failure.** A core that fails mid-flight (a trap or Rust panic, stack exhaustion, or a world callback
+  that threw through it: `model.poisoned`) halts the frame loop, pauses audio and reloads the page without `fdm`
+  (HUD message first; the flight restarts, it is not resumed). The step is caught in `simulate` (no `frame()` on the
+  dead core; there a `RangeError` / `InternalError` counts too, as stack exhaustion). A synchronous call from the frame
+  loop or an input handler (`frame()`, a command, a reset) reaches the same path through a window `error` listener,
+  which takes only a `WebAssembly.RuntimeError` or a poisoned model. A failure inside an async boot step (the first
+  reset, a resume) is an unhandled rejection and does not reload. Other exceptions propagate as before.
+- **Worker failure.** The worker reports a failed core as fatal (adapter step 8). The host fails once, and main.js's
+  `onFail` (only while the worker host is the active one; a failed create takes the fallback above) reloads without
+  `sim` and, when the worker ran the WASM core, without `fdm`. That holds for any worker death, not only a core
+  failure: the same core would otherwise be tried again in-thread.
+- **Not covered.** The publish build (`dist/`) bundles the adapter chunk but does not copy the .wasm, and main.js
+  names it by its place in the source tree (`/rust/target/…`), so with the flag a published build falls back to JS
+  (the reason is the host's answer: an HTTP error, or a compile error if it serves a page). `dist/` has no worker
+  entry (`worker.bundle.js`) either, so `&sim=worker` falls back in-thread there (a worker that fails to start). Both are separate work.
 
 ## Status
 
@@ -320,5 +353,8 @@ objects, and the NAV block to the `nav` object (`kind` / `phase` strings, `rw` �
       re-create disposes the previous WASM model. A failing core (a trap / Rust panic, stack exhaustion, or a world
       callback that threw through it: `model.poisoned`) is fatal: the worker drops model and core and refuses later
       messages, the host fails once (`onFail`), terminates the worker and takes no late result (adapter step 8)
-- [ ] the `?fdm=wasm` flag in main.js (both hosts), serving the .wasm, the fallback
+- [x] the `?fdm=wasm` flag in main.js (both hosts), the fallback, the in-thread failure path (adapter step 9; see
+      "Using `?fdm=wasm`")
+- [ ] the .wasm (and the worker entry) in the publish build (`dist/`)
+- [ ] an automated game-level smoke test with `?fdm=wasm` (so far by hand in the browser)
 - [ ] a live JS / WASM compare of route approaches over terrain and obstacles (the recordings' world is flat)
