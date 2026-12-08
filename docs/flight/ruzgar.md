@@ -116,14 +116,15 @@ teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumala
   - O'dan önce rota rehberliği tazelenir (`_updateNav(0)`): aynı karede eklenen noktalar NAV olarak bağlanır.
   - Eller serbest tutucu tohumlanırken `settling` temizlenir: SAS çubuk hareketi sırasında kapatılıp açılınca hedef
     hız kaymaz (77 → 48 kt yerine 77 kt).
-  - "İnişe geç" rotanın son noktasına güdümlü hover'dayken AFCS'e dokunmaz (a71d3b6 davranışı): güdümlü hover noktaya
-    uçmayı sürdürür, iniş orada olur ve rota varışta tamamlanır (35l: noktaya 0,7 m, `active` 1; yalnız kolla yeniden
-    kalkışta rota geri alınmaz, 13,6 m). Yeniden seçim ve yeniden yakalama olmadığından 40 m/s'de 40 kt seçici cruise
-    seçip denizin üstüne uçmuyor (35j: kuru zeminde, noktaya 0,7 m), deniz üstünden kıyı noktasına varışta su üstünde
-    asılı kalmıyor (35m) ve çatı kenarını geçtiği karede bayat radar yüksekliğiyle 164 m'ye tırmanmıyor (35k: en çok
-    115,9 m). İstek anında `guided` bayrağı tutulur: rota noktanın ardına uzatılıp AFCS NAV'a geçerse iniş NAV'dan
-    devralır gibi `engage` eder (35i); varış, pilot devralması ya da rota silinmesiyle bayrak düşer. NAV modundan
-    devralma eskisi gibi `engage` ile.
+  - "İnişe geç" rotanın son noktasına güdümlü hover'dayken AFCS'e dokunmaz; iniş mantığı staging'deki a71d3b6 ile
+    aynıdır. Güdümlü hover noktaya uçmayı sürdürür, iniş orada olur, rota varışta tamamlanır (35l: noktaya 0,7 m,
+    `active` 1; yalnız kolla yeniden kalkışta rota geri alınmaz, 13,6 m). Rota uzatılır ya da "Direkt git" verilirse
+    iniş yeni son noktaya uçup orada olur (35i, 35o). Yeniden seçim ve yeniden yakalama yapılmadığından şu ara adaylardaki
+    gerilemeler yok:
+    - 40/45 m/s'de 40 kt seçici cruise seçip noktayı geçmiyor (35j, 35n);
+    - deniz üstünden kıyı noktasına varışta su üstünde asılı kalmıyor (35m);
+    - çatı kenarında bayat radar yüksekliğiyle tırmanmıyor (35k; 35p: kenardan 30 kare önce uzak nokta eklense de en çok
+      109 m).
   - `setWeather` sensörleri, önceki ya da yeni ayardan biri hareketli havaysa örnekler (rüzgârdan rüzgâra da); iki taraf
     da sakinse örnek yaşı değişmez (40 kt eşiğinde aynı karede O, ayar çağrılmamış gibi seçer).
   - GPU sonrası devam (`gpu-resume.js`): rotayı uçmayan (`lnav: false`) bir tutucu, rota haritaya geri konmadan önce
@@ -207,13 +208,16 @@ Testler:
 - **HUD α/β.** Eşik staging gibi yer hızı (`|v|² > 25`) ve hava hızı > 5 m/s; park hâlinde yan rüzgârda 0. Üstünde
   modelin yayınladığı değerler (sakin havada staging'den ≤ 0,14° fark, Fable kabul etti; UH-60 kayma tuğlası ≤ 1,67 px).
   İsteğe bağlı: havasızken staging'in atan2 yolu korunabilir (HUD hava durumunu bilmiyor). HUD için düğüm testi yok.
-- **WASM bağdaştırıcısı (`?fdm=wasm`).** "İnişe geç"ten önce `_syncRoute` yok; O LNAV çalıştırınca görünüm aynı karede
-  tazelenmiyor (boş rotaya iki nokta + O: JS nokta `1`, WASM boş ad yayınlar; bir sonraki adımda eşitlenir).
 - **NAV'dan devralmada `_aglCG`.** "İnişe geç" NAV modundan `engage(_sens)` ile devralıyor (eski davranış); taze AGL
   kullanmıyor. NAV hover dışı tutucu barometrik olduğundan etkisi yok, ama tutarlılık için ayrı iş.
 - **Rota bitmeden inişten sonra destekli kalkış.** NAV'dan ya da güdümlü hover'a varmadan "İnişe geç" ile inince rota
   etkin kalıyor; destekli kalkış rotayı geri alıp noktaya uçuyor (a71d3b6'da da var). Ürün kararı: temasta varış
   yarıçapı içindeyse `route.sequence()` ya da destekli kalkışta NAV'a kendiliğinden bağlanmama.
 - **İniş sırasında "Rotayı uç".** İnişi iptal etmiyor.
+- **Hızlı güdümlü hover.** ≥ 60 m/s'de 50–100 m öndeki noktaya güdümlü hover 400 m'den fazla taşınca NAV'a dönüp düz
+  uçup gidiyor (kök neden `toNav` / LNAV; a71d3b6'da da var).
+- **Yakın kıyı ötesine uzatma.** Rota kıyının hemen ötesine uzatılınca güdümlü hover su üstünde kalabiliyor.
+- **HUD aşaması.** İniş NAV ile uçarken HUD aşaması "slow" kalıyor.
+- **WASM komut sırası.** `wasm-model.js` (O karesinde boş isim, "İnişe geç"ten önce `_syncRoute` yok).
 - **Test boşluğu.** O'dan hemen önce `setWeather(null)` / `{}` / `{seed}` ile 40 kt geçişini karşılaştıran test yok.
 - **METAR vekili kapsam dışı.**

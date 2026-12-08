@@ -1576,24 +1576,28 @@ let curve = [];
     check('35h. Route points added in the frame of O: engaged in nav, climbing toward the 500 m points',
       mode === 'nav' && f.afcs.ap.mode === 'nav' && f.position.y > 360, `mode ${mode} → ${f.afcs.ap.mode}, alt ${f.position.y.toFixed(1)} m`);
   }
-  // i) "İnişe geç" in the guided hover to the route's last point (250 m away), the route extended before the next step:
-  //    the landing keeps an ordinary hover hold and touches down within 200 s
+  // i) "İnişe geç" in the guided hover to the route's last point (250 m away, 500 ft), the route extended to a point
+  //    2 km out 2 s later: the landing flies on to the route's new last point and goes down there (within 3 m, route
+  //    complete: active 2) within 300 s
   {
     const f = make();
-    f.reset({ x: 0, z: 0, heading: 0, altitude: 300, speed: 0 }, flatWorld);
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 156, speed: 0 }, flatWorld);
     const inp = newInput({ throttle: f.pendingThrottle });
     fly(f, flatWorld, inp, 1);
-    const r = navLeg2(f, [[0, -250, 300]]);
+    const r = createRoute(); f.setRoute(r); r.setDefaultAlt(152.4); r.add(0, -250, {});
     f.engageNav();
     fly(f, flatWorld, inp, 1);
     const guided = f.afcs.navHover;
     f.setAssist(true);
     const req = f.assist.requestApproach();
-    r.add(0, -20000, { alt: 300 });
+    fly(f, flatWorld, inp, 2);
+    r.add(0, -2000, {});
     let td = null;
-    for (let i = 0; i < 200 * 60 && td === null; i++) { f.step(1 / 60, inp, flatWorld); if (f.onGround) td = (i + 1) / 60; }
-    check('35i. "İnişe geç" in the guided hover, the route extended right after: touchdown within 200 s',
-      guided && req && td !== null && !f.crashed, `guided ${guided}, requested ${req}, touchdown ${td === null ? '—' : td.toFixed(1) + ' s'}, mode ${f.afcs.ap.mode}`);
+    for (let i = 0; i < 300 * 60 && td === null && !f.crashed; i++) { f.step(1 / 60, inp, flatWorld); if (f.onGround) td = (i + 1) / 60; }
+    const off = Math.hypot(f.position.x, f.position.z + 2000);
+    check('35i. "İnişe geç" in the guided hover, the route extended 2 s later: touchdown within 3 m of the new last point within 300 s, route complete',
+      guided && req && td !== null && off < 3 && r.active === 2 && !f.crashed,
+      `guided ${guided}, touchdown ${td === null ? '—' : td.toFixed(1) + ' s'}, ${off.toFixed(1)} m from the new point, active ${r.active}, mode ${f.afcs.ap.mode}`);
   }
   // "İnişe geç" in the guided hover to the route's last point: the hover flies on to the point and lands there
   const fly60 = (f, world, inp, secs, stop) => { for (let i = 0; i < Math.round(secs * 60); i++) { f.step(1 / 60, inp, world); if (f.crashed) return null; if (stop && stop()) return (i + 1) / 60; } return null; };
@@ -1670,6 +1674,76 @@ let curve = [];
     check('35k. "İnişe geç" in the guided hover in the frame of crossing onto a 50 m roof: max altitude over 20 s < 118 m',
       bad.length === 0,
       `${bad.length}/${cs.length} starts fail; ` + (c ? `guided ${c.guided}, mode ${c.mode}, max altitude ${c.hi.toFixed(2)} m` : 'no crossing frame'));
+  }
+  // n) "İnişe geç" in the guided hover at 45 m/s (500 ft) to a point 75 m behind, 1 s after "Rotayı uç": touchdown
+  //    within 3 m of the point within 200 s, route complete; lever-only lift-off < 20 m MSL 60 s later
+  {
+    const f = make();
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 152.4 + GROUND, speed: 45 }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    const r = createRoute(); f.setRoute(r); r.setDefaultAlt(152.4); r.add(0, 75, {});
+    f.engageNav();
+    fly(f, flatWorld, inp, 1);
+    const guided = f.afcs.navHover;
+    f.setAssist(true);
+    const req = f.assist.requestApproach();
+    const td = fly60(f, flatWorld, inp, 200, () => f.onGround);
+    const off = Math.hypot(f.position.x, f.position.z - 75), active = r.active;
+    inp.throttle = 0; fly(f, flatWorld, inp, 3);
+    let eng = false;
+    fly(f, flatWorld, inp, 60, 1 / 60, () => { if (!f.afcs.ap.on && !eng) inp.throttle = Math.min(0.7, inp.throttle + 0.3 / 60); else eng = true; });
+    check('35n. "İnişe geç" in the guided hover at 45 m/s to a point 75 m behind: touchdown within 3 m, route complete, lever-only lift-off < 20 m MSL after 60 s',
+      guided && req && td !== null && off < 3 && active === 1 && f.position.y < 20 && !f.crashed,
+      `guided ${guided}, touchdown ${td === null ? '—' : td.toFixed(1) + ' s'}, ${off.toFixed(1)} m from the point, active ${active}, after lift-off ${f.position.y.toFixed(1)} m MSL`);
+  }
+  // o) "Direkt git" (route.directToPoint + "Rotayı uç") 2 s into a landing from the guided hover: flown to the new point
+  //    and landed there (within 3 m)
+  {
+    const f = make();
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 156, speed: 0 }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 1);
+    const r = createRoute(); f.setRoute(r); r.setDefaultAlt(152.4); r.add(0, -250, {});
+    f.engageNav();
+    fly(f, flatWorld, inp, 1);
+    f.setAssist(true);
+    const req = f.assist.requestApproach();
+    fly(f, flatWorld, inp, 2);
+    r.directToPoint(0, -2000);
+    const nav = f.engageNav();
+    const td = fly60(f, flatWorld, inp, 300, () => f.onGround);
+    const off = Math.hypot(f.position.x, f.position.z + 2000);
+    check('35o. "Direkt git" during a landing from the guided hover: flown to the new point and landed within 3 m',
+      req && nav && td !== null && off < 3 && !f.crashed,
+      `touchdown ${td === null ? '—' : td.toFixed(1) + ' s'}, ${off.toFixed(1)} m from the new point (z ${f.position.z.toFixed(0)} m), mode ${f.afcs.ap.mode}`);
+  }
+  // p) "İnişe geç" from the start of a guided hover (115 m MSL, 8 m/s, point 240 m ahead on a 50 m roof, route at 200 ft),
+  //    a far point added 30 frames before the roof edge: max altitude over the 20 s after < 118 m (several starts)
+  {
+    const run = (k, addAt) => {
+      const f = make();
+      f.reset({ x: 0, z: -60 - k * (8 / 60 / 12), heading: 0, altitude: 115, speed: 8 }, ROOF);
+      const inp = newInput({ throttle: f.pendingThrottle });
+      const r = createRoute(); f.setRoute(r); r.setDefaultAlt(60.96); r.add(0, -300, {});
+      f.engageNav();
+      f.setAssist(true);
+      let cross = -1, hi = -1e9;
+      for (let i = 0; i < 2400; i++) {
+        if (i === 0) f.assist.requestApproach();
+        if (i === addAt) r.add(0, -20000, {});
+        const h0 = f.agl;
+        f.step(1 / 60, inp, ROOF);
+        if (cross < 0 && f.agl < h0 - 25) { cross = i; if (addAt == null) return { cross }; }
+        if (addAt != null && i >= addAt && i < addAt + 1200) hi = Math.max(hi, f.position.y);
+        if (addAt != null && i >= addAt + 1200) break;
+      }
+      return { cross, hi, crashed: f.crashed };
+    };
+    const his = [];
+    for (let k = 0; k < 12; k += 2) { const { cross } = run(k, null); his.push(cross < 0 ? Infinity : (run(k, cross - 30).hi)); }
+    const worst = Math.max(...his);
+    check('35p. Landing from the guided hover, a far point added 30 frames before a 50 m roof edge: max altitude over 20 s < 118 m',
+      worst < 118, `max altitude ${his.map((h) => h.toFixed(1)).join(' / ')} m`);
   }
 }
 

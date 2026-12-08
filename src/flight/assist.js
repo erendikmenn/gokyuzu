@@ -707,12 +707,10 @@ class HeliAssist {
     // a route on the map: the hold flew it (nav resets the speed target every step, so it never slowed down); the
     // landing takes over from the present flight like a pilot input does (cruise / hover hold)
     if (m.afcs.ap.mode === 'nav') { const nav = m.afcs.nav; m.afcs.nav = null; m.afcs.engage(m._sens); m.afcs.nav = nav; }
-    // the guided hover to the route's last point: already a coupled hover hold at the height it flies; it becomes an
-    // ordinary hover hold over the present position (no re-selection: at 40 kt+ the selector would pick cruise and
-    // fly on; no re-capture from the sensors, which may lag the readout by a frame at a roof edge)
     // the guided hover to the route's last point stays as it is: it flies on to the point and the landing goes down there
-    // (route complete on arrival); `guided`: a point added behind it meanwhile does not take the landing along (_landingFrame)
-    this.app = { stage: 'slow', name: '', t: 0, dist: 0, dir: 0, glide: 0, vert: 0, lateral: 0, water: false, guided: m.afcs.navHover };
+    // (route complete on arrival; no re-selection / re-capture: at 40 kt+ the selector would pick cruise, the sensors may
+    // lag a roof edge by a frame)
+    this.app = { stage: 'slow', name: '', t: 0, dist: 0, dir: 0, glide: 0, vert: 0, lateral: 0, water: false };
     this._emit('approach', { runway: '', via: 'button' });
     return true;
   }
@@ -839,11 +837,6 @@ class HeliAssist {
     a.t += dt;
     if (!ap.on) {                                     // the player took over (O / collective jump)
       this.app = null; this._emit('approach', { off: true }); return;
-    }
-    if (a.guided) {
-      // the route was extended behind the point (AFCS: guided hover → nav): the landing takes over as from nav
-      if (ap.mode === 'nav') { const nav = m.afcs.nav; m.afcs.nav = null; m.afcs.engage(m._sens); m.afcs.nav = nav; a.guided = false; }
-      else if (!m.afcs.navHover) a.guided = false;       // arrived (route complete) / the pilot took over / route cleared
     }
     const gs = Math.hypot(m._sens.gsF, m._sens.gsR);
     a.water = water(m._pos.x, m._pos.z);
