@@ -157,6 +157,8 @@ const optBool = (v) => (v === undefined || v === null ? NaN : v ? 1 : 0);
 const optNum = (v) => (v === undefined || v === null ? NaN : +v);
 
 export async function loadFdmWasm(source) {
+  const spanScratch = { bottom: -Infinity, top: -Infinity };
+  const poison = (e) => { if (cur) cur.poisoned = true; return e; };
   let cur = null;                // the model whose call is in progress (world callbacks, hits)
   let ex = null;
   let f64 = null;
@@ -166,19 +168,25 @@ export async function loadFdmWasm(source) {
       gk_sin: Math.sin, gk_cos: Math.cos, gk_tan: Math.tan, gk_asin: Math.asin, gk_acos: Math.acos, gk_atan: Math.atan,
       gk_atan2: Math.atan2, gk_exp: Math.exp, gk_log: Math.log, gk_log2: Math.log2, gk_tanh: Math.tanh, gk_pow: Math.pow,
     },
+    // A world callback that throws unwinds through the Rust frames without their cleanup: the core's state is undefined
+    // from then on, so the model is marked poisoned (model.poisoned; the hosts drop it) before the error goes on.
     gokyuzu_world: {
-      gk_ground: (x, z) => cur._world.getGroundHeight(x, z),
-      gk_water: (x, z) => (cur._world.isWater(x, z) ? 1 : 0),
-      gk_on_runway: (x, z) => (cur._world.isOnRunway(x, z) ? 1 : 0),
+      gk_ground: (x, z) => { try { return cur._world.getGroundHeight(x, z); } catch (e) { throw poison(e); } },
+      gk_water: (x, z) => { try { return cur._world.isWater(x, z) ? 1 : 0; } catch (e) { throw poison(e); } },
+      gk_on_runway: (x, z) => { try { return cur._world.isOnRunway(x, z) ? 1 : 0; } catch (e) { throw poison(e); } },
       // hit objects of the call in progress; slots are reused (no allocation once the array has grown)
-      gk_hit: (x, y, z, r) => { const h = cur._world.hitTest(x, y, z, r); if (!h) return -1; cur._hits[cur._nHits] = h; return cur._nHits++; },
+      gk_hit: (x, y, z, r) => {
+        try { const h = cur._world.hitTest(x, y, z, r); if (!h) return -1; cur._hits[cur._nHits] = h; return cur._nHits++; } catch (e) { throw poison(e); }
+      },
       gk_span: (x, z, out) => {
-        const s = cur._world.getObstacleSpan(x, z);
+        // (a scratch for the world to fill, both fields: no object per query; the returned one is read, whichever it is)
+        let s;
+        try { s = cur._world.getObstacleSpan(x, z, spanScratch); } catch (e) { throw poison(e); }
         if (!s) return 0;
         const m = mem(); m[out >> 3] = s.bottom; m[(out >> 3) + 1] = s.top;
         return 1;
       },
-      gk_obstacle_height: (x, z) => cur._world.getObstacleHeight(x, z),
+      gk_obstacle_height: (x, z) => { try { return cur._world.getObstacleHeight(x, z); } catch (e) { throw poison(e); } },
     },
   };
   const mod = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
@@ -203,6 +211,7 @@ export async function loadFdmWasm(source) {
   class WasmModel {
     constructor(f, S, actions, spec, { seed = (Date.now() ^ 0x9e3779b9) >>> 0, contacts } = {}) {
       this._f = f; this._S = S; this._actions = actions;
+      this.poisoned = false;   // (a world callback threw through the core: see gokyuzu_world)
       // rig contacts: { name, kind, position } (worker-host.js sends the same plain copy); none = spec.contacts
       const c = contacts && contacts.length ? JSON.stringify(contacts.map((k) => {
         const p = k.position || k;

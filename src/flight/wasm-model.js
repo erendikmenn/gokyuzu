@@ -383,6 +383,8 @@ class WasmBase {
   _emitSnap() { return null; }
   _showAtEmit() {}
   dispose() { this._w.dispose(); }
+  /** The core's state is undefined (a world callback threw through it): the hosts drop the model. */
+  get poisoned() { return this._w.poisoned === true; }
 }
 
 export class WasmFixedWing extends WasmBase {
