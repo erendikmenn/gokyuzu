@@ -115,6 +115,23 @@ check('port lookup: exact string and RegExp', findPort(mA).factory() === 'sky' &
     r.every(Boolean), r.map((x) => (x ? 1 : 0)).join(''));
 }
 
+// dynamic instancing (node-backend.js installInstancingRule, installed with the policy above): three's per-draw FULL
+// rule kept for static objects only; the observer class a node material builds is the one patched
+{
+  const THREE = await import('three');
+  const { NodeMaterial, NodeMaterialObserver } = await import('three/webgpu');
+  const im = (dyn, st) => {
+    const o = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), 2);
+    if (dyn) o.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (st) o.static = true;
+    return o;
+  };
+  const obs = new NodeMaterial().setupObserver({ material: new NodeMaterial(), object: im(true, false), context: {} });
+  check('dynamic instancing: a node material\'s observer is the patched NodeMaterialObserver; FULL every draw only for a static object (equals() decides otherwise)',
+    obs instanceof NodeMaterialObserver && obs.hasDynamicInstancing(im(true, false)) === false && obs.hasDynamicInstancing(im(true, true)) === true
+    && obs.hasDynamicInstancing(im(false, true)) === false && obs.hasDynamicInstancing(new THREE.Mesh()) === false);
+}
+
 // three r187 assumptions the policy wraps (re-check on a three upgrade: node_modules/three)
 {
   const T = (f) => fs.readFileSync(path.join(ROOT, 'node_modules/three/src', f), 'utf8');
@@ -129,6 +146,10 @@ check('port lookup: exact string and RegExp', findPort(mA).factory() === 'sky' &
     (rr.match(/this\._nodes\.needsRefresh\( renderObject \)/g) || []).length >= 2 && /needsRefresh\( renderObject \) \{[\s\S]{0,200}monitor\.needsRefresh\( renderObject, nodeFrame \)/.test(nm));
   check('three: SHARED refresh updates the nodes and uploads the shared (render-group) uniform groups only',
     /RenderObjectRefreshType\.SHARED \) \{\s*this\._nodes\.updateBefore\( renderObject \);\s*this\._nodes\.updateForRender\( renderObject \);\s*this\._bindings\.updateSharedForRender\( renderObject \);/.test(rr));
+  check('three: equals() compares an instanced mesh\'s instanceMatrix / instanceColor identity and version (the dynamic-instancing rule is off), static objects skip equals(), attributes upload on a version change',
+    /renderObjectData\.instanceMatrix !== object\.instanceMatrix \|\|\s*renderObjectData\.instanceMatrixVersion !== object\.instanceMatrix\.version \|\|\s*renderObjectData\.instanceColor !== object\.instanceColor \|\|\s*renderObjectData\.instanceColorVersion !== instanceColorVersion/.test(obs)
+    && /if \( isStatic \|\| isBundle \)\s*return refreshType;/.test(obs)
+    && /data\.version < attribute\.version \|\| attribute\.usage === DynamicDrawUsage/.test(T('renderers/common/Attributes.js')));
 }
 
 // probe with a node backend (fake): draw calls and programs from the backend, dev fields carry rb / dz
