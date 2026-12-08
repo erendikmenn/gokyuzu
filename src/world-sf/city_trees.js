@@ -144,6 +144,9 @@ export async function createCityTrees(ctx) {
 
   // ---- tiles ------------------------------------------------------------------------------------------------------
   const tiles = new Map();
+  // tree clearing zones (clear-zones.js, set by the landmark layer): no tree inside them; tiles loaded before a zone
+  // arrived (or that a moved zone left) are dropped and stream in again filtered
+  const clr = ctx.treeClear || null;   // (subscribed at the end, once everything it touches exists)
   const avail = new Map(meta.tiles.map((t) => [`${t.i}_${t.j}`, t]));
   const size = meta.size;
   const nS = species.length;
@@ -196,6 +199,7 @@ export async function createCityTrees(ctx) {
     for (let k = 0; k < n; k++) {
       const o = 16 + k * 12;
       const x = dv.getFloat32(o, true), z = dv.getFloat32(o + 4, true);
+      if (clr && clr.zones.length && clr.contains(x, z)) continue;   // a landmark's tree clearing zone
       const s = dv.getUint8(o + 8), h = dv.getUint8(o + 9) / 4, r = dv.getUint8(o + 10), c = dv.getUint8(o + 11);
       const ci = Math.min(nc - 1, Math.max(0, Math.floor((x - x0) / CELL))), cj = Math.min(nc - 1, Math.max(0, Math.floor((z - z0) / CELL)));
       const bk = ci * nc + cj;
@@ -406,6 +410,17 @@ export async function createCityTrees(ctx) {
     }
     return best;
   }
+
+  if (clr) clr.subscribe((changed) => {
+    for (const [key, t] of tiles) {
+      const [i, j] = key.split('_').map(Number);
+      // (a tile still loading is filtered with the current zones when it is processed; a failed one keeps its retry wait)
+      if (t.state !== 'ready' && t.state !== 'processing') continue;
+      if (clr.overlaps(i * size, (i + 1) * size, j * size, (j + 1) * size, changed)) { t.state = 'evicted'; tiles.delete(key); }
+    }
+    streamTimer = 1;
+    dirty = true;
+  });
 
   return {
     object: group,

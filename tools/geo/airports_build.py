@@ -1462,6 +1462,10 @@ def build_ltfm():
     cc = list(mrr.exterior.coords)[:4]
     e = max(((cc[k], cc[k + 1]) for k in range(3)), key=lambda ab: math.dist(*ab))
     rot = math.atan2(-(e[1][1] - e[0][1]), e[1][0] - e[0][0])          # long axis in Blender XY (y = -z)
+    # the outline fixes the axis only up to 180°, which decides the side the wing (and its dark slot) faces: take the
+    # turn that shows the slot rising to the right on the face seen from the south-east apron, as on the Commons photo
+    # 'Istanbul Airport "Lalekule"' (the ref_compare pose ltfm_tower)
+    rot = rot % math.pi
     L2, W2 = math.dist(*e) / 2, min(math.dist(cc[k], cc[k + 1]) for k in range(3)) / 2
     # its elliptical podium (OSM way 572703382, 85.5 x 35.2 m) is part of the model; the tower is centred on it
     pod = None

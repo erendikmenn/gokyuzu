@@ -126,7 +126,7 @@ function collectEmissive(meshes) {
   for (const m of meshes) {
     const mat = m.material;
     if (mat.emissiveMap || /glass|win|night|lamp|light/i.test(mat.name)) {
-      const NIGHT = { fac_terminal: 1.1, fac_glass: 1.0, fac_office: 1.2, fac_garage: 1.0, fac_mil_stucco: 1.0, glass_cab: 0.8 };
+      const NIGHT = { fac_terminal: 1.1, fac_glass: 1.0, fac_office: 1.2, fac_garage: 1.0, fac_mil_stucco: 1.0, glass_cab: 0.8, glass_cab_ist: 0.8 };
       mat.userData.nightMax = mat.userData.nightMax ?? NIGHT[mat.name] ?? (mat.emissiveMap ? 1.2 : 1.0);
       if (!mat.emissiveMap && mat.emissive && mat.emissive.getHex() === 0) mat.emissive.set(0xffc98a);
       out.push(mat);

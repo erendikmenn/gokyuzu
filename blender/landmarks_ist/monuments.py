@@ -132,6 +132,103 @@ def build_kiz(lod):
     return b
 
 
+def rail_band(mb, pts, z0, z1, closed=True, ts=2.0):
+    """See-through railing (alpha-clipped 'rail' texture, double sided) along a 2D polyline."""
+    n = len(pts)
+    u = 0.0
+    for i in range(n if closed else n - 1):
+        (x0, y0), (x1, y1) = pts[i], pts[(i + 1) % n]
+        L = math.hypot(x1 - x0, y1 - y0)
+        mb.quad((x0, y0, z0), (x1, y1, z0), (x1, y1, z1), (x0, y0, z1),
+                uv=[(u / ts, 0.0), ((u + L) / ts, 0.0), ((u + L) / ts, 1.0), (u / ts, 1.0)])
+        u += L
+
+
+# the _ty rebuild (group 'ty'): proportions measured on the Commons photo "Kız Kulesi Mars 2013" (Arild Vågen,
+# CC BY-SA 3.0), scaled to the flagpole top (~31 m above the sea; balcony ~11.7 m, dome base ~17 m): a ~6.7 m square
+# ashlar shaft to the balcony, a gallery with a railing, a white octagonal storey with small windows, a bell-shaped
+# lead dome, a small railed lantern, a tall flagpole with the flag; low white annexes (eave 2.4-4.3 m) under red-tile hipped
+# roofs on a railed stone quay ~1 m above the water. The OSM heights of the annex parts (10-15 m) are building:part
+# guesses and would hide the shaft; w398303494 (8 x 8 m, 18 m) is the tower's own base block, built here as the shaft.
+KIZ_TOWER_IDS = ('w398219280', 'w398210643', 'w398303494')
+KIZ_DOME = [(3.15, 17.7), (3.25, 18.3), (3.05, 19.2), (2.8, 20.1), (2.0, 20.85), (1.2, 21.35)]   # bell: flared foot, waist
+
+
+def build_kiz_ty(lod):
+    s, o, h = site('kiz_kulesi')
+    b = Build('kiz_kulesi_ty', 'Kız Kulesi', lod)
+    rails = lod < 2
+    quay = 1.0
+    isl = s['islet']
+    if isl:
+        P = ccw([tuple(p) for p in isl])
+        extrude(b['stone_plain'], P, -3.0, quay, 4, 4, top=True)
+        if rails:
+            rail_band(b['rail'], P, quay, quay + 1.1)
+        if b.meta:
+            x0, y0 = np.min(np.array(isl), axis=0)
+            x1, y1 = np.max(np.array(isl), axis=0)
+            b.cbox((x0, y0, -3.0), (x1, y1, quay))
+    for bl in s['buildings']:
+        if bl['id'] in KIZ_TOWER_IDS:
+            continue
+        P = [tuple(p) for p in bl['poly']]
+        H = bl['height'] or 6.0
+        eave = quay + (4.3 if H >= 12 else 3.2 if H >= 8 else 2.4)          # white plaster, one window row per band
+        extrude(b['annex'], P, quay - 0.2, eave, 4, eave - quay, top=False, v0=quay)
+        cx, cy, ang, hl, hs = obb(P)
+        gable_hip(b['tile_red'], cx, cy, ang, hl + 0.45, hs + 0.45, eave, min(1.5, hs * 0.62))
+        b.cbox((cx - hl, cy - hs, quay), (cx + hl, cy + hs, eave + 1.5), yaw=ang)
+    a = 3.35
+    n = 8 if lod < 2 else 6
+    z_bal, z_drum, z_dome = 13.75, 14.05, 17.7          # photo: balcony ~13 m over the quay, dome springing ~16.5 m
+    base = next((bl for bl in s['buildings'] if bl['id'] == 'w398210643'), None)
+    yaw = obb([tuple(p) for p in base['poly']])[2] if base else 0.0                     # the shaft follows its OSM base
+    cy_, sy_ = math.cos(yaw), math.sin(yaw)
+
+    def sq(r):
+        return [(x * cy_ - y * sy_, x * sy_ + y * cy_) for x, y in ((-r, -r), (r, -r), (r, r), (-r, r))]
+    extrude(b['kiz_stone'], sq(a), 0.0, z_bal - 0.5, 4, 4, top=False)
+    extrude(b['white'], sq(a + 0.3), z_bal - 0.5, z_bal - 0.2, 4, 4, top=False, bottom=True)        # cornice
+    # the gallery: a square balcony slab 1.1 m out from the shaft on stone corbels, dark iron railing
+    extrude(b['stone_plain'], sq(a + 1.1), z_bal - 0.2, z_drum, 4, 4, top=True, bottom=True)
+    if lod == 0:
+        for i in range(4):
+            for f in (-0.6, 0.0, 0.6):
+                cx, cy = (a + 0.55) * math.cos(i * math.pi / 2), (a + 0.55) * math.sin(i * math.pi / 2)
+                tx_, ty_ = -math.sin(i * math.pi / 2) * f * a, math.cos(i * math.pi / 2) * f * a
+                x, y = cx * cy_ - cy * sy_ + tx_ * cy_ - ty_ * sy_, cx * sy_ + cy * cy_ + tx_ * sy_ + ty_ * cy_
+                b['stone_plain'].box((x - 0.3, y - 0.3, z_bal - 1.2), (x + 0.3, y + 0.3, z_bal - 0.2))
+    if rails:
+        rail_band(b['rail_dark'], sq(a + 1.0), z_drum, z_drum + 1.1)
+    drum = ring(3.05, n, math.pi / n + yaw)
+    loft(b['drum_w'], [drum, drum], [z_drum, z_dome - 0.45], u_turns=n, ts_v=z_dome - 0.45 - z_drum,
+         v0=z_drum)
+    lip = ring(3.45, n, math.pi / n + yaw)
+    loft(b['white'], [lip, lip], [z_dome - 0.45, z_dome], cap_top=True, cap_bottom=True)
+    seg = 16 if lod == 0 else 10 if lod == 1 else 6
+    loft(b['lead'], [ring(r, seg) for r, _ in KIZ_DOME], [z for _, z in KIZ_DOME], u_turns=8, ts_v=2.0, cap_top=True,
+         smooth=lod < 2)
+    z_lan = KIZ_DOME[-1][1]
+    if lod < 2:
+        lan = ring(0.95, 8)
+        loft(b['white'], [lan, lan], [z_lan, z_lan + 1.1], cap_top=True)
+        rail_band(b['rail_dark'], ring(1.45, 12), z_lan, z_lan + 0.8)
+        cone(b['lead'], (0, 0, z_lan + 1.1), 1.15, 0.9, n=8)
+    pole0, pole1 = (z_lan + 1.8 if lod < 2 else z_lan), 33.5                  # photo: pole top ~32.5 m over the quay
+    b['paint_w'].cylinder((0, 0, pole0), 0.13 if lod < 2 else 0.2, pole1 - pole0, sides=6 if lod < 2 else 4, r_top=0.07)
+    if lod < 2:
+        b['gold'].cylinder((0, 0, pole1), 0.18, 0.5, sides=6, r_top=0.0)
+        fa, fb, fz0, fz1 = (-0.1, 0.0), (-3.3, 0.0), 28.4, 30.5
+        b['red'].quad((fa[0], fa[1], fz0), (fb[0], fb[1], fz0), (fb[0], fb[1], fz1), (fa[0], fa[1], fz1))
+        b['red'].quad((fb[0], fb[1], fz0), (fa[0], fa[1], fz0), (fa[0], fa[1], fz1), (fb[0], fb[1], fz1))
+    b.cbox((-a, -a, 0.0), (a, a, z_dome), yaw=yaw)
+    b.ccap((0, 0, z_dome), (0, 0, z_lan + 1.8), 3.0, solid=True)
+    b.ccap((0, 0, z_lan + 1.8), (0, 0, pole1), 0.3, solid=True)
+    b.light((0, 0, z_lan + 2.3), '#fff4d6', size=3.0, period=3.0, duty=0.3, kind='nav')   # above the lantern cone
+    return b
+
+
 # ================================================================================================ Çamlıca Kulesi
 # Küçük Çamlıca TV-Radyo Kulesi (Melike Altınışık Architects, 2020). Official table (camlicakule.istanbul via TR Wikipedia):
 # 203.5 m concrete + 165.5 m steel antenna = 369 m (587 m ASL), 45 floors at 4.5 m, observation 148.5 / 153 m, restaurant
@@ -490,12 +587,12 @@ def build_rumeli(lod):
 
 
 # ================================================================================================ palace sites (Topkapı, Dolmabahçe)
-def palace_building(b, bl, H, wall='white', roof='lead', roof_h=None, dome_d=None, dome_h=None):
+def palace_building(b, bl, H, wall='white', roof='lead', roof_h=None, dome_d=None, dome_h=None, ts=(6, 6)):
     P = [tuple(p) for p in bl['poly']]
     g = bl['g']
     cx, cy, ang, hl, hs = obb(P)
     set_anchor(b, cx, cy, g)
-    extrude(anchored(b, wall), P, g - 4.0, g + H, 6, 6, top=False, v0=g)
+    extrude(anchored(b, wall), P, g - 4.0, g + H, ts[0], ts[1], top=False, v0=g)
     rh = roof_h if roof_h is not None else min(5.0, hs * 0.45)
     if rh > 0.2 and hl < 60:
         gable_hip(anchored(b, roof), cx, cy, ang, hl + 0.4, hs + 0.4, g + H, rh)
@@ -851,9 +948,14 @@ def build_topkapi(lod):
     return b
 
 
-def build_dolmabahce(lod):
+def build_dolmabahce(lod, ty=False):
+    """ty: the _ty rebuild (group 'ty', replaces dolmabahce) after the Commons photo "Dolmabahçe Palace from the
+    Bosphorus" (Radosław Botev, CC BY 3.0 pl): no dome on the Muayede hall (from the water it reads as a tall block,
+    ~27 m to the cornice, under a grey hipped roof), two-storey wings ~15-16 m, and the white quay along the shore."""
     s, o, h = site('dolmabahce')
-    b = Build('dolmabahce', 'Dolmabahçe Sarayı', lod)
+    b = Build('dolmabahce_ty' if ty else 'dolmabahce', 'Dolmabahçe Sarayı', lod)
+    # ty: the wings' eaves level with each other ~19 m (abs.) whatever their own design ground, the Muayede ~11 m above
+    g_mu = next(bl['g'] for bl in s['buildings'] if bl['id'] == s['muayede'])
     for bl in s['buildings']:
         nm = bl['name']
         if bl['id'] == s['clock']:
@@ -869,6 +971,9 @@ def build_dolmabahce(lod):
                 alem(b, cx, cy, bl['g'] + 26.8, h=1.5, r=0.1)
             b.ccap((cx, cy, bl['g'] - 2.0), (cx, cy, bl['g'] + 27.5), 5.5, solid=True)
             continue
+        if bl['id'] == s['muayede'] and ty:
+            muayede_ty(b, bl, lod)
+            continue
         if bl['id'] == s['muayede']:
             cx, cy, ang, hl, hs, g = palace_building(b, bl, 26.0, wall='palace', roof_h=2.0)
             # the ceremonial hall's great dome (crown ≈ 36 m) rising over the roof
@@ -878,17 +983,161 @@ def build_dolmabahce(lod):
             b.ccap((cx, cy, g + 26.0), (cx, cy, g + 36.5), 17.0)
             continue
         if 'Selamlık' in nm:
-            H = 22.0
+            H = 16.0 - (bl['g'] - g_mu) if ty else 22.0
         elif 'Harem' in nm:
-            H = 19.0
+            H = 16.0 - (bl['g'] - g_mu) if ty else 19.0
         elif 'Resim' in nm:
             H = 18.0
         elif 'Kapı' in nm:
             H = 14.0
         else:
             H = bl['height'] or (bl['levels'] * 5.0 if bl['levels'] else 10.0)
+        if ty:
+            # the long white wings: whole storeys of window bays (~6.5 m a storey, bays 1.6 x narrower) whatever the
+            # wing's height over its own ground, so the façade rhythm runs on without a plain wall
+            nst = max(1, round(H / 6.5))
+            palace_building(b, bl, H, wall='palace_ty', roof_h=min(3.0, H * 0.15), ts=(H / nst / 1.6, H / nst))
+            continue
         palace_building(b, bl, H, wall='palace' if H >= 14 else 'white', roof_h=min(3.0, H * 0.15))
+    if ty:
+        dolmabahce_quay(b, lod)
     return b
+
+
+# the shore in front of the palace (OSM natural=coastline way 4512609, ODbL; model frame), south-west -> north-east
+DOLMA_SHORE = [(-318.38, -193.57), (-312.32, -186.74), (158.91, 3.65), (189.88, 16.35), (245.52, 37.95), (284.37, 53.27),
+               (342.42, 76.18), (381.71, 91.56)]
+DOLMA_GATES = (-235.0, -120.0, -40.0, 60.0, 200.0, 320.0)      # sea gates along the quay (x, model frame)
+
+
+def muayede_ty(b, bl, lod):
+    """The Muayede block as the photo reads it from the water: the footprint at the wings' eave (16 m over its ground,
+    so the long white front runs on unbroken), and a central pavilion only a little higher (+6 m), projecting 0.6 m
+    from the front, with two tall storeys of bays, a white cornice, an attic parapet with urns and a low hipped roof."""
+    cx, cy, ang, hl, hs, g = palace_building(b, bl, 16.0, wall='palace_ty', roof_h=0.0, ts=(5.0, 8.0))
+    ca, sa = math.cos(ang), math.sin(ang)
+    rect = lambda a_, b_: [(cx + ca * u - sa * v, cy + sa * u + ca * v) for u, v in ((-a_, -b_), (a_, -b_), (a_, b_), (-a_, b_))]
+    A, B, H = 21.0, hs + 0.6, 22.0
+    extrude(anchored(b, 'palace_ty'), rect(A, B), g - 4.0, g + H, 6.25, 10.0, top=False, v0=g)
+    extrude(anchored(b, 'white'), rect(A + 0.5, B + 0.5), g + H, g + H + 0.7, 4, 1, top=False, bottom=True)   # cornice
+    extrude(anchored(b, 'white'), rect(A + 0.2, B + 0.2), g + H + 0.7, g + H + 2.0, 4, 2, top=True)        # attic
+    gable_hip(anchored(b, 'lead'), cx, cy, ang, A - 0.5, B - 0.5, g + H + 2.0, 3.5)
+    if lod == 0:                                                     # urns on the attic, every ~5 m along the front
+        for sgn in (-1, 1):
+            for k in range(-4, 5):
+                u, v = k * 5.0, sgn * (B + 0.2)
+                x, y = cx + ca * u - sa * v, cy + sa * u + ca * v
+                anchored(b, 'white').box((x - 0.35, y - 0.35, g + H + 2.0), (x + 0.35, y + 0.35, g + H + 2.9))
+    if b.meta:
+        b.meta.box((cx - A, cy - B, g - 4.0), (cx + A, cy + B, g + H + 5.5), b.name, ang)
+
+
+def dolmabahce_quay(b, lod):
+    """The quay: a level stone edge along the water's line (absolute +1.2 m, NOT re-snapped to the terrain: the runtime
+    shifts only anchors on land, so an anchored edge on the shoreline would zigzag between water and land), a white
+    parapet with piers, ornate sea gates; behind it a paved apron sloping to a row 16 m inland that is anchored to its
+    own design ground (0 m) and follows the terrain, covering its beach / tree strip in front of the façade."""
+    Z = 1.2
+    step = {0: 10.0, 1: 30.0, 2: 80.0}[lod]               # LOD0: a pier every ~10 m (photo)
+    P = []
+    for (xa, ya), (xc, yc) in zip(DOLMA_SHORE[:-1], DOLMA_SHORE[1:]):
+        n = max(1, int(math.ceil(math.hypot(xc - xa, yc - ya) / step)))
+        P += [(xa + (xc - xa) * k / n, ya + (yc - ya) * k / n) for k in range(n)]
+    P.append(DOLMA_SHORE[-1])
+    nrm = []
+    for i in range(len(P)):
+        a, c = P[max(0, i - 1)], P[min(len(P) - 1, i + 1)]
+        d = np.array(c) - np.array(a)
+        d = d / max(np.hypot(*d), 1e-6)
+        nrm.append(np.array([-d[1], d[0]]))                         # landward (left of travel: OSM coastline)
+    for mb in b.mb.values():
+        mb.anchor = None
+    b._anchor = None
+    if b.meta:
+        b.meta.anchor = None
+    mb = b['stone_plain']
+    rows = []
+    offs = ((0.0, Z, False), (7.0, Z, False), (16.0, 0.35, True), (32.0, 0.35, True)) if lod < 2 else ((0.0, Z, False), (16.0, 0.35, True))
+    # LOD0/1: the bands 7 -> 16 -> 32 m inland are the palace's garden lawn (photo), not paving; it covers the sandy
+    # DSM bump in front of the wings. Visual only (no collision).
+    # TODO(terrain grade zone 'dolmabahce_garden', data/ist/terrain_grade.json): once the baked terrain drops the DSM
+    # bump here (~8 m -> ~2 m) and the model is re-anchored, the lawn can lie flat again.
+    gm = b['garden'] if lod < 2 else mb
+    grows = []
+    for (x, y), nv in zip(P, nrm):
+        row, grow = [], []
+        for off, z, anc in offs:
+            q = (x + nv[0] * off, y + nv[1] * off)
+            mb.anchor = gm.anchor = (float(q[0]), 0.0, float(-q[1])) if anc else None
+            row.append(mb.add_verts([(q[0], q[1], z)]))
+            if lod < 2 and off > 0:
+                grow.append(gm.add_verts([(q[0], q[1], z)]))
+        mb.anchor = gm.anchor = None
+        row.append(mb.add_verts([(x, y, -2.5)]))                    # quay face down into the water
+        rows.append(row)
+        grows.append(grow)
+    k = len(offs)
+    for A, C, GA, GC in zip(rows[:-1], rows[1:], grows[:-1], grows[1:]):
+        for j in range(k - 1):                                      # apron (up)
+            if lod < 2 and j >= 1:
+                gm.face((GA[j - 1], GC[j - 1], GC[j], GA[j]), [(0, 0), (4, 0), (4, 4), (0, 4)])
+                continue
+            mb.face((A[j], C[j], C[j + 1], A[j + 1]), [(0, 0), (4, 0), (4, 4), (0, 4)])
+        mb.face((A[k], C[k], C[0], A[0]), [(0, 0), (4, 0), (4, 1), (0, 1)])   # quay face (seaward)
+    # no city trees on the quay and the garden front: the tree data plants a belt along the shore the photo has not
+    if b.meta:
+        b.meta.clear([(x - nv[0] * 4.0, y - nv[1] * 4.0) for (x, y), nv in zip(P, nrm)]
+                     + [(x + nv[0] * 40.0, y + nv[1] * 40.0) for (x, y), nv in reversed(list(zip(P, nrm)))])
+    # gate centres: interpolated on the shore polyline at x = gx (rigid, the same at every LOD)
+    gates = []
+    for gx in DOLMA_GATES:
+        for (xa, ya), (xc, yc) in zip(DOLMA_SHORE[:-1], DOLMA_SHORE[1:]):
+            if xa <= gx <= xc:
+                t = (gx - xa) / (xc - xa)
+                d = np.array([xc - xa, yc - ya]) / math.hypot(xc - xa, yc - ya)
+                gates.append((np.array([xa + (xc - xa) * t, ya + (yc - ya) * t]), d))
+                break
+    # the sea railing (photo): a low white plinth Z..Z+0.7 at 0.4 m inland (outer / inner / top faces), a see-through
+    # iron railing over it to Z+2.3 and tall white piers with lead caps at the stations; one collision box per segment
+    w = b['white']
+    zw, zr = Z + 0.7, Z + 2.3
+    R = [(np.array(p_) + nv * 0.4, nv) for p_, nv in zip(P, nrm)]
+    for (pa, na), (pc, nc) in zip(R[:-1], R[1:]):
+        ao, ai, co, ci = pa - na * 0.22, pa + na * 0.22, pc - nc * 0.22, pc + nc * 0.22
+        w.quad((ao[0], ao[1], Z), (co[0], co[1], Z), (co[0], co[1], zw), (ao[0], ao[1], zw), 2.0)   # sea side
+        w.quad((ci[0], ci[1], Z), (ai[0], ai[1], Z), (ai[0], ai[1], zw), (ci[0], ci[1], zw), 2.0)   # land side
+        w.quad((ao[0], ao[1], zw), (co[0], co[1], zw), (ci[0], ci[1], zw), (ai[0], ai[1], zw), 2.0)
+        if b.meta:
+            m_, d = (pa + pc) / 2, pc - pa
+            b.meta.obox((m_[0], m_[1], Z - 1.0), (d[0], d[1]), 0.3, float(np.hypot(*d)) / 2 + 0.1, 3.3, b.name)
+    if lod < 2:
+        rail_band(b['rail'], [tuple(q) for q, _ in R], zw, zr, closed=False, ts=1.6)
+        for (q, nv) in R:                                           # piers at the stations, not in a gateway
+            if any(np.hypot(*(q - gc)) < 5.5 for gc, _ in gates):
+                continue
+            ang = math.atan2(nv[1], nv[0])
+            ca, sa = math.cos(ang), math.sin(ang)
+            sq = lambda r: [(q[0] + ca * u - sa * v, q[1] + sa * u + ca * v) for u, v in ((-r, -r), (r, -r), (r, r), (-r, r))]
+            extrude(w, sq(0.6), Z, Z + 3.0, 2, 2, top=False)
+            extrude(w, sq(0.75), Z + 3.0, Z + 3.3, 2, 1, top=True, bottom=True)
+            if lod == 0:
+                b['dark'].box((q[0] - 0.22, q[1] - 0.22, Z + 3.3), (q[0] + 0.22, q[1] + 0.22, Z + 4.0))     # lantern
+    # sea gates: a white pier pair with lead caps and a 'palace' lintel panel over the opening
+    for gc, d in gates:
+        nv = np.array([-d[1], d[0]])
+        c = gc + nv * 0.4
+        ang = math.atan2(d[1], d[0])
+        for sgn in (-1, 1):
+            q = c + d * (sgn * 4.2)
+            sq = lambda r: [(q[0] + math.cos(ang) * u - math.sin(ang) * v, q[1] + math.sin(ang) * u + math.cos(ang) * v)
+                            for u, v in ((-r, -r), (r, -r), (r, r), (-r, r))]
+            extrude(w, sq(1.1), Z, Z + 7.2, 2, 4, top=lod >= 2)
+            if lod < 2:
+                extrude(b['lead'], sq(1.3), Z + 7.2, Z + 7.8, 2, 1, top=True)
+        if lod < 2:
+            quad = [c - d * 3.1 - nv * 0.3, c + d * 3.1 - nv * 0.3, c + d * 3.1 + nv * 0.3, c - d * 3.1 + nv * 0.3]
+            extrude(b['palace'], [tuple(p_) for p_ in quad], Z + 5.0, Z + 7.0, 6, 2.0, top=True, bottom=True)
+        b.cbox((c[0] - 5.3, c[1] - 1.2, Z), (c[0] + 5.3, c[1] + 1.2, Z + 7.8), yaw=ang)
 
 
 # ================================================================================================ skyscrapers
@@ -960,6 +1209,8 @@ LANDMARKS = {
     'sultanahmet_ty': lambda: export_mosque('sultanahmet', 'Sultanahmet Camii', spec_sultanahmet, tymp=True),
     'suleymaniye_ty': lambda: export_mosque('suleymaniye', 'Süleymaniye Camii', spec_suleymaniye, tymp=True),
     'yeni_cami_ty': lambda: export_mosque('yeni_cami', 'Yeni Cami', lambda: spec_yeni_cami(tymp=True), dists=(1800, 8000), tymp=True),
+    'kiz_kulesi_ty': lambda: export_landmark('kiz_kulesi_ty', 'Kız Kulesi', build_kiz_ty, site('kiz_kulesi')[1], 0.0,
+                                             base='absolute', dists=(1500, 7000), extra={'group': 'ty', 'replaces': 'kiz_kulesi'}),
     'ayasofya': lambda: export_landmark('ayasofya', 'Ayasofya-i Kebir Camii', build_ayasofya, site('ayasofya')[1], site('ayasofya')[2],
                                         base='terrain', footprint=[(-33, -38), (33, -38), (33, 38), (-33, 38), (0, 0)], dists=(2200, 9000)),
     'haydarpasa': lambda: export_landmark('haydarpasa', 'Haydarpaşa Garı', build_haydarpasa, site('haydarpasa')[1], site('haydarpasa')[2],
@@ -971,6 +1222,9 @@ LANDMARKS = {
                                        dists=(1800, 8000), extra={'anchored': True}),
     'dolmabahce': lambda: export_landmark('dolmabahce', 'Dolmabahçe Sarayı', build_dolmabahce, site('dolmabahce')[1], 0.0,
                                           base='absolute', dists=(1800, 8000), extra={'anchored': True}),
+    'dolmabahce_ty': lambda: export_landmark('dolmabahce_ty', 'Dolmabahçe Sarayı', lambda lod: build_dolmabahce(lod, ty=True),
+                                             site('dolmabahce')[1], 0.0, base='absolute', dists=(1800, 8000),
+                                             extra={'anchored': True, 'group': 'ty', 'replaces': 'dolmabahce'}),
 }
 for _k in SKY:
     LANDMARKS[_k] = (lambda k: (lambda: build_skyline(k)))(_k)
