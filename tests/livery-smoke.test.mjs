@@ -90,6 +90,10 @@ check('emitter budget enforced', threw);
   q.z -= 5; a.emit(q, true); tt += 1 / 60; s2.update(tt);   // updated, not drawn
   q.z -= 5; a.emit(q, true); tt += 1 / 60; s2.update(tt);
   check('ranges of an undrawn frame are kept', g.updateRanges.length >= 2, g.updateRanges.length);
+  for (let i = 0; i < 40; i++) { q.z -= 5; a.emit(q, true); tt += 1 / 60; s2.update(tt); }   // many updates, no draw
+  check('ranges piling up without a draw: a full upload (empty list), kept until the draw', g.updateRanges.length === 0, g.updateRanges.length);
+  s2.mesh.onAfterRender(); q.z -= 5; a.emit(q, true); tt += 1 / 60; s2.update(tt);
+  check('after the draw: ranges again', g.updateRanges.length === 1, g.updateRanges.length);
 }
 check('fog uniforms present (fog: true materials need them)', 'fogColor' in sm.material.uniforms && 'fogDensity' in sm.material.uniforms);
 sm.dispose();

@@ -185,18 +185,21 @@ export function createSmoke(scene, { preset = 'desktop', maxEmitters = 4 } = {})
     return e;
   }
 
-  // the update ranges stay until the mesh is drawn (a frame that updates without rendering would otherwise drop them);
-  // cleared after the draw, or when they pile up (a renderer that never calls onAfterRender)
+  // the update ranges stay until the mesh is drawn (a frame that updates without rendering would otherwise drop them),
+  // cleared after the draw; when they pile up (many updates without a draw, or a renderer that never calls
+  // onAfterRender) the list is emptied and stays empty until the next draw: an empty list is a full upload
   const ATTRS = [[aP0, 3], [aP1, 3], [aT, 2], [aCol, 4]];
-  let drawn = false;
+  const MAX_RANGES = 4 * maxEmitters;
+  let drawn = false, full = false;
   mesh.onAfterRender = () => { drawn = true; };
   function upload() {
-    let any = false;
-    for (let k = 0; k < maxEmitters; k++) if (dHi[k] >= dLo[k]) any = true;
+    let any = 0;
+    for (let k = 0; k < maxEmitters; k++) if (dHi[k] >= dLo[k]) any++;
     if (!any) return;
+    if (drawn) { for (const [a] of ATTRS) a.clearUpdateRanges(); full = false; }
+    else if (!full && aP0.updateRanges.length + any > MAX_RANGES) { for (const [a] of ATTRS) a.clearUpdateRanges(); full = true; }
     for (const [a, n] of ATTRS) {
-      if (drawn || a.updateRanges.length > 4 * maxEmitters) a.clearUpdateRanges();
-      for (let k = 0; k < maxEmitters; k++) if (dHi[k] >= dLo[k]) a.addUpdateRange(dLo[k] * n, (dHi[k] - dLo[k] + 1) * n);
+      if (!full) for (let k = 0; k < maxEmitters; k++) if (dHi[k] >= dLo[k]) a.addUpdateRange(dLo[k] * n, (dHi[k] - dLo[k] + 1) * n);
       a.needsUpdate = true;
     }
     drawn = false;
