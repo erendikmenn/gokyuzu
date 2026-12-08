@@ -14,7 +14,9 @@ async function gunzip(buf) {
   return out;
 }
 
-export function createCityObstacles({ base, index, terrain, maxTiles = 160 }) {
+export function createCityObstacles({ base, index, terrain, maxTiles = 160, adjust = null }) {
+  // adjust(x, z, h) -> h: a solid's height above ground as the city mesh shows it (?mapexp=d lowers the historic
+  // peninsula's buildings per ground anchor: collision follows), computed once per solid
   const size = index.size, cell = index.cell;
   const available = new Set(index.tiles);
   const tiles = new Map();      // key -> { solids, raster, n, x0, z0, ground }
@@ -38,13 +40,14 @@ export function createCityObstacles({ base, index, terrain, maxTiles = 160 }) {
         const solids = new Float32Array(buf, HEADER, n * 3);
         const raster = new Uint16Array(buf.slice(HEADER + n * 12, HEADER + n * 12 + w * h * 2));
         const ground = new Float32Array(n).fill(NaN);
-        tiles.set(k, { solids, raster, n, w, x0: i * size, z0: j * size, ground, used: ++useClock });
+        const tall = adjust ? new Float32Array(n).fill(NaN) : null;
+        tiles.set(k, { solids, raster, n, w, x0: i * size, z0: j * size, ground, tall, used: ++useClock });
         while (tiles.size > MAX) {
           let oldK = null, oldU = Infinity;
           for (const [kk, tt] of tiles) if (tt.used < oldU) { oldU = tt.used; oldK = kk; }
           const old = tiles.get(oldK);
           tiles.delete(oldK);
-          for (const a of [old.solids, old.raster, old.ground]) releaseArrayBuffer(a.buffer);   // memory back now, not at a full GC
+          for (const a of [old.solids, old.raster, old.ground, old.tall]) if (a) releaseArrayBuffer(a.buffer);   // memory back now, not at a full GC
         }
         pending.delete(k);
         retry.delete(k);
@@ -62,7 +65,10 @@ export function createCityObstacles({ base, index, terrain, maxTiles = 160 }) {
   function solidTop(t, s) {
     let g = t.ground[s];
     if (Number.isNaN(g)) g = t.ground[s] = getH(t.solids[s * 3], t.solids[s * 3 + 1]);
-    return g + t.solids[s * 3 + 2];
+    if (!t.tall) return g + t.solids[s * 3 + 2];
+    let h = t.tall[s];
+    if (Number.isNaN(h)) h = t.tall[s] = adjust(t.solids[s * 3], t.solids[s * 3 + 1], t.solids[s * 3 + 2]);
+    return g + h;
   }
 
   function cellTop(x, z) {

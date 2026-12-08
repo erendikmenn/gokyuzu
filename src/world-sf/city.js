@@ -8,7 +8,7 @@ import { assetData, isNetworkError, reportLoadFailure, retryDelay, releaseArrayB
 import { createCityMaterial, prepareCityGeometry, setAnisotropy } from './city_material.js';
 import { createCityObstacles } from './city_obstacles.js';
 import { createCityTrees } from './city_trees.js';
-import { MAPEXP, V2B, V2C, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox, inV2, createV2Buildings } from './mapexp.js';
+import { MAPEXP, V2B, V2C, mapExpOn, expUrl, peninsulaScale, peninsulaCap, peninsulaBox, inV2, v2Rect, createV2Buildings } from './mapexp.js';
 
 const BASE = 'assets/sf/city/';
 function freeArray() { this.array = null; }
@@ -59,12 +59,18 @@ export async function createCity(ctx, options = {}) {
   buildings.matrixWorldAutoUpdate = false;   // static tiles: their matrixWorld is set once (finish), no per-frame walk
   group.add(buildings);
   // ?mapexp=g0|g1|g2 (map v2 sample): rule-set buildings in the v2 rect; the live ones there are sunk (placeSlice)
+  // (only once the v2 mesh is in: tiles over the rect wait for it, and a failed download leaves the live ones standing)
   const v2 = mapExpOn(ctx.map) && !!V2B;
+  let v2State = v2 ? 'pending' : 'off';   // 'pending' | 'ready' | 'failed' | 'off'
   if (v2) {
     createV2Buildings(ctx, getH, material, { shadows: opt.shadows })
-      .then((m) => { if (m) group.add(m); })
-      .catch((e) => console.warn('[mapexp] v2 buildings', e));
+      .then((m) => { if (m) group.add(m); v2State = m ? 'ready' : 'failed'; })
+      .catch((e) => { v2State = 'failed'; console.warn('[mapexp] v2 buildings: the live buildings stay', e); });
   }
+  const v2Sink = (x, z) => v2State === 'ready' && inV2(x, z);
+  /** A building tile over the v2 rect, not placed yet, while the v2 mesh is still loading: its placement waits. */
+  const v2Wait = (job) => v2State === 'pending' && job.v === 0 && job.rec.maxX > v2Rect.x0 && job.rec.minX < v2Rect.x1
+    && job.rec.maxZ > v2Rect.z0 && job.rec.minZ < v2Rect.z1;
 
   // ---- tile registry ------------------------------------------------------------------------------------------
   const levels = index.levels.map((l) => ({ ...l, map: new Map() }));
@@ -223,7 +229,7 @@ export async function createCity(ctx, options = {}) {
         let g = job.lastG;
         if (a !== job.lastA || b !== job.lastB) { g = getH(a + cx, b + cz); job.lastA = a; job.lastB = b; job.lastG = g; }
         let y = P[v * 3 + 1];
-        if (v2 && inV2(a + cx, b + cz)) { P[v * 3 + 1] = g - 40; continue; }   // map v2 sample: replaced
+        if (v2Sink(a + cx, b + cz)) { P[v * 3 + 1] = g - 40; continue; }   // map v2 sample: replaced
         if (ES && y >= 0.05) {
           const s = ES.get(a * 65536 + b);
           if (s < 1) { y *= s; if (FA && (!NA || Math.abs(NA[v * NS + 1] / NN) < 0.5)) FA[v * FS + 1] *= s; }
@@ -240,7 +246,7 @@ export async function createCity(ctx, options = {}) {
         const g = getH(P[v * 3] + cx, P[v * 3 + 2] + cz);
         let y = P[v * 3 + 1];
         if (exp) y = peninsulaCap(P[v * 3] + cx, P[v * 3 + 2] + cz, y);   // ?mapexp=d: far blocks on the peninsula
-        if (v2 && inV2(P[v * 3] + cx, P[v * 3 + 2] + cz)) y = 0;   // map v2 sample: far blocks in the rect flattened
+        if (v2Sink(P[v * 3] + cx, P[v * 3 + 2] + cz)) y = 0;   // map v2 sample: far blocks in the rect flattened
         P[v * 3 + 1] = y < 0.05 ? g - 2.0 : y + g;
       }
     }
@@ -301,7 +307,7 @@ export async function createCity(ctx, options = {}) {
       const job = jobs[k];
       if (job.rec.state !== 'processing') { jobs.splice(k, 1); continue; }
       if (job.phase === 'place') {
-        if (waitsForPins(job)) { k++; continue; }
+        if (waitsForPins(job) || v2Wait(job)) { k++; continue; }
         if (placeSlice(job, 2048)) job.phase = 'upload';
         continue;
       }
@@ -408,7 +414,9 @@ export async function createCity(ctx, options = {}) {
 
   // ---- obstacles, trees -----------------------------------------------------------------------------------------
   // obstacle rasters kept (LRU, ~140 KB of heap each): phones 48 (a 7 × 7 km neighbourhood), tablets 80, others 160
-  const obstacles = createCityObstacles({ base, index: index.obstacles, terrain, maxTiles: cls === 'phone' ? 48 : cls === 'tablet' ? 80 : 160 });
+  const obstacles = createCityObstacles({ base, index: index.obstacles, terrain, maxTiles: cls === 'phone' ? 48 : cls === 'tablet' ? 80 : 160,
+    // ?mapexp=d: the lowered peninsula buildings collide at their drawn height (the scale placeSlice applies per anchor)
+    adjust: exp ? (x, z, h) => { const s = peninsulaScale(x, z, h); return s == null ? h : h * s; } : null });
   let trees = null, lastQuality = null;
   // tree models load with the start (with packs: the far LODs, 0.9 MB) so the loading screen's shader pre-warm
   // compiles their programs (WebKit has no parallel compile: linking them in flight froze iPads for 0.3-4 s ~10 s
