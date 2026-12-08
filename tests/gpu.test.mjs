@@ -178,6 +178,32 @@ check('resumed flight keeps flying (no crash, altitude held)', !fb.crashed && Ma
 check('ground start resumes on the ground', resumeStart({ ...snap, onGround: true }).altitude === undefined);
 check('crashed flight is not snapshotted', (() => { const C = makeState(); C.flight.crashed = true; return flightSnapshot(C) === null; })());
 
+// UH-60: a hold that did not fly the route (lnav off) with route points on the map resumes as that hold (cruise at
+// the saved altitude and heading), the route back on the map unselected; a saved LNAV resumes in nav
+{
+  const { createHelicopterModel } = await import('../src/flight/helicopter.js');
+  const hspec = (await import('../src/aircraft/uh60/spec.js')).default;
+  const flat = { getGroundHeight: () => 4, isWater: () => false, isOnRunway: () => true, getObstacleHeight: () => -Infinity, hitTest: () => null };
+  const resumeHeli = (lnav) => {
+    const f = createHelicopterModel(hspec, {});
+    const navRoute = createRoute(); f.setRoute(navRoute);
+    f.reset({ x: 0, z: 0, heading: 0 }, flat);   // page load: parked
+    const hs = { v: 1, x: 0, z: 0, y: 350, heading: 0, speed: 40, onGround: false, spawn: 's', aircraft: 'uh60', throttle: NaN,
+      ap: { lnav, altitude: 350, heading: 0, speed: 40 },
+      route: { user: [{ x: 3000, z: -5000, alt: 650 }, { x: 3000, z: -12000, alt: 650 }], defaultAlt: null, approach: null, approachActive: -1 } };
+    applyResume({ flight: f, world: flat, navRoute }, hs, {});
+    const mode = f.afcs.ap.mode, h0 = f.heading;
+    const inp = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: f.pendingThrottle };
+    for (let i = 0; i < 30 * 60; i++) f.step(1 / 60, inp, flat);
+    return { mode, pts: navRoute.user.length, alt: f.position.y, dh: Math.abs(((f.heading - h0 + 540) % 360) - 180), crashed: f.crashed };
+  };
+  const h = resumeHeli(false), n = resumeHeli(true);
+  check('UH-60 hold resumed with an unselected route (lnav off): cruise, route on the map, altitude ±5 m and heading ±2° for 30 s',
+    h.mode === 'cruise' && h.pts === 2 && Math.abs(h.alt - 350) < 5 && h.dh < 2 && !h.crashed,
+    `mode ${h.mode}, points ${h.pts}, alt ${h.alt.toFixed(1)} m, Δhdg ${h.dh.toFixed(1)}°`);
+  check('UH-60 resumed with LNAV: nav', n.mode === 'nav' && n.pts === 2 && !n.crashed, `mode ${n.mode}, points ${n.pts}`);
+}
+
 // ======================================================================================================================
 let failed = 0;
 console.log('\n=== graphics robustness (device classes, memory caps, resume) ' + '='.repeat(40));

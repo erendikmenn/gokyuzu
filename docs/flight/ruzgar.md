@@ -83,7 +83,8 @@ teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumala
     ekseni boyunca hava hızıdır, geri besleme yer hızıyla harmanlıdır; eskiden AP kapalı helikopter yere iniyordu).
 - Hover/cruise seçimi (cruise'dan hover'a geçiş, nav devri) yatay yer hızına bakar (düşey hız seçimi etkilemez).
 - Rüzgâr yasaları (reset tohumu, yer hızı / hava hızı sensörleri) yalnız hareketli havada (`windy`) açılır: `{}`,
-  `{seed}`, `{windKt: 0}` nesneleri havasız ile bit-aynıdır (34o). `setWeather` sensörleri yalnız hareketli havaya giriş/çıkışta örnekler.
+  `{seed}`, `{windKt: 0}` nesneleri havasız ile bit-aynıdır (34o). `setWeather` sensörleri, önceki ya da yeni ayardan biri
+  hareketli havaysa örnekler (rüzgârdan rüzgâra çağrılar da dahil); iki taraf da sakinse örneklemez.
 - Reset ile ya da hareketli havayı açan/kapatan `setWeather` ile aynı karede AP bağlanırsa sensörler o an örneklenmiş
   olur (`_sampleSens`): AP yeni durumu yakalar.
 - Destekli iniş ("İnişe geç") rüzgârda: yavaşlama komutu düştükçe harman da komutun harmanına iner (≈ 30 kt altında
@@ -101,19 +102,29 @@ teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumala
     yeni uçuşu yakalar (önce önceki uçuşun hızını tutuyordu); park hâlinden havada reset sonrası AP hemen bağlanır.
   - Değişen havasız parite kayıtları: `landing` (reset sonrası AP artık reddedilmiyor; senaryo ikinci komutu yalnız AP
     kapalıysa veriyor), `climb` (50 s'de AP kapanınca), `turn` (SAS kapat/aç), `assist-lift` (hover'a +0,35 m/s
-    tırmanırken geçiş bir kare erken: 3B hız yerine yatay). Ayrıca `assist-city`, `assist-water`
-    ("İnişe geç" AP'yi karenin sonundaki yükseklikle bağlar; < 0,1 m) ve `route-heli`, `route-heli-edit` (O'dan önce
-    rota rehberliği tazelenir). Diğer havasız helikopter kayıtları staging ile bayt bayt aynı.
+    tırmanırken geçiş bir kare erken: 3B hız yerine yatay). Ayrıca `assist-city` ("İnişe geç" AP'yi karenin sonundaki
+    yükseklikle bağlar; ikinci iniş isteği de SAS kapalı olduğu için reddediliyor, `noRunway`: oyunda SAS düğmesi yok,
+    yalnız kaydedici), `assist-water` (aynı yükseklik yakalama; < 0,1 m), `route-heli` (yalnız O komutundaki rehberlik
+    anlık görüntüsü) ve `route-heli-edit` (iki neden: O'dan önce rota rehberliği tazelenir ve taze AGL). Diğer havasız
+    helikopter kayıtları staging ile bayt bayt aynı. Güdümlü hover devralma ve GPU devam düzeltmeleri hiçbir kaydı
+    değiştirmedi; yeni `route-heli-land40` kaydı (40 m/s güdümlü hover'da "İnişe geç") eklendi.
   - SAS kapalıyken O, rota ve "İnişe geç" reddedilir (`engage` `enabled`'a bakar; havada reset sonrası da).
   - O ve rota bağlarken yükseklik referansı o anki konumun altındaki yüzeyden (`_aglCG`): çatı kenarını geçtiği
-    karede O artık terk edilen zemine göre yakalamıyor (48,4 m yerine 98,4 m → 149 m'ye tırmanış).
+    karede O ve "Rotayı uç" (güdümlü hover) artık terk edilen zemine göre yakalamıyor (48,4 m yerine 98,4 m → 149 m'ye
+    tırmanış; 35f bir karelik yolu kaplayan 12 başlangıçta, özel sensöre bakmadan).
   - O'dan önce rota rehberliği tazelenir (`_updateNav(0)`): aynı karede eklenen noktalar NAV olarak bağlanır.
   - Eller serbest tutucu tohumlanırken `settling` temizlenir: SAS çubuk hareketi sırasında kapatılıp açılınca hedef
     hız kaymaz (77 → 48 kt yerine 77 kt).
-  - "İnişe geç" rotanın son noktasına güdümlü hover'dayken de sıradan hover tutucu kurar (`navHover` temizlenir); hemen
-    ardından rota uzatılsa da iniş sürer.
-  - `setWeather` sensörleri yalnız hareketli havaya giriş ve çıkışta örnekler; sakin bir ayarı tekrarlamak örnek yaşını
-    değiştirmez (40 kt eşiğinde aynı karede O, ayar çağrılmamış gibi seçer).
+  - "İnişe geç" rotanın son noktasına güdümlü hover'dayken o hover tutucuyu yeniden seçmeden sıradan hover tutucuya
+    çevirir (`navHover` ve konum referansı temizlenir, uçtuğu yükseklik korunur): hemen ardından rota uzatılsa da iniş
+    sürer (35i); 40 m/s'de 40 kt seçici artık cruise seçip denizin üstüne uçmuyor (35j: 63,6 s'de kuru zeminde); çatı
+    kenarını geçtiği karede bayat radar yüksekliğiyle 164 m'ye tırmanmıyor (35k: en çok 115,5 m). NAV modundan devralma
+    eskisi gibi `engage` ile.
+  - `setWeather` sensörleri, önceki ya da yeni ayardan biri hareketli havaysa örnekler (rüzgârdan rüzgâra da); iki taraf
+    da sakinse örnek yaşı değişmez (40 kt eşiğinde aynı karede O, ayar çağrılmamış gibi seçer).
+  - GPU sonrası devam (`gpu-resume.js`): rotayı uçmayan (`lnav: false`) bir tutucu, rota haritaya geri konmadan önce
+    bağlanır; rota haritada seçilmemiş kalır. Önce O rotayı alıp NAV'a geçiyordu (350 m cruise → 30 s'de 520 m, 32°
+    dönüş). Kayıtlı LNAV yine NAV ile döner. Worker'da sıra mesaj sırasıdır (komut, sonra rota gönderileri).
 
 ## Ölçümler (JS testleri)
 
@@ -158,7 +169,7 @@ Testler:
 - sabit kanat: `wind-takeoff`, `wind-climb`, `wind-landing`;
 - helikopter: `wind-takeoff`, `wind-hover`, `wind-climb`.
 - yalnız native ve WASM replay (canlı harness koşmuyor): helikopter `wind-handsoff`, asist `assist-wind-land`, rota
-  `route-heli-wind` (rota kimlikleri kaymasın diye listenin sonunda).
+  `route-heli-wind` ve havasız `route-heli-land40` (rota kimlikleri kaymasın diye listenin sonunda).
 
 ## Açık işler
 
@@ -192,4 +203,10 @@ Testler:
 - **HUD α/β.** Eşik staging gibi yer hızı (`|v|² > 25`) ve hava hızı > 5 m/s; park hâlinde yan rüzgârda 0. Üstünde
   modelin yayınladığı değerler (sakin havada staging'den ≤ 0,14° fark, Fable kabul etti; UH-60 kayma tuğlası ≤ 1,67 px).
   İsteğe bağlı: havasızken staging'in atan2 yolu korunabilir (HUD hava durumunu bilmiyor). HUD için düğüm testi yok.
+- **WASM bağdaştırıcısı (`?fdm=wasm`).** "İnişe geç"ten önce `_syncRoute` yok; O LNAV çalıştırınca görünüm aynı karede
+  tazelenmiyor (boş rotaya iki nokta + O: JS nokta `1`, WASM boş ad yayınlar; bir sonraki adımda eşitlenir).
+- **NAV'dan devralmada `_aglCG`.** "İnişe geç" NAV modundan `engage(_sens)` ile devralıyor (eski davranış); taze AGL
+  kullanmıyor. NAV hover dışı tutucu barometrik olduğundan etkisi yok, ama tutarlılık için ayrı iş.
+- **Güdümlü hover'dan inişte rota.** Devralmadan sonra `route.sequence()` çağrılmıyor; rota haritada son noktada kalıyor.
+- **Test boşluğu.** O'dan hemen önce `setWeather(null)` / `{}` / `{seed}` ile 40 kt geçişini karşılaştıran test yok.
 - **METAR vekili kapsam dışı.**

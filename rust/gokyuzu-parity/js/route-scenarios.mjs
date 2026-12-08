@@ -463,4 +463,18 @@ export const HELI_ROUTE = {
     r.command('nav');
     r.fly(90, inp);
   },
+  // "İnişe geç" in the guided hover at 40 m/s (500 ft, the route's only point 100 m ahead): an ordinary hover hold at
+  // once (the 40 kt selector does not pick cruise), braking to a hover and the coupled descent to touchdown
+  'route-heli-land40'(r) {
+    r.reset({ x: 0, z: 0, heading: 0, altitude: 156, speed: 40 });
+    const inp = input({ throttle: r.f.pendingThrottle });
+    r.routeNew(null);
+    r.rt.add(0, -100);
+    r.setRoute(true);
+    r.command('nav');
+    r.fly(1, inp);
+    r.setAssist(true);
+    r.requestApproach();
+    r.fly(120, inp, (t, f) => { if (f.onGround && t > 5) return false; });
+  },
 };

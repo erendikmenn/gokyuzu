@@ -1502,26 +1502,47 @@ let curve = [];
     check('35e. SAS off (also right after an airborne reset): O, the route and "İnişe geç" are refused, AP stays off',
       !f.afcs.enabled && !a && !n && !l && !f.afcs.ap.on && !on && refused >= 1, `O ${a}, route ${n}, landing ${l}, engaged event ${on}, refused ${refused}`);
   }
-  // f) O in the frame the helicopter crosses onto a 50 m roof (100 m MSL): the radar height captured is over the roof
-  //    (≈ 48 m), not over the ground left behind; altitude held (±3 m) for 20 s
-  {
-    const roof = { ...flatWorld, getObstacleHeight: (x, z) => (z < -100 && z > -600 ? GROUND + 50 : -Infinity) };
-    // (the start nudged until the roof edge falls between the last substep's sample and the end of a frame)
-    let f, inp, cap = null;
-    for (let k = 0; k < 400 && cap === null; k++) {
-      f = make();
-      f.reset({ x: 0, z: -70 - k * 0.013, heading: 0, altitude: GROUND + 100, speed: 12 }, roof);
-      inp = newInput({ throttle: f.pendingThrottle });
-      for (let i = 0; i < 600 && cap === null && f.agl > 60; i++) {
-        f.step(1 / 60, inp, roof);
-        if (f.agl < 60 && f._sens.agl > 60) { f.command('autopilot'); cap = { ap: f.afcs.ap.altitude, agl: f.agl, radar: f.afcs.ap.radar }; }
+  // roof edge at z = -100 (50 m roof, 100…600 m ahead): from starts z0 - k·step spread over one frame's travel (so
+  // the edge falls at every point of a frame, its last substep included), fly to the frame in which the published
+  // height drops onto the roof, act(f) in that frame, then fly 20 s; one result per start (null: no crossing)
+  const ROOF = { ...flatWorld, getObstacleHeight: (x, z) => (z < -100 && z > -600 ? GROUND + 50 : -Infinity) };
+  const roofCross = (z0, alt, speed, setup, act) => {
+    const out = [], n = 12, step = speed / 60 / n;
+    for (let k = 0; k < n; k++) {
+      const f = make();
+      f.reset({ x: 0, z: z0 - k * step, heading: 0, altitude: alt, speed }, ROOF);
+      const inp = newInput({ throttle: f.pendingThrottle });
+      setup(f);
+      let r = null;
+      for (let i = 0; i < 900 && !r; i++) {
+        const h0 = f.agl;
+        f.step(1 / 60, inp, ROOF);
+        if (f.agl < h0 - 25) r = act(f);
       }
+      if (r) {
+        r.lo = 1e9; r.hi = -1e9;
+        fly(f, ROOF, inp, 20, 1 / 60, (t, f) => { r.lo = Math.min(r.lo, f.position.y); r.hi = Math.max(r.hi, f.position.y); });
+        r.crashed = f.crashed;
+      }
+      out.push(r);
     }
-    let lo = 1e9, hi = -1e9;
-    if (cap) fly(f, roof, inp, 20, 1 / 60, (t, f) => { lo = Math.min(lo, f.position.y); hi = Math.max(hi, f.position.y); });
-    check('35f. O in the frame of crossing onto a 50 m roof: radar height captured over the roof, altitude held ±3 m for 20 s',
-      cap && cap.radar && Math.abs(cap.ap - cap.agl) < 0.5 && hi - (GROUND + 100) < 3 && (GROUND + 100) - lo < 3,
-      cap ? `captured ${cap.ap.toFixed(2)} m (agl ${cap.agl.toFixed(2)}), altitude ${(lo - GROUND).toFixed(1)}…${(hi - GROUND).toFixed(1)} m` : 'no crossing frame');
+    return out;
+  };
+  // f) O / "Rotayı uç" (guided hover to a point on the roof, 100 m ahead) in the frame the helicopter crosses onto a
+  //    50 m roof (90 m over the ground): the radar height captured is over the roof (≈ 38 m), not over the ground left
+  //    behind (a climb to 90 m over the roof); altitude held (±3 m) for 20 s
+  for (const via of ['O', 'route']) {
+    const setup = via === 'O' ? () => {} : (f) => navLeg2(f, [[0, -200]]);
+    const cs = roofCross(-70, GROUND + 90, 12, setup, (f) => {
+      if (via === 'O') f.command('autopilot'); else f.engageNav();
+      return { ap: f.afcs.ap.altitude, agl: f.agl, radar: f.afcs.ap.radar, mode: f.afcs.ap.mode, nh: f.afcs.navHover };
+    });
+    const bad = cs.filter((c) => !(c && c.radar && Math.abs(c.ap - c.agl) < 0.5 && c.hi - (GROUND + 90) < 3 && (GROUND + 90) - c.lo < 3
+      && c.mode === 'hover' && c.nh === (via === 'route') && !c.crashed));
+    const c = bad[0] || cs[0];
+    check(`35f. ${via === 'O' ? 'O' : '"Rotayı uç"'} in the frame of crossing onto a 50 m roof: radar height captured over the roof, altitude held ±3 m for 20 s`,
+      bad.length === 0,
+      `${bad.length}/${cs.length} starts fail; ` + (c ? `${c.mode}${c.nh ? ' (guided)' : ''}: captured ${c.ap.toFixed(2)} m (agl ${c.agl.toFixed(2)}), altitude ${(c.lo - GROUND).toFixed(1)}…${(c.hi - GROUND).toFixed(1)} m` : 'no crossing frame'));
   }
   // g) SAS off during a pitch input at 90 kt, cyclic centred, SAS on 0.5 s later: the hands-off hold keeps the speed at
   //    SAS on (±3 kt after 30 s; the old settling flag does not move it)
@@ -1573,6 +1594,42 @@ let curve = [];
     for (let i = 0; i < 200 * 60 && td === null; i++) { f.step(1 / 60, inp, flatWorld); if (f.onGround) td = (i + 1) / 60; }
     check('35i. "İnişe geç" in the guided hover, the route extended right after: touchdown within 200 s',
       guided && req && td !== null && !f.crashed, `guided ${guided}, requested ${req}, touchdown ${td === null ? '—' : td.toFixed(1) + ' s'}, mode ${f.afcs.ap.mode}`);
+  }
+  // j) "İnişe geç" in the guided hover at 40 m/s (500 ft, route point 100 m ahead, shore 400 m ahead): the landing
+  //    takes the guided hover as an ordinary hover hold at once (the 40 kt selector does not pick cruise) and touches
+  //    down on dry ground within 120 s
+  {
+    const shore = { ...flatWorld, getGroundHeight: (x, z) => (z < -400 ? 0 : GROUND), isWater: (x, z) => z < -400 };
+    const f = make();
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 152 + GROUND, speed: 40 }, shore);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    navLeg2(f, [[0, -100]]);
+    f.engageNav();
+    fly(f, shore, inp, 1);
+    const guided = f.afcs.navHover;
+    f.setAssist(true);
+    const req = f.assist.requestApproach();
+    const mode = f.afcs.ap.mode, nh = f.afcs.navHover;
+    let td = null;
+    for (let i = 0; i < 120 * 60 && td === null && !f.crashed; i++) { f.step(1 / 60, inp, shore); if (f.onGround) td = (i + 1) / 60; }
+    const wet = shore.isWater(f.position.x, f.position.z);
+    check('35j. "İnişe geç" in the guided hover at 40 m/s: hover hold at once, touchdown on dry ground within 120 s',
+      guided && req && mode === 'hover' && !nh && td !== null && !wet && !f.crashed,
+      `guided ${guided}, mode ${mode}, navHover ${nh}, touchdown ${td === null ? '—' : td.toFixed(1) + ' s'} at z ${f.position.z.toFixed(0)} m${wet ? ' (water)' : ''}`);
+  }
+  // k) "İnişe geç" in the guided hover (115 m MSL, 8 m/s) in the frame of crossing onto a 50 m roof: the hold keeps the
+  //    height it flies (no climb to the old radar height over the ground): max altitude over 20 s < 118 m
+  {
+    const cs = roofCross(-60, 115, 8, (f) => { navLeg2(f, [[0, -300]]); f.engageNav(); }, (f) => {
+      const guided = f.afcs.navHover;
+      f.setAssist(true);
+      return { guided, req: f.assist.requestApproach(), mode: f.afcs.ap.mode };
+    });
+    const bad = cs.filter((c) => !(c && c.guided && c.req && c.mode === 'hover' && c.hi < 118 && !c.crashed));
+    const c = bad[0] || cs[0];
+    check('35k. "İnişe geç" in the guided hover in the frame of crossing onto a 50 m roof: max altitude over 20 s < 118 m',
+      bad.length === 0,
+      `${bad.length}/${cs.length} starts fail; ` + (c ? `guided ${c.guided}, mode ${c.mode}, max altitude ${c.hi.toFixed(2)} m` : 'no crossing frame'));
   }
 }
 
