@@ -374,7 +374,7 @@ impl FixedWing {
         .with_fighter(fighter)
     }
 
-    /// Autobrake code of a spec key ('RTO' = 1, spec.autobrake.decel keys = 2 + i, unknown keys 2 + 64 + hash-free id).
+    /// Autobrake code of a spec key ('' = 0, 'RTO' = 1, spec.autobrake.decel keys = 2 + i, else 'MED' = 1000, any other key 1001).
     pub fn ab_code(spec: &Json, k: &str) -> Autobrake {
         if k.is_empty() { return AB_OFF; }
         if k == "RTO" { return AB_RTO; }

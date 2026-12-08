@@ -14,7 +14,8 @@
 // initial values: tests/sim-wasm.test.mjs lists them (MISSING) and the next steps fill them in.
 import { createFixedWingModel } from './fixedwing.js';
 import { runwayEnds } from './fixedwing-autopilot.js';
-import { FW_STATE as S, FW_FLAG, WARN_NAMES } from '../../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
+import { FW_STATE as S, FW_FLAG, FW_FLAG2, FW_VIS as V, WARN_NAMES, ATHR_MODES, CONTROL_LAWS, APU_STATES, VSPEED_KEYS,
+  FAIL_INFO_KEYS, ENG2_KEYS } from '../../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
 
 const LAT = ['HDG', 'NAV', 'LOC'], VERT = ['ALT', 'CLB', 'DES', 'G/S'];
 // autopilot.rs ApMode codes: 0 = '', 1 + lateral * 8 + vertical * 2 + app, 100 LAND / 101 FLARE / 102 ROLLOUT
@@ -39,19 +40,35 @@ const NUM = [
 ];
 const FLAG = [['onGround', FW_FLAG.ON_GROUND], ['stalled', FW_FLAG.STALLED], ['crashed', FW_FLAG.CRASHED],
   ['gearHandleDown', FW_FLAG.GEAR_HANDLE_DOWN], ['parkingBrake', FW_FLAG.PARKING_BRAKE]];
+const FLAG2 = [['ditched', FW_FLAG2.DITCHED], ['tailStrike', FW_FLAG2.TAIL_STRIKE], ['rat', FW_FLAG2.RAT], ['epu', FW_FLAG2.EPU]];
+// failInfo slots that are numbers (the rest are booleans)
+const INFO_NUM = new Set(['fireIndex', 'glideKt']);
+// visual block → VisualState numbers
+const VIS_NUM = [['time', V.TIME], ['airspeed', V.AIRSPEED], ['mach', V.MACH], ['aoa', V.AOA], ['aileron', V.AILERON],
+  ['elevator', V.ELEVATOR], ['rudder', V.RUDDER], ['flaps', V.FLAPS], ['slats', V.SLATS], ['spoilers', V.SPOILERS],
+  ['speedbrake', V.SPEEDBRAKE], ['gear', V.GEAR], ['wheelSpeed', V.WHEEL_SPEED], ['canopy', V.CANOPY], ['buffet', V.BUFFET]];
+const VIS_LIGHTS = ['nav', 'strobe', 'beacon', 'landing', 'taxi'];
+const VIS_ENG = ['n1', 'throttle', 'afterburner', 'nozzle', 'reverser'];
 
 const hidden = (o, k, v) => Object.defineProperty(o, k, { value: v, writable: true, enumerable: false, configurable: true });
 
 export class WasmFixedWing {
   constructor(fdm, spec, { contacts, failureSeed } = {}) {
     const tpl = createFixedWingModel(spec, { contacts, failureSeed });
-    const w = fdm.createFixedWing(spec, Number.isFinite(failureSeed) ? { seed: failureSeed } : undefined);
+    const w = fdm.createFixedWing(spec, Number.isFinite(failureSeed) ? { seed: failureSeed, contacts } : { contacts });
     hidden(this, '_w', w);
     hidden(this, '_tpl', tpl);
     hidden(this, '_listeners', new Map());
     hidden(this, '_world', null);
     hidden(this, '_ends', []);
     hidden(this, '_pending', null);
+    hidden(this, '_vsGreenDot', false);   // vSpeeds.greenDot: the JS model adds it at the first reset / step
+    // autobrake codes (fixedwing.rs ab_code): 0 '', 1 'RTO', 2 + i decel key i, 1000 'MED', 1001 the landing key
+    const ab = spec.autobrake || {};
+    hidden(this, '_abNames', ['', 'RTO', ...Object.keys(ab.decel || {})]);
+    hidden(this, '_abLanding', ab.landing ?? 'MED');
+    // getVisualState(): the template's VisualState object, copied (key order; steer is added at the first call, as in JS)
+    hidden(this, '_visual', structuredClone(tpl._visual));
     // the JS model's keys, in its order; objects the state block fills get their own copies (same key order)
     for (const k of Object.keys(tpl)) {
       if (k === 'pendingThrottle') {
@@ -78,6 +95,13 @@ export class WasmFixedWing {
     this.autopilot = ap;
     this.engines = tpl.engines.map((e) => ({ ...e }));
     if (tpl.tvc) this.tvc = { ...tpl.tvc };
+    this.vSpeeds = { ...tpl.vSpeeds };
+    if (tpl.hydraulics) this.hydraulics = { ...tpl.hydraulics };
+    if (tpl.failInfo) this.failInfo = { ...tpl.failInfo };
+    // sys: the publisher's DERIVED.reverserCmd reads sys.reverserCmd (the core fills that one field; the rest of the
+    // template's sys is the initial state and is not read by the hosts)
+    this.sys = { ...tpl.sys };
+    hidden(this, '_hydKeys', this.hydraulics ? Object.keys(this.hydraulics) : []);
     hidden(this, '_warnKeys', Object.keys(this.warnings).map((k) => {
       const i = WARN_NAMES.indexOf(k);
       if (i < 0) throw new Error(`wasm-model: warning ${k} has no WARNINGS bit`);
@@ -113,6 +137,28 @@ export class WasmFixedWing {
     if (this.tvc) this.tvc.pitch = s[S.TVC_PITCH];
     const pt = s[S.PENDING_THROTTLE];
     this._pending = Number.isNaN(pt) ? null : pt;
+    // ---- state v2
+    const f2 = s[S.FLAGS2];
+    for (let i = 0; i < FLAG2.length; i++) this[FLAG2[i][0]] = (f2 & FLAG2[i][1]) !== 0;
+    this.sys.reverserCmd = (f2 & FW_FLAG2.REVERSER_CMD) !== 0;
+    const abc = s[S.AUTOBRAKE];
+    this.autobrake = abc === 1000 ? 'MED' : abc === 1001 ? this._abLanding : (this._abNames[abc] ?? '');
+    this.athrMode = ATHR_MODES[s[S.ATHR_MODE]];
+    this.controlLaw = CONTROL_LAWS[s[S.CONTROL_LAW]];
+    this.apu = APU_STATES[s[S.APU]];
+    if (this.hydraulics) { const hb = s[S.HYD]; for (let i = 0; i < this._hydKeys.length; i++) this.hydraulics[this._hydKeys[i]] = (hb & (1 << i)) !== 0; }
+    const v = this.vSpeeds;
+    for (let i = 0; i < 11; i++) v[VSPEED_KEYS[i]] = s[S.VSPEEDS + i];
+    if (this._vsGreenDot) v.greenDot = s[S.VSPEEDS + 11];
+    if (this.failInfo) {
+      const fi = this.failInfo;
+      for (let i = 0; i < FAIL_INFO_KEYS.length; i++) { const k = FAIL_INFO_KEYS[i], x = s[S.FAIL_INFO + i]; fi[k] = INFO_NUM.has(k) ? x : x !== 0; }
+    }
+    for (let i = 0; i < n; i++) {
+      const e = this.engines[i], o = S.ENG2 + S.ENG2_N * i;
+      e.afterburner = s[o]; e.fuelFlow = s[o + 1]; e.nozzle = s[o + 2]; e.reverser = s[o + 3];
+      e.failed = s[o + 4] !== 0; e.fire = s[o + 5] !== 0; e.out = s[o + 6] !== 0;
+    }
   }
 
   _bind(world) {
@@ -121,13 +167,26 @@ export class WasmFixedWing {
     this._ends = runwayEnds(world && world.runways);
   }
 
-  reset(start, world, opts) { this._bind(world); this._w.reset(start, opts, world); this._pull(); }
-  step(dt, input, world) { this._bind(world); this._w.step(dt, input, world); this._pull(); }
+  reset(start, world, opts) { this._bind(world); this._w.reset(start, opts, world); this._vsGreenDot = true; this._pull(); }
+  step(dt, input, world) { this._bind(world); this._w.step(dt, input, world); this._vsGreenDot = true; this._pull(); }
   command(action) { const r = this._w.command(action); this._pull(); return r; }
   /** Event listeners (kept; the core's events are delivered from step 3 of the adapter on). */
   on(type, cb) { let l = this._listeners.get(type); if (!l) this._listeners.set(type, (l = [])); l.push(cb); return this; }
-  /** The visual block is not exported yet (adapter step 2): null = the host carries the last one over. */
-  getVisualState() { return null; }
+  /** VisualState (CONTRACTS-SF.md §6.2): the core's getVisualState() into the same object every call, as the JS model. */
+  getVisualState() {
+    const b = this._w.visual(), v = this._visual;
+    for (let i = 0; i < VIS_NUM.length; i++) v[VIS_NUM[i][0]] = b[VIS_NUM[i][1]];
+    v.onGround = b[V.ON_GROUND] !== 0;
+    const gc = v.gearCompression, ng = Math.min(b[V.GEAR_COUNT], gc.length);
+    for (let i = 0; i < ng; i++) gc[i] = b[V.GEAR_COMP + i];
+    const ne = Math.min(b[V.ENG_COUNT], v.engines.length);
+    for (let i = 0; i < ne; i++) { const o = v.engines[i]; for (let k = 0; k < 5; k++) o[VIS_ENG[k]] = b[V.ENG + 5 * i + k]; }
+    v.tvc.pitch = b[V.TVC_PITCH]; v.tvc.yaw = b[V.TVC_YAW];
+    v.steer = b[V.STEER];
+    const lb = b[V.LIGHTS];
+    for (let i = 0; i < 5; i++) v.lights[VIS_LIGHTS[i]] = (lb & (1 << i)) !== 0;
+    return v;
+  }
   dispose() { this._w.dispose(); }
 }
 

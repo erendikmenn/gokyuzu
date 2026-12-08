@@ -1,10 +1,11 @@
 // Loader + thin adapter for the Rust FDM core (rust/gokyuzu-wasm, raw extern "C" exports; see docs/arch/rust-core.md).
 //
 //   const fdm = await loadFdmWasm(wasmBytes);            // ArrayBuffer / Uint8Array / WebAssembly.Module
-//   const fw = fdm.createFixedWing(spec, { seed });      // spec = the aircraft JSON object (createHelicopter: UH-60)
+//   const fw = fdm.createFixedWing(spec, { seed, contacts }); // spec = the aircraft JSON object (createHelicopter: UH-60)
 //   fw.setWorld(world);                                  // the same world object the JS model gets (or null)
 //   fw.reset(start, opts); fw.step(dt, input);           // like FixedWingModel.reset / step
 //   fw.state[FW_STATE.IAS]                               // Float64Array view of the state block
+//   fw.visual()[FW_VIS.GEAR]                             // getVisualState() into the visual block (once per frame)
 //   fw.eventCount, fw.eventAt(i)                         // events of the LAST call (drain after every call)
 //
 // Per step nothing is allocated on either side: inputs are call arguments, the state is a view into WASM memory
@@ -26,7 +27,27 @@ export const FW_STATE = Object.freeze({
   // +6 stage, +7 dist, +8 lateral, +9 vert, +10 glide, +11 cueRoll, +12 cuePitch; auto thrust: +13 on, +14 tgt
   ASSIST: 63, PENDING_THROTTLE: 78,
   // route guidance (NAV_SLOT offsets from NAV) + the autopilot's approach runway end id (-1 = null)
-  NAV: 79, AP_APPROACH_RUNWAY: 112, LEN: 113,
+  NAV: 79, AP_APPROACH_RUNWAY: 112,
+  // state v2: FLAGS2 bits (FW_FLAG2), autobrake code, athrMode (ATHR_MODES), controlLaw (CONTROL_LAWS), apu (APU_STATES),
+  // hydraulics bits (hydSystems order), vSpeeds (12: VSPEED_KEYS), failInfo (8: FAIL_INFO_KEYS), per engine (max 4) 7 values
+  // (ENG2_KEYS)
+  FLAGS2: 113, AUTOBRAKE: 114, ATHR_MODE: 115, CONTROL_LAW: 116, APU: 117, HYD: 118, VSPEEDS: 119, FAIL_INFO: 131, ENG2: 139,
+  ENG2_N: 7, LEN: 167,
+});
+/** FW_STATE.FLAGS2 bits. */
+export const FW_FLAG2 = Object.freeze({ DITCHED: 1, TAIL_STRIKE: 2, RAT: 4, EPU: 8, REVERSER_CMD: 16 });
+export const ATHR_MODES = Object.freeze(['', 'A.FLOOR', 'TOGA LK']);
+export const CONTROL_LAWS = Object.freeze(['normal', 'alternate', 'direct', 'manual', 'degraded']);
+export const APU_STATES = Object.freeze(['off', 'start', 'on']);
+export const VSPEED_KEYS = Object.freeze(['vs1g', 'vls', 'vapp', 'vr', 'v2', 'vref', 'vmo', 'mmo', 'vfe', 'vfeNext', 'vle', 'greenDot']);
+/** failInfo keys (booleans except fireIndex, glideKt). */
+export const FAIL_INFO_KEYS = Object.freeze(['fireUnhandled', 'fireIndex', 'restartable', 'relighting', 'gearAlt', 'gearAltOk', 'apuAvail', 'glideKt']);
+export const ENG2_KEYS = Object.freeze(['afterburner', 'fuelFlow', 'nozzle', 'reverser', 'failed', 'fire', 'out']);
+/** Visual block slots (lib.rs `fw_vis`, gk_fw_visual: getVisualState()). LIGHTS bits: 1 nav, 2 strobe, 4 beacon, 8 landing, 16 taxi. */
+export const FW_VIS = Object.freeze({
+  TIME: 0, AIRSPEED: 1, MACH: 2, ON_GROUND: 3, AOA: 4, AILERON: 5, ELEVATOR: 6, RUDDER: 7, FLAPS: 8, SLATS: 9, SPOILERS: 10,
+  SPEEDBRAKE: 11, GEAR: 12, WHEEL_SPEED: 13, TVC_PITCH: 14, TVC_YAW: 15, CANOPY: 16, BUFFET: 17, STEER: 18, LIGHTS: 19,
+  GEAR_COUNT: 20, GEAR_COMP: 21, ENG_COUNT: 37, ENG: 38, LEN: 58,
 });
 /** FW_STATE.FLAGS bits. */
 export const FW_FLAG = Object.freeze({ ON_GROUND: 1, STALLED: 2, CRASHED: 4, GEAR_HANDLE_DOWN: 8, PARKING_BRAKE: 16, AP_ON: 32, ATHR: 64, LNAV: 128 });
@@ -143,9 +164,14 @@ export async function loadFdmWasm(source) {
   const FW = table('fw'), HE = table('he');
 
   class WasmModel {
-    constructor(f, S, actions, spec, { seed = (Date.now() ^ 0x9e3779b9) >>> 0 } = {}) {
+    constructor(f, S, actions, spec, { seed = (Date.now() ^ 0x9e3779b9) >>> 0, contacts } = {}) {
       this._f = f; this._S = S; this._actions = actions;
-      this.h = withBytes(JSON.stringify(spec), (p, n) => f.new(p, n, seed >>> 0));
+      // rig contacts: { name, kind, position } (worker-host.js sends the same plain copy); none = spec.contacts
+      const c = contacts && contacts.length ? JSON.stringify(contacts.map((k) => {
+        const p = k.position || k;
+        return { name: k.name, kind: k.kind, position: { x: p.x, y: p.y, z: p.z } };
+      })) : '';
+      this.h = withBytes(JSON.stringify(spec), (p, n) => withBytes(c, (cp, cn) => f.new(p, n, cp, cn, seed >>> 0)));
       if (!this.h) throw new Error('gokyuzu-wasm: invalid spec');
       this._world = null;
       this._state = null;
@@ -322,6 +348,14 @@ export async function loadFdmWasm(source) {
   class FixedWingWasm extends WasmModel {
     constructor(spec, opts) { super(FW, FW_STATE, FW_ACTIONS, spec, opts); }
     reset(start, o, world) { this._resetFw(start, o, world); }
+    /** getVisualState() → Float64Array view of the visual block (FW_VIS). Valid until the next call
+     *  that can grow the memory; the call has the JS model's side effects (wheelSpeed decays per call). */
+    visual() {
+      this._check();
+      const p = this._f.visual(this.h) >> 3;   // (the block lives in the handle: its address does not change)
+      if (!this._vis || this._vis.buffer !== ex.memory.buffer) this._vis = mem().subarray(p, p + FW_VIS.LEN);
+      return this._vis;
+    }
   }
 
   class HelicopterWasm extends WasmModel {

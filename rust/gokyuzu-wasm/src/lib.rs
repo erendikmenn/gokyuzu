@@ -160,13 +160,60 @@ pub mod fw_slot {
     /// route guidance + route header (route::nav_slot, 33 slots), then the autopilot's approach runway end id (-1 = null)
     pub const NAV: usize = 79;
     pub const AP_APPROACH_RUNWAY: usize = NAV + crate::route::nav_slot::LEN;
-    pub const LEN: usize = AP_APPROACH_RUNWAY + 1;
+    // ---- state v2 (src/flight/wasm-model.js): the rest of the published model keys
+    /// bits: 1 ditched, 2 tailStrike, 4 rat, 8 epu (readout: S.epu && fuel > 0), 16 sys.reverserCmd
+    pub const FLAGS2: usize = AP_APPROACH_RUNWAY + 1;
+    /// autobrake code (fixedwing.rs `Autobrake`: 0 '', 1 'RTO', 2 + i spec.autobrake.decel key i, 1000 'MED', 1001 the
+    /// spec's landing key when it is not a decel key)
+    pub const AUTOBRAKE: usize = FLAGS2 + 1;
+    pub const ATHR_MODE: usize = AUTOBRAKE + 1;     // Floor: 0 '', 1 'A.FLOOR', 2 'TOGA LK'
+    pub const CONTROL_LAW: usize = ATHR_MODE + 1;   // FxLaw: normal alternate direct manual degraded
+    pub const APU: usize = CONTROL_LAW + 1;         // Apu: off start on
+    pub const HYD: usize = APU + 1;                 // bit i = hydraulics system i (hydSystems order)
+    /// vSpeeds: vs1g vls vapp vr v2 vref vmo mmo vfe vfeNext vle greenDot
+    pub const VSPEEDS: usize = HYD + 1;
+    /// failInfo: fireUnhandled fireIndex restartable relighting gearAlt gearAltOk apuAvail glideKt
+    pub const FAIL_INFO: usize = VSPEEDS + 12;
+    /// per engine (max 4): afterburner, fuelFlow, nozzle, reverser, failed, fire, out
+    pub const ENG2: usize = FAIL_INFO + 8;
+    pub const ENG2_N: usize = 7;
+    pub const LEN: usize = ENG2 + 4 * ENG2_N;
+}
+
+/// Visual block slots (`gk_fw_visual`: FixedWing::get_visual_state, src/flight/fixedwing.js getVisualState).
+pub mod fw_vis {
+    pub const TIME: usize = 0;
+    pub const AIRSPEED: usize = 1;
+    pub const MACH: usize = 2;
+    pub const ON_GROUND: usize = 3;
+    pub const AOA: usize = 4;
+    pub const AILERON: usize = 5;
+    pub const ELEVATOR: usize = 6;
+    pub const RUDDER: usize = 7;
+    pub const FLAPS: usize = 8;
+    pub const SLATS: usize = 9;
+    pub const SPOILERS: usize = 10;
+    pub const SPEEDBRAKE: usize = 11;
+    pub const GEAR: usize = 12;
+    pub const WHEEL_SPEED: usize = 13;
+    pub const TVC_PITCH: usize = 14;
+    pub const TVC_YAW: usize = 15;
+    pub const CANOPY: usize = 16;
+    pub const BUFFET: usize = 17;
+    pub const STEER: usize = 18;
+    pub const LIGHTS: usize = 19;          // bits: 1 nav, 2 strobe, 4 beacon, 8 landing, 16 taxi
+    pub const GEAR_COUNT: usize = 20;
+    pub const GEAR_COMP: usize = 21;       // max 16
+    pub const ENG_COUNT: usize = GEAR_COMP + 16;
+    pub const ENG: usize = ENG_COUNT + 1;  // per engine (max 4): n1 throttle afterburner nozzle reverser
+    pub const LEN: usize = ENG + 4 * 5;
 }
 
 pub struct FwHandle {
     pub model: FixedWing,
     pub world: HostWorld,
     pub state: [f64; fw_slot::LEN],
+    pub visual: [f64; fw_vis::LEN],
     /// events of the last call: [type, code, a0..a5] × count
     pub events: [f64; EVENT_CAP * 8],
     pub n_events: usize,
@@ -219,6 +266,24 @@ impl FwHandle {
         s[PENDING_THROTTLE] = f.pending_throttle.unwrap_or(f64::NAN);
         route::publish_nav(&mut s[NAV..NAV + route::nav_slot::LEN], f.nav(), route::current(&self.route_held, &f.route));
         s[AP_APPROACH_RUNWAY] = ap.approach_runway.map_or(-1.0, |i| i as f64);
+        let fl = &f.fl;
+        let b2 = [f.ditched, f.tail_strike, fl.rat, f.epu_readout(), f.sys.reverser_cmd];
+        s[FLAGS2] = b2.iter().enumerate().fold(0.0, |acc, (i, &b)| if b { acc + (1u32 << i) as f64 } else { acc });
+        s[AUTOBRAKE] = f.autobrake as f64;
+        s[ATHR_MODE] = f.athr_mode as u8 as f64;
+        s[CONTROL_LAW] = fl.control_law as u8 as f64;
+        s[APU] = fl.apu as u8 as f64;
+        s[HYD] = fl.h.iter().enumerate().fold(0.0, |acc, (i, &b)| if b { acc + (1u32 << i) as f64 } else { acc });
+        let v = &f.v_speeds;
+        s[VSPEEDS..VSPEEDS + 12].copy_from_slice(&[v.vs1g, v.vls, v.vapp, v.vr, v.v2, v.vref, v.vmo, v.mmo, v.vfe, v.vfe_next, v.vle, v.green_dot]);
+        let fi = &fl.info;
+        s[FAIL_INFO..FAIL_INFO + 8].copy_from_slice(&[fi.fire_unhandled as u8 as f64, fi.fire_index as f64, fi.restartable as u8 as f64,
+            fi.relighting as u8 as f64, fi.gear_alt as u8 as f64, fi.gear_alt_ok as u8 as f64, fi.apu_avail as u8 as f64, fi.glide_kt]);
+        for i in 0..n {
+            let x = &e[i];
+            s[ENG2 + ENG2_N * i..ENG2 + ENG2_N * (i + 1)].copy_from_slice(&[x.afterburner, x.fuel_flow, x.nozzle, x.reverser,
+                x.failed as u8 as f64, x.fire as u8 as f64, x.out as u8 as f64]);
+        }
         // events
         let ev = f.events.as_slice();
         self.n_events = ev.len();
@@ -231,20 +296,49 @@ impl FwHandle {
     }
 }
 
+impl FwHandle {
+    /// getVisualState() into the visual block (it has side effects: wheelSpeed decays per call, as in JS).
+    fn publish_visual(&mut self) {
+        use fw_vis::*;
+        let v = self.model.get_visual_state();
+        let o = &mut self.visual;
+        o[TIME] = v.time; o[AIRSPEED] = v.airspeed; o[MACH] = v.mach; o[ON_GROUND] = v.on_ground as u8 as f64; o[AOA] = v.aoa;
+        o[AILERON] = v.aileron; o[ELEVATOR] = v.elevator; o[RUDDER] = v.rudder; o[FLAPS] = v.flaps; o[SLATS] = v.slats;
+        o[SPOILERS] = v.spoilers; o[SPEEDBRAKE] = v.speedbrake; o[GEAR] = v.gear; o[WHEEL_SPEED] = v.wheel_speed;
+        o[TVC_PITCH] = v.tvc_pitch; o[TVC_YAW] = v.tvc_yaw; o[CANOPY] = v.canopy; o[BUFFET] = v.buffet; o[STEER] = v.steer;
+        let l = v.lights;
+        let bits = [l.nav, l.strobe, l.beacon, l.landing, l.taxi];
+        o[LIGHTS] = bits.iter().enumerate().fold(0.0, |acc, (i, &b)| if b { acc + (1u32 << i) as f64 } else { acc });
+        let ng = v.gear_compression.len().min(16);
+        o[GEAR_COUNT] = ng as f64;
+        o[GEAR_COMP..GEAR_COMP + ng].copy_from_slice(&v.gear_compression[..ng]);
+        let ne = v.engines.len().min(4);
+        o[ENG_COUNT] = ne as f64;
+        for i in 0..ne {
+            let x = &v.engines[i];
+            o[ENG + 5 * i..ENG + 5 * (i + 1)].copy_from_slice(&[x.n1, x.throttle, x.afterburner, x.nozzle, x.reverser]);
+        }
+    }
+}
+
 unsafe fn fw<'a>(h: *mut FwHandle) -> &'a mut FwHandle { &mut *h }
 
-/// Create a fixed-wing model from its spec JSON (UTF-8 at `p`, `n` bytes) and the random-failure RNG seed
-/// (JS: `(Date.now() ^ 0x9e3779b9) >>> 0`). Returns null when the JSON is invalid.
+/// Create a fixed-wing model from its spec JSON (UTF-8 at `p`, `n` bytes), the rig contacts JSON (`cp`, `cn`; null/0 or
+/// fewer than 2 = spec.contacts) and the random-failure RNG seed (JS: `(Date.now() ^ 0x9e3779b9) >>> 0`). Returns null
+/// when the spec JSON is invalid.
 /// # Safety
-/// `p`/`n` must describe readable memory.
+/// `p`/`n` and `cp`/`cn` must describe readable memory (or null/0).
 #[no_mangle]
-pub unsafe extern "C" fn gk_fw_new(p: *const u8, n: usize, seed: u32) -> *mut FwHandle {
+pub unsafe extern "C" fn gk_fw_new(p: *const u8, n: usize, cp: *const u8, cn: usize, seed: u32) -> *mut FwHandle {
     let spec = match str_arg(p, n).and_then(|s| json::parse(s).ok()) { Some(j) => j, None => return core::ptr::null_mut() };
-    let model = FixedWing::with_seed(spec, &Json::Null, seed);
+    // the rig contacts (JSON array of { name, kind, position }); absent / invalid = spec.contacts, as in JS
+    let contacts = str_arg(cp, cn).and_then(|s| json::parse(s).ok()).unwrap_or(Json::Null);
+    let model = FixedWing::with_seed(spec, &contacts, seed);
     let h = Box::new(FwHandle {
         model,
         world: HostWorld { caps: WorldCaps::default(), present: false, ends: Vec::new(), span: [0.0; 2] },
         state: [0.0; fw_slot::LEN],
+        visual: [0.0; fw_vis::LEN],
         events: [0.0; EVENT_CAP * 8],
         n_events: 0,
         route_held: None,
@@ -281,6 +375,11 @@ pub unsafe extern "C" fn gk_fw_set_world(h: *mut FwHandle, present: i32, caps: u
 /// Valid handle.
 #[no_mangle]
 pub unsafe extern "C" fn gk_fw_state_ptr(h: *mut FwHandle) -> *const f64 { fw(h).state.as_ptr() }
+/// getVisualState() → the visual block (`fw_vis`); returns its address. Call once per frame, as the JS model's.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_visual(h: *mut FwHandle) -> *const f64 { let x = fw(h); x.publish_visual(); x.visual.as_ptr() }
 /// # Safety
 /// Valid handle.
 #[no_mangle]
@@ -564,14 +663,16 @@ impl HeHandle {
 
 unsafe fn he<'a>(h: *mut HeHandle) -> &'a mut HeHandle { &mut *h }
 
-/// Create a helicopter model (spec JSON UTF-8, random-failure seed). Null when the JSON is invalid.
+/// Create a helicopter model (spec JSON UTF-8, rig contacts JSON or null/0, random-failure seed). Null when the spec
+/// JSON is invalid.
 /// # Safety
-/// `p`/`n` readable.
+/// `p`/`n` and `cp`/`cn` readable (or null/0).
 #[no_mangle]
-pub unsafe extern "C" fn gk_he_new(p: *const u8, n: usize, seed: u32) -> *mut HeHandle {
+pub unsafe extern "C" fn gk_he_new(p: *const u8, n: usize, cp: *const u8, cn: usize, seed: u32) -> *mut HeHandle {
     let spec = match str_arg(p, n).and_then(|s| json::parse(s).ok()) { Some(j) => j, None => return core::ptr::null_mut() };
+    let contacts = str_arg(cp, cn).and_then(|s| json::parse(s).ok()).unwrap_or(Json::Null);
     let raw = Box::into_raw(Box::new(HeHandle {
-        model: HelicopterModel::with_seed(spec, &Json::Null, seed),
+        model: HelicopterModel::with_seed(spec, &contacts, seed),
         world: HostWorld { caps: WorldCaps::default(), present: false, ends: Vec::new(), span: [0.0; 2] },
         state: [0.0; he_slot::LEN],
         events: [0.0; EVENT_CAP * 8],

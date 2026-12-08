@@ -29,12 +29,9 @@ function check(name, ok, detail = '') { rows.push({ name, ok: !!ok, detail }); }
 function rng(seed) { let s = (seed * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 
 // Fields the WASM model does not publish yet (group.field; group.* = the whole group). The adapter's next steps empty
-// this list: state v2 + the visual block (step 2), commands / failures / events / crash text (3), assist (4), route (5).
+// this list: commands / failures / events / crash text (step 3), assist (4), route (5).
 const MISSING = new Set([
-  'root.crashReason', 'root.crashCause', 'root.ditched', 'root.tailStrike', 'root.autobrake', 'root.athrMode',
-  'root.controlLaw', 'root.apu', 'root.rat', 'root.epu', 'root.reverserCmd',
-  'vSpeeds.*', 'tvc.yaw', 'hydraulics.*', 'failInfo.*', 'lights.*',
-  'engines.afterburner', 'engines.fuelFlow', 'engines.nozzle', 'engines.reverser', 'engines.failed', 'engines.fire', 'engines.out',
+  'root.crashReason', 'root.crashCause',
   'nav.*', 'assist.*', 'assistApp.*', 'assistAt.*', 'failActive.*', 'failRandom.*',
 ]);
 const missing = (g, f) => MISSING.has(`${g.id}.${f}`) || MISSING.has(`${g.id}.*`);
@@ -47,7 +44,6 @@ function snapshot(L, f64) {
 function compare(L, fa, sa, fb, sb, ra, rb) {
   const A = snapshot(L, fa), B = snapshot(L, fb), bad = [];
   for (const g of L.groups) {
-    if (g.source === 'visual') continue;   // (adapter step 2)
     const pa = fa[A + g.present], pb = fb[B + g.present];
     if (!Object.is(pa, pb)) { if (!missing(g, '*')) bad.push(`${g.id}: present ${pa} vs ${pb}`); continue; }
     if (pa !== 1) continue;
@@ -104,12 +100,17 @@ const SCEN = [
   { name: 'stall + dive', seed: 1234, start: (id) => ({ x: 0, z: 0, heading: 0, altitude: 3000, speed: SPECS[id].spawnSpeed }),
     pilot: (i, inp) => { if (i < 900) { inp.throttle = 0; inp.pitch = 0.7; inp.roll = 0; } else { inp.throttle = 1; inp.pitch = -0.5; inp.roll = 0; } } },
   // reset options: on the KSFO 28L final in the approach configuration, AP on → LOC / G/S, LAND, FLARE, ROLLOUT
+  // rig contacts (the GLB's, here the spec's moved: main gear 0.15 m lower and 0.3 m aft) instead of spec.contacts
+  { name: 'rig contacts', contacts: (id) => SPECS[id].contacts.map((c) => ({ name: c.name, kind: c.kind,
+    position: { x: c.position.x, y: c.position.y - (c.kind === 'main' ? 0.15 : 0), z: c.position.z + (c.kind === 'main' ? 0.3 : 0) } })),
+    start: () => ({ x: 0, z: 0, heading: 0 }), pilot: (i, inp) => { inp.throttle = i < 600 ? 0.9 : 0; inp.pitch = i > 300 && i < 600 ? 0.4 : 0; inp.brake = i > 700 ? 1 : 0; }, secs: 15 },
   { name: 'ILS autoland', start: (id) => onFinal(id, 9000), opts: (id) => ({ approach: true, gearDown: true, flapIndex: lastDetent(id) }), cmds: { 1: 'autopilot' }, calm: true, secs: 120 },
 ];
 for (const id of IDS) for (const sc of SCEN) {
   const pubOf = () => { const f64 = createBuffer(L), strings = new StringTable(), refs = new RefTable(); return { f64, strings, refs, pub: createPublisher(L, f64, { strings, refs }) }; };
   const P = pubOf(), Q = pubOf();
   const mo = sc.seed ? { failureSeed: sc.seed } : {};
+  if (sc.contacts) mo.contacts = sc.contacts(id);
   const js = createFixedWingModel(SPECS[id], mo), wm = createWasmFixedWing(fdm, SPECS[id], mo);
   P.pub.attach(js, AIRCRAFT_IDS.indexOf(id)); Q.pub.attach(wm, AIRCRAFT_IDS.indexOf(id));
   const opts = sc.opts ? sc.opts(id) : undefined;
@@ -143,7 +144,10 @@ for (const id of IDS) for (const sc of SCEN) {
     modes.add(js.autopilot.mode);
     for (const k in js.warnings) if (js.warnings[k]) seen.add(k);
     if (js.stalled) seen.add('(stalled)');
-    P.pub.publish(js, null, i + 1, (i + 1) / 60); Q.pub.publish(wm, null, i + 1, (i + 1) / 60);
+    // the frame's VisualState (host.frame(): once per frame, it has side effects), every other frame: the hosts carry
+    // the last one over (null) in between
+    const vis = i % 2 === 0;
+    P.pub.publish(js, vis ? js.getVisualState() : null, i + 1, (i + 1) / 60); Q.pub.publish(wm, vis ? wm.getVisualState() : null, i + 1, (i + 1) / 60);
     const b = compare(L, P.f64, P.strings, Q.f64, Q.strings, P.refs, Q.refs);
     if (b.length && bad.length < 6) bad.push(`step ${i}: ${b.slice(0, 4).join('; ')}`);
     if (js.crashed && i % 60 === 59) break;
