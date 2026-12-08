@@ -587,12 +587,12 @@ def build_rumeli(lod):
 
 
 # ================================================================================================ palace sites (Topkapı, Dolmabahçe)
-def palace_building(b, bl, H, wall='white', roof='lead', roof_h=None, dome_d=None, dome_h=None):
+def palace_building(b, bl, H, wall='white', roof='lead', roof_h=None, dome_d=None, dome_h=None, ts=(6, 6)):
     P = [tuple(p) for p in bl['poly']]
     g = bl['g']
     cx, cy, ang, hl, hs = obb(P)
     set_anchor(b, cx, cy, g)
-    extrude(anchored(b, wall), P, g - 4.0, g + H, 6, 6, top=False, v0=g)
+    extrude(anchored(b, wall), P, g - 4.0, g + H, ts[0], ts[1], top=False, v0=g)
     rh = roof_h if roof_h is not None else min(5.0, hs * 0.45)
     if rh > 0.2 and hl < 60:
         gable_hip(anchored(b, roof), cx, cy, ang, hl + 0.4, hs + 0.4, g + H, rh)
@@ -972,7 +972,8 @@ def build_dolmabahce(lod, ty=False):
             b.ccap((cx, cy, bl['g'] - 2.0), (cx, cy, bl['g'] + 27.5), 5.5, solid=True)
             continue
         if bl['id'] == s['muayede'] and ty:
-            palace_building(b, bl, 27.0, wall='palace', roof_h=6.0)
+            # the Muayede block: two tall storeys of baroque bays (photo: arched doors, arched windows) under the grey hipped roof
+            palace_building(b, bl, 27.0, wall='palace_ty', roof_h=6.0, ts=(8.4, 13.5))
             continue
         if bl['id'] == s['muayede']:
             cx, cy, ang, hl, hs, g = palace_building(b, bl, 26.0, wall='palace', roof_h=2.0)
@@ -992,6 +993,12 @@ def build_dolmabahce(lod, ty=False):
             H = 14.0
         else:
             H = bl['height'] or (bl['levels'] * 5.0 if bl['levels'] else 10.0)
+        if ty:
+            # the long white wings: whole storeys of window bays (~6.5 m a storey, bays 1.6 x narrower) whatever the
+            # wing's height over its own ground, so the façade rhythm runs on without a plain wall
+            nst = max(1, round(H / 6.5))
+            palace_building(b, bl, H, wall='palace_ty', roof_h=min(3.0, H * 0.15), ts=(H / nst / 1.6, H / nst))
+            continue
         palace_building(b, bl, H, wall='palace' if H >= 14 else 'white', roof_h=min(3.0, H * 0.15))
     if ty:
         dolmabahce_quay(b, lod)
@@ -1010,7 +1017,7 @@ def dolmabahce_quay(b, lod):
     parapet with piers, ornate sea gates; behind it a paved apron sloping to a row 16 m inland that is anchored to its
     own design ground (0 m) and follows the terrain, covering its beach / tree strip in front of the façade."""
     Z = 1.2
-    step = {0: 15.0, 1: 30.0, 2: 80.0}[lod]
+    step = {0: 10.0, 1: 30.0, 2: 80.0}[lod]               # LOD0: a pier every ~10 m (photo)
     P = []
     for (xa, ya), (xc, yc) in zip(DOLMA_SHORE[:-1], DOLMA_SHORE[1:]):
         n = max(1, int(math.ceil(math.hypot(xc - xa, yc - ya) / step)))
@@ -1057,25 +1064,29 @@ def dolmabahce_quay(b, lod):
                 d = np.array([xc - xa, yc - ya]) / math.hypot(xc - xa, yc - ya)
                 gates.append((np.array([xa + (xc - xa) * t, ya + (yc - ya) * t]), d))
                 break
-    # parapet: white wall Z..Z+1.1 at 0.4 m inland (outer / inner / top faces), one collision box per segment
+    # the sea railing (photo): a low white plinth Z..Z+0.7 at 0.4 m inland (outer / inner / top faces), a see-through
+    # iron railing over it to Z+2.3 and tall white piers with lead caps at the stations; one collision box per segment
     w = b['white']
+    zw, zr = Z + 0.7, Z + 2.3
     R = [(np.array(p_) + nv * 0.4, nv) for p_, nv in zip(P, nrm)]
     for (pa, na), (pc, nc) in zip(R[:-1], R[1:]):
         ao, ai, co, ci = pa - na * 0.22, pa + na * 0.22, pc - nc * 0.22, pc + nc * 0.22
-        w.quad((ao[0], ao[1], Z), (co[0], co[1], Z), (co[0], co[1], Z + 1.1), (ao[0], ao[1], Z + 1.1), 2.0)   # sea side
-        w.quad((ci[0], ci[1], Z), (ai[0], ai[1], Z), (ai[0], ai[1], Z + 1.1), (ci[0], ci[1], Z + 1.1), 2.0)   # land side
-        w.quad((ao[0], ao[1], Z + 1.1), (co[0], co[1], Z + 1.1), (ci[0], ci[1], Z + 1.1), (ai[0], ai[1], Z + 1.1), 2.0)
+        w.quad((ao[0], ao[1], Z), (co[0], co[1], Z), (co[0], co[1], zw), (ao[0], ao[1], zw), 2.0)   # sea side
+        w.quad((ci[0], ci[1], Z), (ai[0], ai[1], Z), (ai[0], ai[1], zw), (ci[0], ci[1], zw), 2.0)   # land side
+        w.quad((ao[0], ao[1], zw), (co[0], co[1], zw), (ci[0], ci[1], zw), (ai[0], ai[1], zw), 2.0)
         if b.meta:
             m_, d = (pa + pc) / 2, pc - pa
-            b.meta.obox((m_[0], m_[1], Z - 1.0), (d[0], d[1]), 0.3, float(np.hypot(*d)) / 2 + 0.1, 2.2, b.name)
+            b.meta.obox((m_[0], m_[1], Z - 1.0), (d[0], d[1]), 0.3, float(np.hypot(*d)) / 2 + 0.1, 3.3, b.name)
     if lod < 2:
-        for (q, nv) in R:                                           # parapet piers at the stations, not in a gateway
+        rail_band(b['rail'], [tuple(q) for q, _ in R], zw, zr, closed=False, ts=1.6)
+        for (q, nv) in R:                                           # piers at the stations, not in a gateway
             if any(np.hypot(*(q - gc)) < 5.5 for gc, _ in gates):
                 continue
             ang = math.atan2(nv[1], nv[0])
             ca, sa = math.cos(ang), math.sin(ang)
-            sq = [(q[0] + ca * u - sa * v, q[1] + sa * u + ca * v) for u, v in ((-0.45, -0.45), (0.45, -0.45), (0.45, 0.45), (-0.45, 0.45))]
-            extrude(w, sq, Z, Z + 1.7, 2, 2, top=True)
+            sq = lambda r: [(q[0] + ca * u - sa * v, q[1] + sa * u + ca * v) for u, v in ((-r, -r), (r, -r), (r, r), (-r, r))]
+            extrude(w, sq(0.45), Z, Z + 2.6, 2, 2, top=False)
+            extrude(b['lead'], sq(0.55), Z + 2.6, Z + 2.9, 2, 1, top=True)
     # sea gates: a white pier pair with lead caps and a 'palace' lintel panel over the opening
     for gc, d in gates:
         nv = np.array([-d[1], d[0]])
