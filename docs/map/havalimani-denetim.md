@@ -3,7 +3,7 @@
 Tarih: 2026-12-08. Dal: `feature/apt-denetim` (taban `aa36b0f`). Denetlenen dosya: `data/ist/runways.json`
 (`tools/geo/airports_runways.py`, son değişiklik `b61ca63`). Betik: `tools/geo/airports_audit.py`.
 
-**Bu rapor yalnızca öneridir.** `runways.json` ve oyun verisi değiştirilmedi. Aşağıdaki düzeltmeler danışman
+**Bu rapor denetim anında yalnızca öneriydi** (uygulananlar: "Uygulama durumu"). Aşağıdaki düzeltmeler danışman
 onayı ister; `runways.json` veya yaklaşma sabitleri değişirse Rust oturumuna haber verilmeli
 (`rust/gokyuzu-parity/tests/assist_runways.rs`, `rust/gokyuzu-wasm/src/route.rs`,
 `rust/gokyuzu-fdm/src/nav/route.rs` ve `rust/gokyuzu-fdm/src/autopilot.rs` bu dosyayı / bu sabitleri kullanıyor).
@@ -49,6 +49,35 @@ verilen irtifalar ±0.15 m yuvarlama taşır.
 - **Asıl sapmalar yaklaşma / ışıkta:** oyun her uçta 3° süzülüş ve 3° PAPI kullanıyor; AIP'ye göre LTFJ 06L, 24R,
   24L'de ILS GP ve PAPI **3.5°**, LTBA 23'te **3.2°**; LTBA 05'te PAPI **sağda** (oyun sol). ALS türleri de birkaç
   uçta AIP'den farklı (aşağıda).
+
+## Uygulama durumu (2026-12-08, `feature/apt-denetim`)
+
+Tablolar ve öneriler denetim anının oyununu anlatır; danışman onayından sonra uygulananlar:
+
+- **#1–#4** `data/ist/runways.json` uçlarına `glideslope`: LTFJ 06L / 24R / 24L 3.5, LTBA 23 3.2 (yalnız bu dört alan;
+  `tools/geo/airports_runways.py` `GLIDESLOPE`). JS `runwayEnds()` `gs` / `gsTan`, Rust `claude/fdm-wasm-adapter`
+  40af5d3 / 1f6d3f6 / d47cd34 / edaa397. PAPI birimleri ucun açısından: 3.5° → 4.0 / 3.67 / 3.33 / 3.0, 3.2° → 3.7 /
+  3.37 / 3.03 / 2.7 (`airports_build.py` `end_glideslope`, JS ile aynı kural: sonlu ve 2.5–4.5, yoksa 3).
+- **#5** LTBA 05 PAPI ve GP direği sağda. **GP direği tarafı** AIP AD 2.19'dan: LTFM 34L / 35R / 18, LTFJ 24R / 24L,
+  LTBA 23 solda (`gp_side`); diğerleri varsayılan (PAPI'nin karşısı = sağ) zaten AIP ile aynı.
+- **#6** LTFJ 24L ALSF-2. **#7** LTBA 23 ALSF-2, 420 m'de kesik (`als_len`): istasyonlar 1300 ft = 396 m'ye kadar,
+  flaşörler 305–396 m (AIP: 420 m, son 120 m flaşlı). `als_len` en yakın istasyona yuvarlanmıyor (420 → 427 m daha
+  yakın olurdu, ama aynı kural LTFJ 06R'nin 720 m'sinde 2400 ft = 731.5 m istasyonunu geri getirirdi).
+- **#8** LTFM 16L / 34R / 17R / 35L: TDZ, merkez hattı ışığı (`cl: False`, pist düzeyinde), ALSF-2 yan sıraları ve
+  LOC / GP direkleri yok; ALS ve flaşörleri duruyor (flaşörler düşük öncelik, dokunulmadı). `src/avionics/nav.js`
+  `ilsFor` bu pistlerde hâlâ ILS verir (ayrı davranış değişikliği, açık). LTFJ 24R TDZ yok (AIP "-").
+- **#10** LTFJ 06R ALS 720 m'de kesik; LTBA 05 780 m (çizilen ALSF-2 zaten 731.5 m). **#11** §6.A düzeltildi.
+  **#9** (Calvert) ertelendi.
+- PAPI ↔ MEHT (AIP AD 2.14; PAPI'nin THR'den uzaklığı yayımlanmıyor): oyun PAPI'yi THR + 330 m'ye, 0.9 m yüksekliğe
+  koyuyor; ortadaki yeşil-yol (2 beyaz / 2 kırmızı) göz yüksekliği THR üstünde 330·tan(a) + 0.9 m: LTBA 05 (3.0°)
+  59.7 ft (MEHT 65 ft), LTBA 23 (3.2°) 63.5 ft (MEHT 66 ft), LTFJ 3.5° uçları 69.2 ft (MEHT yayımlanmamış). AIP
+  MEHT'leri PAPI'nin ~344–361 m'de olduğunu ima ediyor (oyun 330 m, 15–30 m önde; bilgi, değiştirilmedi).
+- Denetim: `tools/geo/airports_papi_check.py` (PAPI açıları ve 2 beyaz / 2 kırmızı, LTBA 23 ALS, LTFM yedek pist
+  ışıkları), `tests/nav.test.mjs` (LTFJ 24L 3.5° yolunda ILS GS ibresi ~0 ve PAPI 2 / 2).
+- Yeni bulgu (değiştirilmedi): PAPI mesafesi pist eğimine göre düzeltilmiyor. LTFM'nin kuzey uçları (16L, 16R, 17L,
+  17R, 18) ~%0.9 yokuşa iniyor; THR + 330 m'deki birimler THR'den ~3 m yüksekte kalıyor ve 3° süzülüş yolunda 1 km
+  kala 1 beyaz / 3 kırmızı (hafif alçak) görünüyor; 2–8 km'de 2 / 2. Gerçekte PAPI, ILS ile çakışacak biçimde eğime
+  göre konumlanır; istenirse `papi_s` eğimden türetilebilir.
 
 ## Sapma listesi ve öneriler
 
