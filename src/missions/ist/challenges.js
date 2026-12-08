@@ -136,6 +136,24 @@ export const challengeById = (id) => CHALLENGES.find((c) => c.id === id) || null
 export const challengesFor = (aircraft) => CHALLENGES.filter((c) => c.aircraft.includes(aircraft));
 
 /**
+ * The lowest score a completed challenge gives (infra/leaderboard/build_rules.mjs: scoreMin, no margin): the base of a
+ * bridge / climb; every gate's own points (accuracy, speed, corridor and time bonus can all be 0); an orbit: 0 (radius,
+ * height and restarts can all score 0); Alcatraz: the base + a 1★ pad landing; a landing: a 1★ card (≥ 40 points).
+ */
+export function minChallengeScore(c) {
+  const sc = c.score || {};
+  if (c.lower) return 0;
+  if (c.kind === 'bridge' || c.kind === 'climb' || c.kind === 'emergency') return sc.base || 0;
+  if (c.kind === 'gates') {
+    const m = buildMission(c.mission), ms = { ...(m.score || {}), ...sc }, o = m.objectives[0];
+    return o.type === 'gates' ? o.gates.length * (ms.gate ?? 200) : 0;
+  }
+  if (c.kind === 'alcatraz') return (sc.base || 0) + 40 * (sc.landing ?? 8);
+  if (c.kind === 'landing') return 40 * (sc.landing ?? 10);
+  return 0;
+}
+
+/**
  * The highest score a challenge can give (infra/leaderboard/build_rules.mjs adds a margin): the tracker's scoring with
  * the İstanbul objectives' extras (orbit 800; gates speed windows and corridor).
  */

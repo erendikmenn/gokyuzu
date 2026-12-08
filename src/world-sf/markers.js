@@ -9,6 +9,7 @@
 //   mk.setPad({ x, y, z, r } | null)     // landing pad outline (ring + H) at height y (just above the ground)
 //   mk.setRunwayBox({ x, z, y, course, from, to, width } | null)   // touchdown target box along a runway end, at height y
 //   mk.setBeacon({ x, y, z, h } | null)  // thin vertical light column to find a point target from afar
+//   mk.setProps([{ kind: 'boat', x, y, z, hdg }])  // mission props (the SAR boat): kept across clear(), gone with dispose()
 //   mk.update(dt, camera)                // gentle pulse of the next gate / beacon; the beacon fades out near the camera
 //   mk.dispose()
 import * as THREE from 'three';
@@ -61,6 +62,25 @@ export function createMarkers(scene) {
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).translate(0, 0.5, 0), beaconMat);
   beacon.visible = false; beacon.renderOrder = 3;
   group.add(pad, box, beacon);
+
+  // mission props: a small rescue boat (hull + cabin, ≈ 24 triangles, Lambert, no shadows) with a slow bob and a
+  // white strobe (an additive sprite of a fixed pixel size: two short flashes a second, findable close in and at night;
+  // from afar the hover objective's beacon column marks it)
+  const propGroup = new THREE.Group();
+  propGroup.name = 'mission-props';
+  group.add(propGroup);
+  const hullGeo = new THREE.BoxGeometry(3.2, 1.4, 9).translate(0, 0.3, 0), cabGeo = new THREE.BoxGeometry(2.4, 1.6, 3).translate(0, 1.8, -0.8);
+  const hullMat = new THREE.MeshLambertMaterial({ color: 0xff6a1a }), cabMat = new THREE.MeshLambertMaterial({ color: 0xf2f2ee });
+  const glowTex = (() => {   // radial falloff, built in JS (no canvas: also loads in Node)
+    const n = 32, a = new Uint8Array(n * n * 4);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const r = Math.hypot(x - n / 2 + 0.5, y - n / 2 + 0.5) / (n / 2), v = Math.max(0, 1 - r) ** 2;
+      const i = (y * n + x) * 4; a[i] = a[i + 1] = a[i + 2] = 255; a[i + 3] = Math.round(255 * v);
+    }
+    const tx = new THREE.DataTexture(a, n, n); tx.needsUpdate = true; return tx;
+  })();
+  const strobeMat = new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: false, fog: false, toneMapped: false });
+  const props = [];
 
   let shape = null, gates = [], active = -1, t = 0;
   const meshFor = () => (shape === 'ring' ? ringMesh : frameMesh);
@@ -125,8 +145,30 @@ export function createMarkers(scene) {
       beacon.visible = !!b;
       if (b) { beacon.position.set(b.x, b.y, b.z); beacon.scale.set(b.w || 4, b.h || 400, b.w || 4); }
     },
+    setProps(list) {
+      for (const p of props) propGroup.remove(p.obj);
+      props.length = 0;
+      for (const p of list || []) {
+        if (p.kind !== 'boat') continue;
+        const obj = new THREE.Group();
+        obj.add(new THREE.Mesh(hullGeo, hullMat), new THREE.Mesh(cabGeo, cabMat));
+        const strobe = new THREE.Sprite(strobeMat);
+        strobe.position.set(0, 3.2, -0.8); strobe.scale.setScalar(0.035); strobe.renderOrder = 3;
+        obj.add(strobe);
+        obj.position.set(p.x, p.y || 0, p.z);
+        obj.rotation.y = -((p.hdg || 0) * Math.PI / 180);
+        propGroup.add(obj);
+        props.push({ obj, strobe, y: p.y || 0, ph: props.length * 1.7 });
+      }
+    },
     update(dt, cam = null) {
       t += dt;
+      for (const p of props) {   // bob and roll; strobe: two 0.1 s flashes a second
+        p.obj.position.y = p.y + 0.15 * Math.sin(t * 0.8 + p.ph);
+        p.obj.rotation.z = 0.05 * Math.sin(t * 0.6 + p.ph);
+        const f = t % 1;
+        p.strobe.visible = f < 0.1 || (f > 0.2 && f < 0.3);
+      }
       if (beacon.visible) {   // a far-away finder: fades out within ~600 m of the camera (it would cover the aircraft)
         let k = 1;
         if (cam) { const d = Math.hypot(cam.position.x - beacon.position.x, cam.position.z - beacon.position.z); k = Math.min(1, Math.max(0, (d - 200) / 400)); }
@@ -142,6 +184,8 @@ export function createMarkers(scene) {
     dispose() {
       scene.remove(group);
       for (const m of [ringMesh, frameMesh, pad, box, beacon]) { m.geometry.dispose(); m.material.dispose(); if (m.dispose) m.dispose(); }
+      props.length = 0;
+      for (const x of [hullGeo, cabGeo, hullMat, cabMat, strobeMat, glowTex]) x.dispose();
     },
   };
 }

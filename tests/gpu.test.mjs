@@ -175,6 +175,28 @@ check('resumed with autopilot in NAV, route and camera', fb.autopilot.on && fb.a
 check('resumed gear / flaps as saved', fb.gearHandleDown === snap.gear && fb.flapsIndex === snap.flaps, `gear ${fb.gearHandleDown} flaps ${fb.flapsIndex}`);
 for (let i = 0; i < 300; i++) fb.step(1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: fb.throttle, brake: 0 }, world);
 check('resumed flight keeps flying (no crash, altitude held)', !fb.crashed && Math.abs(fb.position.y - snap.y) < 30, `alt ${fb.position.y.toFixed(0)} m after 5 s`);
+// a mission's routeKt (src/missions/util.js setMissionRoute) is on its points, never the route default: after the mission
+// a resumed flight's cleared route takes new points at the automatic speed (it carried 80 kt into free flight)
+{
+  const { setMissionRoute } = await import('../src/missions/util.js');
+  const M = makeState();
+  M.flight.reset({ x: -3000, z: -9000, heading: 200 / 180 * Math.PI, altitude: 677, speed: 105 }, world);
+  setMissionRoute(M.navRoute, { route: [{ x: -4000, z: -12000, alt: 300 }, { x: -5000, z: -4500, alt: 300 }], routeKt: 80 }, { x: -3000, z: -9000, heading: 200 / 180 * Math.PI });
+  const pts = M.navRoute.user.map((w) => w.spd);
+  M.flight.engageNav();
+  for (let i = 0; i < 60; i++) M.flight.step(1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: M.flight.throttle, brake: 0 }, world);
+  const ms = saveSnapshot(M);
+  const R = makeState();
+  R.flight.reset({ x: 0, z: 0, heading: 0 }, world);
+  applyResume(R, readResume(new URLSearchParams('resume=1')), {});
+  const kept = R.navRoute.user.map((w) => w.spd);
+  R.navRoute.clear();
+  const w = R.navRoute.add(0, 5000);
+  check('mission routeKt: on each point (80 kt), not the route default; resumed, cleared, a new point → automatic speed',
+    pts.length === 2 && pts.every((v) => Math.abs(v - 80 * 0.514444) < 1e-9) && ms && ms.route && ms.route.defaultSpd == null
+    && kept.length && kept.every((v) => Math.abs(v - 80 * 0.514444) < 1e-9) && R.navRoute.defaultSpd == null && w.spd == null,
+    JSON.stringify({ pts, def: ms && ms.route && ms.route.defaultSpd, kept, after: R.navRoute.defaultSpd, w: w.spd }));
+}
 check('ground start resumes on the ground', resumeStart({ ...snap, onGround: true }).altitude === undefined);
 check('crashed flight is not snapshotted', (() => { const C = makeState(); C.flight.crashed = true; return flightSnapshot(C) === null; })());
 

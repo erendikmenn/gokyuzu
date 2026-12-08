@@ -19,8 +19,10 @@ import { CHALLENGES, challengesFor, maxChallengeScore } from '../src/missions/is
 import { createObjective } from '../src/missions/objectives.js';
 import { scoreLanding, sampleTouchdown } from '../src/missions/landing-score.js';
 import { missionMaxScore } from '../src/missions/score-max.js';
+import { checkScore } from '../infra/leaderboard/lambda/validate.mjs';
+const SCTX = { rules: JSON.parse(readFileSync(new URL('../infra/leaderboard/lambda/rules.json', import.meta.url), 'utf8')), stage: 'production', now: Date.UTC(2026, 11, 8, 12) };
 import { WEEKLY_POOL } from '../src/retention/weekly.js';
-import { dirOf, bearing, clamp, wrap180, KT, FT, FPM, DEG } from '../src/missions/util.js';
+import { dirOf, bearing, clamp, wrap180, KT, FT, FPM, DEG, setMissionRoute, startFlight } from '../src/missions/util.js';
 
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/ist/runways.json', import.meta.url), 'utf8'));
 const FALLBACK_BEFORE = JSON.stringify(RW_ENDS);
@@ -408,18 +410,71 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
   try {
     recordChallenge('ist-kiz-kulesi', { ok: true, score: 1210, stars: 3, ac: 'uh60' }, 'ist');    // pre-version records (no board noted)
     recordChallenge('ist-yarimada', { ok: true, score: 1500, stars: 3, ac: 'uh60' }, 'ist');
-    recordChallenge('ist-bogazici', { ok: true, score: 1600, stars: 3, ac: 'f16' }, 'ist');
+    recordChallenge('ist-bogazici', { ok: true, score: 1700, stars: 3, ac: 'f16' }, 'ist');
     const P = () => loadChallengeProgress('ist');
     const old1 = submittableBest(P()['ist-kiz-kulesi'], 'ff-ist-kiz-kulesi-v2'), old2 = submittableBest(P()['ist-yarimada'], 'ff-ist-yarimada-v2');
     const legacy = submittableBest(P()['ist-bogazici'], 'ff-ist-bogazici');
-    recordChallenge('ist-bogazici', { ok: true, score: 1200, stars: 2, ac: 'f16', board: 'ff-ist-bogazici' }, 'ist');   // a lower run later: the old best stays offered
+    recordChallenge('ist-bogazici', { ok: true, score: 1200, stars: 1, ac: 'f16', board: 'ff-ist-bogazici' }, 'ist');   // a lower run later: the old best stays offered
     const legacy2 = submittableBest(P()['ist-bogazici'], 'ff-ist-bogazici');
-    recordChallenge('ist-kiz-kulesi', { ok: true, score: 900, stars: 2, ac: 'uh60', board: 'ff-ist-kiz-kulesi-v2' }, 'ist');   // a v2 run, lower than the v1 record
+    recordChallenge('ist-kiz-kulesi', { ok: true, score: 900, stars: 1, ac: 'uh60', board: 'ff-ist-kiz-kulesi-v2' }, 'ist');   // a v2 run, lower than the v1 record (900: 1★ on [0, 1000, 1120])
     const v2 = submittableBest(P()['ist-kiz-kulesi'], 'ff-ist-kiz-kulesi-v2');
-    check('Versioned free-flight boards: a pre-version record is never submitted to -v2, a v2 run is (its own score), unversioned boards keep old records',
-      old1 === null && old2 === null && legacy && legacy.score === 1600 && legacy2 && legacy2.score === 1600 && v2 && v2.score === 900 && v2.stars === 2 && P()['ist-kiz-kulesi'].best === 1210,
+    // what "Sıralama" would send must pass the shipped server rules (score floor, stars for the score, aircraft)
+    const send = (o, board) => o && checkScore({ mission: board, score: o.score, stars: o.stars, ac: o.ac, sid: 'abcdefghijklmnopqrstuv', sec: 120 }, SCTX).ok;
+    check('Versioned free-flight boards: a pre-version record is never submitted to -v2, a v2 run is (its own score), unversioned boards keep old records; every offer passes the server rules',
+      old1 === null && old2 === null && legacy && legacy.score === 1700 && legacy2 && legacy2.score === 1700 && v2 && v2.score === 900 && v2.stars === 1 && P()['ist-kiz-kulesi'].best === 1210
+      && send(v2, 'ff-ist-kiz-kulesi-v2') && send(legacy2, 'ff-ist-bogazici'),
       JSON.stringify({ old1, old2, legacy, v2 }));
+    // an unversioned board offers the lifetime best: an older client (another tab, no board noted) raising p.best after a
+    // noted run is not lost; a tie with the legacy record keeps it as flown; a legacy 0-point completion is still offered
+    const B = 'ff-ist-fsm';
+    recordChallenge('ist-fsm', { ok: true, score: 1500, stars: 2, ac: 'f16', board: B }, 'ist');
+    recordChallenge('ist-fsm', { ok: true, score: 1750, stars: 3, ac: 'f22' }, 'ist');   // the older client
+    recordChallenge('ist-fsm', { ok: true, score: 1600, stars: 2, ac: 'f16', board: B }, 'ist');
+    const life = submittableBest(P()['ist-fsm'], B);
+    recordChallenge('ist-yss', { ok: true, score: 1800, stars: 3, ac: 'f16' }, 'ist');
+    recordChallenge('ist-yss', { ok: true, score: 1800, stars: 3, ac: 'uh60', assisted: true, board: 'ff-ist-yss' }, 'ist');
+    const tie = submittableBest(P()['ist-yss'], 'ff-ist-yss');
+    recordChallenge('ist-kiz-kulesi-jet', { ok: true, score: 0, stars: 1, ac: 'f16' }, 'ist');
+    const zero = submittableBest(P()['ist-kiz-kulesi-jet'], 'ff-ist-kiz-kulesi-jet');
+    recordChallenge('ist-bogaz-alcak', { ok: true, score: 1300, stars: 1, ac: 'f16', board: 'ff-ist-bogaz-alcak' }, 'ist');   // a first run, nothing stored
+    const fresh = P()['ist-bogaz-alcak'];
+    recordChallenge('ist-kiz-kulesi-jet', { ok: false, score: 0, stars: 0, ac: 'f16' }, 'ist');   // (unchanged: done already)
+    mem['gokyuzu.ffc.ist'] = JSON.stringify({ v: 1, e: { ...JSON.parse(mem['gokyuzu.ffc.ist']).e, 'ist-halic': { best: 0, stars: 0, runs: 2, done: false } } });   // two failed runs, no completion
+    recordChallenge('ist-halic', { ok: true, score: 0, stars: 1, ac: 'f16', board: 'ff-ist-halic' }, 'ist');
+    const firstZero = P()['ist-halic'].sb;
+    check('Unversioned free-flight boards: the lifetime best (an older tab\'s 1750 after a noted 1500 / 1600), a tie keeps the legacy run (f16, unassisted), a legacy 0-point completion offered, a first run seeds nothing from an empty record',
+      life && life.score === 1750 && life.stars === 3 && life.ac === 'f22' && send(life, B)
+      && tie && tie.score === 1800 && tie.ac === 'f16' && !tie.assisted && send(tie, 'ff-ist-yss')
+      && zero && zero.score === 0 && zero.stars === 1 && send({ ...zero, ac: 'f16' }, 'ff-ist-kiz-kulesi-jet')
+      && fresh.sb && fresh.sb.best === 1300 && fresh.sb.ac === 'f16'
+      && firstZero && firstZero.best === 0 && firstZero.stars === 1 && firstZero.ac === 'f16',   // (failed runs only before: no 0★ seed)
+      JSON.stringify({ life, tie, zero, fresh, firstZero }));
   } finally { if (saved === undefined) delete globalThis.localStorage; else globalThis.localStorage = saved; }
+}
+
+// 3a2b. a mission's weather is set before the reset (runtime.js applyStart → startFlight): reset() trims the aircraft and
+//       primes the autopilot in the air it is given; a calm mission after a windy one clears the wind first, too
+{
+  const calls = [];
+  const f = { setWeather: (w) => calls.push(`w:${w ? w.windKt : 'calm'}`), reset: () => calls.push('reset') };
+  const st = { x: 0, z: 0, heading: 0, altitude: 300, speed: 60 };
+  startFlight(f, { id: 'x', weather: { windFromDeg: 150, windKt: 20 } }, st, null);
+  startFlight(f, { id: 'y' }, st, null);
+  check('Mission start: setWeather before reset (windy, then calm)', calls.join(' ') === 'w:20 reset w:calm reset', calls.join(' '));
+}
+
+// 3a3. fail codes for the anonymous telemetry (`why`): passed by the objective, not read from the Turkish message
+{
+  const pad = createObjective({ type: 'pad', x: 0, z: 0, y: 0, r: 10, outFail: 'Ped dışına indin' }, env(null)); pad.start();
+  pad.onLanding({ stars: 3, fpm: 100 }, { x: 40, z: 0 });
+  const pad2 = createObjective({ type: 'pad', x: 0, z: 0, y: 0, r: 10 }, env(null)); pad2.start();
+  pad2.onLanding({ stars: 0, fpm: 900 }, { x: 2, z: 0 });
+  const land = createObjective({ type: 'land', runways: ['LTFJ 06L'] }, env(null)); land.start();
+  land.onLanding({ stars: 3, fpm: 100, onRunway: true, runway: 'LTFJ 06R', points: 90, label: 'Güzel', parts: {} }, {});
+  const off = createObjective({ type: 'land', runways: ['LTFJ 06L'] }, env(null)); off.start();
+  off.onLanding({ stars: 3, fpm: 100, onRunway: false, runway: null, points: 90, label: 'Güzel', parts: {} }, {});
+  const got = [pad, pad2, land, off].map((o) => `${o.status}:${o.failCode}`).join(' ');
+  check('Fail codes: pad outFail → padout, hard pad touchdown → hard, wrong runway → wrongrw, off the runway → offrw', got === 'fail:padout fail:hard fail:wrongrw fail:offrw', got);
 }
 
 // 3b. crosswind landings (LTFJ / LTFM, 15–25 kt): hidden until the wind physics lands (WIND_READY); the weather sits
@@ -679,6 +734,12 @@ function flyHeli(id, day, stagesFor, secs = 900) {
       stage = r.cur;
       const st = stagesFor(stage, m, f);
       if (st && st.route) { heliNav(f, st.route, st.kt === null ? null : st.kt || 80); manual = null; }
+      if (st && st.mission) {   // the mission's own route as runtime.js applyStart sets it (setMissionRoute)
+        const route = createRoute();
+        route.env = { groundAt: (x, z) => world.getGroundHeight(x, z), bounds: REGION.local };
+        setMissionRoute(route, st.mission, { x: f.position.x, z: f.position.z, heading: f.heading * DEG });
+        f.setRoute(route); f.command('nav'); manual = null;
+      }
       if (st && st.steer) { if (f.autopilot.on) f.command('autopilot'); inp.throttle = f.collective; manual = st.steer; }
       if (st && st.land) landing = st.land;
     }
@@ -909,6 +970,18 @@ const cbrief = (res) => `${res.m.params.rw || ''} ${res.card ? `${res.card.point
     'ist-yarimada': (st, m) => { const o = m.objectives; if (st === 0) return { route: ringRoute(o[0].gates, m.start.x, m.start.z), kt: 60 }; if (st === 1) return { steer: heliGoto(o[1].x, o[1].z, o[1].y + 10, 60, 150) }; if (st === 2) return { land: { x: o[2].x, z: o[2].z } }; return null; },
   };
   const waterOk = SAR_BOATS.every((B) => world.isWater(B.x, B.z));
+  {   // the boat prop sits on the hoist point of every variant; the markers draw it (Node: three without a renderer)
+    const { createMarkers } = await import('../src/world-sf/markers.js');
+    const added = [];
+    const mk = createMarkers({ add: (o) => added.push(o), remove() {} });
+    const ok = [0, 1, 2].every((b) => { const d = MISSIONS.find((x) => x.id === 'ist-arama-kurtarma'), sv = d.params.boat; d.params.boat = b; try { const m = buildMission(d.id, null), h = m.objectives[1], p = (m.props || [])[0]; return p && p.kind === 'boat' && p.x === h.x && p.z === h.z; } finally { d.params.boat = sv; } });
+    mk.setProps([{ kind: 'boat', x: 2500, y: 0, z: 8000, hdg: 40 }]);
+    const pg = added[0].getObjectByName('mission-props');
+    mk.update(0.5, null); mk.clear();
+    const kept = pg.children.length === 1;
+    mk.dispose();
+    check('SAR boat prop: on the hoist point in every variant, drawn by markers.setProps, kept across clear()', ok && kept, `variants ${ok}, kept ${kept}`);
+  }
   check('SAR boats: all three on the water', waterOk, SAR_BOATS.map((B) => `${B.x},${B.z} ${world.isWater(B.x, B.z)}`).join(' '));
   const sarDef = MISSIONS.find((x) => x.id === 'ist-arama-kurtarma');
   for (const boat of [1, 2]) {
@@ -928,12 +1001,12 @@ const cbrief = (res) => `${res.m.params.rw || ''} ${res.card ? `${res.card.point
   for (const altFt of [500, 600, 700]) for (const assist of [true, false]) {
     const save = gb.params.altFt; gb.params.altFt = altFt; HELI_ASSIST = assist;
     let res;
-    try { res = flyHeli('ist-gece-bogaz', null, (st, m) => (st === 0 ? { route: m.route.map((p) => ({ x: p.x, z: p.z, y: p.alt })), kt: m.routeKt ?? null } : null), 700); } finally { gb.params.altFt = save; }
+    try { res = flyHeli('ist-gece-bogaz', null, (st, m) => (st === 0 ? { mission: m } : null), 700); } finally { gb.params.altFt = save; }
     if (!(res.r.done && res.stars >= 2 && res.t < res.m.score.par + 30 && !res.f.crashed)) okB = false;
     outB.push(`${altFt} ft assist ${assist}: ${brief(res)}`);
   }
   HELI_ASSIST = true;
-  check('Mission ist-gece-bogaz: the mission route at routeKt on NAV (as runtime.js sets it), 500/600/700 ft, assist on/off → ≥ 2★ within par + 30 s', okB, outB.join(' || '));
+  check('Mission ist-gece-bogaz: the mission route at routeKt on NAV (runtime.js setMissionRoute: routeKt on each point), 500/600/700 ft, assist on/off → ≥ 2★ within par + 30 s', okB, outB.join(' || '));
   HELI_ASSIST = false;
 }
 

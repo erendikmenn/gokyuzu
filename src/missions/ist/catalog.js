@@ -675,6 +675,7 @@ const ALL = [
           { type: 'hover', x: B.x, z: B.z, y: 0, r: 15, hmin: 15, hmax: 30, t: 15, maxKt: 5, ty: 22, doneMsg: 'Kazazede alındı! Yenikapı\'ya dön.', label: 'Teknenin üstünde 15 sn vinç hover\'ı' },
           { type: 'pad', x: f.x, z: f.z, y: f.y, r: 60, label: 'Yenikapı meydanına in' },
         ],
+        props: [{ kind: 'boat', x: B.x, z: B.z, hdg: 40 }],   // (drawn by markers.setProps: hull, cabin, strobe)
         limit: 1200,   // (the far boat, off Burgazada: ≈ 32 km out and back at 100 kt + the hoist ≈ 15 min)
         score: { base: 1000, gate: 100, gateAcc: 0, landing: 6 },   // + hoist hover up to 300, field accuracy up to 400
         stars: [1000, 1800, 2150],

@@ -452,7 +452,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
   the outcomes:
   | type | st | fields |
   |---|---|---|
-  | `mission` | brief · start · done · fail · quit · retry · next · menu | `id`; brief: `via` (menu, daily, link, ff = "Görev olarak oyna", next = "Sonraki görev"), `ac`, `d`=1 daily; start: `ac`, `run` (attempt on the page), `d`; done/fail: `stars`, `score`, `sec`, `why`; quit: `sec`, `why`; retry: `ok`; next: `to`; menu: `ph` (brief, result) |
+  | `mission` | brief · start · done · fail · quit · retry · next · menu | `id`; brief: `via` (menu, daily, link, ff = "Görev olarak oyna", next = "Sonraki görev"), `ac`, `d`=1 daily; start: `ac`, `run` (attempt on the page), `d`; done/fail: `stars`, `score`, `sec`, `as`=1 an assisted run; fail: `why` (time, bounds, crash, water, offrw, wrongrw, hard, padout, ground, deponly, ditch, corridor, obj = other; passed by the objective, not read from the message), `oi` (index of the objective active at the fail); quit: `sec`, `why`; retry: `ok`; next: `to`; menu: `ph` (brief, result) |
   | `mmenu` | open · daily · weekly · dland · detail | open: `via` (tab, daily, weekly); daily: `id` (the day's mission); weekly: `id` (the week's pick); dland (the day's landing card); detail: `id` (once per mission and page) |
   | `ffp` | open · track · untrack · play · final | open: `src` (key, tab, card = the compact result card, auto = a result / crash opened it); track, untrack, play: `id`; final: `id` ("Son yaklaşmaya git" on lseries / dland) |
   | `ffc` | start · done · fail · cancel · drop | `id` (bridge, lowpass, baytour, climb, alcatraz, land, eng, flameout, ditch, autorot, lseries = İniş serisi, dland = Günün inişi; other maps: their ids, `mp` tells the map), `ac`; done: `score`, `stars`, `sec`, `as`=1 a landing with assisted flight or on the autopilot (its entries go to the "Destekli" lists); cancel/drop: `sec`; drop: `why` (time, gap, far, landed, broken = a landing series broken) |
@@ -537,9 +537,18 @@ aircraft). Mission mode is unchanged and never builds any of this.
   the reset). The landing entry opens its result only for a new personal best.
 - **Leaderboards**: boards `ff-<id>` (not comparable to missions), all fitting aircraft (entries carry `ac`, shown in the
   table), no daily boards (Günün inişi: daily only); `infra/leaderboard/build_rules.mjs` derives score / time / star
-  rules from `CHALLENGES`. Assisted results go to `as-ff-<id>` (§12 board ids).
-- **Progress**: localStorage `gokyuzu.ffc` `{ v: 1, e: { [id]: { best, stars, runs, done, ac } } }` (`gokyuzu.missions`
-  untouched). **Telemetry** (§11): `ffc` start / done / fail / cancel / drop and `ffp` for the panel. Gate runs, the
+  rules from `CHALLENGES` (scoreMin: the points every completed run gets, `minChallengeScore`). Assisted results go to
+  `as-ff-<id>` (§12 board ids). A retuned challenge (`v: n`) gets the board `ff-<id>-v<n>`; the old board stays
+  readable, archived (no new entries).
+- **Progress**: localStorage `gokyuzu.ffc` `{ v: 1, e: { [id]: { best, stars, runs, done, ac, as?, sb? } } }`
+  (`gokyuzu.missions` untouched; another map: `gokyuzu.ffc.<map>`). `best` / `stars` / `ac` / `as`: the lifetime best
+  (every run, any board). `sb = { b, best, stars, ac, as? }`: the best flown for board `b`, noted since boards were
+  versioned; "Sıralama" opened later submits `submittableBest(p, board)`: a versioned board `…-v<n>` only its own `sb`
+  (never an older record); an unversioned board the higher of `sb` and `best` (an older client in another tab raises
+  `best` without noting a board; a tie keeps `sb`), and an entry without `sb` its legacy `best` (a 0-point completion
+  too; `sb` noted for another board: nothing). The first noted run of an unversioned board seeds `sb` from a stored
+  completion at least as high.
+  **Telemetry** (§11): `ffc` start / done / fail / cancel / drop and `ffp` for the panel. Gate runs, the
   climb, Alcatraz (after the hover) and emergencies send `start` first; the bridge and the landing entry are instant
   (`done` only). The climb's `start` is every take-off roll from a standstill on a runway. A flight reset ends a run
   without an event; a rejected take-off re-arms the climb without an event. "Görev olarak oyna" opens

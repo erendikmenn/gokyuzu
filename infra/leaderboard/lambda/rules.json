@@ -61,6 +61,11 @@
    "secMin": 3,
    "secMax": 300,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
    "daily": true
   },
   "alcatraz": {
@@ -178,7 +183,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 1981,
    "secMin": 1,
    "secMax": 7200,
@@ -198,7 +203,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 3301,
    "secMin": 1,
    "secMax": 660,
@@ -218,7 +223,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 900,
    "scoreMax": 2228,
    "secMin": 1,
    "secMax": 660,
@@ -237,7 +242,7 @@
     "a320neo",
     "b737"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 4400,
    "secMin": 1,
    "secMax": 360,
@@ -253,7 +258,7 @@
    "aircraft": [
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1320,
    "scoreMax": 2750,
    "secMin": 1,
    "secMax": 300,
@@ -273,7 +278,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 800,
    "scoreMax": 2200,
    "secMin": 1,
    "secMax": 7200,
@@ -285,7 +290,7 @@
     "a320neo",
     "b737"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 2420,
    "secMin": 1,
    "secMax": 960,
@@ -296,7 +301,7 @@
    "aircraft": [
     "f16"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 2200,
    "secMin": 1,
    "secMax": 960,
@@ -308,7 +313,7 @@
     "a320neo",
     "b737"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 2200,
    "secMin": 1,
    "secMax": 960,
@@ -319,7 +324,7 @@
    "aircraft": [
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 2420,
    "secMin": 1,
    "secMax": 660,
@@ -334,7 +339,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1200,
    "scoreMax": 3301,
    "secMin": 1,
    "secMax": 7200,
@@ -349,7 +354,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 800,
    "scoreMax": 2200,
    "secMin": 1,
    "secMax": 7200,
@@ -398,6 +403,11 @@
    "secMin": 3,
    "secMax": 300,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
    "daily": true
   },
   "ist-kiz-kulesi-v2": {
@@ -474,6 +484,11 @@
    "secMin": 3,
    "secMax": 300,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
    "daily": true
   },
   "ist-heli-asili": {
@@ -695,6 +710,11 @@
    "secMin": 3,
    "secMax": 360,
    "starsMin": 1,
+   "stars": [
+    800,
+    1400,
+    1800
+   ],
    "daily": true
   },
   "ist-gece-bogaz": {
@@ -812,7 +832,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 1981,
    "secMin": 1,
    "secMax": 7200,
@@ -832,7 +852,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 1981,
    "secMin": 1,
    "secMax": 7200,
@@ -852,7 +872,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 1981,
    "secMin": 1,
    "secMax": 7200,
@@ -924,7 +944,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1200,
    "scoreMax": 4125,
    "secMin": 1,
    "secMax": 660,
@@ -944,7 +964,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1200,
    "scoreMax": 3631,
    "secMin": 1,
    "secMax": 660,
@@ -964,7 +984,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1200,
    "scoreMax": 2971,
    "secMin": 1,
    "secMax": 960,
@@ -980,7 +1000,7 @@
    "aircraft": [
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 900,
    "scoreMax": 2971,
    "secMin": 1,
    "secMax": 960,
@@ -996,7 +1016,7 @@
    "aircraft": [
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 900,
    "scoreMax": 2971,
    "secMin": 1,
    "secMax": 960,
@@ -1016,7 +1036,7 @@
     "a320neo",
     "b737"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 4400,
    "secMin": 1,
    "secMax": 360,
@@ -1032,7 +1052,7 @@
    "aircraft": [
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1320,
    "scoreMax": 2750,
    "secMin": 1,
    "secMax": 300,
@@ -1052,7 +1072,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 800,
    "scoreMax": 2200,
    "secMin": 1,
    "secMax": 7200,
@@ -1064,7 +1084,7 @@
     "a320neo",
     "b737"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 2420,
    "secMin": 1,
    "secMax": 960,
@@ -1075,7 +1095,7 @@
    "aircraft": [
     "f16"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 2200,
    "secMin": 1,
    "secMax": 960,
@@ -1087,7 +1107,7 @@
     "a320neo",
     "b737"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 2200,
    "secMin": 1,
    "secMax": 960,
@@ -1098,7 +1118,7 @@
    "aircraft": [
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1000,
    "scoreMax": 2420,
    "secMin": 1,
    "secMax": 660,
@@ -1113,7 +1133,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 1200,
    "scoreMax": 3301,
    "secMin": 1,
    "secMax": 7200,
@@ -1128,7 +1148,7 @@
     "b737",
     "uh60"
    ],
-   "scoreMin": 0,
+   "scoreMin": 800,
    "scoreMax": 2200,
    "secMin": 1,
    "secMax": 7200,
