@@ -472,12 +472,16 @@ def tulip_tower(name, center_local, top=90.0, plan=(11.35, 6.0), rot=0.0, podium
     # off-axis collision rings ([dx, dz] local = Blender (x, -y), r, base, top), fitted to this mesh: each band's
     # vertices lie in a ring of that band (r = the farthest vertex from its centre + 2 cm), so no ring reaches past the
     # shell it covers (tools/geo/test_tulip_collision.py). The axis cylinder `r` covers the slim column below 44 m.
-    def band_pts(faces, z0, z1, lo_open):
-        """Every edge clipped to [z0, z1] (z0 open: (z0, z1]) and sampled every <= 5 cm: the distance to the nearest
-        of several centres is not convex along an edge, so the ends alone do not bound the shell between them."""
+    def band_pts(faces, z0, z1, lo_open, hi_open=False):
+        """Every edge clipped to [z0, z1] and sampled every <= 5 cm (the distance to the nearest of several centres is not
+        convex along an edge, so its ends alone do not bound the shell); z0 / z1 open: faces lying wholly on that level
+        (a cap) are left to the band below / above."""
         lo, hi = z0 * k, z1 * k
         out = []
         for _, P, _ in faces:
+            zs = [p_[2] for p_ in P]
+            if (lo_open and max(zs) <= lo + 1e-3) or (hi_open and min(zs) >= hi - 1e-3):
+                continue                                  # a face lying on an open end (a cap): the next band's
             for a_, b_ in zip(P, P[1:] + P[:1]):
                 dz = b_[2] - a_[2]
                 if abs(dz) < 1e-9:
@@ -491,24 +495,74 @@ def tulip_tower(name, center_local, top=90.0, plan=(11.35, 6.0), rot=0.0, podium
                 for q in range(n + 1):
                     t = t0 + (t1 - t0) * q / n
                     p_ = tuple(a_[m] + (b_[m] - a_[m]) * t for m in range(3))
-                    if not lo_open or p_[2] > lo + 1e-3:
-                        out.append(p_)
+                    out.append(p_)
         return out
 
-    def fit(centres, z0, z1, faces=None, lo_open=False):
-        pts = band_pts(faces if faces is not None else fm.faces, z0, z1, lo_open)
-        if not centres:                                   # the band's own centre (mean of its points)
-            centres = [(sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))]
-        r = max(min(math.hypot(p[0] - cx, p[1] - cy) for cx, cy in centres) for p in pts) + 0.03
-        return [[round(cx, 2), round(-cy, 2), round(r, 2), round(z0 * k, 1), round(z1 * k, 1)] for cx, cy in centres]
+    def fit(centres, z0, z1, faces=None, lo_open=False, hi_open=False):
+        """Circles on the given centres (None: 1, 3 or 5 centres along the band's long axis, whichever leaves the least
+        ring standing off the band's shell), each r = the farthest band point that has it as its nearest centre (+3 cm)."""
+        pts = band_pts(faces if faces is not None else fm.faces, z0, z1, lo_open, hi_open)
+        xy = [(p[0], p[1]) for p in pts]
+
+        def radii(cs):
+            rs = [0.0] * len(cs)
+            for x, y in xy:
+                d, i_ = min((math.hypot(x - cx, y - cy), i_) for i_, (cx, cy) in enumerate(cs))
+                rs[i_] = max(rs[i_], d)
+            return [r_ + 0.03 for r_ in rs]
+        if centres is None:
+            mx, my = sum(x for x, _ in xy) / len(xy), sum(y for _, y in xy) / len(xy)
+            sxx = sum((x - mx) ** 2 for x, _ in xy); syy = sum((y - my) ** 2 for _, y in xy)
+            sxy = sum((x - mx) * (y - my) for x, y in xy)
+            th = 0.5 * math.atan2(2 * sxy, sxx - syy)    # the long axis
+            ux, uy = math.cos(th), math.sin(th)
+            pu = [(x - mx) * ux + (y - my) * uy for x, y in xy]
+            pv = [-(x - mx) * uy + (y - my) * ux for x, y in xy]
+            cu, cv = (max(pu) + min(pu)) / 2, (max(pv) + min(pv)) / 2   # the band's extent, not its point density
+            mx, my = mx + cu * ux - cv * uy, my + cu * uy + cv * ux
+            half = (max(pu) - min(pu)) / 2
+            # the shell's plan at the band's foot and top (it flares between): the stand-off is judged on both
+            ends = [sorted({(round(p[0], 1), round(p[1], 1)) for p in pts if abs(p[2] - zb * k) < 0.05}) for zb in (z0, z1)]
+            ends = [e for e in ends if e] or [sorted({(round(x, 1), round(y, 1)) for x, y in xy})]
+            best = None
+            for m in (1, 3, 5):
+                for f in ([0.0] if m == 1 else [0.05 * q for q in range(2, 19)]):
+                    us = [half * f * (q - (m - 1) / 2) / max(1, (m - 1) / 2) for q in range(m)]
+                    cs = [(mx + u * ux, my + u * uy) for u in us]
+                    rs = radii(cs)
+                    off = 0.0                             # the union's rim: farthest from the shell
+                    for (cx, cy), r in zip(cs, rs):
+                        for q in range(48):
+                            a_ = 2 * math.pi * q / 48
+                            px, py = cx + r * math.cos(a_), cy + r * math.sin(a_)
+                            if any(math.hypot(px - ox_, py - oy_) < r_ - 1e-6 for (ox_, oy_), r_ in zip(cs, rs)):
+                                continue
+                            off = max(off, max(min(math.hypot(px - gx, py - gy) for gx, gy in g) for g in ends))
+                    score = off + 0.1 * m                 # fewer rings when it hardly matters
+                    if best is None or score < best[0]:
+                        best = (score, cs, rs)
+            _, centres, rs = best
+        else:
+            rs = radii(centres)                           # given centres (the cabs' row, the roof box)
+        return [[round(cx, 2), round(-cy, 2), round(r, 2), round(z0 * k, 1), round(z1 * k, 1)]
+                for (cx, cy), r in zip(centres, rs)]
     pc, ps = math.cos(T['phi']), math.sin(T['phi'])
     extra = []
-    for z0, z1 in ((44.0, 52.0), (52.0, 57.0), (57.0, 62.0), (62.0, 66.0), (66.0, 69.0), (69.0, 72.0), (72.0, 73.6)):
-        extra += fit(None, z0, z1, faces=fm.faces[:n_shaft])                                # the leaning flare
-    extra += fit([W(lean(74.0), 0.0, 0.0)[:2]], 73.6, 75.6)                                  # the tray (+ shaft top)
-    extra += fit([W(CX + u * pc, u * ps, 0.0)[:2] for u in (-5.5, 0.0, 5.5)], 75.6, 88.0, lo_open=True)   # cabs
+    shaft = fm.faces[:n_shaft]
+    lv = [0.0, 8.0, 16.0, 24.0, 32.0, 40.0, 46.0, 49.0, 52.0, 54.5, 57.0, 59.5, 62.0, 64.0, 66.0, 67.5, 69.0, 70.5, 72.0, 73.6]
+    for z0, z1 in zip(lv, lv[1:]):                        # the profile's levels, halved where it flares (>= 46 m)
+        extra += fit(None, z0, z1, faces=shaft)
+    extra += fit(None, 73.6, 74.0)                                                           # shaft tip + tray soffit
+    extra += fit(None, 74.0, 75.6, faces=fm.faces[n_shaft:], lo_open=True)                   # the tray
+    cab_c = [W(CX + u * pc, u * ps, 0.0)[:2] for u in (-5.5, 0.0, 5.5)]                  # the cabs' long axis
+    for z0, z1, ho in ((75.6, 80.4, True), (80.4, 81.6, False), (81.6, 86.4, True), (86.4, 88.0, False)):
+        extra += fit(cab_c, z0, z1, lo_open=True, hi_open=ho)   # glass, roof disc, glass, roof (its soffit: the roof's band)
     extra += fit([cc], 88.0, 89.4, lo_open=True)                                             # roof box
-    return fm, {'cab0': round(75.6 * k, 1), 'top': round(88.0 * k, 1), 'r': round(ax * 0.75, 1), 'collide_extra': extra}
+    # the axis cylinder (colliders.js: [x, z, collide_r, top]) is a core inside the mesh at every height: the shell's
+    # nearest point to the axis is >= 3.61 m (81.8 m, the cab glass: the cabs stand 3 m off the axis, the shaft leans
+    # 5 m by 74 m); the rings alone carry the shell (tools/geo/test_tulip_collision.py checks both)
+    return fm, {'cab0': round(75.6 * k, 1), 'top': round(88.0 * k, 1), 'r': round(ax * 0.75, 1), 'collide_r': 3.5,
+                'collide_extra': extra}
 
 
 def generic_tower(name, center_local, top, r_cab=6.5, shaft='ist_concrete', cab_h=6.0, base=None):
