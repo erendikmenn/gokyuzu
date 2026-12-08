@@ -290,9 +290,12 @@ needs `['assets/ist/terrain', 'h']` in `SKIP_UNDER` like San Francisco's):
   bbox statistics touch the region; its OpenStreetMap rows are dropped, its Microsoft ML footprints (conf ≥ 0.8, no OSM
   overlap) fill gaps); OurAirports runways.csv (public domain, AIP end elevations); AIP aerodrome elevations. Caches:
   `assets/ist/{city,airports}/_cache/` (gitignored, never published).
-- **`data/ist/runways.json`** (`tools/geo/airports_runways.py`), San Francisco's format: LTFM 16L/34R, 16R/34L, 17L/35R,
-  17R/35L, 18/36 (3749 / 3749 / 4095 / 4100 / 3037 m, 45–60 m wide; AIP 3750 / 3750 / 4100 / 4100 / 3060), LTFJ 06L/24R
-  3001 m, 06R/24L 3540 m, LTBA 05/23 2717 m (its only runway today; 17/35 is Millet Bahçesi; `displaced` 209 / 61 m).
+- **`data/ist/runways.json`** (`tools/geo/airports_runways.py`, thresholds from AIP AD 2.12), San Francisco's format:
+  LTFM 16L/34R, 16R/34L, 17L/35R, 17R/35L, 18/36 (3750 / 3750 / 4100 / 4100 / 3060 m, 45–60 m wide) and 09/27 (2820 ×
+  45 m, departures only: `departureOnly`, ends `landing: false`), LTFJ 06L/24R 3000 m, 06R/24L 3540 m, LTBA 05/23
+  2580 × 60 m (its only runway today; 17/35 is Millet Bahçesi) with a 130 m displaced threshold on 05 (`displaced`
+  130, LDA 2450 m) and none on 23 (LDA 2580 m). AIP lengths; the file's `length` is the UTM grid length, ~0.5 m shorter
+  (audit: `docs/map/havalimani-denetim.md`).
   `ends[i]` = physical pavement ends; `headingTrue` = direction between the ends in the local frame (grid north, what
   the game flies; LTFM 358.0°), `headingGeo` = geodetic true bearing (+1.1–1.5° convergence). **`ends[i].elevation`** =
   published end elevation (LTFM 94–99 m south → 62–67 m north, LTFJ 88–93 m, LTBA 27–28 m); runway `elevation` = the
