@@ -347,6 +347,7 @@ impl FixedWing {
             self.autopilot.heading = wrap360(hdg_cmd / DEG);
         }
         let mut vs_cmd: Option<f64> = None;
+        let mut flare_ff = 0.0;
         let v = m::max2(ad.v, 30.0);
         if self.ap.app.is_some() {
             let rw = self.ap.app_rw;
@@ -374,8 +375,13 @@ impl FixedWing {
             match self.ap.phase {
                 ApPhase::Gs | ApPhase::Land => { vs_cmd = Some(-gs_speed * rw.gs_tan + clamp((g.gs_alt - self.altitude) * 0.15, -3.0, 3.0)); }
                 ApPhase::Flare => {
+                    // exponential flare, never steeper than the glide path; airliners: its rate fed forward
+                    // (fixedwing-autopilot.js; an airliner holds the path rate down to ~10 m, the round-out starts there)
                     let hw = m::max2(self.agl, 0.0);
-                    vs_cmd = Some(-(p.flare_sink + hw / p.flare_tau));
+                    let vs_path = -gs_speed * rw.gs_tan;
+                    let c = m::max2(-(p.flare_sink + hw / p.flare_tau), vs_path);
+                    vs_cmd = Some(c);
+                    flare_ff = if !fighter && c > vs_path { -ad.vs / p.flare_tau } else { 0.0 };
                     if hw < p.retard_height { self.ap.retard = true; }
                 }
                 _ => {}
@@ -405,7 +411,7 @@ impl FixedWing {
         self.ap_out.p_cmd = Some(clamp((bank_cmd - ad.phi) * 0.8, -p_max, p_max));
 
         let g_cmd = m::asin(clamp(vs_cmd / v, -0.6, 0.6));
-        let n = self.n_level(ad.gamma, ad.phi, true) + (v * p.kgamma * (g_cmd - ad.gamma)) / G0;
+        let n = self.n_level(ad.gamma, ad.phi, true) + (v * p.kgamma * (g_cmd - ad.gamma) + flare_ff) / G0;
         self.ap_out.n_cmd = Some(clamp(n, if fighter { -1.0 } else { 0.5 }, if fighter { 4.0 } else { 1.6 }));
 
         if self.ap.phase == ApPhase::Rollout {
