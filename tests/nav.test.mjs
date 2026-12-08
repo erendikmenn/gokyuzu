@@ -572,6 +572,36 @@ for (const [id, rwName, spawn] of [['a320neo', 'KSFO 28R', 'GGB'], ['b737', 'KSF
     rf.finished && rf.approach.from.x === u0.x && rf.approach.from.z === u0.z, `from ${rf.approach.from.x.toFixed(0)}, ${rf.approach.from.z.toFixed(0)} vs ${u0.x.toFixed(0)}, ${u0.z.toFixed(0)}`);
 }
 
+// an armed route approach (LOC armed, no G/S yet) and a new approach whose first leg is BASE / IF (setApproach restart:
+// another runway behind the aircraft): the old arm goes, NAV flies the new legs, the LOC arms again on the new runway.
+// The f16 (gear up) re-arms it on the FAF leg (routeApp, LOC); the a320neo's gear is down (assist) so the search arms
+// 19L before the FAF (restricted to the new runway) and NAV keeps the mode name
+for (const id of ['a320neo', 'f16']) {
+  const R28R = findRunwayEnd(RUNWAYS, 'KSFO 28R'), R19L = findRunwayEnd(RUNWAYS, 'KSFO 19L'), d = 14000;
+  const f = createFixedWingModel(SPECS[id], {});
+  f.reset({ x: R28R.x - R28R.dx * d - R28R.dz * 700, z: R28R.z - R28R.dz * d + R28R.dx * 700, heading: R28R.course,
+    altitude: R28R.elevation + (d + 300) * Math.tan(3 * RAD) - 120, speed: SPECS[id].spawnSpeed }, world, { approach: false, gearDown: false, flapIndex: 1 });
+  const route = createRoute(); route.env = ENV; f.setRoute(route);
+  const inp = input({ throttle: f.throttle });
+  f.step(0, inp, world);
+  route.setApproach(R28R, SPECS[id].category);
+  f.command('autopilot');
+  fly(f, inp, 5);
+  const armed = f.autopilot.mode;
+  route.setApproach(R19L, SPECS[id].category);
+  const kinds = route.waypoints.map((w) => w.kind).join('/');
+  let nav30 = null, rearm = null;
+  fly(f, inp, 400, (t) => {
+    if (t >= 30 && !nav30) nav30 = { mode: f.autopilot.mode, kind: f.nav && f.nav.kind, hdgErr: Math.abs(wrap180(f.autopilot.heading - f.nav.trackCmd * DEG)) };   // (NAV: track + drift ≤ 0.3 rad)
+    if (nav30 && f.ap.st.app === R19L && f.nav && f.nav.kind === 'faf') { rearm = { t, mode: f.autopilot.mode, routeApp: f.ap.st.routeApp }; return false; }
+  });
+  check(`${SPECS[id].name}: an armed route approach restarted at BASE / IF → NAV flies the new legs (the old LOC dropped), the new runway's LOC armed by its FAF`,
+    /^LOC .*APP$/.test(armed) && /^(base|if)\//.test(kinds) && nav30 && /^NAV/.test(nav30.mode) && !/APP/.test(nav30.mode)
+      && (nav30.kind === 'base' || nav30.kind === 'if') && nav30.hdgErr < 20 && rearm
+      && (id === 'f16' ? rearm.routeApp && /^LOC .*APP$/.test(rearm.mode) : / APP$/.test(rearm.mode)),
+    `${armed} → ${kinds}: at 30 s ${nav30 && `${nav30.mode} ${nav30.kind} hdgErr ${nav30.hdgErr.toFixed(2)}°`}, 19L armed at the FAF ${rearm ? `(${rearm.t.toFixed(0)} s, ${rearm.mode}, routeApp ${rearm.routeApp})` : 'no'}`);
+}
+
 // base leg shrunk into the map: full length and the mirrored side both outside → factors 0.85, 0.80, …, 0.50 of
 // P.base (exact steps; an accumulated k -= 0.05 ended at 0.4999999999999998 and never tried 0.5). Runway at the origin
 // landing north (approach side +z); the map ends 3000 m (inBounds margin) past z = 14500: a base at dIf + 0.5·5200 =

@@ -331,7 +331,8 @@ class WasmBase {
       // (the core compares ends by this index, JS by object: one end object per world keeps them equal. An end of the
       // same name from another runways object, e.g. the map's shared.runways before the world was bound: when the
       // gear / flap search already armed the world's end, JS re-arms on the route's object and sets routeApp, the core
-      // sees the same index and keeps route_app false (mode name, auto gear, heading gain then differ). An off-world id
+      // sees the same index and keeps route_app false (mode name, auto gear, heading gain then differ; after an
+      // approach restart the search arming the world's end before the FAF is the airliners' normal path). An off-world id
       // instead would break the by-name approachRunway restriction, hence only the warning)
       if (ends[i] !== rw && !this._endWarned) { this._endWarned = true; console.warn('[fdm] route approach end is not the bound world\'s object:', rw.name); }
       return i;

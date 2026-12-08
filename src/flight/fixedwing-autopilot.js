@@ -13,8 +13,9 @@
 // engages in NAV and follows the legs (bank-limited turns with anticipation); each sequenced waypoint sets the altitude
 // target; a roll input reverts to HDG (heading select). A route approach ("Bu piste yaklaş") decelerates on the approach
 // legs, lets the pilot-monitoring assist extend flaps / gear when the pilot has not (airliners; fighters: gear), and
-// arms the ILS logic for **that** runway on the final legs. A.approachRunway ('KSFO 28R') restricts the gear-down
-// approach arming to the selected runway end.
+// arms the ILS logic for **that** runway on the final legs (and drops that arm while not captured when the route leaves
+// them: an approach restarted at BASE / IF). A.approachRunway ('KSFO 28R') restricts the gear-down approach arming to
+// the selected runway end.
 import { DEG, G0, FT, KT, clamp, wrap360, wrap180, moveToward } from './fixedwing-util.js';
 import { clampFixedWing } from '../nav/speed.js';   // route speeds: VLS / VMO / MMO / VFE / VLE limits
 
@@ -231,7 +232,14 @@ export function createAutopilot(m) {
         st.navSpeed = nav.speed;
         if (!st.phase) A.speed = clampFixedWing(m, nav.speed);   // the leg's speed (the final keeps its own)
       }
-      if (nav.appArm && nav.rw && !st.phase && st.app !== nav.rw) { st.app = nav.rw; st.routeApp = true; }
+      if (!st.phase) {
+        if (nav.appArm && nav.rw) { if (st.app !== nav.rw) { st.app = nav.rw; st.routeApp = true; } }
+        // the route is no longer on its final legs (an approach restarted at BASE / IF, a direct-to, a point appended
+        // in front of the active FAF): its arm goes and NAV flies the legs; a captured approach stays. With the gear
+        // down / approach flaps the search below may arm the LOC again at once, restricted to A.approachRunway (the
+        // new approach's runway after a restart: never the old one; the same one after a direct-to or an appended point)
+        else if (st.routeApp) { st.routeApp = false; st.app = null; }
+      }
     }
 
     // ---- approach arming / guidance
