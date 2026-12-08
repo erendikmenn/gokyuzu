@@ -614,3 +614,36 @@ Kullanıcı kararı: G2 yalnız Codex seri yolundan üretilir; 2–3 paralel iş
     edilir; OSM boşluklarını yeni deneme düzeltmez.
   - `gates()` artık hangi kapının düştüğünü yazıyor (`fail`).
 - **Anıt pencereleri:** 18 pencere `review` bekliyor.
+
+### Kıyı ve taban katmanları: halka 1 yeniden üretimi (2026-12-08)
+
+- **Su:** 8 km çekirdeğin dışındaki su artık OSM coastline'dan geliyor (`v2_pbf_water.py`, Geofabrik PBF); oyunun 32 m
+  maskesi kullanılmıyor. Kıyı çizgileri birleştirilip çokgenleştiriliyor; yüzleri sol/sağ normal oyları sınıflandırıyor.
+  Göller (≥400 m²) ekleniyor, iskeleler çıkarılıyor.
+  - 2 m'lik çekirdek rasterine göre piksellerin %0,09'u farklı; kıyı kayması medyan 0 m, p99 2,8 m.
+- **Yol, demiryolu, alan:** `osm_core.json` (tek Overpass sorgusu) yalnız çekirdek kutuyu kapsıyordu. Bu yüzden çekirdek
+  dışı hücrelerin taslakları yolsuz ya da eksik yollu çizildi ve yol kapısı boşuna geçti. Halka 1'in batı ve güney
+  kenarı ile halka 2'nin neredeyse tamamı etkilendi.
+  - `v2_pbf_osm.py` aynı seçimi PBF'ten `o_<cx>_<cz>.json` olarak çıkarıyor.
+  - Çekirdekteki 0,0 hücresinde anahtar başına sayılar, uzunluk/alanlar ve relation etiketleri `osm_core.json` ile
+    birebir aynı.
+- **Damga:** her çekirdek dışı hücre `water.json` içinde `<su sürümü>:<wkb sha1>+<OSM_SRC>` taşıyor. Her pencere de
+  kendi üretildiği damgayı (`st['water']`) taşıyor.
+  - Damgası eskiyen hücreyi yalnız `draft` komutu yeniden çiziyor; eski taslak `cell_old/<damga>/` altında saklanıyor.
+  - `run`, `assemble` ve `load_cell` eskimiş hücreyi reddediyor. `assemble` başka damgayla üretilmiş pencereyi de
+    reddediyor.
+- **`v2_rewater.py`:** her pencereyi kendi üretildiği taslakla karşılaştırıyor.
+  - Bakılan katmanlar: su (%0,5 piksel ya da 8 m bant), yol, çizilen alan sınıfları.
+  - Değişenler `pending`'e dönüyor; eski kayıt `prev` alanında, çıktı görüntüleri hiç üzerine yazılmıyor.
+- **Halka 1 sonucu:**
+  - Sıfırlananlar: suda 63 pencere (kıyı bandı 20–56 m kaymıştı); yol ve alan tarafında 117 pencere (yol pikseli farkı
+    %6–27, hepsi çekirdek dışında).
+  - Yeniden üretilen 169 pencerede retlerin çoğu düşük örtülü uydurma çatı ve su ağırlıklı pencerelerde hizalama.
+  - Son durum: 381 `done` (3'ü insan onaylı), 14 `draft`.
+- **Park edilen pencereler** (gözle incelendi, `review/parked_ring1.jpg`; kullanıcı onayı 2026-12-08):
+  - (−12,7): yeni taslağa sadık; birkaç küçük uydurma yapı var → onaylandı.
+  - (11,13): neredeyse tamamı su; hizalama kapısı yanıldı → onaylandı.
+  - (13,13): marina taslağa sadık. Önceki onaylı sürüm 32 m kıyıyla üretilmişti → onaylandı.
+  - (7,5): liman dolgusuna uydurma mahalle → `draft` kaldı. Liman/dolgu istemiyle yeniden denenecek.
+- **Halka 2 (bogaz) ilk gözlem:** retlerin hepsi uydurma çatı; bunlar ormanlık sırtlarda ve yalı/villa alanlarında,
+  bina oranı %15'in altında. Düşük örtü kuralı bu pencereleri iki retten sonra park ediyor.
