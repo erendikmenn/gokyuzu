@@ -186,6 +186,7 @@ async function makePageWorld(seed) {
   for (let k = 0; k < 40; k++) { const x = r() * 3000, z = r() * 3000; meta.buildings.push({ poly: [[x, z], [x + 40, z], [x + 40, z + 25], [x, z + 30]], anchor: [x, z], h: 10 + r() * 30, name: `bina ${k}` }); }
   for (let k = 0; k < 10; k++) { const x = r() * 3000, z = r() * 3000; meta.jetbridges.push({ c: [[x, z], [x + 20, z + 5], [x + 30, z + 20]] }); }
   for (let k = 0; k < 5; k++) meta.structures.push({ collide: [r() * 3000, r() * 3000, 6, 40], name: 'kule' });
+  meta.structures.push({ collide: [1500, 1500, 6, 40], collide_extra: [[1505, 1500, 12, 30, 45]], name: 'kule' });   // off-axis ring (LTFM tray)
   coll.addAirport(meta, { terrain });
   const parked = [];
   for (let k = 0; k < 30; k++) parked.push(coll.addBox(500 + r() * 3000, -300 + r() * 3000, r() * 6, 20, 15, 1 + r() * 2, 8, 'park halindeki uçak'));

@@ -400,7 +400,9 @@ needs `['assets/ist/terrain', 'h']` in `SKIP_UNDER` like San Francisco's):
   beyond it dropped, a cut, not rounded to the nearest station), `als_side_rows` (False: no ALSF-2 red side rows),
   `ils` (False: ALS without LOC / GP masts), `cl` (False on either end: no centreline lights on the runway); checked by
   `tools/geo/airports_papi_check.py`), holds + signs, 1085 stands, OSM jet bridges, windsocks, floodlights, colliders) plus
-  `gridRot` (radians); towers as `tower_generic` (LTFM 90 m, LTFJ 91 m, LTBA); `<icao>_buildings.glb` (188 / 177 / 161
+  `gridRot` (radians); towers as `tower_generic` (LTFM 90 m, LTFJ 91 m, LTBA; `collide` = [x, z, r, top] on the axis,
+  optional `collide_extra` = [[x, z, r, base, top], ...] off-axis rings, colliders.js: LTFM's flaring, leaning shaft and
+  its tray + cabs; the tulip podium building is 12 m, mesh and collider); `<icao>_buildings.glb` (188 / 177 / 161
   buildings, KTX2 facades in `shared/`); `manifest.json` `{ buildings, lods, airports, tex, props }` with `tex` / `props`
   pointing at San Francisco's identical generic files (no second copy); `exclusions.json` (OSM ids + airside zones
   for the city). Published ≈ 13 MB.
