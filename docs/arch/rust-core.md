@@ -130,7 +130,7 @@ are preallocated `f64` blocks inside the handle.
 - `gk_fw_reset(h, x, z, heading, altitude, speed, mass, fuel, flapIndex, gearDown, throttle, vs, approach, bank, parkingBrake)`
 - `gk_fw_step(h, dt, pitch, roll, yaw, throttle, brake)`
 - `gk_fw_command(h, actionCode) → i32`, `gk_fw_inject(h, kind, index, restartable, cause, delay, alternate, random, systems*, which*, mode*) → 0/1`, `gk_fw_clear(h, kind)`
-- `gk_fw_state_ptr(h)` (79 f64, `FW_STATE` slots: 63..77 assist readout, 78 `pendingThrottle`, NaN = null), `gk_fw_events_ptr(h)` / `gk_fw_events_len(h)` /
+- `gk_fw_state_ptr(h)` (the state block, `FW_STATE` slots; the first version had 79: 63..77 assist readout, 78 `pendingThrottle`, NaN = null), `gk_fw_events_ptr(h)` / `gk_fw_events_len(h)` /
   `gk_fw_events_dropped(h)` (8 f64 per event; the buffer is cleared at the start of every call)
 - failures surface: `gk_fw_failures_active(h)` (bit mask), `gk_fw_random_get(h, out5)`, `gk_fw_random_set(h, mode,
   suspended, source)`, `gk_fw_random_seed(h, n)`, `gk_fw_random_host(h, present, mode, hold)` (failures.js `_readHost`)
@@ -138,6 +138,10 @@ are preallocated `f64` blocks inside the handle.
   `gokyuzu_math.gk_*` (host-math).
 - assist: `gk_fw_set_assist(h, on) → 1` once the layer exists, `gk_fw_assist_request_approach(h) → 0/1` (uses the
   bound world), `gk_fw_assist_cancel_approach(h, silent)`, `gk_fw_clear_pending_throttle(h)`; the same with `gk_he_`.
+- helicopter: `gk_he_visual(h) → ptr` (`he_vis`, 44 f64: readouts, lights, gear compression, engine n1 / throttle,
+  rotor), `gk_he_fail_engine(h, index, failed)` (index NaN = 'both'); the state block (`he_slot`, 201 f64) carries
+  lights, engine causes, failInfo, `failures.random`, `failures.active` per kind, `ASSIST2` (app t / blocked), `TD_SNAP`
+  (12) / `CRASH_WARN` (the core's `HEmitSnap`) and `ROUTE_DYN` (11): the fixed wing's scheme, its own sizes.
 - route (rust/gokyuzu-wasm/src/route.rs; the same with `gk_he_`): `gk_fw_route_new(h, firstId, hasBounds, minX, maxX,
   minZ, maxZ)` (createRoute + env; replaces the detached route), `gk_fw_set_route(h, on)` (`setRoute(route | null)`:
   the route lives in the model while attached, in the handle while detached), `gk_fw_route_call(h, code, a0..a3) → f64`
@@ -182,7 +186,7 @@ then compares state, every NAV slot, the route header and events per frame. The 
 the folder holds (taken from a partial cache: 569 terrain / 10 obstacle tiles). All 19 cases are bit-exact.
 
 Helicopter: `createHelicopter(spec, { seed })` has the same surface plus `setMass`, `clearPendingThrottle` and
-`reset(start, world)`. It exports `gk_he_*` and publishes the `HE_STATE` block, 105 slots including rotor RPM, torque,
+`reset(start, world)`. It exports `gk_he_*` and publishes the `HE_STATE` block (201 slots since state v2; the first 105) including rotor RPM, torque,
 power, stabilator, `pendingThrottle`, the lever written back, the assist readout (61..70) and the NAV block + `navHover`. `HE_STATE.WARNINGS`
 bit i is `HWARN[i]` (`HE_WARN_NAMES`), so it stays within JS's 32-bit bit operations. `step(dt, input)` writes the lever into
 `input.throttle` exactly like helicopter.js.
@@ -278,8 +282,10 @@ host: `src/flight/wasm-model.js` wraps `fdm-wasm.mjs` in the FixedWingModel / He
 
 1. `wasm-model.js` fixed wing: reads + commands + events, with `sim-parity.test.mjs` / `sim-view.test.mjs` run over it
    (bit-exact schema, identical command returns and event streams).
-2. Helicopter shim on the same base.
-3. Route: `route_load` + write-back (see blocker 4; done for the fixed wing, adapter step 5), then `?fdm=wasm` in both
+2. Helicopter shim on the same base (adapter step 6a: `WasmHelicopter` / `WasmHeliAssist` on `WasmBase`; uh60
+   scenarios in `tests/sim-wasm.test.mjs`: lift-off, commands, engine failures, touchdown / crash snapshots, assist
+   lift / landing / blocked / water, route LNAV to the hover point, random failures).
+3. Route: `route_load` + write-back (see blocker 4; adapter step 5, the helicopter through the same base in step 6a), then `?fdm=wasm` in both
    hosts, with a game-level smoke test.
 4. CI: `wasm-replay.mjs` over the recordings, plus the sim suites with the WASM model.
 
@@ -296,5 +302,6 @@ objects, and the NAV block to the `nav` object (`kind` / `phase` strings, `rw` �
 - [x] assist.js: 8d726ab; assist parity e0e1b55; assist in the WASM + heli WARNINGS fix: 063505e
 - [x] route / LNAV (src/nav): 952bc18; fixed-wing hooks 3089365; helicopter hooks 052afbd; route parity 2b69a7f;
       route in the WASM 8895b9d
-- [ ] the host shim (`src/flight/wasm-model.js`) and the `?fdm=wasm` flag, after `feature/sim-worker` merges
+- [x] the host shim (`src/flight/wasm-model.js`): fixed wing (adapter steps 1–5), helicopter (step 6a)
+- [ ] the `?fdm=wasm` flag in both hosts (worker `init { fdm }`, main.js, fallback), the sim suites with `GK_FDM=wasm`
 - [ ] a live JS / WASM compare of route approaches over terrain and obstacles (the recordings' world is flat)
