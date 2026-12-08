@@ -239,6 +239,12 @@ pub struct HVisual {
     pub rotor: HRotorVis, pub canopy: f64, pub lights: HLights, pub stabilator: f64, pub vibration: f64,
 }
 
+/// What a JS handler reads mid-step at an event (the host shows it while delivering the event after the call):
+/// `td` position x y z, velocity x y z, heading, pitch, roll, verticalSpeed, ias, airspeed at the last touchdown;
+/// `crash_warn` the warnings bits (HWARN order) at the crash. Written only, never read by the model.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HEmitSnap { pub td: [f64; 12], pub crash_warn: f64 }
+
 /// Warning keys in `this.warnings` order (the reset emits 'off' in this order).
 pub const HWARN: [Warn; 14] = [Warn::Stall, Warn::Overspeed, Warn::Gear, Warn::Bank, Warn::SinkRate, Warn::PullUp, Warn::LowRotor,
     Warn::HighRotor, Warn::Overtorque, Warn::Vrs, Warn::LowFuel, Warn::EngineFail, Warn::EngineFire, Warn::TailRotor];
@@ -305,6 +311,7 @@ pub struct HelicopterModel {
     pub mass: f64, pub payload: f64,
     pub fail_info: HFailInfo,
     pub failures: FailureManager,
+    pub emit_snap: HEmitSnap,
     // ---- internal state ----
     pub pos: Vec3, pub quat: Quat, pub prev_pos: Vec3, pub prev_quat: Quat,
     pub acc: f64,
@@ -411,6 +418,7 @@ impl HelicopterModel {
             afcs: Afcs::new(),
             mass: sp.mass_typical, payload: sp.mass_typical - sp.mass_empty - sp.mass_fuel,
             fail_info: HFailInfo { fire_index: -1, gear_alt_ok: true, glide_kt: 80.0, ..Default::default() },
+            emit_snap: HEmitSnap::default(),
             failures: FailureManager::new(seed),
             pos: z, quat: Quat::IDENTITY, prev_pos: z, prev_quat: Quat::IDENTITY, acc: 0.0,
             atm: HIsa { rho: 1.225, t: 288.15, a: 340.3, sigma: 1.0 },
@@ -1515,7 +1523,10 @@ impl HelicopterModel {
             if pitch_deg < -15.0 { self.crash(HReason::NoseTouchdown, None, CrashKind::Ground); return true; }
             if self.air_time > 1.0 {
                 let on_rwy = on_runway_or(w, pos.x, pos.z, false);
-                self.emit(Ev::Touchdown, 0, &[vs, b(on_rwy), pitch_deg, roll_deg, m::hypot2(vel.x, vel.z)]);
+                let (p, v) = (self.position, self.velocity);
+                self.emit_snap.td = [p.x, p.y, p.z, v.x, v.y, v.z, self.heading, self.pitch, self.roll, self.vertical_speed, self.ias, self.airspeed];
+                // a5: autopilot.on (the readout) at the emit (the AFCS lets go just below)
+                self.emit(Ev::Touchdown, 0, &[vs, b(on_rwy), pitch_deg, roll_deg, m::hypot2(vel.x, vel.z), b(self.autopilot.on)]);
                 if self.afcs.ap.on && !self.afcs.is_landing() { self.afcs.disengage(); }
             }
             self.air_time = 0.0;
@@ -1661,6 +1672,7 @@ impl HelicopterModel {
         self.omega.set(0.0, 0.0, 0.0);
         self.afcs.disengage();
         self.sync_autopilot();
+        self.emit_snap.crash_warn = (0..HWARN.len()).fold(0.0, |acc, i| if self.warnings[i] { acc + (1u32 << i) as f64 } else { acc });
         let p = self.pos;
         self.emit(Ev::Crash, reason as u16, &[cause as u8 as f64, p.x, p.y, p.z, hit.map_or(f64::NAN, |h| h as f64), kind as u8 as f64]);
     }

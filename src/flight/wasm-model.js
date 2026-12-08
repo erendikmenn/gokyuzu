@@ -6,6 +6,7 @@
 //   const fdm = await loadFdmWasm(moduleOrBytes)                 // rust/gokyuzu-wasm/js/fdm-wasm.mjs
 //   const m = createWasmFixedWing(fdm, spec, { contacts, failureSeed })
 //   m.reset(start, world, opts); m.step(dt, input, world)        // as FixedWingModel
+//   const h = createWasmHelicopter(fdm, spec, { contacts, failureSeed }) // as HelicopterModel (reset(start, world))
 //
 // Reads: the model is a plain object whose own keys are a JS model's, in the same order (a template FixedWingModel is
 // built once per instance for that: the publisher's shapes are the key order, and it differs per aircraft). After
@@ -23,14 +24,19 @@
 // Known differences: gear / flaps handlers see the new gearHandleDown / flapsIndex (the JS readouts lag a step; nothing in
 // src subscribes to 'gear' / 'flaps'). assist.requestApproach() uses the bound world (JS: the world of the last step with
 // the layer on, so before the first such step the JS answers noRunway 'none' and the core starts the approach). failures: a façade over the core's manager (active / random as the JS objects publish them).
+// Helicopter (createWasmHelicopter(fdm, spec, { contacts, failureSeed }), the HelicopterModel interface): the same scheme;
+// touchdown handlers see position, velocity, heading, pitch, roll, verticalSpeed, ias, airspeed, autopilot.on as at
+// the emit, crash handlers the warnings. Differences: model.afcs is a { enabled, navHover } readout (the controller
+// runs in the core; nothing outside src/flight reads more), trim() throws (not wired), assist.app has no clearT.
 import { createFixedWingModel } from './fixedwing.js';
+import { createHelicopterModel } from './helicopter.js';
 import { runwayEnds } from './fixedwing-autopilot.js';
 import { turkishDative } from './fixedwing-util.js';
 import { FAILURE_KINDS } from './failures.js';
 import { FW_STATE as S, FW_FLAG, FW_FLAG2, FW_VIS as V, WARN_NAMES, ATHR_MODES, CONTROL_LAWS, APU_STATES, VSPEED_KEYS,
   FAIL_INFO_KEYS, FW_ACTIONS, EVENT_TYPES, RANDOM_MODES, FAIL_CAUSES, FAIL_WHICH, AP_REASONS, NAV_EVENTS, ASSIST_EVENTS, ASSIST_PHASES,
   ASSIST_CUES, ASSIST_PROTS, ASSIST_STAGES, ASSIST_VIAS,
-  NAV_SLOT as NS, WP_KINDS, NAV_PHASES } from '../../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
+  NAV_SLOT as NS, WP_KINDS, NAV_PHASES, HE_STATE as HS, HE_VIS as HV, HE_FLAG, HE_WARN_NAMES, HE_ACTIONS } from '../../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
 
 /** The approach runway id of a route approach to an end the bound world does not have (route.rs load: u32::MAX). */
 const NO_END = 4294967295;
@@ -604,3 +610,245 @@ export class WasmFixedWing extends WasmBase {
 
 /** createFixedWingModel's signature over a loaded core. */
 export function createWasmFixedWing(fdm, spec, opts) { return new WasmFixedWing(fdm, spec, opts); }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// helicopter (src/flight/helicopter.js)
+
+// helicopter.rs HReason → helicopter.js _crash texts (19..22: world.hitTest's answer appended, `${text}: ${hit}`)
+const HE_CRASH_TEXTS = ['', 'Sayısal hata', 'Burun yere çarptı', 'Gövde yere çarptı', 'Kuyruk konisi yere çarptı', 'Kuyruk rotoru yere çarptı',
+  'Stabilatör yere çarptı', 'Helikopter ters döndü', 'Helikopter suya düştü', 'Helikopter devrildi (dinamik devrilme)',
+  'Ana rotor suya çarptı', 'Ana rotor binaya çarptı', 'Ana rotor yere çarptı', 'Helikopter yamaca çarptı',
+  'İniş takımı çöktü', 'Çok sert iniş', 'Yan yatarak yere çarptı (dinamik devrilme)', 'Kuyruk yere çarptı',
+  'Burun yere çarptı', 'Ana rotor çarpması', 'Gövde çarpması', 'Kuyruk çarpması', 'Kuyruk rotoru çarpması'];
+/** helicopter.js _crash's text for the core's reason / cause codes (hit: the object world.hitTest returned). */
+export function heliCrashText(code, causeCode, hit) {
+  let r = HE_CRASH_TEXTS[code] ?? '';
+  if (code >= 19) r = `${r}: ${hit}`;
+  return causeCode === 1 ? `Kolektif çok düşük, ${r.charAt(0).toLocaleLowerCase('tr')}${r.slice(1)}` : r;
+}
+// autopilot mode: state slot (heli_afcs HMode) and event code (helicopter.rs mode_code: -1 null)
+const HE_AP_MODES = [null, 'hover', 'cruise', 'nav'];
+const HE_EV_MODES = ['hover', 'cruise', 'nav'];
+const HE_NUM = [
+  ['airspeed', HS.AIRSPEED], ['ias', HS.IAS], ['mach', HS.MACH], ['altitude', HS.ALTITUDE], ['agl', HS.AGL], ['heading', HS.HEADING],
+  ['pitch', HS.PITCH], ['roll', HS.ROLL], ['verticalSpeed', HS.VS], ['gForce', HS.G], ['aoa', HS.AOA], ['sideslip', HS.SIDESLIP],
+  ['throttle', HS.THROTTLE], ['aileron', HS.AILERON], ['elevator', HS.ELEVATOR], ['rudder', HS.RUDDER], ['brakes', HS.BRAKES],
+  ['fuel', HS.FUEL], ['mass', HS.MASS], ['rotorRPM', HS.ROTOR_RPM], ['collective', HS.COLLECTIVE], ['torque', HS.TORQUE],
+  ['stabilator', HS.STABILATOR], ['vibration', HS.VIBRATION], ['thrust', HS.THRUST], ['power', HS.POWER], ['doors', HS.DOORS],
+];
+const HE_VIS_NUM = [['time', HV.TIME], ['airspeed', HV.AIRSPEED], ['mach', HV.MACH], ['aoa', HV.AOA], ['aileron', HV.AILERON],
+  ['elevator', HV.ELEVATOR], ['rudder', HV.RUDDER], ['wheelSpeed', HV.WHEEL_SPEED], ['canopy', HV.CANOPY], ['stabilator', HV.STABILATOR],
+  ['vibration', HV.VIBRATION]];
+const HE_ROTOR = ['rpm', 'collective', 'cyclicX', 'cyclicY', 'pedal', 'omega', 'tailOmega', 'coning', 'tiltLon', 'tiltLat'];
+
+/** model.assist over the core (assist.js HelicopterAssist: the published keys, in its order). */
+class WasmHeliAssist {
+  constructor(m) {
+    hidden(this, '_m', m);
+    this.kind = 'helicopter';
+    this.cat = 'helicopter';
+    this.on = false;
+    this.at = { on: false };
+    this.phase = 'ground'; this.cue = ''; this.prot = '';
+    this.app = null;
+  }
+  requestApproach() { const r = this._m._w.requestApproach(); this._m._after(); return r; }
+  cancelApproach(silent = false) { this._m._w.cancelApproach(silent); this._m._after(); }
+  setEnabled(on) { this._m.setAssist(on); }
+  /** (the core's layer → these keys; app: a new object for a new approach, as assist.js's literal; `blocked` is added
+   *  by the first clearance check) */
+  _pull(s) {
+    const o = HS.ASSIST, o2 = HS.ASSIST2;
+    this.on = s[o] === 1; this.phase = ASSIST_PHASES[s[o + 1]]; this.cue = ASSIST_CUES[s[o + 2]]; this.prot = ASSIST_PROTS[s[o + 3]];
+    if (Number.isNaN(s[o + 4])) { this.app = null; return; }
+    const bl = s[o2 + 1];
+    let a = this.app;
+    if (!a || (Number.isNaN(bl) && 'blocked' in a)) a = this.app = { stage: '', name: '', t: 0, dist: 0, dir: 0, glide: 0, vert: 0, lateral: 0, water: false };
+    a.stage = ASSIST_STAGES[s[o + 4]]; a.t = s[o2]; a.dist = s[o + 5]; a.glide = s[o + 8]; a.vert = s[o + 6]; a.lateral = s[o + 7];
+    a.water = s[o + 9] === 1;
+    if (!Number.isNaN(bl)) a.blocked = bl === 1;
+  }
+}
+stub(WasmHeliAssist, 'reset', 'assist.reset');
+
+export class WasmHelicopter extends WasmBase {
+  constructor(fdm, spec, { contacts, failureSeed } = {}) {
+    const tpl = createHelicopterModel(spec, { contacts, failureSeed });
+    super(fdm.createHelicopter(spec, Number.isFinite(failureSeed) ? { seed: failureSeed, contacts } : { contacts }), tpl, HS);
+    hidden(this, '_apLnav', false);   // autopilot.lnav: helicopter.js adds the key at its first _syncAutopilot (reset / step)
+    hidden(this, '_crashKey', -1);
+    const vis = structuredClone(tpl.getVisualState());
+    for (const k of Object.keys(tpl)) {
+      if (k === 'pendingThrottle') {
+        Object.defineProperty(this, k, { enumerable: true, configurable: true, get: () => this._pending,
+          set: (v) => { if (v === null || v === undefined) { this._w.clearPendingThrottle(); this._pending = null; } } });
+        continue;
+      }
+      this[k] = tpl[k];
+    }
+    this.failures = new WasmFailures(this, tpl);
+    this.warnings = { ...tpl.warnings };
+    // (apTargets writes land here until the next call, as on the JS readout until its next _syncAutopilot)
+    this.autopilot = { ...tpl.autopilot };
+    this.engines = tpl.engines.map((e) => ({ ...e }));
+    this.lights = { ...tpl.lights };
+    // getVisualState(): the template's VisualState shape, own copy (after the key copy, which brought the template's
+    // object; an own enumerable key, as helicopter.js); lights: the model's own object, as helicopter.js
+    this._visual = vis;
+    vis.lights = this.lights;
+    this.failInfo = { ...tpl.failInfo };
+    // afcs: not published; the two readouts the hosts could ask for (the controller runs in the core)
+    this.afcs = { enabled: false, navHover: false };
+    hidden(this, '_warnKeys', Object.keys(this.warnings).map((k) => {
+      const i = HE_WARN_NAMES.indexOf(k);
+      if (i < 0) throw new Error(`wasm-model: helicopter warning ${k} has no WARNINGS bit`);
+      return [k, 1 << i];
+    }));
+    this._pull();
+  }
+
+  _pull() {
+    const s = this._w.state;
+    this.position.set(s[HS.POS], s[HS.POS + 1], s[HS.POS + 2]);
+    this.quaternion.set(s[HS.QUAT], s[HS.QUAT + 1], s[HS.QUAT + 2], s[HS.QUAT + 3]);
+    this.velocity.set(s[HS.VEL], s[HS.VEL + 1], s[HS.VEL + 2]);
+    this.angularVelocity.set(s[HS.OMEGA], s[HS.OMEGA + 1], s[HS.OMEGA + 2]);
+    for (let i = 0; i < HE_NUM.length; i++) this[HE_NUM[i][0]] = s[HE_NUM[i][1]];
+    const fl = s[HS.FLAGS];
+    this.onGround = (fl & HE_FLAG.ON_GROUND) !== 0; this.stalled = (fl & HE_FLAG.STALLED) !== 0; this.crashed = (fl & HE_FLAG.CRASHED) !== 0;
+    this.stabilatorAuto = (fl & HE_FLAG.STABILATOR_AUTO) !== 0;
+    this.afcs.enabled = (fl & HE_FLAG.AFCS) !== 0; this.afcs.navHover = s[HS.NAV_HOVER] === 1;
+    const wm = s[HS.WARNINGS];
+    for (const [k, bit] of this._warnKeys) this.warnings[k] = (wm & bit) !== 0;
+    const A = this.autopilot;
+    A.on = (fl & HE_FLAG.AP_ON) !== 0; A.altitude = s[HS.AP_ALTITUDE]; A.heading = s[HS.AP_HEADING]; A.speed = s[HS.AP_SPEED];
+    A.mode = HE_AP_MODES[s[HS.AP_MODE]] ?? null; A.radar = (fl & HE_FLAG.AP_RADAR) !== 0;
+    if (this._apLnav) A.lnav = (fl & HE_FLAG.LNAV) !== 0;
+    for (let i = 0; i < 2; i++) {
+      const e = this.engines[i], o = HS.ENG + 5 * i;
+      e.n1 = s[o]; e.power = s[o + 1]; e.torque = s[o + 2]; e.fuelFlow = s[o + 3]; e.running = s[o + 4] !== 0;
+      const c = s[HS.ENG_CAUSE + i];
+      e.cause = c === 5 ? this._engineCause(i) : FAIL_CAUSES[c] ?? '';
+    }
+    const pt = s[HS.PENDING_THROTTLE];
+    this._pending = Number.isNaN(pt) ? null : pt;
+    const ck = s[HS.CRASH_REASON] * 4 + s[HS.CRASH_CAUSE];
+    if (ck !== this._crashKey) {
+      this._crashKey = ck;
+      this.crashReason = heliCrashText(s[HS.CRASH_REASON], s[HS.CRASH_CAUSE], this._w.crashHit);
+      this.crashCause = s[HS.CRASH_CAUSE] === 1 ? 'collective' : '';
+    }
+    const lb = s[HS.LIGHTS], L = this.lights;
+    L.nav = (lb & 1) !== 0; L.strobe = (lb & 2) !== 0; L.beacon = (lb & 4) !== 0; L.landing = (lb & 8) !== 0; L.taxi = (lb & 16) !== 0;
+    const fi = this.failInfo;
+    for (let i = 0; i < FAIL_INFO_KEYS.length; i++) { const k = FAIL_INFO_KEYS[i], x = s[HS.FAIL_INFO + i]; fi[k] = INFO_NUM.has(k) ? x : x !== 0; }
+    if (this.assist) this.assist._pull(s);
+    this._pullNav(s);
+  }
+  /** An engine's failure cause the caller named (FailCause 5): the engine failure's when it is on engine i with a named
+   *  cause, else the all-engines one. From the FAIL_ACTIVE slots, not failures.active (synced only after this pull). */
+  _engineCause(i) {
+    const s = this._w.state, o = HS.FAIL_ACTIVE, c = this.failures._cause;   // (kind 0: engine)
+    return !Number.isNaN(s[o + 8]) && s[o] === i && s[o + 2] === 5 ? c[0] : c[1] ?? '';
+  }
+
+  reset(start, world) {
+    this._bind(world); this._syncRoute();
+    this._w.reset(start || {}, world); this._navRan = true; this._apLnav = true; this._after();
+  }
+  step(dt, input, world) {
+    this._bind(world); this._syncRoute();
+    this._navRan = !this.crashed;   // (helicopter.js step: returns at once when crashed)
+    if (!this.crashed) this._apLnav = true;
+    this.failures.random._pushHost();
+    this._w.step(dt, input, world);   // (the caller's input: the core's lever is written back into it)
+    this._after();
+  }
+  command(action) {
+    if (!HE_ACTIONS.includes(action)) return undefined;   // (the JS switch's default: nothing, no events)
+    this._syncRoute();
+    if (action === 'nav') this._navRan = !this.crashed && !!this.route;
+    const wasCrashed = this.crashed, apWas = this.autopilot.on;
+    const r = this._w.command(action);
+    // helicopter.js runs _syncAutopilot (adds autopilot.lnav) on sas / afcs and an autopilot toggle that was not refused
+    if (!wasCrashed && (action === 'sas' || action === 'afcs' ||
+        (action === 'autopilot' && (apWas || (this._w.state[HS.FLAGS] & HE_FLAG.AP_ON) !== 0)) ||
+        (action === 'nav' && this._w.state[HS.AP_MODE] === 3))) this._apLnav = true;   // ('nav': a successful engageNav)
+    this._after();
+    return r;
+  }
+  engageNav() {
+    this._navRan = !this.crashed && !!this.route;
+    this._syncRoute();
+    const r = this._w.engageNav();
+    if (r) this._apLnav = true;   // (a successful engage runs _syncAutopilot)
+    this._after();
+    return r;
+  }
+  setAssist(on) {
+    this._syncRoute();
+    const exists = this._w.setAssist(on);
+    if (exists && !this.assist) this.assist = new WasmHeliAssist(this);
+    this._after();
+    return this.assist;
+  }
+  setMass(kg) { this._w.setMass(kg); this._after(); }
+  /** failEngine(i, failed = true): engine i (0 / 1) or 'both'; failed = false restores. */
+  failEngine(i, failed = true) {
+    if (failed) {
+      const idx = Number.isInteger(i) ? i : 0, kind = i === 'both' ? 'engineAll' : 'engine';
+      // (a valid inject replaces the kind: the Map gets it last, as the JS re-inject; no cause given)
+      if (i === 'both' || idx === 0 || idx === 1) { this.failures._cause[FAILURE_KINDS.indexOf(kind)] = null; this.failures.active.delete(kind); }
+    }
+    this._w.failEngine(i, failed);
+    this._after();
+  }
+
+  _emitArgs(type, e, out) { if (type === 'touchdown') out.push(e[7], 0); else out.push(NaN, NaN); }
+  _emitSnap(s) { return { td: Array.from(s.subarray(HS.TD_SNAP, HS.TD_SNAP + 12)), warn: s[HS.CRASH_WARN] }; }
+  /** The model as a JS handler sees it at a touchdown / crash emit (what the src handlers read; the rest stays at the
+   *  end of the call): touchdown position, velocity, heading, pitch, roll, verticalSpeed, ias, airspeed, autopilot.on,
+   *  crashed (false: the crash checks come first); crash: warnings. */
+  _showAtEmit(type, snap, apOn, crashed) {
+    if (type === 'crash') {
+      for (const [k, bit] of this._warnKeys) this.warnings[k] = (snap.warn & bit) !== 0;
+      return;
+    }
+    const t = snap.td;
+    this.position.set(t[0], t[1], t[2]); this.velocity.set(t[3], t[4], t[5]);
+    this.heading = t[6]; this.pitch = t[7]; this.roll = t[8]; this.verticalSpeed = t[9]; this.ias = t[10]; this.airspeed = t[11];
+    this.autopilot.on = apOn === 1; this.crashed = crashed === 1;
+  }
+
+  /** The JS model's info object of a core event record (helicopter.js _emit sites; failure / warning / crash / nav /
+   *  assist records decode as the fixed wing's). */
+  _eventInfo(type, e) {
+    const a0 = e[2], a1 = e[3], a2 = e[4], a3 = e[5], a4 = e[6];
+    switch (type) {
+      case 'autopilot':
+        if (a0 === 1) return { on: true, mode: HE_EV_MODES[a1] ?? null };
+        return a2 === 1 ? { on: false, mode: null, refused: true } : { on: false, mode: a1 === -1 ? null : HE_EV_MODES[a1] ?? null };
+      case 'afcs': return { on: a0 === 1 };
+      case 'touchdown': return { verticalSpeed: a0, onRunway: a1 === 1, pitch: a2, roll: a3, groundSpeed: a4 };
+      case 'takeoff': return { x: a0, z: a1, airspeed: a2 };
+      case 'warning': case 'crash': case 'failure': case 'nav': case 'assist': return WasmFixedWing.prototype._eventInfo.call(this, type, e);
+      default: return null;
+    }
+  }
+  /** VisualState: the core's getVisualState() into the same object every call (lights: the model's object). */
+  getVisualState() {
+    const b = this._w.visual(), v = this._visual;
+    for (let i = 0; i < HE_VIS_NUM.length; i++) v[HE_VIS_NUM[i][0]] = b[HE_VIS_NUM[i][1]];
+    v.onGround = b[HV.ON_GROUND] !== 0;
+    const gc = v.gearCompression, ng = Math.min(b[HV.GEAR_COUNT], gc.length);
+    for (let i = 0; i < ng; i++) gc[i] = b[HV.GEAR_COMP + i];
+    for (let i = 0; i < 2 && i < v.engines.length; i++) { v.engines[i].n1 = b[HV.ENG + 2 * i]; v.engines[i].throttle = b[HV.ENG + 2 * i + 1]; }
+    const r = v.rotor;
+    for (let i = 0; i < 10; i++) r[HE_ROTOR[i]] = b[HV.ROTOR + i];
+    return v;
+  }
+}
+stub(WasmHelicopter, 'trim', 'trim');
+
+/** createHelicopterModel's signature over a loaded core. */
+export function createWasmHelicopter(fdm, spec, opts) { return new WasmHelicopter(fdm, spec, opts); }

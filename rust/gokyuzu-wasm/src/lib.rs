@@ -644,13 +644,56 @@ pub mod he_slot {
     /// route guidance + route header (route::nav_slot, 33 slots), then afcs.navHover
     pub const NAV: usize = ASSIST + 10;
     pub const NAV_HOVER: usize = NAV + crate::route::nav_slot::LEN;
-    pub const LEN: usize = NAV_HOVER + 1;
+    // ---- state v2 (the adapter, src/flight/wasm-model.js)
+    /// lights bits: 1 nav, 2 strobe, 4 beacon, 8 landing, 16 taxi
+    pub const LIGHTS: usize = NAV_HOVER + 1;
+    /// per engine (2): FailCause code (engines[i].cause)
+    pub const ENG_CAUSE: usize = LIGHTS + 1;
+    /// failInfo: fireUnhandled, fireIndex, restartable, relighting, gearAlt, gearAltOk, apuAvail, glideKt
+    pub const FAIL_INFO: usize = ENG_CAUSE + 2;
+    /// failures.random: mode, suspended, source, count, elapsed (as fw_slot::RANDOM)
+    pub const RANDOM: usize = FAIL_INFO + 8;
+    /// failures.active per kind, FAIL_N slots each, NaN = inactive (as fw_slot::FAIL_ACTIVE)
+    pub const FAIL_ACTIVE: usize = RANDOM + 5;
+    pub const FAIL_N: usize = 9;
+    /// assist app readouts the ASSIST block lacks: t, blocked (NaN = the key is not there yet); NaN without an app
+    pub const ASSIST2: usize = FAIL_ACTIVE + 6 * FAIL_N;
+    /// what a JS handler reads at the last touchdown (HEmitSnap::td, 12), then the warnings bits at the crash
+    pub const TD_SNAP: usize = ASSIST2 + 2;
+    pub const CRASH_WARN: usize = TD_SNAP + 12;
+    /// the attached route's sequencing state (route::publish_dyn)
+    pub const ROUTE_DYN: usize = CRASH_WARN + 1;
+    pub const LEN: usize = ROUTE_DYN + crate::route::DYN_LEN;
+}
+
+/// Helicopter visual block (`gk_he_visual`: HelicopterModel::get_visual_state). Keep in sync with HE_VIS in fdm-wasm.mjs.
+pub mod he_vis {
+    pub const TIME: usize = 0;
+    pub const AIRSPEED: usize = 1;
+    pub const MACH: usize = 2;
+    pub const ON_GROUND: usize = 3;
+    pub const AOA: usize = 4;
+    pub const AILERON: usize = 5;
+    pub const ELEVATOR: usize = 6;
+    pub const RUDDER: usize = 7;
+    pub const WHEEL_SPEED: usize = 8;
+    pub const CANOPY: usize = 9;
+    pub const STABILATOR: usize = 10;
+    pub const VIBRATION: usize = 11;
+    pub const LIGHTS: usize = 12;          // bits: 1 nav, 2 strobe, 4 beacon, 8 landing, 16 taxi
+    pub const GEAR_COUNT: usize = 13;
+    pub const GEAR_COMP: usize = 14;       // max 16
+    pub const ENG: usize = GEAR_COMP + 16; // per engine (2): n1, throttle
+    /// rpm, collective, cyclicX, cyclicY, pedal, omega, tailOmega, coning, tiltLon, tiltLat
+    pub const ROTOR: usize = ENG + 4;
+    pub const LEN: usize = ROTOR + 10;
 }
 
 pub struct HeHandle {
     pub model: HelicopterModel,
     pub world: HostWorld,
     pub state: [f64; he_slot::LEN],
+    pub visual: [f64; he_vis::LEN],
     pub events: [f64; EVENT_CAP * 8],
     pub n_events: usize,
     pub lever_out: f64,
@@ -692,14 +735,40 @@ impl HeHandle {
             let o = ENG + 5 * i;
             s[o] = e.n1; s[o + 1] = e.power; s[o + 2] = e.torque; s[o + 3] = e.fuel_flow; s[o + 4] = e.running as u8 as f64;
         }
-        let a = &mut s[ASSIST..ASSIST + 10];
+        let (a, rest) = s[ASSIST..].split_at_mut(10);
+        let s2 = &mut rest[ASSIST2 - ASSIST - 10..ASSIST2 - ASSIST - 8];
         a.fill(f64::NAN);
+        s2.fill(f64::NAN);
         if let Some(x) = &f.assist {
             a[0] = x.on as u8 as f64; a[1] = x.phase as u8 as f64; a[2] = x.cue as u8 as f64; a[3] = x.prot as u8 as f64;
             if let Some(p) = &x.app {
                 a[4] = p.stage as u8 as f64; a[5] = p.dist; a[6] = p.vert; a[7] = p.lateral; a[8] = p.glide; a[9] = p.water as u8 as f64;
+                // (blocked: a key of the app object once the clearance check ran, assist.js `app.clearT`)
+                s2[0] = p.t; s2[1] = if p.clear_t > 0.0 { p.blocked as u8 as f64 } else { f64::NAN };
             }
         }
+        // ---- state v2
+        let l = f.lights;
+        s[LIGHTS] = [l.nav, l.strobe, l.beacon, l.landing, l.taxi].iter().enumerate()
+            .fold(0.0, |acc, (i, &b)| if b { acc + (1u32 << i) as f64 } else { acc });
+        for (i, e) in f.engines.iter().enumerate() { s[ENG_CAUSE + i] = e.cause as u8 as f64; }
+        let fi = &f.fail_info;
+        s[FAIL_INFO..FAIL_INFO + 8].copy_from_slice(&[fi.fire_unhandled as u8 as f64, fi.fire_index as f64, fi.restartable as u8 as f64,
+            fi.relighting as u8 as f64, fi.gear_alt as u8 as f64, fi.gear_alt_ok as u8 as f64, fi.apu_avail as u8 as f64, fi.glide_kt]);
+        let fm = &f.failures;
+        let r = &fm.random;
+        s[RANDOM..RANDOM + 5].copy_from_slice(&[r.mode as u8 as f64, r.suspended as u8 as f64, r.source as u8 as f64, r.count as f64, r.elapsed]);
+        for k in 0..6 {
+            let o = &mut s[FAIL_ACTIVE + FAIL_N * k..FAIL_ACTIVE + FAIL_N * (k + 1)];
+            match &fm.active[k] {
+                None => o.fill(f64::NAN),
+                Some(a) => o.copy_from_slice(&[a.index as f64, a.restartable as u8 as f64, a.cause as u8 as f64, a.delay, a.systems as f64,
+                    a.which as u8 as f64, a.alternate as u8 as f64, a.mode as f64, a.random as u8 as f64]),
+            }
+        }
+        s[TD_SNAP..TD_SNAP + 12].copy_from_slice(&f.emit_snap.td);
+        s[CRASH_WARN] = f.emit_snap.crash_warn;
+        route::publish_dyn(&mut s[ROUTE_DYN..ROUTE_DYN + route::DYN_LEN], f.route.as_deref());
         let ev = f.events.as_slice();
         self.n_events = ev.len();
         for (i, e) in ev.iter().enumerate() {
@@ -725,6 +794,7 @@ pub unsafe extern "C" fn gk_he_new(p: *const u8, n: usize, cp: *const u8, cn: us
         model: HelicopterModel::with_seed(spec, &contacts, seed),
         world: HostWorld { caps: WorldCaps::default(), present: false, ends: Vec::new(), span: [0.0; 2] },
         state: [0.0; he_slot::LEN],
+        visual: [0.0; he_vis::LEN],
         events: [0.0; EVENT_CAP * 8],
         n_events: 0,
         lever_out: f64::NAN,
@@ -734,6 +804,47 @@ pub unsafe extern "C" fn gk_he_new(p: *const u8, n: usize, cp: *const u8, cn: us
     }));
     he(raw).publish();
     raw
+}
+
+impl HeHandle {
+    /// getVisualState() into the visual block (no side effects on the helicopter).
+    fn publish_visual(&mut self) {
+        use he_vis::*;
+        let v = self.model.get_visual_state();
+        let o = &mut self.visual;
+        o[TIME] = v.time; o[AIRSPEED] = v.airspeed; o[MACH] = v.mach; o[ON_GROUND] = v.on_ground as u8 as f64; o[AOA] = v.aoa;
+        o[AILERON] = v.aileron; o[ELEVATOR] = v.elevator; o[RUDDER] = v.rudder; o[WHEEL_SPEED] = v.wheel_speed;
+        o[CANOPY] = v.canopy; o[STABILATOR] = v.stabilator; o[VIBRATION] = v.vibration;
+        let l = v.lights;
+        o[LIGHTS] = [l.nav, l.strobe, l.beacon, l.landing, l.taxi].iter().enumerate()
+            .fold(0.0, |acc, (i, &b)| if b { acc + (1u32 << i) as f64 } else { acc });
+        let ng = v.gear_compression.len().min(16);
+        o[GEAR_COUNT] = ng as f64;
+        o[GEAR_COMP..GEAR_COMP + ng].copy_from_slice(&v.gear_compression[..ng]);
+        for i in 0..2 { o[ENG + 2 * i] = v.engine_n1[i]; o[ENG + 2 * i + 1] = v.engine_throttle[i]; }
+        let r = &v.rotor;
+        o[ROTOR..ROTOR + 10].copy_from_slice(&[r.rpm, r.collective, r.cyclic_x, r.cyclic_y, r.pedal, r.omega, r.tail_omega, r.coning,
+            r.tilt_lon, r.tilt_lat]);
+    }
+}
+
+/// getVisualState() into the visual block; returns its pointer (`he_vis` slots). Not a model call: no events.
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_visual(h: *mut HeHandle) -> *const f64 { let x = he(h); x.publish_visual(); x.visual.as_ptr() }
+
+/// failEngine(i, failed): `index` NaN = 'both' (engineAll), else the engine (the loader maps a non-integer to 0, as
+/// JS; an out-of-range integer fails normalize: no failure, only the 'engine' warning event).
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_he_fail_engine(h: *mut HeHandle, index: f64, failed: i32) {
+    let hd = he(h);
+    hd.model.events.clear();
+    let i = if index.is_nan() { None } else if index >= 0.0 && index.fract() == 0.0 && index < 1e9 { Some(index as usize) } else { Some(usize::MAX) };
+    hd.model.fail_engine(i, failed != 0);
+    hd.publish();
 }
 
 /// # Safety
@@ -773,8 +884,8 @@ pub unsafe extern "C" fn gk_he_events_len(h: *mut HeHandle) -> usize { he(h).n_e
 #[no_mangle]
 pub unsafe extern "C" fn gk_he_events_dropped(h: *mut HeHandle) -> usize { he(h).model.events.dropped }
 
-/// reset({ x, z, heading, altitude?, speed }): x / z / heading / speed are used as given (JS reads them raw);
-/// altitude NaN = absent (on the ground).
+/// reset({ x, z, heading, altitude?, speed }): NaN = absent for each; x / z / heading / speed fall back to 0 in the
+/// core (helicopter.js `|| 0`), altitude absent = on the ground.
 /// # Safety
 /// Valid handle.
 #[no_mangle]
@@ -904,11 +1015,12 @@ pub unsafe extern "C" fn gk_he_random_set(h: *mut HeHandle, mode: i32, suspended
     match mode { 0 => r.mode = Mode::Off, 1 => r.mode = Mode::Rare, 2 => r.mode = Mode::Realistic, _ => {} }
     if suspended >= 0 { r.suspended = suspended != 0; }
     match source { 0 => r.source = Source::Auto, 1 => r.source = Source::Manual, _ => {} }
+    he(h).publish();
 }
 /// # Safety
 /// Valid handle.
 #[no_mangle]
-pub unsafe extern "C" fn gk_he_random_seed(h: *mut HeHandle, seed: u32) { he(h).model.failures.random.seed(seed); }
+pub unsafe extern "C" fn gk_he_random_seed(h: *mut HeHandle, seed: u32) { he(h).model.failures.random.seed(seed); he(h).publish(); }
 /// # Safety
 /// Valid handle.
 #[no_mangle]

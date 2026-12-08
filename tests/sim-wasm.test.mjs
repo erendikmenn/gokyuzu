@@ -9,7 +9,8 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
-import { createWasmFixedWing, apModeName, crashText } from '../src/flight/wasm-model.js';
+import { createWasmFixedWing, createWasmHelicopter, apModeName, crashText } from '../src/flight/wasm-model.js';
+import { createHelicopterModel } from '../src/flight/helicopter.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { loadFdmWasm } from '../rust/gokyuzu-wasm/js/fdm-wasm.mjs';
 import { layout, createBuffer, StringTable, RefTable, H, AIRCRAFT_IDS } from '../src/sim/schema.js';
@@ -23,7 +24,7 @@ const fdm = await loadFdmWasm(readFileSync(wasmPath));
 
 const IDS = ['a320neo', 'b737', 'f16', 'f22'];
 const SPECS = {};
-for (const id of IDS) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
+for (const id of [...IDS, 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url), 'utf8'));
 const world = { runways: RUNWAYS, getGroundHeight: () => 4, isWater: (x) => x > 3000, isOnRunway: () => true, getObstacleHeight: () => -Infinity, hitTest: () => null };
 const rows = [];
@@ -34,7 +35,7 @@ function rng(seed) { let s = (seed * 2654435761) >>> 0 || 1; return () => { s ^=
 // this list: route (step 5).
 const MISSING = new Set([]);
 // event info objects: same keys in the same order, values bit for bit (THREE vectors by x / y / z)
-const EVENTS = ['warning', 'gear', 'flaps', 'reverser', 'autopilot', 'afterburner', 'stall', 'touchdown', 'takeoff', 'ditch', 'crash', 'failure', 'nav', 'assist'];
+const EVENTS = ['warning', 'gear', 'flaps', 'reverser', 'autopilot', 'afterburner', 'stall', 'touchdown', 'takeoff', 'ditch', 'crash', 'failure', 'nav', 'assist', 'afcs'];
 function sameInfo(a, b) {
   if (a && a.isVector3) return !!(b && b.isVector3) && Object.is(a.x, b.x) && Object.is(a.y, b.y) && Object.is(a.z, b.z);
   if (a === null || typeof a !== 'object') return Object.is(a, b);
@@ -190,12 +191,13 @@ const SCEN = [
     } },
   { name: 'ILS autoland', start: (id) => onFinal(id, 9000), opts: (id) => ({ approach: true, gearDown: true, flapIndex: lastDetent(id) }), cmds: { 1: 'autopilot' }, calm: true, secs: 120 },
 ];
-for (const id of IDS) for (const sc of SCEN) {
+function runScenario(id, sc, heli) {
   const pubOf = () => { const f64 = createBuffer(L), strings = new StringTable(), refs = new RefTable(); return { f64, strings, refs, pub: createPublisher(L, f64, { strings, refs }) }; };
   const P = pubOf(), Q = pubOf();
   const mo = sc.seed ? { failureSeed: sc.seed } : {};
   if (sc.contacts) mo.contacts = sc.contacts(id);
-  const js = createFixedWingModel(SPECS[id], mo), wm = createWasmFixedWing(fdm, SPECS[id], mo);
+  const js = heli ? createHelicopterModel(SPECS[id], mo) : createFixedWingModel(SPECS[id], mo);
+  const wm = heli ? createWasmHelicopter(fdm, SPECS[id], mo) : createWasmFixedWing(fdm, SPECS[id], mo);
   const ea = [], eb = [];
   if (sc.route) twinRoute.set(routeOf(js), routeOf(wm));
   // what the game's handlers read of the model at the event (src/ui/landing.js sampleTouchdown, mission-hooks / ff-runtime
@@ -206,8 +208,10 @@ for (const id of IDS) for (const sc of SCEN) {
   const rec = (m, log) => (t) => m.on(t, (info) => log.push([t, info, atEvent(m, t)]));
   for (const t of EVENTS) { rec(js, ea)(t); rec(wm, eb)(t); }
   let nEvents = 0;
+  const seenEv = [];   // the JS side's events with what the handlers read (sc.expect checks the scenario's outcome)
   const cmpEvents = (what) => {
     nEvents += ea.length;
+    for (const e of ea) seenEv.push(e);
     const k = ea.findIndex((e, j) => !eb[j] || e[0] !== eb[j][0] || !sameInfo(e[1], eb[j][1]) || !sameInfo(e[2], eb[j][2]));
     if ((k >= 0 || ea.length !== eb.length) && bad.length < 6) {
       const j = k >= 0 ? k : Math.min(ea.length, eb.length);
@@ -232,7 +236,8 @@ for (const id of IDS) for (const sc of SCEN) {
   const modes = new Set(), seen = new Set();
   for (let i = 0; i < 60 * (sc.secs || 40); i++) {
     if (js.pendingThrottle != null) { ij.throttle = js.pendingThrottle; js.pendingThrottle = null; wm.pendingThrottle = null; cmp(`frame ${i} sync`); }
-    if (sc.pilot) sc.pilot(i, ij);
+    if (sc.hop) { ij.throttle = i < 400 ? 0.55 * i / 400 : i < 900 ? 0.55 : Math.max(0.4, 0.55 - (i - 900) / 1500); ij.pitch = ij.roll = ij.yaw = 0; }
+    else if (sc.pilot) sc.pilot(i, ij);
     else if (!sc.calm) {
       if (i % 20 === 0) { ij.pitch = (r() - 0.45) * 0.6; ij.roll = (r() - 0.5) * 0.5; ij.yaw = (r() - 0.5) * 0.3; }
       if (i % 90 === 0) ij.throttle = Math.min(1, Math.max(0, ij.throttle + (r() - 0.3) * 0.4));
@@ -243,7 +248,11 @@ for (const id of IDS) for (const sc of SCEN) {
       if (!Object.is(a, b) && bad.length < 6) bad.push(`frame ${i} command ${c}: js ${a} wasm ${b}`);
       cmp(`frame ${i} ${c}`);
     }
-    js.step(1 / 60, { ...ij }, world); wm.step(1 / 60, { ...ij }, world);
+    // (each model its own input object: the helicopter writes its lever back into it)
+    const ia = { ...ij }, ib = { ...ij };
+    js.step(1 / 60, ia, world); wm.step(1 / 60, ib, world);
+    if (!Object.is(ia.throttle, ib.throttle) && bad.length < 6) bad.push(`step ${i}: input.throttle js ${ia.throttle} wasm ${ib.throttle}`);
+    ij.throttle = ia.throttle;
     steps++;
     modes.add(js.autopilot.mode);
     for (const k in js.warnings) if (js.warnings[k]) seen.add(k);
@@ -264,8 +273,60 @@ for (const id of IDS) for (const sc of SCEN) {
     if (js.crashed && i % 60 === 59) break;
     if (sc.calm && js.onGround && js.groundSpeed < 1) break;
   }
+  if (sc.expect && !sc.expect(seenEv, js)) bad.push(`outcome: ${sc.expectWhat} did not happen (events ${seenEv.map((e) => e[0]).join(' ') || '—'})`);
   check(`WASM ${id} ${sc.name}: published snapshot equals the JS model's (bit-exact; ${MISSING.size} fields / groups not yet published)`, !bad.length,
     bad.length ? bad.join(' | ').slice(0, 600) : `${steps} steps, ${nEvents} events; AP ${[...modes].filter(Boolean).join(' / ') || '—'}; ${[...seen].join(' ') || 'no warnings'}${js.crashed ? `; crashed: ${js.crashReason}` : ''}${js.failures.active.size ? `; failures ${[...js.failures.active.keys()].join(' ')}` : ''}`);
+  wm.dispose();
+}
+for (const id of IDS) for (const sc of SCEN) runScenario(id, sc, false);
+// helicopter (UH-60): lever pick-up and lift-off, AFCS modes and the commands, engine failures, a touchdown, a crash
+const HSCEN = [
+  { name: 'lift-off', start: () => ({ x: 0, z: 0, heading: 0 }),
+    pilot: (i, inp) => { inp.throttle = Math.min(0.75, i / 400); inp.pitch = i > 500 ? -0.15 : 0; inp.roll = 0; inp.yaw = 0; } },
+  { name: 'airborne + commands', start: () => ({ x: 0, z: 0, heading: 0.4, altitude: 300, speed: 40 }),
+    cmds: { 60: 'autopilot', 400: 'lights', 450: 'canopy', 500: 'stabilator', 600: 'autopilot', 700: 'sas', 800: 'sas', 900: 'afcs',
+      950: 'afcs', 1000: 'gear', 1050: 'nav', 1100: 'autopilot', 1500: 'stabilator' } },
+  { name: 'engine failures', seed: 7, start: () => ({ x: 0, z: 0, heading: 0, altitude: 400, speed: 50 }),
+    cmds: { 60: (m) => m.failEngine(0), 300: (m) => m.failEngine(0, false), 400: (m) => m.failEngine('both'), 700: (m) => m.failEngine('both', false),
+      800: (m) => m.failEngine(5), 850: (m) => m.failEngine(1.5), 900: (m) => m.failures.inject('fire', { index: 1, delay: 2 }), 1200: 'fireHandle',
+      1300: 'emergency', 1500: (m) => m.failures.inject('tailRotor', { mode: 'fixed' }), 1800: (m) => { m.failures.clear(); return m.failures.active.size; },
+      1900: (m) => m.failures.inject('engine', { index: 1, cause: 'kuş çarpması' }), 2000: (m) => m.failEngine(1, false),
+      2050: (m) => m.failures.inject('engine', { index: 0, cause: 'flameout' }),
+      2100: (m) => m.failures.inject('engineAll', { cause: 'yakıt donması' }), 2200: (m) => m.failEngine('both', false) },
+    expect: (ev) => ev.some((e) => e[0] === 'failure'), expectWhat: 'a failure event' },
+  { name: 'settle onto the ground', start: () => ({ x: 0, z: 0, heading: 0, altitude: 12, speed: 0 }), calm: true, secs: 30,
+    pilot: (i, inp) => { inp.throttle = i < 200 ? 0.5 : 0.42; inp.pitch = 0; inp.roll = 0; inp.yaw = 0; } },
+  // a hop: lift-off (takeoff event), hold, lower the lever (touchdown event: the handlers' snapshot); then with the AFCS
+  // engaged just before the touchdown (autopilot.on at the emit)
+  { name: 'hop', start: () => ({ x: 0, z: 0, heading: 0 }), secs: 45, hop: true,
+    expect: (ev, m) => ev.some((e) => e[0] === 'takeoff') && ev.some((e) => e[0] === 'touchdown') && !m.crashed, expectWhat: 'takeoff + touchdown, no crash' },
+  { name: 'hop + AFCS', start: () => ({ x: 0, z: 0, heading: 0 }), secs: 45, hop: true, cmds: { 980: 'autopilot' },
+    expect: (ev) => ev.some((e) => e[0] === 'touchdown' && e[2].ap === true), expectWhat: 'a touchdown with autopilot.on at the emit' },
+  { name: 'drop crash', start: () => ({ x: 0, z: 0, heading: 0, altitude: 80, speed: 0 }), calm: true,
+    pilot: (i, inp) => { inp.throttle = 0; inp.pitch = 0.2; inp.roll = 0; inp.yaw = 0; },
+    expect: (ev, m) => m.crashed && ev.some((e) => e[0] === 'crash'), expectWhat: 'a crash' },
+  { name: 'rig contacts', contacts: (id) => SPECS[id].gear.contacts.map((c) => ({ name: c.name, kind: c.kind,
+    position: { x: c.position[0], y: c.position[1] - 0.1, z: c.position[2] + 0.2 } })), start: () => ({ x: 0, z: 0, heading: 0 }),
+    pilot: (i, inp) => { inp.throttle = Math.min(0.7, i / 500); inp.pitch = 0; inp.roll = 0; inp.yaw = 0; } },
+];
+for (const sc of HSCEN) runScenario('uh60', sc, true);
+// helicopter key sets: the model's own keys and autopilot's (helicopter.js adds autopilot.lnav at its first
+// _syncAutopilot: a reset / step, or a command before them), engine causes the caller named; trim() is not wired
+{
+  // (public keys: helicopter.js adds private working fields at reset, the core keeps those)
+  const keys = (m) => `${Object.keys(m).filter((k) => k[0] !== '_').join(',')} | ${Object.keys(m.autopilot).join(',')}`;
+  const js = createHelicopterModel(SPECS.uh60, {}), wm = createWasmHelicopter(fdm, SPECS.uh60, {});
+  const k0 = [keys(js), keys(wm)];
+  js.command('afcs'); wm.command('afcs');
+  const k1 = [keys(js), keys(wm)];
+  js.reset({ x: 0, z: 0, heading: 0, altitude: 300, speed: 30 }, world); wm.reset({ x: 0, z: 0, heading: 0, altitude: 300, speed: 30 }, world);
+  const k2 = [keys(js), keys(wm)];
+  for (const m of [js, wm]) m.failures.inject('engine', { index: 1, cause: 'kuş çarpması' });
+  const c1 = [js.engines.map((e) => e.cause).join('/'), wm.engines.map((e) => e.cause).join('/')];
+  let trimThrows = false; try { wm.trim(); } catch { trimThrows = true; }
+  check('WASM uh60: own keys / autopilot keys before and after the first command and reset; a named engine cause at once; trim() throws',
+    k0[0] === k0[1] && k1[0] === k1[1] && k2[0] === k2[1] && c1[0] === c1[1] && trimThrows,
+    [k0, k1, k2, c1].map((p) => p[0] === p[1] ? 'ok' : `js ${p[0]} / wasm ${p[1]}`).join(' ; ').slice(0, 600));
   wm.dispose();
 }
 // the parts the WASM model does not drive refuse instead of answering for the template

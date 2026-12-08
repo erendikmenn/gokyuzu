@@ -80,7 +80,19 @@ export const HE_STATE = Object.freeze({
   // assist (NaN = never created): +0 on, +1 phase, +2 cue, +3 prot, approach: +4 stage, +5 dist, +6 vert, +7 lateral, +8 glide, +9 water
   ASSIST: 61,
   // route guidance (NAV_SLOT offsets from NAV), then afcs.navHover
-  NAV: 71, NAV_HOVER: 104, LEN: 105,
+  NAV: 71, NAV_HOVER: 104,
+  // ---- state v2: lights bits (1 nav, 2 strobe, 4 beacon, 8 landing, 16 taxi), per-engine FailCause, failInfo (8),
+  // failures.random (5) and .active (6 × FAIL_N) as FW_STATE, assist app t / blocked (NaN: no key), the touchdown snapshot
+  // (position xyz, velocity xyz, heading, pitch, roll, verticalSpeed, ias, airspeed), the crash warnings bits (HE_WARN_NAMES
+  // order), the attached route's sequencing state (as FW_STATE.ROUTE_DYN)
+  LIGHTS: 105, ENG_CAUSE: 106, FAIL_INFO: 108, RANDOM: 116, FAIL_ACTIVE: 121, FAIL_N: 9, ASSIST2: 175, TD_SNAP: 177,
+  CRASH_WARN: 189, ROUTE_DYN: 190, LEN: 201,
+});
+/** Helicopter visual block slots (lib.rs `he_vis`, gk_he_visual: getVisualState()). ENG: per engine (2) n1, throttle;
+ *  ROTOR: rpm, collective, cyclicX, cyclicY, pedal, omega, tailOmega, coning, tiltLon, tiltLat. */
+export const HE_VIS = Object.freeze({
+  TIME: 0, AIRSPEED: 1, MACH: 2, ON_GROUND: 3, AOA: 4, AILERON: 5, ELEVATOR: 6, RUDDER: 7, WHEEL_SPEED: 8, CANOPY: 9,
+  STABILATOR: 10, VIBRATION: 11, LIGHTS: 12, GEAR_COUNT: 13, GEAR_COMP: 14, ENG: 30, ROTOR: 34, LEN: 44,
 });
 /** Offsets in the NAV region (route.rs `nav_slot`): lnav.js `out` (NaN while model.nav is null), then the route header. */
 export const NAV_SLOT = Object.freeze({
@@ -419,15 +431,28 @@ export async function loadFdmWasm(source) {
 
   class HelicopterWasm extends WasmModel {
     constructor(spec, opts) { super(HE, HE_STATE, HE_ACTIONS, spec, opts); }
-    /** reset({ x, z, heading, altitude?, speed }): helicopter.js reads x / z / heading / speed as given. */
+    /** reset({ x, z, heading, altitude?, speed }): absent / non-number = NaN; the core falls back to 0 (helicopter.js
+     *  `|| 0`), altitude absent = on the ground. */
     reset(start, world) {
       this._enter(world);
       try {
         this.crashHit = null;
-        this._f.reset(this.h, start.x, start.z, start.heading, optNum(start.altitude), start.speed);
+        this._f.reset(this.h, optNum(start.x), optNum(start.z), optNum(start.heading), optNum(start.altitude), optNum(start.speed));
       } finally { this._leave(); }
     }
     setMass(kg) { this._enter(); try { this._f.set_mass(this.h, kg); } finally { this._leave(); } }
+    /** failEngine(i, failed): i an integer engine index, or 'both' (engineAll). */
+    failEngine(i, failed = true) {
+      this._enter();
+      try { this._f.fail_engine(this.h, i === 'both' ? NaN : Number.isInteger(i) ? i : 0, failed ? 1 : 0); } finally { this._leave(); }
+    }
+    /** getVisualState() → Float64Array view of the visual block (HE_VIS); no side effects on the model. */
+    visual() {
+      this._check();
+      const p = this._f.visual(this.h) >> 3;
+      if (!this._vis || this._vis.buffer !== ex.memory.buffer) this._vis = mem().subarray(p, p + HE_VIS.LEN);
+      return this._vis;
+    }
   }
 
   return {
