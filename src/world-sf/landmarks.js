@@ -7,6 +7,7 @@ import { isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js
 import { createCollision, exportPrims } from './landmark-collision.js';
 import { MAPEXP, mapExpOn } from './mapexp.js';
 import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
+import { NIGHTFX } from './night.js';
 
 const BASE = 'assets/sf/landmarks/';
 const _v = new THREE.Vector3();
@@ -14,7 +15,7 @@ const _m = new THREE.Matrix4();
 
 // ---------------------------------------------------------------------------------------------- glow lights
 // Additive point sprites with a minimum on-screen size so aviation lights stay visible from far away.
-function createGlow(maxCount) {
+function createGlow(maxCount, night = false) {
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(maxCount * 3);
   const col = new Float32Array(maxCount * 3);
@@ -35,7 +36,11 @@ function createGlow(maxCount) {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
         float px = aSize * uScale / max(-mv.z, 0.1);
+#ifdef LM_NIGHT
+        vFade = clamp(px / uMinPx, 0.0, 1.0);   // (night: a light smaller than the minimum sprite dims with its size, no 35 % floor)
+#else
         vFade = clamp(px / uMinPx, 0.35, 1.0);
+#endif
         gl_PointSize = clamp(px, uMinPx, 256.0);
         vColor = aColor;
         #include <logdepthbuf_vertex>
@@ -52,9 +57,15 @@ function createGlow(maxCount) {
         float halo = exp(-r * r * 5.0);
         float core = smoothstep(0.32, 0.0, r);
         gl_FragColor = vec4(vColor * (halo * 0.9 + core * 1.6) * vFade, 1.0);
+#ifdef LM_NIGHT
+        #include <colorspace_fragment>
+#endif
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
   });
+  // night (docs/visual/gece.md "bridge"): aColor is linear (THREE.Color converts the hex colours) but was written to
+  // the sRGB framebuffer as is, too dark and too saturated; the night program converts it (and drops the 35 % floor)
+  if (night) { mat.defines = { LM_NIGHT: 1 }; mat.customProgramCacheKey = () => 'lm-glow-night'; }
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;
   points.renderOrder = 10;
@@ -97,6 +108,26 @@ function createGlow(maxCount) {
       geo.attributes.aColor.needsUpdate = true;
     },
   };
+}
+
+// ---------------------------------------------------------------------------------------------- bridge necklaces
+// Night (docs/visual/gece.md "bridge"): the LED "necklace" along the main cables of the Bosphorus suspension bridges,
+// as glow points on each main cable between the towers (landmark-local frame: x across, y up = m MSL, z along the
+// span). The cable is a parabola from the tower saddle (the towers' top obstruction lights: x, y, ±half) down to just
+// above the deck at mid-span; x narrows from the saddle to the deck edge. Cool white, ~10 m apart.
+const NECKLACE = {
+  bogazici: { half: 537, saddleX: 18.5, saddleY: 164, midX: 16.7, midY: 71, step: 10 },
+  fsm: { half: 545, saddleX: 21.5, saddleY: 164, midX: 19.5, midY: 71, step: 10 },
+};
+function necklaceLights(n) {
+  const out = [], cnt = Math.round(2 * n.half / n.step);
+  for (const side of [-1, 1]) {
+    for (let i = 1; i < cnt; i++) {
+      const z = -n.half + (2 * n.half * i) / cnt, u = (z / n.half) ** 2;
+      out.push({ p: [side * (n.midX + (n.saddleX - n.midX) * u), n.midY + (n.saddleY - n.midY) * u, z], c: '#dbe8ff', s: 2.2, i: 0.9, k: 'lamp' });
+    }
+  }
+  return out;
 }
 
 // collision grid: src/world-sf/landmark-collision.js (no three.js: the sim worker's world mirror uses it too)
@@ -528,11 +559,13 @@ export async function createLandmarks(ctx) {
     qs.traffic = q.id === 'low' ? 0.35 : q.id === 'medium' ? 0.7 : 1;
   };
   readQuality(ctx.quality);
+  const nightBridge = ctx.nightK > 0 && NIGHTFX.bridge;
+  if (nightBridge) for (const def of index.landmarks) if (NECKLACE[def.id]) def.lights = [...(def.lights || []), ...necklaceLights(NECKLACE[def.id])];
   const items = index.landmarks.map((def) => new Landmark(def, ctx, root, sink, qs));
   const groundAt = (x, z) => (ctx.terrain ? ctx.terrain.getHeight(x, z) : 0);
   let collision = createCollision(groundAt);
   const query = { kind: 'prims', sink: null, snapshot: () => [exportPrims(collision)] };   // (sim worker's world mirror)
-  const glow = createGlow(8192);
+  const glow = createGlow(8192, nightBridge && !(ctx.renderer && ctx.renderer.isWebGPURenderer));
   root.add(glow.points);
 
   // world-space collision primitives and lights (rebuilt when the terrain placement changes)
