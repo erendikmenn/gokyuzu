@@ -10,6 +10,13 @@ import * as THREE from 'three';
 
 const PASS = new WeakMap();   // renderer → { in: boolean }
 
+let HOST = null;              // the game's renderer (setShadowRenderer), for proxies made where no renderer is at hand
+
+/** The game's WebGLRenderer (src/app/main.js; not on the node path): rigs build their proxies against it. */
+export function setShadowRenderer(renderer) { HOST = renderer && !renderer.isWebGPURenderer ? renderer : null; }
+/** Is the game drawing with WebGLRenderer (GLSL material patches apply)? false on the node path and in model previews. */
+export function webglHost() { return !!HOST; }
+
 function passFlag(renderer) {
   let f = PASS.get(renderer);
   if (f) return f;

@@ -34,6 +34,7 @@ import { createNavMap } from '../ui/map.js';       // navigation hook: big map (
 import { runDeviceGate, showInAppFailure, handoffFrom } from '../ui/touch-gate.js';   // mobile hook: weak / unsupported device gate
 import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
+import { setShadowRenderer } from '../core/shadow-proxy.js';
 
 const params = new URLSearchParams(location.search);
 const app = document.getElementById('app');
@@ -72,6 +73,7 @@ const backend = rendererKind === 'webgl'
   : await createNodeBackend({ request: rendererKind, antialias: quality.antialias, powerPreference: 'high-performance',
     timestamps: params.get('gputime') === '1' || (telemetryEnabled() && params.get('perftel') !== '0') });
 const renderer = backend.renderer;
+if (!backend.isNode) setShadowRenderer(renderer);   // (WebGL-only rig work, src/core/shadow-proxy.js webglHost)
 // Dynamic resolution: start at min(display pixel ratio, preset cap) and step down when the frame rate drops
 // (weak GPUs, Retina over downtown), stepping back up after a sustained smooth period. ?pr=<n> pins it.
 let maxPixelRatio, minPixelRatio;
