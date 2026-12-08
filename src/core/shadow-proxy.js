@@ -99,6 +99,23 @@ export function proxyGeometry(geos) {
 }
 
 /**
+ * Make an object (a Mesh or a BatchedMesh of position-only copies) shadow-only: the shadow-proxy material (`side`: the
+ * shadow side of the meshes it stands for, shadowSideOf), never drawn by the view, always tested in for the shadow pass
+ * (a BatchedMesh then culls its instances per cascade camera itself, onBeforeShadow). WebGL path only.
+ */
+export function shadowOnly(obj, renderer, side) {
+  const flag = passFlag(renderer);
+  obj.material = proxyMaterial(side);
+  obj.castShadow = true;
+  obj.receiveShadow = false;
+  obj.userData.shadowProxy = true;
+  obj.raycast = () => {};
+  obj.frustumCulled = true;
+  obj.intersectsFrustum = () => flag.in;
+  return obj;
+}
+
+/**
  * Rigid groups of a model (an aircraft rig): every mesh belongs to the nearest node at or above it that the rig moves or
  * shows / hides (`moving`, `toggles`), else to `root`; the opaque casting meshes of a group (2 or more) cast through one
  * proxy child of that node, in its frame. While any of a group's meshes (or a node between it and the group's node) is
