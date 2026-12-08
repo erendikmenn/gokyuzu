@@ -60,11 +60,14 @@ water parts render nothing (a 1×1 black texture), the rest works. Contract, two
   (the browser decodes any PNG it can) and keeps the black fallback otherwise.
 - release build only (tools/deploy/night_pair_check.mjs, on the files as built into dist, regular files): the PNG is
   8-bit, non-interlaced, grey / grey+alpha / RGB / RGBA (indexed and interlaced are rejected), every chunk CRC and the
-  IHDR methods are valid, the image data inflates to the right size with valid row filters. An error for a deploy,
+  IHDR methods are valid, the image data inflates to the right size with valid row filters (PLTE only as a suggested
+  palette in RGB / RGBA).
+- loader, phones / tablets: the half-size copy is asked of the image decoder only for an opaque PNG (grey / RGB);
+  RGBA / grey+alpha, a browser that ignores the option or one whose resize throws get a plain decode and the box filter. An error for a deploy,
   a warning for a local build.
 Results (`globalThis.__gkNightGround`): 'loaded' (with the uploaded size); 'missing' when a file of the pair is not
-there or does not parse (404 / 403, a 200 with bad JSON, a PNG the browser cannot decode); 'rejected' when both
-decoded but fail the size / sidecar contract above; 'error' when the load threw past that (a network error, or reading
+there or does not parse (404 / 403, a 200 with bad JSON, a PNG the browser cannot decode); 'rejected' when the PNG
+header's size (read before decoding) or the decoded image fails the size / sidecar contract above; 'error' when the load threw past that (a network error, or reading
 the decoded pixels back failed). `tools/deploy/check_dist.mjs` waits for it: 'loaded' on İstanbul (--ist); on San Francisco both
 files are answered 404 by the check itself and must both be requested ('missing'). © OpenStreetMap contributors (ODbL), already in NOTICE.
 

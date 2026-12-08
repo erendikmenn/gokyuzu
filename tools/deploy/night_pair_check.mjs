@@ -43,8 +43,9 @@ export function decodePngSize(buf) {
     }
     else if (type === 'IDAT') idat.push(data);
     else if (type === 'IEND') break;
-    // (an unknown critical chunk (upper-case first letter) means a decoder must refuse the file; PLTE belongs to the
-    // indexed type, which the contract does not take)
+    // (PLTE is allowed in RGB / RGBA as a suggested palette (the indexed type itself is refused below); any other
+    // unknown critical chunk (upper-case first letter) means a decoder must refuse the file)
+    else if (type === 'PLTE') { if (ch !== 3 && ch !== 4) throw new Error('PNG: PLTE in a grey image'); }
     else if (type.charCodeAt(0) >= 65 && type.charCodeAt(0) <= 90) throw new Error(`PNG: critical chunk ${type} not supported`);
     off += 12 + len;
   }

@@ -21,11 +21,25 @@ export { nightPairError } from './night_pair.js';
 // (what happened to the map, for tools/deploy/check_dist.mjs and perf records: state, uploaded texture size)
 const report = (state, w = 0, h = 0) => { globalThis.__gkNightGround = { state, w, h }; };
 
-/** Fills shared.uNightTex / uNightXform when the map has loaded (never throws on a missing or bad map). */
-export async function loadNightGround(base, renderer, shared, deviceClass) {
+/** Size and colour type from a PNG's first 26 bytes (signature + IHDR), or null when it is not a PNG. */
+export async function pngHeader(blob) {
+  const b = new Uint8Array(await blob.slice(0, 26).arrayBuffer());
+  const SIG = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (b.length < 26 || SIG.some((v, i) => b[i] !== v) || String.fromCharCode(b[12], b[13], b[14], b[15]) !== 'IHDR') return null;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  return { w: dv.getUint32(16), h: dv.getUint32(20), colorType: b[25] };
+}
+
+/**
+ * Fills shared.uNightTex / uNightXform when the map has loaded (never throws on a missing or bad map).
+ * io: the browser APIs it uses (tests pass fakes).
+ */
+export async function loadNightGround(base, renderer, shared, deviceClass, io = {}) {
+  const getAsset = io.assetData || assetData, decode = io.createImageBitmap || ((...a) => createImageBitmap(...a));
+  const Canvas = io.OffscreenCanvas || globalThis.OffscreenCanvas;
   // both files fetched in parallel (allSettled: a failure of one still waits for the other); the PNG is decoded only
   // once the sidecar is known, so phones can have it scaled down by the decoder
-  const [rm, rb] = await Promise.allSettled([assetData(base + 'night_lights.json', 'json'), assetData(base + 'night_lights.png', 'blob')]);
+  const [rm, rb] = await Promise.allSettled([getAsset(base + 'night_lights.json', 'json'), getAsset(base + 'night_lights.png', 'blob')]);
   if (rm.status === 'rejected' || rb.status === 'rejected') {
     // (a network error from either file wins and is thrown: terrain.js reports it as 'error', nothing retries; a plain
     // 404 is 'missing')
@@ -40,21 +54,32 @@ export async function loadNightGround(base, renderer, shared, deviceClass) {
   const N = meta && meta.size;
   const pre = nightPairError(meta, N, N);   // (box and size first; the image is checked against them below)
   if (pre) { console.warn('[night] night_lights pair rejected, the ground stays dark:', pre); report('rejected'); return null; }
+  // the image's own size from its header, against the sidecar, before any decode (a resized decode hides it)
+  const hd = await pngHeader(rb.value).catch(() => null);
+  if (!hd) { console.info('[night] night_lights.png is not a PNG: the ground stays dark'); report('missing'); return null; }
+  const preImg = nightPairError(meta, hd.w, hd.h);
+  if (preImg) { console.warn('[night] night_lights pair rejected, the ground stays dark:', preImg); report('rejected', hd.w, hd.h); return null; }
   // phones / tablets take half the size. Asked of the decoder (createImageBitmap resizeWidth / resizeHeight: decoded
-  // and scaled off the main thread where supported, 4 MB of pixels read back instead of 16 MB); a browser that
-  // ignores the option returns the full image, which is box-filtered below as before
+  // and scaled off the main thread where supported, 4 MB of pixels read back instead of 16 MB), only for an opaque
+  // PNG (grey / RGB: a scaled image with varying alpha has its colours weighted by it); a browser that ignores the
+  // option returns the full image, and one whose resize throws gets a plain decode: both are box-filtered below
   const half = (deviceClass === 'phone' || deviceClass === 'tablet') && N >= 2048;
   const w = half ? N >> 1 : N, h = w;
-  let bmp;
-  try {
-    bmp = await createImageBitmap(rb.value, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(half ? { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' } : {}) });
-  } catch (e) {
-    console.info('[night] night_lights.png does not decode: the ground stays dark', e && e.message);
-    report('missing');
-    return null;
+  const opts = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+  let bmp = null;
+  if (half && (hd.colorType === 0 || hd.colorType === 2)) {
+    try { bmp = await decode(rb.value, { ...opts, resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' }); } catch { bmp = null; }
+  }
+  if (!bmp) {
+    try {
+      bmp = await decode(rb.value, opts);
+    } catch (e) {
+      console.info('[night] night_lights.png does not decode: the ground stays dark', e && e.message);
+      report('missing');
+      return null;
+    }
   }
   const scaled = half && bmp.width === w && bmp.height === h;
-  // (scaled by the decoder: the image's own size is no longer visible, the release build checks it against the sidecar)
   const bad = scaled ? '' : nightPairError(meta, bmp.width, bmp.height);
   if (bad) {
     const bw = bmp.width, bh = bmp.height;
@@ -66,7 +91,7 @@ export async function loadNightGround(base, renderer, shared, deviceClass) {
   const W = bmp.width, H = bmp.height;
   let src;
   try {
-    const cv = new OffscreenCanvas(W, H), cx = cv.getContext('2d', { willReadFrequently: true });
+    const cv = new Canvas(W, H), cx = cv.getContext('2d', { willReadFrequently: true });
     cx.drawImage(bmp, 0, 0);
     src = cx.getImageData(0, 0, W, H).data;
   } finally {
