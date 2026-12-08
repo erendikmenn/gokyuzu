@@ -27,6 +27,7 @@ export async function pngHeader(blob) {
   const SIG = [137, 80, 78, 71, 13, 10, 26, 10];
   if (b.length < 26 || SIG.some((v, i) => b[i] !== v) || String.fromCharCode(b[12], b[13], b[14], b[15]) !== 'IHDR') return null;
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (dv.getUint32(8) !== 13) return null;   // (a malformed header is 'missing', like any PNG that does not decode)
   return { w: dv.getUint32(16), h: dv.getUint32(20), colorType: b[25] };
 }
 

@@ -76,11 +76,12 @@ check('pair: null sidecar', nightPairError(null, 2048, 2048) !== '');
 {
   const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), zlib = await import('node:zlib');
   const { nightDistError } = await import('../tools/deploy/night_pair_check.mjs');
-  const pngFrom = (w, h, raw, filterMethod = 0) => {   // an 8-bit RGB PNG from raw (filtered) rows, valid CRCs
+  const pngFrom = (w, h, raw, filterMethod = 0, extra = {}) => {   // an 8-bit RGB PNG from raw (filtered) rows, valid CRCs
     const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
     const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t, 'latin1'), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
     const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 2; ih[11] = filterMethod;
-    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+    const more = (list) => (list || []).map(([t, d]) => chunk(t, d));   // extra = { before: [[type, data]], after: [...] } around IDAT
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), ...more(extra.before), chunk('IDAT', zlib.deflateSync(raw)), ...more(extra.after), chunk('IEND', Buffer.alloc(0))]);
   };
   const png = (w, h) => {   // a real 8-bit RGB PNG, black
     const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
@@ -113,6 +114,14 @@ check('pair: null sidecar', nightPairError(null, 2048, 2048) !== '');
     const crcBad = png(256, 256); crcBad[crcBad.length - 20] ^= 1;   // (a byte inside IDAT)
     check('release: bad CRC rejected', /CRC/.test(run(tree(crcBad, good))), run(tree(crcBad, good)));
     const fm = pngFrom(256, 256, Buffer.alloc(256 * (1 + 256 * 3)), 1);
+    const blank = Buffer.alloc(256 * (1 + 256 * 3)), pal = Buffer.alloc(6);
+    const v = (name, extra, re) => { const out = run(tree(pngFrom(256, 256, blank, 0, extra), good)); check(name, re.test(out), out); };
+    v('release: one PLTE before IDAT ok', { before: [['PLTE', pal]] }, /^$/);
+    v('release: tRNS rejected', { before: [['tRNS', Buffer.alloc(6)]] }, /tRNS/);
+    v('release: PLTE repeated rejected', { before: [['PLTE', pal], ['PLTE', pal]] }, /PLTE repeated/);
+    v('release: PLTE after IDAT rejected', { after: [['PLTE', pal]] }, /PLTE repeated or after IDAT/);
+    v('release: PLTE of 4 B rejected', { before: [['PLTE', Buffer.alloc(4)]] }, /PLTE of 4 B/);
+    v('release: PLTE of 771 B rejected', { before: [['PLTE', Buffer.alloc(771)]] }, /PLTE of 771 B/);
     check('release: IHDR filter method 1 rejected', /filter method 1/.test(run(tree(fm, good))), run(tree(fm, good)));
   }
   check('release: size missing', /does not match size/.test(run(tree(png(256, 256), JSON.stringify({ box: [0, 0, 1, 1] })))));
@@ -122,17 +131,17 @@ check('pair: null sidecar', nightPairError(null, 2048, 2048) !== '');
 // ---- loader with fake browser APIs (decode / canvas / fetch)
 {
   const N = 2048;
-  const header = (w, h, colorType) => {   // signature + IHDR start (all the loader reads before decoding)
+  const header = (w, h, colorType, ihdrLen = 13) => {   // signature + IHDR start (all the loader reads before decoding)
     const b = Buffer.alloc(33); Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(b, 0);
-    b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = colorType;
+    b.writeUInt32BE(ihdrLen, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = colorType;
     return new Blob([b]);
   };
   const pixels = new Uint8ClampedArray(N * N * 4);
   for (let i = 0; i < pixels.length; i++) pixels[i] = (i * 2654435761 >>> 24) & 255;
-  const run = async ({ colorType = 2, hw = N, resizeThrows = false, resizeHonoured = false, meta = { box: [0, 0, 1, 1], size: N } } = {}) => {
+  const run = async ({ colorType = 2, hw = N, ihdrLen = 13, resizeThrows = false, resizeHonoured = false, meta = { box: [0, 0, 1, 1], size: N } } = {}) => {
     const calls = [];
     const io = {
-      assetData: async (url) => (url.endsWith('.json') ? meta : header(hw, hw, colorType)),
+      assetData: async (url) => (url.endsWith('.json') ? meta : header(hw, hw, colorType, ihdrLen)),
       createImageBitmap: async (blob, o) => {
         calls.push(o.resizeWidth ? 'resize' : 'plain');
         if (o.resizeWidth && resizeThrows) throw new Error('resize not supported');
@@ -163,6 +172,8 @@ check('pair: null sidecar', nightPairError(null, 2048, 2048) !== '');
   check('loader: RGBA -> no resize asked, box filter', r.ng.state === 'loaded' && r.ng.w === 1024 && r.calls.join() === 'plain' && boxOk(r.tex), r.calls.join());
   r = await run({ hw: 1024 });
   check('loader: header size != sidecar -> rejected before decode', r.ng.state === 'rejected' && r.calls.length === 0, JSON.stringify(r.ng));
+  r = await run({ ihdrLen: 14 });
+  check('loader: IHDR length != 13 -> missing, no decode', r.ng.state === 'missing' && r.calls.length === 0, JSON.stringify(r.ng));
 }
 
 // ---- mapexp buildings take the city's night defines

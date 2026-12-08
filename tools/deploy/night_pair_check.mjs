@@ -29,7 +29,7 @@ function crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = C
 export function decodePngSize(buf) {
   const SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   if (buf.length < 33 || !buf.subarray(0, 8).equals(SIG)) throw new Error('not a PNG');
-  let off = 8, w = 0, h = 0, ch = 0, depth = 0, interlace = 0;
+  let off = 8, w = 0, h = 0, ch = 0, depth = 0, interlace = 0, seenPlte = false;
   const idat = [];
   while (off + 8 <= buf.length) {
     const len = buf.readUInt32BE(off), type = buf.toString('latin1', off + 4, off + 8);
@@ -45,7 +45,14 @@ export function decodePngSize(buf) {
     else if (type === 'IEND') break;
     // (PLTE is allowed in RGB / RGBA as a suggested palette (the indexed type itself is refused below); any other
     // unknown critical chunk (upper-case first letter) means a decoder must refuse the file)
-    else if (type === 'PLTE') { if (ch !== 3 && ch !== 4) throw new Error('PNG: PLTE in a grey image'); }
+    else if (type === 'PLTE') {
+      if (ch !== 3 && ch !== 4) throw new Error('PNG: PLTE in a grey image');
+      if (seenPlte || idat.length) throw new Error('PNG: PLTE repeated or after IDAT');
+      if (len % 3 || len < 3 || len > 768) throw new Error(`PNG: PLTE of ${len} B (1..256 RGB entries)`);
+      seenPlte = true;
+    }
+    // (tRNS makes an RGB / grey image transparent: the game's half-size decode is only for opaque images)
+    else if (type === 'tRNS') throw new Error('PNG: tRNS (transparency) not supported');
     else if (type.charCodeAt(0) >= 65 && type.charCodeAt(0) <= 90) throw new Error(`PNG: critical chunk ${type} not supported`);
     off += 12 + len;
   }
