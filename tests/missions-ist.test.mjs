@@ -923,7 +923,18 @@ const cbrief = (res) => `${res.m.params.rw || ''} ${res.card ? `${res.card.point
     'ist-yarimada': (st, m) => { const o = m.objectives; if (st === 0) return { route: ringRoute(o[0].gates, m.start.x, m.start.z), kt: 60 }; if (st === 1) return { steer: heliGoto(o[1].x, o[1].z, o[1].y + 10, 60, 150) }; if (st === 2) return { land: { x: o[2].x, z: o[2].z } }; return null; },
   };
   const waterOk = SAR_BOATS.every((B) => world.isWater(B.x, B.z));
-
+  {   // the boat prop sits on the hoist point of every variant; the markers draw it (Node: three without a renderer)
+    const { createMarkers } = await import('../src/world-sf/markers.js');
+    const added = [];
+    const mk = createMarkers({ add: (o) => added.push(o), remove() {} });
+    const ok = [0, 1, 2].every((b) => { const d = MISSIONS.find((x) => x.id === 'ist-arama-kurtarma'), sv = d.params.boat; d.params.boat = b; try { const m = buildMission(d.id, null), h = m.objectives[1], p = (m.props || [])[0]; return p && p.kind === 'boat' && p.x === h.x && p.z === h.z; } finally { d.params.boat = sv; } });
+    mk.setProps([{ kind: 'boat', x: 2500, y: 0, z: 8000, hdg: 40 }]);
+    const pg = added[0].getObjectByName('mission-props');
+    mk.update(0.5, null); mk.clear();
+    const kept = pg.children.length === 1;
+    mk.dispose();
+    check('SAR boat prop: on the hoist point in every variant, drawn by markers.setProps, kept across clear()', ok && kept, `variants ${ok}, kept ${kept}`);
+  }
   check('SAR boats: all three on the water', waterOk, SAR_BOATS.map((B) => `${B.x},${B.z} ${world.isWater(B.x, B.z)}`).join(' '));
   const sarDef = MISSIONS.find((x) => x.id === 'ist-arama-kurtarma');
   for (const boat of [1, 2]) {

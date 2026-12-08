@@ -90,6 +90,8 @@ export function createMissionRuntime(plan, ctx) {
       }
     }
     f.reset({ x: st.x, z: st.z, heading: st.heading, altitude: st.altitude, speed: st.speed }, world, st.opts);
+    // mission props (the SAR boat): on the water / ground under them, for the whole run (markers.clear keeps them)
+    if (markers.setProps) markers.setProps((mission.props || []).map((p) => ({ ...p, y: Math.max(0, groundAt(p.x, p.z)) })));   // (sea level 0)
     // the mission's weather (src/flight/weather.js settings; none = calm air: a mission's score never depends on the
     // weather the player had set in free flight). Models without weather ignore it.
     if (f.setWeather) { try { f.setWeather(mission.weather || null); } catch (e) { console.warn('[missions] weather', e); } }
