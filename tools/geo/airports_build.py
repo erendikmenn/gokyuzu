@@ -684,7 +684,9 @@ class Airport:
         self.mark(text.intersection(self.paved), WHITE)
 
     # ------------------------------------------------------------ stands, gates, jet bridges
-    def build_stands(self, stand_lines, jet_lines, terminals, occupancy=0.72, wide_refs=(), jb_boost=True):
+    def build_stands(self, stand_lines, jet_lines, terminals, occupancy=0.72, wide_refs=(), jb_boost=True, idle=None):
+        """idle: area (local m) whose stands stay empty (LTBA: the disused passenger terminals' aprons); decided after
+        the random draw, so every other stand keeps its occupancy."""
         term = unary_union(terminals) if terminals else Polygon()
         jet_ends = []
         for ln, tags, wid in jet_lines:
@@ -781,6 +783,10 @@ class Airport:
                 for k in ((a, b) if D[a, b] >= 36 else (a,)):
                     stops[members[k]]['occ'] = True
                     stops[members[k]]['cls'] = 'narrow'
+        if idle is not None and not idle.is_empty:
+            for s in stops:
+                if idle.contains(Point(*s['p'])):
+                    s['occ'] = False
         for i, s in enumerate(stops):
             has_jb = any(jb['stand'] is s for jb in jet_ends)
             hdg = (math.degrees(math.atan2(s['d'][0], -s['d'][1]))) % 360
@@ -1017,7 +1023,11 @@ def osm_airport(icao, cfg):
     jets = list(osm.lines(el, lambda t: t.get('aeroway') == 'jet_bridge'))
     if cfg.get('extra_jets'):          # İstanbul: bridges derived from the terminal's fixed links + stands
         jets += cfg['extra_jets'](el, terms, stands, jets)
-    ap.build_stands(stands, jets, terms, wide_refs=cfg.get('wide_refs', ()), jb_boost=cfg.get('jb_boost', True))
+    idle = None
+    if cfg.get('idle_areas'):           # areas whose stands stay empty: [(pred(tags, osm id), buffer m), ...]
+        idle = unary_union([g.buffer(buf) for pred, buf in cfg['idle_areas']
+                            for g, t, i, ty in osm.polygons(el, lambda t: True) if pred(t, i)])
+    ap.build_stands(stands, jets, terms, wide_refs=cfg.get('wide_refs', ()), jb_boost=cfg.get('jb_boost', True), idle=idle)
     return ap, el
 
 
@@ -1513,6 +1523,14 @@ def build_ltba():
     }
     cfg['ends']['05']['als'] = 'ALSF2'
     cfg['ends']['23']['als'] = 'MALSR'
+    # today's Atatürk: no scheduled passenger traffic since 2019 (terminals disused, see below), so the passenger aprons
+    # stay empty -- domestic terminal N / R and the unnamed apron in front of it (OSM way 83147381), international
+    # terminal S and the remote aprons T / L south of it; 60 m around them, as the contact stands' stop points lie
+    # ~35 m beyond the apron outline at the international terminal's face. Parked aircraft only on the MRO (P, Turkish
+    # Technic / MNG, 600+ m away), general-aviation (V) and other aprons.
+    cfg['idle_areas'] = [
+        (lambda t, i: t.get('aeroway') == 'apron' and (t.get('ref') in ('N', 'R', 'S', 'T', 'L') or i == 83147381), 60.0),
+    ]
     # AIP AD 2.14 / 2.19: 05 PAPI right (MEHT 65 ft), GP antenna right (+121 m), ALS barrette CAT III 780 m; 23 ALS
     # barrette CAT II 420 m
     cfg['ends']['05'].update(papi='R', gp_side='R', als_len=780.0)

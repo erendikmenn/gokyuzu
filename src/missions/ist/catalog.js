@@ -509,7 +509,7 @@ export const MISSIONS = [
   },
   {
     id: 'ist-ataturk-pas', title: 'Atatürk\'te pas geçme', aircraft: 'b737', minutes: 5, level: 2, teaches: 'Pas geçme ve trafik paterni',
-    brief: 'Atatürk Havalimanı\'nın {rw} pistine yaklaşıyorsun. Karar noktasındaki kapıdan geçince pistte bir araç görünecek: tam güç, burnu kaldır, pozitif tırmanışta takımı topla ve 2.000 ft\'e tırman, sonra dönüp in.',
+    brief: 'Atatürk Havalimanı\'nın {rw} pistine eğitim uçuşuyla yaklaşıyorsun (meydan artık yalnız eğitim, bakım ve genel havacılık trafiğine açık). Karar noktasındaki kapıdan geçince pistte bir araç görünecek: tam güç, burnu kaldır, pozitif tırmanışta takımı topla ve 2.000 ft\'e tırman, sonra dönüp in.',
     goal: 'Kapı, pas geçme (2.000 ft), sonra Atatürk\'e iniş.',
     params: { rw: '05', dist: 9000 },
     build: (p) => {
@@ -597,7 +597,7 @@ export const MISSIONS = [
   },
   {
     id: 'ist-marmara', fogBank: false, title: 'Marmara\'ya mecburi iniş', aircraft: 'a320neo', minutes: 3, level: 3, unlock: 3, teaches: 'Çift motor arızası, suya iniş',
-    brief: 'Atatürk\'ün 23 pistinden kalktın ve Marmara\'nın üstünde kuş sürüsüne girdin: iki motor birden durdu. Takım kapalı, kanatlar düz, burun hafif yukarıda ve hız en düşük güvenli değerdeyken denize koy.',
+    brief: 'Bakımdan çıkan uçağı feribot uçuşuyla teslim etmek için Atatürk\'ün 23 pistinden kalktın ve Marmara\'nın üstünde kuş sürüsüne girdin: iki motor birden durdu. Takım kapalı, kanatlar düz, burun hafif yukarıda ve hız en düşük güvenli değerdeyken denize koy.',
     goal: 'Marmara\'ya kontrollü suya iniş (ditching).',
     params: { hdg: 232, altFt: 2000 },
     build: (p) => {
