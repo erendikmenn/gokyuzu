@@ -193,7 +193,7 @@ registerPort('smoke-trail', (m) => {
     const live = step(age, uLife).mul(step(0, aT.y.sub(aT.x).add(1e-6))).mul(aCol.w);
     const p = mix(aP0, aP1, x).add(uDrift.mul(age)).toVar();
     p.y.subAssign(uSink.mul(age));
-    const w = uW0.add(uGrow.mul(sqrt(age))).mul(live);
+    const w = min(uW0.add(uGrow.mul(sqrt(age))), 4).mul(sin(born.mul(5.1).add(1.3)).mul(0.12).add(1)).mul(live);
     const seg = aP1.sub(aP0), L = length(seg);
     const dir = select(L.greaterThan(1e-4), seg.div(max(L, 1e-4)), vec3(0, 0, 1));
     const toCam = cameraPosition.sub(p), dCam = length(toCam);
@@ -201,7 +201,7 @@ registerPort('smoke-trail', (m) => {
     const side = select(sl.greaterThan(1e-3), side0.div(max(sl, 1e-3)), vec3(0, 1, 0));
     p.addAssign(side.mul(positionGeometry.y).mul(w));
     const k = age.div(uLife), fk = float(1).sub(k);
-    vA.assign(smoothstep(0, 0.06, age).mul(fk).mul(fk).mul(smoothstep(uNear, uNear.mul(3), dCam)).mul(live)
+    vA.assign(smoothstep(0.012, 0.045, age).mul(fk).mul(fk).mul(smoothstep(uNear, uNear.mul(3), dCam)).mul(live)
       .mul(clamp(float(0.6).div(max(w, 1e-3)), 0.25, 1)));
     vBorn.assign(born);
     vUv.assign(vec2(x, positionGeometry.y));

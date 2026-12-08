@@ -28,7 +28,8 @@ const VS = /* glsl */`
     vec3 p = mix(aP0, aP1, x);
     p += uDrift * age;
     p.y -= uSink * age;
-    float w = (uW0 + uGrow * sqrt(age)) * live;
+    // spread with age (capped), ±12 % width wobble over the birth time so the trail is no ruler-straight strip
+    float w = min(uW0 + uGrow * sqrt(age), 4.0) * (1.0 + 0.12 * sin(born * 5.1 + 1.3)) * live;
     vec3 seg = aP1 - aP0;
     float L = length(seg);
     vec3 dir = L > 1e-4 ? seg / L : vec3(0.0, 0.0, 1.0);
@@ -38,9 +39,10 @@ const VS = /* glsl */`
     float sl = length(side);
     side = sl > 1e-3 ? side / sl : vec3(0.0, 1.0, 0.0);
     p += side * position.y * w;
-    // age fade (quick fade-in at the nozzle, long fade-out), near-camera fade (no screen-filling strips)
+    // age fade (a short gap behind the nozzle, then a soft fade-in: no hard start edge; long fade-out),
+    // near-camera fade (no screen-filling strips; the chase camera sits on a centreline trail)
     float k = age / uLife;
-    vA = smoothstep(0.0, 0.06, age) * (1.0 - k) * (1.0 - k) * smoothstep(uNear, uNear * 3.0, dCam) * live;
+    vA = smoothstep(0.012, 0.045, age) * (1.0 - k) * (1.0 - k) * smoothstep(uNear, uNear * 3.0, dCam) * live;
     // thinner as it spreads: the same amount of smoke over a wider strip
     vA *= clamp(0.6 / max(w, 1e-3), 0.25, 1.0);
     vBorn = born;
@@ -78,13 +80,15 @@ const FS = /* glsl */`
 
 /** Quality presets: segments per emitter, metres / seconds between emitted points, life (s). */
 export const SMOKE_PRESETS = {
-  desktop: { perEmitter: 256, segLen: 9, segTime: 0.12, life: 26, near: 8 },
-  phone: { perEmitter: 96, segLen: 16, segTime: 0.22, life: 14, near: 9 },
+  desktop: { perEmitter: 256, segLen: 9, segTime: 0.12, life: 26, near: 10 },
+  phone: { perEmitter: 96, segLen: 16, segTime: 0.22, life: 14, near: 10 },
 };
 
+// linear RGB (the shader writes them through the output colour-space conversion): red ≈ sRGB (200, 30, 40), a smoke red,
+// not the salmon a linear 0.86 / 0.1 turns into
 export const SMOKE_COLORS = {
   white: [0.92, 0.92, 0.9],
-  red: [0.86, 0.1, 0.09],
+  red: [0.58, 0.013, 0.021],
   blue: [0.12, 0.28, 0.8],
   yellow: [0.95, 0.78, 0.1],
   green: [0.1, 0.6, 0.25],
@@ -109,7 +113,7 @@ export function createSmoke(scene, { preset = 'desktop', maxEmitters = 4 } = {})
   quad.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
 
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-    uTime: { value: 0 }, uLife: { value: P.life }, uW0: { value: 0.2 }, uGrow: { value: 0.85 }, uSink: { value: 0.35 },
+    uTime: { value: 0 }, uLife: { value: P.life }, uW0: { value: 0.15 }, uGrow: { value: 0.9 }, uSink: { value: 0.35 },
     uDrift: { value: new THREE.Vector3() }, uNear: { value: P.near }, uOpacity: { value: 0.85 },
     uSun: { value: new THREE.Vector3(2.6, 2.4, 2.1) }, uSunDir: { value: new THREE.Vector3(0.4, 0.5, -0.7).normalize() },
     uAmb: { value: new THREE.Vector3(0.32, 0.36, 0.42) },
