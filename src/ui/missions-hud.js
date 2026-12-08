@@ -15,7 +15,8 @@ import { essentialKeys } from './tutorial-keys.js';
 import { shared } from './shared.js';
 import { STAR, ARROW, injectPartsCSS, starRow, createPointer, showLeaderboard } from './mission-parts.js';   // (shared with the free-flight panel)
 import { AIRCRAFT_SHORT, LEVEL_LABEL, MISSIONS } from '../missions/catalog.js';
-import { fmtDist, fmtInt, fmtTime, bearing, wrap180, dayLabel, FT, KT } from '../missions/util.js';
+import { fmtDist, fmtInt, fmtTime, bearing, wrap180, dayLabel, FT } from '../missions/util.js';
+import { hoverReadout } from '../missions/objectives.js';
 import { ASSIST_MANUAL_NOTE } from './assist-hud.js';   // assisted flight: a mission flown by hand suspends it
 import { storedSettings } from '../core/settings.js';
 
@@ -228,12 +229,9 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       dist = fmtDist(d);
       if (distEl.textContent !== dist) distEl.textContent = dist;
       if (o.def.type === 'hover') {
-        // the hover's own height band (the numbers Hover.update tests: height above def.y, hmax + 4 m slack, r, maxKt)
-        // and which condition stops the timer: "12 m (5–15)", ▲ / ▼ outside the band, "hız" too fast, "uzak" off the circle
-        const hd = o.def, hgt = s.y - hd.y, lo = hgt < hd.hmin, hi = hgt > hd.hmax + 4;
-        const fast = s.gs > hd.maxKt * KT, far = d > hd.r;
-        const txt = `${lo ? '▲ ' : hi ? '▼ ' : ''}${Math.round(hgt)} m (${hd.hmin}–${hd.hmax})${fast ? ' · hız' : ''}${far ? ' · uzak' : ''}`;
-        const good = !lo && !hi && !fast && !far;
+        // the hover's own height band and which condition stops the timer (objectives.js hoverReadout: the same check as
+        // Hover.update): "12 m (5–15, +4)", ▲ / ▼ outside the band, "hız" too fast, "uzak" off the circle, "yerde"
+        const { text: txt, ok: good } = hoverReadout(o.def, s);
         if (dvEl.textContent !== txt) dvEl.textContent = txt;
         setCls(dvEl, 'up', false); setCls(dvEl, 'down', false); setCls(dvEl, 'ok', good); setCls(dvEl, 'warn', !good);
         return;

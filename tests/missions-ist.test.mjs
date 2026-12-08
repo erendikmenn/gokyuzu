@@ -16,7 +16,7 @@ import { MISSIONS, ALL_MISSIONS, WIND_READY, SAR_BOATS, BRIDGES, PLACES, PADS, P
 import { MISSIONS as SF_MISSIONS } from '../src/missions/catalog.js';
 import { CHALLENGES as SF_CHALLENGES, createChallengeTracker, loadChallengeSet, recordChallenge, loadChallengeProgress, submittableBest, boardOffer, submissionKey } from '../src/missions/challenges.js';
 import { CHALLENGES, challengesFor, maxChallengeScore } from '../src/missions/ist/challenges.js';
-import { createObjective } from '../src/missions/objectives.js';
+import { createObjective, hoverReadout } from '../src/missions/objectives.js';
 import { scoreLanding, sampleTouchdown } from '../src/missions/landing-score.js';
 import { missionMaxScore } from '../src/missions/score-max.js';
 import { checkScore } from '../infra/leaderboard/lambda/validate.mjs';
@@ -497,6 +497,34 @@ const inside = (x, z) => { const b = REGION.local; return x > b.minX && x < b.ma
   startFlight(f, { id: 'x', weather: { windFromDeg: 150, windKt: 20 } }, st, null);
   startFlight(f, { id: 'y' }, st, null);
   check('Mission start: setWeather before reset (windy, then calm)', calls.join(' ') === 'w:20 reset w:calm reset', calls.join(' '));
+}
+
+// 3a2d. retry and the route's default speed (intent): the default is the player's — a mission never sets or clears it;
+//       a mission's routeKt sits on its own points. A default the player picked on the map (160 kt) survives a retry
+//       (applyStart → setMissionRoute again) and paces a route without routeKt (ist-bogaz-turu); routeKt points keep theirs
+{
+  const r = createRoute();
+  r.setDefaultSpeed({ ias: 160 * KT });   // picked on the map during the mission
+  const tour = buildMission('ist-bogaz-turu', null), night = buildMission('ist-gece-bogaz', null);
+  const st = { x: tour.start.x, z: tour.start.z, heading: 0 };
+  setMissionRoute(r, tour, st); setMissionRoute(r, tour, st);   // start, retry
+  const tourOk = !tour.routeKt && r.defaultSpd === 160 * KT && r.user.length === tour.route.length && r.user.every((w) => w.spd == null);
+  setMissionRoute(r, night, st);
+  const nightOk = r.defaultSpd === 160 * KT && r.user.every((w) => Math.abs(w.spd - 80 * KT) < 1e-9);
+  check('Retry keeps the player\'s route default (160 kt): ist-bogaz-turu\'s points follow it, ist-gece-bogaz\'s carry routeKt 80 kt', tourOk && nightOk && !!tour.route,
+    `tour ${tourOk} (${tour.route && tour.route.length} pts) night ${nightOk}`);
+}
+
+// 3a2c. the hover HUD reads the objective's own check (hoverReadout = Hover.update's hoverCheck): green exactly while the
+//       timer runs — a grounded sample at 10 m is not green (the timer loses time there), the band shows its +4 m slack
+{
+  const hd = { type: 'hover', x: 0, z: 0, y: 0, r: 15, hmin: 5, hmax: 15, t: 10, maxKt: 5 };
+  const smp = (y, o = {}) => ({ x: 2, y, z: 0, gs: 0, dt: 0.5, onGround: false, ...o });
+  const run = (samples) => { const ob = createObjective(hd, env(null)); ob.start(); ob.held = 1; const out = []; for (const x of samples) { const before = ob.held; ob.update(x); out.push({ ...hoverReadout(hd, x), runs: ob.held > before }); } return out; };
+  const [gnd, at18, at20, air] = run([smp(10, { onGround: true }), smp(18), smp(20), smp(10)]);
+  check('Hover HUD: green only while the timer runs (grounded at 10 m: not green, "yerde"; 18 m: green inside the +4 m slack, "(5–15, +4)"; 20 m: ▼)',
+    !gnd.ok && !gnd.runs && /yerde/.test(gnd.text) && at18.ok && at18.runs && at18.text === '18 m (5–15, +4)' && !at20.ok && !at20.runs && at20.text.startsWith('▼') && air.ok && air.runs,
+    JSON.stringify([gnd, at18, at20, air]));
 }
 
 // 3a3. fail codes for the anonymous telemetry (`why`): passed by the objective, not read from the Turkish message
