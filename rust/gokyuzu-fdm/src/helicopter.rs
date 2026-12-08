@@ -340,6 +340,7 @@ pub struct HelicopterModel {
     pub tr_fail: TrFail,
     pub tr_ped: f64,
     pub trim_mass: Option<f64>,
+    pub trim_oat: f64,
     // _resetInternals fields
     pub low_col_at: f64,
     pub contact: bool, pub air_time: f64, pub no_contact_time: f64, pub ground_time: f64, pub takeoff_armed: bool,
@@ -436,7 +437,7 @@ impl HelicopterModel {
             structure: [HStruct { r: z, reason: HReason::None }; 7],
             hit_parts: [HHitPart { r: z, rad: 0.0, label: HReason::None }; 4],
             reach: 11.0,
-            fire: [HFire { delay: 30.0, ..Default::default() }; 2], tr_fail: TrFail::None, tr_ped: 0.0, trim_mass: None,
+            fire: [HFire { delay: 30.0, ..Default::default() }; 2], tr_fail: TrFail::None, tr_ped: 0.0, trim_mass: None, trim_oat: 0.0,
             low_col_at: -1e9, contact: true, air_time: 0.0, no_contact_time: 0.0, ground_time: 0.0, takeoff_armed: true,
             g_smooth: 1.0, load_acc: 0.0, load_n: 0.0, col: 0.0, lever_mode: LeverMode::Direct, lever_held: 0.0, lever_prev: None,
             lever_written: None, lever_before: None, lever_restore: 0, lever_writable: true, sync_lever: false,
@@ -943,7 +944,8 @@ impl HelicopterModel {
             let ht = &mut self.afcs.hover_trim;
             ht.c_lon = t.c_lon; ht.c_lat = t.c_lat; ht.c_ped = t.c_ped; ht.theta = t.pitch; ht.phi = t.roll; ht.collective = t.collective;
         }
-        if self.trim_mass != Some(self.mass) {
+        let oat = self.oat_dev();   // (the table is at sea level: a hot / cold day changes it)
+        if self.trim_mass != Some(self.mass) || self.trim_oat != oat {
             let mut tp = [0.0f64; 19];
             let mut g = if t.converged { Some(t.guess()) } else { None };
             let mut last = t.pitch;
@@ -953,7 +955,7 @@ impl HelicopterModel {
                 tp[i] = last;
             }
             self.afcs.trim_pitch = tp.to_vec();
-            self.trim_mass = Some(self.mass);
+            self.trim_mass = Some(self.mass); self.trim_oat = oat;
         }
         t
     }

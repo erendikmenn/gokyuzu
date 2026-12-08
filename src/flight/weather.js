@@ -18,7 +18,7 @@ const num = (v) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
 /** Plain weather settings from user input (strings for the turbulence level allowed); null when `cfg` is empty. */
 export function normalizeWeather(cfg) {
   if (!cfg || typeof cfg !== 'object') return null;
-  const t = typeof cfg.turbulence === 'string' ? (TURB_LEVELS[cfg.turbulence] ?? 0) : clamp(num(cfg.turbulence), 0, 1);
+  const t = typeof cfg.turbulence === 'string' ? (Object.hasOwn(TURB_LEVELS, cfg.turbulence) ? TURB_LEVELS[cfg.turbulence] : 0) : clamp(num(cfg.turbulence), 0, 1);
   return {
     windFromDeg: num(cfg.windFromDeg), windKt: Math.max(0, num(cfg.windKt)), gustKt: Math.max(0, num(cfg.gustKt)),
     turbulence: t, oatDevC: clamp(num(cfg.oatDevC), -40, 40), seed: num(cfg.seed) >>> 0,

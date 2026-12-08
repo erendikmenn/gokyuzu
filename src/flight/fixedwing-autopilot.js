@@ -304,9 +304,12 @@ export function createAutopilot(m) {
       // localizer: steer the cross-track velocity toward the centerline (intercept angle <= 30°)
       const vLatDes = clamp(-g.lateral / 18, -gsSpeed * 0.5, gsSpeed * 0.5);
       const trackCmd = st.app.course + Math.asin(clamp(vLatDes / Math.max(gsSpeed, 30), -0.5, 0.5));
-      // drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed
-      const driftL = gsSpeed > 20 ? wrap180((ad.psi - Math.atan2(m.velocity.x, -m.velocity.z)) / DEG) * DEG : 0;
-      hdgCmd = trackCmd + clamp(driftL, -0.3, 0.3);
+      // weather: drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed (without
+      // weather the law is the old one, bit for bit)
+      if (m._wx) {
+        const driftL = gsSpeed > 20 ? wrap180((ad.psi - Math.atan2(m.velocity.x, -m.velocity.z)) / DEG) * DEG : 0;
+        hdgCmd = trackCmd + clamp(driftL, -0.3, 0.3);
+      } else hdgCmd = trackCmd;
       A.heading = wrap360(hdgCmd / DEG);
       if (!st.phase) {
         // glide slope capture when established laterally and at / above the beam
@@ -360,7 +363,8 @@ export function createAutopilot(m) {
     if (st.phase === 'FLARE' || st.phase === 'LAND') bankCmd = clamp(bankCmd, -8 * DEG, 8 * DEG);
     // decrab (airliners, below decrabHeight in the flare): the rudder (sideslip command) yaws the nose onto the runway
     // course, a wing-low bank (≤ 5°) holds the centerline track against the sideslip
-    if (st.phase === 'FLARE' && !fighter && m.agl < DECRAB_H) {
+    // (weather only: without it the old flare, bit for bit)
+    if (m._wx && st.phase === 'FLARE' && !fighter && m.agl < DECRAB_H) {
       const c = st.app.course;
       const crab = wrap180((ad.psi - c) / DEG) * DEG;
       out.pedal = clamp((ad.beta + 1.5 * crab) / ((spec.fcs?.betaMax ?? 8) * DEG), -1, 1);

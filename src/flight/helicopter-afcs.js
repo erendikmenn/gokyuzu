@@ -38,6 +38,13 @@ const GAINS = {
   Kh: 0.35, Kvz: 1.4, Kvzi: 0.45, vzMaxHover: 3, vzMaxCruise: 6, beeper: 30,
 };
 
+/** The speed the cruise hold captures and holds (m/s): over the ground near the hover, through the air from ≈ 30 to
+ *  50 kt (weather: uAirF); = max(0, gsF) without wind. Capture and feedback use the same number. */
+function holdSpeed(s) {
+  const uAirF = s.uAirF ?? s.gsF;
+  return Math.max(0, s.gsF + (uAirF - s.gsF) * smoothstep(15, 25, s.V));
+}
+
 export class AFCS {
   constructor() {
     this.enabled = true;        // SAS/FPS on
@@ -82,7 +89,7 @@ export class AFCS {
     ap.radar = ap.mode === 'hover' && s.agl < 120;
     ap.altitude = ap.radar ? s.agl : s.alt;
     ap.heading = s.psi;
-    ap.speed = Math.max(0, s.gsF);
+    ap.speed = holdSpeed(s);
     this.vHold = ap.speed; this.settling = false;
     this.colI = s.collective;
     // hover hold works around the solved hover attitude; cruise hold around the current one
@@ -112,7 +119,7 @@ export class AFCS {
     const ap = this.ap;
     ap.mode = 'nav'; ap.radar = false; ap.altitude = s.alt;
     this.thBase = s.theta; this.phBase = s.phi; this.Iu = 0; this.Iv = 0; this.IV = 0; this.posCaptured = false;
-    this.settling = false; this.vHold = Math.max(0, s.gsF);
+    this.settling = false; this.vHold = holdSpeed(s);
   }
 
   /** Guided hover hold: fly to the route's last point and hold it there (radar height below 100 m). */
@@ -190,11 +197,11 @@ export class AFCS {
       const nav = this.nav;
       if (sp || sr) {                                       // pilot takes over: cruise / hover hold from here
         ap.mode = s.V < 9 ? 'hover' : 'cruise'; ap.radar = ap.mode === 'hover' && s.agl < 120; ap.altitude = ap.radar ? s.agl : s.alt;
-        ap.speed = Math.max(0, s.gsF); this.vHold = ap.speed; this.hdgCaptured = false; this.posCaptured = false;
+        ap.speed = holdSpeed(s); this.vHold = ap.speed; this.hdgCaptured = false; this.posCaptured = false;
         if (ap.mode === 'hover') { this.thBase = this.hoverTrim.theta; this.phBase = this.hoverTrim.phi; this.Iu = 0; this.Iv = 0; }
       } else if (!nav || !nav.valid) {                      // route flown / cleared: hold what we have
         ap.mode = s.V < 9 ? 'hover' : 'cruise'; ap.radar = ap.mode === 'hover' && s.agl < 120; ap.altitude = ap.radar ? s.agl : s.alt;
-        ap.speed = Math.max(0, s.gsF); this.vHold = ap.speed; this.hdgCaptured = false;
+        ap.speed = holdSpeed(s); this.vHold = ap.speed; this.hdgCaptured = false;
       } else if (nav.hover) this.engage2Hover(s);
       else {
         ap.speed = nav.speed;
@@ -221,8 +228,7 @@ export class AFCS {
     // filtered forward acceleration (airspeed-hold damping)
     // (forward horizontal speed: attitude-independent; weather: over the ground near the hover, through the air from
     // ≈ 30 to 50 kt, so the cruise hold holds airspeed; = gsF without wind)
-    const uAirF = s.uAirF ?? s.gsF;
-    const uh = Math.max(0, s.gsF + (uAirF - s.gsF) * smoothstep(15, 25, s.V));
+    const uh = holdSpeed(s);
     if (this.uPrev === undefined) this.uPrev = uh;
     this.uDot += ((uh - this.uPrev) / Math.max(h, 1e-4) - this.uDot) * Math.min(1, h / 0.4);
     this.uPrev = uh;

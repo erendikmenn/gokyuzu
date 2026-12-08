@@ -651,6 +651,10 @@ export class FixedWingModel {
     omega.y += ((_Tb.y - gy) / Iy - dampK * wy) * h;
     omega.z += ((_Tb.z - gz) / Iz - dampK * wz) * h;
     if (omega.lengthSq() > 144) omega.setLength(12);
+    if (this._stuck && this._wx) {   // held by the tires: the wind's weathervane moment does not turn it (= the zeroing above)
+      _omegaW.copy(omega).applyQuaternion(quat); _omegaW.y = 0;
+      omega.copy(_omegaW.applyQuaternion(_qInv));
+    }
     const ang = omega.length() * h;
     if (ang > 1e-12) { _dq.setFromAxisAngle(_v1.copy(omega).normalize(), ang); quat.multiply(_dq).normalize(); }
 
@@ -1169,7 +1173,9 @@ export class FixedWingModel {
     this._contact = anyContact; this._wheelWas = wheelContact;
 
     // ---- static friction: hold still when the tires can take everything ----
-    if (wheelsDown >= 2 && V < 0.05 && omega.lengthSq() < 0.0025) {
+    // (over the ground: in wind the airspeed never falls to 0; = V without weather)
+    const Vst = this._wx ? vel.length() : V;
+    if (wheelsDown >= 2 && Vst < 0.05 && omega.lengthSq() < 0.0025) {
       _v1.copy(_Fw); _v1.y -= m * G0;
       _wf.copy(_fwd); _wf.y = 0; _wf.normalize();
       _wl.set(-_wf.z, 0, _wf.x);

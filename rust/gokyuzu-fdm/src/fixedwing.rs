@@ -907,6 +907,11 @@ impl FixedWing {
         self.omega.y += ((tb.y - gy) / iy - damp_k * wy) * h;
         self.omega.z += ((tb.z - gz) / iz - damp_k * wz) * h;
         if self.omega.length_sq() > 144.0 { self.omega.set_length(12.0); }
+        if self.stuck && self.wx.is_some() {   // held by the tires: the wind's weathervane moment does not turn it
+            self.omega_w = self.omega; self.omega_w.apply_quaternion(&self.quat); self.omega_w.y = 0.0;
+            self.omega_w.apply_quaternion(&qi);
+            self.omega = self.omega_w;
+        }
         let ang = self.omega.length() * h;
         if ang > 1e-12 {
             let mut axis = self.omega; axis.normalize();
@@ -1399,7 +1404,9 @@ impl FixedWing {
             }
         }
         self.contact = any_contact; self.wheel_was = wheel_contact;
-        if wheels_down >= 2 && v < 0.05 && self.omega.length_sq() < 0.0025 {
+        // (over the ground: in wind the airspeed never falls to 0; = v without weather)
+        let v_st = if self.wx.is_some() { vel.length() } else { v };
+        if wheels_down >= 2 && v_st < 0.05 && self.omega.length_sq() < 0.0025 {
             let mut v1 = self.fw; v1.y -= mm * G0;
             let mut wf = fwd; wf.y = 0.0; wf.normalize();
             let wl = v3(-wf.z, 0.0, wf.x);

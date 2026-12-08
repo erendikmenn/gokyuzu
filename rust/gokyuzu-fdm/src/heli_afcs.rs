@@ -86,6 +86,10 @@ pub struct HTrim { pub c_lon: f64, pub c_lat: f64, pub c_ped: f64, pub theta: f6
 pub struct HNav { pub valid: bool, pub hover: bool, pub speed: f64, pub alt: f64, pub h_alt: f64, pub hx: f64, pub hz: f64, pub track_cmd: f64 }
 
 /// Sensor struct built by helicopter.js (`this._sens`).
+/// The speed the cruise hold captures and holds (helicopter-afcs.js holdSpeed): over the ground near the hover, through
+/// the air from ~30 to 50 kt; = max(0, gs_f) without wind. Capture and feedback use the same number.
+fn hold_speed(s: &HSens) -> f64 { m::max2(0.0, s.gs_f + (s.u_air_f - s.gs_f) * smoothstep(15.0, 25.0, s.v)) }
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HSens {
     pub wow: f64, pub on_ground: bool, pub collective: f64, pub gs_f: f64, pub gs_r: f64, pub agl: f64, pub alt: f64,
@@ -177,7 +181,7 @@ impl Afcs {
         ap.radar = ap.mode == HMode::Hover && s.agl < 120.0;
         ap.altitude = if ap.radar { s.agl } else { s.alt };
         ap.heading = s.psi;
-        ap.speed = m::max2(0.0, s.gs_f);
+        ap.speed = hold_speed(s);
         self.v_hold = ap.speed; self.settling = false;
         self.col_i = s.collective;
         self.th_base = if ap.mode == HMode::Hover { self.hover_trim.theta } else { s.theta };
@@ -204,7 +208,7 @@ impl Afcs {
     fn to_nav(&mut self, s: &HSens) {
         self.ap.mode = HMode::Nav; self.ap.radar = false; self.ap.altitude = s.alt;
         self.th_base = s.theta; self.ph_base = s.phi; self.iu = 0.0; self.iv = 0.0; self.i_v = 0.0; self.pos_captured = false;
-        self.settling = false; self.v_hold = m::max2(0.0, s.gs_f);
+        self.settling = false; self.v_hold = hold_speed(s);
     }
 
     /// Guided hover's height reference from the route's hover altitude (helicopter-afcs.js hoverAlt).
@@ -248,7 +252,7 @@ impl Afcs {
         ap.mode = if s.v < 9.0 { HMode::Hover } else { HMode::Cruise };
         ap.radar = ap.mode == HMode::Hover && s.agl < 120.0;
         ap.altitude = if ap.radar { s.agl } else { s.alt };
-        ap.speed = m::max2(0.0, s.gs_f); self.v_hold = ap.speed; self.hdg_captured = false;
+        ap.speed = hold_speed(s); self.v_hold = ap.speed; self.hdg_captured = false;
     }
 
     pub fn update(&mut self, h: f64, pilot: &HPilot, s: &HSens, out: &mut HCtl) {
@@ -323,7 +327,7 @@ impl Afcs {
         }
 
         // weather: ground speed near the hover, airspeed from ≈ 30…50 kt (= gs_f without wind)
-        let uh = m::max2(0.0, s.gs_f + (s.u_air_f - s.gs_f) * smoothstep(15.0, 25.0, s.v));
+        let uh = hold_speed(s);
         let u_prev = match self.u_prev { Some(v) => v, None => uh };
         self.u_dot += ((uh - u_prev) / m::max2(h, 1e-4) - self.u_dot) * m::min2(1.0, h / 0.4);
         self.u_prev = Some(uh);

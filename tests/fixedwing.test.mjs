@@ -1682,6 +1682,29 @@ for (const id of IDS) {
     check(id, 'Weather: parked in a 30 kt crosswind gusting 42, brakes set, run-up: no crash, stays upright', !f.crashed && Math.abs(f.roll) < 3,
       f.crashed ? f.crashReason : `roll ${f.roll.toFixed(2)}°`);
   }
+  // parked, idle, brakes set, steady 30 kt crosswind for 120 s: the static friction holds it (over the ground: the
+  // airspeed never falls to 0 in wind); braking to a stop in a 10 kt tail wind: no snap to 0 at airspeed 0
+  {
+    const f = model(id);
+    f.setWeather({ windFromDeg: 90, windKt: 30 });
+    f.reset({ x: 0, z: 0, heading: 0 }, world);
+    const h0 = f.heading;
+    fly(f, world, input({ throttle: 0, brake: 1 }), 120);
+    const moved = Math.hypot(f.position.x, f.position.z), turned = Math.abs(((f.heading - h0 + 540) % 360) - 180);
+    const g = model(id);
+    g.setWeather({ windFromDeg: 180, windKt: 10 });
+    g.reset({ x: 0, z: 0, heading: 0 }, world, { parkingBrake: false });
+    const inp = input({ throttle: 1 });
+    let maxJump = 0, prev = null;
+    fly(g, world, inp, 90, 1 / 60, (t, g, inp) => {
+      if (g.groundSpeed > 15) { inp.throttle = 0; inp.brake = 1; }
+      if (prev != null && inp.brake) maxJump = Math.max(maxJump, prev - g.groundSpeed);
+      prev = g.groundSpeed;
+      if (inp.brake && g.groundSpeed < 0.01) return false;
+    });
+    check(id, 'Weather: parked 120 s in a 30 kt crosswind, brakes set: holds (< 0.05 m, < 0.1°); braking in a 10 kt tail wind: no speed snap (< 0.2 m/s per frame)',
+      moved < 0.05 && turned < 0.1 && maxJump < 0.2 && !f.crashed && !g.crashed, `moved ${moved.toFixed(3)} m, turned ${turned.toFixed(2)}°, max drop ${maxJump.toFixed(2)} m/s/frame`);
+  }
   // turbulence: the same seed flies the same flight, another seed another; nz RMS at cruise in moderate turbulence
   {
     const run = (seed) => {

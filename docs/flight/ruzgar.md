@@ -25,6 +25,11 @@ model.setWeather(null);   // kapalı: eski aritmetik, bit-aynı
 **Rüzgâr profili (kesme).** 1/7 kuvvet yasası: `W(agl) = Wref · (clamp(agl, 2, 300) / 10)^(1/7)`. 300 m'nin
 üstünde sabit. Dünya ekseninde rüzgâr d yönünden: `wx = −sin d · W`, `wz = cos d · W` (x doğu, z güney).
 
+**HUD.** α/β için modelin yayınladığı `aoa` / `sideslip` kullanılır. Bunlar havaya göredir ve her host (JS, worker,
+WASM) yayınlar.
+
+**Yer teması.** Statik sürtünme ('takılı' durum) yer hızına bakar. Takılıyken rüzgârın yaw momenti uçağı döndürmez.
+
 **Hava hızı / yer hızı.** Kuvvetler hava göreli hızdan (`_vb = R⁻¹(v − (rüzgâr + hamle))`) çözülür. Konum, yer
 teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumalar:
 - `airspeed`, `ias`, `mach`, `aoa`, `sideslip`: havaya göre.
@@ -62,6 +67,7 @@ teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumala
   - rudder (yan kayma komutu) burnu pist yönüne çevirir;
   - ≤ 5° rüzgâr tarafı kanat aşağı yatış, yanal hızı eksene tutar (PI).
 - Savaş uçaklarında autoland yok; davranış değişmedi.
+- İkisi de yalnız hava açıkken çalışır. Hava yokken LOC ve flare yasası staging ile bit-aynıdır (kayıtlar karşılaştırıldı).
 
 **Helikopter AFCS.**
 - Pedallar ortadayken burnu bağıl rüzgâra çeviren yasa (8–12 m/s) artık `min(hava hızı, yer hızı)`'na bakar. Yan
@@ -106,8 +112,6 @@ Testler:
 
 ## Açık işler
 
-- **WASM durum bloğu.** Rüzgâr alanları yok (`windAt` WASM modelde açık değil). HUD'un AoA/β düzeltmesi yalnızca JS
-  modelde çalışıyor (`?fdm=wasm`'da eylemsiz hızdan).
 - **`nav/speed.js`.** Mach↔CAS dönüşümleri dT'yi bilmiyor (küçük etki).
 - **Helikopter.**
   - Yan rüzgârda reset trimi yanal bileşeni içermiyor (AFCS birkaç saniyede oturtuyor).
@@ -117,4 +121,11 @@ Testler:
   bir assist iniş testi henüz yok; senaryolar oturumu görevleri `seed` ile tekrarlanabilir kuruyor.
 - **A320 `betaMax`.** 8° yeterli çıktı: 25 kt'de decrab sonrası temas başı 0,2°. Denetimdeki 8 → 15 önerisi
   uygulanmadı.
+- **Yan rüzgâr autoland sınırı yok.** A320'de temas noktası 35 kt'ta −29 m, 40 kt'ta −73 m kayıyor (pist dışı); B737
+  35 kt'ta motorunu yere vuruyor. AP bu koşulu reddetmiyor ve uyarmıyor. Hava UI'ı açılmadan önce bir sınır ya da
+  uyarı gerek.
+- **Sert yan rüzgârda AP hover.** 45–60 kt yan rüzgârda 60 s'de 84–87° dönüyor. Olası neden: `wF = smoothstep(15,
+  28, V)` hava hızına bakıyor.
+- **Hamle adımı.** Önceki alt adımın `ad.V` / `psi` değerlerini kullanıyor (etkisi ≈ 2e-4 m).
+- **Savaş uçağı wind-landing kayıtları.** Elle flare'de kazayla bitiyor; kaza sonrası parite kapsanmıyor.
 - **METAR vekili kapsam dışı.**

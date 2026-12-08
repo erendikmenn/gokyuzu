@@ -779,7 +779,8 @@ export class HelicopterModel {
     const ht = this.afcs.hoverTrim;
     if (t.converged) { ht.cLon = t.cLon; ht.cLat = t.cLat; ht.cPed = t.cPed; ht.theta = t.pitch; ht.phi = t.roll; ht.collective = t.collective; }
     // trim pitch attitude vs airspeed (0…90 m/s) for the FPS airspeed hold, by continuation from the hover
-    if (this._trimMass !== this.mass) {
+    const oat = this._wx ? this._wx.oatDevC : 0;   // (the table is at sea level: a hot / cold day changes it)
+    if (this._trimMass !== this.mass || this._trimOat !== oat) {
       const tp = new Float64Array(19);
       let g = t.converged ? [t.collective, t.cLon, t.cLat, t.cPed, t.pitch, t.roll] : null;
       let last = t.pitch;
@@ -789,7 +790,7 @@ export class HelicopterModel {
         tp[i] = last;
       }
       this.afcs.trimPitch = tp;
-      this._trimMass = this.mass;
+      this._trimMass = this.mass; this._trimOat = oat;
     }
     return t;
   }

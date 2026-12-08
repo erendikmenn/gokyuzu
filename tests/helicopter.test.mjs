@@ -1197,6 +1197,21 @@ let curve = [];
     check('34f. Reset at speed 0 in a 12 kt tail wind: starts at 0 ground speed, point held (< 15 m)',
       gs0 < 0.01 && drift < 15 && !f.crashed, `start GS ${gs0.toFixed(2)} m/s, drift ${drift.toFixed(1)} m, heading ${unwrap(f.heading).toFixed(1)}°`);
   }
+  // g) AFCS cruise hold in wind: engaged at 80 kt over the ground into a 30 kt head wind / with a 20 kt tail wind, it
+  //    holds the airspeed it captured (capture and feedback through the same speed), not the ground speed
+  for (const [from, kt] of [[0, 30], [180, 20]]) {
+    const f = make();
+    f.setWeather({ windFromDeg: from, windKt: kt });
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 500, speed: 80 * KT }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 3);
+    f.command('autopilot');
+    const ias0 = f.ias;
+    fly(f, flatWorld, inp, 90);
+    check(`34g. AFCS cruise hold in a ${kt} kt ${from ? 'tail' : 'head'} wind: IAS held (±3 kt) for 90 s, ground speed ≠ IAS`,
+      f.autopilot.on && Math.abs(f.ias - ias0) < 3 * KT && Math.abs(hspeed(f) - f.ias) > 10 * KT && !f.crashed,
+      `IAS ${(ias0 / KT).toFixed(1)} → ${(f.ias / KT).toFixed(1)} kt, GS ${(hspeed(f) / KT).toFixed(1)} kt, AP ${f.autopilot.on} ${f.autopilot.mode ?? ''}`);
+  }
   // e) ISA +20 °C at 1000 m: less engine power available, more hover power (density altitude)
   {
     const a = make(), b = make();
