@@ -21,7 +21,7 @@
 // context is created and resumed inside a user gesture and unlocked with a silent buffer.
 import * as THREE from 'three';
 import { band, clamp, db, sstep } from './util.js';
-import { approachGeometry, findApproach } from '../flight/fixedwing-autopilot.js';
+import { approachGeometry, findApproach, glideslopeDots } from '../flight/fixedwing-autopilot.js';
 import { detectDevice } from '../core/gpu-device.js';   // mobile hook: staged decoding on phones / tablets
 import { activeMap } from '../maps/index.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
@@ -651,7 +651,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     return s;
   }
 
-  /** Glide-slope / localizer deviation (dots) of the runway end ahead (3° path, the autopilot's ILS model). */
+  /** Glide-slope / localizer deviation (dots) of the runway end ahead (its own glide path, 3° by default; the autopilot's ILS model). */
   const gTmp = {};
   function computeIls(I, s, f) {
     s.gsDots = null; s.locDots = 99;
@@ -664,8 +664,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (!rw) return;
     const g = approachGeometry(rw, f.position.x, f.position.z, gTmp);
     if (g.along < 150 || g.along > 18500) return;
-    const theta = Math.atan2(s.alt - rw.elevation, g.along) * 57.2958;
-    s.gsDots = (theta - 3) / 0.35;                                   // 1 dot = 0.35° (2 dots full scale)
+    s.gsDots = glideslopeDots(rw, s.alt - rw.elevation, g.along);    // the end's own GP; 1 dot = 0.35° × gp / 3
     s.locDots = (Math.atan2(g.lateral, g.along + ((rw.length || 3000) - (rw.displaced || 0))) * 57.2958) / 1.25;
   }
 

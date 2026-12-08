@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
-import { approachGeometry, findApproach, runwayEnds } from '../src/flight/fixedwing-autopilot.js';
+import { approachGeometry, findApproach, runwayEnds, glideslopeDots } from '../src/flight/fixedwing-autopilot.js';
 import { navData, ilsFor } from '../src/avionics/nav.js';
 import { createRoute, findRunwayEnd, buildApproach, courseTo, NM } from '../src/nav/route.js';
 import { createLnav } from '../src/nav/lnav.js';
@@ -537,6 +537,33 @@ for (const [id, rwName, spawn] of [['a320neo', 'KSFO 28R', 'GGB'], ['b737', 'KSF
       out.push(`${d / 1000} km: ILS ${il.valid ? il.runway : '-'} ${il.gs?.toFixed(3)} dots, PAPI ${white} white`);
     }
     check('Glide path per end: LTFJ 24L on its AIP 3.5° path → ILS glide slope centred (GP 3.5°), PAPI (4.0 / 3.67 / 3.33 / 3.0°) 2 white 2 red', ok, out.join('; '));
+  }
+  // GPWS Mode 5 glide-slope dots (src/audio/index.js computeIls → glideslopeDots): measured on the end's own glide path,
+  // 1 dot = 0.35° × gp / 3 like the ILS needle; on a 3.5° end on its path ≈ 0 (the fixed 3° formula said +1.43, i.e.
+  // "GLIDESLOPE" only after ~2.8 dots below the real beam); every 3° end bit for bit (θ − 3) / 0.35
+  {
+    const e24 = runwayEnds(IST).find((x) => x.name === 'LTFJ 24L');
+    const oldDots = (rw, h, along) => (Math.atan2(h, along) * 57.2958 - 3) / 0.35;
+    const out = [];
+    let ok = e24.gsDeg === 3.5;
+    for (const d of [1500, 4000, 9000]) {
+      const on = glideslopeDots(e24, d * e24.gsTan, d), old = oldDots(e24, d * e24.gsTan, d);
+      const below = glideslopeDots(e24, d * Math.tan((3.5 - 0.35 * 3.5 / 3 * 1.5) * RAD), d);   // 1.5 dots below the 3.5° beam
+      ok = ok && Math.abs(on) < 1e-3 && old > 1.4 && Math.abs(below + 1.5) < 1e-3;
+      out.push(`${d / 1000} km: ${on.toFixed(4)} (old ${old.toFixed(2)})`);
+    }
+    let same = true, n = 0;
+    for (const e of [...runwayEnds(IST), ...runwayEnds(RUNWAYS)]) {
+      if (e.gsDeg !== 3) continue;
+      for (const [h, d] of [[50, 900], [120.3, 2400.7], [400, 7000], [900, 12000], [-5, 300]]) { same = same && glideslopeDots(e, h, d) === oldDots(e, h, d); n++; }
+    }
+    // Mode 5 (src/audio/alertlogic.js): soft "GLIDESLOPE" from 1.3 dots below. 600 ft, 1.5 dots under the 3.5° beam:
+    // now −1.5 (alert), the fixed 3° formula read it as −0.32 (no alert)
+    const h6 = 600 / 3.28084, d6 = h6 / Math.tan((3.5 - 0.35 * 3.5 / 3 * 1.5) * RAD);
+    const m5 = glideslopeDots(e24, h6, d6), m5Old = oldDots(e24, h6, d6);
+    ok = ok && -m5 >= 1.3 && -m5Old < 1.3;
+    check('GPWS Mode 5: glide-slope dots on the end\'s own GP (LTFJ 24L 3.5° on path ≈ 0 dots, 1.5 below = −1.5); every 3° end bit-identical to (θ − 3) / 0.35',
+      ok && same && n > 50, `${out.join('; ')}; 600 ft 1.5 dots low: ${m5.toFixed(2)} (old ${m5Old.toFixed(2)}); ${n} 3° samples identical`);
   }
   const r = createRoute();
   r.env = ENV;
