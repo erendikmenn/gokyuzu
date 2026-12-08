@@ -186,7 +186,8 @@ impl Aero {
     pub fn ground_effect(&self, h: f64) -> f64 {
         let hb = m::max2(h, 0.1) / self.b;
         if hb > 1.5 { return 1.0; }
-        let k = 16.0 * hb * hb;
+        // Hoerner-Borst / Lan-Roskam: k = 33 (h/b)^1.5, as hb·√hb (fixedwing-aero.js groundEffect)
+        let k = 33.0 * hb * m::sqrt(hb);
         k / (1.0 + k)
     }
 
