@@ -150,7 +150,9 @@ are preallocated `f64` blocks inside the handle.
   setApproach indexes: the map's, which a helicopter's world lacks), `gk_fw_route_mirror(h)` / `_mirror_ptr` (the
   waypoint list, on demand when the NAV block's version / seq changed), `gk_fw_engage_nav(h)`, `gk_fw_route_load(h, ptr, n)`
   (the page's Route as it stands, `route::load_slot` buffer: header, then the user and approach waypoints; into the
-  attached route, else the held one; the LNAV state stays, it sees the edit through `version` as in JS). The NAV block in the state
+  attached route, else the held one; the LNAV state stays, it sees the edit through `version` as in JS; the approach
+  end's id is the host's: wasm-model.js gives the bound world's index, or for an end the world lacks a per-object id
+  from 2^31 up, so the autopilot's re-arm test `ap.app != rw.id` matches JS's object test). The NAV block in the state
   (FW 79..111, HE 71..103) carries lnav.js `out` and the route header every call.
 
 The span is written through the pointer passed with `gk_span`, never behind a live `&mut`.
@@ -371,5 +373,8 @@ until the first aircraft is built), and `__game.fdmReason` (a string) why it is 
 - [x] the .wasm and the worker entry in the publish build (content-hashed in `dist/js/`; checked with a local
       build, never deployed)
 - [x] a game-level smoke test with `?fdm=wasm` (`tools/qa/fdm-wasm.mjs`)
+- [x] route edge cases: base leg that does not fit at 0.5 stays outside (comment + tests 48df6ab, 5206816); NaN
+      altitude / speed = none (033719e, 299ba55); off-world approach end ids + approachRunway on the first call
+      (4c3eb46, 57975e6)
 - [ ] the paired browser A/B JS ↔ WASM (plan: docs/perf/fdm-wasm-ab.md)
 - [ ] a live JS / WASM compare of route approaches over terrain and obstacles (the recordings' world is flat)
