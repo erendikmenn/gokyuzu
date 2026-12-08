@@ -223,6 +223,7 @@ def build_kiz_ty(lod):
         b['red'].quad((fa[0], fa[1], fz0), (fb[0], fb[1], fz0), (fb[0], fb[1], fz1), (fa[0], fa[1], fz1))
         b['red'].quad((fb[0], fb[1], fz0), (fa[0], fa[1], fz0), (fa[0], fa[1], fz1), (fb[0], fb[1], fz1))
     b.cbox((-a, -a, 0.0), (a, a, z_dome), yaw=yaw)
+    b.cbox((-(a + 1.1), -(a + 1.1), z_bal - 1.2), (a + 1.1, a + 1.1, z_drum + 1.1), yaw=yaw)   # gallery slab + railing
     b.ccap((0, 0, z_dome), (0, 0, z_lan + 1.8), 3.0, solid=True)
     b.ccap((0, 0, z_lan + 1.8), (0, 0, pole1), 0.3, solid=True)
     b.light((0, 0, z_lan + 2.3), '#fff4d6', size=3.0, period=3.0, duty=0.3, kind='nav')   # above the lantern cone
@@ -1019,9 +1020,13 @@ def muayede_ty(b, bl, lod):
     rect = lambda a_, b_: [(cx + ca * u - sa * v, cy + sa * u + ca * v) for u, v in ((-a_, -b_), (a_, -b_), (a_, b_), (-a_, b_))]
     A, B, H = 21.0, hs + 0.6, 22.0
     extrude(anchored(b, 'palace_ty'), rect(A, B), g - 4.0, g + H, 6.25, 10.0, top=False, v0=g)
-    extrude(anchored(b, 'white'), rect(A + 0.5, B + 0.5), g + H, g + H + 0.7, 4, 1, top=False, bottom=True)   # cornice
+    extrude(anchored(b, 'white'), rect(A + 0.5, B + 0.5), g + H, g + H + 0.7, 4, 1, top=True, bottom=True)    # cornice (capped ledge)
     extrude(anchored(b, 'white'), rect(A + 0.2, B + 0.2), g + H + 0.7, g + H + 2.0, 4, 2, top=True)        # attic
-    gable_hip(anchored(b, 'lead'), cx, cy, ang, A - 0.5, B - 0.5, g + H + 2.0, 3.5)
+    # the ridge along the longer side (gable_hip takes the long half axis first, along `ang`)
+    if A >= B:
+        gable_hip(anchored(b, 'lead'), cx, cy, ang, A - 0.5, B - 0.5, g + H + 2.0, 3.5)
+    else:
+        gable_hip(anchored(b, 'lead'), cx, cy, ang + math.pi / 2, B - 0.5, A - 0.5, g + H + 2.0, 3.5)
     if lod == 0:                                                     # urns on the attic, every ~5 m along the front
         for sgn in (-1, 1):
             for k in range(-4, 5):
