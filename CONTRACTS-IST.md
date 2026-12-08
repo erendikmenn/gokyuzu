@@ -85,6 +85,39 @@ triangles in total, 4.9 MB published (SF 32 MB), textures ≤ 512² (LOD1 128²,
 | `topkapi` `dolmabahce` `rumeli_hisari` `haydarpasa` | palaces, fortress, station | every OSM building inside the Topkapı walls (lead roofs, kitchens with domes + chimneys, Babüsselam towers, Adalet Kulesi ≈43 m); Dolmabahçe palace blocks + Muayede dome (≈36 m) + Saat Kulesi 27 m; Rumeli Hisarı walls along the OSM outline + 3 towers (Ø23.3 / 23.3 / 26.7 m, 28 / 22 / 21 m); Haydarpaşa block + 2 conical turrets |
 | `skyline_levent` `skyline_atasehir` `skyline_west` | skyscrapers ≥ 150 m (obstacles) | OSM footprints and heights (İstanbul Sapphire 238 m + antenna to 261 m, Skyland 284 / 287 m, TCMB 352 m, Metropol 301 m, Spine 202 m, …; Endem TV Kulesi 236 m as a tower), glass facades, red lights |
 
+**A-group mosques (preview, `?lm=a` on `?map=ist`; not in the live set yet)** — `blender/landmarks_ist/mosques_a.py`
+(same kit) → `assets/ist/landmarks/<id>{,_lod1,_lod2}.glb` + `<id>.json` with `"group": "a"`; the shared preview
+mechanism does the rest: `tools/geo/landmarks_ist_index.py --groups-only` → `index_a.json`, `landmarks.js` loads it only
+with `?lm=a`, and `city.js` sinks / flattens the city buildings inside the zones of `data/ist/landmarks-exclude-a.json`
+(per mosque: OSM ids + the footprint outline buffered 3 m, written by `tools/geo/mosques_a_layout.py`); without the
+flag nothing changes. Frames from the OSM footprints
+(Geofabrik extract, `tools/geo/mosques_a_pbf.py` → `tools/geo/mosques_a_layout.py` →
+`blender/landmarks_ist/layout_mosques_a.json`): +Y = the footprint axis nearest the qibla, dome centre from the
+courtyard (OSM inner ring) + portico depth. None of them has OSM parts / minaret tags: minaret positions follow the
+published plans ("tahmin" = estimate, no published figure). Heights are above the mosque floor, i.e. on top of the
+platform / terrace where there is one (Nuruosmaniye +4 m, Laleli +6 m above model z = 0). Triangles LOD0 / LOD1 / LOD2:
+Fatih 21.3k / 5.3k / 342, Yavuz 15.4k / 4.3k / 222, Şehzade 19.0k / 5.7k / 362, Bayezid 24.5k / 4.9k / 272, Nuruosmaniye
+16.0k / 4.2k / 335, Laleli 18.2k / 4.1k / 262, Mihrimah Edirnekapı 21.6k / 5.4k / 242. The Nuruosmaniye royal pavilion and ramp stand beside the platform
+(street level), with a zone of their own in `landmarks-exclude-a.json`. Semi-domes stand on tympana down to the hall
+roof (`istkit.semi_skirt`); this kit fix also changes the live sultanahmet / suleymaniye / yeni_cami / camlica_camii
+GLBs when they are regenerated (LOD0 +2–4 %; Yeni Cami corner domes moved clear). Sources: TDV İslâm Ansiklopedisi (TDV), ArchNet (AN),
+Wikipedia EN / TR, Fatih Kaymakamlığı (FK), Vakıflar Restorasyon Yıllığı 9 (VGM), Columbia MCID; Boğaz / Galata: Ersen–Koçak 2014 (Ortaköy restoration report), Özel 2010 (İTÜ), Brebbia & Binda; Üsküdar: Yeni Rehber Ansiklopedisi, Gündoğdu 2014, kulturenvanteri.com.
+| id | mosque | key figures used (source) |
+|---|---|---|
+| `fatih_camii` | Fatih Camii (OSM r1661399) | dome Ø26 m (FK, EN Wiki, Kültür Portalı); 4 semi-domes + 4 corner domes (AN, TDV); courtyard 22 domes, taller 7-dome son cemaat portico (FK); 2 minarets × 2 şerefe at the portico ends (FK, TDV); crown 44 m, minarets 60 m tahmin |
+| `yavuz_selim` | Yavuz Sultan Selim Camii (r7328115) | dome Ø24.5 m, crown 32.5 m (AN, EN Wiki / Goodwin); hall 24.35 × 24.30 m inside (TDV); tabhane wings of 9 domed bays (AN, FK); 2 minarets × 1 şerefe, 38 m (FK) |
+| `sehzade` | Şehzade Camii (r7656706) | dome Ø19 m, crown 37 m (EN Wiki / Kuban, AN); 4 semi-domes + 4 corner domes; hall and courtyard 42 m square, 16 courtyard domes (AN, FK); 2 minarets × 2 şerefe, 55 m (EN Wiki) |
+| `bayezid` | Bayezid Camii (r12342892) | dome Ø16.78 m (TDV, FK); 2 semi-domes on the qibla axis, 4 domes per side aisle (TDV, AN); courtyard 38.2 m inside, 24 domes (FK, TDV); tabhane wings with the 2 minarets × 1 şerefe 79 m apart (TDV, TR Wiki); crown 40 m (AN gives 44 m, read as to the finial) and minarets 50 m tahmin |
+| `nuruosmaniye` | Nuruosmaniye Camii (r18161438) | dome Ø25.4 m (EN Wiki / Rüstem), crown 43.5 m (EN Wiki, AN); no semi-dome, polygonal apse (TDV); horseshoe courtyard (OSM inner ring, AN); 2 minarets × 2 şerefe, 60 m (MCID); platform 4 m tahmin; hünkâr kasrı with ramp on the NE side (TDV), size tahmin |
+| `laleli` | Laleli Camii (r7328116) | dome Ø12.5 m, crown 24.5 m (EN Wiki / Rüstem); terrace over shops (EN Wiki, TDV), 6 m tahmin; courtyard 18 domes (TDV, FK); 2 minarets × 1 şerefe, 40 m tahmin |
+| `mihrimah_edirnekapi` | Mihrimah Sultan Camii, Edirnekapı (r7318379) | dome Ø20 m, crown 37 m (EN Wiki, VGM 2014); tympanum walls with window rows, 4 corner towers, 3-bay domed side aisles (AN, TDV); courtyard 57 × 21.5 m, 36 domes (TDV, AN); 1 minaret × 1 şerefe at the west end of the portico (TDV), 47 m tahmin |
+| `ortakoy_camii` | Ortaköy (Büyük Mecidiye) Camii (w498861735) | dome Ø13.85 m, rise 5.9, springing 19.7, top 25.6 m (Ersen–Koçak 2014 restoration report); dome on four great arches with tiers of arched windows, corner towers; U-shaped 2-storey royal pavilion on the entrance side with the 2 minarets × 1 şerefe (TDV); quay platform ≈2 m; minarets 37 m tahmin. Tris 16.5k / 4.2k / 322 |
+| `dolmabahce_camii` | Dolmabahçe (Bezm-i Âlem Valide Sultan) Camii (w498861874) | hall 25 × 25 m (AN, Özel 2010); dome on 4 arches, rectangular corner weight towers (TDV); 2-storey royal pavilion with L wings (OSM); 2 minarets × 1 şerefe at the pavilion corners, 40.25 m (EN Wiki / Brebbia & Binda); dome Ø20 m, crown 30 m tahmin. Tris 16.5k / 4.2k / 296 |
+| `nusretiye` | Nusretiye Camii (w498861882) | dome Ø15 m, inner height 29 m (TR Wiki); pear-shaped weight towers, half-domed mihrab apse (TDV); outer side arcades (AN); 3-dome portico between the royal pavilion wings (TDV); 2 slender minarets × 2 şerefe at the hall front corners (TDV), 46 m tahmin; base 2.5 m tahmin. Tris 17.5k / 4.6k / 370 |
+| `kilic_ali_pasa` | Kılıç Ali Paşa Camii (w165574748) | dome Ø12.7 m (TDV, EN Wiki); 2 semi-domes on the qibla axis, mihrab apse, 2-storey side aisles (TDV, AN); 5-dome inner portico + sloping-roofed outer portico (EN Wiki, TDV; modelled across the front only, as mapped); 1 minaret × 1 şerefe on its OSM base at the portico's north corner; crown 26 m, minaret 45 m tahmin. Tris 19.6k / 5.1k / 254 |
+| `mihrimah_uskudar` | Mihrimah Sultan Camii, Üsküdar (w333931123; minarets on the OSM man_made=tower nodes n11521917355 / 56) | dome Ø11.4 m outer, crown 24.2 m (EN / TR Wiki, Yeni Rehber Ans.); 3 semi-domes, qibla + both sides (TDV, AN); 5-dome inner portico + wooden-roofed outer portico wrapping 3 sides, şadırvan in front (AN, TDV; OSM outline); ≈2 m above the road; 2 minarets × 1 şerefe at the entrance corners (AN) on the OSM tower nodes, 44 / 42 m tahmin. Tris 17.2k / 4.6k / 373 |
+| `yeni_valide` | Yeni Valide Camii, Üsküdar (r7321116) | octagonal support system, 8 weight towers, 24 drum windows (TDV, Gündoğdu 2014); courtyard longer than the hall, domed porticoes on 3 sides + the son cemaat portico (kulturenvanteri, Gündoğdu; OSM inner ring → 5.5 m porticoes); 2 minarets × 2 şerefe at the portico ends, 56 m (kulturenvanteri); dome Ø15 m, crown 32 m tahmin. Tris 18.5k / 4.4k / 242 |
+
 **Missions / collision** — `data/ist/bridges.json` (§3, generated): per bridge `{ id, name, x, z, axis, half, deck: [{ s,
 bottom, top }], towerTop, clear }`; x/z = main-span centre, axis = deck heading in the local frame (deg, toward the
 eastern / Asian end), `deck` every 25 m with `s` = 0 at x/z, `clear` = lowest underside within |s| ≤ max(half − 40,
