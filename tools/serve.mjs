@@ -201,6 +201,13 @@ http.createServer(async (req, res) => {
       return;
     }
     if (!fs.existsSync(file)) file = ktx2Overlay(urlPath) || file;
+    // the worker SimHost's entry (?sim=worker), bundled on request: module workers have no import map for "three"
+    if (urlPath === '/src/sim/worker.bundle.js' && !fs.existsSync(file)) {
+      const { build } = await import('esbuild');
+      const out = await build({ entryPoints: [path.join(root, 'src/sim/worker.js')], bundle: true, format: 'esm', write: false, sourcemap: 'inline', logLevel: 'silent', absWorkingDir: root });
+      res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store', ...ISOLATE }).end(out.outputFiles[0].contents);
+      return;
+    }
     if (!fs.existsSync(file) && remoteBase && REMOTE_PATH.test(urlPath)) {
       const rel = path.posix.normalize(urlPath).slice(1);
       if (rel.split('/').includes('..') || !REMOTE_PATH.test(`/${rel}`)) { res.writeHead(403).end(); return; }
