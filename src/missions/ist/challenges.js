@@ -18,8 +18,8 @@
 import { buildMission, DEPARTURE_ONLY } from './catalog.js';
 import { FT } from '../util.js';
 
-const ALL = ['f16', 'f22', 'a320neo', 'b737', 'uh60'];
-const FIXED = ['f16', 'f22', 'a320neo', 'b737'];
+const ALL = ['f16', 'f22', 'nf5', 'a320neo', 'b737', 'uh60'];
+const FIXED = ['f16', 'f22', 'nf5', 'a320neo', 'b737'];
 
 /** The İstanbul free-flight challenges. `board` = the leaderboard id (ff-<id>). */
 export const CHALLENGES = [

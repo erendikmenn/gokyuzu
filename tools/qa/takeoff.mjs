@@ -18,7 +18,7 @@ try {
   const s0 = await page.evaluate(() => { const f = window.__game.flight; return { vr: f.vSpeeds.vr / 0.514444, v2: f.vSpeeds.v2 / 0.514444, y: f.position.y, alt: f.altitude, agl: f.agl, gear: f.gear, spawn: window.__game.spawn.id, flaps: f.flapsLabel, cam: window.__game.cameraRig.mode, rigY: window.__game.rig.object.position.y, ground: window.__game.world.getGroundHeight(f.position.x, f.position.z) }; });
   note(`start ${JSON.stringify(s0)}`);
   await shot(page, `${tag}-0-spawn`);
-  const fighter = id === 'f16' || id === 'f22';
+  const fighter = id === 'f16' || id === 'f22' || id === 'nf5';
   if (!fighter) { await tap(page, 'KeyF'); await sleep(300); }            // takeoff flap
   // throttle: hold X to the stop (fighters stop at MIL), then a fresh press for afterburner
   await hold(page, 'KeyX', 2600);

@@ -10,7 +10,7 @@
 // Pure data and functions (no DOM): the menu (src/ui/missions-menu.js) picks the same runway from runways.json.
 import { hashString, rng, istanbulDay, parseDay } from './util.js';
 
-const ALL = ['f16', 'f22', 'a320neo', 'b737', 'uh60'];
+const ALL = ['f16', 'f22', 'nf5', 'a320neo', 'b737', 'uh60'];
 export const DAILY_LAND_MIN_LENGTH = 2000;   // m: short runways (Oakland's 1 km 15/33) are no daily target
 // no daily target: runway ends whose 3° final crosses terrain within 6 km (measured in the game: SFO 01L / 01R run into
 // the peninsula's ridge 5–6 km out; the real airport lands on them only in rare wind) and İstanbul Havalimanı's backup

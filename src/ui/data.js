@@ -26,6 +26,17 @@ export const AIRCRAFT_INFO = {
     extra: [['Uzunluk', '18,9 m'], ['Kanat açıklığı', '13,6 m'], ['Mürettebat', '1 pilot']],
     tags: ['İtki yönlendirme', 'Süper seyir'],
   },
+  nf5: {
+    short: 'NF-5A',
+    blurb: 'Türk Yıldızları\'nın çift motorlu akrobasi jeti. Mekanik kumandalar, kırmızı-beyaz boya ve gösteri dumanı.',
+    specs: [
+      ['Azami hız', '1.489 km/sa · Mach 1,40'],
+      ['Tavan', '15.240 m · 50.000 ft'],
+      ['Motor', '2 × J85‑CAN‑15 · 2 × 19,1 kN'],
+    ],
+    extra: [['Uzunluk', '14,4 m'], ['Kanat açıklığı', '7,87 m'], ['Mürettebat', '1 pilot']],
+    tags: ['Gösteri dumanı', '+7,33 G'],
+  },
   a320neo: {
     short: 'A320neo',
     blurb: 'Yeni nesil motorlu dar gövde yolcu uçağı. Fly-by-wire yan çubuk, sharklet kanat uçları.',
