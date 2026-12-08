@@ -476,6 +476,13 @@ PERF_BASE=http://localhost:5196/ node tools/perf/capture.mjs --out cand --preset
   `free-ggb`, `free-sfo`). Add `--aircraft a320neo` etc. for aircraft-specific changes, `--preset low|medium|ultra` for
   preset changes, `--extra '&device=tablet'` for a device class (the preset each capture really ran is written to
   `capture.json`: the HUD is hidden with CSS only, see 4.7 item 4).
+- İstanbul (`--map ist`: opened at LTFM-35L with `&map=ist`; also `scenes.mjs --map ist` and the `ab.mjs` plan field
+  `"map": "ist"`, example `tools/perf/plans/ist-aa.json`): `ist-ltfm-apron`, `ist-ltfm-final-35l` (3 NM, 3° glide path),
+  `ist-ltfj-apron`, `ist-ltba-apron`, `ist-bogaz-low` (80 m, 1.2 km before 15 Temmuz Şehitler Köprüsü),
+  `ist-sultanahmet-300`, besides `ist-peninsula`, `ist-bogaz`, `ist-ltfm-ground`, the `ist-free-*` cameras.
+  `capture.json` records each pose's camera and aircraft height above the ground (nothing underground). Photo
+  comparison of the airports and the 12 landmarks: `tools/qa/ref_compare/ref_compare.mjs` (subjects.json; local
+  Wikimedia Commons references only).
 - Pass rule (`ssim.py`): SSIM ≥ min(0.995, noise SSIM − 0.002) and the worst 64 px tile ≥ noise tile-min − 0.02; the
   heat map (red = structural difference) is attached to the review. "Exact" changes (e.g. the terrain land branch)
   must stay at the noise floor; "approximate" changes (texture compression, resolution, LOD, shadow caching) need the
