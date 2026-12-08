@@ -24,7 +24,7 @@
 //   ffc.onReset()                main.js resetFlight()
 //   ffc.toggle()
 // ctx = { state, scene, camera, hud, landing, touch, aircraft, set, leave(url), compile(object3d) → Promise, canToggle() }
-import { createChallengeTracker, loadChallengeProgress, recordChallenge, boardOffer, submissionKey, loadChallengeSet, CHALLENGES } from './challenges.js';
+import { createChallengeTracker, loadChallengeProgress, recordChallenge, boardOffer, submissionKey, sendMarked, resultKey, runStart, loadChallengeSet, CHALLENGES } from './challenges.js';
 
 export { loadChallengeSet };
 import { LANDING_BANDS } from './landing-score.js';
@@ -195,10 +195,11 @@ export function createFreeFlightChallenges(ctx) {
   }
   function resultExtras(e, r, prog = null) {
     return {
-      newBest: prog ? prog.newBest : false, prevBest: prog ? prog.prevBest : 0, best: progress[pkey(e)] || null,
+      newBest: prog ? prog.newBest : false, prevBest: prog ? prog.prevBest : 0, best: progress[resultKey(e, r)] || null,
       submit: r.ok && !r.submitted ? { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, assisted: !!r.assisted } : null,
       onPlay: () => playMission(e.id),
-      onSubmitted: () => { r.submitted = true; submitted.add(submissionKey(pkey(e), e.board, r.assisted, r.score)); },
+      // (the run's own day: an answer arriving after İstanbul midnight must not mark tomorrow's key)
+      onSubmitted: () => { r.submitted = true; submitted.add(submissionKey(resultKey(e, r), e.board, r.assisted, r.score)); },
       weekly: r.weekly || null,
     };
   }
@@ -207,11 +208,12 @@ export function createFreeFlightChallenges(ctx) {
     if (!e) return;
     // (the store read again: another tab may have flown a better run since this page loaded)
     progress = loadChallengeProgress(set.map);
-    const best = progress[pkey(e)];
+    const key = pkey(e);   // (the day the board opened for: kept for its acknowledgement)
+    const best = progress[key];
     const r = { id, board: e.board, title: e.def.title, ac, ok: false, noRun: true, day: e.def.daily ? e.day : undefined };
-    const offer = boardOffer(set.map, pkey(e), e.def, e.board, submitted);   // (never an older record to a versioned board)
+    const offer = boardOffer(set.map, key, e.def, e.board, submitted);   // (never an older record to a versioned board)
     panel.showResult(r, {
-      best, onPlay: () => playMission(id), onSubmitted: () => { if (offer) submitted.add(submissionKey(pkey(e), e.board, offer.assisted, offer.score)); },
+      best, onPlay: () => playMission(id), onSubmitted: () => { if (offer) submitted.add(submissionKey(key, e.board, offer.assisted, offer.score)); },
       submit: offer,
     });
   }
@@ -296,7 +298,7 @@ export function createFreeFlightChallenges(ctx) {
     // done / fail
     const r = data;
     if (e.def.objective && e.def.objective.profile && landing && landing.setProfile) landing.setProfile(null);
-    const prog = recordChallenge(pkey(e), { ok: r.ok, score: r.score, stars: r.stars, ac, assisted: !!r.assisted, board: e.board }, set.map);
+    const prog = recordChallenge(resultKey(e, r), { ok: r.ok, score: r.score, stars: r.stars, ac, assisted: !!r.assisted, board: e.board }, set.map);
     progress = loadChallengeProgress(set.map);
     session.push(r);
     if (session.length > 20) session.shift();
@@ -307,9 +309,9 @@ export function createFreeFlightChallenges(ctx) {
     if (r.ok) {   // retention: the day joins the streak; this week's free-flight pick also goes to its weekly board
       const st = noteActivity('ffc');
       if (st && st.newDay) streakToast(st);
-      // (the week the run started in: one begun on Sunday evening and finished after Monday 00:00 still counts for it;
-      // an assisted result: the weekly board's "Destekli" list)
-      const wk = weeklyFor({ ff: e.id }, new Date(Date.now() - 1000 * (Number.isFinite(r.time) ? r.time : 0)));
+      // (the week the run started in: one begun on Sunday evening and finished after Monday 00:00 still counts for it —
+      // a series from its first landing; an assisted result: the weekly board's "Destekli" list)
+      const wk = weeklyFor({ ff: e.id }, runStart(r));
       if (wk) r.weekly = { pick: wk, p: submitQuiet({ board: boardFor(wk.board, r.assisted), score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, weekly: wk.key, assisted: !!r.assisted }) };
     }
     if (crashing) return;   // the crash handler shows the flight's results
@@ -336,8 +338,10 @@ export function createFreeFlightChallenges(ctx) {
       if (x === primary) continue;
       const worth = x.r.ok && (x.prog.newBest || x.e.def.kind === 'series');
       if (worth && !x.r.submitted) {
-        x.r.submitted = true; submitted.add(submissionKey(pkey(x.e), x.e.board, x.r.assisted, x.r.score));
-        submitQuiet({ board: boardFor(x.e.board, x.r.assisted), day: x.r.day || '', score: x.r.score, stars: x.r.stars, sec: x.r.time == null ? undefined : x.r.time, ac, assisted: !!x.r.assisted });
+        // (marked sent while in flight, unmarked if the server did not take it: a failed POST stays on offer in "Sıralama")
+        const key = submissionKey(resultKey(x.e, x.r), x.e.board, x.r.assisted, x.r.score), r = x.r;
+        sendMarked(() => submitQuiet({ board: boardFor(x.e.board, r.assisted), day: r.day || '', score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, assisted: !!r.assisted }),
+          () => { r.submitted = true; submitted.add(key); }, () => { r.submitted = false; submitted.delete(key); });
       }
     }
   }

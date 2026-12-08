@@ -21,6 +21,7 @@
 //   node infra/leaderboard/build_rules.mjs
 import { writeFileSync, readFileSync } from 'node:fs';
 import { missionMaxScore } from '../../src/missions/score-max.js';
+import { landingBoardStars } from '../../src/missions/landing-challenges.js';
 
 const OUT = new URL('./lambda/rules.json', import.meta.url);
 const AIRCRAFT = ['f16', 'f22', 'a320neo', 'b737', 'uh60'];
@@ -44,14 +45,8 @@ function starList(m) {
 
 // A free-flight landing (kind 'landing') or runway emergency (a land objective that needs 1★) rates its card the same
 // way: [40, 70, 90] × score.landing (+ base). The ditch keeps no thresholds (its runway fallback may score a 0★ card).
-function ffLandingStars(c) {
-  if (c.stars !== 'landing') return null;
-  const sc = c.score || {}, o = c.objective;
-  const land = c.kind === 'landing' || (c.kind === 'emergency' && o && o.type === 'land' && (o.minStars ?? 1) >= 1);
-  if (!land || sc.xw) return null;
-  const k = sc.landing ?? 10, b = sc.base || 0;
-  return [b + 40 * k, b + 70 * k, b + 90 * k];
-}
+// (src/missions/landing-challenges.js landingBoardStars: the client offers stored records by the same thresholds)
+const ffLandingStars = (c) => (c.stars === 'landing' && c.kind !== 'series' && c.kind !== 'daily-land' ? landingBoardStars(c) : null);
 
 const warnings = new Set();
 const missions = {};

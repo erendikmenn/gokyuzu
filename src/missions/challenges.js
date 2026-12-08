@@ -38,7 +38,7 @@
 import { buildMission, BRIDGES, SF_CATALOG, loadMissionCatalog } from './catalog.js';
 import { createObjective } from './objectives.js';
 import { FT, KT, FPM, fmtTime, fmtInt, istanbulDay } from './util.js';
-import { dailyLandingEnd, endLabel, maxLandingChallengeScore, minLandingChallengeScore, DAILY_LAND_MIN_LENGTH, NO_DAILY_LANDING } from './landing-challenges.js';
+import { dailyLandingEnd, endLabel, maxLandingChallengeScore, minLandingChallengeScore, landingBoardStars, DAILY_LAND_MIN_LENGTH, NO_DAILY_LANDING } from './landing-challenges.js';
 
 const ALL = ['f16', 'f22', 'a320neo', 'b737', 'uh60'];
 const FIXED = ['f16', 'f22', 'a320neo', 'b737'];
@@ -242,16 +242,40 @@ export function submittableBest(p, board) {
 
 /** Key of one submission (a stored best sent from "Sıralama" or a result): progress key, board, list, score. */
 export const submissionKey = (key, board, assisted, score) => `${key}|${board}|${assisted ? 'as' : 'm'}|${score}`;
+/** Stars a score proves on a challenge's board (the leaderboard's thresholds: a threshold board's, a landing-rated
+ *  board's card thresholds), at least 1; null: the board rates no score (lower-is-better, crosswind, ditching). */
+export function boardStarsFor(def, score) {
+  if (Array.isArray(def.stars)) return def.lower ? null : starsFor(def, score);
+  const th = landingBoardStars(def);
+  return th ? Math.min(3, Math.max(1, th.filter((t) => score >= t).length)) : null;
+}
 /**
  * What "Sıralama" offers for a challenge (ff-runtime showBoard): the stored best a board may receive, read from the
  * store now (another tab may have flown since), unless that very record (board, list, score) was already sent this page.
- * Stars unknown (an older client's record): rated from the score (threshold boards), else 1.
+ * Stars unknown (an older client's record): the fewer of the most any run earned and what the score proves on the
+ * board (a board that rates no score: 1). → { score, stars, ac, assisted } | null
  */
 export function boardOffer(map, key, def, board, submitted) {
-  const o = submittableBest(loadChallengeProgress(map)[key], board);
+  const p = loadChallengeProgress(map)[key], o = submittableBest(p, board);
   if (!o || submitted.has(submissionKey(key, board, o.assisted, o.score))) return null;
-  return o.stars != null ? o : { ...o, stars: Array.isArray(def.stars) && !def.lower ? starsFor(def, o.score) : 1 };
+  if (o.stars != null) return o;
+  const earned = boardStarsFor(def, o.score);   // (p.stars: the most any run earned)
+  return { ...o, stars: earned == null ? 1 : Math.max(1, Math.min(p.stars || 1, earned)) };
 }
+
+/** A quiet submission (retention/lb.js submitQuiet → result | null): marked sent while it is in flight (no second POST
+ *  of the same record from "Sıralama" meanwhile), unmarked if the server did not take it (a failed POST stays on offer
+ *  there). → the same promise's result */
+export function sendMarked(send, mark, unmark) {
+  mark();
+  let p;
+  try { p = Promise.resolve(send()); } catch (e) { p = Promise.reject(e); }   // (the POST starts now)
+  return p.then((r) => { if (!r) unmark(); return r; }, () => { unmark(); return null; });
+}
+/** Progress key of a result: a daily challenge's day is the run's own (r.day), not the entry's day when it is read. */
+export const resultKey = (e, r) => (e.def.daily ? `${e.id}@${(r && r.day) || e.day}` : e.id);
+/** When a run began (the weekly board it counts for): the series' first landing (startedAt), else its end − its time. */
+export const runStart = (r, now = Date.now()) => new Date(Number.isFinite(r.startedAt) ? r.startedAt : now - 1000 * (Number.isFinite(r.time) ? r.time : 0));
 
 /**
  * A map's challenge set: San Francisco's at once; another map's from src/missions/<id>/challenges.js (CHALLENGES in
@@ -295,10 +319,11 @@ export function createChallengeTracker(o = {}) {
       progress: () => '',
     };
   }
-  function finish(e, ok, { score = 0, stars = 0, time = null, rows = [], reason = '', landing = null, assisted = !!(landing && landing.assisted) } = {}) {
+  function finish(e, ok, { score = 0, stars = 0, time = null, rows = [], reason = '', landing = null, assisted = !!(landing && landing.assisted), startedAt = null } = {}) {
     e.status = 'idle';
     const r = { id: e.id, board: e.board, title: e.def.title, ok, reason, score: ok ? Math.round(score) : 0, stars: ok ? stars : 0, time, rows, ac: aircraft, landing };
     if (e.def.daily) r.day = e.day || istanbulDay();
+    if (Number.isFinite(startedAt)) r.startedAt = startedAt;   // (wall clock: a series spans landings, its time is null)
     if (assisted) r.assisted = true;   // a landing with assisted flight / the autopilot (card.assisted): the "Destekli" lists
     e.last = r;
     emit(ok ? 'done' : 'fail', e, r);
@@ -599,7 +624,7 @@ export function createChallengeTracker(o = {}) {
   function seriesEntry(def) {
     const e = base(def);
     const need = def.need || 3, k = (def.score && def.score.landing) || 10;
-    let run = [];
+    let run = [], t0Wall = 0;
     const broken = (why) => { run = []; e.status = 'idle'; emit('abort', e, why); };
     e.onLanding = (card) => {
       if (!card) return;
@@ -609,14 +634,14 @@ export function createChallengeTracker(o = {}) {
         return;
       }
       run.push(card);
-      if (run.length === 1) { e.status = 'run'; e.t0 = 0; e.runs++; emit('start', e, null); }
+      if (run.length === 1) { e.status = 'run'; e.t0 = 0; e.runs++; t0Wall = Date.now(); emit('start', e, null); }
       if (run.length < need) { emit('message', e, `${def.title}: ${run.length}/${need}`); return; }
       const rows = run.map((c, i) => [`${i + 1}. iniş${c.runway ? ` · ${c.runway.replace(/^K/, '')}` : ''}`, `${'★'.repeat(c.stars)} ${c.points}/100`, c.points * k]);
       const score = run.reduce((a, c) => a + c.points, 0) * k;
       const stars = Math.min(...run.map((c) => c.stars));
       const assisted = run.some((c) => c.assisted);
       run = [];
-      finish(e, true, { score, stars, rows, assisted });
+      finish(e, true, { score, stars, rows, assisted, startedAt: t0Wall });
     };
     e.crash = () => { if (run.length) broken('broken'); return false; };
     e.reset = () => {};   // land, R, land again: the series goes on
