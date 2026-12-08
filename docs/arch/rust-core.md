@@ -375,6 +375,8 @@ until the first aircraft is built), and `__game.fdmReason` (a string) why it is 
 - [x] a game-level smoke test with `?fdm=wasm` (`tools/qa/fdm-wasm.mjs`)
 - [x] route edge cases: base leg that does not fit at 0.5 stays outside (comment + tests 48df6ab, 5206816); NaN
       altitude / speed = none (033719e, 299ba55); off-world approach end ids + approachRunway on the first call
-      (4c3eb46, 57975e6)
+      (4c3eb46, 57975e6); setApproach while the old approach is flown, or on an idle route, restarts the new one from
+      its first point, built from the present position (map.js approach(rw), setFlight on a category change; a
+      route-approach parity step). An approach already captured (LOC / G/S) keeps flying its ILS
 - [ ] the paired browser A/B JS ↔ WASM (plan: docs/perf/fdm-wasm-ab.md)
 - [ ] a live JS / WASM compare of route approaches over terrain and obstacles (the recordings' world is flat)

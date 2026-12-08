@@ -218,6 +218,22 @@ export const FW_ROUTE = {
     r.fly(40, inp);
     r.rt.clearApproach();
     r.fly(10, inp);
+    // a new approach while the old one is flown (map.js approach(rw) / setFlight): a user point passed and the threshold
+    // leg active, then the parallel runway, then another category's procedure: each restarts from the new approach's
+    // first point, built from the present position (route.js setApproach restart, `here`)
+    r.rt.clear();
+    r.reset(on(11000, 0, 30), { approach: false, gearDown: false, flapIndex: 1 });
+    r.sync(inp);
+    r.fly(0.5, inp);
+    const u = on(10500, 0);
+    r.rt.add(u.x, u.z);
+    r.rt.setApproach(rwName, spec.category);
+    r.command('autopilot');
+    r.fly(60, inp);
+    r.rt.setApproach(rwName === 'KSFO 28R' ? 'KSFO 28L' : 'KSFO 28R', spec.category);
+    r.fly(10, inp);
+    r.rt.setApproach(rwName, 'fighter');
+    r.fly(10, inp);
     // the full approach
     r.rt.clear();
     const start = spec.id === 'b737' ? { ...CITY, speed: spec.spawnSpeed } : { ...GGB, speed: spec.spawnSpeed };
