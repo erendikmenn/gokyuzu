@@ -260,12 +260,14 @@ function attitude(f, out) {
   out.roll = Math.atan2(-_r.y, _u.y) / DEG;
   const hz = Math.hypot(_f.x, _f.z);
   out.hdg = Number.isFinite(f.heading) ? wrap360(f.heading) : (hz > 1e-3 ? wrap360(Math.atan2(_f.x, -_f.z) / DEG) : 0);
-  // angle of attack / sideslip above 5 m/s through the air (taxiing: 0): the model's published values (degrees, through
-  // the air: weather.js wind included; every host publishes them), else from the body-frame velocity
+  // angle of attack / sideslip above 5 m/s over the ground (taxiing, parked in a wind: 0) and through the air: the
+  // model's published values (degrees, through the air: weather.js wind included; every host publishes them), else from
+  // the body-frame velocity
   const v = f.velocity;
   const spd = Number.isFinite(f.airspeed) ? f.airspeed : v ? v.length() : 0;   // (= |velocity| without wind)
-  if (spd > 5 && Number.isFinite(f.aoa) && Number.isFinite(f.sideslip)) { out.aoa = f.aoa; out.beta = f.sideslip; return out; }
-  if (v && spd > 5) {
+  const moving = !!v && v.lengthSq() > 25 && spd > 5;
+  if (moving && Number.isFinite(f.aoa) && Number.isFinite(f.sideslip)) { out.aoa = f.aoa; out.beta = f.sideslip; return out; }
+  if (moving) {
     _q.copy(q).invert();
     _v.copy(v).applyQuaternion(_q);
     out.aoa = Math.atan2(-_v.y, -_v.z) / DEG;

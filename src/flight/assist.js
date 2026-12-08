@@ -37,6 +37,7 @@
 // limited (the lever comes up), attitude limits; "İnişe geç" = slow down, hover, coupled vertical descent (not onto water).
 // Units: SI, radians inside; no DOM (runs in Node: tests/assist.test.mjs). No allocations per frame.
 import { DEG, KT, G0, clamp, lerp, smoothstep, moveToward, wrapPi } from './fixedwing-util.js';
+import { holdBlendAt } from './helicopter-afcs.js';
 import { runwayEnds, approachGeometry, findApproach } from './fixedwing-autopilot.js';
 
 const AIM = 300;                               // glide-path aim point past the threshold (fixedwing-autopilot.js)
@@ -843,7 +844,17 @@ class HeliAssist {
     }
     const gs = Math.hypot(m._sens.gsF, m._sens.gsR);
     a.water = water(m._pos.x, m._pos.z);
-    if (ap.mode === 'cruise' || ap.mode === 'nav') { a.stage = 'slow'; ap.speed = moveToward(ap.speed, 0, 3 * dt); return; }
+    if (ap.mode === 'cruise' || ap.mode === 'nav') {
+      a.stage = 'slow'; ap.speed = moveToward(ap.speed, 0, 3 * dt);
+      // the hold's air → ground blend follows the slowing command (weather: braking over the ground below ≈ 30 kt, so
+      // the hover handoff comes in a tail wind too; no effect without wind)
+      const b = holdBlendAt(ap.speed);
+      if (ap.mode === 'cruise' && m.afcs.uB > b) m.afcs.uB = b;
+      // the command down to zero in a wind: the hover hold brakes over the ground from here (the cruise hold would fly
+      // backwards through the air, weathervane and drift with it)
+      if (ap.mode === 'cruise' && ap.speed === 0 && m._wx && m._wx.windy) m.afcs.toHover = true;
+      return;
+    }
     if (ap.mode !== 'hover') return;
     if (a.water) {                                   // never down onto the water: hold the hover, the player moves on
       if (a.stage !== 'water') { a.stage = 'water'; this._emit('water'); }

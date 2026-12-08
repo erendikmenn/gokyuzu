@@ -20,7 +20,7 @@ import { runwayEnds } from '../../../src/flight/fixedwing-autopilot.js';
 const ROOT = new URL('../../../', import.meta.url);
 const DEG = 180 / Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'vrs', 'landing', 'failures', 'autorotation', 'tailrotor', 'wind-takeoff', 'wind-hover', 'wind-climb'];
+const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'vrs', 'landing', 'failures', 'autorotation', 'tailrotor', 'wind-takeoff', 'wind-hover', 'wind-climb', 'wind-handsoff'];
 
 const args = process.argv.slice(2);
 const outDir = args.shift();
@@ -255,6 +255,21 @@ const S = {
     r.fly(15, inp, (t, f, inp) => { inp.throttle = clamp(f.collective + 0.003, 0, 0.85); inp.pitch = pitchStick(f, -3); inp.roll = rollStick(f, 0); });
     r.command('autopilot');
     r.fly(25, inp);
+  },
+  // airborne reset at 70 kt over the ground in a 20 kt tail wind, hands off (speed hold seeded from the first sample);
+  // the AP engaged in the frame of a setWeather and of a weather reset (captured from the first fresh sample)
+  'wind-handsoff'(r) {
+    r.reset({ x: 0, z: 0, heading: 0 });   // (a snapshot needs a reset model)
+    r.weather({ windFromDeg: 180, windKt: 20 });
+    r.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: 70 * 0.514444 });
+    const inp = input({ throttle: r.f.pendingThrottle });
+    r.fly(30, inp);
+    r.weather({ windFromDeg: 20, windKt: 15, seed: 3 });
+    r.command('autopilot');
+    r.fly(20, inp);
+    r.reset({ x: 0, z: 0, heading: 1, altitude: 300, speed: 50 });
+    r.command('autopilot');
+    r.fly(15, inp);
   },
   // coupled hover landing: 40 m AGL at 10 m/s, AFCS engaged in hover (radar altitude), beep down to the ground,
   // the landing mode lowers the collective after touchdown

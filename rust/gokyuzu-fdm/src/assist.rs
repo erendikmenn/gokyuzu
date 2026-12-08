@@ -16,7 +16,7 @@ use crate::autopilot::{approach_geometry, find_approach, ApReason, Geo, RunwayEn
 use crate::events::{AssistEv, Ev};
 use crate::fixedwing::{Action, FixedWing, Input, Law, W};
 use crate::helicopter::{HAction, HInput, HelicopterModel};
-use crate::heli_afcs::HMode;
+use crate::heli_afcs::{hold_blend_at, HMode};
 use crate::js::{is_finite, nn, or, truthy};
 use crate::jsmath as m;
 use crate::util::{clamp, lerp, move_toward, smoothstep, wrap_pi, DEG, G0, KT, PI};
@@ -937,7 +937,15 @@ impl HeliAssist {
         let gs = m::hypot2(m.sens.gs_f, m.sens.gs_r);
         a.water = is_water(w, m.pos.x, m.pos.z);
         let mode = m.afcs.ap.mode;
-        if mode == HMode::Cruise || mode == HMode::Nav { a.stage = Stage::Slow; m.afcs.ap.speed = move_toward(m.afcs.ap.speed, 0.0, 3.0 * dt); self.app = Some(a); return; }
+        if mode == HMode::Cruise || mode == HMode::Nav {
+            a.stage = Stage::Slow; m.afcs.ap.speed = move_toward(m.afcs.ap.speed, 0.0, 3.0 * dt);
+            // the hold's air -> ground blend follows the slowing command; the command at zero in a wind: hover hold
+            // (assist.js; no effect without wind)
+            let bl = hold_blend_at(m.afcs.ap.speed);
+            if mode == HMode::Cruise { if let Some(ub) = m.afcs.u_b { if ub > bl { m.afcs.u_b = Some(bl); } } }
+            if mode == HMode::Cruise && m.afcs.ap.speed == 0.0 && m.wx.as_ref().map_or(false, |w| w.windy) { m.afcs.to_hover = true; }
+            self.app = Some(a); return;
+        }
         if mode != HMode::Hover { self.app = Some(a); return; }
         if a.water {
             if a.stage != Stage::Water { a.stage = Stage::Water; Self::emit(m, AssistEv::Water, &[]); }

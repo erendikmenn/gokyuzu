@@ -1239,12 +1239,95 @@ let curve = [];
     fly(f, flatWorld, inp, 0.5);
     const r = createRoute(); f.setRoute(r); r.add(0, -20000, { alt: 300 }); r.add(0, -40000, { alt: 300 });
     f.engageNav(); fly(f, flatWorld, inp, 1 / 60);
+    const navMode = f.afcs.ap.on && f.afcs.ap.mode === 'nav';
     f.setRoute(null); fly(f, flatWorld, inp, 1 / 60);
     const mode = f.afcs.ap.mode, x0 = f.position.x, z0 = f.position.z;
     let dr = 0;
     fly(f, flatWorld, inp, 60, 1 / 60, (t, f) => { dr = Math.max(dr, Math.hypot(f.position.x - x0, f.position.z - z0)); });
     check('34i. Route engaged and cleared in a hover in a 20 kt head wind: hover hold follows (over the ground), point held < 5 m in 60 s',
-      mode === 'hover' && f.afcs.ap.mode === 'hover' && dr < 5 && !f.crashed, `mode after clear ${mode}, drift ${dr.toFixed(2)} m, IAS ${(f.ias / KT).toFixed(1)} kt`);
+      navMode && mode === 'hover' && f.afcs.ap.mode === 'hover' && dr < 5 && !f.crashed, `nav engaged ${navMode}, mode after clear ${mode}, drift ${dr.toFixed(2)} m, IAS ${(f.ias / KT).toFixed(1)} kt`);
+  }
+  // j) cruise → hover selector on the speed over the ground: a cruise hold hovering in a 20 kt head wind (airspeed ≈ 10 m/s
+  //    > 9, ground speed ≈ 0) becomes the hover hold in the next frame
+  {
+    const f = make();
+    f.setWeather({ windFromDeg: 0, windKt: 20 });
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 300, speed: 0 }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 2);
+    f.command('autopilot');
+    const engaged = f.afcs.ap.mode;
+    f.afcs.ap.mode = 'cruise';
+    fly(f, flatWorld, inp, 1 / 60);
+    const m1 = f.afcs.ap.mode;
+    // (descending at 12 m/s: the selector looks at the horizontal ground speed, not the climb / descent)
+    f.velocity.y = -12; f.afcs.ap.mode = 'cruise';
+    fly(f, flatWorld, inp, 1 / 60);
+    check('34j. Cruise hold hovering in a 20 kt head wind (V ≈ 10 m/s, ground speed ≈ 0; also sinking 12 m/s): hover hold in the next frame',
+      engaged === 'hover' && m1 === 'hover' && f.afcs.ap.mode === 'hover' && f.airspeed > 9, `engaged ${engaged}, then ${m1}, sinking ${f.afcs.ap.mode}, airspeed ${f.airspeed.toFixed(1)} m/s, GS ${hspeed(f).toFixed(2)} m/s`);
+  }
+  // k) airborne reset at 70 kt over the ground in a 20 kt tail wind, AP off, hands off: the speed hold is seeded from
+  //    the first sample (blend, reference and history together): altitude within 15 m, ground speed within 5 kt for 90 s
+  {
+    const f = make();
+    f.setWeather({ windFromDeg: 180, windKt: 20 });
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: 70 * KT }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    let dh = 0, dg = 0;
+    fly(f, flatWorld, inp, 90, 1 / 60, (t, f) => { dh = Math.max(dh, Math.abs(f.position.y - 350)); dg = Math.max(dg, Math.abs(hspeed(f) - 70 * KT)); });
+    check('34k. Airborne reset at 70 kt GS in a 20 kt tail wind, AP off, hands off: altitude ±15 m and GS ±5 kt for 90 s',
+      dh < 15 && dg < 5 * KT && !f.onGround && !f.crashed, `worst |Δh| ${dh.toFixed(1)} m, worst |ΔGS| ${(dg / KT).toFixed(1)} kt, alt ${f.position.y.toFixed(0)} m`);
+  }
+  // l) assisted landing requested at 100 kt over the ground in a 30 kt tail wind (350 m): brakes over the ground to the
+  //    hover handoff and touches down within 200 s
+  {
+    const f = make();
+    f.setWeather({ windFromDeg: 180, windKt: 30 });
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: 100 * KT }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    f.setAssist(true);
+    fly(f, flatWorld, inp, 2);
+    const req = f.assist.requestApproach();
+    let td = null;
+    for (let i = 0; i < 200 * 60 && td === null; i++) { f.step(1 / 60, inp, flatWorld); if (f.onGround) td = (i + 1) / 60; }
+    check('34l. Assisted landing at 100 kt GS in a 30 kt tail wind (350 m): touchdown within 200 s',
+      req && td !== null && !f.crashed, `requested ${req}, touchdown ${td === null ? '—' : td.toFixed(1) + ' s'}, mode ${f.afcs.ap.mode}, alt ${f.position.y.toFixed(0)} m, GS ${(hspeed(f) / KT).toFixed(1)} kt`);
+  }
+  // m) route at 110 kt in a 12 kt head wind: engaged from the hover or at 80 kt over the ground, the same true airspeed
+  //    (±2 kt) after 180 s (route following holds the speed through the air whatever the engagement speed)
+  {
+    const tas = [];
+    for (const sk of [0, 80]) {
+      const f = make();
+      f.setWeather({ windFromDeg: 0, windKt: 12 });
+      f.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: sk * KT }, flatWorld);
+      const inp = newInput({ throttle: f.pendingThrottle });
+      fly(f, flatWorld, inp, 1);
+      const r = createRoute(); f.setRoute(r); r.add(0, -60000, { alt: 350 }); r.add(0, -120000, { alt: 350 }); r.setDefaultSpeed({ ias: 110 * KT });
+      f.engageNav();
+      fly(f, flatWorld, inp, 180);
+      tas.push(f.airspeed / KT);
+    }
+    check('34m. Route at 110 kt in a 12 kt head wind, engaged in the hover / at 80 kt GS: same TAS (±2 kt) after 180 s',
+      Math.abs(tas[0] - tas[1]) < 2, `TAS ${tas.map((v) => v.toFixed(1)).join(' / ')} kt`);
+  }
+  // n) AP engaged in the frame of a setWeather (stale sensors): captures from the first fresh sample, the same IAS as
+  //    engaged a frame later (±1 kt after 90 s)
+  {
+    const ias = [];
+    for (const adv of [0, 1]) {
+      const f = make();
+      f.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: 77 * KT }, flatWorld);
+      const inp = newInput({ throttle: f.pendingThrottle });
+      fly(f, flatWorld, inp, 2);
+      f.setWeather({ windFromDeg: 180, windKt: 20 });
+      if (adv) fly(f, flatWorld, inp, 1 / 60);
+      f.command('autopilot');
+      fly(f, flatWorld, inp, 90);
+      ias.push(f.ias / KT);
+    }
+    check('34n. AP engaged in the frame of setWeather (20 kt tail wind at 77 kt GS) = engaged a frame later (±1 kt IAS after 90 s)',
+      Math.abs(ias[0] - ias[1]) < 1, `IAS ${ias.map((v) => v.toFixed(2)).join(' / ')} kt`);
   }
   // e) ISA +20 °C at 1000 m: less engine power available, more hover power (density altitude)
   {

@@ -1757,6 +1757,27 @@ for (const id of IDS) {
       td && !f.crashed && crab > 3 && Math.abs(td.x) < 5 && Math.abs(td.hdg) < 2 && Math.abs(td.roll) < 6 && -td.vs > 0.3 && -td.vs < 1.25 && Math.abs(f.position.x) < 5,
       td ? `final crab ${crab.toFixed(1)}°, touchdown x ${td.x.toFixed(1)} m, heading ${td.hdg.toFixed(1)}°, roll ${td.roll.toFixed(1)}°, sink ${(-td.vs).toFixed(2)} m/s, stop x ${f.position.x.toFixed(1)} m` : f.crashReason ?? 'no touchdown');
   }
+  // calm weather (seed only / zero wind): the wind laws stay off (no LOC drift term, no flare decrab), the autoland
+  // trajectory is bit-identical to no weather through touchdown
+  if (!F) {
+    const run = (wx) => {
+      const w = flatWorld({ runways: TEST_RUNWAYS, isOnRunway: (x, z) => Math.abs(x) < 30 && z < 50 && z > -4050 });
+      const f = model(id);
+      if (wx) f.setWeather(wx);
+      const d = 6000;
+      f.reset({ x: 40, z: d - 300, heading: 3 * RAD, altitude: ELEV + d * Math.tan(3 * RAD) }, w, {});
+      const inp = input({ throttle: f.throttle });
+      f.step(0, inp, w); f.command('autopilot');
+      const tr = []; let td = false, dc = false;
+      f.on('touchdown', () => { td = true; });
+      fly(f, w, inp, 150, 1 / 60, (t, f) => { tr.push(f.position.x, f.position.y, f.heading); if (f.ap.st.decrab) dc = true; if (td && f.groundSpeed < 30) return false; });
+      return { tr, td, dc, crashed: f.crashed };
+    };
+    const a = run(null), b = run({ seed: 7 }), c = run({ windFromDeg: 90, windKt: 0, oatDevC: 0, seed: 3 });
+    const same = (u) => u.tr.length === a.tr.length && u.tr.every((v, i) => Object.is(v, a.tr[i]));
+    check(id, 'Weather: calm settings (seed only, zero wind): LOC drift / flare decrab off, autoland trajectory bit-identical to no weather',
+      a.td && !a.crashed && same(b) && same(c) && !b.dc && !c.dc, `touchdown ${a.td}, seed-only ${same(b) ? 'identical' : 'differs'}, zero wind ${same(c) ? 'identical' : 'differs'}, decrab ${b.dc || c.dc}`);
+  }
   // OAT: a hot day lengthens the ground roll (lower density, and above ISA+15 less thrust for the airliners)
   {
     const roll = (dT) => {
