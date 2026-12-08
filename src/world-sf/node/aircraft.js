@@ -4,6 +4,7 @@ import {
   Fn, If, Discard, vec2, vec3, vec4, float, positionGeometry, positionView, normalViewGeometry, varying, materialReference,
   materialColor, smoothstep, clamp, mix, max, min, abs, pow, length, normalize, dot, atan, floor, fract, sin, exp, select,
   uv, property, diffuseColor, reference, positionLocal, dFdx, dFdy, exp2, log2, ceil,
+  attribute, varyingProperty, cameraPosition, cross, sqrt, step,
 } from 'three/tsl';
 import { registerPort, withSource } from '../../core/node-ports.js';
 
@@ -173,3 +174,45 @@ registerPort('f22-plume', (m) => {
   })();
   return nm;
 }, 'f22 plume');
+
+// ---- app/smoke.js: display-smoke trails (VS / FS), key 'smoke-trail' --------------------------------------------------
+// one instanced camera-facing strip per segment; the mesh sits at the origin, so the local position is the world one
+registerPort('smoke-trail', (m) => {
+  const nm = withSource(new MeshBasicNodeMaterial(), m);
+  const S = (name, type) => materialReference(`uniforms.${name}.value`, type);
+  const uTime = S('uTime', 'float'), uLife = S('uLife', 'float'), uW0 = S('uW0', 'float'), uGrow = S('uGrow', 'float');
+  const uSink = S('uSink', 'float'), uDrift = S('uDrift', 'vec3'), uNear = S('uNear', 'float'), uOpacity = S('uOpacity', 'float');
+  const uSun = S('uSun', 'vec3'), uSunDir = S('uSunDir', 'vec3'), uAmb = S('uAmb', 'vec3');
+  const aP0 = attribute('aP0', 'vec3'), aP1 = attribute('aP1', 'vec3'), aT = attribute('aT', 'vec2'), aCol = attribute('aCol', 'vec4');
+  const vA = varyingProperty('float', 'vSmokeA'), vCol = varyingProperty('vec3', 'vSmokeCol');
+  const vUv = varyingProperty('vec2', 'vSmokeUv'), vWDir = varyingProperty('vec3', 'vSmokeWDir');
+  nm.positionNode = Fn(() => {
+    const x = positionGeometry.x;
+    const age = max(uTime.sub(mix(aT.x, aT.y, x)), 0);
+    const live = step(age, uLife).mul(step(0, aT.y.sub(aT.x).add(1e-6))).mul(aCol.w);
+    const p = mix(aP0, aP1, x).add(uDrift.mul(age)).toVar();
+    p.y.subAssign(uSink.mul(age));
+    const w = uW0.add(uGrow.mul(sqrt(age))).mul(live);
+    const seg = aP1.sub(aP0), L = length(seg);
+    const dir = select(L.greaterThan(1e-4), seg.div(max(L, 1e-4)), vec3(0, 0, 1));
+    const toCam = cameraPosition.sub(p), dCam = length(toCam);
+    const side0 = cross(dir, toCam.div(max(dCam, 1e-3))), sl = length(side0);
+    const side = select(sl.greaterThan(1e-3), side0.div(max(sl, 1e-3)), vec3(0, 1, 0));
+    p.addAssign(side.mul(positionGeometry.y).mul(w));
+    const k = age.div(uLife), fk = float(1).sub(k);
+    vA.assign(smoothstep(0, 0.06, age).mul(fk).mul(fk).mul(smoothstep(uNear, uNear.mul(3), dCam)).mul(live)
+      .mul(clamp(uW0.mul(2.5).div(max(w, 1e-3)), 0.25, 1)));
+    vUv.assign(vec2(x, positionGeometry.y));
+    vCol.assign(aCol.xyz);
+    vWDir.assign(normalize(p.sub(cameraPosition)));
+    return p;
+  })();
+  nm.colorNode = Fn(() => {
+    const e = float(1).sub(vUv.y.mul(vUv.y));
+    const a = vA.mul(e).mul(e).mul(uOpacity);
+    Discard(a.lessThan(0.004));
+    const fwd = pow(max(dot(vWDir, uSunDir), 0), 4).mul(0.45).add(0.55);
+    return vec4(vCol.mul(uSun.mul(fwd).mul(0.55).add(uAmb.mul(1.6))), a);
+  })();
+  return nm;
+}, 'smoke trail');
