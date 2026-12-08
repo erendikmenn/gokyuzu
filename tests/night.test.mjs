@@ -76,6 +76,12 @@ check('pair: null sidecar', nightPairError(null, 2048, 2048) !== '');
 {
   const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), zlib = await import('node:zlib');
   const { nightDistError } = await import('../tools/deploy/night_pair_check.mjs');
+  const pngFrom = (w, h, raw, filterMethod = 0) => {   // an 8-bit RGB PNG from raw (filtered) rows, valid CRCs
+    const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+    const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t, 'latin1'), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+    const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 2; ih[11] = filterMethod;
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  };
   const png = (w, h) => {   // a real 8-bit RGB PNG, black
     const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
     const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t, 'latin1'), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
@@ -100,13 +106,14 @@ check('pair: null sidecar', nightPairError(null, 2048, 2048) !== '');
   check('release: 12-byte PNG, no exception', !/^THREW/.test(run(tree(png(256, 256).subarray(0, 12), good))) && run(tree(png(256, 256).subarray(0, 12), good)) !== '');
   check('release: JSON null, no exception', !/^THREW/.test(run(tree(png(256, 256), 'null'))) && run(tree(png(256, 256), 'null')) !== '');
   check('release: linked PNG is not published', /missing|only/.test(run(tree(png(256, 256), good, { link: true }))));
-  {   // a valid zlib stream whose first row has filter type 7 (Pillow cannot read the pixels)
-    const bad = png(256, 256), i = bad.indexOf('IDAT', 0, 'latin1');
-    const len = bad.readUInt32BE(i - 4), raw = zlib.inflateSync(bad.subarray(i + 4, i + 4 + len)); raw[0] = 7;
-    const d2 = zlib.deflateSync(raw), l = Buffer.alloc(4); l.writeUInt32BE(d2.length);
-    const crcB = Buffer.alloc(4);   // (CRC is not checked by the release check; any value)
-    const broken = Buffer.concat([bad.subarray(0, i - 4), l, Buffer.from('IDAT', 'latin1'), d2, crcB, bad.subarray(i + 4 + len + 4)]);
+  {   // a valid zlib stream whose first row has filter type 7 (Pillow cannot read the pixels), CRCs correct
+    const raw = Buffer.alloc(256 * (1 + 256 * 3)); raw[0] = 7;
+    const broken = pngFrom(256, 256, raw);
     check('release: bad row filter rejected', /filter type 7/.test(run(tree(broken, good))), run(tree(broken, good)));
+    const crcBad = png(256, 256); crcBad[crcBad.length - 20] ^= 1;   // (a byte inside IDAT)
+    check('release: bad CRC rejected', /CRC/.test(run(tree(crcBad, good))), run(tree(crcBad, good)));
+    const fm = pngFrom(256, 256, Buffer.alloc(256 * (1 + 256 * 3)), 1);
+    check('release: IHDR filter method 1 rejected', /filter method 1/.test(run(tree(fm, good))), run(tree(fm, good)));
   }
   check('release: size missing', /does not match size/.test(run(tree(png(256, 256), JSON.stringify({ box: [0, 0, 1, 1] })))));
   check('release: json missing', /only/.test(run(tree(png(256, 256), undefined))));

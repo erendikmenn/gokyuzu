@@ -21,9 +21,11 @@ export function nightDistError(dist, m) {
   }
 }
 /**
- * Width / height of the PNG after inflating all its image data and checking every row's filter type (throws when it
- * does not decode). The contract (src/world-sf/night_pair.js): 8-bit, non-interlaced, grey / grey+alpha / RGB / RGBA.
+ * Width / height of the PNG after checking every chunk's CRC and IHDR's methods, inflating all its image data and
+ * checking every row's filter type (throws when it does not decode). The contract (src/world-sf/night_pair.js): 8-bit, non-interlaced, grey / grey+alpha / RGB / RGBA.
  */
+const CRC_T = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+function crc32(b) { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
 export function decodePngSize(buf) {
   const SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   if (buf.length < 33 || !buf.subarray(0, 8).equals(SIG)) throw new Error('not a PNG');
@@ -33,7 +35,12 @@ export function decodePngSize(buf) {
     const len = buf.readUInt32BE(off), type = buf.toString('latin1', off + 4, off + 8);
     if (off + 12 + len > buf.length) throw new Error('truncated PNG');
     const data = buf.subarray(off + 8, off + 8 + len);
-    if (type === 'IHDR') { w = data.readUInt32BE(0); h = data.readUInt32BE(4); depth = data[8]; ch = { 0: 1, 2: 3, 4: 2, 6: 4 }[data[9]] || 0; interlace = data[12]; }
+    if (crc32(buf.subarray(off + 4, off + 8 + len)) !== buf.readUInt32BE(off + 8 + len)) throw new Error(`PNG ${type} chunk: bad CRC`);
+    if (type === 'IHDR') {
+      if (off !== 8 || len !== 13) throw new Error('PNG: IHDR is not the first 13-byte chunk');
+      w = data.readUInt32BE(0); h = data.readUInt32BE(4); depth = data[8]; ch = { 0: 1, 2: 3, 4: 2, 6: 4 }[data[9]] || 0; interlace = data[12];
+      if (data[10] !== 0 || data[11] !== 0) throw new Error(`PNG: compression ${data[10]} / filter method ${data[11]} (must be 0 / 0)`);
+    }
     else if (type === 'IDAT') idat.push(data);
     else if (type === 'IEND') break;
     off += 12 + len;
