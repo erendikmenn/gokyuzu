@@ -1517,7 +1517,9 @@ function ffTracker(aircraft, category, hooks = {}) {
   W.put({ x: 1400, y: 120, z: 500, onGround: false, first: true });
   circle(W.put, 220, 80, -1, 372, 270);        // the wrong way round: never completes
   check('Free flight Kız Kulesi: UH-60 right circle (220 m, 80 m) → run from the first checkpoint, done; F-16 left circle (1.5 km, 320 m) → done; the wrong way → no result',
-    sh && dh && dh.data.ok && dh.data.stars >= 2 && df && df.data.ok && df.data.stars >= 2 && !W.last('done'),
+    sh && dh && dh.data.ok && dh.data.stars >= 2 && df && df.data.ok && df.data.stars >= 2 && !W.last('done')
+    // (the results as the tracker produced them, as "Sıralama" would send them: the shipped rules take them)
+    && [[dh, 'uh60'], [df, 'f16']].every(([d, ac]) => checkScore({ mission: d.data.board, score: d.data.score, stars: d.data.stars, ac, sid: 'abcdefghijklmnopqrstuv', sec: Math.round(d.data.time) }, SCTX).ok),
     `${dh ? `${dh.data.score} ${dh.data.stars}★ in ${dh.data.time.toFixed(0)} s` : 'heli no done'} | ${df ? `${df.data.score} ${df.data.stars}★ in ${df.data.time.toFixed(0)} s` : 'jet no done'}`);
 }
 // 5c. gates runs: Boğaz low pass (clock from gate 1; 4 s above 500 ft costs the "Alçak kalma" points), Haliç frames
