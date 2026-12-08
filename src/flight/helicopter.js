@@ -166,7 +166,6 @@ export class HelicopterModel {
     this._lnav = createLnav();
     this.assist = null;           // assisted flight layer (src/flight/assist.js), created by setAssist(true)
     this._wx = null;              // weather state (src/flight/weather.js), null = still standard air
-    this._sensStale = false;      // weather set / weather reset since the last sensor sample (AP capture deferred)
     this._wxAgl = 0; this._wxV = 0; this._oatK = 1;
     this._navIn = { x: 0, z: 0, vx: 0, vz: 0, alt: 0, hdg: 0, category: 'helicopter', bankMax: 20 * DEG, rollTime: 1, onGround: true };
     this.mass = spec.mass.typical;
@@ -804,7 +803,7 @@ export class HelicopterModel {
     const P = this.P, s = this._s;
     this.failures.reset();          // a new flight: no failures (missions inject after the reset)
     this._resetInternals();
-    if (this._wx) { weatherReset(this._wx); this._sensStale = true; }
+    if (this._wx) weatherReset(this._wx);
     this._wxAgl = 0; this._wxV = 0;
     this.fuel = this.spec.mass.fuel;
     this.mass = this.spec.mass.empty + this._payload + this.fuel;
@@ -870,7 +869,7 @@ export class HelicopterModel {
       s.stab = this._stabilatorAngle((Math.max(0, -_v1.z) * Math.sqrt(this._atm.sigma)) / KT, t.collective, 0);
       this._aero(0);
       this._col = t.collective;
-      this.afcs.reset({ cLon: t.cLon, cLat: t.cLat, cPed: t.cPed, theta: t.pitch, phi: t.roll, collective: t.collective, speed: Math.max(0, -_v1.z) }, heading, !!this._wx);
+      this.afcs.reset({ cLon: t.cLon, cLat: t.cLat, cPed: t.cPed, theta: t.pitch, phi: t.roll, collective: t.collective, speed: Math.max(0, -_v1.z) }, heading, !!(this._wx && this._wx.windy));
       this._leverMode = 'pickup'; this._leverHeld = t.collective; this._syncLever = true; this.pendingThrottle = t.collective;
       this._contact = false; this.onGround = false; this._wow = 0;
       this._airTime = 5; this._noContactTime = 5; this._groundTime = 0; this._takeoffArmed = false;
@@ -884,6 +883,7 @@ export class HelicopterModel {
     this.power = need; this.torque = need / P.Pxmsn;
     this._prevPos.copy(this._pos); this._prevQuat.copy(this._quat);
     this._updateReadouts(world, 1, 0);
+    this._sampleSens();             // (an AP engaged before the next step captures the new state)
     // an attached route is flown again from the new position
     if (this.route) { this.route.restart(this._pos.x, this._pos.z, heading); this._lnav.reset(); this._updateNav(0); }
     if (this.assist) this.assist.reset();
@@ -896,10 +896,35 @@ export class HelicopterModel {
    */
   setWeather(cfg) {
     const n = normalizeWeather(cfg);
-    if (n || this._wx) this._sensStale = true;
     this._wx = n ? makeWeather(n) : null;
     this._oatK = n ? clamp(1 - 0.008 * n.oatDevC, 0.7, 1.05) : 1;   // turboshaft power available vs OAT
+    this._sampleSens();   // (an AP engaged before the next step captures through the new air)
     return n;
+  }
+
+  /**
+   * AFCS sensors (the substep's sample) from the present state, between steps: after a reset or a weather change an AP
+   * engaged in the same frame captures the new state, not the last substep's.
+   */
+  _sampleSens() {
+    const S = this._sens, pos = this._pos, vel = this.velocity, omega = this._omega;
+    const e = _euler.setFromQuaternion(this._quat, 'YXZ');
+    const theta = e.x, phi = -e.z, psi = -e.y;
+    const agl = pos.y - this._hStatic - this._surfCG;
+    _vb.copy(vel);
+    if (this._wx) _vb.sub(windAt(this._wx, agl, _wv));
+    _qInv.copy(this._quat).invert();
+    _vb.applyQuaternion(_qInv);
+    const V = _vb.length();
+    const sps = Math.sin(psi), cps = Math.cos(psi);
+    const gsF = vel.x * sps - vel.z * cps, gsR = vel.x * cps + vel.z * sps;
+    S.theta = theta; S.phi = phi; S.psi = psi; S.p = -omega.z; S.q = omega.x; S.r = -omega.y; S.V = V; S.gsF = gsF; S.gsR = gsR;
+    S.Vg = (this._wx && this._wx.windy) ? Math.hypot(vel.x, vel.z) : V;
+    S.uAirF = (this._wx && this._wx.windy) ? (vel.x - _wv.x) * sps - (vel.z - _wv.z) * cps : gsF;
+    S.vz = vel.y; S.alt = pos.y; S.agl = agl; S.x = pos.x; S.z = pos.z;
+    S.beta = V > 5 ? Math.asin(clamp(_vb.x / V, -1, 1)) : 0;
+    S.u = Math.max(0, -_vb.z);
+    S.wow = this._wow; S.collective = this._col; S.onGround = this._contact;
   }
 
   /** Current wind at the helicopter (world m/s: the velocity of the air, gust included); zero without weather. */
@@ -951,7 +976,6 @@ export class HelicopterModel {
       case 'autopilot': {
         if (this.afcs.ap.on) { this.afcs.disengage(); this._leverMode = 'pickup'; this._leverHeld = this._col; this.pendingThrottle = this._col; }
         else if (!this.afcs.engage(this._sens)) { this._emit('autopilot', { on: false, mode: null, refused: true }); return; }
-        else if (this._sensStale) this.afcs.recapture = true;
         this._syncAutopilot();
         this._emit('autopilot', { on: this.autopilot.on, mode: this.autopilot.mode });
         break;
@@ -961,7 +985,7 @@ export class HelicopterModel {
       case 'sas': case 'afcs':
         this.afcs.enabled = !this.afcs.enabled;
         if (!this.afcs.enabled) { this.afcs.frozenLon = this._s.cLon; this.afcs.frozenLat = this._s.cLat; this.afcs.frozenPed = this._s.cPed; this.afcs.disengage(); }
-        else { this.afcs.trimLon = this._s.cLon; this.afcs.trimLat = this._s.cLat; this.afcs.trimPed = this._s.cPed; this.afcs.thRef = this._sens.theta; this.afcs.phRef = this._sens.phi; }
+        else { this.afcs.trimLon = this._s.cLon; this.afcs.trimLat = this._s.cLat; this.afcs.trimPed = this._s.cPed; this.afcs.thRef = this._sens.theta; this.afcs.phRef = this._sens.phi; this.afcs.seedHold = true; }
         this._syncAutopilot();
         this._emit('afcs', { on: this.afcs.enabled });
         break;
@@ -993,7 +1017,6 @@ export class HelicopterModel {
     const was = this.afcs.ap.on;
     if (this.route.active === 0) this.route.restartLeg();
     if (!this.afcs.engageNav(this._sens)) return false;
-    if (this._sensStale) this.afcs.recapture = true;
     this._syncAutopilot();
     if (!was) this._emit('autopilot', { on: true, mode: this.autopilot.mode });
     return true;
@@ -1140,14 +1163,13 @@ export class HelicopterModel {
     // ---- AFCS ----
     const S = this._sens;
     S.theta = theta; S.phi = phi; S.psi = psi; S.p = p; S.q = q; S.r = r; S.V = V; S.gsF = gsF; S.gsR = gsR;
-    S.Vg = this._wx ? Math.hypot(vel.x, vel.z) : V;   // horizontal speed over the ground (= V without wind)
+    S.Vg = (this._wx && this._wx.windy) ? Math.hypot(vel.x, vel.z) : V;   // horizontal speed over the ground (= V without wind)
     // forward horizontal speed through the air (= gsF without wind)
-    S.uAirF = this._wx ? (vel.x - _wv.x) * sps - (vel.z - _wv.z) * cps : gsF;
+    S.uAirF = (this._wx && this._wx.windy) ? (vel.x - _wv.x) * sps - (vel.z - _wv.z) * cps : gsF;
     S.vz = vel.y; S.alt = pos.y; S.agl = agl; S.x = pos.x; S.z = pos.z;
     S.beta = V > 5 ? Math.asin(clamp(_vb.x / V, -1, 1)) : 0;
     S.u = Math.max(0, -_vb.z);
     S.wow = this._wow;
-    this._sensStale = false;
     const Mflap = o.Kb + Math.max(o.T, 0) * P.hub[1];
     const I = this._inertia();
     S.Bq = (Mflap * P.Blon) / I.x;

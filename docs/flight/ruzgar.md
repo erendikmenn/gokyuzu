@@ -82,12 +82,26 @@ teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumala
   - Havada reset (hava açık): harman, tutulan hız ve ivme geçmişi ilk örnekten birlikte kurulur (reset hızı burun
     ekseni boyunca hava hızıdır, geri besleme yer hızıyla harmanlıdır; eskiden AP kapalı helikopter yere iniyordu).
 - Hover/cruise seçimi (cruise'dan hover'a geçiş, nav devri) yatay yer hızına bakar (düşey hız seçimi etkilemez).
-- `setWeather` ya da hava açıkken reset ile aynı karede AP bağlanırsa (sensörler bayat), AP ilk taze örnekte yeniden
-  bağlanır ve referanslarını oradan alır.
+- Rüzgâr yasaları (reset tohumu, yer hızı / hava hızı sensörleri) yalnız hareketli havada (`windy`) açılır: `{}`,
+  `{seed}`, `{windKt: 0}` nesneleri havasız ile bit-aynıdır (34o). `setWeather` her çağrıda sensörleri örnekler.
+- `setWeather` ya da reset ile aynı karede AP bağlanırsa sensörler o an örneklenmiş olur (`_sampleSens`): AP yeni
+  durumu yakalar.
 - Destekli iniş ("İnişe geç") rüzgârda: yavaşlama komutu düştükçe harman da komutun harmanına iner (≈ 30 kt altında
   yere göre frenleme); komut 0'a inince hover tutucuya geçer. Arka rüzgârda cruise tutucu havaya göre geri uçup
   rüzgâra dönüyordu.
-- Rüzgâr yoksa hepsi eskisiyle bit-aynıdır.
+- Rüzgâr yoksa bunlar eskisiyle bit-aynıdır. Aşağıdakiler ise staging'de rüzgârsız da var olan hatalardı ve
+  havasız davranışı da değiştirir:
+  - AP kapanınca (pilot, SAS kapat/aç, yerde bırakma, arıza) eller serbest hız tutucu o anki hızı alır. Önce AP'nin ya
+    da rotanın girişte yakaladığı hıza dönüyordu (hover'dan NAV ile 110 kt'a çıkıp AP kapatınca 30 s'de 8 kt, +133 m).
+  - NAV'dan çıkış ve cruise → hover geçişi yatay yer hızına bakar (`hypot(gsF, gsR) < 9`); dik alçalma/tırmanma
+    cruise seçtirmez.
+  - Rota silinip hover seçilince hover trimi, integratörler ve konum referansı pilot devralmasındaki gibi yenilenir
+    (yatış sonrası 60 s'de 441 m sürüklenme → doğrudan hover bağlamayla aynı: 35 m'de durur, sonra noktayı tutar).
+  - Reset ve `setWeather` sonunda AFCS sensörleri o anki durumdan örneklenir (`_sampleSens`): aynı karede bağlanan AP
+    yeni uçuşu yakalar (önce önceki uçuşun hızını tutuyordu); park hâlinden havada reset sonrası AP hemen bağlanır.
+  - Değişen havasız parite kayıtları: `landing` (reset sonrası AP artık reddedilmiyor; senaryo ikinci komutu yalnız AP
+    kapalıysa veriyor), `climb` (50 s'de AP kapanınca), `turn` (SAS kapat/aç), `assist-lift` (alçalırken hover
+    geçişi bir kare erken). Diğer havasız helikopter kayıtları staging ile bayt bayt aynı.
 
 ## Ölçümler (JS testleri)
 
@@ -125,11 +139,13 @@ Testler:
   - 15 / 25 kt yan rüzgârda AP iniş (yolcu jetleri).
   - sakin ayarlar (yalnız tohum, sıfır rüzgâr): LOC sürüklenme ve decrab kapalı, iniş izi havasız ile bit-aynı.
 - `tests/helicopter.test.mjs`, 34a–n (34i NAV'ın bağlandığını da doğrular; 34j cruise→hover seçicisi yer hızında;
-  34k eller serbest reset; 34l destekli iniş; 34m NAV hava hızı; 34n bayat sensörle bağlama).
+  34k eller serbest reset; 34l destekli iniş; 34m NAV hava hızı; 34n bayat sensörle bağlama); 35a–d havasız AP mod
+  geçişleri.
 
 **Parite kayıtları** (native, WASM replay, canlı):
 - sabit kanat: `wind-takeoff`, `wind-climb`, `wind-landing`;
-- helikopter: `wind-takeoff`, `wind-hover`, `wind-climb`, `wind-handsoff`; asist `assist-wind-land`; rota
+- helikopter: `wind-takeoff`, `wind-hover`, `wind-climb`.
+- yalnız native ve WASM replay (canlı harness koşmuyor): helikopter `wind-handsoff`, asist `assist-wind-land`, rota
   `route-heli-wind` (rota kimlikleri kaymasın diye listenin sonunda).
 
 ## Açık işler
@@ -159,10 +175,9 @@ Testler:
 - **Statik sürtünme.** Takılı durum yaw momentine bakmıyor; staging'de de var, rüzgârdan bağımsız.
 - **Destekli inişte arka rüzgâr.** Hover tutucu arka rüzgârı kuyruktan alarak tutuyor (30 kt'ta havaya göre ≈ 25 m/s
   geri); burnu rüzgâra çevirmiyor.
+- **Destekli iniş ve aynı karede `setWeather`.** Ertelenmiş yeniden bağlama (`recapture`) kaldırıldı; yerine sensörler
+  reset/`setWeather` anında örnekleniyor. Rota takılıyken aynı karede "İnişe geç" 140 s'de iniyor (34p).
 - **HUD α/β.** Eşik staging gibi yer hızı (`|v|² > 25`) ve hava hızı > 5 m/s; park hâlinde yan rüzgârda 0. Üstünde
-  modelin yayınladığı değerler (sakin havada staging'den ≤ 0,14° fark, Fable kabul etti). HUD için düğüm testi yok.
-- **Staging'de var olan helikopter hataları (rüzgârdan bağımsız, ayrı iş):** NAV'dan AP kapatılınca `vHold` eski
-  değerde kalıyor (110 → 8 kt, +130 m); yatış sonrası NAV hemen silinince hover noktayı tutmuyor; dik alçalma /
-  tırmanmada NAV çıkışı cruise seçiyor (havasız yolda hâlâ 3B hava hızı; rüzgâr yolunda düzeldi); havasız reset ile aynı karede AP bağlanınca
-  önceki uçuşun sensörleri kullanılıyor.
+  modelin yayınladığı değerler (sakin havada staging'den ≤ 0,14° fark, Fable kabul etti; UH-60 kayma tuğlası ≤ 1,67 px).
+  İsteğe bağlı: havasızken staging'in atan2 yolu korunabilir (HUD hava durumunu bilmiyor). HUD için düğüm testi yok.
 - **METAR vekili kapsam dışı.**

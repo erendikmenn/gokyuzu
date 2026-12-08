@@ -320,8 +320,6 @@ pub struct HelicopterModel {
     /// weather (src/flight/weather.js), None = still standard air (JS `_wx` null)
     pub wx: Option<Weather>,
     pub wx_agl: f64, pub wx_v: f64, pub oat_k: f64,
-    /// weather set / weather reset since the last sensor sample (AP capture deferred; helicopter.js _sensStale)
-    pub sens_stale: bool,
     pub s: HState,
     pub o: HOut,
     pub sens: HSens,
@@ -428,7 +426,7 @@ impl HelicopterModel {
             emit_snap: HEmitSnap::default(),
             failures: FailureManager::new(seed),
             pos: z, quat: Quat::IDENTITY, prev_pos: z, prev_quat: Quat::IDENTITY, acc: 0.0,
-            atm: HIsa { rho: 1.225, t: 288.15, a: 340.3, sigma: 1.0, sigma_isa: 1.0 }, wx: None, wx_agl: 0.0, wx_v: 0.0, oat_k: 1.0, sens_stale: false,
+            atm: HIsa { rho: 1.225, t: 288.15, a: 340.3, sigma: 1.0, sigma_isa: 1.0 }, wx: None, wx_agl: 0.0, wx_v: 0.0, oat_k: 1.0,
             s: HState { om: om0, z_hub: 1e9, rho: 1.225, a_snd: 340.3, ..Default::default() },
             o: HOut { ny: 1.0, tau_i: 0.1, tau_it: 0.05, tau_f: 0.07, max_tilt: f64::NAN, ..Default::default() },
             sens: HSens { wow: 1.0, bq: 1.0, bp: 5.0, br: 1.0, acol: 15.0, nr: 1.0, on_ground: true, ..Default::default() },
@@ -965,9 +963,36 @@ impl HelicopterModel {
     // -------------------------------------------------------------------------------------------- reset
     /// Weather (helicopter.js setWeather): None = off. Kept across resets (a reset re-seeds the turbulence).
     pub fn set_weather(&mut self, cfg: Option<WeatherCfg>) {
-        if cfg.is_some() || self.wx.is_some() { self.sens_stale = true; }
         self.wx = cfg.map(Weather::new);
         self.oat_k = match cfg { Some(c) => clamp(1.0 - 0.008 * c.oat_dev_c, 0.7, 1.05), None => 1.0 };   // turboshaft power vs OAT
+        self.sample_sens();
+    }
+
+    /// AFCS sensors from the present state between steps (helicopter.js _sampleSens): an AP engaged after a reset /
+    /// weather change in the same frame captures the new state.
+    pub(crate) fn sample_sens(&mut self) {
+        let e = EulerYXZ::from_quaternion(&self.quat);
+        let (theta, phi, psi) = (e.x, -e.z, -e.y);
+        let agl = self.pos.y - self.h_static - self.surf_cg;
+        let vel = self.velocity;
+        let mut vb = vel;
+        let mut wv = Vec3::default();
+        if let Some(wx) = self.wx.as_ref() { wv = wx.wind_at(agl); vb.sub(&wv); }
+        let mut qi = self.quat; qi.invert();
+        vb.apply_quaternion(&qi);
+        let v = vb.length();
+        let (sps, cps) = (m::sin(psi), m::cos(psi));
+        let gs_f = vel.x * sps - vel.z * cps;
+        let gs_r = vel.x * cps + vel.z * sps;
+        let wxon = self.wx.as_ref().map_or(false, |w| w.windy);
+        let sn = &mut self.sens;
+        sn.theta = theta; sn.phi = phi; sn.psi = psi; sn.p = -self.omega.z; sn.q = self.omega.x; sn.r = -self.omega.y;
+        sn.v = v; sn.gs_f = gs_f; sn.gs_r = gs_r;
+        sn.vg = if wxon { m::hypot2(vel.x, vel.z) } else { v };
+        sn.u_air_f = if wxon { (vel.x - wv.x) * sps - (vel.z - wv.z) * cps } else { gs_f };
+        sn.vz = vel.y; sn.alt = self.pos.y; sn.agl = agl; sn.x = self.pos.x; sn.z = self.pos.z;
+        sn.beta = if v > 5.0 { m::asin(clamp(vb.x / v, -1.0, 1.0)) } else { 0.0 };
+        sn.wow = self.wow; sn.collective = self.col; sn.on_ground = self.contact;
     }
 
     /// Current wind at the helicopter (world m/s, gust included); zero without weather.
@@ -983,7 +1008,7 @@ impl HelicopterModel {
         self.events.clear();
         self.failures_reset();
         self.reset_internals();
-        if let Some(wx) = self.wx.as_mut() { wx.reset(); self.sens_stale = true; }
+        if let Some(wx) = self.wx.as_mut() { wx.reset(); }
         self.wx_agl = 0.0; self.wx_v = 0.0;
         self.fuel = self.sp.mass_fuel;
         self.mass = self.sp.mass_empty + self.payload + self.fuel;
@@ -1055,7 +1080,7 @@ impl HelicopterModel {
                 self.aero(0.0);
                 self.col = t.collective;
                 self.afcs.reset(Some(&HTrim { c_lon: t.c_lon, c_lat: t.c_lat, c_ped: t.c_ped, theta: t.pitch, phi: t.roll,
-                    collective: t.collective, speed: m::max2(0.0, -v1.z) }), heading, self.wx.is_some());
+                    collective: t.collective, speed: m::max2(0.0, -v1.z) }), heading, self.wx.as_ref().map_or(false, |w| w.windy));
                 self.lever_mode = LeverMode::Pickup; self.lever_held = t.collective; self.sync_lever = true; self.pending_throttle = Some(t.collective);
                 self.contact = false; self.on_ground = false; self.wow = 0.0;
                 self.air_time = 5.0; self.no_contact_time = 5.0; self.ground_time = 0.0; self.takeoff_armed = false;
@@ -1069,6 +1094,7 @@ impl HelicopterModel {
         self.power = need; self.torque = need / pp.pxmsn;
         self.prev_pos = self.pos; self.prev_quat = self.quat;
         self.update_readouts(w, 1.0, 0.0);
+        self.sample_sens();
         // an attached route is flown again from the new position
         if let Some(r) = self.route.as_mut() { r.restart(self.pos.x, self.pos.z, heading); self.lnav.reset(); self.update_nav(0.0); }
         self.assist_reset();
@@ -1115,7 +1141,7 @@ impl HelicopterModel {
                 } else if !self.afcs.engage(&self.sens) {
                     self.emit(Ev::Autopilot, 0, &[0.0, -1.0, 1.0]);
                     return -1;
-                } else if self.sens_stale { self.afcs.recapture = true; }
+                }
                 self.sync_autopilot();
                 let (on, md) = (self.autopilot.on, mode_code(self.autopilot.mode));
                 self.emit(Ev::Autopilot, 0, &[b(on), md]);
@@ -1128,7 +1154,7 @@ impl HelicopterModel {
                     self.afcs.frozen_lon = self.s.c_lon; self.afcs.frozen_lat = self.s.c_lat; self.afcs.frozen_ped = self.s.c_ped; self.afcs.disengage();
                 } else {
                     self.afcs.trim_lon = self.s.c_lon; self.afcs.trim_lat = self.s.c_lat; self.afcs.trim_ped = self.s.c_ped;
-                    self.afcs.th_ref = self.sens.theta; self.afcs.ph_ref = self.sens.phi;
+                    self.afcs.th_ref = self.sens.theta; self.afcs.ph_ref = self.sens.phi; self.afcs.seed_hold = true;
                 }
                 self.sync_autopilot();
                 let on = self.afcs.enabled;
@@ -1173,7 +1199,6 @@ impl HelicopterModel {
         if r.active == 0 { r.restart_leg(); }
         let s = self.sens;
         if !self.afcs.engage_nav(&s) { return false; }
-        if self.sens_stale { self.afcs.recapture = true; }
         self.sync_autopilot();
         if !was { let (on, md) = (self.autopilot.on, mode_code(self.autopilot.mode)); self.emit(Ev::Autopilot, 0, &[b(on), md]); }
         true
@@ -1342,12 +1367,11 @@ impl HelicopterModel {
             let (o, pp) = (&self.o, &self.p);
             let sn = &mut self.sens;
             sn.theta = theta; sn.phi = phi; sn.psi = psi; sn.p = p; sn.q = q; sn.r = r; sn.v = v; sn.gs_f = gs_f; sn.gs_r = gs_r;
-            sn.vg = if self.wx.is_some() { m::hypot2(vel.x, vel.z) } else { v };   // horizontal speed over the ground
-            sn.u_air_f = if self.wx.is_some() { (vel.x - wv_s.x) * sps - (vel.z - wv_s.z) * cps } else { gs_f };
+            sn.vg = if self.wx.as_ref().map_or(false, |w| w.windy) { m::hypot2(vel.x, vel.z) } else { v };   // horizontal speed over the ground
+            sn.u_air_f = if self.wx.as_ref().map_or(false, |w| w.windy) { (vel.x - wv_s.x) * sps - (vel.z - wv_s.z) * cps } else { gs_f };
             sn.vz = vel.y; sn.alt = self.pos.y; sn.agl = agl; sn.x = self.pos.x; sn.z = self.pos.z;
             sn.beta = if v > 5.0 { m::asin(clamp(vb.x / v, -1.0, 1.0)) } else { 0.0 };
             sn.wow = self.wow;
-            self.sens_stale = false;
             let mflap = o.kb + m::max2(o.t, 0.0) * pp.hub[1];
             sn.bq = (mflap * pp.blon) / i3.x;
             sn.bp = (mflap * pp.blat) / i3.z;

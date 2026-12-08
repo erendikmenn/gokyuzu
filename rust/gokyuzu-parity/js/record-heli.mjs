@@ -276,9 +276,9 @@ const S = {
   landing(r) {
     r.reset({ x: 0, z: -500, heading: 0, altitude: ELEV + 40, speed: 10 });
     const inp = input({ throttle: r.f.pendingThrottle });
-    r.command('autopilot');            // refused: the sensors still read weight on wheels until the first sub-step
+    r.command('autopilot');            // engaged at once (the reset samples the sensors: no weight on wheels)
     r.fly(1, inp, (t, f, inp) => { inp.throttle = lever(f, 0); });
-    r.command('autopilot');
+    if (!r.f.afcs.ap.on) r.command('autopilot');
     r.fly(15, inp);
     r.fly(40, inp, (t, f, inp) => { if (f.afcs.ap.on && f.afcs.ap.altitude > 0.3) inp.throttle -= 0.004; });
     r.fly(15, inp, (t, f, inp) => { if (!f.afcs.ap.on) inp.throttle = Math.max(0, inp.throttle - 0.01); });

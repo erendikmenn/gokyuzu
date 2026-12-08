@@ -74,10 +74,10 @@ export class AFCS {
     this.Iu = 0; this.Iv = 0; this.IV = 0; this.IuA = 0; this.IvA = 0; this.IvL = 0; this.relP = 9; this.relR = 9;
     this.vHold = t && t.speed ? t.speed : 0;
     this.settling = false; this.uDot = 0; this.uPrev = undefined; this.uB = undefined;
-    // weather, airborne reset: blend, held speed and its history from the first sample (the reset's speed is along the
-    // nose through the air, the feedback a blend of it with the ground speed); the AP engaged in the frame of a reset /
-    // setWeather (stale sensors) takes its references again from the first fresh sample
-    this.seedHold = !!seed; this.recapture = false;
+    // blend, held speed and its history from the next sample, hands-off (weather, airborne reset: the reset's speed is
+    // along the nose through the air, the feedback a blend of it with the ground speed; AP off / SAS on again: the hold
+    // takes the speed flown now, not the one captured before the AP / the route)
+    this.seedHold = !!seed;
     this.toHover = false;       // cruise hold → hover hold now (assisted landing braking in a wind)
     this.hoverAugment = this.hoverAugment ?? true;
     this.posCaptured = false; this.xRef = 0; this.zRef = 0;
@@ -114,7 +114,7 @@ export class AFCS {
     return true;
   }
 
-  disengage() { this.ap.on = false; this.ap.mode = null; this.navHover = false; }
+  disengage() { if (this.ap.on) this.seedHold = true; this.ap.on = false; this.ap.mode = null; this.navHover = false; }
 
   /** Map "Rotayı uç": engage in nav, or switch the engaged hold to nav. */
   engageNav(s) {
@@ -188,7 +188,6 @@ export class AFCS {
     }
 
     const ap = this.ap;
-    if (this.recapture) { this.recapture = false; if (ap.on) { ap.on = false; this.engage(s); } }
     // on the wheels the hold releases; a coupled landing first lowers the collective to flat pitch
     if (ap.on && s.wow > 0.5 && !(this.isLanding() && s.collective > 0.02)) this.disengage();
     // guided hover and the route edited meanwhile: the last point moved → fly to it (its altitude changed → the height
@@ -209,12 +208,14 @@ export class AFCS {
     if (ap.on && ap.mode === 'nav') {
       const nav = this.nav;
       if (sp || sr) {                                       // pilot takes over: cruise / hover hold from here
-        ap.mode = (s.Vg ?? s.V) < 9 ? 'hover' : 'cruise'; ap.radar = ap.mode === 'hover' && s.agl < 120; ap.altitude = ap.radar ? s.agl : s.alt;
+        ap.mode = Math.hypot(s.gsF, s.gsR) < 9 ? 'hover' : 'cruise'; ap.radar = ap.mode === 'hover' && s.agl < 120; ap.altitude = ap.radar ? s.agl : s.alt;
         this.uB = holdBlend(s); ap.speed = holdSpeed(s, this.uB); this.vHold = ap.speed; this.hdgCaptured = false; this.posCaptured = false;
         if (ap.mode === 'hover') { this.thBase = this.hoverTrim.theta; this.phBase = this.hoverTrim.phi; this.Iu = 0; this.Iv = 0; }
       } else if (!nav || !nav.valid) {                      // route flown / cleared: hold what we have
-        ap.mode = (s.Vg ?? s.V) < 9 ? 'hover' : 'cruise'; ap.radar = ap.mode === 'hover' && s.agl < 120; ap.altitude = ap.radar ? s.agl : s.alt;
+        ap.mode = Math.hypot(s.gsF, s.gsR) < 9 ? 'hover' : 'cruise'; ap.radar = ap.mode === 'hover' && s.agl < 120; ap.altitude = ap.radar ? s.agl : s.alt;
         this.uB = holdBlend(s); ap.speed = holdSpeed(s, this.uB); this.vHold = ap.speed; this.hdgCaptured = false;
+        // (a hover from here: around the hover trim, integrators and the position reference new, as on a takeover)
+        if (ap.mode === 'hover') { this.thBase = this.hoverTrim.theta; this.phBase = this.hoverTrim.phi; this.Iu = 0; this.Iv = 0; this.posCaptured = false; }
       } else if (nav.hover) this.engage2Hover(s);
       else {
         ap.speed = nav.speed;
@@ -222,8 +223,8 @@ export class AFCS {
       }
     }
     if (this.navHover && (sp || sr || !ap.on || ap.mode !== 'hover')) this.navHover = false;
-    // slowed down over the ground (Vg = V without wind): cruise hold becomes hover hold
-    if (ap.on && ap.mode === 'cruise' && ((s.Vg ?? s.V) < 9 || this.toHover)) {
+    // slowed down over the ground (horizontal: a climb / descent is not forward speed): cruise hold becomes hover hold
+    if (ap.on && ap.mode === 'cruise' && (Math.hypot(s.gsF, s.gsR) < 9 || this.toHover)) {
       ap.mode = 'hover'; ap.radar = s.agl < 120; ap.altitude = ap.radar ? s.agl : s.alt;
       this.thBase = this.hoverTrim.theta; this.phBase = this.hoverTrim.phi; this.Iu = 0; this.Iv = 0; this.posCaptured = false;
     }
@@ -243,7 +244,10 @@ export class AFCS {
     // filtered forward acceleration (airspeed-hold damping)
     // (forward horizontal speed: attitude-independent; weather: over the ground near the hover, through the air from
     // ≈ 30 to 50 kt, so the cruise hold holds airspeed; = gsF without wind)
-    if (this.seedHold) { this.seedHold = false; this.uB = holdBlend(s); this.vHold = holdSpeed(s, this.uB); this.uPrev = this.vHold; }
+    if (this.seedHold) {
+      this.seedHold = false;
+      if (!ap.on) { this.uB = holdBlend(s); this.vHold = holdSpeed(s, this.uB); this.uPrev = this.vHold; }
+    }
     // (frozen while hands-off: the hold holds; route following: through the air from the hover on, as captured from
     // ≈ 50 kt; = gsF without wind)
     if (ap.on && ap.mode === 'nav') this.uB = 1;
