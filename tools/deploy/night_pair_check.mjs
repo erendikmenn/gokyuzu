@@ -20,7 +20,10 @@ export function nightDistError(dist, m) {
     return `${rel}: ${e.message}`;
   }
 }
-/** Width / height of an 8-bit RGB(A) / grey PNG after inflating all its image data (throws when it does not decode). */
+/**
+ * Width / height of the PNG after inflating all its image data and checking every row's filter type (throws when it
+ * does not decode). The contract (src/world-sf/night_pair.js): 8-bit, non-interlaced, grey / grey+alpha / RGB / RGBA.
+ */
 export function decodePngSize(buf) {
   const SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   if (buf.length < 33 || !buf.subarray(0, 8).equals(SIG)) throw new Error('not a PNG');
@@ -37,6 +40,8 @@ export function decodePngSize(buf) {
   }
   if (!w || !h || depth !== 8 || !ch || interlace) throw new Error(`unsupported PNG (${w}x${h}, depth ${depth}, channels ${ch}, interlace ${interlace})`);
   const raw = zlib.inflateSync(Buffer.concat(idat));
-  if (raw.length !== h * (1 + w * ch)) throw new Error(`PNG data ${raw.length} B, expected ${h * (1 + w * ch)}`);
+  const stride = 1 + w * ch;
+  if (raw.length !== h * stride) throw new Error(`PNG data ${raw.length} B, expected ${h * stride}`);
+  for (let y = 0; y < h; y++) if (raw[y * stride] > 4) throw new Error(`PNG row ${y}: filter type ${raw[y * stride]}`);
   return { w, h };
 }

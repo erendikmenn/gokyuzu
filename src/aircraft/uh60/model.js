@@ -292,7 +292,8 @@ export function createRig(gltfScene) {
       sunSearch = 2;
       // (night pages with the cockpit part off: the moon is the environment's SunLight (NIGHTFX.moon), which has no
       // target; day pages keep the staging search, DirectionalLights only)
-      root.traverse((o) => { if ((o.isDirectionalLight || (night && o.isSunLight)) && (!sunLight || o.intensity > sunLight.intensity)) sunLight = o; });
+      // (only while the moon part is on: with nightfx=0 the SunLight is the real sun, which at dusk can outshine the moon)
+      root.traverse((o) => { if ((o.isDirectionalLight || (night && NIGHTFX.moon && o.isSunLight)) && (!sunLight || o.intensity > sunLight.intensity)) sunLight = o; });
     }
     let day = 0.6;
     if (nk > 0) day = 0.6 * (1 - nk);

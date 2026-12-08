@@ -55,8 +55,8 @@ like the day ones. WebGPU (node path): the night shader parts are off there (its
 Asset to publish with the next asset upload: `assets/ist/terrain/night_lights.png` + `.json` (1.9 MB; generated
 locally with `GEO_REGION=ist python tools/geo/night_lights.py <turkey-latest.osm.pbf>`). Without it the ground and
 water parts render nothing (a 1×1 black texture), the rest works. Contract (src/world-sf/night_pair.js, the same for
-the loader and the release build): a square power-of-two PNG of 256..4096 px matching the sidecar's `size`, a `box` of 4
-finite ordered bounds. `tools/deploy/build_dist.mjs` checks the pair as built into dist (regular files, PNG fully decoded;
+the loader and the release build): a square power-of-two PNG of 256..4096 px, 8-bit, non-interlaced, grey / grey+alpha / RGB /
+RGBA (indexed and interlaced PNGs are rejected), equal to the sidecar's required `size`, and a `box` of 4 finite ordered bounds. `tools/deploy/build_dist.mjs` checks the pair as built into dist (regular files, PNG fully decoded;
 an error for a deploy, a warning locally); `tools/deploy/check_dist.mjs` waits for the loader's result
 (`globalThis.__gkNightGround`): 'loaded' on İstanbul (--ist), 'missing' with only the pair's 404s on San Francisco. © OpenStreetMap contributors (ODbL), already in NOTICE.
 

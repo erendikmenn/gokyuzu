@@ -30,7 +30,9 @@ export async function loadNightGround(base, renderer, shared, deviceClass) {
   ]);
   if (rm.status === 'rejected' || rb.status === 'rejected') {
     if (rb.status === 'fulfilled' && rb.value.close) rb.value.close();
-    const e = rm.status === 'rejected' ? rm.reason : rb.reason;
+    // (a network error from either file wins: offline is retried by the caller, a plain 404 is not)
+    const errs = [rm, rb].filter((r) => r.status === 'rejected').map((r) => r.reason);
+    const e = errs.find((x) => isNetworkError(x)) || errs[0];
     if (isNetworkError(e)) throw e;
     console.info('[night] no night_lights map: the ground stays dark', e && e.message);
     report('missing');

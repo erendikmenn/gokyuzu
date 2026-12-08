@@ -21,9 +21,18 @@ let bad = 0;
 for (const [ac, sp, extra = '', expect = null, night = null] of cases) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = new Set();
+  // 'missing' case: both files of the pair answer 404 here (whatever the origin says: S3 answers 403 for a missing key),
+  // and both must have been asked for
+  const nightAsked = new Set();
+  if (night === 'missing') {
+    await page.route(/\/terrain\/night_lights\.(png|json)(\?|$)/, (route) => {
+      nightAsked.add(new URL(route.request().url()).pathname.split('.').pop());
+      return route.fulfill({ status: 404, body: 'not found' });
+    });
+  }
   page.on('response', (r) => {
     if (r.status() < 400) return;
-    if (night === 'missing' && r.status() === 404 && /\/terrain\/night_lights\.(png|json)(\?|$)/.test(r.url())) return;   // (expected)
+    if (night === 'missing' && /\/terrain\/night_lights\.(png|json)(\?|$)/.test(r.url())) return;   // (expected)
     errors.add(`${r.status()} ${r.url().replace(base, '/')}`);
   });
   // CONTRACTS-SF.md §9: every game file under assets/ and renders/ is requested with ?v=<hash> (except the two maps
@@ -38,15 +47,17 @@ for (const [ac, sp, extra = '', expect = null, night = null] of cases) {
   page.on('pageerror', (e) => errors.add(`pageerror ${e.message}`));
   page.on('console', (m) => {
     if (m.type() !== 'error' || /ERR_ABORTED/.test(m.text())) return;
-    if (night === 'missing' && /status of 404/.test(m.text()) && /\/terrain\/night_lights\./.test((m.location() || {}).url || '')) return;   // (expected)
+    if (night === 'missing' && /status of 40[34]/.test(m.text()) && /\/terrain\/night_lights\./.test((m.location() || {}).url || '')) return;   // (expected)
     errors.add(`console ${m.text().slice(0, 160)}`);
   });
   await page.goto(`${base}index.html?aircraft=${ac}&spawn=${sp}${extra}`);
-  await page.waitForTimeout(15000);
-  const ok = await page.evaluate(() => !!(window.__game && window.__game.flight && window.__game.rig)).catch(() => false);
+  // ready = the flight and its rig exist (waited for, up to 60 s), then 5 s more for late requests / errors
+  const ok = await page.waitForFunction(() => !!(window.__game && window.__game.flight && window.__game.rig), null, { timeout: 60000 }).then(() => true, () => false);
+  await page.waitForTimeout(5000);
   if (night) {   // the loader's own result (night_ground.js), waited for (the map streams in after the start)
     const ng = await page.waitForFunction(() => globalThis.__gkNightGround, null, { timeout: 60000 }).then((h) => h.jsonValue()).catch(() => null);
     if (!ng || ng.state !== night) errors.add(`night light map: expected ${night}, got ${JSON.stringify(ng)}`);
+    if (night === 'missing' && !(nightAsked.has('png') && nightAsked.has('json'))) errors.add(`night light map: expected requests for .png and .json, got ${[...nightAsked].join(' ') || 'none'}`);
   }
   if (expect) {
     const got = await page.evaluate(() => ({ fdm: window.__game.fdm, sim: window.__game.simHost && window.__game.simHost.kind, reason: window.__game.fdmReason })).catch(() => ({}));

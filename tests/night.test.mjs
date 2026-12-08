@@ -100,6 +100,15 @@ check('pair: null sidecar', nightPairError(null, 2048, 2048) !== '');
   check('release: 12-byte PNG, no exception', !/^THREW/.test(run(tree(png(256, 256).subarray(0, 12), good))) && run(tree(png(256, 256).subarray(0, 12), good)) !== '');
   check('release: JSON null, no exception', !/^THREW/.test(run(tree(png(256, 256), 'null'))) && run(tree(png(256, 256), 'null')) !== '');
   check('release: linked PNG is not published', /missing|only/.test(run(tree(png(256, 256), good, { link: true }))));
+  {   // a valid zlib stream whose first row has filter type 7 (Pillow cannot read the pixels)
+    const bad = png(256, 256), i = bad.indexOf('IDAT', 0, 'latin1');
+    const len = bad.readUInt32BE(i - 4), raw = zlib.inflateSync(bad.subarray(i + 4, i + 4 + len)); raw[0] = 7;
+    const d2 = zlib.deflateSync(raw), l = Buffer.alloc(4); l.writeUInt32BE(d2.length);
+    const crcB = Buffer.alloc(4);   // (CRC is not checked by the release check; any value)
+    const broken = Buffer.concat([bad.subarray(0, i - 4), l, Buffer.from('IDAT', 'latin1'), d2, crcB, bad.subarray(i + 4 + len + 4)]);
+    check('release: bad row filter rejected', /filter type 7/.test(run(tree(broken, good))), run(tree(broken, good)));
+  }
+  check('release: size missing', /does not match size/.test(run(tree(png(256, 256), JSON.stringify({ box: [0, 0, 1, 1] })))));
   check('release: json missing', /only/.test(run(tree(png(256, 256), undefined))));
 }
 
