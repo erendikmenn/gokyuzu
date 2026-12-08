@@ -50,7 +50,7 @@ registerPort('lm-rope', (m, key, convert) => {
   const dist = max(modelViewMatrix.mul(vec4(positionLocal, 1)).z.negate(), 0);
   nm.positionNode = positionLocal.add(normalize(normalLocal).mul(dist.mul(uLmPixel).mul(0.5)).mul(float(1).sub(smoothstep(2500, 4000, dist))));
   return nm;
-}, 'landmark ropes');
+}, 'landmark ropes', { refresh: 'observe' });
 
 // merged far LODs (farMaterial): roughness / metalness / emission per vertex instead of per material
 registerPort('lm-far', (m, key, convert) => {
@@ -60,7 +60,7 @@ registerPort('lm-far', (m, key, convert) => {
   nm.metalnessNode = pbr.y;
   nm.emissiveNode = emit.rgb.mul(mix(1, UD('uLmLamp', 'float'), emit.w));
   return nm;
-}, 'landmark far LODs');
+}, 'landmark far LODs', { refresh: 'observe' });
 
 // ---- airports_lights.js -----------------------------------------------------------------------------------------
 // one instanced camera-facing quad per light (VS / FS): beam, PAPI, flashers, beacon, pixel-size floor, extinction

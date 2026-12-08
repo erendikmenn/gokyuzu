@@ -9,7 +9,7 @@ import {
 } from 'three/tsl';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
-import { findPort, findObjectPort, materialKey, nodeEnv, refreshState } from './node-ports.js';
+import { findPort, findObjectPort, materialKey, nodeEnv, refreshState, watchVersion } from './node-ports.js';
 
 // r187: a light class needs its node implementation registered before WebGPURenderer can light with it
 SunLight.registerNode(SunLightNode);
@@ -61,6 +61,34 @@ function refreshEveryFrame(nm) {
 }
 
 /**
+ * registerPort(..., { refresh: 'observe' }) (node-ports.js): no per-frame full refresh; three's own change tracking plus
+ * a snapshot of the source material's `uniforms` / `userData.uniforms` (node-ports.js watchVersion), taken once per
+ * material per render (the observer is shared by every material of the key, the snapshot is per material): a value
+ * that changed since a draw's last full refresh makes that draw refresh in full (installRefreshPolicy).
+ */
+function observeRefresh(nm, port, key) {
+  if (nm.setupObserver.observes) return nm;
+  const skip = new Set(port.shared || []);
+  const setupObserver = nm.setupObserver;
+  const sharedRef = {};   // name → holder object of the first material of the key
+  nm.setupObserver = function (builder) {
+    const o = setupObserver.call(this, builder);
+    o.watchSkip = skip;
+    o.watchShared = skip.size ? (m) => {
+      // (development check: a render-group uniform is read once per render from one material of the key)
+      for (const n of skip) {
+        const h = (m.userData && m.userData.uniforms && m.userData.uniforms[n]) || (m.uniforms && m.uniforms[n]);
+        if (!(n in sharedRef)) sharedRef[n] = h;
+        else if (sharedRef[n] !== h) tellOnce(`shared:${key}:${n}`, `port ${port.label}: uniform ${n} is declared shared but "${key}" materials hold different objects (stale values, unless the first material is gone: a rebuilt map)`);
+      }
+    } : null;
+    return o;
+  };
+  nm.setupObserver.observes = true;
+  return nm;
+}
+
+/**
  * Refresh policy on top of three's per-draw decision (renderer._nodes.needsRefresh → NodeMaterialObserver.needsRefresh;
  * docs/perf/webgpu-port.md "Refresh"): FULL also when the bindings epoch (node-ports.js invalidateBindings, e.g. the
  * sun's shadow targets recreated or resized) moved since the draw's last full refresh. The epoch seen is kept on the
@@ -79,7 +107,17 @@ function installRefreshPolicy(renderer) {
   const orig = nodes.needsRefresh.bind(nodes);
   nodes.needsRefresh = (ro) => {
     policyWhy = '';
-    const r = orig(ro);
+    let r = orig(ro);
+    const o = ro.getMonitor();
+    if (o.watchSkip) {   // ('observe' ports)
+      const m = ro.material;
+      const v = watchVersion(m, nodes.nodeFrame.renderId, o.watchSkip);
+      if (ro.__watchVersion !== v) {
+        if (ro.__watchVersion === undefined && o.watchShared) o.watchShared(m);
+        ro.__watchVersion = v;
+        if (r !== FULL) { r = FULL; policyWhy = 'watch'; }
+      }
+    }
     const ep = refreshState.epoch;
     if (ro.__refreshEpoch === ep) return r;
     ro.__refreshEpoch = ep;
@@ -96,7 +134,8 @@ function installRefreshPolicy(renderer) {
  * FULL is where the node path's per-draw CPU goes (docs/perf/webgpu-port.md "Refresh"). Causes, in three's order:
  *   hasNode:nodes (the source material carries nodes), hasNode:port (refreshEveryFrame), hasNode:late (set during the
  *   build, i.e. a shadow node's _setupCascades), skinned, dynamic-instancing, first, velocity, changed (equals(): matrix,
- *   material properties, geometry, lights, target switch, disposed attributes), epoch (installRefreshPolicy).
+ *   material properties, geometry, lights, target switch, disposed attributes), epoch / watch (installRefreshPolicy:
+ *   bindings epoch, an 'observe' port's uniform snapshot).
  * Passes: 'main' = renders to the canvas, 'rt' = renders into a render target (shadow maps, warm-up, RTT).
  * window.__nodeRefresh: reset(), read() → { renders, main: {full, shared, none}, rt: {…}, keys: { key: {…, causes} } }.
  * The cause is classified before three's call (firstInitialization() has a side effect). The tally sits on the per-draw
@@ -228,7 +267,7 @@ function hookLibrary(renderer, stats) {
     if (port) {
       try {
         const nm = port.factory(m, key, convert);
-        if (nm) { stats.ported++; return refreshEveryFrame(nm); }
+        if (nm) { stats.ported++; return port.refresh === 'observe' ? observeRefresh(nm, port, key) : refreshEveryFrame(nm); }
       } catch (e) { console.warn(`[node] port ${port.label} failed for ${key || m.type}`, e); }
     }
     if (m.isShaderMaterial) {   // (RawShaderMaterial too)

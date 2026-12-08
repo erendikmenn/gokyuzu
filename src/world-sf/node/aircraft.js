@@ -112,7 +112,7 @@ registerPort('f16-canopy-glass', (m, key, convert) => {
   };
   nm.premultipliedAlpha = false;   // (the colour is written as it is: no premultiply in the shader, as the patch)
   return nm;
-}, 'f16 canopy glass');
+}, 'f16 canopy glass', { refresh: 'observe' });
 
 // GLSL hash / value noise of FLAME_FS (sin-based)
 const fHash = (p) => fract(sin(dot(p, vec2(12.9898, 78.233))).mul(43758.5453));
