@@ -123,7 +123,7 @@ Known differences, none read by a consumer:
 | Node, publish alone | ~8 µs |
 | Chromium headless, 2000 publishes in a row, on a loaded shared machine | 20–23 µs |
 
-- **CPU per frame** (`tools/perf/ab.mjs`, `nosimpub` patch, 7 interleaved rounds, 1280×800 high): the difference is
+- **CPU per frame** (`tools/perf/ab.mjs`, now `ab-parked.mjs`, `nosimpub` patch, 7 interleaved rounds, 1280×800 high): the difference is
   below the noise.
   - downtown-300 f16: 0.37 vs 0.38 ms;
   - ist-peninsula a320neo: 0.37 vs 0.40 ms.

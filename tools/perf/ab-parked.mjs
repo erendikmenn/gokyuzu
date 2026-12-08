@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// A/B(/C…) experiment runner, robust to a shared GPU: every variant is loaded in its own page of one browser, all
+// A/B(/C…) experiment runner with parked pages (formerly ab.mjs; the paired, pre-registered harness is now
+// tools/perf/ab.mjs), robust to a shared GPU: every variant is loaded in its own page of one browser, all
 // pages are parked (tools/perf/probe.js hold: the game loop stops) and each variant runs alone for short interleaved
 // windows (A B C A B C …). Other processes' GPU load then hits every variant alike; results are medians over rounds
 // plus the per-round ratio to the first variant. GPU busy from other processes (ioreg "Device Utilization %", sampled
@@ -8,13 +9,14 @@
 // experiments (tools/perf/exp/three-shim.js via perf-exp.html in a scratch worktree, see tools/perf/exp/setup.mjs);
 // patches are PATCHES in tools/perf/patches.mjs (applied in the running page; research only, nothing is written to game code).
 //
-// usage: node tools/perf/ab.mjs --variants "base=index.html||,nolog=perf-exp.html|&exp=nolog|" --poses downtown-300
+// usage: node tools/perf/ab-parked.mjs --variants "base=index.html||,nolog=perf-exp.html|&exp=nolog|" --poses downtown-300
 //   (4th field = server base URL: compare two commits served side by side, e.g. "prod=index.html|||http://localhost:5197/")
 //          [--gl mem  (GL-level GPU bytes per variant after settling)]
 //          [--preset high] [--rounds 5] [--ms 3000] [--size 2560x1440] [--aircraft f16] [--tag name] [--shots]
 //          [--settle-draws MS  (also wait until the main-pass draw calls of the last MS agree within 2 %, see lib.mjs settle)]
 import { launch, openGame, attach, setPose, settle, measure, save, arg, flag, OUT, sleep, gpuBusy } from './lib.mjs';
 import { PATCHES } from './patches.mjs';
+import { median } from './ab-stats.mjs';
 import fs from 'node:fs';
 
 
@@ -88,7 +90,8 @@ for (const pose of poses) {
   }
 }
 await browser.close();
-const med = (a) => { const s = a.filter((x) => x != null).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
+// true median (the middle two averaged): s[floor(n / 2)] took the upper middle for even n, biased up (up to x1.13 at 6 rounds)
+const med = (a) => median(a.filter((x) => x != null));
 const summary = {};
 for (const [k, list] of Object.entries(res)) summary[k] = Object.fromEntries(Object.keys(list[0]).map((f) => [f, med(list.map((x) => x[f]))]));
 console.log(`\nmedians over ${rounds} interleaved rounds (preset ${preset}, ${width}x${height}); other-process GPU busy while parked: ${JSON.stringify(busy)}`);
