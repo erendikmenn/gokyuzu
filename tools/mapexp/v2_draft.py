@@ -7,7 +7,8 @@ Output (.cache/v2/):
   draft_photo.png   G0 (no AI) and the init image of G2: Sentinel low frequency + OSM layers in photo colours
   draft_style.png   init image of G1: the same layers in a flat İstanbul palette with vector outlines (world-constant)
   control.png       white lines on black (building / road / park / coast edges) for the ControlNet ('hed' slot)
-  masks.npz         road, building (id index), water, landmark masks (fidelity checks, footprint alpha)
+  masks.npz         road, building (id index), water, landmark masks (fidelity checks, footprint alpha); aero (aerodrome),
+                    pave (runway / taxiway / apron as drawn), mil (landuse=military) for the airfield prompt and gate
   buildings.json    footprints (local m) + rule-set result per building (tools/mapexp/v2_rules.py)
 No shadows are drawn (the game lights the scene; Fable review).
 """
@@ -85,10 +86,23 @@ def render(X0, Z0, SX, SZ, RES, OUT, els, bels, water=None, seed=7):
 
     # ---- vectors ----
     areas, roads, rails, coast = {}, [], [], []
+    aero_p, mil_p, apron_p, pave_l = [], [], [], []   # airfields: the game drapes runway/taxiway/apron itself (airports_ground.js)
     for el in els:
         t = el.get('tags', {})
         g = bo.geom_of(el)
         if g is None or not g.intersects(region): continue
+        aw = t.get('aeroway')
+        if aw in ('runway', 'taxiway', 'taxilane') and t.get('area') != 'yes':
+            ln = g if isinstance(g, LineString) else (g.exterior if isinstance(g, Polygon) else g.boundary)
+            try: wd = float(str(t.get('width', '')).split()[0])
+            except (ValueError, IndexError): wd = 0.0
+            # the game's widths (tools/geo/airports_build.py taxi_width / taxilane_width); never wider than nominal
+            pave_l.append((aw, ln, wd if aw == 'runway' and 10 <= wd <= 80 else {'runway': 45.0, 'taxiway': 23.0, 'taxilane': 16.0}[aw]))
+            continue
+        polys_of = lambda g: [p for p in ([g] if isinstance(g, Polygon) else getattr(g, 'geoms', [])) if isinstance(p, Polygon) and not p.is_empty]
+        if aw == 'aerodrome' and not isinstance(g, LineString): aero_p.extend(polys_of(g))
+        if aw == 'apron' and not isinstance(g, LineString): apron_p.extend(polys_of(g))
+        if t.get('landuse') == 'military' and not isinstance(g, LineString): mil_p.extend(polys_of(g))
         if t.get('natural') == 'coastline': coast.append(g if isinstance(g, LineString) else LineString(g.exterior.coords)); continue
         hw = t.get('highway')
         if hw in bo.ROAD and isinstance(g, LineString) and t.get('area') != 'yes':
@@ -161,15 +175,19 @@ def render(X0, Z0, SX, SZ, RES, OUT, els, bels, water=None, seed=7):
     for c in bo.ORDER:
         if c in areas: poly_mask(sorted(areas[c], key=lambda p: -p.area), c, cls_im)
     cls = np.asarray(cls_im)
+    aero = np.asarray(poly_mask(aero_p)) > 0
+    mil = np.asarray(poly_mask(mil_p)) > 0
+    paint(aero, (126, 124, 84), 0.45)   # airfield infield: dry mown grass over the Sentinel tone (land_lock keeps the low frequency)
     paint(cls == 1, (176, 160, 140), 0.25)
-    paint(np.isin(cls, (4, 10)), (96, 116, 66), 0.85)
+    paint(np.isin(cls, (4, 10)) & ~aero, (96, 116, 66), 0.85)
+    paint((cls == 4) & aero, (126, 124, 84), 0.6)
     paint(cls == 7, (196, 186, 166), 0.9)
     paint(cls == 8, (110, 110, 112), 0.8)
     paint(cls == 6, (78, 92, 62), 0.85)
     paint(cls == 16, (184, 172, 150), 0.5)
     # trees: crowns in parks / cemeteries / institutional grounds (cypresses in cemeteries)
     crowns = Image.new('L', (N, N), 0); cdw = ImageDraw.Draw(crowns)
-    yy, xx = np.nonzero(np.isin(cls, (4, 5, 6, 16)) & (bid == 0) & ~side)
+    yy, xx = np.nonzero(np.isin(cls, (4, 5, 6, 16)) & (bid == 0) & ~side & ~aero)
     if len(xx):
         pick = rs.choice(len(xx), size=min(len(xx) // 180, 60000), replace=False)
         for q in pick:
@@ -178,6 +196,21 @@ def render(X0, Z0, SX, SZ, RES, OUT, els, bels, water=None, seed=7):
             cdw.ellipse([x - r, y - r, x + r, y + r], fill=255)
     cr = ndimage.gaussian_filter(np.asarray(crowns, np.float32) / 255, 1.5)
     img = img * (1 - cr[..., None] * 0.9) + np.array([46, 66, 38], np.float32) * cr[..., None] * 0.9
+    # airfield pavement (under the game's own drape; clipped to the airfield so it never spills into finished windows)
+    pave = np.zeros((N, N), bool)
+    if pave_l or apron_p:
+        clip = unary_union(aero_p + apron_p)
+        lim = {}
+        for aw, ln, wd in pave_l:
+            gg = ln.buffer(wd / 2, cap_style=2).intersection(clip)
+            for q in ([gg] if isinstance(gg, Polygon) else [x for x in getattr(gg, 'geoms', []) if isinstance(x, Polygon)]):
+                if q.area > 1: lim.setdefault(aw, []).append(q)   # (an empty intersection is POLYGON EMPTY)
+        apron = np.asarray(poly_mask(apron_p)) > 0
+        paint(apron, (150, 148, 142), 0.9)
+        for aw, rgb in (('taxilane', (92, 92, 92)), ('taxiway', (92, 92, 92)), ('runway', (74, 74, 76))):
+            m = np.asarray(poly_mask(lim.get(aw, []))) > 0
+            paint(m, rgb, 0.95); pave |= m
+        pave |= apron
     # streets
     paint(side, (170, 164, 152), 0.9)
     paint(road == 5, (182, 172, 152), 0.9)
@@ -223,6 +256,8 @@ def render(X0, Z0, SX, SZ, RES, OUT, els, bels, water=None, seed=7):
         if c in (4, 6, 7, 10):
             for p in ps: ln.line(px(p.exterior.coords), fill=160, width=1)
     lines = np.maximum(np.asarray(line), edges_road.astype(np.uint8) * 200)
+    pave_edge = ndimage.binary_dilation(pave) ^ pave
+    lines = np.maximum(lines, pave_edge.astype(np.uint8) * 160)
     coast_edge = ndimage.binary_dilation(water) ^ water
     lines = np.maximum(lines, coast_edge.astype(np.uint8) * 255)
     Image.fromarray(lines).save(OUT / 'control.png')
@@ -232,7 +267,7 @@ def render(X0, Z0, SX, SZ, RES, OUT, els, bels, water=None, seed=7):
     Image.fromarray(np.clip(st, 0, 255).astype(np.uint8)).save(OUT / 'draft_style.png')
 
     (OUT / 'buildings.json').write_text(json.dumps({'region': [X0, Z0, SX, SZ, RES], 'buildings': buildings}))
-    np.savez_compressed(OUT / 'masks.tmp.npz', road=road, bid=bid, water=water, landmark=lmz, cls=cls)
+    np.savez_compressed(OUT / 'masks.tmp.npz', road=road, bid=bid, water=water, landmark=lmz, cls=cls, aero=aero, pave=pave, mil=mil)
     (OUT / 'masks.tmp.npz').replace(OUT / 'masks.npz')   # last and atomic: its presence means the draft is complete
     n_lm = sum(b['landmark'] for b in buildings)
     print(f'{len(buildings)} buildings ({n_lm} landmark parts skipped), {len(roads)} roads, {len(rails)} rails; water {water.mean():.2f}')

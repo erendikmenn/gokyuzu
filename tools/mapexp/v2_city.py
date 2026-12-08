@@ -58,8 +58,19 @@ GATE = {'placed_margin': 0.3, 'shift_px': 3.0, 'road': 0.85, 'roof': 0.55, 'inve
         'roof_min_bshare': 0.10,   # below this building share of the land the roof score is noise (parks, shore): not gated
         'landmark_review': 0.01,   # landmark mask share of the land above which a passed window still needs a human look
         'shift_min_struct': 0.03,  # below this share of land under buildings + roads the edge registration is noise: not gated
-        'low_bshare': 0.20}        # an invented-roofs reject below this building share gets one retry, then parks (OSM gaps)
+        'low_bshare': 0.20,        # an invented-roofs reject below this building share gets one retry, then parks (OSM gaps)
+        'aero_min': 0.05,          # aerodrome share of the land from which a window gets the airfield prompt (and human review)
+        'mil_min': 0.10,           # open military ground share of the land from which the prompt forbids new roofs there
+        'open_min': 0.05,          # open airfield / military ground share of the land from which invented_open is gated
+        'invented_aero': 0.05,     # orange or bright neutral (concrete roof / paving) share of the open airfield infield
+        'invented_mil': 0.06}      # orange share of open military ground (calibrated on 38 finished windows: max 0.057;
+                                   # grey there is mostly real paved yards, p50 0.07 / p90 0.39, so it is not counted)
 
+AERO_EXTRA = (', the dark grey bands are asphalt runways and taxiways and the light grey areas are concrete aprons: keep them '
+              'plain and empty (no aircraft, no vehicles, no painted markings, no lights); the ground between them is flat '
+              'mown dry grass without trees; add NO buildings, roofs, roads or parking lots that are not in the draft')
+MIL_EXTRA = (', ground without building footprints in the draft is open land (trees, scrub, grass or bare earth as its colour '
+             'suggests): add NO buildings or roofs there')
 PROMPT = ('Edit the attached image: it is a 512 m x 512 m map draft (top-down, north up) of {place} in Istanbul at 0.5 m per '
           'pixel, made from OpenStreetMap shapes and Sentinel-2 colour. Turn it into a realistic orthographic nadir aerial '
           'photograph of the same place, keeping EVERY street, building footprint, park, shoreline and square exactly in the '
@@ -278,6 +289,7 @@ def load_cell(c):
             if not cell_current(*c): raise RuntimeError(f'cell {c} missing or stale: run the draft command first')
             d = CITY / 'cell' / f'{c[0]}_{c[1]}'
             m = dict(np.load(d / 'masks.npz'))
+            for k in ('aero', 'pave', 'mil'): m.setdefault(k, np.zeros(m['water'].shape, bool))   # drafts before airfields
             _cell_cache[c] = {'photo': np.asarray(Image.open(d / 'draft_photo.png').convert('RGB')),
                               'control': np.asarray(Image.open(d / 'control.png').convert('L')), **m}
             if len(_cell_cache) > 12: _cell_cache.pop(next(iter(_cell_cache)))
@@ -285,7 +297,7 @@ def load_cell(c):
         return _cell_cache[c]
 
 
-def crop(x0, z0, size_m, keys=('photo', 'control', 'road', 'bid', 'water', 'landmark')):
+def crop(x0, z0, size_m, keys=('photo', 'control', 'road', 'bid', 'water', 'landmark', 'aero', 'pave', 'mil')):
     """Any rectangle from the cell drafts (each cell contributes its own 2048 m core, not its margin)."""
     n = int(round(size_m / RES))
     out = {}
@@ -322,6 +334,11 @@ def place_words(c):
     if land < 0.6: place, extra = 'a waterfront district', ', sea water left exactly as in the draft'
     elif bshare < 0.15: place, extra = 'a park, institutional and open area', ''
     else: place, extra = 'a dense urban neighbourhood', ''
+    nland = max(1, (~c['water']).sum())
+    if (c['aero'] & ~c['water']).sum() / nland >= GATE['aero_min']:   # the game drapes pavement, markings and aircraft itself
+        place, extra = 'an airport airfield', extra + AERO_EXTRA
+    elif (c['mil'] & ~c['water'] & (c['bid'] == 0) & (c['road'] == 0)).sum() / nland >= GATE['mil_min']:
+        extra += MIL_EXTRA
     return PROMPT.format(place=place, extra=extra)
 
 
@@ -373,6 +390,18 @@ def gates(w, out, c, neighbours):
     fail = [k for k, bad in (('placed', not (g['placed'] and g['margin'] >= GATE['placed_margin'])),
                              ('shift', shift_gated and shift > GATE['shift_px']), ('road', road < GATE['road']),
                              ('roof', roof_gated and roof < GATE['roof']), ('invented', invented > GATE['invented'])) if bad]
+    # airfield / military open ground: invented concrete roofs and paving are grey, the orange test misses them
+    dil = lambda m, n: ndimage.binary_dilation(m, iterations=n)
+    open_ = ~dil((c['bid'] > 0) | (c['landmark'] > 0), 4) & ~dil(c['road'] > 0, 3) & ~c['pave'] & land
+    oa, om = open_ & c['aero'], open_ & c['mil'] & ~c['aero']
+    mx, mn = t.max(-1), t.min(-1)
+    neutral = (t.mean(-1) > 150 / 255) & ((mx - mn) / np.maximum(mx, 1e-3) < 0.12)
+    g['open_aero'], g['open_mil'] = round(float(oa.sum() / nland), 3), round(float(om.sum() / nland), 3)
+    g['inv_aero'] = round(float(((orange | neutral) & oa).sum() / max(1, oa.sum())), 4)
+    g['inv_mil'] = round(float((orange & om).sum() / max(1, om.sum())), 4)
+    if ((g['open_aero'] >= GATE['open_min'] and g['inv_aero'] > GATE['invented_aero'])
+            or (g['open_mil'] >= GATE['open_min'] and g['inv_mil'] > GATE['invented_mil'])): fail.append('invented_open')
+    g['aero'] = round(float((c['aero'] & land).sum() / nland), 3)
     g['fail'] = fail; g['ok'] = not fail
     return g
 
@@ -522,8 +551,10 @@ def run_window(pool, w, stop):
         if oks:
             st.update(state='done', best=oks[-1]['file'])
             if (oks[-1]['gate'] or {}).get('landmark', 0) > GATE['landmark_review']: st['review'] = 'landmark'
+            if (oks[-1]['gate'] or {}).get('aero', 0) >= GATE['aero_min']: st['review'] = 'aero'
         elif (sum(a['outcome'] == 'reject' for a in st['attempts']) >= 3 or len(st['attempts']) >= 5
-              or low_cover_twice(st['attempts'])):
+              or low_cover_twice(st['attempts'])
+              or 'invented_open' in ((st['attempts'][-1].get('gate') or {}).get('fail') or [])):   # airfield: a human look
             rej = [a for a in st['attempts'] if a['outcome'] == 'reject']
             if rej:   # keep the best rejected one (highest roof + road), parked for a human look
                 b = max(rej, key=lambda a: a['gate']['road'] + a['gate']['roof'] + a['gate']['margin'])
@@ -597,6 +628,8 @@ def main():
     ap.add_argument('--effort', default='high')
     ap.add_argument('--limit', type=int, default=0)   # at most this many windows this run (0 = all)
     ap.add_argument('--include-parked', action='store_true')   # after a human look at the parked windows
+    ap.add_argument('--redraw', default='')   # draft --redraw='-6,2;-6,3' (with '=': negative indices) cells to draft again after a
+    ap.add_argument('--tag', default='')      # draft-code change; the replaced drafts go to cell_old/redraw_<tag>/
     a = ap.parse_args()
     CITY.mkdir(parents=True, exist_ok=True)
     tiles = select(a) if a.cmd not in ('status', 'approve') else []
@@ -606,6 +639,20 @@ def main():
         print(json.dumps({'tiles': len(tiles), 'windows': len(wins), 'cells': cells, 'est_h_at_3_jobs': round(len(wins) * 104 / 3 / 3600, 1)}))
     elif a.cmd == 'draft':
         cells = cells_needed(wins)
+        if a.redraw:
+            if not a.tag: raise SystemExit('--redraw needs --tag (archive name)')
+            for c in [tuple(map(int, q.split(','))) for q in a.redraw.split(';') if q]:
+                d = CITY / 'cell' / f'{c[0]}_{c[1]}'; old = CITY / 'cell_old' / f'redraw_{a.tag}' / d.name
+                if d.exists() and not cell_current(*c): raise SystemExit(f'cell {c} is stale: draft it first (v2_rewater needs its archive)')
+                if d.exists():
+                    if old.exists(): shutil.rmtree(d)
+                    else: old.parent.mkdir(parents=True, exist_ok=True); shutil.move(str(d), old)
+                _cell_cache.pop(c, None); ensure_cell(*c)
+                # finished windows keep their output: they stay valid only if the draft photo did not change
+                if (old / 'draft_photo.png').exists() and (old / 'draft_photo.png').read_bytes() != (d / 'draft_photo.png').read_bytes():
+                    print(f'cell {c}: draft photo CHANGED; finished windows on it need a new run (reset them to pending)', flush=True)
+                else: print(f'cell {c}: draft photo unchanged (masks updated)', flush=True)
+            cells = [c for c in cells if not cell_current(*c)]
         for c in cells: ensure_cell(*c)
     elif a.cmd == 'run':
         lack = [c for c in cells_needed(wins) if not cell_current(*c)]
@@ -655,7 +702,7 @@ def main():
         from collections import Counter
         print(dict(Counter(s['state'] for s in sts)), 'attempts', sum(len(s['attempts']) for s in sts))
         rv = [f.stem for f, s in zip(fs, sts) if s.get('review')]
-        if rv: print('needs a human look (landmark windows; publish only after approval):', ' '.join(rv))
+        if rv: print('needs a human look (landmark / airfield windows; publish only after approval):', ' '.join(rv))
         if (CITY / 'edge_tiles.json').exists() and json.loads((CITY / 'edge_tiles.json').read_text()): print('ring-edge tiles (reassemble when the neighbour ring is done, do not publish yet):', (CITY / 'edge_tiles.json').read_text().strip())
         runs = [json.loads(l) for l in (CITY / 'runs.jsonl').read_text().splitlines()] if (CITY / 'runs.jsonl').exists() else []
         at = [r for r in runs if not r.get('summary')]
