@@ -35,11 +35,11 @@ export default {
     CLmax: 1.35, CLmaxMach: { x: [0.25, 0.4, 0.55, 0.7, 0.8, 0.9], y: [1, 0.93, 0.82, 0.68, 0.6, 0.5] },
     stallRound: 1.8, postStallDrop: 3.0, CLmin: -0.75, CD90: 1.7,
     CD0: 0.019, oswald: 0.82, KMach: { x: [0.6, 0.78, 0.9], y: [1, 1.05, 1.15] }, mdd: 0.80,
-    gearCD: 0.02, spoilerCD: 0.10, spoilerCL: 0.9, groundEffectLift: 0.1,
+    gearCD: 0.02, spoilerCD: 0.10, spoilerCL: 0.9, groundEffectLift: 0.13,
     speedbrakeCD: 0,              // no separate board: the in-flight speedbrake drag is the flight spoilers' (speedbrakeMax)
     Cm0: 0.05, Cmalpha: -1.2, Cmq: -24, Cmde: 0.5, CmStall: -0.5,
-    Clb: -0.12, Clp: -0.45, Clr: 0.12, Clda: 0.07, rollQref: 9000, Cldr: 0.008,
-    Cnb: 0.13, Cnr: -0.20, Cnp: -0.04, Cndr: 0.07, Cnda: -0.005,
+    Clb: -0.12, Clp: -0.45, Clr: 0.12, Clda: 0.07, rollQref: 9000, Cldr: -0.008,   // < 0: right rudder (+) rolls left (fin above the CG)
+    Cnb: 0.19, Cnr: -0.20, Cnp: -0.04, Cndr: 0.065, Cnda: -0.005,   // full rudder at low speed: β ≈ 20° (was 0.13 / 0.07: 32°, wheel could not hold it)
     CYb: -0.9, CYdr: 0.18,
   },
 

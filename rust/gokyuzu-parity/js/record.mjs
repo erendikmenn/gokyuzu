@@ -21,7 +21,7 @@ const ROOT = new URL('../../../', import.meta.url);
 const KT = 0.514444, FT = 0.3048, DEG = 180 / Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FW = ['a320neo', 'b737', 'f16', 'f22'];
-const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'landing', 'failures'];
+const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'landing', 'failures', 'ceiling'];
 
 const args = process.argv.slice(2);
 const outDir = args.shift();
@@ -234,6 +234,16 @@ const S = {
     r.fly(8, inp, (t, f, inp) => { inp.pitch = 1; inp.roll = 0; });
     inp.throttle = 1;
     r.fly(20, inp, (t, f, inp) => { inp.pitch = t < 3 ? -0.5 : pitchStick(f, 5); inp.roll = rollStick(f, 0); });
+  },
+  // above the thrust lapse table (fighters 18 km, airliners 12.5 km): max thrust, hold altitude, then zoom; thrust ∝ σ
+  // up there (docs/flight/fizik-denetimi.md, fix 2)
+  ceiling(r, spec) {
+    const F = isFighter(spec);
+    const top = spec.engine.dry.alt[spec.engine.dry.alt.length - 1];
+    r.reset({ x: 2000, z: -5000, heading: 0.5, altitude: top + (F ? 1500 : 300), speed: F ? 1.6 * 295 : 0.78 * 295 }, {});
+    const inp = input({ throttle: 1 });
+    r.fly(30, inp, (t, f, inp) => { inp.pitch = clamp(-f.verticalSpeed * 0.05, -0.5, 0.5); inp.roll = rollStick(f, 0); });
+    r.fly(25, inp, (t, f, inp) => { inp.pitch = pitchStick(f, F ? 25 : 8); inp.roll = rollStick(f, 0); });
   },
   // on final for the test runway (8 km, 3° path): autopilot approach + autoland (airliners) / manual flare (fighters),
   // reverser and brakes on the rollout

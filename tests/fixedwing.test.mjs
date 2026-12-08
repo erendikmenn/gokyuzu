@@ -1255,8 +1255,10 @@ for (const id of IDS) {
     check(id, 'Engine failure at V1 → rudder keeps the heading (≤ 15°), OEI climb (> 400 fpm, > 700 ft), no crash; failure event + ENG FAIL flag',
       a.failed && !f.crashed && a.maxDev < 15 && f.verticalSpeed / FPM > 400 && f.agl / FT > 700 && !!ev && f.warnings.engineFail && f.engines[0].thrust < 0 && f.engines[1].thrust > 0,
       `max Δhdg ${a.maxDev.toFixed(1)}°, max β ${a.maxBeta.toFixed(1)}°, ${(f.agl / FT).toFixed(0)} ft at ${(f.verticalSpeed / FPM).toFixed(0)} fpm, ${kt(f.ias).toFixed(0)} kt, thrust ${(f.engines[0].thrust / 1000).toFixed(1)} / ${(f.engines[1].thrust / 1000).toFixed(1)} kN`);
-    check(id, 'Engine failure at V1 without rudder: the live engine yaws the aircraft toward the dead one (heading and sideslip far larger)',
-      b.maxDev > 3 * a.maxDev && b.maxBeta > 8 && wrap180(b.f.heading) < 0, `hands off pedals: max Δhdg ${b.maxDev.toFixed(0)}° (to the left), max β ${b.maxBeta.toFixed(1)}°`);
+    // (sideslip, not the heading: how far the heading drifts depends on whether the uncorrected aircraft can climb out
+    // at all, which it barely can with 13–16° of sideslip; docs/flight/fizik-denetimi.md fix 1)
+    check(id, 'Engine failure at V1 without rudder: the live engine yaws the aircraft toward the dead one (sideslip far larger, nose left)',
+      b.maxBeta > 3 * a.maxBeta && b.maxBeta > 8 && wrap180(b.f.heading) < 0, `hands off pedals: max Δhdg ${b.maxDev.toFixed(0)}° (to the left), max β ${b.maxBeta.toFixed(1)}° vs ${a.maxBeta.toFixed(1)}° with rudder`);
   }
   if (IDS.includes('f22')) {
     const f = model('f22');
@@ -1527,6 +1529,97 @@ for (const id of IDS) {
     check('common', `Random failures on a real ${id}: settings "rare" from window.__game, none while the tutorial runs, one within an hour (random: true event)`,
       duringTut === 0 && !!rnd && t0 > 60, `tutorial: ${duringTut}, then ${rnd ? rnd.kind : 'none'} after ${t0?.toFixed(0)} s (${f.failures.random.last?.phase})`);
   }
+}
+
+// ======================================================================================================
+// physics audit regressions (docs/flight/fizik-denetimi.md)
+for (const id of IDS) {
+  const spec = SPECS[id];
+  // thrust keeps falling with the air density above the lapse table's top altitude (was held at the top-row value)
+  {
+    const f = model(id);
+    const E = spec.engine, top = E.dry.alt[E.dry.alt.length - 1], M = fighter(id) ? 1.4 : 0.78;
+    const at = (h) => { f.pp.limits(h, M, isa(h).sigma); return { dry: f.pp.st.tmil, wet: f.pp.st.twet }; };
+    const a = at(top), b = at(top + 3000), want = isa(top + 3000).sigma / isa(top).sigma;
+    const rd = b.dry / a.dry, rw = b.wet / a.wet;
+    check(id, `Thrust above the lapse table (${(top / 1000).toFixed(1)} → ${((top + 3000) / 1000).toFixed(1)} km) falls with σ`, Math.abs(rd - want) < 0.01 && Math.abs(rw - want) < 0.01,
+      `dry ×${rd.toFixed(3)}, wet ×${rw.toFixed(3)}, σ ratio ${want.toFixed(3)}`);
+  }
+  // ground effect: induced-drag factor φ vs FAA PHAK (−47.6 % at h = b/10, −23.5 % at b/4, −1.4 % at b)
+  {
+    const f = model(id), b = spec.span;
+    const phi = [0.1, 0.25, 1].map((hb) => f.aero.groundEffect(hb * b)), ref = [0.524, 0.765, 0.986];
+    check(id, 'Ground effect: induced-drag factor at h/b 0.1 / 0.25 / 1 within ±0.05 of FAA PHAK', phi.every((v, i) => Math.abs(v - ref[i]) <= 0.05),
+      `${phi.map((v) => v.toFixed(2)).join(' / ')} vs ${ref.join(' / ')}`);
+  }
+  // sideslip drag: smooth and small at small β (the side force along body x already gives |CYb|·sin²β along −v)
+  {
+    const f = model(id);
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: 150 }, flatWorld());
+    const st = { ...f._aeroSt }, out = {};
+    const cd = (b) => { st.beta = b * RAD; return f.aero.drag(st, out); };
+    const d1 = cd(1) - cd(0), d10 = cd(10) - cd(0);
+    check(id, 'Sideslip drag: ΔCD(1°) < 0.0005 (no kink at β = 0), ΔCD(10°) 0.005–0.03', d1 < 0.0005 && d10 > 0.005 && d10 < 0.03, `ΔCD 1° ${d1.toFixed(5)}, 10° ${d10.toFixed(4)}`);
+  }
+  // afterburner fuel flow, sea level static, max AB: F110-GE-129 29,000 lbf × SFC ≈ 1.9 ≈ 25 t/h; F119 (estimate) ≈ 2 × 26 t/h
+  if (fighter(id)) {
+    const f = model(id);
+    f.reset({ x: 0, z: 0, heading: 0 }, flatWorld(), {});
+    const inp = input({ throttle: 1, brake: 1 });
+    fly(f, flatWorld(), inp, 15);
+    const ff = f.pp.st.fuelFlow * 3600, lbPerLbfH = (f.pp.st.fuelFlow * 3600 / 0.4536) / (f.pp.st.thrust / 4.44822);
+    const [lo, hi] = id === 'f16' ? [23000, 27500] : [48000, 62000];
+    check(id, `Max-AB fuel flow SL static ${lo / 1000}–${hi / 1000} t/h (overall SFC ≈ 1.7–2.0 lb/lbf/h)`, ff > lo && ff < hi, `${ff.toFixed(0)} kg/h, SFC ${lbPerLbfH.toFixed(2)} lb/lbf/h`);
+  }
+  // tail-first touchdown: the tail skid touches first, then the mains come down. The touchdown event and the
+  // hard-landing checks key on the first WHEEL contact (they keyed on any contact, so a tail-first landing skipped both).
+  // Set-up: pitched 3° past the tail-strike angle, tail 2 cm into the ground, mains above it, tail velocity ≈ 0;
+  // nose-down rate w rotates the mains onto the runway at ≈ w × (tail-to-main arm).
+  {
+    const world = flatWorld();
+    const tailFirst = (w) => {
+      const f = model(id);
+      f.reset({ x: 0, z: -1500, heading: 0, altitude: ELEV + 30, speed: 45 }, world, { approach: true, throttle: 0 });
+      const tail = f._structure.find((s) => s.kind === 'tail');
+      const th = (f.tailStrikeDeg + 3) * RAD, c = Math.cos(th), sn = Math.sin(th);
+      f._quat.set(Math.sin(th / 2), 0, 0, Math.cos(th / 2));
+      const yTail = tail.r.y * c - tail.r.z * sn;
+      f._pos.y = ELEV - 0.02 - yTail;
+      f._omega.set(-w, 0, 0);
+      // CG velocity so the tail point is about still vertically: ω × r_tail (world) has y = w·(r.y·sn + r.z·c)
+      f.velocity.set(0, -0.2 - w * (tail.r.y * sn + tail.r.z * c), -45);
+      f._airTime = 5;
+      let td = 0, vs = null, tailFirst = false;
+      f.on('touchdown', (e) => { td++; vs = e.verticalSpeed; });
+      fly(f, world, input({ throttle: 0 }), 6, 1 / 60, (t, f) => { if (td === 0 && f.tailStrike) tailFirst = true; });
+      return { f, td, vs, tailFirst };
+    };
+    const soft = tailFirst(0.05), hard = tailFirst(1.2);
+    check(id, 'Tail-first touchdown: the mains coming down give one touchdown event; slammed down → hard-landing crash',
+      soft.tailFirst && !soft.f.crashed && soft.td === 1 && soft.vs < 0 && hard.tailFirst && hard.f.crashed && /çok sert iniş|uçak yere çakıldı/i.test(hard.f.crashReason),
+      `soft: tail first ${soft.tailFirst}, ${soft.td} event(s) at ${soft.vs?.toFixed(2)} m/s, crash ${soft.f.crashed ? soft.f.crashReason : 'no'}; hard: ${hard.f.crashReason || 'no crash'}`);
+  }
+}
+
+// 737 full rudder, landing configuration, 160 KIAS: static balance from the model's own coefficients. Steady sideslip
+// where the yawing moment of full rudder is cancelled (Cn = 0), and the wheel needed to cancel the rolling moment
+// (dihedral + rudder roll) there: β ≈ 15–22°, wheel < 100 % (the 737's lateral control beats full rudder at landing
+// speeds; the rudder-hardover crossover ≈ 187 kt was flaps 1). Was β 32° (Cnb 0.13 / Cndr 0.07) and Cldr had the wrong sign
+// (rudder roll added to the dihedral roll): wheel > 100 %.
+if (IDS.includes('b737')) {
+  const spec = SPECS.b737, f = model('b737'), world = flatWorld();
+  f.reset({ x: 0, z: 0, heading: 0, altitude: 1000, speed: tasFromCas(160 * KT, 1000) }, world, { flapIndex: spec.landingFlapIndex, gearDown: true });
+  const st = { ...f._aeroSt, phat: 0, qhat: 0, rhat: 0 }, co = {};
+  const mom = (b) => { st.beta = b * RAD; return f.aero.moments(st, co); };
+  // right rudder (+) yaws the nose right: the sideslip settles at β < 0 (wind from the left), Cnβ·sin β = −Cnδr
+  let lo = -60, hi = 0;
+  for (let k = 0; k < 50; k++) { const b = (lo + hi) / 2; mom(b); if (co.Cn + co.Cndr > 0) hi = b; else lo = b; }
+  mom(hi);
+  const beta = -hi;
+  const wheel = Math.abs(co.Cl + co.Cldr) / co.Clda;
+  check('b737', 'Full rudder at 160 KIAS (flaps 40): steady sideslip β 15–22°, wheel to hold the wings < 85 %', beta > 15 && beta < 22 && wheel < 0.85,
+    `β ${beta.toFixed(1)}°, wheel ${(wheel * 100).toFixed(0)} %`);
+  note('b737', 'Full rudder steady sideslip 160 KIAS flaps 40 (static)', `β ${beta.toFixed(1)}°, wheel ${(wheel * 100).toFixed(0)} %`, '≈15–20° (estimate), lateral control > rudder');
 }
 
 // ======================================================================================================

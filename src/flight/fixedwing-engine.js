@@ -19,6 +19,7 @@
 //   reverseEff: reverse thrust / forward thrust at the same spool, reverseMax: max spool in reverse, reverseTime: s
 // }
 import { clamp, interp2, moveToward } from './fixedwing-util.js';
+import { isa } from './fixedwing-atmosphere.js';
 
 export function createPowerplant(spec) {
   const E = spec.engine;
@@ -28,6 +29,10 @@ export function createPowerplant(spec) {
   const decel = E.decel ?? [0.12, 0.35];
   const hasAB = !!(E.thrustAB && E.wet);
   const hasRev = !!E.reverseEff;
+  // Above a lapse table's top altitude the max thrust keeps falling with the air density (the table rows above 11 km
+  // follow δ; in the isothermal layer 11–20 km σ and δ fall alike), instead of holding the top row.
+  const dryTop = E.dry.alt[E.dry.alt.length - 1], sigDry = isa(dryTop).sigma;
+  const wetTop = hasAB ? E.wet.alt[E.wet.alt.length - 1] : 0, sigWet = hasAB ? isa(wetTop).sigma : 1;
 
   const engines = Array.from({ length: count }, () => ({ n1: E.n1Idle ?? 0.2, thrust: 0, afterburner: 0, fuelFlow: 0, nozzle: 0, reverser: 0,
     // failure state (written by fixedwing-failures.js): out = not producing thrust (failed / shut down / relighting),
@@ -57,7 +62,9 @@ export function createPowerplant(spec) {
     /** Max dry / wet / idle thrust (per engine) at altitude h and Mach M, sigma = density ratio. */
     limits(h, M, sigma) {
       st.tmil = E.thrust * interp2(E.dry, h, M);
+      if (h > dryTop) st.tmil *= sigma / sigDry;
       st.twet = hasAB ? E.thrustAB * interp2(E.wet, h, M) : st.tmil;
+      if (hasAB && h > wetTop) st.twet *= sigma / sigWet;
       const idle = (E.idle ?? 0.05) * Math.pow(sigma, 0.7) * (1 - M / (E.idleMach ?? 0.6));
       st.tidle = E.thrust * Math.max(idle, -(E.idleFloor ?? 0.02) * sigma);
       return st;

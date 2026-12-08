@@ -76,6 +76,11 @@ pub struct Powerplant {
     pub exp: f64,
     pub accel: [f64; 2],
     pub decel: [f64; 2],
+    /// Lapse tables' top altitudes and the ISA density ratio there (thrust ∝ σ above the top; JS dryTop / sigDry…).
+    pub dry_top: f64,
+    pub sig_dry: f64,
+    pub wet_top: f64,
+    pub sig_wet: f64,
 }
 
 /// Air data the engines need.
@@ -119,6 +124,15 @@ impl Powerplant {
             reverse_time: e.f_or("reverseTime", 1.8),
             thrust_line_y: e.f_or("thrustLineY", 0.0),
         };
+        let top = |t: &Table2| -> (f64, f64) {
+            if t.alt.is_empty() { return (f64::INFINITY, 1.0); }
+            let h = t.alt[t.alt.len() - 1];
+            let mut a = crate::atmosphere::Isa::default();
+            crate::atmosphere::isa(h, &mut a);
+            (h, a.sigma)
+        };
+        let (dry_top, sig_dry) = top(&es.dry);
+        let (wet_top, sig_wet) = if has_ab { top(es.wet.as_ref().unwrap()) } else { (0.0, 1.0) };
         let engines = (0..count).map(|_| Engine { n1: es.n1_idle, start_n1: -1.0, xs: -1.0, ..Default::default() }).collect();
         Powerplant {
             exp: e.f_or("thrustExp", 1.5),
@@ -132,6 +146,10 @@ impl Powerplant {
             has_rev,
             windmill: Windmill { area: 0.0, cd: 0.0, n1k: 0.35, n1max: 0.3 },
             degraded: false,
+            dry_top,
+            sig_dry,
+            wet_top,
+            sig_wet,
         }
     }
 
@@ -146,7 +164,9 @@ impl Powerplant {
         let e = &self.e;
         let st = &mut self.st;
         st.tmil = e.thrust * e.dry.interp(h, mach);
+        if h > self.dry_top { st.tmil *= sigma / self.sig_dry; }
         st.twet = if self.has_ab { e.thrust_ab * e.wet.as_ref().unwrap().interp(h, mach) } else { st.tmil };
+        if self.has_ab && h > self.wet_top { st.twet *= sigma / self.sig_wet; }
         let idle = e.idle * m::pow(sigma, 0.7) * (1.0 - mach / e.idle_mach);
         st.tidle = e.thrust * m::max2(idle, -e.idle_floor * sigma);
     }

@@ -224,7 +224,7 @@ pub struct FixedWing {
     // _resetInternals fields
     pub air_time: f64, pub no_contact_time: f64, pub ground_time: f64, pub fast_roll: bool, pub takeoff_armed: bool,
     pub liftoff: Option<Liftoff>, pub contact: bool, pub g_smooth: f64, pub load_acc: f64, pub load_n: f64, pub agl_cg: f64,
-    pub tail_was: bool, pub hit_timer: f64, pub warn_timer: f64, pub runway_timer: f64, pub on_runway: bool,
+    pub wheel_was: bool, pub tail_was: bool, pub hit_timer: f64, pub warn_timer: f64, pub runway_timer: f64, pub on_runway: bool,
     pub lever_ref: Option<f64>, pub lever_target: f64, pub lever_latched: bool, pub last_brake_in: f64, pub ab_latched: bool,
     pub floor: Floor, pub floor_lever0: f64, pub floor_lever_max: f64,
     pub ias_prev: Option<f64>, pub ias_rate: f64, pub low_speed_at: f64, pub stall_at: f64,
@@ -303,7 +303,7 @@ impl FixedWing {
             visual: Visual::default(), emit_snap: EmitSnap::default(), time: 0.0, events: Events::default(), assist: None,
             route: None, lnav: Lnav::new(), nav_present: false, nav_in: NavIn::default(),
             air_time: 0.0, no_contact_time: 0.0, ground_time: 0.0, fast_roll: false, takeoff_armed: true, liftoff: None,
-            contact: true, g_smooth: 1.0, load_acc: 0.0, load_n: 0.0, agl_cg: 0.0, tail_was: false, hit_timer: 0.0,
+            contact: true, g_smooth: 1.0, load_acc: 0.0, load_n: 0.0, agl_cg: 0.0, wheel_was: true, tail_was: false, hit_timer: 0.0,
             warn_timer: 0.0, runway_timer: 0.0, on_runway: true, lever_ref: None, lever_target: 0.0, lever_latched: false,
             last_brake_in: 0.0, ab_latched: false, floor: Floor::Off, floor_lever0: 0.0, floor_lever_max: 0.0,
             ias_prev: None, ias_rate: 0.0, low_speed_at: -1e9, stall_at: -1e9, climbout: false, takeoff_mode: false,
@@ -485,7 +485,7 @@ impl FixedWing {
         self.velocity.set(0.0, 0.0, 0.0); self.omega.set(0.0, 0.0, 0.0); self.acc = 0.0;
         self.crashed = false; self.crash_reason = Reason::None; self.crash_hit = None; self.stalled = false; self.tail_strike = false;
         self.air_time = 0.0; self.no_contact_time = 0.0; self.ground_time = 0.0; self.fast_roll = false; self.takeoff_armed = true;
-        self.liftoff = None; self.contact = true; self.g_smooth = 1.0; self.load_acc = 0.0; self.load_n = 0.0; self.agl_cg = 0.0;
+        self.liftoff = None; self.contact = true; self.wheel_was = true; self.g_smooth = 1.0; self.load_acc = 0.0; self.load_n = 0.0; self.agl_cg = 0.0;
         self.tail_was = false; self.hit_timer = 0.0; self.warn_timer = 0.0; self.runway_timer = 0.0; self.on_runway = true;
         self.lever_ref = None; self.lever_target = 0.0; self.lever_latched = false; self.last_brake_in = 0.0; self.ab_latched = false;
         self.floor = Floor::Off; self.floor_lever0 = 0.0; self.floor_lever_max = 0.0; self.athr_mode = Floor::Off; self.crash_cause = Cause::None;
@@ -551,7 +551,7 @@ impl FixedWing {
         }
         self.pos.set(start.x, g - low, start.z);
         self.velocity.set(0.0, 0.0, 0.0);
-        self.contact = true; self.wow = true;
+        self.contact = true; self.wheel_was = true; self.wow = true;
         self.act.trim = self.s.takeoff_trim;
         self.lever_target = 0.0; self.eff_lever = Some(0.0);
         self.fcs_reset(false, 0.0, 0.0);
@@ -599,7 +599,7 @@ impl FixedWing {
         let mut alpha = 3.0 * DEG;
         let mut t = 0.0;
         self.quat.set_from_euler_yxz(alpha + gamma, -heading, -bank);
-        self.contact = false; self.wow = false;
+        self.contact = false; self.wheel_was = false; self.wow = false;
         for _ in 0..8 {
             self.air_data(w);
             let n = m::cos(gamma) / m::cos(bank);
@@ -1278,7 +1278,7 @@ impl FixedWing {
                 let d = pen * n.y;
                 let mut vc = Vec3::ZERO; vc.cross_vectors(&omega_w, &rw).add(&vel);
                 let vn = vc.dot(&n);
-                if !self.contact && vn < -self.s.g_max_sink { self.crash(if vn < -8.0 { Reason::Slammed } else { Reason::HardGearBroke }, None, CrashKind::Ground); return true; }
+                if !self.wheel_was && vn < -self.s.g_max_sink { self.crash(if vn < -8.0 { Reason::Slammed } else { Reason::HardGearBroke }, None, CrashKind::Ground); return true; }
                 if d > self.s0 + self.s.g_stroke + 0.15 { self.crash(Reason::GearBroke, None, CrashKind::Ground); return true; }
                 let mut nn_ = wh.k * d * (1.0 + m::pow(d / self.bump, 2.0)) - wh.c * vn;
                 nn_ = clamp(nn_, 0.0, 20.0 * mm * G0);
@@ -1337,7 +1337,7 @@ impl FixedWing {
         self.wow = main_load > 0.05 * mm * G0 || (wheel_contact && self.contact && self.ground_speed < 1.0);
 
         let v = self.ad.v;
-        if wheel_contact && !self.contact {
+        if wheel_contact && !self.wheel_was {   // wheel edge, not any contact (fixedwing.js twin)
             let vs = vel.y;
             let e = EulerYXZ::from_quaternion(&quat);
             let pitch_deg = e.x / DEG; let roll_deg = -e.z / DEG;
@@ -1371,7 +1371,7 @@ impl FixedWing {
                 }
             }
         }
-        self.contact = any_contact;
+        self.contact = any_contact; self.wheel_was = wheel_contact;
         if wheels_down >= 2 && v < 0.05 && self.omega.length_sq() < 0.0025 {
             let mut v1 = self.fw; v1.y -= mm * G0;
             let mut wf = fwd; wf.y = 0.0; wf.normalize();
@@ -1432,7 +1432,7 @@ impl FixedWing {
         if !(vs > -4.6 && pitch > 2.0 && pitch < 16.0 && m::abs(roll) <= 10.0 && ias < 190.0 * KT) { return false; }
         self.ditched = true;
         self.float_y = self.s.fuselage_radius * 0.35;
-        self.contact = true; self.on_ground = true; self.stalled = false; self.wow = false;
+        self.contact = true; self.wheel_was = true; self.on_ground = true; self.stalled = false; self.wow = false;
         for en in self.pp.engines.iter_mut() { en.n1 = 0.0; en.thrust = 0.0; en.fuel_flow = 0.0; en.afterburner = 0.0; }
         self.pp.st.thrust = 0.0;
         for k in 0..self.warn_keys.len() {
@@ -1460,7 +1460,7 @@ impl FixedWing {
         self.quat.set_from_euler_yxz(e.x + (2.0 * DEG - e.x) * kk, e.y, e.z * (1.0 - kk));
         self.omega.set(0.0, 0.0, 0.0);
         self.time += dt;
-        self.contact = true;
+        self.contact = true; self.wheel_was = true;
         self.update_readouts(w, 1.0);
     }
 

@@ -227,7 +227,7 @@ export class FixedWingModel {
     this.velocity.set(0, 0, 0); this._omega.set(0, 0, 0); this._acc = 0;
     this.crashed = false; this.crashReason = ''; this.stalled = false; this.tailStrike = false;
     this._airTime = 0; this._noContactTime = 0; this._groundTime = 0; this._fastRoll = false; this._takeoffArmed = true;
-    this._liftoff = null; this._contact = true; this._gSmooth = 1; this._loadAcc = 0; this._loadN = 0; this._aglCG = 0;
+    this._liftoff = null; this._contact = true; this._wheelWas = true; this._gSmooth = 1; this._loadAcc = 0; this._loadN = 0; this._aglCG = 0;
     this._tailWas = false; this._hitTimer = 0; this._warnTimer = 0; this._runwayTimer = 0; this._onRunway = true;
     this._leverRef = null; this._leverTarget = 0; this._leverLatched = false; this._lastBrakeIn = 0; this._abLatched = false;
     this._floor = ''; this._floorLever0 = 0; this._floorLeverMax = 0; this.athrMode = ''; this.crashCause = '';
@@ -302,7 +302,7 @@ export class FixedWingModel {
     }
     this._pos.set(start.x, g - low, start.z);
     this.velocity.set(0, 0, 0);
-    this._contact = true; this.wow = true;
+    this._contact = true; this._wheelWas = true; this.wow = true;
     this.act.trim = spec.fcs.takeoffTrim ?? 0;
     this._leverTarget = 0; this._effLever = 0;
     this.fcs.reset({ airborne: false });
@@ -348,7 +348,7 @@ export class FixedWingModel {
     let alpha = 3 * DEG, T = 0;
     _euler.set(alpha + gamma, -heading, -bank, 'YXZ');
     this._quat.setFromEuler(_euler);
-    this._contact = false; this.wow = false;
+    this._contact = false; this._wheelWas = false; this.wow = false;
     for (let it = 0; it < 8; it++) {
       this._airData(world);
       const n = Math.cos(gamma) / Math.cos(bank);
@@ -1051,7 +1051,7 @@ export class FixedWingModel {
         const d = pen * _n.y;
         _vc.crossVectors(_omegaW, _rw).add(vel);
         const vn = _vc.dot(_n);
-        if (!this._contact && vn < -(G.maxSink ?? 4.5)) { this._crash(vn < -8 ? 'Uçak yere çakıldı' : 'Çok sert iniş: iniş takımı kırıldı'); return true; }
+        if (!this._wheelWas && vn < -(G.maxSink ?? 4.5)) { this._crash(vn < -8 ? 'Uçak yere çakıldı' : 'Çok sert iniş: iniş takımı kırıldı'); return true; }
         if (d > this._s0 + (G.stroke ?? 0.35) + 0.15) { this._crash('İniş takımı kırıldı'); return true; }
         let N = w.k * d * (1 + (d / this._bump) ** 2) - w.c * vn;
         N = clamp(N, 0, 20 * m * G0);
@@ -1112,7 +1112,7 @@ export class FixedWingModel {
 
     // ---- touchdown / takeoff events ----
     const V = ad.V;
-    if (wheelContact && !this._contact) {
+    if (wheelContact && !this._wheelWas) {   // wheel edge, not any contact: a tail-first landing still gets its touchdown checks and event
       const vs = vel.y;
       const e = _euler.setFromQuaternion(quat, 'YXZ');
       const pitchDeg = e.x / DEG, rollDeg = -e.z / DEG;
@@ -1139,7 +1139,7 @@ export class FixedWingModel {
         if (this._takeoffArmed) { this._takeoffArmed = false; this._climbout = true; this._takeoffMode = true; this._emit('takeoff', { ...this._liftoff }); }
       }
     }
-    this._contact = anyContact;
+    this._contact = anyContact; this._wheelWas = wheelContact;
 
     // ---- static friction: hold still when the tires can take everything ----
     if (wheelsDown >= 2 && V < 0.05 && omega.lengthSq() < 0.0025) {
@@ -1211,7 +1211,7 @@ export class FixedWingModel {
     if (!(vs > -4.6 && pitch > 2 && pitch < 16 && Math.abs(roll) <= 10 && ias < 190 * KT)) return false;
     this.ditched = true;
     this._floatY = (this.spec.fuselageRadius || 2) * 0.35;
-    this._contact = true; this.onGround = true; this.stalled = false; this.wow = false;
+    this._contact = true; this._wheelWas = true; this.onGround = true; this.stalled = false; this.wow = false;
     for (const en of this.pp.engines) { en.n1 = 0; en.thrust = 0; en.fuelFlow = 0; en.afterburner = 0; }   // water ingestion
     this.pp.st.thrust = 0;
     for (const k in this.warnings) if (this.warnings[k]) { this.warnings[k] = false; this._emit('warning', { type: k, on: false }); }
@@ -1238,7 +1238,7 @@ export class FixedWingModel {
     this._quat.setFromEuler(_euler);
     this._omega.set(0, 0, 0);
     this._time += dt;
-    this._contact = true;
+    this._contact = true; this._wheelWas = true;
     this._updateReadouts(world, 1);
   }
 

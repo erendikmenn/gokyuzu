@@ -186,7 +186,8 @@ impl Aero {
     pub fn ground_effect(&self, h: f64) -> f64 {
         let hb = m::max2(h, 0.1) / self.b;
         if hb > 1.5 { return 1.0; }
-        let k = 16.0 * hb * hb;
+        // Hoerner-Borst / Lan-Roskam: k = 33 (h/b)^1.5, as hb·√hb (fixedwing-aero.js groundEffect)
+        let k = 33.0 * hb * m::sqrt(hb);
         k / (1.0 + k)
     }
 
@@ -217,7 +218,9 @@ impl Aero {
             let plate = cd0 + self.cd90 * sa * sa;
             if plate > cd { cd += (plate - cd) * sep; }
         }
-        cd += 0.5 * m::abs(m::sin(st.beta)) * self.cyb_drag * 0.3;
+        // sideslip drag, smooth in β (fixedwing-aero.js)
+        let sb = m::sin(st.beta);
+        cd += 0.9 * self.cyb_drag * sb * sb;
         out.cd = cd;
         out.k = k;
         cd
