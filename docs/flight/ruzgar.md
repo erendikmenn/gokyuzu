@@ -107,7 +107,8 @@ teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumala
     yalnız kaydedici), `assist-water` (aynı yükseklik yakalama; < 0,1 m), `route-heli` (yalnız O komutundaki rehberlik
     anlık görüntüsü) ve `route-heli-edit` (iki neden: O'dan önce rota rehberliği tazelenir ve taze AGL). Diğer havasız
     helikopter kayıtları staging ile bayt bayt aynı. Güdümlü hover devralma ve GPU devam düzeltmeleri hiçbir kaydı
-    değiştirmedi; yeni `route-heli-land40` kaydı (40 m/s güdümlü hover'da "İnişe geç") eklendi.
+    değiştirmedi; yeni kayıtlar `route-heli-land40` (40 m/s güdümlü hover'da "İnişe geç") ve `route-heli-arrive-land`
+    (3 km rota varışında iniş, ardından yalnız kolla kalkış).
   - SAS kapalıyken O, rota ve "İnişe geç" reddedilir (`engage` `enabled`'a bakar; havada reset sonrası da).
   - O ve rota bağlarken yükseklik referansı o anki konumun altındaki yüzeyden (`_aglCG`): çatı kenarını geçtiği
     karede O ve "Rotayı uç" (güdümlü hover) artık terk edilen zemine göre yakalamıyor (48,4 m yerine 98,4 m → 149 m'ye
@@ -115,11 +116,14 @@ teması, yer hızı, iz (track) ve seyrüsefer eylemsizdir (`velocity`). Okumala
   - O'dan önce rota rehberliği tazelenir (`_updateNav(0)`): aynı karede eklenen noktalar NAV olarak bağlanır.
   - Eller serbest tutucu tohumlanırken `settling` temizlenir: SAS çubuk hareketi sırasında kapatılıp açılınca hedef
     hız kaymaz (77 → 48 kt yerine 77 kt).
-  - "İnişe geç" rotanın son noktasına güdümlü hover'dayken o hover tutucuyu yeniden seçmeden sıradan hover tutucuya
-    çevirir (`navHover` ve konum referansı temizlenir, uçtuğu yükseklik korunur): hemen ardından rota uzatılsa da iniş
-    sürer (35i); 40 m/s'de 40 kt seçici artık cruise seçip denizin üstüne uçmuyor (35j: 63,6 s'de kuru zeminde); çatı
-    kenarını geçtiği karede bayat radar yüksekliğiyle 164 m'ye tırmanmıyor (35k: en çok 115,5 m). NAV modundan devralma
-    eskisi gibi `engage` ile.
+  - "İnişe geç" rotanın son noktasına güdümlü hover'dayken AFCS'e dokunmaz (a71d3b6 davranışı): güdümlü hover noktaya
+    uçmayı sürdürür, iniş orada olur ve rota varışta tamamlanır (35l: noktaya 0,7 m, `active` 1; yalnız kolla yeniden
+    kalkışta rota geri alınmaz, 13,6 m). Yeniden seçim ve yeniden yakalama olmadığından 40 m/s'de 40 kt seçici cruise
+    seçip denizin üstüne uçmuyor (35j: kuru zeminde, noktaya 0,7 m), deniz üstünden kıyı noktasına varışta su üstünde
+    asılı kalmıyor (35m) ve çatı kenarını geçtiği karede bayat radar yüksekliğiyle 164 m'ye tırmanmıyor (35k: en çok
+    115,9 m). İstek anında `guided` bayrağı tutulur: rota noktanın ardına uzatılıp AFCS NAV'a geçerse iniş NAV'dan
+    devralır gibi `engage` eder (35i); varış, pilot devralması ya da rota silinmesiyle bayrak düşer. NAV modundan
+    devralma eskisi gibi `engage` ile.
   - `setWeather` sensörleri, önceki ya da yeni ayardan biri hareketli havaysa örnekler (rüzgârdan rüzgâra da); iki taraf
     da sakinse örnek yaşı değişmez (40 kt eşiğinde aynı karede O, ayar çağrılmamış gibi seçer).
   - GPU sonrası devam (`gpu-resume.js`): rotayı uçmayan (`lnav: false`) bir tutucu, rota haritaya geri konmadan önce
@@ -169,7 +173,7 @@ Testler:
 - sabit kanat: `wind-takeoff`, `wind-climb`, `wind-landing`;
 - helikopter: `wind-takeoff`, `wind-hover`, `wind-climb`.
 - yalnız native ve WASM replay (canlı harness koşmuyor): helikopter `wind-handsoff`, asist `assist-wind-land`, rota
-  `route-heli-wind` ve havasız `route-heli-land40` (rota kimlikleri kaymasın diye listenin sonunda).
+  `route-heli-wind` ve havasız `route-heli-land40`, `route-heli-arrive-land` (rota kimlikleri kaymasın diye listenin sonunda).
 
 ## Açık işler
 
@@ -207,6 +211,9 @@ Testler:
   tazelenmiyor (boş rotaya iki nokta + O: JS nokta `1`, WASM boş ad yayınlar; bir sonraki adımda eşitlenir).
 - **NAV'dan devralmada `_aglCG`.** "İnişe geç" NAV modundan `engage(_sens)` ile devralıyor (eski davranış); taze AGL
   kullanmıyor. NAV hover dışı tutucu barometrik olduğundan etkisi yok, ama tutarlılık için ayrı iş.
-- **Güdümlü hover'dan inişte rota.** Devralmadan sonra `route.sequence()` çağrılmıyor; rota haritada son noktada kalıyor.
+- **Rota bitmeden inişten sonra destekli kalkış.** NAV'dan ya da güdümlü hover'a varmadan "İnişe geç" ile inince rota
+  etkin kalıyor; destekli kalkış rotayı geri alıp noktaya uçuyor (a71d3b6'da da var). Ürün kararı: temasta varış
+  yarıçapı içindeyse `route.sequence()` ya da destekli kalkışta NAV'a kendiliğinden bağlanmama.
+- **İniş sırasında "Rotayı uç".** İnişi iptal etmiyor.
 - **Test boşluğu.** O'dan hemen önce `setWeather(null)` / `{}` / `{seed}` ile 40 kt geçişini karşılaştıran test yok.
 - **METAR vekili kapsam dışı.**

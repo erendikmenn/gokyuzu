@@ -463,8 +463,8 @@ export const HELI_ROUTE = {
     r.command('nav');
     r.fly(90, inp);
   },
-  // "İnişe geç" in the guided hover at 40 m/s (500 ft, the route's only point 100 m ahead): an ordinary hover hold at
-  // once (the 40 kt selector does not pick cruise), braking to a hover and the coupled descent to touchdown
+  // "İnişe geç" in the guided hover at 40 m/s (500 ft, the route's only point 100 m ahead): the guided hover flies on to
+  // the point (no re-selection: the 40 kt selector would pick cruise) and the landing goes down there
   'route-heli-land40'(r) {
     r.reset({ x: 0, z: 0, heading: 0, altitude: 156, speed: 40 });
     const inp = input({ throttle: r.f.pendingThrottle });
@@ -476,5 +476,25 @@ export const HELI_ROUTE = {
     r.setAssist(true);
     r.requestApproach();
     r.fly(120, inp, (t, f) => { if (f.onGround && t > 5) return false; });
+  },
+  // natural arrival (3 km at 60 m/s, 500 ft), "İnişe geç" 3 s into the guided hover: touchdown at the point (route
+  // complete), then lifted again with the lever only (the route is not taken up again)
+  'route-heli-arrive-land'(r) {
+    r.reset({ x: 0, z: 0, heading: 0, altitude: 156, speed: 60 });
+    const inp = input({ throttle: r.f.pendingThrottle });
+    r.routeNew(null);
+    r.rt.setDefaultAlt(152.4);
+    r.rt.add(0, -3000);
+    r.setRoute(true);
+    r.command('nav');
+    let at = null;
+    r.fly(200, inp, (t, f) => { if (at === null && f.afcs.navHover) at = t; if (at !== null && t > at + 3) return false; });
+    r.setAssist(true);
+    r.requestApproach();
+    r.fly(150, inp, (t, f) => { if (f.onGround && t > 5) return false; });
+    inp.throttle = 0;
+    r.fly(3, inp);
+    let eng = false;
+    r.fly(40, inp, (t, f, inp) => { if (!f.afcs.ap.on && !eng) inp.throttle = Math.min(0.7, inp.throttle + 0.3 / 60); else eng = true; });
   },
 };

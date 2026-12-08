@@ -1595,13 +1595,14 @@ let curve = [];
     check('35i. "İnişe geç" in the guided hover, the route extended right after: touchdown within 200 s',
       guided && req && td !== null && !f.crashed, `guided ${guided}, requested ${req}, touchdown ${td === null ? '—' : td.toFixed(1) + ' s'}, mode ${f.afcs.ap.mode}`);
   }
-  // j) "İnişe geç" in the guided hover at 40 m/s (500 ft, route point 100 m ahead, shore 400 m ahead): the landing
-  //    takes the guided hover as an ordinary hover hold at once (the 40 kt selector does not pick cruise) and touches
-  //    down on dry ground within 120 s
+  // "İnişe geç" in the guided hover to the route's last point: the hover flies on to the point and lands there
+  const fly60 = (f, world, inp, secs, stop) => { for (let i = 0; i < Math.round(secs * 60); i++) { f.step(1 / 60, inp, world); if (f.crashed) return null; if (stop && stop()) return (i + 1) / 60; } return null; };
+  // j) at 40 m/s (500 ft, the only point 100 m ahead, shore 200 m ahead): touchdown on dry ground within 3 m of the point
+  //    within 120 s (no re-selection to cruise: the 40 kt selector would fly on over the water)
   {
-    const shore = { ...flatWorld, getGroundHeight: (x, z) => (z < -400 ? 0 : GROUND), isWater: (x, z) => z < -400 };
+    const shore = { ...flatWorld, getGroundHeight: (x, z) => (z < -200 ? 0 : GROUND), isWater: (x, z) => z < -200 };
     const f = make();
-    f.reset({ x: 0, z: 0, heading: 0, altitude: 152 + GROUND, speed: 40 }, shore);
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 152.4 + GROUND, speed: 40 }, shore);
     const inp = newInput({ throttle: f.pendingThrottle });
     navLeg2(f, [[0, -100]]);
     f.engageNav();
@@ -1609,13 +1610,52 @@ let curve = [];
     const guided = f.afcs.navHover;
     f.setAssist(true);
     const req = f.assist.requestApproach();
-    const mode = f.afcs.ap.mode, nh = f.afcs.navHover;
-    let td = null;
-    for (let i = 0; i < 120 * 60 && td === null && !f.crashed; i++) { f.step(1 / 60, inp, shore); if (f.onGround) td = (i + 1) / 60; }
-    const wet = shore.isWater(f.position.x, f.position.z);
-    check('35j. "İnişe geç" in the guided hover at 40 m/s: hover hold at once, touchdown on dry ground within 120 s',
-      guided && req && mode === 'hover' && !nh && td !== null && !wet && !f.crashed,
-      `guided ${guided}, mode ${mode}, navHover ${nh}, touchdown ${td === null ? '—' : td.toFixed(1) + ' s'} at z ${f.position.z.toFixed(0)} m${wet ? ' (water)' : ''}`);
+    const td = fly60(f, shore, inp, 120, () => f.onGround);
+    const wet = shore.isWater(f.position.x, f.position.z), off = Math.hypot(f.position.x, f.position.z + 100);
+    check('35j. "İnişe geç" in the guided hover at 40 m/s: touchdown on dry ground within 3 m of the point within 120 s',
+      guided && req && td !== null && !wet && off < 3 && !f.crashed,
+      `guided ${guided}, touchdown ${td === null ? '—' : td.toFixed(1) + ' s'}, ${off.toFixed(1)} m from the point${wet ? ' (water)' : ''}`);
+  }
+  // l) natural arrival (3 km route at 60 m/s, 500 ft), "İnişe geç" 0 / 3 / 8 s after the guided hover came on:
+  //    touchdown within 3 m of the point, route complete (active 1); lifted again with the lever only (no AP command),
+  //    below 20 m MSL 60 s later (the route is not taken up again)
+  for (const delay of [0, 3, 8]) {
+    const f = make();
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 152.4 + GROUND, speed: 60 }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    const r = createRoute(); f.setRoute(r); r.setDefaultAlt(152.4); r.add(0, -3000, {});   // (500 ft: a route taken up again climbs)
+    f.engageNav();
+    fly60(f, flatWorld, inp, 600, () => f.afcs.navHover);
+    fly(f, flatWorld, inp, delay);
+    f.setAssist(true);
+    const req = f.assist.requestApproach();
+    const td = fly60(f, flatWorld, inp, 200, () => f.onGround);
+    const off = Math.hypot(f.position.x, f.position.z + 3000), active = r.active;
+    inp.throttle = 0; fly(f, flatWorld, inp, 3);
+    let eng = false;
+    fly(f, flatWorld, inp, 60, 1 / 60, () => { if (!f.afcs.ap.on && !eng) inp.throttle = Math.min(0.7, inp.throttle + 0.3 / 60); else eng = true; });
+    check(`35l. Arrival at a route's last point, "İnişe geç" ${delay} s into the guided hover: touchdown within 3 m, route complete, lever-only lift-off stays low (< 20 m MSL after 60 s)`,
+      req && td !== null && off < 3 && active === 1 && f.position.y < 20 && !f.crashed,
+      `touchdown ${td === null ? '—' : td.toFixed(1) + ' s'}, ${off.toFixed(1)} m from the point, active ${active}, after lift-off ${f.position.y.toFixed(1)} m MSL (mode ${f.afcs.ap.mode})`);
+  }
+  // m) arrival over the sea at a point 30 m inside the shore (3 km at 60 m/s, 500 ft), "İnişe geç" 0 / 3 s into the
+  //    guided hover: touchdown on dry ground within 120 s
+  for (const delay of [0, 3]) {
+    const sea = { ...flatWorld, getGroundHeight: (x, z) => (z > -2970 ? 0 : GROUND), isWater: (x, z) => z > -2970 };
+    const f = make();
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 156, speed: 60 }, sea);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    navLeg2(f, [[0, -3000]]);
+    f.engageNav();
+    fly60(f, sea, inp, 600, () => f.afcs.navHover);
+    fly(f, sea, inp, delay);
+    f.setAssist(true);
+    const req = f.assist.requestApproach();
+    const td = fly60(f, sea, inp, 120, () => f.onGround);
+    const wet = sea.isWater(f.position.x, f.position.z);
+    check(`35m. Arrival over the sea at a point 30 m inside the shore, "İnişe geç" ${delay} s into the guided hover: touchdown on dry ground within 120 s`,
+      req && td !== null && !wet && !f.crashed,
+      `touchdown ${td === null ? '—' : td.toFixed(1) + ' s'} at z ${f.position.z.toFixed(0)} m${wet ? ' (water)' : ''}, stage ${f.assist.app && f.assist.app.stage}`);
   }
   // k) "İnişe geç" in the guided hover (115 m MSL, 8 m/s) in the frame of crossing onto a 50 m roof: the hold keeps the
   //    height it flies (no climb to the old radar height over the ground): max altitude over 20 s < 118 m

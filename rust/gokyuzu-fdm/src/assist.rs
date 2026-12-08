@@ -749,10 +749,12 @@ pub struct HApp {
     pub stage: Stage, pub t: f64, pub dist: f64, pub dir: f64, pub glide: f64, pub vert: f64, pub lateral: f64, pub water: bool,
     /// undefined → 0 / false until written
     pub clear_t: f64, pub blocked: bool,
+    /// requested in the guided hover to the route's last point (assist.js `guided`)
+    pub guided: bool,
 }
 
 impl HApp {
-    fn new(stage: Stage) -> HApp { HApp { stage, t: 0.0, dist: 0.0, dir: 0.0, glide: 0.0, vert: 0.0, lateral: 0.0, water: false, clear_t: 0.0, blocked: false } }
+    fn new(stage: Stage) -> HApp { HApp { stage, t: 0.0, dist: 0.0, dir: 0.0, glide: 0.0, vert: 0.0, lateral: 0.0, water: false, clear_t: 0.0, blocked: false, guided: false } }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -797,8 +799,9 @@ impl HeliAssist {
         if !m.afcs.ap.on { m.command(HAction::Autopilot); }
         if !m.afcs.ap.on { Self::emit(m, AssistEv::NoRunway, &[1.0]); return false; }
         if m.afcs.ap.mode == HMode::Nav { let nav = m.afcs.nav.take(); let s = m.sens; m.afcs.engage(&s); m.afcs.nav = nav; }
-        else if m.afcs.nav_hover { m.afcs.nav_hover = false; m.afcs.pos_captured = false; }
-        self.app = Some(HApp::new(Stage::Slow));
+        // the guided hover to the route's last point stays as it is: it flies on to the point and lands there
+        let mut app = HApp::new(Stage::Slow); app.guided = m.afcs.nav_hover;
+        self.app = Some(app);
         Self::emit(m, AssistEv::Approach, &[f64::NAN, Via::Button as u8 as f64]);
         true
     }
@@ -926,6 +929,11 @@ impl HeliAssist {
         let mut a = self.app.unwrap();
         a.t += dt;
         if !m.afcs.ap.on { self.app = None; Self::emit(m, AssistEv::Approach, &[f64::NAN, f64::NAN, 1.0]); return; }
+        if a.guided {
+            // the route extended behind the point (guided hover -> nav): the landing takes over as from nav
+            if m.afcs.ap.mode == HMode::Nav { let nav = m.afcs.nav.take(); let s = m.sens; m.afcs.engage(&s); m.afcs.nav = nav; a.guided = false; }
+            else if !m.afcs.nav_hover { a.guided = false; }
+        }
         let gs = m::hypot2(m.sens.gs_f, m.sens.gs_r);
         a.water = is_water(w, m.pos.x, m.pos.z);
         let mode = m.afcs.ap.mode;
