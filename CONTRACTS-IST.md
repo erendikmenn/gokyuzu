@@ -99,7 +99,11 @@ above the hall roof (`istkit.semi_skirt`) only with the spec key `tympana: True`
 tympanum variants are `blender -b -P blender/landmarks_ist/monuments.py -- sultanahmet_ty suleymaniye_ty yeni_cami_ty
 camlica_camii_ty` (built only when named) → `<id>_ty{,_lod1,_lod2}.glb` + `<id>_ty.json` with `"group": "ty"`,
 `"replaces": "<id>"` (Yeni Cami's corner domes move clear of the ±x tympana: x 14 → 17.5 m, Ø 7 → 6 m; LOD0 +2–4 %).
-`?lm=ty` swaps them in for the live models.
+`?lm=ty` swaps them in for the live models. The `_ty` variants also set `exedra_fit: True` (default
+False; A group and live mosques unchanged): exedrae sit on the semi-dome rim (centre sqrt(R² − rr²) out, springing
+z_semi − 0.9·rr − 0.3, 3 exedrae rr 0.36R at π/3 steps, mesh seg max(6, seg//3) / 3 rings). Caveat: Çamlıca's middle +y
+exedra passes the hall wall by ~1.9 m and `semi_skirt` drops those segments to z_out −4 (reads like a mihrab
+projection); if unwanted, reduce rr or pass `skirt_floor['+y']`. Regeneration + low-angle check (`--el 0.06`) pending.
 
 **A-group mosques (preview, `?lm=a`; not in the live set yet)** — `blender/landmarks_ist/mosques_a.py` (same kit,
 group mechanism above; zones per mosque: OSM ids + the footprint outline buffered 3 m, written by

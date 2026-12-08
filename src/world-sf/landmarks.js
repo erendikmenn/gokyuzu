@@ -637,12 +637,21 @@ export async function createLandmarks(ctx) {
   for (const g of lmGroups) {
     try {
       const extra = await ctx.loader.loadJSON(`${base}index_${g}.json`);
-      const repl = new Set((extra.landmarks || []).map((d) => d.replaces).filter(Boolean));
-      if (repl.size) index.landmarks = (index.landmarks || []).filter((d) => !repl.has(d.id));
+      // pick the entries to add first; only those may replace a live landmark (a group entry whose own id is already
+      // in index.json is skipped, so its "replaces" must not delete the live model without a substitute)
       const have = new Set((index.landmarks || []).map((d) => d.id));
       const add = (extra.landmarks || []).filter((d) => !have.has(d.id));
+      const repl = new Set(add.map((d) => d.replaces).filter(Boolean));
+      const removed = [];
+      if (repl.size) {
+        index.landmarks = (index.landmarks || []).filter((d) => {
+          if (!repl.has(d.id)) return true;
+          removed.push(d.id);
+          return false;
+        });
+      }
       index.landmarks = (index.landmarks || []).concat(add);
-      console.info(`[landmarks] ?lm=${g}: +${add.length} from index_${g}.json${repl.size ? `, replacing ${[...repl].join(', ')}` : ''}`);
+      console.info(`[landmarks] ?lm=${g}: +${add.length} from index_${g}.json${removed.length ? `, replacing ${removed.join(', ')}` : ''}`);
     } catch (e) {
       if (isNetworkError(e)) throw e;
       console.info(`[landmarks] ?lm=${g}: no ${base}index_${g}.json`, e.message);

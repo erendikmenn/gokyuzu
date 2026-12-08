@@ -321,7 +321,7 @@ def build_mosque(lid, name, spec_fn, tymp=False):
     def fn(lod):
         s, o, h, spec = spec_fn()
         if tymp:
-            spec = dict(spec, tympana=True)
+            spec = dict(spec, tympana=True, exedra_fit=True)
         b = Build(f'{lid}_ty' if tymp else lid, name, lod)
         mosque(b, spec)
         return b

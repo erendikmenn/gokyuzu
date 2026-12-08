@@ -708,6 +708,11 @@ def mosque(b, spec):
       tympana: bool (default False)   build the tympanum walls (semi_skirt) under semi-domes and exedrae that spring
                                  above the hall roof; off by default so the live mosques keep their geometry (the A-group
                                  lod_spec and the *_ty monument variants turn it on)
+      exedra_fit: bool (default False)   exedrae sit on the semi-dome rim instead of the old R*0.78 offset: centre at
+                                 sqrt(R² - rr²) from the semi-dome centre, springing at z_semi - rr*0.9 - 0.3, finer
+                                 mesh (seg max(6, seg//3), 3 rings); 3 exedrae use rr 0.36R and a π/3 step (else 0.42R,
+                                 π/2.6). Off by default so the A group and live mosques keep their geometry (only the
+                                 *_ty monument variants turn it on)
     """
     lod = b.lod
     st = spec.get('stone', 'stone')
@@ -756,15 +761,24 @@ def mosque(b, spec):
                        n_v=max(1, round(gap / 4.5)) if gap >= 3.0 else None, ts_u=8.0 if gap >= 3.0 else 4.0)
         ex = spec.get('exedrae', {}).get(key, 0)
         if ex and lod < 2:
-            rr = R * 0.42
+            fit = spec.get('exedra_fit', False)
+            if fit:
+                # exedrae on the semi-dome rim (centre where the exedra circle meets the semi-dome circle)
+                rr = R * (0.36 if ex >= 3 else 0.42)
+                step = math.pi / 3 if ex >= 3 else math.pi / 2.6
+                dist = math.sqrt(R * R - rr * rr)
+                ex_seg, ex_rn = max(6, seg // 3), 3
+            else:
+                rr, step, dist = R * 0.42, math.pi / 2.6, R * 0.78
+                ex_seg, ex_rn = max(4, seg // 4), 2
             for k in range(ex):
-                t = (k - (ex - 1) / 2) * (math.pi / 2.6)
-                cc = c + (dvec * math.cos(t) + V(-math.sin(a), math.cos(a), 0) * math.sin(t)) * (R * 0.78)
-                cc[2] = z_semi - R * 0.35
-                half_dome(L, cc, rr, rr * 0.9, a + t, seg=max(4, seg // 4), rings_n=2)
+                t = (k - (ex - 1) / 2) * step
+                cc = c + (dvec * math.cos(t) + V(-math.sin(a), math.cos(a), 0) * math.sin(t)) * dist
+                cc[2] = z_semi - rr * 0.9 - 0.3 if fit else z_semi - R * 0.35
+                half_dome(L, cc, rr, rr * 0.9, a + t, seg=ex_seg, rings_n=ex_rn)
                 if tymp and cc[2] - hh > 0.05:
-                    semi_skirt(S, V(cc[0], cc[1], 0.0), rr, a + t, hh, cc[2], max(4, seg // 4), rect=hall_rect,
-                               z_out=z_out, ts_u=4.0)
+                    semi_skirt(S, V(cc[0], cc[1], 0.0), rr, a + t, hh, cc[2], ex_seg if fit else max(4, seg // 4),
+                               rect=hall_rect, z_out=z_out, ts_u=4.0)
         # collision: a box over the semi-dome footprint
         lo = V(min(c[0], c[0] + dvec[0] * R) - R * abs(dvec[1]), min(c[1], c[1] + dvec[1] * R) - R * abs(dvec[0]), hh)
         hi = V(max(c[0], c[0] + dvec[0] * R) + R * abs(dvec[1]), max(c[1], c[1] + dvec[1] * R) + R * abs(dvec[0]), z_semi + semi_h + R * 0.25)
