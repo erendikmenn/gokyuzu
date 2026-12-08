@@ -293,7 +293,7 @@ check('Events: view handlers get the model\'s info object; the view already show
 const READ_PATHS = `
   agl airspeed altitude aoa apu assist assist.app assist.app.along assist.app.dir assist.app.dist assist.app.glide
   assist.app.name assist.app.rw assist.app.rw.aimX assist.app.rw.aimZ assist.app.rw.dx assist.app.rw.dz
-  assist.app.rw.elevation assist.app.stage assist.app.trackCmd assist.app.vert assist.at assist.at.on assist.at.tgt
+  assist.app.rw.elevation assist.app.rw.gsTan assist.app.stage assist.app.trackCmd assist.app.vert assist.at assist.at.on assist.at.tgt
   assist.cue assist.on assist.prot athrMode autobrake autopilot autopilot.altitude autopilot.athr autopilot.heading
   autopilot.lnav autopilot.mode autopilot.on autopilot.radar autopilot.speed brakes canopy collective crashCause
   crashed ditched engines engines.length engines[] engines[].afterburner engines[].failed engines[].fuelFlow

@@ -593,7 +593,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     for (let s = from; s >= 0 && n < 18; s -= 500) {
       const along = s + 300;                                  // metres before the aim point
       const x = rw.aimX - rw.dx * along, z = rw.aimZ - rw.dz * along;
-      const y = rw.elevation + along * Math.tan(3 * Math.PI / 180);
+      const y = rw.elevation + along * rw.gsTan;            // the end's glide path (3° unless its data says otherwise)
       // a gate: 60 m wide, 30 m tall, square to the final
       const hw = 30, hh = 15;
       let seg = '', ok = true;

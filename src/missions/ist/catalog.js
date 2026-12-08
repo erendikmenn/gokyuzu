@@ -17,6 +17,7 @@
 // `gokyuzu.missions.ist`, this module's buildMission / dailyMissionId); tests and infra/leaderboard/build_rules.mjs use
 // the exports directly.
 import { hashString, rng, istanbulDay, parseDay, dirOf, bearing, FT } from '../util.js';
+import { glideslopeDeg } from '../../flight/fixedwing-autopilot.js';
 
 export { istanbulDay, parseDay };
 
@@ -70,9 +71,10 @@ export const PATHS = {
 // ---- runway thresholds (data/ist/runways.json) ----
 /**
  * Runway ends of a runways.json object as { 'LTFM 35R': { x, z, hdg (true heading of the landing direction), elev, px,
- * pz } }, read like the engine (src/flight/fixedwing-autopilot.js runwayEnds): x / z = the landing threshold (a
+ * pz, gs } }, read like the engine (src/flight/fixedwing-autopilot.js runwayEnds): x / z = the landing threshold (a
  * `displaced` threshold moved that far along the runway, e.g. LTBA 05: 130 m), px / pz = the pavement end; elev = the
- * end's own elevation on sloped runways (ends[i].elevation), else the runway's, else the airport's.
+ * end's own elevation on sloped runways (ends[i].elevation), else the runway's, else the airport's; gs = the glide
+ * slope in degrees (glideslopeDeg: the end's `glideslope`, else 3).
  */
 export function runwayThresholds(runways) {
   const out = {};
@@ -80,7 +82,8 @@ export function runwayThresholds(runways) {
     for (const r of a.runways || []) {
       for (const e of r.ends || []) {
         const d = e.displaced > 0 ? e.displaced : 0, { dx, dz } = dirOf(e.headingTrue);
-        out[`${a.icao} ${e.ident}`] = { x: e.x + dx * d, z: e.z + dz * d, hdg: e.headingTrue, elev: e.elevation ?? r.elevation ?? a.elevation ?? 0, px: e.x, pz: e.z };
+        out[`${a.icao} ${e.ident}`] = { x: e.x + dx * d, z: e.z + dz * d, hdg: e.headingTrue, elev: e.elevation ?? r.elevation ?? a.elevation ?? 0, px: e.x, pz: e.z,
+          gs: glideslopeDeg(e) };
       }
     }
   }
@@ -131,11 +134,13 @@ export function useRunways(runways) {
 }
 export { RW_ENDS };
 
-const GS = Math.tan(3 * Math.PI / 180);
-/** A point `d` m before a runway threshold on its extended centreline (+ the 3° glide path height to the aim point). */
+/**
+ * A point `d` m before a runway threshold on its extended centreline (+ the glide path height to the aim point: the
+ * end's `gs`, 3° for the fallback table).
+ */
 function onFinal(name, d) {
   const e = RW_ENDS[name], { dx, dz } = dirOf(e.hdg);
-  return { x: e.x - dx * d, z: e.z - dz * d, y: e.elev + (d + 300) * GS, hdg: e.hdg };
+  return { x: e.x - dx * d, z: e.z - dz * d, y: e.elev + (d + 300) * Math.tan((e.gs ?? 3) * Math.PI / 180), hdg: e.hdg };
 }
 /** Point `d` m beyond ring `r` on the line from `from` (the NAV autopilot turns after the ring, never before it). */
 function lead(r, from, d) { const L = Math.hypot(r.x - from.x, r.z - from.z); return { x: r.x + (r.x - from.x) / L * d, z: r.z + (r.z - from.z) / L * d }; }
