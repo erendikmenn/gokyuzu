@@ -35,7 +35,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from istkit import Build, export_landmark, LAYOUT, extrude, V, np, reset_scene, hip_roof  # noqa: E402
+from istkit import Build, export_landmark, LAYOUT, extrude, V, np, reset_scene, hip_roof, loft  # noqa: E402
 from bridgekit import DeckPath, box_girder, column  # noqa: E402
 
 BR = LAYOUT['bridges']
@@ -597,6 +597,14 @@ class HalicMetro:
         return self.DECK_TOP
 
     def build(self):
+        b = self.b
+        self.build_deck()
+        self.build_pylons()
+        self.build_station()
+        self.build_piers()
+        return b
+
+    def build_deck(self):
         b, lod, br = self.b, self.lod, self.br
         step = {0: 6.0, 1: 15.0, 2: 40.0}[lod]
         pts = path_pts(br, self.road, step)
@@ -616,6 +624,14 @@ class HalicMetro:
         deck.edge(b['paint_w'], 6.3, -0.8, 0.6, +1)
         box_girder(b['paint_w'], P, 6.2, 3.6, self.DEPTH - 0.8, col=AO, dz_top=-0.8)
         deck.collision(b, top_extra=2.0)
+
+    def pylon_pier(self, c, t):
+        b = self.b
+        b['concrete'].box((c[0] - 9.5, c[1] - 5, -12.0), (c[0] + 9.5, c[1] + 5, self.DECK_TOP - self.DEPTH - 0.8))
+        b.cbox((c[0] - 9.5, c[1] - 5, -12.0), (c[0] + 9.5, c[1] + 5, self.DECK_TOP - self.DEPTH - 0.8))
+
+    def build_pylons(self):
+        b, lod, P = self.b, self.lod, self.deck.path
         # ---- pylons: two slim curved horns per pylon position (x = ±7.6), 65 m above the water
         for sp in (self.p0, self.p1):
             c = P.at(sp)
@@ -637,8 +653,7 @@ class HalicMetro:
                     prev = p
                 b.light((prev[0], prev[1], prev[2] + 0.8), '#ff2a14', size=4.0, period=1.5)
             # pier under the pylon
-            b['concrete'].box((c[0] - 9.5, c[1] - 5, -12.0), (c[0] + 9.5, c[1] + 5, self.DECK_TOP - self.DEPTH - 0.8))
-            b.cbox((c[0] - 9.5, c[1] - 5, -12.0), (c[0] + 9.5, c[1] + 5, self.DECK_TOP - self.DEPTH - 0.8))
+            self.pylon_pier(c, t)
             # harp stays: 9 per side per horn, parallel, highest anchor at 47 m
             n = 9 if lod < 2 else 3
             for side in (-1, 1):
@@ -651,8 +666,11 @@ class HalicMetro:
                         foot = P.at(sp + side * dist, sx * 6.0, 0.8)
                         b['cable'].tube([foot, top], 0.08 if lod < 2 else 0.25, sides=4 if lod == 0 else 3, ts=4.0)
                         b.ccap(foot, top, 0.35)
-        # ---- station canopy on the main span (≈90 m roof)
+
+    def build_station(self):
+        b, lod, P = self.b, self.lod, self.deck.path
         mid = (self.p0 + self.p1) / 2
+        # ---- station canopy on the main span (≈90 m roof)
         if lod < 2:
             for s in stations(mid - 45, mid + 45, 15.0 if lod == 0 else 45.0)[:-1]:
                 a, c2 = P.at(s, -8.5, 7.0), P.at(s + (15.0 if lod == 0 else 45.0), -8.5, 7.0)
@@ -663,6 +681,9 @@ class HalicMetro:
         for sx in (-1, 1):
             P.strip(b['concrete'], sx * 6.3 if sx > 0 else -9.0, 9.0 if sx > 0 else -6.3, 1.0, ts=4.0,
                     i0=P.index_at(mid - 45), i1=P.index_at(mid + 45))
+
+    def build_piers(self):
+        b, lod, br, P = self.b, self.lod, self.br, self.deck.path
         # ---- swing span pivot pier + approach piers
         piv = (self.sw0 + self.sw1) / 2
         c = P.at(piv)
@@ -677,8 +698,136 @@ class HalicMetro:
             if zt - gz < 1.5:
                 continue
             pier(b, c[0], c[1], zt, max(gz, -2.0), w=3.2, d=3.2)
-        lamp_row(b, deck, P.s[0], P.s[-1], 45.0, 6.0, h=6.0, arm=0.8)
-        return b
+        lamp_row(b, self.deck, P.s[0], P.s[-1], 45.0, 6.0, h=6.0, arm=0.8)
+
+
+class HalicMetroTy(HalicMetro):
+    """The _ty rebuild (group 'ty', replaces halic_metro), after the Commons photo "Golden Horn Metro Bridge in 2026"
+    (Joseolgon, CC BY 4.0): one white horn pylon per pylon position on the deck's axis (between the tracks), tapering to
+    a needle 65 m above the water; two fans of 9 stays per side from its upper half (28-58 m) to the deck edges (to
+    outriggers beside the station on the main span); the dark station tube over the main span; Λ-leg piers under the
+    pylons. Deck, swing span and approach piers as the live model (data/ist/bridges.json stays valid)."""
+    TIP = 66.5
+    # pylon section (z, half-width across the deck, half-length along it)
+    HORN = [(0.0, 1.45, 2.7), (12.5, 1.45, 2.7), (30.0, 1.35, 2.6), (45.0, 1.15, 2.2), (55.0, 0.85, 1.6), (61.0, 0.45, 0.8),
+            (64.5, 0.12, 0.2), (66.5, 0.02, 0.02)]
+    ST_HALF, ST_H = 9.6, 6.6                     # station tube: half width, height above the deck top
+
+    def __init__(self, lod):
+        super().__init__(lod)
+        self.b = Build('halic_metro_ty', 'Haliç Metro Köprüsü', lod)
+        self.st0, self.st1 = self.p0 + 14.0, self.p1 - 14.0
+
+    def pylon_pier(self, c, t):
+        """Λ-leg pier: two steep white legs, apart at the footing in the water, meeting under the deck."""
+        b, lod = self.b, self.lod
+        zb = self.DECK_TOP - self.DEPTH - 0.8
+        b['concrete'].box((c[0] - 4.5, c[1] - 4.5, -10.0), (c[0] + 4.5, c[1] + 4.5, 0.6))
+        b.cbox((c[0] - 4.5, c[1] - 4.5, -10.0), (c[0] + 4.5, c[1] + 4.5, 0.6))
+        tv = V(t[0], t[1], 0)
+        foot = V(c[0], c[1], 0.6)
+        for sgn in (-1, 1):
+            head = V(c[0], c[1], zb) + tv * (sgn * 1.4)         # Λ: the legs splay out towards the water (photo)
+            b['paint_w'].beam(foot + tv * (sgn * 3.4), head, 4.0, 2.0, up=(0.0, 0.0, 1.0), ts=4.0)
+            b.ccap(foot + tv * (sgn * 3.4), head, 1.6, solid=True)
+
+    def build_pylons(self):
+        b, lod, P = self.b, self.lod, self.deck.path
+        sides = 12 if lod == 0 else 8 if lod == 1 else 6
+        zb = self.DECK_TOP - self.DEPTH - 0.8
+        for sp in (self.p0, self.p1):
+            c = P.at(sp)
+            t = P.tangent_at(sp)
+            ang = math.atan2(t[1], t[0])
+            ca, sa = math.cos(ang), math.sin(ang)
+
+            def sec(wx, ly):
+                # ellipse: long axis (ly) along the deck, short (wx) across it
+                return [(c[0] + ly * math.cos(q) * ca - wx * math.sin(q) * sa, c[1] + ly * math.cos(q) * sa + wx * math.sin(q) * ca)
+                        for q in (2 * math.pi * i / sides for i in range(sides))]
+            prof = [(zb, 1.45, 2.7)] + [p for p in self.HORN if p[0] > zb]
+            if lod == 2:
+                prof = [prof[0], prof[3], prof[5], prof[-1]]
+            loft(b['paint_w'], [sec(wx, ly) for _, wx, ly in prof], [z for z, _, _ in prof], ts_u=4.0, ts_v=6.0, smooth=True)
+            b.ccap((c[0], c[1], zb), (c[0], c[1], 45.0), 1.6, solid=True)
+            b.ccap((c[0], c[1], 45.0), (c[0], c[1], self.TIP), 0.8, solid=True)
+            b.light((c[0], c[1], self.TIP + 0.4), '#ff2a14', size=4.0, period=1.5)
+            self.pylon_pier(c, t)
+            # stays: 2 planes x 9 per side, a semi-fan from 28-58 m on the pylon to the deck edges 18-92 m away
+            n = 9 if lod < 2 else 3
+            r = {0: 0.22, 1: 0.3, 2: 0.55}[lod]
+            for side in (-1, 1):
+                for k in range(n):
+                    f = k / max(1, n - 1)                     # 0: the outermost (highest) stay
+                    za = 58.0 - 30.0 * f
+                    dist = 86.0 - 68.0 * f                    # the top stays of the two pylons meet short of mid-span
+                    s_foot = sp + side * dist
+                    on_station = self.st0 - 2.0 <= s_foot <= self.st1 + 2.0
+                    for sx in (-1, 1):
+                        # P.at's +x is the right-hand normal (t_y, -t_x): the anchor on the pylon on the same side
+                        top = V(c[0], c[1], 0) + V(sa, -ca, 0) * (sx * 0.55) + V(0, 0, za)
+                        foot = P.at(s_foot, sx * (self.ST_HALF + 2.0 if on_station else 6.0), 0.8)
+                        b['paint_w'].tube([foot, top], r, sides=4 if lod == 0 else 3, ts=4.0)   # white-sheathed stays
+                        b.ccap(foot, top, 0.35)
+
+    def station_stations(self):
+        """Exact stations st0..st1: the tube's end rings sit at st0 / st1 at every LOD (not on the sample grid)."""
+        P = self.deck.path
+        return [self.st0] + [float(x) for x in P.s if self.st0 + 0.5 < x < self.st1 - 0.5] + [self.st1]
+
+    def build_station(self):
+        """Dark barrel-vaulted tube (glazed sides, metal roof) over the main span, on outrigger platforms. Every face is
+        wound against a reference point (the tube axis / the platform's outside), so the winding does not depend on the
+        path's handedness."""
+        b, lod, P = self.b, self.lod, self.deck.path
+        ss = self.station_stations()
+        OUT = self.ST_HALF + 2.6                                  # outrigger edge (the stays' feet are at ST_HALF+2.0)
+
+        def face(mb, q, toward, ts=4.0):
+            q = [V(x) for x in q]
+            nv = np.cross(q[1] - q[0], q[2] - q[0])
+            if len(q) == 4:
+                nv = nv + np.cross(q[2] - q[0], q[3] - q[0])
+            c = sum(q, V(0, 0, 0)) / len(q)
+            if float(np.dot(nv, V(toward) - c)) > 0:          # normal must point away from `toward`
+                q = q[::-1]
+            (mb.quad(*q, ts) if len(q) == 4 else mb.tri(*q))
+
+        m = {0: 10, 1: 6, 2: 2}[lod]
+        arc = [(math.pi * j / m) for j in range(m + 1)]       # 0 (right side) .. π (left side)
+        prof = [(self.ST_HALF * math.cos(q), 1.0 + self.ST_H * math.sin(q) ** 0.8) for q in arc]
+        for sa_, sb_ in zip(ss, ss[1:]):
+            mid = (sa_ + sb_) / 2
+            for sx in (-1, 1):
+                x0, x1 = sorted((sx * 6.3, sx * OUT))
+                face(b['concrete'], [P.at(sa_, x0, 1.0), P.at(sb_, x0, 1.0), P.at(sb_, x1, 1.0), P.at(sa_, x1, 1.0)],
+                     P.at(mid, sx * 8.0, -5.0))                                          # deck (up)
+                face(b['paint_w'], [P.at(sa_, x0, -1.2), P.at(sb_, x0, -1.2), P.at(sb_, x1, -1.2), P.at(sa_, x1, -1.2)],
+                     P.at(mid, sx * 8.0, 5.0))                                           # soffit (down)
+                face(b['paint_w'], [P.at(sa_, sx * OUT, -1.2), P.at(sb_, sx * OUT, -1.2), P.at(sb_, sx * OUT, 1.0),
+                                    P.at(sa_, sx * OUT, 1.0)], P.at(mid, 0.0, 0.0))     # outer fascia
+            for j in range(m):
+                q = (arc[j] + arc[j + 1]) / 2
+                mat = 'glass2' if (q < 0.55 or q > math.pi - 0.55) else 'steel'
+                (x0, z0), (x1, z1) = prof[j], prof[j + 1]
+                face(b[mat], [P.at(sa_, x0, z0), P.at(sb_, x0, z0), P.at(sb_, x1, z1), P.at(sa_, x1, z1)], P.at(mid, 0.0, 1.0))
+        for s_, out in ((ss[0], ss[0] - 10.0), (ss[-1], ss[-1] + 10.0)):            # end walls (glazed), facing out
+            pts = [P.at(s_, x, z) for x, z in prof]
+            o = P.at(s_, 0.0, 1.0)
+            for j in range(m):
+                face(b['glass2'], [o, pts[j], pts[j + 1]], P.at(out + (s_ - out) * 2, 0.0, 3.0))
+            for sx in (-1, 1):                                                          # platform end faces
+                face(b['paint_w'], [P.at(s_, sx * 6.3, -1.2), P.at(s_, sx * OUT, -1.2), P.at(s_, sx * OUT, 1.0),
+                                    P.at(s_, sx * 6.3, 1.0)], P.at(out + (s_ - out) * 2, sx * 8.0, 0.0))
+        if b.meta:
+            # the tube and its outriggers: one oriented box per <= 30 m segment (the deck box covers only +-6.3 m)
+            for s0 in stations(self.st0, self.st1, 30.0)[:-1]:
+                s1 = min(s0 + 30.0, self.st1)
+                pa, pc = P.at(s0), P.at(s1)
+                d = pc - pa
+                c3 = P.at((s0 + s1) / 2, 0.0, (1.0 + self.ST_H - 1.2) / 2)
+                b.meta.obox((c3[0], c3[1], c3[2]), (d[0], d[1]), OUT, float(np.hypot(d[0], d[1])) / 2 + 0.3,
+                            (self.ST_H + 2.2) / 2, b.name)
 
 
 class Girder:
@@ -785,7 +934,7 @@ class Girder:
         return b
 
 
-def build_path_bridge(lid, name, cls_fn, dists=(2500, 9000), span=None):
+def build_path_bridge(lid, name, cls_fn, dists=(2500, 9000), span=None, extra=None):
     holder = {}
 
     def fn(lod):
@@ -794,9 +943,9 @@ def build_path_bridge(lid, name, cls_fn, dists=(2500, 9000), span=None):
         if lod == 0:
             holder['o'] = o
         return o.b
-    br = BR[lid]
+    br = BR[(extra or {}).get('replaces', lid)]        # a _ty variant uses the live bridge's layout
     meta = export_landmark(lid, name, fn, (br['origin']['x'], br['origin']['z']), br['heading'], base='absolute',
-                           dists=dists, draco_bits=17)
+                           dists=dists, draco_bits=17, extra=extra)
     o = holder['o']
     s_lo, s_hi = span(o)
     top = getattr(o, 'tower_top', None)
@@ -809,6 +958,14 @@ def halic_metro():
         o.tower_top = 65.0
         return o.p0, o.p1
     build_path_bridge('halic_metro', 'Haliç Metro Köprüsü', HalicMetro, span=span)
+
+
+def halic_metro_ty():
+    def span(o):
+        o.tower_top = HalicMetroTy.TIP
+        return o.p0, o.p1
+    build_path_bridge('halic_metro_ty', 'Haliç Metro Köprüsü', HalicMetroTy, span=span,
+                      extra={'group': 'ty', 'replaces': 'halic_metro'})
 
 
 def halic_bridge():
@@ -853,6 +1010,7 @@ BRIDGES = {
     'fsm': lambda: build_suspension('fsm', SPEC_FSM),
     'yss': build_yss,
     'halic_metro': halic_metro,
+    'halic_metro_ty': halic_metro_ty,
     'halic_bridge': halic_bridge,
     'galata_bridge': galata_bridge,
     'ataturk_bridge': ataturk_bridge,
@@ -861,7 +1019,7 @@ BRIDGES = {
 
 def main():
     reset_scene()
-    names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else list(BRIDGES)
+    names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [k for k in BRIDGES if not k.endswith('_ty')]
     for n in names:
         BRIDGES[n]()
 
