@@ -252,6 +252,29 @@ function netSum(reqs, t0, t1) {
   return { requests: sel.length, MB: MB(sel.reduce((s, r) => s + r.bytes, 0)), byFamily: Object.fromEntries(Object.entries(fam).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, MB(v)])) };
 }
 
+// ------------------------------------------------------------------------------------------ CPU throttle check
+// The effective CPU throttle of a throttled profile (phone-cpu4 …): a fixed JS loop timed in the game page against the
+// same loop in an unthrottled page (once per process). Some Chromium builds drop the CDP throttle on navigation: the
+// rate is sent again after the page has loaded, measured before the poses and after them; below 60 % of the requested
+// rate the run fails instead of measuring an unthrottled page (res.throttle / res.throttleAfter).
+const LOOP = () => { const t0 = performance.now(); let x = 0; for (let i = 0; i < 2e7; i++) x = (x + i * 7) % 1000003; return { ms: performance.now() - t0, x }; };
+async function loopMs(page) { const r = []; for (let k = 0; k < 3; k++) r.push((await page.evaluate(LOOP)).ms); return r.sort((a, b) => a - b)[1]; }
+let calMs = null;
+async function calibrate(base) {
+  if (calMs != null) return calMs;
+  const { browser, page } = await launch({ width: 400, height: 300 });
+  try { await page.goto(`${base}robots.txt`); calMs = await loopMs(page); } finally { await browser.close(); }
+  return calMs;
+}
+async function checkThrottle(page, cdp, P, base, again) {
+  if (!(P.cpu > 1) || !cdp) return null;
+  const cal = await calibrate(base);
+  if (again) await cdp.send('Emulation.setCPUThrottlingRate', { rate: P.cpu });
+  const t = +((await loopMs(page)) / cal).toFixed(2);
+  if (t < 0.6 * P.cpu) throw new Error(`CPU throttle not in effect: ${t}x measured, ${P.cpu}x requested`);
+  return t;
+}
+
 // ------------------------------------------------------------------------------------------ one run
 export async function runOne({ profile, map, aircraft, full, ms, startupS, flyS, poses, base, doProfile, settleMax, settleDraws = 0, log = console.log }) {
   const P = PROFILES[profile], M = MAPS[map];
@@ -266,6 +289,7 @@ export async function runOne({ profile, map, aircraft, full, ms, startupS, flyS,
     res.load = { ttfpS: +(t.readyAt / 1000).toFixed(2), loadingS: +((t.readyAt - t.t0) / 1000).toFixed(2), wallS: loadWall, prewarm: t.prewarm, net: netSum(reqs, 0, readyEpoch) };
     await attach(page, { gpu: P.engine === 'chromium', subs: true });
     await wrapExtras(page);
+    res.throttle = await checkThrottle(page, cdp, P, base, true);
     const programsAtReady = t.prewarm ? t.prewarm.programs2 : null;
     // 2. start-up window on the runway
     const left = startupS * 1000 - (t.now - t.readyAt);
@@ -325,6 +349,8 @@ export async function runOne({ profile, map, aircraft, full, ms, startupS, flyS,
       log(`    ${pose.padEnd(16)} ${row.state.pacing ? row.state.pacing.mode : '?'} drawn ${ps.drawnFps} fps | per s: CPU ${ps.cpuMs} ms (render ${pss.render}, world ${pss.world}, hud ${pss.hud}, avi ${pss.avionics ?? 0}), GPU ${ps.gpuMs} ms, draws ${ps.draws}, ${ps.mtris} Mtris | per drawn: CPU ${pd.cpuMs} ms, ${pd.draws} draws, ${pd.ktris} ktris, GPU ${pd.gpuMs} ms | busy ${prof ? prof.busyPct : row.rafBusyPct}% | tex ${row.state.info.textures} geo ${row.state.info.geometries} prog ${row.state.info.programs} | gpu ${row.state.gpuMB} MB heap ${row.state.heapMB} alloc ${row.probe.alloc ? row.probe.alloc.MBperSec : '-'} MB/s | ${row.state.quality} pr ${row.state.pr} [gpu busy ${row.gpuBusy}%]`);
       if (refresh) log(`      refresh: FULL share of main-pass draws ${refresh.fullShareMain} (${JSON.stringify(refresh.main)} over ${refresh.renders} renders; rt ${JSON.stringify(refresh.rt)})`);
     }
+    res.throttleAfter = await checkThrottle(page, cdp, P, base, false);
+    if (res.throttle != null) log(`  CPU throttle in effect: ${res.throttle}x after load, ${res.throttleAfter}x after the poses (${P.cpu}x requested)`);
     res.totalNet = netSum(reqs, 0, Date.now());
   } catch (e) {
     res.error = String(e && e.stack || e);
