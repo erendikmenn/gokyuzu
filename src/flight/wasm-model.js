@@ -104,7 +104,7 @@ class WasmRandom {
     Object.defineProperty(this, 'count', { enumerable: true, configurable: true, get: () => this._get('count'), set: notWired('failures.random.count =') });
   }
   _get(k) {
-    const s = this._m._w.state, o = S.RANDOM;
+    const s = this._m._w.state, o = this._m._S.RANDOM;
     switch (k) {
       case 'mode': return RANDOM_MODES[s[o]];
       case 'suspended': return s[o + 1] !== 0;
@@ -142,7 +142,7 @@ class WasmFailures {
     hidden(this, '_m', m);
     hidden(this, '_tf', tpl.failures);
     hidden(this, '_hyd', tpl._fl && tpl._fl.T ? tpl._fl.T.hydSystems : []);
-    hidden(this, '_sig', new Float64Array(6 * S.FAIL_N).fill(NaN));
+    hidden(this, '_sig', new Float64Array(6 * m._S.FAIL_N).fill(NaN));
     hidden(this, '_cause', [null, null, null, null, null, null]);   // a cause string the caller gave (FailCause 5)
     this.active = new Map();
     this.random = new WasmRandom(m);
@@ -185,7 +185,7 @@ class WasmFailures {
   _systems(mask) { const out = []; for (let i = 0; i < this._hyd.length; i++) if (mask & (1 << i)) out.push(this._hyd[i]); return out.join('+'); }
   /** After a call: rebuild the changed kinds of `active` (no allocation when nothing changed). */
   _sync() {
-    const s = this._m._w.state, sig = this._sig, N = S.FAIL_N;
+    const S = this._m._S, s = this._m._w.state, sig = this._sig, N = S.FAIL_N;
     for (let k = 0; k < 6; k++) {
       const o = S.FAIL_ACTIVE + N * k;
       let same = true;
@@ -237,17 +237,20 @@ class WasmAssist {
 }
 stub(WasmAssist, 'reset', 'assist.reset');
 
-export class WasmFixedWing {
-  constructor(fdm, spec, { contacts, failureSeed } = {}) {
-    const tpl = createFixedWingModel(spec, { contacts, failureSeed });
-    const w = fdm.createFixedWing(spec, Number.isFinite(failureSeed) ? { seed: failureSeed, contacts } : { contacts });
+/** What the fixed wing and helicopter adapters share: the template's shape, listeners and event delivery, the world's
+ *  runway ends, the route (load + write-back) and nav. `S`: the model's state slot table (FW_STATE / HE_STATE; the
+ *  failure façades read RANDOM / FAIL_ACTIVE / FAIL_N from it, the route write-back ROUTE_DYN). A subclass provides
+ *  _pull, _eventInfo and `failures`; _emitArgs (pushes exactly two numbers), _emitSnap and _showAtEmit default to none. */
+class WasmBase {
+  constructor(w, tpl, S) {
     hidden(this, '_w', w);
     hidden(this, '_tpl', tpl);
+    hidden(this, '_S', S);
     hidden(this, '_listeners', new Map());
     hidden(this, '_world', null);
     hidden(this, '_ends', []);
     hidden(this, '_pending', null);
-    hidden(this, '_vsGreenDot', false);   // vSpeeds.greenDot: the JS model adds it at the first reset / step
+    hidden(this, '_dropWarned', false);
     // route (src/nav/route.js object, as the JS model holds it): the core flies a copy, loaded when the page edited it
     // (version / waypoints / the bound world's ends changed), its sequencing state written back after every call
     hidden(this, '_routeVer', -1);
@@ -256,8 +259,124 @@ export class WasmFixedWing {
     hidden(this, '_navRan', false);   // the call ran LNAV (lnav.js update: nav.name is set then)
     // nav: lnav.js's out object (one per model, key order of its literal), null while no route is attached
     hidden(this, '_navOut', { ...tpl._lnav.out });
-    hidden(this, '_navApName', null);       // fixedwing.js _updateNav: approachRunway = route.approach.name (then)
+    hidden(this, '_navApName', null);       // _updateNav: approachRunway = route.approach.name (then)
     hidden(this, '_routeRestart', null);   // route.restart in the call: route._changed('restart') after the events
+  }
+
+  /** nav (lnav.js out) from the NAV slots; the route's sequencing state back into the page's Route. */
+  _pullNav(s) {
+    const S = this._S, N = S.NAV, r = this.route;
+    if (s[N + NS.PRESENT] !== 1) this.nav = null;
+    else {
+      const o = this._navOut;
+      o.valid = s[N + NS.VALID] === 1; o.index = s[N + NS.INDEX]; o.count = s[N + NS.COUNT];
+      // (lnav.js sets the name with the leg it computes: from the route's waypoint, when LNAV ran in this call)
+      // (and rw: lnav.js writes both on its valid path only, the invalid ones keep the old values)
+      if (this._navRan && o.valid && r && r.waypoints[o.index]) {
+        o.name = r.waypoints[o.index].name;
+        o.rw = s[N + NS.RW] === -1 ? null : r.approach ? r.approach.rw : null;
+      }
+      const k = s[N + NS.KIND];
+      o.kind = k < 0 ? '' : WP_KINDS[k];
+      o.dist = s[N + NS.DIST]; o.brg = s[N + NS.BRG]; o.course = s[N + NS.COURSE]; o.xtk = s[N + NS.XTK]; o.along = s[N + NS.ALONG];
+      o.legLength = s[N + NS.LEG_LENGTH]; o.trackCmd = s[N + NS.TRACK_CMD]; o.alt = s[N + NS.ALT]; o.speed = s[N + NS.SPEED];
+      o.phase = NAV_PHASES[s[N + NS.PHASE]]; o.appArm = s[N + NS.APP_ARM] === 1;
+      o.hover = s[N + NS.HOVER] === 1; o.hx = s[N + NS.HX]; o.hz = s[N + NS.HZ]; o.hAlt = s[N + NS.H_ALT];
+      o.remaining = s[N + NS.REMAINING]; o.seq = s[N + NS.SEQ]; o.finished = s[N + NS.FINISHED] === 1; o.route = r;
+      o.turnRadius = s[N + NS.TURN_RADIUS]; o.legSpeed = s[N + NS.LEG_SPEED]; o.spdMach = s[N + NS.SPD_MACH]; o.spdAuto = s[N + NS.SPD_AUTO] === 1;
+      this.nav = o;
+    }
+    if (this._navRan && r) this._navApName = r.approach ? r.approach.name : null;
+    this._navRan = false;
+    // write-back: only while the page's route is the one loaded (an edit since then is loaded by the next call)
+    const d = S.ROUTE_DYN;
+    if (d === undefined || !r || s[d] !== 1 || this._routeStale(r)) return;
+    r.seq = s[d + 2]; r.active = s[d + 3]; r.finished = s[d + 4] === 1; r.origin.x = s[d + 5]; r.origin.z = s[d + 6];
+    r.px = s[d + 7]; r.pz = s[d + 8]; r.ptrack = s[d + 9]; r.pValid = s[d + 10] === 1;
+    // route.restart() (reset with a route) is an edit in JS: version + 1, the listeners (the map) told
+    // (its listeners are told at the end of _after, once the call's events are out: one may call the model)
+    if (s[d + 1] !== r.version) { this._routeVer = s[d + 1]; this._routeRestart = r; }
+  }
+
+  /** Before a call that may fly / sequence the route: load the page's route when it changed since the last load. */
+  _syncRoute() {
+    const r = this.route;
+    if (r && this._routeStale(r)) this._loadRoute(r);
+  }
+  /** The page edited the route since the last load (or the world's runway ends changed). */
+  _routeStale(r) { return r.version !== this._routeVer || r.waypoints !== this._routeWps || this._ends !== this._routeEnds; }
+  _loadRoute(r) {
+    const ends = this._ends;
+    this._w.routeLoad(r, (rw) => ends.findIndex((e) => e.name === rw.name));
+    this._routeVer = r.version; this._routeWps = r.waypoints; this._routeEnds = ends;
+  }
+
+  /** setRoute(route | null): attach the page's Route (the core flies a copy of it) or detach. */
+  setRoute(route) {
+    route = route || null;
+    if (route) this._loadRoute(route);
+    this._w.setRoute(!!route);
+    this.route = route;
+    if (!route) this._routeVer = -1;
+    this._navRan = !!route;
+    this._after();
+  }
+  /** Fly the route (engage the autopilot in NAV, or HDG → NAV). */
+  engageNav() { this._syncRoute(); const r = this._w.engageNav(); this._after(); return r; }
+
+  _bind(world) {
+    if (world === undefined || world === this._world) return;
+    this._world = world || null;
+    this._ends = runwayEnds(world && world.runways);
+  }
+
+  on(type, cb) { let l = this._listeners.get(type); if (!l) this._listeners.set(type, (l = [])); l.push(cb); return this; }
+
+  /** After a call into the core (only then: the event buffer is the call's): copy the state, rebuild failures.active,
+   *  deliver the call's events. */
+  _after() {
+    this._pull();
+    this.failures._sync();
+    this._deliver();
+    const r = this._routeRestart;
+    if (r) { this._routeRestart = null; r._changed('restart'); }   // (version + 1: the core's, set at the load / write-back)
+  }
+  _deliver() {
+    const w = this._w, n = w.eventCount;
+    if (!n) return;
+    if (w.eventsDropped && !this._dropWarned) { this._dropWarned = true; console.warn(`wasm-model: ${w.eventsDropped} events of one call dropped (buffer full)`); }
+    // decode them all first: a listener may call the model, and the next call clears the core's buffer
+    let out = null;
+    for (let i = 0; i < n; i++) {
+      const e = w.eventAt(i), type = EVENT_TYPES[e[0]];
+      if (!this._listeners.has(type)) continue;
+      const info = this._eventInfo(type, e);
+      // touchdown / crash: what a JS handler reads then (the model's _emitArgs: values the record carries; _emitSnap: the
+      // snapshot slots). Landing scoring, mission scoring and telemetry read them: shown to the handlers during delivery
+      if (info) { out || (out = []); out.push(type, info); this._emitArgs(type, e, out); }
+    }
+    if (!out) return;
+    let snap = null;   // (copied before any handler runs: a later call overwrites the slots)
+    for (let i = 0; i < out.length; i += 4) {
+      const type = out[i], at = type === 'touchdown' || type === 'crash';
+      if (at && !snap) snap = this._emitSnap(w.state);
+      // (shown again before every listener: one that calls the model pulls the state of now)
+      for (const cb of this._listeners.get(type)) { if (at) this._showAtEmit(type, snap, out[i + 2], out[i + 3]); try { cb(out[i + 1]); } catch (err) { console.error(err); } }
+      if (at) this._pull();   // (the state now: a handler may also have called the model)
+    }
+  }
+
+  _emitArgs(type, e, out) { out.push(NaN, NaN); }
+  _emitSnap() { return null; }
+  _showAtEmit() {}
+  dispose() { this._w.dispose(); }
+}
+
+export class WasmFixedWing extends WasmBase {
+  constructor(fdm, spec, { contacts, failureSeed } = {}) {
+    const tpl = createFixedWingModel(spec, { contacts, failureSeed });
+    super(fdm.createFixedWing(spec, Number.isFinite(failureSeed) ? { seed: failureSeed, contacts } : { contacts }), tpl, S);
+    hidden(this, '_vsGreenDot', false);   // vSpeeds.greenDot: the JS model adds it at the first reset / step
     // autobrake codes (fixedwing.rs ab_code): 0 '', 1 'RTO', 2 + i decel key i, 1000 'MED', 1001 the landing key
     const ab = spec.autobrake || {};
     hidden(this, '_abNames', ['', 'RTO', ...Object.keys(ab.decel || {})]);
@@ -278,7 +397,6 @@ export class WasmFixedWing {
     // failures: the core's manager behind the JS FailureManager's shape (the published groups read active / random)
     this.failures = new WasmFailures(this, tpl);
     hidden(this, '_crashKey', -1);
-    hidden(this, '_dropWarned', false);
     this.warnings = { ...tpl.warnings };
     // autopilot targets (commands.js apTargets writes them): passed to the core
     const ap = { ...tpl.autopilot };
@@ -367,73 +485,6 @@ export class WasmFixedWing {
     }
   }
 
-  /** nav (lnav.js out) from the NAV slots; the route's sequencing state back into the page's Route. */
-  _pullNav(s) {
-    const N = S.NAV, r = this.route;
-    if (s[N + NS.PRESENT] !== 1) this.nav = null;
-    else {
-      const o = this._navOut;
-      o.valid = s[N + NS.VALID] === 1; o.index = s[N + NS.INDEX]; o.count = s[N + NS.COUNT];
-      // (lnav.js sets the name with the leg it computes: from the route's waypoint, when LNAV ran in this call)
-      // (and rw: lnav.js writes both on its valid path only, the invalid ones keep the old values)
-      if (this._navRan && o.valid && r && r.waypoints[o.index]) {
-        o.name = r.waypoints[o.index].name;
-        o.rw = s[N + NS.RW] === -1 ? null : r.approach ? r.approach.rw : null;
-      }
-      const k = s[N + NS.KIND];
-      o.kind = k < 0 ? '' : WP_KINDS[k];
-      o.dist = s[N + NS.DIST]; o.brg = s[N + NS.BRG]; o.course = s[N + NS.COURSE]; o.xtk = s[N + NS.XTK]; o.along = s[N + NS.ALONG];
-      o.legLength = s[N + NS.LEG_LENGTH]; o.trackCmd = s[N + NS.TRACK_CMD]; o.alt = s[N + NS.ALT]; o.speed = s[N + NS.SPEED];
-      o.phase = NAV_PHASES[s[N + NS.PHASE]]; o.appArm = s[N + NS.APP_ARM] === 1;
-      o.hover = s[N + NS.HOVER] === 1; o.hx = s[N + NS.HX]; o.hz = s[N + NS.HZ]; o.hAlt = s[N + NS.H_ALT];
-      o.remaining = s[N + NS.REMAINING]; o.seq = s[N + NS.SEQ]; o.finished = s[N + NS.FINISHED] === 1; o.route = r;
-      o.turnRadius = s[N + NS.TURN_RADIUS]; o.legSpeed = s[N + NS.LEG_SPEED]; o.spdMach = s[N + NS.SPD_MACH]; o.spdAuto = s[N + NS.SPD_AUTO] === 1;
-      this.nav = o;
-    }
-    if (this._navRan && r) this._navApName = r.approach ? r.approach.name : null;
-    this._navRan = false;
-    // write-back: only while the page's route is the one loaded (an edit since then is loaded by the next call)
-    const d = S.ROUTE_DYN;
-    if (!r || s[d] !== 1 || this._routeStale(r)) return;
-    r.seq = s[d + 2]; r.active = s[d + 3]; r.finished = s[d + 4] === 1; r.origin.x = s[d + 5]; r.origin.z = s[d + 6];
-    r.px = s[d + 7]; r.pz = s[d + 8]; r.ptrack = s[d + 9]; r.pValid = s[d + 10] === 1;
-    // route.restart() (reset with a route) is an edit in JS: version + 1, the listeners (the map) told
-    // (its listeners are told at the end of _after, once the call's events are out: one may call the model)
-    if (s[d + 1] !== r.version) { this._routeVer = s[d + 1]; this._routeRestart = r; }
-  }
-
-  /** Before a call that may fly / sequence the route: load the page's route when it changed since the last load. */
-  _syncRoute() {
-    const r = this.route;
-    if (r && this._routeStale(r)) this._loadRoute(r);
-  }
-  /** The page edited the route since the last load (or the world's runway ends changed). */
-  _routeStale(r) { return r.version !== this._routeVer || r.waypoints !== this._routeWps || this._ends !== this._routeEnds; }
-  _loadRoute(r) {
-    const ends = this._ends;
-    this._w.routeLoad(r, (rw) => ends.findIndex((e) => e.name === rw.name));
-    this._routeVer = r.version; this._routeWps = r.waypoints; this._routeEnds = ends;
-  }
-
-  /** setRoute(route | null): attach the page's Route (the core flies a copy of it) or detach. */
-  setRoute(route) {
-    route = route || null;
-    if (route) this._loadRoute(route);
-    this._w.setRoute(!!route);
-    this.route = route;
-    if (!route) this._routeVer = -1;
-    this._navRan = !!route;
-    this._after();
-  }
-  /** Fly the route (engage the autopilot in NAV, or HDG → NAV). */
-  engageNav() { this._syncRoute(); const r = this._w.engageNav(); this._after(); return r; }
-
-  _bind(world) {
-    if (world === undefined || world === this._world) return;
-    this._world = world || null;
-    this._ends = runwayEnds(world && world.runways);
-  }
-
   reset(start, world, opts) {
     this._bind(world); this._syncRoute();
     this._w.reset(start, opts, world); this._vsGreenDot = true; this._navRan = true; this._after();
@@ -461,43 +512,9 @@ export class WasmFixedWing {
     this._after();
     return r;
   }
-  on(type, cb) { let l = this._listeners.get(type); if (!l) this._listeners.set(type, (l = [])); l.push(cb); return this; }
-
-  /** After a call into the core (only then: the event buffer is the call's): copy the state, rebuild failures.active,
-   *  deliver the call's events. */
-  _after() {
-    this._pull();
-    this.failures._sync();
-    this._deliver();
-    const r = this._routeRestart;
-    if (r) { this._routeRestart = null; r._changed('restart'); }   // (version + 1: the core's, set at the load / write-back)
-  }
-  _deliver() {
-    const w = this._w, n = w.eventCount;
-    if (!n) return;
-    if (w.eventsDropped && !this._dropWarned) { this._dropWarned = true; console.warn(`wasm-model: ${w.eventsDropped} events of one call dropped (buffer full)`); }
-    // decode them all first: a listener may call the model, and the next call clears the core's buffer
-    let out = null;
-    for (let i = 0; i < n; i++) {
-      const e = w.eventAt(i), type = EVENT_TYPES[e[0]];
-      if (!this._listeners.has(type)) continue;
-      const info = this._eventInfo(type, e);
-      // touchdown: the autopilot / crash state at the emit (e[6], e[7]); touchdown / crash: what else a JS handler reads
-      // then (TD_SNAP / CRASH_WARN: the readouts of the step before, the live velocity, the warnings). Landing scoring,
-      // mission scoring and telemetry read them: shown to the handlers while the event is delivered
-      if (info) (out || (out = [])).push(type, info, type === 'touchdown' ? e[6] : NaN, type === 'touchdown' ? e[7] : NaN);
-    }
-    if (!out) return;
-    let snap = null;   // (copied before any handler runs: a later call overwrites the slots)
-    for (let i = 0; i < out.length; i += 4) {
-      const type = out[i], at = type === 'touchdown' || type === 'crash';
-      if (at && !snap) { const s = w.state; snap = { td: Array.from(s.subarray(S.TD_SNAP, S.TD_SNAP + 13)), warn: s[S.CRASH_WARN] }; }
-      // (shown again before every listener: one that calls the model pulls the state of now)
-      for (const cb of this._listeners.get(type)) { if (at) this._showAtEmit(type, snap, out[i + 2], out[i + 3]); try { cb(out[i + 1]); } catch (err) { console.error(err); } }
-      if (at) this._pull();   // (the state now: a handler may also have called the model)
-    }
-  }
-
+  /** touchdown: autopilot.on / crashed at the emit (record a4, a5). */
+  _emitArgs(type, e, out) { if (type === 'touchdown') out.push(e[6], e[7]); else out.push(NaN, NaN); }
+  _emitSnap(s) { return { td: Array.from(s.subarray(S.TD_SNAP, S.TD_SNAP + 13)), warn: s[S.CRASH_WARN] }; }
   /** The model as a JS handler sees it at a touchdown / crash emit inside the step (until the next _pull): only what the src
    *  handlers read (touchdown: position, velocity, heading, pitch, roll, verticalSpeed, ias, airspeed, groundSpeed,
    *  autopilot.on, crashed; crash: warnings). Everything else (quaternion, altitude, agl, onGround, aoa, crashReason …)
@@ -583,7 +600,6 @@ export class WasmFixedWing {
     for (let i = 0; i < 5; i++) v.lights[VIS_LIGHTS[i]] = (lb & (1 << i)) !== 0;
     return v;
   }
-  dispose() { this._w.dispose(); }
 }
 
 /** createFixedWingModel's signature over a loaded core. */
