@@ -19,7 +19,7 @@ const origMap = new THREE.Texture(); origMap.anisotropy = 8;
 const skin = new THREE.MeshStandardMaterial({ name: 'skin', map: origMap, roughness: 0.5, metalness: 0.3 });
 const plain = new THREE.MeshStandardMaterial({ name: 'skin_plain', color: 0x888888, roughness: 0.7 });
 const other = new THREE.MeshStandardMaterial({ name: 'glass' });
-const missile = new THREE.MeshStandardMaterial({ name: 'missile' });
+const missile = new THREE.MeshStandardMaterial({ name: 'band_yellow' });
 const root = new THREE.Group();
 root.add(new THREE.Mesh(new THREE.BufferGeometry(), skin), new THREE.Mesh(new THREE.BufferGeometry(), plain),
   new THREE.Mesh(new THREE.BufferGeometry(), other));

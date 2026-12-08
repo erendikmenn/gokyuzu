@@ -29,8 +29,11 @@ export const model = {
       // gloss display paint; the plain-coloured parts (intake lip, hood, wingtip launchers) black
       materials: { skin: { roughness: 0.62 }, skin_lod: { roughness: 0.62 }, skin_plain: { color: 0x141517, roughness: 0.4 } },
       // no missiles at a display: the smoke pods sit on the wingtip launchers
-      hideMaterials: ['missile', 'seeker_dome', 'band_yellow', 'band_brown'],
-      smoke: { color: 'white', points: [[-5.0, 0.02, 1.85], [5.0, 0.02, 1.85]] },
+      // the wingtip stores stay: SoloTürk flies AIM-9-bodied smoke pods there (photos); only the live-round bands go
+      hideMaterials: ['band_yellow', 'band_brown'],
+      // smoke from the tail of those pods (aim9x() in blender/aircraft/f16/f16_parts.py: y 4.815, s 11.12, z 1.878 →
+      // model x, y = z - CG_Z, z = s - CG_S)
+      smoke: { color: 'white', points: [[-4.815, -0.02, 2.39], [4.815, -0.02, 2.39]] },
     },
   },
 };

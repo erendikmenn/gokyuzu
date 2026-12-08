@@ -185,10 +185,11 @@ registerPort('smoke-trail', (m) => {
   const uSun = S('uSun', 'vec3'), uSunDir = S('uSunDir', 'vec3'), uAmb = S('uAmb', 'vec3');
   const aP0 = attribute('aP0', 'vec3'), aP1 = attribute('aP1', 'vec3'), aT = attribute('aT', 'vec2'), aCol = attribute('aCol', 'vec4');
   const vA = varyingProperty('float', 'vSmokeA'), vCol = varyingProperty('vec3', 'vSmokeCol');
-  const vUv = varyingProperty('vec2', 'vSmokeUv'), vWDir = varyingProperty('vec3', 'vSmokeWDir');
+  const vUv = varyingProperty('vec2', 'vSmokeUv'), vWDir = varyingProperty('vec3', 'vSmokeWDir'), vBorn = varyingProperty('float', 'vSmokeBorn');
   nm.positionNode = Fn(() => {
     const x = positionGeometry.x;
-    const age = max(uTime.sub(mix(aT.x, aT.y, x)), 0);
+    const born = mix(aT.x, aT.y, x);
+    const age = max(uTime.sub(born), 0);
     const live = step(age, uLife).mul(step(0, aT.y.sub(aT.x).add(1e-6))).mul(aCol.w);
     const p = mix(aP0, aP1, x).add(uDrift.mul(age)).toVar();
     p.y.subAssign(uSink.mul(age));
@@ -201,18 +202,21 @@ registerPort('smoke-trail', (m) => {
     p.addAssign(side.mul(positionGeometry.y).mul(w));
     const k = age.div(uLife), fk = float(1).sub(k);
     vA.assign(smoothstep(0, 0.06, age).mul(fk).mul(fk).mul(smoothstep(uNear, uNear.mul(3), dCam)).mul(live)
-      .mul(clamp(uW0.mul(2.5).div(max(w, 1e-3)), 0.25, 1)));
+      .mul(clamp(float(0.6).div(max(w, 1e-3)), 0.25, 1)));
+    vBorn.assign(born);
     vUv.assign(vec2(x, positionGeometry.y));
     vCol.assign(aCol.xyz);
     vWDir.assign(normalize(p.sub(cameraPosition)));
     return p;
   })();
   nm.colorNode = Fn(() => {
-    const e = float(1).sub(vUv.y.mul(vUv.y));
-    const a = vA.mul(e).mul(e).mul(uOpacity);
+    const n = sin(vBorn.mul(7.3).add(vUv.y.mul(2.1))).mul(sin(vBorn.mul(3.1).sub(vUv.y.mul(4.7))));
+    const y = vUv.y.mul(n.mul(0.22).add(1));
+    const e = float(1).sub(min(y.mul(y), 1));
+    const a = vA.mul(e).mul(e).mul(uOpacity).mul(n.mul(0.2).add(0.8));
     Discard(a.lessThan(0.004));
     const fwd = pow(max(dot(vWDir, uSunDir), 0), 4).mul(0.45).add(0.55);
-    return vec4(vCol.mul(uSun.mul(fwd).mul(0.55).add(uAmb.mul(1.6))), a);
+    return vec4(vCol.mul(uSun.mul(fwd).mul(0.55).add(uAmb.mul(1.2))), a);
   })();
   return nm;
 }, 'smoke trail');

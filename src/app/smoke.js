@@ -19,7 +19,7 @@ const VS = /* glsl */`
   attribute vec3 aP0; attribute vec3 aP1; attribute vec2 aT; attribute vec4 aCol;
   uniform float uTime; uniform float uLife; uniform float uW0; uniform float uGrow; uniform float uSink; uniform vec3 uDrift;
   uniform float uNear;
-  varying vec2 vUv; varying float vA; varying vec3 vCol; varying vec3 vWDir;
+  varying vec2 vUv; varying float vA; varying vec3 vCol; varying vec3 vWDir; varying float vBorn;
   void main() {
     float x = position.x;                       // 0 at p0, 1 at p1
     float born = mix(aT.x, aT.y, x);
@@ -42,7 +42,8 @@ const VS = /* glsl */`
     float k = age / uLife;
     vA = smoothstep(0.0, 0.06, age) * (1.0 - k) * (1.0 - k) * smoothstep(uNear, uNear * 3.0, dCam) * live;
     // thinner as it spreads: the same amount of smoke over a wider strip
-    vA *= clamp(uW0 * 2.5 / max(w, 1e-3), 0.25, 1.0);
+    vA *= clamp(0.6 / max(w, 1e-3), 0.25, 1.0);
+    vBorn = born;
     vUv = vec2(x, position.y);
     vCol = aCol.rgb;
     vWDir = normalize(p - cameraPosition);
@@ -57,15 +58,18 @@ const FS = /* glsl */`
   #include <fog_pars_fragment>
   #include <logdepthbuf_pars_fragment>
   uniform vec3 uSun; uniform vec3 uSunDir; uniform vec3 uAmb; uniform float uOpacity;
-  varying vec2 vUv; varying float vA; varying vec3 vCol; varying vec3 vWDir;
+  varying vec2 vUv; varying float vA; varying vec3 vCol; varying vec3 vWDir; varying float vBorn;
   void main() {
     #include <logdepthbuf_fragment>
-    float e = 1.0 - vUv.y * vUv.y;              // soft edges across the strip
-    float a = vA * e * e * uOpacity;
+    // puffs: two slow waves over the birth time ragged the edges and the density (no texture fetch)
+    float n = sin(vBorn * 7.3 + vUv.y * 2.1) * sin(vBorn * 3.1 - vUv.y * 4.7);
+    float y = vUv.y * (1.0 + 0.22 * n);
+    float e = 1.0 - min(y * y, 1.0);              // soft edges across the strip
+    float a = vA * e * e * uOpacity * (0.8 + 0.2 * n);
     if (a < 0.004) discard;
     float mu = dot(vWDir, uSunDir);
     float fwd = 0.55 + 0.45 * pow(max(mu, 0.0), 4.0);   // brighter looking toward the sun (forward scattering)
-    vec3 col = vCol * (uSun * fwd * 0.55 + uAmb * 1.6);
+    vec3 col = vCol * (uSun * fwd * 0.55 + uAmb * 1.2);
     gl_FragColor = vec4(col, a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -74,8 +78,8 @@ const FS = /* glsl */`
 
 /** Quality presets: segments per emitter, metres / seconds between emitted points, life (s). */
 export const SMOKE_PRESETS = {
-  desktop: { perEmitter: 256, segLen: 9, segTime: 0.12, life: 26, near: 4 },
-  phone: { perEmitter: 96, segLen: 16, segTime: 0.22, life: 14, near: 7 },
+  desktop: { perEmitter: 256, segLen: 9, segTime: 0.12, life: 26, near: 8 },
+  phone: { perEmitter: 96, segLen: 16, segTime: 0.22, life: 14, near: 9 },
 };
 
 export const SMOKE_COLORS = {
@@ -105,7 +109,7 @@ export function createSmoke(scene, { preset = 'desktop', maxEmitters = 4 } = {})
   quad.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
 
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-    uTime: { value: 0 }, uLife: { value: P.life }, uW0: { value: 0.7 }, uGrow: { value: 1.1 }, uSink: { value: 0.35 },
+    uTime: { value: 0 }, uLife: { value: P.life }, uW0: { value: 0.2 }, uGrow: { value: 0.85 }, uSink: { value: 0.35 },
     uDrift: { value: new THREE.Vector3() }, uNear: { value: P.near }, uOpacity: { value: 0.85 },
     uSun: { value: new THREE.Vector3(2.6, 2.4, 2.1) }, uSunDir: { value: new THREE.Vector3(0.4, 0.5, -0.7).normalize() },
     uAmb: { value: new THREE.Vector3(0.32, 0.36, 0.42) },
