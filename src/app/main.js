@@ -502,6 +502,7 @@ function setupCockpit(def) {
 }
 function attachCockpit(def, rig, cockpitScene) {
   rig.attachCockpit(cockpitScene);
+  state.cockpitGen = (state.cockpitGen || 0) + 1;   // (the night panel dimming rescans: a new deck to dim)
   setupShadows(cockpitScene);
   bindDisplays(def, rig);
   // the first switch to the cockpit view without shader compiles (after the rig's next update, which may adjust shadow
@@ -1039,20 +1040,25 @@ function simulate(dt, t0) {
       if (nk > 0 && !state.cockpitFill.userData.night) { state.cockpitFill.userData.night = true; state.cockpitFill.color.setHex(0xffc89a); }
       state.cockpitFill.intensity = cameraRig.view === 'cockpit' ? (nk > 0 ? 2.5 - 1.8 * nk : 2.5) : 0;
       // the flight decks' baked daylight (emissive panel / dome textures, e.g. the A320's ck_*_baked) dimmed to a
-      // night panel level; displays (screen_*) and lamp lenses (light_*) keep theirs. Checked once a second in the
-      // cockpit view (the detailed cockpit streams in later).
+      // night panel level; displays (screen_*) and lamp lenses (light_*) keep theirs. Scanned in the cockpit view
+      // with a backoff: 1 s after the aircraft changes or a cockpit attaches, doubling (to 16 s) while a scan finds
+      // nothing new (a settled rig is not walked every second)
       const nowS = performance.now() / 1000;   // (wall clock: a paused game steps with dt = 0)
-      if (nk > 0 && cameraRig.view === 'cockpit' && nowS - (state.nightCkT || 0) > 1) {
-        state.nightCkT = nowS;
-        const done = state.nightCkMats || (state.nightCkMats = new WeakSet());
+      const ck = state.nightCk || (state.nightCk = { t: 0, gap: 1, root: null, gen: -1, done: new WeakSet() });
+      if (ck.root !== rig.object || ck.gen !== (state.cockpitGen || 0)) { ck.root = rig.object; ck.gen = state.cockpitGen || 0; ck.gap = 1; ck.t = 0; }
+      if (nk > 0 && cameraRig.view === 'cockpit' && nowS - ck.t > ck.gap) {
+        ck.t = nowS;
+        let found = 0;
+        const dim = (m) => {
+          if (!m || ck.done.has(m) || !m.emissive || !(m.emissiveIntensity > 0) || /^(screen|light)/i.test(m.name || '')) return;
+          ck.done.add(m); found++;
+          if (m.emissiveMap || /baked|panel|dome/i.test(m.name || '')) m.emissiveIntensity *= 1 - 0.92 * nk;
+        };
         rig.object.traverse((o) => {
           if (!o.isMesh || /^(screen|light)/i.test(o.name)) return;
-          for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-            if (!m || done.has(m) || !m.emissive || !(m.emissiveIntensity > 0) || /^(screen|light)/i.test(m.name || '')) continue;
-            done.add(m);
-            if (m.emissiveMap || /baked|panel|dome/i.test(m.name || '')) m.emissiveIntensity *= 1 - 0.92 * nk;
-          }
+          if (Array.isArray(o.material)) for (const m of o.material) dim(m); else dim(o.material);
         });
+        ck.gap = found ? 1 : Math.min(16, ck.gap * 2);
       }
     }
     world.update(dt, camera);
