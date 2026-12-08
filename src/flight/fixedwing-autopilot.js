@@ -4,9 +4,10 @@
 // airspeed present at engagement (autothrust). While engaged the pilot's keys move the targets instead of the
 // surfaces: pitch = altitude target, roll = heading target, throttle lever movements = speed target.
 // Approach mode (APP) arms itself when the gear is down (or flaps in landing range) and a runway end from
-// world.runways lies ahead: LOC (localizer, extended centerline) and G/S (3° glide path to a point 300 m past the
-// threshold) capture, LAND below 400 ft, FLARE at 50 ft with thrust RETARD, ROLLOUT on the centerline after touchdown
-// (autobrake + ground spoilers do the rest), then the autopilot disconnects below 10 m/s.
+// world.runways lies ahead: LOC (localizer, extended centerline) and G/S (the end's glide path, 3° unless its data
+// gives `glideslope`, to a point 300 m past the threshold) capture, LAND below 400 ft, FLARE at 50 ft with thrust
+// RETARD, ROLLOUT on the centerline after touchdown (autobrake + ground spoilers do the rest), then the autopilot
+// disconnects below 10 m/s.
 // In the approach modes a firm stick input disconnects the autopilot (pilot takes over).
 //
 // LNAV (NAV lateral mode, src/nav/lnav.js): with a route set on the model (m.route, guidance in m.nav) the autopilot
@@ -19,7 +20,7 @@
 import { DEG, G0, FT, KT, clamp, wrap360, wrap180, moveToward } from './fixedwing-util.js';
 import { clampFixedWing } from '../nav/speed.js';   // route speeds: VLS / VMO / MMO / VFE / VLE limits
 
-const GS_ANGLE = 3 * DEG;
+const GS_DEFAULT = 3;            // glide slope (deg) of an end without its own `glideslope`
 const AIM_DIST = 300;           // m past the threshold (glide path origin, TCH ~ 50 ft)
 const NM = 1852;
 const NAV_KHDG_FIGHTER = 3.5;
@@ -32,8 +33,16 @@ const NAV_KHDG_FIGHTER = 3.5;
  * A displaced threshold (`displaced` m on the end, e.g. LTBA 05: 130 m) moves x / z (the landing threshold: glide path,
  * aim point, approach points, touchdown zone) that far along the runway; px / pz stay on the pavement end (take-off
  * starts) and `length` is the whole pavement (the landing distance is length − displaced).
+ * `glideslope` (deg, on the end; AIP AD 2.19, e.g. LTFJ 06L/24R/24L 3.5°, LTBA 23 3.2°) sets the end's glide path:
+ * gs (rad) and gsTan = tan(gs); missing, not a finite number or outside 2.5..4.5: 3°. The glide path still starts
+ * AIM_DIST past the threshold.
  */
 const _cache = new WeakMap();
+/** A runways.json end's glide slope in degrees: its `glideslope` when a finite number in 2.5..4.5, else 3. */
+export function glideslopeDeg(e) {
+  const g = e && e.glideslope;
+  return Number.isFinite(g) && g >= 2.5 && g <= 4.5 ? g : GS_DEFAULT;
+}
 export function runwayEnds(runways) {
   if (!runways || typeof runways !== 'object') return [];
   if (_cache.has(runways)) return _cache.get(runways);
@@ -47,13 +56,14 @@ export function runwayEnds(runways) {
         const dx = Math.sin(crs), dz = -Math.cos(crs);
         const disp = e.displaced > 0 ? e.displaced : 0;
         const x = disp ? e.x + dx * disp : e.x, z = disp ? e.z + dz * disp : e.z;
+        const gs = glideslopeDeg(e) * DEG;
         list.push({
           airport: apt.icao, ident: e.ident, name: `${apt.icao} ${e.ident}`,
           x, z, course: crs, dx, dz, elevation: e.elevation ?? r.elevation ?? apt.elevation ?? 0,   // (sloped runways: the threshold's own)
           length: Math.hypot(o.x - e.x, o.z - e.z), width: r.width ?? 45,
           aimX: x + dx * AIM_DIST, aimZ: z + dz * AIM_DIST,
           landing: e.landing !== false && !r.departureOnly,
-          px: e.x, pz: e.z, displaced: disp,
+          px: e.x, pz: e.z, displaced: disp, gs, gsTan: Math.tan(gs),
         });
       }
     }
@@ -69,7 +79,7 @@ export function approachGeometry(rw, x, z, out = {}) {
   // right of the course direction (dx, dz) is (-dz, dx)
   out.lateral = vx * -rw.dz + vz * rw.dx;
   out.distThreshold = out.along - AIM_DIST;
-  out.gsAlt = rw.elevation + Math.max(out.along, 0) * Math.tan(GS_ANGLE);
+  out.gsAlt = rw.elevation + Math.max(out.along, 0) * rw.gsTan;
   return out;
 }
 
@@ -290,7 +300,7 @@ export function createAutopilot(m) {
         if (vapp && m.flapIndexTarget >= (P.appFlap ?? 0)) A.speed = moveToward(A.speed, vapp, 1.0 * h);
       }
       if (st.phase === 'GS' || st.phase === 'LAND') {
-        vsCmd = -gsSpeed * Math.tan(GS_ANGLE) + clamp((g.gsAlt - m.altitude) * 0.15, -3, 3);
+        vsCmd = -gsSpeed * st.app.gsTan + clamp((g.gsAlt - m.altitude) * 0.15, -3, 3);
       } else if (st.phase === 'FLARE') {
         const hw = Math.max(m.agl, 0);
         vsCmd = -((P.flareSink ?? 0.45) + hw / (P.flareTau ?? 3.2));

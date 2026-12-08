@@ -659,6 +659,47 @@ for (const [what, edit] of [['clearApproach', (f, r) => r.clearApproach()], ['cl
 }
 
 // ======================================================================================================================
+// glide slope per runway end (runways.json `glideslope`, deg; AIP AD 2.19: LTFJ 06L / 24R / 24L 3.5°, LTBA 23 3.2°):
+// runwayEnds gs / gsTan (3° when missing or not a number in 2.5..4.5), the autopilot / route / ILS geometry on it
+{
+  const base = runwayEnds(RUNWAYS);
+  const t3 = Math.tan(3 * RAD);
+  const defOk = base.every((e) => e.gsTan === t3 && e.gs === 3 * RAD);
+  const SET = { '28R': 3.5, '28L': 3.2, '10L': 2.4, '10R': 4.6, '01L': '3.5', '19R': null, '01R': 2.5, '19L': 4.5 };
+  const GSRW = JSON.parse(JSON.stringify(RUNWAYS));
+  for (const ap of GSRW.airports) if (ap.icao === 'KSFO') for (const r of ap.runways) for (const e of r.ends) if (e.ident in SET) e.glideslope = SET[e.ident];
+  const ends = runwayEnds(GSRW), E = (id) => ends.find((e) => e.name === `KSFO ${id}`);
+  const want = { '28R': 3.5, '28L': 3.2, '10L': 3, '10R': 3, '01L': 3, '19R': 3, '01R': 2.5, '19L': 4.5 };
+  const bad = Object.entries(want).filter(([id, g]) => !E(id) || E(id).gsTan !== Math.tan(g * RAD)).map(([id]) => id);
+  const others = ends.filter((e) => !(e.airport === 'KSFO' && e.ident in SET)).every((e) => e.gsTan === t3);
+  check('Glide slope: runwayEnds gsTan from the end\'s `glideslope` (3.5, 3.2, 2.5, 4.5), 3° when missing / null / a string / outside 2.5..4.5 (same double as before)',
+    defOk && bad.length === 0 && others, bad.join(' ') || `28R ${E('28R').gsTan.toFixed(5)}, 28L ${E('28L').gsTan.toFixed(5)}, default ${t3.toFixed(5)}`);
+  // geometry: the glide path from the aim point on the end's slope; the ILS glide-slope needle centred on it
+  const e = E('28R'), d = 6000;
+  const px = e.x - e.dx * d, pz = e.z - e.dz * d;
+  const g = approachGeometry(e, px, pz, {});
+  const h = e.elevation + (d + 300) * Math.tan(3.5 * RAD);
+  const nav = navData({ runways: GSRW });
+  const S = (alt) => ({ x: px, z: pz, track: e.course * DEG, gs: 140, alt: alt * 3.28084 });
+  const on = { ...ilsFor(nav, S(h)) }, on3 = { ...ilsFor(nav, S(e.elevation + (d + 300) * t3)) };
+  check('Glide slope: approach geometry and the ILS needle on a 3.5° end (KSFO 28R): G/S altitude on 3.5°, needle centred on it, 1.4 dots fly-up on the 3° path',
+    Math.abs(g.gsAlt - h) < 1e-9 && on.valid && on.runway === '28R' && Math.abs(on.gs) < 0.02 && on3.gs > 1.3 && on3.gs < 1.5,
+    `gsAlt ${g.gsAlt.toFixed(1)} m (want ${h.toFixed(1)}), needle on 3.5° ${on.gs.toFixed(3)}, on 3° ${on3.gs.toFixed(2)} dots`);
+  // route approach: the IF level (intercepting the path from below) and the FAF, where that level meets the path, both
+  // from the end's glide path: higher IF level on 3.5°, the FAF on the 3.5° path (not the 3° one)
+  const fafOf = (rw) => {
+    const r = createRoute(); r.env = ENV;
+    r.setApproach(rw, 'airliner');
+    const F = r.waypoints.find((w) => w.kind === 'faf'), I = r.waypoints.find((w) => w.kind === 'if');
+    const dF = Math.hypot(F.x - rw.x, F.z - rw.z);
+    return { dF, alt: F.alt, ifAlt: I.alt, onPath: F.alt - (rw.elevation + (dF + 300) * rw.gsTan), on3: F.alt - (rw.elevation + (dF + 300) * t3) };
+  };
+  const f3 = fafOf(base.find((x) => x.name === 'KSFO 28R')), f35 = fafOf(e);
+  check('Glide slope: route approach IF level and FAF from the end\'s path (3.5°: higher IF level, FAF on the 3.5° path)',
+    Math.abs(f3.onPath) < 0.5 && Math.abs(f35.onPath) < 0.5 && Math.abs(f35.on3) > 50 && f35.alt === f35.ifAlt && f35.ifAlt > f3.ifAlt,
+    `IF ${f3.ifAlt.toFixed(0)} → ${f35.ifAlt.toFixed(0)} m, FAF ${(f3.dF / NM).toFixed(2)} → ${(f35.dF / NM).toFixed(2)} NM, off the 3.5° path ${f35.onPath.toFixed(2)} m (3° path ${f35.on3.toFixed(0)} m)`);
+}
+
 let failed = 0;
 console.log('\n=== navigation (route, LNAV, route approach) ' + '='.repeat(50));
 for (const r of rows) { if (!r.ok) failed++; console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name.padEnd(112)} ${r.detail}`); }

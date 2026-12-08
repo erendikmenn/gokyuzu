@@ -338,7 +338,7 @@ export class FixedWingModel {
     sys.gearHandleDown = gearDown; sys.gear = gearDown ? 1 : 0;
     sys.parkingBrake = false;
     if (gearDown && spec.category === 'airliner') { sys.gsArmed = true; sys.autobrake = spec.autobrake?.landing ?? 'MED'; }
-    const vs = opts.verticalSpeed ?? (onFinal ? -speed * Math.tan(3 * DEG) : 0);
+    const vs = opts.verticalSpeed ?? (onFinal ? -speed * rw.gsTan : 0);
     const gamma = Math.asin(clamp(vs / speed, -0.5, 0.5));
     // trim: alpha for 1 g on the path, thrust for the drag, elevator for the moment
     this._pos.set(start.x, start.altitude, start.z);

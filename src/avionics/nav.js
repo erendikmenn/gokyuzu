@@ -5,6 +5,7 @@ import { DEG, NM, FT, clamp, wrap360, makeCanvas, touchCanvas, font } from './co
 
 // ---------------------------------------------------------------- airports & runways
 import { activeMap } from '../maps/index.js';
+import { glideslopeDeg } from '../flight/fixedwing-autopilot.js';
 let fallbackJSON = null, fetching = false;
 const prepared = new WeakMap();
 const EMPTY = { airports: [], runways: [], decl: 12.9 };
@@ -396,7 +397,7 @@ export function ilsFor(nav, S) {
           o.loc = clamp(-locAng / 1.0, -2.5, 2.5);
           const dGpi = Math.max(50, 300 - along);
           const gpa = Math.atan2(S.alt / FT - o.elev, dGpi) / DEG;
-          o.gs = clamp((3 - gpa) / 0.35, -2.5, 2.5);
+          o.gs = clamp((glideslopeDeg(th) - gpa) / 0.35, -2.5, 2.5);   // the end's glide slope (3°; LTFJ 06L 3.5°)
           o.gsValid = along < 0 && dGpi < 18 * NM;
           o.dme = Math.hypot(dx, dz) / NM;
           o.ident = 'I' + ap.icao.slice(1) ;
