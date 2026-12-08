@@ -244,7 +244,12 @@ ${NIGHT_SKY_DITHER}
   scene.add(hemi);
 
   // ---------------- cloud layer (geometry, visible from below and above) ----------------
-  const clouds = createCloudLayer(THREE, { sunDir: sunDirection, sunE: sunRGB, amb: ambient });
+  // (night, NIGHTFX.clouds: the moon's light and the city's glow from below; WebGL only, the node path keeps its port)
+  const cloudNight = nightK > 0 && NIGHTFX.clouds && !renderer.isWebGPURenderer ? {
+    dir: moonDir, e: [0.62, 0.72, 1.0].map((c) => c * 0.03 * nightK * Math.max(...sunTransmittance(30, Math.sin(20 * D2R)).map((t) => t * ATMO.sunE))),
+    city: [0.020, 0.012, 0.0065].map((c) => c * nightK),
+  } : null;
+  const clouds = createCloudLayer(THREE, { sunDir: sunDirection, sunE: sunRGB, amb: ambient, night: cloudNight });
   clouds.mesh.visible = useClouds;
   scene.add(clouds.mesh);
 
