@@ -212,6 +212,11 @@ export function createAutopilot(m) {
     // ---- LNAV (route): altitude / speed targets per leg, approach arming for the selected runway
     const nav = m.nav;
     let navOk = A.lnav && !!nav && nav.valid;
+    // the route's approach is gone (clearApproach / clear / no route, or LNAV off: setRoute(null) turns it off, also when
+    // the route is attached again before this runs) while its LOC is armed, not captured: the arm goes too. The threshold
+    // passed without the G/S keeps it (LNAV on, the approach still the route's). With the gear down / approach flaps
+    // the search below then arms what it finds ahead (A.approachRunway null: unrestricted)
+    if (st.routeApp && !st.phase && !navOk && (!A.lnav || !(m.route && m.route.approach && m.route.approach.rw === st.app))) { st.routeApp = false; st.app = null; }
     if (A.lnav && !navOk && !st.phase && !st.routeApp) {
       // route flown to its end (or cleared): hold the present heading
       A.lnav = false; A.heading = wrap360(ad.psi / DEG); A.speed = clampFixedWing(m, A.speed);   // keep a safe speed

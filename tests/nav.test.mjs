@@ -602,6 +602,39 @@ for (const id of ['a320neo', 'f16']) {
     `${armed} → ${kinds}: at 30 s ${nav30 && `${nav30.mode} ${nav30.kind} hdgErr ${nav30.hdgErr.toFixed(2)}°`}, 19L armed at the FAF ${rearm ? `(${rearm.t.toFixed(0)} s, ${rearm.mode}, routeApp ${rearm.routeApp})` : 'no'}`);
 }
 
+// an armed route approach (LOC armed, no G/S) whose approach is taken away (clearApproach / clear / setRoute(null), also
+// re-attached before a step): the arm goes with it, the AP holds the heading (HDG; nav 'end' except after setRoute(null),
+// which turns LNAV off itself), no G/S captured on the deselected runway (f16: gear up, no gear search). The route
+// flown past its threshold without the G/S (the approach still the route's) keeps the arm
+for (const [what, edit] of [['clearApproach', (f, r) => r.clearApproach()], ['clear', (f, r) => r.clear()], ['setRoute(null)', (f) => f.setRoute(null)],
+  ['setRoute(null) + setRoute(route)', (f, r) => { f.setRoute(null); f.setRoute(r); }], ['finished', (f, r) => { while (r.hasActive) r.sequence(); }]]) {
+  const R28R = findRunwayEnd(RUNWAYS, 'KSFO 28R'), d = 14000, id = 'f16';
+  const f = createFixedWingModel(SPECS[id], {});
+  f.reset({ x: R28R.x - R28R.dx * d - R28R.dz * 700, z: R28R.z - R28R.dz * d + R28R.dx * 700, heading: R28R.course,
+    altitude: R28R.elevation + (d + 300) * Math.tan(3 * RAD) - 120, speed: SPECS[id].spawnSpeed }, world, { approach: false, gearDown: false, flapIndex: 1 });
+  const route = createRoute(); route.env = ENV; f.setRoute(route);
+  const inp = input({ throttle: f.throttle });
+  const ev = []; f.on('nav', (e) => ev.push(e.type));
+  f.step(0, inp, world);
+  route.setApproach(R28R, SPECS[id].category);
+  f.command('autopilot');
+  fly(f, inp, 5);
+  const armed = f.autopilot.mode;
+  edit(f, route);
+  ev.length = 0;
+  if (what === 'finished') {
+    fly(f, inp, 1);
+    check(`${SPECS[id].name}: an armed route approach flown past its end without the G/S keeps the arm (the approach still the route's)`,
+      /^LOC .*APP$/.test(armed) && route.finished && f.ap.st.routeApp && f.ap.st.app === R28R && f.autopilot.lnav, `${armed} → ${f.autopilot.mode}, routeApp ${f.ap.st.routeApp}`);
+    continue;
+  }
+  let gs = false;
+  fly(f, inp, 60, () => { if (f.ap.st.phase) gs = true; });
+  check(`${SPECS[id].name}: an armed route approach taken away (${what}) → the LOC arm goes, HDG, no G/S on the deselected runway`,
+    /^LOC .*APP$/.test(armed) && /^HDG/.test(f.autopilot.mode) && !f.ap.st.app && !f.ap.st.routeApp && !gs && (what.startsWith('setRoute') || ev.includes('end')),   // (setRoute(null) turns lnav off itself: no 'end')
+    `${armed} → ${f.autopilot.mode}, app ${f.ap.st.app && f.ap.st.app.name}, G/S ${gs}, events ${ev.join(' ') || '—'}`);
+}
+
 // base leg shrunk into the map: full length and the mirrored side both outside → factors 0.85, 0.80, …, 0.50 of
 // P.base (exact steps; an accumulated k -= 0.05 ended at 0.4999999999999998 and never tried 0.5). Runway at the origin
 // landing north (approach side +z); the map ends 3000 m (inBounds margin) past z = 14500: a base at dIf + 0.5·5200 =
