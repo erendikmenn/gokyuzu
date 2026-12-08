@@ -34,6 +34,7 @@ import { createHelicopterModel } from './helicopter.js';
 import { runwayEnds } from './fixedwing-autopilot.js';
 import { turkishDative } from './fixedwing-util.js';
 import { FAILURE_KINDS } from './failures.js';
+import { normalizeWeather } from './weather.js';
 import { FW_STATE as S, FW_FLAG, FW_FLAG2, FW_VIS as V, WARN_NAMES, ATHR_MODES, CONTROL_LAWS, APU_STATES, VSPEED_KEYS,
   FAIL_INFO_KEYS, FW_ACTIONS, EVENT_TYPES, RANDOM_MODES, FAIL_CAUSES, FAIL_WHICH, AP_REASONS, NAV_EVENTS, ASSIST_EVENTS, ASSIST_PHASES,
   ASSIST_CUES, ASSIST_PROTS, ASSIST_STAGES, ASSIST_VIAS,
@@ -542,6 +543,13 @@ export class WasmFixedWing extends WasmBase {
     if (exists && !this.assist) this.assist = new WasmAssist(this);
     this._after();
     return this.assist;
+  }
+  /** setWeather(cfg): src/flight/weather.js settings (null = off); returns the normalized settings, as fixedwing.js. */
+  setWeather(cfg) {
+    const n = normalizeWeather(cfg);
+    this._w.setWeather(n);
+    this._after();
+    return n;
   }
   command(action) {
     if (!FW_ACTIONS.includes(action)) return undefined;   // (the JS switch's default: the core is not called, no events)

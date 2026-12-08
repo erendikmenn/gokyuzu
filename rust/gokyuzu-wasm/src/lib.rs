@@ -1044,6 +1044,20 @@ pub unsafe extern "C" fn gk_fw_set_assist(h: *mut FwHandle, on: i32) -> i32 {
     hd.publish();
     r
 }
+/// model.setWeather(cfg) (src/flight/weather.js): on = 0 → off (None); the fields are normalizeWeather's (the host
+/// normalizes; the core repeats the clamps so a raw call cannot break it).
+/// # Safety
+/// Valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_set_weather(h: *mut FwHandle, on: i32, wind_from_deg: f64, wind_kt: f64, gust_kt: f64, turbulence: f64,
+    oat_dev_c: f64, seed: f64) {
+    let hd = fw(h);
+    hd.model.events.clear();
+    hd.model.set_weather(if on != 0 {
+        Some(gokyuzu_fdm::weather::WeatherCfg::normalized(wind_from_deg, wind_kt, gust_kt, turbulence, oat_dev_c, seed))
+    } else { None });
+    hd.publish();
+}
 /// assist.requestApproach() (world = the bound world). 1 = an approach started.
 /// # Safety
 /// Valid handle.
