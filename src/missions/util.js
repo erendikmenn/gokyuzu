@@ -97,6 +97,16 @@ export function fmtDist(m) {
 }
 
 /**
+ * Whether a mission's props (the SAR boat's strobe) show from any distance at objective `cur`: during a hover objective
+ * over a prop (past the search ring, as the briefing promises). Otherwise markers show them within 2.5 km only.
+ */
+export function propsArmed(mission, cur) {
+  const d = mission && mission.objectives && mission.objectives[cur];
+  if (!d || d.type !== 'hover') return false;
+  return (mission.props || []).some((p) => Math.hypot(p.x - d.x, p.z - d.z) <= Math.max(d.r || 0, 30));
+}
+
+/**
  * A mission's flight start: the mission's weather first (src/flight/weather.js settings; none = calm air: a score never
  * depends on the weather the player had set in free flight), then the reset — reset() trims the aircraft and primes the
  * autopilot's sensors in the air it is given: the other way round a windy mission started on a calm trim and a calm
