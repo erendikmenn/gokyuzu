@@ -194,6 +194,7 @@ const SCEN = [
 function runScenario(id, sc, heli) {
   const pubOf = () => { const f64 = createBuffer(L), strings = new StringTable(), refs = new RefTable(); return { f64, strings, refs, pub: createPublisher(L, f64, { strings, refs }) }; };
   const P = pubOf(), Q = pubOf();
+  const W = sc.world || world;
   const mo = sc.seed ? { failureSeed: sc.seed } : {};
   if (sc.contacts) mo.contacts = sc.contacts(id);
   const js = heli ? createHelicopterModel(SPECS[id], mo) : createFixedWingModel(SPECS[id], mo);
@@ -221,7 +222,7 @@ function runScenario(id, sc, heli) {
   };
   P.pub.attach(js, AIRCRAFT_IDS.indexOf(id)); Q.pub.attach(wm, AIRCRAFT_IDS.indexOf(id));
   const opts = sc.opts ? sc.opts(id) : undefined;
-  js.reset(sc.start(id), world, opts); wm.reset(sc.start(id), world, opts);
+  js.reset(sc.start(id), W, opts); wm.reset(sc.start(id), W, opts);
   const bad = [];
   const cmp = (what) => {
     cmpEvents(what);
@@ -232,7 +233,7 @@ function runScenario(id, sc, heli) {
   cmp('reset');   // (before the input sync adopts the reset's pendingThrottle: both sides publish it)
   const r = rng(id.length * 13 + sc.name.length);
   const ij = { pitch: 0, roll: 0, yaw: 0, throttle: sc.start(id).altitude ? 0.6 : 0, brake: 0 };
-  let steps = 0;
+  let steps = 0, cmdsRun = 0, navHoverSeen = false;
   const modes = new Set(), seen = new Set();
   for (let i = 0; i < 60 * (sc.secs || 40); i++) {
     if (js.pendingThrottle != null) { ij.throttle = js.pendingThrottle; js.pendingThrottle = null; wm.pendingThrottle = null; cmp(`frame ${i} sync`); }
@@ -244,16 +245,22 @@ function runScenario(id, sc, heli) {
     }
     const c = sc.cmds && sc.cmds[i];
     if (c) {
+      cmdsRun++;
       const a = typeof c === 'function' ? c(js) : js.command(c), b = typeof c === 'function' ? c(wm) : wm.command(c);
       if (!Object.is(a, b) && bad.length < 6) bad.push(`frame ${i} command ${c}: js ${a} wasm ${b}`);
       cmp(`frame ${i} ${c}`);
     }
     // (each model its own input object: the helicopter writes its lever back into it)
     const ia = { ...ij }, ib = { ...ij };
-    js.step(1 / 60, ia, world); wm.step(1 / 60, ib, world);
+    js.step(1 / 60, ia, W); wm.step(1 / 60, ib, W);
     if (!Object.is(ia.throttle, ib.throttle) && bad.length < 6) bad.push(`step ${i}: input.throttle js ${ia.throttle} wasm ${ib.throttle}`);
     ij.throttle = ia.throttle;
     steps++;
+    // afcs.navHover: a readout the snapshot does not carry (helicopter.js afcs), compared here
+    if (heli) {
+      if (js.afcs.navHover !== wm.afcs.navHover && bad.length < 6) bad.push(`step ${i}: afcs.navHover js ${js.afcs.navHover} wasm ${wm.afcs.navHover}`);
+      if (js.afcs.navHover) navHoverSeen = true;
+    }
     modes.add(js.autopilot.mode);
     for (const k in js.warnings) if (js.warnings[k]) seen.add(k);
     if (js.stalled) seen.add('(stalled)');
@@ -273,7 +280,10 @@ function runScenario(id, sc, heli) {
     if (js.crashed && i % 60 === 59) break;
     if (sc.calm && js.onGround && js.groundSpeed < 1) break;
   }
-  if (sc.expect && !sc.expect(seenEv, js)) bad.push(`outcome: ${sc.expectWhat} did not happen (events ${seenEv.map((e) => e[0]).join(' ') || '—'})`);
+  // (the model-state part of the check holds for both: readouts the snapshot does not carry, e.g. afcs.navHover)
+  if (cmdsRun !== (sc.cmds ? Object.keys(sc.cmds).length : 0)) bad.push(`commands: ${cmdsRun} of ${Object.keys(sc.cmds).length} ran (the run ended early)`);
+  if (heli && sc.navHover && !navHoverSeen) bad.push('afcs.navHover was never true');
+  for (const [w, m] of [['js', js], ['wasm', wm]]) if (sc.expect && !sc.expect(seenEv, m)) bad.push(`outcome (${w}): ${sc.expectWhat} did not happen (events ${seenEv.map((e) => e[0]).join(' ') || '—'})`);
   check(`WASM ${id} ${sc.name}: published snapshot equals the JS model's (bit-exact; ${MISSING.size} fields / groups not yet published)`, !bad.length,
     bad.length ? bad.join(' | ').slice(0, 600) : `${steps} steps, ${nEvents} events; AP ${[...modes].filter(Boolean).join(' / ') || '—'}; ${[...seen].join(' ') || 'no warnings'}${js.crashed ? `; crashed: ${js.crashReason}` : ''}${js.failures.active.size ? `; failures ${[...js.failures.active.keys()].join(' ')}` : ''}`);
   wm.dispose();
@@ -305,6 +315,40 @@ const HSCEN = [
   { name: 'drop crash', start: () => ({ x: 0, z: 0, heading: 0, altitude: 80, speed: 0 }), calm: true,
     pilot: (i, inp) => { inp.throttle = 0; inp.pitch = 0.2; inp.roll = 0; inp.yaw = 0; },
     expect: (ev, m) => m.crashed && ev.some((e) => e[0] === 'crash'), expectWhat: 'a crash' },
+  // assisted flight: "İnişe geç" on the ground (noRunway), the assisted lift (lever moved, AFCS hover), "İnişe geç" in
+  // the hover (slow, descend: app.t / blocked appear), cancel, again, the coupled landing (landed)
+  { name: 'assist lift + land', start: () => ({ x: 0, z: 0, heading: 0 }), secs: 40,
+    cmds: { 1: (m) => m.setAssist(false) === null, 2: (m) => !!m.setAssist(true), 3: (m) => m.assist.requestApproach(),
+      900: (m) => m.assist.requestApproach(), 1000: (m) => { m.assist.cancelApproach(); return !!m.assist.app; }, 1060: (m) => m.assist.requestApproach(),
+      2000: (m) => !!m.setAssist(false), 2100: (m) => !!m.setAssist(true) },
+    pilot: (i, inp) => { if (i < 120) inp.throttle = i / 400; inp.pitch = 0; inp.roll = 0; inp.yaw = 0; },
+    expect: (ev) => ['takeoffPower', 'hover', 'approach', 'landed'].every((t) => ev.some((e) => e[0] === 'assist' && e[1].type === t))
+      && ev.some((e) => e[0] === 'touchdown' && e[2].assist && e[2].app), expectWhat: 'the assisted lift, hover, approach and landing' },
+  // an obstacle under the hover (assist: blocked, 'obstacle'), then over water ('water')
+  { name: 'assist blocked / water', secs: 30, start: () => ({ x: 0, z: 0, heading: 0 }),
+    world: { ...world, getObstacleHeight: (x, z) => x > 6 && x < 14 && Math.abs(z) < 4 ? 20 : -Infinity },
+    cmds: { 2: (m) => !!m.setAssist(true), 900: (m) => m.assist.requestApproach(), 1300: (m) => { m.assist.cancelApproach(); return !!m.assist.app; },
+      1310: (m) => { m.reset({ x: 3500, z: 0, heading: 0, altitude: 30, speed: 0 }, world); return m.assist.phase; }, 1320: 'autopilot',
+      1400: (m) => m.assist.requestApproach() },
+    pilot: (i, inp) => { if (i < 120) inp.throttle = i / 400; inp.pitch = 0; inp.roll = 0; inp.yaw = 0; },
+    expect: (ev) => ['obstacle', 'water'].every((t) => ev.some((e) => e[0] === 'assist' && e[1].type === t)), expectWhat: "assist 'obstacle' and 'water'" },
+  // LNAV: a user point, the helicopter approach to KSFO 28L (IF, hover point: navHover, the route completes in the hover);
+  // detach / attach, the restart write-back of a reset
+  { name: 'route LNAV', route: true, calm: true, secs: 240, start: () => ({ ...along(4500), heading: rw28L.course, altitude: 250, speed: 40 }),
+    cmds: {
+      1: (m) => { const r = routeOf(m), a = along(3500, 400); r.add(a.x, a.z); r.setApproach(rw28L, 'helicopter'); m.setRoute(r); return r.length; },
+      2: (m) => m.engageNav(),
+      600: (m) => { m.setRoute(null); return m.nav; },
+      660: (m) => { m.setRoute(routeOf(m)); return m.engageNav(); },
+      900: (m) => { m.reset({ ...along(4300), heading: rw28L.course, altitude: 250, speed: 40 }, world); return routeOf(m).restarts; },
+      901: 'nav',
+    },
+    navHover: true, expect: (ev, m) => m.afcs.navHover === false && routeOf(m).finished && m.autopilot.mode === 'hover', expectWhat: 'the route flown to the hover point' },
+  // the random scheduler (setHost, a draw after the grace period: random: true), mode / suspend / seed writes
+  { name: 'random draw', seed: 1739, start: () => ({ x: 0, z: 0, heading: 0, altitude: 400, speed: 40 }), secs: 66,
+    cmds: { 1: (m) => { m.failures.random.setHost({ mode: 'rare', hold: false }); return m.failures.random.source; }, 30: 'autopilot',
+      3800: (m) => { m.failures.random.suspended = true; m.failures.random.mode = 'realistic'; m.failures.random.seed(5); return m.failures.random.count; } },
+    calm: true, expect: (ev) => ev.some((e) => e[0] === 'failure' && e[1].random), expectWhat: 'a random failure' },
   { name: 'rig contacts', contacts: (id) => SPECS[id].gear.contacts.map((c) => ({ name: c.name, kind: c.kind,
     position: { x: c.position[0], y: c.position[1] - 0.1, z: c.position[2] + 0.2 } })), start: () => ({ x: 0, z: 0, heading: 0 }),
     pilot: (i, inp) => { inp.throttle = Math.min(0.7, i / 500); inp.pitch = 0; inp.roll = 0; inp.yaw = 0; } },
