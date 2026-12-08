@@ -310,7 +310,8 @@ export function createFreeFlightChallenges(ctx) {
     // done / fail
     const r = data;
     if (e.def.objective && e.def.objective.profile && landing && landing.setProfile) landing.setProfile(null);
-    const prog = recordChallenge(resultKey(e, r), { ok: r.ok, score: r.score, stars: r.stars, ac, assisted: !!r.assisted, board: e.board }, set.map);
+    const prog = recordChallenge(resultKey(e, r), { ok: r.ok, score: r.score, stars: r.stars, ac, assisted: !!r.assisted, board: e.board,
+      sec: Number.isFinite(r.time) ? r.time : null, range: boardScoreRange(set, e.def) }, set.map);
     progress = loadChallengeProgress(set.map);
     session.push(r);
     if (session.length > 20) session.shift();
@@ -348,7 +349,8 @@ export function createFreeFlightChallenges(ctx) {
     else if (hud) lines.forEach((t, i) => setTimeout(() => { if (!crashing) hud.showMessage(t, 2600); }, (touch ? 7500 : 0) + 2800 * i));
     for (const x of list) {
       if (x === primary) continue;
-      const worth = x.r.ok && (x.prog.newBest || x.e.def.kind === 'series');
+      // (a new best of its own list: an assisted landing under a better manual one still leads the "Destekli" list)
+      const worth = x.r.ok && (x.prog.newListBest || x.e.def.kind === 'series');
       if (worth && !x.r.submitted) {
         // (sent while in flight; a failed POST is kept, with its payload, for "Sıralama")
         const r = x.r, pk = resultKey(x.e, r), k = submissionKey(pk, x.e.board, r.assisted, r.score);
