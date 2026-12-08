@@ -124,7 +124,11 @@ vLayer = aLayer.x;
 vSeed = aLayer.y;
 vTint = aTint.rgb;`)
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
-vCityWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+#ifdef USE_BATCHING
+vCityWorld = (modelMatrix * batchingMatrix * vec4(transformed, 1.0)).xyz;   // (a batched tile: its own matrix too)
+#else
+vCityWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 precision highp sampler2DArray;
@@ -177,8 +181,10 @@ if (uCityNight > 0.0 && cityMat.b > 0.05) {
   return material;
   };
   // near (L0): full shading incl. the atlas normal map; far (L1-L3, > 1.3 km): no normal-map TBN work
-  const material = make(false), materialFar = make(true);
-  return { material, materialFar, uniforms, meta, textures: [tAlbedo, tMat, tNrm] };
+  // (materialFarBatch: the far shading for the far-tile BatchedMesh, src/world-sf/city.js; its own instance, as one
+  // material drawn by batched and plain meshes alike would switch programs every object)
+  const material = make(false), materialFar = make(true), materialFarBatch = make(true);
+  return { material, materialFar, materialFarBatch, uniforms, meta, textures: [tAlbedo, tMat, tNrm] };
 }
 
 /** Rename the glTF attributes of a city tile geometry to the material's custom names. */
