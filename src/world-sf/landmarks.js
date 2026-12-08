@@ -7,6 +7,7 @@ import { isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js
 import { createCollision, exportPrims } from './landmark-collision.js';
 import { MAPEXP, mapExpOn } from './mapexp.js';
 import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
+import { proxyCaster, proxyGeometry, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
 
 const BASE = 'assets/sf/landmarks/';
 const _v = new THREE.Vector3();
@@ -120,7 +121,57 @@ function widenRopes(m) {
 }
 
 function applyShadows(root, cast, receive) {
+  const px = PROXIES.get(root);
   root.traverse((o) => { if (o.isMesh) { o.castShadow = cast; o.receiveShadow = receive; } });
+  if (px) { for (const o of px.sources) o.castShadow = false; px.mesh.castShadow = cast; px.mesh.receiveShadow = false; }
+}
+
+// ------------------------------------------------------------------------------------- one shadow draw per near LOD
+// The casting LOD (LOD0) draws one shadow call per mesh and cascade (Oracle Park 10 meshes: 20 calls). Its opaque meshes
+// cast through one shadow-only proxy per face side instead (src/core/shadow-proxy.js: the same shadow map); cut-out and
+// see-through ones keep casting themselves. Terrain anchors move the sources' vertices: the proxy follows (refreshProxy).
+// (built whatever the current shadow setting: applyShadows turns the proxy on or off with the LOD's casting)
+const _pm = new THREE.Matrix4(), _pp = new THREE.Vector3();
+const PROXIES = new WeakMap();   // LOD object → { mesh, sources } (not userData: Object3D.clone copies that)
+const shown = (o, root) => { for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return false; return true; };
+function buildProxy(obj, renderer, cast) {
+  obj.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
+  const bySide = new Map();
+  obj.traverse((o) => {
+    if (!proxyCaster(o) || o.userData.shadowProxy || !shown(o, obj)) return;
+    if (_pm.multiplyMatrices(inv, o.matrixWorld).determinant() < 0) return;   // mirrored: three flips its faces, a baked copy would not
+    const k = shadowSideOf(o.material); if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(o);
+  });
+  // one proxy per LOD, for the face side with the most casters (the others keep casting themselves)
+  let side = null, list = [];
+  for (const [k, l] of bySide) if (l.length > list.length) { side = k; list = l; }
+  if (list.length < 2) return;
+  const mesh = shadowProxy(renderer, proxyGeometry(list.map((o) => o.geometry)), side);
+  if (!mesh) return;
+  mesh.name = `${obj.name || 'lod'}_shadow`;
+  obj.add(mesh);
+  PROXIES.set(obj, { mesh, sources: list });
+  refreshProxy(obj);
+  for (const o of list) o.castShadow = false;
+  mesh.castShadow = cast;
+}
+/** Proxy vertices = the sources' vertices in the LOD object's frame (after placement / anchors). */
+function refreshProxy(obj) {
+  const px = PROXIES.get(obj);
+  if (!px) return;
+  obj.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
+  const out = px.mesh.geometry.attributes.position;
+  let v0 = 0;
+  for (const o of px.sources) {
+    const P = o.geometry.attributes.position;
+    _pm.multiplyMatrices(inv, o.matrixWorld);
+    for (let i = 0; i < P.count; i++) { _pp.fromBufferAttribute(P, i).applyMatrix4(_pm); out.setXYZ(v0 + i, _pp.x, _pp.y, _pp.z); }
+    v0 += P.count;
+  }
+  out.needsUpdate = true;
+  px.mesh.geometry.computeBoundingSphere();
 }
 
 /** Shader pre-warm stand-in (world index.js): the material / shadow processing a landmark LOD `lod` gets. */
@@ -162,6 +213,7 @@ function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
 // draw call. Meshes with textures, see-through / cut-out / rope-widened / blinking / polygon-offset materials, a render
 // order, or terrain anchors (re-snapped per vertex after placement) keep their own mesh; face sides are merged apart.
 const FAR = { lamp: { value: 0.02 }, mats: new Map() };
+const PROXY = { enabled: true };
 const TEX_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'envMap', 'displacementMap'];
 /** The shared far material for a face side (lamp emission follows FAR.lamp, set by the layer's update like the lamps). */
 function farMaterial(side) {
@@ -351,8 +403,10 @@ class Landmark {
   }
 
   applyAnchors(obj) {
+    let moved = false;
     obj.traverse((o) => {
       if (!o.isMesh || !o.geometry.attributes._anchor) return;
+      moved = true;
       const geo = o.geometry;
       const pos = geo.attributes.position, an = geo.attributes._anchor;
       if (!geo.userData.y0) geo.userData.y0 = Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i));
@@ -364,6 +418,7 @@ class Landmark {
       geo.computeBoundingSphere();
       geo.computeBoundingBox();
     });
+    if (moved) refreshProxy(obj);
   }
 
   writeInstances(holder) {
@@ -412,12 +467,17 @@ class Landmark {
     const url = this.def.lods[i].url;
     this.pending[i] = this.ctx.loader.loadGLTF(url).then((gltf) => {
       let obj = gltf.scene;
-      if (obj.parent) obj = obj.clone();
+      if (obj.parent) {   // (a second landmark on the same model: a copy, without the first one's shadow proxy)
+        obj = obj.clone();
+        const px = []; obj.traverse((o) => { if (o.userData.shadowProxy) px.push(o); });
+        for (const o of px) o.removeFromParent();
+      }
       const f = this.shadowFlags(i);
       prepareMaterials(obj, this.sink, { shadows: f.receive, cast: f.cast });
       if (this.inst) obj = this.instantiate(obj);
       else if (!this.def.anchored && FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
       if (this.def.anchored) this.applyAnchors(obj);
+      if (i === 0 && !this.inst && PROXY.enabled && this.def.shadows !== false) buildProxy(obj, this.ctx.renderer, f.cast);   // (before hiding)
       obj.visible = false;
       this.group.add(obj);
       obj.updateMatrixWorld(true);
@@ -519,6 +579,8 @@ export async function createLandmarks(ctx) {
   // ?lmfar=0: every far-LOD mesh keeps its own material (A/B)
   FAR.enabled = typeof location === 'undefined' || new URLSearchParams(location.search).get('lmfar') !== '0';
   FAR.saved = 0; FAR.ms = 0;
+  // ?lmshadowproxy=0: every LOD0 mesh casts itself again (A/B)
+  PROXY.enabled = typeof location === 'undefined' || new URLSearchParams(location.search).get('lmshadowproxy') !== '0';
   // graphics quality (CONTRACTS-SF.md §8): LOD distance scale + shadow policy, shared by every landmark
   const qs = { lodScale: 1, shadows: true, traffic: 1 };
   const readQuality = (q) => {
