@@ -369,8 +369,8 @@ def tulip_tower(name, center_local, top=90.0, plan=(11.35, 6.0), rot=0.0, podium
     helices with the twist, part of the upper cladding is perforated (a dot-pattern atlas swatch). Two stacked dark
     glazed cabs with white mullions (~76-80 m, ~82-86 m) under white roof discs that overhang the glass, roof ~88 m +
     antennas to 90+ m. Proportions measured on the Commons photos "Istanbul airport tower.jpg" (A. Mueseler) and
-    'Istanbul Airport "Lalekule"' (TurkAviator), scaled to the 90 m height; plan = the cab's half axes (OSM way
-    572703385: 22.7 x 12.0 m), rot = its long axis (radians, Blender); the twist and lean are handed so that from the
+    'Istanbul Airport "Lalekule"' (TurkAviator), scaled to the 90 m height; plan = the tower outline's half axes (OSM way
+    572703385: 22.7 x 12.0 m), rot = its long axis (radians, Blender; the foot's frame, the cabs turn -85° from it); the twist and lean are handed so that from the
     ref_compare pose ltfm_tower (the Commons photo) the right edge bellies out. podium = (half axes, rot, centre offset
     (Blender XY)) of the elliptical podium it rises from (OSM way 572703382: 85.5 x 35.2 m): ~12 m, bulging sides, a
     darker recessed ground floor and thin dark ribbon windows."""
@@ -382,7 +382,7 @@ def tulip_tower(name, center_local, top=90.0, plan=(11.35, 6.0), rot=0.0, podium
     n = 48                                                # ring points; every 3rd is a rib (16 helical ribs)
 
     def W(x, y, z):
-        """Plan (x along the cab's long axis) -> Blender XY, scaled height."""
+        """Plan (x along the tower outline's long axis) -> Blender XY, scaled height."""
         return (x * c - y * s_, x * s_ + y * c, z * k)
 
     def ell(z, a, b, phi=0.0, ox=0.0, oy=0.0, m=40):
@@ -397,6 +397,9 @@ def tulip_tower(name, center_local, top=90.0, plan=(11.35, 6.0), rot=0.0, podium
             (40.0, 7.0, 5.05), (46.0, 7.3, 5.2), (52.0, 8.0, 5.5), (57.0, 9.0, 6.0), (62.0, 10.6, 6.8),
             (66.0, 12.0, 7.6), (69.0, 13.1, 8.2), (72.0, 14.1, 8.8), (74.0, 14.6, 9.2)]
     tw_s = lambda z: min(1.0, max(0.0, (z - 25.0) / 49.0))  # the ribs stand straight at the foot, the turn starts ~25 m
+    # the foot sits on the OSM outline's long axis (rot); the shaft turns -85° up to the tray / cabs. (The outline,
+    # 22.7 x 12.0 m, is smaller than the cab roofs (25.6 x 17.2) and the tray (31.2 x 20): a shaft / foot trace, not
+    # the cab; with the cab on that axis the photo's broad cab face and right-hand wing are lost.)
     twist = lambda z: -math.radians(85.0) * (3 * tw_s(z) ** 2 - 2 * tw_s(z) ** 3)
     lean = lambda z: 5.0 * (max(z, 0) / 74.0) ** 2.5    # the 'wing' side bellies out under the tray
     rings = []
@@ -432,7 +435,7 @@ def tulip_tower(name, center_local, top=90.0, plan=(11.35, 6.0), rot=0.0, podium
     fm.cap(Polygon([(p[0], p[1]) for p in ell(75.6, 15.6, 10.0, **T)]), 75.6 * k, 'ist_white')
     CX = 3.0                                            # the cabs stand nearer the waist, the tray overhangs the wing side
     C = dict(phi=T['phi'], ox=CX)                       # turned with the tray so they sit wholly on it
-    cc = W(CX * math.cos(T['phi']), CX * math.sin(T['phi']), 0.0)[:2]   # the cabs' centre (Blender XY)
+    cc = W(CX, 0.0, 0.0)[:2]                            # the cabs' centre (Blender XY): ell() rotates about (ox, oy)
     for z0, z1, zr0, zr1, rg, rr in ((75.6, 80.4, 80.4, 81.6, (10.2, 6.9, 10.8, 7.3), (12.8, 8.6)),
                                      (81.6, 86.4, 86.4, 88.0, (9.8, 6.6, 10.4, 7.0), (12.4, 8.3))):
         g0, g1 = ell(z0, rg[0], rg[1], **C), ell(z1, rg[2], rg[3], **C)
@@ -450,7 +453,7 @@ def tulip_tower(name, center_local, top=90.0, plan=(11.35, 6.0), rot=0.0, podium
         fm.cap(Polygon([(p[0], p[1]) for p in ell(zr1, rr[0], rr[1], **C)]), zr1 * k, 'ist_white')
     fm.box(cc[0], cc[1], 88.0 * k, 5.0, 3.0, 1.4, 'ist_white', rot=rot + T['phi'])
     for dx, h in ((-2.0, 5.5), (0.5, 7.0), (2.0, 4.5)):  # on the roof box (5 m long)
-        q_ = W(CX * math.cos(T['phi']) + dx * math.cos(T['phi']), CX * math.sin(T['phi']) + dx * math.sin(T['phi']), 0.0)
+        q_ = W(CX + dx * math.cos(T['phi']), dx * math.sin(T['phi']), 0.0)   # along the roof box's long side
         fm.box(q_[0], q_[1], 89.4 * k, 0.2, 0.2, h, 'metal_grey')
     # the podium: a long, low oval with bulging sides (photo: ~12 m, ~1/7 of the tower), a dark recessed ground floor
     # and thin dark ribbon windows in its white cladding
@@ -465,7 +468,15 @@ def tulip_tower(name, center_local, top=90.0, plan=(11.35, 6.0), rot=0.0, podium
             fm.loft([pr(z0, f0), pr(z1, f1)], mat)
         fm.cap(Polygon([(p[0], p[1]) for p in pr(12.0, 0.93)]).difference(Polygon([(p[0], p[1]) for p in ell(12.0, 6.4, 4.6)])),
                12.0, 'ist_roof')
-    return fm, {'cab0': round(75.6 * k, 1), 'top': round(88.0 * k, 1), 'r': round(ax * 0.75, 1)}
+    # off-axis collision rings ([dx, dz] local = Blender (x, -y), r, base, top): the flared, leaning upper shaft and
+    # the tray with the cabs (the main cylinder `r` covers the slim column on the axis)
+    def ring_at(r, b0, b1, ox_):
+        q = W(ox_, 0.0, 0.0)
+        return [round(q[0], 2), round(-q[1], 2), round(r, 2), round(b0 * k, 1), round(b1 * k, 1)]
+    # radii = the long half axis at the band's top x 1.12 (main petal ridge), centred on the lean there
+    extra = [ring_at(8.0 * 1.12, 44.0, 52.0, lean(52.0)), ring_at(10.6 * 1.12, 52.0, 62.0, lean(62.0)),
+             ring_at(14.6 * 1.12, 62.0, 73.6, lean(74.0)), ring_at(15.9, 73.6, 89.4, lean(74.0))]
+    return fm, {'cab0': round(75.6 * k, 1), 'top': round(88.0 * k, 1), 'r': round(ax * 0.75, 1), 'collide_extra': extra}
 
 
 def generic_tower(name, center_local, top, r_cab=6.5, shaft='ist_concrete', cab_h=6.0, base=None):

@@ -1356,6 +1356,8 @@ def ist_tower_models(ap, design=None):
             fm, dims = IM.generic_tower(f'tower_ist_{len(out)}', c, st['top'])
         st.update({'cab0': dims['cab0'], 'top': dims['top'], 'r': dims['r'],
                    'collide': [st['x'], st['z'], round(min(dims['r'], 9.0), 2), dims['top']]})
+        if dims.get('collide_extra'):       # rings off the axis (a flared / leaning shaft, an offset tray): [dx, dz, r, base, top]
+            st['collide_extra'] = [[round(st['x'] + dx, 2), round(st['z'] + dz, 2), r, b0, b1] for dx, dz, r, b0, b1 in dims['collide_extra']]
         out.append(fm)
     return out
 
@@ -1480,7 +1482,7 @@ def build_ltfm():
         remove += [f'{b["kind"]}_{b["id"]}' for b in ap.buildings if b['id'] == 'w572703382']
         for b in ap.buildings:
             if b['id'] == 'w572703382':
-                b['h'] = 10.0
+                b['h'] = 12.0                     # = the tulip podium's roof (airports_ist_models.tulip_tower): mesh and collider
     twr2 = next((g for g, t, i, ty in osm.polygons(el, lambda t: t.get('man_made') == 'tower') if i == 596215849), None)
     if twr2 is not None:
         c2 = twr2.centroid
