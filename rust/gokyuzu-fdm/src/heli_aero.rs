@@ -20,11 +20,15 @@ pub fn wrap_pi(a: f64) -> f64 {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-pub struct HIsa { pub rho: f64, pub t: f64, pub a: f64, pub sigma: f64 }
+pub struct HIsa { pub rho: f64, pub t: f64, pub a: f64, pub sigma: f64, pub sigma_isa: f64 }
 
-pub fn isa(h: f64, out: &mut HIsa) {
+pub fn isa(h: f64, out: &mut HIsa) { isa_dt(h, out, 0.0) }
+
+/// `isa` with a temperature deviation dT (K): same pressure, rho ~ 1/T; sigma_isa = the standard-day density ratio
+/// (engine lapse). dT = 0 runs exactly the old arithmetic (helicopter-aero.js isa(h, out, dT) twin).
+pub fn isa_dt(h: f64, out: &mut HIsa, dt: f64) {
     let hh = clamp(h, -500.0, 20000.0);
-    let (t, rho);
+    let (mut t, mut rho);
     if hh <= 11000.0 {
         t = 288.15 - 0.0065 * hh;
         rho = RHO0 * m::pow(t / 288.15, 4.2559);
@@ -32,10 +36,16 @@ pub fn isa(h: f64, out: &mut HIsa) {
         t = 216.65;
         rho = 0.36392 * m::exp(-(hh - 11000.0) / 6341.6);
     }
+    if dt != 0.0 {
+        out.sigma_isa = rho / RHO0;
+        rho = (rho * t) / (t + dt);
+        t += dt;
+    }
     out.rho = rho;
     out.t = t;
     out.a = m::sqrt(1.4 * 287.053 * t);
     out.sigma = rho / RHO0;
+    if dt == 0.0 { out.sigma_isa = out.sigma; }
 }
 
 pub const KAPPA: f64 = 1.15;

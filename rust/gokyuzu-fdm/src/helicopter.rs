@@ -9,7 +9,8 @@
 use crate::events::{b, Ev, Events, Warn};
 use crate::failures::{FailCause, FailureManager};
 use crate::fixedwing::CrashKind;
-use crate::heli_aero::{ground_effect, induced_ratio, isa, solve_linear, surface_coefficients, ClCd, HIsa, DEG, G, KT, SHP};
+use crate::weather::{Weather, WeatherCfg};
+use crate::heli_aero::{ground_effect, induced_ratio, isa_dt, solve_linear, surface_coefficients, ClCd, HIsa, DEG, G, KT, SHP};
 use crate::heli_afcs::{Afcs, HCtl, HMode, HNav, HPilot, HSens, HTrim};
 use crate::nav::{Lnav, LnavOut, NavCat, NavIn, Route};
 use crate::js::{is_finite, or};
@@ -316,6 +317,9 @@ pub struct HelicopterModel {
     pub pos: Vec3, pub quat: Quat, pub prev_pos: Vec3, pub prev_quat: Quat,
     pub acc: f64,
     pub atm: HIsa,
+    /// weather (src/flight/weather.js), None = still standard air (JS `_wx` null)
+    pub wx: Option<Weather>,
+    pub wx_agl: f64, pub wx_v: f64, pub oat_k: f64,
     pub s: HState,
     pub o: HOut,
     pub sens: HSens,
@@ -336,6 +340,7 @@ pub struct HelicopterModel {
     pub tr_fail: TrFail,
     pub tr_ped: f64,
     pub trim_mass: Option<f64>,
+    pub trim_oat: f64,
     // _resetInternals fields
     pub low_col_at: f64,
     pub contact: bool, pub air_time: f64, pub no_contact_time: f64, pub ground_time: f64, pub takeoff_armed: bool,
@@ -421,7 +426,7 @@ impl HelicopterModel {
             emit_snap: HEmitSnap::default(),
             failures: FailureManager::new(seed),
             pos: z, quat: Quat::IDENTITY, prev_pos: z, prev_quat: Quat::IDENTITY, acc: 0.0,
-            atm: HIsa { rho: 1.225, t: 288.15, a: 340.3, sigma: 1.0 },
+            atm: HIsa { rho: 1.225, t: 288.15, a: 340.3, sigma: 1.0, sigma_isa: 1.0 }, wx: None, wx_agl: 0.0, wx_v: 0.0, oat_k: 1.0,
             s: HState { om: om0, z_hub: 1e9, rho: 1.225, a_snd: 340.3, ..Default::default() },
             o: HOut { ny: 1.0, tau_i: 0.1, tau_it: 0.05, tau_f: 0.07, max_tilt: f64::NAN, ..Default::default() },
             sens: HSens { wow: 1.0, bq: 1.0, bp: 5.0, br: 1.0, acol: 15.0, nr: 1.0, on_ground: true, ..Default::default() },
@@ -432,7 +437,7 @@ impl HelicopterModel {
             structure: [HStruct { r: z, reason: HReason::None }; 7],
             hit_parts: [HHitPart { r: z, rad: 0.0, label: HReason::None }; 4],
             reach: 11.0,
-            fire: [HFire { delay: 30.0, ..Default::default() }; 2], tr_fail: TrFail::None, tr_ped: 0.0, trim_mass: None,
+            fire: [HFire { delay: 30.0, ..Default::default() }; 2], tr_fail: TrFail::None, tr_ped: 0.0, trim_mass: None, trim_oat: 0.0,
             low_col_at: -1e9, contact: true, air_time: 0.0, no_contact_time: 0.0, ground_time: 0.0, takeoff_armed: true,
             g_smooth: 1.0, load_acc: 0.0, load_n: 0.0, col: 0.0, lever_mode: LeverMode::Direct, lever_held: 0.0, lever_prev: None,
             lever_written: None, lever_before: None, lever_restore: 0, lever_writable: true, sync_lever: false,
@@ -875,7 +880,8 @@ impl HelicopterModel {
 
     pub fn trim_solve(&mut self, opts: &TrimOpts) -> TrimOut {
         let (v, climb) = (or(opts.speed, 0.0), or(opts.climb, 0.0));   // `|| 0`
-        isa(opts.altitude.unwrap_or(0.0), &mut self.atm);
+        let dt_oat = self.oat_dev();
+        isa_dt(opts.altitude.unwrap_or(0.0), &mut self.atm, dt_oat);
         let saved = self.s;
         self.s.rho = self.atm.rho; self.s.a_snd = self.atm.a; self.s.om = self.p.om0; self.s.z_hub = opts.z_hub.unwrap_or(1e9);
         self.s.wx = 0.0; self.s.wy = 0.0; self.s.wz = 0.0;
@@ -923,7 +929,7 @@ impl HelicopterModel {
         let pshaft = (o.pmr + o.ptr + pp.pacc) / pp.eta;
         let out = TrimOut {
             converged, error: err, speed: v, collective: x[0], c_lon: x[1], c_lat: x[2], c_ped: x[3], pitch: x[4], roll: x[5],
-            power: pshaft, torque: pshaft / pp.pxmsn, power_available: 2.0 * pp.peng * m::pow(self.atm.sigma, pp.lapse),
+            power: pshaft, torque: pshaft / pp.pxmsn, power_available: 2.0 * pp.peng * m::pow(self.atm.sigma_isa, pp.lapse) * self.oat_k,
             thrust: o.t, ct_sigma: o.ct / pp.sigma, mu: o.mu, tilt_lon: s.a_lon, tilt_lat: s.a_lat, vi: s.vi, vi_t: s.vi_t,
             tail_thrust: o.ttr, main_rotor_power: o.pmr, tail_rotor_power: o.ptr, stabilator: s.stab / DEG, stall: o.sev,
             body_vel: [s.vx, s.vy, s.vz], requested_speed: None,
@@ -938,7 +944,8 @@ impl HelicopterModel {
             let ht = &mut self.afcs.hover_trim;
             ht.c_lon = t.c_lon; ht.c_lat = t.c_lat; ht.c_ped = t.c_ped; ht.theta = t.pitch; ht.phi = t.roll; ht.collective = t.collective;
         }
-        if self.trim_mass != Some(self.mass) {
+        let oat = self.oat_dev();   // (the table is at sea level: a hot / cold day changes it)
+        if self.trim_mass != Some(self.mass) || self.trim_oat != oat {
             let mut tp = [0.0f64; 19];
             let mut g = if t.converged { Some(t.guess()) } else { None };
             let mut last = t.pitch;
@@ -948,17 +955,33 @@ impl HelicopterModel {
                 tp[i] = last;
             }
             self.afcs.trim_pitch = tp.to_vec();
-            self.trim_mass = Some(self.mass);
+            self.trim_mass = Some(self.mass); self.trim_oat = oat;
         }
         t
     }
 
     // -------------------------------------------------------------------------------------------- reset
+    /// Weather (helicopter.js setWeather): None = off. Kept across resets (a reset re-seeds the turbulence).
+    pub fn set_weather(&mut self, cfg: Option<WeatherCfg>) {
+        self.wx = cfg.map(Weather::new);
+        self.oat_k = match cfg { Some(c) => clamp(1.0 - 0.008 * c.oat_dev_c, 0.7, 1.05), None => 1.0 };   // turboshaft power vs OAT
+    }
+
+    /// Current wind at the helicopter (world m/s, gust included); zero without weather.
+    pub fn wind_at(&self) -> Vec3 {
+        match self.wx.as_ref() { Some(wx) => wx.wind_at(self.wx_agl), None => Vec3::default() }
+    }
+
+    #[inline]
+    pub(crate) fn oat_dev(&self) -> f64 { match self.wx.as_ref() { Some(wx) => wx.cfg.oat_dev_c, None => 0.0 } }
+
     pub fn reset(&mut self, start: &HStart, mut world: Option<&mut dyn World>) {
         let w = &mut world;
         self.events.clear();
         self.failures_reset();
         self.reset_internals();
+        if let Some(wx) = self.wx.as_mut() { wx.reset(); }
+        self.wx_agl = 0.0; self.wx_v = 0.0;
         self.fuel = self.sp.mass_fuel;
         self.mass = self.sp.mass_empty + self.payload + self.fuel;
         for en in self.engines.iter_mut() { en.running = true; }
@@ -997,10 +1020,21 @@ impl HelicopterModel {
                 let agl0 = altitude - ground;
                 let alt = ground + m::max2(agl0, 20.0);
                 let z_hub = alt - ground + self.p.hub[1];
-                let mut t = self.trim(&TrimOpts { speed, altitude: Some(alt), z_hub: Some(z_hub), ..Default::default() });
+                // weather: the start speed stays over the ground (speed 0 = a hover over the point); the trim takes the
+                // airspeed along the nose (head wind adds to it; the cross part is left to the AFCS)
+                let mut hw = 0.0;
+                let mut wv = Vec3::default();
+                if self.wx.is_some() {
+                    self.wx_agl = alt - self.h_static - ground;
+                    wv = self.wx.as_ref().unwrap().wind_at(self.wx_agl);
+                    hw = wv.x * -m::sin(heading) + wv.z * m::cos(heading);
+                }
+                let sa = m::max2(0.0, speed + hw);
+                let mut t = self.trim(&TrimOpts { speed: sa, altitude: Some(alt), z_hub: Some(z_hub), ..Default::default() });
                 // `!t.converged && !(t.speed >= 0)`: t.speed is always a number ≥ 0 here
                 if !t.converged && !(t.speed >= 0.0) { t = self.trim(&TrimOpts { speed: 0.0, altitude: Some(alt), z_hub: Some(z_hub), ..Default::default() }); }
-                let v0 = t.speed;
+                // over the ground: the requested speed (a tail wind clamps the trim at 0 airspeed), clipped to the trimmable speed
+                let v0 = if self.wx.is_some() { m::max2(0.0, m::min2(speed, t.speed - hw)) } else { t.speed };
                 self.quat.set_from_euler_yxz(t.pitch, -heading, -t.roll);
                 self.pos.set(x, alt, z);
                 self.velocity.set(m::sin(heading), 0.0, -m::cos(heading));
@@ -1010,6 +1044,7 @@ impl HelicopterModel {
                 self.init_env_at(w);
                 self.q_inv = self.quat; self.q_inv.invert();
                 let mut v1 = self.velocity;
+                if self.wx.is_some() { v1.sub(&wv); }
                 v1.apply_quaternion(&self.q_inv);
                 let s = &mut self.s;
                 s.vx = v1.x; s.vy = v1.y; s.vz = v1.z; s.wx = 0.0; s.wy = 0.0; s.wz = 0.0;
@@ -1037,7 +1072,8 @@ impl HelicopterModel {
     }
 
     pub(crate) fn init_env_at(&mut self, w: W) {
-        isa(self.pos.y, &mut self.atm);
+        let dt_oat = self.oat_dev();
+        isa_dt(self.pos.y, &mut self.atm, dt_oat);
         self.s.rho = self.atm.rho; self.s.a_snd = self.atm.a;
         let hub_y = self.pos.y + self.p.hub[1];
         let (x, z, y) = (self.pos.x, self.pos.z, self.pos.y - self.h_static);
@@ -1261,14 +1297,27 @@ impl HelicopterModel {
         self.step_count += 1;
 
         // ---- atmosphere & air data ----
-        isa(self.pos.y, &mut self.atm);
+        let dt_oat = self.oat_dev();
+        isa_dt(self.pos.y, &mut self.atm, dt_oat);
         self.s.rho = self.atm.rho; self.s.a_snd = self.atm.a;
         self.q_inv = self.quat; self.q_inv.invert();
-        self.vb = self.velocity; self.vb.apply_quaternion(&self.q_inv);
-        let vb = self.vb;
-        let v = vb.length();
         let e = EulerYXZ::from_quaternion(&self.quat);
         let (theta, phi, psi) = (e.x, -e.z, -e.y);
+        // air-relative velocity: less the wind at the height of the last substep's surface
+        self.vb = self.velocity;
+        let mut wv_s = Vec3::default();
+        if self.wx.is_some() {
+            self.wx_agl = self.pos.y - self.h_static - self.surf_cg;
+            let (agl_w, v_w) = (self.wx_agl, self.wx_v);
+            let wx = self.wx.as_mut().unwrap();
+            wx.advance(h, agl_w, v_w, psi);
+            wv_s = wx.wind_at(agl_w);
+            self.vb.sub(&wv_s);
+        }
+        self.vb.apply_quaternion(&self.q_inv);
+        let vb = self.vb;
+        let v = vb.length();
+        self.wx_v = v;
         let (p, q, r) = (-self.omega.z, self.omega.x, -self.omega.y);
         let (sps, cps) = (m::sin(psi), m::cos(psi));
         let vel = self.velocity;
@@ -1289,6 +1338,8 @@ impl HelicopterModel {
             let (o, pp) = (&self.o, &self.p);
             let sn = &mut self.sens;
             sn.theta = theta; sn.phi = phi; sn.psi = psi; sn.p = p; sn.q = q; sn.r = r; sn.v = v; sn.gs_f = gs_f; sn.gs_r = gs_r;
+            sn.vg = if self.wx.is_some() { vel.length() } else { v };   // speed over the ground
+            sn.u_air_f = if self.wx.is_some() { (vel.x - wv_s.x) * sps - (vel.z - wv_s.z) * cps } else { gs_f };
             sn.vz = vel.y; sn.alt = self.pos.y; sn.agl = agl; sn.x = self.pos.x; sn.z = self.pos.z;
             sn.beta = if v > 5.0 { m::asin(clamp(vb.x / v, -1.0, 1.0)) } else { 0.0 };
             sn.wow = self.wow;
@@ -1341,7 +1392,8 @@ impl HelicopterModel {
             let s = &mut self.s;
             let preq = o.pmr + o.ptr;
             let nr = s.om / pp.om0;
-            let avail = pp.peng * m::pow(self.atm.sigma, pp.lapse);
+            let mut avail = pp.peng * m::pow(self.atm.sigma_isa, pp.lapse);
+            if self.oat_k != 1.0 { avail *= self.oat_k; }   // hot day: turboshaft power available falls
             let ff = m::max2(0.0, (preq + pp.pacc) / pp.eta) / 2.0;
             let err = 1.0 - nr;
             let dem = ff + (8.0 * err) * pp.peng + self.gov_i;
@@ -1684,10 +1736,14 @@ impl HelicopterModel {
         let (pp_, qq, pn, qn) = (self.prev_pos, self.prev_quat, self.pos, self.quat);
         self.position.lerp_vectors(&pp_, &pn, alpha);
         self.quaternion.slerp_quaternions(&qq, &qn, alpha);
-        let v = self.velocity.length();
+        let mut v = self.velocity.length();
+        let mut wv = Vec3::default();
+        if let Some(wx) = self.wx.as_ref() { wv = wx.wind_at(self.wx_agl); let mut a = self.velocity; a.sub(&wv); v = a.length(); }   // through the air
         self.airspeed = v;
         self.q_inv = self.quat; self.q_inv.invert();
-        self.vb = self.velocity; self.vb.apply_quaternion(&self.q_inv);
+        self.vb = self.velocity;
+        if self.wx.is_some() { self.vb.sub(&wv); }
+        self.vb.apply_quaternion(&self.q_inv);
         let vb = self.vb;
         self.ias = m::max2(0.0, -vb.z) * m::sqrt(self.atm.sigma);
         self.mach = v / self.atm.a;

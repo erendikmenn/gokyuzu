@@ -13,6 +13,7 @@ const GS_DEFAULT: f64 = 3.0;     // glide slope (deg) of an end without its own 
 const AIM_DIST: f64 = 300.0;
 const NM: f64 = 1852.0;
 const NAV_KHDG_FIGHTER: f64 = 3.5;
+const DECRAB_H: f64 = 5.0;   // m AGL: the airliner autoland decrab starts (flare)
 
 /// Glide-slope deviation in dots (+ = above the path) of a point `h` m above the threshold elevation and `along` m
 /// before the aim point, on a glide path of `gs_deg` degrees (3° when not finite): 1 dot = 0.35° × gp / 3, the ILS
@@ -132,6 +133,7 @@ pub struct ApState {
     /// host may set >= the world's ends for an end outside it: compared with rw.id, never used as an index; a world end's id is its index, so the two agree)
     pub app: Option<usize>, pub app_rw: RunwayEnd,
     pub phase: ApPhase, pub geo: Geo, pub search_t: f64, pub vs_cmd: f64, pub retard: bool, pub rollout_t: f64,
+    pub decrab: bool, pub dc_i: f64,
     pub route_app: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_speed: f64, pub cfg_t: f64,
 }
 
@@ -367,7 +369,12 @@ impl FixedWing {
             let gs_speed = m::hypot2(self.velocity.x, self.velocity.z);
             let v_lat_des = clamp(-g.lateral / 18.0, -gs_speed * 0.5, gs_speed * 0.5);
             let track_cmd = rw.course + m::asin(clamp(v_lat_des / m::max2(gs_speed, 30.0), -0.5, 0.5));
-            hdg_cmd = track_cmd;
+            // drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed
+            // (weather only: without it the old law, bit for bit)
+            if self.wx.as_ref().map_or(false, |w| w.windy) {
+                let drift_l = if gs_speed > 20.0 { wrap180((ad.psi - m::atan2(self.velocity.x, -self.velocity.z)) / DEG) * DEG } else { 0.0 };
+                hdg_cmd = track_cmd + clamp(drift_l, -0.3, 0.3);
+            } else { hdg_cmd = track_cmd; }
             self.autopilot.heading = wrap360(hdg_cmd / DEG);
             let st = &mut self.ap;
             if st.phase == ApPhase::None && m::abs(g.lateral) < 250.0 && self.altitude > g.gs_alt - 40.0 && g.along > 800.0 { st.phase = ApPhase::Gs; }
@@ -417,6 +424,19 @@ impl FixedWing {
         let khdg = if fighter && nav_hdg { NAV_KHDG_FIGHTER } else { p.khdg };
         let mut bank_cmd = clamp(hdg_err * khdg, -bank_max, bank_max);
         if self.ap.phase == ApPhase::Flare || self.ap.phase == ApPhase::Land { bank_cmd = clamp(bank_cmd, -8.0 * DEG, 8.0 * DEG); }
+        // decrab (airliners, below DECRAB_H in the flare): the rudder (sideslip command) yaws the nose onto the runway
+        // course, a wing-low bank (<= 5°) holds the centerline track against the sideslip
+        // (weather only: without it the old flare, bit for bit)
+        if self.wx.as_ref().map_or(false, |w| w.windy) && self.ap.phase == ApPhase::Flare && !fighter && self.agl < DECRAB_H {
+            let c = self.ap.app_rw.course;
+            let crab = wrap180((ad.psi - c) / DEG) * DEG;
+            self.ap_out.pedal = Some(clamp((ad.beta + 1.5 * crab) / (self.fs.beta_max * DEG), -1.0, 1.0));
+            let v_right = self.velocity.x * m::cos(c) + self.velocity.z * m::sin(c);
+            let e_v = clamp(-self.ap.geo.lateral / 18.0, -3.0, 3.0) - v_right;
+            if !self.ap.decrab { self.ap.decrab = true; self.ap.dc_i = ad.phi; }
+            self.ap.dc_i = clamp(self.ap.dc_i + 0.04 * e_v * h, -5.0 * DEG, 5.0 * DEG);
+            bank_cmd = clamp(self.ap.dc_i + 0.06 * e_v, -5.0 * DEG, 5.0 * DEG);
+        } else { self.ap.decrab = false; }
         let p_max = p.roll_rate * DEG;
         self.ap_out.p_cmd = Some(clamp((bank_cmd - ad.phi) * 0.8, -p_max, p_max));
 

@@ -17,6 +17,7 @@
 // SharedArrayBuffer and the page seqlock-copies the slot each result announces (the copy is never the persistent
 // objects: the view decodes the private copy).
 import { layout, createBuffer, StringTable, RefTable, H, SLOT } from './schema.js';
+import { normalizeWeather } from '../flight/weather.js';
 import { FlightView } from './view.js';
 import { DETACHED, newSeed } from './host.js';
 import { createWorldFeed } from './world-query.js';
@@ -29,6 +30,7 @@ const PREDICT = {
   failInject: (v, kind) => !!(v.failures.supports(kind) && !v.failures.has(kind)),
   engageNav: (v) => !!(v.nav && v.nav.valid) && !v.onGround,
   assistApproach: (v, on) => (on ? !!(v.assist && v.assist.on) && !v.crashed && !v.onGround : undefined),
+  setWeather: (v, cfg) => normalizeWeather(cfg ?? null),   // (the model returns the normalized settings)
 };
 
 export async function startWorkerHost({ worker, world, shared = typeof SharedArrayBuffer === 'function' && !!globalThis.crossOriginIsolated, testWorld = null, fdm = null, timeoutMs = 15000 }) {

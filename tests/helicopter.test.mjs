@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
 import spec from '../src/aircraft/uh60/spec.js';
+import { createRoute } from '../src/nav/route.js';
 
 const DEG = 180 / Math.PI;
 const KT = 0.514444;
@@ -1112,6 +1113,148 @@ let curve = [];
       before === 3 && f.failures.active.size === 0 && f.engines.every((e) => e.running) && !f.warnings.engineFail && !f.warnings.tailRotor && !f.warnings.engineFire
         && Math.abs(f.angularVelocity.y) * DEG < 3 && Math.abs(f.rotorRPM - 1) < 0.02 && refused && !f.crashed,
       `active ${before} → ${f.failures.active.size}, yaw rate ${(f.angularVelocity.y * DEG).toFixed(1)}°/s, NR ${(f.rotorRPM * 100).toFixed(0)} %, refused ${refused}`);
+  }
+}
+
+// =================================================================================================
+// 34. weather (src/flight/weather.js): wind + shear, Dryden turbulence, ISA temperature deviation
+// =================================================================================================
+{
+  const holdPilot = (st) => (t, f, inp, dt) => { leverForVs(st, f, inp, dt, 0); };
+  // a) setWeather(null) = no weather: bit-identical to a model that never had it
+  {
+    const run = (wx) => {
+      const f = make();
+      if (wx !== undefined) f.setWeather(wx);
+      f.reset({ x: 0, z: 0, heading: 30, altitude: 300, speed: 60 * KT }, flatWorld);
+      const inp = newInput({ throttle: f.pendingThrottle });
+      fly(f, flatWorld, inp, 8, 1 / 60, (t) => { inp.pitch = Math.sin(t) * 0.3; inp.roll = Math.cos(1.3 * t) * 0.2; });
+      return [f.position.x, f.position.y, f.position.z, f.velocity.x, f.velocity.y, f.power];
+    };
+    const a = run(undefined), b = run(null);
+    check('34a. setWeather(null): bit-identical to a model without weather', a.every((v, i) => Object.is(v, b[i])), `Δx ${(a[0] - b[0])}`);
+  }
+  // b) hover over a point in a 20 kt head wind (AFCS position hold, collective holding altitude):
+  //    the power is the still-air trim power at the same airspeed (wind at that height), ground speed ≈ 0
+  {
+    const f = make();
+    f.setWeather({ windFromDeg: 0, windKt: 20 });
+    f.reset({ x: 0, z: 0, heading: 0, altitude: GROUND + 40, speed: 0 }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    const st = {};
+    let P = 0, n = 0;
+    fly(f, flatWorld, inp, 40, 1 / 60, (t, g, i, dt) => { leverForVs(st, f, inp, dt, 0); if (t > 25) { P += f.power; n++; } });
+    const w = f.windAt();
+    const W = Math.hypot(w.x, w.z);
+    const t = make().trim({ speed: W, altitude: f.position.y, zHub: 1e9 });
+    const dP = P / n / t.power - 1;
+    check('34b. Hover in a 20 kt head wind: power = still-air trim at the same airspeed (±6 %), ground drift < 15 m, IAS ≈ wind',
+      Math.abs(dP) < 0.06 && Math.hypot(f.position.x, f.position.z) < 15 && Math.abs(f.airspeed - W) < 2 && !f.crashed,
+      `wind ${(W / KT).toFixed(1)} kt, IAS ${(f.airspeed / KT).toFixed(1)} kt, power ${(P / n / 1000).toFixed(0)} vs ${(t.power / 1000).toFixed(0)} kW (${(dP * 100).toFixed(1)} %), drift ${Math.hypot(f.position.x, f.position.z).toFixed(1)} m`);
+    note('Hover in 20 kt head wind: power vs. still-air hover', `${(P / n / 1000).toFixed(0)} kW vs ${(f.trim({ speed: 0, altitude: f.position.y, zHub: 1e9 }).power / 1000).toFixed(0)} kW`, 'translational lift: less power in wind');
+  }
+  // c) 15 kt cross wind from either side: the AFCS holds the point and the heading, the disc tilts into the wind
+  {
+    const run = (wx) => {
+      const f = make();
+      if (wx) f.setWeather(wx);
+      f.reset({ x: 0, z: 0, heading: 0, altitude: GROUND + 30, speed: 0 }, flatWorld);
+      const inp = newInput({ throttle: f.pendingThrottle });
+      fly(f, flatWorld, inp, 30, 1 / 60, holdPilot({}));
+      return f;
+    };
+    const c = run(null), r = run({ windFromDeg: 90, windKt: 15 }), l = run({ windFromDeg: 270, windKt: 15 });
+    const ok = (f) => Math.hypot(f.position.x, f.position.z) < 15 && Math.abs(unwrap(f.heading)) < 3 && Math.abs(f.agl - 30) < 10 && !f.crashed;
+    check('34c. Hover in a 15 kt cross wind: point held (< 15 m), heading held, rolled into the wind (vs. the still-air hover roll)',
+      ok(r) && ok(l) && r.roll > c.roll + 0.3 && l.roll < c.roll - 0.3,
+      `roll still ${c.roll.toFixed(1)}°, wind from right ${r.roll.toFixed(1)}°, from left ${l.roll.toFixed(1)}°; drift ${Math.hypot(r.position.x, r.position.z).toFixed(1)} / ${Math.hypot(l.position.x, l.position.z).toFixed(1)} m, heading ${unwrap(r.heading).toFixed(1)}° / ${unwrap(l.heading).toFixed(1)}°`);
+  }
+  // d) turbulence: the same seed repeats bit for bit (and again after a reset), another seed differs
+  {
+    const run = (seed, twice = false) => {
+      const f = make();
+      f.setWeather({ windFromDeg: 250, windKt: 18, gustKt: 30, turbulence: 'moderate', seed });
+      const go = () => {
+        f.reset({ x: 0, z: 0, heading: 0, altitude: 200, speed: 80 * KT }, flatWorld);
+        const inp = newInput({ throttle: f.pendingThrottle });
+        fly(f, flatWorld, inp, 15, 1 / 60, holdPilot({}));
+      };
+      go(); if (twice) go();
+      return [f.position.x, f.position.y, f.position.z, f.pitch, f.roll];
+    };
+    const a = run(11), b = run(11, true), c = run(12);
+    check('34d. Turbulence: same seed → bit-identical flight (also after a reset), another seed → a different one',
+      a.every((v, i) => Object.is(v, b[i])) && a.some((v, i) => v !== c[i]), `seed 11 vs 12: Δx ${(a[0] - c[0]).toFixed(2)} m, Δroll ${(a[4] - c[4]).toFixed(2)}°`);
+  }
+  // f) reset at speed 0 in a 12 kt tail wind: a hover over the point (the trim clamps at 0 airspeed), not a drift downwind
+  {
+    const f = make();
+    f.setWeather({ windFromDeg: 180, windKt: 12 });
+    f.reset({ x: 0, z: 0, heading: 0, altitude: GROUND + 30, speed: 0 }, flatWorld);
+    const gs0 = hspeed(f);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 20, 1 / 60, holdPilot({}));
+    const drift = Math.hypot(f.position.x, f.position.z);
+    check('34f. Reset at speed 0 in a 12 kt tail wind: starts at 0 ground speed, point held (< 15 m)',
+      gs0 < 0.01 && drift < 15 && !f.crashed, `start GS ${gs0.toFixed(2)} m/s, drift ${drift.toFixed(1)} m, heading ${unwrap(f.heading).toFixed(1)}°`);
+  }
+  // g) AFCS cruise hold in wind: engaged at 80 kt over the ground into a 30 kt head wind / with a 20 kt tail wind, it
+  //    holds the airspeed it captured (capture and feedback through the same speed), not the ground speed
+  for (const [from, kt] of [[0, 30], [180, 20], [180, 30]]) {
+    const f = make();
+    f.setWeather({ windFromDeg: from, windKt: kt });
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 500, speed: 80 * KT }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 3);
+    f.command('autopilot');
+    const ias0 = f.ias, gs0 = hspeed(f), lowAir = ias0 < 15;   // (below ≈ 30 kt through the air the hold is over the ground)
+    let minGs = gs0, gs60 = gs0;
+    fly(f, flatWorld, inp, 90, 1 / 60, (t, f) => { minGs = Math.min(minGs, hspeed(f)); if (Math.abs(t - 60) < 0.009) gs60 = hspeed(f); });
+    check(`34g. AFCS cruise hold in a ${kt} kt ${from ? 'tail' : 'head'} wind: ${lowAir ? 'slow through the air: stays in cruise, ground speed held (≥ 85 %, not falling over the last 30 s)' : 'IAS held (±3 kt) for 90 s, ground speed ≠ IAS'}`,
+      f.autopilot.on && f.autopilot.mode === 'cruise' && !f.crashed && (lowAir ? minGs > 0.85 * gs0 && hspeed(f) > gs60 - 0.5 * KT : Math.abs(f.ias - ias0) < 3 * KT && Math.abs(hspeed(f) - f.ias) > 10 * KT),
+      `IAS ${(ias0 / KT).toFixed(1)} → ${(f.ias / KT).toFixed(1)} kt, GS ${(hspeed(f) / KT).toFixed(1)} kt, AP ${f.autopilot.on} ${f.autopilot.mode ?? ''}`);
+  }
+  // h) cruise hold engaged at 350 m with 77 / 70 kt over the ground in a 20 kt tail wind (≈ 44 / 37 KIAS, inside the
+  //    ground → air blend): every frame cruise, IAS within 3 kt for 90 s (the blend is frozen at the capture)
+  for (const gs of [77, 70]) {
+    const f = make();
+    f.setWeather({ windFromDeg: 180, windKt: 20 });
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: gs * KT }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 1 / 60);
+    f.command('autopilot');
+    const ias0 = f.ias;
+    let ok = f.autopilot.on, worst = 0;
+    fly(f, flatWorld, inp, 90, 1 / 60, (t, f) => { worst = Math.max(worst, Math.abs(f.ias - ias0)); if (f.afcs.ap.mode !== 'cruise') ok = false; });
+    check(`34h. Cruise hold at ${gs} kt GS in a 20 kt tail wind (350 m): cruise every frame, IAS within 3 kt for 90 s`,
+      ok && worst < 3 * KT && !f.crashed, `IAS₀ ${(ias0 / KT).toFixed(1)} kt, worst |ΔIAS| ${(worst / KT).toFixed(2)} kt, mode ${f.afcs.ap.mode}`);
+  }
+  // i) route engaged in a hover in a 20 kt head wind, then cleared: the hold that follows is a hover (ground speed ≈ 0,
+  //    over the ground), the point held (< 5 m in 60 s)
+  {
+    const f = make();
+    f.setWeather({ windFromDeg: 0, windKt: 20 });
+    f.reset({ x: 0, z: 0, heading: 0, altitude: 300, speed: 0 }, flatWorld);
+    const inp = newInput({ throttle: f.pendingThrottle });
+    fly(f, flatWorld, inp, 0.5);
+    const r = createRoute(); f.setRoute(r); r.add(0, -20000, { alt: 300 }); r.add(0, -40000, { alt: 300 });
+    f.engageNav(); fly(f, flatWorld, inp, 1 / 60);
+    f.setRoute(null); fly(f, flatWorld, inp, 1 / 60);
+    const mode = f.afcs.ap.mode, x0 = f.position.x, z0 = f.position.z;
+    let dr = 0;
+    fly(f, flatWorld, inp, 60, 1 / 60, (t, f) => { dr = Math.max(dr, Math.hypot(f.position.x - x0, f.position.z - z0)); });
+    check('34i. Route engaged and cleared in a hover in a 20 kt head wind: hover hold follows (over the ground), point held < 5 m in 60 s',
+      mode === 'hover' && f.afcs.ap.mode === 'hover' && dr < 5 && !f.crashed, `mode after clear ${mode}, drift ${dr.toFixed(2)} m, IAS ${(f.ias / KT).toFixed(1)} kt`);
+  }
+  // e) ISA +20 °C at 1000 m: less engine power available, more hover power (density altitude)
+  {
+    const a = make(), b = make();
+    b.setWeather({ oatDevC: 20 });
+    const ta = a.trim({ speed: 0, altitude: 1000, zHub: 1e9 }), tb = b.trim({ speed: 0, altitude: 1000, zHub: 1e9 });
+    check('34e. ISA +20 °C at 1000 m: power available down ≥ 10 %, HOGE power up',
+      tb.powerAvailable < 0.9 * ta.powerAvailable && tb.power > ta.power,
+      `available ${(ta.powerAvailable / 1000).toFixed(0)} → ${(tb.powerAvailable / 1000).toFixed(0)} kW, HOGE ${(ta.power / 1000).toFixed(0)} → ${(tb.power / 1000).toFixed(0)} kW`);
+    note('ISA +20 °C, 1000 m: power available / HOGE power', `${(tb.powerAvailable / 1000).toFixed(0)} / ${(tb.power / 1000).toFixed(0)} kW`, `ISA: ${(ta.powerAvailable / 1000).toFixed(0)} / ${(ta.power / 1000).toFixed(0)} kW`);
   }
 }
 
