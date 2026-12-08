@@ -281,7 +281,7 @@ check('shipped rules: selftest refused in production, unknown ids refused', chec
     for (const map of ['sf', 'ist']) {
       for (const c of landingChallenges(map)) {
         const r = SHIPPED.missions[c.board];
-        if (!r || r.aircraft.length !== 5 || r.scoreMax < maxLandingChallengeScore(c) || r.daily !== !!c.daily || !!r.dailyOnly !== !!c.daily) { ok = false; detail += `${c.board} `; }
+        if (!r || r.aircraft.length !== 6 || r.scoreMax < maxLandingChallengeScore(c) || r.daily !== !!c.daily || !!r.dailyOnly !== !!c.daily) { ok = false; detail += `${c.board} `; }
       }
     }
   } catch (e) { ok = false; detail = e.message; }
