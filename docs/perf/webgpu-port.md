@@ -565,6 +565,44 @@ moved 4 % and the unthrottled calibration up to 14 % from browser-launch noise a
   this pose). The CDP CPU throttle does not reach workers: on phone-cpu4 the worker side's sim runs unthrottled, so
   that profile's result overstates the gain. Results: docs/arch/sim-split.md.
 
+**Real-device check (recipe; not run yet).** The throttled profiles stand in for a phone: a 4× slower main thread
+on a desktop GPU, with workers unthrottled. Before the phone numbers decide anything, repeat (b) on real devices
+with the same design: ABBA blocks, 6-8 pairs, a fresh tab per run, 20 s warm-up, the same poses and windows.
+- Serving: one root per side, as in `ab.mjs` (`git archive` exports, `node tools/serve.mjs 5184 --assets-from` and
+  `5185`). WebGPU needs a secure context, and a LAN address over http is not one. Devices must ship WebGPU on by
+  default (to be checked per device: Android Chrome 121+ on Android 12+, Safari on iOS / iPadOS 26), or `gpu.html`
+  measures something else. Decide before collecting whether quality and pixel ratio are fixed in the URL
+  (`&quality=`, `&pr=`, the same for every run of a comparison) or left to the game's device class, as phone-cpu4
+  does (`quality: 'auto'`). Record the choice and the `quality` / pr each run reports.
+- Android, Chrome (USB debugging on):
+  - `adb reverse tcp:5184 tcp:5184` and `adb reverse tcp:5185 tcp:5185`, so the phone opens
+    `http://localhost:5184/gpu.html`, which is a secure context.
+  - Automated: Playwright's Android support (experimental; it needs Chrome's "Enable command line on non-rooted
+    devices" flag as well as USB debugging): `_android.devices()`, then `device.launchBrowser()`, gives a
+    BrowserContext on the phone's Chrome. `lib.mjs` openGame / attach / setPose / settle need only a page. Its
+    `launch()` is not used, so the init script must also set `window.__PERF_CFG` and the tutorial-off setting before
+    the probe (`context.addInitScript`). The CDP session comes from `context.newCDPSession(page)`.
+  - Leave out the CDP throttle: the phone is the throttle.
+  - Log per run: battery level and temperature (`adb shell dumpsys battery`), `adb shell dumpsys thermalservice`
+    (thermal status), and the screen on with a fixed brightness. Exclude a run whose thermal status is above 0, by
+    analogy with R5.
+  - Manual alternative: `chrome://inspect` on the Mac, the same page, the Performance panel; record 8 s per pose.
+    Poses come from the console with the body of `lib.mjs` setPose.
+- iOS / iPadOS, Safari (Settings → Safari → Advanced → Web Inspector on; Mac Safari → Develop → the device):
+  - No port forwarding, and `serve.mjs` is HTTP only: put a TLS proxy (a certificate the device trusts) in front of
+    each root on the LAN, or use a preview deploy of each commit. Deploys are outside this harness.
+  - No CDP: inject the probe from the Web Inspector console after load. Its rAF wrapper then misses the first
+    frames, which does not matter after a 20 s warm-up, provided the game loop calls `window.requestAnimationFrame`
+    each frame (check that first). Set the pose with the setPose body, wait for settle, then
+    read `__perf` summaries over the 8 s window. Timelines → Rendering Frames gives a cross-check of the CPU per
+    frame.
+  - Log battery state, Low Power Mode off, and the device left to cool between blocks (warm to the touch → wait).
+    This replaces R4/R5; there is no background-CPU measure, so keep other apps closed.
+- Analysis: write one JSON line per run in `ab.mjs`'s format (arm, idx, side, block, order, poses.{render, cpu,
+  world, drawnFps, drawsMain, halves}) and a `<tag>.meta.json` with the plan and schedule. R2/R3/R9 have no inputs on a device, and the rule as written excludes a pose
+  without a background-CPU measure. So `ab-stats.mjs` needs a device variant of the rule (R1, R6-R8 and the device
+  log checks above), written down before the device data is collected. Not implemented.
+
 ### Recommendation
 
 Not the default yet, on any device class.
