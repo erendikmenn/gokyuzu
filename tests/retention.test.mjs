@@ -219,6 +219,23 @@ const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k)
       r && r.time == null && r.startedAt === T0 && runStart(r, T1).getTime() === T0 && wk(runStart(r, T1).getTime()) === '202650' && wk(T1) === '202651',
       r && JSON.stringify({ startedAt: r.startedAt, w0: wk(T0), w1: wk(T1) }));
   }
+  { // the card's first contact (card.at, src/ui/landing.js) decides: a touchdown at 23:59:59 on the day's runway, rated
+    // after midnight (the bounce window), is that day's Günün inişi; a series begun then counts for its own week
+    const today = istanbulDay(), dayMs = (d) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
+    const yday = istanbulDay(new Date(dayMs(today) - 12 * 3600e3)), at = dayMs(today) - 21 * 3600e3 - 1000;   // (İstanbul UTC+3: 23:59:59 yesterday)
+    const evd = [], LDD = landingChallenges('sf');
+    const td = createChallengeTracker({ aircraft: 'a320neo', category: 'airliner', ends: ENDS, challenges: LDD, map: 'sf', emit: (type, e, data) => evd.push({ type, id: e.id, data }) });
+    const names = landingEndNames(RW.sf), yEnd = dailyLandingEnd(names, yday, 'sf'), tEnd = dailyLandingEnd(names, today, 'sf');
+    const c = card(yEnd, { fpm: 120 }); c.card.at = at;
+    td.onLanding(c.card, c.td);
+    const d = (evd.find((x) => x.type === 'done' && x.id === 'daily-land') || {}).data;
+    const s1 = (evd.find((x) => x.type === 'start' && x.id === 'land-series') || {}).id;
+    for (const n of ['KOAK 30', 'KNGZ 24']) { const cc = card(n, { fpm: 120 }); td.onLanding(cc.card, cc.td); }   // (no card.at: the clock now)
+    const sr = (evd.find((x) => x.type === 'done' && x.id === 'land-series') || {}).data;
+    check(`Günün inişi / İniş serisi: a touchdown at 23:59:59 (${yday}, ${yEnd}) rated after midnight counts for ${yday}; the series starts at that contact`,
+      !!(d && d.day === yday && s1 && sr && sr.startedAt === at && isoWeek(istanbulDay(runStart(sr))) === isoWeek(yday)),
+      JSON.stringify({ yday, yEnd, tEnd, day: d && d.day, startedAt: sr && sr.startedAt }));
+  }
   { // ff-landing (En iyi iniş): every result is the card's points × 20 — a 20-point step, its stars the card's, each
     // accepted by the shipped rules and one point off (not a multiple of 20) never produced
     const evl = [], LD = CHALLENGES.find((c) => c.id === 'landing');

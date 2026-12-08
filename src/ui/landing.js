@@ -132,7 +132,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     const td = sampleTouchdown(f, info, {});
     const c0 = score(td, 0);
     last = { at: performance.now(), card: c0 };
-    pending = { td, bounces: 0, air: false, airT: 0, groundT: 0, t: 0, final: false, assisted: assistUsed || assistOn(f) };
+    pending = { td, bounces: 0, air: false, airT: 0, groundT: 0, t: 0, final: false, assisted: assistUsed || assistOn(f), at: Date.now() };
   }
 
   function finalize() {
@@ -141,6 +141,7 @@ export function createLandingCard({ hud, getWorld = () => null, prepareShare = n
     if (!p || !flightRef || flightRef.crashed) return;
     const c = score(p.td, p.bounces);
     c.assisted = p.assisted;   // assisted flight at the touchdown (listeners: e.g. keep assisted landings off a leaderboard)
+    c.at = p.at;   // wall clock of the first contact (ms): the day / week a landing counts for, though rated after the bounce window
     show(c, p.assisted);
     for (const cb of listeners) { try { cb(c, p.td); } catch (e) { console.error(e); } }
   }

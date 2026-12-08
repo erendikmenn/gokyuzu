@@ -20,7 +20,7 @@ For anything bigger than a small fix, open an issue first so we can agree on the
 
 ## Setting up
 
-You need Node.js 22 or newer and git. The game code is plain ES modules served as they are: there is no build step for
+You need Node.js 22.15 or newer and git (tests/runtime-wiring.test.mjs needs `module.registerHooks`; older Node skips it). The game code is plain ES modules served as they are: there is no build step for
 development.
 
 ```sh

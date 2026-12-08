@@ -255,26 +255,57 @@ export function boardStarsFor(def, score) {
  * Stars unknown (an older client's record): the fewer of the most any run earned and what the score proves on the
  * board (a board that rates no score: 1). → { score, stars, ac, assisted } | null
  */
-export function boardOffer(map, key, def, board, submitted) {
+export function boardOffer(map, key, def, board, submitted, range = null) {
   const p = loadChallengeProgress(map)[key], o = submittableBest(p, board);
   if (!o || submitted.has(submissionKey(key, board, o.assisted, o.score))) return null;
+  // (a record outside the board's score rules — flown under an older, looser formula — would only be refused: kept local)
+  if (range && (o.score < range[0] || o.score > range[1])) return null;
   if (o.stars != null) return o;
   const earned = boardStarsFor(def, o.score);   // (p.stars: the most any run earned)
   return { ...o, stars: earned == null ? 1 : Math.max(1, Math.min(p.stars || 1, earned)) };
 }
 
-/** A quiet submission (retention/lb.js submitQuiet → result | null): marked sent while it is in flight (no second POST
- *  of the same record from "Sıralama" meanwhile), unmarked if the server did not take it (a failed POST stays on offer
- *  there). → the same promise's result */
-export function sendMarked(send, mark, unmark) {
-  mark();
-  let p;
-  try { p = Promise.resolve(send()); } catch (e) { p = Promise.reject(e); }   // (the POST starts now)
-  return p.then((r) => { if (!r) unmark(); return r; }, () => { unmark(); return null; });
+/**
+ * The submissions of one page (ff-runtime): confirmed ones (`add`: the server took it) and those in flight both count as
+ * sent (`has`: "Sıralama" offers neither). A quiet submission (`quiet`: retention/lb.js submitQuiet → result | null)
+ * that failed keeps its payload for "Sıralama" (`retry`: the stored best may not be it — an assisted run under a
+ * better manual one), until a submission of it is confirmed. A failure never clears another submission's confirmation.
+ */
+export function createSubmissions() {
+  const done = new Set(), flying = new Map(), failed = new Map();   // failed: progress key → [{ k, o }]
+  const fly = (k, d) => { const n = (flying.get(k) || 0) + d; if (n > 0) flying.set(k, n); else flying.delete(k); };
+  // (a confirmed submission ends the retry of that record and of any failed one of the same list it beats or ties)
+  const list = (k) => k.slice(0, k.lastIndexOf('|')), score = (k) => Number(k.slice(k.lastIndexOf('|') + 1));
+  const drop = (k) => {
+    for (const [pk, l] of failed) {
+      const m = l.filter((x) => x.k !== k && !(list(x.k) === list(k) && score(x.k) <= score(k)));
+      if (m.length) failed.set(pk, m); else failed.delete(pk);
+    }
+  };
+  return {
+    has: (k) => done.has(k) || flying.has(k),
+    add(k) { done.add(k); drop(k); },
+    /** pk: progress key, k: submissionKey, o: { score, stars, sec, ac, assisted } (the panel's offer), post: () => promise */
+    quiet(pk, k, o, post) {
+      fly(k, 1);
+      let p;
+      try { p = Promise.resolve(post()); } catch (e) { p = Promise.reject(e); }   // (the POST starts now)
+      const end = (r) => {
+        fly(k, -1);
+        if (r) this.add(k);
+        else if (!done.has(k)) { const l = (failed.get(pk) || []).filter((x) => x.k !== k); l.push({ k, o }); failed.set(pk, l); }
+        return r || null;
+      };
+      return p.then(end, () => end(null));
+    },
+    /** A failed quiet submission of progress key pk to offer again → { k, o } | null */
+    retry(pk) { const l = failed.get(pk); return (l && l.find((x) => !this.has(x.k))) || null; },
+  };
 }
 /** Progress key of a result: a daily challenge's day is the run's own (r.day), not the entry's day when it is read. */
 export const resultKey = (e, r) => (e.def.daily ? `${e.id}@${(r && r.day) || e.day}` : e.id);
-/** When a run began (the weekly board it counts for): the series' first landing (startedAt), else its end − its time. */
+/** When a run began (the weekly board it counts for): the series' first touchdown (startedAt), else its end − its time.
+ *  A series begun on Sunday and finished after Monday 00:00 counts for Sunday's week, never Monday's. */
 export const runStart = (r, now = Date.now()) => new Date(Number.isFinite(r.startedAt) ? r.startedAt : now - 1000 * (Number.isFinite(r.time) ? r.time : 0));
 
 /**
@@ -284,12 +315,19 @@ export const runStart = (r, now = Date.now()) => new Date(Number.isFinite(r.star
  * (ids starting with "<map>-") / ff-<map>-<id>. Progress: per map (recordChallenge). null: no challenges (yet).
  */
 export async function loadChallengeSet(map = 'sf', runways = null) {
-  if (map === 'sf') return { map, challenges: CHALLENGES, catalog: SF_CATALOG };
+  if (map === 'sf') return { map, challenges: CHALLENGES, catalog: SF_CATALOG, minScore: minChallengeScore, maxScore: maxChallengeScore };
   const catalog = await loadMissionCatalog(map, runways);
   const mod = catalog && await import(`./${map}/challenges.js`).catch((e) => { console.info(`[challenges] none for ${map} yet`, e && e.message); return null; });
   if (!mod || !mod.CHALLENGES || !mod.CHALLENGES.length) return null;
   for (const c of mod.CHALLENGES) if (!c.board) c.board = c.id.startsWith(`${map}-`) ? `ff-${c.id}` : `ff-${map}-${c.id}`;
-  return { map, challenges: mod.CHALLENGES, catalog, tracker: mod.createChallengeTracker || null };
+  return { map, challenges: mod.CHALLENGES, catalog, tracker: mod.createChallengeTracker || null, minScore: mod.minChallengeScore || (() => 0), maxScore: mod.maxChallengeScore };
+}
+/** A board's score range as the leaderboard rules have it (infra/leaderboard/build_rules.mjs scoreMin / scoreMax): the
+ *  set's challenge formulas, the landing challenges' own. → [min, max] | null (no formula: not checked) */
+export function boardScoreRange(set, def) {
+  if (def.kind === 'series' || def.kind === 'daily-land') return [minLandingChallengeScore(def), Math.ceil(maxLandingChallengeScore(def))];
+  if (!set || !set.maxScore) return null;
+  return [set.minScore ? set.minScore(def) : 0, Math.ceil(set.maxScore(def))];
 }
 
 // -------------------------------------------------------------------------------------------------------- tracker
@@ -319,10 +357,10 @@ export function createChallengeTracker(o = {}) {
       progress: () => '',
     };
   }
-  function finish(e, ok, { score = 0, stars = 0, time = null, rows = [], reason = '', landing = null, assisted = !!(landing && landing.assisted), startedAt = null } = {}) {
+  function finish(e, ok, { score = 0, stars = 0, time = null, rows = [], reason = '', landing = null, assisted = !!(landing && landing.assisted), startedAt = null, day = null } = {}) {
     e.status = 'idle';
     const r = { id: e.id, board: e.board, title: e.def.title, ok, reason, score: ok ? Math.round(score) : 0, stars: ok ? stars : 0, time, rows, ac: aircraft, landing };
-    if (e.def.daily) r.day = e.day || istanbulDay();
+    if (e.def.daily) r.day = day || e.day || istanbulDay();
     if (Number.isFinite(startedAt)) r.startedAt = startedAt;   // (wall clock: a series spans landings, its time is null)
     if (assisted) r.assisted = true;   // a landing with assisted flight / the autopilot (card.assisted): the "Destekli" lists
     e.last = r;
@@ -634,7 +672,7 @@ export function createChallengeTracker(o = {}) {
         return;
       }
       run.push(card);
-      if (run.length === 1) { e.status = 'run'; e.t0 = 0; e.runs++; t0Wall = Date.now(); emit('start', e, null); }
+      if (run.length === 1) { e.status = 'run'; e.t0 = 0; e.runs++; t0Wall = Number.isFinite(card.at) ? card.at : Date.now(); emit('start', e, null); }
       if (run.length < need) { emit('message', e, `${def.title}: ${run.length}/${need}`); return; }
       const rows = run.map((c, i) => [`${i + 1}. iniş${c.runway ? ` · ${c.runway.replace(/^K/, '')}` : ''}`, `${'★'.repeat(c.stars)} ${c.points}/100`, c.points * k]);
       const score = run.reduce((a, c) => a + c.points, 0) * k;
@@ -656,6 +694,7 @@ export function createChallengeTracker(o = {}) {
     const names = [...new Set(ends.filter((x) => x.landing !== false && (x.length || 0) >= DAILY_LAND_MIN_LENGTH && !NO_DAILY_LANDING.includes(x.name)).map((x) => x.name))].sort();
     let day = null, end = null;
     const tgt = { x: 0, y: 0, z: 0 };
+    const endOf = (d) => ends.find((x) => x.name === dailyLandingEnd(names, d, map)) || null;
     const refresh = () => {
       const d = istanbulDay();
       if (d === day) return;
@@ -670,14 +709,18 @@ export function createChallengeTracker(o = {}) {
     Object.defineProperty(e, 'target', { get: () => { refresh(); return end ? tgt : null; } });
     e.onLanding = (card, td) => {
       refresh();
-      if (!card || !end || !card.onRunway) return;
-      if (card.runway !== end.name) { emit('message', e, `Günün inişi bugün ${endLabel(end.name)} pistinde`); return; }
+      // (the day of the first contact: a touchdown at 23:59:59 whose card is rated after midnight is that day's landing)
+      const tdDay = card && Number.isFinite(card.at) ? istanbulDay(new Date(card.at)) : day;
+      const dEnd = tdDay === day ? end : endOf(tdDay);
+      if (!card || !dEnd || !card.onRunway) return;
+      if (card.runway !== dEnd.name && tdDay !== day) return;   // (yesterday's touchdown on another runway: no hint about today's)
+      if (card.runway !== dEnd.name) { emit('message', e, `Günün inişi bugün ${endLabel(end ? end.name : dEnd.name)} pistinde`); return; }
       if (card.stars < 1) { emit('message', e, 'Günün inişi: en az 1 yıldız gerekli'); return; }
       const obj = createObjective({ type: 'land', any: true, minStars: 1, label: def.title }, env(def.score));
       obj.start();
       obj.onLanding(card, td);
       obj.message = null;
-      if (obj.status === 'done') { e.runs++; finish(e, true, { score: obj.points, stars: card.stars, rows: [[`Pist ${endLabel(end.name)}`, '', 0], ...obj.parts], landing: card }); }
+      if (obj.status === 'done') { e.runs++; finish(e, true, { score: obj.points, stars: card.stars, rows: [[`Pist ${endLabel(dEnd.name)}`, '', 0], ...obj.parts], landing: card, day: tdDay }); }
     };
     e.markers = () => { refresh(); return end ? { type: 'runway', end, heli: category === 'helicopter' } : null; };
     e.progress = () => { refresh(); return end ? `Bugün: ${endLabel(end.name)}` : ''; };
