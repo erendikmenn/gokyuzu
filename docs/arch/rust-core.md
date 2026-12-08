@@ -82,7 +82,8 @@ Route (`--route`, scenarios in `js/route-scenarios.mjs`, replayed by `src/route_
 in-flight edits (add / move / remove / altitude / speed, fly-by turns, route end), b737 direct-to + reset + detach /
 re-attach, a320neo and b737 "Bu piste yaklaş" approach with ILS handover and autoland, roll back to HDG + routeApp
 cancel, f16 Mach legs and A/THR off by the lever, uh60 enroute → hover approach → hover hold, reset and NAV again,
-assist `requestApproach` in nav mode. Ops: `routeNew` (with route.js's next id), `route` (a Route method + its return
+assist `requestApproach` in nav mode, a320neo and f16 `route-rearm` (an armed route approach restarted at BASE: the
+arm dropped, NAV, the new runway armed again by the route or the gear search; a point appended in front of the FAF). Ops: `routeNew` (with route.js's next id), `route` (a Route method + its return
 value), `setRoute`; recorded fields: the route (version, seq, active, waypoint ids / kinds / positions / altitudes /
 speeds, defaults) and every LNAV output.
 
@@ -93,9 +94,9 @@ recorded after the step and compared too, as is the crash text.
 
 | build | result |
 |---|---|
-| native, `v8-arm64-fma`, vs Node 26.8.2 arm64 | fixed wing **24/24**, uh60 **9/9**, assist **25/25**, route **7/7 bit-exact**: every field after every op, identical event stream, route call return values |
+| native, `v8-arm64-fma`, vs Node 26.8.2 arm64 | fixed wing **24/24**, uh60 **9/9**, assist **25/25**, route **9/9 bit-exact**: every field after every op, identical event stream, route call return values |
 | native, portable fdlibm | events identical; max position drift 2.1e-9 m (fixed wing), 3.1e-12 m (uh60) |
-| WASM (`host-math`) in Node 26.8.2 | **24/24 + 9/9 + 25/25 + 7/7 bit-exact** (`gokyuzu-parity/js/wasm-replay.mjs`: published state block, event types, helicopter lever write-back) |
+| WASM (`host-math`) in Node 26.8.2 | **24/24 + 9/9 + 25/25 + 9/9 bit-exact** (`gokyuzu-parity/js/wasm-replay.mjs`: published state block, event types, helicopter lever write-back) |
 
 `tests/zero_alloc.rs`, `tests/zero_alloc_heli.rs`, `tests/zero_alloc_assist.rs` and `tests/zero_alloc_route.rs` use a counting global allocator: **0 heap allocations per step**.
 They cover every fixed-wing scenario, and for the helicopter: lift-off, AFCS hover landing, fire, tail rotor, emergency
@@ -377,6 +378,9 @@ until the first aircraft is built), and `__game.fdmReason` (a string) why it is 
       altitude / speed = none (033719e, 299ba55); off-world approach end ids + approachRunway on the first call
       (4c3eb46, 57975e6); setApproach while the old approach is flown, or on an idle route, restarts the new one from
       its first point, built from the present position (map.js approach(rw), setFlight on a category change; a
-      route-approach parity step). An approach already captured (LOC / G/S) keeps flying its ILS
+      route-approach parity step). An approach already captured (LOC / G/S) keeps flying its ILS; an armed one (LOC
+      armed, no G/S) is dropped when LNAV leaves the final legs (NAV flies them; with the gear down / approach flaps
+      the search may re-arm at once, restricted to the route's runway): fixedwing-autopilot.js + autopilot.rs,
+      `route-rearm`
 - [ ] the paired browser A/B JS ↔ WASM (plan: docs/perf/fdm-wasm-ab.md)
 - [ ] a live JS / WASM compare of route approaches over terrain and obstacles (the recordings' world is flat)

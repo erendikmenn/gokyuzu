@@ -314,6 +314,55 @@ export const FW_ROUTE = {
     r.fly(400, inp, (t, f) => { if (f.route.finished && t > 30) return false; });
     r.fly(10, inp);
   },
+  // an armed route approach (LOC armed on 28R, no G/S yet), then setApproach to 19L behind the aircraft: the new
+  // approach starts at BASE, the old arm goes (NAV flies BASE / IF), 19L's LOC arms again (f16, gear up: the route on
+  // the FAF leg; a320neo, gear down by the assist: the search restricted to 19L, on the IF leg). Then (f16) the same
+  // with the gear down by the pilot: the restricted search. Then a point appended in front of the active FAF (route
+  // order: 6 km behind the aircraft): the arm goes (f16: NAV to the point; a320neo: the gear search re-arms 28R at once)
+  'route-rearm'(r, spec) {
+    const ends = runwayEnds(r.world.runways);
+    const rw = ends.find((e) => e.name === 'KSFO 28R'), d = 14000;
+    const inp = input();
+    r.routeNew(SF_BOUNDS);
+    r.setRoute(true);
+    const start = () => ({ x: rw.x - rw.dx * d - rw.dz * 700, z: rw.z - rw.dz * d + rw.dx * 700, heading: rw.course,
+      altitude: rw.elevation + (d + 300) * Math.tan(3 * RAD) - 120, speed: spec.spawnSpeed });
+    r.reset(start(), { approach: false, gearDown: false, flapIndex: 1 });
+    r.sync(inp);
+    r.fly(0.5, inp);
+    r.rt.setApproach('KSFO 28R', spec.category);
+    r.command('autopilot');
+    r.fly(5, inp);
+    r.rt.setApproach('KSFO 19L', spec.category);
+    r.fly(300, inp, (t, f) => { if (/ APP$/.test(f.autopilot.mode) && f.nav && f.nav.kind === 'faf') return false; });
+    r.fly(10, inp);
+    // again with the gear down by the pilot (f16: the a320neo's assist has it down already), flown to 19L's FAF
+    if (spec.category === 'fighter') {
+      r.rt.clear();
+      r.reset(start(), { approach: false, gearDown: false, flapIndex: 1 });
+      r.sync(inp);
+      r.fly(0.5, inp);
+      r.rt.setApproach('KSFO 28R', spec.category);
+      r.command('autopilot');
+      r.fly(5, inp);
+      r.command('gear');
+      r.fly(2, inp);
+      r.rt.setApproach('KSFO 19L', spec.category);
+      r.fly(300, inp, (t, f) => { if (f.nav && f.nav.kind === 'faf') return false; });
+      r.fly(10, inp);
+    }
+    // armed on 28R's FAF leg, then a point appended at the end of the user points: it becomes the active leg
+    r.rt.clear();
+    r.reset(start(), { approach: false, gearDown: false, flapIndex: 1 });
+    r.sync(inp);
+    r.fly(0.5, inp);
+    r.rt.setApproach('KSFO 28R', spec.category);
+    r.command('autopilot');
+    r.fly(5, inp);
+    const p = { x: rw.x - rw.dx * 20000 + rw.dz * 4000, z: rw.z - rw.dz * 20000 - rw.dx * 4000 };
+    r.rt.add(p.x, p.z);
+    r.fly(40, inp);
+  },
 };
 
 /** Helicopter scenarios: (r); r.world is the recording's world. */
