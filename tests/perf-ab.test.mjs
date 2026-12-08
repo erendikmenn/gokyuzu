@@ -173,6 +173,9 @@ const run = (idx, side, o = {}, po = {}) => ({ idx, side, calBefore: 60, calAfte
   check('verdict: resolved when the CI excludes 0, sign-flip p <= 0.05 and |effect| > the A/A floor', v1.kind === 'resolved' && v1.text.startsWith('resolved at +0.31'), v1.text);
   check('verdict: bounded null when the CI includes 0 (reports the bound)', v2.kind === 'bounded-null' && /\|effect\| < 0\.\d\d ms/.test(v2.text), v2.text);
   check('verdict: a significant effect inside the A/A floor stays unresolved', v3.kind === 'unresolved', v3.text);
+  const v5 = S.verdict(eff, null, 8, undefined, 'ms', { floorRequired: true });
+  check('verdict: with an A/A arm but no floor (A/A inconclusive) a significant effect stays unresolved; without an A/A arm it can resolve',
+    v5.kind === 'unresolved' && /no floor/.test(v5.text) && S.verdict(eff, null, 8).kind === 'resolved', v5.text);
   check('verdict: inconclusive with fewer than 6 valid pairs or more than a third excluded', v4.kind === 'inconclusive' && S.verdict(eff, 0.15, 13).kind === 'inconclusive' && S.verdict(eff, 0.15, 12).kind === 'resolved');
   check('A/A floor = max(|lo|, |hi|); acceptance on |estimate| and half-width', near(S.aaFloor({ lo: -0.05, hi: 0.12 }), 0.12) && S.aaFloor(null) === null
     && S.aaAccept(nul, 0.15).ok && !S.aaAccept(nul, 0.05).ok && !S.aaAccept(eff, 0.15).ok && S.aaAccept(eff, 0.15).ciExcludesZero);

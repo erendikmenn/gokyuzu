@@ -602,7 +602,10 @@ History of the stop rule:
   n = 6-8). A fit of the difference on the pair's background-CPU difference is a sensitivity analysis, never the
   verdict.
 - A/A floor: max(|lo|, |hi|) of the A/A interval of the same profile, pose and page.
-- Resolved: the interval excludes 0, sign-flip p ≤ 0.05 and |estimate| > floor. Bounded null: the interval contains
+- Resolved: the interval excludes 0, sign-flip p ≤ 0.05 and |estimate| > floor. A comparison whose A/A cell is
+  inconclusive has no floor, so it cannot be resolved: it reads "unresolved (A/A inconclusive: no floor)". Only (d),
+  which has no A/A arm, is judged without a floor. (`ab-report.mjs` printed such a cell as resolved until `w5-desk`;
+  fixed before any verdict was written.) Bounded null: the interval contains
   0; reported as "unresolved, bounded: |effect| < max(|lo|, |hi|)". Unresolved: the interval excludes 0 but the
   sign-flip test (p > 0.05) or the A/A floor does not confirm it. Inconclusive: fewer than 6 valid pairs, or more than
   a third of the scheduled pairs excluded (after at most two extra blocks, added on the exclusion flags alone).

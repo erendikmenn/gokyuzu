@@ -418,16 +418,18 @@ export function aaAccept(s, bound, total = null, R = RULE) {
 
 /**
  * Verdict of a comparison cell. s = summarize(); floor = aaFloor() of the matching A/A cell (null: none measured);
- * total = number of scheduled pairs; unit = the metric's unit in the text.
+ * total = number of scheduled pairs; unit = the metric's unit in the text. floorRequired: the comparison has an A/A
+ * arm (its floor is null because that A/A is inconclusive), so a missing floor cannot confirm a resolved verdict.
  * Returns { kind: 'resolved' | 'bounded-null' | 'unresolved' | 'inconclusive', text }: 'unresolved' = the interval
  * excludes 0 but the sign-flip test or the A/A floor does not confirm it.
  */
-export function verdict(s, floor, total, R = RULE, unit = 'ms') {
+export function verdict(s, floor, total, R = RULE, unit = 'ms', { floorRequired = false } = {}) {
   const f2 = (x) => (x == null ? '–' : (x >= 0 ? '+' : '') + x.toFixed(2));
   if (!s) return { kind: 'inconclusive', text: `inconclusive: 0 valid pairs of ${total || 0}` };
   const ci = `95 % CI ${f2(s.lo)}..${f2(s.hi)} ${unit}, n = ${s.n}${total ? `/${total}` : ''}, ${Math.max(s.sign.pos, s.sign.neg)}/${s.sign.n} same sign, sign-flip p = ${s.signFlipP.toFixed(3)}${s.orderConfounded ? ', one order only (order-confounded)' : ''}`;
   if (tooFew(s, total, R)) return { kind: 'inconclusive', text: `inconclusive: ${s.n} valid pairs of ${total || s.n} (${ci})` };
   const excludes0 = s.lo > 0 || s.hi < 0;
+  if (excludes0 && s.signFlipP <= 0.05 && floor == null && floorRequired) return { kind: 'unresolved', text: `unresolved: ${f2(s.estimate)} ${unit} (${ci}; A/A inconclusive: no floor)` };
   if (excludes0 && s.signFlipP <= 0.05 && (floor == null || Math.abs(s.estimate) > floor)) return { kind: 'resolved', text: `resolved at ${f2(s.estimate)} ${unit} (${ci}${floor != null ? `, A/A floor ${floor.toFixed(2)}` : ', no A/A floor'})` };
   if (!excludes0) return { kind: 'bounded-null', text: `unresolved, bounded: |effect| < ${Math.max(Math.abs(s.lo), Math.abs(s.hi)).toFixed(2)} ${unit} (estimate ${f2(s.estimate)}, ${ci})` };
   return { kind: 'unresolved', text: `unresolved: ${f2(s.estimate)} ${unit} (${ci}; ${s.signFlipP > 0.05 ? 'sign-flip p > 0.05' : `|effect| <= A/A floor ${floor.toFixed(2)}`})` };

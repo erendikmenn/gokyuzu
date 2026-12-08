@@ -88,7 +88,9 @@ for (const [name, a] of Object.entries(R)) {
     } else { const fp = floorArm && floorArm.poses[pose], fl = fp && fp.metrics[p.primary].s;
       // (an inconclusive A/A gives no floor)
       const flOk = fl && !aaAccept(fl, bound, fp.total).inconclusive;
-      v = verdict(s, flOk ? aaFloor(fl) : null, p.total, undefined, UNIT[p.primary] || 'ms').text + (fl && !flOk ? ' (A/A inconclusive: no floor)' : ''); }
+      // (an A/A arm whose cell is inconclusive or empty: a resolved verdict cannot be confirmed without its floor)
+      const vd = verdict(s, flOk ? aaFloor(fl) : null, p.total, undefined, UNIT[p.primary] || 'ms', { floorRequired: !!floorArm });
+      v = vd.text + (!flOk && floorArm && vd.kind !== 'unresolved' ? ' (A/A inconclusive: no floor)' : ''); }
     out.push(`| ${pose} | ${f2(m.a)} | ${f2(m.b)} | ${s ? sgn(s.estimate) : '–'} | ${s ? `${sgn(s.lo)}..${sgn(s.hi)}` : '–'} | ${s ? s.n : 0} / ${p.total} | ${s ? `${Math.max(s.sign.pos, s.sign.neg)}/${s.sign.n}` : '–'} | ${s ? s.signFlipP.toFixed(3) : '–'} | ${s && s.order ? sgn(s.order.term) : '–'} | ${s && s.bootstrap.lo != null ? `${sgn(s.bootstrap.lo)}..${sgn(s.bootstrap.hi)}` : '–'} | ${v} |`);
   }
   out.push('', 'Other metrics (descriptive; same valid pairs): median A / median B / estimate [t CI]', '');
