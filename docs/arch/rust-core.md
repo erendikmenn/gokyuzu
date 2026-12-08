@@ -167,6 +167,16 @@ JS model and the WASM in lockstep against worlds with an obstacle (`getObstacleS
 crash and the hit object) and with water (water crash, ditching + float step), for f16 / a320neo / b737. It also
 covers the UH-60: a main-rotor strike on an obstacle and a water crash. All six cases are bit-exact.
 
+Given a generated `assets/ist` folder (second argument or `GOKYUZU_IST_ASSETS`; not in git), it also flies route
+approaches over the real Istanbul terrain and city buildings (`ist-world.mjs` builds the world queries,
+`wasm-live-ist.mjs` the cases). These are 10 approaches (airliners, F-16 and UH-60, to real and synthetic runway ends,
+one final with synthetic towers), flown to the stop or the hover. Three hand-flown F-16 passes cover the building
+raster. Each approach first compares the `setApproach` result and the whole route against the WASM route mirror. It
+then re-runs `buildApproach` in JS with reference envs and asserts that the terrain / bounds / obstacle branches fire:
+IF distance cut, raised IF and base altitudes, mirrored and shrunk base leg, hover height over the ground. The flight
+then compares state, every NAV slot, the route header and events per frame. The expected values depend on which tiles
+the folder holds (taken from a partial cache: 569 terrain / 10 obstacle tiles). All 19 cases are bit-exact.
+
 Helicopter: `createHelicopter(spec, { seed })` has the same surface plus `setMass`, `clearPendingThrottle` and
 `reset(start, world)`. It exports `gk_he_*` and publishes the `HE_STATE` block, 105 slots including rotor RPM, torque,
 power, stabilator, `pendingThrottle`, the lever written back, the assist readout (61..70) and the NAV block + `navHover`. `HE_STATE.WARNINGS`
