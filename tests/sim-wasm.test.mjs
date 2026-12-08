@@ -201,9 +201,9 @@ const SCEN = [
     cmds: {
       1: (m) => { const r = routeOf(m); r.setApproach(offEnd('28L'), SPECS[m.spec.id] && SPECS[m.spec.id].category === 'fighter' ? 'fighter' : 'airliner'); m.setRoute(r); return r.length; },
       2: (m) => m.engageNav(),
-      // (setApproach keeps route.active, past the new 2-point approach: LNAV is invalid until the direct-to its FAF)
+      // (setApproach restarts the flown approach: the new one's FAF leg at once, so the armed, not yet captured AP
+      // re-arms in the same frame)
       600: (m) => { m._offWorldArmed = / APP$/.test(m.autopilot.mode); const r = routeOf(m); r.setApproach(offEnd('28R'), r.approach.category); return [m.autopilot.approachRunway, m.autopilot.mode, r.length, r.active].join(); },
-      601: (m) => { const r = routeOf(m); return r.directTo(r.waypoints[r.approachStart].id); },
       660: (m) => [m.autopilot.approachRunway, m.autopilot.mode].join(),
     },
     // armed (APP, no G/S yet) at the switch, else neither side re-arms and the scenario proves nothing; on 28R at the end

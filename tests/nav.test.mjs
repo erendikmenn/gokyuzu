@@ -519,6 +519,59 @@ for (const [id, rwName, spawn] of [['a320neo', 'KSFO 28R', 'GGB'], ['b737', 'KSF
     JSON.stringify({ alt: altOk, def: defOk, spd: [a.spd, a.mach], defSpd: [r.defaultSpd, r.defaultMach], defMachOk, machOk, inf, neg }));
 }
 
+// setApproach while the old approach is flown (map.js approach(rw): another runway; setFlight: another category) flies
+// the new one from its first point, leg from the present position: a kept route.active pointed past a shorter approach
+// (LNAV invalid for good) or into the middle of a longer one. Past the user points the approach starts at the aircraft
+{
+  const ends = runwayEnds(RUNWAYS), R28R = ends.find((e) => e.name === 'KSFO 28R'), R28L = ends.find((e) => e.name === 'KSFO 28L');
+  const at = (rw, d, lat = 0) => ({ x: rw.x - d * rw.dx - lat * rw.dz, z: rw.z - d * rw.dz + lat * rw.dx });
+  const p0 = at(R28R, 30000, 4000), p1 = at(R28R, 9000);
+  const S = { x: p1.x, z: p1.z, vx: 70 * Math.sin(R28R.course), vz: -70 * Math.cos(R28R.course), alt: 500, hdg: R28R.course, onGround: false };
+  const flown = (user) => {
+    const r = createRoute(); r.setPosition(p0.x, p0.z, R28R.course);
+    if (user) { const u = at(R28R, 25000, 3000); r.add(u.x, u.z); }
+    r.setApproach(R28R, 'airliner', ENV);
+    while (r.waypoints[r.active].kind !== 'thr') r.sequence();
+    r.setPosition(p1.x, p1.z, R28R.course);
+    return r;
+  };
+  // another runway: the 2-point approach to 28L from 28R's final (the old [IF, FAF, THR] at index 2 was past it)
+  const r = flown(false), lnav = createLnav();
+  const old = r.waypoints.map((w) => w.kind).join('/') + '@' + r.active;
+  const armed = old === 'if/faf/thr@2' && lnav.update(r, S, 1 / 60).appArm;
+  r.setApproach(R28L, 'airliner', ENV);
+  const o = lnav.update(r, S, 1 / 60);
+  check('Route: setApproach while flying the approach → the new one from its first point (another runway, shorter)',
+    armed && r.length === 2 && r.active === 0 && r.hasActive && !r.finished && o.valid && o.kind === 'faf' && o.rw === R28L
+      && r.origin.x === p1.x && r.origin.z === p1.z,
+    `${old} → active ${r.active}/${r.length}, valid ${o.valid} ${o.kind}, origin ${r.origin.x === p1.x}`);
+  // another category (setFlight): the same runway, the fighter procedure, from its first point
+  const rc = flown(false);
+  rc.setApproach(rc.approach.rw, 'fighter');
+  check('Route: setApproach with another category while flying the approach → from its first point',
+    rc.active === 0 && rc.hasActive && rc.approach.category === 'fighter' && rc.waypoints.map((w) => w.kind).join('/') === 'faf/thr'
+      && rc.origin.x === p1.x && rc.origin.z === p1.z, `active ${rc.active}: ${rc.waypoints.map((w) => w.kind).join('/')}`);
+  // a longer approach: established on 28R (FAF, THR; the threshold leg active), then 28L from 30 km out → its first point
+  // (the kept index 1 was the middle of the new procedure)
+  const rl = createRoute(); rl.setPosition(p1.x, p1.z, R28R.course); rl.setApproach(R28R, 'airliner', ENV); rl.sequence();
+  const oldL = rl.waypoints.map((w) => w.kind).join('/') + '@' + rl.active;
+  rl.setPosition(p0.x, p0.z, R28R.course); rl.setApproach(R28L, 'airliner', ENV);
+  check('Route: setApproach to a longer approach while flying one → from its first point, not the middle',
+    oldL === 'faf/thr@1' && rl.length > 2 && rl.active === 0 && rl.hasActive && rl.origin.x === p0.x && rl.origin.z === p0.z,
+    `${oldL} → ${rl.waypoints.map((w) => w.kind).join('/')}@${rl.active}`);
+  // user point passed: the new approach is built from the present position (not the user point behind)
+  const ru = flown(true);
+  ru.setApproach(R28L, 'airliner', ENV);
+  check('Route: setApproach past the user points → the approach from the present position, after the user points',
+    ru.user.length === 1 && ru.active === 1 && ru.hasActive && ru.approach.from.x === p1.x && ru.approach.from.z === p1.z,
+    `active ${ru.active}, from ${ru.approach.from.x.toFixed(0)}, ${ru.approach.from.z.toFixed(0)}`);
+  // flown to the end, then a user point moved: the approach is rebuilt from the last user point as before (no restart)
+  const rf = flown(true); while (rf.hasActive) rf.sequence();
+  const u0 = rf.user[0]; rf.move(u0.id, u0.x + 500, u0.z);
+  check('Route: moving a user point of a finished route rebuilds the approach from that point (not the aircraft)',
+    rf.finished && rf.approach.from.x === u0.x && rf.approach.from.z === u0.z, `from ${rf.approach.from.x.toFixed(0)}, ${rf.approach.from.z.toFixed(0)} vs ${u0.x.toFixed(0)}, ${u0.z.toFixed(0)}`);
+}
+
 // base leg shrunk into the map: full length and the mirrored side both outside → factors 0.85, 0.80, …, 0.50 of
 // P.base (exact steps; an accumulated k -= 0.05 ended at 0.4999999999999998 and never tried 0.5). Runway at the origin
 // landing north (approach side +z); the map ends 3000 m (inBounds margin) past z = 14500: a base at dIf + 0.5·5200 =

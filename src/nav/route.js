@@ -244,9 +244,12 @@ export class Route {
     if (env) this.env = env;
     this.category = category || this.category;
     this.approach = { rw, category: this.category, name: rw.name, points: [] };
-    const wasIdle = !this.hasActive;
-    this._rebuildApproach(true);
-    if (wasIdle) { this.active = this.user.length; this.finished = false; this._resetOrigin(); }
+    // idle (nothing to fly, or flown to the end) or flying the old approach: fly the new one from its first point, built
+    // from and flown from the present position. A kept active would point past a shorter approach (LNAV invalid for
+    // good) or into the middle of a longer one; the user points are behind the aircraft then
+    const restart = !this.hasActive || this.active >= this.user.length;
+    if (restart) { this.active = this.user.length; this.finished = false; this._resetOrigin(); }
+    this._rebuildApproach(true, restart);
     this._compile();
     this._changed('approach');
     return this.approach;
@@ -262,14 +265,15 @@ export class Route {
     this._changed('approach');
   }
 
-  /** Recompute the approach points from the point before them (only while the approach is not being flown yet). */
-  _rebuildApproach(force = false) {
+  /** Recompute the approach points from the point before them (only while the approach is not being flown yet);
+   *  `here`: from the present position (setApproach's restart: the user points are behind the aircraft). */
+  _rebuildApproach(force = false, here = false) {
     const A = this.approach;
     if (!A) return;
     const nu = this.user.length;
     if (!force && this.active >= nu && A.points.length && this.hasActive) return;
     let from;
-    if (nu) {
+    if (nu && !here) {
       const last = this.user[nu - 1], prev = nu > 1 ? this.user[nu - 2] : (this.active < nu ? this.origin : null);
       from = { x: last.x, z: last.z, track: prev ? courseTo(prev.x, prev.z, last.x, last.z) : NaN };
     } else from = { x: this.px, z: this.pz, track: this.pValid ? this.ptrack : NaN };
