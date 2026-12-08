@@ -8,6 +8,7 @@ import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, patchAe
 import { NOISE_GLSL, CLOUD_GLSL, createCloudLayer } from './environment-clouds.js';
 import { createFogBank, loadBankHeight } from './environment-fogbank.js';
 import { createShadowEconomy } from './environment-shadows.js';
+import { NIGHTFX } from './night.js';
 
 const D2R = Math.PI / 180;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -190,15 +191,28 @@ export async function createEnvironment(ctx) {
   // and shader programs are unchanged). The layers get the night factor explicitly (index.js: setNight / setDaylight):
   // their sun searches take the brightest directional light, which at night is this one. (The UH-60's cabin fill
   // finds it too and reads ≈ 3 % day from its intensity: dark, as wanted.)
+  // (NIGHTFX.moon, docs/visual/gece.md: the SunLight itself becomes the moon instead: the same light set as by day, so
+  // no night-only light count in every lit program and one directional light less per fragment. ctx.sunDirection stays
+  // the real sun (sky LUT, the terrain's baked sun visibility); env.lightDirection is the light's.)
   let moon = null;
+  const ma = 140 * D2R, me = 35 * D2R;
+  const moonDir = new THREE.Vector3(Math.sin(ma) * Math.cos(me), Math.sin(me), -Math.cos(ma) * Math.cos(me));
   if (nightK > 0) {
     const day = sunTransmittance(30, Math.sin(20 * D2R)).map((t) => t * ATMO.sunE);
-    moon = new THREE.DirectionalLight(new THREE.Color(0.62, 0.72, 1.0), 0.03 * nightK * Math.max(...day));
-    moon.name = 'sf-moon';
-    const ma = 140 * D2R, me = 35 * D2R;
-    moon.position.set(Math.sin(ma) * Math.cos(me), Math.sin(me), -Math.cos(ma) * Math.cos(me));
-    moon.castShadow = false;
-    scene.add(moon);
+    const moonI = 0.03 * nightK * Math.max(...day);
+    if (NIGHTFX.moon) {
+      sun.color.setRGB(0.62, 0.72, 1.0);
+      sun.intensity = moonI;
+      sun.position.copy(moonDir);
+      sun.castShadow = false;
+    } else {
+      moon = new THREE.DirectionalLight(new THREE.Color(0.62, 0.72, 1.0), moonI);
+      moon.name = 'sf-moon';
+      moon.position.copy(moonDir);
+      moon.castShadow = false;
+      scene.add(moon);
+    }
+    scene.userData.nightK = nightK;   // (read by the UH-60's cabin fill, src/aircraft/uh60/model.js)
   }
   // depth-only atlas, a real single cascade on 1-cascade presets, the far cascade every second frame (environment-shadows.js)
   const shadowEco = createShadowEconomy(renderer, sun);
@@ -225,6 +239,8 @@ export async function createEnvironment(ctx) {
     /** 0 = day … 1 = night (sun ≥ 8° below the horizon): the city's window lights (index.js). */
     night: nightK,
     sun, moon, hemi, dome, bank, clouds,
+    /** Direction toward the scene's key light: the sun, or at night (NIGHTFX.moon) the moon. */
+    lightDirection: nightK > 0 && NIGHTFX.moon ? moonDir.clone() : sunDirection,
     sunColor: sunColor.clone().multiplyScalar(sunIntensity),
     skyUniforms,
     lut,

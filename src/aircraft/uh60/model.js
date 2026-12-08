@@ -289,7 +289,11 @@ export function createRig(gltfScene) {
       root.traverse((o) => { if (o.isDirectionalLight && (!sunLight || o.intensity > sunLight.intensity)) sunLight = o; });
     }
     let day = 0.6;
-    if (sunLight) {
+    let root = object;
+    while (root.parent) root = root.parent;
+    const nk = root.userData && root.userData.nightK;   // night pages: the environment's night factor (environment.js)
+    if (nk > 0) day = 0.6 * (1 - nk);
+    else if (sunLight) {
       _sd.copy(sunLight.position).sub(sunLight.target.position).normalize();
       day = smooth(-0.04, 0.25, _sd.y) * Math.min(1.2, sunLight.intensity / 3);
     }
