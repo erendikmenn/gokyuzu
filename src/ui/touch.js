@@ -48,6 +48,7 @@ const ICON = {
   flapDn: '<path d="M4 9h11l4 5"/><path d="M12 15l3 3 3-3"/>',
   brake: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6"/><path d="M3 12h1.5M19.5 12H21"/>',
   speedbrake: '<path d="M3 15h18"/><path d="M8 15l4-7 4 7"/>',
+  smoke: '<path d="M3 16c3 0 3-3 6-3s3 3 6 3 3-3 6-3"/><path d="M3 10c3 0 3-3 6-3s3 3 6 3 3-3 6-3"/>',
   ap: '<circle cx="12" cy="12" r="8"/><path d="M4 12h5l3 4 3-4h5"/>',
   hover: '<path d="M3 7h18M12 7v4"/><path d="M7 14h10l-1.5 4h-7z"/><path d="M12 20.5v.5"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
@@ -218,6 +219,7 @@ export function createTouchControls(hudRoot, { input, hud, getState = () => ({})
     update() {},
     sample() {},
     debug() { return { active }; },
+    setSmoke() {},
   };
   if (touchMode()) api.enable();
   else if (typeof window !== 'undefined') {
@@ -350,6 +352,9 @@ function createControls(hudRoot, { input, hud, getState }) {
   // failures hook (src/flight/failures.js): emergency procedure (fire handle, alternate gear, APU, relight), shown while a failure is active
   const bEmerg = button('emergency', null, 'ACİL', { onDown: act('emergency'), title: 'Acil durum prosedürü' });
   bEmerg.b.style.display = 'none';
+  // display liveries (src/app/smoke.js): DUMAN cycles the show smoke (the 'reverser' action of a smoke aircraft)
+  const bSmoke = button('smoke', 'smoke', 'DUMAN', { onDown: act('reverser'), title: 'Gösteri dumanı' });
+  let hasSmoke = false;
 
   // ---------- stick ----------
   const zone = el('div', 'gkx-zone', root);
@@ -608,7 +613,8 @@ function createControls(hudRoot, { input, hud, getState }) {
     sl.top = 26 * u; sl.H = Math.max(60, (sBot - sTop) - sl.top - 10 * u);
     buildMarks();
     // top right: AP, H.FREN (fixed wing) / FREN (helicopter), tilt centre
-    const topR = heli ? [bHover, bEmerg] : [bAP, bSB, bEmerg];
+    const topR = heli ? [bHover, bEmerg] : [bAP, bSB, ...(hasSmoke ? [bSmoke] : []), bEmerg];
+    bSmoke.b.style.display = hasSmoke && !heli ? '' : 'none';
     if (tiltOn) topR.push(bTilt);
     let xr = W - R - B;
     for (const o of topR) { place(o.b, xr, T); xr -= B + gap; }
@@ -800,6 +806,11 @@ function createControls(hudRoot, { input, hud, getState }) {
     update,
     sample,
     layout,
+    /** Smoke aircraft: show DUMAN (has), lit while the smoke is on. */
+    setSmoke(has, on = false) {
+      if (hasSmoke !== !!has) { hasSmoke = !!has; layout(); }
+      setState(bSmoke, on ? 'on' : '');
+    },
     debug() {
       return {
         active: true, W, H, phone, u, B, stick: { x: st.x, y: st.y, live: st.pid != null }, slider: { live: sl.pid != null, pos: posOf(input.state.throttle, revCmd()) },

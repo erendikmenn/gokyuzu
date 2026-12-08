@@ -1,0 +1,98 @@
+// Liveries: a paint scheme on the same model. A livery package is a tiny GLB (blender/common/livery_glb.py) with one
+// material per atlas of the model carrying only the new base-colour map, converted to KTX2 by tools/assets/textures.mjs
+// like every exported GLB (phones load its .phone.glb: 1024² levels). Applying it swaps material.map on the rig's
+// materials of the same name (the exterior's `skin`, the LOD's `skin_lod`): same meshes, same draw calls, the merged
+// static parts (merge-static.js) keep their material objects, so the swap reaches them too.
+//
+// A model declares its liveries in model.liveries: { <id>: { name, url, materials: { <name>: { color, roughness,
+// metalness } }, hide: [node names], hideMaterials:
+// [material names], smoke: { color, points: [[x, y, z], ...] } } }. The standard paint has no entry.
+
+/** The livery ids a definition offers ('' = the standard paint first). */
+export function liveryIds(def) {
+  return ['', ...Object.keys((def && def.model && def.model.liveries) || {})];
+}
+
+/** Livery spec of a definition, or null for the standard paint / an unknown id. */
+export function liverySpec(def, id) {
+  const L = def && def.model && def.model.liveries;
+  return (id && L && L[id]) ? { id, ...L[id] } : null;
+}
+
+/**
+ * Load a livery package: { spec, maps: Map<material name, Texture> } (null for the standard paint). The textures are
+ * shared by every rig the livery is applied to (stand-in, full model).
+ */
+export async function loadLivery(loader, def, id) {
+  const spec = liverySpec(def, id);
+  if (!spec) return null;
+  const maps = new Map();
+  if (spec.url) {
+    const gltf = await loader.loadGLTF(spec.url);
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of [].concat(o.material)) if (m && m.map && !maps.has(m.name)) maps.set(m.name, m.map);
+    });
+  }
+  return { spec, maps };
+}
+
+/**
+ * Paint a rig (its exterior or LOD stand-in) with a loaded livery, or put the standard paint back (livery null);
+ * returns the number of materials changed. GLTF materials are shared through the loader's cache, so the first change
+ * keeps the original map / colour / roughness / metalness on material.userData.liveryOrig and node visibility on
+ * object.userData.liveryVis: painting another rig of the same model, or restoring, starts from the standard paint.
+ */
+export function applyLivery(rig, livery) {
+  if (!rig) return 0;
+  const spec = livery ? livery.spec : null;
+  const maps = livery ? livery.maps : new Map();
+  const seen = new Set();
+  let n = 0;
+  rig.object.traverse((o) => {
+    const hideNode = !!(spec && spec.hide && spec.hide.includes(o.name));
+    const hideMat = !!(spec && o.isMesh && spec.hideMaterials && [].concat(o.material).some((m) => m && spec.hideMaterials.includes(m.name)));
+    if (hideNode || hideMat) {
+      if (o.userData.liveryVis === undefined) o.userData.liveryVis = o.visible;
+      o.visible = false;
+    } else if (o.userData.liveryVis !== undefined) {
+      o.visible = o.userData.liveryVis;
+      delete o.userData.liveryVis;
+    }
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) {
+      if (!m || seen.has(m)) continue;
+      seen.add(m);
+      const tex = maps.get(m.name);
+      const p = spec && spec.materials && spec.materials[m.name];
+      const orig = m.userData.liveryOrig;
+      if (!tex && !p) {   // not painted by this livery: back to the standard paint if an earlier one changed it
+        if (orig) { restore(m, orig); delete m.userData.liveryOrig; n++; }
+        continue;
+      }
+      if (!orig) m.userData.liveryOrig = { map: m.map, color: m.color ? m.color.getHex() : null, roughness: m.roughness, metalness: m.metalness };
+      else restore(m, orig);
+      if (tex && m.map !== tex) {
+        // the package's texture comes from a GLB too: same flipY / colour space as the one it replaces
+        if (m.map) { tex.wrapS = m.map.wrapS; tex.wrapT = m.map.wrapT; tex.anisotropy = m.map.anisotropy; }
+        m.map = tex;
+        m.needsUpdate = true;
+      }
+      if (p) {
+        if (p.color && m.color) m.color.set(p.color);
+        if (typeof p.roughness === 'number') m.roughness = p.roughness;
+        if (typeof p.metalness === 'number') m.metalness = p.metalness;
+      }
+      n++;
+    }
+  });
+  rig.livery = spec ? spec.id : '';
+  return n;
+}
+
+function restore(m, o) {
+  if (m.map !== o.map) { m.map = o.map; m.needsUpdate = true; }
+  if (o.color !== null && m.color) m.color.setHex(o.color);
+  m.roughness = o.roughness;
+  m.metalness = o.metalness;
+}
