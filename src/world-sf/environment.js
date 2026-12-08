@@ -50,6 +50,13 @@ export async function createEnvironment(ctx) {
   scene.fog = new THREE.Fog(0x000000, haze, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = num('exposure', 1.05 + 0.45 * nightK);   // (eyes adapted to the dark)
+  // night (NIGHTFX.tone, docs/visual/gece.md): Khronos PBR Neutral keeps the lights' hues (ACES turns sodium orange
+  // yellow and aviation red orange) and has almost no toe (ACES crushes the moonlit range to black). Night pages
+  // only: the mapper is a program define, a night page compiles its programs with it at load.
+  if (nightK > 0 && NIGHTFX.tone) {
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = num('exposure', 1.0);
+  }
 
   // ---------------- sky ----------------
   const lut = createSkyLUT(renderer);

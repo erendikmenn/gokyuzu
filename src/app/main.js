@@ -4,6 +4,7 @@ import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, re
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
 import { createSFWorld } from '../world-sf/index.js';
+import { NIGHTFX } from '../world-sf/night.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
 import { createFixedWingModel } from '../flight/fixedwing.js';
 import { createHelicopterModel } from '../flight/helicopter.js';
@@ -1032,7 +1033,28 @@ function simulate(dt, t0) {
     rig.setView(cameraRig.view);
     if (state.upgrade) recordUpgrade(state.upgrade, rdt, vis, cameraRig.view);
     if (state.loadCockpit && cameraRig.view === 'cockpit') { const load = state.loadCockpit; state.loadCockpit = null; hud.showMessage('Kokpit yükleniyor…', 1500); load(); }   // lazy cockpit
-    if (state.cockpitFill) state.cockpitFill.intensity = cameraRig.view === 'cockpit' ? 2.5 : 0;
+    if (state.cockpitFill) {
+      // night (docs/visual/gece.md "cockpit"): a dim warm flood instead of the daylight fill, same light (count unchanged)
+      const nk = NIGHTFX.cockpit && world.environment ? world.environment.night : 0;
+      if (nk > 0 && !state.cockpitFill.userData.night) { state.cockpitFill.userData.night = true; state.cockpitFill.color.setHex(0xffb070); }
+      state.cockpitFill.intensity = cameraRig.view === 'cockpit' ? (nk > 0 ? 2.5 - 2.44 * nk : 2.5) : 0;
+      // the flight decks' baked daylight (emissive panel / dome textures, e.g. the A320's ck_*_baked) dimmed to a
+      // night panel level; displays (screen_*) and lamp lenses (light_*) keep theirs. Checked once a second in the
+      // cockpit view (the detailed cockpit streams in later).
+      const nowS = performance.now() / 1000;   // (wall clock: a paused game steps with dt = 0)
+      if (nk > 0 && cameraRig.view === 'cockpit' && nowS - (state.nightCkT || 0) > 1) {
+        state.nightCkT = nowS;
+        const done = state.nightCkMats || (state.nightCkMats = new WeakSet());
+        rig.object.traverse((o) => {
+          if (!o.isMesh || /^(screen|light)/i.test(o.name)) return;
+          for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+            if (!m || done.has(m) || !m.emissive || !(m.emissiveIntensity > 0) || /^(screen|light)/i.test(m.name || '')) continue;
+            done.add(m);
+            if (m.emissiveMap || /baked|panel|dome/i.test(m.name || '')) m.emissiveIntensity *= 1 - 0.985 * nk;
+          }
+        });
+      }
+    }
     world.update(dt, camera);
     displayAcc += dt;
     const warn = warnMask(fv.warnings), warnNow = warn !== lastWarnMask;   // a warning that comes or goes: drawn now
