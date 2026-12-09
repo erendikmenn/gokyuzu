@@ -318,6 +318,9 @@ async function start() {
   await prewarm();
   loading.setProgress(1, 'Hazır');
   loading.hide();
+  // a display livery on the ground: the chase view opens on its paint, then swings behind (not in the air, a resumed
+  // flight, a mission or with reduced motion)
+  if (state.livery && !resumed && !plan && !spawn.altitude && !spawn.airborne && !(globalThis.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) cameraRig.intro();
   if (FDM_WASM && state.fdm !== 'wasm') hud.showMessage('WASM uçuş modeli yüklenemedi: JS modeli kullanılıyor', 4000);
   // deferred world loading (streaming) starts now; on WebKit phones / tablets a moment later (?playdelay=<s> for A/B)
   if (state.world && state.world.setPlayable) state.world.setPlayable(playDelay());
