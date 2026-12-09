@@ -76,7 +76,9 @@ git only (no live file copies), and through a one-way asset copy for what git do
      roots and without job.sh (it holds the full command). meta.json never names the machine or the arguments: host is
      the fixed label `MM_LABEL` (default `macmini`), command is the program, the argument count and a sha256 of the
      full command. `--fetch` also cleans what an older run left (meta.json, job.sh); `--scrub` cleans every result
-     already in `~/gokyuzu-perf-results`. run.log, report.md and out/ are the job's own output, unfiltered: a command
+     already in `~/gokyuzu-perf-results` (local: no `MM_HOST` needed). Neither ever removes or writes a file outside
+     that directory: `--fetch` takes only a run id as the script makes it (`<yyyymmddThhmmssZ>-<sha12>`), and a result directory or a job.sh / meta.json that is
+     a symlink is refused (exit 1, left as it is), as is a meta.json that is not JSON. run.log, report.md and out/ are the job's own output, unfiltered: a command
      that prints a URL, a token or a path (e.g. a server started with `--assets-from <url>`) brings it back there; keep
      secrets out of arguments and output, and check run.log before sharing a result. Waits by default; `--detach` returns at once, `--fetch <run id>` copies later. `--status` shows the queue,
      `--install` (re)installs the queue script on the mini.
