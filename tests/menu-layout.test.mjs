@@ -94,6 +94,9 @@ try {
   const c1 = await st();
   const ctrlRows = await page.evaluate(() => document.querySelectorAll('.gkm-ctrl-row').length);
   check('key F1: the controls card opens with the basic keys', c1.ctrl && ctrlRows >= 6, `rows ${ctrlRows}`);
+  // the menu never scrolls sideways (focus inside the card, the backdrop's bleed: overflow clip, not just hidden)
+  const sl = await page.evaluate(() => { const g = document.querySelector('.gkm'); g.scrollLeft = 60; g.scrollTop = 60; return [g.scrollLeft, g.scrollTop]; });
+  check('the menu cannot be scrolled sideways (controls card open)', sl[0] === 0 && sl[1] === 0, JSON.stringify(sl));
   await page.keyboard.press('Escape');
   check('key Esc: the controls card closes', !(await st()).ctrl);
   await page.locator('.gkm-tod [aria-checked="true"]').focus();

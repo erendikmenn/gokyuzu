@@ -107,7 +107,7 @@ export function groupSpawns(spawns) {
 }
 
 const CSS = `
-.gkm { position: fixed; inset: 0; z-index: 30; overflow: hidden; color: var(--gk-fg); font-family: var(--gk-sans);
+.gkm { position: fixed; inset: 0; z-index: 30; overflow: hidden; overflow: clip; color: var(--gk-fg); font-family: var(--gk-sans);
   background: #0a1322; --u: 1; --u1: calc(1px * var(--u));
   -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; font-variant-numeric: tabular-nums; }
 .gkm * { box-sizing: border-box; }
@@ -200,9 +200,9 @@ const CSS = `
   padding: calc(14 * var(--u1)) calc(16 * var(--u1)); border-radius: calc(14 * var(--u1));
   background: #0c1424; border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 20px 50px rgba(0, 0, 0, .5); }
 .gkm-ctrl[hidden] { display: none; }
-.gkm-ctrl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: calc(4 * var(--u1)) calc(16 * var(--u1)); margin: calc(8 * var(--u1)) 0 calc(12 * var(--u1)); }
+.gkm-ctrl-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: calc(4 * var(--u1)) calc(16 * var(--u1)); margin: calc(8 * var(--u1)) 0 calc(12 * var(--u1)); }
 .gkm-ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: calc(6 * var(--u1)); font-size: calc(12 * var(--u1)); color: rgba(226, 236, 250, .82); min-width: 0; }
-.gkm-ctrl-row > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkm-ctrl-row > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .gkm-ctrl-row .gk-keys kbd { font-size: calc(10 * var(--u1)); padding: calc(1 * var(--u1)) calc(5 * var(--u1)); border-radius: 5px; }
 .gkm-keys { display: flex; flex-wrap: wrap; gap: calc(6 * var(--u1)) calc(16 * var(--u1)); padding-top: calc(10 * var(--u1)); border-top: 1px solid rgba(255, 255, 255, .08);
   font-size: calc(11.5 * var(--u1)); color: var(--gk-dim); }
