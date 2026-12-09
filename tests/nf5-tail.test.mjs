@@ -46,14 +46,14 @@ function toward(f, tgt, k = 0.2, kd = 0.1) {
 }
 
 /** Take-off from brake release at MIL then full AB; pilot(f, inp, tSinceVR) flies; ends 6 s after lift-off. */
-function takeoff(make, pilot, { assist = false } = {}) {
+function takeoff(make, pilot, { assist = false, mil = false } = {}) {
   const f = make();
   f.reset({ x: 0, z: 0, heading: 0 }, world, {});
   if (assist) f.setAssist(true);
   const inp = { pitch: 0, roll: 0, yaw: 0, throttle: spec.abDetent, brake: 1 };
   f.step(0, inp, world);
   for (let i = 0; i < 720 && f.engines[0].n1 <= 0.97; i++) f.step(1 / 60, inp, world);
-  inp.brake = 0; inp.throttle = 1;
+  inp.brake = 0; inp.throttle = mil ? spec.abDetent : 1;           // mil: military power, no afterburner
   return follow(f, inp, (f, inp, t, s) => {
     if (s.vr == null && f.ias >= f.vSpeeds.vr) s.vr = t;
     pilot(f, inp, s.vr != null ? t - s.vr : -1);
@@ -139,6 +139,11 @@ for (const [name, p] of Object.entries(T)) {
 }
 const kb = takeoff(js, (f, inp, tr) => { inp.pitch = f.ias > 100 * KT ? 1 : 0; }, { assist: true });
 check('take-off with the assist, full aft stick held from 100 kt: tail clear', kb.lof != null && !kb.crash && kb.minClr > 0.05 && !kb.strike, fmt(kb));
+const milKb = takeoff(js, T['keyboard: full aft stick for 3 s at VR'], { mil: true });
+check('take-off at MIL, full aft stick for 3 s at VR (no assist): any nozzle contact is warned, no crash',
+  milKb.lof != null && !milKb.crash && milKb.belowNoWarn === 0 && (milKb.minClr > 0 || milKb.strike), `${fmt(milKb)}, steps below the runway without the warning ${milKb.belowNoWarn}`);
+const milAs = takeoff(js, (f, inp) => { inp.pitch = f.ias > 100 * KT ? 1 : 0; }, { assist: true, mil: true });
+check('take-off at MIL with the assist, full aft stick held from 100 kt: tail clear', milAs.lof != null && !milAs.crash && milAs.minClr > 0.05 && !milAs.strike, fmt(milAs));
 const early = takeoff(js, (f, inp) => { if (f.ias > 120 * KT) inp.pitch = 1; });
 check('take-off, full aft stick from 120 kt (no assist, below VR): the nozzle touches and the model says so',
   early.minClr < 0 && early.strike && early.belowNoWarn === 0, `${fmt(early)}, steps below the runway without the warning ${early.belowNoWarn}`);
@@ -164,11 +169,15 @@ if (existsSync(wasmPath)) {
     ['take-off with the assist, full aft stick from 100 kt', (m) => takeoff(m, (f, inp) => { inp.pitch = f.ias > 100 * KT ? 1 : 0; }, { assist: true })],
     ['take-off, keyboard full aft stick for 3 s at VR', (m) => takeoff(m, T['keyboard: full aft stick for 3 s at VR'])],
     ['landing at ≤ 9°', (m) => landing(m, 9)],
+    // the contact cases: the nozzle on the runway and the warning on both cores
+    ['take-off, full aft stick from 120 kt (nozzle contact)', (m) => takeoff(m, (f, inp) => { if (f.ias > 120 * KT) inp.pitch = 1; })],
+    ['take-off at MIL, full aft stick for 3 s at VR', (m) => takeoff(m, T['keyboard: full aft stick for 3 s at VR'], { mil: true })],
+    ['landing, full aft stick after touchdown (nozzle contact)', (m) => landing(m, 9, true)],
   ];
   for (const [name, run] of runs) {
     const j = run(js), w = run(wasm);
-    check(`WASM replay = JS: ${name}`, same(j, w) && j.strike === w.strike,
-      `JS ${j.minClr.toFixed(4)} m / WASM ${w.minClr.toFixed(4)} m, ${j.traj.length / 5} samples`);
+    check(`WASM replay = JS: ${name}`, same(j, w) && j.strike === w.strike && w.belowNoWarn === 0,
+      `JS ${j.minClr.toFixed(4)} m / WASM ${w.minClr.toFixed(4)} m, warning ${j.strike} / ${w.strike}, ${j.traj.length / 5} samples`);
   }
 } else console.log(`(WASM replay parity skipped: no build at ${wasmPath})`);
 
