@@ -68,11 +68,19 @@ Object.assign(mapHooks, { BRIDGES, AIRPORTS, AIRPORT_ORDER, TIPS, TOUCH_TIPS, TO
 // renderer backend (src/core/renderer-backend.js): WebGLRenderer on index.html (unchanged); WebGPURenderer + TSL on the
 // node page gpu.html (?renderer=webgl2n: its WebGL2 backend), created asynchronously
 const rendererKind = rendererRequest(params, THREE);
+// ?depth=rz (opt-in measurement switch, src/core/float-depth-target.js): reversed z into a float depth target instead of
+// log depth; without EXT_clip_control the default renderer (log depth). The default is unchanged.
+const rzMod = rendererKind === 'webgl' && params.get('depth') === 'rz' ? await import('../core/float-depth-target.js') : null;   // (not in the default bundle)
+const reversedZ = !!rzMod && rzMod.clipControlSupported();
+if (rzMod && !reversedZ) console.info('[app] depth=rz: EXT_clip_control missing, log depth');
 const backend = rendererKind === 'webgl'
-  ? wrapWebGL(new THREE.WebGLRenderer({ antialias: quality.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance' }))
+  ? wrapWebGL(reversedZ
+    ? new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false, reversedDepthBuffer: true, powerPreference: 'high-performance' })
+    : new THREE.WebGLRenderer({ antialias: quality.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance' }))
   : await createNodeBackend({ request: rendererKind, antialias: quality.antialias, powerPreference: 'high-performance',
     timestamps: params.get('gputime') === '1' || (telemetryEnabled() && params.get('perftel') !== '0') });
 const renderer = backend.renderer;
+const depthTarget = reversedZ ? rzMod.installFloatDepthTarget(renderer, { samples: quality.antialias ? 4 : 0 }) : null;
 if (!backend.isNode) setShadowRenderer(renderer);   // (shadow-only proxies of the rigs, src/core/shadow-proxy.js)
 // Dynamic resolution: start at min(display pixel ratio, preset cap) and step down when the frame rate drops
 // (weak GPUs, Retina over downtown), stepping back up after a sustained smooth period. ?pr=<n> pins it.
@@ -831,7 +839,7 @@ const worldProxy = new Proxy({}, {
   },
 });
 const cameraRig = createCameraRig(camera, renderer.domElement, worldProxy);
-Object.assign(state, { camera, cameraRig, renderer, scene, hud, audio });   // test hooks (CONTRACTS-SF.md §7)
+Object.assign(state, { camera, cameraRig, renderer, scene, hud, audio, depthTarget });   // test hooks (CONTRACTS-SF.md §7)
 // robustness hook: context loss / GPU budget guard (src/core/gpu-guard.js); state.gpu is a test hook
 gpu = createGpuGuard({
   renderer, backend, state, getQuality: () => quality,
