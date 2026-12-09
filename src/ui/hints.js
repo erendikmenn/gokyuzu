@@ -384,6 +384,7 @@ export function createHints(parent, { busy = () => false } = {}) {
       }
       flags.ctrl = false;
     },
+    get active() { return !!cur; },
     current: () => (cur ? { id: cur.r.id, text: plainText(txt.textContent), chips: [...txt.querySelectorAll('kbd')].map((x) => x.textContent) } : null),
   };
 }

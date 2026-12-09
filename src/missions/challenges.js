@@ -182,7 +182,7 @@ export function loadChallengeProgress(map) { return readStore(map).e; }
  * stale. range ([min, max], boardScoreRange): a noted board record outside it (it would only be refused) gives way to
  * a run inside it; so does one without its aircraft to a tie that has it.
  */
-export function recordChallenge(id, { ok, score, stars, ac, assisted = false, board = null, sec = null, range = null }, map) {
+export function recordChallenge(id, { ok, score, stars, ac, lv = null, assisted = false, board = null, sec = null, range = null }, map) {
   const s = readStore(map);
   if (id.includes('@') && !s.e[id]) {
     const pre = id.slice(0, id.indexOf('@') + 1);
@@ -200,7 +200,7 @@ export function recordChallenge(id, { ok, score, stars, ac, assisted = false, bo
   if (unversioned && legacy && legacy.ac && fits(legacy.score) && p.sb && p.sb.b === board && legacy.score > p.sb.best) p.sb = sbOf(board, legacy);
   p.runs = (p.runs || 0) + 1;
   let newBest = false, newListBest = false;
-  const T = Number.isFinite(sec) ? { sec } : {};
+  const T = { ...(Number.isFinite(sec) ? { sec } : {}), ...(lv ? { lv } : {}) };   // (lv: the display livery flown, for the board)
   if (ok) {
     const first = !p.done;
     // the best of this run's list; the lifetime best counts for its own list (no lb yet, an older store; or an older
@@ -227,10 +227,10 @@ export function recordChallenge(id, { ok, score, stars, ac, assisted = false, bo
 }
 /** The stored lifetime best as flown: bb when it is that run, else what an older client kept (stars unknown: null). */
 function bestRun(p) {
-  if (p.bb && p.bb.best === p.best) return { score: p.best, stars: p.bb.stars, ac: p.bb.ac ?? null, assisted: !!p.bb.as, ...(Number.isFinite(p.bb.sec) ? { sec: p.bb.sec } : {}) };
-  return { score: p.best, stars: null, ac: p.ac ?? null, assisted: !!p.as };
+  if (p.bb && p.bb.best === p.best) return { score: p.best, stars: p.bb.stars, ac: p.bb.ac ?? null, assisted: !!p.bb.as, lv: p.bb.lv || null, ...(Number.isFinite(p.bb.sec) ? { sec: p.bb.sec } : {}) };
+  return { score: p.best, stars: null, ac: p.ac ?? null, assisted: !!p.as, lv: null };
 }
-const sbOf = (b, r) => ({ b, best: r.score, stars: r.stars, ac: r.ac, ...(r.assisted ? { as: 1 } : {}), ...(Number.isFinite(r.sec) ? { sec: r.sec } : {}) });
+const sbOf = (b, r) => ({ b, best: r.score, stars: r.stars, ac: r.ac, ...(r.assisted ? { as: 1 } : {}), ...(Number.isFinite(r.sec) ? { sec: r.sec } : {}), ...(r.lv ? { lv: r.lv } : {}) });
 
 /**
  * The stored best a board may still receive ("Sıralama" opened later). A versioned board `…-v<n>`: only the best flown
@@ -244,7 +244,7 @@ const sbOf = (b, r) => ({ b, best: r.score, stars: r.stars, ac: r.ac, ...(r.assi
 export function submittableBest(p, board, range = null) {
   if (!p || !p.done) return null;
   const ok = (r) => !!(r && r.ac && (!range || (r.score >= range[0] && r.score <= range[1])));
-  const sb = p.sb && p.sb.b === board ? { score: p.sb.best, stars: p.sb.stars ?? null, ac: p.sb.ac ?? null, assisted: !!p.sb.as, ...(Number.isFinite(p.sb.sec) ? { sec: p.sb.sec } : {}) } : null;
+  const sb = p.sb && p.sb.b === board ? { score: p.sb.best, stars: p.sb.stars ?? null, ac: p.sb.ac ?? null, assisted: !!p.sb.as, lv: p.sb.lv || null, ...(Number.isFinite(p.sb.sec) ? { sec: p.sb.sec } : {}) } : null;
   if (/-v\d+$/.test(String(board || ''))) return ok(sb) ? sb : null;
   if (p.sb && !sb) return null;   // (noted for another board)
   const legacy = Number.isFinite(p.best) ? bestRun(p) : null;

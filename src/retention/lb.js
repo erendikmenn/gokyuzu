@@ -23,14 +23,14 @@ const done = new Map();   // board|score|stars|sec|ac → Promise (one submissio
  * Submit a finished run to a board without a result view of its own (the weekly board next to the mission's own board,
  * a second free-flight result of the same landing). → Promise<{ rank, improved, best, top } | null>
  */
-export function submitQuiet({ board, day = '', score, stars, sec, ac, weekly = null, assisted = false }) {
+export function submitQuiet({ board, day = '', score, stars, sec, ac, lv, weekly = null, assisted = false }) {
   if (local() || !board || !(score >= 0) || !(stars >= 1)) return Promise.resolve(null);
   const k = `${board}|${day}|${score}|${stars}|${sec}|${ac}`;
   if (done.has(k)) return done.get(k);
   const p = mod().then(async (m) => {
     if (!m) return null;
     const saved = m.savedName ? m.savedName() : '';
-    const r = await m.submitScore({ mission: board, day, score, stars, ac, sec, name: saved || undefined });
+    const r = await m.submitScore({ mission: board, day, score, stars, ac, lv, sec, name: saved || undefined });
     const as = assisted ? 1 : undefined;
     if (r) rememberList(board, assisted);
     if (weekly) trackEvent('wk', r ? { st: 'submit', id: weekly, r: r.rank ?? undefined, im: r.improved ? 1 : 0, as } : { st: 'fail', id: weekly, as });

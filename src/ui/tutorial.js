@@ -585,6 +585,10 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     },
 
     get tutorialActive() { return tut.active; },
+    /** The opening key card is up (large): other cards (src/app/display-tips.js) wait for it. */
+    get keyCardActive() { return key.active; },
+    /** A contextual hint is on screen (the bottom-centre stack). */
+    get hintActive() { return hints.active; },
     /** Assisted flight (src/ui/assist-hud.js): on / off, "İnişe geç", test hook. */
     assist: assistHud,
 

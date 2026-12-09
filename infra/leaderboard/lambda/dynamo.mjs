@@ -1,7 +1,7 @@
 // DynamoDB store for the leaderboard (AWS SDK v3, part of the Lambda Node.js runtime; not needed for the unit tests).
 //
 // Table (on-demand, TTL attribute `exp`):  pk (board or rate-limit key) · sk (player hash, '-' for counters)
-//   board entry:   pk = b#<mission>[#<day>]  sk = p#<salted player hash>  rk, sc, st, ac, t, v, n?, sec?, exp?
+//   board entry:   pk = b#<mission>[#<day>]  sk = p#<salted player hash>  rk, sc, st, ac, lv?, t, v, n?, sec?, exp?
 //   rate counter:  pk = rl#<salted hash of address + minute>  sk = '-'  c, exp  (not in the index: no rk)
 // Local secondary index `rank` (pk, rk), projecting everything: a board sorted by score.
 const S = (v) => ({ S: String(v) });
@@ -63,7 +63,7 @@ export async function createDynamoDb(table, region = process.env.AWS_REGION) {
       const r = await client.send(new QueryCommand({
         TableName: table, IndexName: 'rank', KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': S(pk) },
         ScanIndexForward: false, Limit: n,
-        ProjectionExpression: '#n, sc, st, ac, sec, rk', ExpressionAttributeNames: { '#n': 'n' },
+        ProjectionExpression: '#n, sc, st, ac, lv, sec, rk', ExpressionAttributeNames: { '#n': 'n' },
       }));
       return (r.Items || []).map(unmarshal);
     },

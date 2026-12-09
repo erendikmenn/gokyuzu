@@ -256,6 +256,7 @@ export class FixedWingModel {
     this.ditched = false;
     this._resetInternals();
     this.fuel = clamp(opts.fuel ?? spec.mass.fuelTypical, 0, spec.mass.fuelCapacity);
+    this._fuelUnlimited = false;    // (the menu's "Sınırsız yakıt": the caller sends 'unlimitedFuel' again after a reset)
     this.mass = opts.mass ?? spec.mass.typical;
     this._zfw = this.mass - this.fuel;
     this._updateInertia();
@@ -502,6 +503,7 @@ export class FixedWingModel {
         if (!this.fx.apAvail && !this.autopilot.on) { this._emit('warning', { type: 'apUnavailable', on: true }); this._emit('autopilot', { on: false, mode: null, refused: true }); return; }
         this.ap.toggle(); break;
       case 'nav': this.engageNav(); break;
+      case 'unlimitedFuel': this._fuelUnlimited = true; return true;   // (until the next reset)
       default: break;
     }
     // readouts that change immediately with the lever / switch
@@ -662,7 +664,7 @@ export class FixedWingModel {
     if (ang > 1e-12) { _dq.setFromAxisAngle(_v1.copy(omega).normalize(), ang); quat.multiply(_dq).normalize(); }
 
     // ---- fuel ----
-    if (this.fuel > 0) {
+    if (this.fuel > 0 && !this._fuelUnlimited) {   // unlimited: the fuel (and mass) stay as they are; fuel flow is still shown
       this.fuel = Math.max(0, this.fuel - this.pp.st.fuelFlow * h);
       this.mass = this._zfw + this.fuel;
     }

@@ -86,6 +86,7 @@ const RULES = {
     'time-trial': { lower: true, scoreMin: 30, scoreMax: 900 },
     'free-land': { daily: false },
   },
+  liveries: { f16: ['soloturk'] },
   test: ['selftest'],
 };
 const ctx = { rules: RULES, stage: 'staging', now: NOW };
@@ -93,6 +94,15 @@ const SID = 'AbCdEfGhIjKlMnOpQrSt12';
 const good = { mission: 'ggb-ring', score: 4200, stars: 3, ac: 'f16', sid: SID, v: '20260924-1', sec: 61.24 };
 const v = checkScore(good, ctx);
 check('score: valid payload', v.ok && v.value.score === 4200 && v.value.sec === 61.2 && v.value.day === null && v.value.name === null, JSON.stringify(v));
+{   // display livery (optional lv): kept when the rules list it for the aircraft, else dropped without refusing the score
+  const lv = (b, c = ctx) => { const x = checkScore({ ...good, ...b }, c); return x.ok ? x.value.lv : `refused:${x.error}`; };
+  check('score lv: listed livery kept', lv({ lv: 'soloturk' }) === 'soloturk');
+  check('score lv: none → null', lv({}) === null);
+  check('score lv: unknown livery dropped, score kept', lv({ lv: 'thunderbirds' }) === null);
+  check('score lv: another aircraft\'s livery dropped', lv({ ac: 'f22', lv: 'soloturk' }) === null);
+  check('score lv: not a string dropped', lv({ lv: ['soloturk'] }) === null && lv({ lv: 7 }) === null);
+  check('score lv: rules without liveries (the Lambda before this field) → dropped', lv({ lv: 'soloturk' }, { ...ctx, rules: { ...RULES, liveries: undefined } }) === null);
+}
 const bad = (patch, field) => { const r = checkScore({ ...good, ...patch }, ctx); check(`score rejected: ${JSON.stringify(patch)}`, !r.ok && r.error === field, JSON.stringify(r)); };
 bad({ mission: 'unknown-mission' }, 'mission');
 bad({ mission: 'GGB Ring' }, 'mission');
@@ -548,6 +558,36 @@ const tp = await client.topScores({ mission: 'ggb-ring', n: 15 });
 check('client: top → entries, n rounded up to 20, fixed parameter order', tp && tp.entries.length >= 3 && calls[calls.length - 1].url === '/api/top?mission=ggb-ring&n=20', calls[calls.length - 1].url);
 await client.topScores({ mission: 'ggb-ring', day: '2026-09-24' });
 check('client: day normalized', calls[calls.length - 1].url === '/api/top?mission=ggb-ring&day=20260924&n=10');
+{   // display livery: the flight's livery rides along for its aircraft only, comes back on the board entry
+  client.setFlightLivery('f16', 'soloturk');
+  const a = await client.submitScore({ mission: 'ggb-ring', score: 4990, stars: 3, ac: 'f16' });
+  const body = JSON.parse(calls[calls.length - 1].init.body);
+  check('client lv: sent with the flight\'s aircraft', body.lv === 'soloturk', JSON.stringify(body));
+  check('client lv: stored and on the board entry + best', a && a.best.lv === 'soloturk' && a.top.some((e) => e.score === 4990 && e.lv === 'soloturk'), JSON.stringify(a));
+  await client.submitScore({ mission: 'ggb-ring', score: 10, stars: 0, ac: 'f22' });
+  check('client lv: not sent for another aircraft', !('lv' in JSON.parse(calls[calls.length - 1].init.body)));
+  client.setFlightLivery('f16', '');
+  await client.submitScore({ mission: 'ggb-ring', score: 10, stars: 0, ac: 'f16' });
+  check('client lv: standard paint → none', !('lv' in JSON.parse(calls[calls.length - 1].init.body)));
+  // a result kept from an earlier flight (a failed quiet submission offered again) sends its own livery, not the one
+  // flown now: null = the standard paint (Codex P2: a standard F-16 score retried on a SoloTürk flight)
+  client.setFlightLivery('f16', 'soloturk');
+  await client.submitScore({ mission: 'ggb-ring', score: 11, stars: 1, ac: 'f16', lv: null });
+  check('client lv: kept result with lv null → none even on a display-livery flight', !('lv' in JSON.parse(calls[calls.length - 1].init.body)));
+  client.setFlightLivery('f16', '');
+  await client.submitScore({ mission: 'ggb-ring', score: 12, stars: 1, ac: 'f16', lv: 'soloturk' });
+  check('client lv: kept result with its own lv → sent on a standard-paint flight', JSON.parse(calls[calls.length - 1].init.body).lv === 'soloturk');
+  const fl = await import('../src/net/flight-livery.js');
+  client.setFlightLivery('f16', 'soloturk');
+  check('flightLiveryFor: the flight\'s aircraft → its livery, another → null', fl.flightLiveryFor('f16') === 'soloturk' && fl.flightLiveryFor('nf5') === null);
+  client.setFlightLivery('f16', '');
+  check('flightLiveryFor: standard paint → null', fl.flightLiveryFor('f16') === null);
+  const t = await client.topScores({ mission: 'ggb-ring' });
+  check('client lv: old entries have no lv (shown as the aircraft)', t && t.entries.some((e) => !('lv' in e)) && t.entries.some((e) => e.lv === 'soloturk'), JSON.stringify(t && t.entries));
+  const { acLabel } = await import('../src/missions/catalog.js');
+  check('board label: livery team name, else the aircraft', acLabel('f16', 'soloturk') === 'SoloTürk' && acLabel('nf5', 'turkishstars') === 'Türk Yıldızları'
+    && acLabel('f16') === 'F-16C' && acLabel('nf5', 'nope') === 'NF-5A' && acLabel('zz') === 'zz');
+}
 check('client: invalid submission → null', (await client.submitScore({ mission: 'ggb-ring', score: 1, stars: 3, ac: 'f16' })) === null);
 respond = async () => new Response('<html>404</html>', { status: 404, headers: { 'content-type': 'text/html' } });
 check('client: no service (404 page) → null', (await client.submitScore({ mission: 'ggb-ring', score: 1, stars: 0, ac: 'f16' })) === null && (await client.topScores({ mission: 'ggb-ring' })) === null);

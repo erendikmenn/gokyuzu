@@ -33,6 +33,7 @@ import { landingChallenges, endLabel } from './landing-challenges.js';
 import { noteActivity, noteLanding, applyAccent, streakLine } from '../retention/activity.js';
 import { weeklyFor, weekWritable } from '../retention/weekly.js';
 import { submitQuiet } from '../retention/lb.js';
+import { flightLiveryFor } from '../net/flight-livery.js';
 import { boardFor } from '../retention/boards.js';
 import { suggestInstall } from '../retention/install.js';
 import { resultOpen } from '../retention/result-flag.js';
@@ -55,6 +56,11 @@ export function createFreeFlightChallenges(ctx) {
   const spec = (state.def && state.def.spec) || f.spec || {};
   const cat = spec.category === 'fighter' || spec.category === 'helicopter' ? spec.category : 'airliner';
   const ac = ctx.aircraft || (state.def && state.def.id) || 'f16';
+  // the menu's "Sınırsız yakıt" (state.fuelUnlimited): no challenge runs at all, so no personal bests and nothing for a
+  // leaderboard (they are flown with real fuel; scored entries from the menu force it: src/ui/menu.js startFree). The
+  // streak still counts the flight.
+  const scoring = !state.fuelUnlimited;
+  const NO_SCORE = 'Sınırsız yakıt: skor kaydedilmez';
   const ends = runwayEnds(world.runways);
   const spanScratch = { bottom: -Infinity, top: -Infinity };
   const groundAt = (x, z) => { const h = world.getGroundHeight(x, z); return Number.isFinite(h) ? h : 0; };
@@ -177,6 +183,7 @@ export function createFreeFlightChallenges(ctx) {
 
   // ---- actions ----
   function startEmergency(id) {
+    if (!scoring) { if (hud) hud.showMessage(NO_SCORE, 2200); return; }
     const r = tracker.start(id, s, f);
     if (!r.ok) { if (r.reason && hud) hud.showMessage(r.reason, 2200); dirty = true; return; }
     if (touch) panel.close();   // (desktop: the panel stays beside the view)
@@ -196,7 +203,7 @@ export function createFreeFlightChallenges(ctx) {
   function resultExtras(e, r, prog = null) {
     return {
       newBest: prog ? prog.newBest : false, prevBest: prog ? prog.prevBest : 0, best: progress[resultKey(e, r)] || null,
-      submit: r.ok && !r.submitted ? { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, assisted: !!r.assisted } : null,
+      submit: r.ok && !r.submitted ? { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted } : null,
       onPlay: () => playMission(e.id),
       // (the run's own day: an answer arriving after İstanbul midnight must not mark tomorrow's key)
       onSubmitted: (res) => { r.submitted = true; submitted.add(submissionKey(resultKey(e, r), e.board, r.assisted, r.score), res && res.best ? res.best.score : null); },
@@ -313,7 +320,7 @@ export function createFreeFlightChallenges(ctx) {
     // done / fail
     const r = data;
     if (e.def.objective && e.def.objective.profile && landing && landing.setProfile) landing.setProfile(null);
-    const prog = recordChallenge(resultKey(e, r), { ok: r.ok, score: r.score, stars: r.stars, ac, assisted: !!r.assisted, board: e.board,
+    const prog = recordChallenge(resultKey(e, r), { ok: r.ok, score: r.score, stars: r.stars, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted, board: e.board,
       sec: Number.isFinite(r.time) ? r.time : null, range: boardScoreRange(set, e.def) }, set.map);
     progress = loadChallengeProgress(set.map);
     session.push(r);
@@ -358,7 +365,7 @@ export function createFreeFlightChallenges(ctx) {
       if (worth && !x.r.submitted) {
         // (sent while in flight; a failed POST is kept, with its payload, for "Sıralama")
         const r = x.r, pk = resultKey(x.e, r), k = submissionKey(pk, x.e.board, r.assisted, r.score);
-        const o = { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, assisted: !!r.assisted };
+        const o = { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted };
         r.submitted = true;
         submitted.quiet(pk, k, o, () => submitQuiet({ board: boardFor(x.e.board, r.assisted), day: r.day || '', ...o }), r.day || '')
           .then((res) => { if (!res) r.submitted = false; });
@@ -393,7 +400,7 @@ export function createFreeFlightChallenges(ctx) {
       const card = card0 && !card0.assisted && apAtTouchdown ? { ...card0, assisted: true } : card0;
       const list = batch = [], notes = batchNotes = [];
       try {
-        tracker.onLanding(card, td);
+        if (scoring) tracker.onLanding(card, td);
         // retention: a landing finishes a flight (streak); runway landings in a row (badge)
         const lr = noteLanding(!!(card && card.onRunway && card.stars >= 1));
         const st = noteActivity('landing');
@@ -485,7 +492,7 @@ export function createFreeFlightChallenges(ctx) {
       s.hdg = Number(f.heading) || 0; s.pitch = Number(f.pitch) || 0; s.roll = Number(f.roll) || 0; s.onGround = !!f.onGround;
       if (!f.crashed) {
         lastAir.vs = s.vs; lastAir.pitch = s.pitch; lastAir.roll = s.roll; lastAir.ias = s.ias; lastAir.gear = Number(f.gear) || 0; lastAir.flaps = Number(f.flaps) || 0;
-        tracker.update(s);
+        if (scoring) tracker.update(s);
         // retention: 2 minutes in the air finish a flight for the daily streak (once per page)
         if (!airNoted && !s.onGround && (airT += dt) >= AIR_DAY_S) { airNoted = true; const st = noteActivity('air'); if (st && st.newDay) streakToast(st); }
       }
@@ -520,6 +527,7 @@ export function createFreeFlightChallenges(ctx) {
       const pr = progress[pkey(e)];
       v.status = e.status; v.done = !!(pr && pr.done); v.stars = pr ? pr.stars || 0 : 0;
       v.subWarn = false;
+      if (!scoring) { v.sub = NO_SCORE; v.subWarn = true; if (v.emergency) v.canStart = { ok: false, reason: NO_SCORE }; continue; }
       if (v.emergency) v.canStart = tracker.canStart(e.id, s, f);
       if (e.status === 'run' || e.status === 'armed') v.sub = e.progress(s) || 'Sürüyor';
       else if (v.emergency) { const c = v.canStart; v.sub = c.ok ? (pr && pr.done ? `Hazır · en iyin ${fmtInt(pr.best)}` : 'Hazır: Başlat ile arızayı şimdi başlat') : c.reason; v.subWarn = !c.ok; }

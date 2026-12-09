@@ -25,7 +25,7 @@ fn action(s: &str) -> Option<Action> {
         "apuStart" => Action::ApuStart, "gearAlternate" => Action::GearAlternate, "gear" => Action::Gear,
         "flapsDown" => Action::FlapsDown, "flapsUp" => Action::FlapsUp, "speedbrake" => Action::Speedbrake,
         "reverser" => Action::Reverser, "canopy" => Action::Canopy, "lights" => Action::Lights, "autopilot" => Action::Autopilot,
-        "nav" => Action::Nav, _ => return None,
+        "nav" => Action::Nav, "unlimitedFuel" => Action::UnlimitedFuel, _ => return None,
     })
 }
 

@@ -48,6 +48,7 @@ const ICON = {
   flapDn: '<path d="M4 9h11l4 5"/><path d="M12 15l3 3 3-3"/>',
   brake: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6"/><path d="M3 12h1.5M19.5 12H21"/>',
   speedbrake: '<path d="M3 15h18"/><path d="M8 15l4-7 4 7"/>',
+  flare: '<circle cx="12" cy="9" r="2.6"/><path d="M12 2.5v2M5.5 9h-2M20.5 9h-2M7.4 4.4l1.4 1.4M16.6 4.4l-1.4 1.4"/><path d="M10.5 12c-1 3-3 5-6 7.5M13.5 12c1 3 3 5 6 7.5"/>',
   smoke: '<path d="M3 16c3 0 3-3 6-3s3 3 6 3 3-3 6-3"/><path d="M3 10c3 0 3-3 6-3s3 3 6 3 3-3 6-3"/>',
   ap: '<circle cx="12" cy="12" r="8"/><path d="M4 12h5l3 4 3-4h5"/>',
   hover: '<path d="M3 7h18M12 7v4"/><path d="M7 14h10l-1.5 4h-7z"/><path d="M12 20.5v.5"/>',
@@ -211,15 +212,36 @@ html.gk-touch .gkn-btn, html.gk-touch .gkn-step button { min-height: 34px; }
 
 const ROT_SVG = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="15" y="5" width="18" height="34" rx="3.5"/><path d="M22 34h4"/><path d="M38 20a14 14 0 0 1-4 12M36 33l-2.5-.8.6-2.6"/></svg>';
 
+/**
+ * Where the free-flight challenges tab (GÖREV) goes on a phone: the next free slot of the top-right row (xr), unless
+ * it would cover the middle half of the heading tape, where the heading reads (a 667 px landscape phone with DUMAN and
+ * FLARE showing; the tape's ends it may cover, as before FLARE): then after the top-left buttons (xl) when they leave
+ * room before the tape, else under the row's last shown button (xv), the top banner
+ * (topW, centred) narrowed to stay clear of it. tape: the heading tape's box { left, right } or null.
+ * → { x, y, topW }
+ */
+export function challengeSlot({ xr, xv, xl, T, B, gap, W, topW, tape }) {
+  const q = tape ? (tape.right - tape.left) / 4 : 0;
+  if (!tape || !(xr < tape.right - q && xr + B > tape.left + q)) return { x: xr, y: T, topW };
+  if (xl + B <= tape.left - gap) return { x: xl, y: T, topW };
+  // (at least half the narrowest banner, 240 px, plus a gap right of the centre: the banner is clamped to 240 at least)
+  const x = Math.max(xv, Math.ceil(W / 2 + 120 + gap));
+  return { x, y: T + B + gap, topW: Math.max(240, Math.min(topW, 2 * (x - W / 2) - 16)) };
+}
+
 export function createTouchControls(hudRoot, { input, hud, getState = () => ({}) } = {}) {
   let active = false, built = false;
+  // what main.js set before the controls were built (a hybrid's first touch comes mid-flight): applied on build
+  const pend = { smoke: [false, false], flares: false };
   const api = {
     get active() { return active; },
     enable() { if (!active) { active = true; build(); } },
     update() {},
     sample() {},
     debug() { return { active }; },
-    setSmoke() {},
+    setSmoke(has, on = false) { pend.smoke = [!!has, !!on]; },
+    setFlares(has) { pend.flares = !!has; },
+    setFlareState() {},
   };
   if (touchMode()) api.enable();
   else if (typeof window !== 'undefined') {
@@ -257,6 +279,8 @@ export function createTouchControls(hudRoot, { input, hud, getState = () => ({})
     }, { passive: false });
     document.addEventListener('contextmenu', (e) => { if (!/INPUT|TEXTAREA/.test(e.target.tagName || '')) e.preventDefault(); });
     Object.assign(api, createControls(hudRoot, { input, hud, getState, api }));
+    api.setSmoke(...pend.smoke);
+    api.setFlares(pend.flares);
   }
   return api;
 }
@@ -355,6 +379,10 @@ function createControls(hudRoot, { input, hud, getState }) {
   // display liveries (src/app/smoke.js): DUMAN cycles the show smoke (the 'reverser' action of a smoke aircraft)
   const bSmoke = button('smoke', 'smoke', 'DUMAN', { onDown: act('reverser'), title: 'Gösteri dumanı' });
   let hasSmoke = false;
+  // display flares (fighters, src/app/flares.js): shown in the air only; held = the salvo repeats (unlimited mode)
+  const bFlare = button('flare', 'flare', 'FLARE', { onDown: () => { input.touch.flare = true; input.touch.flareTap = true; }, onUp: () => { input.touch.flare = false; }, title: 'Gösteri flare\'ı' });
+  let hasFlares = false, flareShown = false;
+  bFlare.b.style.display = 'none';
 
   // ---------- stick ----------
   const zone = el('div', 'gkx-zone', root);
@@ -613,11 +641,14 @@ function createControls(hudRoot, { input, hud, getState }) {
     sl.top = 26 * u; sl.H = Math.max(60, (sBot - sTop) - sl.top - 10 * u);
     buildMarks();
     // top right: AP, H.FREN (fixed wing) / FREN (helicopter), tilt centre
-    const topR = heli ? [bHover, bEmerg] : [bAP, bSB, ...(hasSmoke ? [bSmoke] : []), bEmerg];
+    // (FLARE takes a slot only while it shows, in the air: a landscape phone's row has no room to spare)
+    const topR = heli ? [bHover, bEmerg] : [bAP, bSB, ...(hasSmoke ? [bSmoke] : []), ...(flareShown ? [bFlare] : []), bEmerg];
     bSmoke.b.style.display = hasSmoke && !heli ? '' : 'none';
     if (tiltOn) topR.push(bTilt);
     let xr = W - R - B;
-    for (const o of topR) { place(o.b, xr, T); xr -= B + gap; }
+    let xv = xr;   // (the row's last shown button: ACİL keeps its slot hidden)
+    for (const o of topR) { place(o.b, xr, T); if (o.b.style.display !== 'none') xv = xr; xr -= B + gap; }
+    const xl = x;   // (the next free slot of the top-left row)
     // next to the slider: FLAP ▲ / FLAP ▼ | TAKIM / FREN (fixed wing), pedal strip + FREN (helicopter)
     const colR = W - R - sw - gap - B, colL = colR - gap - B;
     const row2 = H - Bm - B, row1 = row2 - gap - B;
@@ -657,13 +688,20 @@ function createControls(hudRoot, { input, hud, getState }) {
     // phones: the top banner fits between the HUD's speed and altitude columns
     const tapes = hudRoot.querySelectorAll('.gkh-layer .gkh-tape');
     const lt = tapes[0] && tapes[0].getBoundingClientRect(), rt = tapes[1] && tapes[1].getBoundingClientRect();
-    const topW = lt && rt && lt.width > 0 && rt.left > lt.right ? rt.left - lt.right - 16 : W - 2 * (L + 110);
-    html.setProperty('--gkx-top-w', `${Math.round(clamp(topW, 240, 560))}px`);
+    let topW = lt && rt && lt.width > 0 && rt.left > lt.right ? rt.left - lt.right - 16 : W - 2 * (L + 110);
     // free-flight challenges hook (src/ui/challenges-panel.js): the tab takes the next free slot of the top-right row;
     // the open panel uses the side area right of the stick's ring (preferably right of the stick zone), left of the
     // altitude column and of the buttons next to the lever, between the top row and the bottom controls
-    html.setProperty('--gkx-slot-l', `${Math.round(xr)}px`);
-    html.setProperty('--gkx-slot-t', `${Math.round(T)}px`);
+    // … unless it would sit on the heading tape (a 667 px landscape phone with DUMAN and FLARE): then after the top-left
+    // buttons when they leave room before the tape, else under the row's last button (the top banner narrows to stay
+    // clear of it)
+    const ht = tapes[2] && tapes[2].getBoundingClientRect();
+    const slot = challengeSlot({ xr, xv, xl, T, B, gap, W, topW, tape: ht && ht.width > 0 ? ht : null });
+    const slotX = slot.x, slotT = slot.y;
+    topW = slot.topW;
+    html.setProperty('--gkx-top-w', `${Math.round(clamp(topW, 240, 560))}px`);
+    html.setProperty('--gkx-slot-l', `${Math.round(slotX)}px`);
+    html.setProperty('--gkx-slot-t', `${Math.round(slotT)}px`);
     html.setProperty('--gkx-slot-s', `${B}px`);
     const colLeft = rt && rt.width > 0 ? rt.left : W - R - sw - gap - 70 * u;
     const sx1 = Math.min(colLeft, heli ? colR : colL) - gap;
@@ -695,7 +733,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     sl.pid = null; thr.classList.remove('live');
     pd.pid = null; pd.v = 0; pedKnob.style.transform = '';
     for (const o of Object.values(buttons)) o.release();
-    input.touch.pitch = input.touch.roll = input.touch.yaw = input.touch.brake = 0;
+    input.touch.pitch = input.touch.roll = input.touch.yaw = input.touch.brake = 0; input.touch.flare = false;
   }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
@@ -810,6 +848,16 @@ function createControls(hudRoot, { input, hud, getState }) {
     setSmoke(has, on = false) {
       if (hasSmoke !== !!has) { hasSmoke = !!has; layout(); }
       setState(bSmoke, on ? 'on' : '');
+    },
+    /** Flares on this aircraft (a slot in the top-right row; the button shows in the air only). */
+    setFlares(has) {
+      if (hasFlares !== !!has) { hasFlares = !!has; if (!hasFlares) { bFlare.release(); flareShown = false; bFlare.b.style.display = 'none'; } layout(); }
+    },
+    /** Every frame from main.js: in the air, the count / refill text under the label, `low` = none left. */
+    setFlareState(airborne, sub = '', low = false) {
+      const show = hasFlares && !!airborne;
+      if (show !== flareShown) { flareShown = show; bFlare.b.style.display = show ? '' : 'none'; if (!show) bFlare.release(); layout(); }
+      if (show) { setSub(bFlare, sub); setState(bFlare, low ? 'amber' : input.touch.flare ? 'hot' : ''); }
     },
     debug() {
       return {

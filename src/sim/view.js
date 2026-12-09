@@ -18,6 +18,7 @@ export class FlightView {
     Object.defineProperties(this, {
       _L: { value: layout }, _f64: { value: f64 }, _strings: { value: strings }, _refs: { value: refs },
       _host: { value: host, writable: true },
+      _fuelUnlimited: { value: false, writable: true },   // the menu's "Sınırsız yakıt" (setUnlimitedFuel)
       _i32: { value: new Int32Array(f64.buffer, f64.byteOffset + H.activeI32 * 8, 2) },
       _seq: { value: -1, writable: true }, _shapeSeq: { value: -1, writable: true }, _slot: { value: -1, writable: true },
       _handlers: { value: {} },
@@ -212,7 +213,18 @@ export class FlightView {
 
   // ------------------------------------------------------------------------------------------------- commands
   command(action) { return this._host.exec('command', action); }
-  reset(start, world, opts) { return this._host.exec('reset', start, opts); }   // (the world is the host's)
+  reset(start, world, opts) {   // (the world is the host's)
+    const r = this._host.exec('reset', start, opts);
+    if (this._fuelUnlimited) this._host.exec('command', 'unlimitedFuel');   // (the model clears it at every reset)
+    return r;
+  }
+  /** The menu's "Sınırsız yakıt" (free flight): no fuel burn from now on, kept across resets (missions, gpu-resume, R).
+   *  Off takes effect at the next reset (the model has no action that turns it off: main.js decides once per flight). */
+  setUnlimitedFuel(on) {
+    this._fuelUnlimited = !!on;
+    if (on) this._host.exec('command', 'unlimitedFuel');
+    return this._fuelUnlimited;
+  }
   setAssist(on) { this._host.exec('setAssist', on); return this.assist; }
   /** Weather (src/flight/weather.js settings, null = off); returns the normalized settings. */
   setWeather(cfg) { return this._host.exec('setWeather', cfg ?? null); }
@@ -227,7 +239,7 @@ export class FlightView {
   clearPendingThrottle() { return this._host.exec('clearPendingThrottle'); }
   step() { throw new Error('FlightView.step: the host steps the simulation (src/sim/host.js)'); }
 }
-for (const k of ['command', 'reset', 'setAssist', 'setWeather', 'engageNav', 'setRoute', 'failEngine', 'setAutopilotTargets', 'clearPendingThrottle', 'getVisualState', 'on', 'off', 'sync', 'step', '_dispatch', '_read', '_readMap', '_reshape', '_shapeOf', '_copy']) {
+for (const k of ['command', 'reset', 'setUnlimitedFuel', 'setAssist', 'setWeather', 'engageNav', 'setRoute', 'failEngine', 'setAutopilotTargets', 'clearPendingThrottle', 'getVisualState', 'on', 'off', 'sync', 'step', '_dispatch', '_read', '_readMap', '_reshape', '_shapeOf', '_copy']) {
   Object.defineProperty(FlightView.prototype, k, { enumerable: false });
 }
 

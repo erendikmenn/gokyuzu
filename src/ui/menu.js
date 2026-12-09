@@ -119,7 +119,7 @@ export function groupSpawns(spawns) {
 }
 
 const CSS = `
-.gkm { position: fixed; inset: 0; z-index: 30; overflow: hidden; color: var(--gk-fg); font-family: var(--gk-sans);
+.gkm { position: fixed; inset: 0; z-index: 30; overflow: hidden; overflow: clip; color: var(--gk-fg); font-family: var(--gk-sans);
   background: #0a1322; --u: 1; --u1: calc(1px * var(--u));
   -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; font-variant-numeric: tabular-nums; }
 .gkm * { box-sizing: border-box; }
@@ -212,9 +212,9 @@ const CSS = `
   padding: calc(14 * var(--u1)) calc(16 * var(--u1)); border-radius: calc(14 * var(--u1));
   background: #0c1424; border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 20px 50px rgba(0, 0, 0, .5); }
 .gkm-ctrl[hidden] { display: none; }
-.gkm-ctrl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: calc(4 * var(--u1)) calc(16 * var(--u1)); margin: calc(8 * var(--u1)) 0 calc(12 * var(--u1)); }
+.gkm-ctrl-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: calc(4 * var(--u1)) calc(16 * var(--u1)); margin: calc(8 * var(--u1)) 0 calc(12 * var(--u1)); }
 .gkm-ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: calc(6 * var(--u1)); font-size: calc(12 * var(--u1)); color: rgba(226, 236, 250, .82); min-width: 0; }
-.gkm-ctrl-row > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkm-ctrl-row > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .gkm-ctrl-row .gk-keys kbd { font-size: calc(10 * var(--u1)); padding: calc(1 * var(--u1)) calc(5 * var(--u1)); border-radius: 5px; }
 .gkm-keys { display: flex; flex-wrap: wrap; gap: calc(6 * var(--u1)) calc(16 * var(--u1)); padding-top: calc(10 * var(--u1)); border-top: 1px solid rgba(255, 255, 255, .08);
   font-size: calc(11.5 * var(--u1)); color: var(--gk-dim); }
@@ -311,10 +311,10 @@ const CSS = `
   box-shadow: 0 24px 60px rgba(0, 0, 0, .35); overflow: hidden; }
 .gkm-side-top { padding: calc(14 * var(--u1)) calc(16 * var(--u1)) 0; }
 .gkm-maps { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .06); }
-.gkm-maps button, .gkm-tod button { padding: max(6px, calc(7 * var(--u1))) 4px; border: 0; border-radius: 9px; background: none; cursor: pointer; color: var(--gk-dim) !important;
+.gkm-maps button, .gkm-tod button, .gkm-seg button { padding: max(6px, calc(7 * var(--u1))) 4px; border: 0; border-radius: 9px; background: none; cursor: pointer; color: var(--gk-dim) !important;
   font: 700 max(12px, calc(12.5 * var(--u1))) var(--gk-sans) !important; white-space: nowrap; }
-.gkm-maps [aria-checked=true], .gkm-tod [aria-checked=true] { color: #ffe2d2 !important; background: rgba(255, 107, 61, .12); box-shadow: inset 0 0 0 1px rgba(255, 130, 80, .6); }
-.gkm-maps button:focus-visible, .gkm-tod button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.gkm-maps [aria-checked=true], .gkm-tod [aria-checked=true], .gkm-seg [aria-checked=true] { color: #ffe2d2 !important; background: rgba(255, 107, 61, .12); box-shadow: inset 0 0 0 1px rgba(255, 130, 80, .6); }
+.gkm-maps button:focus-visible, .gkm-tod button:focus-visible, .gkm-seg button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .gkm-side-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: calc(240 * var(--u1)) minmax(0, 1fr); gap: calc(16 * var(--u1));
   padding: calc(14 * var(--u1)) calc(16 * var(--u1)) 0; }
 .gkm-side-map { display: flex; flex-direction: column; gap: calc(12 * var(--u1)); min-width: 0; }
@@ -329,6 +329,16 @@ const CSS = `
 .gkm-tod[hidden] { display: none; }
 .gkm-tod button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .gkm-tod svg { width: max(13px, calc(14 * var(--u1))); height: max(13px, calc(14 * var(--u1))); }
+/* flight settings (free flight): one row each, a label and a two-way segment like the day / night one */
+.gkm-sets { display: grid; gap: calc(8 * var(--u1)); min-width: 0; }
+.gkm-set { display: grid; grid-template-columns: calc(58 * var(--u1)) minmax(0, 1fr); align-items: center; gap: calc(8 * var(--u1)); min-width: 0; }
+.gkm-set[hidden] { display: none; }
+.gkm-set > .gkm-h { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkm-set-i { display: none; color: var(--gk-dim); }
+.gkm-set-n { grid-column: 2; margin-top: calc(-2 * var(--u1)); font-size: calc(11 * var(--u1)); line-height: 1.35; color: var(--gk-dim); }
+.gkm-set-i svg { display: block; width: 16px; height: 16px; }
+.gkm-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .06); min-width: 0; }
+.gkm-seg button { overflow: hidden; text-overflow: ellipsis; }
 .gkm-list { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .gkm-list > .gkm-h { padding: 0 calc(8 * var(--u1)) calc(4 * var(--u1)); }
 .gkm-spawns { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: calc(4 * var(--u1)) 0 calc(12 * var(--u1)); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent;
@@ -396,6 +406,8 @@ const CARD_GRADIENTS = {
 };
 
 const PLANE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5A1.5 1.5 0 0 0 11.5 2 1.5 1.5 0 0 0 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>';
+const FLARE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/><circle cx="12" cy="12" r="1.6"/></svg>';
+const FUEL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M6.5 8h6M15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V9l-3-3"/></svg>';
 const SUN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const MOON_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
 const ARROW_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
@@ -542,7 +554,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
           }
           liveryLists.set(a.id, out);
           if (!closed) { const i = list.indexOf(a); if (i >= 0) cardThumb(i); }
-          if (!closed && currentAircraft() === a && out.length) { renderHero(false); refresh(); }
+          if (!closed && currentAircraft() === a && out.length) { renderHero(false); renderControls(); refresh(); }
         });
     }
     const liveriesOf = (a) => (a && liveryLists.get(a.id)) || [];
@@ -709,7 +721,8 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       b.setAttribute('role', 'radio');
       b.dataset.tod = id;
       b.innerHTML = icon;
-      b.append(label);
+      el('span', null, b, label);
+      b.setAttribute('aria-label', label);   // (landscape phones show the icon only)
       b.addEventListener('click', () => setTod(id));
       return b;
     });
@@ -719,6 +732,69 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       setTod(nightPick ? 'day' : 'night');
       todBtns.find((b) => b.getAttribute('aria-checked') === 'true').focus();
     });
+    // flight settings (free flight; a mission brings its own): a label and a two-way segment per setting, kept in
+    // localStorage (gokyuzu-sf.menu.<id>); addSetting is the one way in (the akrobasi line adds "Flare" through it)
+    const sets = el('div', 'gkm-sets', sideMap);
+    const settings = new Map();   // id → { value, row, btns, opts }
+    // show(aircraft) → false hides the row for that aircraft (e.g. flares: fighters only); its value is kept
+    function addSetting({ id, label, options, value, hint = '', show = null, icon = '', note = '' }) {
+      const row = el('div', 'gkm-set', sets);
+      row.dataset.set = id;
+      el('span', 'gkm-h', row, label);
+      const ic = el('span', 'gkm-set-i', row);   // (landscape phones: the icon stands for the label)
+      ic.setAttribute('aria-hidden', 'true');
+      ic.innerHTML = icon;
+      ic.title = label;
+      const seg = el('div', 'gkm-seg', row);
+      seg.setAttribute('role', 'radiogroup');
+      seg.setAttribute('aria-label', label);
+      const st = { value: options.some((o) => o.id === value) ? value : options[0].id, row, opts: options, btns: [], show };
+      st.btns = options.map((o) => {
+        const b = el('button', null, seg, o.label);
+        b.type = 'button';
+        b.setAttribute('role', 'radio');
+        b.dataset.v = o.id;
+        if (o.title || hint) b.title = o.title || hint;
+        b.addEventListener('click', () => setSetting(id, o.id));
+        return b;
+      });
+      seg.addEventListener('keydown', (e) => {   // radio-group arrows (the menu's own arrow keys stay outside the group)
+        if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
+        e.preventDefault(); e.stopPropagation();
+        const i = st.opts.findIndex((o) => o.id === st.value), n = st.opts.length;
+        setSetting(id, st.opts[(i + (/Right|Down/.test(e.key) ? 1 : -1) + n) % n].id);
+        st.btns.find((b) => b.dataset.v === st.value).focus();
+      });
+      if (note) el('div', 'gkm-set-n', row, note);   // (desktop: a line under the segment; phones: the buttons' titles)
+      settings.set(id, st);
+      paintSetting(st);
+      return st;
+    }
+    function paintSetting(st) {
+      st.btns.forEach((b) => { const on = b.dataset.v === st.value; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
+    }
+    function setSetting(id, v) {
+      const st = settings.get(id);
+      if (!st) return;
+      storageSet(`${STORE_KEY}.${id}`, v);   // (also when it is on screen already: a ?fuel= link shows a value not stored)
+      if (st.value === v) return;
+      st.value = v;
+      paintSetting(st);
+      refresh();
+    }
+    const settingOf = (id) => (settings.has(id) ? settings.get(id).value : undefined);
+    // fuel: "Gerçekçi" burns it (default), "Sınırsız" holds the tank where it starts (src/sim/view.js setUnlimitedFuel)
+    const urlFuel = new URLSearchParams(location.search).get('fuel');
+    addSetting({ id: 'fuel', label: 'Yakıt', icon: FUEL_ICON, value: urlFuel === 'unlimited' || urlFuel === 'real' ? urlFuel : storageGet(`${STORE_KEY}.fuel`) || 'real',
+      options: [{ id: 'real', label: 'Gerçekçi', title: 'Yakıt uçtukça azalır, biterse motor durur' },
+        { id: 'unlimited', label: 'Sınırsız', title: 'Yakıt bitmez, düşük yakıt uyarısı yanmaz (görevler her zaman gerçekçi)' }] });
+    // flares (fighters; the akrobasi line's game side reads choice.flares, ?flares= and gokyuzu-sf.menu.flares)
+    const urlFlares = new URLSearchParams(location.search).get('flares');
+    addSetting({ id: 'flares', label: 'Flare', icon: FLARE_ICON, show: (a) => !!a && a.category === 'fighter',
+      value: urlFlares === 'limited' || urlFlares === 'unlimited' ? urlFlares : storageGet(`${STORE_KEY}.flares`) || 'limited',
+      note: 'Sınırlı: 10 hak, ilk atıştan 2 dk sonra dolar · Sınırsız: basılı tuttukça atar',
+      options: [{ id: 'limited', label: 'Sınırlı', title: 'Havada Boşluk: flare · 10 hak, ilk atıştan 2 dakika sonra hepsi dolar' },
+        { id: 'unlimited', label: 'Sınırsız', title: 'Havada Boşluk: basılı tuttukça salvo atar' }] });
     const listBox = el('div', 'gkm-list', sideBody);
     el('div', 'gkm-h', listBox, 'Başlangıç listesi');
     const spWrap = el('div', 'gkm-spawns', listBox);
@@ -847,7 +923,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         const dot = el('i', null, b);
         dot.style.background = `linear-gradient(135deg, ${o.swatch[0]} 50%, ${o.swatch[1]} 50%)`;
         el('span', null, b, o.name);
-        b.addEventListener('click', () => { liveries[a.id] = o.id; storageSet(`${STORE_KEY}.liveries`, liveries); sync(); cardThumb(list.indexOf(a)); refresh(); });
+        b.addEventListener('click', () => { liveries[a.id] = o.id; storageSet(`${STORE_KEY}.liveries`, liveries); sync(); cardThumb(list.indexOf(a)); renderControls(); refresh(); });
         return b;
       });
       function sync() {
@@ -863,13 +939,21 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       });
       sync();
     }
+    // a display livery (SoloTürk, Türk Yıldızları): smoke and flares instead of Kokpit / Duraklat (10 rows at most)
+    function withDisplay(rows, a) {
+      if (!a || a.category !== 'fighter' || !liveryFor(a)) return rows;
+      const out = rows.filter((r) => r[1] !== 'Kokpit' && r[1] !== 'Duraklat');
+      const at = out.findIndex((r) => r[1] === 'Tüm kontroller');
+      out.splice(at < 0 ? out.length : at, 0, ['N', 'Gösteri dumanı'], ['Boşluk', 'Flare (havada)']);
+      return out;
+    }
     function renderControls() {
       const a = currentAircraft();
       const cat = (a && a.category) || 'airliner';
       controlRows(cat).then((rows) => {
         if (closed || !rows || ((currentAircraft() && currentAircraft().category) || 'airliner') !== cat) return;
         ctrlGrid.textContent = '';
-        for (const [keys, label] of rows.slice(0, 10)) {
+        for (const [keys, label] of withDisplay(rows, currentAircraft()).slice(0, 10)) {
           const r = el('div', 'gkm-ctrl-row', ctrlGrid);
           el('span', null, r, label);
           keyChips(r, keys);
@@ -880,7 +964,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       const extra = MENU_CONTROLS[cat] || [];
       // helicopters replace the stick/throttle rows with cyclic / pedals / collective
       const rows = cat === 'helicopter' ? [extra[2], extra[1], extra[0], ...common.slice(4)] : [...common, ...extra];
-      for (const [keys, label] of rows.filter(Boolean).slice(0, 10)) {
+      for (const [keys, label] of withDisplay(rows.filter(Boolean), a).slice(0, 10)) {
         const r = el('div', 'gkm-ctrl-row', ctrlGrid);
         el('span', null, r, label);
         keyChips(r, keys);
@@ -888,6 +972,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     }
 
     function refresh() {
+      for (const st of settings.values()) st.row.hidden = !!(st.show && !st.show(currentAircraft()));
       const a = currentAircraft();
       cards.forEach((b, i) => { b.setAttribute('aria-checked', String(i === acIndex)); b.tabIndex = i === acIndex ? 0 : -1; });
       for (const [id, { b, rec }] of spawnButtons) {
@@ -909,7 +994,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       spawnMap.setSelected(spawnId);
       const info = a ? AIRCRAFT_INFO[a.id] : null;
       const liv = liveriesOf(a).find((l) => l.id === liveryFor(a)) || null;
-      flyBtn.setAttribute('aria-label', a ? `Uç: ${(info && info.short) || a.name}${liv ? ` ${liv.name}` : ''} · ${apt ? `${apt.short} ` : ''}${lab.title}${night ? ' · gece' : ''}` : 'Uç');
+      flyBtn.setAttribute('aria-label', a ? `Uç: ${(info && info.short) || a.name}${liv ? ` ${liv.name}` : ''} · ${apt ? `${apt.short} ` : ''}${lab.title}${night ? ' · gece' : ''}${settingOf('fuel') === 'unlimited' ? ' · sınırsız yakıt' : ''}` : 'Uç');
     }
 
     function selectAircraft(i, user) {
@@ -980,7 +1065,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       persist();
       if (touch) enterFullscreen();   // touch hook: Android Chrome goes fullscreen + landscape inside this tap
       const s = currentSpawn();
-      const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId, livery: liveryFor(a), night };
+      const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId, livery: liveryFor(a), night, fuel: settingOf('fuel'), flares: settingOf('flares') };
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       cleanup();
       if (hintBox && hintBox.el.isConnected) hintBox.el.remove();
@@ -1020,7 +1105,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         sp = m ? m.id : null;
       }
       const map = sel.map || mapId;
-      const result = { aircraftId: a.id, spawnId: sp || (map === mapId ? spawnId || defSpawn(a) : null), map, livery: liveryFor(a), night: nightPick && NIGHT_MAPS.includes(map) };   // (a weekly challenge may fly the other map)
+      const result = { aircraftId: a.id, spawnId: sp || (map === mapId ? spawnId || defSpawn(a) : null), map, livery: liveryFor(a), night: nightPick && NIGHT_MAPS.includes(map), fuel: 'real', flares: settingOf('flares') };   // (a scored challenge: always real fuel)   // (a weekly challenge may fly the other map)
       const s = spawns.find((x) => x.id === result.spawnId);
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       shared.retentionIntent = { track: sel.track, final: !!sel.final };
@@ -1051,7 +1136,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (closed || shared.modalOpen) return;            // the settings / credits modal handles its own keys
       // the paint chips' radio group moves with the arrows itself (its handler stops the event there)
       if ((e.code === 'ArrowRight' || e.code === 'ArrowLeft') && e.target && e.target.closest && e.target.closest('.gkm-paint')) return;
-      if (/^Arrow/.test(e.code) && e.target && e.target.closest && e.target.closest('.gkm-tod, .gkm-maps')) return;   // (the day / night and map groups)
+      if (/^Arrow/.test(e.code) && e.target && e.target.closest && e.target.closest('.gkm-tod, .gkm-maps, .gkm-seg')) return;   // (the day / night and map groups)
       e.stopPropagation();
       if (e.type !== 'keydown' || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.code;

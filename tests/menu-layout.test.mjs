@@ -94,6 +94,9 @@ try {
   const c1 = await st();
   const ctrlRows = await page.evaluate(() => document.querySelectorAll('.gkm-ctrl-row').length);
   check('key F1: the controls card opens with the basic keys', c1.ctrl && ctrlRows >= 6, `rows ${ctrlRows}`);
+  // the menu never scrolls sideways (focus inside the card, the backdrop's bleed: overflow clip, not just hidden)
+  const sl = await page.evaluate(() => { const g = document.querySelector('.gkm'); g.scrollLeft = 60; g.scrollTop = 60; return [g.scrollLeft, g.scrollTop]; });
+  check('the menu cannot be scrolled sideways (controls card open)', sl[0] === 0 && sl[1] === 0, JSON.stringify(sl));
   await page.keyboard.press('Escape');
   check('key Esc: the controls card closes', !(await st()).ctrl);
   await page.locator('.gkm-tod [aria-checked="true"]').focus();
@@ -105,6 +108,23 @@ try {
   await page.locator('.gkm-tod [data-tod="day"]').click();
   check('"Gündüz": back to day', !(await st()).night);
   await page.locator('.gkm-tod [data-tod="night"]').click();
+  // fuel: "Gerçekçi" by default, "Sınırsız" with the arrows inside its segment (the aircraft stays), remembered
+  const fuel = () => page.evaluate(() => { const b = document.querySelector('.gkm-set[data-set="fuel"] [aria-checked="true"]'); return b && b.dataset.v; });
+  check('fuel: "Gerçekçi" by default', (await fuel()) === 'real', String(await fuel()));
+  await page.locator('.gkm-set[data-set="fuel"] [aria-checked="true"]').focus();
+  await page.keyboard.press('ArrowRight');
+  const f1 = { fuel: await fuel(), ac: (await st()).ac, stored: await page.evaluate(() => localStorage.getItem('gokyuzu-sf.menu.fuel')) };
+  check('fuel: "Sınırsız" with the keyboard (arrows stay in the group), remembered', f1.fuel === 'unlimited' && f1.ac === 0 && /unlimited/.test(f1.stored || ''), JSON.stringify(f1));
+  // flares: fighters only (the F-16 is selected), "Sınırlı" by default, remembered; hidden for an airliner
+  const flare = () => page.evaluate(() => { const r = document.querySelector('.gkm-set[data-set="flares"]'); const b = r && r.querySelector('[aria-checked="true"]'); return { shown: !!r && !r.hidden, v: b && b.dataset.v }; });
+  check('flares: shown for the F-16, "Sınırlı" by default', JSON.stringify(await flare()) === JSON.stringify({ shown: true, v: 'limited' }), JSON.stringify(await flare()));
+  await page.locator('.gkm-set[data-set="flares"] [data-v="unlimited"]').click();
+  const fl1 = { ...(await flare()), stored: await page.evaluate(() => localStorage.getItem('gokyuzu-sf.menu.flares')) };
+  check('flares: "Sınırsız" remembered', fl1.v === 'unlimited' && /unlimited/.test(fl1.stored || ''), JSON.stringify(fl1));
+  await page.locator('.gkm-fly').focus();
+  await page.keyboard.press('Digit3');   // Airbus A320neo
+  check('flares: hidden for an airliner (fuel stays)', !(await flare()).shown && (await fuel()) === 'unlimited', JSON.stringify(await flare()));
+  await page.keyboard.press('Digit1');
   // the streak card opens on screen (the pill sits at the bottom of the menu)
   await page.locator('.gkr-pill').click();
   const pop = await page.evaluate(() => { const p = document.querySelector('.gkr-pop'); if (!p) return null; const r = p.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight }; });
@@ -132,12 +152,16 @@ try {
   await page.waitForTimeout(1900);
   await page.evaluate(() => { for (const n of document.querySelectorAll('.gkp-hint, [role="alertdialog"]')) if (!n.closest('.gkm')) n.remove(); });
   check('"Gece" kept after a reload', await page.evaluate(() => document.querySelector('.gkm').classList.contains('gkm-night')));
+  check('"Sınırsız yakıt" kept after a reload', (await fuel()) === 'unlimited', String(await fuel()));
   await page.locator('.gkm-fly').focus();
   await page.keyboard.press('Enter');
   await page.waitForSelector('.gkm.gkm-out', { timeout: 3000 }).catch(() => {});
   check('key Enter: "Uç" closes the menu', await page.evaluate(() => !!document.querySelector('.gkm.gkm-out') || !document.querySelector('.gkm')));
   const flight = await page.waitForFunction(() => window.__game && window.__game.choice && { night: window.__game.night, choice: window.__game.choice.night, map: window.__game.choice.map }, null, { timeout: 20000 }).then((h) => h.jsonValue()).catch(() => null);
   check('the flight starts at night on İstanbul (state.night)', flight && flight.night === true && flight.choice === true && flight.map === 'ist', JSON.stringify(flight));
+  // unlimited fuel reaches the flight (the model side: tests/sim-wasm.test.mjs, tests/sim-view.test.mjs)
+  const fu = await page.waitForFunction(() => window.__game && window.__game.choice && { on: window.__game.fuelUnlimited, choice: window.__game.choice.fuel, flares: window.__game.choice.flares }, null, { timeout: 20000 }).then((h) => h.jsonValue()).catch(() => null);
+  check('the flight starts with "Sınırsız yakıt" (state.fuelUnlimited) and the flare choice (choice.flares)', fu && fu.on === true && fu.choice === 'unlimited' && fu.flares === 'unlimited', JSON.stringify(fu));
   await ctx.close();
 } catch (e) {
   check('menu test ran', false, e && e.stack);

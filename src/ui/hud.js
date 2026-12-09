@@ -416,6 +416,8 @@ export function createHUD(container) {
   // frozen crash, parked with the engines steady: nothing is drawn at all). Written into a fixed array (no garbage).
   const SIG_N = 40, sigA = new Float64Array(SIG_N), sigB = new Float64Array(SIG_N);
   let sigCur = sigA, sigPrev = sigB, sigDirty = true;
+  let flarePill = null;
+  let helpExtra = null;    // extra F1 help sections: [{ title, rows: [[keys, label], …] }] (display aircraft: src/app/display-tips.js)   // fighters: { text, state } (src/app/flares.js via hud.setFlares), null: none
   function signature(f) {
     const q = sigCur; let i = 0;
     const p = f.position, o = f.quaternion, v = f.velocity, ap = f.autopilot, w = f.warnings, n = f.nav;
@@ -1123,6 +1125,10 @@ export function createHUD(container) {
       x = pill(c, x, y, 'SPD BRK', num(f.speedbrake) > 0.05 ? 1 : 0);
       x = pill(c, x, y, f.parkingBrake ? 'PARK' : 'FREN', brakes || f.parkingBrake ? 1 : 0);
       if (f.flapsLabel) pill(c, x, y, `FLAP ${f.flapsLabel}`, num(f.flaps) > 0.05 ? 2 : 0);
+      if (flarePill) {   // right of the gear lights (the pill row below is full)
+        c.font = F(750, 9.5, 0);
+        pill(c, W - 14 - (c.measureText(flarePill.text).width + 14), 60, flarePill.text, flarePill.state);
+      }
     } else if (category === 'helicopter') {
       const tq = torquePct(f), nr = nrPct(f);
       arcGauge(c, 52, 64, 36, tq, { min: 0, max: 120, green: [0, 100], amber: [100, 110], red: 110, label: 'TRQ %', text: String(Math.round(tq)), big: true });
@@ -1427,6 +1433,14 @@ export function createHUD(container) {
       keyChips(row, b.keys);
       el('span', 'gkh-hl', row, b.label ?? '');
     }
+    for (const sec of helpExtra || []) {
+      el('div', 'gkh-help-sec', helpCard, sec.title);
+      for (const [keys, label] of sec.rows) {
+        const row = el('div', 'gkh-hrow gkh-hrow-wide', helpCard);
+        keyChips(row, keys);
+        el('span', 'gkh-hl', row, label);
+      }
+    }
     el('div', 'gkh-help-sec', helpCard, 'Kameralar');
     const cams = el('div', 'gkh-cams', helpCard);
     for (const [id, name] of Object.entries(CAMERA_NAMES)) el('span', id === shared.cameraMode ? 'on' : '', cams, name);
@@ -1591,6 +1605,16 @@ export function createHUD(container) {
       if (infoTimer <= 0) { infoTimer = 0.25; updateInfo(f, infoArg.world, panels); }
       if (panels && due(T_MAP, hzPanels, now)) drawMinimap(f, infoArg.world);
       redrawAll = false;
+    },
+    /** Extra F1 help sections ([{ title, rows: [[keys, label]] }] or null), shown under the aircraft's keys. */
+    setHelpExtra(sections) {
+      helpExtra = Array.isArray(sections) && sections.length ? sections : null;
+      if (help.classList.contains('show')) buildHelp(helpBindings || []); else helpCard.textContent = '';   // (rebuilt when next shown)
+    },
+    /** Fighters' flare pill on the systems panel: text ('FLR 7', 'FLR 0 1:32', 'FLR ∞'), state as pill(); null hides it. */
+    setFlares(text, state = 0) {
+      const v = text ? { text: String(text), state } : null;
+      if ((v && v.text) !== (flarePill && flarePill.text) || (v && v.state) !== (flarePill && flarePill.state)) { flarePill = v; sigDirty = true; }
     },
     showMessage(textStr, ms = 1500) {
       const str = String(textStr ?? '');
