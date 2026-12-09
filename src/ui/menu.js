@@ -767,8 +767,8 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const urlFlares = new URLSearchParams(location.search).get('flares');
     addSetting({ id: 'flares', label: 'Flare', icon: FLARE_ICON, show: (a) => !!a && a.category === 'fighter',
       value: urlFlares === 'limited' || urlFlares === 'unlimited' ? urlFlares : storageGet(`${STORE_KEY}.flares`) || 'limited',
-      note: 'Sınırlı: 10 hak, 2 dakikada dolar · Sınırsız: basılı tuttukça atar',
-      options: [{ id: 'limited', label: 'Sınırlı', title: 'Havada Boşluk: flare · 10 hak, bitince 2 dakikada dolar' },
+      note: 'Sınırlı: 10 hak, ilk atıştan 2 dk sonra dolar · Sınırsız: basılı tuttukça atar',
+      options: [{ id: 'limited', label: 'Sınırlı', title: 'Havada Boşluk: flare · 10 hak, ilk atıştan 2 dakika sonra hepsi dolar' },
         { id: 'unlimited', label: 'Sınırsız', title: 'Havada Boşluk: basılı tuttukça salvo atar' }] });
     const listBox = el('div', 'gkm-list', sideBody);
     el('div', 'gkm-h', listBox, 'Başlangıç listesi');
