@@ -1,7 +1,9 @@
 """Local brand / markings opt-ins: files outside git, used only when present.
 
-The repository carries no third-party trademarks: every build script paints a fictional default (the "Gökyüzü" house
-livery TC-GKA / TC-GKB, neutral hangar lettering, fictional military markings). Anything else (a real airline livery,
+Apart from the two published display-team liveries (SoloTürk, Türk Yıldızları: blender/aircraft/<aircraft>/liveries/,
+display_livery() below, ASSETS-LICENSE.md "Display-team liveries"), the repository carries no third-party trademarks:
+every build script paints a fictional default (the "Gökyüzü" house livery TC-GKA / TC-GKB, neutral hangar lettering,
+fictional military markings). Anything else (a real airline livery,
 company lettering, real military insignia and serials) lives in a local brand directory outside git and is picked up
 by generic hooks:
 
@@ -144,6 +146,27 @@ def display_livery_names(aircraft):
                     names.append(n)
     return names
 
+
+
+def write_livery_index(idx_path, aircraft, name, entry):
+    """Merges `entry` as livery `name` into the game's livery index (assets/aircraft/<aircraft>/liveries.json, built
+    one livery at a time) and keeps a single default: when several entries carry default: true, a repository livery
+    (the published display livery) wins over a local brand one, then the first name. src/aircraft/livery.js takes the
+    first default it finds, so two would leave the choice to the order of the file."""
+    try:
+        with open(idx_path, encoding='utf-8') as f:
+            idx = json.load(f)
+    except (OSError, ValueError):
+        idx = {}
+    idx[name] = entry
+    defaults = sorted((k for k, e in idx.items() if isinstance(e, dict) and e.get('default') is True),
+                      key=lambda k: (repo_livery_path(aircraft, k) is None, k))
+    for k in defaults[1:]:
+        idx[k] = {key: v for key, v in idx[k].items() if key != 'default'}
+    os.makedirs(os.path.dirname(os.path.abspath(idx_path)), exist_ok=True)
+    with open(idx_path, 'w', encoding='utf-8') as f:
+        json.dump(idx, f, ensure_ascii=False, indent=1, sort_keys=True)
+    return idx
 
 def markings(aircraft, defaults):
     """Military markings of one aircraft: the fictional `defaults` updated by markings.json[aircraft] (if present)."""

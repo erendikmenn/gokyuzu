@@ -617,15 +617,8 @@ def main():
         img.resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, f'skin_color_{LIVERY}_lod.jpg'), quality=90)
         img.resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, f'skin_color_{LIVERY}_preview.jpg'), quality=85)
         # the game's livery index: one entry per built livery (merged, so several liveries can be built one by one)
-        idx_p = os.path.join(OUT, '..', 'liveries.json')
-        try:
-            with open(idx_p, encoding='utf-8') as f:
-                idx = json.load(f)
-        except (OSError, ValueError):
-            idx = {}
-        idx[LIVERY] = {**LIV.META, 'url': f'f16_livery_{LIVERY}.glb'}
-        with open(idx_p, 'w', encoding='utf-8') as f:
-            json.dump(idx, f, ensure_ascii=False, indent=1, sort_keys=True)
+        brand.write_livery_index(os.path.join(OUT, '..', 'liveries.json'), 'f16', LIVERY,
+                                 {**LIV.META, 'url': f'f16_livery_{LIVERY}.glb'})
         print(f'[tex] livery {LIVERY} done {time.time() - t0:.1f}s')
         return
     img.save(os.path.join(OUT, 'skin_color.jpg'), quality=92)

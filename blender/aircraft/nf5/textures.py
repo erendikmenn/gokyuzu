@@ -36,7 +36,7 @@ import geom as G  # noqa: E402
 import brand  # noqa: E402
 
 CACHE = os.path.join(REPO, 'assets', 'aircraft', 'nf5', '_bake')
-OUT = os.path.join(REPO, 'assets', 'aircraft', 'nf5', 'tex')
+OUT = os.path.abspath(os.environ.get('GOKYUZU_TEX_OUT') or os.path.join(REPO, 'assets', 'aircraft', 'nf5', 'tex'))
 # must match skin.py
 POS_OFF = np.array([4.5, 15.0 - G.CG_S, 1.5], np.float32)
 POS_SCALE = np.array([9.0, 15.5, 5.0], np.float32)
@@ -378,15 +378,8 @@ def build(livery=None):
             out.resize((n, n), Image.LANCZOS).save(os.path.join(OUT, name), quality=90)
     del img
     if LIV is not None:
-        idx_p = os.path.join(OUT, '..', 'liveries.json')
-        try:
-            with open(idx_p, encoding='utf-8') as f:
-                idx = json.load(f)
-        except (OSError, ValueError):
-            idx = {}
-        idx[livery] = {**LIV.META, 'url': f'nf5_livery_{livery}.glb'}
-        with open(idx_p, 'w', encoding='utf-8') as f:
-            json.dump(idx, f, ensure_ascii=False, indent=1, sort_keys=True)
+        brand.write_livery_index(os.path.join(OUT, '..', 'liveries.json'), 'nf5', livery,
+                                 {**LIV.META, 'url': f'nf5_livery_{livery}.glb'})
         print(f'[nf5 tex] livery {livery} done {time.time() - t0:.1f}s')
         return
 
