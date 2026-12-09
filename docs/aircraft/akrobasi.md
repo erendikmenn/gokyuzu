@@ -214,7 +214,20 @@ Karşılaştırma: F-16 5,10 MB, F-22 4,53 MB masaüstü. Renk haritası ETC1S, 
 
 ## 7. Telefon bütçesi
 
-(Mac mini ölçümü, `tools/perf/remote_run.sh`: eklenecek.)
+Mac mini, `phone-cpu4` profili, run `20261208T232538Z-0ad4fe8318ec` (commit 0ad4fe8). Sahne: SFO üstü 700 m, takip kamerası, otopilot; her vaka temiz tarayıcıda 2 tekrar, karışık sıra. Çökme yok.
+
+| Vaka | Kare süresi p50 / p95 (ms) |
+|---|---|
+| F-16, duman kapalı | 16,5 / 20,8 · 16,4 / 21,0 |
+| NF-5A, duman kapalı | 16,4 / 20,9 · 16,6 / 21,0 |
+| NF-5A, duman açık, 0–10 s | 16,4 / 20,8 · 16,5 / 21,0 |
+| NF-5A, duman açık, 60–70 s (halka tampon dolu) | 16,4 / 21,0 · 16,4 / 21,0 |
+
+- Sonuç: NF-5A ve dumanın kare süresine ölçülebilir etkisi yok.
+- Çekinceler:
+  - Kare süreleri 60 Hz sınırında (p50 ≈ 16,5 ms). Bu sınırın altında kalan GPU maliyeti bu ölçümde görünmez.
+  - GPU süresi ve çizim sayısı bu yolda kayda geçmedi (`&gputime=1` değer vermedi). Dumanın açıldığı yalnız N tuşuna basılmasından biliniyor; çizim sayısıyla doğrulanmadı.
+- Duman tasarım gereği tek çizim çağrısıdır; NF-5A uçuşta ~28 çizim çağrısıyla F-16'dan fazla değildir.
 
 ## 8. Lisans ve atıf
 
