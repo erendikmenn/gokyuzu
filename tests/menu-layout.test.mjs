@@ -111,14 +111,21 @@ try {
   check('streak card: opens inside the screen', pop && pop.top >= 0 && pop.bottom <= pop.h + 1, JSON.stringify(pop));
   await page.keyboard.press('Escape');
   // San Francisco: no night (no ground light map there); the İstanbul choice is kept
-  await page.locator('.gkm-maps button', { hasText: 'San Francisco' }).click();
+  await page.locator('.gkm-maps [aria-checked="true"]').focus();
+  await page.keyboard.press('ArrowLeft');   // İstanbul → San Francisco with the keyboard
   await page.waitForFunction(() => document.querySelector('.gkm-sub').textContent.includes('San Francisco'), null, { timeout: 10000 }).catch(() => {});
   const sfTod = await page.evaluate(() => ({ shown: !document.querySelector('.gkm-tod').hidden, night: document.querySelector('.gkm').classList.contains('gkm-night') }));
   check('San Francisco: no "Gündüz / Gece" choice, day backdrop', !sfTod.shown && !sfTod.night, JSON.stringify(sfTod));
-  await page.locator('.gkm-maps button', { hasText: 'İstanbul' }).click();
+  await page.keyboard.press('ArrowRight');   // back to İstanbul
+  check('map choice with the keyboard: the aircraft stays', (await st()).ac === 0);
   await page.waitForFunction(() => document.querySelector('.gkm-sub').textContent.includes('stanbul'), null, { timeout: 10000 }).catch(() => {});
   check('İstanbul again: "Gece" kept', await page.evaluate(() => document.querySelector('.gkm').classList.contains('gkm-night')));
 
+  // "Görevler" opens the missions panel (the missions row is wired to it)
+  await page.locator('.gkmm-eb.main').click();
+  check('"Görevler": the missions panel opens', await page.waitForSelector('.gkmm', { timeout: 5000 }).then(() => true).catch(() => false));
+  await page.keyboard.press('Escape');
+  check('Esc: the missions panel closes', await page.waitForFunction(() => !document.querySelector('.gkmm'), null, { timeout: 3000 }).then(() => true).catch(() => false));
   // the choice survives a reload (same browser storage); Enter flies with it
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('.gkm-fly');

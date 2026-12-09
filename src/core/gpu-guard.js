@@ -162,6 +162,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
     const c = state.choice;
     if (c) {
       q.set('aircraft', c.aircraftId); q.set('spawn', c.spawnId);
+      if (c.map) q.set('map', c.map);   // (the menu's map choice: the spawn's coordinates belong to it)
       const w = state.world;
       const time = w && Number.isFinite(w.time) ? w.time : c.time;
       if (time != null) q.set('time', String(Math.round(time * 100) / 100));
