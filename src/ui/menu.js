@@ -246,9 +246,10 @@ const CSS = `
 .gkm-paint { display: flex; flex-wrap: nowrap; align-items: center; gap: calc(8 * var(--u1)); margin-top: calc(8 * var(--u1)); font-size: calc(12.5 * var(--u1)); color: var(--gk-dim); min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .gkm-paint::-webkit-scrollbar { display: none; }
 .gkm-paint > span { margin-right: calc(6 * var(--u1)); }
-.gkm-paint button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: calc(8 * var(--u1)); padding: calc(5 * var(--u1)) calc(14 * var(--u1)) calc(5 * var(--u1)) calc(7 * var(--u1)); border-radius: 999px; font-size: calc(13.5 * var(--u1)) !important; font-weight: 650 !important;
-  border: 1px solid var(--gk-line); background: rgba(255, 255, 255, .04); color: var(--gk-fg); font: inherit; cursor: pointer; white-space: nowrap; }
+.gkm-paint button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: calc(8 * var(--u1)); padding: calc(5 * var(--u1)) calc(14 * var(--u1)) calc(5 * var(--u1)) calc(7 * var(--u1)); border-radius: 999px;
+  border: 1px solid var(--gk-line); background: rgba(255, 255, 255, .04); color: var(--gk-fg); font: inherit; font-size: calc(13.5 * var(--u1)); font-weight: 650; cursor: pointer; white-space: nowrap; }
 .gkm-paint button[aria-checked="true"] { border-color: rgba(255, 140, 90, .9); background: rgba(255, 107, 61, .16); box-shadow: 0 0 0 1px rgba(255, 120, 70, .45); }
+.gkm-touch .gkm-paint button { font-size: inherit; }   /* (phones: the row's 11.5px, touch-menu.js) */
 .gkm-paint button:hover { border-color: rgba(255, 255, 255, .3); }
 .gkm-paint button:focus-visible { outline: 2px solid var(--gk-teal); outline-offset: 2px; }
 .gkm-paint i { width: calc(18 * var(--u1)); height: calc(18 * var(--u1)); border-radius: 50%; border: 1px solid rgba(255, 255, 255, .35); }
