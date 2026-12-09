@@ -388,6 +388,8 @@ async function prepareAircraft(id, { lodOk, livery = null }) {
   }
   const { rig } = prepared;
   state.livery = await liveryP;
+  const lbLivery = state.livery ? livery : '';   // scores flown in a display livery name it on the boards
+  import('../net/leaderboard.js').then((m) => m.setFlightLivery(def.id, lbLivery)).catch(() => {});
   applyLivery(rig, state.livery);   // (null: the standard paint; restores a cached model a livery painted before)
   setupSmoke(def);
   setupShadows(rig.object);

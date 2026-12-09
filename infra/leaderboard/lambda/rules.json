@@ -9,6 +9,14 @@
   "b737",
   "uh60"
  ],
+ "liveries": {
+  "f16": [
+   "soloturk"
+  ],
+  "nf5": [
+   "turkishstars"
+  ]
+ },
  "default": {
   "scoreMin": 0,
   "scoreMax": 100000,

@@ -113,7 +113,7 @@ function checkDay(day, now, back, ahead) {
  */
 export function checkScore(body, { rules, stage, now }) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return fail('body');
-  const { mission, score, stars, ac, name, sid, v, sec } = body;
+  const { mission, score, stars, ac, name, sid, v, sec, lv } = body;
   if (typeof mission !== 'string' || !MISSION_RE.test(mission)) return fail('mission');
   const rule = missionRule(rules, mission, stage);
   if (!rule) return fail('mission');
@@ -140,10 +140,13 @@ export function checkScore(body, { rules, stage, now }) {
   } else if (rule.secRequired) return fail('sec');
   if (typeof sid !== 'string' || !SID_RE.test(sid)) return fail('sid');
   if (v !== undefined && v !== null && (typeof v !== 'string' || !VERSION_RE.test(v))) return fail('v');
+  // display livery (optional): one the rules list for this aircraft, else dropped (the score still counts: an old
+  // client, or a livery this rules file does not know yet)
+  const livery = typeof lv === 'string' && rules.liveries && Array.isArray(rules.liveries[ac]) && rules.liveries[ac].includes(lv) ? lv : null;
   const nm = cleanName(name);
   return {
     ok: true,
-    value: { mission, day: day.day, dayMs: day.ms ?? null, score: sc, stars, ac, sec: seconds, sid, v: v || '',
+    value: { mission, day: day.day, dayMs: day.ms ?? null, score: sc, stars, ac, lv: livery, sec: seconds, sid, v: v || '',
       name: nm.name, nameRejected: !nm.ok, lower: !!rule.lower, test: rule.test, assisted: !!rule.assisted,
       weekEndMs: wk.endMs ?? null, weeklyTtlDays: rule.weekly ? (rules.weekly && rules.weekly.ttlDays) || 35 : null },
   };

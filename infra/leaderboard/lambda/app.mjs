@@ -1,7 +1,7 @@
 // Leaderboard request handling (Lambda Function URL event → response), independent of AWS so it runs in the unit tests
 // with the in-memory store (memdb.mjs). index.mjs wires it to DynamoDB.
 //
-//   POST /api/score  {mission, day?, score, stars, ac, name?, sid, v, sec?}  → keeps each player's best per board
+//   POST /api/score  {mission, day?, score, stars, ac, lv?, name?, sid, v, sec?}  → keeps each player's best per board
 //   GET  /api/top?mission=&day=&n=10|20|50                                    → top N, cacheable 30 s at the edge
 // Weekly boards (mission = w-<yyyyww>-<base>, validate.mjs) are ordinary boards with an expiry after their week; assisted
 // boards (as-<board>, w-<yyyyww>-as-<base>) are ordinary boards under their base's rule (same expiry, same nickname flow).
@@ -39,7 +39,7 @@ function shownName(n) {
   const c = cleanName(n);
   return c.ok ? c.name : null;
 }
-const entry = (it, i) => ({ rank: i + 1, name: shownName(it.n), score: it.sc, stars: it.st, ac: it.ac, sec: it.sec ?? null });
+const entry = (it, i) => ({ rank: i + 1, name: shownName(it.n), score: it.sc, stars: it.st, ac: it.ac, ...(it.lv ? { lv: it.lv } : {}), sec: it.sec ?? null });
 
 /**
  * @param {object} o
@@ -99,7 +99,7 @@ export function createApp({ db, salt, rules, stage = 'staging', origins = [], no
     const item = {
       pk, sk: `p#${hash(`player|${s.sid}`, 22)}`, rk: rankKey(s.score, tSec, s.lower),
       sc: s.score, st: s.stars, ac: s.ac, t: tSec, v: s.v,
-      ...(s.name ? { n: s.name } : {}), ...(s.sec !== null ? { sec: s.sec } : {}),
+      ...(s.name ? { n: s.name } : {}), ...(s.sec !== null ? { sec: s.sec } : {}), ...(s.lv ? { lv: s.lv } : {}),
       ...(s.test ? { exp: tSec + TEST_TTL } : s.day ? { exp: Math.floor((s.dayMs + DAILY_TTL * DAY_MS) / 1000) }
         : s.weekEndMs ? { exp: Math.floor((s.weekEndMs + s.weeklyTtlDays * DAY_MS) / 1000) } : {}),   // weekly boards: ttlDays after the week
     };
@@ -116,7 +116,7 @@ export function createApp({ db, salt, rules, stage = 'staging', origins = [], no
     const top = board.map((it) => (it.rk === best.rk && best.n && !it.n ? { ...it, n: best.n } : it)).map(entry);
     return reply(200, {
       ok: true, improved: put.written,
-      best: { score: best.sc, stars: best.st, ac: best.ac, sec: best.sec ?? null },
+      best: { score: best.sc, stars: best.st, ac: best.ac, ...(best.lv ? { lv: best.lv } : {}), sec: best.sec ?? null },
       rank: above >= RANK_CAP ? null : above + 1,
       name: shownName(best.n), nameRejected: s.nameRejected,
       top,

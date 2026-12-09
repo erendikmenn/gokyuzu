@@ -19,12 +19,20 @@
 // board above (src/retention/weekly.js) are enabled by `weekly` (read back 8 weeks, expire 35 days after their week);
 // assisted boards `as-<board>` / `w-<yyyyww>-as-<board>` (the "Destekli" list, src/retention/boards.js) by `assisted`.
 //   node infra/leaderboard/build_rules.mjs
-import { writeFileSync, readFileSync } from 'node:fs';
+import { writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { missionMaxScore } from '../../src/missions/score-max.js';
 import { landingBoardStars } from '../../src/missions/landing-challenges.js';
 
 const OUT = new URL('./lambda/rules.json', import.meta.url);
 const AIRCRAFT = ['f16', 'f22', 'nf5', 'a320neo', 'b737', 'uh60'];
+// display liveries a score may name (its optional `lv`, shown instead of the aircraft on the board): the published ones,
+// blender/aircraft/<aircraft>/liveries/<name>.py (ASSETS-LICENSE.md "Display-team liveries")
+const LIVERIES = {};
+for (const ac of AIRCRAFT) {
+  let names = [];
+  try { names = readdirSync(new URL(`../../blender/aircraft/${ac}/liveries/`, import.meta.url)).filter((f) => /^[a-z0-9_]+\.py$/.test(f) && f !== '__init__.py').map((f) => f.slice(0, -3)).sort(); } catch { /* none */ }
+  if (names.length) LIVERIES[ac] = names;
+}
 
 // the most points a mission can give (src/missions/score-max.js, also used by the challenge links)
 const maxScore = (m, warn) => missionMaxScore(m, warn);
@@ -137,6 +145,7 @@ const rules = {
   source: `${counts.join('; ')} (src/missions/catalog.js, challenges.js, landing-challenges.js, ist/catalog.js, ist/challenges.js) via infra/leaderboard/build_rules.mjs`,
   strict: true,
   aircraft: AIRCRAFT,
+  liveries: LIVERIES,
   default: { scoreMin: 0, scoreMax: 100000, secMin: 1, secMax: 7200 },
   weekly: { back: 8, ttlDays: 35 },
   assisted: true,
