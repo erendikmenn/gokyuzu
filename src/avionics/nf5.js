@@ -21,7 +21,7 @@ const hud = {
       else inverse.setFromEuler(attitude.set(S.pitch * DEG, -S.hdg * DEG, -S.roll * DEG, 'YXZ'));
       inverse.invert();
       velocity.set(S.vx, S.vy, S.vz).applyQuaternion(inverse);
-      if (velocity.lengthSq() === 0) velocity.z = -1;  // parked: centre the marker
+      if (velocity.lengthSq() < 0.25) velocity.set(0, 0, -1);  // parked / below 0.5 m/s (residual creep): centre the marker
       up.set(0, 1, 0).applyQuaternion(inverse);
       const cx = bx + eye.x * pxPerMetre, cy = by - eye.y * pxPerMetre;
       const depth = (eyeDistance + eye.z + glassSlope * eye.y) * pxPerMetre;
@@ -129,15 +129,22 @@ function graduatedDial(g, kind, value) {
 function attitude(g, S) {
   g.save(); circle(g, 0, 0, 100); g.clip();
   g.rotate(-S.roll * DEG);
-  const pixelsPerDegree = 2.6, y = S.pitch * pixelsPerDegree;
-  const split = clamp(y, -100, 100);
-  g.fillStyle = '#4887a4'; g.fillRect(-100, -100, 200, split + 100);
-  g.fillStyle = '#815535'; g.fillRect(-100, split, 200, 100 - split);
-  g.strokeStyle = ink; g.lineWidth = 3; line(g, -110, y, 110, y);
-  for (let angle = -90; angle <= 90; angle += 10) {
-    const rung = (S.pitch - angle) * pixelsPerDegree;
-    if (angle === 0 || Math.abs(rung) > 100) continue;
-    const w = angle % 20 === 0 ? 26 : 14;
+  // The ball is drawn in an extended pitch coordinate (angles past +-90 are the far side of the sphere), so the
+  // Euler flip at the vertical (pitch 89 -> 89, roll +180) draws the same picture and nothing jumps.
+  const k = 2.6, y = S.pitch * k;
+  for (let band = -2; band <= 1; band++) {
+    const top = y + (band * 180) * k - 180 * k, bottom = y + band * 180 * k;   // extended angles (-(band)*180 .. +180)
+    g.fillStyle = band % 2 === 0 ? '#4887a4' : '#815535';
+    const t = Math.max(top, -110), b = Math.min(bottom, 110);
+    if (b > t) g.fillRect(-110, t, 220, b - t);
+  }
+  g.strokeStyle = ink; g.lineWidth = 3;
+  for (let a = -270; a <= 270; a += 10) {
+    const rung = (S.pitch - a) * k;
+    if (Math.abs(rung) > 100) continue;
+    if (a % 180 === 0) { line(g, -110, rung, 110, rung); continue; }
+    const real = a > 90 ? 180 - a : a < -90 ? -180 - a : a;   // elevation of that line on the sphere
+    const w = real % 20 === 0 ? 26 : 14;
     line(g, -w, rung, w, rung);
   }
   g.restore();

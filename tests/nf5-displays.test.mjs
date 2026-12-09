@@ -192,3 +192,31 @@ test('ADI pitch marks scroll continuously to both poles inside the aperture', ()
     }
   }
 });
+
+test('parked: residual creep (1.7e-6 m/s) keeps the FPM centred, not an off-glass arrow', () => {
+  const level = fpm(draw('nf5.hud', {}));
+  const creep = fpm(draw('nf5.hud', { vx: 1.7e-6, vy: 0, vz: 0, onGround: true }));
+  assert.ok(creep, 'FPM must stay on the glass');
+  near(creep[1], level[1]); near(creep[2], level[2]);
+});
+
+test('ADI ball is continuous through the vertical: pitch 91 equals pitch 89 rolled 180°', () => {
+  const marks = (ops, roll) => {
+    const out = [];
+    let rot = 0, inBall = false;
+    for (let i = 0; i < ops.length; i++) {
+      const [op, a, b] = ops[i];
+      if (op === 'rotate' && !inBall && Math.abs(a + roll * DEG) < 1e-9) { rot = a; inBall = true; }
+      if (op === 'restore' && inBall) break;   // the rolled ball only, not the fixed aircraft symbol or bank ticks
+      if (!inBall) continue;
+      if (op === 'moveTo' && ops[i + 1]?.[0] === 'lineTo' && Math.abs(b) <= 100 && ops[i + 1][2] === b && ops[i + 1][1] === -a) out.push([Math.abs(a), b]);
+    }
+    return { rot, out };
+  };
+  const over = marks(draw('nf5.instruments', { pitch: 91, roll: 30 }), 30);
+  const flipped = marks(draw('nf5.instruments', { pitch: 89, roll: 210 }), 210);
+  assert.ok(over.out.length >= 5, 'ADI marks found');
+  // a 180° extra roll mirrors the drawing through the dial centre: each mark at y in one is at -y in the other
+  const key = (list, s) => list.map(([w, y]) => `${w}:${(s * y).toFixed(3)}`).sort().join(' ');
+  assert.equal(key(flipped.out, -1), key(over.out, 1));
+});

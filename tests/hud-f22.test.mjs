@@ -14,7 +14,7 @@ test('F-22 heading box stays clear of the whole flight-path marker at its upper 
     stroke() { draws.push(...path); },
     fillRect(x, y, w, h) { draws.push(['fill', this.fillStyle, x, y, w, h]); },
     fillText(s, x, y) { draws.push(['text', s, x, y]); },
-    save() {}, restore() {}, rect() {}, clip() {}, translate() {}, rotate() {},
+    save() {}, restore() {}, rect() {}, clip() {}, translate(x, y) { draws.push(['translate', x, y]); }, rotate() {},
     setLineDash() {}, closePath() {}, strokeRect() {},
   };
   const state = { x: 0, z: 0, pitch: -4, fpa: 0, drift: 0, roll: 0, hdg: 124, hdgMag: 124, decl: 0,
@@ -39,4 +39,17 @@ test('F-22 heading box stays clear of the whole flight-path marker at its upper 
   draws.length = 0;
   draw(g, { ...state, pitch: 0 }, { flight: {} });
   assert.ok(index('arc', 500, 223, 14) >= 0 && y < 223);
+});
+
+test('F-22 ladder stays conformal while the flight-path marker sits on its stop under the heading box', () => {
+  const draws = [];
+  const g = new Proxy({}, { get: (t, k) => k === 'translate' ? (x, y) => draws.push([x, y]) : (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  const base = { x: 0, z: 0, fpa: 0, drift: 0, roll: 0, hdg: 124, hdgMag: 124, decl: 0,
+    ias: 310, gs: 320, alt: 5000, radioAlt: 5000, vs: 0, g: 1, mach: 0.5, aoa: 0, warn: {} };
+  const draw = createHud({ opts: {}, vw: 1000 }, 'f22');
+  const anchor = (pitch) => { draws.length = 0; draw(g, { ...base, pitch }, { flight: {} }); return draws[0][1]; };
+  const a0 = anchor(0), ppd = a0 - anchor(-1);
+  assert.ok(ppd > 0);
+  assert.ok(Math.abs(anchor(-1.5) - (a0 - 1.5 * ppd)) < 1e-6,   // (the marker itself is held lower, under the box)
+    'ladder anchor follows the true flight path, not the clamped marker');
 });

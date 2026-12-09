@@ -76,10 +76,12 @@ export function createHud(env, style = 'f16') {
     else { poly(g, [BX - 44, BY + 6, BX - 22, BY + 6, BX - 11, BY - 12, BX, BY + 6, BX + 11, BY - 12, BX + 22, BY + 6, BX + 44, BY + 6], false); g.stroke(); }
     // flight path marker
     const fx = clamp(BX + S.drift * ppd, 230, 770);
-    const fy = clamp(BY + (S.pitch - S.fpa) * ppd, minFpmY, 780);
-    // ladder (clipped to the central area)
+    const rawFy = BY + (S.pitch - S.fpa) * ppd;
+    const fy = clamp(rawFy, minFpmY, 780);
+    // ladder (clipped to the central area): anchored at the marker's conformal position, so the F-22's lower marker limit
+    // under the heading box never drags the horizon line down
     g.save(); g.beginPath(); g.rect(225, style === 'f22' ? 130 : 40, 550, style === 'f22' ? 690 : 780); g.clip();
-    drawLadder(g, S, fx, fy, ppd, style);
+    drawLadder(g, S, fx, clamp(rawFy, 120, 780), ppd, style);
     g.restore();
     if (style !== 'f22') drawFpm(g, fx, fy);
     // steering cue (great-circle steering tadpole) and steerpoint diamond
