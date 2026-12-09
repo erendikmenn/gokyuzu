@@ -1,9 +1,11 @@
 """Deck sections, cable hardware, tower cladding and surfaces for the three Bosphorus bridges."""
 
+import math
+
 import numpy as np
 
 from bridgekit import column
-from istkit import Build, V, lin, material, texture, tx
+from istkit import Build, V, fbm, lin, material, texture, tx
 from lmkit import norm, perp_axes
 
 
@@ -25,9 +27,7 @@ class BridgeBuild(Build):
         self.M['road'] = material(
             tag + '_road',
             rough=0.93,
-            albedo=tx.road_texture(
-                tag, lanes=n, width=width, w=size, h=size, median=False, edge_inset=0.12, base_v=0.17
-            ),
+            albedo=pavement(tag, size, n, width),
         )
         panel = 512 if lod == 0 else 128
         if key == 'yss':
@@ -36,15 +36,23 @@ class BridgeBuild(Build):
             color = '#DCDFDD' if key == 'bogazici' else '#C3C8C8'
             albedo, _, _ = tx.paint_textures(base=color, name=tag + '_plate', size=panel, seams=True)
         self.M['tower'] = material(tag + '_tower_bridgeled', albedo=albedo, rough=0.69)
+        self.M['cable'] = material(tag + '_main_cable', color=lin('#c8c9c3' if key == 'yss' else '#636c72'),
+                                   rough=0.82, spec=0.18)
         self.M['ribbon'] = material(
             tag + '_suspender_cable',
-            color=lin('#B8C0C2'),
-            rough=0.77,
+            color=lin('#eff1ee' if key == 'yss' else '#80898e'),
+            rough=0.96, spec=0.08,
+            # Soft sky fill on the white HDPE sleeve; night mode supplies its own dim colour.
+            emissive=lin('#d8dce0') if key == 'yss' else None, emissive_strength=0.58,
             double_sided=True,
-            alpha=0.80 if lod == 0 else 0.48,
+            # In the photo-matched LOD1 view most of a white sleeve already fits inside one pixel.
+            alpha=(0.54 if lod == 0 else 0.68) if key == 'yss' else (0.43 if lod == 0 else 0.34),
             blend=True,
         )
+        if key in ('fsm', 'yss'):
+            self.M['edge'] = material(tag + '_edge_bridgeled', color=lin('#939798'), rough=0.8)
         if key == 'yss':
+            self.M['shore'] = material(tag + '_shore', color=(1,1,1), rough=0.99, spec=0.12)
             satin, _, _ = tx.paint_textures(base='#CDCFCC', name=tag + '_saddle', size=panel, seams=True)
             self.M['crown'] = material(tag + '_cap_tower_bridgeled', albedo=satin, rough=0.56, metal=0.16)
             self.M['rail'] = material(
@@ -58,6 +66,26 @@ class BridgeBuild(Build):
             obj = next(o for o in objects if o.name == prefix + '_ribbon')
             obj.data.normals_split_custom_set_from_vertices(self.ribbon_normals)
         return objects
+
+
+def pavement(tag, size, count, width):
+    """Four 3 m dashes per repeat. Vary aggregate and wear at a much lower contrast than paint."""
+
+    def pixels():
+        x = np.arange(size)[None, :] * width / size
+        s = np.arange(size)[:, None] * 48 / size
+        noise = fbm(size, size, 31, 3, 64)
+        asphalt = 0.095 + 0.012 * noise
+        wheel = np.abs(((x * count / width) % 1) - 0.5)
+        asphalt += 0.008 * np.exp(-(((wheel - 0.24) / 0.085) ** 2))
+        stripe = (abs(x - 0.15) < 0.10) | (abs(x - width + 0.15) < 0.10)
+        dashed = np.zeros_like(x, dtype=bool)
+        for k in range(1, count):
+            dashed |= abs(x - k * width / count) < 0.095
+        value = np.where(stripe | (dashed & ((s % 12) < 3.2)), 0.91 + noise * 0.035, asphalt)
+        return np.stack((value * 0.98, value, value * 1.02), axis=-1)
+
+    return texture(tag + '_asphalt', pixels)
 
 
 def track_texture(size):
@@ -88,6 +116,16 @@ def ribbon(b, foot, top, radius, far=False):
         d = direction * radius
         b['ribbon'].quad(foot - d, foot + d, top + d, top - d)
         b.ribbon_normals.extend([tuple(-direction), tuple(direction), tuple(direction), tuple(-direction)])
+
+
+def main_wire(b, points, radius, sides):
+    """The kit's transported tube rings wind inward. The rope shader needs outward normals."""
+    mesh = b['cable']
+    first = len(mesh.f)
+    mesh.tube(points, radius, sides=sides)
+    for i in range(first, len(mesh.f)):
+        mesh.f[i] = mesh.f[i][::-1]
+        mesh.uv[i].reverse()
 
 
 def socket(b, foot, top, radius, length, key='paint'):
@@ -122,13 +160,17 @@ def deck_surface(b, deck, count, width, inner):
         def strip(key, x0, x1, z0, z1, **opts):
             p.strip(b[key], x0 * side, x1 * side, z0, z1, flip=side < 0, **opts)
 
-        strip('road', inner, inner + width, 0, 0, uv='road', ts=12.192)
+        strip('road', inner, inner + width, 0, 0, uv='road', ts=48)
         for a, c in [(inner + width, road_edge), (0 if not yss else 6.75, inner)]:
             if c > a:
                 strip('concrete', a, c, 0, 0, col=(0.32, 0.33, 0.34))
         strip('concrete', road_edge, wh - 0.32, 0.15, 0.15)
         strip('paint', wh - 0.32, wh, 0.15, -0.38)
         strip('paint', wh, wh - 0.32, -0.38, -0.65)
+        if b.lod < 2 and b.lid in ('fsm', 'yss'):
+            # Diffuser on the nose, visible both from the shore and from the road.
+            strip('edge', wh - 0.10, wh + 0.03, -0.12, -0.32)
+            strip('edge', wh + 0.03, wh - 0.04, -0.32, -0.49)
         strip('paint', wh - 0.32, deck.bot_half, -0.65, deck.dz_top - deck.depth, col=(0.64, 0.68, 0.71))
         if b.lod < 2:
             guardrail(b, p, side * road_edge)
@@ -147,12 +189,17 @@ def deck_surface(b, deck, count, width, inner):
                 for x in (track - 0.7175, track + 0.7175):
                     p.strip(b['paint'], x - 0.055, x + 0.055, 0.19, col=(0.47, 0.48, 0.49))
     if b.lod == 0:
-        # Transverse joints in the welded box units and inspection stringers on the soffit.
+        # External inspection rails on brackets and flanged transverse joint ribs.
         for s in np.arange(p.s[0] + 12, p.s[-1], 24 if yss else 17.9):
             z = deck.bottom(s)
-            b['paint'].box(
-                (-deck.bot_half, s - 0.08, z - 0.09), (deck.bot_half, s + 0.08, z + 0.015), col=(0.54, 0.57, 0.59)
-            )
+            for dx in (-1, 1):
+                knuckle = V(dx * deck.bot_half, s, z)
+                tip = V(dx * (wh-0.35), s, deck.top(s)-0.65)
+                b['paint'].beam(knuckle, tip, 0.18, 0.18, col=(0.58, 0.61, 0.64))
+                b['paint'].beam(knuckle - V(0,0,0.13), tip - V(0,0,0.13), 0.36, 0.08)
+            for w, dz, h in [(0.16, -0.21, 0.22), (0.38, -0.26, 0.06)]:
+                b['paint'].box((-deck.bot_half, s-w/2, z+dz), (deck.bot_half, s+w/2, z+dz+h),
+                               col=(0.64, 0.67, 0.70))
         for x in (-deck.bot_half * 0.8, deck.bot_half * 0.8):
             p.strip(b['paint'], x + 0.12, x - 0.12, deck.dz_top - deck.depth - 0.10, ts=3.0)
 
@@ -188,7 +235,8 @@ def deck_collision(b, deck):
 
 def steel_portal(b, x, s, d, z0, z1, mat='tower'):
     """Flanged box with joint plates and full-depth end diaphragms."""
-    b[mat].box((-x, s - d, z0), (x, s + d, z1))
+    lip = 0.16 if b.lod < 2 else 0.0
+    b[mat].box((-x, s - d, z0+lip), (x, s + d, z1-lip), faces='xXyY' if lip else 'xXyYzZ')
     b.cbox((-x, s - d, z0), (x, s + d, z1))
     if b.lod < 2:
         for z in [z0, z1 - 0.16]:
@@ -198,6 +246,9 @@ def steel_portal(b, x, s, d, z0, z1, mat='tower'):
             for side in (-1, 1):
                 y = s + side * d
                 b[mat].box((xx - 0.11, y - 0.14, z0 + 0.1), (xx + 0.11, y + 0.14, z1 - 0.1), col=(0.84, 0.87, 0.89))
+                if mat == 'tower':
+                    for h in (z0+0.45, z1-0.55):
+                        b[mat].box((xx-0.38, y-0.21, h), (xx+0.38, y+0.21, h+0.25), col=(0.71,0.75,0.77))
 
 
 def steel_leg(b, x, s, base, top, widths, depth, stages):
@@ -229,10 +280,21 @@ def steel_leg(b, x, s, base, top, widths, depth, stages):
                         col=(0.85, 0.88, 0.88),
                     )
             column(b['tower'], (x, s, 0), w + 0.13, depth + 0.13, a, a + 0.22, chamfer=0.36, col=(0.78, 0.81, 0.82))
+            for sx in (-1, 1):
+                for fy in (-0.30, 0.30):
+                    xx, yy = x + sx*w/2, s + depth*fy
+                    b['tower'].box((xx-0.12, yy-0.28, a+0.25), (xx+0.12, yy+0.28, a+1.32),
+                                   col=(0.70,0.74,0.76))
+                    for h in (0.40, 1.10):
+                        b['tower'].tube([V(xx,yy,a+h),V(xx+sx*0.17,yy,a+h)], 0.10, sides=6, closed_ends=True)
     if b.lod < 2:
         # Saddle lid has a shallow crown and overhanging drip lips.
         for dy, height in [(-2.8, 0.8), (0, 1.45), (2.8, 0.8)]:
             column(b['tower'], (x, s + dy, 0), widths[1] + 0.55, 3, top - 0.1, top + height, chamfer=0.45)
+        if b.lod == 0:
+            for sy in (-1, 1):
+                for xx in np.linspace(x-1.22, x+1.22, 5):
+                    b['tower'].cylinder((xx,s+sy*3.15,top+0.8), 0.14, 0.14, sides=6, col=(0.61,0.65,0.67))
     b.cbox((x - widths[1] / 2, s - depth / 2, top), (x + widths[1] / 2, s + depth / 2, top + 1.0))
 
 
@@ -255,6 +317,131 @@ def round_plinth_collision(b, x, s, radius, low, top):
         a, c = radius * (k / 4 - 1), radius * ((k + 1) / 4 - 1)
         d = np.sqrt(radius**2 - ((a + c) / 2) ** 2)
         b.cbox((x + a, s - d, low), (x + c, s + d, top))
+
+
+def shore_platform(b, sc):
+    """Stepped access quay at the existing shore. Heights fit the local DEM benches (m MSL)."""
+    if b.lod == 3:
+        return
+    sign = np.sign(sc)
+
+    def bench(x, half, a, c, h, chamfer, tint):
+        lo, hi = sorted((sc + sign * a, sc + sign * c))
+        column(b['concrete'], (x, (lo + hi) / 2, 0), half * 2, hi - lo, -1.8, h, chamfer=chamfer, col=tint)
+        b.cbox((x - half, lo + chamfer, -1.8), (x + half, hi - chamfer, h))
+        for y0, y1 in ((lo, lo + chamfer), (hi - chamfer, hi)):
+            b.cbox((x - half + chamfer / 2, y0, -1.8), (x + half - chamfer / 2, y1, h))
+
+    bench(0, 54, -66, -35, 6.4, 5, (0.65, 0.67, 0.64))
+    for sx in (-1, 1):
+        x = sx * 38
+        bench(x, 16, -41, -16, 14 if sc < 0 else 11, 3, (0.74, 0.75, 0.72))
+        bench(x, 14, -20, 8, (28.6 if sx < 0 else 22.1) if sc < 0 else 20.0, 3, (0.85, 0.84, 0.80))
+    # Below the coping a rubble slope covers the last DEM bank all the way to water.
+    # A continuous skin backs the loose outer stones at every viewing distance.
+    count = 16 if b.lod < 2 else 6
+    xs = np.linspace(-56, 56, count + 1)
+    toe = -84 + 4 * np.sin(xs * 0.081) + 0.14 * np.abs(xs)
+    for j, (a, c) in enumerate(zip(xs, xs[1:])):
+        top = sc - sign * 64
+        y0, y1 = sc + sign * toe[j], sc + sign * toe[j + 1]
+        tint = 0.46 + 0.045 * math.cos(j * 1.75)
+        b['concrete'].quad_facing(
+            (a, top, 6.35),
+            (c, top, 6.35),
+            (c * 0.96, y1, -0.7),
+            (a * 0.96, y0, -0.7),
+            (0, -sign, 1),
+            col=(tint, tint * 0.93, tint * 0.84),
+        )
+        for k in range(4):
+            f = (k + 0.5) / 4
+            y = top + (0.5 * (y0 + y1) - top) * f
+            d = abs(0.5 * (y0 + y1) - top) / 8
+            b.cbox((a * (1 - 0.04 * f), y - d, -1.8), (c * (1 - 0.04 * f), y + d, 6.35 - 7.05 * f))
+    foreshore(b, sc)
+    if b.lod == 2:
+        return
+    # Service lane across the low apron, segmented coping and a battered rock toe at the water.
+    s = sc - sign * 58
+    b['concrete'].box((-48, s - 2.6, 6.39), (48, s + 2.6, 6.46), col=(0.29, 0.31, 0.32))
+    for x in np.arange(-48, 48, 4):
+        b['concrete'].box((x, sc - sign * 65.5 - 0.26, 6.38), (x + 3.93, sc - sign * 65.5 + 0.26, 6.88))
+    if b.lod == 0:
+        rng = np.random.default_rng(42 if sc < 0 else 43)
+        for row in range(6):
+            for x in np.linspace(-51, 51, 36):
+                dist = 65 + 2.7 * row + rng.uniform(-0.8, 0.8)
+                y = sc - sign * dist
+                r = rng.uniform(1.5, 2.7)
+                angles = np.arange(5) * np.pi * 0.4 + rng.uniform(0, 1)
+                ring = [(x + r * np.cos(a), y + r * np.sin(a)) for a in angles]
+                h = 7.0 - 7.05 * (dist - 64) / (-np.interp(x, xs, toe) - 64) + rng.uniform(-0.4, 0.7)
+                tone = rng.uniform(0.31, 0.53)
+                col = (tone, tone * 0.97, tone * 0.92)
+                for j, (ax, ay) in enumerate(ring):
+                    bx, by = ring[(j + 1) % len(ring)]
+                    b['concrete'].tri((ax, ay, h - 1.9), (bx, by, h - 1.9), (x + 0.45, y, h + 0.4), col=col)
+
+
+def foreshore(b, sc):
+    """Rubble dressing on the low bank already present in the DEM and imagery land mask.
+
+    Rows are local station, left and right bank edge, and centre elevation (m MSL).
+    The western shelf reaches farther into the strait. Both toes dip below sea level.
+    """
+    west = sc < 0
+    rows = np.array(
+        [
+            (492, -17, 10, -0.5),
+            (506, -35, 28, 0.53),
+            (525, -47, 34, 1.05),
+            (555, -71, 38, 1.30),
+            (577, -84, 36, 1.45),
+            (612, -84, 42, 1.65),
+            (638, -67, 54, 2.10),
+            (648, -57, 56, 2.85),
+        ]
+        if west
+        else [
+            (608, 8, 34, -0.5),
+            (620, -12, 51, 0.67),
+            (635, -33, 60, 1.29),
+            (648, -46, 59, 2.35),
+        ]
+    )
+    rng = np.random.default_rng(300 if west else 301)
+    fine = b.lod == 0
+    spacing = (3.4, 8.0, 18.0)[b.lod]
+    count = (29, 12, 5)[b.lod]
+    stations = np.linspace(rows[0, 0], rows[-1, 0], int(np.ceil(np.ptp(rows[:, 0]) / spacing)) + 1)
+    previous = None
+    rock = b['shore' if b.lod < 2 else 'concrete']
+    for s in stations:
+        left, right, high = [np.interp(s, rows[:, 0], col) for col in rows[:, 1:].T]
+        points = []
+        for j, u in enumerate(np.linspace(0, 1, count + 1)):
+            x = left + (right - left) * u
+            dy = 0
+            if 0 < j < count:
+                x += rng.uniform(-0.29, 0.29) * (right - left) / count
+                dy = rng.uniform(-0.25, 0.25) * spacing
+            edge = min(1, min(u, 1 - u) * 12)
+            h = -0.7 + (high + 0.7) * edge + edge * rng.uniform(-0.14, 0.14)
+            points.append(V(x, np.sign(sc) * (s + dy), h))
+        if previous is not None:
+            for j in range(count):
+                a, c = previous[j : j + 2]
+                d, e = points[j : j + 2]
+                mid = (a + c + d + e) / 4
+                mid[2] += rng.uniform(0.09, 0.44) if fine else 0.18
+                tone = 0.064 + rng.integers(10) * 0.01
+                for p, q in ((a, c), (c, e), (e, d), (d, a)):
+                    rock.tri_facing(p, q, mid, (0, 0, 1), uv=[(0, 0)] * 3, col=(tone, tone * 0.96, tone * 0.84))
+            if b.meta:
+                lo, hi = sorted((previous[count // 2][1], points[count // 2][1]))
+                b.cbox((left + 3, lo, -1.6), (right - 3, hi, max(-0.6, high + 0.15)))
+        previous = points
 
 
 def guardrail(b, path, x, double=False):
@@ -353,6 +540,11 @@ def anchorage(b, s, ground, cable_x, exposed_top, plan):
                 (0, sign if y == outer else -sign, 0),
             )
         if b.lod == 0:
+            # Access hatch and raised curb on the cable splay chamber.
+            y = s + sign * 3
+            b['concrete'].box((x-1.45,y-1.4,exposed_top+1.14),(x+1.45,y+1.4,exposed_top+1.40))
+            b['paint'].box((x-1.26,y-1.20,exposed_top+1.40),(x+1.26,y+1.20,exposed_top+1.49),
+                           col=(0.45,0.48,0.50))
             for t in (0.33, 0.66):
                 xx = x + (t - 0.5) * width_head * 2
                 b['paint'].box((xx - 0.12, s - 0.3, exposed_top + 1.0), (xx + 0.12, s + 2, exposed_top + 1.25))

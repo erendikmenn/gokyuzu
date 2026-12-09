@@ -125,7 +125,8 @@ function necklaceLights(n) {
   for (const side of [-1, 1]) {
     for (let i = 1; i < cnt; i++) {
       const z = -n.half + (2 * n.half * i) / cnt, u = (z / n.half) ** 2;
-      out.push({ p: [side * (n.midX + (n.saddleX - n.midX) * u), n.midY + (n.saddleY - n.midY) * u, z], c: '#dbe8ff', s: 2.2, i: 0.9, k: 'lamp' });
+      const color = n === NECKLACE.fsm && i % 3 !== 0 ? '#c8b9ff' : '#dbe8ff';
+      out.push({ p: [side * (n.midX + (n.saddleX - n.midX) * u), n.midY + (n.saddleY - n.midY) * u, z], c: color, s: 2.2, i: 0.9, k: 'lamp' });
     }
   }
   return out;
@@ -135,20 +136,23 @@ function necklaceLights(n) {
 
 // ---------------------------------------------------------------------------------------------- materials
 // Thin ropes (suspenders, hand ropes) are centimetres wide: without MSAA they break into dashes at a distance.
-// *_cable materials push their vertices out along the normal so that a rope stays about 1 px wide (fades out at 4 km).
+// *_cable materials push their vertices out along the normal by up to one pixel across the rope.
 const ROPE = { uLmPixel: { value: 0.001 } };
 function widenRopes(m) {
+  // The Bosphorus cards keep their physical diameters through LOD1 (4.2 km).
+  const fadeScale = { value: m.name.startsWith('bs_') ? 0.5 : 1 };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uLmPixel = ROPE.uLmPixel;
-    sh.vertexShader = 'uniform float uLmPixel;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uLmFadeScale = fadeScale;
+    sh.vertexShader = 'uniform float uLmPixel, uLmFadeScale;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       {
         vec4 lmView = modelViewMatrix * vec4(transformed, 1.0);
         float lmDist = max(-lmView.z, 0.0);
-        transformed += normalize(objectNormal) * (lmDist * uLmPixel * 0.5) * (1.0 - smoothstep(2500.0, 4000.0, lmDist));
+        transformed += normalize(objectNormal) * (lmDist * uLmPixel * 0.5) * (1.0 - smoothstep(2500.0, 4000.0, lmDist * uLmFadeScale));
       }`);
   };
   m.customProgramCacheKey = () => 'lm-rope';
-  m.userData.uniforms = { uLmPixel: ROPE.uLmPixel };   // (node path: read by src/world-sf/node/ports.js)
+  m.userData.uniforms = { uLmPixel: ROPE.uLmPixel, uLmFadeScale: fadeScale };
 }
 
 function applyShadows(root, cast, receive) {
@@ -217,9 +221,19 @@ function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
     o.receiveShadow = shadows;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     for (const m of mats) {
+      const n = m.name || '';
+      // A prewarmed or shared material may already be prepared when the live night sink sees it.
+      if (sink.bridge && !sink.bridge.has(m) &&
+          (n.endsWith('_bridgeled') || (n.startsWith('bs_yss_') && n.endsWith('_cable')))) {
+        let color = 0xfa2534;
+        if (n.endsWith('_edge_bridgeled')) color = n.startsWith('bs_fsm_') ? 0xd4bbff : 0xff2921;
+        if (n.endsWith('_suspender_cable')) color = 0x383842;
+        m.emissive.set(color);
+        m.emissiveIntensity = 0;
+        sink.bridge.add(m);
+      }
       if (m.userData.__lmPrepared) continue;
       m.userData.__lmPrepared = true;
-      const n = m.name || '';
       if (n.endsWith('_clip')) {
         m.transparent = false; m.alphaTest = 0.5; m.side = THREE.DoubleSide; m.depthWrite = true;
         m.alphaToCoverage = true;
@@ -230,11 +244,7 @@ function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
         if (n.includes('warn')) sink.warn.push(m); else sink.lamp.push(m);
       }
       if (n.includes('_glass')) { m.envMapIntensity = 1.4; }
-      if (sink.bridge && (n.endsWith('_tower_bridgeled') || (n.startsWith('bs_yss_') && n.endsWith('_suspender_cable')))) {
-        m.emissive.set(n.endsWith('_tower_bridgeled') ? 0xfa2534 : 0xb82736);
-        m.emissiveIntensity = 0;
-        sink.bridge.push(m);
-      }
+      if (n.startsWith('bs_') && n.endsWith('_road') && m.map) m.map.anisotropy = 8;
       if (n.endsWith('_cable')) widenRopes(m);
     }
   });
@@ -648,7 +658,7 @@ export async function createLandmarks(ctx) {
   readQuality(ctx.quality);
   const nightBridge = ctx.nightK > 0 && NIGHTFX.bridge && !(ctx.renderer && ctx.renderer.isWebGPURenderer);   // (WebGL only, like the rest of the night look)
   if (nightBridge) {
-    sink.bridge = [];
+    sink.bridge = new Set();
     for (const def of index.landmarks) {
       const necklace = NECKLACE[def.id];
       if (necklace || def.bridgeLights) def.lights = [

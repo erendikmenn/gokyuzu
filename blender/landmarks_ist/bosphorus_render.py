@@ -11,12 +11,12 @@ import zlib
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / 'assets/ist/landmarks'
 TERRAIN = ROOT / '.cache/assets/assets/ist/terrain'
-OUT = ROOT / 'renders/bridges/blender'
+OUT = ROOT / 'renders/bridges/blender2'
 BEFORE = ROOT / 'renders/bridges/before'
 
 
@@ -78,6 +78,8 @@ def terrain(meta):
             mat.node_tree.links.new(tex.outputs['Color'], bs.inputs['Base Color'])
             mat.node_tree.links.new(tex.outputs['Alpha'], bs.inputs['Alpha'])
             obj = mesh('Copernicus', vertices, faces, mat)
+            for face in obj.data.polygons:
+                face.use_smooth = True
             uv = obj.data.uv_layers.new()
             uv.data.foreach_set(
                 'uv', [v for face in faces for idx in face for v in (idx % 65 / 64, 1 - idx // 65 / 64)]
@@ -92,8 +94,8 @@ def world(scene):
     tex = w.nodes.new('ShaderNodeTexCoord')
     sep = w.nodes.new('ShaderNodeSeparateXYZ')
     ramp = w.nodes.new('ShaderNodeValToRGB')
-    ramp.color_ramp.elements[0].color = (0.69, 0.81, 0.91, 1)
-    ramp.color_ramp.elements[1].color = (0.19, 0.41, 0.71, 1)
+    ramp.color_ramp.elements[0].color = (0.55, 0.74, 0.93, 1)
+    ramp.color_ramp.elements[1].color = (0.12, 0.32, 0.68, 1)
     w.links.new(tex.outputs['Normal'], sep.inputs[0])
     invert = w.nodes.new('ShaderNodeMath')
     invert.operation = 'MULTIPLY'
@@ -104,7 +106,7 @@ def world(scene):
     bg.inputs[1].default_value = 0.82
     bpy.ops.object.light_add(type='SUN', location=(-180, -180, 400))
     sun = bpy.context.object.data
-    bpy.context.object.rotation_euler = (math.radians(38), math.radians(-32), math.radians(-25))
+    bpy.context.object.rotation_euler = Vector((-0.70, 0.42, -0.64)).to_track_quat('-Z', 'Y').to_euler()
     sun.energy, sun.angle = 3.1, math.radians(2.4)
     sea, bs = solid('Strait', (0.025, 0.145, 0.20), 0.26)
     noise = sea.node_tree.nodes.new('ShaderNodeTexNoise')
@@ -132,16 +134,22 @@ def night(scene, key, meta, sun, bg):
         if not m.use_nodes:
             continue
         bs = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
-        if bs and ('_tower_bridgeled' in m.name or ('bs_yss' in m.name and '_suspender_cable' in m.name)):
-            bs.inputs['Emission Color'].default_value = (0.955, 0.018, 0.036, 1)
-            bs.inputs['Emission Strength'].default_value = 0.72 if '_tower_' in m.name else 0.34
+        if bs and ('_bridgeled' in m.name or ('bs_yss' in m.name and '_cable' in m.name)):
+            rgb = (0.955, 0.018, 0.036)
+            if '_suspender_' in m.name:
+                rgb = (0.040,0.040,0.055)
+            if '_edge_bridgeled' in m.name and key == 'fsm':
+                rgb = (0.66,0.50,1.0)
+            bs.inputs['Emission Color'].default_value = (*rgb, 1)
+            bs.inputs['Emission Strength'].default_value = 0.72
     lights = meta['lights'] + meta['bridgeLights']
     if key != 'yss':
         H, x0, x1, z0 = (537, 15.3, 16.5, 71) if key == 'bogazici' else (545, 17.6, 19.4, 70.5)
         for side in (-1, 1):
-            for s in np.linspace(-H, H, round(2 * H / 10) + 1)[1:-1]:
+            for i, s in enumerate(np.linspace(-H, H, round(2 * H / 10) + 1)[1:-1], 1):
                 u = (s / H) ** 2
-                lights.append({'p': [side * (x0 + (x1 - x0) * u), z0 + (164 - z0) * u, s], 'c': '#dbe8ff', 's': 2.2})
+                color = '#c8b9ff' if key == 'fsm' and i % 3 else '#dbe8ff'
+                lights.append({'p': [side * (x0 + (x1 - x0) * u), z0 + (164 - z0) * u, s], 'c': color, 's': 2.2})
     groups = {}
     for light in lights:
         verts, faces = groups.setdefault(light['c'], ([], []))
@@ -174,6 +182,19 @@ def render(key):
     meta = json.loads((ASSETS / f'{key}.json').read_bytes())
     source = ASSETS / '_orig' / f'{key}.glb'
     bpy.ops.import_scene.gltf(filepath=str(source if source.exists() else ASSETS / f'{key}.glb'))
+    near = list(bpy.context.selected_objects)
+    bpy.ops.import_scene.gltf(filepath=str(ASSETS / '_orig' / f'{key}_lod1.glb'))
+    medium = list(bpy.context.selected_objects)
+    cables = []
+    for obj in near + medium:
+        if obj.type != 'MESH' or not any(m and m.name.endswith('_cable') for m in obj.data.materials):
+            continue
+        data = obj.data
+        base = np.array([v.co[:] for v in data.vertices])
+        normals = np.zeros_like(base)
+        for loop, normal in zip(data.loops, data.corner_normals):
+            normals[loop.vertex_index] = normal.vector
+        cables.append((obj, base, normals))
     terrain(meta)
     sun, bg = world(scene)
     scene.render.engine = 'CYCLES'
@@ -233,27 +254,41 @@ def render(key):
         50,
     )
     stage['kule'] = ((-92, -H + 94, meta['bridge']['towerTop'] - 17), (0, -H, meta['bridge']['towerTop'] - 24), 45)
-    if key == 'bogazici':
-        match = ((-155, -H + 185, 7), (0, -H - 27, 76), 48)
-    elif key == 'fsm':
-        match = ((260, -H + 170, 9), (0, -H, 73), 39)
-    else:
-        match = ((420, -H - 250, 9), (0, -H + 328, 212), 52)
+    stage['deck'] = ((-45,-H*0.25,mid+6),(0,-H*0.85,mid-2),55)
+    # Fit to tower tips, foundations and road intersections in each 01_genel_yan photo.
+    match, roll = {
+        'bogazici': (((562.42,-250.07,9.21),(477.29,-301.37,20.21),26.424), -0.255),
+        'fsm': (((1020.0,200.0,8.33),(921.31,184.01,10.36),45.171), -0.190),
+        'yss': (((2940.0,-150.0,8.14),(2840.09,-146.38,10.25),23.099), 1.344),
+    }[key]
     stage['foto_aci'] = match
     stage['gece'] = ((-H * 1.65, -H * 0.95, mid + 35), (0, 0, mid + 30), 43)
     for view, (pos, look, fov) in stage.items():
-        scene.render.resolution_x, scene.render.resolution_y = (
-            (960, 1280)
-            if view == 'foto_aci' and key == 'fsm'
-            else (1280, 854)
-            if view == 'foto_aci' and key == 'bogazici'
-            else (1280, 720)
-        )
+        scene.render.resolution_x, scene.render.resolution_y = (1440, 960) if view == 'foto_aci' else (1280, 720)
         if view == 'gece':
             night(scene, key, meta, sun, bg)
         camera.location = pos
-        camera.rotation_euler = (Vector(look) - Vector(pos)).to_track_quat('-Z', 'Y').to_euler()
-        camera.data.angle = math.radians(fov)
+        orientation = (Vector(look) - Vector(pos)).to_track_quat('-Z', 'Y')
+        if view == 'foto_aci':
+            orientation @= Quaternion((0,0,1), -math.radians(roll))
+        camera.rotation_euler = orientation.to_euler()
+        camera.data.lens = camera.data.sensor_height / (2 * math.tan(math.radians(fov)/2))
+        use_medium = math.hypot(pos[0],pos[1]) >= meta['lods'][0]['dist']
+        for obj in near:
+            obj.hide_render = use_medium
+        for obj in medium:
+            obj.hide_render = not use_medium
+        forward = np.array((Vector(look)-Vector(pos)).normalized())
+        pixel = 2 * math.tan(math.radians(fov)/2) / scene.render.resolution_y
+        for obj, base, normals in cables:
+            if obj.hide_render:
+                continue
+            transform = np.array(obj.matrix_world)
+            depth = np.maximum(0, (base @ transform[:3,:3].T + transform[:3,3] - pos) @ forward)
+            t = np.clip((depth*0.5 - 2500)/1500, 0, 1)
+            radius = depth*pixel*0.5*(1-t*t*(3-2*t))
+            obj.data.vertices.foreach_set('co', (base+normals*radius[:,None]).astype('f').ravel())
+            obj.data.update()
         scene.render.filepath = str(OUT / f'{key}_{view}.png')
         bpy.ops.render.render(write_still=True)
 

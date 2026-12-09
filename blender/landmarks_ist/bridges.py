@@ -30,20 +30,25 @@ Public figures used (see CONTRACTS-IST.md §6 Landmarks for sources):
   Atatürk (Unkapanı) 1940: 477 × 25 m steel deck on pontoons.
 
 Reference photographs (Wikimedia Commons; viewing and local photo/render comparisons):
+  Bosphorus Bridge in October 2023.jpg — Adem, CC BY 4.0. https://commons.wikimedia.org/wiki/File:Bosphorus_Bridge_in_October_2023.jpg
   Bosphorus Bridge 20250825.jpg — mike, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Bosphorus_Bridge_20250825.jpg
   İstanbul - Boğaziçi Köprüsü 0855.jpg — Phyrexian, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:%C4%B0stanbul_-_Bo%C4%9Fazi%C3%A7i_K%C3%B6pr%C3%BCs%C3%BC_0855.jpg
   15 July Martyrs Bridge.jpg — Mohmmadgolammaola, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:15_July_Martyrs_Bridge.jpg
   Bosphorus Bridge 20250709 (3).jpg — Zafer, CC BY 4.0. https://commons.wikimedia.org/wiki/File:Bosphorus_Bridge_20250709_(3).jpg
+  Fatih Sultan Mehmet Bridge in 2026 01.jpg — Joseolgon, CC BY 4.0. https://commons.wikimedia.org/wiki/File:Fatih_Sultan_Mehmet_Bridge_in_2026_01.jpg
   20131206 Istanbul 102.jpg — Mark Ahsmann, CC BY-SA 3.0. https://commons.wikimedia.org/wiki/File:20131206_Istanbul_102.jpg
   MotorwayO-2FSMBridge.JPG — CeeGee, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:MotorwayO-2FSMBridge.JPG
   Istanbul PB096559raw (4118715561).jpg — Javier Losa, CC BY 2.0. https://commons.wikimedia.org/wiki/File:Istanbul_PB096559raw_(4118715561).jpg
   Fatih Sultan Mehmet Bridge Night.jpg — Karaahmet, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Fatih_Sultan_Mehmet_Bridge_Night.jpg
+  FSM Köprüsü,Ocak 2025.jpg — BEKOEC, CC0. https://commons.wikimedia.org/wiki/File:FSM_K%C3%B6pr%C3%BCs%C3%BC,Ocak_2025.jpg
+  Yavuz Sultan Selim Bridge 1.jpg — Joseolgon, CC BY 4.0. https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_1.jpg
   Yavuz Sultan Selim Bridge 20210703 192210.jpg — Jelican9, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_20210703_192210.jpg
   Yavuz sultan selim köprüsü.jpg — Ezzeldin.Elbaksawy, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Yavuz_sultan_selim_k%C3%B6pr%C3%BCs%C3%BC.jpg
   Yavuz Sultan Selim Bridge IMG 3026.jpg — VikiPicture, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_IMG_3026.jpg
   Yavuz Sultan Selim Bridge IMG 3036.jpg — VikiPicture, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_IMG_3036.jpg
   Yavuz Sultan Selim Bridge IMG 3024.jpg — VikiPicture, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_IMG_3024.jpg
   Yavuz Sultan Selim Bridge 20210703 210932.jpg — Jelican9, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_20210703_210932.jpg
+  Newistanbulbridge.jpg — Metuboy, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Newistanbulbridge.jpg
 """
 import math
 import os
@@ -54,8 +59,8 @@ sys.path.insert(0, HERE)
 from istkit import Build, export_landmark, LAYOUT, extrude, V, np, reset_scene, hip_roof, loft  # noqa: E402
 from bridgekit import DeckPath, box_girder, column  # noqa: E402
 from bosphorus_details import (  # noqa: E402
-    BridgeBuild, anchorage, approach_grades, bridge_led, deck_collision, deck_surface, ribbon,
-    round_plinth_collision, socket, steel_leg, steel_portal, street_lamps,
+    BridgeBuild, anchorage, approach_grades, bridge_led, deck_collision, deck_surface, main_wire, ribbon,
+    round_plinth_collision, shore_platform, socket, steel_leg, steel_portal, street_lamps,
 )
 
 BR = LAYOUT['bridges']
@@ -286,7 +291,7 @@ class Suspension:
                 steel_portal(b, XL, sc, sp['leg_d'] * 0.43, z0, z1)
         # ---- main cables + backstays (the smooth sag is what reads from afar; beyond the runtime's rope widening
         # (≈4 km) the far LODs carry a slightly fatter tube so the curve stays about a pixel wide)
-        sides = {0: 10, 1: 6, 2: 4, 3: 3}[lod]
+        sides = {0: 16, 1: 12, 2: 4, 3: 3}[lod]
         csteps = {0: 8.0, 1: 24.0, 2: 48.0, 3: 90.0}[lod]
         cr = {0: sp['cable_r'], 1: sp['cable_r'], 2: max(sp['cable_r'], 0.8), 3: 1.5}[lod]
         zs, zlow = sp['saddle'], sp['cable_low']
@@ -296,12 +301,12 @@ class Suspension:
             def x_at(s):
                 return sx * (sp['hanger_x'] + (sp['cable_x'] - sp['hanger_x']) * (s / H) ** 2)
             pts = [V(x_at(s), s, zlow + (zs - zlow) * (s / H) ** 2) for s in stations(-H, H, csteps)]
-            tube(b['cable'], pts, cr, sides)
+            main_wire(b, pts, cr, sides)
             cable_caps(b, pts, cr, 2)
             for sc, sa in ((-H, a_s0), (H, a_s1)):
                 za = self.anchor_z(sa)
                 bs = [V(xc, sc, zs), V(xc, sa, za)]
-                tube(b['cable'], bs, cr * 1.03, sides)
+                main_wire(b, bs, cr * 1.03, sides)
                 b.ccap(bs[0], bs[1], cr * 1.03)
         for sa in sp['anchor_s']:
             anchorage(b, sa, self.g, sp['cable_x'], self.anchor_z(sa), (35, 40) if n == 3 else (50, 60))
@@ -315,12 +320,14 @@ class Suspension:
                 foot = V(x, s, self.road(s) + 0.18)
                 if lod == 0:
                     b[tm].tube([top - V(0, 0.43, 0), top + V(0, 0.43, 0)], cr + 0.12, sides=10)
-                if b.meta:
-                    for h in np.arange(foot[2] + 3, top[2], 15 if n == 3 else 24):
-                        bridge_led(b, V(x, s, h), '#e9e9ff' if n == 3 else '#beaeff')
-                for off in (-0.26, 0.26) if lod == 0 else (0,):
+                if b.meta and n == 3:
+                    for h in np.arange(foot[2] + 3, top[2], 15):
+                        bridge_led(b, V(x, s, h), '#e9e9ff')
+                if b.meta and n == 4:
+                    bridge_led(b, V(sx*deck.walk_half, s, self.road(s)-0.25), '#d8caff')
+                for off in (-0.15, 0.15) if lod == 0 else (0,):
                     shift = V(0, off, 0)
-                    ribbon(b, foot + shift, top + shift, sp['hanger_r'] if lod == 0 else 2.15, far=i % 2 == 1)
+                    ribbon(b, foot + shift, top + shift, sp['hanger_r'], far=i % 2 == 1)
                     socket(b, foot + shift, top + shift, 0.15, 1.45, tm)
                     b.ccap(foot + shift, top + shift, sp['hanger_r'])
         # ---- side spans: box girder on piers (not suspended; only the backstays pass over them)
@@ -375,7 +382,7 @@ SPEC_BOGAZICI = dict(
     saddle=164.0,
     cable_low=71.0,
     cable_x=16.5,
-    cable_r=0.30,
+    cable_r=0.29,
     anchor_s=(-770.0, 795.0),
     hanger_step=17.9,
     hanger_x=15.3,
@@ -450,7 +457,8 @@ class YSS:
     HANG = 408.0  # hangers in |s| < HANG
     DEPTH = 5.5
     WH = 29.25  # deck half width (58.5 m)
-    LEG_B, LEG_T = 39.5, 6.75  # leg centre |x| at z = 0 and at the saddle
+    LEG_T = 6.75
+    LEG_B = LEG_T + SADDLE * math.tan(math.radians(6))
 
     def __init__(self, lod):
         self.lod = lod
@@ -496,12 +504,13 @@ class YSS:
         deck_collision(b, deck)
         # ---- A towers
         for sc in (-self.H, self.H):
+            shore_platform(b, sc)
             for sx in (-1, 1):
                 # Truncated triangular section, point outboard. T-ingénierie gives ~18 m at the base.
                 base = 8.0 if sc < 0 else 12.0
                 levels = [base, 61.0, 208.0, 268.0, 304.6, self.TOP - 9.0]
                 width_levels = [base, 208, 304.6, self.TOP]
-                widths = [17, 10, 6.7, 4.3]
+                widths = [18, 11.4, 7.2, 4.8]
                 rings = []
                 for h in levels:
                     x = self.leg_x(h)
@@ -520,6 +529,17 @@ class YSS:
                 crown = 'crown' if lod < 2 else 'tower'
                 loft(b['tower'], rings[:-1], levels[:-1], ts_u=7.0, ts_v=6.0)
                 loft(b[crown], rings[-2:], levels[-2:], ts_u=4.0, ts_v=5.0)
+                if lod == 0:
+                    # Cast lifts break the grazing light on all six faces. Keep seams shallow.
+                    for j in range(len(levels)-1):
+                        a, c = levels[j:j+2]
+                        lines = np.arange(a+4.5,c-0.18,4.5) if c <= 304.6 else np.linspace(a+2,c-2,5)
+                        for h in lines:
+                            t = (h-a)/(c-a)
+                            ring = (1-t)*np.array(rings[j])+t*np.array(rings[j+1])
+                            centre = ring.mean(axis=0)
+                            lip = centre+(ring-centre)*1.012
+                            loft(b['tower' if c <= 304.6 else crown], [lip,ring], [h,h+0.13], ts_u=7, ts_v=6)
                 # Two cut-away steel caps leave the characteristic fork above the saddle.
                 bottom = [V(x, y, levels[-1]) for x, y in rings[-1]]
                 edges = [min(sx*x for x, _, _ in bottom), max(sx*x for x, _, _ in bottom)]
@@ -546,17 +566,17 @@ class YSS:
                 x = sx * self.leg_x(base)
                 b['concrete'].cylinder(
                     (x, sc, min(base, self.g(sc)) - 12),
-                    9.9,
+                    10,
                     base - min(base, self.g(sc)) + 12,
                     sides=18 if lod < 2 else 8,
                 )
-                round_plinth_collision(b, x, sc, 9.9, min(base, self.g(sc)) - 12, base)
+                round_plinth_collision(b, x, sc, 10, min(base, self.g(sc)) - 12, base)
                 b.light((sx * edges[1], sc, self.TOP+0.4), size=6.0, period=1.5)
                 for h in (102, 201):
                     outer = self.leg_x(h) + 0.56*np.interp(h, width_levels, widths)
                     b.light((sx*(outer+0.2), sc, h),size=5.0,period=1.5)
             # Variable-depth lower beam. Its bottom follows the haunch at either leg.
-            xs = [-self.leg_x(61), -19, 0, 19, self.leg_x(61)]
+            xs = np.linspace(-self.leg_x(61), self.leg_x(61), 13 if lod < 2 else 5)
             for x0, x1 in zip(xs[:-1], xs[1:]):
                 z0, z1 = (61 - (6.5 + 4.5 * (abs(x) / xs[-1]) ** 1.65) for x in (x0, x1))
                 for y, sgn in [(sc - 5, -1), (sc + 5, 1)]:
@@ -564,6 +584,13 @@ class YSS:
                 b['concrete'].quad((x0, sc - 5, z0), (x0, sc + 5, z0), (x1, sc + 5, z1), (x1, sc - 5, z1))
                 b['concrete'].quad((x0, sc - 5, 61), (x1, sc - 5, 61), (x1, sc + 5, 61), (x0, sc + 5, 61))
                 b.cbox((x0, sc - 5, (z0 + z1) / 2), (x1, sc + 5, 61))
+            if lod < 2:
+                for x in (-19,19):
+                    # Bearing stools carry the box from the crossbeam to its soffit.
+                    column(b['concrete'], (x,sc,0), 5.0, 6.5, 61, deck.bottom(sc)-0.7,
+                           w_top=3.4, d_top=4.3, chamfer=0.30)
+                    b['paint'].box((x-1.8,sc-2.3,deck.bottom(sc)-0.7),(x+1.8,sc+2.3,deck.bottom(sc)))
+                    b.cbox((x-2.1,sc-2.7,61),(x+2.1,sc+2.7,deck.bottom(sc)))
             steel_portal(b, self.leg_x(268) - 1.8, sc, 2.8, 268, self.SADDLE + 3, mat=crown)
         # ---- stays: 22 main-span + 22 land-side per leg (anchored 208–304 m on the leg)
         count = {0: 22, 1: 22, 2: 12, 3: 6}[lod]
@@ -576,11 +603,12 @@ class YSS:
                     for side in (1, -1):
                         s = sc + inward * (44 + 24 * k) if side == 1 else sc - inward * (26 + 246 * t)
                         x = sx * (self.WH - 1.3 if side == 1 else 7.05)
-                        top = V(sx * self.leg_x(za), sc + side * inward * 3.2, za)
+                        face = 0.37 * 1.08 * np.interp(za,[208,304.6],[11.4,7.2])
+                        top = V(sx * self.leg_x(za), sc + side * inward * face, za)
                         foot = V(x, s, self.road(s) + 0.20)
                         radius = (0.225 + 0.090 * t) / 2
                         if lod < 2:
-                            ribbon(b, foot, top, radius if lod == 0 else 2.15)
+                            ribbon(b, foot, top, radius)
                             socket(b, foot, top, 0.48, 3.3)
                             socket(b, top, foot, 0.44, 1.7)
                             if lod == 0:
@@ -590,29 +618,29 @@ class YSS:
                                     b['paint'].beam(foot + V(0, dy, 0), seat, 0.28, 0.34)
                                 column(b['paint'], (top[0], top[1], 0), 1.40, 0.78, za - 0.62, za + 0.62, chamfer=0.12)
                         else:
-                            tube(b['cable'], [foot, top], 0.57 if lod == 2 else 0.85, 3)
+                            main_wire(b, [foot, top], 0.57 if lod == 2 else 0.85, 3)
                         b.ccap(foot, top, radius)
-                        if b.meta and k % 4 == 1:
-                            for t_light in np.linspace(0.05, 0.95, max(2, round(np.linalg.norm(top - foot) / 32))):
-                                bridge_led(b, foot + (top - foot) * t_light, '#ee4851', 2.5)
         # ---- main cables (planes x = ±6.75 m, saddles at 307 m MSL) + backstays to the deck ends
-        sides_c = {0: 10, 1: 6, 2: 4, 3: 3}[lod]
+        sides_c = {0: 16, 1: 12, 2: 4, 3: 3}[lod]
         cst = {0: 8.0, 1: 24.0, 2: 60.0, 3: 120.0}[lod]
         crr = {0: 0.3615, 1: 0.3615, 2: 0.9, 3: 1.5}[lod]
+        backstay_radius = 0.376 if lod < 2 else crr
         for sx in (-1, 1):
             pts = []
             for s in stations(-self.H, self.H, cst):
                 x = sx * 6.75
                 pts.append(V(x, s, self.cable_z(s)))
-            tube(b['cable'], pts, crr, sides_c)
+            main_wire(b, pts, crr, sides_c)
             if b.meta:
                 for s in stations(-self.H, self.H, 12):
                     bridge_led(b, V(sx * 6.75, s, self.cable_z(s)), '#ff4343', 2.8)
+                for s in stations(s0, s1, 18):
+                    bridge_led(b, V(sx*self.WH, s, self.road(s)-0.32), '#ff3938', 2.1)
             cable_caps(b, pts, crr, 2)
             for sc, se in ((-self.H, s0 + 12.0), (self.H, s1 - 12.0)):
                 bs = [V(sx * self.LEG_T, sc, self.SADDLE), V(sx * 6.75, se, self.road(se) + 2.0)]
-                tube(b['cable'], bs, crr, sides_c)
-                b.ccap(bs[0], bs[1], crr)
+                main_wire(b, bs, backstay_radius, sides_c)
+                b.ccap(bs[0], bs[1], backstay_radius)
                 if lod < 2:
                     x = sx * 6.75
                     z = self.road(se)
@@ -621,7 +649,7 @@ class YSS:
             # 17 stations per half per plane: 68 individual hangers across the whole bridge.
             for i, s in enumerate(np.arange(-396, 397, 24)):
                 foot, top = V(sx * 6.75, s, self.road(s)), V(sx * 6.75, s, self.cable_z(s))
-                ribbon(b, foot, top, 0.085 if lod == 0 else 2.15, far=i % 2 == 1)
+                ribbon(b, foot, top, 0.085, far=i % 2 == 1)
                 socket(b, foot, top, 0.19, 1.6)
                 b.ccap(foot, top, 0.085)
         # ---- side-span piers (concrete counterweight decks)

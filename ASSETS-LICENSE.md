@@ -150,20 +150,25 @@ Wikimedia Commons:
 
 The three models and their textures are procedural. The local QA contact sheets pair a resized photograph with a Cycles render. Photographs retain their original licences.
 
+- Bosphorus Bridge in October 2023.jpg — Adem. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Bosphorus_Bridge_in_October_2023.jpg>).
 - Bosphorus Bridge 20250825.jpg — mike. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Bosphorus_Bridge_20250825.jpg>).
 - İstanbul - Boğaziçi Köprüsü 0855.jpg — Phyrexian. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:%C4%B0stanbul_-_Bo%C4%9Fazi%C3%A7i_K%C3%B6pr%C3%BCs%C3%BC_0855.jpg>).
 - 15 July Martyrs Bridge.jpg — Mohmmadgolammaola. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:15_July_Martyrs_Bridge.jpg>).
 - Bosphorus Bridge 20250709 (3).jpg — Zafer. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Bosphorus_Bridge_20250709_(3).jpg>).
+- Fatih Sultan Mehmet Bridge in 2026 01.jpg — Joseolgon. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Fatih_Sultan_Mehmet_Bridge_in_2026_01.jpg>).
 - 20131206 Istanbul 102.jpg — Mark Ahsmann. [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:20131206_Istanbul_102.jpg>).
 - MotorwayO-2FSMBridge.JPG — CeeGee. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:MotorwayO-2FSMBridge.JPG>).
 - Istanbul PB096559raw (4118715561).jpg — Javier Losa. [CC BY 2.0](https://creativecommons.org/licenses/by/2.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Istanbul_PB096559raw_(4118715561).jpg>).
 - Fatih Sultan Mehmet Bridge Night.jpg — Karaahmet. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Fatih_Sultan_Mehmet_Bridge_Night.jpg>).
+- FSM Köprüsü,Ocak 2025.jpg — BEKOEC. [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:FSM_K%C3%B6pr%C3%BCs%C3%BC,Ocak_2025.jpg>).
+- Yavuz Sultan Selim Bridge 1.jpg — Joseolgon. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_1.jpg>).
 - Yavuz Sultan Selim Bridge 20210703 192210.jpg — Jelican9. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_20210703_192210.jpg>).
 - Yavuz sultan selim köprüsü.jpg — Ezzeldin.Elbaksawy. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_sultan_selim_k%C3%B6pr%C3%BCs%C3%BC.jpg>).
 - Yavuz Sultan Selim Bridge IMG 3026.jpg — VikiPicture. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_IMG_3026.jpg>).
 - Yavuz Sultan Selim Bridge IMG 3036.jpg — VikiPicture. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_IMG_3036.jpg>).
 - Yavuz Sultan Selim Bridge IMG 3024.jpg — VikiPicture. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_IMG_3024.jpg>).
 - Yavuz Sultan Selim Bridge 20210703 210932.jpg — Jelican9. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_20210703_210932.jpg>).
+- Newistanbulbridge.jpg — Metuboy. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). [Wikimedia Commons](<https://commons.wikimedia.org/wiki/File:Newistanbulbridge.jpg>).
 
 ## ElevenLabs sounds
 
