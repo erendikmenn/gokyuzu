@@ -6,11 +6,11 @@ Stages:
   --preview DIR   orthographic Workbench views (side / top / front / 3-4) + view.json for overlay.py
   --bake          Cycles bake of world position / normal / class / AO into the skin atlas UVs
                   (assets/aircraft/nf5/_bake/*.npy) -> then run textures.py with the project venv
-  --export        nf5.glb (exterior + interior_lite) and nf5_cockpit.glb (root 'interior')
+  --export        nf5.glb (exterior + interior_lite)
   --lod           nf5_lod.glb (LOD1, parked pose, <= 8k triangles) and nf5_lod2.glb (<= 2.5k triangles)
-  --cockpit       detailed cockpit (cockpit.py): baked atlas tex/nf5_cockpit.jpg (re-baked only when missing or with
-                  --ckbake; run cockpit_art.py first) -> nf5_cockpit.glb (root 'interior')
-  --ckview DIR    Cycles views from the pilot's eye (implies --cockpit)
+  --cockpit       detailed cockpit only: run cockpit_art.py first. Reuse a matching baked atlas or force the
+                  three Cycles passes with --ckbake. Writes nf5_cockpit.glb (root 'interior').
+  --ckview DIR    Cycles pilot, seat and reference-photo views (implies --cockpit)
   --renders       Cycles renders into renders/aircraft/nf5/ (side, front_34, rear_34, top, bottom, cockpit, thumb.jpg)
 Wrap every run in a time limit: perl -e 'alarm 1800; exec @ARGV' Blender -b -P ...
 """
@@ -267,51 +267,73 @@ def renders(samples):
     for ob in bpy.data.objects:
         if under(ob, 'interior_lite'):
             ob.hide_render = True
-    cam = util.add_camera(eye, G.bl(4.78, 0.0, 1.86), lens=26, name='cam_cockpit')
+    cam = util.add_camera(eye, G.bl(4.966, 0.0, 2.02), lens=25, name='cam_cockpit')
     cam.data.clip_start = 0.02
     sc.camera = cam
     util.render_still(os.path.join(RENDERS, 'cockpit.png'))
 
 
 def cockpit(bake=False):
-    root, ck, glass = CK.build()
+    from pathlib import Path
+
+    root, ck, glasses = CK.build()
     CK.atlas_uv(ck)
     path = os.path.join(CK.TEX, 'nf5_cockpit.jpg')
-    if bake or not os.path.exists(path):
+    stamp = Path(CK.ART) / 'ck_atlas.sha256'
+    signature = CK.atlas_signature(ck)
+    if bake or not os.path.exists(path) or not stamp.exists() or stamp.read_text().strip() != signature:
         CK.bake(ck)
+        stamp.write_text(signature + '\n')
     CK.finalize(ck, path)
     out = os.path.join(ASSETS, 'nf5_cockpit.glb')
-    util.export_glb(out, objects=[root, ck, glass], draco=True)
-    print(f'[nf5] cockpit {U.tri_count(ck) + U.tri_count(glass)} tris -> {out} {os.path.getsize(out) // 1024} KB')
+    util.export_glb(out, objects=[root, ck, *glasses], draco=True)
+    tris = sum(U.tri_count(ob) for ob in [ck, *glasses])
+    print(f'[nf5] cockpit {tris} tris -> {out} {os.path.getsize(out) // 1024} KB')
     return root
 
 
 def ckview(outdir, samples, pct):
-    """Cycles views from the pilot's eye (pilot / interior_lite hidden, canopy closed)."""
+    """Pilot views, seat detail and reference-photo angle with the canopy closed."""
     os.makedirs(outdir, exist_ok=True)
-    sc = bpy.context.scene
-    util.setup_cycles(samples=samples, width=1600, height=900)
+    sc = CK.setup_cycles(samples, 1600, 900)
     sc.render.resolution_percentage = pct
-    util.nishita_sky(sun_elevation_deg=50, sun_rotation_deg=150, strength=0.55)
-    util.add_sun(elevation_deg=50, azimuth_deg=150, strength=2.4)
-    sc.view_settings.view_transform = 'ACES 1.3'
-    sc.view_settings.look = 'None'
-    sc.view_settings.exposure = -1.0
+    # Broad canopy light keeps the panel engraving and recessed footwell visible in the same exposure.
+    world = bpy.data.worlds.new('ck_overcast')
+    world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.53, 0.64, 0.76, 1)
+    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.85
+    sc.world = world
+    for name, pos, energy, size in (('ck_window', (5.66, -0.26, 2.98), 21, 1.10),
+                                    ('ck_fill', (5.80, 0.28, 2.40), 7, 0.72)):
+        light = bpy.data.lights.new(name, 'AREA')
+        light.energy, light.shape, light.size = energy, 'DISK', size
+        source = bpy.data.objects.new(name, light)
+        sc.collection.objects.link(source)
+        source.location = G.bl(*pos)
+        source.rotation_euler = (Vector(G.bl(4.97, 0, 1.91))-source.location).to_track_quat('-Z','Y').to_euler()
+    sc.view_settings.view_transform = 'AgX'
+    sc.view_settings.look = 'AgX - Medium High Contrast'
+    sc.view_settings.exposure = 0.0
     for ob in bpy.data.objects:
         if under(ob, 'interior_lite'):
             ob.hide_render = True
-    eye = G.bl(AF.EYE[0], 0.0, AF.EYE[1])
+    eye = (AF.EYE[0], 0.0, AF.EYE[1])
     shots = {
-        'ck_front': ((4.78, 0.0, 1.86), 26),
-        'ck_panel': ((4.78, 0.0, 1.82), 38),
-        'ck_left': ((5.15, -0.42, 1.80), 22),
-        'ck_right': ((5.15, 0.42, 1.80), 22),
-        'ck_wide': ((4.40, 0.0, 2.05), 16),
+        'ck_forward': (eye, (4.97, 0.0, 2.262), 22),
+        'ck_front': (eye, (4.966, 0.0, 2.045), 25),
+        'ck_panel': (eye, (4.966, 0.0, 1.959), 32),
+        'ck_left': (eye, (5.42, -0.30, 1.78), 19),
+        'ck_right': (eye, (5.42, 0.30, 1.78), 19),
+        'ck_wide': (eye, (4.99, 0.0, 1.90), 17),
+        'ck_footwell': ((5.57, -0.03, 2.08), (5.02, 0.0, 1.51), 21),
+        'ck_seat': ((5.02, -0.045, 2.23), (5.85, 0.0, 1.945), 14),
+        'ck_reference': ((5.79, -0.032, 2.421), (4.968, 0.0, 1.874), 26),
     }
-    for name, (tgt, lens) in shots.items():
-        cam = util.add_camera(eye, G.bl(*tgt), lens=lens, name='cam_' + name)
+    for name, (position, target, lens) in shots.items():
+        cam = util.add_camera(G.bl(*position), G.bl(*target), lens=lens, name='cam_' + name)
         cam.data.clip_start = 0.02
         sc.camera = cam
+        sc.render.resolution_x, sc.render.resolution_y = (1494, 1000) if name == 'ck_reference' else (1600, 900)
         util.render_still(os.path.join(outdir, f'{name}.png'))
 
 

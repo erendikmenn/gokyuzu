@@ -1,339 +1,491 @@
-"""NF-5A cockpit art (project venv: pillow, numpy): the analog main instrument panel and the side-console tops, drawn
-in metric layout so cockpit.py can map them by planar projection.
-
-  .venv/bin/python blender/aircraft/nf5/cockpit_art.py
-
-Outputs (assets/aircraft/nf5/_build/):
-  ck_panel.png    main panel face, y -0.32..0.32 m (left..right as the pilot sees it), z 2.02..1.58 m (top..bottom)
-  ck_console.png  console tops seen from the seat, y -0.46..0.46 m (image x, left console at the left), s 4.60..6.30 m
-                  (image y, nose at the top)
-The layout follows the F-5A's generic arrangement (flight instruments in a T around the attitude indicator, engine
-instruments in two columns on the right, gear handle lower left); dials are drawn generically (no copied artwork).
+"""Paint original instrument faces and engraved console legends in the aircraft's metric frame.
+Run with .venv/bin/python. Photos are never sampled. Visual reference: Gulosten,
+"Northrop F-5A(G) Freedom Fighter flight deck", CC BY-SA 4.0,
+https://commons.wikimedia.org/wiki/File:Northrop_F-5A(G)_Freedom_Fighter_flight_deck.jpg
 """
-import os
+
 import math
-try:
-    from PIL import Image, ImageDraw, ImageFont
-except ImportError:          # imported by cockpit.py inside Blender for the DIALS layout only
-    Image = ImageDraw = ImageFont = None
+from functools import lru_cache
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
-OUT = os.path.join(REPO, 'assets', 'aircraft', 'nf5', '_build')
-FONT = '/System/Library/Fonts/Supplemental/Arial Bold.ttf'
-if not os.path.exists(FONT):
-    FONT = '/System/Library/Fonts/Helvetica.ttc'
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from cockpit_layout import (
+    PANEL_CAPS,
+    CON_S,
+    CON_Y,
+    DIALS,
+    MODULES,
+    PANEL_Y,
+    PANEL_Z,
+    PULLS,
+    ROUND_CASES,
+    TILES,
+    module_outer,
+)
 
-# panel mapping (must match cockpit.py)
-PANEL_Y = (-0.32, 0.32)
-PANEL_Z = (2.02, 1.58)
-PANEL_PPM = 3200
-CON_S = (4.60, 6.30)
-CON_Y = (-0.46, 0.46)
-CON_PPM = 1400
-
-PANEL_BG = (22, 23, 25)
-FACE = (14, 14, 15)
-INK = (232, 232, 226)
-BEZEL = (58, 61, 64)
-
-# instruments: (y, z, radius m, kind, label)
-DIALS = [
-    (0.000, 1.885, 0.058, 'adi', ''),
-    (0.000, 1.748, 0.050, 'hsi', ''),
-    (-0.135, 1.893, 0.042, 'asi', 'KNOTS'),
-    (-0.135, 1.783, 0.033, 'aoa', 'AOA'),
-    (-0.222, 1.818, 0.030, 'g', 'G'),
-    (0.135, 1.893, 0.042, 'alt', 'ALT'),
-    (0.135, 1.783, 0.036, 'vvi', 'VERT VEL'),
-    (0.215, 1.928, 0.026, 'rpm', 'RPM'),
-    (0.277, 1.928, 0.026, 'rpm', 'RPM'),
-    (0.215, 1.866, 0.026, 'egt', 'EGT'),
-    (0.277, 1.866, 0.026, 'egt', 'EGT'),
-    (0.215, 1.804, 0.026, 'ff', 'FUEL FLOW'),
-    (0.277, 1.804, 0.026, 'ff', 'FUEL FLOW'),
-    (0.215, 1.742, 0.026, 'noz', 'NOZ'),
-    (0.277, 1.742, 0.026, 'noz', 'NOZ'),
-    (0.135, 1.675, 0.032, 'fuel', 'FUEL'),
-    (-0.135, 1.675, 0.026, 'clock', ''),
-    (0.215, 1.672, 0.022, 'oil', 'OIL'),
-    (0.277, 1.672, 0.022, 'hyd', 'HYD'),
-    (-0.222, 1.908, 0.026, 'mach', 'MACH'),
-]
+OUT = Path(__file__).resolve().parents[3] / 'assets/aircraft/nf5/_build'
+INK = (230, 228, 209)
+DULL = (182, 186, 178)
+DIAL = (20, 23, 24)
+AMBER = (222, 161, 57)
+PPM = 4000
+CPM = 2600
 
 
+@lru_cache(maxsize=60)
 def font(px):
-    return ImageFont.truetype(FONT, max(8, int(px)))
+    for family in (
+        '/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf',
+        'DejaVuSansCondensed-Bold.ttf',
+        'DejaVuSans.ttf',
+    ):
+        try:
+            return ImageFont.truetype(family, px)
+        except OSError:
+            pass
+    return ImageFont.load_default(size=px)
+
+
+def label(d, xy, text, size, color=INK):
+    d.text(xy, text, font=font(max(7, round(size))), fill=color, anchor='mm')
+
+
+def grain(w, h, base, seed):
+    rng = np.random.default_rng(seed)
+    noise = rng.normal(0, 2.6, (h, w, 1)).astype(np.int16)
+    return Image.fromarray(np.uint8(np.clip(np.array(base) + noise, 0, 255)))
 
 
 def pp(y, z):
-    return ((y - PANEL_Y[0]) * PANEL_PPM, (PANEL_Z[0] - z) * PANEL_PPM)
+    return ((y - PANEL_Y[0]) * PPM, (PANEL_Z[0] - z) * PPM)
 
 
-def text_c(d, xy, t, px, fill=INK, angle=0, im=None):
-    f = font(px)
-    l, tp, r, b = f.getbbox(t)
-    d.text((xy[0] - (r + l) / 2, xy[1] - (b + tp) / 2), t, font=f, fill=fill)
+def cp(s, y):
+    return ((y - CON_Y[0]) * CPM, (s - CON_S[0]) * CPM)
 
 
-def ticks(d, cx, cy, R, a0, a1, n_major, n_minor, w=3, labels=None, lab_px=None, lab_r=0.60):
-    """Scale from angle a0 to a1 (degrees, clockwise from 12 o'clock)."""
-    for i in range(n_major * n_minor + 1):
-        t = i / (n_major * n_minor)
-        a = math.radians(a0 + (a1 - a0) * t)
-        major = i % n_minor == 0
-        r0 = R * (0.80 if major else 0.88)
-        d.line([(cx + r0 * math.sin(a), cy - r0 * math.cos(a)), (cx + R * 0.96 * math.sin(a), cy - R * 0.96 * math.cos(a))],
-               fill=INK, width=w if major else max(1, w // 2))
-        if major and labels:
-            k = i // n_minor
-            if k < len(labels) and labels[k] != '':
-                text_c(d, (cx + R * lab_r * math.sin(a), cy - R * lab_r * math.cos(a)), str(labels[k]),
-                       lab_px or R * 0.22)
+def screw(d, x, y, r):
+    d.ellipse(
+        (x - r, y - r, x + r, y + r), fill=(39, 41, 40), outline=(135, 139, 133), width=max(1, round(r * 0.19))
+    )
+    for dx, dy in ((0.64, 0.35), (-0.33, 0.56)):
+        d.line((x - r * dx, y - r * dy, x + r * dx, y + r * dy), fill=(12, 14, 15), width=max(1, round(r * 0.22)))
 
 
-def needle(d, cx, cy, R, ang, col=INK, w=None, tail=0.18):
-    a = math.radians(ang)
-    w = w or max(3, int(R * 0.06))
-    tip = (cx + R * 0.82 * math.sin(a), cy - R * 0.82 * math.cos(a))
-    back = (cx - R * tail * math.sin(a), cy + R * tail * math.cos(a))
-    d.line([back, tip], fill=col, width=w)
-    d.ellipse((cx - w * 1.6, cy - w * 1.6, cx + w * 1.6, cy + w * 1.6), fill=(60, 60, 60))
+def polar(x, y, r, angle):
+    a = math.radians(angle)
+    return (x + r * math.sin(a), y - r * math.cos(a))
 
 
-def dial(im, y, z, r, kind, label):
-    d = ImageDraw.Draw(im)
-    cx, cy = pp(y, z)
-    R = r * PANEL_PPM
-    # bezel + face
-    d.ellipse((cx - R * 1.16, cy - R * 1.16, cx + R * 1.16, cy + R * 1.16), fill=BEZEL)
-    d.ellipse((cx - R * 1.04, cy - R * 1.04, cx + R * 1.04, cy + R * 1.04), fill=(20, 21, 22))
-    for k in range(4):           # bezel screws
-        a = math.radians(45 + 90 * k)
-        sx, sy = cx + R * 1.10 * math.cos(a), cy + R * 1.10 * math.sin(a)
-        d.ellipse((sx - R * 0.04, sy - R * 0.04, sx + R * 0.04, sy + R * 0.04), fill=(28, 28, 28))
-    if kind == 'adi':
-        ball = Image.new('RGBA', im.size, (0, 0, 0, 0))
-        b = ImageDraw.Draw(ball)
-        b.ellipse((cx - R, cy - R, cx + R, cy + R), fill=(150, 152, 150, 255))
-        mask = Image.new('L', im.size, 0)
-        ImageDraw.Draw(mask).ellipse((cx - R, cy - R, cx + R, cy + R), fill=255)
-        ground = Image.new('L', im.size, 0)
-        gd = ImageDraw.Draw(ground)
-        tilt = math.radians(-4)
-        pts = [(cx - 2 * R, cy + 0.06 * R - 2 * R * math.tan(tilt)), (cx + 2 * R, cy + 0.06 * R + 2 * R * math.tan(tilt)),
-               (cx + 2 * R, cy + 2 * R), (cx - 2 * R, cy + 2 * R)]
-        gd.polygon(pts, fill=255)
-        from PIL import ImageChops
-        gm = ImageChops.multiply(ground, mask)
-        dark = Image.new('RGBA', im.size, (28, 28, 30, 255))
-        ball.paste(dark, (0, 0), gm)
-        im.alpha_composite(ball)
-        d = ImageDraw.Draw(im)
-        hx = R * 0.97 * math.cos(tilt)
-        d.line([(cx - hx, cy + 0.06 * R - hx * math.tan(tilt)), (cx + hx, cy + 0.06 * R + hx * math.tan(tilt))],
-               fill=INK, width=4)
-        for k in (-2, -1, 1, 2):               # pitch ladder
-            yy = cy + 0.06 * R - k * R * 0.22
-            hw = R * (0.28 if k % 2 else 0.42)
-            d.line([(cx - hw, yy), (cx + hw, yy)], fill=INK if k > 0 else (200, 200, 200), width=3)
-        ticks(d, cx, cy, R, -60, 60, 4, 1, w=5)
-        d.polygon([(cx, cy - R * 0.98), (cx - R * 0.06, cy - R * 0.84), (cx + R * 0.06, cy - R * 0.84)], fill=INK)
-        # fixed aircraft symbol
-        col = (240, 170, 30)
-        d.line([(cx - R * 0.55, cy), (cx - R * 0.16, cy), (cx - R * 0.08, cy + R * 0.08)], fill=col, width=7)
-        d.line([(cx + R * 0.55, cy), (cx + R * 0.16, cy), (cx + R * 0.08, cy + R * 0.08)], fill=col, width=7)
-        d.ellipse((cx - 6, cy - 6, cx + 6, cy + 6), fill=col)
-    elif kind == 'hsi':
-        d.ellipse((cx - R, cy - R, cx + R, cy + R), fill=FACE)
-        for i in range(72):
-            a = math.radians(i * 5 - 20)
-            major = i % 2 == 0
-            r0 = R * (0.80 if major else 0.86)
-            d.line([(cx + r0 * math.sin(a), cy - r0 * math.cos(a)), (cx + R * 0.94 * math.sin(a), cy - R * 0.94 * math.cos(a))],
-                   fill=INK, width=3 if major else 2)
-        for i, lab in enumerate(['N', '3', '6', 'E', '12', '15', 'S', '21', '24', 'W', '30', '33']):
-            a = math.radians(i * 30 - 20)
-            text_c(d, (cx + R * 0.66 * math.sin(a), cy - R * 0.66 * math.cos(a)), lab, R * 0.16)
-        a = math.radians(35)
-        col = (240, 200, 40)
-        d.line([(cx - R * 0.55 * math.sin(a), cy + R * 0.55 * math.cos(a)), (cx + R * 0.55 * math.sin(a), cy - R * 0.55 * math.cos(a))],
-               fill=col, width=6)
-        d.polygon([(cx, cy - R * 0.99), (cx - R * 0.05, cy - R * 1.0 + R * 0.12), (cx + R * 0.05, cy - R * 1.0 + R * 0.12)],
-                  fill=(240, 120, 30))
-        d.line([(cx - R * 0.18, cy), (cx + R * 0.18, cy)], fill=INK, width=4)
-        d.line([(cx, cy - R * 0.16), (cx, cy + R * 0.12)], fill=INK, width=4)
+# Scale sweep, major labels, subdivisions.
+SCALES = {
+    'asi': (0, 330, ('0', '50', '100', '150', '200', '250', '300', '350', '400', '450', '500', '550'), 5),
+    'alt': (0, 324, tuple(map(str, range(10))), 5),
+    'vvi': (-252, 72, ('6', '4', '2', '0', '2', '4', '6'), 4),
+    'aoa': (-135, 135, ('0', '5', '10', '15', '20', '25', '30'), 5),
+    'mach': (-120, 120, ('.4', '.6', '.8', '1', '1.2', '1.4', '1.6'), 3),
+    'g': (-120, 144, ('-2', '0', '2', '4', '6', '8'), 4),
+    'rpm': (-140, 140, ('0', '2', '4', '6', '8', '10'), 5),
+    'egt': (-140, 140, ('0', '2', '4', '6', '8', '10'), 4),
+    'ff': (-140, 140, ('0', '2', '4', '6', '8', '10'), 2),
+    'oil': (-128, 128, ('0', '25', '50', '75', '100'), 4),
+    'fuel': (-135, 135, ('0', '1', '2', '3', '4', '5'), 4),
+    'hyd': (-120, 120, ('0', '1', '2', '3', '4'), 4),
+    'oxy': (-125, 125, ('E', '¼', '½', '¾', 'F'), 3),
+    'clock': (0, 330, ('12', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'), 5),
+    'hsi': (-20, 310, ('N', '3', '6', 'E', '12', '15', 'S', '21', '24', 'W', '30', '33'), 6),
+}
+
+
+def dial(d, y, z, radius, kind, legend):
+    x, v = pp(y, z)
+    r = radius * PPM
+    # Flange face is projected onto its own raised mesh. Fasteners sit outside the retaining ring.
+    round_case = kind in ROUND_CASES
+    bounds = (x - 1.15 * r, v - 1.15 * r, x + 1.15 * r, v + 1.15 * r)
+    if round_case:
+        d.ellipse(bounds, fill=(40, 45, 44), outline=(83, 88, 82), width=3)
     else:
-        d.ellipse((cx - R, cy - R, cx + R, cy + R), fill=FACE)
-        lab_px = R * (0.21 if R < 0.03 * PANEL_PPM else 0.19)
-        if kind == 'asi':
-            ticks(d, cx, cy, R, 0, 330, 11, 5, labels=[0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550],
-                  lab_px=R * 0.14, lab_r=0.62)
-            needle(d, cx, cy, R, 30 * 320 / 55)
-        elif kind == 'mach':
-            ticks(d, cx, cy, R, -120, 120, 6, 2, labels=['.4', '.6', '.8', '1', '1.2', '1.4', '1.6'], lab_px=R * 0.17)
-            needle(d, cx, cy, R, -40)
-        elif kind == 'alt':
-            ticks(d, cx, cy, R, 0, 360, 10, 5, labels=list(range(10)), lab_px=R * 0.2)
-            needle(d, cx, cy, R, 150, w=int(R * 0.05))
-            needle(d, cx, cy, R * 0.62, 20, w=int(R * 0.08))
-            d.rectangle((cx + R * 0.12, cy + R * 0.28, cx + R * 0.52, cy + R * 0.46), fill=(40, 40, 40))
-            text_c(d, (cx + R * 0.32, cy + R * 0.37), '29.92', R * 0.13)
-        elif kind == 'vvi':
-            ticks(d, cx, cy, R, -255, 75, 6, 2, labels=['6', '4', '2', '0', '2', '4', '6'], lab_px=lab_px)
-            needle(d, cx, cy, R, -90)
-        elif kind == 'aoa':
-            ticks(d, cx, cy, R, -135, 135, 6, 2, labels=[0, 5, 10, 15, 20, 25, 30], lab_px=lab_px * 0.9)
-            needle(d, cx, cy, R, -60)
-        elif kind == 'g':
-            ticks(d, cx, cy, R, -135, 135, 5, 2, labels=[-4, -2, 0, 2, 4, 6], lab_px=lab_px)
-            needle(d, cx, cy, R, -27)
-        elif kind == 'rpm':
-            ticks(d, cx, cy, R, -140, 140, 5, 2, labels=[0, 20, 40, 60, 80, 100], lab_px=lab_px)
-            needle(d, cx, cy, R, -10)
-        elif kind == 'egt':
-            ticks(d, cx, cy, R, -140, 140, 6, 2, labels=[0, 2, 4, 6, 8, 10, 12], lab_px=lab_px)
-            needle(d, cx, cy, R, -30)
-        elif kind == 'ff':
-            ticks(d, cx, cy, R, -140, 140, 5, 2, labels=[0, 2, 4, 6, 8, 10], lab_px=lab_px)
-            needle(d, cx, cy, R, -90)
-        elif kind == 'noz':
-            ticks(d, cx, cy, R, -90, 90, 4, 2, labels=['C', '', '', '', 'O'], lab_px=lab_px)
-            needle(d, cx, cy, R, -80)
-        elif kind == 'fuel':
-            ticks(d, cx, cy, R, -135, 135, 5, 2, labels=[0, 1, 2, 3, 4, 5], lab_px=lab_px)
-            needle(d, cx, cy, R, 60)
-        elif kind == 'clock':
-            ticks(d, cx, cy, R, 0, 330, 11, 1, labels=[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], lab_px=R * 0.2)
-            needle(d, cx, cy, R * 0.7, 300, w=int(R * 0.08))
-            needle(d, cx, cy, R, 60, w=int(R * 0.05))
-        else:  # oil, hyd
-            ticks(d, cx, cy, R, -120, 120, 4, 2, labels=[0, 1, 2, 3, 4], lab_px=lab_px)
-            needle(d, cx, cy, R, 20)
-        if label:
-            text_c(d, (cx, cy + R * 0.36 if kind not in ('alt',) else cy - R * 0.30), label, R * 0.12,
-                   fill=(200, 200, 195))
-    # glass sheen
-    sheen = Image.new('RGBA', im.size, (0, 0, 0, 0))
-    ImageDraw.Draw(sheen).pieslice((cx - R, cy - R, cx + R, cy + R), 200, 250, fill=(255, 255, 255, 22))
-    im.alpha_composite(sheen)
+        d.rounded_rectangle(bounds, radius=r * 0.22, fill=(38, 42, 43), outline=(70, 77, 74), width=3)
+    for a in (-1, 1):
+        for b in (-1, 1):
+            offset = 0.792 if round_case else 0.94
+            screw(d, x + a * offset * r, v + b * offset * r, r * (0.054 if round_case else 0.085))
+    box = (x - r, v - r, x + r, v + r)
+    d.ellipse(box, fill=DIAL)
+    if kind == 'adi':
+        d.pieslice(box, 180, 360, fill=(72, 145, 183))
+        d.pieslice(box, 0, 180, fill=(109, 69, 42))
+        d.line((x - r, v, x + r, v), fill=INK, width=4)
+        for i in (-3, -2, -1, 1, 2, 3):
+            h = r * (0.19 if i % 2 else 0.33)
+            d.line((x - h, v + i * r * 0.19, x + h, v + i * r * 0.19), fill=INK, width=3)
+            if abs(i) == 2:
+                label(d, (x + h + 0.12 * r, v + i * r * 0.19), '20', r * 0.12)
+        for a in (-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60):
+            d.line([polar(x, v, r * 0.82, a), polar(x, v, r * 0.97, a)], fill=INK, width=4)
+        return
+    start, end, labels, sub = SCALES[kind]
+    divisions = (len(labels) - 1) * sub
+    for i in range(divisions + (sub if kind in ('hsi', 'alt', 'clock') else 1)):
+        a = start + (end - start) * i / divisions
+        major = i % sub == 0
+        if major and i // sub < len(labels):
+            label(d, polar(x, v, r * 0.66, a), labels[i // sub], r * (0.18 if kind == 'asi' else 0.23))
+        d.line(
+            [polar(x, v, r * (0.79 if major else 0.89), a), polar(x, v, r * 0.97, a)],
+            fill=INK,
+            width=4 if major else 2,
+        )
+    if kind in ('rpm', 'egt', 'oil', 'ff', 'hyd', 'oxy', 'fuel'):
+        # Printed colour sectors sit inside the graduations; colours remain visible under glass.
+        green, yellow, red = (61, 184, 112), (242, 192, 56), (232, 67, 48)
+        sectors = (
+            ((-132, -99, red), (-98, -66, yellow), (-65, 83, green))
+            if kind in ('oxy', 'fuel', 'hyd')
+            else ((-87, 57, green), (58, 94, yellow), (95, 127, red))
+        )
+        for lo, hi, color in sectors:
+            pts = [polar(x, v, r * 0.795, a) for a in np.linspace(lo, hi, 30)]
+            d.line(pts, fill=color, width=max(5, round(r * 0.085)))
+        d.line([polar(x, v, r * 0.78, sectors[-1][1]), polar(x, v, r * 0.96, sectors[-1][1])], fill=red, width=4)
+    if kind in ('alt', 'fuel', 'ff'):
+        d.rectangle(
+            (x - 0.34 * r, v - 0.42 * r, x + 0.34 * r, v - 0.22 * r),
+            fill=(45, 48, 45),
+            outline=(90, 93, 85),
+            width=2,
+        )
+        label(d, (x, v - 0.32 * r), {'alt': '01000', 'fuel': '02800', 'ff': '01800'}[kind], r * 0.18)
+    if kind == 'hsi':
+        for radius in (0.46, 0.51):
+            d.ellipse(
+                (x - r * radius, v - r * radius, x + r * radius, v + r * radius), outline=(94, 103, 99), width=2
+            )
+        for orientation in (30, 210):
+            d.polygon(
+                [
+                    polar(x, v, r * 0.92, orientation),
+                    polar(x, v, r * 0.70, orientation - 6),
+                    polar(x, v, r * 0.70, orientation + 6),
+                ],
+                fill=(238, 177, 54),
+            )
+        for i in (-2, -1, 1, 2):
+            xx = x + i * r * 0.12
+            d.ellipse((xx - 3, v - 3, xx + 3, v + 3), fill=INK)
+        d.line((x - r * 0.24, v, x + r * 0.24, v), fill=INK, width=5)
+        d.line((x, v - r * 0.15, x, v + r * 0.24), fill=INK, width=5)
+        d.line((x - r * 0.09, v + r * 0.15, x + r * 0.09, v + r * 0.15), fill=INK, width=3)
+        label(d, (x - r * 0.35, v + r * 0.35), 'HDG', r * 0.14, AMBER)
+    label(d, (x, v + r * 0.32), legend, r * 0.16)
 
 
-def lights(im, y0, z0, labels, cols, w=0.034, h=0.016, gap=0.006):
-    d = ImageDraw.Draw(im)
-    for i, (t, c) in enumerate(zip(labels, cols)):
-        x0, y_ = pp(y0 + i * (w + gap), z0)
-        x1, y1 = pp(y0 + i * (w + gap) + w, z0 - h)
-        d.rectangle((x0 - 4, y_ - 4, x1 + 4, y1 + 4), fill=(20, 20, 20))
-        d.rectangle((x0, y_, x1, y1), fill=c)
-        text_c(d, ((x0 + x1) / 2, (y_ + y1) / 2), t, h * PANEL_PPM * 0.42, fill=(20, 18, 16))
+def placard(d, y, z, w, h, title):
+    a, b = pp(y, z)
+    c, e = pp(y + w, z - h)
+    d.rounded_rectangle((a, b, c, e), radius=6, fill=(44, 47, 47), outline=(118, 123, 117), width=3)
+    label(d, ((a + c) / 2, b + PPM * 0.008), title, PPM * 0.006)
+    for x in (a + 10, c - 10):
+        for v in (b + 10, e - 10):
+            screw(d, x, v, 6)
 
 
 def panel():
-    W = int((PANEL_Y[1] - PANEL_Y[0]) * PANEL_PPM)
-    H = int((PANEL_Z[0] - PANEL_Z[1]) * PANEL_PPM)
-    im = Image.new('RGBA', (W, H), PANEL_BG + (255,))
+    im = grain(round((PANEL_Y[1] - PANEL_Y[0]) * PPM), round((PANEL_Z[0] - PANEL_Z[1]) * PPM), (105, 114, 116), 11)
     d = ImageDraw.Draw(im)
-    # sub-panel outlines and fasteners
-    for (ya, za, yb, zb) in ((-0.31, 2.00, -0.17, 1.62), (-0.17, 2.00, 0.17, 1.62), (0.17, 2.00, 0.31, 1.62)):
-        x0, y0 = pp(ya, za)
-        x1, y1 = pp(yb, zb)
-        d.rectangle((x0, y0, x1, y1), outline=(70, 74, 78), width=6)
-        for (fx, fy) in ((x0 + 22, y0 + 22), (x1 - 22, y0 + 22), (x0 + 22, y1 - 22), (x1 - 22, y1 - 22)):
-            d.ellipse((fx - 9, fy - 9, fx + 9, fy + 9), fill=(90, 92, 94))
-    for dl in DIALS:
-        dial(im, *dl)
-    d = ImageDraw.Draw(im)
-    # warning lights under the glareshield, gear indicator, master caution
-    lights(im, -0.10, 1.985, ['FIRE', 'FIRE', 'CAUT'], [(200, 40, 30), (200, 40, 30), (230, 160, 30)], w=0.05)
-    lights(im, -0.29, 1.745, ['L', 'N', 'R'], [(50, 170, 60)] * 3, w=0.018, h=0.016, gap=0.004)
-    text_c(d, pp(-0.257, 1.715), 'GEAR', 0.010 * PANEL_PPM)
-    # gear handle plate
-    x0, y0 = pp(-0.30, 1.705)
-    x1, y1 = pp(-0.215, 1.630)
-    d.rectangle((x0, y0, x1, y1), fill=(30, 30, 30), outline=(90, 90, 90), width=4)
-    d.rectangle((x0 + 40, y0 + 30, x0 + 70, y1 - 30), fill=(10, 10, 10))
-    text_c(d, ((x0 + x1) / 2 + 30, y0 + 40), 'UP', 30)
-    text_c(d, ((x0 + x1) / 2 + 30, y1 - 40), 'DN', 30)
-    # small switch rows lower centre
-    for i in range(6):
-        cx, cy = pp(-0.07 + i * 0.028, 1.655)
-        d.ellipse((cx - 14, cy - 14, cx + 14, cy + 14), fill=(150, 150, 150))
-        d.rectangle((cx - 4, cy - 40, cx + 4, cy), fill=(200, 200, 200))
-        text_c(d, (cx, cy + 34), ['ARM', 'GUN', 'RKT', 'BOMB', 'JETT', 'SAFE'][i], 20)
+    for args in DIALS:
+        dial(d, *args)
+    placard(d, -0.347, 2.007, 0.104, 0.179, 'LANDING GEAR')
+    for y, z, letter in ((-0.293, 1.960, 'N'), (-0.316, 1.928, 'L'), (-0.270, 1.928, 'R')):
+        x, v = pp(y, z)
+        d.ellipse((x - 22, v - 22, x + 22, v + 22), fill=(22, 36, 28), outline=(130, 143, 128), width=4)
+        label(d, (x, v), letter, 26, (155, 211, 142))
+    label(d, pp(-0.295, 1.844), 'DOWN', 25)
+    # Silkscreen, chrome lamp collars and wheel travel marking on the gear box.
+    label(d, pp(-0.294, 1.980), 'POSITION', 23)
+    for y, z in ((-0.293, 1.960), (-0.316, 1.928), (-0.270, 1.928)):
+        x, v = pp(y, z)
+        d.arc((x - 32, v - 32, x + 32, v + 32), 205, 495, fill=(151, 157, 151), width=4)
+    label(d, pp(-0.261, 1.892), 'UP', 22)
+    x, v = pp(-0.267, 1.875)
+    d.line((x, v - 34, x, v + 42), fill=DULL, width=3)
+    for y, z, w, h, _ in PULLS:
+        x, v = pp(y, z)
+        d.rounded_rectangle(
+            (x - w * PPM * 0.54, v - h * PPM * 0.55, x + w * PPM * 0.54, v + h * PPM * 0.55),
+            7,
+            fill=(37, 41, 39),
+            outline=(100, 103, 96),
+            width=3,
+        )
+    label(d, pp(-0.232, 1.888), 'HOOK', 19)
+    # Compact magnetic compass strip under the coaming.
+    x, v = pp(-0.012, 2.095)
+    d.rounded_rectangle(
+        (x - 148, v - 55, x + 148, v + 55), radius=10, fill=(12, 18, 18), outline=(123, 132, 122), width=4
+    )
+    for j in range(-6, 7):
+        xx = x + 20 * j
+        d.line((xx, v - 46, xx, v - (25 if j % 3 == 0 else 35)), fill=INK, width=3)
+    label(d, (x, v + 8), '33      N      03', 40)
+    d.line((x, v + 22, x, v + 46), fill=AMBER, width=5)
+    placard(d, 0.283, 2.010, 0.064, 0.178, 'CAUTION')
+    for i, t in enumerate(('GEN L', 'GEN R', 'FUEL', 'OIL', 'PRESS', 'PITOT', 'AUX')):
+        x, v = pp(0.315, 1.978 - 0.019 * i)
+        d.rectangle((x - 88, v - 22, x + 88, v + 22), fill=(78, 63, 44), outline=(120, 108, 84), width=3)
+        label(d, (x, v), t, 30, (207, 173, 107))
+    placard(d, -0.330, 1.813, 0.173, 0.058, 'FLAPS     TRIM')
+    placard(d, -0.152, 1.841, 0.237, 0.077, 'ARMAMENT')
+    placard(d, 0.155, 1.834, 0.185, 0.077, 'ENGINE     MONITOR')
+    placard(d, -0.135, 1.754, 0.265, 0.061, 'COMMUNICATION')
+    for y in (-0.091, 0.058):
+        x, v = pp(y, 2.094)
+        d.rounded_rectangle(
+            (x - 79, v - 23, x + 79, v + 23), radius=5, fill=(98, 49, 41), outline=(51, 49, 45), width=4
+        )
+        label(d, (x, v), 'FIRE', 29, (225, 176, 149))
+    for y, letters in ((-0.11, 'VOLUME'), (-0.055, 'MODE'), (0, 'CHANNEL'), (0.055, 'PRESET'), (0.105, 'TONE')):
+        label(d, pp(y, 1.702), letters, 17)
+    for i, t in enumerate(('SAFE', 'OFF', 'SELECT', 'TEST')):
+        label(d, pp(-0.114 + i * 0.052, 1.779), t, 22)
+    for y, name in ((0.184, 'TEMP'), (0.225, 'FUEL'), (0.266, 'OIL'), (0.307, 'TEST')):
+        label(d, pp(y, 1.771), name, 22)
+    for y, name in ((-0.275, 'FLAPS'), (-0.208, 'TRIM')):
+        label(d, pp(y, 1.764), name, 22)
+    for y in (0.179, 0.246):
+        label(d, pp(y, 2.110), 'LEFT' if y < 0.2 else 'RIGHT', 23)
+    for y, z, kind in PANEL_CAPS:
+        x, v = pp(y, z)
+        d.ellipse((x - 31, v - 31, x + 31, v + 31), outline=(147, 148, 134), width=3)
+        label(d, (x, v + 39), 'IND' if kind == 'lamp' else 'CB', 14)
+    # Half-round panels, DZUS heads, graduated sectors and pilot lights occupy the gaps between controls.
+    for y, z, n, step in [
+        (-0.135, 1.817, 7, 0.030),
+        (0.166, 1.812, 7, 0.026),
+        (-0.319, 1.797, 3, 0.048),
+        (-0.128, 1.738, 8, 0.032),
+    ]:
+        for i in range(n):
+            x, v = pp(y + i * step, z)
+            d.rounded_rectangle(
+                (x - 12, v - 6, x + 12, v + 7), 3, fill=(28, 34, 29), outline=(104, 110, 101), width=2
+            )
+            d.line((x - 8, v, x + 7, v), fill=(138, 156, 114) if i % 3 else (184, 113, 62), width=3)
+    for y, z in (
+        [(-0.114 + i * 0.052, 1.801) for i in range(4)]
+        + [(0.184 + i * 0.041, 1.797) for i in range(4)]
+        + [(-0.11 + i * 0.055, 1.725) for i in range(5)]
+        + [(-0.275, 1.786), (-0.208, 1.786)]
+    ):
+        x, v = pp(y, z)
+        for a in range(-120, 121, 40):
+            d.line([polar(x, v, 48, a), polar(x, v, 58, a)], fill=DULL, width=3)
+        d.arc((x - 50, v - 50, x + 50, v + 50), 150, 388, fill=(131, 135, 123), width=2)
     return im
 
 
 def console():
-    W = int((CON_Y[1] - CON_Y[0]) * CON_PPM)
-    H = int((CON_S[1] - CON_S[0]) * CON_PPM)
-    im = Image.new('RGBA', (W, H), (112, 117, 120, 255))   # console structure: mid grey
+    im = grain(round((CON_Y[1] - CON_Y[0]) * CPM), round((CON_S[1] - CON_S[0]) * CPM), (88, 96, 97), 32)
     d = ImageDraw.Draw(im)
-
-    def cp(s, y):
-        # the plates are laid out on a nominal 0.30..0.44 m band; the console tops run 0.25..0.345 m
-        if abs(y) >= 0.28:
-            y = math.copysign(0.25 + (abs(y) - 0.30) * (0.095 / 0.14), y)
-        return ((y - CON_Y[0]) * CON_PPM, (s - CON_S[0]) * CON_PPM)
-
-    def plate(s0, s1, y0, y1, label, knobs=(), toggles=(), digits=None):
-        x0, a = cp(s0, y0)
-        x1, b = cp(s1, y1)
-        x0, x1 = min(x0, x1), max(x0, x1)
-        d.rectangle((x0, a, x1, b), fill=(18, 18, 19), outline=(84, 88, 92), width=4)
-        for fx, fy in ((x0 + 12, a + 12), (x1 - 12, a + 12), (x0 + 12, b - 12), (x1 - 12, b - 12)):
-            d.ellipse((fx - 5, fy - 5, fx + 5, fy + 5), fill=(100, 100, 100))
-        text_c(d, ((x0 + x1) / 2, a + 22), label, 18, fill=(215, 215, 210))
-        for (s, y, r) in knobs:
-            cx, cy = cp(s, y)
-            R = r * CON_PPM * 0.75
-            d.ellipse((cx - R, cy - R, cx + R, cy + R), fill=(15, 15, 15), outline=(120, 120, 120), width=3)
-            d.line([(cx, cy), (cx + R * 0.8, cy - R * 0.4)], fill=(230, 230, 230), width=3)
-        for (s, y) in toggles:
-            cx, cy = cp(s, y)
-            d.ellipse((cx - 9, cy - 9, cx + 9, cy + 9), fill=(170, 170, 170))
-            d.ellipse((cx - 4, cy - 4, cx + 4, cy + 4), fill=(230, 230, 230))
-        # a row of small toggle switches along the plate's aft edge
-        for k in range(3):
-            cx, cy = cp(s1 - 0.035, y0 + (y1 - y0) * (0.25 + 0.25 * k))
-            d.rectangle((cx - 7, cy - 7, cx + 7, cy + 7), fill=(60, 60, 60))
-            d.line([(cx, cy), (cx, cy - 18)], fill=(215, 215, 215), width=4)
-        if digits:
-            s, y, t = digits
-            cx, cy = cp(s, y)
-            d.rectangle((cx - 58, cy - 16, cx + 58, cy + 16), fill=(8, 8, 8))
-            text_c(d, (cx, cy), t, 22, fill=(240, 190, 80))
-
-    # left console (y < 0): throttle quadrant, fuel / engine start, UHF radio
-    plate(4.92, 5.20, -0.44, -0.30, 'ENGINE', toggles=[(4.98, -0.40), (5.05, -0.40), (5.12, -0.40), (4.98, -0.34),
-                                                         (5.05, -0.34)], knobs=[(5.14, -0.36, 0.014)])
-    plate(5.20, 5.52, -0.44, -0.30, 'THROTTLE', toggles=[(5.47, -0.33)])
-    x0, a = cp(5.26, -0.39)
-    x1, b = cp(5.46, -0.35)
-    d.rectangle((x0, a, x1, b), fill=(6, 6, 6))
-    for k in range(6):
-        yy = a + (b - a) * k / 5
-        d.line([(x1 + 2, yy), (x1 + 12, yy)], fill=(220, 220, 220), width=3)
-    plate(5.52, 5.86, -0.44, -0.30, 'UHF', knobs=[(5.60, -0.40, 0.016), (5.79, -0.40, 0.016), (5.69, -0.33, 0.012)],
-          digits=(5.69, -0.37, '243.0'))
-    plate(5.86, 6.18, -0.44, -0.30, 'FUEL', toggles=[(5.94, -0.38), (6.02, -0.38), (6.10, -0.38)],
-          knobs=[(6.02, -0.33, 0.012)])
-    # right console (y > 0): lights, nav, IFF, oxygen
-    plate(4.92, 5.20, 0.30, 0.44, 'LIGHTS', knobs=[(4.99, 0.37, 0.013), (5.06, 0.37, 0.013), (5.13, 0.37, 0.013)])
-    plate(5.20, 5.52, 0.30, 0.44, 'TACAN', knobs=[(5.27, 0.39, 0.016), (5.45, 0.39, 0.016)],
-          digits=(5.36, 0.37, 'CH 109'))
-    plate(5.52, 5.84, 0.30, 0.44, 'IFF', knobs=[(5.58, 0.40, 0.012), (5.66, 0.40, 0.012), (5.74, 0.40, 0.012)],
-          toggles=[(5.58, 0.34), (5.66, 0.34), (5.74, 0.34)])
-    plate(5.84, 6.18, 0.30, 0.44, 'OXYGEN', knobs=[(5.95, 0.37, 0.020)], toggles=[(6.08, 0.35), (6.08, 0.40)])
+    for side, s0, s1, title, items, readout in MODULES:
+        outer = module_outer((s0 + s1) / 2)
+        a, b = cp(s0, side * 0.250)
+        c, e = cp(s1, side * outer)
+        a, c = sorted((a, c))
+        d.rounded_rectangle((a, b, c, e), radius=9, fill=(39, 44, 46), outline=(133, 139, 131), width=3)
+        for x in (a + 12, c - 12):
+            d.rectangle((x - 8, b + 5, x + 8, e - 5), fill=(59, 65, 62))
+            for v in np.linspace(b + 18, e - 18, max(3, round((e - b) / 100))):
+                screw(d, x, v, 8)
+        # Narrow slotted lamp strip next to the outboard fasteners.
+        xx = c - 30 if side == 1 else a + 30
+        for v in np.arange(b + 40, e - 12, 29):
+            d.rounded_rectangle((xx - 4, v, xx + 4, v + 17), 2, fill=(152, 142, 106), outline=(69, 69, 58))
+        label(d, ((a + c) / 2, b + 25), title, 23)
+        d.line((a + 38, b + 42, c - 38, b + 42), fill=DULL, width=2)
+        for s, y, kind, legend in items:
+            x, v = cp(s, side * y)
+            label(d, (x, v + 0.017 * CPM), legend, 17)
+            if kind == 'knob':
+                for angle in range(-140, 141, 28):
+                    d.line([polar(x, v, 29, angle), polar(x, v, 36, angle)], fill=DULL, width=3)
+                d.arc((x - 31, v - 31, x + 31, v + 31), 130, 410, fill=(124, 130, 124), width=2)
+            elif kind == 'guard':
+                d.rounded_rectangle(
+                    (x - 26, v - 32, x + 26, v + 26), 3, fill=(31, 31, 29), outline=(181, 168, 127), width=3
+                )
+            elif kind == 'lamp':
+                d.ellipse((x - 18, v - 18, x + 18, v + 18), fill=(63, 70, 62), outline=DULL, width=3)
+            else:
+                d.line((x + 17, v - 17, x + 17, v + 17), fill=DULL, width=2)
+                label(d, (x + 28, v - 19), 'I', 13)
+                label(d, (x + 28, v + 17), 'O', 13)
+        if title != 'THROTTLE':
+            x = (a + c) / 2
+            v = b + (e - b) * (0.59 if readout else 0.49)
+            if title in ('ENGINE START', 'FUEL SYSTEM', 'OXYGEN', 'ELECTRICAL'):
+                rr = min(37, (c - a) * 0.12)
+                d.ellipse((x - rr, v - rr, x + rr, v + rr), fill=(16, 19, 19), outline=(154, 161, 151), width=4)
+                for ang in range(-130, 131, 26):
+                    d.line([polar(x, v, rr * 0.68, ang), polar(x, v, rr * 0.90, ang)], fill=INK, width=2)
+                d.line([(x, v), polar(x, v, rr * 0.71, 37)], fill=INK, width=3)
+                label(d, (x, v + rr * 0.34), 'PSI' if title != 'ELECTRICAL' else 'V', 12)
+            else:
+                for i in range(4):
+                    d.rounded_rectangle(
+                        (x - 14, v - 24 + i * 14, x + 14, v - 16 + i * 14),
+                        2,
+                        fill=(108, 120, 98) if i == 1 else (73, 79, 73),
+                        outline=(29, 32, 29),
+                    )
+            for i in range(4):
+                xx = a + (c - a) * (0.24 + i * 0.175)
+                yy = e - 24
+                d.ellipse((xx - 5, yy - 5, xx + 5, yy + 5), fill=(114, 120, 104), outline=(26, 29, 27), width=2)
+        if readout:
+            x, v = cp(s0 + (s1 - s0) * 0.255, side * ((0.250 + outer) / 2))
+            d.rectangle((x - 88, v - 23, x + 88, v + 23), fill=(19, 26, 25), outline=(116, 118, 99), width=3)
+            label(d, (x, v), readout, 40, (212, 202, 155))
+        if title == 'THROTTLE':
+            for y in (0.284, 0.315):
+                x, v = cp(5.257, -y)
+                d.rounded_rectangle((x - 9, v, x + 9, v + 0.143 * CPM), radius=8, fill=(11, 14, 14))
+            for i, t in enumerate(('MAX', 'MIL', 'IDLE')):
+                label(d, cp(5.27 + 0.059 * i, -0.344), t, 18)
     return im
 
 
-def main():
-    os.makedirs(OUT, exist_ok=True)
-    panel().convert('RGB').save(os.path.join(OUT, 'ck_panel.png'))
-    console().convert('RGB').save(os.path.join(OUT, 'ck_console.png'))
-    print('[nf5 ck art] ->', OUT)
+def fittings():
+    sheet = Image.new('RGB', (2048, 1024), (39, 43, 42))
+    rng = np.random.default_rng(508)
+    for name, (left, top, right, bottom) in TILES.items():
+        w, h = right - left, bottom - top
+        tile = grain(w, h, (53, 56, 54), int(rng.integers(99999)))
+        d = ImageDraw.Draw(tile)
+        if name in ('CHUTE', 'EMER GEAR', 'HOOK'):
+            tile = Image.new('RGB', (w, h), (229, 174, 51))
+            if h > w:
+                tile = tile.transpose(Image.Transpose.ROTATE_90)
+            ww, hh = tile.size
+            pen = ImageDraw.Draw(tile)
+            for k in range(-hh, ww + hh, 35):
+                pen.line((k, hh, k + hh * 0.46, 0), fill=(25, 28, 25), width=15)
+            pen.rounded_rectangle((ww * 0.19, hh * 0.19, ww * 0.81, hh * 0.81), 4, fill=(231, 177, 51))
+            label(pen, (ww * 0.5, hh * 0.5), 'L/G DOWN' if name == 'EMER GEAR' else name, hh * 0.53, (27, 28, 25))
+            if h > w:
+                tile = tile.transpose(Image.Transpose.ROTATE_270)
+        elif name.startswith('floor'):
+            # Rolled, anti-slip metal. Heel scuffing follows the pedal travel.
+            for y in range(-20, h + 16, 16):
+                for x in range(-16, w + 15, 15):
+                    x += (y // 16 % 2) * 7
+                    d.line((x, y + 4, x + 5, y - 2), fill=(83, 86, 80), width=2)
+                    d.line((x + 2, y + 5, x + 7, y - 1), fill=(35, 37, 36), width=2)
+            for _ in range(4300):
+                x, y = rng.normal((w * 0.49, h * 0.56), (w * 0.21, h * 0.30))
+                v = int(rng.choice((38, 45, 74, 78, 84, 92)))
+                d.line(
+                    (x, y, x + rng.uniform(-2, 2), y + rng.uniform(1, 9)),
+                    fill=(v, v + 1, v - 2),
+                    width=int(rng.integers(1, 4)),
+                )
+            for x in (12, w - 12):
+                for y in (12, h * 0.34, h * 0.67, h - 12):
+                    screw(d, x, y, 7)
+        elif name.startswith('pedal'):
+            d.rounded_rectangle((2, 2, w - 3, h - 3), 22, fill=(104, 109, 105), outline=(58, 63, 61), width=8)
+            for y in (18, 34, 164, 181, 198):
+                d.rounded_rectangle((24, y, w - 24, y + 5), 2, fill=(52, 59, 55))
+                d.line((27, y + 7, w - 27, y + 7), fill=(174, 178, 162), width=2)
+            d.rounded_rectangle(
+                (39, h * 0.31, w - 40, h * 0.66), 7, fill=(133, 136, 122), outline=(67, 73, 67), width=3
+            )
+            label(d, (w / 2, h * 0.49), 'N O R T H R O P', 41, (42, 49, 46))
+            for x in (52, w - 54):
+                screw(d, x, h * 0.51, 6)
+        elif name.startswith('mirror'):
+            # A distinct view through each rear quarter, painted in subdued reflecting-glass values.
+            side = {'mirror_l': -1, 'mirror_c': 0, 'mirror_r': 1}[name]
+            sky = np.linspace((46, 70, 83), (99, 116, 117), h)[:, None, :]
+            tile = Image.fromarray(np.uint8(np.broadcast_to(sky, (h, w, 3)).copy()))
+            d = ImageDraw.Draw(tile)
+            horizon = h * (0.46 + 0.025 * side)
+            d.polygon(
+                [(0, horizon + side * 8), (0.36 * w, horizon - 4), (w, horizon - side * 6), (w, h), (0, h)],
+                fill=(66, 76, 72),
+            )
+            d.polygon(
+                [(0, h), (w * 0.17, h * 0.64), (w * 0.60, h * 0.57), (w * 0.85, h * 0.72), (w, h * 0.71), (w, h)],
+                fill=(35, 43, 43),
+            )
+            mx = w * (0.5 - 0.33 * side)
+            d.rounded_rectangle(
+                (mx - 27, h * 0.50, mx + 25, h + 8), 9, fill=(27, 32, 31), outline=(67, 70, 62), width=3
+            )
+            d.arc((-w * 0.22, -h * 0.08, w * 1.22, h * 2.25), 202, 336, fill=(34, 43, 46), width=7)
+            d.arc((-w * 0.22, -h * 0.08, w * 1.22, h * 2.25), 202, 336, fill=(94, 108, 107), width=2)
+        elif name == 'pedestal':
+            for j, (title, legends) in enumerate(
+                (
+                    ('VHF / COMM', ('VOL', 'PRESET')),
+                    ('INTERPHONE', ('COMM', 'AUX')),
+                    ('NAV RECEIVER', ('MODE', 'GAIN')),
+                )
+            ):
+                y0 = j * h / 3
+                d.rounded_rectangle(
+                    (3, y0 + 4, w - 4, y0 + h / 3 - 4),
+                    10,
+                    fill=(31 + j * 3, 36 + j * 3, 35 + j * 3),
+                    outline=(127, 129, 116),
+                    width=4,
+                )
+                label(d, (w * 0.5, y0 + 26), title, 27)
+                for x, legend in zip((w * 0.24, w * 0.76), legends):
+                    d.arc((x - 42, y0 + 79, x + 42, y0 + 163), 125, 417, fill=DULL, width=4)
+                    for a in range(-120, 121, 40):
+                        d.line([polar(x, y0 + 121, 43, a), polar(x, y0 + 121, 53, a)], fill=INK, width=4)
+                    label(d, (x, y0 + 194), legend, 22)
+                for x in (17, w - 17):
+                    for y in (y0 + 17, y0 + h / 3 - 17):
+                        screw(d, x, y, 8)
+            for i in range(5):
+                d.rectangle(
+                    (w * 0.46, 67 + i * 23, w * 0.55, 78 + i * 23), fill=(104, 112, 86), outline=(145, 150, 135)
+                )
+        else:
+            leftside = name.endswith('_l')
+            if name.startswith('sill'):
+                d.rounded_rectangle((3, 3, w - 4, h - 4), 12, fill=(50, 57, 55), outline=(133, 139, 126), width=5)
+                for x in range(19, w, 76):
+                    screw(d, x, 16, 7)
+                    screw(d, x, h - 16, 7)
+                label(
+                    d,
+                    (w * 0.47, h * 0.42),
+                    'CANOPY RAIL    •    LEFT' if leftside else 'CANOPY RAIL    •    RIGHT',
+                    32,
+                )
+                label(d, (w * 0.49, h * 0.72), 'LOCK     |     INDEX     |     RELEASE', 21, DULL)
+            else:
+                d.rectangle((3, 3, w - 4, h - 4), fill=(42, 47, 46), outline=(156, 161, 146), width=7)
+                d.rectangle((15, 15, w - 15, h * 0.38), fill=(132, 44, 34))
+                label(d, (w / 2, h * 0.22), 'CAUTION', 55, (242, 224, 196))
+                label(d, (w / 2, h * 0.55), 'CANOPY LOCK' if leftside else 'PRESSURIZED LINE', 40)
+                label(
+                    d, (w / 2, h * 0.77), 'KEEP CLEAR OF LATCH' if leftside else 'GROUND SERVICE ACCESS', 25, DULL
+                )
+                for x in (23, w - 24):
+                    for y in (24, h - 24):
+                        screw(d, x, y, 8)
+        sheet.paste(tile, (left, top))
+    return sheet
 
 
 if __name__ == '__main__':
-    main()
+    OUT.mkdir(parents=True, exist_ok=True)
+    panel().save(OUT / 'ck_panel.png')
+    console().save(OUT / 'ck_console.png')
+    fittings().save(OUT / 'ck_fittings.png')
