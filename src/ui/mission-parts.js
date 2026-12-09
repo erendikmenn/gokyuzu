@@ -226,7 +226,7 @@ export async function showLeaderboard(lb, o) {
   const key = `${board}|${day}|${o.score}|${o.stars}|${sec}|${o.ac}`;
   let first = submitted.get(key);
   const fresh = !first;
-  if (fresh) { first = mod.submitScore({ mission: board, day, score: o.score, stars: o.stars, ac: o.ac, name: saved || undefined, sec }); submitted.set(key, first); }
+  if (fresh) { first = mod.submitScore({ mission: board, day, score: o.score, stars: o.stars, ac: o.ac, lv: o.lv, name: saved || undefined, sec }); submitted.set(key, first); }
   const res = await first;
   if (fresh && submitted.size > 50) submitted.delete(submitted.keys().next().value);
   if (!res) {   // not accepted / unreachable: the table if it answers, and a manual retry
@@ -265,7 +265,7 @@ export async function showLeaderboard(lb, o) {
     const chk = mod.cleanName ? mod.cleanName(input.value.trim()) : { ok: true, name: input.value.trim() };
     if (!chk.ok || !chk.name) { hint.textContent = 'Bu takma ad kullanılamıyor: harf, rakam, boşluk, _ ve - (en çok 16).'; hint.className = 'bad'; return; }
     send.disabled = true; send.textContent = 'Kaydediliyor…';
-    const r2 = await mod.submitScore({ mission: board, day, score: o.score, stars: o.stars, ac: o.ac, name: chk.name, sec });
+    const r2 = await mod.submitScore({ mission: board, day, score: o.score, stars: o.stars, ac: o.ac, lv: o.lv, name: chk.name, sec });
     if (!r2) { send.disabled = false; send.textContent = 'Tekrar dene'; hint.textContent = 'Sıralama şu an ulaşılamıyor.'; hint.className = 'bad'; return; }
     trackEvent('lb', { st: 'name', b: board, d: day ? 1 : undefined, ok: r2.name ? 1 : 0, as: asF });
     submitted.set(key, Promise.resolve(r2));

@@ -16,7 +16,7 @@ const SMOKE_NAMES = { white: 'beyaz', red: 'kırmızı', blue: 'mavi', yellow: '
 
 const modeText = (mode) => (mode === 'unlimited'
   ? 'sınırsız: basılı tuttukça salvo atar'
-  : `sınırlı: ${FLARE.capacity} hak, bitince ${Math.round(FLARE.refillSec / 60)} dakikada dolar`);
+  : `sınırlı: ${FLARE.capacity} hak, ilk atıştan ${Math.round(FLARE.refillSec / 60)} dakika sonra hepsi dolar`);   // (the refill timer starts at the first salvo)
 
 export function displayRows({ smoke = null, flares = false, mode = 'limited', device = 'keys' } = {}) {
   const rows = [];

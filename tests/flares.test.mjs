@@ -87,7 +87,16 @@ function kb() {
   check('Space released: flare off', !k.input.state.flare);
   k.down('Space'); k.input.setAirborne(false); k.step(0.1);
   check('touchdown while held: flare off', !k.input.state.flare);
-  k.up('Space');
+  check('touchdown while held: a press begun in the air stays the flare key, never the brake (F1 text)', k.input.state.brake < 0.01, `${k.input.state.brake.toFixed(2)}`);
+  k.up('Space'); k.step(1);
+  k.down('Space'); k.step();
+  check('a new press on the ground brakes', k.input.state.brake > 0.3 && !k.input.state.flare);
+  k.up('Space'); k.step(1);
+  // Cmd + Space on macOS: no keyup for Space after Cmd is released first; the flare key must not stick
+  k.input.setAirborne(true); k.step(0.1);
+  k.down('Space'); k.step(0.1); k.up('MetaLeft'); k.step(0.1);
+  check('Cmd released while Space is down (macOS, no Space keyup): flare off', !k.input.state.flare);
+  k.input.setAirborne(false); k.step(0.1);
   k.input.setAirborne(true); k.input.touch.flare = true; k.step(0.1);
   check('touch FLARE button in the air', k.input.state.flare);
   k.input.touch.flare = false; k.step(0.1);
@@ -130,7 +139,7 @@ function kb() {
 {
   const k = displayRows({ smoke: ['white', 'red'], flares: true, mode: 'limited', device: 'keys' });
   check('display rows (keyboard): N smoke with its colours, Space flare (limited text), Space on the ground, B',
-    k[0][0] === 'N' && /beyaz → kırmızı → kapalı/.test(k[0][1]) && k[1][0] === 'Boşluk' && /10 hak/.test(k[1][1]) && /2 dakikada/.test(k[1][1]) && /Yerde/.test(k[2][1]) && k[3][0] === 'B', JSON.stringify(k.map((r) => r[0])));
+    k[0][0] === 'N' && /beyaz → kırmızı → kapalı/.test(k[0][1]) && k[1][0] === 'Boşluk' && /10 hak/.test(k[1][1]) && /ilk atıştan 2 dakika sonra/.test(k[1][1]) && /Yerde/.test(k[2][1]) && k[3][0] === 'B', JSON.stringify(k.map((r) => r[0])));
   const t = displayRows({ smoke: ['white'], flares: true, mode: 'unlimited', device: 'touch' });
   check('display rows (touch): DUMAN and FLARE buttons, unlimited = hold', t.length === 2 && t[0][0] === 'DUMAN' && t[1][0] === 'FLARE' && /basılı/.test(t[1][1]));
   const p = displayRows({ smoke: ['white'], flares: true, device: 'pad' });

@@ -23,11 +23,8 @@ const PLAYER_KEY = 'gokyuzu.player';
 const NAME_KEY = 'gokyuzu.lbName';
 const KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
 
-let flightLivery = null;   // { ac, lv } of the flight on this page (src/app/main.js)
-const LV_RE = /^[a-z0-9_-]{1,24}$/;
-
-/** The display livery of this page's flight ('' / null: the standard paint); scores for that aircraft carry it. */
-export function setFlightLivery(ac, lv) { flightLivery = ac && lv && LV_RE.test(lv) ? { ac, lv } : null; }
+import { LV_RE, setFlightLivery, flightLiveryFor } from './flight-livery.js';
+export { setFlightLivery };   // (the display livery of this page's flight; scores for that aircraft carry it)
 
 let pageKey = null;   // fallback when localStorage is unavailable (private mode): one key for this page
 
@@ -87,7 +84,9 @@ async function buildVersion() {
  */
 export async function submitScore({ mission, day, score, stars, ac, name, sec, lv } = {}) {
   try {
-    if (lv === undefined) lv = flightLivery && flightLivery.ac === ac ? flightLivery.lv : undefined;
+    // (undefined: a run of this flight, the livery flown now; null: the standard paint — a result kept from an earlier
+    // flight passes its own)
+    if (lv === undefined) lv = flightLiveryFor(ac);
     const nm = typeof name === 'string' ? name.trim() : undefined;
     const body = JSON.stringify({
       mission, day: dayString(day) || undefined, score, stars, ac, lv: typeof lv === 'string' && LV_RE.test(lv) ? lv : undefined, name: nm || undefined, sid: playerKey(), v: await buildVersion(),

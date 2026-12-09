@@ -1,4 +1,5 @@
 // Lead-owned entry point of the San Francisco game.
+import { setFlightLivery } from '../net/flight-livery.js';
 import * as THREE from 'three';
 import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
@@ -396,7 +397,7 @@ async function prepareAircraft(id, { lodOk, livery = null }) {
   state.livery = await liveryP;
   const lbLivery = state.livery ? livery : '';   // scores flown in a display livery name it on the boards
   state.liveryName = lbLivery;
-  import('../net/leaderboard.js').then((m) => m.setFlightLivery(def.id, lbLivery)).catch(() => {});
+  setFlightLivery(def.id, lbLivery);   // (src/net/flight-livery.js: a result keeps the livery it was flown with)
   applyLivery(rig, state.livery);   // (null: the standard paint; restores a cached model a livery painted before)
   setupSmoke(def);
   setupFlares(def, rig);
@@ -886,10 +887,12 @@ function updateSmoke(rig, fv, dt) {
 // ---- display flares (src/app/flares.js): fighters; Space / A / FLARE in the air. Mode from the menu (Sınırlı | Sınırsız)
 const FLARE_KEY = 'gokyuzu-sf.menu.flares';
 function flareMode() {
-  const q = params.get('flares');
-  if (FLARE_MODES.includes(q)) return q;
+  // (the menu's choice first: a page opened with ?flares= keeps the parameter, but "Sınırlı / Sınırsız" picked in the
+  // menu wins, as fuel does)
   const c = state.choice && state.choice.flares;
   if (FLARE_MODES.includes(c)) return c;
+  const q = params.get('flares');
+  if (FLARE_MODES.includes(q)) return q;
   const v = storageGet(FLARE_KEY);
   return FLARE_MODES.includes(v) ? v : 'limited';
 }
@@ -926,7 +929,7 @@ function updateFlares(rig, fv, dt) {
     if (L.empty) hud.showMessage(`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500);
     // the flare toast waits until the smoke toast (same first frame in the air) has been read
     if (!F.hinted && airborne && (F.hintWait -= dt) <= 0) { F.hinted = true; hud.showMessage(`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : 'Boşluk'}: flare${L.mode === 'unlimited' ? ' (basılı tut)' : ''}`, 2500); }
-  } else L.release();
+  } else { L.release(); input.flareTaken(); }   // (a tap while paused fires nothing on resume)
   flareT += dt;
   flareFx.update(dt, flareT);
   // HUD / phone button: what is left
