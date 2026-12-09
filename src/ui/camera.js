@@ -811,6 +811,17 @@ export function createCameraRig(camera, dom, world) {
     get lookingBack() { return lookBackOn; },
     /** Snap the camera next frame (after a reset / teleport). */
     reset() { snap = true; havePrev = false; },
+    /**
+     * Opening shot of the chase view (a display livery at the start of a flight): the camera starts swung round to a
+     * front three-quarter view and, after `hold` seconds, swings back behind the aircraft by the chase view's own
+     * look-around spring (any mouse look takes over). No effect in the other views.
+     */
+    intro({ yaw = 2.35, pitch = 0.12, hold = 3.5 } = {}) {
+      if (mode !== 'chase') return false;
+      cYaw = cYawT = yaw; cPitch = cPitchT = pitch;
+      cIdle = 1.6 - hold;
+      return true;
+    },
     update(dt, f) {
       if (!f || (!rig && !f.position)) return;
       if (!(rig && rig.object) && !(f.position && f.quaternion)) return;

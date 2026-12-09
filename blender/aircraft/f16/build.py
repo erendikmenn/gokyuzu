@@ -3,6 +3,8 @@
 Usage (repo root):
   Blender -b -P blender/aircraft/f16/build.py -- [--export] [--lod] [--bake] [--renders] [--cpu]
           [--shots hero,front34,rear_ab,top,cockpit,thumb] [--samples N] [--pct P] [--outdir DIR] [--preview DIR]
+          [--livery NAME]   (renders in a display livery: tex/skin_color_<NAME>.jpg as the skin colour map; the
+                             thumbnail is written as thumb_<NAME>.jpg, the menu shows it for that livery)
 Full pipeline (textures -> AO bake -> skin atlas -> GLB/LOD -> renders): sh blender/aircraft/f16/make_all.sh
 Modules: f16_geom (splines/loft), f16_fuselage (cross-section loft), f16_parts (wing/tails/canopy/nozzle/intake),
 f16_gear, f16_pilot, f16_assemble (booleans, pivots), f16_render (Cycles scenes) + f16_cams (cockpit cameras),
@@ -53,6 +55,8 @@ def args():
             kk, vv = a[i + 1].split('='); opts.setdefault('set', {})[kk] = float(vv); i += 1
         elif k == '--pct':
             opts['pct'] = int(a[i + 1]); i += 1
+        elif k == '--livery':
+            opts['livery'] = a[i + 1]; i += 1
         elif k == '--outdir':
             opts['outdir'] = a[i + 1]; i += 1
         elif k == '--glbdir':
@@ -156,7 +160,7 @@ def preview(outdir, views=None):
         sc.camera = cam
         util.render_still(os.path.join(outdir, f'prev_{name}.png'))
 
-def make_materials():
+def make_materials(livery=None):
     M = {}
     tex = os.path.join(ASSETS, 'tex')
     def img(name, colorspace='sRGB'):
@@ -166,7 +170,10 @@ def make_materials():
         im = bpy.data.images.load(p, check_existing=True)
         im.colorspace_settings.name = colorspace
         return im
-    sc, sn, so = img('skin_color.jpg'), img('skin_normal.png', 'Non-Color'), img('skin_orm.png', 'Non-Color')
+    sc = img(f'skin_color_{livery}.jpg') if livery else img('skin_color.jpg')
+    if livery and sc is None:
+        raise SystemExit(f'[f16] no tex/skin_color_{livery}.jpg (textures.py --livery {livery})')
+    sn, so = img('skin_normal.png', 'Non-Color'), img('skin_orm.png', 'Non-Color')
     if sc is not None:
         M['skin'] = image_material('skin', sc, sn, so, rough=0.55, normal_strength=1.0)
     else:
@@ -904,7 +911,9 @@ def export_cockpit(interior, path):
 def main():
     o = args()
     util.reset_scene()
-    mats = make_materials()
+    if o.get('livery') and (o['export'] or o['lod'] or o.get('bake') or o.get('ckbake')):
+        raise SystemExit('[f16] --livery is for renders only (the GLBs and the cockpit bake carry the standard paint, liveries are packages)')
+    mats = make_materials(o.get('livery'))
     t0 = time.time()
     parts = build_exterior(mats)
     root, out = assemble(parts, mats)
@@ -941,6 +950,7 @@ def main():
         f16_render.PCT = o.get('pct', 100)
         f16_render.USE_CPU = bool(o.get('cpu'))
         f16_render.RES = o.get('res')
+        f16_render.LIVERY = o.get('livery') or ''
         for kk, vv in o.get('set', {}).items():
             setattr(f16_render, kk, vv)
         f16_render.render_all(o.get('outdir') or RENDERS, o['shots'], samples=o['samples'], fast=o['fast'])

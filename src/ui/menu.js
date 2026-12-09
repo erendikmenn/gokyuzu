@@ -59,24 +59,36 @@ function controlRows(category) {
     return rows;
   });
 }
-const thumbCache = new Map();     // aircraft id → Promise<string|null> (resolved thumbnail URL)
+const thumbCache = new Map();     // 'id' / 'id|livery' → Promise<string|null> (resolved thumbnail URL)
+const probeImage = (url) => (url ? new Promise((res) => {
+  const img = new Image();
+  img.onload = () => res(img.naturalWidth > 8 ? url : null);
+  img.onerror = () => res(null);
+  img.src = url;
+}) : null);
 
-/** Resolve an aircraft's menu thumbnail (from its model module), or null. */
-export function loadThumbnail(id) {
-  if (typeof shared.thumbOverride === 'function') return Promise.resolve(shared.thumbOverride(id));   // dev preview hook
-  if (!thumbCache.has(id)) {
-    const p = import(new URL(`../aircraft/${id}/model.js`, import.meta.url).href)
-      .then((m) => (m && m.model && m.model.thumbnail ? assetUrl(rootUrl(m.model.thumbnail)) : null))   // §9: ?v=<hash>
-      .then((url) => (url ? new Promise((res) => {
-        const img = new Image();
-        img.onload = () => res(img.naturalWidth > 8 ? url : null);
-        img.onerror = () => res(null);
-        img.src = url;
-      }) : null))
-      .catch(() => null);
-    thumbCache.set(id, p);
+/**
+ * Resolve an aircraft's menu thumbnail (from its model module), or null. With a display livery id (src/aircraft/
+ * livery.js): thumb_<livery>.jpg next to the standard thumbnail (blender/aircraft/<id>/make_all.sh renders one per
+ * livery), the standard one when that is missing.
+ */
+export function loadThumbnail(id, livery = '') {
+  if (typeof shared.thumbOverride === 'function') return Promise.resolve(shared.thumbOverride(id, livery));   // dev preview hook
+  const key = livery ? `${id}|${livery}` : id;
+  if (!thumbCache.has(key)) {
+    const p = livery && /^[a-z0-9_-]+$/i.test(livery)
+      ? import(new URL(`../aircraft/${id}/model.js`, import.meta.url).href)
+        .then((m) => (m && m.model && m.model.thumbnail ? assetUrl(rootUrl(m.model.thumbnail.replace(/thumb\.jpg$/, `thumb_${livery}.jpg`))) : null))
+        .then(probeImage)
+        .catch(() => null)
+        .then((url) => url || loadThumbnail(id))
+      : import(new URL(`../aircraft/${id}/model.js`, import.meta.url).href)
+        .then((m) => (m && m.model && m.model.thumbnail ? assetUrl(rootUrl(m.model.thumbnail)) : null))   // §9: ?v=<hash>
+        .then(probeImage)
+        .catch(() => null);
+    thumbCache.set(key, p);
   }
-  return thumbCache.get(id);
+  return thumbCache.get(key);
 }
 
 /** Split a spawn name like "SFO · Pist 28R (batı, körfez)" into { title, detail }. */
@@ -231,14 +243,15 @@ const CSS = `
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gkm-spec small { display: block; margin-top: calc(1 * var(--u1)); font-size: calc(11.5 * var(--u1)); font-weight: 550; color: var(--gk-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gkm-extra { display: none; }
-.gkm-paint { display: flex; flex-wrap: nowrap; align-items: center; gap: calc(8 * var(--u1)); margin-top: calc(12 * var(--u1)); font-size: calc(12.5 * var(--u1)); color: var(--gk-dim); min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.gkm-paint { display: flex; flex-wrap: nowrap; align-items: center; gap: calc(8 * var(--u1)); margin-top: calc(8 * var(--u1)); font-size: calc(12.5 * var(--u1)); color: var(--gk-dim); min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .gkm-paint::-webkit-scrollbar { display: none; }
-.gkm-paint > span { margin-right: calc(4 * var(--u1)); }
-.gkm-paint button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: calc(7 * var(--u1)); padding: calc(4 * var(--u1)) calc(11 * var(--u1)); border-radius: 999px;
+.gkm-paint > span { margin-right: calc(6 * var(--u1)); }
+.gkm-paint button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: calc(8 * var(--u1)); padding: calc(5 * var(--u1)) calc(14 * var(--u1)) calc(5 * var(--u1)) calc(7 * var(--u1)); border-radius: 999px; font-size: calc(13.5 * var(--u1)) !important; font-weight: 650 !important;
   border: 1px solid var(--gk-line); background: rgba(255, 255, 255, .04); color: var(--gk-fg); font: inherit; cursor: pointer; white-space: nowrap; }
-.gkm-paint button[aria-checked="true"] { border-color: rgba(255, 140, 90, .8); background: rgba(255, 107, 61, .1); }
+.gkm-paint button[aria-checked="true"] { border-color: rgba(255, 140, 90, .9); background: rgba(255, 107, 61, .16); box-shadow: 0 0 0 1px rgba(255, 120, 70, .45); }
+.gkm-paint button:hover { border-color: rgba(255, 255, 255, .3); }
 .gkm-paint button:focus-visible { outline: 2px solid var(--gk-teal); outline-offset: 2px; }
-.gkm-paint i { width: calc(14 * var(--u1)); height: calc(14 * var(--u1)); border-radius: 50%; border: 1px solid rgba(255, 255, 255, .3); }
+.gkm-paint i { width: calc(18 * var(--u1)); height: calc(18 * var(--u1)); border-radius: 50%; border: 1px solid rgba(255, 255, 255, .35); }
 
 .pf-body { fill: rgba(140, 190, 255, .07); stroke: rgba(190, 220, 255, .82); stroke-width: .55; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .pf-canopy { fill: rgba(190, 220, 255, .2); stroke: rgba(190, 220, 255, .6); stroke-width: .4; vector-effect: non-scaling-stroke; }
@@ -527,6 +540,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
             out.push({ id, name: e.name.slice(0, 24), swatch: sw, default: e.default === true });
           }
           liveryLists.set(a.id, out);
+          if (!closed) { const i = list.indexOf(a); if (i >= 0) cardThumb(i); }
           if (!closed && currentAircraft() === a && out.length) { renderHero(false); refresh(); }
         });
     }
@@ -628,15 +642,24 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       el('div', 'gkm-card-name', body, a.name || a.id);
       b.addEventListener('click', () => selectAircraft(i, true));
       b.addEventListener('dblclick', () => { selectAircraft(i, true); fly(); });
-      loadThumbnail(a.id).then((url) => {
-        if (!url || closed) return;
-        img.textContent = '';
-        const im = el('img', null, img);
-        im.alt = '';
-        im.src = url;
-      });
+      b._img = img;
       return b;
     });
+    // card pictures in the chosen paint (loaded once the livery index is in; the standard one without an index)
+    function cardThumb(i) {
+      const a = list[i], img = cards[i] && cards[i]._img;
+      if (!a || !img || liveryLists.get(a.id) == null) return;   // (the livery index first: no standard flash before the default paint)
+      const liv = liveryFor(a) || '';
+      if (img._liv === liv) return;
+      img._liv = liv;
+      loadThumbnail(a.id, liv).then((url) => {
+        if (!url || closed || img._liv !== liv) return;
+        let im = img.querySelector('img');
+        if (!im) { img.textContent = ''; im = el('img', null, img); im.alt = ''; }
+        if (im.getAttribute('src') !== url) im.src = url;
+      });
+    }
+    list.forEach((a) => fetchLiveries(a));   // (its callback loads the card picture, also without an index)
     const strip = el('div', 'gkm-strip', main);   // streak pill + Görevler · Günün görevi · Haftanın görevi
     mountStreakStrip({ root, brand: strip, sub: null, touch });   // retention hook: "🔥 3 gün seri"
     const foot = strip;   // (missions-menu.js puts its entry buttons here on every screen)
@@ -808,7 +831,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     }
     function renderPaint(a) {
       const row = el('div', 'gkm-paint', heroText);
-      el('span', null, row, 'Boya');
+      el('span', 'gkm-h', row, 'Boya');
       const group = el('div', 'gkm-paint', row);
       group.style.margin = '0';
       group.setAttribute('role', 'radiogroup');
@@ -822,7 +845,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         const dot = el('i', null, b);
         dot.style.background = `linear-gradient(135deg, ${o.swatch[0]} 50%, ${o.swatch[1]} 50%)`;
         el('span', null, b, o.name);
-        b.addEventListener('click', () => { liveries[a.id] = o.id; storageSet(`${STORE_KEY}.liveries`, liveries); sync(); refresh(); });
+        b.addEventListener('click', () => { liveries[a.id] = o.id; storageSet(`${STORE_KEY}.liveries`, liveries); sync(); cardThumb(list.indexOf(a)); refresh(); });
         return b;
       });
       function sync() {

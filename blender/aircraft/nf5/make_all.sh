@@ -31,4 +31,8 @@ eval $B -b -P blender/aircraft/nf5/build.py -- --cockpit
 #    step re-exports the cockpit GLB), then KTX2 + phone copies of every GLB (last: it rewrites the GLBs in place)
 eval $B -b -P blender/aircraft/nf5/build.py -- --export --lod
 eval $B -b -P blender/aircraft/nf5/build.py -- --renders
+# one menu thumbnail per display livery (thumb_<name>.jpg; src/ui/menu.js shows the chosen paint's)
+for L in $($PY blender/common/brand.py liveries nf5); do
+  eval $B -b -P blender/aircraft/nf5/livery_thumb.py -- $L
+done
 node tools/assets/textures.mjs --only aircraft/nf5
