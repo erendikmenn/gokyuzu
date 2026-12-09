@@ -16,7 +16,7 @@ Görsel ve modelleme tarafında danışman Fable'dır. Yürütme Opus'tadır. Ka
 |---|---|
 | NF-5 Blender + Python ile sıfırdan modellenir. İskelet F-22 betiklerinin modüler yapısından, gövde ve doku yaklaşımı F-16 betiklerinden alınır. | Bu yol belirlenimli ve tekrar üretilebilir. Diğer uçaklarla aynı kalıbı kullanır: düğüm adları, menteşe orijinleri, LOD ve KTX2. Hazır model aramasında eşiği geçen bir model çıkmadı (§2). |
 | Dokular numpy/PIL ile prosedürel üretilir. Üretken görsel modeli (ör. Codex görsel üretimi) kullanılmaz. | Desen, UV adalarını aşarak dünya koordinatına göre çizilir (`textures.Surf`: S, Y, Z). Çıktı belirlenimlidir ve ücret yoktur. Üretilen bir görsel UV ve dünya hizasını tutturamaz. |
-| SoloTürk kaplaması aynı atlası kullanır ve yalnız base color değişir. | Normal, ORM ve AO paylaşılır. Paket küçük bir GLB'dir (KTX2'de 1,4 MB, telefonda 0,8 MB). Çalışma anında yalnız `material.map` değişir: aynı ağlar, aynı çizim çağrıları. |
+| SoloTürk kaplaması aynı atlası kullanır ve yalnız base color değişir. | Normal, ORM ve AO paylaşılır. Paket küçük bir GLB'dir (v6 masaüstünde yaklaşık 1,27 MB, telefonda 0,64 MB). Çalışma anında yalnız `material.map` değişir: aynı ağlar, aynı çizim çağrıları. |
 | Duman tek bir `InstancedMesh` ile çizilir. Her örnek bir şerit segmentidir ve segmentler halka tampondadır. | Tüm emitter'lar için tek çizim çağrısı. Bütçe sabittir: telefonda emitter başına 96, masaüstünde 256 segment. Her karede yalnız değişen aralık yüklenir. |
 | Görsel inceleme önce/sonra görüntüleriyle yapılır. Geometri ortografik görünüşler ve üç-görünüş bindirmesiyle, kabul ise oyun içi çekimlerle değerlendirilir. | Fable her modelleme ve görsel adımda iki görüntüyü yan yana inceler. Fable'ın hafızadan verdiği gerçeklik iddiaları uygulanmadan önce lisanslı fotoğraflarla doğrulanır (§3.3). |
 
@@ -62,7 +62,7 @@ F-16 için hazır model alınmadı. Projede zaten tam bir F-16C modeli var; kapl
   - Seçim menüde "Boya" çiplerinden yapılır ve hatırlanır. `?livery=<ad>` doğrudan bağlantısı da çalışır. GPU sonrası devam kaydı kaplamayı korur.
 - **Kirlenme:** gösteri uçağı temiz tutulur; kirlenme katmanları standart boyanın %35'i oranında uygulanır.
 
-### 3.2 Desen
+### 3.2 İlk sürümün deseni
 
 Desen aşağıdaki fotoğraflara göre çizildi:
 
@@ -118,6 +118,53 @@ Fable üç turda inceledi; ikinci turda yan yazının okunmaması ve arka gövde
 Bilinçli farklar: 2022'den beri kullanılan gri gövdeli ikinci SoloTürk düzeni yapılmadı (siyah-altın düzen 2023 ve 2026'da hâlâ uçuyor); seri 91-0011 kaldı.
 
 Ek referanslar (yalnız bakıldı): "Solotürk kalkış için pistte.jpg" (CC BY-SA 4.0), "F-16C Turkish Solo (36153509541).jpg" (CC BY 2.0), "General Dynamics F-16C 91-0011 Solo Turk (9251201276).jpg" (CC BY-SA 2.0), "Solo Türk 1.jpg" (Attribution), "Solo Turk F16 Underside.JPG" (CC0).
+
+### 3.6 SoloTürk v6 desen haritası
+
+91-0011’in siyah-altın gösteri düzeninde, karına alttan bakınca buruna doğru açılan **tek bir altın hilal** ve hava alığının gerisinde **beş köşeli bir yıldız** görülür. Hilalin iki kolu kanatlarda, kalın yayı lülenin önündedir. İki işareti de siyah zemini açıkta bırakan eğik şeritler keser. Sağ yazının okunması için 2023’teki 88-0021 fotoğrafından da yararlanıldı. Seri, kuyruk kartalı ve genel desen için 91-0011 esas alındı.
+
+**Fotoğrafı modele oturtma.** Sıfır noktası pitot ucudur. S arkaya, Y pilotun sağına, Z yukarı artar. Ölçüler metredir. 900 piksel genişliğe indirgenmiş A karesinde pitot (241, 300), lüle çıkış merkezi (643, 325), kuyruk ucu (669, 322) olarak işaretlendi. Modelde karşılıkları (S, Y, Z) = (0, 0, 1,60), (14,57, 0, 1,885) ve (15,06, 0, 5,12). Kamera dönüklüğü, konum ve tekdüze ölçek bu noktalara ve görülen kanat/pod uçlarına en küçük karelerle oturtuldu. A’da ölçek 28,10 px/m ve gövde ekseninin görüntü yatayıyla açısı yaklaşık 3,6° çıktı. Eğik karelerde aynı yöntem Z yüksekliğini de hesaba kattı. B’de pitot kadraj dışında kaldığı için lüle, kuyruk, kanat ve stabilatör uçları kullanıldı. A ile B arasındaki perspektif ve gövde biçimi farkı yüzünden merkez ve yarıçapların okunma duyarlılığı yaklaşık 0,1–0,2 m’dir.
+
+Kırpma öncesi eşlemeyi tekrarlamak için aşağıdaki satırlarda nokta çarpımı kullanılır. Fotoğraf 900 piksel genişliğe ölçeklenir. `P = (S, Y, Z)` için `x = başlangıç_x + X·P` ve `y = başlangıç_y + Ysatır·P`. Piksel y ekseni aşağı yönlüdür.
+
+| Kayıt | Başlangıç (px) | X katsayıları (px/m) | Ysatır katsayıları (px/m) |
+|---|---|---|---|
+| A · alt | (238,8 / 302,4) | (27,99 / −1,67 / 1,76) | (1,75 / 28,01 / −1,29) |
+| B · alt yakın | (947,1 / 167,3) | (−50,49 / 1,21 / −22,98) | (4,10 / −54,05 / −11,84) |
+| D · üst | (840,8 / 290,0) | (−47,10 / 3,69 / −5,07) | (5,59 / 42,16 / −21,19) |
+| I · kuyruk | (−927,9 / 547,0) | (112,34 / −53,52 / 4,41) | (8,90 / 8,49 / −123,90) |
+
+| Bölge | Atlas üzerindeki yerleşim | Fotoğraftaki dayanak |
+|---|---|---|
+| Altın hilal | Dış çember merkezi (S 10,10, Y 0), yarıçap 2,96. İç kesik merkez (9,20, 0), yarıçap 2,36. Merkez hattında altın S 11,56–13,06. Aynı iki çember karın, alt kanatlar, flaperonlar ve stabilatörlerin iç köşelerinde kesilir. Kolların arasında orta gövde siyahtır. | A, B, C, H, M. İki kanatta da dış kenar yaklaşık Y ±2,9’a çıkar. |
+| Hilali kesen şeritler | S boyunca adım 0,268, altın genişlik yaklaşık 0,14. Kanat düzleminde dS/dY ≈ −0,59, yani enine eksene göre yaklaşık 31°. İki kolun çizgileri aynı yöne gider. Her kol, uçlardaki kısa parçalar dahil yaklaşık 13 altın şerit gösterir. Arka gövdede çizgiler yan yüzeye döner. | A’da Y ≈ 2,65 boyunca ardışık tepeler arasında yaklaşık 0,25–0,30 m. B ve C, şeritlerin kanat arka kenarındaki bitişini gösterir. |
+| Altın yıldız | Merkez (6,40, 0), dış yarıçap 1,10. Bir uç arkaya, S 7,50’ye bakar. Yıldızdaki adım 0,211, altın genişlik yaklaşık 0,12, enine eksene göre eğim yaklaşık 36°. Yıldızın beş kolu ayrı bir dünya düzlemi desenidir. | A, B, H. Fotoğrafta merkez hattında yaklaşık 6–7 kısa altın parça seçilir. |
+| Gümüş ön gövde | Gri radom S 2,205’te biter. Gümüş-siyah yelpaze yanlarda yaklaşık 17, üst merkez hattı boyunca 22 görünür şerit üretir. Model adımı 0,346. Gümüş genişliği önde 0,22’den geride 0,16’ya iner ve uçta sıfırlanır. Üstte dS/dY yaklaşık −0,40 ile −0,65 arasıdır. Üstteki gümüş yıldızın köklerdeki bitişi S 7,78, sırttaki sivri ucu S 9,64’tür. Altta gümüş çizgiler burun çevresini dolaşır, S 5–6 civarında koyulaşır ve altın yıldıza yer açar. | D, E, F, G. A ve B’de alt ve üst şeritlerin farklı bitişleri görülür. D ve L, siyah üst kanatları ve gümüş desenin kanat köküne taşan uçlarını gösterir. |
+| Üst arka gövde ve kuyruk düzlemleri | Altın alan stabilatör kökünde S 10,88’den, dikey kuyruk kökü hizasında S 12,13’ten başlar. Altın-kahve tonunda boyanan üst stabilatörlerde beşer siyah, incelen tüy izi bulunur. Alt stabilatörlerin dış kısmı siyahtır. Üst sol kanattaki koyu kartal motifi ve kanat tüyleri düşük kontrastlıdır. | B, C, D, E, L. Renkler fotoğraf pozlarına göre seçilmiş sRGB yaklaşık değerleridir. |
+| Dikey kuyruk | Her yüzde kartal arkaya bakar. Boyun yaklaşık S 12,1–13,6’da kuyruk kökünden sırt kaportasına iner. Tepe Z ≈ 4,24, göz S ≈ 13,25, Z ≈ 3,78. Kırmızı şerit Z 4,77–4,99, üst kapak kömür siyahıdır. Beyaz ay-yıldızın ay merkezi (S 14,28, Z 4,88), seri merkezleri (13,92, 4,57). | I, J, G. Seri iki yüzde 91-0011. Kartal, takım amblemine atıf yapan özgün, sade bir siluettir. |
+| Yazılar ve rozetler | Sağ omuzda **TÜRK HAVA KUVVETLERİ**, solda **TURKISH AIR FORCE**. Her biri S 9,67–12,15 arasında, 2,48 × 0,145 m. Altın bölgeye geçen harfler koyu renge döner. Yuvarlak milliyet rozetleri üst sağ ve alt sol kanatta, S 10,00 ve mutlak Y 3,65’te, çap 0,38. Sağ arka omuzda küçük bir bronz rozet var. | D, B, E, F, I. I’daki küçük el yazısı ve F’deki yıl dönümü işareti ventral yüzgeçlerin dış yüzündedir. Modelde sol yüzgeçte SOLOTÜRK, sağda 100 yazısı bu işaretlerin okunur, temsilî karşılığıdır. Fotoğraftan doğrulanmış büyük bir SOLOTÜRK kanat yazısı yoktur. |
+
+**Tank, pilon ve kapılar.** A, B ve C’de iç kanat altları gösteri düzeninde boştur. Fotoğrafta görülen altın çizgiler kanat arka kenarında kesilir ve aynı hilalin gövdeye denk gelen parçası lüle önünde yeniden görünür. Nellis’te harici yükle uçan aynı seri numaralı uçağın K karesinde koyu renk tankın ve taşıyıcının görünen yüzünde hilal şeridi seçilmiyor. Oyundaki düzen kanat ucu duman podlarını taşır. Kapalı iniş takımı kapıları gövdeyle aynı atlası örnekler. Kanat ucu pod gövdesi grafit grisidir.
+
+#### Fotoğraf künyeleri
+
+Kıyaslarda fotoğraflar belirtilen kaynaklardan kırpılıp ölçeklendi. Özgün fotoğraflar geçici çalışma alanında, kıyaslar yerel `renders/` klasöründedir. Modelin renk dokusu prosedürel çizimdir.
+
+| Kayıt | Görünüş | Fotoğrafçı | Lisans | Commons dosyası |
+|---|---|---|---|---|
+| A | Alt plan ve hilalin iki kolu, Çiğli 2011 | Melih Uçar | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | [Solo Turk F16 Underside.JPG](<https://commons.wikimedia.org/wiki/File:Solo_Turk_F16_Underside.JPG>) |
+| B | Kanat altı, yıldız ve arka karın yakın planı, Fairford 2014 | Bernardo Fernandez copado | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [The Royal International Air Tattoo 2014 d3s 1955 20175418600 o (49078082657).jpg](<https://commons.wikimedia.org/wiki/File:The_Royal_International_Air_Tattoo_2014_d3s_1955_20175418600_o_(49078082657).jpg>) |
+| C | Arka-alt üç çeyrek, şeritlerin yönü ve alt kanat rozeti, Fairford 2014 | aceebee | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | [91-0011 General Dynamics F-16CG Night Falcon Turkish Air Force (14663875452).jpg](<https://commons.wikimedia.org/wiki/File:91-0011_General_Dynamics_F-16CG_Night_Falcon_Turkish_Air_Force_(14663875452).jpg>) |
+| D | Üst plan, kanat kökleri ve altın stabilatörler, Fairford 2014 | kevinmcgill | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | [F-16 Fighting Falcon at the 2014 Royal International Air Tattoo (14665731713).jpg](<https://commons.wikimedia.org/wiki/File:F-16_Fighting_Falcon_at_the_2014_Royal_International_Air_Tattoo_(14665731713).jpg>) |
+| E | Sol yan, İngilizce yazı ve zebra, Fairford 2014 | Tim Felce (Airwolfhound) | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | [F16 - RIAT 2014 (14787616135).jpg](<https://commons.wikimedia.org/wiki/File:F16_-_RIAT_2014_(14787616135).jpg>) |
+| F | Sağ yan, Türkçe yazı ve rozet, 88-0021, 2023 | Erişim | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Solotürk kalkış için pistte.jpg](<https://commons.wikimedia.org/wiki/File:Solot%C3%BCrk_kalk%C4%B1%C5%9F_i%C3%A7in_pistte.jpg>) |
+| G | Ön üç çeyrek ve hava alığı, Fairford 2014 | Tim Felce (Airwolfhound) | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | [F16C Fighting Falcon - RIAT 2014 (14523196520).jpg](<https://commons.wikimedia.org/wiki/File:F16C_Fighting_Falcon_-_RIAT_2014_(14523196520).jpg>) |
+| H | Arka üç çeyrek, kuyruk ve karın, Waddington 2013 | Alan Wilson | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | [General Dynamics F-16C 91-0011 Solo Turk (9251201276).jpg](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_91-0011_Solo_Turk_(9251201276).jpg>) |
+| I | Kuyruğun sol yüzü, bayrak, seri ve ventral yüzgeç, Fairford 2014 | Ronnie Macdonald | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Tail - F-16C Fighting Falcon 02 (14521373647).jpg](<https://commons.wikimedia.org/wiki/File:Tail_-_F-16C_Fighting_Falcon_02_(14521373647).jpg>) |
+| J | Kuyruğun sağ yüzü ve kökteki boyanın devamı, Waddington 2013 | Alan Wilson | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | [General Dynamics F-16C 91-0011 Solo Turk (9251212946).jpg](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_91-0011_Solo_Turk_(9251212946).jpg>) |
+| K | Harici tank ve pilonun görünür yüzü, Nellis 2016 | Alan Wilson | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | [General Dynamics F-16C ’91-0011’ (29448330126).jpg](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_%E2%80%9991-0011%E2%80%99_(29448330126).jpg>) |
+| L | Üst desenin sonraki yıllardaki görünümü, Ostrava 2026 | Jakub Hałun | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [SoloTurk F-16C Fighting Falcon at NATO Days 2026 in Ostrava, 20260919 1237 0988.jpg](<https://commons.wikimedia.org/wiki/File:SoloTurk_F-16C_Fighting_Falcon_at_NATO_Days_2026_in_Ostrava%2C_20260919_1237_0988.jpg>) |
+| M | Altın desenin arka-alt görünümü, 2018 | Dave_S. | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Turkish Air Force F-16C Fighting Falcon Solo Turk (42750256434).jpg](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_F-16C_Fighting_Falcon_Solo_Turk_(42750256434).jpg>) |
 
 ## 4. Gösteri dumanı (`src/app/smoke.js`)
 

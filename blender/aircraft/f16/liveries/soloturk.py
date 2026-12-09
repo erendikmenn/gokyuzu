@@ -4,30 +4,44 @@ Published with the game and the asset pack by the owner's decision (2026-12-09),
 scheme and the insignia of the Turkish Air Force and the SoloTürk team belong to their owners; this is an unofficial
 fan depiction (ASSETS-LICENSE.md, "Display-team liveries").
 
-v5 (2026-12-09), after a photo comparison (docs/aircraft/akrobasi.md §3.5): eagle head facing aft on both sides, ~20
-narrow zebra stripes leaning aft, "TÜRK HAVA KUVVETLERİ" on the right side and "TURKISH AIR FORCE" on the left on the
-black band, gold only on the upper aft fuselage (black with thin gold stripes below the stabilator line).
-
-The scheme after the public photographs of the team's F-16C (Wikimedia Commons, CC0 / CC BY / CC BY-SA; list in
-docs/aircraft/akrobasi.md): gloss black, white-silver "zebra" stripes over the forward fuselage that sweep back and fade
-out behind the canopy, a gold aft fuselage and ventral area with black tiger stripes, gold arcs over the outer wings and
-the stabilators, a gold eagle head on the fin, a red fin tip with the Turkish flag, grey radome.
-The team emblem and the eagle are NOT copied: the eagle head is a simplified silhouette drawn here from a few curves,
-the "SoloTürk" logotype is a plain word mark in a system font.
-
-Everything is painted per texel from the world position the atlas texel maps to (textures.Surf: S along the fuselage
-from the nose, Y to the right, Z up; region and normal), so the pattern runs continuously across UV seams. Shapes that
-are easier to draw than to write as a formula (eagle, flag) are drawn in a world-space raster (s, z) and sampled.
+v6. Black/gold 91-0011. The ventral crescent and star are projected once in aircraft metres across the skin,
+doors and moving surfaces. The small eagle and lettering are original, simplified representations.
+Photo registration, dimensions and limitations: docs/aircraft/akrobasi.md §3.6.
+Wikimedia Commons visual references (no photo pixels in the atlas):
+  Solo Turk F16 Underside.JPG — Melih Uçar, CC0.
+  https://commons.wikimedia.org/wiki/File:Solo_Turk_F16_Underside.JPG
+  The Royal International Air Tattoo 2014 d3s 1955 20175418600 o (49078082657).jpg — Bernardo Fernandez copado, CC BY 2.0.
+  https://commons.wikimedia.org/wiki/File:The_Royal_International_Air_Tattoo_2014_d3s_1955_20175418600_o_(49078082657).jpg
+  91-0011 General Dynamics F-16CG Night Falcon Turkish Air Force (14663875452).jpg — aceebee, CC BY-SA 2.0.
+  https://commons.wikimedia.org/wiki/File:91-0011_General_Dynamics_F-16CG_Night_Falcon_Turkish_Air_Force_(14663875452).jpg
+  F-16 Fighting Falcon at the 2014 Royal International Air Tattoo (14665731713).jpg — kevinmcgill, CC BY-SA 2.0.
+  https://commons.wikimedia.org/wiki/File:F-16_Fighting_Falcon_at_the_2014_Royal_International_Air_Tattoo_(14665731713).jpg
+  F16 - RIAT 2014 (14787616135).jpg — Tim Felce (Airwolfhound), CC BY-SA 2.0.
+  https://commons.wikimedia.org/wiki/File:F16_-_RIAT_2014_(14787616135).jpg
+  Solotürk kalkış için pistte.jpg — Erişim, CC BY-SA 4.0.
+  https://commons.wikimedia.org/wiki/File:Solot%C3%BCrk_kalk%C4%B1%C5%9F_i%C3%A7in_pistte.jpg
+  F16C Fighting Falcon - RIAT 2014 (14523196520).jpg — Tim Felce (Airwolfhound), CC BY-SA 2.0.
+  https://commons.wikimedia.org/wiki/File:F16C_Fighting_Falcon_-_RIAT_2014_(14523196520).jpg
+  General Dynamics F-16C 91-0011 Solo Turk (9251201276).jpg — Alan Wilson, CC BY-SA 2.0.
+  https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_91-0011_Solo_Turk_(9251201276).jpg
+  Tail - F-16C Fighting Falcon 02 (14521373647).jpg — Ronnie Macdonald, CC BY 2.0.
+  https://commons.wikimedia.org/wiki/File:Tail_-_F-16C_Fighting_Falcon_02_(14521373647).jpg
+  General Dynamics F-16C 91-0011 Solo Turk (9251212946).jpg — Alan Wilson, CC BY-SA 2.0.
+  https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_91-0011_Solo_Turk_(9251212946).jpg
+  General Dynamics F-16C ’91-0011’ (29448330126).jpg — Alan Wilson, CC BY-SA 2.0.
+  https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_%E2%80%9991-0011%E2%80%99_(29448330126).jpg
+  SoloTurk F-16C Fighting Falcon at NATO Days 2026 in Ostrava, 20260919 1237 0988.jpg — Jakub Hałun, CC BY 4.0.
+  https://commons.wikimedia.org/wiki/File:SoloTurk_F-16C_Fighting_Falcon_at_NATO_Days_2026_in_Ostrava%2C_20260919_1237_0988.jpg
+  Turkish Air Force F-16C Fighting Falcon Solo Turk (42750256434).jpg — Dave_S., CC BY 2.0.
+  https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_F-16C_Fighting_Falcon_Solo_Turk_(42750256434).jpg
 """
 import math
 import numpy as np
 from PIL import Image, ImageDraw
 
-BLACK = '#111214'
-WHITE = '#dfe1e3'
-GOLD = '#b48a52'
-GOLD_HI = '#d9b57a'
-GOLD_DARK = '#6f5330'
+BLACK = '#10131a'
+WHITE = '#b9bdc0'
+GOLD = '#bf995b'
 RED = '#d0121b'
 RADOME = '#8a8e92'
 
@@ -40,7 +54,8 @@ META = {
     # the published default paint of the F-16C (owner's decision 2026-12-09); the standard grey stays selectable
     'default': True,
     'swatch': ['#111214', '#b48a52'],
-    'materials': {'skin': {'roughness': 0.62}, 'skin_lod': {'roughness': 0.62}, 'skin_plain': {'color': 0x141517, 'roughness': 0.4}},
+    'materials': {'skin': {'roughness': 0.54}, 'skin_lod': {'roughness': 0.54},
+                  'skin_plain': {'color': 0x171a20, 'roughness': 0.4}, 'missile': {'color': 0x353a40}},
     # the wingtip stores stay: the team flies AIM-9-bodied smoke pods there (photos); only the live-round bands go
     'hideMaterials': ['band_yellow', 'band_brown'],
     # smoke from the tail of those pods (aim9x() in f16_parts.py: y 4.815, s 11.12, z 1.878 -> model x, z - CG_Z, s - CG_S)
@@ -83,12 +98,11 @@ class WorldRaster:
         a, b = self.px(cu - ru, cv + rv), self.px(cu + ru, cv - rv)
         self.d.ellipse([a, b], fill=value)
 
-    def sample(self, U, V, blur=0):
-        a = np.asarray(self.im if not blur else self.im.filter(__import__('PIL.ImageFilter').ImageFilter.GaussianBlur(blur)),
-                       np.float32) / 255.0
-        x = np.clip(((U - self.u0) * self.ppm).astype(np.int32), 0, self.w - 1)
-        y = np.clip(((self.v1 - V) * self.ppm).astype(np.int32), 0, self.h - 1)
-        return a[y, x]
+    def sample(self, u, v):
+        values = np.asarray(self.im)
+        x = np.clip(np.rint((u - self.u0) * self.ppm).astype(int), 0, self.w - 1)
+        y = np.clip(np.rint((self.v1 - v) * self.ppm).astype(int), 0, self.h - 1)
+        return values[y, x].astype(np.float32) / 255.0
 
 
 def _spline(pts, n=12):
@@ -104,150 +118,187 @@ def _spline(pts, n=12):
     return [tuple(p) for p in out]
 
 
-def eagle_raster(PT):
-    """Simplified eagle head on the fin, facing AFT (+S, toward the rudder) on both sides, as on the photographed fins
-    (2013-2026): crown along the upper fin, hooked beak at the rudder, neck running down to the fin root. A plain
-    silhouette of a few curves, not the team's emblem. Fin coordinates (s, z): root z 3.04, tip 5.0."""
-    R = WorldRaster(11.0, 15.4, 2.6, 5.4, ppm=260)
-    # beak high on the aft half (z ~4.1), crown following the leading edge, neck widening down to the root
-    crown = _spline([(11.78, 3.10), (12.05, 3.36), (12.50, 3.74), (12.98, 4.08), (13.45, 4.27), (13.78, 4.32),
-                     (14.02, 4.26)], 10)
-    crown = crown[:len(crown) * 6 // 7]
-    hook = [(14.12, 4.20), (14.18, 4.10), (14.15, 3.99), (14.08, 3.95), (14.05, 4.02)]
-    head = ([(11.72, 3.04)] + crown + hook +
-            [(13.78, 3.95), (13.58, 3.78), (13.50, 3.50), (13.52, 3.25), (13.60, 3.04)])
-    R.poly(head, 255)
-    # dark details: eye with a brow wedge running forward from it, beak gape
-    cut = WorldRaster(11.0, 15.4, 2.6, 5.4, ppm=260)
-    cut.ellipse(13.28, 3.96, 0.12, 0.075)
-    cut.poly([(13.44, 4.06), (13.10, 4.10), (12.80, 4.04), (12.70, 3.98), (12.92, 4.00), (13.20, 4.01), (13.42, 3.98)])
-    cut.poly([(14.06, 4.03), (13.80, 3.99), (13.56, 3.93), (13.54, 3.95), (13.78, 4.03), (14.04, 4.07)])
-    # beak (lighter, separate tone)
-    beak = WorldRaster(11.0, 15.4, 2.6, 5.4, ppm=260)
-    beak.poly([(13.80, 4.31), (14.02, 4.26)] + hook + [(13.78, 3.95), (13.70, 4.12)])
-    return R, cut, beak
+def _ink(col, mask, colour):
+    """Mix coverage in sRGB. The common texture pipeline linearises the completed base coat."""
+    weight = mask[..., None]
+    return col * (1 - weight) + colour * weight
 
 
-def flag_raster(PT):
-    """Red fin tip band with a white crescent and star (fin coordinates)."""
-    R = WorldRaster(11.0, 15.4, 4.0, 5.4, ppm=260)
-    W_ = WorldRaster(11.0, 15.4, 4.0, 5.4, ppm=260)
-    z0, z1 = 4.62, 4.92
-    R.poly([(PT.fin_le(z0) - 0.05, z0), (PT.fin_te(z0) + 0.30, z0), (PT.fin_te(z1) + 0.30, z1), (PT.fin_le(z1) - 0.05, z1)])
-    cs, cz, r = 13.62, (z0 + z1) / 2, (z1 - z0) * 0.36
-    W_.ellipse(cs, cz, r, r)
-    R2 = WorldRaster(11.0, 15.4, 4.0, 5.4, ppm=260)
-    R2.ellipse(cs + r * 0.25, cz, r * 0.8, r * 0.8)
-    star = []
-    sc, sz, sr = cs + r * 1.05, cz, r * 0.42
-    for i in range(10):
-        a = math.pi / 2 + i * math.pi / 5 + math.pi   # one point toward the crescent opening (aft)
-        rr = sr if i % 2 == 0 else sr * 0.38
-        star.append((sc + rr * math.cos(a + math.pi / 2), sz + rr * math.sin(a + math.pi / 2)))
-    W_.poly(star)
-    return R, W_, R2
+def _star(s, y, centre_s, centre_y, radius):
+    """Five points, one facing aft. Signed edge distance in the nearest half-sector."""
+    x, v = s - centre_s, y - centre_y
+    angle = np.abs((np.arctan2(v, x) + math.pi / 5) % (2 * math.pi / 5) - math.pi / 5)
+    rr = np.hypot(x, v)
+    outer_x = radius - rr * np.cos(angle)
+    outer_y = rr * np.sin(angle)
+    edge = math.tan(math.pi / 10) * outer_x - outer_y
+    return _s01(-0.004, 0.004, edge)
+
+
+def _underside(s, y, z):
+    # Two offset discs make ONE forward-opening crescent. Its clipped arms, aft body and
+    # stabilator roots all use signed Y (mirroring Y here would reverse half the slashes).
+    disc = 2.96 - np.hypot(s - 10.10, y)
+    cut = np.hypot(s - 9.20, y) - 2.36
+    moon = _s01(-0.005, 0.005, np.minimum(disc, cut))
+    # Unroll the lower flanks gently into the same plan projection as the wings. Using
+    # a facet normal here would kink every stripe where the side meets the flat belly.
+    side_wrap = 0.78 * np.tanh(y / 0.68) * (z - 1.14) * (1 - _s01(1.06, 1.78, np.abs(y)))
+    phase = (s + 0.59 * y + side_wrap) / 0.268
+    star = _star(s, y, 6.40, 0, 1.10)
+    return np.maximum(moon * _band(phase, 0.53, 0.024),
+                      star * _band((s + 0.72 * y) / 0.211, 0.58, 0.030))
+
+
+def _zebra(s, y, z, top):
+    # A silver forebody with black slashes. Across the broad roots it breaks into the
+    # tips of the dorsal silver star. On the belly the silver stops at the separate gold star.
+    span = np.abs(y)
+    upper_end = 7.78 + 1.86 * np.clip(1 - span / 0.88, 0, 1)
+    lower_end = 5.82 - 0.58 * y
+    end = lower_end + (upper_end - lower_end) * top
+    sweep = (0.40 + 0.25 * _s01(3.6, 7.7, s)) * y
+    sweep -= 0.36 * np.tanh(y / 0.5) * (z - 1.9)
+    phase = (s + sweep + 0.05 * np.sin(2.0 * s + 1.4 * y)) / 0.346
+    width = (0.64 - 0.16 * _s01(5.9, 8.1, s)) * _s01(0.0, 0.52, end - s)
+    return _band(phase, width, 0.025) * _s01(2.20, 2.215, s)
+
+
+def _gold_edge(z):
+    return 10.88 + 1.25 * _s01(1.94, 2.98, z)
+
+
+def _fin_coat(s, z):
+    # Original simplified aft-facing bird, one continuous neck across the fin root fairing.
+    head = WorldRaster(11.2, 15.2, 2.4, 5.25, 440)
+    head.poly(_spline([(11.84, 2.48), (12.12, 3.04), (12.30, 3.56), (12.61, 3.88),
+                       (13.35, 4.22), (13.66, 4.18), (13.88, 4.24), (14.10, 4.16),
+                       (14.20, 3.97), (14.14, 3.78), (14.05, 3.70), (14.03, 3.86),
+                       (13.84, 3.82), (13.65, 3.61), (13.54, 3.11), (13.59, 2.48)]))
+    # Simple brow, pupil and hooked beak. Keep the bird flat against the charcoal fin.
+    head.ellipse(13.25, 3.78, 0.085, 0.080, 0)
+    head.poly([(13.00, 3.78), (13.15, 3.90), (13.42, 3.95), (13.32, 3.84)], 0)
+    head.poly(_spline([(13.70, 3.85), (13.78, 4.02), (13.97, 4.09), (14.07, 3.96),
+                       (13.95, 3.99), (13.84, 3.94)]), 0)
+    return head.sample(s, z)
 
 
 def paint(sf, S, Y, Z, NY, NZ, PT, regs):
-    """Linear base colour (H, W, 3) and a gloss mask (1 = show paint, used to cut the weathering)."""
-    REG_FUS, REG_WINGU, REG_WINGL, REG_STABU, REG_STABL, REG_FIN, REG_MISC = regs
+    """Base colour on the existing atlas, and the radome mask used by textures.py."""
+    fus, wu, wl, su, sl, fin, misc = regs
     reg = sf.REG
-    fus = reg == REG_FUS
-    black, white, gold, red = (_srgb(c) for c in (BLACK, WHITE, GOLD, RED))
-    gold_hi, gold_dk = _srgb(GOLD_HI), _srgb(GOLD_DARK)
-    H, W = S.shape
-    col = np.broadcast_to(black, (H, W, 3)).copy()
+    col = np.broadcast_to(_srgb(BLACK), (*S.shape, 3)).copy()
+    silver, gold = _srgb(WHITE), _srgb(GOLD)
+    # Signed world coordinates on both faces, including the flaperons and the closed gear doors.
+    body = (reg == fus) | (reg == wu)
+    s, y, z = S[body], Y[body], Z[body]
+    # The broad flat strake changes face at its edge. On the round nose the paint wraps the sides.
+    upper = np.where(reg[body] == wu, 1, _s01(-0.33, 0.28, NZ[body]))
+    top_side = _s01(1.55, 1.94, z)
+    blend = np.maximum(upper, top_side * _s01(-0.95, -0.18, NZ[body]))
+    # On the lower intake the pale stripes narrow and turn graphite before the gold star.
+    intake = (reg[body] == fus) * _s01(3.9, 4.9, s) * (1 - _s01(1.71, 1.99, z))
+    nose_tone = _ink(silver, intake, _srgb('#606461'))
+    col[body] = _ink(col[body], _zebra(s, y, z, blend), nose_tone)
+    aft = _s01(-0.008, 0.008, s - _gold_edge(z)) * _s01(1.945, 1.96, z)
+    col[body] = _ink(col[body], aft * (reg[body] == fus), gold)
 
-    def put(mask, c):
-        m = np.clip(mask, 0, 1)[..., None]
-        return col * (1 - m) + c[None, None, :] * m
+    lower = ((reg == fus) & (Z < 1.98)) | (reg == wl) | (reg == sl)
+    cover = _underside(S[lower], Y[lower], Z[lower])
+    col[lower] = _ink(col[lower], cover, _srgb('#cda350'))
 
-    # ---- forward fuselage zebra (sides and top; the belly gets the gold stripes)
-    # stripes lean back with height and bend a little (the photographed pattern is hand drawn, not straight)
-    warp = 0.10 * np.sin(Z * 2.7 + S * 0.9) + 0.06 * np.sin(S * 2.1)
-    ph = (S - 0.55 * (Z - 1.6) + 0.6 * warp) / 0.32
-    duty = 0.50 * (1 - 0.75 * _s01(6.2, 8.9, S))                     # stripes thin out toward the wing root
-    zebra = _band(ph, np.maximum(duty, 0.02), 0.06) * _s01(2.22, 2.32, S) * (1 - _s01(8.3, 9.0, S))
-    zebra *= fus * _s01(-0.55, -0.25, NZ)
-    col = put(zebra, white)
-    # canopy fairing / dorsal ahead of the fin: the zebra continues over the top
-    top_z = ((reg == REG_MISC) & (S < 8.6)) * _band(ph, np.maximum(duty, 0.02), 0.06) * _s01(2.22, 2.32, S)
-    col = put(top_z, white)
+    # Faint graphite feathers on the black upper wings. The outer gold panels are on the
+    # *upper stabilators*. Five tapered black cuts enter each panel from its trailing edge.
+    wing = reg == wu
+    s, y = S[wing], np.abs(Y[wing])
+    chord = np.clip((s - PT.wing_le(y)) / np.maximum(0.1, PT.WING_TE - PT.wing_le(y)), 0, 1)
+    feather = _band((y - 0.94 * chord ** 1.5) / 0.52, 0.18 * chord + 0.02, 0.02)
+    col[wing] = _ink(col[wing], feather * _s01(8.3, 9.45, s), _srgb('#242830'))
+    # Original low-contrast bird on the upper port wing, visible under raking light in the top photo.
+    bird = WorldRaster(8.0, 10.95, 0.8, 4.65, 250)
+    bird.poly(_spline([(10.36, 1.24), (10.25, 2.08), (10.04, 3.09), (9.68, 3.59),
+                       (9.40, 3.58), (9.35, 3.33), (9.52, 3.43), (9.76, 3.17),
+                       (9.84, 2.61), (9.21, 1.49), (9.96, 2.16)]))
+    col[wing] = _ink(col[wing], bird.sample(s, y) * (Y[wing] < 0), _srgb('#20232b'))
+    stab = reg == su
+    s, y = S[stab], np.abs(Y[stab]) - PT.STAB_Y0
+    trailing = np.interp(y, [0, 1.477, PT.STAB_SPAN], [PT.stab_te(t) for t in (0, 1.477, PT.STAB_SPAN)])
+    chord = np.clip((s - PT.stab_le(y)) / np.maximum(0.12, trailing - PT.stab_le(y)), 0, 1)
+    cuts = _band((y + 0.52 * (1 - chord) ** 1.7) / 0.355, 0.33 * chord ** 1.5, 0.025)
+    col[stab] = _ink(gold, cuts, _srgb(BLACK))
 
-    # ---- gold: the upper aft fuselage behind the air force lettering, from the stabilator line up to the fin root
-    # (photos 2023 / 2026: plain gold block); below the stabilator line the aft fuselage stays black with thin gold
-    # diagonal stripes; the ventral fins stay black. Painted edges, a few cm of anti-aliasing.
-    edge = 12.75 + 0.10 * np.sin(Z * 4.0 + 0.6)
-    aft = fus * _s01(edge, edge + 0.05, S) * _s01(1.98, 2.03, Z)
-    col = put(aft, gold)
-    tiger_ph = (S - 0.85 * (Z - 1.6) + 0.07 * np.sin(Z * 6.0)) / 0.36
-    low = fus * _s01(10.6, 10.75, S) * (1 - _s01(1.98, 2.03, Z)) * _s01(-0.75, -0.55, NZ)
-    col = put(low * _band(tiger_ph, 0.22, 0.05), gold)
-    # belly: gold diagonal stripes over the whole underside (photo from below)
-    belly = fus * _s01(-0.35, -0.65, NZ) * _s01(9.6, 10.2, S)   # photos from below: black belly, gold stripes aft only
-    bph = (S + 0.9 * Y) / 0.55
-    col = put(belly * _band(bph, 0.30, 0.05), gold)
+    # These two loft islands share UVs on their port and starboard halves. Both sides of the
+    # dorsal neck therefore use the same measured side silhouette and the cap stays charcoal.
+    layout = PT.LY
+    def island(name):
+        r = layout.REGIONS[name]
+        return np.s_[r['y0']:r['y0'] + r['h'], r['x0']:r['x0'] + r['w']]
 
-    # ---- wings and stabilators: gold arcs on the outer panels (both faces), black inboard
-    for regw in (REG_WINGU, REG_WINGL):
-        on = reg == regw
-        r = np.hypot(S - 12.2, np.abs(Y) - 0.2)
-        arcs = _band(r / 0.42, 0.30, 0.06) * _s01(2.4, 3.0, np.abs(Y)) * on
-        col = put(arcs, gold)
-    for regs_ in (REG_STABU, REG_STABL):
-        on = reg == regs_
-        sph = (S - 0.8 * np.abs(Y)) / 0.38
-        col = put(_band(sph, 0.20, 0.06) * on, gold)
+    # Upper clamshells meet the gold stabilator roots. Each panel has its own existing UV cell.
+    brake = layout.REGIONS['SB']
+    for cell in (0, 2):
+        x, y = layout.sb_cell(cell)
+        col[y:y + brake['h'], x:x + brake['w']] = gold
 
-    # ---- fin: eagle head, red tip + flag; the rudder below the tip stays black
-    fin = reg == REG_FIN
-    eag, cut, bk = eagle_raster(PT)
-    e = eag.sample(S, Z) * fin
-    c = cut.sample(S, Z) * fin
-    bm = bk.sample(S, Z) * fin
-    # shading of the head: lighter feathers on the crown, darker toward the neck
-    shade = _s01(3.0, 4.4, Z)[..., None]
-    ecol = gold_dk[None, None, :] * (1 - shade) + gold_hi[None, None, :] * shade
-    feather = _band((S * 0.6 + Z * 1.3) / 0.16, 0.5, 0.2) * _s01(3.1, 3.9, Z) * (1 - _s01(4.0, 4.3, Z))
-    ecol = ecol * (1 - 0.10 * feather[..., None])
-    m = e[..., None]
-    col = col * (1 - m) + ecol * m
-    col = put(bm * 0.85, _srgb('#e2c690'))
-    col = put(c, black)
-    fr, fw, fcut = flag_raster(PT)
-    tip = fr.sample(S, Z) * (fin | (reg == REG_MISC) & (Z > 4.5))
-    col = put(tip, red)
-    crescent = np.clip(fw.sample(S, Z) - fcut.sample(S, Z), 0, 1) * tip
-    col = put(crescent, _srgb('#f4f4f2'))
-    # fin cap region (FCAP: separate atlas island) red as well
-    radome = fus & (S < 2.205)
-    col = np.where(radome[..., None], _srgb(RADOME)[None, None, :], col)
+    dorsal = island('DORSAL')
+    r = layout.REGIONS['DORSAL']
+    arc = (np.arange(r['h'], dtype=np.float32)[:, None] + 0.5) / r['k']
+    s = S[dorsal]
+    keys = np.asarray(PT.DORSAL_KEYS)
+    z = np.maximum(np.interp(s, keys[:, 0], keys[:, 3]),
+                   np.interp(s, keys[:, 0], keys[:, 1]) - np.maximum(0, arc - np.interp(s, keys[:, 0], keys[:, 2])))
+    col[dorsal] = _ink(col[dorsal], _fin_coat(s, z), gold)
+    fairing = island('CANF')
+    s = S[fairing]
+    col[fairing] = _ink(col[fairing], _zebra(s, np.zeros_like(s), Z[fairing], 1), silver)
+
+    tail = reg == fin
+    s, z = S[tail], Z[tail]
+    col[tail] = _ink(col[tail], _fin_coat(s, z), gold)
+    flag = _s01(4.77, 4.78, z) * (1 - _s01(4.98, 4.99, z))
+    col[tail] = _ink(col[tail], flag, _srgb(RED))
+    cs, cz = 14.28, 4.88
+    outer = 0.084 - np.hypot(s - cs, z - cz)
+    inner = np.hypot(s - cs - 0.030, z - cz) - 0.070
+    moon = _s01(-0.003, 0.003, np.minimum(outer, inner))
+    col[tail] = _ink(col[tail], np.maximum(moon, _star(s, z, cs + 0.098, cz, 0.040)), _srgb('#f5f3e8'))
+
+    radome = (reg == fus) & (S < 2.205)
+    col[radome] = _srgb(RADOME)
     return col, radome
 
 
 def markings(ov, LY, PT, fus_px_at, text_stamp, paste, FONT_BOLD, insignia_tr):
-    """Lettering and insignia (sRGB RGBA overlay)."""
-    k = LY.K_FUS
-    for side_, sg in (('R', 1), ('L', -1)):
-        # air force name on the black band above the gold aft fuselage: Turkish on the right side, English on the left
-        cx, cy = fus_px_at(side_, 11.45, sg * 0.66, 2.60)
-        st = text_stamp('TÜRK HAVA KUVVETLERİ' if side_ == 'R' else 'TURKISH AIR FORCE', 0.17 * k, (240, 240, 236, 255),
-                        FONT_BOLD)
-        paste(ov, st, cx, cy)
-    # fin cap (FCAP: its own atlas island) red, like the tip band under it
-    r = LY.REGIONS['FCAP']
-    ImageDraw.Draw(ov).rectangle([r['x0'], r['y0'], r['x0'] + r['w'], r['y0'] + r['h']], fill=(208, 18, 27, 255))
+    """Skin arc places the title on the upper shoulder. Change ink across the gold boundary."""
+    for side, sign, title in [('L', -1, 'TURKISH AIR FORCE'), ('R', 1, 'TÜRK HAVA KUVVETLERİ')]:
+        k, centre, arc = LY.K_FUS, 10.91, 0.63
+        stamp = text_stamp(title, 0.18 * k, (255, 255, 255, 255), FONT_BOLD)
+        stamp = stamp.crop(stamp.getbbox()).resize((round(2.48 * k), round(0.145 * k)), Image.Resampling.LANCZOS)
+        yy, xx = np.indices((stamp.height, stamp.width))
+        s = centre - sign * (xx + 0.5 - stamp.width / 2) / k
+        section, _ = PT.FU.half_section(centre)
+        z = np.interp(arc + (yy + 0.5 - stamp.height / 2) / k, PT.FU.arc_lengths(section), section[:, 1])
+        ink = np.where((s > _gold_edge(z))[..., None], (41, 35, 28), (239, 237, 221)).astype('uint8')
+        title_ink = Image.fromarray(ink).convert('RGBA')
+        title_ink.putalpha(stamp.getchannel('A'))
+        paste(ov, title_ink, *LY.fus_px(side, centre, arc))
+    # The right shoulder carries a small dark-gold badge forward of the tail. Abstract wings and disc.
+    badge = Image.new('RGBA', (84, 43))
+    d = ImageDraw.Draw(badge)
+    bronze = (133, 99, 54, 255)
+    d.polygon([(5, 7), (36, 19), (42, 26), (66, 10), (79, 7), (64, 26), (44, 33), (23, 25)], fill=bronze)
+    d.ellipse((32, 14, 51, 33), outline=bronze, width=3)
+    paste(ov, badge, *LY.fus_px('R', 12.68, 0.64))
     for name in ('FIN_R', 'FIN_L'):
-        cx, cy = LY.planar_px(name, 14.10, 4.40, *LY.PLANAR_FLIPS[name])
-        paste(ov, text_stamp('91-0011', 0.20 * LY.K_TAIL, (236, 236, 232, 255), FONT_BOLD), cx, cy)
-    # roundels: upper left wing, lower right wing
-    cx, cy = LY.planar_px('WU_L', 9.35, 3.05, *LY.PLANAR_FLIPS['WU_L'])
-    paste(ov, insignia_tr(int(0.50 * LY.K_WING)), cx, cy, angle=90)
-    cx, cy = LY.planar_px('WL_R', 9.35, 3.05, *LY.PLANAR_FLIPS['WL_R'])
-    paste(ov, insignia_tr(int(0.50 * LY.K_WING)), cx, cy, angle=90)
-    # SoloTürk word mark under the left wing (plain lettering, not the team logo)
-    cx, cy = LY.planar_px('WL_L', 9.2, 2.6, *LY.PLANAR_FLIPS['WL_L'])
-    paste(ov, text_stamp('SOLOTÜRK', 0.20 * LY.K_WING, (210, 170, 100, 255), FONT_BOLD), cx, cy, angle=90)
+        u, v = LY.planar_px(name, 13.92, 4.57, *LY.PLANAR_FLIPS[name])
+        paste(ov, text_stamp('91-0011', 0.19 * LY.K_TAIL, (191, 192, 186, 255), FONT_BOLD), u, v)
+    for name in ('WU_R', 'WL_L'):
+        u, v = LY.planar_px(name, 10.00, 3.65, *LY.PLANAR_FLIPS[name])
+        paste(ov, insignia_tr(round(0.38 * LY.K_WING)), u, v)
+    # Substitute readable type for the small script and anniversary graphic on the ventral fins.
+    for name, label in [('VF_LO', 'SOLOTÜRK'), ('VF_RO', '100')]:
+        u, v = LY.planar_px(name, 11.37, 0.91, *LY.PLANAR_FLIPS[name])
+        paste(ov, text_stamp(label, 0.13 * LY.K_TAIL, (194, 174, 131, 255), FONT_BOLD), u, v)
 
 
 def roundel_tr(size_px):
