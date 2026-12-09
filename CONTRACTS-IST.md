@@ -69,9 +69,9 @@ Shared and fixed: `tools/geo/geo.py`, `data/ist/region.json`, this file's §1–
 
 **What exists** — The 22 base landmarks use the SF index format for placement, LOD distances, collision, lights and traffic.
 The three Bosphorus bridges each have four LODs plus an alternate phone LOD0 mesh. Across the base index the published
-LOD meshes total 7.19 MB with 315,418 LOD0 triangles (phone alternatives counted separately). Bridge road textures are
+LOD meshes total 7.34 MB with 317,518 LOD0 triangles (phone alternatives counted separately). Bridge road textures are
 2,048² on desktop, at most 1,024² on phones and 256² at LOD1. Bridge LOD2/3 use untextured materials. The KTX2 family is
-`landmarks-ist`. Geometry uses Draco. The base index is 937 KB (92 KB gzip).
+`landmarks-ist`. Geometry uses Draco. The base index is 1.24 MB (116 KB gzip).
 
 | id | landmark | key figures used (source) |
 |---|---|---|
@@ -158,7 +158,9 @@ each Boğaz bridge's mid-span 30 and 40 m are free and the deck height hits; tow
 at 300 m above ground (span top 592 m MSL), Galata Kulesi, the mosques, Kız Kulesi and Sapphire / TCMB / Skyland / Spine
 are solid obstacles. An F-16 flown level at 38 m under 15 Temmuz passes; at 66 m it crashes
 ("15 Temmuz Şehitler Köprüsü'ne çarptı"). The `bridge` objective can use `clear` as `b.clear` and gets the exact
-underside from `spanAt`.
+underside from `spanAt`. The three Bosphorus profiles include the outer railing in `deck[].top`.
+A collision box can carry `grade`, the vertical rise per metre along its local Three +Z axis. Both faces follow
+the grade and the end faces remain vertical. An omitted grade is zero.
 
 **City** — `data/ist/landmarks-exclude.json` (above) must be applied: in the current city build the Çamlıca minarets, the
 TV tower and the FSM tower legs (OSM `building:part` 165 m) were reported as generic boxes next to the models. The bridge

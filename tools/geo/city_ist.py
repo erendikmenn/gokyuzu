@@ -268,14 +268,17 @@ def load_landmark_exclusions():
                 if len(ring) >= 3:
                     polys.append(Polygon(ring).buffer(0))
     lm_path = os.path.join(DATA_DIR, 'landmarks.json')
+    bridge_ids = set()
     if os.path.exists(lm_path):
         for l in json.load(open(lm_path)).get('landmarks', []):
+            if l.get('kind') == 'bridge':
+                bridge_ids.add(l['id'])  # Older model indexes omit kind.
             if l.get('excludeRadius', 0) > 0 and 'x' in l:
                 polys.append(Point(l['x'], l['z']).buffer(l['excludeRadius'], 24))
     idx = os.path.join(ROOT, 'assets', 'ist', 'landmarks', 'index.json')
     if os.path.exists(idx):
         for l in json.load(open(idx)).get('landmarks', []):
-            if 'bounds' not in l or l.get('kind') in ('bridge',) or 'origin' not in l:
+            if 'bounds' not in l or 'origin' not in l or l.get('kind') == 'bridge' or l.get('id') in bridge_ids:
                 continue
             (x0, _, z0), (x1, _, z1) = l['bounds']['min'], l['bounds']['max']
             h = l.get('heading', 0.0)

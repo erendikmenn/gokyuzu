@@ -240,7 +240,7 @@ def deck_surface(b, deck, count, width, inner):
             if yss:
                 shaped_barrier(b, p, side * 7.1, h=1.08)
         if b.lod == 0:
-            p.rail(b['rail'], side * (wh - 0.38), 0.15, 2.95 if yss else 1.48, ts=2.05)
+            p.rail(b['rail'], side * (wh - 0.38), 0.15, railing_height(b.lid), ts=2.05)
     p.strip(b['paint'], deck.bot_half, -deck.bot_half, deck.dz_top - deck.depth,
             col=(0.69, 0.72, 0.74), ts=7, i0=viaduct)
     if viaduct:
@@ -291,22 +291,28 @@ def deck_surface(b, deck, count, width, inner):
             p.strip(b['paint'], x + 0.12, x - 0.12, deck.dz_top - deck.depth - 0.10, ts=3.0, i0=viaduct)
 
 
-def deck_collision(b, deck):
+def railing_height(key):
+    return 2.95 if key == 'yss' else 1.48
+
+
+def deck_collision(b, deck, grade_breaks):
     """Longitudinal boxes follow the crest. Separate thin bands follow the sloping wing edges."""
     if not b.meta:
         return
     wh, bh = deck.walk_half, deck.bot_half
     stations = np.linspace(deck.path.s[0], deck.path.s[-1], 1 + int(np.ceil(deck.path.length / 18)))
-    if b.lid == 'bogazici':
-        stations = np.unique(np.append(stations, -537))
+    stations = np.unique(np.round(np.concatenate((stations, grade_breaks)), 7))
     for a, c in zip(stations[:-1], stations[1:]):
         s = (a + c) / 2
         za, zc = deck.top(a), deck.top(c)
         z = (za + zc) / 2
-        bottom = deck.bottom(s)
+        grade = (zc - za) / (c - a)
+        bottom = z + deck.dz_top - deck.depth
 
         def slab(x, width, lo, hi):
-            b.meta.obox((x, s, (lo + hi) / 2), (0, 1), width / 2, (c - a) / 2, (hi - lo) / 2, b.name)
+            # Metadata centres and half extents round separately to millimetres.
+            b.meta.obox((x, s, (lo + hi) / 2), (0, 1), width / 2, (c - a) / 2 + 0.001,
+                        (hi - lo) / 2, b.name, grade)
 
         viaduct = b.lid == 'bogazici' and s < -537
         if viaduct:
@@ -321,7 +327,7 @@ def deck_collision(b, deck):
             slab(x, 0.4, z, z + (1.08 if b.lid == 'yss' else 0.82))
         for side in (-1, 1):
             slab(side * (wh - barrier), 0.30, z, z + 0.82)
-            slab(side * (wh - 0.38), 0.11, z + 0.15, z + (2.95 if b.lid == 'yss' else 1.48))
+            slab(side * (wh - 0.38), 0.11, z + 0.15, z + railing_height(b.lid))
         if viaduct:
             continue
         for side in (-1, 1):

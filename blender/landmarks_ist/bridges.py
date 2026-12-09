@@ -61,7 +61,7 @@ from istkit import Build, export_landmark, LAYOUT, extrude, V, np, reset_scene, 
 from bridgekit import DeckPath, box_girder, column  # noqa: E402
 from bosphorus_details import (  # noqa: E402
     BridgeBuild, anchorage, approach_abutment, approach_grades, approach_pier, bridge_led, deck_collision, deck_surface, main_wire, ribbon,
-    round_plinth_collision, shore_platform, socket, steel_leg, steel_portal, street_lamps,
+    railing_height, round_plinth_collision, shore_platform, socket, steel_leg, steel_portal, street_lamps,
 )
 
 BR = LAYOUT['bridges']
@@ -206,7 +206,7 @@ def lanes(b, deck, s0, s1, n_per_dir, lane_w=3.6, x0=1.2, speed=22.0, step=12.0)
         b.meta.lane([deck.path.at(s, -x, 0.0) for s in st[::-1]], speed=speed - 2 * k)
 
 
-def bridge_block(br, deck, s_lo, s_hi, half, tower_top, step=25.0):
+def bridge_block(br, deck, s_lo, s_hi, half, tower_top, step=25.0, top_extra=1.4):
     """The `bridge` metadata block for data/ist/bridges.json (world position = main-span centre)."""
     h = br['heading']
     ox, oz = br['origin']['x'], br['origin']['z']
@@ -220,7 +220,7 @@ def bridge_block(br, deck, s_lo, s_hi, half, tower_top, step=25.0):
     ss = [lo] + [k * step for k in range(int(math.ceil(lo / step)), int(math.floor(hi / step)) + 1) if lo < k * step < hi] + [hi]
     for sr in ss:
         s = sr + cs
-        deck_pts.append({'s': round(sr, 1), 'bottom': round(deck.bottom(s), 2), 'top': round(deck.top(s) + 1.4, 2)})
+        deck_pts.append({'s': round(sr, 1), 'bottom': round(deck.bottom(s), 2), 'top': round(deck.top(s) + top_extra, 2)})
     lim = max(half - 40, half * 0.5)
     mid = [d['bottom'] for d in deck_pts if abs(d['s']) <= lim]
     return {'x': round(cx, 2), 'z': round(cz, 2), 'axis': round(math.degrees(h) % 360, 3), 'half': round(half, 1),
@@ -267,7 +267,7 @@ class Suspension:
         lane_width = 3.8 if n == 3 else 3.7
         inner = 0.65
         deck_surface(b, deck, n, n * lane_width, inner)
-        deck_collision(b, deck)
+        deck_collision(b, deck, self.grades[0])
         # ---- towers: tapered steel box legs (light grey-white paint), portal beams, saddle housings
         XL = sp['leg_x']
         for sc in (-H, H):
@@ -356,7 +356,8 @@ class Suspension:
 
     def meta_extra(self):
         sp = self.spec
-        data = bridge_block(self.br, self.deck, -sp['half'], sp['half'], sp['half'], sp['tower_top'])
+        data = bridge_block(self.br, self.deck, -sp['half'], sp['half'], sp['half'], sp['tower_top'],
+                            top_extra=railing_height(self.key))
         if self.key == 'bogazici':
             for row in data['deck']:
                 if row['s'] < -sp['half']:
@@ -512,7 +513,7 @@ class YSS:
         )
         self.deck = deck
         deck_surface(b, deck, 4, 15.6, 8.9)
-        deck_collision(b, deck)
+        deck_collision(b, deck, self.grades[0])
         # ---- A towers
         for sc in (-self.H, self.H):
             shore_platform(b, sc)
@@ -559,9 +560,22 @@ class YSS:
                     k = (j + 1) % len(cap)
                     b[crown].quad(bottom[j], bottom[k], cap[k], cap[j], ts=4)
                 b[crown].polygon(cap)
-                for k in range(3):
-                    x = sx * (self.LEG_T + (k - 1) * 1.38)
-                    b.cbox((x - 0.69, sc - 1.6, levels[-1]), (x + 0.69, sc + 1.6, self.TOP - 7.5 + 2.61 * k))
+                if b.meta:
+                    # Follow the exact roof plane. Narrow strips bound the tapered sides
+                    # within 10 cm and overlap the solid leg immediately below the cap.
+                    profile = sorted({(sx*p[0], abs(p[1]-sc), p[2]) for p in cap})
+                    xs, depths, heights = np.array(profile).T
+                    grade = (heights[-1] - heights[0]) / (xs[-1] - xs[0])
+                    for j, (left, right) in enumerate(zip(xs[:-1], xs[1:])):
+                        count = max(1, math.ceil(abs(depths[j+1] - depths[j])/0.1))
+                        cuts = np.linspace(left, right, count+1)
+                        for a, c in zip(cuts[:-1], cuts[1:]):
+                            mid = (a+c)/2
+                            depth = max(np.interp([a, c], xs, depths))
+                            roof = np.interp(mid, xs, heights)
+                            half_height = (np.interp(c, xs, heights) - levels[-1])/2
+                            b.meta.obox((sx*mid, sc, roof-half_height), (sx, 0), depth,
+                                        (c-a)/2 + 0.001, half_height, b.name, grade)
                 # Short slices approximate the inclined triangular envelope without filling the A opening.
                 if b.meta:
                     for za, zb in zip(levels[:-1], levels[1:]):
@@ -711,7 +725,7 @@ def build_yss():
         lods=(0, 1, 2, 3),
     )
     y = holder['y']
-    meta.d['bridge'] = bridge_block(br, y.deck, -YSS.H, YSS.H, YSS.H, YSS.TOP)
+    meta.d['bridge'] = bridge_block(br, y.deck, -YSS.H, YSS.H, YSS.H, YSS.TOP, top_extra=railing_height('yss'))
     meta.save()
 
 

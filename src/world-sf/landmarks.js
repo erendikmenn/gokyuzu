@@ -242,8 +242,13 @@ function refreshProxy(obj) {
 }
 
 /** Shader pre-warm stand-in (world index.js): the material / shadow processing a landmark LOD `lod` gets. */
-export function prepareLandmarkStandIn(obj, lod, shadowsOn) {
-  prepareMaterials(obj, { warn: [], lamp: [] }, { shadows: shadowsOn && lod < 2, cast: shadowsOn && lod === 0 });
+export function prepareLandmarkStandIn(obj, lod, shadowsOn, nightBridge = false) {
+  const sink = { warn: [], lamp: [], bridge: nightBridge ? new Map() : null };
+  prepareMaterials(obj, sink, { shadows: shadowsOn && lod < 2, cast: shadowsOn && lod === 0 });
+}
+
+export function bridgeNightEnabled(ctx) {
+  return ctx.nightK > 0 && NIGHTFX.bridge && !ctx.renderer?.isWebGPURenderer;
 }
 
 export function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
@@ -345,11 +350,11 @@ function farMaterial(side) {
   return m;
 }
 /** Can this mesh join its LOD's merged far mesh? (see above) */
-function farMergeable(o) {
+function farMergeable(o, bridgeMaterials) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.userData.lmFar) return false;
   const m = o.material, g = o.geometry, n = m.name || '';
   if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.alphaTest > 0 || m.opacity < 1 || m.flatShading || m.wireframe) return false;
-  if (n.endsWith('_bridgeled') || n.endsWith('_cable') || n.endsWith('_clip') || n.endsWith('_blend') || n.includes('_glass') || n.includes('warn')) return false;
+  if (bridgeMaterials?.has(m) || n.endsWith('_cable') || n.endsWith('_clip') || n.endsWith('_blend') || n.includes('_glass') || n.includes('warn')) return false;
   if (m.envMapIntensity !== 1 || !m.toneMapped || !m.fog || m.visible === false || m.polygonOffset || !m.depthWrite || !m.depthTest || !m.colorWrite || m.blending !== THREE.NormalBlending) return false;
   if (!o.visible || o.renderOrder || !o.frustumCulled || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return false;
   for (const k of TEX_SLOTS) if (m[k]) return false;
@@ -362,13 +367,13 @@ const _col = new THREE.Vector3();
  *  thing only when the mesh → LOD transform keeps Y as it is (no tilt, no Y scale). */
 function anchorKeepsY(M) { _col.setFromMatrixColumn(M, 1); return Math.abs(_col.x) < 1e-6 && Math.abs(_col.y - 1) < 1e-6 && Math.abs(_col.z) < 1e-6; }
 /** Merge the mergeable meshes of an LOD object into one far mesh per face side; returns the draw calls saved. */
-export function collapseLod(obj) {
+export function collapseLod(obj, bridgeMaterials) {
   obj.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
   const bySide = new Map();
   const M = new THREE.Matrix4(), N = new THREE.Matrix3(), p = new THREE.Vector3(), nv = new THREE.Vector3(), c = new THREE.Color();
   obj.traverse((o) => {
-    if (!farMergeable(o) || o.userData.shadowProxy) return;
+    if (!farMergeable(o, bridgeMaterials) || o.userData.shadowProxy) return;
     if (o.geometry.attributes._anchor && !anchorKeepsY(M.multiplyMatrices(inv, o.matrixWorld))) return;
     const k = o.material.side; if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(o);
   });
@@ -603,7 +608,7 @@ class Landmark {
       const f = this.shadowFlags(i);
       prepareMaterials(obj, this.sink, { shadows: f.receive, cast: f.cast });
       if (this.inst) obj = this.instantiate(obj);
-      else if (FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
+      else if (FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj, this.sink.bridge); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
       if (this.def.anchored) this.applyAnchors(obj);
       if (i === 0 && !this.inst && PROXY.enabled && this.def.shadows !== false) buildProxy(obj, this.ctx.renderer, f.cast);   // (before hiding)
       obj.visible = false;
@@ -718,7 +723,7 @@ export async function createLandmarks(ctx) {
     qs.traffic = q.id === 'low' ? 0.35 : q.id === 'medium' ? 0.7 : 1;
   };
   readQuality(ctx.quality);
-  const nightBridge = ctx.nightK > 0 && NIGHTFX.bridge && !(ctx.renderer && ctx.renderer.isWebGPURenderer);   // (WebGL only, like the rest of the night look)
+  const nightBridge = bridgeNightEnabled(ctx);
   if (nightBridge) {
     sink.bridge = new Map();
     for (const def of index.landmarks) {
@@ -757,7 +762,7 @@ export async function createLandmarks(ctx) {
           const nm = p.n || def.name;
           if (p.t === 'box') {
             q.set(p.c[0], p.c[1] + dy(p), p.c[2]).applyMatrix4(world);
-            collision.addBox(q.x, q.y, q.z, p.h[0] * sc, p.h[1] * sc, p.h[2] * sc, yawI + (p.yaw || 0), nm);
+            collision.addBox(q.x, q.y, q.z, p.h[0] * sc, p.h[1] * sc, p.h[2] * sc, yawI + (p.yaw || 0), nm, p.grade);
           } else if (p.t === 'cap') {
             const s = dy(p);
             const a = new THREE.Vector3(p.a[0], p.a[1] + s, p.a[2]).applyMatrix4(world);

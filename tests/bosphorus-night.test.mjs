@@ -8,13 +8,23 @@ import {createRequire} from 'node:module';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createLandmarks, collapseLod, prepareLandmarkStandIn, prepareMaterials} from '../src/world-sf/landmarks.js';
+import {NIGHTFX} from '../src/world-sf/night.js';
+import {readGlb} from '../tools/assets/lib/glb.mjs';
 
 function checkNight(root, expected, lod) {
-  prepareLandmarkStandIn(root, lod, false);
+  prepareLandmarkStandIn(root, lod, false, true);
+  const warmKeys = new Map();
+  root.traverse(o => {
+    if (o.isMesh && o.material.name.endsWith('_tower_bridgeled')) warmKeys.set(o.material, o.material.customProgramCacheKey());
+  });
   const sink = {warn: [], lamp: [], bridge: new Map()};
   prepareMaterials(root, sink);
+  for (const [m, key] of warmKeys) {
+    assert.match(key, /^lm-tower-wash-/);
+    assert.equal(key, m.customProgramCacheKey());
+  }
   assert.deepEqual([...sink.bridge.keys()].map(m => m.name).sort(), [...expected].sort());
-  collapseLod(root);
+  collapseLod(root, sink.bridge);
   const drawn = new Set();
   root.traverseVisible(o => { if (o.isMesh) drawn.add(o.material); });
   for (const m of sink.bridge.keys()) assert.ok(drawn.has(m), m.name+' lost after merge');
@@ -58,30 +68,85 @@ test('prewarmed warning and road lamps retain their independent night controls',
   assert.ok(merged.material.userData.uniforms.uLmLamp);
 });
 
-test('tower floodlights follow the live night factor and restore the YSS concrete fill at dawn', async () => {
-  const material = new THREE.MeshStandardMaterial({emissive: 0xcabda8, emissiveIntensity: 0.1});
-  material.name = 'bs_yss_0_tower_bridgeled';
-  const day = material.emissive.clone().multiplyScalar(material.emissiveIntensity);
-  const scene = new THREE.Scene();
-  scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
-  const def = {id:'yss', base:'sea', heading:0, origin:{x:0,z:0}, shadows:false, lods:[{url:'tower',dist:2000}]};
-  const layer = await createLandmarks({nightK:1, scene, loader:{
-    loadJSON:async () => ({landmarks:[def]}), loadGLTF:async () => ({scene}),
-  }});
-  await layer.ready;
-  const shader = {uniforms:{}, vertexShader:'#include <begin_vertex>', fragmentShader:'#include <emissivemap_fragment>'};
-  material.onBeforeCompile(shader);
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 20000);
-  for (const night of [0, 0.5, 1, 0]) {
-    layer.setNight(night);
-    layer.update(0.1, camera);
-    assert.equal(shader.uniforms.uTowerNight.value, night);
-    if (!night) assert.deepEqual(material.emissive.toArray(), day.toArray());
+for (const [id, color, gain] of [['bogazici',0xffd2a0,0.42], ['fsm',0xd6e2ff,0.42], ['yss',0xfa2534,0.82]]) {
+  test(id+' tower flood follows the live night factor and restores its day emission', async () => {
+    const material = new THREE.MeshStandardMaterial({emissive: 0xcabda8, emissiveIntensity: 0.1});
+    material.name = 'bs_'+id+'_0_tower_bridgeled';
+    const day = material.emissive.clone().multiplyScalar(material.emissiveIntensity);
+    const scene = new THREE.Scene();
+    const model = new THREE.Group();
+    model.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+    const def = {id, base:'sea', heading:0, origin:{x:0,z:0}, shadows:false, lods:[{url:'tower',dist:2000}]};
+    const layer = await createLandmarks({nightK:1, scene, loader:{
+      loadJSON:async () => ({landmarks:[def]}), loadGLTF:async () => ({scene:model}),
+    }});
+    await layer.ready;
+    const shader = {uniforms:{}, vertexShader:'#include <begin_vertex>', fragmentShader:'#include <emissivemap_fragment>'};
+    material.onBeforeCompile(shader);
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 20000);
+    for (const night of [0, 0.5, 1, 0]) {
+      layer.setNight(night);
+      layer.update(0.1, camera);
+      assert.equal(shader.uniforms.uTowerNight.value, night);
+      const expected = day.clone().lerp(new THREE.Color(color).multiplyScalar(gain), night);
+      assert.deepEqual(material.emissive.toArray(), expected.toArray());
+    }
+    assert.match(shader.fragmentShader, /mix\(1\.0, wash, uTowerNight\)/);
+  });
+}
+
+test('day, disabled night bridge effects and WebGPU each merge the distant tower into the deck', async () => {
+  for (const [nightK, bridge, gpu] of [[0,true,false], [1,false,false], [1,true,true], [1,true,false]]) {
+    const model = new THREE.Group();
+    for (const name of ['bs_fsm_far_tower_bridgeled','deck','wire']) {
+      const mat = new THREE.MeshStandardMaterial();
+      mat.name = name;
+      model.add(new THREE.Mesh(new THREE.BoxGeometry(), mat));
+    }
+    const def = {id:'fsm', base:'sea', origin:{x:0,z:0}, heading:0, shadows:false, lods:[{url:'far',dist:2000}]};
+    const previous = NIGHTFX.bridge;
+    try {
+      NIGHTFX.bridge = bridge;
+      const layer = await createLandmarks({scene:new THREE.Scene(), nightK, renderer:{isWebGPURenderer:gpu}, loader:{
+        loadJSON:async () => ({landmarks:[def]}), loadGLTF:async () => ({scene:model}),
+      }});
+      await layer.ready;
+      const materials = model.children.map(o => o.material.name).sort();
+      assert.deepEqual(materials, nightK && bridge && !gpu ? ['bs_fsm_far_tower_bridgeled','lm_far'] : ['lm_far']);
+    } finally {
+      NIGHTFX.bridge = previous;
+    }
   }
-  assert.match(shader.fragmentShader, /mix\(1\.0, wash, uTowerNight\)/);
 });
 
 const dir = new URL('../assets/ist/landmarks/',import.meta.url);
+const pack = new URL('../packs/prewarm.glb', dir);
+test('packed tower stand-ins cover the desktop and phone material variants at each bridge origin', {
+  skip: !fs.existsSync(pack) || !['bogazici','fsm','yss'].every(id => fs.existsSync(new URL(id+'.glb',dir))),
+}, () => {
+  const {json} = readGlb(fs.readFileSync(pack));
+  const models = JSON.parse(fs.readFileSync(new URL('index.json', dir))).landmarks;
+  const variants = (mat) => [!!mat.pbrMetallicRoughness?.baseColorTexture, !!mat.normalTexture,
+    ...Object.keys(mat.extensions || {}).sort()].join(',');
+  for (const id of ['bogazici','fsm','yss']) {
+    const {origin, lods} = models.find(m => m.id === id);
+    for (const [suffix, lod] of [['',0],['.phone',0],['_lod1',1],['_lod2',2],['_lod3',3]]) {
+      const file = new URL(id+suffix+'.glb',dir);
+      const towers = readGlb(fs.readFileSync(file)).json.materials.filter(m => m.name.endsWith('_tower_bridgeled'));
+      assert.ok(towers.length && lod < lods.length);
+      for (const tower of towers) {
+        const found = json.nodes.some(n => {
+          if (n.extras?.prewarm !== 'landmark' || n.extras.lod !== lod) return false;
+          const mat = json.materials[json.meshes[n.mesh].primitives[0].material];
+          return mat.name.startsWith('bs_'+id+'_') && mat.name.endsWith('_tower_bridgeled') &&
+            variants(mat) === variants(tower) && n.extras.at.some(([x,z]) => x === Math.round(origin.x) && z === Math.round(origin.z));
+        });
+        assert.ok(found, 'missing stand-in for '+id+suffix+' '+tower.name);
+      }
+    }
+  }
+});
+
 for (const key of ['bogazici','fsm','yss']) {
   test(key+' night selectors survive all exported LODs and the phone variant', {
     skip: !fs.existsSync(new URL(key+'.glb',dir)),
@@ -105,6 +170,14 @@ for (const key of ['bogazici','fsm','yss']) {
       doc.getRoot().listExtensionsUsed().find(e=>e.extensionName==='KHR_draco_mesh_compression').dispose();
       const bytes = await io.writeBinary(doc);
       const {scene} = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+      if (lod>=2) {
+        const day = scene.clone();
+        prepareMaterials(day, {warn:[], lamp:[]});
+        collapseLod(day);
+        const surfaces = [];
+        day.traverseVisible(o => { if (o.isMesh) surfaces.push(o.material.name); });
+        assert.deepEqual(surfaces, ['lm_far']);
+      }
       const tag = 'bs_'+key+'_'+(lod>=2 ? 'far' : lod);
       const expected = [tag+'_tower_bridgeled'];
       if (lod<2 && key!=='bogazici') expected.push(tag+'_edge_bridgeled');

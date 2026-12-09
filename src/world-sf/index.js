@@ -6,7 +6,7 @@ import { createEnvironment } from './environment.js';
 import { createTerrain } from './terrain.js';
 import { createCity } from './city.js';
 import { prepareTreeMaterial } from './city_trees.js';
-import { createLandmarks, prepareLandmarkStandIn } from './landmarks.js';
+import { bridgeNightEnabled, createLandmarks, prepareLandmarkStandIn } from './landmarks.js';
 import { createClearZones } from './clear-zones.js';
 import { createAirports } from './airports.js';
 import { isNetworkError } from '../core/assets.js';
@@ -43,7 +43,14 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // release the programs).
   let prewarmGroup = null, prewarmMake = null, prewarmTimer = 0;
   const prewarmLater = [], PREWARM_R = 15000;
-  const prewarmP = packs && packs.prewarm ? loader.loadGLTF(A + packs.prewarm).then((g) => {
+  onProgress(0.05, 'Gökyüzü ve ışık');
+  // night factor for the layers' night parts (docs/visual/gece.md, src/world-sf/night.js): 0 on day pages. Started
+  // here and awaited below, so the prewarm download still overlaps the environment; the stand-ins wait for it (the
+  // bridge night materials need ctx.nightK).
+  const environmentP = createEnvironment(ctx).then((e) => { ctx.nightK = e.night; return e; });
+  const prewarmP = packs && packs.prewarm ? loader.loadGLTF(A + packs.prewarm).then(async (g) => {
+    await environmentP;
+    const nightBridge = bridgeNightEnabled(ctx);
     const group = new THREE.Group();
     group.name = 'prewarm';
     // drawn (as zero-area triangles) only while the loading screen is up, so the pre-warm frame also links their
@@ -70,7 +77,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
       else if (x.prewarm === 'agent') m = inst(o.geometry, o.material, false);                             // airports_props.js NearSet
       else if (x.prewarm === 'landmark') {
         m = x.instanced ? inst(o.geometry, o.material, false) : new THREE.Mesh(o.geometry, o.material);
-        prepareLandmarkStandIn(m, x.lod | 0, shadowsOn && !x.noShadow);
+        prepareLandmarkStandIn(m, x.lod | 0, shadowsOn && !x.noShadow, nightBridge);
       } else m = new THREE.Mesh(o.geometry, o.material);   // airport buildings: merged plain meshes
       if (x.prewarm !== 'landmark') { m.castShadow = true; m.receiveShadow = true; }
       m.frustumCulled = false;
@@ -91,10 +98,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
     scene.add(group);
   }).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[world] prewarm stand-ins unavailable', e && e.message); }) : null;
   if (prewarmP) prewarmP.catch(() => {});
-  onProgress(0.05, 'Gökyüzü ve ışık');
-  const environment = await createEnvironment(ctx);
-  // night factor for the layers' night parts (docs/visual/gece.md, src/world-sf/night.js): 0 on day pages
-  ctx.nightK = environment.night;
+  const environment = await environmentP;
   onProgress(0.15, 'Arazi ve hava fotoğrafları');
   const terrain = await createTerrain(ctx);
   scene.add(terrain.object);

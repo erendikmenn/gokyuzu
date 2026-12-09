@@ -1,4 +1,4 @@
-// Generated assets are optional in a source checkout. Uses the pinned tools/assets decoder.
+// Generated assets are optional in a source checkout. The root dev install includes the GLB decoders.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,7 +7,7 @@ import { inflateSync } from 'node:zlib';
 import * as THREE from 'three';
 import { readGlb } from '../tools/assets/lib/glb.mjs';
 import { createCollision } from '../src/world-sf/landmark-collision.js';
-import { prepareLandmarkStandIn } from '../src/world-sf/landmarks.js';
+import { createLandmarks, prepareLandmarkStandIn } from '../src/world-sf/landmarks.js';
 import { parseHeightFile, decodeTile, heightFileOf, NS } from '../src/world-sf/terrain-heights.js';
 import { sampleNode } from '../src/world-sf/terrain-sampler.js';
 
@@ -74,10 +74,54 @@ function collision(meta) {
   const grid = createCollision();
   for (const p of meta.collision) {
     if (p.t === 'cap') grid.addCapsule(...p.a, ...p.b, p.r, meta.id, !!p.g);
-    else grid.addBox(...p.c, ...p.h, p.yaw || 0, meta.id);
+    else grid.addBox(...p.c, ...p.h, p.yaw || 0, meta.id, p.grade);
   }
   return grid;
 }
+
+test('root npm install provides the decoders used by the asset-backed bridge suites', () => {
+  const root = jsonFile(new URL('../package-lock.json', import.meta.url)).packages;
+  for (const name of ['draco3dgltf', '@gltf-transform/core', '@gltf-transform/extensions']) {
+    assert.ok(root[''].devDependencies[name] && root['node_modules/'+name], name+' missing from root install');
+  }
+});
+
+test('FSM collision follows the rendered approach grades on both banks', {skip: !fs.existsSync(local('fsm.glb'))}, async () => {
+  const road = (await meshes(local('fsm.glb'))).filter(o => o.name.endsWith('_road'));
+  const def = jsonFile(local('index.json')).landmarks.find(m => m.id === 'fsm');
+  const layer = await createLandmarks({scene: new THREE.Scene(), loader: {
+    loadJSON: async () => ({landmarks:[def]}), loadGLTF: async () => ({scene:new THREE.Group()}),
+  }});
+  await layer.ready;
+  for (const s of [525, -525, 540, -540, 550, -550, 559, -574]) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(4, 200, -s), new THREE.Vector3(0,-1,0));
+    const y = ray.intersectObjects(road)[0].point.y;
+    const wx = def.origin.x + 4*Math.cos(def.heading) + s*Math.sin(def.heading);
+    const wz = def.origin.z + 4*Math.sin(def.heading) - s*Math.cos(def.heading);
+    assert.ok(layer.hitTest(wx, y-0.5, wz, 0.02), 'inside deck at station '+s);
+    assert.ok(!layer.hitTest(wx, y+0.1, wz, 0.02), 'above road at station '+s);
+    assert.ok(Math.abs(layer.heightAt(wx,wz)-y) < 0.04, 'road surface at station '+s);
+  }
+});
+
+test('both YSS crown tips collide up to the steel skin and leave the fork open', {
+  skip: !fs.existsSync(local('yss.glb')),
+}, async () => {
+  const steel = (await meshes(local('yss.glb'))).filter(o => o.name.endsWith('_crown'));
+  const grid = collision(jsonFile(local('yss.json')));
+  for (const z of [-704.1,704.1]) {
+    for (const x of [-9,9]) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x,340,z), new THREE.Vector3(0,-1,0));
+      const y = ray.intersectObjects(steel)[0].point.y;
+      assert.ok(y > 328 && y < 329);
+      assert.ok(Math.abs(grid.heightAt(x,z)-y) < 0.01, 'sloping cap surface at '+[x,z]);
+      assert.ok(grid.hitTest(x,330,z,2), 'sphere clipping crown at '+[x,z]);
+      assert.ok(grid.hitTest(x,y-0.12,z,0.02), 'steel tip at '+[x,z]);
+      assert.ok(!grid.hitTest(x,y+0.25,z,0.02), 'air above tip at '+[x,z]);
+    }
+    assert.ok(!grid.hitTest(0,326,z,0.5), 'open fork');
+  }
+});
 
 // A point inside the short axis of a structural section sees a mesh skin on BOTH sides.
 // Clipping the rays to the local section prevents a distant tower from closing an empty portal.
@@ -139,6 +183,7 @@ for (const [id, limits] of Object.entries(budgets)) {
   test(id + ' GLB budgets, lanes, clearance and mesh/collision sections', {skip: !fs.existsSync(local(id+'.glb'))}, async t => {
     const meta = jsonFile(local(id+'.json')), b = bridges.find(b => b.id === id);
     const indexed = jsonFile(local('index.json')).landmarks.find(d => d.id === id);
+    assert.equal(indexed.kind, 'bridge');
     assert.deepEqual(indexed.collision, meta.collision);
     assert.deepEqual(b, {id, name: meta.name, ...meta.bridge});
     const mid = b.deck.find(d => d.s === 0);
@@ -183,6 +228,14 @@ for (const [id, limits] of Object.entries(budgets)) {
     assert.equal(Math.max(...sizes(phone)),1024);
 
     const objects = await meshes(local(id+'.glb')), hit = collision(meta);
+    const railing = objects.filter(o => o.name.endsWith('_rail'));
+    for (const {s, top} of b.deck.slice(1, -1)) {
+      // A horizontal ray crosses the exported railing sheet just below its published crest.
+      for (const dy of [-0.03, 0.03]) {
+        const ray = new THREE.Raycaster(new THREE.Vector3(40, top+dy, -s), new THREE.Vector3(-1,0,0), 0, 39);
+        assert.equal(ray.intersectObjects(railing).length > 0, dy < 0, 'rail crest at station '+s);
+      }
+    }
     if (id === 'bogazici') {
       assert.equal(meta.bridgeLights.length, 1760);
       const shoes = meta.collision.filter(p => p.ga);

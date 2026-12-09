@@ -13,6 +13,10 @@ import bpy
 import numpy as np
 from mathutils import Quaternion, Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from istkit import lin  # noqa: E402
+from bosphorus_details import railing_height  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / 'assets/ist/landmarks'
 TERRAIN = ROOT / '.cache/assets/assets/ist/terrain'
@@ -171,20 +175,22 @@ def night_surfaces(key, sun, bg, heading):
         bs = next((n for n in nodes if n.type == 'BSDF_PRINCIPLED'), None)
         if not bs or not ('_bridgeled' in m.name or ('bs_yss' in m.name and '_cable' in m.name)):
             continue
-        rgb = (0.955, 0.018, 0.036)
+        color, gain = '#fa2534', 0.82
         if '_suspender_' in m.name:
-            rgb = (0.040, 0.040, 0.055)
-        if '_edge_bridgeled' in m.name:
-            rgb = (0.66, 0.50, 1.0) if key == 'fsm' else (1, 0.022, 0.015)
-        bs.inputs['Emission Color'].default_value = (*rgb, 1)
-        bs.inputs['Emission Strength'].default_value = 1.35 if '_edge_' in m.name else 0.82
+            color = '#383842'
+        elif '_edge_bridgeled' in m.name:
+            color, gain = ('#d4bbff' if key == 'fsm' else '#ff2921'), 1.35
+        elif '_tower_bridgeled' in m.name and key != 'yss':
+            color, gain = ('#ffd2a0' if key == 'bogazici' else '#d6e2ff'), 0.42
+        bs.inputs['Emission Color'].default_value = (*lin(color), 1)
+        bs.inputs['Emission Strength'].default_value = gain
         if '_tower_bridgeled' in m.name:
             coord = nodes.new('ShaderNodeNewGeometry')
             sep = nodes.new('ShaderNodeSeparateXYZ')
             ramp = nodes.new('ShaderNodeMapRange')
             ramp.interpolation_type = 'SMOOTHSTEP'
             for name, v in [('From Min', 63 if key == 'fsm' else 4), ('From Max', 330 if key == 'yss' else 165),
-                            ('To Min', 1.32*0.82), ('To Max', 0.48*0.82)]:
+                            ('To Min', 1.32*gain), ('To Max', 0.48*gain)]:
                 ramp.inputs[name].default_value = v
             links.new(coord.outputs['Position'], sep.inputs[0])
             links.new(sep.outputs['Z'], ramp.inputs['Value'])
@@ -231,9 +237,11 @@ def night_points(key, meta, eye, forward, fov, height_px):
         for side in (-1, 1):
             for i, s in enumerate(np.linspace(-H, H, round(2 * H / 10) + 1)[1:-1], 1):
                 u = (s / H) ** 2
-                lilac = key == 'fsm' and i % 3 != 0
-                color = '#a38ae8' if lilac else '#dbe8ff'
-                lights.append({'p': [side * (x0 + (x1 - x0) * u), z0 + (164 - z0) * u, s], 'c': color, 's': 2.6, 'i': 0.65 if lilac else 1.25})
+                color, size, gain = '#dbe8ff', 2.6, 1.25
+                if key == 'fsm':
+                    color, size, gain = ('#7a3cff' if i % 3 else '#2f6bff'), 3.0, 1.45
+                lights.append({'p': [side * (x0 + (x1 - x0) * u), z0 + (164 - z0) * u, s],
+                               'c': color, 's': size, 'i': gain})
     right = forward.cross(Vector((0, 0, 1))).normalized()
     up = right.cross(forward).normalized()
     scale = height_px / (2*math.tan(math.radians(fov)/2))
@@ -263,9 +271,8 @@ def night_points(key, meta, eye, forward, fov, height_px):
         faces.append(tuple(range(start, start+4)))
     objects = []
     for color, (verts, faces, levels) in groups.items():
-        rgb = [((int(color[i:i+2],16)/255+0.055)/1.055)**2.4 for i in (1,3,5)]
         m, bs = solid('LED '+color, (0,0,0))
-        bs.inputs['Emission Color'].default_value = (*rgb, 1)
+        bs.inputs['Emission Color'].default_value = (*lin(color), 1)
         attr = m.node_tree.nodes.new('ShaderNodeAttribute')
         attr.attribute_name = 'lamp_gain'
         m.node_tree.links.new(attr.outputs['Fac'], bs.inputs['Emission Strength'])
@@ -361,7 +368,7 @@ def render(key):
                 (x + target[0] * 100, y + target[1] * 100, h - 100 * math.tan(math.radians(2))),
                 74,
             )
-    road = np.array([[d['s'], d['top'] - 1.4] for d in b['deck']])
+    road = np.array([[d['s'], d['top'] - railing_height(key)] for d in b['deck']])
     s = -H * 0.35
     lane = 12 if key == 'yss' else 3
     stage['surucu'] = (
