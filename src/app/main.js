@@ -977,8 +977,8 @@ function paceMode(now) {
   if (document.hidden) return 'hidden';
   if (!state.readyAt) return loading && !loadFailed ? 'loading' : 'idle';
   for (const el of coverEls) if (el.classList.contains('on')) return 'covered';
+  if (navMap.isOpen) return 'map';   // (before pause: paused under the map, the 3D view is not drawn either)
   if (state.paused || (state.mission && state.mission.hold)) return 'overlay';
-  if (navMap.isOpen) return 'map';
   const f = state.view;   // (sim split: the snapshot)
   if (f && f.onGround && !f.crashed && now - lastMoveAt >= PACE.parkedAfterMs) return 'parked';
   if (slowFor >= PACE.cruiseSecs && now - lastInteraction >= PACE.cruiseAfterMs && f && !f.onGround && !f.crashed && !state.crashTimer) return 'cruise';
@@ -1051,6 +1051,9 @@ function frame(ts) {
   if (pacer.lowPower !== lowPowerSeen) { lowPowerSeen = pacer.lowPower; applyLowPower(lowPowerSeen); }
   if (!state.readyAt && state.texQueue.length && !state.upgrade) renderer.initTexture(state.texQueue.shift());   // aircraft textures while the world loads
   gpu.tick(Math.min(rawDt, 0.1));
+  // a non-flight mode that simulates without drawing (the big map, an opaque screen): the telemetry's frame interval
+  // restarts here, so the first flight frame after it is not counted as one long (hitch) frame
+  if (sim && !draw && state.readyAt && (mode === 'map' || mode === 'covered' || mode === 'overlay')) perf.frame(ts, mode);
   if (!sim && !draw) return;
   const dt = Math.min(simAcc, 0.1);
   if (sim) { simAcc = 0; simulate(dt, t0); }
