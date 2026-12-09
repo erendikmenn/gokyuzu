@@ -15,8 +15,11 @@ check('menu parallax: no custom property written on the root per pointer move', 
 check('menu parallax: the transform is written on the sky and scene layers', /sky\.style\.transform\s*=/.test(menu) && /scene\.style\.transform\s*=/.test(menu));
 const main = src('src/app/main.js');
 const pm = (/function paceMode\(now\) \{[\s\S]*?\n\}/.exec(main) || [''])[0];
-check('paceMode: the big map wins over pause (paused under the map, nothing is drawn)', pm.indexOf('navMap.isOpen') > 0 && pm.indexOf('navMap.isOpen') < pm.indexOf('state.paused'));
-check('the telemetry frame interval restarts on a non-flight refresh that only simulates', /if \(sim && !draw && state\.readyAt && \(mode === 'map' \|\| mode === 'covered' \|\| mode === 'overlay'\)\) perf\.frame\(ts, mode\);/.test(main));
+check('paceMode: the big map wins over pause (paused under the map, nothing is drawn; the paused flight at the overlay rate)', pm.indexOf('navMap.isOpen') > 0 && pm.indexOf('navMap.isOpen') < pm.indexOf("return 'overlay'") && /navMap\.isOpen\) return state\.paused[^\n]*'mapPaused' : 'map'/.test(pm));
+check('telemetry under the open map: the flight interval carries on (perf.carry), the slower modes restart it', /if \(mode === 'map'\) perf\.carry\(ts\);/.test(main) && /else if \(mode === 'mapPaused' \|\| mode === 'covered' \|\| mode === 'overlay'\) perf\.frame\(ts, mode\);/.test(main));
+check('a resize under the big map draws one frame (setSize cleared the canvas, nothing else draws there)', /resizedUnderCover = true;/.test(main) && /if \(resizedUnderCover\) \{ resizedUnderCover = false; if \(underMap && state\.readyAt\) draw = true; \}/.test(main));
+check('leaving the big map redraws the cockpit displays on the next step (marked seen, urgent)', /if \(wasUnderMap && !underMap\) displaysStale = true;/.test(main) && /d\.display\.lastSeen = n;/.test(main) && /warnNow \|\| fresh\)/.test(main));
+check('menu parallax: off under prefers-reduced-motion', /prefers-reduced-motion: reduce\)'\)/.test(menu) && /if \(still && still\.matches\) \{[^\n]*sky\.style\.transform = ''[^\n]*return; \}/.test(menu));
 const map = src('src/ui/map.js');
 const win = (/\.gkn-win \{[^}]*\}/.exec(map) || [''])[0];
 check('big map window: no backdrop blur (it covers nearly the whole screen)', win && !/backdrop-filter/.test(win), win.slice(0, 80));

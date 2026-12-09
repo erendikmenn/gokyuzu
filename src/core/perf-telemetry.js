@@ -133,7 +133,7 @@ export function createGlTimer(gl) {
   };
 }
 
-const NOOP = { enabled: false, frame() {}, gpuBegin() {}, gpuEnd() {}, mark() {}, minute() { return {}; }, loadFields() { return {}; }, deviceFields: async () => ({}), stats: null };
+const NOOP = { enabled: false, frame() {}, carry() {}, gpuBegin() {}, gpuEnd() {}, mark() {}, minute() { return {}; }, loadFields() { return {}; }, deviceFields: async () => ({}), stats: null };
 const MODE = { flight: 0, cruise: 1, parked: 2 };
 
 /**
@@ -260,6 +260,12 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
     const c = cs ? (cs.queued || 0) + (cs.active || 0) : '';
     return `${t}.${c}`;
   }
+  /**
+   * A refresh that only simulated at the flight rate (the big map open over the flight: nothing drawn): the next flight
+   * frame's interval counts from here, so a hitch right after the map closes is measured, and the time under the map
+   * is not (nothing happens when no flight interval is running).
+   */
+  function carry(ts) { if (D[LAST_TS]) { D[LAST_TS] = ts; D[PREV_CPU] = 1e9; } }   // (gb: the frame before is not this one)
   /** hb fields of the minute (then the minute's counters start again). */
   function minute() {
     const q = state.quality || {};
@@ -367,5 +373,5 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   if (send && typeof addEventListener === 'function') addEventListener('pagehide', () => { if (!plSent && D[FIRST_AT]) { plSent = true; send('pl', loadFields()); } });
   if (onMinute) onMinute(() => (D[FIRST_AT] ? minute() : null));
 
-  return { enabled: true, frame, gpuBegin, gpuEnd, mark, minute, loadFields, deviceFields, tick, get timer() { return timer; } };
+  return { enabled: true, frame, carry, gpuBegin, gpuEnd, mark, minute, loadFields, deviceFields, tick, get timer() { return timer; } };
 }

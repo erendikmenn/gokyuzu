@@ -17,6 +17,7 @@
 //                                                                        camera can be moved there)
 //   big map open (the flight goes on underneath)                       0 (its window covers all but a thin margin, where
 //                                                                        the last frame stays), simulate at the flight rate
+//                                                                        (paused / mission card under it: 15 steps / s)
 //   parked on the ground with nothing moving (no input, still camera,  phones / tablets 20, desktop 30
 //     no rotor turning) for 4 s
 //   cruise: airborne, no input for 3 s, and the picture moves slowly     phones 20, tablets 30 (desktop: the flight cap);
@@ -93,7 +94,7 @@ export function flightCap(deviceClass, setting) {
 /**
  * createFramePacer({ deviceClass, setting, enabled })
  *   raf(ts)            once per rAF callback: returns the real time since the previous callback (s, clamped)
- *   decide(ts, mode, o) → { sim, draw }; mode: 'hidden' | 'idle' | 'loading' | 'covered' | 'overlay' | 'map' | 'parked' | 'cruise' | 'flight';
+ *   decide(ts, mode, o) → { sim, draw }; mode: 'hidden' | 'idle' | 'loading' | 'covered' | 'overlay' | 'map' | 'mapPaused' | 'parked' | 'cruise' | 'flight';
  *                        o.interacting (overlay boost), o.warming (true: no draw; 'render': draw now)
  *   drawn(ts, mode, judge)  after a drawn frame: the 60 → 30 fallback of FALLBACK_30 classes (judge = false: start-up
  *                      seconds, ignored)
@@ -146,6 +147,8 @@ export function createFramePacer({ deviceClass = 'desktop', setting = null, enab
       case 'loading': return [0, o.warming === true || !(PACE.loading > 0) ? -1 : PACE.loading];
       case 'overlay': return o.interacting ? [c, c] : [c > 0 ? Math.min(c, PACE.overlaySim) : PACE.overlaySim, PACE.overlay];
       case 'map': return [c, PACE.map > 0 ? PACE.map : -1];
+      // (the map canvas redraws from the simulation step: the full rate for a moment after an input, so it follows a drag)
+      case 'mapPaused': return [o.interacting ? c : c > 0 ? Math.min(c, PACE.overlaySim) : PACE.overlaySim, PACE.map > 0 ? PACE.map : -1];
       case 'parked': { const p = PACE.parked[deviceClass] || PACE.parked.desktop; return c > 0 && c < p ? [c, c] : [p, p]; }
       case 'cruise': { const k = cruiseRate(); return k > 0 && !(c > 0 && c <= k) ? [k, k] : [c, c]; }
       default: return [c, c];

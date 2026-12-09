@@ -951,7 +951,9 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
 
     // ---------- parallax + scale ----------
     let raf = 0, tx = 0, ty = 0;
+    const still = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     function onMove(e) {
+      if (still && still.matches) { if (sky.style.transform) { sky.style.transform = ''; scene.style.transform = ''; } return; }   // reduced motion: the scene stays put
       tx = clamp((e.clientX / window.innerWidth) * 2 - 1, -1, 1);
       ty = clamp((e.clientY / window.innerHeight) * 2 - 1, -1, 1);
       // written on the two moving layers only: a custom property on the root restyled every element of the menu on each
