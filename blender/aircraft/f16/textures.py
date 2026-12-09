@@ -50,7 +50,8 @@ FAST = '--fast' in sys.argv
 # display liveries: SoloTürk) or, for any other name, the local brand file liveries/f16/<name>.py (outside git,
 # blender/common/brand.py display_livery). The module provides paint(...), markings(...), roundel_tr and META (menu
 # name, swatch, default, material overrides, hidden materials, smoke points), which goes into
-# assets/aircraft/f16/liveries.json for the game (src/aircraft/livery.js).
+# assets/aircraft/f16/liveries.json for the game (src/aircraft/livery.js). Optional contrast_markings receives the
+# weathered linear RGB coat so lettering can switch ink exactly where the base colour changes.
 LIVERY = sys.argv[sys.argv.index('--livery') + 1] if '--livery' in sys.argv else None
 W = H = LY.W
 RNG = np.random.default_rng(1604)
@@ -483,6 +484,8 @@ def main():
     MK = MARKINGS
     if LIV:
         LIV.markings(ov, LY, PT, fus_px_at, text_stamp, paste, FONT_BOLD, LIV.roundel_tr)
+        if hasattr(LIV, 'contrast_markings'):
+            LIV.contrast_markings(ov, col, LY, text_stamp, FONT_BOLD)
     # tail code + serial + unit band on both fin sides
     for name in (() if LIV else ('FIN_R', 'FIN_L')):
         # tail code (two letters)

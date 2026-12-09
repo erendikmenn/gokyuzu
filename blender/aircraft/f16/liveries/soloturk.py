@@ -4,7 +4,7 @@ Published with the game and the asset pack by the owner's decision (2026-12-09),
 scheme and the insignia of the Turkish Air Force and the SoloTürk team belong to their owners; this is an unofficial
 fan depiction (ASSETS-LICENSE.md, "Display-team liveries").
 
-v6. Black/gold 91-0011. The ventral crescent and star are projected once in aircraft metres across the skin,
+v6, second review. Black/gold 91-0011. The ventral crescent and star are projected once in aircraft metres across the skin,
 doors and moving surfaces. The small eagle and lettering are original, simplified representations.
 Photo registration, dimensions and limitations: docs/aircraft/akrobasi.md §3.6.
 Wikimedia Commons visual references (no photo pixels in the atlas):
@@ -54,7 +54,8 @@ META = {
     # the published default paint of the F-16C (owner's decision 2026-12-09); the standard grey stays selectable
     'default': True,
     'swatch': ['#111214', '#b48a52'],
-    'materials': {'skin': {'roughness': 0.54}, 'skin_lod': {'roughness': 0.54},
+    # The clear finish multiplies the service aircraft's shared ORM roughness.
+    'materials': {'skin': {'roughness': 0.27}, 'skin_lod': {'roughness': 0.27},
                   'skin_plain': {'color': 0x171a20, 'roughness': 0.4}, 'missile': {'color': 0x353a40}},
     # the wingtip stores stay: the team flies AIM-9-bodied smoke pods there (photos); only the live-round bands go
     'hideMaterials': ['band_yellow', 'band_brown'],
@@ -135,16 +136,14 @@ def _star(s, y, centre_s, centre_y, radius):
     return _s01(-0.004, 0.004, edge)
 
 
-def _underside(s, y, z):
+def _underside(s, y):
     # Two offset discs make ONE forward-opening crescent. Its clipped arms, aft body and
     # stabilator roots all use signed Y (mirroring Y here would reverse half the slashes).
     disc = 2.96 - np.hypot(s - 10.10, y)
     cut = np.hypot(s - 9.20, y) - 2.36
     moon = _s01(-0.005, 0.005, np.minimum(disc, cut))
-    # Unroll the lower flanks gently into the same plan projection as the wings. Using
-    # a facet normal here would kink every stripe where the side meets the flat belly.
-    side_wrap = 0.78 * np.tanh(y / 0.68) * (z - 1.14) * (1 - _s01(1.06, 1.78, np.abs(y)))
-    phase = (s + 0.59 * y + side_wrap) / 0.268
+    # One plane per stripe, intersecting the belly and both stabilator roots at any height.
+    phase = (s + 0.59 * y) / 0.268
     star = _star(s, y, 6.40, 0, 1.10)
     return np.maximum(moon * _band(phase, 0.53, 0.024),
                       star * _band((s + 0.72 * y) / 0.211, 0.58, 0.030))
@@ -204,22 +203,18 @@ def paint(sf, S, Y, Z, NY, NZ, PT, regs):
     col[body] = _ink(col[body], aft * (reg[body] == fus), gold)
 
     lower = ((reg == fus) & (Z < 1.98)) | (reg == wl) | (reg == sl)
-    cover = _underside(S[lower], Y[lower], Z[lower])
+    cover = _underside(S[lower], Y[lower])
     col[lower] = _ink(col[lower], cover, _srgb('#cda350'))
 
-    # Faint graphite feathers on the black upper wings. The outer gold panels are on the
-    # *upper stabilators*. Five tapered black cuts enter each panel from its trailing edge.
     wing = reg == wu
     s, y = S[wing], np.abs(Y[wing])
-    chord = np.clip((s - PT.wing_le(y)) / np.maximum(0.1, PT.WING_TE - PT.wing_le(y)), 0, 1)
-    feather = _band((y - 0.94 * chord ** 1.5) / 0.52, 0.18 * chord + 0.02, 0.02)
-    col[wing] = _ink(col[wing], feather * _s01(8.3, 9.45, s), _srgb('#242830'))
     # Original low-contrast bird on the upper port wing, visible under raking light in the top photo.
     bird = WorldRaster(8.0, 10.95, 0.8, 4.65, 250)
     bird.poly(_spline([(10.36, 1.24), (10.25, 2.08), (10.04, 3.09), (9.68, 3.59),
                        (9.40, 3.58), (9.35, 3.33), (9.52, 3.43), (9.76, 3.17),
                        (9.84, 2.61), (9.21, 1.49), (9.96, 2.16)]))
     col[wing] = _ink(col[wing], bird.sample(s, y) * (Y[wing] < 0), _srgb('#20232b'))
+    # Five tapered black cuts enter each gold stabilator from its trailing edge.
     stab = reg == su
     s, y = S[stab], np.abs(Y[stab]) - PT.STAB_Y0
     trailing = np.interp(y, [0, 1.477, PT.STAB_SPAN], [PT.stab_te(t) for t in (0, 1.477, PT.STAB_SPAN)])
@@ -268,20 +263,23 @@ def paint(sf, S, Y, Z, NY, NZ, PT, regs):
     return col, radome
 
 
+def contrast_markings(ov, coat, LY, text_stamp, font):
+    """Select ink from the linear-light paint directly beneath each shoulder-title texel."""
+    k = LY.K_FUS
+    for side, title in [('L', 'TURKISH AIR FORCE'), ('R', 'TÜRK HAVA KUVVETLERİ')]:
+        stamp = text_stamp(title, 0.24 * k, (255, 255, 255, 255), font).getchannel('A')
+        mask = stamp.crop(stamp.getbbox()).resize((round(2.48 * k), round(0.17 * k)), Image.Resampling.LANCZOS)
+        cx, cy = LY.fus_px(side, 10.91, 0.63)
+        x, y = round(cx - mask.width / 2), round(cy - mask.height / 2)
+        patch = coat[y:y + mask.height, x:x + mask.width]
+        luma = patch @ [0.2126, 0.7152, 0.0722]
+        ink = np.where(luma[..., None] > 0.17, (10, 10, 12), (248, 247, 242)).astype(np.uint8)
+        letters = Image.fromarray(ink).convert('RGBA')
+        letters.putalpha(mask)
+        ov.alpha_composite(letters, (x, y))
+
+
 def markings(ov, LY, PT, fus_px_at, text_stamp, paste, FONT_BOLD, insignia_tr):
-    """Skin arc places the title on the upper shoulder. Change ink across the gold boundary."""
-    for side, sign, title in [('L', -1, 'TURKISH AIR FORCE'), ('R', 1, 'TÜRK HAVA KUVVETLERİ')]:
-        k, centre, arc = LY.K_FUS, 10.91, 0.63
-        stamp = text_stamp(title, 0.18 * k, (255, 255, 255, 255), FONT_BOLD)
-        stamp = stamp.crop(stamp.getbbox()).resize((round(2.48 * k), round(0.145 * k)), Image.Resampling.LANCZOS)
-        yy, xx = np.indices((stamp.height, stamp.width))
-        s = centre - sign * (xx + 0.5 - stamp.width / 2) / k
-        section, _ = PT.FU.half_section(centre)
-        z = np.interp(arc + (yy + 0.5 - stamp.height / 2) / k, PT.FU.arc_lengths(section), section[:, 1])
-        ink = np.where((s > _gold_edge(z))[..., None], (41, 35, 28), (239, 237, 221)).astype('uint8')
-        title_ink = Image.fromarray(ink).convert('RGBA')
-        title_ink.putalpha(stamp.getchannel('A'))
-        paste(ov, title_ink, *LY.fus_px(side, centre, arc))
     # The right shoulder carries a small dark-gold badge forward of the tail. Abstract wings and disc.
     badge = Image.new('RGBA', (84, 43))
     d = ImageDraw.Draw(badge)

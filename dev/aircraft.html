@@ -37,6 +37,7 @@ const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 5
 scene.add(new THREE.HemisphereLight(0xdfefff, 0x445544, 1.0));
 const sun = new THREE.DirectionalLight(0xffffff, 2.5);
 sun.position.set(-30, 50, 25); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.normalBias = 0.02; // offset by one shadow texel to avoid self-shadow bands on shallow wing surfaces
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 200 });
 scene.add(sun);
 const ground = new THREE.Mesh(new THREE.CircleGeometry(200, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.95 }));
