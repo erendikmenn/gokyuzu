@@ -52,9 +52,10 @@ export async function createNodeBackend(opts) {
 /** The default WebGLRenderer, wrapped (no behaviour of its own: every method reads what the callers read before). */
 export function wrapWebGL(renderer) {
   const logDepth = !!(renderer.capabilities && renderer.capabilities.logarithmicDepthBuffer);
+  const reversed = !!(renderer.capabilities && renderer.capabilities.reversedDepthBuffer);   // (?depth=rz)
   return {
     kind: 'webgl', api: 'webgl', isNode: false, renderer,
-    depth: logDepth ? 'log' : 'standard',
+    depth: reversed ? 'reversed' : logDepth ? 'log' : 'standard',   // (the names of src/core/node-depth.js)
     programCount() { const p = renderer.info && renderer.info.programs; return p ? p.length : 0; },
     drawCalls() { return renderer.info.render.calls; },
     textureReady(t) { const p = renderer.properties.get(t); return !!p.__webglTexture && p.__version === t.version; },
@@ -62,6 +63,6 @@ export function wrapWebGL(renderer) {
     maxTextureSize() { return renderer.capabilities.maxTextureSize; },
     onLost() {},
     createGpuTimer(glTimer) { return glTimer ? glTimer(renderer.getContext()) : null; },
-    devFields() { return { rb: 'gl', dz: logDepth ? 'l' : 's' }; },
+    devFields() { return { rb: 'gl', dz: reversed ? 'r' : logDepth ? 'l' : 's' }; },
   };
 }

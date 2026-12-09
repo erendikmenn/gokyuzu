@@ -11,6 +11,9 @@
 import * as THREE from 'three';
 import { assetData, withRetry, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
 
+const SKIP_EMPTY = typeof location === 'undefined' || new URLSearchParams(location.search).get('treeempty') !== '1';
+function hasInstances() { return this.count > 0; }
+
 const CELL = 250;
 const DEF = { r0: 260, r1: 1900, rShrub: 650, tileRadius: 2300, maxPerSpecies: 40000, maxNearPerSpecies: 4000, frameBudgetMs: 2 };
 
@@ -89,7 +92,11 @@ export async function createCityTrees(ctx) {
       im.instanceMatrix = sh.m;
       im.instanceColor = sh.c;
       im.count = 0;
-      im.frustumCulled = false;
+      // no frustum test (the instances cover the whole view), but a set with no instances is skipped by the view and
+      // shadow passes: every species × LOD × part is always in the scene, and the empty ones (all LOD0 parts beyond
+      // the near ring: 24 view + 48 shadow draw calls per frame over downtown) were drawn with 0 instances. Kept visible,
+      // so the shader pre-warm still compiles them. ?treeempty=1 draws them again (A/B).
+      if (SKIP_EMPTY) { im.frustumCulled = true; im.intersectsFrustum = hasInstances; } else im.frustumCulled = false;
       im.castShadow = l === 0 && qual.shadows;
       im.receiveShadow = true;
       im.name = `tree_${sp}_lod${l}`;
@@ -144,6 +151,9 @@ export async function createCityTrees(ctx) {
 
   // ---- tiles ------------------------------------------------------------------------------------------------------
   const tiles = new Map();
+  // tree clearing zones (clear-zones.js, set by the landmark layer): no tree inside them; tiles loaded before a zone
+  // arrived (or that a moved zone left) are dropped and stream in again filtered
+  const clr = ctx.treeClear || null;   // (subscribed at the end, once everything it touches exists)
   const avail = new Map(meta.tiles.map((t) => [`${t.i}_${t.j}`, t]));
   const size = meta.size;
   const nS = species.length;
@@ -196,6 +206,7 @@ export async function createCityTrees(ctx) {
     for (let k = 0; k < n; k++) {
       const o = 16 + k * 12;
       const x = dv.getFloat32(o, true), z = dv.getFloat32(o + 4, true);
+      if (clr && clr.zones.length && clr.contains(x, z)) continue;   // a landmark's tree clearing zone
       const s = dv.getUint8(o + 8), h = dv.getUint8(o + 9) / 4, r = dv.getUint8(o + 10), c = dv.getUint8(o + 11);
       const ci = Math.min(nc - 1, Math.max(0, Math.floor((x - x0) / CELL))), cj = Math.min(nc - 1, Math.max(0, Math.floor((z - z0) / CELL)));
       const bk = ci * nc + cj;
@@ -299,7 +310,7 @@ export async function createCityTrees(ctx) {
 
   function rebuild(camera) {
     pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    frustum.setFromProjectionMatrix(pv);
+    frustum.setFromProjectionMatrix(pv, camera.coordinateSystem, camera.reversedDepth);   // (?depth=rz: reversed z)
     counts0.fill(0); counts1.fill(0);
     const cx = camPos.x, cy = camPos.y, cz = camPos.z;
     const R0 = opt.r0 * qual.dist, R1 = opt.r1 * qual.dist, RS = opt.rShrub * qual.dist;
@@ -406,6 +417,17 @@ export async function createCityTrees(ctx) {
     }
     return best;
   }
+
+  if (clr) clr.subscribe((changed) => {
+    for (const [key, t] of tiles) {
+      const [i, j] = key.split('_').map(Number);
+      // (a tile still loading is filtered with the current zones when it is processed; a failed one keeps its retry wait)
+      if (t.state !== 'ready' && t.state !== 'processing') continue;
+      if (clr.overlaps(i * size, (i + 1) * size, j * size, (j + 1) * size, changed)) { t.state = 'evicted'; tiles.delete(key); }
+    }
+    streamTimer = 1;
+    dirty = true;
+  });
 
   return {
     object: group,

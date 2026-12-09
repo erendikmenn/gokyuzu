@@ -37,6 +37,7 @@
 // limited (the lever comes up), attitude limits; "İnişe geç" = slow down, hover, coupled vertical descent (not onto water).
 // Units: SI, radians inside; no DOM (runs in Node: tests/assist.test.mjs). No allocations per frame.
 import { DEG, KT, G0, clamp, lerp, smoothstep, moveToward, wrapPi } from './fixedwing-util.js';
+import { holdBlendAt } from './helicopter-afcs.js';
 import { runwayEnds, approachGeometry, findApproach } from './fixedwing-autopilot.js';
 
 const AIM = 300;                               // glide-path aim point past the threshold (fixedwing-autopilot.js)
@@ -692,7 +693,7 @@ class HeliAssist {
 
   reset() {
     this.phase = 'ground'; this.cue = ''; this.prot = ''; this.protT = 0;
-    this.app = null; this.liftT = 0; this.fwdT = 0; this.lastLever = 0; this.airT = 0;
+    this.app = null; this.liftT = 0; this.fwdT = 0; this.lastLever = 0; this.airT = 0; this.colRaised = false;
   }
 
   _emit(type, extra) { this.m._emit('assist', extra ? Object.assign({ type }, extra) : { type }); }
@@ -706,6 +707,9 @@ class HeliAssist {
     // a route on the map: the hold flew it (nav resets the speed target every step, so it never slowed down); the
     // landing takes over from the present flight like a pilot input does (cruise / hover hold)
     if (m.afcs.ap.mode === 'nav') { const nav = m.afcs.nav; m.afcs.nav = null; m.afcs.engage(m._sens); m.afcs.nav = nav; }
+    // the guided hover to the route's last point stays as it is: it flies on to the point and the landing goes down there
+    // (route complete on arrival; no re-selection / re-capture: at 40 kt+ the selector would pick cruise, the sensors may
+    // lag a roof edge by a frame)
     this.app = { stage: 'slow', name: '', t: 0, dist: 0, dir: 0, glide: 0, vert: 0, lateral: 0, water: false };
     this._emit('approach', { runway: '', via: 'button' });
     return true;
@@ -791,11 +795,16 @@ class HeliAssist {
       const fast = Math.hypot(m.velocity.x, m.velocity.z) > 12;
       let vzMin = -(0.8 + Math.sqrt(3 * Math.max(agl - 2, 0)));
       if (agl < 40) vzMin = Math.max(vzMin, overWater ? (agl < 6 ? 0.5 : -(0.5 + 0.1 * agl)) : fast ? -Math.max(0, (agl - 15) * 0.15) : -(1.0 + 0.3 * agl));
-      if (vz < vzMin && m.torque < 1.02 && m.rotorRPM > 0.97) {
+      // (power off — both engines out or no fuel — the collective holds the rotor speed: raising it bleeds NR and
+      // turns an autorotation flare into a drop; the protection is for a descent the engines can stop)
+      const powered = m.fuel > 0 && m.engines.some((e) => e.running);
+      if (powered && vz < vzMin && m.torque < 1.02 && m.rotorRPM > 0.97) {
         let lev = Math.max(Number(raw.throttle) || 0, m.collective) + 0.6 * (vzMin - vz) * dt;
         if (vz < vzMin - 3) lev = Math.max(lev, m.afcs.hoverTrim.collective);   // well past it: at least the hover collective at once
         raw.throttle = Math.min(1, lev);
         prot = 'sink'; this.colRaised = true;
+      } else if (this.colRaised && !powered) {
+        this.colRaised = false;   // (power lost after a save: the lever is the player's again, for the autorotation)
       } else if (this.colRaised) {
         // after the save the lever it raised comes back down to about a level hover (not to a climb the player never
         // asked for); a lever the player moves himself ends it
@@ -809,11 +818,13 @@ class HeliAssist {
       // attitude limits (tighter close to the ground): the stick stops pushing past them and the attitude is brought
       // back (the AFCS would hold whatever attitude it was left at); nose down + sinking low: pull out
       const th = m.pitch, ph = m.roll, agl2 = m.agl, low = agl2 < 15;
-      const pLim = low ? 10 : 20, rLim = low ? 12 : 30;
-      if (th > pLim - 3 && o.pitch > 0) { o.pitch = 0; prot = prot || 'pitch'; }
-      if (th < -pLim + 3 && o.pitch < 0) { o.pitch = 0; prot = prot || 'pitch'; }
-      if (th > pLim) o.pitch = -clamp(0.06 * (th - pLim), 0, 0.5);
-      if (th < -pLim) o.pitch = clamp(0.06 * (-pLim - th), 0, 0.5);
+      // (power off: the autorotation flare needs its nose-up attitude down to a few metres — 20° to 6 m, then down to 10°
+      // at 3 m for the touchdown attitude; nose down and with power the step at 15 m as before)
+      const pDn = low ? 10 : 20, pUp = powered ? pDn : 10 + 10 * clamp((agl2 - 3) / 3, 0, 1), rLim = low ? 12 : 30;
+      if (th > pUp - 3 && o.pitch > 0) { o.pitch = 0; prot = prot || 'pitch'; }
+      if (th < -pDn + 3 && o.pitch < 0) { o.pitch = 0; prot = prot || 'pitch'; }
+      if (th > pUp) o.pitch = -clamp(0.06 * (th - pUp), 0, 0.5);
+      if (th < -pDn) o.pitch = clamp(0.06 * (-pDn - th), 0, 0.5);
       if (Math.abs(ph) > rLim - 3 && Math.sign(o.roll) === Math.sign(ph)) { o.roll = 0; prot = prot || 'bank'; }
       if (Math.abs(ph) > rLim) o.roll = -Math.sign(ph) * clamp(0.05 * (Math.abs(ph) - rLim), 0, 0.5);
       // stick released for a moment: wings level (the AFCS would hold the bank it was left at)
@@ -836,7 +847,17 @@ class HeliAssist {
     }
     const gs = Math.hypot(m._sens.gsF, m._sens.gsR);
     a.water = water(m._pos.x, m._pos.z);
-    if (ap.mode === 'cruise' || ap.mode === 'nav') { a.stage = 'slow'; ap.speed = moveToward(ap.speed, 0, 3 * dt); return; }
+    if (ap.mode === 'cruise' || ap.mode === 'nav') {
+      a.stage = 'slow'; ap.speed = moveToward(ap.speed, 0, 3 * dt);
+      // the hold's air → ground blend follows the slowing command (weather: braking over the ground below ≈ 30 kt, so
+      // the hover handoff comes in a tail wind too; no effect without wind)
+      const b = holdBlendAt(ap.speed);
+      if (ap.mode === 'cruise' && m.afcs.uB > b) m.afcs.uB = b;
+      // the command down to zero in a wind: the hover hold brakes over the ground from here (the cruise hold would fly
+      // backwards through the air, weathervane and drift with it)
+      if (ap.mode === 'cruise' && ap.speed === 0 && m._wx && m._wx.windy) m.afcs.toHover = true;
+      return;
+    }
     if (ap.mode !== 'hover') return;
     if (a.water) {                                   // never down onto the water: hold the hover, the player moves on
       if (a.stage !== 'water') { a.stage = 'water'; this._emit('water'); }

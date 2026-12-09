@@ -4,7 +4,11 @@ import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, re
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
 import { createSFWorld } from '../world-sf/index.js';
+import { NIGHTFX } from '../world-sf/night.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
+import { loadLivery, applyLivery, liverySpec, loadLiveryIndex, defaultLivery } from '../aircraft/livery.js';   // display liveries (local brand assets)
+import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
+import { aerialParams } from '../world-sf/environment-atmosphere.js';
 import { createFixedWingModel } from '../flight/fixedwing.js';
 import { createHelicopterModel } from '../flight/helicopter.js';
 import { createInput } from '../flight/input.js';
@@ -34,6 +38,7 @@ import { createNavMap } from '../ui/map.js';       // navigation hook: big map (
 import { runDeviceGate, showInAppFailure, handoffFrom } from '../ui/touch-gate.js';   // mobile hook: weak / unsupported device gate
 import { inAppBrowser, pointerTag } from '../ui/touch-env.js';
 import { createTouchControls } from '../ui/touch.js';          // mobile hook: on-screen controls (phones / tablets)
+import { setShadowRenderer } from '../core/shadow-proxy.js';
 
 const params = new URLSearchParams(location.search);
 const app = document.getElementById('app');
@@ -67,11 +72,20 @@ Object.assign(mapHooks, { BRIDGES, AIRPORTS, AIRPORT_ORDER, TIPS, TOUCH_TIPS, TO
 // renderer backend (src/core/renderer-backend.js): WebGLRenderer on index.html (unchanged); WebGPURenderer + TSL on the
 // node page gpu.html (?renderer=webgl2n: its WebGL2 backend), created asynchronously
 const rendererKind = rendererRequest(params, THREE);
+// ?depth=rz (opt-in measurement switch, src/core/float-depth-target.js): reversed z into a float depth target instead of
+// log depth; without EXT_clip_control the default renderer (log depth). The default is unchanged.
+const rzMod = rendererKind === 'webgl' && params.get('depth') === 'rz' ? await import('../core/float-depth-target.js') : null;   // (not in the default bundle)
+const reversedZ = !!rzMod && rzMod.clipControlSupported();
+if (rzMod && !reversedZ) console.info('[app] depth=rz: EXT_clip_control missing, log depth');
 const backend = rendererKind === 'webgl'
-  ? wrapWebGL(new THREE.WebGLRenderer({ antialias: quality.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance' }))
+  ? wrapWebGL(reversedZ
+    ? new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false, reversedDepthBuffer: true, powerPreference: 'high-performance' })
+    : new THREE.WebGLRenderer({ antialias: quality.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance' }))
   : await createNodeBackend({ request: rendererKind, antialias: quality.antialias, powerPreference: 'high-performance',
     timestamps: params.get('gputime') === '1' || (telemetryEnabled() && params.get('perftel') !== '0') });
 const renderer = backend.renderer;
+const depthTarget = reversedZ ? rzMod.installFloatDepthTarget(renderer, { samples: quality.antialias ? 4 : 0 }) : null;
+if (!backend.isNode) setShadowRenderer(renderer);   // (shadow-only proxies of the rigs, src/core/shadow-proxy.js)
 // Dynamic resolution: start at min(display pixel ratio, preset cap) and step down when the frame rate drops
 // (weak GPUs, Retina over downtown), stepping back up after a sustained smooth period. ?pr=<n> pins it.
 let maxPixelRatio, minPixelRatio;
@@ -249,9 +263,9 @@ async function start() {
   const resumed = resume && AIRCRAFT.some((a) => a.id === resume.aircraft) ? resume : null;   // robustness hook: same flight
   const missionReq = !resumed && params.get('mission') ? { id: params.get('mission'), daily: params.get('daily') } : null;   // missions hook: ?mission=<id>(&daily=YYYYMMDD)
   if (missionReq) plan = await planMissionFor(missionReq, runways, mapId);
-  if (resumed) choice = { aircraftId: resumed.aircraft, spawnId: spawns.some((s) => s.id === resumed.spawn) ? resumed.spawn : spawns[0].id };
+  if (resumed) choice = { aircraftId: resumed.aircraft, spawnId: spawns.some((s) => s.id === resumed.spawn) ? resumed.spawn : spawns[0].id, livery: resumed.livery || '' };
   else if (plan) choice = { aircraftId: plan.aircraft, spawnId: plan.spawn.id, mission: missionReq };
-  else if (direct) choice = { aircraftId: direct.id, spawnId: spawns.some((s) => s.id === params.get('spawn')) ? params.get('spawn') : (map.defaultSpawns && map.defaultSpawns[direct.id]) || direct.defaultSpawn };
+  else if (direct) choice = { aircraftId: direct.id, spawnId: spawns.some((s) => s.id === params.get('spawn')) ? params.get('spawn') : (map.defaultSpawns && map.defaultSpawns[direct.id]) || direct.defaultSpawn, livery: params.has('livery') ? params.get('livery') : null };
   else choice = await createMenu(uiRoot, { aircraft: AIRCRAFT, spawns, maps: { id: mapId, list: Object.values(MAPS), load: (id) => loadMap(id, loader) } });
   if (choice.map && choice.map !== mapId) ({ runways, spawns, map } = await loadMap(mapId = choice.map, loader));   // the menu's map choice
   useMap(mapId);
@@ -271,11 +285,11 @@ async function start() {
   state.t0 = t0;
   // the aircraft is built while the world loads (its lights and materials are then part of the scene the loading frames
   // compile): the full model, or on a cold start on the ground its LOD stand-in with the full model after the first frame
-  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !resumed && !spawn.altitude });
+  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !resumed && !spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery });
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
     const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
-    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null });
+    state.world = await createSFWorld({ scene, renderer, camera, loader, quality, focus, onProgress: (p, t) => loading.setProgress(p * 0.8, t), map, runways: map.module ? runways : null, night: !!(plan && plan.mission.night) });
     perf.mark('world');   // load stages (telemetry `pl`)
   }
   loading.setProgress(0.85, 'Uçak yükleniyor');
@@ -350,8 +364,11 @@ const PLAY_DELAY_WEBKIT = 3;
  * stand-in (the full GLB's node skeleton from its first ~100 KB + the 0.4–0.6 MB LOD mesh) with the full model's exact
  * contacts, eye points, bounds, lights and effects; upgradeAircraft() swaps the full model in after the first frame.
  */
-async function prepareAircraft(id, { lodOk }) {
+async function prepareAircraft(id, { lodOk, livery = null }) {
   const def = await loadAircraftDefinition(id);
+  // the livery package downloads with the model (a failed one: the standard paint, the flight goes on)
+  // (livery null/undefined: the index's default livery; '' the standard paint)
+  const liveryP = (livery === '' ? Promise.resolve() : loadLiveryIndex(def)).then(() => { if (livery == null) livery = defaultLivery(def); }).then(() => (liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : null));
   let prepared = null;
   if (lodOk && lodStartWanted(def)) {
     try { prepared = await buildStandIn(def); } catch (e) { console.warn('[app] LOD start unavailable, loading the full model:', e && e.message); }
@@ -362,7 +379,11 @@ async function prepareAircraft(id, { lodOk }) {
     prepared = { def, rig: def.createRig(gltf ? gltf.scene : null), standIn: null };
   }
   const { rig } = prepared;
+  state.livery = await liveryP;
+  applyLivery(rig, state.livery);   // (null: the standard paint; restores a cached model a livery painted before)
+  setupSmoke(def);
   setupShadows(rig.object);
+  rigShadowProxies(rig);
   if (state.rig) scene.remove(state.rig.object);
   scene.add(rig.object);
   // dim flight-deck flood light (always present so the light count never changes; only lit in cockpit view)
@@ -501,6 +522,7 @@ function setupCockpit(def) {
 }
 function attachCockpit(def, rig, cockpitScene) {
   rig.attachCockpit(cockpitScene);
+  state.cockpitGen = (state.cockpitGen || 0) + 1;   // (the night panel dimming rescans: a new deck to dim)
   setupShadows(cockpitScene);
   bindDisplays(def, rig);
   // the first switch to the cockpit view without shader compiles (after the rig's next update, which may adjust shadow
@@ -548,7 +570,9 @@ function upgradeAircraft() {
     up.tLoaded = performance.now();
     if (state.upgrade !== up) return;
     const rig = def.createRig(gltf.scene);
+    applyLivery(rig, state.livery);
     setupShadows(rig.object);
+    rigShadowProxies(rig);
     rig.object.visible = false;   // hidden: its lights do not count yet (the stand-in's do), nothing is drawn
     rig.object.position.copy(from.object.position); rig.object.quaternion.copy(from.object.quaternion);
     scene.add(rig.object);
@@ -602,7 +626,8 @@ function disposeStandIn(from, standIn, keep) {
   keep.object.traverse((o) => { for (const m of [].concat(o.material || [])) kept.add(m); });
   const mats = new Set(standIn && standIn.lodParts ? standIn.lodParts.materials : []);
   from.object.traverse((o) => { for (const m of [].concat(o.material || [])) if (m && !kept.has(m)) mats.add(m); });
-  for (const m of mats) m.dispose();
+  for (const m of mats) if (m.name !== 'shadow-proxy') m.dispose();   // (the proxies' material is shared, module-cached)
+  from.object.traverse((o) => { if (o.userData.shadowProxy && o.geometry) o.geometry.dispose(); });   // (their own geometries)
 }
 const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'specularMap',
   'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'sheenColorMap', 'sheenRoughnessMap', 'transmissionMap', 'thicknessMap',
@@ -703,6 +728,11 @@ function farCascadeTest(frustum) {
   }
   return this.__intersectsFrustum(frustum);
 }
+/** The rig's shadow-only proxies (src/core/shadow-proxy.js rigidShadowProxies), after setupShadows has set its meshes'
+ *  shadow flags; none while shadows are off (made when the quality switch turns them on). */
+function rigShadowProxies(rig) {
+  if (rig && rig.shadowProxies && renderer.shadowMap.enabled && !backend.isNode) rig.shadowProxies();
+}
 function setupShadows(root) {
   if (mobileShadows) root.updateMatrixWorld(true);
   root.traverse((o) => {
@@ -788,8 +818,55 @@ function sendFailureHost() {
   simHost.setFailureHost(mode, hold);
 }
 
+// ---- display smoke (src/app/smoke.js): the livery's or the model's smoke points; N cycles the colours, then off
+function setupSmoke(def) {
+  const spec = (state.livery && state.livery.spec.smoke) || def.model.smoke || null;
+  if (state.smoke) for (const e of state.smoke.emitters) e.clear();
+  if (!spec) { state.smoke = null; touchUI.setSmoke(false); return; }
+  if (!smokeSys) smokeSys = createSmoke(scene, { preset: quality.deviceClass === 'phone' ? 'phone' : 'desktop', maxEmitters: 4 });
+  const emitters = (state.smoke && state.smoke.emitters) || [];
+  while (emitters.length < spec.points.length) emitters.push(smokeSys.emitter());
+  const colors = spec.colors || [spec.color || 'white'];
+  state.smoke = { sys: smokeSys, spec, colors, on: -1, emitters, points: spec.points.map((p) => new THREE.Vector3(...p)) };
+  touchUI.setSmoke(true, false);
+}
+let smokeSys = null, smokeLit = false, smokeT = 0;   // (smoke ages with the simulation: still while paused)
+const smokeP = new THREE.Vector3();
+function cycleSmoke() {
+  const s = state.smoke;
+  s.on = s.on + 1 >= s.colors.length ? -1 : s.on + 1;
+  const name = s.on < 0 ? null : s.colors[s.on];
+  hud.showMessage(name ? `Duman: ${SMOKE_NAMES[name] || name}` : 'Duman kapalı', 1000);
+  touchUI.setSmoke(true, s.on >= 0);
+}
+const SMOKE_NAMES = { white: 'beyaz', red: 'kırmızı', blue: 'mavi', yellow: 'sarı', green: 'yeşil' };
+function updateSmoke(rig, fv, dt) {
+  const s = state.smoke;
+  if (!s || !smokeSys) return;
+  if (!smokeLit && aerialParams.sunColor) {
+    smokeSys.setLighting({ sunColor: aerialParams.sunColor, ambient: aerialParams.ambient, sunDir: aerialParams.sunDir });
+    smokeLit = true;
+  }
+  if (!s.hinted && state.readyAt && !fv.onGround && s.on < 0) {   // once per flight: where the smoke is
+    s.hinted = true;
+    hud.showMessage(`${touchUI.active ? 'DUMAN' : input.kind === 'pad' ? 'L3' : 'N'}: gösteri dumanı`, 2500);
+  }
+  // no smoke on the ground or after a crash (the pilots switch it on in the air)
+  const on = s.on >= 0 && !fv.crashed && !fv.onGround;
+  const rgb = on ? SMOKE_COLORS[s.colors[s.on]] || SMOKE_COLORS.white : null;
+  rig.object.updateMatrixWorld();
+  for (let i = 0; i < s.emitters.length; i++) {
+    const p = s.points[i];
+    if (!p) { s.emitters[i].emit(smokeP, false); continue; }
+    s.emitters[i].emit(smokeP.copy(p).applyMatrix4(rig.object.matrixWorld), on, rgb);
+  }
+  smokeT += dt;
+  smokeSys.update(smokeT);
+}
+
 function resetFlight() {
   const s = state.spawn;
+  if (state.smoke) { state.smoke.on = -1; state.smoke.sys.clear(); touchUI.setSmoke(true, false); }
   if (state.mission) state.mission.resetFlight();   // missions hook: the mission's start state, objectives and failures
   else state.view.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : state.def.spec.spawnSpeed) : undefined }, state.world);
   if (landing) landing.reset();
@@ -821,7 +898,7 @@ const worldProxy = new Proxy({}, {
   },
 });
 const cameraRig = createCameraRig(camera, renderer.domElement, worldProxy);
-Object.assign(state, { camera, cameraRig, renderer, scene, hud, audio });   // test hooks (CONTRACTS-SF.md §7)
+Object.assign(state, { camera, cameraRig, renderer, scene, hud, audio, depthTarget });   // test hooks (CONTRACTS-SF.md §7)
 // robustness hook: context loss / GPU budget guard (src/core/gpu-guard.js); state.gpu is a test hook
 gpu = createGpuGuard({
   renderer, backend, state, getQuality: () => quality,
@@ -831,7 +908,10 @@ gpu = createGpuGuard({
 });
 state.gpu = gpu;
 const SYSTEM_ACTIONS = ['gear', 'flapsDown', 'flapsUp', 'speedbrake', 'reverser', 'canopy', 'lights', 'autopilot'];
-for (const a of SYSTEM_ACTIONS) input.on(a, () => { if (state.view) state.view.command(a); });   // sim split: a command (republishes: touch reads reverserCmd right after)
+for (const a of SYSTEM_ACTIONS) input.on(a, () => {
+  if (a === 'reverser' && state.smoke) { cycleSmoke(); return; }   // display aircraft: N (L3) = smoke, they have no reverser
+  if (state.view) state.view.command(a);
+});   // sim split: a command (republishes: touch reads reverserCmd right after)
 input.on('autopilot', () => { if (audio.acknowledge) audio.acknowledge(); });   // silences an AP-disconnect alert (the causing press is ignored by audio)
 input.on('camera', () => hud.showMessage(`Kamera: ${cameraRig.next()}`, 1000));
 input.on('cameraPrev', () => hud.showMessage(`Kamera: ${cameraRig.prev()}`, 1000));
@@ -1026,13 +1106,40 @@ function simulate(dt, t0) {
     syncRig();
     const rdt = state.warming ? 0 : dt;   // pre-warm frames place aircraft and camera without advancing their animations
     rig.update(rdt, vis);
+    updateSmoke(rig, fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);   // (the smoke ages with the sim clock)
     keepLightCount(rig);
     cameraRig.update(rdt, fv);
     guardCamera();   // robustness hook
     rig.setView(cameraRig.view);
     if (state.upgrade) recordUpgrade(state.upgrade, rdt, vis, cameraRig.view);
     if (state.loadCockpit && cameraRig.view === 'cockpit') { const load = state.loadCockpit; state.loadCockpit = null; hud.showMessage('Kokpit yükleniyor…', 1500); load(); }   // lazy cockpit
-    if (state.cockpitFill) state.cockpitFill.intensity = cameraRig.view === 'cockpit' ? 2.5 : 0;
+    if (state.cockpitFill) {
+      // night (docs/visual/gece.md "cockpit"): a dim warm flood instead of the daylight fill, same light (count unchanged)
+      const nk = NIGHTFX.cockpit && world.environment ? world.environment.night : 0;
+      if (nk > 0 && !state.cockpitFill.userData.night) { state.cockpitFill.userData.night = true; state.cockpitFill.color.setHex(0xffc89a); }
+      state.cockpitFill.intensity = cameraRig.view === 'cockpit' ? (nk > 0 ? 2.5 - 1.8 * nk : 2.5) : 0;
+      // the flight decks' baked daylight (emissive panel / dome textures, e.g. the A320's ck_*_baked) dimmed to a
+      // night panel level; displays (screen_*) and lamp lenses (light_*) keep theirs. Scanned in the cockpit view
+      // with a backoff: 1 s after the aircraft changes or a cockpit attaches, doubling (to 16 s) while a scan finds
+      // nothing new (a settled rig is not walked every second)
+      const nowS = performance.now() / 1000;   // (wall clock: a paused game steps with dt = 0)
+      const ck = state.nightCk || (state.nightCk = { t: 0, gap: 1, root: null, gen: -1, done: new WeakSet() });
+      if (ck.root !== rig.object || ck.gen !== (state.cockpitGen || 0)) { ck.root = rig.object; ck.gen = state.cockpitGen || 0; ck.gap = 1; ck.t = 0; }
+      if (nk > 0 && cameraRig.view === 'cockpit' && nowS - ck.t > ck.gap) {
+        ck.t = nowS;
+        let found = 0;
+        const dim = (m) => {
+          if (!m || ck.done.has(m) || !m.emissive || !(m.emissiveIntensity > 0) || /^(screen|light)/i.test(m.name || '')) return;
+          ck.done.add(m); found++;
+          if (m.emissiveMap || /baked|panel|dome/i.test(m.name || '')) m.emissiveIntensity *= 1 - 0.92 * nk;
+        };
+        rig.object.traverse((o) => {
+          if (!o.isMesh || /^(screen|light)/i.test(o.name)) return;
+          if (Array.isArray(o.material)) for (const m of o.material) dim(m); else dim(o.material);
+        });
+        ck.gap = found ? 1 : Math.min(16, ck.gap * 2);
+      }
+    }
     world.update(dt, camera);
     displayAcc += dt;
     const warn = warnMask(fv.warnings), warnNow = warn !== lastWarnMask;   // a warning that comes or goes: drawn now
@@ -1074,6 +1181,7 @@ function setQualityLive(q, message) {
   shadowTarget().needsUpdate = true;   // (a new map size / range while the picture is still: frame pacing)
   if (shadowsChanged) {
     renderer.shadowMap.enabled = q.shadows;
+    if (q.shadows) { rigShadowProxies(state.rig); if (state.upgrade && state.upgrade.rig) rigShadowProxies(state.upgrade.rig); }
     scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
   }
   if (state.world && state.world.setQuality) state.world.setQuality(q);
@@ -1168,7 +1276,7 @@ function startFailed(e) {
   const q = new URLSearchParams(location.search);
   if (mapId !== 'sf') q.set('map', mapId);   // maps hook
   if (state.choice && state.choice.mission) { q.set('mission', state.choice.mission.id); if (state.choice.mission.daily) q.set('daily', state.choice.mission.daily); }   // missions hook
-  else if (state.choice) { q.set('aircraft', state.choice.aircraftId); q.set('spawn', state.choice.spawnId); }
+  else if (state.choice) { q.set('aircraft', state.choice.aircraftId); q.set('spawn', state.choice.spawnId); if (state.choice.livery) q.set('livery', state.choice.livery); }
   const url = q.toString() ? `${location.pathname}?${q}` : location.pathname;
   loading.showError(net ? undefined : `Oyun yüklenemedi: ${e.message}`, () => location.replace(url));
 }

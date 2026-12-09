@@ -11,7 +11,7 @@ import { NS } from '../src/world-sf/terrain-sampler.js';
 const rows = [];
 function check(name, ok, detail = '') { rows.push({ name, ok: !!ok, detail: String(detail) }); }
 const SPECS = {};
-for (const id of ['a320neo', 'b737', 'f16', 'f22', 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
+for (const id of ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 const FLAT = { runways: { airports: [] }, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null };
 const model = (id, opts) => (SPECS[id].category === 'helicopter' ? createHelicopterModel : createFixedWingModel)(SPECS[id], opts);
 // (section 1 tests failures.js's scheduler itself: fire / _readHost / tick, always on the JS model)
@@ -186,6 +186,7 @@ async function makePageWorld(seed) {
   for (let k = 0; k < 40; k++) { const x = r() * 3000, z = r() * 3000; meta.buildings.push({ poly: [[x, z], [x + 40, z], [x + 40, z + 25], [x, z + 30]], anchor: [x, z], h: 10 + r() * 30, name: `bina ${k}` }); }
   for (let k = 0; k < 10; k++) { const x = r() * 3000, z = r() * 3000; meta.jetbridges.push({ c: [[x, z], [x + 20, z + 5], [x + 30, z + 20]] }); }
   for (let k = 0; k < 5; k++) meta.structures.push({ collide: [r() * 3000, r() * 3000, 6, 40], name: 'kule' });
+  meta.structures.push({ collide: [1500, 1500, 6, 40], collide_extra: [[1505, 1500, 12, 30, 45]], name: 'kule' });   // off-axis ring (LTFM tray)
   coll.addAirport(meta, { terrain });
   const parked = [];
   for (let k = 0; k < 30; k++) parked.push(coll.addBox(500 + r() * 3000, -300 + r() * 3000, r() * 6, 20, 15, 1 + r() * 2, 8, 'park halindeki uçak'));
@@ -262,6 +263,15 @@ function compareWorlds(a, b, seed, n = 6000) {
   const n0 = ship();
   const c0 = compareWorlds(page, mirror.world, 1);
   check('world mirror: after the first flush every query answers as the page\'s world (6,000 points × 6 queries)', feed && c0.diff === 0, c0.first || `${n0} messages, non-empty answers ${JSON.stringify(c0.hits)}`);
+  {   // the off-axis tower ring ([1505, 1500, 12, 30, 45] + origin [500, -300]) at a point only it covers (the axis
+      // cylinder [1500, 1500, 6, 40] is 14 m away): hit at 35 m, free at 20 m, top = ground at the tower's anchor + 45
+    const px = 2014, pz = 1200, g = page.terrain.getHeight(2000, 1200);
+    const ring = (w) => [w.hitTest(px, g + 35, pz, 0) === 'kule', w.hitTest(px, g + 20, pz, 0) !== 'kule', w.getObstacleHeight(px, pz)];
+    const P = ring(page), M = ring(mirror.world);
+    check('world mirror: an off-axis tower ring (collide_extra) hits at 35 m, not at 20 m, tops at ground + 45 (page and mirror)',
+      P[0] && P[1] && page.layers[0].heightAt(px, pz) === g + 45 && M[0] && M[1] && M[2] === P[2] && P[2] >= g + 45,
+      JSON.stringify({ P, M, g, airports: page.layers[0].heightAt(px, pz) }));
+  }
   // changes: terrain tiles out / in (one evicted and reloaded between flushes), city tiles in / out, parked aircraft
   // off, a landmark rebuild
   const withH = [...page.T.nodes.values()].filter((nd) => nd.L >= 2 && nd.heights && !(nd.children || []).some((c) => c.heights));
@@ -355,6 +365,7 @@ const BASE_HASHES = {
   'a320neo ground': '7c82ce62bac5', 'a320neo air': 'f96e32501457', 'b737 ground': '385f64c4b3b2', 'b737 air': '829b92468b5e',
   'f16 ground': '41c7bc1ff8ce', 'f16 air': '8a964c3cbc73', 'f22 ground': '5d9228918963', 'f22 air': 'fcf11768267b',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
+  'nf5 ground': '2f9918aca38b', 'nf5 air': '3bad46a0ade6',   // NF-5A, recorded when it was added (JS = WASM)
 };
 // the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; the fixed-wing ones
 // re-recorded after the physics audit fixes): with GK_FDM=wasm they
@@ -657,6 +668,39 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
     await host.flush();
     const b = await fly(v, async (inp) => { host.step(1 / 60, inp); await host.flush(); }, rW);
     check('Worker host: a route flown by nav sequences as in-thread (mirrored structure, the worker\'s sequencing reported back), page edit mid-flight included; the JS-recorded hash', a.hash === b.hash && a.hash.slice(0, 12) === ROUTE_HASH && a.seqs === b.seqs && a.seqs.length > 3, `legs ${a.seqs} / ${b.seqs}; ${a.hash.slice(0, 12)} / ${b.hash.slice(0, 12)} (JS ${ROUTE_HASH})`);
+    host.stop();
+  }
+}
+
+// GPU resume through the worker host (?sim=worker): the saved hold (lnav off) is engaged before the route comes back,
+// in message order (command, then the route's posts), so the worker holds cruise and does not fly the unselected
+// route; a saved LNAV resumes in nav (src/core/gpu-resume.js)
+{
+  const { createRoute } = await import('../src/nav/route.js');
+  const { applyResume } = await import('../src/core/gpu-resume.js');
+  for (const lnav of [false, true]) {
+    const host = await startHost({ world: null, testWorld: TEST_WORLD(null), shared: false });
+    const v = await host.create({ spec: SPECS.uh60 }, {});
+    const navRoute = createRoute(); v.setRoute(navRoute);
+    v.reset({ x: 0, z: 0, heading: 0 });
+    await host.flush();
+    const hs = { v: 1, x: 0, z: 0, y: 350, heading: 0, speed: 40, onGround: false, spawn: 's', aircraft: 'uh60', throttle: NaN,
+      ap: { lnav, altitude: 350, heading: 0, speed: 40 },
+      route: { user: [{ x: -3000, z: -5000, alt: 650 }, { x: -3000, z: -12000, alt: 650 }], defaultAlt: null, approach: null, approachActive: -1 } };
+    applyResume({ view: v, world: null, navRoute }, hs, {});
+    await host.flush();
+    const inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 };
+    host.setLever(inp);
+    const h0 = v.heading;
+    for (let i = 0; i < 30 * 60; i++) {
+      if (v.pendingThrottle != null) { inp.throttle = v.pendingThrottle; v.clearPendingThrottle(); }
+      host.step(1 / 60, inp); await host.flush();
+    }
+    const dh = Math.abs(((v.heading - h0 + 540) % 360) - 180), mode = v.autopilot.mode;
+    check(lnav ? 'Worker host: GPU resume with a saved LNAV (UH-60): nav'
+      : 'Worker host: GPU resume of a hold with an unselected route (UH-60, lnav off): cruise, altitude ±5 m, heading ±2° for 30 s, route on the map',
+    lnav ? mode === 'nav' && !v.crashed : mode === 'cruise' && Math.abs(v.position.y - 350) < 5 && dh < 2 && navRoute.user.length === 2 && !v.crashed,
+    `mode ${mode}, alt ${v.position.y.toFixed(1)} m, Δhdg ${dh.toFixed(1)}°, points ${navRoute.user.length}`);
     host.stop();
   }
 }

@@ -42,21 +42,24 @@ check('blank items and spaces ignored, no duplicates', eq(g('lm=a,,a, a ,', 'ist
   check('merge: empty index / empty group', eq(ix4.landmarks, []));
 }
 
-// İstanbul load end to end: no flag / ?lm=ty swap the four mosques for the kit, ?lm=old keeps the live ones. Group files
-// come from assets/ist/landmarks/ when present (assets/ is not in git: built or synced locally), else from a fixture of
-// the same shape; the live index.json likewise.
+// İstanbul load end to end: no flag / ?lm=ty swap the live models the kit replaces (the four mosques and the rebuilt
+// structures) for the kit, ?lm=old keeps the live ones. Group files come from assets/ist/landmarks/ when present
+// (assets/ is not in git: built or synced locally), else from a fixture of the same shape; the live index.json likewise.
 {
   const MOSQ = ['sultanahmet', 'suleymaniye', 'yeni_cami', 'camlica_camii'];
   const dir = new URL('../assets/ist/landmarks/', import.meta.url);
   const read = (f) => { const p = new URL(f, dir); return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null; };
   const realTy = read('index_ty.json'), realLive = read('index.json');
   const tyIdx = realTy || { group: 'ty', landmarks: MOSQ.map((m) => ({ id: `${m}_ty`, group: 'ty', replaces: m })) };
-  const liveIdx = realLive || { landmarks: [...MOSQ, 'galata_kulesi', 'kiz_kulesi', 'topkapi'].map((id) => ({ id })) };
+  const REPL = tyIdx.landmarks.map((d) => d.replaces);
+  const liveIdx = realLive || { landmarks: [...new Set([...MOSQ, ...REPL, 'galata_kulesi', 'topkapi'])].map((id) => ({ id })) };
   const src = `${realLive ? 'assets' : 'fixture'} index.json + ${realTy ? 'assets' : 'fixture'} index_ty.json`;
-  check(`index_ty.json: four entries <id>_ty, group ty, replaces <id> (${realTy ? 'assets' : 'fixture'})`, tyIdx.landmarks.length === 4
-    && tyIdx.landmarks.every((d) => d.group === 'ty' && d.id === `${d.replaces}_ty` && MOSQ.includes(d.replaces)));
+  check(`index_ty.json: entries <id>_ty, group ty, replaces <id>, the four mosques among them (${realTy ? 'assets' : 'fixture'})`,
+    MOSQ.every((m) => REPL.includes(m)) && new Set(REPL).size === REPL.length
+    && tyIdx.landmarks.every((d) => d.group === 'ty' && d.id === `${d.replaces}_ty`), JSON.stringify(tyIdx.landmarks.map((d) => d.id)));
   const liveIds = liveIdx.landmarks.map((d) => d.id);
-  check(`index.json holds the old mosques (fallback) and no _ty entry (${realLive ? 'assets' : 'fixture'})`, MOSQ.every((m) => liveIds.includes(m)) && !liveIds.some((i) => i.endsWith('_ty')));
+  check(`index.json holds every replaced live model (fallback) and no _ty entry (${realLive ? 'assets' : 'fixture'})`,
+    REPL.every((m) => liveIds.includes(m)) && !liveIds.some((i) => i.endsWith('_ty')));
   const groupFiles = { ty: tyIdx };
   const load = (search) => {
     const index = JSON.parse(JSON.stringify(liveIdx));
@@ -65,11 +68,11 @@ check('blank items and spaces ignored, no duplicates', eq(g('lm=a,,a, a ,', 'ist
   };
   for (const [s, label] of [['', 'no flag'], ['lm=ty', '?lm=ty']]) {
     const ids = load(s);
-    check(`${label}: new kit loaded, the four old mosques removed, the rest unchanged (${src})`, MOSQ.every((m) => ids.includes(`${m}_ty`) && !ids.includes(m))
-      && ids.length === liveIds.length && liveIds.filter((i) => !MOSQ.includes(i)).every((i) => ids.includes(i)), JSON.stringify(ids));
+    check(`${label}: kit loaded, the ${REPL.length} replaced live models removed, the rest unchanged (${src})`, REPL.every((m) => ids.includes(`${m}_ty`) && !ids.includes(m))
+      && ids.length === liveIds.length && liveIds.filter((i) => !REPL.includes(i)).every((i) => ids.includes(i)), JSON.stringify(ids));
   }
   const old = load('lm=old');
-  check(`?lm=old: old mosques kept, no _ty model (${src})`, eq(old, liveIds), JSON.stringify(old));
+  check(`?lm=old: live models kept, no _ty model (${src})`, eq(old, liveIds), JSON.stringify(old));
 }
 
 const w = Math.max(...rows.map((r) => r.name.length));

@@ -20,7 +20,7 @@ import { runwayEnds } from '../../../src/flight/fixedwing-autopilot.js';
 const ROOT = new URL('../../../', import.meta.url);
 const DEG = 180 / Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'vrs', 'landing', 'failures', 'autorotation', 'tailrotor'];
+const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'vrs', 'landing', 'failures', 'autorotation', 'tailrotor', 'wind-takeoff', 'wind-hover', 'wind-climb', 'wind-handsoff'];
 
 const args = process.argv.slice(2);
 const outDir = args.shift();
@@ -120,6 +120,7 @@ function record(scenario, spec, script, world0 = world) {
     // assisted flight
     world,
     setAssist(on) { f.setAssist(on); ops.push({ op: 'setAssist', on, s: snap(), ev: events }); events = []; },
+    weather(cfg) { const n = f.setWeather(cfg); ops.push({ op: 'weather', cfg: n, s: snap(), ev: events }); events = []; },
     requestApproach() { const r = f.assist.requestApproach(world); ops.push({ op: 'requestApproach', r, s: snap(), ev: events }); events = []; return r; },
     cancelApproach() { f.assist.cancelApproach(); ops.push({ op: 'cancelApproach', s: snap(), ev: events }); events = []; },
     fly(secs, inp, pilot = null, dt = 1 / 60) {
@@ -223,14 +224,61 @@ const S = {
     r.fly(25, inp, (t, f, inp) => { inp.throttle = clamp(f.afcs.hoverTrim.collective - 0.18, 0, 1); });
     r.fly(15, inp, (t, f, inp) => { inp.throttle = 0.9; inp.pitch = t < 5 ? -0.4 : pitchStick(f, -5); });
   },
+  // weather (src/flight/weather.js): gusty cross wind + light turbulence on a hot day, the takeoff above
+  'wind-takeoff'(r) {
+    r.reset({ x: 0, z: 0, heading: 0 });   // (a snapshot needs a reset model)
+    r.weather({ windFromDeg: 300, windKt: 18, gustKt: 28, turbulence: 'light', oatDevC: 20, seed: 42 });
+    S.takeoff(r);
+  },
+  // hover over a point in a 15 kt cross wind with moderate turbulence (reset trims through the air, AFCS hold), then
+  // the coupled hover autopilot, a reset in the wind (re-seeded) and the weather off
+  'wind-hover'(r) {
+    r.reset({ x: 0, z: 0, heading: 0 });   // (a snapshot needs a reset model)
+    r.weather({ windFromDeg: 90, windKt: 15, gustKt: 22, turbulence: 'moderate', oatDevC: -10, seed: 5 });
+    r.reset({ x: 0, z: 0, heading: 0, altitude: ELEV + 30, speed: 0 });
+    const inp = input({ throttle: r.f.pendingThrottle });
+    r.fly(20, inp, (t, f, inp) => { inp.throttle = clamp(inp.throttle + 0.002 * -f.verticalSpeed, 0, 1); });
+    r.command('autopilot');
+    r.fly(20, inp);
+    r.reset({ x: 100, z: -100, heading: 2, altitude: ELEV + 60, speed: 0 });
+    inp.throttle = r.f.pendingThrottle;
+    r.fly(10, inp, (t, f, inp) => { inp.throttle = lever(f, 0) - 0.03; });
+    r.weather(null);
+    r.fly(5, inp, (t, f, inp) => { inp.throttle = lever(f, 0); });
+  },
+  // 300 m, 40 m/s into a 25 kt head wind with severe turbulence, ISA +25: the climb on the lever, the AFCS cruise hold
+  'wind-climb'(r) {
+    r.reset({ x: 0, z: 0, heading: 0 });   // (a snapshot needs a reset model)
+    r.weather({ windFromDeg: 0, windKt: 25, turbulence: 'severe', oatDevC: 25, seed: 9 });
+    r.reset({ x: 0, z: -2000, heading: 0.0, altitude: 300, speed: 40 });
+    const inp = input({ throttle: r.f.pendingThrottle });
+    r.fly(15, inp, (t, f, inp) => { inp.throttle = clamp(f.collective + 0.003, 0, 0.85); inp.pitch = pitchStick(f, -3); inp.roll = rollStick(f, 0); });
+    r.command('autopilot');
+    r.fly(25, inp);
+  },
+  // airborne reset at 70 kt over the ground in a 20 kt tail wind, hands off (speed hold seeded from the first sample);
+  // the AP engaged in the frame of a setWeather and of a weather reset (captured from the first fresh sample)
+  'wind-handsoff'(r) {
+    r.reset({ x: 0, z: 0, heading: 0 });   // (a snapshot needs a reset model)
+    r.weather({ windFromDeg: 180, windKt: 20 });
+    r.reset({ x: 0, z: 0, heading: 0, altitude: 350, speed: 70 * 0.514444 });
+    const inp = input({ throttle: r.f.pendingThrottle });
+    r.fly(30, inp);
+    r.weather({ windFromDeg: 20, windKt: 15, seed: 3 });
+    r.command('autopilot');
+    r.fly(20, inp);
+    r.reset({ x: 0, z: 0, heading: 1, altitude: 300, speed: 50 });
+    r.command('autopilot');
+    r.fly(15, inp);
+  },
   // coupled hover landing: 40 m AGL at 10 m/s, AFCS engaged in hover (radar altitude), beep down to the ground,
   // the landing mode lowers the collective after touchdown
   landing(r) {
     r.reset({ x: 0, z: -500, heading: 0, altitude: ELEV + 40, speed: 10 });
     const inp = input({ throttle: r.f.pendingThrottle });
-    r.command('autopilot');            // refused: the sensors still read weight on wheels until the first sub-step
+    r.command('autopilot');            // engaged at once (the reset samples the sensors: no weight on wheels)
     r.fly(1, inp, (t, f, inp) => { inp.throttle = lever(f, 0); });
-    r.command('autopilot');
+    if (!r.f.afcs.ap.on) r.command('autopilot');
     r.fly(15, inp);
     r.fly(40, inp, (t, f, inp) => { if (f.afcs.ap.on && f.afcs.ap.altitude > 0.3) inp.throttle -= 0.004; });
     r.fly(15, inp, (t, f, inp) => { if (!f.afcs.ap.on) inp.throttle = Math.max(0, inp.throttle - 0.01); });

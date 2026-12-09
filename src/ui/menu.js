@@ -1,7 +1,7 @@
 // Main menu: cinematic Golden Gate dusk scene, aircraft cards, grouped spawn list, controls summary, "Uç".
 import { injectCSS, BASE_CSS } from './styles.js';
 import { el, clamp, rootUrl, storageGet, storageSet, keyChips } from './util.js';
-import { assetUrl } from '../core/assets.js';
+import { assetUrl, assetData } from '../core/assets.js';
 import { goldenGateSceneSVG, planformSVG, SCENE_VB } from './art.js';
 import { AIRCRAFT_INFO, CATEGORY_LABEL, AIRPORTS, AIRPORT_ORDER, MENU_CONTROLS } from './data.js';
 import { shared } from './shared.js';
@@ -218,6 +218,13 @@ const CSS = `
 .gkm-spec small { display: block; margin-top: calc(2 * var(--u1)); font-size: calc(12 * var(--u1)); font-weight: 550; color: var(--gk-dim); }
 .gkm-extra { display: flex; flex-wrap: wrap; gap: calc(6 * var(--u1)) calc(18 * var(--u1)); margin-top: calc(14 * var(--u1)); font-size: calc(13 * var(--u1)); color: var(--gk-dim); }
 .gkm-extra b { color: var(--gk-fg); font-weight: 600; margin-left: calc(6 * var(--u1)); }
+.gkm-paint { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8 * var(--u1)); margin-top: calc(14 * var(--u1)); font-size: calc(13 * var(--u1)); color: var(--gk-dim); }
+.gkm-paint > span { margin-right: calc(4 * var(--u1)); }
+.gkm-paint button { display: inline-flex; align-items: center; gap: calc(7 * var(--u1)); padding: calc(5 * var(--u1)) calc(12 * var(--u1)); border-radius: 999px;
+  border: 1px solid var(--gk-line); background: rgba(255, 255, 255, .04); color: var(--gk-fg); font: inherit; cursor: pointer; }
+.gkm-paint button[aria-checked="true"] { border-color: var(--gk-teal); background: rgba(92, 242, 200, .12); }
+.gkm-paint button:focus-visible { outline: 2px solid var(--gk-teal); outline-offset: 2px; }
+.gkm-paint i { width: calc(14 * var(--u1)); height: calc(14 * var(--u1)); border-radius: 50%; border: 1px solid rgba(255, 255, 255, .3); }
 .gkm-hero-art { flex: 1 1 auto; align-self: stretch; min-width: 0; position: relative; display: flex; align-items: center; justify-content: flex-end; max-height: calc(420 * var(--u1)); }
 .gkm-hero-art > * { animation: gkm-art .7s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes gkm-art { from { opacity: 0; transform: scale(.94) translateY(calc(8 * var(--u1))); } to { opacity: 1; transform: none; } }
@@ -487,6 +494,41 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (!spawns.some((s) => s.id === spawnId)) spawnId = spawns[0] ? spawns[0].id : null;
     }
     initSpawn(stored);
+    // display liveries (src/aircraft/livery.js): the paint per aircraft, kept across maps; '' = the standard paint
+    const liveries = storageGet(`${STORE_KEY}.liveries`) || {};
+    // the offered liveries come from the asset build (model.liveriesUrl, src/aircraft/livery.js): none without one
+    const liveryLists = new Map();   // aircraft id → [{ id, name, swatch }] (null while loading)
+    const COLOR = /^#[0-9a-f]{3,8}$/i;
+    function fetchLiveries(a) {
+      if (!a || liveryLists.has(a.id)) return;
+      liveryLists.set(a.id, null);
+      import(new URL(`../aircraft/${a.id}/model.js`, import.meta.url).href)
+        .then((m) => (m && m.model && m.model.liveriesUrl ? assetData(m.model.liveriesUrl, 'json') : {}))
+        .catch(() => ({}))
+        .then((j) => {
+          const out = [];
+          for (const [id, e] of Object.entries(j || {})) {
+            if (!e || !/^[a-z0-9_-]+$/i.test(id) || typeof e.name !== 'string') continue;
+            const sw = Array.isArray(e.swatch) && e.swatch.length === 2 && e.swatch.every((c) => COLOR.test(c)) ? e.swatch : ['#202226', '#8a9096'];
+            out.push({ id, name: e.name.slice(0, 24), swatch: sw, default: e.default === true });
+          }
+          liveryLists.set(a.id, out);
+          if (!closed && currentAircraft() === a && out.length) { renderHero(false); refresh(); }
+        });
+    }
+    const liveriesOf = (a) => (a && liveryLists.get(a.id)) || [];
+    // (while the list loads the stored choice stands: main.js drops an id the index does not have; no stored choice →
+    // the index's default livery, null while the list loads = main.js picks it)
+    const liveryFor = (a) => {
+      if (!a) return '';
+      if (!Object.prototype.hasOwnProperty.call(liveries, a.id)) {
+        if (liveryLists.get(a.id) == null) return null;
+        const d = liveriesOf(a).find((l) => l.default);
+        return d ? d.id : '';
+      }
+      const id = liveries[a.id];
+      return !id ? '' : liveryLists.get(a.id) === null || liveriesOf(a).some((l) => l.id === id) ? id : '';
+    };
     let closed = false, hintBox = null;
 
     const root = el('div', touch ? 'gkm gkm-touch' : 'gkm', container);
@@ -684,6 +726,40 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         const ex = el('div', 'gkm-extra', heroText);
         for (const [k, v] of info.extra) { const s = el('span', null, ex, k); el('b', null, s, v); }
       }
+      fetchLiveries(a);
+      if (liveriesOf(a).length) renderPaint(a);
+    }
+    function renderPaint(a) {
+      const row = el('div', 'gkm-paint', heroText);
+      el('span', null, row, 'Boya');
+      const group = el('div', 'gkm-paint', row);
+      group.style.margin = '0';
+      group.setAttribute('role', 'radiogroup');
+      group.setAttribute('aria-label', 'Boya');
+      const opts = [{ id: '', name: 'Standart', swatch: ['#8a9096', '#5d6369'] }, ...liveriesOf(a)];
+      const btns = opts.map((o) => {
+        const b = el('button', null, group);
+        b.type = 'button';
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-label', o.name);
+        const dot = el('i', null, b);
+        dot.style.background = `linear-gradient(135deg, ${o.swatch[0]} 50%, ${o.swatch[1]} 50%)`;
+        el('span', null, b, o.name);
+        b.addEventListener('click', () => { liveries[a.id] = o.id; storageSet(`${STORE_KEY}.liveries`, liveries); sync(); refresh(); });
+        return b;
+      });
+      function sync() {
+        const cur = liveryFor(a);
+        btns.forEach((b, i) => { const on = opts[i].id === cur; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
+      }
+      group.addEventListener('keydown', (e) => {   // radio-group arrows
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault(); e.stopPropagation();
+        const i = opts.findIndex((o) => o.id === liveryFor(a));
+        const j = (i + (e.key === 'ArrowRight' ? 1 : -1) + opts.length) % opts.length;
+        btns[j].click(); btns[j].focus();
+      });
+      sync();
     }
     function renderControls() {
       const a = currentAircraft();
@@ -724,7 +800,8 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       selLabel.textContent = s ? `${apt ? `${apt.short} · ` : ''}${lab.title}` : '—';
       spawnMap.setSelected(spawnId);
       const info = a ? AIRCRAFT_INFO[a.id] : null;
-      flySub.textContent = a ? `${(info && info.short) || a.name} · ${apt ? `${apt.short} ` : ''}${lab.title}` : '';
+      const liv = liveriesOf(a).find((l) => l.id === liveryFor(a)) || null;
+      flySub.textContent = a ? `${(info && info.short) || a.name}${liv ? ` ${liv.name}` : ''} · ${apt ? `${apt.short} ` : ''}${lab.title}` : '';
     }
 
     function selectAircraft(i, user) {
@@ -784,7 +861,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       persist();
       if (touch) enterFullscreen();   // touch hook: Android Chrome goes fullscreen + landscape inside this tap
       const s = currentSpawn();
-      const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId };
+      const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId, livery: liveryFor(a) };
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       cleanup();
       if (hintBox && hintBox.el.isConnected) hintBox.el.remove();
@@ -801,7 +878,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (touch) enterFullscreen();
       const a = list.find((x) => x.id === (sel.aircraft || '')) || currentAircraft();
       // (sel.map: the weekly challenge may be the other map's mission)
-      const result = { aircraftId: a ? a.id : list[0].id, spawnId: spawnId || defSpawn(a), mission: { id: sel.id, daily: sel.daily || null }, map: sel.map || mapId };
+      const result = { aircraftId: a ? a.id : list[0].id, spawnId: spawnId || defSpawn(a), mission: { id: sel.id, daily: sel.daily || null }, map: sel.map || mapId, livery: liveryFor(a) };
       cleanup();
       if (hintBox && hintBox.el.isConnected) hintBox.el.remove();
       root.classList.add('gkm-out');
@@ -824,7 +901,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         sp = m ? m.id : null;
       }
       const map = sel.map || mapId;
-      const result = { aircraftId: a.id, spawnId: sp || (map === mapId ? spawnId || defSpawn(a) : null), map };
+      const result = { aircraftId: a.id, spawnId: sp || (map === mapId ? spawnId || defSpawn(a) : null), map, livery: liveryFor(a) };
       const s = spawns.find((x) => x.id === result.spawnId);
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       shared.retentionIntent = { track: sel.track, final: !!sel.final };
@@ -853,6 +930,8 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     // ---------- keyboard (captured before the game input sees it) ----------
     function onKey(e) {
       if (closed || shared.modalOpen) return;            // the settings / credits modal handles its own keys
+      // the paint chips' radio group moves with the arrows itself (its handler stops the event there)
+      if ((e.code === 'ArrowRight' || e.code === 'ArrowLeft') && e.target && e.target.closest && e.target.closest('.gkm-paint')) return;
       e.stopPropagation();
       if (e.type !== 'keydown' || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.code;

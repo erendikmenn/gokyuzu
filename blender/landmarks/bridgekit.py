@@ -84,8 +84,9 @@ class DeckPath:
         return V(c[0] + n[0] * x, c[1] + n[1] * x, c[2] + dz)
 
     def at(self, s, x=0.0, dz=0.0):
-        """Point at arclength s (linear interpolation)."""
-        s = min(max(s, 0.0), self.length)
+        """Point at arclength s (linear interpolation), clamped to the path's own station range (a shifted path, e.g.
+        the İstanbul decks whose s starts at the model Y of the first point, has s[0] != 0)."""
+        s = min(max(s, float(self.s[0])), float(self.s[-1]))
         i = int(min(len(self.s) - 2, max(0, np.searchsorted(self.s, s) - 1)))
         t = (s - self.s[i]) / max(1e-9, self.s[i + 1] - self.s[i])
         a, b = self.pt(i, x, dz), self.pt(i + 1, x, dz)

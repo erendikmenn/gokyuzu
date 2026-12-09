@@ -6,9 +6,12 @@
 // objective's maximum, over the default and 120 daily variations, +10 % margin), the time limit (+60 s), the star
 // thresholds (a submission may not claim more stars than its score earns; landing/ditch missions rate the touchdown
 // instead) and at least one star (only completed runs are submitted). Unknown mission ids are refused (strict).
+// A retuned mission (def.v / challenge v) gets the board `<id>-v<n>`; its old board keeps an `archived` rule: readable,
+// no new entries.
 // Free-flight challenges (src/missions/challenges.js) get their own boards `ff-<id>` (not comparable to the missions:
-// any start, every fitting aircraft): the challenge's aircraft, its highest score (+10 %), its run limit (+60 s; no
-// limit: the default) and star thresholds; no daily boards.
+// any start, every fitting aircraft): the challenge's aircraft, its lowest score (minChallengeScore: the points every
+// completed run gets, no margin) and highest (maxChallengeScore, exact: no daily variations), its run limit (+60 s; no limit: the default) and star thresholds;
+// no daily boards. Landing missions (stars: 'landing') get the thresholds their touchdown card implies (starList).
 // Maps: San Francisco (src/missions/catalog.js + challenges.js) and İstanbul (src/missions/ist/catalog.js +
 // challenges.js: missions `ist-<name>`, boards `ff-ist-<name>`), one rules file for both.
 // Landing challenges on every map (src/missions/landing-challenges.js): İniş serisi `ff-land-series` / `ff-ist-land-series`
@@ -18,12 +21,32 @@
 //   node infra/leaderboard/build_rules.mjs
 import { writeFileSync, readFileSync } from 'node:fs';
 import { missionMaxScore } from '../../src/missions/score-max.js';
+import { landingBoardStars } from '../../src/missions/landing-challenges.js';
 
 const OUT = new URL('./lambda/rules.json', import.meta.url);
-const AIRCRAFT = ['f16', 'f22', 'a320neo', 'b737', 'uh60'];
+const AIRCRAFT = ['f16', 'f22', 'nf5', 'a320neo', 'b737', 'uh60'];
 
 // the most points a mission can give (src/missions/score-max.js, also used by the challenge links)
 const maxScore = (m, warn) => missionMaxScore(m, warn);
+
+// A landing mission (stars: 'landing') rates the touchdown: its card's 1★ / 2★ / 3★ need 40 / 70 / 90 card points,
+// worth score.landing each (src/missions/landing-score.js), so a claim needs at least that score. 1★ only when the
+// landing must earn a star to count (a pad always; a runway with minStars ≥ 1), else 0 (runtime: at least 1★).
+// A crosswind mission (score.xw) scores its own rows: no thresholds.
+function starList(m) {
+  if (Array.isArray(m.stars)) return m.stars;
+  if (m.stars !== 'landing') return null;
+  const sc = m.score || {}, o = (m.objectives || []).find((x) => x.type === 'land' || x.type === 'pad');
+  if (!o || sc.xw) return null;
+  const k = sc.landing ?? (o.type === 'pad' ? 8 : 10), b = sc.base || 0;
+  const one = o.type === 'pad' || (o.minStars ?? 1) >= 1;
+  return [one ? b + 40 * k : 0, b + 70 * k, b + 90 * k];
+}
+
+// A free-flight landing (kind 'landing') or runway emergency (a land objective that needs 1★) rates its card the same
+// way: [40, 70, 90] × score.landing (+ base). The ditch keeps no thresholds (its runway fallback may score a 0★ card).
+// (src/missions/landing-challenges.js landingBoardStars: the client offers stored records by the same thresholds)
+const ffLandingStars = (c) => (c.stars === 'landing' && c.kind !== 'series' && c.kind !== 'daily-land' ? landingBoardStars(c) : null);
 
 const warnings = new Set();
 const missions = {};
@@ -40,7 +63,8 @@ async function addMap(name, mapId, catalogPath, challengesPath) {
   }
   const { MISSIONS, buildMission } = catalog;
   for (const def of MISSIONS) {
-    if (missions[def.id]) { warnings.add(`${def.id}: duplicate mission id (${name})`); continue; }
+    const board = def.v ? `${def.id}-v${def.v}` : def.id;   // (a retuned mission: its new board; the old one gets no rule → archive)
+    if (missions[board]) { warnings.add(`${board}: duplicate mission id (${name})`); continue; }
     let max = 0, limit = 0;
     const variants = [buildMission(def.id)];
     for (let i = 0; i < 120; i++) variants.push(buildMission(def.id, new Date(DAY0 + i * 86400e3).toISOString().slice(0, 10).replace(/-/g, '')));
@@ -50,14 +74,16 @@ async function addMap(name, mapId, catalogPath, challengesPath) {
     }
     // star thresholds: the lowest of every variant (the daily variations scale them, e.g. climb at 12,000 ft:
     // [1000, 1750, 2350] against the plain mission's [1000, 2125, 2625]; the plain mission's alone refused their stars)
-    const lists = variants.map((m) => m.stars).filter((x) => Array.isArray(x) && x.length === 3);
+    const lists = variants.map(starList).filter((x) => Array.isArray(x) && x.length === 3);
     const stars = lists.length === variants.length ? [0, 1, 2].map((i) => Math.min(...lists.map((x) => x[i]))) : variants[0].stars;
-    missions[def.id] = {
+    missions[board] = {
       aircraft: AIRCRAFT.includes(def.aircraft) ? [def.aircraft] : AIRCRAFT,
       scoreMin: 0, scoreMax: Math.ceil(max * 1.1), secMin: 3, secMax: limit ? limit + 60 : 7200, starsMin: 1,
       ...(Array.isArray(stars) && stars.length === 3 ? { stars } : {}),
       daily: typeof def.daily === 'function',
     };
+    // the old board of a retuned mission: still readable, no new entries (validate.mjs checkScore: 'archived')
+    if (def.v && !missions[def.id]) missions[def.id] = { ...missions[board], archived: true };
   }
   // free-flight challenges: boards ff-<id>
   let challenges = [];
@@ -66,12 +92,19 @@ async function addMap(name, mapId, catalogPath, challengesPath) {
     challenges = ch.CHALLENGES;
     for (const c of challenges) {
       if (missions[c.board]) { warnings.add(`${c.board}: clashes with a mission id or another board`); continue; }
+      const stars = Array.isArray(c.stars) && c.stars.length === 3 ? (c.lower ? c.stars : [0, c.stars[1], c.stars[2]]) : ffLandingStars(c);
       missions[c.board] = {
         aircraft: c.aircraft.filter((a) => AIRCRAFT.includes(a)),
-        scoreMin: 0, scoreMax: Math.ceil(ch.maxChallengeScore(c) * 1.1), secMin: 1, secMax: c.limit ? c.limit + 60 : 7200, starsMin: 1,
-        ...(Array.isArray(c.stars) && c.stars.length === 3 ? { stars: c.stars } : {}),
+        // (the exact maximum: the free-flight formulas have no daily variations to cover)
+        scoreMin: ch.minChallengeScore ? ch.minChallengeScore(c) : 0, scoreMax: Math.ceil(ch.maxChallengeScore(c)), secMin: 1, secMax: c.limit ? c.limit + 60 : 7200, starsMin: 1,
+        // (the first star at 0: the tracker gives every completed run at least 1★, whatever its score; the 2★ / 3★
+        // thresholds still bound the claimed stars; a landing / runway emergency: its card's, as starList)
+        ...(stars ? { stars } : {}),
         daily: false,
       };
+      // (a versioned board `ff-<id>-v<n>`: the old `ff-<id>` stays readable, archived)
+      const old = c.v ? c.board.replace(/-v\d+$/, '') : null;
+      if (old && !missions[old]) missions[old] = { ...missions[c.board], archived: true };
     }
   } catch (e) {
     console.error(`build_rules: ${challengesPath} not usable (${e.message}); no ${name} free-flight boards`);
@@ -83,9 +116,11 @@ async function addMap(name, mapId, catalogPath, challengesPath) {
     landing = lc.landingChallenges(mapId);
     for (const c of landing) {
       if (missions[c.board]) { warnings.add(`${c.board}: clashes with a mission id or another board`); continue; }
+      const stars = lc.landingChallengeStars(c);
       missions[c.board] = {
         aircraft: c.aircraft.filter((a) => AIRCRAFT.includes(a)),
-        scoreMin: 0, scoreMax: Math.ceil(lc.maxLandingChallengeScore(c) * 1.1), secMin: 1, secMax: 7200, starsMin: 1,
+        scoreMin: lc.minLandingChallengeScore(c), scoreMax: Math.ceil(lc.maxLandingChallengeScore(c)), secMin: 1, secMax: 7200, starsMin: 1,
+        ...(stars ? { stars } : {}),
         daily: !!c.daily, ...(c.daily ? { dailyOnly: true } : {}),
       };
     }

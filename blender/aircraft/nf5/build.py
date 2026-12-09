@@ -1,0 +1,400 @@
+"""Canadair NF-5A build script (Blender 5.2, headless). Run from the repo root:
+
+  Blender -b -P blender/aircraft/nf5/build.py -- [--preview DIR] [--bake] [--export] [--lod] [--renders [names]]
+                                                  [--samples N] [--pct P] [--blend]
+Stages:
+  --preview DIR   orthographic Workbench views (side / top / front / 3-4) + view.json for overlay.py
+  --bake          Cycles bake of world position / normal / class / AO into the skin atlas UVs
+                  (assets/aircraft/nf5/_bake/*.npy) -> then run textures.py with the project venv
+  --export        nf5.glb (exterior + interior_lite) and nf5_cockpit.glb (root 'interior')
+  --lod           nf5_lod.glb (LOD1, parked pose, <= 8k triangles) and nf5_lod2.glb (<= 2.5k triangles)
+  --cockpit       detailed cockpit (cockpit.py): baked atlas tex/nf5_cockpit.jpg (re-baked only when missing or with
+                  --ckbake; run cockpit_art.py first) -> nf5_cockpit.glb (root 'interior')
+  --ckview DIR    Cycles views from the pilot's eye (implies --cockpit)
+  --renders       Cycles renders into renders/aircraft/nf5/ (side, front_34, rear_34, top, bottom, cockpit, thumb.jpg)
+Wrap every run in a time limit: perl -e 'alarm 1800; exec @ARGV' Blender -b -P ...
+"""
+import os
+import sys
+import json
+import math
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'common'))
+for m in ('geom', 'bpyutil', 'airframe', 'skin', 'cockpit', 'render_nf5', 'lod'):
+    sys.modules.pop(m, None)
+
+import bpy  # noqa: E402
+from mathutils import Vector  # noqa: E402
+import util  # noqa: E402
+import geom as G  # noqa: E402
+import bpyutil as U  # noqa: E402
+import airframe as AF  # noqa: E402
+import skin as SK  # noqa: E402
+import cockpit as CK  # noqa: E402
+
+REPO = util.REPO
+ASSETS = os.path.join(REPO, 'assets', 'aircraft', 'nf5')
+RENDERS = os.path.join(REPO, 'renders', 'aircraft', 'nf5')
+
+
+def args():
+    argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+    o = {'preview': None, 'renders': None, 'samples': 128, 'pct': 100, 'skinview': None, 'color': ''}
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ('--preview', '--samples', '--pct', '--skinview', '--color', '--glbcheck', '--ckview'):
+            o[a[2:]] = argv[i + 1]
+            i += 1
+        elif a == '--renders':
+            nxt = argv[i + 1] if i + 1 < len(argv) and not argv[i + 1].startswith('--') else 'all'
+            o['renders'] = nxt
+            if nxt != 'all' or (i + 1 < len(argv) and argv[i + 1] == 'all'):
+                i += 1
+        elif a.startswith('--'):
+            o[a[2:]] = True
+        i += 1
+    o['samples'] = int(o['samples'])
+    o['pct'] = int(o['pct'])
+    return o
+
+
+def under(ob, name):
+    p = ob
+    while p is not None:
+        if p.name == name:
+            return True
+        p = p.parent
+    return False
+
+
+def report():
+    ext = lite = inn = 0
+    for ob in bpy.data.objects:
+        if ob.type != 'MESH' or ob.name.startswith(('lod', 'r_')):
+            continue
+        n = U.tri_count(ob)
+        if under(ob, 'interior'):
+            inn += n
+        elif under(ob, 'interior_lite'):
+            lite += n
+        else:
+            ext += n
+    print(f'[nf5] triangles: exterior {ext}, interior_lite {lite}, cockpit {inn}')
+    return ext, lite, inn
+
+
+def build_scene():
+    util.reset_scene()
+    M = AF.materials()
+    O = AF.build(M)
+    AF.build_interior_lite(M)
+    return M, O
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+def preview(outdir):
+    os.makedirs(outdir, exist_ok=True)
+    sc = bpy.context.scene
+    sc.render.engine = 'BLENDER_WORKBENCH'
+    sh = sc.display.shading
+    sh.light = 'STUDIO'
+    sh.color_type = 'MATERIAL'
+    sh.show_cavity = True
+    sh.show_object_outline = True
+    sh.object_outline_color = (0.1, 0.1, 0.1)
+    sc.display.render_aa = '8'
+    sc.render.film_transparent = False
+    sc.world = bpy.data.worlds.new('pv') if sc.world is None else sc.world
+    sc.world.color = (1, 1, 1)
+    sh.background_type = 'WORLD'
+    sc.view_settings.view_transform = 'Standard'
+    k = 110.0          # px per meter in the orthographic views
+    views = {
+        # name: (camera location (blender), look direction, up, width_m, height_m)
+        'side': ((30, G.CG_S - 7.2, 2.0 - G.CG_Z), (-1, 0, 0), (0, 0, 1), 16.0, 5.4),
+        'top': ((0, G.CG_S - 7.2, 30), (0, 0, -1), (0, 1, 0), 9.6, 16.0),
+        'front': ((0, 40, 2.0 - G.CG_Z), (0, -1, 0), (0, 0, 1), 9.6, 5.4),
+        'bottom': ((0, G.CG_S - 7.2, -30), (0, 0, 1), (0, 1, 0), 9.6, 16.0),
+    }
+    meta = {'k': k, 'CG_S': G.CG_S, 'CG_Z': G.CG_Z, 'views': {}}
+    for name, (loc, d, up, wm, hm) in views.items():
+        cam = bpy.data.cameras.new('pv_' + name)
+        cam.type = 'ORTHO'
+        cam.ortho_scale = max(wm, hm)
+        co = bpy.data.objects.new('pv_' + name, cam)
+        sc.collection.objects.link(co)
+        co.location = loc
+        if name == 'top':
+            co.rotation_euler = (0, 0, 0)
+        elif name == 'bottom':
+            co.rotation_euler = (math.pi, 0, math.pi)
+        else:
+            co.rotation_euler = Vector(d).to_track_quat('-Z', 'Y').to_euler()
+        sc.camera = co
+        sc.render.resolution_x = int(wm * k)
+        sc.render.resolution_y = int(hm * k)
+        sc.render.filepath = os.path.join(outdir, f'pv_{name}.png')
+        bpy.ops.render.render(write_still=True)
+        meta['views'][name] = {'loc': list(loc), 'w': wm, 'h': hm}
+    # 3/4 perspective views
+    for name, loc, tgt in (('34front', (12.5, 13.0, 4.6), (0, 0.4, -0.4)), ('34rear', (-12.5, -13.0, 5.4), (0, -0.4, -0.2))):
+        cam = bpy.data.cameras.new('pv_' + name)
+        cam.lens = 50
+        co = bpy.data.objects.new('pv_' + name, cam)
+        sc.collection.objects.link(co)
+        co.location = loc
+        co.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+        sc.camera = co
+        sc.render.resolution_x, sc.render.resolution_y = 1600, 900
+        sc.render.filepath = os.path.join(outdir, f'pv_{name}.png')
+        bpy.ops.render.render(write_still=True)
+    with open(os.path.join(outdir, 'view.json'), 'w') as f:
+        json.dump(meta, f, indent=1)
+
+
+def uv_hash(objs):
+    import hashlib
+    import numpy as np
+    h = hashlib.sha1()
+    for ob in sorted(objs, key=lambda o: o.name):
+        uv = ob.data.uv_layers['atlas'].data
+        a = np.empty(len(uv) * 2, np.float32)
+        uv.foreach_get('uv', a)
+        h.update(ob.name.encode())
+        h.update(np.round(a, 5).tobytes())
+    return h.hexdigest()
+
+
+def skin_up(color_suffix=''):
+    """Unwrap the atlas (deterministic smart project) and put the painted skin material on it."""
+    objs = SK.atlas_objects()
+    SK.unwrap(objs)
+    hp = os.path.join(SK.CACHE, 'uv_hash.txt')
+    h = uv_hash(objs)
+    if os.path.exists(hp) and open(hp).read().strip() != h:
+        print('[nf5] WARNING: atlas UVs differ from the bake (re-run --bake and textures.py)')
+    m = SK.skin_material('skin', color_suffix)
+    SK.apply_skin(objs, m)
+    return objs
+
+
+def exterior_objects():
+    return [ob for ob in bpy.data.objects if ob.type in ('MESH', 'EMPTY') and not under(ob, 'interior')
+            and not ob.name.startswith(('r_', 'cam_', 'lod', 'NF5_lod'))]
+
+
+def export_exterior(path):
+    objs = exterior_objects()
+    util.export_glb(path, objects=objs, draco=True)
+    ext = sum(U.tri_count(ob) for ob in objs if ob.type == 'MESH')
+    print(f'[nf5] exported {path} {os.path.getsize(path) // 1024} KB, {ext} tris, '
+          f'{sum(len(ob.data.materials) for ob in objs if ob.type == "MESH")} primitives')
+
+
+def export_lod(path, target=7600):
+    """LOD1: the whole exterior in its parked pose joined into one mesh and decimated to <= 8k triangles; skin ->
+    'skin_lod' (1024² maps, swapped by liveries like 'skin'). Contacts as '<name>_' empties (F-16 pattern)."""
+    lod_skin = SK.skin_material('skin_lod', '', '_lod')
+    dg = bpy.context.evaluated_depsgraph_get()
+    dups = []
+    for ob in exterior_objects():
+        if ob.type != 'MESH' or ob.name in ('pilot',):
+            continue
+        me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+        me.transform(ob.matrix_world)
+        if 'atlas' not in me.uv_layers:
+            while len(me.uv_layers):
+                me.uv_layers.remove(me.uv_layers[0])
+            me.uv_layers.new(name='atlas')
+        for i, m in enumerate(me.materials):
+            if m is not None and m.name == 'skin':
+                me.materials[i] = lod_skin
+        d = bpy.data.objects.new('lod_' + ob.name, me)
+        bpy.context.scene.collection.objects.link(d)
+        dups.append(d)
+    with bpy.context.temp_override(active_object=dups[0], selected_editable_objects=dups, object=dups[0]):
+        bpy.ops.object.join()
+    lod = dups[0]
+    lod.name = 'nf5_lod'
+    n0 = U.tri_count(lod)
+    if n0 > target:
+        dm = lod.modifiers.new('dec', 'DECIMATE')
+        dm.ratio = target / n0 * 0.97
+        dm.use_collapse_triangulate = True
+        with bpy.context.temp_override(object=lod, active_object=lod):
+            bpy.ops.object.modifier_apply(modifier='dec')
+    n1 = U.tri_count(lod)
+    lod.data.shade_smooth()
+    lod.data.set_sharp_from_angle(angle=math.radians(40))
+    root = U.empty('NF5_lod', size=1.0)
+    lod.parent = root
+    for nm in ('contact_nose', 'contact_main_L', 'contact_main_R'):
+        e = U.empty(nm + '_', bpy.data.objects[nm].matrix_world.translation, size=0.05)
+        e.parent = root
+    objs = [root, lod] + [c for c in root.children if c.type == 'EMPTY']
+    util.export_glb(path, objects=objs, draco=True)
+    print(f'[nf5] LOD {n0} -> {n1} tris, {len(lod.data.materials)} primitives -> {path} {os.path.getsize(path) // 1024} KB')
+    for ob in objs:
+        bpy.data.objects.remove(ob)
+
+
+def renders(samples):
+    """Cycles renders of the standard (repository) paint into renders/aircraft/nf5/ + the menu thumbnail."""
+    skin_up('')
+    skinview(RENDERS, samples, 100)
+    sc = bpy.context.scene
+    for a, b in (('34front', 'front_34'), ('34rear', 'rear_34')):
+        src = os.path.join(RENDERS, a + '.png')
+        if os.path.exists(src):
+            os.replace(src, os.path.join(RENDERS, b + '.png'))
+    # thumbnail 800x450 (front 3/4)
+    sc.render.resolution_x, sc.render.resolution_y = 800, 450
+    sc.render.resolution_percentage = 100
+    sc.camera = bpy.data.objects['cam_34front']
+    bpy.data.objects['r_ground'].hide_render = False
+    sc.render.image_settings.file_format = 'JPEG'
+    sc.render.image_settings.quality = 88
+    util.render_still(os.path.join(RENDERS, 'thumb.jpg'))
+    sc.render.image_settings.file_format = 'PNG'
+    # cockpit view
+    cockpit()
+    sc.render.resolution_x, sc.render.resolution_y = 1600, 900
+    eye = G.bl(AF.EYE[0], 0.0, AF.EYE[1])
+    for ob in bpy.data.objects:
+        if under(ob, 'interior_lite'):
+            ob.hide_render = True
+    cam = util.add_camera(eye, G.bl(4.78, 0.0, 1.86), lens=26, name='cam_cockpit')
+    cam.data.clip_start = 0.02
+    sc.camera = cam
+    util.render_still(os.path.join(RENDERS, 'cockpit.png'))
+
+
+def cockpit(bake=False):
+    root, ck, glass = CK.build()
+    CK.atlas_uv(ck)
+    path = os.path.join(CK.TEX, 'nf5_cockpit.jpg')
+    if bake or not os.path.exists(path):
+        CK.bake(ck)
+    CK.finalize(ck, path)
+    out = os.path.join(ASSETS, 'nf5_cockpit.glb')
+    util.export_glb(out, objects=[root, ck, glass], draco=True)
+    print(f'[nf5] cockpit {U.tri_count(ck) + U.tri_count(glass)} tris -> {out} {os.path.getsize(out) // 1024} KB')
+    return root
+
+
+def ckview(outdir, samples, pct):
+    """Cycles views from the pilot's eye (pilot / interior_lite hidden, canopy closed)."""
+    os.makedirs(outdir, exist_ok=True)
+    sc = bpy.context.scene
+    util.setup_cycles(samples=samples, width=1600, height=900)
+    sc.render.resolution_percentage = pct
+    util.nishita_sky(sun_elevation_deg=50, sun_rotation_deg=150, strength=0.55)
+    util.add_sun(elevation_deg=50, azimuth_deg=150, strength=2.4)
+    sc.view_settings.view_transform = 'ACES 1.3'
+    sc.view_settings.look = 'None'
+    sc.view_settings.exposure = -1.0
+    for ob in bpy.data.objects:
+        if under(ob, 'interior_lite'):
+            ob.hide_render = True
+    eye = G.bl(AF.EYE[0], 0.0, AF.EYE[1])
+    shots = {
+        'ck_front': ((4.78, 0.0, 1.86), 26),
+        'ck_panel': ((4.78, 0.0, 1.82), 38),
+        'ck_left': ((5.15, -0.42, 1.80), 22),
+        'ck_right': ((5.15, 0.42, 1.80), 22),
+        'ck_wide': ((4.40, 0.0, 2.05), 16),
+    }
+    for name, (tgt, lens) in shots.items():
+        cam = util.add_camera(eye, G.bl(*tgt), lens=lens, name='cam_' + name)
+        cam.data.clip_start = 0.02
+        sc.camera = cam
+        util.render_still(os.path.join(outdir, f'{name}.png'))
+
+
+def skinview(outdir, samples, pct):
+    """Cycles views of the painted exterior (milestone checks): 34front, 34rear, side, top, bottom."""
+    os.makedirs(outdir, exist_ok=True)
+    sc = bpy.context.scene
+    util.setup_cycles(samples=samples, width=1600, height=900)
+    sc.render.resolution_percentage = pct
+    util.nishita_sky(sun_elevation_deg=38, sun_rotation_deg=200, strength=0.55)
+    sun = util.add_sun(elevation_deg=38, azimuth_deg=200, strength=2.4)
+    # ACES 1.3: the game renders with three.js ACESFilmicToneMapping, so the paint reads the same here
+    sc.view_settings.view_transform = 'ACES 1.3'
+    sc.view_settings.look = 'None'
+    sc.view_settings.exposure = -1.4
+    bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, -G.CG_Z))
+    ground = bpy.context.object
+    ground.name = 'r_ground'
+    gm = U.principled('r_ground', (0.32, 0.32, 0.30), 0.85, 0.0)
+    ground.data.materials.append(gm)
+    shots = {
+        '34front': ((12.5, 13.0, 4.6), (0, 0.4, -0.4), 50),
+        '34rear': ((-12.5, -13.0, 5.4), (0, -0.4, -0.2), 50),
+        'side': ((30.0, G.CG_S - 7.2, 0.4), (0, G.CG_S - 7.2, 0.4), 0),
+        'sideL': ((-30.0, G.CG_S - 7.2, 0.4), (0, G.CG_S - 7.2, 0.4), 0),
+        'top': ((0.0, G.CG_S - 7.2, 30.0), (0, G.CG_S - 7.2, 0), 0),
+        'bottom': ((0.0, G.CG_S - 7.2, -30.0), (0, G.CG_S - 7.2, 0), 0),
+        'front34low': ((9.0, 11.0, -2.2), (0, 0.6, 0.2), 45),
+    }
+    for name, (loc, tgt, lens) in shots.items():
+        cam = util.add_camera(loc, tgt, lens=lens or 50, name='cam_' + name)
+        if not lens:
+            cam.data.type = 'ORTHO'
+            cam.data.ortho_scale = 15.6
+        if name == 'bottom':
+            cam.rotation_euler = (math.pi, 0, math.pi / 2)        # nose to the right, full frame
+        if name == 'top':
+            cam.rotation_euler = (0, 0, 0)
+        sc.camera = cam
+        ground.hide_render = name in ('bottom', 'front34low')
+        # the bottom view is lit from below (a sun under the horizon), every other shot by the day sun
+        sun.rotation_euler = (math.radians(90 + 55 if name == 'bottom' else 90 - 38), 0, math.radians(200))
+        util.render_still(os.path.join(outdir, f'{name}.png'))
+
+
+def main():
+    t0 = time.time()
+    o = args()
+    print('[nf5] options', o)
+    M, O = build_scene()
+    report()
+    if o['preview']:
+        preview(o['preview'])
+    if o.get('bake'):
+        objs = SK.atlas_objects()
+        SK.unwrap(objs)
+        SK.bake_passes(objs)
+        with open(os.path.join(SK.CACHE, 'uv_hash.txt'), 'w') as f:
+            f.write(uv_hash(objs))
+    if o['skinview']:
+        skin_up(o['color'])
+        skinview(o['skinview'], o['samples'], o['pct'])
+    if o.get('cockpit') or o.get('ckview'):
+        cockpit(bake=o.get('ckbake'))
+        if o.get('ckview'):
+            skin_up(o['color'])
+            ckview(o['ckview'], o['samples'], o['pct'])
+    if o.get('export') or o.get('lod'):
+        skin_up('')
+        if o.get('export'):
+            export_exterior(os.path.join(ASSETS, 'nf5.glb'))
+        if o.get('lod'):
+            export_lod(os.path.join(ASSETS, 'nf5_lod.glb'))
+    if o.get('renders'):
+        renders(o['samples'])
+    if o.get('glbcheck'):
+        # quick painted-exterior GLB for a three.js look check (not the game export: that is --export)
+        skin_up(o['color'])
+        bpy.ops.export_scene.gltf(filepath=o['glbcheck'], export_format='GLB', export_apply=True,
+                                  export_image_format='JPEG')
+    if o.get('blend'):
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ASSETS, 'nf5.blend'))
+    print(f'[nf5] done in {time.time() - t0:.1f}s')
+
+
+main()

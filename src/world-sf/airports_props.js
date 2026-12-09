@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isNetworkError } from '../core/assets.js';
 import { airportFiles } from './airports_ground.js';
 import { setColliderOff } from './colliders.js';
+import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
 
 const ROOT = new URL('../../', import.meta.url).href;
 const NEAR_DIST = 900;
@@ -261,12 +262,14 @@ class InstancedBatch extends THREE.Group {
     this.dirty.clear();
   }
 }
+/** ?aptshadowproxy=0: every part casts itself again (A/B). */
+const proxiesOn = () => typeof location === 'undefined' || new URLSearchParams(location.search).get('aptshadowproxy') !== '0';
 const noMultiDraw = (renderer) => (typeof location !== 'undefined' && new URLSearchParams(location.search).get('multidraw') === '0')
   || !!(renderer && renderer.extensions && !renderer.extensions.has('WEBGL_multi_draw'));
 
 /** Instanced set for an agent LOD (one InstancedMesh per part). */
 class NearSet {
-  constructor(name, parts, capacity, group) {
+  constructor(name, parts, capacity, group, renderer) {
     this.meshes = parts.map((pt) => {
       const im = new THREE.InstancedMesh(pt.geo, pt.mat, Math.max(1, capacity));
       im.name = `apt-prop-${name}`;
@@ -277,6 +280,22 @@ class NearSet {
       group.add(im);
       return im;
     });
+    // every part is one shadow draw per cascade (9 per airliner type, both cascades: 36 at LTFM): the opaque parts cast
+    // through one shadow-only InstancedMesh per face side with the same instances (src/core/shadow-proxy.js)
+    const bySide = new Map();
+    if (proxiesOn()) for (const im of this.meshes) if (proxyCaster(im, { instanced: true })) { const k = shadowSideOf(im.material); if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(im); }
+    for (const [side, list] of bySide) {
+      if (list.length < 2) continue;
+      if (!proxiesSupported(renderer)) break;   // (node path: no proxy, no geometry copy)
+      const px = shadowProxy(renderer, proxyGeometry(list.map((im) => im.geometry)), side, Math.max(1, capacity));
+      if (!px) break;
+      px.name = `apt-prop-${name}-shadow`;
+      px.count = 0;
+      px.visible = false;
+      group.add(px);
+      for (const im of list) im.castShadow = false;
+      this.meshes.push(px);
+    }
   }
   set(list) {
     for (const im of this.meshes) {
@@ -512,7 +531,7 @@ export async function addAgentLods(p, ctx) {
     for (const id of AGENT_ID[type] || []) {
       const lod = await loadAgentLod(id, ctx);
       if (!lod) continue;
-      const set = new NearSet(`${type}-${id}`, lod.parts, list.length, p.object);
+      const set = new NearSet(`${type}-${id}`, lod.parts, list.length, p.object, ctx.renderer);
       if (ctx.precompile) for (const im of set.meshes) await ctx.precompile(im);   // shaders before the first draw
       entry.near.push({ id, set, tris: lod.tris });
     }

@@ -4,6 +4,7 @@
 // and gear legs towards RETRACTED. Fans spin about their local Z (engine axis).
 import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
+import { rigidShadowProxies } from '../../core/shadow-proxy.js';
 import { stowedParts, matName } from '../stowed.js';
 
 // URLs resolve against the repo root whatever page imports this module (index.html or dev/*.html).
@@ -457,7 +458,24 @@ export function createRig(gltfScene) {
     setView(v);
   }
 
+  // shadow casters: each rigid group (the airframe, every moving node's own parts, every part the rig shows and hides) casts
+  // through one shadow-only proxy (../../core/shadow-proxy.js) instead of one draw per mesh and cascade; ?acshadow=0 keeps
+  // every mesh casting (A/B). Built by the host once it has set the meshes' shadow flags (src/app/main.js setupShadows →
+  // rig.shadowProxies(); once, none while shadows are off). The piston sleeves are hidden for good: they cast nothing, and
+  // as members they would stand their group down for good; the gear hidden in the bay stands its group down while stowed.
+  let shadowProxies = null;
+  if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
+    for (const m of sleeves.meshes) m.castShadow = false;
+    const moving = new Set([...Object.values(P), ...wheels.map((w) => w.p), ...engines.flatMap((e) => [e.fan, e.rev]),
+      ...yokes.flatMap((y) => [y.col, y.wheel]), ...Object.values(levers)].filter(Boolean).map((p) => p.o));
+    const toggles = new Set([interior, lite, cabin].filter(Boolean));   // (interior: the live one, the cockpit's own once attached)
+    const made = rigidShadowProxies(root, { moving, toggles });
+    if (made.length) shadowProxies = null;
+    return made;
+  };
+
   const rig = {
+    shadowProxies: () => (shadowProxies ? shadowProxies() : []),
     object: root,
     eye,
     contacts,

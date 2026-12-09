@@ -1,0 +1,185 @@
+// Night ground light (docs/visual/gece.md "ground"): where the ground glows at night, from OpenStreetMap roads and
+// buildings (tools/geo/night_lights.py → assets/<map>/terrain/night_lights.png + .json). The terrain adds
+// emissive = (photo albedo + a floor) × (warm lamp × R + white LED × G) on land, so streets, avenues and built-up areas
+// glow in the colours of their lamps (no procedural lamp points; the city's windows and the airports are their own
+// layers). Night pages only (SF_NIGHT_LAND / SF_NIGHT_WATER defines on the terrain program); a missing map leaves a 1×1 black texture.
+//
+// GPU: the PNG's R and G only, as an RG8 texture with mipmaps (2048² ≈ 11 MB with mips; phones / tablets take a 1024²
+// copy, scaled by the image decoder where it can, ≈ 2.8 MB). Values are sqrt-encoded (the shader squares them).
+import * as THREE from 'three';
+import { assetData, isNetworkError } from '../core/assets.js';
+import { nightPairError } from './night_pair.js';
+
+export function blackTexture() {
+  const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
+  t.needsUpdate = true;
+  return t;
+}
+
+export { nightPairError } from './night_pair.js';
+
+// (what happened to the map, for tools/deploy/check_dist.mjs and perf records: state, uploaded texture size)
+const report = (state, w = 0, h = 0) => { globalThis.__gkNightGround = { state, w, h }; };
+
+/** Size and colour type from a PNG's first 26 bytes (signature + IHDR), or null when it is not a PNG. */
+export async function pngHeader(blob) {
+  const b = new Uint8Array(await blob.slice(0, 26).arrayBuffer());
+  const SIG = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (b.length < 26 || SIG.some((v, i) => b[i] !== v) || String.fromCharCode(b[12], b[13], b[14], b[15]) !== 'IHDR') return null;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (dv.getUint32(8) !== 13) return null;   // (a malformed header is 'missing', like any PNG that does not decode)
+  return { w: dv.getUint32(16), h: dv.getUint32(20), colorType: b[25] };
+}
+
+/**
+ * Fills shared.uNightTex / uNightXform when the map has loaded (never throws on a missing or bad map).
+ * io: the browser APIs it uses (tests pass fakes).
+ */
+export async function loadNightGround(base, renderer, shared, deviceClass, io = {}) {
+  const getAsset = io.assetData || assetData, decode = io.createImageBitmap || ((...a) => createImageBitmap(...a));
+  const Canvas = io.OffscreenCanvas || globalThis.OffscreenCanvas;
+  // both files fetched in parallel (allSettled: a failure of one still waits for the other); the PNG is decoded only
+  // once the sidecar is known, so phones can have it scaled down by the decoder
+  const [rm, rb] = await Promise.allSettled([getAsset(base + 'night_lights.json', 'json'), getAsset(base + 'night_lights.png', 'blob')]);
+  if (rm.status === 'rejected' || rb.status === 'rejected') {
+    // (a network error from either file wins and is thrown: terrain.js reports it as 'error', nothing retries; a plain
+    // 404 is 'missing')
+    const errs = [rm, rb].filter((r) => r.status === 'rejected').map((r) => r.reason);
+    const e = errs.find((x) => isNetworkError(x)) || errs[0];
+    if (isNetworkError(e)) throw e;
+    console.info('[night] no night_lights map: the ground stays dark', e && e.message);
+    report('missing');
+    return null;
+  }
+  const meta = rm.value;
+  const N = meta && meta.size;
+  const pre = nightPairError(meta, N, N);   // (box and size first; the image is checked against them below)
+  if (pre) { console.warn('[night] night_lights pair rejected, the ground stays dark:', pre); report('rejected'); return null; }
+  // the image's own size from its header, against the sidecar, before any decode (a resized decode hides it)
+  const hd = await pngHeader(rb.value).catch(() => null);
+  if (!hd) { console.info('[night] night_lights.png is not a PNG: the ground stays dark'); report('missing'); return null; }
+  const preImg = nightPairError(meta, hd.w, hd.h);
+  if (preImg) { console.warn('[night] night_lights pair rejected, the ground stays dark:', preImg); report('rejected', hd.w, hd.h); return null; }
+  // phones / tablets take half the size. Asked of the decoder (createImageBitmap resizeWidth / resizeHeight: decoded
+  // and scaled off the main thread where supported, 4 MB of pixels read back instead of 16 MB), only for an opaque
+  // PNG (grey / RGB: a scaled image with varying alpha has its colours weighted by it); a browser that ignores the
+  // option returns the full image, and one whose resize throws gets a plain decode: both are box-filtered below
+  const half = (deviceClass === 'phone' || deviceClass === 'tablet') && N >= 2048;
+  const w = half ? N >> 1 : N, h = w;
+  const opts = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+  let bmp = null;
+  if (half && (hd.colorType === 0 || hd.colorType === 2)) {
+    try { bmp = await decode(rb.value, { ...opts, resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' }); } catch { bmp = null; }
+  }
+  if (!bmp) {
+    try {
+      bmp = await decode(rb.value, opts);
+    } catch (e) {
+      console.info('[night] night_lights.png does not decode: the ground stays dark', e && e.message);
+      report('missing');
+      return null;
+    }
+  }
+  const scaled = half && bmp.width === w && bmp.height === h;
+  const bad = scaled ? '' : nightPairError(meta, bmp.width, bmp.height);
+  if (bad) {
+    const bw = bmp.width, bh = bmp.height;
+    if (bmp.close) bmp.close();
+    console.warn('[night] night_lights pair rejected, the ground stays dark:', bad);
+    report('rejected', bw, bh);
+    return null;
+  }
+  const W = bmp.width, H = bmp.height;
+  let src;
+  try {
+    const cv = new Canvas(W, H), cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(bmp, 0, 0);
+    src = cx.getImageData(0, 0, W, H).data;
+  } finally {
+    if (bmp.close) bmp.close();
+  }
+  // R / G packed in slices of rows, yielding once a slice has taken 4 ms: a map that arrives during the flight costs a
+  // few short tasks on a slow phone instead of one long one (a fast machine packs it in one go)
+  const rg = new Uint8Array(w * h * 2);
+  const ROWS = 64, box = half && !scaled;
+  let tY = performance.now();
+  for (let y0 = 0; y0 < h; y0 += ROWS) {
+    const y1 = Math.min(h, y0 + ROWS);
+    if (box) {
+      for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) {
+        const i0 = ((2 * y) * W + 2 * x) * 4, i1 = i0 + W * 4, o = (y * w + x) * 2;
+        // (box filter in the stored sqrt domain: fine for a glow map)
+        rg[o] = (src[i0] + src[i0 + 4] + src[i1] + src[i1 + 4] + 2) >> 2;
+        rg[o + 1] = (src[i0 + 1] + src[i0 + 5] + src[i1 + 1] + src[i1 + 5] + 2) >> 2;
+      }
+    } else {
+      for (let i = y0 * w, n = y1 * w; i < n; i++) { rg[i * 2] = src[i * 4]; rg[i * 2 + 1] = src[i * 4 + 1]; }
+    }
+    if (y1 < h && performance.now() - tY > 4) { await new Promise((r) => setTimeout(r, 0)); tY = performance.now(); }
+  }
+  const t = new THREE.DataTexture(rg, w, h, THREE.RGFormat, THREE.UnsignedByteType);
+  t.flipY = false;   // row 0 = north (box minZ), like the other terrain textures
+  t.colorSpace = THREE.NoColorSpace;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.unpackAlignment = 2;
+  t.needsUpdate = true;
+  try { renderer.initTexture(t); } catch { /* uploaded at first use */ }
+  const [x0, z0, x1, z1] = meta.box;
+  shared.uNightXform.value.set(1 / (x1 - x0), 1 / (z1 - z0), -x0 / (x1 - x0), -z0 / (z1 - z0));
+  shared.uNightTex.value = t;
+  report('loaded', w, h);
+  return t;
+}
+
+/**
+ * Terrain fragment: after <emissivemap_fragment>. diffuseColor.rgb is the land photo (or the water colour, which the
+ * land coverage sfLandA removes). Brightness: a lit residential street (R ≈ 0.45) on asphalt-grey photo ≈ 0.1 albedo
+ * reaches ~0.15 linear, an LED arterial ~0.4; the floor term keeps dark-photo streets from going black.
+ */
+export const NIGHT_GROUND_FRAG = /* glsl */`
+#if defined(SF_NIGHT_LAND) || defined(SF_NIGHT_WATER)
+{
+#ifdef SF_NIGHT_LAND
+  vec2 nl = sfNightAt(vSfWorld.xz);
+  nl *= nl;
+  nl = smoothstep(0.12, 0.9, nl);   // contrast: streets read as lines, empty hills go dark (Fable review)
+  vec3 lamp = nl.r * vec3(1.0, 0.62, 0.28) + nl.g * vec3(1.0, 0.90, 0.78) * 0.5;
+  totalEmissiveRadiance += (min(diffuseColor.rgb, vec3(0.20)) + 0.06) * lamp * SF_NIGHT_GAIN * sfLandA;   // (pale shore albedo capped: no milky band)
+#endif
+#ifdef SF_NIGHT_WATER
+  // water (docs/visual/gece.md "water" v2): the shore's lights mirrored in the waves. The light map is read where the
+  // reflected ray passes the height of the street lamps (~12 m) and of the lit facades (~45 m): horizontally
+  // h · |R.xz| / R.y away, so a steep view mirrors only the light right at the waterline and a grazing one reaches
+  // far up the shore (long streaks toward the viewer). Blurred (fixed LOD: wave-distorted, and the branch is
+  // non-uniform), weighted by Fresnel. Two fetches per water pixel.
+  if (sfLandA < 1.0) {
+    vec3 Vw = normalize(cameraPosition - vSfWorld);
+    vec3 Rw = reflect(-Vw, sfWaterN);
+    float rl = length(Rw.xz) + 1e-5;
+    vec2 rd = Rw.xz / rl;
+    float tq = rl / max(Rw.y, 0.02);
+    float fr = 0.02 + 0.98 * pow(1.0 - clamp(dot(Vw, sfWaterN), 0.0, 1.0), 5.0);
+    float d1 = min(12.0 * tq, 500.0), d2 = min(45.0 * tq, 1500.0);
+    vec2 w1 = sfNightLod(vSfWorld.xz + rd * d1, 2.0);
+    vec2 w2 = sfNightLod(vSfWorld.xz + rd * d2, 3.5);
+    // (fade with the distance to the mirrored light: streaks near the shores, a dark mid-channel)
+    vec2 wl = w1 * w1 * 0.6 * (1.0 - smoothstep(0.0, 400.0, d1)) + w2 * w2 * 0.4 * (1.0 - smoothstep(0.0, 900.0, d2));
+    vec3 wlamp = wl.r * vec3(1.0, 0.62, 0.28) + wl.g * vec3(1.0, 0.90, 0.78) * 0.8;
+    totalEmissiveRadiance += wlamp * fr * SF_NIGHT_WATER * (1.0 - sfLandA);
+  }
+#endif
+}
+#endif
+`;
+export const NIGHT_GROUND_PARS = /* glsl */`
+#if defined(SF_NIGHT_LAND) || defined(SF_NIGHT_WATER)
+uniform sampler2D uNightTex;
+uniform vec4 uNightXform;
+// the light map at a world xz; 0 outside its box (the texture clamps to its edge, the terrain root is ~2x the box)
+float sfNightIn(vec2 uv) { return all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))) ? 1.0 : 0.0; }
+vec2 sfNightAt(vec2 xz) { vec2 uv = xz * uNightXform.xy + uNightXform.zw; return texture2D(uNightTex, uv).rg * sfNightIn(uv); }
+vec2 sfNightLod(vec2 xz, float lod) { vec2 uv = xz * uNightXform.xy + uNightXform.zw; return textureLod(uNightTex, uv, lod).rg * sfNightIn(uv); }
+#endif
+`;

@@ -10,7 +10,7 @@
 // Pure data and functions (no DOM): the menu (src/ui/missions-menu.js) picks the same runway from runways.json.
 import { hashString, rng, istanbulDay, parseDay } from './util.js';
 
-const ALL = ['f16', 'f22', 'a320neo', 'b737', 'uh60'];
+const ALL = ['f16', 'f22', 'nf5', 'a320neo', 'b737', 'uh60'];
 export const DAILY_LAND_MIN_LENGTH = 2000;   // m: short runways (Oakland's 1 km 15/33) are no daily target
 // no daily target: runway ends whose 3° final crosses terrain within 6 km (measured in the game: SFO 01L / 01R run into
 // the peninsula's ridge 5–6 km out; the real airport lands on them only in rare wind) and İstanbul Havalimanı's backup
@@ -78,7 +78,35 @@ export function endLabel(name) {
   return ident ? `${AIRPORT_SHORT[icao] || icao} ${ident}` : String(name || '');
 }
 
-/** The highest score a landing challenge gives (build_rules adds a margin). */
+/** The highest score a landing challenge gives (build_rules: scoreMax, exact). */
 export function maxLandingChallengeScore(c) {
   return c.kind === 'series' ? (c.need || 3) * 100 * (c.score.landing || 10) : 100 * (c.score.landing || 20);
+}
+/**
+ * Star thresholds of a landing challenge's board: a card's 1★ / 2★ / 3★ need 40 / 70 / 90 points (landing-score.js;
+ * fpm and bounces only lower them), worth score.landing each; a series' stars are its worst card's, so every one of
+ * its `need` landings met the threshold. null without score.landing.
+ */
+export function landingChallengeStars(c) {
+  const k = c.score && c.score.landing, n = c.kind === 'series' ? (c.need || 3) : 1;
+  return k ? [40, 70, 90].map((p) => n * p * k) : null;
+}
+/**
+ * Star thresholds of a landing-rated free-flight board (the leaderboard's `stars`, infra/leaderboard/build_rules.mjs):
+ * a landing challenge's (above); a catalog landing / runway emergency (stars 'landing'): base + the card's 40 / 70 / 90
+ * points × score.landing; null otherwise (a crosswind-rated or ditching board has no score thresholds).
+ */
+export function landingBoardStars(c) {
+  if (c.kind === 'series' || c.kind === 'daily-land') return landingChallengeStars(c);
+  if (c.stars !== 'landing') return null;
+  const sc = c.score || {}, o = c.objective;
+  const land = c.kind === 'landing' || (c.kind === 'emergency' && o && o.type === 'land' && (o.minStars ?? 1) >= 1);
+  if (!land || sc.xw) return null;
+  const k = sc.landing ?? 10, b = sc.base || 0;
+  return [b + 40 * k, b + 70 * k, b + 90 * k];
+}
+/** The lowest score a completed landing challenge gives: every landing needs 1★, i.e. ≥ 40 card points (no margin). */
+export function minLandingChallengeScore(c) {
+  const k = c.score && c.score.landing;
+  return k ? (c.kind === 'series' ? (c.need || 3) : 1) * 40 * k : 0;
 }

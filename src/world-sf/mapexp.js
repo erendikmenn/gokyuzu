@@ -356,7 +356,10 @@ cityMat.g = mix(cityMat.g, 0.9, v2Up);`);
       shader.fragmentShader = shader.fragmentShader.replace(/float fade = uCityNormalScale \* [^;]+;/, 'float fade = 0.0;');
     }
   };
-  m.customProgramCacheKey = () => 'city_v2_' + V2B + (roofBin ? '_baked' : '');
+  // the city program's variant defines (CITY_NIGHT_WIN on night pages) go with its patch, and into the cache key
+  if (cityMaterial.defines) m.defines = { ...(m.defines || {}), ...cityMaterial.defines };
+  const cityKey = cityMaterial.defines && cityMaterial.defines.CITY_NIGHT_WIN ? '_nw' : '';
+  m.customProgramCacheKey = () => 'city_v2_' + V2B + (roofBin ? '_baked' : '') + cityKey;
   m.name = 'v2_buildings';
   const mesh = new THREE.Mesh(geo, m);
   mesh.name = 'v2_buildings';

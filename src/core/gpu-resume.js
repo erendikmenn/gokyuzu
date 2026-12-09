@@ -36,6 +36,7 @@ export function flightSnapshot(state) {
   return {
     v: 1, t: Date.now(), alive: true,
     aircraft: choice.aircraftId, spawn: choice.spawnId, ...(choice.map && choice.map !== 'sf' ? { map: choice.map } : {}),   // maps hook
+    ...(state.livery && state.livery.spec ? { livery: state.livery.spec.id } : {}),   // display liveries (src/aircraft/livery.js)
     x: r1(f.position.x), y: r1(f.position.y), z: r1(f.position.z),
     heading: r1(fin(f.heading)),                          // deg
     speed: r1(fin(f.airspeed)),                           // TAS m/s
@@ -104,6 +105,12 @@ export function applyResume(state, s, { input } = {}) {
   if (input && input.setThrottle) input.setThrottle(Number.isFinite(s.throttle) ? s.throttle : (f.throttle ?? 0));
   // route (remaining user points + approach), then the autopilot with the saved targets
   const route = state.navRoute, r = s.route;
+  // a hold that did not fly the route (lnav off): engaged before the route is back, so it does not pick the route up
+  // (O with a route on the map flies it) and keeps the saved targets; the route stays on the map, unselected
+  let held = false;
+  if (s.ap && !s.ap.lnav && !s.onGround && f.command) {
+    try { f.command('autopilot'); held = true; } catch (e) { console.warn('[resume] autopilot', e); }
+  }
   if (route && r) {
     try {
       route.clear();
@@ -131,7 +138,7 @@ export function applyResume(state, s, { input } = {}) {
   }
   if (s.ap && !s.onGround && f.command) {
     try {
-      if (s.ap.lnav && f.engageNav) f.engageNav(); else f.command('autopilot');
+      if (s.ap.lnav && f.engageNav) f.engageNav(); else if (!held) f.command('autopilot');
       // the saved targets once engaged (heading only outside LNAV): one command, the model applies it (src/sim/commands.js)
       if (f.setAutopilotTargets) f.setAutopilotTargets({ altitude: s.ap.altitude, heading: s.ap.heading, speed: s.ap.speed });
       else {

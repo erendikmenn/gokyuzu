@@ -214,6 +214,8 @@ export class FlightView {
   command(action) { return this._host.exec('command', action); }
   reset(start, world, opts) { return this._host.exec('reset', start, opts); }   // (the world is the host's)
   setAssist(on) { this._host.exec('setAssist', on); return this.assist; }
+  /** Weather (src/flight/weather.js settings, null = off); returns the normalized settings. */
+  setWeather(cfg) { return this._host.exec('setWeather', cfg ?? null); }
   engageNav() { return this._host.exec('engageNav'); }
   setRoute(route) {   // (a reference: the route stays a main-thread object; a worker host mirrors it)
     return this._host.setRoute ? this._host.setRoute(route) : this._host.exec('setRoute', route ? this._refs.id(route) : -1);
@@ -225,7 +227,7 @@ export class FlightView {
   clearPendingThrottle() { return this._host.exec('clearPendingThrottle'); }
   step() { throw new Error('FlightView.step: the host steps the simulation (src/sim/host.js)'); }
 }
-for (const k of ['command', 'reset', 'setAssist', 'engageNav', 'setRoute', 'failEngine', 'setAutopilotTargets', 'clearPendingThrottle', 'getVisualState', 'on', 'off', 'sync', 'step', '_dispatch', '_read', '_readMap', '_reshape', '_shapeOf', '_copy']) {
+for (const k of ['command', 'reset', 'setAssist', 'setWeather', 'engageNav', 'setRoute', 'failEngine', 'setAutopilotTargets', 'clearPendingThrottle', 'getVisualState', 'on', 'off', 'sync', 'step', '_dispatch', '_read', '_readMap', '_reshape', '_shapeOf', '_copy']) {
   Object.defineProperty(FlightView.prototype, k, { enumerable: false });
 }
 

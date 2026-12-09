@@ -12,7 +12,7 @@ import { buildMission as buildIstMission } from '../src/missions/ist/catalog.js'
 import { pendingNews } from '../src/retention/news.js';
 import { landingChallenges, landingEndNames, dailyLandingEnd, endLabel, maxLandingChallengeScore, NO_DAILY_LANDING } from '../src/missions/landing-challenges.js';
 import { BACKUP_RUNWAYS } from '../src/missions/ist/catalog.js';
-import { createChallengeTracker, CHALLENGES, maxChallengeScore } from '../src/missions/challenges.js';
+import { createChallengeTracker, CHALLENGES, maxChallengeScore, runStart, createSubmissions, submissionKey } from '../src/missions/challenges.js';
 import { MISSIONS } from '../src/missions/catalog.js';
 import { MISSIONS as IST_MISSIONS } from '../src/missions/ist/catalog.js';
 import { CHALLENGES as IST_CHALLENGES } from '../src/missions/ist/challenges.js';
@@ -177,7 +177,7 @@ const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k)
     check(`landing (${map}): Günün inişi — one runway per day, the same for everyone, rotating over most runways, never twice in a row`,
       dailyLandingEnd(names, '20260927', map) === dailyLandingEnd([...names].reverse(), '20260927', map) && seen.size >= names.length - 2 && repeats === 0, `${seen.size}/${names.length}`);
     const lc = landingChallenges(map);
-    check(`landing (${map}): İniş serisi + Günün inişi, boards ${lc.map((c) => c.board).join(' / ')}`, lc.length === 2 && lc.every((c) => c.board.startsWith('ff-') && c.board.length <= 31 && c.final && c.aircraft.length === 5)
+    check(`landing (${map}): İniş serisi + Günün inişi, boards ${lc.map((c) => c.board).join(' / ')}`, lc.length === 2 && lc.every((c) => c.board.startsWith('ff-') && c.board.length <= 31 && c.final && c.aircraft.length === 6)
       && maxLandingChallengeScore(lc[0]) === 3000 && maxLandingChallengeScore(lc[1]) === 2000 && maxChallengeScore(lc[0]) === 3000 && maxChallengeScore(lc[1]) === 2000);
   }
   check('landing: runway labels', endLabel('KSFO 28R') === 'SFO 28R' && endLabel('LTFJ 06L') === 'Sabiha Gökçen 06L' && endLabel('KXXX 01') === 'KXXX 01');
@@ -207,6 +207,88 @@ const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k)
   land('KSFO 28L', { fpm: 100 });
   const crashAbort = (tr.onCrash('Kaza'), ev.filter((x) => x.type === 'abort' && x.data === 'broken').length === 2);
   check('İniş serisi: a crash breaks it (not a failed run)', crashAbort && !ev.some((x) => x.type === 'fail'));
+  { // a series begun on Sunday evening (İstanbul) and finished after Monday 00:00 counts for its first landing's week
+    // (ff-runtime: weeklyFor(…, runStart(r)); a series' time is null, its end would pick next week's board)
+    const T0 = Date.UTC(2026, 11, 13, 20, 50), T1 = Date.UTC(2026, 11, 13, 21, 20), now0 = Date.now, evs = [];
+    const ts = createChallengeTracker({ aircraft: 'a320neo', category: 'airliner', ends: ENDS, challenges: landingChallenges('sf'), map: 'sf', emit: (type, e, data) => evs.push({ type, id: e.id, data }) });
+    const at = (t, name) => { Date.now = () => t; const c = card(name, { fpm: 120 }); ts.onLanding(c.card, c.td); };
+    try { at(T0, 'KSFO 28R'); at(T0 + 600e3, 'KOAK 30'); at(T1, 'KNGZ 24'); } finally { Date.now = now0; }
+    const r = (evs.find((x) => x.type === 'done' && x.id === 'land-series') || {}).data;
+    const wk = (ms) => isoWeek(istanbulDay(new Date(ms)));
+    check('İniş serisi Sunday 23:50 → Monday 00:20 (İstanbul): its run starts at the first landing, the week it began in',
+      r && r.time == null && r.startedAt === T0 && runStart(r, T1).getTime() === T0 && wk(runStart(r, T1).getTime()) === '202650' && wk(T1) === '202651',
+      r && JSON.stringify({ startedAt: r.startedAt, w0: wk(T0), w1: wk(T1) }));
+  }
+  { // the card's first contact (card.at, src/ui/landing.js) decides: a touchdown at 23:59:59 on the day's runway, rated
+    // after midnight (the bounce window), is that day's Günün inişi; a series begun then counts for its own week
+    const today = istanbulDay(), dayMs = (d) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
+    const yday = istanbulDay(new Date(dayMs(today) - 12 * 3600e3)), at = dayMs(today) - 3 * 3600e3 - 1000;   // (İstanbul UTC+3: 23:59:59 yesterday)
+    const evd = [], LDD = landingChallenges('sf');
+    const td = createChallengeTracker({ aircraft: 'a320neo', category: 'airliner', ends: ENDS, challenges: LDD, map: 'sf', emit: (type, e, data) => evd.push({ type, id: e.id, data }) });
+    const names = landingEndNames(RW.sf), yEnd = dailyLandingEnd(names, yday, 'sf'), tEnd = dailyLandingEnd(names, today, 'sf');
+    const c = card(yEnd, { fpm: 120 }); c.card.at = at;
+    td.onLanding(c.card, c.td);
+    const d = (evd.find((x) => x.type === 'done' && x.id === 'daily-land') || {}).data;
+    const s1 = (evd.find((x) => x.type === 'start' && x.id === 'land-series') || {}).id;
+    for (const n of ['KOAK 30', 'KNGZ 24']) { const cc = card(n, { fpm: 120 }); td.onLanding(cc.card, cc.td); }   // (no card.at: the clock now)
+    const sr = (evd.find((x) => x.type === 'done' && x.id === 'land-series') || {}).data;
+    check(`Günün inişi / İniş serisi: a touchdown at 23:59:59 (${yday}, ${yEnd}) rated after midnight counts for ${yday}; the series starts at that contact`,
+      !!(d && d.day === yday && s1 && sr && sr.startedAt === at && isoWeek(istanbulDay(runStart(sr))) === isoWeek(yday)),
+      JSON.stringify({ yday, yEnd, tEnd, day: d && d.day, startedAt: sr && sr.startedAt }));
+  }
+  { // failed quiet submissions (createSubmissions): two failed runs with the same score keep the one with more stars
+    // (either order: the stored record's, so "Sıralama" never sends 2★ for it); a failed one a confirmed submission of
+    // its list already beats or ties is not kept; a daily one keeps its day
+    const pk = 'land-series', k = submissionKey(pk, 'ff-land-series', false, 2700);
+    const s1 = createSubmissions();
+    await s1.quiet(pk, k, { score: 2700, stars: 3 }, () => null); await s1.quiet(pk, k, { score: 2700, stars: 2 }, () => null);
+    const s2 = createSubmissions();
+    await s2.quiet(pk, k, { score: 2700, stars: 2 }, () => null); await s2.quiet(pk, k, { score: 2700, stars: 3 }, () => null);
+    const s3 = createSubmissions();
+    s3.add(submissionKey(pk, 'ff-land-series', false, 2900));
+    await s3.quiet(pk, k, { score: 2700, stars: 3 }, () => null);
+    await s3.quiet(pk, submissionKey(pk, 'ff-land-series', true, 2700), { score: 2700, stars: 3, assisted: true }, () => null);
+    const s4 = createSubmissions(), dk = submissionKey('daily-land@20261208', 'ff-daily-land', false, 1800);
+    await s4.quiet('daily-land@20261208', dk, { score: 1800, stars: 3 }, () => null, '20261208');
+    const y = s4.retryDaily('daily-land');
+    check('Failed quiet submissions: equal score keeps the 3★ payload (3★→2★ and 2★→3★); a confirmed 2900 leaves no retry of a failed 2700 (the assisted list\'s stays); a daily one keeps its day',
+      s1.retry(pk).o.stars === 3 && s2.retry(pk).o.stars === 3 && s3.retry(pk) && s3.retry(pk).o.assisted === true && y && y.day === '20261208' && y.k === dk,
+      JSON.stringify({ a: s1.retry(pk), b: s2.retry(pk), c: s3.retry(pk), y }));
+  }
+  { // the server's best in a confirmation (improved: false, a better entry stands) ends the retry of what it beats; the
+    // daily retry keeps to the days the leaderboard takes (both bounds)
+    const pk = 'landing', K = (sc) => submissionKey(pk, 'ff-landing', false, sc);
+    const s5 = createSubmissions();
+    await s5.quiet(pk, K(2500), { score: 2500, stars: 3 }, () => ({ rank: 4, improved: false, best: { score: 2900, stars: 3 } }));
+    await s5.quiet(pk, K(2700), { score: 2700, stars: 3 }, () => null);
+    const s6 = createSubmissions();
+    s6.add(K(2500), 2900);   // ("Sıralama": the same answer)
+    await s6.quiet(pk, K(2700), { score: 2700, stars: 3 }, () => null);
+    await s6.quiet(pk, K(3000), { score: 3000, stars: 3 }, () => null);
+    const s7 = createSubmissions(), fk = submissionKey('daily-land@20261211', 'ff-daily-land', false, 1800);
+    await s7.quiet('daily-land@20261211', fk, { score: 1800, stars: 3 }, () => null, '20261211');
+    check('Quiet submissions: a confirmation naming a better server best (2900) leaves no retry of a failed 2700 (a failed 3000 stays); a failed daily of 20261211 is not offered on 20261209 (UTC: up to tomorrow)',
+      s5.retry(pk) === null && s6.retry(pk) && s6.retry(pk).o.score === 3000 && s7.retryDaily('daily-land', '20261208', '20261210') === null && s7.retryDaily('daily-land', '20261210', '20261212'),
+      JSON.stringify({ a: s5.retry(pk), b: s6.retry(pk) }));
+  }
+  { // ff-landing (En iyi iniş): every result is the card's points × 20 — a 20-point step, its stars the card's, each
+    // accepted by the shipped rules and one point off (not a multiple of 20) never produced
+    const evl = [], LD = CHALLENGES.find((c) => c.id === 'landing');
+    const tl = createChallengeTracker({ aircraft: 'a320neo', category: 'airliner', ends: ENDS, challenges: [LD], map: 'sf', emit: (type, e, data) => evl.push({ type, id: e.id, data }) });
+    const out = [];
+    for (const o of [{ fpm: 60 }, { fpm: 140, lat: 6 }, { fpm: 260, along: 700 }, { fpm: 380, lat: 12, along: 900 }, { fpm: 90, along: 250 }]) {
+      const c = card('KSFO 28R', o); evl.length = 0; tl.onLanding(c.card, c.td);
+      const d = (evl.find((x) => x.type === 'done') || {}).data;
+      out.push({ pts: c.card.points, st: c.card.stars, d });
+    }
+    const RULES = JSON.parse(readFileSync(new URL('../infra/leaderboard/lambda/rules.json', import.meta.url), 'utf8'));
+    const sctxL = { rules: RULES, stage: 'production', now: Date.UTC(2026, 11, 8, 12) };
+    const done = out.filter((x) => x.d);
+    check('ff-landing: each result = card points × 20 (a 20-point step), the card\'s stars, accepted by the shipped rules',
+      done.length >= 3 && new Set(done.map((x) => x.d.score)).size >= 3 && done.every((x) => x.d.score === x.pts * 20 && x.d.score % 20 === 0 && x.d.stars === x.st
+        && checkScore({ mission: 'ff-landing', score: x.d.score, stars: x.d.stars, ac: 'a320neo', sid: 'abcdefghijklmnopqrstuv' }, sctxL).ok),
+      out.map((x) => `${x.pts}/${x.st}★ → ${x.d ? `${x.d.score}/${x.d.stars}★` : '-'}`).join(' '));
+  }
   { // İstanbul: a good landing on a departure-only runway breaks the series with that reason (it said "en az 1 yıldız gerekli")
     const { loadMissionCatalog } = await import('../src/missions/catalog.js');
     const catalog = await loadMissionCatalog('ist', RW.ist);

@@ -42,7 +42,11 @@ const NAME = `gokyuzu-assets-${VERSION}`;
 const PY = path.join(ROOT, '.venv', 'bin', 'python');
 
 // company names that must not appear in the pack (checked in every text / metadata chunk, see scan())
-export const BRAND_TERMS = [/\bTHY\b/, /turkish/i, /t[üu]rk hava/i, /technic/i, /star alliance/i, /\bcoke\b|_coke\b|coca.?cola/i];
+export const BRAND_TERMS = [/\bTHY\b/, /turkish/i, /t[üu]rk hava/i, /technic/i, /star alliance/i, /\bcoke\b|_coke\b|coca.?cola/i,
+  /solo.?t[üu]rk/i, /y[ıi]ld[ıi]zlar/i];
+// display-team / brand liveries (blender/aircraft/*/textures.py --livery from the local brand directory) and their
+// index: live-site only, never in the pack (ASSETS-LICENSE.md, third-party trademarks)
+const BRAND_FILE = /(_livery_[^/]*\.glb$)|(^liveries\.json$)/i;
 // object / material names in GLBs that carry a brand are renamed (names only: geometry and textures stay)
 const NAME_FIX = [[/coca.?cola|coke/gi, 'bottle']];
 // FlightGear-derived sounds, GPL-2.0 (tools/audio/gen_fgsounds.py): shipped in assets-gpl/ with their licence
@@ -72,7 +76,7 @@ function walkAssets(base, out = new Map(), rel = '') {
       if (SKIP_DIRS.has(e.name) || e.name.startsWith('_')) continue;
       if (SKIP_UNDER.some(([under, name]) => e.name === name && r.startsWith(`${under}/`))) continue;
       walkAssets(base, out, r);
-    } else if (e.isFile() && !SKIP_FILE.test(e.name)) out.set(r, path.join(base, r));
+    } else if (e.isFile() && !SKIP_FILE.test(e.name) && !BRAND_FILE.test(e.name)) out.set(r, path.join(base, r));
   }
   return out;
 }
@@ -145,6 +149,7 @@ function tree() {
   const wpv = JSON.parse(fs.readFileSync(path.join(WROOT, 'assets', 'phone-variants.json'), 'utf8'));
   for (const k of Object.keys(pv)) if (fs.existsSync(path.join(WROOT, k))) delete pv[k];
   Object.assign(pv, wpv);
+  for (const k of Object.keys(pv)) if (BRAND_FILE.test(path.posix.basename(k))) delete pv[k];   // (brand liveries stay out)
   for (const [k, v] of Object.entries(pv)) if (!files.has(k) || !files.has(v)) throw new Error(`phone variant ${k} -> ${v} missing`);
   const put = (rel, text) => { const p = path.join(OVERLAY, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); files.set(rel, p); };
   fs.rmSync(OVERLAY, { recursive: true, force: true });

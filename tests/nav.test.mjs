@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
-import { approachGeometry, findApproach, runwayEnds, glideslopeDots } from '../src/flight/fixedwing-autopilot.js';
+import { approachGeometry, findApproach, keepApproach, runwayEnds, glideslopeDots } from '../src/flight/fixedwing-autopilot.js';
 import { navData, ilsFor } from '../src/avionics/nav.js';
 import { createRoute, findRunwayEnd, buildApproach, courseTo, NM } from '../src/nav/route.js';
 import { createLnav } from '../src/nav/lnav.js';
@@ -14,7 +14,7 @@ const KT = 0.514444, FT = 0.3048, DEG = 180 / Math.PI, RAD = Math.PI / 180;
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url), 'utf8'));
 const REGION = JSON.parse(readFileSync(new URL('../data/sf/region.json', import.meta.url), 'utf8'));
 const SPECS = {};
-for (const id of ['a320neo', 'b737', 'f16', 'f22', 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
+for (const id of ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 
 // ---- fake world: flat ground at 4 m, the real runway rectangles ---------------------------------------------------
 const ELEV = 4;
@@ -858,6 +858,18 @@ for (const [what, edit] of [['clearApproach', (f, r) => r.clearApproach()], ['cl
     check('Glide slope: GPWS dots on a 3.5° end (on the path ≈ 0, 1.5 dots low = −1.5 at 1 dot = 0.408°), 3° ends / no end bit-identical to (θ − 3) / 0.35, gs- / gsTan-only ends alike',
       Math.abs(onP) < 1e-4 && Math.abs(low + 1.5) < 1e-4 && same3 && Math.abs(viaGs - full) < 1e-12 && Math.abs(viaTan - full) < 1e-12 && e.gsDeg === 3.5 && e3.gsDeg === 3,
       `on ${onP.toExponential(2)}, low ${low.toFixed(5)}, 3° same ${same3}, gs ${viaGs - full}, gsTan ${viaTan - full}`);
+  }
+  // GPWS Mode 5's runway (src/audio/index.js computeIls re-picks every second): findApproach skips an end within 1500 m
+  // of its aim point, keepApproach keeps the end picked further out through the short final (150..1500 m, still ahead)
+  {
+    const L = runwayEnds(RUNWAYS).find((r) => r.name === 'KSFO 28L'), at = (d) => [L.aimX - L.dx * d, L.aimZ - L.dz * d];
+    const c = L.course, p0 = findApproach(RUNWAYS, ...at(1600), c, 20000);
+    const lostOld = findApproach(RUNWAYS, ...at(1200), c, 20000) === null;
+    const kept = [1200, 600, 200].every((d) => keepApproach(p0, RUNWAYS, ...at(d), c, 20000) === p0);
+    const dropped = keepApproach(p0, RUNWAYS, ...at(100), c, 20000) !== p0 && keepApproach(p0, RUNWAYS, ...at(1200), c + Math.PI, 20000) !== p0
+      && keepApproach(null, RUNWAYS, ...at(1200), c, 20000) === null && keepApproach(p0, RUNWAYS, ...at(5000), c, 20000) === findApproach(RUNWAYS, ...at(5000), c, 20000);
+    check('GPWS runway: keepApproach keeps the end on the short final (1200 / 600 / 200 m, where findApproach finds none), drops it under 150 m, heading away or with none picked',
+      p0 === L && lostOld && kept && dropped, `picked ${p0 && p0.name}, findApproach at 1200 m ${lostOld ? 'null' : 'found'}, kept ${kept}, dropped ${dropped}`);
   }
   // route approach: the IF level (intercepting the path from below) and the FAF, where that level meets the path, both
   // from the end's glide path: higher IF level on 3.5°, the FAF on the 3.5° path (not the 3° one)

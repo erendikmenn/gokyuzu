@@ -1,0 +1,78 @@
+{
+ "note": "Landmark grade zones for tools/geo/terrain_grade_zones.py (applied by terrain_build.py after the airport flattening). poly = [[x, z], ...] in the local frame of data/ist/region.json (m), h = target height (m MSL), blend = smoothstep width outside the polygon (m). enabled=false: not applied until the landmark model is re-anchored to the graded ground in the same change (and the terrain-sampled tiles are rebuilt with the bake).",
+ "zones": [
+  {
+   "id": "dolmabahce_garden",
+   "enabled": false,
+   "note": "Dolmabahçe's garden front, 1-40 m inland of the OSM coastline (way 4512609): the Copernicus DSM keeps ~8 m here (building / canopy residue), the garden is ~2 m; the _ty model's apron and wings are anchored to today's ground.",
+   "poly": [
+    [
+     1864.3,
+     -1362.8
+    ],
+    [
+     1870.7,
+     -1369.9
+    ],
+    [
+     2342.0,
+     -1560.3
+    ],
+    [
+     2372.9,
+     -1573.0
+    ],
+    [
+     2428.6,
+     -1594.6
+    ],
+    [
+     2467.4,
+     -1609.9
+    ],
+    [
+     2525.5,
+     -1632.8
+    ],
+    [
+     2564.8,
+     -1648.2
+    ],
+    [
+     2550.6,
+     -1684.5
+    ],
+    [
+     2511.2,
+     -1669.1
+    ],
+    [
+     2453.1,
+     -1646.2
+    ],
+    [
+     2414.4,
+     -1630.9
+    ],
+    [
+     2358.6,
+     -1609.2
+    ],
+    [
+     2327.3,
+     -1596.4
+    ],
+    [
+     1855.8,
+     -1405.9
+    ],
+    [
+     1835.1,
+     -1388.7
+    ]
+   ],
+   "h": 2.0,
+   "blend": 20.0
+  }
+ ]
+}

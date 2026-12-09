@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isNetworkError } from '../core/assets.js';
 import { airportFiles } from './airports_ground.js';
+import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
 
 let manifestP = null;
 export function assetManifest(loader) {
@@ -32,7 +33,7 @@ export async function loadBuildings(meta, ctx, colliders) {
     const gltf = await ctx.loader.loadGLTF(airportFiles.base + file);
     const merged = groundAndMerge(gltf.scene, meta, ctx, { groups: drapeGroups });
     for (const m of merged) root.add(m);
-    emissive = collectEmissive(merged);
+    emissive = collectEmissive(merged.filter((m) => !m.userData.shadowProxy));
   } else {
     const m = fallbackExtrusions(meta, ctx);
     root.add(m);
@@ -42,7 +43,7 @@ export async function loadBuildings(meta, ctx, colliders) {
 }
 
 /** Drop every top-level node onto the terrain (its origin = footprint anchor), then merge meshes by material. */
-export function groundAndMerge(scene, meta, ctx, { castShadow = true, groups = null } = {}) {
+export function groundAndMerge(scene, meta, ctx, { castShadow = true, groups = null, proxy = shadowProxyOn() } = {}) {
   const [ox, oz] = meta.origin;
   const byMat = new Map();
   scene.updateMatrixWorld(true);
@@ -68,14 +69,17 @@ export function groundAndMerge(scene, meta, ctx, { castShadow = true, groups = n
     });
   }
   const out = [];
+  const bySide = new Map();   // shadow side → [{ mesh, entries, starts }] (casters for one shadow proxy)
   for (const [mat, entries] of byMat) {
     const norm = entries.map((e) => normalizeGeo(e.geo));
     const merged = mergeGeometries(norm, false);
     if (!merged) continue;
     let start = 0;
+    const starts = [];
     norm.forEach((g, k) => {
       const count = g.attributes.position.count;
       entries[k].info.ranges.push([merged, start, count]);
+      starts.push([start, count]);
       start += count;
     });
     merged.computeBoundingSphere();
@@ -84,9 +88,36 @@ export function groundAndMerge(scene, meta, ctx, { castShadow = true, groups = n
     m.castShadow = castShadow;
     m.receiveShadow = true;
     out.push(m);
+    if (castShadow && proxy && proxyCaster(m)) {
+      const k = shadowSideOf(mat);
+      if (!bySide.has(k)) bySide.set(k, []);
+      bySide.get(k).push({ mesh: m, entries, starts });
+    }
+  }
+  // every material's mesh is one shadow draw per cascade: the buildings cast through one shadow-only proxy per face
+  // side instead (src/core/shadow-proxy.js; the same shadow map), draped with them (its ranges join the nodes' groups)
+  for (const [side, list] of bySide) {
+    if (list.length < 2) continue;
+    if (!proxiesSupported(ctx.renderer)) break;   // (node path: the meshes keep casting, no geometry copy)
+    const geo = proxyGeometry(list.map((c) => c.mesh.geometry));
+    const p = shadowProxy(ctx.renderer, geo, side);
+    if (!p) break;   // (node path: the meshes keep casting)
+    let base = 0;
+    for (const c of list) {
+      c.mesh.castShadow = false;
+      c.starts.forEach(([start, count], k) => c.entries[k].info.ranges.push([geo, base + start, count]));
+      base += c.mesh.geometry.attributes.position.count;
+    }
+    p.name = `apt-bld-shadow-${side}`;
+    out.push(p);
   }
   if (groups) groups.push(...nodeInfo.filter((n) => n.ranges.length));
   return out;
+}
+
+/** ?aptshadowproxy=0: every material's mesh casts itself again (A/B). */
+function shadowProxyOn() {
+  return typeof location === 'undefined' || new URLSearchParams(location.search).get('aptshadowproxy') !== '0';
 }
 
 function push(map, mat, geo, info) {
@@ -126,7 +157,7 @@ function collectEmissive(meshes) {
   for (const m of meshes) {
     const mat = m.material;
     if (mat.emissiveMap || /glass|win|night|lamp|light/i.test(mat.name)) {
-      const NIGHT = { fac_terminal: 1.1, fac_glass: 1.0, fac_office: 1.2, fac_garage: 1.0, fac_mil_stucco: 1.0, glass_cab: 0.8 };
+      const NIGHT = { fac_terminal: 1.1, fac_glass: 1.0, fac_office: 1.2, fac_garage: 1.0, fac_mil_stucco: 1.0, glass_cab: 0.8, glass_cab_ist: 0.8 };
       mat.userData.nightMax = mat.userData.nightMax ?? NIGHT[mat.name] ?? (mat.emissiveMap ? 1.2 : 1.0);
       if (!mat.emissiveMap && mat.emissive && mat.emissive.getHex() === 0) mat.emissive.set(0xffc98a);
       out.push(mat);

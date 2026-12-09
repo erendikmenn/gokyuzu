@@ -117,6 +117,7 @@ export function checkScore(body, { rules, stage, now }) {
   if (typeof mission !== 'string' || !MISSION_RE.test(mission)) return fail('mission');
   const rule = missionRule(rules, mission, stage);
   if (!rule) return fail('mission');
+  if (rule.archived) return fail('archived');   // a retuned mission's old board: readable (checkTop), no new entries
   const day = checkDay(body.day, now, 1, 1);
   if (!day.ok || (day.day && rule.daily === false) || (!day.day && rule.dailyOnly)) return fail('day');
   const wk = checkWeek(rule, rules, now, true);

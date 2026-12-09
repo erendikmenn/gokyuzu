@@ -1,0 +1,141 @@
+// Night sky (docs/visual/gece.md "sky"): an analytic night dome instead of the day sky LUT, a moon disk with its real
+// phase, ~1800 stars as one THREE.Points draw. WebGL only and night pages only (NIGHTFX.sky): the day sky program is the
+// same program as before (SF_NIGHT_SKY is a define), the node path keeps its LUT sky.
+//
+// Dome radiance (linear, before Neutral tone mapping at exposure 1): a zenith floor of airglow + starlight
+// (≈ 0.003, bluish) and the city's sodium / LED skyglow toward the horizon, 0.024 · exp(−elevation / 0.11 rad), stronger
+// toward the map's city centres (a bright dome over the centre, darker over the sea / the countryside). The environment
+// map is baked from the same shader without the moon disk (no stars either: they are not in the env scene), which also
+// fixes the night PMREM that lit the cockpit and the buildings like dusk.
+import * as THREE from 'three';
+
+/** City glow centres per map (world x, z, weight): İstanbul — Şişli / Beyoğlu, the historic peninsula, Kadıköy / Ataşehir. */
+const GLOW_CENTRES = {
+  ist: [[2500, -2500, 1.0], [-1000, 2500, 0.8], [9000, 3500, 0.8]],
+};
+
+export const NIGHT_SKY_PARS = /* glsl */`
+#ifdef SF_NIGHT_SKY
+uniform vec3 uMoonDir; uniform vec3 uRealSun; uniform float uMoonOn; uniform vec3 uGlowC[3]; uniform float uGlowIso;
+float nsHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+vec3 nightSky(vec3 dir, float horizon) {
+  float el = asin(clamp(dir.y, -1.0, 1.0));
+  vec2 dh = normalize(dir.xz + vec2(1e-5, 0.0));
+  float g = uGlowIso;
+  for (int i = 0; i < 3; i++) {
+    vec2 to = uGlowC[i].xy - uCamPos.xz; float dd = length(to);
+    float ang = 0.5 + 0.5 * dot(dh, to / max(dd, 1.0));
+    g += uGlowC[i].z * exp(-dd / 30000.0) * mix(1.0, ang * ang * ang, smoothstep(3000.0, 15000.0, dd));
+  }
+  float e = max(el - horizon, 0.0);
+  vec3 col = vec3(0.0022, 0.0028, 0.0045) + vec3(1.0, 0.72, 0.38) * 0.024 * exp(-e / 0.11) * min(g, 1.2);
+  // below the horizon (the environment map's lower half): the dark ground with the city's light on it
+  col = mix(vec3(1.0, 0.76, 0.56) * 0.006 * g, col, smoothstep(horizon - 0.02, horizon + 0.005, el));
+  if (uMoonOn > 0.5) {
+    float cm = dot(dir, uMoonDir);
+    float d = acos(clamp(cm, -1.0, 1.0));
+    const float MR = 0.0085;   // (angular radius: ~1.9 × the real 0.26°, so the disk reads at phone resolution)
+    float fwR = fwidth(d) / MR;   // (the disk edge's derivative, taken before the non-uniform branch)
+    if (d < MR * 1.2) {
+      vec3 t1 = normalize(cross(uMoonDir, vec3(0.0, 1.0, 0.0))), t2 = cross(t1, uMoonDir);
+      vec3 off = dir - uMoonDir * cm;
+      vec2 p = vec2(dot(off, t1), dot(off, t2)) / MR;
+      float r = length(p);
+      vec3 n = p.x * t1 + p.y * t2 - sqrt(max(1.0 - r * r, 0.0)) * uMoonDir;   // (the hemisphere facing the camera)
+      float lit = smoothstep(-0.03, 0.10, dot(n, uRealSun));                 // phase: lit by the real sun
+      float maria = 0.82 - 0.24 * smoothstep(0.45, 0.8, 0.5 + 0.5 * sin(p.x * 4.7 + 1.3) * sin(p.y * 3.9 - 0.6 + p.x));
+      float aa = 1.0 - smoothstep(1.0 - 1.5 * fwR, 1.0, r);
+      col = mix(col, vec3(1.0, 0.96, 0.88) * (0.012 + 0.95 * lit * maria), aa);
+    }
+    col += vec3(0.62, 0.70, 0.95) * (0.015 * exp(-d / 0.07) + 0.045 * exp(-d / 0.012)) * (1.0 - step(d, MR));
+  }
+  return col;
+}
+#endif
+`;
+
+/** The night branch of the dome's main(): replaces the LUT sample (col) when SF_NIGHT_SKY is defined. */
+export const NIGHT_SKY_MAIN = /* glsl */`
+#ifdef SF_NIGHT_SKY
+        col = nightSky(dir, horizon);
+#endif
+`;
+
+/** After the colour space conversion: ±0.5/255 dither against banding in the dark gradient (the visible dome only). */
+export const NIGHT_SKY_DITHER = /* glsl */`
+#ifdef SF_NIGHT_SKY
+        gl_FragColor.rgb += (nsHash(gl_FragCoord.xy) - 0.5) / 255.0 * uMoonOn;
+#endif
+`;
+
+export function nightSkyUniforms(mapId, moonDir, realSun) {
+  const c = GLOW_CENTRES[mapId] || [];
+  const glow = [0, 1, 2].map((i) => new THREE.Vector3(...(c[i] || [0, 0, 0])));
+  return {
+    uMoonDir: { value: moonDir.clone() }, uRealSun: { value: realSun.clone() }, uMoonOn: { value: 1 },
+    uGlowC: { value: glow }, uGlowIso: { value: c.length ? 0.35 : 0.8 },
+  };
+}
+
+/**
+ * ~1800 stars as one Points draw, a child of the sky dome (same centre and scale). Magnitudes follow the naked-eye count
+ * law N(<m) ∝ 10^(0.5 m) from −1 to 5.2 (a light-polluted city sky: the fainter ones never show); colour from a B−V
+ * spread; they fade toward the horizon (extinction + the city's skyglow) and scintillate slightly. Seeded: the same
+ * sky every visit. Display-space output (toneMapped: false), additive.
+ */
+export function createStars(count = 1800) {
+  let s = 1234567;
+  const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const pos = new Float32Array(count * 3), mag = new Float32Array(count), col = new Float32Array(count * 3);
+  const a = 10 ** (0.5 * -1.0), b = 10 ** (0.5 * 5.2);
+  for (let i = 0; i < count; i++) {
+    const z = rnd() * 2 - 1, ph = rnd() * Math.PI * 2, r = Math.sqrt(1 - z * z);
+    pos.set([r * Math.cos(ph) * 0.97, z * 0.97, r * Math.sin(ph) * 0.97], i * 3);
+    mag[i] = Math.log10(a + rnd() * (b - a)) / 0.5;
+    const bv = rnd();   // 15 % blue-white, 55 % white, 30 % yellow-orange
+    const c = bv < 0.15 ? [0.80, 0.88, 1.0] : bv < 0.70 ? [1.0, 0.98, 0.95] : [1.0, 0.86, 0.66];
+    col.set(c, i * 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aMag', new THREE.BufferAttribute(mag, 1));
+  geo.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.ShaderMaterial({
+    name: 'sf-stars',
+    uniforms: { uTime: { value: 0 }, uPx: { value: 1 }, uCapCss: { value: 1e3 } },
+    vertexShader: /* glsl */`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      attribute float aMag; attribute vec3 aCol;
+      uniform float uTime; uniform float uPx; uniform float uCapCss;
+      varying vec3 vCol;
+      void main() {
+        float up = normalize(position).y;
+        float f = pow(10.0, -0.4 * aMag);                       // flux relative to magnitude 0
+        float vis = smoothstep(0.02, 0.30, up);                // extinction + skyglow near the horizon
+        float tw = 1.0 + (0.08 + 0.25 * (1.0 - vis)) * sin(uTime * (7.0 + fract(aMag * 13.7) * 9.0) + aMag * 41.0);
+        float size = (2.5 + 1.3 * clamp(2.0 - aMag, 0.0, 3.5)) * uPx;
+        vCol = aCol * clamp(0.10 + f * 6.0, 0.0, 2.0) * vis * tw;
+        gl_PointSize = min(size, uCapCss * uPx);   // (uPx: drawing-buffer px per CSS px now; high-DPR displays: at most 1.5 CSS px)
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        if (vis <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: /* glsl */`
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      varying vec3 vCol;
+      void main() {
+        #include <logdepthbuf_fragment>
+        vec2 c = gl_PointCoord * 2.0 - 1.0;
+        float k = exp(-dot(c, c) * 2.5);
+        gl_FragColor = vec4(vCol * k, 1.0);
+      }`,
+    transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, toneMapped: false, fog: false,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.name = 'sf-stars';
+  pts.frustumCulled = false;
+  pts.renderOrder = -999;
+  return pts;
+}

@@ -16,6 +16,7 @@ import { shared } from './shared.js';
 import { STAR, ARROW, injectPartsCSS, starRow, createPointer, showLeaderboard } from './mission-parts.js';   // (shared with the free-flight panel)
 import { AIRCRAFT_SHORT, LEVEL_LABEL, MISSIONS } from '../missions/catalog.js';
 import { fmtDist, fmtInt, fmtTime, bearing, wrap180, dayLabel, FT } from '../missions/util.js';
+import { hoverReadout } from '../missions/objectives.js';
 import { ASSIST_MANUAL_NOTE } from './assist-hud.js';   // assisted flight: a mission flown by hand suspends it
 import { storedSettings } from '../core/settings.js';
 
@@ -39,6 +40,7 @@ const CSS = `
 .gkq-s3.on { display: flex; }
 .gkq-s3 svg { width: calc(18px * var(--ps, 1)); height: calc(18px * var(--ps, 1)); fill: var(--gk-orange-2); flex: 0 0 auto; transition: transform .12s linear; }
 .gkq-dv.up { color: #9fe0ff; } .gkq-dv.down { color: #ffd08a; }
+.gkq-dv.ok { color: #8fe3a0; } .gkq-dv.warn { color: #ffc46b; }
 .gkq-steps { display: flex; gap: 3px; margin-top: calc(6px * var(--ps, 1)); }
 .gkq-steps i { flex: 1 1 0; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .14); }
 .gkq-steps i.done { background: var(--gk-teal); } .gkq-steps i.cur { background: rgba(255, 162, 74, .8); }
@@ -226,7 +228,16 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       arrow.style.transform = `rotate(${Math.round(rel)}deg)`;
       dist = fmtDist(d);
       if (distEl.textContent !== dist) distEl.textContent = dist;
-      const showDv = o.def.type === 'gates' || o.def.type === 'hover' || o.def.type === 'bridge';
+      if (o.def.type === 'hover') {
+        // the hover's own height band and which condition stops the timer (objectives.js hoverReadout: the same check as
+        // Hover.update): "12 m (5–15, +4)", ▲ / ▼ outside the band, "hız" too fast, "uzak" off the circle, "yerde"
+        const { text: txt, ok: good } = hoverReadout(o.def, s);
+        if (dvEl.textContent !== txt) dvEl.textContent = txt;
+        setCls(dvEl, 'up', false); setCls(dvEl, 'down', false); setCls(dvEl, 'ok', good); setCls(dvEl, 'warn', !good);
+        return;
+      }
+      setCls(dvEl, 'ok', false); setCls(dvEl, 'warn', false);
+      const showDv = o.def.type === 'gates' || o.def.type === 'bridge';
       const dv = (tg.y - s.y) / FT;
       const dvTxt = showDv && Math.abs(dv) >= 40 ? `${dv > 0 ? '▲' : '▼'} ${fmtInt(Math.abs(Math.round(dv / 10) * 10))} ft` : '';
       if (dvEl.textContent !== dvTxt) { dvEl.textContent = dvTxt; setCls(dvEl, 'up', dv > 0); setCls(dvEl, 'down', dv < 0); }
@@ -248,6 +259,8 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       el('span', null, g, 'Hedef');
       g.append(m.goal);
       if (m.note) el('div', 'gkq-note', c, `Bugünün farkı: ${m.note}`);
+      if (m.conditions) el('div', 'gkq-note', c, m.conditions);   // night / wind (catalog buildMission)
+      if (m.notice) el('div', 'gkq-note', c, m.notice);   // a versioned mission (new leaderboard)
       if (m.manual && storedSettings().assist !== false) el('div', 'gkq-note', c, ASSIST_MANUAL_NOTE);   // (the setting is not changed)
       criteria(c, m);
       const keys = el('div', 'gkq-keys', c);
@@ -281,7 +294,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
         const rows = el('div', 'gkq-rows', c);
         for (const [label, value, pts] of r.rows) {
           const row = el('div', 'gkq-row', rows);
-          el('span', null, row, label); el('em', null, row, value || ''); el('b', null, row, pts ? `+${fmtInt(pts)}` : '');
+          el('span', null, row, label); el('em', null, row, value || ''); el('b', null, row, pts ? `${pts > 0 ? '+' : ''}${fmtInt(pts)}` : '');   // (a penalty row: no '+')
         }
       }
       if (r.ok && !r.newBest && r.prevBest > 0) el('div', 'gkq-best', c, `En iyin: ${fmtInt(r.prevBest)} puan`);
@@ -294,7 +307,7 @@ export function createMissionUI(hud, { touch = false, input = null, category = '
       onEnter = primary;
       // leaderboard (src/net/leaderboard.js): shown only when the service answers
       const lb = el('div', 'gkq-lb', c);
-      showLeaderboard(lb, { board: m.id, day: m.day || '', ok: r.ok, score: r.score, stars: r.stars, sec: r.time, ac: m.aircraft, title: m.day ? 'Günün sıralaması' : 'Sıralama',
+      showLeaderboard(lb, { board: m.board || m.id, day: m.day || '', ok: r.ok, score: r.score, stars: r.stars, sec: r.time, ac: m.aircraft, title: m.day ? 'Günün sıralaması' : 'Sıralama',
         assisted: !!r.assisted }).catch(() => {});   // (r.assisted: src/retention/mission-hooks.js → the "Destekli" list)
     },
     debug() { return { strip: root.classList.contains('on') ? `${objEl.textContent} ${progEl.textContent} ${time.textContent}` : null, card: card ? card.className : null, pointer: ptr.state, dist }; },

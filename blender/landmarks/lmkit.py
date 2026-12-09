@@ -531,6 +531,11 @@ class Meta:
         self.d = {'id': lid, 'name': name, 'collision': [], 'lights': [], 'lods': [], 'tris': {}}
         self.anchor = None      # current ground anchor (x, g, z) for the next primitives
 
+    def clear(self, pts):
+        """Tree clearing zone: a 2D polygon [(x, y), ...] in the landmark frame where the city tree layer places no
+        tree (src/world-sf/clear-zones.js). Stored in Three local coords [x, z]."""
+        self.d.setdefault('clear', []).append([[round(float(x), 2), round(float(-y), 2)] for x, y in pts])
+
     def box(self, lo, hi, name=None, yaw=0.0):
         """Axis-aligned (in the landmark frame, optionally yawed about Z by `yaw` rad around its center) box."""
         lo, hi = V(lo), V(hi)

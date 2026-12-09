@@ -20,7 +20,7 @@ For anything bigger than a small fix, open an issue first so we can agree on the
 
 ## Setting up
 
-You need Node.js 22 or newer and git. The game code is plain ES modules served as they are: there is no build step for
+You need Node.js 22.15 or newer and git (tests/runtime-wiring.test.mjs needs `module.registerHooks`; older Node skips it). The game code is plain ES modules served as they are: there is no build step for
 development.
 
 ```sh
@@ -219,7 +219,7 @@ The [pull request template](.github/PULL_REQUEST_TEMPLATE.md) repeats this:
 
 Katkın için teşekkürler! Kısaca:
 
-- **Kurulum:** Node.js 22+, sonra `npm install`. Oyun dosyaları git'te değildir: `node tools/assets/fetch_pack.mjs`
+- **Kurulum:** Node.js 22.15+ (tests/runtime-wiring.test.mjs `module.registerHooks` ister; eski Node bu dosyayı atlar), sonra `npm install`. Oyun dosyaları git'te değildir: `node tools/assets/fetch_pack.mjs`
   markasız varlık paketini GitHub Releases'tan indirip doğrular, ardından `node tools/serve.mjs` çalıştır. Hızlı
   başlangıç için `node tools/serve.mjs --assets-from https://fs.erenailab.com` yalnızca oyunun istediği dosyaları
   canlı siteden bir kez indirir; toplu indirme yapma lütfen. Adres: http://localhost:5173/.

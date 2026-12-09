@@ -186,6 +186,43 @@ def plaster_tex(lod, name, base, seed=341, bands=True):
     return texture(f'{name}{lod}', f, 'jpg')
 
 
+def palace_facade_tex(lod, name='ist_palacebay', seed=383, aspect=1.6):
+    """Dolmabahçe (_ty) baroque bay: one window bay x one storey per tile (aspect = tile height / width): cream
+    plaster between light pilasters on the tile edges, a round-headed tall window with a moulded frame and a hood
+    over it, a sill band, the storey cornice (shadow line under a light band) at the top."""
+    size = 512 if lod == 0 else 128
+
+    def f():
+        h = w = size
+        yy, xx = np.mgrid[0:h, 0:w]
+        u = xx / w                                       # 0..1 across the bay
+        v = 1 - yy / h                                   # 0 bottom .. 1 top
+        base = srgb('#E6E0D2')[None, None, :] * (1 + 0.04 * fbm(h, w, seed, 4, 4) + 0.02 * fbm(h, w, seed + 1, 3, 24))[:, :, None]
+        img = base.copy()
+        light, shade = srgb('#F4F0E7'), srgb('#B9B1A0')
+        pil = (u < 0.1) | (u > 0.9)
+        img = np.where(pil[:, :, None], light[None, None, :] * (1 + 0.03 * fbm(h, w, seed + 2, 3, 8))[:, :, None], img)
+        img = np.where(((np.abs(u - 0.1) < 0.008) | (np.abs(u - 0.9) < 0.008))[:, :, None], shade[None, None, :], img)
+        # sill band and storey cornice
+        img = np.where(((v > 0.10) & (v < 0.13))[:, :, None], light[None, None, :], img)
+        img = np.where(((v > 0.86) & (v < 0.89))[:, :, None], shade[None, None, :], img)
+        img = np.where((v >= 0.89)[:, :, None], light[None, None, :], img)
+        # round-headed window (arch round in metres: the tile is `aspect` times as tall as wide)
+        ww, y0, y1 = 0.36, 0.17, 0.66                    # width (u), sill, springing (v)
+        r = ww / 2
+        ay = (v - y1) * aspect                           # metric-ish, in bay widths
+        win = (np.abs(u - 0.5) < r) & (v > y0) & ((v <= y1) | (np.hypot(u - 0.5, ay) < r))
+        fr_out = (np.abs(u - 0.5) < r + 0.035) & (v > y0 - 0.015) & ((v <= y1) | (np.hypot(u - 0.5, ay) < r + 0.035))
+        img = np.where((fr_out & ~win)[:, :, None], srgb('#CEC5B1')[None, None, :], img)
+        hood = (np.abs(u - 0.5) < r + 0.07) & (np.abs(v - (y1 + (r + 0.05) / aspect)) < 0.012)
+        img = np.where(hood[:, :, None], shade[None, None, :], img)
+        g = srgb('#2A3137')[None, None, :] * (1 + 0.12 * fbm(h, w, seed + 5, 3, 6))[:, :, None]
+        bar = (np.abs(u - 0.5) < 0.006) | (np.abs(v - (y0 + y1) / 2) < 0.006 * aspect)
+        img = np.where(win[:, :, None], np.where(bar[:, :, None], srgb('#D8D0BE')[None, None, :], g), img)
+        return img
+    return texture(f'{name}{lod}', f, 'jpg')
+
+
 def slate_tex(lod, name='ist_slate', base='#4E555C', seed=351):
     size = 256 if lod == 0 else 64
 
@@ -196,6 +233,39 @@ def slate_tex(lod, name='ist_slate', base='#4E555C', seed=351):
             y = int(k * h / 16)
             img[y:y + max(1, h // 128)] *= 0.75
         return img
+    return texture(f'{name}{lod}', f, 'jpg')
+
+
+def shop_tex(lod, name='ist_shop', seed=393):
+    """Galata Köprüsü lower level (_ty): one tile = 3 restaurant fronts (12 m) over the ~4.2 m storey. From the bottom:
+    dark plinth, glazed fronts with mullions and warm-lit bays, a coloured sign board per shop, the white awning band."""
+    size = 256 if lod == 0 else 64
+
+    def f():
+        h = w = size
+        r = rng(seed)
+        yy, xx = np.mgrid[0:h, 0:w]
+        u, v = xx / w, 1 - yy / h
+        img = np.zeros((h, w, 3)) + srgb('#2B3136')[None, None, :]
+        shop = np.minimum((u * 3).astype(int), 2)
+        bay = (u * 12).astype(int)
+        lit = r.random(12) < 0.55
+        warm = np.where(lit[bay][:, :, None], srgb('#B88E58')[None, None, :], srgb('#2B3136')[None, None, :])
+        front = (v > 0.08) & (v < 0.62)
+        img = np.where((front & (v > 0.14) & (v < 0.56))[:, :, None], warm * (0.85 + 0.15 * fbm(h, w, seed, 2, 4))[:, :, None], img)
+        mull = (np.abs((u * 12) % 1 - 0.5) > 0.44) | (np.abs((u * 3) % 1 - 0.5) > 0.47)
+        img = np.where((front & mull)[:, :, None], srgb('#D6D6D0')[None, None, :], img)
+        img = np.where((v <= 0.08)[:, :, None], srgb('#3A3936')[None, None, :], img)
+        pal = [srgb(c) for c in ('#B8322A', '#E0B43A', '#2E5E9A', '#F2F0EA', '#3F7A4A', '#C8502E')]
+        cols = np.array([pal[int(i)] for i in r.integers(0, len(pal), 3)])
+        sign = (v >= 0.62) & (v < 0.78)
+        img = np.where(sign[:, :, None], cols[shop], img)
+        txt = sign & (v > 0.66) & (v < 0.74) & ((u * 3) % 1 > 0.2) & ((u * 3) % 1 < 0.8) & ((xx // 3) % 3 != 0)
+        img = np.where(txt[:, :, None], srgb('#F4F1E8')[None, None, :] * 0.9 + cols[shop] * 0.1, img)
+        awn = v >= 0.78
+        stripe = 0.93 + 0.07 * (((v - 0.78) * 40).astype(int) % 2)
+        img = np.where(awn[:, :, None], srgb('#ECEAE3')[None, None, :] * stripe[:, :, None], img)
+        return np.clip(img, 0, 1)
     return texture(f'{name}{lod}', f, 'jpg')
 
 
@@ -256,6 +326,13 @@ def mats(lod):
             'white': flat('white', '#EFEBE2'),
             'slate': flat('slate', '#4E555C', rough=0.6),
             'tile': flat('tile', '#9C5B42'),
+            'tile_red': flat('tile_red', '#B9573A'),
+            'drum_w': flat('drumw_emit', '#E6E1D6', emissive=lin('#FFD9A8'), emissive_strength=0.25),
+            'annex': flat('annex_emit', '#E9E4D9', emissive=lin('#FFD9A8'), emissive_strength=0.2),
+            'kiz_stone': flat('kizstone_emit', '#B8AD96', emissive=lin('#FFD9A8'), emissive_strength=0.25),
+            'palace_ty': flat('palacety_emit', '#DED8CA', emissive=lin('#FFE2B8'), emissive_strength=0.2),
+            'garden': flat('garden', '#6F8550', rough=0.95),
+            'rail_dark': flat('rail_dark', '#2C3034', rough=0.5),
             'dark': flat('dark', '#1B1F23', rough=0.5),
             'gold': flat('gold', '#C9A447', rough=0.35, metal=0.9),
             'paint': flat('paint', '#C4C8CA', rough=0.55),
@@ -273,6 +350,8 @@ def mats(lod):
             'sky_glass': flat('sky_glass', '#B2BCC3', rough=0.2, metal=0.3),
             'steel': flat('steel', '#4C5358', rough=0.45, metal=0.5),
             'tvbud': flat('tvbud', '#C9CCCC', rough=0.6),
+            'shop': flat('shop_emit', '#5A4C42', emissive=lin('#FFD9A8'), emissive_strength=0.25),
+            'rail_teal': flat('rail_teal', '#9FBDB8', rough=0.55),
             'sky_solid': flat('sky_solid', '#E6E6E4', rough=0.6),
         }
         _M[lod] = M
@@ -280,6 +359,16 @@ def mats(lod):
     st = stone_tex(lod)
     wall = arched_window_tex(lod, 'ist_wallwin', cols=1, rows=1, win_w=0.30, win_h=0.62, y_center=0.48)
     drum = arched_window_tex(lod, 'ist_drumwin', base='#CFC5AF', cols=1, rows=1, win_w=0.42, win_h=0.78, y_center=0.5)
+    # Kız Kulesi (_ty): white-plastered storey / annexes with small windows
+    drum_w = arched_window_tex(lod, 'ist_drumwin_w', base='#EDE8DC', seed=333, cols=1, rows=1, win_w=0.22, win_h=0.42,
+                               y_center=0.55)
+    annex = arched_window_tex(lod, 'ist_annexwin', base='#EFEBE2', seed=335, cols=1, rows=1, win_w=0.3, win_h=0.58,
+                              y_center=0.47, frame='#8E8676')
+    # Kız Kulesi (_ty) shaft: weathered rubble-and-ashlar with a small arched window per 4 x 4 m tile
+    kiz = arched_window_tex(lod, 'ist_kizstone', base='#C0B59E', seed=337, cols=1, rows=1, win_w=0.16, win_h=0.3,
+                            y_center=0.55, frame='#7E7464')
+    # Dolmabahçe (_ty): one baroque window bay per storey tile
+    pal = palace_facade_tex(lod)
     ld = lead_tex(lod)
     rb = rubble_tex(lod)
     oc = plaster_tex(lod, 'ist_ochre', '#D39A6C', seed=343)
@@ -311,6 +400,14 @@ def mats(lod):
         'white': material(p + 'white', albedo=wh, rough=0.8),
         'slate': material(p + 'slate', albedo=sl, rough=0.6),
         'tile': material(p + 'tile', color=lin('#9C5B42'), rough=0.8),
+        'tile_red': material(p + 'tile_red', color=lin('#B9573A'), rough=0.8),
+        'drum_w': material(p + 'drumw_emit', albedo=drum_w, rough=0.85, emissive_img=drum_w, emissive_strength=0.28),
+        'annex': material(p + 'annex_emit', albedo=annex, rough=0.85, emissive_img=annex, emissive_strength=0.22),
+        'kiz_stone': material(p + 'kizstone_emit', albedo=kiz, rough=0.9, emissive_img=kiz, emissive_strength=0.25),
+        'palace_ty': material(p + 'palacety_emit', albedo=pal, rough=0.75, emissive_img=pal, emissive_strength=0.22),
+        'garden': material(p + 'garden', albedo=plaster_tex(lod, 'ist_lawn', '#6F8550', seed=385, bands=False), rough=0.95),
+        'rail_dark': material(p + 'raildark_clip', albedo=tx.railing_texture(f'ist_raildark{lod}', color='#2C3034', w=64, h=64),
+                              alpha_img=True, rough=0.5, double_sided=True),
         'dark': material(p + 'dark', color=lin('#1B1F23'), rough=0.5),
         'gold': material(p + 'gold', color=lin('#C9A447'), rough=0.35, metal=0.9),
         'paint': material(p + 'paint', albedo=pa, rough=0.5),
@@ -318,6 +415,10 @@ def mats(lod):
         'concrete': material(p + 'concrete', albedo=ca, rough=0.9),
         'road': material(p + 'road', albedo=road, rough=0.9),
         'rail': material(p + 'rail_clip', albedo=rail, alpha_img=True, rough=0.55, double_sided=True),
+        # Galata Köprüsü (_ty): pale teal railings, restaurant fronts on the lower level (night-lit)
+        'rail_teal': material(p + 'railteal_clip', albedo=tx.railing_texture(f'ist_railteal{lod}', color='#9FBDB8', w=64, h=64),
+                              alpha_img=True, rough=0.55, double_sided=True),
+        'shop': material(p + 'shop_emit', albedo=shop_tex(lod), rough=0.6, emissive_img=shop_tex(lod), emissive_strength=0.35),
         'cable': material(p + 'steel_cable', color=lin('#A3A9AC'), rough=0.45, metal=0.5),
         'glass': material(p + 'glass_emit', albedo=ga, rough_img=go, emissive_img=ge, emissive_strength=0.9),
         'glass2': material(p + 'glass2_emit', albedo=g2a, rough=0.2, emissive_img=g2e, emissive_strength=0.9),

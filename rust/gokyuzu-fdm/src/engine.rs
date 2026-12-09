@@ -81,6 +81,8 @@ pub struct Powerplant {
     pub sig_dry: f64,
     pub wet_top: f64,
     pub sig_wet: f64,
+    /// max-thrust factor for the ISA temperature deviation (weather::oat_thrust_factor; 1 = standard day)
+    pub oat_k: f64,
 }
 
 /// Air data the engines need.
@@ -146,6 +148,7 @@ impl Powerplant {
             has_rev,
             windmill: Windmill { area: 0.0, cd: 0.0, n1k: 0.35, n1max: 0.3 },
             degraded: false,
+            oat_k: 1.0,
             dry_top,
             sig_dry,
             wet_top,
@@ -167,6 +170,7 @@ impl Powerplant {
         if h > self.dry_top { st.tmil *= sigma / self.sig_dry; }
         st.twet = if self.has_ab { e.thrust_ab * e.wet.as_ref().unwrap().interp(h, mach) } else { st.tmil };
         if self.has_ab && h > self.wet_top { st.twet *= sigma / self.sig_wet; }
+        if self.oat_k != 1.0 { st.tmil *= self.oat_k; st.twet *= self.oat_k; }
         let idle = e.idle * m::pow(sigma, 0.7) * (1.0 - mach / e.idle_mach);
         st.tidle = e.thrust * m::max2(idle, -e.idle_floor * sigma);
     }

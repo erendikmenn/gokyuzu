@@ -55,7 +55,9 @@ for (const f of files) {
       patched++;
       // (a patch layered on the game's own patch: the anchor is GLSL the game injects itself, so it must be in the
       // layered-on file's code, comments stripped; only the known layers in LAYERED)
-      const own = !allGlsl.includes(s) && (LAYERED[rel(f)] || []).some((g) => codeOf(path.join(ROOT, g)).includes(s));
+      // or (the batched terrain variant over terrain-material.js's own GLSL) in this file's code outside any replace anchor
+      const rest = codeOf(f).replace(new RegExp(String.raw`\.replace(?:All)?\(\s*${STR}`, 'g'), '');
+      const own = !allGlsl.includes(s) && ((LAYERED[rel(f)] || []).some((g) => codeOf(path.join(ROOT, g)).includes(s)) || rest.includes(s));
       check(`${at} replace '${s.slice(0, 48)}'${own ? ' (game GLSL)' : ''}`, allGlsl.includes(s) || own, 'anchor text not found in three GLSL or the game\'s own injected GLSL');
     }
   }

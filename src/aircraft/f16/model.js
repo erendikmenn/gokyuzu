@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
 import { stowedParts, matName } from '../stowed.js';
+import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 
 // URLs are resolved relative to this module so that pages outside the repo root (dev/*.html) load the same files.
 const ROOT = new URL('../../../', import.meta.url).href;
@@ -21,6 +22,9 @@ export const model = {
     screen_rwr: 'f16.rwr',
   },
   thumbnail: ROOT + 'renders/aircraft/f16/thumb.jpg',
+  // display liveries (src/aircraft/livery.js): an index the asset build writes when local brand liveries exist
+  // (blender/aircraft/f16/textures.py --livery <id>); absent → the standard paint only
+  liveriesUrl: ROOT + 'assets/aircraft/f16/liveries.json',
 };
 
 const D2R = Math.PI / 180;
@@ -222,6 +226,64 @@ function canopyGlassMaterial(src) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+/**
+ * One InstancedMesh for sibling meshes that move one by one and share a material and a geometry up to a constant U
+ * offset of their texture coordinates (the petals take strips i/14 of one texture): the offset becomes a per-instance
+ * attribute added in the material's vertex shader (a GLSL patch: WebGL only; null on the node path, in previews or when
+ * the meshes differ otherwise).
+ */
+function instancePetals(meshes) {
+  if (!webglHost() || meshes.length < 2) return null;
+  if (!meshes.every((m) => m.isMesh && !m.userData.placeholder && m.material === meshes[0].material && m.parent === meshes[0].parent && !Array.isArray(m.material))) return null;
+  const g0 = meshes[0].geometry, mat = meshes[0].material;
+  // (the patch offsets the colour map's coordinates only: any other UV-mapped texture would sample petal 0's strip)
+  if (['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'bumpMap', 'lightMap', 'specularMap',
+    'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'sheenColorMap', 'sheenRoughnessMap', 'iridescenceMap',
+    'iridescenceThicknessMap', 'anisotropyMap', 'transmissionMap', 'thicknessMap', 'specularIntensityMap', 'specularColorMap'].some((k) => mat[k])) return null;
+  // (exporter round-off: the copies' positions differ by < 1 µm)
+  const same = (a, b) => { if (!a || !b || a.count !== b.count || a.itemSize !== b.itemSize) return false; for (let i = 0; i < a.array.length; i++) if (Math.abs(a.array[i] - b.array[i]) > 1e-5) return false; return true; };
+  const uOff = new Float32Array(meshes.length);
+  for (const [k, m] of meshes.entries()) {
+    const g = m.geometry;
+    if (m.matrix.determinant() < 0) return null;   // (one mirrored copy: three flips its faces per object, not per instance)
+    if (g === g0) continue;
+    if (!same(g.index, g0.index) || Object.keys(g.attributes).length !== Object.keys(g0.attributes).length) return null;
+    for (const a of Object.keys(g0.attributes)) if (a !== 'uv' && !same(g.attributes[a], g0.attributes[a])) return null;
+    const u = g.attributes.uv, u0 = g0.attributes.uv;
+    if (!u || !u0 || u.count !== u0.count) return null;
+    const d = u.getX(0) - u0.getX(0);
+    for (let i = 0; i < u.count; i++) if (u.getY(i) !== u0.getY(i) || Math.abs(u.getX(i) - u0.getX(i) - d) > 1e-6) return null;
+    uOff[k] = d;
+  }
+  const geo = g0.clone();   // (petal 0's geometry stays as it was for its own mesh)
+  geo.setAttribute('aUvOff', new THREE.InstancedBufferAttribute(uOff, 1));
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.vertexShader = 'attribute float aUvOff;\n' + sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+#ifdef USE_MAP
+  vMapUv += ( mapTransform * vec3( aUvOff, 0.0, 0.0 ) ).xy;
+#endif`);
+  };
+  mat.customProgramCacheKey = () => `${prevKey ? prevKey.call(mat) : ''}|uvoff`;
+  mat.needsUpdate = true;
+  const im = new THREE.InstancedMesh(geo, mat, meshes.length);
+  im.name = `${meshes[0].parent.name || 'parts'}_instanced`;
+  im.renderOrder = meshes[0].renderOrder;
+  meshes[0].parent.add(im);
+  for (const m of meshes) m.layers.disableAll();   // never drawn (view, shadow passes), still in the graph
+  let last = null;
+  const sync = (key) => {   // (key: the petals' pose; the same as last time: nothing to upload)
+    if (key !== undefined && key === last) return;
+    last = key;
+    meshes.forEach((m, i) => { m.updateMatrix(); im.setMatrixAt(i, m.matrix); });
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+  };
+  sync();
+  return { mesh: im, sync };
+}
+
 export function createRig(gltfScene) {
   const object = new THREE.Group();
   object.name = 'F16_rig';
@@ -432,6 +494,7 @@ export function createRig(gltfScene) {
       : (abv > 0.01 ? 0.3 + 0.7 * abv : clamp(0.85 - n1, 0, 1) * 0.85);
     st.nozzleOpen = approach(st.nozzleOpen, nozTarget, 1.2, dt);
     for (const a of petals) setRot(a, (a.data.open_angle ?? 0.13) * st.nozzleOpen);
+    if (petalSet) petalSet.sync(st.nozzleOpen);
     const nozR = 0.44 + 0.09 * st.nozzleOpen;
     ab.update(t, abv, n1, nozR);
 
@@ -497,10 +560,34 @@ export function createRig(gltfScene) {
     applyView();
   }
 
+  // nozzle petals: 14 copies of one geometry, each turned by its own node: drawn as ONE InstancedMesh (its instance i =
+  // petal i's node matrix, written after the petals move) instead of 14 meshes (14 view + 28 shadow draws). The petal
+  // meshes stay in the graph (names, nodes) but are never drawn (layers cleared, as ../merge-static.js); ?acmerge=0 keeps
+  // them (A/B). Exact: the same geometry, material and matrices.
+  const mergeOff = typeof location !== 'undefined' && new URLSearchParams(location.search).get('acmerge') === '0';
+  const petalSet = mergeOff ? null : instancePetals(petals.map((a) => a.node));
+  if (!petalSet && !mergeOff && webglHost() && petals.length > 1 && petals[0].node.isMesh && !petals[0].node.userData.placeholder) console.warn('[f16] nozzle petals not instanced (geometry / UVs / material differ): 14 draws each pass');
+
+  // shadow casters: 82 meshes, each one draw per cascade (164 of a desktop's ~550 calls per frame). Each rigid group (the
+  // airframe, every moving node's own parts, every part the rig shows and hides) casts through one shadow-only proxy
+  // (../../core/shadow-proxy.js); ?acshadow=0 keeps every mesh casting (A/B). Built by the host once it has set the
+  // meshes' shadow flags (src/app/main.js setupShadows → rig.shadowProxies(); once, none while shadows are off)
+  let shadowProxies = null;
+  if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
+    const moving = new Set([...Object.values(S), ...legs, ...twists, ...doors, ...wheels.map((w) => w.a), ...petals].filter(Boolean).map((a) => a.node));
+    // (meshes hidden one by one: braces, stowed gear, door linings, need no group of their own: a group stands down while
+    // one of its meshes is hidden)
+    const toggles = new Set([nodes.pilot_helmet, interior, interiorLite, nodes.interior_lod].filter(Boolean));   // (interior: the live one, the cockpit's own once attached)
+    const made = rigidShadowProxies(gltfScene, { moving, toggles });
+    if (made.length) shadowProxies = null;
+    return made;
+  };
+
   // initial pose: gear down, everything neutral
   update(0, { gear: 1, engines: [{ n1: 0, afterburner: 0 }], lights: {} });
   applyView();
 
-  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining] };   // (stowed: test hook)
+  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining],
+    shadowProxies: () => (shadowProxies ? shadowProxies() : []) };   // (stowed: test hook)
   return rig;
 }

@@ -119,8 +119,9 @@ const FAILURE_RULES = [
     id: 'failFlameout', topic: 'failure', tone: 'warn', after: 0.8, cooldown: 45, cap: 3,
     cond: (c) => c.cat === 'fighter' && !c.f.onGround && allEnginesOut(c) && !failInfo(c).relighting,
     text(k, c) {
-      const f16 = specId(c) === 'f16', v = f16 ? 200 : 220;
-      const env = f16 ? '20.000 ft altında 170–400 kt, 30.000 ft altında 250–400 kt' : '30.000 ft altında 200–450 kt';
+      // (the F-22 has its own glide / airstart figures; the F-16's bands stand for the other fighters, the NF-5 too)
+      const id = specId(c), f16 = id === 'f16', f22 = id === 'f22', v = f22 ? 220 : 200;
+      const env = f22 ? '30.000 ft altında 200–450 kt' : '20.000 ft altında 170–400 kt, 30.000 ft altında 250–400 kt';
       if (!failInfo(c).restartable) return `${f16 ? 'Motor durdu' : 'İki motor da durdu'}, yeniden çalışmaz: ${v} kt ile en yakın piste süzül, iniş takımını ${k.chip('gear')} ve ${emKey(k)} (alternatif) ile indir.`;
       return `${f16 ? 'Motor sustu (flameout)' : 'İki motor da sustu'}! Burnu indir, ${v} kt süzülme hızını koru${f16 ? ', EPU çalışıyor' : ''}. Yeniden çalıştırmak için ${emKey(k)} (${env}).`;
     },

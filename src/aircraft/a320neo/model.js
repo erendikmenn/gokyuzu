@@ -6,8 +6,10 @@
 // `interior_lite` (seen through the windows); attachCockpit() adds `interior` with the screens and the animated
 // thrust levers, side-sticks, speed brake / flap / gear levers and rudder pedals.
 import * as THREE from 'three';
+import { NIGHTFX } from '../../world-sf/night.js';
 import { singlePassFlatGlass } from '../glass.js';
 import { mergeStatic } from '../merge-static.js';
+import { rigidShadowProxies } from '../../core/shadow-proxy.js';
 
 // URLs resolved against this module so they work from index.html and from dev/*.html alike.
 const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -224,6 +226,7 @@ export function createRig(gltfScene) {
   spot.position.copy(pl).add(pr).multiplyScalar(0.5);
   spot.target.position.copy(spot.position).add(new THREE.Vector3(0, -0.07, -1).normalize().multiplyScalar(60));
   object.add(spot, spot.target);
+  let spotNight = 0;   // (0 = not checked yet, 1 = night position, -1 = day)
 
   // ---------------------------------------------------------------- interior / cockpit view
   // `interior_lite` (exterior GLB) is shown from outside and until the detailed `interior` is attached
@@ -249,7 +252,7 @@ export function createRig(gltfScene) {
   function fixInterior() {
     if (!interior) return;
     interior.traverse((o) => {
-      if (!o.isMesh) return;
+      if (!o.isMesh || o.userData.shadowProxy) return;   // (shadow-only proxies keep their own flags and material)
       o.castShadow = CK_CAST.test(o.name);
       o.receiveShadow = !o.name.startsWith('screen_');
       const ms = Array.isArray(o.material) ? o.material : [o.material];
@@ -283,6 +286,21 @@ export function createRig(gltfScene) {
   ];
   const bounds = { length: 37.57, span: 35.8, height: 11.76, radius: 21 };
 
+  // the light stand-in and tiny parts do not cast shadows (main.js enables shadows on every mesh after createRig: run on
+  // the first update, and also before the shadow proxies are built, which happens before the first update); damp the
+  // image-based ambient inside the fuselage (env maps ignore its occlusion)
+  function quietCasters() {
+    if (lite) lite.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = false;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of ms) if (m && 'envMapIntensity' in m) m.envMapIntensity = 0.35;
+    });
+    if (glass) glass.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+    for (const sp of sprites) sp.castShadow = false;
+    if (interior) fixInterior();   // (an exterior GLB with its own flight deck: its flags before the proxies are built)
+  }
+
   // ---------------------------------------------------------------- state
   const st = { ail: 0, elev: 0, rud: 0, flaps: 0, slats: 0, spoil: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], gear: 1, rev: [0, 0], first: true, steer: 0 };
   let tStrobe = 0, tBeacon = 0;
@@ -292,16 +310,7 @@ export function createRig(gltfScene) {
     dt = Math.min(Math.max(dt || 0, 0), 0.1);
     if (st.first) {
       st.first = false;
-      // the light stand-in and tiny parts do not cast shadows (main.js enables shadows on every mesh after createRig);
-      // damp the image-based ambient inside the fuselage (env maps ignore its occlusion)
-      if (lite) lite.traverse((o) => {
-        if (!o.isMesh) return;
-        o.castShadow = false;
-        const ms = Array.isArray(o.material) ? o.material : [o.material];
-        for (const m of ms) if (m && 'envMapIntensity' in m) m.envMapIntensity = 0.35;
-      });
-      if (glass) glass.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
-      for (const sp of sprites) sp.castShadow = false;
+      quietCasters();
       applyView();
     }
     // --- primary controls (small actuator lag)
@@ -427,6 +436,18 @@ export function createRig(gltfScene) {
     }
     spot.intensity = lt.landing && legT > 0.5 ? 380 : 0;
     spot.visible = spot.intensity > 0;
+    if (spot.visible && !spotNight) {
+      // night pages (docs/visual/gece.md "cockpit"): the light sits between the wing-root landing lights, 13 m behind the
+      // pilot's eye, and its cone (no shadows) takes in the flight deck: it lit the cockpit like daylight. At night it
+      // moves under the nose (as on the b737), same aim. (Day: unchanged, the sun hides it; a day fix is a follow-up.)
+      let root = object; while (root.parent) root = root.parent;
+      spotNight = root.userData && root.userData.nightK > 0 && NIGHTFX.cockpit ? 1 : -1;
+      if (spotNight > 0) {
+        const nose = localPos('contact_nose');
+        spot.position.set(0, nose.y + 1.25, nose.z - 0.8);
+        spot.target.position.copy(spot.position).add(new THREE.Vector3(0, -0.07, -1).normalize().multiplyScalar(60));
+      }
+    }
     if (interiorFix) { interiorFix = false; fixInterior(); }
     syncScreenUV();
   }
@@ -436,7 +457,23 @@ export function createRig(gltfScene) {
     view = v; applyView();
   }
 
-  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady: !!interior, merged };   // (merged: test hook)
+  // shadow casters: each rigid group (the airframe, every moving node's own parts, every part the rig shows and hides) casts
+  // through one shadow-only proxy (../../core/shadow-proxy.js) instead of one draw per mesh and cascade; ?acshadow=0 keeps
+  // every mesh casting (A/B). Built by the host once it has set the meshes' shadow flags (src/app/main.js setupShadows →
+  // rig.shadowProxies(); once, none while shadows are off). The detailed cockpit (attachCockpit) is not under gltfScene.
+  let shadowProxies = null;
+  if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
+    quietCasters();
+    const moving = new Set([...hinges.map((h) => h.o), ...[...stays, brace].filter(Boolean).flatMap((c) => [c.up, c.lo]),
+      ...wheels.map((w) => w.o), ...engines.flatMap((E) => [E.fan, E.rev])].filter(Boolean));
+    const toggles = new Set([interior, lite, glass].filter(Boolean));
+    const made = rigidShadowProxies(gltfScene, { moving, toggles });
+    if (made.length) shadowProxies = null;
+    return made;
+  };
+
+  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady: !!interior, merged,   // (merged: test hook)
+    shadowProxies: () => (shadowProxies ? shadowProxies() : []) };
 
   // detailed flight deck (a320neo_cockpit.glb, same frame as the exterior: origin = CG, nose -Z)
   function attachCockpit(cockpitScene) {

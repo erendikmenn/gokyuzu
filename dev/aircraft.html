@@ -12,12 +12,15 @@
 // Lead-owned generic aircraft viewer. Query params:
 //   id=<aircraft id>  view=exterior|cockpit  cam=x,y,z (meters, relative to the aircraft)  anim=1 (cycle controls/gear)
 //   gear=0..1 flaps=0..1 ab=0..1 throttle=0..1 aileron elevator rudder speedbrake canopy (fixed poses)  turntable=1  env=studio|sky
+//   livery=<id> (model.liveries, src/aircraft/livery.js)  smoke=1 (display smoke: the aircraft flies a circle, src/app/smoke.js)
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createAssetLoader } from '../src/core/assets.js';
 import { loadAircraftDefinition } from '../src/aircraft/registry.js';
 import { createDisplay } from '../src/avionics/index.js';
+import { loadLivery, applyLivery, loadLiveryIndex } from '../src/aircraft/livery.js';
+import { createSmoke, SMOKE_COLORS } from '../src/app/smoke.js';
 
 const q = new URLSearchParams(location.search);
 const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
@@ -45,6 +48,8 @@ const def = await loadAircraftDefinition(q.get('id') || 'f16');
 const gltf = def.model.url ? await loader.loadGLTF(def.model.url) : null;
 const rig = def.createRig(gltf ? gltf.scene : null);
 rig.object.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+const livery = q.get('livery') ? await loadLiveryIndex(def).then(() => loadLivery(loader, def, q.get('livery'))) : null;
+applyLivery(rig, livery);
 // detailed cockpit (CONTRACTS-SF.md §6.2.1): a second GLB attached to the rig; ?cockpit=0 previews interior_lite only
 if (def.model.cockpitUrl && rig.attachCockpit && q.get('cockpit') !== '0') {
   const cg = await loader.loadGLTF(def.model.cockpitUrl);
@@ -97,6 +102,14 @@ function visual(t) {
     lights: { nav: true, strobe: true, beacon: true, landing: true, taxi: true },
   };
 }
+// display smoke preview: the aircraft flies a 60 m circle around the origin, the camera stays put
+const smokeOn = q.get('smoke') === '1';
+const smoke = smokeOn ? createSmoke(scene, { preset: q.get('preset') || 'desktop' }) : null;
+const smokeSpec = (livery && livery.spec.smoke) || def.model.smoke || null;
+const emitters = smoke && smokeSpec ? smokeSpec.points.map(() => smoke.emitter()) : [];
+const tmpP = new THREE.Vector3();
+if (smoke) smoke.setLighting({ sunDir: sun.position.clone().normalize(), sunColor: [2.6, 2.5, 2.3], ambient: [0.35, 0.4, 0.48] });
+window.__smoke = smoke;
 const info = document.getElementById('info');
 info.textContent = `${def.name}  ·  ${def.model.url || 'STUB placeholder'}${rig.cockpitReady ? '  +  ' + def.model.cockpitUrl : ''}\nscreens: ${Object.keys(rig.screens).join(', ') || '-'}\ncontacts: ${rig.contacts.map((c) => c.name).join(', ')}`;
 let fpsAcc = 0, frames = 0, last = performance.now();
@@ -104,6 +117,14 @@ renderer.setAnimationLoop(() => {
   const now = performance.now(), dt = Math.min((now - last) / 1000, 0.1); last = now;
   const t = (now - t0) / 1000;
   if (q.get('turntable') === '1') rig.object.rotation.y = t * 0.3;
+  if (smoke) {
+    const R0 = num('radius', 60), w = num('omega', 0.35), th = t * w;
+    rig.object.position.set(Math.cos(th) * R0, gearDownY + num('alt', 12) + Math.sin(t * 0.7) * 3, Math.sin(th) * R0);
+    rig.object.rotation.set(0, -th, -0.5);
+    rig.object.updateMatrixWorld(true);
+    smokeSpec.points.forEach((p, i) => emitters[i].emit(tmpP.fromArray(p).applyMatrix4(rig.object.matrixWorld), true, SMOKE_COLORS[smokeSpec.color] || SMOKE_COLORS.white));
+    smoke.update(t);
+  }
   rig.update(dt, visual(t));
   for (const d of displays) d.update(dt, fakeFlight, null);
   controls.update();

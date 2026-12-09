@@ -9,8 +9,12 @@ export const T0 = 288.15;
 export const RHO0 = 1.225;
 export const A0 = Math.sqrt(GAMMA * R_AIR * T0); // 340.29 m/s
 
-/** Fills `out` with { T, p, rho, a, sigma, theta, delta } at geometric altitude h (m MSL). */
-export function isa(h, out = {}) {
+/**
+ * Fills `out` with { T, p, rho, a, sigma, theta, delta, sigmaIsa } at geometric altitude h (m MSL); dT (K) is the
+ * deviation from the standard temperature (same pressure, warmer / colder air). sigmaIsa: the standard-day density
+ * ratio (engine lapse tables); dT = 0 runs exactly the old arithmetic.
+ */
+export function isa(h, out = {}, dT = 0) {
   h = clamp(h, -1000, 32000);
   let T, p;
   if (h < 11000) {
@@ -23,6 +27,10 @@ export function isa(h, out = {}) {
     T = 216.65 + 0.001 * (h - 20000);
     p = 5474.889 * Math.pow(T / 216.65, -34.1632);
   }
+  if (dT) {
+    out.sigmaIsa = p / (R_AIR * T) / RHO0;
+    T += dT;
+  }
   out.T = T;
   out.p = p;
   out.rho = p / (R_AIR * T);
@@ -30,6 +38,7 @@ export function isa(h, out = {}) {
   out.sigma = out.rho / RHO0;
   out.theta = T / T0;
   out.delta = p / P0;
+  if (!dT) out.sigmaIsa = out.sigma;
   return out;
 }
 
@@ -49,17 +58,17 @@ export function machFromImpact(qc, p) {
 }
 
 const _a = {};
-/** Calibrated airspeed (≈ IAS) from true airspeed at altitude h. */
-export function casFromTas(tas, h) {
-  const s = isa(h, _a);
+/** Calibrated airspeed (≈ IAS) from true airspeed at altitude h (dT: ISA deviation, K). */
+export function casFromTas(tas, h, dT = 0) {
+  const s = isa(h, _a, dT);
   const M = Math.max(0, tas) / s.a;
   const qc = impactPressure(M, s.p);
   return A0 * machFromImpact(qc, P0);
 }
 
-/** True airspeed from calibrated airspeed at altitude h. */
-export function tasFromCas(cas, h) {
-  const s = isa(h, _a);
+/** True airspeed from calibrated airspeed at altitude h (dT: ISA deviation, K). */
+export function tasFromCas(cas, h, dT = 0) {
+  const s = isa(h, _a, dT);
   const qc = impactPressure(Math.max(0, cas) / A0, P0);
   return machFromImpact(qc, s.p) * s.a;
 }

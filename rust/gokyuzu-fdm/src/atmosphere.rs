@@ -21,11 +21,16 @@ pub struct Isa {
     pub sigma: f64,
     pub theta: f64,
     pub delta: f64,
+    /// standard-day density ratio (engine lapse tables); == sigma when dt == 0
+    pub sigma_isa: f64,
 }
 
-pub fn isa(h: f64, out: &mut Isa) {
+pub fn isa(h: f64, out: &mut Isa) { isa_dt(h, 0.0, out); }
+
+/// ISA with a temperature deviation dt (K): same pressure, warmer / colder air (fixedwing-atmosphere.js isa(h, out, dT)).
+pub fn isa_dt(h: f64, dt: f64, out: &mut Isa) {
     let h = clamp(h, -1000.0, 32000.0);
-    let (t, p);
+    let (mut t, p);
     if h < 11000.0 {
         t = T0 - 0.0065 * h;
         p = P0 * m::pow(t / T0, 5.255877);
@@ -36,6 +41,10 @@ pub fn isa(h: f64, out: &mut Isa) {
         t = 216.65 + 0.001 * (h - 20000.0);
         p = 5474.889 * m::pow(t / 216.65, -34.1632);
     }
+    if dt != 0.0 {
+        out.sigma_isa = p / (R_AIR * t) / RHO0;
+        t += dt;
+    }
     out.t = t;
     out.p = p;
     out.rho = p / (R_AIR * t);
@@ -43,6 +52,7 @@ pub fn isa(h: f64, out: &mut Isa) {
     out.sigma = out.rho / RHO0;
     out.theta = t / T0;
     out.delta = p / P0;
+    if dt == 0.0 { out.sigma_isa = out.sigma; }
 }
 
 pub fn impact_pressure(mach: f64, p: f64) -> f64 {
@@ -58,17 +68,21 @@ pub fn mach_from_impact(qc: f64, p: f64) -> f64 {
     mm
 }
 
-pub fn cas_from_tas(tas: f64, h: f64) -> f64 {
+pub fn cas_from_tas(tas: f64, h: f64) -> f64 { cas_from_tas_dt(tas, h, 0.0) }
+
+pub fn cas_from_tas_dt(tas: f64, h: f64, dt: f64) -> f64 {
     let mut s = Isa::default();
-    isa(h, &mut s);
+    isa_dt(h, dt, &mut s);
     let mach = m::max2(0.0, tas) / s.a;
     let qc = impact_pressure(mach, s.p);
     a0() * mach_from_impact(qc, P0)
 }
 
-pub fn tas_from_cas(cas: f64, h: f64) -> f64 {
+pub fn tas_from_cas(cas: f64, h: f64) -> f64 { tas_from_cas_dt(cas, h, 0.0) }
+
+pub fn tas_from_cas_dt(cas: f64, h: f64, dt: f64) -> f64 {
     let mut s = Isa::default();
-    isa(h, &mut s);
+    isa_dt(h, dt, &mut s);
     let qc = impact_pressure(m::max2(0.0, cas) / a0(), P0);
     mach_from_impact(qc, s.p) * s.a
 }

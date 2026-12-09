@@ -81,6 +81,11 @@ export class Colliders {
         this.addCircle(x + ox, z + oz, r, 0, h, s.name || 'kule');
         rel(this.items[this.items.length - 1], x + ox, z + oz);
       }
+      const anc = s.collide;                                         // no axis cylinder: each ring on its own centre
+      for (const [x, z, r, base, top] of s.collide_extra || []) {   // off-axis rings (LTFM tulip: flare, tray + cabs)
+        this.addCircle(x + ox, z + oz, r, base, top, s.name || 'kule');
+        rel(this.items[this.items.length - 1], (anc ? anc[0] : x) + ox, (anc ? anc[1] : z) + oz);    // on the tower's ground anchor, as its mesh
+      }
     }
   }
   heightAt(x, z) {

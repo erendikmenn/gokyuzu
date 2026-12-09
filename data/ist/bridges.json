@@ -1011,8 +1011,8 @@
   {
    "id": "galata_bridge",
    "name": "Galata K\u00f6pr\u00fcs\u00fc",
-   "x": -68.67,
-   "z": 614.56,
+   "x": -69.07,
+   "z": 615.25,
    "axis": 29.729,
    "half": 40.0,
    "deck": [
@@ -1128,8 +1128,8 @@
   {
    "id": "ataturk_bridge",
    "name": "Atat\u00fcrk K\u00f6pr\u00fcs\u00fc",
-   "x": -755.39,
-   "z": 168.19,
+   "x": -780.38,
+   "z": 183.68,
    "axis": 58.207,
    "half": 30.0,
    "deck": [
@@ -1457,8 +1457,8 @@
   {
    "id": "halic_bridge",
    "name": "Hali\u00e7 K\u00f6pr\u00fcs\u00fc",
-   "x": -2754.01,
-   "z": -1944.38,
+   "x": -2754.64,
+   "z": -1943.3,
    "axis": 28.24,
    "half": 62.0,
    "deck": [

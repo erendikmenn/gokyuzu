@@ -155,7 +155,7 @@ Fable: helikopter yer etkisi (Hayden + ileri hızla sönüm) ve jiroskopik terim
 | Yer etkisi | **Hatalı (A)**, bkz. düzeltme 1. |
 | Yan kayma / dümen | **737 hatalı (B)**, bkz. düzeltme 4; yan kayma sürüklemesi **(B)**, bkz. düzeltme 5. A320'de FBW β sınırı 8° (gerçek tam pedal ≈15°): rüzgâr gelene kadar önemsiz. |
 | Yüksek irtifa itkisi | **Hatalı (A)**, bkz. düzeltme 2. |
-| Rüzgâr | **Hiç yok**: hava hızı = yer hızı; yan rüzgâr, rüzgâr kesmesi, türbülans modellenmiyor (C). |
+| Rüzgâr | Denetim anında yoktu (C); şimdi var: [ruzgar.md](ruzgar.md). |
 | Yoğunluk irtifası | Yalnız geometrik irtifadan ISA; sıcak gün / soğuk gün yok (C). |
 
 ## Düzeltmeler (Aşama 2)
@@ -221,8 +221,8 @@ Parite ve kayıtlar:
 
 ## Açık kalan büyük model önerileri (C, plan)
 
-**C1. Rüzgâr, türbülans, sıcaklık sapması.** Oyun hissini ve görev tasarımını değiştirir; kullanıcı/koordinatör onayıyla
-yapılmalı. Taslak (Fable):
+**C1. Rüzgâr, türbülans, sıcaklık sapması.** **Yapıldı (claude/ruzgar):** bkz. [ruzgar.md](ruzgar.md). Uygulamada rüzgâr
+model durumunda tutuluyor (`setWeather`), kesme FDM'de; otopilot yan rüzgâr düzeltmesi açık iş. İlk taslak (Fable):
 - `world.windAt(x, y, z, out)` → kare başına 3 sayı adım girdisine (JS ve Rust FFI yapısına `wind_x/y/z`, `oat_dev`).
 - `_airData` içinde `_vb` `vel − wind`'den kurulur: α/β/V/q/Mach/IAS havaya göre, yer teması / nav / yer hızı ataletsel
   `vel` ile kalır. Kuvvet kodu `_vb` üzerinden çözüldüğü için değişmez; rüzgâr 0 iken bit-aynı.

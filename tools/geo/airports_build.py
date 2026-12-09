@@ -1355,7 +1355,9 @@ def ist_tower_models(ap, design=None):
         else:
             fm, dims = IM.generic_tower(f'tower_ist_{len(out)}', c, st['top'])
         st.update({'cab0': dims['cab0'], 'top': dims['top'], 'r': dims['r'],
-                   'collide': [st['x'], st['z'], round(min(dims['r'], 9.0), 2), dims['top']]})
+                   'collide': [st['x'], st['z'], round(dims.get('collide_r', min(dims['r'], 9.0)), 2), dims['top']]})
+        if dims.get('collide_extra'):       # rings off the axis (a flared / leaning shaft, an offset tray): [dx, dz, r, base, top]
+            st['collide_extra'] = [[round(st['x'] + dx, 2), round(st['z'] + dz, 2), r, b0, b1] for dx, dz, r, b0, b1 in dims['collide_extra']]
         out.append(fm)
     return out
 
@@ -1462,6 +1464,10 @@ def build_ltfm():
     cc = list(mrr.exterior.coords)[:4]
     e = max(((cc[k], cc[k + 1]) for k in range(3)), key=lambda ab: math.dist(*ab))
     rot = math.atan2(-(e[1][1] - e[0][1]), e[1][0] - e[0][0])          # long axis in Blender XY (y = -z)
+    # the outline fixes the axis only up to 180°, which decides the side the wing (and its dark slot) faces: take the
+    # turn that shows the slot rising to the right on the face seen from the south-east apron, as on the Commons photo
+    # 'Istanbul Airport "Lalekule"' (the ref_compare pose ltfm_tower)
+    rot = rot % math.pi
     L2, W2 = math.dist(*e) / 2, min(math.dist(cc[k], cc[k + 1]) for k in range(3)) / 2
     # its elliptical podium (OSM way 572703382, 85.5 x 35.2 m) is part of the model; the tower is centred on it
     pod = None
@@ -1474,9 +1480,11 @@ def build_ltfm():
                math.atan2(-(eb[1][1] - eb[0][1]), eb[1][0] - eb[0][0]),
                (base.centroid.x - twr1.centroid.x, -(base.centroid.y - twr1.centroid.y)))
         remove += [f'{b["kind"]}_{b["id"]}' for b in ap.buildings if b['id'] == 'w572703382']
+        t1 = next(st for st in ap.structures if st.get('name') == 'İstanbul Havalimanı kulesi')
         for b in ap.buildings:
             if b['id'] == 'w572703382':
-                b['h'] = 10.0
+                b['h'] = 12.0                     # = the tulip podium's roof (airports_ist_models.tulip_tower): mesh and collider
+                b['anchor'] = [t1['x'], t1['z']]  # ground from the tower's anchor, as the podium mesh and the rings
     twr2 = next((g for g, t, i, ty in osm.polygons(el, lambda t: t.get('man_made') == 'tower') if i == 596215849), None)
     if twr2 is not None:
         c2 = twr2.centroid
