@@ -7,7 +7,7 @@ import { isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js
 import { createCollision, exportPrims } from './landmark-collision.js';
 import { MAPEXP, mapExpOn } from './mapexp.js';
 import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
-import { proxyCaster, proxyGeometry, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
+import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
 
 const BASE = 'assets/sf/landmarks/';
 const _v = new THREE.Vector3();
@@ -146,7 +146,7 @@ function buildProxy(obj, renderer, cast) {
   // one proxy per LOD, for the face side with the most casters (the others keep casting themselves)
   let side = null, list = [];
   for (const [k, l] of bySide) if (l.length > list.length) { side = k; list = l; }
-  if (list.length < 2) return;
+  if (list.length < 2 || !proxiesSupported(renderer)) return;   // (node path: no proxy, no geometry copy)
   const mesh = shadowProxy(renderer, proxyGeometry(list.map((o) => o.geometry)), side);
   if (!mesh) return;
   mesh.name = `${obj.name || 'lod'}_shadow`;
