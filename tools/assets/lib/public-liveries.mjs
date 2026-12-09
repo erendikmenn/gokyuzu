@@ -10,6 +10,7 @@
 // paths start with 'assets/'.
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 
 /** aircraft id -> livery ids that go into the pack. */
 export const PUBLIC_LIVERIES = Object.freeze({ f16: Object.freeze(['soloturk']), nf5: Object.freeze(['turkishstars']) });
@@ -74,6 +75,11 @@ export function checkPublicLiveries({ has, index, phone }) {
       else if (!has(ph)) bad.push(`${ph} missing`);
     }
   }
+  // one to one both ways: a published phone copy belongs to its own package only (<x>.glb -> <x>.phone.glb)
+  for (const [k, v] of Object.entries(phone || {})) {
+    const p = typeof v === 'string' && v.startsWith('assets/') ? publicLiveryOf(v.slice(7)) : null;
+    if (p && p.id && k !== v.replace(/\.phone\.glb$/, '.glb')) bad.push(`phone-variants.json: ${k} -> ${v}, a published livery's phone copy`);
+  }
   return bad;
 }
 
@@ -125,7 +131,13 @@ export function metaText(file, buf) {
   if (ext === '.ktx2') { const off = buf.readUInt32LE(56), len = buf.readUInt32LE(60); return buf.toString('latin1', off, off + len); }
   if (ext === '.png') {
     let s = '';
-    for (let o = 8; o + 8 <= buf.length;) { const n = buf.readUInt32BE(o), t = buf.toString('latin1', o + 4, o + 8); if (/^(tEXt|zTXt|iTXt)$/.test(t)) s += buf.toString('latin1', o + 8, o + 8 + n); if (t === 'IEND') break; o += 12 + n; }
+    for (let o = 8; o + 8 <= buf.length;) {
+      const n = buf.readUInt32BE(o), t = buf.toString('latin1', o + 4, o + 8), d = buf.subarray(o + 8, o + 8 + n);
+      if (t === 'tEXt') s += `\n${d.toString('latin1')}`;
+      else if (t === 'zTXt' || t === 'iTXt') s += `\n${pngText(t, d)}`;
+      if (t === 'IEND') break;
+      o += 12 + n;
+    }
     return s;
   }
   if (ext === '.jpg' || ext === '.jpeg') {
@@ -134,6 +146,24 @@ export function metaText(file, buf) {
     return s;
   }
   return '';
+}
+
+/** A zTXt / iTXt chunk as text: keyword, language tags and the (inflated) text; the raw chunk when it does not inflate,
+ *  so nothing is skipped. */
+function pngText(type, d) {
+  const z = d.indexOf(0);
+  if (z < 0) return d.toString('latin1');
+  const key = d.toString('latin1', 0, z);
+  try {
+    if (type === 'zTXt') return `${key} ${zlib.inflateSync(d.subarray(z + 2)).toString('latin1')}`;
+    const compressed = d[z + 1] === 1;
+    const lang = d.indexOf(0, z + 3), tkey = lang < 0 ? -1 : d.indexOf(0, lang + 1);
+    if (tkey < 0) return d.toString('latin1');
+    const body = d.subarray(tkey + 1);
+    return `${key} ${d.toString('utf8', z + 3, tkey)} ${(compressed ? zlib.inflateSync(body) : body).toString('utf8')}`;
+  } catch {
+    return d.toString('latin1');
+  }
 }
 
 /** Company names found in one pack file (pack path `rel`, contents `buf`): '<rel>: "<context>"' lines. */
