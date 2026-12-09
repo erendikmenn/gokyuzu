@@ -8,9 +8,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bundlePage, bundleWorker, JS_DIR } from '../build/bundle.mjs';
 import { checkPublicLiveries } from '../assets/lib/public-liveries.mjs';
+import { checkContacts } from '../assets/lib/glb-contacts.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const outIdx = process.argv.indexOf('--out');
@@ -52,9 +53,24 @@ function addTree(relDir, filter = () => true) {
       const skipHere = SKIP_UNDER.some(([under, name]) => ent.name === name && rel.split(path.sep).join('/').startsWith(under));
       if (!SKIP_DIRS.has(ent.name) && !ent.name.startsWith('_') && !skipHere) addTree(rel, filter);
     }
-    else if (ent.isFile() && !SKIP_FILE.test(ent.name) && filter(rel)) link(path.join(root, rel), rel);
+    else if (ent.isSymbolicLink() && !isFileOrLinkToFile(path.join(root, rel))) {
+      // a linked directory (or a dangling link) is not followed: left out of dist/, its files would be deleted from the
+      // bucket by sync --delete
+      const msg = `${rel}: symbolic link to a directory or nothing, not published`;
+      if (process.env.DEPLOY_TARGET) throw new Error(msg);
+      console.warn(`WARNING: ${msg}`);
+    }
+    else if (isFileOrLinkToFile(path.join(root, rel)) && filter(rel)) {
+      const real = fs.realpathSync(path.join(root, rel));
+      if (SKIP_FILE.test(ent.name) || SKIP_FILE.test(path.basename(real))) continue;
+      if (rel.startsWith(`assets${path.sep}`) && !real.startsWith(root + path.sep)) console.warn(`WARNING: ${rel} -> ${real}: a link out of the repository, published`);
+      link(real, rel);
+    }
   }
 }
+// a symbolic link to a file is published as that file (a linked liveries.json left out of dist/ would be deleted from
+// the bucket by deploy.sh's sync --delete)
+function isFileOrLinkToFile(abs) { try { return fs.statSync(abs).isFile(); } catch { return false; } }
 function addFile(rel) { if (fs.existsSync(path.join(root, rel))) link(path.join(root, rel), rel); }
 
 fs.rmSync(dist, { recursive: true, force: true });
@@ -182,18 +198,40 @@ function wasmCore(jsDir) {
   }
 }
 
-// Published display-team liveries (tools/assets/lib/public-liveries.mjs): the index of each aircraft must list its
-// livery as the only default, with the package and its phone copy (local brand liveries may sit next to it here,
-// unlike in the public pack). An older asset build (the livery selectable but not the default, or no index) would
-// otherwise ship silently and the F-16 / NF-5A fly in their fallback paint.
+// Checks on the built dist/ (what deploy.sh uploads), an error for a deploy (DEPLOY_TARGET set), a warning locally:
+// - published display-team liveries (tools/assets/lib/public-liveries.mjs): the index of each aircraft lists its livery
+//   as the only default, with the package and its phone copy (local brand liveries may sit next to it here, unlike in
+//   the public pack). An older asset build (the livery selectable but not the default, or no index) would otherwise
+//   ship silently and the F-16 / NF-5A fly in their fallback paint;
+// - gear contacts (tools/assets/lib/glb-contacts.mjs): the game puts the wheels at the GLB's contact_* nodes, the tail
+//   point (spec.structure.tail) is measured from spec.contacts; a GLB from before a gear change would sink the nozzle
+//   into the runway without a tail-strike warning. CONTACTS_STRICT aircraft fail a deploy, the others warn (their GLBs
+//   were not checked against their specs when this was added).
+const CONTACTS_STRICT = new Set(['nf5']);
 {
-  const A = (rel) => path.join(root, rel);
-  const json = (rel) => { try { return JSON.parse(fs.readFileSync(A(rel), 'utf8')); } catch { return null; } };
-  const bad = checkPublicLiveries({ has: (rel) => fs.existsSync(A(rel)), index: (ac) => json(`assets/aircraft/${ac}/liveries.json`), phone: json('assets/phone-variants.json'), extra: true });
-  if (bad.length) {
-    const msg = `published liveries (rebuild: blender/aircraft/<id>/make_all.sh, or textures.py --livery + livery_glb.py + tools/assets/textures.mjs):\n  ${bad.join('\n  ')}`;
-    if (process.env.DEPLOY_TARGET) throw new Error(msg);
-    console.warn(`WARNING: ${msg}`);
+  const D = (rel) => path.join(dist, rel);
+  const json = (rel) => { try { return JSON.parse(fs.readFileSync(D(rel), 'utf8')); } catch { return null; } };
+  const fail = [], warn = [];
+  const liv = checkPublicLiveries({ has: (rel) => fs.existsSync(D(rel)), index: (ac) => json(`assets/aircraft/${ac}/liveries.json`), phone: json('assets/phone-variants.json'), extra: true });
+  if (liv.length) fail.push(`published liveries (rebuild: blender/aircraft/<id>/make_all.sh, or textures.py --livery + livery_glb.py + tools/assets/textures.mjs):\n  ${liv.join('\n  ')}`);
+  for (const id of fs.readdirSync(path.join(root, 'src/aircraft'))) {
+    const specFile = path.join(root, 'src/aircraft', id, 'spec.js');
+    if (!fs.existsSync(specFile)) continue;
+    const spec = (await import(pathToFileURL(specFile).href)).default;
+    if (!spec || !spec.contacts || spec.category === 'helicopter') continue;
+    const phoneMap = json('assets/phone-variants.json') || {};
+    const want = [`assets/aircraft/${id}/${id}.glb`];
+    if (phoneMap[want[0]]) want.push(phoneMap[want[0]]);
+    const glbs = want.filter((rel) => fs.existsSync(D(rel)));
+    // a strict aircraft without its GLB in dist/ would lose it from the bucket (sync --delete)
+    const missing = CONTACTS_STRICT.has(id) ? want.filter((rel) => !glbs.includes(rel)).map((rel) => `${rel} missing`) : [];
+    const bad = [...missing, ...checkContacts(spec, glbs.map(D)).map((m) => m.replace(dist + path.sep, ''))];
+    if (bad.length) (CONTACTS_STRICT.has(id) ? fail : warn).push(`gear contacts of ${id} (GLB vs src/aircraft/${id}/spec.js; rebuild: blender/aircraft/${id}/make_all.sh):\n  ${bad.join('\n  ')}`);
+  }
+  for (const m of warn) console.warn(`WARNING: ${m}`);
+  if (fail.length) {
+    if (process.env.DEPLOY_TARGET) throw new Error(fail.join('\n'));
+    for (const m of fail) console.warn(`WARNING: ${m}`);
   }
 }
 
