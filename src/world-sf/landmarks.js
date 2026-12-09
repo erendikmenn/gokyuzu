@@ -156,8 +156,9 @@ function necklaceLights(n) {
   for (const side of [-1, 1]) {
     for (let i = 1; i < cnt; i++) {
       const z = -n.half + (2 * n.half * i) / cnt, u = (z / n.half) ** 2;
+      // FSM: saturated violet / blue pearls (pastels clip to white under the core gain and read as the white tower wash)
       const lilac = n === NECKLACE.fsm && i % 3 !== 0;
-      out.push({ p: [side * (n.midX + (n.saddleX - n.midX) * u), n.midY + (n.saddleY - n.midY) * u, z], c: lilac ? '#a38ae8' : n === NECKLACE.fsm ? '#7fa6ff' : '#dbe8ff', s: 2.6, i: lilac ? 0.65 : 1.25, k: 'lamp' });
+      out.push({ p: [side * (n.midX + (n.saddleX - n.midX) * u), n.midY + (n.saddleY - n.midY) * u, z], c: lilac ? '#7a3cff' : n === NECKLACE.fsm ? '#2f6bff' : '#dbe8ff', s: n === NECKLACE.fsm ? 3.0 : 2.6, i: n === NECKLACE.fsm ? 1.45 : 1.25, k: 'lamp' });
     }
   }
   return out;
