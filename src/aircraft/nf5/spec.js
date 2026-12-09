@@ -8,7 +8,8 @@
 // +7.33 g. The fighter law's g command (nMax = the F-5's +7.33 / −3 g design limits [K21][K11]) stands in for a display
 // pilot flying to the limits, its roll-rate command for the SAS-damped roll (≈ 220°/s, below the F-16's 308). Unlike the
 // F-16 the AoA cap sits above the stall: full aft stick past half travel drives the wing beyond CLmax (the F-5 stalls,
-// wing rock and nose slice, recovers when released) — the half-stick g command alone stays below the stall.
+// wing rock and nose slice, recovers when released) — the g command alone stays 3° below the stall (fixedwing-fcs.js
+// aG), and the stall warning (stallWarner) comes ahead of the stall (docs/flight/stall.md).
 const KT = 0.514444;
 
 export default {
@@ -142,6 +143,11 @@ export default {
     law: 'fighter',
     nMax: 7.33, nMin: -3, nMaxFlaps: 5, nMinFlaps: -1,   // +7.33 / −3 g [K21][K11]
     alphaLimit: 26, alphaMin: -8, alphaHoldMargin: 4,
+    // stall warning ahead of the stall (HUD STALL, buffet sound, camera shake), not only once stalled as for the FBW
+    // jets: at CL = 0.99 CLmax ≈ 2.3° below the stall AoA, above the g command's cap (stall − 3°, CL ≈ 0.98 CLmax),
+    // so a hard turn on half stick stays quiet and the warning comes with the stick past ≈ 2/3 travel — it stands in
+    // for the heavy pre-stall buffet the F-5 pilot feels
+    stallWarner: true, shakerCL: 0.99,
     Ka: 2.0, KaBoost: 2.0, Kq: 6, Kg: 0.8, qMax: 0.55, pitchExpo: 0.55,
     rollRateMax: 220, rollRateGear: 90, rollExpo: 0.6, Kp: 6,
     betaMax: 6, Kb: 1.8, Kr: 3.5,

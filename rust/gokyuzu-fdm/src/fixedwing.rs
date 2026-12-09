@@ -158,7 +158,7 @@ pub struct FwSpec {
     pub g_max_sink: f64, pub g_stroke: f64, pub g_rolling: f64, pub g_rolling_grass: f64, pub g_brake: f64,
     pub g_lateral: f64, pub g_breakaway: f64, pub max_touchdown_bank: f64,
     // fcs bits the model reads
-    pub takeoff_trim: f64, pub trim_range: Option<(f64, f64)>, pub tvc: Option<(f64, f64)>, pub shaker_cl: f64,
+    pub takeoff_trim: f64, pub trim_range: Option<(f64, f64)>, pub tvc: Option<(f64, f64)>, pub shaker_cl: f64, pub stall_warner: bool,
     pub cl_alpha_prot: f64, pub pitch_max_low_floor: f64, pub alpha_limit: f64, pub alpha_hold_margin: f64,
     pub thrust_exp: f64, pub thrust_line_y: f64,
     // autobrake
@@ -376,7 +376,7 @@ impl FixedWing {
             takeoff_trim: fcs.f_or("takeoffTrim", 0.0),
             trim_range: if tr.truthy() { Some((tr.at(0).num().unwrap_or(f64::NAN), tr.at(1).num().unwrap_or(f64::NAN))) } else { None },
             tvc: if tvc.truthy() { Some((tvc.f_or("max", f64::NAN), tvc.f_or("arm", f64::NAN))) } else { None },
-            shaker_cl: fcs.f_or("shakerCL", 0.9),
+            shaker_cl: fcs.f_or("shakerCL", 0.9), stall_warner: fcs.get("stallWarner").truthy(),
             cl_alpha_prot: fcs.f_or("clAlphaProt", 0.8),
             pitch_max_low_floor: fcs.f("pitchMaxLow").or(fcs.f("pitchMax")).unwrap_or(25.0),
             alpha_limit: fcs.f_or("alphaLimit", 25.0), alpha_hold_margin: fcs.f_or("alphaHoldMargin", 5.0),
@@ -1166,7 +1166,7 @@ impl FixedWing {
         let ad = self.ad;
         let air = !self.wow && self.agl > 3.0;
         let mut stall = self.stalled;
-        if (self.law == Law::Conventional || self.fx.stall_warn) && air { stall = stall || ad.alpha > self.alpha_for_cl(self.s.shaker_cl * self.lp.clmax); }
+        if (self.law == Law::Conventional || self.s.stall_warner || self.fx.stall_warn) && air { stall = stall || ad.alpha > self.alpha_for_cl(self.s.shaker_cl * self.lp.clmax); }
         self.set_warn(Warn::Stall, air && stall);
         let vfe = self.v_speeds.vfe;
         let sys = self.sys;

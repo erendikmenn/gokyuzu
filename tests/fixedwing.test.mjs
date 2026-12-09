@@ -728,6 +728,41 @@ for (const id of IDS) {
       check(id, 'High AoA with thrust vectoring: ≥ 45° reached, ≤ 62°, no departure, recovers after release', aMax >= 45 && aMax <= 62 && tvcMax > 0.3 && aEnd < 20 && rateMax < 30 && !f.crashed,
         `max α ${aMax.toFixed(1)}°, TVC ${(tvcMax * 20).toFixed(0)}°, α 15 s after release ${aEnd.toFixed(1)}°, max yaw/roll rate ${rateMax.toFixed(1)}°/s`);
     }
+    // loaded turn at full throttle (staging report: bank right, pull fully, the jet stalls): 60° bank held, the stick
+    // ramped to `stick` over `ramp` s and held for 20 s. The g command alone (stick ≤ half) stays below the stall on
+    // every fighter; full aft: the F-16 limiter holds 25°, the NF-5 (no real limiter) stalls with the warning first
+    const turn = (stick, kts, ramp = 0, secs = 20) => {
+      const f = model(id);
+      f.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: tasFromCas(kts * KT, 3000) }, world, { throttle: 1, gearDown: false, flapIndex: 0, verticalSpeed: 0 });
+      const inp = input({ throttle: 1 });
+      const o = { stalled: 0, warn: 0, warnT: null, stallT: null, rel: -99 };
+      fly(f, world, inp, 2 + secs, 1 / 60, (t, f, inp) => {
+        inp.roll = clamp(0.05 * (60 - f.roll) - 0.02 * f.ad.p * DEG, -1, 1);
+        inp.pitch = t < 2 ? 0 : ramp ? Math.min(stick, ((t - 2) / ramp) * stick) : stick;
+        if (f.stalled) { o.stalled++; if (o.stallT == null) o.stallT = t; }
+        if (f.warnings.stall) { o.warn++; if (o.warnT == null) o.warnT = t; }
+        o.rel = Math.max(o.rel, (f.ad.alpha - f.lp.alphaStall) * DEG);
+      });
+      return o;
+    };
+    {
+      const runs = [[0.3, 160], [0.3, 250], [0.5, 160], [0.5, 250]].map(([s, k]) => ({ s, k, ...turn(s, k) }));
+      const bad = runs.filter((r) => r.stalled || r.warn);
+      check(id, 'Loaded turn, full throttle, 60° bank, stick 0.3 / 0.5 for 20 s @160 / 250 KIAS: never stalled, no stall warning',
+        !bad.length, runs.map((r) => `${r.s}@${r.k}: α−αs ${r.rel.toFixed(1)}°${r.stalled ? ' STALL' : ''}${r.warn ? ' WARN' : ''}`).join(', '));
+    }
+    if (id === 'f16') {
+      const runs = [200, 250, 350].map((k) => ({ k, ...turn(1, k) }));
+      check(id, 'Loaded turn, full throttle, 60° bank, full aft for 20 s @200 / 250 / 350 KIAS: the limiter keeps it out of the stall',
+        runs.every((r) => !r.stalled && !r.warn && r.rel < -4), runs.map((r) => `${r.k}: α−αs ${r.rel.toFixed(1)}°`).join(', '));
+    } else if (id === 'nf5') {
+      // full aft over 1 s: stalls (no limiter), the warning comes first; 0.7 stick: the warning without the stall
+      const runs = [160, 250].map((k) => ({ k, ...turn(1, k, 1) }));
+      const edge = turn(0.7, 180);
+      check(id, 'Loaded turn, full aft over 1 s @160 / 250 KIAS: stalls, the stall warning ≥ 0.2 s earlier; 0.7 stick @180: warning, no stall',
+        runs.every((r) => r.stallT != null && r.warnT != null && r.stallT - r.warnT >= 0.2) && edge.warn > 0 && !edge.stalled,
+        runs.map((r) => `${r.k}: warning ${r.warnT?.toFixed(2)} s, stall ${r.stallT?.toFixed(2)} s`).join(', ') + `; 0.7: warn ${edge.warn} fr, stalled ${edge.stalled} fr`);
+    }
     // roll rate
     const r = model(id);
     r.reset({ x: 0, z: 0, heading: 0, altitude: 4000, speed: tasFromCas(350 * KT, 4000) }, world);

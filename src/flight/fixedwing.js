@@ -926,9 +926,10 @@ export class FixedWingModel {
     const spec = this.spec, ad = this.ad, sys = this.sys, w = this.warnings, L = spec.limits;
     const air = !this.wow && this.agl > 3;
     const set = (k, on) => { if (w[k] !== on) { w[k] = on; this._emit('warning', { type: k, on }); } };
-    // stall: 737 stick shaker ahead of the stall; FBW jets only when actually stalled
+    // stall: 737 stick shaker ahead of the stall (and the jets whose law lets the wing past CLmax, fcs.stallWarner:
+    // the NF-5's full aft stick); the other FBW jets only when actually stalled
     let stall = this.stalled;
-    if ((this.law === 'conventional' || this.fx.stallWarn) && air) stall = stall || ad.alpha > this.fcs.st.alphaForCL((spec.fcs.shakerCL ?? 0.9) * this.lp.CLmax);
+    if ((this.law === 'conventional' || spec.fcs.stallWarner || this.fx.stallWarn) && air) stall = stall || ad.alpha > this.fcs.st.alphaForCL((spec.fcs.shakerCL ?? 0.9) * this.lp.CLmax);
     set('stall', air && stall);
     // overspeed: VMO/MMO, flaps VFE, gear VLE
     const vfe = this.vSpeeds.vfe;
