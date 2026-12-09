@@ -14,7 +14,9 @@
 #    .cache/assets, assets/, renders/ linked to those of the mini's repo $MM_DIR), the job queued in ~/bin/mm-queue (FIFO, one job at a time)
 # 3. results in ~/results/<run id>/ on the mini: meta.json (sha, command, host, times, exit), run.log, plan.json,
 #    out/ (PERF_OUT), report.md; copied back to $MM_RESULTS/<run id>/ (default ~/gokyuzu-perf-results), without the
-#    exported roots
+#    exported roots and without job.sh (it holds the full command)
+#    meta.json never names the machine or the command's arguments: host is the fixed label $MM_LABEL (default
+#    macmini), command is "<program> [N args, sha256 <12 hex of the full command>]" (results get shared)
 # Waits for the result unless --detach (then fetch later with --fetch). Exit code: the job's.
 set -euo pipefail
 # host and repo directory of the test machine: from the environment or the local, uncommitted config file
@@ -24,12 +26,14 @@ HOST=${MM_HOST:?set MM_HOST (or MM_CONFIG), see docs/perf/macmini-test-ortami.md
 MM_DIR=${MM_DIR:-gokyuzu}
 REMOTE=${MM_REMOTE:-macmini}
 RESULTS=${MM_RESULTS:-$HOME/gokyuzu-perf-results}
+LABEL=${MM_LABEL:-macmini}
+case "$LABEL" in *[!A-Za-z0-9._-]*|'') echo "MM_LABEL: letters, digits, . _ - only" >&2; exit 2 ;; esac
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE/../.."
 
 fetch() {
   mkdir -p "$RESULTS/$1"
-  rsync -a --exclude 'out/roots/' "$HOST:results/$1/" "$RESULTS/$1/"
+  rsync -a --exclude 'out/roots/' --exclude '/job.sh' "$HOST:results/$1/" "$RESULTS/$1/"
   echo "results: $RESULTS/$1 (exit $(cat "$RESULTS/$1/exit" 2>/dev/null || echo '?'))"
 }
 
@@ -42,10 +46,12 @@ esac
 
 git remote get-url "$REMOTE" >/dev/null 2>&1 || { echo "no git remote '$REMOTE' (see docs/perf/macmini-test-ortami.md)" >&2; exit 2; }
 SHA=$(git rev-parse --verify "$1^{commit}"); shift
-DETACH=0; PLAN=''; CMD=''
+DETACH=0; PLAN=''; CMD=''; CMDTAG=''
 if [ "${1:-}" = "--" ]; then
   shift; args=(); for a in "$@"; do [ "$a" = "--detach" ] && DETACH=1 || args+=("$a"); done
   CMD=$(printf '%q ' "${args[@]}")
+  # what meta.json records: the program and a digest, never the arguments (paths, tokens)
+  CMDTAG=$(node -e 'const a=process.argv.slice(2);const p=/=/.test(a[0]||"")?"env":require("path").basename(a[0]||"").replace(/[^A-Za-z0-9._-]/g,"_");console.log(p+" ["+(a.length-1)+" args, sha256 "+require("crypto").createHash("sha256").update(process.argv[1]).digest("hex").slice(0,12)+"]")' "$CMD" "${args[@]}")
 else
   PLAN=$(cd "$(dirname "$1")" && pwd)/$(basename "$1"); shift
   [ "${1:-}" = "--detach" ] && DETACH=1
@@ -72,7 +78,7 @@ set -u
 export PATH=/opt/homebrew/bin:\$PATH
 SHA=$SHA; ID=$ID; M=\$HOME/$MM_DIR; R=\$HOME/results/\$ID; WT=\$HOME/runs/\$SHA
 meta() { /opt/homebrew/bin/node -e 'const fs=require("fs");const f=process.argv[1];const m=fs.existsSync(f)?JSON.parse(fs.readFileSync(f)):{};Object.assign(m,JSON.parse(process.argv[2]));fs.writeFileSync(f,JSON.stringify(m,null,1))' \$R/meta.json "\$1"; }
-meta '{"sha":"$SHA","id":"$ID","plan":$([ -n "$PLAN" ] && echo "\"$(basename "$PLAN")\"" || echo null),"command":$(node -e 'console.log(JSON.stringify(process.argv[1]))' "$CMD"),"host":"'\$(scutil --get LocalHostName)'","node":"'\$(node -v)'","queued":"$(date -u +%FT%TZ)"}'
+meta '{"sha":"$SHA","id":"$ID","plan":$([ -n "$PLAN" ] && echo "\"$(basename "$PLAN")\"" || echo null),"command":$(node -e 'console.log(JSON.stringify(process.argv[1]))' "$CMDTAG"),"host":"$LABEL","node":"'\$(node -v)'","queued":"$(date -u +%FT%TZ)"}'
 cd \$M
 [ -d \$WT ] || git worktree add --quiet --detach \$WT \$SHA || { echo 9 > \$R/exit; exit 9; }
 cd \$WT

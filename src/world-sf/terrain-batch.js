@@ -13,6 +13,15 @@ const ROW = 31;                    // geometry slots per atlas row (31 x 65 = 20
 const IMG = 512, LEVELS = 10;      // imagery tiles: 512², 10 mip levels
 const CHUNK = 128;                 // texture array layers per chunk (incl. the empty layer 0): 128 x 1.4 MB
 
+/** Where a built tile goes (terrain.js buildNode): 'batch' (a geometry slot), 'mesh-layer' (a mesh sampling its
+ *  imagery source's texture array layer: no free slot) or 'mesh' (its imagery source kept a 2D texture, or no batch).
+ *  A tile never waits for a slot: the build queue keeps moving when the atlas is full. */
+export function tilePlacement(batch, src) {
+  if (!batch || (src && src.tex)) return 'mesh';
+  if (batch.slotsFree() > 0) return 'batch';
+  return src && src.bimgOwn ? 'mesh-layer' : 'mesh';
+}
+
 /** Is the batch possible on this renderer? (WebGL 2 only; the node path keeps its per-tile meshes.) */
 export function terrainBatchSupported(renderer) {
   return !!renderer && !renderer.isWebGPURenderer && !!renderer.capabilities && renderer.capabilities.isWebGL2 !== false && typeof renderer.copyTextureToTexture === 'function';
@@ -24,12 +33,13 @@ export function terrainBatchSupported(renderer) {
  * @param {number[]} o.perim        perimeter vertex indices (terrain.js perimeter())
  * @param {THREE.BufferAttribute} o.index  the shared tile index
  * @param {number} o.maxTiles       geometry slots (resident tiles)
+ * @param {number} [o.maxSlots]     cap on the slots (test switch ?terrainslots=, terrain.js)
  * @param {() => number} o.maxLayers  imagery budget (qual.maxTex)
  * @param {() => number} o.aniso
  * @param {(uniforms: object, batch: object) => THREE.Material} o.makeMaterial
  * @param {THREE.Object3D} o.parent
  */
-export function createTerrainBatch({ renderer, perim, index, maxTiles, maxLayers, aniso, makeMaterial, parent }) {
+export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots = Infinity, maxLayers, aniso, makeMaterial, parent }) {
   // ---- shared grid: (i, j, skirt) per vertex, the same vertex order as terrain.js buildNode ----
   const ij = new Uint8Array(VERT_COUNT * 3);
   for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++) { const k = j * NV + i; ij[k * 3] = i; ij[k * 3 + 1] = j; }
@@ -46,7 +56,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxLayers
   // slots: the resident-tile budget is a soft limit too (evicted every 8 frames): a tenth more + 32, at most 961
   // (fixed for the session: terrain.js evict() keeps the resident tiles below it after a live quality change)
   const maxRows = Math.floor(((renderer.capabilities && renderer.capabilities.maxTextureSize) || 4096) / NV);
-  const slots = Math.min(Math.round(Math.max(1, maxTiles) * 1.1) + 32, ROW * maxRows);
+  const slots = Math.max(1, Math.min(Math.round(Math.max(1, maxTiles) * 1.1) + 32, ROW * maxRows, maxSlots));
   const rows = Math.ceil(slots / ROW);
   const atlas = (format, type) => {
     const t = new THREE.DataTexture(null, ROW * NV, rows * NV, format, type);
