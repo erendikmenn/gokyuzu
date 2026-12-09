@@ -54,9 +54,9 @@ def base_materials():
     }
 
 
-def canopy_material(name):
+def canopy_material(name, alpha=0.50):
     # Linear RGB for sRGB #392f22. A warm specular reflection sits above smoked acrylic.
-    glass = mat(name, (0.041, 0.0284, 0.016), 0.68, 0.095, alpha=0.50)
+    glass = mat(name, (0.041, 0.0284, 0.016), 0.68, 0.095, alpha=alpha)
     glass.node_tree.nodes['Principled BSDF'].inputs['Specular Tint'].default_value = (1.0, 0.73, 0.40, 1)
     return glass
 

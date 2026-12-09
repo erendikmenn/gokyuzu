@@ -177,6 +177,15 @@ def shade_texels(P, N, C, A, views):
             mk[nz[idx] < 0.6] = 0
         mark[idx] = mk
 
+    # The canted outer intake cheek uses the belly panel projection, but its insignia is painted in side view.
+    cheek = (s > O.S_BO) & (s < O.S_GAP_CLOSE[1]) & (ax > 1.2) & (nx * x > 0) & (np.abs(nx) > np.abs(nz))
+    for sign, name in ((1, 'side_R'), (-1, 'side_L')):
+        idx = np.flatnonzero(cheek & (sign * x > 0) & (sel == 1))
+        if idx.size:
+            view = views[name]
+            ink = view.sample(view.mark, *view.coords(s[idx], z[idx]))
+            painted = ink[:, 3] > 0
+            mark[idx[painted]] = ink[painted]
 
     # ---------------- geometric RAM treatments: intake lips, canopy sill surround, fin tips, nozzle edges
     ram = np.zeros(M, np.float32)

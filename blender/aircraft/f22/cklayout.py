@@ -66,6 +66,8 @@ BULKHEAD_S = 5.22
 
 # ---------------------------------------------------------------- art atlas (textures.py -> cockpit_art.png)
 ART = 4096
+SFD_LIGHT_SIZE = 256
+SFD_LIGHT_PAD = 8
 # name: (x0, y0, x1, y1) pixel rect (top-left origin) and metres covered (width, height)
 ART_REGIONS = {
     'lcon': ((0, 0, 1952, 376), (CON_S[1] - CON_S[0], CON_X[1] - CON_X[0])),

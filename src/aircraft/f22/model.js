@@ -224,6 +224,7 @@ export function createRig(gltfScene) {
   const setupHudGlass = (root) => {
     root.traverse((o) => {
       if (o.isMesh && /^hud_glass/.test(o.name)) { o.material = hudGlassMat; o.castShadow = false; o.renderOrder = 4; }
+      if (o.isMesh && o.name === 'screen_hud') o.renderOrder = 6;  // project symbology over both transparent panes
     });
   };
   setupHudGlass(gltfScene);
@@ -550,6 +551,7 @@ export function createRig(gltfScene) {
       if (o) pivots[n] = { o, rest: o.quaternion.clone(), restPos: o.position.clone() };
     }
     setupHudGlass(cockpitScene);
+    // Current cockpits carry the standby backlight in ck_baked. Earlier exports used a separate display.
     const sfd = interior.getObjectByName('sfd_display');
     if (sfd && sfd.isMesh && sfd.material) {
       sfd.material = sfd.material.clone();

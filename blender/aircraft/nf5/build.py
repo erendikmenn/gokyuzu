@@ -200,6 +200,12 @@ def skin_up(color_suffix=''):
     import numpy as np
 
     objs = SK.atlas_objects()
+    # Once the source material slots have been merged, all atlas faces share this node.
+    color_node = bpy.data.materials['skin'].node_tree.nodes.get('nf5_base_color')
+    if color_node is not None:
+        path = os.path.join(SK.TEX, SK.color_filename(color_suffix))
+        color_node.image = bpy.data.images.load(path, check_existing=True)
+        return objs
     with open(os.path.join(SK.CACHE, 'uv_hash.txt')) as stamp:
         if stamp.read().strip() != atlas_topology(objs):
             raise RuntimeError('Exterior geometry differs from the atlas. Run build.py -- --bake and textures.py.')
@@ -319,10 +325,12 @@ def cockpit(bake=False, export=True):
         CK.bake(ck)
         stamp.write_text(signature + '\n')
     CK.finalize(ck, path)
-    out = os.path.join(ASSETS, 'nf5_cockpit.glb')
+    message = f'[nf5] cockpit {tris} tris'
     if export:
+        out = os.path.join(ASSETS, 'nf5_cockpit.glb')
         util.export_glb(out, objects=[root, ck, *glasses], draco=True)
-    print(f'[nf5] cockpit {tris} tris -> {out} {os.path.getsize(out) // 1024} KB')
+        message += f' -> {out} {os.path.getsize(out) // 1024} KB'
+    print(message)
     return root
 
 
@@ -379,6 +387,7 @@ def skinview(outdir, samples, pct):
     sc.render.resolution_percentage = pct
     util.nishita_sky(sun_elevation_deg=38, sun_rotation_deg=200, strength=0.55)
     sun = util.add_sun(elevation_deg=38, azimuth_deg=200, strength=2.4)
+    daylight_pitch = sun.rotation_euler.x
     # ACES 1.3: the game renders with three.js ACESFilmicToneMapping, so the paint reads the same here
     sc.view_settings.view_transform = 'ACES 1.3'
     sc.view_settings.look = 'None'
@@ -412,8 +421,10 @@ def skinview(outdir, samples, pct):
         sc.camera = cam
         ground.hide_render = name in ('bottom', 'front34low', 'under34', 'sideLlow')
         # the bottom view is lit from below (a sun under the horizon), every other shot by the day sun
-        sun.rotation_euler = (math.radians(90 + 55 if name in ('bottom', 'under34') else 90 - 38), 0, math.radians(200))
+        sun.rotation_euler.x = math.radians(90 + 55) if name in ('bottom', 'under34') else daylight_pitch
         util.render_still(os.path.join(outdir, f'{name}.png'))
+    # Menu thumbnails reuse the front camera and its daylight after the underside views.
+    sun.rotation_euler.x = daylight_pitch
 
 
 def main():

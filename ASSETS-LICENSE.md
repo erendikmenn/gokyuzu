@@ -115,24 +115,36 @@ Reference photographs (looked at only; none of them is copied into the game, the
 Wikimedia Commons:
 
 - NF-5A Türk Yıldızları:
-  - "Turkish Stars, Canadair NF-5A, 71-3046 - 2016 KLu Open Dagen", Gerard van der Schaaf, CC BY 2.0;
-  - "2016 KLu Open Dagen - 71-4026", Gerard van der Schaaf, CC BY 2.0;
-  - "NF-5 fighter jets in close formation, 2016 RNAF airshow", Hnapel, CC BY-SA 4.0;
-  - "Turkish Stars 23-04-2017 Antalya", ErdenizS, CC BY-SA 2.0;
-  - "Turkish Stars NF-5 (53713863074)", Erdeniz Sanlav, CC BY 2.0;
-  - "TurkishStars Teknofest2019 (12)", CeeGee, CC BY-SA 4.0;
-  - "Turkish Stars Aerobatic Team", Ahmetmukara, CC BY-SA 4.0;
-  - "5. Islamic Solidarity Games 2021 Konya opening ceremony Turkish Stars 20220809 1", Astro medya Org. Ltd. Şti.,
-    CC BY 2.0;
-  - "Turkish Stars in Konya, 2025", Jim van de Burgt, CC0.
+  - [Turkish Stars, Canadair NF-5A, 71-3046 - 2016 KLu Open Dagen](<https://commons.wikimedia.org/wiki/File:Turkish_Stars,_Canadair_NF-5A,_71-3046_-_2016_KLu_Open_Dagen.jpg>), Gerard van der Schaaf, CC BY 2.0.
+  - [2016 KLu Open Dagen - 71-4026 (28417215355)](<https://commons.wikimedia.org/wiki/File:2016_KLu_Open_Dagen_-_71-4026_%2828417215355%29.jpg>), Gerard van der Schaaf, CC BY 2.0.
+  - [Turkish Stars 23-04-2017 Antalya](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_23-04-2017_Antalya.jpg>), ErdenizS, CC BY-SA 2.0.
+  - [Turkish Stars NF-5 (53713863074)](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_NF-5_%2853713863074%29.jpg>), Erdeniz Sanlav, CC BY 2.0.
+  - [NF-5 fighter jets in close formation, 2016 RNAF airshow](<https://commons.wikimedia.org/wiki/File:NF-5_fighter_jets_in_close_formation,_2016_RNAF_airshow.jpg>), Hnapel, CC BY-SA 4.0.
+  - [TurkishStars Teknofest2019 (12)](<https://commons.wikimedia.org/wiki/File:TurkishStars_Teknofest2019_%2812%29.jpg>), CeeGee, CC BY-SA 4.0.
+  - [Turkish Stars in Konya, 2025](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_in_Konya,_2025.jpg>), Jim van de Burgt, CC0.
+  - [Turkish Stars - NF-5 - Vliegbasis Leeuwarden (27568783281)](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_-_NF-5_-_Vliegbasis_Leeuwarden_%2827568783281%29.jpg>), Frans Berkelaar, CC BY 2.0.
+  - [2016 KLu Open Dagen - 71-3048 (28417216315)](<https://commons.wikimedia.org/wiki/File:2016_KLu_Open_Dagen_-_71-3048_%2828417216315%29.jpg>), Gerard van der Schaaf, CC BY 2.0.
+  - [2016 KLu Open Dagen - 71-3049 (28312169182)](<https://commons.wikimedia.org/wiki/File:2016_KLu_Open_Dagen_-_71-3049_%2828312169182%29.jpg>), Gerard van der Schaaf, CC BY 2.0.
+  - [Turkish Stars Aerobatic Team](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_Aerobatic_Team.jpg>), Ahmetmukara, CC BY-SA 4.0.
+  - [5. Islamic Solidarity Games 2021 Konya opening ceremony Turkish Stars 20220809 1](<https://commons.wikimedia.org/wiki/File:5._Islamic_Solidarity_Games_2021_Konya_opening_ceremony_Turkish_Stars_20220809_1.jpg>), Astro medya Org. Ltd. ŞTİ., CC BY 2.0.
 - F-16C SoloTürk:
-  - "Solotürk kalkış için pistte", Erişim, CC BY-SA 4.0;
-  - "F-16C Turkish Solo (36153509541)", Ronnie Macdonald, CC BY 2.0;
-  - "General Dynamics F-16C 91-0011 Solo Turk" (9251201276 and 9251212946), Alan Wilson, CC BY-SA 2.0;
-  - "Solo Turk F16 Sideview" and "Solo Turk F16 Underside", Melih Uçar, CC0;
-  - "Solo Türk 1", Łukasz Golowanow, Attribution;
-  - "SoloTürk F-16C 0021", Emir Geçir, CC0;
-  - "SoloTurk F-16C Fighting Falcon at NATO Days 2026 in Ostrava" (series), Jakub Hałun, CC BY 4.0.
+  - [Solo Turk F16 Underside](<https://commons.wikimedia.org/wiki/File:Solo_Turk_F16_Underside.JPG>), Melih Uçar, CC0.
+  - [The Royal International Air Tattoo 2014 d3s 1955 20175418600 o (49078082657)](<https://commons.wikimedia.org/wiki/File:The_Royal_International_Air_Tattoo_2014_d3s_1955_20175418600_o_(49078082657).jpg>), Bernardo Fernandez copado, CC BY 2.0.
+  - [91-0011 General Dynamics F-16CG Night Falcon Turkish Air Force (14663875452)](<https://commons.wikimedia.org/wiki/File:91-0011_General_Dynamics_F-16CG_Night_Falcon_Turkish_Air_Force_(14663875452).jpg>), aceebee, CC BY-SA 2.0.
+  - [F-16 Fighting Falcon at the 2014 Royal International Air Tattoo (14665731713)](<https://commons.wikimedia.org/wiki/File:F-16_Fighting_Falcon_at_the_2014_Royal_International_Air_Tattoo_(14665731713).jpg>), kevinmcgill, CC BY-SA 2.0.
+  - [F16 - RIAT 2014 (14787616135)](<https://commons.wikimedia.org/wiki/File:F16_-_RIAT_2014_(14787616135).jpg>), Tim Felce (Airwolfhound), CC BY-SA 2.0.
+  - [Solotürk kalkış için pistte](<https://commons.wikimedia.org/wiki/File:Solot%C3%BCrk_kalk%C4%B1%C5%9F_i%C3%A7in_pistte.jpg>), Erişim, CC BY-SA 4.0.
+  - [F16C Fighting Falcon - RIAT 2014 (14523196520)](<https://commons.wikimedia.org/wiki/File:F16C_Fighting_Falcon_-_RIAT_2014_(14523196520).jpg>), Tim Felce (Airwolfhound), CC BY-SA 2.0.
+  - [General Dynamics F-16C 91-0011 Solo Turk (9251201276)](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_91-0011_Solo_Turk_(9251201276).jpg>), Alan Wilson, CC BY-SA 2.0.
+  - [Tail - F-16C Fighting Falcon 02 (14521373647)](<https://commons.wikimedia.org/wiki/File:Tail_-_F-16C_Fighting_Falcon_02_(14521373647).jpg>), Ronnie Macdonald, CC BY 2.0.
+  - [General Dynamics F-16C 91-0011 Solo Turk (9251212946)](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_91-0011_Solo_Turk_(9251212946).jpg>), Alan Wilson, CC BY-SA 2.0.
+  - [General Dynamics F-16C ’91-0011’ (29448330126)](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_%E2%80%9991-0011%E2%80%99_(29448330126).jpg>), Alan Wilson, CC BY-SA 2.0.
+  - [SoloTurk F-16C Fighting Falcon at NATO Days 2026 in Ostrava, 20260919 1237 0988](<https://commons.wikimedia.org/wiki/File:SoloTurk_F-16C_Fighting_Falcon_at_NATO_Days_2026_in_Ostrava%2C_20260919_1237_0988.jpg>), Jakub Hałun, CC BY 4.0 ([Ostrava series](<https://commons.wikimedia.org/wiki/Special:PrefixIndex/File:SoloTurk_F-16C_Fighting_Falcon_at_NATO_Days_2026_in_Ostrava>)).
+  - [Turkish Air Force F-16C Fighting Falcon Solo Turk (42750256434)](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_F-16C_Fighting_Falcon_Solo_Turk_(42750256434).jpg>), Dave_S., CC BY 2.0.
+  - [F-16C Turkish Solo (36153509541)](<https://commons.wikimedia.org/wiki/File:F-16C_Turkish_Solo_%2836153509541%29.jpg>), Ronnie Macdonald, CC BY 2.0.
+  - [Solo Turk F16 Sideview](<https://commons.wikimedia.org/wiki/File:Solo_Turk_F16_Sideview.JPG>), Melih Uçar, CC0.
+  - [Solo Türk 1](<https://commons.wikimedia.org/wiki/File:Solo_T%C3%BCrk_1.jpg>), Łukasz Golowanow, Attribution (Konflikty.pl).
+  - [SoloTürk F-16C 0021](<https://commons.wikimedia.org/wiki/File:SoloT%C3%BCrk_F-16C_0021.jpg>), Emir GEÇİR, CC0.
 
 ## ElevenLabs sounds
 

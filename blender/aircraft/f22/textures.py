@@ -4,6 +4,7 @@ Writes into assets/aircraft/f22/src/ (build inputs, not shipped):
   cockpit_art.png   4096^2 art atlas (panel facets with display bezels + labels, ICP, consoles, side walls, seat,
                     placards, colour patches).  The Blender build bakes it (with ambient occlusion / soft interior
                     light) into the shipped cockpit texture.
+  sfd_light.png     padded standby display artwork for the detailed cockpit emission map
   disp_*.png        render-only display pages (Cycles renders; the game draws live avionics instead)
 Layout (positions of every display, control and label) comes from cklayout.py so art and geometry line up.
 """
@@ -501,6 +502,11 @@ def make_cockpit_art():
         d.rectangle((x0 - 8, y0 - 8, x1 + 8, y1 + 8), fill=col)
     img = img.filter(ImageFilter.GaussianBlur(0.5))
     img.save(os.path.join(OUT, 'cockpit_art.png'))
+    face = img.crop(L.ART_REGIONS['sfd'][0])
+    size, pad = L.SFD_LIGHT_SIZE, L.SFD_LIGHT_PAD
+    light = Image.new('RGB', (size, size))
+    light.paste(face.resize((size - 2 * pad, size - 2 * pad), Image.Resampling.LANCZOS), (pad, pad))
+    light.save(os.path.join(OUT, 'sfd_light.png'))
     with open(os.path.join(OUT, 'cockpit_controls.json'), 'w') as f:
         json.dump(CONTROLS, f)
 

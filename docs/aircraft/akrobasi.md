@@ -194,7 +194,7 @@ Kırmızı koniden sonra geniş bir **beyaz yaka**, ardından **dokuz ayrı beya
 
 Merkez aralığı 0,70–0,81 m, beyaz genişliği önde 0,39–0,48 m ve son sırada 0,17 m. Merkezdeki yuvarlak yay omuza doğru eğilir. Modelde orta hattan 0,35 m uzaktaki teğetin enine eksenle açısı istasyona göre yaklaşık 26–57° olur. Uçlar son 0,13 m açıklıkta incelir. Arka kollar modelde yaklaşık 10 m istasyonuna ulaşır. Gövde, kapılar ve kanat kökü aynı dünya koordinatındaki eğriyi örnekler.
 
-**Sol kanat altında tek bir beyaz işaret** bulunur. Hilalin üç ön izi kanat ucuna doğru yaklaşık |y| 2,43–2,52 m’ye uzanır. Arka boynuzu (8,84; −2,34), beş köşeli yıldızın merkezi (8,73; −2,60), dış yarıçapı 0,19 m. Ağız kanat ucuna, yıldız hafif arkaya bakar. Orak s 8,25 m’de 0,12 m genişliğindedir. Ön boynuzdan çıkan üç iz kiriş boyunca ayrı okunur. Sağ kanat ve her iki stabilatörün altı düz kırmızıdır. [Alt yüzün ölçülü fotoğraf ve model kıyası](../../renders/aircraft/after/turkishstars_alt_kiyas.jpg)
+**Sol kanat altında tek bir beyaz işaret** bulunur. Hilalin üç ön izi kanat ucuna doğru yaklaşık |y| 2,43–2,52 m’ye uzanır. Arka boynuzu (8,84; −2,34), beş köşeli yıldızın merkezi (8,73; −2,60), dış yarıçapı 0,19 m. Ağız kanat ucuna, yıldız hafif arkaya bakar. Orak s 8,25 m’de 0,12 m genişliğindedir. Ön boynuzdan çıkan üç iz kiriş boyunca ayrı okunur. Sağ kanat ve her iki stabilatörün altı düz kırmızıdır.
 
 #### Üst yüz, yan yüzler ve küçük işaretler
 
@@ -207,9 +207,19 @@ Merkez aralığı 0,70–0,81 m, beyaz genişliği önde 0,39–0,48 m ve son s�
 | Takım ve kuvvet yazıları | Kırmızı şeritte beyaz eğik kalın başlık, merkez (5,15; 1,49), toplam genişlik solda 0,86, sağda 0,90 m. Sol “TURKISH STARS”, sağ “TÜRK YILDIZLARI”. Arka beyaz gövdede koyu dar karakterler, solda merkez (10,89; 1,50) ve genişlik 1,56 m, sağda merkez (10,81; 1,50) ve genişlik 1,72 m. İki yazı aynı antrasit mürekkeple ve aynı çizgi kalınlığıyla basılır. İkisinin de arka ucu erişim panelinin 3 cm önündedir. Sol “TURKISH AIR FORCE”, sağ “TÜRK HAVA KUVVETLERİ”. Arial Bold Italic ve DIN Alternate Bold kullanıldı. | A, B, N, P |
 | Rozet, sayı ve tank | Giriş gerisindeki 0,22 m kalkan (6,24; 1,47), kuvvet yazısı gerisindeki 0,20 m rozet (12,20; 1,48). Sırttaki açık gri 7 yaklaşık 0,56 × 0,38 m, merkez (6,66; 2,30). Kırmızı tankta ince ayrı bir uç bandı görünmüyor. Dış yüzde s 7,50’de sekiz küçük yıldız (1+2+3+2), s 8,98’de “46” ve ay-yıldız. İşaret sayının arkasında kalır. Sağdan bakıldığında hilal 46’ya açılır, yıldız ikisinin arasındadır. | A, B, F, N, P |
 
-Hilal, izler ve rozetler geometrik, temsilî çizimlerdir. Pilot adı ve imza kullanılmadı. Perspektif, parlama, tankın ana gövdeden uzaklığı ve farklı uçakların pozisyon numaraları ölçüm belirsizliğinin başlıca nedenleridir. [Çok açılı fotoğraf kıyası](../../renders/aircraft/after/turkishstars_foto_kiyas.jpg) · [Oyun içi önce/sonra](../../renders/aircraft/after/turkishstars_once_sonra.jpg)
+Hilal, izler ve rozetler geometrik, temsilî çizimlerdir. Pilot adı ve imza kullanılmadı. Perspektif, parlama, tankın ana gövdeden uzaklığı ve farklı uçakların pozisyon numaraları ölçüm belirsizliğinin başlıca nedenleridir.
 
-Tur 2 oyun kıyasında sağ tankın işareti, iki yazı ölçeği, üst yüzeylerin tonu ve sol kanat orağı karşılaştırılıyor. [Düzeltmelerin önce ve sonrası](../../renders/aircraft/after/turkishstars_tur2_kiyas.jpg) · [Oyun motorunda sol yan](../../renders/aircraft/nf5/turkishstars/oyun_left.png)
+Tur 2 oyun kıyasında sağ tankın işareti, iki yazı ölçeği, üst yüzeylerin tonu ve sol kanat orağı karşılaştırılıyor.
+
+**Kıyas görselleri yerel üretim çıktılarıdır (Git dışında).** Aşağıdaki yollar depo köküne göredir.
+
+| Görünüş | Yerel dosya |
+|---|---|
+| Alt yüzün ölçülü fotoğraf ve model kıyası | `renders/aircraft/after/turkishstars_alt_kiyas.jpg` |
+| Çok açılı fotoğraf kıyası | `renders/aircraft/after/turkishstars_foto_kiyas.jpg` |
+| Oyun içi önce/sonra | `renders/aircraft/after/turkishstars_once_sonra.jpg` |
+| Tur 2 düzeltmelerinin önce ve sonrası | `renders/aircraft/after/turkishstars_tur2_kiyas.jpg` |
+| Oyun motorunda sol yan | `renders/aircraft/nf5/turkishstars/oyun_left.png` |
 
 #### Fotoğraf künyeleri
 
@@ -346,14 +356,18 @@ Yarım çubuğa kadar g komutu stall − 4°'de duruyor. Çubuk yarıyı geçinc
 
 Blender betikleri `blender/aircraft/nf5/` altında; `make_all.sh` geometri, bake, doku, dışa aktarma, kokpit, kaplamalar ve KTX2 adımlarını sırayla çalıştırır.
 
-| Dosya | Masaüstü | Telefon | Üçgen | Draw call |
-|---|---|---|---|---|
-| nf5.glb | 1,88 MB | 1,21 MB | 45,9k | 40 takım açık, ~28 uçuşta |
-| nf5_lod.glb | 0,28 MB | — | 7,4k | 10 |
-| nf5_cockpit.glb | 0,82 MB | 0,17 MB | 4,8k | 2 |
-| nf5_livery_turkishstars.glb (kaplama) | 3,19 MB | 0,71 MB | — | 0 (yalnız doku) |
+Paket boyutları ondalık MB cinsindendir (1 MB = 1.000.000 bayt). Çizim sütunu GLB sahnesindeki primitive sayısını gösterir.
 
-Karşılaştırma: F-16 5,10 MB, F-22 4,53 MB masaüstü. Renk haritası ETC1S, normal UASTC 2048, ORM 1024 (AO, F-16'daki gibi ORM'un occlusion kanalında).
+| Dosya | Masaüstü (MB) | Telefon (MB) | Üçgen | Çizim |
+|---|---:|---:|---:|---:|
+| nf5.glb | 4,98 | 1,50 | 98.930 | 47 |
+| nf5_lod.glb | 0,59 | — | 25.704 | 12 |
+| nf5_cockpit.glb | 1,64 | 0,42 | 32.928 | 3 |
+| nf5_livery_turkishstars.glb | 3,99 | 0,92 | 2 | 2 |
+
+Kaplama paketindeki iki üçgen dış model ve LOD için renk dokularını taşır. Oyun bu dokuları mevcut malzemelere uygular, bu yüzden kaplama uçuşta ek çizim gerektirmez. Masaüstü dış modelin KTX2 dokuları UASTC kodludur. Renk haritası 4096², normal haritası 2048², ORM 1040² pikseldir. Ortam gölgelemesi ORM’nin kırmızı kanalındadır.
+
+Önceki masaüstü ölçümünde karşılaştırma için kullanılan F-16 paketi 5,10 MB, F-22 paketi 4,53 MB idi.
 
 - **Geometri:** yayımlanmış ölçülerden (uzunluk 14,36 m, açıklık 7,87 m, kanat 15,79 m²) ve lisanslı yan fotoğraf bindirmesinden çıkarıldı. Fable iki turda inceledi (area-rule beli, kanopi arkası kaporta, kuyruk konisi, giriş omzu, tip-tank beli, küçük LERX).
 - **Kokpit:** F-5A genel yerleşimi, jenerik çizim. Analog panel, F-5 2000 tarzı HUD camı (sembolsüz; oyunun kendi HUD'u var), çift gaz kolu, fırlatma koltuğu.
@@ -376,7 +390,7 @@ Mac mini, `phone-cpu4` profili, run `20261208T232538Z-0ad4fe8318ec` (commit 0ad4
 - Çekinceler:
   - Kare süreleri 60 Hz sınırında (p50 ≈ 16,5 ms). Bu sınırın altında kalan GPU maliyeti bu ölçümde görünmez.
   - GPU süresi ve çizim sayısı bu yolda kayda geçmedi (`&gputime=1` değer vermedi). Dumanın açıldığı yalnız N tuşuna basılmasından biliniyor; çizim sayısıyla doğrulanmadı.
-- Duman tasarım gereği tek çizim çağrısıdır; NF-5A uçuşta ~28 çizim çağrısıyla F-16'dan fazla değildir.
+- Duman tek çizim çağrısıdır. Bu ölçümde kullanılan önceki NF-5A modeli için uçuşta yaklaşık 28 çizim çağrısı öngörülüyordu. Güncel paketin sahne sayımı §6.2’dedir.
 
 ## 8. Lisans ve atıf
 
