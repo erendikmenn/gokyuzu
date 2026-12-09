@@ -1,16 +1,17 @@
 """Canadair NF-5A build script (Blender 5.2, headless). Run from the repo root:
 
-  Blender -b -P blender/aircraft/nf5/build.py -- [--preview DIR] [--bake] [--export] [--lod] [--renders [names]]
+  Blender -b -P blender/aircraft/nf5/build.py -- [--preview DIR] [--bake | --ensure-bake] [--export] [--lod] [--renders [names]]
                                                   [--samples N] [--pct P] [--blend]
 Stages:
   --preview DIR   orthographic Workbench views (side / top / front / 3-4) + view.json for overlay.py
   --bake          Cycles bake of world position / normal / class / AO into the skin atlas UVs
                   (assets/aircraft/nf5/_bake/*.npy) -> then run textures.py with the project venv
-  --export        nf5.glb (exterior + interior_lite) and nf5_cockpit.glb (root 'interior')
-  --lod           nf5_lod.glb (LOD1, parked pose, <= 8k triangles) and nf5_lod2.glb (<= 2.5k triangles)
-  --cockpit       detailed cockpit (cockpit.py): baked atlas tex/nf5_cockpit.jpg (re-baked only when missing or with
-                  --ckbake; run cockpit_art.py first) -> nf5_cockpit.glb (root 'interior')
-  --ckview DIR    Cycles views from the pilot's eye (implies --cockpit)
+  --export        nf5.glb (exterior + interior_lite)
+  --lod           nf5_lod.glb (LOD1, parked pose, about 26k triangles)
+  --cockpit       detailed cockpit only: run cockpit_art.py first. Reuse a matching baked atlas or force the
+                  three Cycles passes with --ckbake. Writes nf5_cockpit.glb (root 'interior').
+  --ckview DIR    Cycles pilot, seat and reference-photo views (implies --cockpit)
+  --display-review   Six Turkish Stars photo angles and close-ups of exterior fittings
   --renders       Cycles renders into renders/aircraft/nf5/ (side, front_34, rear_34, top, bottom, cockpit, thumb.jpg)
 Wrap every run in a time limit: perl -e 'alarm 1800; exec @ARGV' Blender -b -P ...
 """
@@ -23,7 +24,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'common'))
-for m in ('geom', 'bpyutil', 'airframe', 'skin', 'cockpit', 'render_nf5', 'lod'):
+for m in ('exterior_detail', 'geom', 'bpyutil', 'airframe', 'skin', 'cockpit', 'render_nf5', 'lod'):
     sys.modules.pop(m, None)
 
 import bpy  # noqa: E402
@@ -156,27 +157,57 @@ def preview(outdir):
         json.dump(meta, f, indent=1)
 
 
-def uv_hash(objs):
+def atlas_topology(objs):
+    """Key cached UV loops to exactly the geometry and world pose that the position pass saw."""
     import hashlib
     import numpy as np
-    h = hashlib.sha1()
+
+    h = hashlib.sha256()
+    h.update(SK.ATLAS_RECIPE)
     for ob in sorted(objs, key=lambda o: o.name):
-        uv = ob.data.uv_layers['atlas'].data
-        a = np.empty(len(uv) * 2, np.float32)
-        uv.foreach_get('uv', a)
         h.update(ob.name.encode())
-        h.update(np.round(a, 5).tobytes())
+        classes = [SK.CLASS.get(slot.material.name, 0.9) if slot.material else 0.9 for slot in ob.material_slots]
+        h.update(np.asarray(classes, dtype=np.float32).tobytes())
+        h.update(np.asarray(ob.matrix_world, dtype=np.float32).tobytes())
+        for data, attribute, width, dtype in (
+            (ob.data.vertices, 'co', 3, np.float32),
+            (ob.data.loops, 'vertex_index', 1, np.int32),
+            (ob.data.polygons, 'loop_total', 1, np.int32),
+            (ob.data.polygons, 'material_index', 1, np.int32),
+        ):
+            values = np.empty(len(data) * width, dtype)
+            data.foreach_get(attribute, values)
+            h.update(values.tobytes())
     return h.hexdigest()
 
 
+def save_atlas(objs, signature):
+    import numpy as np
+
+    maps = {}
+    for ob in objs:
+        uv = ob.data.uv_layers['atlas'].data
+        values = np.empty(len(uv) * 2, np.float32)
+        uv.foreach_get('uv', values)
+        maps[ob.name] = values
+    np.savez_compressed(os.path.join(SK.CACHE, 'atlas_uv.npz'), **maps)
+    with open(os.path.join(SK.CACHE, 'uv_hash.txt'), 'w') as stamp:
+        stamp.write(signature)
+
+
 def skin_up(color_suffix=''):
-    """Unwrap the atlas (deterministic smart project) and put the painted skin material on it."""
+    """Use the exact UV loops that produced the baked maps, including on a separate Blender process."""
+    import numpy as np
+
     objs = SK.atlas_objects()
-    SK.unwrap(objs)
-    hp = os.path.join(SK.CACHE, 'uv_hash.txt')
-    h = uv_hash(objs)
-    if os.path.exists(hp) and open(hp).read().strip() != h:
-        print('[nf5] WARNING: atlas UVs differ from the bake (re-run --bake and textures.py)')
+    with open(os.path.join(SK.CACHE, 'uv_hash.txt')) as stamp:
+        if stamp.read().strip() != atlas_topology(objs):
+            raise RuntimeError('Exterior geometry differs from the atlas. Run build.py -- --bake and textures.py.')
+    with np.load(os.path.join(SK.CACHE, 'atlas_uv.npz')) as maps:
+        for ob in objs:
+            uv = ob.data.uv_layers.get('atlas') or ob.data.uv_layers.new(name='atlas')
+            uv.data.foreach_set('uv', maps[ob.name])
+            ob.data.update()
     m = SK.skin_material('skin', color_suffix)
     SK.apply_skin(objs, m)
     return objs
@@ -195,8 +226,8 @@ def export_exterior(path):
           f'{sum(len(ob.data.materials) for ob in objs if ob.type == "MESH")} primitives')
 
 
-def export_lod(path, target=7600):
-    """LOD1: the whole exterior in its parked pose joined into one mesh and decimated to <= 8k triangles; skin ->
+def export_lod(path, target=26500):
+    """LOD1: the whole exterior in its parked pose joined into one mesh and decimated to about 26k triangles; skin ->
     'skin_lod' (1024² maps, swapped by liveries like 'skin'). Contacts as '<name>_' empties (F-16 pattern)."""
     lod_skin = SK.skin_material('skin_lod', '', '_lod')
     dg = bpy.context.evaluated_depsgraph_get()
@@ -261,57 +292,82 @@ def renders(samples):
     util.render_still(os.path.join(RENDERS, 'thumb.jpg'))
     sc.render.image_settings.file_format = 'PNG'
     # cockpit view
-    cockpit()
+    cockpit(export=False)
     sc.render.resolution_x, sc.render.resolution_y = 1600, 900
     eye = G.bl(AF.EYE[0], 0.0, AF.EYE[1])
     for ob in bpy.data.objects:
         if under(ob, 'interior_lite'):
             ob.hide_render = True
-    cam = util.add_camera(eye, G.bl(4.78, 0.0, 1.86), lens=26, name='cam_cockpit')
+    cam = util.add_camera(eye, G.bl(4.966, 0.0, 2.02), lens=25, name='cam_cockpit')
     cam.data.clip_start = 0.02
     sc.camera = cam
     util.render_still(os.path.join(RENDERS, 'cockpit.png'))
 
 
-def cockpit(bake=False):
-    root, ck, glass = CK.build()
+def cockpit(bake=False, export=True):
+    from pathlib import Path
+
+    root, ck, glasses = CK.build()
+    tris = sum(U.tri_count(ob) for ob in [ck, *glasses])
+    if tris > 34_000:
+        raise ValueError(f'NF-5 cockpit has {tris} triangles (limit 34000)')
     CK.atlas_uv(ck)
     path = os.path.join(CK.TEX, 'nf5_cockpit.jpg')
-    if bake or not os.path.exists(path):
+    stamp = Path(CK.ART) / 'ck_atlas.sha256'
+    signature = CK.atlas_signature(ck)
+    if bake or not os.path.exists(path) or not stamp.exists() or stamp.read_text().strip() != signature:
         CK.bake(ck)
+        stamp.write_text(signature + '\n')
     CK.finalize(ck, path)
     out = os.path.join(ASSETS, 'nf5_cockpit.glb')
-    util.export_glb(out, objects=[root, ck, glass], draco=True)
-    print(f'[nf5] cockpit {U.tri_count(ck) + U.tri_count(glass)} tris -> {out} {os.path.getsize(out) // 1024} KB')
+    if export:
+        util.export_glb(out, objects=[root, ck, *glasses], draco=True)
+    print(f'[nf5] cockpit {tris} tris -> {out} {os.path.getsize(out) // 1024} KB')
     return root
 
 
 def ckview(outdir, samples, pct):
-    """Cycles views from the pilot's eye (pilot / interior_lite hidden, canopy closed)."""
+    """Pilot views, seat detail and reference-photo angle with the canopy closed."""
     os.makedirs(outdir, exist_ok=True)
-    sc = bpy.context.scene
-    util.setup_cycles(samples=samples, width=1600, height=900)
+    sc = CK.setup_cycles(samples, 1600, 900)
     sc.render.resolution_percentage = pct
-    util.nishita_sky(sun_elevation_deg=50, sun_rotation_deg=150, strength=0.55)
-    util.add_sun(elevation_deg=50, azimuth_deg=150, strength=2.4)
-    sc.view_settings.view_transform = 'ACES 1.3'
-    sc.view_settings.look = 'None'
-    sc.view_settings.exposure = -1.0
+    # Broad canopy light keeps the panel engraving and recessed footwell visible in the same exposure.
+    world = bpy.data.worlds.new('ck_overcast')
+    world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.53, 0.64, 0.76, 1)
+    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.85
+    sc.world = world
+    for name, pos, energy, size in (('ck_window', (5.66, -0.26, 2.98), 21, 1.10),
+                                    ('ck_fill', (5.80, 0.28, 2.40), 7, 0.72)):
+        light = bpy.data.lights.new(name, 'AREA')
+        light.energy, light.shape, light.size = energy, 'DISK', size
+        source = bpy.data.objects.new(name, light)
+        sc.collection.objects.link(source)
+        source.location = G.bl(*pos)
+        source.rotation_euler = (Vector(G.bl(4.97, 0, 1.91))-source.location).to_track_quat('-Z','Y').to_euler()
+    sc.view_settings.view_transform = 'AgX'
+    sc.view_settings.look = 'AgX - Medium High Contrast'
+    sc.view_settings.exposure = 0.0
     for ob in bpy.data.objects:
         if under(ob, 'interior_lite'):
             ob.hide_render = True
-    eye = G.bl(AF.EYE[0], 0.0, AF.EYE[1])
+    eye = (AF.EYE[0], 0.0, AF.EYE[1])
     shots = {
-        'ck_front': ((4.78, 0.0, 1.86), 26),
-        'ck_panel': ((4.78, 0.0, 1.82), 38),
-        'ck_left': ((5.15, -0.42, 1.80), 22),
-        'ck_right': ((5.15, 0.42, 1.80), 22),
-        'ck_wide': ((4.40, 0.0, 2.05), 16),
+        'ck_forward': (eye, (4.97, 0.0, 2.262), 22),
+        'ck_front': (eye, (4.966, 0.0, 2.045), 25),
+        'ck_panel': (eye, (4.966, 0.0, 1.959), 32),
+        'ck_left': (eye, (5.42, -0.30, 1.78), 19),
+        'ck_right': (eye, (5.42, 0.30, 1.78), 19),
+        'ck_wide': (eye, (4.99, 0.0, 1.90), 17),
+        'ck_footwell': ((5.57, -0.03, 2.08), (5.02, 0.0, 1.51), 21),
+        'ck_seat': ((5.02, -0.045, 2.23), (5.85, 0.0, 1.945), 14),
+        'ck_reference': ((5.79, -0.032, 2.421), (4.968, 0.0, 1.874), 26),
     }
-    for name, (tgt, lens) in shots.items():
-        cam = util.add_camera(eye, G.bl(*tgt), lens=lens, name='cam_' + name)
+    for name, (position, target, lens) in shots.items():
+        cam = util.add_camera(G.bl(*position), G.bl(*target), lens=lens, name='cam_' + name)
         cam.data.clip_start = 0.02
         sc.camera = cam
+        sc.render.resolution_x, sc.render.resolution_y = (1494, 1000) if name == 'ck_reference' else (1600, 900)
         util.render_still(os.path.join(outdir, f'{name}.png'))
 
 
@@ -319,7 +375,7 @@ def skinview(outdir, samples, pct):
     """Cycles views of the painted exterior (milestone checks): 34front, 34rear, side, top, bottom."""
     os.makedirs(outdir, exist_ok=True)
     sc = bpy.context.scene
-    util.setup_cycles(samples=samples, width=1600, height=900)
+    util.setup_cycles(samples=samples, width=1600, height=900, gpu=os.environ.get("NF5_DEVICE", "GPU").upper() != "CPU")
     sc.render.resolution_percentage = pct
     util.nishita_sky(sun_elevation_deg=38, sun_rotation_deg=200, strength=0.55)
     sun = util.add_sun(elevation_deg=38, azimuth_deg=200, strength=2.4)
@@ -368,12 +424,19 @@ def main():
     report()
     if o['preview']:
         preview(o['preview'])
-    if o.get('bake'):
+    if o.get('bake') or o.get('ensure-bake'):
         objs = SK.atlas_objects()
-        SK.unwrap(objs)
-        SK.bake_passes(objs)
-        with open(os.path.join(SK.CACHE, 'uv_hash.txt'), 'w') as f:
-            f.write(uv_hash(objs))
+        signature = atlas_topology(objs)
+        from pathlib import Path
+        cache = Path(SK.CACHE)
+        stamp = cache / 'uv_hash.txt'
+        passes = ('pos.npy', 'nrm.npy', 'cls.npy', 'ao.npy', 'atlas_uv.npz')
+        ready = stamp.is_file() and all((cache / name).is_file() for name in passes)
+        if o.get('bake') or not ready or stamp.read_text().strip() != signature:
+            stamp.unlink(missing_ok=True)
+            SK.unwrap(objs)
+            SK.bake_passes(objs)
+            save_atlas(objs, signature)
     if o['skinview']:
         skin_up(o['color'])
         skinview(o['skinview'], o['samples'], o['pct'])
@@ -388,6 +451,10 @@ def main():
             export_exterior(os.path.join(ASSETS, 'nf5.glb'))
         if o.get('lod'):
             export_lod(os.path.join(ASSETS, 'nf5_lod.glb'))
+    if o.get('display-review'):
+        from display_review import render
+        skin_up('_turkishstars')
+        render(os.path.join(RENDERS, 'turkishstars'), o['samples'])
     if o.get('renders'):
         renders(o['samples'])
     if o.get('glbcheck'):

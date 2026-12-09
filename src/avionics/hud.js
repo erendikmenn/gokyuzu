@@ -140,13 +140,18 @@ export function createHud(env, style = 'f16') {
       text(g, (S.vs >= 0 ? '+' : '-') + pad(Math.abs(Math.round(S.vs / 10) * 10), 4), 780, TY - 50, col, 'left', font(26));
     }
     // ------------------------------------------------ heading scale
-    const HY = style === 'f22' ? 70 : 850, hd = S.hdgMag;
-    g.save(); g.beginPath(); g.rect(330, HY - 50, 340, 100); g.clip();
+    const HY = style === 'f22' ? 104 : 850, hd = S.hdgMag;
+    const halfTape = style === 'f22' ? 175 : 170;
+    g.save(); g.beginPath(); g.rect(BX - halfTape, HY - 50, 2 * halfTape, 100); g.clip();
     g.font = font(26); g.textAlign = 'center';
     for (let d = Math.ceil((hd - 18) / 5) * 5; d <= hd + 18; d += 5) {
       const x = 500 + (d - hd) * 9, dd = wrap360(d);
-      if (style === 'f22') { line(g, x, HY + 22, x, HY + (dd % 10 === 0 ? 8 : 14)); if (dd % 10 === 0) g.fillText(pad(dd / 10, 2), x, HY); }
-      else { line(g, x, HY - 18, x, HY - (dd % 10 === 0 ? 2 : 10)); if (dd % 10 === 0) g.fillText(pad(dd / 10, 2), x, HY + 26); }
+      if (style === 'f22') {
+        line(g, x, HY + 22, x, HY + (dd % 10 === 0 ? 8 : 14));
+        // Leave room for both digits between the central readout and the clipped ends of the tape.
+        const offset = Math.abs(x - BX);
+        if (dd % 10 === 0 && offset >= 62 && offset <= 154) g.fillText(pad(dd / 10, 2), x, HY);
+      } else { line(g, x, HY - 18, x, HY - (dd % 10 === 0 ? 2 : 10)); if (dd % 10 === 0) g.fillText(pad(dd / 10, 2), x, HY + 26); }
     }
     // steerpoint bearing marker
     const sb = wrap180(wrap360(brg - S.decl) - hd);
@@ -185,7 +190,8 @@ export function createHud(env, style = 'f16') {
     }
     // ------------------------------------------------ warnings
     if (S.warn.pullUp) { g.lineWidth = 6; line(g, 320, 220, 680, 580); line(g, 680, 220, 320, 580); }
-    if ((S.warn.stall || S.aoa > 25) && (reducedFlash() || Math.floor(S.t * 3) % 2 === 0)) text(g, 'STALL', 500, 700, col, 'center', font(40));
+    // STALL from the flight model's warning only (the F-16 limiter holds 25° at full aft stick without a stall)
+    if (S.warn.stall && (reducedFlash() || Math.floor(S.t * 3) % 2 === 0)) text(g, 'STALL', 500, 700, col, 'center', font(40));
     if (S.warn.gear && !S.gearDown && (reducedFlash() || Math.floor(S.t * 2) % 2 === 0)) text(g, 'GEAR', 500, 740, col, 'center', font(36));
     g.lineCap = 'butt';
   };

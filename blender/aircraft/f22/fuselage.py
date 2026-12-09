@@ -112,11 +112,13 @@ def build_ducts(stations):
     """Intake ducts (S-shaped, lip loop -> engine face) + engine faces (dark). Faces point into the duct."""
     bm = bmesh.new()
     loop = lip_loop(stations)
-    n = 56
-    ts = G.arc_params(np.vstack([loop, loop[:1]]))[:-1]
-    # resample the closed loop by arc length
-    closed = np.vstack([loop, loop[:1]])
-    ring0 = G.resample_polyline(closed, n + 1)[:-1]
+    # Subdivide each lip segment separately so all four caret corners survive.
+    edges = []
+    for p, q in zip(loop, np.roll(loop, -1, axis=0)):
+        count = max(1, math.ceil(np.linalg.norm(q - p) / 0.075))
+        edges.extend(p + (q - p) * u for u in np.linspace(0, 1, count, endpoint=False))
+    ring0 = np.array(edges)
+    n = len(ring0)
     cen = ring0.mean(axis=0)
     ef_c = np.array([0.60, Y(10.3), -0.30])
     R = 0.47
@@ -124,9 +126,10 @@ def build_ducts(stations):
     ang = np.arctan2(ring0[:, 2] - cen[2], ring0[:, 0] - cen[0])
     ring_e = np.stack([ef_c[0] + R * np.cos(ang), np.full(n, ef_c[1]), ef_c[2] + R * np.sin(ang)], 1)
     rows = [ring0]
-    lip_in = ring0 + (cen - ring0) * 0.028
-    lip_in[:, 1] = ring0[:, 1] - 0.035
-    rows.append(lip_in)
+    for inset, depth in ((0.010, 0.002), (0.021, 0.012), (0.030, 0.035), (0.045, 0.095)):
+        lip_in = ring0 + (cen - ring0) * inset
+        lip_in[:, 1] = ring0[:, 1] - depth
+        rows.append(lip_in)
     steps = 18
     for k in range(1, steps + 1):
         t = k / steps
@@ -142,7 +145,8 @@ def build_ducts(stations):
         A = D.copy()
         if mir:
             A[..., 0] *= -1
-        G.bm_grid(bm, A, closed_v=True, flip=mir, mat=M_DUCT)
+        G.bm_grid(bm, A[:4], closed_v=True, flip=mir, mat=M_SKIN)
+        G.bm_grid(bm, A[3:], closed_v=True, flip=mir, mat=M_DUCT)
         ec = A[-1].mean(axis=0)
         G.bm_fan(bm, ec, list(A[-1]) + [A[-1][0]], mat=M_DARK)
     G.weld(bm, 1e-5)
@@ -153,7 +157,7 @@ def build_ducts(stations):
         t = min(1.0, max(0.0, (s - 5.4) / (10.3 - 5.4)))
         ax = cen + (ef_c - cen) * t
         return Vector((sgn * ax[0] - c.x, 0, ax[2] - c.z))
-    _orient(bm, ref, [f for f in bm.faces if f.material_index == M_DUCT])
+    _orient(bm, ref, [f for f in bm.faces if f.material_index != M_DARK])
     for f in bm.faces:
         if f.material_index == M_DARK:
             f.normal_update()

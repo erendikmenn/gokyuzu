@@ -3,8 +3,8 @@ class / AO into assets/aircraft/nf5/_bake/*.npy (gitignored), then textures.py (
 coordinates. skin_material() is the final glTF material (base colour + ORM + normal, UV map 'atlas').
 
 Surface classes (baked as a grey level, read back by textures.py):
-  0.1 paint (skin, canopy frame)   0.3 flat black (intake ducts, tail base)   0.5 hot metal (nozzles)
-  0.7 bright metal (pitot)
+  0.10 paint (skin, canopy frame), 0.16 painted chute housing, 0.30 dark interior, 0.50 hot metal,
+  0.70 bright metal, 0.83 wheel-well finish
 """
 import os
 import math
@@ -19,12 +19,13 @@ REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 CACHE = os.path.join(REPO, 'assets', 'aircraft', 'nf5', '_bake')
 TEX = os.path.join(REPO, 'assets', 'aircraft', 'nf5', 'tex')
 
-CLASS = {'skin': 0.1, 'canopy_frame': 0.1, 'skin_dark': 0.3, 'nozzle_in': 0.3, 'nozzle': 0.5, 'chrome': 0.7}
+CLASS = {'skin': 0.1, 'canopy_frame': 0.1, 'chute_housing': 0.16, 'skin_dark': 0.3, 'nozzle_in': 0.3, 'nozzle': 0.5, 'chrome': 0.7, 'bay_finish': 0.83}
 ATLAS_MATS = set(CLASS)
 # world position packing: blender X (span) -4.5..4.5, Y (length) CG_S-15..CG_S+0.5, Z -1.5..3.5
 POS_OFF = (4.5, 15.0 - G.CG_S, 1.5)
 POS_SCALE = (9.0, 15.5, 5.0)
 BAKE_SIZE = 4096
+ATLAS_RECIPE = b'smart50-weighted-nose-aft-class1to1'
 
 
 def atlas_objects():
@@ -54,6 +55,31 @@ def unwrap(objs, margin=0.0016):
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.smart_project(angle_limit=math.radians(50), island_margin=margin, area_weight=0.0,
                              correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    # Split the projection along panel rows, then pack all islands together. Scaling
+    # a continuous group of faces by one factor preserves its internal UV seams.
+    for ob in objs:
+        me = ob.data
+        uv = me.uv_layers['atlas'].data
+        coords = np.empty(len(uv) * 2, np.float32)
+        uv.foreach_get('uv', coords)
+        coords = coords.reshape(-1, 2)
+        for face in me.polygons:
+            point = ob.matrix_world @ face.center
+            s, z = G.CG_S - point.y, point.z + G.CG_Z
+            material = me.materials[face.material_index].name
+            if material == 'skin' and abs(point.x) < .94 and (
+                (1.55 < s < 6.12 and z < 1.65) or (6.0 < s < 13.97 and 1.53 < z < 2.25)
+            ):
+                weight = 1.85
+            elif material in ('skin_dark', 'nozzle_in', 'bay_finish') or material not in ATLAS_MATS:
+                weight = .66
+            else:
+                continue
+            coords[face.loop_start:face.loop_start + face.loop_total] *= weight
+        uv.foreach_set('uv', coords.ravel())
+        me.update()
+    bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.uv.pack_islands(margin=margin, rotate=True, scale=True)
     bpy.ops.object.mode_set(mode='OBJECT')
 
@@ -169,7 +195,9 @@ def bake_passes(objs, size=BAKE_SIZE, ao_size=2048, ao_samples=96):
     assign(lambda _: m)
     run('nrm', img, 'EMIT', 1)
     # class
-    img = _bake_image('bk_cls', size // 2)
+    # Match the position raster exactly. At half resolution narrow islands on
+    # the nozzle petals picked up light paint or wheel-well class from neighbours.
+    img = _bake_image('bk_cls', size)
     cls_mats = {}
     for code in sorted(set(CLASS.values())) + [0.9]:
         mm, node = _emit_mat(f'bk_cls_{code}', lambda nt, em, c=code: em.inputs['Color'].__setattr__(

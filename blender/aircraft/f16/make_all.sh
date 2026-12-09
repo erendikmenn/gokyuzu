@@ -33,5 +33,9 @@ for L in $($PY blender/common/brand.py liveries f16); do
 done
 if [ "$1" != "--no-renders" ]; then
   eval $B -b -P blender/aircraft/f16/build.py -- --renders
+  # one menu thumbnail per display livery (thumb_<name>.jpg; src/ui/menu.js shows the chosen paint's)
+  for L in $($PY blender/common/brand.py liveries f16); do
+    eval $B -b -P blender/aircraft/f16/build.py -- --renders --shots thumb --livery $L
+  done
   eval $B -b -P blender/aircraft/f16/build.py -- --renders --shots cockpit,ck_game,ck_front,ck_left,ck_right,ck_ref00,ck_ref08,ck_hud --samples 160
 fi

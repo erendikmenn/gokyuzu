@@ -42,7 +42,7 @@ def wing_vs(x, v0, v1, n):
 def wing_x_stations(x0, x1):
     xs = [X_WROOT, X_LEF0, O.FLAPERON_X[0], O.FLAPERON_X[1], 4.52, O.AILERON_X[0], O.AILERON_X[1],
           O.W_CLIP[1], O.X_TIP]
-    xs += list(np.linspace(X_WROOT, O.X_TIP, 34))
+    xs += list(np.linspace(X_WROOT, O.X_TIP, 43))
     xs = sorted(set(round(v, 5) for v in xs))
     out = []
     for v in xs:
@@ -184,7 +184,9 @@ def fin_pt(h, v, outer, sign):
     s = le + v * c
     t = O.airfoil_half(v, FIN_TC * lerp(1.0, 0.8, max(0.0, h) / FIN_H)) * c
     base = Vector((sign * FIN_X0, Y(s), FIN_Z0)) + d * h
-    return base + n * (t if outer else -t)
+    p = base + n * (t if outer else -t)
+    p.z = min(p.z, FIN_Z0 + FIN_H * math.cos(FIN_CANT))
+    return p
 
 
 def fin_region(h0, h1, vf0, vf1, sign, nh, nv, closes=()):
@@ -263,8 +265,8 @@ def stab_le(x):
 
 def stab_te(x):
     if x >= STAB_XK:
-        return 18.91 - (x - STAB_XK) * 0.294
-    return 18.91 - (STAB_XK - x) * 0.877
+        return O.LENGTH - (x - STAB_XK) * 0.294
+    return O.LENGTH - (STAB_XK - x) * 0.877
 
 
 def stab_pt(x, v, upper):

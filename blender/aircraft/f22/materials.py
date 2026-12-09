@@ -9,11 +9,12 @@ import bpy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
-CACHE = os.path.join(REPO, 'assets', 'aircraft', 'f22', '_bake')     # gitignored (assets/)
+CACHE = os.environ.get('F22_BAKE_CACHE') or os.path.join(REPO, 'assets', 'aircraft', 'f22', '_bake')
 TEX = os.path.join(REPO, 'assets', 'aircraft', 'f22', 'tex')
 VENV_PY = os.path.join(REPO, '.venv', 'bin', 'python')
 
-CLASS = {'f22_skin': 0.1, 'f22_dark': 0.3, 'f22_nozzle': 0.5, 'f22_bay': 0.7}
+CLASS = {'f22_skin': 0.1, 'f22_dark': 0.25, 'f22_duct': 0.35, 'f22_nozzle': 0.5,
+         'f22_bay': 0.7, 'f22_window': 0.9}
 POS_OFF = (10.0, 10.0, 3.0)
 POS_SCALE = (20.0, 20.0, 6.0)
 
@@ -81,7 +82,32 @@ def _vec_affine(nt, src, add, scale):
     return m.outputs[0]
 
 
-def bake_passes(objs, size=4096, ao_size=2048, ao_samples=96, hide=()):
+def bake_passes(objs):
+    # Bake one temporary mesh in the shared atlas. Cycles otherwise processes the
+    # full image once per moving part, including the margins of earlier objects.
+    bpy.ops.object.select_all(action='DESELECT')
+    copies = []
+    for ob in objs:
+        copy = bpy.data.objects.new('skin_bake_part', ob.data.copy())
+        bpy.context.scene.collection.objects.link(copy)
+        copy.matrix_world = ob.matrix_world.copy()
+        copy.select_set(True)
+        copies.append(copy)
+    bpy.context.view_layer.objects.active = copies[0]
+    bpy.ops.object.join()
+    proxy = bpy.context.object
+    original_visibility = [(ob, ob.hide_render) for ob in objs]
+    try:
+        for ob in objs:
+            ob.hide_render = True
+        _bake_passes([proxy])
+    finally:
+        for ob, hidden in original_visibility:
+            ob.hide_render = hidden
+        bpy.data.objects.remove(proxy, do_unlink=True)
+
+
+def _bake_passes(objs, size=4096, ao_size=2048, ao_samples=32):
     os.makedirs(CACHE, exist_ok=True)
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
@@ -106,11 +132,8 @@ def bake_passes(objs, size=4096, ao_size=2048, ao_samples=96, hide=()):
     orig = {o.name: [s.material for s in o.material_slots] for o in objs}
     hidden = []
     for o in bpy.data.objects:
-        if o.name in hide or any(o.name.startswith(h) for h in hide if h.endswith('*')):
-            pass
-    for o in bpy.data.objects:
-        if o.type == 'MESH' and o not in objs:
-            if any(o.name == h or (h.endswith('_') and o.name.startswith(h)) for h in hide) or o.name.startswith(('gear_', 'wheel_')) and not o.name.startswith('gear_door_'):
+        if o.type == 'MESH' and o not in objs and not o.hide_render:
+            if o.name.startswith(('gear_', 'wheel_')) and not o.name.startswith('gear_door_'):
                 o.hide_render = True
                 hidden.append(o)
 
@@ -125,8 +148,6 @@ def bake_passes(objs, size=4096, ao_size=2048, ao_samples=96, hide=()):
             for i, slot in enumerate(o.material_slots):
                 slot.material = mat_fn(orig[o.name][i])
 
-    results = {}
-
     def run(name, img, typ, samples):
         sc.cycles.samples = samples
         select_all()
@@ -137,7 +158,6 @@ def bake_passes(objs, size=4096, ao_size=2048, ao_samples=96, hide=()):
         img.pixels.foreach_get(a)
         a = a.reshape(img.size[1], img.size[0], 4)
         np.save(os.path.join(CACHE, f'{name}.npy'), a.astype(np.float16) if name != 'pos' else a)
-        results[name] = a
 
     # position
     img = _bake_image('bk_pos', size)
@@ -154,10 +174,13 @@ def bake_passes(objs, size=4096, ao_size=2048, ao_samples=96, hide=()):
         if 'wnrm' in me.color_attributes:
             me.color_attributes.remove(me.color_attributes['wnrm'])
         att = me.color_attributes.new('wnrm', 'FLOAT_COLOR', 'CORNER')
-        cn = me.corner_normals
-        for i in range(len(me.loops)):
-            n = (R @ cn[i].vector).normalized()
-            att.data[i].color = (n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, 1.0)
+        normals = np.empty((len(me.loops), 3), np.float32)
+        me.corner_normals.foreach_get('vector', normals.ravel())
+        normals = normals @ np.array(R.inverted().transposed(), dtype=np.float32).T
+        normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-8)
+        colors = np.ones((len(normals), 4), np.float32)
+        colors[:, :3] = normals * 0.5 + 0.5
+        att.data.foreach_set('color', colors.ravel())
     img = _bake_image('bk_nrm', size)
 
     def _nrm_build(nt, em):
@@ -181,7 +204,7 @@ def bake_passes(objs, size=4096, ao_size=2048, ao_samples=96, hide=()):
     run('cls', img, 'EMIT', 1)
     # ambient occlusion (hide gear legs, interior, canopy)
     for o in bpy.data.objects:
-        if o.type == 'MESH' and o not in objs and o.name not in ('formation_lights',):
+        if o.type == 'MESH' and o not in objs and not o.hide_render and o.name not in ('formation_lights',):
             if o.name.startswith(('gear_nose', 'gear_main', 'wheel_', 'canopy', 'hud_', 'screen_', 'cockpit_', 'ab_glow', 'pilot')) \
                     or (o.parent and o.parent.name == 'interior'):
                 o.hide_render = True
@@ -199,7 +222,6 @@ def bake_passes(objs, size=4096, ao_size=2048, ao_samples=96, hide=()):
             o.data.color_attributes.remove(o.data.color_attributes['wnrm'])
     for o in hidden:
         o.hide_render = False
-    return results
 
 
 def composite():
@@ -213,6 +235,21 @@ def composite():
         print(r.stderr[-5000:])
         raise RuntimeError('composite failed')
     print(f'[f22] composite done in {time.time() - t0:.1f}s')
+
+
+def connect_orm(nt, tex, bsdf):
+    sep = nt.nodes.new('ShaderNodeSeparateColor')
+    nt.links.new(tex.outputs['Color'], sep.inputs['Color'])
+    nt.links.new(sep.outputs['Green'], bsdf.inputs['Roughness'])
+    nt.links.new(sep.outputs['Blue'], bsdf.inputs['Metallic'])
+    settings = bpy.data.node_groups.get('glTF Material Output')
+    if settings is None:
+        settings = bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree')
+    if not settings.interface.items_tree.get('Occlusion'):
+        settings.interface.new_socket(name='Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
+    group = nt.nodes.new('ShaderNodeGroup')
+    group.node_tree = settings
+    nt.links.new(sep.outputs['Red'], group.inputs['Occlusion'])
 
 
 def skin_material(name='f22_skin_baked'):
@@ -234,12 +271,8 @@ def skin_material(name='f22_skin_baked'):
         return n
     bc = img('f22_basecolor.jpg', False)
     nt.links.new(bc.outputs['Color'], p.inputs['Base Color'])
-    mr = img('f22_metalrough.jpg', True)
-    sep = nt.nodes.new('ShaderNodeSeparateColor')
-    nt.links.new(mr.outputs['Color'], sep.inputs['Color'])
-    nt.links.new(sep.outputs['Green'], p.inputs['Roughness'])
-    nt.links.new(sep.outputs['Blue'], p.inputs['Metallic'])
-    nm = img('f22_normal.jpg', True)
+    connect_orm(nt, img('f22_metalrough.png', True), p)
+    nm = img('f22_normal.png', True)
     nmap = nt.nodes.new('ShaderNodeNormalMap')
     nmap.uv_map = 'atlas'
     nmap.inputs['Strength'].default_value = 1.0

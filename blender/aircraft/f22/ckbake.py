@@ -2,21 +2,21 @@
 
 1. every baked cockpit mesh gets a second UV layer 'bake' (smart project, panels/consoles/ICP scaled up for more texels,
    packed together into one 0..1 layout)
-2. Cycles bakes (a) the art colour (emission of the art texture through UV 'art') and (b) the diffuse irradiance under a
-   soft sky dome with the exterior skin and the canopy frame as occluders (direct + indirect, no colour)
-3. numpy composite: colour * light -> cockpit.jpg (4096^2), the 'art' UV layer is removed and the final material uses
+2. Cycles bakes the art through UV 'art', sky irradiance with the airframe and tub as occluders, and short-range AO.
+3. numpy composite: art colour times occluded light -> f22_cockpit.jpg (4096^2). The final material uses
    UV 'bake' only (glTF: one TEXCOORD).
 """
 import os
+import hashlib
+from pathlib import Path
 import time
 import numpy as np
 import bpy
-import bmesh
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 TEX = os.path.join(REPO, 'assets', 'aircraft', 'f22', 'tex')
-CACHE = os.path.join(REPO, 'assets', 'aircraft', 'f22', '_bake')
+CACHE = os.environ.get('F22_BAKE_CACHE') or os.path.join(REPO, 'assets', 'aircraft', 'f22', '_bake')
 SRC = os.path.join(REPO, 'assets', 'aircraft', 'f22', 'src')
 
 DETAIL_SCALE = 3.2          # texel density boost for faces mapped to panel / console / ICP art
@@ -25,14 +25,14 @@ DETAIL_SCALE = 3.2          # texel density boost for faces mapped to panel / co
 def _is_detail_uv(uvs):
     """Face UVs inside the high-detail art regions (panels, consoles, ICP, walls) -> boost."""
     import cklayout as L
-    for name in ('pan_C', 'pan_L', 'pan_R', 'pan_K', 'icp', 'lcon', 'rcon', 'canopy_sw', 'headbox'):
+    for name in ('pan_C', 'pan_L', 'pan_R', 'pan_K', 'icp', 'lcon', 'rcon', 'canopy_sw', 'headbox', 'sfd'):
         u0, v0, u1, v1 = L.region_uv(name)
         if all(u0 - 1e-4 <= u <= u1 + 1e-4 and v0 - 1e-4 <= v <= v1 + 1e-4 for (u, v) in uvs):
             return True
     return False
 
 
-def make_bake_uv(objs, margin=0.003):
+def make_bake_uv(objs, margin=0.0012):
     """Unique UV layout over all objects (one shared 0..1 space)."""
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs:
@@ -43,6 +43,7 @@ def make_bake_uv(objs, margin=0.003):
         me.uv_layers.active = lay
         o.select_set(True)
     bpy.context.view_layer.objects.active = objs[0]
+    bpy.context.scene.tool_settings.use_uv_select_sync = True
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
     import math
@@ -76,17 +77,34 @@ def make_bake_uv(objs, margin=0.003):
     bpy.ops.uv.select_all(action='SELECT')
     try:
         bpy.ops.uv.pack_islands(udim_source='CLOSEST_UDIM', rotate=True, scale=True, margin=margin,
-                                margin_method='SCALED', shape_method='CONCAVE')
+                                margin_method='SCALED', shape_method='AABB')
     except TypeError:
         bpy.ops.uv.pack_islands(rotate=True, margin=margin)
     bpy.ops.object.mode_set(mode='OBJECT')
     bpy.context.scene.tool_settings.use_uv_select_sync = False
 
 
-def _new_img(name, size, alpha=False, float_buf=True):
+def bake_signature(objs, art_path=None):
+    """Hash the packed cockpit layout, optionally including the full-resolution artwork."""
+    digest = hashlib.sha256(Path(art_path).read_bytes() if art_path else b'')
+    digest.update(bpy.app.version_string.encode())
+    for o in objs:
+        me = o.data
+        xyz = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get('co', xyz)
+        digest.update(xyz)
+        for name in ('art', 'bake'):
+            uv = np.empty(len(me.loops) * 2, np.float32)
+            me.uv_layers[name].data.foreach_get('uv', uv)
+            digest.update(uv)
+    return digest.hexdigest()
+
+
+def _new_img(name, size, alpha=True, float_buf=True):
     if name in bpy.data.images:
         bpy.data.images.remove(bpy.data.images[name])
     img = bpy.data.images.new(name, size, size, alpha=alpha, float_buffer=float_buf)
+    img.generated_color = (0, 0, 0, 0)
     img.colorspace_settings.name = 'Non-Color'
     return img
 
@@ -110,7 +128,7 @@ def _setup_cycles(samples):
 
 
 def bake(objs, art_path, occluders=(), size=4096, light_size=2048, samples=128):
-    """Returns (colour, light) float arrays (H, W, 3/1), v=0 at row 0."""
+    """Write colour and occluded irradiance in linear space, v=0 at row 0."""
     os.makedirs(CACHE, exist_ok=True)
     sc = bpy.context.scene
     _setup_cycles(1)
@@ -137,7 +155,7 @@ def bake(objs, art_path, occluders=(), size=4096, light_size=2048, samples=128):
     uvn.uv_map = 'art'
     tx = nt.nodes.new('ShaderNodeTexImage')
     tx.image = art
-    tx.interpolation = 'Closest' if False else 'Linear'
+    tx.interpolation = 'Linear'
     nt.links.new(uvn.outputs['UV'], tx.inputs['Vector'])
     nt.links.new(tx.outputs['Color'], em.inputs['Color'])
     nt.links.new(em.outputs[0], out.inputs['Surface'])
@@ -205,6 +223,23 @@ def bake(objs, art_path, occluders=(), size=4096, light_size=2048, samples=128):
     lt = np.empty(light_size * light_size * 4, np.float32)
     limg.pixels.foreach_get(lt)
     lt = lt.reshape(light_size, light_size, 4)
+    # Contact occlusion at hardware scale, separate from the broad sky irradiance.
+    ao = wm.node_tree.nodes.new('ShaderNodeAmbientOcclusion')
+    ao.inputs['Distance'].default_value = 0.115
+    ao.samples = 16
+    emit = wm.node_tree.nodes.new('ShaderNodeEmission')
+    wm.node_tree.links.new(ao.outputs['AO'], emit.inputs['Color'])
+    wm.node_tree.links.new(emit.outputs[0], wm.node_tree.nodes['Material Output'].inputs['Surface'])
+    aimg = _new_img('ck_contact', light_size)
+    t2.image = aimg
+    wm.node_tree.nodes.active = t2
+    sc.cycles.samples = 4
+    bpy.ops.object.bake(type='EMIT', margin=8, use_clear=True)
+    contact = np.empty(light_size * light_size * 4, np.float32)
+    aimg.pixels.foreach_get(contact)
+    contact = contact.reshape(light_size, light_size, 4)
+    lt[..., :3] *= 0.45 + 0.55 * contact[..., :1]
+
     for o in hidden:
         o.hide_render = False
     sc.world = prev_world
@@ -213,10 +248,9 @@ def bake(objs, art_path, occluders=(), size=4096, light_size=2048, samples=128):
             s.material = orig[o.name][i]
     np.save(os.path.join(CACHE, 'ck_col.npy'), col.astype(np.float16))
     np.save(os.path.join(CACHE, 'ck_light.npy'), lt.astype(np.float16))
-    return col, lt
 
 
-def composite(col, lt, out_path, size=4096):
+def composite(out_path, size=4096):
     """numpy/PIL part runs in the project venv (Blender's Python has no PIL/scipy): ckcomp.py reads the cached bakes."""
     import subprocess
     py = os.path.join(REPO, '.venv', 'bin', 'python')
@@ -228,7 +262,7 @@ def composite(col, lt, out_path, size=4096):
     return out_path
 
 
-def final_material(path, name='f22_cockpit'):
+def final_material(path, name='ck_baked'):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -239,7 +273,8 @@ def final_material(path, name='f22_cockpit'):
     tx.image = bpy.data.images.load(path, check_existing=False)
     nt.links.new(uv.outputs['UV'], tx.inputs['Vector'])
     nt.links.new(tx.outputs['Color'], p.inputs['Base Color'])
-    p.inputs['Roughness'].default_value = 0.72
+    p.inputs['Roughness'].default_value = 0.88
+    p.inputs['Specular IOR Level'].default_value = 0.11
     p.inputs['Metallic'].default_value = 0.0
     m.diffuse_color = (0.1, 0.1, 0.1, 1)
     return m

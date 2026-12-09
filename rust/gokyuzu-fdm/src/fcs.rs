@@ -11,7 +11,7 @@ use crate::util::{clamp, lerp, move_toward, smoothstep, wrap_pi, DEG, G0};
 #[derive(Clone, Debug, Default)]
 pub struct FcsSpec {
     pub bank_comp: f64, pub cp_ref: f64, pub tvc: Option<(f64, f64)>, pub ka: f64, pub ka_boost: f64, pub q_max: f64,
-    pub n_max: f64, pub n_min: f64, pub n_max_flaps: f64, pub n_min_flaps: f64, pub alpha_limit: f64, pub alpha_hold_margin: f64,
+    pub n_max: f64, pub n_min: f64, pub n_max_flaps: f64, pub n_min_flaps: f64, pub alpha_limit: f64, pub alpha_hold_margin: f64, pub alpha_cap_margin: Option<f64>,
     pub kg: f64, pub pitch_max: Option<f64>, pub pitch_max_low: Option<f64>, pub pitch_min: f64, pub alpha_min: f64,
     pub cl_alpha_max: f64, pub cl_alpha_prot: f64, pub cl_alpha_floor: f64, pub kq4: f64, pub kq3: f64, pub pull_g: f64,
     pub push_g: f64, pub assist_pitch: f64, pub flare_min_flap: f64, pub flare_authority: f64, pub rot_damping: f64,
@@ -38,7 +38,7 @@ impl FcsSpec {
             tvc: if tvc.truthy() { Some((tvc.f_or("max", nan), tvc.f_or("arm", nan))) } else { None },
             ka: f.f_or("Ka", 2.0), ka_boost: f.f_or("KaBoost", 1.0), q_max: f.f_or("qMax", 0.5),
             n_max, n_min, n_max_flaps: f.f("nMaxFlaps").unwrap_or(n_max), n_min_flaps: f.f("nMinFlaps").unwrap_or(n_min),
-            alpha_limit: f.f_or("alphaLimit", 25.0), alpha_hold_margin: f.f_or("alphaHoldMargin", 5.0), kg: f.f_or("Kg", 0.6),
+            alpha_limit: f.f_or("alphaLimit", 25.0), alpha_hold_margin: f.f_or("alphaHoldMargin", 5.0), alpha_cap_margin: f.f("alphaCapMargin"), kg: f.f_or("Kg", 0.6),
             pitch_max: f.f("pitchMax"), pitch_max_low: f.f("pitchMaxLow"), pitch_min: f.f_or("pitchMin", -15.0),
             alpha_min: f.f_or("alphaMin", -10.0),
             cl_alpha_max: f.f_or("clAlphaMax", 0.92), cl_alpha_prot: f.f_or("clAlphaProt", 0.80), cl_alpha_floor: f.f_or("clAlphaFloor", 0.87),
@@ -75,7 +75,7 @@ fn shape(s: f64, e: f64) -> f64 { s * ((1.0 - e) + e * s * s) }
 
 impl FixedWing {
     pub fn fcs_init(&mut self) {
-        self.fcs = FcsState { n_cmd: 1.0, ..Default::default() };
+        self.fcs = FcsState { n_cmd: 1.0, a_cmd: f64::NAN, ..Default::default() };
         self.fs = FcsSpec::from(&self.spec_json);
     }
 
@@ -87,6 +87,7 @@ impl FixedWing {
         st.flare = false; st.flare_t = 0.0;
         st.alpha_prot = false; st.high_speed = false; st.alpha_floor = false;
         st.assist_t = if airborne { 2.0 } else { 0.0 }; st.assist = 0.0; st.trim_target = None;
+        st.a_cmd = f64::NAN;
     }
 
     /// Load factor that holds a flight path gamma at bank phi.
@@ -213,13 +214,15 @@ impl FixedWing {
             a_max = m::min2(self.fs.alpha_limit * DEG, lp.alpha_stall + 25.0 * DEG);
             self.fcs.alpha_max = a_max;
         }
+        // g command / autopilot AoA cap: fcs.alphaCapMargin below the stall for the fighter law (fixedwing-fcs.js aG)
+        let a_g = match self.fs.alpha_cap_margin { Some(mg) if law == Law::Fighter => m::min2(a_max, lp.alpha_stall - mg * DEG), _ => a_max };
 
         let u_air; let mut q_cmd = 0.0;
         let ap_n = if ap.active { ap.n_cmd } else { None };
         if let Some(n0) = ap_n {
             let n = self.pitch_attitude_limit(n0);
             let pa = self.fcs.alpha_prot_a;
-            q_cmd = self.q_from_n(n, m::min2(a_max, if crate::js::truthy(pa) { pa } else { a_max }), a_min, None, k_l);
+            q_cmd = self.q_from_n(n, m::min2(a_g, if crate::js::truthy(pa) { pa } else { a_g }), a_min, None, k_l);
             self.fcs.n_cmd = n;
             u_air = self.ndi_pitch(self.fs.kq4 * k_l * (q_cmd - ad.q));
             self.fcs.holding = false;
@@ -274,13 +277,11 @@ impl FixedWing {
                 } else { nn = self.stick_to_n(h, s, k_l); }
                 n = nn;
                 let mut a_over = None;
-                if law == Law::Fighter && a_max > lp.alpha_stall + 2.0 * DEG && s > 0.5 && self.n_for_alpha(lp.alpha_stall) < n && !self.sys.gear_handle_down {
+                if law == Law::Fighter && a_max > lp.alpha_stall + 2.0 * DEG && s > 0.5 && self.n_for_alpha(a_g) < n && !self.sys.gear_handle_down {
                     let k = (s - 0.5) / 0.5;
-                    let mut ao = lp.alpha_stall - 3.0 * DEG + (a_max - lp.alpha_stall + 3.0 * DEG) * k * k;
-                    ao = m::max2(ao, m::min2(self.alpha_for_n(n), a_max));
-                    a_over = Some(ao);
+                    a_over = Some(a_g + (a_max - a_g) * k * k);
                 }
-                q_cmd = self.q_from_n(n, a_max, a_min, a_over, k_l);
+                q_cmd = self.q_from_n(n, a_g, a_min, a_over, k_l);
                 self.fcs.n_cmd = n;
             }
             u_air = self.ndi_pitch(self.fs.kq4 * k_l * (q_cmd - ad.q));

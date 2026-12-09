@@ -11,15 +11,15 @@ const fdmCases = process.argv.includes('--no-fdm') ? [['uh60', 'KNGZ-24', '&sim=
   : [['uh60', 'KNGZ-24', '&sim=worker&fdm=wasm', { fdm: 'wasm', sim: 'worker' }], ['f16', 'KNGZ-24', '&fdm=wasm', { fdm: 'wasm', sim: 'thread' }]];
 cases.push(...fdmCases);
 if (process.argv.includes('--ist')) cases.push(['f16', 'LTBA-05'], ['a320neo', 'LTFM-35L'], ['b737', 'IST-AIR-LTFJ-FINAL'], ['uh60', 'IST-HOVER-GALATA'], ['f22', 'IST-AIR-BOGAZ'], ['nf5', 'IST-AIR-BOGAZ']);
-// night smoke (docs/visual/gece.md "ground"): on İstanbul the light map pair really loads (not the black fallback);
-// on San Francisco (no pair) the expected 404s of the pair leave the fallback ('missing') and nothing else fails
-cases.push(['a320neo', 'KSFO-28R', '&night=1', null, 'missing']);
-if (process.argv.includes('--ist')) cases.push(['a320neo', 'IST-AIR-LTFJ-FINAL', '&night=1', null, 'loaded']);
+// night smoke (docs/visual/gece.md "ground"), İstanbul only (night is offered there alone; San Francisco ignores
+// &night=1 and opens by day): the light map pair really loads (not the black fallback), and with both files of the
+// pair forced to 404 the ground falls back ('missing') and nothing else fails
+if (process.argv.includes('--ist')) cases.push(['a320neo', 'IST-AIR-LTFJ-FINAL', '&night=1', null, 'loaded'], ['b737', 'IST-AIR-LTFJ-FINAL', '&night=1', null, 'missing']);
 const UNVERSIONED_OK = new Set(['/assets/versions.json', '/assets/audio/manifest.json']);
-// the San Francisco pair, exactly: the build's origin and its two pathnames (any query)
+// the İstanbul pair, exactly: the build's origin and its two pathnames (any query); forced to 404 in the 'missing' case
 const BASE_URL = new URL(base);
-const SF_PAIR = new Set(['png', 'json'].map((e) => new URL(`assets/sf/terrain/night_lights.${e}`, BASE_URL).pathname));
-const isSfPair = (url) => { try { const u = new URL(url); return u.origin === BASE_URL.origin && SF_PAIR.has(u.pathname); } catch { return false; } };
+const PAIR = new Set(['png', 'json'].map((e) => new URL(`assets/ist/terrain/night_lights.${e}`, BASE_URL).pathname));
+const isPair = (url) => { try { const u = new URL(url); return u.origin === BASE_URL.origin && PAIR.has(u.pathname); } catch { return false; } };
 // page.evaluate with a deadline (a hung page must not stall the check); undefined on timeout or error
 const evalT = (page, fn, ms = 10000) => Promise.race([page.evaluate(fn).catch(() => undefined), new Promise((r) => setTimeout(r, ms, undefined))]);
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -31,14 +31,14 @@ for (const [ac, sp, extra = '', expect = null, night = null] of cases) {
   // and both must have been asked for
   const nightAsked = new Set();
   if (night === 'missing') {
-    await page.route(isSfPair, (route) => {
+    await page.route(isPair, (route) => {
       nightAsked.add(new URL(route.request().url()).pathname.split('.').pop());
       return route.fulfill({ status: 404, body: 'not found' });
     });
   }
   page.on('response', (r) => {
     if (r.status() < 400) return;
-    if (night === 'missing' && isSfPair(r.url())) return;   // (expected)
+    if (night === 'missing' && isPair(r.url())) return;   // (expected)
     errors.add(`${r.status()} ${r.url().replace(base, '/')}`);
   });
   // CONTRACTS-SF.md §9: every game file under assets/ and renders/ is requested with ?v=<hash> (except the two maps
@@ -53,7 +53,7 @@ for (const [ac, sp, extra = '', expect = null, night = null] of cases) {
   page.on('pageerror', (e) => errors.add(`pageerror ${e.message}`));
   page.on('console', (m) => {
     if (m.type() !== 'error' || /ERR_ABORTED/.test(m.text())) return;
-    if (night === 'missing' && /status of 40[34]/.test(m.text()) && isSfPair((m.location() || {}).url || '')) return;   // (expected)
+    if (night === 'missing' && /status of 40[34]/.test(m.text()) && isPair((m.location() || {}).url || '')) return;   // (expected)
     errors.add(`console ${m.text().slice(0, 160)}`);
   });
   await page.goto(`${base}index.html?aircraft=${ac}&spawn=${sp}${extra}`);

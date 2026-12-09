@@ -14,6 +14,7 @@ import bpy
 from mathutils import Vector
 
 import geom as G
+import exterior_detail as detail
 import bpyutil as U
 
 # pilot eye (s, z): 0.24 m ahead of the seat back, low enough that the game's fighter cockpit camera (74° vertical FOV,
@@ -23,6 +24,7 @@ EYE = (5.72, 2.30)
 MAT_DEFS = {
     # name: (color (linear), roughness, metallic)
     'skin': ((0.80, 0.80, 0.80), 0.35, 0.0),
+    'chute_housing': ((0.80, 0.80, 0.80), 0.35, 0.0),
     'skin_dark': ((0.02, 0.02, 0.022), 0.8, 0.0),
     'nozzle': ((0.32, 0.30, 0.28), 0.45, 1.0),
     'nozzle_in': ((0.05, 0.045, 0.04), 0.7, 0.6),
@@ -30,6 +32,7 @@ MAT_DEFS = {
     'gear': ((0.75, 0.75, 0.75), 0.4, 0.2),
     'chrome': ((0.85, 0.85, 0.85), 0.12, 1.0),
     'canopy_frame': ((0.80, 0.80, 0.80), 0.35, 0.0),
+    'bay_finish': ((0.37, 0.39, 0.37), 0.48, 0.25),
     'interior': ((0.06, 0.065, 0.07), 0.8, 0.0),
     'seat': ((0.05, 0.05, 0.05), 0.7, 0.0),
 }
@@ -41,9 +44,11 @@ def materials():
     M['lamp_lens'] = U.principled('lamp_lens', (0.9, 0.9, 0.85), 0.05, 0.0)
     M['navlens_red'] = U.principled('navlens_red', (0.8, 0.05, 0.03), 0.1, 0.0)
     M['navlens_green'] = U.principled('navlens_green', (0.05, 0.8, 0.15), 0.1, 0.0)
+    M['strobe_cover'] = U.principled('strobe_cover', (0.73, 0.76, 0.78), 0.12, 0.1)
     M['navlens_white'] = U.principled('navlens_white', (0.9, 0.9, 0.9), 0.1, 0.0)
     M['pilot_suit'] = U.principled('pilot_suit', (0.30, 0.03, 0.02), 0.8, 0.0)
-    M['pilot_helmet'] = U.principled('pilot_helmet', (0.55, 0.04, 0.03), 0.3, 0.0)
+    M['pilot_helmet'] = U.principled('pilot_helmet', (0.76, 0.77, 0.74), 0.32, 0.0)
+    M['pilot_trim'] = U.principled('pilot_trim', (0.009, 0.014, 0.019), 0.29, 0.08)
     return M
 
 
@@ -70,7 +75,9 @@ def conform_panel(s0, s1, y0, y1, zfun, thick=0.012, ns=8, ny=4, offset=0.002):
     for k in range(len(idx)):
         a, b = idx[k], idx[(k + 1) % len(idx)]
         F.append((a, b, b + n, a + n))
-    md = G.MD(V, F)
+    # The first two faces per cell are the painted outside and primed inside.
+    mat = [0, 1] * ((R-1)*(C-1)) + [1] * len(idx)
+    md = G.MD(V, F, mat)
     return md.flipped()            # outward normals
 
 
@@ -81,21 +88,7 @@ def lower_wing_z(s, y):
     return G.WING_Z - G.thick65(x, G.WING_T) * c + 0.004 * 4 * x * (1 - x) * c
 
 
-def tube(pts, r, n=8):
-    """Closed tube along a polyline (design frame)."""
-    P = np.asarray(pts, float)
-    rings = []
-    for i in range(len(P)):
-        t = P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]
-        t /= np.linalg.norm(t)
-        u = np.cross(t, (0, 0, 1.0))
-        if np.linalg.norm(u) < 1e-6:
-            u = np.cross(t, (0, 1.0, 0))
-        u /= np.linalg.norm(u)
-        v = np.cross(t, u)
-        a = np.linspace(0, 2 * math.pi, n, endpoint=False)
-        rings.append([P[i] + r * (math.cos(x) * u + math.sin(x) * v) for x in a])
-    return G.grid(np.array(rings), wrap=True, cap0=True, cap1=True)
+tube = G.tube
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -106,6 +99,11 @@ def build(M):
 
     # fuselage (+ pitot, antennas)
     fus, S, rings = G.fuselage()
+    nose_bay = (2.72+G.GEAR_DS,3.96+G.GEAR_DS,-.170,.170)
+    fus = detail.recess(fus,nose_bay,G.fus_bottom_z)
+    well_materials = [M['bay_finish'], M['bay_finish'], M['chrome']]
+    static.append(U.mesh_object(detail.well(nose_bay,G.fus_bottom_z,.18),'nose_bay',well_materials))
+    static.append(U.mesh_object(detail.service_fittings(),'fittings',[M['skin'],M['chrome'],M['skin_dark']]))
     static.append(U.mesh_object(fus, 'fuselage', [M['skin'], M['skin_dark']], auto_angle=50))
     pit = G.MD(name='pitot')
     pit.add(G.revolve([(0.0, 0.0), (0.02, 0.010), (0.06, 0.012), (0.40, 0.016), (0.48, 0.024), (0.56, 0.040)],
@@ -133,7 +131,7 @@ def build(M):
     det.add(G.box_poly_extrude([(12.45, zb0 + 0.02), (13.40, zb1 + 0.02), (13.50, zb1 - 0.055), (13.42, zb1 - 0.065),
                                 (13.38, zb1 - 0.030), (12.45, zb0 - 0.028)], -0.022, 0.022, axis='y'))
     static.append(U.mesh_object(det, 'details', [M['skin']], auto_angle=40))
-    static.append(U.mesh_object(G.tail_fairing(), 'tail_fairing', [M['skin']], auto_angle=45))
+    static.append(U.mesh_object(G.tail_fairing(), 'tail_fairing', [M['chute_housing']], auto_angle=45))
 
     # intakes
     ir = G.intake_right()
@@ -145,15 +143,18 @@ def build(M):
     static.append(U.mesh_object(lx, 'lerx_R', [M['skin']], auto_angle=30))
     static.append(U.mesh_object(lx.mirrored(), 'lerx_L', [M['skin']], auto_angle=30))
     wr = G.wing_right()
+    main_bay = (7.93+G.GEAR_DS,8.17+G.GEAR_DS,.945,1.49)
+    wr['wing'] = detail.recess(wr['wing'],main_bay,lower_wing_z)
+    well = detail.well(main_bay,lower_wing_z,.044)
+    static.append(U.mesh_object(well,'main_bay_R',well_materials))
+    static.append(U.mesh_object(well.mirrored(),'main_bay_L',well_materials))
+    for part,knuckles in detail.hinges().items():
+        wr[part].add(knuckles)
     static.append(U.mesh_object(wr['wing'], 'wing_R', [M['skin']], auto_angle=35))
     static.append(U.mesh_object(wr['wing'].mirrored(), 'wing_L', [M['skin']], auto_angle=35))
     tr = G.tip_tank(1)
     static.append(U.mesh_object(tr, 'tank_R', [M['skin']], auto_angle=60))
     static.append(U.mesh_object(tr.mirrored(), 'tank_L', [M['skin']], auto_angle=60))
-    # smoke outlet pipes at the tank tails
-    for sd in (1, -1):
-        p = G.cylinder((G.TANK_S1 - 0.10, sd * G.TANK_Y, G.TANK_Z), (G.TANK_S1 + 0.05, sd * G.TANK_Y, G.TANK_Z), 0.022, n=10)
-        static.append(U.mesh_object(p.set_mat(0), f'smoke_pipe_{"R" if sd > 0 else "L"}', [M['nozzle']], auto_angle=40))
     fp = G.fin_parts()
     static.append(U.mesh_object(fp['fin'], 'fin', [M['skin']], auto_angle=35))
     for sd, n in ((-1, 1), (1, 2)):
@@ -167,6 +168,20 @@ def build(M):
                       close0=False)
         lens[name] = U.mesh_object(d, f'navlens_{name}', [M[mat]], auto_angle=80)
         static.append(lens[name])
+    # Runtime drives the landing lamps, navigation lamps and strobe sprites independently.
+    lamps = G.MD()
+    lens_mats = [M['chrome'], M['lamp_lens'], M['navlens_white'], M['strobe_cover']]
+    mounts = [
+        ((13.16, 0, 3.93), (1, 0, 0), .025, 2),
+        ((9.30, 0, G.fus_top_z(9.30, 0)), (0, 0, 1), .036, 3),
+        ((9.30, 0, G.fus_bottom_z(9.30, 0)), (0, 0, -1), .036, 3),
+        ((6.30, -.66, 1.10), (-1, 0, 0), .048, 1),
+        ((6.30, .66, 1.10), (-1, 0, 0), .048, 1),
+    ]
+    for pos, axis, r, slot in mounts:
+        lamps.add(G.revolve([(0, r), (.008, r), (.014, r*.90)], pos, axis=axis, n=24), 0)
+        lamps.add(G.revolve([(.014, r*.86), (.023, r*.75), (.031, r*.35), (.032, 0)], pos, axis=axis, n=24), slot)
+    static.append(U.mesh_object(lamps, 'lamp_housings', lens_mats))
     airframe = U.join(static, 'airframe')
     O['airframe'] = airframe
 
@@ -204,10 +219,11 @@ def build(M):
         # move the stabilator origin to the fuselage side end of the axis (pivot point), keep the axis
         # speedbrake (belly, hinge at the front edge, opens down)
         sb = conform_panel(6.58, 7.34, 0.10, 0.42, lambda s, y: G.fus_bottom_z(s, y), thick=0.014, ns=6, ny=4)
+        detail.door_ribs(sb,(6.58,7.34,.10,.42),G.fus_bottom_z)
         sbm = sb if sd > 0 else sb.mirrored()
         y0 = 0.10 if sd > 0 else -0.42
         y1 = 0.42 if sd > 0 else -0.10
-        control(sbm, f'ctl_speedbrake_{side}', [M['skin']], (6.58, y0, G.fus_bottom_z(6.58, 0.26)),
+        control(sbm, f'ctl_speedbrake_{side}', [M['skin'],M['bay_finish']], (6.58, y0, G.fus_bottom_z(6.58, 0.26)),
                 (6.58, y1, G.fus_bottom_z(6.58, 0.26)), open_angle=0.80)
     p0, p1 = G.rudder_hinge()
     control(fp['rudder'], 'ctl_rudder', [M['skin']], p0, p1, z_hint=(0, -1, 0))
@@ -264,7 +280,9 @@ def build_canopy(M):
     frames.add(G.grid(np.array([G.canopy_section(s, lift=0.012) for s in (G.WS_BOW - 0.05, G.WS_BOW + 0.03)]),
                       flip=True))
     O['windscreen'] = ws_o
-    fr = U.mesh_object(frames, 'windscreen_frame', [M['canopy_frame']], auto_angle=None)
+    frames.add(detail.canopy_hardware(False))
+    frame_mats = [M['canopy_frame'], M['chrome'], M['skin_dark']]
+    fr = U.mesh_object(frames, 'windscreen_frame', frame_mats, auto_angle=None)
     U.parent_keep(fr, ws_o)
     # canopy (moving): glass + aft frame
     cn = G.grid(np.array([G.canopy_section(s) for s in S_cn]))
@@ -290,7 +308,8 @@ def build_canopy(M):
             rows.append([p0, p1])
         rail = G.grid(np.array(rows), flip=sd < 0)
         cf.add(rail)
-    canopy = U.mesh_object(cf, 'canopy', [M['canopy_frame']], auto_angle=None)
+    cf.add(detail.canopy_hardware(True))
+    canopy = U.mesh_object(cf, 'canopy', frame_mats, auto_angle=None)
     h = Vector(G.bl(*G.CANOPY_HINGE))
     U.set_origin_basis(canopy, h, (1, 0, 0))
     U.set_prop(canopy, open_angle=0.85)
@@ -316,11 +335,12 @@ def build_gear(M):
     nl.add(G.cylinder((3.55 + D, 0, 1.24), (3.36 + D, 0, 0.98), 0.025, n=8).set_mat(0))   # drag brace
     lamp = G.revolve([(0.0, 0.05), (0.06, 0.05), (0.07, 0.0)], (3.565 + D, 0, 0.80), axis=(-1, 0, 0), n=12, close0=True)
     nl.add(lamp.set_mat(2))
-    leg = U.mesh_object(nl, 'gear_nose', [M['gear'], M['chrome'], M['lamp_lens']], auto_angle=40)
+    nl.add(detail.leg_fittings(3.60+D,0,1,nose=True))
+    leg = U.mesh_object(nl, 'gear_nose', [M['gear'], M['chrome'], M['lamp_lens'], M['tire']], auto_angle=40)
     U.set_origin_basis(leg, Vector(G.bl(*piv)), (1, 0, 0))
     U.set_prop(leg, retract_angle=math.radians(97))
     O['gear_nose'] = leg
-    wn = U.mesh_object(G.tire(ax, R=G.NOSE_R, W=G.NOSE_W, rim_r=0.12, n=28), 'wheel_nose', [M['tire'], M['gear']],
+    wn = U.mesh_object(G.tire(ax, R=G.NOSE_R, W=G.NOSE_W, rim_r=0.12, n=40), 'wheel_nose', [M['tire'], M['gear']],
                        auto_angle=50)
     U.set_origin_basis(wn, Vector(G.bl(*ax)), (1, 0, 0))
     U.parent_keep(wn, leg)
@@ -331,7 +351,8 @@ def build_gear(M):
     for side, sd in (('L', -1), ('R', 1)):
         y0, y1 = (0.0, 0.17) if sd > 0 else (-0.17, 0.0)
         d = conform_panel(2.72 + D, 3.96 + D, y0 + 0.004 * sd, y1 + 0.004 * sd, lambda s, y: G.fus_bottom_z(s, y), ns=8, ny=3)
-        door = U.mesh_object(d, f'gear_door_nose_{side}', [M['skin']], auto_angle=40)
+        detail.door_ribs(d,(2.72+D,3.96+D,y0+.004*sd,y1+.004*sd),G.fus_bottom_z)
+        door = U.mesh_object(d, f'gear_door_nose_{side}', [M['skin'],M['bay_finish']], auto_angle=40)
         hy = 0.17 * sd
         zz = G.fus_bottom_z(3.3 + D, 0.17)
         axis = (0, -1, 0) if sd > 0 else (0, 1, 0)     # positive = inner edge down
@@ -353,22 +374,24 @@ def build_gear(M):
         # strut fairing door (outboard of the strut)
         ml.add(G.box_poly_extrude([(px - 0.20, 1.04), (px + 0.20, 1.04), (px + 0.17, 0.48), (px - 0.17, 0.48)],
                                   (G.MAIN_PIVOT[1] + 0.075) * sd, (G.MAIN_PIVOT[1] + 0.09) * sd, axis='y').set_mat(0))
-        leg = U.mesh_object(ml, f'gear_main_{side}', [M['gear'], M['chrome']], auto_angle=40)
+        ml.add(detail.leg_fittings(px,axy,sd))
+        leg = U.mesh_object(ml, f'gear_main_{side}', [M['gear'], M['chrome'], M['gear'], M['tire']], auto_angle=40)
         axis = (0, 1, 0) if sd > 0 else (0, -1, 0)
         U.set_origin_basis(leg, Vector(G.bl(px, py, pz)), axis)
         U.set_prop(leg, retract_angle=math.radians(96))
         O[leg.name] = leg
         wc = (px, G.MAIN_WHEEL_Y * sd, G.MAIN_STATIC)
-        w = U.mesh_object(G.tire(wc, R=G.MAIN_R, W=G.MAIN_W, rim_r=0.15, n=32), f'wheel_main_{side}', [M['tire'], M['gear']],
+        w = U.mesh_object(G.tire(wc, R=G.MAIN_R, W=G.MAIN_W, rim_r=0.15, n=44), f'wheel_main_{side}', [M['tire'], M['gear']],
                           auto_angle=50)
         U.set_origin_basis(w, Vector(G.bl(*wc)), (1, 0, 0))
         U.parent_keep(w, leg)
         # wheel-well door under the wing root, hinged at its inner edge, open only while the gear travels
         y0, y1 = (0.92, 1.52)
         d = conform_panel(7.92 + G.GEAR_DS, 8.72 + G.GEAR_DS, y0, y1, lambda s, y: lower_wing_z(s, y), ns=6, ny=4)
+        detail.door_ribs(d,(7.92+D,8.72+D,y0,y1),lower_wing_z)
         if sd < 0:
             d = d.mirrored()
-        door = U.mesh_object(d, f'gear_door_main_{side}', [M['skin']], auto_angle=40)
+        door = U.mesh_object(d, f'gear_door_main_{side}', [M['skin'],M['bay_finish']], auto_angle=40)
         axis = (0, 1, 0) if sd > 0 else (0, -1, 0)
         U.set_origin_basis(door, Vector(G.bl(8.32 + G.GEAR_DS, 0.92 * sd, lower_wing_z(8.32 + G.GEAR_DS, 0.92))), axis)
         U.set_prop(door, open_angle=math.radians(95), sequence='cycle')
@@ -410,13 +433,28 @@ def build_interior_lite(M):
     U.parent_keep(lite, root)
     # pilot: torso, helmet, arms (simple)
     pl = G.MD()
-    pl.add(G.box((5.72, 0, 1.98), (0.26, 0.40, 0.55)).set_mat(0))
+    shoulders = []
+    angle = np.linspace(0, math.tau, 16, endpoint=False)
+    for z, station, depth, width in ((1.71,5.72,.13,.17),(1.91,5.70,.15,.18),
+                                      (2.11,5.72,.14,.22),(2.19,5.72,.12,.16),(2.22,5.71,.09,.10)):
+        shoulders.append(np.column_stack((station+depth*np.cos(angle), width*np.sin(angle), np.full(16,z))))
+    pl.add(G.grid(shoulders,wrap=True,cap0=True,cap1=True),0)
+    for side in (-1,1):
+        strap = [(5.82,side*.106,2.18),(5.74,side*.115,2.208),(5.64,side*.109,2.174),
+                 (5.598,side*.105,2.10),(5.566,side*.09,1.94)]
+        pl.add(G.grid([[np.asarray(pt)-[0,.016,0],np.asarray(pt)+[0,.016,0]] for pt in strap]),2)
     pl.add(G.box((5.45, 0, 1.73), (0.55, 0.32, 0.16)).set_mat(0))
     for sd in (1, -1):
         pl.add(G.cylinder((5.68, sd * 0.22, 2.12), (5.40, sd * 0.18, 1.86), 0.05, n=8).set_mat(0))
         pl.add(G.cylinder((5.18, sd * 0.12, 1.75), (5.00, sd * 0.12, 1.45), 0.06, n=8).set_mat(0))
     pl.add(G.revolve([(0.0, 0.0), (0.03, 0.08), (0.10, 0.13), (0.20, 0.145), (0.28, 0.12), (0.32, 0.0)],
                      (5.67, 0, 2.22), axis=(0, 0, 1), n=16).set_mat(1))
-    pilot = U.mesh_object(pl, 'pilot', [M['pilot_suit'], M['pilot_helmet']], auto_angle=40)
+    # Wraparound visor on the forward hemisphere, visible through the closed glazing.
+    visor = []
+    for z,radius,opening in ((2.365,.139,.90),(2.393,.147,1.20),(2.430,.149,1.24),(2.463,.143,1.05)):
+        arc = np.linspace(-opening,opening,19)
+        visor.append(np.column_stack((5.67-radius*np.cos(arc),radius*np.sin(arc),np.full(19,z))))
+    pl.add(G.grid(visor,flip=True),2)
+    pilot = U.mesh_object(pl, 'pilot', [M['pilot_suit'], M['pilot_helmet'], M['pilot_trim']], auto_angle=40)
     U.parent_keep(pilot, root)
     return root

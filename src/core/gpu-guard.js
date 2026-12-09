@@ -162,11 +162,13 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
     const c = state.choice;
     if (c) {
       q.set('aircraft', c.aircraftId); q.set('spawn', c.spawnId);
+      if (c.map) q.set('map', c.map);   // (the menu's map choice: the spawn's coordinates belong to it)
       const w = state.world;
       const time = w && Number.isFinite(w.time) ? w.time : c.time;
       if (time != null) q.set('time', String(Math.round(time * 100) / 100));
       const wx = (w && w.weather && w.weather.preset) || c.weather;
       if (wx) q.set('weather', wx);
+      if (state.night) q.set('night', '1'); else q.delete('night');   // (the menu's "Gece": src/app/main.js state.night)
     }
     q.set('quality', nextQ);
     if (pr) q.set('pr', String(pr)); else q.delete('pr');

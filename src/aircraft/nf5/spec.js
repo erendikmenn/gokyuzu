@@ -8,7 +8,8 @@
 // +7.33 g. The fighter law's g command (nMax = the F-5's +7.33 / −3 g design limits [K21][K11]) stands in for a display
 // pilot flying to the limits, its roll-rate command for the SAS-damped roll (≈ 220°/s, below the F-16's 308). Unlike the
 // F-16 the AoA cap sits above the stall: full aft stick past half travel drives the wing beyond CLmax (the F-5 stalls,
-// wing rock and nose slice, recovers when released) — the half-stick g command alone stays below the stall.
+// wing rock and nose slice, recovers when released) — the g command alone stays 4° below the stall (alphaCapMargin,
+// fixedwing-fcs.js aG), and the stall warning (stallWarner) comes ahead of the stall (docs/flight/stall.md).
 const KT = 0.514444;
 
 export default {
@@ -131,6 +132,9 @@ export default {
     // main wheels: tail down at 10.8° with the struts at their static load (the stabilator tips follow at 11.5°; the
     // beam-on photo, gear unloaded in the air, gives ≈ 16°)
     tail: { z: 6.61, strikeDeg: 10.8 },
+    // stabilator tip undersides (±2.14, −0.403, 5.864 in the model, zero deflection): 0.947 m over the ground 4.664 m
+    // behind the main wheels, 11.47° wings level; in a 4° bank the low tip touches at ≈ 9.7°, before the nozzle
+    tailTips: { x: 2.14, z: 5.864, strikeDeg: 11.47 },
     nose: { z: -7.9, height: 1.1 },
     belly: { z: 0, height: 0.6 },
     wingtip: { x: 3.93, z: 1.4, height: 1.3 },
@@ -142,6 +146,13 @@ export default {
     law: 'fighter',
     nMax: 7.33, nMin: -3, nMaxFlaps: 5, nMinFlaps: -1,   // +7.33 / −3 g [K21][K11]
     alphaLimit: 26, alphaMin: -8, alphaHoldMargin: 4,
+    alphaCapMargin: 4,             // the g command stays 4° below the stall; the stick past half travel goes beyond (fixedwing-fcs.js aG)
+    // stall warning ahead of the stall (HUD STALL, buffet sound, camera shake), not only once stalled as for the FBW
+    // jets: at CL = 0.99 CLmax (2.0–2.5° below the stall AoA, with Mach), above the g command's cap (stall − 4°, CL ≈
+    // 0.97 CLmax), off 1° lower, with an AoA-rate lead (fixedwing.js _updateWarnings): a hard turn on half stick
+    // stays quiet, a fast full pull warns ≈ 0.5 s before the stall — it stands in for the heavy pre-stall buffet the
+    // F-5 pilot feels
+    stallWarner: true, shakerCL: 0.99,
     Ka: 2.0, KaBoost: 2.0, Kq: 6, Kg: 0.8, qMax: 0.55, pitchExpo: 0.55,
     rollRateMax: 220, rollRateGear: 90, rollExpo: 0.6, Kp: 6,
     betaMax: 6, Kb: 1.8, Kr: 3.5,

@@ -196,7 +196,7 @@ FUS_S0, FUS_S1 = 0.52, 13.86      # painted skin ends at 13.86; bare nozzle shro
 # cockpit opening (under the windscreen + canopy): s range, cut along the zs rim
 CK_S0, CK_S1 = 4.05, 6.45
 # ring sampling (per half): top -> rim, rim -> max width, max width -> bottom
-N_TOP, N_UP, N_LO = 8, 12, 20
+N_TOP, N_UP, N_LO = 10, 15, 24
 NHALF = N_TOP + N_UP + N_LO + 1
 
 
@@ -266,10 +266,10 @@ def fus_stations():
     s = []
     s += list(np.linspace(0.52, 0.60, 2))
     s += list(np.linspace(0.66, 1.6, 10))
-    s += list(np.linspace(1.75, 4.0, 15))
+    s += list(np.linspace(1.75, 4.0, 20))
     s += list(np.linspace(CK_S0, CK_S1, 25))      # cockpit (canopy rim)
-    s += list(np.linspace(6.55, 8.0, 14))
-    s += list(np.linspace(8.15, FUS_S1, 40))
+    s += list(np.linspace(6.55, 8.0, 20))
+    s += list(np.linspace(8.15, FUS_S1, 52))
     return np.unique(np.round(np.array(s), 4))
 
 
@@ -472,7 +472,7 @@ def wing_loop(y, c0, c1, n=None, gap0=0.0, gap1=0.0):
 
 
 def wing_panel(y0, y1, c0, c1, nspan=None, n=None, gap0=0.0, gap1=0.0):
-    nspan = nspan or max(2, int(abs(y1 - y0) / 0.16) + 1)
+    nspan = nspan or max(2, int(abs(y1 - y0) / 0.12) + 1)
     ys = np.linspace(y0, y1, nspan + 1)
     n = n or max(4, int(round((c1 - c0) * 40)) + 2)
     loops = [wing_loop(y, c0, c1, n, gap0, gap1) for y in ys]
@@ -532,8 +532,42 @@ def revolve(profile, origin, axis=(1, 0, 0), n=24, up=(0, 0, 1), close0=True, cl
     return md
 
 
+def tube(pts, r, n=8):
+    """Closed tube along a polyline (design frame)."""
+    P = np.asarray(pts, float)
+    rings = []
+    for i in range(len(P)):
+        t = P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]
+        t /= np.linalg.norm(t)
+        u = np.cross(t, (0, 0, 1.0))
+        if np.linalg.norm(u) < 1e-6:
+            u = np.cross(t, (0, 1.0, 0))
+        u /= np.linalg.norm(u)
+        v = np.cross(t, u)
+        a = np.linspace(0, 2 * math.pi, n, endpoint=False)
+        rings.append([P[i] + r * (math.cos(x) * u + math.sin(x) * v) for x in a])
+    return grid(np.array(rings), wrap=True, cap0=True, cap1=True)
+
+
 def tip_tank(side=1):
-    md = revolve(TANK_PROFILE, (TANK_S0, side * TANK_Y, TANK_Z), n=36)
+    stations, radii = TANK_PROFILE.T
+    s = np.sort(np.r_[stations, (stations[:-1] + stations[1:]) / 2])
+    md = revolve(np.column_stack((s, pchip(stations, radii, s).ravel())), (TANK_S0, side * TANK_Y, TANK_Z), n=52)
+    # Short inboard fin and the saddle at the wingtip. The tail ends at the original final station.
+    fin = box_poly_extrude(
+        [
+            (TANK_S1 - 0.66, TANK_Y - 0.10),
+            (TANK_S1 - 0.16, TANK_Y - 0.10),
+            (TANK_S1 - 0.13, TANK_Y - 0.27),
+            (TANK_S1 - 0.29, TANK_Y - 0.27),
+        ],
+        TANK_Z - 0.009,
+        TANK_Z + 0.009,
+        axis='z',
+    )
+    md.add(fin if side > 0 else fin.mirrored())
+    for pos in (8.34, 8.76):
+        md.add(box((pos, side * (TANK_Y - 0.18), WING_Z), (0.16, 0.12, 0.051)))
     return md
 
 
@@ -641,7 +675,7 @@ INT_Z0, INT_Z1 = 1.15, 1.66
 INT_YI, INT_YO = 0.515, 0.775
 
 
-def intake_section(s, inset=0.0, n=24):
+def intake_section(s, inset=0.0, n=40):
     """Right intake: (n+1+k, 3) loop starting at the inner wall bottom, round the outside, back down the inner wall."""
     yo, yi, z0, z1 = pchip(INT_KEYS[:, 0], INT_KEYS[:, 1:], s)[0]
     yo, yi, z0, z1 = yo - inset, yi + inset, z0 + inset, z1 - inset
@@ -662,8 +696,9 @@ def intake_right():
     outer = [intake_section(s) for s in S_out]
     lipA = intake_section(INT_S0 - 0.018, inset=0.012)
     lipB = intake_section(INT_S0 + 0.010, inset=0.030)
-    duct = [intake_section(s, inset=0.030) for s in (INT_S0 + 0.06, 6.25, 6.6)]
-    shell = grid(np.array([lipB, lipA, outer[0]] + outer[1:]), wrap=True)
+    duct = [intake_section(s, inset=0.030) for s in (INT_S0 + 0.06, 6.25, 6.55, 6.92)]
+    lip_edge = intake_section(INT_S0 - 0.022, inset=0.020)
+    shell = grid(np.array([lipB, lip_edge, lipA, outer[0]] + outer[1:]), wrap=True)
     shell.set_mat(0)
     d = grid(np.array([lipB] + duct), wrap=True, cap1=True)
     d.faces = [f[::-1] for f in d.faces]           # duct faces look inward
@@ -675,24 +710,30 @@ def intake_right():
     sp = box_poly_extrude([(5.68, 1.12), (6.30, 1.12), (6.30, 1.70), (5.68, 1.70), (5.64, 1.41)], INT_YI - 0.030,
                           INT_YI - 0.012, axis='y')
     md.add(sp.set_mat(0))
+    for z in (1.23, 1.56):
+        md.add(cylinder((5.91,INT_YI-.053,z),(5.91,INT_YI+.008,z),.012,n=16))
+    md.add(tube([(5.685,INT_YI-.023,1.125),(5.647,INT_YI-.023,1.41),(5.685,INT_YI-.023,1.694)],.006,n=12))
     return md
 
 
 def tail_fairing():
-    """Tail-cone fairing above / between the nozzles: from the fin TE root (13.55) back to ~14.09, top nearly level
-    ~0.13 m above the nozzle band, slanted rear end; plus a small block on top at 13.94-14.07 (beam-on photo)."""
-    S = np.linspace(13.50, 14.09, 12)
+    """Rounded drag-chute housing. The red upper fairing narrows aft between the engines.
+
+    Side silhouette and finish: Gerard van der Schaaf, CC BY 2.0, 2016 KLu Open Dagen.
+    https://commons.wikimedia.org/wiki/File:Turkish_Stars,_Canadair_NF-5A,_71-3046_-_2016_KLu_Open_Dagen.jpg
+    """
     loops = []
-    n = 24
-    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
-    for s_ in S:
-        zt = float(np.interp(s_, [13.50, 13.72, 14.00, 14.09], [1.86, 1.80, 1.745, 1.735]))
-        zb = float(np.interp(s_, [13.50, 13.96, 14.09], [1.50, 1.50, 1.715]))
-        w = float(np.interp(s_, [13.50, 13.86, 14.09], [0.22, 0.21, 0.17]))
-        zc, h = (zt + zb) / 2, (zt - zb) / 2
-        loops.append(np.column_stack([np.full(n, s_), w * _se(np.cos(a), 3.0), zc + h * _se(np.sin(a), 3.0)]))
-    md = grid(np.array(loops), wrap=True, cap0=True, cap1=True)
-    md.add(box((14.005, 0.0, 1.735 + 0.035), (0.13, 0.10, 0.08)))
+    angle = np.linspace(0, math.tau, 24, endpoint=False)
+    for station, width, top, bottom in (
+        (13.45, .206, 1.864, 1.505), (13.58, .213, 1.841, 1.504),
+        (13.73, .205, 1.816, 1.510), (13.84, .189, 1.795, 1.524),
+        (13.93, .160, 1.775, 1.548), (14.00, .126, 1.752, 1.579),
+        (14.06, .077, 1.723, 1.614), (14.085, .034, 1.696, 1.646),
+        (14.09, .014, 1.682, 1.660),
+    ):
+        z = (top + bottom) / 2 + (top - bottom) / 2 * np.sin(angle)
+        loops.append(np.column_stack((np.full(len(angle), station), width * np.cos(angle), z)))
+    md = grid(loops, wrap=True, cap0=True, cap1=True)
     md.name = 'tail_fairing'
     return md
 
@@ -775,11 +816,11 @@ def nozzle(side):
                 (NOZ_EXIT, NOZ_R)]
     md = MD(name='nozzle')
     rings = []
-    n = 36
+    n = 72
     for s, r in prof_out + [(NOZ_EXIT, NOZ_R - 0.022), (NOZ_EXIT - 0.10, NOZ_R - 0.030)]:
         a = np.linspace(0, 2 * math.pi, n, endpoint=False)
         rings.append(np.column_stack([np.full(n, s), y + r * np.cos(a), NOZ_Z + r * np.sin(a)]))
-    sh = grid(np.array(rings), wrap=True, flip=True)
+    sh = grid(np.array(rings), wrap=True)
     sh.mat = [0] * (n * (len(prof_out) - 1)) + [1] * n * 2
     md.add(sh)
     # inner: dark cylinder + turbine cone (emissive glow is a runtime effect)
@@ -793,6 +834,19 @@ def nozzle(side):
     md.add(inn)
     cone = revolve([(0.0, 0.12), (0.22, 0.05), (0.30, 0.0)], (13.72, y, NOZ_Z), axis=(1, 0, 0), n=16, close0=False)
     md.add(cone.set_mat(2))
+    # Each visible leaf ends just ahead of the original continuous contact lip.
+    for i in range(12):
+        angles = (i + np.linspace(.025,.975,7)) * math.tau / 12
+        for profile, material in [([(14.116,.2855),(14.238,.2798),(14.353,.272)],0),
+                                           ([(14.353,.247),(14.24,.237),(14.06,.224)],2)]:
+            leaves = []
+            for station,radius in profile:
+                rr = radius + .002 * np.sin(np.linspace(0,math.pi,len(angles)))
+                leaves.append(np.column_stack([np.full(len(angles),station), y+rr*np.cos(angles), NOZ_Z+rr*np.sin(angles)]))
+            md.add(grid(leaves),material)
+    for station,radius in [(13.84,.204),(13.94,.214),(14.04,.220)]:
+        md.add(revolve([(-.007,radius+.005),(0,radius-.004),(.007,radius+.005)],
+                       (station,y,NOZ_Z),n=60,close0=False,close1=False),2)
     return md
 
 
@@ -811,13 +865,44 @@ MAIN_AXLE = (8.30 + GEAR_DS, 1.890, MAIN_STATIC)
 def tire(center, axis_y=True, R=0.28, W=0.18, rim_r=0.16, n=32):
     """Tire + hub (slot 0 = tire rubber, slot 1 = hub). Axis along y."""
     c = np.asarray(center, float)
-    prof = [(-W * 0.5, rim_r), (-W * 0.5, R * 0.86), (-W * 0.42, R * 0.97), (-W * 0.22, R), (W * 0.22, R),
-            (W * 0.42, R * 0.97), (W * 0.5, R * 0.86), (W * 0.5, rim_r)]
-    md = revolve(prof, (c[0], c[1], c[2]), axis=(0, 1, 0), n=n, up=(0, 0, 1), close0=False, close1=False)
-    md.faces = [f for f in md.faces]
-    md.set_mat(0)
-    hub = revolve([(-W * 0.46, 0.0), (-W * 0.46, rim_r * 0.55), (-W * 0.42, rim_r), (W * 0.42, rim_r),
-                   (W * 0.46, rim_r * 0.55), (W * 0.46, 0.0)], (c[0], c[1], c[2]), axis=(0, 1, 0), n=20, up=(0, 0, 1),
-                  close0=False, close1=False)
-    md.add(hub.set_mat(1))
+    # The rig spins the whole wheel. Limit its rolling envelope to the loaded radius
+    # with a 2 mm crown, so the parked contact remains valid at every wheel angle.
+    R = min(R, c[2] + 0.002)
+    # Radial profile includes the tread grooves and rolled bead at each sidewall.
+    half = [
+        (0, R),
+        (0.06 * W, R),
+        (0.075 * W, R - 0.006),
+        (0.098 * W, R - 0.006),
+        (0.115 * W, R),
+        (0.20 * W, R),
+        (0.217 * W, R - 0.005),
+        (0.24 * W, R - 0.005),
+        (0.255 * W, R - 0.001),
+        (0.36 * W, R * 0.988),
+        (0.45 * W, R * 0.945),
+        (0.50 * W, R * 0.87),
+        (0.50 * W, rim_r),
+    ]
+    profile = [(-w, r) for w, r in half[:0:-1]] + half
+    md = revolve(profile, c, axis=(0, 1, 0), n=n, close0=False, close1=False)
+    md.verts[:, 2] = np.maximum(md.verts[:, 2], 0.0)
+    for side in (-1, 1):
+        axis = (0, side, 0)
+        profile = [
+            (W * 0.46, rim_r * 1.04),
+            (W * 0.52, rim_r * 1.03),
+            (W * 0.53, rim_r * 0.88),
+            (W * 0.42, rim_r * 0.81),
+            (W * 0.40, rim_r * 0.52),
+            (W * 0.54, rim_r * 0.36),
+            (W * 0.55, rim_r * 0.25),
+        ]
+        md.add(revolve(profile, c, axis=axis, n=n, close0=False), 1)
+        for angle in np.linspace(0, math.tau, 8, endpoint=False):
+            offset = np.array([math.cos(angle), 0, math.sin(angle)]) * rim_r
+            pocket = c + offset * 0.68 + np.array(axis) * W * 0.422
+            md.add(revolve([(0, 0.019), (0.002, 0.016)], pocket, axis=axis, n=12), 0)
+            bolt = c + offset * 0.44 + np.array(axis) * W * 0.46
+            md.add(revolve([(0, 0.007), (0.008, 0.007)], bolt, axis=axis, n=6), 1)
     return md

@@ -1,18 +1,13 @@
-"""NF-5A detailed cockpit (second GLB, root empty 'interior', same frame as the exterior).
-
-Geometry in the design frame (s aft of the pitot, y right, z above ground), built around the pilot's eye
-(eye_pilot: airframe.EYE, s 5.72 / z 2.30) inside the canopy rim (geom.rim, CK_S0..CK_S1):
-  tub: side walls under the sill, side consoles (top 1.72 m, s 4.92-6.20), floor, footwell, aft bulkhead
-  main instrument panel (s ~4.78, tilted 8 deg, analog dials with raised bezels), centre pedestal, glareshield hood
-  HUD body + wide combiner glass (separate transparent object 'ck_sight_glass'), ejection seat (pan, back,
-  headrest, rails, yellow-black handles), centre stick, two throttles on the left console, rudder pedals, gear handle,
-  canopy sill rails, three rear-view mirrors on the windscreen bow
-Texturing: the panel and console tops sample the PIL art of cockpit_art.py (planar UV 'UVMap'); every other face is a
-flat material colour. bake() renders albedo and the soft light entering through the canopy into one atlas
-(UV1, smart-projected, panel island enlarged) -> assets/aircraft/nf5/tex/nf5_cockpit.jpg (+ _lite 1024), and
-finalize() leaves one baked material 'ck_baked' on UV 'UVMap'.
+"""NF-5A aerobatic cockpit. Built in metres from the shared airframe datum.
+Panel, labels, switches and gauge lenses share cockpit_layout coordinates. Cycles bakes
+the opaque assembly onto one atlas. Only the instrument covers and combiner use alpha.
+Visual reference: Gulosten, "Northrop F-5A(G) Freedom Fighter flight deck", CC BY-SA 4.0,
+https://commons.wikimedia.org/wiki/File:Northrop_F-5A(G)_Freedom_Fighter_flight_deck.jpg
 """
+
+import hashlib
 import os
+from pathlib import Path
 import math
 import time
 import numpy as np
@@ -22,49 +17,78 @@ import bmesh
 import geom as G
 import bpyutil as U
 import util
+from airframe import tube
+from cockpit_layout import (
+    PANEL_Y,
+    PANEL_Z,
+    CON_S,
+    CON_Y,
+    DIALS,
+    HANDS,
+    OUTLINE,
+    MODULES,
+    CONSOLE_Z,
+    PULLS,
+    PANEL_CAPS,
+    ROUND_CASES,
+    TILES,
+    module_outer,
+    panel_s,
+)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 ART = os.path.join(REPO, 'assets', 'aircraft', 'nf5', '_build')
 TEX = os.path.join(REPO, 'assets', 'aircraft', 'nf5', 'tex')
 
-# art mapping (must match cockpit_art.py)
-PANEL_Y = (-0.32, 0.32)
-PANEL_Z = (2.02, 1.58)
-CON_S = (4.60, 6.30)
-CON_Y = (-0.46, 0.46)
-
-PANEL_S = 4.78            # panel face station at its bottom edge (z 1.62)
-PANEL_TILT = math.radians(8)
-CONSOLE_Z = 1.72
-CONSOLE_S = (4.92, 6.20)
+CONSOLE_S = (4.97, 6.21)
 FLOOR_Z = 1.40
-CON_IN = 0.25             # console inner edge (|y|)
+CON_IN = 0.247
 
 # slot: (name, linear colour, roughness, metallic)
 MATS = [
-    ('ck_tub', (0.20, 0.21, 0.215), 0.75, 0.0),            # mid grey structure; panels / dials black
+    ('ck_tub', (0.115, 0.143, 0.151), 0.75, 0.0),  # mid grey structure; panels / dials black
     ('ck_dark', (0.016, 0.017, 0.018), 0.7, 0.0),
     ('ck_panel', (0.02, 0.02, 0.02), 0.6, 0.0),
     ('ck_console', (0.02, 0.02, 0.02), 0.6, 0.0),
     ('ck_seat', (0.055, 0.065, 0.048), 0.7, 0.0),
-    ('ck_cushion', (0.035, 0.032, 0.026), 0.9, 0.0),
+    ('ck_cushion', (0.13, 0.132, 0.065), 0.9, 0.0),
     ('ck_yellow', (0.70, 0.45, 0.02), 0.5, 0.0),
     ('ck_metal', (0.30, 0.31, 0.32), 0.4, 0.6),
     ('ck_rubber', (0.008, 0.008, 0.008), 0.9, 0.0),
     ('ck_white', (0.70, 0.70, 0.68), 0.5, 0.0),
-    ('ck_mirror', (0.035, 0.06, 0.11), 0.1, 0.0),           # mirror glass: reads as reflected sky (no real reflection)
+    ('ck_fittings', (0.10, 0.10, 0.10), 0.65, 0.0),
+    ('ck_bezel', (0.028, 0.034, 0.033), 0.64, 0.16),
+    ('ck_glare_pad', (0.012, 0.014, 0.015), 0.96, 0.0),
+    ('ck_webbing', (0.29, 0.27, 0.17), 0.9, 0.0),
+    ('ck_red', (0.35, 0.045, 0.025), 0.55, 0.0),
+    ('ck_optic', (0.019, 0.062, 0.071), 0.16, 0.12),
+    ('ck_bow', (0.035, 0.037, 0.037), 0.84, 0.0),
 ]
-TUB, DARK, PANEL, CONSOLE, SEAT, CUSHION, YELLOW, METAL, RUBBER, WHITE, MIRROR = range(11)
-
-
-def panel_s(z):
-    """Station of the (tilted) panel face at height z: the top leans forward."""
-    return PANEL_S - (z - 1.62) * math.tan(PANEL_TILT)
+(
+    TUB,
+    DARK,
+    PANEL,
+    CONSOLE,
+    SEAT,
+    CUSHION,
+    YELLOW,
+    METAL,
+    RUBBER,
+    WHITE,
+    FITTINGS,
+    BEZEL,
+    PAD,
+    WEBBING,
+    RED,
+    OPTIC,
+    BOW,
+) = range(len(MATS))
 
 
 def rot_sz(md, pivot, ang):
     """Rotate an MD about the y axis through pivot (s, z): positive = top toward -s (forward)."""
+
     def fn(V):
         V = V.copy()
         ds, dz = V[:, 0] - pivot[0], V[:, 2] - pivot[1]
@@ -72,27 +96,21 @@ def rot_sz(md, pivot, ang):
         V[:, 0] = pivot[0] + ds * c - dz * s_
         V[:, 2] = pivot[1] + ds * s_ + dz * c
         return V
+
     return md.transformed(fn)
-
-
-def ring_bezel(y, z, r, w=0.006, h=0.006, n=24):
-    """Raised bezel ring around a dial on the panel face (outer wall, top, inner wall)."""
-    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
-    rows = []
-    for rr, dd in ((r + w, 0.0), (r + w, h), (r, h), (r, 0.0)):
-        pts = []
-        for t in a:
-            yy, zz = y + rr * math.cos(t), z + rr * math.sin(t)
-            pts.append((panel_s(zz) - dd, yy, zz))
-        rows.append(pts)
-    return G.grid(np.array(rows), wrap=True)
 
 
 def tub():
     md = G.MD()
-    S = np.concatenate([np.linspace(G.CK_S0 + 0.02, CONSOLE_S[0] - 0.01, 5), [CONSOLE_S[0] - 0.002, CONSOLE_S[0] + 0.002],
-                        np.linspace(CONSOLE_S[0] + 0.05, CONSOLE_S[1] - 0.05, 6), [CONSOLE_S[1] - 0.002, CONSOLE_S[1] + 0.002],
-                        np.linspace(CONSOLE_S[1] + 0.05, G.CK_S1 - 0.02, 3)])
+    S = np.concatenate(
+        [
+            np.linspace(G.CK_S0 + 0.02, CONSOLE_S[0] - 0.01, 5),
+            [CONSOLE_S[0] - 0.002, CONSOLE_S[0] + 0.002],
+            np.linspace(CONSOLE_S[0] + 0.05, CONSOLE_S[1] - 0.05, 6),
+            [CONSOLE_S[1] - 0.002, CONSOLE_S[1] + 0.002],
+            np.linspace(CONSOLE_S[1] + 0.05, G.CK_S1 - 0.02, 3),
+        ]
+    )
     walls, tops, inner = [], [], []
     for s in S:
         ry, rz = G.rim(s)
@@ -104,154 +122,554 @@ def tub():
         tops.append([(s, ry - 0.035, CONSOLE_Z), (s, yc, CONSOLE_Z)])
         inner.append([(s, yc, CONSOLE_Z), (s, yc, FLOOR_Z + 0.06), (s, yc * 0.75, FLOOR_Z)])
     for sd in (1, -1):
-        for rows, mat in ((walls, TUB), (tops, CONSOLE), (inner, TUB)):
+        for rows, mat in ((walls, TUB), (tops, TUB), (inner, TUB)):
             R = np.array(rows)
             R[..., 1] *= sd
-            md.add(G.grid(R, flip=sd > 0).set_mat(mat))
+            md.add(G.grid(R, flip=sd < 0).set_mat(mat))
     # floor
-    fl = np.array([[(s, -0.75 * (CON_IN if CONSOLE_S[0] <= s <= CONSOLE_S[1] else G.rim(s)[0] - 0.049), FLOOR_Z),
-                    (s, 0.75 * (CON_IN if CONSOLE_S[0] <= s <= CONSOLE_S[1] else G.rim(s)[0] - 0.049), FLOOR_Z)] for s in S])
+    fl = np.array(
+        [
+            [
+                (s, -0.75 * (CON_IN if CONSOLE_S[0] <= s <= CONSOLE_S[1] else G.rim(s)[0] - 0.049), FLOOR_Z),
+                (s, 0.75 * (CON_IN if CONSOLE_S[0] <= s <= CONSOLE_S[1] else G.rim(s)[0] - 0.049), FLOOR_Z),
+            ]
+            for s in S
+        ]
+    )
     md.add(G.grid(fl, flip=True).set_mat(DARK))
     # console end caps (front / aft vertical faces) are the grid's degenerate-free steps above; aft bulkhead + footwell
     # front wall
     for s, flip in ((G.CK_S1 - 0.02, False), (G.CK_S0 + 0.02, True)):
         ry, rz = G.rim(s)
         ry -= 0.014
-        poly = [(-ry, rz + 0.05), (-ry, FLOOR_Z + 0.06), (-ry * 0.75, FLOOR_Z), (ry * 0.75, FLOOR_Z), (ry, FLOOR_Z + 0.06),
-                (ry, rz + 0.05)]
+        top = rz - 0.075 if flip else rz + 0.05
+        poly = [
+            (-ry, top),
+            (-ry, FLOOR_Z + 0.06),
+            (-ry * 0.75, FLOOR_Z),
+            (ry * 0.75, FLOOR_Z),
+            (ry, FLOOR_Z + 0.06),
+            (ry, top),
+        ]
         md.add(G.box_poly_extrude(poly, s - 0.01, s + 0.01, axis='s').set_mat(TUB if not flip else DARK))
     return md
 
 
-def panel():
-    md = G.MD()
-    outline = [(-0.32, 1.62), (0.32, 1.62), (0.32, 1.99), (0.27, 2.02), (-0.27, 2.02), (-0.32, 1.99)]
-    face = G.box_poly_extrude(outline, PANEL_S - 0.03, PANEL_S, axis='s')
-    face = rot_sz(face, (PANEL_S, 1.62), PANEL_TILT)
-    # face material: the +s face is the art face; the others dark
-    mats = []
-    for f in face.faces:
-        P = face.verts[list(f)]
-        mats.append(PANEL if np.allclose(P[:, 0], panel_s(P[:, 2]), atol=2e-3) else DARK)
-    face.mat = mats
-    md.add(face)
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('ck_art', os.path.join(HERE, 'cockpit_art.py'))
-    art = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(art)
-    for y, z, r, kind, _ in art.DIALS:
-        md.add(ring_bezel(y, z, r * 1.06, w=r * 0.12, h=0.006, n=28 if r > 0.04 else 20).set_mat(DARK))
-    # centre pedestal below the panel, glareshield hood above it
-    md.add(G.box_poly_extrude([(-0.08, FLOOR_Z), (0.08, FLOOR_Z), (0.08, 1.62), (-0.08, 1.62)],
-                              PANEL_S - 0.02, PANEL_S + 0.10, axis='s').set_mat(DARK))
-    rows = []
-    s0 = 4.34
-    for s in np.linspace(s0, panel_s(2.02) + 0.05, 6):
-        ry, rz = G.rim(min(s, G.CK_S1))
-        hw = min(0.33, ry - 0.02)
-        top = 2.015 + 0.022 * (1 - ((s - s0) / (panel_s(2.02) + 0.05 - s0)) ** 2)
-        rows.append([(s, -hw, 1.985), (s, -hw * 0.6, top), (s, hw * 0.6, top), (s, hw, 1.985)])
-    rows = np.array(rows)
-    md.add(G.grid(rows).set_mat(DARK))
-    md.add(G.grid(rows - np.array([0, 0, 0.012]), flip=True).set_mat(DARK))
-    lip = rows[-1]
-    md.add(G.grid(np.array([lip, lip - np.array([0, 0, 0.012])]), flip=True).set_mat(DARK))
-    # gear handle (lower left of the panel)
-    gs = panel_s(1.67)
-    md.add(G.cylinder((gs, -0.257, 1.67), (gs + 0.07, -0.257, 1.665), 0.006, n=8).set_mat(METAL))
-    md.add(G.revolve([(0, 0.0), (0, 0.014), (0.002, 0.019), (0.012, 0.019), (0.014, 0.014), (0.014, 0.0)],
-                     (gs + 0.07, -0.264, 1.665), axis=(0, 1, 0), n=18).set_mat(WHITE))   # wheel-shaped knob
+def rounded_box(center, size, radius, bevel=0.003, corners=3):
+    """Cast or padded rectangular solid with radiused corners and rolled edges."""
+    length, width, height = size
+    r = min(radius, length * 0.485, width * 0.485)
+    b = min(bevel, height * 0.38, r * 0.7)
+    rings = []
+    for dz, inset in ((0, b), (b, 0), (height - b, 0), (height, b)):
+        points = []
+        for i, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+            for a in np.linspace(i * math.pi / 2, (i + 1) * math.pi / 2, corners):
+                points.append(
+                    (
+                        center[0] + sx * (length / 2 - r) + (r - inset) * math.cos(a),
+                        center[1] + sy * (width / 2 - r) + (r - inset) * math.sin(a),
+                        center[2] - height / 2 + dz,
+                    )
+                )
+        rings.append(points)
+    return G.grid(rings, wrap=True, cap0=True, cap1=True)
+
+
+def panel_part(md):
+    """Map local coordinates (proud depth, y, z) to the same tilted plane as the art."""
+    md.verts[:, 0] += panel_s(md.verts[:, 2])
     return md
 
 
-def gunsight():
-    """NF-5A 2000 head-up display: projector body on the glareshield and a wide combiner glass in a frame (no
-    symbology: the game draws its own HUD)."""
-    md = G.MD()
-    md.add(G.box((4.64, 0, 2.065), (0.20, 0.17, 0.06)).set_mat(DARK))
-    md.add(G.box((4.70, 0, 2.105), (0.08, 0.14, 0.03)).set_mat(DARK))
-    s0, z0, s1, z1, hw = 4.71, 2.11, 4.65, 2.245, 0.085
-    for sd in (1, -1):
-        md.add(G.cylinder((s0, sd * (hw + 0.006), z0 - 0.01), (s1, sd * (hw + 0.006), z1 + 0.006), 0.006, n=6).set_mat(DARK))
-    md.add(G.cylinder((s1, -hw - 0.006, z1 + 0.006), (s1, hw + 0.006, z1 + 0.006), 0.006, n=6).set_mat(DARK))
-    glass = G.MD(np.array([(s0, -hw, z0), (s0, hw, z0), (s1, hw, z1), (s1, -hw, z1)]), [(0, 1, 2, 3), (3, 2, 1, 0)])
+def plate(y, z, w, h, back, front, mat):
+    md = G.box((0, y, z), (front - back, w, h))
+    md.verts[:, 0] += (back + front) / 2
+    md.set_mat(BEZEL)
+    md.mat[1] = mat
+    return panel_part(md)
+
+
+def instruments():
+    md, glass = G.MD(), G.MD()
+    for y, z, r, kind, _ in DIALS:
+        n = 28 if r >= 0.032 else 20
+        a = np.arange(n) * (2 * math.pi / n)
+        cy, sz = np.cos(a), np.sin(a)
+        # A rounded square flange transitions into a chamfered black retaining
+        # ring and a cylindrical recess. Only the square lip samples the screw art.
+        flange = 1.16 * r if kind in ROUND_CASES else 1.13 * r / (abs(cy) ** 8 + abs(sz) ** 8) ** (1 / 8)
+        rings = []
+        for radius, depth in (
+            (flange, 0),
+            (flange, 0.0035),
+            (1.046 * r, 0.0035),
+            (0.995 * r, 0.0092),
+            (0.965 * r, 0.0010),
+        ):
+            rings.append(np.column_stack((np.full(n, depth), y + radius * cy, z + radius * sz)))
+        rim = G.grid(rings, wrap=True)
+        rim.mat = [m for m in (BEZEL, PANEL, DARK, RUBBER) for _ in range(n)]
+        md.add(panel_part(rim))
+        # Independent, very slightly domed instrument glass. One skin avoids
+        # double-blending and a glint remains visible at grazing angles.
+        lens = []
+        for fraction, depth in ((0.970, 0.0064), (0.48, 0.0077)):
+            lens.append(np.column_stack((np.full(n, depth), y + fraction * r * cy, z + fraction * r * sz)))
+        glass.add(panel_part(G.grid(lens, wrap=True, cap1=True)))
+        if kind == 'adi':
+            for direction in (-1, 1):
+                points = [
+                    (0.004, y + direction * k * r, z + v * r) for k, v in ((0.60, 0), (0.20, 0), (0.095, -0.077))
+                ]
+                md.add(panel_part(tube(points, 0.00155, n=8)), YELLOW)
+        for i, (ang, length) in enumerate(HANDS[kind]):
+            angle = math.radians(ang)
+            tip = np.array([math.sin(angle), math.cos(angle)])
+            across = np.array([tip[1], -tip[0]])
+            profile = [
+                (y, z) + r * (tip * t + across * w)
+                for t, w in (
+                    (-0.19, -0.04),
+                    (0.55 * length, -0.045),
+                    (length, 0),
+                    (0.55 * length, 0.045),
+                    (-0.19, 0.04),
+                )
+            ]
+            md.add(
+                panel_part(G.box_poly_extrude(profile, 0.002 + i * 0.0014, 0.0032 + i * 0.0014, axis='s')),
+                YELLOW if kind == 'hsi' else WHITE,
+            )
+        if HANDS[kind]:
+            md.add(
+                panel_part(G.revolve([(0.001, 0.11 * r), (0.0046, 0.11 * r), (0.0053, 0.08 * r)], (0, y, z), n=12)),
+                BEZEL,
+            )
     return md, glass
+
+
+def rotary(r=0.012):
+    a = np.arange(12) * 2 * math.pi / 12
+    rr = r * np.where(np.arange(12) % 2 == 1, 0.87, 1)
+    rings = []
+    for z, rs in ((0, 0.78), (0.002, 1), (0.012, 1), (0.015, 0.85)):
+        rings.append(np.column_stack((rr * rs * np.cos(a), rr * rs * np.sin(a), np.full(len(a), z))))
+    md = G.grid(rings, wrap=True, cap1=True).set_mat(BEZEL)
+    md.add(G.box((-0.003, 0, 0.0156), (r * 0.88, 0.0017, 0.0014)), WHITE)
+    return md
+
+
+def toggle():
+    """Toggle with a hex nut, rubber seal and tapered metal bat, origin at plate top."""
+    md = G.revolve([(0, 0.0067), (0.002, 0.0074), (0.0035, 0.0067)], (0, 0, 0), axis=(0, 0, 1), n=6).set_mat(METAL)
+    md.add(G.revolve([(0.003, 0.005), (0.006, 0.0037)], (0, 0, 0), axis=(0, 0, 1), n=12), RUBBER)
+    md.add(
+        G.revolve(
+            [(0, 0.0021), (0.010, 0.0025), (0.016, 0.0040), (0.019, 0.0036), (0.021, 0.0016)],
+            (0, 0, 0.004),
+            axis=(-0.38, 0, 0.925),
+            n=10,
+        ),
+        METAL,
+    )
+    return md
+
+
+def panel():
+    md = panel_part(G.box_poly_extrude(OUTLINE, -0.041, 0, axis='s')).set_mat(DARK)
+    md.mat[1] = PANEL
+    md.add(plate(-0.012, 2.095, 0.079, 0.033, 0.0005, 0.010, PANEL))
+    for y, z, w, h, _ in PULLS:
+        gs = panel_s(z)
+        md.add(plate(y, z, w + 0.005, h + 0.004, 0.001, 0.005, BEZEL))
+        md.add(G.cylinder((gs + 0.005, y, z), (gs + 0.025, y, z), 0.005, n=8), METAL)
+        md.add(plate(y, z, w, h, 0.025, 0.033, YELLOW))
+    # Lower, stepped avionics panels below the primary flight group.
+    for y, z, w, h in (
+        (-0.244, 1.783, 0.168, 0.060),
+        (-0.034, 1.804, 0.235, 0.076),
+        (0.247, 1.795, 0.184, 0.082),
+        (0, 1.720, 0.269, 0.064),
+    ):
+        md.add(plate(y, z, w, h, 0.0005, 0.004, PANEL))
+    for y, z in [(-0.114 + i * 0.052, 1.801) for i in range(4)] + [(0.184 + i * 0.041, 1.797) for i in range(4)]:
+        switch = toggle().transformed(lambda p: np.column_stack((p[:, 2] + 0.004, y + p[:, 1], z - p[:, 0])))
+        md.add(panel_part(switch))
+    for y, z in [(-0.11 + i * 0.055, 1.725) for i in range(5)] + [(-0.275, 1.786), (-0.208, 1.786)]:
+        knob = rotary(0.010).transformed(lambda p: np.column_stack((p[:, 2] + 0.004, y + p[:, 1], z - p[:, 0])))
+        md.add(panel_part(knob))
+    # A wheel-shaped ivory gear grip and the cast bracket below its three lamps.
+    gs = panel_s(1.872)
+    md.add(plate(-0.296, 1.877, 0.050, 0.060, 0.002, 0.008, BEZEL))
+    md.add(G.cylinder((gs + 0.009, -0.296, 1.878), (gs + 0.067, -0.296, 1.859), 0.006, n=12), METAL)
+    md.add(
+        G.revolve(
+            [(0, 0.012), (0.003, 0.019), (0.008, 0.021), (0.017, 0.021), (0.020, 0.014)],
+            (gs + 0.067, -0.305, 1.859),
+            axis=(0, 1, 0),
+            n=24,
+        ),
+        WHITE,
+    )
+    for y, z, kind in PANEL_CAPS:
+        cap = G.revolve([(0, 0.0063), (0.0018, 0.0063), (0.003, 0.0047)], (0.004, y, z), n=10).set_mat(METAL)
+        cap.add(
+            G.revolve([(0, 0.0045), (0.003, 0.0045), (0.004, 0.0032)], (0.007, y, z), n=10),
+            RED if kind == 'lamp' else BEZEL,
+        )
+        md.add(panel_part(cap))
+    # Centre pedestal and the staggered rows of rotary controls.
+    md.add(rounded_box((4.996, 0, 1.574), (0.111, 0.141, 0.230), 0.014), BEZEL)
+    for z in (1.501, 1.574, 1.647):
+        for y in (-0.033, 0.033):
+            md.add(
+                rotary(0.013).transformed(lambda p: np.column_stack((5.055 + p[:, 2], y + p[:, 1], z - p[:, 0])))
+            )
+    return md
+
+
+def glareshield():
+    md = G.MD()
+    rows = []
+    for f in np.linspace(0, 1, 9):
+        row = []
+        for q in np.linspace(-1, 1, 33):
+            s = 4.32 + 0.64 * f + 0.043 * f * (1 - q * q)
+            hw = G.rim(s)[0] - 0.021
+            z = 2.057 + 0.114 * f + 0.020 * math.sin(math.pi * f) - (0.031 + 0.125 * f) * abs(q) ** 2.9
+            row.append((s, q * hw, z))
+        rows.append(row)
+    md.add(G.grid(rows, flip=True), PAD)
+    lip = np.array(rows[-1])
+    lower = lip.copy()
+    lower[:, 2] -= 0.019
+    md.add(G.grid([lip, lower], flip=True), BEZEL)
+    lip[:, 0] += 0.010
+    md.add(tube(lip, 0.011, n=10), PAD)
+    md.add(tube(lip + [-0.001, 0, -0.012], 0.004, n=6), RUBBER)
+    # Narrow demist ducts are recessed in the forward upholstery.
+    for sd in (-1, 1):
+        for i in range(4):
+            curve = [
+                (4.51 + i * 0.029, sd * y, 2.10 + (i * 0.005) - 0.020 * (y / 0.32) ** 2)
+                for y in np.linspace(0.147, 0.266, 6)
+            ]
+            md.add(tube(curve, 0.0023, n=7), DARK)
+    return md
+
+
+def combiner():
+    md = G.MD()
+    md.add(rounded_box((4.802, 0, 2.158), (0.202, 0.150, 0.071), 0.023, 0.012), BEZEL)
+    md.add(rounded_box((4.822, 0, 2.198), (0.145, 0.139, 0.034), 0.017, 0.006), DARK)
+    md.add(
+        G.revolve(
+            [(0, 0.046), (0.004, 0.049), (0.008, 0.046), (0.009, 0.040)], (4.812, 0, 2.214), axis=(0, 0, 1), n=40
+        ),
+        METAL,
+    )
+    md.add(G.revolve([(0, 0.040), (0.001, 0.035), (0.002, 0.021)], (4.812, 0, 2.223), axis=(0, 0, 1), n=40), OPTIC)
+    # Cast end cover, inset fasteners and fluted illumination wheel on the projector housing.
+    md.add(rounded_box((4.900, 0, 2.166), (0.012, 0.123, 0.046), 0.004, 0.002), DARK)
+    for y in (-0.051, 0.051):
+        for z in (2.151, 2.180):
+            md.add(G.cylinder((4.906, y, z), (4.908, y, z), 0.0027, n=8), METAL)
+    wheel = rotary(0.010).transformed(
+        lambda p: np.column_stack((4.905 + p[:, 2], 0.023 + p[:, 1], 2.164 - p[:, 0]))
+    )
+    md.add(wheel)
+    for sd in (-1, 1):
+        bracket = [(4.771, 2.193), (4.867, 2.188), (4.873, 2.232), (4.835, 2.268), (4.813, 2.260)]
+        md.add(G.box_poly_extrude(bracket, sd * 0.077 - 0.006, sd * 0.077 + 0.006, axis='y'), BEZEL)
+        md.add(G.cylinder((4.833, sd * 0.080, 2.235), (4.833, sd * 0.086, 2.235), 0.009, n=18), METAL)
+        md.add(
+            tube(
+                [(4.856, sd * 0.077, 2.221), (4.836, sd * 0.085, 2.262), (4.811, sd * 0.085, 2.307)], 0.0038, n=10
+            ),
+            PAD,
+        )
+    outline = [
+        (-0.073, 0),
+        (0.073, 0),
+        (0.084, 0.012),
+        (0.084, 0.097),
+        (0.070, 0.112),
+        (-0.070, 0.112),
+        (-0.084, 0.097),
+        (-0.084, 0.012),
+    ]
+    pts = [(4.864 - 0.52 * h, y, 2.225 + h) for y, h in outline]
+    # Laminated upper edge and two retaining shoes catch the skylight.
+    for sd in (-1, 1):
+        md.add(G.cylinder((4.815, sd * 0.084, 2.306), (4.812, sd * 0.084, 2.321), 0.0045, n=8), METAL)
+    md.add(tube([pts[4], pts[5]], 0.0015, n=6), OPTIC)
+    return md, G.MD(pts, [tuple(range(len(pts)))])
+
+
+def consoles():
+    md = G.MD()
+    for side, s0, s1, _, items, _ in MODULES:
+        top = CONSOLE_Z + 0.008
+        outer = module_outer((s0 + s1) / 2)
+        panel = rounded_box(
+            ((s0 + s1) / 2, side * (outer + 0.250) / 2, top - 0.004), (s1 - s0, outer - 0.250, 0.008), 0.004, 0.0014
+        )
+        panel.mat = [CONSOLE if min(panel.verts[list(f), 2]) > top - 0.0001 else BEZEL for f in panel.faces]
+        md.add(panel)
+        for s, y, kind, _ in items:
+            if kind == 'knob':
+                control = rotary(0.010)
+            elif kind == 'guard':
+                # Closed safety cover with visible hinge, recessed aperture and nose.
+                control = G.box((0, 0, 0.002), (0.024, 0.014, 0.004)).set_mat(BEZEL)
+                cap = G.box_poly_extrude(
+                    [(-0.013, 0.004), (-0.010, 0.012), (0.006, 0.014), (0.013, 0.008), (0.010, 0.004)],
+                    -0.006,
+                    0.006,
+                    axis='y',
+                )
+                control.add(cap, RED)
+                control.add(G.cylinder((-0.009, -0.008, 0.007), (-0.009, 0.008, 0.007), 0.0026, n=6), METAL)
+                control.add(G.box((0.002, 0, 0.0136), (0.008, 0.0015, 0.001)), WHITE)
+            elif kind == 'lamp':
+                control = G.revolve(
+                    [(0, 0.006), (0.002, 0.006), (0.004, 0.004)], (0, 0, 0), axis=(0, 0, 1), n=8
+                ).set_mat(BEZEL)
+                control.add(G.cylinder((0, 0, 0.0038), (0, 0, 0.005), 0.0037, n=8), YELLOW)
+            else:
+                control = toggle()
+            md.add(control.transformed(lambda p: p + [s, side * y, top]))
+    # Throttle quadrant guides, paired swept stems and contoured hand grips.
+    for i, y in enumerate((-0.284, -0.315)):
+        profile = [(5.29, CONSOLE_Z), (5.43, CONSOLE_Z), (5.424, 1.785), (5.37, 1.807), (5.319, 1.797)]
+        md.add(G.box_poly_extrude(profile, y - 0.008, y + 0.008, axis='y'), BEZEL)
+        md.add(G.cylinder((5.387, y, 1.797), (5.329, y, 1.855), 0.006, n=12), METAL)
+        md.add(rounded_box((5.325, y, 1.868), (0.072, 0.029, 0.041), 0.013, 0.007), WHITE if i == 0 else PAD)
+    return md
 
 
 def seat():
     md = G.MD()
-    # bucket: pan, back (reclined ~15 deg), headrest, side rails / frame
-    md.add(G.box((5.78, 0, 1.58), (0.44, 0.44, 0.10)).set_mat(SEAT))
-    md.add(G.box((5.76, 0, 1.655), (0.40, 0.38, 0.05)).set_mat(CUSHION))
-    back = G.box((6.00, 0, 2.00), (0.08, 0.44, 0.72))
-    md.add(rot_sz(back, (6.00, 1.64), math.radians(15)).set_mat(SEAT))
-    cush = G.box((5.95, 0, 1.97), (0.04, 0.36, 0.58))
-    md.add(rot_sz(cush, (6.00, 1.64), math.radians(15)).set_mat(CUSHION))
-    head = G.box((5.86, 0, 2.38), (0.10, 0.28, 0.20))
-    md.add(head.set_mat(CUSHION))
-    md.add(G.box((5.92, 0, 2.40), (0.06, 0.34, 0.26)).set_mat(SEAT))
-    for sd in (1, -1):
-        rail = G.box((6.05, sd * 0.235, 2.02), (0.06, 0.03, 0.92))
-        md.add(rot_sz(rail, (6.05, 1.56), math.radians(15)).set_mat(METAL))
-        md.add(G.box((5.78, sd * 0.235, 1.62), (0.46, 0.03, 0.16)).set_mat(SEAT))
-        # arm rests / ejection handles on the seat sides (yellow-black)
-        md.add(G.box((5.70, sd * 0.222, 1.74), (0.22, 0.026, 0.03)).set_mat(SEAT))   # (inboard of the consoles, y 0.25)
-        # ejection handgrips at the front of the arm rests: yellow with black bands
-        for k in range(4):
-            z0 = 1.70 + k * 0.025
-            md.add(G.cylinder((5.56, sd * 0.215, z0), (5.56, sd * 0.215, z0 + 0.025), 0.016, n=10).set_mat(
-                YELLOW if k % 2 == 0 else RUBBER))
-        md.add(G.cylinder((5.56, sd * 0.215, 1.80), (5.62, sd * 0.215, 1.80), 0.010, n=8).set_mat(YELLOW))
-    # face-curtain style handle loop on top of the headrest box
-    md.add(G.cylinder((5.84, -0.07, 2.50), (5.84, 0.07, 2.50), 0.01, n=8).set_mat(YELLOW))
-    # parachute / survival pack edge under the pan
-    md.add(G.box((5.80, 0, 1.49), (0.40, 0.40, 0.08)).set_mat(RUBBER))
+    md.add(rounded_box((5.788, 0, 1.542), (0.427, 0.431, 0.098), 0.039, 0.014), SEAT)
+    md.add(rounded_box((5.770, 0, 1.622), (0.381, 0.389, 0.089), 0.043, 0.020), CUSHION)
+    # The back slopes aft from the hip. The head box and guides use the same rake.
+    pivot = (5.977, 1.63)
+
+    def back(center, size, r, b, material):
+        md.add(rot_sz(rounded_box(center, size, r, b), pivot, math.radians(-10)), material)
+
+    back((5.977, 0, 1.941), (0.069, 0.418, 0.659), 0.030, 0.012, SEAT)
+    back((5.929, 0, 1.964), (0.055, 0.352, 0.545), 0.022, 0.011, CUSHION)
+    back((5.954, 0, 2.354), (0.108, 0.296, 0.220), 0.033, 0.021, SEAT)
+    back((5.896, 0, 2.349), (0.052, 0.256, 0.165), 0.021, 0.011, PAD)
+    for sd in (-1, 1):
+        back((6.015, sd * 0.207, 2.011), (0.041, 0.028, 0.883), 0.010, 0.004, METAL)
+        back((5.895, sd * 0.088, 1.980), (0.014, 0.050, 0.523), 0.005, 0.003, WEBBING)
+        back((5.881, sd * 0.088, 1.944), (0.012, 0.063, 0.045), 0.004, 0.002, METAL)
+        back((5.873, sd * 0.088, 1.945), (0.006, 0.043, 0.025), 0.002, 0.001, WEBBING)
+        md.add(rounded_box((5.782, sd * 0.205, 1.647), (0.422, 0.035, 0.145), 0.015, 0.009), SEAT)
+        # Striped handles follow a continuous arc, including the return into the seat pan.
+        arc = np.linspace(0, math.pi, 13)
+        pts = [(5.624 - 0.050 * math.cos(a), sd * 0.209, 1.716 + 0.083 * math.sin(a)) for a in arc]
+        for i in range(0, 12, 2):
+            md.add(tube(pts[i : i + 3], 0.008, n=10), YELLOW if i % 4 == 0 else RUBBER)
+    for side in (-1, 1):
+        strap = G.box_poly_extrude(
+            [(5.68, side * 0.186), (5.72, side * 0.185), (5.80, side * 0.051), (5.77, side * 0.037)],
+            1.666,
+            1.671,
+            axis='z',
+        )
+        md.add(strap, WEBBING)
+        md.add(G.box((5.786, side * 0.050, 1.675), (0.042, 0.029, 0.008)), METAL)
+        md.add(
+            tube(
+                [(5.856, side * 0.126, 2.18), (5.927, side * 0.12, 2.245), (6.003, side * 0.123, 2.25)], 0.009, n=6
+            ),
+            WEBBING,
+        )
+    md.add(rounded_box((5.782, 0, 1.673), (0.051, 0.065, 0.012), 0.009), BEZEL)
+    md.add(G.cylinder((5.782, 0, 1.678), (5.782, 0, 1.686), 0.012, n=12), METAL)
     return md
 
 
 def controls():
     md = G.MD()
-    # centre stick: boot, shaft, grip (tilted 10 deg aft), trigger, top hat
-    md.add(G.revolve([(0, 0.075), (0.04, 0.06), (0.09, 0.03), (0.10, 0.0)], (5.24, 0, FLOOR_Z), axis=(0, 0, 1),
-                     n=16).set_mat(RUBBER))
-    md.add(G.cylinder((5.24, 0, FLOOR_Z + 0.08), (5.28, 0, 1.79), 0.013, n=10).set_mat(METAL))
-    grip = G.revolve([(0, 0.020), (0.03, 0.024), (0.09, 0.022), (0.12, 0.018), (0.13, 0.0)], (5.28, 0, 1.79),
-                     axis=(0.17, 0, 0.985), n=14)
-    md.add(grip.set_mat(DARK))
-    md.add(G.box((5.27, 0, 1.86), (0.02, 0.012, 0.03)).set_mat(DARK))
-    md.add(G.box((5.31, 0.012, 1.905), (0.012, 0.012, 0.012)).set_mat(METAL))
-    # throttles: two levers in the left-console slot, handles at ~80 %
-    for k, y in enumerate((-0.286, -0.310)):
-        p0 = (5.40, y, CONSOLE_Z)
-        p1 = (5.34, y, CONSOLE_Z + 0.10)
-        md.add(G.cylinder(p0, p1, 0.006, n=8).set_mat(METAL))
-        md.add(G.box((5.335, y, CONSOLE_Z + 0.115), (0.06, 0.020, 0.045)).set_mat(DARK))
-        md.add(G.box((5.31, y, CONSOLE_Z + 0.135), (0.012, 0.016, 0.010)).set_mat(WHITE))
-    # rudder pedals
-    for sd in (1, -1):
-        y = sd * 0.13
-        pedal = G.box((4.44, y, 1.52), (0.025, 0.09, 0.16))
-        md.add(rot_sz(pedal, (4.44, 1.44), math.radians(-18)).set_mat(METAL))
-        md.add(G.cylinder((4.40, y, FLOOR_Z + 0.06), (4.20, y, FLOOR_Z + 0.06), 0.012, n=8).set_mat(DARK))
+    boot = [
+        (0, 0.063),
+        (0.016, 0.069),
+        (0.030, 0.049),
+        (0.038, 0.052),
+        (0.044, 0.043),
+        (0.052, 0.047),
+        (0.060, 0.032),
+        (0.068, 0.037),
+        (0.079, 0.018),
+    ]
+    md.add(G.revolve(boot, (5.377, 0, FLOOR_Z), axis=(0, 0, 1), n=28), RUBBER)
+    md.add(tube([(5.377, 0, 1.474), (5.356, 0, 1.609), (5.329, 0, 1.701), (5.345, 0, 1.755)], 0.012, n=16), METAL)
+    md.add(
+        G.revolve(
+            [
+                (0, 0.015),
+                (0.014, 0.023),
+                (0.035, 0.022),
+                (0.047, 0.018),
+                (0.056, 0.021),
+                (0.069, 0.017),
+                (0.080, 0.020),
+                (0.093, 0.018),
+                (0.108, 0.026),
+                (0.127, 0.021),
+            ],
+            (5.345, 0, 1.737),
+            axis=(0.18, 0, 0.98),
+            n=22,
+        ),
+        PAD,
+    )
+    md.add(rounded_box((5.366, 0.003, 1.866), (0.051, 0.057, 0.047), 0.016, 0.009), BEZEL)
+    md.add(G.cylinder((5.392, -0.008, 1.873), (5.397, -0.008, 1.873), 0.007, n=16), RED)
+    md.add(
+        G.revolve([(0, 0.010), (0.005, 0.013), (0.009, 0.010)], (5.364, 0.015, 1.889), axis=(0, 0, 1), n=16), PAD
+    )
+    # Forward finger paddle, thumb rest, trim hat and protective shoulders on the black grip.
+    paddle = [(5.328, 1.853), (5.316, 1.846), (5.316, 1.823), (5.324, 1.817), (5.331, 1.838)]
+    md.add(G.box_poly_extrude(paddle, -0.009, 0.009, axis='y'), RUBBER)
+    md.add(rounded_box((5.364, -0.023, 1.853), (0.041, 0.026, 0.012), 0.008), PAD)
+    md.add(G.cylinder((5.377, -0.016, 1.888), (5.378, -0.016, 1.894), 0.005, n=10), WHITE)
+    for sd in (-1, 1):
+        y = sd * 0.157
+        md.add(G.cylinder((4.850, y, 1.425), (4.982, y, 1.523), 0.011, n=12), METAL)
+        md.add(
+            rot_sz(rounded_box((4.991, y, 1.536), (0.029, 0.150, 0.108), 0.009, 0.003), (4.991, 1.536), -0.19), TUB
+        )
+        md.add(rounded_box((5.243, sd * 0.130, 1.405), (0.602, 0.168, 0.012), 0.013, 0.002), DARK)
     return md
 
 
 def frame():
-    """Canopy sill rails (inner lips) and rear-view mirrors on the windscreen bow."""
     md = G.MD()
-    for sd in (1, -1):
-        pts = []
-        for s in np.linspace(G.CK_S0 + 0.05, G.CK_S1 - 0.03, 14):
+    bow = G.canopy_section(G.WS_BOW + 0.030, n=24, inset=0.015)
+    md.add(tube(bow, 0.014, n=8), DARK)
+    md.add(tube(bow + [0.006, 0, -0.006], 0.007, n=6), RUBBER)
+    # Riveted inner flange faces aft of the exterior windscreen arch.
+    inner = bow.copy()
+    inner[:, 1] *= 0.952
+    inner[:, 2] = bow[0, 2] + (bow[:, 2] - bow[0, 2]) * 0.954
+    outer = bow.copy()
+    outer[:, 0] += 0.018
+    inner[:, 0] += 0.023
+    md.add(G.grid([outer, inner]), BOW)
+    md.add(tube(inner, 0.0042, n=5), DARK)
+    for sd in (-1, 1):
+        for dz, r, material in ((-0.008, 0.013, BEZEL), (-0.029, 0.009, TUB), (-0.052, 0.0055, METAL)):
+            rail = [(s, sd * (G.rim(s)[0] - 0.026), G.rim(s)[1] + dz) for s in np.linspace(4.88, 6.38, 10)]
+            md.add(tube(rail, r, n=6), material)
+        for s in np.linspace(5.08, 6.22, 8):
             ry, rz = G.rim(s)
-            pts.append((s, sd * (ry - 0.008), rz - 0.006))
-        from airframe import tube
-        md.add(tube(np.array(pts), 0.012, n=8).set_mat(TUB))
-    for y in (-0.16, 0.0, 0.16):
-        sec = G.canopy_section(G.WS_BOW)
-        k = int(np.argmin(np.abs(sec[:, 1] - y)))
-        z = sec[k, 2] - 0.05
-        md.add(G.box((G.WS_BOW + 0.02, y, z), (0.015, 0.09, 0.045)).set_mat(DARK))
-        md.add(G.box((G.WS_BOW + 0.028, y, z), (0.002, 0.08, 0.036)).set_mat(MIRROR))
+            md.add(
+                G.cylinder((s, sd * (ry - 0.027), rz - 0.031), (s, sd * (ry - 0.039), rz - 0.031), 0.004, n=6),
+                BEZEL,
+            )
+        # Sidewall stiffeners follow the taper. Cable loom and clips sit below the rails.
+        for s in (5.09, 5.39, 5.70, 6.02):
+            y = G.rim(s)[0] - 0.042
+            rib = [
+                (s, sd * (y - 0.009), CONSOLE_Z + 0.013),
+                (s + 0.024, sd * y, 1.888),
+                (s + 0.056, sd * (y + 0.008), 2.00),
+            ]
+            md.add(tube(rib, 0.009, n=6), TUB)
+        for k in range(3):
+            loom = []
+            for s in np.linspace(5.02, 6.18, 9):
+                ry, rz = G.rim(s)
+                loom.append((s, sd * (ry - 0.051), rz - 0.129 - 0.009 * k + 0.014 * math.cos((s - 5.02) * 7)))
+            md.add(tube(loom, 0.004, n=5), PAD if k == 1 else RUBBER)
+        for s in (5.20, 5.54, 5.88, 6.12):
+            ry, rz = G.rim(s)
+            md.add(
+                rounded_box(
+                    (s, sd * (ry - 0.056), rz - 0.136 + 0.014 * math.cos((s - 5.02) * 7)),
+                    (0.012, 0.009, 0.037),
+                    0.003,
+                ),
+                METAL,
+            )
+        # Spring latch, pivot, keeper and grab handle on each sill.
+        ry, rz = G.rim(5.52)
+        y = sd * (ry - 0.067)
+        md.add(rounded_box((5.51, y, rz - 0.061), (0.113, 0.031, 0.016), 0.006), BEZEL)
+        md.add(G.cylinder((5.49, y, rz - 0.065), (5.49, y, rz - 0.044), 0.014, n=12), METAL)
+        md.add(
+            tube(
+                [(5.49, y, rz - 0.042), (5.53, y - sd * 0.012, rz - 0.026), (5.57, y - sd * 0.016, rz - 0.022)],
+                0.005,
+                n=8,
+            ),
+            PAD,
+        )
+        for s0 in (5.27, 5.41):
+            md.add(
+                G.cylinder(
+                    (s0, sd * (G.rim(s0)[0] - 0.034), 1.974), (s0, sd * (G.rim(s0)[0] - 0.067), 1.974), 0.007, n=8
+                ),
+                METAL,
+            )
+        md.add(
+            tube(
+                [
+                    (5.27, sd * (G.rim(5.27)[0] - 0.064), 1.974),
+                    (5.29, sd * (G.rim(5.29)[0] - 0.084), 1.973),
+                    (5.39, sd * (G.rim(5.39)[0] - 0.084), 1.973),
+                    (5.41, sd * (G.rim(5.41)[0] - 0.064), 1.974),
+                ],
+                0.0075,
+                n=8,
+            ),
+            PAD,
+        )
+        conduit = [
+            (s, sd * (G.rim(s)[0] - 0.063), 1.824 + 0.016 * math.sin((s - 5.04) * 7))
+            for s in np.linspace(5.02, 6.14, 10)
+        ]
+        md.add(tube(conduit, 0.0055, n=6), METAL)
+        for c in conduit[2::3]:
+            s, y, z = c
+            md.add(G.box((s, y, z), (0.011, 0.015, 0.017)), DARK)
+        for s in (5.18, 5.46, 5.75):
+            rib = [
+                (s, sd * 0.242, 1.475),
+                (s + 0.04, sd * 0.240, 1.500),
+                (s + 0.16, sd * 0.240, 1.678),
+                (s + 0.17, sd * 0.242, 1.701),
+            ]
+            md.add(tube(rib, 0.005, n=6), BEZEL)
+    # Three rear-view mirrors articulated on the inner arch. Their curved faces
+    # use the independently painted rear-quarter inserts in the opaque atlas.
+    for y in (-0.19, 0, 0.19):
+        z = np.interp(y, bow[:, 1], bow[:, 2])
+        md.add(G.cylinder((G.WS_BOW + 0.037, y, z), (G.WS_BOW + 0.058, y, z - 0.024), 0.004, n=7), DARK)
+        a = 0.48 * y / 0.19 if y else 0
+
+        def mirror_pose(p):
+            dx = p[:, 0].copy()
+            dy = p[:, 1].copy()
+            p[:, 0] = G.WS_BOW + 0.059 + dx * math.cos(a) + dy * math.sin(a)
+            p[:, 1] = y - dx * math.sin(a) + dy * math.cos(a)
+            p[:, 2] += z - 0.044
+            return p
+
+        def mirror_layer(width, height, depth, offset, material):
+            part = rounded_box((0, 0, 0), (height, width, depth), 0.0095, 0.0013, 6)
+            md.add(
+                part.transformed(lambda p: mirror_pose(np.column_stack((p[:, 2] + offset, p[:, 1], -p[:, 0])))),
+                material,
+            )
+
+        mirror_layer(0.079, 0.035, 0.008, 0, BEZEL)
     return md
 
 
@@ -259,26 +677,105 @@ def materials():
     out = []
     for name, col, rough, metal in MATS:
         m = U.principled(name, col, rough, metal)
-        if name in ('ck_panel', 'ck_console'):
+        if name in ('ck_panel', 'ck_console', 'ck_fittings', 'ck_bow'):
             nt = m.node_tree
             b = nt.nodes['Principled BSDF']
             t = nt.nodes.new('ShaderNodeTexImage')
-            t.image = bpy.data.images.load(os.path.join(ART, 'ck_panel.png' if name == 'ck_panel' else 'ck_console.png'),
-                                           check_existing=True)
+            t.image = bpy.data.images.load(os.path.join(ART, name + '.png'), check_existing=True)
             uv = nt.nodes.new('ShaderNodeUVMap')
             uv.uv_map = 'UVMap'
             nt.links.new(uv.outputs['UV'], t.inputs['Vector'])
             nt.links.new(t.outputs['Color'], b.inputs['Base Color'])
+        elif name in ('ck_glare_pad', 'ck_tub', 'ck_cushion', 'ck_webbing'):
+            nt = m.node_tree
+            noise = nt.nodes.new('ShaderNodeTexNoise')
+            coord = nt.nodes.new('ShaderNodeTexCoord')
+            nt.links.new(coord.outputs['Object'], noise.inputs['Vector'])
+            noise.inputs['Scale'].default_value = 620 if name == 'ck_glare_pad' else 320
+            noise.inputs['Detail'].default_value = 2
+            ramp = nt.nodes.new('ShaderNodeValToRGB')
+            for stop, fac in zip(ramp.color_ramp.elements, (0.64, 1.40)):
+                stop.color = (*[x * fac for x in col], 1)
+            nt.links.new(noise.outputs['Fac'], ramp.inputs['Fac'])
+            nt.links.new(ramp.outputs['Color'], m.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
         out.append(m)
     return out
 
 
-def art_uv(obj):
-    """Planar art UVs (UV map 'UVMap') for the panel face and the console tops; other faces get (0, 0)."""
+def equipment_inserts():
+    """Flat artwork on its physical mounting plane. Each face has its own baked UV rectangle."""
+    md = G.MD()
+    inserts = []
+
+    def insert(name, center, right, up, clip=0):
+        c, r, v = (np.asarray(a, float) for a in (center, right, up))
+        # Counterclockwise outline as seen from the artwork side.
+        corners = (
+            [(0, 0), (1, 0), (1, 1), (0, 1)]
+            if not clip
+            else [
+                (clip, 0),
+                (1 - clip, 0),
+                (1, clip * 1.7),
+                (1, 1 - clip * 1.7),
+                (1 - clip, 1),
+                (clip, 1),
+                (0, 1 - clip * 1.7),
+                (0, clip * 1.7),
+            ]
+        )
+        pts = [c + (x - 0.5) * r + (y - 0.5) * v for x, y in corners]
+        md.add(G.MD(pts, [tuple(range(len(pts)))]), FITTINGS)
+        inserts.append((name, c, r / np.dot(r, r), v / np.dot(v, v)))
+
+    bow = G.canopy_section(G.WS_BOW + 0.030, n=24, inset=0.015)
+    for y, name in ((-0.19, 'mirror_l'), (0, 'mirror_c'), (0.19, 'mirror_r')):
+        z = np.interp(y, bow[:, 1], bow[:, 2]) - 0.044
+        a = 0.48 * y / 0.19
+        insert(
+            name,
+            (G.WS_BOW + 0.059 + 0.0044 * math.cos(a), y - 0.0044 * math.sin(a), z),
+            (0.072 * math.sin(a), 0.072 * math.cos(a), 0),
+            (0, 0, 0.029),
+            0.07,
+        )
+    for y, z, width, height, name in PULLS:
+        rise = panel_s(z + height) - panel_s(z)
+        insert(name, (panel_s(z) + 0.0335, y, z), (0, width * 0.99, 0), (rise, 0, height * 0.99))
+    insert('pedestal', (5.053, 0, 1.574), (0, 0.134, 0), (0, 0, 0.218), 0.025)
+    for sd, suffix in ((-1, 'l'), (1, 'r')):
+        insert('floor_' + suffix, (5.243, sd * 0.130, 1.4112), (0, 0.163, 0), (-0.592, 0, 0), 0.02)
+        # Same rake as the cast pedal body. Lettering remains upright from the pilot seat.
+        a = -0.19
+        insert(
+            'pedal_' + suffix,
+            (4.991 + 0.015 * math.cos(a), sd * 0.157, 1.536 + 0.015 * math.sin(a)),
+            (0, 0.144, 0),
+            (-0.101 * math.sin(a), 0, 0.101 * math.cos(a)),
+            0.04,
+        )
+        for prefix, s, width, height, z in [
+            ('sill_', 5.88, 0.205, 0.035, 2.010),
+            ('card_', 5.26, 0.174, 0.048, 1.865),
+        ]:
+            y = sd * (G.rim(s)[0] - 0.055)
+            # Follow the widening rail rather than sinking the aft end into the wall.
+            slope = (G.rim(s + width / 2)[0] - G.rim(s - width / 2)[0]) / width
+            insert(prefix + suffix, (s, y, z), (sd * width, width * slope, 0), (0, 0, height), 0.02)
+    return md, inserts
+
+
+def art_uv(obj, inserts):
+    """Source UVs for the panel, consoles and independently projected fittings."""
     me = obj.data
     uvl = me.uv_layers.get('UVMap') or me.uv_layers.new(name='UVMap')
-    inv = np.array(obj.matrix_world)
+    bow_z = G.rim(G.WS_BOW + 0.030)[1]
     for poly in me.polygons:
+        if poly.material_index == FITTINGS:
+            center = poly.center
+            design = np.array([G.CG_S - center.y, center.x, center.z + G.CG_Z])
+            tile, origin, right, up = min(inserts, key=lambda part: np.linalg.norm(part[1] - design))
+            left, top, x1, y1 = TILES[tile]
         for li in poly.loop_indices:
             v = me.vertices[me.loops[li].vertex_index].co
             # Blender (X=y, Y=CG_S-s, Z=z-CG_Z) -> design
@@ -289,62 +786,108 @@ def art_uv(obj):
             elif poly.material_index == CONSOLE:
                 u = (y - CON_Y[0]) / (CON_Y[1] - CON_Y[0])
                 w = 1 - (s - CON_S[0]) / (CON_S[1] - CON_S[0])
+            elif poly.material_index == BOW:
+                # Repeat the flush fastener artwork along the curved flange. UV1
+                # still packs the individual faces separately for the lighting bake.
+                angle = math.atan2(y, max(0, z - bow_z))
+                u = 12 * (0.5 + angle / math.pi)
+                w = (s - (G.WS_BOW + 0.048)) / 0.005
+            elif poly.material_index == FITTINGS:
+                delta = np.array((s, y, z)) - origin
+                u = (left + (np.dot(delta, right) + 0.5) * (x1 - left)) / 2048
+                w = 1 - (top + (0.5 - np.dot(delta, up)) * (y1 - top)) / 1024
             else:
                 u = w = 0.0
             uvl.data[li].uv = (u, w)
 
 
-def build(M_ext=None):
-    """Build the cockpit under the empty 'interior'. Returns (root, mesh object, sight glass object)."""
+def build():
     root = U.empty('interior', (0, 0, 0), size=0.3)
-    md = G.MD()
-    for part in (tub(), panel(), seat(), controls(), frame()):
+    md, covers = instruments()
+    for part in (tub(), panel(), glareshield(), consoles(), seat(), controls(), frame()):
         md.add(part)
-    gs, glass = gunsight()
-    md.add(gs)
-    mats = materials()
-    ob = U.mesh_object(md, 'ck_mesh', mats, auto_angle=35)
-    art_uv(ob)
+    body, combiner_glass = combiner()
+    md.add(body)
+    panels, inserts = equipment_inserts()
+    md.add(panels)
+    ob = U.mesh_object(md, 'ck_main', materials(), auto_angle=36)
+    art_uv(ob, inserts)
     U.parent_keep(ob, root)
-    gm = U.principled('ck_sight_glass', (0.30, 0.50, 0.42), 0.02, 0.0, alpha=0.14)
-    go = U.mesh_object(glass, 'ck_sight_glass', [gm], smooth=False, merge=0)
-    U.parent_keep(go, root)
-    return root, ob, go
+    glasses = []
+    for name, mesh, col, alpha in (
+        ('gauge_glass', covers, (0.16, 0.23, 0.24), 0.065),
+        ('hud_glass', combiner_glass, (0.17, 0.35, 0.33), 0.23),
+    ):
+        material = U.principled(name, col, 0.10, 0, alpha=alpha)
+        go = U.mesh_object(mesh, name, [material], merge=0)
+        U.parent_keep(go, root)
+        glasses.append(go)
+    return root, ob, glasses
 
 
-# ------------------------------------------------------------------------------------------------ bake
 def atlas_uv(obj):
-    """UV1: smart projection of the whole cockpit, the panel / console art islands enlarged before packing."""
+    """Reserve independent, aligned chart areas for the readable art. Pack structure
+    separately so fine hardware cannot displace the panel or dilute its texel density."""
     me = obj.data
-    uv1 = me.uv_layers.get('UV1') or me.uv_layers.new(name='UV1')
-    me.uv_layers.active = uv1
+    atlas = me.uv_layers.new(name='UV1')
+    me.uv_layers.active = atlas
     bpy.ops.object.select_all(action='DESELECT')
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
+    bpy.context.scene.tool_settings.use_uv_select_sync = True
     bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(55), island_margin=0.002, area_weight=0.0, correct_aspect=True,
-                             scale_to_bounds=False)
+    bm = bmesh.from_edit_mesh(me)
+    bpy.ops.mesh.select_all(action='DESELECT')
+    for face in bm.faces:
+        if face.material_index not in (PANEL, CONSOLE, FITTINGS):
+            face.select_set(True)
+    bmesh.update_edit_mesh(me)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(58), island_margin=0.0018)
     bpy.ops.object.mode_set(mode='OBJECT')
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    lay = bm.loops.layers.uv['UV1']
-    for mat, k in ((PANEL, 3.2), (CONSOLE, 1.8)):
-        faces = [f for f in bm.faces if f.material_index == mat]
-        if not faces:
-            continue
-        P = np.array([l[lay].uv[:] for f in faces for l in f.loops])
-        c = P.mean(0)
-        for f in faces:
-            for l in f.loops:
-                l[lay].uv = tuple(c + (np.array(l[lay].uv[:]) - c) * k)
-    bm.to_mesh(me)
-    bm.free()
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.pack_islands(margin=0.003, rotate=True, scale=True)
-    bpy.ops.object.mode_set(mode='OBJECT')
+    atlas = me.uv_layers['UV1']
+    for poly in me.polygons:
+        center = poly.center
+        zc = center.z + G.CG_Z
+        proud = G.CG_S - center.y - panel_s(zc)
+        for li in poly.loop_indices:
+            v = me.vertices[me.loops[li].vertex_index].co
+            s, y, z = G.CG_S - v.y, v.x, v.z + G.CG_Z
+            if poly.material_index == PANEL:
+                # Base sheet and raised flanges would overlap in a single projection.
+                uv = (
+                    0.006 + (0.50 if proud > 0.0003 else 0) + (y - PANEL_Y[0]) * 0.665,
+                    0.653 + (z - PANEL_Z[1]) * 0.665,
+                )
+            elif poly.material_index == CONSOLE:
+                uv = (0.750 + (0.124 if y > 0 else 0) + (abs(y) - 0.246) * 0.66, 0.015 + (s - CON_S[0]) * 0.475)
+            elif poly.material_index == FITTINGS:
+                u, w = me.uv_layers["UVMap"].data[li].uv
+                uv = (0.006 + 0.734 * u, 0.004 + 0.209 * w)
+            else:
+                u, w = atlas.data[li].uv
+                uv = (0.004 + u * 0.737, 0.218 + w * 0.422)
+            atlas.data[li].uv = uv
     me.uv_layers.active = me.uv_layers['UVMap']
+
+
+def atlas_signature(obj):
+    """A cached bake is valid only for the exported UVs, geometry, paint and bake recipe.
+    This also catches a changed smart-project layout between Blender releases."""
+    h = hashlib.sha256()
+    me = obj.data
+    for collection, field, width in ((me.uv_layers['UV1'].data, 'uv', 2), (me.vertices, 'co', 3)):
+        values = np.empty(len(collection) * width, np.float32)
+        collection.foreach_get(field, values)
+        h.update(values.tobytes())
+    for path in (
+        Path(__file__),
+        Path(ART) / 'ck_panel.png',
+        Path(ART) / 'ck_console.png',
+        Path(ART) / 'ck_fittings.png',
+        Path(ART) / 'ck_bow.png',
+    ):
+        h.update(path.read_bytes())
+    return h.hexdigest()
 
 
 def _blur(a, r):
@@ -355,11 +898,18 @@ def _blur(a, r):
     return (c[:, k:] - c[:, :-k]) / k
 
 
-def bake(obj, size=4096, samples=128):
-    """Albedo (DIFFUSE colour) x soft interior light (DIFFUSE direct+indirect from a uniform white sky through the
-    transparent canopy) -> tex/nf5_cockpit.jpg + nf5_cockpit_lite.jpg (1024)."""
-    sc = bpy.context.scene
-    util.setup_cycles(samples=samples, width=64, height=64, gpu=True)
+def setup_cycles(samples, width, height):
+    prefs = bpy.context.preferences.addons['cycles'].preferences
+    has_metal = any(device.type == 'METAL' for device in prefs.get_devices_for_type('METAL'))
+    scene = util.setup_cycles(samples=samples, width=width, height=height, gpu=has_metal)
+    if not has_metal:
+        scene.cycles.device = 'CPU'
+    return scene
+
+
+def bake(obj, size=4096, samples=48):
+    """Bake albedo, local AO and indirect/direct skylight into the desktop atlas and its reduced copy."""
+    sc = setup_cycles(samples, 64, 64)
     sc.cycles.use_denoising = False
     sc.cycles.max_bounces = 4
     sc.cycles.diffuse_bounces = 3
@@ -371,9 +921,14 @@ def bake(obj, size=4096, samples=128):
     sc.world = w
     hidden = []
     for o in sc.objects:
-        if o.type == 'MESH' and not o.hide_render and (o.name.startswith(('pilot', 'ck_sight', 'interior_lite',
-                                                                           'lod')) or o.name in ('canopy_glass',
-                                                                                                 'windscreen')):
+        if (
+            o.type == 'MESH'
+            and not o.hide_render
+            and (
+                o.name.startswith(('pilot', 'gauge_glass', 'hud_glass', 'interior_lite', 'lod'))
+                or o.name in ('canopy_glass', 'windscreen')
+            )
+        ):
             o.hide_render = True
             hidden.append(o)
     saved_metal = {}
@@ -408,9 +963,18 @@ def bake(obj, size=4096, samples=128):
     alb = target('ck_albedo', False)
     sc.cycles.samples = 16
     bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'}, uv_layer='UV1', margin=6, use_clear=True)
+    ao_image = target('ck_ao', False)
+    sc.cycles.samples = 24
+    bpy.ops.object.bake(type='AO', uv_layer='UV1', margin=6, use_clear=True)
+    ao_pixels = np.empty(size * size * 4, np.float32)
+    ao_image.pixels.foreach_get(ao_pixels)
+    ao = ao_pixels.reshape(size, size, 4)[:, :, 0].copy()
+    del ao_pixels
     lig = target('ck_light', True)
     sc.cycles.samples = samples
-    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, uv_layer='UV1', margin=6, use_clear=True)
+    bpy.ops.object.bake(
+        type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, uv_layer='UV1', margin=6, use_clear=True
+    )
     print(f'[nf5] cockpit baked {time.time() - t0:.1f}s', flush=True)
     A = np.empty(size * size * 4, np.float32)
     alb.pixels.foreach_get(A)
@@ -424,11 +988,15 @@ def bake(obj, size=4096, samples=128):
     ref = float(np.percentile(lb[mask > 0.5], 96))
     f = np.clip(0.30 + 0.82 * np.power(np.clip(lb / ref, 0, 4), 0.7), 0.30, 1.10)
     lin = np.where(A[..., :3] <= 0.04045, A[..., :3] / 12.92, ((A[..., :3] + 0.055) / 1.055) ** 2.4)
-    out = lin * f[..., None]
-    srgb = np.clip(np.where(out <= 0.0031308, out * 12.92, 1.055 * np.power(np.clip(out, 0, None), 1 / 2.4) - 0.055), 0, 1)
+    out = lin * (f * (0.78 + 0.22 * ao))[..., None]
+    srgb = np.clip(
+        np.where(out <= 0.0031308, out * 12.92, 1.055 * np.power(np.clip(out, 0, None), 1 / 2.4) - 0.055), 0, 1
+    )
     os.makedirs(TEX, exist_ok=True)
     fin = bpy.data.images.new('nf5_cockpit', size, size, alpha=False)
-    fin.pixels.foreach_set(np.concatenate([srgb, np.ones((size, size, 1), np.float32)], -1).astype(np.float32).ravel())
+    fin.pixels.foreach_set(
+        np.concatenate([srgb, np.ones((size, size, 1), np.float32)], -1).astype(np.float32).ravel()
+    )
     path = os.path.join(TEX, 'nf5_cockpit.jpg')
     fin.filepath_raw = path
     fin.file_format = 'JPEG'
