@@ -31,7 +31,7 @@ npm install
 
 The game assets (about 2.8 GB of models, textures, map tiles and sounds) are not in git. Get them in one of two ways:
 
-- **The asset pack** (recommended for regular work): `node tools/assets/fetch_pack.mjs` downloads the trademark-free
+- **The asset pack** (recommended for regular work): `node tools/assets/fetch_pack.mjs` downloads the
   asset pack from the repository's GitHub Releases and verifies it. Then run `node tools/serve.mjs`.
 - **On demand, for a fast start:** `node tools/serve.mjs --assets-from https://fs.erenailab.com` fetches each file the
   game asks for from the live site, once, and caches it in `.cache/assets/`. Please keep it to normal play and
@@ -220,12 +220,12 @@ The [pull request template](.github/PULL_REQUEST_TEMPLATE.md) repeats this:
 Katkın için teşekkürler! Kısaca:
 
 - **Kurulum:** Node.js 22+, sonra `npm install`. Oyun dosyaları git'te değildir: `node tools/assets/fetch_pack.mjs`
-  markasız varlık paketini GitHub Releases'tan indirip doğrular, ardından `node tools/serve.mjs` çalıştır. Hızlı
+  varlık paketini GitHub Releases'tan indirip doğrular, ardından `node tools/serve.mjs` çalıştır. Hızlı
   başlangıç için `node tools/serve.mjs --assets-from https://fs.erenailab.com` yalnızca oyunun istediği dosyaları
   canlı siteden bir kez indirir; toplu indirme yapma lütfen. Adres: http://localhost:5173/.
 - **DCO:** Her commit'i `git commit -s` ile imzala. Böylece katkıyı proje lisanslarıyla gönderme hakkın olduğunu
   onaylarsın. E-posta adresini gizli tutmak için GitHub'ın noreply adresini kullanabilirsin.
-- **Lisans:** Kod Apache-2.0, kendi yaptığın varlık dosyaları CC BY 4.0 (proje bunları CC BY-NC 4.0 lisanslı, markasız
+- **Lisans:** Kod Apache-2.0, kendi yaptığın varlık dosyaları CC BY 4.0 (proje bunları CC BY-NC 4.0 lisanslı
   görsel/ses paketinde senin adınla dağıtır), `data/` altındaki harita verisi ODbL. Bir modeli ya da sesi değiştirmek
   için çoğu zaman onu üreten betiği değiştirmek yeterlidir.
 - **Kod stili:** Çevredeki koda uy. Oyuncunun gördüğü metinler doğru Türkçe karakterlerle (ç, ğ, ı, İ, ö, ş, ü)

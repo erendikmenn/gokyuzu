@@ -20,20 +20,20 @@ The original assets made for Gökyüzü by Mehmet Eren Dikmen:
   with ElevenLabs (see [below](#elevenlabs-sounds));
 - map tiles: terrain, water, city, tree and airport tiles, with the ODbL parts described [below](#what-is-not-covered).
 
-These files are not in git. They are built by the scripts in `tools/` and `blender/` and published as a separate,
-trademark-free **asset pack** on the repository's GitHub Releases. To get it:
+These files are not in git. They are built by the scripts in `tools/` and `blender/` and published as a separate
+**asset pack** on the repository's GitHub Releases. The pack carries no third-party trademarks except the two
+display-team liveries described [below](#display-team-liveries), which are not under this licence. To get it:
 
 ```sh
 node tools/assets/fetch_pack.mjs     # downloads the pack from GitHub Releases and verifies its checksums
 ```
 
 The few asset files that are committed are also under this licence: `src/ui/assets/*.jpg` (minimaps) and
-`docs/screenshots/*.webp` (README screenshots, rendered from the trademark-free pack).
+`docs/screenshots/*.webp` (README screenshots).
 
 **Files from the live site.** For a fast start, `node tools/serve.mjs --assets-from https://fs.erenailab.com` fetches
 the files the game asks for from the live site. Those files are not the asset pack and are not licensed by this file:
-use them only to develop and test Gökyüzü, and do not redistribute them. They may include brand liveries that the pack
-leaves out.
+use them only to develop and test Gökyüzü, and do not redistribute them.
 
 ## What you may do
 
@@ -65,17 +65,16 @@ This list is a summary. If it differs from the legal code, the legal code applie
 The asset pack contains, or is used together with, material that CC BY-NC 4.0 does **not** cover. It keeps its own
 terms:
 
-1. **Third-party trademarks.** The asset pack is trademark-free: it contains no real airline, manufacturer or
-   military marks (no logos, liveries, company lettering, national or unit insignia, or real registrations and
-   serials). The airliners wear the fictional Gökyüzü livery. Aircraft type names (A320neo, 737-800, F-16C, F-22A,
+1. **Third-party trademarks.** Apart from the two display-team liveries ([below](#display-team-liveries)), the asset
+   pack contains no real airline, manufacturer or military marks (no logos, liveries, company lettering, national or
+   unit insignia, or real registrations and serials). The airliners wear the fictional Gökyüzü livery. Aircraft type names (A320neo, 737-800, F-16C, F-22A,
    UH-60M) and the names of places and buildings are used only to describe what is depicted. No licence in this
    repository or the asset pack grants any right to use trade names, trademarks, service marks, logos, liveries or
    insignia of third parties, including Turkish Airlines / Türk Hava Yolları, Turkish Technic, Turkish Cargo, Star
    Alliance, Airbus, Boeing, Lockheed Martin, General Dynamics, Sikorsky, the U.S. Air Force, the U.S. Army, X, or the
    owners of depicted buildings. They remain the property of their owners. Gökyüzü is an unofficial fan project, not
    affiliated with, sponsored or endorsed by any of them. The appearance of U.S. Department of Defense (DoD) visual
-   information does not imply or constitute DoD endorsement. The live game at <https://fs.erenailab.com> may show
-   brand liveries that are not part of this repository or of the asset pack; they are not licensed by anything here.
+   information does not imply or constitute DoD endorsement.
 2. **The Gökyüzü names and logo.** "Gökyüzü", "Gökyüzü SF" and the Gökyüzü logo are not licensed. Please give a modified
    public version its own name and logo.
 3. **Map data (ODbL 1.0).** Assets that hold data derived from OpenStreetMap or Overture Maps are Derivative Databases
@@ -92,6 +91,47 @@ terms:
    project's own processing. Public-domain inputs stay public domain, and the notices in [NOTICE](NOTICE) must be
    kept.
 6. **Code.** Scripts, shaders and JavaScript are under the Apache License 2.0, not under this licence.
+
+## Display-team liveries
+
+The F-16C wears the **SoloTürk** livery and the NF-5A the **Türk Yıldızları** (Turkish Stars) livery by default, in
+the live game and in the asset pack:
+
+- `assets/aircraft/f16/f16_livery_soloturk.glb` (+ `.phone.glb`) and its entry in `assets/aircraft/f16/liveries.json`;
+- `assets/aircraft/nf5/nf5_livery_turkishstars.glb` (+ `.phone.glb`) and its entry in `assets/aircraft/nf5/liveries.json`;
+- the scripts that paint them: `blender/aircraft/f16/liveries/soloturk.py` and
+  `blender/aircraft/nf5/liveries/turkishstars.py` (the code is Apache-2.0; what it draws is covered by this section).
+
+These liveries are **not** under CC BY-NC 4.0, and no licence in this repository or the asset pack covers them. The names
+Türk Hava Kuvvetleri / Turkish Air Force, SoloTürk and Türk Yıldızları, their paint schemes, the crescent and star, the
+team emblems and the insignia belong to their owners. The liveries are an **unofficial fan depiction**, drawn by the
+project after public photographs: the lettering uses system fonts, and the emblems are simplified representative
+drawings, not copies of official artwork. Gökyüzü is not affiliated with, sponsored or endorsed by the Turkish Air
+Force or its display teams. When the livery package cannot be loaded, the game falls back to the aircraft's own paint
+(the F-16C's grey, the NF-5A's fictional red-white scheme).
+
+Reference photographs (looked at only; none of them is copied into the game, the repository or the pack), all from
+Wikimedia Commons:
+
+- NF-5A Türk Yıldızları:
+  - "Turkish Stars, Canadair NF-5A, 71-3046 - 2016 KLu Open Dagen", Gerard van der Schaaf, CC BY 2.0;
+  - "2016 KLu Open Dagen - 71-4026", Gerard van der Schaaf, CC BY 2.0;
+  - "NF-5 fighter jets in close formation, 2016 RNAF airshow", Hnapel, CC BY-SA 4.0;
+  - "Turkish Stars 23-04-2017 Antalya", ErdenizS, CC BY-SA 2.0;
+  - "Turkish Stars NF-5 (53713863074)", Erdeniz Sanlav, CC BY 2.0;
+  - "TurkishStars Teknofest2019 (12)", CeeGee, CC BY-SA 4.0;
+  - "Turkish Stars Aerobatic Team", Ahmetmukara, CC BY-SA 4.0;
+  - "5. Islamic Solidarity Games 2021 Konya opening ceremony Turkish Stars 20220809 1", Astro medya Org. Ltd. Şti.,
+    CC BY 2.0;
+  - "Turkish Stars in Konya, 2025", Jim van de Burgt, CC0.
+- F-16C SoloTürk:
+  - "Solotürk kalkış için pistte", Erişim, CC BY-SA 4.0;
+  - "F-16C Turkish Solo (36153509541)", Ronnie Macdonald, CC BY 2.0;
+  - "General Dynamics F-16C 91-0011 Solo Turk" (9251201276 and 9251212946), Alan Wilson, CC BY-SA 2.0;
+  - "Solo Turk F16 Sideview" and "Solo Turk F16 Underside", Melih Uçar, CC0;
+  - "Solo Türk 1", Łukasz Golowanow, Attribution;
+  - "SoloTürk F-16C 0021", Emir Geçir, CC0;
+  - "SoloTurk F-16C Fighting Falcon at NATO Days 2026 in Ostrava" (series), Jakub Hałun, CC BY 4.0.
 
 ## ElevenLabs sounds
 

@@ -14,7 +14,7 @@ and phones.
 | ![UH-60 over Galata](docs/screenshots/istanbul-uh60-galata.webp) | ![A320neo cockpit](docs/screenshots/cockpit-a320neo.webp) |
 | ![A320neo over the historic peninsula](docs/screenshots/istanbul-a320neo-historic-peninsula.webp) | ![Free-flight missions panel](docs/screenshots/missions.webp) |
 
-*Screenshots use the trademark-free asset pack (fictional liveries).*
+*Screenshots use the asset pack.*
 
 ## Features
 
@@ -65,7 +65,7 @@ npm install
 
 The game assets are not in git ([how assets work](#how-assets-work)). Choose one way to get them:
 
-**A. The asset pack** (recommended). Download the trademark-free asset pack from GitHub Releases, verify it, then serve:
+**A. The asset pack** (recommended). Download the asset pack from GitHub Releases, verify it, then serve:
 
 ```sh
 node tools/assets/fetch_pack.mjs
@@ -122,7 +122,8 @@ directory, written by `tools/deploy/build_dist.mjs`), so a changed file gets a n
 There are three ways to have them locally:
 
 1. **The asset pack** on GitHub Releases, fetched and verified by `node tools/assets/fetch_pack.mjs`. It is
-   trademark-free and licensed under CC BY-NC 4.0 ([ASSETS-LICENSE.md](ASSETS-LICENSE.md)).
+   licensed under CC BY-NC 4.0 and carries no third-party trademarks except the SoloTürk and Türk Yıldızları
+   display-team liveries, which are not under that licence ([ASSETS-LICENSE.md](ASSETS-LICENSE.md)).
 2. **The on-demand mode** of the dev server, `node tools/serve.mjs --assets-from [<URL>]` (default
    `https://fs.erenailab.com`): one file at a time, only when the page asks for it and it is missing locally, cached
    in `.cache/assets/`; local files always win, so you can rebuild one aircraft or map and keep the rest remote. A
@@ -130,9 +131,12 @@ There are three ways to have them locally:
    ([tools/README.md](tools/README.md) §1).
 3. **Build them yourself** from source (next section).
 
-The live game at <https://fs.erenailab.com> may show brand liveries (for example a real airline's) that are built
-locally by the maintainer and are **not** part of this repository or the asset pack. The repository's build scripts
-paint a fictional house livery and fictional military markings.
+The F-16C and the NF-5A fly in the SoloTürk and Türk Yıldızları display-team liveries by default: an unofficial fan
+depiction, built from `blender/aircraft/*/liveries/` and published with the game and the asset pack, outside CC BY-NC
+4.0 ([ASSETS-LICENSE.md](ASSETS-LICENSE.md#display-team-liveries)). Otherwise the build scripts paint a fictional
+house livery and fictional military markings; the live game at <https://fs.erenailab.com> may also show other brand
+liveries (for example a real airline's) that are built locally by the maintainer and are **not** part of this
+repository or the asset pack.
 
 ## Rebuilding the assets
 
@@ -227,7 +231,7 @@ The older island prototype (a Cessna over a small island) is still in `ada.html`
 | What | Licence |
 |---|---|
 | Code (everything in this repository unless listed below) | [Apache License 2.0](LICENSE) |
-| Asset pack on GitHub Releases (models, textures, sounds, map tiles), plus the committed minimaps and screenshots | [CC BY-NC 4.0](ASSETS-LICENSE.md), trademark-free |
+| Asset pack on GitHub Releases (models, textures, sounds, map tiles), plus the committed minimaps and screenshots | [CC BY-NC 4.0](ASSETS-LICENSE.md); the SoloTürk / Türk Yıldızları liveries excluded |
 | Map data in `data/` and `blender/landmarks*/layout.json`; OSM-derived data inside the assets | [ODbL 1.0](data/README.md) |
 | FlightGear-derived sounds (`tools/audio/third_party/flightgear/` and the sounds made from them) | GPL-2.0 |
 | B612 fonts (`src/avionics/fonts/`) | SIL OFL 1.1 |
@@ -322,7 +326,7 @@ npm install
 Oyun dosyaları (modeller, dokular, sesler, harita karoları) git'te tutulmaz. İki yol var:
 
 ```sh
-# A: markasız görsel/ses paketini GitHub Releases'tan indirip doğrular, sonra sunucuyu başlatır
+# A: görsel/ses paketini GitHub Releases'tan indirip doğrular, sonra sunucuyu başlatır
 node tools/assets/fetch_pack.mjs
 node tools/serve.mjs                                              # → http://localhost:5173/
 
@@ -332,13 +336,15 @@ node tools/serve.mjs --assets-from https://fs.erenailab.com      # → http://lo
 
 B yolunda dosyalar `.cache/assets/` altında saklanır. Bunlar yalnızca bu projeyi geliştirmek ve test etmek içindir;
 toplu indirme yapmayın, başka yerde yayımlamayın. Bütün dosyalar kaynaktan da üretilebilir
-([Rebuilding the assets](#rebuilding-the-assets), [tools/README.md](tools/README.md)). Canlı oyun, depoda ve pakette
-olmayan marka boyaları gösterebilir.
+([Rebuilding the assets](#rebuilding-the-assets), [tools/README.md](tools/README.md)). F-16C ve NF-5A varsayılan
+olarak SoloTürk ve Türk Yıldızları boyalarıyla uçar: resmî olmayan hayran tasviri, depoda ve pakette, CC BY-NC dışında
+([ASSETS-LICENSE.md](ASSETS-LICENSE.md#display-team-liveries)). Canlı oyun bunların dışında depoda ve pakette
+olmayan marka boyaları da gösterebilir.
 
 ### Lisans
 
 - **Kod:** Apache-2.0 ([LICENSE](LICENSE)).
-- **Görsel/ses paketi:** CC BY-NC 4.0, markasız ([ASSETS-LICENSE.md](ASSETS-LICENSE.md)).
+- **Görsel/ses paketi:** CC BY-NC 4.0; SoloTürk ve Türk Yıldızları boyaları bu lisansın dışında ([ASSETS-LICENSE.md](ASSETS-LICENSE.md)).
 - **Harita verisi** (`data/`): ODbL 1.0. **FlightGear kaynaklı sesler:** GPL-2.0. **B612 yazı tipi:** OFL.
 - **"Gökyüzü" adı ve logosu** lisansa dahil değildir. Değiştirilmiş bir sürümü yayımlarsanız lütfen başka bir ad ve
   logo kullanın ve "Mehmet Eren Dikmen'in Gökyüzü projesine dayanır" gibi görünür bir teşekkür ekleyin.

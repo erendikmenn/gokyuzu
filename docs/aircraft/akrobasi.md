@@ -49,16 +49,16 @@ F-16 için hazır model alınmadı. Projede zaten tam bir F-16C modeli var; kapl
 
 ### 3.1 Yapı
 
-- **Boyama modülü** brand klasöründe, git dışında: `~/.config/gokyuzu/brand/liveries/f16/soloturk.py`.
-  - Depo politikası gereği (ASSETS-LICENSE.md, "Third-party trademarks"; `blender/common/brand.py`) gerçek askerî işaretler git'e girmez: bayrak, rozet, birlik yazısı, seri numarası, takım amblemi.
+- **Boyama modülü** depoda: `blender/aircraft/f16/liveries/soloturk.py`. Kullanıcı kararıyla (2026-12-09, "Gerçek boyaları koy") SoloTürk ve Türk Yıldızları boyaları oyunla ve herkese açık varlık paketiyle yayımlanır, CC BY-NC dışında kalır (ASSETS-LICENSE.md, "Display-team liveries").
+  - `blender/common/brand.py` `display_livery()` önce depodaki modülü, yoksa yerel brand dosyasını (`~/.config/gokyuzu/brand/liveries/<uçak>/<ad>.py`) kullanır. Depodaki boyalar `GOKYUZU_BRAND=off` iken de derlenir ve brand açık/kapalı birebir aynı dokuyu verir (kaplama birlik işaretlerinden kuyruk başlığı ya da veri yazısı almaz). Diğer gerçek işaretler (THY, ABD birlik işaretleri) yerel opt-in olarak kalır.
   - Modül `paint()`, `markings()`, `roundel_tr` ve `META` sağlar. `META` şunları taşır: menü adı, renk çipi, malzeme ayarları, gizlenen malzemeler, duman noktaları.
-- **Derleme:** `blender/aircraft/f16/textures.py --livery <ad>` (`make_all.sh` brand klasöründeki her kaplamayı derler) şunları üretir:
+- **Derleme:** `blender/aircraft/f16/textures.py --livery <ad>` (`make_all.sh` depodaki ve brand klasöründeki her kaplamayı derler: `python blender/common/brand.py liveries f16`) şunları üretir:
   - `assets/aircraft/f16/tex/skin_color_<ad>.jpg` ve LOD için 1024² kopyası,
   - `assets/aircraft/f16/liveries.json` (oyunun okuduğu indeks).
 
   Ardından `blender/common/livery_glb.py` paket GLB'sini yazar. `node tools/assets/textures.mjs` bunu KTX2'ye çevirir ve `.phone.glb` kopyasını üretir.
 - **Oyun:**
-  - `model.liveriesUrl` indeksi gösterir. Menü ve oyun indekste ne varsa onu sunar (`src/aircraft/livery.js`); indeks yoksa yalnız standart boya kalır. Brand dosyası olmayan temiz bir derlemede kaplama seçeneği hiç görünmez.
+  - `model.liveriesUrl` indeksi gösterir. Menü ve oyun indekste ne varsa onu sunar (`src/aircraft/livery.js`); indeks ya da paket yüklenemezse standart boya kalır (`src/app/main.js`, "livery unavailable" uyarısı).
   - Seçim menüde "Boya" çiplerinden yapılır ve hatırlanır. `?livery=<ad>` doğrudan bağlantısı da çalışır. GPU sonrası devam kaydı kaplamayı korur.
 - **Kirlenme:** gösteri uçağı temiz tutulur; kirlenme katmanları standart boyanın %35'i oranında uygulanır.
 
@@ -163,8 +163,8 @@ Uçuş modeli JS ile Rust/WASM ikizinde bit-exact çalışır (`rust/gokyuzu-par
 Blender betikleri `blender/aircraft/nf5/`, çıktılar `assets/aircraft/nf5/` altında. Ayrıntılar: §6.
 
 Boya kuralı F-16 ile aynı:
-- Gerçek Türk Yıldızları düzeni bir brand kaplamasıdır: `~/.config/gokyuzu/brand/liveries/nf5/turkishstars.py` (git dışı). Ay-yıldız, kuyruk işaretleri ve yazılar fotoğraflara göre çizildi. Kaplama indekste `default: true` taşır, yani brand'li derlemede (canlı site) varsayılan boyadır.
-- Depodaki yedek boya kurgusaldır ve işaretsizdir: beyaz gövde, kırmızı karın, lacivert ince çizgi. Brand yoksa bu görünür.
+- Gerçek Türk Yıldızları düzeni depodadır: `blender/aircraft/nf5/liveries/turkishstars.py`. Ay-yıldız, kuyruk işaretleri ve yazılar fotoğraflara göre çizildi. Kaplama indekste `default: true` taşır; oyunda ve herkese açık pakette varsayılan boyadır.
+- Modelin kendi boyası kurgusaldır ve işaretsizdir: beyaz gövde, kırmızı karın, lacivert ince çizgi. Yalnız kaplama paketi yüklenemezse görünür.
 - Gerçek düzen için referans fotoğraflar (yalnız bakıldı): Commons "Turkish Stars, Canadair NF-5A, 71-3046 - 2016 KLu Open Dagen" (CC BY 2.0) ve Leeuwarden 2016 alt görünüş (CC BY 2.0).
 - Desen haritası: §5.4.
 
@@ -184,9 +184,9 @@ Boya kuralı F-16 ile aynı:
 
 Atlas 4096², çizgi kenarı ~1 cm yumuşak. Keskin çizgiler ETC1S kalite kapısından geçmediği için renk haritası politikaya göre UASTC'ye düştü (masaüstü 3,19 MB; telefon kopyası 1024² ile 0,71 MB). Fable iki turda inceledi: ilk turda 5 zorunlu düzeltme (zebra yanda fazla yüksek, yan bant ince, "7" küçük, gri tonlar açık, kuyruk önünde kırmızı çubuk), ikinci turda onay. Kalan isteğe bağlı farklar: karın yayları kanat firar kenarına kadar sürmüyor, kuyruk dibinde gri dolgu.
 
-Referanslar (yalnız bakıldı, Wikimedia Commons): 71-3046 2016 KLu Open Dagen (CC BY 2.0), 71-4026 2016 (CC BY 2.0), Antalya 2017 (CC BY-SA 2.0), 2017 alt görünüş (CC BY 2.0), Teknofest 2019 (CC BY-SA 4.0), Konya 2022 (CC BY 2.0), Konya 2025 (CC0).
+Referanslar (yalnız bakıldı, Wikimedia Commons): 71-3046 2016 KLu Open Dagen (CC BY 2.0), 71-4026 2016 (CC BY 2.0), Antalya 2017 (CC BY-SA 2.0), 2017 alt görünüş (CC BY 2.0), Teknofest 2019 (CC BY-SA 4.0), NF-5 close formation, 2016 RNAF airshow (CC BY-SA 4.0; üst görünüş kıyası), Konya 2022 (CC BY 2.0), Konya 2025 (CC0).
 
-**Yayın notu:** canlı sitenin derlemesi (`tools/deploy/build_dist.mjs`) brand kaplamalarını içerir. Yalnız GitHub'daki herkese açık varlık paketi (`tools/assets/pack_public.mjs`) `*_livery_*.glb` ve `liveries.json` dosyalarını dışarıda bırakır; o paketle kurulan bir kopyada kurgusal yedek boya görünür. Bu ayrım değiştirilmedi. Bu daldaki boya, dal yayına alınana kadar canlı sitede görünmez.
+**Yayın notu:** canlı sitenin derlemesi (`tools/deploy/build_dist.mjs`) ve GitHub'daki herkese açık varlık paketi (`tools/assets/pack_public.mjs`) bu iki kaplamayı içerir. Paket kuralı `tools/assets/lib/public-liveries.mjs`: yalnız `f16/soloturk` ve `nf5/turkishstars` paketleri ile `liveries.json` girişleri alınır, başka her kaplama (yerel brand) dışarıda kalır. Marka terimi taraması bu dosyalarda yalnız takım ve hava kuvvetleri adlarına izin verir; THY, Technic, Star Alliance gibi diğer terimler orada da yakalanır. Bu daldaki boya, dal yayına alınana kadar canlı sitede görünmez.
 
 ## 6. Ölçümler ve sonuçlar
 
@@ -235,14 +235,14 @@ Gerçek F-5'te fly-by-wire yok; mekanik kumandalı bir uçak. Buna rağmen `conv
 
 ### 6.2 Görsel model
 
-Blender betikleri `blender/aircraft/nf5/` altında; `make_all.sh` geometri, bake, doku, dışa aktarma, kokpit, brand kaplamaları ve KTX2 adımlarını sırayla çalıştırır.
+Blender betikleri `blender/aircraft/nf5/` altında; `make_all.sh` geometri, bake, doku, dışa aktarma, kokpit, kaplamalar ve KTX2 adımlarını sırayla çalıştırır.
 
 | Dosya | Masaüstü | Telefon | Üçgen | Draw call |
 |---|---|---|---|---|
 | nf5.glb | 1,88 MB | 1,21 MB | 45,9k | 40 takım açık, ~28 uçuşta |
 | nf5_lod.glb | 0,28 MB | — | 7,4k | 10 |
 | nf5_cockpit.glb | 0,82 MB | 0,17 MB | 4,8k | 2 |
-| nf5_livery_turkishstars.glb (brand) | 3,19 MB | 0,71 MB | — | 0 (yalnız doku) |
+| nf5_livery_turkishstars.glb (kaplama) | 3,19 MB | 0,71 MB | — | 0 (yalnız doku) |
 
 Karşılaştırma: F-16 5,10 MB, F-22 4,53 MB masaüstü. Renk haritası ETC1S, normal UASTC 2048, ORM 1024 (AO, F-16'daki gibi ORM'un occlusion kanalında).
 
@@ -272,7 +272,7 @@ Mac mini, `phone-cpu4` profili, run `20261208T232538Z-0ad4fe8318ec` (commit 0ad4
 ## 8. Lisans ve atıf
 
 - Üçüncü taraf 3B model ya da doku kullanılmadı (§2). Oyun içi atıf satırına model atfı gerekmez.
-- Referans fotoğraflar yalnız bakmak için kullanıldı. Hiçbiri depoya ya da varlık paketine girmedi.
-- Gerçek işaretler ve kaplamalar (SoloTürk boyası, Türk Yıldızları işaretleri) yerel brand dosyalarındadır ve depo lisansının kapsamı dışındadır. Canlı sitede gösterilebilirler (ASSETS-LICENSE.md). Oyun içi feragat metni (`src/ui/panels.js` DISCLAIMER) Türk Hava Kuvvetleri, SoloTürk ve Türk Yıldızları adlarını ve işaretlerini anar.
+- Referans fotoğraflar yalnız bakmak için kullanıldı. Hiçbiri depoya ya da varlık paketine girmedi; atıfları ASSETS-LICENSE.md'de.
+- SoloTürk ve Türk Yıldızları kaplamaları depoda (`blender/aircraft/*/liveries/`) ve varlık paketindedir ama CC BY-NC 4.0 kapsamı dışındadır: adlar, boya düzenleri ve işaretler sahiplerine aittir, resmî olmayan hayran tasviridir (ASSETS-LICENSE.md, "Display-team liveries"; referans fotoğraf atıfları orada). Oyun içi feragat metni (`src/ui/panels.js` DISCLAIMER) Türk Hava Kuvvetleri, SoloTürk ve Türk Yıldızları adlarını ve işaretlerini anar.
 - Boyalar fotoğraflara sadık çizildi. Ay-yıldız, kuyruk işaretleri ve yazılar **resmî işaretlerin temsilî kopyasıdır**. Amblemler (kartal, logo, yıldız) basitleştirilmiş siluetlerdir ve resmî çizimlerin birebir kopyası değildir.
-- **Varsayılan boya:** kaplama indeksinde `default: true` taşıyan giriş, seçim yapılmamışsa uçuşta ve menüde varsayılandır (`defaultLivery`, `src/aircraft/livery.js`). NF-5A'da bu, gerçek Türk Yıldızları düzenidir (brand kaplaması). Brand dosyası olmayan derlemede git'teki kurgusal gösteri boyası görünür. F-16'nın varsayılanı standart THK boyası kalır; SoloTürk seçilebilen bir kaplamadır.
+- **Varsayılan boya:** kaplama indeksinde `default: true` taşıyan giriş, seçim yapılmamışsa uçuşta ve menüde varsayılandır (`defaultLivery`, `src/aircraft/livery.js`). NF-5A'da Türk Yıldızları, F-16C'de SoloTürk (2026-12-09'dan beri); standart gri F-16 boyası menüden seçilebilir. Kaplama paketi yüklenemezse uçağın kendi boyası görünür (F-16 gri, NF-5A kurgusal kırmızı-beyaz).

@@ -4,11 +4,14 @@ Gökyüzü is a free flight simulator for the browser, created by Mehmet Eren Di
 (https://github.com/erendikmenn) and developed with the Gökyüzü contributors.
 Source: https://github.com/erendikmenn/gokyuzu
 
-Code: Apache-2.0 · Asset pack (visuals and sounds): CC BY-NC 4.0, trademark-free.
+Code: Apache-2.0 · Asset pack (visuals and sounds): CC BY-NC 4.0, except the SoloTürk and Türk Yıldızları
+display-team liveries (not licensed; see ASSETS-LICENSE.md, "Display-team liveries").
 
 The code in this repository is licensed under the Apache License, Version 2.0 (see LICENSE). The files listed in
 section 3 below are under other licences. The game assets (3D models, textures, sounds, map tiles) are published
-separately, as a trademark-free asset pack on GitHub Releases, under CC BY-NC 4.0 (see ASSETS-LICENSE.md).
+separately, as an asset pack on GitHub Releases, under CC BY-NC 4.0 (see ASSETS-LICENSE.md). The pack carries no
+third-party trademarks except the SoloTürk and Türk Yıldızları liveries: an unofficial fan depiction whose names,
+paint schemes and insignia belong to their owners, outside CC BY-NC 4.0.
 
 
 1. Attribution
