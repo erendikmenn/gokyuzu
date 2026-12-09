@@ -194,7 +194,7 @@ Kırmızı koniden sonra geniş bir **beyaz yaka**, ardından **dokuz ayrı beya
 
 Merkez aralığı 0,70–0,81 m, beyaz genişliği önde 0,39–0,48 m ve son sırada 0,17 m. Merkezdeki yuvarlak yay omuza doğru eğilir. Modelde orta hattan 0,35 m uzaktaki teğetin enine eksenle açısı istasyona göre yaklaşık 26–57° olur. Uçlar son 0,13 m açıklıkta incelir. Arka kollar modelde yaklaşık 10 m istasyonuna ulaşır. Gövde, kapılar ve kanat kökü aynı dünya koordinatındaki eğriyi örnekler.
 
-**Sol kanat altında tek bir beyaz işaret** bulunur. Modelde hilalin ön ucu (7,66; −2,27), arka boynuzu (8,84; −2,34), beş köşeli yıldızın merkezi (8,73; −2,60), dış yarıçapı 0,19 m. Ağız kanat ucuna, yıldız hafif arkaya bakar. Hilalin ön ucundaki iki dar kırmızı kesik üç beyaz iz oluşturur. Sağ kanat ve her iki stabilatörün altı düz kırmızıdır. [Alt yüzün ölçülü fotoğraf ve model kıyası](../../renders/aircraft/after/turkishstars_alt_kiyas.jpg)
+**Sol kanat altında tek bir beyaz işaret** bulunur. Hilalin üç ön izi kanat ucuna doğru yaklaşık |y| 2,43–2,52 m’ye uzanır. Arka boynuzu (8,84; −2,34), beş köşeli yıldızın merkezi (8,73; −2,60), dış yarıçapı 0,19 m. Ağız kanat ucuna, yıldız hafif arkaya bakar. Orak s 8,25 m’de 0,12 m genişliğindedir. Ön boynuzdan çıkan üç iz kiriş boyunca ayrı okunur. Sağ kanat ve her iki stabilatörün altı düz kırmızıdır. [Alt yüzün ölçülü fotoğraf ve model kıyası](../../renders/aircraft/after/turkishstars_alt_kiyas.jpg)
 
 #### Üst yüz, yan yüzler ve küçük işaretler
 
@@ -204,10 +204,12 @@ Merkez aralığı 0,70–0,81 m, beyaz genişliği önde 0,39–0,48 m ve son s�
 | Stabilatör üstü | Kökten uca kırmızı merkezin kiriş oranı %16 → %57, genişliği sıfırdan %24’e çıkar. Açık gri arka saha ile kırmızı arasında beyaz boşluk var. | E, H |
 | Burun ve gövde şeridi | Koni üstte/altta s ≈ 1,61, yan ortasında en çok 1,70. Yan şerit s ≈ 2,62’de sivrilir, girişte yaklaşık z 1,15–1,69’a genişler. Üst ince çizgi s ≈ 4,2’den itibaren görünür. Giriş üstündeki arka şerit kuyruğa bağlanır. | A, B, F, P |
 | Kuyruk | Sol yüzde yaklaşık 0,94 m dış çaplı hilalden çıkan üç ince iz ve temsilî uçaklar, açıklıkta yıldız. Sağ yüzde sade 0,82 m çaplı hilal ve arkadaki yıldız, grubun merkezi yaklaşık (12,60; 2,68). Üst kenardaki koyu kırmızı şapka z ≈ 3,90–3,95’te başlar. Kök kırmızı. | A, B, N, P |
-| Takım ve kuvvet yazıları | Kırmızı şeritte beyaz eğik kalın başlık, merkez (5,15; 1,49), toplam genişlik solda 0,86, sağda 0,90 m. Sol “TURKISH STARS”, sağ “TÜRK YILDIZLARI”. Arka beyaz gövdede koyu dar karakterler, merkez (11,06; 1,50), genişlik 1,56 / 1,63 m. Sol “TURKISH AIR FORCE”, sağ “TÜRK HAVA KUVVETLERİ”. Arial Bold Italic ve DIN Alternate Bold kullanıldı. | A, B, N, P |
-| Rozet, sayı ve tank | Giriş gerisindeki 0,22 m kalkan (6,24; 1,47), kuvvet yazısı gerisindeki 0,20 m rozet (12,20; 1,48). Sırttaki açık gri 7 yaklaşık 0,56 × 0,38 m, merkez (6,66; 2,30). Kırmızı tankta ince ayrı bir uç bandı görünmüyor. Dış yüzde s 7,50’de sekiz küçük yıldız (1+2+3+2), s 8,98’de “46” ve ay-yıldız. İşaret sayının arkasında kalır, iki yüzde okuma sırası tersidir. | A, B, F, N, P |
+| Takım ve kuvvet yazıları | Kırmızı şeritte beyaz eğik kalın başlık, merkez (5,15; 1,49), toplam genişlik solda 0,86, sağda 0,90 m. Sol “TURKISH STARS”, sağ “TÜRK YILDIZLARI”. Arka beyaz gövdede koyu dar karakterler, solda merkez (11,06; 1,50) ve genişlik 1,56 m, sağda merkez (10,81; 1,50) ve genişlik 1,72 m. Sağ yazının arka ucu erişim panelinin 3 cm önündedir. Sol “TURKISH AIR FORCE”, sağ “TÜRK HAVA KUVVETLERİ”. Arial Bold Italic ve DIN Alternate Bold kullanıldı. | A, B, N, P |
+| Rozet, sayı ve tank | Giriş gerisindeki 0,22 m kalkan (6,24; 1,47), kuvvet yazısı gerisindeki 0,20 m rozet (12,20; 1,48). Sırttaki açık gri 7 yaklaşık 0,56 × 0,38 m, merkez (6,66; 2,30). Kırmızı tankta ince ayrı bir uç bandı görünmüyor. Dış yüzde s 7,50’de sekiz küçük yıldız (1+2+3+2), s 8,98’de “46” ve ay-yıldız. İşaret sayının arkasında kalır. Sağdan bakıldığında hilal 46’ya açılır, yıldız ikisinin arasındadır. | A, B, F, N, P |
 
 Hilal, izler ve rozetler geometrik, temsilî çizimlerdir. Pilot adı ve imza kullanılmadı. Perspektif, parlama, tankın ana gövdeden uzaklığı ve farklı uçakların pozisyon numaraları ölçüm belirsizliğinin başlıca nedenleridir. [Çok açılı fotoğraf kıyası](../../renders/aircraft/after/turkishstars_foto_kiyas.jpg) · [Oyun içi önce/sonra](../../renders/aircraft/after/turkishstars_once_sonra.jpg)
+
+Tur 2 oyun kıyasında sağ tankın işareti, iki yazı ölçeği, üst yüzeylerin tonu ve sol kanat orağı karşılaştırılıyor. [Düzeltmelerin önce ve sonrası](../../renders/aircraft/after/turkishstars_tur2_kiyas.jpg) · [Oyun motorunda sol yan](../../renders/aircraft/nf5/turkishstars/oyun_left.png)
 
 #### Fotoğraf künyeleri
 

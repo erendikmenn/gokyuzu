@@ -410,6 +410,10 @@ def build(livery=None):
     # white access panels. The recess is still present in roughness and relief.
     seam_ink[T.fin | T.tank] *= .52
     seam_ink[T.fus & (T.s < 5.9)] *= .72
+    if livery == 'turkishstars':
+        title_field = LIV.starboard_title_field(T)
+        seam_ink *= 1 - title_field
+        rivets *= 1 - title_field
     base *= ((1 - seam_ink * lines) * (1 - .23 * rivets))[:, None]
     belly = s01(-0.3, -0.85, T.nz) * T.fus * (T.s > 6.0) * (T.s < 11.5)
     base *= (1 - 0.12 * belly * fbm(P * 2.2 + 9.0, 2))[:, None]
@@ -442,7 +446,14 @@ def build(livery=None):
     full = f'nf5_color{suffix}.jpg' if livery else 'nf5_color.png'
     for ao_k, name in ((0.0, full), (0.45, f'nf5_color{suffix}_lod.jpg')):
         img = np.zeros((H, W, 3), np.float32)
-        img[T.iy, T.ix] = to_srgb(base * (1 - ao_k + ao_k * T.ao)[:, None])
+        pixels = to_srgb(base * (1 - ao_k + ao_k * T.ao)[:, None])
+        if livery == 'turkishstars' and ao_k == 0:
+            # Limit the extra UASTC entropy of the upper red gradient, keeping
+            # the original precision of lettering, fin and underside graphics.
+            red_coat = (T.nz > 0) & ~T.fin & (pixels[:, 0] > pixels[:, 1] + .18) & (pixels[:, 0] < .65)
+            pixels[red_coat] = np.rint(pixels[red_coat] * (255 / 8)) * (8 / 255)
+        img[T.iy, T.ix] = pixels
+        del pixels
         img = fill(img, T.mask)
         out = Image.fromarray((np.flipud(np.clip(img, 0, 1)) * 255 + 0.5).astype(np.uint8))
         if name.endswith('.png'):

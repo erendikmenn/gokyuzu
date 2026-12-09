@@ -47,6 +47,9 @@ SPINE = '#8e9399'               # dorsal panel behind the canopy, lower aft swoo
 INK = '#202326'
 NUMBER = '46'                   # tip-tank number (tail number of 71-3046)
 POSITION = '7'                  # formation position on the spine (71-3046 flew as no. 7 in 2016)
+STARBOARD_TITLE_S = 10.81
+STARBOARD_TITLE_WIDTH = 1.72
+STARBOARD_TITLE_HEIGHT = .153
 F_TEAM = '/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf'
 F_AF = '/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf'
 F_NUM = '/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf'
@@ -102,14 +105,14 @@ class Canvas:
         return im
 
 
-def text(t, cap_m, font, rgb):
+def text(t, cap_m, font, rgb, stroke_m=0):
     """Text image whose capital height is cap_m metres at PPM; returns (image, width in metres)."""
     probe = ImageFont.truetype(font, 400)
     _, tp, _, b = probe.getbbox('H')
     f = ImageFont.truetype(font, int(round(400 * cap_m * PPM / (b - tp))))
     asc, desc = f.getmetrics()
     im = Image.new('RGBA', (int(f.getlength(t)) + 40, asc + desc + 40), (0, 0, 0, 0))
-    ImageDraw.Draw(im).text((20, 20), t, font=f, fill=tuple(rgb) + (255,))
+    ImageDraw.Draw(im).text((20, 20), t, font=f, fill=tuple(rgb) + (255,), stroke_width=round(stroke_m * PPM))
     im = im.crop(im.getbbox())
     return im, im.width / PPM
 
@@ -220,8 +223,8 @@ def formation_stars(w=.22):
 def tank_number(side):
     digits, _ = text(NUMBER, .12, F_NUM, hx(WHITE))
     badge, _ = crescent_star(.12)
-    if side > 0:
-        badge = badge.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    # In the starboard photograph the star lies between the crescent and the digits.
+    # The side projector already gives the decal its outside reading direction.
     pieces = (digits, badge) if side < 0 else (badge, digits)
     gap = round(.012 * PPM)
     im = Image.new('RGBA', (sum(i.width for i in pieces) + gap, max(i.height for i in pieces)))
@@ -230,28 +233,38 @@ def tank_number(side):
     return im
 
 
+def starboard_title_field(T):
+    """Boundary of the painted title, feathered across the adjacent panel weathering."""
+    half_width = STARBOARD_TITLE_WIDTH / 2
+    half_height = STARBOARD_TITLE_HEIGHT / 2
+    along = T.s01(half_width + .04, half_width, np.abs(T.s - STARBOARD_TITLE_S))
+    across = T.s01(half_height + .025, half_height, np.abs(T.z - 1.50))
+    return T.fus * (T.ny > .25) * along * across
+
+
 def underwing_emblem():
     """Port lower wing, seen from below. Path points are (station, distance from centreline), in metres."""
     s0, s1, y0, y1 = 7.45, 9.0, 1.48, 2.88
     c = Canvas(y1 - y0, s1 - s0)
     def xy(p):
         return (p[1] - y0, s1 - p[0])
-    def curve(start, segments, value):
-        pts = [xy(start)]
-        for ctrl1, ctrl2, end in segments:
-            p = np.array([start, ctrl1, ctrl2, end])
-            for u in np.linspace(0, 1, 33)[1:]:
-                v = 1 - u
-                pts.append(xy((v**3, 3*u*v*v, 3*u*u*v, u**3) @ p))
-            start = end
-        c.poly(pts, value)
-    # A single sweep opening outboard, with two tapering cut-outs at its forward horn.
-    curve((7.66, 2.27), [((7.72, 1.51), (8.74, 1.35), (8.84, 2.34)),
-                          ((8.50, 1.76), (8.01, 1.72), (7.82, 2.36)),
-                          ((7.75, 2.33), (7.69, 2.28), (7.66, 2.27))], 255)
-    for ds, dy in ((0., 0.), (.07, .045)):
-        curve((7.68+ds, 2.34+dy), [((7.70+ds, 2.19+dy), (7.77+ds, 1.99+dy), (7.95+ds, 1.88+dy)),
-                                     ((7.83+ds, 2.01+dy), (7.76+ds, 2.21+dy), (7.73+ds, 2.35+dy))], 0)
+
+    # One continuous cubic spine. Three tapered tracks open out at its forward
+    # horn, meeting edge to edge across the solid blade. Keep each tip aft of
+    # the swept leading edge, even on the coarser phone atlas.
+    controls = np.array([(7.84, 2.52), (7.83, 1.66), (8.64, 1.44), (8.84, 2.34)])
+    for track, start in ((-1, .033), (0, .016), (1, 0)):
+        u = np.linspace(start, 1, 128)
+        v = 1 - u
+        center = np.column_stack((v**3, 3*v*v*u, 3*v*u*u, u**3)) @ controls
+        tangent = np.column_stack((3*v*v, 6*v*u, 3*u*u)) @ np.diff(controls, axis=0)
+        normal = np.column_stack((-tangent[:, 1], tangent[:, 0])) / np.linalg.norm(tangent, axis=1)[:, None]
+        width = np.interp(u, [0, .16, .34, .52, .68, .85, 1], [.18, .17, .14, .116, .102, .064, 0])
+        middle = center + normal * (track * width / 3)[:, None]
+        half = width * np.interp(u, [start, .10, .22, .37, 1], [0, .075, .11, .17, .17])
+        offset = normal * half[:, None]
+        outline = np.concatenate((middle + offset, (middle - offset)[::-1]))
+        c.poly([xy(point) for point in outline])
     c.star(*xy((8.73, 2.60)), .192, rot=math.radians(-81))
     return c.image(hx(WHITE)), c.w, ((s0 + s1) / 2, (y0 + y1) / 2)
 
@@ -364,6 +377,15 @@ def paint(T):
 
     underside = np.maximum(under, (T.wing & (nz < 0) & (ay < .98)).astype(np.float32))
     put(white, belly_bands(T, underside) * s01(nose_end-e, nose_end+e, s))
+    # The tank and upper deck share the fin's glossy skin material. Offset the
+    # sky-facing red locally, before white markings, leaving the vertical fin alone.
+    upper_red = T.tank | T.wing | T.stab | (T.fus & (s > 6.0) & (z > 1.70))
+    red_coverage = np.clip((col[:, 0] - col[:, 1]) / (red[0] - red[1]), 0, 1)
+    exposure = upper_red * s01(-.04, .66, nz) * red_coverage
+    col += exposure[:, None] * (T.hex('#700014') - red)
+    # The deck is less exposed than the tank crown. Retain enough red pigment
+    # there to keep broad, neutral reflections from turning the coat grey.
+    col[:, 0] += exposure * T.fus * (17 / 255)
     rgb = col
     fe, fw, fc = fin_emblem()
     T.stamp(rgb, fe, 'side', fc, fw, side=-1, mask=T.fin)
@@ -378,18 +400,19 @@ def paint(T):
     num, _ = text(POSITION, .38, F_NUM, hx('#92979a'))
     num = num.resize((round(.56 * PPM), num.height), Image.Resampling.LANCZOS)
     stars, starw = formation_stars()
-    for sd, words, team_width, service, service_width in (
-        (-1, ('TURKISH', 'STARS'), .86, 'TURKISH AIR FORCE', 1.56),
-        (1, ('TÜRK', 'YILDIZLARI'), .90, 'TÜRK HAVA KUVVETLERİ', 1.63),
+    for sd, words, team_width, service, service_width, station, height_m, stroke_m in (
+        (-1, ('TURKISH', 'STARS'), .86, 'TURKISH AIR FORCE', 1.56, 11.06, .112, 0),
+        (1, ('TÜRK', 'YILDIZLARI'), .90, 'TÜRK HAVA KUVVETLERİ', STARBOARD_TITLE_WIDTH,
+         STARBOARD_TITLE_S, STARBOARD_TITLE_HEIGHT, .0032),
     ):
         team = team_name(words, fe)
-        lettering, _ = text(service, .115, F_AF, hx(INK))
+        lettering, _ = text(service, .115, F_AF, hx(INK), stroke_m=stroke_m)
         # Match the measured width without squashing the Turkish diacritics into the stripe.
-        height = max(1, round(lettering.width * (.135 if sd > 0 else .112) / service_width))
+        height = max(1, round(lettering.width * height_m / service_width))
         lettering = lettering.resize((lettering.width, height), Image.Resampling.LANCZOS)
         T.stamp(rgb, team, 'side', (5.15, 1.49), team_width, side=sd, mask=T.fus)
         T.stamp(rgb, shield, 'side', (6.24, 1.47), shw, side=sd, mask=T.fus)
-        T.stamp(rgb, lettering, 'side', (11.06, 1.50), service_width, side=sd, mask=T.fus)
+        T.stamp(rgb, lettering, 'side', (station, 1.50), service_width, side=sd, mask=T.fus)
         T.stamp(rgb, badge, 'side', (12.20, 1.48), bdw, side=sd, mask=T.fus)
         T.stamp(rgb, num, 'side', (6.66, 2.30), .56, side=sd, mask=T.fus, facing=.05)
         outer = T.tank & (T.y * sd > 0)
