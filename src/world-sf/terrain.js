@@ -524,7 +524,7 @@ export async function createTerrain(ctx) {
       const slot = batch.addGeometry(pos, py, nor, n.sunVis);
       if (slot >= 0) {
         n.bslot = slot; n.bskirt = skirt; n.bxf = xf; n.btexel = texel;
-        n.bimg = src ? src.bimgOwn : null; n.bimgLayer = n.bimg ? n.bimg.layer : 0;
+        n.bimg = src ? src.bimgOwn : null;   // (its chunk / layer may move: terrain-batch.js trim)
         const dy = hmax - hmin;   // three's cull of a tile mesh: the bounding sphere of its bounding box
         n.bsphere = [n.x0 + n.size / 2, (hmin + hmax) / 2, n.z0 + n.size / 2, 0.5 * Math.sqrt(2 * n.size * n.size + dy * dy)];
         n.bshown = -1;
@@ -551,7 +551,7 @@ export async function createTerrain(ctx) {
     g.boundingBox = new THREE.Box3(new THREE.Vector3(0, hmin, 0), new THREE.Vector3(n.size, hmax, n.size));
     g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
     if (place === 'mesh-layer') meshLayer++;
-    const img = place === 'mesh-layer' ? { uImgArr: { value: src.bimgOwn.chunk.tex }, uImgLayer: { value: src.bimgOwn.layer } } : { uImg: { value: tex } };
+    const img = place === 'mesh-layer' ? batch.layerUniforms(src.bimgOwn) : { uImg: { value: tex } };
     const mat = createTerrainMaterial(shared, { ...img, uImgXform: { value: xf }, uTile: { value: new THREE.Vector4(n.size / Q, texel, 0, 0) }, uMorph: n.uMorph });
     const mesh = new THREE.Mesh(g, mat);
     mesh.position.set(n.x0, 0, n.z0);
@@ -778,7 +778,7 @@ export async function createTerrain(ctx) {
     t2 = performance.now(); prof.pump = Math.max(prof.pump, t2 - t); t = t2;
     processBuilt(omni ? 12 : 3 * rate, omni ? 16 : Math.round(2 * rate));
     t2 = performance.now(); prof.build = Math.max(prof.build, t2 - t); t = t2;
-    if ((frame & 7) === 0) evict();
+    if ((frame & 7) === 0) { evict(); if (batch) batch.trim(); }   // (trim: imagery chunks beyond a lowered budget)
     t2 = performance.now(); prof.evict = Math.max(prof.evict, t2 - t);
     shared.uTime.value += dt;
     stats.selected = selectedCount; stats.loaded = loadedCount; stats.textures = texCount;
@@ -920,6 +920,7 @@ export async function createTerrain(ctx) {
       }
       if (waterChanged) { for (const n of loadedSet) if (n.mesh) applyWaterDefine(n.mesh.material); if (batch) for (const m of batch.materials()) applyWaterDefine(m); }
       shared.uWaveTex.value.anisotropy = shared.uDetailTex.value.anisotropy = Math.min(qual.aniso, maxAniso);
+      if (batch) { batch.setAniso(Math.min(qual.aniso, maxAniso)); batch.trim(); }
     },
     get quality() { return { ...qual }; },
     dispose() {

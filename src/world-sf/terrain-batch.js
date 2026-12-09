@@ -77,7 +77,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   const slotPos = new THREE.Vector2();
 
   // ---- imagery chunks ----
-  const chunks = [];   // { tex, free[], mesh, attrs, tiles[] }
+  const chunks = [];   // { tex, size, free[], owners: Map(layer -> img), retired, mesh, attrs, tiles[] }
   let layersUsed = 0;
   const dst3 = new THREE.Vector3();
 
@@ -117,14 +117,14 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     mesh.name = `terrain batch ${chunks.length}`;
     const free = [];
     for (let l = size - 1; l >= 1; l--) free.push(l);
-    const c = { tex, size, free, mesh, attrs, tiles: [] };
+    const c = { tex, size, free, owners: new Map(), retired: false, emptySince: -1, mesh, attrs, tiles: [] };
     chunks.push(c);
     return c;
   }
   // capacity: the imagery budget is a soft limit (terrain.js evict() brings the count back every 8 frames, a few
   // uploads per frame meanwhile), so the pool holds a tenth more + 8; beyond that a tile keeps its own 2D texture (and
   // stays a mesh) until eviction catches up. No chunk of fewer than 8 layers (one more draw for a handful of tiles).
-  // Chunks stay allocated when the budget drops (live quality change).
+  // When the budget drops (live quality change), trim() moves the layers out of the chunks beyond it and releases them.
   const capacity = () => Math.round(maxLayers() * 1.1) + 8;
   const allocated = () => chunks.reduce((a, c) => a + c.size - 1, 0);
   const chunk0 = () => chunks[0] || makeChunk(Math.min(CHUNK, capacity() + 1));
@@ -132,7 +132,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   /** Imagery layer for a tile texture (uploaded 2D texture with its mips on the GPU). null: no room (keep the 2D texture). */
   function addImagery(t) {
     if (layersUsed >= capacity()) return null;
-    let c = chunks.find((k) => k.free.length);
+    let c = chunks.find((k) => k.free.length && !k.retired);
     if (!c) {
       if (!chunks.length) c = chunk0();
       else {
@@ -150,9 +150,73 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     // sRGB by 1 LSB on some drivers; the array never regenerates mips: generateMipmaps false)
     for (let l = 0; l < LEVELS; l++) renderer.copyTextureToTexture(t, c.tex, null, dst3, l, l);
     layersUsed++;
-    return { chunk: c, layer };
+    const img = { chunk: c, layer, u: null };
+    c.owners.set(layer, img);
+    return img;
   }
-  function freeImagery(img) { img.chunk.free.push(img.layer); layersUsed--; }
+  function freeImagery(img) { img.chunk.owners.delete(img.layer); img.chunk.free.push(img.layer); layersUsed--; }
+  /** Uniforms of a tile mesh sampling img's layer (terrain.js: no free slot); they follow the layer when trim() moves it. */
+  function layerUniforms(img) {
+    if (!img.u) img.u = { uImgArr: { value: img.chunk.tex }, uImgLayer: { value: img.layer } };
+    return img.u;
+  }
+
+  // ---- trim: after the imagery budget drops (live quality change) the chunks beyond it are retired: no new layers go
+  // there, their layers move (a GPU copy of the 10 levels, a few per call) into free layers of the kept chunks as
+  // eviction frees them, and an empty retired chunk is released once fill() has run since (its texture, mesh and
+  // instance buffers). The first
+  // chunk is never retired (tiles without imagery are drawn with it). A tile keeps its img object: chunk and layer are
+  // read through it (fill, layerUniforms), so nothing else changes.
+  const box = new THREE.Box3();
+  function disposeChunk(c) {
+    const g = c.mesh.geometry;
+    g.index = null; g.deleteAttribute('aIJ'); g.deleteAttribute('normal');   // (shared: never delete their GPU buffers)
+    c.mesh.removeFromParent(); g.dispose(); c.mesh.material.dispose(); c.tex.dispose(); c.mesh.dispose();
+    chunks.splice(chunks.indexOf(c), 1);
+  }
+  function trim(budget = 4) {
+    let kept = allocated();
+    const cap = capacity();
+    for (let i = chunks.length - 1; i >= 0; i--) {
+      const c = chunks[i];
+      c.retired = i > 0 && kept - (c.size - 1) >= cap;
+      if (c.retired) kept -= c.size - 1; else c.emptySince = -1;
+    }
+    for (const c of chunks.filter((k) => k.retired)) {
+      for (const img of [...c.owners.values()]) {
+        if (budget <= 0) break;
+        const d = chunks.find((k) => !k.retired && k.free.length);
+        if (!d) break;
+        const layer = d.free.pop();
+        for (let l = 0; l < LEVELS; l++) {
+          const s = IMG >> l;
+          box.min.set(0, 0, img.layer); box.max.set(s, s, img.layer + 1);
+          dst3.set(0, 0, layer);
+          renderer.copyTextureToTexture(c.tex, d.tex, box, dst3, l, l);
+        }
+        c.owners.delete(img.layer); c.free.push(img.layer);
+        img.chunk = d; img.layer = layer; d.owners.set(layer, img);
+        if (img.u) { img.u.uImgArr.value = d.tex; img.u.uImgLayer.value = layer; }
+        budget--;
+      }
+      // released once a fill() has run since it emptied: the last fill() may still draw its moved tiles from it
+      if (c.owners.size) c.emptySince = -1;
+      else if (c.emptySince < 0) c.emptySince = fills;
+      else if (fills > c.emptySince) disposeChunk(c);
+    }
+  }
+  /** Live anisotropy change: set on the arrays' GPU textures directly (a needsUpdate would re-allocate them empty). */
+  function setAniso(v) {
+    const gl = renderer.getContext(), ext = gl.getExtension('EXT_texture_filter_anisotropic');
+    for (const c of chunks) {
+      c.tex.anisotropy = v;
+      const p = renderer.properties.get(c.tex);
+      if (!ext || !p.__webglTexture) continue;
+      renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, p.__webglTexture);
+      gl.texParameterf(gl.TEXTURE_2D_ARRAY, ext.TEXTURE_MAX_ANISOTROPY_EXT, v);
+      p.__currentAnisotropy = v;
+    }
+  }
 
   /** Geometry slot for a tile: h = heights (NV*NV), py = parent surface (NV*NV), nor = int8 normals (3 per vertex),
    *  sv = sun visibility (uint8, NV*NV) or null. */
@@ -181,7 +245,9 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   const d2 = (n) => { const b = n.bsphere, x = b[0] - camX, y = b[1] - camY, z = b[2] - camZ; return x * x + y * y + z * z; };
   const byDistance = (a, b) => d2(a) - d2(b);
   /** tiles: selected nodes with n.bslot; frustum: null = no culling (omni selection); cam: anchor (float precision). */
+  let fills = 0;   // fill() calls (trim: a chunk emptied before the last fill is no longer drawn)
   function fill(tiles, frustum, cam) {
+    fills++;
     anchorX = Math.round(cam.x / 1024) * 1024; anchorZ = Math.round(cam.z / 1024) * 1024;
     for (const c of chunks) c.tiles.length = 0;
     camX = cam.x; camY = cam.y; camZ = cam.z;
@@ -201,7 +267,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
         m4.makeTranslation(n.x0 - anchorX, 0, n.z0 - anchorZ).toArray(mi, k * 16);
         T[k * 4] = n.size / Q; T[k * 4 + 1] = n.bskirt; T[k * 4 + 2] = n.uMorph.value; T[k * 4 + 3] = n.bslot;
         const xf = n.bxf; I[k * 4] = xf.x; I[k * 4 + 1] = xf.y; I[k * 4 + 2] = xf.z; I[k * 4 + 3] = xf.w;
-        X[k * 2] = n.btexel; X[k * 2 + 1] = n.bimgLayer;
+        X[k * 2] = n.btexel; X[k * 2 + 1] = n.bimg ? n.bimg.layer : 0;   // (read through img: trim() may move it)
         k++;
       }
       mesh.count = k;
@@ -217,11 +283,11 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   }
 
   return {
-    addImagery, freeImagery, addGeometry, freeGeometry, fill,
+    addImagery, freeImagery, addGeometry, freeGeometry, fill, layerUniforms, trim, setAniso,
     slotsFree: () => freeSlots.length,
     slots,
     materials: () => chunks.map((c) => c.mesh.material),
-    stats: () => ({ chunks: chunks.length, layers: layersUsed, slots: slots - freeSlots.length, drawn: chunks.reduce((a, c) => a + c.mesh.count, 0) }),
+    stats: () => ({ chunks: chunks.length, allocated: allocated(), retired: chunks.filter((c) => c.retired).length, layers: layersUsed, slots: slots - freeSlots.length, drawn: chunks.reduce((a, c) => a + c.mesh.count, 0) }),
     dispose() {
       chunks.forEach((c, i) => {
         const g = c.mesh.geometry;
