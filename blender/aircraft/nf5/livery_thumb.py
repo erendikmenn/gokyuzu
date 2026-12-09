@@ -24,9 +24,23 @@ import bpy  # noqa: E402
 
 ns['build_scene']()
 ns['skin_up'](f'_{name}')
-with tempfile.TemporaryDirectory() as tmp:
-    ns['skinview'](tmp, 128, 100)   # scene setup (cameras, ground, sun) as renders() does; its review shots are thrown away
-sc = bpy.context.scene
+# scene setup (cameras, ground, sky, sun) as renders() does, without rendering skinview()'s review shots: its
+# render_still is swapped for one that only records the lights as they are set for the 34front shot (the thumbnail's)
+util, sc = ns['util'], bpy.context.scene
+render_still, lit = util.render_still, {}
+def _setup_only(path):
+    if sc.camera and sc.camera.name == 'cam_34front':
+        lit.update({o.name: o.rotation_euler.copy() for o in sc.objects if o.type == 'LIGHT'})
+util.render_still = _setup_only
+try:
+    with tempfile.TemporaryDirectory() as tmp:
+        ns['skinview'](tmp, 128, 100)
+finally:
+    util.render_still = render_still
+if not lit:
+    sys.exit('livery_thumb: skinview() has no cam_34front shot any more; update this script')
+for n, rot in lit.items():
+    sc.objects[n].rotation_euler = rot
 sc.render.resolution_x, sc.render.resolution_y = 800, 450
 sc.render.resolution_percentage = 100
 sc.camera = bpy.data.objects['cam_34front']
@@ -34,5 +48,5 @@ bpy.data.objects['r_ground'].hide_render = False
 sc.render.image_settings.file_format = 'JPEG'
 sc.render.image_settings.quality = 88
 out = os.path.join(ns['RENDERS'], f'thumb_{name}.jpg')
-ns['util'].render_still(out)
+render_still(out)
 print(f'[nf5] livery thumbnail -> {out}')
