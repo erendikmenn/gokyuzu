@@ -80,7 +80,7 @@ async function packWater(m, sources) {
   const h = fileSha(src);
   sources[rel(src)] = h;
   const out2 = path.join(mapDir(m), 'terrain', 'packs', 'water_depth_2048.png'), out1 = path.join(mapDir(m), 'terrain', 'packs', 'water_depth_1024.png');
-  if (FORCE || !fs.existsSync(out2) || !fs.existsSync(out1) || prevSource(m, rel(src)) !== h) {
+  if (FORCE || !fs.existsSync(out2) || !fs.existsSync(out1) || prevSource(m, rel(src), 'water') !== h) {
     const { data, info } = await sharp(src).raw().toBuffer({ resolveWithObject: true });
     fs.mkdirSync(path.dirname(out2), { recursive: true });
     let px = data, w = info.width;
@@ -224,7 +224,7 @@ async function packTrees(m, sources, shared) {
   return { trees: entry('city/packs/trees') };
 }
 
-function prevSource(m, r) { const p = readPacks(m); return p && p.sources ? p.sources[r] : null; }
+function prevSource(m, r, part) { const p = readPacks(m); const s = p && (p.sourceParts && p.sourceParts[part] ? p.sourceParts[part] : p.sources); return s ? s[r] : null; }
 
 // ------------------------------------------------------------------ pinned heights split by area
 async function packPins(m, sources) {
@@ -235,7 +235,7 @@ async function packPins(m, sources) {
   sources[rel(src)] = h;
   const outDir = path.join(mapDir(m), 'terrain', 'packs', 'pins');
   const entry = { pins: 'terrain/packs/pins/index.json' };
-  if (!FORCE && prevSource(m, rel(src)) === h && fs.existsSync(path.join(outDir, 'index.json'))) return entry;
+  if (!FORCE && prevSource(m, rel(src), 'pins') === h && fs.existsSync(path.join(outDir, 'index.json'))) return entry;
   const raw = zlib.inflateSync(fs.readFileSync(src));
   const hl = raw.readUInt32LE(0), hdr = JSON.parse(raw.subarray(4, 4 + hl).toString('utf8'));
   const ib = zlib.inflateSync(fs.readFileSync(idxBin)), ihl = ib.readUInt32LE(0), idx = JSON.parse(ib.subarray(4, 4 + ihl).toString('utf8'));
@@ -499,9 +499,9 @@ for (const m of MAPS) {
   if (CHECK) {
     const p = readPacks(m);
     if (!p) { console.log(`[${m}] packs.json missing`); stale++; continue; }
-    for (const [r, h] of Object.entries(p.sources || {})) {
+    for (const [part, r, h] of sourceEntries(p)) {
       const f = path.join(ROOT, r);
-      if (!fs.existsSync(f) || fileSha(f) !== h) { console.log(`[${m}] stale: ${r} changed since packs.json was written`); stale++; }
+      if (!fs.existsSync(f) || fileSha(f) !== h) { console.log(`[${m}] stale: ${r} changed since packs.json was written (${part})`); stale++; }
     }
     for (const r of packFiles(p, m)) if (!fs.existsSync(path.join(mapDir(m), r))) { console.log(`[${m}] missing pack file ${r}`); stale++; }
     continue;
@@ -510,7 +510,10 @@ for (const m of MAPS) {
   const out = { version: VERSION, note: 'written by tools/assets/packs.mjs; paths relative to this directory', terrain: {}, city: {}, airports: {} };
   const old = readPacks(m) || {};
   Object.assign(out.terrain, old.terrain || {});
-  if (ONLY.has('water')) Object.assign(out.terrain, await packWater(m, sources.water = {}));
+  // (a rebuilt part whose source is gone leaves no entry: the game must not keep loading its old output)
+  if (ONLY.has('water')) { delete out.terrain.waterDepthSmall; delete out.terrain.waterDepthTiny; }
+  if (ONLY.has('pins')) delete out.terrain.pins;
+  if (ONLY.has('water')) Object.assign(out.terrain, await packWater(m, sources.water = {}) || {});
   if (ONLY.has('pins')) Object.assign(out.terrain, await packPins(m, sources.pins = {}) || {});
   if (ONLY.has('atlas')) Object.assign(out.city, await packAtlas(m, sources.atlas = {}, shared) || {}); else if (old.city) for (const k of ['atlasSmall', 'atlasTiny']) if (old.city[k]) out.city[k] = old.city[k];
   if (ONLY.has('trees')) Object.assign(out.city, await packTrees(m, sources.trees = {}, shared) || {}); else if (old.city && old.city.trees) out.city.trees = old.city.trees;
@@ -530,6 +533,13 @@ for (const m of MAPS) {
   console.log(`[${m}] packs.json: ${JSON.stringify({ terrain: out.terrain, city: { ...out.city, trees: out.city.trees && { lod1: out.city.trees.lod1, lod0: out.city.trees.lod0 } } })}`);
 }
 if (CHECK) { console.log(stale ? `${stale} problem(s): run node tools/assets/packs.mjs` : 'packs up to date'); process.exit(stale ? 1 : 0); }
+
+/** [part, source, sha] of a packs.json: per part (the same file read by two parts, e.g. a tree GLB by trees and
+ *  prewarm, is checked against each part's own record; the flat list keeps only the last), else the flat list. */
+function sourceEntries(p) {
+  if (p.sourceParts) return Object.entries(p.sourceParts).flatMap(([part, s]) => Object.entries(s || {}).map(([r, h]) => [part, r, h]));
+  return Object.entries(p.sources || {}).map(([r, h]) => ['', r, h]);
+}
 
 function packFiles(p, m) {
   const out = [];

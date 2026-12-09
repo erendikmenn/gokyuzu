@@ -61,7 +61,9 @@ for (const map of ['sf', 'ist']) {
   const packs = JSON.parse(fs.readFileSync(pj, 'utf8'));
   const at = (rel) => path.join(dir, rel);
   // 1. freshness + files
-  const stale = Object.entries(packs.sources || {}).filter(([r, h]) => !fs.existsSync(path.join(ROOT, r)) || sha(path.join(ROOT, r)) !== h).map(([r]) => r);
+  // per part when packs.json has them (tools/assets/packs.mjs sourceParts: a file two parts read, each part's own record)
+  const entries = packs.sourceParts ? Object.values(packs.sourceParts).flatMap((s) => Object.entries(s || {})) : Object.entries(packs.sources || {});
+  const stale = [...new Set(entries.filter(([r, h]) => !fs.existsSync(path.join(ROOT, r)) || sha(path.join(ROOT, r)) !== h).map(([r]) => r))];
   check(`${map}: pack sources unchanged`, !stale.length, stale.slice(0, 5).join(', '));
   const t = packs.terrain || {}, c = packs.city || {};
   // 2. sizes
