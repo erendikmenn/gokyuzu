@@ -435,6 +435,33 @@ for (const sc of HSCEN) runScenario('uh60', sc, true);
     && names[0] === 'HDG ALT' && names[names.length - 1] === 'LOC G/S APP' && names.includes('NAV CLB'), names.slice(0, 4).join(', '));
 }
 
+// NF-5 stall warning (stallWarner: AoA lead from the law's last AoA command) at the first frame after a reset: the
+// command is invalid until the law has run (JS and WASM alike, the measured AoA alone), also on a model reused after a
+// full aft pull (its old command must not light the warning)
+{
+  const js = createFixedWingModel(SPECS.nf5, {}), wm = createWasmFixedWing(fdm, SPECS.nf5, {});
+  const start = { x: 0, z: 0, heading: 0, altitude: 10000, speed: 125 };
+  const opts = { throttle: 1, gearDown: false, flapIndex: 0, verticalSpeed: 0 };
+  const out = [];
+  for (const reused of [false, true]) {
+    for (const m of [js, wm]) {
+      if (reused) {
+        m.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: 160 }, world, opts);
+        const i = { pitch: 0, roll: 0, yaw: 0, throttle: 1, brake: 0 };
+        m.step(0, i, world);
+        for (let k = 0; k < 240; k++) { i.pitch = 1; m.step(1 / 60, i, world); }
+      }
+      m.reset(start, world, opts);
+      m.step(0, { pitch: 0, roll: 0, yaw: 0, throttle: 1, brake: 0 }, world);
+    }
+    out.push({ reused, js: js.warnings.stall, wasm: wm.warnings.stall, aoa: js.aoa });
+  }
+  check('WASM nf5: stall warning after reset + step(0) equals JS (fresh model and one reused after a full aft pull)',
+    out.every((o) => o.js === o.wasm) && out[0].js === out[1].js,
+    out.map((o) => `${o.reused ? 'reused' : 'fresh'}: AoA ${o.aoa.toFixed(3)}°, js ${o.js} / wasm ${o.wasm}`).join('; '));
+  wm.dispose();
+}
+
 let failed = 0;
 console.log('\n=== WASM flight model through the snapshot ' + '='.repeat(60));
 for (const r of rows) { if (!r.ok) failed++; console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name.padEnd(110)} ${r.detail}`); }

@@ -1137,7 +1137,7 @@ impl FixedWing {
         if self.takeoff_mode && self.agl / FT > clamp(-1083.0 + 8.333 * (self.ad.ias / KT), 500.0, 1000.0) { self.takeoff_mode = false; }
         if !self.wow && self.agl > 3.0 {
             let wn = |k: Warn| self.warnings[k as usize];
-            if wn(Warn::Stall) || wn(Warn::LowEnergy) || wn(Warn::LowSpeed) || wn(Warn::AlphaFloor) || self.stalled || (self.law == Law::Airbus && self.fcs.alpha_prot) { self.low_speed_at = self.time; }
+            if (wn(Warn::Stall) && !self.s.stall_warner) || wn(Warn::LowEnergy) || wn(Warn::LowSpeed) || wn(Warn::AlphaFloor) || self.stalled || (self.law == Law::Airbus && self.fcs.alpha_prot) { self.low_speed_at = self.time; }
             if self.stalled || (wn(Warn::Stall) && self.law == Law::Conventional) { self.stall_at = self.time; }
         }
     }
@@ -1171,7 +1171,8 @@ impl FixedWing {
             let mut a = ad.alpha;
             if self.s.stall_warner {
                 if self.warnings[Warn::Stall as usize] { a_warn -= 1.0 * DEG; }
-                a += 0.5 * m::max2(0.0, self.fcs.a_cmd - ad.alpha);
+                let ac = self.fcs.a_cmd;
+                if ac > ad.alpha { a += 0.5 * (ac - ad.alpha); }
             }
             stall = stall || a > a_warn;
         }

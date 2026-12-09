@@ -46,14 +46,17 @@ açısından başlıyordu.
 
 Fable incelemesinden sonra ikinci turda sıkılaştırıldı.
 
-- **g komutu tavanı:** `fixedwing-fcs.js` / `fcs.rs` içinde `aG = min(aMax, stall − 4°)`, yalnız `fighter`
-  kanunu için. g komutu ve otopilot bu tavanı kullanıyor (CL ≈ 0,97 CLmax, dönüş performansı kaybı ≈ %3).
+- **g komutu tavanı:** `fixedwing-fcs.js` / `fcs.rs` içinde `aG = min(aMax, stall − fcs.alphaCapMargin)`. Tavan yalnız
+  bu anahtarı taşıyan `fighter` kanunlu uçaklarda etkin: NF-5 ve F-22, ikisinde de 4°. g komutu ve otopilot bu tavanı kullanıyor (CL ≈ 0,97 CLmax, dönüş performansı kaybı ≈ %3).
   - Sürekli dönüşte hız düştükçe AoA tavanı ≈ 1,5° aşıyor. 4°'lik pay, bu aşmayı uyarı eşiğinin altında tutuyor;
     ilk turdaki 3° pay buna yetmiyordu.
 - **Post-stall rampası:** çubuk yarıyı geçince, g talebi `aG`'de karşılanamıyorsa (`nForAlpha(aG) < n`) komut
   `aOver = aG + (aMax − aG)·k²` oluyor. Rampa tavandan başladığı için iki bölge sıçramasız birleşiyor.
   - Eskideki `max(…, alphaForN(n))` taban terimi kaldırıldı; artık ölü koddu.
-- **F-16 değişmiyor:** 25° < stall − 4° olduğundan F-16 bit-identical.
+- **F-16 değişmiyor:** anahtarı yok, yani `aG = aMax`. F-16 yapı gereği bit-identical.
+  - İkinci turda tavan bütün savaş uçaklarına uygulanıyordu. Alternatif flaplar açıkken M0,9–1,05'te stall açısı
+    ≈ 28,8°'ye iniyor ve stall − 4° 25°'in altına düşüyordu (13 km, M0,95: komut 24,77°; Codex). Anahtarlı biçim
+    bunu kaldırdı.
 - **NF-5 stall uyarısı stall'dan önce:** yeni spec anahtarları `fcs.stallWarner: true` ve `shakerCL: 0.99`.
   `warnings.stall` (0,2 s'de bir güncellenir) şöyle çalışıyor:
   - **Eşik:** 737'nin stick shaker'ı gibi CL = 0,99 CLmax'ta yanıyor. Bu, Mach'a göre stall'dan 2,0–2,5° önce
@@ -62,6 +65,17 @@ Fable incelemesinden sonra ikinci turda sıkılaştırıldı.
   - **AoA hızı öncüsü:** karşılaştırmada AoA yerine `α + ½·max(0, aCmd − α)` kullanılıyor. Bu, kanunun AoA
     izleme döngüsüne göre AoA'nın ≈ 0,35 s sonraki değeri. Hızlı tam çekişte uyarı stall'dan ≈ 0,5 s önce
     geliyor. g komutu tavanda iken `aCmd = aG` olduğundan bu öncü yanlış uyarı üretmiyor.
+- **Başlangıç:** `aCmd` iki ikizde de NaN ile başlıyor ve reset'te yeniden NaN oluyor. Kanunun ilk AoA komutuna
+  kadar uyarı yalnız ölçülen AoA'ya bakıyor.
+  - Eskiden JS'te `undefined` (uyarı kapalı), Rust'ta 0 (ölçülen AoA kullanılıyor) idi. Bu, 10 km'de `step(0)`
+    sonrası JS ile WASM'ın ayrılmasına yol açıyordu.
+  - Yeniden kullanılan bir modelde önceki uçuşun komutu da artık uyarı yakmıyor.
+- **Kaza nedeni:** `stallWarner` uçaklarında ön uyarı tek başına `_lowSpeedAt`'i güncellemiyor (stall ve `lowSpeed`
+  güncellemeye devam ediyor). Eskiden 400 kt'ta uyarı yanınca kaza nedeni "Hız çok düştü" yazılabiliyordu.
+- **Kokpit HUD'ı (`src/avionics/hud.js`):** STALL yazısı yalnız modelin `warnings.stall` uyarısından geliyor.
+  - Eskiden ayrıca `aoa > 25` eşiği de vardı. F-16'nın limiter'ı tam çekişte 25°'yi tuttuğu (geçişte 26–30°'ye
+    çıktığı) için, model stall'da değilken F-16 kokpitinde STALL yanıp sönüyordu.
+  - Bu, staging geri bildirimindeki "stall moduna düşüyorum" algısının F-16'daki olası açıklaması.
 - **Uyarıyla gelenler:** HUD'da kırmızı STALL, buffet sesi (0,55) ve kamera titreşimi (0,8). Bunların hepsi zaten
   `warnings.stall`'a bağlıydı. Eski kodda uyarı stall'dan sonra yanıyordu (0,15 s'ye kadar geç).
 
@@ -94,6 +108,13 @@ Türbülansta sınıra yakın uçarken gelen uyarılar fizikseldir: rüzgar darb
   - 49eefb6'da (ilk tur) 0,5 @300 ve 0,6 @250'de uyarı verdiği için NF-5 düşüyor.
 - **F-16, tam çekiş:** 200 / 250 / 350 KIAS, 20 s. Stall yok, AoA stall'ın en az 4° altında. Bu bir regresyon
   koruması.
+- **F-16, alternatif flaplar:** 13 km, M0,95, tam çekiş. AoA komutu 25° (stall ≈ 28,8°). 4bb4c0c'de düşüyor.
+- **Dönüş testlerinin pilotu:** 60° yatışla çekerek tırmanan bir dönüş uçuruyor. Burun 75°'yi geçince koşu bitiyor
+  ve gerçekleşen yatış 50–85° aralığında olmalı. Eskiden F-22, takla atıp 153° yatışla bitirdiği hâlde geçiyordu.
+- **NF-5, 400 KIAS:** 1 s'de tam çekiş, uyarı yanınca −0,2 çubuk. Stall yok, uyarı sönüyor, `_lowSpeedAt`
+  işaretlenmiyor. 4bb4c0c'de düşüyor.
+- **`tests/sim-wasm.test.mjs`:** NF-5'te reset + `step(0)` sonrası `warnings.stall` JS = WASM. Hem yeni model hem
+  tam çekişten sonra yeniden kullanılan model sınanıyor.
 - **NF-5, 1 s'de tam çekiş:** 160 / 250 / 400 KIAS. Stall var, uyarı en az 0,3 s önce geliyor. Bunlara ek olarak:
   - 0,7 çubuk @300'de uyarı var, stall yok.
   - Hafif türbülansta 0,7 çubuk @250'de uyarı en fazla 3 kez değişiyor (49eefb6'da 9 kez).
@@ -104,3 +125,5 @@ Türbülansta sınıra yakın uçarken gelen uyarılar fizikseldir: rüzgar darb
 - Kamera titreşimi ve buffet sesi FDM'in kademeli `buffet` değerini (stall − 4°'den başlıyor) kullanmıyor; yalnız
   `stalled` / `warnings.stall` bayraklarını kullanıyor. Bu yüzden titreşim uyarı ile birlikte tek basamakta geliyor. Kademeli bir titreşim UI tarafında ayrı bir iş.
 - `tools/qa/flight-audit.mjs`, NF-5 için tavan referansı olmadığından çöküyor (`refs.v`).
+- **F-22 post-stall rampası:** `n − nForAlpha(aG)` sıfırı geçtiğinde komut tek karede ≈ 31°'den 60°'ye sıçrıyor.
+  Staging'de de var; rampanın g fazlasıyla sürekli artması ayrı bir iş.

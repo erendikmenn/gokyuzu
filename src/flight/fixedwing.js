@@ -903,7 +903,8 @@ export class FixedWingModel {
     // low-speed states the pilot flew into (crash cause, see _crash)
     const w = this.warnings;
     if (!this.wow && this.agl > 3) {
-      if (w.stall || w.lowEnergy || w.lowSpeed || w.alphaFloor || this.stalled || (this.law === 'airbus' && this.fcs.st.alphaProt)) this._lowSpeedAt = this._time;
+      // (the stallWarner jets' warning comes ahead of the stall, at any speed: not a low-speed state by itself)
+      if ((w.stall && !this.spec.fcs.stallWarner) || w.lowEnergy || w.lowSpeed || w.alphaFloor || this.stalled || (this.law === 'airbus' && this.fcs.st.alphaProt)) this._lowSpeedAt = this._time;
       if (this.stalled || (w.stall && this.law === 'conventional')) this._stallAt = this._time;
     }
   }
@@ -936,7 +937,8 @@ export class FixedWingModel {
       let a = ad.alpha;
       if (spec.fcs.stallWarner) {
         if (w.stall) aWarn -= 1 * DEG;
-        a += 0.5 * Math.max(0, this.fcs.st.aCmd - ad.alpha);
+        const ac = this.fcs.st.aCmd;      // NaN after a reset until the law's first AoA command: the measured AoA
+        if (ac > ad.alpha) a += 0.5 * (ac - ad.alpha);
       }
       stall = stall || a > aWarn;
     }

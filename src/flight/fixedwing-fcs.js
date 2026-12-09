@@ -42,6 +42,7 @@ export function createFCS(m) {
     nCmd: 1, qCmd: 0, pCmd: 0, uReq: 0,
     alphaMax: 0, alphaProtA: 0, alphaFloorA: 0,
     assistT: 0,
+    aCmd: NaN,              // last AoA command of the pitch law (NaN until the first one after a reset)
   };
 
   // ---------------------------------------------------------------------------------------------- helpers
@@ -166,10 +167,10 @@ export function createFCS(m) {
     const kL = pitchLoopScale();
     st.kL = kL;
     // AoA limits of the law (config dependent for the airbus: alpha max just below the stall)
-    // aG: AoA cap of the g command (and the autopilot). The fighter law's AoA limit may sit above the stall (NF-5 26°,
-    // F-22 post-stall 60°): the g command alone stays 4° below it (CL ≈ 0.97 CLmax; the AoA overshoots the cap by
-    // ≈ 1.5° as the speed bleeds in a sustained turn) — only the stick past half travel drives the wing beyond CLmax
-    // (aOver below, from aG up). F-16: 25° < stall − 4°, unchanged.
+    // aG: AoA cap of the g command (and the autopilot). Where the fighter law's AoA limit sits above the stall (NF-5
+    // 26°, F-22 post-stall 60°: fcs.alphaCapMargin) the g command alone stays that margin (4°) below it (CL ≈ 0.97
+    // CLmax; the AoA overshoots the cap by ≈ 1.5° as the speed bleeds in a sustained turn) — only the stick past half
+    // travel drives the wing beyond CLmax (aOver below, from aG up). Without the key (F-16) aG = aMax.
     let aMax, aG, aMin = Math.max(lp.alphaStallNeg + 2 * DEG, (F.alphaMin ?? -10) * DEG);
     if (law === 'airbus' || law === 'conventional') {
       // protection thresholds as fractions of CLmax (so they scale with the Mach-reduced buffet boundary):
@@ -189,7 +190,7 @@ export function createFCS(m) {
       aMax = Math.min((F.alphaLimit ?? 25) * DEG, lp.alphaStall + 25 * DEG);
       st.alphaMax = aMax;
     }
-    aG = law === 'fighter' ? Math.min(aMax, lp.alphaStall - 4 * DEG) : aMax;
+    aG = law === 'fighter' && F.alphaCapMargin != null ? Math.min(aMax, lp.alphaStall - F.alphaCapMargin * DEG) : aMax;
 
     // flight law demand
     let uAir, qCmd;
@@ -443,6 +444,7 @@ export function createFCS(m) {
     st.flare = false; st.flareT = 0;
     st.alphaProt = false; st.highSpeed = false; st.alphaFloor = false;
     st.assistT = airborne ? 2 : 0; st.assist = 0; st.trimTarget = null;
+    st.aCmd = NaN;
   }
 
   return { st, update, reset, nLevel, ndiPitch };

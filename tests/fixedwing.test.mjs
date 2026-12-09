@@ -736,9 +736,13 @@ for (const id of IDS) {
       f.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: tasFromCas(kts * KT, 3000) }, world, { throttle: 1, gearDown: false, flapIndex: 0, verticalSpeed: 0 });
       if (turbulence) f.setWeather({ turbulence });
       const inp = input({ throttle: 1 });
-      const o = { stalled: 0, warn: 0, warnT: null, stallT: null, rel: -99, flips: 0 };
+      const o = { stalled: 0, warn: 0, warnT: null, stallT: null, rel: -99, flips: 0, bankLo: 999, bankHi: -999, f };
       let was = false;
+      // the held bank and pull make a climbing turn (the speed bleeds); the run ends where the nose passes 75° (over
+      // the top the bank is no longer a 60° turn), the bank is checked over the run
       fly(f, world, inp, 2 + secs, 1 / 60, (t, f, inp) => {
+        if (f.pitch > 75) return false;
+        if (t > 4) { o.bankLo = Math.min(o.bankLo, f.roll); o.bankHi = Math.max(o.bankHi, f.roll); }
         inp.roll = clamp(0.05 * (60 - f.roll) - 0.02 * f.ad.p * DEG, -1, 1);
         inp.pitch = t < 2 ? 0 : ramp ? Math.min(stick, ((t - 2) / ramp) * stick) : stick;
         if (f.stalled) { o.stalled++; if (o.stallT == null) o.stallT = t; }
@@ -750,23 +754,48 @@ for (const id of IDS) {
     };
     {
       const runs = [[0.3, 160], [0.3, 250], [0.5, 160], [0.5, 250], [0.5, 300], [0.6, 250]].map(([s, k]) => ({ s, k, ...turn(s, k) }));
-      const bad = runs.filter((r) => r.stalled || r.warn);
-      check(id, 'Loaded turn, full throttle, 60° bank, stick 0.3 / 0.5 / 0.6 for 20 s @160–300 KIAS: never stalled, no stall warning',
-        !bad.length, runs.map((r) => `${r.s}@${r.k}: α−αs ${r.rel.toFixed(1)}°${r.stalled ? ' STALL' : ''}${r.warn ? ' WARN' : ''}`).join(', '));
+      const bad = runs.filter((r) => r.stalled || r.warn || r.bankLo < 50 || r.bankHi > 85);
+      check(id, 'Loaded turn, full throttle, 60° bank (50–85° flown), stick 0.3 / 0.5 / 0.6 for 20 s @160–300 KIAS: never stalled, no stall warning',
+        !bad.length, runs.map((r) => `${r.s}@${r.k}: α−αs ${r.rel.toFixed(1)}°, bank ${r.bankLo.toFixed(0)}–${r.bankHi.toFixed(0)}°${r.stalled ? ' STALL' : ''}${r.warn ? ' WARN' : ''}`).join(', '));
     }
     if (id === 'f16') {
       const runs = [200, 250, 350].map((k) => ({ k, ...turn(1, k) }));
       check(id, 'Loaded turn, full throttle, 60° bank, full aft for 20 s @200 / 250 / 350 KIAS: the limiter keeps it out of the stall',
         runs.every((r) => !r.stalled && !r.warn && r.rel < -4), runs.map((r) => `${r.k}: α−αs ${r.rel.toFixed(1)}°`).join(', '));
+      // alternate flaps down at 13 km, M0.95 (the stall AoA drops to ≈ 28.8°): full aft still commands the 25° limiter
+      // (no cap below the stall without fcs.alphaCapMargin)
+      const fl = model(id);
+      fl.reset({ x: 0, z: 0, heading: 0, altitude: 13000, speed: tasFromCas(277 * KT, 13000) }, world, { throttle: 1, gearDown: false, flapIndex: 1, verticalSpeed: 0 });
+      fl.command('flapsDown');
+      const fi = input({ throttle: 1 });
+      let lo = Infinity, stall0 = 0;
+      fly(fl, world, fi, 1, 1 / 60, (t, f, inp) => { inp.pitch = 1; if (t > 0.33) { lo = Math.min(lo, f.fcs.st.aCmd * DEG); stall0 = f.lp.alphaStall * DEG; } });
+      check(id, 'Alternate flaps, 13 km, M0.95, full aft: the AoA command is the 25° limit (stall ≈ 28.8°, no cap below it)',
+        Math.abs(lo - 25) < 1e-9, `min AoA command ${lo.toFixed(3)}°, stall ${stall0.toFixed(2)}°`);
     } else if (id === 'nf5') {
       // full aft over 1 s: stalls (no limiter), the warning comes first; 0.7 stick @300: the warning without the stall;
       // light turbulence at the edge: the warning does not chatter (hysteresis)
       const runs = [160, 250, 400].map((k) => ({ k, ...turn(1, k, 1) }));
       const edge = turn(0.7, 300);
       const gust = turn(0.7, 250, 0, 20, 'light');
+      // 400 KIAS, full aft over 1 s, pushed (−0.2) as soon as the warning lights: no stall, the warning goes out again
+      // (the hysteresis lets go), and the warning alone at speed is not a low-speed state (crash cause)
+      const ef = model(id), ei = input({ throttle: 1 });
+      ef.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: tasFromCas(400 * KT, 3000) }, world, { throttle: 1, gearDown: false, flapIndex: 0, verticalSpeed: 0 });
+      let litAt = null, efStalled = 0;
+      fly(ef, world, ei, 6, 1 / 60, (t, f, inp) => {
+        if (f.warnings.stall && litAt == null) litAt = t;
+        if (f.stalled) efStalled++;
+        inp.roll = clamp(0.05 * (60 - f.roll) - 0.02 * f.ad.p * DEG, -1, 1);
+        inp.pitch = t < 2 ? 0 : litAt != null ? -0.2 : Math.min(1, t - 2);
+      });
+      const lowSpeedAt = ef._lowSpeedAt;
+      const off = litAt != null && !ef.warnings.stall && !efStalled;
       check(id, 'Loaded turn, full aft over 1 s @160 / 250 / 400 KIAS: stalls, the stall warning ≥ 0.3 s earlier; 0.7 stick @300: warning, no stall; light turbulence 0.7 @250: ≤ 3 warning changes',
         runs.every((r) => r.stallT != null && r.warnT != null && r.stallT - r.warnT >= 0.3) && edge.warn > 0 && !edge.stalled && gust.flips <= 3,
         runs.map((r) => `${r.k}: warning ${r.warnT?.toFixed(2)} s, stall ${r.stallT?.toFixed(2)} s`).join(', ') + `; 0.7: warn ${edge.warn} fr, stalled ${edge.stalled} fr; gusts: ${gust.flips} changes`);
+      check(id, '400 KIAS full aft, pushed at the warning: no stall, the warning goes out; not a low-speed state (crash cause)',
+        off && lowSpeedAt < -1e8, `warning at ${litAt?.toFixed(2)} s, at the end ${ef.warnings.stall}, stalled ${efStalled} fr, low-speed mark ${lowSpeedAt < -1e8 ? 'none' : lowSpeedAt.toFixed(2) + ' s'}`);
     }
     // roll rate
     const r = model(id);
