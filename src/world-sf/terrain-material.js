@@ -301,6 +301,7 @@ export function applyWaterDefine(m) {
 }
 
 export function createTerrainMaterial(shared, tile, batch = null) {
+  const arr = !batch && !!tile.uImgArr;   // (WebGL only: the batch exists only there)
   const ocean = terrainMaterialState.ocean;
   const m = new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0.0, color: 0xffffff });
   m.name = 'sf-terrain';
@@ -326,6 +327,12 @@ export function createTerrainMaterial(shared, tile, batch = null) {
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + FRAG_SPEC)
       .replace('#include <lights_fragment_begin>', LIGHTS_BEGIN_SUNVIS);
     if (exp) sh.fragmentShader = patchTerrainFragment(sh.fragmentShader);
+    if (arr) {   // a tile mesh whose imagery is a texture array layer (terrain.js: no free batch slot)
+      sh.fragmentShader = sh.fragmentShader
+        .replace('uniform sampler2D uImg;', 'uniform highp sampler2DArray uImgArr;\nuniform float uImgLayer;')
+        .replace('texture2D(uImg, vSfUv)', 'texture(uImgArr, vec3(vSfUv, uImgLayer))');
+      if (/\buImg\b/.test(sh.fragmentShader)) throw new Error('terrain array-layer mesh: uImg left in the fragment shader');
+    }
     if (batch) {
       const f = sh.fragmentShader;
       sh.fragmentShader = f
@@ -338,7 +345,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   // defines (SF_WATER) are part of WebGL's program key; the node path's graph cache key has no defines, so the water
   // level is in this key too (same partition of programs on WebGL)
   // (?mapexp: MAPEXP is a define too, so its level is in the key: 'x' + exp)
-  const b = batch ? 'b' + batch.row : '';   // (instanced batch variant: its own program; a material is never shared by both)
+  const b = batch ? 'b' + batch.row : arr ? 'a' : '';   // (instanced batch / array-layer mesh variants: their own programs)
   m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + b : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + b;
   m.userData.uniforms = { ...shared, ...tile };   // (the node path's port reads them per tile: src/world-sf/node/terrain.js)
   m.userData.sfId = _id++;

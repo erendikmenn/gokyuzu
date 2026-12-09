@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState } from './terrain-material.js';
 import { createHorizonRing } from './terrain-horizon.js';
-import { createTerrainBatch, terrainBatchSupported } from './terrain-batch.js';
+import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terrain-batch.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
@@ -248,11 +248,12 @@ export async function createTerrain(ctx) {
   object.name = 'sf-terrain';
   object.add(createHorizonRing({ rootMinX: RX, rootMinZ: RZ, rootSize: ROOT, waveUniform: shared.uWaveTex, oceanGLSL: other ? ctx.map.horizonGLSL : null }));
   // instanced tiles (terrain-batch.js): WebGL only, not with the ?mapexp prototype (its slice tiles and fragment patch);
-  // ?terrainbatch=0 keeps one mesh per tile. (A tile mesh appears only when the imagery pool is full: its program is not
-  // prewarmed then and compiles at that moment.)
+  // ?terrainbatch=0 keeps one mesh per tile. (A tile mesh appears only when the imagery pool or the geometry atlas is
+  // full: its program is not prewarmed then and compiles at that moment.)
   const batch = terrainBatchSupported(renderer) && q.get('terrainbatch') !== '0' && !terrainMaterialState.exp
     ? createTerrainBatch({
       renderer, perim: perimeter(), index: getSharedIndex(), maxTiles: qual.maxTiles, maxLayers: () => qual.maxTex,
+      maxSlots: Math.floor(queryNumber(q, 'terrainslots', Infinity, 1, 1e6)),   // (test switch: a small atlas, tile meshes when it is full)
       aniso: () => Math.min(qual.aniso, maxAniso), parent: object,
       makeMaterial: (u, b) => createTerrainMaterial(shared, u, b),
     }) : null;
@@ -262,7 +263,7 @@ export async function createTerrain(ctx) {
   let inflight = 0;
   const pending = new Set();
   const built = [];                // loaded, waiting for GPU upload/build
-  let loadedCount = 0, texCount = 0;
+  let loadedCount = 0, texCount = 0, meshLayer = 0;
   const loadedSet = new Set();
 
   function request(n, prio) {
@@ -509,15 +510,17 @@ export async function createTerrain(ctx) {
     const xf = new THREE.Vector4(1, 1, 0, 0);
     let tex = emptyTex;
     if (src && (src.tex || src.bimgOwn)) {
-      tex = src.tex || emptyTex;   // (pooled source: the tile is batched, processBuilt waits for a free slot)
+      tex = src.tex || emptyTex;   // (pooled source: batched, or with no free slot a mesh sampling that layer)
       xf.set(1 / src.size, 1 / src.size, (n.x0 - src.x0) / src.size, (n.z0 - src.z0) / src.size);
     }
     const texel = (src ? src.size : n.size) / 512;
     n.uMorph = { value: 1 };
     const hmin = Math.min(n.hmin, n.hmax) - skirt, hmax = n.hmax;
     // batch: a geometry slot + the imagery source's layer (none: layer 0) instead of a mesh; a tile whose imagery source
-    // kept a 2D texture (pool full) or that finds no slot stays a mesh
-    if (batch && !(src && src.tex)) {
+    // kept a 2D texture (pool full) stays a mesh, and one that finds no free slot (atlas full) a mesh too, sampling its
+    // source's array layer (terrain-batch.js tilePlacement: the build queue never waits for a slot)
+    let place = tilePlacement(batch, src);
+    if (place === 'batch') {
       const slot = batch.addGeometry(pos, py, nor, n.sunVis);
       if (slot >= 0) {
         n.bslot = slot; n.bskirt = skirt; n.bxf = xf; n.btexel = texel;
@@ -531,6 +534,7 @@ export async function createTerrain(ctx) {
         loadedSet.add(n);
         return;
       }
+      place = src && src.bimgOwn ? 'mesh-layer' : 'mesh';   // (not reached: a slot was free)
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -546,7 +550,9 @@ export async function createTerrain(ctx) {
     g.setIndex(getSharedIndex());
     g.boundingBox = new THREE.Box3(new THREE.Vector3(0, hmin, 0), new THREE.Vector3(n.size, hmax, n.size));
     g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
-    const mat = createTerrainMaterial(shared, { uImg: { value: tex }, uImgXform: { value: xf }, uTile: { value: new THREE.Vector4(n.size / Q, texel, 0, 0) }, uMorph: n.uMorph });
+    if (place === 'mesh-layer') meshLayer++;
+    const img = place === 'mesh-layer' ? { uImgArr: { value: src.bimgOwn.chunk.tex }, uImgLayer: { value: src.bimgOwn.layer } } : { uImg: { value: tex } };
+    const mat = createTerrainMaterial(shared, { ...img, uImgXform: { value: xf }, uTile: { value: new THREE.Vector4(n.size / Q, texel, 0, 0) }, uMorph: n.uMorph });
     const mesh = new THREE.Mesh(g, mat);
     mesh.position.set(n.x0, 0, n.z0);
     mesh.matrixAutoUpdate = false;
@@ -702,7 +708,6 @@ export async function createTerrain(ctx) {
       const n = built[k];
       if (n.parent && n.parent.state !== READY) { k++; continue; }
       if (n.bitmap && tex >= maxTex) { k++; continue; }
-      if (batch && !batch.slotsFree()) break;   // batch full (streaming burst): wait for evict(); the parent stays on screen
       if (n.bitmap) tex++;
       built.splice(k, 1);
       buildNode(n);
@@ -711,7 +716,7 @@ export async function createTerrain(ctx) {
 
   function evict() {
     // (batch: never more resident tiles than its geometry slots minus a margin; they are fixed at creation, a live
-    // quality change can raise maxTiles above them and processBuilt would wait for a slot forever)
+    // quality change can raise maxTiles above them, and tiles beyond the slots are built as meshes: this keeps those few)
     const MAX_TEX = qual.maxTex, MAX_TILES = batch ? Math.min(qual.maxTiles, batch.slots - 32) : qual.maxTiles;
     if (loadedCount <= MAX_TILES && texCount <= MAX_TEX) return;
     const cands = [];
@@ -924,5 +929,6 @@ export async function createTerrain(ctx) {
     },
     /** Instanced tiles (terrain-batch.js): null with ?terrainbatch=0 / WebGPU. */
     batch: batch ? batch.stats : null,
+    batchMeshLayer: () => meshLayer,   // tiles built as meshes on an array layer (no free batch slot), cumulative
   };
 }
