@@ -192,22 +192,28 @@ export function createRig(gltfScene) {
 
   // ---------------- canopy material (gold ITO coating, iridescent)
   const canopy = node('canopy');
-  const glassMats = [];
+  const glassMeshes = [];
+  const exteriorGlass = new THREE.MeshPhysicalMaterial({
+    name: 'f22_canopy_rt', color: 0x392f22, metalness: 0.68, roughness: 0.095,
+    transparent: true, opacity: 0.50, iridescence: 0.16, iridescenceIOR: 1.65,
+    iridescenceThicknessMinimum: 95, iridescenceThicknessMaximum: 155,
+    specularColor: 0xffdeaa, envMapIntensity: 1.1, side: THREE.FrontSide, depthWrite: false,
+  });
+  // The pilot looks through the inner face with the approved, lighter transmission tint.
+  const interiorGlass = exteriorGlass.clone();
+  interiorGlass.setValues({
+    color: 0xac661c, metalness: 0.48, roughness: 0.10, opacity: 0.10, iridescence: 0.12,
+    iridescenceThicknessMinimum: 130, iridescenceThicknessMaximum: 230, specularColor: 0xffbd61, side: THREE.DoubleSide,
+  });
   if (canopy) {
     canopy.traverse((o) => {
       if (!o.isMesh) return;
       const m = o.material;
       if (m && !/frame/i.test(m.name) && (m.transparent || /canopy/i.test(m.name))) {
-        const g = new THREE.MeshPhysicalMaterial({
-          name: 'f22_canopy_rt', color: 0xac661c, metalness: 0.48, roughness: 0.10,
-          transparent: true, opacity: 0.64, iridescence: 0.35, iridescenceIOR: 1.65, iridescenceThicknessRange: [130, 230],
-          specularIntensity: 1.0, specularColor: 0xffbd61, envMapIntensity: 1.1,
-          side: THREE.DoubleSide, depthWrite: false,
-        });
-        o.material = g;
+        o.material = exteriorGlass;
         o.renderOrder = 5;
         o.castShadow = false;
-        glassMats.push(g);
+        glassMeshes.push(o);
       }
     });
   }
@@ -346,7 +352,7 @@ export function createRig(gltfScene) {
     interior?.traverse((o) => { if (o.isMesh && o.material?.name === 'ck_baked') bakedInterior.push(o); });
     for (const n of ['canopy', 'hud_glass', 'hud_glass_lite', 'screen_hud', 'formation_lights', 'ab_glow_1', 'ab_glow_2']) {
       const o = node(n) || (interior && interior.getObjectByName(n));
-      if (o) o.traverse((m) => { if (m.isMesh && (n !== 'canopy' || m.material === glassMats[0] || glassMats.includes(m.material))) noShadow.push(m); });
+      if (o) o.traverse((m) => { if (m.isMesh && (n !== 'canopy' || glassMeshes.includes(m))) noShadow.push(m); });
     }
     for (const pl of plumes) pl.group.traverse((m) => { if (m.isMesh) noShadow.push(m); });
   };
@@ -518,10 +524,7 @@ export function createRig(gltfScene) {
   // cockpit view: the detailed interior (when attached) replaces interior_lite; the pilot figure is never shown inside
   function applyView() {
     const inside = view === 'cockpit';
-    for (const g of glassMats) {
-      g.opacity = inside ? 0.10 : 0.64;
-      g.iridescence = inside ? 0.12 : 0.35;
-    }
+    for (const mesh of glassMeshes) mesh.material = inside ? interiorGlass : exteriorGlass;
     const detailed = !!(interior && interior !== interiorLite);
     if (detailed) interior.visible = inside;
     if (interiorLite) interiorLite.visible = !(inside && detailed);

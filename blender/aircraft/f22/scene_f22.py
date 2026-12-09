@@ -270,7 +270,8 @@ def export_lod(ctx, target=36000):
     t2.image = bpy.data.images.load(mr)
     t2.image.colorspace_settings.name = 'Non-Color'
     MT.connect_orm(nt, t2, p)
-    canopy_lod = mat_simple('f22_canopy_lod', (0.32, 0.125, 0.022), 0.65, 0.12)
+    from exterior import canopy_material
+    canopy_lod = canopy_material('f22_canopy_lod')
     parts = []
     deps = bpy.context.evaluated_depsgraph_get()
     for ob in list(bpy.data.objects):

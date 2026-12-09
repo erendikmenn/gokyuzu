@@ -2,6 +2,7 @@
 
   Blender -b -P blender/aircraft/f22/tools/match_cycles.py -- <out_dir> <cam.json>[,...] [--scale 0.4] [--samples 48]
       [--sun elev,az,strength] [--sky strength] [--ground] [--pose ground|flight|parked|reference]
+      [--scene baked.blend]  reuse the exact UV layout saved by build.py --blend
 Writes <out_dir>/<name>_cy.png (+ _sil.png silhouettes for match_compose.py).
 """
 import bpy, sys, os, json, math
@@ -24,11 +25,15 @@ sun = [float(v) for v in opt('--sun', '35,210,3.2').split(',')]
 skys = float(opt('--sky', '0.30'))
 posek = opt('--pose', 'ground')
 os.makedirs(out, exist_ok=True)
-reset_scene()
 import scene_f22
 import renders_f22 as R
-ctx = scene_f22.build_all(bake=False)
-R.render_materials(ctx)
+scene_path = opt('--scene', None)
+if scene_path:
+    bpy.ops.wm.open_mainfile(filepath=os.path.abspath(scene_path))
+else:
+    reset_scene()
+    scene_f22.build_all(bake=False)
+R.render_materials()
 if '--ground' in argv:
     R.ground()
 for n in opt('--hide', '').split(','):

@@ -49,24 +49,36 @@ def pose(gear=1.0, nose_doors=88, main_doors=85, nozzle_open=4.0, tvc=0.0, canop
     bpy.context.view_layer.update()
 
 
-def render_materials(ctx):
-    # canopy: gold ITO-coated acrylic (thin-film interference)
-    m = bpy.data.materials.new('r_canopy')
-    m.use_nodes = True
+def render_canopy(inside=False):
+    from exterior import canopy_material, mat
+    if inside:
+        m = mat('r_canopy_inner', (0.64, 0.32, 0.065), 0.30, 0.075)
+    else:
+        m = canopy_material('r_canopy')
     p = m.node_tree.nodes['Principled BSDF']
-    p.inputs['Base Color'].default_value = (0.64, 0.32, 0.065, 1)
-    p.inputs['Roughness'].default_value = 0.075
-    p.inputs['Metallic'].default_value = 0.30
     p.inputs['IOR'].default_value = 1.49
     p.inputs['Transmission Weight'].default_value = 0.88
-    p.inputs['Thin Film Thickness'].default_value = 190.0
+    p.inputs['Thin Film Thickness'].default_value = 190.0 if inside else 125.0
     p.inputs['Thin Film IOR'].default_value = 1.7
-    p.inputs['Specular Tint'].default_value = (1.0, 0.8, 0.45, 1)
+    if inside:
+        p.inputs['Specular Tint'].default_value = (1.0, 0.8, 0.45, 1)
     try:
         p.inputs['Thin Wall'].default_value = True
     except Exception:
         pass
     bpy.data.objects['canopy'].data.materials[0] = m
+
+
+def render_materials(ctx=None):
+    import materials as MT
+    # The photo references use outdoor lighting. The GLB carries the game-calibrated atlas.
+    skin = bpy.data.materials.get('f22_skin_baked')
+    photo_base = os.path.join(MT.TEX, 'f22_basecolor_cycles.jpg')
+    if skin and os.path.isfile(photo_base):
+        bsdf = skin.node_tree.nodes['Principled BSDF']
+        base = bsdf.inputs['Base Color'].links[0].from_node
+        base.image = bpy.data.images.load(photo_base, check_existing=True)
+    render_canopy()
     # displays (emissive pages)
     def emis(name, file, strength=2.2, alpha=False):
         mm = bpy.data.materials.new(name)
@@ -330,6 +342,7 @@ def render(ctx, which='all', samples=128):
         c.rotation_euler = (0, 0, -math.pi / 2)
         shoot(os.path.join(OUT, 'planform.png'))
     if 'cockpit' in shots:
+        render_canopy(inside=True)
         setup(samples, 1920, 1080)
         sky(18, 35, 0.25, 3.4)
         flight(True)

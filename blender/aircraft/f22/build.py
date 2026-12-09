@@ -81,7 +81,7 @@ def main():
     gen_sources()
     tex = os.path.join(REPO, 'assets', 'aircraft', 'f22', 'tex')
     if not all(os.path.exists(os.path.join(tex, name))
-               for name in ('f22_basecolor.jpg', 'f22_metalrough.png', 'f22_normal.png')):
+               for name in ('f22_basecolor.jpg', 'f22_basecolor_cycles.jpg', 'f22_metalrough.png', 'f22_normal.png')):
         opts['bake'] = True
     reset_scene()
     ctx = scene_f22.build_all(bake=opts['bake'], cockpit_bake=True if opts.get('ckbake') else None)

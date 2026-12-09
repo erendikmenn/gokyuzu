@@ -204,7 +204,7 @@ def shade_texels(P, N, C, A, views):
         cx = np.interp(ss, grid, [O.can_x(t) for t in grid])
         cz = np.interp(ss, grid, [O.can_zs(t) for t in grid])
         dd = np.hypot(ax[idx] - cx, z[idx] - cz)
-        sill[idx] = np.clip(1 - np.abs(dd - 0.07) / 0.06, 0, 1)
+        sill[idx] = np.clip(1 - np.abs(dd - 0.07) / 0.026, 0, 1)
     radome = s < 2.32 + 0.06 * np.abs(np.sin(ax * 18 + z * 18))
 
     # ---------------- colours (linear)
@@ -223,12 +223,18 @@ def shade_texels(P, N, C, A, views):
     base = np.where(sh[:, None] > 0, base * (1 - sh[:, None] * 1.4).clip(0, 1) + lighter[None, :] * (sh[:, None] * 1.4).clip(0, 1),
                     base * (1 + sh[:, None] * 1.6).clip(0, 1) + darker[None, :] * (-sh[:, None] * 1.6).clip(0, 1))
     ramc = srgb_to_lin(np.array([138, 142, 146]) / 255.0)
-    rr = np.clip(ram * 0.94 + sill * 0.55, 0, 1)
+    rr = ram * 0.94
     base = base * (1 - rr[:, None]) + ramc[None, :] * rr[:, None]
     base = np.where(radome[:, None], base * 0.96, base)
     tape_col = srgb_to_lin(np.array([140, 144, 148]) / 255.0)
-    tt = np.clip(tape, 0, 1) * 0.6
+    # The forward seam tape follows the local camouflage. Limit its peak sRGB contrast
+    # to 13%, including where the tape and the thin surround of the canopy coincide.
+    fore = 1 - smoothstep(O.S_CAN1, O.S_CAN1 + 0.20, s)
+    tt = tape * 0.6 * (1 - fore)
     base = base * (1 - tt[:, None]) + tape_col[None, :] * tt[:, None]
+    forward_tape = (np.maximum(tape * fore, sill))[:, None]
+    base += forward_tape * (srgb_to_lin(lin_to_srgb(base) * 1.13) - base)
+    line *= 1 - 0.75 * fore
     base *= (1 - 0.58 * np.clip(line, 0, 1))[:, None]
     grime = fbm(P * 1.3 + 11.0, 4)
     base *= (0.96 + 0.08 * grime)[:, None]
@@ -308,6 +314,7 @@ def main(cache, src, out):
         meta = json.load(fp)
     views = {n: ViewImg(src, n, meta) for n in meta}
     color = np.zeros((H, W, 3), np.uint8)
+    cycles_color = np.zeros_like(color)
     orm = np.zeros_like(color)
     height = np.zeros((H, W), np.float32)
     for start in range(0, H, 64):
@@ -320,12 +327,18 @@ def main(cache, src, out):
         N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-6
         C = cls[y * cls.shape[0] // H, x * cls.shape[1] // W, 0].astype(np.float32)
         rgb, data, relief = shade_texels(P, N, C, ao_plane[y, x], views)
+        cycles_color[y, x] = np.rint(255 * rgb).astype(np.uint8)
+        # The game's ACES / PMREM daylight needs less reflected light from the paint.
+        # Apply the measured linear gain only to painted skin, preserving bare metal and bays.
+        paint = C < 0.2
+        rgb[paint] = lin_to_srgb(srgb_to_lin(rgb[paint]) * 0.60)
         color[y, x] = np.rint(255 * rgb).astype(np.uint8)
         orm[y, x] = np.rint(255 * data).astype(np.uint8)
         height[y, x] = relief
     nearest = ndimage.distance_transform_edt(~mask, return_distances=False, return_indices=True)
     yy, xx = nearest
     Image.fromarray(np.flipud(color[yy, xx])).save(os.path.join(out, 'f22_basecolor.jpg'), quality=94, subsampling=0)
+    Image.fromarray(np.flipud(cycles_color[yy, xx])).save(os.path.join(out, 'f22_basecolor_cycles.jpg'), quality=94, subsampling=0)
     Image.fromarray(np.flipud(orm[yy, xx])).save(os.path.join(out, 'f22_metalrough.png'))
     gy, gx = np.gradient(ndimage.gaussian_filter(height[yy, xx], 0.72))
     normal = np.stack((-gx * 1.25, -gy * 1.25, np.ones_like(gx)), axis=-1)

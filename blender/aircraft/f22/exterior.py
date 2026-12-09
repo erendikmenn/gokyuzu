@@ -54,6 +54,13 @@ def base_materials():
     }
 
 
+def canopy_material(name):
+    # Linear RGB for sRGB #392f22. A warm specular reflection sits above smoked acrylic.
+    glass = mat(name, (0.041, 0.0284, 0.016), 0.68, 0.095, alpha=0.50)
+    glass.node_tree.nodes['Principled BSDF'].inputs['Specular Tint'].default_value = (1.0, 0.73, 0.40, 1)
+    return glass
+
+
 def build(preview=False):
     import fuselage as F
     import surfaces as SF
@@ -135,7 +142,7 @@ def build(preview=False):
                                         materials=[M['skin'], M['dark'], M['hot']])
     import canopy as CN
     from geom import Y
-    M['glass'] = mat('f22_canopy', (0.42, 0.14, 0.024), 0.48, 0.10, alpha=0.64)
+    M['glass'] = canopy_material('f22_canopy')
     M['frame'] = mat('f22_canopy_frame', (0.031, 0.035, 0.038), 0.12, 0.67)
     cb = CN.build_canopy()
     G.smooth_sharp(cb, 50)

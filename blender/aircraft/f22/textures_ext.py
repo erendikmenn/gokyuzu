@@ -241,15 +241,18 @@ def make_all(out):
     def tone():
         return rnd.randint(30, 225)
 
+    # Two source pixels across at 256 px/m. The centre groove occupies one pixel.
+    fore_tape = 0.008
+
     # =============================================================================== TOP
     for sign in (1, -1):
         m = lambda pts: [(sign * a, b) for (a, b) in pts]
         # radome joint (sawtooth across the nose)
         xc = O.x_ch_fore(2.32)
-        T.poly(m(saw((0, 2.32), (xc, 2.32), 3, 0.09, -1)), closed=False, tape_w=0.02)
+        T.poly(m(saw((0, 2.32), (xc, 2.32), 3, 0.09, -1)), closed=False, tape_w=fore_tape)
         # forward equipment bay doors beside the canopy (sawtooth fore / aft)
-        T.poly(m(sawbox(0.60, 0.84, 3.00, 4.30, 2, 0.07)), tone=tone())
-        T.poly(m(sawbox(0.66, 0.90, 4.45, 5.30, 2, 0.07)), tone=tone())
+        T.poly(m(sawbox(0.60, 0.84, 3.00, 4.30, 2, 0.07)), tone=tone(), tape_w=fore_tape)
+        T.poly(m(sawbox(0.66, 0.90, 4.45, 5.30, 2, 0.07)), tone=tone(), tape_w=fore_tape)
         sill = [(O.can_x(s) + 0.018, s) for s in np.linspace(3.05, 5.65, 60)]
         T.shade_line(m(sill), 26, 0.043)
         T.line(m(sill), 0.006, strength=175)
@@ -336,10 +339,10 @@ def make_all(out):
     for sign in (1, -1):
         m = lambda pts: [(sign * a, b) for (a, b) in pts]
         xc = O.x_ch_fore(2.32)
-        B.poly(m(saw((0, 2.32), (xc, 2.32), 3, 0.09, -1)), closed=False, tape_w=0.02)
+        B.poly(m(saw((0, 2.32), (xc, 2.32), 3, 0.09, -1)), closed=False, tape_w=fore_tape)
         # forward avionics access
-        B.poly(m(sawbox(0.05, 0.40, 1.3, 2.1, 1, 0.07)), tone=tone())
-        B.poly(m(sawbox(0.30, 0.62, 2.6, 3.5, 1, 0.07)), tone=tone())
+        B.poly(m(sawbox(0.05, 0.40, 1.3, 2.1, 1, 0.07)), tone=tone(), tape_w=fore_tape)
+        B.poly(m(sawbox(0.30, 0.62, 2.6, 3.5, 1, 0.07)), tone=tone(), tape_w=fore_tape)
         # nose gear doors (outline tape, matches the geometric cut)
         B.poly(m(sawbox(0.0, 0.235, 3.72, 5.82, 1, 0.11)), tape_w=0.018)
         # main weapons bay: two doors per side, sawtooth fore / aft
@@ -366,10 +369,10 @@ def make_all(out):
     # =============================================================================== SIDES
     for name in ('side_R', 'side_L'):
         Sv = views[name]
-        Sv.poly(saw((2.32, 0.18), (2.32, -0.72), 3, 0.08, 1), closed=False, tape_w=0.02)
+        Sv.poly(saw((2.32, 0.18), (2.32, -0.72), 3, 0.08, 1), closed=False, tape_w=fore_tape)
         # forward avionics bays (below the chine)
-        Sv.poly(sawbox_v(2.55, 3.45, -0.72, -0.26, 2, 0.07), tone=tone())
-        Sv.poly(sawbox_v(3.62, 4.45, -0.74, -0.18, 2, 0.07), tone=tone())
+        Sv.poly(sawbox_v(2.55, 3.45, -0.72, -0.26, 2, 0.07), tone=tone(), tape_w=fore_tape)
+        Sv.poly(sawbox_v(3.62, 4.45, -0.74, -0.18, 2, 0.07), tone=tone(), tape_w=fore_tape)
         for plate in (sawbox_v(2.55, 3.45, -0.72, -0.26, 2, 0.07), sawbox_v(3.62, 4.45, -0.74, -0.18, 2, 0.07),
                       sawbox_v(9.6, 11.6, -0.95, -0.25, 2, 0.08)):
             Sv.captive_screws(plate, 0.115)
