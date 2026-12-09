@@ -79,15 +79,19 @@ export function createHud(env, style = 'f16') {
     const rawFy = BY + (S.pitch - S.fpa) * ppd;
     const fy = clamp(rawFy, minFpmY, 780);
     // ladder (clipped to the central area): anchored at the marker's conformal position, so the F-22's lower marker limit
-    // under the heading box never drags the horizon line down
+    // under the heading box never drags the horizon line down. The F-22 draws it unclamped (only the clip limits it): a
+    // high nose on the approach (+9° pitch, -3° path) keeps the horizon on the real one. The F-16 keeps its 120 stop.
+    const ladderY = style === 'f22' ? rawFy : clamp(rawFy, 120, 780);
     g.save(); g.beginPath(); g.rect(225, style === 'f22' ? 130 : 40, 550, style === 'f22' ? 690 : 780); g.clip();
-    drawLadder(g, S, fx, clamp(rawFy, 120, 780), ppd, style);
+    drawLadder(g, S, fx, ladderY, ppd, style);
     g.restore();
     if (style !== 'f22') drawFpm(g, fx, fy);
     // steering cue (great-circle steering tadpole) and steerpoint diamond
     const az = wrap180(brg - S.hdg);
     const cx = fx + clamp(az, -10, 10) * ppd * 0.5;
-    circle(g, cx, fy - 44, 7); g.stroke(); line(g, cx, fy - 51, cx, fy - 70);
+    // (on its own 120 stop as before, not the F-22 marker's lower stop under the heading box: its tail stays visible)
+    const cueY = clamp(rawFy, 120, 780);
+    circle(g, cx, cueY - 44, 7); g.stroke(); line(g, cx, cueY - 51, cx, cueY - 70);
     const el = Math.atan2(stpt.elev - S.alt / FT, Math.max(dist, 1)) / DEG;
     {
       const dx = az * ppd, dy = -(el - S.pitch) * ppd, c = Math.cos(-S.roll * DEG), s = Math.sin(-S.roll * DEG);
