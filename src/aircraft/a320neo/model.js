@@ -250,7 +250,7 @@ export function createRig(gltfScene) {
   function fixInterior() {
     if (!interior) return;
     interior.traverse((o) => {
-      if (!o.isMesh) return;
+      if (!o.isMesh || o.userData.shadowProxy) return;   // (shadow-only proxies keep their own flags and material)
       o.castShadow = CK_CAST.test(o.name);
       o.receiveShadow = !o.name.startsWith('screen_');
       const ms = Array.isArray(o.material) ? o.material : [o.material];
