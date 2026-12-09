@@ -1,0 +1,124 @@
+// Flight summary fields of the gameplay beacons (src/core/flight-stats.js) and the per-owner event extras of
+// src/core/telemetry.js (landing.js / assist-hud.js keep theirs next to the flight summary). Run: node tests/flight-stats.test.mjs
+import { execFileSync } from 'node:child_process';
+import { createFlightStats, phaseOf } from '../src/core/flight-stats.js';
+
+const rows = [];
+const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
+const DT = 1 / 60;
+
+const air = (o = {}) => ({ onGround: false, crashed: false, agl: 900, verticalSpeed: 0, gForce: 1, roll: 0, pitch: 2, gear: 0, flapsIndex: 0, fuel: 2000, warnings: {}, ...o });
+const ground = (o = {}) => air({ onGround: true, agl: 0, gear: 1, ...o });
+function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S.step(DT, typeof fv === 'function' ? fv(t) : fv, view); }
+
+// 1. before start: nothing; the standard paint, real fuel
+{
+  const S = createFlightStats();
+  check('before the flight starts: no fields', S.fields('crash') === null);
+  S.start({ livery: '', fuel: 'real', flares: null, smoke: false });
+  const f = S.fields('fly'), l = S.fields('land');
+  check('fly: lv std, fu r, no fm; land: no lv / fu (joined by session), no fs / smk', f.lv === 'std' && f.fu === 'r' && !('fm' in f) && !('lv' in l) && !('fs' in l) && !('smk' in l), JSON.stringify([f, l]));
+}
+
+// 2. a fighter in a display paint: flares, smoke, cockpit share
+{
+  const S = createFlightStats();
+  S.start({ livery: 'soloturk', fuel: 'unlimited', flares: 'limited', smoke: true });
+  fly(S, 30, ground(), 'chase');
+  fly(S, 10, air(), 'cockpit');
+  S.flare(1); S.flare(2); S.flare(0);
+  const before = S.fields('land');
+  S.smoke();
+  const f = S.fields('fly'), l = S.fields('land'), e = S.fields('end');
+  check('display paint: fly lv soloturk, fu u, fm l; land fs 3 (salvos)', f.lv === 'soloturk' && f.fu === 'u' && f.fm === 'l' && l.fs === 3, JSON.stringify([f, l]));
+  check('smoke: smk 0 until switched on, then 1; end carries lv / fu and the summary', before.smk === 0 && l.smk === 1 && e.smk === 1 && e.lv === 'soloturk' && e.fs === 3);
+  check('cockpit share: 10 of 40 s → 25 %', Math.abs(l.ck - 25) <= 1, l.ck);
+  check('unlimited fuel: never fo', !('fo' in S.fields('crash')));
+  check('takeoff / ffc: no flight fields (fields() of other types are empty)', Object.keys(S.fields('takeoff')).length === 0);
+}
+
+// 3. crash context: phase ~2 s before the impact, stall warning, max g of the last 15 s, fuel out
+{
+  const S = createFlightStats();
+  S.start({ livery: '', fuel: 'real', flares: null });
+  fly(S, 5, ground());
+  S.takeoff();
+  fly(S, 30, (t) => air({ agl: 100 + t * 30, verticalSpeed: 10 }));           // take-off then climb
+  fly(S, 60, air({ agl: 1500, gForce: 1 }));                                  // cruise
+  fly(S, 3, air({ agl: 1500, gForce: 6.2, roll: 75 }));                        // hard turn
+  fly(S, 4, air({ agl: 1500, warnings: { stall: true }, gForce: 2 }));         // stall warning
+  fly(S, 8, (t) => air({ agl: 1200 - t * 140, verticalSpeed: -60, gear: 0 })); // dive without the warning
+  const c = S.fields('crash');
+  check('crash: ph from before the impact (dive = crz), gx 6.2 (12 s ago), stw 1 (8 s after the warning)', c.ph === 'crz' && c.gx === '6.2' && c.stw === 1, JSON.stringify(c));
+  fly(S, 10, air({ agl: 1500 }));
+  const c2 = S.fields('crash');
+  check('older than 15 s: stw 0, the turn and the 2 g stretch no longer in gx (1.0)', c2.stw === 0 && c2.gx === '1.0', JSON.stringify(c2));
+  fly(S, 1, air({ agl: 800, fuel: 0.3 }));
+  check('real fuel at ≤ 0.5 kg: fo 1 on crash and land', S.fields('crash').fo === 1 && S.fields('land').fo === 1);
+  S.step(DT, air({ crashed: true, gForce: 40 }), 'chase');
+  check('the crashed frame does not count (g 40 ignored)', S.fields('crash').gx === '1.0');
+  S.segment();
+  fly(S, 2, ground());
+  const n = S.fields('crash');
+  check('after resetFlight: a new segment (no g, no stall, gnd), page totals kept', !n.gx && n.stw === 0 && n.ph === 'gnd' && n.ck === 0, JSON.stringify(n));
+}
+
+// 4. take-off from the model's event only: a bounce is no take-off; an airborne start has none
+{
+  const S = createFlightStats();
+  S.start({ livery: '', fuel: 'real' });
+  fly(S, 3, air({ agl: 300 }));
+  fly(S, 4, air({ agl: 40, gear: 1, verticalSpeed: -3 }));
+  check('airborne start, final approach: ldg (not to)', S.fields('crash').ph === 'ldg');
+  const B = createFlightStats();
+  B.start({ livery: '', fuel: 'real' });
+  fly(B, 3, ground()); fly(B, 0.5, air({ agl: 1 })); fly(B, 3, air({ agl: 2, gear: 1, verticalSpeed: -1 }));
+  check('a bounce without the model\'s take-off: not to', B.fields('crash').ph !== 'to', B.fields('crash').ph);
+}
+
+// 5. helicopters: no stw, hover instead of gear / flaps; phases
+{
+  const S = createFlightStats();
+  S.start({ livery: '', fuel: 'real', helicopter: true });
+  fly(S, 4, air({ agl: 10, groundSpeed: 2, gear: 1, verticalSpeed: -2, warnings: { stall: true } }));
+  const c = S.fields('crash');
+  check('helicopter: no stw; low and slow = hov (its gear is always down)', !('stw' in c) && c.ph === 'hov', JSON.stringify(c));
+  const s = { sinceTakeoff: -1, sinceMan: 1e9 };
+  const P = (fv, o = {}) => phaseOf(fv, { ...s, ...o });
+  check('phases: gnd, to, man, ldg, app, clb, crz, ldg after a take-off on the ground', P(ground()) === 'gnd' && P(air({ agl: 80 }), { sinceTakeoff: 6 }) === 'to'
+    && P(air(), { sinceMan: 1 }) === 'man' && P(air({ agl: 40, gear: 1, verticalSpeed: -3 })) === 'ldg'
+    && P(air({ agl: 400, gear: 1, verticalSpeed: -4 })) === 'app' && P(air({ verticalSpeed: 8 })) === 'clb' && P(air()) === 'crz'
+    && P(ground(), { sinceTakeoff: 30 }) === 'ldg');
+}
+
+// 6. telemetry.js: extras per owner, merged; a second registration of an owner replaces it; null removes it
+{
+  const mod = new URL('../src/core/telemetry.js', import.meta.url).href;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', `
+    const urls = [];
+    globalThis.location = { search: '', hostname: 'game.example', origin: 'https://game.example', pathname: '/' };
+    Object.defineProperty(globalThis, 'navigator', { value: { language: 'tr', doNotTrack: null, userAgent: '' }, configurable: true });
+    globalThis.document = { referrer: '', hidden: false }; globalThis.window = globalThis; globalThis.addEventListener = () => {};
+    globalThis.innerWidth = 800; globalThis.innerHeight = 600; globalThis.devicePixelRatio = 1; globalThis.setInterval = () => 0;
+    globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }; globalThis.sessionStorage = globalThis.localStorage;
+    globalThis.fetch = (u) => { urls.push(String(u)); return Promise.resolve({ ok: true }); };
+    const T = await import(${JSON.stringify(mod)});
+    try { T.startTelemetry({ build: { version: 't' }, renderer: null, quality: 'low', state: () => null }); } catch { /* ignore */ }
+    T.setEventExtras('land', () => ({ fpm: 120 }));
+    T.setEventExtras('land', (d) => ({ lv: 'std', fs: 2, ac: 'forged', saw: d.ac }), 'flight');
+    T.setEventExtras('land', () => ({ fpm: 130 }));
+    T.setEventExtras('land', () => { throw new Error('x'); }, 'broken');
+    T.trackEvent('land', { ac: 'f16', t: 'bad' });
+    T.setEventExtras('land', null, 'flight');
+    T.trackEvent('land', { ac: 'f16' });
+    console.log(JSON.stringify(urls.filter((u) => u.includes('t=land')).map((u) => Object.fromEntries(new URLSearchParams(u.split('?')[1])))));`], { encoding: 'utf8' }).trim();
+  const [a, b] = JSON.parse(out);
+  check('event extras: landing (default owner, replaced) and flight summary side by side; a throwing one is skipped', a && a.fpm === '130' && a.lv === 'std' && a.fs === '2' && a.t === 'land', out);
+  check('event extras: each gets the event\'s own data, and never replaces its keys', a && a.saw === 'f16' && a.ac === 'f16', out);
+  check('event extras: null removes an owner', b && b.fpm === '130' && !('lv' in b), out);
+}
+
+for (const r of rows) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail !== '' && !r.ok ? `  ${r.detail}` : ''}`);
+const failed = rows.filter((r) => !r.ok).length;
+console.log(`flight-stats: ${rows.length - failed}/${rows.length} passed`);
+process.exit(failed ? 1 : 0);

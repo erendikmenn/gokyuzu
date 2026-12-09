@@ -21,6 +21,9 @@ Maps (src/maps/index.js): İstanbul beacons carry mp=ist (open / fly / mission /
 frame rate against the cap, pixel ratio, dead pages, graphics events; and the visitors whose browser sends no beacon.
 "Performans": the performance fields (src/core/perf-telemetry.js: hb grids, pl, dev) per device class: frame interval
 percentiles, long frames, GPU-bound share, simulate / render / GPU ms, draw calls, memory, load stages, WebGPU readiness.
+"Yeni özellikler": the flight summary fields (src/core/flight-stats.js: lv / fu / fm on `fly`, fs / smk / ck on land / crash /
+end, ph / stw / gx / fo on crash): aircraft × livery flights, crash rate and top causes, fuel mode, flares, smoke, crash
+context, cockpit share (snapshot tables feat_*, tab Toplam).
 "Geri dönen oyuncular": retention from the identifier-free visit fields of `open` (d0 / vn / vd / vo,
 src/core/telemetry.js), by cohort day and device. --field KEY lists the values of any beacon field by event type
 (e.g. --field as: the assisted-flight flag).
@@ -52,7 +55,7 @@ sys.path.insert(0, str(ROOT / 'tools' / 'deploy'))
 import deploy_config  # noqa: E402   (the log bucket is read only when syncing)
 CONFIG = Path.home() / '.config' / 'gokyuzu'
 SESSION_GAP = dt.timedelta(minutes=15)   # asset requests further apart than this start a new (approximate) session
-AIRCRAFT = {'f16': 'F-16', 'f22': 'F-22', 'a320neo': 'A320neo', 'b737': '737-800', 'uh60': 'UH-60M'}
+AIRCRAFT = {'f16': 'F-16', 'f22': 'F-22', 'nf5': 'NF-5', 'a320neo': 'A320neo', 'b737': '737-800', 'uh60': 'UH-60M'}
 MAPS = {'sf': 'San Francisco', 'ist': 'İstanbul'}   # telemetry `mp` (absent = San Francisco)
 
 
@@ -1157,6 +1160,199 @@ def report_comeback(beacons, visitors, top):
                   f"({len(people([x for x in e if x[3].get('t') == 'ffp' and x[3].get('st') == 'final']))} kişi)")
 
 
+# New-feature fields (src/core/flight-stats.js): livery, fuel mode, flares, smoke, cockpit share and the crash context.
+# One `fly` per page session carries lv / fu / fm; takeoff / land / crash of the same session join it; the cumulative
+# summary (fs, smk, ck) is read from the session's last land / crash / end (highest n: `end` may come twice after the
+# back-forward cache, or never when the page is killed). Pages without lv (older builds) are left out. Every value is
+# checked against a fixed list or clamped: the beacon endpoint is public, so a forged value must not grow the state.
+LIVERY_TR = {'std': 'Standart', 'soloturk': 'SoloTürk', 'turkishstars': 'Türk Yıldızları', 'other': 'diğer'}
+CRASH_TR = {'stall': 'stall', 'lowspeed': 'düşük hız', 'collective': 'kolektif', 'gearup': 'takım kapalı', 'water': 'suya',
+            'hard': 'sert iniş', 'wing': 'kanat yere', 'rollover': 'devrilme', 'inverted': 'ters dönme', 'nose': 'burun',
+            'obstacle': 'engel', 'belly': 'gövde', 'tail': 'kuyruk', 'terrain': 'arazi', 'dive': 'dalış', 'num': 'sayısal hata',
+            'other': 'diğer'}
+PHASE_TR = {'gnd': 'yerde (kalkış öncesi)', 'to': 'kalkış', 'clb': 'tırmanış', 'crz': 'seyir', 'man': 'manevra',
+            'app': 'yaklaşma', 'ldg': 'iniş', 'hov': 'askı (helikopter)', '?': 'bilinmiyor'}
+FUEL_TR = {'r': 'gerçekçi', 'u': 'sınırsız'}
+FLARE_TR = {'l': 'sınırlı', 'u': 'sınırsız'}
+
+
+def clamp(v, lo, hi):
+    x = num(v)
+    return None if x is None else min(max(x, lo), hi)
+
+
+def feature_flights(beacons, visitors):
+    """One row per player page session with lv on its `fly` (src/core/flight-stats.js), oldest first."""
+    rows = []
+    for sid, evs in beacons.items():
+        vid = evs[0][2]
+        if visitors[vid]['who']:
+            continue
+        fly = next((q for _, q, _ in evs if q.get('t') == 'fly'), None)
+        if fly is None or not fly.get('lv'):
+            continue
+        ac = fly.get('ac') if fly.get('ac') in AIRCRAFT else 'other'
+        out = [q for _, q, _ in evs if q.get('t') in ('takeoff', 'land', 'crash', 'end')]
+        last = max((q for q in out if q.get('t') != 'takeoff' and ('ck' in q or 'fs' in q or 'smk' in q)),
+                   key=lambda q: num(q.get('n')) or 0, default={})
+        crashes = [{'r': q.get('r') if q.get('r') in CRASH_TR else 'other', 'ph': q.get('ph') if q.get('ph') in PHASE_TR else '?',
+                    'stw': q.get('stw') if q.get('stw') in ('0', '1') else None, 'gx': clamp(q.get('gx'), 0, 15), 'fo': q.get('fo') == '1'}
+                   for q in out if q.get('t') == 'crash']
+        land = [q for q in out if q.get('t') == 'land']
+        fs, ck = clamp(last.get('fs'), 0, 999), clamp(last.get('ck'), 0, 100)
+        rows.append({'at': evs[0][0], 'sid': sid, 'ac': ac, 'lv': fly['lv'] if fly['lv'] in LIVERY_TR else 'other',
+                     'fu': 'u' if fly.get('fu') == 'u' else 'r', 'mi': bool(fly.get('mi')),
+                     'fm': fly.get('fm') if fly.get('fm') in FLARE_TR else None, 'dev': flight_device(evs, visitors[vid]),
+                     'to': sum(1 for q in out if q.get('t') == 'takeoff'), 'ld': len(land), 'fold': sum(1 for q in land if q.get('fo') == '1'),
+                     'cr': crashes, 'fs': None if fs is None else int(fs), 'smk': last.get('smk') if last.get('smk') in ('0', '1') else None,
+                     'ck': None if ck is None else int(ck)})
+    return sorted(rows, key=lambda r: r['at'])
+
+
+def feat_add(F, f):
+    """Add one feature_flights row to the additive counters F (the day record's c['feat'])."""
+    def vec(table, key, n):
+        return F.setdefault(table, {}).setdefault(key, [0] * n)
+    ncr = len(f['cr'])
+    a = vec('al', f"{f['ac']}|{f['lv']}", 5)
+    for i, x in enumerate((1, ncr > 0, ncr, f['to'], f['ld'])):
+        a[i] += int(x)
+    for c in f['cr']:
+        k = f"{f['ac']}|{f['lv']}|{c['r']}"
+        F.setdefault('cr', {})[k] = F.get('cr', {}).get(k, 0) + 1
+        p = f"{f['ac']}|{c['ph']}"
+        F.setdefault('ph', {})[p] = F.get('ph', {}).get(p, 0) + 1
+        if c['stw'] is not None:
+            s = vec('st', f['ac'], 2)
+            s[0] += 1
+            s[1] += c['stw'] == '1'
+        if c['gx'] is not None:
+            g = F.setdefault('gx', {}).setdefault(f['ac'], {})
+            b = str(int(c['gx'] * 2))   # 0.5 g bins
+            g[b] = g.get(b, 0) + 1
+    u = vec('fu', f"{f['fu']}|{'m' if f['mi'] else 'f'}", 5)
+    for i, x in enumerate((1, ncr > 0, ncr, sum(c['fo'] for c in f['cr']), f['fold'])):
+        u[i] += int(x)
+    if f['fm']:
+        fl = vec('fl', f"{f['fm']}|{f['dev']}", 4)
+        fl[0] += 1
+        if f['fs'] is not None:
+            fl[1] += 1
+            fl[2] += f['fs'] > 0
+            fl[3] += f['fs']
+    if f['smk'] is not None:
+        s = vec('sm', f['lv'], 2)
+        s[0] += 1
+        s[1] += f['smk'] == '1'
+    if f['ck'] is not None:
+        c = vec('ck', f['ac'], 3)
+        c[0] += 1
+        c[1] += f['ck']
+        c[2] += f['ck'] >= 50
+
+
+def feat_merge(dst, src):
+    """dst += src for feat counters (nested dicts of ints / equal-length lists)."""
+    for k, v in src.items():
+        if isinstance(v, dict):
+            feat_merge(dst.setdefault(k, {}), v)
+        elif isinstance(v, list):
+            t = dst.setdefault(k, [0] * len(v))
+            for i, x in enumerate(v):
+                t[i] += x
+        else:
+            dst[k] = dst.get(k, 0) + v
+
+
+def gx_median(bins):
+    n = sum(bins.values())
+    if not n:
+        return None
+    seen = 0
+    for b in sorted(bins, key=int):
+        seen += bins[b]
+        if seen * 2 >= n:
+            return int(b) / 2 + 0.25
+    return None
+
+
+def feat_tables(F, since='Uçuş özeti alanlarını (lv) taşıyan sürümlerden beri'):
+    """The snapshot tables (tab toplam) of the feature counters F; [] when there are none."""
+    if not F.get('al'):
+        return []
+    acn = lambda a: AIRCRAFT.get(a, a)
+    causes = defaultdict(Counter)
+    for k, n in F.get('cr', {}).items():
+        ac, lv, r = k.split('|')
+        causes[f'{ac}|{lv}'][r] += n
+    rows = []
+    for k, (n, ncr, cr, to, ld) in sorted(F['al'].items(), key=lambda kv: (-kv[1][0], kv[0])):
+        ac, lv = k.split('|')
+        top5 = ', '.join(f'{CRASH_TR.get(r, r)} {c}' for r, c in causes[k].most_common(5))
+        rows.append([acn(ac), LIVERY_TR.get(lv, lv), n, ncr, share(ncr, n), cr, to, ld, top5 or None])
+    fu_rows = []
+    for k, (n, ncr, cr, fo, fold) in sorted(F.get('fu', {}).items()):
+        fu, mi = k.split('|')
+        fu_rows.append([FUEL_TR.get(fu, fu), 'görev' if mi == 'm' else 'serbest uçuş', n, share(ncr, n), cr, fo, fold])
+    fl_rows = [[FLARE_TR.get(k.split('|')[0], k), DEVICE_TR.get(k.split('|')[1], k.split('|')[1]), n, rep, share(used, rep),
+                round(salvos / used, 1) if used else None]
+               for k, (n, rep, used, salvos) in sorted(F.get('fl', {}).items())]
+    sm_rows = [[LIVERY_TR.get(lv, lv), rep, share(used, rep)] for lv, (rep, used) in sorted(F.get('sm', {}).items())]
+    ph_by_ac, ph_all = defaultdict(Counter), Counter()
+    for k, n in F.get('ph', {}).items():
+        ac, ph = k.split('|')
+        ph_by_ac[ac][ph] += n
+        ph_all[ph] += n
+    tot = sum(ph_all.values())
+    crash_rows = [[acn(ac), sum(c.values())] + [share(c[p], sum(c.values())) for p in PHASE_TR]
+                  + [share(F.get('st', {}).get(ac, [0, 0])[1], F.get('st', {}).get(ac, [0, 0])[0]) if F.get('st', {}).get(ac, [0, 0])[0] else None,
+                     gx_median(F.get('gx', {}).get(ac, {}))]
+                  for ac, c in sorted(ph_by_ac.items(), key=lambda kv: -sum(kv[1].values()))]
+    if tot:
+        st = [sum(v[i] for v in F.get('st', {}).values()) for i in (0, 1)]
+        gx_all = Counter()
+        for b in F.get('gx', {}).values():
+            gx_all.update(b)
+        crash_rows.append(['Tümü', tot] + [share(ph_all[p], tot) for p in PHASE_TR] + [share(st[1], st[0]) if st[0] else None, gx_median(gx_all)])
+    ck_rows = [[acn(ac), rep, round(s / rep, 1) if rep else None, share(half, rep)] for ac, (rep, s, half) in sorted(F.get('ck', {}).items())]
+    return [
+        {'id': 'feat_ac', 'title': 'Uçak × boya: uçuş ve kaza', 'tab': 'toplam',
+         'note': f'{since}; uçuş = sayfa uçuşu (fly). Kaza oranı = en az bir kazası olan uçuşların yüzdesi; sebepler en sık 5 (hints.js kodları).',
+         'columns': ['Uçak', 'Boya', 'Uçuş', 'Kazalı uçuş', 'Kaza oranı (%)', 'Kaza', 'Kalkış', 'İniş', 'En sık 5 sebep'], 'rows': rows},
+        {'id': 'feat_fuel', 'title': 'Yakıt modu', 'tab': 'toplam',
+         'note': f'{since}; görevler hep gerçekçi yakıtla uçulur, ayrı satırda. Yakıt biten kaza / zorunlu iniş = olay anında yakıt bitmişti (sebep kodu ayrıca kaza tablosunda).',
+         'columns': ['Yakıt', 'Uçuş türü', 'Uçuş', 'Kaza oranı (%)', 'Kaza', 'Yakıt biten kaza', 'Yakıt bitince iniş'], 'rows': fu_rows},
+        {'id': 'feat_flare', 'title': 'Flare kullanımı', 'tab': 'toplam',
+         'note': f'{since}; savaş uçakları. Bildiren = özet alanı gelen uçuş (iniş, kaza ya da sayfa kapanışı); salvo = bir basış ya da basılı tutulurken bir atış.',
+         'columns': ['Mod', 'Cihaz', 'Uçuş', 'Bildiren', 'Flare atan (%)', 'Atanlarda ort. salvo'], 'rows': fl_rows},
+        {'id': 'feat_smoke', 'title': 'Duman (N)', 'tab': 'toplam', 'note': f'{since}; duman özelliği olan boyalar.',
+         'columns': ['Boya', 'Bildiren uçuş', 'Dumanı açan (%)'], 'rows': sm_rows},
+        {'id': 'feat_crash', 'title': 'Kaza bağlamı', 'tab': 'toplam',
+         'note': f'{since}; faz = çarpmadan ~2 sn önce. Stall uyarısı = son 15 sn içinde çaldı (yalnız sabit kanat). Maks G = son 15 sn, havada, medyan (0,5 G aralık ortası).',
+         'columns': ['Uçak', 'Kaza'] + [f'{PHASE_TR[p]} (%)' for p in PHASE_TR] + ['Stall uyarısı (%)', 'Maks G medyan'], 'rows': crash_rows},
+        {'id': 'feat_cockpit', 'title': 'Kokpit görünümü', 'tab': 'toplam',
+         'note': f'{since}; aktif uçuş süresinin kokpit görünümünde geçen yüzdesi, uçuş başına.',
+         'columns': ['Uçak', 'Bildiren uçuş', 'Ort. kokpit payı (%)', 'Yarısından çoğu kokpitte (%)'], 'rows': ck_rows},
+    ]
+
+
+def report_features(beacons, visitors, top):
+    """Text report: the same tables as the snapshot, from the logs read."""
+    F = {}
+    for f in feature_flights(beacons, visitors):
+        feat_add(F, f)
+    tables = feat_tables(F, 'Okunan kayıtlar')
+    if not tables:
+        return
+    print('\nYeni özellikler (boya, yakıt, flare, duman, kaza bağlamı, kokpit):')
+    for t in tables:
+        if not t['rows']:
+            continue
+        print(f"  {t['title']}: " + ' | '.join(t['columns']))
+        for r in t['rows']:
+            print('    ' + ' | '.join('-' if x is None else str(x) for x in r))
+
+
 def load(folder, since, target='production', key_salt=None, mine=None, geo=None):
     """Read the access logs in `folder` from `since` (UTC) on into the structures every report works from (the text
     report, --hourly, --field, --json and the stats feed infra/stats-feed/). key_salt / mine default to the local files
@@ -1773,6 +1969,12 @@ def day_records(d, days, skip=frozenset()):
             perf_add_pl(pf, q)
         else:
             pf['lost'] += 1
+    # new-feature counters (feature_flights) by the page session's start day, like the assisted-flight funnel: 'feat'
+    # (additive; records before the flight summary fields have none)
+    for f in feature_flights(d.beacons, d.visitors):
+        day = f['at'].astimezone(IST).date()
+        if day in wanted and f['sid'] not in skip:
+            feat_add(rec(day)['c'].setdefault('feat', {}), f)
     for (day, method, uri, status), n in d.api_day.items():
         if day in wanted:
             rec(day)['c']['api'][f'{method} {uri} {status}'] += n
@@ -2045,6 +2247,10 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
                            'o gün bitince dolar (27 Eylül sonrası sürümler).', 'columns': ['Kohort', 'Yeni', 'Masaüstü', 'Telefon', 'Tablet', 'D1 (%)', 'D7 (%)', '7 gün içinde (%)'],
                    'rows': ret_rows})
     tables += perf_dashboard(R, days, keys)
+    F = {}
+    for day in days:
+        feat_merge(F, R[day]['c'].get('feat', {}))
+    tables += feat_tables(F)
     if hourly is not None:
         tables.append({'id': 'hourly', 'title': 'Son 48 saat', 'tab': HOURLY_TAB,
                        'note': 'Türkiye saati, en yeni üstte (bu saat sürüyor); oyuncu = uçuş sinyali ya da uçak modeli indiren; kayıtlar ~1 saat gecikebilir.',
@@ -2349,6 +2555,7 @@ def main():
     report_visit_retention(beacons, visitors)
     report_extras(beacons, visitors, top)
     report_assist(beacons, visitors, top)
+    report_features(beacons, visitors, top)   # livery, fuel mode, flares, smoke, crash context, cockpit view
     report_comeback(beacons, visitors, top)   # retention: streak, weekly, challenge links, what's new, install, landing challenges
 
     print(f'\nSon {min(a.sessions, len(sessions))} oturum (anonim ziyaretçi kimliği · başlangıç · ülke · tarayıcı · uçak · süre):')
