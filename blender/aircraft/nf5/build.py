@@ -352,7 +352,7 @@ def skinview(outdir, samples, pct):
         if name == 'bottom':
             cam.rotation_euler = (math.pi, 0, math.pi / 2)        # nose to the right, full frame
         if name == 'top':
-            cam.rotation_euler = (0, 0, -math.pi / 2)                   # nose to the right, full frame
+            cam.rotation_euler = (0, 0, math.pi / 2)                    # nose (+Y) to the right, full frame
         sc.camera = cam
         ground.hide_render = name in ('bottom', 'front34low', 'under34', 'sideLlow')
         # the bottom view is lit from below (a sun under the horizon), every other shot by the day sun

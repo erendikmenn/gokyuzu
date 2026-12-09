@@ -162,7 +162,9 @@ about 30 GB of free disk and takes roughly a day of machine time.
   İstanbul; OpenStreetMap and Overture Maps for both. Downloads use a generic User-Agent.
 - **Brands stay local:** the scripts paint the fictional "Gökyüzü" livery and generic markings by default. Real
   liveries or insignia can only come from a local directory outside git (`blender/common/brand.py`) and must never be
-  committed or published.
+  committed or published. The one exception, by the owner's decision: the SoloTürk and Türk Yıldızları display-team
+  liveries in `blender/aircraft/*/liveries/`, published outside CC BY-NC 4.0
+  ([ASSETS-LICENSE.md](ASSETS-LICENSE.md#display-team-liveries)); `tools/assets/lib/public-liveries.mjs` lists them.
 - **Voices:** regenerating the ElevenLabs voices needs your own ElevenLabs API key; everything else is synthesised
   locally.
 

@@ -171,13 +171,18 @@ reference only and are not distributed.
 Airline, aircraft manufacturer, military and company names, logos, liveries and insignia shown or named in this
 project belong to their owners, including Airbus, A320neo, Boeing, 737, Lockheed Martin, F-16 Fighting Falcon, F-22
 Raptor, General Dynamics, Sikorsky, Black Hawk, Turkish Airlines / Türk Hava Yolları, Turkish Technic, Turkish Cargo,
-Star Alliance, the U.S. Air Force, the U.S. Army, X, and the names of buildings, bridges and companies in the world.
+Star Alliance, the U.S. Air Force, the U.S. Army, the Turkish Air Force / Türk Hava Kuvvetleri, SoloTürk, Türk
+Yıldızları (Turkish Stars), X, and the names of buildings, bridges and companies in the world.
 They are used only to identify what is depicted. Gökyüzü is an unofficial fan project: none of these organisations
 is affiliated with it, sponsors it or endorses it. The licences in this repository and in the asset pack grant no
-right to use any of these names, trademarks, logos, liveries or insignia. The asset pack contains no real airline,
-manufacturer or military marks; aircraft type names are used only to describe what is depicted. The live game at
-https://fs.erenailab.com may show brand liveries that are not part of this repository or of the asset pack.
+right to use any of these names, trademarks, logos, liveries or insignia. Apart from the SoloTürk (F-16C) and Türk
+Yıldızları (NF-5A) display-team liveries, the asset pack contains no real airline, manufacturer or military marks;
+aircraft type names are used only to describe what is depicted. Those two liveries and their scripts
+(blender/aircraft/*/liveries/) are an unofficial fan depiction after public photographs, published by the owner's
+decision outside CC BY-NC 4.0 and not licensed by anything here (ASSETS-LICENSE.md, "Display-team liveries"). The live
+game at https://fs.erenailab.com may also show other brand liveries that are not part of this repository or of the
+asset pack.
 
-The repository and the asset pack paint fictional military markings. Where the live game shows U.S. Air Force or
-U.S. Army markings, they are depicted for realism only. The appearance of U.S. Department of Defense (DoD) visual
-information does not imply or constitute DoD endorsement.
+Apart from those two liveries, the repository and the asset pack paint fictional military markings. Where the live
+game shows U.S. Air Force or U.S. Army markings, they are depicted for realism only. The appearance of U.S.
+Department of Defense (DoD) visual information does not imply or constitute DoD endorsement.
