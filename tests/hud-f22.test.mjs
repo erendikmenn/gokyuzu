@@ -139,7 +139,7 @@ test('F-22 sweep: alpha -10..60, path -80..80, bank -180..180: a numbered rung o
     const st = strokes(state, flight);
     // near +-90 deg bank the rungs stand vertical and 5 deg apart (284 px) on a 550 px wide glass: only the horizon
     // can be on it then; elsewhere a numbered rung must be
-    if (Math.abs(Math.cos(bank * DEG)) < 0.5) {
+    if (Math.abs(Math.cos(bank * DEG)) < 0.26) {   // |bank| within ~75..105 deg
       assert.ok(st.some((s) => s.ladder && s.len > 20 && segOnGlass(s)), `no ladder line at pitch ${pitch}, alpha ${alpha}, bank ${bank}`);
       continue;
     }
@@ -153,4 +153,18 @@ test('F-22 steering cue keeps its old 120 stop above the heading box (nose 4 deg
   const st = strokes({ pitch: -4, fpa: 0, roll: 0 });
   const cue = st.find((s) => s.arc && s.r === 7);
   assert.ok(cue && Math.abs(cue.c[1] - (120 - 44)) < 1e-6, `steering cue at ${cue && cue.c[1]}`);
+});
+
+test('F-22 FPM fallbacks: slow, backwards, no velocity -> pitch - path / drift estimate; no quaternion -> Euler', () => {
+  const ring = (state, flight) => strokes(state, flight).find((s) => s.arc && s.r === 14).c;
+  const base = { pitch: 3, fpa: 1, roll: 0, drift: 2 };
+  const estimate = ring(base);                          // no velocity at all (NaN): the old estimate
+  const f = flying(3, 0, 2), back = { vx: -f.state.vx, vy: -f.state.vy, vz: -f.state.vz };   // tail first
+  for (const v of [{ vx: 0.1, vy: 0, vz: -0.2 }, back]) {   // 0.22 m/s, and moving backwards in body axes
+    assert.deepEqual(ring({ ...base, ...v }, f.flight), estimate);
+  }
+  // Euler path (no quaternion) gives the same marker as the quaternion path
+  const { state, flight } = flying(levelPitch(30, 6), 30, 6);
+  const withQ = ring(state, flight), withEuler = ring(state, {});
+  assert.ok(Math.hypot(withQ[0] - withEuler[0], withQ[1] - withEuler[1]) < 1e-6);
 });
