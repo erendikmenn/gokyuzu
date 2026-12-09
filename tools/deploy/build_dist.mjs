@@ -11,6 +11,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { bundlePage, bundleWorker, JS_DIR } from '../build/bundle.mjs';
 import { nightDistError } from './night_pair_check.mjs';
+import { checkPublicLiveries } from '../assets/lib/public-liveries.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const outIdx = process.argv.indexOf('--out');
@@ -188,6 +189,21 @@ function wasmCore(jsDir) {
     fs.unlinkSync(manPath);
     fs.writeFileSync(manPath, JSON.stringify(man));
     published.set('assets/audio/manifest.json', manPath);
+  }
+}
+
+// Published display-team liveries (tools/assets/lib/public-liveries.mjs): the index of each aircraft must list its
+// livery as the only default, with the package and its phone copy (local brand liveries may sit next to it here,
+// unlike in the public pack). An older asset build (the livery selectable but not the default, or no index) would
+// otherwise ship silently and the F-16 / NF-5A fly in their fallback paint.
+{
+  const A = (rel) => path.join(root, rel);
+  const json = (rel) => { try { return JSON.parse(fs.readFileSync(A(rel), 'utf8')); } catch { return null; } };
+  const bad = checkPublicLiveries({ has: (rel) => fs.existsSync(A(rel)), index: (ac) => json(`assets/aircraft/${ac}/liveries.json`), phone: json('assets/phone-variants.json'), extra: true });
+  if (bad.length) {
+    const msg = `published liveries (rebuild: blender/aircraft/<id>/make_all.sh, or textures.py --livery + livery_glb.py + tools/assets/textures.mjs):\n  ${bad.join('\n  ')}`;
+    if (process.env.DEPLOY_TARGET) throw new Error(msg);
+    console.warn(`WARNING: ${msg}`);
   }
 }
 

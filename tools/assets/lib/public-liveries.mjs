@@ -54,14 +54,15 @@ export function publicLiveryIndex(aircraft, index) {
  *  pack; `index(aircraft)`: the pack's parsed liveries.json of that aircraft, or null; `phone`: the pack's
  *  phone-variants.json. Every published livery: in its index, default: true (the only default), url exactly
  *  <aircraft>_livery_<id>.glb, that package in the pack, mapped one to one to its .phone.glb, which is in the pack. */
-export function checkPublicLiveries({ has, index, phone }) {
+export function checkPublicLiveries({ has, index, phone, extra = false }) {
   const bad = [];
   for (const [ac, ids] of Object.entries(PUBLIC_LIVERIES)) {
     const ix = index(ac);
     const where = `assets/aircraft/${ac}/liveries.json`;
     if (!ix || typeof ix !== 'object') { bad.push(`${where} missing`); continue; }
     const keys = Object.keys(ix).sort();
-    if (keys.join() !== [...ids].sort().join()) bad.push(`${where}: entries ${keys.join(',') || '(none)'}, expected ${ids.join(',')}`);
+    const listed = extra ? keys.filter((k) => ids.includes(k)) : keys;   // extra: other (local brand) entries allowed
+    if (listed.join() !== [...ids].sort().join()) bad.push(`${where}: entries ${keys.join(',') || '(none)'}, expected ${ids.join(',')}`);
     const defaults = keys.filter((k) => ix[k] && ix[k].default === true);
     if (defaults.length !== 1 || !ids.includes(defaults[0])) bad.push(`${where}: default ${defaults.join(',') || '(none)'}, expected exactly one of ${ids.join(',')}`);
     for (const id of ids) {

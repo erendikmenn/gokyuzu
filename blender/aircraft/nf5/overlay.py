@@ -46,7 +46,7 @@ def main():
         dr.line([P(s, -0.2), P(s, 4.3)], fill=blu, width=1)
     fin = [(10.85, 1.85), (12.39, 4.02), (13.10, 4.02), (13.68, 1.85)]
     dr.line([P(*p) for p in fin], fill=red, width=2)
-    for s in (3.63, 8.30):
+    for s in (G.NOSE_AXLE[0], G.MAIN_AXLE[0]):
         x, y = P(s, 0)
         dr.ellipse([x - 7, y - 7, x + 7, y + 7], outline=red, width=3)
     x, y = P(G.CG_S, G.CG_Z)
@@ -74,9 +74,9 @@ def main():
                 (11.73 + 2.01, 0)]
         dr.line([T(*p) for p in stab], fill=red, width=2)
         dr.line([T(5.5, sd * 3.935), T(10.5, sd * 3.935)], fill=blu, width=1)
-        x, y = T(8.30, sd * 1.675)
+        x, y = T(G.MAIN_AXLE[0], sd * 1.675)
         dr.ellipse([x - 7, y - 7, x + 7, y + 7], outline=red, width=3)
-    x, y = T(3.63, 0)
+    x, y = T(G.NOSE_AXLE[0], 0)
     dr.ellipse([x - 7, y - 7, x + 7, y + 7], outline=red, width=3)
     for s in (0.0, G.LENGTH):
         dr.line([T(s, -4.5), T(s, 4.5)], fill=blu, width=1)

@@ -129,7 +129,7 @@ class FixedWingAssist {
     const spec = m.spec;
     this.Kg = spec.autopilot?.Kgamma ?? (this.cat === 'fighter' ? 1.2 : 0.8);
     this.toPower = this.cat === 'fighter' ? (spec.abDetent ?? 0.9) : 0.9;
-    this.rotPitch = this.cat === 'fighter' ? 11 : Math.min(10, (m.tailStrikeDeg ?? 12) - 2.5);
+    this.rotPitch = Math.min(this.cat === 'fighter' ? 11 : 10, (m.tailStrikeDeg ?? 12) - 2.5);   // 2.5° below the tail strike (NF-5A: 10.8°)
     this.on = false;
     this.out = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0 };
     this.app = null;                              // assisted approach (see requestApproach)
