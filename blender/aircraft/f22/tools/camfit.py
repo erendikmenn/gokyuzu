@@ -11,6 +11,7 @@ Writes {"pos": [...], "quat": [w, x, y, z] (Blender world, camera looks along lo
 import sys, json, math
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.spatial.transform import Rotation
 
 import os as _os
 sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..'))
@@ -43,11 +44,7 @@ def look_rot(pos, tgt):
 
 
 def rot_to_vec(R):
-    th = math.acos(max(-1.0, min(1.0, (np.trace(R) - 1) / 2)))
-    if th < 1e-9:
-        return np.zeros(3)
-    v = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]]) / (2 * math.sin(th))
-    return v * th
+    return Rotation.from_matrix(R).as_rotvec()
 
 
 def project(params, X, W, H):
@@ -98,12 +95,16 @@ def fit(spec):
             lo = np.full(7, -np.inf)
             hi = np.full(7, np.inf)
             lo[6], hi[6] = 200.0, fmax
+            lo[2], hi[2] = spec.get('camera_z_range', (-np.inf, np.inf))
             try:
                 r = least_squares(res, pj, loss='soft_l1', f_scale=8.0, max_nfev=4000, bounds=(lo, hi), x_scale='jac')
             except Exception:
                 continue
-            if best is None or r.cost < best.cost:
+            depth = -((X - r.x[:3]) @ rodrigues(r.x[3:6]))[:, 2]
+            if np.all(depth > 0) and (best is None or r.cost < best.cost):
                 best = r
+    if best is None:
+        raise ValueError('No fitted camera sees all reference landmarks in front of the lens')
     p = best.x
     P = project(p, X, W, H)
     err = np.linalg.norm(P - U, axis=1)

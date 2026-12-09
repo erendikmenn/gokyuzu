@@ -12,6 +12,7 @@ import sys
 import math
 import json
 import random
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,8 +49,8 @@ def font(size, kind='n'):
 CONTROLS = []               # (region, u, v, kind) in region metres -> cockpit_controls.json (3-D knobs/toggles)
 LBL = (226, 228, 220)       # placard white (engraved, backlit look)
 LBL_DIM = (150, 152, 148)
-PANEL = (27, 29, 31)
-PANEL2 = (35, 37, 40)
+PANEL = (39, 41, 43)
+PANEL2 = (49, 51, 52)
 EDGE = (12, 12, 13)
 
 
@@ -303,7 +304,7 @@ def draw_console(img, reg, side):
         s0 = L.THR_SLOT_S[0] - L.CON_S[0]
         s1 = L.THR_SLOT_S[1] - L.CON_S[0]
         v_thr = abs(L.THROTTLE[0]) - L.CON_X[0]
-        subpanel(R, s0 - 0.04, 0.01, s1 + 0.04, Hm - 0.01, (26, 27, 29))
+        subpanel(R, s0 - 0.04, 0.01, s1 + 0.014, Hm - 0.01, (26, 27, 29))
         R.rect(s0, v_thr - 0.022, s1, v_thr + 0.022, fill=(6, 6, 7), outline=(80, 82, 84), width=3)
         for k in range(9):
             uu = s0 + (s1 - s0) * k / 8
@@ -312,10 +313,11 @@ def draw_console(img, reg, side):
             R.text(uu, v_thr + 0.045, t, 0.0055)
         R.text((s0 + s1) / 2, 0.02, 'THROTTLES', 0.006)
         panels = [
-            (s1 + 0.05, 'ENGINE', [('t', 'ENG 1', 'START'), ('t', 'ENG 2', 'START'), ('k', 'APU', None), ('t', 'JFS', 'ARM')]),
-            (s1 + 0.20, 'FUEL', [('t', 'BOOST', 'ON'), ('k', 'TANK SEL', None), ('t', 'AR DOOR', 'OPEN'), ('b', 'DUMP', None)]),
-            (s1 + 0.35, 'EXT LIGHTS', [('k', 'FORM', None), ('t', 'ANTI COLL', 'ON'), ('t', 'POS', 'STDY'), ('k', 'NVIS', None)]),
-            (s1 + 0.50, 'OXYGEN', [('t', 'OBOGS', 'ON'), ('b', 'BIT', None), ('k', 'CONC', None)]),
+            (0.006, 'AUDIO', [('k', 'COMM 1', None), ('k', 'COMM 2', None), ('t', 'ICS', 'ON'), ('k', 'VOL', None)]),
+            (s1 + 0.018, 'ENGINE', [('t', 'ENG 1', 'START'), ('t', 'ENG 2', 'START'), ('k', 'APU', None), ('t', 'JFS', 'ARM')]),
+            (s1 + 0.16, 'FUEL', [('t', 'BOOST', 'ON'), ('k', 'TANK SEL', None), ('t', 'AR DOOR', 'OPEN'), ('b', 'DUMP', None)]),
+            (s1 + 0.30, 'EXT LIGHTS', [('k', 'FORM', None), ('t', 'ANTI COLL', 'ON'), ('t', 'POS', 'STDY'), ('k', 'NVIS', None)]),
+            (s1 + 0.436, 'OXYGEN', [('t', 'OBOGS', 'ON'), ('b', 'BIT', None), ('k', 'CONC', None)]),
         ]
     else:
         v_st = L.STICK[0] - L.CON_X[0]
@@ -331,7 +333,7 @@ def draw_console(img, reg, side):
             (sc + 0.57, 'ELECT', [('t', 'MAIN PWR', 'BATT'), ('t', 'GEN 1', 'ON'), ('t', 'GEN 2', 'ON')]),
         ]
     for (u0, title, items) in panels:
-        w = 0.14
+        w = 0.133
         if u0 + w > Wm - 0.005:
             continue
         subpanel(R, u0, 0.012, u0 + w, Hm - 0.012)
@@ -351,12 +353,12 @@ def draw_console(img, reg, side):
 def draw_walls(img):
     for reg in ('wall_L', 'wall_R'):
         R = Region(img, reg)
-        R.fill((42, 45, 48))
+        R.fill((24, 26, 29))
         rnd = random.Random(7 if reg == 'wall_L' else 9)
         u = 0.02
         while u < R.wm - 0.1:
             w = rnd.uniform(0.18, 0.34)
-            subpanel(R, u, 0.03, min(u + w, R.wm - 0.02), R.hm - 0.05, (46, 49, 52) if rnd.random() < 0.6 else (38, 40, 43))
+            subpanel(R, u, 0.03, min(u + w, R.wm - 0.02), R.hm - 0.05, (33, 36, 39) if rnd.random() < 0.6 else (29, 32, 34))
             if rnd.random() < 0.5:
                 R.text(u + w / 2, R.hm - 0.08, rnd.choice(['CIRCUIT BREAKERS', 'MAP CASE', 'DATA TRANSFER',
                                                               'FLOOD LIGHT', 'BATTERY', 'G-SUIT']), 0.006)
@@ -372,6 +374,19 @@ def draw_walls(img):
                         R.text(cu, cv + 0.014, rnd.choice(['FCS', 'CNI', 'IFF', 'ECS', 'HUD', 'LTS', 'GEN', 'OBOGS', 'TRIM']),
                                0.0035)
             u += 0.34
+        # Black sill extrusion, recessed rivets and a clipped loom just below the seal.
+        R.rect(0, 0.36, R.wm, 0.398, fill=(21, 23, 25))
+        for h, colour in ((0.367, (49, 51, 52)), (0.388, (53, 54, 54)), (0.392, (12, 13, 14))):
+            R.line([(0, h), (R.wm, h)], colour, 0.002)
+        for u in np.arange(0.045, R.wm - 0.02, 0.086):
+            fastener(R, u, 0.378, 0.003)
+        for k in range(3):
+            run = [(u, 0.313 + k * 0.006 + 0.019 * math.cos(2.8 * u)) for u in np.linspace(0.04, 1.69, 60)]
+            R.line(run, (12, 14, 15), 0.006)
+            R.line([(u, h + 0.001) for u, h in run], (48 + 5 * k, 48 + 5 * k, 46 + 5 * k), 0.002)
+        for u in np.arange(0.09, 1.67, 0.145):
+            h = 0.313 + 0.019 * math.cos(2.8 * u)
+            R.rect(u, h - 0.006, u + 0.010, h + 0.019, fill=(66, 66, 62), outline=(26, 28, 30))
         if reg == 'wall_R':
             R.text(1.05, R.hm - 0.03, 'CANOPY', 0.007)
 
@@ -405,7 +420,26 @@ def draw_misc(img):
     for k, t in enumerate(('UP', 'HOLD', 'DOWN')):
         R.text(0.08, 0.08 - k * 0.025, t, 0.007)
     R.line([(0.06, 0.03), (0.06, 0.085)], LBL, 0.001)
-    for reg, col, seed in (('glare', (16, 17, 18), 1), ('deck', (34, 36, 38), 2), ('floor', (40, 42, 44), 3),
+    # Fine matte leather with low tonal contrast. Only the two rows of stitching
+    # should remain distinct at normal pilot viewing distance.
+    r = Region(img, 'glare')
+    x0, y0, x1, y1 = L.ART_REGIONS['glare'][0]
+    w, h = x1 - x0, y1 - y0
+    rng = np.random.default_rng(18)
+    grain = rng.normal(30, 0.85, (h, w)).clip(27, 33)
+    img.paste(Image.fromarray(np.uint8(np.stack([grain, grain + 1, grain + 2], axis=2))), (x0, y0))
+    hx, hy, hx1, hy1 = L.ART_REGIONS['glare_hem'][0]
+    hem = rng.normal(31, 0.8, (hy1 - hy, hx1 - hx))
+    hem += 2 * np.sin(np.linspace(0, math.pi, hy1 - hy)[:, None])
+    img.paste(Image.fromarray(np.uint8(np.stack((hem, hem + 1, hem + 2), axis=2))), (hx, hy))
+    for i in range(94):
+        u = (i + 0.20) / 94
+        eta = 2 * u - 1
+        v = (0.14 - 0.12 * eta**2 + 0.016) / (L.GLARE_S[1] + 0.14 - L.GLARE_S[0])
+        for dv in (0, 0.005):
+            r.line([(u * r.wm, (v + dv) * r.hm), ((u + 0.005) * r.wm, (v + dv) * r.hm)],
+                   (49, 48, 46), 0.00065)
+    for reg, col, seed in (('deck', (34, 36, 38), 2), ('floor', (40, 42, 44), 3),
                            ('bulk', (44, 47, 50), 4)):
         R = Region(img, reg)
         R.fill(col)
@@ -437,8 +471,6 @@ def make_cockpit_art():
         d.rectangle((x0 - 8, y0 - 8, x1 + 8, y1 + 8), fill=col)
     img = img.filter(ImageFilter.GaussianBlur(0.5))
     img.save(os.path.join(OUT, 'cockpit_art.png'))
-    x0, y0, x1, y1 = L.ART_REGIONS['sfd'][0]
-    img.crop((x0, y0, x1, y1)).resize((256, 256), Image.LANCZOS).save(os.path.join(OUT, 'disp_sfd.png'))
     with open(os.path.join(OUT, 'cockpit_controls.json'), 'w') as f:
         json.dump(CONTROLS, f)
 

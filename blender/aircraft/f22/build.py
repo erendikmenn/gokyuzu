@@ -8,11 +8,12 @@ Stages:
                   (assets/aircraft/f22/tex/); runs automatically when the maps are missing
   --ckbake        re-bake the cockpit texture (art + soft interior light); runs automatically when missing
   --glb           export assets/aircraft/f22/f22.glb (exterior + interior_lite) and f22_cockpit.glb (interior)
-  --lod           export assets/aircraft/f22/f22_lod.glb (<= 40k tris, parked pose)
+  --lod           export assets/aircraft/f22/f22_lod.glb (36k target, parked pose)
   --renders       Cycles renders into renders/aircraft/f22/ (hero 2560x1440, front_34, rear_nozzles, planform,
                   cockpit, thumb.jpg)
   --all           = --glb --lod --renders
 Env: F22_DEVICE=CPU renders/bakes on the CPU (useful when the GPU is busy), F22_PCT=50 renders at 50 % size.
+Set GOKYUZU_BRAND=off to build the fictional GK markings even when a local markings pack is installed.
 """
 import os
 import sys
@@ -78,8 +79,9 @@ def main():
         opts['glb'] = opts['lod'] = True
         opts['renders'] = opts['renders'] or 'all'
     gen_sources()
-    tex = os.path.join(REPO, 'assets', 'aircraft', 'f22', 'tex', 'f22_basecolor.jpg')
-    if not os.path.exists(tex):
+    tex = os.path.join(REPO, 'assets', 'aircraft', 'f22', 'tex')
+    if not all(os.path.exists(os.path.join(tex, name))
+               for name in ('f22_basecolor.jpg', 'f22_metalrough.png', 'f22_normal.png')):
         opts['bake'] = True
     reset_scene()
     ctx = scene_f22.build_all(bake=opts['bake'], cockpit_bake=True if opts.get('ckbake') else None)

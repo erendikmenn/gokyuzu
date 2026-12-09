@@ -29,15 +29,15 @@ def V3(x, s, z):
     return Vector((x, Y(s), z))
 
 
-def tire_bm(center, axis, R, W, mat_tire=M_TIRE, mat_hub=M_HUB, seg=40):
+def tire_bm(center, axis, R, W, mat_tire=M_TIRE, mat_hub=M_HUB, seg=48):
     """Tyre (revolved profile, tread grooves) + hub with bolts, around axis through center."""
     bm = bmesh.new()
     prof = []
-    n = 14
+    n = 18
     for k in range(n + 1):
         a = -math.pi / 2 + math.pi * k / n
         r = R - (R * 0.13) * (1 - math.cos(a)) ** 1.6
-        if abs(math.sin(a)) < 0.45 and k % 3 == 1:
+        if abs(math.sin(a)) < 0.53 and k % 3 == 1:
             r -= 0.006
         prof.append((r, W / 2 * math.sin(a)))
     prof = [(0.60 * R, -W * 0.43)] + prof + [(0.60 * R, W * 0.43)]
@@ -45,21 +45,35 @@ def tire_bm(center, axis, R, W, mat_tire=M_TIRE, mat_hub=M_HUB, seg=40):
     hub = [(0.0, -W * 0.30), (0.16 * R, -W * 0.31), (0.2 * R, -W * 0.36), (0.42 * R, -W * 0.37), (0.5 * R, -W * 0.42),
            (0.61 * R, -W * 0.43), (0.61 * R, W * 0.43), (0.5 * R, W * 0.42), (0.42 * R, W * 0.37), (0.2 * R, W * 0.36),
            (0.16 * R, W * 0.31), (0.0, W * 0.30)]
-    G.bm_revolve(bm, hub, center, axis, seg=28, mat=mat_hub)
+    G.bm_revolve(bm, hub, center, axis, seg=36, mat=mat_hub)
     ax = Vector(axis).normalized()
     c = Vector(center)
     ref = Vector((0, 0, 1)) if abs(ax.z) < 0.9 else Vector((1, 0, 0))
     u = ax.cross(ref).normalized()
     w = ax.cross(u).normalized()
     for side in (-1, 1):
+        rim = c + ax * side * W * 0.44
+        G.bm_torus(bm, rim, ax, 0.585 * R, 0.014 * R, 36, 5, mat_hub)
+        # Dished wheel ports and the raised rim are visible around the axle cap in the ground photograph.
+        for k in range(8):
+            a = math.tau * (k + 0.5) / 8
+            port = rim + (u * math.cos(a) + w * math.sin(a)) * 0.409 * R
+            G.bm_revolve(bm, [(0.0, -0.008), (0.067 * R, -0.008), (0.080 * R, 0.001)],
+                         port, ax * side, seg=12, mat=mat_tire)
+            G.bm_revolve(bm, [(0.079 * R, 0.001), (0.090 * R, 0.0015), (0.096 * R, 0)],
+                         port, ax * side, seg=12, mat=mat_hub)
         for k in range(8):
             a = 2 * math.pi * k / 8
-            p0 = c + (u * math.cos(a) + w * math.sin(a)) * 0.3 * R + ax * side * W * 0.36
+            p0 = rim + (u * math.cos(a) + w * math.sin(a)) * 0.26 * R
             G.bm_cylinder(bm, p0, p0 + ax * side * 0.012, 0.011, seg=6, mat=mat_hub)
         # wheel "spokes" pockets (dark ring)
         G.bm_cylinder(bm, c + ax * side * W * 0.37, c + ax * side * W * 0.372, 0.47 * R, 0.47 * R, seg=24, cap0=False,
                       mat=mat_hub)
     G.weld(bm, 1e-6)
+    # The published vertical dimension is measured on loaded tires. Keep the axle and contact nodes fixed.
+    for v in bm.verts:
+        if v.co.z < c.z:
+            v.co.z = c.z + (v.co.z - c.z) * ((c.z - ZG) / R)
     for f in bm.faces:
         f.normal_update()
         cc = f.calc_center_median()
@@ -116,6 +130,9 @@ def build_gear(mats):
     p3 = crown + fwd * 0.07 + up * 0.03
     _tube(low, [p2, p3], 0.017, M_GEAR)
     _tube(leg, [p1, p2], 0.017, M_GEAR)
+    for q in (p1, p2, p3):
+        G.bm_cylinder(low if q == p3 else leg, q - Vector((0.029, 0, 0)), q + Vector((0.029, 0, 0)),
+                      0.023, seg=12, mat=M_HUB)
     G.smooth_sharp(low, 40)
     objs['gear_nose'] = G.pivot_object('gear_nose', leg, t, (1, 0, 0), (0, 0, 1), materials=mats)
     objs['gear_nose_steer'] = G.pivot_object('gear_nose_steer', low, t + d * 0.56, up, (0, 1, 0), materials=mats)
@@ -148,6 +165,20 @@ def build_gear(mats):
         q2 = t + dd * (Lk * 0.82) + Vector((0, 0.21, 0))
         q3 = k + Vector((0, 0.09, 0.07))
         _tube(leg, [q1, q2, q3], 0.021, M_GEAR, 8)
+        for offset in (-0.031, 0.031):
+            shift = Vector((offset, 0, 0))
+            _tube(leg, [q1 + shift, q2 + shift, q3 + shift], 0.012)
+        for h in (0.10, 0.30, 0.53):
+            G.bm_torus(leg, t + dd * Lk * h, dd, 0.094, 0.0055, 24, 6, M_GEAR)
+        # Two flexible brake hoses curve around the scissors. Their ferrules ride with the leg.
+        for offset in (0.0, 0.023):
+            start = t + Vector((sign * (0.055 + offset), -0.09, 0.01))
+            end = a + Vector((-sign * (0.090 + offset), -0.06, 0.03))
+            pts = [start.lerp(end, u) + Vector((sign * 0.06, -0.12, -0.018)) * math.sin(math.pi * u)
+                   for u in np.linspace(0, 1, 12)]
+            _tube(leg, pts, 0.007, M_TIRE)
+            for i in (0, 8):
+                G.bm_cylinder(leg, pts[i], pts[i].lerp(pts[i+1], 0.4), 0.012, seg=8, mat=M_CHROME)
         G.bm_cylinder(leg, q2 - Vector((0.035, 0, 0)), q2 + Vector((0.035, 0, 0)), 0.026, seg=8, mat=M_GEAR)
         _tube(leg, [t + Vector((0, -0.09, -0.05)), t + dd * (Lk * 0.55) + Vector((0, -0.11, 0)),
                     k + Vector((0, -0.10, 0.05)), a - Vector((sign * MAIN_W * 0.2, 0.08, -0.1))], 0.009, M_CHROME, 6)
@@ -319,7 +350,13 @@ def cut_doors(bm, mats):
             G.bm_box(bay, (roof.x, yy, roof.z), ((x1 - x0) * 0.8, 0.025, 0.06), rot=R, mat=0)
         for k, o2 in enumerate((-0.12, -0.05, 0.02)):
             p0 = roof + ax * o2 * (x1 - x0) + ndir * (0.03 + k * 0.012)
-            G.bm_cylinder(bay, (p0.x, y0 + 0.05, p0.z), (p0.x, y1 - 0.05, p0.z), 0.008, seg=6, mat=0)
+            G.bm_cylinder(bay, (p0.x, y0 + 0.05, p0.z), (p0.x, y1 - 0.05, p0.z), 0.009, seg=8, mat=1)
+            for t in (0.22, 0.54, 0.82):
+                yy = y0 + (y1 - y0) * t
+                G.bm_cylinder(bay, (p0.x, yy - 0.014, p0.z), (p0.x, yy + 0.014, p0.z),
+                              0.014, seg=8, mat=0)
+        manifold = roof + ax * (0.20 * (x1 - x0)) + ndir * 0.036
+        G.bm_box(bay, manifold, ((x1 - x0) * .18, .13, .074), rot=R, mat=0)
         bmesh.ops.delete(bm, geom=inside, context='FACES')
         bay.faces.ensure_lookup_table()
         cen = Vector(((x0 + x1) / 2, (y0 + y1) / 2, cz)) + off * 0.5

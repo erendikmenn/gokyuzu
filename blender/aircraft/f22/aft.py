@@ -177,7 +177,7 @@ def build_flap(sign, upper):
     """One nozzle flap as a thick plate; world coordinates (pivot applied by the caller). Chevron trailing edge."""
     xc = sign * NOZ_XC
     x0, x1 = xc - NOZ_HW - 0.02, xc + NOZ_HW + 0.02
-    nx, nt = 15, 9
+    nx, nt = 25, 9
     xs = np.linspace(x0, x1, nx)
     rows_o, rows_i = [], []
     s0 = S_HINGE_U if upper else S_HINGE_L
@@ -207,6 +207,15 @@ def build_flap(sign, upper):
     bm = bmesh.new()
     up = 1 if upper else -1
     grid_dir(bm, Go, Vector((0, 0, up)), mat=M_SKIN)         # outer skin (coated like the airframe)
+    # Exposed heat shields overlap at their edges. Each strip follows the flap's existing profile
+    # and moves with its parent flap. The narrow trailing rim catches a highlight in rear views.
+    for i in range(0, nx - 1, 2):
+        tile = Go[4:, i:i+3].copy()
+        tile[:, 0, 0] += 0.0025
+        tile[:, -1, 0] -= 0.0025
+        tile[:, :, 2] += up * np.array([0.003, 0.009, 0.003])
+        grid_dir(bm, tile, Vector((0, 0, up)))
+        grid_dir(bm, np.stack((tile[-1], Gi[-1, i:i+3])), Vector((0, -1, 0)))
     grid_dir(bm, Gi, Vector((0, 0, -up)))                    # channel side
     grid_dir(bm, np.stack([Go[-1], Gi[-1]]), Vector((0, -1, 0)))
     grid_dir(bm, np.stack([Go[:, 0], Gi[:, 0]]), Vector((-1, 0, 0)))

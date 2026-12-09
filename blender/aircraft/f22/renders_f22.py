@@ -87,15 +87,15 @@ def render_materials(ctx):
             nt.links.new(mix.outputs[0], out.inputs['Surface'])
         else:
             gl = nt.nodes.new('ShaderNodeBsdfGlossy')
-            gl.inputs['Roughness'].default_value = 0.08
+            gl.inputs['Roughness'].default_value = 0.17
+            gl.inputs['Color'].default_value = (0.035, 0.035, 0.035, 1)
             add = nt.nodes.new('ShaderNodeAddShader')
             nt.links.new(em.outputs[0], add.inputs[0])
             nt.links.new(gl.outputs[0], add.inputs[1])
             nt.links.new(add.outputs[0], out.inputs['Surface'])
         return mm
     pages = {'screen_pmfd': 'disp_pmfd.png', 'screen_smfd_L': 'disp_smfd.png', 'screen_smfd_R': 'disp_pmfd.png',
-             'screen_smfd_C': 'disp_smfd.png', 'screen_ufd_L': 'disp_ufd.png', 'screen_ufd_R': 'disp_ufd.png',
-             'sfd_display': 'disp_sfd.png'}
+             'screen_smfd_C': 'disp_smfd.png', 'screen_ufd_L': 'disp_ufd.png', 'screen_ufd_R': 'disp_ufd.png'}
     for n, f in pages.items():
         ob = bpy.data.objects.get(n)
         if ob:
@@ -300,7 +300,7 @@ def render(ctx, which='all', samples=128):
     shots = which.split(',') if which != 'all' else ['hero', 'front', 'rear', 'planform', 'cockpit']
     # aircraft heading: nose along +Y. Sun azimuth convention (util): rotation about Z.
     if 'hero' in shots:
-        setup(max(samples, 192), 2560, 1440)
+        setup(samples, 2560, 1440)
         sky(16.0, 235, 0.36, 2.6, (1.0, 0.88, 0.74))
         cam((-13.8, 23.0, -1.30), (0.7, 1.4, -0.45), 48)
         shoot(os.path.join(OUT, 'hero.png'))
@@ -310,7 +310,7 @@ def render(ctx, which='all', samples=128):
         sky(24, 215, 0.25, 3.6)
         bpy.context.scene.view_settings.exposure = -1.0
         flight(True)
-        c = cam((15.0, 18.5, 4.2), (0, 0.6, -0.2), 50)
+        c = cam((15.0, 18.5, 4.2), (0, 0.9, -0.2), 41)
         c.rotation_euler.rotate_axis('Z', math.radians(-11))
         shoot(os.path.join(OUT, 'front_34.png'))
         flight(False)
@@ -334,6 +334,14 @@ def render(ctx, which='all', samples=128):
         flight(True)
         import cklayout as L
         e = Vector((L.EYE[0], Y(L.EYE[1]), L.EYE[2]))
+        # Soft fill from the open sky over the pilot's shoulder keeps the side consoles legible.
+        fill_data = bpy.data.lights.new('Cockpit fill', 'AREA')
+        fill_data.energy, fill_data.size = 24, 0.85
+        fill_data.specular_factor, fill_data.transmission_factor = 0.0, 0.0
+        fill = bpy.data.objects.new('Cockpit fill', fill_data)
+        bpy.context.scene.collection.objects.link(fill)
+        fill.location = e + Vector((-0.12, -0.32, 0.44))
+        fill.rotation_euler = (Vector((0, Y(4.04), 0.30)) - fill.location).to_track_quat('-Z', 'Y').to_euler()
         hidden = []
         for o in bpy.data.objects:
             p = o
@@ -342,8 +350,27 @@ def render(ctx, which='all', samples=128):
             if p is not None and not o.hide_render:
                 o.hide_render = True
                 hidden.append(o)
-        cam(tuple(e + Vector((0.0, 0.02, 0.0))), tuple(e + Vector((0.0, 1.0, -0.36))), 16, shift=False)
-        shoot(os.path.join(OUT, 'cockpit.png'))
+        for name, gaze, lens in (('cockpit', (0, 0.78, -0.57), 16),
+                                 ('cockpit_left', (-0.46, 0.41, -0.55), 17),
+                                 ('cockpit_right', (0.46, 0.41, -0.55), 17)):
+            cam(e, e + Vector(gaze), lens, shift=False)
+            shoot(os.path.join(OUT, name + '.png'))
+        # Museum photograph, canopy open, matched to the 16 corners of the four lower displays.
+        pos = (-0.459, Y(4.7545), 0.761)
+        c = cam(pos, e, 31.54, shift=False)
+        c.rotation_mode = 'QUATERNION'
+        c.rotation_quaternion = Quaternion((0.80913, 0.50566, -0.17065, -0.24596))
+        setup(samples, 1500, 1004)
+        # The museum reference is flash-lit from the photographer's side of the open canopy.
+        fill.location = Vector(pos) + Vector((-0.15, -0.08, 0.25))
+        fill.rotation_euler = c.rotation_quaternion.to_euler()
+        fill_data.energy, fill_data.size = 45, 0.65
+        canopy = bpy.data.objects['canopy']
+        canopy_hidden = canopy.hide_render
+        canopy.hide_render = True
+        shoot(os.path.join(OUT, 'cockpit_museum.png'))
+        bpy.data.objects.remove(fill, do_unlink=True)
+        canopy.hide_render = canopy_hidden
         for o in hidden:
             o.hide_render = False
         flight(False)

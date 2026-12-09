@@ -1,5 +1,5 @@
 """F-22 skin compositor (project venv): baked world position / normal / class / AO  +  PIL projection views
-->  f22_basecolor.jpg (4096), f22_metalrough.jpg (2048, G = roughness, B = metallic), f22_normal.jpg (2048).
+->  f22_basecolor.jpg (4096), f22_metalrough.png (4096, occlusion/roughness/metallic), f22_normal.png (4096).
 
 usage: python composite.py <cache_dir> <src_dir> <tex_dir>
 Arrays from Blender have row 0 = v = 0 (bottom); images are flipped when saved.
@@ -18,8 +18,8 @@ sys.path.insert(0, HERE)
 Image.MAX_IMAGE_PIXELS = None
 
 from geom import Y0  # noqa: E402
-POS_OFF = np.array([10.0, 10.0, 3.0])
-POS_SCALE = np.array([20.0, 20.0, 6.0])
+POS_OFF = np.array([10.0, 10.0, 3.0], np.float32)
+POS_SCALE = np.array([20.0, 20.0, 6.0], np.float32)
 
 
 def srgb_to_lin(c):
@@ -88,8 +88,8 @@ class ViewImg:
         self.shade = ld('shade').astype(np.float32)
         self.mark = ld('mark').astype(np.float32) / 255
         # soften (anti-alias)
-        self.line = ndimage.gaussian_filter(self.line, 0.7)
-        self.tape = ndimage.gaussian_filter(self.tape, 1.0)
+        self.line = ndimage.gaussian_filter(self.line, 0.35)
+        self.tape = ndimage.gaussian_filter(self.tape, 0.55)
 
     def coords(self, a, b):
         n = self.name
@@ -121,36 +121,14 @@ class ViewImg:
         return a * (1 - fy) + b * fy
 
 
-def main(cache, src, out):
-    t0 = time.time()
+def shade_texels(P, N, C, A, views):
     import oml as O
     import surfaces as SF
-    pos = np.load(os.path.join(cache, 'pos.npy')).astype(np.float32)
-    nrm = np.load(os.path.join(cache, 'nrm.npy')).astype(np.float32)
-    H, W = pos.shape[:2]
-    cls = np.load(os.path.join(cache, 'cls.npy')).astype(np.float32)
-    cls = np.repeat(np.repeat(cls, H // cls.shape[0], axis=0), W // cls.shape[1], axis=1)
-    ao = np.load(os.path.join(cache, 'ao.npy')).astype(np.float32)[..., 0]
-    ao = ndimage.gaussian_filter(ao, 1.2)
-    ao = ndimage.zoom(ao, H / ao.shape[0], order=1)
-    mask = pos[..., 3] > 0.5
-    print('coverage', mask.mean())
-    iy, ix = np.nonzero(mask)
-    P = pos[iy, ix, :3] * POS_SCALE - POS_OFF
-    N = nrm[iy, ix, :3] * 2 - 1
-    N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-6
-    C = cls[iy, ix, 0]
-    A = ao[iy, ix]
-    del pos, nrm
     M = len(P)
     x, y, z = P[:, 0], P[:, 1], P[:, 2]
     s = Y0 - y
     ax = np.abs(x)
     nx, ny, nz = N[:, 0], N[:, 1], N[:, 2]
-    print(f'{M} texels, load {time.time() - t0:.1f}s')
-
-    meta = json.load(open(os.path.join(src, 'views.json')))
-    views = {n: ViewImg(src, n, meta) for n in meta}
 
     # ---------------- projection selection
     cant = SF.FIN_CANT
@@ -198,7 +176,7 @@ def main(cache, src, out):
         if name == 'top':
             mk[nz[idx] < 0.6] = 0
         mark[idx] = mk
-    print(f'views sampled {time.time() - t0:.1f}s')
+
 
     # ---------------- geometric RAM treatments: intake lips, canopy sill surround, fin tips, nozzle edges
     ram = np.zeros(M, np.float32)
@@ -230,14 +208,14 @@ def main(cache, src, out):
     radome = s < 2.32 + 0.06 * np.abs(np.sin(ax * 18 + z * 18))
 
     # ---------------- colours (linear)
-    c_base = srgb_to_lin(np.array([118, 122, 127]) / 255.0)     # Have Glass V gray as it photographs (FS 36170 + flake sheen)
-    c_alt = srgb_to_lin(np.array([108, 112, 117]) / 255.0)
+    c_base = srgb_to_lin(np.array([119, 124, 131]) / 255.0)
+    c_alt = srgb_to_lin(np.array([77, 83, 92]) / 255.0)
     camo = fbm(P * np.array([0.35, 0.28, 0.35]) + 3.1, 3)
-    camo = smoothstep(0.45, 0.58, camo)
-    base = c_base[None, :] * (1 - 0.5 * camo[:, None]) + c_alt[None, :] * 0.5 * camo[:, None]
+    camo = smoothstep(0.44, 0.57, camo)
+    base = c_base[None, :] * (1 - 0.82 * camo[:, None]) + c_alt[None, :] * 0.82 * camo[:, None]
     tnorm = (tone - 128) / 127.0
     in_panel = np.abs(tone - 128) > 0.5
-    base *= (1 + 0.09 * tnorm * in_panel)[:, None]
+    base *= (1 + 0.24 * tnorm * in_panel)[:, None]
     # deliberate coating zones: lighter RAM edges / darker fin centres
     sh = (shade - 128) / 127.0
     lighter = srgb_to_lin(np.array([142, 146, 150]) / 255.0)
@@ -251,13 +229,13 @@ def main(cache, src, out):
     tape_col = srgb_to_lin(np.array([140, 144, 148]) / 255.0)
     tt = np.clip(tape, 0, 1) * 0.6
     base = base * (1 - tt[:, None]) + tape_col[None, :] * tt[:, None]
-    base *= (1 - 0.45 * np.clip(line, 0, 1))[:, None]
+    base *= (1 - 0.58 * np.clip(line, 0, 1))[:, None]
     grime = fbm(P * 1.3 + 11.0, 4)
     base *= (0.96 + 0.08 * grime)[:, None]
     fine = vnoise(P * 22.0)
     base *= (0.985 + 0.03 * fine)[:, None]
     streak = fbm(np.stack([x * 5.0, s * 0.45, z * 5.0], 1) + 5.0, 3)
-    base *= (1 - 0.04 * smoothstep(0.55, 0.8, streak))[:, None]
+    base *= (1 - 0.065 * smoothstep(0.55, 0.8, streak))[:, None]
     lower = smoothstep(-0.2, -0.9, nz)
     base *= (1 - 0.06 * lower * fbm(P * 2.5, 3))[:, None]
     heat = smoothstep(14.9, 15.6, s) * (ax < 1.3)
@@ -270,7 +248,8 @@ def main(cache, src, out):
     skin = C < 0.2
     dark = (C >= 0.2) & (C < 0.4)
     hot = (C >= 0.4) & (C < 0.6)
-    bay = C >= 0.6
+    bay = (C >= 0.6) & (C < 0.8)
+    window = C >= 0.8
     hot_col = srgb_to_lin(np.array([112, 104, 96]) / 255.0) * (0.8 + 0.4 * fbm(P * 4.0, 3))[:, None]
     tint = smoothstep(15.9, 17.1, s)[:, None]
     hot_col = hot_col * (1 - 0.3 * tint) + srgb_to_lin(np.array([84, 76, 92]) / 255.0)[None, :] * 0.3 * tint
@@ -282,14 +261,17 @@ def main(cache, src, out):
     base = np.where(dark[:, None], srgb_to_lin(np.array([14, 14, 15]) / 255.0)[None, :], base)
     bay_col = srgb_to_lin(np.array([196, 198, 192]) / 255.0) * (0.93 + 0.1 * fbm(P * 3.0, 2))[:, None]
     base = np.where(bay[:, None], bay_col, base)
+    base = np.where(((C > 0.30) & dark)[:, None], srgb_to_lin([0.19, 0.20, 0.21]), base)
+    base = np.where(window[:, None], srgb_to_lin([0.19, 0.23, 0.23]), base)
     aoe = np.clip(A, 0, 1)
     occl = np.where(bay | dark, 0.25 + 0.75 * aoe, 0.62 + 0.38 * aoe)
     occl = np.where(hot, 0.62 + 0.38 * aoe, occl)
-    base *= occl[:, None]
+    # Leave directional shadows to the renderer. Pack contact occlusion in the ORM red channel.
+    base *= (0.9 + 0.1 * occl[:, None])
 
     # ---------------- roughness / metallic (Have Glass V: metallic flake sheen; RAM edges and tape duller)
-    rough = 0.42 + 0.08 * (grime - 0.5) + 0.03 * (fine - 0.5) + 0.05 * tnorm * in_panel
-    metal = np.full(M, 0.22, np.float32)
+    rough = 0.59 + 0.035 * (grime - 0.5) + 0.065 * tnorm * in_panel
+    metal = np.full(M, 0.16, np.float32)
     lit = np.clip(sh, 0, 1)
     rough = rough + 0.18 * lit + 0.15 * rr + 0.1 * tt
     metal = metal * (1 - 0.7 * lit) * (1 - 0.7 * rr) * (1 - 0.5 * tt)
@@ -302,42 +284,55 @@ def main(cache, src, out):
     metal = np.where(bay, 0.0, metal)
     rough = np.where(dark, 0.8, rough)
     metal = np.where(dark, 0.0, metal)
-    print(f'shading {time.time() - t0:.1f}s')
-
-    img = np.zeros((H, W, 3), np.float32)
-    img[iy, ix] = lin_to_srgb(base)
-    img = dilate_fill(img, mask)
-    Image.fromarray((np.flipud(img) * 255 + 0.5).astype(np.uint8)).save(os.path.join(out, 'f22_basecolor.jpg'),
-                                                                          quality=92, subsampling=0)
-    del img
-    mr = np.zeros((H, W, 3), np.float32)
-    mr[..., 0] = 1.0
-    mr[iy, ix, 1] = np.clip(rough, 0.04, 1)
-    mr[iy, ix, 2] = np.clip(metal, 0, 1)
-    mr = dilate_fill(mr, mask)
-    mr2 = mr.reshape(H // 2, 2, W // 2, 2, 3).mean(axis=(1, 3))
-    Image.fromarray((np.flipud(mr2) * 255 + 0.5).astype(np.uint8)).save(os.path.join(out, 'f22_metalrough.jpg'),
-                                                                         quality=92, subsampling=0)
-    del mr, mr2
-    hgt = np.zeros((H, W), np.float32)
-    hgt[iy, ix] = -np.clip(line, 0, 1) * 1.0 - np.clip(tape, 0, 1) * 0.08 + 0.02 * (fine - 0.5)
-    hgt = dilate_fill(hgt[..., None], mask)[..., 0]
-    hgt = ndimage.gaussian_filter(hgt, 1.2)
-    h2 = hgt.reshape(H // 2, 2, W // 2, 2).mean(axis=(1, 3))
-    gy, gx = np.gradient(h2)
-    k = 2.2
-    nmap = np.stack([-gx * k, -gy * k, np.ones_like(h2)], -1)
-    nmap /= np.linalg.norm(nmap, axis=-1, keepdims=True)
-    nimg = nmap * 0.5 + 0.5
-    Image.fromarray((np.flipud(nimg) * 255 + 0.5).astype(np.uint8)).save(os.path.join(out, 'f22_normal.jpg'),
-                                                                          quality=95, subsampling=0)
-    print(f'written in {time.time() - t0:.1f}s')
+    rough = np.where(window, 0.23, rough)
+    metal = np.where(window, 0.26, metal)
+    orm = np.stack((occl, rough, metal), axis=-1).clip(0, 1)
+    # The shallow shoulder seam, fastener countersinks and the outer tape share their position across all maps.
+    relief = np.where(skin, -line + 0.12 * tape, 0).astype(np.float32)
+    return lin_to_srgb(base), orm, relief
 
 
-def dilate_fill(img, mask, iters=6):
-    """Fill empty texels with the nearest covered texel (via distance transform indices)."""
-    idx = ndimage.distance_transform_edt(~mask, return_distances=False, return_indices=True)
-    return img[idx[0], idx[1]]
+def main(cache, src, out):
+    t0 = time.time()
+    def load(name):
+        return np.load(os.path.join(cache, name + '.npy'), mmap_mode='r')
+    pos, nrm, cls, ao = (load(n) for n in ('pos', 'nrm', 'cls', 'ao'))
+    H, W = pos.shape[:2]
+    mask = pos[..., 3] > 0.5
+    # Extrude the nearest covered AO before upscaling so light never bleeds from an empty island.
+    ao_mask = ao[..., 3] > 0.5
+    near = ndimage.distance_transform_edt(~ao_mask, return_distances=False, return_indices=True)
+    ao_plane = ndimage.gaussian_filter(ao[near[0], near[1], 0].astype(np.float32), 0.75)
+    ao_plane = ndimage.zoom(ao_plane, (H / ao.shape[0], W / ao.shape[1]), order=1)
+    with open(os.path.join(src, 'views.json')) as fp:
+        meta = json.load(fp)
+    views = {n: ViewImg(src, n, meta) for n in meta}
+    color = np.zeros((H, W, 3), np.uint8)
+    orm = np.zeros_like(color)
+    height = np.zeros((H, W), np.float32)
+    for start in range(0, H, 64):
+        y, x = np.nonzero(mask[start:start+64])
+        y += start
+        if not len(x):
+            continue
+        P = pos[y, x, :3] * POS_SCALE - POS_OFF
+        N = nrm[y, x, :3].astype(np.float32) * 2 - 1
+        N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-6
+        C = cls[y * cls.shape[0] // H, x * cls.shape[1] // W, 0].astype(np.float32)
+        rgb, data, relief = shade_texels(P, N, C, ao_plane[y, x], views)
+        color[y, x] = np.rint(255 * rgb).astype(np.uint8)
+        orm[y, x] = np.rint(255 * data).astype(np.uint8)
+        height[y, x] = relief
+    nearest = ndimage.distance_transform_edt(~mask, return_distances=False, return_indices=True)
+    yy, xx = nearest
+    Image.fromarray(np.flipud(color[yy, xx])).save(os.path.join(out, 'f22_basecolor.jpg'), quality=94, subsampling=0)
+    Image.fromarray(np.flipud(orm[yy, xx])).save(os.path.join(out, 'f22_metalrough.png'))
+    gy, gx = np.gradient(ndimage.gaussian_filter(height[yy, xx], 0.72))
+    normal = np.stack((-gx * 1.25, -gy * 1.25, np.ones_like(gx)), axis=-1)
+    normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
+    encoded = np.rint((normal * 0.5 + 0.5) * 255).astype(np.uint8)
+    Image.fromarray(np.flipud(encoded)).save(os.path.join(out, 'f22_normal.png'))
+    print(f'{W}x{H} atlas, coverage {mask.mean():.1%}, written in {time.time() - t0:.1f}s')
 
 
 if __name__ == '__main__':

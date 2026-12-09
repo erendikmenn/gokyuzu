@@ -1,7 +1,7 @@
 """F-22A cockpit layout (pure python): positions shared by the art generator (textures.py) and the geometry
 (cockpit.py).  World frame as everywhere: station s (m aft of the nose tip), x right, z up; Blender y = Y0 - s.
 
-Layout from USAF cockpit photos (ref/cockpit_ground.jpg, ref/cockpit_lit.jpg, ref/cockpit_closeup.jpg):
+Layout from the USAF cockpit photographs credited in cockpit.py:
   top centre   : wide-FOV HUD on the glareshield, Integrated Control Panel (ICP) below it,
                  Up-Front Displays (UFD, 3x4 in) left and right of the ICP, master caution/warning lights beside them
   middle row   : left SMFD (6.25 in) - PMFD (8x8 in) - right SMFD, the side facets angled toward the pilot
@@ -82,6 +82,7 @@ ART_REGIONS = {
     'stripe': ((1040, 1820, 1552, 1948), (0.3, 0.075)),
     'canopy_sw': ((1560, 1820, 1816, 2076), (0.10, 0.10)),
     'glare': ((1830, 1820, 2342, 2332), (0.5, 0.5)),
+    'glare_hem': ((0, 2360, 1504, 2432), (0.94, 0.045)),
     'deck': ((2350, 1820, 2862, 2332), (0.5, 0.5)),
     'floor': ((2870, 1820, 3382, 2332), (0.5, 0.5)),
     'bulk': ((3390, 1820, 3902, 2332), (0.5, 0.5)),
@@ -91,8 +92,9 @@ PATCHES = {
     'black': (14, 15, 16), 'panel': (30, 32, 34), 'wall': (46, 49, 52), 'metal': (96, 100, 103),
     'white': (232, 232, 226), 'rubber': (20, 20, 20), 'seatgreen': (70, 76, 62), 'yellow': (222, 178, 26),
     'red': (170, 28, 24), 'olive': (84, 88, 70), 'grip': (30, 30, 32), 'chrome': (175, 178, 182),
-    'glass': (26, 34, 32), 'khaki': (120, 112, 88), 'amber': (220, 150, 30), 'gray': (78, 82, 86),
+    'glass': (47, 66, 65), 'khaki': (120, 112, 88), 'amber': (220, 150, 30), 'gray': (78, 82, 86),
     'helmet': (104, 108, 106), 'visor': (20, 22, 26), 'green': (46, 150, 70), 'bay': (160, 162, 158),
+    'bezel': (46, 49, 49), 'welt': (67, 66, 62),
 }
 
 

@@ -120,6 +120,20 @@ class View:
             R = r * PPM
             self.dm.ellipse((X - R, Yp - R, X + R, Yp + R), fill=fill)
 
+    def captive_screws(self, outline, pitch=0.12):
+        """Inset rows of flush fasteners around a removable cover, in projection metres."""
+        pts = np.asarray(outline, dtype=float)
+        centre = pts.mean(axis=0)
+        pts = centre + 0.94 * (pts - centre)
+        for a, b in zip(pts, np.roll(pts, -1, axis=0)):
+            steps = max(1, round(np.linalg.norm(b - a) / pitch))
+            for t in (np.arange(steps) + 0.5) / steps:
+                x, y = self.px(a + (b-a) * t)
+                r = 0.006 * PPM
+                self.dl.ellipse((x-r, y-r, x+r, y+r), fill=205)
+                self.dm.ellipse((x-r, y-r, x+r, y+r), fill=(55, 58, 59, 145))
+                self.dm.point((x, y-r), fill=(165, 168, 167, 140))
+
     def text(self, p, s, size_m, color, angle=0.0, kind='b', mirror=False, spacing=0.0):
         f = font(size_m * PPM * 1.38, kind)
         tmp = Image.new('RGBA', (int(len(s) * size_m * PPM * 1.3 + 60), int(size_m * PPM * 2.4 + 20)), (0, 0, 0, 0))
@@ -231,6 +245,13 @@ def make_all(out):
         # forward equipment bay doors beside the canopy (sawtooth fore / aft)
         T.poly(m(sawbox(0.60, 0.84, 3.00, 4.30, 2, 0.07)), tone=tone())
         T.poly(m(sawbox(0.66, 0.90, 4.45, 5.30, 2, 0.07)), tone=tone())
+        sill = [(O.can_x(s) + 0.018, s) for s in np.linspace(3.05, 5.65, 60)]
+        T.shade_line(m(sill), 26, 0.043)
+        T.line(m(sill), 0.006, strength=175)
+        T.dots(m(sill[2::3]), 0.006, (47, 48, 48, 210))
+        for cover in (sawbox(0.60, 0.84, 3.0, 4.30, 2, 0.07), sawbox(0.62, 1.55, 7.6, 9.1, 2, 0.1),
+                      sawbox(0.30, 1.15, 11.2, 12.9, 2, 0.1), sawbox(0.25, 1.20, 14.05, 14.95, 2, 0.08)):
+            T.captive_screws(m(cover))
         # intake bypass / bleed doors on the upper intake (dark slots, Lockheed 3-view)
         for (s0, x0) in ((6.18, 1.02), (6.52, 1.22)):
             slot = [(x0, s0), (x0 + 0.10, s0 - 0.10), (x0 + 0.20, s0 + 0.28), (x0 + 0.10, s0 + 0.38)]
@@ -261,6 +282,7 @@ def make_all(out):
                                  (2.4, 3.4, 0.58, 0.78)):
             pts = [wpt(xa, va), wpt(xb, va), wpt(xb, vb), wpt(xa, vb)]
             T.poly(m(pts), tone=tone())
+            T.captive_screws(m(pts), 0.17)
         # diamond access panels (lighter, sawtooth) on the upper wing
         for (x, v) in ((3.1, 0.35), (4.6, 0.36), (3.5, 0.66)):
             c = wpt(x, v)
@@ -332,6 +354,13 @@ def make_all(out):
         # forward avionics bays (below the chine)
         Sv.poly(sawbox_v(2.55, 3.45, -0.72, -0.26, 2, 0.07), tone=tone())
         Sv.poly(sawbox_v(3.62, 4.45, -0.74, -0.18, 2, 0.07), tone=tone())
+        for plate in (sawbox_v(2.55, 3.45, -0.72, -0.26, 2, 0.07), sawbox_v(3.62, 4.45, -0.74, -0.18, 2, 0.07),
+                      sawbox_v(9.6, 11.6, -0.95, -0.25, 2, 0.08)):
+            Sv.captive_screws(plate, 0.115)
+        for station in (5.08, 6.82, 10.30, 13.02):
+            plate = sawbox_v(station, station+0.29, -0.50, -0.34, 1, 0.022)
+            Sv.poly(plate, tone=98, tape_w=0.012, groove_w=0.007)
+            Sv.captive_screws(plate, 0.085)
         # side weapons bay door (lower nacelle wall behind the intake)
         Sv.poly(sawbox_v(6.95, 9.35, -1.00, -0.30, 2, 0.09), tone=tone())
         Sv.shade_poly(sawbox_v(6.95, 9.35, -1.00, -0.30, 2, 0.09), 110)
@@ -352,7 +381,7 @@ def make_all(out):
         # static-discharge / service stencils
         for (s, z, t) in ((12.4, -0.55, 'FUEL'), (14.3, -0.4, 'ENG OIL'), (3.0, -0.5, 'AV BAY 1'), (4.05, -0.5, 'AV BAY 2'),
                           (8.2, -0.65, 'NO STEP')):
-            Sv.text((s, z), t, 0.024, (46, 48, 50, 200), kind='n')
+            Sv.text((s, z), t, 0.032, (41, 44, 46, 223), kind='n')
 
     # =============================================================================== FINS (outboard faces)
     try:
