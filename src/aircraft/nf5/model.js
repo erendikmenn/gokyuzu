@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
 import { stowedParts } from '../stowed.js';
-import { panel } from './instruments.js';
+import { panel, standbyCompass } from './instruments.js';
 
 // URLs are resolved relative to this module so that pages outside the repo root (dev/*.html) load the same files.
 const ROOT = new URL('../../../', import.meta.url).href;
@@ -53,11 +53,42 @@ function hudSurface(glass) {
   return mesh;
 }
 
+// The standby compass plate stands 10 mm proud of the panel (cockpit.py panel(): plate front 0.010), in front of the
+// 6 mm instrument plane: its live card is a second quad in the same mesh (one draw), on the plate face, mapped onto
+// the strip the canvas draws (src/avionics/nf5.js standbyCompass).
+function compassFace(tilt, h) {
+  const c = standbyCompass;
+  const q = new THREE.PlaneGeometry(c.width / 1000, c.depth / (1000 * Math.cos(tilt)));
+  q.translate((c.x - (panel.left + panel.width / 2)) / 1000, (c.height / 1000 - h) / Math.cos(tilt), 0.0105 - 0.006);
+  const uv = q.attributes.uv, cx = (c.x - panel.left) / panel.width, cy = 1 - (panel.top - c.height) / panel.height;
+  const hu = c.width / 2 / panel.width, hv = c.depth / 2 / panel.height;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, cx + (uv.getX(i) * 2 - 1) * hu, cy + (uv.getY(i) * 2 - 1) * hv);
+  return q;
+}
+function mergePlanes(list) {
+  const pos = [], nor = [], uvs = [], idx = [];
+  for (const gq of list) {
+    const base = pos.length / 3;
+    pos.push(...gq.attributes.position.array); nor.push(...gq.attributes.normal.array); uvs.push(...gq.attributes.uv.array);
+    for (const k of gq.index.array) idx.push(base + k);
+    gq.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  out.setIndex(idx);
+  return out;
+}
+
 function instrumentSurface(root) {
   // cockpit.py panel_s: nine degrees forward at the top. Place the canvas between the
   // fixed metal pointers (up to 5.55 mm proud) and the domed glass (from 6.4 mm).
   const tilt = 9 * D2R, h = (panel.top - panel.height / 2) / 1000;
-  const geo = new THREE.PlaneGeometry(panel.width / 1000, panel.height / (1000 * Math.cos(tilt)));
+  const geo = mergePlanes([
+    new THREE.PlaneGeometry(panel.width / 1000, panel.height / (1000 * Math.cos(tilt))),
+    compassFace(tilt, h),
+  ]);
   const mesh = new THREE.Mesh(geo, unboundScreen);
   mesh.name = 'screen_instruments';
   mesh.rotation.x = -tilt;

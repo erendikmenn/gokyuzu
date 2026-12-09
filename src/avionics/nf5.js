@@ -1,6 +1,6 @@
 import { Euler, NormalBlending, Quaternion, Vector3 } from 'three';
 import { circle, clamp, DEG, line, poly } from './core.js';
-import { dials, panel } from '../aircraft/nf5/instruments.js';
+import { dials, panel, standbyCompass } from '../aircraft/nf5/instruments.js';
 
 // From the game's pilot eye to the upper and lower combiner edges: +2.32° and −5.01°.
 // With planar Y UVs, the eye line is (0.987 − 0.950) / 0.112 from the top.
@@ -174,6 +174,25 @@ function compass(g, heading) {
   poly(g, [-7, -99, 7, -99, 0, -85]); g.fillStyle = gold; g.fill();
 }
 
+// Standby magnetic compass strip under the coaming (cockpit_art.py: centre right -12 mm, height 2095 mm, 74 × 27.5 mm,
+// 0.5 mm per degree, majors every 30°). The baked "33 N 03" card is covered by this live one.
+function compassStrip(g, heading, night) {
+  const { x, height, width, depth, mmPerDeg } = standbyCompass;
+  g.save(); g.translate(x - panel.left, panel.top - height);
+  g.beginPath(); g.rect(-width / 2 + 1, -depth / 2 + 1, width - 2, depth - 2); g.clip();
+  g.fillStyle = '#0c1212'; g.fillRect(-width / 2, -depth / 2, width, depth);
+  g.strokeStyle = ink; g.lineWidth = 0.75;
+  const first = Math.ceil((heading - 75) / 10) * 10;
+  for (let d = first; d <= heading + 75; d += 10) {
+    const xx = (d - heading) * mmPerDeg, a = ((d % 360) + 360) % 360, major = a % 30 === 0;
+    line(g, xx, -11.5, xx, major ? -6.25 : -8.75);
+    if (major) label(g, ['N', 'E', 'S', 'W'][a / 90] ?? String(a / 10).padStart(2, '0'), xx, 2, 9);
+  }
+  g.strokeStyle = '#d99a2b'; g.lineWidth = 1.25; line(g, 0, 5.5, 0, 11.5);
+  if (night) { g.globalAlpha = 0.43 * night; g.fillStyle = '#190e05'; g.fillRect(-width / 2, -depth / 2, width, depth); }
+  g.restore();
+}
+
 function drawInstruments(g, S, ctx) {
   const values = { asi: S.ias, alt: S.alt, aoa: S.aoa, vvi: S.vs / 1000, g: S.g };
   const night = clamp(ctx.world?.environment?.night ?? 0, 0, 1);
@@ -189,6 +208,7 @@ function drawInstruments(g, S, ctx) {
     }
     g.restore();
   }
+  compassStrip(g, S.hdgMag, night);
 }
 
 export const NF5 = {

@@ -33,7 +33,7 @@ test('late attachment derives planar glass UVs, registers both screens and reuse
     assert.ok(Math.abs(uv.getX(i) - (x + 84) / 168) < 1e-6);
     assert.ok(Math.abs(uv.getY(i) - h / 112) < 1e-6);
   }
-  assert.equal(panel.geometry.index.count, 6);
+  assert.equal(panel.geometry.index.count, 12);   // panel plane + the standby compass face (one mesh, one draw)
   assert.equal(panel.parent, interior);
   const full = createRig(new THREE.Group());
   full.attachCockpit(scene);
@@ -54,7 +54,7 @@ function draw(type, changes, { night = 0, flight, render } = {}) {
   const def = DISPLAY_SPECS[type], ops = [], g = {};
   let depth = 0;
   for (const op of ['beginPath', 'moveTo', 'lineTo', 'closePath', 'clip', 'fill', 'stroke', 'arc',
-    'fillText', 'fillRect', 'translate', 'scale', 'rotate', 'save', 'restore']) {
+    'fillText', 'fillRect', 'rect', 'translate', 'scale', 'rotate', 'save', 'restore']) {
     g[op] = (...args) => {
       if (op === 'save') depth++;
       if (op === 'restore') assert.ok(--depth >= 0);
@@ -219,4 +219,20 @@ test('ADI ball is continuous through the vertical: pitch 91 equals pitch 89 roll
   // a 180° extra roll mirrors the drawing through the dial centre: each mark at y in one is at -y in the other
   const key = (list, s) => list.map(([w, y]) => `${w}:${(s * y).toFixed(3)}`).sort().join(' ');
   assert.equal(key(flipped.out, -1), key(over.out, 1));
+});
+
+test('standby magnetic compass card turns with the heading (the baked "33 N 03" card is covered)', () => {
+  const labels = (hdgMag) => draw('nf5.instruments', { hdgMag }).filter(([op]) => op === 'fillText').map(([, t]) => t);
+  const at = (hdgMag) => {
+    const ops = draw('nf5.instruments', { hdgMag });
+    const start = ops.findIndex(([op, , , w, h]) => op === 'rect' && Math.abs(w - 72) < 1e-9 && Math.abs(h - 25.5) < 1e-9);
+    assert.ok(start >= 0, 'compass window drawn');
+    return ops.slice(start).filter(([op]) => op === 'fillText').map(([, t, x]) => [t, x]);
+  };
+  const north = at(0), east = at(90), half = at(100);
+  assert.deepEqual(north.find(([t]) => t === 'N'), ['N', 0]);
+  assert.deepEqual(east.find(([t]) => t === 'E'), ['E', 0]);
+  assert.ok(!east.some(([t]) => t === 'N'), 'N leaves the window at 090');
+  assert.deepEqual(half.find(([t]) => t === 'E'), ['E', -5]);   // 10° right of E: the card moves 5 mm left
+  assert.ok(labels(0).length > 0);
 });

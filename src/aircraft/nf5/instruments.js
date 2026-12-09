@@ -8,3 +8,6 @@ export const dials = [
 
 // Leave a small transparent gutter for texture filtering.
 export const panel = { left: -231, top: 2118, width: 300, height: 265 };
+
+// Standby magnetic compass strip under the coaming (cockpit_art.py; plate cockpit.py panel(), 10 mm proud).
+export const standbyCompass = { x: -12, height: 2095, width: 74, depth: 27.5, mmPerDeg: 0.5 };
