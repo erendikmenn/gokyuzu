@@ -10,7 +10,7 @@ const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail }
 
 // ---- liveries
 const f16 = await loadAircraftDefinition('f16');
-check('F-16: liveries come from an asset index, not from the code (no third-party marks in git)',
+check('F-16: liveries come from an asset index the asset build writes, not from the game code',
   typeof f16.model.liveriesUrl === 'string' && !('liveries' in f16.model));
 const bare = { model: {} };
 check('no index: the standard paint only', (await loadLiveryIndex(bare)) && liveryIds(bare).join() === '');

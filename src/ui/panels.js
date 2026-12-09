@@ -41,7 +41,7 @@ export { isTouchOnly };
 // The public source repository (NOTICE, README.md): the only place the game names it.
 export const SOURCE_REPO = 'github.com/erendikmenn/gokyuzu';
 export const CREDITS_LINE = 'Harita verisi © OpenStreetMap katkıcıları (ODbL) · Arazi ve hava fotoğrafları: USGS 3DEP, USDA NAIP · Batimetri: NOAA · Bina ve ağaç verisi: DataSF · Three.js (MIT) · B612 font (OFL)';
-export const DISCLAIMER = 'Bu ücretsiz ve resmî olmayan bir hayran projesidir. Airbus, Boeing, Lockheed Martin, General Dynamics, Sikorsky, Turkish Airlines, Turkish Technic, Star Alliance ile oyunda görünen bina ve şirket adları sahiplerinin ticari markalarıdır; yalnızca neyin gösterildiğini belirtmek için kullanılmıştır. Bu kuruluşların hiçbiri projeyle bağlantılı değildir ve projeyi desteklemez. ABD Hava Kuvvetleri ve ABD Kara Kuvvetleri işaretleri ile Türk Hava Kuvvetleri, SoloTürk ve Türk Yıldızları adları ve işaretleri, gösterildikleri yerde yalnızca gerçekçilik içindir; ABD Savunma Bakanlığı (DoD) görsellerinin yer alması DoD onayı anlamına gelmez.';
+export const DISCLAIMER = 'Bu ücretsiz ve resmî olmayan bir hayran projesidir. Airbus, Boeing, Lockheed Martin, General Dynamics, Sikorsky, Turkish Airlines, Turkish Technic, Star Alliance ile oyunda görünen bina ve şirket adları sahiplerinin ticari markalarıdır; yalnızca neyin gösterildiğini belirtmek için kullanılmıştır. Bu kuruluşların hiçbiri projeyle bağlantılı değildir ve projeyi desteklemez. ABD Hava Kuvvetleri ve ABD Kara Kuvvetleri işaretleri ile Türk Hava Kuvvetleri, SoloTürk ve Türk Yıldızları adları ve işaretleri, gösterildikleri yerde yalnızca gerçekçilik içindir. SoloTürk ve Türk Yıldızları boyaları resmî olmayan bir hayran tasviridir, sahiplerine aittir ve oyunun varlık lisansına dahil değildir; ABD Savunma Bakanlığı (DoD) görsellerinin yer alması DoD onayı anlamına gelmez.';
 
 // antialias is fixed when the renderer is created: remember the preset the page started with
 const STARTUP_QUALITY = safe(() => loadSettings().quality, 'high');
@@ -532,7 +532,7 @@ export function openCredits(container, map = null) {
     ['Sesli uyarılar', 'Sesli uyarılar ve bazı ses efektleri ElevenLabs ile üretildi; gerçek bir kişinin sesi klonlanmadı'],
     ['Otopilot ayırma sesleri', 'FlightGear A320-family (legoboyvdlp, Octal450 ve katkıda bulunanlar) ve Boeing 737-800YV (YV3399 ve katkıda bulunanlar) projelerinden türetilmiştir · GNU GPL-2.0 · A320 "cavalry charge" bir kayıt değil, Airbus dalga şemasından yeniden sentezlenmiştir'],
     ['Ses referans kayıtları', 'Yalnız ölçüm için: Sygoletto (Air France A319, CC BY-SA 3.0) ve jan tisler (Adria Airways A319, CC BY 3.0), Wikimedia Commons; ABD Donanması (P-8A, DVIDS) ve ABD Hava Kuvvetleri (F-16), kamu malı'],
-    ['Lisans', 'Kod: Apache-2.0 · Görsel/ses paketi: CC BY-NC 4.0 (markasız) · Harita verisi: ODbL · FlightGear sesleri: GPL-2.0'],
+    ['Lisans', 'Kod: Apache-2.0 · Görsel/ses paketi: CC BY-NC 4.0 (SoloTürk ve Türk Yıldızları boyaları hariç) · Harita verisi: ODbL · FlightGear sesleri: GPL-2.0'],
     ['Açık kaynak', SOURCE_REPO, repo],
     ['Katkıda bulunanlar', 'Mehmet Eren Dikmen ve GitHub’daki tüm katkıda bulunanlar', `${repo}/graphs/contributors`],
   ];

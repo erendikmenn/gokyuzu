@@ -340,6 +340,9 @@ def skinview(outdir, samples, pct):
         'top': ((0.0, G.CG_S - 7.2, 30.0), (0, G.CG_S - 7.2, 0), 0),
         'bottom': ((0.0, G.CG_S - 7.2, -30.0), (0, G.CG_S - 7.2, 0), 0),
         'front34low': ((9.0, 11.0, -2.2), (0, 0.6, 0.2), 45),
+        # photo-matched views for the livery comparison sheets (beam-on from slightly below, under-side 3/4)
+        'sideLlow': ((-30.0, G.CG_S - 7.2, -2.1), (0, G.CG_S - 7.2, 0.4), 0),
+        'under34': ((-8.5, 11.5, -8.0), (0, 0.4, 0.0), 45),
     }
     for name, (loc, tgt, lens) in shots.items():
         cam = util.add_camera(loc, tgt, lens=lens or 50, name='cam_' + name)
@@ -349,11 +352,11 @@ def skinview(outdir, samples, pct):
         if name == 'bottom':
             cam.rotation_euler = (math.pi, 0, math.pi / 2)        # nose to the right, full frame
         if name == 'top':
-            cam.rotation_euler = (0, 0, 0)
+            cam.rotation_euler = (0, 0, math.pi / 2)                    # nose (+Y) to the right, full frame
         sc.camera = cam
-        ground.hide_render = name in ('bottom', 'front34low')
+        ground.hide_render = name in ('bottom', 'front34low', 'under34', 'sideLlow')
         # the bottom view is lit from below (a sun under the horizon), every other shot by the day sun
-        sun.rotation_euler = (math.radians(90 + 55 if name == 'bottom' else 90 - 38), 0, math.radians(200))
+        sun.rotation_euler = (math.radians(90 + 55 if name in ('bottom', 'under34') else 90 - 38), 0, math.radians(200))
         util.render_still(os.path.join(outdir, f'{name}.png'))
 
 

@@ -1,7 +1,9 @@
 """Local brand / markings opt-ins: files outside git, used only when present.
 
-The repository carries no third-party trademarks: every build script paints a fictional default (the "Gökyüzü" house
-livery TC-GKA / TC-GKB, neutral hangar lettering, fictional military markings). Anything else (a real airline livery,
+Apart from the two published display-team liveries (SoloTürk, Türk Yıldızları: blender/aircraft/<aircraft>/liveries/,
+display_livery() below, ASSETS-LICENSE.md "Display-team liveries"), the repository carries no third-party trademarks:
+every build script paints a fictional default (the "Gökyüzü" house livery TC-GKA / TC-GKB, neutral hangar lettering,
+fictional military markings). Anything else (a real airline livery,
 company lettering, real military insignia and serials) lives in a local brand directory outside git and is picked up
 by generic hooks:
 
@@ -99,8 +101,83 @@ def livery_module(aircraft, aircraft_env):
     return module(rel)
 
 
+# Display-team liveries the owner publishes with the game (2026-12-09: SoloTürk, Türk Yıldızları; ASSETS-LICENSE.md,
+# "Display-team liveries") live in the repository next to their aircraft, blender/aircraft/<aircraft>/liveries/<name>.py,
+# and are built whatever GOKYUZU_BRAND says; any other livery module stays a local opt-in in the brand directory.
+REPO_AIRCRAFT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'aircraft'))
+
+
+def repo_livery_path(aircraft, name):
+    p = os.path.join(REPO_AIRCRAFT, aircraft, 'liveries', f'{name}.py')
+    return p if os.path.isfile(p) else None
+
+
+def display_livery(aircraft, name):
+    """The display livery module `name` of an aircraft (textures.py --livery): the repository's own, else the local
+    brand file liveries/<aircraft>/<name>.py (exits with instructions when neither is there)."""
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', name or ''):
+        raise SystemExit(f'invalid livery name {name!r}')
+    p = repo_livery_path(aircraft, name)
+    if p is None:
+        rel = f'liveries/{aircraft}/{name}.py'
+        require(rel, f'The {aircraft} livery {name!r}')
+        return module(rel)
+    if p not in _modules:
+        key = f'gokyuzu_livery_{aircraft}_{name}'
+        spec = importlib.util.spec_from_file_location(key, p)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[key] = mod
+        spec.loader.exec_module(mod)
+        _modules[p] = mod
+    return _modules[p]
+
+
+def display_livery_names(aircraft):
+    """Every display livery an aircraft builds: the repository's, then the local brand directory's (when enabled)."""
+    names = []
+    dirs = [os.path.join(REPO_AIRCRAFT, aircraft, 'liveries')]
+    if enabled():
+        dirs.append(os.path.join(brand_dir(), 'liveries', aircraft))
+    for d in dirs:
+        if os.path.isdir(d):
+            for f in sorted(os.listdir(d)):
+                n = f[:-3]
+                if f.endswith('.py') and re.fullmatch(r'[A-Za-z0-9_-]+', n) and n not in names:
+                    names.append(n)
+    return names
+
+
+
+def write_livery_index(idx_path, aircraft, name, entry):
+    """Merges `entry` as livery `name` into the game's livery index (assets/aircraft/<aircraft>/liveries.json, built
+    one livery at a time) and keeps a single default: when several entries carry default: true, a repository livery
+    (the published display livery) wins over a local brand one, then the first name. src/aircraft/livery.js takes the
+    first default it finds, so two would leave the choice to the order of the file."""
+    try:
+        with open(idx_path, encoding='utf-8') as f:
+            idx = json.load(f)
+    except (OSError, ValueError):
+        idx = {}
+    idx[name] = entry
+    defaults = sorted((k for k, e in idx.items() if isinstance(e, dict) and e.get('default') is True),
+                      key=lambda k: (repo_livery_path(aircraft, k) is None, k))
+    for k in defaults[1:]:
+        idx[k] = {key: v for key, v in idx[k].items() if key != 'default'}
+    os.makedirs(os.path.dirname(os.path.abspath(idx_path)), exist_ok=True)
+    with open(idx_path, 'w', encoding='utf-8') as f:
+        json.dump(idx, f, ensure_ascii=False, indent=1, sort_keys=True)
+    return idx
+
 def markings(aircraft, defaults):
     """Military markings of one aircraft: the fictional `defaults` updated by markings.json[aircraft] (if present)."""
     out = dict(defaults)
     out.update(load_json('markings.json').get(aircraft, {}))
     return out
+
+
+if __name__ == '__main__':
+    # sh helper: python blender/common/brand.py liveries <aircraft>  -> one display livery name per line
+    if len(sys.argv) == 3 and sys.argv[1] == 'liveries':
+        print('\n'.join(display_livery_names(sys.argv[2])))
+    else:
+        raise SystemExit('usage: brand.py liveries <aircraft>')

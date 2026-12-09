@@ -7,11 +7,12 @@ AO per atlas texel) and paints every texel from the world point it maps to, so t
 Outputs (assets/aircraft/nf5/tex/):
   nf5_color.png 4096² (no AO), nf5_normal.png 2048², nf5_orm.png 1024² (R AO = glTF occlusion, G roughness, B metallic)
   + nf5_color_lod.jpg 1024² (AO multiplied in: the LOD has no ORM / normal map).
-With --livery <name>: only the base colour of the local brand livery liveries/nf5/<name>.py (outside git,
-blender/common/brand.py) -> nf5_color_<name>.jpg + _lod.jpg copy, and its entry in assets/aircraft/nf5/liveries.json.
+With --livery <name>: only the base colour of the livery liveries/<name>.py next to this file (the published display
+livery: Türk Yıldızları) or, for any other name, the local brand file liveries/nf5/<name>.py (blender/common/brand.py
+display_livery) -> nf5_color_<name>.jpg + _lod.jpg copy, and its entry in assets/aircraft/nf5/liveries.json.
 
-The repository's own paint (paint_default) is a FICTIONAL red-white display scheme without any national, team or unit
-marking (ASSETS-LICENSE.md). A livery module provides:
+The model's own paint (paint_default) is a FICTIONAL red-white display scheme without any national, team or unit
+marking: the fallback when the livery package cannot be loaded. A livery module provides:
   paint(T)    -> (M, 3) sRGB base colour of the texels (T: the texel context below)
   META        -> the game's livery index entry (name, swatch, default, smoke, ...)
 Texel context T: s (m aft of the pitot tip), y (right), z (above ground), ns / ny / nz (outward normal), region masks
@@ -35,7 +36,7 @@ import geom as G  # noqa: E402
 import brand  # noqa: E402
 
 CACHE = os.path.join(REPO, 'assets', 'aircraft', 'nf5', '_bake')
-OUT = os.path.join(REPO, 'assets', 'aircraft', 'nf5', 'tex')
+OUT = os.path.abspath(os.environ.get('GOKYUZU_TEX_OUT') or os.path.join(REPO, 'assets', 'aircraft', 'nf5', 'tex'))
 # must match skin.py
 POS_OFF = np.array([4.5, 15.0 - G.CG_S, 1.5], np.float32)
 POS_SCALE = np.array([9.0, 15.5, 5.0], np.float32)
@@ -321,9 +322,7 @@ def build(livery=None):
     T = Texels()
     LIV = None
     if livery:
-        rel = f'liveries/nf5/{livery}.py'
-        brand.require(rel, f'The NF-5A livery {livery!r}')
-        LIV = brand.module(rel)
+        LIV = brand.display_livery('nf5', livery)
         base = np.asarray(LIV.paint(T), np.float32)
     else:
         base = paint_default(T)
@@ -379,15 +378,8 @@ def build(livery=None):
             out.resize((n, n), Image.LANCZOS).save(os.path.join(OUT, name), quality=90)
     del img
     if LIV is not None:
-        idx_p = os.path.join(OUT, '..', 'liveries.json')
-        try:
-            with open(idx_p, encoding='utf-8') as f:
-                idx = json.load(f)
-        except (OSError, ValueError):
-            idx = {}
-        idx[livery] = {**LIV.META, 'url': f'nf5_livery_{livery}.glb'}
-        with open(idx_p, 'w', encoding='utf-8') as f:
-            json.dump(idx, f, ensure_ascii=False, indent=1, sort_keys=True)
+        brand.write_livery_index(os.path.join(OUT, '..', 'liveries.json'), 'nf5', livery,
+                                 {**LIV.META, 'url': f'nf5_livery_{livery}.glb'})
         print(f'[nf5 tex] livery {livery} done {time.time() - t0:.1f}s')
         return
 
