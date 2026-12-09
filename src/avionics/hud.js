@@ -28,6 +28,11 @@ function drawLadder(g, S, ox, oy, ppd, style) {
   const cxClip = 500, cyClip = style === 'f22' ? 475 : 430, r = S.roll * DEG;
   const ly = Math.sin(r) * (cxClip - ox) + Math.cos(r) * (cyClip - oy);
   const mid = fpa - ly / ppd;
+  // Anchor off the glass (F-22 at high |alpha|): rolled about that far point the short rungs swing sideways out of the
+  // clip. Slide the ladder along its own horizontal axis to the clip centre: each rung is a horizontal line in this
+  // frame, so sliding it along itself keeps it conformal; only its centre gap moves (to the glass centre).
+  const clipTop = style === 'f22' ? 130 : 40, clipBottom = 820;
+  if (ox < 225 || ox > 775 || oy < clipTop || oy > clipBottom) g.translate(Math.cos(r) * (cxClip - ox) - Math.sin(r) * (cyClip - oy), 0);
   const lo = Math.ceil((mid - 16) / 5), hi = Math.floor((mid + 16) / 5);
   for (let i = lo; i <= hi; i++) {
     const a = i * 5; if (Math.abs(a) > 90) continue;

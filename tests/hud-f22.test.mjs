@@ -70,21 +70,48 @@ test('F-22 ladder unclamped on a high-alpha approach; steering cue keeps its old
   assert.ok(cue && Math.abs(cue[1] - (120 - 44)) < 1e-6, `steering cue at ${cue && cue[1]}`);
 });
 
-test('F-22 ladder keeps rungs inside the clip at high and negative alpha (unclamped anchor)', () => {
+// Screen-space rung segments of the ladder only: everything drawn inside the ladder's clip block (rect 225,130,550,690),
+// tracked through the full canvas transform. Returns how many segments have a sampled point inside the clip.
+function ladderRungsOnGlass(state) {
   const draw = createHud({ opts: {}, vw: 1000 }, 'f22');
-  const base = { x: 0, z: 0, drift: 0, hdg: 124, hdgMag: 124, decl: 0,
-    ias: 140, gs: 140, alt: 1500, radioAlt: 1500, vs: 0, g: 1, mach: 0.2, aoa: 0, warn: {} };
+  let m = [1, 0, 0, 1, 0, 0];   // a b c d e f
+  const stack = [];
+  let depth = 0, ladderDepth = -1, from = null, visible = 0;
+  const mul = (a2, b2, c2, d2, e2, f2) => { const [a, b, c, d, e, f] = m;
+    m = [a * a2 + c * b2, b * a2 + d * b2, a * c2 + c * d2, b * c2 + d * d2, a * e2 + c * f2 + e, b * e2 + d * f2 + f]; };
+  const g = new Proxy({}, { get: (t, k) => {
+    if (k === 'save') return () => { stack.push(m.slice()); depth++; };
+    if (k === 'restore') return () => { m = stack.pop() || m; depth--; if (depth < ladderDepth) ladderDepth = -1; };
+    if (k === 'rect') return (x, y, w, h) => { if (x === 225 && y === 130 && w === 550 && h === 690) ladderDepth = depth; };
+    if (k === 'translate') return (x, y) => mul(1, 0, 0, 1, x, y);
+    if (k === 'rotate') return (r) => mul(Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0);
+    if (k === 'moveTo') return (x, y) => { from = [x, y]; };
+    if (k === 'lineTo') return (x, y) => {
+      if (ladderDepth >= 0 && from) {
+        for (let k2 = 0; k2 <= 8; k2++) {
+          const lx = from[0] + (x - from[0]) * k2 / 8, ly = from[1] + (y - from[1]) * k2 / 8;
+          const sx = m[0] * lx + m[2] * ly + m[4], sy = m[1] * lx + m[3] * ly + m[5];
+          if (sx > 225 && sx < 775 && sy > 130 && sy < 820) { visible++; break; }
+        }
+      }
+      from = [x, y];
+    };
+    return k in t ? t[k] : () => {};
+  }, set: (t, k, v) => { t[k] = v; return true; } });
+  draw(g, { x: 0, z: 0, drift: 0, hdg: 124, hdgMag: 124, decl: 0, ias: 200, gs: 200, alt: 3000, radioAlt: 3000,
+    vs: 0, g: 1, mach: 0.3, aoa: 0, warn: {}, ...state }, { flight: {} });
+  return visible;
+}
+
+test('F-22 ladder keeps rungs inside the clip at high and negative alpha (unclamped anchor)', () => {
   for (const [pitch, fpa, roll] of [[25, 0, 0], [30, -5, 0], [60, 0, 0], [20, 0, 35], [-8, 0, 0], [-10, 2, -20]]) {
-    // canvas stub with the current transform: count rung strokes whose screen y falls inside the F-22 clip (130..820)
-    let tx = 0, ty = 0, rot = 0, inside = 0;
-    const g = new Proxy({}, { get: (t, k) => {
-      if (k === 'translate') return (x, y) => { tx = x; ty = y; };
-      if (k === 'rotate') return (a) => { rot = a; };
-      if (k === 'restore') return () => { tx = 0; ty = 0; rot = 0; };
-      if (k === 'moveTo') return (x, y) => { if (tx === 0 && ty === 0) return; const sy = ty + x * Math.sin(rot) + y * Math.cos(rot); if (sy > 130 && sy < 820) inside++; };
-      return k in t ? t[k] : () => {};
-    }, set: (t, k, v) => { t[k] = v; return true; } });
-    draw(g, { ...base, pitch, fpa, roll }, { flight: {} });
-    assert.ok(inside >= 2, `no ladder rungs on the glass at pitch ${pitch}, path ${fpa}, roll ${roll}`);
+    assert.ok(ladderRungsOnGlass({ pitch, fpa, roll }) >= 2, `no ladder rungs on the glass at pitch ${pitch}, path ${fpa}, roll ${roll}`);
+  }
+});
+
+test('F-22 ladder: rolled with the anchor off the glass, rungs stay on it (alpha -10/25/30 x bank 15/30/45, both signs)', () => {
+  // level turn, altitude held: flight path 0, pitch = alpha
+  for (const alpha of [-10, 25, 30]) for (const bank of [15, 30, 45, -15, -30, -45]) {
+    assert.ok(ladderRungsOnGlass({ pitch: alpha, fpa: 0, roll: bank }) >= 1, `no ladder rung on the glass at alpha ${alpha}, bank ${bank}`);
   }
 });
