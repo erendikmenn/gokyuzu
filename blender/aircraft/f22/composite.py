@@ -187,14 +187,14 @@ def shade_texels(P, N, C, A, views):
         t = np.clip(((p - a) @ ab) / (ab @ ab), 0, 1)
         return np.linalg.norm(p - (a[None, :] + t[:, None] * ab[None, :]), axis=1)
     PL = np.stack([ax, s, z], 1).astype(np.float32)
-    near_lip = (s > 4.6) & (s < 6.8) & (ax > 0.3) & (ax < 2.1) & (z < 0.1)
+    near_lip = (s > 4.6) & (s < 6.8) & (ax > 0.3) & (ax < 2.1)
     idx = np.nonzero(near_lip)[0]
     if len(idx):
         TI, TO, BO, BI = O.lip_TI(), O.lip_TO(), O.lip_BO(), O.lip_BI()
         f = lambda p: (p[0], p[1], p[2])
         d = np.minimum.reduce([seg_dist(PL[idx], f(TI), f(TO)), seg_dist(PL[idx], f(TO), f(BO)),
                                seg_dist(PL[idx], f(BO), f(BI)), seg_dist(PL[idx], f(BI), f(TI))])
-        ram[idx] = np.maximum(ram[idx], np.clip(1 - d / 0.10, 0, 1))
+        ram[idx] = 1 - smoothstep(0.075, 0.11, d)
     inc = (s > O.S_CAN0 - 0.1) & (s < O.S_CAN1 + 0.1) & (z > 0.2)
     idx = np.nonzero(inc)[0]
     sill = np.zeros(M, np.float32)
@@ -208,8 +208,8 @@ def shade_texels(P, N, C, A, views):
     radome = s < 2.32 + 0.06 * np.abs(np.sin(ax * 18 + z * 18))
 
     # ---------------- colours (linear)
-    c_base = srgb_to_lin(np.array([119, 124, 131]) / 255.0)
-    c_alt = srgb_to_lin(np.array([77, 83, 92]) / 255.0)
+    c_base = srgb_to_lin(np.array([86, 90, 96]) / 255.0)
+    c_alt = srgb_to_lin(np.array([56, 60, 66]) / 255.0)
     camo = fbm(P * np.array([0.35, 0.28, 0.35]) + 3.1, 3)
     camo = smoothstep(0.44, 0.57, camo)
     base = c_base[None, :] * (1 - 0.82 * camo[:, None]) + c_alt[None, :] * 0.82 * camo[:, None]
@@ -219,11 +219,11 @@ def shade_texels(P, N, C, A, views):
     # deliberate coating zones: lighter RAM edges / darker fin centres
     sh = (shade - 128) / 127.0
     lighter = srgb_to_lin(np.array([142, 146, 150]) / 255.0)
-    darker = srgb_to_lin(np.array([86, 90, 95]) / 255.0)
+    darker = srgb_to_lin(np.array([61, 66, 72]) / 255.0)
     base = np.where(sh[:, None] > 0, base * (1 - sh[:, None] * 1.4).clip(0, 1) + lighter[None, :] * (sh[:, None] * 1.4).clip(0, 1),
                     base * (1 + sh[:, None] * 1.6).clip(0, 1) + darker[None, :] * (-sh[:, None] * 1.6).clip(0, 1))
     ramc = srgb_to_lin(np.array([138, 142, 146]) / 255.0)
-    rr = np.clip(ram * 0.8 + sill * 0.55, 0, 1)
+    rr = np.clip(ram * 0.94 + sill * 0.55, 0, 1)
     base = base * (1 - rr[:, None]) + ramc[None, :] * rr[:, None]
     base = np.where(radome[:, None], base * 0.96, base)
     tape_col = srgb_to_lin(np.array([140, 144, 148]) / 255.0)
@@ -239,7 +239,7 @@ def shade_texels(P, N, C, A, views):
     lower = smoothstep(-0.2, -0.9, nz)
     base *= (1 - 0.06 * lower * fbm(P * 2.5, 3))[:, None]
     heat = smoothstep(14.9, 15.6, s) * (ax < 1.3)
-    heat_col = srgb_to_lin(np.array([98, 94, 90]) / 255.0)
+    heat_col = srgb_to_lin(np.array([58, 59, 62]) / 255.0)
     hmix = (0.4 * heat * (0.7 + 0.3 * fbm(P * 3.0, 3)))[:, None]
     base = base * (1 - hmix) + heat_col[None, :] * hmix
     mcol = srgb_to_lin(mark[:, :3])
@@ -250,9 +250,9 @@ def shade_texels(P, N, C, A, views):
     hot = (C >= 0.4) & (C < 0.6)
     bay = (C >= 0.6) & (C < 0.8)
     window = C >= 0.8
-    hot_col = srgb_to_lin(np.array([112, 104, 96]) / 255.0) * (0.8 + 0.4 * fbm(P * 4.0, 3))[:, None]
+    hot_col = srgb_to_lin(np.array([53, 56, 61]) / 255.0) * (0.76 + 0.46 * fbm(P * 4.0, 3))[:, None]
     tint = smoothstep(15.9, 17.1, s)[:, None]
-    hot_col = hot_col * (1 - 0.3 * tint) + srgb_to_lin(np.array([84, 76, 92]) / 255.0)[None, :] * 0.3 * tint
+    hot_col = hot_col * (1 - 0.38 * tint) + srgb_to_lin(np.array([43, 40, 50]) / 255.0)[None, :] * 0.38 * tint
     tu = np.abs(((x * 10.0) % 1.0) - 0.5)
     tv = np.abs(((s * 8.3) % 1.0) - 0.5)
     tiles = np.clip((np.maximum(tu, tv) - 0.44) / 0.06, 0, 1)
@@ -270,8 +270,8 @@ def shade_texels(P, N, C, A, views):
     base *= (0.9 + 0.1 * occl[:, None])
 
     # ---------------- roughness / metallic (Have Glass V: metallic flake sheen; RAM edges and tape duller)
-    rough = 0.59 + 0.035 * (grime - 0.5) + 0.065 * tnorm * in_panel
-    metal = np.full(M, 0.16, np.float32)
+    rough = 0.52 + 0.035 * (grime - 0.5) + 0.065 * tnorm * in_panel
+    metal = np.full(M, 0.21, np.float32)
     lit = np.clip(sh, 0, 1)
     rough = rough + 0.18 * lit + 0.15 * rr + 0.1 * tt
     metal = metal * (1 - 0.7 * lit) * (1 - 0.7 * rr) * (1 - 0.5 * tt)
@@ -279,7 +279,7 @@ def shade_texels(P, N, C, A, views):
     rough = rough * (1 - ma[:, 0]) + 0.55 * ma[:, 0]
     metal = metal * (1 - ma[:, 0]) + 0.1 * ma[:, 0]
     rough = np.where(hot, 0.45 + 0.12 * fbm(P * 5.0, 2), rough)
-    metal = np.where(hot, 0.45, metal)
+    metal = np.where(hot, 0.72, metal)
     rough = np.where(bay, 0.6, rough)
     metal = np.where(bay, 0.0, metal)
     rough = np.where(dark, 0.8, rough)

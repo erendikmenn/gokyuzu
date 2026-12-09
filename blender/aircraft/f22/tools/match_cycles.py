@@ -38,7 +38,7 @@ for n in opt('--hide', '').split(','):
         for c in ob.children_recursive:
             c.hide_render = True
 R.setup(samples, 100, 100)
-R.sky(sun[0], sun[1], skys, sun[2])
+direct = R.sky(sun[0], sun[1], skys, sun[2])
 sc = bpy.context.scene
 sc.render.film_transparent = '--ground' not in argv
 if posek == 'reference':
@@ -69,6 +69,13 @@ for cp in cams:
     sc.collection.objects.link(ob)
     ob.location = c['pos']
     if posek == 'reference':
+        # The overhead refuelling photo is backlit, with the camera on the tanker.
+        # Keep the aircraft paint fixed and light its upper surfaces with scattered daylight.
+        overhead = name == 'top_refuel'
+        direct.data.energy = sun[2] * (0.28 if overhead else 1)
+        background = next(n for n in sc.world.node_tree.nodes if n.type == 'BACKGROUND')
+        background.inputs['Strength'].default_value = skys * (0.21 if overhead else 1)
+        fill_data.energy = 750 if overhead else 4200
         target = Vector((0, 0, 0))
         fill.location = target + (ob.location - target).normalized() * 17
         fill.rotation_euler = (target - fill.location).to_track_quat('-Z', 'Y').to_euler()

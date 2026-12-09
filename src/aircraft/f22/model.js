@@ -199,9 +199,9 @@ export function createRig(gltfScene) {
       const m = o.material;
       if (m && !/frame/i.test(m.name) && (m.transparent || /canopy/i.test(m.name))) {
         const g = new THREE.MeshPhysicalMaterial({
-          name: 'f22_canopy_rt', color: new THREE.Color(0.62, 0.52, 0.30), metalness: 0.0, roughness: 0.04,
-          transparent: true, opacity: 0.42, iridescence: 1.0, iridescenceIOR: 1.9, iridescenceThicknessMinimum: 260, iridescenceThicknessMaximum: 520,
-          specularIntensity: 1.0, specularColor: new THREE.Color(1.0, 0.82, 0.45), envMapIntensity: 1.6,
+          name: 'f22_canopy_rt', color: 0xac661c, metalness: 0.48, roughness: 0.10,
+          transparent: true, opacity: 0.64, iridescence: 0.35, iridescenceIOR: 1.65, iridescenceThicknessRange: [130, 230],
+          specularIntensity: 1.0, specularColor: 0xffbd61, envMapIntensity: 1.1,
           side: THREE.DoubleSide, depthWrite: false,
         });
         o.material = g;
@@ -305,7 +305,7 @@ export function createRig(gltfScene) {
     formation.traverse((o) => {
       if (o.isMesh) {
         o.material = o.material.clone();
-        o.material.emissive = new THREE.Color(0.55, 1.0, 0.45);
+        o.material.emissive = new THREE.Color(0xb4c379);
         o.material.emissiveIntensity = 0;
         o.castShadow = false;
       }
@@ -339,8 +339,11 @@ export function createRig(gltfScene) {
   let cockpitReady = !!interior;
   // meshes that must never cast shadows (glass would darken the cockpit; plumes/glows are light)
   const noShadow = [];
+  const bakedInterior = [];
   const collectNoShadow = () => {
     noShadow.length = 0;
+    bakedInterior.length = 0;
+    interior?.traverse((o) => { if (o.isMesh && o.material?.name === 'ck_baked') bakedInterior.push(o); });
     for (const n of ['canopy', 'hud_glass', 'hud_glass_lite', 'screen_hud', 'formation_lights', 'ab_glow_1', 'ab_glow_2']) {
       const o = node(n) || (interior && interior.getObjectByName(n));
       if (o) o.traverse((m) => { if (m.isMesh && (n !== 'canopy' || m.material === glassMats[0] || glassMats.includes(m.material))) noShadow.push(m); });
@@ -382,6 +385,8 @@ export function createRig(gltfScene) {
     if (shadowFix < 3) {        // the app enables castShadow on every mesh after createRig(): undo it for glass/FX
       shadowFix++;
       for (const m of noShadow) { m.castShadow = false; m.receiveShadow = false; }
+      // Cockpit lighting is baked. The exterior shadow map stripes these centimetre-scale surfaces.
+      for (const m of bakedInterior) m.receiveShadow = false;
     }
     st.t += dt;
     const k = 1 - Math.exp(-dt * 12);
@@ -507,15 +512,15 @@ export function createRig(gltfScene) {
     const gearDown = leg > 0.95;
     setS('light_landing', !!L.landing && gearDown); setS('light_taxi', !!L.taxi && gearDown);
     spot.intensity = (L.landing && gearDown) ? 400 : (L.taxi && gearDown ? 120 : 0);
-    for (const o of formationMeshes) o.material.emissiveIntensity = nav ? 1.6 : 0;
+    for (const o of formationMeshes) o.material.emissiveIntensity = nav ? 0.27 : 0;
   }
 
   // cockpit view: the detailed interior (when attached) replaces interior_lite; the pilot figure is never shown inside
   function applyView() {
     const inside = view === 'cockpit';
     for (const g of glassMats) {
-      g.opacity = inside ? 0.14 : 0.42;
-      g.iridescence = inside ? 0.35 : 1.0;
+      g.opacity = inside ? 0.10 : 0.64;
+      g.iridescence = inside ? 0.12 : 0.35;
     }
     const detailed = !!(interior && interior !== interiorLite);
     if (detailed) interior.visible = inside;

@@ -137,7 +137,7 @@ def _tube(P, points, radius, patch, hint=(0, 0, 1), sides=8):
     P.patch(lambda b: G.bm_grid(b, np.array(rows), closed_v=True), patch)
 
 
-def _bezel(P, facet, u, w, aw, ah, margin, depth):
+def _bezel(P, facet, u, w, aw, ah, margin, depth, standoff=0):
     """One continuous casting with corner radii, recessed glass and a raised inner rim."""
     ex, ew, en = FAX(facet)
     if facet == 'L':
@@ -147,7 +147,9 @@ def _bezel(P, facet, u, w, aw, ah, margin, depth):
                (margin - 0.003, depth), (0.0045, depth), (0.0028, depth + 0.0012),
                (0.0002, depth - 0.001), (-0.0004, 0.002)]
     rings = []
-    for rim, h in profile:
+    for ring_index, (rim, h) in enumerate(profile):
+        if ring_index > 1:
+            h += standoff
         halfx, halfy = aw / 2 + rim, ah / 2 + rim
         radius = min(0.007, 0.003 + max(0, rim) * 0.2)
         row = []
@@ -156,13 +158,11 @@ def _bezel(P, facet, u, w, aw, ah, margin, depth):
                 row.append(centre + en * h + ex * (sx * (halfx - radius) + radius * math.cos(a))
                            + ew * (sy * (halfy - radius) + radius * math.sin(a)))
         rings.append(row)
-    P.patch(lambda b: G.bm_grid(b, np.array(rings), closed_v=True, flip=True), 'bezel')
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            pt = centre + ex * sx * (aw / 2 + margin - 0.006) + ew * sy * (ah / 2 + margin - 0.006) + en * depth
-            P.patch(lambda b: G.bm_cylinder(b, pt, pt + en * 0.0016, 0.0034, 0.0028, seg=10), 'metal')
-            P.patch(lambda b: rbox(b, pt + en * 0.0017, (0.0036, 0.0008, 0.0004),
-                                   frame_rot(ex, ew, en)), 'black')
+    faces = P.patch(lambda b: G.bm_grid(b, np.array(rings), closed_v=True, flip=True), 'bezel')
+    u0, u1, w0, w1 = L.facet_range(facet)
+    front = [f for f in faces if f.normal.dot(en) > 0.96]
+    uv_planar(P.bm, front, FP(facet, u1 if facet == 'L' else u0, w0), ex, ew,
+              u1 - u0, w1 - w0, 'pan_' + facet)
 
 
 def _glareshield(P):
@@ -246,9 +246,6 @@ def _console_details(P):
         for x in (0.306, 0.524):
             P.patch(lambda b: rbox(b, W(sign * x, 4.58, L.CON_Z + 0.002),
                                    (0.007, 1.17, 0.006), bevel=0.0018), 'bezel')
-        for s in np.linspace(4.02, 5.11, 9):
-            p = W(sign * 0.518, s, L.CON_Z + 0.006)
-            P.patch(lambda b: G.bm_cylinder(b, p, p + Vector((0, 0, 0.002)), 0.004, seg=10), 'metal')
         well = W(sign * 0.24, 3.76, -0.136)
         P.patch(lambda b: rbox(b, well, (0.16, 0.41, 0.012), bevel=0.005), 'rubber')
         for k in range(9):
@@ -302,7 +299,9 @@ def build_cockpit(mats):
         kind = 'pmfd' if 'pmfd' in name else 'ufd' if 'ufd' in name else 'smfd'
         m = L.BEZEL[kind]
         dep = 0.016 if kind != 'ufd' else 0.010
-        _bezel(P, facet, u, w, aw, ah, m, dep)
+        lift = L.PMFD_STANDOFF if name == 'screen_pmfd' else 0
+        _bezel(P, facet, u, w, aw, ah, m, dep, lift)
+        dep += lift
         if kind == 'ufd':
             continue
         n = L.OSB_N
@@ -318,15 +317,15 @@ def build_cockpit(mats):
         m = L.BEZEL['pmfd' if 'pmfd' in name else 'smfd']
         ex, ew, en = FAX(facet)
         for (cu, cw) in ((u - aw / 2 - m / 2, w + ah / 2 + m / 2), (u + aw / 2 + m / 2, w + ah / 2 + m / 2)):
-            p0 = FP(facet, cu, cw, 0.016)
+            p0 = FP(facet, cu, cw, 0.016 + (L.PMFD_STANDOFF if name == 'screen_pmfd' else 0))
             P.patch(lambda b, p0=p0, en=en: G.bm_cylinder(b, p0, p0 + en * 0.014, 0.0085, 0.0075, seg=12), 'white')
     # landing gear handle: lever out of the lower left facet with a wheel-shaped knob (DN position)
     ex, ew, en = FAX('L')
     gb = FP('L', 0.259, 0.10, 0.0)
     gt = gb + en * 0.07 + ew * -0.02
     P.patch(lambda b: G.bm_cylinder(b, gb, gt, 0.007, seg=8), 'chrome')
-    P.patch(lambda b: G.bm_torus(b, gt, en, 0.022, 0.008, seg=16, rseg=6), 'white')
-    P.patch(lambda b: G.bm_cylinder(b, gt - en * 0.006, gt + en * 0.006, 0.012, seg=12), 'white')
+    P.patch(lambda b: G.bm_torus(b, gt, en, 0.022, 0.008, seg=16, rseg=6), 'rubber')
+    P.patch(lambda b: G.bm_cylinder(b, gt - en * 0.006, gt + en * 0.006, 0.012, seg=12), 'metal')
     # Standby display and its hood share the static atlas.
     # SFD bezel
     f, u, w, aw, ah = L.SFD
@@ -558,7 +557,7 @@ def build_cockpit(mats):
             base = tp + Vector((dx, 0, 0.218))
             rbox(b, base, (0.034, 0.080, 0.062), rot=trot, bevel=0.012, segs=3)
             rbox(b, base + trot @ Vector((0, -0.005, 0.038)), (0.034, 0.078, 0.037), trot, 0.012, 3)
-    T2.patch(throttle, 'grip')
+    T2.patch(throttle, 'throttle')
     for dx in (-0.018, 0.018):
         head = tp + Vector((dx, 0, 0.218))
         for j in range(4):
@@ -572,14 +571,15 @@ def build_cockpit(mats):
 
     # ---------------------------------------------------------------- screens (UV 0..1, u left->right, v up)
     for name, (facet, u, w, aw, ah) in L.DISPLAYS.items():
-        objs[name] = _quad(name, facet, u, w, aw, ah, 0.003, mats['screen'])
+        d = 0.003 + (L.PMFD_STANDOFF if name == 'screen_pmfd' else 0)
+        objs[name] = _quad(name, facet, u, w, aw, ah, d, mats['screen'])
     # HUD combiner glass + symbology plane
-    for name, off, mt in (('hud_glass', -0.002, mats['hudglass']), ('screen_hud', 0.002, mats['hud'])):
+    for name, off, mt in (('hud_glass_lite', -0.002, mats['hudglass']), ('screen_hud', 0.002, mats['hud'])):
         b = bmesh.new()
         uv = b.loops.layers.uv.verify()
         c = [hb - hx * L.HUD_W / 2 + hn * off, hb + hx * L.HUD_W / 2 + hn * off,
              ht + hx * L.HUD_W / 2 + hn * off, ht - hx * L.HUD_W / 2 + hn * off]
-        if name == 'hud_glass':
+        if name == 'hud_glass_lite':
             c = [c[0], c[1]] + [hb + hn * off + hx * (math.cos(a) * L.HUD_W / 2)
                                   + hup * (ht - hb).length * (0.62 + 0.38 * math.sin(a))
                                   for a in np.linspace(0, math.pi, 25)]

@@ -273,7 +273,8 @@ def final_material(path, name='ck_baked'):
     tx.image = bpy.data.images.load(path, check_existing=False)
     nt.links.new(uv.outputs['UV'], tx.inputs['Vector'])
     nt.links.new(tx.outputs['Color'], p.inputs['Base Color'])
-    p.inputs['Roughness'].default_value = 0.72
+    p.inputs['Roughness'].default_value = 0.88
+    p.inputs['Specular IOR Level'].default_value = 0.11
     p.inputs['Metallic'].default_value = 0.0
     m.diffuse_color = (0.1, 0.1, 0.1, 1)
     return m

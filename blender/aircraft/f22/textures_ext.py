@@ -8,9 +8,9 @@ Views (world metres -> pixels, PPM px/m):
 Per view:  <view>_line.png (panel-line groove), <view>_tape.png (seam / RAM tape), <view>_tone.png (panel tone id,
            128 = none), <view>_shade.png (deliberate coating zones: 128 neutral, >128 lighter RAM edges, <128 darker),
            <view>_mark.png (RGBA markings)
-Panel layout and markings follow USAF photos (ref/*.jpg) and the Lockheed 3-view. Markings (MARKINGS) are fictional
-and generic by default (tail code "GK", serial AF 26-022, no fin emblem, a generic roundel); real markings are a local
-opt-in kept outside git (markings.json["f22"] + plugin markings/f22.py, see blender/common/brand.py).
+Panel layout and markings follow USAF photos (ref/*.jpg) and the Lockheed 3-view. The default livery combines
+a drawn low-visibility star and bars with the fictional tail code GK and serial AF 26-022. Unit-specific markings
+come from an optional local plugin (markings.json["f22"] and markings/f22.py, see blender/common/brand.py).
 """
 import os
 import sys
@@ -30,10 +30,7 @@ import aft as A          # noqa: E402
 
 PPM = 256
 
-# Markings. The repository paints only fictional, generic markings: tail code "GK", serial AF 26-022 (F-22 production
-# ended with FY10 airframes), no fin emblem, a generic roundel as wing insignia. Real markings are a local opt-in kept
-# outside git (blender/common/brand.py): values in markings.json["f22"] (keys as below), drawing code in the plugin
-# markings/f22.py (hooks insignia(size, body) and fin_emblem(size, col), each -> (RGBA image, width in metres)).
+# The local markings plugin can override the insignia and supply a unit-specific fin emblem.
 MARKINGS = brand.markings('f22', {'tail_code': 'GK', 'serial_fy': '26', 'serial_no': '022'})
 MARKINGS_PLUGIN = brand.module('markings/f22.py')
 
@@ -196,18 +193,26 @@ def sawbox_v(s0, s1, z0, z1, n=2, amp=0.08):
 
 
 # ------------------------------------------------------------------------------------------------ insignia
-def generic_roundel(size, body):
-    """Generic low-visibility roundel (a plain ring, no national emblem): the default insignia. -> (image, width m)"""
-    im = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-    ImageDraw.Draw(im).ellipse((0, 0, size - 1, size - 1), outline=body, width=max(2, size // 12))
-    return im, 0.60
-
-
 def insignia(size, body):
-    """Wing insignia (image, width m): the brand plugin's insignia() when present (local opt-in), else generic."""
+    """Low-visibility star and bars, drawn as a two-tone stencil."""
     if MARKINGS_PLUGIN is not None and hasattr(MARKINGS_PLUGIN, 'insignia'):
         return MARKINGS_PLUGIN.insignia(size, body)
-    return generic_roundel(size, body)
+    im = Image.new('RGBA', (size, size // 2), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    cx, cy = size / 2, im.height / 2
+    r = cy * .94
+    ink = (47, 51, 55, 220)
+    d.rectangle((2, cy - r * 0.39, size - 3, cy + r * 0.39), fill=ink)
+    d.rectangle((6, cy - r * 0.25, size - 7, cy + r * 0.25), fill=body)
+    d.line((6, cy, size - 7, cy), fill=ink, width=max(2, size // 64))
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=ink)
+    star = []
+    for k in range(10):
+        angle = k * math.pi / 5 - math.pi / 2
+        radius = r * (0.88 if k % 2 == 0 else 0.36)
+        star.append((cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
+    d.polygon(star, fill=body)
+    return im, 0.96
 
 
 def fin_emblem(size, col):
@@ -276,6 +281,12 @@ def make_all(out):
         # aft deck sawtooth edge (ahead of the nozzle flaps)
         T.line(m(saw((0.02, 15.52), (1.25, 15.52), 3, 0.30, -1)), 0.004, 0.02)
         T.poly(m(sawbox(0.25, 1.20, 14.05, 14.95, 2, 0.08)), tone=tone())
+        for xa, xb, sa, sb in ((0.18, 0.72, 11.4, 12.35), (0.80, 1.05, 11.50, 12.62),
+                               (1.34, 1.95, 12.75, 13.52), (0.39, 0.94, 13.16, 13.66),
+                               (0.32, 0.89, 14.29, 14.72), (1.41, 1.84, 14.77, 15.32)):
+            plate = m(sawbox(xa, xb, sa, sb, 1, 0.045))
+            T.poly(plate, tone=tone(), tape_w=0.018, groove_w=0.009)
+            T.captive_screws(plate, 0.13)
         # wing / body blend seam and wing panels
         T.line(m([(2.20, O.w_le(2.2) + 0.1), (2.20, O.w_te(2.2) - 0.05)]), 0.003, 0.012)
         for (xa, xb, va, vb) in ((2.5, 3.7, 0.12, 0.55), (3.9, 5.1, 0.14, 0.6), (5.2, 6.2, 0.16, 0.62),
@@ -290,11 +301,16 @@ def make_all(out):
             T.poly(m(dia), tone=tone())
             T.shade_poly(m(dia), 150)
         # spar / hinge lines
+        for xa, xb in ((2.55, 3.45), (3.49, 4.32), (4.36, 5.12), (5.16, 5.83), (5.87, 6.4)):
+            for va, vb in ((0.18, 0.34), (0.49, 0.63)):
+                pts = m([wpt(xa, va), wpt(xb, va + 0.025), wpt(xb, vb), wpt(xa + 0.065, vb + 0.022), wpt(xa, vb - 0.02)])
+                T.poly(pts, tone=tone(), tape_w=0.014, groove_w=0.008)
+                T.captive_screws(pts, 0.16)
         T.line(m([wpt(2.2, 0.47), wpt(6.5, 0.47)]), 0.0025, 0.0)
         T.line(m([wpt(2.34, 0.058), wpt(O.X_TIP, SF.v_lef(O.X_TIP))]), 0.004, 0.014)
         T.line(m([wpt(2.36, SF.v_hinge(2.36)), wpt(O.X_TIP, SF.v_hinge(O.X_TIP))]), 0.004, 0.014)
         # leading-edge RAM band (lighter)
-        T.shade_line(m([(O.X_ROOT, O.w_le(O.X_ROOT) + 0.08), (O.X_TIP, O.w_le(O.X_TIP) + 0.08)]), 168, 0.16)
+        T.shade_line(m([(O.X_ROOT, O.w_le(O.X_ROOT) + 0.15), (O.X_TIP, O.w_le(O.X_TIP) + 0.15)]), 213, 0.24)
         T.shade_line(m([(O.X_TIP - 0.05, O.w_le(O.X_TIP)), (O.X_TIP - 0.05, O.W_TIP_TE)]), 160, 0.08)
         # stabilator: LE band, root doubler, pivot panel
         T.shade_line(m([(SF.STAB_X0, SF.stab_le(SF.STAB_X0) + 0.07), (SF.STAB_X1, SF.stab_le(SF.STAB_X1) + 0.07)]), 168, 0.14)
@@ -408,7 +424,9 @@ def make_all(out):
             pg = Polygon(border).buffer(-0.22).buffer(0.22)
             border = list(pg.exterior.coords)
         F.shade_poly(border, 96)
-        F.shade_line([fpt(h, 0.0) for h in np.linspace(0.0, SF.FIN_H, 10)], 170, 0.16)
+        F.shade_line([fpt(h, 0.032) for h in np.linspace(0.0, SF.FIN_H, 10)], 210, 0.17)
+        F.shade_line([fpt(h, 0.983) for h in np.linspace(0.3, SF.FIN_H, 10)], 192, 0.10)
+        F.shade_line([fpt(SF.FIN_H - 0.047, v) for v in (0, 1)], 203, 0.115)
         # markings (MARKINGS): fin emblem (local opt-in plugin only), tail code, serial
         em = fin_emblem(360, (150, 154, 158, 210))
         if em is not None:
@@ -418,11 +436,11 @@ def make_all(out):
         F.text(fpt(0.87, 0.30), MARKINGS['serial_fy'], 0.075, GRAY_LT, kind='b')
         F.text(fpt(0.92, 0.50), MARKINGS['serial_no'], 0.17, GRAY_LT, kind='b')
 
-    # =============================================================================== insignia (low-vis; generic
-    # roundel unless the local markings plugin draws one)
-    rd, rw = insignia(420, (66, 70, 74, 225))
+    rd, rw = insignia(420, (135, 140, 143, 215))
     T.image(rd, (-4.8, O.w_le(4.8) + 0.42 * O.w_chord(4.8)), rw)
     B.image(rd, (4.8, O.w_le(4.8) + 0.42 * O.w_chord(4.8)), rw)
+    for side in ('side_L', 'side_R'):
+        views[side].image(rd, (6.82, -0.40), rw * .67)
     for v in views.values():
         v.save(out)
     meta = {n: dict(VIEWS[n], W=views[n].W, H=views[n].H, ppm=PPM) for n in views}

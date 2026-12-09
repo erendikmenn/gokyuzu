@@ -49,8 +49,8 @@ def font(size, kind='n'):
 CONTROLS = []               # (region, u, v, kind) in region metres -> cockpit_controls.json (3-D knobs/toggles)
 LBL = (226, 228, 220)       # placard white (engraved, backlit look)
 LBL_DIM = (150, 152, 148)
-PANEL = (39, 41, 43)
-PANEL2 = (49, 51, 52)
+PANEL = (17, 19, 21)
+PANEL2 = (24, 26, 28)
 EDGE = (12, 12, 13)
 
 
@@ -146,6 +146,9 @@ def mfd_bezel(R, u, v, aw, ah, m, osb=True, label=None):
     R.rect(u - aw / 2 - m, v - ah / 2 - m, u + aw / 2 + m, v + ah / 2 + m, fill=(20, 21, 22), outline=(52, 54, 56),
            width=3, radius=0.006)
     R.rect(u - aw / 2 - 0.003, v - ah / 2 - 0.003, u + aw / 2 + 0.003, v + ah / 2 + 0.003, fill=(6, 7, 8))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            fastener(R, u + sx * (aw / 2 + m - .006), v + sy * (ah / 2 + m - .006))
     if osb:
         n = L.OSB_N
         for k in range(n):
@@ -296,7 +299,7 @@ def draw_sfd(img):
 def draw_console(img, reg, side):
     """Console top: u along s (front -> back), v across (inboard -> outboard for the right, mirrored for the left)."""
     R = Region(img, reg)
-    R.fill((30, 32, 34))
+    R.fill((15, 17, 19))
     Wm, Hm = R.wm, R.hm
     rnd = random.Random(11 if side == 'L' else 23)
     if side == 'L':
@@ -337,7 +340,8 @@ def draw_console(img, reg, side):
         if u0 + w > Wm - 0.005:
             continue
         subpanel(R, u0, 0.012, u0 + w, Hm - 0.012)
-        R.text(u0 + w / 2, Hm - 0.022, title, 0.0065)
+        R.rect(u0 + 0.012, Hm - 0.035, u0 + w - 0.012, Hm - 0.015, fill=(13, 15, 16))
+        R.text(u0 + w / 2, Hm - 0.024, title, 0.008)
         n = len(items)
         for k, (kind, lab, pos) in enumerate(items):
             uu = u0 + w * (k % 2 + 0.5) / 2
@@ -348,6 +352,32 @@ def draw_console(img, reg, side):
                 knob(R, uu, vv, lab)
             else:
                 button(R, uu, vv, lab)
+
+    # Flush switch legends, rocker caps and lamp windows are painted into the console atlas.
+    for u, v, label in ((0.160, 0.125, 'AUDIO' if side == 'L' else 'TRIM'),
+                        (Wm - 0.082, 0.098, 'MIC' if side == 'L' else 'TEST')):
+        subpanel(R, u - 0.022, v - 0.055, u + 0.022, v + 0.055, (28, 30, 31), fast=False)
+        R.text(u, v + 0.040, label, 0.006)
+        for k in (-1, 1):
+            c = v + k * 0.016
+            R.rect(u - 0.012, c - 0.011, u + 0.012, c + 0.011, fill=(11, 12, 13), outline=(77, 79, 77), radius=0.002)
+            R.rect(u - 0.009, c - 0.007, u + 0.009, c + 0.001, fill=(59, 60, 57))
+            R.line([(u - 0.004, c + 0.005), (u + 0.004, c + 0.005)], (182, 185, 178), 0.001)
+    lane = Hm - 0.050
+    if side == 'L':
+        for u, label in ((0.285, 'COM'), (0.405, 'ICS'), (0.525, 'AUX')):
+            R.rect(u - 0.035, lane - 0.015, u + 0.035, lane + 0.017, fill=(18, 20, 21), outline=(67, 70, 72))
+            R.circle(u - 0.020, lane, 0.006, fill=(117, 124, 82), outline=(31, 35, 30))
+            R.text(u + 0.009, lane, label, 0.006)
+    else:
+        for j, label in enumerate(('ROLL', 'PITCH', 'YAW')):
+            u = 0.225 + 0.060 * j
+            R.rect(u - 0.025, lane - 0.016, u + 0.025, lane + 0.018, fill=(22, 24, 25), outline=(61, 64, 65))
+            R.text(u, lane + 0.010, label, 0.0048)
+            R.line([(u - 0.016, lane - 0.007), (u + 0.016, lane - 0.007)], (132, 136, 137), 0.002)
+            R.rect(u - 0.004, lane - 0.013, u + 0.003, lane - 0.002, fill=(175, 176, 166))
+    for station in np.linspace(4.02, 5.11, 9):
+        fastener(R, station - L.CON_S[0], .518 - L.CON_X[0], .0036)
 
 
 def draw_walls(img):

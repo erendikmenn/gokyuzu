@@ -29,10 +29,10 @@ KNEE_L = 0.27                            # knee panel length (down its slope)
 
 # displays: (facet, u, w, active width, active height).  u' on side facets is measured from the hinge outward.
 DISPLAYS = {
-    'screen_pmfd': ('C', 0.0, 0.13, 0.2032, 0.2032),
-    'screen_smfd_L': ('L', 0.110, 0.16, 0.1588, 0.1588),
-    'screen_smfd_R': ('R', 0.110, 0.16, 0.1588, 0.1588),
-    'screen_smfd_C': ('K', 0.0, 0.158, 0.1588, 0.1588),
+    'screen_pmfd': ('C', 0.0, 0.145, 0.2032, 0.2032),
+    'screen_smfd_L': ('L', 0.110, 0.16, 0.15875, 0.15875),
+    'screen_smfd_R': ('R', 0.110, 0.16, 0.15875, 0.15875),
+    'screen_smfd_C': ('K', 0.0, 0.158, 0.15875, 0.15875),
     'screen_ufd_L': ('L', 0.075, 0.352, 0.0762, 0.1016),     # 3x4 in, portrait, above the side SMFD
     'screen_ufd_R': ('R', 0.075, 0.352, 0.0762, 0.1016),
 }
@@ -40,6 +40,7 @@ SFD = ('R', 0.215, 0.33, 0.0762, 0.0762)          # standby flight display (stat
 ICP = ('C', 0.0, 0.352, 0.190, 0.128, 0.055)       # facet, u, w, width, height, depth
 BEZEL = {'pmfd': 0.034, 'smfd': 0.028, 'ufd': 0.012, 'sfd': 0.010}
 OSB_N = 5                                          # option select buttons per bezel side (MFDs)
+PMFD_STANDOFF = 0.036                              # projection of the centre display chassis from the panel
 
 # ---------------------------------------------------------------- glareshield + HUD
 GLARE_S = (3.43, 3.86)               # front / aft lip stations
@@ -94,7 +95,7 @@ PATCHES = {
     'red': (170, 28, 24), 'olive': (84, 88, 70), 'grip': (30, 30, 32), 'chrome': (175, 178, 182),
     'glass': (47, 66, 65), 'khaki': (120, 112, 88), 'amber': (220, 150, 30), 'gray': (78, 82, 86),
     'helmet': (104, 108, 106), 'visor': (20, 22, 26), 'green': (46, 150, 70), 'bay': (160, 162, 158),
-    'bezel': (46, 49, 49), 'welt': (67, 66, 62),
+    'bezel': (23, 26, 27), 'welt': (45, 44, 42), 'throttle': (16, 18, 19),
 }
 
 

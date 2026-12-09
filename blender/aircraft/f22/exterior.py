@@ -48,7 +48,7 @@ def base_materials():
     return {
         'skin': mat('f22_skin', (0.30, 0.315, 0.33), 0.2, 0.5),
         'dark': mat('f22_dark', (0.02, 0.02, 0.022), 0.0, 0.7),
-        'hot': mat('f22_nozzle', (0.20, 0.18, 0.165), 0.7, 0.45),
+        'hot': mat('f22_nozzle', (0.038, 0.041, 0.047), 0.72, 0.50),
         'bay': mat('f22_bay', (0.62, 0.63, 0.62), 0.0, 0.6),
         'duct': mat('f22_duct', (0.035, 0.037, 0.04), 0.0, 0.75),
     }
@@ -135,7 +135,7 @@ def build(preview=False):
                                         materials=[M['skin'], M['dark'], M['hot']])
     import canopy as CN
     from geom import Y
-    M['glass'] = mat('f22_canopy', (0.61, 0.44, 0.18), 0.22, 0.045, alpha=0.31)
+    M['glass'] = mat('f22_canopy', (0.42, 0.14, 0.024), 0.48, 0.10, alpha=0.64)
     M['frame'] = mat('f22_canopy_frame', (0.031, 0.035, 0.038), 0.12, 0.67)
     cb = CN.build_canopy()
     G.smooth_sharp(cb, 50)

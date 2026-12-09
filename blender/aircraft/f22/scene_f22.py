@@ -61,7 +61,7 @@ def build_all(bake=False, cockpit_bake=None):
     M = {m.name: m for m in bpy.data.materials}
     ctx.mats = M
     # ---------------- small details
-    fm = mat_simple('f22_formation', (0.50, 0.53, 0.46), 0.0, 0.45, emission=(0.6, 1.0, 0.45, 0.0))
+    fm = mat_simple('f22_formation', (0.23, 0.27, 0.12), 0.0, 0.66, emission=(0.46, 0.55, 0.19, 0.20))
     ctx.objects['formation_lights'] = G.new_object('formation_lights', X.build_formation_strips(), [fm])
     lens = [mat_simple('f22_lens_red', (0.55, 0.02, 0.02), 0.0, 0.08), mat_simple('f22_lens_green', (0.02, 0.45, 0.08), 0.0, 0.08),
             mat_simple('f22_lens_clear', (0.8, 0.82, 0.85), 0.0, 0.05)]
@@ -181,11 +181,7 @@ def build_cockpit(ctx, cockpit_bake):
           mat_simple('f22_pilot_visor', (0.02, 0.02, 0.03), 0.6, 0.08), mat_simple('f22_pilot_mask', (0.04, 0.04, 0.045), 0.0, 0.6)]
     pl = PL.build_pilot(pm)
     G.set_parent(pl, lite)
-    hg = objs['hud_glass']
-    hl = bpy.data.objects.new('hud_glass_lite', hg.data.copy())
-    bpy.context.scene.collection.objects.link(hl)
-    hl.matrix_world = hg.matrix_world.copy()
-    G.set_parent(hl, lite)
+    G.set_parent(objs.pop('hud_glass_lite'), lite)
     ctx.lite = lite
     ctx.pilot = pl
 
@@ -274,7 +270,7 @@ def export_lod(ctx, target=36000):
     t2.image = bpy.data.images.load(mr)
     t2.image.colorspace_settings.name = 'Non-Color'
     MT.connect_orm(nt, t2, p)
-    canopy_lod = mat_simple('f22_canopy_lod', (0.36, 0.28, 0.13), 0.7, 0.08)
+    canopy_lod = mat_simple('f22_canopy_lod', (0.32, 0.125, 0.022), 0.65, 0.12)
     parts = []
     deps = bpy.context.evaluated_depsgraph_get()
     for ob in list(bpy.data.objects):

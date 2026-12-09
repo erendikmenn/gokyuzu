@@ -136,7 +136,7 @@ def build_bulkhead():
             rows.append([(x0, Y(ss), zb), (x1, Y(ss), zb), (x1, Y(ss), zt), (x0, Y(ss), zt)])
         T = np.array(rows)
         n0 = len(bm.faces)
-        G.bm_grid(bm, T, closed_v=True, mat=M_HOT)
+        G.bm_grid(bm, T, closed_v=True, mat=M_DARK)
         for f in list(bm.faces)[n0:]:
             f.normal_update()
             c = f.calc_center_median()
@@ -206,7 +206,7 @@ def build_flap(sign, upper):
     Go, Gi = np.array(rows_o), np.array(rows_i)
     bm = bmesh.new()
     up = 1 if upper else -1
-    grid_dir(bm, Go, Vector((0, 0, up)), mat=M_SKIN)         # outer skin (coated like the airframe)
+    grid_dir(bm, Go, Vector((0, 0, up)), mat=M_HOT)
     # Exposed heat shields overlap at their edges. Each strip follows the flap's existing profile
     # and moves with its parent flap. The narrow trailing rim catches a highlight in rear views.
     for i in range(0, nx - 1, 2):
@@ -216,7 +216,7 @@ def build_flap(sign, upper):
         tile[:, :, 2] += up * np.array([0.003, 0.009, 0.003])
         grid_dir(bm, tile, Vector((0, 0, up)))
         grid_dir(bm, np.stack((tile[-1], Gi[-1, i:i+3])), Vector((0, -1, 0)))
-    grid_dir(bm, Gi, Vector((0, 0, -up)))                    # channel side
+    grid_dir(bm, Gi, Vector((0, 0, -up)), mat=M_DARK)
     grid_dir(bm, np.stack([Go[-1], Gi[-1]]), Vector((0, -1, 0)))
     grid_dir(bm, np.stack([Go[:, 0], Gi[:, 0]]), Vector((-1, 0, 0)))
     grid_dir(bm, np.stack([Go[:, -1], Gi[:, -1]]), Vector((1, 0, 0)))

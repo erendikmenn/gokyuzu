@@ -54,11 +54,12 @@ def render_materials(ctx):
     m = bpy.data.materials.new('r_canopy')
     m.use_nodes = True
     p = m.node_tree.nodes['Principled BSDF']
-    p.inputs['Base Color'].default_value = (0.93, 0.86, 0.66, 1)
-    p.inputs['Roughness'].default_value = 0.015
+    p.inputs['Base Color'].default_value = (0.64, 0.32, 0.065, 1)
+    p.inputs['Roughness'].default_value = 0.075
+    p.inputs['Metallic'].default_value = 0.30
     p.inputs['IOR'].default_value = 1.49
-    p.inputs['Transmission Weight'].default_value = 1.0
-    p.inputs['Thin Film Thickness'].default_value = 300.0
+    p.inputs['Transmission Weight'].default_value = 0.88
+    p.inputs['Thin Film Thickness'].default_value = 190.0
     p.inputs['Thin Film IOR'].default_value = 1.7
     p.inputs['Specular Tint'].default_value = (1.0, 0.8, 0.45, 1)
     try:
@@ -106,7 +107,7 @@ def render_materials(ctx):
     for o in list(bpy.data.objects):
         if o.name == 'cockpit_lite':
             o.hide_render = True
-    hg = bpy.data.objects.get('hud_glass')
+    hg = bpy.data.objects.get('hud_glass_lite')
     if hg:
         mm = bpy.data.materials.new('r_hudglass')
         mm.use_nodes = True
