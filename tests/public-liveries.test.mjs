@@ -45,6 +45,8 @@ check('pack check: a url other than the exact package fails', pc({ index: { f16:
 check('pack check: missing package or phone copy fails',
   pc({ files: new Set([...allFiles].filter((f) => !f.endsWith('soloturk.phone.glb'))) }).some((b) => /phone\.glb missing/.test(b)) &&
   pc({ files: new Set([...allFiles].filter((f) => !f.endsWith('turkishstars.glb'))) }).some((b) => /turkishstars\.glb missing/.test(b)));
+check('pack check: another package mapped to a published phone copy fails (one to one both ways)',
+  pc({ phone: { ...goodPv, 'assets/aircraft/nf5/nf5.glb': 'assets/aircraft/nf5/nf5_livery_turkishstars.phone.glb' } }).some((b) => /nf5\.glb ->/.test(b)));
 check('pack check: no phone mapping (phones would load the full-size package) fails',
   pc({ phone: { 'assets/aircraft/nf5/nf5_livery_turkishstars.glb': goodPv['assets/aircraft/nf5/nf5_livery_turkishstars.glb'] } }).some((b) => /phone-variants/.test(b)));
 
@@ -70,6 +72,14 @@ check('scan: a published package with team / air force names passes',
 for (const bad of ['Turkish Airlines', 'TURKISH AIRLINES livery', 'Türk Hava Yolları', 'THY', 'Turkish Technic', 'Turkish Cargo', 'Star Alliance'])
   check(`scan: "${bad}" in the embedded image metadata of a published package is caught`,
     scanFile(solo, glbWith('skin_color_soloturk', jpegWithComment(`SoloTürk ${bad}`))).length > 0);
+{
+  const zlib = await import('node:zlib');
+  const crcless = (type, data) => { const h = Buffer.alloc(8); h.writeUInt32BE(data.length, 0); h.write(type, 4, 'latin1'); return Buffer.concat([h, data, Buffer.alloc(4)]); };
+  const png = (chunk) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk, crcless('IEND', Buffer.alloc(0))]);
+  const z = crcless('zTXt', Buffer.concat([Buffer.from('Comment\0\0', 'latin1'), zlib.deflateSync(Buffer.from('Turkish Airlines'))]));
+  const it = crcless('iTXt', Buffer.concat([Buffer.from('Comment\0\x01\0en\0\0', 'latin1'), zlib.deflateSync(Buffer.from('Türk Hava Yolları'))]));
+  check('scan: compressed PNG text (zTXt / iTXt) is inflated and caught', scanFile('assets/x/a.png', png(z)).length > 0 && scanFile('assets/x/b.png', png(it)).length > 0);
+}
 check('scan: "Turkish" alone is caught in a published package (only the full names are allowed)',
   scanFile(solo, glbWith('skin_color_soloturk', jpegWithComment('Turkish paint'))).length > 0);
 check('scan: the same names are caught in any other file', scanFile('assets/aircraft/f16/f16.glb', glbWith('skin_color', jpegWithComment('SoloTürk'))).length > 0 &&
@@ -109,6 +119,7 @@ brand.write_livery_index(p, 'f16', 'demo', {'url': 'f16_livery_demo.glb', 'defau
 brand.write_livery_index(p, 'f16', 'soloturk', {'url': 'f16_livery_soloturk.glb', 'default': True})
 brand.write_livery_index(p, 'f16', 'aaa', {'url': 'f16_livery_aaa.glb', 'default': True})
 print(json.dumps(json.load(open(p))))`, path.join(tmp, 'liveries.json')], { encoding: 'utf8' });
+check('python3 runs (livery index check)', !idxPy.error, idxPy.error && idxPy.error.message);
 if (!idxPy.error) {
   let out = null; try { out = JSON.parse(idxPy.stdout); } catch { /* reported below */ }
   check('livery index: one default, the repository livery (whatever the build order and names)',
@@ -123,7 +134,8 @@ for (const [ac, ids] of Object.entries(PUBLIC_LIVERIES)) for (const id of ids) {
   check(`${ac}/${id}: module in git, default: True, fan-depiction note`, src && /'default':\s*True/.test(src) && /unofficial\s+fan depiction/.test(src));
 }
 const py = spawnSync('python3', ['-I', path.join(ROOT, 'blender', 'common', 'brand.py'), 'liveries', 'f16'], { env: { ...process.env, GOKYUZU_BRAND: 'off' }, encoding: 'utf8' });
-if (!py.error) {   // (no python3: skipped)
+check('python3 runs (needed by the livery build checks below)', !py.error, py.error && py.error.message);
+if (!py.error) {
   const nf = spawnSync('python3', ['-I', path.join(ROOT, 'blender', 'common', 'brand.py'), 'liveries', 'nf5'], { env: { ...process.env, GOKYUZU_BRAND: 'off' }, encoding: 'utf8' });
   check('brand.py builds the published liveries without brand files (GOKYUZU_BRAND=off)',
     py.status === 0 && py.stdout.trim().split('\n').includes('soloturk') && nf.status === 0 && nf.stdout.trim().split('\n').includes('turkishstars'), py.stderr || nf.stderr);
