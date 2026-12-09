@@ -291,11 +291,10 @@ def paint(T):
     sp_lo = np.interp(s, [7.75, 9.0, 10.0, 10.6], [2.08, 2.06, 2.03, 2.02])
     sp_front = 7.72 + 0.55 * np.clip(z - 2.07, 0, 0.5)
     put(spine, f * s01(sp_lo - e, sp_lo + e, z) * s01(sp_front - e, sp_front + e, s) * (s < 10.9) * (1 - stripe))
-    fil = T.fin & (z < 2.30)
 
-    # --- fin + rudder red; stabilators: red undersides, white top with a red stripe behind the leading edge
-    put(red, (T.fin & ~fil).astype(np.float32))
-    put(spine, fil.astype(np.float32))
+    # --- fin + rudder red down to the fuselage band (photo 71-3046: no grey wedge at the rudder root);
+    #     stabilators: red undersides, white top with a red stripe behind the leading edge
+    put(red, T.fin.astype(np.float32))
     put(red, (T.stab & (nz < 0)).astype(np.float32))
     xs = (s - G.stab_le(ay)) / np.maximum(G.stab_chord(ay), 0.3)
     put(red, (T.stab & (nz >= 0)) * s01(0.08, 0.095, xs) * s01(0.20, 0.185, xs))
