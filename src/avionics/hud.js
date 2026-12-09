@@ -36,24 +36,28 @@ function drawLadder(g, S, ox, oy, ppd, style, ref = S.fpa, off = 0) {
   const mid = style === 'f22' ? ref - (ly + off) / ppd : ref;
   const lo = Math.ceil((mid - 16) / 5), hi = Math.floor((mid + 16) / 5);
   for (let i = lo; i <= hi; i++) {
-    const a = i * 5; if (Math.abs(a) > 90) continue;
+    const a = i * 5;
+    // F-22: the ladder runs on past the poles (extended angle, the far side of the sphere: a = 95 is the 85 deg line
+    // beyond the zenith), so nothing drops out the frame the Euler pitch flips at the vertical. F-16: |a| <= 90 as before.
+    if (Math.abs(a) > (style === 'f22' ? 180 : 90)) continue;
+    const far = Math.abs(a) > 90, e = far ? Math.sign(a) * 180 - a : a, dir = far ? -1 : 1;   // real elevation; ticks flip
     const y = (ref - a) * ppd - off;
-    if (a === 0) {
+    if (e === 0) {
       line(g, -440, y, -70, y); line(g, 70, y, 440, y);
       continue;
     }
-    const gap = 60, len = 110, tick = a > 0 ? 18 : -18;
+    const gap = 60, len = 110, tick = (e > 0 ? 18 : -18) * dir;
     for (const s of [-1, 1]) {
       const x0 = s * gap, x1 = s * (gap + len);
-      if (a > 0) { line(g, x0, y, x1, y); }
+      if (e > 0) { line(g, x0, y, x1, y); }
       else {
         // negative: dashed; F-22 bars also slant toward the horizon
-        const slant = style === 'f22' ? Math.min(40, -a * 0.8) : 0;
+        const slant = (style === 'f22' ? Math.min(40, -e * 0.8) : 0) * dir;
         g.setLineDash([22, 12]); line(g, x0, y, x1, y - slant); g.setLineDash([]);
       }
-      const ty = a > 0 ? y : y - (style === 'f22' ? Math.min(40, -a * 0.8) : 0);
+      const ty = e > 0 ? y : y - (style === 'f22' ? Math.min(40, -e * 0.8) : 0) * dir;
       line(g, x1, ty, x1, ty + tick);
-      g.fillText(String(Math.abs(a)), s * (gap + len + 30), ty + (a > 0 ? 10 : 2));
+      g.fillText(String(Math.abs(e)), s * (gap + len + 30), ty + (e > 0 ? 10 : 2) * dir);
     }
   }
   g.restore();
@@ -102,8 +106,15 @@ export function createHud(env, style = 'f16') {
     const fy = clamp(rawFy, minFpmY, 780);
     g.save(); g.beginPath(); g.rect(225, style === 'f22' ? 130 : 40, 550, style === 'f22' ? 690 : 780); g.clip();
     if (style === 'f22') {
-      const rr = S.roll * DEG;
-      drawLadder(g, S, fx, fy, ppd, style, S.pitch, Math.sin(rr) * (fx - BX) + Math.cos(rr) * (fy - BY));
+      // Ladder centre: the displayed marker, slid along the rolled rung axis toward the glass centre when the rung arms
+      // (reaching ~210 px with the numbers) would leave the clip, e.g. the marker on its side stop in a sideslipping
+      // turn. Sliding along the rung axis keeps every rung on the same screen line; eased in over 100 px of overflow.
+      const rr = S.roll * DEG, ux = Math.cos(rr), uy = -Math.sin(rr), reach = 210;
+      const outside = (x, y) => Math.max(225 - x, x - 775, 130 - y, y - 820, 0);
+      const over = Math.max(outside(fx + reach * ux, fy + reach * uy), outside(fx - reach * ux, fy - reach * uy));
+      const t = Math.min(1, over / 100) * ((500 - fx) * ux + (475 - fy) * uy);
+      const ox = fx + t * ux, oy = fy + t * uy;
+      drawLadder(g, S, ox, oy, ppd, style, S.pitch, Math.sin(rr) * (ox - BX) + Math.cos(rr) * (oy - BY));
     } else drawLadder(g, S, fx, clamp(rawFy, 120, 780), ppd, style);
     g.restore();
     if (style !== 'f22') drawFpm(g, fx, fy);

@@ -61,6 +61,7 @@ function strokes(state, flight = {}) {
     if (k === 'translate') return (x, y) => mul(1, 0, 0, 1, x, y);
     if (k === 'rotate') return (r) => mul(Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0);
     if (k === 'arc') return (x, y, r) => out.push({ arc: true, c: P(x, y), r });
+    if (k === 'fillText') return (text, x, y) => out.push({ text: String(text), c: P(x, y), ladder: ladderDepth >= 0 });
     if (k === 'moveTo') return (x, y) => { from = [x, y]; };
     if (k === 'lineTo') return (x, y) => {
       if (from) out.push({ a: P(...from), b: P(x, y), len: Math.hypot(x - from[0], y - from[1]), ladder: ladderDepth >= 0 });
@@ -167,4 +168,25 @@ test('F-22 FPM fallbacks: slow, backwards, no velocity -> pitch - path / drift e
   const { state, flight } = flying(levelPitch(30, 6), 30, 6);
   const withQ = ring(state, flight), withEuler = ring(state, {});
   assert.ok(Math.hypot(withQ[0] - withEuler[0], withQ[1] - withEuler[1]) < 1e-6);
+});
+
+test('F-22 sideslipping turn (beta +-6 x bank +-45): marker on its side stop, numbered rungs still on the glass', () => {
+  // level and climbing/descending turns (pitch offset dp from level); alpha -4..14
+  for (const alpha of [-4, 0, 4, 8, 14]) for (const beta of [-6, -5.4, 5.4, 6]) for (const bank of [-45, 45]) for (const dp of [-5, 0, 5, 10]) {
+    const { state, flight } = flying(levelPitch(bank, alpha) + dp, bank, alpha, beta);
+    const st = strokes(state, flight);
+    assert.ok(numberedRungsOnGlass(st) >= 1, `no numbered rung at alpha ${alpha}, beta ${beta}, bank ${bank}, pitch +${dp}`);
+  }
+});
+
+test('F-22 loop over the top: the 80 and 85 lines stay on the glass across the Euler flip at the vertical', () => {
+  const labels = (pitch, roll) => {
+    const { state, flight } = flying(pitch, roll, 4);
+    return new Set(strokes(state, flight).filter((s) => s.text && s.ladder && onGlass(s.c)).map((s) => s.text));
+  };
+  const before = labels(89.9, 0), after = labels(89.9, 180);   // nose 0.1 deg short of / past the zenith
+  for (const n of ['80', '85']) {
+    assert.ok(before.has(n), `${n} before the vertical: ${[...before]}`);
+    assert.ok(after.has(n), `${n} after the vertical: ${[...after]}`);
+  }
 });
