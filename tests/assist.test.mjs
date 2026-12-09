@@ -24,7 +24,7 @@ import { assistWanted, pickRunway, landingEnds, BACKUP_RUNWAYS, createAssist } f
 import { createAssistChipFlow } from '../src/ui/assist-hud.js';
 
 const KT = 0.514444, DEG = Math.PI / 180;
-const FIXED = ['a320neo', 'b737', 'f16', 'f22'];
+const FIXED = ['a320neo', 'b737', 'f16', 'f22', 'nf5'];
 const SPECS = {};
 for (const id of [...FIXED, 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 const RUNWAYS = {
