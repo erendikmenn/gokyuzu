@@ -48,6 +48,7 @@ const ICON = {
   flapDn: '<path d="M4 9h11l4 5"/><path d="M12 15l3 3 3-3"/>',
   brake: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6"/><path d="M3 12h1.5M19.5 12H21"/>',
   speedbrake: '<path d="M3 15h18"/><path d="M8 15l4-7 4 7"/>',
+  flare: '<circle cx="12" cy="9" r="2.6"/><path d="M12 2.5v2M5.5 9h-2M20.5 9h-2M7.4 4.4l1.4 1.4M16.6 4.4l-1.4 1.4"/><path d="M10.5 12c-1 3-3 5-6 7.5M13.5 12c1 3 3 5 6 7.5"/>',
   smoke: '<path d="M3 16c3 0 3-3 6-3s3 3 6 3 3-3 6-3"/><path d="M3 10c3 0 3-3 6-3s3 3 6 3 3-3 6-3"/>',
   ap: '<circle cx="12" cy="12" r="8"/><path d="M4 12h5l3 4 3-4h5"/>',
   hover: '<path d="M3 7h18M12 7v4"/><path d="M7 14h10l-1.5 4h-7z"/><path d="M12 20.5v.5"/>',
@@ -213,13 +214,17 @@ const ROT_SVG = '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stro
 
 export function createTouchControls(hudRoot, { input, hud, getState = () => ({}) } = {}) {
   let active = false, built = false;
+  // what main.js set before the controls were built (a hybrid's first touch comes mid-flight): applied on build
+  const pend = { smoke: [false, false], flares: false };
   const api = {
     get active() { return active; },
     enable() { if (!active) { active = true; build(); } },
     update() {},
     sample() {},
     debug() { return { active }; },
-    setSmoke() {},
+    setSmoke(has, on = false) { pend.smoke = [!!has, !!on]; },
+    setFlares(has) { pend.flares = !!has; },
+    setFlareState() {},
   };
   if (touchMode()) api.enable();
   else if (typeof window !== 'undefined') {
@@ -257,6 +262,8 @@ export function createTouchControls(hudRoot, { input, hud, getState = () => ({})
     }, { passive: false });
     document.addEventListener('contextmenu', (e) => { if (!/INPUT|TEXTAREA/.test(e.target.tagName || '')) e.preventDefault(); });
     Object.assign(api, createControls(hudRoot, { input, hud, getState, api }));
+    api.setSmoke(...pend.smoke);
+    api.setFlares(pend.flares);
   }
   return api;
 }
@@ -355,6 +362,10 @@ function createControls(hudRoot, { input, hud, getState }) {
   // display liveries (src/app/smoke.js): DUMAN cycles the show smoke (the 'reverser' action of a smoke aircraft)
   const bSmoke = button('smoke', 'smoke', 'DUMAN', { onDown: act('reverser'), title: 'Gösteri dumanı' });
   let hasSmoke = false;
+  // display flares (fighters, src/app/flares.js): shown in the air only; held = the salvo repeats (unlimited mode)
+  const bFlare = button('flare', 'flare', 'FLARE', { onDown: () => { input.touch.flare = true; input.touch.flareTap = true; }, onUp: () => { input.touch.flare = false; }, title: 'Gösteri flare\'ı' });
+  let hasFlares = false, flareShown = false;
+  bFlare.b.style.display = 'none';
 
   // ---------- stick ----------
   const zone = el('div', 'gkx-zone', root);
@@ -613,7 +624,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     sl.top = 26 * u; sl.H = Math.max(60, (sBot - sTop) - sl.top - 10 * u);
     buildMarks();
     // top right: AP, H.FREN (fixed wing) / FREN (helicopter), tilt centre
-    const topR = heli ? [bHover, bEmerg] : [bAP, bSB, ...(hasSmoke ? [bSmoke] : []), bEmerg];
+    const topR = heli ? [bHover, bEmerg] : [bAP, bSB, ...(hasSmoke ? [bSmoke] : []), ...(hasFlares ? [bFlare] : []), bEmerg];
     bSmoke.b.style.display = hasSmoke && !heli ? '' : 'none';
     if (tiltOn) topR.push(bTilt);
     let xr = W - R - B;
@@ -695,7 +706,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     sl.pid = null; thr.classList.remove('live');
     pd.pid = null; pd.v = 0; pedKnob.style.transform = '';
     for (const o of Object.values(buttons)) o.release();
-    input.touch.pitch = input.touch.roll = input.touch.yaw = input.touch.brake = 0;
+    input.touch.pitch = input.touch.roll = input.touch.yaw = input.touch.brake = 0; input.touch.flare = false;
   }
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
@@ -810,6 +821,16 @@ function createControls(hudRoot, { input, hud, getState }) {
     setSmoke(has, on = false) {
       if (hasSmoke !== !!has) { hasSmoke = !!has; layout(); }
       setState(bSmoke, on ? 'on' : '');
+    },
+    /** Flares on this aircraft (a slot in the top-right row; the button shows in the air only). */
+    setFlares(has) {
+      if (hasFlares !== !!has) { hasFlares = !!has; if (!hasFlares) { bFlare.release(); flareShown = false; bFlare.b.style.display = 'none'; } layout(); }
+    },
+    /** Every frame from main.js: in the air, the count / refill text under the label, `low` = none left. */
+    setFlareState(airborne, sub = '', low = false) {
+      const show = hasFlares && !!airborne;
+      if (show !== flareShown) { flareShown = show; bFlare.b.style.display = show ? '' : 'none'; if (!show) bFlare.release(); }
+      if (show) { setSub(bFlare, sub); setState(bFlare, low ? 'amber' : input.touch.flare ? 'hot' : ''); }
     },
     debug() {
       return {

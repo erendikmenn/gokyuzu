@@ -8,6 +8,8 @@ import { NIGHTFX } from '../world-sf/night.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
 import { loadLivery, applyLivery, liverySpec, loadLiveryIndex, defaultLivery } from '../aircraft/livery.js';   // display liveries (local brand assets)
 import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
+import { createFlares, createFlareLogic, createFlareLight, hasFlares, dispenserPoints, FLARE_MODES } from './flares.js';   // display flares (fighters)
+import { createDisplayTip, displayHelp } from './display-tips.js';   // display liveries: their keys, once + in the F1 help
 import { aerialParams } from '../world-sf/environment-atmosphere.js';
 import { createFixedWingModel } from '../flight/fixedwing.js';
 import { createHelicopterModel } from '../flight/helicopter.js';
@@ -21,6 +23,7 @@ import { MAPS, pickMap, loadMap, useMap, mapHooks } from '../maps/index.js';   /
 import { BRIDGES } from '../ui/baymap.js';
 import { AIRPORTS, AIRPORT_ORDER, TIPS, TOUCH_TIPS } from '../ui/data.js';
 import { TOWERS } from '../ui/camera.js';
+import { storageGet } from '../ui/util.js';
 import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
 import { QUALITY, isQuality, resolveQuality, lowerQuality, setQualityCap } from '../core/quality.js';
@@ -116,6 +119,9 @@ if (backend.isNode) backend.prepareScene(scene);   // (node path: the WebGL fog 
 // lights are in the scene (prepareAircraft). Nothing is drawn while they exist (frame pacing: no draws while loading).
 const lightStandIns = [new THREE.SpotLight(0xffffff, 0), new THREE.PointLight(0xffffff, 0)];
 for (const l of lightStandIns) { scene.add(l); if (l.target) scene.add(l.target); }
+// the flares' light (desktop): in the scene from the start, whatever the aircraft, so the light count never changes
+const flareLight = quality.deviceClass === 'phone' ? null : createFlareLight();
+if (flareLight) scene.add(flareLight);
 // far plane 80 km (?far=<m> for draw-distance experiments; the sky dome, clouds and aerial perspective follow it)
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, queryNumber(params, 'far', 80000, 5000, 400000));
 scene.add(camera);
@@ -389,9 +395,12 @@ async function prepareAircraft(id, { lodOk, livery = null }) {
   const { rig } = prepared;
   state.livery = await liveryP;
   const lbLivery = state.livery ? livery : '';   // scores flown in a display livery name it on the boards
+  state.liveryName = lbLivery;
   import('../net/leaderboard.js').then((m) => m.setFlightLivery(def.id, lbLivery)).catch(() => {});
   applyLivery(rig, state.livery);   // (null: the standard paint; restores a cached model a livery painted before)
   setupSmoke(def);
+  setupFlares(def, rig);
+  setupDisplayHelp();
   setupShadows(rig.object);
   rigShadowProxies(rig);
   if (state.rig) scene.remove(state.rig.object);
@@ -874,8 +883,88 @@ function updateSmoke(rig, fv, dt) {
   smokeSys.update(smokeT);
 }
 
+// ---- display flares (src/app/flares.js): fighters; Space / A / FLARE in the air. Mode from the menu (Sınırlı | Sınırsız)
+const FLARE_KEY = 'gokyuzu-sf.menu.flares';
+function flareMode() {
+  const q = params.get('flares');
+  if (FLARE_MODES.includes(q)) return q;
+  const c = state.choice && state.choice.flares;
+  if (FLARE_MODES.includes(c)) return c;
+  const v = storageGet(FLARE_KEY);
+  return FLARE_MODES.includes(v) ? v : 'limited';
+}
+let flareFx = null, flareT = 0;
+function setupFlares(def, rig) {
+  const on = hasFlares(def.spec);
+  input.setFlares(on);
+  touchUI.setFlares(on);
+  if (!on) { state.flares = null; hud.setFlares(null); if (flareFx) flareFx.clear(); return; }
+  if (!flareFx) flareFx = createFlares(scene, { preset: quality.deviceClass === 'phone' ? 'phone' : 'desktop', light: flareLight });
+  const mode = flareMode();
+  // phones: a salvo every 1.3 s while held (their pool of 14 then burns each flare its full time)
+  const logic = state.flares && state.flares.logic ? state.flares.logic : createFlareLogic({ mode, holdInterval: quality.deviceClass === 'phone' ? 1.3 : undefined });
+  logic.setMode(mode);
+  state.flares = { logic, points: dispenserPoints(rig.bounds), lit: false, hinted: false, hintWait: state.smoke ? 3 : 0, shownKey: null };   // (hintWait: after the smoke toast)
+}
+const flareVel = new THREE.Vector3();
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function updateFlares(rig, fv, dt) {
+  const F = state.flares;
+  if (!F) return;
+  const airborne = !!(state.readyAt && !fv.onGround && !fv.crashed);
+  input.setAirborne(airborne);
+  if (!F.lit && aerialParams.sunColor) { flareFx.setLighting({ sunColor: aerialParams.sunColor, ambient: aerialParams.ambient, sunDir: aerialParams.sunDir }); F.lit = true; }
+  const L = F.logic;
+  if (dt > 0) {
+    const n = L.update(dt, airborne && input.state.flare);
+    input.flareTaken();
+    if (n) {
+      if (fv.velocity) flareVel.copy(fv.velocity); else flareVel.set(0, 0, 0);
+      flareFx.salvo(rig.object, flareVel, F.points);
+      audio.play('flare');
+    }
+    if (L.empty) hud.showMessage(`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500);
+    // the flare toast waits until the smoke toast (same first frame in the air) has been read
+    if (!F.hinted && airborne && (F.hintWait -= dt) <= 0) { F.hinted = true; hud.showMessage(`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : 'Boşluk'}: flare${L.mode === 'unlimited' ? ' (basılı tut)' : ''}`, 2500); }
+  } else L.release();
+  flareT += dt;
+  flareFx.update(dt, flareT);
+  // HUD / phone button: what is left
+  const lim = L.mode === 'limited';
+  const key = (lim ? L.count * 1000 + Math.ceil(L.refillLeft) : -1) * 8 + (touchUI.active ? 4 : 0) + (airborne ? 2 : 0) + (input.touch.flare ? 1 : 0);   // (touchUI.active: a hybrid's controls built mid-flight)
+  if (key === F.shownKey) return;   // (the texts are made only when they change)
+  F.shownKey = key;
+  const txt = !lim ? '∞' : L.count > 0 ? String(L.count) : mmss(L.refillLeft);
+  hud.setFlares(`FLR ${!lim ? '∞' : L.count}${lim && L.count < L.capacity ? ` · ${mmss(L.refillLeft)}` : ''}`, !lim ? 2 : L.count > 0 ? 2 : 1);
+  touchUI.setFlareState(airborne, txt, lim && L.count === 0);
+}
+
+// display liveries (src/app/display-tips.js): the smoke / flare keys in the F1 help, and a card the first time airborne
+let displayTip = null;
+const keyDevice = () => (touchUI.active ? 'touch' : input.kind === 'pad' ? 'pad' : 'keys');
+const displayOpts = () => ({ smoke: state.smoke ? state.smoke.colors : null, flares: !!state.flares, mode: state.flares ? state.flares.logic.mode : 'limited', device: keyDevice() });
+function setupDisplayHelp() {
+  hud.setHelpExtra(state.smoke || state.flares ? displayHelp(displayOpts()) : null);
+  state.helpDevice = keyDevice();
+}
+function checkDisplayTip(fv, dt) {
+  if (state.helpDevice !== keyDevice() && (state.smoke || state.flares)) setupDisplayHelp();   // (touch / pad came in)
+  const covered = state.paused || state.helpVisible || navMap.isOpen;   // (help / map / pause screen up: the card waits out of sight)
+  if (displayTip) displayTip.update(dt, covered, onboarding.hintActive);
+  const lv = state.liveryName;
+  if (!lv || dt <= 0 || !state.readyAt || fv.onGround || fv.crashed || state.mission || settings.tutorial === false) return;
+  if (onboarding.tutorialActive || onboarding.keyCardActive || onboarding.hintActive || covered) return;   // (not under another card)
+  if (!displayTip) displayTip = createDisplayTip(hud.element);
+  if (displayTip.seen(lv)) return;
+  if (displayTip.show(lv, displayOpts())) {   // the card says it all: no separate smoke / flare toasts this flight
+    if (state.smoke) state.smoke.hinted = true;
+    if (state.flares) state.flares.hinted = true;
+  }
+}
+
 function resetFlight() {
   const s = state.spawn;
+  if (state.flares) { state.flares.logic.reset(); flareFx.clear(); }
   if (state.smoke) { state.smoke.on = -1; state.smoke.sys.clear(); touchUI.setSmoke(true, false); }
   if (state.mission) state.mission.resetFlight();   // missions hook: the mission's start state, objectives and failures
   else state.view.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : state.def.spec.spawnSpeed) : undefined }, state.world);
@@ -1130,7 +1219,9 @@ function simulate(dt, t0) {
     syncRig();
     const rdt = state.warming ? 0 : dt;   // pre-warm frames place aircraft and camera without advancing their animations
     rig.update(rdt, vis);
+    checkDisplayTip(fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);
     updateSmoke(rig, fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);   // (the smoke ages with the sim clock)
+    updateFlares(rig, fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);
     keepLightCount(rig);
     cameraRig.update(rdt, fv);
     guardCamera();   // robustness hook
