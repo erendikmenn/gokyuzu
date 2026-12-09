@@ -665,7 +665,7 @@ export async function createTerrain(ctx) {
     const hPx = Math.min(renderer.domElement.clientHeight || renderer.domElement.height || 900, 1200);
     K = hPx / (2 * Math.tan((cam.fov || 60) * Math.PI / 360));
     projScreen.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    frustum.setFromProjectionMatrix(projScreen);
+    frustum.setFromProjectionMatrix(projScreen, cam.coordinateSystem, cam.reversedDepth);   // (?depth=rz: reversed z)
     visibleNow.length = 0;
     batchNow.length = 0;
     selectedCount = 0; pendingNear = 0;

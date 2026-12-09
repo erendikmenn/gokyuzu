@@ -16,8 +16,9 @@ export function readArrays(meta, buf) {
   return out;
 }
 
-/** Patch a built-in material so its fragments are pulled toward the camera by a relative amount (log depth) or
- *  polygonOffset (linear depth). layer: 1 = lowest (shoulder) … 5 = paint. */
+/** Patch a built-in material so its fragments are pulled toward the camera by a relative amount (log depth), by the
+ *  same relative amount in clip z (reversed z, ?depth=rz: keeps early z; without the metres term, which is not linear
+ *  in clip space; polygonOffset adds its own) or polygonOffset (linear depth). layer: 1 = lowest (shoulder) … 5 = paint. */
 export function depthBias(mat, layer, onCompile) {
   mat.polygonOffset = true;
   mat.polygonOffsetFactor = -1 * layer;
@@ -26,6 +27,10 @@ export function depthBias(mat, layer, onCompile) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     if (prev) prev(shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+#if defined( USE_REVERSED_DEPTH_BUFFER )
+  gl_Position.z /= ${scale.toFixed(7)};   // NDC z ≈ near / d (d ≪ far): ≈ d * scale, fading to 0 at far; linear in clip space (planar, any w sign)
+#endif`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <logdepthbuf_fragment>', `
 #if defined( USE_LOGARITHMIC_DEPTH_BUFFER )
   gl_FragDepth = vIsPerspective == 0.0 ? gl_FragCoord.z : log2( max( 1.0, vFragDepth * ${scale.toFixed(7)} - ${(0.04 * layer).toFixed(3)} ) ) * logDepthBufFC * 0.5;

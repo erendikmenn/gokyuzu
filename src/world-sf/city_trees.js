@@ -306,7 +306,7 @@ export async function createCityTrees(ctx) {
 
   function rebuild(camera) {
     pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    frustum.setFromProjectionMatrix(pv);
+    frustum.setFromProjectionMatrix(pv, camera.coordinateSystem, camera.reversedDepth);   // (?depth=rz: reversed z)
     counts0.fill(0); counts1.fill(0);
     const cx = camPos.x, cy = camPos.y, cz = camPos.z;
     const R0 = opt.r0 * qual.dist, R1 = opt.r1 * qual.dist, RS = opt.rShrub * qual.dist;
