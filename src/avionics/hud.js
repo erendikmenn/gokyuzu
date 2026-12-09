@@ -7,11 +7,13 @@ import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.redu
 
 export const HUD_GREEN = '#2bff55';
 
-function drawFpm(g, x, y, r) {
+const FPM_RADIUS = 14, FPM_STEM = 14;
+function drawFpm(g, x, y) {
+  const r = FPM_RADIUS;
   const prevWidth = g.lineWidth;
   g.lineWidth = 3.8;
   circle(g, x, y, r); g.stroke();
-  line(g, x - r, y, x - r - 22, y); line(g, x + r, y, x + r + 22, y); line(g, x, y - r, x, y - r - 14);
+  line(g, x - r, y, x - r - 22, y); line(g, x + r, y, x + r + 22, y); line(g, x, y - r, x, y - r - FPM_STEM);
   g.lineWidth = prevWidth;
 }
 
@@ -55,6 +57,9 @@ export function createHud(env, style = 'f16') {
   const ppd = 1000 / fov;
   // boresight / gun cross: opts.boresight = fraction of the canvas height from the top (conformal calibration)
   const BX = 500, BY = Number.isFinite(env.opts.boresight) ? env.opts.boresight * 1000 : style === 'f22' ? 223 : 300;
+  const HY = style === 'f22' ? 104 : 850;
+  // The F-22 heading box ends at HY + 10. Leave room for the marker's stem and both strokes.
+  const minFpmY = style === 'f22' ? HY + 10 + FPM_RADIUS + FPM_STEM + 5 : 120;
   const col = HUD_GREEN;
   const st = { maxG: 1, flash: 0 };
   const ox = (env.vw - 1000) / 2;
@@ -71,12 +76,14 @@ export function createHud(env, style = 'f16') {
     else { poly(g, [BX - 44, BY + 6, BX - 22, BY + 6, BX - 11, BY - 12, BX, BY + 6, BX + 11, BY - 12, BX + 22, BY + 6, BX + 44, BY + 6], false); g.stroke(); }
     // flight path marker
     const fx = clamp(BX + S.drift * ppd, 230, 770);
-    const fy = clamp(BY + (S.pitch - S.fpa) * ppd, 120, 780);
-    // ladder (clipped to the central area)
+    const rawFy = BY + (S.pitch - S.fpa) * ppd;
+    const fy = clamp(rawFy, minFpmY, 780);
+    // ladder (clipped to the central area): anchored at the marker's conformal position, so the F-22's lower marker limit
+    // under the heading box never drags the horizon line down
     g.save(); g.beginPath(); g.rect(225, style === 'f22' ? 130 : 40, 550, style === 'f22' ? 690 : 780); g.clip();
-    drawLadder(g, S, fx, fy, ppd, style);
+    drawLadder(g, S, fx, clamp(rawFy, 120, 780), ppd, style);
     g.restore();
-    if (style !== 'f22') drawFpm(g, fx, fy, 14);
+    if (style !== 'f22') drawFpm(g, fx, fy);
     // steering cue (great-circle steering tadpole) and steerpoint diamond
     const az = wrap180(brg - S.hdg);
     const cx = fx + clamp(az, -10, 10) * ppd * 0.5;
@@ -143,7 +150,7 @@ export function createHud(env, style = 'f16') {
       text(g, (S.vs >= 0 ? '+' : '-') + pad(Math.abs(Math.round(S.vs / 10) * 10), 4), 780, TY - 50, col, 'left', font(26));
     }
     // ------------------------------------------------ heading scale
-    const HY = style === 'f22' ? 104 : 850, hd = S.hdgMag;
+    const hd = S.hdgMag;
     const halfTape = style === 'f22' ? 175 : 170;
     g.save(); g.beginPath(); g.rect(BX - halfTape, HY - 50, 2 * halfTape, 100); g.clip();
     g.font = font(26); g.textAlign = 'center';
@@ -163,7 +170,7 @@ export function createHud(env, style = 'f16') {
     if (style === 'f22') {
       g.fillStyle = '#000'; g.fillRect(462, HY - 32, 76, 42);
       g.fillStyle = col; g.strokeRect(462, HY - 32, 76, 42); text(g, pad(Math.round(hd) % 360, 3), 500, HY, col, 'center', font(30));
-      drawFpm(g, fx, fy, 14);
+      drawFpm(g, fx, fy);
     } else { poly(g, [500, HY - 20, 490, HY - 36, 510, HY - 36]); g.stroke(); }
     // ------------------------------------------------ bank scale (gear down on the F-16, always on the F-22)
     if (style === 'f22' || (S.gearHandleDown && !S.onGround)) {

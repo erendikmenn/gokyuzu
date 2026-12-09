@@ -774,7 +774,7 @@ function bindDisplays(def, rig) {
       if (!mesh) { console.warn(`[app] screen mesh ${meshName} missing`); continue; }
       if (state.displays.some((d) => d.mesh === mesh)) continue;
       // mesh/eye/root let the avionics align HUD symbology with the real glass and skip redraws of off-screen displays
-      const display = createDisplay(type, { mesh, eye: rig.eye.pilot, root: rig.object });
+      const display = createDisplay(type, { mesh, eye: rig.eye.pilot, root: rig.object, eyeOffset: cameraRig.cockpitEyeOffset });
       mesh.material = bindScreenMaterial(display, type);
       state.displays.push({ display, mesh });
       added++;
