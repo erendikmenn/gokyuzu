@@ -101,7 +101,12 @@ for (const m of ['ist']) {
   if (msg) { if (process.env.DEPLOY_TARGET) throw new Error(msg); console.warn(`WARNING: ${msg}: the night ground stays dark`); }
 }
 // menu thumbnails (and optionally the render gallery)
-for (const id of fs.readdirSync(path.join(root, 'renders/aircraft'))) addFile(`renders/aircraft/${id}/thumb.jpg`);
+for (const id of fs.readdirSync(path.join(root, 'renders/aircraft'))) {
+  addFile(`renders/aircraft/${id}/thumb.jpg`);
+  // one per display livery (src/ui/menu.js loadThumbnail)
+  const dir = path.join(root, 'renders/aircraft', id);
+  if (fs.statSync(dir).isDirectory()) for (const f of fs.readdirSync(dir)) if (/^thumb_[a-z0-9_-]+\.jpg$/i.test(f)) addFile(`renders/aircraft/${id}/${f}`);
+}
 if (withGallery) {
   addFile('galeri.html');
   addFile('renders/manifest.json');

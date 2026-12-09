@@ -3,7 +3,8 @@
 Usage (repo root):
   Blender -b -P blender/aircraft/f16/build.py -- [--export] [--lod] [--bake] [--renders] [--cpu]
           [--shots hero,front34,rear_ab,top,cockpit,thumb] [--samples N] [--pct P] [--outdir DIR] [--preview DIR]
-          [--livery NAME]   (renders in a display livery: tex/skin_color_<NAME>.jpg as the skin colour map)
+          [--livery NAME]   (renders in a display livery: tex/skin_color_<NAME>.jpg as the skin colour map; the
+                             thumbnail is written as thumb_<NAME>.jpg, the menu shows it for that livery)
 Full pipeline (textures -> AO bake -> skin atlas -> GLB/LOD -> renders): sh blender/aircraft/f16/make_all.sh
 Modules: f16_geom (splines/loft), f16_fuselage (cross-section loft), f16_parts (wing/tails/canopy/nozzle/intake),
 f16_gear, f16_pilot, f16_assemble (booleans, pivots), f16_render (Cycles scenes) + f16_cams (cockpit cameras),
@@ -949,6 +950,7 @@ def main():
         f16_render.PCT = o.get('pct', 100)
         f16_render.USE_CPU = bool(o.get('cpu'))
         f16_render.RES = o.get('res')
+        f16_render.LIVERY = o.get('livery') or ''
         for kk, vv in o.get('set', {}).items():
             setattr(f16_render, kk, vv)
         f16_render.render_all(o.get('outdir') or RENDERS, o['shots'], samples=o['samples'], fast=o['fast'])
