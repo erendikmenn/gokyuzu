@@ -196,7 +196,11 @@ export function createFogBank({ sunDir, sunE, amb, ground }) {
         float tt = clamp(dot(xz - ta, tab) / dot(tab, tab), 0.0, 1.0);
         bool maybe = (xz.x < -10100.0 + mg || length(xz - ta - tab * tt) < 2050.0 + mg) && xz.x > -62000.0 - mg && xz.y > -54000.0 - mg && xz.y < 18000.0 + mg;
         vCull = maybe ? 0.0 : 1.0;
+#ifdef USE_REVERSED_DEPTH_BUFFER
+        if (!maybe) { vWorld = vec3(xz.x, -80.0, xz.y); gl_Position = vec4(0.0, 0.0, -1.0, 1.0); return; }   // (clip z 0..w: outside)
+#else
         if (!maybe) { vWorld = vec3(xz.x, -80.0, xz.y); gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+#endif
         float f = sfBankFoot(xz);
         float h = f > 0.001 ? sfBankTopD(xz, f, uTime, 0.0).x : -80.0;
         vWorld = vec3(xz.x, h, xz.y);

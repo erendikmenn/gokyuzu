@@ -1,6 +1,7 @@
 // UH-60M Black Hawk — model + rig (aircraft agent uh60). Blender source: blender/aircraft/uh60/build.py
 import * as THREE from 'three';
 import { NIGHTFX } from '../../world-sf/night.js';
+import { rigidShadowProxies } from '../../core/shadow-proxy.js';
 
 // URLs resolved against this module so they work from index.html and from dev/ pages alike
 const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -471,10 +472,25 @@ export function createRig(gltfScene) {
     applyView();
   }
 
+  // shadow casters: each rigid group (the airframe, every moving node's own parts, every part the rig shows and hides) casts
+  // through one shadow-only proxy (../../core/shadow-proxy.js) instead of one draw per mesh and cascade; ?acshadow=0 keeps
+  // every mesh casting (A/B). Built by the host once it has set the meshes' shadow flags (src/app/main.js setupShadows →
+  // rig.shadowProxies(); once, none while shadows are off). The blur discs cast through their own depth material: left out.
+  let shadowProxies = null;
+  if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
+    const moving = new Set([rotorMain, rotorTail, blurMain, blurTail, swash, stab, ...blades, ...tailBlades, ...wheels,
+      ...doors.map((d) => d.o)].filter(Boolean));
+    const toggles = new Set([interior, interiorLite].filter(Boolean));   // (interior: a legacy single-GLB one; the attached cockpit is outside gltfScene)
+    const made = rigidShadowProxies(gltfScene, { moving, toggles });
+    if (made.length) shadowProxies = null;
+    return made;
+  };
+
   update(0, { rotor: { rpm: 0, collective: 0, cyclicX: 0, cyclicY: 0, pedal: 0 }, airspeed: 0, lights: {}, canopy: 0 });
   applyView();
   return {
     object, eye, contacts, screens, bounds, update, setView, attachCockpit,
     get cockpitReady() { return cockpitReady; },
+    shadowProxies: () => (shadowProxies ? shadowProxies() : []),
   };
 }

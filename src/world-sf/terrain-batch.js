@@ -1,0 +1,226 @@
+// Terrain tiles as instanced draws (perf2, WebGL only; ?terrainbatch=0 keeps one mesh per tile).
+// Every tile has the same topology (64x64 quads + skirts, the shared index), so one InstancedMesh over a shared grid
+// draws all of them: a tile's vertex data sits in a slot of two geometry atlases (texelFetch in the vertex shader),
+// its per-tile values (origin, spacing, skirt, morph, imagery transform, layer) in instance attributes, and its imagery
+// in a layer of a 512² texture array. Arrays come in chunks of up to CHUNK layers (allocated when needed); one draw per
+// chunk. Layer 0 of every chunk is transparent (a tile without imagery, like the per-tile meshes' empty texture).
+// The imagery tile is uploaded as before (2D texture, mips generated on the GPU), then its 10 levels are copied into
+// the layer (same texels) and the 2D texture is released. A tile that finds no slot or layer keeps its mesh.
+import * as THREE from 'three';
+
+const Q = 64, NV = 65, PERIM = 4 * Q, VERT_COUNT = NV * NV + PERIM;
+const ROW = 31;                    // geometry slots per atlas row (31 x 65 = 2015 texels)
+const IMG = 512, LEVELS = 10;      // imagery tiles: 512², 10 mip levels
+const CHUNK = 128;                 // texture array layers per chunk (incl. the empty layer 0): 128 x 1.4 MB
+
+/** Is the batch possible on this renderer? (WebGL 2 only; the node path keeps its per-tile meshes.) */
+export function terrainBatchSupported(renderer) {
+  return !!renderer && !renderer.isWebGPURenderer && !!renderer.capabilities && renderer.capabilities.isWebGL2 !== false && typeof renderer.copyTextureToTexture === 'function';
+}
+
+/**
+ * @param {object} o
+ * @param {THREE.WebGLRenderer} o.renderer
+ * @param {number[]} o.perim        perimeter vertex indices (terrain.js perimeter())
+ * @param {THREE.BufferAttribute} o.index  the shared tile index
+ * @param {number} o.maxTiles       geometry slots (resident tiles)
+ * @param {() => number} o.maxLayers  imagery budget (qual.maxTex)
+ * @param {() => number} o.aniso
+ * @param {(uniforms: object, batch: object) => THREE.Material} o.makeMaterial
+ * @param {THREE.Object3D} o.parent
+ */
+export function createTerrainBatch({ renderer, perim, index, maxTiles, maxLayers, aniso, makeMaterial, parent }) {
+  // ---- shared grid: (i, j, skirt) per vertex, the same vertex order as terrain.js buildNode ----
+  const ij = new Uint8Array(VERT_COUNT * 3);
+  for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++) { const k = j * NV + i; ij[k * 3] = i; ij[k * 3 + 1] = j; }
+  for (let k = 0; k < PERIM; k++) {
+    const p = perim[k], o = NV * NV + k;
+    ij[o * 3] = p % NV; ij[o * 3 + 1] = Math.floor(p / NV); ij[o * 3 + 2] = 1;
+  }
+  const ijAttr = new THREE.BufferAttribute(ij, 3);   // (not normalized: integer values in the shader)
+  // placeholder normals: three shades a Standard material without a normal attribute flat (FLAT_SHADED); the shader
+  // takes the normal from the atlas (terrain-material.js NORMAL_B), so this attribute is never read
+  const nAttr = new THREE.BufferAttribute(new Int8Array(VERT_COUNT * 3), 3, true);
+
+  // ---- geometry atlases ----
+  // slots: the resident-tile budget is a soft limit too (evicted every 8 frames): a tenth more + 32, at most 961
+  // (fixed for the session: terrain.js evict() keeps the resident tiles below it after a live quality change)
+  const maxRows = Math.floor(((renderer.capabilities && renderer.capabilities.maxTextureSize) || 4096) / NV);
+  const slots = Math.min(Math.round(Math.max(1, maxTiles) * 1.1) + 32, ROW * maxRows);
+  const rows = Math.ceil(slots / ROW);
+  const atlas = (format, type) => {
+    const t = new THREE.DataTexture(null, ROW * NV, rows * NV, format, type);
+    t.minFilter = t.magFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    t.flipY = false;
+    t.unpackAlignment = 4;
+    t.source.dataReady = false;   // storage only: slots are written with copyTextureToTexture
+    t.needsUpdate = true;
+    return t;
+  };
+  const geoH = atlas(THREE.RGFormat, THREE.FloatType);
+  const geoN = atlas(THREE.RGBAFormat, THREE.UnsignedByteType);
+  const tmpH = new THREE.DataTexture(new Float32Array(NV * NV * 2), NV, NV, THREE.RGFormat, THREE.FloatType);
+  const tmpN = new THREE.DataTexture(new Uint8Array(NV * NV * 4), NV, NV, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const freeSlots = [];
+  for (let s = slots - 1; s >= 0; s--) freeSlots.push(s);
+  const slotPos = new THREE.Vector2();
+
+  // ---- imagery chunks ----
+  const chunks = [];   // { tex, free[], mesh, attrs, tiles[] }
+  let layersUsed = 0;
+  const dst3 = new THREE.Vector3();
+
+  function makeChunk(size) {
+    const tex = new THREE.DataArrayTexture(null, IMG, IMG, size);
+    tex.format = THREE.RGBAFormat; tex.type = THREE.UnsignedByteType;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.anisotropy = aniso();
+    tex.generateMipmaps = false;           // never regenerate the whole array: layers get their mips copied in
+    tex.mipmaps = new Array(LEVELS).fill(null).map(() => ({}));   // (texStorage3D with 10 levels; contents never read)
+    tex.flipY = false; tex.premultiplyAlpha = false;
+    tex.source.dataReady = false;
+    tex.needsUpdate = true;
+    const cap = slots;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('aIJ', ijAttr);
+    geo.setAttribute('normal', nAttr);
+    geo.setIndex(index);
+    const attrs = {
+      iTile: new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4),
+      iImg: new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4),
+      iTex: new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2),
+    };
+    for (const k in attrs) { attrs[k].setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, attrs[k]); }
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);   // (culled per tile in fill())
+    // (no position attribute: raycasts and overrideMaterial passes do not see the batched terrain; heights: getHeight)
+    const mat = makeMaterial({ uImgArr: { value: tex }, uGeoH: { value: geoH }, uGeoN: { value: geoN } }, { row: ROW });
+    const mesh = new THREE.InstancedMesh(geo, mat, cap);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    mesh.castShadow = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.name = `terrain batch ${chunks.length}`;
+    const free = [];
+    for (let l = size - 1; l >= 1; l--) free.push(l);
+    const c = { tex, size, free, mesh, attrs, tiles: [] };
+    chunks.push(c);
+    return c;
+  }
+  // capacity: the imagery budget is a soft limit (terrain.js evict() brings the count back every 8 frames, a few
+  // uploads per frame meanwhile), so the pool holds a tenth more + 8; beyond that a tile keeps its own 2D texture (and
+  // stays a mesh) until eviction catches up. No chunk of fewer than 8 layers (one more draw for a handful of tiles).
+  // Chunks stay allocated when the budget drops (live quality change).
+  const capacity = () => Math.round(maxLayers() * 1.1) + 8;
+  const allocated = () => chunks.reduce((a, c) => a + c.size - 1, 0);
+  const chunk0 = () => chunks[0] || makeChunk(Math.min(CHUNK, capacity() + 1));
+
+  /** Imagery layer for a tile texture (uploaded 2D texture with its mips on the GPU). null: no room (keep the 2D texture). */
+  function addImagery(t) {
+    if (layersUsed >= capacity()) return null;
+    let c = chunks.find((k) => k.free.length);
+    if (!c) {
+      if (!chunks.length) c = chunk0();
+      else {
+        const left = capacity() - allocated();
+        if (left < 8) return null;
+        c = makeChunk(Math.min(CHUNK, left + 1));
+      }
+    }
+    const layer = c.free.pop();
+    const w = t.image && t.image.width, h = t.image && t.image.height;
+    if (w !== IMG || h !== IMG) { c.free.push(layer); return null; }
+    dst3.set(0, 0, layer);
+    // (three r187 internals: t is uploaded, so level 0 is a copyTexSubImage3D from a framebuffer and levels 1-9 a
+    // same-size NEAREST blitFramebuffer, which obeys the scissor test (off outside the shadow pass) and may round-trip
+    // sRGB by 1 LSB on some drivers; the array never regenerates mips: generateMipmaps false)
+    for (let l = 0; l < LEVELS; l++) renderer.copyTextureToTexture(t, c.tex, null, dst3, l, l);
+    layersUsed++;
+    return { chunk: c, layer };
+  }
+  function freeImagery(img) { img.chunk.free.push(img.layer); layersUsed--; }
+
+  /** Geometry slot for a tile: h = heights (NV*NV), py = parent surface (NV*NV), nor = int8 normals (3 per vertex),
+   *  sv = sun visibility (uint8, NV*NV) or null. */
+  function addGeometry(pos, py, nor, sv) {
+    if (!freeSlots.length) return -1;
+    const s = freeSlots.pop();
+    const H = tmpH.image.data, N = tmpN.image.data;
+    for (let k = 0; k < NV * NV; k++) {
+      H[k * 2] = pos[k * 3 + 1]; H[k * 2 + 1] = py[k];
+      N[k * 4] = nor[k * 3] + 128; N[k * 4 + 1] = nor[k * 3 + 1] + 128; N[k * 4 + 2] = nor[k * 3 + 2] + 128;
+      N[k * 4 + 3] = sv ? sv[k] : 255;
+    }
+    slotPos.set((s % ROW) * NV, Math.floor(s / ROW) * NV);
+    // (three r187: tmpH / tmpN are never uploaded, so this is texSubImage2D from their CPU arrays; bound or uploaded,
+    // the RG32F copy would read a float framebuffer, which needs EXT_color_buffer_float)
+    renderer.copyTextureToTexture(tmpH, geoH, null, slotPos);
+    renderer.copyTextureToTexture(tmpN, geoN, null, slotPos);
+    return s;
+  }
+  function freeGeometry(s) { freeSlots.push(s); }
+
+  // ---- per frame: the selected batched tiles, culled like three culls a tile mesh (bounding sphere) ----
+  const sphere = new THREE.Sphere();
+  const m4 = new THREE.Matrix4();
+  let anchorX = 0, anchorZ = 0, camX = 0, camY = 0, camZ = 0;
+  const d2 = (n) => { const b = n.bsphere, x = b[0] - camX, y = b[1] - camY, z = b[2] - camZ; return x * x + y * y + z * z; };
+  const byDistance = (a, b) => d2(a) - d2(b);
+  /** tiles: selected nodes with n.bslot; frustum: null = no culling (omni selection); cam: anchor (float precision). */
+  function fill(tiles, frustum, cam) {
+    anchorX = Math.round(cam.x / 1024) * 1024; anchorZ = Math.round(cam.z / 1024) * 1024;
+    for (const c of chunks) c.tiles.length = 0;
+    camX = cam.x; camY = cam.y; camZ = cam.z;
+    for (const n of tiles) {
+      if (frustum) {
+        const b = n.bsphere;
+        sphere.center.set(b[0], b[1], b[2]); sphere.radius = b[3];
+        if (!frustum.intersectsSphere(sphere)) continue;
+      }
+      (n.bimg ? n.bimg.chunk : chunk0()).tiles.push(n);
+    }
+    for (const c of chunks) {
+      if (c.tiles.length > 1) c.tiles.sort(byDistance);   // front to back, as three sorted the tile meshes (early z)
+      const { mesh, attrs } = c, mi = mesh.instanceMatrix.array, T = attrs.iTile.array, I = attrs.iImg.array, X = attrs.iTex.array;
+      let k = 0;
+      for (const n of c.tiles) {
+        m4.makeTranslation(n.x0 - anchorX, 0, n.z0 - anchorZ).toArray(mi, k * 16);
+        T[k * 4] = n.size / Q; T[k * 4 + 1] = n.bskirt; T[k * 4 + 2] = n.uMorph.value; T[k * 4 + 3] = n.bslot;
+        const xf = n.bxf; I[k * 4] = xf.x; I[k * 4 + 1] = xf.y; I[k * 4 + 2] = xf.z; I[k * 4 + 3] = xf.w;
+        X[k * 2] = n.btexel; X[k * 2 + 1] = n.bimgLayer;
+        k++;
+      }
+      mesh.count = k;
+      mesh.visible = k > 0;
+      mesh.position.set(anchorX, 0, anchorZ);
+      mesh.updateMatrix();
+      if (k) {
+        mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, k * 16); mesh.instanceMatrix.needsUpdate = true;
+        for (const [a, w] of [[attrs.iTile, 4], [attrs.iImg, 4], [attrs.iTex, 2]]) { a.clearUpdateRanges(); a.addUpdateRange(0, k * w); a.needsUpdate = true; }
+      }
+      if (mesh.parent !== parent) parent.add(mesh);
+    }
+  }
+
+  return {
+    addImagery, freeImagery, addGeometry, freeGeometry, fill,
+    slotsFree: () => freeSlots.length,
+    slots,
+    materials: () => chunks.map((c) => c.mesh.material),
+    stats: () => ({ chunks: chunks.length, layers: layersUsed, slots: slots - freeSlots.length, drawn: chunks.reduce((a, c) => a + c.mesh.count, 0) }),
+    dispose() {
+      chunks.forEach((c, i) => {
+        const g = c.mesh.geometry;
+        g.index = null;   // shared with every tile mesh: never delete its GPU buffer
+        if (i < chunks.length - 1) { g.deleteAttribute('aIJ'); g.deleteAttribute('normal'); }   // (shared by the chunks: deleted with the last one)
+        c.mesh.removeFromParent(); g.dispose(); c.mesh.material.dispose(); c.tex.dispose(); c.mesh.dispose();
+      });
+      chunks.length = 0;
+      geoH.dispose(); geoN.dispose(); tmpH.dispose(); tmpN.dispose();
+    },
+  };
+}

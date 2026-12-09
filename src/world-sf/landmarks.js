@@ -8,6 +8,7 @@ import { createCollision, exportPrims } from './landmark-collision.js';
 import { MAPEXP, mapExpOn } from './mapexp.js';
 import { landmarkGroups, mergeLandmarkGroup, LM_DEFAULT } from './landmark-groups.js';
 import { NIGHTFX } from './night.js';
+import { proxyCaster, proxyGeometry, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
 
 const BASE = 'assets/sf/landmarks/';
 const _v = new THREE.Vector3();
@@ -151,7 +152,57 @@ function widenRopes(m) {
 }
 
 function applyShadows(root, cast, receive) {
+  const px = PROXIES.get(root);
   root.traverse((o) => { if (o.isMesh) { o.castShadow = cast; o.receiveShadow = receive; } });
+  if (px) { for (const o of px.sources) o.castShadow = false; px.mesh.castShadow = cast; px.mesh.receiveShadow = false; }
+}
+
+// ------------------------------------------------------------------------------------- one shadow draw per near LOD
+// The casting LOD (LOD0) draws one shadow call per mesh and cascade (Oracle Park 10 meshes: 20 calls). Its opaque meshes
+// cast through one shadow-only proxy per face side instead (src/core/shadow-proxy.js: the same shadow map); cut-out and
+// see-through ones keep casting themselves. Terrain anchors move the sources' vertices: the proxy follows (refreshProxy).
+// (built whatever the current shadow setting: applyShadows turns the proxy on or off with the LOD's casting)
+const _pm = new THREE.Matrix4(), _pp = new THREE.Vector3();
+const PROXIES = new WeakMap();   // LOD object → { mesh, sources } (not userData: Object3D.clone copies that)
+const shown = (o, root) => { for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return false; return true; };
+function buildProxy(obj, renderer, cast) {
+  obj.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
+  const bySide = new Map();
+  obj.traverse((o) => {
+    if (!proxyCaster(o) || o.userData.shadowProxy || !shown(o, obj)) return;
+    if (_pm.multiplyMatrices(inv, o.matrixWorld).determinant() < 0) return;   // mirrored: three flips its faces, a baked copy would not
+    const k = shadowSideOf(o.material); if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(o);
+  });
+  // one proxy per LOD, for the face side with the most casters (the others keep casting themselves)
+  let side = null, list = [];
+  for (const [k, l] of bySide) if (l.length > list.length) { side = k; list = l; }
+  if (list.length < 2) return;
+  const mesh = shadowProxy(renderer, proxyGeometry(list.map((o) => o.geometry)), side);
+  if (!mesh) return;
+  mesh.name = `${obj.name || 'lod'}_shadow`;
+  obj.add(mesh);
+  PROXIES.set(obj, { mesh, sources: list });
+  refreshProxy(obj);
+  for (const o of list) o.castShadow = false;
+  mesh.castShadow = cast;
+}
+/** Proxy vertices = the sources' vertices in the LOD object's frame (after placement / anchors). */
+function refreshProxy(obj) {
+  const px = PROXIES.get(obj);
+  if (!px) return;
+  obj.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
+  const out = px.mesh.geometry.attributes.position;
+  let v0 = 0;
+  for (const o of px.sources) {
+    const P = o.geometry.attributes.position;
+    _pm.multiplyMatrices(inv, o.matrixWorld);
+    for (let i = 0; i < P.count; i++) { _pp.fromBufferAttribute(P, i).applyMatrix4(_pm); out.setXYZ(v0 + i, _pp.x, _pp.y, _pp.z); }
+    v0 += P.count;
+  }
+  out.needsUpdate = true;
+  px.mesh.geometry.computeBoundingSphere();
 }
 
 /** Shader pre-warm stand-in (world index.js): the material / shadow processing a landmark LOD `lod` gets. */
@@ -193,6 +244,7 @@ function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
 // draw call. Meshes with textures, see-through / cut-out / rope-widened / blinking / polygon-offset materials, a render
 // order, or terrain anchors (re-snapped per vertex after placement) keep their own mesh; face sides are merged apart.
 const FAR = { lamp: { value: 0.02 }, mats: new Map() };
+const PROXY = { enabled: true };
 const TEX_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'envMap', 'displacementMap'];
 /** The shared far material for a face side (lamp emission follows FAR.lamp, set by the layer's update like the lamps). */
 function farMaterial(side) {
@@ -224,28 +276,41 @@ function farMergeable(o) {
   if (m.envMapIntensity !== 1 || !m.toneMapped || !m.fog || m.visible === false || m.polygonOffset || !m.depthWrite || !m.depthTest || !m.colorWrite || m.blending !== THREE.NormalBlending) return false;
   if (!o.visible || o.renderOrder || !o.frustumCulled || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return false;
   for (const k of TEX_SLOTS) if (m[k]) return false;
-  if (!g.attributes.position || !g.attributes.normal || g.attributes._anchor || Object.keys(g.morphAttributes || {}).length) return false;
+  if (!g.attributes.position || !g.attributes.normal || Object.keys(g.morphAttributes || {}).length) return false;
+  if (g.attributes._anchor && g.attributes._anchor.itemSize !== 3) return false;
   return true;
 }
+const _col = new THREE.Vector3();
+/** Anchored meshes re-snap by shifting their own Y (applyAnchors): merged, the shift is applied along the LOD's Y, the same
+ *  thing only when the mesh → LOD transform keeps Y as it is (no tilt, no Y scale). */
+function anchorKeepsY(M) { _col.setFromMatrixColumn(M, 1); return Math.abs(_col.x) < 1e-6 && Math.abs(_col.y - 1) < 1e-6 && Math.abs(_col.z) < 1e-6; }
 /** Merge the mergeable meshes of an LOD object into one far mesh per face side; returns the draw calls saved. */
 function collapseLod(obj) {
   obj.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
   const bySide = new Map();
-  obj.traverse((o) => { if (farMergeable(o)) { const k = o.material.side; if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(o); } });
-  let saved = 0;
   const M = new THREE.Matrix4(), N = new THREE.Matrix3(), p = new THREE.Vector3(), nv = new THREE.Vector3(), c = new THREE.Color();
+  obj.traverse((o) => {
+    if (!farMergeable(o) || o.userData.shadowProxy) return;
+    if (o.geometry.attributes._anchor && !anchorKeepsY(M.multiplyMatrices(inv, o.matrixWorld))) return;
+    const k = o.material.side; if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(o);
+  });
+  let saved = 0;
   for (const [side, list] of bySide) {
     if (list.length < 2) continue;
     let nV = 0, nI = 0;
     for (const o of list) { const g = o.geometry; nV += g.attributes.position.count; nI += g.index ? g.index.count : g.attributes.position.count; }
     const pos = new Float32Array(nV * 3), nor = new Float32Array(nV * 3), col = new Float32Array(nV * 3);
     const pbr = new Uint8Array(nV * 2), emit = new Float32Array(nV * 4);
+    // terrain anchors travel with their vertices (a source without them: ground -100 = never re-snapped, anchorShift)
+    const anchored = list.some((o) => o.geometry.attributes._anchor);
+    const anc = anchored ? new Float32Array(nV * 3) : null;
     const idx = nV > 65535 ? new Uint32Array(nI) : new Uint16Array(nI);
     let v0 = 0, i0 = 0;
     for (const o of list) {
       const g = o.geometry, m = o.material, P = g.attributes.position, Nn = g.attributes.normal;
       const C = m.vertexColors ? g.attributes.color : null;
+      const y0 = g.attributes._anchor && g.userData.y0 ? g.userData.y0 : null;
       M.multiplyMatrices(inv, o.matrixWorld);
       N.getNormalMatrix(M);
       const lamp = m.userData.baseEmissive !== undefined;
@@ -254,12 +319,18 @@ function collapseLod(obj) {
       const r8 = Math.round(THREE.MathUtils.clamp(m.roughness, 0, 1) * 255), m8 = Math.round(THREE.MathUtils.clamp(m.metalness, 0, 1) * 255);
       for (let i = 0; i < P.count; i++) {
         const k = v0 + i;
-        p.fromBufferAttribute(P, i).applyMatrix4(M); pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z;
+        p.fromBufferAttribute(P, i);
+        if (y0) p.y = y0[i];   // (a shared geometry an earlier copy already re-snapped: its design heights)
+        p.applyMatrix4(M); pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z;
         nv.fromBufferAttribute(Nn, i).applyMatrix3(N).normalize(); nor[k * 3] = nv.x; nor[k * 3 + 1] = nv.y; nor[k * 3 + 2] = nv.z;
         if (C) c.setRGB(C.getX(i), C.getY(i), C.getZ(i)); else c.setRGB(1, 1, 1);
         col[k * 3] = c.r * m.color.r; col[k * 3 + 1] = c.g * m.color.g; col[k * 3 + 2] = c.b * m.color.b;
         pbr[k * 2] = r8; pbr[k * 2 + 1] = m8;
         emit[k * 4] = er; emit[k * 4 + 1] = eg; emit[k * 4 + 2] = eb; emit[k * 4 + 3] = lamp ? 1 : 0;
+      }
+      if (anc) {
+        const A = g.attributes._anchor;
+        for (let i = 0; i < P.count; i++) { const k = (v0 + i) * 3; if (A) { anc[k] = A.getX(i); anc[k + 1] = A.getY(i); anc[k + 2] = A.getZ(i); } else anc[k + 1] = -100; }
       }
       if (g.index) { const I = g.index; for (let j = 0; j < I.count; j++) idx[i0 + j] = I.getX(j) + v0; i0 += I.count; }
       else { for (let j = 0; j < P.count; j++) idx[i0 + j] = v0 + j; i0 += P.count; }
@@ -271,6 +342,7 @@ function collapseLod(obj) {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setAttribute('aLmPbr', new THREE.BufferAttribute(pbr, 2, true));
     geo.setAttribute('aLmEmit', new THREE.BufferAttribute(emit, 4));
+    if (anc) geo.setAttribute('_anchor', new THREE.BufferAttribute(anc, 3));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
@@ -382,8 +454,10 @@ class Landmark {
   }
 
   applyAnchors(obj) {
+    let moved = false;
     obj.traverse((o) => {
       if (!o.isMesh || !o.geometry.attributes._anchor) return;
+      moved = true;
       const geo = o.geometry;
       const pos = geo.attributes.position, an = geo.attributes._anchor;
       if (!geo.userData.y0) geo.userData.y0 = Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i));
@@ -395,6 +469,7 @@ class Landmark {
       geo.computeBoundingSphere();
       geo.computeBoundingBox();
     });
+    if (moved) refreshProxy(obj);
   }
 
   writeInstances(holder) {
@@ -443,12 +518,17 @@ class Landmark {
     const url = this.def.lods[i].url;
     this.pending[i] = this.ctx.loader.loadGLTF(url).then((gltf) => {
       let obj = gltf.scene;
-      if (obj.parent) obj = obj.clone();
+      if (obj.parent) {   // (a second landmark on the same model: a copy, without the first one's shadow proxy)
+        obj = obj.clone();
+        const px = []; obj.traverse((o) => { if (o.userData.shadowProxy) px.push(o); });
+        for (const o of px) o.removeFromParent();
+      }
       const f = this.shadowFlags(i);
       prepareMaterials(obj, this.sink, { shadows: f.receive, cast: f.cast });
       if (this.inst) obj = this.instantiate(obj);
-      else if (!this.def.anchored && FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
+      else if (FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
       if (this.def.anchored) this.applyAnchors(obj);
+      if (i === 0 && !this.inst && PROXY.enabled && this.def.shadows !== false) buildProxy(obj, this.ctx.renderer, f.cast);   // (before hiding)
       obj.visible = false;
       this.group.add(obj);
       obj.updateMatrixWorld(true);
@@ -550,6 +630,8 @@ export async function createLandmarks(ctx) {
   // ?lmfar=0: every far-LOD mesh keeps its own material (A/B)
   FAR.enabled = typeof location === 'undefined' || new URLSearchParams(location.search).get('lmfar') !== '0';
   FAR.saved = 0; FAR.ms = 0;
+  // ?lmshadowproxy=0: every LOD0 mesh casts itself again (A/B)
+  PROXY.enabled = typeof location === 'undefined' || new URLSearchParams(location.search).get('lmshadowproxy') !== '0';
   // graphics quality (CONTRACTS-SF.md §8): LOD distance scale + shadow policy, shared by every landmark
   const qs = { lodScale: 1, shadows: true, traffic: 1 };
   const readQuality = (q) => {
