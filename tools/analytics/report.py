@@ -683,7 +683,7 @@ def hourly_counts(beacons, visitors, requests, only=None):
             if visitors[vid]['who']:
                 continue
             h, t, st = hour_of(at), q.get('t'), q.get('st')
-            if t == 'fly':
+            if t == 'fly' and q.get('rs') != '1':   # (a resumed flight is its first page's)
                 c[h]['fly'] += 1
                 c[h]['touch'] += q.get('in') == 'touch'
                 players[h].add(vid)
@@ -1040,7 +1040,7 @@ def assist_flights(beacons, visitors):
         if visitors[vid]['who']:
             continue
         fly = next((q for _, q, _ in evs if q.get('t') == 'fly'), None)
-        if fly is None:
+        if fly is None or fly.get('rs') == '1':   # (a flight resumed after a graphics failure: its first page has it)
             continue
         outcome = [q for _, q, _ in evs if q.get('t') in ('takeoff', 'land', 'crash')]
         state = fly.get('as') or next((q.get('as') for q in outcome if q.get('as')), '?')
@@ -1242,9 +1242,9 @@ def feat_add(F, f):
     """Add one feature_flights row to the additive counters F (the day record's c['feat'])."""
     def vec(table, key, n):
         return F.setdefault(table, {}).setdefault(key, [0] * n)
-    ncr, one = len(f['cr']), 0 if f.get('rs') else 1   # (a resumed page: its outcomes, not a second flight)
+    ncr, one = len(f['cr']), 0 if f.get('rs') else 1   # (a resumed page: its outcomes, not a second flight / crashed flight)
     a = vec('al', f"{f['ac']}|{f['lv']}", 5)
-    for i, x in enumerate((one, ncr > 0, ncr, f['to'], f['ld'])):
+    for i, x in enumerate((one, one and ncr > 0, ncr, f['to'], f['ld'])):
         a[i] += int(x)
     for c in f['cr']:
         k = f"{f['ac']}|{f['lv']}|{c['r']}"
@@ -1260,7 +1260,7 @@ def feat_add(F, f):
             b = str(int(c['gx'] * 2))   # 0.5 g bins
             g[b] = g.get(b, 0) + 1
     u = vec('fu', f"{f['fu']}|{'m' if f['mi'] else 'f'}", 5)
-    for i, x in enumerate((one, ncr > 0, ncr, sum(c['fo'] for c in f['cr']), f['fold'])):
+    for i, x in enumerate((one, one and ncr > 0, ncr, sum(c['fo'] for c in f['cr']), f['fold'])):
         u[i] += int(x)
     if f['fm']:
         fl = vec('fl', f"{f['fm']}|{f['dev']}", 4)
@@ -1349,7 +1349,7 @@ def feat_tables(F, since='Uçuş özeti alanlarını (lv) taşıyan sürümlerde
     ck_rows = [[acn(ac), rep, round(s / rep, 1) if rep else None, share(half, rep)] for ac, (rep, s, half) in sorted(F.get('ck', {}).items())]
     return [
         {'id': 'feat_ac', 'title': 'Uçak × boya: uçuş ve kaza', 'tab': 'toplam',
-         'note': f'{since}; uçuş = sayfa uçuşu (fly). Kaza oranı = en az bir kazası olan uçuşların yüzdesi (en çok %100: grafik hatasından sonra sürdürülen sayfanın kazası ayrıca sayılır, uçuşu ilk sayfasında); sebepler en sık 5 (hints.js kodları).',
+         'note': f'{since}; uçuş = sayfa uçuşu (fly). Kaza oranı = en az bir kazası olan uçuşların yüzdesi (grafik hatasından sonra sürdürülen sayfanın kazası Kaza sütununda sayılır; uçuşu ve kazalı uçuşu ilk sayfasınındır); sebepler en sık 5 (hints.js kodları).',
          'columns': ['Uçak', 'Boya', 'Uçuş', 'Kazalı uçuş', 'Kaza oranı (%)', 'Kaza', 'Kalkış', 'İniş', 'En sık 5 sebep'], 'rows': rows},
         {'id': 'feat_fuel', 'title': 'Yakıt modu', 'tab': 'toplam',
          'note': f'{since}; görevler hep gerçekçi yakıtla uçulur, ayrı satırda. Yakıt biten kaza / zorunlu iniş = olay anında yakıt bitmişti (sebep kodu ayrıca kaza tablosunda).',

@@ -111,7 +111,7 @@ export function createFlightStats() {
     if (type === 'fly' || type === 'end') { out.lv = ctx.livery || 'std'; out.fu = ctx.fuel; }
     if ((type === 'fly' || type === 'end') && ctx.flares) out.fm = ctx.flares === 'unlimited' ? 'u' : 'l';
     if ((type === 'fly' || type === 'end') && ctx.resumed) out.rs = 1;
-    if (type === 'end' && ctx.mission) out.mi = 1;   // (`fly` has the mission id from main.js)
+    if ((type === 'fly' || type === 'end') && ctx.mission) out.mi = 1;   // (a mission's `fly` keeps its own mission id: the event's keys win)
     if (type === 'land' || type === 'crash' || type === 'end') {
       if (ctx.flares) out.fs = salvos;
       if (ctx.smoke) out.smk = smokeUsed ? 1 : 0;

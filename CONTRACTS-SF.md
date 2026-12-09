@@ -478,7 +478,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
   `fly`: `lv` livery (`std` = standard paint, `soloturk`, `turkishstars`), `fu` fuel mode `r` real · `u` unlimited, `fm`
   flare mode `l` · `u` (fighters), `rs` = 1 on a flight resumed on a new page after a graphics failure (its take-off /
   landing / crash beacons are bound there too, tutorial.js track(); the report counts its outcomes, not a second
-  flight); `end`: `lv`, `fu`, `fm`, `rs`, `mi` = 1 on a mission (the report's fallback when `fly` was lost). Cumulative over the page flight on `land`, `crash`, `end`:
+  flight, crashed flight, assisted-flight funnel row or hourly flight); `end`: `lv`, `fu`, `fm`, `rs`, `mi` = 1 on a
+  mission (the report's fallback when `fly` was lost); a resumed mission (gpu-resume snapshot `mi`, it flies on as free
+  flight) says `mi` = 1 on `fly` too. Statistics off: trackEvent returns before counting or computing the extras. Cumulative over the page flight on `land`, `crash`, `end`:
   `fs` flare salvos (fighters), `smk` smoke switched on 1 · 0 (smoke paints), `ck` % of the active flight time in the
   cockpit view. `land`, `crash`: `fo` = 1 when the fuel had run out (real fuel, ≤ 0.5 kg). `crash`: `ph` phase ~2 s
   before the impact (`gnd` on the ground before a take-off · `to` first 20 s after the model's take-off below 150 m ·

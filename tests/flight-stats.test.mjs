@@ -125,7 +125,8 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
   const E = createFlightStats();
   E.start({ livery: 'soloturk', fuel: 'real', flares: 'unlimited', resumed: true, mission: true });
   const e = E.fields('end');
-  check('end: lv, fu, fm, rs, mi (the report\'s fallback for a lost fly)', e.lv === 'soloturk' && e.fu === 'r' && e.fm === 'u' && e.rs === 1 && e.mi === 1, JSON.stringify(e));
+  check('end: lv, fu, fm, rs, mi (the report\'s fallback for a lost fly); a resumed mission\'s fly says mi=1', e.lv === 'soloturk' && e.fu === 'r' && e.fm === 'u' && e.rs === 1 && e.mi === 1
+    && E.fields('fly').mi === 1, JSON.stringify(e));
   const Z = createFlightStats();
   Z.flare(3); Z.smoke(); Z.takeoff(); Z.step(DT, air(), 'cockpit');
   Z.start({ livery: '', fuel: 'real', flares: 'limited', smoke: true });
@@ -156,10 +157,14 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
     T.setEventExtras('land', () => ({ fpm: 130 }));
     T.setEventExtras('land', () => { throw new Error('x'); }, 'broken');
     T.trackEvent('land', { ac: 'f16', t: 'bad' });
+    T.setEventExtras('fly', () => ({ mi: 1 }), 'flight');
+    T.trackEvent('fly', { ac: 'f16', mi: undefined });
+    T.trackEvent('fly', { ac: 'f16', mi: 'm7' });
     T.setEventExtras('land', null, 'flight');
     T.trackEvent('land', { ac: 'f16' });
-    console.log(JSON.stringify(urls.filter((u) => u.includes('t=land')).map((u) => Object.fromEntries(new URLSearchParams(u.split('?')[1])))));`], { encoding: 'utf8' }).trim();
-  const [a, b] = JSON.parse(out);
+    console.log(JSON.stringify(urls.filter((u) => u.includes('t=land') || u.includes('t=fly')).map((u) => Object.fromEntries(new URLSearchParams(u.split('?')[1])))));`], { encoding: 'utf8' }).trim();
+  const all = JSON.parse(out), [a, b] = all.filter((q) => q.t === 'land'), [f1, f2] = all.filter((q) => q.t === 'fly');
+  check('event extras: an undefined base key does not hide an extra (fly mi=1 sent); a real base value still wins', f1 && f1.mi === '1' && f2 && f2.mi === 'm7', out);
   check('event extras: landing (default owner, replaced) and flight summary side by side; a throwing one is skipped', a && a.fpm === '130' && a.lv === 'std' && a.fs === '2' && a.t === 'land', out);
   check('event extras: each gets the event\'s own data, and never replaces its keys', a && a.saw === 'f16' && a.ac === 'f16', out);
   check('event extras: null removes an owner', b && b.fpm === '130' && !('lv' in b), out);

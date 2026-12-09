@@ -248,10 +248,15 @@ function withExtras(t, data) {   // (fly and end use the hook too, e.g. assisted
   if (!m || !m.size) return data;
   let extra = null;
   for (const fn of m.values()) { try { const x = fn(data); if (x) extra = { ...extra, ...x }; } catch { /* ignore */ } }
-  return extra ? { ...extra, ...data } : data;
+  if (!extra) return data;
+  // the event's own values win, but only those send() would send (an undefined base key, e.g. fly's mi outside a
+  // mission, must not hide an extra's value)
+  for (const [k, v] of Object.entries(data)) if (v !== undefined && v !== null && v !== '') extra[k] = v;
+  return extra;
 }
 /** Generic gameplay event, e.g. trackEvent('land', { ac: 'a320neo', vs: -1.2, rw: 1 }). */
 export function trackEvent(type, data = {}) {
+  if (!enabled) return;   // (statistics off: not even the extras are computed)
   const t = String(type || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 16);
   if (!t) return;
   eventCount[t] = (eventCount[t] || 0) + 1;

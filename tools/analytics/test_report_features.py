@@ -130,7 +130,9 @@ with tempfile.TemporaryDirectory() as tmp:
     check('crash context: 4 crashes (one on a resumed page); stall warning share of crashes with the field (1 of 2); manoeuvre 1/4',
           cr['Tümü'][1] == 4 and cr['Tümü'][cols.index('Stall uyarısı (%)')] == 50.0 and cr['Tümü'][cols.index('manevra (%)')] == 25.0, cr['Tümü'])
     std16 = ac[('F-16', 'Standart')]
-    check('Uçak × boya: a crash on a resumed page counts, its flight does not (counted on its first page)', std16[2] == 0 and std16[5] == 1, std16)
+    check('Uçak × boya: a crash on a resumed page counts, its flight and crashed flight do not (its first page has them)', std16[2] == 0 and std16[3] == 0 and std16[5] == 1, std16)
+    check('assisted-flight funnel and hourly flights: a resumed page is no second flight', not any(f['sid'] == 'rs' for fl in R.assist_flights(d.beacons, d.visitors).values() for f in fl)
+          and sum(c['fly'] for c in R.hourly_counts(d.beacons, d.visitors, d.requests).c.values()) == 7)   # (a1 a2 b1 b2 b3 old forged)
     ck = {r[0]: r for r in T['feat_cockpit']['rows']}
     check('cockpit: F-16 mean (55 + 0) / 2, half or more in the cockpit 50 %', ck['F-16'][1] == 2 and ck['F-16'][2] == 27.5 and ck['F-16'][3] == 50.0, ck['F-16'])
     acrow = {r[0] for r in T['aircraft']['rows']}
