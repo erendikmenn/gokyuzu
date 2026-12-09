@@ -24,6 +24,7 @@ EYE = (5.72, 2.30)
 MAT_DEFS = {
     # name: (color (linear), roughness, metallic)
     'skin': ((0.80, 0.80, 0.80), 0.35, 0.0),
+    'chute_housing': ((0.80, 0.80, 0.80), 0.35, 0.0),
     'skin_dark': ((0.02, 0.02, 0.022), 0.8, 0.0),
     'nozzle': ((0.32, 0.30, 0.28), 0.45, 1.0),
     'nozzle_in': ((0.05, 0.045, 0.04), 0.7, 0.6),
@@ -46,7 +47,8 @@ def materials():
     M['strobe_cover'] = U.principled('strobe_cover', (0.73, 0.76, 0.78), 0.12, 0.1)
     M['navlens_white'] = U.principled('navlens_white', (0.9, 0.9, 0.9), 0.1, 0.0)
     M['pilot_suit'] = U.principled('pilot_suit', (0.30, 0.03, 0.02), 0.8, 0.0)
-    M['pilot_helmet'] = U.principled('pilot_helmet', (0.55, 0.04, 0.03), 0.3, 0.0)
+    M['pilot_helmet'] = U.principled('pilot_helmet', (0.76, 0.77, 0.74), 0.32, 0.0)
+    M['pilot_trim'] = U.principled('pilot_trim', (0.009, 0.014, 0.019), 0.29, 0.08)
     return M
 
 
@@ -129,7 +131,7 @@ def build(M):
     det.add(G.box_poly_extrude([(12.45, zb0 + 0.02), (13.40, zb1 + 0.02), (13.50, zb1 - 0.055), (13.42, zb1 - 0.065),
                                 (13.38, zb1 - 0.030), (12.45, zb0 - 0.028)], -0.022, 0.022, axis='y'))
     static.append(U.mesh_object(det, 'details', [M['skin']], auto_angle=40))
-    static.append(U.mesh_object(G.tail_fairing(), 'tail_fairing', [M['skin']], auto_angle=45))
+    static.append(U.mesh_object(G.tail_fairing(), 'tail_fairing', [M['chute_housing']], auto_angle=45))
 
     # intakes
     ir = G.intake_right()
@@ -453,6 +455,6 @@ def build_interior_lite(M):
         arc = np.linspace(-opening,opening,19)
         visor.append(np.column_stack((5.67-radius*np.cos(arc),radius*np.sin(arc),np.full(19,z))))
     pl.add(G.grid(visor,flip=True),2)
-    pilot = U.mesh_object(pl, 'pilot', [M['pilot_suit'], M['pilot_helmet'], M['interior']], auto_angle=40)
+    pilot = U.mesh_object(pl, 'pilot', [M['pilot_suit'], M['pilot_helmet'], M['pilot_trim']], auto_angle=40)
     U.parent_keep(pilot, root)
     return root

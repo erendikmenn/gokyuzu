@@ -163,6 +163,7 @@ def atlas_topology(objs):
     import numpy as np
 
     h = hashlib.sha256()
+    h.update(SK.ATLAS_RECIPE)
     for ob in sorted(objs, key=lambda o: o.name):
         h.update(ob.name.encode())
         classes = [SK.CLASS.get(slot.material.name, 0.9) if slot.material else 0.9 for slot in ob.material_slots]

@@ -717,20 +717,23 @@ def intake_right():
 
 
 def tail_fairing():
-    """Tail-cone fairing above / between the nozzles: from the fin TE root (13.55) back to ~14.09, top nearly level
-    ~0.13 m above the nozzle band, slanted rear end; plus a small block on top at 13.94-14.07 (beam-on photo)."""
-    S = np.linspace(13.50, 14.09, 12)
+    """Rounded drag-chute housing. The red upper fairing narrows aft between the engines.
+
+    Side silhouette and finish: Gerard van der Schaaf, CC BY 2.0, 2016 KLu Open Dagen.
+    https://commons.wikimedia.org/wiki/File:Turkish_Stars,_Canadair_NF-5A,_71-3046_-_2016_KLu_Open_Dagen.jpg
+    """
     loops = []
-    n = 24
-    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
-    for s_ in S:
-        zt = float(np.interp(s_, [13.50, 13.72, 14.00, 14.09], [1.86, 1.80, 1.745, 1.735]))
-        zb = float(np.interp(s_, [13.50, 13.96, 14.09], [1.50, 1.50, 1.715]))
-        w = float(np.interp(s_, [13.50, 13.86, 14.09], [0.22, 0.21, 0.17]))
-        zc, h = (zt + zb) / 2, (zt - zb) / 2
-        loops.append(np.column_stack([np.full(n, s_), w * _se(np.cos(a), 3.0), zc + h * _se(np.sin(a), 3.0)]))
-    md = grid(np.array(loops), wrap=True, cap0=True, cap1=True)
-    md.add(box((14.005, 0.0, 1.735 + 0.035), (0.13, 0.10, 0.08)))
+    angle = np.linspace(0, math.tau, 24, endpoint=False)
+    for station, width, top, bottom in (
+        (13.45, .206, 1.864, 1.505), (13.58, .213, 1.841, 1.504),
+        (13.73, .205, 1.816, 1.510), (13.84, .189, 1.795, 1.524),
+        (13.93, .160, 1.775, 1.548), (14.00, .126, 1.752, 1.579),
+        (14.06, .077, 1.723, 1.614), (14.085, .034, 1.696, 1.646),
+        (14.09, .014, 1.682, 1.660),
+    ):
+        z = (top + bottom) / 2 + (top - bottom) / 2 * np.sin(angle)
+        loops.append(np.column_stack((np.full(len(angle), station), width * np.cos(angle), z)))
+    md = grid(loops, wrap=True, cap0=True, cap1=True)
     md.name = 'tail_fairing'
     return md
 

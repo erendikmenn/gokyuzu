@@ -5,7 +5,7 @@
 Reads the Cycles bakes of build.py --bake (assets/aircraft/nf5/_bake: world position, world normal, surface class,
 AO per atlas texel) and paints every texel from the world point it maps to, so the scheme runs on across UV seams.
 Outputs (assets/aircraft/nf5/tex/):
-  nf5_color.png 4096² (no AO), nf5_normal.png 4096², nf5_orm.png 1440² (R AO = glTF occlusion, G roughness, B metallic)
+  nf5_color.png 4096² (no AO), nf5_normal.png 2048², nf5_orm.png 1040² (R AO = glTF occlusion, G roughness, B metallic)
   + nf5_color_lod.jpg 1024² (AO multiplied in: the LOD has no ORM / normal map).
 With --livery <name>: only the base colour of the livery liveries/<name>.py next to this file (the published display
 livery: Türk Yıldızları) or, for any other name, the local brand file liveries/nf5/<name>.py (blender/common/brand.py
@@ -143,8 +143,9 @@ class Texels:
         pos = np.load(os.path.join(CACHE, 'pos.npy')).astype(np.float32)
         self.H, self.W = pos.shape[:2]
         nrm = np.load(os.path.join(CACHE, 'nrm.npy')).astype(np.float32)
-        cls = np.load(os.path.join(CACHE, 'cls.npy')).astype(np.float32)[..., 0]
-        cls = ndimage.zoom(cls, self.H / cls.shape[0], order=0)
+        cls = np.load(os.path.join(CACHE, 'cls.npy'), mmap_mode='r')[..., 0]
+        if cls.shape != (self.H, self.W):  # older bakes stored classes at half resolution
+            cls = ndimage.zoom(cls.astype(np.float32), (self.H / cls.shape[0], self.W / cls.shape[1]), order=0)
         ao = np.load(os.path.join(CACHE, 'ao.npy')).astype(np.float32)[..., 0]
         ao = ndimage.zoom(ndimage.gaussian_filter(ao, 1.0), self.H / ao.shape[0], order=1)
         self.mask = pos[..., 3] > 0.5
@@ -190,6 +191,9 @@ class Texels:
         finlet = (s > G.TANK_S1-.67) & (s < G.TANK_S1-.12) & (np.abs(z-G.TANK_Z) < .012)
         self.tank |= finlet & (ay > G.TANK_Y-.272) & (ay < G.TANK_Y)
         self.fin = (ay < 0.075) & (z > self.ft.top_at(s) - 0.004) & (s > 10.0) & ~self.tank
+        # The chute fairing continues the fuselage stripe across the centreline.
+        # Its crown sits above the fuselage profile, like the much thinner fin.
+        self.fin &= ~((self.cls > .13) & (self.cls < .19))
         stz = G.STAB_Z0 - (ay - G.STAB_Y0) * math.tan(G.STAB_ANH)
         self.stab = (s > 11.6) & outside & (np.abs(z - stz) < 0.07) & (ay < 2.25) & ~self.tank
         self.wing = (s > 5.9) & (s < 10.4) & (ay > 0.84) & (ay < G.TANK_Y) & (np.abs(z - G.WING_Z) < 0.09) & \
@@ -294,28 +298,32 @@ def paint_default(T):
 def panel_lines(T):
     """Height field (M,) of recessed panel lines, from world-space rules (approximate F-5 breakdown)."""
     s, y, z, ay = T.s, T.y, T.z, T.ay
-    w = 0.0035
+    w = 0.012
     L = np.zeros(T.M, np.float32)
 
     def ln(d, width=w):
-        return s01(width, width * 0.35, np.abs(d))
+        distance = np.abs(d)
+        # Recess and a softer grime shoulder, integrated by the colour mip chain.
+        return .78 * s01(width, .30 * width, distance) + .22 * s01(2.7 * width, .45 * width, distance)
     f = T.fus
     for sk in (1.05, 2.05, 2.62, 3.30, 4.02, 6.55, 7.35, 8.45, 9.55, 10.55, 11.55, 12.45, 13.30):
         L = np.maximum(L, f * ln(s - sk))
-    for zk, s0, s1 in ((1.46, 2.1, 13.3), (1.98, 6.6, 12.0), (1.15, 2.6, 12.5)):
+    # Stagger the lower stringer seam at the aft bay joint; the rear access
+    # panels sit below the lettering on the white flank.
+    for zk, s0, s1 in ((1.46, 2.1, 9.55), (1.37, 9.55, 13.3), (1.98, 6.6, 12.0), (1.15, 2.6, 12.5)):
         L = np.maximum(L, f * ln(z - zk) * (s > s0) * (s < s1))
     for s0, s1, z0, z1 in ((3.45, 3.95, 1.55, 1.90), (7.55, 8.25, 1.55, 1.92), (9.7, 10.4, 1.20, 1.42),
                            (11.7, 12.3, 1.55, 1.85), (2.2, 2.55, 1.20, 1.42)):
         inside = (s > s0 - w) & (s < s1 + w) & (z > z0 - w) & (z < z1 + w)
         d = np.minimum.reduce([np.abs(s - s0), np.abs(s - s1), np.abs(z - z0), np.abs(z - z1)])
         L = np.maximum(L, f * inside * (T.ay > 0.25) * ln(d))
-    # wings: spar lines and two ribs
+    # Skin joints break at access bays and control-surface boundaries.
     c = G.wing_chord(np.clip(ay, 0, G.WING_SEMI))
     x = (s - G.wing_le(np.clip(ay, 0, G.WING_SEMI))) / np.maximum(c, 0.3)
-    for xf in (0.42, 0.66):
+    for xf in (0.285, 0.42, 0.66):
         L = np.maximum(L, T.wing * ln((x - xf) * c))
-    for yk in (1.35, 2.45, 3.30):
-        L = np.maximum(L, T.wing * ln(ay - yk) * (x > 0.16) * (x < 0.74))
+    for yk, x0, x1 in ((1.35,.13,.79), (1.88,.28,.66), (2.45,.11,.80), (2.88,.42,.74), (3.30,.14,.77)):
+        L = np.maximum(L, T.wing * ln(ay - yk) * (x > x0) * (x < x1))
     # fin and stabilators
     L = np.maximum(L, T.stab * ln(ay - 1.15))
     # tanks: two joints
@@ -343,8 +351,8 @@ def fasteners(T):
             field[idx] = np.maximum(field[idx], head)
 
     side = T.fus & (np.abs(T.ny) > 0.42) & T.paint
-    for height in (1.169, 1.478, 1.956):
-        row(side & (T.s > 2.7) & (T.s < 12.6), T.z - height, T.s, 0.067)
+    for height, start, end in ((1.169,2.7,12.6), (1.478,2.7,9.55), (1.388,9.55,12.6), (1.956,2.7,12.6)):
+        row(side & (T.s > start) & (T.s < end), T.z - height, T.s, 0.067)
     for station in (2.64, 3.32, 6.57, 7.37, 8.47, 9.57, 10.57, 11.57, 12.47, 13.32):
         row(side, T.s - station, T.z, 0.061)
     chord = G.wing_chord(T.ay)
@@ -366,6 +374,17 @@ def build(livery=None):
     if livery:
         LIV = brand.display_livery('nf5', livery)
         base = np.asarray(LIV.paint(T), np.float32)
+        if livery == 'turkishstars':
+            # On the aft stripe the old physical blend still spans several of
+            # the denser texels. Tighten only mixtures of the two paint colours
+            # about 50% coverage; this keeps the measured stripe centre fixed.
+            aft = T.paint & T.fus & (T.s > 7.0) & (T.s < 13.97) & (T.z > 1.55) & (T.z < 2.09)
+            white, red = hexc(LIV.WHITE), hexc(LIV.RED)
+            axis = red - white
+            coverage = np.clip(((base[aft] - white) @ axis) / np.dot(axis, axis), 0, 1)
+            mix = white + coverage[:, None] * axis
+            edge = (coverage > 0) & (coverage < 1) & (np.max(np.abs(base[aft] - mix), axis=1) < .006)
+            base[np.flatnonzero(aft)[edge]] = white + s01(.12, .88, coverage[edge])[:, None] * axis
     else:
         base = paint_default(T)
     # inside faces of the windscreen / canopy frames and the canopy's aft fairing (two-sided parts): cockpit grey,
@@ -386,22 +405,30 @@ def build(livery=None):
     base *= (0.975 + 0.04 * mott)[:, None]
     lines = panel_lines(T)
     rivets = fasteners(T)
-    base *= (1 - 0.24 * lines - 0.17 * rivets)[:, None]
+    seam_ink = .81 + .055 * mott
+    # The high-contrast nose bands and fin emblem need less dirt than the
+    # white access panels. The recess is still present in roughness and relief.
+    seam_ink[T.fin | T.tank] *= .52
+    seam_ink[T.fus & (T.s < 5.9)] *= .72
+    base *= ((1 - seam_ink * lines) * (1 - .23 * rivets))[:, None]
     belly = s01(-0.3, -0.85, T.nz) * T.fus * (T.s > 6.0) * (T.s < 11.5)
-    base *= (1 - 0.07 * belly * fbm(P * 2.2 + 9.0, 2))[:, None]
+    base *= (1 - 0.12 * belly * fbm(P * 2.2 + 9.0, 2))[:, None]
     soot = T.fus * s01(12.6, 13.86, T.s) * (0.6 + 0.4 * fbm(P * 3.0 + 1.0, 2))
     soot_col = to_lin(hexc('#3c3a37'))
     base = base * (1 - 0.30 * soot[:, None]) + soot_col[None, :] * 0.30 * soot[:, None]
     # metal / dark classes
-    hot_col = to_lin(hexc('#7a7e83')) * (0.85 + 0.3 * fbm(P * 5.0, 2))[:, None]
-    band = s01(14.05, 14.30, T.s)
-    hot_col = hot_col * (1 - 0.35 * band[:, None]) + to_lin(hexc('#55595e'))[None, :] * 0.35 * band[:, None]
-    ribs = 0.5 + 0.5 * np.cos(np.arctan2(T.z - G.NOZ_Z, T.ay - G.NOZ_Y) * 12)
-    hot_col *= (1 - 0.12 * (T.s > 14.11) * ribs)[:, None]
-    heat = np.exp(-((T.s-14.14)/.075)**2)
-    hot_col *= (1 + heat[:,None] * np.array([.15,-.045,-.11],np.float32))
     base = np.where(T.bay[:,None],to_lin(hexc('#939a96'))[None,:],base)
-    base = np.where(T.hot[:, None], hot_col, base)
+    # The fixed ring reflects more sky than the oxidised leaves. Their overlap
+    # and alternating heat patina follow the twelve modelled petals on each exit.
+    station = T.s[T.hot]
+    phase = np.arctan2(T.z[T.hot] - G.NOZ_Z, T.ay[T.hot] - G.NOZ_Y) * 12
+    leaves = s01(14.101, 14.119, station)
+    seam = s01(.71, .995, np.cos(phase))
+    temper = np.exp(-((station - 14.083) / .047) ** 2)
+    hot_col = to_lin(hexc('#66605b')) * (1 - leaves[:,None]) + to_lin(hexc('#393537')) * leaves[:,None]
+    hot_col *= (0.94 + .13 * mott[T.hot] - .42 * leaves * seam + .13 * leaves * np.sin(phase / 2))[:,None]
+    hot_col *= 1 + temper[:,None] * np.array([.23,-.11,.07],np.float32)
+    base[T.hot] = hot_col
     base = np.where(T.dark[:, None], to_lin(hexc('#151515'))[None, :], base)
     base = np.where(T.bright[:, None], to_lin(hexc('#c9cbcd'))[None, :], base)
     print(f'[nf5 tex] paint {time.time() - t0:.1f}s')
@@ -410,8 +437,8 @@ def build(livery=None):
     # so its smaller atlas includes part of the baked occlusion.
     H, W = T.H, T.W
     suffix = f'_{livery}' if livery else ''
-    # (a livery's map goes into a livery package GLB, blender/common/livery_glb.py, which takes JPEG: quality 95 keeps
-    # the gate's margin there, its large flat paint areas encode better than the default's)
+    # The livery GLB embeds JPEG before KTX2 conversion. Near-lossless source
+    # edges leave fewer ringing artefacts for the final block encoder to preserve.
     full = f'nf5_color{suffix}.jpg' if livery else 'nf5_color.png'
     for ao_k, name in ((0.0, full), (0.45, f'nf5_color{suffix}_lod.jpg')):
         img = np.zeros((H, W, 3), np.float32)
@@ -421,7 +448,7 @@ def build(livery=None):
         if name.endswith('.png'):
             out.save(os.path.join(OUT, name), compress_level=6)
         elif ao_k == 0:
-            out.save(os.path.join(OUT, name), quality=95, subsampling=0)
+            out.save(os.path.join(OUT, name), quality=100, keep_rgb=True)
         else:   # (a livery's LOD copy at 512²: in the hero profile it is UASTC, ~0.25 MB instead of ~1 MB at 1024²)
             n = 512 if livery else 1024
             out.resize((n, n), Image.LANCZOS).save(os.path.join(OUT, name), quality=90)
@@ -435,8 +462,8 @@ def build(livery=None):
     # ORM: gloss paint, metals
     rough = 0.28 + 0.07 * (mott - 0.5) + 0.12 * lines + 0.07 * rivets + 0.10 * belly + 0.25 * soot
     metal = np.zeros(T.M, np.float32)
-    rough = np.where(T.hot, 0.42 + 0.12 * fbm(P * 4.0, 2), rough)
-    metal = np.where(T.hot, 0.85, metal)
+    rough[T.hot] = .37 + .19 * leaves + .08 * seam * leaves + .035 * mott[T.hot]
+    metal[T.hot] = .90 - .24 * leaves - .08 * seam * leaves
     rough = np.where(T.bay, 0.48, rough)
     metal = np.where(T.bay, 0.24, metal)
     rough = np.where(T.dark, 0.85, rough)
@@ -444,14 +471,13 @@ def build(livery=None):
     metal = np.where(T.bright, 1.0, metal)
     orm = np.zeros((H, W, 3), np.float32)
     orm[..., 0] = 1
-    orm[T.iy, T.ix, 0] = np.clip(T.ao, 0.15, 1)
+    orm[T.iy, T.ix, 0] = np.clip(T.ao * (1 - .20 * lines), 0.15, 1)
     orm[T.iy, T.ix, 1] = np.clip(rough, 0.05, 1)
     orm[T.iy, T.ix, 2] = metal
     orm = fill(orm, T.mask)
     oi = Image.fromarray((np.flipud(orm) * 255 + 0.5).astype(np.uint8))
-    # Filter linear AO, roughness and metal coverage before block encoding.
-    # Keep the fine paint boundaries and relief at their full 4096 resolution.
-    oi.resize((1440, 1440), Image.Resampling.BOX).save(os.path.join(OUT, 'nf5_orm.png'))
+    # Area-filter linear material coverage independently of the fine paint edges.
+    oi.resize((1040, 1040), Image.Resampling.BOX).save(os.path.join(OUT, 'nf5_orm.png'))
     del orm
     # normal map from the height field (UV-space gradient; smart-project islands keep metric aspect)
     hgt = np.zeros((H, W), np.float32)
@@ -461,6 +487,9 @@ def build(livery=None):
     gy, gx = np.gradient(hgt)
     k = 0.86
     n = np.stack([-gx * k, -gy * k, np.ones_like(hgt)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    # Average tangent vectors for the 2K map and restore unit length before encoding.
+    n = n.reshape(H // 2, 2, W // 2, 2, 3).mean(axis=(1, 3))
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     ni = Image.fromarray((np.flipud(n * 0.5 + 0.5) * 255 + 0.5).astype(np.uint8))
     ni.save(os.path.join(OUT, 'nf5_normal.png'))
