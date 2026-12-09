@@ -7,7 +7,7 @@ const rows = [];
 const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
 const DT = 1 / 60;
 
-const air = (o = {}) => ({ onGround: false, crashed: false, agl: 900, verticalSpeed: 0, gForce: 1, roll: 0, pitch: 2, gear: 0, flapsIndex: 0, fuel: 2000, warnings: {}, ...o });
+const air = (o = {}) => ({ velocity: { x: 0, y: 0, z: -150 }, onGround: false, crashed: false, agl: 900, verticalSpeed: 0, gForce: 1, roll: 0, pitch: 2, gear: 0, flapsIndex: 0, fuel: 2000, warnings: {}, ...o });
 const ground = (o = {}) => air({ onGround: true, agl: 0, gear: 1, ...o });
 function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S.step(DT, typeof fv === 'function' ? fv(t) : fv, view); }
 
@@ -80,7 +80,7 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
 {
   const S = createFlightStats();
   S.start({ livery: '', fuel: 'real', helicopter: true });
-  fly(S, 4, air({ agl: 10, groundSpeed: 2, gear: 1, verticalSpeed: -2, warnings: { stall: true } }));
+  fly(S, 4, air({ agl: 10, velocity: { x: 2, y: 0, z: 0 }, gear: 1, verticalSpeed: -2, warnings: { stall: true } }));
   const c = S.fields('crash');
   check('helicopter: no stw; low and slow = hov (its gear is always down)', !('stw' in c) && c.ph === 'hov', JSON.stringify(c));
   const s = { sinceTakeoff: -1, sinceMan: 1e9 };
@@ -91,7 +91,35 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
     && P(ground(), { sinceTakeoff: 30 }) === 'ldg');
 }
 
-// 6. telemetry.js: extras per owner, merged; a second registration of an owner replaces it; null removes it
+// 6. Codex (aday-44): resets of the view, the worker's answer, helicopter ground speed, airborne start, resumed flights
+{
+  // every FlightView reset starts a segment (R, mission retry, "Son yaklaşmaya git" all go through view.reset)
+  const S = createFlightStats();
+  S.start({ livery: '', fuel: 'real' });
+  const v = air({ resets: 3, gForce: 7, warnings: { stall: true } });
+  fly(S, 2, v);
+  check('first step: the reset count is only noted (no segment), the hard turn counts', S.fields('crash').gx === '7.0');
+  const after = air({ resets: 4, agl: 300 });
+  S.step(DT, { ...v }, 'chase', true);           // worker: reset sent, its answer not yet in (old state)
+  S.step(DT, { ...v, resets: 4 }, 'chase', true);
+  check('settling (reset not answered): old state not sampled after the new segment', !S.fields('crash').gx && S.fields('crash').stw === 0, JSON.stringify(S.fields('crash')));
+  fly(S, 3, after);
+  const c = S.fields('crash');
+  check('after the reset: new segment, airborne start → no gnd / to', c.gx === '1.0' && c.stw === 0 && c.ph === 'crz', JSON.stringify(c));
+  fly(S, 4, { ...after, onGround: true, agl: 0, gear: 1 });
+  check('airborne start, then on the runway: ldg (not gnd)', S.fields('crash').ph === 'ldg', S.fields('crash').ph);
+  // helicopter: fast and low is not a hover (no groundSpeed field: from the velocity)
+  const H = createFlightStats();
+  H.start({ livery: '', fuel: 'real', helicopter: true });
+  fly(H, 4, air({ agl: 20, groundSpeed: undefined, velocity: { x: 40, y: 0, z: -10 } }));
+  check('helicopter fast below 30 m: crz, not hov', H.fields('crash').ph === 'crz', H.fields('crash').ph);
+  const R = createFlightStats();
+  R.start({ livery: 'soloturk', fuel: 'real', resumed: true });
+  const N = createFlightStats(); N.start({ livery: '', fuel: 'real' });
+  check('resumed flight: fly says rs=1 (a new one does not)', R.fields('fly').rs === 1 && !('rs' in N.fields('fly')));
+}
+
+// 7. telemetry.js: extras per owner, merged; a second registration of an owner replaces it; null removes it
 {
   const mod = new URL('../src/core/telemetry.js', import.meta.url).href;
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', `

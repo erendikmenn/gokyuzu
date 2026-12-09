@@ -476,14 +476,18 @@ Players keep files in their browser cache, so every asset URL carries a content 
   Existing: `takeoff`, `land` (`fpm`, `cl`, `tdz`, `st`), `crash`, `tut`, `share` (`id`, `via`), `failure`, `gfx`.
 - Flight summary fields (src/core/flight-stats.js, fed by main.js; added through `setEventExtras(type, fn, 'flight')`):
   `fly`: `lv` livery (`std` = standard paint, `soloturk`, `turkishstars`), `fu` fuel mode `r` real · `u` unlimited, `fm`
-  flare mode `l` · `u` (fighters); `end`: `lv`, `fu` again. Cumulative over the page flight on `land`, `crash`, `end`:
+  flare mode `l` · `u` (fighters), `rs` = 1 on a flight resumed on a new page after a graphics failure (the report counts
+  it once, on its first page); `end`: `lv`, `fu` again (the report's fallback when `fly` was lost). Cumulative over the page flight on `land`, `crash`, `end`:
   `fs` flare salvos (fighters), `smk` smoke switched on 1 · 0 (smoke paints), `ck` % of the active flight time in the
   cockpit view. `land`, `crash`: `fo` = 1 when the fuel had run out (real fuel, ≤ 0.5 kg). `crash`: `ph` phase ~2 s
   before the impact (`gnd` on the ground before a take-off · `to` first 20 s after the model's take-off below 150 m ·
   `man` |roll| > 60° / |pitch| > 30° / |g| > 3 in the last 5 s · `hov` helicopter below 30 m, < 10 m/s · `ldg` gear down
   below 60 m descending, or on the ground after a take-off · `app` below 600 m descending with gear or flaps · `clb`
   > 3 m/s · `crz`), `stw` stall warning in the last 15 s 1 · 0 (fixed wing), `gx` max |g| in the last 15 s while
-  airborne. A segment (phase, stall, g) starts again at every resetFlight (R, the automatic reset, a mission retry).
+  airborne (the helicopter hover from the velocity). A segment (phase, stall, g) starts again at every FlightView reset
+  (`view.resets`: R, the automatic reset, a mission retry, "Son yaklaşmaya git"); the worker host's `resetting` holds the
+  sampling until it has answered. Nothing is measured where the statistics are off. Unknown aircraft ids are folded into
+  `other` in every report table (also records stored before).
   The report (feature_flights) joins them to the page's `fly`, folds unknown values to fixed lists and clamps numbers;
   snapshot tables `feat_ac`, `feat_fuel`, `feat_flare`, `feat_smoke`, `feat_crash`, `feat_cockpit` (tab Toplam).
 - Event extras: `setEventExtras(type, fn, owner = 'default')`, one fn per type and owner (a second call replaces it,

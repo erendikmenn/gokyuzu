@@ -59,6 +59,27 @@ AIRCRAFT = {'f16': 'F-16', 'f22': 'F-22', 'nf5': 'NF-5', 'a320neo': 'A320neo', '
 MAPS = {'sf': 'San Francisco', 'ist': 'İstanbul'}   # telemetry `mp` (absent = San Francisco)
 
 
+def known_ac(a):
+    """An aircraft id from a beacon or an asset path: one of AIRCRAFT, 'other' for anything else (the beacon endpoint is
+    public: a forged value must not become a dashboard column or a state key), None when there is none."""
+    return a if a in AIRCRAFT else ('other' if a else None)
+
+
+def ac_folded(c):
+    """A day record's per-aircraft [flights, active min] with unknown ids folded into 'other' (records written before the
+    fold may hold forged ones)."""
+    out = {}
+    for a, (n, act) in c['ac'].items():
+        t = out.setdefault(known_ac(a), [0, 0])
+        t[0] += n
+        t[1] += act
+    return out
+
+
+def ac_name(a):
+    return AIRCRAFT.get(a, 'diğer' if a == 'other' else a or '?')
+
+
 def session_map(evs):
     """Map of a beacon session: its flight's `mp`, else the page's (open), else San Francisco."""
     fly = next((q for _, q, _ in evs if q.get('t') == 'fly'), None)
@@ -1161,7 +1182,9 @@ def report_comeback(beacons, visitors, top):
 
 
 # New-feature fields (src/core/flight-stats.js): livery, fuel mode, flares, smoke, cockpit share and the crash context.
-# One `fly` per page session carries lv / fu / fm; takeoff / land / crash of the same session join it; the cumulative
+# One `fly` per page session carries lv / fu / fm (its `end` repeats lv / fu: the fallback when `fly` was lost; rs=1 = a
+# flight resumed on a new page after a graphics failure, already counted on its first page: left out); takeoff / land /
+# crash of the same session join it; the cumulative
 # summary (fs, smk, ck) is read from the session's last land / crash / end (highest n: `end` may come twice after the
 # back-forward cache, or never when the page is killed). Pages without lv (older builds) are left out. Every value is
 # checked against a fixed list or clamped: the beacon endpoint is public, so a forged value must not grow the state.
@@ -1172,7 +1195,7 @@ CRASH_TR = {'stall': 'stall', 'lowspeed': 'düşük hız', 'collective': 'kolekt
             'other': 'diğer'}
 PHASE_TR = {'gnd': 'yerde (kalkış öncesi)', 'to': 'kalkış', 'clb': 'tırmanış', 'crz': 'seyir', 'man': 'manevra',
             'app': 'yaklaşma', 'ldg': 'iniş', 'hov': 'askı (helikopter)', '?': 'bilinmiyor'}
-FUEL_TR = {'r': 'gerçekçi', 'u': 'sınırsız'}
+FUEL_TR = {'r': 'gerçekçi', 'u': 'sınırsız', '?': 'bilinmiyor'}
 FLARE_TR = {'l': 'sınırlı', 'u': 'sınırsız'}
 
 
@@ -1189,9 +1212,12 @@ def feature_flights(beacons, visitors):
         if visitors[vid]['who']:
             continue
         fly = next((q for _, q, _ in evs if q.get('t') == 'fly'), None)
-        if fly is None or not fly.get('lv'):
+        if fly is None:   # (lost: the page's `end` names the livery and fuel; the aircraft comes from any beacon naming it;
+            # `end` has no mi / fm / rs, so such a rare page counts as free flight without its flare mode)
+            fly = next((q for _, q, _ in evs if q.get('t') == 'end' and q.get('lv')), None)
+        if fly is None or not fly.get('lv') or fly.get('rs') == '1':
             continue
-        ac = fly.get('ac') if fly.get('ac') in AIRCRAFT else 'other'
+        ac = known_ac(fly.get('ac') or next((q.get('ac') for _, q, _ in evs if q.get('ac')), None)) or 'other'
         out = [q for _, q, _ in evs if q.get('t') in ('takeoff', 'land', 'crash', 'end')]
         last = max((q for q in out if q.get('t') != 'takeoff' and ('ck' in q or 'fs' in q or 'smk' in q)),
                    key=lambda q: num(q.get('n')) or 0, default={})
@@ -1201,7 +1227,7 @@ def feature_flights(beacons, visitors):
         land = [q for q in out if q.get('t') == 'land']
         fs, ck = clamp(last.get('fs'), 0, 999), clamp(last.get('ck'), 0, 100)
         rows.append({'at': evs[0][0], 'sid': sid, 'ac': ac, 'lv': fly['lv'] if fly['lv'] in LIVERY_TR else 'other',
-                     'fu': 'u' if fly.get('fu') == 'u' else 'r', 'mi': bool(fly.get('mi')),
+                     'fu': fly.get('fu') if fly.get('fu') in ('r', 'u') else '?', 'mi': bool(fly.get('mi')),
                      'fm': fly.get('fm') if fly.get('fm') in FLARE_TR else None, 'dev': flight_device(evs, visitors[vid]),
                      'to': sum(1 for q in out if q.get('t') == 'takeoff'), 'ld': len(land), 'fold': sum(1 for q in land if q.get('fo') == '1'),
                      'cr': crashes, 'fs': None if fs is None else int(fs), 'smk': last.get('smk') if last.get('smk') in ('0', '1') else None,
@@ -1265,22 +1291,25 @@ def feat_merge(dst, src):
 
 
 def gx_median(bins):
+    """Median of the 0.5 g bins (each value at its bin's middle, at most 15 g); an even count averages the two middle ones."""
     n = sum(bins.values())
     if not n:
         return None
-    seen = 0
+    vals, seen = [], 0
     for b in sorted(bins, key=int):
-        seen += bins[b]
-        if seen * 2 >= n:
-            return int(b) / 2 + 0.25
-    return None
+        mid = min(int(b) / 2 + 0.25, 15.0)
+        lo, seen = seen, seen + bins[b]
+        for k in ((n - 1) // 2, n // 2):   # (the middle ranks, 0-based)
+            if lo <= k < seen:
+                vals.append(mid)
+    return round(sum(vals) / len(vals), 2)
 
 
 def feat_tables(F, since='Uçuş özeti alanlarını (lv) taşıyan sürümlerden beri'):
     """The snapshot tables (tab toplam) of the feature counters F; [] when there are none."""
     if not F.get('al'):
         return []
-    acn = lambda a: AIRCRAFT.get(a, a)
+    acn = ac_name
     causes = defaultdict(Counter)
     for k, n in F.get('cr', {}).items():
         ac, lv, r = k.split('|')
@@ -1466,7 +1495,7 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
             'dead': [q for _, q, _ in evs if q.get('t') == 'dead'], 'fail': [q for _, q, _ in evs if q.get('t') == 'fail'],
             'foreign': [q.get('e') for _, q, _ in evs if q.get('t') == 'err' and q.get('x') == 'foreign'],
             'vid': vid, 'start': start, 'minutes': max(minutes, (end - start).total_seconds() / 60), 'active': active,
-            'aircraft': fly.get('ac'), 'spawn': fly.get('sp'), 'load': fly.get('lt'), 'fps': round(statistics.mean(fps)) if fps else None,
+            'aircraft': known_ac(fly.get('ac')), 'spawn': fly.get('sp'), 'load': fly.get('lt'), 'fps': round(statistics.mean(fps)) if fps else None,
             'fps_rel': statistics.mean(rel) if rel else None, 'cap': caps.most_common(1)[0][0] if caps else None,
             'gpu': first.get('gpu'), 'quality': fly.get('q') or first.get('q'), 'version': first.get('v') or fly.get('v'),
             'errors': [q.get('e') for _, q, _ in evs if q.get('t') == 'err' and q.get('x') != 'foreign'], 'exact': True,
@@ -1491,7 +1520,7 @@ def load(folder, since, target='production', key_salt=None, mine=None, geo=None)
                        and not p.endswith(('_lod.glb', '_cockpit.glb'))), None)
             sessions.append({'took_off': None, 'landings': 0, 'runway_landings': 0, 'crashes': [], 'tut_steps': [], 'dead': [], 'fail': [], 'foreign': [],
                              'vid': vid, 'start': start, 'minutes': (end - start).total_seconds() / 60, 'active': None,
-                             'aircraft': ac, 'spawn': None, 'load': None, 'fps': None, 'fps_rel': None, 'cap': None, 'gpu': None, 'quality': None,
+                             'aircraft': known_ac(ac), 'spawn': None, 'load': None, 'fps': None, 'fps_rel': None, 'cap': None, 'gpu': None, 'quality': None,
                              'version': None, 'errors': [], 'exact': False, 'sid': None,
                              'map': next((m for m in MAPS if any(p.startswith(f'/assets/{m}/') for _, p in g)), 'sf')})
 
@@ -2035,13 +2064,13 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
                 flights_of[vid] += p['f']
                 for key, group in (('ac', ac_p), ('mp', mp_p), ('pf', pf_p)):
                     for x in p.get(key, ()):
-                        group[x].add(vid)
+                        group[known_ac(x) if key == 'ac' else x].add(vid)   # (records written before the fold)
             for k in p.get('k', ()):
                 keys[k].add(vid)
         c = r['c']
         for k in C:
             C[k] += c[k]
-        for src, dst in ((c['ac'], C_ac), (c['mp'], C_mp), (c['pf'], C_pf)):
+        for src, dst in ((ac_folded(c), C_ac), (c['mp'], C_mp), (c['pf'], C_pf)):
             for k, (n, a) in src.items():
                 dst[k][0] += n
                 dst[k][1] += a
@@ -2086,7 +2115,7 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
 
     # Günlük: the owner's table (day, visitors, players, flights, hours, per aircraft, per map; totals at the bottom)
     daily_cols = (['Gün', 'Ziyaretçi', 'Oyuncu', 'Uçuş', 'Saat', 'Yeni oyuncu', 'Dönen oyuncu']
-                  + [AIRCRAFT.get(a, a) for a in ac_cols] + [MAPS.get(m, m) for m in mp_ids])
+                  + [ac_name(a) for a in ac_cols] + [MAPS.get(m, m) for m in mp_ids])
     daily, returning = [], 0
     for day in reversed(days):
         r = R[day]
@@ -2094,7 +2123,7 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
         new = sum(1 for v in pl if first_fly[v] == day)
         returning += len(pl) - new
         daily.append([day.isoformat(), vis, len(pl), fl, hr, new, len(pl) - new]
-                     + [r['c']['ac'].get(a, [0, 0])[0] for a in ac_cols] + [r['c']['mp'].get(m, [0, 0])[0] for m in mp_ids])
+                     + [ac_folded(r['c']).get(a, [0, 0])[0] for a in ac_cols] + [r['c']['mp'].get(m, [0, 0])[0] for m in mp_ids])
     total = (['Toplam', len(seen), len(players), C['fl'], hours1(C['act']), len(players), returning]
              + [C_ac[a][0] for a in ac_cols] + [C_mp[m][0] for m in mp_ids])
     week_rows = daily[:7]
@@ -2135,7 +2164,7 @@ def build_payload(stored, now, hourly=None, last_at=None, stale=False):
     # Toplam (since launch)
     tables.append({'id': 'aircraft', 'title': 'Uçaklar', 'tab': 'toplam', 'note': "23 Eylül'den beri; oyuncu = o uçakla uçan tekil kişi.",
                    'columns': ['Uçak', 'Uçuş', 'Saat', 'Oyuncu', 'Uçuş payı (%)'],
-                   'rows': [[AIRCRAFT.get(a, a), C_ac[a][0], hours1(C_ac[a][1]), len(ac_p[a]), share(C_ac[a][0], C['fl'])] for a in ac_ids]})
+                   'rows': [[ac_name(a), C_ac[a][0], hours1(C_ac[a][1]), len(ac_p[a]), share(C_ac[a][0], C['fl'])] for a in ac_ids]})
     tables.append({'id': 'maps', 'title': 'Haritalar', 'tab': 'toplam', 'note': "23 Eylül'den beri; oyuncu = o haritada uçan tekil kişi.",
                    'columns': ['Harita', 'Uçuş', 'Saat', 'Oyuncu', 'Uçuş payı (%)'],
                    'rows': [[MAPS.get(m, m), C_mp[m][0], hours1(C_mp[m][1]), len(mp_p[m]), share(C_mp[m][0], C['fl'])] for m in mp_ids]})
@@ -2476,7 +2505,7 @@ def main():
 
     def top(counter, n=8):
         return ' · '.join(f'{k} {v}' for k, v in counter.most_common(n)) or '-'
-    print('\nUçaklar:', top(Counter(AIRCRAFT.get(s['aircraft'], s['aircraft']) for s in flights)))
+    print('\nUçaklar:', top(Counter(ac_name(s['aircraft']) for s in flights)))
     print('Kalkış noktaları:', top(Counter(s['spawn'] for s in flights if s['spawn'])))
     print('Günler:', top(Counter(s['start'].astimezone().strftime('%d.%m') for s in real), 14))
     print('Ülke:', top(Counter(visitors[v]['city'] for v in real_v), 12))
@@ -2561,7 +2590,7 @@ def main():
     print(f'\nSon {min(a.sessions, len(sessions))} oturum (anonim ziyaretçi kimliği · başlangıç · ülke · tarayıcı · uçak · süre):')
     for s in sorted(sessions, key=lambda s: s['start'], reverse=True)[:a.sessions]:
         v = visitors[s['vid']]
-        ac = AIRCRAFT.get(s['aircraft'], s['aircraft'] or 'menüde kaldı')
+        ac = ac_name(s['aircraft']) if s['aircraft'] else 'menüde kaldı'
         dur = fmt_min(s['minutes']) + (f" (aktif {s['active']} dk)" if s['active'] else '') + ('' if s['exact'] else ' ~')
         extra = ' · '.join(x for x in [(f"{s['fps']}/{s['cap']} fps" if s['cap'] else f"{s['fps']} fps") if s['fps'] else '', s['spawn'] or '', f"yükleme {s['load']} sn" if s['load'] else ''] if x)
         who = f"  [{v['who']}]" if v['who'] else ''

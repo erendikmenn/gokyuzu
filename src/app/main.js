@@ -344,7 +344,7 @@ async function start() {
   // pw: seconds of the pre-warm behind the loading screen (shader links + first uploads; Firefox links every program there
   // without KHR_parallel_shader_compile): tells a shader-bound start (Firefox / Windows, integrated GPUs) from a slow line
   flightStats.start({ livery: state.liveryName, fuel: state.fuelUnlimited ? 'unlimited' : 'real', flares: state.flares ? state.flares.logic.mode : null,
-    smoke: !!state.smoke, helicopter: state.def.spec.category === 'helicopter' });
+    smoke: !!state.smoke, helicopter: state.def.spec.category === 'helicopter', resumed: !!resumed });
   trackFlight(choice.aircraftId, spawn.id, (performance.now() - t0) / 1000, settings.quality, { in: touchUI.active ? 'touch' : input.kind, tilt: touchUI.active && settings.tilt ? 1 : undefined, mi: state.mission ? state.mission.mission.id : undefined, pw: state.prewarmMs >= 0 ? (state.prewarmMs / 1000).toFixed(1) : undefined });
   if (resumed) {   // robustness hook: back in the same flight after a graphics failure (no tutorial / key card)
     gpu.report('resume', { why: resumed.crash ? 'crash' : resumed.reason || 'gpu', ac: choice.aircraftId });
@@ -909,6 +909,7 @@ let flareFx = null, flareT = 0;
 // flight summary of the gameplay beacons (src/core/flight-stats.js): added to fly / land / crash / end (the report joins
 // takeoff and ffc to the page's `fly` by the session)
 const flightStats = createFlightStats();
+const telemetryOn = telemetryEnabled();   // (fixed for the page: Do Not Track, GPC, ?telemetry=0, localhost)
 for (const t of ['fly', 'land', 'crash', 'end']) setEventExtras(t, () => flightStats.fields(t), 'flight');
 function setupFlares(def, rig) {
   const on = hasFlares(def.spec);
@@ -986,7 +987,6 @@ function resetFlight() {
   if (state.mission) state.mission.resetFlight();   // missions hook: the mission's start state, objectives and failures
   else state.view.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : state.def.spec.spawnSpeed) : undefined }, state.world);
   if (landing) landing.reset();
-  flightStats.segment();   // (crash context: a new flight segment)
   if (ffc) ffc.onReset();   // free-flight challenges hook: running runs end silently
   state.crashTimer = 0;
   simHost.afterSync(() => {   // (a worker host: once the reset is in the view; in-thread: now)
@@ -1234,7 +1234,9 @@ function simulate(dt, t0) {
       if (state.crashTimer > 0 && (state.crashTimer -= dt) <= 0) resetFlight();
     }
     const vis = simHost.frame();   // sim split: getVisualState() once (as before), published + synced → state.view / view.visual
-    if (state.readyAt && !state.paused && !state.halted && !state.warming && !(state.mission && state.mission.hold)) flightStats.step(dt, fv, cameraRig.view);
+    // (statistics off — Do Not Track, GPC, ?telemetry=0, localhost — nothing is measured; a reset of the view starts a new
+    // crash-context segment, and the worker's answer to it is waited for)
+    if (telemetryOn && state.readyAt && !state.paused && !state.halted && !state.warming && !(state.mission && state.mission.hold)) flightStats.step(dt, fv, cameraRig.view, simHost.resetting);
     syncRig();
     const rdt = state.warming ? 0 : dt;   // pre-warm frames place aircraft and camera without advancing their animations
     rig.update(rdt, vis);

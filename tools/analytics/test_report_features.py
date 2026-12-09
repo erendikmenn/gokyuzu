@@ -74,6 +74,13 @@ session('10.0.0.4', UA_MAC, 'b2', at(13), {'ac': 'a320neo', 'lv': '<script>', 'f
         [(30, {'t': 'takeoff'}), (900, {'t': 'crash', 'r': 'zzz', 'ph': 'bogus', 'gx': '99', 'fo': '1', 'ck': '400'})])
 session('10.0.0.5', UA_MAC, 'b3', at(14), {'ac': 'a320neo', 'lv': 'std', 'fu': 'r', 'mi': 'm1'},
         [(30, {'t': 'takeoff'}), (900, {'t': 'land', 'fo': '1', 'ck': '20'})])
+# Codex (aday-44): a resumed flight (rs=1, counted on its first page), a lost `fly` (end fallback, aircraft from hb),
+# a forged aircraft id with an unknown fuel value
+session('10.0.0.7', UA_MAC, 'rs', at(16), {'ac': 'f16', 'lv': 'std', 'fu': 'r', 'rs': '1'}, [(60, {'t': 'crash', 'r': 'stall'})])
+session('10.0.0.8', UA_MAC, 'nofly', at(17), {'ac': 'b737', 'lv': 'std', 'fu': 'r'},
+        [(60, {'t': 'hb', 'a': '1', 'ac': 'b737'}), (90, {'t': 'end', 'a': '1', 'lv': 'std', 'fu': 'r', 'ck': '10'})])
+session('10.0.0.9', UA_MAC, 'forged', at(18), {'ac': 'x' * 40, 'lv': 'std', 'fu': 'zz'}, [])
+rows_out[:] = [r for r in rows_out if not ('s=nofly' in r and 't=fly' in r)]   # (its `fly` was lost)
 # an old build (no lv on fly): not in the feature tables
 session('10.0.0.6', UA_MAC, 'old', at(15), {'ac': 'f16'}, [(60, {'t': 'crash', 'r': 'stall'})])
 
@@ -85,7 +92,12 @@ with tempfile.TemporaryDirectory() as tmp:
     d = R.load(folder, dt.datetime(2026, 12, 3, tzinfo=dt.timezone.utc), 'production', key_salt='test-salt', mine=set())
 
     rows = {f['sid']: f for f in R.feature_flights(d.beacons, d.visitors)}
-    check('feature rows: only pages with lv (old build left out)', set(rows) == {'a1', 'a2', 'b1', 'b2', 'b3'}, list(rows))
+    check('feature rows: only pages with lv (old build and the resumed flight left out)', set(rows) == {'a1', 'a2', 'b1', 'b2', 'b3', 'nofly', 'forged'}, list(rows))
+    check('lost fly: the end fallback (livery, fuel) and the aircraft from another beacon', rows['nofly']['ac'] == 'b737' and rows['nofly']['fu'] == 'r' and rows['nofly']['ck'] == 10, rows['nofly'])
+    check('forged aircraft id and fuel: other / ? in the feature rows, other in the sessions', rows['forged']['ac'] == 'other' and rows['forged']['fu'] == '?'
+          and not any(s['aircraft'] and s['aircraft'] not in R.AIRCRAFT and s['aircraft'] != 'other' for s in d.real))
+    check('median of 0.5 g bins: 1 and 9 g → 5.25, a 15 g value stays 15, odd count → the middle bin',
+          R.gx_median({'2': 1, '18': 1}) == 5.25 and R.gx_median({'30': 1}) == 15.0 and R.gx_median({'2': 1, '4': 1, '30': 1}) == 2.25)
     check('summary from the last land / crash / end (end after the crash wins)', rows['a1']['ck'] == 55 and rows['a1']['fs'] == 4, rows['a1'])
     b2 = rows['b2']
     check('forged values: livery → other, cause → other, phase → ?, gx and ck clamped', b2['lv'] == 'other' and b2['cr'][0]['r'] == 'other'
@@ -104,8 +116,8 @@ with tempfile.TemporaryDirectory() as tmp:
     f16 = ac[('F-16', 'SoloTürk')]
     check('Uçak × boya: F-16 SoloTürk 2 flights, 1 with a crash (50 %), cause stall', f16[2] == 2 and f16[3] == 1 and f16[4] == 50.0 and f16[8] == 'stall 1', f16)
     fu = {(r[0], r[1]): r for r in T['feat_fuel']['rows']}
-    check('fuel: unlimited 1 flight, real free flight 3 (1 fuel-out crash), missions apart (1 fuel-out landing)',
-          fu[('sınırsız', 'serbest uçuş')][2] == 1 and fu[('gerçekçi', 'serbest uçuş')][2] == 3 and fu[('gerçekçi', 'serbest uçuş')][5] == 1
+    check('fuel: unlimited 1, real free flight 4 (1 fuel-out crash), unknown 1, missions apart (1 fuel-out landing)',
+          fu[('sınırsız', 'serbest uçuş')][2] == 1 and fu[('gerçekçi', 'serbest uçuş')][2] == 4 and fu[('bilinmiyor', 'serbest uçuş')][2] == 1 and fu[('gerçekçi', 'serbest uçuş')][5] == 1
           and fu[('gerçekçi', 'görev')][6] == 1, T['feat_fuel']['rows'])
     fl = T['feat_flare']['rows']
     check('flares: limited on desktop, 2 flights, 50 % fired, 4 salvos on average', fl == [['sınırlı', 'masaüstü', 2, 2, 50.0, 4.0]], fl)
@@ -116,7 +128,14 @@ with tempfile.TemporaryDirectory() as tmp:
           cr['Tümü'][1] == 3 and cr['Tümü'][cols.index('Stall uyarısı (%)')] == 50.0 and cr['Tümü'][cols.index('manevra (%)')] == round(100 / 3, 1), cr['Tümü'])
     ck = {r[0]: r for r in T['feat_cockpit']['rows']}
     check('cockpit: F-16 mean (55 + 0) / 2, half or more in the cockpit 50 %', ck['F-16'][1] == 2 and ck['F-16'][2] == 27.5 and ck['F-16'][3] == 50.0, ck['F-16'])
+    acrow = {r[0] for r in T['aircraft']['rows']}
+    check('the existing Uçaklar table: the forged id folded into "diğer"', 'diğer' in acrow and not any(len(str(x)) > 20 for x in acrow), acrow)
     state2 = json.loads(gzip.decompress(R.dump_state(state)))
+    state2['days']['2026-12-03'] = {'c': {'ses': 1, 'fl': 1, 'act': 3, 'min': 3.0, 'ac': {'<b>forged</b>': [1, 3]}, 'mp': {'sf': [1, 3]}, 'pf': {'desktop/macOS': [1, 3]},
+                                          'ev': {}, 'as': {}, 'ret': {}, 'api': {}}, 'p': {'zz': {'f': 1, 'ac': ['<b>forged</b>']}}, 'final': True}   # (stored before the fold)
+    p3 = R.build_payload(state2['days'], now)
+    check('a stored record with a forged aircraft id: folded at build time', all('<b>' not in json.dumps(t, ensure_ascii=False) for t in p3['tables']))
+    del state2['days']['2026-12-03']
     state2['days']['2026-12-04'] = {'c': {'ses': 1, 'fl': 1, 'act': 3, 'min': 3.0, 'ac': {'f16': [1, 3]}, 'mp': {'sf': [1, 3]}, 'pf': {'desktop/macOS': [1, 3]},
                                           'ev': {}, 'as': {}, 'ret': {}, 'api': {}}, 'p': {}, 'final': True}   # (before the feature fields)
     p2 = {t['id']: t for t in R.build_payload(state2['days'], now)['tables']}
