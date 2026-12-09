@@ -908,6 +908,38 @@ def export_cockpit(interior, path):
     print(f'[f16] exported cockpit {path} {os.path.getsize(path) // 1024} KB, {tris} tris', flush=True)
 
 
+def apply_livery_meta(livery):
+    """The rest of a display livery's package as the game applies it (src/aircraft/livery.js, liveries.json):
+    material colour / roughness / metalness overrides, hidden nodes and meshes using a hidden material."""
+    p = os.path.join(ASSETS, 'liveries.json')
+    try:
+        import json
+        e = json.load(open(p)).get(livery) or {}
+    except (OSError, ValueError):
+        e = {}
+    if not e:
+        print(f'[f16] WARNING: no {livery} entry in {p}: the colour map only', flush=True)
+    for name, ov in (e.get('materials') or {}).items():
+        m = bpy.data.materials.get(name)
+        b = m and m.node_tree and m.node_tree.nodes.get('Principled BSDF')
+        if not b:
+            continue
+        if isinstance(ov.get('color'), int):
+            def lin(c):
+                return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+            h = ov['color']
+            b.inputs['Base Color'].default_value = (lin((h >> 16 & 255) / 255), lin((h >> 8 & 255) / 255), lin((h & 255) / 255), 1.0)
+        if isinstance(ov.get('roughness'), (int, float)):
+            b.inputs['Roughness'].default_value = float(ov['roughness'])
+        if isinstance(ov.get('metalness'), (int, float)):
+            b.inputs['Metallic'].default_value = float(ov['metalness'])
+    hide_mats, hide_nodes = set(e.get('hideMaterials') or []), set(e.get('hide') or [])
+    for ob in bpy.context.scene.objects:
+        mats = [sl.material.name for sl in getattr(ob, 'material_slots', []) if sl.material]
+        if ob.name in hide_nodes or (ob.type == 'MESH' and hide_mats.intersection(mats)):
+            ob.hide_render = ob.hide_viewport = True
+
+
 def main():
     o = args()
     util.reset_scene()
@@ -920,6 +952,8 @@ def main():
     build_canopy_mirrors(mats)
     interior, iobjs = build_interior(mats, root)
     build_pilot(mats, root)
+    if o.get('livery'):
+        apply_livery_meta(o['livery'])
     meshes = [ob for ob in bpy.context.scene.objects if ob.type == 'MESH']
     t_int = sum(tri_count(ob) for ob in meshes if _under(ob, 'interior'))
     t_ext = sum(tri_count(ob) for ob in meshes if not _under(ob, 'interior'))
