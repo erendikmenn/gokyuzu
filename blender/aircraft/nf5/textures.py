@@ -7,11 +7,12 @@ AO per atlas texel) and paints every texel from the world point it maps to, so t
 Outputs (assets/aircraft/nf5/tex/):
   nf5_color.png 4096² (no AO), nf5_normal.png 2048², nf5_orm.png 1024² (R AO = glTF occlusion, G roughness, B metallic)
   + nf5_color_lod.jpg 1024² (AO multiplied in: the LOD has no ORM / normal map).
-With --livery <name>: only the base colour of the local brand livery liveries/nf5/<name>.py (outside git,
-blender/common/brand.py) -> nf5_color_<name>.jpg + _lod.jpg copy, and its entry in assets/aircraft/nf5/liveries.json.
+With --livery <name>: only the base colour of the livery liveries/<name>.py next to this file (the published display
+livery: Türk Yıldızları) or, for any other name, the local brand file liveries/nf5/<name>.py (blender/common/brand.py
+display_livery) -> nf5_color_<name>.jpg + _lod.jpg copy, and its entry in assets/aircraft/nf5/liveries.json.
 
-The repository's own paint (paint_default) is a FICTIONAL red-white display scheme without any national, team or unit
-marking (ASSETS-LICENSE.md). A livery module provides:
+The model's own paint (paint_default) is a FICTIONAL red-white display scheme without any national, team or unit
+marking: the fallback when the livery package cannot be loaded. A livery module provides:
   paint(T)    -> (M, 3) sRGB base colour of the texels (T: the texel context below)
   META        -> the game's livery index entry (name, swatch, default, smoke, ...)
 Texel context T: s (m aft of the pitot tip), y (right), z (above ground), ns / ny / nz (outward normal), region masks
@@ -321,9 +322,7 @@ def build(livery=None):
     T = Texels()
     LIV = None
     if livery:
-        rel = f'liveries/nf5/{livery}.py'
-        brand.require(rel, f'The NF-5A livery {livery!r}')
-        LIV = brand.module(rel)
+        LIV = brand.display_livery('nf5', livery)
         base = np.asarray(LIV.paint(T), np.float32)
     else:
         base = paint_default(T)
