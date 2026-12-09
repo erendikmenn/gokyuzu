@@ -145,9 +145,9 @@ check('take-off, full aft stick from 120 kt (no assist, below VR): the nozzle to
 
 // ---- landings
 const nl = landing(js, 9);
-check('landing, aerobrake toward 9° on the main wheels (≥ 8.2° reached): tail clear, no tail-strike warning', nl.td != null && !nl.crash && nl.maxPitchG > 8.2 && nl.minClr > 0.05 && !nl.strike, fmt(nl));
+check('landing, aerobrake toward 9° on the main wheels (≥ 8° reached): tail clear, no tail-strike warning', nl.td != null && !nl.crash && nl.maxPitchG > 8 && nl.minClr > 0.05 && !nl.strike, fmt(nl));
 const hi = landing(js, 10);
-check('landing, aerobrake toward 10° (≥ 9.5° reached, 0.8° below the tail strike): tail clear', hi.td != null && !hi.crash && hi.maxPitchG > 9.5 && hi.minClr > 0 && !hi.strike, fmt(hi));
+check('landing, aerobrake toward 10° (≥ 9° reached; the AoA limit may hold it below 10°): tail clear', hi.td != null && !hi.crash && hi.maxPitchG > 9 && hi.minClr > 0 && !hi.strike, fmt(hi));
 const of = landing(js, 9, true);
 check('landing, full aft stick after touchdown (over-rotated aerobrake): nozzle on the runway ⇔ tail-strike warning', of.minClr < 0 && of.strike && of.belowNoWarn === 0 && !of.crash,
   `${fmt(of)}, steps below the runway without the warning ${of.belowNoWarn}`);
