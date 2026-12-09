@@ -307,6 +307,9 @@ def cockpit(bake=False, export=True):
     from pathlib import Path
 
     root, ck, glasses = CK.build()
+    tris = sum(U.tri_count(ob) for ob in [ck, *glasses])
+    if tris > 34_000:
+        raise ValueError(f'NF-5 cockpit has {tris} triangles (limit 34000)')
     CK.atlas_uv(ck)
     path = os.path.join(CK.TEX, 'nf5_cockpit.jpg')
     stamp = Path(CK.ART) / 'ck_atlas.sha256'
@@ -318,7 +321,6 @@ def cockpit(bake=False, export=True):
     out = os.path.join(ASSETS, 'nf5_cockpit.glb')
     if export:
         util.export_glb(out, objects=[root, ck, *glasses], draco=True)
-    tris = sum(U.tri_count(ob) for ob in [ck, *glasses])
     print(f'[nf5] cockpit {tris} tris -> {out} {os.path.getsize(out) // 1024} KB')
     return root
 

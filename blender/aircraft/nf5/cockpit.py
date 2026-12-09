@@ -63,6 +63,7 @@ MATS = [
     ('ck_webbing', (0.29, 0.27, 0.17), 0.9, 0.0),
     ('ck_red', (0.35, 0.045, 0.025), 0.55, 0.0),
     ('ck_optic', (0.019, 0.062, 0.071), 0.16, 0.12),
+    ('ck_bow', (0.035, 0.037, 0.037), 0.84, 0.0),
 ]
 (
     TUB,
@@ -81,6 +82,7 @@ MATS = [
     WEBBING,
     RED,
     OPTIC,
+    BOW,
 ) = range(len(MATS))
 
 
@@ -191,7 +193,7 @@ def plate(y, z, w, h, back, front, mat):
 def instruments():
     md, glass = G.MD(), G.MD()
     for y, z, r, kind, _ in DIALS:
-        n = 36 if r >= 0.032 else 28
+        n = 28 if r >= 0.032 else 20
         a = np.arange(n) * (2 * math.pi / n)
         cy, sz = np.cos(a), np.sin(a)
         # A rounded square flange transitions into a chamfered black retaining
@@ -201,15 +203,13 @@ def instruments():
         for radius, depth in (
             (flange, 0),
             (flange, 0.0035),
-            (1.068 * r, 0.0035),
-            (1.043 * r, 0.0084),
+            (1.046 * r, 0.0035),
             (0.995 * r, 0.0092),
-            (0.965 * r, 0.0078),
             (0.965 * r, 0.0010),
         ):
             rings.append(np.column_stack((np.full(n, depth), y + radius * cy, z + radius * sz)))
         rim = G.grid(rings, wrap=True)
-        rim.mat = [m for m in (BEZEL, PANEL, BEZEL, DARK, BEZEL, RUBBER) for _ in range(n)]
+        rim.mat = [m for m in (BEZEL, PANEL, DARK, RUBBER) for _ in range(n)]
         md.add(panel_part(rim))
         # Independent, very slightly domed instrument glass. One skin avoids
         # double-blending and a glint remains visible at grazing angles.
@@ -243,7 +243,7 @@ def instruments():
             )
         if HANDS[kind]:
             md.add(
-                panel_part(G.revolve([(0.001, 0.11 * r), (0.0046, 0.11 * r), (0.0053, 0.08 * r)], (0, y, z), n=16)),
+                panel_part(G.revolve([(0.001, 0.11 * r), (0.0046, 0.11 * r), (0.0053, 0.08 * r)], (0, y, z), n=12)),
                 BEZEL,
             )
     return md, glass
@@ -552,8 +552,8 @@ def controls():
 def frame():
     md = G.MD()
     bow = G.canopy_section(G.WS_BOW + 0.030, n=24, inset=0.015)
-    md.add(tube(bow, 0.014, n=10), TUB)
-    md.add(tube(bow + [0.006, 0, -0.006], 0.007, n=7), RUBBER)
+    md.add(tube(bow, 0.014, n=8), DARK)
+    md.add(tube(bow + [0.006, 0, -0.006], 0.007, n=6), RUBBER)
     # Riveted inner flange faces aft of the exterior windscreen arch.
     inner = bow.copy()
     inner[:, 1] *= 0.952
@@ -561,22 +561,17 @@ def frame():
     outer = bow.copy()
     outer[:, 0] += 0.018
     inner[:, 0] += 0.023
-    md.add(G.grid([outer, inner]), DARK)
-    md.add(tube(inner, 0.0042, n=6), BEZEL)
-    for i in range(1, len(bow) - 1, 2):
-        c = (outer[i] + inner[i]) / 2
-        md.add(G.cylinder(c, c + [0.0028, 0, 0], 0.0035, n=7), METAL)
-        if i % 6 == 1:
-            md.add(tube([outer[i] + [0.0015, 0, 0], inner[i] + [0.0015, 0, 0]], 0.0025, n=6), TUB)
+    md.add(G.grid([outer, inner]), BOW)
+    md.add(tube(inner, 0.0042, n=5), DARK)
     for sd in (-1, 1):
         for dz, r, material in ((-0.008, 0.013, BEZEL), (-0.029, 0.009, TUB), (-0.052, 0.0055, METAL)):
-            rail = [(s, sd * (G.rim(s)[0] - 0.026), G.rim(s)[1] + dz) for s in np.linspace(4.88, 6.38, 16)]
-            md.add(tube(rail, r, n=8), material)
+            rail = [(s, sd * (G.rim(s)[0] - 0.026), G.rim(s)[1] + dz) for s in np.linspace(4.88, 6.38, 10)]
+            md.add(tube(rail, r, n=6), material)
         for s in np.linspace(5.08, 6.22, 8):
             ry, rz = G.rim(s)
             md.add(
-                G.cylinder((s, sd * (ry - 0.027), rz - 0.031), (s, sd * (ry - 0.039), rz - 0.031), 0.007, n=10),
-                METAL,
+                G.cylinder((s, sd * (ry - 0.027), rz - 0.031), (s, sd * (ry - 0.039), rz - 0.031), 0.004, n=6),
+                BEZEL,
             )
         # Sidewall stiffeners follow the taper. Cable loom and clips sit below the rails.
         for s in (5.09, 5.39, 5.70, 6.02):
@@ -586,13 +581,13 @@ def frame():
                 (s + 0.024, sd * y, 1.888),
                 (s + 0.056, sd * (y + 0.008), 2.00),
             ]
-            md.add(tube(rib, 0.009, n=10), TUB)
+            md.add(tube(rib, 0.009, n=6), TUB)
         for k in range(3):
             loom = []
-            for s in np.linspace(5.02, 6.18, 14):
+            for s in np.linspace(5.02, 6.18, 9):
                 ry, rz = G.rim(s)
                 loom.append((s, sd * (ry - 0.051), rz - 0.129 - 0.009 * k + 0.014 * math.cos((s - 5.02) * 7)))
-            md.add(tube(loom, 0.004, n=6), PAD if k == 1 else RUBBER)
+            md.add(tube(loom, 0.004, n=5), PAD if k == 1 else RUBBER)
         for s in (5.20, 5.54, 5.88, 6.12):
             ry, rz = G.rim(s)
             md.add(
@@ -638,9 +633,9 @@ def frame():
         )
         conduit = [
             (s, sd * (G.rim(s)[0] - 0.063), 1.824 + 0.016 * math.sin((s - 5.04) * 7))
-            for s in np.linspace(5.02, 6.14, 15)
+            for s in np.linspace(5.02, 6.14, 10)
         ]
-        md.add(tube(conduit, 0.0055, n=8), METAL)
+        md.add(tube(conduit, 0.0055, n=6), METAL)
         for c in conduit[2::3]:
             s, y, z = c
             md.add(G.box((s, y, z), (0.011, 0.015, 0.017)), DARK)
@@ -656,7 +651,7 @@ def frame():
     # use the independently painted rear-quarter inserts in the opaque atlas.
     for y in (-0.19, 0, 0.19):
         z = np.interp(y, bow[:, 1], bow[:, 2])
-        md.add(G.cylinder((G.WS_BOW + 0.037, y, z), (G.WS_BOW + 0.058, y, z - 0.024), 0.005, n=12), METAL)
+        md.add(G.cylinder((G.WS_BOW + 0.037, y, z), (G.WS_BOW + 0.058, y, z - 0.024), 0.004, n=7), DARK)
         a = 0.48 * y / 0.19 if y else 0
 
         def mirror_pose(p):
@@ -682,7 +677,7 @@ def materials():
     out = []
     for name, col, rough, metal in MATS:
         m = U.principled(name, col, rough, metal)
-        if name in ('ck_panel', 'ck_console', 'ck_fittings'):
+        if name in ('ck_panel', 'ck_console', 'ck_fittings', 'ck_bow'):
             nt = m.node_tree
             b = nt.nodes['Principled BSDF']
             t = nt.nodes.new('ShaderNodeTexImage')
@@ -774,6 +769,7 @@ def art_uv(obj, inserts):
     """Source UVs for the panel, consoles and independently projected fittings."""
     me = obj.data
     uvl = me.uv_layers.get('UVMap') or me.uv_layers.new(name='UVMap')
+    bow_z = G.rim(G.WS_BOW + 0.030)[1]
     for poly in me.polygons:
         if poly.material_index == FITTINGS:
             center = poly.center
@@ -790,6 +786,12 @@ def art_uv(obj, inserts):
             elif poly.material_index == CONSOLE:
                 u = (y - CON_Y[0]) / (CON_Y[1] - CON_Y[0])
                 w = 1 - (s - CON_S[0]) / (CON_S[1] - CON_S[0])
+            elif poly.material_index == BOW:
+                # Repeat the flush fastener artwork along the curved flange. UV1
+                # still packs the individual faces separately for the lighting bake.
+                angle = math.atan2(y, max(0, z - bow_z))
+                u = 12 * (0.5 + angle / math.pi)
+                w = (s - (G.WS_BOW + 0.048)) / 0.005
             elif poly.material_index == FITTINGS:
                 delta = np.array((s, y, z)) - origin
                 u = (left + (np.dot(delta, right) + 0.5) * (x1 - left)) / 2048
@@ -882,6 +884,7 @@ def atlas_signature(obj):
         Path(ART) / 'ck_panel.png',
         Path(ART) / 'ck_console.png',
         Path(ART) / 'ck_fittings.png',
+        Path(ART) / 'ck_bow.png',
     ):
         h.update(path.read_bytes())
     return h.hexdigest()

@@ -5,7 +5,7 @@
 Reads the Cycles bakes of build.py --bake (assets/aircraft/nf5/_bake: world position, world normal, surface class,
 AO per atlas texel) and paints every texel from the world point it maps to, so the scheme runs on across UV seams.
 Outputs (assets/aircraft/nf5/tex/):
-  nf5_color.png 4096² (no AO), nf5_normal.png 4096², nf5_orm.png 4096² (R AO = glTF occlusion, G roughness, B metallic)
+  nf5_color.png 4096² (no AO), nf5_normal.png 4096², nf5_orm.png 1440² (R AO = glTF occlusion, G roughness, B metallic)
   + nf5_color_lod.jpg 1024² (AO multiplied in: the LOD has no ORM / normal map).
 With --livery <name>: only the base colour of the livery liveries/<name>.py next to this file (the published display
 livery: Türk Yıldızları) or, for any other name, the local brand file liveries/nf5/<name>.py (blender/common/brand.py
@@ -164,6 +164,11 @@ class Texels:
         self.dark = (self.cls >= 0.2) & (self.cls < 0.4)
         self.hot = (self.cls >= 0.4) & (self.cls < 0.6)
         self.bright = (self.cls >= 0.6) & (self.cls < 0.8)
+        # The three backing stems sit outside the cockpit mesh but are also
+        # visible from the pilot eye. Their finish matches the inner bow.
+        mirror_stems = self.bright & (np.abs(self.s - G.WS_BOW - 0.035) < 0.020) & (np.abs(self.y) < 0.21)
+        self.dark |= mirror_stems
+        self.bright &= ~mirror_stems
         self.bay = (self.cls >= 0.8) & (self.cls < 0.87)
         self.geom = G
         self.ft = FusTable()
@@ -377,7 +382,7 @@ def build(livery=None):
     P = np.stack([T.s, T.y, T.z], 1)
     # light weathering: a display aircraft is kept clean (gloss paint, faint mottling, belly and exhaust grime)
     mott = fbm(P * np.array([1.6, 1.6, 1.6]) + 3.0, 3)
-    # (no per-texel grain: it cost the colour map its ETC1S encoding in tools/assets/textures.mjs, 4.8 → 1.2 MB)
+    # Keep the weathering low-frequency so it survives mipmapping.
     base *= (0.975 + 0.04 * mott)[:, None]
     lines = panel_lines(T)
     rivets = fasteners(T)
@@ -401,10 +406,8 @@ def build(livery=None):
     base = np.where(T.bright[:, None], to_lin(hexc('#c9cbcd'))[None, :], base)
     print(f'[nf5 tex] paint {time.time() - t0:.1f}s')
 
-    # Ambient occlusion is not in the colour map (as on the F-16): it is the R channel of the ORM map, exported as the
-    # glTF occlusion texture (skin.py). A flat colour map is what passes the ETC1S quality gate of
-    # tools/assets/textures.mjs (4096² ≈ 1.1 MB instead of 4.8 MB UASTC); the source is a PNG because JPEG artefacts
-    # alone cost that gate ~0.4 dB. The LOD has no ORM map: its 1024² colour keeps the AO multiplied in.
+    # The full model reads ambient occlusion from ORM red. The LOD uses colour alone,
+    # so its smaller atlas includes part of the baked occlusion.
     H, W = T.H, T.W
     suffix = f'_{livery}' if livery else ''
     # (a livery's map goes into a livery package GLB, blender/common/livery_glb.py, which takes JPEG: quality 95 keeps
@@ -446,7 +449,9 @@ def build(livery=None):
     orm[T.iy, T.ix, 2] = metal
     orm = fill(orm, T.mask)
     oi = Image.fromarray((np.flipud(orm) * 255 + 0.5).astype(np.uint8))
-    oi.save(os.path.join(OUT, 'nf5_orm.png'))
+    # Filter linear AO, roughness and metal coverage before block encoding.
+    # Keep the fine paint boundaries and relief at their full 4096 resolution.
+    oi.resize((1440, 1440), Image.Resampling.BOX).save(os.path.join(OUT, 'nf5_orm.png'))
     del orm
     # normal map from the height field (UV-space gradient; smart-project islands keep metric aspect)
     hgt = np.zeros((H, W), np.float32)

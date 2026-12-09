@@ -193,7 +193,7 @@ def placard(d, y, z, w, h, title):
 
 
 def panel():
-    im = grain(round((PANEL_Y[1] - PANEL_Y[0]) * PPM), round((PANEL_Z[0] - PANEL_Z[1]) * PPM), (105, 114, 116), 11)
+    im = grain(round((PANEL_Y[1] - PANEL_Y[0]) * PPM), round((PANEL_Z[0] - PANEL_Z[1]) * PPM), (88, 91, 91), 11)
     d = ImageDraw.Draw(im)
     for args in DIALS:
         dial(d, *args)
@@ -484,8 +484,19 @@ def fittings():
     return sheet
 
 
+def bow_fastener():
+    # One pitch of the painted flange. A shallow countersink catches a little
+    # light at its lip without a projecting metal pin or a bright screw slot.
+    tile = Image.new('RGB', (128, 32), (49, 51, 51))
+    pen = ImageDraw.Draw(tile)
+    pen.ellipse((62, 14, 66, 18), fill=(44, 46, 46))
+    pen.arc((62, 14, 66, 18), 30, 150, fill=(55, 56, 56))
+    return tile
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
+    bow_fastener().save(OUT / 'ck_bow.png')
     panel().save(OUT / 'ck_panel.png')
     console().save(OUT / 'ck_console.png')
     fittings().save(OUT / 'ck_fittings.png')
