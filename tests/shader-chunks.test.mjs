@@ -50,9 +50,11 @@ for (const f of files) {
       check(`${at} replace #include <${inc[1]}>`, chunks[inc[1]] !== undefined && libText.includes(s), chunks[inc[1]] === undefined ? 'no such ShaderChunk' : 'not in any ShaderLib program');
     } else if (/[;(]/.test(s)) {
       patched++;
-      // (a patch on top of the game's own patch, e.g. src/world-sf/mapexp.js over city_material.js: the anchor is GLSL
-      // the game injects itself, so it must exist in another source file instead)
-      const own = !allGlsl.includes(s) && files.some((g) => g !== f && readFileSync(g, 'utf8').includes(s));
+      // (a patch on top of the game's own patch, e.g. src/world-sf/mapexp.js over city_material.js, or the batched
+      // terrain variant over terrain-material.js's own GLSL: the anchor is GLSL the game injects itself, so it must exist
+      // in another source file, or in this file outside this replace call)
+      const rest = text.replace(new RegExp(String.raw`\.replace(?:All)?\(\s*${STR}`, 'g'), '').replace(/\/\/.*$/gm, '');   // (without any replace anchor or comment)
+      const own = !allGlsl.includes(s) && files.some((g) => (g === f ? rest : readFileSync(g, 'utf8')).includes(s));
       check(`${at} replace '${s.slice(0, 48)}'${own ? ' (game GLSL)' : ''}`, allGlsl.includes(s) || own, 'anchor text not found in three GLSL or the game\'s own injected GLSL');
     }
   }
