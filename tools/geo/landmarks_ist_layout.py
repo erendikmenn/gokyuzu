@@ -712,6 +712,10 @@ def write_exclusions(layout):
         if not v.get('towers'):
             continue
         zones = [tower_zone(v, st) for st in v['towers']]
+        if k == 'fsm':
+            # KGM: backstays run 210 m inland. Include the O-2 corridor through both anchorages.
+            zones.extend(tower_zone(v, st + math.copysign(105, st), half_w=21, half_l=105)
+                         for st in v['towers'])
         els = load(BRIDGE_SRC[k])
         from shapely.geometry import Polygon, Point
         Zs = [Polygon(z) for z in zones]

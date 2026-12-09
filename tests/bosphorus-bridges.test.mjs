@@ -3,10 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { inflateSync } from 'node:zlib';
 import * as THREE from 'three';
 import { readGlb } from '../tools/assets/lib/glb.mjs';
 import { createCollision } from '../src/world-sf/landmark-collision.js';
 import { prepareLandmarkStandIn } from '../src/world-sf/landmarks.js';
+import { parseHeightFile, decodeTile, heightFileOf, NS } from '../src/world-sf/terrain-heights.js';
+import { sampleNode } from '../src/world-sf/terrain-sampler.js';
 
 const dir = new URL('../assets/ist/landmarks/', import.meta.url);
 const local = name => new URL(name, dir);
@@ -44,6 +47,7 @@ async function meshes(url) {
         draco.destroy(values);
       };
       attribute('position', 'POSITION');
+      if (ext.attributes._ANCHOR != null) attribute('_anchor', '_ANCHOR');
       if (/_(ribbon|cable)$/.test(node.name)) attribute('normal', 'NORMAL');
       const face = new draco.DracoInt32Array(), indices = [];
       for (let i = 0; i < m.num_faces(); i++) {
@@ -83,6 +87,34 @@ function section(meshList, at, axis, range) {
     return ray.intersectObjects(meshList, false).length > 0;
   });
 }
+
+// Design heights of the independently anchored Ortaköy footings are sampled on the rendered triangles.
+const terrain = new URL('../.cache/assets/assets/ist/terrain/', import.meta.url);
+test('Ortaköy shoe survey matches the eight local L8 terrain samples', {
+  skip: !fs.existsSync(local('bogazici.json')) || !fs.existsSync(new URL('hz/8/66_69.bin', terrain)),
+}, () => {
+  const meta = jsonFile(local('bogazici.json'));
+  const bytes = inflateSync(fs.readFileSync(new URL('index.bin', terrain)));
+  const info = JSON.parse(bytes.subarray(4, 4 + bytes.readUInt32LE(0)));
+  const size = info.rootSize / 256;
+  const cos = Math.cos(meta.heading), sin = Math.sin(meta.heading);
+  const unique = new Map(meta.collision.filter(p => p.ga).map(p => [p.ga.join(','), p.ga]));
+  assert.equal(unique.size, 8);
+  for (const [x, g, z] of unique.values()) {
+    const wx = meta.origin.x + cos*x - sin*z, wz = meta.origin.z + sin*x + cos*z;
+    const i = Math.floor((wx-info.rootMinX)/size), j = Math.floor((wz-info.rootMinZ)/size);
+    const {path, key} = heightFileOf(info.heightFiles, 8, i, j);
+    const group = Uint8Array.from(inflateSync(fs.readFileSync(new URL(path, terrain))));
+    const record = decodeTile(group, parseHeightFile(group.buffer).get(key));
+    const header = new DataView(record);
+    const h = sampleNode({
+      x0: info.rootMinX + i*size, z0: info.rootMinZ + j*size, size,
+      hBase: header.getFloat32(0,true), hScale: header.getFloat32(4,true),
+      heights: new Uint16Array(record,8,NS*NS),
+    }, wx, wz);
+    assert.ok(Math.abs(h-g) < 0.012, 'terrain '+h+' versus shoe '+g+' at '+[x,z]);
+  }
+});
 
 test('bridge tower footprints are clear in the Levent skyline', {
   skip: !fs.existsSync(local('skyline_levent.glb')),
@@ -132,6 +164,12 @@ for (const [id, limits] of Object.entries(budgets)) {
       }
     }
     assert.ok(bytes+fs.statSync(phone).size <= 3_000_000);
+    const triangleCount = file => {
+      const {json} = readGlb(fs.readFileSync(file));
+      return json.nodes.filter(n => n.mesh != null).flatMap(n => json.meshes[n.mesh].primitives)
+        .reduce((sum, p) => sum + json.accessors[p.indices].count / 3, 0);
+    };
+    assert.ok(triangleCount(phone) < triangleCount(local(id+'.glb')) * 0.94, id+' phone detail');
     const variants = jsonFile(new URL('../assets/phone-variants.json', import.meta.url));
     assert.equal(variants['assets/ist/landmarks/'+id+'.glb'], 'assets/ist/landmarks/'+id+'.phone.glb');
     const sizes = file => {
@@ -145,6 +183,29 @@ for (const [id, limits] of Object.entries(budgets)) {
     assert.equal(Math.max(...sizes(phone)),1024);
 
     const objects = await meshes(local(id+'.glb')), hit = collision(meta);
+    if (id === 'bogazici') {
+      assert.equal(meta.bridgeLights.length, 1760);
+      const shoes = meta.collision.filter(p => p.ga);
+      const anchors = [...new Map(shoes.map(p => [p.ga.join(','), p.ga])).values()];
+      assert.equal(anchors.length, 8);
+      const attr = objects.find(o => o.name.endsWith('_concrete')).geometry.getAttribute('_anchor');
+      assert.ok(attr, 'exported shoe anchors');
+      const exported = new Map();
+      for (let i = 0; i < attr.count; i++) {
+        if (attr.getY(i) < -50) continue;
+        const xyz = new THREE.Vector3().fromBufferAttribute(attr, i);
+        exported.set(xyz.toArray().join(','), xyz);
+      }
+      assert.equal(exported.size, 8);
+      for (const [x,g,z] of anchors) {
+        const design = new THREE.Vector3(x,g,z);
+        assert.ok([...exported.values()].some(v => v.distanceTo(design) < 0.1), 'GLB shoe anchor '+[x,g,z]);
+        assert.ok(hit.hitTest(x,g+0.1,z,0.01));
+        assert.ok(hit.hitTest(x,g+0.9,z,0.01), 'shaft over shoe');
+        assert.ok(!hit.hitTest(0,g+2,z,0.01), 'daylight between viaduct piers');
+        assert.ok(section(objects.filter(o=>o.name.endsWith('_paint')), [x,g+0.9,z+0.03], [1,0,0], 1), 'column at '+[x,g,z]);
+      }
+    }
     if (id === 'yss') {
       const shore = objects.filter(o => o.name.endsWith('_shore'));
       for (const [x, station] of [[0, -555], [15, 630]]) {
@@ -205,6 +266,11 @@ for (const [id, limits] of Object.entries(budgets)) {
     const stride = id === 'yss' ? 19 : 7;
     const wireCaps = meta.collision.filter(p => p.t==='cap' && p.r < 0.17);
     assert.equal(wireCaps.length, yss ? 68+176 : (id==='fsm' ? 60 : 59)*4);
+    if (yss) {
+      const stays = wireCaps.filter(c => Math.abs(c.a[2]-c.b[2]) > 10);
+      assert.equal(stays.length,176);
+      assert.ok(stays.every(c => c.r === 0.113));
+    }
     for (const cap of wireCaps.filter((_,i) => i%stride===0)) {
       const p = new THREE.Vector3(...cap.a).lerp(new THREE.Vector3(...cap.b),0.411);
       let distance = Infinity;
@@ -220,7 +286,14 @@ for (const [id, limits] of Object.entries(budgets)) {
     // transverse slice at three heights, with the camera broadside and a 1080 px viewport.
     const probeCap = wireCaps.find(c => Math.abs(c.b[1]-c.a[1]) > 40 && Math.abs(c.b[2]-c.a[2]) < 0.01);
     const medium = await meshes(local(id+'_lod1.glb'));
-    const widths = [];
+    const widths = [], diagonalWidths = [];
+    const stay = yss && wireCaps.find(c => Math.abs(c.a[2]-c.b[2]) > 500);
+    const staySections = yss && [objects, medium].map(lod =>
+      cutStay(lod.find(o => o.name.endsWith('_ribbon')).geometry, stay));
+    if (yss) for (const edges of staySections) {
+      const radius = Math.max(...edges.map(edge => edge.offset.length()));
+      assert.ok(Math.abs(radius - 0.113) <= 0.113 * 0.03, 'decoded diagonal stay radius '+radius);
+    }
     for (const d of [300,1000,1800,2000,3000,4000,4190]) {
       const lod = d < 1800 ? objects : medium;
       const ribbon = lod.find(o => o.name.endsWith('_ribbon'));
@@ -232,6 +305,13 @@ for (const [id, limits] of Object.entries(budgets)) {
       assert.equal(fadeScale,main.material.userData.uniforms.uLmFadeScale.value);
       const fade = THREE.MathUtils.smoothstep(d*fadeScale,2500,4000);
       const expand = mPerPixel * 0.5 * (1-fade);
+      if (yss) {
+        const edges = staySections[d < 1800 ? 0 : 1];
+        const screen = edges.map(e => e.offset.clone().addScaledVector(e.normal, expand).dot(e.across));
+        const px = (Math.max(...screen) - Math.min(...screen)) / mPerPixel;
+        assert.ok(px >= 0.99, 'diagonal stay width '+px+' px at '+d+' m');
+        diagonalWidths.push(d+' m '+px.toFixed(2));
+      }
       assert.match(ribbon.material.name, /^bs_.*_suspender_cable$/);
       assert.match(main.material.name, /^bs_.*_main_cable$/);
       const widthAt = f => {
@@ -247,9 +327,35 @@ for (const [id, limits] of Object.entries(budgets)) {
       if (d >= 1800) assert.ok(Math.max(...samples)<1.13, 'oversized middle-LOD hanger');
       widths.push(d+' m '+Math.max(...samples).toFixed(2)+'/'+cable.toFixed(2));
     }
+    if (yss) t.diagnostic('diagonal stay px: '+diagonalWidths.join(', '));
     structureDimensions(t, id, objects, b);
     t.diagnostic(checked+' mesh/collision probes, '+dem.length+' DEM stations; hanger/main px: '+widths.join(', '));
   });
+}
+
+// Intersect a plane normal to a diagonal stay at 41.1% of its length. Interpolate the
+// exported normals at each crossing to measure its widened silhouette in a side view.
+function cutStay(geometry, stay) {
+  const a = new THREE.Vector3(...stay.a), end = new THREE.Vector3(...stay.b);
+  const axis = end.clone().sub(a).normalize(), centre = a.lerp(end, 0.411);
+  const across = axis.clone().cross(new THREE.Vector3(1, 0, 0)).normalize();
+  const {position, normal} = geometry.attributes;
+  const edges = [];
+  for (let k = 0; k < geometry.index.count; k += 3) {
+    for (let e = 0; e < 3; e++) {
+      const i = geometry.index.getX(k+e), j = geometry.index.getX(k+(e+1)%3);
+      const v = new THREE.Vector3().fromBufferAttribute(position,i).sub(centre);
+      const w = new THREE.Vector3().fromBufferAttribute(position,j).sub(centre);
+      const dv = v.dot(axis), dw = w.dot(axis);
+      if ((dv > 0) === (dw > 0)) continue;
+      const t = dv/(dv-dw), offset = v.lerp(w,t);
+      if (offset.length() > 0.2) continue;
+      const n = new THREE.Vector3().fromBufferAttribute(normal,i);
+      n.lerp(new THREE.Vector3().fromBufferAttribute(normal,j),t);
+      edges.push({offset, normal:n, across});
+    }
+  }
+  return edges;
 }
 
 // A real cross-section of the decoded triangles. Interpolate the exported edge normals
@@ -313,6 +419,15 @@ function structureDimensions(t, id, objects, bridge) {
     return surface(object, centre, direction).distanceTo(surface(object, centre, direction.map(v => -v)));
   }
 
+  if (bogazici) {
+    const z = 620.1;
+    const roadY = surface(road, [7,120,z], [0,-1,0]).y;
+    const inside = [7,roadY-2,z];
+    measure('Ortaköy box width', width(girder,inside,0), 3.0);
+    measure('Ortaköy steel box depth', width(girder,inside,1), 3.87);
+    measure('Ortaköy road-to-soffit depth', roadY-surface(girder,inside,[0,-1,0]).y, 4.2);
+  }
+
   // Accessors are compressed and nodes can have local transforms. Measure in bridge metres.
   const legs = vertices(tower);
   const tops = yss ? legs.concat(vertices(mesh('crown'))) : legs;
@@ -321,7 +436,7 @@ function structureDimensions(t, id, objects, bridge) {
     return (bounds.max.z + bounds.min.z) / 2;
   });
   measure('span', stations[1] - stations[0], yss ? 1408 : bogazici ? 1074 : 1090);
-  const deckSection = vertices(girder).filter(p => Math.abs(p.z) < 20 && p.y < 81);
+  const deckSection = [girder, mesh('edge')].filter(Boolean).flatMap(vertices).filter(p => Math.abs(p.z) < 20 && p.y < 81);
   measure('deck width', 2 * new THREE.Box3().setFromPoints(deckSection).max.x, yss ? 58.5 : bogazici ? 33.4 : 39.4);
 
   const tip = new THREE.Box3().setFromPoints(tops).max.y;
@@ -362,15 +477,24 @@ function structureDimensions(t, id, objects, bridge) {
     measure('beam end depth', beamTop - surface(beam, [endX, 40, halfSpan], [0, 1, 0]).y, 11);
     measure('upper beam bottom', surface(mesh('crown'), [0, 250, halfSpan], [0, 1, 0]).y, 268);
   } else {
-    const legX = bogazici ? 16.8 : 19.7, base = bogazici ? 2 : 62.9;
+    const legX = bogazici ? 16.8 : 19.7, base = bogazici ? 4.5 : 62.9;
     for (const [height, target] of [[base + 0.6, bogazici ? 5.2 : 5], [164.4, 3]]) {
       const centre = [legX, height, halfSpan + 0.03];
       measure('leg width ' + height, width(tower, centre, 0), target);
       measure('leg depth ' + height, width(tower, centre, 2), bogazici ? 7 : 4);
     }
     for (const height of bogazici ? [51, 105, 155] : [108, 154]) {
-      measure('portal sill', surface(tower, [0.69, height - 7, halfSpan], [0, 1, 0]).y, null);
-      measure('portal top', surface(tower, [0.69, height + 7, halfSpan], [0, -1, 0]).y, null);
+      const sill = surface(tower, [0.69, height - 7, halfSpan], [0, 1, 0]).y;
+      const top = surface(tower, [0.69, height + 7, halfSpan], [0, -1, 0]).y;
+      measure('portal sill', sill, null);
+      measure('portal top', top, null);
+      if (bogazici) measure('portal depth (photo estimate)', top-sill, 7);
+    }
+    if (id === 'fsm') {
+      measure('box depth', surface(road, [4,80,0], [0,-1,0]).y -
+        surface(girder, [4,50,0], [0,1,0]).y, 3);
+      const flange = vertices(girder).filter(p => Math.abs(p.z)<4 && Math.abs(p.y-64)<0.015);
+      measure('flat soffit width', new THREE.Box3().setFromPoints(flange).getSize(new THREE.Vector3()).x, 23.8);
     }
   }
   t.diagnostic('decoded GLB m: ' + measures.join(', '));

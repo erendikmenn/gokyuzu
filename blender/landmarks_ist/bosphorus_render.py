@@ -16,7 +16,7 @@ from mathutils import Quaternion, Vector
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / 'assets/ist/landmarks'
 TERRAIN = ROOT / '.cache/assets/assets/ist/terrain'
-OUT = ROOT / 'renders/bridges/blender2'
+OUT = ROOT / 'renders/bridges/blender3'
 BEFORE = ROOT / 'renders/bridges/before'
 
 
@@ -38,6 +38,23 @@ def mesh(name, vertices, faces, mat):
     return obj
 
 
+def height_grid(info, level, i, j):
+    tile = TERRAIN / f'hz/{level}/{i // 2}_{j // 2}.bin'
+    if not tile.exists():
+        return None
+    data = zlib.decompress(tile.read_bytes())
+    n = struct.unpack_from('<H', data)[0]
+    keys = list(zip(data[4:4+2*n:2], data[5:4+2*n:2]))
+    if (i % 2, j % 2) not in keys:
+        return None
+    off = ((4 + 2*n + 3) // 4) * 4 + keys.index((i % 2, j % 2)) * info['tileBytes']
+    zmin, step = struct.unpack_from('<ff', data, off)
+    parts = np.frombuffer(data, np.uint8, count=2*67*67, offset=off+8).reshape(2,67,67)
+    u = parts[0].astype(np.int32) * 256 + parts[1]
+    heights = (np.cumsum(np.cumsum((u >> 1) ^ -(u & 1), axis=1), axis=0) & 65535) * step + zmin
+    return heights[1:66,1:66]
+
+
 def terrain(meta):
     """Decode the same bordered height records as terrain-heights.js. Image tiles carry land coverage."""
     header = zlib.decompress((TERRAIN / 'index.bin').read_bytes())
@@ -49,29 +66,38 @@ def terrain(meta):
     j0 = int((oz - info['rootMinZ']) / scale)
     for i in range(i0 - 2, i0 + 3):
         for j in range(j0 - 2, j0 + 3):
-            tile = TERRAIN / f'hz/6/{i // 2}_{j // 2}.bin'
             img = TERRAIN / f'img/6/{i}_{j}.webp'
-            if not tile.exists() or not img.exists():
+            if not img.exists():
                 continue
-            data = zlib.decompress(tile.read_bytes())
-            n = struct.unpack_from('<H', data)[0]
-            keys = list(zip(data[4 : 4 + n * 2 : 2], data[5 : 4 + n * 2 : 2]))
-            if (i % 2, j % 2) not in keys:
+            heights = height_grid(info, 6, i, j)
+            if heights is None:
                 continue
-            off = ((4 + 2 * n + 3) // 4) * 4 + keys.index((i % 2, j % 2)) * info['tileBytes']
-            zmin, step = struct.unpack_from('<ff', data, off)
-            parts = np.frombuffer(data, np.uint8, count=2 * 67 * 67, offset=off + 8).reshape(2, 67, 67)
-            u = parts[0].astype(np.int32) * 256 + parts[1]
-            heights = (np.cumsum(np.cumsum((u >> 1) ^ -(u & 1), axis=1), axis=0) & 65535) * step + zmin
+            # At Ortaköy use the game's 8 m triangles under the feet with the same L6 orthophoto.
+            approach_x, approach_z = ox - 638 * sn, oz + 638 * cs
+            at_approach = (i == int((approach_x - info['rootMinX']) / scale)
+                           and j == int((approach_z - info['rootMinZ']) / scale))
+            if meta['id'] == 'bogazici' and at_approach:
+                fine = np.empty((257,257))
+                for dj in range(4):
+                    for di in range(4):
+                        child = height_grid(info, 8, 4*i+di, 4*j+dj)
+                        if child is None:
+                            raise ValueError(f'Missing Ortaköy L8 terrain {4*i+di},{4*j+dj}')
+                        fine[64*dj:64*dj+65,64*di:64*di+65] = child
+                heights = fine
+            else:
+                heights = heights - 0.25
+            count = heights.shape[0]
+            quads = count - 1
             vertices, faces = [], []
-            for r in range(65):
-                for c in range(65):
-                    dx = info['rootMinX'] + (i + c / 64) * scale - ox
-                    dz = info['rootMinZ'] + (j + r / 64) * scale - oz
-                    vertices.append((dx * cs + dz * sn, dx * sn - dz * cs, heights[r + 1, c + 1] - 0.25))
-                    a = r * 65 + c
-                    if c < 64 and r < 64:
-                        faces.append((a, a + 65, a + 66, a + 1))
+            for r in range(count):
+                for c in range(count):
+                    dx = info['rootMinX'] + (i + c / quads) * scale - ox
+                    dz = info['rootMinZ'] + (j + r / quads) * scale - oz
+                    vertices.append((dx * cs + dz * sn, dx * sn - dz * cs, heights[r, c]))
+                    a = r * count + c
+                    if c < quads and r < quads:
+                        faces.extend([(a, a+count, a+count+1), (a, a+count+1, a+1)])
             mat, bs = solid('land', (0.22, 0.29, 0.15))
             tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
             tex.image = bpy.data.images.load(str(img))
@@ -82,7 +108,7 @@ def terrain(meta):
                 face.use_smooth = True
             uv = obj.data.uv_layers.new()
             uv.data.foreach_set(
-                'uv', [v for face in faces for idx in face for v in (idx % 65 / 64, 1 - idx // 65 / 64)]
+                'uv', [v for face in faces for idx in face for v in (idx % count / quads, 1 - idx // count / quads)]
             )
 
 
@@ -127,21 +153,38 @@ def world(scene):
     return sun, bg
 
 
-def night(scene, key, meta, sun, bg):
+def night_surfaces(key, sun, bg):
     bg.inputs[1].default_value = 0.025
     sun.energy = 0.035
     for m in bpy.data.materials:
         if not m.use_nodes:
             continue
-        bs = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
-        if bs and ('_bridgeled' in m.name or ('bs_yss' in m.name and '_cable' in m.name)):
-            rgb = (0.955, 0.018, 0.036)
-            if '_suspender_' in m.name:
-                rgb = (0.040,0.040,0.055)
-            if '_edge_bridgeled' in m.name and key == 'fsm':
-                rgb = (0.66,0.50,1.0)
-            bs.inputs['Emission Color'].default_value = (*rgb, 1)
-            bs.inputs['Emission Strength'].default_value = 0.72
+        nodes, links = m.node_tree.nodes, m.node_tree.links
+        bs = next((n for n in nodes if n.type == 'BSDF_PRINCIPLED'), None)
+        if not bs or not ('_bridgeled' in m.name or ('bs_yss' in m.name and '_cable' in m.name)):
+            continue
+        rgb = (0.955, 0.018, 0.036)
+        if '_suspender_' in m.name:
+            rgb = (0.040, 0.040, 0.055)
+        if '_edge_bridgeled' in m.name:
+            rgb = (0.66, 0.50, 1.0) if key == 'fsm' else (1, 0.022, 0.015)
+        bs.inputs['Emission Color'].default_value = (*rgb, 1)
+        bs.inputs['Emission Strength'].default_value = 1.35 if '_edge_' in m.name else 0.82
+        if '_tower_bridgeled' in m.name:
+            coord = nodes.new('ShaderNodeNewGeometry')
+            sep = nodes.new('ShaderNodeSeparateXYZ')
+            ramp = nodes.new('ShaderNodeMapRange')
+            ramp.interpolation_type = 'SMOOTHSTEP'
+            for name, v in [('From Min', 63 if key == 'fsm' else 4), ('From Max', 330 if key == 'yss' else 165),
+                            ('To Min', 1.32*0.82), ('To Max', 0.48*0.82)]:
+                ramp.inputs[name].default_value = v
+            links.new(coord.outputs['Position'], sep.inputs[0])
+            links.new(sep.outputs['Z'], ramp.inputs['Value'])
+            links.new(ramp.outputs[0], bs.inputs['Emission Strength'])
+
+
+def night_points(key, meta, eye, forward, fov, height_px):
+    """Camera-facing discs with a soft luminous core, sized in rendered pixels as in createGlow."""
     lights = meta['lights'] + meta['bridgeLights']
     if key != 'yss':
         H, x0, x1, z0 = (537, 15.3, 16.5, 71) if key == 'bogazici' else (545, 17.6, 19.4, 70.5)
@@ -149,31 +192,50 @@ def night(scene, key, meta, sun, bg):
             for i, s in enumerate(np.linspace(-H, H, round(2 * H / 10) + 1)[1:-1], 1):
                 u = (s / H) ** 2
                 color = '#c8b9ff' if key == 'fsm' and i % 3 else '#dbe8ff'
-                lights.append({'p': [side * (x0 + (x1 - x0) * u), z0 + (164 - z0) * u, s], 'c': color, 's': 2.2})
+                lights.append({'p': [side * (x0 + (x1 - x0) * u), z0 + (164 - z0) * u, s], 'c': color, 's': 2.6, 'i': 1.25})
+    right = forward.cross(Vector((0, 0, 1))).normalized()
+    up = right.cross(forward).normalized()
+    scale = height_px / (2*math.tan(math.radians(fov)/2))
     groups = {}
     for light in lights:
-        verts, faces = groups.setdefault(light['c'], ([], []))
         x, h, minus_s = light['p']
-        r = max(light['s'] * 0.42, 1.05)
-        idx = len(verts)
-        verts.extend(
-            [
-                (x + r, -minus_s, h),
-                (x, -minus_s + r, h),
-                (x - r, -minus_s, h),
-                (x, -minus_s - r, h),
-                (x, -minus_s, h + r),
-                (x, -minus_s, h - r),
-            ]
-        )
-        for j in range(4):
-            faces.extend([(idx + j, idx + (j + 1) % 4, idx + 4), (idx + (j + 1) % 4, idx + j, idx + 5)])
+        centre = Vector((x, -minus_s, h))
+        depth = (centre-eye).dot(forward)
+        if depth <= 0.1:
+            continue
+        px = light['s'] * scale / depth
+        is_lamp = light.get('k', 'lamp') == 'lamp'
+        radius = 0.5*max(3.5 if is_lamp else 2.2, px)*depth/scale
+        if is_lamp:
+            centre += (eye-centre) * min((0.9+depth/scale)/depth, 4/depth, 0.45)
+        verts, faces = groups.setdefault(light['c'], ([], []))
+        start = len(verts)
+        for u, v in [(-1,-1), (1,-1), (1,1), (-1,1)]:
+            verts.append(centre + radius*(right*u+up*v))
+        faces.append(tuple(range(start, start+4)))
+    objects = []
     for color, (verts, faces) in groups.items():
-        rgb = [((int(color[i : i + 2], 16) / 255 + 0.055) / 1.055) ** 2.4 for i in (1, 3, 5)]
-        m, bs = solid('LED ' + color, rgb)
+        rgb = [((int(color[i:i+2],16)/255+0.055)/1.055)**2.4 for i in (1,3,5)]
+        m, bs = solid('LED '+color, rgb)
         bs.inputs['Emission Color'].default_value = (*rgb, 1)
-        bs.inputs['Emission Strength'].default_value = 4.0
-        mesh('fixtures', verts, faces, m)
+        bs.inputs['Emission Strength'].default_value = 3.0
+        nodes, links = m.node_tree.nodes, m.node_tree.links
+        distance = nodes.new('ShaderNodeVectorMath')
+        distance.operation = 'DISTANCE'
+        distance.inputs[1].default_value = (0.5,0.5,0)
+        links.new(nodes.new('ShaderNodeTexCoord').outputs['UV'], distance.inputs[0])
+        fade = nodes.new('ShaderNodeMapRange')
+        fade.interpolation_type = 'SMOOTHERSTEP'
+        fade.inputs['From Max'].default_value = 0.5
+        fade.inputs['To Min'].default_value = 1
+        fade.inputs['To Max'].default_value = 0
+        links.new(distance.outputs['Value'], fade.inputs['Value'])
+        links.new(fade.outputs[0], bs.inputs['Alpha'])
+        obj = mesh('fixtures', verts, faces, m)
+        uv = obj.data.uv_layers.new()
+        uv.data.foreach_set('uv', [0,0,1,0,1,1,0,1]*len(faces))
+        objects.append(obj)
+    return objects
 
 
 def render(key):
@@ -185,6 +247,8 @@ def render(key):
     near = list(bpy.context.selected_objects)
     bpy.ops.import_scene.gltf(filepath=str(ASSETS / '_orig' / f'{key}_lod1.glb'))
     medium = list(bpy.context.selected_objects)
+    bpy.ops.import_scene.gltf(filepath=str(ASSETS / f'{key}_lod2.glb'))
+    far = list(bpy.context.selected_objects)
     cables = []
     for obj in near + medium:
         if obj.type != 'MESH' or not any(m and m.name.endswith('_cable') for m in obj.data.materials):
@@ -262,22 +326,38 @@ def render(key):
         'yss': (((2940.0,-150.0,8.14),(2840.09,-146.38,10.25),23.099), 1.344),
     }[key]
     stage['foto_aci'] = match
+    if key == 'bogazici':
+        stage['ortakoy'] = ((126,-592,23), (0,-625,37), 54)
+    if key == 'fsm':
+        stage['ankraj'] = ((-42,-705,77), (-19.4,-765,70), 38)
+        stage['kutu_kiris'] = ((-27,-110,47), (4,-165,64), 51)
     stage['gece'] = ((-H * 1.65, -H * 0.95, mid + 35), (0, 0, mid + 30), 43)
+    stage['side300_night'] = stage['side300']
+    stage['lowpass_night'] = stage['lowpass']
+    stage['2km_night'] = ((-2050, 0, mid+15), (0,0,mid+20), 44)
+    stage['6km_night'] = ((-6100, 0, mid+65), (0,0,mid+20), 38)
+    fixtures = []
     for view, (pos, look, fov) in stage.items():
         scene.render.resolution_x, scene.render.resolution_y = (1440, 960) if view == 'foto_aci' else (1280, 720)
+        scene.cycles.use_denoising = view != 'gece' and not view.endswith('_night')
         if view == 'gece':
-            night(scene, key, meta, sun, bg)
+            night_surfaces(key, sun, bg)
         camera.location = pos
         orientation = (Vector(look) - Vector(pos)).to_track_quat('-Z', 'Y')
         if view == 'foto_aci':
             orientation @= Quaternion((0,0,1), -math.radians(roll))
         camera.rotation_euler = orientation.to_euler()
         camera.data.lens = camera.data.sensor_height / (2 * math.tan(math.radians(fov)/2))
-        use_medium = math.hypot(pos[0],pos[1]) >= meta['lods'][0]['dist']
-        for obj in near:
-            obj.hide_render = use_medium
-        for obj in medium:
-            obj.hide_render = not use_medium
+        distance = math.hypot(pos[0],pos[1])
+        use_lod = sum(distance >= row['dist'] for row in meta['lods'][:2])
+        for lod, group in enumerate([near, medium, far]):
+            for obj in group:
+                obj.hide_render = lod != use_lod
+        if view == 'gece' or view.endswith('_night'):
+            for obj in fixtures:
+                bpy.data.objects.remove(obj, do_unlink=True)
+            fixtures = night_points(key, meta, Vector(pos), (Vector(look)-Vector(pos)).normalized(),
+                                    fov, scene.render.resolution_y)
         forward = np.array((Vector(look)-Vector(pos)).normalized())
         pixel = 2 * math.tan(math.radians(fov)/2) / scene.render.resolution_y
         for obj, base, normals in cables:

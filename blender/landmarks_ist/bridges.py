@@ -11,7 +11,7 @@ and the ground profile under the deck come from OSM + Copernicus DEM (tools/geo/
 Public figures used (see CONTRACTS-IST.md §6 Landmarks for sources):
   15 Temmuz Şehitler (Boğaziçi) 1973: main span 1074 m, side spans on piers (Ortaköy 40+3×45+56 = 231 m, Beylerbeyi
     4×63.75 = 255 m; steel box girders on columns, not suspended), steel towers 165 m, legs 5.2→3.0 × 7.0 m, 3 portal
-    beams (47–55 / 101–110 / 152–160 m MSL, estimated from the photographed deck, plinth and saddle), deck box 28 × 3 m +
+    beams (48–55 / 102–109 / 152.5–159.5 m MSL, estimated from the photographed deck, plinth and saddle), deck box 28 × 3 m +
     walkways = 33.4 m, clearance 64 m at mid-span on a 17 900 m crest curve (≈56 m at the towers), cables 0.58 m, sag
     93 m (≈1:11.5), anchor blocks at the ends of the side viaducts (≈50 m elevation), 59 clamps at 17.9 m per cable.
     Hangers: VERTICAL since the 2013–2019 IHI retrofit (the 1973 inclined zig-zag hangers were re-hung vertically: TR /
@@ -231,11 +231,11 @@ def bridge_block(br, deck, s_lo, s_hi, half, tower_top, step=25.0):
 class Suspension:
     """Classic box-girder suspension bridge (15 Temmuz, FSM). spec keys: see SPEC_*."""
 
-    def __init__(self, key, spec, lod):
+    def __init__(self, key, spec, lod, phone=False):
         self.key, self.spec, self.lod = key, spec, lod
         self.br = BR[key]
         self.g = ground_fn(self.br)
-        self.b = BridgeBuild(key, spec['name'], lod)
+        self.b = BridgeBuild(key, spec['name'], lod, phone=phone)
         half = spec['half']
         self.grades = approach_grades(self.br, half, spec['top_mid']-half**2/(2*spec['crest_R']))
 
@@ -275,6 +275,9 @@ class Suspension:
             base = sp['tower_top'] - 102.1 if n == 4 else 2.0
             for sx in (-1, 1):
                 x = sx * XL
+                if n == 3 and sc < 0:
+                    # The L8 terrain reaches 3.54 m on the higher rim of the two circular bases.
+                    base = 4.5
                 steel_leg(b, x, sc, base, sp['tower_top'], sp['leg_w'], sp['leg_d'], 8 if n == 4 else 10)
                 low = min(gz, base) - 6
                 if lod < 3:
@@ -312,6 +315,11 @@ class Suspension:
             anchorage(b, sa, self.g, sp['cable_x'], self.anchor_z(sa), (35, 40) if n == 3 else (50, 60))
         # KGM clamp grid and the IHI retrofit: each saddle band carries two vertical ropes.
         bays = round(2 * H / sp['hanger_step'])
+        if b.meta and n == 3:
+            stations_led = (np.arange(1, bays) - bays / 2) * sp['hanger_step']
+            lengths = [zlow + (zs-zlow)*(s/H)**2 - self.road(s) - 0.18 for s in stations_led]
+            # 880 modules on each side. Allocate in proportion to actual suspender length.
+            lamp_counts = np.diff(np.rint(880*np.cumsum([0, *lengths])/sum(lengths))).astype(int)
         for i in range(1, bays):
             s = (i - bays / 2) * sp['hanger_step']
             for sx in (-1, 1):
@@ -321,8 +329,9 @@ class Suspension:
                 if lod == 0:
                     b[tm].tube([top - V(0, 0.43, 0), top + V(0, 0.43, 0)], cr + 0.12, sides=10)
                 if b.meta and n == 3:
-                    for h in np.arange(foot[2] + 3, top[2], 15):
-                        bridge_led(b, V(x, s, h), '#e9e9ff')
+                    count = lamp_counts[i-1]
+                    for h in foot[2] + (np.arange(count)+0.5)*(top[2]-foot[2])/max(count, 1):
+                        bridge_led(b, V(x, s, h), '#e9e9ff', size=0.9)
                 if b.meta and n == 4:
                     bridge_led(b, V(sx*deck.walk_half, s, self.road(s)-0.25), '#d8caff')
                 for off in (-0.15, 0.15) if lod == 0 else (0,):
@@ -334,6 +343,25 @@ class Suspension:
         for sp_s in sp.get('piers', []) if lod < 3 else []:
             gz = self.g(sp_s)
             zt = deck.bottom(sp_s)
+            if n == 3 and sp_s < 0:
+                # KGM Ø1.50 m steel columns under twin boxes. L8 DEM samples at x = ±7 m,
+                # not at the road centre. The bearing end stays fixed to the bridge datum.
+                for x, foot in zip((-7, 7), ORTAKOY_FEET[sp_s]):
+                    bearing = deck.top(sp_s)-4.2
+                    b['paint'].cylinder((x, sp_s, foot-1.6), 0.75, bearing-foot+1.6,
+                                        sides=16 if lod == 0 else 8)
+                    b.ccap((x, sp_s, foot-1.6), (x, sp_s, bearing-0.75), 0.75, solid=True)
+                    # Only the independent base shoe follows streamed terrain, including its collider.
+                    anchor = (x, foot, -sp_s)
+                    b['concrete'].anchor = anchor
+                    if b.meta:
+                        b.meta.anchor = anchor
+                    b['concrete'].cylinder((x, sp_s, foot-1.0), 1.65, 1.45, sides=12)
+                    round_plinth_collision(b, x, sp_s, 1.65, foot-1.0, foot+0.45)
+                    b['concrete'].anchor = None
+                    if b.meta:
+                        b.meta.anchor = None
+                continue
             if zt - gz < 2.0:
                 continue
             for sx in (-1, 1):
@@ -346,6 +374,13 @@ class Suspension:
         for se in (s0, s1):
             gz = self.g(se)
             zt = deck.bottom(se)
+            if n == 3 and se == s0:
+                # Stepped abutment on the cross-slope (L8 DEM at the outer corners).
+                for x0, x1, ground in [(-16.7,-7,46.12),(-7,7,42.78),(7,16.7,39.76)]:
+                    lo, hi = (x0,se-0.8,ground-1.0), (x1,se+0.8,deck.top(se)-0.23)
+                    b['concrete'].box(lo, hi)
+                    b.cbox(lo, hi)
+                continue
             if zt > gz:
                 b['concrete'].box((-sp['walk_half'], se - 6, gz - 20), (sp['walk_half'], se + 6, zt))
                 b.cbox((-sp['walk_half'], se - 6, gz - 20), (sp['walk_half'], se + 6, zt))
@@ -359,8 +394,16 @@ class Suspension:
 
     def meta_extra(self):
         sp = self.spec
-        return {'bridge': bridge_block(self.br, self.deck, -sp['half'], sp['half'], sp['half'], sp['tower_top'])}
+        data = bridge_block(self.br, self.deck, -sp['half'], sp['half'], sp['half'], sp['tower_top'])
+        if self.key == 'bogazici':
+            for row in data['deck']:
+                if row['s'] < -sp['half']:
+                    row['bottom'] = round(self.deck.top(row['s']) - 4.2, 2)
+            return {'bridge': data, 'anchored': True}
+        return {'bridge': data}
 
+
+ORTAKOY_FEET = {-593: (11.48,9.66), -638: (25.24,25.15), -683: (36.11,35.01), -728: (43.69,40.62)}
 
 SPEC_BOGAZICI = dict(
     id='bogazici',
@@ -378,7 +421,7 @@ SPEC_BOGAZICI = dict(
     leg_d=7.0,
     tower_top=165.0,
     # KGM gives the count; photo 02 gives flange levels. The OSM middle part at 120 m sits too high.
-    portals=[(47.0, 55.0), (101.0, 110.0), (152.0, 160.0)],
+    portals=[(48.0, 55.0), (102.0, 109.0), (152.5, 159.5)],
     saddle=164.0,
     cable_low=71.0,
     cable_x=16.5,
@@ -460,12 +503,12 @@ class YSS:
     LEG_T = 6.75
     LEG_B = LEG_T + SADDLE * math.tan(math.radians(6))
 
-    def __init__(self, lod):
+    def __init__(self, lod, phone=False):
         self.lod = lod
         self.br = BR['yss']
         self.g = ground_fn(self.br)
         self.grades = approach_grades(self.br, self.H, 75.5)
-        self.b = BridgeBuild('yss', 'Yavuz Sultan Selim Köprüsü', lod)
+        self.b = BridgeBuild('yss', 'Yavuz Sultan Selim Köprüsü', lod, phone=phone)
 
     def road(self, s):
         a = abs(s)
@@ -606,11 +649,11 @@ class YSS:
                         face = 0.37 * 1.08 * np.interp(za,[208,304.6],[11.4,7.2])
                         top = V(sx * self.leg_x(za), sc + side * inward * face, za)
                         foot = V(x, s, self.road(s) + 0.20)
-                        radius = (0.225 + 0.090 * t) / 2
+                        radius = 0.113
                         if lod < 2:
                             ribbon(b, foot, top, radius)
-                            socket(b, foot, top, 0.48, 3.3)
-                            socket(b, top, foot, 0.44, 1.7)
+                            socket(b, foot, top, 0.30, 2.4)
+                            socket(b, top, foot, 0.28, 1.5)
                             if lod == 0:
                                 # Paired anchor cheeks at the deck and a steel bearing plate at the pylon.
                                 seat = foot + (top - foot) / np.linalg.norm(top - foot) * 3

@@ -12,13 +12,14 @@ from lmkit import norm, perp_axes
 class BridgeBuild(Build):
     """Keep bridge materials local. Crossed ribbons use edge normals for the game's rope widening."""
 
-    def __init__(self, key, name, lod):
+    def __init__(self, key, name, lod, phone=False):
         super().__init__(key, name, lod)
+        self.phone = phone
         self.M = self.M.copy()
         self.ribbon_normals = []
         if lod >= 2:
             self.M['cable'] = material('bos_far_wire', color=lin('#9fa8ac'), rough=0.68)
-            self.M['tower'] = material('bs_far_tower', color=lin('#bdbbb7' if key == 'yss' else '#d5d8d7'))
+            self.M['tower'] = material(f'bs_{key}_far_tower_bridgeled', color=lin('#ddd6c9' if key == 'yss' else '#d2cfc7'))
             return
         size = 2048 if lod == 0 else 256
         n = 3 if key == 'bogazici' else 4
@@ -31,19 +32,22 @@ class BridgeBuild(Build):
         )
         panel = 512 if lod == 0 else 128
         if key == 'yss':
-            albedo, _, _ = tx.concrete_textures(tag + '_form', base=(0.77, 0.75, 0.71), size=panel, boards=0.72)
+            albedo, _, _ = tx.concrete_textures(tag + '_form', base=(0.88, 0.85, 0.79), size=panel, boards=0.72)
+            self.M['tower'] = material(tag + '_tower_bridgeled', albedo=albedo, rough=0.92, spec=0.18,
+                                       emissive=lin('#cabda8'), emissive_strength=0.10)
         else:
-            color = '#DCDFDD' if key == 'bogazici' else '#C3C8C8'
-            albedo, _, _ = tx.paint_textures(base=color, name=tag + '_plate', size=panel, seams=True)
-        self.M['tower'] = material(tag + '_tower_bridgeled', albedo=albedo, rough=0.69)
-        self.M['cable'] = material(tag + '_main_cable', color=lin('#c8c9c3' if key == 'yss' else '#636c72'),
-                                   rough=0.82, spec=0.18)
+            color = '#d4d1c8' if key == 'bogazici' else '#cccac4'
+            albedo, _, normal = tx.paint_textures(base=color, name=tag + '_plate', size=panel, seams=True)
+            self.M['tower'] = material(tag + '_tower_bridgeled', albedo=albedo, rough=0.74,
+                                       normal=normal if lod == 0 and not phone else None, normal_strength=0.35)
+        self.M['cable'] = material(tag + '_main_cable', color=lin('#c8c9c3' if key == 'yss' else '#c8ccc8'),
+                                   rough=0.76, spec=0.19, emissive=lin('#c8ccc8'), emissive_strength=0.11)
         self.M['ribbon'] = material(
             tag + '_suspender_cable',
-            color=lin('#eff1ee' if key == 'yss' else '#80898e'),
+            color=lin('#cbd0ce' if key == 'yss' else '#a6aeae'),
             rough=0.96, spec=0.08,
             # Soft sky fill on the white HDPE sleeve; night mode supplies its own dim colour.
-            emissive=lin('#d8dce0') if key == 'yss' else None, emissive_strength=0.58,
+            emissive=lin('#d8dce0') if key == 'yss' else None, emissive_strength=0.09,
             double_sided=True,
             # In the photo-matched LOD1 view most of a white sleeve already fits inside one pixel.
             alpha=(0.54 if lod == 0 else 0.68) if key == 'yss' else (0.43 if lod == 0 else 0.34),
@@ -51,6 +55,9 @@ class BridgeBuild(Build):
         )
         if key in ('fsm', 'yss'):
             self.M['edge'] = material(tag + '_edge_bridgeled', color=lin('#939798'), rough=0.8)
+        if key == 'bogazici' and lod == 0:
+            self.M['rail'] = material(tag + '_pedestrian_clip', albedo=pedestrian_railing(), alpha_img=True,
+                                      alpha_clip=0.5, double_sided=True, rough=0.77)
         if key == 'yss':
             self.M['shore'] = material(tag + '_shore', color=(1,1,1), rough=0.99, spec=0.12)
             satin, _, _ = tx.paint_textures(base='#CDCFCC', name=tag + '_saddle', size=panel, seams=True)
@@ -61,6 +68,13 @@ class BridgeBuild(Build):
             self.M['track'] = material(tag + '_track', albedo=track_texture(panel), rough=0.9)
 
     def objects(self, prefix):
+        if self.lod < 2 and self.lid != 'yss':
+            # Rain deposits at the base and under splices; vary each face/course over the full tower.
+            tower = self['tower']
+            for i, (x, s, z) in enumerate(tower.v):
+                t = np.clip((z - (62.9 if self.lid == 'fsm' else 2.0)) / 40, 0, 1)
+                shade = 0.81 + 0.15 * t + 0.035 * math.sin(0.083*z + 0.73*x + 0.31*s)
+                tower.col[i] = tuple(c * shade for c in tower.col[i])
         objects = super().objects(prefix)
         if self.ribbon_normals:
             obj = next(o for o in objects if o.name == prefix + '_ribbon')
@@ -83,6 +97,10 @@ def pavement(tag, size, count, width):
         for k in range(1, count):
             dashed |= abs(x - k * width / count) < 0.095
         value = np.where(stripe | (dashed & ((s % 12) < 3.2)), 0.91 + noise * 0.035, asphalt)
+        if 'yss' in tag:
+            # Cool neutral aggregate compensates the warm evening sun on the exposed deck.
+            aggregate = np.stack((asphalt * 1.18, asphalt * 1.29, asphalt * 1.39), axis=-1)
+            return np.where((value > 0.5)[..., None], value[..., None], aggregate)
         return np.stack((value * 0.98, value, value * 1.02), axis=-1)
 
     return texture(tag + '_asphalt', pixels)
@@ -131,7 +149,18 @@ def main_wire(b, points, radius, sides):
 def socket(b, foot, top, radius, length, key='paint'):
     if b.lod == 0:
         direction = norm(top - foot)
-        b[key].tube([foot, foot + direction * length], radius, sides=8, ts=1.2)
+        b[key].tube([foot, foot + direction * length], radius, sides=5 if b.phone else 8, ts=1.2)
+
+
+def pedestrian_railing():
+    """One 2.05 m steel bay. The alpha mask leaves the view through the pickets open."""
+    def pixels():
+        y, x = np.mgrid[:256, :256] / 256
+        metal = (x < 0.028) | ((x * 12 % 1) < 0.105) | (y < 0.034) | (abs(y - 0.89) < 0.011)
+        color = np.broadcast_to([0.46, 0.50, 0.52], (256, 256, 3))
+        return np.dstack((color, metal))
+
+    return texture('bs_pedestrian_steel', pixels, 'png', alpha=True)
 
 
 def shaped_barrier(b, p, x, base=0.0, h=0.8):
@@ -155,6 +184,7 @@ def deck_surface(b, deck, count, width, inner):
     yss = b.lid == 'yss'
     walk = 2.5 if yss else (2.7 if count == 3 else 2.8)
     road_edge = wh - walk
+    viaduct = int(np.argmin(abs(p.s + 537))) if b.lid == 'bogazici' else 0
     for side in (-1, 1):
 
         def strip(key, x0, x1, z0, z1, **opts):
@@ -165,20 +195,39 @@ def deck_surface(b, deck, count, width, inner):
             if c > a:
                 strip('concrete', a, c, 0, 0, col=(0.32, 0.33, 0.34))
         strip('concrete', road_edge, wh - 0.32, 0.15, 0.15)
-        strip('paint', wh - 0.32, wh, 0.15, -0.38)
-        strip('paint', wh, wh - 0.32, -0.38, -0.65)
-        if b.lod < 2 and b.lid in ('fsm', 'yss'):
-            # Diffuser on the nose, visible both from the shore and from the road.
-            strip('edge', wh - 0.10, wh + 0.03, -0.12, -0.32)
-            strip('edge', wh + 0.03, wh - 0.04, -0.32, -0.49)
-        strip('paint', wh - 0.32, deck.bot_half, -0.65, deck.dz_top - deck.depth, col=(0.64, 0.68, 0.71))
+        nose = 'edge' if b.lod < 2 and b.lid in ('fsm', 'yss') else 'paint'
+        strip(nose, wh - 0.32, wh, 0.15, -0.38)
+        strip(nose, wh, wh - 0.32, -0.38, -0.65)
+        shoulder = wh - 0.32
+        if b.lid == 'fsm':
+            shoulder = 16.9  # 33.8 m steel box beneath the two 2.8 m cantilever walks.
+            strip('paint', wh - 0.32, shoulder, -0.65, -0.65, col=(0.57, 0.60, 0.62))
+        strip('paint', shoulder, deck.bot_half, -0.65, deck.dz_top - deck.depth,
+              col=(0.70, 0.73, 0.75), i0=viaduct)
         if b.lod < 2:
             guardrail(b, p, side * road_edge)
             if yss:
                 shaped_barrier(b, p, side * 7.1, h=1.08)
         if b.lod == 0:
             p.rail(b['rail'], side * (wh - 0.38), 0.15, 2.95 if yss else 1.48, ts=2.05)
-    p.strip(b['paint'], deck.bot_half, -deck.bot_half, deck.dz_top - deck.depth, col=(0.59, 0.63, 0.66), ts=7)
+    p.strip(b['paint'], deck.bot_half, -deck.bot_half, deck.dz_top - deck.depth,
+            col=(0.69, 0.72, 0.74), ts=7, i0=viaduct)
+    if viaduct:
+        # Ortaköy composite plate deck. Two box girders leave daylight between their webs.
+        p.strip(b['concrete'], wh-0.32, -wh+0.32, -0.23, i1=viaduct)
+        for x in (-7, 7):
+            # Baş et al., Fig. 3: 3.00 × 3.87 m steel box, 4.20 m overall depth.
+            for a, c, za, zc in [(1.5, 1.5, -0.33, -4.2), (1.5,-1.5,-4.2,-4.2),
+                                  (-1.5,-1.5,-4.2,-0.33), (-1.5,1.5,-0.33,-0.33)]:
+                p.strip(b['paint'], x+a, x+c, za, zc, i1=viaduct)
+            for dx in (-1.5, 1.5):
+                p.strip(b['concrete'], x+dx, x+dx, -0.23, -0.33, flip=dx < 0, i1=viaduct)
+        if b.lod < 2:
+            for s in np.arange(-540, p.s[0], -3 if b.lod == 0 else -12):
+                z = deck.top(s)-0.23
+                b['paint'].box((-wh+0.5,s-0.08,z-0.7),(wh-0.5,s+0.08,z))
+                b['paint'].box((-wh+0.5,s-0.22,z-0.77),(wh-0.5,s+0.22,z-0.7))
+                b.cbox((-wh+0.5,s-0.22,z-0.77),(wh-0.5,s+0.22,z))
     if not yss and b.lod < 2:
         guardrail(b, p, 0.0, double=True)
     if yss:
@@ -190,7 +239,7 @@ def deck_surface(b, deck, count, width, inner):
                     p.strip(b['paint'], x - 0.055, x + 0.055, 0.19, col=(0.47, 0.48, 0.49))
     if b.lod == 0:
         # External inspection rails on brackets and flanged transverse joint ribs.
-        for s in np.arange(p.s[0] + 12, p.s[-1], 24 if yss else 17.9):
+        for s in np.arange(p.s[viaduct] + 12, p.s[-1], 24 if yss else 17.9):
             z = deck.bottom(s)
             for dx in (-1, 1):
                 knuckle = V(dx * deck.bot_half, s, z)
@@ -201,7 +250,7 @@ def deck_surface(b, deck, count, width, inner):
                 b['paint'].box((-deck.bot_half, s-w/2, z+dz), (deck.bot_half, s+w/2, z+dz+h),
                                col=(0.64, 0.67, 0.70))
         for x in (-deck.bot_half * 0.8, deck.bot_half * 0.8):
-            p.strip(b['paint'], x + 0.12, x - 0.12, deck.dz_top - deck.depth - 0.10, ts=3.0)
+            p.strip(b['paint'], x + 0.12, x - 0.12, deck.dz_top - deck.depth - 0.10, ts=3.0, i0=viaduct)
 
 
 def deck_collision(b, deck):
@@ -210,6 +259,8 @@ def deck_collision(b, deck):
         return
     wh, bh = deck.walk_half, deck.bot_half
     stations = np.linspace(deck.path.s[0], deck.path.s[-1], 1 + int(np.ceil(deck.path.length / 18)))
+    if b.lid == 'bogazici':
+        stations = np.unique(np.append(stations, -537))
     for a, c in zip(stations[:-1], stations[1:]):
         s = (a + c) / 2
         za, zc = deck.top(a), deck.top(c)
@@ -219,7 +270,13 @@ def deck_collision(b, deck):
         def slab(x, width, lo, hi):
             b.meta.obox((x, s, (lo + hi) / 2), (0, 1), width / 2, (c - a) / 2, (hi - lo) / 2, b.name)
 
-        slab(0, bh * 2, bottom, z)
+        viaduct = b.lid == 'bogazici' and s < -537
+        if viaduct:
+            slab(0, wh*2, z-0.23, z)
+            for x in (-7, 7):
+                slab(x, 3.0, z-4.2, z)
+        else:
+            slab(0, bh * 2, bottom, z)
         barrier = 2.5 if b.lid == 'yss' else 2.7 if b.lid == 'bogazici' else 2.8
         median = (-7.1, 7.1) if b.lid == 'yss' else (0,)
         for x in median:
@@ -227,6 +284,8 @@ def deck_collision(b, deck):
         for side in (-1, 1):
             slab(side * (wh - barrier), 0.30, z, z + 0.82)
             slab(side * (wh - 0.38), 0.11, z + 0.15, z + (2.95 if b.lid == 'yss' else 1.48))
+        if viaduct:
+            continue
         for side in (-1, 1):
             for k in range(3):
                 frac = (k + 0.5) / 3
@@ -256,8 +315,10 @@ def steel_leg(b, x, s, base, top, widths, depth, stages):
     levels = np.linspace(base, top, stages + 1 if b.lod < 2 else 3)
     for a, c in zip(levels[:-1], levels[1:]):
         w, wt = np.interp([a, c], [base, top], widths)
+        tower = b['tower']
+        first_face = len(tower.uv)
         column(
-            b['tower'],
+            tower,
             (x, s, 0),
             w,
             depth,
@@ -268,6 +329,12 @@ def steel_leg(b, x, s, base, top, widths, depth, stages):
             chamfer=min(wt * 0.14, 0.45) if b.lod < 2 else 0,
             top=c == top,
         )
+        if b.lod < 2:
+            # Different panels expose different parts of the painted sheet and rain streaks.
+            for face in range(first_face, len(tower.uv)):
+                phase = a * 0.37 + x * 0.21 + s * 0.17 + face - first_face
+                du, dv = 0.43 * math.cos(phase), 0.39 * math.sin(phase)
+                tower.uv[face] = [(u + du, v + dv) for u, v in tower.uv[face]]
         b.cbox((x - (wt + w) / 4, s - depth / 2, a), (x + (wt + w) / 4, s + depth / 2, c))
         if b.lod == 0:
             for sy in [-1, 1]:
@@ -280,13 +347,14 @@ def steel_leg(b, x, s, base, top, widths, depth, stages):
                         col=(0.85, 0.88, 0.88),
                     )
             column(b['tower'], (x, s, 0), w + 0.13, depth + 0.13, a, a + 0.22, chamfer=0.36, col=(0.78, 0.81, 0.82))
-            for sx in (-1, 1):
-                for fy in (-0.30, 0.30):
-                    xx, yy = x + sx*w/2, s + depth*fy
-                    b['tower'].box((xx-0.12, yy-0.28, a+0.25), (xx+0.12, yy+0.28, a+1.32),
-                                   col=(0.70,0.74,0.76))
-                    for h in (0.40, 1.10):
-                        b['tower'].tube([V(xx,yy,a+h),V(xx+sx*0.17,yy,a+h)], 0.10, sides=6, closed_ends=True)
+            if not b.phone:
+                for sx in (-1, 1):
+                    for fy in (-0.30, 0.30):
+                        xx, yy = x + sx*w/2, s + depth*fy
+                        tower.box((xx-0.12, yy-0.28, a+0.25), (xx+0.12, yy+0.28, a+1.32),
+                                  col=(0.70,0.74,0.76))
+                        for h in (0.40, 1.10):
+                            tower.tube([V(xx,yy,a+h),V(xx+sx*0.17,yy,a+h)], 0.10, sides=6, closed_ends=True)
     if b.lod < 2:
         # Saddle lid has a shallow crown and overhanging drip lips.
         for dy, height in [(-2.8, 0.8), (0, 1.45), (2.8, 0.8)]:
@@ -370,7 +438,7 @@ def shore_platform(b, sc):
     if b.lod == 0:
         rng = np.random.default_rng(42 if sc < 0 else 43)
         for row in range(6):
-            for x in np.linspace(-51, 51, 36):
+            for x in np.linspace(-51, 51, 22 if b.phone else 36):
                 dist = 65 + 2.7 * row + rng.uniform(-0.8, 0.8)
                 y = sc - sign * dist
                 r = rng.uniform(1.5, 2.7)
@@ -412,8 +480,8 @@ def foreshore(b, sc):
     )
     rng = np.random.default_rng(300 if west else 301)
     fine = b.lod == 0
-    spacing = (3.4, 8.0, 18.0)[b.lod]
-    count = (29, 12, 5)[b.lod]
+    spacing = 5.5 if b.phone else (3.4, 8.0, 18.0)[b.lod]
+    count = 17 if b.phone else (29, 12, 5)[b.lod]
     stations = np.linspace(rows[0, 0], rows[-1, 0], int(np.ceil(np.ptp(rows[:, 0]) / spacing)) + 1)
     previous = None
     rock = b['shore' if b.lod < 2 else 'concrete']
@@ -452,7 +520,7 @@ def guardrail(b, path, x, double=False):
             path.strip(b['paint'], x + side * d0, x + side * d1, h0, h1, flip=side > 0, ts=4.0)
         path.strip(b['paint'], x + side * 0.15, x + side * 0.15, 0.82, 0.70, flip=side < 0, ts=4.0)
     if b.lod == 0:
-        for s in np.arange(path.s[0] + 1.5, path.s[-1], 3.0):
+        for s in np.arange(path.s[0] + 1.5, path.s[-1], 6.0 if b.phone else 3.0):
             z = path.z_at(s)
             b['paint'].box(
                 (x - 0.065, s - 0.08, z), (x + 0.065, s + 0.08, z + 0.78), faces='xXyYZ', col=(0.64, 0.68, 0.70)
@@ -511,6 +579,20 @@ def anchorage(b, s, ground, cable_x, exposed_top, plan):
     for side in (-1, 1):
         x = side * cable_x
         width_head = 3.5 if length < 40 else 4.3
+        if b.lid == 'fsm':
+            # Exposed headwall of each splay chamber, above the buried gravity block.
+            # Keep the road between the two heads clear. Wing dimensions are estimates.
+            wx = side*(width/2-2.4)
+            y = inner + sign*5
+            high = exposed_top - 1.1
+            column(b['concrete'], (wx,y,0), 4.8, 10, lid, high, w_top=3.8, chamfer=0.55)
+            b.cbox((wx-2.1,y-5,lid),(wx+2.1,y+5,high))
+            if b.lod == 0:
+                b['concrete'].box((wx-2.1,y-5.1,high),(wx+2.1,y+5.1,high+0.25))
+                # Bolted steel collar around the backstay's entry into the chamber.
+                dz = (164 - exposed_top) / 210
+                entry = V(x, s-sign*1.1/(dz+0.02), exposed_top+1.05)
+                b['paint'].tube([entry,entry+V(0,-sign*1.3,dz*1.3)], 0.61, sides=10)
         levels = [
             (inner, exposed_top + 0.95),
             (s + sign * 4, exposed_top + 1.15),

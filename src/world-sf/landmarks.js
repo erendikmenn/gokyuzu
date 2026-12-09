@@ -24,30 +24,47 @@ function createGlow(maxCount, night = false) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+  if (night) geo.setAttribute('aBridge', new THREE.BufferAttribute(new Float32Array(maxCount), 1));
   geo.setDrawRange(0, 0);
   const mat = new THREE.ShaderMaterial({
     uniforms: { uScale: { value: 800 }, uMinPx: { value: 2.2 } },
     vertexShader: /* glsl */`
       attribute vec3 aColor; attribute float aSize;
+#ifdef LM_NIGHT
+      attribute float aBridge;
+      varying float vBridge;
+#endif
       uniform float uScale; uniform float uMinPx;
       varying vec3 vColor; varying float vFade;
       #include <common>
       #include <logdepthbuf_pars_vertex>
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_Position = projectionMatrix * mv;
         float px = aSize * uScale / max(-mv.z, 0.1);
+        float minPx = uMinPx;
 #ifdef LM_NIGHT
-        vFade = clamp(px / uMinPx, 0.0, 1.0);   // (night: a light smaller than the minimum sprite dims with its size, no 35 % floor)
+        vBridge = aBridge;
+        if (aBridge > 0.5 && mv.z < -0.1) {
+          // The fixture lies inside a luminaire or a rope widened by half a pixel.
+          // Move its depth to the near skin along the sightline, preserving screen XY and terrain occlusion.
+          float lift = min(0.9 + (-mv.z) / uScale, 4.0);
+          mv.xyz *= 1.0 - min(lift / (-mv.z), 0.45);
+          minPx = 3.5;
+        }
+        vFade = clamp(px / minPx, aBridge * 0.62, 1.0);
 #else
         vFade = clamp(px / uMinPx, 0.35, 1.0);
 #endif
-        gl_PointSize = clamp(px, uMinPx, 256.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp(px, minPx, 256.0);
         vColor = aColor;
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: /* glsl */`
       varying vec3 vColor; varying float vFade;
+#ifdef LM_NIGHT
+      varying float vBridge;
+#endif
       #include <common>
       #include <logdepthbuf_pars_fragment>
       void main() {
@@ -56,7 +73,13 @@ function createGlow(maxCount, night = false) {
         float r = length(d) * 2.0;
         if (r > 1.0) discard;
         float halo = exp(-r * r * 5.0);
-        float core = smoothstep(0.32, 0.0, r);
+        float core = 1.0 - smoothstep(0.0, 0.32, r);
+#ifdef LM_NIGHT
+        if (vBridge > 0.5) {
+          halo *= 1.0 - smoothstep(0.78, 1.0, r);
+          core = 1.0 - smoothstep(0.12, 0.55, r);
+        }
+#endif
         gl_FragColor = vec4(vColor * (halo * 0.9 + core * 1.6) * vFade, 1.0);
 #ifdef LM_NIGHT
         #include <colorspace_fragment>
@@ -65,7 +88,7 @@ function createGlow(maxCount, night = false) {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
   });
   // night (docs/visual/gece.md "bridge"): aColor is linear (THREE.Color converts the hex colours) but was written to
-  // the sRGB framebuffer as is, too dark and too saturated; the night program converts it (and drops the 35 % floor)
+  // the sRGB framebuffer as is, too dark and too saturated; the night program converts it.
   if (night) { mat.defines = { LM_NIGHT: 1 }; mat.customProgramCacheKey = () => 'lm-glow-night'; }
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;
@@ -77,11 +100,15 @@ function createGlow(maxCount, night = false) {
   return {
     points, lights,
     clear() { lights.length = 0; geo.setDrawRange(0, 0); },
-    add(worldPos, color, sizeM, period, duty, phase, intensity, kind) {
+    add(worldPos, color, sizeM, period, duty, phase, intensity, kind, bridgeFixture) {
       if (lights.length >= maxCount) return;
       const i = lights.length;
       pos.set([worldPos.x, worldPos.y, worldPos.z], i * 3);
       size[i] = sizeM;
+      if (night) {
+        geo.attributes.aBridge.setX(i, bridgeFixture ? 1 : 0);
+        geo.attributes.aBridge.needsUpdate = true;
+      }
       const c = new THREE.Color(color);
       lights.push({ r: c.r, g: c.g, b: c.b, period, duty, phase, intensity, kind });
       geo.setDrawRange(0, lights.length);
@@ -126,7 +153,7 @@ function necklaceLights(n) {
     for (let i = 1; i < cnt; i++) {
       const z = -n.half + (2 * n.half * i) / cnt, u = (z / n.half) ** 2;
       const color = n === NECKLACE.fsm && i % 3 !== 0 ? '#c8b9ff' : '#dbe8ff';
-      out.push({ p: [side * (n.midX + (n.saddleX - n.midX) * u), n.midY + (n.saddleY - n.midY) * u, z], c: color, s: 2.2, i: 0.9, k: 'lamp' });
+      out.push({ p: [side * (n.midX + (n.saddleX - n.midX) * u), n.midY + (n.saddleY - n.midY) * u, z], c: color, s: 2.6, i: 1.25, k: 'lamp' });
     }
   }
   return out;
@@ -214,7 +241,7 @@ export function prepareLandmarkStandIn(obj, lod, shadowsOn) {
   prepareMaterials(obj, { warn: [], lamp: [] }, { shadows: shadowsOn && lod < 2, cast: shadowsOn && lod === 0 });
 }
 
-function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
+export function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = cast;
@@ -222,15 +249,36 @@ function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     for (const m of mats) {
       const n = m.name || '';
+      if (n.includes('_emit')) {
+        m.userData.baseEmissive ??= m.emissiveIntensity;
+        const emitters = n.includes('warn') ? sink.warn : sink.lamp;
+        if (!emitters.includes(m)) emitters.push(m);
+      }
       // A prewarmed or shared material may already be prepared when the live night sink sees it.
       if (sink.bridge && !sink.bridge.has(m) &&
           (n.endsWith('_bridgeled') || (n.startsWith('bs_yss_') && n.endsWith('_cable')))) {
         let color = 0xfa2534;
         if (n.endsWith('_edge_bridgeled')) color = n.startsWith('bs_fsm_') ? 0xd4bbff : 0xff2921;
         if (n.endsWith('_suspender_cable')) color = 0x383842;
-        m.emissive.set(color);
-        m.emissiveIntensity = 0;
-        sink.bridge.add(m);
+        const day = m.userData.bridgeDay ??= m.emissive.clone().multiplyScalar(m.emissiveIntensity).toArray();
+        const night = new THREE.Color(color).multiplyScalar(n.endsWith('_edge_bridgeled') ? 1.35 : 0.82);
+        m.emissive.fromArray(day);
+        m.emissiveIntensity = 1;
+        if (n.endsWith('_tower_bridgeled')) {
+          const base = n.startsWith('bs_fsm_') ? 63 : 4;
+          const top = n.startsWith('bs_yss_') ? 330 : 165;
+          m.onBeforeCompile = sh => {
+            sh.vertexShader = 'varying float vTowerWash;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+              `#include <begin_vertex>
+               float h = (modelMatrix * vec4(position, 1.0)).y;
+               vTowerWash = mix(1.32, 0.48, smoothstep(${base}.0, ${top}.0, h));`);
+            sh.fragmentShader = 'varying float vTowerWash;\n' + sh.fragmentShader.replace(
+              '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= vTowerWash;');
+          };
+          m.customProgramCacheKey = () => `lm-tower-wash-${base}-${top}`;
+          m.needsUpdate = true;
+        }
+        sink.bridge.set(m, { day: new THREE.Color().fromArray(day), night });
       }
       if (m.userData.__lmPrepared) continue;
       m.userData.__lmPrepared = true;
@@ -239,10 +287,6 @@ function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
         m.alphaToCoverage = true;
       }
       if (n.endsWith('_blend')) { m.transparent = true; m.depthWrite = false; }
-      if (n.includes('_emit')) {
-        m.userData.baseEmissive = m.emissiveIntensity;
-        if (n.includes('warn')) sink.warn.push(m); else sink.lamp.push(m);
-      }
       if (n.includes('_glass')) { m.envMapIntensity = 1.4; }
       if (n.startsWith('bs_') && n.endsWith('_road') && m.map) m.map.anisotropy = 8;
       if (n.endsWith('_cable')) widenRopes(m);
@@ -287,7 +331,7 @@ function farMergeable(o) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.userData.lmFar) return false;
   const m = o.material, g = o.geometry, n = m.name || '';
   if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.alphaTest > 0 || m.opacity < 1 || m.flatShading || m.wireframe) return false;
-  if (n.endsWith('_cable') || n.endsWith('_clip') || n.endsWith('_blend') || n.includes('_glass') || n.includes('warn')) return false;
+  if (n.endsWith('_bridgeled') || n.endsWith('_cable') || n.endsWith('_clip') || n.endsWith('_blend') || n.includes('_glass') || n.includes('warn')) return false;
   if (m.envMapIntensity !== 1 || !m.toneMapped || !m.fog || m.visible === false || m.polygonOffset || !m.depthWrite || !m.depthTest || !m.colorWrite || m.blending !== THREE.NormalBlending) return false;
   if (!o.visible || o.renderOrder || !o.frustumCulled || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return false;
   for (const k of TEX_SLOTS) if (m[k]) return false;
@@ -300,7 +344,7 @@ const _col = new THREE.Vector3();
  *  thing only when the mesh → LOD transform keeps Y as it is (no tilt, no Y scale). */
 function anchorKeepsY(M) { _col.setFromMatrixColumn(M, 1); return Math.abs(_col.x) < 1e-6 && Math.abs(_col.y - 1) < 1e-6 && Math.abs(_col.z) < 1e-6; }
 /** Merge the mergeable meshes of an LOD object into one far mesh per face side; returns the draw calls saved. */
-function collapseLod(obj) {
+export function collapseLod(obj) {
   obj.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
   const bySide = new Map();
@@ -658,7 +702,7 @@ export async function createLandmarks(ctx) {
   readQuality(ctx.quality);
   const nightBridge = ctx.nightK > 0 && NIGHTFX.bridge && !(ctx.renderer && ctx.renderer.isWebGPURenderer);   // (WebGL only, like the rest of the night look)
   if (nightBridge) {
-    sink.bridge = new Set();
+    sink.bridge = new Map();
     for (const def of index.landmarks) {
       const necklace = NECKLACE[def.id];
       if (necklace || def.bridgeLights) def.lights = [
@@ -705,7 +749,7 @@ export async function createLandmarks(ctx) {
         }
         for (const L of def.lights || []) {
           q.set(L.p[0], L.p[1] + dy(L), L.p[2]).applyMatrix4(world);
-          glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn');
+          glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn', def.bridgeLights && L.k === 'lamp');
         }
         for (const poly of def.clear || []) clear.push(poly.map((p) => { q.set(p[0], 0, p[1]).applyMatrix4(world); return [q.x, q.z]; }));
       }
@@ -789,7 +833,7 @@ export async function createLandmarks(ctx) {
         night = THREE.MathUtils.clamp((0.12 - el) / 0.2, 0, 1);
       }
       for (const m of sink.lamp) m.emissiveIntensity = m.userData.baseEmissive * (0.02 + night);
-      if (nightBridge) for (const m of sink.bridge) m.emissiveIntensity = 0.72 * night;
+      if (nightBridge) for (const [m, colors] of sink.bridge) m.emissive.lerpColors(colors.day, colors.night, night);
       FAR.lamp.value = 0.02 + night;   // (merged far LODs: the same lamp factor)
       const blinkOn = ((t / 1.5) % 1) < 0.5;
       for (const m of sink.warn) m.emissiveIntensity = m.userData.baseEmissive * (blinkOn ? 1 : 0.05);
