@@ -448,6 +448,11 @@ def build(livery=None):
         if name.endswith('.png'):
             out.save(os.path.join(OUT, name), compress_level=6)
         elif ao_k == 0:
+            if livery == 'turkishstars':
+                # Keep the 4K coverage of thin lettering and tapered strokes. Rounding
+                # the final sRGB noise by at most 2/255 costs less in the KTX2 blocks.
+                levels = [min(255, 4 * ((value + 2) // 4)) for value in range(256)]
+                out = out.point(levels * 3)
             out.save(os.path.join(OUT, name), quality=100, keep_rgb=True)
         else:   # (a livery's LOD copy at 512²: in the hero profile it is UASTC, ~0.25 MB instead of ~1 MB at 1024²)
             n = 512 if livery else 1024

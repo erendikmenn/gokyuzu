@@ -166,6 +166,64 @@ Kıyaslarda fotoğraflar belirtilen kaynaklardan kırpılıp ölçeklendi. Özg�
 | L | Üst desenin sonraki yıllardaki görünümü, Ostrava 2026 | Jakub Hałun | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [SoloTurk F-16C Fighting Falcon at NATO Days 2026 in Ostrava, 20260919 1237 0988.jpg](<https://commons.wikimedia.org/wiki/File:SoloTurk_F-16C_Fighting_Falcon_at_NATO_Days_2026_in_Ostrava%2C_20260919_1237_0988.jpg>) |
 | M | Altın desenin arka-alt görünümü, 2018 | Dave_S. | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Turkish Air Force F-16C Fighting Falcon Solo Turk (42750256434).jpg](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_F-16C_Fighting_Falcon_Solo_Turk_(42750256434).jpg>) |
 
+### 3.7 Türk Yıldızları NF-5A desen haritası
+
+Modelin iki yanı 2016 Leeuwarden düzenine göre çizildi. **Sol yüzde İngilizce yazı ve izli kuyruk hilali, sağ yüzde Türkçe yazı ve sade hilal var.** Sağ yüzdeki bu fark hem tek kişilik 71-3048/3049’da hem iki kişilik 71-4026’da görülüyor. Model tek kişilik 71-3046’nın **7** pozisyonunu ve tankındaki **46** numarasını taşıyor. 2025 Konya görüntüsü üst kanat desenini okumak için kullanıldı.
+
+#### Fotoğraftan metreye
+
+Koordinatlar metre cinsindendir. `s` pitottan geriye, `y` sağ kanada, `z` yerden yukarı artar. Kanat kiriş oranı, aynı açıklıktaki hücum kenarında 0 ve firar kenarında 1’dir. Sadece boya ölçüldü.
+
+| Referans | Hizalama ve ölçüm |
+|---|---|
+| Sol yan A ve sağ yan P | Fotoğrafı 1000 piksel genişliğe indirip pitot, lüle merkezi ve kuyruk tepesinin iki köşesine iki boyutlu benzerlik dönüşümü oturttuk. A’da bu sıra (28,307), (899,397), (790,223), (837,228). P’de (935,322), (61,364), (175,200), (129,203). Ölçekler 60,73 ve 60,76 px/m, dört noktadaki RMS artıklar 0,042 ve 0,049 m. Yandan taşan tankın işaretleri kendi ön ve arka uçlarına göre yerleştirildi. |
+| Alt C ve D | Dünya koordinatındaki pitot, lüle, tank uçları ve görünen stabilatör ucuyla ölçekli ortografik kamera oturtuldu. Ön ve arka doğrultuda pitot–lüle çiftine ikinci bir düzlemsel benzerlik hizası yapıldı. Fotoğraf, Draco ağının alttan görünen yüzeyine geri örneklendi. Tüm uçaktaki ilk uyumun RMS artığı 0,40 ve 0,36 m. Bu yüzden kanat armasını ayrıca yerel köşe noktalarıyla ölçtük. |
+| Sol kanat altı C ve D | Kök ve uçtaki hücum/firar köşeleriyle kanat düzleminde yerel afin eşleme yapıldı. Dört köşedeki RMS artık, 900 px genişliğindeki çalışma kırpımlarında 1,5 ve 6,8 px. Yıldız merkezi iki görüntüden de yaklaşık (8,73; −2,60) m okunuyor. |
+| Üst E ve H | E’de çizginin yönü iki kanatta izlendi. H’de en alttaki uçağın sol kanadında kök ve tank yanından geçen yerel kirişlerin yüzdeleri okundu. Bütün uçağın eğik izdüşümü H’de yaklaşık 0,60 m artık veriyor. Üst şeridin sınırları için yerel kiriş kullanıldı. |
+
+#### Alt gövde ve sol kanat
+
+Kırmızı koniden sonra geniş bir **beyaz yaka**, ardından **dokuz ayrı beyaz yay** var. Yayların tepesi orta hatta buruna, iki kolu arkaya bakar. Arka sıralar giriş altından kanat köküne devam eder. Fotoğraf C’de orta hattan 0,22 m uzakta okunan beyaz aralıkların ilk ve sonuncusu 2,90–3,28 ve 8,94–9,10 m. D’de son aralık daha geride, yaklaşık 9,25–9,40 m görünür. Aşağıdaki değerler boyaya uygulanan yerleşimdir.
+
+| Bölge | Sıra | `s` aralığı, orta hattan 0,22 m uzakta |
+|---|---:|---|
+| Burun | Yaka | Kırmızı kapağın bitişinden 2,55’e kadar |
+| Ön gövde | 1–3 | 2,87–3,28 · 3,56–4,04 · 4,33–4,72 |
+| Girişe yaklaşım | 4–6 | 5,07–5,48 · 5,86–6,17 · 6,56–6,86 |
+| Giriş altı ve kanat kökü | 7–9 | 7,32–7,57 · 8,12–8,36 · 8,96–9,13 |
+
+Merkez aralığı 0,70–0,81 m, beyaz genişliği önde 0,39–0,48 m ve son sırada 0,17 m. Merkezdeki yuvarlak yay omuza doğru eğilir. Modelde orta hattan 0,35 m uzaktaki teğetin enine eksenle açısı istasyona göre yaklaşık 26–57° olur. Uçlar son 0,13 m açıklıkta incelir. Arka kollar modelde yaklaşık 10 m istasyonuna ulaşır. Gövde, kapılar ve kanat kökü aynı dünya koordinatındaki eğriyi örnekler.
+
+**Sol kanat altında tek bir beyaz işaret** bulunur. Modelde hilalin ön ucu (7,66; −2,27), arka boynuzu (8,84; −2,34), beş köşeli yıldızın merkezi (8,73; −2,60), dış yarıçapı 0,19 m. Ağız kanat ucuna, yıldız hafif arkaya bakar. Hilalin ön ucundaki iki dar kırmızı kesik üç beyaz iz oluşturur. Sağ kanat ve her iki stabilatörün altı düz kırmızıdır. [Alt yüzün ölçülü fotoğraf ve model kıyası](../../renders/aircraft/after/turkishstars_alt_kiyas.jpg)
+
+#### Üst yüz, yan yüzler ve küçük işaretler
+
+| İşaret | Modeldeki yer ve görünüş | Kaynak |
+|---|---|---|
+| Kanat üstü ok | İki kanatta birer ince kök ucu. Açıklık 1,52 / 2,06 / 2,60 / 3,06 / 3,52 m’de kırmızının kiriş merkezi sırasıyla %22 / 32 / 47 / 53 / 55, genişliği %1 / 4 / 14 / 21 / 27. Uca doğru beyaz kenarlı kırmızı kılıç genişler, geride açık gri alan kalır. | E, H |
+| Stabilatör üstü | Kökten uca kırmızı merkezin kiriş oranı %16 → %57, genişliği sıfırdan %24’e çıkar. Açık gri arka saha ile kırmızı arasında beyaz boşluk var. | E, H |
+| Burun ve gövde şeridi | Koni üstte/altta s ≈ 1,61, yan ortasında en çok 1,70. Yan şerit s ≈ 2,62’de sivrilir, girişte yaklaşık z 1,15–1,69’a genişler. Üst ince çizgi s ≈ 4,2’den itibaren görünür. Giriş üstündeki arka şerit kuyruğa bağlanır. | A, B, F, P |
+| Kuyruk | Sol yüzde yaklaşık 0,94 m dış çaplı hilalden çıkan üç ince iz ve temsilî uçaklar, açıklıkta yıldız. Sağ yüzde sade 0,82 m çaplı hilal ve arkadaki yıldız, grubun merkezi yaklaşık (12,60; 2,68). Üst kenardaki koyu kırmızı şapka z ≈ 3,90–3,95’te başlar. Kök kırmızı. | A, B, N, P |
+| Takım ve kuvvet yazıları | Kırmızı şeritte beyaz eğik kalın başlık, merkez (5,15; 1,49), toplam genişlik solda 0,86, sağda 0,90 m. Sol “TURKISH STARS”, sağ “TÜRK YILDIZLARI”. Arka beyaz gövdede koyu dar karakterler, merkez (11,06; 1,50), genişlik 1,56 / 1,63 m. Sol “TURKISH AIR FORCE”, sağ “TÜRK HAVA KUVVETLERİ”. Arial Bold Italic ve DIN Alternate Bold kullanıldı. | A, B, N, P |
+| Rozet, sayı ve tank | Giriş gerisindeki 0,22 m kalkan (6,24; 1,47), kuvvet yazısı gerisindeki 0,20 m rozet (12,20; 1,48). Sırttaki açık gri 7 yaklaşık 0,56 × 0,38 m, merkez (6,66; 2,30). Kırmızı tankta ince ayrı bir uç bandı görünmüyor. Dış yüzde s 7,50’de sekiz küçük yıldız (1+2+3+2), s 8,98’de “46” ve ay-yıldız. İşaret sayının arkasında kalır, iki yüzde okuma sırası tersidir. | A, B, F, N, P |
+
+Hilal, izler ve rozetler geometrik, temsilî çizimlerdir. Pilot adı ve imza kullanılmadı. Perspektif, parlama, tankın ana gövdeden uzaklığı ve farklı uçakların pozisyon numaraları ölçüm belirsizliğinin başlıca nedenleridir. [Çok açılı fotoğraf kıyası](../../renders/aircraft/after/turkishstars_foto_kiyas.jpg) · [Oyun içi önce/sonra](../../renders/aircraft/after/turkishstars_once_sonra.jpg)
+
+#### Fotoğraf künyeleri
+
+| Kod | Okunan yüzey | Fotoğrafçı | Lisans | Commons dosyası |
+|---|---|---|---|---|
+| A | 71-3046, sol yan. İngilizce yazılar, izli kuyruk, 7 ve tank 46. | Gerard van der Schaaf | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Turkish Stars, Canadair NF-5A, 71-3046 - 2016 KLu Open Dagen](<https://commons.wikimedia.org/wiki/File:Turkish_Stars,_Canadair_NF-5A,_71-3046_-_2016_KLu_Open_Dagen.jpg>) |
+| B | 71-4026, sağ arka üç çeyrek. Türkçe yazılar, sade kuyruk ve tank numarası sırası. | Gerard van der Schaaf | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [2016 KLu Open Dagen - 71-4026 (28417215355)](<https://commons.wikimedia.org/wiki/File:2016_KLu_Open_Dagen_-_71-4026_%2828417215355%29.jpg>) |
+| C | Ön-alt üç çeyrek. Burun yakası, karın yaylarının sivrilen kolları ve sol kanat arması. | ErdenizS | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | [Turkish Stars 23-04-2017 Antalya](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_23-04-2017_Antalya.jpg>) |
+| D | Arka-alt görünüş. Yay sayısı, arka bitiş, sol kanat yıldızı ve düz kırmızı sağ kanat. | Erdeniz Sanlav | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Turkish Stars NF-5 (53713863074)](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_NF-5_%2853713863074%29.jpg>) |
+| E | Yatıştaki üç uçak. Kanat ve stabilatör üstündeki şeritlerin yönü. | Hnapel | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [NF-5 fighter jets in close formation, 2016 RNAF airshow](<https://commons.wikimedia.org/wiki/File:NF-5_fighter_jets_in_close_formation,_2016_RNAF_airshow.jpg>) |
+| F | Yerde ön üç çeyrek. Kırmızı giriş dudağı, burun kapağı ve kalkan. | CeeGee | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [TurkishStars Teknofest2019 (12)](<https://commons.wikimedia.org/wiki/File:TurkishStars_Teknofest2019_%2812%29.jpg>) |
+| H | Konya 2025, sol üst. Uca doğru genişleyen ok, gri alan, beyaz kenarlar ve stabilatör. | Jim van de Burgt | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | [Turkish Stars in Konya, 2025](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_in_Konya,_2025.jpg>) |
+| J | Leeuwarden, alt görünüşte dört uçak. Merkezden yanlara yön ve takım genelinde tekrar. | Frans Berkelaar | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Turkish Stars - NF-5 - Vliegbasis Leeuwarden (27568783281)](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_-_NF-5_-_Vliegbasis_Leeuwarden_%2827568783281%29.jpg>) |
+| N | 71-3048, sağ arka. Kuvvet adının ve rozetin sırası, sade sağ kuyruk. | Gerard van der Schaaf | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [2016 KLu Open Dagen - 71-3048 (28417216315)](<https://commons.wikimedia.org/wiki/File:2016_KLu_Open_Dagen_-_71-3048_%2828417216315%29.jpg>) |
+| P | 71-3049, sağ yan. Türkçe satır, sade hilal/yıldız ve koyu kuyruk ucu. | Gerard van der Schaaf | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [2016 KLu Open Dagen - 71-3049 (28312169182)](<https://commons.wikimedia.org/wiki/File:2016_KLu_Open_Dagen_-_71-3049_%2828312169182%29.jpg>) |
+
 ## 4. Gösteri dumanı (`src/app/smoke.js`)
 
 - **Çizim:** tek `InstancedMesh`, birim dörtgen. Instanced öznitelikler `aP0`, `aP1` (segment uçları), `aT` (doğum zamanları) ve `aCol` (renk + canlı bayrağı).

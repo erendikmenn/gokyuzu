@@ -4,14 +4,31 @@ Published with the game and the asset pack by the owner's decision (2026-12-09),
 scheme and the insignia of the Turkish Air Force and the Türk Yıldızları team belong to their owners; this is an
 unofficial fan depiction (ASSETS-LICENSE.md, "Display-team liveries").
 
-m3 (2026-12-09): rebuilt from measurements. The side view was rectified into model coordinates (s m aft of the pitot
-tip, z m above ground; similarity fit on the pitot, nozzle exit and fin-tip corners, ~117 px/m, residual < 3 cm) from
-"Turkish Stars, Canadair NF-5A, 71-3046 - 2016 KLu Open Dagen" (Gerard van der Schaaf, CC BY 2.0, Wikimedia Commons);
-the band / nose / grey panel / fin emblem / lettering positions below are read off that map. Under surfaces after
-"Turkish Stars NF-5 (53713863074)" (CC BY 2.0, 2017) and "Turkish Stars 23-04-2017 Antalya" (CC BY-SA 2.0); upper
-surfaces after "5. Islamic Solidarity Games 2021 Konya opening ceremony Turkish Stars 20220809 1" (CC BY 2.0),
-"Turkish Stars Aerobatic Team" (CC BY-SA 4.0, 2019) and "Turkish Stars in Konya, 2025" (CC0); Turkish-language
-lettering after "2016 KLu Open Dagen - 71-4026" (CC BY 2.0). See docs/aircraft/akrobasi.md (desen haritası).
+The 2016–2025 display scheme is painted in model metres. Side fits use pitot, nozzle and fin-tip corners.
+Two independent underside views establish the pitch and direction of the belly scallops and the port-wing
+mark. The two sides carry different languages and fin emblems. Measurements, uncertainties, photographic
+credits and links are in docs/aircraft/akrobasi.md §3.7. Shape references (Wikimedia Commons):
+
+  A. Turkish Stars, Canadair NF-5A, 71-3046 - 2016 KLu Open Dagen — Gerard van der Schaaf, CC BY 2.0
+     https://commons.wikimedia.org/wiki/File:Turkish_Stars,_Canadair_NF-5A,_71-3046_-_2016_KLu_Open_Dagen.jpg
+  B. 2016 KLu Open Dagen - 71-4026 (28417215355) — Gerard van der Schaaf, CC BY 2.0
+     https://commons.wikimedia.org/wiki/File:2016_KLu_Open_Dagen_-_71-4026_%2828417215355%29.jpg
+  C. Turkish Stars 23-04-2017 Antalya — ErdenizS, CC BY-SA 2.0
+     https://commons.wikimedia.org/wiki/File:Turkish_Stars_23-04-2017_Antalya.jpg
+  D. Turkish Stars NF-5 (53713863074) — Erdeniz Sanlav, CC BY 2.0
+     https://commons.wikimedia.org/wiki/File:Turkish_Stars_NF-5_%2853713863074%29.jpg
+  E. NF-5 fighter jets in close formation, 2016 RNAF airshow — Hnapel, CC BY-SA 4.0
+     https://commons.wikimedia.org/wiki/File:NF-5_fighter_jets_in_close_formation,_2016_RNAF_airshow.jpg
+  F. TurkishStars Teknofest2019 (12) — CeeGee, CC BY-SA 4.0
+     https://commons.wikimedia.org/wiki/File:TurkishStars_Teknofest2019_%2812%29.jpg
+  H. Turkish Stars in Konya, 2025 — Jim van de Burgt, CC0
+     https://commons.wikimedia.org/wiki/File:Turkish_Stars_in_Konya,_2025.jpg
+  J. Turkish Stars - NF-5 - Vliegbasis Leeuwarden (27568783281) — Frans Berkelaar, CC BY 2.0
+     https://commons.wikimedia.org/wiki/File:Turkish_Stars_-_NF-5_-_Vliegbasis_Leeuwarden_%2827568783281%29.jpg
+  N. 2016 KLu Open Dagen - 71-3048 (28417216315) — Gerard van der Schaaf, CC BY 2.0
+     https://commons.wikimedia.org/wiki/File:2016_KLu_Open_Dagen_-_71-3048_%2828417216315%29.jpg
+  P. 2016 KLu Open Dagen - 71-3049 (28312169182) — Gerard van der Schaaf, CC BY 2.0
+     https://commons.wikimedia.org/wiki/File:2016_KLu_Open_Dagen_-_71-3049_%2828312169182%29.jpg
 
 Emblems and lettering are representative drawings (resmî işaretlerin temsilî kopyası): geometric crescent / star /
 jets, system fonts, a plain shield and a plain round badge; the pilot's name and the signature on the spine are left
@@ -30,7 +47,7 @@ SPINE = '#8e9399'               # dorsal panel behind the canopy, lower aft swoo
 INK = '#202326'
 NUMBER = '46'                   # tip-tank number (tail number of 71-3046)
 POSITION = '7'                  # formation position on the spine (71-3046 flew as no. 7 in 2016)
-F_TEAM = '/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf'
+F_TEAM = '/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf'
 F_AF = '/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf'
 F_NUM = '/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf'
 
@@ -177,37 +194,87 @@ def af_badge(d=0.20):
     return im, d
 
 
-def team_name(cap=0.085):
-    """'TÜRK ☾ YILDIZLARI': rounded bold capitals with a crescent and star between the words (white)."""
-    a, wa = text('TÜRK', cap, F_TEAM, (255, 255, 255))
-    b, wb = text('YILDIZLARI', cap, F_TEAM, (255, 255, 255))
-    cs, wc = crescent_star(cap * 1.9, star_dx=0.55, star_r=0.30, thick=0.22)
-    gap = cap * 0.25
-    W = wa + gap + wc + gap + wb
-    im = Image.new('RGBA', (int(W * PPM) + 4, int(cap * 2.1 * PPM)), (0, 0, 0, 0))
-    base = int((im.height + cap * PPM) / 2)                  # letters' baseline: caps centred on the image
-    im.alpha_composite(a, (0, base - a.height))
-    im.alpha_composite(cs, (int((wa + gap) * PPM), (im.height - cs.height) // 2))
-    im.alpha_composite(b, (int((wa + gap + wc + gap) * PPM), base - b.height))
-    return im, W
+def team_name(words, emblem, cap=0.085):
+    """Italic inscription crossing the central crescent; visible capital height is independent of total width."""
+    left, _ = text(words[0], cap, F_TEAM, hx(WHITE))
+    right, _ = text(words[1], cap, F_TEAM, hx(WHITE))
+    mark = emblem.crop(emblem.getbbox())
+    mark.thumbnail((round(.185 * PPM), round(.195 * PPM)), Image.Resampling.LANCZOS)
+    w = left.width + right.width + round(.09 * PPM)
+    im = Image.new('RGBA', (w, round(.21 * PPM)))
+    im.alpha_composite(mark, (left.width, (im.height - mark.height) // 2))
+    for tile, x in ((left, 0), (right, w - right.width)):
+        im.alpha_composite(tile, (x, (im.height - tile.height) // 2))
+    return im
 
 
-def formation_stars(w=0.20):
-    """Seven small white stars in an arrowhead (the team's formation), on the tip tanks."""
-    c = Canvas(w, w * 0.8)
-    for u, v in ((0.85, 0.5), (0.62, 0.70), (0.62, 0.30), (0.39, 0.90), (0.39, 0.10), (0.39, 0.5), (0.16, 0.5)):
-        c.star(u * w, v * c.h, w * 0.085)
-    return c.image((255, 255, 255)), w
+def formation_stars(w=.22):
+    """Eight small white marks in the 1/2/3/2 arrangement visible on tank 46."""
+    c = Canvas(w, w * .56)
+    for y, xs in ((.88, (.50,)), (.64, (.29, .71)), (.39, (.08, .50, .92)), (.14, (.29, .71))):
+        for x in xs:
+            c.star(x * w, y * c.h, w * .077)
+    return c.image(hx(WHITE)), w
 
 
-def tank_number(cap=0.10):
-    n, wn = text(NUMBER, cap, F_TEAM, (255, 255, 255))
-    cs, wc = crescent_star(cap * 1.05, star_dx=0.66, star_r=0.30)
-    W = wn + cap * 0.10 + wc
-    im = Image.new('RGBA', (int(W * PPM) + 4, max(n.height, cs.height) + 4), (0, 0, 0, 0))
-    im.alpha_composite(n, (0, (im.height - n.height) // 2))
-    im.alpha_composite(cs, (int((wn + cap * 0.10) * PPM), (im.height - cs.height) // 2))
-    return im, W
+def tank_number(side):
+    digits, _ = text(NUMBER, .12, F_NUM, hx(WHITE))
+    badge, _ = crescent_star(.12)
+    if side > 0:
+        badge = badge.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    pieces = (digits, badge) if side < 0 else (badge, digits)
+    gap = round(.012 * PPM)
+    im = Image.new('RGBA', (sum(i.width for i in pieces) + gap, max(i.height for i in pieces)))
+    im.alpha_composite(pieces[0], (0, (im.height - pieces[0].height) // 2))
+    im.alpha_composite(pieces[1], (pieces[0].width + gap, (im.height - pieces[1].height) // 2))
+    return im
+
+
+def underwing_emblem():
+    """Port lower wing, seen from below. Path points are (station, distance from centreline), in metres."""
+    s0, s1, y0, y1 = 7.45, 9.0, 1.48, 2.88
+    c = Canvas(y1 - y0, s1 - s0)
+    def xy(p):
+        return (p[1] - y0, s1 - p[0])
+    def curve(start, segments, value):
+        pts = [xy(start)]
+        for ctrl1, ctrl2, end in segments:
+            p = np.array([start, ctrl1, ctrl2, end])
+            for u in np.linspace(0, 1, 33)[1:]:
+                v = 1 - u
+                pts.append(xy((v**3, 3*u*v*v, 3*u*u*v, u**3) @ p))
+            start = end
+        c.poly(pts, value)
+    # A single sweep opening outboard, with two tapering cut-outs at its forward horn.
+    curve((7.66, 2.27), [((7.72, 1.51), (8.74, 1.35), (8.84, 2.34)),
+                          ((8.50, 1.76), (8.01, 1.72), (7.82, 2.36)),
+                          ((7.75, 2.33), (7.69, 2.28), (7.66, 2.27))], 255)
+    for ds, dy in ((0., 0.), (.07, .045)):
+        curve((7.68+ds, 2.34+dy), [((7.70+ds, 2.19+dy), (7.77+ds, 1.99+dy), (7.95+ds, 1.88+dy)),
+                                     ((7.83+ds, 2.01+dy), (7.76+ds, 2.21+dy), (7.73+ds, 2.35+dy))], 0)
+    c.star(*xy((8.73, 2.60)), .192, rot=math.radians(-81))
+    return c.image(hx(WHITE)), c.w, ((s0 + s1) / 2, (y0 + y1) / 2)
+
+
+def belly_bands(T, under):
+    """Measured white intervals at |y|=.22 m, carried continuously over the belly, doors and wing roots."""
+    coverage = np.zeros(T.M, np.float32)
+    selection = (under > 0) & (T.s < 10.8) & (T.ay < .98)
+    station, span = T.s[selection], T.ay[selection]
+    # Each apex is forward of its two horns. A filleted V gives a round apex and straighter outer arms.
+    sweep = np.sqrt(span**2 + .34**2) - math.hypot(.22, .34)
+    slope = np.interp(station, (2., 5., 6.7, 9.9), (.68, 1.05, 1.55, 2.12))
+    u = station - slope * sweep
+    reach = np.interp(station, (2.0, 5.3, 6.3, 8.5, 10.8), (.39, .52, .67, .84, .94))
+    taper = T.s01(reach, reach - .13, span)
+    w = T.s01(2.556, 2.544, u)  # continuous white collar immediately behind the red nose
+    for start, end in ((2.87, 3.28), (3.56, 4.04), (4.33, 4.72), (5.07, 5.48),
+                       (5.86, 6.17), (6.56, 6.86), (7.32, 7.57), (8.12, 8.36), (8.96, 9.13)):
+        half_width = (end - start) * .5 * taper
+        distance = half_width - np.abs(u - (start + end) * .5)
+        w = np.maximum(w, T.s01(-.006, .006, distance) * T.s01(0, .04, taper))
+    coverage[selection] = w
+    return coverage * under
 
 
 # ------------------------------------------------------------------------------------------------ the paint
@@ -225,39 +292,16 @@ def paint(T):
     f = T.fus.astype(np.float32)
     e = 0.009                                               # edge softness (m): crisp paint lines
     side = np.abs(ny) > 0.12
-    bot = T.ft.bot_at(s)
 
-    # --- nose cone: red to s 1.60 at the top and bottom, a point aft to s 1.78 at mid-height (photo 71-3046)
-    peak = np.clip(1 - np.abs(z - 1.50) / 0.13, 0, 1) * (np.abs(ny) > 0.3)
-    nose_end = 1.62 + 0.0 * peak
-    put(red, f * s01(nose_end + e, nose_end - e, s))
-
-    # --- belly: red under the whole fuselage aft of the nose cone
-    nzu = np.interp(s, [8.5, 10.0], [-0.50, -0.66])
-    under = s01(nzu, nzu - 0.10, nz) * (s > 1.6)
-    put(red, f * under)
-
-    # --- forward lower fuselage zebra (s 1.8-5.95): bands bowed toward the nose under the belly, sweeping aft and
-    #     thinning as they climb the lower side to just below the cheat band (2017 under-views; 2016 side view)
+    # The red cap has a mildly scalloped base. Its central tip extends aft on the sides.
+    nose_end = 1.61 + .085 * np.exp(-((z-1.49)/.075)**2) * np.abs(ny)
     kb = [2.62, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 5.95]
     lo = np.interp(s, kb, [1.445, 1.36, 1.29, 1.23, 1.19, 1.16, 1.15, 1.15])
     hi = np.interp(s, kb, [1.445, 1.47, 1.49, 1.52, 1.56, 1.61, 1.66, 1.69])
-    # (the 2016 beam-on photo shows the sides under the band white: the zebra stays on the downward-facing skin)
-    u = np.clip((nz + 1.0) / 0.50, 0, 1)                                # 0 keel .. 1 where the skin faces sideways
-    zone = f * (s > nose_end + 0.02) * (s < 5.95) * s01(-0.42, -0.55, nz)
-    P = 0.60
-    ph = (s - 1.86 + 0.16 * (ay / 0.42) ** 2 + 0.22 * u ** 1.5) / P
-    fr = ph - np.floor(ph)
-    rf = 0.47 - 0.22 * u
-    is_red = s01(rf + 0.012 / P, rf - 0.012 / P, fr) * (ph > 0) * (ph < 6.95)
-    put(white, zone)
-    put(red, zone * is_red)
-
-    # --- aft of the intakes, under the centre fuselage: thin white arcs on the red (s 6.0-8.9)
-    ph2 = (s - 6.02 + 0.55 * (ay / 0.55) ** 2) / 0.50
-    fr2 = ph2 - np.floor(ph2)
-    arcs = s01(0.0, 0.015, fr2) * s01(0.19, 0.17, fr2) * (ph2 > 0) * (ph2 < 5)
-    put(white, f * under * arcs * (s > 5.95) * (s < 8.9) * (ay < 0.62))
+    nzu = np.interp(s, [5.45, 6.6, 9.6, 10.4], [-.74, -.25, -.28, -.65])
+    under = f * s01(nzu+.03, nzu-.08, nz)
+    put(red, under)
+    put(red, f * s01(nose_end + e, nose_end - e, s))
 
     # --- cheat band: point at s 2.62, widening to the intake lip
     band = s01(lo - e, lo + e, z) * s01(hi + e, hi - e, z) * (s > 2.60) * (s < 5.97) * side
@@ -295,38 +339,60 @@ def paint(T):
     # --- fin + rudder red down to the fuselage band (photo 71-3046: no grey wedge at the rudder root);
     #     stabilators: red undersides, white top with a red stripe behind the leading edge
     put(red, T.fin.astype(np.float32))
+    tip_height = np.interp(s, [12.40, 13.15], [3.95, 3.90])
+    put(T.hex('#5d1021'), T.fin * s01(12.40, 12.45, s) * s01(tip_height-.006, tip_height+.006, z))
     put(red, (T.stab & (nz < 0)).astype(np.float32))
-    xs = (s - G.stab_le(ay)) / np.maximum(G.stab_chord(ay), 0.3)
-    put(red, (T.stab & (nz >= 0)) * s01(0.08, 0.095, xs) * s01(0.20, 0.185, xs))
     put(red, T.tank.astype(np.float32))
-    # wings: red undersides; white top with a red stripe behind the leading edge, root to tip
     c = G.wing_chord(np.clip(ay, 0, G.WING_SEMI))
-    x = (s - G.wing_le(np.clip(ay, 0, G.WING_SEMI))) / np.maximum(c, 0.3)
+    xw = (s - G.wing_le(np.clip(ay, 0, G.WING_SEMI))) / np.maximum(c, .3)
+    xs = (s - G.stab_le(ay)) / np.maximum(G.stab_chord(ay), .3)
     put(red, T.wing * (nz < 0))
-    put(red, T.wing * (nz >= 0) * s01(0.095, 0.105, x) * s01(0.195, 0.185, x))
+    for surface, chord, x, stations, centers, widths in (
+        (T.wing, c, xw, [.84, 1.52, 2.06, 2.60, 3.06, 3.52, 3.74],
+         [.15, .22, .32, .47, .53, .55, .56], [0, .012, .039, .14, .21, .27, .27]),
+        (T.stab, G.stab_chord(ay), xs, [.25, .8, 1.45, 2.14],
+         [.16, .25, .41, .57], [0, .033, .09, .24]),
+    ):
+        upper = surface & (nz >= 0)
+        center = np.interp(ay, stations, centers)
+        width = np.interp(ay, stations, widths)
+        # Light grey rear field, white channels either side of the tapered red sweep.
+        aft = x - center - width / 2
+        put(T.hex('#d4d6d3'), upper * s01(.055, .12, aft) * s01(1., .90, x))
+        dist = (.5 * width - np.abs(x-center)) * np.maximum(chord, .3)
+        put(red, upper * s01(-.004, .004, dist) * s01(.001, .014, width))
 
+    underside = np.maximum(under, (T.wing & (nz < 0) & (ay < .98)).astype(np.float32))
+    put(white, belly_bands(T, underside) * s01(nose_end-e, nose_end+e, s))
     rgb = col
-    # ------------------------------------------------------------------------------------------- markings
     fe, fw, fc = fin_emblem()
     T.stamp(rgb, fe, 'side', fc, fw, side=-1, mask=T.fin)
-    T.stamp(rgb, fe.transpose(Image.FLIP_LEFT_RIGHT), 'side', fc, fw, side=1, mask=T.fin)
-    # under the LEFT wing only: crescent opening outboard-aft, star outboard (2017 under-views)
-    cs, cw = crescent_star(1.05, star_dx=0.78, star_r=0.24)
-    T.stamp(rgb, cs, 'bottom', (8.58, 2.45), cw, side=-1, mask=T.wing, angle=-28)
-    tn, tw = team_name()
-    sh, shw = team_shield()
-    af, afw = text('TÜRK HAVA KUVVETLERİ', 0.100, F_AF, hx(INK))
-    bd, bdw = af_badge()
-    num, numw = text(POSITION, 0.62, F_NUM, hx('#5f656c'))
-    fs, fsw = formation_stars()
-    tk, tkw = tank_number()
-    for sd in (1, -1):
-        T.stamp(rgb, tn, 'side', (4.93, 1.497), tw, side=sd, mask=T.fus)
-        T.stamp(rgb, sh, 'side', (6.20, 1.48), shw, side=sd, mask=T.fus)
-        T.stamp(rgb, af, 'side', (11.08, 1.475), afw, side=sd, mask=T.fus)
-        T.stamp(rgb, bd, 'side', (12.30, 1.48), bdw, side=sd, mask=T.fus)
-        T.stamp(rgb, num, 'side', (6.80, 2.26), numw, side=sd, mask=T.fus, facing=0.05)
+    # The right fin has a plain crescent with an aft star, in both single- and two-seat photos.
+    simple, sw = crescent_star(.82, star_dx=1.04, star_r=.42, thick=.34)
+    T.stamp(rgb, simple.transpose(Image.Transpose.FLIP_LEFT_RIGHT), 'side', (12.60, 2.68), sw, side=1, mask=T.fin)
+    emblem, width, anchor = underwing_emblem()
+    T.stamp(rgb, emblem, 'bottom', anchor, width, side=-1, mask=T.wing)
+
+    shield, shw = team_shield(.22)
+    badge, bdw = af_badge(.20)
+    num, _ = text(POSITION, .38, F_NUM, hx('#92979a'))
+    num = num.resize((round(.56 * PPM), num.height), Image.Resampling.LANCZOS)
+    stars, starw = formation_stars()
+    for sd, words, team_width, service, service_width in (
+        (-1, ('TURKISH', 'STARS'), .86, 'TURKISH AIR FORCE', 1.56),
+        (1, ('TÜRK', 'YILDIZLARI'), .90, 'TÜRK HAVA KUVVETLERİ', 1.63),
+    ):
+        team = team_name(words, fe)
+        lettering, _ = text(service, .115, F_AF, hx(INK))
+        # Match the measured width without squashing the Turkish diacritics into the stripe.
+        height = max(1, round(lettering.width * (.135 if sd > 0 else .112) / service_width))
+        lettering = lettering.resize((lettering.width, height), Image.Resampling.LANCZOS)
+        T.stamp(rgb, team, 'side', (5.15, 1.49), team_width, side=sd, mask=T.fus)
+        T.stamp(rgb, shield, 'side', (6.24, 1.47), shw, side=sd, mask=T.fus)
+        T.stamp(rgb, lettering, 'side', (11.06, 1.50), service_width, side=sd, mask=T.fus)
+        T.stamp(rgb, badge, 'side', (12.20, 1.48), bdw, side=sd, mask=T.fus)
+        T.stamp(rgb, num, 'side', (6.66, 2.30), .56, side=sd, mask=T.fus, facing=.05)
         outer = T.tank & (T.y * sd > 0)
-        T.stamp(rgb, fs, 'side', (7.50, 1.12), fsw, side=sd, mask=outer)
-        T.stamp(rgb, tk, 'side', (8.98, 1.11), tkw, side=sd, mask=outer)
+        T.stamp(rgb, stars, 'side', (7.50, 1.12), starw, side=sd, mask=outer)
+        T.stamp(rgb, tank_number(sd), 'side', (8.98, 1.12), .42, side=sd, mask=outer)
     return rgb
