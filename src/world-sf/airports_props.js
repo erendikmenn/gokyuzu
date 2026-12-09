@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isNetworkError } from '../core/assets.js';
 import { airportFiles } from './airports_ground.js';
 import { setColliderOff } from './colliders.js';
-import { proxyCaster, proxyGeometry, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
+import { proxyCaster, proxyGeometry, proxiesSupported, shadowProxy, shadowSideOf } from '../core/shadow-proxy.js';
 
 const ROOT = new URL('../../', import.meta.url).href;
 const NEAR_DIST = 900;
@@ -286,6 +286,7 @@ class NearSet {
     if (proxiesOn()) for (const im of this.meshes) if (proxyCaster(im, { instanced: true })) { const k = shadowSideOf(im.material); if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(im); }
     for (const [side, list] of bySide) {
       if (list.length < 2) continue;
+      if (!proxiesSupported(renderer)) break;   // (node path: no proxy, no geometry copy)
       const px = shadowProxy(renderer, proxyGeometry(list.map((im) => im.geometry)), side, Math.max(1, capacity));
       if (!px) break;
       px.name = `apt-prop-${name}-shadow`;

@@ -75,7 +75,10 @@ git only (no live file copies), and through a one-way asset copy for what git do
      plan.json, out/, report.md), copied back to `~/gokyuzu-perf-results/<run id>/` (`MM_RESULTS`), without the exported
      roots and without job.sh (it holds the full command). meta.json never names the machine or the arguments: host is
      the fixed label `MM_LABEL` (default `macmini`), command is the program, the argument count and a sha256 of the
-     full command. Waits by default; `--detach` returns at once, `--fetch <run id>` copies later. `--status` shows the queue,
+     full command. `--fetch` also cleans what an older run left (meta.json, job.sh); `--scrub` cleans every result
+     already in `~/gokyuzu-perf-results`. run.log, report.md and out/ are the job's own output, unfiltered: a command
+     that prints a URL, a token or a path (e.g. a server started with `--assets-from <url>`) brings it back there; keep
+     secrets out of arguments and output, and check run.log before sharing a result. Waits by default; `--detach` returns at once, `--fetch <run id>` copies later. `--status` shows the queue,
      `--install` (re)installs the queue script on the mini.
 4. **Queue: one job at a time.** `~/bin/mm-queue` (source `tools/perf/mm-queue.sh`) runs jobs first-come first-served
    under the lock `~/queue/lock`; a dead job's ticket or lock is cleared by the next waiter. Long jobs started by hand

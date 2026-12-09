@@ -64,7 +64,7 @@ function proxyMaterial(side) {
  */
 export function shadowProxy(renderer, geometry, side, instances = 0) {
   renderer = renderer || HOST;
-  if (!renderer || renderer.isWebGPURenderer || !renderer.shadowMap) return null;
+  if (!proxiesSupported(renderer)) return null;
   const flag = passFlag(renderer);
   const mesh = instances > 0 ? new THREE.InstancedMesh(geometry, proxyMaterial(side), instances) : new THREE.Mesh(geometry, proxyMaterial(side));
   const test = mesh.intersectsFrustum;
@@ -75,6 +75,13 @@ export function shadowProxy(renderer, geometry, side, instances = 0) {
   mesh.raycast = () => {};   // (not a surface: picking and collision see the real meshes)
   mesh.intersectsFrustum = function (frustum) { return flag.in && test.call(this, frustum); };
   return mesh;
+}
+
+/** Would shadowProxy make a proxy on this renderer (null: the host)? Callers test it before building the proxy's
+ *  geometry (proxyGeometry copies every position: wasted work on the node path). */
+export function proxiesSupported(renderer) {
+  const r = renderer || HOST;
+  return !!r && !r.isWebGPURenderer && !!r.shadowMap;
 }
 
 /** Positions + indices of several geometries in one (each geometry's vertices keep their order, one after another). */
