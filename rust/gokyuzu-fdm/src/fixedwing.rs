@@ -158,7 +158,7 @@ pub struct FwSpec {
     pub g_max_sink: f64, pub g_stroke: f64, pub g_rolling: f64, pub g_rolling_grass: f64, pub g_brake: f64,
     pub g_lateral: f64, pub g_breakaway: f64, pub max_touchdown_bank: f64,
     // fcs bits the model reads
-    pub takeoff_trim: f64, pub trim_range: Option<(f64, f64)>, pub tvc: Option<(f64, f64)>, pub shaker_cl: f64,
+    pub takeoff_trim: f64, pub trim_range: Option<(f64, f64)>, pub tvc: Option<(f64, f64)>, pub shaker_cl: f64, pub stall_warner: bool,
     pub cl_alpha_prot: f64, pub pitch_max_low_floor: f64, pub alpha_limit: f64, pub alpha_hold_margin: f64,
     pub thrust_exp: f64, pub thrust_line_y: f64,
     // autobrake
@@ -376,7 +376,7 @@ impl FixedWing {
             takeoff_trim: fcs.f_or("takeoffTrim", 0.0),
             trim_range: if tr.truthy() { Some((tr.at(0).num().unwrap_or(f64::NAN), tr.at(1).num().unwrap_or(f64::NAN))) } else { None },
             tvc: if tvc.truthy() { Some((tvc.f_or("max", f64::NAN), tvc.f_or("arm", f64::NAN))) } else { None },
-            shaker_cl: fcs.f_or("shakerCL", 0.9),
+            shaker_cl: fcs.f_or("shakerCL", 0.9), stall_warner: fcs.get("stallWarner").truthy(),
             cl_alpha_prot: fcs.f_or("clAlphaProt", 0.8),
             pitch_max_low_floor: fcs.f("pitchMaxLow").or(fcs.f("pitchMax")).unwrap_or(25.0),
             alpha_limit: fcs.f_or("alphaLimit", 25.0), alpha_hold_margin: fcs.f_or("alphaHoldMargin", 5.0),
@@ -442,6 +442,9 @@ impl FixedWing {
         let mut add = |x: f64, y: f64, z: f64, kind: StructKind, reason: Reason| pts.push(StructPt { r: v3(x, y, z), kind, reason, skid: false });
         let tl = t.get("tail");
         if tl.truthy() { add(0.0, y_g + (tl.f_or("z", f64::NAN) - zm) * m::tan(tl.f_or("strikeDeg", f64::NAN) * DEG), tl.f_or("z", f64::NAN), StructKind::Tail, Reason::TailStruck); }
+        // tail surfaces off the centerline (NF-5 stabilator tips): tail-strike points at their own static angle
+        let tt = t.get("tailTips");
+        if tt.truthy() { for sgn in [-1.0, 1.0] { add(sgn * tt.f_or("x", f64::NAN), y_g + (tt.f_or("z", f64::NAN) - zm) * m::tan(tt.f_or("strikeDeg", f64::NAN) * DEG), tt.f_or("z", f64::NAN), StructKind::Tail, Reason::TailStruck); } }
         let nose = t.get("nose");
         if nose.truthy() { add(0.0, y_g + nose.f_or("height", f64::NAN), nose.f_or("z", f64::NAN), StructKind::Nose, Reason::NoseStruck); }
         let belly = t.get("belly");
@@ -1137,7 +1140,7 @@ impl FixedWing {
         if self.takeoff_mode && self.agl / FT > clamp(-1083.0 + 8.333 * (self.ad.ias / KT), 500.0, 1000.0) { self.takeoff_mode = false; }
         if !self.wow && self.agl > 3.0 {
             let wn = |k: Warn| self.warnings[k as usize];
-            if wn(Warn::Stall) || wn(Warn::LowEnergy) || wn(Warn::LowSpeed) || wn(Warn::AlphaFloor) || self.stalled || (self.law == Law::Airbus && self.fcs.alpha_prot) { self.low_speed_at = self.time; }
+            if (wn(Warn::Stall) && !self.s.stall_warner) || wn(Warn::LowEnergy) || wn(Warn::LowSpeed) || wn(Warn::AlphaFloor) || self.stalled || (self.law == Law::Airbus && self.fcs.alpha_prot) { self.low_speed_at = self.time; }
             if self.stalled || (wn(Warn::Stall) && self.law == Law::Conventional) { self.stall_at = self.time; }
         }
     }
@@ -1166,7 +1169,16 @@ impl FixedWing {
         let ad = self.ad;
         let air = !self.wow && self.agl > 3.0;
         let mut stall = self.stalled;
-        if (self.law == Law::Conventional || self.fx.stall_warn) && air { stall = stall || ad.alpha > self.alpha_for_cl(self.s.shaker_cl * self.lp.clmax); }
+        if (self.law == Law::Conventional || self.s.stall_warner || self.fx.stall_warn) && air {
+            let mut a_warn = self.alpha_for_cl(self.s.shaker_cl * self.lp.clmax);
+            let mut a = ad.alpha;
+            if self.s.stall_warner {
+                if self.warnings[Warn::Stall as usize] { a_warn -= 1.0 * DEG; }
+                let ac = self.fcs.a_cmd;
+                if ac > ad.alpha { a += 0.5 * (ac - ad.alpha); }
+            }
+            stall = stall || a > a_warn;
+        }
         self.set_warn(Warn::Stall, air && stall);
         let vfe = self.v_speeds.vfe;
         let sys = self.sys;
@@ -1337,10 +1349,13 @@ impl FixedWing {
                 let mut v1 = wf; v1.multiply_scalar(f_long).add_scaled_vector(&wl, f_lat);
                 ffric.add(&v1); let mut v2 = Vec3::ZERO; v2.cross_vectors(&rw, &v1); tfric.add(&v2);
             }
-            let tail = self.structure.iter().find(|s| s.kind == StructKind::Tail).map(|s| s.r);
+            // tail skids: the center point, then the tail tips where the spec has them
             self.tail_strike = false;
-            if let Some(tr) = tail {
-                let mut rw = tr; rw.apply_quaternion(&quat);
+            let mut has_tail = false;
+            for ti in 0..self.structure.len() {
+                if self.structure[ti].kind != StructKind::Tail { continue; }
+                has_tail = true;
+                let mut rw = self.structure[ti].r; rw.apply_quaternion(&quat);
                 let mut pw = pos; pw.add(&rw);
                 let ght = ground_at(w, pw.x, pw.z);
                 let pent = ght - pw.y;
@@ -1357,6 +1372,8 @@ impl FixedWing {
                     self.fw.add(&v1); let mut v2 = Vec3::ZERO; v2.cross_vectors(&rw, &v1); self.tw.add(&v2);
                     any_contact = true; self.tail_strike = true;
                 }
+            }
+            if has_tail {
                 if self.tail_strike && !self.tail_was { self.emit(Ev::Warning, Warn::TailStrike as u16, &[1.0]); }
                 self.tail_was = self.tail_strike;
             }

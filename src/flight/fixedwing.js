@@ -182,6 +182,9 @@ export class FixedWingModel {
     const pts = [];
     const add = (x, y, z, kind, reason) => pts.push({ r: new THREE.Vector3(x, y, z), kind, reason });
     if (T.tail) add(0, yG + (T.tail.z - zm) * Math.tan(T.tail.strikeDeg * DEG), T.tail.z, 'tail', 'Kuyruk yere çarptı');
+    // tail surfaces off the centerline (NF-5 stabilator tips): tail-strike points too, at their own static angle (in a
+    // banked rotation / flare the low tip touches before the center point)
+    if (T.tailTips) for (const s of [-1, 1]) add(s * T.tailTips.x, yG + (T.tailTips.z - zm) * Math.tan(T.tailTips.strikeDeg * DEG), T.tailTips.z, 'tail', 'Kuyruk yere çarptı');
     if (T.nose) add(0, yG + T.nose.height, T.nose.z, 'nose', 'Burun yere çarptı');
     if (T.belly) { add(0, yG + T.belly.height, T.belly.z, 'belly', 'Gövde yere çarptı'); add(0, yG + T.belly.height + 0.2, (T.nose ? T.nose.z : -5) * 0.5, 'belly', 'Gövde yere çarptı'); }
     if (T.nacelle) for (const s of [-1, 1]) add(s * T.nacelle.x, yG + T.nacelle.clearance, T.nacelle.z, 'nacelle', 'Motor yere çarptı');
@@ -903,7 +906,8 @@ export class FixedWingModel {
     // low-speed states the pilot flew into (crash cause, see _crash)
     const w = this.warnings;
     if (!this.wow && this.agl > 3) {
-      if (w.stall || w.lowEnergy || w.lowSpeed || w.alphaFloor || this.stalled || (this.law === 'airbus' && this.fcs.st.alphaProt)) this._lowSpeedAt = this._time;
+      // (the stallWarner jets' warning comes ahead of the stall, at any speed: not a low-speed state by itself)
+      if ((w.stall && !this.spec.fcs.stallWarner) || w.lowEnergy || w.lowSpeed || w.alphaFloor || this.stalled || (this.law === 'airbus' && this.fcs.st.alphaProt)) this._lowSpeedAt = this._time;
       if (this.stalled || (w.stall && this.law === 'conventional')) this._stallAt = this._time;
     }
   }
@@ -926,9 +930,21 @@ export class FixedWingModel {
     const spec = this.spec, ad = this.ad, sys = this.sys, w = this.warnings, L = spec.limits;
     const air = !this.wow && this.agl > 3;
     const set = (k, on) => { if (w[k] !== on) { w[k] = on; this._emit('warning', { type: k, on }); } };
-    // stall: 737 stick shaker ahead of the stall; FBW jets only when actually stalled
+    // stall: 737 stick shaker ahead of the stall (and the jets whose law lets the wing past CLmax, fcs.stallWarner:
+    // the NF-5's full aft stick, on at shakerCL, off 1° of AoA lower: no chatter in turbulence; with an AoA-rate lead
+    // from the law's AoA tracking, α + ½ (commanded − α) ≈ the AoA ≈ 0.35 s ahead, so a fast pull warns before the
+    // stall); the other FBW jets only when actually stalled
     let stall = this.stalled;
-    if ((this.law === 'conventional' || this.fx.stallWarn) && air) stall = stall || ad.alpha > this.fcs.st.alphaForCL((spec.fcs.shakerCL ?? 0.9) * this.lp.CLmax);
+    if ((this.law === 'conventional' || spec.fcs.stallWarner || this.fx.stallWarn) && air) {
+      let aWarn = this.fcs.st.alphaForCL((spec.fcs.shakerCL ?? 0.9) * this.lp.CLmax);
+      let a = ad.alpha;
+      if (spec.fcs.stallWarner) {
+        if (w.stall) aWarn -= 1 * DEG;
+        const ac = this.fcs.st.aCmd;      // NaN after a reset until the law's first AoA command: the measured AoA
+        if (ac > ad.alpha) a += 0.5 * (ac - ad.alpha);
+      }
+      stall = stall || a > aWarn;
+    }
     set('stall', air && stall);
     // overspeed: VMO/MMO, flaps VFE, gear VLE
     const vfe = this.vSpeeds.vfe;
@@ -1108,10 +1124,12 @@ export class FixedWingModel {
         _v1.copy(_wf).multiplyScalar(fLong).addScaledVector(_wl, fLat);
         _Ffric.add(_v1); _Tfric.add(_v2.crossVectors(_rw, _v1));
       }
-      // tail skid (soft structure contact: tail strike)
-      const tail = this._structure.find((s) => s.kind === 'tail');
+      // tail skids (soft structure contact: tail strike): the center point, then the tail tips where the spec has them
       this.tailStrike = false;
-      if (tail) {
+      let hasTail = false;
+      for (const tail of this._structure) {
+        if (tail.kind !== 'tail') continue;
+        hasTail = true;
         _rw.copy(tail.r).applyQuaternion(quat);
         _pw.copy(pos).add(_rw);
         const ght = groundAt(world, _pw.x, _pw.z);
@@ -1129,6 +1147,8 @@ export class FixedWingModel {
           _Fw.add(_v1); _Tw.add(_v2.crossVectors(_rw, _v1));
           anyContact = true; this.tailStrike = true;
         }
+      }
+      if (hasTail) {
         if (this.tailStrike && !this._tailWas) this._emit('warning', { type: 'tailStrike', on: true });
         this._tailWas = this.tailStrike;
       }

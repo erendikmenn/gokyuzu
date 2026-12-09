@@ -185,7 +185,8 @@ export function createHud(env, style = 'f16') {
     }
     // ------------------------------------------------ warnings
     if (S.warn.pullUp) { g.lineWidth = 6; line(g, 320, 220, 680, 580); line(g, 680, 220, 320, 580); }
-    if ((S.warn.stall || S.aoa > 25) && (reducedFlash() || Math.floor(S.t * 3) % 2 === 0)) text(g, 'STALL', 500, 700, col, 'center', font(40));
+    // STALL from the flight model's warning only (the F-16 limiter holds 25° at full aft stick without a stall)
+    if (S.warn.stall && (reducedFlash() || Math.floor(S.t * 3) % 2 === 0)) text(g, 'STALL', 500, 700, col, 'center', font(40));
     if (S.warn.gear && !S.gearDown && (reducedFlash() || Math.floor(S.t * 2) % 2 === 0)) text(g, 'GEAR', 500, 740, col, 'center', font(36));
     g.lineCap = 'butt';
   };

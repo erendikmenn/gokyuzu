@@ -63,8 +63,9 @@ function takeoff(make, pilot, { assist = false, mil = false } = {}) {
 }
 
 /** Landing from 40 m on a 3° path at VAPP: V/S pilot, flare at 10 m, attitude never above `cap` until the nose wheel is
- *  down (held at `cap` for 3 s on the main wheels), then nose down and brakes; `pull`: full aft stick for the 3 s after touchdown instead. */
-function landing(make, cap, pull = false) {
+ *  down (held at `cap` for 3 s on the main wheels), then nose down and brakes; `pull`: full aft stick for the 3 s after touchdown instead;
+ *  `bank`: that bank (deg, right wing down) held all the way. */
+function landing(make, cap, pull = false, bank = 0) {
   const f = make();
   const d0 = 900;
   f.reset({ x: 0, z: d0, heading: 0, altitude: ELEV + (d0 + 300) * Math.tan(3 * RAD), speed: 85 }, world, { approach: true });
@@ -72,6 +73,7 @@ function landing(make, cap, pull = false) {
   const vapp = f.vSpeeds.vapp;
   let base = f.pitch, thr = f.throttle, flare = false;
   return follow(f, inp, (f, inp, t, s) => {
+    if (bank) inp.roll = clamp(0.08 * (bank - f.roll), -1, 1);   // a held bank (crosswind / untidy flare)
     if (!f.onGround && s.td == null) {
       const hgs = ELEV + Math.max(f.position.z + 300, 0) * Math.tan(3 * RAD);
       let vs = -Math.hypot(f.velocity.x, f.velocity.z) * Math.tan(3 * RAD) + clamp((hgs - f.altitude) * 0.12, -1.5, 1.5);
@@ -125,6 +127,12 @@ check('spec.structure.tail: the nozzle lip (z, angle from the main-wheel contact
   `tail z ${spec.structure.tail.z} / ${spec.structure.tail.strikeDeg}°, nozzle lip ${LOW.nozzle.z} / ${lipDeg.toFixed(2)}°`);
 const js = () => createFixedWingModel(spec, {});
 const a = js().setAssist(true);
+// the stabilator tips: tail-strike points of their own (structure.tailTips), at their angle from the main wheels
+const tipDeg = Math.atan2(LOW.stabR.y - yG, LOW.stabR.z - zm) * DEG;
+const TT = spec.structure.tailTips;
+check('spec.structure.tailTips: the stabilator tip undersides (x, z, angle from the main-wheel contacts)',
+  TT && Math.abs(TT.x - LOW.stabR.x) < 0.02 && Math.abs(TT.z - LOW.stabR.z) < 0.02 && Math.abs(TT.strikeDeg - tipDeg) < 0.1,
+  `tips ±${TT?.x} z ${TT?.z} / ${TT?.strikeDeg}°, model ±${LOW.stabR.x} z ${LOW.stabR.z} / ${tipDeg.toFixed(2)}°`);
 check('assist rotation attitude ≥ 2.5° below the tail strike', a.rotPitch <= spec.structure.tail.strikeDeg - 2.5 + 1e-9, `${a.rotPitch.toFixed(1)}° (tail ${spec.structure.tail.strikeDeg}°)`);
 
 // ---- take-offs
@@ -156,6 +164,14 @@ check('landing, aerobrake toward 10° (≥ 9° reached; the AoA limit may hold i
 const of = landing(js, 9, true);
 check('landing, full aft stick after touchdown (over-rotated aerobrake): nozzle on the runway ⇔ tail-strike warning', of.minClr < 0 && of.strike && of.belowNoWarn === 0 && !of.crash,
   `${fmt(of)}, steps below the runway without the warning ${of.belowNoWarn}`);
+// banked: the low stabilator tip reaches the runway before the nozzle (a tip on the runway with only the nozzle point
+// gave no warning: 4 steps at 6° / 10°, 22 at 4° full aft)
+// (the aerobrake target is the pilot's: on one main wheel the attitude runs past it; −6°: the left tip)
+for (const [bank, cap, pull] of [[6, 10, false], [-6, 10, false], [4, 9, true]]) {
+  const bk = landing(js, cap, pull, bank);
+  check(`landing in a ${bank}° bank, ${pull ? 'full aft stick after touchdown' : `aerobrake aimed at ${cap}°`}: a stabilator tip on the runway ⇔ tail-strike warning, no crash`,
+    bk.td != null && !bk.crash && bk.minClr < 0 && bk.strike && bk.belowNoWarn === 0, `${fmt(bk)}, steps below the runway without the warning ${bk.belowNoWarn}`);
+}
 
 // ---- replay parity on the Rust core
 const wasmPath = process.env.GK_FDM_WASM || fileURLToPath(new URL('../rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm', import.meta.url));
@@ -173,6 +189,8 @@ if (existsSync(wasmPath)) {
     ['take-off, full aft stick from 120 kt (nozzle contact)', (m) => takeoff(m, (f, inp) => { if (f.ias > 120 * KT) inp.pitch = 1; })],
     ['take-off at MIL, full aft stick for 3 s at VR', (m) => takeoff(m, T['keyboard: full aft stick for 3 s at VR'], { mil: true })],
     ['landing, full aft stick after touchdown (nozzle contact)', (m) => landing(m, 9, true)],
+    ['landing in a 6° bank toward 10° (stabilator tip contact)', (m) => landing(m, 10, false, 6)],
+    ['landing in a 4° bank, full aft stick after touchdown', (m) => landing(m, 9, true, 4)],
   ];
   for (const [name, run] of runs) {
     const j = run(js), w = run(wasm);
