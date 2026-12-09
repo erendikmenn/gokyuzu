@@ -4,6 +4,8 @@
 //
 //   createOnboarding(container, { input, hud, restart }) → {
 //     begin({ flight, def, spawn }): boolean   // after the first resetFlight(); true when the tutorial runs
+//     track({ flight, def, spawn })            // a flight resumed after a graphics failure: only its take-off / landing /
+//                                              // crash beacons (no tutorial, key card or assist HUD)
 //     update(dt, flight, { view, paused })     // every frame (also while paused: hides the cards)
 //     reset()                                  // the flight was reset (R, crash): the running tutorial starts over
 //     restart()                                // "Eğitimi yeniden başlat" (F1 help): resets the flight + tutorial
@@ -505,6 +507,12 @@ export function createOnboarding(container, { input = null, hud = null, restart 
   if (input && input.on) input.on('help', () => { if (key.active) shrinkKeyCard(); });
 
   const api = {
+    track({ flight, def: d, spawn: sp } = {}) {
+      def = d || null; spawn = sp || null;
+      const spec = (d && d.spec) || (flight && flight.spec) || {};
+      c.cat = spec.category === 'fighter' || spec.category === 'helicopter' ? spec.category : 'airliner';   // (crash codes)
+      bindFlight(flight);
+    },
     begin({ flight, def: d, spawn: sp } = {}) {
       def = d || null; spawn = sp || null;
       const spec = (d && d.spec) || (flight && flight.spec) || {};

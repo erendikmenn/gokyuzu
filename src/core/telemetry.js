@@ -235,14 +235,28 @@ const EVENT_CAP = 40;
 const eventCount = {};
 // missions hook (CONTRACTS-SF.md §12): a module may add fields to every event of a type, e.g. the landing score
 // (src/ui/landing.js) adds fpm / cl / tdz / st to `land`; fn(data) → { key: value } | null, never throws into the caller
+// owner: one fn per type and owner (a second call replaces it in place, null removes it), so modules add fields side by
+// side (landing.js and assist-hud.js: 'default'; src/core/flight-stats.js: 'flight'). Each fn gets the event's own data;
+// their fields merge in registration order and never replace the event's own keys; a fn that throws adds nothing.
 const eventExtras = {};
-export function setEventExtras(type, fn) { eventExtras[type] = typeof fn === 'function' ? fn : null; }
+export function setEventExtras(type, fn, owner = 'default') {
+  const m = eventExtras[type] || (eventExtras[type] = new Map());
+  if (typeof fn === 'function') m.set(owner, fn); else m.delete(owner);
+}
 function withExtras(t, data) {   // (fly and end use the hook too, e.g. assisted flight's `as`)
-  if (eventExtras[t]) { try { const x = eventExtras[t](data); if (x) return { ...data, ...x }; } catch { /* ignore */ } }
-  return data;
+  const m = eventExtras[t];
+  if (!m || !m.size) return data;
+  let extra = null;
+  for (const fn of m.values()) { try { const x = fn(data); if (x) extra = { ...extra, ...x }; } catch { /* ignore */ } }
+  if (!extra) return data;
+  // the event's own values win, but only those send() would send (an undefined base key, e.g. fly's mi outside a
+  // mission, must not hide an extra's value)
+  for (const [k, v] of Object.entries(data)) if (v !== undefined && v !== null && v !== '') extra[k] = v;
+  return extra;
 }
 /** Generic gameplay event, e.g. trackEvent('land', { ac: 'a320neo', vs: -1.2, rw: 1 }). */
 export function trackEvent(type, data = {}) {
+  if (!enabled) return;   // (statistics off: not even the extras are computed)
   const t = String(type || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 16);
   if (!t) return;
   eventCount[t] = (eventCount[t] || 0) + 1;

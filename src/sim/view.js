@@ -19,6 +19,7 @@ export class FlightView {
       _L: { value: layout }, _f64: { value: f64 }, _strings: { value: strings }, _refs: { value: refs },
       _host: { value: host, writable: true },
       _fuelUnlimited: { value: false, writable: true },   // the menu's "Sınırsız yakıt" (setUnlimitedFuel)
+      _resets: { value: 0, writable: true },   // reset() calls (src/core/flight-stats.js: a new crash-context segment)
       _i32: { value: new Int32Array(f64.buffer, f64.byteOffset + H.activeI32 * 8, 2) },
       _seq: { value: -1, writable: true }, _shapeSeq: { value: -1, writable: true }, _slot: { value: -1, writable: true },
       _handlers: { value: {} },
@@ -178,6 +179,8 @@ export class FlightView {
 
   /** Snapshot sequence number of the last sync (tests). */
   get seq() { return this._seq; }
+  /** Number of reset() calls so far (R, the automatic reset, mission retries, "Son yaklaşmaya git"). */
+  get resets() { return this._resets; }
   /**
    * VisualState (the same object every frame, like the model's). In-thread the host calls the model's
    * getVisualState() as the caller did before the split (it advances the fixed-wing wheel-speed decay); a remote host
@@ -214,6 +217,7 @@ export class FlightView {
   // ------------------------------------------------------------------------------------------------- commands
   command(action) { return this._host.exec('command', action); }
   reset(start, world, opts) {   // (the world is the host's)
+    this._resets++;
     const r = this._host.exec('reset', start, opts);
     if (this._fuelUnlimited) this._host.exec('command', 'unlimitedFuel');   // (the model clears it at every reset)
     return r;
