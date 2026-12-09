@@ -32,7 +32,9 @@ function drawLadder(g, S, ox, oy, ppd, style) {
   // clip. Slide the ladder along its own horizontal axis to the clip centre: each rung is a horizontal line in this
   // frame, so sliding it along itself keeps it conformal; only its centre gap moves (to the glass centre).
   const clipTop = style === 'f22' ? 130 : 40, clipBottom = 820;
-  if (ox < 225 || ox > 775 || oy < clipTop || oy > clipBottom) g.translate(Math.cos(r) * (cxClip - ox) - Math.sin(r) * (cyClip - oy), 0);
+  // Eased in over the first 150 px outside the clip, so the ladder does not jump sideways the frame the anchor leaves it.
+  const out = Math.max(225 - ox, ox - 775, clipTop - oy, oy - clipBottom, 0);
+  if (out > 0) g.translate(Math.min(1, out / 150) * (Math.cos(r) * (cxClip - ox) - Math.sin(r) * (cyClip - oy)), 0);
   const lo = Math.ceil((mid - 16) / 5), hi = Math.floor((mid + 16) / 5);
   for (let i = lo; i <= hi; i++) {
     const a = i * 5; if (Math.abs(a) > 90) continue;
