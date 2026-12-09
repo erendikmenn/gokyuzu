@@ -31,7 +31,9 @@ function drawLadder(g, S, ox, oy, ppd, style, ref = S.fpa, off = 0) {
   // Rungs around the angle seen at the centre of the visible (clipped) area, in the rolled ladder frame.
   const cxClip = 500, cyClip = style === 'f22' ? 475 : 430, r = S.roll * DEG;
   const ly = Math.sin(r) * (cxClip - ox) + Math.cos(r) * (cyClip - oy);
-  const mid = ref - (ly + off) / ppd;
+  // F-16: the rung window stays fpa +-16 around its marker, exactly as before (its output must not change);
+  // F-22: around the angle seen at the clip centre.
+  const mid = style === 'f22' ? ref - (ly + off) / ppd : ref;
   const lo = Math.ceil((mid - 16) / 5), hi = Math.floor((mid + 16) / 5);
   for (let i = lo; i <= hi; i++) {
     const a = i * 5; if (Math.abs(a) > 90) continue;
