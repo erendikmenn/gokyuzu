@@ -13,7 +13,7 @@ import { isNetworkError } from '../core/assets.js';
 import { composeQueries } from '../sim/world-query.js';
 import { G3 } from './mapexp.js';
 
-export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = false }) {
+export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
   const A = map ? map.assets : 'assets/sf/';
   const optional = (p, empty) => (other ? p.catch((e) => { if (e && (e.status === 404 || e.status === 403)) return empty; throw e; }) : p);

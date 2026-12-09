@@ -167,6 +167,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
       if (time != null) q.set('time', String(Math.round(time * 100) / 100));
       const wx = (w && w.weather && w.weather.preset) || c.weather;
       if (wx) q.set('weather', wx);
+      if (state.night) q.set('night', '1'); else q.delete('night');   // (the menu's "Gece": src/app/main.js state.night)
     }
     q.set('quality', nextQ);
     if (pr) q.set('pr', String(pr)); else q.delete('pr');
