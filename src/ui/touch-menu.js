@@ -47,7 +47,11 @@ export const MENU_TOUCH_CSS = `
   .gkm.gkm-touch .gkm-side { border-radius: 14px; }
   .gkm.gkm-touch .gkm-side-top { padding: 8px 10px 0; }
   .gkm.gkm-touch .gkm-side-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 6px; padding: 8px 10px 0; }
-  .gkm.gkm-touch .gkm-side-map { flex-direction: row; align-items: center; gap: 8px; }
+  .gkm.gkm-touch .gkm-side-map { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .gkm.gkm-touch .gkm-sets { flex: 1 1 100%; gap: 6px; }
+  .gkm.gkm-touch .gkm-set { grid-template-columns: 44px minmax(0, 1fr); gap: 6px; }
+  .gkm.gkm-touch .gkm-set > .gkm-h { font-size: 9px; letter-spacing: .14em; }
+  .gkm.gkm-touch .gkm-seg button { min-height: 34px; padding: 4px 8px; font-size: 12px !important; }
   .gkm.gkm-touch .gkm-side-map .gkm-map { display: none; }
   .gkm.gkm-touch .gkm-pick { flex: 1 1 auto; }
   .gkm.gkm-touch .gkm-pick .gkm-h { font-size: 9px; }
@@ -71,7 +75,15 @@ export const MENU_TOUCH_CSS = `
 /* landscape phones: the start list shows the chosen start (highlighted, scrolled into view); day / night spans the panel */
 @media (max-height: 520px) and (orientation: landscape) {
   .gkm.gkm-touch .gkm-pick { display: none; }
-  .gkm.gkm-touch .gkm-tod { flex: 1 1 auto; }
+  .gkm.gkm-touch .gkm-tod { flex: 0 0 auto; }
+  /* one row: day / night as icons, each setting as its icon + segment (the start list keeps its room) */
+  .gkm.gkm-touch .gkm-tod button span { display: none; }
+  .gkm.gkm-touch .gkm-tod button { padding: 4px 8px; }
+  .gkm.gkm-touch .gkm-seg button { padding: 4px 5px; font-size: 11.5px !important; }
+  .gkm.gkm-touch .gkm-sets { flex: 1 1 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .gkm.gkm-touch .gkm-set { flex: 1 1 140px; grid-template-columns: auto minmax(0, 1fr); gap: 4px; }
+  .gkm.gkm-touch .gkm-set > .gkm-h { display: none; }
+  .gkm.gkm-touch .gkm-set-i { display: block; }
 }
 /* short landscape phones (browser bars: 667x323, 780x330, 658x320): no blurb */
 @media (max-height: 400px) and (orientation: landscape) {

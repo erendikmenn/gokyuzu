@@ -228,6 +228,9 @@ type Action = 'gear' | 'flapsDown' | 'flapsUp' | 'speedbrake' | 'reverser' | 'ca
 ```
 The lead routes actions: aircraft-system actions (`gear` … `autopilot`) go to `flight.command(action)` (implement this
 method too), UI actions go to the UI. Fighters: afterburner = throttle above `spec.abDetent` (e.g. 0.9).
+Model-only action `unlimitedFuel` (JS and the Rust core: `Action::UnlimitedFuel` / `HAction::UnlimitedFuel`, appended):
+no fuel burn until the next `reset` (fuel and mass stay; fuel flow is still reported); returns `true`. main.js sends it
+through `FlightView.setUnlimitedFuel(on)` (src/sim/view.js), which sends it again after every reset.
 
 Specs (`spec.js`, default export) carry everything the physics needs — real published data where available (masses,
 wing area, span, thrust incl. AB, max speeds, stall speeds per flap setting, gear geometry defaults used when the rig
@@ -263,6 +266,8 @@ All sounds are generated offline by scripts in `tools/audio/` (numpy synthesis �
 ### 6.6 UI (UI: `src/ui/*`; `src/ui/index.js` must export all four factories — split into more files as you like)
 ```js
 export function createMenu(container, { aircraft /* registry entries */, spawns /* src/app/spawns.js list */ }): Promise<{ aircraftId, spawnId }>
+// (free flight also returns map, livery, night and fuel: 'real' | 'unlimited' — the "Yakıt" setting, gokyuzu-sf.menu.fuel;
+//  a mission result carries mission instead and always flies with real fuel)
 export function createLoadingScreen(container): { setProgress(p /*0..1*/, text), hide() }
 export function createHUD(container): { setAircraft(def), update(flight, info /* { world, spawn, view } */), showMessage(text, ms), setVisible(v), showHelp(bindings, v), setPaused(p) }
 // (the HUD is created before the world exists: take the world from info.world on update; build the minimap lazily)

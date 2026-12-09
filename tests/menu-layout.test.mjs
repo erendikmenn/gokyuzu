@@ -105,6 +105,13 @@ try {
   await page.locator('.gkm-tod [data-tod="day"]').click();
   check('"Gündüz": back to day', !(await st()).night);
   await page.locator('.gkm-tod [data-tod="night"]').click();
+  // fuel: "Gerçekçi" by default, "Sınırsız" with the arrows inside its segment (the aircraft stays), remembered
+  const fuel = () => page.evaluate(() => { const b = document.querySelector('.gkm-set[data-set="fuel"] [aria-checked="true"]'); return b && b.dataset.v; });
+  check('fuel: "Gerçekçi" by default', (await fuel()) === 'real', String(await fuel()));
+  await page.locator('.gkm-set[data-set="fuel"] [aria-checked="true"]').focus();
+  await page.keyboard.press('ArrowRight');
+  const f1 = { fuel: await fuel(), ac: (await st()).ac, stored: await page.evaluate(() => localStorage.getItem('gokyuzu-sf.menu.fuel')) };
+  check('fuel: "Sınırsız" with the keyboard (arrows stay in the group), remembered', f1.fuel === 'unlimited' && f1.ac === 0 && /unlimited/.test(f1.stored || ''), JSON.stringify(f1));
   // the streak card opens on screen (the pill sits at the bottom of the menu)
   await page.locator('.gkr-pill').click();
   const pop = await page.evaluate(() => { const p = document.querySelector('.gkr-pop'); if (!p) return null; const r = p.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight }; });
@@ -132,12 +139,16 @@ try {
   await page.waitForTimeout(1900);
   await page.evaluate(() => { for (const n of document.querySelectorAll('.gkp-hint, [role="alertdialog"]')) if (!n.closest('.gkm')) n.remove(); });
   check('"Gece" kept after a reload', await page.evaluate(() => document.querySelector('.gkm').classList.contains('gkm-night')));
+  check('"Sınırsız yakıt" kept after a reload', (await fuel()) === 'unlimited', String(await fuel()));
   await page.locator('.gkm-fly').focus();
   await page.keyboard.press('Enter');
   await page.waitForSelector('.gkm.gkm-out', { timeout: 3000 }).catch(() => {});
   check('key Enter: "Uç" closes the menu', await page.evaluate(() => !!document.querySelector('.gkm.gkm-out') || !document.querySelector('.gkm')));
   const flight = await page.waitForFunction(() => window.__game && window.__game.choice && { night: window.__game.night, choice: window.__game.choice.night, map: window.__game.choice.map }, null, { timeout: 20000 }).then((h) => h.jsonValue()).catch(() => null);
   check('the flight starts at night on İstanbul (state.night)', flight && flight.night === true && flight.choice === true && flight.map === 'ist', JSON.stringify(flight));
+  // unlimited fuel reaches the flight (the model side: tests/sim-wasm.test.mjs, tests/sim-view.test.mjs)
+  const fu = await page.waitForFunction(() => window.__game && window.__game.choice && { on: window.__game.fuelUnlimited, choice: window.__game.choice.fuel }, null, { timeout: 20000 }).then((h) => h.jsonValue()).catch(() => null);
+  check('the flight starts with "Sınırsız yakıt" (state.fuelUnlimited)', fu && fu.on === true && fu.choice === 'unlimited', JSON.stringify(fu));
   await ctx.close();
 } catch (e) {
   check('menu test ran', false, e && e.stack);

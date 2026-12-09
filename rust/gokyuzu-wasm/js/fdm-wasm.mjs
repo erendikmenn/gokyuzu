@@ -140,10 +140,10 @@ export const WARN_NAMES = ['stall', 'overspeed', 'gear', 'bank', 'sinkRate', 'pu
 export const HE_WARN_NAMES = ['stall', 'overspeed', 'gear', 'bank', 'sinkRate', 'pullUp', 'lowRotor', 'highRotor', 'overtorque', 'vrs',
   'lowFuel', 'engineFail', 'engineFire', 'tailRotor'];
 /** helicopter.rs `HAction` order (gk_he_command). */
-export const HE_ACTIONS = ['nav', 'autopilot', 'lights', 'canopy', 'sas', 'afcs', 'stabilator', 'emergency', 'fireHandle'];
+export const HE_ACTIONS = ['nav', 'autopilot', 'lights', 'canopy', 'sas', 'afcs', 'stabilator', 'emergency', 'fireHandle', 'unlimitedFuel'];
 /** fixedwing.rs `Action` order. */
 export const FW_ACTIONS = ['emergency', 'fireHandle', 'engineRestart', 'apuStart', 'gearAlternate', 'gear', 'flapsDown', 'flapsUp',
-  'speedbrake', 'reverser', 'canopy', 'lights', 'autopilot', 'nav'];
+  'speedbrake', 'reverser', 'canopy', 'lights', 'autopilot', 'nav', 'unlimitedFuel'];
 /** failures.rs `Kind` order. */
 export const FAIL_KINDS = ['engine', 'engineAll', 'fire', 'hydraulic', 'gear', 'tailRotor'];
 /** failures.random.mode codes. */

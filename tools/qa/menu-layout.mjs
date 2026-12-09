@@ -74,7 +74,7 @@ function inPage() {
     items.push({ e, kind: 'text', l, t, r, b });
   }
   // blocks: cards, panels, the map, buttons
-  const BLOCKS = '.gkm-card, .gkm-side, .gkm-map, .gkm-fly, .gkm-spec, .gkmm-eb, .gkm-maps, .gkm-tod, .gkm-top-r button, .gkr-pill, .gkm-spawns, .gkm-row, .gkm-credit';
+  const BLOCKS = '.gkm-card, .gkm-side, .gkm-map, .gkm-fly, .gkm-spec, .gkmm-eb, .gkm-maps, .gkm-tod, .gkm-seg, .gkm-top-r button, .gkr-pill, .gkm-spawns, .gkm-row, .gkm-credit';
   for (const e of root.querySelectorAll(BLOCKS)) {
     if (!vis(e) || e.closest('.gkmm, .gkr-pop')) continue;
     const q = e.getBoundingClientRect();

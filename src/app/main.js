@@ -280,6 +280,9 @@ async function start() {
   // night (environment.js): a night mission, the menu's "Gece" (free flight), a resumed night flight; ?night=1 links too.
   // Free-flight night is İstanbul only (the night look is made for it; San Francisco has no ground light map)
   state.night = resumed ? !!resumed.night : plan ? !!plan.mission.night : mapId === 'ist' && (typeof choice.night === 'boolean' ? choice.night : params.get('night') === '1');
+  // fuel (the menu's "Yakıt"): "Sınırsız" holds the fuel (and mass) where the flight starts; free flight only (a mission
+  // flies with real fuel), a resumed flight keeps it, ?fuel=unlimited links too (src/sim/view.js setUnlimitedFuel)
+  state.fuelUnlimited = resumed ? !!resumed.fuelUnlimited : plan ? false : (choice.fuel ? choice.fuel === 'unlimited' : params.get('fuel') === 'unlimited');
   state.choice = { ...choice, map: mapId };
   loadLandingCard();   // missions hook: landing score card (free flight and missions)
   const spawn = plan ? plan.spawn : spawns.find((s) => s.id === choice.spawnId) || spawns[0];
@@ -310,6 +313,7 @@ async function start() {
       snapshot: () => { renderer.render(scene, camera); return renderer.domElement; },   // share card image (same task as the render)
     });
   }
+  if (state.view.setUnlimitedFuel) state.view.setUnlimitedFuel(state.fuelUnlimited);   // (sent again after every reset)
   resetFlight();
   let resumeNote = null;
   if (resumed) { try { resumeNote = applyResume(state, resumed, { input }); } catch (e) { console.warn('[resume]', e); } }   // robustness hook
@@ -1301,6 +1305,7 @@ function startFailed(e) {
   if (state.choice && state.choice.mission) { q.set('mission', state.choice.mission.id); if (state.choice.mission.daily) q.set('daily', state.choice.mission.daily); }   // missions hook
   else if (state.choice) { q.set('aircraft', state.choice.aircraftId); q.set('spawn', state.choice.spawnId); if (state.choice.livery != null) q.set('livery', state.choice.livery); }   // ('' = the standard paint, kept: no livery= means the default livery)
   if (state.night && !(state.choice && state.choice.mission)) q.set('night', '1'); else q.delete('night');   // (the menu's "Gece"; a mission brings its own)
+  if (state.fuelUnlimited) q.set('fuel', 'unlimited'); else if (state.fuelUnlimited === false) q.delete('fuel');   // (the menu's "Sınırsız yakıt"; not decided yet: a ?fuel= link stays)
   const url = q.toString() ? `${location.pathname}?${q}` : location.pathname;
   loading.showError(net ? undefined : `Oyun yüklenemedi: ${e.message}`, () => location.replace(url));
 }

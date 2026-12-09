@@ -807,6 +807,7 @@ export class HelicopterModel {
     if (this._wx) weatherReset(this._wx);
     this._wxAgl = 0; this._wxV = 0;
     this.fuel = this.spec.mass.fuel;
+    this._fuelUnlimited = false;    // (the menu's "Sınırsız yakıt": the caller sends 'unlimitedFuel' again after a reset)
     this.mass = this.spec.mass.empty + this._payload + this.fuel;
     for (const en of this.engines) en.running = true;
     this._updateStruts();
@@ -998,6 +999,7 @@ export class HelicopterModel {
         if (action === 'emergency' && this._emergAt === this._stepCount) return false;   // one press per frame
         if (action === 'emergency') this._emergAt = this._stepCount;
         return this._failCommand(action);
+      case 'unlimitedFuel': this._fuelUnlimited = true; return true;   // (until the next reset)
       default: break;   // gear (fixed), flaps, speedbrake, reverser: not applicable
     }
   }
@@ -1257,7 +1259,7 @@ export class HelicopterModel {
       this.engines[i].fuelFlow = f;
       ffTot += f;
     }
-    if (this.fuel > 0) { this.fuel = Math.max(0, this.fuel - (ffTot / 3600) * h); this.mass = this.spec.mass.empty + this._payload + this.fuel; }
+    if (this.fuel > 0 && !this._fuelUnlimited) { this.fuel = Math.max(0, this.fuel - (ffTot / 3600) * h); this.mass = this.spec.mass.empty + this._payload + this.fuel; }
 
     // ---- forces to world ----
     _Fw.set(o.fx, o.fy, o.fz).applyQuaternion(quat);

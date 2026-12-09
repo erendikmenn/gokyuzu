@@ -538,9 +538,9 @@ pub unsafe extern "C" fn gk_fw_step(h: *mut FwHandle, dt: f64, pitch: f64, roll:
 /// Valid handle.
 #[no_mangle]
 pub unsafe extern "C" fn gk_fw_command(h: *mut FwHandle, action: u32) -> i32 {
-    const A: [Action; 14] = [Action::Emergency, Action::FireHandle, Action::EngineRestart, Action::ApuStart, Action::GearAlternate,
+    const A: [Action; 15] = [Action::Emergency, Action::FireHandle, Action::EngineRestart, Action::ApuStart, Action::GearAlternate,
         Action::Gear, Action::FlapsDown, Action::FlapsUp, Action::Speedbrake, Action::Reverser, Action::Canopy, Action::Lights,
-        Action::Autopilot, Action::Nav];
+        Action::Autopilot, Action::Nav, Action::UnlimitedFuel];
     let hd = fw(h);
     hd.model.events.clear();
     let r = match A.get(action as usize) { Some(&a) => hd.model.command(a) as i32, None => -128 };
@@ -937,8 +937,8 @@ pub unsafe extern "C" fn gk_he_step(h: *mut HeHandle, dt: f64, pitch: f64, roll:
 /// Valid handle.
 #[no_mangle]
 pub unsafe extern "C" fn gk_he_command(h: *mut HeHandle, action: u32) -> i32 {
-    const A: [HAction; 9] = [HAction::Nav, HAction::Autopilot, HAction::Lights, HAction::Canopy, HAction::Sas, HAction::Afcs,
-        HAction::Stabilator, HAction::Emergency, HAction::FireHandle];
+    const A: [HAction; 10] = [HAction::Nav, HAction::Autopilot, HAction::Lights, HAction::Canopy, HAction::Sas, HAction::Afcs,
+        HAction::Stabilator, HAction::Emergency, HAction::FireHandle, HAction::UnlimitedFuel];
     let hd = he(h);
     hd.model.events.clear();
     let r = hd.model.command(A.get(action as usize).copied().unwrap_or(HAction::Other)) as i32;

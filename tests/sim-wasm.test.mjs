@@ -212,6 +212,13 @@ const SCEN = [
     expectWhat: 'armed on XOFF 28L at the switch, then on XOFF 28R\'s centreline' },
   { name: 'ILS autoland', start: (id) => onFinal(id, 9000), opts: (id) => ({ approach: true, gearDown: true, flapIndex: lastDetent(id) }), cmds: { 1: 'autopilot' }, calm: true, secs: 120 },
 ];
+// the menu's "Sınırsız yakıt" (main.js sends 'unlimitedFuel' after every reset): a full-power minute, the fuel and the
+// mass do not move (fuel flow is still published), bit for bit on both sides; the next reset clears it
+const fuelAt0 = (m) => (m.spec.mass.fuelTypical ?? m.spec.mass.fuel);
+SCEN.push({ name: 'unlimited fuel', start: (id) => ({ x: 0, z: 0, heading: 0.3, altitude: 1500, speed: SPECS[id].spawnSpeed }),
+  cmds: { 0: 'unlimitedFuel' }, want: { 0: true }, pilot: (i, inp) => { inp.throttle = 1; inp.pitch = 0.03; inp.roll = 0; }, secs: 60,
+  expect: (ev, m) => Object.is(m.fuel, Math.min(fuelAt0(m), m.spec.mass.fuelCapacity ?? Infinity)) && m.engines.some((e) => e.fuelFlow > 0),
+  expectWhat: 'the start fuel kept with fuel flowing' });
 function runScenario(id, sc, heli) {
   const pubOf = () => { const f64 = createBuffer(L), strings = new StringTable(), refs = new RefTable(); return { f64, strings, refs, pub: createPublisher(L, f64, { strings, refs }) }; };
   const P = pubOf(), Q = pubOf();
@@ -390,7 +397,22 @@ const HSCEN = [
     position: { x: c.position[0], y: c.position[1] - 0.1, z: c.position[2] + 0.2 } })), start: () => ({ x: 0, z: 0, heading: 0 }),
     pilot: (i, inp) => { inp.throttle = Math.min(0.7, i / 500); inp.pitch = 0; inp.roll = 0; inp.yaw = 0; } },
 ];
+HSCEN.push({ name: 'unlimited fuel', start: () => ({ x: 0, z: 0, heading: 0.3, altitude: 300, speed: 40 }), cmds: { 0: 'unlimitedFuel' }, want: { 0: true },
+  pilot: (i, inp) => { inp.throttle = 0.8; inp.pitch = 0; inp.roll = 0; }, secs: 60,
+  expect: (ev, m) => Object.is(m.fuel, m.spec.mass.fuel) && m.engines.some((e) => e.fuelFlow > 0), expectWhat: 'the start fuel kept with fuel flowing' });
 for (const sc of HSCEN) runScenario('uh60', sc, true);
+// 'unlimitedFuel' lasts until the next reset (a mission after a free flight burns fuel again), both sides
+for (const id of ['f16', 'uh60']) {
+  const heli = id === 'uh60';
+  const out = [heli ? createHelicopterModel(SPECS[id]) : createFixedWingModel(SPECS[id]), heli ? createWasmHelicopter(fdm, SPECS[id]) : createWasmFixedWing(fdm, SPECS[id])].map((m) => {
+    const st = { x: 0, z: 0, heading: 0, altitude: 800, speed: heli ? 40 : SPECS[id].spawnSpeed };
+    m.reset(st, world); m.command('unlimitedFuel'); m.reset(st, world);
+    const f0 = m.fuel, inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.9, brake: 0 };
+    for (let i = 0; i < 600; i++) m.step(1 / 60, { ...inp }, world);
+    return [f0, m.fuel];
+  });
+  check(`${id}: unlimited fuel cleared by reset (js, wasm)`, out.every(([a, b]) => b < a) && Object.is(out[0][1], out[1][1]), JSON.stringify(out));
+}
 // helicopter key sets: the model's own keys and autopilot's (helicopter.js adds autopilot.lnav at its first
 // _syncAutopilot: a reset / step, or a command before them), engine causes the caller named; trim() is not wired
 {
