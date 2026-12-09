@@ -717,7 +717,7 @@ export async function createTerrain(ctx) {
   function evict() {
     // (batch: never more resident tiles than its geometry slots minus a margin; they are fixed at creation, a live
     // quality change can raise maxTiles above them, and tiles beyond the slots are built as meshes: this keeps those few)
-    const MAX_TEX = qual.maxTex, MAX_TILES = batch ? Math.min(qual.maxTiles, batch.slots - 32) : qual.maxTiles;
+    const MAX_TEX = qual.maxTex, MAX_TILES = batch ? Math.min(qual.maxTiles, Math.max(0, batch.slots - 32)) : qual.maxTiles;   // (>= 0: ?terrainslots under 32)
     if (loadedCount <= MAX_TILES && texCount <= MAX_TEX) return;
     const cands = [];
     for (const n of loadedSet) {
