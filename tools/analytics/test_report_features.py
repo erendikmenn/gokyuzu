@@ -78,7 +78,7 @@ session('10.0.0.5', UA_MAC, 'b3', at(14), {'ac': 'a320neo', 'lv': 'std', 'fu': '
 # a forged aircraft id with an unknown fuel value
 session('10.0.0.7', UA_MAC, 'rs', at(16), {'ac': 'f16', 'lv': 'std', 'fu': 'r', 'rs': '1'}, [(60, {'t': 'crash', 'r': 'stall'})])
 session('10.0.0.8', UA_MAC, 'nofly', at(17), {'ac': 'b737', 'lv': 'std', 'fu': 'r'},
-        [(60, {'t': 'hb', 'a': '1', 'ac': 'b737'}), (90, {'t': 'end', 'a': '1', 'lv': 'std', 'fu': 'r', 'ck': '10'})])
+        [(60, {'t': 'hb', 'a': '1', 'ac': 'b737'}), (90, {'t': 'end', 'a': '1', 'lv': 'std', 'fu': 'r', 'mi': '1', 'ck': '10'})])
 session('10.0.0.9', UA_MAC, 'forged', at(18), {'ac': 'x' * 40, 'lv': 'std', 'fu': 'zz'}, [])
 rows_out[:] = [r for r in rows_out if not ('s=nofly' in r and 't=fly' in r)]   # (its `fly` was lost)
 # an old build (no lv on fly): not in the feature tables
@@ -92,8 +92,10 @@ with tempfile.TemporaryDirectory() as tmp:
     d = R.load(folder, dt.datetime(2026, 12, 3, tzinfo=dt.timezone.utc), 'production', key_salt='test-salt', mine=set())
 
     rows = {f['sid']: f for f in R.feature_flights(d.beacons, d.visitors)}
-    check('feature rows: only pages with lv (old build and the resumed flight left out)', set(rows) == {'a1', 'a2', 'b1', 'b2', 'b3', 'nofly', 'forged'}, list(rows))
-    check('lost fly: the end fallback (livery, fuel) and the aircraft from another beacon', rows['nofly']['ac'] == 'b737' and rows['nofly']['fu'] == 'r' and rows['nofly']['ck'] == 10, rows['nofly'])
+    check('feature rows: only pages with lv (old build left out)', set(rows) == {'a1', 'a2', 'b1', 'b2', 'b3', 'nofly', 'forged', 'rs'}, list(rows))
+    check('lost fly: the end fallback (livery, fuel, mission) and the aircraft from another beacon', rows['nofly']['ac'] == 'b737' and rows['nofly']['fu'] == 'r'
+          and rows['nofly']['mi'] and rows['nofly']['ck'] == 10, rows['nofly'])
+    check('resumed page: flagged, no summary of its own', rows['rs']['rs'] and rows['rs']['ck'] is None and len(rows['rs']['cr']) == 1, rows['rs'])
     check('forged aircraft id and fuel: other / ? in the feature rows, other in the sessions', rows['forged']['ac'] == 'other' and rows['forged']['fu'] == '?'
           and not any(s['aircraft'] and s['aircraft'] not in R.AIRCRAFT and s['aircraft'] != 'other' for s in d.real))
     check('median of 0.5 g bins: 1 and 9 g → 5.25, a 15 g value stays 15, odd count → the middle bin',
@@ -116,16 +118,19 @@ with tempfile.TemporaryDirectory() as tmp:
     f16 = ac[('F-16', 'SoloTürk')]
     check('Uçak × boya: F-16 SoloTürk 2 flights, 1 with a crash (50 %), cause stall', f16[2] == 2 and f16[3] == 1 and f16[4] == 50.0 and f16[8] == 'stall 1', f16)
     fu = {(r[0], r[1]): r for r in T['feat_fuel']['rows']}
-    check('fuel: unlimited 1, real free flight 4 (1 fuel-out crash), unknown 1, missions apart (1 fuel-out landing)',
-          fu[('sınırsız', 'serbest uçuş')][2] == 1 and fu[('gerçekçi', 'serbest uçuş')][2] == 4 and fu[('bilinmiyor', 'serbest uçuş')][2] == 1 and fu[('gerçekçi', 'serbest uçuş')][5] == 1
+    check('fuel: unlimited 1, real free flight 3 (+ the resumed page: its crash, no flight), unknown 1, missions 2 (1 fuel-out landing)',
+          fu[('sınırsız', 'serbest uçuş')][2] == 1 and fu[('gerçekçi', 'serbest uçuş')][2] == 3 and fu[('gerçekçi', 'serbest uçuş')][4] == 3
+          and fu[('bilinmiyor', 'serbest uçuş')][2] == 1 and fu[('gerçekçi', 'görev')][2] == 2 and fu[('gerçekçi', 'serbest uçuş')][5] == 1
           and fu[('gerçekçi', 'görev')][6] == 1, T['feat_fuel']['rows'])
     fl = T['feat_flare']['rows']
     check('flares: limited on desktop, 2 flights, 50 % fired, 4 salvos on average', fl == [['sınırlı', 'masaüstü', 2, 2, 50.0, 4.0]], fl)
     check('smoke: SoloTürk 2 reported, 50 % switched it on', T['feat_smoke']['rows'] == [['SoloTürk', 2, 50.0]], T['feat_smoke']['rows'])
     cr = {r[0]: r for r in T['feat_crash']['rows']}
     cols = T['feat_crash']['columns']
-    check('crash context: 3 crashes; stall warning share of fixed-wing crashes with the field (1 of 2); manoeuvre 1/3',
-          cr['Tümü'][1] == 3 and cr['Tümü'][cols.index('Stall uyarısı (%)')] == 50.0 and cr['Tümü'][cols.index('manevra (%)')] == round(100 / 3, 1), cr['Tümü'])
+    check('crash context: 4 crashes (one on a resumed page); stall warning share of crashes with the field (1 of 2); manoeuvre 1/4',
+          cr['Tümü'][1] == 4 and cr['Tümü'][cols.index('Stall uyarısı (%)')] == 50.0 and cr['Tümü'][cols.index('manevra (%)')] == 25.0, cr['Tümü'])
+    std16 = ac[('F-16', 'Standart')]
+    check('Uçak × boya: a crash on a resumed page counts, its flight does not (counted on its first page)', std16[2] == 0 and std16[5] == 1, std16)
     ck = {r[0]: r for r in T['feat_cockpit']['rows']}
     check('cockpit: F-16 mean (55 + 0) / 2, half or more in the cockpit 50 %', ck['F-16'][1] == 2 and ck['F-16'][2] == 27.5 and ck['F-16'][3] == 50.0, ck['F-16'])
     acrow = {r[0] for r in T['aircraft']['rows']}
@@ -139,7 +144,8 @@ with tempfile.TemporaryDirectory() as tmp:
     state2['days']['2026-12-04'] = {'c': {'ses': 1, 'fl': 1, 'act': 3, 'min': 3.0, 'ac': {'f16': [1, 3]}, 'mp': {'sf': [1, 3]}, 'pf': {'desktop/macOS': [1, 3]},
                                           'ev': {}, 'as': {}, 'ret': {}, 'api': {}}, 'p': {}, 'final': True}   # (before the feature fields)
     p2 = {t['id']: t for t in R.build_payload(state2['days'], now)['tables']}
-    check('JSON round trip and a record without feat give the same feature tables', all(p2[k]['rows'] == T[k]['rows'] for k in T if k.startswith('feat_')))
+    bad = [(k, T[k]['rows'], p2[k]['rows']) for k in T if k.startswith('feat_') and p2[k]['rows'] != T[k]['rows']]
+    check('JSON round trip and a record without feat give the same feature tables', not bad, bad)
     ok_types = all(c is None or isinstance(c, (bool, int, float)) or (isinstance(c, str) and len(c) <= 500) for t in payload['tables'] for r in t['rows'] for c in r)
     check('ingest contract: tabs, row widths, cell types, unique ids, ≤ 50 tables',
           all(t['tab'] in ('genel', 'saatlik', 'gunluk', 'haftalik', 'toplam') for t in payload['tables'])

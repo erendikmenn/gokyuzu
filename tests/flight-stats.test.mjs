@@ -119,6 +119,25 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
   check('resumed flight: fly says rs=1 (a new one does not)', R.fields('fly').rs === 1 && !('rs' in N.fields('fly')));
 }
 
+// 8. Codex (second round): end carries the fallback flags; hooks before start() (statistics off) keep nothing;
+//    a resumed flight binds its outcome beacons (tutorial.js track) and the statistics-off page never starts
+{
+  const E = createFlightStats();
+  E.start({ livery: 'soloturk', fuel: 'real', flares: 'unlimited', resumed: true, mission: true });
+  const e = E.fields('end');
+  check('end: lv, fu, fm, rs, mi (the report\'s fallback for a lost fly)', e.lv === 'soloturk' && e.fu === 'r' && e.fm === 'u' && e.rs === 1 && e.mi === 1, JSON.stringify(e));
+  const Z = createFlightStats();
+  Z.flare(3); Z.smoke(); Z.takeoff(); Z.step(DT, air(), 'cockpit');
+  Z.start({ livery: '', fuel: 'real', flares: 'limited', smoke: true });
+  const z = Z.fields('land');
+  check('hooks before start(): nothing kept (fs 0, smk 0)', z.fs === 0 && z.smk === 0, JSON.stringify(z));
+  const { readFileSync } = await import('node:fs');
+  const main = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8'), tut = readFileSync(new URL('../src/ui/tutorial.js', import.meta.url), 'utf8');
+  check('resumed flight: onboarding.track binds its take-off / landing / crash beacons; statistics off: start() skipped',
+    /if \(resumed\) \{[^]*?onboarding\.track\(\{ flight: state\.view/.test(main) && /track\(\{ flight, def: d, spawn: sp \} = \{\}\) \{[^]*?bindFlight\(flight\);/.test(tut)
+    && /if \(telemetryOn\) flightStats\.start\(/.test(main));
+}
+
 // 7. telemetry.js: extras per owner, merged; a second registration of an owner replaces it; null removes it
 {
   const mod = new URL('../src/core/telemetry.js', import.meta.url).href;

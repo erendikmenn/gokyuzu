@@ -356,7 +356,7 @@ def report_challenges(beacons, visitors, top):
         tracked = people(panel, lambda q, i=i: q.get('st') == 'track' and q.get('id') == i)
         start = '-' if i in ('bridge', 'land') else len(people(e, st('start')))
         print(f"  {FFC_NAMES.get(i, i)[:16]:<16} {len(tracked):>5} {start:>6} {len(people(e, st('done'))):>6} {len(people(e, st('fail'))):>9} "
-              f"{len(people(e, st('cancel'))):>6} {len(people(e, st('drop'))):>6}  {sc:<20} {top(Counter(AIRCRAFT.get(q.get('ac'), q.get('ac') or '?') for q in dn), 5)}")
+              f"{len(people(e, st('cancel'))):>6} {len(people(e, st('drop'))):>6}  {sc:<20} {top(Counter(ac_name(known_ac(q.get('ac'))) for q in dn), 5)}")
     drops = Counter(q.get('why') or '?' for *_, q in evs if q.get('st') == 'drop')
     if drops:
         print(f"  Yarım kalma nedeni: {top(drops, 4)} (time: süre sınırı · gap: kapılar arası çok uzun · far: çok uzaklaştı · landed: 10.000 ft'ten önce indi)")
@@ -1182,9 +1182,10 @@ def report_comeback(beacons, visitors, top):
 
 
 # New-feature fields (src/core/flight-stats.js): livery, fuel mode, flares, smoke, cockpit share and the crash context.
-# One `fly` per page session carries lv / fu / fm (its `end` repeats lv / fu: the fallback when `fly` was lost; rs=1 = a
-# flight resumed on a new page after a graphics failure, already counted on its first page: left out); takeoff / land /
-# crash of the same session join it; the cumulative
+# One `fly` per page session carries lv / fu / fm (its `end` repeats lv / fu / fm / rs and mi=1: the fallback when `fly`
+# was lost); rs=1 = a flight resumed on a new page after a graphics failure: its take-offs, landings and crashes count,
+# not as a second flight and without its partial summary (the flight and its summary are its first page's); takeoff /
+# land / crash of the same session join it; the cumulative
 # summary (fs, smk, ck) is read from the session's last land / crash / end (highest n: `end` may come twice after the
 # back-forward cache, or never when the page is killed). Pages without lv (older builds) are left out. Every value is
 # checked against a fixed list or clamped: the beacon endpoint is public, so a forged value must not grow the state.
@@ -1212,11 +1213,11 @@ def feature_flights(beacons, visitors):
         if visitors[vid]['who']:
             continue
         fly = next((q for _, q, _ in evs if q.get('t') == 'fly'), None)
-        if fly is None:   # (lost: the page's `end` names the livery and fuel; the aircraft comes from any beacon naming it;
-            # `end` has no mi / fm / rs, so such a rare page counts as free flight without its flare mode)
+        if fly is None:   # (lost: the page's `end` names livery, fuel, flares, resume, mission; the aircraft comes from any beacon naming it)
             fly = next((q for _, q, _ in evs if q.get('t') == 'end' and q.get('lv')), None)
-        if fly is None or not fly.get('lv') or fly.get('rs') == '1':
+        if fly is None or not fly.get('lv'):
             continue
+        rs = fly.get('rs') == '1'
         ac = known_ac(fly.get('ac') or next((q.get('ac') for _, q, _ in evs if q.get('ac')), None)) or 'other'
         out = [q for _, q, _ in evs if q.get('t') in ('takeoff', 'land', 'crash', 'end')]
         last = max((q for q in out if q.get('t') != 'takeoff' and ('ck' in q or 'fs' in q or 'smk' in q)),
@@ -1225,9 +1226,11 @@ def feature_flights(beacons, visitors):
                     'stw': q.get('stw') if q.get('stw') in ('0', '1') else None, 'gx': clamp(q.get('gx'), 0, 15), 'fo': q.get('fo') == '1'}
                    for q in out if q.get('t') == 'crash']
         land = [q for q in out if q.get('t') == 'land']
+        if rs:
+            last = {}   # (a resumed page's summary covers only its part of the flight)
         fs, ck = clamp(last.get('fs'), 0, 999), clamp(last.get('ck'), 0, 100)
         rows.append({'at': evs[0][0], 'sid': sid, 'ac': ac, 'lv': fly['lv'] if fly['lv'] in LIVERY_TR else 'other',
-                     'fu': fly.get('fu') if fly.get('fu') in ('r', 'u') else '?', 'mi': bool(fly.get('mi')),
+                     'fu': fly.get('fu') if fly.get('fu') in ('r', 'u') else '?', 'mi': bool(fly.get('mi')), 'rs': rs,
                      'fm': fly.get('fm') if fly.get('fm') in FLARE_TR else None, 'dev': flight_device(evs, visitors[vid]),
                      'to': sum(1 for q in out if q.get('t') == 'takeoff'), 'ld': len(land), 'fold': sum(1 for q in land if q.get('fo') == '1'),
                      'cr': crashes, 'fs': None if fs is None else int(fs), 'smk': last.get('smk') if last.get('smk') in ('0', '1') else None,
@@ -1239,9 +1242,9 @@ def feat_add(F, f):
     """Add one feature_flights row to the additive counters F (the day record's c['feat'])."""
     def vec(table, key, n):
         return F.setdefault(table, {}).setdefault(key, [0] * n)
-    ncr = len(f['cr'])
+    ncr, one = len(f['cr']), 0 if f.get('rs') else 1   # (a resumed page: its outcomes, not a second flight)
     a = vec('al', f"{f['ac']}|{f['lv']}", 5)
-    for i, x in enumerate((1, ncr > 0, ncr, f['to'], f['ld'])):
+    for i, x in enumerate((one, ncr > 0, ncr, f['to'], f['ld'])):
         a[i] += int(x)
     for c in f['cr']:
         k = f"{f['ac']}|{f['lv']}|{c['r']}"
@@ -1257,11 +1260,11 @@ def feat_add(F, f):
             b = str(int(c['gx'] * 2))   # 0.5 g bins
             g[b] = g.get(b, 0) + 1
     u = vec('fu', f"{f['fu']}|{'m' if f['mi'] else 'f'}", 5)
-    for i, x in enumerate((1, ncr > 0, ncr, sum(c['fo'] for c in f['cr']), f['fold'])):
+    for i, x in enumerate((one, ncr > 0, ncr, sum(c['fo'] for c in f['cr']), f['fold'])):
         u[i] += int(x)
     if f['fm']:
         fl = vec('fl', f"{f['fm']}|{f['dev']}", 4)
-        fl[0] += 1
+        fl[0] += one
         if f['fs'] is not None:
             fl[1] += 1
             fl[2] += f['fs'] > 0
@@ -1318,7 +1321,7 @@ def feat_tables(F, since='Uçuş özeti alanlarını (lv) taşıyan sürümlerde
     for k, (n, ncr, cr, to, ld) in sorted(F['al'].items(), key=lambda kv: (-kv[1][0], kv[0])):
         ac, lv = k.split('|')
         top5 = ', '.join(f'{CRASH_TR.get(r, r)} {c}' for r, c in causes[k].most_common(5))
-        rows.append([acn(ac), LIVERY_TR.get(lv, lv), n, ncr, share(ncr, n), cr, to, ld, top5 or None])
+        rows.append([acn(ac), LIVERY_TR.get(lv, lv), n, ncr, share(min(ncr, n), n), cr, to, ld, top5 or None])
     fu_rows = []
     for k, (n, ncr, cr, fo, fold) in sorted(F.get('fu', {}).items()):
         fu, mi = k.split('|')
@@ -1336,7 +1339,7 @@ def feat_tables(F, since='Uçuş özeti alanlarını (lv) taşıyan sürümlerde
     crash_rows = [[acn(ac), sum(c.values())] + [share(c[p], sum(c.values())) for p in PHASE_TR]
                   + [share(F.get('st', {}).get(ac, [0, 0])[1], F.get('st', {}).get(ac, [0, 0])[0]) if F.get('st', {}).get(ac, [0, 0])[0] else None,
                      gx_median(F.get('gx', {}).get(ac, {}))]
-                  for ac, c in sorted(ph_by_ac.items(), key=lambda kv: -sum(kv[1].values()))]
+                  for ac, c in sorted(ph_by_ac.items(), key=lambda kv: (-sum(kv[1].values()), kv[0]))]
     if tot:
         st = [sum(v[i] for v in F.get('st', {}).values()) for i in (0, 1)]
         gx_all = Counter()
@@ -1346,7 +1349,7 @@ def feat_tables(F, since='Uçuş özeti alanlarını (lv) taşıyan sürümlerde
     ck_rows = [[acn(ac), rep, round(s / rep, 1) if rep else None, share(half, rep)] for ac, (rep, s, half) in sorted(F.get('ck', {}).items())]
     return [
         {'id': 'feat_ac', 'title': 'Uçak × boya: uçuş ve kaza', 'tab': 'toplam',
-         'note': f'{since}; uçuş = sayfa uçuşu (fly). Kaza oranı = en az bir kazası olan uçuşların yüzdesi; sebepler en sık 5 (hints.js kodları).',
+         'note': f'{since}; uçuş = sayfa uçuşu (fly). Kaza oranı = en az bir kazası olan uçuşların yüzdesi (en çok %100: grafik hatasından sonra sürdürülen sayfanın kazası ayrıca sayılır, uçuşu ilk sayfasında); sebepler en sık 5 (hints.js kodları).',
          'columns': ['Uçak', 'Boya', 'Uçuş', 'Kazalı uçuş', 'Kaza oranı (%)', 'Kaza', 'Kalkış', 'İniş', 'En sık 5 sebep'], 'rows': rows},
         {'id': 'feat_fuel', 'title': 'Yakıt modu', 'tab': 'toplam',
          'note': f'{since}; görevler hep gerçekçi yakıtla uçulur, ayrı satırda. Yakıt biten kaza / zorunlu iniş = olay anında yakıt bitmişti (sebep kodu ayrıca kaza tablosunda).',

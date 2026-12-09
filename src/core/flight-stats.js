@@ -5,11 +5,12 @@
 //   createFlightStats() → { start(ctx), step(dt, fv, view, settling), takeoff(), flare(n), smoke(), segment(), fields(type) }
 //   ctx: { livery: '' | 'soloturk' | …, fuel: 'real' | 'unlimited', flares: null | 'limited' | 'unlimited',
 //          smoke: the paint / model has smoke, helicopter: true for rotorcraft (no stall warning, no gear / flaps),
-//          resumed: the same flight on a new page after a graphics failure (its `fly` says rs=1: counted once, on the first page) }
+//          resumed: the same flight on a new page after a graphics failure (rs=1: the report adds its outcomes, not a
+//          second flight), mission: a mission flight }
 //
 // Fields (short codes and numbers; nothing personal, no identifier):
 //   fly       lv livery ('std' = standard paint), fu fuel mode r | u, fm flare mode l | u (fighters), rs 1 = resumed
-//   end       lv, fu (fallback when `fly` was lost) + the summary below
+//   end       lv, fu, fm, rs, mi 1 = mission (the report's fallback when `fly` was lost) + the summary below
 //   land, crash, end   summary of the page flight (cumulative since `fly`): fs flare salvos (fighters), smk smoke
 //             switched on 1 | 0 (smoke paints), ck % of the active flight time in the cockpit view
 //   land, crash        fo 1 = the fuel ran out (real fuel)
@@ -66,7 +67,7 @@ export function createFlightStats() {
   }
   function start(c) {
     ctx = { livery: (c && c.livery) || '', fuel: c && c.fuel === 'unlimited' ? 'u' : 'r', flares: c && c.flares ? c.flares : null,
-      smoke: !!(c && c.smoke), heli: !!(c && c.helicopter), resumed: !!(c && c.resumed) };
+      smoke: !!(c && c.smoke), heli: !!(c && c.helicopter), resumed: !!(c && c.resumed), mission: !!(c && c.mission) };
     resets = -1;
     salvos = 0; smokeUsed = false; active = 0; cockpit = 0;
     segment();
@@ -108,8 +109,9 @@ export function createFlightStats() {
     if (!ctx) return null;
     const out = {};
     if (type === 'fly' || type === 'end') { out.lv = ctx.livery || 'std'; out.fu = ctx.fuel; }
-    if (type === 'fly' && ctx.flares) out.fm = ctx.flares === 'unlimited' ? 'u' : 'l';
-    if (type === 'fly' && ctx.resumed) out.rs = 1;
+    if ((type === 'fly' || type === 'end') && ctx.flares) out.fm = ctx.flares === 'unlimited' ? 'u' : 'l';
+    if ((type === 'fly' || type === 'end') && ctx.resumed) out.rs = 1;
+    if (type === 'end' && ctx.mission) out.mi = 1;   // (`fly` has the mission id from main.js)
     if (type === 'land' || type === 'crash' || type === 'end') {
       if (ctx.flares) out.fs = salvos;
       if (ctx.smoke) out.smk = smokeUsed ? 1 : 0;
@@ -128,7 +130,7 @@ export function createFlightStats() {
     start, step, segment, fields,
     /** The model's take-off (its own hysteresis: a bounce is not one). */
     takeoff() { if (ctx) { sinceTakeoff = 0; flown = true; } },
-    flare(n = 1) { salvos += n > 0 ? n : 0; },
-    smoke() { smokeUsed = true; },
+    flare(n = 1) { if (ctx) salvos += n > 0 ? n : 0; },
+    smoke() { if (ctx) smokeUsed = true; },
   };
 }
