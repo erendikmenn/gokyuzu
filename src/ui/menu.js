@@ -655,6 +655,15 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       seg.setAttribute('role', 'radiogroup');
       seg.setAttribute('aria-label', 'Harita');
       for (const m of maps.list) { const b = el('button', null, seg, m.name); b.type = 'button'; b.setAttribute('role', 'radio'); b.onclick = () => switchMap(m.id); }
+      seg.addEventListener('keydown', (e) => {   // radio-group arrows (the menu's own arrow keys stay outside the group)
+        if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
+        e.preventDefault(); e.stopPropagation();
+        const i = maps.list.findIndex((m) => m.id === mapId);
+        const j = (i + (/Right|Down/.test(e.key) ? 1 : -1) + maps.list.length) % maps.list.length;
+        seg.children[j].tabIndex = 0;
+        seg.children[j].focus();
+        switchMap(maps.list[j].id);
+      });
     }
     const sideBody = el('div', 'gkm-side-body', side);
     const sideMap = el('div', 'gkm-side-map', sideBody);
@@ -986,7 +995,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         sp = m ? m.id : null;
       }
       const map = sel.map || mapId;
-      const result = { aircraftId: a.id, spawnId: sp || (map === mapId ? spawnId || defSpawn(a) : null), map, livery: liveryFor(a), night: night && map === mapId };
+      const result = { aircraftId: a.id, spawnId: sp || (map === mapId ? spawnId || defSpawn(a) : null), map, livery: liveryFor(a), night: nightPick && NIGHT_MAPS.includes(map) };   // (a weekly challenge may fly the other map)
       const s = spawns.find((x) => x.id === result.spawnId);
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       shared.retentionIntent = { track: sel.track, final: !!sel.final };
@@ -1017,7 +1026,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (closed || shared.modalOpen) return;            // the settings / credits modal handles its own keys
       // the paint chips' radio group moves with the arrows itself (its handler stops the event there)
       if ((e.code === 'ArrowRight' || e.code === 'ArrowLeft') && e.target && e.target.closest && e.target.closest('.gkm-paint')) return;
-      if (/^Arrow/.test(e.code) && e.target && e.target.closest && e.target.closest('.gkm-tod')) return;   // (the day / night group)
+      if (/^Arrow/.test(e.code) && e.target && e.target.closest && e.target.closest('.gkm-tod, .gkm-maps')) return;   // (the day / night and map groups)
       e.stopPropagation();
       if (e.type !== 'keydown' || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.code;
