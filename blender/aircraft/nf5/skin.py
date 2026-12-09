@@ -19,7 +19,7 @@ REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 CACHE = os.path.join(REPO, 'assets', 'aircraft', 'nf5', '_bake')
 TEX = os.path.join(REPO, 'assets', 'aircraft', 'nf5', 'tex')
 
-CLASS = {'skin': 0.1, 'canopy_frame': 0.1, 'skin_dark': 0.3, 'nozzle_in': 0.3, 'nozzle': 0.5, 'chrome': 0.7}
+CLASS = {'skin': 0.1, 'canopy_frame': 0.1, 'skin_dark': 0.3, 'nozzle_in': 0.3, 'nozzle': 0.5, 'chrome': 0.7, 'bay_finish': 0.83}
 ATLAS_MATS = set(CLASS)
 # world position packing: blender X (span) -4.5..4.5, Y (length) CG_S-15..CG_S+0.5, Z -1.5..3.5
 POS_OFF = (4.5, 15.0 - G.CG_S, 1.5)

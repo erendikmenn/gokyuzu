@@ -5,7 +5,7 @@
 Reads the Cycles bakes of build.py --bake (assets/aircraft/nf5/_bake: world position, world normal, surface class,
 AO per atlas texel) and paints every texel from the world point it maps to, so the scheme runs on across UV seams.
 Outputs (assets/aircraft/nf5/tex/):
-  nf5_color.png 4096² (no AO), nf5_normal.png 2048², nf5_orm.png 1024² (R AO = glTF occlusion, G roughness, B metallic)
+  nf5_color.png 4096² (no AO), nf5_normal.png 4096², nf5_orm.png 4096² (R AO = glTF occlusion, G roughness, B metallic)
   + nf5_color_lod.jpg 1024² (AO multiplied in: the LOD has no ORM / normal map).
 With --livery <name>: only the base colour of the livery liveries/<name>.py next to this file (the published display
 livery: Türk Yıldızları) or, for any other name, the local brand file liveries/nf5/<name>.py (blender/common/brand.py
@@ -164,6 +164,7 @@ class Texels:
         self.dark = (self.cls >= 0.2) & (self.cls < 0.4)
         self.hot = (self.cls >= 0.4) & (self.cls < 0.6)
         self.bright = (self.cls >= 0.6) & (self.cls < 0.8)
+        self.bay = (self.cls >= 0.8) & (self.cls < 0.87)
         self.geom = G
         self.ft = FusTable()
         self.ay = np.abs(self.y)
@@ -181,6 +182,8 @@ class Texels:
         fw = self.ft.width(s, z)
         outside = ay > fw + 0.004
         self.tank = (np.hypot(ay - G.TANK_Y, z - G.TANK_Z) < 0.24) & (s > G.TANK_S0 - 0.1) & (s < G.TANK_S1 + 0.2)
+        finlet = (s > G.TANK_S1-.67) & (s < G.TANK_S1-.12) & (np.abs(z-G.TANK_Z) < .012)
+        self.tank |= finlet & (ay > G.TANK_Y-.272) & (ay < G.TANK_Y)
         self.fin = (ay < 0.075) & (z > self.ft.top_at(s) - 0.004) & (s > 10.0) & ~self.tank
         stz = G.STAB_Z0 - (ay - G.STAB_Y0) * math.tan(G.STAB_ANH)
         self.stab = (s > 11.6) & outside & (np.abs(z - stz) < 0.07) & (ay < 2.25) & ~self.tank
@@ -312,7 +315,41 @@ def panel_lines(T):
     L = np.maximum(L, T.stab * ln(ay - 1.15))
     # tanks: two joints
     L = np.maximum(L, T.tank * (ln(s - 7.15) + ln(s - 9.05)))
-    return np.clip(L, 0, 1)
+    for z0 in (2.45, 2.98, 3.52):
+        L = np.maximum(L, T.fin * ln(z-z0))
+    for station in (8.02, 8.86):
+        L = np.maximum(L, T.tank * ln(s-station))
+    # Flush circular filler and inspection covers projected onto horizontal panels.
+    for station, span, radius in ((8.03,1.58,.096),(8.73,2.05,.074),(8.10,G.TANK_Y,.062)):
+        radius_error = np.hypot(s-station, ay-span) - radius
+        L = np.maximum(L, (T.tank | T.wing) * T.upper * ln(radius_error,.006))
+    return np.clip(L, 0, 1) * T.paint
+
+
+def fasteners(T):
+    """Flush fastener heads on structural seams, spaced in metres on the actual aircraft."""
+    field = np.zeros(T.M, np.float32)
+
+    def row(region, across, along, pitch):
+        idx = np.flatnonzero(region & (np.abs(across) < 0.009))
+        if len(idx):
+            phase = (along[idx] + pitch / 2) % pitch - pitch / 2
+            head = s01(0.008, 0.003, np.hypot(across[idx], phase))
+            field[idx] = np.maximum(field[idx], head)
+
+    side = T.fus & (np.abs(T.ny) > 0.42) & T.paint
+    for height in (1.169, 1.478, 1.956):
+        row(side & (T.s > 2.7) & (T.s < 12.6), T.z - height, T.s, 0.067)
+    for station in (2.64, 3.32, 6.57, 7.37, 8.47, 9.57, 10.57, 11.57, 12.47, 13.32):
+        row(side, T.s - station, T.z, 0.061)
+    chord = G.wing_chord(T.ay)
+    for frac in (0.431, 0.673):
+        row(T.wing & T.paint, T.s - G.wing_le(T.ay) - frac * chord, T.ay, 0.070)
+    for span in (1.37, 2.47, 3.32):
+        row(T.wing & T.paint, T.ay - span, T.s, 0.070)
+    for height in (2.47, 3.00, 3.54):
+        row(T.fin & T.paint, T.z - height, T.s, 0.064)
+    return field
 
 
 # ------------------------------------------------------------------------------------------------ main
@@ -331,6 +368,11 @@ def build(livery=None):
     inner = (T.s > 4.0) & (T.s < 6.6) & (T.z > 1.95) & (T.ay < 0.62) & \
         (T.ny * T.y + T.nz * (T.z - 2.10) < -0.05 * np.hypot(T.y, T.z - 2.10))
     base[inner] = hexc('#3d4246')
+    # Small maintenance marks on the underside and outboard upper wing, clear of display artwork.
+    for label, plane, pos, width in [('FUEL','top',(8.17,1.58),.104),
+                                      ('LIFT','bottom',(8.48,1.22),.102),
+                                      ('SERVICE','side',(3.68,1.18),.151)]:
+        T.stamp(base, text_img(label,48,(93,91,88)),plane,pos,width,mask=T.paint)
     base = to_lin(base)
     P = np.stack([T.s, T.y, T.z], 1)
     # light weathering: a display aircraft is kept clean (gloss paint, faint mottling, belly and exhaust grime)
@@ -338,7 +380,8 @@ def build(livery=None):
     # (no per-texel grain: it cost the colour map its ETC1S encoding in tools/assets/textures.mjs, 4.8 → 1.2 MB)
     base *= (0.975 + 0.04 * mott)[:, None]
     lines = panel_lines(T)
-    base *= (1 - 0.22 * lines)[:, None]
+    rivets = fasteners(T)
+    base *= (1 - 0.24 * lines - 0.17 * rivets)[:, None]
     belly = s01(-0.3, -0.85, T.nz) * T.fus * (T.s > 6.0) * (T.s < 11.5)
     base *= (1 - 0.07 * belly * fbm(P * 2.2 + 9.0, 2))[:, None]
     soot = T.fus * s01(12.6, 13.86, T.s) * (0.6 + 0.4 * fbm(P * 3.0 + 1.0, 2))
@@ -348,8 +391,11 @@ def build(livery=None):
     hot_col = to_lin(hexc('#7a7e83')) * (0.85 + 0.3 * fbm(P * 5.0, 2))[:, None]
     band = s01(14.05, 14.30, T.s)
     hot_col = hot_col * (1 - 0.35 * band[:, None]) + to_lin(hexc('#55595e'))[None, :] * 0.35 * band[:, None]
-    ribs = 0.5 + 0.5 * np.cos(np.arctan2(T.z - G.NOZ_Z, T.ay - G.NOZ_Y) * 18)
+    ribs = 0.5 + 0.5 * np.cos(np.arctan2(T.z - G.NOZ_Z, T.ay - G.NOZ_Y) * 12)
     hot_col *= (1 - 0.12 * (T.s > 14.11) * ribs)[:, None]
+    heat = np.exp(-((T.s-14.14)/.075)**2)
+    hot_col *= (1 + heat[:,None] * np.array([.15,-.045,-.11],np.float32))
+    base = np.where(T.bay[:,None],to_lin(hexc('#939a96'))[None,:],base)
     base = np.where(T.hot[:, None], hot_col, base)
     base = np.where(T.dark[:, None], to_lin(hexc('#151515'))[None, :], base)
     base = np.where(T.bright[:, None], to_lin(hexc('#c9cbcd'))[None, :], base)
@@ -384,10 +430,12 @@ def build(livery=None):
         return
 
     # ORM: gloss paint, metals
-    rough = 0.15 + 0.04 * (mott - 0.5) + 0.08 * lines + 0.10 * belly + 0.25 * soot
+    rough = 0.28 + 0.07 * (mott - 0.5) + 0.12 * lines + 0.07 * rivets + 0.10 * belly + 0.25 * soot
     metal = np.zeros(T.M, np.float32)
     rough = np.where(T.hot, 0.42 + 0.12 * fbm(P * 4.0, 2), rough)
     metal = np.where(T.hot, 0.85, metal)
+    rough = np.where(T.bay, 0.48, rough)
+    metal = np.where(T.bay, 0.24, metal)
     rough = np.where(T.dark, 0.85, rough)
     rough = np.where(T.bright, 0.15, rough)
     metal = np.where(T.bright, 1.0, metal)
@@ -397,20 +445,17 @@ def build(livery=None):
     orm[T.iy, T.ix, 1] = np.clip(rough, 0.05, 1)
     orm[T.iy, T.ix, 2] = metal
     orm = fill(orm, T.mask)
-    # 1024²: roughness / metallic vary slowly (UASTC 2048² was 1.6 MB of the GLB for no visible gain)
-    o2 = orm.reshape(H // 4, 4, W // 4, 4, 3).mean(axis=(1, 3))
-    oi = Image.fromarray((np.flipud(o2) * 255 + 0.5).astype(np.uint8))
+    oi = Image.fromarray((np.flipud(orm) * 255 + 0.5).astype(np.uint8))
     oi.save(os.path.join(OUT, 'nf5_orm.png'))
-    del orm, o2
+    del orm
     # normal map from the height field (UV-space gradient; smart-project islands keep metric aspect)
     hgt = np.zeros((H, W), np.float32)
-    hgt[T.iy, T.ix] = -lines
+    hgt[T.iy, T.ix] = -lines + .46 * rivets
     hgt = fill(hgt[..., None], T.mask)[..., 0]
     hgt = ndimage.gaussian_filter(hgt, 0.8)
-    h2 = hgt.reshape(H // 2, 2, W // 2, 2).mean(axis=(1, 3))
-    gy, gx = np.gradient(h2)
-    k = 2.0
-    n = np.stack([-gx * k, gy * k, np.ones_like(h2)], -1)
+    gy, gx = np.gradient(hgt)
+    k = 0.86
+    n = np.stack([-gx * k, -gy * k, np.ones_like(hgt)], -1)
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     ni = Image.fromarray((np.flipud(n * 0.5 + 0.5) * 255 + 0.5).astype(np.uint8))
     ni.save(os.path.join(OUT, 'nf5_normal.png'))
