@@ -23,7 +23,12 @@ function drawLadder(g, S, ox, oy, ppd, style) {
   g.translate(ox, oy); g.rotate(-S.roll * DEG);
   const fpa = S.fpa;
   g.font = font(26); g.textAlign = 'center';
-  const lo = Math.ceil((fpa - 16) / 5), hi = Math.floor((fpa + 16) / 5);
+  // Rungs around the centre of the visible (clipped) area, not around the anchor: the F-22 anchor is unclamped and may
+  // lie far off the glass at high alpha. The clip centre in the rolled ladder frame gives the angle seen there.
+  const cxClip = 500, cyClip = style === 'f22' ? 475 : 430, r = S.roll * DEG;
+  const ly = Math.sin(r) * (cxClip - ox) + Math.cos(r) * (cyClip - oy);
+  const mid = fpa - ly / ppd;
+  const lo = Math.ceil((mid - 16) / 5), hi = Math.floor((mid + 16) / 5);
   for (let i = lo; i <= hi; i++) {
     const a = i * 5; if (Math.abs(a) > 90) continue;
     const y = (fpa - a) * ppd;

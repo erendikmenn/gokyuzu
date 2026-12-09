@@ -69,3 +69,22 @@ test('F-22 ladder unclamped on a high-alpha approach; steering cue keeps its old
   const cue = arcs.find(([, , r]) => r === 7);
   assert.ok(cue && Math.abs(cue[1] - (120 - 44)) < 1e-6, `steering cue at ${cue && cue[1]}`);
 });
+
+test('F-22 ladder keeps rungs inside the clip at high and negative alpha (unclamped anchor)', () => {
+  const draw = createHud({ opts: {}, vw: 1000 }, 'f22');
+  const base = { x: 0, z: 0, drift: 0, hdg: 124, hdgMag: 124, decl: 0,
+    ias: 140, gs: 140, alt: 1500, radioAlt: 1500, vs: 0, g: 1, mach: 0.2, aoa: 0, warn: {} };
+  for (const [pitch, fpa, roll] of [[25, 0, 0], [30, -5, 0], [60, 0, 0], [20, 0, 35], [-8, 0, 0], [-10, 2, -20]]) {
+    // canvas stub with the current transform: count rung strokes whose screen y falls inside the F-22 clip (130..820)
+    let tx = 0, ty = 0, rot = 0, inside = 0;
+    const g = new Proxy({}, { get: (t, k) => {
+      if (k === 'translate') return (x, y) => { tx = x; ty = y; };
+      if (k === 'rotate') return (a) => { rot = a; };
+      if (k === 'restore') return () => { tx = 0; ty = 0; rot = 0; };
+      if (k === 'moveTo') return (x, y) => { if (tx === 0 && ty === 0) return; const sy = ty + x * Math.sin(rot) + y * Math.cos(rot); if (sy > 130 && sy < 820) inside++; };
+      return k in t ? t[k] : () => {};
+    }, set: (t, k, v) => { t[k] = v; return true; } });
+    draw(g, { ...base, pitch, fpa, roll }, { flight: {} });
+    assert.ok(inside >= 2, `no ladder rungs on the glass at pitch ${pitch}, path ${fpa}, roll ${roll}`);
+  }
+});
