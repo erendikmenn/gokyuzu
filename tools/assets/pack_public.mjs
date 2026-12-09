@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Public asset pack: the game's published assets (what tools/deploy/build_dist.mjs ships from assets/) without any
-// third-party trademark, as versioned ZIP parts for GitHub Releases plus a manifest (every file with size and SHA-256)
+// Public asset pack: the game's published assets (what tools/deploy/build_dist.mjs ships from assets/) without
+// third-party trademarks except the two published display-team liveries (SoloTürk, Türk Yıldızları; not CC BY-NC,
+// ASSETS-LICENSE.md), as versioned ZIP parts for GitHub Releases plus a manifest (every file with size and SHA-256)
 // and SHA256SUMS. Built locally, never uploaded: the maintainer attaches the files of <out>/<version>/ to the release
 // `assets-v<version>`; tools/assets/fetch_pack.mjs downloads, verifies and installs them. Licence: CC BY-NC 4.0
 // (ASSETS-LICENSE.md) except assets-gpl/ (GPL-2.0 FlightGear-derived sounds) and the map data inside (ODbL, NOTICE).
@@ -13,6 +14,7 @@
 //   - OSM building names that carry company names of BRAND_TERMS are cut to their generic label in the airport JSON
 //   - the FlightGear-derived (GPL-2.0) sounds move to assets-gpl/ with their licence (fetch_pack puts them back)
 //   - build inputs the game never loads (aircraft src/, audio research candidates, _* caches) are left out
+//   - livery packages / indexes other than the published display-team liveries (local brand files) are left out
 //
 // usage: node tools/assets/pack_public.mjs [--version YYYY.MM.DD] [--out build/public-assets] [--part-size 1850000000]
 //                                          [--fresh]      (regenerate the textures even if <out>/work has them)
@@ -25,6 +27,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readGlb, writeGlb, relayoutBuffer } from './lib/glb.mjs';
 import { ZipWriter, compress, store, entryOverhead, MAX_ENTRIES } from './lib/zip.mjs';
+import { PUBLIC_LIVERIES, withheldLivery, publicLiveryIndex, scanAllows, withoutPublicLiveryPaths, extraScanTerms } from './lib/public-liveries.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -44,9 +47,9 @@ const PY = path.join(ROOT, '.venv', 'bin', 'python');
 // company names that must not appear in the pack (checked in every text / metadata chunk, see scan())
 export const BRAND_TERMS = [/\bTHY\b/, /turkish/i, /t[üu]rk hava/i, /technic/i, /star alliance/i, /\bcoke\b|_coke\b|coca.?cola/i,
   /solo.?t[üu]rk/i, /y[ıi]ld[ıi]zlar/i];
-// display-team / brand liveries (blender/aircraft/*/textures.py --livery from the local brand directory) and their
-// index: live-site only, never in the pack (ASSETS-LICENSE.md, third-party trademarks)
-const BRAND_FILE = /(_livery_[^/]*\.glb$)|(^liveries\.json$)/i;
+// livery packages and indexes: the published display-team liveries (SoloTürk, Türk Yıldızları: owner's decision
+// 2026-12-09, ASSETS-LICENSE.md "Display-team liveries") go into the pack, every other livery (local brand files)
+// stays out; lib/public-liveries.mjs
 // object / material names in GLBs that carry a brand are renamed (names only: geometry and textures stay)
 const NAME_FIX = [[/coca.?cola|coke/gi, 'bottle']];
 // FlightGear-derived sounds, GPL-2.0 (tools/audio/gen_fgsounds.py): shipped in assets-gpl/ with their licence
@@ -76,7 +79,7 @@ function walkAssets(base, out = new Map(), rel = '') {
       if (SKIP_DIRS.has(e.name) || e.name.startsWith('_')) continue;
       if (SKIP_UNDER.some(([under, name]) => e.name === name && r.startsWith(`${under}/`))) continue;
       walkAssets(base, out, r);
-    } else if (e.isFile() && !SKIP_FILE.test(e.name) && !BRAND_FILE.test(e.name)) out.set(r, path.join(base, r));
+    } else if (e.isFile() && !SKIP_FILE.test(e.name) && !withheldLivery(r)) out.set(r, path.join(base, r));
   }
   return out;
 }
@@ -149,11 +152,19 @@ function tree() {
   const wpv = JSON.parse(fs.readFileSync(path.join(WROOT, 'assets', 'phone-variants.json'), 'utf8'));
   for (const k of Object.keys(pv)) if (fs.existsSync(path.join(WROOT, k))) delete pv[k];
   Object.assign(pv, wpv);
-  for (const k of Object.keys(pv)) if (BRAND_FILE.test(path.posix.basename(k))) delete pv[k];   // (brand liveries stay out)
+  for (const k of Object.keys(pv)) if (withheldLivery(k.replace(/^assets\//, ''))) delete pv[k];   // (brand liveries stay out)
   for (const [k, v] of Object.entries(pv)) if (!files.has(k) || !files.has(v)) throw new Error(`phone variant ${k} -> ${v} missing`);
   const put = (rel, text) => { const p = path.join(OVERLAY, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); files.set(rel, p); };
   fs.rmSync(OVERLAY, { recursive: true, force: true });
   put('assets/phone-variants.json', `${JSON.stringify(pv, null, 1)}\n`);
+  // livery indexes: only the published entries, and each of them with its package
+  for (const aircraft of Object.keys(PUBLIC_LIVERIES)) {
+    const k = `assets/aircraft/${aircraft}/liveries.json`;
+    if (!files.has(k)) continue;
+    const ix = publicLiveryIndex(aircraft, JSON.parse(fs.readFileSync(files.get(k), 'utf8')));
+    for (const e of Object.values(ix)) if (!files.has(`assets/aircraft/${aircraft}/${e.url}`)) throw new Error(`${k}: ${e.url} missing`);
+    put(k, `${JSON.stringify(ix, null, 1)}\n`);
+  }
   for (const m of MAPS) {
     const dir = path.join(ROOT, 'assets', m, 'airports');
     if (!fs.existsSync(dir)) continue;
@@ -268,10 +279,20 @@ modifying the game locally. The code is in the source repository (Apache-2.0); t
 - Voice/sound effects generated with ElevenLabs (paid plan) — licensed as part of this pack under CC BY-NC 4.0.
   No real person's voice was cloned.
 - Credit: "Gökyüzü assets © 2026 Mehmet Eren Dikmen, CC BY-NC 4.0" and say if you changed them.
+- **Not under CC BY-NC 4.0:** the two display-team liveries \`assets/aircraft/f16/f16_livery_soloturk*.glb\` and
+  \`assets/aircraft/nf5/nf5_livery_turkishstars*.glb\` with their \`liveries.json\` entries (${lic}, "Display-team
+  liveries").
 
-## No third-party trademarks
+## Display-team liveries
 
-The airliners carry the fictional Gökyüzü house livery with fictional registrations; the military aircraft carry
+The F-16C wears the SoloTürk livery and the NF-5A the Türk Yıldızları (Turkish Stars) livery by default. The names
+Türk Hava Kuvvetleri / Turkish Air Force, SoloTürk and Türk Yıldızları, their paint schemes and insignia belong to their
+owners. These liveries are an unofficial fan depiction drawn after public photographs, not official artwork, and are
+not licensed by this pack (${lic}). Gökyüzü is not affiliated with or endorsed by them.
+
+## No other third-party trademarks
+
+Apart from the display-team liveries above, the airliners carry the fictional Gökyüzü house livery with fictional registrations; the military aircraft carry
 fictional tail codes and serials and generic roundels; hangars carry neutral lettering; company names of operators are
 cut from airport building labels. Aircraft type names (A320neo, 737-800, F-16C, F-22A, UH-60M) and the names of real
 places and buildings appear only descriptively and belong to their owners; no licence here grants any trademark right.
@@ -309,11 +330,14 @@ function scan(files) {
   const hits = [];
   for (const [rel, abs] of files) {
     if (!rel.startsWith('assets')) continue;           // the licence / notice texts name the marks they disclaim
-    const buf = fs.readFileSync(abs);
+    // (the published display liveries may carry the team / air force names, nothing else: lib/public-liveries.mjs)
+    let buf = fs.readFileSync(abs);
+    // JSON indexes (phone-variants.json, packs.json) name the published livery packages by path: those paths only
+    if (rel.endsWith('.json')) buf = Buffer.from(withoutPublicLiveryPaths(buf.toString('utf8')), 'utf8');
     const t = metaText(rel, buf);
-    for (const re of BRAND_TERMS) { const m = re.exec(t); if (m) hits.push(`${rel}: "${t.slice(Math.max(0, m.index - 40), m.index + 40).replace(/\s+/g, ' ')}"`); }
+    for (const re of [...BRAND_TERMS, ...extraScanTerms(rel)]) { if (scanAllows(rel, re)) continue; const m = re.exec(t); if (m) hits.push(`${rel}: "${t.slice(Math.max(0, m.index - 40), m.index + 40).replace(/\s+/g, ' ')}"`); }
     // raw bytes of every file, for the long names (a 3-letter pattern would match compressed data by chance)
-    for (const w of ['Turkish', 'TURKISH', 'Technic', 'TECHNIC', 'Star Alliance', 'STAR ALLIANCE']) if (buf.indexOf(w, 0, 'latin1') >= 0) hits.push(`${rel}: bytes "${w}"`);
+    for (const w of ['Turkish', 'TURKISH', 'Technic', 'TECHNIC', 'Star Alliance', 'STAR ALLIANCE']) if (!scanAllows(rel, w) && buf.indexOf(w, 0, 'latin1') >= 0) hits.push(`${rel}: bytes "${w}"`);
   }
   return hits;
 }
@@ -361,7 +385,7 @@ function pack(files) {
   }
   const manifest = {
     format: 1, name: 'gokyuzu-assets', version: VERSION, created: new Date().toISOString(),
-    license: 'CC-BY-NC-4.0 (ASSETS-LICENSE.md); assets-gpl/: GPL-2.0-only; map data inside: ODbL-1.0 (NOTICE)',
+    license: 'CC-BY-NC-4.0 (ASSETS-LICENSE.md) except the display-team liveries (f16_livery_soloturk*, nf5_livery_turkishstars* and their liveries.json entries: not licensed, ASSETS-LICENSE.md "Display-team liveries"); assets-gpl/: GPL-2.0-only; map data inside: ODbL-1.0 (NOTICE)',
     install: 'node tools/assets/fetch_pack.mjs (assets/ -> assets/, assets-gpl/audio/ -> assets/audio/)',
     parts: parts.map(({ file, bytes, sha256: s, entries: n }) => ({ file, bytes, sha256: s, entries: n })),
     totals: { files: entries.length, bytes: raw, zipBytes: parts.reduce((s, p) => s + p.bytes, 0) },
