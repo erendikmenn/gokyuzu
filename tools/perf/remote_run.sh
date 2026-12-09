@@ -5,6 +5,7 @@
 #   tools/perf/remote_run.sh <commit> <plan.json> [--detach]          tools/perf/ab.mjs session + ab-report
 #   tools/perf/remote_run.sh <commit> -- <command...> [--detach]      any command, run in the commit's tree
 #   tools/perf/remote_run.sh --fetch <run id>                         copy a finished (detached) run back
+#   tools/perf/remote_run.sh --scrub                                  clean every fetched result (as --fetch does)
 #   tools/perf/remote_run.sh --status                                 the mini's queue
 #   tools/perf/remote_run.sh --install                                (re)install ~/bin/mm-queue on the mini
 #
@@ -31,17 +32,33 @@ case "$LABEL" in *[!A-Za-z0-9._-]*|'') echo "MM_LABEL: letters, digits, . _ - on
 HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$HERE/../.."
 
+# a fetched result: no job.sh, meta.json with the label as host and a masked command (also for runs queued before
+# remote_run.sh masked them on the mini, and results fetched before)
+scrub() {
+  rm -f "$1/job.sh"
+  [ -f "$1/meta.json" ] && node -e '
+    const fs = require("fs"), f = process.argv[1], m = JSON.parse(fs.readFileSync(f, "utf8"));
+    m.host = process.argv[2];
+    if (m.command && !/^[A-Za-z0-9._-]* \[\d+ args, sha256 [0-9a-f]{12}\]$/.test(m.command)) {
+      const w = m.command.trim().split(/\s+/), p = /=/.test(w[0]) ? "env" : require("path").basename(w[0]).replace(/[^A-Za-z0-9._-]/g, "_");
+      m.command = p + " [" + (w.length - 1) + " args, sha256 " + require("crypto").createHash("sha256").update(m.command).digest("hex").slice(0, 12) + "]";
+    }
+    fs.writeFileSync(f, JSON.stringify(m, null, 1));' "$1/meta.json" "$LABEL" || echo "meta.json not cleaned (not JSON?): $1" >&2
+  return 0
+}
 fetch() {
   mkdir -p "$RESULTS/$1"
   rsync -a --exclude 'out/roots/' --exclude '/job.sh' "$HOST:results/$1/" "$RESULTS/$1/"
+  scrub "$RESULTS/$1"
   echo "results: $RESULTS/$1 (exit $(cat "$RESULTS/$1/exit" 2>/dev/null || echo '?'))"
 }
 
 case "${1:-}" in
   --fetch) fetch "$2"; exit 0 ;;
+  --scrub) for d in "$RESULTS"/*/; do [ -f "$d/meta.json" ] || [ -f "$d/job.sh" ] && scrub "${d%/}"; done; echo "scrubbed $RESULTS"; exit 0 ;;
   --status) ssh "$HOST" '~/bin/mm-queue status'; exit 0 ;;
   --install) ssh "$HOST" 'mkdir -p ~/bin && cat > ~/bin/mm-queue && chmod +x ~/bin/mm-queue' < "$HERE/mm-queue.sh"; echo "installed ~/bin/mm-queue on $HOST"; exit 0 ;;
-  ''|-h|--help) sed -n '2,20p' "$0"; exit 2 ;;
+  ''|-h|--help) sed -n '2,21p' "$0"; exit 2 ;;
 esac
 
 git remote get-url "$REMOTE" >/dev/null 2>&1 || { echo "no git remote '$REMOTE' (see docs/perf/macmini-test-ortami.md)" >&2; exit 2; }
