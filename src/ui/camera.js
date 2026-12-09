@@ -61,6 +61,7 @@ export function createCameraRig(camera, dom, world) {
   let hYaw = 0, hPitch = 0, hYawT = 0, hPitchT = 0, hIdle = 0;
   let cockpitFov = 70, cockpitFovT = 70;
   const headOff = new THREE.Vector3(), headVel = new THREE.Vector3(), headTarget = new THREE.Vector3();
+  const cockpitEyeOffset = new THREE.Vector3();  // final displacement from eye.pilot in aircraft coordinates, metres
   let lookBackOn = false, lookBackT = 0;
 
   // orbit
@@ -430,7 +431,8 @@ export function createCameraRig(camera, dom, world) {
     tmp.add(headOff);
     tmp.x += noise(time, 9.2) * 0.003 * sh;
     tmp.y += noise(time, 2.6) * 0.004 * sh;
-    pos.copy(eye).add(tmp).applyQuaternion(Q).add(P);
+    cockpitEyeOffset.copy(tmp);
+    pos.copy(eye).add(cockpitEyeOffset).applyQuaternion(Q).add(P);
     camera.position.copy(pos);
     eul.set(hPitch + gPitch + rx, hYaw + ry, rz, 'YXZ');
     qA.setFromEuler(eul);
@@ -760,6 +762,7 @@ export function createCameraRig(camera, dom, world) {
   }
 
   const api = {
+    cockpitEyeOffset,
     get mode() { return mode; },
     set mode(m) { setMode(m); },
     get modeName() { return CAMERA_NAMES[mode]; },

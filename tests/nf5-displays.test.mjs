@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { createRig, model } from '../src/aircraft/nf5/model.js';
 import { DISPLAY_SPECS } from '../src/avionics/index.js';
-import { createFlightState } from '../src/avionics/core.js';
+import { createFlightState, DEG, readFlight } from '../src/avionics/core.js';
+import { createCameraRig } from '../src/ui/camera.js';
 
 test('late attachment derives planar glass UVs, registers both screens and reuses them on the full rig', () => {
   const rig = createRig(new THREE.Group());
@@ -49,7 +50,7 @@ test('late attachment derives planar glass UVs, registers both screens and reuse
 });
 
 // Record actual drawing commands, rejecting non-finite coordinates and unbalanced canvas state.
-function draw(type, changes, night = 0) {
+function draw(type, changes, { night = 0, flight, render } = {}) {
   const def = DISPLAY_SPECS[type], ops = [], g = {};
   let depth = 0;
   for (const op of ['beginPath', 'moveTo', 'lineTo', 'closePath', 'clip', 'fill', 'stroke', 'arc',
@@ -61,26 +62,98 @@ function draw(type, changes, night = 0) {
       ops.push([op, ...args]);
     };
   }
-  def.create({ ...def, opts: {} })(g, { ...createFlightState(), ...changes }, { world: { environment: { night } } });
+  const world = { environment: { night } };
+  const state = createFlightState();
+  if (flight) readFlight(state, flight, world, 1 / 30);
+  const renderFrame = render ?? def.create({ ...def, opts: {} });
+  renderFrame(g, Object.assign(state, changes), { world, flight });
   assert.equal(depth, 0);
   return ops;
 }
 
-test('HUD projects flight path and horizon at the narrow glass scale, and signals an off-glass path', () => {
+const fpm = ops => ops.find(([op, , , r]) => op === 'arc' && r === 4.2);
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} should equal ${b}`);
+const pilotEye = new THREE.Vector3(0, 0.95, -2.03);
+const glassPlane = new THREE.Plane().setFromCoplanarPoints(
+  new THREE.Vector3(-0.073, 0.875, -2.886), new THREE.Vector3(0.073, 0.875, -2.886),
+  new THREE.Vector3(0.070, 0.987, -2.94424));
+
+function glassPoint(eye, direction) {
+  const hit = new THREE.Ray(eye, direction.clone().normalize()).intersectPlane(glassPlane, new THREE.Vector3());
+  return [84 + hit.x * 1000, (0.987 - hit.y) * 1000];
+}
+
+test('HUD projects flight path at the narrow glass scale, and signals an off-glass path', () => {
   const type = 'nf5.hud', def = DISPLAY_SPECS[type];
   const elevation = (y, z) => Math.atan2(y - 0.95, -2.03 - z) * 180 / Math.PI;
   assert.ok(Math.abs(def.fovDeg - (elevation(0.987, -2.94424) - elevation(0.875, -2.886))) < 0.02);
   assert.ok(Math.abs(def.boresight - (0.987 - 0.95) / 0.112) < 0.001);
-  const fpm = ops => ops.find(([op, , , r]) => op === 'arc' && r === 4.2);
   const level = fpm(draw(type, {}));
-  const climb = fpm(draw(type, { pitch: 2, fpa: 1 }));
+  const climb = fpm(draw(type, { pitch: 2, vz: -100, vy: 100 * Math.tan(DEG) }));
   assert.equal(level[1], def.vw / 2);
   assert.equal(level[2], def.vh * def.boresight);
-  assert.ok(Math.abs(climb[2] - level[2] - def.vh / def.fovDeg) < 1e-6);
-  const banked = fpm(draw(type, { pitch: 2, fpa: 1, roll: 90 }, 1));
+  near(climb[2], glassPoint(pilotEye, new THREE.Vector3(0, -Math.tan(DEG), -1))[1]);
+  const banked = fpm(draw(type, { pitch: 2, vz: -100, vy: 100 * Math.tan(DEG), roll: 90 }, { night: 1 }));
   assert.ok(banked[1] > level[1]);
   assert.equal(banked[2], level[2]);
-  assert.equal(fpm(draw(type, { pitch: 25 })), undefined);
+  for (const vx of [-100, 100]) {
+    const offGlass = draw(type, { vx });
+    assert.equal(fpm(offGlass), undefined);
+    const edgeX = vx < 0 ? 12 : def.vw - 12;
+    assert.ok(offGlass.some(([op, x, y]) => op === 'translate' && x === edgeX && y === level[2]));
+  }
+});
+
+test('body-relative FPM stays on the same side through both verticals and the inverted top of a loop', () => {
+  for (const sideways of [-3, 3]) {
+    const bodyVelocity = new THREE.Vector3(3 * sideways, -12, -240);
+    const [x, y] = glassPoint(pilotEye, bodyVelocity);
+    for (const pitch of [89, 90, 91, 180, 269, 270, 271]) {
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * DEG, -42 * DEG, -17 * DEG, 'YXZ'));
+      const angles = new THREE.Euler().setFromQuaternion(q, 'YXZ');
+      const flight = { quaternion: q, velocity: bodyVelocity.clone().applyQuaternion(q),
+        pitch: angles.x / DEG, heading: -angles.y / DEG, roll: -angles.z / DEG };
+      const marker = fpm(draw('nf5.hud', {}, { flight }));
+      assert.ok(marker, `FPM missing at ${pitch}°`);
+      near(marker[1], x); near(marker[2], y);
+    }
+  }
+});
+
+test('NF-5 horizon and flight path follow the actual cockpit eye as the camera spring settles at 4 G', () => {
+  const camera = new THREE.PerspectiveCamera();
+  const rig = createCameraRig(camera, null, null);
+  rig.setAircraft({ eye: { pilot: pilotEye } }, { category: 'fighter' });
+  rig.setMode('cockpit');
+  const flight = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(),
+    velocity: new THREE.Vector3(1, 0, -100), gForce: 1 };
+  const def = DISPLAY_SPECS['nf5.hud'];
+  const render = def.create({ ...def, opts: { eyeOffset: rig.cockpitEyeOffset } });
+  function checkFrame() {
+    rig.update(1 / 60, flight);
+    const ops = draw('nf5.hud', {}, { render, flight });
+    const inverse = flight.quaternion.clone().invert();
+    const [x, y] = glassPoint(camera.position.clone().sub(flight.position).applyQuaternion(inverse),
+      flight.velocity.clone().applyQuaternion(inverse));
+    const marker = fpm(ops);
+    near(marker[1], x); near(marker[2], y);
+    // A horizontal ground-velocity ray must lie on the drawn horizon, including when the aircraft banks.
+    const rung = ops.findIndex(([op, x]) => op === 'moveTo' && x === 24);
+    assert.ok(rung >= 0);
+    const origin = ops.slice(0, rung).findLast(([op]) => op === 'translate');
+    const [, angle] = ops.slice(0, rung).findLast(([op]) => op === 'rotate');
+    near(-(x - origin[1]) * Math.sin(angle) + (y - origin[2]) * Math.cos(angle), ops[rung][2]);
+    return y;
+  }
+  const oneG = checkFrame();
+  flight.gForce = 4;
+  const transient = checkFrame();
+  assert.ok(transient > oneG && transient < oneG + 33);
+  for (let i = 0; i < 180; i++) rig.update(1 / 60, flight);
+  assert.ok(Math.abs(checkFrame() - oneG - 33) < 0.01);
+  flight.quaternion.setFromEuler(new THREE.Euler(2 * DEG, 0, -31 * DEG, 'YXZ'));
+  flight.velocity.set(3, 0, -120);
+  checkFrame();  // lateral and fore/aft spring displacement as well
 });
 
 test('seven analog faces fit on one 10 Hz texture and each instrument responds to its flight input', () => {
@@ -92,5 +165,30 @@ test('seven analog faces fit on one 10 Hz texture and each instrument responds t
     assert.notDeepEqual(draw(type, { [field]: value }), level, field);
   }
   assert.equal(level.filter(([op]) => op === 'scale').length, 7);
-  assert.ok(draw(type, { alt: 3210 }, 1).some(([op, s]) => op === 'fillText' && s === '03210'));
+  assert.ok(draw(type, { alt: 3210 }, { night: 1 }).some(([op, s]) => op === 'fillText' && s === '03210'));
+});
+
+test('airspeed needle follows the baked graduations, then flags readings above 550 KIAS', () => {
+  for (const ias of [275, 549, 550, 550.1, 679]) {
+    const ops = draw('nf5.instruments', { ias });
+    const labels = ops.filter(([op]) => op === 'fillText').map(([, label]) => label);
+    near(ops.find(([op]) => op === 'rotate')[1], Math.min(ias, 550) / 550 * 330 * DEG);
+    assert.ok(labels.includes('550'));
+    assert.equal(labels.includes('550+'), ias > 550);
+    assert.equal(labels.includes(Math.round(ias) + ' KT'), ias > 550);
+  }
+});
+
+test('ADI pitch marks scroll continuously to both poles inside the aperture', () => {
+  for (const sign of [-1, 1]) {
+    for (const pitch of [55, 56, 65, 79, 80, 88.5, 90]) {
+      const ops = draw('nf5.instruments', { pitch: sign * pitch });
+      for (const [angle, width] of [[80, 26], [90, 14]]) {
+        const expected = sign * (pitch - angle) * 2.6;
+        const rung = ops.find(([op, x, y], i) => op === 'moveTo' && x === -width &&
+          Math.abs(y - expected) < 1e-6 && ops[i + 1]?.[0] === 'lineTo' && ops[i + 1][1] === width);
+        assert.ok(rung, `missing ${sign * angle}° mark at ${sign * pitch}° pitch`);
+      }
+    }
+  }
 });
