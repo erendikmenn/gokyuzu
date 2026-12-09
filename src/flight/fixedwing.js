@@ -927,9 +927,19 @@ export class FixedWingModel {
     const air = !this.wow && this.agl > 3;
     const set = (k, on) => { if (w[k] !== on) { w[k] = on; this._emit('warning', { type: k, on }); } };
     // stall: 737 stick shaker ahead of the stall (and the jets whose law lets the wing past CLmax, fcs.stallWarner:
-    // the NF-5's full aft stick); the other FBW jets only when actually stalled
+    // the NF-5's full aft stick, on at shakerCL, off 1° of AoA lower: no chatter in turbulence; with an AoA-rate lead
+    // from the law's AoA tracking, α + ½ (commanded − α) ≈ the AoA ≈ 0.35 s ahead, so a fast pull warns before the
+    // stall); the other FBW jets only when actually stalled
     let stall = this.stalled;
-    if ((this.law === 'conventional' || spec.fcs.stallWarner || this.fx.stallWarn) && air) stall = stall || ad.alpha > this.fcs.st.alphaForCL((spec.fcs.shakerCL ?? 0.9) * this.lp.CLmax);
+    if ((this.law === 'conventional' || spec.fcs.stallWarner || this.fx.stallWarn) && air) {
+      let aWarn = this.fcs.st.alphaForCL((spec.fcs.shakerCL ?? 0.9) * this.lp.CLmax);
+      let a = ad.alpha;
+      if (spec.fcs.stallWarner) {
+        if (w.stall) aWarn -= 1 * DEG;
+        a += 0.5 * Math.max(0, this.fcs.st.aCmd - ad.alpha);
+      }
+      stall = stall || a > aWarn;
+    }
     set('stall', air && stall);
     // overspeed: VMO/MMO, flaps VFE, gear VLE
     const vfe = this.vSpeeds.vfe;

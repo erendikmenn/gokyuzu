@@ -213,8 +213,8 @@ impl FixedWing {
             a_max = m::min2(self.fs.alpha_limit * DEG, lp.alpha_stall + 25.0 * DEG);
             self.fcs.alpha_max = a_max;
         }
-        // g command / autopilot AoA cap: 3° below the stall for the fighter law (fixedwing-fcs.js aG)
-        let a_g = if law == Law::Fighter { m::min2(a_max, lp.alpha_stall - 3.0 * DEG) } else { a_max };
+        // g command / autopilot AoA cap: 4° below the stall for the fighter law (fixedwing-fcs.js aG)
+        let a_g = if law == Law::Fighter { m::min2(a_max, lp.alpha_stall - 4.0 * DEG) } else { a_max };
 
         let u_air; let mut q_cmd = 0.0;
         let ap_n = if ap.active { ap.n_cmd } else { None };
@@ -276,11 +276,9 @@ impl FixedWing {
                 } else { nn = self.stick_to_n(h, s, k_l); }
                 n = nn;
                 let mut a_over = None;
-                if law == Law::Fighter && a_max > lp.alpha_stall + 2.0 * DEG && s > 0.5 && self.n_for_alpha(lp.alpha_stall) < n && !self.sys.gear_handle_down {
+                if law == Law::Fighter && a_max > lp.alpha_stall + 2.0 * DEG && s > 0.5 && self.n_for_alpha(a_g) < n && !self.sys.gear_handle_down {
                     let k = (s - 0.5) / 0.5;
-                    let mut ao = lp.alpha_stall - 3.0 * DEG + (a_max - lp.alpha_stall + 3.0 * DEG) * k * k;
-                    ao = m::max2(ao, m::min2(self.alpha_for_n(n), a_g));
-                    a_over = Some(ao);
+                    a_over = Some(a_g + (a_max - a_g) * k * k);
                 }
                 q_cmd = self.q_from_n(n, a_g, a_min, a_over, k_l);
                 self.fcs.n_cmd = n;

@@ -1166,7 +1166,15 @@ impl FixedWing {
         let ad = self.ad;
         let air = !self.wow && self.agl > 3.0;
         let mut stall = self.stalled;
-        if (self.law == Law::Conventional || self.s.stall_warner || self.fx.stall_warn) && air { stall = stall || ad.alpha > self.alpha_for_cl(self.s.shaker_cl * self.lp.clmax); }
+        if (self.law == Law::Conventional || self.s.stall_warner || self.fx.stall_warn) && air {
+            let mut a_warn = self.alpha_for_cl(self.s.shaker_cl * self.lp.clmax);
+            let mut a = ad.alpha;
+            if self.s.stall_warner {
+                if self.warnings[Warn::Stall as usize] { a_warn -= 1.0 * DEG; }
+                a += 0.5 * m::max2(0.0, self.fcs.a_cmd - ad.alpha);
+            }
+            stall = stall || a > a_warn;
+        }
         self.set_warn(Warn::Stall, air && stall);
         let vfe = self.v_speeds.vfe;
         let sys = self.sys;

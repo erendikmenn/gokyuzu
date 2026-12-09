@@ -44,28 +44,37 @@ açısından başlıyordu.
 
 ## Düzeltme (JS + Rust ikizi)
 
-- **g komutu tavanı:** `fixedwing-fcs.js` / `fcs.rs` içinde `aG = min(aMax, stall − 3°)`, yalnız `fighter`
-  kanunu için. g komutu, otopilot ve `aOver`'ın taban terimi bu tavanı kullanıyor (CL ≈ 0,98 CLmax, dönüş
-  performansı kaybı ≈ %2). Çubuk yarıyı geçince post-stall rampası stall − 3°'den başlayıp k² ile `aMax`'a
-  çıkıyor; iki bölge kesintisiz birleşiyor.
-- **F-16 değişmiyor:** 25° < stall − 3° olduğundan F-16 bit-identical.
-- **NF-5 stall uyarısı stall'dan önce:** yeni spec anahtarı `fcs.stallWarner: true` ve `shakerCL: 0.99` eklendi.
-  `warnings.stall`, 737'nin stick shaker'ı gibi CL = 0,99 CLmax'ta yanıyor, yani stall'dan ≈ 2,3° önce. Bu
-  eşik g komutunun tavanının (0,98) üstünde, bu yüzden yarım çubukla yapılan sert dönüş sessiz kalıyor. Uyarı
-  çubuk ≈ 2/3'ü geçince geliyor.
+Fable incelemesinden sonra ikinci turda sıkılaştırıldı.
+
+- **g komutu tavanı:** `fixedwing-fcs.js` / `fcs.rs` içinde `aG = min(aMax, stall − 4°)`, yalnız `fighter`
+  kanunu için. g komutu ve otopilot bu tavanı kullanıyor (CL ≈ 0,97 CLmax, dönüş performansı kaybı ≈ %3).
+  - Sürekli dönüşte hız düştükçe AoA tavanı ≈ 1,5° aşıyor. 4°'lik pay, bu aşmayı uyarı eşiğinin altında tutuyor;
+    ilk turdaki 3° pay buna yetmiyordu.
+- **Post-stall rampası:** çubuk yarıyı geçince, g talebi `aG`'de karşılanamıyorsa (`nForAlpha(aG) < n`) komut
+  `aOver = aG + (aMax − aG)·k²` oluyor. Rampa tavandan başladığı için iki bölge sıçramasız birleşiyor.
+  - Eskideki `max(…, alphaForN(n))` taban terimi kaldırıldı; artık ölü koddu.
+- **F-16 değişmiyor:** 25° < stall − 4° olduğundan F-16 bit-identical.
+- **NF-5 stall uyarısı stall'dan önce:** yeni spec anahtarları `fcs.stallWarner: true` ve `shakerCL: 0.99`.
+  `warnings.stall` (0,2 s'de bir güncellenir) şöyle çalışıyor:
+  - **Eşik:** 737'nin stick shaker'ı gibi CL = 0,99 CLmax'ta yanıyor. Bu, Mach'a göre stall'dan 2,0–2,5° önce
+    demek ve g komutu tavanının (0,97) üstünde.
+  - **Histerezis:** uyarı 1° daha düşük AoA'da sönüyor, böylece türbülansta yanıp sönmüyor.
+  - **AoA hızı öncüsü:** karşılaştırmada AoA yerine `α + ½·max(0, aCmd − α)` kullanılıyor. Bu, kanunun AoA
+    izleme döngüsüne göre AoA'nın ≈ 0,35 s sonraki değeri. Hızlı tam çekişte uyarı stall'dan ≈ 0,5 s önce
+    geliyor. g komutu tavanda iken `aCmd = aG` olduğundan bu öncü yanlış uyarı üretmiyor.
 - **Uyarıyla gelenler:** HUD'da kırmızı STALL, buffet sesi (0,55) ve kamera titreşimi (0,8). Bunların hepsi zaten
-  `warnings.stall`'a bağlıydı.
+  `warnings.stall`'a bağlıydı. Eski kodda uyarı stall'dan sonra yanıyordu (0,15 s'ye kadar geç).
 
-Sonuç (NF-5, 60° yatış, tam gaz):
+Sonuç (NF-5, 60° yatış, tam gaz, 20 s):
 
-| Çubuk | Hız | Uyarı | Stall |
-|---|---|---|---|
-| 0,3 / 0,5 / 0,6 | 160–400 kt | yok | yok (AoA ≥ 2,3° altında) |
-| 0,7 / 0,75 | 180–400 kt | var | yok |
-| 1 (1 s rampa) | 160 / 250 / 400 kt | stall'dan 0,47 / 0,30 / 0,05 s önce | var |
+| Çubuk | Hız | Sakin hava | Hafif türbülans | Orta türbülans |
+|---|---|---|---|---|
+| 0,3 | 160–400 kt | sessiz | sessiz | 250 kt: 78 kare uyarı |
+| 0,5 / 0,6 | 160–400 kt | sessiz | 300 kt'ta tek uyarı (73–177 kare) | uyarı 2–5 kez açılıp kapanıyor; 0,6 çubuk @300 kt: 13 kare stall |
+| 0,7 | 160–400 kt | 300 kt'ta uyarı, stall yok | uyarı, stall yok | uyarı; 300 kt'ta 78 kare stall |
+| 1 (1 s rampa) | 160 / 250 / 300 / 400 kt | uyarı stall'dan 0,98 / 0,55 / 0,47 / 0,47 s önce | 0,47–1,03 s önce | 0,47–1,05 s önce |
 
-400 kt'ta uyarı ile stall arasındaki süre kısa. Bunun nedeni hızlı çekişte AoA'nın 2,3°'lik payı çok çabuk
-geçmesi. Uyarıya AoA hızına dayalı bir öncü terim eklemek ayrı bir iş olarak açık bırakıldı.
+Türbülansta sınıra yakın uçarken gelen uyarılar fizikseldir: rüzgar darbesi AoA'yı gerçekten stall'a yaklaştırıyor.
 
 ## CLmax ve kritik AoA
 
@@ -79,15 +88,19 @@ geçmesi. Uyarıya AoA hızına dayalı bir öncü terim eklemek ayrı bir iş o
 
 `tests/fixedwing.test.mjs`, savaş uçakları:
 
-- 60° yatış, tam gaz, 0,3 / 0,5 çubuk, 160 / 250 KIAS, 20 s: hiçbir savaş uçağında stall ve uyarı yok. Eskide
-  F-22 (160 kt) ve NF-5 (250 kt) düşüyor.
-- F-16, tam çekiş 200 / 250 / 350 KIAS, 20 s: stall yok, AoA stall'ın ≥ 4° altında. Bu bir regresyon koruması.
-- NF-5, 1 s'de tam çekiş, 160 / 250 KIAS: stall var ve uyarı en az 0,2 s önce geliyor. 0,7 çubukta uyarı var,
-  stall yok. Eskide düşüyor.
+- **Kısmi çubuk, bütün savaş uçakları:** 60° yatış, tam gaz, 0,3 / 0,5 / 0,6 çubuk, 160–300 KIAS, 20 s. Stall ve
+  uyarı yok.
+  - Staging'de F-22 ve NF-5 düşüyor.
+  - 49eefb6'da (ilk tur) 0,5 @300 ve 0,6 @250'de uyarı verdiği için NF-5 düşüyor.
+- **F-16, tam çekiş:** 200 / 250 / 350 KIAS, 20 s. Stall yok, AoA stall'ın en az 4° altında. Bu bir regresyon
+  koruması.
+- **NF-5, 1 s'de tam çekiş:** 160 / 250 / 400 KIAS. Stall var, uyarı en az 0,3 s önce geliyor. Bunlara ek olarak:
+  - 0,7 çubuk @300'de uyarı var, stall yok.
+  - Hafif türbülansta 0,7 çubuk @250'de uyarı en fazla 3 kez değişiyor (49eefb6'da 9 kez).
+  - Bu kontrol staging'de ve 49eefb6'da düşüyor.
 
 ## Açık kalanlar
 
-- Uyarıya AoA hızına dayalı öncü terim (yüksek hızda tam çekişte uyarı süresi kısa).
 - Kamera titreşimi ve buffet sesi FDM'in kademeli `buffet` değerini (stall − 4°'den başlıyor) kullanmıyor; yalnız
-  `stalled` / `warnings.stall` bayraklarını kullanıyor. Bu yüzden titreşim uyarı ile birlikte tek basamakta geliyor.
+  `stalled` / `warnings.stall` bayraklarını kullanıyor. Bu yüzden titreşim uyarı ile birlikte tek basamakta geliyor. Kademeli bir titreşim UI tarafında ayrı bir iş.
 - `tools/qa/flight-audit.mjs`, NF-5 için tavan referansı olmadığından çöküyor (`refs.v`).

@@ -223,7 +223,7 @@ Gerçek F-5'te fly-by-wire yok; mekanik kumandalı bir uçak. Buna rağmen `conv
 
 `fighter` yasası, iyi bir gösteri pilotunun elini temsil ediyor. AoA tavanı stall açısının üstünde tutuldu. Böylece F-5 gibi uçak stall'a girebiliyor ve çubuk bırakılınca toparlanıyor.
 
-Yarım çubuğa kadar g komutu stall − 3°'de duruyor. Çubuk yarıyı geçince AoA bu değerden 26°'ye çıkıyor. Stall uyarısı (`stallWarner`, CL = 0,99 CLmax ≈ stall − 2,3°) stall'dan önce geliyor ve gerçek F-5'teki ağır buffet'in yerini tutuyor. Ayrıntı: [docs/flight/stall.md](../flight/stall.md).
+Yarım çubuğa kadar g komutu stall − 4°'de duruyor. Çubuk yarıyı geçince AoA bu değerden 26°'ye çıkıyor. Stall uyarısı (`stallWarner`, CL = 0,99 CLmax ≈ stall − 2–2,5°, 1° histerezis, AoA hızı öncüsü) stall'dan önce geliyor ve gerçek F-5'teki ağır buffet'in yerini tutuyor. Ayrıntı: [docs/flight/stall.md](../flight/stall.md).
 
 #### Belirsizlikler
 

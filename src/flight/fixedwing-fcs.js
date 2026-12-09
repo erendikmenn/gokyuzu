@@ -167,8 +167,9 @@ export function createFCS(m) {
     st.kL = kL;
     // AoA limits of the law (config dependent for the airbus: alpha max just below the stall)
     // aG: AoA cap of the g command (and the autopilot). The fighter law's AoA limit may sit above the stall (NF-5 26°,
-    // F-22 post-stall 60°): the g command alone stays 3° below it (CL ≈ 0.98 CLmax) — only the stick past half travel
-    // drives the wing beyond CLmax (aOver below). F-16: 25° < stall − 3°, unchanged.
+    // F-22 post-stall 60°): the g command alone stays 4° below it (CL ≈ 0.97 CLmax; the AoA overshoots the cap by
+    // ≈ 1.5° as the speed bleeds in a sustained turn) — only the stick past half travel drives the wing beyond CLmax
+    // (aOver below, from aG up). F-16: 25° < stall − 4°, unchanged.
     let aMax, aG, aMin = Math.max(lp.alphaStallNeg + 2 * DEG, (F.alphaMin ?? -10) * DEG);
     if (law === 'airbus' || law === 'conventional') {
       // protection thresholds as fractions of CLmax (so they scale with the Mach-reduced buffet boundary):
@@ -188,7 +189,7 @@ export function createFCS(m) {
       aMax = Math.min((F.alphaLimit ?? 25) * DEG, lp.alphaStall + 25 * DEG);
       st.alphaMax = aMax;
     }
-    aG = law === 'fighter' ? Math.min(aMax, lp.alphaStall - 3 * DEG) : aMax;
+    aG = law === 'fighter' ? Math.min(aMax, lp.alphaStall - 4 * DEG) : aMax;
 
     // flight law demand
     let uAir, qCmd;
@@ -250,14 +251,14 @@ export function createFCS(m) {
           }
           n = pitchAttitudeLimit(n, ad);
         } else n = stickToN(h, s, ad, kL);
-        // post-stall (F-22): past ~half stick, when the g demand cannot be met, the stick drives AoA beyond CLmax — not
-        // with the gear handle down (on final a firm keyboard press would otherwise command 40–55° of AoA)
+        // post-stall (F-22, NF-5): past ~half stick, when the g demand cannot be met below the cap aG, the stick drives
+        // AoA from aG beyond CLmax up to aMax — not with the gear handle down (on final a firm keyboard press would
+        // otherwise command 40–55° of AoA)
         let aOver = null;
-        if (law === 'fighter' && aMax > lp.alphaStall + 2 * DEG && s > 0.5 && m.nForAlpha(lp.alphaStall) < n
+        if (law === 'fighter' && aMax > lp.alphaStall + 2 * DEG && s > 0.5 && m.nForAlpha(aG) < n
           && !m.sys.gearHandleDown) {
           const k = (s - 0.5) / 0.5;
-          aOver = lp.alphaStall - 3 * DEG + (aMax - lp.alphaStall + 3 * DEG) * k * k;
-          aOver = Math.max(aOver, Math.min(m.alphaForN(n), aG));
+          aOver = aG + (aMax - aG) * k * k;
         }
         qCmd = qFromN(n, aG, aMin, aOver, kL);
         st.nCmd = n;
