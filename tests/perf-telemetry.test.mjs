@@ -71,6 +71,29 @@ check('hb: the minute counters start again after a heartbeat', m2.fh === '' && m
 const pl = probe.loadFields();
 check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 6 && pl.lt === 9 && pl.lp === 1.8 && pl.h30 === 6 && pl.m30 === 120 && pl.p0 === 40 && pl.pg === 2 && pl.gk === 'none', JSON.stringify(pl));
 
+// the big map over the flight (main.js: nothing drawn, carry() on every simulated refresh): the time under the map is
+// no flight frame, a hitch right after it closes is one; a slower overlay refresh (frame(ts, mode)) restarts the interval
+{
+  const mk = () => { let t = 0; const p = createPerfProbe({ renderer: { info: { render: { calls: 1, triangles: 1 }, programs: [] }, getPixelRatio: () => 1 }, state: { readyAt: 1 }, pacing: { target: 60, vsync: 16.7 }, enabled: true, now: () => t }); return { p, at: (v) => { t = v; } }; };
+  const fly = (q, ts, n, step = 16.7) => { for (let i = 0; i < n; i++) { ts += step; q.at(ts); q.p.frame(ts, 'flight', ts, ts, ts + 1, true); } return ts; };
+  const a = mk(); let ts = fly(a, 1000, 120);
+  for (let i = 0; i < 36; i++) { ts += 16.7; a.p.carry(ts); }   // 0.6 s under the map
+  ts = fly(a, ts, 60);
+  const ma = a.p.minute();
+  const b = mk(); let tb = fly(b, 1000, 120);
+  for (let i = 0; i < 36; i++) { tb += 16.7; b.p.carry(tb); }
+  tb += 90; b.at(tb); b.p.frame(tb, 'flight', tb, tb, tb + 1, true);   // the first frame after closing takes 90 ms
+  tb = fly(b, tb, 59);
+  const mb = b.p.minute();
+  const c = mk(); let tc = fly(c, 1000, 120);
+  tc += 200; c.p.frame(tc, 'overlay'); tc += 300;   // an overlay refresh, then 0.3 s until the next flight frame
+  tc = fly(c, tc, 60);
+  const mc = c.p.minute();
+  check('map open (carry): 0.6 s under it is no hitch; a 90 ms first frame after it is one; an overlay refresh restarts the interval',
+    ma.j50 === 0 && ma.gb === 0 && mb.j50 === 1 && mb.j100 === 0 && mc.j50 === 0, `${ma.j50}/${ma.gb} ${mb.j50}/${mb.j100} ${mc.j50}`);
+  check('carry() without a running flight interval does nothing; the disabled probe has it', (() => { const d = mk(); d.p.carry(5000); d.at(5016.7); d.p.frame(5016.7, 'flight', 5016.7, 5016.7, 5017.7, true); return d.p.minute().j50 === 0; })() && typeof createPerfProbe({ enabled: false }).carry === 'function');
+}
+
 // no allocation per frame and the probe's own cost (node: the frame() call alone; the loop's own doubles stay in a
 // function so they are not boxed; a forced GC before, none during)
 {

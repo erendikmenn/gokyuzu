@@ -85,9 +85,13 @@ for (const hz of [60, 90, 120, 144]) {
   const drag = run(p, { mode: 'overlay', secs: 2, t0: 19000, o: { interacting: true } });
   check('pause while the player drags the camera: full rate', near(drag.fps, 60, 1), `${drag.fps.toFixed(1)} fps`);
   const map = run(p, { mode: 'map', secs: 5, t0: 21000 });
-  check(`big map open: draws ${PACE.overlay} fps, the flight simulates every refresh`, near(map.fps, PACE.overlay, 0.3) && near(map.simFps, 60, 1), `${map.fps.toFixed(1)} / ${map.simFps.toFixed(1)}`);
+  check('big map open: the 3D view under it is not drawn, the flight simulates every refresh', PACE.map === 0 && map.draws === 0 && near(map.simFps, 60, 1), `${map.draws} draws, ${map.simFps.toFixed(1)} steps/s`);
   const parked = run(p, { mode: 'parked', secs: 5, t0: 26000 });
   check(`parked, desktop: ${PACE.parked.desktop} fps`, near(parked.fps, PACE.parked.desktop, 0.5), `${parked.fps.toFixed(1)} fps`);
+  const mp = run(p, { mode: 'mapPaused', secs: 5, t0: 31000 });
+  check(`big map open over a paused flight: nothing drawn, ${PACE.overlaySim} simulation steps/s (streaming, HUD, audio)`, mp.draws === 0 && near(mp.simFps, PACE.overlaySim, 0.5), `${mp.draws} draws, ${mp.simFps.toFixed(1)} steps/s`);
+  const mpi = run(p, { mode: 'mapPaused', secs: 2, t0: 36000, o: { interacting: true } });
+  check('…while the player drags / zooms the map: the full simulation rate (the map redraws from it), still nothing drawn', mpi.draws === 0 && near(mpi.simFps, 60, 1), `${mpi.draws} draws, ${mpi.simFps.toFixed(1)} steps/s`);
 }
 {
   const r = run(createFramePacer({ deviceClass: 'phone' }), { mode: 'parked', secs: 5 });
