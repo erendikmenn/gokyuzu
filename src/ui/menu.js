@@ -252,7 +252,7 @@ const CSS = `
 .gkm-cards { margin-top: calc(28 * var(--u1)); min-width: 0; }
 .gkm-cards-h { display: flex; align-items: baseline; gap: calc(12 * var(--u1)); margin: 0 0 calc(10 * var(--u1)); }
 .gkm-cards-h .gkm-n { color: var(--gk-faint, rgba(208, 222, 240, .45)); letter-spacing: .12em; }
-.gkm-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(14 * var(--u1)); }
+.gkm-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(14 * var(--u1)); max-width: calc(780 * var(--u1)); }   /* (wide screens: not taller than the column) */
 .gkm-card { position: relative; display: block; text-align: left; padding: 0; overflow: hidden; cursor: pointer; min-width: 0;
   border-radius: calc(12 * var(--u1)); border: 1px solid rgba(255, 255, 255, .1); background: #0d1626;
   transition: border-color .2s, box-shadow .2s, background .2s; outline: none; }
@@ -309,12 +309,17 @@ const CSS = `
 .gkm-pick { min-width: 0; }
 .gkm-sel { margin-top: calc(4 * var(--u1)); font-size: calc(16 * var(--u1)); font-weight: 700; letter-spacing: -.01em; line-height: 1.25;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gkm-sel-d { margin-top: calc(4 * var(--u1)); font-size: calc(12 * var(--u1)); color: var(--gk-dim); line-height: 1.4; }
+.gkm-sel-d i { font: 600 calc(11.5 * var(--u1)) var(--gk-mono); font-style: normal; color: var(--gk-fg); }
 .gkm-tod { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .06); }
+.gkm-tod[hidden] { display: none; }
 .gkm-tod button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .gkm-tod svg { width: max(13px, calc(14 * var(--u1))); height: max(13px, calc(14 * var(--u1))); }
 .gkm-list { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .gkm-list > .gkm-h { padding: 0 calc(8 * var(--u1)) calc(4 * var(--u1)); }
-.gkm-spawns { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 0 calc(10 * var(--u1)); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
+.gkm-spawns { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: calc(4 * var(--u1)) 0 calc(12 * var(--u1)); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 12px, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(180deg, transparent, #000 12px, #000 calc(100% - 14px), transparent); }
+.gkm-spawn, .gkm-group-h { scroll-margin: 14px 0; }
 .gkm-group { margin-top: calc(6 * var(--u1)); }
 .gkm-group-h { display: flex; align-items: center; gap: calc(8 * var(--u1)); padding: calc(4 * var(--u1)) calc(8 * var(--u1)) calc(3 * var(--u1));
   font-size: calc(12 * var(--u1)); font-weight: 650; color: rgba(236, 244, 255, .86); min-width: 0; }
@@ -358,8 +363,8 @@ const CSS = `
   background: rgba(40, 14, 0, .16); border: 1px solid rgba(40, 14, 0, .25); border-bottom-width: 2px; }
 .gkm-fly-k svg { width: calc(22 * var(--u1)); height: calc(22 * var(--u1)); }
 
-.gkm .gkp-hint.gkm-hint { position: absolute; left: auto; right: calc(40 * var(--u1)); top: calc(64 * var(--u1)); bottom: auto; transform: none;
-  max-width: calc(420 * var(--u1)); font-size: calc(13 * var(--u1)); z-index: 7; }
+.gkm .gkp-hint.gkm-hint { position: absolute; left: calc(40 * var(--u1)); right: calc(640 * var(--u1)); top: auto; bottom: calc(100 * var(--u1)); transform: none;
+  max-width: none; font-size: calc(12.5 * var(--u1)); z-index: 7; }   /* (between the aircraft grid and the missions row) */
 /* the data credits (licences: OpenStreetMap ODbL, Copernicus, …) stay on screen */
 .gkm-credit { min-width: 0; font-size: max(9.5px, calc(10 * var(--u1))); color: rgba(208, 222, 240, .45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .gkm-credit:hover { color: rgba(208, 222, 240, .75); }
@@ -659,6 +664,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const pick = el('div', 'gkm-pick', sideMap);
     el('div', 'gkm-h', pick, 'Başlangıç noktası');
     const selLabel = el('div', 'gkm-sel', pick, '');
+    const selDetail = el('div', 'gkm-sel-d', pick, '');   // heading · where (desktop: under the map)
     // time of day (free flight): "Gece" starts the world with the night look (src/world-sf/environment.js night)
     const tod = el('div', 'gkm-tod', sideMap);
     tod.setAttribute('role', 'radiogroup');
@@ -672,6 +678,12 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       b.append(label);
       b.addEventListener('click', () => setTod(id));
       return b;
+    });
+    tod.addEventListener('keydown', (e) => {   // radio-group arrows (the menu's own arrow keys stay outside the group)
+      if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      setTod(nightPick ? 'day' : 'night');
+      todBtns.find((b) => b.getAttribute('aria-checked') === 'true').focus();
     });
     const listBox = el('div', 'gkm-list', sideBody);
     el('div', 'gkm-h', listBox, 'Başlangıç listesi');
@@ -734,14 +746,21 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     if (touch) el('div', 'gkm-touch-note', side, 'Uçuş yatay ekranda: telefonu yan çevir');
 
     // ---------- time of day ----------
-    let night = storageGet(`${STORE_KEY}.tod`) === 'night';
+    // (İstanbul only: the night look is made and checked for İstanbul; San Francisco has no ground light map and stays day.
+    // The choice is kept across maps.)
+    const NIGHT_MAPS = ['ist'];
+    const urlNight = new URLSearchParams(location.search).get('night');
+    let nightPick = urlNight != null ? urlNight === '1' : storageGet(`${STORE_KEY}.tod`) === 'night', night = false;
     function setTod(id) {
-      night = id === 'night';
-      storageSet(`${STORE_KEY}.tod`, night ? 'night' : 'day');
+      nightPick = id === 'night';
+      storageSet(`${STORE_KEY}.tod`, nightPick ? 'night' : 'day');
       refreshTod();
       refresh();
     }
     function refreshTod() {
+      const can = NIGHT_MAPS.includes(mapId);
+      night = can && nightPick;
+      tod.hidden = !can;
       root.classList.toggle('gkm-night', night);
       todBtns.forEach((b) => { const on = (b.dataset.tod === 'night') === night; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
     }
@@ -847,6 +866,12 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       const lab = s ? spawnLabel(s) : { title: '' };
       const apt = s && !s.airborne && !s.altitude ? AIRPORTS[s.airport] : null;
       selLabel.textContent = s ? `${apt ? `${apt.short} · ` : ''}${lab.title}` : '—';
+      selDetail.textContent = '';
+      if (s) {
+        el('i', null, selDetail, `${String(Math.round(((((s.heading || 0) * 180 / Math.PI) % 360) + 360) % 360)).padStart(3, '0')}°`);
+        const where = [apt ? apt.name : 'Havada başla', lab.detail].filter(Boolean).join(' · ');
+        selDetail.append(` · ${where}`);
+      }
       spawnMap.setSelected(spawnId);
       const info = a ? AIRCRAFT_INFO[a.id] : null;
       const liv = liveriesOf(a).find((l) => l.id === liveryFor(a)) || null;
@@ -861,6 +886,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       const a = currentAircraft();
       if (!spawnManual && a && defSpawn(a) && spawns.some((s) => s.id === defSpawn(a))) spawnId = defSpawn(a);
       refresh();
+      showSpawn(false);
       if (changed || !user) { renderHero(changed); renderControls(); }
       if (user) cards[acIndex].focus({ preventScroll: true });
       persist();
@@ -871,9 +897,18 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       const a = currentAircraft();
       if (user) spawnManual = !(a && defSpawn(a) === id);
       refresh();
-      const sb = spawnButtons.get(id);
-      if (sb) sb.b.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      showSpawn(true);
       persist();
+    }
+    /** The chosen start in view: scrolls the start list only (scrollIntoView would also shift the menu's boxes). */
+    function showSpawn(smooth) {
+      const sb = spawnButtons.get(spawnId);
+      if (!sb) return;
+      const r = sb.b.getBoundingClientRect(), w = spWrap.getBoundingClientRect(), m = 16;
+      let d = 0;
+      if (r.top < w.top + m) d = r.top - w.top - m - (sb.b.previousElementSibling ? 0 : 24);   // (the group's title too)
+      else if (r.bottom > w.bottom - m) d = r.bottom - w.bottom + m;
+      if (d) spWrap.scrollTo({ top: spWrap.scrollTop + d, behavior: smooth ? 'smooth' : 'auto' });
     }
     function persist() { storageSet(storeKey(), { aircraftId: currentAircraft() && currentAircraft().id, spawnId, spawnManual }); }
     // ---------- map choice ----------
@@ -896,7 +931,8 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         spawnMap.el.replaceWith(next.el);
         spawnMap = next;
         buildSpawnList();
-        refreshMaps(); refresh();
+        refreshTod(); refreshMaps(); refresh();
+        requestAnimationFrame(() => showSpawn(false));
         mountMissionsFor(id);
       }).catch((e) => console.warn('[menu] map', id, e));
     }
@@ -910,7 +946,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       persist();
       if (touch) enterFullscreen();   // touch hook: Android Chrome goes fullscreen + landscape inside this tap
       const s = currentSpawn();
-      const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId, livery: liveryFor(a), ...(night ? { night: true } : {}) };
+      const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId, livery: liveryFor(a), night };
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       cleanup();
       if (hintBox && hintBox.el.isConnected) hintBox.el.remove();
@@ -950,7 +986,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         sp = m ? m.id : null;
       }
       const map = sel.map || mapId;
-      const result = { aircraftId: a.id, spawnId: sp || (map === mapId ? spawnId || defSpawn(a) : null), map, livery: liveryFor(a), ...(night ? { night: true } : {}) };
+      const result = { aircraftId: a.id, spawnId: sp || (map === mapId ? spawnId || defSpawn(a) : null), map, livery: liveryFor(a), night: night && map === mapId };
       const s = spawns.find((x) => x.id === result.spawnId);
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       shared.retentionIntent = { track: sel.track, final: !!sel.final };
@@ -981,6 +1017,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (closed || shared.modalOpen) return;            // the settings / credits modal handles its own keys
       // the paint chips' radio group moves with the arrows itself (its handler stops the event there)
       if ((e.code === 'ArrowRight' || e.code === 'ArrowLeft') && e.target && e.target.closest && e.target.closest('.gkm-paint')) return;
+      if (/^Arrow/.test(e.code) && e.target && e.target.closest && e.target.closest('.gkm-tod')) return;   // (the day / night group)
       e.stopPropagation();
       if (e.type !== 'keydown' || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.code;
@@ -1043,10 +1080,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     refresh();
     loopClock.adopt();   // (the whole menu exists now: the button sheen too)
     // touch: the chosen start point in view (scrolls the list only: scrollIntoView would also shift the menu itself)
-    if (touch) {
-      const sb = spawnButtons.get(spawnId);
-      if (sb) requestAnimationFrame(() => { const r = sb.b.getBoundingClientRect(), w = spWrap.getBoundingClientRect(); spWrap.scrollTop += (r.top + r.height / 2) - (w.top + w.height / 2); });
-    }
+    requestAnimationFrame(() => { if (!closed) showSpawn(false); });
     // retention hook: "Yenilikler" on a return visit (src/data/changelog.json); the quality hint waits for a visit without it
     setTimeout(() => {
       if (closed) return;

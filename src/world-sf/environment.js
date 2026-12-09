@@ -21,7 +21,9 @@ export async function createEnvironment(ctx) {
   const { scene, renderer } = ctx;
   const q = new URLSearchParams(location.search);
   const num = (k, d) => (q.has(k) && q.get(k) !== '' && !Number.isNaN(+q.get(k)) ? +q.get(k) : d);
-  const night = !!ctx.night || q.get('night') === '1';
+  // (main.js passes the decided value: a mission, the menu's choice, a resumed flight, ?night=1 on İstanbul; pages
+  // that pass nothing keep ?night=1)
+  const night = typeof ctx.night === 'boolean' ? ctx.night : q.get('night') === '1';
   const sunElDeg = num('sunEl', night ? -10 : 20);
   const sunEl = sunElDeg * D2R, sunAz = num('sunAz', 255) * D2R;
   // night factor: 0 with the sun up, 1 from 8° below the horizon (nautical twilight on). The sky LUT and the sun light go

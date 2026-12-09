@@ -26,7 +26,10 @@ export const MENU_TOUCH_CSS = `
   .gkm.gkm-touch .gkm-hero .gkm-chip { display: none; }
   .gkm.gkm-touch .gkm-hero h2 { margin: 2px 0 2px; font-size: 21px; }
   .gkm.gkm-touch .gkm-blurb { font-size: 12.5px; line-height: 1.4; -webkit-line-clamp: 1; }
-  .gkm.gkm-touch .gkm-specs, .gkm.gkm-touch .gkm-paint { display: none; }
+  .gkm.gkm-touch .gkm-specs { display: none; }
+  .gkm.gkm-touch .gkm-paint { margin-top: 4px; font-size: 11.5px; touch-action: pan-x; }
+  .gkm.gkm-touch .gkm-paint > span:first-child { display: none; }
+  .gkm.gkm-touch .gkm-paint button { min-height: 32px; padding: 3px 10px; }
   .gkm.gkm-touch .gkm-cards { margin-top: 8px; }
   .gkm.gkm-touch .gkm-cards-h { display: none; }
   /* the card strip scrolls sideways; the next card shows by half (there is more) */
@@ -49,6 +52,7 @@ export const MENU_TOUCH_CSS = `
   .gkm.gkm-touch .gkm-pick { flex: 1 1 auto; }
   .gkm.gkm-touch .gkm-pick .gkm-h { font-size: 9px; }
   .gkm.gkm-touch .gkm-sel { margin-top: 1px; font-size: 13.5px; -webkit-line-clamp: 1; }
+  .gkm.gkm-touch .gkm-sel-d { display: none; }
   .gkm.gkm-touch .gkm-tod { flex: 0 0 auto; }
   .gkm.gkm-touch .gkm-tod button { min-height: 34px; padding: 4px 9px; font-size: 12px !important; }
   .gkm.gkm-touch .gkm-list > .gkm-h { display: none; }
@@ -80,6 +84,9 @@ export const MENU_TOUCH_CSS = `
   .gkm.gkm-touch .gkm-hero h2 { font-size: 24px; }
   .gkm.gkm-touch .gkm-blurb { -webkit-line-clamp: 2; }
   .gkm.gkm-touch .gkm-card { flex-basis: 40%; }
+  /* the missions row: one line of short buttons (the room goes to the start list) */
+  .gkm.gkm-touch .gkm-strip .gkmm-eb small { display: none; }
+  .gkm.gkm-touch .gkm-strip .gkmm-eb { min-height: 38px; padding: 5px 11px; }
   .gkm.gkm-touch .gkm-touch-note { display: block; margin: -4px 14px 8px; font-size: 12px; font-weight: 650; text-align: center; color: var(--gk-teal); }
 }
 @media (max-width: 380px) and (orientation: portrait) {

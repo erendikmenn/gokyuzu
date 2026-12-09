@@ -11,6 +11,8 @@ export const VIEWPORTS = [
   { id: 'desk-1440', width: 1440, height: 900 },
   { id: 'desk-1920', width: 1920, height: 1080 },
   { id: 'desk-2560', width: 2560, height: 1440 },
+  { id: 'desk-3440w', width: 3440, height: 1440 },
+  { id: 'desk-3840w', width: 3840, height: 1080 },
   { id: 'phone-375p', width: 375, height: 667, touch: true },
   { id: 'phone-430p', width: 430, height: 932, touch: true },
   { id: 'phone-667l', width: 667, height: 375, touch: true },
@@ -141,10 +143,22 @@ export async function openMenu(browser, base, vp, { map = null, night = false } 
   const page = await ctx.newPage();
   await page.goto(`${base}index.html?gate=off${vp.touch ? '&touch=1' : ''}`, { waitUntil: 'load' });
   await page.waitForSelector('.gkm-fly', { timeout: 30000 });
-  await page.waitForSelector('.gkmm-entry', { timeout: 15000 }).catch(() => {});
+  await page.waitForSelector('.gkmm-entry', { timeout: 15000 });   // (the missions row is part of the menu)
   await page.evaluate(() => { const r = document.querySelector('.gkm'); if (r && r.gkmLoops) r.gkmLoops.stop(); });
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(1900);   // (the quality hint comes at 1.6 s)
   // transient popups (quality hint, news) are not part of the layout
+  // the quality hint (a toast) sits in a free spot: nothing of the menu under it
+  const hintHits = await page.evaluate(() => {
+    const h = document.querySelector('.gkm .gkp-hint');
+    if (!h) return null;
+    const q = h.getBoundingClientRect(), hits = [];
+    for (const e of document.querySelectorAll('.gkm-card, .gkm-side, .gkm-strip .gkmm-eb, .gkr-pill, .gkm-top-r button, .gkm-spec, .gkm-hero h2, .gkm-credit')) {
+      const r = e.getBoundingClientRect();
+      if (Math.min(q.right, r.right) - Math.max(q.left, r.left) > 1 && Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) > 1) hits.push(e.className);
+    }
+    return hits;
+  });
+  page.hintHits = hintHits;
   // (and a headless browser's "Ekran kartı kullanılamıyor" notice, outside the menu)
   await page.evaluate(() => {
     for (const n of document.querySelectorAll('.gkp-hint, .gkr-news')) n.remove();

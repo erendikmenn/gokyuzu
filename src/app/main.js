@@ -277,8 +277,9 @@ async function start() {
     if (plan) choice = { ...choice, aircraftId: plan.aircraft, spawnId: plan.spawn.id }; else delete choice.mission;
   }
   audio.start();
-  // night (environment.js): a night mission, the menu's "Gece" (free flight), a resumed night flight; ?night=1 links too
-  state.night = resumed ? !!resumed.night : plan ? !!plan.mission.night : !!choice.night || params.get('night') === '1';
+  // night (environment.js): a night mission, the menu's "Gece" (free flight), a resumed night flight; ?night=1 links too.
+  // Free-flight night is İstanbul only (the night look is made for it; San Francisco has no ground light map)
+  state.night = resumed ? !!resumed.night : plan ? !!plan.mission.night : mapId === 'ist' && (typeof choice.night === 'boolean' ? choice.night : params.get('night') === '1');
   state.choice = { ...choice, map: mapId };
   loadLandingCard();   // missions hook: landing score card (free flight and missions)
   const spawn = plan ? plan.spawn : spawns.find((s) => s.id === choice.spawnId) || spawns[0];
