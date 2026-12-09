@@ -41,77 +41,116 @@ test('F-22 heading box stays clear of the whole flight-path marker at its upper 
   assert.ok(index('arc', 500, 223, 14) >= 0 && y < 223);
 });
 
-test('F-22 ladder stays conformal while the flight-path marker sits on its stop under the heading box', () => {
-  const draws = [];
-  const g = new Proxy({}, { get: (t, k) => k === 'translate' ? (x, y) => draws.push([x, y]) : (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
-  const base = { x: 0, z: 0, fpa: 0, drift: 0, roll: 0, hdg: 124, hdgMag: 124, decl: 0,
-    ias: 310, gs: 320, alt: 5000, radioAlt: 5000, vs: 0, g: 1, mach: 0.5, aoa: 0, warn: {} };
-  const draw = createHud({ opts: {}, vw: 1000 }, 'f22');
-  const anchor = (pitch) => { draws.length = 0; draw(g, { ...base, pitch }, { flight: {} }); return draws[0][1]; };
-  const a0 = anchor(0), ppd = a0 - anchor(-1);
-  assert.ok(ppd > 0);
-  assert.ok(Math.abs(anchor(-1.5) - (a0 - 1.5 * ppd)) < 1e-6,   // (the marker itself is held lower, under the box)
-    'ladder anchor follows the true flight path, not the clamped marker');
-});
+import * as THREE from 'three';
+const DEG = Math.PI / 180;
 
-test('F-22 ladder unclamped on a high-alpha approach; steering cue keeps its old stop above the heading box', () => {
-  const tr = [], arcs = [];
-  const g = new Proxy({}, { get: (t, k) => k === 'translate' ? (x, y) => tr.push([x, y]) : k === 'arc' ? (x, y, r) => arcs.push([x, y, r]) : (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
-  const base = { x: 0, z: 0, fpa: 0, drift: 0, roll: 0, hdg: 124, hdgMag: 124, decl: 0,
-    ias: 140, gs: 140, alt: 1500, radioAlt: 1500, vs: 0, g: 1, mach: 0.2, aoa: 0, warn: {} };
+// Everything the F-22 HUD strokes, in screen space (full canvas transform), with the local segment length and whether it
+// was drawn inside the ladder's clip block (rect 225,130,550,690).
+function strokes(state, flight = {}) {
   const draw = createHud({ opts: {}, vw: 1000 }, 'f22');
-  const run = (pitch, fpa) => { tr.length = 0; arcs.length = 0; draw(g, { ...base, pitch, fpa }, { flight: {} }); return tr[0][1]; };
-  const a0 = run(0, 0), ppd = a0 - run(-1, 0);
-  // +9° nose, -3° path: the ladder is anchored at the path, so the horizon sits at BY + 9 ppd... anchor = BY + 12 ppd
-  assert.ok(Math.abs(run(9, -3) - (a0 + 12 * ppd)) < 1e-6, 'ladder anchor not clamped');
-  // nose 4° down, level path: the cue ring (r 7) keeps the 120 stop (centre 76), not the marker's stop under the box
-  run(-4, 0);
-  const cue = arcs.find(([, , r]) => r === 7);
-  assert.ok(cue && Math.abs(cue[1] - (120 - 44)) < 1e-6, `steering cue at ${cue && cue[1]}`);
-});
-
-// Screen-space rung segments of the ladder only: everything drawn inside the ladder's clip block (rect 225,130,550,690),
-// tracked through the full canvas transform. Returns how many segments have a sampled point inside the clip.
-function ladderRungsOnGlass(state) {
-  const draw = createHud({ opts: {}, vw: 1000 }, 'f22');
-  let m = [1, 0, 0, 1, 0, 0];   // a b c d e f
-  const stack = [];
-  let depth = 0, ladderDepth = -1, from = null, visible = 0;
+  let m = [1, 0, 0, 1, 0, 0];
+  const stack = [], out = [];
+  let depth = 0, ladderDepth = -1, from = null;
   const mul = (a2, b2, c2, d2, e2, f2) => { const [a, b, c, d, e, f] = m;
     m = [a * a2 + c * b2, b * a2 + d * b2, a * c2 + c * d2, b * c2 + d * d2, a * e2 + c * f2 + e, b * e2 + d * f2 + f]; };
+  const P = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
   const g = new Proxy({}, { get: (t, k) => {
     if (k === 'save') return () => { stack.push(m.slice()); depth++; };
     if (k === 'restore') return () => { m = stack.pop() || m; depth--; if (depth < ladderDepth) ladderDepth = -1; };
     if (k === 'rect') return (x, y, w, h) => { if (x === 225 && y === 130 && w === 550 && h === 690) ladderDepth = depth; };
     if (k === 'translate') return (x, y) => mul(1, 0, 0, 1, x, y);
     if (k === 'rotate') return (r) => mul(Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0);
+    if (k === 'arc') return (x, y, r) => out.push({ arc: true, c: P(x, y), r });
     if (k === 'moveTo') return (x, y) => { from = [x, y]; };
     if (k === 'lineTo') return (x, y) => {
-      if (ladderDepth >= 0 && from) {
-        for (let k2 = 0; k2 <= 8; k2++) {
-          const lx = from[0] + (x - from[0]) * k2 / 8, ly = from[1] + (y - from[1]) * k2 / 8;
-          const sx = m[0] * lx + m[2] * ly + m[4], sy = m[1] * lx + m[3] * ly + m[5];
-          if (sx > 225 && sx < 775 && sy > 130 && sy < 820) { visible++; break; }
-        }
-      }
+      if (from) out.push({ a: P(...from), b: P(x, y), len: Math.hypot(x - from[0], y - from[1]), ladder: ladderDepth >= 0 });
       from = [x, y];
     };
     return k in t ? t[k] : () => {};
   }, set: (t, k, v) => { t[k] = v; return true; } });
   draw(g, { x: 0, z: 0, drift: 0, hdg: 124, hdgMag: 124, decl: 0, ias: 200, gs: 200, alt: 3000, radioAlt: 3000,
-    vs: 0, g: 1, mach: 0.3, aoa: 0, warn: {}, ...state }, { flight: {} });
-  return visible;
+    vs: 0, g: 1, mach: 0.3, aoa: 0, warn: {}, ...state }, { flight });
+  return out;
 }
+const onGlass = ([x, y]) => x > 225 && x < 775 && y > 130 && y < 820;
+const segOnGlass = (s) => { for (let k = 0; k <= 16; k++) { const t = k / 16;
+  if (onGlass([s.a[0] + (s.b[0] - s.a[0]) * t, s.a[1] + (s.b[1] - s.a[1]) * t])) return true; } return false; };
+// numbered rungs (110 px bars, solid or dashed pieces of them), not the 370 px horizon arms or the 18 px end ticks
+const numberedRungsOnGlass = (st) => st.filter((s) => s.ladder && s.len > 20 && s.len < 200 && segOnGlass(s)).length;
 
-test('F-22 ladder keeps rungs inside the clip at high and negative alpha (unclamped anchor)', () => {
-  for (const [pitch, fpa, roll] of [[25, 0, 0], [30, -5, 0], [60, 0, 0], [20, 0, 35], [-8, 0, 0], [-10, 2, -20]]) {
-    assert.ok(ladderRungsOnGlass({ pitch, fpa, roll }) >= 2, `no ladder rungs on the glass at pitch ${pitch}, path ${fpa}, roll ${roll}`);
+// An attitude (Euler pitch/roll as the flight model reports them) and the velocity at alpha/beta in body axes.
+function flying(pitch, roll, alpha, beta = 0, hdg = 124, v = 120) {
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * DEG, -hdg * DEG, -roll * DEG, 'YXZ'));
+  const w = new THREE.Vector3(Math.sin(beta * DEG), -Math.sin(alpha * DEG), -Math.cos(alpha * DEG) * Math.cos(beta * DEG))
+    .normalize().multiplyScalar(v).applyQuaternion(q);
+  const fpa = Math.asin(w.y / v) / DEG;
+  return { state: { pitch, roll, hdg, fpa, vx: w.x, vy: w.y, vz: w.z }, flight: { quaternion: q } };
+}
+// pitch for a level (flight path 0) attitude at this bank and alpha
+const levelPitch = (roll, alpha) => Math.atan(Math.tan(alpha * DEG) * Math.cos(roll * DEG)) / DEG;
+const BX = 500, BY = 223;
+
+test('F-22 horizon is the true screen line (conformal to pitch and bank) whatever alpha, bank or inverted', () => {
+  const ppd = (() => { const a = strokes({ pitch: 0, fpa: 0, roll: 0 }), b = strokes({ pitch: 1, fpa: 1, roll: 0 });
+    const h = (st) => st.find((s) => s.ladder && Math.abs(s.len - 370) < 1e-6).a[1]; return h(b) - h(a); })();
+  assert.ok(ppd > 30 && ppd < 80);
+  for (const [pitch, roll, alpha] of [[4, 0, 6], [levelPitch(46, 8), 46, 8], [levelPitch(-30, 6), -30, 6], [3, 120, 4], [-4, 170, -3]]) {
+    const { state, flight } = flying(pitch, roll, alpha);
+    const arms = strokes(state, flight).filter((s) => s.ladder && Math.abs(s.len - 370) < 1e-6);
+    assert.ok(arms.length === 2, `horizon at pitch ${pitch.toFixed(1)}, roll ${roll}`);
+    const r = roll * DEG;
+    for (const s of arms) for (const [x, y] of [s.a, s.b]) {
+      const d = Math.sin(r) * (x - BX) + Math.cos(r) * (y - BY);
+      assert.ok(Math.abs(d - pitch * ppd) < 1e-6, `horizon off by ${(d - pitch * ppd).toFixed(2)} px at pitch ${pitch.toFixed(1)}, roll ${roll}`);
+    }
   }
 });
 
-test('F-22 ladder: rolled with the anchor off the glass, rungs stay on it (alpha -10/25/30 x bank 15/30/45, both signs)', () => {
-  // level turn, altitude held: flight path 0, pitch = alpha
-  for (const alpha of [-10, 25, 30]) for (const bank of [15, 30, 45, -15, -30, -45]) {
-    assert.ok(ladderRungsOnGlass({ pitch: alpha, fpa: 0, roll: bank }) >= 1, `no ladder rung on the glass at alpha ${alpha}, bank ${bank}`);
+test('F-22 FPM sits on the horizon in a level turn (alpha 8, bank 46: the marker on the glass)', () => {
+  const { state, flight } = flying(levelPitch(46, 8), 46, 8);
+  assert.ok(Math.abs(state.fpa) < 1e-6);
+  const st = strokes(state, flight);
+  const ring = st.find((s) => s.arc && s.r === 14);
+  const arm = st.find((s) => s.ladder && Math.abs(s.len - 370) < 1e-6);
+  // ring centre on the horizon line through `arm`
+  const [x1, y1] = arm.a, [x2, y2] = arm.b, [px, py] = ring.c;
+  const dist = Math.abs((x2 - x1) * (y1 - py) - (x1 - px) * (y2 - y1)) / Math.hypot(x2 - x1, y2 - y1);
+  // (2 px: the ladder is linear in degrees, the marker an exact atan of the body velocity)
+  assert.ok(dist < 2, `FPM ${dist.toFixed(2)} px off the horizon`);
+});
+
+test('F-22 numbered rungs stay on the glass: hard turns, alpha -10..30 x bank +-15..46, a loop over the top', () => {
+  const cases = [];
+  for (const alpha of [-10, 15, 25, 30]) for (const bank of [15, 30, 45, 46, -15, -30, -45, -46]) cases.push(flying(levelPitch(bank, alpha), bank, alpha));
+  cases.push(flying(65, 180, 15));   // past the vertical in a loop: Euler pitch 65 / roll 180, path ~80
+  assert.ok(Math.abs(cases.at(-1).state.fpa - 80) < 0.5);
+  for (const { state, flight } of cases) {
+    assert.ok(numberedRungsOnGlass(strokes(state, flight)) >= 1,
+      `no numbered rung at pitch ${state.pitch.toFixed(1)}, path ${state.fpa.toFixed(1)}, bank ${state.roll}`);
   }
+});
+
+test('F-22 sweep: alpha -10..60, path -80..80, bank -180..180: a numbered rung on the glass (away from the poles)', () => {
+  let n = 0;
+  for (let alpha = -10; alpha <= 60; alpha += 5) for (let bank = -180; bank < 180; bank += 15) for (const pitch of [-60, -20, 0, 20, 60, 80]) {
+    const { state, flight } = flying(pitch, bank, alpha);
+    if (Math.abs(state.pitch) > 84) continue;   // within ~6 deg of the zenith/nadir the ladder ends (|a| <= 90)
+    n++;
+    const st = strokes(state, flight);
+    // near +-90 deg bank the rungs stand vertical and 5 deg apart (284 px) on a 550 px wide glass: only the horizon
+    // can be on it then; elsewhere a numbered rung must be
+    if (Math.abs(Math.cos(bank * DEG)) < 0.5) {
+      assert.ok(st.some((s) => s.ladder && s.len > 20 && segOnGlass(s)), `no ladder line at pitch ${pitch}, alpha ${alpha}, bank ${bank}`);
+      continue;
+    }
+    assert.ok(numberedRungsOnGlass(st) >= 1,
+      `no numbered rung at pitch ${pitch}, alpha ${alpha}, bank ${bank} (path ${state.fpa.toFixed(1)})`);
+  }
+  assert.ok(n > 1500);
+});
+
+test('F-22 steering cue keeps its old 120 stop above the heading box (nose 4 deg down, no velocity data)', () => {
+  const st = strokes({ pitch: -4, fpa: 0, roll: 0 });
+  const cue = st.find((s) => s.arc && s.r === 7);
+  assert.ok(cue && Math.abs(cue.c[1] - (120 - 44)) < 1e-6, `steering cue at ${cue && cue.c[1]}`);
 });

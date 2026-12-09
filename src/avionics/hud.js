@@ -4,6 +4,7 @@
 import { font, text, line, poly, circle, clamp, wrap360, wrap180, pad, DEG, NM, FT } from './core.js';
 import { STEERPOINTS, steerpoint, bearingTo, distTo, ilsFor } from './nav.js';
 import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.reduceFlash: warnings steady
+import { Quaternion, Euler, Vector3 } from 'three';
 
 export const HUD_GREEN = '#2bff55';
 
@@ -18,27 +19,23 @@ function drawFpm(g, x, y) {
 }
 
 /** Pitch ladder rotated around (ox, oy), rung positions relative to the flight-path angle. style: 'f16' | 'f22'. */
-function drawLadder(g, S, ox, oy, ppd, style) {
+// Pitch ladder in the rolled frame centred on (ox, oy): rung `a` is the line at local y = (ref - a) * ppd - off.
+//   F-16: FPM-referenced, ref = flight-path angle, off = 0 (the ladder hangs on the marker, as before).
+//   F-22: conformal to the nose, ref = pitch, off = the marker's own local y from the boresight, so each rung is the
+//   true screen line whatever the bank, alpha or a past-vertical (inverted) attitude; the origin is the displayed (on the
+//   glass) marker, so the rungs never swing out of the clip around a far-off point.
+function drawLadder(g, S, ox, oy, ppd, style, ref = S.fpa, off = 0) {
   g.save();
   g.translate(ox, oy); g.rotate(-S.roll * DEG);
-  const fpa = S.fpa;
   g.font = font(26); g.textAlign = 'center';
-  // Rungs around the centre of the visible (clipped) area, not around the anchor: the F-22 anchor is unclamped and may
-  // lie far off the glass at high alpha. The clip centre in the rolled ladder frame gives the angle seen there.
+  // Rungs around the angle seen at the centre of the visible (clipped) area, in the rolled ladder frame.
   const cxClip = 500, cyClip = style === 'f22' ? 475 : 430, r = S.roll * DEG;
   const ly = Math.sin(r) * (cxClip - ox) + Math.cos(r) * (cyClip - oy);
-  const mid = fpa - ly / ppd;
-  // Anchor off the glass (F-22 at high |alpha|): rolled about that far point the short rungs swing sideways out of the
-  // clip. Slide the ladder along its own horizontal axis to the clip centre: each rung is a horizontal line in this
-  // frame, so sliding it along itself keeps it conformal; only its centre gap moves (to the glass centre).
-  const clipTop = style === 'f22' ? 130 : 40, clipBottom = 820;
-  // Eased in over the first 150 px outside the clip, so the ladder does not jump sideways the frame the anchor leaves it.
-  const out = Math.max(225 - ox, ox - 775, clipTop - oy, oy - clipBottom, 0);
-  if (out > 0) g.translate(Math.min(1, out / 150) * (Math.cos(r) * (cxClip - ox) - Math.sin(r) * (cyClip - oy)), 0);
+  const mid = ref - (ly + off) / ppd;
   const lo = Math.ceil((mid - 16) / 5), hi = Math.floor((mid + 16) / 5);
   for (let i = lo; i <= hi; i++) {
     const a = i * 5; if (Math.abs(a) > 90) continue;
-    const y = (fpa - a) * ppd;
+    const y = (ref - a) * ppd - off;
     if (a === 0) {
       line(g, -440, y, -70, y); line(g, 70, y, 440, y);
       continue;
@@ -71,6 +68,7 @@ export function createHud(env, style = 'f16') {
   const BX = 500, BY = Number.isFinite(env.opts.boresight) ? env.opts.boresight * 1000 : style === 'f22' ? 223 : 300;
   const HY = style === 'f22' ? 104 : 850;
   // The F-22 heading box ends at HY + 10. Leave room for the marker's stem and both strokes.
+  const fq = new Quaternion(), fe = new Euler(), fv = new Vector3();
   const minFpmY = style === 'f22' ? HY + 10 + FPM_RADIUS + FPM_STEM + 5 : 120;
   const col = HUD_GREEN;
   const st = { maxG: 1, flash: 0 };
@@ -86,16 +84,25 @@ export function createHud(env, style = 'f16') {
     // gun cross / waterline
     if (style === 'f16') { line(g, BX - 20, BY, BX - 7, BY); line(g, BX + 7, BY, BX + 20, BY); line(g, BX, BY - 20, BX, BY - 7); line(g, BX, BY + 7, BX, BY + 20); }
     else { poly(g, [BX - 44, BY + 6, BX - 22, BY + 6, BX - 11, BY - 12, BX, BY + 6, BX + 11, BY - 12, BX + 22, BY + 6, BX + 44, BY + 6], false); g.stroke(); }
-    // flight path marker
-    const fx = clamp(BX + S.drift * ppd, 230, 770);
-    const rawFy = BY + (S.pitch - S.fpa) * ppd;
+    // flight path marker. F-22: from the velocity in body axes (alpha / beta as the HUD sees them, right through a loop
+    // or a hard turn); F-16, and below 0.5 m/s or without a velocity: the earlier pitch - path / drift estimate.
+    let fxRaw = BX + S.drift * ppd, rawFy = BY + (S.pitch - S.fpa) * ppd;
+    if (style === 'f22') {
+      if (ctx.flight && ctx.flight.quaternion) fq.copy(ctx.flight.quaternion);
+      else fq.setFromEuler(fe.set(S.pitch * DEG, -S.hdg * DEG, -S.roll * DEG, 'YXZ'));
+      fv.set(S.vx, S.vy, S.vz).applyQuaternion(fq.invert());
+      if (fv.lengthSq() >= 0.25 && -fv.z > 0.5) {
+        fxRaw = BX + Math.atan2(fv.x, -fv.z) / DEG * ppd;
+        rawFy = BY + Math.atan2(-fv.y, -fv.z) / DEG * ppd;
+      }
+    }
+    const fx = clamp(fxRaw, 230, 770);
     const fy = clamp(rawFy, minFpmY, 780);
-    // ladder (clipped to the central area): anchored at the marker's conformal position, so the F-22's lower marker limit
-    // under the heading box never drags the horizon line down. The F-22 draws it unclamped (only the clip limits it): a
-    // high nose on the approach (+9° pitch, -3° path) keeps the horizon on the real one. The F-16 keeps its 120 stop.
-    const ladderY = style === 'f22' ? rawFy : clamp(rawFy, 120, 780);
     g.save(); g.beginPath(); g.rect(225, style === 'f22' ? 130 : 40, 550, style === 'f22' ? 690 : 780); g.clip();
-    drawLadder(g, S, fx, ladderY, ppd, style);
+    if (style === 'f22') {
+      const rr = S.roll * DEG;
+      drawLadder(g, S, fx, fy, ppd, style, S.pitch, Math.sin(rr) * (fx - BX) + Math.cos(rr) * (fy - BY));
+    } else drawLadder(g, S, fx, clamp(rawFy, 120, 780), ppd, style);
     g.restore();
     if (style !== 'f22') drawFpm(g, fx, fy);
     // steering cue (great-circle steering tadpole) and steerpoint diamond
