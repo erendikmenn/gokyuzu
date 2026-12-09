@@ -99,7 +99,8 @@ tiles) or new airport ground textures.
 
 The built game assets are not in git. They are published separately, as an asset pack (CC BY-NC 4.0,
 `ASSETS-LICENSE.md`; no third-party trademarks except the SoloTürk / Türk Yıldızları display-team liveries, which
-`lib/public-liveries.mjs` lets in and which are not under that licence) in versioned ZIP parts on a GitHub release (`assets-v<version>`).
+`lib/public-liveries.mjs` lets in, builds afresh from `blender/aircraft/*/liveries/` and checks, and which are not
+under that licence) in versioned ZIP parts on a GitHub release (`assets-v<version>`).
 
 ```sh
 node tools/assets/fetch_pack.mjs                 # download, check every SHA-256 against the manifest, unpack into assets/

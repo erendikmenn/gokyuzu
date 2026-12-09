@@ -14,7 +14,9 @@
 //   - OSM building names that carry company names of BRAND_TERMS are cut to their generic label in the airport JSON
 //   - the FlightGear-derived (GPL-2.0) sounds move to assets-gpl/ with their licence (fetch_pack puts them back)
 //   - build inputs the game never loads (aircraft src/, audio research candidates, _* caches) are left out
-//   - livery packages / indexes other than the published display-team liveries (local brand files) are left out
+//   - livery packages / indexes other than the published display-team liveries (local brand files) are left out; the
+//     two published ones are built afresh from blender/aircraft/<id>/liveries/ (never taken from assets/) and checked
+//     (index entry, the only default, package, one-to-one phone copy) before anything is zipped
 //
 // usage: node tools/assets/pack_public.mjs [--version YYYY.MM.DD] [--out build/public-assets] [--part-size 1850000000]
 //                                          [--fresh]      (regenerate the textures even if <out>/work has them)
@@ -27,7 +29,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readGlb, writeGlb, relayoutBuffer } from './lib/glb.mjs';
 import { ZipWriter, compress, store, entryOverhead, MAX_ENTRIES } from './lib/zip.mjs';
-import { PUBLIC_LIVERIES, withheldLivery, publicLiveryIndex, scanAllows, withoutPublicLiveryPaths, extraScanTerms } from './lib/public-liveries.mjs';
+import { PUBLIC_LIVERIES, LIVERY_BUILD, withheldLivery, publicLiveryIndex, checkPublicLiveries, BRAND_TERMS, scan } from './lib/public-liveries.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -44,9 +46,7 @@ const DIST = path.join(OUT, VERSION);
 const NAME = `gokyuzu-assets-${VERSION}`;
 const PY = path.join(ROOT, '.venv', 'bin', 'python');
 
-// company names that must not appear in the pack (checked in every text / metadata chunk, see scan())
-export const BRAND_TERMS = [/\bTHY\b/, /turkish/i, /t[üu]rk hava/i, /technic/i, /star alliance/i, /\bcoke\b|_coke\b|coca.?cola/i,
-  /solo.?t[üu]rk/i, /y[ıi]ld[ıi]zlar/i];
+// company names that must not appear in the pack (BRAND_TERMS) and the scan: lib/public-liveries.mjs
 // livery packages and indexes: the published display-team liveries (SoloTürk, Türk Yıldızları: owner's decision
 // 2026-12-09, ASSETS-LICENSE.md "Display-team liveries") go into the pack, every other livery (local brand files)
 // stays out; lib/public-liveries.mjs
@@ -123,8 +123,30 @@ function swapGlbs(plan) {
     fs.writeFileSync(out, writeGlb(json, relayoutBuffer(json, bin, replace)));
     log(`${rel}: ${n} images swapped`);
   }
+  displayLiveries();
   // KTX2 (same policy as the live assets; unchanged textures come from the encoder cache)
   run(process.execPath, [path.join(HERE, 'textures.mjs'), '--root', WROOT]);
+}
+
+/** The published display liveries, built afresh from their repository modules (blender/aircraft/<id>/liveries/,
+ *  GOKYUZU_BRAND=off) into the work tree: textures.py --livery into <work>/liveries/<id>/tex, the package GLB with
+ *  livery_glb.py, the index textures.py writes. Never the files in assets/ (a stale or local brand build of the same
+ *  name); the KTX2 run that follows writes their phone copies. */
+function displayLiveries() {
+  for (const [ac, ids] of Object.entries(PUBLIC_LIVERIES)) {
+    const base = path.join(WORK, 'liveries', ac), tex = path.join(base, 'tex');
+    fs.rmSync(base, { recursive: true, force: true });
+    fs.mkdirSync(tex, { recursive: true });
+    const dir = path.join(WROOT, 'assets', 'aircraft', ac);
+    fs.mkdirSync(dir, { recursive: true });
+    for (const id of ids) {
+      run(PY, [path.join(ROOT, LIVERY_BUILD[ac].script), '--livery', id], { GOKYUZU_BRAND: 'off', GOKYUZU_TEX_OUT: tex });
+      const pairs = LIVERY_BUILD[ac].images(id).map(([mat, img]) => `${mat}=${path.join(tex, img)}`);
+      run(PY, [path.join(ROOT, 'blender', 'common', 'livery_glb.py'), path.join(dir, `${ac}_livery_${id}.glb`), ...pairs]);
+    }
+    fs.copyFileSync(path.join(base, 'liveries.json'), path.join(dir, 'liveries.json'));
+    log(`assets/aircraft/${ac}: ${ids.join(', ')} built from blender/aircraft/${ac}/liveries/`);
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ 3. file tree
@@ -161,10 +183,19 @@ function tree() {
   for (const aircraft of Object.keys(PUBLIC_LIVERIES)) {
     const k = `assets/aircraft/${aircraft}/liveries.json`;
     if (!files.has(k)) continue;
+    if (!files.get(k).startsWith(WROOT + path.sep)) throw new Error(`${k}: not built by this run (${path.relative(ROOT, files.get(k))})`);
     const ix = publicLiveryIndex(aircraft, JSON.parse(fs.readFileSync(files.get(k), 'utf8')));
-    for (const e of Object.values(ix)) if (!files.has(`assets/aircraft/${aircraft}/${e.url}`)) throw new Error(`${k}: ${e.url} missing`);
     put(k, `${JSON.stringify(ix, null, 1)}\n`);
   }
+  // every published livery: its index entry (the only default), package and phone copy, built in this run
+  const bad = checkPublicLiveries({
+    has: (rel) => files.has(rel),
+    index: (ac) => { const f = files.get(`assets/aircraft/${ac}/liveries.json`); return f ? JSON.parse(fs.readFileSync(f, 'utf8')) : null; },
+    phone: pv,
+  });
+  for (const ac of Object.keys(PUBLIC_LIVERIES)) for (const f of [`${ac}_livery_`, 'liveries.json']) for (const [rel, src] of files)
+    if (rel.startsWith(`assets/aircraft/${ac}/${f}`) && !src.startsWith(WROOT + path.sep) && !src.startsWith(OVERLAY + path.sep)) bad.push(`${rel}: not built by this run (${path.relative(ROOT, src)})`);
+  if (bad.length) throw new Error(`published liveries:\n  ${bad.join('\n  ')}`);
   for (const m of MAPS) {
     const dir = path.join(ROOT, 'assets', m, 'airports');
     if (!fs.existsSync(dir)) continue;
@@ -306,41 +337,7 @@ one folder, then move \`assets/\` into the repository and copy \`assets-gpl/audi
 }
 
 // ------------------------------------------------------------------------------------------------ 4. checks
-/** Text / metadata of a file where a company name could hide: JSON, text, GLB JSON chunks, KTX2 key/value data, PNG
- *  text chunks, JPEG comment / APP segments. */
-function metaText(file, buf) {
-  const ext = path.extname(file).toLowerCase();
-  if (/\.(json|txt|md|csv|html|js|svg)$/.test(ext) || !ext) return buf.toString('utf8');
-  if (ext === '.glb') { const n = buf.readUInt32LE(12); return buf.toString('utf8', 20, 20 + n); }
-  if (ext === '.ktx2') { const off = buf.readUInt32LE(56), len = buf.readUInt32LE(60); return buf.toString('latin1', off, off + len); }
-  if (ext === '.png') {
-    let s = '';
-    for (let o = 8; o + 8 <= buf.length;) { const n = buf.readUInt32BE(o), t = buf.toString('latin1', o + 4, o + 8); if (/^(tEXt|zTXt|iTXt)$/.test(t)) s += buf.toString('latin1', o + 8, o + 8 + n); if (t === 'IEND') break; o += 12 + n; }
-    return s;
-  }
-  if (ext === '.jpg' || ext === '.jpeg') {
-    let s = '';
-    for (let o = 2; o + 4 <= buf.length && buf[o] === 0xff;) { const m = buf[o + 1]; if (m === 0xda) break; const n = buf.readUInt16BE(o + 2); if (m === 0xfe || (m >= 0xe0 && m <= 0xef)) s += buf.toString('latin1', o + 4, o + 2 + n); o += 2 + n; }
-    return s;
-  }
-  return '';
-}
-
-function scan(files) {
-  const hits = [];
-  for (const [rel, abs] of files) {
-    if (!rel.startsWith('assets')) continue;           // the licence / notice texts name the marks they disclaim
-    // (the published display liveries may carry the team / air force names, nothing else: lib/public-liveries.mjs)
-    let buf = fs.readFileSync(abs);
-    // JSON indexes (phone-variants.json, packs.json) name the published livery packages by path: those paths only
-    if (rel.endsWith('.json')) buf = Buffer.from(withoutPublicLiveryPaths(buf.toString('utf8')), 'utf8');
-    const t = metaText(rel, buf);
-    for (const re of [...BRAND_TERMS, ...extraScanTerms(rel)]) { if (scanAllows(rel, re)) continue; const m = re.exec(t); if (m) hits.push(`${rel}: "${t.slice(Math.max(0, m.index - 40), m.index + 40).replace(/\s+/g, ' ')}"`); }
-    // raw bytes of every file, for the long names (a 3-letter pattern would match compressed data by chance)
-    for (const w of ['Turkish', 'TURKISH', 'Technic', 'TECHNIC', 'Star Alliance', 'STAR ALLIANCE']) if (!scanAllows(rel, w) && buf.indexOf(w, 0, 'latin1') >= 0) hits.push(`${rel}: bytes "${w}"`);
-  }
-  return hits;
-}
+// (metaText / scan: lib/public-liveries.mjs)
 
 // ------------------------------------------------------------------------------------------------ 5. zip parts
 function pack(files) {
