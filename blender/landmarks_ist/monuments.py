@@ -20,6 +20,7 @@ Dolmabahçe Saat Kulesi 27 m. Skyscrapers: skyline.py (named towers with their o
 Topkapı: palace buildings + Adalet Kulesi / Babüsselam / kitchens / Harem roofscape / courtyard trees + the Sur-ı Sultani
 land wall, its towers, Bâb-ı Hümâyûn and the sea wall to Sarayburnu (OSM).
 """
+import json
 import math
 import os
 import sys
@@ -1146,14 +1147,43 @@ def dolmabahce_quay(b, lod):
 
 
 # ================================================================================================ skyscrapers
+def skyline_buildings(key):
+    """Apply city footprint ownership in map X/Z, before creating any mesh, light or collider."""
+    with open(os.path.join(HERE, '../../data/ist/landmarks-exclude.json')) as src:
+        owners = json.load(src)['landmarks']
+    other = [v for k, v in owners.items() if k != key]
+    ids = {osm for owner in other for osm in owner['osmIds']}
+    zones = [zone for owner in other for zone in owner['zones']]
+    group = SKY[key]
+
+    def owned_elsewhere(part):
+        if part['id'] in ids:
+            return True
+        p = np.asarray(part['poly'])
+        q = np.roll(p, -1, axis=0)
+        cross = p[:, 0] * q[:, 1] - q[:, 0] * p[:, 1]
+        twice_area = cross.sum()
+        if abs(twice_area) > 1e-6:
+            cx, cy = ((p + q) * cross[:, None]).sum(axis=0) / (3 * twice_area)
+        else:
+            cx, cy = p.mean(axis=0)
+        x, z = group['origin']['x'] + cx, group['origin']['z'] - cy
+        return any(point_in(zone, x, z) for zone in zones)
+
+    for index, building in enumerate(group['buildings']):
+        if not owned_elsewhere(building):
+            yield index, {**building, 'parts': [p for p in building['parts'] if not owned_elsewhere(p)]}
+
+
 def build_skyline(key):
     """A district's skyscrapers merged into two meshes per LOD (skyline.py): shared tinted curtain-wall glass + solid."""
     import skyline as SK
     s = SKY[key]
+    buildings = list(skyline_buildings(key))
 
     def fn(lod):
         b = Build(key, s['name'], lod)
-        for i, bl in enumerate(s['buildings']):
+        for i, bl in buildings:
             P = [tuple(p) for p in bl['poly']]
             H = float(bl['height'])
             g = bl['g']

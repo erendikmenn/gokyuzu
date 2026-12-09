@@ -474,6 +474,28 @@ Players keep files in their browser cache, so every asset URL carries a content 
   | `iab` | show · rot | social-app webviews (src/ui/touch-gate.js, src/ui/touch.js): `id` (the app); show: the menu's "Tarayıcıda aç" banner appeared; rot: the portrait prompt of a flight appeared inside the webview (with "Ekran dönmüyorsa … tarayıcıda aç"); `x` = browser (the intent link to the default browser, Android; builds before 28 Sep 2026: chrome, Chrome only) · copy / copyfail (link copied, iOS) · close (the banner); `via` = rot for the prompt's button |
   | `gate` | — | the start gate / "Safari'de aç" screen: `r` (reason: webgl2, memory, gpu, software, iab, iab-lost), `dev`, `iab`, `gpu`; `x` = try · safari · copy · copyfail · share |
   Existing: `takeoff`, `land` (`fpm`, `cl`, `tdz`, `st`), `crash`, `tut`, `share` (`id`, `via`), `failure`, `gfx`.
+- Flight summary fields (src/core/flight-stats.js, fed by main.js; added through `setEventExtras(type, fn, 'flight')`):
+  `fly`: `lv` livery (`std` = standard paint, `soloturk`, `turkishstars`), `fu` fuel mode `r` real · `u` unlimited, `fm`
+  flare mode `l` · `u` (fighters), `rs` = 1 on a flight resumed on a new page after a graphics failure (its take-off /
+  landing / crash beacons are bound there too, tutorial.js track(); the report counts its outcomes, not a second
+  flight, crashed flight, assisted-flight funnel row or hourly flight); `end`: `lv`, `fu`, `fm`, `rs`, `mi` = 1 on a
+  mission (the report's fallback when `fly` was lost); a resumed mission (gpu-resume snapshot `mi`, it flies on as free
+  flight) says `mi` = 1 on `fly` too. Statistics off: trackEvent returns before counting or computing the extras. Cumulative over the page flight on `land`, `crash`, `end`:
+  `fs` flare salvos (fighters), `smk` smoke switched on 1 · 0 (smoke paints), `ck` % of the active flight time in the
+  cockpit view. `land`, `crash`: `fo` = 1 when the fuel had run out (real fuel, ≤ 0.5 kg). `crash`: `ph` phase ~2 s
+  before the impact (`gnd` on the ground before a take-off · `to` first 20 s after the model's take-off below 150 m ·
+  `man` |roll| > 60° / |pitch| > 30° / |g| > 3 in the last 5 s · `hov` helicopter below 30 m, < 10 m/s · `ldg` gear down
+  below 60 m descending, or on the ground after a take-off · `app` below 600 m descending with gear or flaps · `clb`
+  > 3 m/s · `crz`), `stw` stall warning in the last 15 s 1 · 0 (fixed wing), `gx` max |g| in the last 15 s while
+  airborne (the helicopter hover from the velocity). A segment (phase, stall, g) starts again at every FlightView reset
+  (`view.resets`: R, the automatic reset, a mission retry, "Son yaklaşmaya git"); the worker host's `resetting` holds the
+  sampling until it has answered. Nothing is measured where the statistics are off. Unknown aircraft ids are folded into
+  `other` in every report table (also records stored before).
+  The report (feature_flights) joins them to the page's `fly`, folds unknown values to fixed lists and clamps numbers;
+  snapshot tables `feat_ac`, `feat_fuel`, `feat_flare`, `feat_smoke`, `feat_crash`, `feat_cockpit` (tab Toplam).
+- Event extras: `setEventExtras(type, fn, owner = 'default')`, one fn per type and owner (a second call replaces it,
+  null removes it); each fn gets the event's own data, the results merge in registration order, the event's own keys
+  always win and a fn that throws adds nothing.
 - Retention state is local only (localStorage, never sent; no account, no id): `gokyuzu.streak` = `{ v, days: ['YYYYMMDD', …]
   (the last 60 Istanbul days with a finished flight or mission), run0? (the first day of the current run when it began before the kept days), best, land: { cur, best } (runway landings in a row), badges:
   { id: day unlocked }, pick (badge id | null) }`; `gokyuzu.seen` = the newest "Yenilikler" entry id seen

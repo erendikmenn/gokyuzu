@@ -76,7 +76,7 @@ class DeckPath:
 
     @property
     def length(self):
-        return float(self.s[-1])
+        return float(self.s[-1] - self.s[0])
 
     def pt(self, i, x=0.0, dz=0.0):
         c = self.p[i]

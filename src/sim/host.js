@@ -48,6 +48,7 @@ export function createInThreadHost({ world = null } = {}) {
   function publish(vis) { pub.publish(model, vis, tick, time); view.sync(); }
 
   const host = {
+    resetting: false,   // (in-thread: a reset is applied and published at once; worker-host.js: until its answer)
     kind: 'thread',
     layout: L, f64, strings, refs,
     get model() { return model; },

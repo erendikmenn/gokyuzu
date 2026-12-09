@@ -181,6 +181,8 @@ export async function startWorkerHost({ worker, world, shared = typeof SharedArr
     errors: 0, onFail: null, fdm: 'js', fdmError: undefined,
     /** Frame dt the 0.1 s step clamp dropped while the worker lagged (seconds, cumulative per host; a hitch, as the in-thread dt clamp). */
     droppedDt: 0,
+    /** A reset / create on its way to the worker: the view still shows the state before it. */
+    get resetting() { return barrier > 0; },
     get view() { return view; },
     get tick() { return tick; },
     get inFlight() { return inFlight; },

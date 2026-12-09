@@ -341,11 +341,20 @@ async function packPrewarm(m, sources) {
   const lmIndex = path.join(mapDir(m), 'landmarks', 'index.json');
   if (fs.existsSync(lmIndex)) {
     for (const l of JSON.parse(fs.readFileSync(lmIndex, 'utf8')).landmarks || []) {
-      (l.lods || []).forEach((lo, i) => { const p = path.join(ROOT, lo.url); if (fs.existsSync(p)) files.push([p, 'landmark', { lod: i, instanced: !!l.instances, noShadow: l.shadows === false }, [Math.round(l.origin.x), Math.round(l.origin.z)]]); });
+      (l.lods || []).forEach((lo, i) => {
+        const p = path.join(ROOT, lo.url);
+        // Hand-built phone LOD0s can have different texture slots (e.g. tower normal maps).
+        const models = i === 0 ? [p, p.replace(/\.glb$/, '.phone.glb')] : [p];
+        for (const model of models) if (fs.existsSync(model)) {
+          files.push([model, 'landmark', { lod: i, instanced: !!l.instances, noShadow: l.shadows === false },
+            [Math.round(l.origin.x), Math.round(l.origin.z)]]);
+        }
+      });
     }
   }
   if (!files.length) return null;
-  const key = sha(Buffer.from(files.map(([f, k, x]) => `${rel(f)}:${k}:${JSON.stringify(x || {})}:${fileSha(f)}`).join(',')));
+  // Invalidate old stand-ins that folded distinct bridge tower shaders into one.
+  const key = sha(Buffer.from('tower-wash-v1:' + files.map(([f, k, x]) => `${rel(f)}:${k}:${JSON.stringify(x || {})}:${fileSha(f)}`).join(',')));
   for (const [f] of files) sources[rel(f)] = fileSha(f);
   const out = path.join(mapDir(m), 'packs', 'prewarm.glb'), stamp = path.join(mapDir(m), 'packs', 'prewarm.json');
   let fresh = !FORCE && fs.existsSync(out) && fs.existsSync(stamp);
@@ -386,8 +395,11 @@ async function packPrewarm(m, sources) {
         // their uv sets, alpha mode, sides, vertex attributes, the name rules landmarks.js applies, shadow flags)
         const slots = ['getBaseColorTexture', 'getNormalTexture', 'getEmissiveTexture', 'getOcclusionTexture', 'getMetallicRoughnessTexture']
           .map((g) => (mat[g]() ? `${g}:${(mat[g.replace('Texture', 'TextureInfo')]() || { getTexCoord: () => 0 }).getTexCoord()}` : '')).join(',');
-        const nameRule = kind === 'landmark' ? ['_clip', '_blend', '_emit', '_glass', '_cable'].filter((r) => (mat.getName() || '').includes(r)).join('') : kind === 'tree' ? '' : '';
-        const sig = [kind, JSON.stringify(extra), nameRule, slots, mat.getAlphaMode(), mat.getDoubleSided(), mat.listExtensions().map((e) => e.extensionName).sort().join('+'),
+        const name = mat.getName() || '';
+        const nameRule = kind === 'landmark' ? ['_clip', '_blend', '_emit', '_glass', '_cable'].filter(r => name.includes(r)).join('') : '';
+        // The three tower shaders have different height ranges and only 15 Temmuz shades its panels.
+        const tower = kind === 'landmark' && name.endsWith('_tower_bridgeled') ? name.split('_')[1] : '';
+        const sig = [kind, JSON.stringify(extra), nameRule, tower, slots, mat.getAlphaMode(), mat.getDoubleSided(), mat.listExtensions().map((e) => e.extensionName).sort().join('+'),
           sems.map((sm) => { const a = prim.getAttribute(sm); return a ? `${sm}:${a.getType()}:${a.getComponentType()}:${a.getNormalized()}` : sm; }).join(',')].join('|');
         if (seen.has(sig)) {
           const n = seen.get(sig);

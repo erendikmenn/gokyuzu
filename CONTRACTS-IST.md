@@ -67,23 +67,24 @@ Shared and fixed: `tools/geo/geo.py`, `data/ist/region.json`, this file's §1–
 - `data/ist/landmarks.json`: id, name, lon/lat, x/z, kind (same schema as `data/sf/landmarks.json`, `excludeRadius` 0:
   the exclusions above are exact).
 
-**What exists** — `assets/ist/landmarks/<id>{,_lod1,_lod2}.glb` + `<id>.json` + `index.json` in exactly San Francisco's
-format (`src/world-sf/landmarks.js` loads them with the map's base; LOD distances, collision boxes / capsules, glow
-lights, traffic lanes on the road bridges, `anchored` sites with per-building ground anchors). 22 landmarks, 124 k LOD0
-triangles in total, 4.9 MB published (SF 32 MB), textures ≤ 512² (LOD1 128², LOD2 flat colours), KTX2 ETC1S through
-`tools/assets/textures.mjs` (family `landmarks-ist`), Draco geometry. `index.json` 354 KB (42 KB gzip; SF 687 KB).
+**What exists** — The 22 base landmarks use the SF index format for placement, LOD distances, collision, lights and traffic.
+The three Bosphorus bridges each have four LODs plus an alternate phone LOD0 mesh. Across the base index the published
+LOD meshes total 7.34 MB with 317,518 LOD0 triangles (phone alternatives counted separately). Bridge road textures are
+2,048² on desktop, at most 1,024² on phones and 256² at LOD1. Bridge LOD2/3 use untextured materials. The KTX2 family is
+`landmarks-ist`. Geometry uses Draco. The base index is 1.24 MB (116 KB gzip).
+
 | id | landmark | key figures used (source) |
 |---|---|---|
-| `bogazici` | 15 Temmuz Şehitler Köprüsü | main span 1074 m, towers 165 m (steel, 3 portal beams, OSM parts 50–55 / 120–125 / 152–157), deck 33.4 m, underside **64.0 m** at mid-span on a 17 900 m crest (≈56 m at the towers), sag 93 m, zig-zag hangers at 17.9 m, side spans on piers (KGM project sheet, structurae, OSM) |
-| `fsm` | Fatih Sultan Mehmet Köprüsü | main span 1090 m, towers ≈165 m MSL on the slopes, deck 39.4 m, underside **64.0 m** at mid-span, vertical twin hangers 17.92 m, anchorages 210 m behind the towers (KGM, OSM) |
-| `yss` | Yavuz Sultan Selim Köprüsü | 378 + 1408 + 378 m, A-towers ≈330 m MSL (322 / 318 m), deck 58.5 × 5.5 m, underside **73.0 m** at mid-span / 70 m at the towers, 22 + 22 stays per leg anchored 208–304 m, main cable saddles 305 m → 90 m, 34 hanger pairs in the central ±396 m, rail in the middle (Virlogeux / T-ingénierie papers, TR/DE Wikipedia; towers from the strait centre since OSM has none) |
+| `bogazici` | 15 Temmuz Şehitler Köprüsü | 1,074 m main span, 165 m steel towers, three 7 m portal beams (48–55, 102–109 and 152.5–159.5 m MSL, estimated from photographs). 33.4 m deck, 3+3 lanes, 64 m mid-span underside (17,900 m crest). Paired vertical ropes on 59 clamps per cable at 17.9 m after the IHI retrofit. Design approaches 231 / 255 m. The two 3.00 × 3.87 m Ortaköy steel boxes follow Baş et al. The model uses four paired concrete bents at Ortaköy and three at Beylerbeyi. The 3.0 × 3.6 m shafts are visual estimates. Each footing follows the terrain below a fixed cap and bearings. |
+| `fsm` | Fatih Sultan Mehmet Köprüsü | 1,090 m main span. Slope-mounted 102.1 m steel towers above their plinths, about 165 m MSL, two portal beams. 39.4 m deck including a 33.8 × 3 m steel box, 4+4 lanes, 64 m mid-span underside. Twin 76 mm ropes at 17.92 m, 0.77 m main cables. Anchorages 210 m behind each tower (KGM project sheet). Narrow concrete abutments and six-metre wing walls meet the two hillside approaches. |
+| `yss` | Yavuz Sultan Selim Köprüsü | 378 + 1,408 + 378 m design spans. Concrete A-towers 329.9 m MSL (321.9 / 317.9 m above foundations). 58.5 × 5.5 m deck, 4+4 road lanes and two rail tracks. Mid-span underside 73 m, about 70 m at the towers. 176 stays with a nominal 0.226 m model sleeve diameter, longest deck attachment 548 m into the span. Two suspension planes 13.5 m apart, 68 vertical ropes at 24 m and 307 m saddles (fib-CH, Greisch, AUGC, e-mosty). Continuous stone revetments follow terrain cross-sections at both towers. |
 | `galata_bridge` `ataturk_bridge` `halic_metro` `halic_bridge` | Haliç bridges | Galata 42 m wide, bascule 80 m / 6 m clearance, 4 bascule houses, lower restaurant level (solid); Atatürk 25 m pontoon deck (solid); Haliç Metro 180 + 2 × 90 m, two horn pylons 65 m, 9 harp stays per side, deck 12.6 × 4.45 m (underside 7.2 m), 120 m swing span; Haliç (O-1) 995 m girder, two carriageways, road ≈24 m (underside 19.2 m) |
 | `galata_kulesi` | Galata Kulesi | 62.59 m to the roof tip, 66.9 m finial, Ø16.45 m, gallery 51.65 m, roof 10.94 m (OSM, TR Wikipedia) |
 | `kiz_kulesi` | Kız Kulesi | islet from the OSM coastline, OSM parts 17 / 25 m + lantern, flagpole 33 m, lighthouse light |
 | `camlica_kulesi` | Çamlıca Kulesi (obstacle) | 369 m: 203.5 m tulip-shaped concrete + 165.5 m antenna, observation 148.5–153 m, restaurants 175.5–180 m; red obstruction lights |
 | `camlica_camii` `sultanahmet` `ayasofya` `suleymaniye` `yeni_cami` | mosques | parametric generator (hall, central dome + drum with windows, semi-domes, exedrae, weight turrets, corner domes, portico courtyard with domes, pencil minarets with şerefe); frames and every minaret position from the OSM Simple-3D parts: Çamlıca dome Ø34 / 72 m, 4 × 107.1 m (3 şerefe) + 2 × 90 m; Sultanahmet Ø23.5 / 45 m, 4 semi-domes, 4 × 64 m + 2 × 54 m; Ayasofya Ø31 / 55.6 m, ochre, 2 semi-domes, buttresses, 4 minarets (SE brick red); Süleymaniye Ø27 / 53 m, 2 semi-domes, 2 × 76 m + 2 × 56 m; Yeni Cami Ø17.5 / 36 m, 2 × 52 m |
 | `topkapi` `dolmabahce` `rumeli_hisari` `haydarpasa` | palaces, fortress, station | every OSM building inside the Topkapı walls (lead roofs, kitchens with domes + chimneys, Babüsselam towers, Adalet Kulesi ≈43 m); Dolmabahçe palace blocks + Muayede dome (≈36 m) + Saat Kulesi 27 m; Rumeli Hisarı walls along the OSM outline + 3 towers (Ø23.3 / 23.3 / 26.7 m, 28 / 22 / 21 m); Haydarpaşa block + 2 conical turrets |
-| `skyline_levent` `skyline_atasehir` `skyline_west` | skyscrapers ≥ 150 m (obstacles) | OSM footprints and heights (İstanbul Sapphire 238 m + antenna to 261 m, Skyland 284 / 287 m, TCMB 352 m, Metropol 301 m, Spine 202 m, …; Endem TV Kulesi 236 m as a tower), glass facades, red lights |
+| `skyline_levent` `skyline_atasehir` `skyline_west` | skyscrapers ≥ 150 m (obstacles) | OSM footprints and heights (İstanbul Sapphire 238 m + antenna to 261 m, Skyland 284 / 287 m, TCMB 352 m, Metropol 301 m, Spine 202 m, …; Endem TV Kulesi 236 m as a tower), glass facades, red lights. All three groups omit OSM IDs and footprint centroids claimed by another landmark in `landmarks-exclude.json`, so bridge tower parts keep their bridge model and collision. |
 
 **Landmark groups (`?lm=<g>` on `?map=ist`, comma separated, e.g. `?lm=a`; default `ty`, fallback `?lm=old`)** — a
 generator writes `assets/ist/landmarks/<id>{,_lod1,_lod2}.glb` + `<id>.json` with `"group": "<g>"`;
@@ -157,11 +158,13 @@ each Boğaz bridge's mid-span 30 and 40 m are free and the deck height hits; tow
 at 300 m above ground (span top 592 m MSL), Galata Kulesi, the mosques, Kız Kulesi and Sapphire / TCMB / Skyland / Spine
 are solid obstacles. An F-16 flown level at 38 m under 15 Temmuz passes; at 66 m it crashes
 ("15 Temmuz Şehitler Köprüsü'ne çarptı"). The `bridge` objective can use `clear` as `b.clear` and gets the exact
-underside from `spanAt`.
+underside from `spanAt`. The three Bosphorus profiles include the outer railing in `deck[].top`.
+A collision box can carry `grade`, the vertical rise per metre along its local Three +Z axis. Both faces follow
+the grade and the end faces remain vertical. An omitted grade is zero.
 
 **City** — `data/ist/landmarks-exclude.json` (above) must be applied: in the current city build the Çamlıca minarets, the
-TV tower and the FSM tower legs (OSM `building:part` 165 m) still appear as generic boxes next to the models. The bridge
-entries only cover the tower bases (real buildings stand under the approach viaducts). Around the mosques of the
+TV tower and the FSM tower legs (OSM `building:part` 165 m) were reported as generic boxes next to the models. The bridge
+entries cover the tower bases. FSM also reserves the deck up to the two return walls and the separate cable chambers farther inland. A six-metre square at the western YSS tower excludes the isolated city block centred at world (10508.75, −20383.50). Around the mosques of the
 historic peninsula the generic buildings are 6–8 storeys, which hides the mosques from low angles (the real
 surroundings are 2–4 storeys).
 
@@ -169,8 +172,9 @@ surroundings are 2–4 storeys).
 `export GEO_REGION=ist; P=.venv/bin/python; $P tools/geo/landmarks_ist_pbf.py; $P tools/geo/landmarks_ist_layout.py`
 (→ `blender/landmarks_ist/layout.json`, exclusions, `data/ist/landmarks.json`), `blender -b -P
 blender/landmarks_ist/bridges.py; blender -b -P blender/landmarks_ist/monuments.py` (optional `-- <ids>`),
-`$P tools/geo/landmarks_ist_index.py` (index + `data/ist/bridges.json`), `node tools/assets/textures.mjs --only
-assets/ist/landmarks`. The generators reuse San Francisco's Blender kit (`blender/landmarks/lmkit.py`, `bridgekit.py`,
+`node tools/assets/textures.mjs --only ist/landmarks`, then `blender -b -P blender/landmarks_ist/bosphorus_phone.py`
+for the three simplified phone meshes. Repeat that step after forcing desktop texture conversion. Finish with
+`node tools/assets/textures.mjs --check` and `$P tools/geo/landmarks_ist_index.py` (index and `data/ist/bridges.json`). The generators reuse San Francisco's Blender kit (`blender/landmarks/lmkit.py`, `bridgekit.py`,
 `tex_common.py`) read-only with the output redirected to `assets/ist/landmarks` (texture inputs in `_tex/`, not
 published). Dev preview without the game: `$P tools/geo/landmarks_ist_devctx.py` then
 `assets/ist/landmarks/_dev/preview.html?id=<id>&dist=&az=&el=[&night=1&hitmarkers=1]`.

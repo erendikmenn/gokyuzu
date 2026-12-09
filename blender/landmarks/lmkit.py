@@ -550,10 +550,13 @@ class Meta:
             e['ga'] = [round(float(v), 2) for v in self.anchor]
         self.d['collision'].append(e)
 
-    def obox(self, c, fwd2, hx, hy, hz, name=None):
+    def obox(self, c, fwd2, hx, hy, hz, name=None, grade=0.0):
         """Box centered at c with its local +Y along the 2D direction fwd2 (x, y) in the frame; hy = half-length."""
         yaw = math.atan2(fwd2[1], fwd2[0]) - math.pi / 2
         self.box(V(c) - V(hx, hy, hz), V(c) + V(hx, hy, hz), name, yaw)
+        if grade:
+            # A rise along Blender local +Y is a fall along Three local +Z.
+            self.d['collision'][-1]['grade'] = round(float(-grade), 7)
 
     def capsule(self, a, b, r, name=None, solid=False):
         """solid=True: part of a structure standing on the ground (mast legs): never 'flown under' (spanAt)."""
