@@ -4,7 +4,7 @@ Published with the game and the asset pack by the owner's decision (2026-12-09),
 scheme and the insignia of the Turkish Air Force and the SoloTürk team belong to their owners; this is an unofficial
 fan depiction (ASSETS-LICENSE.md, "Display-team liveries").
 
-v6, second review. Black/gold 91-0011. The ventral crescent and star are projected once in aircraft metres across the skin,
+Black/gold 91-0011. The ventral crescent and star are projected once in aircraft metres across the skin,
 doors and moving surfaces. The small eagle and lettering are original, simplified representations.
 Photo registration, dimensions and limitations: docs/aircraft/akrobasi.md §3.6.
 Wikimedia Commons visual references (no photo pixels in the atlas):
@@ -136,14 +136,24 @@ def _star(s, y, centre_s, centre_y, radius):
     return _s01(-0.004, 0.004, edge)
 
 
-def _underside(s, y):
+def _underside(s, y, z, fuselage):
     # Two offset discs make ONE forward-opening crescent. Its clipped arms, aft body and
     # stabilator roots all use signed Y (mirroring Y here would reverse half the slashes).
     disc = 2.96 - np.hypot(s - 10.10, y)
     cut = np.hypot(s - 9.20, y) - 2.36
     moon = _s01(-0.005, 0.005, np.minimum(disc, cut))
-    # One plane per stripe, intersecting the belly and both stabilator roots at any height.
-    phase = (s + 0.59 * y) / 0.268
+    pitch = 0.268
+    phase = (s + 0.59 * y) / pitch
+    # Between the flat keel and the aft shelf the stripes turn up the nacelle.
+    # The flank planes S + 0.30 Y ± 0.54 Z are fitted to the Fairford view (§3.6, B).
+    # Advance one whole stripe from keel to shelf on each side so the outer
+    # roots meet the original plan pattern without a phase jump or a mirrored V.
+    span = np.abs(y)
+    flank = fuselage & (s > 10.10) & (span > 0.50) & (span < 1.00)
+    flank_y = span[flank]
+    offset = pitch + (0.30 - 0.59) * (flank_y - 1.05) + 0.54 * (z[flank] - 1.965)
+    offset += (pitch - offset) * _s01(0.82, 1.00, flank_y)
+    phase[flank] += np.sign(y[flank]) * _s01(0.50, 0.65, flank_y) * offset / pitch
     star = _star(s, y, 6.40, 0, 1.10)
     return np.maximum(moon * _band(phase, 0.53, 0.024),
                       star * _band((s + 0.72 * y) / 0.211, 0.58, 0.030))
@@ -203,7 +213,7 @@ def paint(sf, S, Y, Z, NY, NZ, PT, regs):
     col[body] = _ink(col[body], aft * (reg[body] == fus), gold)
 
     lower = ((reg == fus) & (Z < 1.98)) | (reg == wl) | (reg == sl)
-    cover = _underside(S[lower], Y[lower])
+    cover = _underside(S[lower], Y[lower], Z[lower], reg[lower] == fus)
     col[lower] = _ink(col[lower], cover, _srgb('#cda350'))
 
     wing = reg == wu
