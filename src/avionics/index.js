@@ -1,5 +1,5 @@
 // Avionics: live cockpit displays drawn with Canvas2D and exposed as THREE.CanvasTexture (CONTRACTS-SF §6.4).
-//   createDisplay(type, { size?, width?, height?, shared?, fovDeg?, boresight?, variant?, mesh?, eye?, root? })
+//   createDisplay(type, { size?, width?, height?, shared?, fovDeg?, boresight?, variant?, mesh?, eye?, root?, eyeOffset? })
 //     → { canvas, texture, update(dt, flight, world, urgent?), type, aspect, enabled, drawMs }
 // Each type draws in a fixed virtual coordinate system (see DISPLAY_SPECS: vw×vh) whose aspect ratio follows the real
 // instrument (square DUs, portrait 6×8" UH-60M MFDs, wide F-16 DED, 4:3 F-22 UFD, CDU). The canvas pixel size is
@@ -7,7 +7,8 @@
 // Two displays of the same type and size share one canvas/texture and are drawn once per tick (e.g. captain + F/O
 // PFD) unless { shared: false }. Pass { mesh } (the screen mesh) to redraw only while the mesh is actually rendered
 // (cockpit view, in the frustum); for HUDs also pass { eye: rig.eye.pilot, root: rig.object } for a conformal
-// calibration from the real combiner geometry. display.enabled = false also suspends redraws.
+// calibration from the real combiner geometry. The NF-5 HUD also accepts the camera's live body-frame eyeOffset in metres.
+// display.enabled = false also suspends redraws.
 import * as THREE from 'three';
 import { createFlightState, readFlight, makeCanvas, Layer, CanvasRecorder, fontVersion, loadAvionicsFonts, font, text } from './core.js';
 import { navData } from './nav.js';
@@ -82,7 +83,7 @@ export function createDisplay(type, opts = {}) {
   const base = Math.max(16, Math.min(Math.round(opts.size || def.size || 512), opts.size ? Infinity : displaySizeCap()));
   const w = Math.round(opts.width || (aspect >= 1 ? base : base * aspect));
   const h = Math.round(opts.height || (aspect >= 1 ? base / aspect : base));
-  const shareable = opts.shared !== false && !opts.fovDeg && !Number.isFinite(opts.boresight) && !(type.endsWith('.hud') && opts.mesh);
+  const shareable = opts.shared !== false && !opts.fovDeg && !Number.isFinite(opts.boresight) && !(type.endsWith('.hud') && (opts.mesh || opts.eyeOffset));
   const key = `${type}|${w}|${h}`;
   let core = shareable ? sharedCores.get(key) : null;
   if (!core) {

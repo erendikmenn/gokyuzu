@@ -1,49 +1,69 @@
-import { NormalBlending } from 'three';
+import { Euler, NormalBlending, Quaternion, Vector3 } from 'three';
 import { circle, clamp, DEG, line, poly } from './core.js';
-import { dials, panel } from '../aircraft/nf5/instruments.js';
+import { dials, panel, standbyCompass } from '../aircraft/nf5/instruments.js';
 
 // From the game's pilot eye to the upper and lower combiner edges: +2.32° and −5.01°.
 // With planar Y UVs, the eye line is (0.987 − 0.950) / 0.112 from the top.
+// At that height the glass is 0.895 m ahead of the eye. Its top leans forward 0.52 m per metre of height.
+const glassSlope = 0.52;
 const hud = {
   vw: 168, vh: 112, size: 256, fovDeg: 7.33, boresight: 37 / 112,
   transparent: true, blending: NormalBlending,
   create({ vw, vh, opts }) {
-    const scale = vh / (opts.fovDeg ?? hud.fovDeg);
-    const cx = vw / 2, cy = vh * (opts.boresight ?? hud.boresight);
+    const pxPerMetre = vh / 0.112;
+    const eyeDistance = 0.895 * hud.fovDeg / (opts.fovDeg ?? hud.fovDeg);
+    const bx = vw / 2, by = vh * (opts.boresight ?? hud.boresight);
+    const cueY = clamp(by, 10, vh - 10);  // edge cues point outwards from a reference inside the glass
+    const eye = opts.eyeOffset ?? new Vector3();
+    const inverse = new Quaternion(), attitude = new Euler(), velocity = new Vector3(), up = new Vector3();
     return (g, S, ctx) => {
-      const bank = -S.roll * DEG, cos = Math.cos(bank), sin = Math.sin(bank);
-      const dx = S.drift * scale, dy = (S.pitch - S.fpa) * scale;
-      const fx = cx + cos * dx - sin * dy, fy = cy + sin * dx + cos * dy;
+      if (ctx.flight?.quaternion) inverse.copy(ctx.flight.quaternion);
+      else inverse.setFromEuler(attitude.set(S.pitch * DEG, -S.hdg * DEG, -S.roll * DEG, 'YXZ'));
+      inverse.invert();
+      velocity.set(S.vx, S.vy, S.vz).applyQuaternion(inverse);
+      if (velocity.lengthSq() < 0.25) velocity.set(0, 0, -1);  // parked / below 0.5 m/s (residual creep): centre the marker
+      up.set(0, 1, 0).applyQuaternion(inverse);
+      const cx = bx + eye.x * pxPerMetre, cy = by - eye.y * pxPerMetre;
+      const depth = (eyeDistance + eye.z + glassSlope * eye.y) * pxPerMetre;
       g.beginPath();
       const segment = (x, y, u, v) => { g.moveTo(x, y); g.lineTo(u, v); };
-      // Fixed centre reference and a broken ring. Keep the middle clear for the flight path marker.
+      // Aircraft centreline reference and a broken ring. Keep the middle clear for the flight path marker.
       g.moveTo(cx + 1.2, cy); g.arc(cx, cy, 1.2, 0, 2 * Math.PI);
       for (let i = 0; i < 4; i++) {
         const a = (i * 90 + 9) * DEG;
         g.moveTo(cx + 18 * Math.cos(a), cy + 18 * Math.sin(a));
         g.arc(cx, cy, 18, a, a + 72 * DEG);
       }
-      g.save(); g.translate(cx, cy); g.rotate(bank);
-      const horizon = S.pitch * scale;
-      segment(-vw, horizon, -24, horizon); segment(24, horizon, vw, horizon);
-      g.restore();
-      if (fx > 12 && fx < vw - 12 && fy > 9 && fy < vh - 9) {
+      // A ray to the horizon is perpendicular to world up. Intersect that plane with the tilted glass.
+      const hx = up.y - glassSlope * up.z, hy = up.x, length = Math.hypot(hx, hy);
+      if (Math.abs(depth * up.z) < 2 * vw * length) {
+        const horizon = -depth * up.z / length;
+        g.save(); g.translate(cx, cy); g.rotate(Math.atan2(hy, hx));
+        segment(-2 * vw, horizon, -24, horizon); segment(24, horizon, 2 * vw, horizon);
+        g.restore();
+      }
+      // Ray from the displaced eye along ground velocity. Clip in homogeneous coordinates so even a
+      // flight path parallel to the glass yields a finite edge cue without reversing its direction.
+      const w = Math.max(0, -velocity.z - glassSlope * velocity.y);
+      const dx = (cx - bx) * w + depth * velocity.x, dy = (cy - cueY) * w - depth * velocity.y;
+      const edge = Math.max(Math.abs(dx) / (bx - 12), dy < 0 ? -dy / (cueY - 9) : dy / (vh - cueY - 9));
+      if (w > edge) {
+        const fx = bx + dx / w, fy = cueY + dy / w;
         g.moveTo(fx + 4.2, fy); g.arc(fx, fy, 4.2, 0, 2 * Math.PI);
         segment(fx - 11, fy, fx - 4.2, fy); segment(fx + 4.2, fy, fx + 11, fy);
         segment(fx, fy - 4.2, fx, fy - 9);
-      } else {
+      } else if (edge > 0) {
         // Off-glass flight path: show its direction with an open chevron at the edge.
-        const k = Math.min((cx - 12) / Math.abs(fx - cx), (fy < cy ? cy - 9 : vh - cy - 9) / Math.abs(fy - cy));
-        g.save(); g.translate(cx + (fx - cx) * k, cy + (fy - cy) * k); g.rotate(Math.atan2(fy - cy, fx - cx));
+        g.save(); g.translate(bx + dx / edge, cueY + dy / edge); g.rotate(Math.atan2(dy, dx));
         g.moveTo(-4, -4); g.lineTo(0, 0); g.lineTo(-4, 4); g.restore();
       }
       // Bank index and rotating pointer below the sight picture.
-      g.save(); g.translate(cx, vh - 20);
+      g.save(); g.translate(bx, vh - 20);
       for (const a of [-60, -30, 0, 30, 60]) {
         const x = Math.sin(a * DEG), y = -Math.cos(a * DEG);
         segment(x * 19, y * 19, x * 23, y * 23);
       }
-      g.rotate(bank); g.moveTo(-3, -12); g.lineTo(0, -17); g.lineTo(3, -12); g.restore();
+      g.rotate(-S.roll * DEG); g.moveTo(-3, -12); g.lineTo(0, -17); g.lineTo(3, -12); g.restore();
       // On a landscape phone the whole combiner can be just 48 pixels wide.
       g.lineCap = 'round'; g.strokeStyle = '#113824'; g.lineWidth = 5.6; g.stroke();
       g.strokeStyle = ctx.world?.environment?.night > 0.5 ? '#83ed99' : '#63ff7b';
@@ -90,7 +110,10 @@ function graduatedDial(g, kind, value) {
     }
   }
   g.stroke();
-  label(g, unit, 0, 33, kind === 'vvi' ? 12 : 15);
+  if (kind === 'asi' && value > high) {
+    label(g, high + '+', 15, -31, 18);  // clear of the pegged needle at 330°
+    label(g, Math.round(value) + ' KT', 0, 33, 18);
+  } else label(g, unit, 0, 33, kind === 'vvi' ? 12 : 15);
   if (kind === 'alt') {
     const feet = Math.max(0, value);
     g.fillStyle = '#38403d'; g.fillRect(-34, -41, 68, 19);
@@ -106,13 +129,23 @@ function graduatedDial(g, kind, value) {
 function attitude(g, S) {
   g.save(); circle(g, 0, 0, 100); g.clip();
   g.rotate(-S.roll * DEG);
-  const y = clamp(S.pitch * 2.6, -145, 145);
-  g.fillStyle = '#4887a4'; g.fillRect(-145, -145, 290, y + 145);
-  g.fillStyle = '#815535'; g.fillRect(-145, y, 290, 145 - y);
-  g.strokeStyle = ink; g.lineWidth = 3; line(g, -110, y, 110, y);
-  for (const angle of [-20, -10, 10, 20]) {
-    const w = Math.abs(angle) === 20 ? 26 : 14;
-    line(g, -w, y - angle * 2.6, w, y - angle * 2.6);
+  // The ball is drawn in an extended pitch coordinate (angles past +-90 are the far side of the sphere), so the
+  // Euler flip at the vertical (pitch 89 -> 89, roll +180) draws the same picture and nothing jumps.
+  const k = 2.6, y = S.pitch * k;
+  for (let band = -2; band <= 1; band++) {
+    const top = y + (band * 180) * k - 180 * k, bottom = y + band * 180 * k;   // extended angles (-(band)*180 .. +180)
+    g.fillStyle = band % 2 === 0 ? '#4887a4' : '#815535';
+    const t = Math.max(top, -110), b = Math.min(bottom, 110);
+    if (b > t) g.fillRect(-110, t, 220, b - t);
+  }
+  g.strokeStyle = ink; g.lineWidth = 3;
+  for (let a = -270; a <= 270; a += 10) {
+    const rung = (S.pitch - a) * k;
+    if (Math.abs(rung) > 100) continue;
+    if (a % 180 === 0) { line(g, -110, rung, 110, rung); continue; }
+    const real = a > 90 ? 180 - a : a < -90 ? -180 - a : a;   // elevation of that line on the sphere
+    const w = real % 20 === 0 ? 26 : 14;
+    line(g, -w, rung, w, rung);
   }
   g.restore();
   g.strokeStyle = ink; g.lineWidth = 3;
@@ -141,6 +174,25 @@ function compass(g, heading) {
   poly(g, [-7, -99, 7, -99, 0, -85]); g.fillStyle = gold; g.fill();
 }
 
+// Standby magnetic compass strip under the coaming (cockpit_art.py: centre right -12 mm, height 2095 mm, 74 × 27.5 mm,
+// 0.5 mm per degree, majors every 30°). The baked "33 N 03" card is covered by this live one.
+function compassStrip(g, heading, night) {
+  const { x, height, width, depth, mmPerDeg } = standbyCompass;
+  g.save(); g.translate(x - panel.left, panel.top - height);
+  g.beginPath(); g.rect(-width / 2 + 1, -depth / 2 + 1, width - 2, depth - 2); g.clip();
+  g.fillStyle = '#0c1212'; g.fillRect(-width / 2, -depth / 2, width, depth);
+  g.strokeStyle = ink; g.lineWidth = 0.75;
+  const first = Math.ceil((heading - 75) / 10) * 10;
+  for (let d = first; d <= heading + 75; d += 10) {
+    const xx = (d - heading) * mmPerDeg, a = ((d % 360) + 360) % 360, major = a % 30 === 0;
+    line(g, xx, -11.5, xx, major ? -6.25 : -8.75);
+    if (major) label(g, ['N', 'E', 'S', 'W'][a / 90] ?? String(a / 10).padStart(2, '0'), xx, 2, 9);
+  }
+  g.strokeStyle = '#d99a2b'; g.lineWidth = 1.25; line(g, 0, 5.5, 0, 11.5);
+  if (night) { g.globalAlpha = 0.43 * night; g.fillStyle = '#190e05'; g.fillRect(-width / 2, -depth / 2, width, depth); }
+  g.restore();
+}
+
 function drawInstruments(g, S, ctx) {
   const values = { asi: S.ias, alt: S.alt, aoa: S.aoa, vvi: S.vs / 1000, g: S.g };
   const night = clamp(ctx.world?.environment?.night ?? 0, 0, 1);
@@ -156,6 +208,7 @@ function drawInstruments(g, S, ctx) {
     }
     g.restore();
   }
+  compassStrip(g, S.hdgMag, night);
 }
 
 export const NF5 = {
