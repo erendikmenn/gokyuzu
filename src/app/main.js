@@ -784,14 +784,14 @@ function bindDisplays(def, rig) {
 }
 
 /**
- * Self-lit screen material: LCDs keep their exact colors (no tone mapping); HUD symbology is added onto the combiner
- * glass. HUD canvases upload premultiplied (src/avionics/index.js): additive blending with premultipliedAlpha is (ONE, ONE).
+ * Self-lit screens. The display supplies its blend mode and optional cutout for dial apertures.
+ * Additive HUDs use premultiplied pixels, while a normal-blended HUD can carry a dark daylight outline.
  */
 function bindScreenMaterial(display, type) {
   const hud = type.endsWith('.hud');
   return new THREE.MeshBasicMaterial({
     map: display.texture, toneMapped: false,
-    transparent: hud, blending: hud ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: !hud,
+    transparent: hud, blending: display.blending, alphaTest: display.alphaTest, depthWrite: !hud,
     premultipliedAlpha: hud && display.texture.premultiplyAlpha === true,
     polygonOffset: true, polygonOffsetFactor: -1,
   });

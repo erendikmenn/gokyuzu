@@ -16,6 +16,7 @@ import { AIRBUS } from './airbus.js';
 import { BOEING } from './boeing.js';
 import { F16 } from './f16.js';
 import { F22 } from './f22.js';
+import { NF5 } from './nf5.js';
 import { UH60 } from './uh60.js';
 import { detectDevice } from '../core/gpu-device.js';
 
@@ -47,7 +48,7 @@ const NODATA = {
 };
 
 /** Registry of all display types: { vw, vh, size, transparent?, create(env) → draw(g, S, ctx) }. */
-export const DISPLAY_SPECS = { ...AIRBUS, ...BOEING, ...F16, ...F22, ...UH60 };
+export const DISPLAY_SPECS = { ...AIRBUS, ...BOEING, ...F16, ...F22, ...UH60, ...NF5 };
 // Update rates (spec `hz`, default: every 30 Hz tick): attitude and HUD-type displays (PFD, HUD, standby, the F-16 FCR
 // with its horizon line and antenna sweep) keep 30 Hz; slow-changing pages (ND / TSD / HSD maps, EWD / EICAS / engine
 // pages, SD, RWR) run at 10 Hz, CDU / DED / UFD / checklists at 2–4 Hz. Unchanged frames are not uploaded (CanvasRecorder).
@@ -73,7 +74,7 @@ export function createDisplay(type, opts = {}) {
     return createDisplay(vt, { ...opts, shared: false });
   }
   // HUD: optional conformal calibration from the cockpit geometry ({ mesh: screen_hud, eye: rig.eye.pilot, root: rig.object })
-  if (type.endsWith('.hud') && opts.mesh && opts.eye && !opts.fovDeg && DISPLAY_SPECS[type]) {
+  if (type.endsWith('.hud') && opts.mesh && opts.eye && !opts.fovDeg && !def.fovDeg && DISPLAY_SPECS[type]) {
     const cal = calibrateHud(THREE, opts.mesh, opts.eye, opts.root || null);
     if (cal) { def = { ...def, vw: Math.round(1000 * cal.aspect), vh: 1000 }; opts = { ...opts, fovDeg: cal.fovDeg, boresight: cal.boresight }; }
   }
@@ -111,10 +112,10 @@ function createCore(type, def, w, h, opts, shareable) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
-  // HUDs (transparent canvases): premultiplied upload, the canvas's own storage format (WebKit un-premultiplied every
-  // upload: ~0.26 ms per HUD frame); the screen material (main.js bindScreenMaterial) blends it with (ONE, ONE), which
-  // adds the same colour × alpha as straight alpha with (SRC_ALPHA, ONE). Opaque panels: straight, as before.
-  texture.premultiplyAlpha = transparent;
+  // Additive HUDs upload the canvas's native premultiplied pixels (saving ~0.26 ms per WebKit upload) for ONE, ONE
+  // blending. Normal-blended overlays and alpha-tested dial faces use straight alpha.
+  const blending = def.blending ?? (type.endsWith('.hud') ? THREE.AdditiveBlending : THREE.NormalBlending);
+  texture.premultiplyAlpha = blending === THREE.AdditiveBlending;
   texture.name = `avionics:${type}`;
   const sx = w / def.vw, sy = h / def.vh;
   const env = {
@@ -130,7 +131,8 @@ function createCore(type, def, w, h, opts, shareable) {
   const minInterval = hz ? 1000 / hz - 4 : 0;
 
   const display = {
-    type, canvas, texture, aspect: w / h, enabled: true, draws: 0, drawMs: 0, watched: false, lastSeen: 0, skips: 0,
+    type, canvas, texture, blending, alphaTest: def.alphaTest ?? 0, aspect: w / h,
+    enabled: true, draws: 0, drawMs: 0, watched: false, lastSeen: 0, skips: 0,
     /** Redraws the display. dt: seconds since the previous update; urgent: a warning came or went (no rate limit). Never throws. */
     update(dt, flight, world, urgent = false) {
       const now = performance.now();
