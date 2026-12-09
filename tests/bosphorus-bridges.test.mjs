@@ -21,6 +21,16 @@ const budgets = {
   yss: [[160000,13],[30000,10],[5000,6],[1800,6]],
 };
 
+// Asset-backed suites decode Draco GLBs with the asset tools' packages (tools/assets: npm install there). A checkout
+// without them skips these suites, as one without the built assets does.
+const DECODERS = (() => {
+  try {
+    const r = createRequire(new URL('../tools/assets/package.json', import.meta.url));
+    for (const n of ['draco3dgltf', '@gltf-transform/core', '@gltf-transform/extensions']) r.resolve(n);
+    return true;
+  } catch { return false; }
+})();
+
 let decoder;
 
 async function meshes(url) {
@@ -79,14 +89,7 @@ function collision(meta) {
   return grid;
 }
 
-test('root npm install provides the decoders used by the asset-backed bridge suites', () => {
-  const root = jsonFile(new URL('../package-lock.json', import.meta.url)).packages;
-  for (const name of ['draco3dgltf', '@gltf-transform/core', '@gltf-transform/extensions']) {
-    assert.ok(root[''].devDependencies[name] && root['node_modules/'+name], name+' missing from root install');
-  }
-});
-
-test('FSM collision follows the rendered approach grades on both banks', {skip: !fs.existsSync(local('fsm.glb'))}, async () => {
+test('FSM collision follows the rendered approach grades on both banks', {skip: !DECODERS || !fs.existsSync(local('fsm.glb'))}, async () => {
   const road = (await meshes(local('fsm.glb'))).filter(o => o.name.endsWith('_road'));
   const def = jsonFile(local('index.json')).landmarks.find(m => m.id === 'fsm');
   const layer = await createLandmarks({scene: new THREE.Scene(), loader: {
@@ -105,7 +108,7 @@ test('FSM collision follows the rendered approach grades on both banks', {skip: 
 });
 
 test('both YSS crown tips collide up to the steel skin and leave the fork open', {
-  skip: !fs.existsSync(local('yss.glb')),
+  skip: !DECODERS || !fs.existsSync(local('yss.glb')),
 }, async () => {
   const steel = (await meshes(local('yss.glb'))).filter(o => o.name.endsWith('_crown'));
   const grid = collision(jsonFile(local('yss.json')));
@@ -161,7 +164,7 @@ test('Both 15 Temmuz approach surveys match the fourteen local L8 terrain sample
 });
 
 test('bridge tower footprints are clear in the Levent skyline', {
-  skip: !fs.existsSync(local('skyline_levent.glb')),
+  skip: !DECODERS || !fs.existsSync(local('skyline_levent.glb')),
 }, async () => {
   const layout = jsonFile(new URL('../blender/landmarks_ist/layout.json', import.meta.url));
   const meta = jsonFile(local('skyline_levent.json'));
@@ -180,7 +183,7 @@ test('bridge tower footprints are clear in the Levent skyline', {
 });
 
 for (const [id, limits] of Object.entries(budgets)) {
-  test(id + ' GLB budgets, lanes, clearance and mesh/collision sections', {skip: !fs.existsSync(local(id+'.glb'))}, async t => {
+  test(id + ' GLB budgets, lanes, clearance and mesh/collision sections', {skip: !DECODERS || !fs.existsSync(local(id+'.glb'))}, async t => {
     const meta = jsonFile(local(id+'.json')), b = bridges.find(b => b.id === id);
     const indexed = jsonFile(local('index.json')).landmarks.find(d => d.id === id);
     assert.equal(indexed.kind, 'bridge');

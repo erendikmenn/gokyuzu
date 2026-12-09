@@ -119,6 +119,15 @@ test('day, disabled night bridge effects and WebGPU each merge the distant tower
   }
 });
 
+// Asset-backed suites decode Draco GLBs with the asset tools' packages (tools/assets: npm install there). A checkout
+// without them skips these suites, as one without the built assets does.
+const DECODERS = (() => {
+  try {
+    const r = createRequire(new URL('../tools/assets/package.json', import.meta.url));
+    for (const n of ['draco3dgltf', '@gltf-transform/core', '@gltf-transform/extensions']) r.resolve(n);
+    return true;
+  } catch { return false; }
+})();
 const dir = new URL('../assets/ist/landmarks/',import.meta.url);
 const pack = new URL('../packs/prewarm.glb', dir);
 test('packed tower stand-ins cover the desktop and phone material variants at each bridge origin', {
@@ -149,7 +158,7 @@ test('packed tower stand-ins cover the desktop and phone material variants at ea
 
 for (const key of ['bogazici','fsm','yss']) {
   test(key+' night selectors survive all exported LODs and the phone variant', {
-    skip: !fs.existsSync(new URL(key+'.glb',dir)),
+    skip: !DECODERS || !fs.existsSync(new URL(key+'.glb',dir)),
   }, async t => {
     const require = createRequire(new URL('../tools/assets/package.json', import.meta.url));
     const {NodeIO} = require('@gltf-transform/core');

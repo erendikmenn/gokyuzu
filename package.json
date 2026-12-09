@@ -26,11 +26,8 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@gltf-transform/core": "4.5.0",
-    "@gltf-transform/extensions": "4.5.0",
-    "3d-tiles-renderer": "^0.5.4",
-    "draco3dgltf": "1.5.7",
     "esbuild": "^0.28.2",
-    "playwright": "^1.63.0"
+    "playwright": "^1.63.0",
+    "3d-tiles-renderer": "^0.5.4"
   }
 }
