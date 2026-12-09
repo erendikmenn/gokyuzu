@@ -654,9 +654,10 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (img._liv === liv) return;
       img._liv = liv;
       loadThumbnail(a.id, liv).then((url) => {
-        if (!url || closed || img._liv !== liv) return;
+        if (closed || img._liv !== liv) return;
         let im = img.querySelector('img');
-        if (!im) { img.textContent = ''; im = el('img', null, img); im.alt = ''; }
+        if (!url) { if (im) im.remove(); return; }   // (no picture for this paint either: the planform again, not the last paint's)
+        if (!im) { im = el('img', null, img); im.alt = ''; }   // (over the planform, which stays underneath)
         if (im.getAttribute('src') !== url) im.src = url;
       });
     }

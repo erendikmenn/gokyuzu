@@ -107,6 +107,15 @@ for (const id of fs.readdirSync(path.join(root, 'renders/aircraft'))) {
   const dir = path.join(root, 'renders/aircraft', id);
   if (fs.statSync(dir).isDirectory()) for (const f of fs.readdirSync(dir)) if (/^thumb_[a-z0-9_-]+\.jpg$/i.test(f)) addFile(`renders/aircraft/${id}/${f}`);
 }
+// a display livery without its menu picture: the card shows the standard paint (make_all.sh renders thumb_<name>.jpg)
+for (const id of fs.readdirSync(path.join(root, 'assets/aircraft'))) {
+  const idx = path.join(root, 'assets/aircraft', id, 'liveries.json');
+  if (!fs.existsSync(idx)) continue;
+  let names = [];
+  try { names = Object.keys(JSON.parse(fs.readFileSync(idx, 'utf8'))); } catch { continue; }   // (checkPublicLiveries reports a broken index)
+  const missing = names.filter((n) => !fs.existsSync(path.join(root, 'renders/aircraft', id, `thumb_${n}.jpg`)));
+  if (missing.length) console.warn(`[dist] WARNING ${id}: no menu thumbnail for livery ${missing.join(', ')} (renders/aircraft/${id}/thumb_<name>.jpg; the menu shows the standard picture)`);
+}
 if (withGallery) {
   addFile('galeri.html');
   addFile('renders/manifest.json');
