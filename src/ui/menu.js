@@ -750,9 +750,10 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     }
     function setSetting(id, v) {
       const st = settings.get(id);
-      if (!st || st.value === v) return;
+      if (!st) return;
+      storageSet(`${STORE_KEY}.${id}`, v);   // (also when it is on screen already: a ?fuel= link shows a value not stored)
+      if (st.value === v) return;
       st.value = v;
-      storageSet(`${STORE_KEY}.${id}`, v);
       paintSetting(st);
       refresh();
     }
@@ -1079,7 +1080,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         sp = m ? m.id : null;
       }
       const map = sel.map || mapId;
-      const result = { aircraftId: a.id, spawnId: sp || (map === mapId ? spawnId || defSpawn(a) : null), map, livery: liveryFor(a), night: nightPick && NIGHT_MAPS.includes(map), fuel: settingOf('fuel'), flares: settingOf('flares') };   // (a weekly challenge may fly the other map)
+      const result = { aircraftId: a.id, spawnId: sp || (map === mapId ? spawnId || defSpawn(a) : null), map, livery: liveryFor(a), night: nightPick && NIGHT_MAPS.includes(map), fuel: 'real', flares: settingOf('flares') };   // (a scored challenge: always real fuel)   // (a weekly challenge may fly the other map)
       const s = spawns.find((x) => x.id === result.spawnId);
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       shared.retentionIntent = { track: sel.track, final: !!sel.final };

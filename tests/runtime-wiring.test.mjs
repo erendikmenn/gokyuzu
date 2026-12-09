@@ -99,11 +99,11 @@ const world = (runways) => ({ runways, getGroundHeight: () => 0, getObstacleHeig
     if (o.assisted) c.assisted = true;
     return { c, td };
   };
-  const make = () => {
+  const make = (extra = {}) => {
     const listeners = [];
     const landing = { onResult: (cb) => listeners.push(cb), reset() {}, setProfile() {}, debug: () => ({ pending: null }) };
     const fl = fakeFlight();
-    const ffc = createFreeFlightChallenges({ state: { world: world(RW.sf), flight: fl, def: { id: 'a320neo', spec: { category: 'airliner' } } }, scene: { add() {}, remove() {} }, camera: null, hud: null, landing, set, aircraft: 'a320neo', canToggle: () => true });
+    const ffc = createFreeFlightChallenges({ state: { world: world(RW.sf), flight: fl, def: { id: 'a320neo', spec: { category: 'airliner' } }, ...extra }, scene: { add() {}, remove() {} }, camera: null, hud: null, landing, set, aircraft: 'a320neo', canToggle: () => true });
     ffc.__f = fl;
     return { ffc, land: (name, o) => { const { c, td } = card(name, o); for (const cb of listeners) cb(c, td); return c; } };
   };
@@ -129,6 +129,19 @@ const world = (runways) => ({ runways, getGroundHeight: () => 0, getObstacleHeig
     return { quiet, inFlight, after, afterRelease };
   };
   const ok = await runOnce({ rank: 2 }), bad = await runOnce(null), pend = await runOnce('pending');
+  // the menu's "Sınırsız yakıt": the same landings finish nothing — no personal best, no submission, the panel says why
+  {
+    for (const k of Object.keys(mem)) delete mem[k];
+    lbCalls.length = 0;
+    globalThis.__lb.reply = async () => ({ rank: 1 });
+    const { ffc, land } = make({ fuelUnlimited: true });
+    land('KSFO 28R', { fpm: 200 }); land('KOAK 30', { fpm: 200 }); land('KNGZ 24', { fpm: 90 });
+    await tick();
+    const ffcKeys = Object.keys(mem).filter((k) => /ffc/.test(k) && mem[k] && /"best"/.test(mem[k]));
+    const dbg = ffc.debug();
+    check('unlimited fuel: landings submit nothing and write no personal best (challenges off)', lbCalls.length === 0 && ffcKeys.length === 0 && dbg.session.length === 0,
+      JSON.stringify({ calls: lbCalls.length, ffcKeys, session: dbg.session.length }));
+  }
   check('Free flight: a landing best sent quietly (its card did not open) is not offered in "Sıralama" in flight or once taken; a failed POST is offered again',
     ok.quiet && ok.after === null && bad.quiet && bad.after && bad.after.score === bad.quiet.score && pend.inFlight === null && pend.after === null && pend.afterRelease && pend.afterRelease.score === pend.quiet.score,
     JSON.stringify({ ok: [!!ok.quiet, ok.after], bad: bad.after, pend: [pend.inFlight, pend.after, pend.afterRelease && pend.afterRelease.score] }));

@@ -267,7 +267,9 @@ All sounds are generated offline by scripts in `tools/audio/` (numpy synthesis �
 ```js
 export function createMenu(container, { aircraft /* registry entries */, spawns /* src/app/spawns.js list */ }): Promise<{ aircraftId, spawnId }>
 // (free flight also returns map, livery, night and fuel: 'real' | 'unlimited' — the "Yakıt" setting, gokyuzu-sf.menu.fuel;
-//  a mission result carries mission instead and always flies with real fuel)
+//  a mission result carries mission instead and always flies with real fuel, so does a challenge start from the menu
+//  (Günün inişi, Haftanın görevi); with unlimited fuel src/missions/ff-runtime.js runs no challenge: no personal best,
+//  nothing submitted, its panel says "Sınırsız yakıt: skor kaydedilmez")
 export function createLoadingScreen(container): { setProgress(p /*0..1*/, text), hide() }
 export function createHUD(container): { setAircraft(def), update(flight, info /* { world, spawn, view } */), showMessage(text, ms), setVisible(v), showHelp(bindings, v), setPaused(p) }
 // (the HUD is created before the world exists: take the world from info.world on update; build the minimap lazily)
