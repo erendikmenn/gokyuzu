@@ -168,7 +168,25 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   // chunk is never retired (tiles without imagery are drawn with it). A tile keeps its img object: chunk and layer are
   // read through it (fill, layerUniforms), so nothing else changes.
   const box = new THREE.Box3();
+  // three r187's copyTextureToTexture only unbinds its private read / draw framebuffers: their attachments keep the last
+  // source and destination layers, so a chunk released right after a move out of it (or addImagery into it) would stay
+  // alive on the GPU (~171 MiB) until the next copy. A 1x1 copy from another chunk's empty layer 0 (smallest level) into
+  // a 1x1 sink re-points both first (never a layer onto itself: no feedback loop). (batch.dispose() does not: the last
+  // arrays live on until the next copy by anyone.)
+  let sink = null;
+  const origin = new THREE.Vector3();
+  function releaseCopyAttachments(keep) {
+    if (!keep) return;
+    if (!sink) {
+      sink = new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1);
+      sink.colorSpace = THREE.SRGBColorSpace;   // (same format family as the chunks: the blit converts nothing)
+      sink.needsUpdate = true;
+    }
+    box.min.set(0, 0, 0); box.max.set(1, 1, 1);
+    renderer.copyTextureToTexture(keep.tex, sink, box, origin, LEVELS - 1, 0);
+  }
   function disposeChunk(c) {
+    releaseCopyAttachments(chunks.find((k) => k !== c));
     const g = c.mesh.geometry;
     g.index = null; g.deleteAttribute('aIJ'); g.deleteAttribute('normal');   // (shared: never delete their GPU buffers)
     c.mesh.removeFromParent(); g.dispose(); c.mesh.material.dispose(); c.tex.dispose(); c.mesh.dispose();
@@ -297,6 +315,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
       });
       chunks.length = 0;
       geoH.dispose(); geoN.dispose(); tmpH.dispose(); tmpN.dispose();
+      if (sink) sink.dispose();
     },
   };
 }
