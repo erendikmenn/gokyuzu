@@ -117,8 +117,8 @@ function createGlow(maxCount, night = false) {
 // span). The cable is a parabola from the tower saddle (the towers' top obstruction lights: x, y, ±half) down to just
 // above the deck at mid-span; x narrows from the saddle to the deck edge. Cool white, ~10 m apart.
 const NECKLACE = {
-  bogazici: { half: 537, saddleX: 18.5, saddleY: 164, midX: 16.7, midY: 71, step: 10 },
-  fsm: { half: 545, saddleX: 21.5, saddleY: 164, midX: 19.5, midY: 71, step: 10 },
+  bogazici: { half: 537, saddleX: 16.5, saddleY: 164, midX: 15.3, midY: 71, step: 10 },
+  fsm: { half: 545, saddleX: 19.4, saddleY: 164, midX: 17.6, midY: 70.5, step: 10 },
 };
 function necklaceLights(n) {
   const out = [], cnt = Math.round(2 * n.half / n.step);
@@ -230,6 +230,11 @@ function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
         if (n.includes('warn')) sink.warn.push(m); else sink.lamp.push(m);
       }
       if (n.includes('_glass')) { m.envMapIntensity = 1.4; }
+      if (sink.bridge && (n.endsWith('_tower_bridgeled') || (n.startsWith('bs_yss_') && n.endsWith('_suspender_cable')))) {
+        m.emissive.set(n.endsWith('_tower_bridgeled') ? 0xfa2534 : 0xb82736);
+        m.emissiveIntensity = 0;
+        sink.bridge.push(m);
+      }
       if (n.endsWith('_cable')) widenRopes(m);
     }
   });
@@ -642,7 +647,15 @@ export async function createLandmarks(ctx) {
   };
   readQuality(ctx.quality);
   const nightBridge = ctx.nightK > 0 && NIGHTFX.bridge && !(ctx.renderer && ctx.renderer.isWebGPURenderer);   // (WebGL only, like the rest of the night look)
-  if (nightBridge) for (const def of index.landmarks) if (NECKLACE[def.id]) def.lights = [...(def.lights || []), ...necklaceLights(NECKLACE[def.id])];
+  if (nightBridge) {
+    sink.bridge = [];
+    for (const def of index.landmarks) {
+      const necklace = NECKLACE[def.id];
+      if (necklace || def.bridgeLights) def.lights = [
+        ...(def.lights || []), ...(def.bridgeLights || []), ...(necklace ? necklaceLights(necklace) : []),
+      ];
+    }
+  }
   const items = index.landmarks.map((def) => new Landmark(def, ctx, root, sink, qs));
   const groundAt = (x, z) => (ctx.terrain ? ctx.terrain.getHeight(x, z) : 0);
   let collision = createCollision(groundAt);
@@ -766,6 +779,7 @@ export async function createLandmarks(ctx) {
         night = THREE.MathUtils.clamp((0.12 - el) / 0.2, 0, 1);
       }
       for (const m of sink.lamp) m.emissiveIntensity = m.userData.baseEmissive * (0.02 + night);
+      if (nightBridge) for (const m of sink.bridge) m.emissiveIntensity = 0.72 * night;
       FAR.lamp.value = 0.02 + night;   // (merged far LODs: the same lamp factor)
       const blinkOn = ((t / 1.5) % 1) < 0.5;
       for (const m of sink.warn) m.emissiveIntensity = m.userData.baseEmissive * (blinkOn ? 1 : 0.05);
