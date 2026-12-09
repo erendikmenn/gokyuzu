@@ -73,7 +73,9 @@ git only (no live file copies), and through a one-way asset copy for what git do
      worktree (e.g. `-- npm test`, `-- node tools/build/...`);
    - results in `~/results/<UTC time>-<sha12>/` (meta.json with sha / command / host / Node / times / exit, run.log,
      plan.json, out/, report.md), copied back to `~/gokyuzu-perf-results/<run id>/` (`MM_RESULTS`), without the exported
-     roots. Waits by default; `--detach` returns at once, `--fetch <run id>` copies later. `--status` shows the queue,
+     roots and without job.sh (it holds the full command). meta.json never names the machine or the arguments: host is
+     the fixed label `MM_LABEL` (default `macmini`), command is the program, the argument count and a sha256 of the
+     full command. Waits by default; `--detach` returns at once, `--fetch <run id>` copies later. `--status` shows the queue,
      `--install` (re)installs the queue script on the mini.
 4. **Queue: one job at a time.** `~/bin/mm-queue` (source `tools/perf/mm-queue.sh`) runs jobs first-come first-served
    under the lock `~/queue/lock`; a dead job's ticket or lock is cleared by the next waiter. Long jobs started by hand
