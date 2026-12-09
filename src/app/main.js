@@ -125,7 +125,9 @@ function onResize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
+  resizedUnderCover = true;   // (setSize clears the canvas: under the open map, where nothing is drawn, one frame is)
 }
+let resizedUnderCover = false;
 window.addEventListener('resize', onResize);
 // iOS / iPadOS report the new size late after a rotation: measure again once the viewport has settled
 window.addEventListener('orientationchange', () => { setTimeout(onResize, 250); setTimeout(onResize, 800); });
@@ -966,6 +968,7 @@ function applyLowPower(on) {
 }
 // ... except when a warning comes or goes (PULL UP, STALL …): then every display is drawn on that frame, also the slower pages
 let lastWarnMask = 0;
+let wasUnderMap = false, displaysStale = false;   // (frame(): leaving the big map → the cockpit displays redrawn)
 /** The flight's warning flags as a bit mask (no allocation). */
 function warnMask(w) { let b = 0, i = 0; if (w) for (const k in w) { if (w[k] === true) b |= 1 << i; i++; } return b; }
 const lastCamPose = new THREE.Vector3(), lastCamQ = new THREE.Quaternion(), lastAcPos = new THREE.Vector3();
@@ -977,8 +980,9 @@ function paceMode(now) {
   if (document.hidden) return 'hidden';
   if (!state.readyAt) return loading && !loadFailed ? 'loading' : 'idle';
   for (const el of coverEls) if (el.classList.contains('on')) return 'covered';
+  // (before pause: paused under the map, the 3D view is not drawn either; the paused flight streams at the overlay rate)
+  if (navMap.isOpen) return state.paused || (state.mission && state.mission.hold) ? 'mapPaused' : 'map';
   if (state.paused || (state.mission && state.mission.hold)) return 'overlay';
-  if (navMap.isOpen) return 'map';
   const f = state.view;   // (sim split: the snapshot)
   if (f && f.onGround && !f.crashed && now - lastMoveAt >= PACE.parkedAfterMs) return 'parked';
   if (slowFor >= PACE.cruiseSecs && now - lastInteraction >= PACE.cruiseAfterMs && f && !f.onGround && !f.crashed && !state.crashTimer) return 'cruise';
@@ -1047,10 +1051,22 @@ function frame(ts) {
   simAcc += rawDt;
   const t0 = performance.now();
   const mode = paceMode(t0);
-  const { sim, draw } = pacer.decide(ts, mode, { interacting: t0 - lastInteraction < PACE.interactMs, warming: state.warming });
+  let { sim, draw } = pacer.decide(ts, mode, { interacting: t0 - lastInteraction < PACE.interactMs, warming: state.warming });
+  const underMap = mode === 'map' || mode === 'mapPaused';
+  // the big map draws nothing under it: a resize there (setSize cleared the canvas) draws one frame for the margin;
+  // leaving it, the cockpit displays (not seen for a while: their redraw paused) are redrawn on the next step
+  if (resizedUnderCover) { resizedUnderCover = false; if (underMap && state.readyAt) draw = true; }
+  if (wasUnderMap && !underMap) displaysStale = true;
+  wasUnderMap = underMap;
   if (pacer.lowPower !== lowPowerSeen) { lowPowerSeen = pacer.lowPower; applyLowPower(lowPowerSeen); }
   if (!state.readyAt && state.texQueue.length && !state.upgrade) renderer.initTexture(state.texQueue.shift());   // aircraft textures while the world loads
   gpu.tick(Math.min(rawDt, 0.1));
+  // telemetry on a refresh that simulates without drawing: under the open map (flight rate) the frame interval carries
+  // on from here, so a hitch right after it closes is counted; at the slower overlay rates it restarts
+  if (sim && !draw && state.readyAt) {
+    if (mode === 'map') perf.carry(ts);
+    else if (mode === 'mapPaused' || mode === 'covered' || mode === 'overlay') perf.frame(ts, mode);
+  }
   if (!sim && !draw) return;
   const dt = Math.min(simAcc, 0.1);
   if (sim) { simAcc = 0; simulate(dt, t0); }
@@ -1144,7 +1160,11 @@ function simulate(dt, t0) {
     displayAcc += dt;
     const warn = warnMask(fv.warnings), warnNow = warn !== lastWarnMask;   // a warning that comes or goes: drawn now
     lastWarnMask = warn;
-    if (displayAcc > displayInterval || warnNow) { for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow); displayAcc = 0; }   // (avionics: readFlight(view))
+    // back from the big map: every display redrawn now (marked seen: their not-on-screen pause would skip them and the
+    // first frame would show a texture up to 2 s old)
+    const fresh = displaysStale;
+    if (fresh) { displaysStale = false; const n = performance.now(); for (const d of state.displays) if (d.display.watched) d.display.lastSeen = n; }
+    if (displayAcc > displayInterval || warnNow || fresh) { for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow || fresh); displayAcc = 0; }   // (avionics: readFlight(view))
     hud.update(fv, { world, spawn: state.spawn, view: cameraRig.view });
     navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
     onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
@@ -1276,7 +1296,7 @@ function startFailed(e) {
   const q = new URLSearchParams(location.search);
   if (mapId !== 'sf') q.set('map', mapId);   // maps hook
   if (state.choice && state.choice.mission) { q.set('mission', state.choice.mission.id); if (state.choice.mission.daily) q.set('daily', state.choice.mission.daily); }   // missions hook
-  else if (state.choice) { q.set('aircraft', state.choice.aircraftId); q.set('spawn', state.choice.spawnId); if (state.choice.livery) q.set('livery', state.choice.livery); }
+  else if (state.choice) { q.set('aircraft', state.choice.aircraftId); q.set('spawn', state.choice.spawnId); if (state.choice.livery != null) q.set('livery', state.choice.livery); }   // ('' = the standard paint, kept: no livery= means the default livery)
   const url = q.toString() ? `${location.pathname}?${q}` : location.pathname;
   loading.showError(net ? undefined : `Oyun yüklenemedi: ${e.message}`, () => location.replace(url));
 }

@@ -110,19 +110,27 @@ export default {
     thrustLineY: 0,
   },
 
-  // track 3.35 m, wheelbase 4.67 m [K9]; NF-5A two-position nose leg (+3° on the take-off roll [K12]) not modelled
+  // track 3.35 m, wheelbase 4.67 m [K9]; NF-5A two-position nose leg (+3° on the take-off roll [K12]) not modelled.
+  // Main wheels 1.20 m aft of the CG (station 8.95 m from the pitot tip): read off a beam-on photo of a Türk Yıldızları
+  // NF-5B with the gear down (Wikimedia Commons, "Canadair NF-5B of the Turkish Stars, 2008 Royal International Air
+  // Tattoo"; only measured, not distributed), scaled by its wheelbase 5.94 m [K9]: main wheels 5.4 m ahead of the nozzle
+  // exit. Assumed (not checked against a drawing): the F-5A shares the B's main-gear station and aft fuselage, so the
+  // A's nose wheel is 4.67 m ahead of the mains. No published F-5A gear station or tail-strike angle was found.
   gear: {
     staticCompression: 0.1, bumpStop: 0.18, stroke: 0.22, damping: 0.75, extendTime: 4, retractTime: 4,
     steerMax: 35, steerPedal: 8, rollingFriction: 0.02, rollingFrictionGrass: 0.06, brakeFriction: 0.45,
     lateralFriction: 0.7, breakaway: 0.02, maxSink: 4.5,
   },
   contacts: [
-    { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -1.35, z: -4.12 } },
-    { name: 'contact_main_L', kind: 'main', position: { x: -1.675, y: -1.35, z: 0.55 } },
-    { name: 'contact_main_R', kind: 'main', position: { x: 1.675, y: -1.35, z: 0.55 } },
+    { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -1.35, z: -3.47 } },
+    { name: 'contact_main_L', kind: 'main', position: { x: -1.675, y: -1.35, z: 1.20 } },
+    { name: 'contact_main_R', kind: 'main', position: { x: 1.675, y: -1.35, z: 1.20 } },
   ],
   structure: {
-    tail: { z: 6.4, strikeDeg: 14 },
+    // the lowest aft point: the nozzle lip, 1.035 m above the ground at the exit (z 6.61, the model's), 5.41 m behind the
+    // main wheels: tail down at 10.8° with the struts at their static load (the stabilator tips follow at 11.5°; the
+    // beam-on photo, gear unloaded in the air, gives ≈ 16°)
+    tail: { z: 6.61, strikeDeg: 10.8 },
     nose: { z: -7.9, height: 1.1 },
     belly: { z: 0, height: 0.6 },
     wingtip: { x: 3.93, z: 1.4, height: 1.3 },
@@ -139,7 +147,10 @@ export default {
     betaMax: 6, Kb: 1.8, Kr: 3.5,
     rates: { elevator: 2.2, aileron: 2.6, rudder: 3 },
     trimRange: null, takeoffTrim: 0,
-    rotRate: 7, blendTime: 1.0,
+    // rotation ≤ 4°/s per full stick on the ground and a 2 s blend to the air law after lift-off: a full keyboard pull
+    // at VR lifts off without the nozzle touching (a faster pitch-up just after lift-off drops the tail, see
+    // tests/nf5-tail.test.mjs)
+    rotRate: 4, blendTime: 2.0,
     cpRef: 5,
   },
   // dive limit 710 KIAS / M1.72 [K9][K20]; gear limit (no open figure) as the F-16's

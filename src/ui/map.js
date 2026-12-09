@@ -51,8 +51,9 @@ const CSS = `
 .gkn-scrim { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(3, 8, 16, .34), rgba(2, 6, 12, .6)); }
 .gkn-win { position: absolute; left: max(16px, 2.2vw); right: max(16px, 2.2vw); top: max(14px, 2.6vh); bottom: max(14px, 2.6vh);
   max-width: 1640px; margin: 0 auto; display: flex; flex-direction: column; pointer-events: auto; overflow: hidden;
-  border-radius: 18px; border: 1px solid rgba(170, 205, 255, .16); background: rgba(7, 13, 24, .86);
-  -webkit-backdrop-filter: blur(22px) saturate(1.2); backdrop-filter: blur(22px) saturate(1.2);
+  border-radius: 18px; border: 1px solid rgba(170, 205, 255, .16); background: rgba(7, 13, 24, .94);
+  /* no backdrop blur: over (nearly) the whole screen it cost more GPU than the 3D view itself (desktop GPU busy ~35 % in
+     flight -> ~55 % with the map open); the 3D view under it is not drawn while the map is open (frame-pacing.js) */
   box-shadow: 0 30px 80px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .06); transform: scale(.985); transition: transform .22s cubic-bezier(.2, .9, .3, 1); }
 .gkn.open .gkn-win { transform: none; }
 .gkn-head { display: flex; align-items: center; gap: 18px; padding: 10px 12px 10px 18px; border-bottom: 1px solid rgba(255, 255, 255, .07); min-height: 50px; box-sizing: border-box; }

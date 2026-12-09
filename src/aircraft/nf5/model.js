@@ -272,9 +272,9 @@ export function createRig(gltfScene) {
   const wpos = (n) => { const o = nodes[n]; return o ? o.getWorldPosition(new THREE.Vector3()) : null; };
   const eye = { pilot: wpos('eye_pilot') || new THREE.Vector3(0, 0.95, -2.03) };
   const contacts = [
-    { name: 'contact_nose', position: wpos('contact_nose') || new THREE.Vector3(0, -1.35, -4.12), kind: 'nose' },
-    { name: 'contact_main_L', position: wpos('contact_main_L') || new THREE.Vector3(-1.675, -1.35, 0.55), kind: 'main' },
-    { name: 'contact_main_R', position: wpos('contact_main_R') || new THREE.Vector3(1.675, -1.35, 0.55), kind: 'main' },
+    { name: 'contact_nose', position: wpos('contact_nose') || new THREE.Vector3(0, -1.35, -3.47), kind: 'nose' },
+    { name: 'contact_main_L', position: wpos('contact_main_L') || new THREE.Vector3(-1.675, -1.35, 1.20), kind: 'main' },
+    { name: 'contact_main_R', position: wpos('contact_main_R') || new THREE.Vector3(1.675, -1.35, 1.20), kind: 'main' },
   ];
   const screens = {};
   const box = new THREE.Box3().setFromObject(gltfScene);

@@ -241,7 +241,7 @@ def build(M):
     E_('light_strobe_bottom', 9.30, 0.0, G.fus_bottom_z(9.30, 0) - 0.04)
     E_('light_landing_L', 6.30, -0.66, 1.10)
     E_('light_landing_R', 6.30, 0.66, 1.10)
-    E_('light_taxi', 3.53, 0.0, 0.80, parent=O['gear_nose'])
+    E_('light_taxi', 3.53 + G.GEAR_DS, 0.0, 0.80, parent=O['gear_nose'])
     # display smoke: oil sprayed into the exhaust, the trails leave the nozzles (0.25 m aft of the exit)
     E_('smoke_L', G.NOZ_EXIT + 0.25, -G.NOZ_Y, G.NOZ_Z)
     E_('smoke_R', G.NOZ_EXIT + 0.25, G.NOZ_Y, G.NOZ_Z)
@@ -303,17 +303,18 @@ def build_canopy(M):
 # ----------------------------------------------------------------------------------------------------------------------
 def build_gear(M):
     O = {}
+    D = G.GEAR_DS     # leg details below are placed relative to the first build's nose station (3.63)
     # nose leg (retracts forward about +X)
     nl = G.MD()
     piv, ax = G.NOSE_PIVOT, G.NOSE_AXLE
-    nl.add(G.cylinder((piv[0], 0, piv[2] + 0.02), (3.60, 0, 0.60), 0.055, n=14).set_mat(0))
-    nl.add(G.cylinder((3.60, 0, 0.64), (3.62, 0, 0.33), 0.038, n=12).set_mat(1))
+    nl.add(G.cylinder((piv[0], 0, piv[2] + 0.02), (3.60 + D, 0, 0.60), 0.055, n=14).set_mat(0))
+    nl.add(G.cylinder((3.60 + D, 0, 0.64), (3.62 + D, 0, 0.33), 0.038, n=12).set_mat(1))
     for sd in (1, -1):
-        nl.add(G.box((3.625, sd * 0.088, 0.30), (0.07, 0.022, 0.20)).set_mat(0))
-    nl.add(G.box((3.61, 0, 0.405), (0.10, 0.20, 0.04)).set_mat(0))
-    nl.add(G.box((3.50, 0, 0.47), (0.03, 0.04, 0.22)).set_mat(0))          # torque link
-    nl.add(G.cylinder((3.55, 0, 1.24), (3.36, 0, 0.98), 0.025, n=8).set_mat(0))   # drag brace
-    lamp = G.revolve([(0.0, 0.05), (0.06, 0.05), (0.07, 0.0)], (3.565, 0, 0.80), axis=(-1, 0, 0), n=12, close0=True)
+        nl.add(G.box((3.625 + D, sd * 0.088, 0.30), (0.07, 0.022, 0.20)).set_mat(0))
+    nl.add(G.box((3.61 + D, 0, 0.405), (0.10, 0.20, 0.04)).set_mat(0))
+    nl.add(G.box((3.50 + D, 0, 0.47), (0.03, 0.04, 0.22)).set_mat(0))          # torque link
+    nl.add(G.cylinder((3.55 + D, 0, 1.24), (3.36 + D, 0, 0.98), 0.025, n=8).set_mat(0))   # drag brace
+    lamp = G.revolve([(0.0, 0.05), (0.06, 0.05), (0.07, 0.0)], (3.565 + D, 0, 0.80), axis=(-1, 0, 0), n=12, close0=True)
     nl.add(lamp.set_mat(2))
     leg = U.mesh_object(nl, 'gear_nose', [M['gear'], M['chrome'], M['lamp_lens']], auto_angle=40)
     U.set_origin_basis(leg, Vector(G.bl(*piv)), (1, 0, 0))
@@ -329,12 +330,12 @@ def build_gear(M):
     # nose doors: belly, hinged at the outer edges, open while the leg is down
     for side, sd in (('L', -1), ('R', 1)):
         y0, y1 = (0.0, 0.17) if sd > 0 else (-0.17, 0.0)
-        d = conform_panel(2.72, 3.96, y0 + 0.004 * sd, y1 + 0.004 * sd, lambda s, y: G.fus_bottom_z(s, y), ns=8, ny=3)
+        d = conform_panel(2.72 + D, 3.96 + D, y0 + 0.004 * sd, y1 + 0.004 * sd, lambda s, y: G.fus_bottom_z(s, y), ns=8, ny=3)
         door = U.mesh_object(d, f'gear_door_nose_{side}', [M['skin']], auto_angle=40)
         hy = 0.17 * sd
-        zz = G.fus_bottom_z(3.3, 0.17)
+        zz = G.fus_bottom_z(3.3 + D, 0.17)
         axis = (0, -1, 0) if sd > 0 else (0, 1, 0)     # positive = inner edge down
-        U.set_origin_basis(door, Vector(G.bl(3.34, hy, zz)), axis)
+        U.set_origin_basis(door, Vector(G.bl(3.34 + D, hy, zz)), axis)
         U.set_prop(door, open_angle=math.radians(88), sequence='leg')
         O[door.name] = door
 
@@ -364,12 +365,12 @@ def build_gear(M):
         U.parent_keep(w, leg)
         # wheel-well door under the wing root, hinged at its inner edge, open only while the gear travels
         y0, y1 = (0.92, 1.52)
-        d = conform_panel(7.92, 8.72, y0, y1, lambda s, y: lower_wing_z(s, y), ns=6, ny=4)
+        d = conform_panel(7.92 + G.GEAR_DS, 8.72 + G.GEAR_DS, y0, y1, lambda s, y: lower_wing_z(s, y), ns=6, ny=4)
         if sd < 0:
             d = d.mirrored()
         door = U.mesh_object(d, f'gear_door_main_{side}', [M['skin']], auto_angle=40)
         axis = (0, 1, 0) if sd > 0 else (0, -1, 0)
-        U.set_origin_basis(door, Vector(G.bl(8.32, 0.92 * sd, lower_wing_z(8.32, 0.92))), axis)
+        U.set_origin_basis(door, Vector(G.bl(8.32 + G.GEAR_DS, 0.92 * sd, lower_wing_z(8.32 + G.GEAR_DS, 0.92))), axis)
         U.set_prop(door, open_angle=math.radians(95), sequence='cycle')
         O[door.name] = door
     return O

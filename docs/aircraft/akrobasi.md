@@ -49,16 +49,16 @@ F-16 için hazır model alınmadı. Projede zaten tam bir F-16C modeli var; kapl
 
 ### 3.1 Yapı
 
-- **Boyama modülü** brand klasöründe, git dışında: `~/.config/gokyuzu/brand/liveries/f16/soloturk.py`.
-  - Depo politikası gereği (ASSETS-LICENSE.md, "Third-party trademarks"; `blender/common/brand.py`) gerçek askerî işaretler git'e girmez: bayrak, rozet, birlik yazısı, seri numarası, takım amblemi.
+- **Boyama modülü** depoda: `blender/aircraft/f16/liveries/soloturk.py`. Kullanıcı kararıyla (2026-12-09, "Gerçek boyaları koy") SoloTürk ve Türk Yıldızları boyaları oyunla ve herkese açık varlık paketiyle yayımlanır, CC BY-NC dışında kalır (ASSETS-LICENSE.md, "Display-team liveries").
+  - `blender/common/brand.py` `display_livery()` önce depodaki modülü, yoksa yerel brand dosyasını (`~/.config/gokyuzu/brand/liveries/<uçak>/<ad>.py`) kullanır. Depodaki boyalar `GOKYUZU_BRAND=off` iken de derlenir ve brand açık/kapalı birebir aynı dokuyu verir (kaplama birlik işaretlerinden kuyruk başlığı ya da veri yazısı almaz). Diğer gerçek işaretler (THY, ABD birlik işaretleri) yerel opt-in olarak kalır.
   - Modül `paint()`, `markings()`, `roundel_tr` ve `META` sağlar. `META` şunları taşır: menü adı, renk çipi, malzeme ayarları, gizlenen malzemeler, duman noktaları.
-- **Derleme:** `blender/aircraft/f16/textures.py --livery <ad>` (`make_all.sh` brand klasöründeki her kaplamayı derler) şunları üretir:
+- **Derleme:** `blender/aircraft/f16/textures.py --livery <ad>` (`make_all.sh` depodaki ve brand klasöründeki her kaplamayı derler: `python blender/common/brand.py liveries f16`) şunları üretir:
   - `assets/aircraft/f16/tex/skin_color_<ad>.jpg` ve LOD için 1024² kopyası,
   - `assets/aircraft/f16/liveries.json` (oyunun okuduğu indeks).
 
   Ardından `blender/common/livery_glb.py` paket GLB'sini yazar. `node tools/assets/textures.mjs` bunu KTX2'ye çevirir ve `.phone.glb` kopyasını üretir.
 - **Oyun:**
-  - `model.liveriesUrl` indeksi gösterir. Menü ve oyun indekste ne varsa onu sunar (`src/aircraft/livery.js`); indeks yoksa yalnız standart boya kalır. Brand dosyası olmayan temiz bir derlemede kaplama seçeneği hiç görünmez.
+  - `model.liveriesUrl` indeksi gösterir. Menü ve oyun indekste ne varsa onu sunar (`src/aircraft/livery.js`); indeks ya da paket yüklenemezse standart boya kalır (`src/app/main.js`, "livery unavailable" uyarısı).
   - Seçim menüde "Boya" çiplerinden yapılır ve hatırlanır. `?livery=<ad>` doğrudan bağlantısı da çalışır. GPU sonrası devam kaydı kaplamayı korur.
 - **Kirlenme:** gösteri uçağı temiz tutulur; kirlenme katmanları standart boyanın %35'i oranında uygulanır.
 
@@ -98,6 +98,26 @@ Yalnız referans olarak kullanıldılar; dağıtılmıyorlar.
 - "General Dynamics F-16C 91-0011 Solo Turk (9251212946).jpg", Wikimedia Commons, CC BY-SA 2.0. https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_91-0011_Solo_Turk_(9251212946).jpg
 - "Solo Turk F16 Sideview.JPG" ve "Solo Turk F16 Underside.JPG", Wikimedia Commons, CC0.
 - "SoloTurk F-16C Fighting Falcon at NATO Days 2026 in Ostrava" serisi, Jakub Hałun, CC BY 4.0.
+
+### 3.5 Fotoğraf kıyası ve düzeltmeler (Aralık 2026)
+
+Kullanıcı geri bildirimi üzerine kaplama gerçek fotoğraflarla açı açı yan yana kondu (sağ yan, sol yan, alt, alt 3/4, ön 3/4, oyun içi). Bulunan sapmalar ve uygulama:
+
+| Sapma | Fotoğraf | Uygulama |
+|---|---|---|
+| Kartal başı öne bakıyordu | 2013–2026 fotoğraflarının hepsinde baş her iki yanda geriye, dümene bakar; gaga kuyruğun üst-arka yarısında, boyun hücum kenarı boyunca köke iner | Silüet baştan çizildi ve büyütüldü (dikey kuyruğun ~%60'ı) |
+| Zebra kalın ve seyrekti (periyot 0,50 m) | Radomun hemen arkasından kanat köküne ~20 şerit, periyot ~0,32 m, üstleri geriye yatık | Periyot 0,32 m, eğim 0,55, S 2,2–9,0 |
+| Gövde yazısı yalnız İngilizceydi | Sağ yanda "TÜRK HAVA KUVVETLERİ" (2023), sol yanda "TURKISH AIR FORCE" (2026) | İki yan ayrı yazıldı, siyah zeminde beyaz, harf boyu 0,11 → 0,17 m |
+| Burunda yuvarlak işaret vardı | Fotoğraflarda yok | Kaldırıldı |
+| Karın önü altın çizgiliydi | Alttan fotoğraflarda karın siyah; altın çizgiler kanatlarda ve arka gövdede | Altın çizgiler S 9,6'dan geriye |
+| Kuyruk seri numarası küçüktü | Bayrağın altında iri beyaz rakamlar | 0,11 → 0,20 m |
+| Altın tüm arka gövdeyi kaplıyordu | Altın yalnız yazının arkasındaki arka üst gövdede; altı siyah, ince altın çizgili, ventral yüzgeçler siyah | Altın blok S 12,75'ten geriye, stabilatör hizasının üstünde |
+
+Fable üç turda inceledi; ikinci turda yan yazının okunmaması ve arka gövde altınının fazla geniş olması zorunlu düzeltme olarak işaretlendi, üçüncü turda onay. Kalan isteğe bağlı farklar: zebra fotoğrafta yelpaze gibi açılır ve gümüş-gri tondadır, stabilatör altını daha doygundur, kanat ucu füze gövdesi beyaz (fotoğrafta koyu gri).
+
+Bilinçli farklar: 2022'den beri kullanılan gri gövdeli ikinci SoloTürk düzeni yapılmadı (siyah-altın düzen 2023 ve 2026'da hâlâ uçuyor); seri 91-0011 kaldı.
+
+Ek referanslar (yalnız bakıldı): "Solotürk kalkış için pistte.jpg" (CC BY-SA 4.0), "F-16C Turkish Solo (36153509541).jpg" (CC BY 2.0), "General Dynamics F-16C 91-0011 Solo Turk (9251201276).jpg" (CC BY-SA 2.0), "Solo Türk 1.jpg" (Attribution), "Solo Turk F16 Underside.JPG" (CC0).
 
 ## 4. Gösteri dumanı (`src/app/smoke.js`)
 
@@ -143,10 +163,30 @@ Uçuş modeli JS ile Rust/WASM ikizinde bit-exact çalışır (`rust/gokyuzu-par
 Blender betikleri `blender/aircraft/nf5/`, çıktılar `assets/aircraft/nf5/` altında. Ayrıntılar: §6.
 
 Boya kuralı F-16 ile aynı:
-- Gerçek Türk Yıldızları düzeni bir brand kaplamasıdır: `~/.config/gokyuzu/brand/liveries/nf5/turkishstars.py` (git dışı). Ay-yıldız, kuyruk işaretleri ve yazılar fotoğraflara göre çizildi. Kaplama indekste `default: true` taşır, yani brand'li derlemede (canlı site) varsayılan boyadır.
-- Depodaki yedek boya kurgusaldır ve işaretsizdir: beyaz gövde, kırmızı karın, lacivert ince çizgi. Brand yoksa bu görünür.
+- Gerçek Türk Yıldızları düzeni depodadır: `blender/aircraft/nf5/liveries/turkishstars.py`. Ay-yıldız, kuyruk işaretleri ve yazılar fotoğraflara göre çizildi. Kaplama indekste `default: true` taşır; oyunda ve herkese açık pakette varsayılan boyadır.
+- Modelin kendi boyası kurgusaldır ve işaretsizdir: beyaz gövde, kırmızı karın, lacivert ince çizgi. Yalnız kaplama paketi yüklenemezse görünür.
 - Gerçek düzen için referans fotoğraflar (yalnız bakıldı): Commons "Turkish Stars, Canadair NF-5A, 71-3046 - 2016 KLu Open Dagen" (CC BY 2.0) ve Leeuwarden 2016 alt görünüş (CC BY 2.0).
-- Belirsiz kalanlar: yatay kuyruk üst desen ayrıntısı, kanat altı ay-yıldızların sayısı ve konumu.
+- Desen haritası: §5.4.
+
+### 5.4 Türk Yıldızları desen haritası (Aralık 2026)
+
+Önceki brand boyası gerçeğe benzemiyordu (burun ucu ters, kuyrukta düz bayrak hilali, iki kanatta ay-yıldız, uçlarda bantlar). Boya 2016 sonrası düzene göre baştan yapıldı. Ölçüler 71-3046'nın 1920 px yan fotoğrafı pitot, lüle ve kuyruk ucuna hizalanarak (~117 px/m) alındı; s burundan metre, z model yüksekliği.
+
+- **Burun:** kırmızı koni s 1,62'ye kadar, arka kenar düz.
+- **Yan bant:** s 2,62'de sivri uçla başlar, girişe doğru genişler (alt kenar z 1,36 → 1,15, üst kenar 1,47 → 1,69); üstünde s 4,2'den ince çizgi; giriş dudakları kırmızı.
+- **Arka şerit:** giriş üstünden kuyruğa yükselir; s 10,95'ten geride kuyruk altındaki üst gövde tümüyle kırmızı.
+- **Karın:** kırmızı. Önde (s 1,8–5,95) kırmızı-beyaz zebra yalnız aşağı bakan yüzeyde (yandan yalnız uçları görünür); giriş ile kanat arasında beyaz yaylar.
+- **Gri:** ön camın önünde alnlık bandı; kanopi arkasından kuyruk köküne gri sırt; kanopi arkasında büyük gri pozisyon numarası "7".
+- **Kuyruk:** kırmızı; hilal, içinden çıkan üç duman izi ve jet silüetleri, yıldız.
+- **Kanat ve stabilatör:** altı kırmızı; üstü beyaz, hücum kenarının arkasında kırmızı şerit. Ay-yıldız yalnız sol kanat altında.
+- **Tanklar:** kırmızı; dış yüzde yedi yıldızlı kol işareti ve "46☾".
+- **Yazılar:** "TÜRK ☾ YILDIZLARI" bant üstünde, arka gövdede "TÜRK HAVA KUVVETLERİ" ve yuvarlak rozet. Pilot adı ve imza bilerek konmadı.
+
+Atlas 4096², çizgi kenarı ~1 cm yumuşak. Keskin çizgiler ETC1S kalite kapısından geçmediği için renk haritası politikaya göre UASTC'ye düştü (masaüstü 3,19 MB; telefon kopyası 1024² ile 0,71 MB). Fable iki turda inceledi: ilk turda 5 zorunlu düzeltme (zebra yanda fazla yüksek, yan bant ince, "7" küçük, gri tonlar açık, kuyruk önünde kırmızı çubuk), ikinci turda onay. Kalan isteğe bağlı farklar: karın yayları kanat firar kenarına kadar sürmüyor, kuyruk dibinde gri dolgu.
+
+Referanslar (yalnız bakıldı, Wikimedia Commons): 71-3046 2016 KLu Open Dagen (CC BY 2.0), 71-4026 2016 (CC BY 2.0), Antalya 2017 (CC BY-SA 2.0), 2017 alt görünüş (CC BY 2.0), Teknofest 2019 (CC BY-SA 4.0), NF-5 close formation, 2016 RNAF airshow (CC BY-SA 4.0; üst görünüş kıyası), Konya 2022 (CC BY 2.0), Konya 2025 (CC0).
+
+**Yayın notu:** canlı sitenin derlemesi (`tools/deploy/build_dist.mjs`) ve GitHub'daki herkese açık varlık paketi (`tools/assets/pack_public.mjs`) bu iki kaplamayı içerir. Paket kuralı `tools/assets/lib/public-liveries.mjs`: yalnız `f16/soloturk` ve `nf5/turkishstars` paketleri ile `liveries.json` girişleri alınır, başka her kaplama (yerel brand) dışarıda kalır. Marka terimi taraması bu dosyalarda yalnız takım ve hava kuvvetleri adlarına izin verir; THY, Technic, Star Alliance gibi diğer terimler orada da yakalanır. Bu daldaki boya, dal yayına alınana kadar canlı sitede görünmez.
 
 ## 6. Ölçümler ve sonuçlar
 
@@ -195,14 +235,14 @@ Gerçek F-5'te fly-by-wire yok; mekanik kumandalı bir uçak. Buna rağmen `conv
 
 ### 6.2 Görsel model
 
-Blender betikleri `blender/aircraft/nf5/` altında; `make_all.sh` geometri, bake, doku, dışa aktarma, kokpit, brand kaplamaları ve KTX2 adımlarını sırayla çalıştırır.
+Blender betikleri `blender/aircraft/nf5/` altında; `make_all.sh` geometri, bake, doku, dışa aktarma, kokpit, kaplamalar ve KTX2 adımlarını sırayla çalıştırır.
 
 | Dosya | Masaüstü | Telefon | Üçgen | Draw call |
 |---|---|---|---|---|
 | nf5.glb | 1,88 MB | 1,21 MB | 45,9k | 40 takım açık, ~28 uçuşta |
 | nf5_lod.glb | 0,28 MB | — | 7,4k | 10 |
 | nf5_cockpit.glb | 0,82 MB | 0,17 MB | 4,8k | 2 |
-| nf5_livery_turkishstars.glb (brand) | 1,10 MB | 0,45 MB | — | 0 (yalnız doku) |
+| nf5_livery_turkishstars.glb (kaplama) | 3,19 MB | 0,71 MB | — | 0 (yalnız doku) |
 
 Karşılaştırma: F-16 5,10 MB, F-22 4,53 MB masaüstü. Renk haritası ETC1S, normal UASTC 2048, ORM 1024 (AO, F-16'daki gibi ORM'un occlusion kanalında).
 
@@ -214,12 +254,25 @@ Karşılaştırma: F-16 5,10 MB, F-22 4,53 MB masaüstü. Renk haritası ETC1S, 
 
 ## 7. Telefon bütçesi
 
-(Mac mini ölçümü, `tools/perf/remote_run.sh`: eklenecek.)
+Mac mini, `phone-cpu4` profili, run `20261208T232538Z-0ad4fe8318ec` (commit 0ad4fe8). Sahne: SFO üstü 700 m, takip kamerası, otopilot; her vaka temiz tarayıcıda 2 tekrar, karışık sıra. Çökme yok.
+
+| Vaka | Kare süresi p50 / p95 (ms) |
+|---|---|
+| F-16, duman kapalı | 16,5 / 20,8 · 16,4 / 21,0 |
+| NF-5A, duman kapalı | 16,4 / 20,9 · 16,6 / 21,0 |
+| NF-5A, duman açık, 0–10 s | 16,4 / 20,8 · 16,5 / 21,0 |
+| NF-5A, duman açık, 60–70 s (halka tampon dolu) | 16,4 / 21,0 · 16,4 / 21,0 |
+
+- Sonuç: NF-5A ve dumanın kare süresine ölçülebilir etkisi yok.
+- Çekinceler:
+  - Kare süreleri 60 Hz sınırında (p50 ≈ 16,5 ms). Bu sınırın altında kalan GPU maliyeti bu ölçümde görünmez.
+  - GPU süresi ve çizim sayısı bu yolda kayda geçmedi (`&gputime=1` değer vermedi). Dumanın açıldığı yalnız N tuşuna basılmasından biliniyor; çizim sayısıyla doğrulanmadı.
+- Duman tasarım gereği tek çizim çağrısıdır; NF-5A uçuşta ~28 çizim çağrısıyla F-16'dan fazla değildir.
 
 ## 8. Lisans ve atıf
 
 - Üçüncü taraf 3B model ya da doku kullanılmadı (§2). Oyun içi atıf satırına model atfı gerekmez.
-- Referans fotoğraflar yalnız bakmak için kullanıldı. Hiçbiri depoya ya da varlık paketine girmedi.
-- Gerçek işaretler ve kaplamalar (SoloTürk boyası, Türk Yıldızları işaretleri) yerel brand dosyalarındadır ve depo lisansının kapsamı dışındadır. Canlı sitede gösterilebilirler (ASSETS-LICENSE.md). Oyun içi feragat metni (`src/ui/panels.js` DISCLAIMER) Türk Hava Kuvvetleri, SoloTürk ve Türk Yıldızları adlarını ve işaretlerini anar.
+- Referans fotoğraflar yalnız bakmak için kullanıldı. Hiçbiri depoya ya da varlık paketine girmedi; atıfları ASSETS-LICENSE.md'de.
+- SoloTürk ve Türk Yıldızları kaplamaları depoda (`blender/aircraft/*/liveries/`) ve varlık paketindedir ama CC BY-NC 4.0 kapsamı dışındadır: adlar, boya düzenleri ve işaretler sahiplerine aittir, resmî olmayan hayran tasviridir (ASSETS-LICENSE.md, "Display-team liveries"; referans fotoğraf atıfları orada). Oyun içi feragat metni (`src/ui/panels.js` DISCLAIMER) Türk Hava Kuvvetleri, SoloTürk ve Türk Yıldızları adlarını ve işaretlerini anar.
 - Boyalar fotoğraflara sadık çizildi. Ay-yıldız, kuyruk işaretleri ve yazılar **resmî işaretlerin temsilî kopyasıdır**. Amblemler (kartal, logo, yıldız) basitleştirilmiş siluetlerdir ve resmî çizimlerin birebir kopyası değildir.
-- **Varsayılan boya:** kaplama indeksinde `default: true` taşıyan giriş, seçim yapılmamışsa uçuşta ve menüde varsayılandır (`defaultLivery`, `src/aircraft/livery.js`). NF-5A'da bu, gerçek Türk Yıldızları düzenidir (brand kaplaması). Brand dosyası olmayan derlemede git'teki kurgusal gösteri boyası görünür. F-16'nın varsayılanı standart THK boyası kalır; SoloTürk seçilebilen bir kaplamadır.
+- **Varsayılan boya:** kaplama indeksinde `default: true` taşıyan giriş, seçim yapılmamışsa uçuşta ve menüde varsayılandır (`defaultLivery`, `src/aircraft/livery.js`). NF-5A'da Türk Yıldızları, F-16C'de SoloTürk (2026-12-09'dan beri); standart gri F-16 boyası menüden seçilebilir. Kaplama paketi yüklenemezse uçağın kendi boyası görünür (F-16 gri, NF-5A kurgusal kırmızı-beyaz).

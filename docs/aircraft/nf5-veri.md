@@ -42,7 +42,9 @@ Kaynak kısaltmaları en altta. Bulunamayan değer "bulunamadı" diye yazıldı.
 | İz (track) | 3.35 m | 11 ft 0 in | [K9] |
 | Dingil açıklığı (wheelbase) F-5A | 4.67 m | 15 ft 4 in | [K9] |
 | Dingil açıklığı F-5B | 5.94 m | 19 ft 6 in | [K9] |
-| Ana/burun tekerlek gövde istasyonları | bulunamadı | – | – |
+| Ana tekerlek istasyonu (pitot ucundan) | ≈ 8.95 m (ağırlık merkezinin 1.20 m arkası) | – | Ölçüm: Türk Yıldızları NF-5B, takımlar açık, yandan fotoğraf (Wikimedia Commons, RIAT 2008; yalnız ölçüldü, dağıtılmadı), dingil açıklığı 5.94 m [K9] ölçek; yayımlanmış istasyon bulunamadı |
+| Ana tekerlek → lüle çıkışı (yatay) | ≈ 5.4 m | – | Aynı fotoğraf |
+| Kuyruk sürtme açısı (amortisör statik) | ≈ 10.8° (lüle alt dudağı; stabilatör uçları 11.5°) | – | Model geometrisi + fotoğraf; fotoğrafta takımlar yüksüz ≈ 16°. Yayımlanmış F-5A değeri bulunamadı. F-5A ana takımının ve kıç gövdesinin B ile aynı olduğu varsayıldı (çizimle doğrulanmadı) |
 | NF-5A uzatılabilir burun dikmesi | kalkışta gövde açısını +3° (KLu kaynağında 3.3°) artırır; NF-5B'de yok | – | [K12], [K13b], [K10] |
 
 ## 2. Kütle ve yakıt

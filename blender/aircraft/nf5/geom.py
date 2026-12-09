@@ -10,13 +10,13 @@ Published data used (see the task notes, NASA CR-2484 / AGARD-R-624 / Jane's / K
   fin 3.83 m² exposed, AR 1.22, taper 0.25, Λc/4 25°; track 3.35 m, wheelbase 4.67 m.
 Side-view stations and heights were read off a beam-on photo of an NF-5A in the current display scheme (Wikimedia
 Commons, "Turkish Stars, Canadair NF-5A ... 2016 KLu Open Dagen", CC BY 2.0; viewed only, not stored).
-The gear contacts match src/aircraft/nf5/spec.js (CG 1.35 m above the ground, nose wheel 4.12 m ahead of the CG,
-main wheels 0.55 m aft of it).
+The gear contacts match src/aircraft/nf5/spec.js (CG 1.35 m above the ground, nose wheel 3.47 m ahead of the CG,
+main wheels 1.20 m aft of it: stations from a beam-on photo of a Türk Yıldızları NF-5B with the gear down, see spec.js).
 """
 import math
 import numpy as np
 
-CG_S = 7.75      # CG station (≈ 26 % MAC; main wheels 0.55 m aft)
+CG_S = 7.75      # CG station (≈ 26 % MAC; main wheels 1.20 m aft)
 CG_Z = 1.35      # CG height above the ground (gear static)
 LENGTH = 14.36
 
@@ -798,13 +798,14 @@ def nozzle(side):
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Landing gear (static pose = gear down, tires at static load). Contacts as in src/aircraft/nf5/spec.js.
-NOSE_AXLE = (3.63, 0.0, 0.215)
+GEAR_DS = 0.65    # both legs 0.65 m aft of the first build's stations (3.63 / 8.30), wheelbase 4.67 m kept
+NOSE_AXLE = (3.63 + GEAR_DS, 0.0, 0.215)
 NOSE_R, NOSE_W, NOSE_STATIC = 0.229, 0.140, 0.215
-NOSE_PIVOT = (3.55, 0.0, 1.27)
+NOSE_PIVOT = (3.55 + GEAR_DS, 0.0, 1.27)
 MAIN_R, MAIN_W, MAIN_STATIC = 0.283, 0.190, 0.265
 MAIN_WHEEL_Y = 1.675
-MAIN_PIVOT = (8.30, 1.880, 1.055)
-MAIN_AXLE = (8.30, 1.890, MAIN_STATIC)
+MAIN_PIVOT = (8.30 + GEAR_DS, 1.880, 1.055)
+MAIN_AXLE = (8.30 + GEAR_DS, 1.890, MAIN_STATIC)
 
 
 def tire(center, axis_y=True, R=0.28, W=0.18, rim_r=0.16, n=32):

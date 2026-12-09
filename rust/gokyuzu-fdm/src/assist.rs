@@ -173,7 +173,7 @@ impl FwAssist {
         let limits = sj.get("limits");
         let kg = match sj.get("autopilot").f("Kgamma") { Some(v) => v, None => if fighter { 1.2 } else { 0.8 } };
         let to_power = if fighter { nn(sj.f("abDetent"), 0.9) } else { 0.9 };
-        let rot_pitch = if fighter { 11.0 } else { m::min2(10.0, tail_strike_or_12(m.tail_strike_deg) - 2.5) };
+        let rot_pitch = m::min2(if fighter { 11.0 } else { 10.0 }, tail_strike_or_12(m.tail_strike_deg) - 2.5);
         let spec = FwAssistSpec {
             vmo: limits.f("vmo"), mmo: limits.f("mmo"), vle: limits.f("vle"), alpha_limit: sj.get("fcs").f("alphaLimit"),
             landing_flap_index: sj.f("landingFlapIndex"),

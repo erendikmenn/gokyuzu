@@ -3,7 +3,7 @@
 #   1. UV unwrap + Cycles bakes of the exterior (position / normal / class / AO) -> assets/aircraft/nf5/_bake/*.npy
 #      (only when missing; delete assets/aircraft/nf5/_bake to force a re-bake)
 #   2. exterior atlas (numpy/PIL, world-space paint)  -> assets/aircraft/nf5/tex/nf5_color.png, nf5_orm.png, nf5_normal.png (+ _lod)
-#   3. display liveries (local brand files)            -> assets/aircraft/nf5/nf5_livery_<name>.glb, liveries.json
+#   3. display liveries (repo + local brand)           -> assets/aircraft/nf5/nf5_livery_<name>.glb, liveries.json
 #   4. cockpit: panel / console art (PIL), cockpit bake (albedo x soft light, Cycles; only when missing, delete
 #      tex/nf5_cockpit.jpg to force) -> assets/aircraft/nf5/nf5_cockpit.glb (root 'interior')
 set -e
@@ -14,15 +14,12 @@ if [ ! -f assets/aircraft/nf5/_bake/uv_hash.txt ]; then
   eval $B -b -P blender/aircraft/nf5/build.py -- --bake
 fi
 $PY blender/aircraft/nf5/textures.py
-# display liveries (local brand files liveries/nf5/<name>.py, outside git: blender/common/brand.py): base colour on the
-# same atlas -> a livery package GLB + assets/aircraft/nf5/liveries.json (src/aircraft/livery.js); KTX2 / phone copy:
-# node tools/assets/textures.mjs afterwards, like every export. Without brand files (or GOKYUZU_BRAND=off): no liveries.
-BRAND_LIV="${GOKYUZU_BRAND_DIR:-$HOME/.config/gokyuzu/brand}/liveries/nf5"
-case "${GOKYUZU_BRAND:-on}" in 0|off|no|none|false) BRAND_LIV=/nonexistent ;; esac
+# display liveries: the published ones in blender/aircraft/nf5/liveries/ (git) plus any local brand file
+# liveries/nf5/<name>.py (outside git, blender/common/brand.py; skipped with GOKYUZU_BRAND=off): base colour on the same
+# atlas -> a livery package GLB + assets/aircraft/nf5/liveries.json (src/aircraft/livery.js); KTX2 / phone copy:
+# node tools/assets/textures.mjs afterwards, like every export.
 rm -f assets/aircraft/nf5/liveries.json
-for P in "$BRAND_LIV"/*.py; do
-  [ -f "$P" ] || continue
-  L=$(basename "$P" .py)
+for L in $($PY blender/common/brand.py liveries nf5); do
   $PY blender/aircraft/nf5/textures.py --livery $L
   $PY blender/common/livery_glb.py assets/aircraft/nf5/nf5_livery_$L.glb \
     skin=assets/aircraft/nf5/tex/nf5_color_$L.jpg skin_lod=assets/aircraft/nf5/tex/nf5_color_${L}_lod.jpg

@@ -4,7 +4,8 @@
 // materials of the same name (the exterior's `skin`, the LOD's `skin_lod`): same meshes, same draw calls, the merged
 // static parts (merge-static.js) keep their material objects, so the swap reaches them too.
 //
-// Liveries are not part of the repository (ASSETS-LICENSE.md: no third-party marks): a model only names the index the
+// The published display-team liveries (SoloTürk, Türk Yıldızları: blender/aircraft/*/liveries/, ASSETS-LICENSE.md
+// "Display-team liveries") and any local brand livery are built by the asset scripts: a model only names the index the
 // asset build writes next to its GLBs, model.liveriesUrl → { <id>: { name, swatch: [c0, c1], url (relative to the
 // index), materials: { <name>: { color, roughness, metalness } }, hide: [node names], hideMaterials: [material names],
 // smoke: { color | colors, points: [[x, y, z], ...] } } }. A missing index means the standard paint only.
