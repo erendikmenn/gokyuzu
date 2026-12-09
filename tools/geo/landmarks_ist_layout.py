@@ -711,11 +711,7 @@ def write_exclusions(layout):
     for k, v in layout.get('bridges', {}).items():
         if not v.get('towers'):
             continue
-        zones = [tower_zone(v, st) for st in v['towers']]
-        if k == 'fsm':
-            # KGM: backstays run 210 m inland. Include the O-2 corridor through both anchorages.
-            zones.extend(tower_zone(v, st + math.copysign(105, st), half_w=21, half_l=105)
-                         for st in v['towers'])
+        zones = bridge_tower_zones(k, v)
         els = load(BRIDGE_SRC[k])
         from shapely.geometry import Polygon, Point
         Zs = [Polygon(z) for z in zones]
@@ -736,12 +732,31 @@ BRIDGE_SRC = {'bogazici': 'bogazici', 'fsm': 'fsm', 'yss': 'yss', 'galata_bridge
               'halic_metro': 'halic_inner', 'halic_bridge': 'halic_o1'}
 
 
-def tower_zone(v, st, half_w=60.0, half_l=25.0):
-    """World rectangle around a bridge tower (model frame s = st ± half_l, x = ±half_w)."""
+def tower_zone(v, st, half_w=60.0, half_l=25.0, x=0.0):
+    """World rectangle centred at model station st and transverse offset x."""
     o, h = (v['origin']['x'], v['origin']['z']), v['heading']
-    ring_ = [to_world(o, h, -half_w, st - half_l), to_world(o, h, half_w, st - half_l), to_world(o, h, half_w, st + half_l),
-             to_world(o, h, -half_w, st + half_l)]
+    ring_ = [to_world(o, h, x-half_w, st - half_l), to_world(o, h, x+half_w, st - half_l), to_world(o, h, x+half_w, st + half_l),
+             to_world(o, h, x-half_w, st + half_l)]
     return [[round(x, 1), round(z, 1)] for x, z in ring_]
+
+
+def bridge_tower_zones(key, bridge):
+    if key == 'fsm':
+        zones = []
+        for st, end in zip(bridge['towers'], (bridge['s0'], bridge['s1'])):
+            sign = math.copysign(1, st)
+            zones.append(tower_zone(bridge, st, half_w=27, half_l=12))
+            # Only the deck and its six-metre wing walls clear the hillside under the backstays.
+            tip = end + sign*6
+            zones.append(tower_zone(bridge, (st+tip)/2, half_w=20.5, half_l=abs(tip-st)/2))
+            for x in (-22.5, 22.5):
+                zones.append(tower_zone(bridge, sign*775, half_w=7.5, half_l=25, x=x))
+        return zones
+    zones = [tower_zone(bridge, st) for st in bridge['towers']]
+    if key == 'yss':
+        # L0 city tile 20_-42, roof anchor (-74.76, -700.02). No OSM building at this centroid.
+        zones.append(tower_zone(bridge, -700.02, half_w=3, half_l=3, x=-74.76))
+    return zones
 
 
 def bridge_corridor(v, half_w=None):

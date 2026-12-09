@@ -44,6 +44,7 @@ Reference photographs (Wikimedia Commons; viewing and local photo/render compari
   Yavuz Sultan Selim Bridge 1.jpg — Joseolgon, CC BY 4.0. https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_1.jpg
   Yavuz Sultan Selim Bridge 20210703 192210.jpg — Jelican9, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_20210703_192210.jpg
   Yavuz sultan selim köprüsü.jpg — Ezzeldin.Elbaksawy, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Yavuz_sultan_selim_k%C3%B6pr%C3%BCs%C3%BC.jpg
+  Yavuz Sultan Selim Bridge1.JPG — Glabb, CC BY-SA 3.0. https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge1.JPG
   Yavuz Sultan Selim Bridge IMG 3026.jpg — VikiPicture, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_IMG_3026.jpg
   Yavuz Sultan Selim Bridge IMG 3036.jpg — VikiPicture, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_IMG_3036.jpg
   Yavuz Sultan Selim Bridge IMG 3024.jpg — VikiPicture, CC BY-SA 4.0. https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_IMG_3024.jpg
@@ -59,7 +60,7 @@ sys.path.insert(0, HERE)
 from istkit import Build, export_landmark, LAYOUT, extrude, V, np, reset_scene, hip_roof, loft  # noqa: E402
 from bridgekit import DeckPath, box_girder, column  # noqa: E402
 from bosphorus_details import (  # noqa: E402
-    BridgeBuild, anchorage, approach_grades, bridge_led, deck_collision, deck_surface, main_wire, ribbon,
+    BridgeBuild, anchorage, approach_abutment, approach_grades, approach_pier, bridge_led, deck_collision, deck_surface, main_wire, ribbon,
     round_plinth_collision, shore_platform, socket, steel_leg, steel_portal, street_lamps,
 )
 
@@ -273,21 +274,16 @@ class Suspension:
             gz = self.g(sc)
             # KGM-F measures 102.10 m from the plinth. KGM-B measures 165 m from the foundation.
             base = sp['tower_top'] - 102.1 if n == 4 else 2.0
+            if n == 3 and sc < 0:
+                base = 4.5  # European shore, above the higher of the two rims.
             for sx in (-1, 1):
                 x = sx * XL
-                if n == 3 and sc < 0:
-                    # The L8 terrain reaches 3.54 m on the higher rim of the two circular bases.
-                    base = 4.5
                 steel_leg(b, x, sc, base, sp['tower_top'], sp['leg_w'], sp['leg_d'], 8 if n == 4 else 10)
-                low = min(gz, base) - 6
                 if lod < 3:
-                    if n == 3 and sc < 0:
-                        b['concrete'].cylinder((x, sc, low), 9.0, base - low, sides=24 if lod == 0 else 10)
-                        round_plinth_collision(b, x, sc, 9.0, low, base)
-                    else:
-                        w, d = (14, 18) if n == 4 else (15, 19)
-                        b['concrete'].box((x - w / 2, sc - d / 2, low), (x + w / 2, sc + d / 2, base))
-                        b.cbox((x - w / 2, sc - d / 2, low), (x + w / 2, sc + d / 2, base))
+                    low = min(gz, base) - 6
+                    w, d = (14, 18) if n == 4 else (15, 19)
+                    column(b['concrete'], (x, sc, 0), w, d, low, base, chamfer=0.38)
+                    b.cbox((x-w/2, sc-d/2, low), (x+w/2, sc+d/2, base))
                 for sy in (-1, 1):
                     b.light((x, sc + sy * sp['leg_d'] * 0.4, sp['tower_top'] + 1.5), size=5, period=1.5)
             for z0, z1 in sp['portals']:
@@ -307,12 +303,13 @@ class Suspension:
             main_wire(b, pts, cr, sides)
             cable_caps(b, pts, cr, 2)
             for sc, sa in ((-H, a_s0), (H, a_s1)):
-                za = self.anchor_z(sa)
+                za = self.anchor_z(sa, sx)
                 bs = [V(xc, sc, zs), V(xc, sa, za)]
                 main_wire(b, bs, cr * 1.03, sides)
                 b.ccap(bs[0], bs[1], cr * 1.03)
         for sa in sp['anchor_s']:
-            anchorage(b, sa, self.g, sp['cable_x'], self.anchor_z(sa), (35, 40) if n == 3 else (50, 60))
+            anchorage(b, sa, self.g, sp['cable_x'], [self.anchor_z(sa, side) for side in (-1, 1)], (35, 40) if n == 3 else (50, 60),
+                      sp.get('anchor_ground', {}).get(sa))
         # KGM clamp grid and the IHI retrofit: each saddle band carries two vertical ropes.
         bays = round(2 * H / sp['hanger_step'])
         if b.meta and n == 3:
@@ -340,56 +337,21 @@ class Suspension:
                     socket(b, foot + shift, top + shift, 0.15, 1.45, tm)
                     b.ccap(foot + shift, top + shift, sp['hanger_r'])
         # ---- side spans: box girder on piers (not suspended; only the backstays pass over them)
-        for sp_s in sp.get('piers', []) if lod < 3 else []:
-            gz = self.g(sp_s)
-            zt = deck.bottom(sp_s)
-            if n == 3 and sp_s < 0:
-                # KGM Ø1.50 m steel columns under twin boxes. L8 DEM samples at x = ±7 m,
-                # not at the road centre. The bearing end stays fixed to the bridge datum.
-                for x, foot in zip((-7, 7), ORTAKOY_FEET[sp_s]):
-                    bearing = deck.top(sp_s)-4.2
-                    b['paint'].cylinder((x, sp_s, foot-1.6), 0.75, bearing-foot+1.6,
-                                        sides=16 if lod == 0 else 8)
-                    b.ccap((x, sp_s, foot-1.6), (x, sp_s, bearing-0.75), 0.75, solid=True)
-                    # Only the independent base shoe follows streamed terrain, including its collider.
-                    anchor = (x, foot, -sp_s)
-                    b['concrete'].anchor = anchor
-                    if b.meta:
-                        b.meta.anchor = anchor
-                    b['concrete'].cylinder((x, sp_s, foot-1.0), 1.65, 1.45, sides=12)
-                    round_plinth_collision(b, x, sp_s, 1.65, foot-1.0, foot+0.45)
-                    b['concrete'].anchor = None
-                    if b.meta:
-                        b.meta.anchor = None
-                continue
-            if zt - gz < 2.0:
-                continue
-            for sx in (-1, 1):
-                x = sx * sp['road_half'] * 0.55
-                b['paint'].cylinder((x, sp_s, gz - 2), 0.75, zt - gz + 2, sides=10 if lod == 0 else 6)
-                b.ccap((x, sp_s, gz - 2), (x, sp_s, zt - 0.75), 0.75, solid=True)
-            b['concrete'].box((-sp['walk_half'] + 1, sp_s - 1.6, zt - 2.2), (sp['walk_half'] - 1, sp_s + 1.6, zt))
-            b.cbox((-sp['walk_half'] + 1, sp_s - 1.6, zt - 2.2), (sp['walk_half'] - 1, sp_s + 1.6, zt))
-        # ---- abutments at the deck ends
-        for se in (s0, s1):
-            gz = self.g(se)
-            zt = deck.bottom(se)
-            if n == 3 and se == s0:
-                # Stepped abutment on the cross-slope (L8 DEM at the outer corners).
-                for x0, x1, ground in [(-16.7,-7,46.12),(-7,7,42.78),(7,16.7,39.76)]:
-                    lo, hi = (x0,se-0.8,ground-1.0), (x1,se+0.8,deck.top(se)-0.23)
-                    b['concrete'].box(lo, hi)
-                    b.cbox(lo, hi)
-                continue
-            if zt > gz:
-                b['concrete'].box((-sp['walk_half'], se - 6, gz - 20), (sp['walk_half'], se + 6, zt))
-                b.cbox((-sp['walk_half'], se - 6, gz - 20), (sp['walk_half'], se + 6, zt))
+        if n == 3 and lod < 3:
+            for station, feet in VIADUCT_FEET.items():
+                soffit = deck.top(station) - 4.2 if station < 0 else deck.bottom(station)
+                approach_pier(b, station, feet, soffit)
+        for se, survey in zip((s0, s1), sp['abutment_ground']):
+            approach_abutment(b, se, deck.walk_half, deck.top(se), survey)
         # ---- lamps + traffic
         street_lamps(b, deck)
         lanes(b, deck, s0, s1, n, x0=inner, lane_w=lane_width)
         return b
 
-    def anchor_z(self, sa):
+    def anchor_z(self, sa, side):
+        if self.key == 'bogazici':
+            entry, _ = self.spec['anchor_ground'][sa][int(side > 0)]
+            return entry + 1.25
         return max(self.g(sa), 0.0) + 6.0
 
     def meta_extra(self):
@@ -403,7 +365,11 @@ class Suspension:
         return {'bridge': data}
 
 
-ORTAKOY_FEET = {-593: (11.48,9.66), -638: (25.24,25.15), -683: (36.11,35.01), -728: (43.69,40.62)}
+# Published L8 terrain triangles at each shaft centre, x = -7 / +7 m.
+VIADUCT_FEET = {
+    -593: (11.48, 9.66), -638: (25.24, 25.15), -683: (36.11, 35.01), -728: (43.69, 40.62),
+    600.75: (9.15, 8.84), 664.5: (24.32, 22.52), 728.25: (30.49, 28.48),
+}
 
 SPEC_BOGAZICI = dict(
     id='bogazici',
@@ -427,12 +393,14 @@ SPEC_BOGAZICI = dict(
     cable_x=16.5,
     cable_r=0.29,
     anchor_s=(-770.0, 795.0),
+    # L8 entry and landward end of each splay chamber, under the left and right cables.
+    anchor_ground={-770: ((48.54, 49.71), (40.96, 42.24)), 795: ((40.05, 45.82), (37.17, 44.35))},
     hanger_step=17.9,
     hanger_x=15.3,
     hanger_r=0.04,
     tower_mat='paint_w',
-    # Ortaköy side 40+3×45+56 (from the European tower), Beylerbeyi side 4×63.75
-    piers=[-593.0, -638.0, -683.0, -728.0, 600.75, 664.5, 728.25, 792.0],
+    # L8 face (left, centre, right) and wing tips 6 m inland (left, right).
+    abutment_ground=[(47.23, 44.65, 39.76, 47.88, 40.30), (40.53, 39.05, 37.69, 41.91, 39.29)],
 )
 SPEC_FSM = dict(
     id='fsm',
@@ -458,7 +426,7 @@ SPEC_FSM = dict(
     hanger_step=17.92,
     hanger_x=17.6,
     hanger_r=0.038,
-    piers=[],
+    abutment_ground=[(64.65, 63.63, 64.49, 64.52, 64.29), (57.46, 57.18, 56.26, 58.53, 58.07)],
 )
 
 

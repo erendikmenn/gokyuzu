@@ -88,9 +88,9 @@ function section(meshList, at, axis, range) {
   });
 }
 
-// Design heights of the independently anchored Ortaköy footings are sampled on the rendered triangles.
+// Design heights of the independently anchored approach footings are sampled on the rendered triangles.
 const terrain = new URL('../.cache/assets/assets/ist/terrain/', import.meta.url);
-test('Ortaköy shoe survey matches the eight local L8 terrain samples', {
+test('Both 15 Temmuz approach surveys match the fourteen local L8 terrain samples', {
   skip: !fs.existsSync(local('bogazici.json')) || !fs.existsSync(new URL('hz/8/66_69.bin', terrain)),
 }, () => {
   const meta = jsonFile(local('bogazici.json'));
@@ -99,7 +99,7 @@ test('Ortaköy shoe survey matches the eight local L8 terrain samples', {
   const size = info.rootSize / 256;
   const cos = Math.cos(meta.heading), sin = Math.sin(meta.heading);
   const unique = new Map(meta.collision.filter(p => p.ga).map(p => [p.ga.join(','), p.ga]));
-  assert.equal(unique.size, 8);
+  assert.equal(unique.size, 14);
   for (const [x, g, z] of unique.values()) {
     const wx = meta.origin.x + cos*x - sin*z, wz = meta.origin.z + sin*x + cos*z;
     const i = Math.floor((wx-info.rootMinX)/size), j = Math.floor((wz-info.rootMinZ)/size);
@@ -187,7 +187,9 @@ for (const [id, limits] of Object.entries(budgets)) {
       assert.equal(meta.bridgeLights.length, 1760);
       const shoes = meta.collision.filter(p => p.ga);
       const anchors = [...new Map(shoes.map(p => [p.ga.join(','), p.ga])).values()];
-      assert.equal(anchors.length, 8);
+      assert.deepEqual([...new Set(anchors.map(a => -a[2]))].sort((a,b) => a-b),
+        [-728,-683,-638,-593,600.75,664.5,728.25]);
+      assert.equal(anchors.length, 14);
       const attr = objects.find(o => o.name.endsWith('_concrete')).geometry.getAttribute('_anchor');
       assert.ok(attr, 'exported shoe anchors');
       const exported = new Map();
@@ -196,14 +198,34 @@ for (const [id, limits] of Object.entries(budgets)) {
         const xyz = new THREE.Vector3().fromBufferAttribute(attr, i);
         exported.set(xyz.toArray().join(','), xyz);
       }
-      assert.equal(exported.size, 8);
+      assert.equal(exported.size, 14);
+      const concrete = objects.find(o => o.name.endsWith('_concrete'));
+      const skin = (at, dir) => new THREE.Raycaster(new THREE.Vector3(...at), new THREE.Vector3(...dir))
+        .intersectObject(concrete)[0]?.point;
+      const within = (actual, target) => assert.ok(Math.abs(actual-target) <= target*0.03,
+        'approach dimension '+actual+' vs '+target);
+
       for (const [x,g,z] of anchors) {
         const design = new THREE.Vector3(x,g,z);
         assert.ok([...exported.values()].some(v => v.distanceTo(design) < 0.1), 'GLB shoe anchor '+[x,g,z]);
         assert.ok(hit.hitTest(x,g+0.1,z,0.01));
-        assert.ok(hit.hitTest(x,g+0.9,z,0.01), 'shaft over shoe');
-        assert.ok(!hit.hitTest(0,g+2,z,0.01), 'daylight between viaduct piers');
-        assert.ok(section(objects.filter(o=>o.name.endsWith('_paint')), [x,g+0.9,z+0.03], [1,0,0], 1), 'column at '+[x,g,z]);
+        const capY = skin([0,g,z],[0,1,0]).y;
+        const y = (g+0.28+capY)/2;
+        assert.ok(y>g+0.28 && y<capY, 'exposed shaft beneath common cap');
+        assert.ok(hit.hitTest(x,y,z,0.01) && hit.hitTest(0,capY+0.04,z,0.01));
+        assert.ok(!hit.hitTest(0,capY-0.12,z,0.01), 'daylight between shafts');
+        const shaft = [x,y,z];
+        within(skin(shaft,[1,0,0]).x-skin(shaft,[-1,0,0]).x, 3.0);
+        within(skin(shaft,[0,0,1]).z-skin(shaft,[0,0,-1]).z, 3.6);
+        assert.ok(!hit.hitTest(x+1.58,y,z,0.01), 'clear beside shaft');
+      }
+      for (const z of [-537,537]) {
+        // The corners of the rectangular tower foundations and the shore road between them.
+        for (const x of [-16.8,16.8]) {
+          assert.ok(hit.hitTest(x+6.8,1.5,z+8.6,0.01));
+          assert.ok(skin([x+6.8,0.1,z+8.6],[0,1,0]).y < 4.6);
+        }
+        assert.ok(!hit.hitTest(0,5,z,0.01) && !hit.hitTest(0,5,z+15,0.01));
       }
     }
     if (id === 'yss') {

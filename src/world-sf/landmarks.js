@@ -32,7 +32,7 @@ function createGlow(maxCount, night = false) {
       attribute vec3 aColor; attribute float aSize;
 #ifdef LM_NIGHT
       attribute float aBridge;
-      varying float vBridge;
+      varying float vBridge, vBridgeReach;
 #endif
       uniform float uScale; uniform float uMinPx;
       varying vec3 vColor; varying float vFade;
@@ -44,12 +44,14 @@ function createGlow(maxCount, night = false) {
         float minPx = uMinPx;
 #ifdef LM_NIGHT
         vBridge = aBridge;
+        vBridgeReach = 1.0;
         if (aBridge > 0.5 && mv.z < -0.1) {
           // The fixture lies inside a luminaire or a rope widened by half a pixel.
           // Move its depth to the near skin along the sightline, preserving screen XY and terrain occlusion.
+          vBridgeReach = 1.0 - smoothstep(2200.0, 10000.0, length(mv.xyz));
           float lift = min(0.9 + (-mv.z) / uScale, 4.0);
           mv.xyz *= 1.0 - min(lift / (-mv.z), 0.45);
-          minPx = 3.5;
+          minPx = mix(1.0, 3.5, vBridgeReach);
         }
         vFade = clamp(px / minPx, aBridge * 0.62, 1.0);
 #else
@@ -63,7 +65,7 @@ function createGlow(maxCount, night = false) {
     fragmentShader: /* glsl */`
       varying vec3 vColor; varying float vFade;
 #ifdef LM_NIGHT
-      varying float vBridge;
+      varying float vBridge, vBridgeReach;
 #endif
       #include <common>
       #include <logdepthbuf_pars_fragment>
@@ -83,6 +85,8 @@ function createGlow(maxCount, night = false) {
         gl_FragColor = vec4(vColor * (halo * 0.9 + core * 1.6) * vFade, 1.0);
 #ifdef LM_NIGHT
         #include <colorspace_fragment>
+        // SRC_ALPHA, ONE blending: dim even overlapping sRGB cores at long range.
+        gl_FragColor.a *= vBridgeReach * vBridgeReach;
 #endif
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
@@ -152,8 +156,8 @@ function necklaceLights(n) {
   for (const side of [-1, 1]) {
     for (let i = 1; i < cnt; i++) {
       const z = -n.half + (2 * n.half * i) / cnt, u = (z / n.half) ** 2;
-      const color = n === NECKLACE.fsm && i % 3 !== 0 ? '#c8b9ff' : '#dbe8ff';
-      out.push({ p: [side * (n.midX + (n.saddleX - n.midX) * u), n.midY + (n.saddleY - n.midY) * u, z], c: color, s: 2.6, i: 1.25, k: 'lamp' });
+      const lilac = n === NECKLACE.fsm && i % 3 !== 0;
+      out.push({ p: [side * (n.midX + (n.saddleX - n.midX) * u), n.midY + (n.saddleY - n.midY) * u, z], c: lilac ? '#a38ae8' : n === NECKLACE.fsm ? '#7fa6ff' : '#dbe8ff', s: 2.6, i: lilac ? 0.65 : 1.25, k: 'lamp' });
     }
   }
   return out;
@@ -257,28 +261,41 @@ export function prepareMaterials(root, sink, { shadows = true, cast = shadows } 
       // A prewarmed or shared material may already be prepared when the live night sink sees it.
       if (sink.bridge && !sink.bridge.has(m) &&
           (n.endsWith('_bridgeled') || (n.startsWith('bs_yss_') && n.endsWith('_cable')))) {
-        let color = 0xfa2534;
+        // Tower flood colour per bridge (docs/visual/gece.md "bridge"): the three must read apart at night, so only YSS
+        // keeps red towers; 15 Temmuz is washed warm white, FSM cool white (red stays on the blinking obstruction lights).
+        const towerColor = n.startsWith('bs_bogazici_') ? 0xffd2a0 : n.startsWith('bs_fsm_') ? 0xd6e2ff : 0xfa2534;
+        const whiteTower = n.endsWith('tower_bridgeled') && towerColor !== 0xfa2534;
+        let color = towerColor;
         if (n.endsWith('_edge_bridgeled')) color = n.startsWith('bs_fsm_') ? 0xd4bbff : 0xff2921;
         if (n.endsWith('_suspender_cable')) color = 0x383842;
         const day = m.userData.bridgeDay ??= m.emissive.clone().multiplyScalar(m.emissiveIntensity).toArray();
-        const night = new THREE.Color(color).multiplyScalar(n.endsWith('_edge_bridgeled') ? 1.35 : 0.82);
+        // (a white wash adds to a light albedo: weaker than the red so the panels and portals still read)
+        const night = new THREE.Color(color).multiplyScalar(n.endsWith('_edge_bridgeled') ? 1.35 : whiteTower ? 0.42 : 0.82);
         m.emissive.fromArray(day);
         m.emissiveIntensity = 1;
+        let towerNight;
         if (n.endsWith('_tower_bridgeled')) {
+          towerNight = m.userData.towerNight ??= { value: 0 };
+          const panels = n.startsWith('bs_bogazici_');
           const base = n.startsWith('bs_fsm_') ? 63 : 4;
           const top = n.startsWith('bs_yss_') ? 330 : 165;
           m.onBeforeCompile = sh => {
+            sh.uniforms.uTowerNight = towerNight;
             sh.vertexShader = 'varying float vTowerWash;\n' + sh.vertexShader.replace('#include <begin_vertex>',
               `#include <begin_vertex>
                float h = (modelMatrix * vec4(position, 1.0)).y;
-               vTowerWash = mix(1.32, 0.48, smoothstep(${base}.0, ${top}.0, h));`);
-            sh.fragmentShader = 'varying float vTowerWash;\n' + sh.fragmentShader.replace(
-              '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= vTowerWash;');
+               vTowerWash = mix(1.32, 0.48, smoothstep(${base}.0, ${top}.0, h));
+               ${panels ? 'vTowerWash *= 0.55 + 0.45 * abs(dot(normalize(mat3(modelMatrix) * normal), normalize(vec3(0.70, 0.16, -0.67))));' : ''}`);
+            sh.fragmentShader = 'varying float vTowerWash; uniform float uTowerNight;\n' + sh.fragmentShader.replace(
+              '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+               float wash = vTowerWash;
+               ${panels ? 'wash *= clamp(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * 1.35, 0.22, 1.0);' : ''}
+               totalEmissiveRadiance *= mix(1.0, wash, uTowerNight);`);
           };
-          m.customProgramCacheKey = () => `lm-tower-wash-${base}-${top}`;
+          m.customProgramCacheKey = () => `lm-tower-wash-${base}-${top}-${panels}`;
           m.needsUpdate = true;
         }
-        sink.bridge.set(m, { day: new THREE.Color().fromArray(day), night });
+        sink.bridge.set(m, { day: new THREE.Color().fromArray(day), night, towerNight });
       }
       if (m.userData.__lmPrepared) continue;
       m.userData.__lmPrepared = true;
@@ -833,7 +850,10 @@ export async function createLandmarks(ctx) {
         night = THREE.MathUtils.clamp((0.12 - el) / 0.2, 0, 1);
       }
       for (const m of sink.lamp) m.emissiveIntensity = m.userData.baseEmissive * (0.02 + night);
-      if (nightBridge) for (const [m, colors] of sink.bridge) m.emissive.lerpColors(colors.day, colors.night, night);
+      if (nightBridge) for (const [m, colors] of sink.bridge) {
+        m.emissive.lerpColors(colors.day, colors.night, night);
+        if (colors.towerNight) colors.towerNight.value = night;
+      }
       FAR.lamp.value = 0.02 + night;   // (merged far LODs: the same lamp factor)
       const blinkOn = ((t / 1.5) % 1) < 0.5;
       for (const m of sink.warn) m.emissiveIntensity = m.userData.baseEmissive * (blinkOn ? 1 : 0.05);

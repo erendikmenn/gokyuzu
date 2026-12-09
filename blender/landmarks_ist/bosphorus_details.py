@@ -59,7 +59,8 @@ class BridgeBuild(Build):
             self.M['rail'] = material(tag + '_pedestrian_clip', albedo=pedestrian_railing(), alpha_img=True,
                                       alpha_clip=0.5, double_sided=True, rough=0.77)
         if key == 'yss':
-            self.M['shore'] = material(tag + '_shore', color=(1,1,1), rough=0.99, spec=0.12)
+            self.M['shore'] = material(tag + '_shore', albedo=armour_stone(256 if lod == 0 else 128),
+                                       rough=0.99, spec=0.12)
             satin, _, _ = tx.paint_textures(base='#CDCFCC', name=tag + '_saddle', size=panel, seams=True)
             self.M['crown'] = material(tag + '_cap_tower_bridgeled', albedo=satin, rough=0.56, metal=0.16)
             self.M['rail'] = material(
@@ -104,6 +105,36 @@ def pavement(tag, size, count, width):
         return np.stack((value * 0.98, value, value * 1.02), axis=-1)
 
     return texture(tag + '_asphalt', pixels)
+
+
+def armour_stone(size):
+    """Angular limestone with dark interstices and broken faces, tiled over eight metres."""
+    def pixels():
+        cells = 9
+        rng = np.random.default_rng(73)
+        seeds = rng.uniform(0.12, 0.88, (cells, cells, 2))
+        shades = rng.uniform(0.40, 0.61, (cells, cells))
+        y, x = np.mgrid[:size, :size] * (cells / size)
+        # Weathered edges interrupt the straight borders between neighbouring stones.
+        x += 0.10 * fbm(size, size, 81, 3, 16)
+        y += 0.10 * fbm(size, size, 82, 3, 16)
+        ix, iy = np.floor(x).astype(int), np.floor(y).astype(int)
+        nearest, second = np.full_like(x, np.inf), np.full_like(x, np.inf)
+        face = np.zeros_like(x)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                row, col = (iy + dy) % cells, (ix + dx) % cells
+                u = ix + dx + seeds[row, col, 0] - x
+                v = iy + dy + seeds[row, col, 1] - y
+                distance = u*u + v*v
+                second = np.minimum(second, np.maximum(nearest, distance))
+                face = np.where(distance < nearest, shades[row, col] + 0.09*u - 0.07*v, face)
+                nearest = np.minimum(nearest, distance)
+        edge = np.clip((second-nearest)*8, 0, 1)
+        rock = face * (0.56 + 0.44*edge) + 0.035*fbm(size, size, 83, 3, 48)
+        return np.stack((rock*1.04, rock, rock*0.94), axis=-1)
+
+    return texture(f'bs_armour_stone_{size}', pixels)
 
 
 def track_texture(size):
@@ -220,6 +251,13 @@ def deck_surface(b, deck, count, width, inner):
             for a, c, za, zc in [(1.5, 1.5, -0.33, -4.2), (1.5,-1.5,-4.2,-4.2),
                                   (-1.5,-1.5,-4.2,-0.33), (-1.5,1.5,-0.33,-0.33)]:
                 p.strip(b['paint'], x+a, x+c, za, zc, i1=viaduct)
+            if b.lod < 2:
+                # The bottom flanges cast a continuous lip along both outer webs.
+                for side in (-1, 1):
+                    web, lip = x + side*1.5, x + side*1.66
+                    p.strip(b['paint'], lip, web, -4.2, flip=side<0, i1=viaduct, col=(0.57, 0.59, 0.59))
+                    p.strip(b['paint'], lip, lip, -4.08, -4.2, flip=side<0, i1=viaduct)
+                    p.strip(b['paint'], web, lip, -4.08, flip=side<0, i1=viaduct)
             for dx in (-1.5, 1.5):
                 p.strip(b['concrete'], x+dx, x+dx, -0.23, -0.33, flip=dx < 0, i1=viaduct)
         if b.lod < 2:
@@ -388,76 +426,9 @@ def round_plinth_collision(b, x, s, radius, low, top):
 
 
 def shore_platform(b, sc):
-    """Stepped access quay at the existing shore. Heights fit the local DEM benches (m MSL)."""
+    """Continuous armour stone over the surveyed bank, from the submerged toe to the tower."""
     if b.lod == 3:
         return
-    sign = np.sign(sc)
-
-    def bench(x, half, a, c, h, chamfer, tint):
-        lo, hi = sorted((sc + sign * a, sc + sign * c))
-        column(b['concrete'], (x, (lo + hi) / 2, 0), half * 2, hi - lo, -1.8, h, chamfer=chamfer, col=tint)
-        b.cbox((x - half, lo + chamfer, -1.8), (x + half, hi - chamfer, h))
-        for y0, y1 in ((lo, lo + chamfer), (hi - chamfer, hi)):
-            b.cbox((x - half + chamfer / 2, y0, -1.8), (x + half - chamfer / 2, y1, h))
-
-    bench(0, 54, -66, -35, 6.4, 5, (0.65, 0.67, 0.64))
-    for sx in (-1, 1):
-        x = sx * 38
-        bench(x, 16, -41, -16, 14 if sc < 0 else 11, 3, (0.74, 0.75, 0.72))
-        bench(x, 14, -20, 8, (28.6 if sx < 0 else 22.1) if sc < 0 else 20.0, 3, (0.85, 0.84, 0.80))
-    # Below the coping a rubble slope covers the last DEM bank all the way to water.
-    # A continuous skin backs the loose outer stones at every viewing distance.
-    count = 16 if b.lod < 2 else 6
-    xs = np.linspace(-56, 56, count + 1)
-    toe = -84 + 4 * np.sin(xs * 0.081) + 0.14 * np.abs(xs)
-    for j, (a, c) in enumerate(zip(xs, xs[1:])):
-        top = sc - sign * 64
-        y0, y1 = sc + sign * toe[j], sc + sign * toe[j + 1]
-        tint = 0.46 + 0.045 * math.cos(j * 1.75)
-        b['concrete'].quad_facing(
-            (a, top, 6.35),
-            (c, top, 6.35),
-            (c * 0.96, y1, -0.7),
-            (a * 0.96, y0, -0.7),
-            (0, -sign, 1),
-            col=(tint, tint * 0.93, tint * 0.84),
-        )
-        for k in range(4):
-            f = (k + 0.5) / 4
-            y = top + (0.5 * (y0 + y1) - top) * f
-            d = abs(0.5 * (y0 + y1) - top) / 8
-            b.cbox((a * (1 - 0.04 * f), y - d, -1.8), (c * (1 - 0.04 * f), y + d, 6.35 - 7.05 * f))
-    foreshore(b, sc)
-    if b.lod == 2:
-        return
-    # Service lane across the low apron, segmented coping and a battered rock toe at the water.
-    s = sc - sign * 58
-    b['concrete'].box((-48, s - 2.6, 6.39), (48, s + 2.6, 6.46), col=(0.29, 0.31, 0.32))
-    for x in np.arange(-48, 48, 4):
-        b['concrete'].box((x, sc - sign * 65.5 - 0.26, 6.38), (x + 3.93, sc - sign * 65.5 + 0.26, 6.88))
-    if b.lod == 0:
-        rng = np.random.default_rng(42 if sc < 0 else 43)
-        for row in range(6):
-            for x in np.linspace(-51, 51, 22 if b.phone else 36):
-                dist = 65 + 2.7 * row + rng.uniform(-0.8, 0.8)
-                y = sc - sign * dist
-                r = rng.uniform(1.5, 2.7)
-                angles = np.arange(5) * np.pi * 0.4 + rng.uniform(0, 1)
-                ring = [(x + r * np.cos(a), y + r * np.sin(a)) for a in angles]
-                h = 7.0 - 7.05 * (dist - 64) / (-np.interp(x, xs, toe) - 64) + rng.uniform(-0.4, 0.7)
-                tone = rng.uniform(0.31, 0.53)
-                col = (tone, tone * 0.97, tone * 0.92)
-                for j, (ax, ay) in enumerate(ring):
-                    bx, by = ring[(j + 1) % len(ring)]
-                    b['concrete'].tri((ax, ay, h - 1.9), (bx, by, h - 1.9), (x + 0.45, y, h + 0.4), col=col)
-
-
-def foreshore(b, sc):
-    """Rubble dressing on the low bank already present in the DEM and imagery land mask.
-
-    Rows are local station, left and right bank edge, and centre elevation (m MSL).
-    The western shelf reaches farther into the strait. Both toes dip below sea level.
-    """
     west = sc < 0
     rows = np.array(
         [
@@ -478,11 +449,20 @@ def foreshore(b, sc):
             (648, -46, 59, 2.35),
         ]
     )
+    # Heights across the upper bank, sampled on the game's L8 triangles at 20 m stations.
+    survey_x = [-56, -38, -18, 0, 18, 38, 56]
+    survey_s = [648, 660, 680, 700, 709]
+    survey = np.array([
+        [2.85]*7, [7.3,3.5,2.0,1.2,0.8,0.8,0.8], [19.7,14.8,14.1,9.3,5.4,3.0,3.8],
+        [23.9,26.4,26.2,20.9,16.3,15.7,16.9], [24.0,29.9,30.0,26.4,22.8,22.3,23.3],
+    ] if west else [
+        [2.35]*7, [0.0,1.9,2.5,2.3,1.1,0.8,0.8], [5.5,7.6,9.4,9.2,6.7,3.7,2.1],
+        [10.9,15.8,18.8,19.0,16.7,13.2,9.5], [13.3,20.0,23.5,24.0,22.1,18.4,13.7],
+    ])
     rng = np.random.default_rng(300 if west else 301)
-    fine = b.lod == 0
     spacing = 5.5 if b.phone else (3.4, 8.0, 18.0)[b.lod]
     count = 17 if b.phone else (29, 12, 5)[b.lod]
-    stations = np.linspace(rows[0, 0], rows[-1, 0], int(np.ceil(np.ptp(rows[:, 0]) / spacing)) + 1)
+    stations = np.linspace(rows[0, 0], survey_s[-1], int(np.ceil((survey_s[-1]-rows[0,0])/spacing))+1)
     previous = None
     rock = b['shore' if b.lod < 2 else 'concrete']
     for s in stations:
@@ -490,25 +470,44 @@ def foreshore(b, sc):
         points = []
         for j, u in enumerate(np.linspace(0, 1, count + 1)):
             x = left + (right - left) * u
-            dy = 0
             if 0 < j < count:
                 x += rng.uniform(-0.29, 0.29) * (right - left) / count
-                dy = rng.uniform(-0.25, 0.25) * spacing
-            edge = min(1, min(u, 1 - u) * 12)
-            h = -0.7 + (high + 0.7) * edge + edge * rng.uniform(-0.14, 0.14)
-            points.append(V(x, np.sign(sc) * (s + dy), h))
+            else:
+                x += 1.7 * np.sin(s*0.17 + j) + 0.9 * np.cos(s*0.11)
+            st = s + rng.uniform(-0.23, 0.23) * spacing
+            edge = min(1, min(u, 1 - u) * 13)
+            if st >= 648:
+                heights = [np.interp(st, survey_s, col) for col in survey.T]
+                h = np.interp(x, survey_x, heights)
+                # Turn the stonework into the bank at all three landward margins.
+                transition = min(1, (st-648)/12)
+                h += edge*transition*0.72 - 1.4*(1-edge) - 1.4*max(0, (st-704)/5)
+                h -= (1-edge)*(1-transition)*(high-0.7)
+            else:
+                h = -0.7 + (high+0.7)*edge
+            points.append(V(x, np.sign(sc)*st, h + edge*rng.uniform(-0.15, 0.15)))
         if previous is not None:
             for j in range(count):
-                a, c = previous[j : j + 2]
-                d, e = points[j : j + 2]
-                mid = (a + c + d + e) / 4
-                mid[2] += rng.uniform(0.09, 0.44) if fine else 0.18
-                tone = 0.064 + rng.integers(10) * 0.01
-                for p, q in ((a, c), (c, e), (e, d), (d, a)):
-                    rock.tri_facing(p, q, mid, (0, 0, 1), uv=[(0, 0)] * 3, col=(tone, tone * 0.96, tone * 0.84))
+                a, c = previous[j:j+2]
+                d, e = points[j:j+2]
+                mid = (a+c+d+e)/4
+                mid[2] += rng.uniform(0.06, 0.23)
+                tone = 0.82 + rng.uniform(-0.035, 0.035) + 0.08*math.sin(mid[0]*0.11+mid[1]*0.07)
+                if b.lod == 2:
+                    tone *= 0.20
+                for p, q in ((a,c),(c,e),(e,d),(d,a)):
+                    uv = [(v[0]/8, (v[1] + 0.4*v[2])/8) for v in (p, q, mid)]
+                    rock.tri_facing(p, q, mid, (0,0,1), uv=uv, col=(tone, tone*0.97, tone*0.91))
             if b.meta:
-                lo, hi = sorted((previous[count // 2][1], points[count // 2][1]))
-                b.cbox((left + 3, lo, -1.6), (right - 3, hi, max(-0.6, high + 0.15)))
+                # Low flats share a central collider. Use shorter cross-slope sections on the hillside.
+                stride = 5 if s >= 648 else count-2
+                cuts = [0, *range(1, count-1, stride), count-1, count]
+                for j, k in zip(cuts, cuts[1:]):
+                    a, c, d, e = previous[j], previous[k], points[j], points[k]
+                    low_x, high_x = (a[0]+d[0])/2, (c[0]+e[0])/2
+                    low_y, high_y = sorted(((a[1]+c[1])/2, (d[1]+e[1])/2))
+                    top = np.mean([p[2] for p in previous[j:k+1]+points[j:k+1]]) + 0.18
+                    b.cbox((low_x,low_y,-1.8), (high_x,high_y,top))
         previous = points
 
 
@@ -567,17 +566,21 @@ def windscreen_texture(size):
     return texture(f'bs_windscreen_{size}', pixels, 'png', alpha=True)
 
 
-def anchorage(b, s, ground, cable_x, exposed_top, plan):
+def anchorage(b, s, ground, cable_x, entry_heights, plan, survey=None):
     """KGM block footprint with the buried mass below the approach and a separate splay chamber per cable."""
     length, width = plan
     sign = -1 if s < 0 else 1
     inner, outer = s - sign * 5, s + sign * (length - 5)
     a, c = sorted((inner, outer))
     lid = min(ground(t) for t in (a, (a + c) / 2, c)) - 0.75
+    if survey:
+        lid = min(min(ends) for ends in survey) - 2.0
     b['concrete'].box((-width / 2, a, lid - 22), (width / 2, c, lid), faces='xXyYZ')
     b.cbox((-width / 2, a, lid - 22), (width / 2, c, lid))
-    for side in (-1, 1):
+    for i, side in enumerate((-1, 1)):
         x = side * cable_x
+        exposed_top = entry_heights[i]
+        tail = survey[i][1] if survey else ground(outer)
         width_head = 3.5 if length < 40 else 4.3
         if b.lid == 'fsm':
             # Exposed headwall of each splay chamber, above the buried gravity block.
@@ -596,8 +599,8 @@ def anchorage(b, s, ground, cable_x, exposed_top, plan):
         levels = [
             (inner, exposed_top + 0.95),
             (s + sign * 4, exposed_top + 1.15),
-            (s + sign * (length - 11), ground(outer) + 1.7),
-            (outer, ground(outer) + 0.6),
+            (s + sign * (length - 11), tail + (0.75 if survey else 1.7)),
+            (outer, tail + 0.6),
         ]
         for (y0, z0), (y1, z1) in zip(levels[:-1], levels[1:]):
             lo, hi = sorted((y0, y1))
@@ -630,6 +633,69 @@ def anchorage(b, s, ground, cable_x, exposed_top, plan):
             for t in (0.33, 0.66):
                 xx = x + (t - 0.5) * width_head * 2
                 b['paint'].box((xx - 0.12, s - 0.3, exposed_top + 1.0), (xx + 0.12, s + 2, exposed_top + 1.25))
+
+
+def approach_pier(b, s, feet, soffit):
+    """Paired concrete shafts carrying a transverse cap and two steel bearings."""
+    concrete = b['concrete']
+    # The final western bent is already partly in the rising bank.
+    cap_top = soffit - 0.26
+    cap_base = cap_top - min(1.65, (cap_top - max(feet)) * 0.65)
+    column(concrete, (0, s, 0), 17.2, 3.5, cap_base, cap_top, w_top=19.2, d_top=4.1,
+           col=(0.82, 0.81, 0.77))
+    concrete.quad((-8.6,s-1.75,cap_base), (-8.6,s+1.75,cap_base),
+                  (8.6,s+1.75,cap_base), (8.6,s-1.75,cap_base), col=(0.66,0.66,0.64))
+    b.cbox((-8.6, s-1.75, cap_base), (8.6, s+1.75, cap_top))
+    for side in (-1, 1):
+        b.cbox((side*9.1-0.5, s-1.85, (cap_base+cap_top)/2), (side*9.1+0.5, s+1.85, cap_top))
+    for x, g in zip((-7, 7), feet):
+        anchor = (x, g, -s)
+        concrete.anchor = anchor
+        if b.meta:
+            b.meta.anchor = anchor
+        column(concrete, (x, s, 0), 3.7, 4.4, g-1.1, g+0.28, chamfer=0.14)
+        b.cbox((x-1.85, s-2.2, g-1.1), (x+1.85, s+2.2, g+0.28))
+        concrete.anchor = None
+        if b.meta:
+            b.meta.anchor = None
+        start = len(concrete.v)
+        column(concrete, (x, s, 0), 3.0, 3.6, g, cap_base, chamfer=0.12)
+        # Stretch only the bottom course when the terrain LOD changes. The head stays on its bearing.
+        for i in range(start, len(concrete.v)):
+            if concrete.v[i][2] == g:
+                concrete.anc[i] = anchor
+        # The shaft's buried continuation covers the runtime anchorShift range.
+        b.cbox((x-1.5, s-1.8, g-40), (x+1.5, s+1.8, cap_base))
+        b['paint'].box((x-1.35, s-0.95, cap_top), (x+1.35, s+0.95, soffit), col=(0.42, 0.44, 0.43))
+        b.cbox((x-1.35, s-0.95, cap_top), (x+1.35, s+0.95, soffit))
+
+
+def approach_abutment(b, end, half_width, road, survey):
+    """Narrow bearing wall across the slope, with two tapered six-metre return walls."""
+    direction = np.sign(end)
+    left, centre, right, left_tip, right_tip = survey
+    concrete = b['concrete']
+    seat = road - 0.24
+    # Follow the transverse ground line. The narrow seat supports the final road joint.
+    for x0, x1, g0, g1 in [(-half_width, 0, left, centre), (0, half_width, centre, right)]:
+        near, far = end - direction*0.7, end + direction*0.7
+        for y, normal in [(near, -direction), (far, direction)]:
+            concrete.quad_facing((x0,y,g0-0.6),(x1,y,g1-0.6),(x1,y,seat),(x0,y,seat),(0,normal,0))
+        concrete.quad_facing((x0,near,seat),(x1,near,seat),(x1,far,seat),(x0,far,seat),(0,0,1))
+        b.cbox((x0,min(near,far),min(g0,g1)-0.6),(x1,max(near,far),seat))
+    for side, ground, tip in [(-1,left,left_tip),(1,right,right_tip)]:
+        x = side * (half_width - 0.4)
+        a, c = end + direction*0.7, end + direction*6
+        h1 = min(seat, tip+0.25)
+        for dx in (-0.4, 0.4):
+            concrete.quad_facing((x+dx,a,ground-0.6),(x+dx,c,tip-0.6),(x+dx,c,h1),(x+dx,a,seat),(dx,0,0))
+        concrete.quad_facing((x-0.4,a,seat),(x+0.4,a,seat),(x+0.4,c,h1),(x-0.4,c,h1),(0,0,1))
+        concrete.quad_facing((x-0.4,c,tip-0.6),(x+0.4,c,tip-0.6),(x+0.4,c,h1),(x-0.4,c,h1),(0,direction,0))
+        concrete.quad_facing((side*half_width,end-direction*0.7,ground-0.6),(side*half_width,a,ground-0.6),
+                             (side*half_width,a,seat),(side*half_width,end-direction*0.7,seat),(side,0,0))
+        for i in range(6):
+            y0, y1 = a+(c-a)*i/6, a+(c-a)*(i+1)/6
+            b.cbox((x-0.4,min(y0,y1),min(ground,tip)-0.6),(x+0.4,max(y0,y1),seat+(h1-seat)*(i+0.5)/6))
 
 
 def approach_grades(layout, half, tower_road):

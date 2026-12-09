@@ -16,7 +16,7 @@ from mathutils import Quaternion, Vector
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / 'assets/ist/landmarks'
 TERRAIN = ROOT / '.cache/assets/assets/ist/terrain'
-OUT = ROOT / 'renders/bridges/blender3'
+OUT = ROOT / 'renders/bridges/blender4'
 BEFORE = ROOT / 'renders/bridges/before'
 
 
@@ -64,6 +64,13 @@ def terrain(meta):
     sn, cs = math.sin(meta['heading']), math.cos(meta['heading'])
     i0 = int((ox - info['rootMinX']) / scale)
     j0 = int((oz - info['rootMinZ']) / scale)
+    half = meta['bridge']['half']
+    approach_tiles = {
+        (int((ox + x*cs + station*sn - info['rootMinX'])/scale),
+         int((oz + x*sn - station*cs - info['rootMinZ'])/scale))
+        for side in (-1, 1) for x in (-90, 0, 90)
+        for station in side*np.arange(half-215, half+285, 45)
+    }
     for i in range(i0 - 2, i0 + 3):
         for j in range(j0 - 2, j0 + 3):
             img = TERRAIN / f'img/6/{i}_{j}.webp'
@@ -72,17 +79,18 @@ def terrain(meta):
             heights = height_grid(info, 6, i, j)
             if heights is None:
                 continue
-            # At Ortaköy use the game's 8 m triangles under the feet with the same L6 orthophoto.
-            approach_x, approach_z = ox - 638 * sn, oz + 638 * cs
-            at_approach = (i == int((approach_x - info['rootMinX']) / scale)
-                           and j == int((approach_z - info['rootMinZ']) / scale))
-            if meta['id'] == 'bogazici' and at_approach:
+            # Use the published 8 m triangles around both shores in the inspection scene.
+            if (i, j) in approach_tiles:
                 fine = np.empty((257,257))
                 for dj in range(4):
                     for di in range(4):
                         child = height_grid(info, 8, 4*i+di, 4*j+dj)
                         if child is None:
-                            raise ValueError(f'Missing Ortaköy L8 terrain {4*i+di},{4*j+dj}')
+                            # Unpublished subtiles inherit the parent surface (usually open water).
+                            patch = heights[dj*16:dj*16+17, di*16:di*16+17]
+                            sample = np.linspace(0, 16, 65)
+                            across = np.array([np.interp(sample, np.arange(17), row) for row in patch])
+                            child = np.array([np.interp(sample, np.arange(17), col) for col in across.T]).T
                         fine[64*dj:64*dj+65,64*di:64*di+65] = child
                 heights = fine
             else:
@@ -153,7 +161,7 @@ def world(scene):
     return sun, bg
 
 
-def night_surfaces(key, sun, bg):
+def night_surfaces(key, sun, bg, heading):
     bg.inputs[1].default_value = 0.025
     sun.energy = 0.035
     for m in bpy.data.materials:
@@ -180,7 +188,39 @@ def night_surfaces(key, sun, bg):
                 ramp.inputs[name].default_value = v
             links.new(coord.outputs['Position'], sep.inputs[0])
             links.new(sep.outputs['Z'], ramp.inputs['Value'])
-            links.new(ramp.outputs[0], bs.inputs['Emission Strength'])
+            strength = ramp.outputs[0]
+            if key == 'bogazici':
+                # Same face orientation and painted-panel luminance as the night WebGL material.
+                cs, sn = math.cos(heading), math.sin(heading)
+                facing = nodes.new('ShaderNodeVectorMath')
+                facing.operation = 'DOT_PRODUCT'
+                facing.inputs[1].default_value = Vector((0.70*cs-0.67*sn, 0.70*sn+0.67*cs, 0.16)).normalized()
+                links.new(coord.outputs['Normal'], facing.inputs[0])
+                absolute = nodes.new('ShaderNodeMath')
+                absolute.operation = 'ABSOLUTE'
+                links.new(facing.outputs['Value'], absolute.inputs[0])
+                face = nodes.new('ShaderNodeMath')
+                face.operation = 'MULTIPLY_ADD'
+                face.inputs[1].default_value, face.inputs[2].default_value = 0.45, 0.55
+                links.new(absolute.outputs[0], face.inputs[0])
+                brightness = nodes.new('ShaderNodeRGBToBW')
+                base = bs.inputs['Base Color']
+                if base.is_linked:
+                    links.new(base.links[0].from_socket, brightness.inputs[0])
+                else:
+                    brightness.inputs[0].default_value = base.default_value
+                panels = nodes.new('ShaderNodeMapRange')
+                panels.inputs['From Min'].default_value = 0.22/1.35
+                panels.inputs['From Max'].default_value = 1/1.35
+                panels.inputs['To Min'].default_value = 0.22
+                links.new(brightness.outputs[0], panels.inputs['Value'])
+                for factor in [face.outputs[0], panels.outputs[0]]:
+                    product = nodes.new('ShaderNodeMath')
+                    product.operation = 'MULTIPLY'
+                    links.new(strength, product.inputs[0])
+                    links.new(factor, product.inputs[1])
+                    strength = product.outputs[0]
+            links.new(strength, bs.inputs['Emission Strength'])
 
 
 def night_points(key, meta, eye, forward, fov, height_px):
@@ -191,8 +231,9 @@ def night_points(key, meta, eye, forward, fov, height_px):
         for side in (-1, 1):
             for i, s in enumerate(np.linspace(-H, H, round(2 * H / 10) + 1)[1:-1], 1):
                 u = (s / H) ** 2
-                color = '#c8b9ff' if key == 'fsm' and i % 3 else '#dbe8ff'
-                lights.append({'p': [side * (x0 + (x1 - x0) * u), z0 + (164 - z0) * u, s], 'c': color, 's': 2.6, 'i': 1.25})
+                lilac = key == 'fsm' and i % 3 != 0
+                color = '#a38ae8' if lilac else '#dbe8ff'
+                lights.append({'p': [side * (x0 + (x1 - x0) * u), z0 + (164 - z0) * u, s], 'c': color, 's': 2.6, 'i': 0.65 if lilac else 1.25})
     right = forward.cross(Vector((0, 0, 1))).normalized()
     up = right.cross(forward).normalized()
     scale = height_px / (2*math.tan(math.radians(fov)/2))
@@ -205,20 +246,29 @@ def night_points(key, meta, eye, forward, fov, height_px):
             continue
         px = light['s'] * scale / depth
         is_lamp = light.get('k', 'lamp') == 'lamp'
-        radius = 0.5*max(3.5 if is_lamp else 2.2, px)*depth/scale
+        t = min(1.0, max(0.0, ((centre-eye).length-2200)/7800))
+        reach = 1 - t*t*(3-2*t) if is_lamp else 1
+        if reach == 0:
+            continue
+        min_px = 1 + 2.5*reach if is_lamp else 2.2
+        gain = light.get('i', 1)*1.2*min(1, max(0.62 if is_lamp else 0, px/min_px))*reach**2
+        radius = 0.5*max(min_px, px)*depth/scale
         if is_lamp:
             centre += (eye-centre) * min((0.9+depth/scale)/depth, 4/depth, 0.45)
-        verts, faces = groups.setdefault(light['c'], ([], []))
+        verts, faces, levels = groups.setdefault(light['c'], ([], [], []))
+        levels.extend([gain]*4)
         start = len(verts)
         for u, v in [(-1,-1), (1,-1), (1,1), (-1,1)]:
             verts.append(centre + radius*(right*u+up*v))
         faces.append(tuple(range(start, start+4)))
     objects = []
-    for color, (verts, faces) in groups.items():
+    for color, (verts, faces, levels) in groups.items():
         rgb = [((int(color[i:i+2],16)/255+0.055)/1.055)**2.4 for i in (1,3,5)]
-        m, bs = solid('LED '+color, rgb)
+        m, bs = solid('LED '+color, (0,0,0))
         bs.inputs['Emission Color'].default_value = (*rgb, 1)
-        bs.inputs['Emission Strength'].default_value = 3.0
+        attr = m.node_tree.nodes.new('ShaderNodeAttribute')
+        attr.attribute_name = 'lamp_gain'
+        m.node_tree.links.new(attr.outputs['Fac'], bs.inputs['Emission Strength'])
         nodes, links = m.node_tree.nodes, m.node_tree.links
         distance = nodes.new('ShaderNodeVectorMath')
         distance.operation = 'DISTANCE'
@@ -232,6 +282,8 @@ def night_points(key, meta, eye, forward, fov, height_px):
         links.new(distance.outputs['Value'], fade.inputs['Value'])
         links.new(fade.outputs[0], bs.inputs['Alpha'])
         obj = mesh('fixtures', verts, faces, m)
+        intensity = obj.data.attributes.new('lamp_gain', 'FLOAT', 'POINT')
+        intensity.data.foreach_set('value', [2.5*v for v in levels])
         uv = obj.data.uv_layers.new()
         uv.data.foreach_set('uv', [0,0,1,0,1,1,0,1]*len(faces))
         objects.append(obj)
@@ -327,21 +379,35 @@ def render(key):
     }[key]
     stage['foto_aci'] = match
     if key == 'bogazici':
-        stage['ortakoy'] = ((126,-592,23), (0,-625,37), 54)
+        # Orchestrator's settled free camera, converted from world east/south to the bridge frame.
+        cs, sn = math.cos(meta['heading']), math.sin(meta['heading'])
+        dx, dz = 4400-b['x'], -1700-b['z']
+        eye = np.array((cs*dx+sn*dz, sn*dx-cs*dz, 12.0))
+        hdg = math.radians(13.6)
+        sight = np.array((math.sin(hdg-meta['heading']), math.cos(hdg-meta['heading']), math.tan(math.radians(4.5))))
+        stage['foto_aci'], roll = (eye, eye+100*sight, 17), 0
+        stage['ortakoy'] = ((121,-580,21), (0,-646,36), 48)
+        stage['beylerbeyi'] = ((-125,619,27), (0,664,34), 50)
+        stage['kenar_ayagi'] = ((37,-732,42), (9,-757,46), 46)
     if key == 'fsm':
         stage['ankraj'] = ((-42,-705,77), (-19.4,-765,70), 38)
         stage['kutu_kiris'] = ((-27,-110,47), (4,-165,64), 51)
+    if key == 'yss':
+        stage['kiyi'] = ((-130,-550,64), (0,-666,9), 48)
     stage['gece'] = ((-H * 1.65, -H * 0.95, mid + 35), (0, 0, mid + 30), 43)
     stage['side300_night'] = stage['side300']
     stage['lowpass_night'] = stage['lowpass']
     stage['2km_night'] = ((-2050, 0, mid+15), (0,0,mid+20), 44)
     stage['6km_night'] = ((-6100, 0, mid+65), (0,0,mid+20), 38)
+    if key == 'bogazici':
+        stage['kule_night'] = stage['kule']
+        stage['10km_night'] = ((-10000,0,mid+120), (0,0,mid+20), 17)
     fixtures = []
     for view, (pos, look, fov) in stage.items():
         scene.render.resolution_x, scene.render.resolution_y = (1440, 960) if view == 'foto_aci' else (1280, 720)
         scene.cycles.use_denoising = view != 'gece' and not view.endswith('_night')
         if view == 'gece':
-            night_surfaces(key, sun, bg)
+            night_surfaces(key, sun, bg, meta['heading'])
         camera.location = pos
         orientation = (Vector(look) - Vector(pos)).to_track_quat('-Z', 'Y')
         if view == 'foto_aci':

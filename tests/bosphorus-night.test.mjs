@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {collapseLod, prepareLandmarkStandIn, prepareMaterials} from '../src/world-sf/landmarks.js';
+import {createLandmarks, collapseLod, prepareLandmarkStandIn, prepareMaterials} from '../src/world-sf/landmarks.js';
 
 function checkNight(root, expected, lod) {
   prepareLandmarkStandIn(root, lod, false);
@@ -56,6 +56,29 @@ test('prewarmed warning and road lamps retain their independent night controls',
   const flags = Array.from({length: emission.count}, (_, i) => emission.getW(i));
   assert.deepEqual(new Set(flags), new Set([0, 1]));
   assert.ok(merged.material.userData.uniforms.uLmLamp);
+});
+
+test('tower floodlights follow the live night factor and restore the YSS concrete fill at dawn', async () => {
+  const material = new THREE.MeshStandardMaterial({emissive: 0xcabda8, emissiveIntensity: 0.1});
+  material.name = 'bs_yss_0_tower_bridgeled';
+  const day = material.emissive.clone().multiplyScalar(material.emissiveIntensity);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+  const def = {id:'yss', base:'sea', heading:0, origin:{x:0,z:0}, shadows:false, lods:[{url:'tower',dist:2000}]};
+  const layer = await createLandmarks({nightK:1, scene, loader:{
+    loadJSON:async () => ({landmarks:[def]}), loadGLTF:async () => ({scene}),
+  }});
+  await layer.ready;
+  const shader = {uniforms:{}, vertexShader:'#include <begin_vertex>', fragmentShader:'#include <emissivemap_fragment>'};
+  material.onBeforeCompile(shader);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 20000);
+  for (const night of [0, 0.5, 1, 0]) {
+    layer.setNight(night);
+    layer.update(0.1, camera);
+    assert.equal(shader.uniforms.uTowerNight.value, night);
+    if (!night) assert.deepEqual(material.emissive.toArray(), day.toArray());
+  }
+  assert.match(shader.fragmentShader, /mix\(1\.0, wash, uTowerNight\)/);
 });
 
 const dir = new URL('../assets/ist/landmarks/',import.meta.url);
