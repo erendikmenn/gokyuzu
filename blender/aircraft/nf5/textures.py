@@ -373,6 +373,13 @@ def build(livery=None):
     LIV = None
     if livery:
         LIV = brand.display_livery('nf5', livery)
+        if livery == 'turkishstars':
+            # At the dorsal fillet the broad fin bounds also catch the nearly
+            # horizontal fuselage crown. It must receive the surrounding coat.
+            deck = (T.fin & (T.s < G.fin_le(2.30)) & (T.nz > .95)
+                    & (T.z <= T.fus_top(T.s) + .002))
+            T.fin[deck] = False
+            T.fus[deck] = True
         base = np.asarray(LIV.paint(T), np.float32)
         if livery == 'turkishstars':
             # On the aft stripe the old physical blend still spans several of
@@ -411,7 +418,7 @@ def build(livery=None):
     seam_ink[T.fin | T.tank] *= .52
     seam_ink[T.fus & (T.s < 5.9)] *= .72
     if livery == 'turkishstars':
-        title_field = LIV.starboard_title_field(T)
+        title_field = LIV.service_title_field(T)
         seam_ink *= 1 - title_field
         rivets *= 1 - title_field
     base *= ((1 - seam_ink * lines) * (1 - .23 * rivets))[:, None]

@@ -47,9 +47,12 @@ SPINE = '#8e9399'               # dorsal panel behind the canopy, lower aft swoo
 INK = '#202326'
 NUMBER = '46'                   # tip-tank number (tail number of 71-3046)
 POSITION = '7'                  # formation position on the spine (71-3046 flew as no. 7 in 2016)
-STARBOARD_TITLE_S = 10.81
-STARBOARD_TITLE_WIDTH = 1.72
-STARBOARD_TITLE_HEIGHT = .153
+# Station, printed width/height and extra letter spacing in metres. The English
+# capitals have the same stroke scale as the Turkish capitals without accents.
+SERVICE_TITLES = {
+    -1: ('TURKISH AIR FORCE', 10.89, 1.56, .127, .0098),
+    1: ('TÜRK HAVA KUVVETLERİ', 10.81, 1.72, .153, 0),
+}
 F_TEAM = '/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf'
 F_AF = '/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf'
 F_NUM = '/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf'
@@ -105,14 +108,23 @@ class Canvas:
         return im
 
 
-def text(t, cap_m, font, rgb, stroke_m=0):
+def text(t, cap_m, font, rgb, stroke_m=0, tracking_m=0):
     """Text image whose capital height is cap_m metres at PPM; returns (image, width in metres)."""
     probe = ImageFont.truetype(font, 400)
     _, tp, _, b = probe.getbbox('H')
     f = ImageFont.truetype(font, int(round(400 * cap_m * PPM / (b - tp))))
     asc, desc = f.getmetrics()
-    im = Image.new('RGBA', (int(f.getlength(t)) + 40, asc + desc + 40), (0, 0, 0, 0))
-    ImageDraw.Draw(im).text((20, 20), t, font=f, fill=tuple(rgb) + (255,), stroke_width=round(stroke_m * PPM))
+    tracking = tracking_m * PPM
+    w = round(f.getlength(t) + tracking * (len(t) - 1)) + 40
+    im = Image.new('RGBA', (w, asc + desc + 40), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    style = dict(font=f, fill=tuple(rgb) + (255,), stroke_width=round(stroke_m * PPM))
+    if tracking:
+        for i, ch in enumerate(t):
+            x = f.getlength(t[:i + 1]) - f.getlength(ch) + i * tracking
+            draw.text((20 + round(x), 20), ch, **style)
+    else:
+        draw.text((20, 20), t, **style)
     im = im.crop(im.getbbox())
     return im, im.width / PPM
 
@@ -233,13 +245,14 @@ def tank_number(side):
     return im
 
 
-def starboard_title_field(T):
-    """Boundary of the painted title, feathered across the adjacent panel weathering."""
-    half_width = STARBOARD_TITLE_WIDTH / 2
-    half_height = STARBOARD_TITLE_HEIGHT / 2
-    along = T.s01(half_width + .04, half_width, np.abs(T.s - STARBOARD_TITLE_S))
-    across = T.s01(half_height + .025, half_height, np.abs(T.z - 1.50))
-    return T.fus * (T.ny > .25) * along * across
+def service_title_field(T):
+    """Feather the panel weathering around the printed bounds on each flank."""
+    field = np.zeros(T.M, np.float32)
+    for side, (_, station, width, height, _) in SERVICE_TITLES.items():
+        along = T.s01(width / 2 + .04, width / 2, np.abs(T.s - station))
+        across = T.s01(height / 2 + .025, height / 2, np.abs(T.z - 1.50))
+        field += T.fus * (T.ny * side > .25) * along * across
+    return field
 
 
 def underwing_emblem():
@@ -331,7 +344,9 @@ def paint(T):
     hi2 = np.interp(s, ks[:12], [1.722, 1.745, 1.78, 1.84, 1.89, 1.92, 1.95, 1.99, 2.03, 2.06, 2.08, 2.30])
     hi2 = np.where(s > 10.95, 9.0, hi2)
     stripe = s01(lo2 - e, lo2 + e, z) * s01(hi2 + e, hi2 - e, z) * (s > 6.0) * (s < 13.97)
-    put(red, f * stripe * (side | (s > 10.6)))
+    # The stripe's height profile meets the deck around s=10.55. Carry that
+    # boundary across the crown as it rises past the side-facing texels.
+    put(red, f * stripe * (side | (s > 10.0)))
     put(red, f * (s > 13.40) * (ay < 0.235) * s01(1.53, 1.56, z))       # tail cone fairing
 
     # --- grey anti-glare band ahead of the windscreen: across the top at s 3.12-3.45, bowing aft down each side to
@@ -400,13 +415,10 @@ def paint(T):
     num, _ = text(POSITION, .38, F_NUM, hx('#92979a'))
     num = num.resize((round(.56 * PPM), num.height), Image.Resampling.LANCZOS)
     stars, starw = formation_stars()
-    for sd, words, team_width, service, service_width, station, height_m, stroke_m in (
-        (-1, ('TURKISH', 'STARS'), .86, 'TURKISH AIR FORCE', 1.56, 11.06, .112, 0),
-        (1, ('TÜRK', 'YILDIZLARI'), .90, 'TÜRK HAVA KUVVETLERİ', STARBOARD_TITLE_WIDTH,
-         STARBOARD_TITLE_S, STARBOARD_TITLE_HEIGHT, .0032),
-    ):
+    for sd, words, team_width in ((-1, ('TURKISH', 'STARS'), .86), (1, ('TÜRK', 'YILDIZLARI'), .90)):
+        service, station, service_width, height_m, tracking_m = SERVICE_TITLES[sd]
         team = team_name(words, fe)
-        lettering, _ = text(service, .115, F_AF, hx(INK), stroke_m=stroke_m)
+        lettering, _ = text(service, .115, F_AF, hx(INK), stroke_m=.0032, tracking_m=tracking_m)
         # Match the measured width without squashing the Turkish diacritics into the stripe.
         height = max(1, round(lettering.width * height_m / service_width))
         lettering = lettering.resize((lettering.width, height), Image.Resampling.LANCZOS)
