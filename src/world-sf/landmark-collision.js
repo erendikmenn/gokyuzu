@@ -33,8 +33,9 @@ export function createCollision(groundAt = () => 0) {
       const dx = x - p.cx, dz = z - p.cz;
       const lx = dx * p.c - dz * p.s, lz = dx * p.s + dz * p.c;
       if (Math.abs(lx) > p.hx || Math.abs(lz) > p.hz) return null;
-      out.top = p.cy + p.hy;
-      out.bot = p.bot;
+      const rise = (p.grade || 0) * lz;
+      out.top = p.cy + p.hy + rise;
+      out.bot = p.bot + rise;
       return out;
     }
     // capsule: interval of the segment parameter t whose horizontal distance to (x, z) is <= r
@@ -66,17 +67,17 @@ export function createCollision(groundAt = () => 0) {
     prims,
     /** A primitive exported by exportPrims (its extents were resolved against the page's terrain at build time). */
     insertRaw(p) { insert(p, p.bb[0], p.bb[1], p.bb[2], p.bb[3]); },
-    addBox(cx, cy, cz, hx, hy, hz, yaw, name) {
+    addBox(cx, cy, cz, hx, hy, hz, yaw, name, grade = 0) {
       const c = Math.cos(yaw), s = Math.sin(yaw);
       const ex = Math.abs(hx * c) + Math.abs(hz * s), ez = Math.abs(hx * s) + Math.abs(hz * c);
-      // highest ground under the footprint (center + corners)
+      // Compare the terrain at the centre and corners to the underside at each station.
       let g = ground(cx, cz);
       for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         const lx = sx * hx, lz = sz * hz;
-        g = Math.max(g, ground(cx + lx * c + lz * s, cz - lx * s + lz * c));
+        g = Math.max(g, ground(cx + lx * c + lz * s, cz - lx * s + lz * c) - grade * lz);
       }
       const bottom = cy - hy;
-      insert({ t: 0, cx, cy, cz, hx, hy, hz, c, s, name, bot: bottom > g + FLOAT_CLEARANCE ? bottom : -Infinity },
+      insert({ t: 0, cx, cy, cz, hx, hy, hz, c, s, name, grade, bot: bottom > g + FLOAT_CLEARANCE ? bottom : -Infinity },
         cx - ex, cz - ez, cx + ex, cz + ez);
     },
     addCapsule(ax, ay, az, bx, by, bz, r, name, solid = false) {
@@ -125,8 +126,16 @@ export function createCollision(groundAt = () => 0) {
             const dx = x - p.cx, dz = z - p.cz, dy = y - p.cy;
             const lx = dx * p.c - dz * p.s, lz = dx * p.s + dz * p.c;
             const qx = lx - Math.max(-p.hx, Math.min(p.hx, lx));
-            const qy = dy - Math.max(-p.hy, Math.min(p.hy, dy));
-            const qz = lz - Math.max(-p.hz, Math.min(p.hz, lz));
+            let station = Math.max(-p.hz, Math.min(p.hz, lz));
+            const height = dy - (p.grade || 0) * station;
+            let qy = height - Math.max(-p.hy, Math.min(p.hy, height));
+            if (qy && p.grade) {
+              // Closest point on the sloped roof or soffit, clipped to its two ends.
+              const face = Math.sign(qy) * p.hy;
+              station = Math.max(-p.hz, Math.min(p.hz, (lz + p.grade * (dy - face)) / (1 + p.grade*p.grade)));
+              qy = dy - p.grade * station - face;
+            }
+            const qz = lz - station;
             if (qx * qx + qy * qy + qz * qz <= r * r) return p.name;
           } else {
             const ux = p.bx - p.ax, uy = p.by - p.ay, uz = p.bz - p.az;

@@ -24,30 +24,49 @@ function createGlow(maxCount, night = false) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+  if (night) geo.setAttribute('aBridge', new THREE.BufferAttribute(new Float32Array(maxCount), 1));
   geo.setDrawRange(0, 0);
   const mat = new THREE.ShaderMaterial({
     uniforms: { uScale: { value: 800 }, uMinPx: { value: 2.2 } },
     vertexShader: /* glsl */`
       attribute vec3 aColor; attribute float aSize;
+#ifdef LM_NIGHT
+      attribute float aBridge;
+      varying float vBridge, vBridgeReach;
+#endif
       uniform float uScale; uniform float uMinPx;
       varying vec3 vColor; varying float vFade;
       #include <common>
       #include <logdepthbuf_pars_vertex>
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_Position = projectionMatrix * mv;
         float px = aSize * uScale / max(-mv.z, 0.1);
+        float minPx = uMinPx;
 #ifdef LM_NIGHT
-        vFade = clamp(px / uMinPx, 0.0, 1.0);   // (night: a light smaller than the minimum sprite dims with its size, no 35 % floor)
+        vBridge = aBridge;
+        vBridgeReach = 1.0;
+        if (aBridge > 0.5 && mv.z < -0.1) {
+          // The fixture lies inside a luminaire or a rope widened by half a pixel.
+          // Move its depth to the near skin along the sightline, preserving screen XY and terrain occlusion.
+          vBridgeReach = 1.0 - smoothstep(2200.0, 10000.0, length(mv.xyz));
+          float lift = min(0.9 + (-mv.z) / uScale, 4.0);
+          mv.xyz *= 1.0 - min(lift / (-mv.z), 0.45);
+          minPx = mix(1.0, 3.5, vBridgeReach);
+        }
+        vFade = clamp(px / minPx, aBridge * 0.62, 1.0);
 #else
         vFade = clamp(px / uMinPx, 0.35, 1.0);
 #endif
-        gl_PointSize = clamp(px, uMinPx, 256.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp(px, minPx, 256.0);
         vColor = aColor;
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: /* glsl */`
       varying vec3 vColor; varying float vFade;
+#ifdef LM_NIGHT
+      varying float vBridge, vBridgeReach;
+#endif
       #include <common>
       #include <logdepthbuf_pars_fragment>
       void main() {
@@ -56,16 +75,24 @@ function createGlow(maxCount, night = false) {
         float r = length(d) * 2.0;
         if (r > 1.0) discard;
         float halo = exp(-r * r * 5.0);
-        float core = smoothstep(0.32, 0.0, r);
+        float core = 1.0 - smoothstep(0.0, 0.32, r);
+#ifdef LM_NIGHT
+        if (vBridge > 0.5) {
+          halo *= 1.0 - smoothstep(0.78, 1.0, r);
+          core = 1.0 - smoothstep(0.12, 0.55, r);
+        }
+#endif
         gl_FragColor = vec4(vColor * (halo * 0.9 + core * 1.6) * vFade, 1.0);
 #ifdef LM_NIGHT
         #include <colorspace_fragment>
+        // SRC_ALPHA, ONE blending: dim even overlapping sRGB cores at long range.
+        gl_FragColor.a *= vBridgeReach * vBridgeReach;
 #endif
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
   });
   // night (docs/visual/gece.md "bridge"): aColor is linear (THREE.Color converts the hex colours) but was written to
-  // the sRGB framebuffer as is, too dark and too saturated; the night program converts it (and drops the 35 % floor)
+  // the sRGB framebuffer as is, too dark and too saturated; the night program converts it.
   if (night) { mat.defines = { LM_NIGHT: 1 }; mat.customProgramCacheKey = () => 'lm-glow-night'; }
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;
@@ -77,11 +104,15 @@ function createGlow(maxCount, night = false) {
   return {
     points, lights,
     clear() { lights.length = 0; geo.setDrawRange(0, 0); },
-    add(worldPos, color, sizeM, period, duty, phase, intensity, kind) {
+    add(worldPos, color, sizeM, period, duty, phase, intensity, kind, bridgeFixture) {
       if (lights.length >= maxCount) return;
       const i = lights.length;
       pos.set([worldPos.x, worldPos.y, worldPos.z], i * 3);
       size[i] = sizeM;
+      if (night) {
+        geo.attributes.aBridge.setX(i, bridgeFixture ? 1 : 0);
+        geo.attributes.aBridge.needsUpdate = true;
+      }
       const c = new THREE.Color(color);
       lights.push({ r: c.r, g: c.g, b: c.b, period, duty, phase, intensity, kind });
       geo.setDrawRange(0, lights.length);
@@ -117,15 +148,17 @@ function createGlow(maxCount, night = false) {
 // span). The cable is a parabola from the tower saddle (the towers' top obstruction lights: x, y, ±half) down to just
 // above the deck at mid-span; x narrows from the saddle to the deck edge. Cool white, ~10 m apart.
 const NECKLACE = {
-  bogazici: { half: 537, saddleX: 18.5, saddleY: 164, midX: 16.7, midY: 71, step: 10 },
-  fsm: { half: 545, saddleX: 21.5, saddleY: 164, midX: 19.5, midY: 71, step: 10 },
+  bogazici: { half: 537, saddleX: 16.5, saddleY: 164, midX: 15.3, midY: 71, step: 10 },
+  fsm: { half: 545, saddleX: 19.4, saddleY: 164, midX: 17.6, midY: 70.5, step: 10 },
 };
 function necklaceLights(n) {
   const out = [], cnt = Math.round(2 * n.half / n.step);
   for (const side of [-1, 1]) {
     for (let i = 1; i < cnt; i++) {
       const z = -n.half + (2 * n.half * i) / cnt, u = (z / n.half) ** 2;
-      out.push({ p: [side * (n.midX + (n.saddleX - n.midX) * u), n.midY + (n.saddleY - n.midY) * u, z], c: '#dbe8ff', s: 2.2, i: 0.9, k: 'lamp' });
+      // FSM: saturated violet / blue pearls (pastels clip to white under the core gain and read as the white tower wash)
+      const lilac = n === NECKLACE.fsm && i % 3 !== 0;
+      out.push({ p: [side * (n.midX + (n.saddleX - n.midX) * u), n.midY + (n.saddleY - n.midY) * u, z], c: lilac ? '#7a3cff' : n === NECKLACE.fsm ? '#2f6bff' : '#dbe8ff', s: n === NECKLACE.fsm ? 3.0 : 2.6, i: n === NECKLACE.fsm ? 1.45 : 1.25, k: 'lamp' });
     }
   }
   return out;
@@ -135,20 +168,23 @@ function necklaceLights(n) {
 
 // ---------------------------------------------------------------------------------------------- materials
 // Thin ropes (suspenders, hand ropes) are centimetres wide: without MSAA they break into dashes at a distance.
-// *_cable materials push their vertices out along the normal so that a rope stays about 1 px wide (fades out at 4 km).
+// *_cable materials push their vertices out along the normal by up to one pixel across the rope.
 const ROPE = { uLmPixel: { value: 0.001 } };
 function widenRopes(m) {
+  // The Bosphorus cards keep their physical diameters through LOD1 (4.2 km).
+  const fadeScale = { value: m.name.startsWith('bs_') ? 0.5 : 1 };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uLmPixel = ROPE.uLmPixel;
-    sh.vertexShader = 'uniform float uLmPixel;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uLmFadeScale = fadeScale;
+    sh.vertexShader = 'uniform float uLmPixel, uLmFadeScale;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       {
         vec4 lmView = modelViewMatrix * vec4(transformed, 1.0);
         float lmDist = max(-lmView.z, 0.0);
-        transformed += normalize(objectNormal) * (lmDist * uLmPixel * 0.5) * (1.0 - smoothstep(2500.0, 4000.0, lmDist));
+        transformed += normalize(objectNormal) * (lmDist * uLmPixel * 0.5) * (1.0 - smoothstep(2500.0, 4000.0, lmDist * uLmFadeScale));
       }`);
   };
   m.customProgramCacheKey = () => 'lm-rope';
-  m.userData.uniforms = { uLmPixel: ROPE.uLmPixel };   // (node path: read by src/world-sf/node/ports.js)
+  m.userData.uniforms = { uLmPixel: ROPE.uLmPixel, uLmFadeScale: fadeScale };
 }
 
 function applyShadows(root, cast, receive) {
@@ -206,30 +242,76 @@ function refreshProxy(obj) {
 }
 
 /** Shader pre-warm stand-in (world index.js): the material / shadow processing a landmark LOD `lod` gets. */
-export function prepareLandmarkStandIn(obj, lod, shadowsOn) {
-  prepareMaterials(obj, { warn: [], lamp: [] }, { shadows: shadowsOn && lod < 2, cast: shadowsOn && lod === 0 });
+export function prepareLandmarkStandIn(obj, lod, shadowsOn, nightBridge = false) {
+  const sink = { warn: [], lamp: [], bridge: nightBridge ? new Map() : null };
+  prepareMaterials(obj, sink, { shadows: shadowsOn && lod < 2, cast: shadowsOn && lod === 0 });
 }
 
-function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
+export function bridgeNightEnabled(ctx) {
+  return ctx.nightK > 0 && NIGHTFX.bridge && !ctx.renderer?.isWebGPURenderer;
+}
+
+export function prepareMaterials(root, sink, { shadows = true, cast = shadows } = {}) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = cast;
     o.receiveShadow = shadows;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     for (const m of mats) {
+      const n = m.name || '';
+      if (n.includes('_emit')) {
+        m.userData.baseEmissive ??= m.emissiveIntensity;
+        const emitters = n.includes('warn') ? sink.warn : sink.lamp;
+        if (!emitters.includes(m)) emitters.push(m);
+      }
+      // A prewarmed or shared material may already be prepared when the live night sink sees it.
+      if (sink.bridge && !sink.bridge.has(m) &&
+          (n.endsWith('_bridgeled') || (n.startsWith('bs_yss_') && n.endsWith('_cable')))) {
+        // Tower flood colour per bridge (docs/visual/gece.md "bridge"): the three must read apart at night, so only YSS
+        // keeps red towers; 15 Temmuz is washed warm white, FSM cool white (red stays on the blinking obstruction lights).
+        const towerColor = n.startsWith('bs_bogazici_') ? 0xffd2a0 : n.startsWith('bs_fsm_') ? 0xd6e2ff : 0xfa2534;
+        const whiteTower = n.endsWith('tower_bridgeled') && towerColor !== 0xfa2534;
+        let color = towerColor;
+        if (n.endsWith('_edge_bridgeled')) color = n.startsWith('bs_fsm_') ? 0xd4bbff : 0xff2921;
+        if (n.endsWith('_suspender_cable')) color = 0x383842;
+        const day = m.userData.bridgeDay ??= m.emissive.clone().multiplyScalar(m.emissiveIntensity).toArray();
+        // (a white wash adds to a light albedo: weaker than the red so the panels and portals still read)
+        const night = new THREE.Color(color).multiplyScalar(n.endsWith('_edge_bridgeled') ? 1.35 : whiteTower ? 0.42 : 0.82);
+        m.emissive.fromArray(day);
+        m.emissiveIntensity = 1;
+        let towerNight;
+        if (n.endsWith('_tower_bridgeled')) {
+          towerNight = m.userData.towerNight ??= { value: 0 };
+          const panels = n.startsWith('bs_bogazici_');
+          const base = n.startsWith('bs_fsm_') ? 63 : 4;
+          const top = n.startsWith('bs_yss_') ? 330 : 165;
+          m.onBeforeCompile = sh => {
+            sh.uniforms.uTowerNight = towerNight;
+            sh.vertexShader = 'varying float vTowerWash;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+              `#include <begin_vertex>
+               float h = (modelMatrix * vec4(position, 1.0)).y;
+               vTowerWash = mix(1.32, 0.48, smoothstep(${base}.0, ${top}.0, h));
+               ${panels ? 'vTowerWash *= 0.55 + 0.45 * abs(dot(normalize(mat3(modelMatrix) * normal), normalize(vec3(0.70, 0.16, -0.67))));' : ''}`);
+            sh.fragmentShader = 'varying float vTowerWash; uniform float uTowerNight;\n' + sh.fragmentShader.replace(
+              '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+               float wash = vTowerWash;
+               ${panels ? 'wash *= clamp(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * 1.35, 0.22, 1.0);' : ''}
+               totalEmissiveRadiance *= mix(1.0, wash, uTowerNight);`);
+          };
+          m.customProgramCacheKey = () => `lm-tower-wash-${base}-${top}-${panels}`;
+          m.needsUpdate = true;
+        }
+        sink.bridge.set(m, { day: new THREE.Color().fromArray(day), night, towerNight });
+      }
       if (m.userData.__lmPrepared) continue;
       m.userData.__lmPrepared = true;
-      const n = m.name || '';
       if (n.endsWith('_clip')) {
         m.transparent = false; m.alphaTest = 0.5; m.side = THREE.DoubleSide; m.depthWrite = true;
         m.alphaToCoverage = true;
       }
       if (n.endsWith('_blend')) { m.transparent = true; m.depthWrite = false; }
-      if (n.includes('_emit')) {
-        m.userData.baseEmissive = m.emissiveIntensity;
-        if (n.includes('warn')) sink.warn.push(m); else sink.lamp.push(m);
-      }
       if (n.includes('_glass')) { m.envMapIntensity = 1.4; }
+      if (n.startsWith('bs_') && n.endsWith('_road') && m.map) m.map.anisotropy = 8;
       if (n.endsWith('_cable')) widenRopes(m);
     }
   });
@@ -268,11 +350,11 @@ function farMaterial(side) {
   return m;
 }
 /** Can this mesh join its LOD's merged far mesh? (see above) */
-function farMergeable(o) {
+function farMergeable(o, bridgeMaterials) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.userData.lmFar) return false;
   const m = o.material, g = o.geometry, n = m.name || '';
   if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.alphaTest > 0 || m.opacity < 1 || m.flatShading || m.wireframe) return false;
-  if (n.endsWith('_cable') || n.endsWith('_clip') || n.endsWith('_blend') || n.includes('_glass') || n.includes('warn')) return false;
+  if (bridgeMaterials?.has(m) || n.endsWith('_cable') || n.endsWith('_clip') || n.endsWith('_blend') || n.includes('_glass') || n.includes('warn')) return false;
   if (m.envMapIntensity !== 1 || !m.toneMapped || !m.fog || m.visible === false || m.polygonOffset || !m.depthWrite || !m.depthTest || !m.colorWrite || m.blending !== THREE.NormalBlending) return false;
   if (!o.visible || o.renderOrder || !o.frustumCulled || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return false;
   for (const k of TEX_SLOTS) if (m[k]) return false;
@@ -285,13 +367,13 @@ const _col = new THREE.Vector3();
  *  thing only when the mesh → LOD transform keeps Y as it is (no tilt, no Y scale). */
 function anchorKeepsY(M) { _col.setFromMatrixColumn(M, 1); return Math.abs(_col.x) < 1e-6 && Math.abs(_col.y - 1) < 1e-6 && Math.abs(_col.z) < 1e-6; }
 /** Merge the mergeable meshes of an LOD object into one far mesh per face side; returns the draw calls saved. */
-function collapseLod(obj) {
+export function collapseLod(obj, bridgeMaterials) {
   obj.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
   const bySide = new Map();
   const M = new THREE.Matrix4(), N = new THREE.Matrix3(), p = new THREE.Vector3(), nv = new THREE.Vector3(), c = new THREE.Color();
   obj.traverse((o) => {
-    if (!farMergeable(o) || o.userData.shadowProxy) return;
+    if (!farMergeable(o, bridgeMaterials) || o.userData.shadowProxy) return;
     if (o.geometry.attributes._anchor && !anchorKeepsY(M.multiplyMatrices(inv, o.matrixWorld))) return;
     const k = o.material.side; if (!bySide.has(k)) bySide.set(k, []); bySide.get(k).push(o);
   });
@@ -526,7 +608,7 @@ class Landmark {
       const f = this.shadowFlags(i);
       prepareMaterials(obj, this.sink, { shadows: f.receive, cast: f.cast });
       if (this.inst) obj = this.instantiate(obj);
-      else if (FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
+      else if (FAR.enabled) { const t0 = performance.now(); FAR.saved += collapseLod(obj, this.sink.bridge); FAR.ms += performance.now() - t0; }   // one draw call for the untextured materials
       if (this.def.anchored) this.applyAnchors(obj);
       if (i === 0 && !this.inst && PROXY.enabled && this.def.shadows !== false) buildProxy(obj, this.ctx.renderer, f.cast);   // (before hiding)
       obj.visible = false;
@@ -641,8 +723,16 @@ export async function createLandmarks(ctx) {
     qs.traffic = q.id === 'low' ? 0.35 : q.id === 'medium' ? 0.7 : 1;
   };
   readQuality(ctx.quality);
-  const nightBridge = ctx.nightK > 0 && NIGHTFX.bridge && !(ctx.renderer && ctx.renderer.isWebGPURenderer);   // (WebGL only, like the rest of the night look)
-  if (nightBridge) for (const def of index.landmarks) if (NECKLACE[def.id]) def.lights = [...(def.lights || []), ...necklaceLights(NECKLACE[def.id])];
+  const nightBridge = bridgeNightEnabled(ctx);
+  if (nightBridge) {
+    sink.bridge = new Map();
+    for (const def of index.landmarks) {
+      const necklace = NECKLACE[def.id];
+      if (necklace || def.bridgeLights) def.lights = [
+        ...(def.lights || []), ...(def.bridgeLights || []), ...(necklace ? necklaceLights(necklace) : []),
+      ];
+    }
+  }
   const items = index.landmarks.map((def) => new Landmark(def, ctx, root, sink, qs));
   const groundAt = (x, z) => (ctx.terrain ? ctx.terrain.getHeight(x, z) : 0);
   let collision = createCollision(groundAt);
@@ -672,7 +762,7 @@ export async function createLandmarks(ctx) {
           const nm = p.n || def.name;
           if (p.t === 'box') {
             q.set(p.c[0], p.c[1] + dy(p), p.c[2]).applyMatrix4(world);
-            collision.addBox(q.x, q.y, q.z, p.h[0] * sc, p.h[1] * sc, p.h[2] * sc, yawI + (p.yaw || 0), nm);
+            collision.addBox(q.x, q.y, q.z, p.h[0] * sc, p.h[1] * sc, p.h[2] * sc, yawI + (p.yaw || 0), nm, p.grade);
           } else if (p.t === 'cap') {
             const s = dy(p);
             const a = new THREE.Vector3(p.a[0], p.a[1] + s, p.a[2]).applyMatrix4(world);
@@ -682,7 +772,7 @@ export async function createLandmarks(ctx) {
         }
         for (const L of def.lights || []) {
           q.set(L.p[0], L.p[1] + dy(L), L.p[2]).applyMatrix4(world);
-          glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn');
+          glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn', def.bridgeLights && L.k === 'lamp');
         }
         for (const poly of def.clear || []) clear.push(poly.map((p) => { q.set(p[0], 0, p[1]).applyMatrix4(world); return [q.x, q.z]; }));
       }
@@ -766,6 +856,10 @@ export async function createLandmarks(ctx) {
         night = THREE.MathUtils.clamp((0.12 - el) / 0.2, 0, 1);
       }
       for (const m of sink.lamp) m.emissiveIntensity = m.userData.baseEmissive * (0.02 + night);
+      if (nightBridge) for (const [m, colors] of sink.bridge) {
+        m.emissive.lerpColors(colors.day, colors.night, night);
+        if (colors.towerNight) colors.towerNight.value = night;
+      }
       FAR.lamp.value = 0.02 + night;   // (merged far LODs: the same lamp factor)
       const blinkOn = ((t / 1.5) % 1) < 0.5;
       for (const m of sink.warn) m.emissiveIntensity = m.userData.baseEmissive * (blinkOn ? 1 : 0.05);

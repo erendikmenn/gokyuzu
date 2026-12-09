@@ -43,12 +43,13 @@ registerObjectPort('sf-landmark-lights', (points) => {
   return finish();
 }, 'sf landmark lights');
 
-// ropes (widenRopes): pushed out along the normal so a rope stays about 1 px wide, fading the push out at 4 km
+// ropes (widenRopes): match the WebGL pixel expansion and per-material fade distance
 registerPort('lm-rope', (m, key, convert) => {
   const nm = convert(m);
   const uLmPixel = UD('uLmPixel', 'float');
   const dist = max(modelViewMatrix.mul(vec4(positionLocal, 1)).z.negate(), 0);
-  nm.positionNode = positionLocal.add(normalize(normalLocal).mul(dist.mul(uLmPixel).mul(0.5)).mul(float(1).sub(smoothstep(2500, 4000, dist))));
+  const fadeDist = dist.mul(UD('uLmFadeScale', 'float'));
+  nm.positionNode = positionLocal.add(normalize(normalLocal).mul(dist.mul(uLmPixel).mul(0.5)).mul(float(1).sub(smoothstep(2500, 4000, fadeDist))));
   return nm;
 }, 'landmark ropes', { refresh: 'observe' });
 

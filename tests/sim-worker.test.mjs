@@ -166,6 +166,12 @@ function makeTree(seed, depth = 3, holes = 0.3, RX = -5000, RZ = -3000, ROOT = 1
   const s1 = { ...L.spanAt(0, 0) }, s2 = { ...L.spanAt(300, 0) };
   check('landmark-collision.js: grounded vs floating extents, a primitive over several cells hit once, capsule top',
     s1.bottom === -Infinity && s1.top === 100 && s2.bottom === 58 && s2.top === 62 && L.heightAt(0, 500) === 93 && L.hitTest(300, 60, 0, 1) === 'köprü' && L.hitTest(300, 40, 0, 1) === null && L.hitTest(0, 50, 0, 1) === 'kule');
+  L.addBox(600, 50, 0, 3, 1, 10, Math.PI/2, 'eğim', 0.5); // local +Z runs along world +X
+  const slope = L.spanAt(606, 0);
+  check('sloped box queries follow the deck, including sphere contacts normal to its faces and at its end',
+    slope.bottom === 52 && slope.top === 54 && L.heightAt(606,0) === 54 &&
+    L.hitTest(606,55.1,0,1) === 'eğim' && L.hitTest(606,55.2,0,1) === null &&
+    L.hitTest(606,50.9,0,1) === 'eğim' && L.hitTest(611,56,0,1) === 'eğim' && L.hitTest(611,56.1,0,1) === null);
 }
 
 // ---- 3. the worker's world mirror: fed from the page's stores, answers like them --------------------------------------
@@ -217,7 +223,7 @@ async function makePageWorld(seed) {
     lc = createCollision((x, z) => terrain.getHeight(x, z));
     for (let k = 0; k < 25; k++) { const x = -6000 + r() * 12000, z = -6000 + r() * 12000; lc.addBox(x, 40 + r() * 60, z, 10 + r() * 30, 5 + r() * 40, 8 + r() * 30, r() * 6, `yapı ${k}`); }
     for (let k = 0; k < 10; k++) { const x = -6000 + r() * 12000, z = -6000 + r() * 12000; lc.addCapsule(x, 5 + r() * 100, z, x + r() * 300, 5 + r() * 100, z + r() * 300, 1 + r() * 4, `kablo ${k}`); }
-    for (let k = 0; k < 10; k++) { const x = -6000 + r() * 12000, z = -6000 + r() * 12000, g = terrain.getHeight(x, z); lc.addBox(x, g + 60, z, 80, 3, 15, r() * 6, `köprü ${k}`); }   // floating decks
+    for (let k = 0; k < 10; k++) { const x = -6000 + r() * 12000, z = -6000 + r() * 12000, g = terrain.getHeight(x, z); lc.addBox(x, g + 60, z, 80, 3, 15, r() * 6, `köprü ${k}`, (k-5)*0.05); }   // floating decks
     if (lq.sink) lq.sink({ t: 'lm', lazy: () => exportPrims(lc) });
   };
   buildLandmarks();
