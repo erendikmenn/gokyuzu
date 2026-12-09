@@ -33,6 +33,7 @@ import { landingChallenges, endLabel } from './landing-challenges.js';
 import { noteActivity, noteLanding, applyAccent, streakLine } from '../retention/activity.js';
 import { weeklyFor, weekWritable } from '../retention/weekly.js';
 import { submitQuiet } from '../retention/lb.js';
+import { flightLiveryFor } from '../net/flight-livery.js';
 import { boardFor } from '../retention/boards.js';
 import { suggestInstall } from '../retention/install.js';
 import { resultOpen } from '../retention/result-flag.js';
@@ -202,7 +203,7 @@ export function createFreeFlightChallenges(ctx) {
   function resultExtras(e, r, prog = null) {
     return {
       newBest: prog ? prog.newBest : false, prevBest: prog ? prog.prevBest : 0, best: progress[resultKey(e, r)] || null,
-      submit: r.ok && !r.submitted ? { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, assisted: !!r.assisted } : null,
+      submit: r.ok && !r.submitted ? { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted } : null,
       onPlay: () => playMission(e.id),
       // (the run's own day: an answer arriving after İstanbul midnight must not mark tomorrow's key)
       onSubmitted: (res) => { r.submitted = true; submitted.add(submissionKey(resultKey(e, r), e.board, r.assisted, r.score), res && res.best ? res.best.score : null); },
@@ -319,7 +320,7 @@ export function createFreeFlightChallenges(ctx) {
     // done / fail
     const r = data;
     if (e.def.objective && e.def.objective.profile && landing && landing.setProfile) landing.setProfile(null);
-    const prog = recordChallenge(resultKey(e, r), { ok: r.ok, score: r.score, stars: r.stars, ac, assisted: !!r.assisted, board: e.board,
+    const prog = recordChallenge(resultKey(e, r), { ok: r.ok, score: r.score, stars: r.stars, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted, board: e.board,
       sec: Number.isFinite(r.time) ? r.time : null, range: boardScoreRange(set, e.def) }, set.map);
     progress = loadChallengeProgress(set.map);
     session.push(r);
@@ -364,7 +365,7 @@ export function createFreeFlightChallenges(ctx) {
       if (worth && !x.r.submitted) {
         // (sent while in flight; a failed POST is kept, with its payload, for "Sıralama")
         const r = x.r, pk = resultKey(x.e, r), k = submissionKey(pk, x.e.board, r.assisted, r.score);
-        const o = { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, assisted: !!r.assisted };
+        const o = { score: r.score, stars: r.stars, sec: r.time == null ? undefined : r.time, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted };
         r.submitted = true;
         submitted.quiet(pk, k, o, () => submitQuiet({ board: boardFor(x.e.board, r.assisted), day: r.day || '', ...o }), r.day || '')
           .then((res) => { if (!res) r.submitted = false; });

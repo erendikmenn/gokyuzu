@@ -195,7 +195,7 @@ export function createInput(target = globalThis.window) {
     down.delete(code);
     if (code === 'Space') spaceFlare = false;
     // macOS does not send keyup for keys released while Cmd is held
-    if (e.code === 'MetaLeft' || e.code === 'MetaRight') { down.clear(); pressedAs.clear(); }
+    if (e.code === 'MetaLeft' || e.code === 'MetaRight') releaseAll();   // (Cmd + Space: the flare key too)
     if (HANDLED.has(code)) e.preventDefault();
     // speedbrake held longer than LONG_PRESS behaves as a momentary switch: retract on release
     if (ACTION_KEYS[code] === 'speedbrake' && speedbrakeDownAt >= 0) {
@@ -302,7 +302,7 @@ export function createInput(target = globalThis.window) {
     state.roll = clamp(kb.roll + (gp ? gp.roll : 0) + touch.roll, -1, 1);
     state.yaw = clamp(kb.yaw + (gp ? gp.yaw : 0) + touch.yaw, -1, 1);
     state.brake = clamp(Math.max(kb.brake, gp ? gp.brake : 0, touch.brake), 0, 1);
-    if (!flareKey()) { spaceFlare = false; padFlare = false; }
+    // (a Space / A press that began in the air stays the flare key after touchdown, never the brake, until released)
     // a tap shorter than a frame stays in state.flare until the game takes it (flareTaken(), each simulation step: the
     // pacer may draw refreshes without a step)
     if (touch.flareTap) { flareTap = true; touch.flareTap = false; }
@@ -433,7 +433,7 @@ export function createInput(target = globalThis.window) {
       buildBindings();
     },
     /** Flares on this aircraft (fighters, src/app/flares.js hasFlares): Space / A in the air is the flare key. */
-    setFlares(on) { const v = !!on; if (v !== flaresOn) { flaresOn = v; buildBindings(); } },
+    setFlares(on) { const v = !!on; if (v !== flaresOn) { flaresOn = v; if (!v) { spaceFlare = false; padFlare = false; } buildBindings(); } },
     /** A simulation step has read state.flare: a latched short tap is used up. */
     flareTaken() { flareTap = false; },
     /** In the air (main.js, every frame): the flare key works there only. */

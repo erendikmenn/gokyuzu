@@ -9,7 +9,7 @@ globalThis.localStorage = {
   clear: () => mem.clear(), key: (i) => [...mem.keys()][i] ?? null, get length() { return mem.size; },
 };
 const { SF_CATALOG } = await import('../src/missions/catalog.js');
-const { recordChallenge, loadChallengeProgress } = await import('../src/missions/challenges.js');
+const { recordChallenge, loadChallengeProgress, submittableBest } = await import('../src/missions/challenges.js');
 
 const rows = [];
 const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
@@ -51,6 +51,20 @@ for (const [what, val] of BAD_FFC) {
   const r = tryRun(() => recordChallenge('bridge', { ok: true, score: 1500, stars: 2, ac: 'f16' }));
   const p = tryRun(() => loadChallengeProgress());
   check(`challenges store, ${what}: the result is recorded, no throw`, !r.err && !p.err && p.v.bridge && p.v.bridge.best === 1500, r.err || p.err || JSON.stringify(p.v));
+}
+
+{   // the display livery a best was flown with is kept with it: "Sıralama" opened later (another flight, a reload) sends it
+  mem.clear();
+  recordChallenge('bridge', { ok: true, score: 1500, stars: 2, ac: 'f16', lv: 'soloturk', board: 'ff-bridge' });
+  const a = submittableBest(loadChallengeProgress().bridge, 'ff-bridge');
+  check('challenge best keeps its display livery (lv) for the board', a && a.lv === 'soloturk' && a.score === 1500, JSON.stringify(a));
+  recordChallenge('bridge', { ok: true, score: 1600, stars: 2, ac: 'f16', board: 'ff-bridge' });
+  const b = submittableBest(loadChallengeProgress().bridge, 'ff-bridge');
+  check('a better run in the standard paint: its best has no livery', b && b.score === 1600 && b.lv === null, JSON.stringify(b));
+  mem.clear();
+  localStorage.setItem('gokyuzu.ffc', JSON.stringify({ v: 1, e: { bridge: { best: 900, stars: 1, runs: 1, done: true, ac: 'f16' } } }));
+  const c = submittableBest(loadChallengeProgress().bridge, 'ff-bridge');
+  check('an older record (no lv): standard paint', !c || c.lv === null, JSON.stringify(c));
 }
 
 let failed = 0;

@@ -569,6 +569,19 @@ check('client: day normalized', calls[calls.length - 1].url === '/api/top?missio
   client.setFlightLivery('f16', '');
   await client.submitScore({ mission: 'ggb-ring', score: 10, stars: 0, ac: 'f16' });
   check('client lv: standard paint → none', !('lv' in JSON.parse(calls[calls.length - 1].init.body)));
+  // a result kept from an earlier flight (a failed quiet submission offered again) sends its own livery, not the one
+  // flown now: null = the standard paint (Codex P2: a standard F-16 score retried on a SoloTürk flight)
+  client.setFlightLivery('f16', 'soloturk');
+  await client.submitScore({ mission: 'ggb-ring', score: 11, stars: 1, ac: 'f16', lv: null });
+  check('client lv: kept result with lv null → none even on a display-livery flight', !('lv' in JSON.parse(calls[calls.length - 1].init.body)));
+  client.setFlightLivery('f16', '');
+  await client.submitScore({ mission: 'ggb-ring', score: 12, stars: 1, ac: 'f16', lv: 'soloturk' });
+  check('client lv: kept result with its own lv → sent on a standard-paint flight', JSON.parse(calls[calls.length - 1].init.body).lv === 'soloturk');
+  const fl = await import('../src/net/flight-livery.js');
+  client.setFlightLivery('f16', 'soloturk');
+  check('flightLiveryFor: the flight\'s aircraft → its livery, another → null', fl.flightLiveryFor('f16') === 'soloturk' && fl.flightLiveryFor('nf5') === null);
+  client.setFlightLivery('f16', '');
+  check('flightLiveryFor: standard paint → null', fl.flightLiveryFor('f16') === null);
   const t = await client.topScores({ mission: 'ggb-ring' });
   check('client lv: old entries have no lv (shown as the aircraft)', t && t.entries.some((e) => !('lv' in e)) && t.entries.some((e) => e.lv === 'soloturk'), JSON.stringify(t && t.entries));
   const { acLabel } = await import('../src/missions/catalog.js');
