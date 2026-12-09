@@ -321,6 +321,7 @@ const CSS = `
 .gkm-set[hidden] { display: none; }
 .gkm-set > .gkm-h { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gkm-set-i { display: none; color: var(--gk-dim); }
+.gkm-set-n { grid-column: 2; margin-top: calc(-2 * var(--u1)); font-size: calc(11 * var(--u1)); line-height: 1.35; color: var(--gk-dim); }
 .gkm-set-i svg { display: block; width: 16px; height: 16px; }
 .gkm-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .06); min-width: 0; }
 .gkm-seg button { overflow: hidden; text-overflow: ellipsis; }
@@ -391,6 +392,7 @@ const CARD_GRADIENTS = {
 };
 
 const PLANE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5A1.5 1.5 0 0 0 11.5 2 1.5 1.5 0 0 0 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>';
+const FLARE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/><circle cx="12" cy="12" r="1.6"/></svg>';
 const FUEL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M6.5 8h6M15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V9l-3-3"/></svg>';
 const SUN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const MOON_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
@@ -537,7 +539,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
             out.push({ id, name: e.name.slice(0, 24), swatch: sw, default: e.default === true });
           }
           liveryLists.set(a.id, out);
-          if (!closed && currentAircraft() === a && out.length) { renderHero(false); refresh(); }
+          if (!closed && currentAircraft() === a && out.length) { renderHero(false); renderControls(); refresh(); }
         });
     }
     const liveriesOf = (a) => (a && liveryLists.get(a.id)) || [];
@@ -710,7 +712,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const sets = el('div', 'gkm-sets', sideMap);
     const settings = new Map();   // id → { value, row, btns, opts }
     // show(aircraft) → false hides the row for that aircraft (e.g. flares: fighters only); its value is kept
-    function addSetting({ id, label, options, value, hint = '', show = null, icon = '' }) {
+    function addSetting({ id, label, options, value, hint = '', show = null, icon = '', note = '' }) {
       const row = el('div', 'gkm-set', sets);
       row.dataset.set = id;
       el('span', 'gkm-h', row, label);
@@ -738,6 +740,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         setSetting(id, st.opts[(i + (/Right|Down/.test(e.key) ? 1 : -1) + n) % n].id);
         st.btns.find((b) => b.dataset.v === st.value).focus();
       });
+      if (note) el('div', 'gkm-set-n', row, note);   // (desktop: a line under the segment; phones: the buttons' titles)
       settings.set(id, st);
       paintSetting(st);
       return st;
@@ -759,6 +762,13 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     addSetting({ id: 'fuel', label: 'Yakıt', icon: FUEL_ICON, value: urlFuel === 'unlimited' || urlFuel === 'real' ? urlFuel : storageGet(`${STORE_KEY}.fuel`) || 'real',
       options: [{ id: 'real', label: 'Gerçekçi', title: 'Yakıt uçtukça azalır, biterse motor durur' },
         { id: 'unlimited', label: 'Sınırsız', title: 'Yakıt bitmez, düşük yakıt uyarısı yanmaz (görevler her zaman gerçekçi)' }] });
+    // flares (fighters; the akrobasi line's game side reads choice.flares, ?flares= and gokyuzu-sf.menu.flares)
+    const urlFlares = new URLSearchParams(location.search).get('flares');
+    addSetting({ id: 'flares', label: 'Flare', icon: FLARE_ICON, show: (a) => !!a && a.category === 'fighter',
+      value: urlFlares === 'limited' || urlFlares === 'unlimited' ? urlFlares : storageGet(`${STORE_KEY}.flares`) || 'limited',
+      note: 'Sınırlı: 10 hak, 2 dakikada dolar · Sınırsız: basılı tuttukça atar',
+      options: [{ id: 'limited', label: 'Sınırlı', title: 'Havada Boşluk: flare · 10 hak, bitince 2 dakikada dolar' },
+        { id: 'unlimited', label: 'Sınırsız', title: 'Havada Boşluk: basılı tuttukça salvo atar' }] });
     const listBox = el('div', 'gkm-list', sideBody);
     el('div', 'gkm-h', listBox, 'Başlangıç listesi');
     const spWrap = el('div', 'gkm-spawns', listBox);
@@ -887,7 +897,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         const dot = el('i', null, b);
         dot.style.background = `linear-gradient(135deg, ${o.swatch[0]} 50%, ${o.swatch[1]} 50%)`;
         el('span', null, b, o.name);
-        b.addEventListener('click', () => { liveries[a.id] = o.id; storageSet(`${STORE_KEY}.liveries`, liveries); sync(); refresh(); });
+        b.addEventListener('click', () => { liveries[a.id] = o.id; storageSet(`${STORE_KEY}.liveries`, liveries); sync(); renderControls(); refresh(); });
         return b;
       });
       function sync() {
@@ -903,13 +913,21 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       });
       sync();
     }
+    // a display livery (SoloTürk, Türk Yıldızları): smoke and flares instead of Kokpit / Duraklat (10 rows at most)
+    function withDisplay(rows, a) {
+      if (!a || a.category !== 'fighter' || !liveryFor(a)) return rows;
+      const out = rows.filter((r) => r[1] !== 'Kokpit' && r[1] !== 'Duraklat');
+      const at = out.findIndex((r) => r[1] === 'Tüm kontroller');
+      out.splice(at < 0 ? out.length : at, 0, ['N', 'Gösteri dumanı'], ['Boşluk', 'Flare (havada)']);
+      return out;
+    }
     function renderControls() {
       const a = currentAircraft();
       const cat = (a && a.category) || 'airliner';
       controlRows(cat).then((rows) => {
         if (closed || !rows || ((currentAircraft() && currentAircraft().category) || 'airliner') !== cat) return;
         ctrlGrid.textContent = '';
-        for (const [keys, label] of rows.slice(0, 10)) {
+        for (const [keys, label] of withDisplay(rows, currentAircraft()).slice(0, 10)) {
           const r = el('div', 'gkm-ctrl-row', ctrlGrid);
           el('span', null, r, label);
           keyChips(r, keys);
@@ -920,7 +938,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       const extra = MENU_CONTROLS[cat] || [];
       // helicopters replace the stick/throttle rows with cyclic / pedals / collective
       const rows = cat === 'helicopter' ? [extra[2], extra[1], extra[0], ...common.slice(4)] : [...common, ...extra];
-      for (const [keys, label] of rows.filter(Boolean).slice(0, 10)) {
+      for (const [keys, label] of withDisplay(rows.filter(Boolean), a).slice(0, 10)) {
         const r = el('div', 'gkm-ctrl-row', ctrlGrid);
         el('span', null, r, label);
         keyChips(r, keys);
@@ -1021,7 +1039,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       persist();
       if (touch) enterFullscreen();   // touch hook: Android Chrome goes fullscreen + landscape inside this tap
       const s = currentSpawn();
-      const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId, livery: liveryFor(a), night, fuel: settingOf('fuel') };
+      const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId, livery: liveryFor(a), night, fuel: settingOf('fuel'), flares: settingOf('flares') };
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       cleanup();
       if (hintBox && hintBox.el.isConnected) hintBox.el.remove();
@@ -1061,7 +1079,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         sp = m ? m.id : null;
       }
       const map = sel.map || mapId;
-      const result = { aircraftId: a.id, spawnId: sp || (map === mapId ? spawnId || defSpawn(a) : null), map, livery: liveryFor(a), night: nightPick && NIGHT_MAPS.includes(map), fuel: settingOf('fuel') };   // (a weekly challenge may fly the other map)
+      const result = { aircraftId: a.id, spawnId: sp || (map === mapId ? spawnId || defSpawn(a) : null), map, livery: liveryFor(a), night: nightPick && NIGHT_MAPS.includes(map), fuel: settingOf('fuel'), flares: settingOf('flares') };   // (a weekly challenge may fly the other map)
       const s = spawns.find((x) => x.id === result.spawnId);
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       shared.retentionIntent = { track: sel.track, final: !!sel.final };

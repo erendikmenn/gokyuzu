@@ -112,6 +112,16 @@ try {
   await page.keyboard.press('ArrowRight');
   const f1 = { fuel: await fuel(), ac: (await st()).ac, stored: await page.evaluate(() => localStorage.getItem('gokyuzu-sf.menu.fuel')) };
   check('fuel: "Sınırsız" with the keyboard (arrows stay in the group), remembered', f1.fuel === 'unlimited' && f1.ac === 0 && /unlimited/.test(f1.stored || ''), JSON.stringify(f1));
+  // flares: fighters only (the F-16 is selected), "Sınırlı" by default, remembered; hidden for an airliner
+  const flare = () => page.evaluate(() => { const r = document.querySelector('.gkm-set[data-set="flares"]'); const b = r && r.querySelector('[aria-checked="true"]'); return { shown: !!r && !r.hidden, v: b && b.dataset.v }; });
+  check('flares: shown for the F-16, "Sınırlı" by default', JSON.stringify(await flare()) === JSON.stringify({ shown: true, v: 'limited' }), JSON.stringify(await flare()));
+  await page.locator('.gkm-set[data-set="flares"] [data-v="unlimited"]').click();
+  const fl1 = { ...(await flare()), stored: await page.evaluate(() => localStorage.getItem('gokyuzu-sf.menu.flares')) };
+  check('flares: "Sınırsız" remembered', fl1.v === 'unlimited' && /unlimited/.test(fl1.stored || ''), JSON.stringify(fl1));
+  await page.locator('.gkm-fly').focus();
+  await page.keyboard.press('Digit3');   // Airbus A320neo
+  check('flares: hidden for an airliner (fuel stays)', !(await flare()).shown && (await fuel()) === 'unlimited', JSON.stringify(await flare()));
+  await page.keyboard.press('Digit1');
   // the streak card opens on screen (the pill sits at the bottom of the menu)
   await page.locator('.gkr-pill').click();
   const pop = await page.evaluate(() => { const p = document.querySelector('.gkr-pop'); if (!p) return null; const r = p.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight }; });
@@ -147,8 +157,8 @@ try {
   const flight = await page.waitForFunction(() => window.__game && window.__game.choice && { night: window.__game.night, choice: window.__game.choice.night, map: window.__game.choice.map }, null, { timeout: 20000 }).then((h) => h.jsonValue()).catch(() => null);
   check('the flight starts at night on İstanbul (state.night)', flight && flight.night === true && flight.choice === true && flight.map === 'ist', JSON.stringify(flight));
   // unlimited fuel reaches the flight (the model side: tests/sim-wasm.test.mjs, tests/sim-view.test.mjs)
-  const fu = await page.waitForFunction(() => window.__game && window.__game.choice && { on: window.__game.fuelUnlimited, choice: window.__game.choice.fuel }, null, { timeout: 20000 }).then((h) => h.jsonValue()).catch(() => null);
-  check('the flight starts with "Sınırsız yakıt" (state.fuelUnlimited)', fu && fu.on === true && fu.choice === 'unlimited', JSON.stringify(fu));
+  const fu = await page.waitForFunction(() => window.__game && window.__game.choice && { on: window.__game.fuelUnlimited, choice: window.__game.choice.fuel, flares: window.__game.choice.flares }, null, { timeout: 20000 }).then((h) => h.jsonValue()).catch(() => null);
+  check('the flight starts with "Sınırsız yakıt" (state.fuelUnlimited) and the flare choice (choice.flares)', fu && fu.on === true && fu.choice === 'unlimited' && fu.flares === 'unlimited', JSON.stringify(fu));
   await ctx.close();
 } catch (e) {
   check('menu test ran', false, e && e.stack);

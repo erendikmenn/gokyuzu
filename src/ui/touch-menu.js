@@ -51,6 +51,7 @@ export const MENU_TOUCH_CSS = `
   .gkm.gkm-touch .gkm-sets { flex: 1 1 100%; gap: 6px; }
   .gkm.gkm-touch .gkm-set { grid-template-columns: 44px minmax(0, 1fr); gap: 6px; }
   .gkm.gkm-touch .gkm-set > .gkm-h { font-size: 9px; letter-spacing: .14em; }
+  .gkm.gkm-touch .gkm-set-n { display: none; }
   .gkm.gkm-touch .gkm-seg button { min-height: 34px; padding: 4px 8px; font-size: 12px !important; }
   .gkm.gkm-touch .gkm-side-map .gkm-map { display: none; }
   .gkm.gkm-touch .gkm-pick { flex: 1 1 auto; }
