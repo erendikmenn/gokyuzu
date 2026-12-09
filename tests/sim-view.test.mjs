@@ -430,6 +430,25 @@ const sameLeaf = (a, b) => (b !== null && typeof b === 'object' ? a !== null && 
   }
   check('Cost: frame() = getVisualState + publish + view.sync < 20 µs in Node', Math.max(...Object.values(out)) < 20, Object.entries(out).map(([k, v]) => `${k} ${v.toFixed(2)} µs`).join(', '));
 }
+// the menu's "Sınırsız yakıt" through the view (main.js: setUnlimitedFuel, then the resets of a flight): the model clears
+// it at every reset, the view sends it again, so R / a mission restart / gpu-resume keep it; off: the fuel burns again
+{
+  const out = {};
+  for (const id of ['f16', 'uh60']) {
+    const host = createInThreadHost({ world });
+    const view = host.attach(id === 'uh60' ? createHelicopterModel(SPECS[id]) : createFixedWingModel(SPECS[id]));
+    const st = { x: 0, z: 0, heading: 0, altitude: 800, speed: id === 'uh60' ? 40 : SPECS[id].spawnSpeed };
+    const fly = () => { const f0 = view.fuel; for (let i = 0; i < 300; i++) { host.step(1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: 0.9, brake: 0 }); host.frame(); } return f0 - view.fuel; };
+    view.setUnlimitedFuel(true); view.reset(st, world); host.frame();
+    const a = fly();
+    view.reset(st, world); host.frame();
+    const b = fly();
+    view.setUnlimitedFuel(false); view.reset(st, world); host.frame();
+    const c = fly();
+    out[id] = { a, b, c };
+  }
+  check('View: "Sınırsız yakıt" holds the fuel across resets; off, it burns again', Object.values(out).every((o) => o.a === 0 && o.b === 0 && o.c > 0), JSON.stringify(out));
+}
 void GROUPS;
 
 let failed = 0;

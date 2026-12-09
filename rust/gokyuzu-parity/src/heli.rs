@@ -14,7 +14,7 @@ fn action(s: &str) -> HAction {
     match s {
         "nav" => HAction::Nav, "autopilot" => HAction::Autopilot, "lights" => HAction::Lights, "canopy" => HAction::Canopy,
         "sas" => HAction::Sas, "afcs" => HAction::Afcs, "stabilator" => HAction::Stabilator, "emergency" => HAction::Emergency,
-        "fireHandle" => HAction::FireHandle, _ => HAction::Other,
+        "fireHandle" => HAction::FireHandle, "unlimitedFuel" => HAction::UnlimitedFuel, _ => HAction::Other,
     }
 }
 

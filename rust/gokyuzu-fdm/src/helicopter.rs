@@ -257,7 +257,7 @@ pub mod hw {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HAction { Nav, Autopilot, Lights, Canopy, Sas, Afcs, Stabilator, Emergency, FireHandle, Other }
+pub enum HAction { Nav, Autopilot, Lights, Canopy, Sas, Afcs, Stabilator, Emergency, FireHandle, UnlimitedFuel, Other }
 
 /// `trim(opts)`: { speed, climb, altitude (m MSL, default 0), zHub (default out of ground effect), guess }.
 #[derive(Clone, Copy, Debug, Default)]
@@ -301,6 +301,8 @@ pub struct HelicopterModel {
     pub crash_cause: HCause, pub aileron: f64, pub elevator: f64, pub rudder: f64,
     pub engines: [HEngine; 2],
     pub brakes: f64, pub fuel: f64,
+    /// the menu's "Sınırsız yakıt": no fuel burn until the next reset (`HAction::UnlimitedFuel`)
+    pub fuel_unlimited: bool,
     pub warnings: [bool; 14],
     pub autopilot: HAutopilot,
     pub rotor_rpm: f64, pub collective: f64, pub torque: f64,
@@ -415,7 +417,7 @@ impl HelicopterModel {
             g_force: 1.0, aoa: 0.0, sideslip: 0.0, throttle: 0.0, on_ground: true, stalled: false, crashed: false,
             crash_reason: HReason::None, crash_hit: None, crash_cause: HCause::None, aileron: 0.0, elevator: 0.0, rudder: 0.0,
             engines: [HEngine { running: true, ..Default::default() }; 2],
-            brakes: 0.0, fuel: sp.mass_fuel, warnings: [false; 14],
+            brakes: 0.0, fuel: sp.mass_fuel, fuel_unlimited: false, warnings: [false; 14],
             autopilot: HAutopilot { on: false, altitude: 0.0, heading: 0.0, speed: 0.0, mode: HMode::None, radar: false, lnav: false },
             rotor_rpm: 1.0, collective: 0.0, torque: 0.0, pending_throttle: None,
             stabilator: 0.0, stabilator_auto: true, vibration: 0.0, thrust: 0.0, power: 0.0,
@@ -1013,6 +1015,7 @@ impl HelicopterModel {
         if let Some(wx) = self.wx.as_mut() { wx.reset(); }
         self.wx_agl = 0.0; self.wx_v = 0.0;
         self.fuel = self.sp.mass_fuel;
+        self.fuel_unlimited = false;
         self.mass = self.sp.mass_empty + self.payload + self.fuel;
         for en in self.engines.iter_mut() { en.running = true; }
         self.update_struts();
@@ -1168,6 +1171,7 @@ impl HelicopterModel {
                 if action == HAction::Emergency { self.emerg_at = Some(self.step_count); }
                 return if self.fail_command() { 1 } else { 0 };
             }
+            HAction::UnlimitedFuel => { self.fuel_unlimited = true; return 1; }
             HAction::Other => {}
         }
         -1
@@ -1462,7 +1466,7 @@ impl HelicopterModel {
                 self.engines[i].fuel_flow = fl;
                 ff_tot += fl;
             }
-            if self.fuel > 0.0 {
+            if self.fuel > 0.0 && !self.fuel_unlimited {
                 self.fuel = m::max2(0.0, self.fuel - (ff_tot / 3600.0) * h);
                 self.mass = self.sp.mass_empty + self.payload + self.fuel;
             }

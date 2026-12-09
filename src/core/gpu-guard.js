@@ -169,6 +169,7 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
       const wx = (w && w.weather && w.weather.preset) || c.weather;
       if (wx) q.set('weather', wx);
       if (state.night) q.set('night', '1'); else q.delete('night');   // (the menu's "Gece": src/app/main.js state.night)
+      if (state.fuelUnlimited) q.set('fuel', 'unlimited'); else q.delete('fuel');   // (the menu's "Sınırsız yakıt")
     }
     q.set('quality', nextQ);
     if (pr) q.set('pr', String(pr)); else q.delete('pr');

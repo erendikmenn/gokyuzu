@@ -183,6 +183,8 @@ pub struct FixedWing {
     pub crash_cause: Cause, pub aileron: f64, pub elevator: f64, pub rudder: f64, pub trim: f64,
     pub gear: f64, pub gear_handle_down: bool, pub flaps: f64, pub flaps_index: f64, pub flaps_label: usize,
     pub slats: f64, pub spoilers: f64, pub speedbrake: f64, pub reverser: f64, pub brakes: f64, pub fuel: f64,
+    /// the menu's "Sınırsız yakıt": no fuel burn until the next reset (`Action::UnlimitedFuel`)
+    pub fuel_unlimited: bool,
     pub parking_brake: bool, pub autobrake: Autobrake, pub ground_speed: f64, pub mass: f64,
     /// warnings by Warn code (only the ones this aircraft has: see `warn_keys`)
     pub warnings: [bool; 14],
@@ -287,7 +289,7 @@ impl FixedWing {
             crashed: false, crash_reason: Reason::None, crash_hit: None, crash_cause: Cause::None,
             aileron: 0.0, elevator: 0.0, rudder: 0.0, trim: 0.0, gear: 1.0, gear_handle_down: true, flaps: 0.0,
             flaps_index: 0.0, flaps_label: 0, slats: 0.0, spoilers: 0.0, speedbrake: 0.0, reverser: 0.0, brakes: 0.0,
-            fuel: 0.0, parking_brake: false, autobrake: AB_OFF, ground_speed: 0.0, mass: 0.0,
+            fuel: 0.0, fuel_unlimited: false, parking_brake: false, autobrake: AB_OFF, ground_speed: 0.0, mass: 0.0,
             warnings: [false; 14], warn_keys,
             athr_mode: Floor::Off,
             autopilot: Autopilot::default(),
@@ -529,6 +531,7 @@ impl FixedWing {
         self.ditched = false;
         self.reset_internals();
         self.fuel = clamp(opts.fuel.unwrap_or(self.s.fuel_typical), 0.0, self.s.fuel_capacity);
+        self.fuel_unlimited = false;
         self.mass = opts.mass.unwrap_or(self.s.mass_typical);
         self.zfw = self.mass - self.fuel;
         self.update_inertia();
@@ -752,6 +755,7 @@ impl FixedWing {
                 self.ap_toggle();
             }
             Action::Nav => { self.engage_nav(); }
+            Action::UnlimitedFuel => { self.fuel_unlimited = true; return 1; }
         }
         ret = ret.min(-1);
         self.gear_handle_down = self.sys.gear_handle_down;
@@ -921,7 +925,7 @@ impl FixedWing {
             let mut dq = Quat::IDENTITY; dq.set_from_axis_angle(&axis, ang);
             self.quat.multiply(&dq).normalize();
         }
-        if self.fuel > 0.0 {
+        if self.fuel > 0.0 && !self.fuel_unlimited {
             self.fuel = m::max2(0.0, self.fuel - self.pp.st.fuel_flow * h);
             self.mass = self.zfw + self.fuel;
         }
@@ -1661,7 +1665,7 @@ pub enum CrashKind { Ground = 0, Obstacle = 1, Num = 2 }
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Action { Emergency = 0, FireHandle, EngineRestart, ApuStart, GearAlternate, Gear, FlapsDown, FlapsUp, Speedbrake, Reverser, Canopy, Lights, Autopilot, Nav }
+pub enum Action { Emergency = 0, FireHandle, EngineRestart, ApuStart, GearAlternate, Gear, FlapsDown, FlapsUp, Speedbrake, Reverser, Canopy, Lights, Autopilot, Nav, UnlimitedFuel }
 
 /// `reset(start)`: { x, z, heading (rad), altitude? (m MSL → airborne), speed? }.
 #[derive(Clone, Copy, Debug, Default)]
