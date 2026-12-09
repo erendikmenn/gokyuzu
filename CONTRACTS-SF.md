@@ -452,7 +452,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
   the outcomes:
   | type | st | fields |
   |---|---|---|
-  | `mission` | brief · start · done · fail · quit · retry · next · menu | `id`; brief: `via` (menu, daily, link, ff = "Görev olarak oyna", next = "Sonraki görev"), `ac`, `d`=1 daily; start: `ac`, `run` (attempt on the page), `d`; done/fail: `stars`, `score`, `sec`, `why`; quit: `sec`, `why`; retry: `ok`; next: `to`; menu: `ph` (brief, result) |
+  | `mission` | brief · start · done · fail · quit · retry · next · menu | `id`; brief: `via` (menu, daily, link, ff = "Görev olarak oyna", next = "Sonraki görev"), `ac`, `d`=1 daily; start: `ac`, `run` (attempt on the page), `d`; done/fail: `stars`, `score`, `sec`, `as`=1 an assisted run; fail: `why` (time, bounds, crash, water, offrw, wrongrw, hard, padout, ground, deponly, ditch, corridor, obj = other; passed by the objective, not read from the message), `oi` (index of the objective active at the fail); quit: `sec`, `why`; retry: `ok`; next: `to`; menu: `ph` (brief, result) |
   | `mmenu` | open · daily · weekly · dland · detail | open: `via` (tab, daily, weekly); daily: `id` (the day's mission); weekly: `id` (the week's pick); dland (the day's landing card); detail: `id` (once per mission and page) |
   | `ffp` | open · track · untrack · play · final | open: `src` (key, tab, card = the compact result card, auto = a result / crash opened it); track, untrack, play: `id`; final: `id` ("Son yaklaşmaya git" on lseries / dland) |
   | `ffc` | start · done · fail · cancel · drop | `id` (bridge, lowpass, baytour, climb, alcatraz, land, eng, flameout, ditch, autorot, lseries = İniş serisi, dland = Günün inişi; other maps: their ids, `mp` tells the map), `ac`; done: `score`, `stars`, `sec`, `as`=1 a landing with assisted flight or on the autopilot (its entries go to the "Destekli" lists); cancel/drop: `sec`; drop: `why` (time, gap, far, landed, broken = a landing series broken) |
@@ -537,9 +537,56 @@ aircraft). Mission mode is unchanged and never builds any of this.
   the reset). The landing entry opens its result only for a new personal best.
 - **Leaderboards**: boards `ff-<id>` (not comparable to missions), all fitting aircraft (entries carry `ac`, shown in the
   table), no daily boards (Günün inişi: daily only); `infra/leaderboard/build_rules.mjs` derives score / time / star
-  rules from `CHALLENGES`. Assisted results go to `as-ff-<id>` (§12 board ids).
-- **Progress**: localStorage `gokyuzu.ffc` `{ v: 1, e: { [id]: { best, stars, runs, done, ac } } }` (`gokyuzu.missions`
-  untouched). **Telemetry** (§11): `ffc` start / done / fail / cancel / drop and `ffp` for the panel. Gate runs, the
+  rules from `CHALLENGES` (scoreMin: the points every completed run gets, `minChallengeScore`). Assisted results go to
+  `as-ff-<id>` (§12 board ids). A retuned challenge (`v: n`) gets the board `ff-<id>-v<n>`; the old board stays
+  readable, archived (no new entries).
+- **Progress**: localStorage `gokyuzu.ffc` `{ v: 1, e: { [id]: { best, stars, runs, done, ac, as?, bb?, sb?, lb? } } }`
+  (`gokyuzu.missions` untouched; another map: `gokyuzu.ffc.<map>`). `best` / `ac` / `as`: the lifetime best (every run,
+  any board; older clients write only these and `stars`, the most stars ever). `bb = { best, stars, ac, as? }`: the
+  best run as flown, written with the first completion too (0 points included); stale when an older client raised
+  `best` since (then the record's stars are unknown). `sb = { b, best, stars, ac, as? }`: the best flown for board `b`.
+  "Sıralama" reads the store again and offers `boardOffer` (`submittableBest`): a versioned board `…-v<n>` only its own
+  `sb` (never an older record); an unversioned board the higher of `sb` and the stored best (a tie keeps `sb`; a noted
+  best behind the stored one is replaced by it before the next run, which then must beat it); `sb` noted for another
+  board: nothing; a record without its aircraft: nothing (an older client's 0-point completion kept no `ac`; it is not
+  sent under the aircraft flown now, which may not be the one that flew it — the next completion offers its own run);
+  stars unknown: the fewer of `stars` (the most any run earned) and what the score proves on the board's thresholds
+  (`boardStarsFor`: a threshold board's, a landing-rated board's card thresholds `landingBoardStars`, the same as the
+  shipped rules), a board that rates no score 1★. Both are upper bounds, so this can rate a legacy record above the run
+  that flew it (an older tab's 1820/2★ after a 1800/3★: offered 1820/3★, which the score supports on the card
+  thresholds) — a product decision: the old 1★ undersold every legacy record, and only records an older client wrote
+  are affected. A record outside the board's score rules (`boardScoreRange`, the same formulas as `build_rules.mjs`
+  scoreMin / scoreMax; e.g. a bridge run flown under a looser older formula) is not offered: the server would refuse it.
+  A submission is remembered (`createSubmissions`) by progress key, board, list and score (a better run from
+  another tab is offered again): confirmed ones and those in flight count as sent; a confirmation that names a better
+  server best (`improved: false`, `best.score`) confirms that score too. Confirmed scores and failed payloads are kept
+  across reloads in the store (`submissionStore`: per progress key `sent = { 'board|list': score }` and `unsent =
+  { 'board|list': { k, o, day } }`), so a failed record its list can no longer beat (a tie, the maximum) is still offered; a landing's results that do not
+  open their card go out quietly (`flushBatch`, `quiet`) when they are their own list's best (`lb = { m?, as? }`:
+  `newListBest`, so an assisted landing under a better manual one still goes to the "Destekli" list), and a failed one
+  keeps its payload — and a daily one its day — for "Sıralama" (offered when the stored best is already sent, or when
+  it is that record — the stored one on a tie with more stars; a daily board with nothing to send for today offers an
+  earlier day's failed result for that day, while the leaderboard takes the day: UTC yesterday … tomorrow, as
+  `validate.mjs` checkDay). The lifetime best counts for its own list even when `lb` exists (an older tab raised it). Of two failed runs with the same
+  score the one with more stars is kept; a failed run a confirmed one of its list beats or ties is not. A failure never
+  clears another submission's confirmation. `bb` / `sb` keep the run's time (`sec`): the board's offer and that run's
+  own result are one submission. The board record is the best one the board can take: a record without its aircraft
+  gives way to a tie that has it, one outside the board's rules to a run inside them. A daily challenge's key is its run's day (`resultKey`: `r.day`, the day of the landing's
+  first contact, `card.at`, so a touchdown at 23:59:59 rated after midnight counts for its own day); "Sıralama" reads
+  the day once. A weekly pick is the week the run began in (`runStart`): a series counts for the week of its first
+  touchdown (`r.startedAt`) — begun on Sunday and finished after Monday 00:00 it is Sunday's week's, never Monday's —
+  else its end − its time; a week whose board no longer takes scores (`weekWritable`: the leaderboard writes a week
+  within a day of it) gets no weekly POST, the run's own result stays. The first noted run of an unversioned board seeds `sb` from a stored completion at least as
+  high.
+- **Deploy order** (rules vs client): the leaderboard Lambda's rules (`build_rules.mjs` → `lambda/rules.json`) ship
+  before the client or with it. The rules are strict: a client that submits to a board the live rules lack (a new
+  `ff-<id>-v<n>`, a new challenge) gets `mission` and the result is lost from the board. Archived boards (a retuned
+  challenge's old `ff-<id>`, e.g. ff-ist-kiz-kulesi, ff-ist-yarimada; retuned missions ist-kiz-kulesi, ist-yarimada,
+  ist-heli-tur) stay readable; a tab still open on the old client submitting to them gets `archived` (accepted: the
+  record stays local and goes to the new board only when flown there). The new rules are narrower than the live ones on
+  some boards (e.g. ff-bridge scoreMin 0 → 1000, scoreMax 1981 → 1800): a stored completion outside them is not offered
+  by the new client (`boardScoreRange`); an old client still open would get `score` for it (its record stays local).
+  **Telemetry** (§11): `ffc` start / done / fail / cancel / drop and `ffp` for the panel. Gate runs, the
   climb, Alcatraz (after the hover) and emergencies send `start` first; the bridge and the landing entry are instant
   (`done` only). The climb's `start` is every take-off roll from a standstill on a runway. A flight reset ends a run
   without an event; a rejected take-off re-arms the climb without an event. "Görev olarak oyna" opens

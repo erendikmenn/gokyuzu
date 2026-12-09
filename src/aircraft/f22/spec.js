@@ -104,6 +104,7 @@ export default {
     law: 'fighter',
     nMax: 9, nMin: -3, nMaxFlaps: 5, nMinFlaps: -1,
     alphaLimit: 60, alphaMin: -10, alphaHoldMargin: 8,
+    alphaCapMargin: 4,             // the g command stays 4° below the stall; post-stall only with the stick past half travel (fixedwing-fcs.js aG)
     Ka: 2.0, KaBoost: 2.2, Kq: 7, Kg: 0.8, qMax: 0.7, pitchExpo: 0.6,
     rollRateMax: 240, rollRateGear: 100, rollExpo: 0.65, Kp: 7,
     betaMax: 6, Kb: 2.0, Kr: 3.5,

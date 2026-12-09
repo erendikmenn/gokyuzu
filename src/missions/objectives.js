@@ -20,9 +20,11 @@
 //   hover    { x, z, y, r, hmin, hmax, t, maxKt, ty?, doneMsg? }   ty: pointer height above y (default 8)
 //   pad      { x, z, y, r, profile?, outFail? }   helicopter touchdown on a pad (outFail: a touchdown outside fails)
 //   land     { runways?, airports?, any?, heli?, minStars, target, profile?, exclude? }   exclude: runway ends that fail
-//            (departures-only runways)
+//            (departures-only runways). With score.xw = { cl, tdz, vs, crab } (crosswind missions) the landing is
+//            scored as its four parts instead of the card's points: centreline, touchdown zone, sink rate, crab at
+//            touchdown (each part 0..1 of the landing card × its weight)
 //   ditch    {}
-//   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, shape: 'ring' }
+//   orbit    { x, z, rmin, rmax, ymin, ymax, dir: 'left'|'right', deg?, grace?, n?, rIdeal? (checkpoint circle + radius score centre; default the band's middle), shape: 'ring' }
 //            fly `deg` (360) degrees around (x, z) in the given direction (left = counter-clockwise seen from above)
 //            inside the radius band and the altitude band (m MSL). Outside the band nothing counts; more than `grace`
 //            s (default 8) outside starts the circle again. Points: 400 radius accuracy + 200 altitude accuracy + 200
@@ -58,7 +60,8 @@ class Objective {
   // previous run rated the next one: a 3★ runway landing after a failed ditching showed 1★)
   start() { this.status = 'active'; this.failReason = ''; this.points = 0; this.parts = []; this.progress = ''; this.message = null; this.landing = null; this.ditch = null; }
   done(points = 0) { this.status = 'done'; this.points = Math.round(points); }
-  fail(reason) { this.status = 'fail'; this.failReason = reason; }
+  /** code: the telemetry `why` (anonymous enum: corridor, ground, padout, hard, deponly, offrw, wrongrw, ditch; obj = other). */
+  fail(reason, code = 'obj') { this.status = 'fail'; this.failReason = reason; this.failCode = code; }
   say(text) { this.message = text; }
   update() {}
   onTouchdown() {}
@@ -216,20 +219,44 @@ class Gates extends Objective {
     if (this.hiT === 0) this.say(`Çok yüksek: ${fmtFt(this.ceil)} ft altında kal!`);
     this.hiT += s.dt;
     const grace = this.def.grace ?? 3;
-    if (this.above > grace) { this.fail(`Alçak kalmadın: ${fmtFt(this.ceil)} ft üstünde ${Math.round(this.above)} sn`); return true; }
+    if (this.above > grace) { this.fail(`Alçak kalmadın: ${fmtFt(this.ceil)} ft üstünde ${Math.round(this.above)} sn`, 'corridor'); return true; }
     return false;
   }
 }
 
 // ----------------------------------------------------------------------------------------------------------- hover
+/** The hover's slack over hmax (the timer still runs up to hmax + HOVER_SLACK m: a gust or a beep up is forgiven). */
+export const HOVER_SLACK = 4;
+const HC = { h: 0, hgt: 0, ground: false, lo: false, hi: false, fast: false, far: false, ok: false };   // (hoverCheck's)
+const HR = { text: '', ok: false };   // (hoverReadout's)
+/**
+ * One sample against a hover objective (Hover.update and the HUD's readout share it): height over def.y, distance to the
+ * centre, and each condition that stops the timer — on the ground, below / above the band (hmax + slack), too fast,
+ * off the circle; ok = the timer runs. Per frame: one module-level object, overwritten by the next call (read its fields
+ * at once; CONTRIBUTING.md, no per-frame allocation).
+ */
+export function hoverCheck(d, s) {
+  const h = Math.hypot(s.x - d.x, s.z - d.z), hgt = s.y - d.y;
+  const ground = !!s.onGround, lo = hgt < d.hmin, hi = hgt > d.hmax + HOVER_SLACK, fast = s.gs > d.maxKt * KT, far = h > d.r;
+  HC.h = h; HC.hgt = hgt; HC.ground = ground; HC.lo = lo; HC.hi = hi; HC.fast = fast; HC.far = far;
+  HC.ok = !ground && !lo && !hi && !fast && !far;
+  return HC;
+}
+/** The HUD's hover readout: "▲ 3 m (5–15, +4) · hız · uzak · yerde" and whether it shows as running (ok) or not (one
+ *  module-level object too, overwritten by the next call). */
+export function hoverReadout(d, s) {
+  const c = hoverCheck(d, s);
+  HR.text = `${c.lo ? '▲ ' : c.hi ? '▼ ' : ''}${Math.round(c.hgt)} m (${d.hmin}–${d.hmax}, +${HOVER_SLACK})${c.fast ? ' · hız' : ''}${c.far ? ' · uzak' : ''}${c.ground ? ' · yerde' : ''}`;
+  HR.ok = c.ok;
+  return HR;
+}
+
 class Hover extends Objective {
   constructor(def, env) { super(def, env); this.target = { x: def.x, y: def.y + (def.ty ?? 8), z: def.z }; this.held = 0; this.sumH = 0; this.n = 0; this.lastTenth = -1; }
   start() { super.start(); this.held = 0; this.sumH = 0; this.n = 0; this.lastTenth = -1; this.progress = `0 / ${this.def.t} sn`; }
   update(s) {
     const d = this.def;
-    const h = Math.hypot(s.x - d.x, s.z - d.z);
-    const hgt = s.y - d.y;
-    const ok = !s.onGround && h <= d.r && hgt >= d.hmin && hgt <= d.hmax + 4 && s.gs <= d.maxKt * KT;
+    const { h, ok } = hoverCheck(d, s);
     if (ok) { this.held += s.dt; this.sumH += h * s.dt; this.n += s.dt; }
     else this.held = Math.max(0, this.held - s.dt * 1.5);
     const tenth = Math.floor(this.held * 2);
@@ -252,7 +279,7 @@ class Orbit extends Objective {
   constructor(def, env) {
     super(def, env);
     const n = def.n || 8;
-    this.rMid = (def.rmin + def.rmax) / 2; this.yMid = (def.ymin + def.ymax) / 2;
+    this.rMid = def.rIdeal ?? (def.rmin + def.rmax) / 2; this.yMid = (def.ymin + def.ymax) / 2;
     this.sgn = def.dir === 'left' ? -1 : 1;          // bearings grow clockwise: right = +1, left = -1
     this.deg = def.deg || 360;
     this.gates = [];
@@ -349,7 +376,7 @@ class GoAround extends Objective {
   start() { super.start(); this.y0 = NaN; this.yMin = 0; this.called = false; this.lastFt = -1; }
   update(s) {
     if (!this.called) { this.called = true; this.y0 = s.y; this.yMin = s.y; this.say(this.def.call || 'PAS GEÇ! Tam güç, burnu kaldır, pozitif tırmanışta takımı topla'); }
-    if (s.onGround) { this.fail('Piste değdin: pas geçerken tekerlekler yere değmemeli'); return; }
+    if (s.onGround) { this.fail('Piste değdin: pas geçerken tekerlekler yere değmemeli', 'ground'); return; }
     if (s.y < this.yMin) this.yMin = s.y;
     const ft = Math.round(s.y / FT / 100) * 100;
     if (ft !== this.lastFt) { this.lastFt = ft; this.progress = `${fmtFt(Math.max(0, s.y))} / ${fmtFt(this.def.min)} ft`; }
@@ -360,7 +387,7 @@ class GoAround extends Objective {
       this.done(pts);
     }
   }
-  onLanding() { if (this.status === 'active') this.fail('Piste değdin: pas geçerken tekerlekler yere değmemeli'); }
+  onLanding() { if (this.status === 'active') this.fail('Piste değdin: pas geçerken tekerlekler yere değmemeli', 'ground'); }
 }
 
 const DEGR = 180 / Math.PI;
@@ -374,11 +401,11 @@ class Pad extends Objective {
   onLanding(card, td) {
     const d = this.def, dist = Math.hypot(td.x - d.x, td.z - d.z);
     if (dist > d.r) {
-      if (d.outFail) this.fail(`${d.outFail} (${Math.round(dist - d.r)} m)`);   // e.g. an autorotation: no second try
+      if (d.outFail) this.fail(`${d.outFail} (${Math.round(dist - d.r)} m)`, 'padout');   // e.g. an autorotation: no second try
       else this.say(`Ped dışı (${Math.round(dist)} m): kalk ve pedin ortasına in`);
       return;
     }
-    if (card.stars < 1) { this.fail(`Sert iniş (${card.fpm} ft/dk)`); return; }
+    if (card.stars < 1) { this.fail(`Sert iniş (${card.fpm} ft/dk)`, 'hard'); return; }
     const sc = this.env.score || {};
     const pAcc = Math.round(400 * band(dist, 1.5, d.r));
     const pLand = Math.round((sc.landing ?? 8) * card.points);
@@ -399,20 +426,36 @@ class Land extends Objective {
   onLanding(card) {
     const d = this.def;
     const apt = card.runway ? card.runway.split(' ')[0] : '';
-    if (d.exclude && card.runway && d.exclude.includes(card.runway)) { this.fail(`Pist ${card.runway.split(' ')[1]} yalnız kalkışa açık: iniş sayılmaz`); return; }
+    if (d.exclude && card.runway && d.exclude.includes(card.runway)) { this.fail(`Pist ${card.runway.split(' ')[1]} yalnız kalkışa açık: iniş sayılmaz`, 'deponly'); return; }
     let allowed;
     if (d.runways) allowed = card.onRunway && d.runways.includes(card.runway);
     else if (d.airports) allowed = card.onRunway && d.airports.includes(apt);
     else allowed = d.heli ? true : card.onRunway;
     if (!allowed) {
-      if (!card.onRunway && !d.heli) this.fail('Pist dışına indin');
-      else if (d.runways) this.fail(`Yanlış pist: ${d.runways[0].replace(/^K/, '').replace(' ', ' ')} olmalıydı`);
-      else this.fail('Yanlış havalimanı');
+      if (!card.onRunway && !d.heli) this.fail('Pist dışına indin', 'offrw');
+      else if (d.runways) this.fail(`Yanlış pist: ${d.runways[0].replace(/^K/, '').replace(' ', ' ')} olmalıydı`, 'wrongrw');
+      else this.fail('Yanlış havalimanı', 'wrongrw');
       return;
     }
-    if (card.stars < (d.minStars ?? 1)) { this.fail(`İniş çok sert (${card.fpm} ft/dk)`); return; }
+    if (card.stars < (d.minStars ?? 1)) { this.fail(`İniş çok sert (${card.fpm} ft/dk)`, 'hard'); return; }
     const sc = this.env.score || {};
     this.landing = card;
+    if (sc.xw && card.parts && card.cl != null) {   // crosswind: the three things the mission is about, plus the decrab
+      const f1 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+      const w = sc.xw, p = card.parts;
+      const rows = [
+        ['Merkez çizgi', `${f1(card.cl)} m${card.side ? ` ${card.side}` : ''}`, Math.round((w.cl ?? 0) * p.cl)],
+        ['Temas bölgesi', `eşikten ${card.tdz} m`, Math.round((w.tdz ?? 0) * p.tdz)],
+        ['Dikey hız', `${card.fpm} ft/dk`, Math.round((w.vs ?? 0) * p.sink)],
+        ['Yengeç açısı', `${f1(card.crab)}°`, Math.round((w.crab ?? 0) * (p.crab ?? 0))],
+      ];
+      let sum = rows.reduce((a, r) => a + r[2], 0);
+      // a bounce costs 150 (the rows above only see the first touchdown)
+      if (card.bounces) { const pen = Math.min(sum, 150 * card.bounces); rows.push(['Zıplama', String(card.bounces), -pen]); sum -= pen; }
+      this.parts = [['İniş', `${card.label} · ${card.points}/100`, 0], ...rows];
+      this.done(sum);
+      return;
+    }
     const pl = Math.round((sc.landing ?? 10) * card.points);
     this.parts = [['İniş', `${card.label} · ${card.points}/100`, pl], ...landingRows(card)];
     let pts = pl;
@@ -435,7 +478,7 @@ class Ditch extends Objective {
         : d.fpm > 900 ? `Suya çok sert çarptın (${Math.round(d.fpm)} ft/dk)`
         : Math.abs(d.roll) > 10 ? 'Kanat suya saplandı: kanatlar düz olmalı'
         : d.kt >= 190 ? `Suya çok hızlı girdin (${Math.round(d.kt)} kt)`
-        : d.pitch <= 2 ? 'Burun suya gömüldü: burnu hafif yukarıda tut' : 'Burun çok yukarıdaydı: kuyruk suya çarptı');
+        : d.pitch <= 2 ? 'Burun suya gömüldü: burnu hafif yukarıda tut' : 'Burun çok yukarıdaydı: kuyruk suya çarptı', 'ditch');
       return;
     }
     const sc = this.env.score || {};

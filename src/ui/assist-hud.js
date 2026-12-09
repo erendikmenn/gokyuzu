@@ -600,7 +600,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       for (let c = 0; c < 5; c++) {
         const sx = c === 1 || c === 2 ? 1 : -1, sy = c === 2 || c === 3 ? 1 : -1;
         P.set(x + -rw.dz * hw * sx, y + hh * sy, z + rw.dx * hw * sx).project(cam);
-        if (P.z > 1 || P.z < -1) { ok = false; break; }
+        if (P.z > 1 || P.z < (cam.reversedDepth ? 0 : -1)) { ok = false; break; }   // (?depth=rz: NDC z 1 at near, 0 at far)
         pts[c * 2] = (P.x * 0.5 + 0.5) * W; pts[c * 2 + 1] = (-P.y * 0.5 + 0.5) * H;
       }
       if (!ok) continue;

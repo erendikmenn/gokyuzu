@@ -418,6 +418,14 @@ export async function loadFdmWasm(source) {
     }
     /** engageNav() ("Rotayı uç"). */
     engageNav() { this._enter(); try { return this._f.engage_nav(this.h) === 1; } finally { this._leave(); } }
+    /** model.setWeather(n): n = weather.js normalizeWeather() settings (numbers only), or null = off. */
+    setWeather(n) {
+      this._enter();
+      try {
+        if (!n) this._f.set_weather(this.h, 0, 0, 0, 0, 0, 0, 0);
+        else this._f.set_weather(this.h, 1, n.windFromDeg, n.windKt, n.gustKt, n.turbulence, n.oatDevC, n.seed);
+      } finally { this._leave(); }
+    }
     /** model.setAssist(on): the layer is created on first use; true once the layer exists, also after setAssist(false) (JS returns the layer or null). */
     setAssist(on) { this._enter(); try { return this._f.set_assist(this.h, on ? 1 : 0) === 1; } finally { this._leave(); } }
     /** assist.requestApproach() / cancelApproach(silent). */

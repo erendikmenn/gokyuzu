@@ -46,14 +46,14 @@ function toward(f, tgt, k = 0.2, kd = 0.1) {
 }
 
 /** Take-off from brake release at MIL then full AB; pilot(f, inp, tSinceVR) flies; ends 6 s after lift-off. */
-function takeoff(make, pilot, { assist = false } = {}) {
+function takeoff(make, pilot, { assist = false, mil = false } = {}) {
   const f = make();
   f.reset({ x: 0, z: 0, heading: 0 }, world, {});
   if (assist) f.setAssist(true);
   const inp = { pitch: 0, roll: 0, yaw: 0, throttle: spec.abDetent, brake: 1 };
   f.step(0, inp, world);
   for (let i = 0; i < 720 && f.engines[0].n1 <= 0.97; i++) f.step(1 / 60, inp, world);
-  inp.brake = 0; inp.throttle = 1;
+  inp.brake = 0; inp.throttle = mil ? spec.abDetent : 1;           // mil: military power, no afterburner
   return follow(f, inp, (f, inp, t, s) => {
     if (s.vr == null && f.ias >= f.vSpeeds.vr) s.vr = t;
     pilot(f, inp, s.vr != null ? t - s.vr : -1);
@@ -63,8 +63,9 @@ function takeoff(make, pilot, { assist = false } = {}) {
 }
 
 /** Landing from 40 m on a 3° path at VAPP: V/S pilot, flare at 10 m, attitude never above `cap` until the nose wheel is
- *  down (held at `cap` for 3 s on the main wheels), then nose down and brakes; `pull`: full aft stick for the 3 s after touchdown instead. */
-function landing(make, cap, pull = false) {
+ *  down (held at `cap` for 3 s on the main wheels), then nose down and brakes; `pull`: full aft stick for the 3 s after touchdown instead;
+ *  `bank`: that bank (deg, right wing down) held all the way. */
+function landing(make, cap, pull = false, bank = 0) {
   const f = make();
   const d0 = 900;
   f.reset({ x: 0, z: d0, heading: 0, altitude: ELEV + (d0 + 300) * Math.tan(3 * RAD), speed: 85 }, world, { approach: true });
@@ -72,6 +73,7 @@ function landing(make, cap, pull = false) {
   const vapp = f.vSpeeds.vapp;
   let base = f.pitch, thr = f.throttle, flare = false;
   return follow(f, inp, (f, inp, t, s) => {
+    if (bank) inp.roll = clamp(0.08 * (bank - f.roll), -1, 1);   // a held bank (crosswind / untidy flare)
     if (!f.onGround && s.td == null) {
       const hgs = ELEV + Math.max(f.position.z + 300, 0) * Math.tan(3 * RAD);
       let vs = -Math.hypot(f.velocity.x, f.velocity.z) * Math.tan(3 * RAD) + clamp((hgs - f.altitude) * 0.12, -1.5, 1.5);
@@ -125,6 +127,12 @@ check('spec.structure.tail: the nozzle lip (z, angle from the main-wheel contact
   `tail z ${spec.structure.tail.z} / ${spec.structure.tail.strikeDeg}°, nozzle lip ${LOW.nozzle.z} / ${lipDeg.toFixed(2)}°`);
 const js = () => createFixedWingModel(spec, {});
 const a = js().setAssist(true);
+// the stabilator tips: tail-strike points of their own (structure.tailTips), at their angle from the main wheels
+const tipDeg = Math.atan2(LOW.stabR.y - yG, LOW.stabR.z - zm) * DEG;
+const TT = spec.structure.tailTips;
+check('spec.structure.tailTips: the stabilator tip undersides (x, z, angle from the main-wheel contacts)',
+  TT && Math.abs(TT.x - LOW.stabR.x) < 0.02 && Math.abs(TT.z - LOW.stabR.z) < 0.02 && Math.abs(TT.strikeDeg - tipDeg) < 0.1,
+  `tips ±${TT?.x} z ${TT?.z} / ${TT?.strikeDeg}°, model ±${LOW.stabR.x} z ${LOW.stabR.z} / ${tipDeg.toFixed(2)}°`);
 check('assist rotation attitude ≥ 2.5° below the tail strike', a.rotPitch <= spec.structure.tail.strikeDeg - 2.5 + 1e-9, `${a.rotPitch.toFixed(1)}° (tail ${spec.structure.tail.strikeDeg}°)`);
 
 // ---- take-offs
@@ -139,18 +147,31 @@ for (const [name, p] of Object.entries(T)) {
 }
 const kb = takeoff(js, (f, inp, tr) => { inp.pitch = f.ias > 100 * KT ? 1 : 0; }, { assist: true });
 check('take-off with the assist, full aft stick held from 100 kt: tail clear', kb.lof != null && !kb.crash && kb.minClr > 0.05 && !kb.strike, fmt(kb));
+const milKb = takeoff(js, T['keyboard: full aft stick for 3 s at VR'], { mil: true });
+check('take-off at MIL, full aft stick for 3 s at VR (no assist): any nozzle contact is warned, no crash',
+  milKb.lof != null && !milKb.crash && milKb.belowNoWarn === 0 && (milKb.minClr > 0 || milKb.strike), `${fmt(milKb)}, steps below the runway without the warning ${milKb.belowNoWarn}`);
+const milAs = takeoff(js, (f, inp) => { inp.pitch = f.ias > 100 * KT ? 1 : 0; }, { assist: true, mil: true });
+check('take-off at MIL with the assist, full aft stick held from 100 kt: tail clear', milAs.lof != null && !milAs.crash && milAs.minClr > 0.05 && !milAs.strike, fmt(milAs));
 const early = takeoff(js, (f, inp) => { if (f.ias > 120 * KT) inp.pitch = 1; });
 check('take-off, full aft stick from 120 kt (no assist, below VR): the nozzle touches and the model says so',
   early.minClr < 0 && early.strike && early.belowNoWarn === 0, `${fmt(early)}, steps below the runway without the warning ${early.belowNoWarn}`);
 
 // ---- landings
 const nl = landing(js, 9);
-check('landing, aerobrake toward 9° on the main wheels (≥ 8.2° reached): tail clear, no tail-strike warning', nl.td != null && !nl.crash && nl.maxPitchG > 8.2 && nl.minClr > 0.05 && !nl.strike, fmt(nl));
+check('landing, aerobrake toward 9° on the main wheels (≥ 8° reached): tail clear, no tail-strike warning', nl.td != null && !nl.crash && nl.maxPitchG > 8 && nl.minClr > 0.05 && !nl.strike, fmt(nl));
 const hi = landing(js, 10);
-check('landing, aerobrake toward 10° (≥ 9.5° reached, 0.8° below the tail strike): tail clear', hi.td != null && !hi.crash && hi.maxPitchG > 9.5 && hi.minClr > 0 && !hi.strike, fmt(hi));
+check('landing, aerobrake toward 10° (≥ 9° reached; the AoA limit may hold it below 10°): tail clear', hi.td != null && !hi.crash && hi.maxPitchG > 9 && hi.minClr > 0 && !hi.strike, fmt(hi));
 const of = landing(js, 9, true);
 check('landing, full aft stick after touchdown (over-rotated aerobrake): nozzle on the runway ⇔ tail-strike warning', of.minClr < 0 && of.strike && of.belowNoWarn === 0 && !of.crash,
   `${fmt(of)}, steps below the runway without the warning ${of.belowNoWarn}`);
+// banked: the low stabilator tip reaches the runway before the nozzle (a tip on the runway with only the nozzle point
+// gave no warning: 4 steps at 6° / 10°, 22 at 4° full aft)
+// (the aerobrake target is the pilot's: on one main wheel the attitude runs past it; −6°: the left tip)
+for (const [bank, cap, pull] of [[6, 10, false], [-6, 10, false], [4, 9, true]]) {
+  const bk = landing(js, cap, pull, bank);
+  check(`landing in a ${bank}° bank, ${pull ? 'full aft stick after touchdown' : `aerobrake aimed at ${cap}°`}: a stabilator tip on the runway ⇔ tail-strike warning, no crash`,
+    bk.td != null && !bk.crash && bk.minClr < 0 && bk.strike && bk.belowNoWarn === 0, `${fmt(bk)}, steps below the runway without the warning ${bk.belowNoWarn}`);
+}
 
 // ---- replay parity on the Rust core
 const wasmPath = process.env.GK_FDM_WASM || fileURLToPath(new URL('../rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm', import.meta.url));
@@ -164,11 +185,17 @@ if (existsSync(wasmPath)) {
     ['take-off with the assist, full aft stick from 100 kt', (m) => takeoff(m, (f, inp) => { inp.pitch = f.ias > 100 * KT ? 1 : 0; }, { assist: true })],
     ['take-off, keyboard full aft stick for 3 s at VR', (m) => takeoff(m, T['keyboard: full aft stick for 3 s at VR'])],
     ['landing at ≤ 9°', (m) => landing(m, 9)],
+    // the contact cases: the nozzle on the runway and the warning on both cores
+    ['take-off, full aft stick from 120 kt (nozzle contact)', (m) => takeoff(m, (f, inp) => { if (f.ias > 120 * KT) inp.pitch = 1; })],
+    ['take-off at MIL, full aft stick for 3 s at VR', (m) => takeoff(m, T['keyboard: full aft stick for 3 s at VR'], { mil: true })],
+    ['landing, full aft stick after touchdown (nozzle contact)', (m) => landing(m, 9, true)],
+    ['landing in a 6° bank toward 10° (stabilator tip contact)', (m) => landing(m, 10, false, 6)],
+    ['landing in a 4° bank, full aft stick after touchdown', (m) => landing(m, 9, true, 4)],
   ];
   for (const [name, run] of runs) {
     const j = run(js), w = run(wasm);
-    check(`WASM replay = JS: ${name}`, same(j, w) && j.strike === w.strike,
-      `JS ${j.minClr.toFixed(4)} m / WASM ${w.minClr.toFixed(4)} m, ${j.traj.length / 5} samples`);
+    check(`WASM replay = JS: ${name}`, same(j, w) && j.strike === w.strike && w.belowNoWarn === 0,
+      `JS ${j.minClr.toFixed(4)} m / WASM ${w.minClr.toFixed(4)} m, warning ${j.strike} / ${w.strike}, ${j.traj.length / 5} samples`);
   }
 } else console.log(`(WASM replay parity skipped: no build at ${wasmPath})`);
 

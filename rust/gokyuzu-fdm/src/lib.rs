@@ -13,6 +13,7 @@ pub mod json;
 pub mod three;
 pub mod util;
 pub mod atmosphere;
+pub mod weather;
 pub mod engine;
 pub mod aero;
 pub mod events;

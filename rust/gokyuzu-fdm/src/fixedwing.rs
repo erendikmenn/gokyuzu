@@ -3,7 +3,8 @@
 //!
 //! Body axes (three.js): nose -Z, up +Y, right wing +X. p = -omega.z (roll right), q = omega.x, r = -omega.y.
 use crate::aero::{detents_from, flap_config, Aero, AeroSt, Coeffs, Detent, DragOut, FlapCfg, LiftParams};
-use crate::atmosphere::{cas_from_tas, isa, tas_from_cas, Isa, RHO0};
+use crate::atmosphere::{cas_from_tas_dt, isa_dt, tas_from_cas_dt, Isa, RHO0};
+use crate::weather::{oat_thrust_factor, Weather, WeatherCfg};
 use crate::autopilot::{approach_geometry, find_approach, ApOut, ApState, Autopilot, Geo};
 use crate::engine::{EngineAir, EngineCmd, Powerplant};
 use crate::events::{b, Ev, Events, Warn};
@@ -78,6 +79,8 @@ pub struct AirData {
     pub v: f64, pub alpha: f64, pub beta: f64, pub mach: f64, pub qbar: f64, pub ias: f64,
     pub p: f64, pub q: f64, pub r: f64, pub phi: f64, pub theta: f64, pub psi: f64, pub gamma: f64, pub vs: f64,
     pub nz: f64, pub h: f64, pub rho: f64, pub a: f64, pub sigma: f64, pub theta0: f64, pub delta: f64,
+    /// standard-day density ratio (engine lapse tables); == sigma without an ISA deviation
+    pub sigma_isa: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -155,7 +158,7 @@ pub struct FwSpec {
     pub g_max_sink: f64, pub g_stroke: f64, pub g_rolling: f64, pub g_rolling_grass: f64, pub g_brake: f64,
     pub g_lateral: f64, pub g_breakaway: f64, pub max_touchdown_bank: f64,
     // fcs bits the model reads
-    pub takeoff_trim: f64, pub trim_range: Option<(f64, f64)>, pub tvc: Option<(f64, f64)>, pub shaker_cl: f64,
+    pub takeoff_trim: f64, pub trim_range: Option<(f64, f64)>, pub tvc: Option<(f64, f64)>, pub shaker_cl: f64, pub stall_warner: bool,
     pub cl_alpha_prot: f64, pub pitch_max_low_floor: f64, pub alpha_limit: f64, pub alpha_hold_margin: f64,
     pub thrust_exp: f64, pub thrust_line_y: f64,
     // autobrake
@@ -237,6 +240,8 @@ pub struct FixedWing {
     pub vb: Vec3, pub fw: Vec3, pub tw: Vec3, pub fwd: Vec3, pub right: Vec3, pub up: Vec3, pub omega_w: Vec3,
     /// assisted flight layer (src/flight/assist.js), created by set_assist(true); None = JS null
     pub assist: Option<crate::assist::FwAssist>,
+    /// weather (src/flight/weather.js), None = still standard air (JS `_wx` null)
+    pub wx: Option<Weather>,
     // route following (src/nav): the host attaches a Route with set_route(); `lnav.out` = the guidance (`nav`)
     pub route: Option<alloc::boxed::Box<Route>>,
     pub lnav: Lnav,
@@ -291,7 +296,7 @@ impl FixedWing {
             pending_throttle: None, tail_strike: false, ditched: false, fx: Fx::neutral(),
             pos: Vec3::ZERO, quat: Quat::IDENTITY, prev_pos: Vec3::ZERO, prev_quat: Quat::IDENTITY, acc: 0.0,
             inertia: Inertia { pitch: 1.0, yaw: 1.0, roll: 1.0 },
-            ad: AirData { nz: 1.0, rho: RHO0, a: 340.0, sigma: 1.0, theta0: 1.0, delta: 1.0, ..Default::default() },
+            ad: AirData { nz: 1.0, rho: RHO0, a: 340.0, sigma: 1.0, theta0: 1.0, delta: 1.0, sigma_isa: 1.0, ..Default::default() },
             cfg: FlapCfg::default(), lp: LiftParams::default(), co: Coeffs::default(), cd: DragOut::default(),
             mom: Moments { mbase: 0.0, mde: 1.0, malpha_dim: -1.0, lbase: 0.0, lda: 1.0, nbase: 0.0, ndr: 1.0 },
             act: Act::default(), ap_out: ApOut::default(),
@@ -300,7 +305,7 @@ impl FixedWing {
             wheels: Vec::new(), s0: 0.0, bump: 0.0, z_main: 0.0, y_ground: 0.0, gear_height: 0.0, structure: Vec::new(),
             tail_strike_deg: 15.0, reach: 0.0, hit_spheres: [HitSphere { r: Vec3::ZERO, rad: 0.0 }; 5], hit_radius: 0.0,
             fcs: FcsState::default(), fs: Default::default(), aps: Default::default(), ap: ApState::default(), failures: FailureManager::new(seed), fl: FwFailState::default(),
-            visual: Visual::default(), emit_snap: EmitSnap::default(), time: 0.0, events: Events::default(), assist: None,
+            visual: Visual::default(), emit_snap: EmitSnap::default(), time: 0.0, events: Events::default(), assist: None, wx: None,
             route: None, lnav: Lnav::new(), nav_present: false, nav_in: NavIn::default(),
             air_time: 0.0, no_contact_time: 0.0, ground_time: 0.0, fast_roll: false, takeoff_armed: true, liftoff: None,
             contact: true, g_smooth: 1.0, load_acc: 0.0, load_n: 0.0, agl_cg: 0.0, wheel_was: true, tail_was: false, hit_timer: 0.0,
@@ -371,7 +376,7 @@ impl FixedWing {
             takeoff_trim: fcs.f_or("takeoffTrim", 0.0),
             trim_range: if tr.truthy() { Some((tr.at(0).num().unwrap_or(f64::NAN), tr.at(1).num().unwrap_or(f64::NAN))) } else { None },
             tvc: if tvc.truthy() { Some((tvc.f_or("max", f64::NAN), tvc.f_or("arm", f64::NAN))) } else { None },
-            shaker_cl: fcs.f_or("shakerCL", 0.9),
+            shaker_cl: fcs.f_or("shakerCL", 0.9), stall_warner: fcs.get("stallWarner").truthy(),
             cl_alpha_prot: fcs.f_or("clAlphaProt", 0.8),
             pitch_max_low_floor: fcs.f("pitchMaxLow").or(fcs.f("pitchMax")).unwrap_or(25.0),
             alpha_limit: fcs.f_or("alphaLimit", 25.0), alpha_hold_margin: fcs.f_or("alphaHoldMargin", 5.0),
@@ -437,6 +442,9 @@ impl FixedWing {
         let mut add = |x: f64, y: f64, z: f64, kind: StructKind, reason: Reason| pts.push(StructPt { r: v3(x, y, z), kind, reason, skid: false });
         let tl = t.get("tail");
         if tl.truthy() { add(0.0, y_g + (tl.f_or("z", f64::NAN) - zm) * m::tan(tl.f_or("strikeDeg", f64::NAN) * DEG), tl.f_or("z", f64::NAN), StructKind::Tail, Reason::TailStruck); }
+        // tail surfaces off the centerline (NF-5 stabilator tips): tail-strike points at their own static angle
+        let tt = t.get("tailTips");
+        if tt.truthy() { for sgn in [-1.0, 1.0] { add(sgn * tt.f_or("x", f64::NAN), y_g + (tt.f_or("z", f64::NAN) - zm) * m::tan(tt.f_or("strikeDeg", f64::NAN) * DEG), tt.f_or("z", f64::NAN), StructKind::Tail, Reason::TailStruck); } }
         let nose = t.get("nose");
         if nose.truthy() { add(0.0, y_g + nose.f_or("height", f64::NAN), nose.f_or("z", f64::NAN), StructKind::Nose, Reason::NoseStruck); }
         let belly = t.get("belly");
@@ -500,6 +508,20 @@ impl FixedWing {
     }
 
     /// `reset(start, world, opts)`. start.altitude None = on the ground.
+    /// Weather (fixedwing.js setWeather): None = off. Kept across resets (a reset re-seeds the turbulence).
+    pub fn set_weather(&mut self, cfg: Option<WeatherCfg>) {
+        self.wx = cfg.map(Weather::new);
+        self.pp.oat_k = match cfg { Some(c) => oat_thrust_factor(c.oat_dev_c, self.fighter), None => 1.0 };
+    }
+
+    /// Current wind at the aircraft (world m/s, gust included); zero without weather.
+    pub fn wind_at(&self) -> Vec3 {
+        match self.wx.as_ref() { Some(wx) => wx.wind_at(self.agl_cg), None => Vec3::default() }
+    }
+
+    #[inline]
+    pub(crate) fn oat_dev(&self) -> f64 { match self.wx.as_ref() { Some(wx) => wx.cfg.oat_dev_c, None => 0.0 } }
+
     pub fn reset(&mut self, start: &Start, mut world: Option<&mut dyn World>, opts: &ResetOpts) {
         let w = &mut world;
         self.events.clear();
@@ -517,6 +539,7 @@ impl FixedWing {
         sys.reverser_cmd = false; sys.canopy_cmd = false; sys.canopy = 0.0; sys.alt_flaps = false; sys.autobrake = AB_OFF; sys.autobrake_active = false;
         sys.rto_armed = false; sys.brake = 0.0; sys.lever_lock = false;
         self.pp.set_spool(0.0, 0.0);
+        if let Some(wx) = self.wx.as_mut() { wx.reset(); }
         let airborne = matches!(start.altitude, Some(a) if is_finite(a));
         if !airborne { self.reset_ground(start, w, heading, opts); } else { self.reset_air(start, w, heading, opts); }
         self.prev_pos = self.pos; self.prev_quat = self.quat;
@@ -582,7 +605,7 @@ impl FixedWing {
             flap_index = self.s.landing_flap_index.unwrap_or((self.det.len() - 1) as f64);
             gear_down = true;
             let vapp = self.vs1g(flap_index, 0.2) * self.s.vls_factor.unwrap_or(if self.fighter { 1.2 } else { 1.23 }) + 5.0 * KT;
-            if on_final || !matches!(start.speed, Some(sp) if sp > vapp) { speed = tas_from_cas(vapp, alt0); }
+            if on_final || !matches!(start.speed, Some(sp) if sp > vapp) { speed = tas_from_cas_dt(vapp, alt0, self.oat_dev()); }
         }
         if let Some(fi) = opts.flap_index { flap_index = fi; }
         if let Some(gd) = opts.gear_down { gear_down = gd; }
@@ -596,6 +619,7 @@ impl FixedWing {
         self.agl_cg = alt0 - ground_at(w, start.x, start.z) - self.gear_height;
         let bank = opts.bank.unwrap_or(0.0) * DEG;
         self.velocity.set(m::sin(heading) * m::cos(gamma), m::sin(gamma), -m::cos(heading) * m::cos(gamma)).multiply_scalar(speed);
+        if let Some(wx) = self.wx.as_ref() { let wv = wx.wind_at(self.agl_cg); self.velocity.add(&wv); }   // speed is through the air
         let mut alpha = 3.0 * DEG;
         let mut t = 0.0;
         self.quat.set_from_euler_yxz(alpha + gamma, -heading, -bank);
@@ -610,7 +634,7 @@ impl FixedWing {
             let d = self.ad.qbar * self.s.wing_area * self.cd.cd;
             t = (d + self.mass * G0 * m::sin(gamma)) / m::max2(m::cos(alpha), 0.5);
         }
-        self.pp.limits(self.ad.h, self.ad.mach, self.ad.sigma);
+        self.pp.limits(self.ad.h, self.ad.mach, self.ad.sigma_isa);
         let count = self.s.engines as f64;
         let te = t / count;
         let power = self.pp.power_for(te);
@@ -813,6 +837,7 @@ impl FixedWing {
 
     pub(crate) fn substep(&mut self, h: f64, inp: &Input, w: W) {
         self.systems(h, inp);
+        if let Some(wx) = self.wx.as_mut() { wx.advance(h, self.agl_cg, self.ad.v, self.ad.psi); }
         self.air_data(w);
         if let Some(p) = self.ias_prev { self.ias_rate += ((self.ad.ias - p) / h - self.ias_rate) * (h / 1.0); }
         self.ias_prev = Some(self.ad.ias);
@@ -885,6 +910,11 @@ impl FixedWing {
         self.omega.y += ((tb.y - gy) / iy - damp_k * wy) * h;
         self.omega.z += ((tb.z - gz) / iz - damp_k * wz) * h;
         if self.omega.length_sq() > 144.0 { self.omega.set_length(12.0); }
+        if self.stuck && self.wx.is_some() {   // held by the tires: the wind's weathervane moment does not turn it
+            self.omega_w = self.omega; self.omega_w.apply_quaternion(&self.quat); self.omega_w.y = 0.0;
+            self.omega_w.apply_quaternion(&qi);
+            self.omega = self.omega_w;
+        }
         let ang = self.omega.length() * h;
         if ang > 1e-12 {
             let mut axis = self.omega; axis.normalize();
@@ -909,15 +939,20 @@ impl FixedWing {
     pub fn air_data(&mut self, _w: W) {
         let quat = self.quat;
         let mut qi = quat; qi.invert();
-        self.vb = self.velocity; self.vb.apply_quaternion(&qi);
+        // air-relative velocity: the inertial velocity less the wind (weather.rs), in body axes
+        self.vb = self.velocity;
+        if let Some(wx) = self.wx.as_ref() { let wv = wx.wind_at(self.agl_cg); self.vb.sub(&wv); }
+        self.vb.apply_quaternion(&qi);
         let v = self.vb.length();
         let h = self.pos.y;
+        let dt = self.oat_dev();
         let mut air = Isa::default();
-        isa(h, &mut air);
+        isa_dt(h, dt, &mut air);
         let ad = &mut self.ad;
         ad.h = h; ad.rho = air.rho; ad.a = air.a; ad.sigma = air.sigma; ad.theta0 = air.theta; ad.delta = air.delta;
+        ad.sigma_isa = air.sigma_isa;
         ad.v = v; ad.mach = v / air.a; ad.qbar = 0.5 * air.rho * v * v;
-        ad.ias = cas_from_tas(v, h);
+        ad.ias = cas_from_tas_dt(v, h, dt);
         if v > 0.5 { ad.alpha = m::atan2(-self.vb.y, -self.vb.z); ad.beta = m::asin(clamp(self.vb.x / v, -1.0, 1.0)); }
         else { ad.alpha = 0.0; ad.beta = 0.0; }
         ad.p = -self.omega.z; ad.q = self.omega.x; ad.r = -self.omega.y;
@@ -980,7 +1015,7 @@ impl FixedWing {
         let reverse = self.sys.reverser_cmd;
         let ad = self.ad;
         self.pp.update(h, EngineCmd { power: if reverse { lever } else { power }, ab, reverse, fuel: self.fuel },
-            EngineAir { h: ad.h, mach: ad.mach, sigma: ad.sigma, theta: ad.theta0, delta: ad.delta })
+            EngineAir { h: ad.h, mach: ad.mach, sigma: ad.sigma_isa, theta: ad.theta0, delta: ad.delta })
     }
 
     pub(crate) fn alpha_floor(&mut self, lever: f64, inp: &Input) {
@@ -1105,7 +1140,7 @@ impl FixedWing {
         if self.takeoff_mode && self.agl / FT > clamp(-1083.0 + 8.333 * (self.ad.ias / KT), 500.0, 1000.0) { self.takeoff_mode = false; }
         if !self.wow && self.agl > 3.0 {
             let wn = |k: Warn| self.warnings[k as usize];
-            if wn(Warn::Stall) || wn(Warn::LowEnergy) || wn(Warn::LowSpeed) || wn(Warn::AlphaFloor) || self.stalled || (self.law == Law::Airbus && self.fcs.alpha_prot) { self.low_speed_at = self.time; }
+            if (wn(Warn::Stall) && !self.s.stall_warner) || wn(Warn::LowEnergy) || wn(Warn::LowSpeed) || wn(Warn::AlphaFloor) || self.stalled || (self.law == Law::Airbus && self.fcs.alpha_prot) { self.low_speed_at = self.time; }
             if self.stalled || (wn(Warn::Stall) && self.law == Law::Conventional) { self.stall_at = self.time; }
         }
     }
@@ -1134,7 +1169,16 @@ impl FixedWing {
         let ad = self.ad;
         let air = !self.wow && self.agl > 3.0;
         let mut stall = self.stalled;
-        if (self.law == Law::Conventional || self.fx.stall_warn) && air { stall = stall || ad.alpha > self.alpha_for_cl(self.s.shaker_cl * self.lp.clmax); }
+        if (self.law == Law::Conventional || self.s.stall_warner || self.fx.stall_warn) && air {
+            let mut a_warn = self.alpha_for_cl(self.s.shaker_cl * self.lp.clmax);
+            let mut a = ad.alpha;
+            if self.s.stall_warner {
+                if self.warnings[Warn::Stall as usize] { a_warn -= 1.0 * DEG; }
+                let ac = self.fcs.a_cmd;
+                if ac > ad.alpha { a += 0.5 * (ac - ad.alpha); }
+            }
+            stall = stall || a > a_warn;
+        }
         self.set_warn(Warn::Stall, air && stall);
         let vfe = self.v_speeds.vfe;
         let sys = self.sys;
@@ -1305,10 +1349,13 @@ impl FixedWing {
                 let mut v1 = wf; v1.multiply_scalar(f_long).add_scaled_vector(&wl, f_lat);
                 ffric.add(&v1); let mut v2 = Vec3::ZERO; v2.cross_vectors(&rw, &v1); tfric.add(&v2);
             }
-            let tail = self.structure.iter().find(|s| s.kind == StructKind::Tail).map(|s| s.r);
+            // tail skids: the center point, then the tail tips where the spec has them
             self.tail_strike = false;
-            if let Some(tr) = tail {
-                let mut rw = tr; rw.apply_quaternion(&quat);
+            let mut has_tail = false;
+            for ti in 0..self.structure.len() {
+                if self.structure[ti].kind != StructKind::Tail { continue; }
+                has_tail = true;
+                let mut rw = self.structure[ti].r; rw.apply_quaternion(&quat);
                 let mut pw = pos; pw.add(&rw);
                 let ght = ground_at(w, pw.x, pw.z);
                 let pent = ght - pw.y;
@@ -1325,6 +1372,8 @@ impl FixedWing {
                     self.fw.add(&v1); let mut v2 = Vec3::ZERO; v2.cross_vectors(&rw, &v1); self.tw.add(&v2);
                     any_contact = true; self.tail_strike = true;
                 }
+            }
+            if has_tail {
                 if self.tail_strike && !self.tail_was { self.emit(Ev::Warning, Warn::TailStrike as u16, &[1.0]); }
                 self.tail_was = self.tail_strike;
             }
@@ -1372,7 +1421,9 @@ impl FixedWing {
             }
         }
         self.contact = any_contact; self.wheel_was = wheel_contact;
-        if wheels_down >= 2 && v < 0.05 && self.omega.length_sq() < 0.0025 {
+        // (over the ground: in wind the airspeed never falls to 0; = v without weather)
+        let v_st = if self.wx.is_some() { vel.length() } else { v };
+        if wheels_down >= 2 && v_st < 0.05 && self.omega.length_sq() < 0.0025 {
             let mut v1 = self.fw; v1.y -= mm * G0;
             let mut wf = fwd; wf.y = 0.0; wf.normalize();
             let wl = v3(-wf.z, 0.0, wf.x);

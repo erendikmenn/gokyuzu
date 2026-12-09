@@ -3,6 +3,7 @@
 // rotation 0 = neutral; the rig rotates them about local X from their rest quaternion.
 import * as THREE from 'three';
 import { stowedParts } from '../stowed.js';
+import { rigidShadowProxies } from '../../core/shadow-proxy.js';
 
 // URLs are resolved against this module so they work from index.html and from dev/ pages alike.
 const asset = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -561,9 +562,26 @@ export function createRig(gltfScene) {
     applyView();
   }
 
+  // shadow casters: each rigid group (the airframe, every moving node's own parts, every part the rig shows and hides) casts
+  // through one shadow-only proxy (../../core/shadow-proxy.js) instead of one draw per mesh and cascade; ?acshadow=0 keeps
+  // every mesh casting (A/B). Built by the host once it has set the meshes' shadow flags (src/app/main.js setupShadows →
+  // rig.shadowProxies(); once, none while shadows are off), which is before the first update: the glass / FX flags are
+  // undone here first (a mesh that stops casting later would stand its group down for good). The stowed gear stands its
+  // groups down while hidden.
+  let shadowProxies = null;
+  if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
+    for (const m of noShadow) { m.castShadow = false; m.receiveShadow = false; }
+    const moving = new Set(Object.values(pivots).map((p) => p.o));
+    const toggles = new Set([interior, interiorLite, pilot].filter(Boolean));   // (interior: a legacy single-GLB one; the attached cockpit is outside gltfScene)
+    const made = rigidShadowProxies(gltfScene, { moving, toggles });
+    if (made.length) shadowProxies = null;
+    return made;
+  };
+
   applyView();
   return {
     object, eye, contacts, screens, bounds, update, setView, attachCockpit,
     get cockpitReady() { return cockpitReady; },
+    shadowProxies: () => (shadowProxies ? shadowProxies() : []),
   };
 }

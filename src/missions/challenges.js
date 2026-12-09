@@ -38,7 +38,7 @@
 import { buildMission, BRIDGES, SF_CATALOG, loadMissionCatalog } from './catalog.js';
 import { createObjective } from './objectives.js';
 import { FT, KT, FPM, fmtTime, fmtInt, istanbulDay } from './util.js';
-import { dailyLandingEnd, endLabel, maxLandingChallengeScore, DAILY_LAND_MIN_LENGTH, NO_DAILY_LANDING } from './landing-challenges.js';
+import { dailyLandingEnd, endLabel, maxLandingChallengeScore, minLandingChallengeScore, landingBoardStars, DAILY_LAND_MIN_LENGTH, NO_DAILY_LANDING } from './landing-challenges.js';
 
 const ALL = ['f16', 'f22', 'nf5', 'a320neo', 'b737', 'uh60'];
 const FIXED = ['f16', 'f22', 'nf5', 'a320neo', 'b737'];
@@ -118,7 +118,7 @@ export const challengeById = (id) => CHALLENGES.find((c) => c.id === id) || null
 /** The challenges an aircraft can do (the panel lists only these). */
 export const challengesFor = (aircraft) => CHALLENGES.filter((c) => c.aircraft.includes(aircraft));
 
-/** The highest score a challenge can give (infra/leaderboard/build_rules.mjs adds a margin); build = its map's buildMission. */
+/** The highest score a challenge can give (infra/leaderboard/build_rules.mjs: scoreMax, exact); build = its map's buildMission. */
 export function maxChallengeScore(c, build = buildMission) {
   const sc = c.score || {};
   if (c.kind === 'bridge') return (sc.base || 0) + 500 + 300;
@@ -132,6 +132,29 @@ export function maxChallengeScore(c, build = buildMission) {
   if (c.kind === 'series' || c.kind === 'daily-land') return maxLandingChallengeScore(c);
   if (c.objective && c.objective.type === 'ditch') return (sc.base || 0) + (sc.ditch ?? 10) * 100;
   return (sc.base || 0) + (sc.landing ?? 10) * 100 + (sc.runwayBonus || 0);
+}
+
+/**
+ * The lowest score a completed challenge gives (infra/leaderboard/build_rules.mjs: scoreMin, no margin): the points no
+ * completed run can miss. Bridge / climb / emergency: the base; gates: every gate's own points (accuracy, speed and the
+ * time bonus can all be 0); Alcatraz: the base + a 1★ landing on the pad (≥ 40 card points × score.landing); a landing:
+ * a 1★ card (≥ 40 points). Lower-is-better boards: 0.
+ */
+export function minChallengeScore(c, build = buildMission) {
+  const sc = c.score || {};
+  if (c.lower) return 0;
+  // (an emergency landing on a runway needs 1★ (minStars): ≥ 40 card points; the ditch can complete with a 0★ card)
+  if (c.kind === 'emergency') return (sc.base || 0) + (c.objective && c.objective.type === 'land' && (c.objective.minStars ?? 1) >= 1 ? 40 * (sc.landing ?? 10) : 0);
+  if (c.kind === 'bridge' || c.kind === 'climb') return sc.base || 0;
+  if (c.kind === 'gates') {
+    const m = build(c.mission), ms = { ...(m.score || {}), ...sc }, o = m.objectives[0];
+    if (o.type !== 'gates') return 0;   // (an orbit: its three parts can all be 0)
+    return o.gates.length * (ms.gate ?? 200);
+  }
+  if (c.kind === 'alcatraz') return (sc.base || 0) + 40 * (sc.landing ?? 8);
+  if (c.kind === 'landing') return 40 * (sc.landing ?? 10);
+  if (c.kind === 'series' || c.kind === 'daily-land') return minLandingChallengeScore(c);
+  return 0;
 }
 
 // ------------------------------------------------------------------------------------------------------- progress
@@ -150,10 +173,16 @@ function writeStore(s, map) { try { localStorage.setItem(storeKey(map), JSON.str
 /** { [id]: { best, stars, runs, done, ac } } */
 export function loadChallengeProgress(map) { return readStore(map).e; }
 /**
- * Record a finished run → { newBest, prevBest, prevStars }. A daily challenge's id is `<id>@YYYYMMDD` (the last 14 days
- * kept). `assisted`: the best came from an assisted landing (as: 1; the panel's "Sıralama" submits it to the "Destekli" list).
+ * Record a finished run → { newBest, newListBest, prevBest, prevStars }. A daily challenge's id is `<id>@YYYYMMDD` (the
+ * last 14 days kept). `assisted`: the best came from an assisted landing (as: 1; the panel's "Sıralama" submits it to the
+ * "Destekli" list). Stored: best / ac / as (the lifetime best, as older clients write it) and stars (the most stars ever:
+ * older clients), bb = { best, stars, ac, as?, sec? } (the best run as flown, written with the first completion too,
+ * 0 points included), sb (the best flown for the noted board, `sec` its time), lb = { m?, as? } (the best of each list:
+ * newListBest, a result worth sending to its list). An older client (another tab) may raise best without bb: then bb is
+ * stale. range ([min, max], boardScoreRange): a noted board record outside it (it would only be refused) gives way to
+ * a run inside it; so does one without its aircraft to a tie that has it.
  */
-export function recordChallenge(id, { ok, score, stars, ac, assisted = false }, map) {
+export function recordChallenge(id, { ok, score, stars, ac, assisted = false, board = null, sec = null, range = null }, map) {
   const s = readStore(map);
   if (id.includes('@') && !s.e[id]) {
     const pre = id.slice(0, id.indexOf('@') + 1);
@@ -162,16 +191,201 @@ export function recordChallenge(id, { ok, score, stars, ac, assisted = false }, 
   }
   const p = s.e[id] || (s.e[id] = { best: 0, stars: 0, runs: 0, done: false });
   const prev = { prevBest: p.best || 0, prevStars: p.stars || 0 };
+  const unversioned = board && !/-v\d+$/.test(board);
+  const legacy = p.done && Number.isFinite(p.best) ? bestRun(p) : null;   // (the stored best before this run, as known)
+  const fits = (sc) => !range || (sc >= range[0] && sc <= range[1]);
+  // an unversioned board's noted best behind the lifetime best (an older tab flew higher since): the lifetime best is the
+  // board's leader again — when the board can take it (its aircraft known, inside the rules) — so this run replaces it
+  // only when strictly higher (a tie no longer swaps aircraft / list)
+  if (unversioned && legacy && legacy.ac && fits(legacy.score) && p.sb && p.sb.b === board && legacy.score > p.sb.best) p.sb = sbOf(board, legacy);
   p.runs = (p.runs || 0) + 1;
-  let newBest = false;
+  let newBest = false, newListBest = false;
+  const T = Number.isFinite(sec) ? { sec } : {};
   if (ok) {
+    const first = !p.done;
+    // the best of this run's list; the lifetime best counts for its own list (no lb yet, an older store; or an older
+    // client, still open in another tab, raised it without lb)
+    const L = assisted ? 'as' : 'm', lb = { ...(p.lb || {}) };
+    if (p.done && Number.isFinite(p.best)) { const BL = p.as ? 'as' : 'm'; lb[BL] = Math.max(lb[BL] ?? -Infinity, p.best); }
+    newListBest = !(lb[L] >= score);
+    p.lb = { ...lb, [L]: Math.max(lb[L] ?? -Infinity, score) };
     p.done = true;
-    if (score > (p.best || 0)) { p.best = score; p.ac = ac; newBest = true; if (assisted) p.as = 1; else delete p.as; }
+    if (score > (p.best || 0) || (first && !(p.best > score))) {   // (a first completion: its record, 0 points too)
+      p.best = score; p.ac = ac; newBest = score > prev.prevBest; if (assisted) p.as = 1; else delete p.as;
+      p.bb = { best: score, stars: stars || 0, ac, ...(assisted ? { as: 1 } : {}), ...T };
+    }
     p.stars = Math.max(p.stars || 0, stars || 0);
+    // the best that may go to `board` (a retuned challenge's board `-v<n>` must not get a record flown before it)
+    // (an unversioned board's first noted run starts from the stored record, so an older best, higher or equal, stays
+    // offered as it was flown — when the board can take it)
+    if (unversioned && !p.sb && legacy && legacy.score >= score && legacy.ac && fits(legacy.score)) p.sb = sbOf(board, legacy);
+    const sbOff = p.sb && p.sb.b === board && ((!p.sb.ac && ac && score >= p.sb.best) || (!fits(p.sb.best) && fits(score)));
+    if (board && (!p.sb || p.sb.b !== board || score > p.sb.best || sbOff)) p.sb = { b: board, best: score, stars: stars || 0, ac, ...(assisted ? { as: 1 } : {}), ...T };
   }
   writeStore(s, map);
-  return { newBest, ...prev };
+  return { newBest, newListBest, ...prev };
 }
+/** The stored lifetime best as flown: bb when it is that run, else what an older client kept (stars unknown: null). */
+function bestRun(p) {
+  if (p.bb && p.bb.best === p.best) return { score: p.best, stars: p.bb.stars, ac: p.bb.ac ?? null, assisted: !!p.bb.as, ...(Number.isFinite(p.bb.sec) ? { sec: p.bb.sec } : {}) };
+  return { score: p.best, stars: null, ac: p.ac ?? null, assisted: !!p.as };
+}
+const sbOf = (b, r) => ({ b, best: r.score, stars: r.stars, ac: r.ac, ...(r.assisted ? { as: 1 } : {}), ...(Number.isFinite(r.sec) ? { sec: r.sec } : {}) });
+
+/**
+ * The stored best a board may still receive ("Sıralama" opened later). A versioned board `…-v<n>`: only the best flown
+ * for it (p.sb), never an older record. An unversioned board: the lifetime best, the higher of p.sb and the stored best
+ * (an older client, still open in another tab, raises p.best without noting a board; a tie keeps p.sb, as flown), and
+ * before any noted run the stored record (a 0-point completion too); sb noted for another board: nothing.
+ * → { score, stars, ac, assisted, sec? } | null; stars null: not known (an older client's record: the caller rates the
+ * score); sec: the run's time when stored. Only a record the board can take is chosen: one without its aircraft (it
+ * would go out under the current one) or outside `range` (boardScoreRange: refused) gives way to the other.
+ */
+export function submittableBest(p, board, range = null) {
+  if (!p || !p.done) return null;
+  const ok = (r) => !!(r && r.ac && (!range || (r.score >= range[0] && r.score <= range[1])));
+  const sb = p.sb && p.sb.b === board ? { score: p.sb.best, stars: p.sb.stars ?? null, ac: p.sb.ac ?? null, assisted: !!p.sb.as, ...(Number.isFinite(p.sb.sec) ? { sec: p.sb.sec } : {}) } : null;
+  if (/-v\d+$/.test(String(board || ''))) return ok(sb) ? sb : null;
+  if (p.sb && !sb) return null;   // (noted for another board)
+  const legacy = Number.isFinite(p.best) ? bestRun(p) : null;
+  const a = ok(sb) ? sb : null, b = ok(legacy) ? legacy : null;
+  return a && (!b || a.score >= b.score) ? a : b;
+}
+
+/** Key of one submission (a stored best sent from "Sıralama" or a result): progress key, board, list, score. */
+export const submissionKey = (key, board, assisted, score) => `${key}|${board}|${assisted ? 'as' : 'm'}|${score}`;
+/** Stars a score proves on a challenge's board (the leaderboard's thresholds: a threshold board's, a landing-rated
+ *  board's card thresholds), at least 1; null: the board rates no score (lower-is-better, crosswind, ditching). */
+export function boardStarsFor(def, score) {
+  if (Array.isArray(def.stars)) return def.lower ? null : starsFor(def, score);
+  const th = landingBoardStars(def);
+  return th ? Math.min(3, Math.max(1, th.filter((t) => score >= t).length)) : null;
+}
+/**
+ * What "Sıralama" offers for a challenge (ff-runtime showBoard): the stored best a board may receive, read from the
+ * store now (another tab may have flown since), unless that very record (board, list, score) was already sent this page.
+ * Stars unknown (an older client's record): the fewer of the most any run earned and what the score proves on the
+ * board (a board that rates no score: 1). → { score, stars, ac, assisted, sec? } | null (sec: the run's time, so the
+ * offer and that run's own result are one submission)
+ */
+export function boardOffer(map, key, def, board, submitted, range = null) {
+  // (a record outside the board's score rules — flown under an older, looser formula — would only be refused: kept
+  // local, the best one inside them offered)
+  const p = loadChallengeProgress(map)[key], o = submittableBest(p, board, range);
+  if (!o || submitted.has(submissionKey(key, board, o.assisted, o.score))) return null;
+  if (o.stars != null) return o;
+  const earned = boardStarsFor(def, o.score);   // (p.stars: the most any run earned)
+  return { ...o, stars: earned == null ? 1 : Math.max(1, Math.min(p.stars || 1, earned)) };
+}
+
+/**
+ * The submissions of one page (ff-runtime): confirmed ones (`add`: the server took it) and those in flight both count as
+ * sent (`has`: "Sıralama" offers neither). A quiet submission (`quiet`: retention/lb.js submitQuiet → result | null)
+ * that failed keeps its payload for "Sıralama" (`retry`: the stored best may not be it — an assisted run under a
+ * better manual one), until a submission of it is confirmed. A failure never clears another submission's confirmation.
+ * A confirmation that names the server's best on that list (`add(k, best)`: improved: false, a better one stands) counts
+ * that best as confirmed too. `persist` (submissionStore): both kept across reloads — a failed record of a list it can
+ * no longer beat (a tie with the stored one, the maximum) stays offered after a reload.
+ */
+export function createSubmissions(persist = null) {
+  const done = new Set(), flying = new Map(), failed = new Map();   // failed: progress key → [{ k, o, day }]
+  const fly = (k, d) => { const n = (flying.get(k) || 0) + d; if (n > 0) flying.set(k, n); else flying.delete(k); };
+  // (a confirmed submission ends the retry of that record and of any failed one of the same list it beats or ties)
+  const list = (k) => k.slice(0, k.lastIndexOf('|')), score = (k) => Number(k.slice(k.lastIndexOf('|') + 1));
+  const beaten = (k) => { for (const d of done) if (list(d) === list(k) && score(d) >= score(k)) return true; return false; };
+  const drop = (k) => {
+    for (const [pk, l] of failed) {
+      const m = l.filter((x) => x.k !== k && !(list(x.k) === list(k) && score(x.k) <= score(k)));
+      if (m.length) failed.set(pk, m); else failed.delete(pk);
+    }
+  };
+  const confirm = (k) => { done.add(k); drop(k); if (persist) persist.sent(k); };
+  if (persist) {
+    const seed = persist.load();
+    for (const k of seed.done) done.add(k);
+    for (const x of seed.failed) if (!beaten(x.k)) failed.set(x.pk, [...(failed.get(x.pk) || []), { k: x.k, o: x.o, day: x.day || '' }]);
+  }
+  return {
+    has: (k) => done.has(k) || flying.has(k),
+    /** k confirmed; best: the server's best on its list (its answer's best.score), when higher, confirmed as well */
+    add(k, best = null) {
+      confirm(k);
+      if (Number.isFinite(best) && best > score(k)) confirm(`${list(k)}|${best}`);
+    },
+    /** pk: progress key, k: submissionKey, o: { score, stars, sec, ac, assisted } (the panel's offer), post: () => promise,
+     *  day: a daily challenge's day (its retry goes to that day's board) */
+    quiet(pk, k, o, post, day = '') {
+      fly(k, 1);
+      let p;
+      try { p = Promise.resolve(post()); } catch (e) { p = Promise.reject(e); }   // (the POST starts now)
+      const end = (r) => {
+        fly(k, -1);
+        if (r) this.add(k, r.best ? r.best.score : null);
+        else if (!beaten(k)) {   // (not when a confirmed one of its list already beats or ties it)
+          // one entry per record: of two failed runs with the same score, the one with more stars (the stored record's)
+          const l = failed.get(pk) || [], was = l.find((x) => x.k === k);
+          if (!was || (o.stars || 0) > (was.o.stars || 0)) {
+            failed.set(pk, [...l.filter((x) => x !== was), { k, o, day }]);
+            if (persist && o.stars >= 1) persist.failed(pk, { k, o, day });   // (not a payload never posted: lb.js sends ≥ 1★)
+          }
+        }
+        return r || null;
+      };
+      return p.then(end, () => end(null));
+    },
+    /** A failed quiet submission of progress key pk to offer again → { k, o, day } | null; ok(x): the caller's own test
+     *  (a payload kept across reloads may be of another board — a retuned challenge's old one — or outside its rules) */
+    retry(pk, ok = null) { const l = failed.get(pk); return (l && l.find((x) => !this.has(x.k) && (!ok || ok(x)))) || null; },
+    /** The same for any day of a daily challenge (`<id>@…`) within [minDay, maxDay] (the days the server takes: UTC
+     *  yesterday … tomorrow), the latest day first → { k, o, day } | null */
+    retryDaily(id, minDay = '', maxDay = '99999999', ok = null) {
+      const keys = [...failed.keys()].filter((pk) => { const d = pk.slice(id.length + 1); return pk.startsWith(`${id}@`) && d >= minDay && d <= maxDay; }).sort().reverse();
+      for (const pk of keys) { const x = this.retry(pk, ok); if (x) return x; }
+      return null;
+    },
+  };
+}
+/**
+ * createSubmissions' memory across reloads, in a map's challenge store: per progress key, `sent` ({ 'board|list': the
+ * best score the server confirmed }) and `unsent` ({ 'board|list': the best failed quiet submission { k, o, day } }; a
+ * tie: the one with more stars). An entry the store no longer has (a daily day dropped) is not created again.
+ */
+export function submissionStore(map) {
+  const split = (k) => { const i = k.indexOf('|'), j = k.lastIndexOf('|'); return { pk: k.slice(0, i), bl: k.slice(i + 1, j), score: Number(k.slice(j + 1)) }; };
+  const edit = (pk, fn) => { const s = readStore(map), p = s.e[pk]; if (p && fn(p) !== false) writeStore(s, map); };
+  return {
+    load() {
+      const out = { done: [], failed: [] };
+      for (const [pk, p] of Object.entries(readStore(map).e)) {
+        if (isObj(p.sent)) for (const [bl, sc] of Object.entries(p.sent)) if (Number.isFinite(sc)) out.done.push(`${pk}|${bl}|${sc}`);
+        if (isObj(p.unsent)) for (const x of Object.values(p.unsent)) if (isObj(x) && typeof x.k === 'string' && isObj(x.o)) out.failed.push({ pk, k: x.k, o: x.o, day: x.day || '' });
+      }
+      return out;
+    },
+    sent(k) {
+      const { pk, bl, score } = split(k);
+      edit(pk, (p) => {
+        p.sent = { ...(isObj(p.sent) ? p.sent : {}), [bl]: Math.max(p.sent && Number.isFinite(p.sent[bl]) ? p.sent[bl] : -Infinity, score) };
+        if (isObj(p.unsent) && p.unsent[bl] && split(p.unsent[bl].k).score <= score) { delete p.unsent[bl]; if (!Object.keys(p.unsent).length) delete p.unsent; }
+      });
+    },
+    failed(pk, x) {
+      const { bl, score } = split(x.k);
+      edit(pk, (p) => {
+        const was = isObj(p.unsent) ? p.unsent[bl] : null, ws = was ? split(was.k).score : -Infinity;
+        if ((isObj(p.sent) && p.sent[bl] >= score) || ws > score || (ws === score && (was.o.stars || 0) >= (x.o.stars || 0))) return false;
+        p.unsent = { ...(isObj(p.unsent) ? p.unsent : {}), [bl]: { k: x.k, o: x.o, day: x.day || '' } };
+      });
+    },
+  };
+}
+/** 'YYYYMMDD' (UTC) at time ms: the days a daily board takes are UTC ones (leaderboard validate.mjs checkDay). */
+export const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10).replace(/-/g, '');
+/** Progress key of a result: a daily challenge's day is the run's own (r.day), not the entry's day when it is read. */
+export const resultKey = (e, r) => (e.def.daily ? `${e.id}@${(r && r.day) || e.day}` : e.id);
+/** When a run began (the weekly board it counts for): the series' first touchdown (startedAt), else its end − its time.
+ *  A series begun on Sunday and finished after Monday 00:00 counts for Sunday's week, never Monday's. */
+export const runStart = (r, now = Date.now()) => new Date(Number.isFinite(r.startedAt) ? r.startedAt : now - 1000 * (Number.isFinite(r.time) ? r.time : 0));
 
 /**
  * A map's challenge set: San Francisco's at once; another map's from src/missions/<id>/challenges.js (CHALLENGES in
@@ -180,12 +394,19 @@ export function recordChallenge(id, { ok, score, stars, ac, assisted = false }, 
  * (ids starting with "<map>-") / ff-<map>-<id>. Progress: per map (recordChallenge). null: no challenges (yet).
  */
 export async function loadChallengeSet(map = 'sf', runways = null) {
-  if (map === 'sf') return { map, challenges: CHALLENGES, catalog: SF_CATALOG };
+  if (map === 'sf') return { map, challenges: CHALLENGES, catalog: SF_CATALOG, minScore: minChallengeScore, maxScore: maxChallengeScore };
   const catalog = await loadMissionCatalog(map, runways);
   const mod = catalog && await import(`./${map}/challenges.js`).catch((e) => { console.info(`[challenges] none for ${map} yet`, e && e.message); return null; });
   if (!mod || !mod.CHALLENGES || !mod.CHALLENGES.length) return null;
   for (const c of mod.CHALLENGES) if (!c.board) c.board = c.id.startsWith(`${map}-`) ? `ff-${c.id}` : `ff-${map}-${c.id}`;
-  return { map, challenges: mod.CHALLENGES, catalog, tracker: mod.createChallengeTracker || null };
+  return { map, challenges: mod.CHALLENGES, catalog, tracker: mod.createChallengeTracker || null, minScore: mod.minChallengeScore || (() => 0), maxScore: mod.maxChallengeScore };
+}
+/** A board's score range as the leaderboard rules have it (infra/leaderboard/build_rules.mjs scoreMin / scoreMax): the
+ *  set's challenge formulas, the landing challenges' own. → [min, max] | null (no formula: not checked) */
+export function boardScoreRange(set, def) {
+  if (def.kind === 'series' || def.kind === 'daily-land') return [minLandingChallengeScore(def), Math.ceil(maxLandingChallengeScore(def))];
+  if (!set || !set.maxScore) return null;
+  return [set.minScore ? set.minScore(def) : 0, Math.ceil(set.maxScore(def))];
 }
 
 // -------------------------------------------------------------------------------------------------------- tracker
@@ -215,10 +436,11 @@ export function createChallengeTracker(o = {}) {
       progress: () => '',
     };
   }
-  function finish(e, ok, { score = 0, stars = 0, time = null, rows = [], reason = '', landing = null, assisted = !!(landing && landing.assisted) } = {}) {
+  function finish(e, ok, { score = 0, stars = 0, time = null, rows = [], reason = '', landing = null, assisted = !!(landing && landing.assisted), startedAt = null, day = null } = {}) {
     e.status = 'idle';
     const r = { id: e.id, board: e.board, title: e.def.title, ok, reason, score: ok ? Math.round(score) : 0, stars: ok ? stars : 0, time, rows, ac: aircraft, landing };
-    if (e.def.daily) r.day = e.day || istanbulDay();
+    if (e.def.daily) r.day = day || e.day || istanbulDay();
+    if (Number.isFinite(startedAt)) r.startedAt = startedAt;   // (wall clock: a series spans landings, its time is null)
     if (assisted) r.assisted = true;   // a landing with assisted flight / the autopilot (card.assisted): the "Destekli" lists
     e.last = r;
     emit(ok ? 'done' : 'fail', e, r);
@@ -519,7 +741,7 @@ export function createChallengeTracker(o = {}) {
   function seriesEntry(def) {
     const e = base(def);
     const need = def.need || 3, k = (def.score && def.score.landing) || 10;
-    let run = [];
+    let run = [], t0Wall = 0;
     const broken = (why) => { run = []; e.status = 'idle'; emit('abort', e, why); };
     e.onLanding = (card) => {
       if (!card) return;
@@ -529,14 +751,14 @@ export function createChallengeTracker(o = {}) {
         return;
       }
       run.push(card);
-      if (run.length === 1) { e.status = 'run'; e.t0 = 0; e.runs++; emit('start', e, null); }
+      if (run.length === 1) { e.status = 'run'; e.t0 = 0; e.runs++; t0Wall = Number.isFinite(card.at) ? card.at : Date.now(); emit('start', e, null); }
       if (run.length < need) { emit('message', e, `${def.title}: ${run.length}/${need}`); return; }
       const rows = run.map((c, i) => [`${i + 1}. iniş${c.runway ? ` · ${c.runway.replace(/^K/, '')}` : ''}`, `${'★'.repeat(c.stars)} ${c.points}/100`, c.points * k]);
       const score = run.reduce((a, c) => a + c.points, 0) * k;
       const stars = Math.min(...run.map((c) => c.stars));
       const assisted = run.some((c) => c.assisted);
       run = [];
-      finish(e, true, { score, stars, rows, assisted });
+      finish(e, true, { score, stars, rows, assisted, startedAt: t0Wall });
     };
     e.crash = () => { if (run.length) broken('broken'); return false; };
     e.reset = () => {};   // land, R, land again: the series goes on
@@ -551,6 +773,7 @@ export function createChallengeTracker(o = {}) {
     const names = [...new Set(ends.filter((x) => x.landing !== false && (x.length || 0) >= DAILY_LAND_MIN_LENGTH && !NO_DAILY_LANDING.includes(x.name)).map((x) => x.name))].sort();
     let day = null, end = null;
     const tgt = { x: 0, y: 0, z: 0 };
+    const endOf = (d) => ends.find((x) => x.name === dailyLandingEnd(names, d, map)) || null;
     const refresh = () => {
       const d = istanbulDay();
       if (d === day) return;
@@ -565,14 +788,18 @@ export function createChallengeTracker(o = {}) {
     Object.defineProperty(e, 'target', { get: () => { refresh(); return end ? tgt : null; } });
     e.onLanding = (card, td) => {
       refresh();
-      if (!card || !end || !card.onRunway) return;
-      if (card.runway !== end.name) { emit('message', e, `Günün inişi bugün ${endLabel(end.name)} pistinde`); return; }
+      // (the day of the first contact: a touchdown at 23:59:59 whose card is rated after midnight is that day's landing)
+      const tdDay = card && Number.isFinite(card.at) ? istanbulDay(new Date(card.at)) : day;
+      const dEnd = tdDay === day ? end : endOf(tdDay);
+      if (!card || !dEnd || !card.onRunway) return;
+      if (card.runway !== dEnd.name && tdDay !== day) return;   // (yesterday's touchdown on another runway: no hint about today's)
+      if (card.runway !== dEnd.name) { emit('message', e, `Günün inişi bugün ${endLabel(end ? end.name : dEnd.name)} pistinde`); return; }
       if (card.stars < 1) { emit('message', e, 'Günün inişi: en az 1 yıldız gerekli'); return; }
       const obj = createObjective({ type: 'land', any: true, minStars: 1, label: def.title }, env(def.score));
       obj.start();
       obj.onLanding(card, td);
       obj.message = null;
-      if (obj.status === 'done') { e.runs++; finish(e, true, { score: obj.points, stars: card.stars, rows: [[`Pist ${endLabel(end.name)}`, '', 0], ...obj.parts], landing: card }); }
+      if (obj.status === 'done') { e.runs++; finish(e, true, { score: obj.points, stars: card.stars, rows: [[`Pist ${endLabel(dEnd.name)}`, '', 0], ...obj.parts], landing: card, day: tdDay }); }
     };
     e.markers = () => { refresh(); return end ? { type: 'runway', end, heli: category === 'helicopter' } : null; };
     e.progress = () => { refresh(); return end ? `Bugün: ${endLabel(end.name)}` : ''; };

@@ -16,6 +16,7 @@ mod world;
 use gokyuzu_fdm::failures::{FailCause, FailInput, Kind};
 use gokyuzu_fdm::fixedwing::{Action, FixedWing, Input, ResetOpts, Start};
 use gokyuzu_fdm::json::{self, Json};
+use gokyuzu_fdm::weather::WeatherCfg;
 use std::path::{Path, PathBuf};
 
 fn action(s: &str) -> Option<Action> {
@@ -128,6 +129,14 @@ fn run(path: &Path, verbose: bool) -> Report {
                     random: o.get("random").truthy(),
                 };
                 fw.failures_inject(k, &input);
+            }
+            // weather (normalized by the recorder; null = off)
+            "weather" => {
+                let c = op.get("cfg");
+                fw.set_weather(if c.is_null() { None } else {
+                    Some(WeatherCfg::normalized(c.f_or("windFromDeg", 0.0), c.f_or("windKt", 0.0), c.f_or("gustKt", 0.0),
+                        c.f_or("turbulence", 0.0), c.f_or("oatDevC", 0.0), c.f_or("seed", 0.0)))
+                });
             }
             // assisted flight
             "setAssist" => { fw.set_assist(op.get("on").truthy()); }

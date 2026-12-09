@@ -399,6 +399,8 @@ until the first aircraft is built), and `__game.fdmReason` (a string) why it is 
       and GPWS Mode 5 (`glideslopeDots`, same body as feature/apt-denetim 0dba13e / d0f410a), runwayEnds `gsDeg`; 3° ends
       bit-identical. Rust: `autopilot::glideslope_dots(gs_deg, h, along)` (no consumer yet; `RunwayEnd` gets `gs_deg` and
       route_load an 18th value when one needs it)
+- [x] GPWS Mode 5 keeps its runway through the short final (`keepApproach`: findApproach skips an end within 1500 m of
+      its aim point, so the per-second re-pick lost it below ~260 ft); JS only, no Rust twin (its one reader is the audio)
 - [x] helicopter guided hover (navHover) and the route edited meanwhile: the last point moved / its altitude changed is
       flown to (heading, integrators kept), a point added beyond flies the route again (below 11 m/s), cleared /
       detached / the point removed leaves a plain hover hold where the aircraft is; the route completes only on the

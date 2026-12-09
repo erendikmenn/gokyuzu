@@ -2,6 +2,7 @@
 // One instanced camera-facing quad per light, custom shader (log depth, tone mapping), additive blending.
 // Directional lights fade outside their beam; PAPI units switch red/white with the viewer's elevation angle.
 import * as THREE from 'three';
+import { NIGHTFX } from './night.js';
 
 // type table (index = light type id from tools/geo/airports_build.py)
 // [r, g, b (linear HDR), glow size m, day intensity, beam half-angle deg (0 = omni), kind]
@@ -32,6 +33,15 @@ export const LIGHT_TYPES = [
   [...W, 1.1, 0.18, 75, 0],     // 21 EDGE_WD (directional white)
 ];
 
+// Night model (docs/visual/gece.md "apt"): luminous intensity in the main beam (cd) per type, ICAO Annex 14 / FAA
+// AC 150/5340-30 orders of magnitude at the lowest night brightness step most airports use (≈ 10-30 % of full power:
+// full power is for daytime fog). What the eye sees of a point light is its illuminance E = cd / d²: the night sprite's
+// pixel radius and brightness follow log10(E) (the X-Plane / FlightGear approach: a disc that shrinks to a 1 px dot,
+// then only its alpha falls), instead of a fixed pixel floor that turns every far light into a 7 px blob.
+export const LIGHT_CD = [
+  3000, 3000, 900, 300, 900, 1500, 500, 3000, 900, 6000, 3000, 8, 30, 600, 32, 1500, 800, 250, 30, 30, 1500, 3000,
+];
+
 const VS = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_vertex>
@@ -40,6 +50,9 @@ attribute vec4 iCol;      // rgb, size
 attribute vec4 iDir;      // dir xyz (unit, horizontal-ish), cos(beam)  (w <= -1: omni)
 attribute vec4 iPar;      // kind, phase, papi angle (deg), day intensity
 uniform float uTime, uDay, uPxScale, uMinPx, uGain, uFogDensity, uFarFade;
+#ifdef APT_NIGHT
+attribute float iCd;      // main-beam candela (night model)
+#endif
 uniform vec2 uViewport;
 varying vec3 vCol; varying vec2 vQ;
 void main() {
@@ -48,21 +61,37 @@ void main() {
   float dist0 = max(length(cameraPosition - wp), 0.1);
   // pull the sprite toward the camera by ~its world radius so the quad does not cut into the pavement
   float rw = max(iCol.w, uMinPx * 3.0 * dist0 / uPxScale);
+#ifdef APT_NIGHT
+  // (night: a few metres plus 0.4 % of the distance; 8 % put a light 400 m in front of a terminal at 5 km)
+  vec4 mv = viewMatrix * vec4(wp + toCam * min(rw + 2.0 + 0.004 * dist0, dist0 * 0.5), 1.0);
+#else
   vec4 mv = viewMatrix * vec4(wp + toCam * min(rw + 0.08 * dist0, dist0 * 0.5), 1.0);
+#endif
   float dist = max(-mv.z, 0.1);
   float I = mix(1.0, iPar.w * 0.55, uDay);
   vec3 col = iCol.rgb;
   float kind = iPar.x;
   if (iDir.w > -1.0) {
     vec3 d = iDir.xyz;
+#ifdef APT_NIGHT
+    // (straight above the lamp the horizontal direction is undefined: treat it as on the beam axis, not NaN)
+    float hl = length(toCam.xz);
+    float c = hl > 1e-4 ? dot(vec3(toCam.x, 0.0, toCam.z) / hl, d) : 1.0;
+#else
     float c = dot(normalize(vec3(toCam.x, 0.0, toCam.z)), d);
+#endif
     I *= smoothstep(iDir.w - 0.15, iDir.w + 0.2, c);
     // vertical beam: most lights visible from 0..25 deg above
     I *= smoothstep(-0.05, 0.02, toCam.y) * (1.0 - smoothstep(0.55, 0.9, toCam.y) * 0.8);
   }
   if (kind > 0.5 && kind < 1.5) {            // sequenced flasher: 2 sweeps / s, 40 ms flash
     float t = fract(uTime * 2.0 - iPar.y * 0.5);
+#ifdef APT_NIGHT
+    // a ~110 ms flash with a short decay: 40 ms is about one frame at 30 fps (the rabbit skipped or stuttered)
+    I *= t < 0.055 ? 3.0 : 3.0 * exp(-(t - 0.055) * 60.0);
+#else
     I *= (t < 0.08 ? mix(6.0, 3.0, uDay) : 0.0);
+#endif
   } else if (kind > 1.5 && kind < 2.5) {     // PAPI
     float el = degrees(asin(clamp(toCam.y, -1.0, 1.0)));
     float w = smoothstep(iPar.z - 0.06, iPar.z + 0.06, el);
@@ -79,9 +108,25 @@ void main() {
     I *= 0.05 + 1.2 * step(0.65, fract(uTime * 0.667 + iPar.y));
   }
   float natural = iCol.w * uPxScale / dist * mix(1.3, 0.5, uDay);
-  float px = clamp(natural, uMinPx * mix(2.1, 1.6, uDay), uMinPx * mix(12.0, 5.0, uDay));
+  float px;
+#ifdef APT_NIGHT
+  {
+    // illuminance at the eye (lux) -> s = decades above a faint naked-eye point (1e-6 lx ≈ a 2nd-magnitude star)
+    float E = iCd * I * exp(-uFogDensity * dist) / (dist0 * dist0);
+    float s = log2(max(E, 1e-12) / 1e-6) * 0.30103;
+    // radius: a 0.75 px dot at the threshold growing ~0.55 px per decade (uMinPx = 1.5 px at 900 px height), the lamp's
+    // own glow size when that is larger (near); brightness: alpha ramp below the threshold, then slow growth
+    // (an absolute floor of 0.9 px: uMinPx scales with the drawing-buffer height, 0.65 px on a 390 px phone canvas)
+    px = max(max(uMinPx * (0.5 + 0.30 * clamp(s, 0.0, 6.0)), 1.2 + 0.2 * clamp(s, 0.0, 6.0)), natural * 0.6);   // (Fable: 1.2 px floor, slower growth: far rows no longer merge into a bar)
+    px = min(px, uMinPx * 40.0);   // (near field: a floodlight 20 m away stays a glow, not a quarter of the screen)
+    I = clamp(s * 0.8 + 0.6, 0.0, 1.0) * (0.55 + 0.18 * clamp(s, 0.0, 6.0));
+    I *= 1.0 - smoothstep(uFarFade * 0.7, uFarFade, dist);
+  }
+#else
+  px = clamp(natural, uMinPx * mix(2.1, 1.6, uDay), uMinPx * mix(12.0, 5.0, uDay));
   I *= mix(0.35, 1.0, clamp(natural / uMinPx, 0.0, 1.0));
   I *= exp(-uFogDensity * dist) * (1.0 - smoothstep(uFarFade * 0.7, uFarFade, dist));
+#endif
   vCol = col * I * uGain;
   vec2 corner = position.xy;
   vQ = corner;
@@ -117,6 +162,9 @@ export function buildLights(meta, A, ctx) {
   if (!P) return null;
   const n = T.length;
   const iPos = new Float32Array(n * 3), iCol = new Float32Array(n * 4), iDir = new Float32Array(n * 4), iPar = new Float32Array(n * 4);
+  // the night candela model (docs/visual/gece.md "apt"): night pages, WebGL only (the node backends port 'apt-lights')
+  const night = ctx.nightK > 0 && NIGHTFX.apt && !(ctx.renderer && ctx.renderer.isWebGPURenderer);
+  const iCd = night ? new Float32Array(n) : null;
   for (let i = 0; i < n; i++) {
     const x = P[3 * i], zz = P[3 * i + 1], h = P[3 * i + 2];
     const g = terrain.getHeight(x + ox, zz + oz);
@@ -132,6 +180,7 @@ export function buildLights(meta, A, ctx) {
       iDir.set([Math.sin(r), 0, -Math.cos(r), Math.cos(t[5] * Math.PI / 180)], 4 * i);
     } else iDir.set([0, 0, 0, -2], 4 * i);
     iPar.set([t[6], PR[i], PR[i], t[4]], 4 * i);
+    if (iCd) iCd[i] = LIGHT_CD[T[i]] ?? LIGHT_CD[0];
   }
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
@@ -140,6 +189,7 @@ export function buildLights(meta, A, ctx) {
   geo.setAttribute('iCol', new THREE.InstancedBufferAttribute(iCol, 4));
   geo.setAttribute('iDir', new THREE.InstancedBufferAttribute(iDir, 4));
   geo.setAttribute('iPar', new THREE.InstancedBufferAttribute(iPar, 4));
+  if (iCd) geo.setAttribute('iCd', new THREE.InstancedBufferAttribute(iCd, 1));
   geo.instanceCount = n;
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), (meta.radius || 3000) + 1500);
   const mat = new THREE.ShaderMaterial({
@@ -151,6 +201,7 @@ export function buildLights(meta, A, ctx) {
     },
     transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, toneMapped: true,
   });
+  if (night) { mat.defines = { APT_NIGHT: 1 }; mat.customProgramCacheKey = () => 'apt-lights-night'; }
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = `apt-lights-${meta.icao}`;
   const hs = new Float32Array(n), ms = new Uint8Array(n);

@@ -21,7 +21,7 @@ const ROOT = new URL('../../../', import.meta.url);
 const KT = 0.514444, FT = 0.3048, DEG = 180 / Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FW = ['a320neo', 'b737', 'f16', 'f22', 'nf5'];
-const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'landing', 'failures', 'ceiling'];
+const SCENARIOS = ['takeoff', 'climb', 'turn', 'stall', 'landing', 'failures', 'ceiling', 'wind-takeoff', 'wind-climb', 'wind-landing'];
 
 const args = process.argv.slice(2);
 const outDir = args.shift();
@@ -129,6 +129,8 @@ function record(id, scenario, runways, script) {
   const api = {
     f, world,
     reset(start, opts = {}) { events = []; f.reset(start, world, opts); ops.push({ op: 'reset', start, opts, s: snap(), ev: events }); events = []; },
+    /** setWeather: the normalized settings are recorded (null = off). */
+    weather(cfg) { const n = f.setWeather(cfg); ops.push({ op: 'weather', cfg: n, s: snap(), ev: events }); events = []; },
     step(dt, inp) {
       const i = { ...inp };
       f.step(dt, i, world);
@@ -179,6 +181,8 @@ const input = (o = {}) => ({ pitch: 0, roll: 0, yaw: 0, throttle: 0, brake: 0, .
 const pitchStick = (f, target, k = 0.12, kd = 0.12) => clamp(k * (target - f.pitch) - kd * f.ad.q * DEG, -1, 1);
 const rollStick = (f, target, k = 0.05) => clamp(k * (target - f.roll) - 0.02 * f.ad.p * DEG, -1, 1);
 const isFighter = (spec) => spec.category === 'fighter';
+// heading −180…180 (a weathervaning aircraft goes through 360 → 359: f.heading alone would mean full opposite rudder)
+const hdg180 = (f) => ((f.heading + 540) % 360) - 180;
 
 const S = {
   // brakes on, run-up, release at full thrust, rotate at VR, climb out (gear and flaps up)
@@ -196,7 +200,7 @@ const S = {
         if (f.onGround) { const lim = F ? pt : Math.min(pt, f.tailStrikeDeg - 2.5); inp.pitch = f.pitch < lim - 1 ? Math.min(1, inp.pitch + 1.8 / 60) : pitchStick(f, lim, 0.2, 0.1); }
         else inp.pitch = pitchStick(f, pt);
       }
-      inp.yaw = f.onGround ? clamp(-f.position.x * 0.05 - f.heading * 0.02, -1, 1) : 0;
+      inp.yaw = f.onGround ? clamp(-f.position.x * 0.05 - hdg180(f) * 0.02, -1, 1) : 0;
       if (!gearUp && f.agl > 15) { r.command('gear'); gearUp = true; }
       if (gearUp && flapsUp < 3 && f.agl > 150 + flapsUp * 100 && !F) { r.command('flapsUp'); flapsUp++; }
     });
@@ -263,10 +267,29 @@ const S = {
         if (!rev && f.pp.hasRev && f.groundSpeed > 30) { r.command('reverser'); rev = true; inp.throttle = 0.9; }
         if (rev && f.groundSpeed < 30) { inp.throttle = 0; }
         if (!f.pp.hasRev || f.groundSpeed < 40) inp.brake = 0.8;
-        inp.yaw = clamp(-f.position.x * 0.05 - f.heading * 0.02, -1, 1);
+        inp.yaw = clamp(-f.position.x * 0.05 - hdg180(f) * 0.02, -1, 1);
         if (f.groundSpeed < 1) return false;
       }
     });
+  },
+  // weather (src/flight/weather.js): gusty crosswind + light turbulence on a hot day, the takeoff above
+  'wind-takeoff'(r, spec) {
+    r.weather({ windFromDeg: 300, windKt: 18, gustKt: 28, turbulence: 'light', oatDevC: 20, seed: 42 });
+    S.takeoff(r, spec);
+  },
+  // severe turbulence switched on in the climb, cold day, then switched off mid-flight (the 'climb' pilot)
+  'wind-climb'(r, spec) {
+    r.reset({ x: 0, z: -20000, heading: 0.3, altitude: 1000 }, {});
+    r.weather({ windFromDeg: 200, windKt: 25, turbulence: 'severe', oatDevC: -15, seed: 9 });
+    const inp = input({ throttle: 0.95 });
+    r.fly(30, inp, (t, f, inp) => { inp.pitch = pitchStick(f, 8); inp.roll = rollStick(f, 0); });
+    r.weather(null);
+    r.fly(10, inp, (t, f, inp) => { inp.pitch = pitchStick(f, 8); inp.roll = rollStick(f, 0); });
+  },
+  // crosswind approach + autoland / manual flare in light turbulence (the 'landing' pilot)
+  'wind-landing'(r, spec) {
+    r.weather({ windFromDeg: 60, windKt: 15, turbulence: 'light', oatDevC: -10, seed: 7 });
+    S.landing(r, spec);
   },
   // airborne at 2000 m: engine failure, fire + emergency handle, hydraulic loss, gear failure + alternate extension,
   // relight attempt; a pilot holding wings level / altitude throughout
@@ -306,6 +329,6 @@ for (const id of IDS) {
   for (const sc of SCS) {
     if (sc in FW_ROUTE) { if (pick.ac.length || ROUTE_AC[sc].includes(id)) record(id, sc, SF_RUNWAYS, FW_ROUTE[sc]); }
     else if (sc in FW_ASSIST) record(id, sc, sc === 'assist-sf' ? SF_RUNWAYS : TEST_RUNWAYS, FW_ASSIST[sc]);
-    else record(id, sc, sc === 'landing' ? TEST_RUNWAYS : SF_RUNWAYS, S[sc]);
+    else record(id, sc, sc === 'landing' || sc === 'wind-landing' ? TEST_RUNWAYS : SF_RUNWAYS, S[sc]);
   }
 }

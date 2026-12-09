@@ -51,6 +51,7 @@ export function glideslopeDots(e, h, along) {
 const AIM_DIST = 300;           // m past the threshold (glide path origin, TCH ~ 50 ft)
 const NM = 1852;
 const NAV_KHDG_FIGHTER = 3.5;
+const DECRAB_H = 5;   // m AGL: the airliner autoland decrab starts (flare)
 
 /**
  * Runway ends of world.runways (airports → runways → ends) as approach candidates (cached per data object).
@@ -124,6 +125,22 @@ export function findApproach(runways, x, z, headingRad, maxDist = 35000, only = 
   return best;
 }
 
+const _kg = {};   // (keepApproach's scratch geometry)
+/**
+ * findApproach that keeps `prev` through the short final: findApproach skips an end closer than 1500 m to its aim point
+ * (an approach is not started there), so a reader that re-picks every second (GPWS Mode 5, src/audio/index.js) lost the
+ * runway exactly where the low-altitude envelope applies. prev stays while it is 150..1500 m out and still ahead
+ * (within findApproach's 35° / 75° cone); otherwise the usual search. JS only (its one reader is the audio; no Rust twin).
+ */
+export function keepApproach(prev, runways, x, z, headingRad, maxDist = 35000) {
+  if (prev) {
+    const g = approachGeometry(prev, x, z, _kg);
+    if (g.along >= 150 && g.along < 1500 && Math.atan2(Math.abs(g.lateral), g.along) <= 35 * DEG
+      && Math.abs(wrap180((headingRad - prev.course) / DEG)) * DEG <= 75 * DEG) return prev;
+  }
+  return findApproach(runways, x, z, headingRad, maxDist);
+}
+
 export function createAutopilot(m) {
   const spec = m.spec;
   const P = spec.autopilot || {};
@@ -135,6 +152,7 @@ export function createAutopilot(m) {
   const st = {
     athrI: 0, iasPrev: 0, iasRate: 0, lastLever: null,
     app: null, phase: '', geo: {}, searchT: 0, vsCmd: 0, retard: false, rolloutT: 0,
+    decrab: false, dcI: 0,
     routeApp: false, navSeq: -1, navVer: -1, navSpeed: NaN, cfgT: 0, cfgGeo: {},
   };
 
@@ -302,7 +320,12 @@ export function createAutopilot(m) {
       // localizer: steer the cross-track velocity toward the centerline (intercept angle <= 30°)
       const vLatDes = clamp(-g.lateral / 18, -gsSpeed * 0.5, gsSpeed * 0.5);
       const trackCmd = st.app.course + Math.asin(clamp(vLatDes / Math.max(gsSpeed, 30), -0.5, 0.5));
-      hdgCmd = trackCmd;
+      // weather: drift correction (heading − track), as NAV: a cross wind holds the centerline crabbed (without
+      // weather the law is the old one, bit for bit)
+      if (m._wx && m._wx.windy) {
+        const driftL = gsSpeed > 20 ? wrap180((ad.psi - Math.atan2(m.velocity.x, -m.velocity.z)) / DEG) * DEG : 0;
+        hdgCmd = trackCmd + clamp(driftL, -0.3, 0.3);
+      } else hdgCmd = trackCmd;
       A.heading = wrap360(hdgCmd / DEG);
       if (!st.phase) {
         // glide slope capture when established laterally and at / above the beam
@@ -354,6 +377,19 @@ export function createAutopilot(m) {
     const Khdg = fighter && ((navOk && !st.app) || (st.routeApp && !st.phase)) ? NAV_KHDG_FIGHTER : (P.Khdg ?? 2.0);
     let bankCmd = clamp(hdgErr * Khdg, -bankMax, bankMax);
     if (st.phase === 'FLARE' || st.phase === 'LAND') bankCmd = clamp(bankCmd, -8 * DEG, 8 * DEG);
+    // decrab (airliners, below decrabHeight in the flare): the rudder (sideslip command) yaws the nose onto the runway
+    // course, a wing-low bank (≤ 5°) holds the centerline track against the sideslip
+    // (weather only: without it the old flare, bit for bit)
+    if (m._wx && m._wx.windy && st.phase === 'FLARE' && !fighter && m.agl < DECRAB_H) {
+      const c = st.app.course;
+      const crab = wrap180((ad.psi - c) / DEG) * DEG;
+      out.pedal = clamp((ad.beta + 1.5 * crab) / ((spec.fcs?.betaMax ?? 8) * DEG), -1, 1);
+      const vRight = m.velocity.x * Math.cos(c) + m.velocity.z * Math.sin(c);
+      const eV = clamp(-st.geo.lateral / 18, -3, 3) - vRight;
+      if (!st.decrab) { st.decrab = true; st.dcI = ad.phi; }
+      st.dcI = clamp(st.dcI + 0.04 * eV * h, -5 * DEG, 5 * DEG);
+      bankCmd = clamp(st.dcI + 0.06 * eV, -5 * DEG, 5 * DEG);
+    } else st.decrab = false;
     const pMax = (P.rollRate ?? (fighter ? 30 : 5)) * DEG;
     out.pCmd = clamp((bankCmd - ad.phi) * 0.8, -pMax, pMax);
 

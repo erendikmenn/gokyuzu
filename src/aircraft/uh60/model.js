@@ -1,5 +1,7 @@
 // UH-60M Black Hawk — model + rig (aircraft agent uh60). Blender source: blender/aircraft/uh60/build.py
 import * as THREE from 'three';
+import { NIGHTFX } from '../../world-sf/night.js';
+import { rigidShadowProxies } from '../../core/shadow-proxy.js';
 
 // URLs resolved against this module so they work from index.html and from dev/ pages alike
 const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -282,15 +284,24 @@ export function createRig(gltfScene) {
   const _sd = new THREE.Vector3();
   function interiorFill(dt) {
     if (!interiorMats.size && !hullMat) return;
-    if (!sunLight && (sunSearch -= dt) <= 0) {
+    let root = object;
+    while (root.parent) root = root.parent;
+    // night pages: the environment's night factor (environment.js), unless ?nightfx turns the cockpit part off
+    const night = root.userData && root.userData.nightK > 0;
+    const nk = NIGHTFX.cockpit && night ? root.userData.nightK : 0;
+    if (!(nk > 0) && !sunLight && (sunSearch -= dt) <= 0) {
       sunSearch = 2;
-      let root = object;
-      while (root.parent) root = root.parent;
-      root.traverse((o) => { if (o.isDirectionalLight && (!sunLight || o.intensity > sunLight.intensity)) sunLight = o; });
+      // (night pages with the cockpit part off: the moon is the environment's SunLight (NIGHTFX.moon), which has no
+      // target; day pages keep the staging search, DirectionalLights only)
+      // (only while the moon part is on: with nightfx=0 the SunLight is the real sun, which at dusk can outshine the moon)
+      root.traverse((o) => { if ((o.isDirectionalLight || (night && NIGHTFX.moon && o.isSunLight)) && (!sunLight || o.intensity > sunLight.intensity)) sunLight = o; });
     }
     let day = 0.6;
-    if (sunLight) {
-      _sd.copy(sunLight.position).sub(sunLight.target.position).normalize();
+    if (nk > 0) day = 0.6 * (1 - nk);
+    else if (sunLight) {
+      _sd.copy(sunLight.position);
+      if (sunLight.target) _sd.sub(sunLight.target.position);
+      _sd.normalize();
       day = smooth(-0.04, 0.25, _sd.y) * Math.min(1.2, sunLight.intensity / 3);
     }
     dayLevel = Math.min(1, day);
@@ -461,10 +472,25 @@ export function createRig(gltfScene) {
     applyView();
   }
 
+  // shadow casters: each rigid group (the airframe, every moving node's own parts, every part the rig shows and hides) casts
+  // through one shadow-only proxy (../../core/shadow-proxy.js) instead of one draw per mesh and cascade; ?acshadow=0 keeps
+  // every mesh casting (A/B). Built by the host once it has set the meshes' shadow flags (src/app/main.js setupShadows →
+  // rig.shadowProxies(); once, none while shadows are off). The blur discs cast through their own depth material: left out.
+  let shadowProxies = null;
+  if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
+    const moving = new Set([rotorMain, rotorTail, blurMain, blurTail, swash, stab, ...blades, ...tailBlades, ...wheels,
+      ...doors.map((d) => d.o)].filter(Boolean));
+    const toggles = new Set([interior, interiorLite].filter(Boolean));   // (interior: a legacy single-GLB one; the attached cockpit is outside gltfScene)
+    const made = rigidShadowProxies(gltfScene, { moving, toggles });
+    if (made.length) shadowProxies = null;
+    return made;
+  };
+
   update(0, { rotor: { rpm: 0, collective: 0, cyclicX: 0, cyclicY: 0, pedal: 0 }, airspeed: 0, lights: {}, canopy: 0 });
   applyView();
   return {
     object, eye, contacts, screens, bounds, update, setView, attachCockpit,
     get cockpitReady() { return cockpitReady; },
+    shadowProxies: () => (shadowProxies ? shadowProxies() : []),
   };
 }

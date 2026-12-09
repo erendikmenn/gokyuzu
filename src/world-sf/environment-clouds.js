@@ -53,16 +53,24 @@ vec3 skyClouds(vec3 col, vec3 dir, vec3 camPos, float t) {
 // Cloud layer as geometry: a camera-following disc at 6.2 km, so clouds are seen from below and above, occlude terrain
 // correctly and get the shared aerial perspective (fog chunk). Same density field as CLOUD_GLSL.
 export const CLOUD_H = 6200;
-export function createCloudLayer(THREE, { sunDir, sunE, amb }) {
+export function createCloudLayer(THREE, { sunDir, sunE, amb, night = null }) {
   const geo = new THREE.CircleGeometry(80000, 96).rotateX(-Math.PI / 2);
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
     uTime: { value: 0 }, uSunDir: { value: sunDir.clone() }, uSunE: { value: new THREE.Vector3(...sunE) },
     uAmb: { value: new THREE.Vector3(...amb) }, uCamPos: { value: new THREE.Vector3() },
     uFade: { value: new THREE.Vector2(76000, 40000) },   // distance fade (start of nothing, full): inside the far plane
   }]);
+  // night (docs/visual/gece.md "clouds"): lit by the moon (direction, colour) instead of the sun below the horizon, and
+  // from below by the city: sodium / LED light scattered up from the streets makes the cloud bases glow orange (the
+  // brightest thing in a city's night sky), the tops see only the moon
+  if (night) {
+    uniforms.uSunDir.value.copy(night.dir);
+    uniforms.uSunE.value.set(...night.e);
+    uniforms.uCityE = { value: new THREE.Vector3(...night.city) };
+  }
   const mat = new THREE.ShaderMaterial({
     name: 'sf-clouds',
-    defines: { SF_CLOUD_Q: 2 },
+    defines: night ? { SF_CLOUD_Q: 2, SF_CLOUD_NIGHT: 1 } : { SF_CLOUD_Q: 2 },
     uniforms,
     fog: true,
     transparent: true,
@@ -88,6 +96,9 @@ export function createCloudLayer(THREE, { sunDir, sunE, amb }) {
       uniform float uTime; uniform vec3 uSunDir; uniform vec3 uSunE; uniform vec3 uAmb; uniform vec3 uCamPos; uniform vec2 uFade;
       varying vec3 vWorld;
       ${NOISE_GLSL}
+      #ifdef SF_CLOUD_NIGHT
+      uniform vec3 uCityE;
+      #endif
       #ifndef SF_CLOUD_Q
         #define SF_CLOUD_Q 2
       #endif
@@ -137,13 +148,17 @@ export function createCloudLayer(THREE, { sunDir, sunE, amb }) {
         } else {                      // seen from above: sunlit tops
           lit = uSunE * (0.18 + 0.22 * shade) + uAmb * 1.9;
         }
+      #ifdef SF_CLOUD_NIGHT
+        // the city's light from below: the bases (thick parts most), seen from below; a rim of it from above
+        lit += uCityE * (uCamPos.y < vWorld.y ? 0.6 + 0.4 * d : 0.15 * (1.0 - d));
+      #endif
         gl_FragColor = vec4(lit, a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
   // (defines are part of WebGL's program key; the node path's graph cache key has none: the variant is in this key)
-  mat.customProgramCacheKey = () => `sf-clouds-q${mat.defines.SF_CLOUD_Q}`;
+  mat.customProgramCacheKey = () => `sf-clouds-q${mat.defines.SF_CLOUD_Q}` + (night ? 'n' : '');
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'sf-clouds';
   mesh.frustumCulled = false;

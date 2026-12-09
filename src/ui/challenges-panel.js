@@ -386,7 +386,7 @@ export function createChallengesPanel(hud, o = {}) {
         const rw = el('div', 'gkf-rows', resView);
         for (const [label, value, pts] of r.rows) {
           const row = el('div', 'gkq-row', rw);
-          el('span', null, row, label); el('em', null, row, value || ''); el('b', null, row, pts ? `+${fmtInt(pts)}` : '');
+          el('span', null, row, label); el('em', null, row, value || ''); el('b', null, row, pts ? `${pts > 0 ? '+' : ''}${fmtInt(pts)}` : '');   // (a penalty row: no '+')
         }
       }
     }

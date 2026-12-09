@@ -30,4 +30,8 @@ eval $B -b -P blender/aircraft/nf5/build.py -- --renders --samples "${NF5_RENDER
 if [ -f assets/aircraft/nf5/tex/nf5_color_turkishstars.jpg ]; then
   eval $B -b -P blender/aircraft/nf5/build.py -- --display-review --samples "${NF5_RENDER_SAMPLES:-32}"
 fi
+# one menu thumbnail per display livery (thumb_<name>.jpg; src/ui/menu.js shows the chosen paint's)
+for L in $($PY blender/common/brand.py liveries nf5); do
+  eval $B -b -P blender/aircraft/nf5/livery_thumb.py -- $L
+done
 node tools/assets/textures.mjs --only aircraft/nf5

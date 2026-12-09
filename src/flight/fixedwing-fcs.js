@@ -42,6 +42,7 @@ export function createFCS(m) {
     nCmd: 1, qCmd: 0, pCmd: 0, uReq: 0,
     alphaMax: 0, alphaProtA: 0, alphaFloorA: 0,
     assistT: 0,
+    aCmd: NaN,              // last AoA command of the pitch law (NaN until the first one after a reset)
   };
 
   // ---------------------------------------------------------------------------------------------- helpers
@@ -166,7 +167,11 @@ export function createFCS(m) {
     const kL = pitchLoopScale();
     st.kL = kL;
     // AoA limits of the law (config dependent for the airbus: alpha max just below the stall)
-    let aMax, aMin = Math.max(lp.alphaStallNeg + 2 * DEG, (F.alphaMin ?? -10) * DEG);
+    // aG: AoA cap of the g command (and the autopilot). Where the fighter law's AoA limit sits above the stall (NF-5
+    // 26°, F-22 post-stall 60°: fcs.alphaCapMargin) the g command alone stays that margin (4°) below it (CL ≈ 0.97
+    // CLmax; the AoA overshoots the cap by ≈ 1.5° as the speed bleeds in a sustained turn) — only the stick past half
+    // travel drives the wing beyond CLmax (aOver below, from aG up). Without the key (F-16) aG = aMax.
+    let aMax, aG, aMin = Math.max(lp.alphaStallNeg + 2 * DEG, (F.alphaMin ?? -10) * DEG);
     if (law === 'airbus' || law === 'conventional') {
       // protection thresholds as fractions of CLmax (so they scale with the Mach-reduced buffet boundary):
       // alpha max ≈ 1.04 VS1g, alpha floor ≈ 1.07 VS1g, alpha prot ≈ 1.12 VS1g
@@ -185,13 +190,14 @@ export function createFCS(m) {
       aMax = Math.min((F.alphaLimit ?? 25) * DEG, lp.alphaStall + 25 * DEG);
       st.alphaMax = aMax;
     }
+    aG = law === 'fighter' && F.alphaCapMargin != null ? Math.min(aMax, lp.alphaStall - F.alphaCapMargin * DEG) : aMax;
 
     // flight law demand
     let uAir, qCmd;
     if (apOut.active && apOut.nCmd != null) {
       let n = apOut.nCmd;
       n = pitchAttitudeLimit(n, ad);
-      qCmd = qFromN(n, Math.min(aMax, st.alphaProtA || aMax), aMin, null, kL);
+      qCmd = qFromN(n, Math.min(aG, st.alphaProtA || aG), aMin, null, kL);
       st.nCmd = n;
       uAir = ndiPitch((F.Kq ?? 4) * kL * (qCmd - ad.q));
       st.holding = false;
@@ -246,16 +252,16 @@ export function createFCS(m) {
           }
           n = pitchAttitudeLimit(n, ad);
         } else n = stickToN(h, s, ad, kL);
-        // post-stall (F-22): past ~half stick, when the g demand cannot be met, the stick drives AoA beyond CLmax — not
-        // with the gear handle down (on final a firm keyboard press would otherwise command 40–55° of AoA)
+        // post-stall (F-22, NF-5): past ~half stick, when the g demand cannot be met below the cap aG, the stick drives
+        // AoA from aG beyond CLmax up to aMax — not with the gear handle down (on final a firm keyboard press would
+        // otherwise command 40–55° of AoA)
         let aOver = null;
-        if (law === 'fighter' && aMax > lp.alphaStall + 2 * DEG && s > 0.5 && m.nForAlpha(lp.alphaStall) < n
+        if (law === 'fighter' && aMax > lp.alphaStall + 2 * DEG && s > 0.5 && m.nForAlpha(aG) < n
           && !m.sys.gearHandleDown) {
           const k = (s - 0.5) / 0.5;
-          aOver = lp.alphaStall - 3 * DEG + (aMax - lp.alphaStall + 3 * DEG) * k * k;
-          aOver = Math.max(aOver, Math.min(m.alphaForN(n), aMax));
+          aOver = aG + (aMax - aG) * k * k;
         }
-        qCmd = qFromN(n, aMax, aMin, aOver, kL);
+        qCmd = qFromN(n, aG, aMin, aOver, kL);
         st.nCmd = n;
       }
       uAir = ndiPitch((F.Kq ?? 4) * kL * (qCmd - ad.q));
@@ -438,6 +444,7 @@ export function createFCS(m) {
     st.flare = false; st.flareT = 0;
     st.alphaProt = false; st.highSpeed = false; st.alphaFloor = false;
     st.assistT = airborne ? 2 : 0; st.assist = 0; st.trimTarget = null;
+    st.aCmd = NaN;
   }
 
   return { st, update, reset, nLevel, ndiPitch };

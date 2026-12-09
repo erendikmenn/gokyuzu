@@ -7,12 +7,13 @@ import { createTerrain } from './terrain.js';
 import { createCity } from './city.js';
 import { prepareTreeMaterial } from './city_trees.js';
 import { createLandmarks, prepareLandmarkStandIn } from './landmarks.js';
+import { createClearZones } from './clear-zones.js';
 import { createAirports } from './airports.js';
 import { isNetworkError } from '../core/assets.js';
 import { composeQueries } from '../sim/world-query.js';
 import { G3 } from './mapexp.js';
 
-export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null }) {
+export async function createSFWorld({ scene, renderer, camera, loader, quality = null, focus = { x: 0, z: 0 }, onProgress = () => {}, map = null, runways: given = null, night = undefined }) {
   const other = map && map.id !== 'sf', D = map ? map.data : 'data/sf/';
   const A = map ? map.assets : 'assets/sf/';
   const optional = (p, empty) => (other ? p.catch((e) => { if (e && (e.status === 404 || e.status === 403)) return empty; throw e; }) : p);
@@ -25,7 +26,8 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   // playable: the first playable frame has been shown (loading screen gone). Until then the layers load only what the
   // start needs (post-start streaming would compete with the aircraft download and the shader pre-warm, whose frames
   // already call update()). Set by setPlayable() (main.js), else by the page's readyAt, else after 4 s of updates.
-  const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, packs: packs || {}, assets: A, playable: false };   // quality: src/core/quality.js preset (factories may read it at creation)
+  const ctx = { scene, renderer, camera, loader, runways, landmarks, region, focus, quality, map, night, packs: packs || {}, assets: A, playable: false };   // quality: src/core/quality.js preset (factories may read it at creation)
+  ctx.treeClear = createClearZones();   // landmarks' tree clearing zones -> city trees (clear-zones.js)
   // Content that arrives after the start (trees, airport buildings, landmark LODs, new city materials) compiles its
   // shader programs here before it is shown: with KHR_parallel_shader_compile off the main thread, otherwise at least
   // not in a frame that draws (a first draw compiled synchronously: 25-160 ms per program with a 4x slower CPU)
@@ -91,6 +93,8 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   if (prewarmP) prewarmP.catch(() => {});
   onProgress(0.05, 'Gökyüzü ve ışık');
   const environment = await createEnvironment(ctx);
+  // night factor for the layers' night parts (docs/visual/gece.md, src/world-sf/night.js): 0 on day pages
+  ctx.nightK = environment.night;
   onProgress(0.15, 'Arazi ve hava fotoğrafları');
   const terrain = await createTerrain(ctx);
   scene.add(terrain.object);
@@ -122,6 +126,15 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   }));
   const layers = built.filter(Boolean);
   for (const l of layers) scene.add(l.object);
+  // night (environment.js night factor), set explicitly: the city's window lights, the landmark lamps and glows, the
+  // airport lights (setDaylight). Not from a light search: at night the sun's intensity is 0 and the moon light would
+  // be taken for the sun (a +35° "sun": airport lights at half, landmark lamps off). Day: the layers' own automatic.
+  if (environment.night > 0) {
+    for (const l of layers) {
+      if (l.setNight) l.setNight(environment.night);
+      if (l.setDaylight) l.setDaylight(1 - environment.night);
+    }
+  }
   for (const l of layers) if (l.hideOthers) l.hideOthers([terrain.object, ...layers.map((o) => o.object)]);
   // readiness of the start area: progress = parts done (terrain + each layer)
   const parts = [['Arazi', terrain.ready], ...layers.map((l, k) => [steps[built.indexOf(l)][0], l.ready])];

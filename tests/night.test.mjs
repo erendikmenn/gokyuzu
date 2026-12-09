@@ -1,0 +1,189 @@
+// Night look (docs/visual/gece.md): the switches and backend gates that decide which programs a night page builds.
+// - airport lights: the night candela variant only on WebGL; on the node backends the material keeps the key its port
+//   is registered under ('apt-lights')
+// - terrain: land light and water reflections are independent defines with their own cache keys (4 combinations)
+// - the night light asset pair is checked before any upload (bad box / size mismatch → the black fallback stays)
+// - the night city windows reach the ?mapexp building material too
+// Run: node tests/night.test.mjs (no framework: prints a PASS/FAIL table, exits 1 on failure).
+import * as THREE from 'three';
+import { NIGHTFX, parseNightFx } from '../src/world-sf/night.js';
+import { buildLights } from '../src/world-sf/airports_lights.js';
+import { createTerrainMaterial, terrainMaterialState } from '../src/world-sf/terrain-material.js';
+import { nightPairError, loadNightGround } from '../src/world-sf/night_ground.js';
+import { materialKey } from '../src/core/node-ports.js';
+
+const rows = [];
+const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
+
+// ---- airport lights: backend gate
+const meta = { origin: [0, 0], icao: 'TEST', radius: 100 };
+const A = {
+  'lights.pos': new Float32Array([0, 0, 0, 10, 0, 0]), 'lights.type': new Uint8Array([0, 12]), 'lights.hdg': new Float32Array([-1, 90]),
+  'lights.param': new Float32Array([0, 0]), 'lights.mode': new Uint8Array([0, 0]),
+};
+const terrain = { getHeight: () => 0 };
+const keyOf = (ctx) => materialKey(buildLights(meta, A, { terrain, ...ctx }).material);
+check('apt: WebGPU night → port key apt-lights', keyOf({ nightK: 1, renderer: { isWebGPURenderer: true } }) === 'apt-lights',
+  keyOf({ nightK: 1, renderer: { isWebGPURenderer: true } }));
+check('apt: WebGL night → apt-lights-night', keyOf({ nightK: 1, renderer: {} }) === 'apt-lights-night');
+check('apt: day → apt-lights', keyOf({ nightK: 0, renderer: {} }) === 'apt-lights');
+{
+  const m = buildLights(meta, A, { terrain, nightK: 1, renderer: {} }).material;
+  check('apt night: near-field radius capped', /px = min\(px, uMinPx \* 40\.0\)/.test(m.vertexShader));
+  const day = buildLights(meta, A, { terrain, nightK: 0, renderer: {} }).material;
+  // the day / nightfx=0 program keeps the staging beam expression (no epsilon outside APT_NIGHT)
+  const legacy = day.vertexShader.split('#else').slice(1).join('#else');
+  check('apt day: staging beam expression', /float c = dot\(normalize\(vec3\(toCam\.x, 0\.0, toCam\.z\)\), d\);/.test(legacy));
+}
+
+// ---- terrain: 4 combinations of ground / water
+const shared = {}, tile = {};
+const keys = new Set();
+for (const night of [0, 1, 2, 3]) {
+  terrainMaterialState.night = night;
+  const m = createTerrainMaterial(shared, tile);
+  const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  m.onBeforeCompile(sh);
+  const land = 'SF_NIGHT_LAND' in m.defines, water = 'SF_NIGHT_WATER' in m.defines;
+  check(`terrain night=${night}: defines`, land === !!(night & 1) && water === !!(night & 2), JSON.stringify(m.defines));
+  check(`terrain night=${night}: light map sampler`, sh.fragmentShader.includes('uniform sampler2D uNightTex') === night > 0);
+  if (night) check(`terrain night=${night}: samples clipped to the box`, sh.fragmentShader.includes('sfNightIn(uv)'));
+  keys.add(m.customProgramCacheKey());
+}
+terrainMaterialState.night = 0;
+check('terrain: 4 distinct program keys', keys.size === 4, [...keys].join(' '));
+
+// ---- nightfx parsing for the two terrain parts
+{
+  const w = parseNightFx('?nightfx=water'), g = parseNightFx('?nightfx=-ground');
+  check('nightfx=water: water on, ground off', w.water && !w.ground);
+  check('nightfx=-ground: water stays on', g.water && !g.ground);
+}
+
+// ---- asset pair validation
+check('pair ok', nightPairError({ box: [-1, -1, 1, 1], size: 2048 }, 2048, 2048) === '');
+check('pair: 3-element box', nightPairError({ box: [0, 0, 1], size: 2048 }, 2048, 2048) !== '');
+check('pair: zero-width box', nightPairError({ box: [0, 0, 0, 1], size: 2048 }, 2048, 2048) !== '');
+check('pair: NaN in box', nightPairError({ box: [0, NaN, 1, 1] }, 2048, 2048) !== '');
+check('pair: missing box', nightPairError({ size: 2048 }, 2048, 2048) !== '');
+check('pair: size mismatch', nightPairError({ box: [0, 0, 1, 1], size: 2048 }, 4, 4) !== '');
+check('pair: not square', nightPairError({ box: [0, 0, 1, 1] }, 2048, 1024) !== '');
+
+check('pair: 1536 (not a power of two)', nightPairError({ box: [0, 0, 1, 1], size: 1536 }, 1536, 1536) !== '');
+check('pair: null sidecar', nightPairError(null, 2048, 2048) !== '');
+
+// ---- release check on a built tree (tools/deploy/night_pair_check.mjs): never throws, catches what the loader rejects
+{
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), zlib = await import('node:zlib');
+  const { nightDistError } = await import('../tools/deploy/night_pair_check.mjs');
+  const pngFrom = (w, h, raw, filterMethod = 0, extra = {}) => {   // an 8-bit RGB PNG from raw (filtered) rows, valid CRCs
+    const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+    const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t, 'latin1'), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+    const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 2; ih[11] = filterMethod;
+    const more = (list) => (list || []).map(([t, d]) => chunk(t, d));   // extra = { before: [[type, data]], after: [...] } around IDAT
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), ...more(extra.before), chunk('IDAT', zlib.deflateSync(raw)), ...more(extra.after), chunk('IEND', Buffer.alloc(0))]);
+  };
+  const png = (w, h) => {   // a real 8-bit RGB PNG, black
+    const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+    const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t, 'latin1'), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+    const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 2;
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(Buffer.alloc(h * (1 + w * 3)))), chunk('IEND', Buffer.alloc(0))]);
+  };
+  const tree = (pngBytes, json, { link = false } = {}) => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'night-')), t = path.join(d, 'assets/ist/terrain');
+    fs.mkdirSync(t, { recursive: true });
+    if (pngBytes) {
+      if (link) { fs.writeFileSync(path.join(d, 'real.png'), pngBytes); fs.symlinkSync(path.join(d, 'real.png'), path.join(t, 'night_lights.png')); }
+      else fs.writeFileSync(path.join(t, 'night_lights.png'), pngBytes);
+    }
+    if (json !== undefined) fs.writeFileSync(path.join(t, 'night_lights.json'), json);
+    return d;
+  };
+  const good = JSON.stringify({ box: [0, 0, 1, 1], size: 256 });
+  const run = (d) => { try { return nightDistError(d, 'ist'); } catch (e) { return 'THREW ' + e.message; } };
+  check('release: good pair', run(tree(png(256, 256), good)) === '', run(tree(png(256, 256), good)));
+  check('release: 1536 rejected', /power of two/.test(run(tree(png(1536, 1536), JSON.stringify({ box: [0, 0, 1, 1], size: 1536 })))));
+  check('release: 24-byte PNG header only', /PNG|truncated/.test(run(tree(png(256, 256).subarray(0, 24), good))));
+  check('release: 12-byte PNG, no exception', !/^THREW/.test(run(tree(png(256, 256).subarray(0, 12), good))) && run(tree(png(256, 256).subarray(0, 12), good)) !== '');
+  check('release: JSON null, no exception', !/^THREW/.test(run(tree(png(256, 256), 'null'))) && run(tree(png(256, 256), 'null')) !== '');
+  check('release: linked PNG is not published', /missing|only/.test(run(tree(png(256, 256), good, { link: true }))));
+  {   // a valid zlib stream whose first row has filter type 7 (Pillow cannot read the pixels), CRCs correct
+    const raw = Buffer.alloc(256 * (1 + 256 * 3)); raw[0] = 7;
+    const broken = pngFrom(256, 256, raw);
+    check('release: bad row filter rejected', /filter type 7/.test(run(tree(broken, good))), run(tree(broken, good)));
+    const crcBad = png(256, 256); crcBad[crcBad.length - 20] ^= 1;   // (a byte inside IDAT)
+    check('release: bad CRC rejected', /CRC/.test(run(tree(crcBad, good))), run(tree(crcBad, good)));
+    const fm = pngFrom(256, 256, Buffer.alloc(256 * (1 + 256 * 3)), 1);
+    const blank = Buffer.alloc(256 * (1 + 256 * 3)), pal = Buffer.alloc(6);
+    const v = (name, extra, re) => { const out = run(tree(pngFrom(256, 256, blank, 0, extra), good)); check(name, re.test(out), out); };
+    v('release: one PLTE before IDAT ok', { before: [['PLTE', pal]] }, /^$/);
+    v('release: tRNS rejected', { before: [['tRNS', Buffer.alloc(6)]] }, /tRNS/);
+    v('release: PLTE repeated rejected', { before: [['PLTE', pal], ['PLTE', pal]] }, /PLTE repeated/);
+    v('release: PLTE after IDAT rejected', { after: [['PLTE', pal]] }, /PLTE repeated or after IDAT/);
+    v('release: PLTE of 4 B rejected', { before: [['PLTE', Buffer.alloc(4)]] }, /PLTE of 4 B/);
+    v('release: PLTE of 771 B rejected', { before: [['PLTE', Buffer.alloc(771)]] }, /PLTE of 771 B/);
+    check('release: IHDR filter method 1 rejected', /filter method 1/.test(run(tree(fm, good))), run(tree(fm, good)));
+  }
+  check('release: size missing', /does not match size/.test(run(tree(png(256, 256), JSON.stringify({ box: [0, 0, 1, 1] })))));
+  check('release: json missing', /only/.test(run(tree(png(256, 256), undefined))));
+}
+
+// ---- loader with fake browser APIs (decode / canvas / fetch)
+{
+  const N = 2048;
+  const header = (w, h, colorType, ihdrLen = 13) => {   // signature + IHDR start (all the loader reads before decoding)
+    const b = Buffer.alloc(33); Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(b, 0);
+    b.writeUInt32BE(ihdrLen, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = colorType;
+    return new Blob([b]);
+  };
+  const pixels = new Uint8ClampedArray(N * N * 4);
+  for (let i = 0; i < pixels.length; i++) pixels[i] = (i * 2654435761 >>> 24) & 255;
+  const run = async ({ colorType = 2, hw = N, ihdrLen = 13, resizeThrows = false, resizeHonoured = false, meta = { box: [0, 0, 1, 1], size: N } } = {}) => {
+    const calls = [];
+    const io = {
+      assetData: async (url) => (url.endsWith('.json') ? meta : header(hw, hw, colorType, ihdrLen)),
+      createImageBitmap: async (blob, o) => {
+        calls.push(o.resizeWidth ? 'resize' : 'plain');
+        if (o.resizeWidth && resizeThrows) throw new Error('resize not supported');
+        if (o.resizeWidth && resizeHonoured) return { width: o.resizeWidth, height: o.resizeHeight, data: pixels.subarray(0, o.resizeWidth * o.resizeHeight * 4), close() {} };
+        return { width: N, height: N, data: pixels, close() {} };
+      },
+      OffscreenCanvas: class { getContext() { return { drawImage(b) { this.b = b; }, getImageData() { return { data: this.b.data }; } }; } },
+    };
+    const shared = { uNightTex: { value: null }, uNightXform: { value: new THREE.Vector4() } };
+    globalThis.__gkNightGround = null;
+    await loadNightGround('/x/', { initTexture() {} }, shared, 'phone', io);
+    return { ng: globalThis.__gkNightGround, tex: shared.uNightTex.value, calls };
+  };
+  const boxOk = (tex) => {
+    const w = N >> 1, d = tex.image.data;
+    for (const [x, y] of [[0, 0], [17, 3], [511, 700], [w - 1, w - 1]]) {
+      const i0 = ((2 * y) * N + 2 * x) * 4, i1 = i0 + N * 4, o = (y * w + x) * 2;
+      if (d[o] !== ((pixels[i0] + pixels[i0 + 4] + pixels[i1] + pixels[i1 + 4] + 2) >> 2)) return false;
+      if (d[o + 1] !== ((pixels[i0 + 1] + pixels[i0 + 5] + pixels[i1 + 1] + pixels[i1 + 5] + 2) >> 2)) return false;
+    }
+    return true;
+  };
+  let r = await run({ resizeThrows: true });
+  check('loader: resize throws -> plain decode, box filter', r.ng && r.ng.state === 'loaded' && r.ng.w === 1024 && r.ng.h === 1024 && r.calls.join() === 'resize,plain' && boxOk(r.tex), JSON.stringify(r.ng) + ' ' + r.calls);
+  r = await run({ resizeHonoured: true });
+  check('loader: resize honoured -> 1024, no box', r.ng.state === 'loaded' && r.ng.w === 1024 && r.calls.join() === 'resize');
+  r = await run({ colorType: 6 });
+  check('loader: RGBA -> no resize asked, box filter', r.ng.state === 'loaded' && r.ng.w === 1024 && r.calls.join() === 'plain' && boxOk(r.tex), r.calls.join());
+  r = await run({ hw: 1024 });
+  check('loader: header size != sidecar -> rejected before decode', r.ng.state === 'rejected' && r.calls.length === 0, JSON.stringify(r.ng));
+  r = await run({ ihdrLen: 14 });
+  check('loader: IHDR length != 13 -> missing, no decode', r.ng.state === 'missing' && r.calls.length === 0, JSON.stringify(r.ng));
+}
+
+// ---- mapexp buildings take the city's night defines
+{
+  const src = (await import('node:fs')).readFileSync(new URL('../src/world-sf/mapexp.js', import.meta.url), 'utf8');
+  check('mapexp: city defines propagated + in key', /m\.defines = \{ \.\.\.\(m\.defines \|\| \{\}\), \.\.\.cityMaterial\.defines \}/.test(src) && /\+ cityKey;/.test(src));
+}
+void NIGHTFX;
+
+let fail = 0;
+for (const r of rows) { if (!r.ok) fail++; console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail && !r.ok ? '  — ' + r.detail : ''}`); }
+console.log(`\n${rows.length - fail}/${rows.length} passed`);
+process.exit(fail ? 1 : 0);

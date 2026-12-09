@@ -6,7 +6,10 @@
 //  - getHeight(x,z) samples exactly the triangles that are rendered near the camera (same data, same diagonal split)
 import * as THREE from 'three';
 import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState } from './terrain-material.js';
+import { NIGHTFX } from './night.js';
+import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
+import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terrain-batch.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
@@ -124,7 +127,7 @@ export async function createTerrain(ctx) {
     nodes.set(key(L, i, j), {
       L, i, j, size, x0: RX + i * size, z0: RZ + j * size, err, hmin, hmax, water, img: !!img, hasKids: !!hasKids,
       rank: rankCounter[L]++, parent: null, children: null, state: UNLOADED, heights: null, wbits: null,
-      mesh: null, tex: null, texNode: null, lastUsed: 0, selected: -1, prio: 0, childImg: false, retry: 0, retryAt: 0,
+      mesh: null, tex: null, texNode: null, bslot: -1, bimgOwn: null, lastUsed: 0, selected: -1, prio: 0, childImg: false, retry: 0, retryAt: 0,
     });
   }
   for (const n of nodes.values()) {
@@ -218,6 +221,15 @@ export async function createTerrain(ctx) {
   // ?mapexp= comparison prototype (İstanbul only, off by default): overlay uniforms before any tile material compiles
   terrainMaterialState.exp = mapExpOn(ctx.map) ? MAPEXP : 0;
   if (terrainMaterialState.exp) setupTerrainExp(shared, BASE);
+  // night ground light (docs/visual/gece.md "ground"): night pages, WebGL only; the map streams in after the start
+  // (bits: 1 land, 2 water: ?nightfx=ground / water each on its own; the map loads for either)
+  terrainMaterialState.night = ctx.nightK > 0 && !renderer.isWebGPURenderer ? (NIGHTFX.ground ? 1 : 0) | (NIGHTFX.water ? 2 : 0) : 0;
+  if (terrainMaterialState.night) {
+    shared.uNightTex = { value: blackTexture() };
+    shared.uNightXform = { value: new THREE.Vector4(0, 0, 0, 0) };
+    // (a network error is not retried: the ground stays dark; the result is still reported for checks / perf records)
+    loadNightGround(BASE, renderer, shared, ctx.quality && ctx.quality.deviceClass).catch((e) => { globalThis.__gkNightGround = { state: 'error', w: 0, h: 0, message: String(e && e.message || e) }; });
+  }
   waterP.then((bmp) => {
     if (bmp && !disposed) {
       const t = new THREE.Texture(bmp);
@@ -246,13 +258,23 @@ export async function createTerrain(ctx) {
   const object = new THREE.Group();
   object.name = 'sf-terrain';
   object.add(createHorizonRing({ rootMinX: RX, rootMinZ: RZ, rootSize: ROOT, waveUniform: shared.uWaveTex, oceanGLSL: other ? ctx.map.horizonGLSL : null }));
+  // instanced tiles (terrain-batch.js): WebGL only, not with the ?mapexp prototype (its slice tiles and fragment patch);
+  // ?terrainbatch=0 keeps one mesh per tile. (A tile mesh appears only when the imagery pool or the geometry atlas is
+  // full: its program is not prewarmed then and compiles at that moment.)
+  const batch = terrainBatchSupported(renderer) && q.get('terrainbatch') !== '0' && !terrainMaterialState.exp
+    ? createTerrainBatch({
+      renderer, perim: perimeter(), index: getSharedIndex(), maxTiles: qual.maxTiles, maxLayers: () => qual.maxTex,
+      maxSlots: Math.floor(queryNumber(q, 'terrainslots', Infinity, 1, 1e6)),   // (test switch: a small atlas, tile meshes when it is full)
+      aniso: () => Math.min(qual.aniso, maxAniso), parent: object,
+      makeMaterial: (u, b) => createTerrainMaterial(shared, u, b),
+    }) : null;
 
   // ---------------- loading ----------------
   const MAX_INFLIGHT = 12;
   let inflight = 0;
   const pending = new Set();
   const built = [];                // loaded, waiting for GPU upload/build
-  let loadedCount = 0, texCount = 0;
+  let loadedCount = 0, texCount = 0, meshLayer = 0;
   const loadedSet = new Set();
 
   function request(n, prio) {
@@ -436,7 +458,7 @@ export async function createTerrain(ctx) {
 
   function texSourceOf(n) {
     let s = n;
-    while (s && !(hasImg(s) && s.tex)) s = s.parent;
+    while (s && !(hasImg(s) && (s.tex || s.bimgOwn))) s = s.parent;
     return s;
   }
 
@@ -457,9 +479,14 @@ export async function createTerrain(ctx) {
       t.needsUpdate = true;
       const tt = performance.now();
       renderer.initTexture(t);
-      if (qual.release && !ready) { const b = t.image; t.image = null; if (b && b.close) b.close(); }   // robustness: keep only the GPU copy (never re-uploaded)
+      // batch: the imagery goes into a texture array layer (all 10 levels copied on the GPU), the 2D texture goes
+      const pooled = batch && !ready ? batch.addImagery(t) : null;
+      if (pooled) { const b = t.image; t.dispose(); if (b && b.close) b.close(); n.bimgOwn = pooled; }
+      else {
+        if (qual.release && !ready) { const b = t.image; t.image = null; if (b && b.close) b.close(); }   // robustness: keep only the GPU copy (never re-uploaded)
+        n.tex = t;
+      }
       prof.tex = Math.max(prof.tex || 0, performance.now() - tt);
-      n.tex = t;
       texCount++;
     }
     const src = texSourceOf(n);
@@ -491,6 +518,35 @@ export async function createTerrain(ctx) {
     const py = new Float32Array(VERT_COUNT);
     const par = n.parent && n.parent.heights ? n.parent : null;
     for (let k = 0; k < VERT_COUNT; k++) py[k] = par ? sampleNode(par, n.x0 + pos[k * 3], n.z0 + pos[k * 3 + 2]) - (k >= NV * NV ? skirt : 0) : pos[k * 3 + 1];
+    const xf = new THREE.Vector4(1, 1, 0, 0);
+    let tex = emptyTex;
+    if (src && (src.tex || src.bimgOwn)) {
+      tex = src.tex || emptyTex;   // (pooled source: batched, or with no free slot a mesh sampling that layer)
+      xf.set(1 / src.size, 1 / src.size, (n.x0 - src.x0) / src.size, (n.z0 - src.z0) / src.size);
+    }
+    const texel = (src ? src.size : n.size) / 512;
+    n.uMorph = { value: 1 };
+    const hmin = Math.min(n.hmin, n.hmax) - skirt, hmax = n.hmax;
+    // batch: a geometry slot + the imagery source's layer (none: layer 0) instead of a mesh; a tile whose imagery source
+    // kept a 2D texture (pool full) stays a mesh, and one that finds no free slot (atlas full) a mesh too, sampling its
+    // source's array layer (terrain-batch.js tilePlacement: the build queue never waits for a slot)
+    let place = tilePlacement(batch, src);
+    if (place === 'batch') {
+      const slot = batch.addGeometry(pos, py, nor, n.sunVis);
+      if (slot >= 0) {
+        n.bslot = slot; n.bskirt = skirt; n.bxf = xf; n.btexel = texel;
+        n.bimg = src ? src.bimgOwn : null;   // (its chunk / layer may move: terrain-batch.js trim)
+        const dy = hmax - hmin;   // three's cull of a tile mesh: the bounding sphere of its bounding box
+        n.bsphere = [n.x0 + n.size / 2, (hmin + hmax) / 2, n.z0 + n.size / 2, 0.5 * Math.sqrt(2 * n.size * n.size + dy * dy)];
+        n.bshown = -1;
+        n.bitmap = null;
+        n.state = READY;
+        loadedCount++;
+        loadedSet.add(n);
+        return;
+      }
+      place = src && src.bimgOwn ? 'mesh-layer' : 'mesh';   // (not reached: a slot was free)
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('parentY', new THREE.BufferAttribute(py, 1));
@@ -503,18 +559,11 @@ export async function createTerrain(ctx) {
     g.setAttribute('sunVis', new THREE.BufferAttribute(sv, 1, true));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true));
     g.setIndex(getSharedIndex());
-    const hmin = Math.min(n.hmin, n.hmax) - skirt, hmax = n.hmax;
     g.boundingBox = new THREE.Box3(new THREE.Vector3(0, hmin, 0), new THREE.Vector3(n.size, hmax, n.size));
     g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
-    const xf = new THREE.Vector4(1, 1, 0, 0);
-    let tex = emptyTex;
-    if (src && src.tex) {
-      tex = src.tex;
-      xf.set(1 / src.size, 1 / src.size, (n.x0 - src.x0) / src.size, (n.z0 - src.z0) / src.size);
-    }
-    const texel = (src ? src.size : n.size) / 512;
-    n.uMorph = { value: 1 };
-    const mat = createTerrainMaterial(shared, { uImg: { value: tex }, uImgXform: { value: xf }, uTile: { value: new THREE.Vector4(n.size / Q, texel, 0, 0) }, uMorph: n.uMorph });
+    if (place === 'mesh-layer') meshLayer++;
+    const img = place === 'mesh-layer' ? batch.layerUniforms(src.bimgOwn) : { uImg: { value: tex } };
+    const mat = createTerrainMaterial(shared, { ...img, uImgXform: { value: xf }, uTile: { value: new THREE.Vector4(n.size / Q, texel, 0, 0) }, uMorph: n.uMorph });
     const mesh = new THREE.Mesh(g, mat);
     mesh.position.set(n.x0, 0, n.z0);
     mesh.matrixAutoUpdate = false;
@@ -535,6 +584,8 @@ export async function createTerrain(ctx) {
 
   function unloadNode(n) {
     loadedSet.delete(n);
+    if (n.bslot >= 0) { batch.freeGeometry(n.bslot); n.bslot = -1; n.bimg = null; }
+    if (n.bimgOwn) { batch.freeImagery(n.bimgOwn); n.bimgOwn = null; texCount--; }
     if (n.mesh) {
       object.remove(n.mesh);
       n.mesh.geometry.index = null;   // the index buffer is shared by all tiles: never delete it
@@ -566,6 +617,7 @@ export async function createTerrain(ctx) {
   const camPos = new THREE.Vector3();
   let K = 1000;
   const visibleNow = [];
+  const batchNow = [];
   let selectedCount = 0, pendingNear = 0;
   const stats = { selected: 0, loaded: 0, textures: 0, inflight: 0, pending: 0 };
 
@@ -614,6 +666,7 @@ export async function createTerrain(ctx) {
     n.selected = frame;
     selectedCount++;
     if (n.mesh) { visibleNow.push(n.mesh); n.drawn = true; }
+    else if (n.bslot >= 0) { batchNow.push(n); n.drawn = true; }
   }
 
   const prevVisible = [];
@@ -629,8 +682,9 @@ export async function createTerrain(ctx) {
     const hPx = Math.min(renderer.domElement.clientHeight || renderer.domElement.height || 900, 1200);
     K = hPx / (2 * Math.tan((cam.fov || 60) * Math.PI / 360));
     projScreen.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    frustum.setFromProjectionMatrix(projScreen);
+    frustum.setFromProjectionMatrix(projScreen, cam.coordinateSystem, cam.reversedDepth);   // (?depth=rz: reversed z)
     visibleNow.length = 0;
+    batchNow.length = 0;
     selectedCount = 0; pendingNear = 0;
     if (root.state !== READY) { request(root, 0); return; }
     traverse(root, omni);
@@ -643,6 +697,15 @@ export async function createTerrain(ctx) {
       if (n.uMorph.value < 1) n.uMorph.value = Math.min(1, n.uMorph.value + morphStep);
     }
     for (const m of prevVisible) if (!m.visible && m.parent === object) object.remove(m);
+    if (batch) {
+      // (as the meshes above: a tile that refined its parent this frame rises from the parent surface)
+      for (const n of batchNow) {
+        if (n.bshown !== frame - 1 && n.parent && n.parent.selected === frame - 1 && !omni) n.uMorph.value = 0;
+        n.bshown = frame;
+        if (n.uMorph.value < 1) n.uMorph.value = Math.min(1, n.uMorph.value + morphStep);
+      }
+      batch.fill(batchNow, omni ? null : frustum, camPos);
+    }
     prevVisible.length = 0;
     for (const m of visibleNow) prevVisible.push(m);
   }
@@ -663,7 +726,9 @@ export async function createTerrain(ctx) {
   }
 
   function evict() {
-    const MAX_TEX = qual.maxTex, MAX_TILES = qual.maxTiles;
+    // (batch: never more resident tiles than its geometry slots minus a margin; they are fixed at creation, a live
+    // quality change can raise maxTiles above them, and tiles beyond the slots are built as meshes: this keeps those few)
+    const MAX_TEX = qual.maxTex, MAX_TILES = batch ? Math.min(qual.maxTiles, Math.max(0, batch.slots - 32)) : qual.maxTiles;   // (>= 0: ?terrainslots under 32)
     if (loadedCount <= MAX_TILES && texCount <= MAX_TEX) return;
     const cands = [];
     for (const n of loadedSet) {
@@ -677,7 +742,7 @@ export async function createTerrain(ctx) {
     let budget = 12;   // spread disposal over frames
     for (const n of cands) {
       if ((over <= 0 && overTex <= 0) || budget-- <= 0) break;
-      if (n.tex) overTex--;
+      if (n.tex || n.bimgOwn) overTex--;
       unloadNode(n);
       over--;
     }
@@ -724,7 +789,7 @@ export async function createTerrain(ctx) {
     t2 = performance.now(); prof.pump = Math.max(prof.pump, t2 - t); t = t2;
     processBuilt(omni ? 12 : 3 * rate, omni ? 16 : Math.round(2 * rate));
     t2 = performance.now(); prof.build = Math.max(prof.build, t2 - t); t = t2;
-    if ((frame & 7) === 0) evict();
+    if ((frame & 7) === 0) { evict(); if (batch) batch.trim(); }   // (trim: imagery chunks beyond a lowered budget)
     t2 = performance.now(); prof.evict = Math.max(prof.evict, t2 - t);
     shared.uTime.value += dt;
     stats.selected = selectedCount; stats.loaded = loadedCount; stats.textures = texCount;
@@ -864,13 +929,18 @@ export async function createTerrain(ctx) {
         for (const n of [...loadedSet]) if (n.L > cut) unloadNode(n);
         for (const n of built.splice(0)) { if (n.bitmap && n.bitmap.close) n.bitmap.close(); n.bitmap = null; n.state = UNLOADED; }
       }
-      if (waterChanged) for (const n of loadedSet) if (n.mesh) applyWaterDefine(n.mesh.material);
+      if (waterChanged) { for (const n of loadedSet) if (n.mesh) applyWaterDefine(n.mesh.material); if (batch) for (const m of batch.materials()) applyWaterDefine(m); }
       shared.uWaveTex.value.anisotropy = shared.uDetailTex.value.anisotropy = Math.min(qual.aniso, maxAniso);
+      if (batch) { batch.setAniso(Math.min(qual.aniso, maxAniso)); batch.trim(); }
     },
     get quality() { return { ...qual }; },
     dispose() {
       disposed = true;
       for (const n of nodes.values()) if (n.state === READY) unloadNode(n);
+      if (batch) batch.dispose();
     },
+    /** Instanced tiles (terrain-batch.js): null with ?terrainbatch=0 / WebGPU. */
+    batch: batch ? batch.stats : null,
+    batchMeshLayer: () => meshLayer,   // tiles built as meshes on an array layer (no free batch slot), cumulative
   };
 }

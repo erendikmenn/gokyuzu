@@ -107,7 +107,12 @@ above the hall roof (`istkit.semi_skirt`) only with the spec key `tympana: True`
 tympanum variants are `blender -b -P blender/landmarks_ist/monuments.py -- sultanahmet_ty suleymaniye_ty yeni_cami_ty
 camlica_camii_ty` (built only when named) → `<id>_ty{,_lod1,_lod2}.glb` + `<id>_ty.json` with `"group": "ty"`,
 `"replaces": "<id>"` (Yeni Cami's corner domes move clear of the ±x tympana: x 14 → 17.5 m, Ø 7 → 6 m; LOD0 +2–4 %).
-The game swaps them in for those four by default (`?lm=ty` still accepted, same result). The `_ty` variants also set `exedra_fit: True` (default
+The game swaps them in for those four by default (`?lm=ty` still accepted, same result). The group also carries the rebuilt structures
+(feature/landmarks-5: `kiz_kulesi_ty`, `halic_metro_ty`, `dolmabahce_ty`, `galata_bridge_ty`, same `group` / `replaces` keys;
+built only when named). **Tree clearing zones**: a landmark JSON may list `"clear": [[[x, z], …], …]` (Three local frame,
+like `collision`; `Meta.clear()` in `lmkit.py`); the landmark layer places them with the model into `ctx.treeClear`
+(`src/world-sf/clear-zones.js`) and the city tree layer plants no tree inside (tiles already loaded reload) —
+Dolmabahçe's quay and garden front. `tests/clear-zones.test.mjs`. The `_ty` variants also set `exedra_fit: True` (default
 False; A group and live mosques unchanged): exedrae sit on the semi-dome rim (centre sqrt(R² − rr²) out, springing
 z_semi − 0.9·rr − 0.3, 3 exedrae rr 0.36R at π/3 steps, mesh seg max(6, seg//3) / 3 rings). Caveat: Çamlıca's middle +y
 exedra passes the hall wall by ~1.9 m and `semi_skirt` drops those segments to z_out −4 (reads like a mihrab
@@ -395,7 +400,9 @@ needs `['assets/ist/terrain', 'h']` in `SKIP_UNDER` like San Francisco's):
   beyond it dropped, a cut, not rounded to the nearest station), `als_side_rows` (False: no ALSF-2 red side rows),
   `ils` (False: ALS without LOC / GP masts), `cl` (False on either end: no centreline lights on the runway); checked by
   `tools/geo/airports_papi_check.py`), holds + signs, 1085 stands, OSM jet bridges, windsocks, floodlights, colliders) plus
-  `gridRot` (radians); towers as `tower_generic` (LTFM 90 m, LTFJ 91 m, LTBA); `<icao>_buildings.glb` (188 / 177 / 161
+  `gridRot` (radians); towers as `tower_generic` (LTFM 90 m, LTFJ 91 m, LTBA; `collide` = [x, z, r, top] on the axis,
+  optional `collide_extra` = [[x, z, r, base, top], ...] off-axis rings, colliders.js: LTFM's flaring, leaning shaft and
+  its tray + cabs; the tulip podium building is 12 m, mesh and collider); `<icao>_buildings.glb` (188 / 177 / 161
   buildings, KTX2 facades in `shared/`); `manifest.json` `{ buildings, lods, airports, tex, props }` with `tex` / `props`
   pointing at San Francisco's identical generic files (no second copy); `exclusions.json` (OSM ids + airside zones
   for the city). Published ≈ 13 MB.

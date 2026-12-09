@@ -54,6 +54,8 @@ export function createCameraRig(camera, dom, world) {
   const lag = new THREE.Vector3();
   let chaseDist = 30, chaseZoom = 1, chaseFov = 58;
   let cYaw = 0, cPitch = 0, cYawT = 0, cPitchT = 0, cIdle = 0;
+  let introOn = false;                             // the opening shot (intro()) is still swung round
+  const endIntro = () => { if (introOn) { introOn = false; cYaw = cYawT = 0; cPitch = cPitchT = 0; } };
 
   // cockpit / wing head look
   let hYaw = 0, hPitch = 0, hYawT = 0, hPitchT = 0, hIdle = 0;
@@ -261,7 +263,7 @@ export function createCameraRig(camera, dom, world) {
 
     if (havePrev) {
       const jump = P.distanceTo(prevPos);
-      if (jump > Math.max(40, vel.length() * dt * 4 + 15)) snap = true;
+      if (jump > Math.max(40, vel.length() * dt * 4 + 15)) { snap = true; endIntro(); }   // (a teleport, e.g. "Son yaklaşmaya git")
     }
     if (!havePrev || snap) {
       acc.set(0, 0, 0); moveSpeed = vel.length(); flyValid = false; towerLookInit = false;
@@ -327,6 +329,7 @@ export function createCameraRig(camera, dom, world) {
 
     // mouse look-around (springs back when idle) and look-back
     cIdle += dt;
+    if (introOn && (dragging || cIdle > 1.6)) introOn = false;
     if (!dragging && cIdle > 1.6 && !lookBackOn) { cYawT -= cYawT * damp(2.2, dt); cPitchT -= cPitchT * damp(2.2, dt); }
     const yawGoal = cYawT + (lookBackOn ? Math.PI : 0);
     cYaw += (yawGoal - cYaw) * (snap ? 1 : damp(7, dt));
@@ -746,6 +749,7 @@ export function createCameraRig(camera, dom, world) {
     shared.cameraSub = null;
     if (m === 'cockpit' || m === 'wing') { hYaw = hYawT = 0; hPitch = hPitchT = m === 'cockpit' ? restPitch() : 0; }
     if (m === 'chase') { cYaw = cYawT = 0; cPitch = cPitchT = 0; }
+    introOn = false;
     if (mode !== 'cockpit') lastExterior = mode;
     mode = m;
     if (mode !== 'cockpit') lastExterior = mode;
@@ -801,6 +805,7 @@ export function createCameraRig(camera, dom, world) {
     /** lookBack(true) on press, lookBack(false) on release; repeated presses without a release toggle. */
     lookBack(on) {
       const now = performance.now();
+      endIntro();   // (look back from behind the aircraft, not from the opening shot's angle)
       if (on === false) lookBackOn = false;
       else if (lookBackOn && now - (api._lbT || 0) > 250) lookBackOn = false;
       else lookBackOn = true;
@@ -810,7 +815,19 @@ export function createCameraRig(camera, dom, world) {
     },
     get lookingBack() { return lookBackOn; },
     /** Snap the camera next frame (after a reset / teleport). */
-    reset() { snap = true; havePrev = false; },
+    reset() { snap = true; havePrev = false; endIntro(); },
+    /**
+     * Opening shot of the chase view (a display livery at the start of a flight): the camera starts swung round to a
+     * front three-quarter view and, after `hold` seconds, swings back behind the aircraft by the chase view's own
+     * look-around spring (any mouse look takes over). No effect in the other views.
+     */
+    intro({ yaw = 2.35, pitch = 0.12, hold = 3.5 } = {}) {
+      if (mode !== 'chase') return false;
+      cYaw = cYawT = yaw; cPitch = cPitchT = pitch;
+      cIdle = 1.6 - hold;
+      introOn = true;
+      return true;
+    },
     update(dt, f) {
       if (!f || (!rig && !f.position)) return;
       if (!(rig && rig.object) && !(f.position && f.quaternion)) return;
