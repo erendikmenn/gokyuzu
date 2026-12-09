@@ -132,6 +132,9 @@ export default {
     // main wheels: tail down at 10.8° with the struts at their static load (the stabilator tips follow at 11.5°; the
     // beam-on photo, gear unloaded in the air, gives ≈ 16°)
     tail: { z: 6.61, strikeDeg: 10.8 },
+    // stabilator tip undersides (±2.14, −0.403, 5.864 in the model, zero deflection): 0.947 m over the ground 4.664 m
+    // behind the main wheels, 11.47° wings level; in a 4° bank the low tip touches at ≈ 9.7°, before the nozzle
+    tailTips: { x: 2.14, z: 5.864, strikeDeg: 11.47 },
     nose: { z: -7.9, height: 1.1 },
     belly: { z: 0, height: 0.6 },
     wingtip: { x: 3.93, z: 1.4, height: 1.3 },

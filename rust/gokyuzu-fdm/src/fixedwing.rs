@@ -442,6 +442,9 @@ impl FixedWing {
         let mut add = |x: f64, y: f64, z: f64, kind: StructKind, reason: Reason| pts.push(StructPt { r: v3(x, y, z), kind, reason, skid: false });
         let tl = t.get("tail");
         if tl.truthy() { add(0.0, y_g + (tl.f_or("z", f64::NAN) - zm) * m::tan(tl.f_or("strikeDeg", f64::NAN) * DEG), tl.f_or("z", f64::NAN), StructKind::Tail, Reason::TailStruck); }
+        // tail surfaces off the centerline (NF-5 stabilator tips): tail-strike points at their own static angle
+        let tt = t.get("tailTips");
+        if tt.truthy() { for sgn in [-1.0, 1.0] { add(sgn * tt.f_or("x", f64::NAN), y_g + (tt.f_or("z", f64::NAN) - zm) * m::tan(tt.f_or("strikeDeg", f64::NAN) * DEG), tt.f_or("z", f64::NAN), StructKind::Tail, Reason::TailStruck); } }
         let nose = t.get("nose");
         if nose.truthy() { add(0.0, y_g + nose.f_or("height", f64::NAN), nose.f_or("z", f64::NAN), StructKind::Nose, Reason::NoseStruck); }
         let belly = t.get("belly");
@@ -1346,10 +1349,13 @@ impl FixedWing {
                 let mut v1 = wf; v1.multiply_scalar(f_long).add_scaled_vector(&wl, f_lat);
                 ffric.add(&v1); let mut v2 = Vec3::ZERO; v2.cross_vectors(&rw, &v1); tfric.add(&v2);
             }
-            let tail = self.structure.iter().find(|s| s.kind == StructKind::Tail).map(|s| s.r);
+            // tail skids: the center point, then the tail tips where the spec has them
             self.tail_strike = false;
-            if let Some(tr) = tail {
-                let mut rw = tr; rw.apply_quaternion(&quat);
+            let mut has_tail = false;
+            for ti in 0..self.structure.len() {
+                if self.structure[ti].kind != StructKind::Tail { continue; }
+                has_tail = true;
+                let mut rw = self.structure[ti].r; rw.apply_quaternion(&quat);
                 let mut pw = pos; pw.add(&rw);
                 let ght = ground_at(w, pw.x, pw.z);
                 let pent = ght - pw.y;
@@ -1366,6 +1372,8 @@ impl FixedWing {
                     self.fw.add(&v1); let mut v2 = Vec3::ZERO; v2.cross_vectors(&rw, &v1); self.tw.add(&v2);
                     any_contact = true; self.tail_strike = true;
                 }
+            }
+            if has_tail {
                 if self.tail_strike && !self.tail_was { self.emit(Ev::Warning, Warn::TailStrike as u16, &[1.0]); }
                 self.tail_was = self.tail_strike;
             }
