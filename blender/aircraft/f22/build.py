@@ -5,7 +5,7 @@
 Stages:
   (always)        regenerate the 2-D texture sources with the project venv (textures.py, textures_ext.py -> assets/.../src)
   --bake          Cycles-bake position/normal/class/AO into the UV atlas and composite the skin maps
-                  (assets/aircraft/f22/tex/); runs automatically when the maps are missing
+                  (assets/aircraft/f22/tex/); runs automatically when the maps are missing or their inputs change
   --ckbake        re-bake the cockpit texture (art + soft interior light); runs automatically when missing
   --glb           export assets/aircraft/f22/f22.glb (exterior + interior_lite) and f22_cockpit.glb (interior)
   --lod           export assets/aircraft/f22/f22_lod.glb (36k target, parked pose)
@@ -79,10 +79,6 @@ def main():
         opts['glb'] = opts['lod'] = True
         opts['renders'] = opts['renders'] or 'all'
     gen_sources()
-    tex = os.path.join(REPO, 'assets', 'aircraft', 'f22', 'tex')
-    if not all(os.path.exists(os.path.join(tex, name))
-               for name in ('f22_basecolor.jpg', 'f22_basecolor_cycles.jpg', 'f22_metalrough.png', 'f22_normal.png')):
-        opts['bake'] = True
     reset_scene()
     ctx = scene_f22.build_all(bake=opts['bake'], cockpit_bake=True if opts.get('ckbake') else None)
     print(f'[f22] built scene in {time.time() - t0:.1f}s')

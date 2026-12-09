@@ -228,6 +228,10 @@ def bake_passes(objs, size=BAKE_SIZE, ao_size=2048, ao_samples=96):
         o.hide_render = False
 
 
+def color_filename(suffix, lod=''):
+    return f'nf5_color{suffix}{lod}.jpg' if suffix or lod else 'nf5_color.png'
+
+
 def skin_material(name='skin', suffix='', lod=''):
     """glTF material (suffix: livery colour map, lod: '_lod' 1024² colour map only): baseColor (sRGB) + ORM (R = AO, G = roughness, B = metallic) + tangent-space normal, UV 'atlas'."""
     if name in bpy.data.materials:
@@ -247,7 +251,8 @@ def skin_material(name='skin', suffix='', lod=''):
             n.image.colorspace_settings.name = 'Non-Color'
         nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
         return n
-    bc = img(f'nf5_color{suffix}{lod}.jpg' if lod or suffix else 'nf5_color.png', False)   # (liveries: JPEG)
+    bc = img(color_filename(suffix, lod), False)
+    bc.name = 'nf5_base_color'
     nt.links.new(bc.outputs['Color'], p.inputs['Base Color'])
     m.diffuse_color = (0.85, 0.85, 0.85, 1)
     if lod:     # (the LOD is a far / cold-start stand-in: colour map only keeps nf5_lod.glb small)

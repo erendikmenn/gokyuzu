@@ -4,7 +4,7 @@
    packed together into one 0..1 layout)
 2. Cycles bakes the art through UV 'art', sky irradiance with the airframe and tub as occluders, and short-range AO.
 3. numpy composite: art colour times occluded light -> f22_cockpit.jpg (4096^2). The final material uses
-   UV 'bake' only (glTF: one TEXCOORD).
+   UV 'bake' for colour and a second UV set for the standby display backlight.
 """
 import os
 import hashlib
@@ -84,9 +84,9 @@ def make_bake_uv(objs, margin=0.0012):
     bpy.context.scene.tool_settings.use_uv_select_sync = False
 
 
-def bake_signature(objs, art_path=None):
-    """Hash the packed cockpit layout, optionally including the full-resolution artwork."""
-    digest = hashlib.sha256(Path(art_path).read_bytes() if art_path else b'')
+def bake_signature(objs, art_path):
+    """Hash the packed cockpit layout and its source artwork."""
+    digest = hashlib.sha256(Path(art_path).read_bytes())
     digest.update(bpy.app.version_string.encode())
     for o in objs:
         me = o.data
@@ -262,7 +262,7 @@ def composite(out_path, size=4096):
     return out_path
 
 
-def final_material(path, name='ck_baked'):
+def final_material(path, name='ck_baked', light_path=None):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -273,6 +273,14 @@ def final_material(path, name='ck_baked'):
     tx.image = bpy.data.images.load(path, check_existing=False)
     nt.links.new(uv.outputs['UV'], tx.inputs['Vector'])
     nt.links.new(tx.outputs['Color'], p.inputs['Base Color'])
+    if light_path:
+        light_uv = nt.nodes.new('ShaderNodeUVMap')
+        light_uv.uv_map = 'sfd_light'
+        light = nt.nodes.new('ShaderNodeTexImage')
+        light.image = bpy.data.images.load(light_path)
+        nt.links.new(light_uv.outputs['UV'], light.inputs['Vector'])
+        nt.links.new(light.outputs['Color'], p.inputs['Emission Color'])
+        p.inputs['Emission Strength'].default_value = 0.55
     p.inputs['Roughness'].default_value = 0.88
     p.inputs['Specular IOR Level'].default_value = 0.11
     p.inputs['Metallic'].default_value = 0.0
@@ -281,13 +289,22 @@ def final_material(path, name='ck_baked'):
 
 
 def apply(objs, mat):
+    import cklayout as L
     for o in objs:
         me = o.data
         me.materials.clear()
         me.materials.append(mat)
         for poly in me.polygons:
             poly.material_index = 0
-        if 'art' in me.uv_layers:
-            me.uv_layers.remove(me.uv_layers['art'])
+        # Only the standby display samples the illuminated face. All other loops use its black border.
+        u0, v0, u1, v1 = L.region_uv('sfd')
+        art_uv = np.empty((len(me.loops), 2), np.float32)
+        me.uv_layers['art'].data.foreach_get('uv', art_uv.ravel())
+        face = np.all((art_uv >= (u0, v0)) & (art_uv <= (u1, v1)), axis=1)
+        uv = np.zeros_like(art_uv)
+        pad = L.SFD_LIGHT_PAD / L.SFD_LIGHT_SIZE
+        uv[face] = pad + (1 - 2 * pad) * (art_uv[face] - (u0, v0)) / (u1 - u0, v1 - v0)
+        me.uv_layers.remove(me.uv_layers['art'])
+        me.uv_layers.new(name='sfd_light').data.foreach_set('uv', uv.ravel())
         me.uv_layers['bake'].active = True
         me.uv_layers['bake'].active_render = True

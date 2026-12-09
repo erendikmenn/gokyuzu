@@ -2,6 +2,9 @@
 numpy compositor (composite.py, run with the project venv) turns those into baseColor / metallicRoughness / normal maps.
 """
 import os
+import hashlib
+import json
+from pathlib import Path
 import subprocess
 import time
 import numpy as np
@@ -9,7 +12,7 @@ import bpy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
-CACHE = os.environ.get('F22_BAKE_CACHE') or os.path.join(REPO, 'assets', 'aircraft', 'f22', '_bake')
+CACHE = os.path.abspath(os.environ.get('F22_BAKE_CACHE') or os.path.join(REPO, 'assets', 'aircraft', 'f22', '_bake'))
 TEX = os.path.join(REPO, 'assets', 'aircraft', 'f22', 'tex')
 VENV_PY = os.path.join(REPO, '.venv', 'bin', 'python')
 
@@ -45,6 +48,46 @@ def unwrap(objs, margin=0.0022):
     bpy.ops.uv.smart_project(angle_limit=math.radians(52), island_margin=margin, area_weight=0.0,
                              correct_aspect=True, scale_to_bounds=False)
     bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def atlas_signature(objs):
+    import brand
+    src = Path(TEX).parent / 'src'
+    views = src / 'views.json'
+    digest = hashlib.sha256(f'{bpy.app.version_string}/{brand.enabled()}'.encode())
+    inputs = [views, Path(__file__), Path(HERE) / 'composite.py']
+    for view in sorted(json.loads(views.read_text())):
+        inputs.extend(src / f'{view}_{kind}.png' for kind in ('line', 'tape', 'tone', 'shade', 'mark'))
+    for path in inputs:
+        digest.update(path.read_bytes())
+    for ob in objs:
+        mesh = ob.data
+        digest.update(ob.name.encode())
+        digest.update(np.asarray(ob.matrix_world, dtype=np.float32).tobytes())
+        digest.update(str([slot.material.name for slot in ob.material_slots]).encode())
+        for collection, key, components, dtype in (
+                (mesh.vertices, 'co', 3, np.float32), (mesh.loops, 'vertex_index', 1, np.int32),
+                (mesh.polygons, 'loop_total', 1, np.int32), (mesh.polygons, 'material_index', 1, np.int32),
+                (mesh.uv_layers['atlas'].data, 'uv', 2, np.float32)):
+            values = np.empty(len(collection) * components, dtype)
+            collection.foreach_get(key, values)
+            digest.update(values)
+    return digest.hexdigest()
+
+
+def ensure_atlas(objs, force=False):
+    tex = Path(TEX)
+    stamp = tex / 'f22_skin.sha256'
+    maps = ('f22_basecolor.jpg', 'f22_basecolor_cycles.jpg', 'f22_metalrough.png', 'f22_normal.png')
+    signature = atlas_signature(objs)
+    if (not force and all((tex / name).is_file() for name in maps)
+            and stamp.is_file() and stamp.read_text() == signature):
+        print('[f22] skin atlas up to date')
+        return
+    stamp.unlink(missing_ok=True)
+    bake_passes(objs)
+    composite()
+    stamp.write_text(signature)
 
 
 def _emit_mat(name, build):

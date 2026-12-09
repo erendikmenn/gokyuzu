@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
 import { stowedParts } from '../stowed.js';
+import { panel } from './instruments.js';
 
 // URLs are resolved relative to this module so that pages outside the repo root (dev/*.html) load the same files.
 const ROOT = new URL('../../../', import.meta.url).href;
@@ -14,9 +15,9 @@ export const model = {
   url: ROOT + 'assets/aircraft/nf5/nf5.glb',
   // single LOD (like the F-16 / F-22): src/app/aircraft-lod.js grafts it onto a skeleton of the full GLB
   lodUrl: ROOT + 'assets/aircraft/nf5/nf5_lod.glb',
-  // detailed cockpit (CONTRACTS-SF.md §6.2.1, root node 'interior', same frame as the exterior): analog panel, no screens
+  // Detailed cockpit in the exterior frame. attachCockpit adds both display surfaces.
   cockpitUrl: ROOT + 'assets/aircraft/nf5/nf5_cockpit.glb',
-  displays: {},
+  displays: { screen_hud: 'nf5.hud', screen_instruments: 'nf5.instruments' },
   thumbnail: ROOT + 'renders/aircraft/nf5/thumb.jpg',
   // display liveries (src/aircraft/livery.js): an index the asset build writes when local brand liveries exist
   // (blender/aircraft/nf5/textures.py --livery <id>); absent → the standard paint only
@@ -31,6 +32,39 @@ const X_AXIS = new THREE.Vector3(1, 0, 0);
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
 const approach = (cur, target, rate, dt) => cur + clamp(target - cur, -rate * dt, rate * dt);
+
+// Invisible until bindDisplays has a texture. A stand-in hands the same cockpit and screens to the full rig.
+const unboundScreen = new THREE.MeshBasicMaterial({ visible: false, transparent: true });
+
+function hudSurface(glass) {
+  const geo = glass.geometry.clone();
+  geo.computeBoundingBox();
+  const { min, max } = geo.boundingBox;
+  const pos = geo.attributes.position, uv = [];
+  for (let i = 0; i < pos.count; i++) {
+    uv.push((pos.getX(i) - min.x) / (max.x - min.x), (pos.getY(i) - min.y) / (max.y - min.y));
+  }
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const mesh = new THREE.Mesh(geo, unboundScreen);
+  mesh.name = 'screen_hud';
+  mesh.position.z = 0.0004;  // toward the pilot, on the glass
+  mesh.renderOrder = 2;
+  glass.add(mesh);
+  return mesh;
+}
+
+function instrumentSurface(root) {
+  // cockpit.py panel_s: nine degrees forward at the top. Place the canvas between the
+  // fixed metal pointers (up to 5.55 mm proud) and the domed glass (from 6.4 mm).
+  const tilt = 9 * D2R, h = (panel.top - panel.height / 2) / 1000;
+  const geo = new THREE.PlaneGeometry(panel.width / 1000, panel.height / (1000 * Math.cos(tilt)));
+  const mesh = new THREE.Mesh(geo, unboundScreen);
+  mesh.name = 'screen_instruments';
+  mesh.rotation.x = -tilt;
+  mesh.position.set((panel.left + panel.width / 2) / 1000, h - 1.35, 4.966 - (h - 2) * Math.tan(tilt) - 7.75 + 0.006);
+  root.add(mesh);
+  return mesh;
+}
 
 // control-surface travel, degrees (F-5A/E published limits, rounded)
 const MAX = { aileron: 30, flap: 20, stab: 20, stabUp: 15, rudder: 30, lef: 24 };
@@ -445,11 +479,16 @@ export function createRig(gltfScene) {
     cockpitScene.updateMatrixWorld(true);
     singlePassFlatGlass(cockpitScene);
     interior = root;
+    const glass = root.getObjectByName('hud_glass');
+    if (glass?.isMesh) screens.screen_hud = glass.getObjectByName('screen_hud') || hudSurface(glass);
+    if (root.getObjectByName('gauge_glass')) {
+      screens.screen_instruments = root.getObjectByName('screen_instruments') || instrumentSurface(root);
+    }
     cockpitScene.traverse((o) => {
       if (o.name && !nodes[o.name]) nodes[o.name] = o;
       if (!o.isMesh) return;
-      // the HUD combiner glass never casts a shadow
-      for (const m of [].concat(o.material)) if (m && m.transparent) glassMeshes.push(o);
+      // The panel overlay also stays out of the shadow passes after it gets its opaque cutout material.
+      if (o === screens.screen_instruments || [].concat(o.material).some((m) => m?.transparent)) glassMeshes.push(o);
     });
     cockpitReady = true;
     rig.cockpitReady = true;

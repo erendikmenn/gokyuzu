@@ -102,7 +102,7 @@ class Part:
 def rbox(bm, center, size, rot=None, bevel=0.0, segs=1, mat=0):
     vs, fs = G.bm_box(bm, center, size, rot=rot, mat=mat)
     if bevel > 0:
-        edges = list({e for f in fs for e in f.edges})
+        edges = list(dict.fromkeys(e for f in fs for e in f.edges))
         bmesh.ops.bevel(bm, geom=edges + vs, offset=bevel, segments=segs, affect='EDGES', profile=0.5)
     return fs
 
@@ -592,8 +592,9 @@ def build_cockpit(mats):
         objs[name] = G.new_object(name, b, [mt])
 
     interior = G.empty('interior', (0, 0, 0), size=0.5)
-    for ob in objs.values():
-        G.set_parent(ob, interior)
+    for name, ob in objs.items():
+        if name != 'hud_glass_lite':  # The exterior carries one combiner in both views.
+            G.set_parent(ob, interior)
     objs['interior'] = interior
     return objs
 

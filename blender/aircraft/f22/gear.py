@@ -32,11 +32,13 @@ def V3(x, s, z):
 def tire_bm(center, axis, R, W, mat_tire=M_TIRE, mat_hub=M_HUB, seg=48):
     """Tyre (revolved profile, tread grooves) + hub with bolts, around axis through center."""
     bm = bmesh.new()
+    # Loaded rolling radius preserves ground contact at every wheel angle. The hub retains its cast dimensions.
+    rolling_radius = center[2] - ZG
     prof = []
     n = 18
     for k in range(n + 1):
         a = -math.pi / 2 + math.pi * k / n
-        r = R - (R * 0.13) * (1 - math.cos(a)) ** 1.6
+        r = rolling_radius - (R * 0.13) * (1 - math.cos(a)) ** 1.6
         if abs(math.sin(a)) < 0.53 and k % 3 == 1:
             r -= 0.006
         prof.append((r, W / 2 * math.sin(a)))
@@ -70,10 +72,6 @@ def tire_bm(center, axis, R, W, mat_tire=M_TIRE, mat_hub=M_HUB, seg=48):
         G.bm_cylinder(bm, c + ax * side * W * 0.37, c + ax * side * W * 0.372, 0.47 * R, 0.47 * R, seg=24, cap0=False,
                       mat=mat_hub)
     G.weld(bm, 1e-6)
-    # The published vertical dimension is measured on loaded tires. Keep the axle and contact nodes fixed.
-    for v in bm.verts:
-        if v.co.z < c.z:
-            v.co.z = c.z + (v.co.z - c.z) * ((c.z - ZG) / R)
     for f in bm.faces:
         f.normal_update()
         cc = f.calc_center_median()
@@ -286,7 +284,10 @@ def cut_doors(bm, mats):
             faces = [f for f in bm.faces if cand(f)]
             if not faces:
                 continue
-            geom = list({v for f in faces for v in f.verts}) + list({e for f in faces for e in f.edges}) + faces
+            # A stable traversal keeps the cut mesh and its packed texture layout reproducible.
+            verts = dict.fromkeys(v for f in faces for v in f.verts)
+            edges = dict.fromkeys(e for f in faces for e in f.edges)
+            geom = list(verts) + list(edges) + faces
             bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-6, plane_co=a, plane_no=nrm)
         bm.faces.ensure_lookup_table()
         for f in bm.faces:
@@ -312,11 +313,8 @@ def cut_doors(bm, mats):
             f.normal_update()
             f.material_index = 1 if f.normal.z > 0.3 else 0          # inside face: bay paint
         nb0 = len(bay.faces)
-        edges = set()
-        for f in inside:
-            for e in f.edges:
-                if sum(1 for lf in e.link_faces if lf in inside) == 1:
-                    edges.add(e)
+        edges = dict.fromkeys(e for f in inside for e in f.edges
+                              if sum(1 for lf in e.link_faces if lf in inside) == 1)
         # bay = the cut skin offset inward (up) by `depth` along the averaged normal + side walls
         nsum = Vector((0, 0, 0))
         for f in inside:

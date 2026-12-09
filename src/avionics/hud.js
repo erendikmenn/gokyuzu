@@ -8,8 +8,11 @@ import { reducedFlash } from '../ui/display-prefs.js';   // settings.alerts.redu
 export const HUD_GREEN = '#2bff55';
 
 function drawFpm(g, x, y, r) {
+  const prevWidth = g.lineWidth;
+  g.lineWidth = 3.8;
   circle(g, x, y, r); g.stroke();
   line(g, x - r, y, x - r - 22, y); line(g, x + r, y, x + r + 22, y); line(g, x, y - r, x, y - r - 14);
+  g.lineWidth = prevWidth;
 }
 
 /** Pitch ladder rotated around (ox, oy), rung positions relative to the flight-path angle. style: 'f16' | 'f22'. */
@@ -73,7 +76,7 @@ export function createHud(env, style = 'f16') {
     g.save(); g.beginPath(); g.rect(225, style === 'f22' ? 130 : 40, 550, style === 'f22' ? 690 : 780); g.clip();
     drawLadder(g, S, fx, fy, ppd, style);
     g.restore();
-    g.lineWidth = 3.8; drawFpm(g, fx, fy, 14); g.lineWidth = 3.4;
+    if (style !== 'f22') drawFpm(g, fx, fy, 14);
     // steering cue (great-circle steering tadpole) and steerpoint diamond
     const az = wrap180(brg - S.hdg);
     const cx = fx + clamp(az, -10, 10) * ppd * 0.5;
@@ -160,6 +163,7 @@ export function createHud(env, style = 'f16') {
     if (style === 'f22') {
       g.fillStyle = '#000'; g.fillRect(462, HY - 32, 76, 42);
       g.fillStyle = col; g.strokeRect(462, HY - 32, 76, 42); text(g, pad(Math.round(hd) % 360, 3), 500, HY, col, 'center', font(30));
+      drawFpm(g, fx, fy, 14);
     } else { poly(g, [500, HY - 20, 490, HY - 36, 510, HY - 36]); g.stroke(); }
     // ------------------------------------------------ bank scale (gear down on the F-16, always on the F-22)
     if (style === 'f22' || (S.gearHandleDown && !S.onGround)) {

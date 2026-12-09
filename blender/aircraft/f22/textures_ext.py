@@ -9,7 +9,7 @@ Per view:  <view>_line.png (panel-line groove), <view>_tape.png (seam / RAM tape
            128 = none), <view>_shade.png (deliberate coating zones: 128 neutral, >128 lighter RAM edges, <128 darker),
            <view>_mark.png (RGBA markings)
 Panel layout and markings follow USAF photos (ref/*.jpg) and the Lockheed 3-view. The default livery combines
-a drawn low-visibility star and bars with the fictional tail code GK and serial AF 26-022. Unit-specific markings
+a low-visibility ring with the fictional tail code GK and serial AF 26-022. Unit-specific markings
 come from an optional local plugin (markings.json["f22"] and markings/f22.py, see blender/common/brand.py).
 """
 import os
@@ -193,26 +193,20 @@ def sawbox_v(s0, s1, z0, z1, n=2, amp=0.08):
 
 
 # ------------------------------------------------------------------------------------------------ insignia
+def generic_roundel(size, body):
+    """Fictional low-visibility ring with a narrow contrasting outer edge."""
+    im = Image.new('RGBA', (size, size))
+    draw = ImageDraw.Draw(im)
+    edge = max(1, size // 55)
+    draw.ellipse((0, 0, size - 1, size - 1), outline=(62, 66, 70, 210), width=edge)
+    draw.ellipse((edge, edge, size - 1 - edge, size - 1 - edge), outline=body, width=max(2, size // 12))
+    return im, 0.60
+
+
 def insignia(size, body):
-    """Low-visibility star and bars, drawn as a two-tone stencil."""
     if MARKINGS_PLUGIN is not None and hasattr(MARKINGS_PLUGIN, 'insignia'):
         return MARKINGS_PLUGIN.insignia(size, body)
-    im = Image.new('RGBA', (size, size // 2), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    cx, cy = size / 2, im.height / 2
-    r = cy * .94
-    ink = (47, 51, 55, 220)
-    d.rectangle((2, cy - r * 0.39, size - 3, cy + r * 0.39), fill=ink)
-    d.rectangle((6, cy - r * 0.25, size - 7, cy + r * 0.25), fill=body)
-    d.line((6, cy, size - 7, cy), fill=ink, width=max(2, size // 64))
-    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=ink)
-    star = []
-    for k in range(10):
-        angle = k * math.pi / 5 - math.pi / 2
-        radius = r * (0.88 if k % 2 == 0 else 0.36)
-        star.append((cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
-    d.polygon(star, fill=body)
-    return im, 0.96
+    return generic_roundel(size, body)
 
 
 def fin_emblem(size, col):
