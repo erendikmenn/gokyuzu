@@ -19,7 +19,7 @@ const VS = /* glsl */`
   attribute vec3 aP0; attribute vec3 aP1; attribute vec2 aT; attribute vec4 aCol;
   uniform float uTime; uniform float uLife; uniform float uW0; uniform float uGrow; uniform float uSink; uniform vec3 uDrift;
   uniform float uNear;
-  varying vec2 vUv; varying float vA; varying vec3 vCol; varying vec3 vWDir; varying float vBorn;
+  varying vec2 vUv; varying float vA; varying vec3 vCol; varying vec3 vWDir; varying float vBorn; varying float vAge;
   void main() {
     float x = position.x;                       // 0 at p0, 1 at p1
     float born = mix(aT.x, aT.y, x);
@@ -46,6 +46,7 @@ const VS = /* glsl */`
     // thinner as it spreads: the same amount of smoke over a wider strip
     vA *= clamp(0.6 / max(w, 1e-3), 0.25, 1.0);
     vBorn = born;
+    vAge = age;
     vUv = vec2(x, position.y);
     vCol = aCol.rgb;
     vWDir = normalize(p - cameraPosition);
@@ -59,8 +60,8 @@ const FS = /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
   #include <logdepthbuf_pars_fragment>
-  uniform vec3 uSun; uniform vec3 uSunDir; uniform vec3 uAmb; uniform float uOpacity;
-  varying vec2 vUv; varying float vA; varying vec3 vCol; varying vec3 vWDir; varying float vBorn;
+  uniform vec3 uSun; uniform vec3 uSunDir; uniform vec3 uAmb; uniform float uOpacity; uniform float uGlow;
+  varying vec2 vUv; varying float vA; varying vec3 vCol; varying vec3 vWDir; varying float vBorn; varying float vAge;
   void main() {
     #include <logdepthbuf_fragment>
     // puffs: two slow waves over the birth time ragged the edges and the density (no texture fetch)
@@ -72,6 +73,7 @@ const FS = /* glsl */`
     float mu = dot(vWDir, uSunDir);
     float fwd = 0.55 + 0.45 * pow(max(mu, 0.0), 4.0);   // brighter looking toward the sun (forward scattering)
     vec3 col = vCol * (uSun * fwd * 0.55 + uAmb * 1.2);
+    col += uGlow * vec3(1.0, 0.7, 0.4) * 2.5 * exp(-vAge * 4.0);   // (flare trails: lit by the burning head just ahead)
     gl_FragColor = vec4(col, a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -114,7 +116,7 @@ export function createSmoke(scene, { preset = 'desktop', maxEmitters = 4 } = {})
 
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
     uTime: { value: 0 }, uLife: { value: P.life }, uW0: { value: 0.15 }, uGrow: { value: 0.9 }, uSink: { value: 0.35 },
-    uDrift: { value: new THREE.Vector3() }, uNear: { value: P.near }, uOpacity: { value: 0.85 },
+    uDrift: { value: new THREE.Vector3() }, uNear: { value: P.near }, uOpacity: { value: 0.85 }, uGlow: { value: 0 },
     uSun: { value: new THREE.Vector3(2.6, 2.4, 2.1) }, uSunDir: { value: new THREE.Vector3(0.4, 0.5, -0.7).normalize() },
     uAmb: { value: new THREE.Vector3(0.32, 0.36, 0.42) },
   }]);   // (fog: true needs three's fog uniforms)

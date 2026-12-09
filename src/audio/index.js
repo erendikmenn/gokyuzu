@@ -1165,6 +1165,35 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     });
   }
 
+  // display flares (src/app/flares.js): a dull cartridge thump and the hiss of the ignition, made here (no file), at
+  // the aircraft's emitter like the engines (outside: positioned and dopplered; in the cockpit: the interior bus, muffled)
+  let flareNoise = null;
+  function playFlare(I) {
+    const em = I.emitters && I.emitters.air;
+    if (!flareNoise) {
+      const n = Math.round(ctx.sampleRate * 0.6);
+      flareNoise = ctx.createBuffer(1, n, ctx.sampleRate);
+      const d = flareNoise.getChannelData(0);
+      let seed = 12345;
+      for (let i = 0; i < n; i++) { seed = (seed * 16807) % 2147483647; d[i] = seed / 1073741823.5 - 1; }
+    }
+    const t = ctx.currentTime;
+    const out = gainNode(1);
+    out.connect(em ? em.in : G.int);
+    if (em && G.intDirect) { const gi = gainNode(0.35); out.connect(gi).connect(G.intDirect); }
+    // thump: a falling sine
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+    const og = gainNode(0); og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(0.9, t + 0.004); og.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(og).connect(out); o.start(t); o.stop(t + 0.18);
+    // hiss: band-passed noise, a fast attack, half a second of burn fading
+    const src = ctx.createBufferSource(); src.buffer = flareNoise;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.7;
+    const ng = gainNode(0); ng.gain.setValueAtTime(0, t); ng.gain.linearRampToValueAtTime(0.35, t + 0.01); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+    src.connect(bp).connect(ng).connect(out); src.start(t); src.stop(t + 0.6);
+    src.onended = () => { try { out.disconnect(); } catch { /* */ } };
+  }
+
   // ------------------------------------------------------------------------------------------------ update
   function update(dt, flight, opts = {}) {
     const I = inst;
@@ -1401,6 +1430,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (name === 'chime' && !alertPrefs.chimes) return;
     if (r.apd) { apDisconnect(I, false); return; }
     if (r.rel === 'boom') { playBoom(I, I.emitters.air); return; }
+    if (name === 'flare') { playFlare(I); return; }
     if (r.voice) { enqueueVoice(I, r.rel, 6, 'play:' + name, 2); return; }
     const tryPlay = (rel) => getBuffer(rel).then((b) => b);
     if (r.fallback) {

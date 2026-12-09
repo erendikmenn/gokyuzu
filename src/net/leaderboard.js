@@ -7,9 +7,10 @@
 // Submitting is an explicit player action, so it is not tied to the telemetry opt-outs (Do Not Track etc.).
 //
 //   const r = await submitScore({ mission: 'ggb-ring', day: '20260924', score: 8450, stars: 3, ac: 'f16', name: 'Çağrı', sec: 74.2 });
+//   // (lv: the display livery flown, e.g. 'soloturk'; omitted: the one setFlightLivery() named for this aircraft)
 //   // r → { improved, best: { score, stars, ac, sec }, rank /* 1-based, null beyond 1000 */, name, nameRejected, top: [...] } | null
 //   const t = await topScores({ mission: 'ggb-ring', day: '20260924', n: 10 });
-//   // t → { mission, day, entries: [{ rank, name /* null = anonymous */, score, stars, ac, sec }], at } | null
+//   // t → { mission, day, entries: [{ rank, name /* null = anonymous */, score, stars, ac, lv? /* display livery */, sec }], at } | null
 // The submit answer already carries the fresh top 10 (the /api/top answer may be up to 30 s old at the edge).
 import { loadBuildInfo } from '../core/assets.js';
 import { cleanName, NAME_MAX } from './names.js';
@@ -21,6 +22,12 @@ const TIMEOUT_MS = 3000;
 const PLAYER_KEY = 'gokyuzu.player';
 const NAME_KEY = 'gokyuzu.lbName';
 const KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
+
+let flightLivery = null;   // { ac, lv } of the flight on this page (src/app/main.js)
+const LV_RE = /^[a-z0-9_-]{1,24}$/;
+
+/** The display livery of this page's flight ('' / null: the standard paint); scores for that aircraft carry it. */
+export function setFlightLivery(ac, lv) { flightLivery = ac && lv && LV_RE.test(lv) ? { ac, lv } : null; }
 
 let pageKey = null;   // fallback when localStorage is unavailable (private mode): one key for this page
 
@@ -78,11 +85,12 @@ async function buildVersion() {
  * Submit a finished mission's result. The server keeps each player's best per mission (and per day for the daily
  * mission). `name` is optional; a name the filter rejects is dropped (the entry stays anonymous, `nameRejected: true`).
  */
-export async function submitScore({ mission, day, score, stars, ac, name, sec } = {}) {
+export async function submitScore({ mission, day, score, stars, ac, name, sec, lv } = {}) {
   try {
+    if (lv === undefined) lv = flightLivery && flightLivery.ac === ac ? flightLivery.lv : undefined;
     const nm = typeof name === 'string' ? name.trim() : undefined;
     const body = JSON.stringify({
-      mission, day: dayString(day) || undefined, score, stars, ac, name: nm || undefined, sid: playerKey(), v: await buildVersion(),
+      mission, day: dayString(day) || undefined, score, stars, ac, lv: typeof lv === 'string' && LV_RE.test(lv) ? lv : undefined, name: nm || undefined, sid: playerKey(), v: await buildVersion(),
       sec: typeof sec === 'number' && Number.isFinite(sec) ? Math.round(sec * 10) / 10 : undefined,
     });
     // the API origin is a Lambda function URL behind CloudFront origin access control: the body's SHA-256 must be sent

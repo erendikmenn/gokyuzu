@@ -10,7 +10,7 @@
 import { injectCSS, BASE_CSS } from './styles.js';
 import { el } from './util.js';
 import { fmtInt } from '../missions/util.js';
-import { AIRCRAFT_SHORT } from '../missions/catalog.js';
+import { acLabel } from '../missions/catalog.js';
 import { trackEvent } from '../core/telemetry.js';
 
 export const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.5.8-4.8 4.5 1.2 6.5L12 17.3l-5.8 3.1 1.2-6.5L2.6 9.4l6.5-.8z"/></svg>';
@@ -187,7 +187,7 @@ export async function showLeaderboard(lb, o) {
       const li = el('li', side === mine && x.rank === meRank ? 'me' : '', list);
       el('i', null, li, String(x.rank));
       el('span', null, li, x.name || 'İsimsiz pilot');
-      if (o.showAc && x.ac) el('u', null, li, AIRCRAFT_SHORT[x.ac] || x.ac);
+      if (o.showAc && x.ac) el('u', null, li, acLabel(x.ac, x.lv));
       el('b', null, li, fmtInt(x.score));
     }
   };

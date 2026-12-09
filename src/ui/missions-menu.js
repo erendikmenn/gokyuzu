@@ -18,7 +18,7 @@
 import { injectCSS } from './styles.js';
 import { el } from './util.js';
 import { shared } from './shared.js';
-import { SF_CATALOG, loadMissionCatalog, AIRCRAFT_SHORT, LEVEL_LABEL } from '../missions/catalog.js';
+import { SF_CATALOG, loadMissionCatalog, AIRCRAFT_SHORT, LEVEL_LABEL, acLabel } from '../missions/catalog.js';
 
 export { loadMissionCatalog as loadMenuMissions };
 import { istanbulDay, secondsToNextDay, fmtClock, fmtInt, fmtTime, dayLabel } from '../missions/util.js';
@@ -461,7 +461,7 @@ export function mountMissions({ root, brand, foot, container, touch = false, sta
       const li = el('li', null, ol);
       el('i', null, li, String(x.rank));
       el('span', null, li, x.name || 'İsimsiz pilot');
-      if (showAc && x.ac) el('u', null, li, AIRCRAFT_SHORT[x.ac] || x.ac);
+      if (showAc && x.ac) el('u', null, li, acLabel(x.ac, x.lv));
       el('b', null, li, fmtInt(x.score));
     }
     return lb;
