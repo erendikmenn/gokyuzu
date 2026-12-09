@@ -355,7 +355,8 @@ const BASE_HASHES = {
   'a320neo ground': '7c82ce62bac5', 'a320neo air': 'f96e32501457', 'b737 ground': '385f64c4b3b2', 'b737 air': '829b92468b5e',
   'f16 ground': '41c7bc1ff8ce', 'f16 air': '8a964c3cbc73', 'f22 ground': '5d9228918963', 'f22 air': 'fcf11768267b',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
-  'nf5 ground': '2f9918aca38b', 'nf5 air': '3bad46a0ade6',   // NF-5A, recorded when it was added (JS = WASM)
+  // NF-5A (JS = WASM), re-recorded with the main gear 0.65 m aft and the tail point at the nozzle lip (tests/nf5-tail.test.mjs)
+  'nf5 ground': '304618aed13d', 'nf5 air': '2db1c5d0adde',
 };
 // the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; the fixed-wing ones
 // re-recorded after the physics audit fixes): with GK_FDM=wasm they
