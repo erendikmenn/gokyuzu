@@ -62,7 +62,7 @@ function snapshot(st) {
     tut: st.tutorial === false ? 0 : 1,
     inv: st.invertPitch ? 1 : 0,
     tilt: st.tilt ? 1 : 0,
-    radio: st.radio === 'off' || (st.radio == null && st.atc === false) ? 0 : st.radio === 'low' ? 1 : 2,
+    radio: st.radio === 'off' || (st.radio == null && st.atc === false) ? 0 : st.radio === 'low' ? 2 : 1,   // (1 = on as the older atc switch; 2 = low)
   };
 }
 let sent = null, timer = 0;

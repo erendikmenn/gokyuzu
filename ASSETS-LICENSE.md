@@ -174,8 +174,12 @@ The three models and their textures are procedural. The local QA contact sheets 
 ## ElevenLabs sounds
 
 Some voices and sound effects were generated with ElevenLabs (elevenlabs.io). No real person's voice was cloned: the
-warning voices and the ATC radio (`assets/audio/radio_ist/`, `radio_sf/`) use ElevenLabs' premade stock voices. Every
-call sign, airline and frequency said on the radio is fictional. The files are included in the asset pack under its
+warning voices and the ATC radio (`assets/audio/radio_ist/`, `radio_sf/`) use ElevenLabs' premade stock voices; no
+real recording is copied or imitated. The radio uses the spoken radio call signs of real airlines (TURKISH, SUNTURK,
+ANATOLIA, UNITED, ALASKA, SOUTHWEST and a few others in the background traffic) as spoken words only: no logo, livery,
+trademark artwork or branding, and no affiliation with or endorsement by those airlines. Their flight numbers are
+invented and do not stand for real scheduled flights. The fighters', helicopters' and display-team call signs are
+fictional ("Yıldız Lider") or the team's public name (SOLOTÜRK), and every frequency is fictional. The files are included in the asset pack under its
 licence, CC BY-NC 4.0. Generated audio is not unique: similar sounds may exist elsewhere, and this licence covers only
 the files of the asset pack.
 

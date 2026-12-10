@@ -18,15 +18,23 @@ warnings.filterwarnings('ignore')
 from dsp import OUT, SR, lufs, peak_dbfs, read_wav  # noqa: E402
 
 
-def manifest():
-    m = {}
+def manifest(only=None):
+    """Loudness entries of every local WAV master. A scoped build (--only) merges into the existing manifest: a checkout
+    that serves the other sounds from the asset pack or the dev server's cache keeps their entries (AAC, loop windows)."""
+    mpath = os.path.join(OUT, 'manifest.json')
+    m = json.load(open(mpath)) if only is not None and os.path.exists(mpath) else {}
     total = 0
-    for f in sorted(glob.glob(os.path.join(OUT, '*', '*.wav'))):
+    wavs = sorted(glob.glob(os.path.join(OUT, '*', '*.wav')))
+    if only is not None and 'radio' in only:          # a re-rendered radio set: clips no longer in the table go
+        local = {os.path.relpath(f, OUT)[:-4] for f in wavs}
+        for k in [k for k in m if k.startswith('radio_') and k not in local]:
+            del m[k]
+    for f in wavs:
         rel = os.path.relpath(f, OUT)[:-4]
         x = read_wav(f)
         m[rel] = {'dur': round(len(x) / SR, 3), 'lufs': round(float(lufs(x)), 2), 'peak': round(peak_dbfs(x), 2)}
         total += os.path.getsize(f)
-    with open(os.path.join(OUT, 'manifest.json'), 'w') as fh:
+    with open(mpath, 'w') as fh:
         json.dump(m, fh, indent=0, sort_keys=True)
     print(f'manifest: {len(m)} files, {total / 1e6:.1f} MB')
 
@@ -46,7 +54,7 @@ def main():
             if only is None or k in only:
                 fn()
         print(f'generated in {time.time() - t0:.1f} s')
-    manifest()
+    manifest(only)
     if '--no-encode' not in sys.argv:
         import encode
         encode.main()

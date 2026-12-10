@@ -22,6 +22,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 CACHE = os.path.join(ROOT, 'data', 'sf', 'raw', 'elevenlabs')
 SR_OUT = 48000
 _chars_used = 0
+import threading as _threading  # noqa: E402
+_count_lock = _threading.Lock()                   # (gen_radio.py renders a few clips in parallel)
 _sfx_seconds = 0.0
 
 
@@ -96,7 +98,8 @@ def tts(text, voice_id, model='eleven_multilingual_v2', stability=0.8, similarit
         with open(os.path.join(CACHE, 'index.jsonl'), 'a') as fh:
             fh.write(json.dumps({'file': os.path.basename(path), 'voice': voice_id, 'model': model, 'text': text,
                                  'settings': settings}) + '\n')
-        _chars_used += len(text)
+        with _count_lock:
+            _chars_used += len(text)
     with open(path, 'rb') as fh:
         pcm = np.frombuffer(fh.read(), dtype='<i2').astype(float) / 32768.0
     return signal.resample_poly(pcm, 160, 147)        # 44.1 kHz → 48 kHz

@@ -1,4 +1,5 @@
-"""ATC radio clips: every phrase of src/audio/radio-data.js rendered with ElevenLabs TTS (cached), dry.
+"""ATC radio clips: every phrase of src/audio/radio-data.js rendered with ElevenLabs TTS (Eleven v4 with its audio tags:
+[Turkish accent], [rushed]; cached), dry.
 
 The radio colour (band-pass, drive, hiss, squelch) is applied live by src/audio/radio.js, so the files stay clean speech:
 trimmed, 48 kHz mono, -20 LUFS. Output: assets/audio/radio_<map>/<id>.wav (+ .m4a, AAC 24 kHz / 24 kbps, and the manifest entries
@@ -23,14 +24,17 @@ from dsp import OUT, SR, lufs, peak_dbfs, write_wav  # noqa: E402
 
 ROOT = el.ROOT
 BITRATE = 24000
-# speaking rate per role: controllers talk fast, pilots a little slower; stability keeps one consistent delivery
-STYLE = {'ctl_ist': 1.12, 'ctl_sf': 1.12, 'pilot': 1.06}
+MODEL = 'eleven_v4'
+# speaking rate per role: the controllers get the [rushed] tag; the player's pilots (no tag) and the background a faster
+# rate. Low stability: a lively, uneven delivery like real radio (docs/audio/ses-plani.md §8).
+SPEED = {'pa': 1.1, 'pf': 1.1, 'ph': 1.1}
+STABILITY = 0.35
 
 
 def table(maps):
     js = ("const fs=await import('node:fs');const m=await import('./src/audio/radio-data.js');const o={};"
           f"for(const k of {json.dumps(maps)}){{const r=JSON.parse(fs.readFileSync('data/'+k+'/runways.json','utf8'));"
-          "o[k]=m.radioClips(k,m.runwayIdentsOf(r));}o.voices=m.RADIO_VOICES;console.log(JSON.stringify(o));")
+          "o[k]=m.radioClips(k,m.runwayEndsOf(r));}o.voices=m.RADIO_VOICES;console.log(JSON.stringify(o));")
     out = subprocess.run(['node', '--input-type=module', '-e', js], cwd=ROOT, check=True, capture_output=True, text=True)
     return json.loads(out.stdout)
 
@@ -64,20 +68,35 @@ def encode_speech(rel, x):
     return dst
 
 
-def gen(maps=('ist', 'sf')):
-    """Render the WAV masters of the maps; returns their manifest-relative names."""
+def render(c, voices):
+    import zlib
+    vid = voices[c['role']][0]
+    seed = zlib.crc32(c['id'].encode()) % 100000                   # one take per clip, stable across runs (cache)
+    x = el.tts(c['text'], vid, model=MODEL, stability=STABILITY, similarity=0.75, speed=SPEED.get(c['role'], 1.0), seed=seed)
+    return trim(x - np.mean(x))
+
+
+def gen(maps=('ist', 'sf'), workers=4):
+    """Render the WAV masters of the maps (a few requests in parallel); returns their manifest-relative names. Clips
+    of an earlier table that are no longer in it are removed from assets/audio/radio_<map>/."""
+    from concurrent.futures import ThreadPoolExecutor
     t = table(list(maps))
     voices = t['voices']
     written = []
     for mp in maps:
-        for c in t[mp]:
-            vid = voices[c['role']][0]
-            x = el.tts(c['text'], vid, model='eleven_multilingual_v2', stability=0.62, similarity=0.75,
-                       speed=STYLE.get(c['role'], 1.04), seed=4242)
-            x = trim(x - np.mean(x))
+        d = os.path.join(OUT, f'radio_{mp}')
+        keep = {c['id'] for c in t[mp]}
+        if os.path.isdir(d):
+            for f in os.listdir(d):
+                if os.path.splitext(f)[0] not in keep:
+                    os.remove(os.path.join(d, f))
+        with ThreadPoolExecutor(workers) as ex:
+            xs = list(ex.map(lambda c: render(c, voices), t[mp]))
+        for c, x in zip(t[mp], xs):
             rel = f'radio_{mp}/{c["id"]}.wav'
             write_wav(rel, x, target_lufs=-20, peak_db=-1.5)
             written.append(rel[:-4])
+        print(f'{mp}: {len(t[mp])} clips')
     print(f'{len(written)} clips; new TTS characters: {el.chars_used()}')
     return written
 
@@ -93,6 +112,9 @@ def main():
         if not os.path.exists(mpath) and '--base-manifest' in sys.argv:
             shutil.copy(sys.argv[sys.argv.index('--base-manifest') + 1], mpath)
         man = json.load(open(mpath)) if os.path.exists(mpath) else {}
+        mine = set(written)
+        for k in [k for k in man if k.split('/')[0] in {f'radio_{m}' for m in maps} and k not in mine]:
+            del man[k]                                   # clips of the older table
         tot = 0
         for rel in written:
             from dsp import read_wav

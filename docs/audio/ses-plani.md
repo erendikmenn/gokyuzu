@@ -281,13 +281,15 @@ Paylaşılan not klasöründe:
 
 | Aşama | Durum |
 |---|---|
-| d) Telsiz + e) ayar | Yapıldı: `src/audio/radio-logic.js`, `radio-data.js`, `radio.js`, `tools/audio/gen_radio.py`, `tests/radio.test.mjs`. Ayarlarda "Telsiz: Açık / Az / Kapalı". Klipler: IST 86, SF 79 (AAC 24 kHz / 24 kbps, harita başına ≈ 0,8 MB, isteğe bağlı yükleniyor) |
+| d) Telsiz + e) ayar | Yapıldı: `src/audio/radio-logic.js`, `radio-data.js`, `radio.js`, `tools/audio/gen_radio.py`, `tests/radio.test.mjs`. Ayarlarda "Telsiz: Açık / Az / Kapalı". 2. üretim (§8): IST 213, SF 206 klip, Eleven v4, gerçek havayolu çağrıları, olay başına 2 varyant, ekranda altyazı (`src/ui/radio-caption.js`). AAC 24 kHz / 24 kbps, toplam ≈ 5,1 MB, klip klip isteğe bağlı yükleniyor |
 | c) Uyarılar | Yapıldı: F-16 ve NF-5'te VMS "COUNTER" (sınırlı modda 2 salvo kaldığında) ve "CHAFF FLARE" (tükendiğinde, boş basışta en çok 4 sn'de bir). Sesli uyarı filtresinde bilgi sınıfı |
 | a) Motor | Yapıldı: telefon ve tablette psikoakustik bas katmanı |
 | b) Uzamsal | Bekliyor: oyunda başka uçak yok. Havuz API'si, trafik ya da kol uçağı eklenince onunla birlikte yazılmalı. Kulaklık için HRTF seçeneği de o aşamaya kaldı (hoparlörde HRTF tını bozuyor, bir "kulaklık" ayarı gerekiyor) |
 
 ElevenLabs harcaması (toplam): deneme seti ≈ 2.900 kredi, telsiz klipleri 5.398 karakter, VMS 57 karakter.
 Hesap sayacındaki fark: 8.185.786 → 8.192.440 (6.654). SFX kredileri bu sayaca ayrı yansıyor olabilir.
+Telsiz 2. tur: deneme-2 örnekleri 848 karakter; toplu üretim 22.484 karakter (sayaç 8.193.354 → 8.215.870, fark
+22.516); konuşma tanıma kontrolü ≈ 85 sn.
 
 ## 8. Telsiz konuşması: gerçekçilik araştırması (kullanıcı geri bildirimi sonrası)
 
@@ -330,14 +332,24 @@ fraseoloji), LiveATC kayıtlarının yapısı (yalnız özellik çıkarıldı, s
     San Francisco'da United, Alaska, Southwest.
   - Uçuş numaraları uydurma ve harf-rakam karışık.
   - Savaş jetleri: kurgusal Türk Hava Kuvvetleri tarzı "Kartal 21", "Şimşek 11". SoloTürk boyası: SOLOTÜRK. Türk
-    Yıldızları'nın gerçek telsiz çağrısı kamuya açık kaynaklarda bulunamadı, kurgusal "Yıldız" kullanılıyor.
+    Yıldızları'nın gerçek telsiz çağrısı kamuya açık kaynaklarda bulunamadı, kurgusal "Yıldız Lider" kullanılıyor.
+  - Uçuş başına rastgele seçiliyor (İstanbul: Turkish 87K, Turkish 4LT, Sunturk 219, Anatolia 726; SF: United 2819,
+    Alaska 512, Southwest 3374). Helikopter: kurgusal "Şahin 21" / "Rotor 21". SF'de F-22 "Raptor 11", F-16 ve NF-5
+    "Viper 21".
 - **Telsiz zinciri (canlı).** 300–3000 Hz, kompresör (`DynamicsCompressor`), tanh kırpma, yavaş fading (uzak istasyon
-  daha derin, kısa kopmalar), açılışta ilk ~50 ms yutma, squelch. Oyuncuya yönelik kritik çağrılar (kalkış ve iniş
-  izni) fading ve kopma olmadan, anlaşılır.
-- **Pilot tarafı.** Airliner'da kokpit uğultusu, savaş jetinde maske rezonansı (≈ 850 Hz tepe, 2,6 kHz üstü kesik) ve
-  nefes.
+  daha derin, kısa kopmalar), açılışta ilk ~50 ms yutma, squelch. Oyuncuya yönelik çağrılarda yalnız hafif seviye
+  salınımı (%12), kopma yok: kalkış ve iniş izni anlaşılır kalıyor. Kopma yalnız arka plan istasyonlarında.
+- **Pilot tarafı.** Savaş jetinde maske rengi canlı zincirde (≈ 850 Hz tepe, 2,6 kHz üstü kesik). Kokpit uğultusu
+  klibe gömülmedi: oyunun kendi motor ve kokpit sesi zaten altında çalıyor, gömülü uğultu parça aralarında kesilirdi.
 - **Altyazı.** Her iletim ekranda kısa altyazıyla gösteriliyor.
-- **Lisans notu.** Telsizde gerçek havayolu çağrılarının sözlü kullanımı tanımlayıcı. Logo, boya ya da yazı yok.
-  ASSETS-LICENSE'taki "gerçek havayolu işareti yok" cümlesi buna göre güncellenmeli (kullanıcı kararı).
+- **Lisans notu.** Telsizde gerçek havayolu çağrılarının yalnız sözlü kullanımı (kullanıcı onayladı). Logo, boya ya da
+  marka yok, havayollarıyla bağ ya da onay iddiası yok. ASSETS-LICENSE güncellendi.
+- **İnceleme düzeltmeleri (Opus 5.5 + Codex).** Telsiz özel rastgele akış kullanıyor (`radioRng`, Math.random'a
+  dokunmuyor: meydan okumalardaki motor arızası seçimi değişmiyor). Duyulmayan izin (uyarı ya da yükleme yüzünden
+  düşen) yeniden veriliyor. Uyarı kontrolü her iletim başlarken (okuma geri dahil). Takılan yükleme frekansı tutmuyor.
+  Yeniden başlatma, duraklatma ve sessize alma telsizi durduruyor. İnişe kapalı pist (LTFM 09/27) için iniş izni yok.
+  Pist dışı inişte, touch-and-go sonrası "vacate" yok. Pist üzerinde geri taksi ve yakalanmamış iniş koşusunda
+  kalkış izni yok. Helikopter sıçramalarında tek izin. F-16 COUNTER / CHAFF FLARE VMS ton önceliğine giriyor.
+  Telemetri kodu: açık 1 (eskisiyle aynı), az 2, kapalı 0. `build_all.py --only` mevcut manifesti koruyor.
 
 Örnekler: `…/side-session-notes/local_cde3a745-…/ses-deneme-2/` (`tools/audio/gen_radio_trial2.py`).
