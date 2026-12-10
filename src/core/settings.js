@@ -25,7 +25,10 @@ export const DEFAULT_SETTINGS = {
                             // it back to true (the settings panel's "Varsayılanlara dön" leaves it alone).
   invertPitch: false,
   hudMode: null,            // owned by the HUD (full/compact/off); null = HUD default
-  atc: true,                // automatic ATC radio in solo mode
+  atc: true,                // (older key) automatic ATC radio on / off; kept equal to radio !== 'off'
+  radio: 'on',              // ATC radio (src/audio/radio-logic.js): 'on' clearances + traffic information + background
+                            // traffic | 'low' only the calls to the player (clearances, frequency changes) | 'off'.
+                            // A stored atc: false without radio reads as 'off'.
   tutorial: true,           // first-flight tutorial, opening key card and contextual hints (src/ui/tutorial.js)
   units: 'aviation',        // kt / ft (the only option for now)
   failures: 'off',          // random failures in free flight: 'off' | 'rare' | 'realistic' (src/flight/failures.js)
@@ -33,6 +36,7 @@ export const DEFAULT_SETTINGS = {
                             // the display's rate) | 30 | 60 | 0 = no limit (src/app/frame-pacing.js)
 };
 export const ALERT_VOICE_MODES = ['all', 'critical', 'off'];
+export const RADIO_MODES = ['on', 'low', 'off'];
 
 // storage: localStorage, or this page's memory when it is unavailable (private mode quirks, blocked site data), so a
 // change still holds for the rest of the visit
@@ -81,7 +85,13 @@ export function storedSettings() {
       reduceFlash: bool(a.reduceFlash, D.alerts.reduceFlash),
     },
     assist: bool(raw.assist, D.assist),
+    ...radioKeys(raw),
   };
+}
+
+function radioKeys(raw) {
+  const radio = RADIO_MODES.includes(raw.radio) ? raw.radio : raw.atc === false ? 'off' : DEFAULT_SETTINGS.radio;
+  return { radio, atc: radio !== 'off' };
 }
 
 export function loadSettings() {
@@ -116,6 +126,7 @@ export function patchSettings(patch) {
   const p = typeof patch === 'function' ? patch(storedSettings()) : patch;
   if (!isObj(p)) return loadSettings();
   const next = { ...base, ...p };
+  if ('atc' in p && !('radio' in p)) next.radio = p.atc === false ? 'off' : 'on';   // (the older switch)
   for (const k of ['volumes', 'alerts']) if (isObj(p[k])) next[k] = { ...(isObj(base[k]) ? base[k] : {}), ...p[k] };
   writeRaw(next);
   const full = loadSettings();
