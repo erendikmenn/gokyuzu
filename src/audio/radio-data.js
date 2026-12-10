@@ -165,7 +165,7 @@ export function natural(clauses, id, map, who = 'ctl') {
     if (c && typeof c === 'object') {
       const d = sayDigits(c.freq, icao);
       if (!corr && who === 'ctl' && r() < 0.3) {
-        corr = true;
+        corr = true; fills++;                                  // (the correction's filler counts too)
         s = `${d.split(' ').slice(0, 3).join(' ')}... ${fill[Math.floor(r() * fill.length)]} ${d}`;
       } else s = d;
       if (c.pre) s = `${c.pre} ${s}`;
@@ -237,7 +237,7 @@ const pilotTable = (map, p) => (map === 'ist' ? PILOT_TABLE[p === PILOT_ROLE.air
 const TRAFFIC = [
   ['trf1', ["traffic, two o'clock", 'eight miles', 'opposite direction', 'one thousand feet above'], "Traffic, 2 o'clock, 8 miles, opposite direction, 1000 ft above", 'look'],
   ['trf2', ["traffic, ten o'clock", 'five miles', 'crossing left to right', 'two thousand feet below'], "Traffic, 10 o'clock, 5 miles, crossing left to right, 2000 ft below", 'insight'],
-  ['trf3', ["traffic eleven o'clock", 'twelve miles', 'same direction', 'slower', 'one thousand feet below'], "Traffic, 11 o'clock, 12 miles, same direction, 1000 ft below", 'look'],
+  ['trf3', ["traffic eleven o'clock", 'twelve miles', 'same direction', 'slower', 'one thousand feet below'], "Traffic, 11 o'clock, 12 miles, same direction, slower, 1000 ft below", 'look'],
   ['trf4', ['no reported traffic in your vicinity'], 'No reported traffic in your vicinity', 'roger'],
 ];
 export const TRAFFIC_ANSWER = Object.fromEntries(TRAFFIC.map(([id, , , a]) => [id, a]));
@@ -325,7 +325,7 @@ export function radioClips(map, ends = []) {
   const bye = I ? 'iyi günler' : 'good day';
   // the controller's events (variant 'a': one wording; the variety comes from natural()): [id, voice, clauses, caption]
   const ctlEvents = [
-    ['dep_a', T, [`contact ${D.name}`, FQ(D.freq), I ? 'iyi uçuşlar' : 'good day'], `Contact ${D.name} ${D.freq}, ${I ? 'iyi uçuşlar' : 'good day'}`],
+    ['dep_a', T, [FQ(D.freq, `contact ${D.name}`), I ? 'iyi uçuşlar' : 'good day'], `Contact ${D.name} ${D.freq}, ${I ? 'iyi uçuşlar' : 'good day'}`],
     ['radar_a', A, [D.name, 'radar contact', `${I ? 'climb' : 'climb and maintain'} flight level one two zero`], `${D.name}, radar contact, ${I ? 'climb' : 'climb and maintain'} FL120`],
     ...TRAFFIC.map(([id, cl, show]) => [id, A, cl, show]),
   ];
@@ -334,7 +334,7 @@ export function radioClips(map, ends = []) {
     ctlEvents.push([`twr_${lc}_a`, A, [P.name, FQ(a.twr, `contact ${a.tower}`), bye], `${P.name}, contact ${a.tower} ${a.twr}, ${bye}`]);
     ctlEvents.push([`vac_${lc}_a`, T, ['vacate left when able', FQ(a.gnd, 'contact Ground')], `Vacate left when able, contact Ground ${a.gnd}`]);
   }
-  const idents = [];
+  const idents = [], landIdents = [];
   for (const e of ends) {
     const a = S.airports[e.icao];
     if (!a) continue;
@@ -342,6 +342,7 @@ export function radioClips(map, ends = []) {
     const rw = sayRunway(e.ident);
     ctlEvents.push([toClipId(e.icao, e.ident, 'a'), T, [a.tower, 'wind calm', `runway ${rw}`, 'cleared for takeoff'], `${a.tower}, wind calm, runway ${e.ident}, cleared for takeoff`]);
     if (e.landing === false) continue;
+    if (!landIdents.includes(e.ident)) landIdents.push(e.ident);
     ctlEvents.push([ldClipId(e.icao, e.ident, 'a'), T, [a.tower, `runway ${rw}`, 'wind calm', 'cleared to land'], `${a.tower}, runway ${e.ident}, wind calm, cleared to land`]);
   }
   // the flights: the map's call signs (and, at İstanbul, the display teams'), each with its pilot role
@@ -351,13 +352,14 @@ export function radioClips(map, ends = []) {
     const ctlSay = (I && c.trCtl) || c.say, pilSay = (I && pr !== PILOT_ROLE.airliner && c.tr) || c.say;
     for (const [id, role, cl, show] of ctlEvents) {
       const cid = ctlClipId(id, c.key);
-      add(cid, role, natural([ctlSay, ...cl], cid, map, 'ctl'), `${c.show}, ${show}`);
+      add(cid, role, natural([ctlSay, ...cl], cid, map, 'ctl'), `${c.show}, ${/^(Contact|Vacate) /.test(show) ? show[0].toLowerCase() + show.slice(1) : show}`);
     }
     const v = pilotVoice(map, pr);
     for (const [id, cl, show] of pilotTable(map, pr)) {
       const base = pr + id.slice(1);                                   // p_clr_to_a → pa_clr_to_a
       const withRwy = cl.includes(RWY) && pr !== PILOT_ROLE.helicopter;   // (a helicopter reads back without the runway)
-      for (const ident of withRwy ? idents : [null]) {
+      // (a landing read-back only for a runway open to landings)
+      for (const ident of withRwy ? (id === 'p_clr_land_a' ? landIdents : idents) : [null]) {
         const cid = pilClipId(base, ident && runwayClipId(ident), c.key);
         const rwSay = ident && (I && pr === PILOT_ROLE.fighter ? sayRunwayTr(ident) : sayRunway(ident));
         const parts = cl.filter((x) => x !== RWY || rwSay).map((x) => (x === RWY ? rwSay : x));
@@ -379,7 +381,7 @@ export function radioClips(map, ends = []) {
     const fmap = role === 'ctl' || /^bgt/.test(role) ? map : 'sf';            // (a foreign pilot says "uh")
     let t = natural(body.replace(/[.?]$/, '').split(', '), id, fmap, role === 'ctl' ? 'ctl' : 'bg');
     if (q) t = t.replace(/\.$/, '?');
-    out.push({ id, role: role === 'ctl' ? A : role, text: (role === 'ctl' ? VOICE_TAGS[A] : '') + tags + t, show, speed: clipSpeed(id) });
+    out.push({ id, role: role === 'ctl' ? A : role, text: (role === 'ctl' ? VOICE_TAGS[A] || '' : '') + tags + t, show, speed: clipSpeed(id) });
   }));
   return out;
 }

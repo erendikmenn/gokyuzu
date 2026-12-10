@@ -254,17 +254,21 @@ for (const map of ['ist', 'sf']) {
     for (const x of ['dep_a', 'twr_a', 'wilco_a', 'roger', 'look', 'insight', 'climb']) needed.push(`${p}_${x}__${k}`);
     for (const x of ['clr_to_a', 'clr_land_a']) {
       if (p === 'ph') needed.push(`${p}_${x}__${k}`);
-      else for (const e of ends) needed.push(`${p}_${x}_${e.ident.toLowerCase()}__${k}`);
+      else for (const e of ends) if (x === 'clr_to_a' || e.landing) needed.push(`${p}_${x}_${e.ident.toLowerCase()}__${k}`);
     }
   }
   if (map === 'ist') for (const k of ['soloturk', 'yildiz']) for (let i = 1; i <= 4; i++) needed.push(`team_${k}_${i}_1`, `team_${k}_${i}_2`);
   BACKGROUND[map].forEach((ex, i) => ex.forEach((_, j) => needed.push(`bg${i + 1}_${j + 1}`)));
   const miss = needed.filter((id) => !have.has(id));
   check(`${map}: every clip a message can use exists`, !miss.length, miss.join(','));
-  check(`${map}: no landing clip for a runway closed to landings`, map !== 'ist' || !have.has('ld_ltfm_09_a'));
+  const closed = runwayEnds(RW[map]).filter((e) => !e.landing);
+  check(`${map}: no landing clip for a runway closed to landings`, (map !== 'ist' || closed.length >= 2) && clips.every((c) => !closed.some((e) => c.id.startsWith(`ld_${e.icao.toLowerCase()}_${e.ident.toLowerCase()}_`) || (/^p[af]_clr_land_a_/.test(c.id) && c.id.includes(`_${e.ident.toLowerCase()}__`) && !runwayEnds(RW[map]).some((x) => x.ident === e.ident && x.landing)))));
   chars += clips.reduce((a, c) => a + c.text.length, 0);
   check(`${map}: voices are known roles`, clips.every((c) => RADIO_VOICES[c.role]), clips.filter((c) => !RADIO_VOICES[c.role]).map((c) => c.role).join(','));
+  check(`${map}: no "undefined" in a spoken text or caption`, clips.every((c) => !/undefined/.test(c.text + c.show)), clips.filter((c) => /undefined/.test(c.text)).map((c) => c.id).join(','));
   check(`${map}: captions without audio tags`, clips.every((c) => c.show && !/\[/.test(c.show)));
+  const fl = clips.filter((c) => !/^bg\d/.test(c.id) && (c.text.match(/\b(uh|um)\b|eee|ııı|mmm/gi) || []).length > 2);
+  check(`${map}: at most two fillers a transmission (with the correction)`, !fl.length, fl.map((c) => c.id).slice(0, 5).join(','));
   if (map === 'ist') {
     // the user's third round: a Turk speaking English (designed voices), the display / fighter pilots half Turkish,
     // "eee, ııı, mmm" at a natural rate, breaths, repeats, corrections; one take per transmission

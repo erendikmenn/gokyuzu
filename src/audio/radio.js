@@ -217,6 +217,7 @@ export function createRadioPlayer({ ctx, out, getBuffer, dir, alertActive = () =
         for (const s of cur.srcs) { try { s.stop(); } catch { /* */ } }
         for (const k in chains) for (const G of [chains[k].hiss.gain, chains[k].crk.gain]) { G.cancelScheduledValues(0); G.value = 0; }
         cur.bufs = cur.pend; cur.pend = null; cur.srcs = []; cur.endAt = Infinity;
+        if (onCaption) { try { onCaption(null); } catch { /* */ } }   // (its caption comes again with the retry)
         return;
       }
       if (now < cur.endAt) return;
