@@ -27,10 +27,11 @@ BITRATE = 24000
 MODEL = 'eleven_v4'
 # speaking rate per role: the controllers get the [rushed] tag; the player's pilots (no tag) and the background a faster
 # rate. Low stability: a lively, uneven delivery like real radio (docs/audio/ses-plani.md §8).
-SPEED = {'pa': 1.1, 'pf': 1.1, 'ph': 1.1, 'pa_ist': 1.05, 'pf_ist': 1.08, 'ph_ist': 1.05}
-STABILITY = 0.35
+SPEED = {'pa': 1.08, 'pf': 1.08, 'ph': 1.06, 'pa_ist': 1.03, 'pf_ist': 1.06, 'ph_ist': 1.03,
+         'ist_twr': 1.06, 'ist_app': 1.08, 'sf_twr': 1.1, 'sf_app': 1.1}   # × the clip's own factor (radio-data.js clipSpeed)
+STABILITY = 0.2                      # (third take, the user: "too robotic": a freer, more uneven delivery)
 # retakes: a clip whose take came out wrong (a repeated word, a garbled call sign; found by STT) gets another seed
-RETAKE = {'ist/pf_rwy_23': 3, 'ist/pf_rwy_36': 1, 'ist/pf_rwy_18': 1, 'ist/cs_soloturk_twr': 2}
+RETAKE = {}
 
 
 def table(maps):
@@ -74,7 +75,7 @@ def render(c, voices, bump=0):
     import zlib
     vid = voices[c['role']][0]
     seed = (zlib.crc32(c['id'].encode()) + 7919 * bump) % 100000    # one take per clip, stable across runs (cache)
-    x = el.tts(c['text'], vid, model=MODEL, stability=STABILITY, similarity=0.75, speed=SPEED.get(c['role'], 1.0), seed=seed)
+    x = el.tts(c['text'], vid, model=MODEL, stability=STABILITY, similarity=0.75, speed=round(SPEED.get(c['role'], 1.0) * c.get('speed', 1.0), 3), seed=seed)
     return trim(x - np.mean(x))
 
 

@@ -370,10 +370,25 @@ uçuran türkler … yarı türkçe yarı ingilizce … cızırtı falan da ekle
   söylüyor. Havayolu kaptanı İngilizce konuşuyor, Türkçe dolgu ve "iyi günler" kullanıyor. Kontrolör ICAO
   İngilizcesinde kalıyor, vedada "iyi uçuşlar" ya da "iyi günler" diyor. Altyazı söylenen Türkçe sözcükleri
   gösteriyor.
-- **Duraksama.** İstanbul'da her kontrolör ve pilot cümlesinde en az bir "eee", "ııı…" ya da "mmm" var. Yazımın etkisi
-  süreyle ölçüldü. Aynı cümleye "eee," +0,5 sn, "ııı..." +0,65 sn, "mmm," +0,75 sn ekledi: hepsi gerçekten
-  seslendiriliyor.
+- **Tek parça, doğal (kullanıcı: "çok robot gibiler").** Örnekler dinlendikten sonra kullanıcı tek parçayı seçti
+  (tavan ≈ 55 bin karakter). Her iletim artık çağrı işaretiyle birlikte tek klip (`to_ltfm_34l_a__thy87k`,
+  `pa_clr_to_a_34l__thy87k`). Çağrı işareti ayrı klip olunca tonlama kopuyordu.
+  - `natural()` metni gerçek telsiz gibi yazıyor, klip kimliğinden tohumlanıyor: her çağrı işaretinde farklı.
+    - Dolgu doğal sıklıkta: İstanbul "eee, ııı..., mmm", SF "uh, um". İletimlerin yaklaşık %75'inde var, en çok iki.
+    - Bazen nefes (`[breathes]`), kelime tekrarı ("runway... runway three four left") ve yarıda düzeltilen frekans
+      ("one one eight... eee, one one eight decimal three").
+    - Pist ya da frekansın ortasına dolgu girmiyor.
+  - Klip başına konuşma hızı 0,95–1,08 arasında değişiyor. Stabilite 0,35'ten 0,2'ye indi.
+  - Tasarım sesleri aksanlı olduğu için ses etiketi yok; bu her klipte yaklaşık 26 karakter kazandırdı.
+  - Gösteri ekibi sohbeti: SOLOTÜRK ya da Yıldız Lider havadayken arka plan yerine ara sıra kendi arasında konuşuyor
+    ("Solo iki, smoke on, sola dönüyoruz, ready... now" / "İki, smoke on, tamam"). Türkçe komut, İngilizce havacılık
+    terimleri.
+  - Tek parçada her pist ucu her çağrı işaretiyle çarpılıyor: 18 uç, çağrı işareti başına yaklaşık 7 bin karakter. Bu
+    yüzden çağrı işaretleri azaltıldı:
+    - İstanbul: Turkish 87K, Kartal 21, Şahin 21, SOLOTÜRK, Yıldız Lider. Gösteri boyaları yalnız İstanbul'da.
+    - SF: United 2819, Viper 21 (bütün savaş jetleri), Rotor 21.
+    - Olay başına tek ifade. 690 klip, 55,9 bin karakter.
 - **Cızırtı.** Canlı zincirde taşıyıcı hışırtısı yaklaşık 2,5–3 kat arttı. Yeni çıtırtı katmanı eklendi: saniyede
   yaklaşık 25 kısa patlama ve iletim başına birkaç yoğun cızırtı patlaması. İkisi de yumuşak kırpıcıya giriyor ve
   sesle birlikte doyuyor. Squelch kuyruğu 0,26 sn.
-- **San Francisco** değişmedi. Metinleri birebir aynı, klipler TTS önbelleğinden geldi (0 karakter).
+- **San Francisco** da tek parça, doğal yöntemle yeniden üretildi.

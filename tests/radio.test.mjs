@@ -23,7 +23,8 @@ const seeded = (seed = 1) => () => { seed = (seed * 16807) % 2147483647; return 
 const ids = (msgs) => msgs.map((m) => m.tx.map((t) => t.ids.join('+')).join(' / '));
 const TABLE = { ist: new Set(radioClips('ist', runwayEndsOf(RW.ist)).map((c) => c.id)), sf: new Set(radioClips('sf', runwayEndsOf(RW.sf)).map((c) => c.id)) };
 const missing = (map, msgs) => msgs.flatMap((m) => m.tx.flatMap((t) => t.ids)).filter((id) => !TABLE[map].has(id));
-const has = (m, re) => m.tx.some((t) => t.ids.some((id) => re.test(id)));
+const ev = (id) => String(id).split('__')[0];                    // the event part of a one-take clip id
+const has = (m, re) => m.tx.some((t) => t.ids.some((id) => re.test(ev(id))));
 
 /** Fly a scripted track: fn(t) → inputs; steps at 4 Hz; returns every message with its time. */
 function fly(logic, t0, t1, fn) {
@@ -68,15 +69,15 @@ function departure(mode, cat = 'airliner') {
   const player = m.filter((x) => x.kind === 'player');
   const all = ids(player);
   const k = departure.cs.key;
-  const re = new RegExp(`^cs_${k}_twr\\+to_ltfm_34l_[ab] / pa_clr_to_[ab]\\+pa_rwy_34l\\+pacs_${k}$`);
+  const re = new RegExp(`^to_ltfm_34l_a__${k} / pa_clr_to_a_34l__${k}$`);
   check('takeoff clearance on 34L after 2 s lined up', re.test(all[0] || '') && player[0].t >= 2 && player[0].t < 4, `${all[0]} @${player[0] && player[0].t}`);
-  check('caption: call sign, tower, runway, cleared for takeoff', /^(Turkish|Sunturk|Anatolia) \w+, Istanbul Tower, .*runway 34L.*cleared for takeoff$/.test(player[0].tx[0].cap) && player[0].tx[0].who === 'atc'
-    && /^Cleared for takeoff, 34L, /.test(player[0].tx[1].cap) && player[0].tx[1].who === 'you', `${player[0].tx[0].cap} | ${player[0].tx[1].cap}`);
+  check('caption: call sign, tower, runway, cleared for takeoff', /^Turkish 87K, Istanbul Tower, .*runway 34L.*cleared for takeoff$/.test(player[0].tx[0].cap) && player[0].tx[0].who === 'atc'
+    && /^Cleared for takeoff, 34L, Turkish 87K$/.test(player[0].tx[1].cap) && player[0].tx[1].who === 'you', `${player[0].tx[0].cap} | ${player[0].tx[1].cap}`);
   check('every clip of the departure exists', !missing('ist', m).length, missing('ist', m).join(','));
   check('a dropped clearance has onDrop', typeof player[0].onDrop === 'function');
-  const h = player.find((x) => has(x, /^dep_[ab]$/));
+  const h = player.find((x) => has(x, /^dep_a$/));
   check('departure hand-over through 1500 ft', h && (h.t - 40) * 2000 / 60 >= 1500 && (h.t - 40) * 2000 / 60 < 1700, h && h.t);
-  const r = player.find((x) => has(x, /^radar_[ab]$/));
+  const r = player.find((x) => has(x, /^radar_a$/));
   check('radar contact 9–14 s later', r && h && r.t - h.t >= 9 && r.t - h.t <= 14.5, r && r.t);
   check("'low': no traffic information, no background", !m.some((x) => x.kind === 'bg') && !player.some((x) => /trf/.test(x.tx[0].ids.join())));
   check('exactly 3 calls to the player', player.length === 3, all.join(' | '));
@@ -96,9 +97,9 @@ check("'off': silent", departure('off').length === 0);
 {
   const m = departure('low', 'fighter');
   const k = departure.cs.key;
-  check('fighter: Kartal / Şimşek, the masked pilot voice', /^(kartal21|simsek11)$/.test(k) && m[0].tx[0].ids[0] === `cs_${k}_twr` && m[0].tx[1].ids.at(-1) === `pfcs_${k}` && m[0].tx[1].mask === true && !missing('ist', m).length, ids(m)[0]);
+  check('fighter: Kartal, one take each, the masked pilot voice', k === 'kartal21' && m[0].tx[0].ids[0] === `to_ltfm_34l_a__${k}` && m[0].tx[1].ids[0] === `pf_clr_to_a_34l__${k}` && m[0].tx[1].mask === true && !missing('ist', m).length, ids(m)[0]);
   const hm = departure('low', 'helicopter');
-  check('helicopter: read-back without the runway', hm.length && hm[0].tx[1].ids.length === 2 && hm[0].tx[1].ids[1] === 'phcs_sahin21' && !missing('ist', hm).length, ids(hm)[0]);
+  check('helicopter: read-back without the runway', hm.length && hm[0].tx[1].ids.length === 1 && hm[0].tx[1].ids[0] === 'ph_clr_to_a__sahin21' && !missing('ist', hm).length, ids(hm)[0]);
 }
 
 // ---- arrival on KSFO 28R ----
@@ -117,12 +118,12 @@ check("'off': silent", departure('off').length === 0);
   });
   const all = ids(m);
   const k = L.callsign.key;
-  check('SF airliner call sign: United / Alaska / Southwest', /^(ual2819|asa512|swa3374)$/.test(k), k);
-  check('approach hands over to KSFO tower on the final', new RegExp(`^cs_${k}_app\\+twr_ksfo_[ab] / pa_twr_[ab]\\+pacs_${k}$`).test(all[0] || ''), all[0]);
+  check('SF airliner call sign: United', k === 'ual2819', k);
+  check('approach hands over to KSFO tower on the final', all[0] === `twr_ksfo_a__${k} / pa_twr_a__${k}`, all[0]);
   const land = m.find((x) => has(x, /^ld_/));
-  check('cleared to land 28R inside 7 km', land && /^ld_ksfo_28r_[ab]$/.test(land.tx[0].ids[1]) && land.tx[1].ids.includes('pa_rwy_28r') && d0 - v * land.t <= 7000, land && land.t);
+  check('cleared to land 28R inside 7 km', land && land.tx[0].ids[0] === `ld_ksfo_28r_a__${k}` && land.tx[1].ids[0] === `pa_clr_land_a_28r__${k}` && d0 - v * land.t <= 7000, land && land.t);
   const vac = m.find((x) => has(x, /^vac_ksfo_/));
-  check('vacate + contact ground after slowing down', !!vac && /^pa_wilco_[ab]$/.test(vac.tx[1].ids[0]), all.join(' | '));
+  check('vacate + contact ground after slowing down', !!vac && vac.tx[1].ids[0] === `pa_wilco_a__${k}`, all.join(' | '));
   check('one landing clearance (the parallel 28L never takes over)', m.filter((x) => has(x, /^ld_/)).length === 1, all.join(' | '));
   check('no take-off clearance while rolling out on landing', !m.some((x) => has(x, /^to_/)), all.join(' | '));
   check('every clip of the arrival exists', !missing('sf', m).length, missing('sf', m).join(','));
@@ -240,13 +241,23 @@ for (const map of ['ist', 'sf']) {
   const clips = radioClips(map, runwayEndsOf(RW[map]));
   const have = new Set(clips.map((c) => c.id));
   check(`${map}: clip ids unique`, have.size === clips.length);
-  const needed = ['dep_a', 'dep_b', 'radar_a', 'radar_b', 'trf1', 'trf2', 'trf3', 'trf4'];
-  for (const p of ['pa', 'pf', 'ph']) for (const x of ['clr_to_a', 'clr_to_b', 'clr_land_a', 'clr_land_b', 'dep_a', 'dep_b', 'twr_a', 'twr_b', 'wilco_a', 'wilco_b', 'roger', 'look', 'insight', 'climb']) needed.push(`${p}_${x}`);
-  for (const icao of RW[map].airports.map((a) => a.icao.toLowerCase())) for (const v of 'ab') needed.push(`twr_${icao}_${v}`, `vac_${icao}_${v}`);
-  for (const e of runwayEnds(RW[map])) for (const v of 'ab') { needed.push(`to_${e.icao.toLowerCase()}_${e.ident.toLowerCase()}_${v}`); if (e.landing) needed.push(`ld_${e.icao.toLowerCase()}_${e.ident.toLowerCase()}_${v}`); }
-  for (const e of runwayEnds(RW[map])) needed.push(`pa_rwy_${e.ident.toLowerCase()}`, `pf_rwy_${e.ident.toLowerCase()}`);
-  for (const [cat, l] of Object.entries(PLAYER_CALLSIGNS[map])) for (const c of l) needed.push(`cs_${c.key}_twr`, `cs_${c.key}_app`, `${{ airliner: 'pa', fighter: 'pf', helicopter: 'ph' }[cat]}cs_${c.key}`);
-  needed.push('cs_soloturk_twr', 'pfcs_soloturk', 'cs_yildiz_app', 'pfcs_yildiz');
+  // every one-take clip the logic can ask for: each call sign of the map (and İstanbul's display teams) × each event
+  const needed = [];
+  const signs = Object.entries(PLAYER_CALLSIGNS[map]).flatMap(([cat, l]) => l.map((c) => [{ airliner: 'pa', fighter: 'pf', helicopter: 'ph' }[cat], c.key]));
+  if (map === 'ist') signs.push(['pf', 'soloturk'], ['pf', 'yildiz']);
+  const ends = runwayEnds(RW[map]);
+  for (const [p, k] of signs) {
+    const ctlIds = ['dep_a', 'radar_a', 'trf1', 'trf2', 'trf3', 'trf4'];
+    for (const icao of RW[map].airports.map((a) => a.icao.toLowerCase())) ctlIds.push(`twr_${icao}_a`, `vac_${icao}_a`);
+    for (const e of ends) { ctlIds.push(`to_${e.icao.toLowerCase()}_${e.ident.toLowerCase()}_a`); if (e.landing) ctlIds.push(`ld_${e.icao.toLowerCase()}_${e.ident.toLowerCase()}_a`); }
+    for (const id of ctlIds) needed.push(`${id}__${k}`);
+    for (const x of ['dep_a', 'twr_a', 'wilco_a', 'roger', 'look', 'insight', 'climb']) needed.push(`${p}_${x}__${k}`);
+    for (const x of ['clr_to_a', 'clr_land_a']) {
+      if (p === 'ph') needed.push(`${p}_${x}__${k}`);
+      else for (const e of ends) needed.push(`${p}_${x}_${e.ident.toLowerCase()}__${k}`);
+    }
+  }
+  if (map === 'ist') for (const k of ['soloturk', 'yildiz']) for (let i = 1; i <= 4; i++) needed.push(`team_${k}_${i}_1`, `team_${k}_${i}_2`);
   BACKGROUND[map].forEach((ex, i) => ex.forEach((_, j) => needed.push(`bg${i + 1}_${j + 1}`)));
   const miss = needed.filter((id) => !have.has(id));
   check(`${map}: every clip a message can use exists`, !miss.length, miss.join(','));
@@ -254,30 +265,33 @@ for (const map of ['ist', 'sf']) {
   chars += clips.reduce((a, c) => a + c.text.length, 0);
   check(`${map}: voices are known roles`, clips.every((c) => RADIO_VOICES[c.role]), clips.filter((c) => !RADIO_VOICES[c.role]).map((c) => c.role).join(','));
   check(`${map}: captions without audio tags`, clips.every((c) => c.show && !/\[/.test(c.show)));
-  check(`${map}: İstanbul controllers with a Turkish accent`, map !== 'ist' || clips.filter((c) => /^ist_/.test(c.role)).every((c) => c.text.startsWith('[Turkish accent]')));
   if (map === 'ist') {
-    // the user's third round: a Turk speaking English, the display / fighter pilots half Turkish, "eee, ııı, mmm" often
-    const pil = clips.filter((c) => /^p[afh]_/.test(c.id) && !/_rwy_/.test(c.id));
-    check('ist: the player\'s pilots use the Turkish voices', clips.filter((c) => /^p[afh](_|cs_)/.test(c.id)).every((c) => /_ist$/.test(c.role)));
+    // the user's third round: a Turk speaking English (designed voices), the display / fighter pilots half Turkish,
+    // "eee, ııı, mmm" at a natural rate, breaths, repeats, corrections; one take per transmission
+    const pil = clips.filter((c) => /^p[afh]_/.test(c.id));
+    check('ist: the player\'s pilots use the Turkish voices', pil.every((c) => /_ist$/.test(c.role)));
     check('ist: the designed voices (not the premade British ones) for the controllers', RADIO_VOICES.ist_twr[1].startsWith('designed') && RADIO_VOICES.ist_app[1].startsWith('designed'));
-    const sentences = clips.filter((c) => !/cs_/.test(c.id) && !/_rwy_/.test(c.id) && !/^bg\d/.test(c.id) && c.id !== 'pa_wilco_b');
-    const filler = (c) => /(eee|ııı|mmm|Iıı)/i.test(c.text);   // (no \b: ı is not a JS word character)
-    check('ist: every controller and pilot sentence hesitates (eee / ııı / mmm)', sentences.every(filler), sentences.filter((c) => !filler(c)).map((c) => c.id).join(','));
+    const sent = clips.filter((c) => !/^bg\d/.test(c.id));
+    const filler = (c) => /(eee|ııı|mmm)/i.test(c.text);   // (no \b: ı is not a JS word character)
+    const rate = sent.filter(filler).length / sent.length;
+    check('ist: fillers at a natural rate (40–85 % of the transmissions)', rate > 0.4 && rate < 0.85, rate.toFixed(2));
+    check('ist: at most two fillers a transmission', sent.every((c) => (c.text.match(/eee|ııı|mmm/gi) || []).length <= 2));
+    check('ist: breaths, repeats and corrections occur', sent.some((c) => c.text.includes('[breathes]')) && sent.some((c) => /runway\.\.\. runway/.test(c.text)) && sent.some((c) => /\.\.\. (eee|ııı|mmm)[,.]* one/.test(c.text)));
     const mil = pil.filter((c) => /^p[fh]_/.test(c.id));
-    check('ist: the fighter / helicopter read-backs are half Turkish', mil.every((c) => /(tamam|anlaşıldı|kalkış|iniş|geçiyorum|görüşürüz|bakıyorum|trafik)/i.test(c.text)), mil.length);
-    check('ist: the fighter reads the runway in Turkish', have.has('pf_rwy_34l') && clips.find((c) => c.id === 'pf_rwy_34l').text.includes('üç dört sol'));
-    check('ist: SOLOTÜRK / Yıldız Lider / Kartal said in Turkish by the pilot', ['pfcs_soloturk', 'pfcs_yildiz', 'pfcs_kartal21'].every((id) => /Solotürk|Yıldız Lider|Kartal iki bir/.test(clips.find((c) => c.id === id).text)));
-    check('ist: Turkish background pilots on the designed voices', clips.filter((c) => /^bg\d/.test(c.id) && /\[Turkish accent\]/.test(c.text) && !/^ist_/.test(c.role)).every((c) => /^bgt/.test(c.role)));
+    check('ist: the fighter / helicopter read-backs are half Turkish', mil.every((c) => /(tamam|anlaşıldı|[İi]niş|geçiyorum|bakıyorum|trafik)/i.test(c.text)), mil.length);
+    check('ist: the fighter reads the runway and its call sign in Turkish', clips.find((c) => c.id === 'pf_clr_to_a_34l__kartal21').text.includes('üç dört sol') && /Kartal iki bir/.test(clips.find((c) => c.id === 'pf_clr_to_a_34l__kartal21').text));
+    check('ist: SOLOTÜRK team chatter, half Turkish', /smoke on/.test(clips.find((c) => c.id === 'team_soloturk_1_1').text) && /Solo iki/.test(clips.find((c) => c.id === 'team_soloturk_1_1').text));
+    check('ist: no runway or frequency split by a filler', sent.every((c) => !/(one|two|three|four|five|six|seven|eight|niner|zero) (eee|ııı|mmm)/.test(c.text)));
   }
 }
-// (San Francisco's set is unchanged since the second round, its clips come from the TTS cache: about 15 000 new characters)
-check('the whole set: ≤ 28 000 characters', chars <= 28000, chars);
+check('the whole one-take set: ≤ 56 000 characters (the cap the user set)', chars <= 56000, chars);
 check('untag strips the v4 tags', untag('[Turkish accent] [rushed] Turkish one') === 'Turkish one');
 check('call signs: SOLOTÜRK livery', pickCallsign('ist', { category: 'fighter', aircraft: 'f16', livery: 'soloturk' }).show === 'SOLOTÜRK');
 check('call signs: a livery on a non-fighter keeps the category pool', pickCallsign('ist', { category: 'airliner', aircraft: 'a320neo', livery: 'soloturk' }).key !== 'soloturk');
-check('call signs: Türk Yıldızları livery → Yıldız Lider', pickCallsign('sf', { category: 'fighter', aircraft: 'nf5', livery: 'turkishstars' }).show === 'Yıldız Lider');
-check('call signs: F-22 in SF → Raptor 11, F-16 → Viper 21', pickCallsign('sf', { category: 'fighter', aircraft: 'f22' }).key === 'raptor11' && pickCallsign('sf', { category: 'fighter', aircraft: 'f16' }, () => 0.99).key === 'viper21');
-check('call signs: İstanbul airliners are TURKISH / SUNTURK / ANATOLIA', PLAYER_CALLSIGNS.ist.airliner.every((c) => /^(Turkish|Sunturk|Anatolia) /.test(c.show)));
+check('call signs: Türk Yıldızları livery → Yıldız Lider at İstanbul', pickCallsign('ist', { category: 'fighter', aircraft: 'nf5', livery: 'turkishstars' }).show === 'Yıldız Lider');
+check('call signs: a display livery in SF flies as Viper 21 (its clips are İstanbul\'s)', pickCallsign('sf', { category: 'fighter', aircraft: 'nf5', livery: 'turkishstars' }).key === 'viper21');
+check('call signs: every SF fighter → Viper 21', ['f16', 'f22', 'nf5'].every((a) => pickCallsign('sf', { category: 'fighter', aircraft: a }).key === 'viper21'));
+check('call signs: İstanbul airliner is TURKISH', PLAYER_CALLSIGNS.ist.airliner.every((c) => /^Turkish /.test(c.show)));
 check('no "Gökyüzü" call sign left', !JSON.stringify(PLAYER_CALLSIGNS).includes('Gökyüzü') && !JSON.stringify(PLAYER_CALLSIGNS).includes('Gokyoozoo'));
 {
   const before = Math.random; let calls = 0;
