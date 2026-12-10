@@ -145,6 +145,21 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     G.hp = ctx.createBiquadFilter(); G.hp.type = 'highpass'; G.hp.frequency.value = 22; G.hp.Q.value = 0.7;
     G.vol = g(vol.master * vol.master);                       // user master volume (squared = perceptual taper)
     G.mix.connect(G.hp).connect(G.duck).connect(G.mute).connect(G.glue).connect(G.limiter).connect(G.out).connect(G.vol).connect(ctx.destination);
+    // phones / tablets: their speakers give almost nothing below ~250 Hz, where the engines' power is (afterburner
+    // rumble, jet roar, rotor thump). The low band is passed through a soft nonlinearity whose 2nd / 3rd harmonics fall
+    // where the speaker works, and the ear restores the missing fundamental (psychoacoustic bass). 4 nodes; ?bass=0
+    // turns it off (A/B), ?bass=1 turns it on elsewhere.
+    const bassQ = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('bass') : null;
+    if (bassQ === '1' || (bassQ !== '0' && isMobile())) {
+      G.bassLP = ctx.createBiquadFilter(); G.bassLP.type = 'lowpass'; G.bassLP.frequency.value = 130; G.bassLP.Q.value = 0.7;
+      G.bassSh = ctx.createWaveShaper();
+      const c = new Float32Array(1024);
+      for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; c[i] = 0.55 * Math.tanh(2.5 * x) + 0.6 * x * x; }   // odd + even harmonics
+      G.bassSh.curve = c;
+      G.bassBP = ctx.createBiquadFilter(); G.bassBP.type = 'bandpass'; G.bassBP.frequency.value = 260; G.bassBP.Q.value = 0.8;
+      G.bassG = g(0.5);
+      G.mix.connect(G.bassLP).connect(G.bassSh).connect(G.bassBP).connect(G.bassG).connect(G.duck);
+    }
     G.out.connect(G.analyser);
     G.ext = g(0); G.ext.connect(G.mix);
     G.int = g(1); G.int.connect(G.mix);
@@ -327,6 +342,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     for (const r of a.rules || []) { if (r.voice) s.add(r.voice); if (r.loop) s.add(r.loop); }
     for (const c of a.callouts || []) s.add(c.voice);
     for (const k of ['chime', 'apDisconnect', 'apDisconnectLoop', 'apButton', 'altAlert', 'retard']) if (a[k]) s.add(a[k]);
+    if (a.counter) { s.add(a.counter.low); s.add(a.counter.empty); }
     for (const mk of a.systems || []) {
       const sys = mk();
       for (const f of sys.files || []) s.add(f);
@@ -1234,6 +1250,22 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (m === 'off' && radioPlayer) radioPlayer.stop();
   }
 
+  // F-16 VMS countermeasure messages (profiles with alerts.counter): COUNTER when the limited flare load reaches its
+  // bingo quantity, CHAFF FLARE when it is empty (on the salvo that empties it and on a press with nothing left, at most
+  // every 4 s). src/app/main.js reports every salvo / empty press: flares({ left, limited, empty }).
+  function flares({ left = null, limited = false, empty = false } = {}) {
+    const I = inst;
+    if (!ctx || !I || idleSuspended) return;
+    const C = I.profile.alerts && I.profile.alerts.counter;
+    if (!C || !limited) return;
+    const now = ctx.currentTime;
+    if (left === 0 || empty) {
+      if (now - (I.chaffT ?? -9) < 4) return;
+      I.chaffT = now;
+      enqueueVoice(I, C.empty, 2, 'vms:chaffflare', 2);
+    } else if (left === (C.bingo ?? 2)) enqueueVoice(I, C.low, 2, 'vms:counter', 2);
+  }
+
   // ------------------------------------------------------------------------------------------------ update
   function update(dt, flight, opts = {}) {
     const I = inst;
@@ -1527,7 +1559,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
 
   const api = {
     muted: false,
-    start, setMuted, toggleMute, setPaused, loadAircraft, update, play, debug, setVolumes, setAlertPrefs, acknowledge, setRadioMode,
+    start, setMuted, toggleMute, setPaused, loadAircraft, update, play, debug, setVolumes, setAlertPrefs, acknowledge, setRadioMode, flares,
     get radioMode() { return radioMode; },
     get volumes() { return { ...vol }; },
     get alertPrefs() { return { ...alertPrefs }; },

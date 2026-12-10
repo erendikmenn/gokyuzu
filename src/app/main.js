@@ -942,8 +942,9 @@ function updateFlares(rig, fv, dt) {
       if (fv.velocity) flareVel.copy(fv.velocity); else flareVel.set(0, 0, 0);
       flareFx.salvo(rig.object, flareVel, F.points);
       audio.play('flare');
+      if (audio.flares) audio.flares({ left: L.count, limited: L.mode === 'limited' });   // F-16 VMS: COUNTER / CHAFF FLARE
     }
-    if (L.empty) hud.showMessage(`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500);
+    if (L.empty) { hud.showMessage(`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500); if (audio.flares) audio.flares({ left: 0, limited: true, empty: true }); }
     // the flare toast waits until the smoke toast (same first frame in the air) has been read
     if (!F.hinted && airborne && (F.hintWait -= dt) <= 0) { F.hinted = true; hud.showMessage(`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : 'Boşluk'}: flare${L.mode === 'unlimited' ? ' (basılı tut)' : ''}`, 2500); }
   } else { L.release(); input.flareTaken(); }   // (a tap while paused fires nothing on resume)

@@ -1,6 +1,6 @@
 # Ses planı: daha gerçekçi motor, kokpit ve telsiz sesleri
 
-Durum: araştırma ve ilk deneme seti (2026-12-10). Uygulama aşamaları en altta.
+Durum: araştırma ve ilk deneme seti (2026-12-10). Uygulama aşamaları en altta, durum §7'de.
 
 ## 1. Mevcut durum
 
@@ -76,9 +76,9 @@ sürgüsü ve anahtarı şu an hiçbir şeyi değiştirmiyor.
 1. **Telsiz / ATC**: tamamen eksik. En büyük kazanç burada.
 2. **Başka uçaklar**: oyunda yapay zekâ trafiği ya da kol uçağı yok. Ses sistemi tek bir örnekle (oyuncunun uçağı)
    çalışıyor, uzamsal ses havuzu ve voice stealing de yok.
-3. **Motor dokusu**: savaş jetlerinde yüksek itkideki "crackle" (şok kaynaklı çatırtı) ayrı bir katman değil.
-   Afterburner yakılmasında "boğuk patlama + uğultu" yalnız tek seferlik bir ses. Telefon hoparlöründe alçak frekans
-   (rumble < 100 Hz) duyulmuyor, bunu telafi eden bir harmonik katman yok.
+3. **Motor dokusu**: crackle (`roar_hi` içinde −12 dB, `ab` içinde −9 dB) ve AB tutuşma sesi (`ab_lightoff`: whump,
+   crackle patlaması) sentezde zaten var. Eksik olan, telefon ve dizüstü hoparlöründe gücün duyulması. Motorun
+   enerjisi 40–150 Hz'de, bu hoparlörler 250 Hz altını neredeyse hiç vermiyor.
 4. **Kokpit**: F-16 flare sayacı için Betty'nin "COUNTER" / "CHAFF FLARE" uyarıları yok (flare özelliği yeni). Otopilot
    bağlanınca yalnız bir tık sesi var.
 5. **Ayarlar**: "Telsiz: açık / az / kapalı" seçeneği yok. Var olan anahtar Kontroller bölümünde ve boolean.
@@ -267,7 +267,7 @@ Paylaşılan not klasöründe:
 |---|---|---|---|---|
 | 1 | **d) Telsiz** | `radio.js`: uçuş evresi makinesi (yerde → kalkış → tırmanış → seyir → yaklaşma → iniş), olay tablosu, cümle parçası birleştirme (çağrı işareti + pist + sayı), telsiz zinciri, squelch, kuyruk ve ducking. Arka plan trafiği seyrek (ortalama 45–90 sn'de bir, "az" modunda 3 kat seyrek). Otopilot bağlanınca kısa rutin anons ya da trafik bilgisi. Haritaya göre IST (EN + isteğe bağlı TR) ve SF (EN). ElevenLabs TTS ile yaklaşık 120 parça (≈ 4–6 bin karakter) | Çok yüksek: şu an hiç yok | Orta |
 | 2 | **e) Ayarlar** | `settings.radio: 'on' \| 'low' \| 'off'` (eski `atc: false` → `off`), Ses bölümünde segmentli seçim. Sürgüler zaten var. Yerleşim menü oturumuyla koordine edilecek | Yüksek | Küçük |
-| 3 | **a) Motor** | Savaş jeti crackle katmanı (güç > %85 ve AB, arkaya yönlü). AB tutuşmasında alçak "whump" + 1,5 sn uğultu kabarması. Telefon hoparlörü için rumble'ın 2. harmoniği (yalnız telefon). Airliner'da kalkış gücünde kabin içi buzzsaw vurgusu (zaten var, seviye ayarı). Profillere `category` bazlı ayar | Yüksek, "güçlü" his | Orta (sentez + dinleme) |
+| 3 | **a) Motor** | Telefon ve tablette psikoakustik bas: alçak bandın 2. ve 3. harmonikleri hoparlörün çalıştığı banda taşınıyor, kulak eksik temeli tamamlıyor (4 düğüm, `?bass=0/1` ile A/B). Crackle ve AB tutuşma sentezde zaten olduğu için yeni katman yok | Telefonda yüksek | Küçük |
 | 4 | **c) Uyarılar** | F-16 VMS "COUNTER" / "CHAFF FLARE" (sınırlı flare modu). Otopilot bağlanma tonu airliner'da (A320 sessiz, 737 yalnız tık: gerçeğe uygun kalıyor). Flare sesi zaten var | Orta | Küçük |
 | 5 | **b) Uzamsal** | Uzak kaynak havuzu API'si (`audio.remote(id, pos, vel, kind)`): öncelik, voice stealing, 2/6 sınırı, masaüstünde en yakın kaynağa HRTF. **Bugün oyunda başka uçak yok**, bu yüzden tüketicisi olmayan bir API. Öneri: havuz ve testleri yazılsın, trafik ya da kol uçağı görselleri ayrı bir görevde eklensin | Trafik gelince yüksek | Orta |
 
@@ -276,3 +276,15 @@ Paylaşılan not klasöründe:
 
 **Ölçüm:** her aşamada Mac mini'de masaüstü ve telefon emülasyonu. `audio.debug()` ile aktif döngü sayısı ve
 `ctx.baseLatency`, kare süresi farkı (A/B) ölçülecek.
+
+## 7. Uygulama durumu
+
+| Aşama | Durum |
+|---|---|
+| d) Telsiz + e) ayar | Yapıldı: `src/audio/radio-logic.js`, `radio-data.js`, `radio.js`, `tools/audio/gen_radio.py`, `tests/radio.test.mjs`. Ayarlarda "Telsiz: Açık / Az / Kapalı". Klipler: IST 86, SF 79 (AAC 24 kHz / 24 kbps, harita başına ≈ 0,8 MB, isteğe bağlı yükleniyor) |
+| c) Uyarılar | Yapıldı: F-16 ve NF-5'te VMS "COUNTER" (sınırlı modda 2 salvo kaldığında) ve "CHAFF FLARE" (tükendiğinde, boş basışta en çok 4 sn'de bir). Sesli uyarı filtresinde bilgi sınıfı |
+| a) Motor | Yapıldı: telefon ve tablette psikoakustik bas katmanı |
+| b) Uzamsal | Bekliyor: oyunda başka uçak yok. Havuz API'si, trafik ya da kol uçağı eklenince onunla birlikte yazılmalı. Kulaklık için HRTF seçeneği de o aşamaya kaldı (hoparlörde HRTF tını bozuyor, bir "kulaklık" ayarı gerekiyor) |
+
+ElevenLabs harcaması (toplam): deneme seti ≈ 2.900 kredi, telsiz klipleri 5.398 karakter, VMS 57 karakter.
+Hesap sayacındaki fark: 8.185.786 → 8.192.440 (6.654). SFX kredileri bu sayaca ayrı yansıyor olabilir.
