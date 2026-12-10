@@ -255,8 +255,23 @@ for (const map of ['ist', 'sf']) {
   check(`${map}: voices are known roles`, clips.every((c) => RADIO_VOICES[c.role]), clips.filter((c) => !RADIO_VOICES[c.role]).map((c) => c.role).join(','));
   check(`${map}: captions without audio tags`, clips.every((c) => c.show && !/\[/.test(c.show)));
   check(`${map}: İstanbul controllers with a Turkish accent`, map !== 'ist' || clips.filter((c) => /^ist_/.test(c.role)).every((c) => c.text.startsWith('[Turkish accent]')));
+  if (map === 'ist') {
+    // the user's third round: a Turk speaking English, the display / fighter pilots half Turkish, "eee, ııı, mmm" often
+    const pil = clips.filter((c) => /^p[afh]_/.test(c.id) && !/_rwy_/.test(c.id));
+    check('ist: the player\'s pilots use the Turkish voices', clips.filter((c) => /^p[afh](_|cs_)/.test(c.id)).every((c) => /_ist$/.test(c.role)));
+    check('ist: the designed voices (not the premade British ones) for the controllers', RADIO_VOICES.ist_twr[1].startsWith('designed') && RADIO_VOICES.ist_app[1].startsWith('designed'));
+    const sentences = clips.filter((c) => !/cs_/.test(c.id) && !/_rwy_/.test(c.id) && !/^bg\d/.test(c.id) && c.id !== 'pa_wilco_b');
+    const filler = (c) => /(eee|ııı|mmm|Iıı)/i.test(c.text);   // (no \b: ı is not a JS word character)
+    check('ist: every controller and pilot sentence hesitates (eee / ııı / mmm)', sentences.every(filler), sentences.filter((c) => !filler(c)).map((c) => c.id).join(','));
+    const mil = pil.filter((c) => /^p[fh]_/.test(c.id));
+    check('ist: the fighter / helicopter read-backs are half Turkish', mil.every((c) => /(tamam|anlaşıldı|kalkış|iniş|geçiyorum|görüşürüz|bakıyorum|trafik)/i.test(c.text)), mil.length);
+    check('ist: the fighter reads the runway in Turkish', have.has('pf_rwy_34l') && clips.find((c) => c.id === 'pf_rwy_34l').text.includes('üç dört sol'));
+    check('ist: SOLOTÜRK / Yıldız Lider / Kartal said in Turkish by the pilot', ['pfcs_soloturk', 'pfcs_yildiz', 'pfcs_kartal21'].every((id) => /Solotürk|Yıldız Lider|Kartal iki bir/.test(clips.find((c) => c.id === id).text)));
+    check('ist: Turkish background pilots on the designed voices', clips.filter((c) => /^bg\d/.test(c.id) && /\[Turkish accent\]/.test(c.text) && !/^ist_/.test(c.role)).every((c) => /^bgt/.test(c.role)));
+  }
 }
-check('the whole set: ≤ 25 000 characters to render', chars <= 25000, chars);
+// (San Francisco's set is unchanged since the second round, its clips come from the TTS cache: about 15 000 new characters)
+check('the whole set: ≤ 28 000 characters', chars <= 28000, chars);
 check('untag strips the v4 tags', untag('[Turkish accent] [rushed] Turkish one') === 'Turkish one');
 check('call signs: SOLOTÜRK livery', pickCallsign('ist', { category: 'fighter', aircraft: 'f16', livery: 'soloturk' }).show === 'SOLOTÜRK');
 check('call signs: a livery on a non-fighter keeps the category pool', pickCallsign('ist', { category: 'airliner', aircraft: 'a320neo', livery: 'soloturk' }).key !== 'soloturk');

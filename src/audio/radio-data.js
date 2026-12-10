@@ -15,9 +15,16 @@
 // on-screen caption (radio.js → the HUD's radio caption line).
 
 export const RADIO_VOICES = {
-  // role → [ElevenLabs premade voice id, name]
-  ist_twr: ['onwK4e9ZLuTAKqWW03F9', 'Daniel'],      // İstanbul tower (Turkish accent through the v4 tag)
-  ist_app: ['JBFqnCBsd6RMkjVDRZzb', 'George'],      // İstanbul approach / departure
+  // role → [ElevenLabs voice id, name]. İstanbul: fictional voices made with ElevenLabs Voice Design from a text
+  // description (tools/audio/design_voices.py: Turkish men and women speaking English with a heavy Turkish accent; no
+  // real person's voice); San Francisco and the foreign background pilots: premade voices.
+  ist_twr: ['V49AsQUXHYsZhvPKXvGf', 'designed ist_twr'],   // İstanbul tower
+  ist_app: ['cBti3ZWuSikPgQEmiGfS', 'designed ist_app'],   // İstanbul approach / departure
+  pa_ist: ['Oina1XwvMAbr6RZ81Iqr', 'designed pa_ist'],     // the player's pilot at İstanbul: airliner captain
+  pf_ist: ['rK7S58qoqqbLntOdFaGd', 'designed pf_ist'],     //   fighter / display pilot (half Turkish, half English)
+  ph_ist: ['lsrj9zefpjCCgO8pHsJG', 'designed ph_ist'],     //   helicopter
+  bgt1: ['jmyGAbWpIa0en7kNDU13', 'designed bgt1'],         // Turkish background pilots
+  bgt2: ['37aL1b8vnHgzaCLLpEOb', 'designed bgt2'],
   sf_twr: ['iP95p4xoKVk53GoZ742B', 'Chris'],        // San Francisco / Oakland / Alameda tower
   sf_app: ['pqHfZKP75CvOlQylNhV4', 'Bill'],         // NorCal approach / departure
   pa: ['nPczCjzI2devNBz1zQrb', 'Brian'],            // the player's pilot: airliner
@@ -35,11 +42,14 @@ export const RADIO_VOICES = {
 /** The audio tags each voice role starts with (Eleven v4: not spoken; delivery and accent). */
 export const VOICE_TAGS = {
   ist_twr: '[Turkish accent] [rushed] ', ist_app: '[Turkish accent] [rushed] ',
+  pa_ist: '[Turkish accent] ', pf_ist: '[Turkish accent] ', ph_ist: '[Turkish accent] ',
   sf_twr: '[rushed] ', sf_app: '[rushed] ',
-  // (the player's pilots: no tag, a faster speaking rate in tools/audio/gen_radio.py; read-backs are short)
+  // (San Francisco's pilots: no tag, a faster speaking rate in tools/audio/gen_radio.py; read-backs are short)
 };
-/** Player pilot voice role by aircraft category. */
+/** Player pilot voice role by aircraft category (the clip ids: pa_…, pf_…, ph_…). */
 export const PILOT_ROLE = { airliner: 'pa', fighter: 'pf', helicopter: 'ph' };
+/** The voice of a pilot role on a map (İstanbul: the Turkish voices). */
+export const pilotVoice = (map, p) => (map === 'ist' ? `${p}_ist` : p);
 
 /**
  * The player's call signs per map and category; one is picked per flight. `ac`: only for these aircraft ids.
@@ -53,11 +63,12 @@ export const PLAYER_CALLSIGNS = {
       { key: 'pgt219', show: 'Sunturk 219', say: 'Sunturk two one niner' },
       { key: 'tkj726', show: 'Anatolia 726', say: 'Anatolia seven two six' },
     ],
+    // (tr: at İstanbul the Turkish pilot says his call sign in Turkish, the controller in English)
     fighter: [
-      { key: 'kartal21', show: 'Kartal 21', say: 'Kartal two one' },
-      { key: 'simsek11', show: 'Şimşek 11', say: 'Shimshek one one' },
+      { key: 'kartal21', show: 'Kartal 21', say: 'Kartal two one', tr: 'Kartal iki bir' },
+      { key: 'simsek11', show: 'Şimşek 11', say: 'Şimşek one one', tr: 'Şimşek bir bir' },
     ],
-    helicopter: [{ key: 'sahin21', show: 'Şahin 21', say: 'Shaheen two one' }],
+    helicopter: [{ key: 'sahin21', show: 'Şahin 21', say: 'Şahin two one', tr: 'Şahin iki bir' }],
   },
   sf: {
     airliner: [
@@ -74,8 +85,8 @@ export const PLAYER_CALLSIGNS = {
 };
 /** Display-team liveries (src/aircraft/livery.js ids) answer with the team's call sign, on every map. */
 export const LIVERY_CALLSIGNS = {
-  soloturk: { key: 'soloturk', show: 'SOLOTÜRK', say: 'Solo Turk' },
-  turkishstars: { key: 'yildiz', show: 'Yıldız Lider', say: 'Yildiz Leader' },     // (fictional: no public call sign found)
+  soloturk: { key: 'soloturk', show: 'SOLOTÜRK', say: 'Solo Turk', tr: 'Solotürk', trCtl: 'Solotürk' },
+  turkishstars: { key: 'yildiz', show: 'Yıldız Lider', say: 'Yildiz Leader', tr: 'Yıldız Lider', trCtl: 'Yıldız Lider' },   // (fictional: no public call sign found)
 };
 
 /** The call sign of a flight: the livery's, else one of the map's for the category (rng picks). */
@@ -132,9 +143,53 @@ export const ldClipId = (icao, ident, v) => `ld_${icao.toLowerCase()}_${String(i
 /** Strip the v4 audio tags ([rushed] …) from a spoken text. */
 export const untag = (s) => String(s).replace(/\[[^\]]*\]\s*/g, '').trim();
 
+const TR_DIGIT = ['sıfır', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz'];
+/** "34L" in Turkish: "üç dört sol" (the Turkish military pilot's read-back). */
+export function sayRunwayTr(ident) {
+  const m = /^(\d{1,2})([LRC]?)$/.exec(String(ident).trim().toUpperCase());
+  if (!m) return String(ident);
+  return m[1].padStart(2, '0').split('').map((c) => TR_DIGIT[+c]).join(' ') + ({ L: ' sol', R: ' sağ', C: ' orta' }[m[2]] || '');
+}
+
+// İstanbul (the user's call: "a Turk speaking English", more "eee, ııı... mmm"): every line hesitates; the airline
+// captain speaks English with Turkish fillers and a Turkish good-bye, the fighter, display and helicopter pilots speak
+// half Turkish, half English (Turkish read-back of the runway and of their call sign).
+const PILOT_IST_AIR = [
+  ['p_clr_to_a', 'Eee, cleared for takeoff,', 'Cleared for takeoff'],
+  ['p_clr_to_b', 'Cleared for takeoff, ııı...', 'Cleared for takeoff'],
+  ['p_clr_land_a', 'Eee, cleared to land,', 'Cleared to land'],
+  ['p_clr_land_b', 'Mmm, cleared to land, eee,', 'Cleared to land'],
+  ['p_dep_a', 'Eee, over to departure, iyi günler,', 'Over to departure, iyi günler'],
+  ['p_dep_b', 'Departure, ııı... good day,', 'Departure, good day'],
+  ['p_twr_a', 'Eee, over to tower,', 'Over to tower'],
+  ['p_twr_b', 'Mmm, contact tower, eee,', 'Contact tower'],
+  ['p_wilco_a', 'Wilco, eee,', 'Wilco'],
+  ['p_wilco_b', 'Eee, wilco,', 'Wilco'],
+  ['p_roger', 'Roger, eee,', 'Roger'],
+  ['p_look', 'Eee, looking out,', 'Looking out'],
+  ['p_insight', 'Mmm, traffic in sight,', 'Traffic in sight'],
+  ['p_climb', 'Eee, climbing flight level one two zero,', 'Climbing FL120'],
+];
+const PILOT_IST_MIL = [
+  ['p_clr_to_a', 'Tamam, eee, cleared for takeoff,', 'Tamam, cleared for takeoff'],
+  ['p_clr_to_b', 'Kalkış anlaşıldı, ııı... cleared for takeoff,', 'Kalkış anlaşıldı, cleared for takeoff'],
+  ['p_clr_land_a', 'Tamam, cleared to land, eee,', 'Tamam, cleared to land'],
+  ['p_clr_land_b', 'Eee, inişe izinli, cleared to land,', 'İnişe izinli, cleared to land'],
+  ['p_dep_a', "Anlaşıldı, eee, departure'a geçiyorum, iyi günler,", "Anlaşıldı, departure'a geçiyorum, iyi günler"],
+  ['p_dep_b', 'Iıı... departure, görüşürüz,', 'Departure, görüşürüz'],
+  ['p_twr_a', 'Tamam, mmm, kuleye geçiyorum,', 'Tamam, kuleye geçiyorum'],
+  ['p_twr_b', 'Eee, contact tower, anlaşıldı,', 'Contact tower, anlaşıldı'],
+  ['p_wilco_a', 'Anlaşıldı, eee, wilco,', 'Anlaşıldı, wilco'],
+  ['p_wilco_b', 'Eee, tamam, wilco,', 'Tamam, wilco'],
+  ['p_roger', 'Tamam, roger, eee,', 'Tamam, roger'],
+  ['p_look', 'Eee, bakıyorum, looking out,', 'Bakıyorum, looking out'],
+  ['p_insight', 'Trafik görüldü, ııı... traffic in sight,', 'Trafik görüldü, traffic in sight'],
+  ['p_climb', 'Eee, climbing flight level one two zero, tamam,', 'Climbing FL120, tamam'],
+];
+
 // The player's pilot: clipped read-backs (the call sign clip follows). [id, spoken, caption]; per map (the climb
 // read-back follows the map's phraseology). Clip id: the pilot role + the id without its 'p' (pa_clr_to_a …).
-const PILOT = (map) => [
+const PILOT = (map, p = 'pa') => (map === 'ist' ? (p === PILOT_ROLE.airliner ? PILOT_IST_AIR : PILOT_IST_MIL) : [
   ['p_clr_to_a', 'Cleared for takeoff,', 'Cleared for takeoff'],
   ['p_clr_to_b', 'Uh, cleared for takeoff,', 'Cleared for takeoff'],
   ['p_clr_land_a', 'Cleared to land,', 'Cleared to land'],
@@ -150,9 +205,15 @@ const PILOT = (map) => [
   ['p_insight', 'Traffic in sight,', 'Traffic in sight'],
   map === 'sf' ? ['p_climb', 'Climb and maintain flight level one two zero,', 'Climb and maintain FL120']
     : ['p_climb', 'Climbing flight level one two zero,', 'Climbing FL120'],
-];
+]);
 
-// Traffic information (approach): [id, spoken, caption, the pilot's answer]
+// Traffic information (approach): [id, spoken, caption, the pilot's answer]; İstanbul: TRAFFIC_IST (the same answers)
+const TRAFFIC_IST_SAY = {
+  trf1: "eee, traffic, two o'clock, eight miles, ııı... opposite direction, one thousand feet above.",
+  trf2: "ııı... traffic, ten o'clock, five miles, crossing left to right, eee, two thousand feet below.",
+  trf3: "traffic eleven o'clock, eee, twelve miles, same direction, mmm, slower, one thousand feet below.",
+  trf4: 'eee, no reported traffic, ııı... in your vicinity.',
+};
 const TRAFFIC = [
   ['trf1', "traffic, two o'clock, eight miles, opposite direction, one thousand feet above.", "Traffic, 2 o'clock, 8 miles, opposite direction, 1000 ft above", 'look'],
   ['trf2', "uh, traffic, ten o'clock, five miles, crossing left to right, two thousand feet below.", "Traffic, 10 o'clock, 5 miles, crossing left to right, 2000 ft below", 'insight'],
@@ -166,26 +227,26 @@ export const TRAFFIC_ANSWER = Object.fromEntries(TRAFFIC.map(([id, , , a]) => [i
 const TA = '[Turkish accent] ';
 export const BACKGROUND = {
   ist: [
-    [['bg1', `${TA}Istanbul Approach, Turkish one niner two, uh, descending flight level one two zero, information Kilo.`, 'Istanbul Approach, Turkish 192, descending FL120, information Kilo'],
-      ['ctl', 'Turkish one niner two, Istanbul Approach, descend to six thousand feet, QNH one zero one three.', 'Turkish 192, Istanbul Approach, descend 6000 ft, QNH 1013']],
-    [['ctl', 'Sunturk eight four, turn left heading two seven zero, reduce speed two two zero knots.', 'Sunturk 84, turn left heading 270, reduce speed 220 knots'],
-      ['bg3', `${TA}Left two seven zero, speed two two zero, Sunturk eight four.`, 'Left 270, speed 220, Sunturk 84']],
-    [['bg7', `${TA}Approach, Anatolia three zero one, request direct, uh, to the field.`, 'Approach, Anatolia 301, request direct to the field'],
-      ['ctl', 'Anatolia three zero one, proceed direct, descend at your discretion.', 'Anatolia 301, proceed direct, descend at your discretion']],
-    [['ctl', 'Lufthansa four six kilo, climb flight level two four zero.', 'Lufthansa 46K, climb FL240'],
+    [['bgt1', `${TA}Istanbul Approach, Turkish one niner two, eee, descending flight level one two zero, ııı... information Kilo.`, 'Istanbul Approach, Turkish 192, descending FL120, information Kilo'],
+      ['ctl', 'Turkish one niner two, Istanbul Approach, eee, descend to six thousand feet, QNH one zero one three.', 'Turkish 192, Istanbul Approach, descend 6000 ft, QNH 1013']],
+    [['ctl', 'Sunturk eight four, ııı... turn left heading two seven zero, reduce speed, eee, two two zero knots.', 'Sunturk 84, turn left heading 270, reduce speed 220 knots'],
+      ['bgt2', `${TA}Left two seven zero, mmm, speed two two zero, Sunturk eight four.`, 'Left 270, speed 220, Sunturk 84']],
+    [['bgt1', `${TA}Approach, Anatolia three zero one, eee, request direct, ııı... to the field.`, 'Approach, Anatolia 301, request direct to the field'],
+      ['ctl', 'Anatolia three zero one, eee, proceed direct, descend at your discretion.', 'Anatolia 301, proceed direct, descend at your discretion']],
+    [['ctl', 'Lufthansa four six kilo, ııı... climb flight level two four zero.', 'Lufthansa 46K, climb FL240'],
       ['bg5', '[German accent] Climbing two four zero, Lufthansa four six kilo.', 'Climbing FL240, Lufthansa 46K']],
-    [['ctl', 'Turkish five five two, uh, correction, Turkish five five seven, hold position, landing traffic.', 'Turkish 552, correction, Turkish 557, hold position, landing traffic'],
-      ['bg1', `${TA}Holding position, Turkish five five seven.`, 'Holding position, Turkish 557']],
-    [['ctl', 'Qatari one one niner, contact Istanbul Radar one three two decimal seven, good day.', 'Qatari 119, contact Istanbul Radar 132.7, good day'],
+    [['ctl', 'Turkish five five two, eee, correction, Turkish five five seven, ııı... hold position, landing traffic.', 'Turkish 552, correction, Turkish 557, hold position, landing traffic'],
+      ['bgt1', `${TA}Eee, holding position, Turkish five five seven.`, 'Holding position, Turkish 557']],
+    [['ctl', 'Qatari one one niner, eee, contact Istanbul Radar one three two decimal seven, good day.', 'Qatari 119, contact Istanbul Radar 132.7, good day'],
       ['bg6', 'One three two seven, good day, Qatari one one niner.', '132.7, good day, Qatari 119']],
-    [['bg3', `${TA}Sunturk seven two, established localizer three five left.`, 'Sunturk 72, established localizer 35L'],
-      ['ctl', 'Sunturk seven two, uh, continue approach, contact Tower one one eight decimal three.', 'Sunturk 72, continue approach, contact Tower 118.3']],
-    [['ctl', 'All stations, Istanbul Approach, information Lima now current, QNH one zero one two.', 'All stations, information Lima now current, QNH 1012']],
+    [['bgt2', `${TA}Sunturk seven two, mmm, established localizer three five left.`, 'Sunturk 72, established localizer 35L'],
+      ['ctl', 'Sunturk seven two, eee, continue approach, ııı... contact Tower one one eight decimal three, iyi günler.', 'Sunturk 72, continue approach, contact Tower 118.3, iyi günler']],
+    [['ctl', 'All stations, Istanbul Approach, eee, information Lima now current, ııı... QNH one zero one two.', 'All stations, information Lima now current, QNH 1012']],
     [['bg8', '[British accent] Istanbul, Speedbird six seven, say again?', 'Istanbul, Speedbird 67, say again?'],
-      ['ctl', 'Speedbird six seven, climb flight level two one zero.', 'Speedbird 67, climb FL210'],
+      ['ctl', 'Speedbird six seven, eee, climb flight level two one zero.', 'Speedbird 67, climb FL210'],
       ['bg8', '[British accent] Two one zero, Speedbird six seven.', 'FL210, Speedbird 67']],
-    [['ctl', 'Anatolia five one, expect ILS runway three four left, uh, number three.', 'Anatolia 51, expect ILS runway 34L, number 3'],
-      ['bg7', `${TA}Expect three four left, Anatolia five one.`, 'Expect 34L, Anatolia 51']],
+    [['ctl', 'Anatolia five one, ııı... expect ILS runway three four left, eee, number three.', 'Anatolia 51, expect ILS runway 34L, number 3'],
+      ['bgt2', `${TA}Eee, expect three four left, Anatolia five one.`, 'Expect 34L, Anatolia 51']],
   ],
   sf: [
     [['bg5', 'NorCal Approach, United fifteen forty-two, level one two thousand, with Kilo.', 'NorCal Approach, United 1542, level 12,000, with Kilo'],
@@ -223,26 +284,30 @@ export function radioClips(map, ends = []) {
   const out = [];
   const add = (id, role, text, show) => out.push({ id, role, text: (VOICE_TAGS[role] || '') + text, show });
   const fq = (f) => sayDigits(f, icao);
+  const I = map === 'ist';
+  const h = (ist, other) => (I ? ist : other);              // İstanbul's wording (more fillers, a Turkish good-bye)
   // call signs: each controller voice, and the pilot voice of the category (the display-team liveries: fighters)
   const signs = Object.entries(PLAYER_CALLSIGNS[map] || {}).flatMap(([cat, l]) => l.map((c) => [cat, c]));
   for (const c of Object.values(LIVERY_CALLSIGNS)) signs.push(['fighter', c]);
   for (const [cat, c] of signs) {
-    add(`cs_${c.key}_twr`, T, `${c.say},`, c.show);
-    add(`cs_${c.key}_app`, A, `${c.say},`, c.show);
-    add(`${PILOT_ROLE[cat]}cs_${c.key}`, PILOT_ROLE[cat], `${c.say}.`, c.show);
+    const pr = PILOT_ROLE[cat];
+    const ctlSay = (I && c.trCtl) || c.say, pilSay = (I && pr !== PILOT_ROLE.airliner && c.tr) || c.say;
+    add(`cs_${c.key}_twr`, T, `${ctlSay},`, c.show);
+    add(`cs_${c.key}_app`, A, `${ctlSay},`, c.show);
+    add(`${pr}cs_${c.key}`, pilotVoice(map, pr), `${pilSay}.`, c.show);
   }
   const D = S.departure, P = S.approach;
-  add('dep_a', T, `contact ${D.name}, ${fq(D.freq)}, good day.`, `Contact ${D.name} ${D.freq}, good day`);
-  add('dep_b', T, `uh, contact Departure, ${fq(D.freq)}.`, `Contact Departure ${D.freq}`);
-  add('radar_a', A, `${D.name}, radar contact, ${icao ? 'climb' : 'climb and maintain'} flight level one two zero.`, `${D.name}, radar contact, ${icao ? 'climb' : 'climb and maintain'} FL120`);
-  add('radar_b', A, `${D.name}, radar contact, uh, resume own navigation.`, `${D.name}, radar contact, resume own navigation`);
-  for (const [id, say, show] of TRAFFIC) add(id, A, say, show);
+  add('dep_a', T, h(`eee, contact ${D.name}, ${fq(D.freq)}, good day.`, `contact ${D.name}, ${fq(D.freq)}, good day.`), `Contact ${D.name} ${D.freq}, good day`);
+  add('dep_b', T, h(`ııı... contact Departure, eee, ${fq(D.freq)}, iyi uçuşlar.`, `uh, contact Departure, ${fq(D.freq)}.`), h(`Contact Departure ${D.freq}, iyi uçuşlar`, `Contact Departure ${D.freq}`));
+  add('radar_a', A, h(`${D.name}, eee, radar contact, climb flight level one two zero.`, `${D.name}, radar contact, ${icao ? 'climb' : 'climb and maintain'} flight level one two zero.`), `${D.name}, radar contact, ${icao ? 'climb' : 'climb and maintain'} FL120`);
+  add('radar_b', A, h(`${D.name}, radar contact, ııı... eee, resume own navigation.`, `${D.name}, radar contact, uh, resume own navigation.`), `${D.name}, radar contact, resume own navigation`);
+  for (const [id, say, show] of TRAFFIC) add(id, A, h(TRAFFIC_IST_SAY[id], say), show);
   for (const [k, a] of Object.entries(S.airports)) {
     const lc = k.toLowerCase();
-    add(`twr_${lc}_a`, A, `${P.name}, contact ${a.tower}, ${fq(a.twr)}.`, `${P.name}, contact ${a.tower} ${a.twr}`);
-    add(`twr_${lc}_b`, A, `uh, contact ${a.tower} now, ${fq(a.twr)}, good day.`, `Contact ${a.tower} ${a.twr}, good day`);
-    add(`vac_${lc}_a`, T, `vacate left when able, contact Ground, ${fq(a.gnd)}.`, `Vacate left when able, contact Ground ${a.gnd}`);
-    add(`vac_${lc}_b`, T, `uh, vacate at the next available, Ground ${fq(a.gnd)}, good day.`, `Vacate at the next available, Ground ${a.gnd}, good day`);
+    add(`twr_${lc}_a`, A, h(`${P.name}, eee, contact ${a.tower}, ııı... ${fq(a.twr)}.`, `${P.name}, contact ${a.tower}, ${fq(a.twr)}.`), `${P.name}, contact ${a.tower} ${a.twr}`);
+    add(`twr_${lc}_b`, A, h(`ııı... contact ${a.tower} now, ${fq(a.twr)}, eee, iyi günler.`, `uh, contact ${a.tower} now, ${fq(a.twr)}, good day.`), h(`Contact ${a.tower} ${a.twr}, iyi günler`, `Contact ${a.tower} ${a.twr}, good day`));
+    add(`vac_${lc}_a`, T, h(`eee, vacate left when able, ııı... contact Ground, ${fq(a.gnd)}.`, `vacate left when able, contact Ground, ${fq(a.gnd)}.`), `Vacate left when able, contact Ground ${a.gnd}`);
+    add(`vac_${lc}_b`, T, h(`ııı... vacate at the next available, eee, Ground ${fq(a.gnd)}, iyi günler.`, `uh, vacate at the next available, Ground ${fq(a.gnd)}, good day.`), h(`Vacate at the next available, Ground ${a.gnd}, iyi günler`, `Vacate at the next available, Ground ${a.gnd}, good day`));
   }
   const idents = new Set();
   for (const e of ends) {
@@ -250,15 +315,17 @@ export function radioClips(map, ends = []) {
     if (!a) continue;
     const rw = sayRunway(e.ident);
     idents.add(e.ident);
-    add(toClipId(e.icao, e.ident, 'a'), T, `${a.tower}, wind calm, runway ${rw}, cleared for takeoff.`, `${a.tower}, wind calm, runway ${e.ident}, cleared for takeoff`);
-    add(toClipId(e.icao, e.ident, 'b'), T, `${a.tower}, uh, runway ${rw}, wind calm, cleared for takeoff.`, `${a.tower}, runway ${e.ident}, wind calm, cleared for takeoff`);
+    add(toClipId(e.icao, e.ident, 'a'), T, h(`${a.tower}, eee, wind calm, runway ${rw}, ııı... cleared for takeoff.`, `${a.tower}, wind calm, runway ${rw}, cleared for takeoff.`), `${a.tower}, wind calm, runway ${e.ident}, cleared for takeoff`);
+    add(toClipId(e.icao, e.ident, 'b'), T, h(`${a.tower}, ııı... runway ${rw}, wind calm, mmm, cleared for takeoff.`, `${a.tower}, uh, runway ${rw}, wind calm, cleared for takeoff.`), `${a.tower}, runway ${e.ident}, wind calm, cleared for takeoff`);
     if (e.landing === false) continue;
-    add(ldClipId(e.icao, e.ident, 'a'), T, `${a.tower}, runway ${rw}, wind calm, cleared to land.`, `${a.tower}, runway ${e.ident}, wind calm, cleared to land`);
-    add(ldClipId(e.icao, e.ident, 'b'), T, `${a.tower}, wind calm, runway ${rw}, cleared to land, uh, number one.`, `${a.tower}, wind calm, runway ${e.ident}, cleared to land, number one`);
+    add(ldClipId(e.icao, e.ident, 'a'), T, h(`${a.tower}, eee, runway ${rw}, wind calm, ııı... cleared to land.`, `${a.tower}, runway ${rw}, wind calm, cleared to land.`), `${a.tower}, runway ${e.ident}, wind calm, cleared to land`);
+    add(ldClipId(e.icao, e.ident, 'b'), T, h(`${a.tower}, wind calm, ııı... runway ${rw}, cleared to land, eee, number one.`, `${a.tower}, wind calm, runway ${rw}, cleared to land, uh, number one.`), `${a.tower}, wind calm, runway ${e.ident}, cleared to land, number one`);
   }
   for (const p of Object.values(PILOT_ROLE)) {
-    for (const [id, say, show] of PILOT(map)) add(p + id.slice(1), p, say, show);      // p_clr_to_a → pa_clr_to_a
-    if (p !== PILOT_ROLE.helicopter) for (const ident of idents) add(`${p}_${runwayClipId(ident)}`, p, `${sayRunway(ident)},`, ident);   // (a helicopter reads back without the runway)
+    const v = pilotVoice(map, p);
+    for (const [id, say, show] of PILOT(map, p)) add(p + id.slice(1), v, say, show);      // p_clr_to_a → pa_clr_to_a
+    // (a helicopter reads back without the runway; İstanbul's fighter pilot reads it in Turkish: "üç dört sol")
+    if (p !== PILOT_ROLE.helicopter) for (const ident of idents) add(`${p}_${runwayClipId(ident)}`, v, `${I && p === PILOT_ROLE.fighter ? sayRunwayTr(ident) : sayRunway(ident)},`, ident);
   }
   (BACKGROUND[map] || []).forEach((ex, i) => ex.forEach(([role, say, show], j) => {
     out.push({ id: `bg${i + 1}_${j + 1}`, role: role === 'ctl' ? A : role, text: (role === 'ctl' ? VOICE_TAGS[A] : '') + say, show });

@@ -7,7 +7,7 @@
 //   input → [oxygen mask: low-pass 2.6 kHz + 850 Hz cavity peak, the fighter pilot]
 //         → high-pass 300 Hz ×2 → low-pass 3 kHz → compressor (4:1, fast) → soft clip (tanh) → low-pass 3 kHz
 //         → presence peak 1.8 kHz → fading (slow level swing; distant background stations: deeper, short drop-outs)
-//         → level → [duck] → ATC bus
+//         → level → [duck] → ATC bus   (carrier hiss and static crackle enter at the soft clipper)
 // The first ~50 ms of a transmission are swallowed (the carrier comes up a moment after the key). Per role: the
 // controllers and the background pilots are 'far' (more drive and hiss), the player's own read-back is the cleaner
 // sidetone. One frequency: one transmission at a time, the player's exchanges before the background, the background
@@ -16,17 +16,19 @@
 // A player message dropped unheard (expired, a clip missing, stopped) calls its onDrop: the logic gives it again.
 // onCaption({ who, text, dur }) for each transmission that starts (the HUD's radio caption line).
 const COLOR = {
-  ctl: { hp: 300, lp: 3000, drive: 2.4, peak: 4, level: 0.48, hiss: 0.016, fade: 0.12, drop: 0 },
-  bg: { hp: 340, lp: 2800, drive: 3.0, peak: 5, level: 0.36, hiss: 0.024, fade: 0.32, drop: 0.55 },
-  pilot: { hp: 280, lp: 3200, drive: 1.6, peak: 2, level: 0.5, hiss: 0.006, fade: 0, drop: 0 },
-  mask: { hp: 280, lp: 3000, drive: 1.8, peak: 2, level: 0.55, hiss: 0.006, fade: 0, drop: 0, mask: true },
+  // hiss: the carrier noise under the speech; crk: the static crackle (pops and short bursts, the user asked for an
+  // audible "cızırtı"); both go into the soft clipper, so they saturate with the voice like a real AM receiver
+  ctl: { hp: 300, lp: 3000, drive: 2.6, peak: 4, level: 0.48, hiss: 0.042, crk: 0.34, fade: 0.12, drop: 0 },
+  bg: { hp: 340, lp: 2800, drive: 3.2, peak: 5, level: 0.36, hiss: 0.06, crk: 0.5, fade: 0.32, drop: 0.55 },
+  pilot: { hp: 280, lp: 3200, drive: 1.8, peak: 2, level: 0.5, hiss: 0.018, crk: 0.12, fade: 0, drop: 0 },
+  mask: { hp: 280, lp: 3000, drive: 2.0, peak: 2, level: 0.55, hiss: 0.018, crk: 0.12, fade: 0, drop: 0, mask: true },
 };
-const PART_GAP = 0.06, KEY_LEAD = 0.07, SWALLOW = 0.05, TX_GAP_MIN = 0.6, TX_GAP_MAX = 1.2, TAIL = 0.17;
+const PART_GAP = 0.06, KEY_LEAD = 0.07, SWALLOW = 0.05, TX_GAP_MIN = 0.6, TX_GAP_MAX = 1.2, TAIL = 0.26;
 const MAX_WAIT = { player: 20, bg: 6 };
 
 export function createRadioPlayer({ ctx, out, getBuffer, dir, alertActive = () => false, rng = Math.random, onCaption = null }) {
   const chains = {};
-  let master = null, noise = null;
+  let master = null, noise = null, crackle = null;
   const queue = [];
   let cur = null;            // { msg, i (tx index), endAt, srcs[], loading, loadAt, bufs, due }
   let nextFree = 0;          // earliest start of the next transmission
@@ -41,6 +43,21 @@ export function createRadioPlayer({ ctx, out, getBuffer, dir, alertActive = () =
     const d = noise.getChannelData(0);
     let s = 0x2545f491;
     for (let i = 0; i < n; i++) { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; d[i] = ((s >>> 0) / 4294967296) * 2 - 1; }
+    // static crackle, 2 s (looped from a random point): sparse pops (≈ 25 a second, 1–3 ms decaying noise) and a few
+    // short dense bursts (60–200 ms) like a bad contact or a distant spark
+    const sr = ctx.sampleRate, m = Math.round(sr * 2);
+    crackle = ctx.createBuffer(1, m, sr);
+    const q = crackle.getChannelData(0);
+    const u = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
+    const pop = (at, amp) => {
+      const len = Math.round(sr * (0.001 + 0.002 * u())), sign = u() < 0.5 ? -1 : 1;
+      for (let j = 0; j < len && at + j < m; j++) q[at + j] += sign * amp * (0.4 + 0.6 * u()) * Math.exp(-4 * j / len);
+    };
+    for (let k = 0; k < 50; k++) pop(Math.floor(u() * m), 0.25 + 0.75 * u() * u());
+    for (let b = 0; b < 3; b++) {
+      const at = Math.floor(u() * (m - sr * 0.2)), len = Math.round(sr * (0.06 + 0.14 * u()));
+      for (let k = 0; k < len * 0.03; k++) pop(at + Math.floor(u() * len), 0.2 + 0.5 * u());
+    }
   }
   const curve = (drive) => {
     const c = new Float32Array(1024), k = Math.tanh(drive);
@@ -68,7 +85,10 @@ export function createRadioPlayer({ ctx, out, getBuffer, dir, alertActive = () =
     const hissBp = bq('bandpass', 1500, 0.6);
     const hiss = ctx.createGain(); hiss.gain.value = 0;
     hissBp.connect(hiss).connect(sh);
-    return (chains[kind] = { input, hissBp, hiss, fade, C });
+    const crkHp = bq('highpass', 600, 0.7);
+    const crk = ctx.createGain(); crk.gain.value = 0;
+    crkHp.connect(crk).connect(sh);
+    return (chains[kind] = { input, hissBp, hiss, crkHp, crk, fade, C });
   }
 
   function say(msg) {
@@ -124,10 +144,19 @@ export function createRadioPlayer({ ctx, out, getBuffer, dir, alertActive = () =
     const H = ch.hiss.gain;
     H.cancelScheduledValues(t0);
     H.setValueAtTime(0, t0); H.linearRampToValueAtTime(C.hiss, t0 + 0.01);
-    H.setValueAtTime(C.hiss, t); H.linearRampToValueAtTime(C.hiss * 9, t + 0.012); H.exponentialRampToValueAtTime(0.0005, t + TAIL);
+    H.setValueAtTime(C.hiss, t); H.linearRampToValueAtTime(Math.min(0.3, C.hiss * 7), t + 0.012); H.exponentialRampToValueAtTime(0.0005, t + TAIL);
     H.setValueAtTime(0, t + TAIL + 0.01);
     hs.start(t0, rng() * 0.9); hs.stop(t + TAIL + 0.03); srcs.push(hs);
     hs.onended = () => { try { hs.disconnect(); } catch { /* */ } };
+    // static crackle over the whole transmission and its squelch tail
+    const cs = ctx.createBufferSource(); cs.buffer = crackle; cs.loop = true;
+    cs.connect(ch.crkHp);
+    const K = ch.crk.gain;
+    K.cancelScheduledValues(t0);
+    K.setValueAtTime(0, t0); K.linearRampToValueAtTime(C.crk, t0 + 0.01);
+    K.setValueAtTime(C.crk, t + TAIL * 0.6); K.linearRampToValueAtTime(0, t + TAIL);
+    cs.start(t0, rng() * 1.9); cs.stop(t + TAIL + 0.03); srcs.push(cs);
+    cs.onended = () => { try { cs.disconnect(); } catch { /* */ } };
     c.srcs = srcs;
     if (onCaption && tx.cap) { try { onCaption({ who: tx.who || (tx.role === 'pilot' ? 'you' : 'atc'), text: tx.cap, dur: t + TAIL - t0, kind: c.msg.kind }); } catch { /* */ } }
     return t + TAIL;
@@ -186,7 +215,7 @@ export function createRadioPlayer({ ctx, out, getBuffer, dir, alertActive = () =
       }
       if (alert && cur.pend && now < cur.startAt) {         // an alert in the last moment before key-up: wait again
         for (const s of cur.srcs) { try { s.stop(); } catch { /* */ } }
-        for (const k in chains) { const H = chains[k].hiss.gain; H.cancelScheduledValues(0); H.value = 0; }
+        for (const k in chains) for (const G of [chains[k].hiss.gain, chains[k].crk.gain]) { G.cancelScheduledValues(0); G.value = 0; }
         cur.bufs = cur.pend; cur.pend = null; cur.srcs = []; cur.endAt = Infinity;
         return;
       }
@@ -204,7 +233,7 @@ export function createRadioPlayer({ ctx, out, getBuffer, dir, alertActive = () =
   function stop() {
     const msgs = queue.splice(0);
     if (cur) { msgs.push(cur.msg); for (const s of cur.srcs) { try { s.stop(); } catch { /* */ } } cur = null; }
-    for (const k in chains) { const H = chains[k].hiss.gain; H.cancelScheduledValues(0); H.value = 0; const F = chains[k].fade.gain; F.cancelScheduledValues(0); F.value = 1; }
+    for (const k in chains) { for (const G of [chains[k].hiss.gain, chains[k].crk.gain]) { G.cancelScheduledValues(0); G.value = 0; } const F = chains[k].fade.gain; F.cancelScheduledValues(0); F.value = 1; }
     for (const m of msgs) dropped(m, 'stopped');
     if (onCaption) { try { onCaption(null); } catch { /* */ } }   // the caption of a cut transmission goes too
   }

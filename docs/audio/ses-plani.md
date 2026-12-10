@@ -353,3 +353,27 @@ fraseoloji), LiveATC kayıtlarının yapısı (yalnız özellik çıkarıldı, s
   Telemetri kodu: açık 1 (eskisiyle aynı), az 2, kapalı 0. `build_all.py --only` mevcut manifesti koruyor.
 
 Örnekler: `…/side-session-notes/local_cde3a745-…/ses-deneme-2/` (`tools/audio/gen_radio_trial2.py`).
+
+### 3. tur: Türk aksanı, yarı Türkçe, cızırtı (kullanıcı geri bildirimi, 2026-12-10)
+
+Kullanıcı ikinci üretimi beğenmedi. Kendi sözü: "türk birisi ingilizce konuşuyor gibi … türk yıldızları ve solotürk'ü
+uçuran türkler … yarı türkçe yarı ingilizce … cızırtı falan da ekle. eeee, ıııı, mmmm gibi takılma daha da çok olsun."
+
+- **Sesler.** İkinci üretimde İstanbul kontrolörleri İngiliz aksanlı hazır seslerdi (Daniel, George); `[Turkish
+  accent]` etiketi bunu yenemedi. Pilot seslerinde ise etiket hiç yoktu. Şimdi İstanbul'un bütün rolleri ElevenLabs
+  Voice Design ile yazılı tariften üretilmiş kurgusal Türk sesleri (`tools/audio/design_voices.py`). Kimsenin kaydı ya
+  da klonu yok. Roller: kule, yaklaşma, havayolu kaptanı, savaş ve gösteri pilotu, helikopter pilotu, arka planda iki
+  Türk pilot. Seçim ölçüsü: STT'nin İngilizce olasılığının düşük olması (aksan güçlü) ve metnin doğru çıkması.
+  Örnekler: kule 0,73, kaptan 0,35, eski hazır ses ≈ 0,9.
+- **Yarı Türkçe.** Savaş jeti, gösteri takımı (SOLOTÜRK, Yıldız Lider) ve helikopter pilotunun okuma gerisi yarı
+  Türkçe ("Tamam, eee, cleared for takeoff, üç dört sol, Kartal iki bir"). Kendi çağrı işaretini ve pisti Türkçe
+  söylüyor. Havayolu kaptanı İngilizce konuşuyor, Türkçe dolgu ve "iyi günler" kullanıyor. Kontrolör ICAO
+  İngilizcesinde kalıyor, vedada "iyi uçuşlar" ya da "iyi günler" diyor. Altyazı söylenen Türkçe sözcükleri
+  gösteriyor.
+- **Duraksama.** İstanbul'da her kontrolör ve pilot cümlesinde en az bir "eee", "ııı…" ya da "mmm" var. Yazımın etkisi
+  süreyle ölçüldü. Aynı cümleye "eee," +0,5 sn, "ııı..." +0,65 sn, "mmm," +0,75 sn ekledi: hepsi gerçekten
+  seslendiriliyor.
+- **Cızırtı.** Canlı zincirde taşıyıcı hışırtısı yaklaşık 2,5–3 kat arttı. Yeni çıtırtı katmanı eklendi: saniyede
+  yaklaşık 25 kısa patlama ve iletim başına birkaç yoğun cızırtı patlaması. İkisi de yumuşak kırpıcıya giriyor ve
+  sesle birlikte doyuyor. Squelch kuyruğu 0,26 sn.
+- **San Francisco** değişmedi. Metinleri birebir aynı, klipler TTS önbelleğinden geldi (0 karakter).
