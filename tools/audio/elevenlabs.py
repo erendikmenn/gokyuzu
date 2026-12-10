@@ -22,6 +22,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 CACHE = os.path.join(ROOT, 'data', 'sf', 'raw', 'elevenlabs')
 SR_OUT = 48000
 _chars_used = 0
+_sfx_seconds = 0.0
 
 
 def _key():
@@ -101,11 +102,18 @@ def tts(text, voice_id, model='eleven_multilingual_v2', stability=0.8, similarit
     return signal.resample_poly(pcm, 160, 147)        # 44.1 kHz → 48 kHz
 
 
-def sound_effect(text, duration, prompt_influence=0.6, tag='sfx'):
-    """ElevenLabs sound-effects generation → float samples at 48 kHz (MP3 cached under data/sf/raw/elevenlabs/sfx)."""
+def sound_effect(text, duration, prompt_influence=0.6, tag='sfx', model=None, loop=False):
+    """ElevenLabs sound-effects generation → float samples at 48 kHz (MP3 cached under data/sf/raw/elevenlabs/sfx).
+
+    model: None (the API default, eleven_text_to_sound_v2: the only one that makes seamless loops) or
+    'eleven_text_to_sound_v3'. loop: a seamlessly looping effect (v2). Cost: 40 credits per second of duration."""
     import subprocess
     import tempfile
     body = {'text': text, 'duration_seconds': duration, 'prompt_influence': prompt_influence}
+    if model:                       # (only non-default keys enter the body, so earlier cache hashes stay valid)
+        body['model_id'] = model
+    if loop:
+        body['loop'] = True
     h = hashlib.sha1(json.dumps(body, sort_keys=True).encode()).hexdigest()[:20]
     d = os.path.join(CACHE, 'sfx')
     os.makedirs(d, exist_ok=True)
@@ -114,6 +122,8 @@ def sound_effect(text, duration, prompt_influence=0.6, tag='sfx'):
         raw = _request('POST', '/sound-generation', body, accept='audio/mpeg')
         with open(path, 'wb') as fh:
             fh.write(raw)
+        global _sfx_seconds
+        _sfx_seconds += duration
         with open(os.path.join(d, 'index.jsonl'), 'a') as fh:
             fh.write(json.dumps({'file': os.path.basename(path), **body}) + '\n')
     with tempfile.TemporaryDirectory() as td:
@@ -127,6 +137,11 @@ def sound_effect(text, duration, prompt_influence=0.6, tag='sfx'):
 
 def chars_used():
     return _chars_used
+
+
+def sfx_seconds():
+    """Seconds of sound effects generated (not cached) in this process: × 40 = credits."""
+    return _sfx_seconds
 
 
 if __name__ == '__main__':

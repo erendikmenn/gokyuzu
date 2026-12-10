@@ -1,0 +1,278 @@
+# Ses planı: daha gerçekçi motor, kokpit ve telsiz sesleri
+
+Durum: araştırma ve ilk deneme seti (2026-12-10). Uygulama aşamaları en altta.
+
+## 1. Mevcut durum
+
+Gökyüzü'nün ses sistemi sanıldığından çok daha ileri. Eksikler büyük ölçüde **telsiz (ATC)** ve **başka uçaklar**
+tarafında. Motor ve uyarı tarafı zaten fiziksel bir modelle çalışıyor.
+
+### Kod
+
+| Dosya | Görev |
+|---|---|
+| `src/audio/index.js` (1520 satır) | Web Audio karıştırıcı: uçak başına emitter grafiği, kokpit ve dış yol, uyarı sesleri ve ses kuyruğu, olay sesleri, flare, sonik patlama |
+| `src/audio/profiles/<uçak>.js` | Uçak tipi profilleri: katmanlar, emitter konumları, kokpit filtresi, uyarı sistemleri |
+| `src/audio/alertlogic.js` | Gerçek uyarı sistemlerinin öykünmesi: Honeywell EGPWS 1–6. modlar, A320 FWC, 737 aural warning, F-16 VMS ("Betty"), F-22 ICAWS, UH-60 VWS |
+| `src/audio/alert-prefs.js` | Sesli uyarı filtresi (`all` / `critical` / `off`) ve uyarı tonları açık/kapalı |
+| `tools/audio/*.py` | Çevrimdışı sentez (`synth.py`, `dsp.py`, `gen_*.py`), ElevenLabs istemcisi (`elevenlabs.py`), M4A kodlama (`encode.py`) |
+
+Uçak tipleri profil dosyalarıyla ayrılıyor. `category` alanı `fighter`, `airliner` ya da `helicopter` olabiliyor.
+
+- **F-16** (F110): `fighterEngineLayers('f16')` kullanılıyor. Katmanlar: 3 whine (lo/mid/hi, N1'e göre çapraz geçiş ve
+  pitch), roar lo/hi (arkaya yönlü, alçak geçiren filtre güce bağlı), afterburner, rumble, ECS, yüksek g'de nefes.
+- **NF-5** (2 × J85): F-16 kayıtları ×1,18 pitch, iki motor. **F-22** (2 × F119): kendi `f22/` dosyaları.
+- **A320neo** (LEAP-1A) ve **B737** (CFM56-7B): `airlinerEngineLayers` kullanılıyor. Katmanlar: 3 fan tonu, buzzsaw
+  (N1 > %80), jet lo/hi, reverser, APU.
+- **UH-60**: rotor, slap, kuyruk rotoru, türbin, dişli kutusu katmanları. Korunacak.
+- **Ortak katmanlar**: dış rüzgâr (q'ya bağlı), kokpit rüzgârı (transonik buffet, süpersonik sessizlik), buffet,
+  iniş takımı sürtünmesi ve motoru, tekerlek yuvarlanması, fren gıcırtısı, flap ve kanopi motorları, aviyonik fanı.
+
+### Uzamsal model (zaten var)
+
+- **Gecikmeli zaman (retarded time).** Emitter başına uçağın konum geçmişinden yayılma anı çözülüyor, `DelayNode`
+  bu gecikmeyle sürülüyor. Doppler, yayılma gecikmesi ve geçiş zamanlaması bu yüzden fiziksel olarak doğru çıkıyor.
+  Süpersonikte kesişim tarama ve ikiye bölme ile bulunuyor.
+- 1/r zayıflama, mesafeye bağlı hava soğurması (alçak geçiren filtre) ve uzakta atmosferik türbülans "swish"i.
+- Emitter yönelimi: fan tonları önde, jet gürültüsü arkada (`REAR_PTS` tablosu, jet ekseninde koyulaşma).
+- Yer yansıması (görüntü kaynağı): geçişte tarak filtre "flanger"ı. Mach konisi kapısı ve sonik patlama.
+- `PannerNode` şu an `equalpower`. HRTF kullanılmıyor.
+- Kokpit görünümünde dış yol uyutuluyor. Motor sesi stereo pan ve iki kademe alçak geçiren filtreden geçiyor, kanopi
+  açılınca filtre açılıyor.
+
+### Performans önlemleri (zaten var)
+
+- Hedef seviyesinin 1,5 sn boyunca −80 dB altında kalan döngüler grafikten ayrılıyor. Seyirde döngülerin yaklaşık
+  yarısı uyuyor.
+- Sessiz ya da duraklatılmış oyunda ve ana ses 0 iken `AudioContext` askıya alınıyor.
+- Telefonda kademeli çözme var: önce uçağın kendi motoru, 5 sn sonra ortak katmanlar, 10 sn sonra uyarılar.
+- Dosyalar M4A/AAC (WAV'a göre yaklaşık 8 kat küçük). Döngüler koruma bölgeli `loopStart`/`loopEnd` ile kesintisiz
+  çalıyor. Manifest LUFS normalizasyonu yapıyor.
+
+### Varlıklar
+
+`assets/audio/` git'te yok, asset pack'te duruyor: 190 dosya, 5,9 MB. Altında `a320neo/`, `b737/`, `common/`, `f16/`,
+`f22/`, `uh60/` klasörleri var. Her ses manifestte `dur`, `lufs`, `peak`, `loopStart`/`loopDur` ve içerik hash'iyle
+kayıtlı. Sesli uyarılar daha önce ElevenLabs premade seslerle üretilmiş (Sarah, Bill, Eric, Adam). A320 cavalry
+charge ve 737 wailer FlightGear'dan alınmış (GPL-2.0, `CREDITS.txt`).
+
+### Ayarlar
+
+`src/core/settings.js`:
+
+- `volumes`: `{ master: 0.9, engine: 1, voice: 1, atc: 0.8, ambient: 0.8 }`. Ses sistemi bunların karesini uyguluyor
+  (algısal eğri).
+- `muted`, `alerts.voice`, `alerts.chimes`, `alerts.hud`, `alerts.reduceFlash`.
+- `atc: true` ("automatic ATC radio in solo mode").
+
+Ayarlar panelinde (`src/ui/panels.js`) beş sürgü zaten var: Genel ses, Motor, Uyarılar, Telsiz (ATC), Ortam.
+Kontroller bölümünde de "Otomatik ATC telsizi" anahtarı duruyor.
+
+**Ancak telsizi çalan bir modül yok.** `G.atc` bus'ı ve `api.atcInput` hazır, ama hiçbir şey bağlanmamış. Telsiz
+sürgüsü ve anahtarı şu an hiçbir şeyi değiştirmiyor.
+
+### Eksikler (özet)
+
+1. **Telsiz / ATC**: tamamen eksik. En büyük kazanç burada.
+2. **Başka uçaklar**: oyunda yapay zekâ trafiği ya da kol uçağı yok. Ses sistemi tek bir örnekle (oyuncunun uçağı)
+   çalışıyor, uzamsal ses havuzu ve voice stealing de yok.
+3. **Motor dokusu**: savaş jetlerinde yüksek itkideki "crackle" (şok kaynaklı çatırtı) ayrı bir katman değil.
+   Afterburner yakılmasında "boğuk patlama + uğultu" yalnız tek seferlik bir ses. Telefon hoparlöründe alçak frekans
+   (rumble < 100 Hz) duyulmuyor, bunu telafi eden bir harmonik katman yok.
+4. **Kokpit**: F-16 flare sayacı için Betty'nin "COUNTER" / "CHAFF FLARE" uyarıları yok (flare özelliği yeni). Otopilot
+   bağlanınca yalnız bir tık sesi var.
+5. **Ayarlar**: "Telsiz: açık / az / kapalı" seçeneği yok. Var olan anahtar Kontroller bölümünde ve boolean.
+
+## 2. Gerçek dünya referansı
+
+### Turbofan ve turbojet ses bileşenleri
+
+| Bileşen | Kaynak | Karakter | Neye bağlı |
+|---|---|---|---|
+| Fan tonu (BPF) | Fan kanatlarının geçiş frekansı = kanat sayısı × N1 devri. LEAP-1A 18 kanat, CFM56-7B 24 kanat | 1–4 kHz arası belirgin ton ve harmonikleri, öne yönlü | N1 |
+| Buzzsaw (çoklu saf tonlar) | Kanat ucu süpersonik olunca (yaklaşık N1 > %80–85) her kanadın şok dalgası. Kanatlar arasındaki küçük farklar şaft frekansının tüm harmoniklerini üretiyor | Kalkışta kabinden ve önden duyulan "testere" | N1, kalkış gücü |
+| Kompresör/türbin whine | Yüksek basınç kademeleri (N2) | Yüksek frekans, rölantide baskın, savaş jetinin "ıslığı" | N2 ≈ N1 ile ilişkili |
+| Jet karışım gürültüsü | Egzoz jeti ile hava arasındaki türbülans. Lighthill: güç ∝ U⁸ | Geniş bantlı kükreme, tepe 100–500 Hz. Jet eksenine 140–150°'de en güçlü | Egzoz hızı ≈ güç |
+| Crackle | Yüksek egzoz hızında şok benzeri ani basınç sıçramaları (Gee ve ark., askerî jet ölçümleri) | Yırtılma, çatırtı. F-16 ve F-22'de tam güç ve AB'de baskın | Güç > %90, AB |
+| Afterburner | Ek yanma: düşük frekans uğultusu, yanma gürültüsü, ilk tutuşmada "whump" | Çok güçlü alçak bas, gövdeyi titreten | AB kademesi |
+| Yanma gürültüsü | Yanma odası | Düşük frekans, maskelenir | Yakıt akışı |
+| Spool-up/down | Rotor ataleti: büyük turbofan rölantiden kalkış gücüne 5–8 sn. Savaş jeti (F110) yaklaşık 4 sn | Pitch kayması | FDM'nin N1 tepkisi (zaten modelde) |
+| Gövde ("airframe") gürültüsü | Flap ve slat kenarları, iniş takımı | İnişte geniş bant | Hız, flap, takım |
+
+### Kokpit içi ve dışı
+
+- **Airliner kokpiti** motorlardan uzakta. Baskın ses, hızla artan sınır katmanı akışı (yaklaşık 70–80 dBA). Motor
+  sesi kalkışta duyuluyor (buzzsaw), seyirde neredeyse yok. Aviyonik fanları sürekli bir zemin oluşturuyor.
+- **Savaş jeti kokpiti**: kask ve kanopi yüzünden motor boğuk duyuluyor (≈ 1–2 kHz üstü kesik). ECS (iklimlendirme)
+  tıslaması ve yüksek hızda kanopi rüzgârı baskın. Süpersonikte motor sesi öne ulaşmadığı için kokpit görece sessiz.
+  Yüksek g'de pilot nefesi duyuluyor.
+- **Dışarıda** yönelim belirleyici. Öne fan tonları, arkaya jet kükremesi yayılıyor. Yanından geçen bir uçakta önce
+  ıslık, sonra Doppler ile düşen kükreme ve yer yansıması duyuluyor.
+
+Mevcut model bunların hepsini kapsıyor (`interior`, `dir`, `aftDb`, `supersonicQuiet`, `breath`).
+
+### Doppler, mesafe, yön
+
+- Doppler oranı `c / (c − v_r)`. Tek gecikme hattıyla doğru yapılırsa hem pitch hem varış zamanı doğru çıkar.
+  Gökyüzü bunu zaten yapıyor. Web Audio'nun eski `setVelocity` Doppler'i kaldırıldı, gecikme hattı doğru yöntem.
+- Mesafe zayıflaması: serbest alanda 1/r (−6 dB / mesafe ikiye katlanması). Hava soğurması yüksek frekansları
+  km başına onlarca dB kırpıyor (ISO 9613-1), mevcut alçak geçiren eğri buna yakın.
+- Yön: `equalpower` panner kulaklıkta ön/arka ve yukarı/aşağı ayrımı yapamıyor. `HRTF` bunu yapıyor ama emitter
+  başına yaklaşık 2 konvolüsyon maliyeti getiriyor (Chrome'da HRTFPanner FFT konvolüsyon). Öneri: masaüstünde ve
+  kulaklıkta yalnız en yakın 1–2 kaynak için HRTF, geri kalanı `equalpower`. Telefonda her zaman `equalpower`.
+
+### Kokpit uyarıları (zaten var olanlar)
+
+- EGPWS: SINK RATE, PULL UP, TERRAIN, DON'T SINK, TOO LOW GEAR/FLAPS/TERRAIN, GLIDESLOPE, BANK ANGLE, irtifa anonsları.
+- A320: cavalry charge (otopilot ayrılma), single chime, C-chord, CRC, STALL, SPEED SPEED SPEED, RETARD.
+- 737: wailer, stick shaker, clacker, takım kornası, irtifa uyarısı.
+- F-16 VMS ("Bitching Betty"): WARNING, CAUTION, ALTITUDE, BINGO, PULL UP, LG kornası, düşük hız tonu.
+- F-22 ICAWS ve UH-60 VWS.
+
+**Eksik:** F-16 VMS'in karşı tedbir uyarıları. Gerçek VMS'te "COUNTER" (karşı tedbir sayısı düşük) ve "CHAFF FLARE"
+(tükendi) uyarıları var. Gökyüzü'nün sınırlı flare modunda (10 salvo) bunlar doğal bir eşleşme.
+
+### ATC fraseolojisi
+
+Kaynaklar: ICAO Doc 4444 (PANS-ATM) bölüm 12, ICAO Doc 9432 (Manual of Radiotelephony), FAA JO 7110.65 (ABD).
+Türkiye'de uluslararası trafik ICAO İngilizcesi kullanıyor. Yurt içi uçuşlarda Türkçe telsiz konuşmasına izin var
+(SHGM), pratikte büyük meydanlarda İngilizce baskın.
+
+| Olay | Örnek (İngilizce) | Kim |
+|---|---|---|
+| ATIS | "Istanbul information Kilo, time one two five zero, runway three four left in use, wind …" | kayıt |
+| Kalkış izni | "⟨çağrı⟩, Istanbul Tower, wind three five zero degrees one two knots, runway three four left, cleared for takeoff" | kule |
+| Okuma geri | "Cleared for takeoff runway three four left, ⟨çağrı⟩" | pilot |
+| Frekans değişimi | "⟨çağrı⟩, contact Istanbul Departure one two seven decimal two, good day" | kule |
+| İlk temas ve tırmanış | "⟨çağrı⟩, Istanbul Departure, radar contact, climb flight level one two zero" | departure |
+| Trafik bilgisi | "⟨çağrı⟩, traffic, two o'clock, eight miles, opposite direction, one thousand feet above" | radar |
+| Yaklaşma | "⟨çağrı⟩, descend to four thousand feet, cleared ILS approach runway two eight right" | approach |
+| İniş izni | "⟨çağrı⟩, wind two niner zero at one five, runway two eight right, cleared to land" | kule |
+| İniş sonrası | "⟨çağrı⟩, vacate left when able, contact Ground one two one decimal eight" | kule |
+
+ABD'de (KSFO) "fly heading", "maintain", "cleared to land" ile birlikte, ATIS harfi ilk temasta söyleniyor ("with
+information Kilo"). Sayılar ICAO usulüyle söyleniyor: "niner", "tree" (ICAO'da 3, ABD'de "three"), "decimal"
+(ABD'de "point").
+
+Türkçe örnek: "⟨çağrı⟩, İstanbul Kule, rüzgâr üç beş sıfır derece on iki knot, pist üç dört sol, kalkış serbest."
+
+**Kurgusallık kuralı:** çağrı işaretleri kurgusal. Oyuncu "Gökyüzü 123" (ya da uçak tipine göre: savaş jetinde "Şimşek
+1", helikopterde "Pervane 1"). Arka plan trafiği de kurgusal: "Lale 215", "Seagull 409" gibi. Gerçek bir havayolu ya
+da askerî çağrı işareti kullanılmıyor. Frekanslar gerçeğe benziyor ama kurgusal, `CONTRACTS` tarzında belgelenecek.
+Ses kaydı ya da gerçek kişi sesi taklidi yok: yalnız ElevenLabs premade sesler ya da Voice Design.
+
+## 3. Web Audio tasarımı
+
+### Sentez mi, örnek mi, hibrit mi?
+
+Önerilen yol **hibrit**. Gökyüzü zaten bu yolda: çevrimdışı sentezlenen, durağan döngüler çalışma anında N1, güç ve
+hıza göre pitch, kazanç ve filtre ile sürülüyor.
+
+- **Çalışma anında prosedürel sentez** (oscillator ve noise + filtre ya da AudioWorklet) en esnek seçenek, ama telefonda
+  pahalı ve "elektronik" duyuluyor. Yalnız küçük, parametrik işler için: flare sesi, telsiz squelch'i ve hışırtısı.
+- **Örnek tabanlı döngü + çapraz geçiş** (mevcut yöntem): ucuz ve doğal duyuluyor. Katmanlar referans N1
+  değerlerinde üretiliyor, aralarında `xfade` ve pitch ile geçiliyor.
+- **ElevenLabs SFX** deneme sonuçları (aşağıda): döngü modunda bile çıktılar **durağan değil** (seviye 8 sn içinde
+  23 dB dalgalanıyor) ve koyu. Doppler'i ve geçişi kendi içinde "pişirilmiş" kayıtlar, oyunun fiziksel Doppler'iyle
+  çatışıyor. Motor döngüsü olarak kullanılamazlar. Kullanım alanları: **telsiz sesleri (TTS)**, tek seferlik olay
+  sesleri ve doku katmanı malzemesi (örneğin crackle, çevrimdışı durağanlaştırılarak).
+
+### Parametre eşlemesi
+
+| Girdi | Hedef |
+|---|---|
+| N1 (motor başına, 0,1 sn yumuşatılmış) | Fan/whine katman çapraz geçişi ve pitch, buzzsaw eşiği |
+| Güç `pow` = (N1 − rölanti) / (1 − rölanti) | Jet kükremesi kazancı ve alçak geçiren filtresi, crackle (yeni) |
+| Afterburner (0–1) | AB katmanı, tutuşma ve sönme sesleri, rumble artışı, crackle (yeni) |
+| Gaz kolu | Yalnız N1 yoksa yedek |
+| TAS, IAS, q | Dış rüzgâr, kokpit rüzgârı, buffet, gövde gürültüsü |
+| Mach | Transonik buffet, süpersonik kokpit sessizliği, Mach konisi |
+| AGL, irtifa | EGPWS, irtifa anonsları, yer yansıması |
+| Kamera (kokpit/dış) | Bus geçişi, kokpit alçak geçiren filtresi, kanopi |
+| Uçuş evresi (yeni) | ATC olayları: yerde, kalkış koşusu, tırmanış, seyir, yaklaşma, iniş |
+
+### Telsiz zinciri (yeni, `src/audio/radio.js`)
+
+Kuru TTS klibi → `HighpassFilter` 350 Hz → `LowpassFilter` 2800 Hz → `WaveShaper` (hafif tanh) → presence tepesi
+(1,8 kHz) → `G.atc`. Çevresinde şunlar var:
+
+- **Squelch:** anahtar tıkı (4 ms) ve mesaj sonunda 150–200 ms filtrelenmiş gürültü kuyruğu. Gürültü buffer'ı bir kez
+  üretilip tekrar kullanılıyor.
+- **Yayın sırasında taşıyıcı hışırtısı:** düşük seviyeli bant geçirgen gürültü.
+
+Oyuncu okuması (readback) aynı zincirden geçiyor ama daha temiz (kendi kulaklığı). Kokpit görünümünde telsiz kask
+kulaklığından ortada, dış görünümde biraz kısık duyuluyor.
+
+### Öncelik, ducking ve kuyruk
+
+- Tek telsiz kanalı var, aynı anda tek mesaj (gerçek telsiz de böyle: yarı çift yönlü).
+- Kuyruk önceliği: oyuncuya yönelik izin > oyuncuya bilgi > arka plan trafiği. 6 sn'den eski arka plan mesajları
+  atılıyor.
+- **Uyarılar her zaman önce.** `alertActive` doğruyken yeni telsiz mesajı başlamıyor. Çalan mesaj −10 dB'ye iniyor
+  (ducking). Sesli uyarının üstüne konuşma binmiyor.
+- Motor ve rüzgâr telsizden etkilenmiyor (gerçekte de telsiz kulaklıkta ayrı).
+
+### Telefon bütçesi
+
+- **Eşzamanlı döngü:** uçak başına aktif döngüler bugün 10–15 (uyuyanlar hariç). Bunlara telsiz için en fazla 1 klip
+  ve 1 gürültü kaynağı ekleniyor.
+- **Başka uçaklar** (ileride trafik eklenirse): uzak uçaklar için tek bir "uzak jet" döngüsü + panner + filtre (yaklaşık
+  4 düğüm). Havuz telefonda 2, masaüstünde 6 kaynakla sınırlı. Öncelik puanı `ref / mesafe` (yüksek ses önce). Havuz
+  doluysa en sessiz kaynak 80 ms fade ile çalınıyor (voice stealing).
+- **AudioWorklet:** gerek yok. Bütün zincir yerleşik düğümlerle kuruluyor. Worklet telefonda ana iş parçacığından
+  bağımsız ama ek bir render kuantumu maliyeti getiriyor, bu iş için gereksiz.
+- **Codec:** AAC/M4A (mevcut hat, Safari dahil her yerde çözülüyor). Telsiz için mono, 24 kHz, 32–40 kbps yeterli
+  (bant zaten 2,8 kHz'de kesiliyor). Yaklaşık 50 telsiz cümle parçası ≈ 250–400 KB. Opus daha küçük olurdu ama
+  eski iOS Safari sürümlerinde `decodeAudioData` desteği kapsayıcıya ve sürüme bağlı. Tek format kalması için AAC.
+- **Yükleme:** telsiz klipleri isteğe bağlı ve tembel. Haritanın kalkış paketi ilk anonsa kadar inmiş oluyor, telefonda
+  ilk 10 sn'de yükleme yapılmıyor.
+
+## 4. Kaynaklar ve lisans
+
+- **Repo varlıkları:** motor, rüzgâr, olay ve uyarı sesleri yerinde kalıyor (190 dosya).
+- **ElevenLabs.** Hesap planı `grant`: ElevenLabs Startup Grants, 12 ay, 33 M karakter. Yardım merkezine göre "tüm ücretli
+  planlar ticari lisans içerir". Ücretsiz planda ticari kullanım yok ve "elevenlabs.io" künyesi gerekiyor. Grant planının
+  ücretli plan sayılıp sayılmadığı belgelerde açık değil.
+  - Varlıklar zaten **CC BY-NC 4.0** (ticari olmayan) dağıtılıyor, yani ticari kullanım hakkı gerekmiyor.
+  - Yine de belirsizlik yüzünden `ASSETS-LICENSE` ve `CREDITS.txt` künyesine "elevenlabs.io ile üretildi" ibaresi
+    ekleniyor.
+  - Beta özellikleri (Beta Services) kullanılmıyor. `eleven_text_to_sound_v3` belgelerde beta diye işaretlenmemiş
+    görünüyor. Bu, yayına almadan önce yeniden kontrol edilecek.
+- **Freesound vb.:** gerek görülmedi. Kullanılırsa yalnız CC0 ya da CC-BY, künyeyle.
+- **Gerçek kayıt yok, ses klonu yok.** Premade sesler (George, Brian, Chris, Roger) ve gerekirse Voice Design
+  kullanılıyor. Ses kütüphanesindeki "professional" sesler gerçek kişilerin klonu olduğu için kullanılmıyor.
+
+## 5. Deneme seti (2026-12-10)
+
+Paylaşılan not klasöründe:
+`…/side-session-notes/local_cde3a745-…/ses-deneme/`. Üretici betik: `tools/audio/gen_trial.py`.
+
+| Dosya | İçerik | Gözlem |
+|---|---|---|
+| `f16_ab_flyby.wav` | SFX v3, 9 sn | Güçlü ama Doppler'i içinde: olay sesi ya da menü/tanıtım için uygun, oyunda emitter'a verilemez |
+| `f16_ab_loop.wav` | SFX v2 döngü, 8 sn | Ek yeri temiz, ama seviye 23 dB dalgalanıyor ve tepe frekansı ≈ 390 Hz, çok koyu. Motor döngüsü olarak uygun değil |
+| `fighter_cockpit_loop.wav` | SFX v2 döngü | Durağan (2 dB), çok alçak frekanslı. Kokpit rumble dokusu adayı |
+| `airliner_takeoff.wav`, `airliner_flyover.wav` | SFX v3 | Gerçekçi. Doppler pişmiş, oyun içi motor için değil |
+| `airliner_cockpit_loop.wav` | SFX v2 döngü | Durağan, fazla koyu (f90 ≈ 210 Hz). Mevcut `wind_deck` daha iyi |
+| `radio_squelch.wav` | SFX v3 | Kullanılabilir. Squelch canlı olarak da üretilebilir |
+| `atc_*.wav` + `atc_*_radio.wav` | TTS, kuru ve telsiz önizlemesi | İngilizce cümleler doğal. Türkçe cümlede (`atc_ist_takeoff_tr`) premade sesin aksanı yabancı, Türkçe için Voice Design ile ayrı bir kurgusal ses gerekiyor |
+
+**Harcama:** 701 TTS karakteri + 55,5 sn SFX × 40 = **yaklaşık 2.900 kredi**. Hesapta yaklaşık 24,8 M kalıyor.
+
+**Karar:** motor sesi mevcut sentez yöntemiyle iyileştirilecek (yeni katmanlar). ElevenLabs telsiz için kullanılacak.
+
+## 6. Önerilen kapsam ve öncelik
+
+| # | Aşama | İş | Değer | Maliyet |
+|---|---|---|---|---|
+| 1 | **d) Telsiz** | `radio.js`: uçuş evresi makinesi (yerde → kalkış → tırmanış → seyir → yaklaşma → iniş), olay tablosu, cümle parçası birleştirme (çağrı işareti + pist + sayı), telsiz zinciri, squelch, kuyruk ve ducking. Arka plan trafiği seyrek (ortalama 45–90 sn'de bir, "az" modunda 3 kat seyrek). Otopilot bağlanınca kısa rutin anons ya da trafik bilgisi. Haritaya göre IST (EN + isteğe bağlı TR) ve SF (EN). ElevenLabs TTS ile yaklaşık 120 parça (≈ 4–6 bin karakter) | Çok yüksek: şu an hiç yok | Orta |
+| 2 | **e) Ayarlar** | `settings.radio: 'on' \| 'low' \| 'off'` (eski `atc: false` → `off`), Ses bölümünde segmentli seçim. Sürgüler zaten var. Yerleşim menü oturumuyla koordine edilecek | Yüksek | Küçük |
+| 3 | **a) Motor** | Savaş jeti crackle katmanı (güç > %85 ve AB, arkaya yönlü). AB tutuşmasında alçak "whump" + 1,5 sn uğultu kabarması. Telefon hoparlörü için rumble'ın 2. harmoniği (yalnız telefon). Airliner'da kalkış gücünde kabin içi buzzsaw vurgusu (zaten var, seviye ayarı). Profillere `category` bazlı ayar | Yüksek, "güçlü" his | Orta (sentez + dinleme) |
+| 4 | **c) Uyarılar** | F-16 VMS "COUNTER" / "CHAFF FLARE" (sınırlı flare modu). Otopilot bağlanma tonu airliner'da (A320 sessiz, 737 yalnız tık: gerçeğe uygun kalıyor). Flare sesi zaten var | Orta | Küçük |
+| 5 | **b) Uzamsal** | Uzak kaynak havuzu API'si (`audio.remote(id, pos, vel, kind)`): öncelik, voice stealing, 2/6 sınırı, masaüstünde en yakın kaynağa HRTF. **Bugün oyunda başka uçak yok**, bu yüzden tüketicisi olmayan bir API. Öneri: havuz ve testleri yazılsın, trafik ya da kol uçağı görselleri ayrı bir görevde eklensin | Trafik gelince yüksek | Orta |
+
+**Değişmeyecekler:** FDM (JS/WASM) ve replay hash'leri. Ses yalnız uçuş durumunu okuyor. Mevcut uyarı mantığı ve
+`alertProbe` testleri de değişmiyor.
+
+**Ölçüm:** her aşamada Mac mini'de masaüstü ve telefon emülasyonu. `audio.debug()` ile aktif döngü sayısı ve
+`ctx.baseLatency`, kare süresi farkı (A/B) ölçülecek.
