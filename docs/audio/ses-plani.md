@@ -288,3 +288,56 @@ Paylaşılan not klasöründe:
 
 ElevenLabs harcaması (toplam): deneme seti ≈ 2.900 kredi, telsiz klipleri 5.398 karakter, VMS 57 karakter.
 Hesap sayacındaki fark: 8.185.786 → 8.192.440 (6.654). SFX kredileri bu sayaca ayrı yansıyor olabilir.
+
+## 8. Telsiz konuşması: gerçekçilik araştırması (kullanıcı geri bildirimi sonrası)
+
+Geri bildirim: ilk telsiz sesleri "pilot sesi gibi değil". Kelime kelime birleştirilmiş, fazla temiz ve yavaş.
+
+### Gerçek telsiz konuşmasının özellikleri
+
+Kaynaklar: ICAO Doc 9432 (Manual of Radiotelephony), ICAO Doc 4444 bölüm 12, SHGM fraseoloji yayınları, FAA
+çalışmaları (Cardosi 1993, kontrolör-pilot iletişimi ve okuma geri hataları; Morrow ve ark. 1993, standart dışı
+fraseoloji), LiveATC kayıtlarının yapısı (yalnız özellik çıkarıldı, ses kullanılmadı).
+
+- **Hız ve ton.** Yoğun frekansta kontrolörler hızlı konuşuyor (kabaca saniyede 5–7 hece). Ton tek düze, kelimeler
+  birbirine bağlanıyor, cümle sonları düşmüyor. Pilotlar biraz daha yavaş ve düzensiz.
+- **Dolgu ve düzeltme.** "uh", "eee" en çok pilotlarda ve uzun bir değerin (frekans, irtifa, pist) önünde geliyor.
+  Kontrolörde daha seyrek, genelde yanlış çağrı işaretini düzeltirken: "Sunturk two one seven, uh, correction, two one
+  niner". Türk kontrolör ve pilotlarda "eee" sık.
+- **Kısaltılmış okuma geri.** Pilot yalnız izin, değer ve çağrı işaretini tekrarlıyor: "Cleared takeoff three five
+  right, Turkish eight seven kilo". "Down to one two zero" gibi kısaltmalar yaygın.
+- **Rakamlar.** ICAO: "tree", "fife", "niner", "decimal". ABD'de "three", "five", "point" ve uçuş numaralarında grup
+  okuma ("United twenty-eight nineteen"). Türk Hava Yolları gibi şirketler harf-rakam karışık çağrı kullanıyor ("Turkish
+  eight seven kilo").
+- **Mikrofon tuşu.** Konuşmanın ilk 30–80 ms'i tuşa basılırken yutuluyor. Anahtarlama tıkı ve konuşma bitince squelch
+  kuyruğu (0,1–0,3 sn hışırtı) duyuluyor.
+- **Kanal.** VHF AM sesi yaklaşık 300–3000 Hz bandında. Telsizde kompresyon ve kırpma var. Uzaktaki istasyonda fading,
+  parazit, ara sıra kopma. Pilotun mikrofonu kokpit gürültüsünü de alıyor (airliner'da hava akışı uğultusu, savaş
+  jetinde oksijen maskesinin boğuk, rezonanslı tonu ve nefes sesi).
+- **İstanbul.** ICAO İngilizcesi, Türk aksanı. Yurt içi trafikte zaman zaman Türkçe konuşma duyulabiliyor. Frekansta
+  yabancı havayolları da var.
+- **Oyunlardaki eleştiriler.** Kelime parçalarını birleştiren ATC'ler (eski MSFS ve FSX, DCS) robotik ve yavaş bulunuyor.
+  Yeni yapay zekâ tabanlı ATC eklentileri bütün cümle sentezi, hızlı tempo ve telsiz efektiyle daha doğal karşılanıyor.
+
+### Uygulama kararları
+
+- **Bütün cümle.** Çağrı işareti ayrı parça (gerçekte de ardından kısa bir duraksama var), cümlenin geri kalanı tek
+  parça. Pist ve olay başına bütün cümle, kelime birleştirme yok.
+- **ElevenLabs Eleven v4.** Audio tag'ler `[rushed]` ve `[Turkish accent]` (İstanbul kontrolörleri), stability 0.35.
+  Etiketlerin sesli okunmadığı konuşma tanımayla doğrulandı. Her olay için 2 varyant: biri dolgulu ya da düzeltmeli.
+- **Çağrı işaretleri.**
+  - Gerçek havayolu telsiz çağrıları: TURKISH (THY), SUNTURK (Pegasus, PGT), ANATOLIA (AJet, TKJ; doğrulandı),
+    San Francisco'da United, Alaska, Southwest.
+  - Uçuş numaraları uydurma ve harf-rakam karışık.
+  - Savaş jetleri: kurgusal Türk Hava Kuvvetleri tarzı "Kartal 21", "Şimşek 11". SoloTürk boyası: SOLOTÜRK. Türk
+    Yıldızları'nın gerçek telsiz çağrısı kamuya açık kaynaklarda bulunamadı, kurgusal "Yıldız" kullanılıyor.
+- **Telsiz zinciri (canlı).** 300–3000 Hz, kompresör (`DynamicsCompressor`), tanh kırpma, yavaş fading (uzak istasyon
+  daha derin, kısa kopmalar), açılışta ilk ~50 ms yutma, squelch. Oyuncuya yönelik kritik çağrılar (kalkış ve iniş
+  izni) fading ve kopma olmadan, anlaşılır.
+- **Pilot tarafı.** Airliner'da kokpit uğultusu, savaş jetinde maske rezonansı (≈ 850 Hz tepe, 2,6 kHz üstü kesik) ve
+  nefes.
+- **Altyazı.** Her iletim ekranda kısa altyazıyla gösteriliyor.
+- **Lisans notu.** Telsizde gerçek havayolu çağrılarının sözlü kullanımı tanımlayıcı. Logo, boya ya da yazı yok.
+  ASSETS-LICENSE'taki "gerçek havayolu işareti yok" cümlesi buna göre güncellenmeli (kullanıcı kararı).
+
+Örnekler: `…/side-session-notes/local_cde3a745-…/ses-deneme-2/` (`tools/audio/gen_radio_trial2.py`).
