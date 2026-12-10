@@ -174,7 +174,9 @@ The three models and their textures are procedural. The local QA contact sheets 
 ## ElevenLabs sounds
 
 Some voices and sound effects were generated with ElevenLabs (elevenlabs.io). No real person's voice was cloned: the
-warning voices and the ATC radio (`assets/audio/radio_ist/`, `radio_sf/`) use ElevenLabs' premade stock voices; no
+warning voices and San Francisco's ATC radio (`assets/audio/radio_sf/`) use ElevenLabs' premade stock voices, İstanbul's
+(`assets/audio/radio_ist/`: Turkish controllers and pilots speaking English with a Turkish accent) fictional voices made
+with ElevenLabs Voice Design from a written description (`tools/audio/design_voices.py`), not from anyone's recording; no
 real recording is copied or imitated. The radio uses the spoken radio call signs of real airlines (TURKISH, SUNTURK,
 ANATOLIA, UNITED, ALASKA, SOUTHWEST and a few others in the background traffic) as spoken words only: no logo, livery,
 trademark artwork or branding, and no affiliation with or endorsement by those airlines. Their flight numbers are
