@@ -61,6 +61,10 @@ export function createFreeFlightChallenges(ctx) {
   // streak still counts the flight.
   const scoring = !state.fuelUnlimited;
   const NO_SCORE = 'Sınırsız yakıt: skor kaydedilmez';
+  // ...but a pass under a Boğaz / Golden Gate bridge is still celebrated on screen (points and stars, nothing recorded or
+  // sent): unlimited fuel is a remembered menu choice, and a player flying under a bridge got no word at all
+  const CHEER = new Set(['bridge']);
+  const starsText = (n) => '★'.repeat(n) + '☆'.repeat(Math.max(0, 3 - n));
   const ends = runwayEnds(world.runways);
   const spanScratch = { bottom: -Infinity, top: -Infinity };
   const groundAt = (x, z) => { const h = world.getGroundHeight(x, z); return Number.isFinite(h) ? h : 0; };
@@ -319,6 +323,10 @@ export function createFreeFlightChallenges(ctx) {
     }
     // done / fail
     const r = data;
+    if (!scoring) {   // unlimited fuel (only the CHEER kinds run): the toast alone — no progress, board, streak or telemetry
+      if (r.ok && hud && !crashing) hud.showMessage(`✓ ${r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)} · ${NO_SCORE}`, 3600);
+      return;
+    }
     if (e.def.objective && e.def.objective.profile && landing && landing.setProfile) landing.setProfile(null);
     const prog = recordChallenge(resultKey(e, r), { ok: r.ok, score: r.score, stars: r.stars, ac, lv: flightLiveryFor(ac), assisted: !!r.assisted, board: e.board,
       sec: Number.isFinite(r.time) ? r.time : null, range: boardScoreRange(set, e.def) }, set.map);
@@ -375,7 +383,7 @@ export function createFreeFlightChallenges(ctx) {
   function toastText({ e, r, prog }) {
     if (!r.ok) return `${r.title}: ${r.reason || 'başarısız'}`;
     const best = e.def.daily ? 'bugünkü en iyin' : 'en iyin';
-    return `${e.def.kind === 'landing' ? 'İniş' : r.title}: ${fmtInt(r.score)} puan${prog.newBest && prog.prevBest > 0 ? ' · yeni rekor!' : prog.prevBest > 0 && !prog.newBest ? ` · ${best} ${fmtInt(prog.prevBest)}` : ''}`;
+    return `${e.def.kind === 'landing' ? 'İniş' : r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)}${prog.newBest && prog.prevBest > 0 ? ' · yeni rekor!' : prog.prevBest > 0 && !prog.newBest ? ` · ${best} ${fmtInt(prog.prevBest)}` : ''}`;
   }
   function streakToast(st) {
     if (batchNotes) { batchNotes.push(streakLine(st)); return; }   // (a landing: folded into its result)
@@ -387,7 +395,7 @@ export function createFreeFlightChallenges(ctx) {
     // touch: the compact card at the top centre says it (a tap opens the result + top 10); desktop: a toast, then the
     // panel opens beside the view with the result
     if (touch) { panel.notify(r, () => panel.showResult(r, x)); return; }
-    if (hud) hud.showMessage(r.ok ? `✓ ${r.title}: ${fmtInt(r.score)} puan${prog.newBest && prog.prevBest > 0 ? ' · yeni rekor!' : ''}` : `${r.title}: ${r.reason || 'başarısız'}`, 2600);
+    if (hud) hud.showMessage(r.ok ? `✓ ${r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)}${prog.newBest && prog.prevBest > 0 ? ' · yeni rekor!' : ''}` : `${r.title}: ${r.reason || 'başarısız'}`, 2600);
     setTimeout(() => panel.showResult(r, x), r.ok ? 1200 : 600);
   }
 
@@ -493,6 +501,7 @@ export function createFreeFlightChallenges(ctx) {
       if (!f.crashed) {
         lastAir.vs = s.vs; lastAir.pitch = s.pitch; lastAir.roll = s.roll; lastAir.ias = s.ias; lastAir.gear = Number(f.gear) || 0; lastAir.flaps = Number(f.flaps) || 0;
         if (scoring) tracker.update(s);
+        else for (let i = 0; i < entries.length; i++) if (CHEER.has(entries[i].def.kind)) entries[i].update(s);
         // retention: 2 minutes in the air finish a flight for the daily streak (once per page)
         if (!airNoted && !s.onGround && (airT += dt) >= AIR_DAY_S) { airNoted = true; const st = noteActivity('air'); if (st && st.newDay) streakToast(st); }
       }

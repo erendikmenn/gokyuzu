@@ -51,7 +51,7 @@ const { runwayEnds } = await import('../src/flight/fixedwing-autopilot.js');
 const { scoreLanding } = await import('../src/missions/landing-score.js');
 const { landingEndNames, dailyLandingEnd } = await import('../src/missions/landing-challenges.js');
 const { weeklyFor } = await import('../src/retention/weekly.js');
-const { istanbulDay, DEG, FPM } = await import('../src/missions/util.js');
+const { istanbulDay, DEG, FPM, dirOf } = await import('../src/missions/util.js');
 
 const rows = [];
 function check(name, ok, detail = '') { rows.push({ name, ok: !!ok, detail }); }
@@ -275,6 +275,61 @@ const world = (runways) => ({ runways, getGroundHeight: () => 0, getObstacleHeig
     check('Free flight: the lifetime best counts for its own list even when lb exists (an older tab\'s 2000 over lb.m 1800: a manual 1900 is not the list\'s best; the assisted list\'s first is)',
       r.newListBest === false && ra.newListBest === true, JSON.stringify({ r, ra }));
   }
+}
+
+// ---- 2b. free flight in İstanbul: under each Boğaz bridge, untracked, real and unlimited fuel ------------------------
+// (the bridges' deck underside from data/ist/bridges.json, the landmark model's own profile; flown at 150 m/s, 60 Hz)
+{
+  useRunways(RW.ist);
+  const set = await loadChallengeSet('ist', RW.ist);
+  const { BRIDGES } = await import('../src/missions/ist/catalog.js');
+  const DATA = JSON.parse(readFileSync(new URL('../data/ist/bridges.json', import.meta.url), 'utf8')).bridges;
+  const decks = Object.entries(BRIDGES).map(([id, b]) => ({ b, ax: dirOf(b.axis), deck: DATA.find((x) => x.id === id).deck }));
+  const spanAt = (x, z, out = {}) => {
+    out.bottom = -Infinity; out.top = -Infinity;
+    for (const d of decks) {
+      const vx = x - d.b.x, vz = z - d.b.z, s = vx * d.ax.dx + vz * d.ax.dz, c = vx * -d.ax.dz + vz * d.ax.dx;
+      if (Math.abs(c) > 16) continue;
+      let best = null;
+      for (const p of d.deck) if (!best || Math.abs(p.s - s) < Math.abs(best.s - s)) best = p;
+      if (Math.abs(best.s - s) > 30) continue;
+      out.bottom = best.bottom; out.top = best.top;
+    }
+    return out;
+  };
+  const fly = (bid, fuelUnlimited, along, y) => {
+    for (const k of Object.keys(mem)) delete mem[k];
+    lbCalls.length = 0;
+    const b = BRIDGES[bid], ax = dirOf(b.axis), n = { dx: -ax.dz, dz: ax.dx };
+    const msgs = [];
+    const fl = fakeFlight({ position: { x: 0, y, z: 0 } });
+    const w = { ...world(RW.ist), getObstacleSpan: spanAt };
+    const ffc = createFreeFlightChallenges({ state: { world: w, flight: fl, def: { id: 'f16', spec: { category: 'fighter' } }, fuelUnlimited }, scene: { add() {}, remove() {} }, camera: null,
+      hud: { showMessage: (t) => msgs.push(String(t)) }, landing: null, set, aircraft: 'f16', canToggle: () => true });
+    for (let d = -600; d <= 600; d += 2.5) {   // 150 m/s
+      fl.position.x = b.x + ax.dx * along + n.dx * d; fl.position.z = b.z + ax.dz * along + n.dz * d;
+      fl.velocity = { x: n.dx * 150, y: 0, z: n.dz * 150 };
+      ffc.update(1 / 60);
+    }
+    const store = Object.keys(mem).filter((k) => /ffc/.test(k) && /"best"/.test(mem[k] || ''));
+    return { msgs, store, sent: lbCalls.length };
+  };
+  const out = []; let ok = true;
+  for (const bid of ['bogazici', 'fsm', 'yss']) {
+    const b = BRIDGES[bid], title = new RegExp(`✓ ${b.name}.*: [\\d.]+ puan ★`);
+    const mid = fly(bid, false, 30, 35), tower = fly(bid, false, b.half - 70, 35), over = fly(bid, false, 30, 110);
+    const umid = fly(bid, true, 30, 35), utower = fly(bid, true, b.half - 70, 35), uover = fly(bid, true, 30, 110);
+    const cheer = (r) => r.msgs.find((m) => title.test(m));
+    const pts = (r) => { const m = cheer(r); return m ? +m.match(/([\d.]+) puan/)[1].replace(/\./g, '') : 0; };
+    const good = cheer(mid) && /★★★/.test(cheer(mid)) && mid.store.length === 1 && mid.sent === 0
+      && cheer(tower) && pts(tower) < pts(mid) && !cheer(over) && over.store.length === 0
+      && cheer(umid) && /★★★/.test(cheer(umid)) && /skor kaydedilmez/.test(cheer(umid)) && umid.store.length === 0 && umid.sent === 0
+      && cheer(utower) && utower.store.length === 0 && !cheer(uover);
+    if (!good) ok = false;
+    out.push(`${bid}: mid ${pts(mid)} [${mid.msgs.join(' / ')}] store ${mid.store.length}, tower ${pts(tower)}, over ${over.msgs.length}; unlimited mid [${umid.msgs.join(' / ')}] store ${umid.store.length} sent ${umid.sent}, tower ${pts(utower)}, over ${uover.msgs.length}`);
+  }
+  check('İstanbul free flight, untracked: under 15 Temmuz / FSM / YSS mid-span → toast with points + ★★★ (recorded); beside a tower → fewer points; over the deck → none; unlimited fuel → the same toast, "skor kaydedilmez", nothing stored or sent',
+    ok, out.join(' || '));
 }
 
 // ---- 3. the real landing card across a real midnight (clock frozen: Sunday 23:59:59 → Monday 00:00:01.5 İstanbul) ----
