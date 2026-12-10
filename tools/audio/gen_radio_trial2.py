@@ -86,22 +86,41 @@ def compress(x, thr=0.18, ratio=4.0, att=0.003, rel=0.08):
     return x * g
 
 
+def crackle(n, rng, amp):
+    """Static: sparse pops (≈ 25 a second, 1-3 ms decaying) and a few short dense bursts, high-passed (as radio.js)."""
+    q = np.zeros(n)
+    def pop(at, a):
+        ln = int(SR * (0.001 + 0.002 * rng.random()))
+        j = np.arange(min(ln, n - at))
+        q[at:at + len(j)] += rng.choice([-1, 1]) * a * (0.4 + 0.6 * rng.random(len(j))) * np.exp(-4 * j / ln)
+    for _ in range(int(25 * n / SR)):
+        pop(int(rng.random() * n), 0.25 + 0.75 * rng.random() * rng.random())
+    for _ in range(max(1, int(1.5 * n / SR))):
+        ln = int(SR * rng.uniform(0.06, 0.2)); at = int(rng.random() * max(1, n - ln))
+        for _ in range(int(ln * 0.03)):
+            pop(at + int(rng.random() * ln), rng.uniform(0.2, 0.7))
+    from scipy import signal as _s
+    b, a = _s.butter(2, 600 / (SR / 2), 'high')
+    return _s.lfilter(b, a, q) * amp
+
+
 def radio(x, rng, far=False):
     """VHF AM voice: key-up click, first ~50 ms swallowed, 300-3000 Hz, compression, hard-ish clip, carrier hiss,
     slow fading (far stations: deeper, with short drop-outs), squelch tail."""
     x = x / (np.max(np.abs(x)) + 1e-9)
     y = bp(x, 300, 3000)
     y = compress(y) * 3.0
+    n = len(y)
+    y = y + crackle(n, rng, 0.5 if far else 0.34)                         # static crackle (radio.js: crk)
     y = np.clip(np.tanh(1.8 * y), -0.8, 0.8)
     y = bp(y, 300, 3000, 2)
-    n = len(y)
     t = np.arange(n) / SR
     fad = 1 - (0.35 if far else 0.12) * (0.5 + 0.5 * np.sin(2 * np.pi * rng.uniform(0.3, 0.8) * t + rng.uniform(0, 6)))
     if far:
         for _ in range(int(rng.integers(1, 3))):
             c = rng.uniform(0.2, 0.9) * n
             fad *= 1 - 0.85 * np.exp(-((np.arange(n) - c) / (0.04 * SR)) ** 2)
-    hiss = bp(rng.standard_normal(n), 400, 2800) * (0.05 if far else 0.025)
+    hiss = bp(rng.standard_normal(n), 400, 2800) * (0.12 if far else 0.065)
     y = y * fad + hiss
     on = int(0.05 * SR)
     y[:on] *= np.linspace(0, 1, on) ** 2                                   # the key comes up a moment late

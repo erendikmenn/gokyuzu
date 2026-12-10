@@ -15,7 +15,7 @@
 //
 // Frame: x east, z south (−z = north); headings in degrees clockwise from north (runways.json headingTrue, the flight
 // model's heading); a heading h points along (sin h, −cos h).
-import { BACKGROUND, PILOT_ROLE, STATIONS, TRAFFIC_ANSWER, ldClipId, pickCallsign, radioCaptions, runwayClipId, toClipId } from './radio-data.js';
+import { BACKGROUND, PILOT_ROLE, STATIONS, TRAFFIC_ANSWER, ctlClipId, ldClipId, pickCallsign, pilClipId, radioCaptions, runwayClipId, teamChatter, toClipId } from './radio-data.js';
 
 /** A private random stream (mulberry32): the radio never draws from Math.random, which gameplay code (challenges'
  *  failures) also uses, so turning the radio on or off changes nothing else. */
@@ -128,10 +128,12 @@ export function createAtcLogic({ map, runways, category = 'airliner', aircraft =
   };
   st = null; reset();
   const cap = (ids) => ids.map((id) => caps.get(id)).filter(Boolean).join(', ');
-  const v = () => (rng() < 0.5 ? 'a' : 'b');                               // the worded variant of an event
-  // a controller (tower 'twr' / approach-departure 'app' voice): the call sign first; the pilot: the call sign last
-  const ctl = (who, ...ids) => { ids = [`cs_${sign.key}_${who}`, ...ids]; return { role: 'ctl', ids, who: 'atc', cap: cap(ids) }; };
-  const pil = (...ids) => { ids = [...ids.filter(Boolean), `${PR}cs_${sign.key}`]; return { role: 'pilot', ids, who: 'you', cap: cap(ids), mask: category === 'fighter' }; };
+  const v = () => 'a';                                                     // (one wording an event; natural() varies it)
+  const team = teamChatter(map, sign.key);
+  // one take per transmission: the controller's event or the pilot's read-back (with the runway) for this call sign
+  // (who: tower 'twr' / approach-departure 'app': the event's own voice, kept for the callers)
+  const ctl = (who, id) => { const ids = [ctlClipId(id, sign.key)]; return { role: 'ctl', ids, who: 'atc', cap: cap(ids) }; };
+  const pil = (id, rwy = null) => { const ids = [pilClipId(id, rwy, sign.key)]; return { role: 'pilot', ids, who: 'you', cap: cap(ids), mask: category === 'fighter' }; };
   const pid = (s) => PR + s;                                                // '_clr_to_a' → 'pa_clr_to_a'
   const prwy = (e) => (PR === PILOT_ROLE.helicopter ? null : `${PR}_${runwayClipId(e.ident)}`);
 
@@ -243,6 +245,13 @@ export function createAtcLogic({ map, runways, category = 'airliner', aircraft =
     if (mode === 'on' && bg.length && t >= st.nextBg && !grace) {
       if (t - st.lastPlayerT < 12) st.nextBg = st.lastPlayerT + 12 + 5 * rng();
       else {
+        // a display team in the air: now and then its own chatter instead (İstanbul)
+        if (team.length && !ground && rng() < 0.5) {
+          const ex = team[Math.floor(rng() * team.length)];
+          out.push({ kind: 'bg', prio: 0, tx: ex.map(({ id, who }) => ({ role: who === 'lead' ? 'pilot' : 'bg', ids: [id], who: who === 'lead' ? 'you' : 'bg', cap: caps.get(id) || '', mask: true })) });
+          st.nextBg = t + 45 + 50 * rng();
+          return out;
+        }
         let i = Math.floor(rng() * bg.length);
         for (let k = 0; k < bg.length && st.recentBg.includes(i); k++) i = (i + 1) % bg.length;
         st.recentBg.push(i); if (st.recentBg.length > Math.min(4, bg.length - 1)) st.recentBg.shift();
