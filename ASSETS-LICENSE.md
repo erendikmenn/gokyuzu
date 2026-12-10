@@ -173,9 +173,16 @@ The three models and their textures are procedural. The local QA contact sheets 
 
 ## ElevenLabs sounds
 
-Some voices and sound effects were generated with ElevenLabs (paid plan). No real person's voice was cloned. They are
-included in the asset pack under its licence, CC BY-NC 4.0. Generated audio is not unique: similar sounds may exist
-elsewhere, and this licence covers only the files of the asset pack.
+Some voices and sound effects were generated with ElevenLabs (elevenlabs.io). No real person's voice was cloned: the
+warning voices and the ATC radio (`assets/audio/radio_ist/`, `radio_sf/`) use ElevenLabs' premade stock voices. Every
+call sign, airline and frequency said on the radio is fictional. The files are included in the asset pack under its
+licence, CC BY-NC 4.0. Generated audio is not unique: similar sounds may exist elsewhere, and this licence covers only
+the files of the asset pack.
+
+The account generating them is on an ElevenLabs grant plan. ElevenLabs grants a commercial licence on paid plans; whether a
+grant plan counts as one is not stated in their terms, and the free plan requires the attribution "elevenlabs.io". The
+pack is non-commercial in any case, and this section is that attribution: voices and sounds partly generated with
+elevenlabs.io.
 
 ## Contributions
 
