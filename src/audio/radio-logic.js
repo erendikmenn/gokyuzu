@@ -103,8 +103,9 @@ function nearRunway(ends, x, z, m) {
 /**
  * createAtcLogic({ map, runways, category, aircraft, livery, mode, rng })
  *   step(t, inp) → messages to say now: [{ kind: 'player' | 'bg', prio, tx: [{ role, ids: [clip id…], who, cap, mask }],
- *                  onDrop? }]  (who: 'atc' | 'you' | 'bg'; cap: the caption; mask: the fighter's oxygen mask colour;
- *                  onDrop: the player calls it when the message is dropped unheard: the clearance is given again)
+ *                  onDrop?, valid? }]  (who: 'atc' | 'you' | 'bg'; cap: the caption; mask: the fighter's oxygen mask
+ *                  colour; onDrop(reason): the player calls it when the message is dropped unheard: the clearance is
+ *                  given again; valid(): false once the message no longer applies: the player drops it unsaid)
  *   inp: { onGround, gs (m/s), agl (ft), vs (fpm), x, z, hdg (deg), track (deg), apOn, dead }
  *   setMode('on' | 'low' | 'off'), reset(t), state (debug)
  */
@@ -119,7 +120,7 @@ export function createAtcLogic({ map, runways, category = 'airliner', aircraft =
   let st;
   const reset = (t = 0) => {
     st = {
-      t0: t, lastX: null, lastZ: null, onGroundSince: t, airSince: -1, touchT: -1, stopSince: -1, resets: (st ? st.resets : 0) + 1, lineup: null, lineupT: -1,
+      t0: t, lastX: null, lastZ: null, onGroundSince: t, airSince: -1, touchT: -1, stopSince: -1, sawGround: false, resets: (st ? st.resets : 0) + 1, lineup: null, lineupT: -1,
       cleared: null, clearedT: -99, departed: null, handoff: 0, handoffT: -99, radarDue: -1,
       app: null, appLostT: -1, appHanded: false, landCleared: false, landed: null, landedT: -1, vacated: true,
       apOn: null, trafficT: -999, lastPlayerT: -99, nextBg: t + 20 + 40 * rng(), recentBg: [],
@@ -142,27 +143,30 @@ export function createAtcLogic({ map, runways, category = 'airliner', aircraft =
     if (inp.dead) { reset(t); return out; }
     // respawn / teleport: a jump of more than 2 km between steps starts over (no stale clearances)
     if (st.lastX != null && Math.hypot(inp.x - st.lastX, inp.z - st.lastZ) > 2000) reset(t);
-    st.lastX = inp.x; st.lastZ = inp.z;
+    st.lastX = inp.x; st.lastZ = inp.z; st.lastT = t;
     const grace = t - st.t0 < 3;
     const ground = !!inp.onGround;
     if (ground && st.airSince >= 0) {                     // touchdown
-      if (st.app && t - st.airSince > 5 && nearRunway(ends, inp.x, inp.z, 60)) { st.landed = st.app.end.icao; st.landedT = t; st.vacated = false; }
+      if (st.app && t - st.airSince > 5 && nearRunway(ends, inp.x, inp.z, 8)) { st.landed = st.app.end.icao; st.landedT = t; st.vacated = false; }
       st.touchT = t; st.airSince = -1; st.onGroundSince = t; st.app = null; st.appHanded = false; st.landCleared = false;
     }
     if (!ground && st.airSince < 0) {                     // lift-off
       st.airSince = t;
       // (a departure: lifted off from a runway with a clearance, or low over one — not a respawn into the air)
-      st.departed = st.cleared || (inp.agl < 100 && nearRunway(ends, inp.x, inp.z, 100) ? { icao: '' } : null);
+      // (and only a lift-off seen from the ground: a start in the air over a runway is none)
+      st.departed = st.cleared || (st.sawGround && inp.agl < 100 && nearRunway(ends, inp.x, inp.z, 100) ? { icao: '' } : null);
       st.handoff = 0;
       st.landed = null; st.vacated = true;                // a touch-and-go: no "vacate" for the old runway later
     }
+    if (ground) st.sawGround = true;
     const busy = t - st.lastPlayerT < 8;                  // one exchange at a time (the player answers in between)
 
     if (ground) {
       // takeoff clearance: lined up on a runway end (stopped there for 2 s, or already rolling)
-      if (inp.gs < 3) { if (st.stopSince < 0) st.stopSince = t; } else st.stopSince = -1;
+      if (inp.gs < 0.5) { if (st.stopSince < 0) st.stopSince = t; } else st.stopSince = -1;   // (a real stop, not a slow taxi)
       const stopped = st.stopSince >= 0 && t - st.stopSince > 2;
-      const e = lineupEnd(ends, inp.x, inp.z, inp.hdg, inp.gs > 3);
+      // (rolling or only just stopped: near the threshold only; stopped for 2 s: an intersection line-up counts too)
+      const e = lineupEnd(ends, inp.x, inp.z, inp.hdg, !stopped);
       if (e !== st.lineup) { st.lineup = e; st.lineupT = t; }
       // (not on the roll-out after a landing: the clearance is for lining up, stopped or rolling slowly onto the runway;
       // after any touchdown — also one no approach caught — only once stopped)
@@ -171,18 +175,23 @@ export function createAtcLogic({ map, runways, category = 'airliner', aircraft =
         const c = { end: e, icao: e.icao };
         st.cleared = c; st.clearedT = t;
         const m = player(t, 3, ctl('twr', toClipId(e.icao, e.ident, v())), pil(pid(`_clr_to_${v()}`), prwy(e)));
-        m.onDrop = () => { if (st.cleared === c) { st.cleared = null; st.lastPlayerT = -99; } };   // unheard: say it again
+        // unheard (waited too long, stopped): said again after a short gap; a missing clip is not retried
+        m.onDrop = (why) => { if (why !== 'missing' && why !== 'heard' && st.cleared === c) { st.cleared = null; st.lastPlayerT = st.lastT - 5; } };
+        m.valid = () => st.cleared === c;                     // (still lined up for it when its turn comes)
         out.push(m);
       }
       // after landing: vacate and contact ground once slow
       if (!st.vacated && st.landed && inp.gs < 15 && t - st.landedT > 3 && !busy) {
         st.vacated = true;
-        out.push(player(t, 2, ctl('twr', `vac_${st.landed.toLowerCase()}_${v()}`), pil(pid(`_wilco_${v()}`))));
+        const vm = player(t, 2, ctl('twr', `vac_${st.landed.toLowerCase()}_${v()}`), pil(pid(`_wilco_${v()}`)));
+        const landedT = st.landedT;
+        vm.valid = () => st.landed != null && st.landedT === landedT && st.airSince < 0;   // (not after a lift-off)
+        out.push(vm);
       }
     } else {
       st.lineup = null;
       // the clearance is used up once really airborne (a hop or a hover over the runway keeps it)
-      if (st.cleared && (t - st.airSince > 30 || inp.agl > 300)) st.cleared = null;
+      if (st.cleared && (inp.agl > 300 || !nearRunway(ends, inp.x, inp.z, 150))) st.cleared = null;
       // departure: Tower → Departure through ~1500 ft, then radar contact
       if (st.departed && st.handoff === 0 && inp.agl > 1500 && inp.vs > -300 && !busy) {
         st.handoff = 1; st.handoffT = t;
@@ -213,7 +222,8 @@ export function createAtcLogic({ map, runways, category = 'airliner', aircraft =
           st.landCleared = true; st.appHanded = true;
           const a = st.app;
           const m = player(t, 3, ctl('twr', ldClipId(f.end.icao, f.end.ident, v())), pil(pid(`_clr_land_${v()}`), prwy(f.end)));
-          m.onDrop = () => { if (st.app === a && st.landCleared) { st.landCleared = false; st.lastPlayerT = -99; } };
+          m.onDrop = (why) => { if (why !== 'missing' && why !== 'heard' && st.app === a && st.landCleared) { st.landCleared = false; st.lastPlayerT = st.lastT - 5; } };
+          m.valid = () => st.app === a;
           out.push(m);
         }
       } else if (st.app) {

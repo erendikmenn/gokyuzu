@@ -76,7 +76,8 @@ export function createRadioPlayer({ ctx, out, getBuffer, dir, alertActive = () =
     if (lowMode && msg.kind !== 'player') return;
     queue.push({ ...msg, at: ctx.currentTime });
   }
-  const dropped = (msg) => { if (msg && msg.onDrop) { try { msg.onDrop(); } catch { /* */ } } };
+  // reason: 'expired' (waited too long), 'stopped' (pause, restart, mode), 'missing' (a clip not found: not given again)
+  const dropped = (msg, reason) => { if (msg && msg.onDrop) { try { msg.onDrop(reason); } catch { /* */ } } };
 
   /** Load every part of a transmission; resolves to the buffers or null when any is missing. */
   const load = (tx) => Promise.all(tx.ids.map((id) => getBuffer(`${dir}/${id}`))).then((b) => (b.every(Boolean) ? b : null));
@@ -134,7 +135,7 @@ export function createRadioPlayer({ ctx, out, getBuffer, dir, alertActive = () =
 
   function startNext(now) {
     // the player's exchanges first, then age; stale ones dropped (a dropped clearance is given again by the logic)
-    for (let i = queue.length - 1; i >= 0; i--) if (now - queue[i].at > (MAX_WAIT[queue[i].kind] ?? 10)) dropped(queue.splice(i, 1)[0]);
+    for (let i = queue.length - 1; i >= 0; i--) if (now - queue[i].at > (MAX_WAIT[queue[i].kind] ?? 10)) dropped(queue.splice(i, 1)[0], 'expired');
     if (!queue.length) return;
     queue.sort((a, b) => b.prio - a.prio || a.at - b.at);
     const msg = queue.shift();
@@ -148,9 +149,10 @@ export function createRadioPlayer({ ctx, out, getBuffer, dir, alertActive = () =
     load(tx).then((bufs) => {
       if (cur !== c) return;
       c.loading = false;
-      if (!bufs) { cur = null; dropped(c.msg); return; }   // a clip is missing: the whole message is skipped
+      // a clip is missing: the whole message is skipped (after the controller spoke: as heard, not given again)
+      if (!bufs) { cur = null; dropped(c.msg, c.i > 0 ? 'heard' : 'missing'); return; }
       c.bufs = bufs;                                        // played by update() when due and no alert sounds
-    }, () => { if (cur === c) { cur = null; dropped(c.msg); } });
+    }, () => { if (cur === c) { cur = null; dropped(c.msg, c.i > 0 ? 'heard' : 'missing'); } });
   }
 
   function update({ cockpit = true } = {}) {
@@ -164,19 +166,32 @@ export function createRadioPlayer({ ctx, out, getBuffer, dir, alertActive = () =
     if (cur) {
       if (cur.loading) {
         // a stalled fetch does not hold the frequency: past the message's wait limit it is given up
-        if (now - cur.loadAt > (MAX_WAIT[cur.msg.kind] ?? 10)) { const m = cur.msg; cur = null; dropped(m); }
+        if (now - cur.loadAt > (MAX_WAIT[cur.msg.kind] ?? 10)) { const m = cur.msg; cur = null; dropped(m, 'expired'); }
         return;
       }
       if (cur.bufs) {                                       // decoded, waiting for its time (and for a quiet cockpit)
+        const m = cur.msg;
+        // no longer applies (lifted off before "vacate"), the mode went to 'low', or waited too long: dropped unsaid
+        if ((m.valid && !m.valid()) || (lowMode && m.kind !== 'player')) { cur = null; return; }
+        if (cur.i === 0 && now - m.at > (MAX_WAIT[m.kind] ?? 10)) { cur = null; dropped(m, 'expired'); return; }
         if (alert || now < cur.due) {
-          if (now - cur.due > (MAX_WAIT[cur.msg.kind] ?? 10)) { const m = cur.msg; cur = null; dropped(m); }
+          if (now - cur.due > (MAX_WAIT[m.kind] ?? 10)) { cur = null; dropped(m, 'expired'); }
           return;
         }
         const b = cur.bufs; cur.bufs = null;
-        cur.endAt = playTx(cur, cur.msg.tx[cur.i], b, Math.max(now + 0.03, cur.due));
+        cur.startAt = Math.max(now + 0.03, cur.due);
+        cur.pend = b;
+        cur.endAt = playTx(cur, m.tx[cur.i], b, cur.startAt);
+        return;
+      }
+      if (alert && cur.pend && now < cur.startAt) {         // an alert in the last moment before key-up: wait again
+        for (const s of cur.srcs) { try { s.stop(); } catch { /* */ } }
+        for (const k in chains) { const H = chains[k].hiss.gain; H.cancelScheduledValues(0); H.value = 0; }
+        cur.bufs = cur.pend; cur.pend = null; cur.srcs = []; cur.endAt = Infinity;
         return;
       }
       if (now < cur.endAt) return;
+      cur.pend = null;
       cur.i++;
       if (cur.i < cur.msg.tx.length) { cur.endAt = Infinity; nextTx(cur, now + TX_GAP_MIN + (TX_GAP_MAX - TX_GAP_MIN) * rng()); return; }
       cur = null;
@@ -190,7 +205,8 @@ export function createRadioPlayer({ ctx, out, getBuffer, dir, alertActive = () =
     const msgs = queue.splice(0);
     if (cur) { msgs.push(cur.msg); for (const s of cur.srcs) { try { s.stop(); } catch { /* */ } } cur = null; }
     for (const k in chains) { const H = chains[k].hiss.gain; H.cancelScheduledValues(0); H.value = 0; const F = chains[k].fade.gain; F.cancelScheduledValues(0); F.value = 1; }
-    for (const m of msgs) dropped(m);
+    for (const m of msgs) dropped(m, 'stopped');
+    if (onCaption) { try { onCaption(null); } catch { /* */ } }   // the caption of a cut transmission goes too
   }
   /** 'low': the background and the traffic information leave the queue (a running transmission ends). */
   function setMode(m) {

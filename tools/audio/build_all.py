@@ -25,14 +25,18 @@ def manifest(only=None):
     m = json.load(open(mpath)) if only is not None and os.path.exists(mpath) else {}
     total = 0
     wavs = sorted(glob.glob(os.path.join(OUT, '*', '*.wav')))
-    if only is not None and 'radio' in only:          # a re-rendered radio set: clips no longer in the table go
+    if only is not None and 'radio' in only and '--manifest-only' not in sys.argv:   # a re-rendered radio set: old clips go
         local = {os.path.relpath(f, OUT)[:-4] for f in wavs}
         for k in [k for k in m if k.startswith('radio_') and k not in local]:
             del m[k]
     for f in wavs:
         rel = os.path.relpath(f, OUT)[:-4]
         x = read_wav(f)
-        m[rel] = {'dur': round(len(x) / SR, 3), 'lufs': round(float(lufs(x)), 2), 'peak': round(peak_dbfs(x), 2)}
+        e = {'dur': round(len(x) / SR, 3), 'lufs': round(float(lufs(x)), 2), 'peak': round(peak_dbfs(x), 2)}
+        if only is not None and rel in m:
+            m[rel].update(e)                          # (a scoped build keeps the AAC, loop-window and hash fields)
+        else:
+            m[rel] = e
         total += os.path.getsize(f)
     with open(mpath, 'w') as fh:
         json.dump(m, fh, indent=0, sort_keys=True)

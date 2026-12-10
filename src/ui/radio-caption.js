@@ -18,7 +18,7 @@ const CSS = `
 `;
 const WHO = { atc: 'ATC', you: 'Siz', bg: 'Trafik' };
 
-export function createRadioCaption(root) {
+export function createRadioCaption(root, { visible = () => true } = {}) {
   if (!root || typeof document === 'undefined') return { show() {}, clear() {} };
   if (!document.getElementById('radio-cap-css')) {
     const st = document.createElement('style'); st.id = 'radio-cap-css'; st.textContent = CSS; document.head.appendChild(st);
@@ -33,13 +33,15 @@ export function createRadioCaption(root) {
   root.appendChild(el);
   let timer = 0;
   return {
-    /** { who: 'atc' | 'you' | 'bg', text, dur (s) } */
-    show({ who: w = 'atc', text = '', dur = 3 } = {}) {
-      if (!text) return;
+    /** { who: 'atc' | 'you' | 'bg', text, dur (s), kind: 'player' | 'bg' }; null: clear (a transmission was cut) */
+    show(c) {
+      if (!c) { clearTimeout(timer); el.classList.remove('on'); return; }
+      const { who: w = 'atc', text = '', dur = 3, kind = 'player' } = c;
+      if (!text || !visible()) return;                      // (HUD off: no caption either)
       who.textContent = WHO[w] || WHO.atc;
       txt.textContent = text;
       el.classList.toggle('you', w === 'you');
-      el.classList.toggle('bg', w === 'bg');
+      el.classList.toggle('bg', w === 'bg' || kind === 'bg');   // the background traffic, controller lines too: dimmed
       el.classList.add('on');
       clearTimeout(timer);
       timer = setTimeout(() => el.classList.remove('on'), Math.max(1500, dur * 1000 + 900));

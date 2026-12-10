@@ -151,7 +151,10 @@ const onEnd = (e, along, o = {}) => ({ onGround: true, gs: 0, agl: 0, vs: 0, x: 
   const a = fly(L, 0, 5, () => onEnd(e34L, 100));
   a[0].onDrop();
   const b = fly(L, 5.25, 8, () => onEnd(e34L, 100));
-  check('dropped clearance: given again', a.length === 1 && b.length === 1 && has(b[0], /^to_ltfm_34l_/), ids(b).join(' | '));
+  check('dropped clearance: given again (after a gap)', a.length === 1 && b.length === 1 && has(b[0], /^to_ltfm_34l_/), ids(b).join(' | '));
+  b[0].onDrop('missing');
+  const c = fly(L, 8.25, 30, () => onEnd(e34L, 100));
+  check('a clearance with a missing clip is not retried', c.length === 0, ids(c).join(' | '));
 }
 { // backtrack from mid-field toward the 16R threshold (heading of 34L, rolling) → no clearance for 34L
   const e16R = endOf('ist', '16R', 'LTFM');
@@ -199,6 +202,33 @@ const onEnd = (e, along, o = {}) => ({ onGround: true, gs: 0, agl: 0, vs: 0, x: 
   const m = fly(L, 30.25, 60, () => ({ onGround: true, gs: 0, agl: 0, vs: 0, ...p(-5000), hdg: e34L.hdg, track: NaN, apOn: false, dead: false }));
   check('off-airport touchdown: no vacate', !m.some((x) => has(x, /^vac_/)), ids(m).join(' | '));
 }
+{ // Codex round 2: slow backtrack mid-runway, a start at 50 ft over a runway, a 42 s hover, a touchdown beside the runway,
+  // "vacate" no longer valid after a lift-off
+  const mk = (cat = 'airliner', map = 'ist') => { const L = createAtcLogic({ map, runways: RW[map], category: cat, mode: 'low', rng: seeded(23) }); L.reset(0); return L; };
+  let L = mk();
+  const m1 = fly(L, 0, 30, (t) => onEnd(e34L, e34L.len * 0.45 + 2 * t, { gs: 2 }));
+  check('slow backtrack (2 m/s) mid-runway: no clearance', m1.length === 0, ids(m1).join(' | '));
+  L = mk();
+  const m2 = fly(L, 0, 80, (t) => onEnd(e34L, 300 + 80 * t, { onGround: false, agl: 50 + 25 * t, gs: 80, vs: 1500, track: e34L.hdg }));
+  check('a start in the air at 50 ft over a runway: no departure calls', !m2.some((x) => has(x, /^(dep|radar)_/)), ids(m2).join(' | '));
+  L = mk('helicopter');
+  const m3 = fly(L, 0, 70, (t) => (t < 5 || t > 50 ? onEnd(e34L, 100) : onEnd(e34L, 100, { onGround: false, agl: 30 })));
+  check('helicopter: a 45 s hover over the runway keeps the clearance', m3.filter((x) => has(x, /^to_/)).length === 1, ids(m3).join(' | '));
+  L = mk('helicopter');
+  const lat = (s, off) => ({ x: e34L.x + e34L.dx * s - e34L.dz * off, z: e34L.z + e34L.dz * s + e34L.dx * off });
+  fly(L, 0, 30, () => ({ onGround: false, gs: 30, agl: 1500, vs: -300, ...lat(-6000, 0), hdg: e34L.hdg, track: e34L.hdg, apOn: false, dead: false }));
+  fly(L, 30.25, 45, (t) => ({ onGround: false, gs: 30, agl: 300, vs: -300, ...lat(-2500 + 160 * (t - 30), 0), hdg: e34L.hdg, track: e34L.hdg, apOn: false, dead: false }));
+  const side = fly(L, 45.25, 80, () => ({ onGround: true, gs: 0, agl: 0, vs: 0, ...lat(500, e34L.width / 2 + 30), hdg: e34L.hdg, track: NaN, apOn: false, dead: false }));
+  check('touchdown 30 m beside the runway: no vacate', !side.some((x) => has(x, /^vac_/)), ids(side).join(' | '));
+  // vacate validity
+  L = mk('airliner', 'sf');
+  const e = endOf('sf', '28R', 'KSFO');
+  const mm = fly(L, 0, 280, (t) => { const s = -16000 + 70 * Math.min(t, 16300 / 70) + Math.max(0, t - 16300 / 70) * 20; const g = s >= 300; return { onGround: g, gs: g ? Math.max(5, 70 - 3 * (t - 16300 / 70)) : 70, agl: g ? 0 : -s * 0.0524 * 3.28, vs: g ? 0 : -750, x: e.x + e.dx * s, z: e.z + e.dz * s, hdg: e.hdg, track: e.hdg, apOn: false, dead: false }; });
+  const vac = mm.find((x) => has(x, /^vac_/));
+  const okBefore = vac && vac.valid();
+  fly(L, 280.25, 283, () => onEnd(e, 1300, { onGround: false, agl: 20, gs: 40 }));
+  check('vacate: valid until a lift-off', okBefore && !vac.valid());
+}
 { // LTFM 09/27 is closed to landings
   const e09 = endOf('ist', '09', 'LTFM');
   check('final for a runway closed to landings: none', !finalEnd(runwayEnds(RW.ist), e09.x - e09.dx * 6000, e09.z - e09.dz * 6000, e09.hdg));
@@ -229,6 +259,7 @@ for (const map of ['ist', 'sf']) {
 check('the whole set: ≤ 25 000 characters to render', chars <= 25000, chars);
 check('untag strips the v4 tags', untag('[Turkish accent] [rushed] Turkish one') === 'Turkish one');
 check('call signs: SOLOTÜRK livery', pickCallsign('ist', { category: 'fighter', aircraft: 'f16', livery: 'soloturk' }).show === 'SOLOTÜRK');
+check('call signs: a livery on a non-fighter keeps the category pool', pickCallsign('ist', { category: 'airliner', aircraft: 'a320neo', livery: 'soloturk' }).key !== 'soloturk');
 check('call signs: Türk Yıldızları livery → Yıldız Lider', pickCallsign('sf', { category: 'fighter', aircraft: 'nf5', livery: 'turkishstars' }).show === 'Yıldız Lider');
 check('call signs: F-22 in SF → Raptor 11, F-16 → Viper 21', pickCallsign('sf', { category: 'fighter', aircraft: 'f22' }).key === 'raptor11' && pickCallsign('sf', { category: 'fighter', aircraft: 'f16' }, () => 0.99).key === 'viper21');
 check('call signs: İstanbul airliners are TURKISH / SUNTURK / ANATOLIA', PLAYER_CALLSIGNS.ist.airliner.every((c) => /^(Turkish|Sunturk|Anatolia) /.test(c.show)));

@@ -80,7 +80,7 @@ export const LIVERY_CALLSIGNS = {
 
 /** The call sign of a flight: the livery's, else one of the map's for the category (rng picks). */
 export function pickCallsign(map, { category = 'airliner', aircraft = '', livery = '' } = {}, rng = Math.random) {
-  if (livery && LIVERY_CALLSIGNS[livery]) return LIVERY_CALLSIGNS[livery];
+  if (livery && LIVERY_CALLSIGNS[livery] && category === 'fighter') return LIVERY_CALLSIGNS[livery];   // (their clips: the fighter pilot's)
   const pools = PLAYER_CALLSIGNS[map] || PLAYER_CALLSIGNS.ist;
   const pool = pools[category] || pools.airliner;
   const fit = pool.filter((c) => c.ac && c.ac.includes(aircraft));

@@ -1226,6 +1226,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   // 4 Hz is plenty for the phase machine; the player runs every frame (start times, ducking under aural alerts)
   function serviceRadio(I, s, f, dt) {
     if (radioMode === 'off') return;
+    // paused, muted, master or ATC volume at zero: the radio waits (a clearance is given once it can be heard; nothing
+    // starts into a silent bus to resume mid-word later)
+    if (wantIdle() || vol.atc <= 0) return;
     if (!runways) { loadRunways(); return; }
     if (!radioPlayer) {
       radioPlayer = createRadioPlayer({ ctx, out: G.atc, getBuffer, dir: `radio_${activeMap().id}`, alertActive: () => api.alertActive,
@@ -1248,7 +1251,6 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       const msgs = radio.step(s.t, { onGround: !!s.onGround, gs: s.gs, agl: s.ft, vs: s.fpm, x: vB.x, z: vB.z,
         hdg: num(f.heading), track, apOn: !!s.apOn, dead: s.dead });
       if (radio.resets !== radio.seenResets) { radio.seenResets = radio.resets; radioPlayer.stop(); }   // respawn: nothing stale
-      if (vol.atc <= 0) msgs.length = 0;                       // the ATC volume at zero: nothing loaded or played
       for (const m of msgs) { radioPlayer.say(m); traceAdd('radio', m.tx.map((t) => t.ids.join('+')).join(' / '), { radio: m.kind }); }
     }
     radioPlayer.update({ cockpit: s.cockpit });

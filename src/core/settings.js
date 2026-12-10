@@ -126,7 +126,7 @@ export function patchSettings(patch) {
   const p = typeof patch === 'function' ? patch(storedSettings()) : patch;
   if (!isObj(p)) return loadSettings();
   const next = { ...base, ...p };
-  if ('radio' in p && RADIO_MODES.includes(p.radio) && !('atc' in p)) next.atc = p.radio !== 'off';   // (older clients read atc)
+  if ('radio' in p && RADIO_MODES.includes(p.radio)) next.atc = p.radio !== 'off';   // (older clients read atc; radio wins)
   if ('atc' in p && !('radio' in p)) next.radio = p.atc === false ? 'off' : (base.radio === 'low' ? 'low' : 'on');   // (the older switch)
   for (const k of ['volumes', 'alerts']) if (isObj(p[k])) next[k] = { ...(isObj(base[k]) ? base[k] : {}), ...p[k] };
   writeRaw(next);

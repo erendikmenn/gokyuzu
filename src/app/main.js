@@ -150,9 +150,9 @@ loader.gltf.register(() => gpu.plugin());
 if (quality.deviceClass === 'phone' || quality.deviceClass === 'tablet') loader.draco.setWorkerLimit(2);   // fewer Draco WASM heaps on mobile
 const input = createInput(window);
 const audio = createAudioSystem({ camera });
-const radioCaption = createRadioCaption(hudRoot);   // ATC radio subtitles (src/ui/radio-caption.js)
-audio.onRadioCaption = (c) => radioCaption.show(c);
 const hud = createHUD(hudRoot, null);
+const radioCaption = createRadioCaption(hudRoot, { visible: () => hud.mode !== 'off' });   // ATC radio subtitles
+audio.onRadioCaption = (c) => radioCaption.show(c);
 // onboarding hook (src/ui/tutorial.js): first-flight tutorial / key card / hints; "Eğitimi yeniden başlat" resets the flight
 const onboarding = createOnboarding(hudRoot, { input, hud, restart: () => { if (state.flight) resetFlight(); } });
 
@@ -993,11 +993,11 @@ function resetFlight() {
   if (state.mission) state.mission.resetFlight();   // missions hook: the mission's start state, objectives and failures
   else state.view.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : state.def.spec.spawnSpeed) : undefined }, state.world);
   if (landing) landing.reset();
-  audio.resetRadio(); radioCaption.clear();   // the ATC radio starts over: nothing said for the old position
   if (ffc) ffc.onReset();   // free-flight challenges hook: running runs end silently
   state.crashTimer = 0;
   simHost.afterSync(() => {   // (a worker host: once the reset is in the view; in-thread: now)
     if (input.setThrottle) input.setThrottle(state.view.throttle ?? 0);   // lever follows the reset engine state
+    audio.resetRadio(); radioCaption.clear();   // the ATC radio starts over at the reset position: nothing stale is said
     syncRig();
   });
   onboarding.reset();   // onboarding hook: a running tutorial starts over from its first step

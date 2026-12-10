@@ -84,14 +84,14 @@ def gen(maps=('ist', 'sf'), workers=4):
     voices = t['voices']
     written = []
     for mp in maps:
+        with ThreadPoolExecutor(workers) as ex:
+            xs = list(ex.map(lambda c: render(c, voices), t[mp]))      # (all rendered before anything is replaced)
         d = os.path.join(OUT, f'radio_{mp}')
         keep = {c['id'] for c in t[mp]}
         if os.path.isdir(d):
             for f in os.listdir(d):
                 if os.path.splitext(f)[0] not in keep:
                     os.remove(os.path.join(d, f))
-        with ThreadPoolExecutor(workers) as ex:
-            xs = list(ex.map(lambda c: render(c, voices), t[mp]))
         for c, x in zip(t[mp], xs):
             rel = f'radio_{mp}/{c["id"]}.wav'
             write_wav(rel, x, target_lufs=-20, peak_db=-1.5)
