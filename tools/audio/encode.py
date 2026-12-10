@@ -77,7 +77,11 @@ def main():
         x = read_wav(f)
         n = len(x)
         entry = man.setdefault(rel, {})
-        if rel in LOOPS:
+        if rel.startswith('radio_'):                    # ATC speech: AAC 24 kHz / 24 kbps (tools/audio/gen_radio.py)
+            import gen_radio
+            dst = gen_radio.encode_speech(rel, x)
+            entry.pop('loopStart', None); entry.pop('loopDur', None)
+        elif rel in LOOPS:
             g = int(GUARD * SR)
             ext = np.concatenate([x[-g:], x, x[:g]])
             dst = encode(rel, ext, bitrate(rel))
