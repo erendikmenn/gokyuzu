@@ -312,23 +312,29 @@ const world = (runways) => ({ runways, getGroundHeight: () => 0, getObstacleHeig
       ffc.update(1 / 60);
     }
     const store = Object.keys(mem).filter((k) => /ffc/.test(k) && /"best"/.test(mem[k] || ''));
-    return { msgs, store, sent: lbCalls.length };
+    const later = ffc.panel.shown.length;   // (the desktop result opens 1.2 s later: counted by the caller after a wait)
+    return { msgs, store, sent: lbCalls.length, weeklyOnly: lbCalls.every((o) => o.weekly), streak: Object.keys(mem).some((k) => /streak/.test(k)), ffc, later };
   };
   const out = []; let ok = true;
   for (const bid of ['bogazici', 'fsm', 'yss']) {
     const b = BRIDGES[bid], title = new RegExp(`✓ ${b.name}.*: [\\d.]+ puan ★`);
+    const deck = fly(bid, false, 30, 60), udeck = fly(bid, true, 30, 60);   // 60 m: under the model's deck (64 / 64 / 73 m), not under İstanbul's 57 m fallback
     const mid = fly(bid, false, 30, 35), tower = fly(bid, false, b.half - 70, 35), over = fly(bid, false, 30, 110);
     const umid = fly(bid, true, 30, 35), utower = fly(bid, true, b.half - 70, 35), uover = fly(bid, true, 30, 110);
     const cheer = (r) => r.msgs.find((m) => title.test(m));
     const pts = (r) => { const m = cheer(r); return m ? +m.match(/([\d.]+) puan/)[1].replace(/\./g, '') : 0; };
-    const good = cheer(mid) && /★★★/.test(cheer(mid)) && mid.store.length === 1 && mid.sent === 0
+    await new Promise((ok) => setTimeout(ok, 1400));   // (present(): the result panel 1.2 s after the toast)
+    // a real-fuel pass may go to this week's board when the week's pick is this bridge; unlimited fuel: nothing at all
+    const good = cheer(mid) && /★★★/.test(cheer(mid)) && mid.store.length === 1 && mid.weeklyOnly && mid.ffc.panel.shown.length === 1
+      && cheer(deck) && cheer(udeck) && udeck.store.length === 0
+      && umid.sent === 0 && !umid.streak && umid.ffc.panel.shown.length === 0
       && cheer(tower) && pts(tower) < pts(mid) && !cheer(over) && over.store.length === 0
       && cheer(umid) && /★★★/.test(cheer(umid)) && /skor kaydedilmez/.test(cheer(umid)) && umid.store.length === 0 && umid.sent === 0
       && cheer(utower) && utower.store.length === 0 && !cheer(uover);
     if (!good) ok = false;
-    out.push(`${bid}: mid ${pts(mid)} [${mid.msgs.join(' / ')}] store ${mid.store.length}, tower ${pts(tower)}, over ${over.msgs.length}; unlimited mid [${umid.msgs.join(' / ')}] store ${umid.store.length} sent ${umid.sent}, tower ${pts(utower)}, over ${uover.msgs.length}`);
+    out.push(`${bid}: 60 m ${pts(deck)}/${pts(udeck)}, mid ${pts(mid)} [${mid.msgs.join(' / ')}] store ${mid.store.length}, tower ${pts(tower)}, over ${over.msgs.length}; unlimited mid [${umid.msgs.join(' / ')}] store ${umid.store.length} sent ${umid.sent}, tower ${pts(utower)}, over ${uover.msgs.length}`);
   }
-  check('İstanbul free flight, untracked: under 15 Temmuz / FSM / YSS mid-span → toast with points + ★★★ (recorded); beside a tower → fewer points; over the deck → none; unlimited fuel → the same toast, "skor kaydedilmez", nothing stored or sent',
+  check('İstanbul free flight, untracked: under 15 Temmuz / FSM / YSS mid-span → toast with points + ★★★ (recorded); beside a tower → fewer points; at 60 m under the model deck → done; over the deck → none; unlimited fuel → the same toast, "skor kaydedilmez", nothing stored, sent, opened or added to the streak',
     ok, out.join(' || '));
 }
 

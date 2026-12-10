@@ -536,7 +536,7 @@ export function createFreeFlightChallenges(ctx) {
       const pr = progress[pkey(e)];
       v.status = e.status; v.done = !!(pr && pr.done); v.stars = pr ? pr.stars || 0 : 0;
       v.subWarn = false;
-      if (!scoring) { v.sub = NO_SCORE; v.subWarn = true; if (v.emergency) v.canStart = { ok: false, reason: NO_SCORE }; continue; }
+      if (!scoring) { v.sub = CHEER.has(e.def.kind) ? 'Sınırsız yakıt: geçiş kutlanır, skor kaydedilmez' : NO_SCORE; v.subWarn = true; if (v.emergency) v.canStart = { ok: false, reason: NO_SCORE }; continue; }
       if (v.emergency) v.canStart = tracker.canStart(e.id, s, f);
       if (e.status === 'run' || e.status === 'armed') v.sub = e.progress(s) || 'Sürüyor';
       else if (v.emergency) { const c = v.canStart; v.sub = c.ok ? (pr && pr.done ? `Hazır · en iyin ${fmtInt(pr.best)}` : 'Hazır: Başlat ile arızayı şimdi başlat') : c.reason; v.subWarn = !c.ok; }
