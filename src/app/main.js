@@ -36,6 +36,7 @@ import { IS_MAC } from '../core/platform.js';
 import { goToMenu, guardUnload } from '../core/leave.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
 import { createFlightStats } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
+import { createRadioCaption } from '../ui/radio-caption.js';   // ATC radio subtitles
 import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fields of the statistics (hb / pl / dev)
 import { rendererRequest, wrapWebGL, createNodeBackend } from '../core/renderer-backend.js';   // WebGL / WebGPU (node path)
 import { createRoute } from '../nav/route.js';     // navigation hook: route planning + LNAV (src/nav)
@@ -150,6 +151,8 @@ if (quality.deviceClass === 'phone' || quality.deviceClass === 'tablet') loader.
 const input = createInput(window);
 const audio = createAudioSystem({ camera });
 const hud = createHUD(hudRoot, null);
+const radioCaption = createRadioCaption(hudRoot, { visible: () => hud.mode !== 'off' });   // ATC radio subtitles
+audio.onRadioCaption = (c) => radioCaption.show(c);
 // onboarding hook (src/ui/tutorial.js): first-flight tutorial / key card / hints; "Eğitimi yeniden başlat" resets the flight
 const onboarding = createOnboarding(hudRoot, { input, hud, restart: () => { if (state.flight) resetFlight(); } });
 
@@ -519,7 +522,7 @@ async function loadAircraft({ def, rig, standIn }) {
   if (landing) landing.attach(view, def);   // missions hook: landing score card
   cameraRig.setAircraft(rigView, def);   // (reads bounds + eye now; follows whichever rig is current, see rigView)
   // audio streams in the background: the game starts without waiting and sounds fade in when their buffers arrive
-  audio.loadAircraft(def.id).catch((e) => console.warn('[audio]', e));
+  audio.loadAircraft(def.id, { livery: state.liveryName || '' }).catch((e) => console.warn('[audio]', e));   // (livery: a display team's radio call sign)
   if (standIn) return;   // cockpit and full model follow after the start (upgradeAircraft)
   if (lazyCockpit) {
     const ready = setupCockpit(def);
@@ -942,8 +945,9 @@ function updateFlares(rig, fv, dt) {
       if (fv.velocity) flareVel.copy(fv.velocity); else flareVel.set(0, 0, 0);
       flareFx.salvo(rig.object, flareVel, F.points);
       audio.play('flare');
+      if (audio.flares) audio.flares({ left: L.count, limited: L.mode === 'limited' });   // F-16 VMS: COUNTER / CHAFF FLARE
     }
-    if (L.empty) hud.showMessage(`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500);
+    if (L.empty) { hud.showMessage(`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500); if (audio.flares) audio.flares({ left: 0, limited: true, empty: true }); }
     // the flare toast waits until the smoke toast (same first frame in the air) has been read
     if (!F.hinted && airborne && (F.hintWait -= dt) <= 0) { F.hinted = true; hud.showMessage(`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : 'Boşluk'}: flare${L.mode === 'unlimited' ? ' (basılı tut)' : ''}`, 2500); }
   } else { L.release(); input.flareTaken(); }   // (a tap while paused fires nothing on resume)
@@ -993,6 +997,7 @@ function resetFlight() {
   state.crashTimer = 0;
   simHost.afterSync(() => {   // (a worker host: once the reset is in the view; in-thread: now)
     if (input.setThrottle) input.setThrottle(state.view.throttle ?? 0);   // lever follows the reset engine state
+    audio.resetRadio(); radioCaption.clear();   // the ATC radio starts over at the reset position: nothing stale is said
     syncRig();
   });
   onboarding.reset();   // onboarding hook: a running tutorial starts over from its first step
