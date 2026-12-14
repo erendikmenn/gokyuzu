@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState } from './terrain-material.js';
 import { NIGHTFX } from './night.js';
+import { stagingTarget } from './daylight.js';
 import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
 import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terrain-batch.js';
@@ -232,6 +233,14 @@ export async function createTerrain(ctx) {
   // Only use the packaged OSM detail if this build actually contains it. ?ground=1 enables local QA.
   const localRoot = new URL('../daylight/', BASE).href;
   let localActive = localGroundQuality(ctx.quality);
+  // The provider, browser-key dialog and GPU resources are only loaded on explicit staging previews.
+  let satellite = null;
+  if (ctx.daylight && localActive && ctx.map?.id === 'ist' && q.get('imagery') === 'esri'
+      && !q.has('mapexp') && stagingTarget() === 'staging') {
+    try {
+      satellite = await (await import('./imagery-esri.js')).startImagery(shared,renderer);
+    } catch { console.warn('[terrain] optional imagery unavailable, keeping local tiles'); }
+  }
   const ground = ctx.daylight && ctx.map?.id === 'ist' && !q.has('mapexp') && q.get('ground') !== '0'
     && localActive && (q.get('ground') === '1' || assetUrl(localRoot + 'core.json').includes('?v='))
     ? setupLocalGround(shared, localRoot) : null;
@@ -927,6 +936,7 @@ export async function createTerrain(ctx) {
       return out.set(-hx, 2 * e, -hz).normalize();
     },
     update(dt, camera) {
+      if (satellite && ctx.playable !== false) satellite(camera, localActive, dt);
       if (ground && ctx.playable !== false) ground(camera.position, localActive);
       if (ctx.playable !== false) { if (!lateStarted) lateTextures(); pinTick(dt, camera); }   // after the first playable frame (world index.js)
       lastExternal = performance.now();
