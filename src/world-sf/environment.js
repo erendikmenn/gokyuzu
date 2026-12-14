@@ -8,6 +8,8 @@ import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, patchAe
 import { NOISE_GLSL, CLOUD_GLSL, createCloudLayer } from './environment-clouds.js';
 import { createFogBank, loadBankHeight } from './environment-fogbank.js';
 import { createShadowEconomy } from './environment-shadows.js';
+import { chooseDaylight, stagingTarget } from './daylight.js';
+import { createCumulus } from './cumulus.js';
 import { NIGHTFX } from './night.js';
 import { NIGHT_SKY_PARS, NIGHT_SKY_MAIN, NIGHT_SKY_DITHER, nightSkyUniforms, createStars } from './night_sky.js';
 
@@ -24,8 +26,10 @@ export async function createEnvironment(ctx) {
   // (main.js passes the decided value: a mission, the menu's choice, a resumed flight, ?night=1 on İstanbul; pages
   // that pass nothing keep ?night=1)
   const night = typeof ctx.night === 'boolean' ? ctx.night : q.get('night') === '1';
-  const sunElDeg = num('sunEl', night ? -10 : 20);
-  const sunEl = sunElDeg * D2R, sunAz = num('sunAz', 255) * D2R;
+  const look = chooseDaylight(q, stagingTarget(), night || num('sunEl', 20) <= 0, renderer.isWebGPURenderer);
+  const sunElDeg = num('sunEl', night ? -10 : look.golden ? 9 : 20);
+  const sunEl = sunElDeg * D2R, sunAz = num('sunAz', look.golden ? 312 : 255) * D2R;
+  ctx.daylight = look.enabled;
   // night factor: 0 with the sun up, 1 from 8° below the horizon (nautical twilight on). The sky LUT and the sun light go
   // dark by themselves (sunTransmittance is 0 below ≈ −3°); the ambient (multiple scattering) term does not, so it is
   // scaled down to a floor of a few per cent (starlight + the city's sky glow) — clouds, haze, the hemisphere fill and
@@ -33,7 +37,7 @@ export async function createEnvironment(ctx) {
   // lights fade in from the sun's elevation already (airports.js, landmarks.js); the city's window lights are switched
   // on through env.night (src/world-sf/index.js).
   const nightK = clamp01(-sunElDeg / 8);
-  const haze = num('haze', 0.85);
+  const haze = num('haze', look.enabled ? (look.golden ? 1.32 : 1.13) : 0.85);
   const useBank = q.get('fogbank') !== '0';
   const useClouds = q.get('clouds') !== '0';
 
@@ -49,6 +53,11 @@ export async function createEnvironment(ctx) {
   // sun color at low altitude (through the whole atmosphere, incl. the haze layer)
   const Tg = sunTransmittance(30, sunDirection.y);
   const sunRGB = Tg.map((t) => t * ATMO.sunE);
+  if (look.enabled) {
+    sunRGB[0] *= 1.14;
+    sunRGB[1] *= 1.04;
+    sunRGB[2] *= 0.94;
+  }
   const ms = ATMO.sunE * (ATMO.ms * 0.25 / Math.PI + 0.012 * Math.max(sunDirection.y + 0.2, 0));
   const amb = 1 - 0.95 * nightK;
   const ambient = [ms * 0.92 * amb, ms * 0.98 * amb, ms * (1.08 - 0.1 * nightK) * amb];
@@ -57,7 +66,7 @@ export async function createEnvironment(ctx) {
   // THREE.Fog as a parameter block for the patched chunks: near = haze multiplier, far = time (s)
   scene.fog = new THREE.Fog(0x000000, haze, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = num('exposure', 1.05 + 0.45 * nightK);   // (eyes adapted to the dark)
+  renderer.toneMappingExposure = num('exposure', look.enabled ? 1.14 : 1.05 + 0.45 * nightK);
   // night (NIGHTFX.tone, docs/visual/gece.md): Khronos PBR Neutral keeps the lights' hues (ACES turns sodium orange
   // yellow and aviation red orange) and has almost no toe (ACES crushes the moonlit range to black). Night pages
   // only: the mapper is a program define, a night page compiles its programs with it at load.
@@ -128,6 +137,13 @@ ${NIGHT_SKY_MAIN}        float cs = dot(dir, uSunDir);
           float tExit = dir.y > 1e-3 ? uBank.y / dir.y : 1e9;
           col = mix(col, uSunE * 0.06 + uAmb * 1.5, (1.0 - exp(-0.022 * tExit)) * uBank.x);
         }
+        #ifdef SF_DAYLIGHT
+          float glow = pow(max(cs, 0.0), 9.0);
+          float high = smoothstep(-0.06, 0.35, dir.y);
+          col *= mix(vec3(1.12,1.09,1.06), vec3(0.78,1.07,1.45), high);
+          col += vec3(1.0,0.69,0.40) * (0.11*glow + 0.40*pow(max(cs,0.0),58.0));
+          col += vec3(0.043,0.043,0.066) * (1.0-high);
+        #endif
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -136,6 +152,7 @@ ${NIGHT_SKY_DITHER}
     side: THREE.BackSide, depthWrite: false, fog: false,
   });
   if (nightSky) skyMat.defines = { SF_NIGHT_SKY: 1 };
+  if (look.enabled) skyMat.defines = { SF_DAYLIGHT: 1 };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), skyMat);
   dome.name = 'sf-sky-dome';
   dome.frustumCulled = false;
@@ -261,6 +278,7 @@ ${NIGHT_SKY_DITHER}
   const clouds = createCloudLayer(THREE, { sunDir: sunDirection, sunE: sunRGB, amb: ambient, night: cloudNight });
   clouds.mesh.visible = useClouds;
   scene.add(clouds.mesh);
+  let cumulus = null;
 
   // ---------------- Golden Gate fog bank ----------------
   // always created on San Francisco (cheap) so it can be toggled at runtime; ?fogbank=0 starts with it off; other maps
@@ -271,6 +289,7 @@ ${NIGHT_SKY_DITHER}
 
   let time = 0, lutTimer = 0, lastLutH = 300, quality = null;
   const env = {
+    daylight: look.enabled,
     sunDirection,
     /** 0 = day … 1 = night (sun ≥ 8° below the horizon): the city's window lights (index.js). */
     night: nightK,
@@ -298,12 +317,17 @@ ${NIGHT_SKY_DITHER}
       shadowEco.setCascades(qq.shadowSingleCascade || q.get('shadowsingle') === '1' ? 1 : 2);
       shadowEco.setAlternate((qq.shadowCascades || 2) >= 2);
       clouds.setQuality(qq.clouds || 'high');
+      if (cumulus) cumulus.setQuality(qq);
+      else if (look.clouds && useClouds) cumulus = createCumulus(renderer, scene, sunDirection, qq);
       if (bank) bank.setQuality(qq.clouds || 'high');
       quality = qq;
     },
     get quality() { return quality; },
     /** Right before the frame is drawn (main.js): shadow-map cascades for this frame. */
-    beforeRender() { shadowEco.beforeRender(); },
+    beforeRender() {
+      cumulus?.draw(ctx.camera, time, clouds.mesh.visible);
+      shadowEco.beforeRender();
+    },
     shadowEco,
     /** Show/hide the Golden Gate fog bank (also removes the in-fog visibility effect). */
     setFogBank(on) { if (bank) bank.mesh.visible = !!on; },

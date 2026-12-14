@@ -32,6 +32,7 @@ export const TOWERS = {
 export function createCameraRig(camera, dom, world) {
   // ---------- aircraft ----------
   let rig = null, def = null, category = 'airliner';
+  let daylightDeck = false;
   const bounds = { length: 15, span: 12, height: 4, radius: 8 };
   const eye = new THREE.Vector3(0, 1, -3);
 
@@ -232,9 +233,11 @@ export function createCameraRig(camera, dom, world) {
   }
   // resting head pitch in the cockpit: airliner/helicopter pilots glance down enough to see the main displays
   function restPitch() {
+    if (daylightDeck) return (def.id === 'b737' ? -15.5 : -12.8) * DEG;
     return category === 'airliner' ? -12 * DEG : category === 'helicopter' ? -8 * DEG : -2 * DEG;
   }
   function defaultCockpitFov() {
+    if (daylightDeck) return def.id === 'b737' ? 72 : 66;
     return category === 'fighter' ? 74 : category === 'helicopter' ? 76 : 70;
   }
   // smooth pseudo-random shake: sum of incommensurate sines (a pure function of time → no frame-rate dependency)
@@ -770,7 +773,8 @@ export function createCameraRig(camera, dom, world) {
     modes: ORDER.slice(),
     names: CAMERA_NAMES,
     setMode,
-    setAircraft(r, d) {
+    setAircraft(r, d, daylight = false) {
+      daylightDeck = daylight && (d?.id === 'a320neo' || d?.id === 'b737');
       rig = r || null; def = d || null;
       category = (d && d.spec && d.spec.category) || (d && d.category) || 'airliner';
       const b = (r && r.bounds) || {};

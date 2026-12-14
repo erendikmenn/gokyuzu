@@ -105,6 +105,12 @@ export async function createCity(ctx, options = {}) {
   const lmZones = await loadLmZones(ctx.map);
   const index = await assetData(base + 'index.json', 'json');
   const { material, materialFar, materialFarBatch, uniforms, textures } = await materialP;
+  if (ctx.daylight) {
+    for (const m of [material, materialFar, materialFarBatch]) {
+      m.color.setRGB(0.83, 0.9, 1.02);
+      m.envMapIntensity = 0.88;
+    }
+  }
   const gltf = ctx.loader?.gltf || (await import('../core/assets.js')).createAssetLoader(ctx.renderer).gltf;
 
   const group = new THREE.Group();

@@ -218,6 +218,14 @@ export async function createTerrain(ctx) {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const detailTex = flat(128, 128, 128);
   const shared = createTerrainShared({ depthTex, waveTex, detailTex, rootMinX: RX, rootMinZ: RZ });
+  if (ctx.daylight) {
+    shared.uWaterDeep.value.setRGB(0.004, 0.037, 0.065);
+    shared.uWaterOcean.value.setRGB(0.004, 0.024, 0.052);
+    shared.uWaterShallow.value.setRGB(0.012, 0.13, 0.122);
+    shared.uWaveScale.value = 0.68;
+    shared.uLand.value.set(0.90, 0.98, 1.01, 1.23);
+    shared.uLandSpec.value = 0.18;
+  }
   // ?mapexp= comparison prototype (İstanbul only, off by default): overlay uniforms before any tile material compiles
   terrainMaterialState.exp = mapExpOn(ctx.map) ? MAPEXP : 0;
   if (terrainMaterialState.exp) setupTerrainExp(shared, BASE);

@@ -7,6 +7,7 @@ import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idl
 import { createSFWorld } from '../world-sf/index.js';
 import { NIGHTFX } from '../world-sf/night.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
+import { prepareDaylightDeck } from '../aircraft/deck-daylight.js';
 import { loadLivery, applyLivery, liverySpec, loadLiveryIndex, defaultLivery } from '../aircraft/livery.js';   // display liveries (local brand assets)
 import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
 import { createFlares, createFlareLogic, createFlareLight, hasFlares, dispenserPoints, FLARE_MODES } from './flares.js';   // display flares (fighters)
@@ -520,7 +521,7 @@ async function loadAircraft({ def, rig, standIn }) {
   hud.setAircraft(def);
   Object.assign(state, { def, rig, flight, view, standIn });
   if (landing) landing.attach(view, def);   // missions hook: landing score card
-  cameraRig.setAircraft(rigView, def);   // (reads bounds + eye now; follows whichever rig is current, see rigView)
+  cameraRig.setAircraft(rigView, def, state.world?.environment?.daylight);
   // audio streams in the background: the game starts without waiting and sounds fade in when their buffers arrive
   audio.loadAircraft(def.id, { livery: state.liveryName || '' }).catch((e) => console.warn('[audio]', e));   // (livery: a display team's radio call sign)
   if (standIn) return;   // cockpit and full model follow after the start (upgradeAircraft)
@@ -553,6 +554,7 @@ function setupCockpit(def) {
   return loadCockpit();
 }
 function attachCockpit(def, rig, cockpitScene) {
+  if (state.world?.environment?.daylight && def.category === 'airliner') prepareDaylightDeck(cockpitScene);
   rig.attachCockpit(cockpitScene);
   state.cockpitGen = (state.cockpitGen || 0) + 1;   // (the night panel dimming rescans: a new deck to dim)
   setupShadows(cockpitScene);
@@ -1197,10 +1199,13 @@ function frame(ts) {
   if (draw && state.warming !== true) {
     if (state.readyAt) paceShadows(t0);
     const env = state.world && state.world.environment;
-    if (env && env.beforeRender) env.beforeRender();   // shadow cascades drawn this frame (environment-shadows.js)
     const tr = performance.now();
     perf.gpuBegin(mode);   // (GPU timer query on 1 flight frame in 31, read back on later frames)
-    try { renderer.render(scene, camera); gpu.renderOk(); } catch (e) { gpu.renderFailed(e); }
+    try {
+      env?.beforeRender?.();   // include the cloud pass and shadow preparation in frame timing and recovery
+      renderer.render(scene, camera);
+      gpu.renderOk();
+    } catch (e) { gpu.renderFailed(e); }
     perf.gpuEnd();
     renderCount++;
     pacer.drawn(ts, mode, t0 - state.readyAt > 8000);   // (the first seconds of a flight stream and compile: not judged)
@@ -1260,7 +1265,12 @@ function simulate(dt, t0) {
       // night (docs/visual/gece.md "cockpit"): a dim warm flood instead of the daylight fill, same light (count unchanged)
       const nk = NIGHTFX.cockpit && world.environment ? world.environment.night : 0;
       if (nk > 0 && !state.cockpitFill.userData.night) { state.cockpitFill.userData.night = true; state.cockpitFill.color.setHex(0xffc89a); }
-      state.cockpitFill.intensity = cameraRig.view === 'cockpit' ? (nk > 0 ? 2.5 - 1.8 * nk : 2.5) : 0;
+      const coolDeck = world.environment?.daylight && state.def?.category === 'airliner';
+      if (coolDeck && !state.cockpitFill.userData.cool) {
+        state.cockpitFill.color.setHex(0xbddaff);
+        state.cockpitFill.userData.cool = true;
+      }
+      state.cockpitFill.intensity = cameraRig.view === 'cockpit' ? (coolDeck ? 1.8 : 2.5 - 1.8 * nk) : 0;
       // the flight decks' baked daylight (emissive panel / dome textures, e.g. the A320's ck_*_baked) dimmed to a
       // night panel level; displays (screen_*) and lamp lenses (light_*) keep theirs. Scanned in the cockpit view
       // with a backoff: 1 s after the aircraft changes or a cockpit attaches, doubling (to 16 s) while a scan finds
