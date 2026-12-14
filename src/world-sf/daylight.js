@@ -12,6 +12,7 @@ export function stagingTarget() {
 }
 
 export function cloudBudget(quality) {
-  if (!quality || quality.deviceClass === 'software' || quality.deviceClass === 'phone' || quality.deviceClass === 'tablet' || quality.id === 'low') return 0;
+  if (!quality || ['software', 'phone', 'tablet', 'entry'].includes(quality.deviceClass) || quality.id === 'low') return 0;
+  if (['integrated', 'unknown', 'midrange'].includes(quality.deviceClass)) return 512;
   return quality.id === 'ultra' ? 1000 : quality.id === 'high' ? 780 : 512;
 }

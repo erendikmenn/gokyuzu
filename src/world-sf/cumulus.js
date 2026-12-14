@@ -163,11 +163,21 @@ export function createCumulus(renderer, scene, sun, quality) {
   scene.add(mesh);
   let width = budget;
   return {
-    setQuality(q) { width=cloudBudget(q); if (!width) mesh.visible=false; },
+    setQuality(q) {
+      width = cloudBudget(q);
+      if (!width) { mesh.visible=false; rt.setSize(1,1); }
+    },
     draw(cam, time, active) {
       mesh.visible = !!(width && cam && active);
       if (!mesh.visible) return;
       cam.updateMatrixWorld();
+      // Entire frustum points away from the bank (e.g. looking down below cloud base).
+      const m = cam.matrixWorld.elements, p = cam.projectionMatrix.elements;
+      const dy = Math.abs(m[1]/p[0]) + Math.abs(m[5]/p[5]);
+      if ((cam.position.y < 1520 && m[9] > dy) || (cam.position.y > 3790 && -m[9] > dy)) {
+        mesh.visible=false;
+        return;
+      }
       const aspect = Math.max(0.1,cam.aspect);
       const w = Math.min(width, Math.round(560*aspect),renderer.domElement.width);
       const h = Math.max(1,Math.round(w/aspect));
