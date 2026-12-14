@@ -307,7 +307,9 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0.0, color: 0xffffff });
   m.name = 'sf-terrain';
   m.defines = { SF_WATER: terrainMaterialState.water };
-  const exp = terrainMaterialState.exp;
+  const local = !!shared.uExpOv0 && !shared.uExpOv1;
+  if (local) m.defines.SF_LOCAL_GROUND = 1;
+  const exp = local ? 2 : terrainMaterialState.exp;
   if (exp) m.defines.MAPEXP = exp;
   const night = terrainMaterialState.night;
   if (night & 1) { m.defines.SF_NIGHT_LAND = 1; m.defines.SF_NIGHT_GAIN = '0.25'; }

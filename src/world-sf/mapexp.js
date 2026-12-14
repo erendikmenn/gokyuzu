@@ -1,5 +1,5 @@
 // İstanbul map experiment (comparison prototype, NOT the shipped look): only active with ?mapexp=b|c|d|e|f on ?map=ist.
-// Without the flag nothing here runs and every shader / asset path is the one the game ships.
+// Staging also uses the road / coast shader on a single streamed region (setupLocalGround).
 //   b: OSM ground classes + road distance overlay (2 m, test regions) + the 16 m landclass.png everywhere in the core
 //   c: b + 2 m coast signed distance (sharp coastline, quay edge, foam line, shallow tint)
 //   d: c + İstanbul facade / roof atlas (assets/ist/_exp/atlas/) + 2–4 storey heights on the historic peninsula
@@ -56,6 +56,52 @@ async function bitmapTexture(url, { mips = true, linear = true, aniso = 8 } = {}
   t.needsUpdate = true;
   mapExpStats.gpuBytes += bmp.width * bmp.height * 4 * (mips ? 4 / 3 : 1);
   return t;
+}
+
+// The daylight pack uses one region at a time, keeps tile instancing, and never touches the
+// terrain height sampler. It is optional even on staging. Regions are from tools/mapexp/regions.py.
+export function localGroundRegion({x,z}, current = '') {
+  // Retain a loaded region for an extra 2 km so circling the streaming boundary never thrashes.
+  const core = current === 'core' ? 12500 : 10500;
+  const ltfm = current === 'ltfm' ? 10500 : 8500;
+  if (Math.abs(x-2048) < core && Math.abs(z) < core) return 'core';
+  if (Math.abs(x+21504) < ltfm && Math.abs(z+24832) < ltfm) return 'ltfm';
+  return '';
+}
+export function localGroundQuality(q) {
+  return q?.deviceClass === 'desktop' && (q.id === 'high' || q.id === 'ultra');
+}
+export function setupLocalGround(shared, base) {
+  const empty = new THREE.DataTexture(new Uint8Array([0,128,255,0]), 1, 1);
+  empty.needsUpdate = true;
+  const tex = shared.uExpOv0 = { value: empty };
+  const area = shared.uExpOv0X = { value: new THREE.Vector4(0,0,0,0) };
+  let selected = '', generation = 0;
+  function release(t) {
+    if (t === empty) return;
+    t.dispose();
+    t.image?.close?.();
+  }
+  async function load(name, ticket) {
+    try {
+      const meta = await assetData(base + name + '.json', 'json');
+      if (ticket !== generation) return;
+      const t = await bitmapTexture(base + name + '.png', { aniso: 4 });
+      if (ticket !== generation) { release(t); return; }
+      tex.value = t;
+      area.value.set(meta.x0, meta.z0, 1/meta.sizeX, 1/meta.sizeZ);
+    } catch (e) { console.warn('[terrain] optional OSM detail unavailable', name, e); }
+  }
+  return (position, active) => {
+    const next = active ? localGroundRegion(position, selected) : '';
+    if (next === selected) return;
+    selected = next;
+    generation++;
+    release(tex.value);
+    tex.value = empty;
+    area.value.set(0,0,0,0);
+    if (next) load(next, generation);
+  };
 }
 
 /** Adds the experiment uniforms to the terrain's shared uniforms (overlay textures load in the background). */
@@ -129,7 +175,9 @@ const COAST = /* glsl */`
   sfEgx = dFdx(vSfWorld.xz); sfEgy = dFdy(vSfWorld.xz);
   sfExpPx = max(sqrt(length(sfEgx) * length(sfEgy)), 0.02);   // geometric mean of the two axes (anisotropic footprint)
   sfExpSample(uExpOv0, uExpOv0X, sfEgx, sfEgy);
+#ifndef SF_LOCAL_GROUND
   sfExpSample(uExpOv1, uExpOv1X, sfEgx, sfEgy);
+#endif
 #if MAPEXP >= 2
   float sfCoastD = (sfExpLin.b * 255.0 - 128.0) / 4.0;   // m, > 0 land
   if (sfExpIn > 0.0) {
@@ -149,6 +197,7 @@ const LAND = /* glsl */`
     float n2 = texture2D(uDetailTex, vSfWorld.xz / 29.0 + 0.17).g - 0.5;
     // 16 m landclass everywhere in the core (outside the 2 m overlays): per-class grain so magnified 4 m photo pixels
     // read as canopy / roofs instead of beige blur
+#ifndef SF_LOCAL_GROUND
     vec2 lcUv = (vSfWorld.xz - uExpLcX.xy) * uExpLcX.zw;
     if (uExpLcX.z > 0.0 && all(greaterThan(lcUv, vec2(0.0))) && all(lessThan(lcUv, vec2(1.0)))) {
       ivec2 lsz = textureSize(uExpLc, 0);
@@ -158,6 +207,7 @@ const LAND = /* glsl */`
       else if (lc > 0.5 && lc < 3.5) land *= 1.0 + w * (n1 * 0.55 + n2 * 0.25) * (0.4 + 0.6 * gNear);   // built-up: roof speckle
       else if (lc > 3.5 && lc < 6.5 || lc > 8.5 && lc < 9.5) land = mix(land, land * vec3(0.92, 1.04, 0.9) * (1.0 + n2 * 0.35), w);
     }
+#endif
     if (sfExpIn > 0.0) {
       float cls = floor(sfExpNear.r * 255.0 + 0.5);
       float rcl = floor(sfExpNear.a * 255.0 + 0.5);
@@ -189,6 +239,7 @@ const LAND = /* glsl */`
 #endif
     }
     // map v2 sample: the 0.5 m ground image replaces the land colour inside the v2 rect (fades over the last 40 m)
+#ifndef SF_LOCAL_GROUND
     if (uExpV2X.z > 0.0) {
       vec2 vuv = (vSfWorld.xz - uExpV2X.xy) * uExpV2X.zw;
       vec2 ve = min(vuv, 1.0 - vuv) / uExpV2X.zw;
@@ -201,6 +252,7 @@ const LAND = /* glsl */`
         land = mix(land, g, vin);
       }
     }
+#endif
   }
 `;
 
@@ -211,10 +263,10 @@ const WATER = /* glsl */`
       float cd = (sfExpLin.b * 255.0 - 128.0) / 4.0;   // m, < 0 in the water
       float shoreW = 1.0 - smoothstep(0.0, 22.0, -cd);
       wcol = mix(wcol, vec3(0.030, 0.068, 0.060), shoreW * 0.55 * sfExpIn);
-      float lap = smoothstep(4.5 + sfExpPx, 0.0, -cd) * (1.0 - smoothstep(-0.2, 0.4, cd));
+      float lap = (1.0 - smoothstep(0.0, 4.5 + sfExpPx, -cd)) * (1.0 - smoothstep(-0.2, 0.4, cd));
       float fn2 = textureGrad(uWaveTex, vSfWorld.xz / 9.0 + uTime * vec2(0.05, 0.03), sfGx / 9.0, sfGy / 9.0).b;
       // the 2.9 m swash bands only while a texel is resolved (moiré beyond ~1 km otherwise)
-      float foamC = lap * smoothstep(0.35, 0.75, fn2 + 0.25 * sin(-cd * 2.2 + uTime * 1.3) * smoothstep(1.5, 0.5, sfExpPx));
+      float foamC = lap * smoothstep(0.35, 0.75, fn2 + 0.25 * sin(-cd * 2.2 + uTime * 1.3) * (1.0 - smoothstep(0.5, 1.5, sfExpPx)));
       swash = mix(swash, 0.0, sfExpIn);
       wcol = mix(wcol, vec3(0.55), clamp(foamC, 0.0, 1.0) * 0.7 * sfExpIn * (1.0 - smoothstep(600.0, 2500.0, sfDist)));
     }

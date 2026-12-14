@@ -10,10 +10,10 @@ import { NIGHTFX } from './night.js';
 import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
 import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terrain-batch.js';
-import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl } from './mapexp.js';
+import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
-import { assetData, assetImage, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
+import { assetData, assetImage, assetUrl, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { queryNumber } from '../core/url-params.js';
 
 let BASE = new URL('../../assets/sf/terrain/', import.meta.url).href;   // the active map's (createTerrain: ctx.map.assets)
@@ -229,6 +229,12 @@ export async function createTerrain(ctx) {
   // ?mapexp= comparison prototype (İstanbul only, off by default): overlay uniforms before any tile material compiles
   terrainMaterialState.exp = mapExpOn(ctx.map) ? MAPEXP : 0;
   if (terrainMaterialState.exp) setupTerrainExp(shared, BASE);
+  // Only use the packaged OSM detail if this build actually contains it. ?ground=1 enables local QA.
+  const localRoot = new URL('../daylight/', BASE).href;
+  let localActive = localGroundQuality(ctx.quality);
+  const ground = ctx.daylight && ctx.map?.id === 'ist' && !q.has('mapexp') && q.get('ground') !== '0'
+    && localActive && (q.get('ground') === '1' || assetUrl(localRoot + 'core.json').includes('?v='))
+    ? setupLocalGround(shared, localRoot) : null;
   // night ground light (docs/visual/gece.md "ground"): night pages, WebGL only; the map streams in after the start
   // (bits: 1 land, 2 water: ?nightfx=ground / water each on its own; the map loads for either)
   terrainMaterialState.night = ctx.nightK > 0 && !renderer.isWebGPURenderer ? (NIGHTFX.ground ? 1 : 0) | (NIGHTFX.water ? 2 : 0) : 0;
@@ -921,12 +927,14 @@ export async function createTerrain(ctx) {
       return out.set(-hx, 2 * e, -hz).normalize();
     },
     update(dt, camera) {
+      if (ground && ctx.playable !== false) ground(camera.position, localActive);
       if (ctx.playable !== false) { if (!lateStarted) lateTextures(); pinTick(dt, camera); }   // after the first playable frame (world index.js)
       lastExternal = performance.now();
       step(camera, false, dt);
     },
     /** Live quality change (CONTRACTS-SF.md §8): terrainError, imageryMaxLevel, water, anisotropy. */
     setQuality(q) {
+      localActive = localGroundQuality(q);
       const oldCap = qual.imgCap;
       const waterChanged = setTerrainWaterQuality(q.water || 'high');
       readQuality(q);
