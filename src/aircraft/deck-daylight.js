@@ -12,18 +12,7 @@ const finishes = {
 };
 const prepared = new WeakSet();
 
-// The direct sun used for the landscape can be much brighter than the light behind
-// a glare shield. Compress only reflected daylight, keeping backlit markings intact.
-function panelLight(shader) {
-  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-    vec3 bounced = max(outgoingLight - totalEmissiveRadiance, vec3(0.));
-    float level = dot(bounced, vec3(.2126, .7152, .0722));
-    outgoingLight = bounced / (1. + 6.3 * level)
-      + diffuseColor.rgb * vec3(.20,.26,.34) + totalEmissiveRadiance;
-    #include <opaque_fragment>`);
-}
-
-export function prepareDaylightDeck(root, detailed = false) {
+export function prepareDaylightDeck(root) {
   root.traverse((o) => {
     if (!o.isMesh || /^(screen_|light_)/.test(o.name)) return;
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
@@ -33,11 +22,6 @@ export function prepareDaylightDeck(root, detailed = false) {
       m.color.g *= g;
       m.color.b *= b;
       m.roughness = roughness;
-      if (detailed && m.isMeshStandardMaterial && /^(ck_(panel|shell)|fd_(body|panel))/.test(m.name)) {
-        m.onBeforeCompile = panelLight;
-        m.customProgramCacheKey = () => 'gk-cabin-1';
-        m.needsUpdate = true;
-      }
       prepared.add(m);
     }
   });

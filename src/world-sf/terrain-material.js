@@ -126,12 +126,6 @@ vSfLayer = iTex.y;
 
 const FRAG_PARS = /* glsl */`
 uniform sampler2D uImg;
-#ifdef GK_ORTHO
-uniform highp sampler2DArray uOrthoTiles;
-uniform vec4 uOrthoBasis, uOrthoOrigin;
-uniform vec2 uOrthoGrid;
-uniform float uOrthoFade[36];
-#endif
 uniform vec4 uTile;   // x = vertex spacing (m), y = imagery texel size (m)
 uniform sampler2D uWaveTex;
 uniform sampler2D uDepthTex;
@@ -191,25 +185,6 @@ const PACIFIC = `    float coastX = vSfWorld.z > -21200.0 ? -11100.0 : -9700.0;
 const FRAG_MAP = /* glsl */`
 {
   vec4 img = texture2D(uImg, vSfUv);
-#ifdef GK_ORTHO
-  // Preserve the local coverage alpha. Water, aerodrome meshes and collision geometry
-  // are unchanged. A missing or expired tile reveals the original colour underneath.
-  vec2 localXZ = vSfWorld.xz - uOrthoOrigin.xy;
-  vec2 pageDelta = uOrthoBasis.xy * localXZ.x + uOrthoBasis.zw * localXZ.y;
-  vec2 pageCoord = pageDelta + uOrthoOrigin.zw;
-  vec2 cell = pageDelta - uOrthoGrid;
-  vec2 dPageX = dFdx(pageDelta), dPageY = dFdy(pageDelta);
-  vec2 margin = min(cell,6.0-cell);
-  if (min(margin.x,margin.y)>0.0 && img.a>0.0) {
-    ivec2 slot = ivec2(mod(floor(pageCoord),6.0));
-    int layer = slot.x + slot.y * 6;
-    float fade = uOrthoFade[layer] * smoothstep(.0,.55,min(margin.x,margin.y));
-    if (fade>0.0) {
-      vec3 photo = textureGrad(uOrthoTiles,vec3(fract(pageCoord),float(layer)),dPageX,dPageY).rgb;
-      img.rgb = mix(img.rgb, photo, fade);
-    }
-  }
-#endif
   // sharpen the 1 m coastline when magnified, keep coverage when minified
   float texels = length(fwidth(vSfUv * 512.0));
   float a = img.a;
@@ -333,7 +308,6 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   m.name = 'sf-terrain';
   m.defines = { SF_WATER: terrainMaterialState.water };
   const local = !!shared.uExpOv0 && !shared.uExpOv1;
-  if (shared.uOrthoTiles) m.defines.GK_ORTHO = 1;
   if (local) m.defines.SF_LOCAL_GROUND = 1;
   const exp = local ? 2 : terrainMaterialState.exp;
   if (exp) m.defines.MAPEXP = exp;

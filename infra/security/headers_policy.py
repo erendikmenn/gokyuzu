@@ -70,19 +70,8 @@ CSP = '; '.join([
     "frame-ancestors 'none'",
     'upgrade-insecure-requests',
 ])
-
-
-def target_csp(target, mode):
-    policy = CSP
-    if target == 'staging':
-        # The opt-in raster preview fetches the service metadata and tiles only.
-        imagery = 'https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer'
-        policy = policy.replace("connect-src 'self'", f"connect-src 'self' {imagery} {imagery}/tile/")
-    if mode != 'enforce':
-        policy = '; '.join(d for d in policy.split('; ') if not d.startswith('upgrade-insecure'))
-    return policy
-
-
+# upgrade-insecure-requests means nothing in a report-only policy (browsers ignore it there and warn)
+CSP_REPORT_ONLY = '; '.join(d for d in CSP.split('; ') if not d.startswith('upgrade-insecure'))
 PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), browsing-topics=()'
 HSTS_DEFAULT = 31536000   # one year; production ramps up to it (see the audit report)
 
@@ -100,9 +89,9 @@ def policy_config(target, mode, hsts_max_age):
         {'Header': 'Cross-Origin-Opener-Policy', 'Value': 'same-origin', 'Override': True},
     ]
     if mode == 'enforce':
-        security['ContentSecurityPolicy'] = {'Override': True, 'ContentSecurityPolicy': target_csp(target, mode)}
+        security['ContentSecurityPolicy'] = {'Override': True, 'ContentSecurityPolicy': CSP}
     else:
-        custom.append({'Header': 'Content-Security-Policy-Report-Only', 'Value': target_csp(target, mode), 'Override': True})
+        custom.append({'Header': 'Content-Security-Policy-Report-Only', 'Value': CSP_REPORT_ONLY, 'Override': True})
     return {
         'Name': f'gokyuzu-sf-headers-{target}',
         'Comment': f'Gokyuzu SF {target}: security headers (CSP {mode}); managed by infra/security/headers_policy.py',

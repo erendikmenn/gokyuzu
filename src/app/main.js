@@ -8,7 +8,6 @@ import { createSFWorld } from '../world-sf/index.js';
 import { NIGHTFX } from '../world-sf/night.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
 import { prepareDaylightDeck } from '../aircraft/deck-daylight.js';
-import { attachDeckTrim } from '../aircraft/deck-trim.js';
 import { loadLivery, applyLivery, liverySpec, loadLiveryIndex, defaultLivery } from '../aircraft/livery.js';   // display liveries (local brand assets)
 import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
 import { createFlares, createFlareLogic, createFlareLight, hasFlares, dispenserPoints, FLARE_MODES } from './flares.js';   // display flares (fighters)
@@ -558,13 +557,10 @@ function setupCockpit(def) {
   return loadCockpit();
 }
 function attachCockpit(def, rig, cockpitScene) {
-  const detailed = state.world?.environment?.daylight && def.category === 'airliner' &&
-    params.get('deck') !== '0' && quality.deviceClass === 'desktop' && ['high','ultra'].includes(quality.id);
-  if (state.world?.environment?.daylight && def.category === 'airliner') prepareDaylightDeck(cockpitScene, detailed);
+  if (state.world?.environment?.daylight && def.category === 'airliner') prepareDaylightDeck(cockpitScene);
   rig.attachCockpit(cockpitScene);
   state.cockpitGen = (state.cockpitGen || 0) + 1;   // (the night panel dimming rescans: a new deck to dim)
   setupShadows(cockpitScene);
-  state.deckTrim = detailed ? attachDeckTrim(cockpitScene, def.id) : null;
   bindDisplays(def, rig);
   // the first switch to the cockpit view without shader compiles (after the rig's next update, which may adjust shadow
   // flags); its textures still upload on the first cockpit frame (a background upload would stall a random frame)
@@ -1266,7 +1262,6 @@ function simulate(dt, t0) {
     cameraRig.update(rdt, fv);
     guardCamera();   // robustness hook
     rig.setView(cameraRig.view);
-    if (state.deckTrim?.mesh.visible && cameraRig.view === 'cockpit') state.deckTrim.update(fv.autopilot, world.runways?.magneticDeclination ?? 12.9);
     if (state.upgrade) recordUpgrade(state.upgrade, rdt, vis, cameraRig.view);
     if (state.loadCockpit && cameraRig.view === 'cockpit') { const load = state.loadCockpit; state.loadCockpit = null; hud.showMessage('Kokpit yükleniyor…', 1500); load(); }   // lazy cockpit
     if (state.cockpitFill) {
@@ -1350,7 +1345,6 @@ function setQualityLive(q, message) {
     scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
   }
   if (state.world && state.world.setQuality) state.world.setQuality(q);
-  if (state.deckTrim) state.deckTrim.mesh.visible = q.id === 'high' || q.id === 'ultra';
   hud.showMessage(message || `Grafik kalitesi: ${q.label}`, message ? 3000 : 1500);
   state.quality = quality;
 }
