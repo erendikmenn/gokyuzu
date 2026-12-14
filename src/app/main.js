@@ -279,6 +279,11 @@ async function start() {
   if (missionReq) plan = await planMissionFor(missionReq, runways, mapId);
   if (resumed) choice = { aircraftId: resumed.aircraft, spawnId: spawns.some((s) => s.id === resumed.spawn) ? resumed.spawn : spawns[0].id, livery: resumed.livery || '' };
   else if (plan) choice = { aircraftId: plan.aircraft, spawnId: plan.spawn.id, mission: missionReq };
+  else if (params.get('mode') === 'dogfight') {
+    const { duelChoice } = await import('../duel/rules.js');
+    const d = duelChoice(mapId, params.get('aircraft'), params.get('difficulty'));
+    choice = { ...d, duel:d.level, fuel:'unlimited' };
+  }
   else if (direct) choice = { aircraftId: direct.id, spawnId: spawns.some((s) => s.id === params.get('spawn')) ? params.get('spawn') : (map.defaultSpawns && map.defaultSpawns[direct.id]) || direct.defaultSpawn, livery: params.has('livery') ? params.get('livery') : null };
   else choice = await createMenu(uiRoot, { aircraft: AIRCRAFT, spawns, maps: { id: mapId, list: Object.values(MAPS), load: (id) => loadMap(id, loader) } });
   if (choice.map && choice.map !== mapId) ({ runways, spawns, map } = await loadMap(mapId = choice.map, loader));   // the menu's map choice
@@ -297,8 +302,8 @@ async function start() {
   state.fuelUnlimited = resumed ? !!resumed.fuelUnlimited : plan ? false : (choice.fuel ? choice.fuel === 'unlimited' : params.get('fuel') === 'unlimited');
   state.choice = { ...choice, map: mapId };
   state.missionResumed = !!(resumed && resumed.mi);   // (a mission resumed after a graphics failure flies on as free flight)
-  loadLandingCard();   // missions hook: landing score card (free flight and missions)
-  const spawn = plan ? plan.spawn : spawns.find((s) => s.id === choice.spawnId) || spawns[0];
+  if (!choice.duel) loadLandingCard();   // missions hook: landing score card (free flight and missions)
+  const spawn = choice.duel ? choice.spawn : plan ? plan.spawn : spawns.find((s) => s.id === choice.spawnId) || spawns[0];
   state.spawn = spawn;
 
   loading = createLoadingScreen(uiRoot);
@@ -318,7 +323,11 @@ async function start() {
   loading.setProgress(0.85, 'Uçak yükleniyor');
   await loadAircraft(await aircraftP, openDeck);
   perf.mark('aircraft');
-  if (plan) {   // missions hook: the runtime drives resetFlight (start state), holds the flight for the briefing / results
+  if (choice.duel) {
+    const { createDuel } = await import('../duel/runtime.js');
+    state.duel = state.mission = createDuel({ state, scene, camera, input, audio, goToMenu, resetFlight,
+      touch:touchUI.active, level:choice.duel, map:mapId, autoStart:!!choice.fromLobby });
+  } else if (plan) {   // missions hook: the runtime drives resetFlight (start state), holds the flight for the briefing / results
     await landingP;
     state.mission = missionMod.createMissionRuntime(plan, {
       state, scene, camera, hud, input, audio, navRoute, landing, touch: touchUI.active, resetFlight, goToMenu, map,
@@ -361,6 +370,10 @@ async function start() {
     return;
   }
   clearResume();
+  if (state.duel) {
+    state.duel.begin();
+    return;
+  }
   if (state.mission) {   // missions hook: no first-flight tutorial over a mission (the briefing lists the essential controls)
     const cur = state.settings || settings;
     window.dispatchEvent(new CustomEvent('gokyuzu:settings', { detail: { ...cur, tutorial: false } }));   // (not saved)
@@ -520,7 +533,7 @@ async function loadAircraft({ def, rig, standIn }, openDeck = false) {
   const lazyCockpit = !!(def.model.cockpitUrl && rig.attachCockpit);
   if (!lazyCockpit) bindDisplays(def, rig);
   input.setAircraft(def.spec);
-  hud.setAircraft(def);
+  hud.setAircraft(def, { quiet: !!state.choice?.duel });
   Object.assign(state, { def, rig, flight, view, standIn });
   if (landing) landing.attach(view, def);   // missions hook: landing score card
   cameraRig.setAircraft(rigView, def, state.world?.environment?.daylight);
@@ -886,7 +899,7 @@ function updateSmoke(rig, fv, dt) {
     smokeSys.setLighting({ sunColor: aerialParams.sunColor, ambient: aerialParams.ambient, sunDir: aerialParams.sunDir });
     smokeLit = true;
   }
-  if (!s.hinted && state.readyAt && !fv.onGround && s.on < 0) {   // once per flight: where the smoke is
+  if (!state.duel && !s.hinted && state.readyAt && !fv.onGround && s.on < 0) {   // once per flight: where the smoke is
     s.hinted = true;
     hud.showMessage(`${touchUI.active ? 'DUMAN' : input.kind === 'pad' ? 'L3' : 'N'}: gösteri dumanı`, 2500);
   }
@@ -922,7 +935,7 @@ const flightStats = createFlightStats();
 const telemetryOn = telemetryEnabled();   // (fixed for the page: Do Not Track, GPC, ?telemetry=0, localhost)
 for (const t of ['fly', 'land', 'crash', 'end']) setEventExtras(t, () => flightStats.fields(t), 'flight');
 function setupFlares(def, rig) {
-  const on = hasFlares(def.spec);
+  const on = !state.choice?.duel && hasFlares(def.spec);
   input.setFlares(on);
   touchUI.setFlares(on);
   if (!on) { state.flares = null; hud.setFlares(null); if (flareFx) flareFx.clear(); return; }
@@ -1307,7 +1320,7 @@ function simulate(dt, t0) {
     if (displayAcc > displayInterval || warnNow || fresh) { for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow || fresh); displayAcc = 0; }   // (avionics: readFlight(view))
     hud.update(fv, { world, spawn: state.spawn, view: cameraRig.view });
     navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
-    onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
+    if (!state.duel) onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
     if (landing) landing.update(dt, fv);   // missions hook: landing score card (idle without a touchdown)
     if (state.mission) state.mission.update(dt, { paused: state.paused || !!state.warming });   // missions hook
     else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
@@ -1435,6 +1448,7 @@ function startFailed(e) {
   if (!loading) loading = createLoadingScreen(uiRoot);   // failed before the loading screen (version map, runways)
   const q = new URLSearchParams(location.search);
   q.set('map', mapId);   // maps hook (always: a ?map= link the menu switched away from must not come back)
+  if (state.choice?.duel) { q.set('mode','dogfight'); q.set('difficulty',state.choice.duel); }
   if (state.choice && state.choice.mission) { q.set('mission', state.choice.mission.id); if (state.choice.mission.daily) q.set('daily', state.choice.mission.daily); }   // missions hook
   else if (state.choice) { q.set('aircraft', state.choice.aircraftId); q.set('spawn', state.choice.spawnId); if (state.choice.livery != null) q.set('livery', state.choice.livery); }   // ('' = the standard paint, kept: no livery= means the default livery)
   if (state.night && !(state.choice && state.choice.mission)) q.set('night', '1'); else q.delete('night');   // (the menu's "Gece"; a mission brings its own)

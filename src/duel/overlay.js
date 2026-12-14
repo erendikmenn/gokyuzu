@@ -1,0 +1,166 @@
+import * as THREE from 'three';
+import { injectCSS } from '../ui/styles.js';
+import { LIMIT, GOAL, DEG, AIRFRAMES, RANGE, RECOVERY, EXTRA } from './rules.js';
+import { DUEL_CSS } from './style.js';
+
+const stamp=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+const set=(element,value)=>{if (element.textContent!==value) element.textContent=value;};
+const hide=(element,value)=>{if (element.hidden!==value) element.hidden=value;};
+const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+const cap=(x,y)=>'translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0)';
+
+export function duelOverlay({camera,state,goToMenu,touch,onPlay,onAuto,onShield}) {
+  injectCSS('duel',DUEL_CSS);
+  const root=document.createElement('div');
+  root.className='gd'+(touch?' gd-touch':'');
+  root.innerHTML=`
+  <div class="gd-flight">
+    <div class="gd-score">
+      <div class="gd-side"><strong>SEN</strong><span class="gd-me">0</span></div>
+      <div class="gd-time"><small>DOGFIGHT</small><b>02:00</b></div>
+      <div class="gd-side gd-foe"><span class="gd-them">0</span><strong></strong></div>
+    </div>
+    <div class="gd-gate"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="none" stroke="currentColor" stroke-width=".7" stroke-dasharray="3 4"/><path fill="none" stroke="currentColor" stroke-width="1" d="M43 1.5Q50 .6 57 1.5M43 98.5Q50 99.4 57 98.5M1.5 43Q.6 50 1.5 57M98.5 43Q99.4 50 98.5 57"/></svg></div>
+    <div class="gd-mark"><i></i><span></span></div>
+    <div class="gd-edge"><b>➤</b><span></span></div>
+    <div class="gd-threat"><b>TAKİP ALTINDASIN</b><i></i></div>
+    <div class="gd-pulse"></div>
+    <div class="gd-hit"></div>
+    <div class="gd-event" role="status"></div>
+    <div class="gd-status"><strong></strong><div><i></i></div><small></small></div>
+    <button type="button" class="gd-auto" aria-pressed="false">Oto ışık</button>
+    <button type="button" class="gd-guard" aria-label="Kalkan">Kalkan</button>
+    <div class="gd-aura"></div>
+  </div>
+  <div class="gd-count"></div>
+  <div class="gd-cover">
+    <section class="gd-card" role="dialog" aria-modal="true" aria-labelledby="gd-title">
+      <div class="gd-kicker">DOGFIGHT &nbsp; / &nbsp; 1 × 1</div>
+      <h1 id="gd-title"></h1><p></p>
+      <div class="gd-match"><span></span><b></b><span></span></div>
+      <div class="gd-brief"></div>
+      <div class="gd-buttons"><button type="button" class="gd-exit">Menü</button><button type="button" class="gd-play"></button></div>
+    </section>
+  </div>`;
+  document.body.append(root);
+  const el=sel=>root.querySelector(sel);
+  const flight=el('.gd-flight'), count=el('.gd-count'), cover=el('.gd-cover'),play=el('.gd-play');
+  const me=el('.gd-me'),them=el('.gd-them'),time=el('.gd-time b'),clockTitle=el('.gd-time small');
+  const autoButton=el('.gd-auto'),gate=el('.gd-gate'),marker=el('.gd-mark'),label=el('.gd-mark span');
+  const guard=el('.gd-guard'),aura=el('.gd-aura');
+  const edge=el('.gd-edge'),arrow=el('.gd-edge b'),edgeText=el('.gd-edge span'),threat=el('.gd-threat'),risk=el('.gd-threat i');
+  const status=el('.gd-status strong'),small=el('.gd-status small'),meter=el('.gd-status i'),flash=el('.gd-event');
+  const pulse=el('.gd-pulse'),hit=el('.gd-hit');
+  const a=new THREE.Vector3(), b=new THREE.Vector3();
+  let w,h,last=0,held=0,auto=false;
+  const resize=()=>{w=innerWidth;h=innerHeight;};
+  resize(); window.addEventListener('resize',resize);
+  el('.gd-exit').onclick=goToMenu;
+  play.onclick=onPlay;
+  autoButton.onclick=()=>{autoButton.blur();onAuto();};
+  guard.onclick=()=>{guard.blur();onShield();};
+  const cards=(s,record)=>{
+    const result=s.result;
+    flight.hidden=true;count.hidden=true;cover.hidden=false;
+    set(el('.gd-foe strong'),s.pilot.name);
+    set(el('#gd-title'),!result?'Hava düellosu':result.winner==='you'?'Düelloyu kazandın':result.winner==='draw'?'Berabere':s.pilot.name+' kazandı');
+    const why={crash:'Uçak düştü',points:'Beş puan tamamlandı',time:'Süre doldu',golden:'Altın puan',tie:'Uzatma bitti'};
+    set(el('.gd-card p'),!result?state.spawn.name+' · '+AIRFRAMES[state.def.id]+' · '+s.pilot.level:why[result.reason]+' · '+stamp(Math.floor(result.seconds+1e-6))+' · En iyi seri '+result.bestCombo);
+    const row=el('.gd-match');
+    set(row.firstElementChild,'Sen');set(row.lastElementChild,s.pilot.name);set(row.querySelector('b'),result?result.score+' – '+result.rivalScore:'VS');
+    const note=el('.gd-brief');
+    if (!result) {
+      note.innerHTML=`<div><b>${touch?'Işık':'Boşluk'}</b><span>${touch?(auto?'Otomatik ışık açık. Rakibi çemberde tut.':'Oto ışığı aç ve rakibi çemberde tut.'):'Rakip çemberdeyken tuşu basılı tut.'}</span></div>
+        <div><b>${touch?'Kalkan':'Enter'}</b><span>Turuncu çubuk dolmadan kalkan aç.</span></div>
+        <div><b>${touch?'Kumanda':'A D · W S'}</b><span>Yatış ve burun kontrolü</span></div>
+        <div><b>${stamp(LIMIT)}</b><span>İlk ${GOAL} puanı alan veya süre sonunda önde olan kazanır.</span></div>`;
+    } else {
+      note.innerHTML='<div><b>Bu maç</b><span></span></div><div><b></b><span></span></div>';
+      set(note.querySelector('span'),s.saves+' kalkan kurtarışı');
+      set(note.lastChild.firstChild,s.pilot.name);
+      set(note.lastChild.lastChild,record.played+' maç · '+record.wins+' galibiyet · Seri rekoru '+record.best);
+    }
+    set(play,result?'Rövanş  →':'Düelloya başla  →');
+    play.focus({preventScroll:true});
+  };
+  function setAuto(on) {
+    auto=on;
+    autoButton.setAttribute('aria-pressed',String(auto));
+    set(autoButton,auto?'Işık açık':'Oto ışık');
+  }
+  function start() {
+    play.blur();cover.hidden=true;count.hidden=false;flight.hidden=true;
+    last=held=0;flash.hidden=true;hit.hidden=true;pulse.hidden=true;
+  }
+  function draw(s,p,pressed) {
+    hide(count,true);hide(flight,false);
+    const t=s.elapsed;
+    set(me,String(s.score));set(them,String(s.rivalScore));
+    set(time,stamp(Math.max(0,Math.ceil(LIMIT+(s.bonusTime?EXTRA:0)-t-1e-6))));
+    set(clockTitle,s.bonusTime?'ALTIN PUAN':'DOGFIGHT');
+    const bot=s.bot;
+    // All directions use the current camera matrix, even in free look and cockpit.
+    camera.updateMatrixWorld(true);
+    a.set(bot.x,bot.y,bot.z).applyMatrix4(camera.matrixWorldInverse);
+    let dx=a.x,dy=-a.y;
+    const behind=a.z>=0;
+    a.applyMatrix4(camera.projectionMatrix);
+    const mx=w*(.5+a.x*.5), my=h*(.5-a.y*.5);
+    const safeX=Math.min(w*.17,135), safeY=Math.min(h*.26,132);
+    const onScreen=!behind && mx>32 && mx<w-32 && my>45 && my<h-36;
+    hide(marker,!onScreen);hide(edge,onScreen);
+    const dist=s.distance>999?(s.distance/1000).toFixed(1).replace('.',',')+' km':Math.round(s.distance)+' m';
+    if(onScreen){
+      marker.style.transform=cap(mx,my);
+      set(label,dist);
+    }else{
+      if (Math.abs(dx)+Math.abs(dy)<.001) dy=1;
+      const f=Math.min((w/2-safeX)/Math.max(.001,Math.abs(dx)),(h/2-safeY)/Math.max(.001,Math.abs(dy)));
+      edge.style.transform=cap(w*.5+dx*f,h*.5+dy*f);
+      arrow.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';
+      set(edgeText,(behind?'Arkada · ':'')+dist);
+    }
+    const d=clamp(s.distance,100,950);
+    b.set(p.x+p.fx*d,p.y+p.fy*d,p.z+p.fz*d).applyMatrix4(camera.matrixWorldInverse);
+    hide(gate,b.z>=-1);
+    b.applyMatrix4(camera.projectionMatrix);
+    const gx=w*(.5+b.x*.5),gy=h*(.5-b.y*.5);
+    if(!gate.hidden) {
+      const radius=h*.5*camera.projectionMatrix.elements[5]*Math.tan(s.pilot.arc*DEG);
+      gate.style.transform=cap(gx,gy)+' scale('+clamp(radius/100,.55,4).toFixed(3)+')';
+    }
+    root.classList.toggle('gd-in',s.inRing);
+    root.classList.toggle('gd-active',s.inRing&&pressed);
+    const danger=s.rivalMeter>.025;
+    hide(aura,s.shield<=0);
+    if (guard.disabled!==(s.rest>0)) guard.disabled=s.rest>0;
+    guard.classList.toggle('gd-urgent',danger && !guard.disabled);
+    set(guard,s.shield>0?'Kalkan açık':s.rest>0?Math.ceil(s.rest)+' sn':'Kalkan');
+    hide(threat,!danger);
+    if(danger) risk.style.transform='scaleX('+s.rivalMeter+')';
+    const ready=s.cooldown<=0;
+    const msg=!ready?'Yenileniyor':s.inRing?(pressed?'Işık darbesi':touch?'Işığı aç': 'Boşluk tuşunu basılı tut'):danger?'Yön değiştir':s.distance>RANGE?'Rakibe yaklaş':behind?'Ok yönüne dön':'Rakibi çembere al';
+    set(status,msg);
+    set(small,touch?(auto?'Otomatik ışık açık':'Oto ışık düğmesine dokun'):auto?'Otomatik ışık açık   ·   Enter ile kalkan':'Boşluk · Işık       Enter · Kalkan');
+    meter.style.transform='scaleX('+(!ready?1-s.cooldown/RECOVERY:s.playerMeter)+')';
+    if(last!==s.event){
+      last=s.event;held=t;flash.hidden=false;
+      const won=s.last==='you';
+      set(flash,won?'+1  ·  Sen':'+1  ·  '+s.pilot.name);
+      flash.classList.toggle('lost',!won);
+      hit.hidden=false; hit.classList.toggle('lost',!won);
+      hit.style.left=(won && onScreen?mx:w*.5)+'px'; hit.style.top=(won && onScreen?my:h*.5)+'px';
+    }
+    if(!flash.hidden && t-held>1.15) flash.hidden=true;
+    if(!hit.hidden) {
+      const n=(t-held)*2.3;
+      hit.hidden=n>=1;hit.style.opacity=String(1-n);
+      hit.style.transform='scale('+(1+2*n)+')';
+    }
+    hide(pulse,!(onScreen && s.inRing && pressed));
+    if(!pulse.hidden) pulse.style.transform=cap(mx,my)+' scale('+(1.95-s.playerMeter)+')';
+  }
+  return {cards,setAuto,start,draw,hide:v=>hide(root,v),countdown:seconds=>{
+    set(count,String(Math.ceil(seconds)));
+  }};
+}

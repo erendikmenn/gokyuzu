@@ -1508,8 +1508,8 @@ export function createHUD(container) {
   }
 
   const hud = {
-    setAircraft(d) {
-      if (!def && !qualityHintSeen() && !touchInsets) {   // (phones already start on the lowest preset)
+    setAircraft(d, { quiet = false } = {}) {
+      if (!quiet && !def && !qualityHintSeen() && !touchInsets) {   // (phones already start on the lowest preset)
         setTimeout(() => { if (!qualityHintSeen()) { markQualityHintSeen(); hud.showMessage(`${qualityHintText()} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500); } }, 7000);
       }
       def = d || null;

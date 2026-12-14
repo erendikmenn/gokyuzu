@@ -201,6 +201,12 @@ const CSS = `
   border: 1px solid rgba(255, 255, 255, .14); background: rgba(10, 16, 28, .7); color: rgba(236, 244, 255, .88) !important; cursor: pointer;
   font: 650 calc(12.5 * var(--u1)) var(--gk-sans) !important; transition: background .15s, border-color .15s; white-space: nowrap; }
 .gkm-top-r button:hover { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .28); }
+.gkm-top-r button.gkm-duel { color:#ffd2b3; border-color:#e9844e99; background:#451f19c9; font-weight:750; }
+.gkm-top-r button.gkm-duel:hover { background:#703326; color:white; }
+@media (max-width: 470px) {
+  .gkm .gkm-sub, .gkm .gkm-duel svg, .gkm .gkm-top-r button svg { display:none; }
+  .gkm.gkm-touch .gkm-top-r button { padding:4px 6px !important; font-size:11px !important; }
+}
 .gkm-top-r button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 .gkm-top-r button[aria-expanded="true"] { border-color: rgba(255, 140, 90, .7); }
 .gkm-top-r svg { width: calc(14 * var(--u1)); height: calc(14 * var(--u1)); }
@@ -594,6 +600,32 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     el('h1', null, brand, 'Gökyüzü');
     const sub = el('div', 'gkm-sub', brand, mapInfo ? mapInfo.title : 'San Francisco Körfezi');
     const topR = el('div', 'gkm-top-r', topBar);
+    const duelBtn = el('button', 'gkm-duel', topR);
+    duelBtn.type = 'button';
+    duelBtn.setAttribute('aria-haspopup', 'dialog');
+    duelBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18Q11 18 13 10T21 4M16 2l5 2-1 5M3 6q4 0 7 4m4 6 7 5m-1-6 1 6-6 0"/></svg>Dogfight';
+    duelBtn.addEventListener('click', async () => {
+      if (closed || shared.modalOpen) return;
+      shared.modalOpen = true;
+      try {
+        const { chooseMatch } = await import('../duel/lobby.js');
+        if (closed) return;
+        const selection = await chooseMatch({ map:mapId, aircraft:currentAircraft()?.id, night, touch });
+        if (!selection || closed) return;
+        const jet = list.find(a => a.id === selection.aircraftId);
+        if (!jet) return;
+        closed = true;
+        if (touch) enterFullscreen();
+        const result = { ...selection, livery:liveryFor(jet), duel:selection.level, fuel:'unlimited' };
+        shared.choice = { ...result, aircraftName:jet.name, spawnName:selection.spawn.name, category:jet.category };
+        cleanup(); hintBox?.el?.remove();
+        root.classList.add('gkm-out'); setTimeout(() => root.remove(),500);
+        resolve(result);
+      } catch (e) {
+        console.warn('[duel] menu',e);
+        duelBtn.textContent = 'Tekrar dene';
+      } finally { shared.modalOpen = false; if (!closed) duelBtn.focus({preventScroll:true}); }
+    });
     const ctrlBtn = el('button', 'gkm-ctrl-btn', topR);
     ctrlBtn.type = 'button';
     ctrlBtn.setAttribute('aria-expanded', 'false');
@@ -1134,6 +1166,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     // ---------- keyboard (captured before the game input sees it) ----------
     function onKey(e) {
       if (closed || shared.modalOpen) return;            // the settings / credits modal handles its own keys
+      if (e.target === duelBtn && (e.code==='Enter' || e.code==='Space')) { e.stopPropagation(); return; }
       // the paint chips' radio group moves with the arrows itself (its handler stops the event there)
       if ((e.code === 'ArrowRight' || e.code === 'ArrowLeft') && e.target && e.target.closest && e.target.closest('.gkm-paint')) return;
       if (/^Arrow/.test(e.code) && e.target && e.target.closest && e.target.closest('.gkm-tod, .gkm-maps, .gkm-seg')) return;   // (the day / night and map groups)
