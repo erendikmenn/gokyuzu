@@ -306,7 +306,9 @@ async function start() {
   state.t0 = t0;
   // the aircraft is built while the world loads (its lights and materials are then part of the scene the loading frames
   // compile): the full model, or on a cold start on the ground its LOD stand-in with the full model after the first frame
-  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !resumed && !spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery });
+  // A direct flight-deck link must open on the real panels, even on a cold runway start.
+  const openDeck = !!direct && !resumed && !plan && params.get('view') === 'cockpit';
+  const aircraftP = prepareAircraft(choice.aircraftId, { lodOk: !openDeck && !resumed && !spawn.altitude, livery: plan && plan.livery != null ? plan.livery : choice.livery });
   aircraftP.catch(() => {});   // (awaited below, after the world)
   if (!state.world) {
     const focus = resumed ? { x: resumed.x, z: resumed.z } : { x: spawn.x, z: spawn.z };   // robustness hook: load around the resumed aircraft
@@ -314,7 +316,7 @@ async function start() {
     perf.mark('world');   // load stages (telemetry `pl`)
   }
   loading.setProgress(0.85, 'Uçak yükleniyor');
-  await loadAircraft(await aircraftP);
+  await loadAircraft(await aircraftP, openDeck);
   perf.mark('aircraft');
   if (plan) {   // missions hook: the runtime drives resetFlight (start state), holds the flight for the briefing / results
     await landingP;
@@ -477,7 +479,7 @@ async function workerHostFor(world, fdmModule = null) {
   return workerHost;
 }
 
-async function loadAircraft({ def, rig, standIn }) {
+async function loadAircraft({ def, rig, standIn }, openDeck = false) {
   const factory = def.spec.category === 'helicopter' ? createHelicopterModel : createFixedWingModel;
   state.failureSeed = simHost.newSeed();   // random failures: the host's seed (kept: a worker / replay is handed the same)
   let flight, view;
@@ -522,6 +524,7 @@ async function loadAircraft({ def, rig, standIn }) {
   Object.assign(state, { def, rig, flight, view, standIn });
   if (landing) landing.attach(view, def);   // missions hook: landing score card
   cameraRig.setAircraft(rigView, def, state.world?.environment?.daylight);
+  if (openDeck) cameraRig.select('cockpit');
   // audio streams in the background: the game starts without waiting and sounds fade in when their buffers arrive
   audio.loadAircraft(def.id, { livery: state.liveryName || '' }).catch((e) => console.warn('[audio]', e));   // (livery: a display team's radio call sign)
   if (standIn) return;   // cockpit and full model follow after the start (upgradeAircraft)
