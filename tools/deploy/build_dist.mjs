@@ -232,7 +232,7 @@ function wasmCore(jsDir) {
 //   into the runway without a tail-strike warning. CONTACTS_STRICT aircraft fail a deploy; the others only note it
 //   (their published GLBs' contacts were never the spec's: a320neo / b737 / f16 differ by 0.2-0.6 m, the game flies on
 //   the GLB's, spec.contacts is their fallback and the tests' gear).
-const CONTACTS_STRICT = new Set(['nf5']);
+const CONTACTS_STRICT = new Set(['nf5', 'kaan']);
 {
   const D = (rel) => path.join(dist, rel);
   const json = (rel) => { try { return JSON.parse(fs.readFileSync(D(rel), 'utf8')); } catch { return null; } };
@@ -251,7 +251,9 @@ const CONTACTS_STRICT = new Set(['nf5']);
     // a strict aircraft without its GLB in dist/ would lose it from the bucket (sync --delete)
     const missing = CONTACTS_STRICT.has(id) ? want.filter((rel) => !glbs.includes(rel)).map((rel) => `${rel} missing`) : [];
     const bad = [...missing, ...checkContacts(spec, glbs.map(D)).map((m) => m.replace(dist + path.sep, ''))];
-    if (bad.length && CONTACTS_STRICT.has(id)) fail.push(`gear contacts of ${id} (GLB vs src/aircraft/${id}/spec.js; rebuild: blender/aircraft/${id}/make_all.sh):\n  ${bad.join('\n  ')}`);
+    const rebuild = fs.existsSync(path.join(root, 'tools/assets', id, 'build.mjs'))
+      ? `tools/assets/${id}/README.md` : `blender/aircraft/${id}/make_all.sh`;
+    if (bad.length && CONTACTS_STRICT.has(id)) fail.push(`gear contacts of ${id} (GLB vs src/aircraft/${id}/spec.js; rebuild: ${rebuild}):\n  ${bad.join('\n  ')}`);
     // the others: the game flies on the GLB's contacts (the structure points are placed from them, so the strike angles
     // hold); spec.contacts is only the fallback and the tests' gear, which then differ from the game's
     else if (bad.length) warn.push(`${id}: spec.contacts (fallback / tests) differ from the GLB contacts the game uses:\n  ${bad.join('\n  ')}`);
