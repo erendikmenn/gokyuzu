@@ -428,6 +428,37 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
     }
     const ms = performance.now() - t0;
     check(`Worker host (${host.transport}): the ${rowsOut.length} "Assist off" runs give the in-thread and recorded hashes, byte for byte`, allOk, `${(ms / 1000).toFixed(1)} s; ${rowsOut.filter((x) => x.includes('≠')).join('; ') || rowsOut.map((x) => x.split(' ').pop()).join(' ')}`);
+
+    // R after a gear-up takeoff. The render following the reset reply may
+    // precede the next physics step, including when the game is paused.
+    for (const id of ['a320neo', 'b737']) {
+      const plane = await host.create({ spec: SPECS[id] }, {});
+      plane.reset(startOf(id, true), null, { gearDown: false });
+      await host.flush();
+      host.step(1 / 60, { pitch: 0, roll: 0, yaw: 0, throttle: .5, brake: 0 });
+      await host.flush();
+      const tick = host.tick;
+      const wasUp = !plane.visual.onGround && plane.visual.gear === 0;
+      let onReply = null;
+      function capture() {
+        const vis = plane.visual;
+        onReply = { ground: plane.onGround, visual: vis.onGround, gear: vis.gear, speed: vis.wheelSpeed, wheels: [...vis.gearCompression] };
+      }
+      plane.reset(startOf(id, false));
+      host.afterSync(capture);
+      await host.flush();
+      check(`Worker host: ${id} first runway snapshot has seated wheels (${host.transport})`,
+        wasUp && host.tick === tick && onReply?.ground && onReply.visual && onReply.gear === 1 && onReply.speed === 0 &&
+        onReply.wheels.length === 3 && onReply.wheels.every(c => c === .35), JSON.stringify(onReply));
+      onReply = null;
+      plane.reset(startOf(id, true), null, { gearDown: false });
+      host.afterSync(capture);
+      await host.flush();
+      check(`Worker host: ${id} first airborne snapshot has retracted wheels (${host.transport})`,
+        host.tick === tick && onReply?.ground === false && !onReply.visual && onReply.gear === 0 &&
+        onReply.wheels.length === 3 && onReply.wheels.every(c => c === 0), JSON.stringify(onReply));
+    }
+
     host.stop();
   }
 
