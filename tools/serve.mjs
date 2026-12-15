@@ -14,6 +14,7 @@
 //                        flight, no prefetching or mirroring. Upstream URLs carry the file's ?v=<directory hash> from the
 //                        site's assets/versions.json (or the request's own ?v=), so a changed file is fetched again
 //                        once and the CDN answers from the same cached objects the players get.
+//   --loopback           serve only on this machine, including the local room server
 //   --isolate            cross-origin isolation (COOP same-origin + COEP require-corp, CORP same-origin on every file):
 //                        SharedArrayBuffer for the worker SimHost (?sim=worker, docs/arch/sim-split.md). Local only:
 //                        the published site sends none of these (the production changes are listed in that doc).
@@ -231,8 +232,9 @@ if (argv.includes('--online')) {
   const { attachRelay } = await import('../infra/multiplayer/server.mjs');
   attachRelay(server);
 }
-server.listen(port, () => {
-  console.log(`serving ${root} on http://localhost:${port}/${ISOLATE['Cross-Origin-Opener-Policy'] ? ' (cross-origin isolated: COOP / COEP)' : ''}`);
+const host = argv.includes('--loopback') ? '127.0.0.1' : undefined;
+server.listen(port, host, () => {
+  console.log(`serving ${root} on http://${host || 'localhost'}:${port}/${ISOLATE['Cross-Origin-Opener-Policy'] ? ' (cross-origin isolated: COOP / COEP)' : ''}`);
   if (remoteBase) console.log(`missing /assets/ and /renders/ files: fetched on demand from ${remoteBase}, cached in ${path.relative(repo, CACHE)}/`);
   else if (!fs.existsSync(path.join(root, 'assets'))) console.log('no assets/ here: add --assets-from to fetch the game files on demand from the published site (tools/README.md)');
 });
