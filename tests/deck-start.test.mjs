@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { preparePanels } from '../src/app/flight-deck.js';
+import { preparePanels, prepareAtlases } from '../src/app/flight-deck.js';
 
 const panels = { left: 'pfd', right: 'pfd', map: 'nd', standby: 'isis' };
 const ready = { draws: 1 };
@@ -33,4 +33,12 @@ steps.length = 0;
 frame = 0;
 await preparePanels(panels, create, pilot, scene, advance, upload, () => false, () => time++);
 assert.deepEqual(steps, [], 'no canvas allocation after cancellation');
+frame = 0;
+const textures=['a','b','c','d','e'];
+await prepareAtlases(textures, advance, upload, ()=>true, ()=>time);
+assert.deepEqual(steps.map(x=>x[0]),[0,0,0,1,1],'limit quick submissions per refresh');
+steps.length = 0;
+frame = 0;
+await prepareAtlases(textures, advance, texture=>{upload(texture);time+=4;}, ()=>frame<3, ()=>time);
+assert.deepEqual(steps.map(x=>x[0]),[0,1,2],'separate expensive transfers and stop on cancel');
 console.log('PASS cold panels share one core per type and stagger uploads while visible');
