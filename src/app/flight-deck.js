@@ -2,16 +2,18 @@
 // brand-new 2D canvases, their static layers and all their texture uploads in
 // one frame. Seed the *same* shared cores that will be bound to the meshes, while
 // the pilot can already look and fly. Never allocate panels before the request.
-export async function preparePanels(displays, createDisplay, flight, world, nextFrame, upload, current) {
+export async function preparePanels(displays, createDisplay, flight, world, nextFrame, upload, current, now = () => performance.now()) {
   const unique = new Set(Object.values(displays));
   for (const type of unique) {
     await nextFrame();
     if (!current()) return;
+    const start = now();
     const display = createDisplay(type);
     if (display.draws) continue;
     display.update(0, flight, world, true);
-    // A separate slot for the upload: a first PFD paint can be expensive on mobile.
-    await nextFrame();
+    // Use the remaining part of this refresh for a cheap page. Never batch
+    // uploads, and give a slow cold canvas (e.g. the map) its own time slot.
+    if (now() - start >= 3) await nextFrame();
     if (!current()) return;
     upload(display.texture);
   }
