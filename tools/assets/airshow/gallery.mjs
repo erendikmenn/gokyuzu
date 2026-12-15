@@ -1,14 +1,16 @@
 #!/usr/bin/env node
-// Run node tools/serve.mjs and pass its port as the optional first argument.
+// Run node tools/serve.mjs and pass the aircraft ID and local server port.
 // These are real game views with only the surrounding DOM controls hidden.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch } from '../../qa/lib.mjs';
 
-const port = Number(process.argv[2] ?? 5173);
+const id = process.argv[2] ?? 'kaan';
+if (!['kaan','f35'].includes(id)) throw new Error('Expected kaan or f35');
+const port = Number(process.argv[3] ?? 5173);
 if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error('Expected a local port number');
-const out = fileURLToPath(new URL('../../../renders/aircraft/kaan/', import.meta.url));
+const out = fileURLToPath(new URL('../../../renders/aircraft/'+id+'/', import.meta.url));
 fs.mkdirSync(out, { recursive: true });
 
 const { browser, page, log } = await launch({ width: 1920, height: 1080 });
@@ -20,15 +22,15 @@ try {
   ]) {
     const url = new URL('http://127.0.0.1:' + port + '/index.html');
     url.search = new URLSearchParams({
-      aircraft: 'kaan', view: 'cockpit', map: 'ist', spawn: 'IST-AIR-BOGAZ',
+      aircraft: id, view: 'cockpit', map: 'ist', spawn: 'IST-AIR-BOGAZ',
       quality: 'ultra', night: night ? '1' : '0', telemetry: '0',
     });
     await page.goto(url.href);
-    await page.waitForFunction(isNight => {
+    await page.waitForFunction(({ id, night }) => {
       const g = window.__game;
-      return g?.readyAt && g.aircraftId === 'kaan' && !!g.night === isNight &&
-        g.rig?.cockpitReady && g.displays?.length === 2;
-    }, night, { timeout: 60000 });
+      return g?.readyAt && g.aircraftId === id && !!g.night === night &&
+        g.rig?.cockpitReady && g.displays?.length === (id==='kaan'?2:1) && g.displays.every(d=>d.display.draws>0);
+    }, {id, night}, { timeout: 60000 });
     // Give the terrain streamer a chance to paint the scene outside the glass.
     await page.waitForTimeout(2200);
     await page.evaluate(() => {
@@ -58,7 +60,7 @@ try {
         cameraRig.reset();
       }, [dx, dy]);
       await page.waitForTimeout(420);
-      await page.screenshot({ path: path.join(out, name + '.png') });
+      await page.screenshot({ path: path.join(out, name + '.jpg'), quality: 94, type:'jpeg' });
       console.log('Captured', name);
     }
   }

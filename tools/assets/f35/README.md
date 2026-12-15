@@ -28,3 +28,11 @@ The binary art lives under `assets/aircraft/f35` outside Git. Pass
 Run the regular build again before distribution. The far model uses one
 opaque primitive and vertex tinting. The near model shares a single painted
 atlas between all moving surfaces and has a separate pilot and tyres.
+
+## Gallery
+
+Run `blender -b -t 8 --python-exit-code 1 -P blender/aircraft/airshow/render.py -- f35`
+for the apron views. With the game served locally and Playwright available,
+`node tools/assets/airshow/gallery.mjs f35 5173` captures the live displays from
+the pilot's viewpoint in daylight and at night. Update the gallery index with
+`node tools/make_gallery.mjs` once all captures are ready.
