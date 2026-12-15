@@ -11,6 +11,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bundlePage, bundleWorker, JS_DIR } from '../build/bundle.mjs';
 import { nightDistError } from './night_pair_check.mjs';
+import { relayOrigin } from './relay-origin.mjs';
 import { checkPublicLiveries } from '../assets/lib/public-liveries.mjs';
 import { checkContacts } from '../assets/lib/glb-contacts.mjs';
 
@@ -23,6 +24,7 @@ if (outIdx > 0 && (root === dist || root.startsWith(dist + path.sep) || (fs.exis
 }
 const withGallery = process.argv.includes('--gallery');
 const noWasm = process.argv.includes('--no-wasm');
+const mpOrigin = relayOrigin(process.env.DEPLOY_TARGET, process.env.MP_RELAY_ORIGIN);
 
 // directory names and file patterns that are build inputs / caches, never loaded by the game
 const SKIP_DIRS = new Set(['_bake', 'bake', 'build', 'render', 'cache', 'raw', 'src_img', '__pycache__', 'before', 'fidelity', 'ref', 'candidates']);   // candidates: audio research material (dev/sesler.html), never shipped
@@ -175,6 +177,7 @@ function wasmCore(jsDir) {
   const fdmWasm = noWasm ? '' : wasmCore(jsDir);
   if (fdmWasm) { files++; bytes += fs.statSync(path.join(jsDir, fdmWasm)).size; }
   const define = { 'globalThis.__GK_WORKER__': JSON.stringify(worker), 'globalThis.__GK_FDM_WASM__': JSON.stringify(fdmWasm) };
+  define['globalThis.__GK_MP_ORIGIN__'] = JSON.stringify(mpOrigin);
   summary.push(`${worker}, ${fdmWasm || 'no WASM core'}`);
   for (const page of ['index.html', 'ada.html']) {
     if (!fs.existsSync(path.join(root, page))) continue;
