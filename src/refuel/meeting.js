@@ -2,7 +2,7 @@
 // The moving pickup uses its own copy of the route. It cannot advance a
 // waypoint, take over the player's controls or write into a flight snapshot.
 export const HOLD_TIME = 6;
-export const ZONE_BACK = 205;
+export const ZONE_BACK = 126;
 export const ZONE_RADIUS = 66;
 export const LIMIT = 165;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));
@@ -79,7 +79,7 @@ export function startMeeting(f, route, world) {
       !inside(path.sample(lead + base*12, ahead), world?.bounds)) return null;
   const state = {
     tank, zone, heading:0, speed:base, distance:lead, routed:path.routed,
-    elapsed:0, progress:0, captured:false, status:'flying',
+    elapsed:0, progress:0, captured:false, status:'flying', departure:0,
   };
   let s = lead, height = p.y, held = 0, outside = 0, expired = 0, nextGround = 0, floor = 0;
   const last = {x:p.x, y:p.y, z:p.z};
@@ -117,25 +117,32 @@ export function startMeeting(f, route, world) {
   function move(dt, pos, v) {
     state.elapsed += dt;
     const dx = Math.sin(state.heading), dz = -Math.cos(state.heading);
+    if (state.status === 'complete') {
+      // Bank out of the forward view after the reward, instead of stopping
+      // at the pickup and disappearing on the player's windscreen.
+      expired += dt;
+      state.departure=clamp(expired/5.5,0,1);
+      state.heading += dt*.47*smooth(clamp(expired*.9,0,1));
+      state.speed += (speed*1.15-state.speed)*(1-Math.exp(-dt*1.3));
+      tank.x += Math.sin(state.heading)*state.speed*dt;
+      tank.z -= Math.cos(state.heading)*state.speed*dt;
+      tank.y += dt*29;
+      return expired > 5.5 ? end('departed') : state.status;
+    }
     const x = pos.x-zone.x, z = pos.z-zone.z;
     const along = x*dx+z*dz, cross = x*dz-z*dx;
     const closing = Math.max(0, (v?.x || 0)*dx + (v?.z || 0)*dz);
     const towards = smooth(clamp((590+along)/470,0,1)) * clamp(1-Math.max(0, Math.abs(cross)-100)/520,0,1);
     const match = clamp(closing + along*.35, base*.84, 550);
-    const won = state.status === 'complete';
-    const desired = won ? Math.max(speed,closing)*1.16 : base+(match-base)*towards;
+    const desired = base+(match-base)*towards;
     state.speed += (desired-state.speed)*(1-Math.exp(-dt*2.4));
     s += state.speed*dt;
     if (state.elapsed >= nextGround) { clearance(); nextGround = state.elapsed+.51; }
     // Follow gentle climbs but never ask a player to dive into a terrain tile.
     const target = Math.max(floor, pos.y+12);
-    height = Math.max(floor, height + (won ? dt*28 : clamp(target-height, -dt*34, dt*52)));
+    height = Math.max(floor, height+clamp(target-height,-dt*34,dt*52));
     pose();
     state.distance = distance(pos);
-    if (won) {
-      expired += dt;
-      return expired > 5.5 ? end('departed') : state.status;
-    }
     if (state.elapsed >= LIMIT || !inside(tank, world?.bounds) || state.distance > 14500) return end('expired');
     // A forgiving, elongated pickup. A brief miss pauses the meter instead
     // of undoing it. A crossing outside the ring does not earn anything.

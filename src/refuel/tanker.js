@@ -35,7 +35,7 @@ export function createTankerArt(scene, loader) {
     }
   }
   ticks.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  mesh(ticks,0xf4fffe,.95);
+  const pointers=mesh(ticks,0xf4fffe,.95);
   function add(root) {
     root.visible = false;
     root.traverse(m => {
@@ -90,11 +90,14 @@ export function createTankerArt(scene, loader) {
     }
     lastYaw = s.heading;
     plane.rotation.set(0,-s.heading,roll,'YXZ');
-    guide.visible = hud && s.status === 'flying';
+    guide.visible = hud && s.status === 'flying' && s.distance>88;
     if (guide.visible) {
       guide.position.set(s.zone.x,s.zone.y,s.zone.z);
       guide.rotation.y = -s.heading;
-      outline.material.opacity = .70+.11*Math.sin(3.8*s.elapsed);
+      const fade = THREE.MathUtils.smoothstep(s.distance,88,230);
+      outline.material.opacity = fade*(.77+.11*Math.sin(3.8*s.elapsed));
+      pointers.material.opacity = .95*fade;
+      fill.material.opacity = .94*fade;
       outline.material.color.setHex(s.captured ? 0x78ffd0 : 0x58dbff);
       fill.geometry.setDrawRange(0,6*Math.floor(s.progress*96));
     }
