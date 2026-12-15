@@ -1,0 +1,19 @@
+{
+  "name": "gokyuzu-room-relay",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "wrangler dev --local",
+    "check": "wrangler deploy --dry-run"
+  },
+  "dependencies": {
+    "ws": "8.23.2"
+  },
+  "devDependencies": {
+    "wrangler": "4.173.1"
+  }
+}

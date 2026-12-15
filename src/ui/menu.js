@@ -205,6 +205,27 @@ const CSS = `
 .gkm-top-r button:hover { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .28); }
 .gkm-top-r button.gkm-duel { color:#ffd2b3; border-color:#e9844e99; background:#451f19c9; font-weight:750; }
 .gkm-top-r button.gkm-duel:hover { background:#703326; color:white; }
+.gkm-top-r button.gkm-online { border-color:#59bcb6a6; background:#11323ce6; }
+.gkm-top-r button.gkm-online:hover { background:#275360; }
+.gkm-online svg { color:#82f2d6; }
+.gkm-top-r button.gkm-about svg { display:none; }
+@media (max-width: 470px), (max-height: 520px) and (max-width: 935px) {
+  .gkm.gkm-touch .gkm-top:has(.gkm-online) .gkm-sub,
+  .gkm.gkm-touch .gkm-top:has(.gkm-online) button svg { display:none; }
+  .gkm.gkm-touch .gkm-top:has(.gkm-online) .gkm-top-r { gap:4px; }
+  .gkm.gkm-touch .gkm-top:has(.gkm-online) button { padding:4px 6px; font-size:11px !important; }
+}
+@media (max-width: 378px), (max-height: 520px) and (max-width: 706px) {
+  .gkm.gkm-touch .gkm-top:has(.gkm-online) { gap:3px; }
+  .gkm.gkm-touch .gkm-top:has(.gkm-online) .gkm-brand h1 { font-size:17px; }
+  .gkm.gkm-touch .gkm-top:has(.gkm-online) .gkm-top-r button { padding:4px !important; }
+}
+@media (max-width: 356px), (max-height: 520px) and (max-width: 630px) {
+  .gkm.gkm-touch .gkm-top:has(.gkm-online) .gkm-top-r button:is(.gkm-prefs,.gkm-about) {
+    min-width:32px; font-size:0 !important; gap:0; justify-content:center; }
+  .gkm.gkm-touch .gkm-top:has(.gkm-online) button:is(.gkm-prefs,.gkm-about) svg {
+    display:block; width:16px; height:16px; }
+}
 @media (max-width: 470px) {
   .gkm .gkm-sub, .gkm .gkm-duel svg, .gkm .gkm-top-r button svg { display:none; }
   .gkm.gkm-touch .gkm-top-r button { padding:4px 6px !important; font-size:11px !important; }
@@ -604,6 +625,39 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     el('h1', null, brand, 'Gökyüzü');
     const sub = el('div', 'gkm-sub', brand, mapInfo ? mapInfo.title : 'San Francisco Körfezi');
     const topR = el('div', 'gkm-top-r', topBar);
+    const onlineBtn = maps && globalThis.__GK_MP_ORIGIN__ !== '' ? el('button', 'gkm-online', topR) : null;
+    if (onlineBtn) {
+      onlineBtn.type = 'button';
+      onlineBtn.setAttribute('aria-haspopup', 'dialog');
+      onlineBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.6"/><path d="M2 20v-2q0-4 7-4t7 4v2M16 5a3 3 0 0 1 0 6m3 4q3 1 3 4"/></svg>Çevrimiçi';
+      onlineBtn.addEventListener('click', openRoom);
+    }
+    async function openRoom() {
+      if (closed || shared.modalOpen) return;
+      shared.modalOpen = true;
+      try {
+        const { chooseRoom } = await import('../online/lobby.js');
+        if (closed) return;
+        const pick = await chooseRoom({ maps, map: mapId, aircraft: currentAircraft()?.id, spawn: spawnId, night, list, destination,
+          thumbnail: (a) => loadThumbnail(a.id, liveryFor(a)) });
+        if (!pick) return;
+        const { session, departure } = pick;
+        const a = list.find((entry) => entry.id === session.plane);
+        if (closed || !a) { session.close(); return; }
+        closed = true;
+        if (touch) enterFullscreen();
+        const result = { map: session.setup.map, aircraftId: a.id, spawnId: departure.id, night: session.setup.night,
+          livery: liveryFor(a), fuel: 'unlimited', online: session.setup.mode, flares: settingOf('flares') };
+        if (session.setup.destination) result.destination = session.setup.destination;
+        shared.choice = { ...result, aircraftName: a.name, spawnName: departure.name, category: a.category };
+        cleanup(); hintBox?.el?.remove();
+        root.classList.add('gkm-out'); setTimeout(() => root.remove(), 500);
+        resolve({ ...result, room: session });
+      } catch (e) {
+        console.warn('[online] menu', e);
+        onlineBtn.textContent = 'Tekrar dene';
+      } finally { shared.modalOpen = false; if (!closed) onlineBtn.focus({ preventScroll: true }); }
+    }
     const duelBtn = el('button', 'gkm-duel', topR);
     duelBtn.type = 'button';
     duelBtn.setAttribute('aria-haspopup', 'dialog');
@@ -635,11 +689,14 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     ctrlBtn.setAttribute('aria-expanded', 'false');
     ctrlBtn.append('Kontroller');
     el('kbd', null, ctrlBtn, 'F1');
-    const setBtn = el('button', null, topR);
+    const setBtn = el('button', 'gkm-prefs', topR);
+    setBtn.setAttribute('aria-label', 'Ayarlar');
     setBtn.type = 'button';
     setBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
     setBtn.append('Ayarlar');
-    const credBtn = el('button', null, topR, 'Künye');
+    const credBtn = el('button', 'gkm-about', topR, 'Künye');
+    credBtn.setAttribute('aria-label', 'Künye');
+    credBtn.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="8"/><path d="M10 9v5m0-8v.25"/></svg>');
     credBtn.type = 'button';
     setBtn.addEventListener('click', () => openSettings(container));
     credBtn.addEventListener('click', () => openCredits(container, mapInfo));
@@ -1132,7 +1189,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     refreshMaps();
 
     function fly() {
-      if (closed) return;
+      if (closed || shared.modalOpen) return;
       const a = currentAircraft();
       if (!a) return;
       closed = true;
@@ -1210,7 +1267,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     function onKey(e) {
       if (closed || shared.modalOpen) return;            // the settings / credits modal handles its own keys
       if (e.target?.closest?.('.gkm-route, .gkm-region-point, .gkm-region-start')) return;
-      if (e.target === duelBtn && (e.code==='Enter' || e.code==='Space')) { e.stopPropagation(); return; }
+      if ((e.target === duelBtn || e.target === onlineBtn) && ['Enter', 'NumpadEnter', 'Space'].includes(e.code)) { e.stopPropagation(); return; }
       // the paint chips' radio group moves with the arrows itself (its handler stops the event there)
       if ((e.code === 'ArrowRight' || e.code === 'ArrowLeft') && e.target && e.target.closest && e.target.closest('.gkm-paint')) return;
       if (/^Arrow/.test(e.code) && e.target && e.target.closest && e.target.closest('.gkm-tod, .gkm-maps, .gkm-seg')) return;   // (the day / night and map groups)
@@ -1276,11 +1333,12 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     renderControls();
     refresh();
     loopClock.adopt();   // (the whole menu exists now: the button sheen too)
+    if (onlineBtn && location.hash.startsWith('#oda=')) openRoom();
     // touch: the chosen start point in view (scrolls the list only: scrollIntoView would also shift the menu itself)
     requestAnimationFrame(() => { if (!closed) showSpawn(false); });
     // retention hook: "Yenilikler" on a return visit (src/data/changelog.json); the quality hint waits for a visit without it
     setTimeout(() => {
-      if (closed) return;
+      if (closed || shared.modalOpen) return;
       import(new URL('../retention/whatsnew.js', import.meta.url).href).then((m) => { if (!closed) m.showWhatsNew(root, { touch }); }).catch((e) => console.warn('[menu] news', e));
     }, 500);
     if (touch) showInAppHint(root);   // social-app webviews: "Tarayıcıda aç"

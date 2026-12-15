@@ -1655,6 +1655,7 @@ export function createHUD(container) {
       if (paused && !helpCard.firstChild) buildHelp(helpBindings || []);
     },
     get element() { return root; },
+    invalidateMinimap() { lastDraw[T_MAP] = -1e9; },
     /** Add an overlay layer (onboarding cards) above the instruments but below toasts, help and pause. */
     mountLayer(node) { root.insertBefore(node, toast); },
     /** Navigation hook (src/ui/map.js): the minimap opens the map (click) and draws the planned route. */
