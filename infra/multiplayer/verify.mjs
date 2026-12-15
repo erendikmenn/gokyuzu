@@ -1,7 +1,7 @@
 // Browser-equivalent handshake and round trip for the two relay adapters.
 //   node verify.mjs http://127.0.0.1:8787 http://127.0.0.1:8787
 //   node verify.mjs https://<staging-worker> https://staging.fs.erenailab.com
-//   Append --regional to require the shared Türkiye destination field.
+//   Append --regional to require a shared Türkiye destination at night.
 // Uses an ephemeral room, no user data and no persistent storage.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -16,7 +16,7 @@ const args = process.argv.slice(2).filter((a) => a !== '--regional');
 const gateway = new URL(args[0] || 'http://127.0.0.1:8787');
 const origin = new URL(args[1] || gateway).origin;
 const setup = process.argv.includes('--regional')
-  ? { map: 'tr', spawn: 'TR-AIR-ANK', destination: 'IZM', mode: 'free', night: false }
+  ? { map: 'tr', spawn: 'TR-AIR-ANK', destination: 'IZM', mode: 'free', night: true }
   : { map: 'ist', spawn: 'IST-AIR-BOGAZ', mode: 'free', night: false };
 if (!['https:', 'http:'].includes(gateway.protocol) || gateway.username || gateway.password) throw new Error('Expected relay origin');
 const target = new URL(ENDPOINT, gateway);

@@ -3,7 +3,7 @@
 import { el } from '../ui/util.js';
 import { injectCSS } from '../ui/styles.js';
 import { GOAL, LIMIT } from '../duel/rules.js';
-import { CAP, DESTINATIONS, displayCode, regionalCity, roomCode, validPlane } from './protocol.js';
+import { CAP, DESTINATIONS, displayCode, regionalCity, roomCode, supportsNight, validPlane } from './protocol.js';
 import { readInvite, pastedInvite } from './address.js';
 import { OnlineSession } from './session.js';
 import { shortName, callsign, seatColour, seatStatus, mountInvite } from './invite.js';
@@ -124,7 +124,7 @@ export function chooseRoom({ maps, map, spawn, aircraft, list, night, thumbnail,
   let region = null, chosen = destination;
   const area = (id) => maps.list.find((m) => m.id === id);
   const plane = (id) => list.find((a) => a.id === id);
-  const nightAt = (id) => night && id === 'ist';
+  const nightAt = (id) => !!night && supportsNight(id);
   const options = (select, entries, selected) => {
     select.replaceChildren();
     for (const item of entries) select.add(new Option(item.name, item.id));

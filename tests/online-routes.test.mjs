@@ -23,7 +23,7 @@ for (const [city, suffixes] of Object.entries(tr)) for (const suffix of suffixes
   assert.deepEqual(settings(s), s);
   assert.equal(settings({ ...s, map: 'ist' }), null);
   assert.equal(settings({ ...s, map: 'sf' }), null);
-  assert.equal(settings({ ...s, night: true }), null);
+  assert.deepEqual(settings({ ...s, night: true }), { ...s, night: true });
   for (const destination of [...DESTINATIONS, null, 3, {}, 'SFO', 'toString', 'ank', '', 'ANK/IZM']) {
     const proposal = { ...s, destination };
     const allow = DESTINATIONS.includes(destination) && city !== destination && !suffix.startsWith('FINAL-');
@@ -39,6 +39,7 @@ for (const [map, build] of [['sf', sf], ['ist', ist]]) {
     checked++;
     const s = dep(spawn.id, map);
     assert.deepEqual(settings(s), s);
+    assert.deepEqual(settings({ ...s, night: true }), map === 'ist' ? { ...s, night: true } : null);
     assert.equal(settings({ ...s, destination: 'ANK' }), null);
     assert.equal(settings({ ...s, map: 'tr' }), null);
     assert.equal(settings({ ...s, map: map === 'ist' ? 'sf' : 'ist' }), null);
