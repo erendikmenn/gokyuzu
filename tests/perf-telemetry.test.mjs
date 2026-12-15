@@ -80,6 +80,13 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
   for (let i = 0; i < 36; i++) { ts += 16.7; a.p.carry(ts); }   // 0.6 s under the map
   ts = fly(a, ts, 60);
   const ma = a.p.minute();
+  const panels = mk();
+  for (const t of [1100, 1160]) {
+    panels.at(t);
+    panels.p.frame(t, 'flight', t, t + 2, t + 3, true, 12);
+  }
+  const mp = panels.p.minute();
+  check('off-draw panel work is included in CPU and excluded from the GPU-bound proxy', mp.sm === 14 && mp.rm === 1 && mp.gb === 0);
   const b = mk(); let tb = fly(b, 1000, 120);
   for (let i = 0; i < 36; i++) { tb += 16.7; b.p.carry(tb); }
   tb += 90; b.at(tb); b.p.frame(tb, 'flight', tb, tb, tb + 1, true);   // the first frame after closing takes 90 ms

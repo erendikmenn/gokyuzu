@@ -47,7 +47,7 @@ export function panelClock(screens, upload = null) {
     const group = /\.(nd|isis|lower|sd)$/.test(display.type) ? secondary : primary;
     group.push(display);
   }
-  let phase = 0, elapsedA = 0, elapsedB = 0, nextB = false;
+  let phase = 0, elapsedA = 0, elapsedB = 0, nextB = false, sampleAt;
   let first = [...seen].some(d => !d.draws), hadIdle = false, pending = false;
   function tick(dt, interval, flight, world, urgent, now) {
     elapsedA += dt;
@@ -60,7 +60,7 @@ export function panelClock(screens, upload = null) {
     const defer = hadIdle && !flush && !nextB && phase > interval && dt < interval;
     hadIdle = false;
     pending = defer;
-    if (defer) { phase = 0; return; }
+    if (defer) { phase = 0; sampleAt = now; return; }
     const primaryDue = phase > interval;
     if (primaryDue || flush) {
       for (const display of primary) display.update(elapsedA, flight, world, urgent, now);
@@ -77,17 +77,21 @@ export function panelClock(screens, upload = null) {
   function send(group, elapsed, flight, world, now) {
     for (const d of group) {
       const version = d.texture.version;
-      d.update(elapsed, flight, world, false, now);
+      // Rate-limit against the time of the simulation that supplied this
+      // panel, not when the spare refresh arrived. Sampling must survive
+      // a switch between regular and low-power refresh rates.
+      d.update(elapsed, flight, world, false, sampleAt ?? now);
       if (version !== d.texture.version && (!d.watched || now - d.lastSeen < 100)) upload(d.texture);
     }
   }
   if (upload) tick.idle = (flight, world, now) => {
     hadIdle = true;
-    if (!pending) return;
+    if (!pending) return false;
     pending = false;
     send(primary, elapsedA, flight, world, now);
     send(secondary, elapsedB, flight, world, now);
     elapsedA = elapsedB = 0;
+    return true;
   };
   return tick;
 }

@@ -189,7 +189,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
    * One drawn frame after the flight became ready; mode = the pacer's mode; t0 / tr / te = frame start, render start,
    * render end; stepped = a simulation step ran this frame (draw-only frames have no simulate time).
    */
-  function frame(ts, mode, t0, tr, te, stepped = true) {
+  function frame(ts, mode, t0, tr, te, stepped = true, panelMs = 0) {
     const mi = MODE[mode];
     if (mi === undefined) { D[LAST_TS] = 0; return; }
     if (timer && timer.busy && !gpuOn) {
@@ -197,7 +197,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
       if (g >= 0) hg[gridIndex(CPU_EDGES, g)]++;
     }
     if (mi === 0) {   // main-thread and draw statistics of flight frames only (cruise / parked draw other pictures, slower)
-      const sim = tr - t0, ren = te - tr;
+      const sim = tr - t0 + panelMs, ren = te - tr;
       if (stepped) { hs[gridIndex(CPU_EDGES, sim)]++; nSim++; D[SUM_SIM] += sim; }
       hr[gridIndex(CPU_EDGES, ren)]++; nCpu++; D[SUM_REN] += ren;
       const ri = renderer.info && renderer.info.render;
@@ -234,7 +234,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
         fr[gridIndex(RATIO_EDGES, interval / tgt)]++;
         // late although the frame loop's own work was short: GPU / compositor bound, or main-thread work outside the
         // frame loop (GC, worker messages, decode callbacks): "not frame-loop bound"
-        if (interval > 1.5 * tgt && D[PREV_CPU] < 0.5 * tgt) gb++;
+        if (interval > 1.5 * tgt && D[PREV_CPU] + panelMs < 0.5 * tgt) gb++;
       }
       if (te - D[FIRST_AT] < FIRST_S * 1000) { if (mi === 0) { if (interval >= LONG_MS) h30++; if (interval > D[M30]) D[M30] = interval; } }
       else if (pg < 0) pg = np - p0;
