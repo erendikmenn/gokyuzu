@@ -288,6 +288,8 @@ async function check(name, browsers) {
       assert.deepEqual(await room.boundingBox(), anchor, 'touch target must stay put during a hold');
       await room.tap();
       await guest.locator('.gko-leave').waitFor({ state: 'visible' });
+      const exit = await guest.locator('.gko-leave').boundingBox();
+      assert.ok(exit.x >= anchor.x + anchor.width || exit.y + exit.height <= anchor.y, 'double tap must not leave the room');
       await host.keyboard.press('p');
       await phase('run');
       assert.ok(await guest.locator('.gko-leave').isVisible(), 'countdown must not dismiss the room panel');

@@ -57,6 +57,8 @@ const CSS = `
 .gko-flight.gko-touch.gko-tag .gko-chip{left:calc(50% - 144px);width:41px;height:41px;top:auto;bottom:14px;
   min-width:41px;min-height:41px;padding:9px;justify-content:center}
 .gko-touch.gko-tag .gko-chip :is(span,small){display:none}
+/* A second tap at the room icon must never fall on the leave action underneath it. */
+.gko-touch.gko-tag .gko-leave{justify-self:center;width:min(180px,100%)}
 .gko-flight.gko-touch.gko-playing .gko-echo{top:auto;bottom:26%;left:50%;transform:translateX(-50%)}
 @media(max-height:435px){
   .gko-tagcard{padding:12px;max-width:64vw}
