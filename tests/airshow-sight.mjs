@@ -1,6 +1,7 @@
 // Use a local game server with the built aircraft and TR assets.
 // node tests/airshow-sight.mjs [port] [--land]     (--land flies each approach in real time)
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const port = Number(process.argv.slice(2).find(a => /^\d+$/.test(a)) || 5173);
@@ -12,7 +13,7 @@ const browser = await chromium.launch({
 
 async function sightlines(page, distances) {
   const blocked = await page.evaluate(async distances => {
-    const { Raycaster, Vector3 } = await import('three');
+    const { Raycaster, Vector3 } = await import('/__qa/three.core.js');
     const { camera, rig, view } = window.__game;
     const { rw } = view.assist.app;
     const solid = [];
@@ -47,6 +48,12 @@ try {
     const p = await browser.newPage({
       viewport: { width, height }, isMobile: phone, hasTouch: phone, deviceScaleFactor: phone ? 2 : 1
     });
+    // Bundled builds have no import map. Supply the test's raycaster only
+    // inside this page and cast against the actual in-game mesh objects.
+    await p.route('**/__qa/three.core.js', route => route.fulfill({
+      path:fileURLToPath(new URL('../node_modules/three/build/three.core.js',import.meta.url)),
+      contentType:'text/javascript',
+    }));
     const errors = [];
     p.on('pageerror', e => errors.push(e.message));
     const spawn = 'TR-FINAL-' + city;
