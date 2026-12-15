@@ -140,8 +140,9 @@ export class OnlineSession {
       const setup = settings(o.setup);
       if (this.online || !setup || !validTicket(o.ticket) || !validId(o.id) ||
           !rosterOK(o.pilots, setup.mode, o.id) || o.pilots.find((p) => p.id === o.id).plane !== this.plane ||
-          (this.#ticket && (this.id !== o.id || setup.mode !== this.setup.mode ||
-            setup.spawn !== this.setup.spawn || setup.map !== this.setup.map || setup.night !== this.setup.night))) {
+          (this.#ticket && this.id !== o.id) ||
+          (this.setup && (setup.mode !== this.setup.mode || setup.spawn !== this.setup.spawn ||
+            setup.map !== this.setup.map || setup.night !== this.setup.night || setup.destination !== this.setup.destination))) {
         return this.close('protocol');
       }
       this.#env.clearTimeout(this.#timeout);

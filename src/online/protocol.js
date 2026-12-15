@@ -17,6 +17,17 @@ export const ENDPOINT = '/mp/v1';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE = /^[A-HJ-NP-Z2-9]{10}$/;
 const START = /^[A-Z0-9-]{2,48}$/;
+// Identify the coordinate frame from the local map's spawn namespace. The
+// lobby separately checks exact membership against the loaded map data.
+const SF = /^(?:AIR-|KSFO-|KNGZ-|KOAK-)/;
+const IST = /^(?:IST-|LTFM-|LTFJ-|LTBA-)/;
+const TR = /^TR-(?:(?:AIR|FINAL)-(IST|ANK|IZM)|(LTFM|LTFJ|LTBA|LTAC|LTBJ)-[0-3][0-9][LCR]?)$/;
+const CITY = { LTFM: 'IST', LTFJ: 'IST', LTBA: 'IST', LTAC: 'ANK', LTBJ: 'IZM' };
+export const DESTINATIONS = ['IST', 'ANK', 'IZM'];
+export function regionalCity(spawn) {
+  const match = TR.exec(spawn);
+  return match ? match[1] || CITY[match[2]] : '';
+}
 export const roomCode = () => {
   let code = '';
   const bytes = crypto.getRandomValues(new Uint8Array(10));
@@ -44,8 +55,17 @@ export const validPlane = (plane, mode) => (mode === 'tag' ? TAG_PLANES : PLANES
 export function settings(o) {
   if (!o || !MAP_IDS.includes(o.map) || !['free', 'tag'].includes(o.mode)
       || typeof o.spawn !== 'string' || !START.test(o.spawn) || typeof o.night !== 'boolean') return null;
-  if (o.night && o.map !== 'ist') return null;
-  return { map: o.map, spawn: o.spawn, mode: o.mode, night: o.night };
+  if ((o.night && o.map !== 'ist') || (o.map === 'ist' && !IST.test(o.spawn)) ||
+      (o.map === 'sf' && !SF.test(o.spawn))) return null;
+  const city = o.map === 'tr' && regionalCity(o.spawn);
+  if (o.map === 'tr' && !city) return null;
+  const result = { map: o.map, spawn: o.spawn, mode: o.mode, night: o.night };
+  if (o.destination !== undefined) {
+    if (!city || o.mode !== 'free' || o.spawn.startsWith('TR-FINAL-') ||
+        !DESTINATIONS.includes(o.destination) || city === o.destination) return null;
+    result.destination = o.destination;
+  }
+  return result;
 }
 
 export function control(raw, max = 1024) {

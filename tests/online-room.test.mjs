@@ -29,6 +29,21 @@ const sample = (x = 3) => {
 
 {
   const room = new Room();
+  const trip = { ...setup, destination: 'ANK' };
+  const host = join(room, 'create', { setup: trip });
+  const friend = join(room, 'join', { setup: { ...trip, destination: 'IST' } });
+  assert.deepEqual(friend.latest('welcome').setup, trip, 'guest cannot change the shared route');
+  const previous = host.latest('welcome');
+  room.detach(host, start + 300);
+  const back = join(room, 'resume', { ticket: previous.ticket }, start + 400);
+  assert.deepEqual(back.latest('welcome').setup, trip, 'reconnect preserves route');
+  const old = join(new Room(), 'create');
+  assert.deepEqual(old.latest('welcome').setup, setup, 'v1 room without a destination');
+  assert.equal(join(new Room(), 'create', { setup: { ...trip, map: 'ist' } }).latest('error').reason, 'protocol');
+}
+
+{
+  const room = new Room();
   assert.equal(join(room, 'join').latest('error').reason, 'closed');
   assert.equal(join(room, 'create', { plane: 'constructor' }).latest('error').reason, 'protocol');
   assert.equal(room.idle, true);
