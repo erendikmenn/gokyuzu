@@ -92,8 +92,11 @@ export function createRig(gltfScene) {
   }
   function setHinge(h, angle, dx = 0, dy = 0, dz = 0) {
     if (!h) return;
-    h.q.setFromAxisAngle(h.axis, angle);
-    h.o.quaternion.copy(h.q0).multiply(h.q);
+    if (h.angle !== angle) {
+      h.angle = angle;
+      h.q.setFromAxisAngle(h.axis, angle);
+      h.o.quaternion.copy(h.q0).multiply(h.q);
+    }
     if (dx || dy || dz || h.moved) { h.o.position.set(h.p0.x + dx, h.p0.y + dy, h.p0.z + dz); h.moved = !!(dx || dy || dz); }
   }
   const ail = { L: hinge('ctl_aileron_L', X), R: hinge('ctl_aileron_R', X) };
@@ -327,9 +330,9 @@ export function createRig(gltfScene) {
     st.flaps = approach(st.flaps, clamp01(v.flaps || 0), 3, dt);
     st.slats = approach(st.slats, clamp01(v.slats ?? v.flaps ?? 0), 3, dt);
     const f = st.flaps;
+    const tr = Math.pow(f, 0.65), rot = Math.pow(f, 1.35);
     for (const h of flaps) {
       const [aft, down] = FLAP_TRAVEL[h.idx];
-      const tr = Math.pow(f, 0.65), rot = Math.pow(f, 1.35);
       setHinge(h, rot * FLAP_MAX, 0, -down * tr, aft * tr);
     }
     const sl = st.slats;
@@ -358,8 +361,9 @@ export function createRig(gltfScene) {
     setHinge(gear.naL, -aftOpen * NOSE_DOOR_OPEN); setHinge(gear.naR, aftOpen * NOSE_DOOR_OPEN);
     // the side stays / brace follow the legs, which only move with the gear: solved again only when it moves (each solve
     // re-computes the world matrices of the leg subtree)
-    if (g !== st.chainG) {
-      st.chainG = g;
+    // The doors and the smoothed input keep moving after the legs hit their stops.
+    if (legT !== st.chainLeg) {
+      st.chainLeg = legT;
       for (const c of stays) solveChain(c);
       if (brace) solveChain(brace);
     }

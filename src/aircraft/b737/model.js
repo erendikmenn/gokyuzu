@@ -108,11 +108,13 @@ export function createRig(gltfScene) {
     return { o, q0: o.quaternion.clone(), p0: o.position.clone() };
   }
   function setRot(p, angle, axis = X_AXIS) {
-    if (!p) return;
+    if (!p || (p.angle === angle && p.axis === axis)) return;
+    p.angle = angle; p.axis = axis;
     p.o.quaternion.copy(p.q0).multiply(tmpQ.setFromAxisAngle(axis, angle));
   }
   function setOffset(p, x, y, z) {
-    if (!p) return;
+    if (!p || (p.x === x && p.y === y && p.z === z)) return;
+    p.x = x; p.y = y; p.z = z;
     // offset expressed in the node's own (neutral) local frame
     p.o.position.copy(p.p0).add(tmpV.set(x, y, z).applyQuaternion(p.q0));
   }
@@ -407,7 +409,7 @@ export function createRig(gltfScene) {
     // ---- flight deck controls
     for (const y of yokes) {
       setRot(y.col, elev * 9 * D);
-      if (y.wheel) y.wheel.o.quaternion.copy(y.wheel.q0).multiply(tmpQ.setFromAxisAngle(Z_AXIS, -ail * 70 * D));
+      setRot(y.wheel, -ail * 70 * D, Z_AXIS);
     }
     const e0 = eng[0] || IDLE_ENGINE, e1 = eng[1] || e0;
     // travel matches the quadrant slots: thrust idle -> full 37 deg, speed brake DOWN -> UP 31 deg, flaps UP -> 40 over 40 deg
