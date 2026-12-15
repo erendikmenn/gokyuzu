@@ -125,7 +125,18 @@ function hull(a, lod) {
     const face = (p, tint, orientation) => a.quad(part, 'solid', tint, p, { reverse: orientation * side < 0 });
     if (lod) face(mouth, '#161e2a', 1);
     face(inset, '#0d131e', 1);
-    face(pale, '#dce3ea', 1);
+    face(pale, '#c5cbd2', 1);
+    if (!lod) {
+      // Edge tint and the narrow seam of the satin side panel.
+      const p = (u, v) => {
+        const point = mix(mix(pale[0], pale[1], u), mix(pale[3], pale[2], u), v);
+        point[0] += .004 * side;
+        return point;
+      };
+      for (const [u, w, c] of [[.01, .05, '#a8b3bf'], [.931, .009, '#70808d'], [.941, .026, '#dfe4e7']]) {
+        face([p(u, .004), p(u + w, .004), p(u + w, .995), p(u, .995)], c, 1);
+      }
+    }
     face(leading, '#758297', -1);
     face(patch, '#546074', 1);
     const bridge = [pale[1], [side * 2.4, .03, -2.72], [side * 2.012, -.696, -2.93], pale[2]];
