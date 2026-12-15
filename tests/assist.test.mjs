@@ -168,10 +168,11 @@ function takeoffRun({ id, map, rwName, seed, assist, secs = 110 }) {
 }
 /** Approach start `dist` m before the threshold, `lat` m right of the centreline, heading / altitude offsets; the gear up.
  *  Success = a touchdown on a runway and 25 s without a crash after it (or stopped). */
-function landRun({ id, map, rwName, dist, lat = 0, hdgOff = 0, altOff = 0, assist, pilot = null, request = true, maxT = 300 }) {
+function landRun({ id, map, rwName, dist, lat = 0, hdgOff = 0, altOff = 0, assist, pilot = null, request = true, maxT = 300, weather = null }) {
   const rw = endOf(map, rwName), world = makeWorld(map, rw.elevation);
   const f = model(id), kb = keyboard();
   globalThis.__game = { flight: f };
+  if (weather) f.setWeather(weather);
   const x = rw.x - rw.dx * dist - rw.dz * lat, z = rw.z - rw.dz * dist + rw.dx * lat;
   const alt = rw.elevation + (dist + 300) * Math.tan(3 * DEG) + altOff;
   f.reset({ x, z, heading: rw.course + hdgOff * DEG, altitude: alt, speed: (f.spec.category === 'fighter' ? 250 : 200) * KT }, world, { approach: false, gearDown: false, flapIndex: 0 });
@@ -356,6 +357,19 @@ const summary = {};
       if (!r.ok || Math.abs(r.td.vs) > 2) bad.push(`${rwName}: ${r.td ? `vs ${r.td.vs.toFixed(2)} rw ${r.td.rw}` : 'no touchdown'} ${r.reason}`);
     }
     check(`Hands-off assisted approach ${id}: every start lands on the runway, sink < 2 m/s`, !bad.length, bad.join('; '));
+  }
+}
+
+// The parity recorder's unassisted crosswind run releases roll before landing.
+// Check the actual player assist separately, including both directions of drift
+// and the rollout after the first contact.
+for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KNGZ 24'], ['sf', 'KSFO 28R']]) {
+  for (const offset of [-60, 60]) {
+    const windFromDeg = (endOf(map, rwName).course / DEG + offset + 360) % 360;
+    const weather = { windFromDeg, windKt: 15, turbulence: 'light', oatDevC: -10, seed: 7 };
+    const r = landRun({ id: 'kaan', map, rwName, dist: 8000, weather, assist: true, maxT: 480 });
+    check(`KAAN: assisted landing and rollout in a crosswind at ${rwName} (${offset}°)`,
+      r.ok && Math.abs(r.td.vs) < 2, r.reason || r.td?.vs || 'no touchdown');
   }
 }
 
