@@ -20,7 +20,7 @@ export async function preparePanels(displays, createDisplay, flight, world, next
 // The two seats often sample the same CanvasTexture. Tick that core once,
 // and place the other large canvas (navigation map) between PFD refreshes.
 // Retain the rate limits of the individual pages and flush warnings in sync.
-export function panelClock(screens) {
+export function panelClock(screens, upload = null) {
   const seen = new Set(), primary = [], secondary = [];
   for (const { display } of screens) {
     if (seen.has(display)) continue;
@@ -29,22 +29,46 @@ export function panelClock(screens) {
     group.push(display);
   }
   let phase = 0, elapsedA = 0, elapsedB = 0, nextB = false;
-  let first = [...seen].some(d => !d.draws);
-  return (dt, interval, flight, world, urgent) => {
+  let first = [...seen].some(d => !d.draws), hadIdle = false, pending = false;
+  function tick(dt, interval, flight, world, urgent) {
     elapsedA += dt;
     elapsedB += dt;
     phase += dt;
+    // A capped WebKit phone often has one unused browser refresh between
+    // scene renders. Offload the canvas work only after seeing such a slot.
+    // If it disappears (low power, tab switch), flush at the next simulation.
+    const flush = first || urgent || pending;
+    const defer = hadIdle && !flush && !nextB && phase > interval && dt < interval;
+    hadIdle = false;
+    pending = defer;
+    if (defer) { phase = 0; return; }
     const primaryDue = phase > interval;
-    if (primaryDue || urgent || first) {
+    if (primaryDue || flush) {
       for (const display of primary) display.update(elapsedA, flight, world, urgent);
       elapsedA = 0;
-      phase = 0;
+      if (primaryDue || first || urgent) phase = 0;
     }
-    if (nextB || urgent || first || (primaryDue && dt >= interval)) {
+    if (nextB || flush || (primaryDue && dt >= interval)) {
       for (const display of secondary) display.update(elapsedB, flight, world, urgent);
       elapsedB = 0;
     }
-    nextB = primaryDue && !first && !urgent && dt < interval;
+    nextB = primaryDue && !flush && dt < interval;
     first = false;
+  }
+  function send(group, elapsed, flight, world, now) {
+    for (const d of group) {
+      const version = d.texture.version;
+      d.update(elapsed, flight, world);
+      if (version !== d.texture.version && (!d.watched || now - d.lastSeen < 100)) upload(d.texture);
+    }
+  }
+  if (upload) tick.idle = (flight, world, now) => {
+    hadIdle = true;
+    if (!pending) return;
+    pending = false;
+    send(primary, elapsedA, flight, world, now);
+    send(secondary, elapsedB, flight, world, now);
+    elapsedA = elapsedB = 0;
   };
+  return tick;
 }

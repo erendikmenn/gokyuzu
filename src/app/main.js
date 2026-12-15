@@ -882,7 +882,10 @@ function bindDisplays(def, rig, inDeck = false) {
     }
     // Detached cockpits get one subtree compile in attachCockpit. Walking the
     // entire exterior here as well stalls the very frame that changes view.
-    if (added && inDeck) state.panelClock = panelClock(state.displays);
+    if (added && inDeck) {
+      const idle = !backend.isNode && quality.deviceClass === 'phone' && detectDevice().engine === 'webkit';
+      state.panelClock = panelClock(state.displays, idle ? texture => renderer.initTexture(texture) : null);
+    }
     if (added && !inDeck) compileInScene(rig.object).catch(() => {});
   }).catch((e) => { if (!isNetworkError(e)) console.warn('[app] avionics', e); });
 }
@@ -1269,7 +1272,13 @@ function frame(ts) {
     if (mode === 'map') perf.carry(ts);
     else if (mode === 'mapPaused' || mode === 'covered' || mode === 'overlay') perf.frame(ts, mode);
   }
-  if (!sim && !draw) return;
+  if (!sim && !draw) {
+    if (mode === 'flight' && cameraRig.view === 'cockpit' && state.panelClock?.idle) {
+      try { state.panelClock.idle(state.view, state.world, t0); }
+      catch (e) { gpu.renderFailed(e); }
+    }
+    return;
+  }
   const dt = Math.min(simAcc, 0.1);
   if (sim) { simAcc = 0; simulate(dt, t0); }
   // robustness hook: a render that throws every frame draws nothing (the canvas shows the page background) → the guard

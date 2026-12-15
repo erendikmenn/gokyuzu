@@ -140,7 +140,7 @@ function createCore(type, def, w, h, opts, shareable) {
       const now = performance.now();
       pendingDt += Number.isFinite(dt) ? dt : 1 / 30;
       if (display.enabled === false) return;
-      if (shareable && lastFlight === flight && now - lastDraw < 8) return;   // shared instance already drawn this tick
+      if (!urgent && shareable && lastFlight === flight && now - lastDraw < 8) return;   // shared instance already drawn this tick
       if (!urgent && minInterval && lastDraw >= 0 && now - lastDraw < minInterval) return; // slow pages (CDU, DED, SD…) refresh less often
       if (display.watched && lastDraw >= 0 && now - display.lastSeen > 400 && now - lastDraw < 2000) return;   // not on screen
       lastDraw = now; lastFlight = flight;
