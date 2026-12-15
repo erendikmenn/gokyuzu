@@ -104,7 +104,17 @@ async function check(name, browsers) {
   }
   const all = (cb) => Promise.all(pages.map(cb));
   const shoot = async (step) => {
-    if (shots) await all((p, i) => p.screenshot({ path: path.join(shots, name + '-' + step + '-' + (i ? 'touch' : 'desktop') + '.png') }));
+    if (!shots) return;
+    if (step === 'flight' || step === 'deck' || step === 'round') {
+      // readyAt precedes the loading veil's transition and initial assist
+      // message. Wait for both to clear on both devices before judging paint.
+      await all((p) => p.waitForFunction(() => {
+        const note = document.querySelector('.gkh-toast');
+        return performance.now() - window.__game.readyAt > 2600 &&
+          !document.querySelector('.gkl,.gka-call.on') && (!note || Number(getComputedStyle(note).opacity) < .02);
+      }));
+    }
+    await all((p, i) => p.screenshot({ path: path.join(shots, name + '-' + step + '-' + (i ? 'touch' : 'desktop') + '.png') }));
   };
   const phase = (phase) => all((p) => p.waitForFunction((value) => window.__game.online?.phase === value, phase));
   const pair = () => all((p) => p.waitForFunction(() => {
@@ -251,6 +261,10 @@ async function check(name, browsers) {
       await host.locator('.gko-chip').click();
       await host.locator('.gko-roster button').click();
       await host.waitForSelector('.gko-drawer', { state: 'hidden' });
+      if (shots) {
+        await host.waitForSelector('.gko-echo', { state: 'hidden' });
+        await shoot('formation');
+      }
     }
 
     // Interrupt just the guest. Watch the host keep that seat, receive the
