@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bundlePage, bundleWorker, JS_DIR } from '../build/bundle.mjs';
 import { nightDistError } from './night_pair_check.mjs';
 import { relayOrigin } from './relay-origin.mjs';
+import { onlineFleet, auditReplica } from '../assets/lib/online-fleet.mjs';
 import { checkPublicLiveries } from '../assets/lib/public-liveries.mjs';
 import { checkContacts } from '../assets/lib/glb-contacts.mjs';
 
@@ -34,7 +35,7 @@ const SKIP_DIRS = new Set(['_bake', 'bake', 'build', 'render', 'cache', 'raw', '
 // Maps (src/maps/index.js): every data/<id>/ with a region.json — San Francisco and İstanbul — ships its data/<id>/*.json
 // and assets/<id>/ (build caches in _* directories and raw/ never do).
 const MAPS = fs.readdirSync(path.join(root, 'data')).filter((m) => fs.existsSync(path.join(root, 'data', m, 'region.json')));
-const SKIP_UNDER = [['assets/aircraft', 'tex'], ['assets/aircraft', 'src'], ...MAPS.map((m) => [`assets/${m}/terrain`, 'h'])];
+const SKIP_UNDER = [['assets', 'online'], ['assets/aircraft', 'tex'], ['assets/aircraft', 'src'], ...MAPS.map((m) => [`assets/${m}/terrain`, 'h'])];
 const SKIP_FILE = /(\.(blend\d?|exr|tif|tiff|py|pyc|psd|kra|log)$)|(^\.)|(^compare)|(^cmp)/i;
 
 let files = 0, bytes = 0;
@@ -93,6 +94,18 @@ addTree('node_modules/three/examples/jsm/libs/draco');
 addTree('node_modules/three/examples/jsm/libs/basis');
 // game assets
 addTree('assets');
+// Only publish replicas derived from the current models, and only in builds
+// with a room server. They participate in the regular ?v= asset manifest.
+if (mpOrigin) {
+  try {
+    for (const job of onlineFleet(root)) {
+      auditReplica(job);
+      addFile(job.file);
+    }
+  } catch (e) {
+    throw new Error('Remote fleet check failed. Run node tools/assets/online.mjs. ' + e.message);
+  }
+}
 // the night light map (docs/visual/gece.md "ground") is a generated pair outside git: a release must carry both files
 // of every map that has one (a missing pair silently ships a dark night ground, and the next deploy's sync --delete
 // would remove a pair uploaded by hand). Checked in the built dist (what is published: addTree skips links), with the

@@ -75,6 +75,9 @@ function walkAssets(base, out = new Map(), rel = '') {
   if (!fs.existsSync(abs)) return out;
   for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
     const r = rel ? `${rel}/${e.name}` : e.name;
+    // Replicas are rebuilt from the recipient's public aircraft pack. Never
+    // publish a local map of the developer's aircraft textures by accident.
+    if (r === 'online') continue;
     if (e.isDirectory()) {
       if (SKIP_DIRS.has(e.name) || e.name.startsWith('_')) continue;
       if (SKIP_UNDER.some(([under, name]) => e.name === name && r.startsWith(`${under}/`))) continue;
