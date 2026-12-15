@@ -32,15 +32,42 @@ async function createPilot(browser, touch, link, errors, privacy, manual = false
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('request', (r) => { privacy(r.url()); if (r.method() === 'POST') privacy(r.postData()); });
   page.on('console', (m) => privacy(m.text()));
+  const sizes = new Map(), interruptions = [];
   page.on('requestfailed', (r) => {
     const file = new URL(r.url()).pathname;
-    if (file.startsWith('/assets/online/')) errors.push(file + ' ' + (r.failure()?.errorText || 'failed'));
+    if (!file.startsWith('/assets/online/')) return;
+    const reason = r.failure()?.errorText || 'failed';
+    if (reason === 'net::ERR_ABORTED') interruptions.push(file);
+    else errors.push(file + ' ' + reason);
   });
   page.on('response', (r) => {
     const file = new URL(r.url()).pathname;
-    if (file.startsWith('/assets/online/') && !r.ok() && r.status() !== 304) errors.push(file + ' ' + r.status());
+    if (!file.startsWith('/assets/online/')) return;
+    if (!r.ok() && r.status() !== 304) errors.push(file + ' ' + r.status());
+    else sizes.set(file, Number(r.headers()['content-length']));
   });
+  // Chromium can report a stream abort to Playwright even after all its
+  // bytes were delivered. Require independent evidence (HTTP byte count,
+  // Resource Timing and the real decoded mesh) before accepting that case.
+  page.qaReplica = async () => {
+    const proof = await page.evaluate(() => {
+      const model = window.__game.scene.children.find((s) => s.name.startsWith('online-seat-')).children[1];
+      let triangles = 0;
+      model.traverse((o) => { if (o.isMesh) triangles += o.geometry.index.count / 3; });
+      const file = '/assets/online/' + model.name + '.glb';
+      const timing = performance.getEntriesByType('resource').find((e) => new URL(e.name).pathname === file);
+      return { triangles, file, bytes: timing?.encodedBodySize };
+    });
+    assert.ok(proof.triangles > 200 && proof.triangles <= 27000, 'decoded GLB budget');
+    for (const file of interruptions) {
+      assert.equal(file, proof.file);
+      assert.ok(proof.bytes > 0 && proof.bytes === sizes.get(file), file + ' did not finish');
+      console.log('NOTE', file, 'reported an abort after delivery, verified', proof.bytes, 'bytes and', proof.triangles, 'triangles');
+    }
+    interruptions.length = 0;
+  };
   await page.addInitScript((manual) => {
+    performance.setResourceTimingBufferSize(15000);
     // Only the disposable desktop test profile flies the rematch manually.
     if (manual) localStorage.setItem('gokyuzu.settings', JSON.stringify({ assist: false }));
     window.qaRooms = [];
@@ -131,6 +158,7 @@ async function check(name, browsers) {
     await all((p, i) => i ? p.locator('.gko-primary').tap() : p.locator('.gko-primary').click());
     await all((p) => p.waitForFunction(() => window.__game?.readyAt, null, { timeout: 90000 }));
     await pair();
+    await all((page) => page.qaReplica());
     const [a, b] = await all(scene);
     if (name === 'regional') await all(async (p) => {
       assert.ok(await p.evaluate(() => window.__game.choice.destination === 'IZM' && window.__game.navRoute.waypoints.length));
@@ -225,6 +253,7 @@ async function check(name, browsers) {
     await host.waitForFunction(() => window.__game.online.pilots.some((p) => !p.connected));
     await guest.waitForFunction(() => window.qaRooms.length === 2 && window.__game.online.status === 'online');
     await pair();
+    await all((page) => page.qaReplica());
     assert.equal((await scene(guest)).own, 1);
     await guest.locator('.gko-chip').tap();
     await guest.locator('.gko-leave').tap();
