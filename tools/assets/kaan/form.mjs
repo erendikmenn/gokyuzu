@@ -160,13 +160,34 @@ function windshield(a, lod) {
   if (!lod) a.paint('canopy_glass', { opacity: .37, metal: .62, rough: .14, double: true });
   a.grid(pivot, lod ? 'solid' : 'canopy_glass', lod ? '#2e465c' : '#4d6d81', lod ? 10 : 31, lod ? 12 : 38,
     (u, v) => bubble(lerp(front, back, u), 2 * v - 1));
-  for (const z of lod ? [-7.34] : [front + .035, -7.34, back - .024]) {
+  const arch = -7.17;
+  for (const z of lod ? [arch] : [front + .035, arch, back - .024]) {
     const pts = Array.from({ length: 19 }, (_, j) => bubble(z, j / 9 - 1));
-    const r = z === -7.34 ? .026 : .046;
+    const r = z === arch ? .018 : .046;
     a.cable(pivot, 'solid', '#646f80', pts, r, { sides: lod ? 4 : 12, steps: lod ? 7 : 34 });
-    if (!lod) a.cable(pivot, 'solid', '#17212f', pts.map(([x, y, z]) => [x * .972, y - .025, z]), r * .85);
+    if (!lod) a.cable(pivot, 'solid', '#17212f', pts.map(([x, y, z]) => [x * .972, y - r * .72, z]), r * .85);
   }
   if (lod) return;
+  // Recessed seal follows the opening canopy. The inboard edge stays dark
+  // against a bright horizon, with a slim metal witness line either side.
+  const seal = (t, dr, dz) => {
+    const [x, y, z] = bubble(arch, t);
+    const angle = t * Math.PI / 2;
+    return [x - dr * Math.sin(angle), y - dr * Math.cos(angle), z + dz];
+  };
+  for (const [dr, color, r, dz] of [
+    [.005, '#1a242e', .014, .014], [.021, '#101820', .007, .012],
+    [-.005, '#61717d', .0016, .024], [.015, '#47555f', .0018, .025],
+  ]) {
+    const path = Array.from({ length: 35 }, (_, i) => seal(i / 17 - 1, dr, dz));
+    a.cable(pivot, 'solid', color, path, r, { sides: 7, steps: 48 });
+  }
+  for (let j = -12; j <= 12; ++j) {
+    const screw = dz => seal(j / 12.5, .003, dz);
+    a.rod(pivot, 'solid', '#090f13', screw(.026), screw(.029), .0061, { sides: 8 });
+    a.rod(pivot, 'solid', '#61717d', screw(.029), screw(.03), .0039, { sides: 8 });
+    a.box(pivot, 'solid', '#111920', screw(.03), [.006, .0015, .0012], { rotation: [0, 0, j * .73] });
+  }
   const collar = a.node('cockpit_rim');
   for (const s of sides) {
     const edge = Array.from({ length: 27 }, (_, i) => bubble(lerp(front, back, i / 26), s));
