@@ -62,6 +62,22 @@ if (existsSync(file(index))) {
       totals[i] += m.tris[i];
     }
   }
-  assert.ok(totals[0] < 100000 && totals[2] < 5000);
+  // Use the full near budget for either city's skyline plus the other
+  // city's most distant models. Verify their high-detail ranges are disjoint.
+  const ankara = ['anitkabir', 'atakule', 'kocatepe'];
+  const regions = [ankara, Object.keys(heights).filter(id => !ankara.includes(id))]
+    .map(ids => ids.map(id => models.find(t => t.id === id)));
+  for (const a of regions[0]) for (const b of regions[1]) {
+    const d = Math.hypot(a.origin.x-b.origin.x, a.origin.z-b.origin.z);
+    assert.ok(d > 300000 && d > 4*(a.lods[1].dist+b.lods[1].dist), 'separate detail ranges');
+  }
+  for (const [i, active] of regions.entries()) {
+    const far = regions[1-i].reduce((sum, m) => sum+m.tris[2], 0);
+    for (const [lod, limit] of [100000, 28000].entries()) {
+      const visible = active.reduce((sum, m) => sum+m.tris[lod], far);
+      assert.ok(visible < limit, active[0].id+' area LOD'+lod+' budget, got '+visible);
+    }
+  }
+  assert.ok(totals[2] < 5000, 'combined far models');
   console.log('PASS', shared.length, 'shared sites,', Object.keys(heights).length, 'new, triangles by LOD', totals);
 }
