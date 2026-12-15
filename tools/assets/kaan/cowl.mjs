@@ -46,7 +46,7 @@ function bezel(a, tag) {
     }
     prev = rim;
   }
-  a.quad(a.node('screen_wide'), 'solid', '#fff', panel(0, 0, 0, .755, .302));
+  a.quad(a.node('screen_wide'), 'solid', '#070c14', panel(0, 0, 0, .755, .302));
   for (const s of sides) {
     for (const y of [-.157, -.115, .006, .109, .157]) fastener(a, body, pt(.417 * s, y, .003), normal, .81);
     for (const x of [-.379, -.282, -.189, -.071, .071, .189, .282, .379]) {
@@ -242,5 +242,8 @@ export function cowl(a, tag) {
   cheeks(a, tag);
   // An unframed, transparent flight overlay. No free-standing glass, posts
   // or other geometry across the principal view out of the windscreen.
-  a.quad(a.node('screen_hud'), 'solid', '#fff', front(0, 1.43, -7.407, .5, .31));
+  // The first shadow pass precedes asynchronous screen binding. A clear
+  // placeholder prevents a white flash or a floating rectangular shadow.
+  a.paint('projection', { opacity: 0 });
+  a.quad(a.node('screen_hud'), 'projection', '#fff', front(0, 1.43, -7.407, .5, .31));
 }

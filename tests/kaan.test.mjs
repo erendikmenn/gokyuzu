@@ -57,6 +57,10 @@ if ([body, lod, cabin].some(f => fs.existsSync(f))) {
         const hinge = nodePositions(glb, /^cockpit_arch$/).cockpit_arch;
         const shell = nodePositions(json(body), /^canopy$/).canopy;
         assert.deepEqual(hinge, shell, 'interior lining and exterior canopy share an opening pivot');
+        const hud = glb.nodes.find(n => n.name === 'screen_hud');
+        const surface = glb.materials[glb.meshes[hud.mesh].primitives[0].material];
+        assert.equal(surface.alphaMode, 'BLEND');
+        assert.equal(surface.pbrMetallicRoughness.baseColorFactor[3], 0, 'clear before avionics are ready');
       } else {
         assert.ok(!glb.textures?.length);
         assert.ok(glb.materials.every(m => !m.alphaMode || m.alphaMode === 'OPAQUE'));
