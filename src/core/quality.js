@@ -20,7 +20,7 @@ export const QUALITY = {
     imageryMaxLevel: -2,    // drop the two finest imagery levels
     cityLodScale: 0.55, cityShadows: false, treeDensity: 0.3, treeDistance: 0.5,
     landmarkLodScale: 0.6, airportLodScale: 0.6,
-    clouds: 'low', water: 'simple', anisotropy: 2, antialias: false,
+    fogDetail: 'low', water: 'simple', anisotropy: 2, antialias: false,
     gpuBudgetMB: 1700, maxImageryTiles: 200, textureMaxSize: 2048, releaseImages: true, lazyCockpit: false,
   },
   medium: {
@@ -29,7 +29,7 @@ export const QUALITY = {
     terrainError: 1.6, imageryMaxLevel: -1,
     cityLodScale: 0.75, cityShadows: false, treeDensity: 0.6, treeDistance: 0.75,
     landmarkLodScale: 0.8, airportLodScale: 0.8,
-    clouds: 'medium', water: 'medium', anisotropy: 4, antialias: true,
+    fogDetail: 'medium', water: 'medium', anisotropy: 4, antialias: true,
     gpuBudgetMB: 2000, maxImageryTiles: 320, textureMaxSize: 4096, releaseImages: true, lazyCockpit: false,
   },
   high: {
@@ -38,7 +38,7 @@ export const QUALITY = {
     terrainError: 1, imageryMaxLevel: 0,
     cityLodScale: 1, cityShadows: true, treeDensity: 1, treeDistance: 1,
     landmarkLodScale: 1, airportLodScale: 1,
-    clouds: 'high', water: 'high', anisotropy: 8, antialias: true,
+    fogDetail: 'high', water: 'high', anisotropy: 8, antialias: true,
     gpuBudgetMB: 3000, maxImageryTiles: 520, textureMaxSize: 4096, releaseImages: true, lazyCockpit: false, cityUnloadAfter: 12,
   },
   ultra: {
@@ -47,7 +47,7 @@ export const QUALITY = {
     terrainError: 0.8, imageryMaxLevel: 0,
     cityLodScale: 1.25, cityShadows: true, treeDensity: 1, treeDistance: 1.3,
     landmarkLodScale: 1.2, airportLodScale: 1.2,
-    clouds: 'high', water: 'high', anisotropy: 16, antialias: true,
+    fogDetail: 'high', water: 'high', anisotropy: 16, antialias: true,
     gpuBudgetMB: 3800, maxImageryTiles: 520, textureMaxSize: 4096, releaseImages: true, lazyCockpit: false, cityUnloadAfter: 12,
   },
 };
@@ -62,7 +62,7 @@ export const isQuality = (id) => typeof id === 'string' && Object.prototype.hasO
  * integrated GPUs share system memory with the browser.
  * Phones also keep the "low" terrain, imagery, pixel ratio, shadows and antialiasing on every preset: iPhone pages died on
  * "ultra" in 6 of 25 flights against 9 of 238 on "low" (live data), and ultra added about 130 MB to a phone's start-up
- * peak and 320 MB to its steady footprint. A chosen medium / high / ultra still changes clouds, water and traffic.
+ * peak and 320 MB to its steady footprint. A chosen medium / high / ultra still changes fog detail, water and traffic.
  */
 export const DEVICE_CAPS = {
   phone: {
@@ -90,7 +90,7 @@ export const DEVICE_CAPS = {
   software: {
     pixelRatioMax: 0.6, pixelRatioMin: 0.5, antialias: false, shadows: false, cityShadows: false, shadowMapSize: 1024, shadowCascades: 1,
     terrainError: 3.5, imageryMaxLevel: -2, cityLodScale: 0.4, treeDensity: 0.15, treeDistance: 0.4, landmarkLodScale: 0.5, airportLodScale: 0.5,
-    clouds: 'low', water: 'simple', anisotropy: 1,
+    fogDetail: 'low', water: 'simple', anisotropy: 1,
     maxImageryTiles: 120, textureMaxSize: 1024, cityUnloadAfter: 10, gpuBudgetMB: 1200, lazyCockpit: true,
   },
 };

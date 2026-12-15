@@ -127,7 +127,7 @@ for (const l of lightStandIns) { scene.add(l); if (l.target) scene.add(l.target)
 // the flares' light (desktop): in the scene from the start, whatever the aircraft, so the light count never changes
 const flareLight = quality.deviceClass === 'phone' ? null : createFlareLight();
 if (flareLight) scene.add(flareLight);
-// far plane 80 km (?far=<m> for draw-distance experiments; the sky dome, clouds and aerial perspective follow it)
+// far plane 80 km (?far=<m> for draw-distance experiments; the sky dome and aerial perspective follow it)
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, queryNumber(params, 'far', 80000, 5000, 400000));
 scene.add(camera);
 function onResize() {
@@ -1318,7 +1318,7 @@ function frame(ts) {
     const tr = performance.now();
     perf.gpuBegin(mode);   // (GPU timer query on 1 flight frame in 31, read back on later frames)
     try {
-      env?.beforeRender?.();   // include the cloud pass and shadow preparation in frame timing and recovery
+      env?.beforeRender?.();   // include shadow preparation in frame timing and recovery
       renderer.render(scene, camera);
       gpu.renderOk();
     } catch (e) { gpu.renderFailed(e); }

@@ -1,4 +1,4 @@
-// TSL twins of the SF atmosphere GLSL (src/world-sf/environment-atmosphere.js, environment-clouds.js NOISE_GLSL) for the
+// TSL twins of the SF atmosphere GLSL (src/world-sf/environment-atmosphere.js, environment-fogbank.js NOISE_GLSL) for the
 // node path (docs/perf/webgpu-port.md). Node-only. The GLSL stays the reference: change both together.
 import {
   Fn, Loop, If, vec2, vec3, float, int, exp, max, min, abs, clamp, sqrt, dot, length, normalize, acos, asin, cos, sin,
@@ -116,7 +116,7 @@ export function skyLutColor(vUv, { sunDir, camH, sunE, haze }) {
   })();
 }
 
-// ---- NOISE_GLSL (environment-clouds.js) -------------------------------------------------------------------------
+// ---- NOISE_GLSL (environment-fogbank.js) -------------------------------------------------------------------------
 export const hash2 = Fn(([p]) => {
   const q = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar();
   q.addAssign(dot(q, q.yzx.add(33.33)));

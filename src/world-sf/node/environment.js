@@ -54,46 +54,6 @@ registerPort('sf-sky', (m) => {
 /** smoothstep with reversed edges (GLSL e0 > e1: undefined in WGSL; identical maths) */
 const rs = (e0, e1, x) => float(1).sub(smoothstep(e1, e0, x));
 
-// high cloud layer (environment-clouds.js createCloudLayer), key 'sf-clouds-q<SF_CLOUD_Q>'; fog: true (aerial
-// perspective through the fog node, as the GLSL's fog chunks)
-registerPort(/^sf-clouds-q\d$/, (m, key) => {
-  const nm = withSource(new MeshBasicNodeMaterial(), m);
-  const q = +key.slice(-1);
-  const uTime = U('uTime', 'float'), uSunDir = U('uSunDir', 'vec3'), uSunE = U('uSunE', 'vec3'), uAmb = U('uAmb', 'vec3');
-  const uCamPos = U('uCamPos', 'vec3'), uFade = U('uFade', 'vec2');
-  const dens = (p, t) => {
-    const pw = p.add(vec2(4, -1.5).mul(t));
-    const w = (q >= 1 ? vec2(fbm3(pw.div(5200)), fbm3(pw.div(5200).add(7.7))) : vec2(vnoise(pw.div(5200)), vnoise(pw.div(5200).add(7.7)))).mul(1900);
-    const qq = pw.add(w);
-    const base = fbm3(qq.div(2500));
-    const det = q >= 1 ? vnoise(qq.div(540)).mul(0.5).add(vnoise(qq.div(190)).mul(0.28)).add(vnoise(qq.div(72)).mul(0.14)) : vnoise(qq.div(540)).mul(0.6).add(0.18);
-    const cov = smoothstep(0.38, 0.62, fbm3(p.div(21000).add(4)));
-    return clamp(base.add(det.mul(0.6)).sub(float(1).sub(cov.mul(0.22))).mul(3.2), 0, 1);
-  };
-  const vWorld = positionWorld;
-  nm.colorNode = Fn(() => {
-    const p = vWorld.xz;
-    const ray = vWorld.sub(uCamPos);
-    const dist = length(ray);
-    const dir = ray.div(max(dist, 1));
-    // distance / grazing fade first: where it alone leaves nothing, skip the noise
-    const fade = rs(uFade.x, uFade.y, dist).mul(smoothstep(0, 0.035, abs(dir.y)));
-    If(fade.lessThan(0.003), () => { Discard(); });
-    const d = dens(p, uTime).toVar();
-    const qv = vec2(dot(p, vec2(0.93, 0.37)).div(9000), dot(p, vec2(-0.37, 0.93)).div(2200));
-    const ci = smoothstep(0.63, 0.88, fbm3(qv.add(uTime.mul(0.0004)))).mul(0.3).mul(smoothstep(0.45, 0.7, vnoise(p.div(30000).add(1.1))));
-    const a = clamp(d.mul(0.95).add(ci), 0, 1).mul(fade).toVar();
-    If(a.lessThan(0.003), () => { Discard(); });
-    const shade = q >= 2 ? exp(dens(p.add(normalize(uSunDir.xz.add(1e-5)).mul(350)), uTime).mul(-1.6)) : exp(d.mul(-1.2));
-    const mu = dot(dir, uSunDir);
-    const silver = pow(max(mu, 0), 12).mul(float(1).sub(d)).mul(2.5);
-    const below = uSunE.mul(shade.mul(0.20).add(silver.mul(0.25)).add(0.05)).add(uAmb.mul(float(1).sub(d).mul(0.8).add(1.2)));
-    const above = uSunE.mul(shade.mul(0.22).add(0.18)).add(uAmb.mul(1.9));
-    return vec4(select(uCamPos.y.lessThan(vWorld.y), below, above), a);
-  })();
-  return nm;
-}, 'sf clouds');
-
 // Golden Gate fog bank (environment-fogbank.js BANK_GLSL, createFogBank), key 'sf-fogbank-d<detail>-m<margin>'
 const bankFoot = (p) => {
   const edge = select(p.y.greaterThan(-22800), float(-12300), p.y.add(22800).mul(1.55).sub(12300))

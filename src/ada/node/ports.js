@@ -1,11 +1,11 @@
 // Ada's ported materials for the node path (src/core/node-ports.js; docs/perf/webgpu-port.md): TSL twins of the GLSL in
-// src/ada/world/{sky,water,clouds,runway,terrainMesh}.js, registered by the key each module sets in
+// src/ada/world/{sky,water,runway,terrainMesh}.js, registered by the key each module sets in
 // material.userData.nodeKey. Node-only (loaded by src/core/node-entry.js for ada-gpu.html). The GLSL stays the reference:
 // every block below names the lines it follows; change both together.
 //
 // Uniforms are read from the source material per object (materialReference('uniforms.<name>.value')), so the two water
 // materials (ocean, lake) share one graph but keep their own level / colours / foam. Textures that one module shares
-// between its materials (water normal / height maps, cloud atlas, terrain detail / farm masks) are bound once.
+// between its materials (water normal / height maps, terrain detail / farm masks) are bound once.
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
   Fn, If, Discard, vec2, vec3, vec4, float, texture, uv, attribute, varying, positionLocal, positionWorld, positionView,
@@ -97,48 +97,6 @@ registerPort('ada-water', (m) => {
   })();
   return nm;
 }, 'ada water');
-
-// ---- clouds (clouds.js) ---------------------------------------------------------------------------------------------
-registerPort('ada-clouds', (m) => {
-  const nm = withSource(new MeshBasicNodeMaterial(), m);
-  nm.fog = false;   // (its own fog: afterOutput below)
-  const uSunDir = U('uSunDir', 'vec3'), uLight = U('uLight', 'color'), uShadow = U('uShadow', 'color');
-  const tMap = m.uniforms.uMap.value;
-  const aOffset = attribute('aOffset', 'vec3'), aData = attribute('aData', 'vec4');
-  // camera-facing quad: right / up = the view matrix's first two rows
-  const right = vec3(cameraViewMatrix[0].x, cameraViewMatrix[1].x, cameraViewMatrix[2].x);
-  const up = vec3(cameraViewMatrix[0].y, cameraViewMatrix[1].y, cameraViewMatrix[2].y);
-  const c = cos(aData.w), s = sin(aData.w);
-  const q = vec2(positionLocal.x.mul(c).sub(positionLocal.y.mul(s)), positionLocal.x.mul(s).add(positionLocal.y.mul(c)));
-  const wp = aOffset.add(right.mul(q.x).add(up.mul(q.y)).mul(aData.x));
-  nm.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(wp, 1)));
-  const tile = aData.y;
-  const vUv = varying(uv().add(vec2(mod(tile, 2), floor(tile.div(2)))).mul(0.5));
-  const vRel = varying(aData.z);
-  const d = length(aOffset.sub(cameraPosition));
-  const vAlpha = varying(smoothstep(aData.x.mul(0.35), aData.x.mul(1.4), d));
-  const vSunSide = varying(dot(normalize(aOffset.sub(cameraPosition)), uSunDir));
-  const vFogDepth = varying(cameraViewMatrix.mul(vec4(wp, 1)).z.negate());
-  // log depth (WebGL2 without EXT_clip_control) is written from positionView, which here is the quad corner, not the
-  // billboard: give it the billboard's view depth
-  if (nodeEnv.depth === 'log') nm.depthNode = viewZToLogarithmicDepth(vFogDepth.negate(), cameraNear, cameraFar);
-  nm.colorNode = Fn(() => {
-    const t = texture(tMap, vUv);
-    const a = t.a.mul(vAlpha).toVar();
-    If(a.lessThan(0.01), () => { Discard(); });
-    const lit = smoothstep(0, 0.85, vRel);
-    const col = mix(uShadow, uLight, lit.mul(0.65).add(0.35)).toVar();
-    col.addAssign(vec3(1, 0.95, 0.85).mul(pow(max(vSunSide, 0), 6)).mul(float(1).sub(t.a)).mul(0.6));
-    return vec4(col, a.mul(0.92));
-  })();
-  // clouds.js: fog after colorspace_fragment (0.55 × the view depth), then the fade beyond the fog's far end
-  nm.afterOutput = (out, builder, fog) => {
-    if (!fog || !fog.near) return out;
-    const f = smoothstep(fog.near, fog.far, vFogDepth.mul(0.55));
-    return vec4(mix(out.rgb, fog.color, f), out.a.mul(float(1).sub(smoothstep(fog.far.mul(0.9), fog.far.mul(1.6), vFogDepth))));
-  };
-  return nm;
-}, 'ada clouds');
 
 // ---- runway surface (runway.js onBeforeCompile) ---------------------------------------------------------------------
 const band = (v, a, b, fw) => smoothstep(float(a).sub(fw), float(a).add(fw), v).mul(float(1).sub(smoothstep(float(b).sub(fw), float(b).add(fw), v)));

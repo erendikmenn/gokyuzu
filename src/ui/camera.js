@@ -5,7 +5,6 @@ import * as THREE from 'three';
 import { shared, loadRunways } from './shared.js';
 import { clamp, damp, smoothstep, DEG, storageGet, storageSet } from './util.js';
 import { CAMERA_ORDER, CAMERA_NAMES, BIRDSEYE_ORIENT } from './camera-modes.js';
-import { CLOUD_H } from '../world-sf/environment-clouds.js';
 
 export { CAMERA_NAMES, CAMERA_ORDER } from './camera-modes.js';
 const ORDER = CAMERA_ORDER;
@@ -15,7 +14,7 @@ const NEAR_IN = 0.05, NEAR_OUT = 0.5;
 const HEAD_YAW_MAX = 150 * DEG, HEAD_PITCH_MAX = 80 * DEG;
 // bird's-eye: height above the aircraft (m). Measured on low and ultra over downtown and SFO: every height up to 5 km
 // costs less GPU time and fewer draw calls than the chase view at the same place (a high camera only coarsens the
-// terrain / city LODs), with a few dozen tile requests per zoom step. Higher, the 6.2 km cloud deck would cover the view.
+// terrain / city LODs), with a few dozen tile requests per zoom step.
 const BIRD_MIN = 150, BIRD_MAX = 5000, BIRD_FOV = 45;
 const BIRD_PAN = 0.8;              // the aircraft stays within 80 % of the half screen when the view is dragged
 const BIRD_KEY = 'gokyuzu.birdseye';   // localStorage: { trackUp }
@@ -687,8 +686,6 @@ export function createCameraRig(camera, dom, world) {
     pos.set(P.x + (bPanX * -uz + bPanY * ux) * half, bY + bH, P.z + (bPanX * ux + bPanY * uz) * half);
     const floor = groundAt(pos.x, pos.z) + 20;
     if (pos.y < floor) pos.y = floor;
-    // stay under the 6.2 km cloud deck while the aircraft is below it (the layer would hide it)
-    if (P.y < CLOUD_H - 400 && pos.y > CLOUD_H - 250) pos.y = Math.max(CLOUD_H - 250, P.y + BIRD_MIN * 0.5);
     tmp.set(pos.x, pos.y - 1, pos.z);
     hUp.set(ux, 0, uz);
     lookFrom(pos, tmp, hUp);

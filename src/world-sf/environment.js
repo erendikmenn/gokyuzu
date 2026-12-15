@@ -1,15 +1,13 @@
-// W1: sky, sun + cascaded shadows, aerial perspective / marine haze, clouds, environment map, exposure.
-// Query params (for dev/tuning): sunEl, sunAz (deg), haze (marine haze multiplier), exposure, shadows=0, clouds=0, fogbank=0,
+// W1: sky, sun + cascaded shadows, aerial perspective / marine haze, environment map, exposure.
+// Query params (for dev/tuning): sunEl, sunAz (deg), haze (marine haze multiplier), exposure, shadows=0, fogbank=0,
 // envI (environment intensity), envsun (sun disk in the environment map, see ENV_SUN_DISK_SCALE), night=1 (a moonless
 // night: sun 10° below the horizon; a mission's `night: true` reaches here as ctx.night)
 import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, patchAerialPerspective } from './environment-atmosphere.js';
-import { NOISE_GLSL, CLOUD_GLSL, createCloudLayer } from './environment-clouds.js';
 import { createFogBank, loadBankHeight } from './environment-fogbank.js';
 import { createShadowEconomy } from './environment-shadows.js';
 import { chooseDaylight, stagingTarget } from './daylight.js';
-import { createCumulus } from './cumulus.js';
 import { NIGHTFX } from './night.js';
 import { NIGHT_SKY_PARS, NIGHT_SKY_MAIN, NIGHT_SKY_DITHER, nightSkyUniforms, createStars } from './night_sky.js';
 
@@ -32,14 +30,13 @@ export async function createEnvironment(ctx) {
   ctx.daylight = look.enabled;
   // night factor: 0 with the sun up, 1 from 8° below the horizon (nautical twilight on). The sky LUT and the sun light go
   // dark by themselves (sunTransmittance is 0 below ≈ −3°); the ambient (multiple scattering) term does not, so it is
-  // scaled down to a floor of a few per cent (starlight + the city's sky glow) — clouds, haze, the hemisphere fill and
+  // scaled down to a floor of a few per cent (starlight + the city's sky glow) — haze, the hemisphere fill and
   // the aerial perspective all read it. The airport lights, landmark floodlights / obstruction lights and the aircraft
   // lights fade in from the sun's elevation already (airports.js, landmarks.js); the city's window lights are switched
   // on through env.night (src/world-sf/index.js).
   const nightK = clamp01(-sunElDeg / 8);
   const haze = num('haze', look.enabled ? (look.golden ? 1.32 : 1.13) : 0.85);
   const useBank = q.get('fogbank') !== '0';
-  const useClouds = q.get('clouds') !== '0';
 
   // heading convention: azimuth clockwise from north (-Z); +X = east
   const sunDirection = new THREE.Vector3(Math.sin(sunAz) * Math.cos(sunEl), Math.sin(sunEl), -Math.cos(sunAz) * Math.cos(sunEl)).normalize();
@@ -85,9 +82,9 @@ export async function createEnvironment(ctx) {
   const sunDisk = new THREE.Vector3(...Tcam.map((t) => Math.min(t * ATMO.sunE * 4000, 60000)));
   const skyUniforms = {
     uLut: { value: lut.texture }, uSunDir: { value: sunDirection.clone() }, uCamH: { value: 300 },
-    uSunDisk: { value: sunDisk }, uTime: { value: 0 }, uClouds: { value: useClouds ? 1 : 0 },
+    uSunDisk: { value: sunDisk },
     uSunE: { value: new THREE.Vector3(...sunRGB) }, uAmb: { value: new THREE.Vector3(...ambient) },
-    uCamPos: { value: new THREE.Vector3() }, uBank: { value: new THREE.Vector2() },
+    uBank: { value: new THREE.Vector2() },
   };
   if (nightSky) Object.assign(skyUniforms, nightSkyUniforms(ctx.map && ctx.map.id, moonDir, sunDirection));
   const skyMat = new THREE.ShaderMaterial({
@@ -105,14 +102,12 @@ export async function createEnvironment(ctx) {
     fragmentShader: /* glsl */`
       #include <common>
       #include <logdepthbuf_pars_fragment>
-      uniform sampler2D uLut; uniform vec3 uSunDir; uniform float uCamH; uniform vec3 uSunDisk; uniform float uTime;
-      uniform float uClouds; uniform vec3 uSunE; uniform vec3 uAmb; uniform vec3 uCamPos;
+      uniform sampler2D uLut; uniform vec3 uSunDir; uniform float uCamH; uniform vec3 uSunDisk;
+      uniform vec3 uSunE; uniform vec3 uAmb;
       varying vec3 vDir;
       ${atmoGLSL()}
       ${SKY_LUT_SAMPLE}
       uniform vec2 uBank;
-      ${NOISE_GLSL}
-      ${CLOUD_GLSL}
       ${NIGHT_SKY_PARS}
       void main() {
         #include <logdepthbuf_fragment>
@@ -179,8 +174,6 @@ ${NIGHT_SKY_DITHER}
     const v = skyUniforms[k].value;
     envUniforms[k] = { value: v && v.clone && !v.isTexture ? v.clone() : v };
   }
-  envUniforms.uClouds.value = 0;
-  envUniforms.uCamPos.value.set(0, 300, 0);
   // The sun disk in the environment map at a fifth of its brightness (the visible dome keeps it). The lighting was tuned
   // on three r186; r187's PMREM (cube mips instead of CubeUV) keeps far more of the disk's energy in its rough levels
   // (measured: the env-only diffuse light of an up-facing surface ×1.5-1.8 with the disk, ×1.0-1.08 without it), which
@@ -269,17 +262,6 @@ ${NIGHT_SKY_DITHER}
   hemi.name = 'sf-hemi';
   scene.add(hemi);
 
-  // ---------------- cloud layer (geometry, visible from below and above) ----------------
-  // (night, NIGHTFX.clouds: the moon's light and the city's glow from below; WebGL only, the node path keeps its port)
-  const cloudNight = nightK > 0 && NIGHTFX.clouds && !renderer.isWebGPURenderer ? {
-    dir: moonDir, e: [0.62, 0.72, 1.0].map((c) => c * 0.03 * nightK * Math.max(...sunTransmittance(30, Math.sin(20 * D2R)).map((t) => t * ATMO.sunE))),
-    city: [0.020, 0.012, 0.0065].map((c) => c * nightK),
-  } : null;
-  const clouds = createCloudLayer(THREE, { sunDir: sunDirection, sunE: sunRGB, amb: ambient, night: cloudNight });
-  clouds.mesh.visible = useClouds;
-  scene.add(clouds.mesh);
-  let cumulus = null;
-
   // ---------------- Golden Gate fog bank ----------------
   // always created on San Francisco (cheap) so it can be toggled at runtime; ?fogbank=0 starts with it off; other maps
   // (src/maps/index.js) have none
@@ -293,13 +275,13 @@ ${NIGHT_SKY_DITHER}
     sunDirection,
     /** 0 = day … 1 = night (sun ≥ 8° below the horizon): the city's window lights (index.js). */
     night: nightK,
-    sun, moon, hemi, dome, bank, clouds,
+    sun, moon, hemi, dome, bank,
     /** Direction toward the scene's key light: the sun, or at night (NIGHTFX.moon) the moon. */
     lightDirection: nightK > 0 && NIGHTFX.moon ? moonDir.clone() : sunDirection,
     sunColor: sunColor.clone().multiplyScalar(sunIntensity),
     skyUniforms,
     lut,
-    /** Live quality change (CONTRACTS-SF.md §8): shadows, shadowMapSize, shadowCascades, clouds. */
+    /** Live quality change (CONTRACTS-SF.md §8): shadows, shadowMapSize, shadowCascades, fog detail. */
     setQuality(qq) {
       if (!qq) return;
       const on = qq.shadows !== false && shadowsOn;
@@ -316,16 +298,12 @@ ${NIGHT_SKY_DITHER}
       sun.shadow.camera.far = (qq.shadowCascades || 2) >= 2 ? shadowDist : Math.min(shadowDist, 500);
       shadowEco.setCascades(qq.shadowSingleCascade || q.get('shadowsingle') === '1' ? 1 : 2);
       shadowEco.setAlternate((qq.shadowCascades || 2) >= 2);
-      clouds.setQuality(qq.clouds || 'high');
-      if (cumulus) cumulus.setQuality(qq);
-      else if (look.clouds && useClouds) cumulus = createCumulus(renderer, scene, sunDirection, qq);
-      if (bank) bank.setQuality(qq.clouds || 'high');
+      if (bank) bank.setQuality(qq.fogDetail || 'high');
       quality = qq;
     },
     get quality() { return quality; },
     /** Right before the frame is drawn (main.js): shadow-map cascades for this frame. */
     beforeRender() {
-      cumulus?.draw(ctx.camera, time, clouds.mesh.visible);
       shadowEco.beforeRender();
     },
     shadowEco,
@@ -336,14 +314,11 @@ ${NIGHT_SKY_DITHER}
       if (!bankGroundRequested) { bankGroundRequested = true; loadBankHeight().then((g) => bank.setGround(g)); }
       if (nodeRedo > 0) redoNode(dt);
       time += dt;
-      skyUniforms.uTime.value = time;
       if (stars) { stars.material.uniforms.uTime.value = time; if (renderer.getPixelRatio) stars.material.uniforms.uPx.value = renderer.getPixelRatio(); }
       if (scene.fog && scene.fog.isFog) scene.fog.far = time % 100000;
       const b = bank && bank.mesh.visible ? bank.update(dt, camera) : NO_BANK;
       skyUniforms.uBank.value.set(b.inside, b.topAbove);
       if (scene.fog && scene.fog.isFog) scene.fog.color.setRGB(b.inside, b.topAbove / 1000, 0);
-      skyUniforms.uCamPos.value.copy(camera.position);
-      clouds.update(time, camera);
       const h = Math.max(camera.position.y, 1);
       skyUniforms.uCamH.value = h;
       lutTimer += dt;
