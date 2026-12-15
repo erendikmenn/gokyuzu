@@ -48,6 +48,11 @@ const CSS = `
 .gko-flight.gko-deck .gko-echo{top:59px}
 .gko-flight.gko-touch .gko-chip{top:var(--gkx-top,66px);left:calc(max(68px,8vw) + env(safe-area-inset-left));
   font-size:12px;min-height:37px;gap:5px;padding:6px 8px}
+.gko-flight.gko-touch.gko-deck .gko-chip{left:calc(env(safe-area-inset-left) + 8px);max-width:clamp(90px,calc(50vw - 245px),186px);min-height:42px}
+.gko-flight.gko-touch.gko-deck .gko-chip span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gko-flight.gko-touch.gko-deck .gko-chip svg{flex-shrink:0}
+@media(max-width:816px){.gko-flight.gko-touch.gko-deck .gko-chip small{display:none}}
+@media(max-width:735px){.gko-flight.gko-touch.gko-deck .gko-chip{flex-direction:column;gap:1px;min-width:74px;padding:3px 6px;font-size:10px}}
 .gko-flight.gko-touch .gko-drawer{top:50%;left:50%;transform:translate(-50%,-50%);max-height:95%}
 .gko-flight.gko-touch .gko-echo{font-size:13px;top:calc(var(--gkx-top,66px) + 42px);
   left:calc(max(68px,8vw) + env(safe-area-inset-left));max-width:35%;padding:8px 11px}
