@@ -39,6 +39,26 @@ for (const [id, near, runwayCount] of [['LTAC', [33.0, 40.12], 3], ['LTBJ', [27.
   if (!existsSync(file(base + '.json'))) continue;
   const meta = read(base + '.json');
   assert.ok(meta.stands.length >= 100 && meta.jetbridges.length >= 20);
+  const corridors = meta.jetbridges.filter(j => j.fixed);
+  const contact = meta.stands.filter(s => s.jb);
+  assert.ok(corridors.length >= 15 && contact.length >= 15);
+  assert.ok(contact.filter(s => s.occ).length >= 9);
+  for (const bridge of corridors) {
+    assert.equal(bridge.c.length, 2);
+    assert.equal(bridge.occ, false);
+    const [[x, z], [u, v]] = bridge.c;
+    assert.ok(Math.hypot(x-u, z-v) > 15);
+  }
+  for (const s of contact) {
+    const arms = meta.jetbridges.filter(j => j.sp?.[0] === s.x && j.sp[1] === s.z);
+    assert.ok(arms.length > 0 && arms.every(j => j.sh === s.h));
+    assert.equal(arms.some(j => j.occ), s.occ);
+    if (s.cls === 'narrow') assert.ok(arms.filter(j => j.occ).length <= 1);
+    for (const t of contact) if (s.occ && t.occ && t !== s) {
+      const radius = a => a.cls === 'wide' ? 31 : 18;
+      assert.ok(Math.hypot(t.x-s.x, t.z-s.z) >= radius(s)+radius(t));
+    }
+  }
   assert.ok(meta.structures.some(s => s.kind === 'tower_generic'));
   assert.ok(meta.buildings.length >= 50);
   const data = readFileSync(file(base + '.bin'));

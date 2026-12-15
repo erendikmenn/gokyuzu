@@ -24,6 +24,8 @@ The download step uses anonymous public data. It requests only the windows and o
 
 Ankara Esenboğa and İzmir Adnan Menderes use the existing game airport renderer. Runways follow OSM pavement ends, with end heights checked against DHMİ’s [Ankara](https://www.dhmi.gov.tr/AIPDocuments/LT_AD_2_LTAC_ADC_en.pdf) and [İzmir](https://www.dhmi.gov.tr/AIPDocuments/LT_AD_2_LTBJ_ADC_en.pdf) aerodrome charts. This is an approximation for the simulator. The finished layer uses the same shared airport materials and collision shapes as the other maps.
 
+Esenboğa’s numbered lead-in lines next to the passenger terminal are tagged as short taxilanes in this survey. The local builder recognises those lines as stands. Both fields include fixed walkways mapped around their outside walls, separately from the mobile bridges. The mesh builder uses each passage’s centreline and moves the cab of an occupied stand to the aircraft door.
+
 ```sh
 python tools/geo/tr/airfields.py
 for code in ltac ltbj
