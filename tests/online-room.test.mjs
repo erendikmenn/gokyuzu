@@ -2,7 +2,7 @@
 // bytes each browser is allowed to see, including after a reconnect race.
 import assert from 'node:assert/strict';
 import { Room } from '../infra/multiplayer/room.js';
-import { encode, decode, frame, FRAME_BYTES, validTicket, MAX_PLAYERS } from '../src/online/protocol.js';
+import { encode, decode, frame, FRAME_BYTES, FLAGS, validTicket, MAX_PLAYERS } from '../src/online/protocol.js';
 
 const setup = { mode: 'free', map: 'tr', spawn: 'TR-AIR-IZM', night: false };
 const start = 10000;
@@ -19,13 +19,28 @@ const join = (room, kind, extra = {}, at = start) => {
   if (kind) socket.tx('hello', { kind, plane: 'f16', setup, ...extra });
   return socket;
 };
-const sample = (x = 3) => {
+const sample = (x = 3, flags = 0) => {
   const d = new DataView(new ArrayBuffer(FRAME_BYTES));
   encode(d, { position: { x, y: 600, z: -4 }, quaternion: { x: 0, y: 0, z: 0, w: 1 },
-    velocity: { x: 0, y: 0, z: -98 } }, 0);
+    velocity: { x: 0, y: 0, z: -98 } }, flags);
   d.setUint8(1, 7); d.setUint32(4, 1234, true);
   return d.buffer;
 };
+
+{
+  const room = new Room();
+  const host = join(room, 'create');
+  host.tx('flight');
+  // The client repeats reset markers on entry and recovery from a drop.
+  for (let i = 0; i < 3; i++) room.receive(host, sample(i, FLAGS.reset), start + 70 * i);
+  room.receive(host, sample(45000, FLAGS.reset), start + 350);
+  assert.equal(room.seats[0].pose.x, 45000, 'the first actual regroup must still work');
+  assert.ok(room.seats[0].pose.flags & FLAGS.reset);
+  room.receive(host, sample(90000, FLAGS.reset), start + 420);
+  assert.equal(room.seats[0].pose.x, 45000, 'a second immediate jump is dropped');
+  room.receive(host, sample(90000, FLAGS.reset), start + 1550);
+  assert.equal(room.seats[0].pose.x, 90000, 'the limit expires before the next enabled regroup');
+}
 
 {
   const room = new Room();

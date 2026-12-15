@@ -221,15 +221,19 @@ export class Room {
     const next = this.scratch;
     if (!decode(view, next)) return false;
     const last = p.pose;
+    const marked = !!(next.flags & FLAGS.reset);
     if (last) {
       const dt = now - last.at;
       if (dt < 22) return true; // coalesced TCP burst, never amplify duplicate sends
-      const reset = (next.flags & FLAGS.reset) && !this.round && now - p.lastReset >= 1000;
-      if (reset) p.lastReset = now;
-      const distance = Math.hypot(next.x - last.x, next.y - last.y, next.z - last.z);
-      if (!reset && distance > dt * 1.05 + 80) return false;
-      if (!reset) next.flags &= ~FLAGS.reset;
+      const jump = Math.hypot(next.x - last.x, next.y - last.y, next.z - last.z) > dt * 1.05 + 80;
+      // Admission and reconnect repeat the marker on a continuous track.
+      // Spend the one-second jump allowance only on a real discontinuity.
+      if (jump) {
+        if (!marked || this.round || now - p.lastReset < 1000) return false;
+        p.lastReset = now;
+      } else if (this.round || p.marked) next.flags &= ~FLAGS.reset;
     }
+    p.marked = marked;
     next.id = p.id;
     next.at = now;
     if (!p.pose) p.pose = frame();
