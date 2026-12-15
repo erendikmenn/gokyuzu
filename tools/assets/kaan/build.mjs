@@ -1,0 +1,35 @@
+#!/usr/bin/env node
+// npm ci --prefix tools/assets && node tools/assets/kaan/build.mjs
+// --preview writes plain GLBs suitable for Cycles. Final builds compress geometry
+// with Draco. Follow with node tools/assets/textures.mjs --only aircraft/kaan/.
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Airframe } from '../lib/airframe.mjs';
+import { skin } from './skin.mjs';
+import { form } from './form.mjs';
+import { finish } from './finish.mjs';
+import { landingGear } from './gear.mjs';
+import { lightCabin } from './cabin.mjs';
+
+const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../assets/aircraft/kaan');
+const compress = !process.argv.includes('--preview');
+async function write(a, file, budget) {
+  const stats = await a.save(path.join(dir, file), { compress });
+  console.log(file, stats.triangles, 'triangles,', stats.draws, 'primitives,', stats.bytes, 'bytes');
+  if (stats.triangles > budget.triangles || stats.draws > budget.draws || stats.bytes > budget.bytes) {
+    throw new Error(file + ' exceeds its rendering budget');
+  }
+}
+
+const outside = new Airframe('exterior');
+outside.paint('skin', { texture: await skin(), rough: .59, metal: .21 });
+form(outside, false);
+finish(outside, false);
+landingGear(outside);
+lightCabin(outside);
+await write(outside, 'kaan.glb', { triangles: 120000, draws: 45, bytes: 9000000 });
+
+const distant = new Airframe('kaan_lod');
+form(distant, true);
+finish(distant, true);
+await write(distant, 'kaan_lod.glb', { triangles: 8000, draws: 1, bytes: 250000 });

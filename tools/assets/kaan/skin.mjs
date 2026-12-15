@@ -1,0 +1,179 @@
+// Side-view colour blocking and broken chevrons inspired by the public 2024
+// first-flight photographs. Original linework, type, panel breaks and insignia.
+import { svgPng } from '../lib/airframe.mjs';
+
+const W = 4096, H = 2048;
+const u = z => 24 + (z + 11.5) * 200;
+export const bodyUV = (z, t, side, lower = false) =>
+  [u(z) / W, ((side === 1 ? 640 : 0) + 12 + 375 * t + (lower ? 615 * (1 - t) : 0)) / H];
+
+const tiles = {
+  wing: [16, 1289, 1415, 740],
+  fin: [1460, 1289, 767, 740],
+  tail: [2258, 1289, 810, 740],
+  starboardFin: [3124, 1289, 767, 740],
+};
+export function uv(name, x, y) {
+  const [x0, y0, w, h] = tiles[name];
+  return [(x0 + w * x) / W, (y0 + h * y) / H];
+}
+
+const rect = (x, y, w, h, fill, a = 1, r = 0) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" rx="${r}" opacity="${a}"/>`;
+const stroke = (d, c, w = 2, a = 1) =>
+  `<path d="${d}" stroke="${c}" stroke-width="${w}" opacity="${a}" fill="none"/>`;
+const shape = (d, fill, a = 1) => `<path d="${d}" fill="${fill}" opacity="${a}"/>`;
+const dark = '#313d50', day = '#e2eff4';
+const group = (transform, children) => `<g transform="${transform}">${children}</g>`;
+const times = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('');
+function seam(d, a = .53, bolts = false) {
+  return stroke(d, dark, 3, a) + group('translate(2.15 2.35)', stroke(d, day, 1.9, a * .84))
+    + (bolts ? `<g stroke-linecap="round" stroke-dasharray="0.5,14" transform="translate(5,5)">${stroke(d, dark, 2, a)}</g>` : '');
+}
+
+function hatch(x, y, w, h, t = 9, a = .5) {
+  const d = `M${x + t} ${y}h${w - 2 * t}l${t} ${t}v${h - 2 * t}l-${t} ${t}h-${w - 2 * t}l-${t} -${t}v-${h - 2 * t}Z`;
+  return shape(d, day, .055) + seam(d, a, true)
+    + rect(x + 8, y + h / 2 - 7, 4, 14, dark, .55) + rect(x + w - 12, y + h / 2 - 7, 4, 14, dark, .55);
+}
+
+// The word is constructed from bars to keep the same footprint on every build host.
+function title(x, y, mirror) {
+  const letter = '#172031';
+  const k = shape('M0 0h21v29L49 0h27L40 36l35 41H47L25 49l-4 5v23H0Z', letter);
+  const a = shape('M0 77L31 0h24l31 77H63L43 22l-13 35h20l7 18H0Z', letter);
+  const n = shape('M0 0h20l35 43V0h20v77H56L20 33v44H0Z', letter);
+  const guide = shape('M75 55l36-4 8-18 6 15 22 1 20-15-8 17 20 7-55-3-7 14-7-13Z', '#798593');
+  const word = k + group('translate(66)', a) + group('translate(148)', a) + group('translate(236)', n) + guide;
+  return group(`translate(${x + (mirror ? 370 : 0)} ${y}) scale(${mirror ? -1.19 : 1.19} 1.12) skewX(${mirror ? 9 : -9})`, word);
+}
+
+function flag(x, y, width) {
+  const star = times(10, i => {
+    const r = i % 2 ? 3.6 : 8.6, a = i * Math.PI / 5;
+    return (i ? 'L' : 'M') + (68 + r * Math.cos(a)) + ' ' + (33 + r * Math.sin(a));
+  });
+  return group(`translate(${x} ${y}) scale(${width / 100})`,
+    rect(-2, -2, 104, 70, '#e3e7e9', .65) + rect(0, 0, 100, 66, '#bd2337')
+    + '<circle cx="40" cy="33" r="18" fill="#fff"/><circle cx="46" cy="33" r="14.5" fill="#bd2337"/>'
+    + shape(star + 'Z', '#fff'));
+}
+
+function pixelWave() {
+  // Paired broken stripes, staggered and gently sloping aft.
+  let seed = 32;
+  const random = () => ((seed = seed * 16807 % 2147483647) / 2147483647);
+  let str = '';
+  for (let i = 0; i < 27; ++i) {
+    const y = 13 + i * 23, len = 12 + random() * 8;
+    const x = 1600 + 170 * Math.sin(i * .28) + 115 * random();
+    const tip = x + 500 + 110 * random();
+    const dx = 66 + random() * 180;
+    const edge = y < 387 ? -19 : 19;
+    const stripe = (a, b, c, opacity) => shape(`M${a} ${y}H${b}l${edge} ${len}H${a + edge}Z`, c, opacity);
+    str += stripe(x, x + dx, '#bac6d0', .95);
+    str += stripe(x + dx + 26, tip, '#bdc9d0', .94);
+    str += stripe(tip - 50, tip + 62 + random() * 120, '#748395', .83);
+    if (i % 3 !== 1) str += stripe(x - 83, x - 23, '#cad4d9', .79);
+  }
+  return str;
+}
+
+function shell(mirror) {
+  const teeth = times(31, i => `l${i % 2 ? -13 : 12} 21`);
+  return rect(0, 0, 4096, 640, 'url(#base)')
+    + rect(0, 387, 4096, 253, 'url(#underside)')
+    + shape('M900 387h1200l-12 29-940 10Z', '#273340', .69)
+    + pixelWave()
+    + shape('M0 0H552' + teeth + 'H0Z', '#bcc8d1')
+    + shape('M0 388H543l-9 252H0Z', '#667588', .32)
+    + seam('M545 0' + teeth, .49)
+    + seam('M674 0l-32 93 47 66-6 136 19 87-31 23 14 80-13 98 39 52', .5)
+    + seam('M746 312H1330l63-27 502 28 193-61 817 7 178-25 372 9 75-22 385 8', .4, true)
+    + seam('M1193 0l-10 66h-76l-28 25v137l-25 26 2 53M1625 0l29 35v46l-36 79 53 124-11 27', .38)
+    + seam('M2031 0l-64 51v95l50 64-11 75-16 17M2464 0l-24 29v91l65 52v77l-32 14', .45)
+    + seam('M2248 0l-11 80 64 80-22 63h-114l-72-76v-95l-31-52M2672 0v70l110 92h170l81-56 315 4 75 56v213', .48, true)
+    + seam('M3022 0l-59 35v60l65 53 355-2 120-39 328 2 96 68', .56, true)
+    + seam('M2308 0v38h245l70-39M2978 1l63 23h285l39-23M3391 0v43h185l66 49h112l64-34v-54', .69, true)
+    + seam('M3133 326h254l59-43 322 7 88 53 88-1M3413 113l-31 22 116 65 256-2 116-64', .57, true)
+    + hatch(3165, 172, 114, 66) + hatch(3456, 77, 74, 51)
+    + times(9, i => shape(`M${3608 + 16 * i} 68l16 14h-8l-16-14Z`, dark, .89))
+    + times(6, i => shape(`M${2723 + 18 * i} 47l19 28h-10l-19-28Z`, dark, .76))
+    + seam('M1050 447l120 30 1114-7 285-14 539 7 290-28 418 20M832 391l-50 142 120 59 420 8 198-26 1150-4 250-25 420 6 315-13', .43)
+    + seam('M1746 409v63l86 66v65l-34 32M2710 385l-37 34v52l43 70v56l-32 34M3497 386v69l-55 78v72l-24 23', .46)
+    + hatch(2137, 66, 88, 130) + hatch(2468, 330, 175, 38) + hatch(3100, 36, 142, 52)
+    + hatch(1571, 350, 71, 24, 4, .34) + hatch(866, 460, 87, 73) + hatch(1264, 503, 164, 67)
+    + hatch(2005, 514, 357, 73) + hatch(2998, 466, 167, 53)
+    + times(9, i => seam(`M${2300 + i * 131} 320l43-20h55`, .28))
+    + times(5, i => shape(`M${2490 + 16 * i} 82l41 31h-8l-41-31Z`, dark, .72))
+    + times(6, i => shape(`M${3018 + 16 * i} 177l34 25h-9l-34-25Z`, dark, .63))
+    + shape('M664 437h72l-10 12h-72Z', '#cbd3c2') + shape('M1108 342h111l-24 9h-110Z', dark, .85)
+    + group('rotate(-6 1380 158)', title(1197, 130, mirror))
+    + times(4, i => rect(1295, 221 + i * 6, 108 - i * 11, 2, dark, .59))
+    + rect(8, 3, W - 20, 10, '#29394e', .1);
+}
+
+function wing() {
+  return rect(-8, -8, 1432, 756, 'url(#wing)')
+    + shape('M0 0H1415V45H0Z', day, .14)
+    + rect(1273, 0, 14, 740, '#455368', .36) + rect(1381, 0, 35, 740, '#526174', .39)
+    + shape('M135 93H1218L1190 409H538L321 570H176Z', '#737e90', .21)
+    + seam('M0 66H1415M34 581H1415M24 609H1415', .68, true)
+    + rect(47, 697, 1363, 12, '#52627a', .23)
+    + times(4, i => hatch(385 + i * 228, 624, 91, 36, 8, .67))
+    + seam('M195 69L232 310 195 582M373 69L396 249 475 290V530L528 579M579 64L700 113V232L742 295V581M940 66L957 328 902 581M1150 65V581', .35)
+    + seam('M102 351L374 275 527 284 688 253 748 293 953 280 1148 253H1273M55 176H321L421 205H860L909 180H1271', .37)
+    + seam('M718 583L722 740M1221 590V742', .83)
+    + hatch(242, 351, 134, 105, 16, .39)
+    + hatch(578, 340, 99, 137, 12, .35)
+    + hatch(782, 424, 86, 76, 13, .36)
+    + hatch(1020, 113, 90, 68)
+    + times(8, i => rect(265 + i * 140, 596, 30, 4, dark, .59))
+    + shape('M1326 128h27v391h-27Z', '#ccd6c7', .62)
+    + seam('M1316 116h48v419h-48Z', .42);
+}
+
+function fin(mirror = false) {
+  const marks = group(mirror ? 'translate(720) scale(-1 1)' : 'translate(0)',
+    flag(284, 78, 142)
+    + shape('M298 232h66l18 19h-65Z', '#e9f2e4')
+    + shape('M185 337l117-18 39-25-38 38-65 6 62 1-15 7Z', '#273449')
+    + group('translate(181 346) scale(.37 .38)', title(40, 11, false))
+    + stroke('M352 354h22v14h-22v15h22M390 354h18v29h-18v-29M424 354h6v29', dark, 6));
+  return rect(-6, -6, 780, 754, '#a1afbf')
+    + rect(0, 0, 768, 50, '#b6c2cd', .45) + rect(544, 0, 223, 740, '#ccd2da', .39)
+    + seam('M62 0L99 325 61 740M0 127H545M0 510H766M531 0V740', .6)
+    + seam('M0 588H542L663 565H762M179 504V656H476V509M31 698H766', .35, true)
+    + hatch(192, 562, 130, 68) + hatch(375, 557, 87, 123)
+    + times(7, i => rect(537, 55 + i * 99, 7, 26, dark, .43))
+    + marks;
+}
+
+function tail() {
+  return rect(-6, -6, 823, 756, '#a7b4c2')
+    + rect(0, 7, 810, 53, '#f0f7fa', .14)
+    + shape('M136 96H658L642 530 675 670H269L184 604Z', '#8998ad', .22)
+    + seam('M0 60H816M0 667H816M55 0L70 598 54 737M758 0V740', .72, true)
+    + shape('M69 98h81v480l-19 73H53Z', '#5c6e80', .32)
+    + times(3, i => hatch(127 + 181 * i, 538, 84, 54, 8, .6))
+    + seam('M94 175H660L694 423 586 626H218L184 604 180 247Z', .39)
+    + hatch(238, 334, 125, 132) + hatch(315, 105, 78, 42);
+}
+
+export async function skin() {
+  const paint = (name, content) => group(`translate(${tiles[name][0]} ${tiles[name][1]})`, content);
+  return svgPng(`<svg width="4096" height="2048" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="base"><stop stop-color="#788799"/><stop offset=".475" stop-color="#738194"/>
+        <stop offset=".566" stop-color="#a8b6c5"/><stop offset="1" stop-color="#9caabd"/></linearGradient>
+      <linearGradient id="underside"><stop stop-color="#5c677b"/><stop offset=".47" stop-color="#596479"/>
+        <stop offset=".585" stop-color="#8390a4"/><stop offset="1" stop-color="#718096"/></linearGradient>
+      <linearGradient id="wing"><stop stop-color="#8896aa"/><stop offset=".34" stop-color="#a3b1c0"/>
+        <stop offset=".95" stop-color="#aebcc7"/><stop offset="1" stop-color="#97a8b7"/></linearGradient>
+    </defs>
+    ${rect(0, 0, W, H, '#9aa8b8')}
+    ${shell(false)}${group('translate(0 640)', shell(true))}
+    ${paint('wing', wing())}${paint('fin', fin())}${paint('tail', tail())}
+    ${paint('starboardFin', fin(true))}
+  </svg>`);
+}
