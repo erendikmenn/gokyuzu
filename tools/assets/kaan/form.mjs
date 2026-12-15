@@ -53,6 +53,8 @@ const stations = [
 ];
 const [width, chine, crown, keel] = [1, 2, 3, 4].map(c => curve(stations.map(p => [p[0], p[c]])));
 const front = -8.52, back = -5.97;
+export const archStation = -7.17;
+export const canopyPivot = [0, .791, front];
 const aperture = curve([[front, .009], [-8.25, .298], [-7.73, .511], [-7.21, .606], [-6.53, .632], [back, .597]]);
 const roof = curve([[front, .793], [-8.05, 1.151], [-7.5, 1.52], [-7.02, 1.746], [-6.56, 1.84], [back, 1.812]]);
 
@@ -156,11 +158,11 @@ function hull(a, lod) {
 }
 
 function windshield(a, lod) {
-  const pivot = lod ? a.root : a.node('canopy', [0, .791, front]);
+  const pivot = lod ? a.root : a.node('canopy', canopyPivot);
   if (!lod) a.paint('canopy_glass', { opacity: .37, metal: .62, rough: .14, double: true });
   a.grid(pivot, lod ? 'solid' : 'canopy_glass', lod ? '#2e465c' : '#4d6d81', lod ? 10 : 31, lod ? 12 : 38,
     (u, v) => bubble(lerp(front, back, u), 2 * v - 1));
-  const arch = -7.17;
+  const arch = archStation;
   for (const z of lod ? [arch] : [front + .035, arch, back - .024]) {
     const pts = Array.from({ length: 19 }, (_, j) => bubble(z, j / 9 - 1));
     const r = z === arch ? .018 : .046;

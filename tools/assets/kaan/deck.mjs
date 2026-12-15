@@ -5,6 +5,7 @@ import { placards } from './placards.mjs';
 import { coatings, projectCoatings } from './coatings.mjs';
 import { sills } from './sills.mjs';
 import { cowl } from './cowl.mjs';
+import { canopyLiner } from './canopy.mjs';
 import { Z, Y, solid, alloy, graphite, charcoal, metal, rubberLip, amber, front, top, screw, rotary, rocker } from './cockpit-kit.mjs';
 
 function lowerPanel(a, tag) {
@@ -115,6 +116,7 @@ export async function deck(a) {
   const tag = await placards(a);
   seat(a, a.root, true);
   cowl(a, tag);
+  canopyLiner(a, tag);
   lowerPanel(a, tag);
   sills(a, tag);
   sidewalls(a, tag);

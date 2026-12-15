@@ -53,7 +53,10 @@ if ([body, lod, cabin].some(f => fs.existsSync(f))) {
         for (const n of ['pilot', 'interior_lite', 'gear_nose', 'wheel_main_L', 'wheel_main_R',
           'nozzle_1', 'nozzle_2', 'canopy', 'ctl_rudder_L', 'ctl_rudder_R']) assert.ok(names.has(n), n);
       } else if (file === cabin) {
-        for (const n of [...Object.keys(model.displays), 'cockpit_stick', 'cockpit_throttle']) assert.ok(names.has(n), n);
+        for (const n of [...Object.keys(model.displays), 'cockpit_stick', 'cockpit_throttle', 'cockpit_arch']) assert.ok(names.has(n), n);
+        const hinge = nodePositions(glb, /^cockpit_arch$/).cockpit_arch;
+        const shell = nodePositions(json(body), /^canopy$/).canopy;
+        assert.deepEqual(hinge, shell, 'interior lining and exterior canopy share an opening pivot');
       } else {
         assert.ok(!glb.textures?.length);
         assert.ok(glb.materials.every(m => !m.alphaMode || m.alphaMode === 'OPAQUE'));
