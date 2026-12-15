@@ -33,7 +33,7 @@ decides.
 
 | File | What it holds | Sources |
 |---|---|---|
-| `sf/region.json`, `ist/region.json` | Map frame: projection, origin, bounds | Project-defined |
+| `sf/region.json`, `ist/region.json`, `tr/region.json` | Map frame: projection, origin, bounds | Project-defined |
 | `sf/osm_aeroways_raw.json` | Raw Overpass extract: runways and aerodromes around the bay | OpenStreetMap |
 | `sf/osm_alameda_raw.json` | Raw Overpass extract: Alameda coastline | OpenStreetMap |
 | `sf/alameda_land_local.json` | Alameda land outline in local metres | OpenStreetMap |
@@ -44,11 +44,13 @@ decides.
 | `ist/bridges.json` | Bosphorus bridge axes, spans and deck heights | OpenStreetMap |
 | `ist/landmarks.json` | Landmark positions (İstanbul) | OpenStreetMap |
 | `ist/landmarks-exclude.json` | OSM ids and zones the generic city leaves to landmark models | OpenStreetMap |
+| `tr/runways.json` | İstanbul, Ankara and İzmir runway ends and elevations | OpenStreetMap, DHMİ AIP Türkiye AD 2, OurAirports (public domain) |
 | `../blender/landmarks/layout.json`, `../blender/landmarks_ist/layout.json` | Landmark layout for the Blender scripts | OpenStreetMap |
 
 The scripts that make these files from the sources are in [`tools/geo/`](../tools/geo) and [`blender/`](../blender):
-see [CONTRACTS-SF.md](../CONTRACTS-SF.md) and [CONTRACTS-IST.md](../CONTRACTS-IST.md). Downloaded raw data and caches
-(`data/sf/raw/`, `data/sf/cache/`, `data/ist/_cache/`) are not committed.
+see [CONTRACTS-SF.md](../CONTRACTS-SF.md), [CONTRACTS-IST.md](../CONTRACTS-IST.md) and the
+[Türkiye build notes](../tools/geo/tr/README.md). Downloaded raw data and caches
+(`data/sf/raw/`, `data/sf/cache/`, `data/ist/_cache/`, `data/tr/_cache/`) are not committed.
 
 **Not for navigation.** Runways, elevations and positions are simplified for a game. Do not use them for real-world
 navigation.
