@@ -31,6 +31,31 @@ def ground(x, y):
     return .113 + np.interp(x, X, H[i]*(1-t)+H[i+1]*t)
 
 
+def apron(n, night):
+    """Ground immediately around the stairs, lit by the four side pavilions."""
+    u, v = grid(n)
+    x, y = (u-.5)*20, (v-.5)*20
+    # Match the surrounding cobble courses where the inset meets the street.
+    dx, dy = x*cos(AXIS)+y*sin(AXIS), y*cos(AXIS)-x*sin(AXIS)
+    # The outer step has four diagonal projections and broad flat entrance edges.
+    a, c = abs((dx+dy)*.70710678), abs((dy-dx)*.70710678)
+    r = np.maximum(a, c)
+    dist = np.maximum(r-6.1, np.minimum(np.minimum(a, c)-1.88, np.maximum(abs(dx), abs(dy))-4.074))
+    occlusion = 1-.321*np.exp(-np.maximum(dist, 0)/.38)
+    if not night:
+        rows = ((-dy/4.26 % 1)*512).astype(int) % 512
+        cols = ((dx/4.26 % 1)*512).astype(int) % 512
+        return cobblestones(512)[rows, cols]*occlusion[..., None]
+    glow = .176*np.exp(-((r-5.931)**2+np.minimum(a, c)**2)/7.2)
+    glow += .121*np.exp(-((np.hypot(dx, dy)-4.72)**2)/8.)
+    glow *= np.clip((10-np.maximum(abs(x), abs(y)))*.34, 0., 1.)
+    energy = np.array([1., .675, .351])*glow[..., None]+.027
+    # Keep dark gradients in a useful compression range. This map varies much
+    # more slowly than the grout, so its setts use the mean stone reflectance.
+    mean = np.array([.69, .65, .60])
+    return mean*np.power(energy*occlusion[..., None]/.184, .455)
+
+
 def street_finishes(b):
     def fibre(n):
         u, v = grid(n)
@@ -62,6 +87,10 @@ def street_finishes(b):
         rocks = texture('konak_setts', lambda: cobblestones(256))
         b.M['lit_paving'] = material('konak_lit_paving_emit', albedo=rocks, rough=.85,
                                      emissive_img=pool, emissive_strength=.99)
+        paving = texture('konak_steps', lambda: apron(512, False), 'jpg')
+        ground_light = texture('konak_flood', lambda: apron(128, True), 'png')
+        b.M['flood'] = material('konak_flood_emit', albedo=paving, rough=.83,
+                                emissive_img=ground_light, emissive_strength=.184)
     else:
         b.M['bark'] = b.M['wood']
     b.M['lawn'] = material('konak_lawn_emit', color=lin('#788445'), emissive=lin('#797638'),
@@ -71,10 +100,10 @@ def street_finishes(b):
 
 
 def paving(b):
-    # Taper the edges into the existing street beds rather than leaving a raised
-    # rectangular platform. Keep local UV scale and grout continuous across faces.
+    # Taper into the existing street beds. Keep local UV scale and grout
+    # continuous across faces.
     xsteps = np.linspace(-65, 85, 31 if b.lod == 0 else 13)
-    ysteps = np.linspace(-49, 53, 23 if b.lod == 0 else 9)
+    ysteps = [-49, *range(-45, 51, 5), 53] if not b.lod else np.linspace(-49, 53, 9)
     def vert(x, y):
         e = min(x+65, 85-x, y+49, 53-y)
         return x, y, ground(x, y)-max(0., 1-e/3.5)*.55
@@ -83,7 +112,10 @@ def paving(b):
     for x0, x1 in zip(xsteps, xsteps[1:]):
         for y0, y1 in zip(ysteps, ysteps[1:]):
             pts = [vert(x0, y0), vert(x1, y0), vert(x1, y1), vert(x0, y1)]
-            b['court'].quad(*pts, uv=[uv(*v) for v in pts])
+            if not b.lod and min(x0, y0) >= -10 and max(x1, y1) <= 10:
+                b['flood'].quad(*pts, uv=[(x*.05+.5, y*.05+.5) for x, y, _ in pts])
+            else:
+                b['court'].quad(*pts, uv=[uv(*v) for v in pts])
     # Basalt bands in the buff paving and broad, precisely mitred approach paths.
     count = 56 if not b.lod else 24
     if b.meta:
@@ -94,7 +126,7 @@ def paving(b):
     for i in range(count):
         a, q = TAU*i/count+AXIS, TAU*(i+1)/count+AXIS
         for inner, outer, mat in [(7.01, 7.21, 'basalt'), (7.21, 7.79, 'stair'), (7.79, 7.94, 'basalt'),
-                                  (12.83, 13.04, 'basalt'), (21.14, 21.32, 'basalt')]:
+                                  (12.80, 13.07, 'basalt'), (21.09, 21.37, 'basalt')]:
             b[mat].quad(plan(a, inner), plan(a, outer), plan(q, outer), plan(q, inner))
         if not b.lod and i % 2 == 0:
             b['basalt'].quad(plan(a, 7.94), plan(a, 12.81), plan(a+.009, 12.81), plan(a+.009, 7.94))
@@ -104,7 +136,7 @@ def paving(b):
             def point(x, r):
                 x, y, _ = f(x, 0, r)
                 return (x, y, ground(x, y)+.044)
-            a, c = side*1.85-.1, side*1.85+.1
+            a, c = side*1.85-.136, side*1.85+.136
             for start, end in [(13.04, 21.16), (21.32, 26.6)]:
                 b['basalt'].quad(point(a, start), point(a, end), point(c, end), point(c, start))
 
@@ -182,7 +214,7 @@ def palm(b, x, y, height, seed, hero):
         lift = 4.4*scale*(1+.27*high)
         droop = (-2.56+high*5.14)*scale
         base = Face(a, centre=foliage)
-        steps = (11 if hero else 5) if not b.lod else (3 if b.lod == 1 else 1)
+        steps = (10 if hero else 4) if not b.lod else (3 if b.lod == 1 else 1)
         tone = .56 + high*.58 + rng.uniform(-.12, .12)
         col = (tone, tone*(.83+.16*high), tone*.82)
         def pt(t, sign, tip=False):

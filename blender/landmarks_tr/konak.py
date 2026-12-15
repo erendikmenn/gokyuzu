@@ -173,10 +173,9 @@ def arch(b, f, span, opening, spring, apex, top, thickness, lobed=False, ornamen
             else:
                 b['trim'].quad(a, c, f(edge, h), f(edge, z))
             b['sand'].quad(a, c, f(v, h, -depth), f(u, z, -depth))
-            if not b.lod:
+            if not b.lod and ornament:
                 b['sand'].quad(f(u, z, -depth), f(v, h, -depth), f(edge, h, -depth), f(edge, z, -depth))
-                if ornament:
-                    b['trim'].quad(f(u, z, .019), f(v, h, .019), f(v*1.14, h+.06, .019), f(u*1.14, z+.06, .019))
+                b['trim'].quad(f(u, z, .019), f(v, h, .019), f(v*1.14, h+.06, .019), f(u*1.14, z+.06, .019))
     f.panel(b['trim'], -w, w, apex, top)
     if not b.lod:
         f.panel(b['trim'], w, -w, apex, top, -depth)
@@ -526,7 +525,7 @@ def build(b):
     square(b)
     if b.lod < 2:
         bake_ao(b, distance=1.9, strength=.80, samples=24 if b.lod == 0 else 10,
-                bias=.006, skip={'dial', 'amber', 'water', 'frond', 'court', 'spray', 'lit_paving'})
+                bias=.006, skip={'dial', 'amber', 'water', 'frond', 'court', 'spray', 'lit_paving', 'flood'})
         # The exporter stores vertex colours as four 16-bit channels. Stabilise
         # redundant near-equal visibility values before Draco's colour predictor.
         for mb in b.mb.values():
