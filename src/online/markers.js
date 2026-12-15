@@ -27,7 +27,7 @@ export const MARKER_CSS = `
 .gko-touch .gko-mark span{font-size:10px}
 `;
 
-export function markers(root, touch) {
+export function markers(root, touch, tag) {
   const tags = Array.from({ length: MAX_PLAYERS }, (_, id) => {
     const node = el('div', 'gko-mark', root);
     node.style.setProperty('--pilot', seatColour(id));
@@ -60,7 +60,7 @@ export function markers(root, touch) {
   }
 
   function update(seats, now) {
-    const top = touch ? 88 : 75, bottom = touch ? 94 : 63;
+    const top = touch ? 88 : 75, bottom = tag ? (touch ? 106 : 146) : touch ? 33 : 63;
     const px = Math.max(85, w * (touch ? .56 : .76));
     let edge = null;
     for (let i = 0; i < seats.length; i++) {

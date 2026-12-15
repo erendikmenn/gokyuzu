@@ -90,7 +90,7 @@ export function flightOverlay({ state, session, touch, fleet, regroup, leave }) 
   const count = find('.gko-chip span'), latency = find('.gko-chip small');
   const seats = find('.gko-roster'), speak = find('.gko-say');
   const notice = find('.gko-alert'), echo = find('.gko-echo');
-  const marks = markers(root, touch);
+  const marks = markers(root, touch, tag);
   let until = 0, sent = -Infinity, refresh = 0, deck = null;
   const reads = new Map();
 
