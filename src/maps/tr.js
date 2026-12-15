@@ -167,7 +167,7 @@ export const MAP = {
   mapImage: 'tr-map', declination: 6.3,
   airportStreamRadius: 45000,
   airportBases: { ltfm: oldAirfields, ltfj: oldAirfields, ltba: oldAirfields },
-  defaultSpawns: { f16: 'TR-AIR-ANK', f22: 'TR-AIR-IZM', nf5: 'TR-AIR-IZM', kaan: 'TR-AIR-ANK',
+  defaultSpawns: { f16: 'TR-AIR-ANK', f22: 'TR-AIR-IZM', nf5: 'TR-AIR-IZM', kaan: 'TR-AIR-ANK', f35: 'TR-AIR-IZM',
     a320neo: 'TR-LTAC-03R', b737: 'TR-LTBJ-34R', uh60: 'TR-AIR-IST' },
   shareTitle: 'Gökyüzü · İstanbul, Ankara ve İzmir',
   creditsLine: '© OpenStreetMap katkıcıları · ESA WorldCover 2021 · Copernicus Sentinel ve DEM · Overture Maps · EMODnet',
