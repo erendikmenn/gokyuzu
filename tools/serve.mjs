@@ -2,7 +2,8 @@
 // Static dev server for the repo root with correct MIME types, byte ranges and no caching.
 // Handles many parallel requests (several agents screenshot at once).
 //
-//   node tools/serve.mjs [port] [--root <dir>] [--assets-from [<base URL>]] [--isolate]
+//   node tools/serve.mjs [port] [--root <dir>] [--assets-from [<base URL>]] [--isolate] [--online]
+//   --online                   attach the same-origin private flight relay (npm ci --prefix infra/multiplayer)
 //
 //   port                 default 5173
 //   --root <dir>         default: the repo; e.g. --root dist to test the publish build
@@ -185,7 +186,7 @@ function sendFile(req, res, file) {
   }
 }
 
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     const urlPath = decodeURIComponent(url.pathname);
@@ -225,7 +226,12 @@ http.createServer(async (req, res) => {
     if (!res.headersSent) res.writeHead(500);
     res.end(String(e));
   }
-}).listen(port, () => {
+});
+if (argv.includes('--online')) {
+  const { attachRelay } = await import('../infra/multiplayer/server.mjs');
+  attachRelay(server);
+}
+server.listen(port, () => {
   console.log(`serving ${root} on http://localhost:${port}/${ISOLATE['Cross-Origin-Opener-Policy'] ? ' (cross-origin isolated: COOP / COEP)' : ''}`);
   if (remoteBase) console.log(`missing /assets/ and /renders/ files: fetched on demand from ${remoteBase}, cached in ${path.relative(repo, CACHE)}/`);
   else if (!fs.existsSync(path.join(root, 'assets'))) console.log('no assets/ here: add --assets-from to fetch the game files on demand from the published site (tools/README.md)');
