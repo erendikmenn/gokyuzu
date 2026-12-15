@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Bake the game's aircraft LODs into lightweight, unrigged replicas. Preserve
+// Bake the game's aircraft into lightweight, unrigged replicas. Preserve
 // the main KTX2 skin with its mips, bake trim to vertex colours, and retain the
 // rolling gear and helicopter rotors as independent parts. Never touch hero
 // meshes, public livery packages, source textures or their hashes.
 //
 //   npm ci --prefix tools/assets
-//   node tools/assets/online.mjs [--check] [--force]
+//   node tools/assets/online.mjs [--check] [--force] [--only=kaan,f35]
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -16,7 +16,7 @@ import { draco } from '@gltf-transform/functions';
 import draco3d from 'draco3dgltf';
 import { MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import { decodeKTX2, dropLevels, encodeKTX2, loadRGBA } from './lib/ktx2.mjs';
-import { onlineFleet, auditReplica } from './lib/online-fleet.mjs';
+import { onlineFleet, auditReplica, useExterior } from './lib/online-fleet.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const check = process.argv.includes('--check'), force = process.argv.includes('--force');
@@ -28,6 +28,13 @@ if (!check) {
 }
 
 function groupFor(id, node, material) {
+  if (useExterior(id)) {
+    if (material === 'canopy_glass') return 'glass';
+    for (let p = node; p; p = p.getParentNode()) {
+      if (/^(gear|wheel)_/.test(p.getName())) return 'gear';
+    }
+    return null;
+  }
   if (id === 'a320neo' && material === 'dark') return 'gear';
   if (id === 'uh60') {
     for (let p = node; p; p = p.getParentNode()) {
@@ -110,19 +117,20 @@ function addGeometry(g, node, prim, factor, sampler, skinned, rect) {
 
 // Preserve UV seams and shading as well as the silhouette. Keep subparts that
 // are already small intact. A normalized byte colour costs 3 bytes per vertex.
-function addMesh(doc, scene, buffer, g, skin, airliner) {
+function addMesh(doc, scene, buffer, g, skin, airliner, exterior) {
   const positions = Float32Array.from(g.positions);
   const n = positions.length / 3;
   const indices = Uint32Array.from(g.indices);
-  const keep = g.name === 'skin' ? (airliner ? 14300 : 8200) : g.name === 'body' ? (skin ? 5800 : 11000) : 1800;
+  const keep = exterior ? { skin: 12400, body: 7800, gear: 2400, glass: 1200 }[g.name]
+    : g.name === 'skin' ? (airliner ? 14300 : 8200) : g.name === 'body' ? (skin ? 5800 : 11000) : 1800;
   const attrs = new Float32Array(n * 5);
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < 3; j++) attrs[i * 5 + j] = g.normals[i * 3 + j];
     if (g.uvs.length) { attrs[i * 5 + 3] = g.uvs[i * 2]; attrs[i * 5 + 4] = g.uvs[i * 2 + 1]; }
   }
   const simplified = indices.length <= keep * 3 ? indices : MeshoptSimplifier.simplifyWithAttributes(
-    indices, positions, 3, attrs, 5, [0.03, 0.03, 0.03, 0.1, 0.1], null, 3 * keep, airliner ? 0.005 : 0.04,
-    g.uvs.length && !airliner ? ['RegularizeLight'] : ['RegularizeLight', 'Permissive'])[0];
+    indices, positions, 3, attrs, 5, [0.03, 0.03, 0.03, 0.1, 0.1], null, 3 * keep, airliner || exterior ? 0.005 : 0.04,
+    g.uvs.length && !airliner && !exterior ? ['RegularizeLight'] : ['RegularizeLight', 'Permissive'])[0];
   const [remap, kept] = MeshoptSimplifier.compactMesh(simplified);
   const accessor = (array, type) => doc.createAccessor().setBuffer(buffer).setType(type).setArray(array);
   const pack = (a, size, Type = Float32Array) => {
@@ -135,6 +143,9 @@ function addMesh(doc, scene, buffer, g, skin, airliner) {
     return dest;
   };
   const mat = doc.createMaterial(g.name).setRoughnessFactor(0.53).setMetallicFactor(0.14);
+  if (g.name === 'glass') {
+    mat.setAlphaMode('BLEND').setBaseColorFactor([1, 1, 1, .45]).setRoughnessFactor(.16).setMetallicFactor(.48);
+  }
   const prim = doc.createPrimitive().setMaterial(mat)
     .setIndices(accessor(kept < 65535 ? Uint16Array.from(simplified) : simplified, 'SCALAR'))
     .setAttribute('POSITION', accessor(pack(positions, 3), 'VEC3'))
@@ -186,7 +197,7 @@ async function bake(job) {
       addGeometry(groups.get(key), node, prim, factor, use ? null : await tintOf(texture), use, rect);
     }
   }
-  for (const g of groups.values()) addMesh(doc, scene, buffer, g, skin, airliner);
+  for (const g of groups.values()) addMesh(doc, scene, buffer, g, skin, airliner, useExterior(job.id));
   await doc.transform(draco({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 13, quantizationVolume: 'scene' }));
   const glb = await io.writeBinary(doc);
   fs.mkdirSync(path.dirname(job.dest), { recursive: true });
@@ -196,7 +207,8 @@ async function bake(job) {
   fs.renameSync(tmp, job.dest);
 }
 
-for (const job of onlineFleet(ROOT)) {
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
+for (const job of onlineFleet(ROOT, only)) {
   let fresh = false;
   if (!force) {
     try { auditReplica(job); fresh = true; }
