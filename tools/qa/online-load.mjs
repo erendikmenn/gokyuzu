@@ -81,6 +81,16 @@ function measure(page, ms = 5200) {
       }
       const peers = g.scene.children.filter((o) => o.name.startsWith('online-seat-'));
       const visible = peers.filter((o) => o.visible);
+      const detailed = visible.filter((o) => o.children.some((c) => c.visible && c.name && !c.name.endsWith('-far')));
+      const labels = [...document.querySelectorAll('.gko-mark:not([hidden]) div')];
+      const panels = [...document.querySelectorAll('.gka-chip,.gkh-strip')];
+      const overlaps = labels.filter((c) => {
+        const a = c.getBoundingClientRect();
+        return panels.some((p) => {
+          const b = p.getBoundingClientRect();
+          return b.width && b.height && b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top;
+        });
+      }).length;
       let draws = 0, triangles = 0;
       for (const o of visible) o.traverseVisible((mesh) => {
         if (mesh.isMesh) { draws++; triangles += (mesh.geometry.index?.count || mesh.geometry.attributes.position.count) / 3; }
@@ -89,7 +99,7 @@ function measure(page, ms = 5200) {
         p50: percentile(times, .5), p95: percentile(times, .95), p99: percentile(times, .99),
         over33ms: times.filter((n) => n > 33.5).length, dpr: r.getPixelRatio(), view: g.cameraRig.view,
         device: g.quality.deviceClass, calls: percentile(calls, .5), triangles: percentile(tris, .5),
-        peers: peers.length, visible: visible.length, draws, replicaTriangles: triangles,
+        peers: peers.length, visible: visible.length, detailed: detailed.length, overlaps, draws, replicaTriangles: triangles,
         resident: r.info.memory.geometries, rtt: g.online.latency });
     }
     requestAnimationFrame(tick);
@@ -133,6 +143,8 @@ try {
   assert.equal(solo.peers, 0);
   assert.equal(full.peers, 7);
   assert.equal(full.visible, 7);
+  assert.equal(full.detailed, phone ? 3 : 7);
+  assert.equal(full.overlaps, 0, 'markers must clear the assist control and cockpit flight strip');
   assert.equal(released.peers, 0);
   assert.ok(full.draws <= (phone ? 17 : 30) && full.replicaTriangles <= (phone ? 86000 : 189000));
   assert.equal(solo.dpr, full.dpr);

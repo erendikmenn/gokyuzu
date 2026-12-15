@@ -12,11 +12,14 @@ export const distance = (n) => n < 1000 ? Math.round(n) + ' m' : (n / 1000).toFi
 export const MARKER_CSS = `
 .gko-mark{position:absolute;left:0;top:0;pointer-events:none;will-change:transform;
   font:650 12px/1.25 var(--gk-sans);font-variant-numeric:tabular-nums;color:var(--pilot)}
-.gko-mark div{display:flex;position:relative;align-items:center;gap:6px;transform:translate(-50%,-100%);
+.gko-mark div{display:flex;position:relative;align-items:center;gap:6px;transform:translate(-50%,-50%);
   background:#081726d9;border:1px solid #f3fdff40;border-radius:7px;padding:4px 7px;
   white-space:nowrap;box-shadow:0 1px 6px #04102242}
-.gko-mark:not(.gko-edge) div:after{content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);
+.gko-mark:not(.gko-edge,.gko-compact) div:after{content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);
   border:5px solid transparent;border-top-color:var(--pilot)}
+.gko-mark.gko-below:not(.gko-edge,.gko-compact) div:after{top:auto;bottom:100%;transform:translateX(-50%) rotate(180deg)}
+.gko-flight .gko-mark.gko-compact div{width:7px;height:7px;background:var(--pilot);border:1px solid #10263a;padding:0;border-radius:50%}
+.gko-mark.gko-compact :is(span,b){display:none}
 .gko-mark b{font-weight:760}
 .gko-mark span{color:#f9fcff;font-size:11px}
 .gko-mark i{display:none}
@@ -35,14 +38,14 @@ export function markers(root, touch, tag) {
     node.hidden = true;
     const row = el('div', null, node), arrow = el('i', null, row);
     el('b', null, row, PILOTS[id]);
-    return { node, arrow, range: el('span', null, row), x: NaN, y: NaN, edge: false, next: 0 };
+    return { node, arrow, range: el('span', null, row), x: NaN, y: NaN, edge: false, compact: false, below: false, next: 0 };
   });
   let w, h;
   const resize = () => { w = innerWidth * .5; h = innerHeight * .5; };
   window.addEventListener('resize', resize);
   resize();
 
-  function place(mark, seat, x, y, now, edge) {
+  function place(mark, seat, x, y, now, edge, below = false, compact = false) {
     x = Math.round(x); y = Math.round(y);
     if (x !== mark.x || y !== mark.y) {
       mark.node.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
@@ -52,15 +55,35 @@ export function markers(root, touch, tag) {
       mark.edge = edge;
       mark.node.classList.toggle('gko-edge', edge);
     }
-    if (mark.node.hidden || now > mark.next) {
+    if (below !== mark.below) {
+      mark.below = below;
+      mark.node.classList.toggle('gko-below', below);
+    }
+    if (compact !== mark.compact) {
+      mark.compact = compact;
+      mark.node.classList.toggle('gko-compact', compact);
+    }
+    if (!compact && (mark.node.hidden || now > mark.next)) {
       setText(mark.range, distance(seat.distance));
       mark.next = now + 160;
     }
     hide(mark.node, false);
   }
 
-  function update(seats, now) {
+  function available(i, x, y, lo, hi) {
+    if (y < lo || y > hi) return false;
+    for (let j = 0; j < i; j++) {
+      const other = tags[j];
+      if (!other.node.hidden && !other.edge && !other.compact &&
+          Math.abs(x - other.x) < (touch ? 100 : 118) && Math.abs(y - other.y) < 29) return false;
+    }
+    return true;
+  }
+
+  function update(seats, now, deck) {
     const top = touch ? 88 : 75, bottom = tag ? (touch ? 106 : 146) : touch ? 33 : 63;
+    const lo = touch ? (deck ? Math.max(112, h * .44) : 88) : tag ? 130 : 84;
+    const hi = 2 * h - Math.max(bottom, 60);
     const px = Math.max(85, w * (touch ? .56 : .76));
     let edge = null;
     for (let i = 0; i < seats.length; i++) {
@@ -75,23 +98,18 @@ export function markers(root, touch, tag) {
         } else hide(mark.node, true);
         continue;
       }
-      // Keep peer names readable as a formation passes through the same
-      // line of sight. Only earlier seats occupy a row, so layout is stable.
-      let line = y - margin;
-      for (let j = 0; j < i; j++) {
-        const other = tags[j];
-        if (!other.node.hidden && !other.edge && Math.abs(x - other.x) < 118 && Math.abs(line - other.y) < 29) {
-          line = other.y - 29;
-          j = -1;
-        }
-      }
-      if (line < 34) hide(mark.node, true);
-      else place(mark, s, x, line, now, false);
+      // Keep the flight strip and assist chip clear. Fall back to a colour
+      // dot instead of stacking labels over instruments in a tight group.
+      const above = y - margin - 12, below = y + margin + 12;
+      const floor = touch && x < 260 ? Math.max(120, lo) : lo;
+      if (available(i, x, above, floor, hi)) place(mark, s, x, above, now, false);
+      else if (available(i, x, below, floor, hi)) place(mark, s, x, below, now, false, true);
+      else place(mark, s, x, Math.max(floor - 6, y - 10), now, false, false, true);
     }
     if (!edge) return;
     let x = edge.x * w, y = -edge.y * h;
     if (Math.abs(x) + Math.abs(y) < 1) { x = 0; y = 1; }
-    const py = Math.max(55, h - (y < 0 ? top : bottom));
+    const py = Math.max(40, h - (y < 0 ? Math.max(top, lo) : bottom));
     const k = 1 / Math.max(Math.abs(x) / px, Math.abs(y) / py);
     const m = tags[edge.id];
     m.arrow.style.transform = 'rotate(' + Math.round(Math.atan2(y, x) * 180 / Math.PI) + 'deg)';
