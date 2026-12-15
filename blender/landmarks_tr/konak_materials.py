@@ -163,4 +163,4 @@ def finishes(b):
         b.M[key] = material(p+key+'_emit', albedo=tile, normal=nm, normal_strength=.61,
                             emissive_img=tile, emissive_strength=.41, rough=.72)
     blocks = texture(p+'paving', lambda: cobblestones([512, 256][lod]), 'jpg')
-    b.M['court'] = material(p+'court_emit', albedo=blocks, rough=.83, emissive=lin('#FFBA73'), emissive_strength=.057)
+    b.M['court'] = material(p+'court_emit', albedo=blocks, rough=.83, emissive_img=blocks, emissive_strength=.027)

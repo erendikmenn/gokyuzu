@@ -18,6 +18,8 @@ test('Konak’s four porches, lighting and progressively lighter models', { skip
   assert.equal(porches.length, 4);
   for (const c of porches) assert.ok(Math.abs(Math.hypot(c.c[0], c.c[2])-4.025) < .01);
   assert.ok(site.lights.length >= 12);
+  assert.ok(site.clear.some(ring => ring.length >= 6));
+  assert.ok(site.lights.length < 90, 'trunk lights should share the texture');
   assert.ok(site.lods[0].dist < 800);
   for (let i = 0; i < 3; i++) {
     const b = readFileSync(path(site.lods[i].url));
@@ -77,6 +79,8 @@ test('Konak detail survives Draco compression and vertex shading', { skip: !have
   assert.equal(count('jade', 20, 23), 12);
   assert.equal(count('water', 1, 1.5), 12);
   assert.equal(count('water', 2.6, 3), 4);
+  assert.equal(count('palm', 0, 12), 2, 'illuminated palms either side of the clock');
+  assert.ok(part('frond').getAttribute('POSITION').getCount() > 500);
   const shades = part('trim').getAttribute('COLOR_0');
   assert.ok(shades.getMin([])[0] < .58*shades.getMax([])[0], 'ambient visibility lost');
   const tip = part('bronze').getAttribute('POSITION').getMax([])[1];

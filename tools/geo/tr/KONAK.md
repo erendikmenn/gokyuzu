@@ -8,6 +8,10 @@ The [Ministry of Culture and Tourism catalogue](https://www.kulturportali.gov.tr
 
 The [eastern elevation](https://commons.wikimedia.org/wiki/File:Izmir_square_clock_tower.jpg), [dial and upper cornice](https://commons.wikimedia.org/wiki/File:İzmir_Clock_Tower_(6).JPG), [entrance ironwork](https://commons.wikimedia.org/wiki/File:Izmir_Saat_Kulesi_Detay.jpg), [fountain and basin](https://commons.wikimedia.org/wiki/File:Izmir_Saat_Kulesi_Çeşme.jpg), [gallery](https://commons.wikimedia.org/wiki/File:Izmir_Clock_tower_2573.jpg), [square](https://commons.wikimedia.org/wiki/File:Izmir_Konak_Square_and_Clock_Tower,_2026.jpg) and [night view](https://commons.wikimedia.org/wiki/File:Izmir_Clock_Tower_at_night_February_2024.jpeg) informed the silhouettes, materials and lighting. No photographs or third-party meshes are in the game model. The dial is drawn procedurally and the hands show a fixed illustrative time.
 
+## Square
+
+The clock stands between two mature palms. Their positions, the southern row of trees and the long western basin follow OpenStreetMap. The stone, foliage, benches, iron lamps and paving details are authored for the game. The street falls towards the sea using a small grid sampled from the regional Copernicus bake. The two palm trunks use a single generated light pattern rather than individual lamp meshes. The middle tier simplifies the leaves and omits the light pools.
+
 ## Rebuild and verify
 
 From the repository root with the geo environment active, run the following after preparing the other regional landmarks.

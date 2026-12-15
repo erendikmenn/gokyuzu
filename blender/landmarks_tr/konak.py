@@ -513,6 +513,7 @@ def lantern(b):
     b.ccap((0, 0, 22.66), (0, 0, 24.978), .071)
 
 def build(b):
+    from konak_square import square
     finishes(b)
     base(b)
     for a in PORCHES:
@@ -522,9 +523,10 @@ def build(b):
     muqarnas(b)
     drum(b)
     lantern(b)
+    square(b)
     if b.lod < 2:
         bake_ao(b, distance=1.9, strength=.80, samples=24 if b.lod == 0 else 10,
-                bias=.006, skip={'dial', 'amber', 'water'})
+                bias=.006, skip={'dial', 'amber', 'water', 'frond', 'court', 'spray', 'lit_paving'})
         # The exporter stores vertex colours as four 16-bit channels. Stabilise
         # redundant near-equal visibility values before Draco's colour predictor.
         for mb in b.mb.values():
