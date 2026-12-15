@@ -2,6 +2,7 @@
 // Exercise the actual joints and Draco-decoded tyre surfaces. A transformed
 // axis-aligned box overestimates the rotating tyre by up to sqrt(2).
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -9,6 +10,7 @@ import draco3d from 'draco3dgltf';
 import { Box3, BufferGeometry, BufferAttribute, Group, Mesh, Vector3 } from 'three';
 import { createRig as airbus } from '../../src/aircraft/a320neo/model.js';
 import { createRig as boeing } from '../../src/aircraft/b737/model.js';
+import { parseSkeleton, graftLod } from '../../src/app/aircraft-lod.js';
 
 const ctx = new Proxy({}, { get() { return () => ctx; } });
 globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
@@ -16,7 +18,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ 'draco3d.decoder': await draco3d.createDecoderModule() });
 
 // Load the exported hierarchy and only the materials we measure. No GPU.
-function readNode(n) {
+function readNode(n, lod = false) {
   const g = new Group();
   g.name = n.getName();
   g.position.fromArray(n.getTranslation());
@@ -24,15 +26,83 @@ function readNode(n) {
   g.scale.fromArray(n.getScale());
   for (const p of n.getMesh()?.listPrimitives() || []) {
     const mat = p.getMaterial()?.getName();
-    if (!['tire', 'wheel_well', 'gear_bay', 'leg_door'].includes(mat)) continue;
+    if (!lod && !['tire', 'wheel_well', 'gear_bay', 'leg_door'].includes(mat)) continue;
     const pos = p.getAttribute('POSITION');
     const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(pos.getArray(), 3));
+    if (lod) {
+      geometry.setIndex(new BufferAttribute(p.getIndices().getArray(), 1));
+      for (const [key, semantic] of [['normal', 'NORMAL'], ['uv', 'TEXCOORD_0']]) {
+        const a = p.getAttribute(semantic);
+        if (a) geometry.setAttribute(key, new BufferAttribute(a.getArray(), a.getElementSize(), a.getNormalized()));
+      }
+    }
     const m = new Mesh(geometry);
     m.material.name = mat;
     g.add(m);
   }
-  for (const child of n.listChildren()) g.add(readNode(child));
+  for (const child of n.listChildren()) g.add(readNode(child, lod));
   return g;
+}
+
+// Slow download, with the full file still pending. Use its header and the
+// actual parked-aircraft geometry, just like the first playable frames.
+async function checkStandIn(url, id, variant, makeRig, full) {
+  const bytes = await readFile(url), a320 = id === 'a320neo';
+  const json = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+  const skeleton = await parseSkeleton(json, { preload() {} });
+  const file = id + '_lod' + (a320 ? variant : '') + '.glb';
+  const source = await io.read(fileURLToPath(new URL(file, url)));
+  const parked = new Group(), original = new Set();
+  for (const n of source.getRoot().listScenes()[0].listChildren()) parked.add(readNode(n, true));
+  let before = 0;
+  parked.traverse(m => { if (m.isMesh) { original.add(m.geometry); before += m.geometry.index.count; } });
+  const { geometries } = graftLod(skeleton, parked);
+  assert.ok(geometries.every(g => !original.has(g)), 'temporary geometry must not own the cached airport copy');
+  const memory = geometries.reduce((bytes, g) => bytes + g.index.array.byteLength +
+    Object.values(g.attributes).reduce((sum, a) => sum + a.array.byteLength, 0), 0);
+  assert.ok(memory < 192 * 1024, file + ' temporary gear memory');
+  const tyres = [], meshes = [];
+  skeleton.traverse(m => {
+    if (!m.userData.lod) return;
+    meshes.push(m);
+    if (m.material.name === 'tire') tyres.push(m);
+  });
+  assert.equal(meshes.reduce((n, m) => n + m.geometry.index.count, 0), before, file + ' missing faces');
+  assert.equal(tyres.length, 3, file + ' one tyre mesh per axle');
+  for (const m of meshes) {
+    if (/^(gear|gear_paint|gear_chrome|tire|hub|leg_door)$/.test(m.material.name)) {
+      assert.ok(/^(gear_|wheel_)/.test(m.parent.name), file + ' detached ' + m.material.name);
+    }
+  }
+  const rig = makeRig(skeleton), box = new Box3(), centre = new Vector3();
+  assert.ok(rig.eye.pilot.distanceTo(full.eye.pilot) < 1e-9);
+  for (const [i, c] of rig.contacts.entries()) assert.ok(c.position.distanceTo(full.contacts[i].position) < 1e-9);
+  rig.setView('cockpit');
+  rig.setView('exterior');
+  for (let frame = 0; frame <= 200; frame++) {
+    const gear = Math.abs(100 - frame) / 100, load = gear === 1 ? .35 : 0;
+    rig.update(1 / 60, { gear, gearCompression: [load, load, load] });
+    rig.object.updateMatrixWorld(true);
+    for (const m of tyres) {
+      const nose = m.parent.name.includes('_nose_');
+      assert.ok(m.parent.name.startsWith('wheel_'), file + ' axle detached');
+      assert.equal(m.visible, gear !== 0 || (!a320 && !nose));
+      box.setFromObject(m, true).getCenter(centre);
+      if (gear === 1) {
+        const contact = rig.contacts[nose ? 0 : centre.x < 0 ? 1 : 2].position;
+        assert.ok(Math.abs(box.min.y - contact.y) < .06, file + ' tyre contact mismatch');
+        assert.ok(Math.hypot(centre.x - contact.x, centre.z - contact.z) < .02);
+      } else if (gear === 0) {
+        assert.ok(box.min.y > (a320 ? -1.8 : -1.65), file + ' gear remains down');
+        if (!a320 && !nose) assert.ok(Math.abs(Math.abs(centre.x) - 1.415) < .01);
+      }
+    }
+  }
+  const standing = tyres.map(m => box.setFromObject(m, true).min.y);
+  rig.update(1 / 60, { gear: 1, gearCompression: [.1, .1, .1] });
+  rig.object.updateMatrixWorld(true);
+  for (const [i, m] of tyres.entries()) assert.ok(box.setFromObject(m, true).min.y < standing[i] - .05);
+  console.log('PASS', file, '201 stand-in poses, contacts and eye unchanged,', Math.ceil(memory / 1024), 'KiB');
 }
 
 for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
@@ -120,5 +190,6 @@ for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
       }
     }
     console.log('PASS', file, '201 poses, 6 tyres, closed bays, original ground stance');
+    await checkStandIn(url, id, variant, makeRig, rig);
   }
 }

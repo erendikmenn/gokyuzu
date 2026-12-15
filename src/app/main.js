@@ -749,13 +749,14 @@ function swapAircraft(up) {
   if (def.model.cockpitUrl && rig.attachCockpit) setupCockpit(def);   // (not loaded yet: attaches to the full rig when it arrives)
   else { state.displays = []; bindDisplays(def, rig); }
 }
-/** The stand-in's own materials (rig-made and the LOD copies); LOD geometries and textures stay (shared with the airports). */
+/** Dispose the stand-in's materials and split gear. Keep shared airport geometries and textures. */
 function disposeStandIn(from, standIn, keep) {
   const kept = new Set();
   keep.object.traverse((o) => { for (const m of [].concat(o.material || [])) kept.add(m); });
   const mats = new Set(standIn && standIn.lodParts ? standIn.lodParts.materials : []);
   from.object.traverse((o) => { for (const m of [].concat(o.material || [])) if (m && !kept.has(m)) mats.add(m); });
   for (const m of mats) if (m.name !== 'shadow-proxy') m.dispose();   // (the proxies' material is shared, module-cached)
+  for (const geometry of standIn?.lodParts?.geometries || []) geometry.dispose();
   from.object.traverse((o) => { if (o.userData.shadowProxy && o.geometry) o.geometry.dispose(); });   // (their own geometries)
 }
 const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'specularMap',
