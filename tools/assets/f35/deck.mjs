@@ -1,5 +1,6 @@
 // The Ayaz display team’s panoramic game cockpit. Coordinates use the same
 // +Y up and -Z forward art frame as the exterior.
+import { seat } from './seating.mjs';
 import { finishInterior } from './interior-finish.mjs';
 import * as THREE from 'three';
 import { svgPng, mix } from '../lib/airframe.mjs';
@@ -231,16 +232,6 @@ function floorAndBulkhead(a, m) {
   }
 }
 
-function seat(a, m) {
-  const r = { radius: .03, segments: m.seg };
-  a.box(null, 'shell', PAL.shade, [0, .36, -3.50], [.40, .22, .44]);
-  a.box(null, 'soft', PAL.trim, [0, .51, -3.52], [.44, .08, .46], r);
-  a.box(null, 'soft', PAL.trim, [0, .98, -3.20], [.46, .86, .10], { ...r, rotation: [.2, 0, 0] });
-  a.box(null, 'soft', PAL.frame, [0, 1.47, -3.08], [.30, .18, .10], { ...r, rotation: [.2, 0, 0] });
-  for (const s of [-1, 1]) a.cable(null, 'metal', PAL.steel,
-    [[s * .25, .40, -3.78], [s * .255, .50, -3.30], [s * .25, .95, -3.12], [s * .235, 1.52, -3.0]], .012, { sides: 8 });
-}
-
 // Animated controls rotate about independent local pivots.
 function stick(a, m) {
   const base = [0, .40, -4.14], n = a.node('cockpit_stick', base), o = { sides: m.sides, rings: 4 };
@@ -359,7 +350,7 @@ export async function buildSoloDeck(a) {
   a.paint('atlas', { rough: .62, metal: .1, texture: await atlas() });
   hood(a, m); bezel(a, m); screen(a); lowerDash(a, m);
   for (const s of [-1, 1]) { cheek(a, m, s); wall(a, m, s); sideConsole(a, m, s); alcove(a, m, s); }
-  floorAndBulkhead(a, m); seat(a, m); stick(a, m); throttle(a, m);
+  floorAndBulkhead(a, m); seat(a); stick(a, m); throttle(a, m);
   fittings(a,m);
   await finishInterior(a);
   return a;
