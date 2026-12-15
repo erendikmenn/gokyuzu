@@ -33,3 +33,17 @@ done
 node tools/assets/textures.mjs --only assets/tr/airports
 node tests/tr-airports.test.mjs
 ```
+
+## Regional imagery and light
+
+The rendering pyramid has a 1,048,576 m root with the existing İstanbul tree under level 3. Each local sector uses 8 m terrain vertices, native Sentinel-2 survey windows and higher-resolution OSM geometry. A 2 m imagery texel in a downtown area includes street and park detail. It does not improve the optical resolution of Sentinel-2. Sparser route sections retain 32 m imagery and 64 m terrain samples, with a coarser margin outside the routes.
+
+Run the following after building the airports. The first three cache stages write large memory-mapped arrays and temporary masks. Plan for at least 15 GB in the cache. The lights step uses the same street and building data and existing night renderer as İstanbul.
+
+```sh
+python tools/geo/tr/rasters.py
+python tools/geo/tr/test_rasters.py
+python tools/geo/tr/surface.py
+python tools/geo/tr/imagery.py
+GEO_REGION=tr python tools/geo/night_lights.py "$TR_PBF" --size 4096
+```
