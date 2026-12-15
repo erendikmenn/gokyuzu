@@ -266,6 +266,19 @@ try {
       up.lights.nav = up.lights.beacon = false;
       await step(6);
       points.switchClicks = count('click');
+      if (layer('canopy_motor')) {
+        for (const canopy of [.001, .0015, .45, .12]) { up.canopy = canopy; await step(2); }
+        points.canopyMotor = layer('canopy_motor').g;
+        up.canopy = 0;
+        await step(2);
+        up.canopy = .2;
+        await step(6);
+        const seal = shots().find(s => s.name === 'canopy_seal');
+        points.sealCut = seal?.end != null && seal.end < seal.at + .25;
+        up.canopy = 1;
+        await step(3);
+        points.canopy = [count('canopy_unlock'), count('canopy_lock'), layer('canopy_motor').g];
+      }
       if (layer('apu')) {
         audio.setVolumes({ engine: 1 });
         pilot.onGround = true;
@@ -326,6 +339,11 @@ try {
       assert.equal(result.panelShots, 2);
     }
     for (const field of ['mutedShots', 'resetShots', 'pauseShots', 'zeroShots']) assert.deepEqual(result[field], [], field);
+    if (result.canopy) {
+      assert.ok(result.canopyMotor > 0);
+      assert.equal(result.sealCut, true);
+      assert.deepEqual(result.canopy, [2, 1, 0]);
+    }
     if ('apuTail' in result) assert.equal(result.apuTail, true);
     assert.deepEqual(result.faults, []);
   }

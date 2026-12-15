@@ -20,5 +20,5 @@ export default {
   shots: { ...COMMON_SHOTS, abLightoff: 'f22/ab_lightoff', abOut: 'f22/ab_out' },
   // ICAWS: caution tone, warning tone + voice, PULL UP (no public word list: see tools/audio/research/alerts.md)
   alerts: { style: 'icaws', chime: 'f22/caution', apDisconnect: null, systems: [() => f22Icaws('f22')] },
-  mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, gearSeconds: 5 },
+  mech: { flapLever: false, reverser: false, spoilers: false, canopy: true },
 };

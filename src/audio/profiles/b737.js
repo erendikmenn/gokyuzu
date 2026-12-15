@@ -28,5 +28,5 @@ export default {
       callouts: [[2500, 'v_2500'], [1000, 'v_1000'], [500, 'v_500'], [100, 'v_100'], [50, 'v_50'], [40, 'v_40'], [30, 'v_30'],
         [20, 'v_20'], [10, 'v_10']] })],
   },
-  mech: { gearClunkInt: 0.45, flapLever: true, reverser: true, spoilers: true, canopy: false, gearSeconds: 8 },
+  mech: { gearClunkInt: 0.45, flapLever: true, reverser: true, spoilers: true, canopy: false },
 };

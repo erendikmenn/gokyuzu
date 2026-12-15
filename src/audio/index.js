@@ -440,10 +440,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
 
   function buildInstance(id, profile) {
     const I = {
-      id, profile, dir: id, emitters: {}, layers: [], alertLoops: {}, nodes: [], timers: [], ruleState: {}, co: {},
+      id, profile, dir: id, emitters: {}, layers: [], alertLoops: {}, nodes: [], ruleState: {}, co: {},
       voice: null, queue: [], shots: new Map(), s: makeState(profile), P: null, idleN1: null, fuel0: 0, hist: new Float64Array(HIST * 4),
       histN: 0, histHead: 0, lastT: 0, crashT: -99, boomT: -99, touchT: -99, noseDone: true, bumpDist: 0, vsAir: 0,
-      canopySimEnd: 0, gearMoveT: -9, flapT: -9, canopyT: -9,
+      gearMoveT: -9, flapT: -9, canopyT: -9,
       retardNext: 0, firstUpdate: true, apOn: null, lights: null, last: {},
       systems: [], sysLoops: {}, ended: {}, graceUntil: 0, fcuValid: false,
     };
@@ -693,8 +693,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       : !s.onGround && s.rotor > 0.3 && s.rotor < 0.93);
     s.vrs = !!w.vrs && !s.dead;
     s.overtorque = !!w.overtorque && !s.dead;
-    s.gearMoving = s.flapMoving = 0;
-    s.canopyMoving = s.t - I.canopyT < 0.2 || s.t < I.canopySimEnd ? 1 : 0;
+    s.gearMoving = s.flapMoving = s.canopyMoving = 0;
     return s;
   }
 
@@ -895,6 +894,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   function shot(I, key, opts = {}) {
+    if (key === 'canopyUnlock') cancelEffect(I, 'seal');
     const rel = I.profile.shots?.[key] || key;
     const v = opts.bus ? 1 : ENGINE_SHOT.test(key) ? vol.engine * vol.engine : vol.ambient * vol.ambient;
     if (opts.ext === 0 && !opts.bus && !I.s.cockpit) return;
@@ -1089,19 +1089,6 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (s.dead && !P.dead && now - I.crashT > 1) { I.crashT = now; shot(I, 'crash', { ext: 1.4, int: 1.2 }); }
     if (s.dead && !P.dead) { stopApDisc(I); stopVoice(I); }               // a crash silences every alert
     if (s.dead) return;
-    // canopy
-    if (mech.canopy) {
-      const dc = s.canopy - P.canopy;
-      if (Math.abs(dc) > 0.5) {
-        I.canopySimEnd = now + 3.5;
-        if (dc > 0) shot(I, 'canopyUnlock', { ext: 0.5, int: 0.8 });
-        else I.timers.push({ t: now + 3.5, fn: () => { shot(I, 'canopyLock', { ext: 0.5, int: 0.9 }); shot(I, 'canopySeal', { ext: 0.1, int: 0.5, delay: 0.25 }); } });
-      } else if (Math.abs(dc) > 1e-4) {
-        if (P.canopy <= 0.002 && dc > 0) shot(I, 'canopyUnlock', { ext: 0.5, int: 0.8 });
-        I.canopyT = now;
-      }
-      if (P.canopy > 0.002 && s.canopy <= 0.002 && Math.abs(dc) <= 0.5) { shot(I, 'canopyLock', { ext: 0.5, int: 0.9 }); shot(I, 'canopySeal', { ext: 0.1, int: 0.5, delay: 0.25 }); }
-    }
     // reverser
     if (mech.reverser && s.rev > 0.1 && P.rev <= 0.1) {
       // The shared unlock sample feeds the cabin once. Reverse thrust itself
@@ -1492,7 +1479,6 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         // The host may already have started the crash sound for this frame.
         cancelEffects(I, s.dead && !I.teleport);
       }
-      s.canopyMoving = 0;
     } else updateMotion(I, s, I.P, shot);
     const volE = vol.engine * vol.engine, volA = vol.ambient * vol.ambient;
     for (const L of I.layers) {
@@ -1521,7 +1507,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       if (L.int) setP(L, 'int', L.int.gain, num(val(def.int, s, e)), 0.05);
     }
 
-    // --- transitions, alerts, timers
+    // --- transitions and alerts
     if (I.teleport || I.firstUpdate || I.sysFlight !== flight) { I.sysFlight = flight; resetSystems(I, now); stopVoice(I); stopApDisc(I); }
     if (s.dead && I.apd) stopApDisc(I);            // nothing may keep sounding over the crash card
     runEvents(I, s, flight);
@@ -1529,9 +1515,6 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     serviceApDisc(I, now);
     serviceVoices(I);
     serviceRadio(I, s, flight, dt);
-    if (I.timers.length) {
-      for (let i = I.timers.length - 1; i >= 0; i--) if (now >= I.timers[i].t) { const t = I.timers[i]; I.timers.splice(i, 1); try { t.fn(); } catch { /* */ } }
-    }
     // remember the previous state
     const P = I.P || (I.P = { eng: s.eng.map(() => ({ ab: 0 })) });
     P.gear = s.gear; P.flaps = s.flaps; P.slats = s.slats; P.flapsIndex = s.flapsIndex; P.canopy = s.canopy; P.brakePanel = s.brakePanel;

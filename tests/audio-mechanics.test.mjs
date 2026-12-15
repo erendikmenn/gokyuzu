@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { clearMechanics, updateContact, updateMotion, wheelState } from '../src/audio/mechanics.js';
 
 function recorder(mech) {
-  const I = { profile: { mech }, timers: [] }, events = [];
-  const s = { t: 0, dt: 1/60, gear: 1, flaps: 0, slats: 0, flapsIndex: 0 };
+  const I = { profile: { mech } }, events = [];
+  const s = { t: 0, dt: 1/60, gear: 1, flaps: 0, slats: 0, flapsIndex: 0, canopy: 0 };
   clearMechanics(I);
   function sample(frame, dt = s.dt) {
     const P = { ...s };
@@ -55,10 +55,20 @@ for (const id of ['a320neo', 'b737']) {
   sample({ gear: 0 });
   assert.deepEqual(events, ['gearUnlock', 'gearLockDown', 'gearUnlock', 'gearLockUp']);
   sample({ gear: .2, flaps: .1 });
-  I.timers.push({ t: 4 });
   clearMechanics(I);
   sample({});
-  assert.equal(s.gearMoving + s.flapMoving + I.timers.length, 0, 'reset or crash clears all pending movement');
+  assert.equal(s.gearMoving + s.flapMoving, 0, 'reset or crash clears all pending movement');
+}
+
+{
+  const { sample, s, events } = recorder({ canopy: true });
+  for (const canopy of [.001, .0015, .5, .7, .2, .001, 0]) sample({ canopy });
+  assert.deepEqual(events, ['canopyUnlock', 'canopyLock', 'canopySeal'], 'one latch sound despite very small steps');
+  assert.equal(s.canopyMoving, 0);
+  sample({ canopy: .4 });
+  assert.equal(s.canopyMoving, 1);
+  sample({ canopy: 1 });
+  assert.equal(s.canopyMoving, 0);
 }
 
 {

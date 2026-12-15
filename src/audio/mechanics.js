@@ -7,7 +7,7 @@ const STILL = -Infinity;
 
 export function clearMechanics(I) {
   I.gearMoveT = I.flapT = I.canopyT = I.touchT = STILL;
-  I.canopySimEnd = I.bumpDist = 0;
+  I.bumpDist = 0;
   I.impactAt = STILL;
   I.vsAir = I.s?.vs ?? 0;
   I.airborne = !I.s?.onGround;
@@ -15,7 +15,6 @@ export function clearMechanics(I) {
   I.noseDone = true;
   I.panelOpen = I.groundSpoilers = undefined;
   I.lightsKey = null;
-  I.timers.length = 0;
 }
 
 // All fixed-wing rigs publish the nose first, then the main wheels. A body
@@ -93,6 +92,16 @@ export function updateMotion(I, s, P, shot) {
     }
   }
   s.gearMoving = s.t - I.gearMoveT < .15 ? 1 : 0;
+
+  if (mech?.canopy && s.canopy !== P.canopy) {
+    if (P.canopy === 0) shot(I, 'canopyUnlock', { ext: .5, int: .8 });
+    if (s.canopy === 0) {
+      shot(I, 'canopyLock', { ext: .5, int: .9 });
+      shot(I, 'canopySeal', { ext: .1, int: .5, delay: .25 });
+    }
+    I.canopyT = s.canopy === 0 || s.canopy === 1 ? STILL : s.t;
+  }
+  s.canopyMoving = s.t - I.canopyT < .15 ? 1 : 0;
 
   // A320 detent 1 only moves the slats. The 737's first detents move
   // much more slowly than the threshold used to ignore automatic trim.
