@@ -20,6 +20,12 @@ Hükümet Konağı follows the [present-day building](https://izmir.ktb.gov.tr/T
 
 Ways 401967283 and 59869337 still inform neighbourhood statistics. The regional city builder omits their generic meshes and collision surfaces when it writes tile records. After changing this selection, rebuild the [regional building tiles and packs](README.md#buildings-and-vegetation) before testing. Rebuilding only the clock asset leaves the two old buildings in the city.
 
+## Approach from İzmir Bay
+
+The [municipality’s account of the moored Bergama ferry](https://www.izmir.bel.tr/tr/Haberler/bergama-vapuru-gencler-icin-demir-atti-rotamiz-universite/56323/156) documents its use as a study space at Konak. In the game the boat stays alongside the pier. The [ferry profile](https://commons.wikimedia.org/wiki/File:Bergama_Vapuru.jpg), [waterside view](https://commons.wikimedia.org/wiki/File:Konak_vapur_iskelesi.jpg) and [terminal elevation](https://commons.wikimedia.org/wiki/File:Konak_Ferry_Terminal,_2026.jpg) informed the hull, deck windows, roof lantern, patinated metal and painted signs. Heights are visual estimates.
+
+The footprints follow OpenStreetMap ways 48598130 and 1423063072. The hall, lantern, wheelhouse and mast have separate collision envelopes. Run `python tools/geo/tr/konak_pier.py` after rebuilding the regional city meshes and before packaging. This step replaces the two nearest representations in the existing tile. Both use the shared city texture atlas, including its night windows.
+
 ## Rebuild and verify
 
 From the repository root with the geo environment active, run the following after preparing the other regional landmarks.

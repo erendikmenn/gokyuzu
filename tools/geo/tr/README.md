@@ -67,11 +67,12 @@ The same height tiles and water bits drive the rendered terrain and the simulati
 ```sh
 python tools/geo/tr/city.py
 GEO_REGION=tr python tools/geo/city_build.py --jobs 5
+python tools/geo/tr/konak_pier.py
 python tools/geo/tr/trees.py
 node tools/assets/packs.mjs --maps tr --only treeslow
 ```
 
-The near models come from the two local OSM surveys, with shared walls and roofs derived in a neighbourhood pass. Untagged houses have estimated heights. The next two levels simplify small footprints and group distant blocks, with a skyline layer beyond. Trees are a seeded distribution derived from vegetation reflectance, green-space geometry, buildings and road masks. Original and thinned tree tiles use the same deterministic sort as the live renderer.
+The near models come from the two local OSM surveys, with shared walls and roofs derived in a neighbourhood pass. Untagged houses have estimated heights. The [Konak waterfront](KONAK.md) uses the measured pier and ferry outlines and the same city material. The next two levels simplify small footprints and group distant blocks, with a skyline layer beyond. Trees are a seeded distribution derived from vegetation reflectance, green-space geometry, buildings and road masks. Original and thinned tree tiles use the same deterministic sort as the live renderer.
 
 ## Ankara and İzmir landmarks
 
@@ -90,6 +91,7 @@ Architectural references include the [Anıtkabir complex](https://www.anitkabir.
 python tools/geo/tr/package.py
 node tools/assets/packs.mjs --maps tr --check
 node tests/tr-city.test.mjs
+node tests/tr-konak.test.mjs
 node tests/tr-landmarks.test.mjs
 node tests/tr-night.test.mjs
 ```
