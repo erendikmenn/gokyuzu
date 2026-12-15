@@ -1,14 +1,23 @@
 // Browser-equivalent handshake and round trip for the two relay adapters.
 //   node verify.mjs http://127.0.0.1:8787 http://127.0.0.1:8787
 //   node verify.mjs https://<staging-worker> https://staging.fs.erenailab.com
+//   Append --regional to require the shared Türkiye destination field.
 // Uses an ephemeral room, no user data and no persistent storage.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import WebSocket from 'ws';
 import { roomCode, subprotocol, encode, decode, FRAME_BYTES, ENDPOINT, frame } from '../../src/online/protocol.js';
 
-const gateway = new URL(process.argv[2] || 'http://127.0.0.1:8787');
-const origin = new URL(process.argv[3] || gateway).origin;
+if (process.argv.includes('--help')) {
+  console.log('node infra/multiplayer/verify.mjs [relay-origin] [game-origin] [--regional]');
+  process.exit(0);
+}
+const args = process.argv.slice(2).filter((a) => a !== '--regional');
+const gateway = new URL(args[0] || 'http://127.0.0.1:8787');
+const origin = new URL(args[1] || gateway).origin;
+const setup = process.argv.includes('--regional')
+  ? { map: 'tr', spawn: 'TR-AIR-ANK', destination: 'IZM', mode: 'free', night: false }
+  : { map: 'ist', spawn: 'IST-AIR-BOGAZ', mode: 'free', night: false };
 if (!['https:', 'http:'].includes(gateway.protocol) || gateway.username || gateway.password) throw new Error('Expected relay origin');
 const target = new URL(ENDPOINT, gateway);
 target.protocol = gateway.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -34,11 +43,11 @@ async function connect(kind, ticket) {
   clients.push(ws);
   ws.binaryType = 'arraybuffer';
   await once(ws, 'open', { signal: abort });
-  assert.equal(ws.protocol, subprotocol(key));
+  assert.ok(ws.protocol === subprotocol(key), 'unexpected WebSocket subprotocol');
   const ready = until(ws, 'welcome');
-  ws.send(JSON.stringify({ t: 'hello', kind, plane: 'f16', ticket,
-    setup: { map: 'ist', spawn: 'IST-AIR-BOGAZ', mode: 'free', night: false } }));
+  ws.send(JSON.stringify({ t: 'hello', kind, plane: 'f16', ticket, setup }));
   const welcome = await ready;
+  assert.deepEqual(welcome.setup, setup);
   ws.send('{"t":"flight"}');
   return { ws, ...welcome };
 }

@@ -51,7 +51,7 @@ The static game can stay behind its existing CloudFront access rules. The separa
 
 1. Review `infra/multiplayer/wrangler.jsonc`. Staging pins the exact game origin in `MP_ORIGINS`, enables the Worker endpoint and applies a per-client [upgrade rate limit](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). Use the existing account and environment for any authorized deployment. An isolated staging bundle check is `cd infra/multiplayer && npx wrangler deploy --env staging --dry-run`.
 2. Supply the exact HTTPS relay origin through `MP_RELAY_ORIGIN` to both the staging header policy and the staging game build. Only a lowercase HTTPS origin with no credentials, path, port, wildcard, query or fragment is accepted. The enforced and report-only policies add just the WebSocket endpoint to `connect-src`. The game never reads a relay URL from an invite, query or storage. Keep the current CSP mode and HSTS settings when reviewing a policy change.
-3. Verify the deployed relay with `node infra/multiplayer/verify.mjs "$MP_RELAY_ORIGIN" https://staging.fs.erenailab.com`. The test creates one ephemeral room and closes its sockets. No private room codes are printed.
+3. Verify the deployed relay with `node infra/multiplayer/verify.mjs "$MP_RELAY_ORIGIN" https://staging.fs.erenailab.com --regional`. The test creates one ephemeral room, checks that its destination reaches both pilots and closes its sockets. No private room codes are printed.
 4. Build the staging client with the same environment variable and run the real two-browser test from an allowed staging network. Both game clients must be using the same current deployment. The following builds a local staging copy without changing the hosted game.
 
 ```sh
