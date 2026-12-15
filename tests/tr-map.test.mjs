@@ -50,8 +50,11 @@ console.log('PASS Türkiye covers three cities, five airfields and', spawns.leng
 for (const source of map.cities) {
   for (const destination of map.cities) {
     const spawn = spawns.find(s => s.id === 'TR-'+source.airport+'-'+source.runway);
+    const final = spawns.find(s => s.id === 'TR-FINAL-'+source.id);
     for (const category of ['airliner', 'fighter', 'helicopter']) {
       const route = createRoute();
+      assert.equal(map.module.startRoute(route, runways, final, destination.id, category), null);
+      assert.equal(route.hasActive, false, 'a direct link must preserve the selected local final');
       const target = map.module.startRoute(route, runways, spawn, destination.id, category);
       if (source === destination) {
         assert.equal(target, null);

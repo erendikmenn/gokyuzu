@@ -28,7 +28,7 @@ import { detectDevice } from '../core/gpu-device.js';   // mobile hook: staged d
 import { activeMap } from '../maps/index.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
 import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed } from './alert-prefs.js';
-import { createAtcLogic, radioModeFrom, radioRng } from './radio-logic.js';
+import { createAtcLogic, radioModeFrom, radioRng, radioPackId } from './radio-logic.js';
 import { createRadioPlayer } from './radio.js';
 
 const isMobile = () => { try { const d = detectDevice(); return d.kind === 'phone' || d.kind === 'tablet'; } catch { return false; } };
@@ -1231,7 +1231,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (wantIdle() || vol.atc <= 0) return;
     if (!runways) { loadRunways(); return; }
     if (!radioPlayer) {
-      radioPlayer = createRadioPlayer({ ctx, out: G.atc, getBuffer, dir: `radio_${activeMap().id}`, alertActive: () => api.alertActive,
+      radioPlayer = createRadioPlayer({ ctx, out: G.atc, getBuffer, dir: `radio_${radioPackId(activeMap().id)}`, alertActive: () => api.alertActive,
         rng: radioRng(0x52414449), onCaption: (c) => { if (api.onRadioCaption) api.onRadioCaption(c); } });
       radioPlayer.setMode(radioMode);
     }
