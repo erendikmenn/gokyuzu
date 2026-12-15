@@ -320,7 +320,7 @@ export function createRig(gltfScene) {
   }
 
   // ---------------------------------------------------------------- state
-  const st = { ail: 0, elev: 0, rud: 0, flaps: 0, slats: 0, spoil: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], gear: 1, rev: [0, 0], first: true, steer: 0 };
+  const st = { ail: 0, elev: 0, rud: 0, flaps: 0, slats: 0, spoil: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], rev: [0, 0], first: true, steer: 0 };
   let tStrobe = 0, tBeacon = 0;
 
   function update(dt, v) {
@@ -364,10 +364,9 @@ export function createRig(gltfScene) {
       setHinge(h, -st.spoil[k]);
     }
     // --- gear sequence: doors open (0..0.2), legs travel (0.18..0.85), doors close (0.86..1)
-    const gearTarget = clamp01(v.gear ?? 1);
-    st.gear = approach(st.gear, gearTarget, 20, dt);
-    if (Math.abs(st.gear - gearTarget) < 1e-5) st.gear = gearTarget;
-    const g = st.gear;
+    // The simulation already animates the extension. Following that position
+    // directly also seats the wheels on the very first frame after a reset.
+    const g = clamp01(v.gear ?? 1);
     inBay.set(g === 0);
     const legT = smooth(0.18, 0.85, g);
     const doorOpen = smooth(0.0, 0.18, g) * (1 - smooth(0.86, 1.0, g));
@@ -379,7 +378,7 @@ export function createRig(gltfScene) {
     setHinge(gear.naL, -aftOpen * NOSE_DOOR_OPEN); setHinge(gear.naR, aftOpen * NOSE_DOOR_OPEN);
     // the side stays / brace follow the legs, which only move with the gear: solved again only when it moves (each solve
     // re-computes the world matrices of the leg subtree)
-    // The doors and the smoothed input keep moving after the legs hit their stops.
+    // The doors keep moving after the legs hit their stops.
     if (legT !== st.chainLeg) {
       st.chainLeg = legT;
       for (const c of stays) solveChain(c);
@@ -434,10 +433,9 @@ export function createRig(gltfScene) {
     }
     setHinge(ck.flap, (-18 + 38 * st.flaps) * D);
     setHinge(ck.sb, (-12 + 34 * Math.max(sb, ground)) * D);
-    const gv = clamp01(v.gear ?? 1);
-    if (gv > lastGear + 1e-4) gearLeverDown = true; else if (gv < lastGear - 1e-4) gearLeverDown = false;
-    else if (gv > 0.999) gearLeverDown = true; else if (gv < 0.001) gearLeverDown = false;
-    lastGear = gv;
+    if (g > lastGear + 1e-4) gearLeverDown = true; else if (g < lastGear - 1e-4) gearLeverDown = false;
+    else if (g > 0.999) gearLeverDown = true; else if (g < 0.001) gearLeverDown = false;
+    lastGear = g;
     setHinge(ck.gearLever, gearLeverDown ? 64 * D : 0);
     setStick(ck.stickC, st.elev * 16 * D, -st.ail * 16 * D);
     setStick(ck.stickF, st.elev * 16 * D, -st.ail * 16 * D);

@@ -161,13 +161,132 @@ export function parseSkeleton(json, dracoLoader) {
   return new Promise((resolve, reject) => loader.parse(j, '', (g) => resolve(g.scene), reject));
 }
 
+// Parked airliners are flattened by material. Reconnect the player's copy to
+// the original pivots, using the primitive bounds already in the GLB header.
+// Both wheels on each axle share the same spin about X, so they take one
+// draw per material. No extra assets or per-frame geometry updates.
+function airlinerGear(skeleton, named, lodScene) {
+  const airbus = lodScene.getObjectByName('a320neo_lod');
+  if (!airbus && !lodScene.getObjectByName('b737_lod')) return null;
+  const joints = new Map();
+  for (const leg of ['nose', 'main_L', 'main_R']) {
+    const base = 'gear_' + leg;
+    const wheels = leg === 'nose' ? ['L', 'R'] : airbus ? ['in', 'out'] : ['1', '2'];
+    const axle = named.get('wheel_' + leg + '_' + wheels[0]);
+    if (!axle || !named.has(base) || !named.has(base + '_piston')) return null;
+    for (const side of wheels) {
+      const wheel = named.get('wheel_' + leg + '_' + side);
+      if (!wheel) return null;
+      joints.set(wheel, axle);
+    }
+    for (const suffix of ['', '_piston', '_stay_up', '_stay_lo', '_brace', '_brace_up', '_brace_lo']) {
+      const node = named.get(base + suffix);
+      if (node) joints.set(node, node);
+    }
+  }
+  const parts = new Map();
+  skeleton.traverse((m) => {
+    if (!m.userData.placeholder || !m.geometry?.boundingBox) return;
+    let node = m;
+    while (node && !joints.has(node)) node = node.parent;
+    if (!node) return;
+    const box = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld);
+    const size = box.getSize(new THREE.Vector3());
+    const name = m.material.name;
+    if (!parts.has(name)) parts.set(name, []);
+    parts.get(name).push({ box, target: joints.get(node), volume: size.x * size.y * size.z });
+  });
+  // Smaller nested parts take precedence over their enclosing strut.
+  for (const list of parts.values()) list.sort((a, b) => a.volume - b.volume);
+  return parts;
+}
+
+// New compact attributes belong only to the temporary rig. Keeping the
+// original attributes would also keep the full bounds on every split part.
+function indexedPart(source, faces) {
+  const vertices = new Map();
+  for (let i = 0; i < faces.length; i++) {
+    const v = faces[i];
+    if (!vertices.has(v)) vertices.set(v, vertices.size);
+    faces[i] = vertices.get(v);
+  }
+  const geometry = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(source.attributes)) {
+    const n = attr.itemSize, stride = attr.isInterleavedBufferAttribute ? attr.data.stride : n;
+    const dest = new attr.array.constructor(vertices.size * n);
+    for (const [v, to] of vertices) {
+      const from = v * stride + (attr.offset || 0);
+      for (let i = 0; i < n; i++) dest[to * n + i] = attr.array[from + i];
+    }
+    geometry.setAttribute(name, new THREE.BufferAttribute(dest, n, attr.normalized));
+  }
+  geometry.setIndex(faces);
+  return geometry;
+}
+
+function splitGear(mesh, candidates, root) {
+  const g = mesh.geometry, pos = g.attributes.position, index = g.index?.array;
+  // Keep each connected surface rigid. Per-face tests can tear the same
+  // strut across two joints where a piston and its housing overlap.
+  const parent = new Int32Array(pos.count);
+  const strut = mesh.material.name === 'gear' || mesh.material.name === 'gear_paint';
+  const corners = strut ? new Map() : null;
+  const knees = strut ? candidates.filter(p => p.target.name.endsWith('_stay_lo')).map(p => p.target.getWorldPosition(new THREE.Vector3())) : [];
+  const point = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    parent[i] = i;
+    if (!strut) continue;
+    // The two folding links of the main stay share their rest-position
+    // seam. Leave its separately indexed rims free to rotate.
+    if (knees.length) {
+      point.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+      if (knees.some(p => point.distanceToSquared(p) < .01)) continue;
+    }
+    const key = pos.getX(i) + ',' + pos.getY(i) + ',' + pos.getZ(i);
+    if (!corners.has(key)) corners.set(key, i);    // normals and UV seams duplicate shared corners
+    parent[i] = corners.get(key);
+  }
+  function find(i) {
+    while (i !== parent[i]) i = parent[i] = parent[parent[i]];
+    return i;
+  }
+  const count = index ? index.length : pos.count;
+  const vertex = (i) => index ? index[i] : i;
+  for (let i = 0; i < count; i += 3) {
+    const a = find(vertex(i));
+    parent[find(vertex(i + 1))] = a;
+    parent[find(vertex(i + 2))] = a;
+  }
+  const islands = new Map();
+  for (let i = 0; i < pos.count; i++) {
+    const key = find(i);
+    if (!islands.has(key)) islands.set(key, new THREE.Box3());
+    islands.get(key).expandByPoint(point.fromBufferAttribute(pos, i));
+  }
+  const groups = new Map(), faces = new Map();
+  for (const [key, bounds] of islands) {
+    bounds.applyMatrix4(mesh.matrixWorld);
+    // Shared paint (e.g. engine metal) outside the gear stays on the body.
+    let best = .06, target = root;
+    for (const part of candidates) {
+      const d = Math.max(part.box.distanceToPoint(bounds.min), part.box.distanceToPoint(bounds.max));
+      if (d < best) { target = part.target; best = d; }
+      if (d === 0) break;
+    }
+    if (!groups.has(target)) groups.set(target, []);
+    faces.set(key, groups.get(target));
+  }
+  for (let i = 0; i < count; i++) faces.get(find(vertex(i))).push(vertex(i));
+  return groups;
+}
+
 /**
  * Hang the LOD model's meshes onto the skeleton: a mesh below a node that the skeleton also has (same name) is attached
- * to that node, so the rig animates it (UH-60 rotor blades, discs); everything else goes under the skeleton root. The LOD
+ * to that node, so the rig animates it (UH-60 rotor blades, discs). Airliner wheels and legs are split by joint. The LOD
  * and the full GLB share the frame (origin = CG, nose −Z) and the rest poses of common nodes.
  * The LOD file is shared with the airports' parked aircraft (same cached load): the stand-in gets its own copies of the
- * materials (rigs change lens / light materials by name), geometries and textures stay shared and are never disposed.
- * Returns the copied materials (to dispose after the swap).
+ * materials (rigs change lens / light materials by name). Textures and unchanged geometries stay shared.
+ * Returns the copied materials and temporary gear geometries to dispose after the swap.
  */
 export function graftLod(skeleton, lodScene) {
   skeleton.updateMatrixWorld(true);
@@ -179,11 +298,9 @@ export function graftLod(skeleton, lodScene) {
   const inv = new THREE.Matrix4(), rel = new THREE.Matrix4();
   const copies = new Map();
   const own = (mat) => { if (!mat) return mat; let c = copies.get(mat); if (!c) { c = mat.clone(); copies.set(mat, c); } return c; };
-  for (const m of meshes) {
-    let anchor = m, target = null;
-    for (; anchor && anchor !== lodScene; anchor = anchor.parent) if (anchor.name && named.has(anchor.name)) { target = named.get(anchor.name); break; }
-    if (!target) { anchor = lodScene; target = skeleton; }
-    const copy = new THREE.Mesh(m.geometry, Array.isArray(m.material) ? m.material.map(own) : own(m.material));
+  const gear = airlinerGear(skeleton, named, lodScene), geometries = [];
+  function attach(m, geometry, anchor, target) {
+    const copy = new THREE.Mesh(geometry, Array.isArray(m.material) ? m.material.map(own) : own(m.material));
     rel.multiplyMatrices(inv.copy(anchor.matrixWorld).invert(), m.matrixWorld);
     rel.decompose(copy.position, copy.quaternion, copy.scale);
     copy.renderOrder = m.renderOrder;
@@ -191,7 +308,22 @@ export function graftLod(skeleton, lodScene) {
     copy.userData.lod = true;
     target.add(copy);
   }
-  return { materials: new Set(copies.values()) };
+  for (const m of meshes) {
+    const candidates = gear?.get(m.material?.name);
+    if (candidates) {
+      for (const [joint, faces] of splitGear(m, candidates, skeleton)) {
+        const geometry = indexedPart(m.geometry, faces);
+        geometries.push(geometry);
+        attach(m, geometry, joint, joint);
+      }
+      continue;
+    }
+    let anchor = m, target = null;
+    for (; anchor && anchor !== lodScene; anchor = anchor.parent) if (anchor.name && named.has(anchor.name)) { target = named.get(anchor.name); break; }
+    if (!target) { anchor = lodScene; target = skeleton; }
+    attach(m, m.geometry, anchor, target);
+  }
+  return { materials: new Set(copies.values()), geometries };
 }
 
 /** Deep copy of a VisualState (the flight models reuse one object), for replaying it into the full rig. */

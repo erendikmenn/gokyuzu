@@ -197,7 +197,11 @@ export function createSimWorker(post, { loadSpec, loadWorld = null, loadFdm = nu
         else result = applyCommand(model, msg.name, msg.args, ctx);
         f64[H.ackSeq] = msg.id;
         f64[H.ackValue] = typeof result === 'number' ? result : result === true ? 1 : 0;
-        publish(null);
+        // The reset result can be rendered before the next step. Supply the
+        // new gear and suspension with that pose. Sample once only on reset:
+        // the airliner visual getter also ages wheel spin while airborne.
+        const airlinerReset = msg.name === 'reset' && model.spec.category === 'airliner';
+        publish(airlinerReset ? model.getVisualState() : null);
         reply(msg.id, { ack: typeof result === 'object' ? undefined : result });
         return;
       }
