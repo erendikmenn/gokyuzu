@@ -14,6 +14,14 @@ export const model = {
 
 const { length, span, height } = spec;
 export function createRig(scene) {
+  // Chase and wing cameras see the markings at a grazing angle. Set filtering
+  // before the first upload, leaving phone atlases and the colour-only LOD alone.
+  scene?.traverse(({ material }) => {
+    const map = material?.name === 'skin' && material.map;
+    if (map?.image?.width >= 2048) {
+      map.anisotropy = Math.max(map.anisotropy, map.image.width >= 4096 ? 4 : 2);
+    }
+  });
   return createAirshowRig(scene, {
     id: spec.id,
     bounds: { length, span, height, radius: 12.44 },
