@@ -185,11 +185,11 @@ def cut_wells(bm, uncut_obj):
     bm.normal_update()
     wells = []
     # nose well: rectangle (X, Y)
-    wells.append(('nose', np.array([(2.42, -0.36), (4.48, -0.36), (4.48, 0.36), (2.42, 0.36)]), 2.35))
+    wells.append(('nose', np.array([(2.42, -0.36), (4.48, -0.36), (4.48, 0.36), (2.42, 0.36)]), 2.50))
     for side in (1, -1):
         c = np.array([S.MG_X, side * (S.MG_Y - (S.MG_TRUNNION_Z - S.MG_STATIC_R))])
         circ = np.array([c + 0.60 * np.array([math.cos(a), math.sin(a)]) for a in np.linspace(0, 2 * math.pi, 28, endpoint=False)])
-        wells.append((f'main{side}', circ, 2.55))
+        wells.append((f'main{side}', circ, 2.65))
     bvh = BVHTree.FromObject(uncut_obj, bpy.context.evaluated_depsgraph_get())
     cav = MeshData()
     for name, poly, ztop in wells:

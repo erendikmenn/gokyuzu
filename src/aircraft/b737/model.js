@@ -85,7 +85,30 @@ function blurTexture() {
   return t;
 }
 
+// Original full and phone GLBs have a shallow well liner. Match the newer
+// Blender export without changing the visible rim, doors or painted skin.
+function fitLegacyLiner(root) {
+  root.getObjectByName('fuselage')?.traverse((m) => {
+    if (!m.isMesh || matName(m) !== 'wheel_well') return;
+    const pos = m.geometry.getAttribute('position');
+    if (!pos) return;
+    let changed = false;
+    for (let i = 0; i < pos.count; i++) {
+      const nose = pos.getZ(i) < -10;
+      if (Math.abs(pos.getY(i) - (nose ? -0.55 : -0.35)) > 0.002) continue;
+      pos.setY(i, nose ? -0.40 : -0.25);
+      changed = true;
+    }
+    if (changed) {
+      pos.needsUpdate = true;
+      m.geometry.computeBoundingBox();
+      m.geometry.computeBoundingSphere();
+    }
+  });
+}
+
 export function createRig(gltfScene) {
+  fitLegacyLiner(gltfScene);
   const root = gltfScene || new THREE.Group();
   root.name = root.name || 'b737';
   root.updateMatrixWorld(true);
@@ -156,10 +179,9 @@ export function createRig(gltfScene) {
     for (let i = 1; i <= 6; i++) if (P[`spl${s}${i}`]) spoilerList.push({ p: P[`spl${s}${i}`], right: s === 'R', flight: i >= 2 && i <= 5 });
   }
   const mainGear = SIDES.map((s) => ({ leg: P['mg' + s], brace: P['mgBrace' + s], door: P['ngDoor' + s] }));
-  // hidden while nothing outside can see them (../stowed.js): the retracted nose leg, brace, pistons and hubs behind the
-  // shut nose doors (not the tyres: they show at the door seam; a 737's main wheels stay open to the air), and the inner
-  // sleeve of the main pistons, which the strut encloses in every position
-  const bayGear = stowedParts(root, ['gear_nose'], (m) => matName(m) !== 'tire');
+  // The closed nose bay covers both tyres. The outer main wheels remain
+  // visible in the circular cut-outs under the fuselage.
+  const bayGear = stowedParts(root, ['gear_nose']);
   const sleeves = stowedParts(root, ['gear_main_L_piston', 'gear_main_R_piston'], (m) => /_piston$/.test(m.parent ? m.parent.name : '') && matName(m) === 'metal_dark');
   sleeves.set(true);
   const wheels = [];
@@ -345,22 +367,27 @@ export function createRig(gltfScene) {
     const legNose = 1 - smooth(0.2, 0.95, g);
     const doorN = smooth(0.0, 0.18, g);             // nose doors open whenever the gear is not up & locked
     for (const m of mainGear) {
-      setRot(m.leg, legMain * 88 * D);
+      setRot(m.leg, legMain * 90 * D);
       setRot(m.brace, legMain * 55 * D);
       setRot(m.door, doorN * 84 * D);
     }
-    setRot(P.ng, legNose * 101 * D);
+    setRot(P.ng, legNose * 109 * D);
     setRot(P.ngBrace, legNose * 57 * D);
     bayGear.set(g <= 0);              // back on the first frame of an extension (the nose doors open from g > 0)
     // strut compression (0 = extended; ~0.35 at static load where the model sits)
     const comp = v.gearCompression || [];
     const cN = g > 0.99 ? clamp01(comp[0] ?? 0.35) : 0, cL = g > 0.99 ? clamp01(comp[1] ?? 0.35) : 0, cR = g > 0.99 ? clamp01(comp[2] ?? 0.35) : 0;
-    setOffset(P.ngPiston, 0, (cN - 0.35) * 0.30, 0);
+    // Follow the bays of the shipped model. With the airborne extension
+    // carried through the fold, the nose tyres swept past the front lip
+    // and the main tyres missed the centre of each well by 10 cm.
+    const foldN = smooth(0.20, 0.78, legNose);
+    setOffset(P.ngPiston, 0, (cN - 0.35 + 0.72 * foldN) * 0.30, 0);
     // nose-wheel steering (VisualState.steer, rad, + = right): lower strut + wheels turn about the strut axis
     const steer = g > 0.98 ? Math.max(-1.3, Math.min(1.3, v.steer || 0)) : 0;
     setRot(P.ngPiston, -steer, Y_AXIS);
-    setOffset(P.mgPistonL, 0, (cL - 0.35) * 0.34, 0);
-    setOffset(P.mgPistonR, 0, (cR - 0.35) * 0.34, 0);
+    const foldMain = 0.35 * smooth(0.32, 0.87, legMain);
+    setOffset(P.mgPistonL, 0, (cL - 0.35 + foldMain) * 0.34, 0);
+    setOffset(P.mgPistonR, 0, (cR - 0.35 + foldMain) * 0.34, 0);
     // wheels
     const ws = g > 0.5 ? (v.wheelSpeed || 0) : 0;
     for (const w of wheels) {
