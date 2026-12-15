@@ -30,7 +30,7 @@ export async function loadBuildings(meta, ctx, colliders) {
   let emissive = [];
   const drapeGroups = [];
   if (file) {
-    const gltf = await ctx.loader.loadGLTF(airportFiles.base + file);
+    const gltf = await ctx.loader.loadGLTF((ctx.map?.airportBases?.[icao] || airportFiles.base) + file);
     const merged = groundAndMerge(gltf.scene, meta, ctx, { groups: drapeGroups });
     for (const m of merged) root.add(m);
     emissive = collectEmissive(merged.filter((m) => !m.userData.shadowProxy));

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { createUtm } from '../src/maps/utm.js';
+import { createAirportStream } from '../src/world-sf/airport-stream.js';
 
 const file = path => new URL('../' + path, import.meta.url);
 const read = path => JSON.parse(readFileSync(file(path), 'utf8'));
@@ -45,3 +46,34 @@ for (const [id, near, runwayCount] of [['LTAC', [33.0, 40.12], 3], ['LTBJ', [27.
   assert.equal(meta.bin, id.toLowerCase() + '.bin');
 }
 console.log('PASS Türkiye airports share a single grid, with five new strips and ten distinct ends');
+
+const queued = fields.map(({ icao, center }) => ({ icao, ...center }));
+const loaded = [], pinned = new Set(['LTFM']);
+const stream = createAirportStream(queued, 47000, {
+  canBuild: a => pinned.has(a.icao),
+  async load(a) {
+    loaded.push(a.icao);
+    return a.icao === 'LTAC' && loaded.length === 2;
+  },
+  retryDelay: () => 1500,
+});
+async function visit(icao, now) {
+  const a = queued.find(a => a.icao === icao);
+  await Promise.all([stream(a.x, a.z, now), stream(a.x, a.z, now)]);
+}
+await visit('LTFM', 0);
+assert.deepEqual(loaded, ['LTFM']);
+pinned.add('LTAC');
+await stream(183000, 42000, 5000);
+assert.deepEqual(loaded, ['LTFM']);
+await visit('LTAC', 10000);
+await visit('LTAC', 11000);
+assert.deepEqual(loaded, ['LTFM', 'LTAC']);
+await visit('LTAC', 12000);
+await visit('LTBJ', 20000);
+assert.deepEqual(loaded, ['LTFM', 'LTAC', 'LTAC'], 'İzmir waits until its exact ground data is pinned');
+pinned.add('LTBJ');
+await visit('LTBJ', 21000);
+await visit('LTFM', 30000);
+assert.deepEqual(loaded, ['LTFM', 'LTAC', 'LTAC', 'LTBJ'], 'return journey reuses the existing field');
+console.log('PASS selective airport streaming, collision readiness, retry and return flight');
