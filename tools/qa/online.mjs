@@ -304,16 +304,25 @@ async function check(name, browsers) {
       await host.keyboard.press('Enter');
       await host.waitForSelector('.gko-shield[data-guard]');
       await shoot('round');
+      const room = guest.locator('.gko-chip'), anchor = await room.boundingBox();
       await host.keyboard.press('p');
       await guest.waitForFunction(() => window.__game.online.phase === 'hold');
+      assert.deepEqual(await room.boundingBox(), anchor, 'touch target must stay put during a hold');
+      await room.tap();
+      await guest.locator('.gko-leave').waitFor({ state: 'visible' });
+      const exit = await guest.locator('.gko-leave').boundingBox();
+      assert.ok(exit.x >= anchor.x + anchor.width || exit.y + exit.height <= anchor.y, 'double tap must not leave the room');
       await host.keyboard.press('p');
       await phase('run');
+      assert.ok(await guest.locator('.gko-leave').isVisible(), 'countdown must not dismiss the room panel');
+      await guest.locator('.gko-close').tap();
       // Finish by flying down through the game's terrain, then agree to a
       // rematch. No direct writes to poses, score, time or simulation state.
       await host.keyboard.down('w');
       await host.waitForFunction(() => window.__game.online.phase === 'result', null, { timeout: 35000 });
       await host.keyboard.up('w');
       await phase('result');
+      assert.deepEqual(await room.boundingBox(), anchor, 'same touch target at the rematch');
       await shoot('result');
       await all((p, i) => i ? p.locator('.gko-ready').tap() : p.locator('.gko-ready').click());
       await phase('run');
@@ -365,6 +374,7 @@ async function check(name, browsers) {
     }
     await host.locator('.gko-chip').click();
     await host.locator('.gko-leave').click();
+    if (name === 'tag') await all((p) => p.waitForSelector('.gkm-online'));
     assert.deepEqual(errors, []);
     console.log('PASS', name, a.plane, b.plane, c.map, 'room, flight, remote replicas, reconnect and departure');
   } catch (e) {

@@ -54,9 +54,11 @@ const CSS = `
 .gko-touch .gko-points{padding:5px 7px;gap:3px;min-width:196px;bottom:max(8px,env(safe-area-inset-bottom))}
 .gko-touch .gko-points button{min-height:41px}
 .gko-touch .gko-points strong{font-size:11px}
-.gko-flight.gko-touch.gko-playing .gko-chip{left:calc(50% - 144px);width:41px;height:41px;top:auto;bottom:14px;
-  padding:9px;justify-content:center}
-.gko-touch.gko-playing .gko-chip :is(span,small){display:none}
+.gko-flight.gko-touch.gko-tag .gko-chip{left:calc(50% - 144px);width:41px;height:41px;top:auto;bottom:14px;
+  min-width:41px;min-height:41px;padding:9px;justify-content:center}
+.gko-touch.gko-tag .gko-chip :is(span,small){display:none}
+/* A second tap at the room icon must never fall on the leave action underneath it. */
+.gko-touch.gko-tag .gko-leave{justify-self:center;width:min(180px,100%)}
 .gko-flight.gko-touch.gko-playing .gko-echo{top:auto;bottom:26%;left:50%;transform:translateX(-50%)}
 @media(max-height:435px){
   .gko-tagcard{padding:12px;max-width:64vw}
@@ -72,6 +74,8 @@ const radius = Math.tan(TAG_ARC * Math.PI / 180);
 
 export function tagOverlay({ state, session, touch, leave, shield, ready, hud }) {
   injectCSS('online-tag', CSS);
+  // A phase change can land between touchstart and click. Keep the room button in the same place throughout.
+  hud.root.classList.add('gko-tag');
   const me = session.id, peer = 1 - me;
   const game = document.createElement('div');
   game.className = 'gko-game';
@@ -149,7 +153,6 @@ export function tagOverlay({ state, session, touch, leave, shield, ready, hud })
     }
     if (countdown) {
       setText(count, String(Math.max(1, seconds(r.time))));
-      if (hud.open) hud.toggle(false);
       return;
     }
     if (!running) {
