@@ -1,4 +1,5 @@
-import { AIRFRAMES, PILOTS, duelChoice, LIMIT, GOAL } from './rules.js';
+import { AIRFRAMES, PILOTS, LIMIT, GOAL } from './rules.js';
+import { arenaChoice, cityOf } from './areas.js';
 import { assetUrl } from '../core/assets.js';
 import { injectCSS } from '../ui/styles.js';
 
@@ -40,10 +41,10 @@ const CSS = `
 .gkd-body{padding:16px;gap:15px}.gkd-options button{font-size:13px}.gkd-options img{aspect-ratio:1.45}.gkd-options{gap:6px}.gkd-lobby .gkd-help{font-size:13px}}
 `;
 
-export function chooseMatch({map,aircraft,night,touch}) {
+export function chooseMatch({map,city,aircraft,night,touch}) {
   injectCSS('duel-lobby',CSS);
-  const {aircraftId}=duelChoice(map,aircraft);
-  let jet=aircraftId, level='normal', area=map==='sf'?'sf':'ist';
+  const {aircraftId}=arenaChoice(map,aircraft,undefined,city);
+  let jet=aircraftId, level='normal', area=map==='tr'?cityOf(city,aircraft).toLowerCase():map==='sf'?'sf':'ist';
   const dialog=document.createElement('dialog');
   dialog.className='gkd-lobby';dialog.setAttribute('aria-labelledby','gkd-title');
   dialog.innerHTML=`
@@ -81,13 +82,14 @@ export function chooseMatch({map,aircraft,night,touch}) {
     }
   }
   options('jet',Object.entries(AIRFRAMES),jet,v=>{jet=v;});
-  options('area',[['ist',night?'İstanbul · Gece':'İstanbul'],['sf','San Francisco']],area,v=>{area=v;});
+  options('area',[['ist','İstanbul'],['ank','Ankara'],['izm','İzmir'],['sf','San Francisco']],area,v=>{area=v;});
   options('level',Object.entries(PILOTS).map(([id,p])=>[id,p.name]),level,v=>{level=v;});
   document.body.append(dialog);
   return new Promise(resolve=>{
     const finish=go=>{
       dialog.close();dialog.remove();
-      resolve(go ? {...duelChoice(area,jet,level),night:area==='ist'&&!!night,fromLobby:true}:null);
+      const region=area==='ank'||area==='izm'||(area==='ist'&&map==='tr');
+      resolve(go ? {...arenaChoice(region?'tr':area,jet,level,area),night:area!=='sf'&&!!night,fromLobby:true}:null);
     };
     dialog.addEventListener('keydown',e=>e.stopPropagation());
     dialog.addEventListener('keyup',e=>e.stopPropagation());

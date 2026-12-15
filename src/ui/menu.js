@@ -668,7 +668,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       try {
         const { chooseMatch } = await import('../duel/lobby.js');
         if (closed) return;
-        const selection = await chooseMatch({ map:mapId, aircraft:currentAircraft()?.id, night, touch });
+        const selection = await chooseMatch({ map:mapId, city:currentSpawn()?.city, aircraft:currentAircraft()?.id, night, touch });
         if (!selection || closed) return;
         const jet = list.find(a => a.id === selection.aircraftId);
         if (!jet) return;
