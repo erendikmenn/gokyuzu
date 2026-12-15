@@ -15,7 +15,7 @@ async function gunzip(buf) {
   return out;
 }
 
-export function createCityObstacles({ base, index, terrain, maxTiles = 160, adjust = null }) {
+export function createCityObstacles({ base, assetsAt, index, terrain, maxTiles = 160, adjust = null }) {
   // adjust(x, z, h) -> h: a solid's height above ground as the city mesh shows it (?mapexp=d lowers the historic
   // peninsula's buildings per ground anchor: collision follows), computed once per solid
   const size = index.size, cell = index.cell;
@@ -34,7 +34,9 @@ export function createCityObstacles({ base, index, terrain, maxTiles = 160, adju
     if (tiles.has(k) || pending.has(k) || !available.has(k)) return pending.get(k) || Promise.resolve();
     const rt = retry.get(k);
     if (rt && performance.now() < rt.at) return Promise.resolve();
-    const p = assetData(`${base}${index.dir}/${k}.bin.gz`, 'arrayBuffer')
+    const shared = assetsAt?.(i * size, j * size);
+    const dir = shared ? shared + 'city/' : base;
+    const p = assetData(`${dir}${index.dir}/${k}.bin.gz`, 'arrayBuffer')
       .then(gunzip).then((buf) => {
         const dv = new DataView(buf);
         const n = dv.getUint32(12, true), w = dv.getUint16(20, true), h = dv.getUint16(22, true);

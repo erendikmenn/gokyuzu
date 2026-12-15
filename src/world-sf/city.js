@@ -344,7 +344,7 @@ export async function createCity(ctx, options = {}) {
   const cellOf = (i, j, lvl) => { const f = lvl === 0 ? 4 : lvl === 1 ? 2 : 1; return [Math.floor(i / f), Math.floor(j / f)]; };
   for (const L of levels) {
     for (const t of L.tiles) {
-      const rec = { ...t, level: L.level, dir: L.dir, placement: L.placement, state: 'none', mesh: null, lastUsed: 0 };
+      const rec = { ...t, maxY: t.maxY + (t.ground || 0), level: L.level, dir: L.dir, placement: L.placement, state: 'none', mesh: null, lastUsed: 0 };
       L.map.set(tkey(t.i, t.j), rec);
       const [ci, cj] = cellOf(t.i, t.j, L.level);
       const ck = tkey(ci, cj);
@@ -354,14 +354,18 @@ export async function createCity(ctx, options = {}) {
         cells.set(ck, c);
       }
       c.minX = Math.min(c.minX, t.minX); c.maxX = Math.max(c.maxX, t.maxX);
-      c.minZ = Math.min(c.minZ, t.minZ); c.maxZ = Math.max(c.maxZ, t.maxZ); c.maxY = Math.max(c.maxY, t.maxY);
+      c.minZ = Math.min(c.minZ, t.minZ); c.maxZ = Math.max(c.maxZ, t.maxZ); c.maxY = Math.max(c.maxY, rec.maxY);
     }
   }
   const lvlMap = (n) => (levels.find((l) => l.level === n) || { map: new Map() }).map;
   const L0 = lvlMap(0), L1 = lvlMap(1), L2 = lvlMap(2), L3 = lvlMap(3);
   // repackaged levels (packs.json city.tiles: San Francisco's Draco tiles as meshopt, tools/assets/city_meshopt.mjs)
   const packTiles = (ctx.packs && ctx.packs.city && ctx.packs.city.tiles && ctx.assets) ? ctx.packs.city.tiles : {};
-  const tileUrl = (rec) => (packTiles[rec.dir] ? `${ctx.assets}${packTiles[rec.dir]}/${rec.i}_${rec.j}.glb` : `${base}${rec.dir}/${rec.i}_${rec.j}.glb`);
+  const tileUrl = (rec) => {
+    const shared = ctx.map?.assetsAt?.(rec.minX, rec.minZ);
+    const dir = shared ? shared + 'city/' + rec.dir : packTiles[rec.dir] ? ctx.assets + packTiles[rec.dir] : base + rec.dir;
+    return `${dir}/${rec.i}_${rec.j}.glb`;
+  };
   const mobileClass = !!(q0 && (q0.deviceClass === 'phone' || q0.deviceClass === 'tablet'));
   const motion = { speed: 0, vx: 0, vz: 0, fx: 0, fz: -1, s: 0, init: false, px: 0, pz: 0 };
   const pred = new THREE.Vector3();
@@ -629,9 +633,10 @@ export async function createCity(ctx, options = {}) {
   const loading = new Set();   // tiles being downloaded / parsed
   const lastCam = new THREE.Vector3(1e9, 0, 0);
 
-  function wanted(c, cam) {
-    const d = dist(cam, c) / opt.lodScale;
-    if (d > opt.rMax) return { key: 'none', tiles: [] };
+  const distant = { key: 'none', tiles: [] };
+  function wanted(c, cam, distance = dist(cam, c)) {
+    const d = distance / opt.lodScale;
+    if (d > opt.rMax) return distant;
     if (d > opt.r2 && L3.size) {
       const t = L3.get(tkey(c.i, c.j));
       return { key: 'L3', tiles: t ? [t] : [] };
@@ -664,8 +669,8 @@ export async function createCity(ctx, options = {}) {
     const now = clock;
     if (flying) pred.set(cam.x + motion.vx * LOOKAHEAD, cam.y, cam.z + motion.vz * LOOKAHEAD);
     for (const c of cells.values()) {
-      const w = wanted(c, cam);
       const d = dist(cam, c);
+      const w = wanted(c, cam, d);
       let allReady = true;
       for (const t of w.tiles) {
         t.lastUsed = now;
@@ -699,7 +704,7 @@ export async function createCity(ctx, options = {}) {
 
   // ---- obstacles, trees -----------------------------------------------------------------------------------------
   // obstacle rasters kept (LRU, ~140 KB of heap each): phones 48 (a 7 × 7 km neighbourhood), tablets 80, others 160
-  const obstacles = createCityObstacles({ base, index: index.obstacles, terrain, maxTiles: cls === 'phone' ? 48 : cls === 'tablet' ? 80 : 160,
+  const obstacles = createCityObstacles({ base, assetsAt: ctx.map?.assetsAt, index: index.obstacles, terrain, maxTiles: cls === 'phone' ? 48 : cls === 'tablet' ? 80 : 160,
     // ?mapexp=d: the lowered peninsula buildings collide at their drawn height (the scale placeSlice applies per anchor)
     adjust: exp ? (x, z, h) => { const s = peninsulaScale(x, z, h); return s == null ? h : h * s; } : null });
   let trees = null, lastQuality = null;

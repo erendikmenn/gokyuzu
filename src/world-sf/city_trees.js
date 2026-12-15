@@ -173,7 +173,10 @@ export async function createCityTrees(ctx) {
     .filter((p) => p && p.dir && p.density > 0 && p.density < 1 && p.tiles === sig.tiles && p.trees === sig.trees).sort((a, b) => a.density - b.density);
   function tileSource(key) {
     const p = ctx.assets ? lowPacks.find((e) => e.density >= qual.density - 1e-6) : null;
-    return p ? { url: `${ctx.assets}${p.dir}/${key}.bin`, d: p.density } : { url: `${base}trees/${key}.bin`, d: 1 };
+    const t = avail.get(key);
+    const shared = ctx.map?.assetsAt?.(t.i * meta.size, t.j * meta.size);
+    return p ? { url: `${shared || ctx.assets}${p.dir}/${key}.bin`, d: p.density }
+      : { url: `${shared ? shared + 'city/' : base}trees/${key}.bin`, d: 1 };
   }
   async function loadTile(key) {
     const t = { state: 'loading', cells: [], key, lastUsed: performance.now() };

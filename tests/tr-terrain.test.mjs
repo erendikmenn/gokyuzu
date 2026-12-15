@@ -4,10 +4,10 @@ import { inflateSync } from 'node:zlib';
 import { insetTile, imageryUrl, terrainKey } from '../src/world-sf/terrain-address.js';
 import { NS, WB, heightFileOf, decodeTile, parseHeightFile } from '../src/world-sf/terrain-heights.js';
 import { createTreeMirror } from '../src/world-sf/terrain-sampler.js';
+import { terrainInset as inset } from '../src/maps/tr-grid.js';
 
 const read = path => new URL('../' + path, import.meta.url);
 const path = 'assets/tr/terrain/';
-const inset = { level: 3, i: 2, j: 2, base: 'assets/ist/terrain/' };
 assert.notEqual(terrainKey(11, 1234, 1080), terrainKey(11, 1235, 56));
 assert.equal(insetTile(null, 9, 0, 1), null);
 assert.equal(insetTile(inset, 2, 1, 1), null);
