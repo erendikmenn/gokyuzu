@@ -32,7 +32,7 @@ import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
 import { QUALITY, isQuality, resolveQuality, lowerQuality, setQualityCap } from '../core/quality.js';
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
-import { detectDevice } from '../core/gpu-device.js';
+import { detectDevice, preferDeckFirst } from '../core/gpu-device.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
 import { readResume, applyResume, clearResume } from '../core/gpu-resume.js';
 import { IS_MAC } from '../core/platform.js';
@@ -457,6 +457,14 @@ const PLAY_DELAY_WEBKIT = 3;
  */
 async function prepareAircraft(id, { lodOk, livery = null }) {
   const def = await loadAircraftDefinition(id);
+  // A measured desktop fast path. No stencil attachment, no extra draw, no
+  // change to AA or depth. Don't delay the flight or load it for other planes.
+  if (rendererKind === 'webgl' && !reversedZ && maskMode === null &&
+      (id === 'a320neo' || id === 'b737') && preferDeckFirst(detectDevice())) {
+    import('../core/deck-mask.js').then(({installDeckMask}) => {
+      if (!state.deckMask && !state.halted) state.deckMask = installDeckMask(renderer, state, false);
+    }).catch(() => {});   // an optional optimisation, normal draw order still works
+  }
   // the livery package downloads with the model (a failed one: the standard paint, the flight goes on)
   // (livery null/undefined: the index's default livery; '' the standard paint)
   const liveryP = (livery === '' ? Promise.resolve() : loadLiveryIndex(def)).then(() => { if (livery == null) livery = defaultLivery(def); }).then(() => (liverySpec(def, livery) ? loadLivery(loader, def, livery).catch((e) => { console.warn('[app] livery unavailable:', e && e.message); return null; }) : null));

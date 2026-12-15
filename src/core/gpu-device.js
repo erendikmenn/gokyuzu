@@ -64,6 +64,13 @@ export function probeGpu() {
 /** GPU renderer string from the shared probe context. */
 export function probeGpuName() { return probeGpu().gpu; }
 
+// D3D11 on Windows was measured on both Radeon integrated graphics and a
+// GeForce laptop GPU. Other paths keep their normal opaque ordering.
+export function preferDeckFirst(d) {
+  return d.kind === 'desktop' && d.os === 'windows' && d.engine === 'blink' &&
+    d.tier !== 'software' && /ANGLE.*(GeForce|Radeon).*Direct3D11/i.test(d.gpu);
+}
+
 /**
  * Browser engine: 'webkit' (Safari, and every browser on iOS / iPadOS), 'gecko' (Firefox), else 'blink'. WebKit's real
  * memory footprint is 2.5–4× what the game's GPU meter counts (docs/perf/findings-2026-09.md T5), see quality.js.

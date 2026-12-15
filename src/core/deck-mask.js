@@ -1,4 +1,4 @@
-// Opt-in WebGL diagnostic for passenger FPV. Use the actual opaque interior
+// WebGL draw order for passenger FPV. Use the actual opaque interior
 // as an occluder. A fixed screen rectangle would be wrong when looking down,
 // leaning, zooming or rotating the phone. No extra geometry or depth pass.
 import { AlwaysStencilFunc, EqualStencilFunc, KeepStencilOp, ReplaceStencilOp } from 'three';
@@ -14,8 +14,9 @@ function scenery(object, scene) {
   return root.name === 'sf-sky-dome' || root.name === 'sf-terrain' || root.name === 'city';
 }
 
-/** ?deckmask=order sorts the opaque aircraft before the sky (order -1000).
- * ?deckmask=1 additionally tests the stencil of the normal MSAA canvas.
+/** ?deckmask=order forces opaque aircraft before the sky (order -1000).
+ * ?deckmask=0 bypasses the automatic Windows path. ?deckmask=1 additionally
+ * tests the stencil of the normal MSAA canvas for controlled comparisons.
  * The reversed-depth target has no stencil attachment. It can still sort. */
 export function installDeckMask(renderer, state, stencil) {
   const stats = { enabled: true, stencil, active: false, written: 0, tested: 0 };
