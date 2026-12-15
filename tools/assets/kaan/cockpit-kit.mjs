@@ -13,11 +13,7 @@ export const top = (x, y, z, w, d) => [[x - w / 2, y, z + d / 2], [x + w / 2, y,
 export const recessed = (x, y, z, d, along) => [x, y + (along ? d : 0), z + (along ? 0 : d)];
 
 export function screw(a, x, y, z, vertical = false, k = 1) {
-  const p = d => recessed(x, y, z, d * k, vertical);
-  a.rod(a.root, solid, rubberLip, p(0), p(.0015), .0058 * k, { sides: 8 });
-  a.rod(a.root, alloy, metal, p(.0015), p(.003), .004 * k, { sides: 8 });
-  const size = vertical ? [.0066, .0012, .0014] : [.0066, .0014, .0012];
-  a.box(a.root, solid, dark, p(.0032), size.map(c => c * k), { rotation: vertical ? [0, -.49, 0] : [0, 0, .61] });
+  fastener(a, a.root, [x, y, z], vertical ? Y : Z, k * .77, true);
 }
 
 export function rotary(a, x, y, z, radius, angle, vertical = false) {
@@ -36,7 +32,7 @@ export function rotary(a, x, y, z, radius, angle, vertical = false) {
       point[vertical ? 2 : 1] += k * s;
       return point;
     };
-    a.rod(a.root, solid, '#171d22', o(.986, .36), o(.91, 1.33), .063 * radius, { sides: 4 });
+    a.rod(a.root, solid, '#171d22', o(.986, .36), o(.91, 1.33), .063 * radius, { sides: 4, open: true });
     if (s > -.65) a.rod(a.root, solid, '#b3c1bf', o(1.34, .043), o(1.51, .043), .047 * radius, { sides: 4 });
   }
   a.ring(a.root, solid, '#252f36', p(1.411), side, .62 * radius, .039 * radius, { sides: 14, rings: 4 });
@@ -59,10 +55,20 @@ export function rocker(a, x, y, z, left, active) {
 // their owner's rigid batch even on the moving canopy and the stick.
 export function fastener(a, node, at, normal, size = 1, bright = false) {
   const length = Math.hypot(...normal);
-  const p = d => at.map((v, i) => v + d * size * normal[i] / length);
-  const disc = (c, r, r1, d, d1, n) => a.rod(node, solid, c, p(d), p(d1), r * size, { endRadius: r1 * size, sides: n });
-  disc('#0f161c', .0076, .0073, -.0004, .0006, 9);
-  disc(bright ? '#8c999c' : '#50606a', .0062, .0056, .0005, .0012, 9);
-  disc(bright ? '#62696a' : '#313946', .0046, .0046, .0011, .00163, 8);
-  disc('#10151b', .00255, .00243, .0016, .00182, 6);
+  const n = normal.map(v => v / length);
+  const l = Math.hypot(n[0], n[2]);
+  const u = l ? [n[2] / l, 0, -n[0] / l] : [1, 0, 0];
+  const v = [n[1] * u[2], n[2] * u[0] - n[0] * u[2], -n[1] * u[0]];
+  const edge = (t, r, d) => {
+    const x = Math.cos(t * tau) * r, y = Math.sin(t * tau) * r;
+    return at.map((p, k) => p + size * (n[k] * d + x * u[k] + y * v[k]));
+  };
+  // Visible caps plus one turned bevel, without four sets of hidden cylinder backs.
+  const cap = (c, r, d, m) => a.face(node, solid, c, Array.from({ length: m }, (_, i) => edge(i / m, r, d)));
+  cap('#0f161c', .0076, .00044, 8);
+  const steel = bright ? '#8c999c' : '#50606a';
+  a.grid(node, solid, steel, 8, 1, (t, f) => edge(t, f ? .0056 : .0066, f ? .0012 : .00043), { wrapU: true });
+  cap(steel, .0056, .0012, 8);
+  cap(bright ? '#62696a' : '#313946', .0046, .00151, 8);
+  cap('#10151b', .00243, .00182, 6);
 }
