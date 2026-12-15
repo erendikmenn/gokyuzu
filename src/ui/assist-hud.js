@@ -175,7 +175,9 @@ html.gk-touch .gka-tip { left: var(--gkx-mid-x, 50%); translate: -50% 0; width: 
 .gka-chip { position: absolute; left: 0; top: 0; display: none; align-items: center; pointer-events: auto; border-radius: 999px;
   border-color: rgba(92, 242, 200, .38); font: 750 calc(11px * var(--as)) var(--gk-sans); letter-spacing: .1em; white-space: nowrap; color: var(--gk-fg); }
 .gka-chip.show { display: flex; }
-html:not(.gk-touch) .gka-chip { left: calc(50% + max(214px * var(--ps, 1), 172px * var(--s, 1)) + 10px); top: calc(10px * var(--ps, 1)); }
+html:not(.gk-touch) .gka-chip { left: calc(50% + max(214px * var(--ps, 1), 172px * var(--s, 1), var(--strip-half, 0px)) + 10px); top: calc(10px * var(--ps, 1)); }
+html:not(.gk-touch) .gka-chip.below { left: auto; right: calc(14px * var(--ps, 1)); top: max(72px, calc(104px * var(--ps, 1))); }
+html:not(.gk-touch) .gka-chip.below.ask { top: max(96px, calc(126px * var(--ps, 1))); }
 .gka-chip button { font: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .gka-chip button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .gka-chip-main { display: flex; align-items: center; gap: calc(7px * var(--as)); background: none; border: 0; border-radius: 999px;
@@ -449,6 +451,21 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   }
   chipState(true);
 
+  // The cockpit strip changes width with the aircraft, route and viewport. Observe size changes, never measure per frame.
+  const strip = hud?.element?.querySelector('.gkh-strip');
+  let stripWidth = 0, chipWidth = 0;
+  if (strip && typeof ResizeObserver !== 'undefined') {
+    const sizes = new ResizeObserver((entries) => {
+      if (document.documentElement.classList.contains('gk-touch')) return;
+      for (const e of entries) {
+        const width = e.borderBoxSize?.[0]?.inlineSize ?? e.target.offsetWidth;
+        if (e.target === strip) stripWidth = width; else chipWidth = width;
+      }
+      placeT = 0;
+    });
+    sizes.observe(strip); sizes.observe(chip);
+  }
+
   // touch: the chip sits in the top row between the button groups (under the heading tape in the chase views), clear of
   // the buttons, the GÖREV tab and what starts below the row (tutorial card, mission strip, toasts); measured when the
   // layout may have changed (resize, view, every 2 s), not every frame. Desktop: CSS (right of the tape / cockpit strip).
@@ -462,6 +479,12 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     const touchUI = document.documentElement.classList.contains('gk-touch');
     if (!touchUI) {
       if (placeKey) { placeKey = ''; chip.style.left = ''; chip.style.top = ''; chip.style.maxWidth = ''; }
+      const active = strip && !strip.parentElement.classList.contains('gkh-off');
+      const half = active ? Math.ceil((stripWidth || strip.offsetWidth) / 2) : 0;
+      // Leave room for the F1 control. A wide confirmation can use the row beneath the camera controls.
+      const helpRoom = 150 * (parseFloat(root.style.getPropertyValue('--as')) || 1);
+      chip.style.setProperty('--strip-half', `${half}px`);
+      toggle(chip, 'below', !!active && half + 10 + (chipWidth || chip.offsetWidth) + helpRoom > window.innerWidth / 2);
       return;
     }
     const W = window.innerWidth;
@@ -497,7 +520,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   // HUD's panels and warnings, the tutorial / key cards and hints, the mission strip and cards, the landing card, the
   // free-flight panels, the touch controls, this layer's own panel / button / tip) and while no result is open
   const CALL_CLEAR = '.gkh-toast, .gkh-panel, .gkh-tape, .gkh-warn > *, .gkh-info, .gkh-map, .gkh-sys, .gkh-chip, .gkc, .gkt-card, .gkt-kc, .gkt-hint, .gkt-f1, .gkq-strip, '
-    + '.gkq-back, .gkls-card, .gkf-panel, .gkf-note, .gkf-tab, .gkx-btn, .gkx-thr, .gkx-ped, .gkx-stick, .gka-col > .on, .gka-tip.on';
+    + '.gkq-back, .gkls-card, .gkf-panel, .gkf-note, .gkf-tab, .gkx-btn, .gkx-thr, .gkx-ped, .gkx-stick, .gka-col > .on, .gka-row, .gka-tip.on';
   let callBlock = '', tipBlock = '';
   function placeCall() {
     const cr = chip.getBoundingClientRect();
