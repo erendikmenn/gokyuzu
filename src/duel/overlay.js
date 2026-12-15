@@ -9,7 +9,7 @@ const hide=(element,value)=>{if (element.hidden!==value) element.hidden=value;};
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const cap=(x,y)=>'translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0)';
 
-export function duelOverlay({camera,state,goToMenu,touch,onPlay,onAuto,onShield}) {
+export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onAuto,onShield}) {
   injectCSS('duel',DUEL_CSS);
   const root=document.createElement('div');
   root.className='gd'+(touch?' gd-touch':'');
@@ -35,11 +35,16 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onAuto,onShield}
   <div class="gd-count"></div>
   <div class="gd-cover">
     <section class="gd-card" role="dialog" aria-modal="true" aria-labelledby="gd-title">
-      <div class="gd-kicker">DOGFIGHT &nbsp; / &nbsp; 1 × 1</div>
+      <div class="gd-kicker">DOGFIGHT &nbsp; / &nbsp; 1 × 1 <span></span></div>
       <h1 id="gd-title"></h1><p></p>
       <div class="gd-match"><span></span><b></b><span></span></div>
       <div class="gd-brief"></div>
-      <div class="gd-buttons"><button type="button" class="gd-exit">Menü</button><button type="button" class="gd-play"></button></div>
+      <div class="gd-buttons">
+        <button type="button" class="gd-exit">Menü</button>
+        <button type="button" class="gd-option" aria-pressed="false"></button>
+        <button type="button" class="gd-new" hidden>Yeni tur</button>
+        <button type="button" class="gd-play"></button>
+      </div>
     </section>
   </div>`;
   document.body.append(root);
@@ -47,6 +52,7 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onAuto,onShield}
   const flight=el('.gd-flight'), count=el('.gd-count'), cover=el('.gd-cover'),play=el('.gd-play');
   const me=el('.gd-me'),them=el('.gd-them'),time=el('.gd-time b'),clockTitle=el('.gd-time small');
   const autoButton=el('.gd-auto'),gate=el('.gd-gate'),marker=el('.gd-mark'),label=el('.gd-mark span');
+  const option=el('.gd-option'),newRound=el('.gd-new');
   const guard=el('.gd-guard'),aura=el('.gd-aura');
   const edge=el('.gd-edge'),arrow=el('.gd-edge b'),edgeText=el('.gd-edge span'),threat=el('.gd-threat'),risk=el('.gd-threat i');
   const status=el('.gd-status strong'),small=el('.gd-status small'),meter=el('.gd-status i'),flash=el('.gd-event');
@@ -57,11 +63,15 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onAuto,onShield}
   resize(); window.addEventListener('resize',resize);
   el('.gd-exit').onclick=goToMenu;
   play.onclick=onPlay;
+  option.onclick=onAuto;
+  newRound.onclick=onNew;
   autoButton.onclick=()=>{autoButton.blur();onAuto();};
   guard.onclick=()=>{guard.blur();onShield();};
-  const cards=(s,record)=>{
+  const cards=(s,record,awards=[])=>{
     const result=s.result;
     flight.hidden=true;count.hidden=true;cover.hidden=false;
+    option.hidden=!!result;newRound.hidden=!result;
+    set(el('.gd-kicker span'),'TUR '+String(s.seed).padStart(4,'0'));
     set(el('.gd-foe strong'),s.pilot.name);
     set(el('#gd-title'),!result?'Hava düellosu':result.winner==='you'?'Düelloyu kazandın':result.winner==='draw'?'Berabere':s.pilot.name+' kazandı');
     const why={crash:'Uçak düştü',points:'Beş puan tamamlandı',time:'Süre doldu',golden:'Altın puan',tie:'Uzatma bitti'};
@@ -70,21 +80,43 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onAuto,onShield}
     set(row.firstElementChild,'Sen');set(row.lastElementChild,s.pilot.name);set(row.querySelector('b'),result?result.score+' – '+result.rivalScore:'VS');
     const note=el('.gd-brief');
     if (!result) {
-      note.innerHTML=`<div><b>${touch?'Işık':'Boşluk'}</b><span>${touch?(auto?'Otomatik ışık açık. Rakibi çemberde tut.':'Oto ışığı aç ve rakibi çemberde tut.'):'Rakip çemberdeyken tuşu basılı tut.'}</span></div>
-        <div><b>${touch?'Kalkan':'Enter'}</b><span>Turuncu çubuk dolmadan kalkan aç.</span></div>
-        <div><b>${touch?'Kumanda':'A D · W S'}</b><span>Yatış ve burun kontrolü</span></div>
-        <div><b>${stamp(LIMIT)}</b><span>İlk ${GOAL} puanı alan veya süre sonunda önde olan kazanır.</span></div>`;
+      note.innerHTML=`<div><b>${touch?'Işık':'Boşluk'}</b><span class="gd-how"></span></div>
+        <div><b>${touch?'Kalkan':'Enter'}</b><span>Turuncu çubuk dolmadan kalkanı aç.</span></div>
+        <div><b>${touch?'Çubuk':'A D · W S'}</b><span>Yön değiştirerek takipten kurtul.</span></div>
+        <div><b>${stamp(LIMIT)}</b><span>İlk ${GOAL} puan veya süre sonunda üstünlük kazandırır. Düşersen kaybedersin.</span></div>`;
+      setAuto(auto);
     } else {
-      note.innerHTML='<div><b>Bu maç</b><span></span></div><div><b></b><span></span></div>';
-      set(note.querySelector('span'),s.saves+' kalkan kurtarışı');
+      note.innerHTML='<div><b>Bu tur</b><span></span></div><div><b></b><span></span></div>';
+      set(note.querySelector('span'),s.evades+' kaçış · '+s.saves+' kalkan kurtarışı');
       set(note.lastChild.firstChild,s.pilot.name);
-      set(note.lastChild.lastChild,record.played+' maç · '+record.wins+' galibiyet · Seri rekoru '+record.best);
+      set(note.lastChild.lastChild,record.played+' maç · '+record.wins+' galibiyet · En iyi seri '+record.best);
+      if(awards.length) {
+        const row=document.createElement('div');
+        row.className='gd-awards';
+        for(const award of awards) {
+          const badge=document.createElement('span');
+          badge.textContent=(award.fresh?'★ ':'✓ ')+award.name;
+          if(award.fresh)badge.className='fresh';
+          row.append(badge);
+        }
+        note.append(row);
+      }
     }
-    set(play,result?'Rövanş  →':'Düelloya başla  →');
+    set(play,result?'Rövanş →':'Başla →');
     play.focus({preventScroll:true});
   };
+  function tab(reverse) {
+    const buttons=[...cover.querySelectorAll('button:not([hidden]):not(:disabled)')];
+    const current=buttons.indexOf(document.activeElement), n=buttons.length;
+    (current<0 ? play : buttons[(current+(reverse?-1:1)+n)%n]).focus();
+  }
   function setAuto(on) {
     auto=on;
+    option.setAttribute('aria-pressed',String(on));
+    set(option,on?'Oto ışık açık':'Oto ışık kapalı');
+    const how=el('.gd-how');
+    if(how)set(how,on?'Rakibi çemberde tut. Işık otomatik yanar.':
+      touch?'Rakip çemberdeyken Işık düğmesini basılı tut.':'Rakip çemberdeyken tuşu basılı tut.');
     autoButton.setAttribute('aria-pressed',String(auto));
     set(autoButton,auto?'Işık açık':'Oto ışık');
   }
@@ -160,7 +192,7 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onAuto,onShield}
     hide(pulse,!(onScreen && s.inRing && pressed));
     if(!pulse.hidden) pulse.style.transform=cap(mx,my)+' scale('+(1.95-s.playerMeter)+')';
   }
-  return {cards,setAuto,start,draw,hide:v=>hide(root,v),countdown:seconds=>{
+  return {cards,tab,setAuto,start,draw,hide:v=>hide(root,v),countdown:seconds=>{
     set(count,String(Math.ceil(seconds)));
   }};
 }

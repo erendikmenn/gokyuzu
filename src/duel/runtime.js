@@ -1,16 +1,10 @@
 // A local mission adapter: the existing SimHost continues to own all player physics.
 // Keep the computer pilot, score, visuals and replay entirely in the browser.
 import * as THREE from 'three';
-import { createMatch, launchMatch, stepFrame, shield, DEG } from './rules.js';
+import { createMatch, launchMatch, stepFrame, shield, DEG, roundNumber, newRound } from './rules.js';
 import { createRacer } from './racer.js';
 import { duelOverlay } from './overlay.js';
-
-function readRecord(key) {
-  let r;
-  try { r=JSON.parse(localStorage.getItem(key)); } catch { /* storage is optional */ }
-  const valid=v=>Number.isSafeInteger(v)&&v>=0?v:0;
-  return { played:valid(r?.played),wins:valid(r?.wins),best:valid(r?.best) };
-}
+import { finishRecord, readRecord } from './record.js';
 
 export function createDuel(ctx) {
   const {state,scene,input,audio,level,touch,resetFlight}=ctx;
@@ -20,9 +14,10 @@ export function createDuel(ctx) {
   const dir=new THREE.Vector3();
   const p={};
   let phase='loading', match, countdown=0;
-  let held=false, auto=touch, replay=false, run=0, placed=false;
+  let held=false, auto=state.choice.autoLight??touch, replay=false, placed=false;
+  let seed=roundNumber(state.choice.round??1+Math.floor(Math.random()*9999));
   const obscured=()=>!!(state.paused || state.helpVisible || state.navMap?.isOpen || document.hidden);
-  const hud=duelOverlay({...ctx,onPlay:play,onAuto:toggleAuto,onShield:protect});
+  const hud=duelOverlay({...ctx,onPlay:play,onNew:()=>{seed=newRound(seed);play();},onAuto:toggleAuto,onShield:protect});
   const sampleFloor=b=>state.world.terrain?.getHeight?.(b.x+Math.sin(b.heading)*280,b.z-Math.cos(b.heading)*280)||0;
   const currentPlayer=()=>p, lightPressed=()=>held||auto;
   hud.hide(true);hud.setAuto(auto);
@@ -44,7 +39,7 @@ export function createDuel(ctx) {
     held=false;audio.setPaused(value,'mission');
   }
   function prepare(){
-    match=createMatch(level,++run);placed=false;
+    match=createMatch(level,seed);placed=false;
     const s=state.spawn;
     state.view.reset({x:s.x,z:s.z,heading:s.heading,altitude:s.altitude,speed:state.def.spec.spawnSpeed},state.world);
     state.view.setAssist?.(state.settings?.assist!==false);
@@ -62,7 +57,7 @@ export function createDuel(ctx) {
     state.cameraRig.select('chase');
   }
   function toggleAuto(){
-    if (phase!=='run') return;
+    if ((phase!=='run' && phase!=='brief') || obscured()) return;
     auto=!auto;hud.setAuto(auto);
   }
   function protect(){
@@ -70,29 +65,30 @@ export function createDuel(ctx) {
   }
   function finish() {
     phase='result';stop(true);
-    record.played++; if(match.result.winner==='you')record.wins++;
-    record.best=Math.max(record.best,match.bestCombo);
+    const awards=finishRecord(record,match.result);
     try{localStorage.setItem(store,JSON.stringify(record));}catch{/* private mode */}
-    hud.cards(match,record);
+    hud.cards(match,record,awards);
   }
   function key(e) {
     if(e.code==='Space' && e.type==='keyup')held=false;
     if(phase==='loading'||obscured()||e.metaKey||e.ctrlKey||e.altKey) return;
     if(phase==='brief' || phase==='result'){
       if(e.code==='Tab') {
-        e.stopImmediatePropagation();
+        e.preventDefault();e.stopImmediatePropagation();
+        if(e.type==='keydown')hud.tab(e.shiftKey);
         return;
       }
       if(e.code==='Escape' && e.type==='keydown'){e.preventDefault();e.stopImmediatePropagation();ctx.goToMenu();return;}
-      if (e.target.closest?.('.gd-buttons button') && (e.code==='Enter'||e.code==='Space')) {
+      if (e.target.closest?.('.gd-card button') && (e.code==='Enter'||e.code==='Space'||e.code==='NumpadEnter')) {
         e.preventDefault();e.stopImmediatePropagation();
-        if(e.type==='keydown'&&!e.repeat)e.target.closest('.gd-buttons button').click();
+        if(e.type==='keydown'&&!e.repeat)e.target.closest('.gd-card button').click();
         return;
       }
       if (e.code==='Enter'||e.code==='NumpadEnter'){
         e.preventDefault();e.stopImmediatePropagation();
         if(e.type==='keydown'&&!e.repeat)play();
       }
+      if(e.type==='keydown') e.stopImmediatePropagation();
       return;
     }
     if (e.code==='Space' || e.code==='Enter' || e.code==='NumpadEnter'){
@@ -137,6 +133,6 @@ export function createDuel(ctx) {
       if(match.result)finish();
       else hud.draw(match,p,held||auto);
     },
-    status(){return {id:'dogfight',phase,score:match.score,rival:match.rivalScore,auto,held,elapsed:match.elapsed};}
+    status(){return {id:'dogfight',phase,score:match.score,rival:match.rivalScore,seed,auto,held,elapsed:match.elapsed};}
   };
 }
