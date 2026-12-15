@@ -113,7 +113,9 @@ export function markers(root, touch, tag) {
     const k = 1 / Math.max(Math.abs(x) / px, Math.abs(y) / py);
     const m = tags[edge.id];
     m.arrow.style.transform = 'rotate(' + Math.round(Math.atan2(y, x) * 180 / Math.PI) + 'deg)';
-    place(m, edge, w + x * k, h + y * k, now, true);
+    // The touch landing shortcut occupies the centre of the bottom row.
+    const dock = touch && !tag && y * k > h - 76 && Math.abs(x * k) < 125;
+    place(m, edge, dock ? Math.max(155, w - 135) : w + x * k, h + y * k, now, true);
   }
   return { update, dispose() { window.removeEventListener('resize', resize); } };
 }
