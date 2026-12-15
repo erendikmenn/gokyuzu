@@ -5,6 +5,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Airframe } from '../lib/airframe.mjs';
+import { bakeOcclusion } from '../lib/airframe-occlusion.mjs';
 import { skin } from './skin.mjs';
 import { form } from './form.mjs';
 import { finish } from './finish.mjs';
@@ -28,6 +29,11 @@ form(outside, false);
 finish(outside, false);
 landingGear(outside);
 lightCabin(outside);
+bakeOcclusion(outside, {
+  cell: .045, reach: .82, strength: .89,
+  // Keep the underside clean when the gear folds away.
+  casts: name => !name.startsWith('gear_') && !name.startsWith('wheel_'),
+});
 await write(outside, 'kaan.glb', { triangles: 120000, draws: 45, bytes: 9000000 });
 
 const distant = new Airframe('kaan_lod');
@@ -37,4 +43,5 @@ await write(distant, 'kaan_lod.glb', { triangles: 8000, draws: 1, bytes: 250000 
 
 const cockpit = new Airframe('interior');
 await deck(cockpit);
+bakeOcclusion(cockpit, { cell: .006, reach: .132 });
 await write(cockpit, 'kaan_cockpit.glb', { triangles: 180000, draws: 16, bytes: 11000000 });

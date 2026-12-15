@@ -169,7 +169,7 @@ export function createAirshowRig(scene, {
     }
   });
   const screens = {};
-  let inside = false, cabin, stick, lever, t = 0;
+  let inside = false, cabin, stick, lever, arch, t = 0;
   function visibility() {
     if (lite) lite.visible = !(inside && cabin);
     if (pilot) pilot.visible = !inside;
@@ -189,6 +189,7 @@ export function createAirshowRig(scene, {
     });
     stick = cabin.getObjectByName('cockpit_stick');
     lever = cabin.getObjectByName('cockpit_throttle');
+    arch = cabin.getObjectByName('cockpit_arch');
     visibility();
   }
   function update(dt, v) {
@@ -198,7 +199,9 @@ export function createAirshowRig(scene, {
     const doors = ease(gear / .17);
     wings[0](v, doors);
     wings[1](v, doors);
-    canopy((v.canopy || 0) * canopyAngle);
+    const angle = (v.canopy || 0) * canopyAngle;
+    canopy(angle);
+    if (arch) arch.rotation.x = angle;
     steer(-(v.steer || 0));
     for (const wheel of wheels) wheel(dt, v, down);
     lit(t, v.lights || empty, down > .95);

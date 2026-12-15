@@ -11,7 +11,7 @@ import { makeWeather, normalizeWeather, weatherAdvance } from '../src/flight/wea
 
 const KT = 0.514444, FT = 0.3048, FPM = FT / 60, DEG = 180 / Math.PI, RAD = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const ALL = ['a320neo', 'b737', 'f16', 'f22', 'nf5'];
+const ALL = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'kaan'];
 const only = process.argv.slice(2).filter((a) => ALL.includes(a));
 const IDS = only.length ? only : ALL;
 const SPECS = {};
@@ -632,8 +632,8 @@ for (const id of IDS) {
     const slR = TGT ? TGT.maxMachSL : [1.1, id === 'f16' ? 1.35 : 1.4];
     check(id, `Max Mach at sea level ${slR[0]}–${slR[1]}`, sl.mach > slR[0] && sl.mach < slR[1], `M${sl.mach.toFixed(3)}`);
     const sc = runMax(12000, spec.abDetent, 0.95, 900);
-    note(id, 'Max Mach @ 12 km in MIL (no AB)', `M${sc.mach.toFixed(2)}`, id === 'f22' ? 'supercruise M1.5–1.8' : '≈M1.1 (no supercruise)');
-    if (id === 'f22') check(id, 'Supercruise: from M0.95 accelerates to M ≥ 1.5 at 12 km without afterburner', sc.mach >= 1.5 && sc.engines[0].afterburner === 0, `M${sc.mach.toFixed(3)}`);
+    note(id, 'Max Mach @ 12 km in MIL (no AB)', `M${sc.mach.toFixed(2)}`, spec.supercruiseMach ? 'game target ≥ M1.5' : '≈M1.1 (no supercruise)');
+    if (spec.supercruiseMach) check(id, 'Supercruise: from M0.95 accelerates to M ≥ 1.5 at 12 km without afterburner', sc.mach >= 1.5 && sc.engines[0].afterburner === 0, `M${sc.mach.toFixed(3)}`);
     else check(id, 'No real supercruise: MIL power at 12 km from M0.95 stays below M1.15', sc.mach < 1.15, `M${sc.mach.toFixed(3)}`);
     // overspeed warning past VMO / MMO
     let ow = false;

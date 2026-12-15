@@ -2,6 +2,7 @@
 // request handler end to end on the in-memory store (infra/leaderboard/lambda), and the browser client with a fake fetch.
 // Run: node tests/leaderboard.test.mjs   (no AWS, no network; prints a PASS/FAIL table, exits 1 on failure)
 import { createHash } from 'node:crypto';
+import { AIRCRAFT } from '../src/aircraft/registry.js';
 import { cleanName, NAME_MAX } from '../src/net/names.js';
 import { viewerIp, ipBucket, isCloudflare } from '../infra/leaderboard/lambda/net.mjs';
 import { checkScore, checkTop, dayMs, utcDay, rankKey, boardKey, missionRule, istWeek, weekStartMs, parseWeekly, parseAssisted } from '../infra/leaderboard/lambda/validate.mjs';
@@ -334,7 +335,8 @@ check('shipped rules: selftest refused in production, unknown ids refused', chec
     for (const map of ['sf', 'ist']) {
       for (const c of landingChallenges(map)) {
         const r = SHIPPED.missions[c.board];
-        if (!r || r.aircraft.length !== 6 || r.scoreMax < maxLandingChallengeScore(c) || r.daily !== !!c.daily || !!r.dailyOnly !== !!c.daily) { ok = false; detail += `${c.board} `; }
+        const allAircraft = r && r.aircraft.length === AIRCRAFT.length && AIRCRAFT.every(a => r.aircraft.includes(a.id));
+        if (!allAircraft || r.scoreMax < maxLandingChallengeScore(c) || r.daily !== !!c.daily || !!r.dailyOnly !== !!c.daily) { ok = false; detail += `${c.board} `; }
       }
     }
   } catch (e) { ok = false; detail = e.message; }
@@ -586,7 +588,7 @@ check('client: day normalized', calls[calls.length - 1].url === '/api/top?missio
   check('client lv: old entries have no lv (shown as the aircraft)', t && t.entries.some((e) => !('lv' in e)) && t.entries.some((e) => e.lv === 'soloturk'), JSON.stringify(t && t.entries));
   const { acLabel } = await import('../src/missions/catalog.js');
   check('board label: livery team name, else the aircraft', acLabel('f16', 'soloturk') === 'SoloTürk' && acLabel('nf5', 'turkishstars') === 'Türk Yıldızları'
-    && acLabel('f16') === 'F-16C' && acLabel('nf5', 'nope') === 'NF-5A' && acLabel('zz') === 'zz');
+    && acLabel('f16') === 'F-16C' && acLabel('nf5', 'nope') === 'NF-5A' && acLabel('kaan') === 'KAAN' && acLabel('zz') === 'zz');
 }
 check('client: invalid submission → null', (await client.submitScore({ mission: 'ggb-ring', score: 1, stars: 3, ac: 'f16' })) === null);
 respond = async () => new Response('<html>404</html>', { status: 404, headers: { 'content-type': 'text/html' } });

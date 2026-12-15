@@ -1,6 +1,6 @@
 // Local, score-based aerial tag. Positions are in the game's existing world frame.
 // No calls to the player's flight model: a duel can observe flight but never apply damage.
-export const AIRFRAMES = { f16: 'F-16C', f22: 'F-22A', nf5: 'NF-5A' };
+export const AIRFRAMES = { f16: 'F-16C', f22: 'F-22A', nf5: 'NF-5A', kaan: 'KAAN' };
 export const PILOTS = {
   easy:   { name:'Lodos', level:'Çaylak', turn:.56, pace:.94, arc:17, charge:.47, danger:2.25, breakTime:4.4, grace:6 },
   normal: { name:'Poyraz', level:'Pilot', turn:.78, pace:1.04, arc:13, charge:.62, danger:1.6, breakTime:3.4, grace:4.8 },

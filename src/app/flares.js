@@ -30,8 +30,7 @@ export const FLARE = {
 };
 export const FLARE_MODES = ['limited', 'unlimited'];
 
-/** Which aircraft carry flares: the fighters (the airliners and the helicopter have none). */
-export const hasFlares = (spec) => !!spec && spec.category === 'fighter';
+export { hasFlares } from '../aircraft/display-options.js';
 
 /**
  * Salvo timing. update(dt, held) once per frame (held: the flare key / button is down) → number of salvos to fire now
