@@ -74,7 +74,7 @@ function section(z, r, lower, side) {
   return [side * w * r, y, z];
 }
 
-function bubble(z, t) {
+export function bubble(z, t) {
   const a = aperture(z);
   const r = Math.sin(t * Math.PI / 2);
   const rim = section(z, a / width(z), false, 1)[1];
