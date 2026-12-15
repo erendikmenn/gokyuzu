@@ -39,6 +39,7 @@ if (existsSync(file(index))) {
     const y = m.bounds.max[1] - (id === 'asansor' ? m.bounds.min[1] : 0);
     assert.ok(Math.abs(y-height) < 2, id+' elevation');
     assert.ok(m.collision.length && m.lights.length);
+    if (id === 'atakule' || id === 'folkart') assert.ok(m.clear?.some(p => p.length >= 4));
     assert.equal(m.lods.length, 3);
     for (const [i, l] of m.lods.entries()) {
       assert.ok(l.url.startsWith('assets/tr/landmarks/'));
@@ -48,6 +49,9 @@ if (existsSync(file(index))) {
       const header = JSON.parse(glb.subarray(20, 20+glb.readUInt32LE(12)));
       assert.ok(header.meshes.length);
       if (!i) assert.ok(header.images?.length);
+      if (id === 'folkart' || id === 'atakule') {
+        assert.ok(header.materials.some(t => t.name.includes('rim_emit') && t.emissiveFactor?.some(v => v > 0)));
+      }
       for (const img of header.images || []) {
         assert.ok(img.mimeType === 'image/ktx2' || (i === 1 && img.mimeType === 'image/webp'));
       }

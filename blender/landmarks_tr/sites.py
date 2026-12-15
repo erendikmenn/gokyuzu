@@ -36,14 +36,24 @@ def scene(name, lod):
         ('flag', '#E00C21', .76, 0), ('flag_white', '#FFFCF3', .8, 0),
     ]:
         b.M[key] = material('tr_'+key, color=lin(colour), rough=rough, metal=metal, double_sided=key.startswith('flag'))
+    # Static architectural uplighting follows the world's existing night factor.
+    # Keep geometry and material count stable between day and night.
+    for key, surface, light, power in [
+        ('rail', '#E2E4DF', '#FFD4A1', .88), ('rim', '#DCE4E6', '#BAE3FF', .73),
+        ('shaft', '#EEEEE8', '#E8D9CA', .17), ('dial', '#FFF6DB', '#FFE2B4', 1.6),
+        ('plaza', '#C7BAA0', '#F6BC78', .07), ('lit_glass', '#284D63', '#77BFDF', .22),
+        ('hallway', '#DEC9A6', '#FFD5A9', .29), ('brick_wash', '#B36C43', '#F98341', .15),
+    ]:
+        b.M[key] = material('tr_'+key+'_emit', color=lin(surface), rough=.32 if key == 'lit_glass' else .61,
+                            emissive=lin(light), emissive_strength=power)
     if lod < 2:
         if name in ('anitkabir', 'saat_kulesi'):
             stone = kit.stone_tex(lod, 'tr_cream', base='#DEC49A', seed=512)
             b.M['honey'] = material(f'tr_travertine_{lod}_emit', albedo=stone, rough=.82,
                                       emissive_img=stone, emissive_strength=.21)
         if name in ('atakule', 'folkart'):
-            glass, rough, _, light = kit.glass_facade(lod, 'tr_glass', frame='#596A72', glass='#335974',
-                cols=6, rows=4, win_w=.92, win_h=.78, lit=.31, seed=728)
+            glass, rough, _, light = kit.glass_facade(lod, 'tr_curtain', frame='#596A72', glass='#335974',
+                cols=12, rows=11, win_w=.92, win_h=.79, lit=.38, seed=2403)
             b.M['windows'] = material(f'tr_blueglass_{lod}_emit', albedo=glass, rough_img=rough,
                                         emissive_img=light, emissive_strength=.95)
         if name == 'asansor':
@@ -69,6 +79,12 @@ def band(b, mat, centre, radius, height, upper=None, n=None):
 
 def lamp(b, p, scale=1.4, colour='#ffd7a2'):
     b.light(p, color=colour, size=scale, period=0, kind='lamp', intensity=.66)
+
+
+def courtyard(b, outline):
+    """Exclude generated trees under slabs and raised walkways, in glTF coordinates."""
+    if b.meta:
+        b.meta.d.setdefault('clear', []).append([[x, -y] for x, y in outline])
 
 
 def pyramid(mb, x, y, w, d, z, h):
@@ -281,14 +297,16 @@ def atakule(lod):
     # The shopping centre wraps around the base on the sloping south side.
     mall = ccw([(48, 11), (-19, -55), (-33, -58), (-49, -42), (-71, 37), (-62, 40), (-28, 19),
                 (-25, 25), (-19, 23), (-21, 17), (-18, 16), (38, 18)])
-    extrude(b['windows'], mall, -13, 16, ts_u=12, ts_v=14)
+    courtyard(b, mall)
+    extrude(b['windows'], mall, -13, 16, ts_u=24, ts_v=44, top=False)
+    b['deck'].polygon([(x, y, 16) for x, y in mall], 8)
     box(b, 'deck', -9, -4, 14.5, 58, 41, 1.74, ts=5)
     b.cbox((-48, -28, -11), (20, 18, 16))
     b.cbox((-34, -49, -6), (-9, -27, 16))
     if lod < 2:
         for a, q in zip(mall, mall[1:]+mall[:1]):
             for z in (15.85, 10.8, 6.0, -.5):
-                b['deck'].beam((*a, z), (*q, z), 1.4, .49)
+                b['rim' if z == 15.85 else 'deck'].beam((*a, z), (*q, z), 1.4, .49)
         box(b, 'green_glass', -20, -8, 16.24, 43, 16, 1.4)
         if lod == 0:
             for x in range(-40, 1, 3):
@@ -298,30 +316,30 @@ def atakule(lod):
             box(b, 'gunmetal', x, y, 18.36, 7.1, 4, .24)
     # Stem with dark lift strips. Atakule has two distinct decks and a faceted
     # hemispherical crown. The hollow waist between the decks reads from afar.
-    band(b, 'platinum', (0, 0, 14), 4.48, 74.9, 3.88, [24, 14, 8][lod])
+    band(b, 'shaft', (0, 0, 14), 4.48, 74.9, 3.88, [24, 14, 8][lod])
     b.ccap((0, 0, 10), (0, 0, 86.45), 4.45)
     for a in (-.6, 1.58, 3.42):
         x, y = cos(a), sin(a)
         b['gunmetal'].beam((4.17*x, 4.17*y, 15), (3.76*x, 3.76*y, 88.2), 2.23, 1.01, up=(x, y, 0))
         if lod < 2:
             for offset in (-1.08, 1.08):
-                b['deck'].beam((4.65*x-offset*y, 4.65*y+offset*x, 16),
+                b['rim'].beam((4.65*x-offset*y, 4.65*y+offset*x, 16),
                                 (4.26*x-offset*y, 4.26*y+offset*x, 88), .19, .19)
             if lod == 0:
                 for z in np.linspace(17.8, 88.2, 25):
                     r = 4.68-.41*(z-17)/71
                     b['steel'].beam((r*x-1.07*y, r*y+1.07*x, z), (r*x+1.07*y, r*y-1.07*x, z), .11, .11)
     for mat, z, r, rt, h in [
-        ('platinum', 87.8, 4.1, 8.79, 2.71), ('deck', 90.51, 9.36, 9.6, .86),
-        ('slateglass', 91.37, 9.14, 9.5, 2.56), ('deck', 93.93, 9.96, 10.64, .81),
-        ('limestone', 94.74, 10.64, 10.64, 1.7), ('deck', 96.44, 10.84, 10.83, .55),
+        ('shaft', 87.8, 4.1, 8.79, 2.71), ('rail', 90.51, 9.36, 9.6, .86),
+        ('lit_glass', 91.37, 9.14, 9.5, 2.56), ('rail', 93.93, 9.96, 10.64, .81),
+        ('hallway', 94.74, 10.64, 10.64, 1.7), ('rim', 96.44, 10.84, 10.83, .55),
         ('slateglass', 96.99, 5.94, 5.78, 1.94), ('honey', 98.93, 5.75, 11.58, 1.62),
-        ('honey', 100.55, 11.58, 13.63, 1.93), ('platinum', 102.48, 13.63, 13.56, .95),
-        ('slateglass', 103.43, 13.46, 13.06, 3.77), ('gunmetal', 107.20, 13.26, 13.26, .7)]:
+        ('hallway', 100.55, 11.58, 13.63, 1.93), ('rail', 102.48, 13.63, 13.56, .95),
+        ('lit_glass', 103.43, 13.46, 13.06, 3.77), ('rim', 107.20, 13.26, 13.26, .7)]:
         band(b, mat, (0, 0, z), r, h, rt)
     b.ccap((0, 0, 92.6), (0, 0, 94.4), 9.33)
     b.ccap((0, 0, 104.4), (0, 0, 108.25), 12.63)
-    dome(b['slateglass'], (0, 0, 107.9), 13.06, 13.48, seg=[40, 24, 12][lod], rings_n=[9, 5, 3][lod])
+    dome(b['lit_glass'], (0, 0, 107.9), 13.06, 13.48, seg=[40, 24, 12][lod], rings_n=[9, 5, 3][lod])
     band(b, 'deck', (0, 0, 121.32), .62, .67, .43, 8)
     band(b, 'gunmetal', (0, 0, 121.97), .13, 3.03, .08, 7)
     b.light((0, 0, 125.1), size=3.9, period=1.6, duty=.25)
@@ -349,8 +367,8 @@ def atakule(lod):
                 for d in (-.5, .5):
                     p, q = rib_point(j, a), rib_point(j+1, a+d)
                     mid = rib_point(j+.5, a+d*.5)
-                    b['limestone'].beam(p, mid, .14, .14)
-                    b['limestone'].beam(mid, q, .14, .14)
+                    b['rim'].beam(p, mid, .14, .14)
+                    b['rim'].beam(mid, q, .14, .14)
                 if j > 0 and lod == 0:
                     b['deck'].beam(rib_point(j, a), rib_point(j, a+1), .115, .115)
     return b
@@ -358,14 +376,29 @@ def atakule(lod):
 
 def folkart(lod):
     b = scene('folkart', lod)
+    courtyard(b, [(-69, -84), (34, -84), (34, 84), (-69, 84)])
     # Outlines of the two office wings and the glazed entrance between them.
     for cy in (-55.4, 55.4):
-        box(b, 'windows', -17, cy, -5, 94, 55, 21.6, ts=14, solid=True)
+        box(b, 'windows', -17, cy, -5, 94, 55, 21.6, ts=36, solid=True)
         for floor in ([0, 1, 2, 3] if lod == 0 else [2]):
             z = 4.4+floor*4
             box(b, 'platinum', -19, cy, z, 98, 56.8, .61)
         box(b, 'deck', -17, cy, 16.6, 96, 56.4, .8)
         box(b, 'gunmetal', -46, cy, 17.4, 20, 36, .64)
+        # Three shallow skylights following the street elevation.
+        if lod < 2:
+            for offset in (-11.7, 0, 11.7):
+                box(b, 'deck', -46, cy+offset, 18.04, 17.86, 10.3, .48)
+                box(b, 'lit_glass', -46, cy+offset, 18.53, 16.53, 9.1, .48)
+                if lod == 0:
+                    for u in np.arange(-7.3, 7.4, 1.8):
+                        box(b, 'deck', -46+u, cy+offset, 19.03, .15, 9.65, .14)
+            for u in (-61.5, -32):
+                box(b, 'grass', u, cy, 17.37, 2.25, 47, .98)
+            for u in (-57, -50, -43, -36):
+                for sign in (-1, 1):
+                    box(b, 'shaft', u, cy+sign*22.35, 17.31, 4.8, 3.43, 1.23)
+            box(b, 'rim', -65.9, cy, 16.1, .54, 56.7, .25)
         # The seaward skin bows out through the lower storeys, then resolves
         # into a straight curtain wall. Its silver side blades rise past the roof.
         knots = [
@@ -387,15 +420,20 @@ def folkart(lod):
             return np.interp(z, [17, 29, 47, 60, 70, 93, 124, 148, 175, 186],
                              [-11, -14, -21, -21, -17.5, -6, 6, 10.5, 9, 9])
 
+        def panels(u, z):
+            # 12 bays and 11 storeys per texture. Offset the two blocks by
+            # integral bays and floors to avoid matching lights at night.
+            return u/26.6+(5/12 if cy > 0 else 0), z/44+(4/11 if cy > 0 else 0)
+
         for (z, x, r), (z1, x1, r1) in zip(knots, knots[1:]):
             for start, end, side in [(x, x1, -1), (r, r1, 1)]:
                 b['windows'].quad_facing((start, cy-26.6, z), (start, cy+26.6, z),
                     (end, cy+26.6, z1), (end, cy-26.6, z1), (side, 0, 0),
-                    uv=[(0, z/16), (4, z/16), (4, z1/16), (0, z1/16)])
+                    uv=[panels(0, z), panels(53.2, z), panels(53.2, z1), panels(0, z1)])
             for side in (-1, 1):
                 sy = cy+side*26.6
                 b['windows'].quad_facing((x, sy, z), (r, sy, z), (r1, sy, z1), (x1, sy, z1), (0, side, 0),
-                    uv=[(x/12, z/16), (r/12, z/16), (r1/12, z1/16), (x1/12, z1/16)])
+                    uv=[panels(x, z), panels(r, z), panels(r1, z1), panels(x1, z1)])
                 if lod < 2:
                     for u, v in [(x, x1), (r, r1)]:
                         b['platinum'].beam((u, sy, z), (v, sy, z1), 1.39, 1.13, up=(0, 1, 0))
@@ -422,13 +460,13 @@ def folkart(lod):
             if lod == 2:
                 line = [line[0], line[3], line[-1]]
             for (u, v), (a, h) in zip(line, line[1:]):
-                b['platinum'].beam((u, sy, v), (a, sy, h), 1.62, 1.76)
+                b['shaft'].beam((u, sy, v), (a, sy, h), 1.62, 1.76)
                 b['slateglass'].quad_facing((u, sy, v), (a, sy, h), (a, sy, 3.45), (u, sy, 3.45), (0, side, 0))
             for a, h in zip(zs, zs[1:]):
                 # A glazing band inset behind the crossing ribs.
                 q0, q1 = blade(a), blade(h)
                 b['green_glass'].quad_facing((q0, sy, a), (q0+6.5, sy, a), (q1+6.5, sy, h), (q1, sy, h), (0, side, 0))
-                b['platinum'].beam((q0, sy, a), (q1, sy, h), 1.37, 1.49, up=(0, 1, 0))
+                b['rim'].beam((q0, sy, a), (q1, sy, h), 1.37, 1.49, up=(0, 1, 0))
                 if lod < 2:
                     b['deck'].beam((q0+6.44, sy, a), (q1+6.44, sy, h), .82, .79, up=(0, 1, 0))
                     if lod == 0:
@@ -443,8 +481,8 @@ def folkart(lod):
             sy = cy+side*26.6
             b['gunmetal'].tri_facing((-14.3, sy, 186.59), (8.7, sy, 186.59),
                                      (8.7, sy, 200), (0, side, 0))
-            b['platinum'].beam((-14.32, sy, 186.41), (8.7, sy, 200.12), 1.13, .96)
-            box(b, 'platinum', 8.75, sy, 172.0, 1.83, 1.85, 28.36)
+            b['rim'].beam((-14.32, sy, 186.41), (8.7, sy, 200.12), 1.13, .96)
+            box(b, 'shaft', 8.75, sy, 172.0, 1.83, 1.85, 28.36)
             if lod == 0:
                 for x in range(-10, 8, 2):
                     box(b, 'deck', x, sy+side*.15, 186.54, .23, .24, .58*(x+14))
@@ -459,13 +497,24 @@ def folkart(lod):
             for y in np.linspace(cy-17, cy+17, 5):
                 box(b, 'gunmetal', 26.2, y, 17.45, 7, 4.3, 1.65)
     # Landscaped plaza between the towers.
-    box(b, 'paving', -17.4, 0, -3.8, 103, 55, 4.5)
-    box(b, 'windows', 16, 0, .7, 27.1, 55.9, 9.5, ts=13, solid=True)
+    box(b, 'plaza', -17.4, 0, -3.8, 103, 55, 4.5)
+    box(b, 'windows', 16, 0, .7, 27.1, 55.9, 9.5, ts=30, solid=True)
     box(b, 'deck', 16, 0, 10.2, 28.4, 57.4, .91)
     if lod < 2:
         for sx in (-46, -23):
             box(b, 'deck', sx, 0, .7, 11.1, 17, .45)
             box(b, 'green_glass', sx, 0, 1.15, 10.4, 16.35, .12)
+            if lod == 0:
+                for x in (-4.5, 4.5):
+                    for y in (-7.45, -3.7, 0, 3.7, 7.45):
+                        band(b, 'rail', (sx+x, y, 1.25), .22, .2, .18, 6)
+        if lod == 0:
+            for sign in (-1, 1):
+                for y in (sign*12.4, sign*24.5):
+                    box(b, 'joint', -32, y, .71, 67, .33, .03)
+                    box(b, 'hallway', -32, y+.4, .72, 67, .24, .02)
+                for u in (-61, -54, -35, -13):
+                    box(b, 'earth', u, sign*14.38, .75, 4.37, 1.42, .48)
         for sign in (-1, 1):
             for x in np.linspace(-59, -4, 6):
                 box(b, 'grass', x, sign*18.6, .67, 7.8, 5.4, .65)
