@@ -2,7 +2,7 @@
 // Static check of the sound profiles: every referenced file exists, every layer function returns finite values
 // over a sweep of flight states. Usage: node tools/audio/check_profiles.mjs
 import fs from 'node:fs';
-const ids = ['f16', 'f22', 'nf5', 'a320neo', 'b737', 'uh60'];
+const ids = ['f16', 'f22', 'nf5', 'a320neo', 'b737', 'uh60', 'kaan'];
 let bad = 0;
 const exists = (rel) => fs.existsSync(new URL(`../../assets/audio/${rel}.wav`, import.meta.url));
 for (const id of ids) {

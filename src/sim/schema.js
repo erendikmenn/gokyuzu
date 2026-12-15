@@ -28,7 +28,7 @@
 // No three.js import here: this file is shared with the worker and the server.
 
 export const SCHEMA_VERSION = 1;
-export const AIRCRAFT_IDS = ['a320neo', 'b737', 'f16', 'f22', 'uh60', 'nf5'];   // (append only: the index is on the wire)
+export const AIRCRAFT_IDS = ['a320neo', 'b737', 'f16', 'f22', 'uh60', 'nf5', 'kaan'];   // (append only: the index is on the wire)
 export const MAX_ENGINES = 4;
 export const FAILURE_KINDS = ['engine', 'engineAll', 'fire', 'hydraulic', 'gear', 'tailRotor'];   // = src/flight/failures.js
 

@@ -4,6 +4,17 @@ import { IS_MAC, THROTTLE_KEYS } from '../core/platform.js';
 import { CAMERA_KEY_MOD } from './camera-modes.js';   // direct camera keys (loading tip)
 
 export const AIRCRAFT_INFO = {
+  kaan: {
+    short: 'KAAN',
+    blurb: 'Türkiye’nin çift motorlu jeti. İlk uçuşun gri boyası, ay yıldızlı çift kuyruğu ve Türkçe göstergelerle Gökyüzü’nde.',
+    specs: [
+      ['Kokpit', 'Tek kişilik · geniş ekran'],
+      ['Göstergeler', 'Uçuş, harita ve motor'],
+      ['Görünüm', 'İlk uçuş renkleri'],
+    ],
+    extra: [['Kumanda', 'Yan lövye'], ['Motor', '2 jet'], ['Mürettebat', '1 pilot']],
+    tags: ['Türkçe kokpit', 'Çift motor'],
+  },
   f16: {
     short: 'F-16C',
     blurb: 'Çevik, tek motorlu çok rollü savaş uçağı. Fly-by-wire kontrol, 9 G manevra kabiliyeti.',
