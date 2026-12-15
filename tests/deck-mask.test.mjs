@@ -1,0 +1,90 @@
+// Query-only WebGL passenger cabin occlusion, including state restoration.
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { installDeckMask } from '../src/core/deck-mask.js';
+
+function fixture(stencil) {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), shadow = new THREE.OrthographicCamera();
+  const root = new THREE.Group(), interior = new THREE.Group(), city = new THREE.Group();
+  city.name = 'city';
+  interior.name = 'interior';
+  scene.add(root, city);
+  root.add(interior);
+  function mesh(parent, name, options = {}) {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(options));
+    o.name = name;
+    parent.add(o);
+    return o;
+  }
+  const panel = mesh(interior, 'panel'), glass = mesh(interior, 'visor', { transparent: true });
+  const body = mesh(root, 'body'), house = mesh(city, 'house'), guest = mesh(scene, 'online');
+  panel.renderOrder = 3;
+  const state = {
+    scene, camera, rig: { object: root, cockpitReady: true }, def: { id: 'a320neo' },
+    cameraRig: { view: 'cockpit' }, view: { onGround: false, agl: 120 },
+  };
+  let target = null, fail = false;
+  const draws = [];
+  function direct(cam, s, geometry, m, o) {
+    draws.push([o.name, o.renderOrder, m.stencilWrite, m.stencilRef, m.stencilWriteMask]);
+    if (fail && o === house) throw Error('simulated driver error');
+  }
+  const renderer = {
+    getRenderTarget: () => target,
+    renderBufferDirect: direct,
+    render(s, cam) {
+      draws.length = 0;
+      this.renderBufferDirect(shadow, s, panel.geometry, panel.material, panel, null);
+      for (const o of [panel, glass, house, body, guest]) this.renderBufferDirect(cam, s, o.geometry, o.material, o, null);
+    },
+  };
+  const trace = installDeckMask(renderer, state, stencil);
+  const draw = () => { renderer.render(scene, camera); return draws.map(d => d.slice()); };
+  const clean = () => {
+    assert.equal(renderer.renderBufferDirect, direct);
+    assert.equal(panel.renderOrder, 3);
+    for (const o of [panel, glass, house, body, guest]) {
+      assert.equal(o.material.stencilWrite, false);
+      assert.equal(o.material.stencilRef, 0);
+      assert.equal(o.material.stencilWriteMask, 255);
+      assert.equal(o.material.stencilFunc, THREE.AlwaysStencilFunc);
+      assert.equal(o.material.stencilZPass, THREE.KeepStencilOp);
+    }
+  };
+  if (stencil) {
+    const rows = draw();
+    assert.deepEqual(rows.filter(r => r[2]), [['panel', -2045, true, 1, 1], ['house', 0, true, 0, 0]]);
+    assert.equal(rows[0][2], false, 'shadow draw must remain unmasked');
+    assert.deepEqual([trace.written, trace.tested], [1, 1]);
+  } else {
+    const rows = draw();
+    assert.equal(rows[1][1], -2045);
+    assert.ok(rows.every(r => !r[2]), 'sort-only mode leaves the stencil alone');
+  }
+  clean();
+  fail = true;
+  assert.throws(draw, /simulated driver error/);
+  clean();
+  fail = false;
+  trace.enabled = false;
+  const base = draw();
+  trace.enabled = true;
+  for (const [owner, field, v] of [[state.cameraRig, 'view', 'exterior'], [state.rig, 'cockpitReady', false],
+    [interior, 'visible', false], [state.def, 'id', 'kaan'], [state.view, 'crashed', true],
+    [state.view, 'onGround', true], [state.view, 'agl', 12]]) {
+    const prev = owner[field];
+    owner[field] = v;
+    assert.deepEqual(draw(), base, 'bypass for ' + field + '=' + v);
+    owner[field] = prev;
+  }
+  target = {};
+  assert.deepEqual(draw(), base, 'offscreen render');
+  target = null;
+  state.def.id = 'b737';
+  assert.notDeepEqual(draw(), base);
+  clean();
+}
+
+fixture(true);
+fixture(false);
+console.log('PASS deck mask scope, rendering order, state restoration and fault recovery');

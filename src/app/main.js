@@ -84,11 +84,12 @@ const rendererKind = rendererRequest(params, THREE);
 // log depth; without EXT_clip_control the default renderer (log depth). The default is unchanged.
 const rzMod = rendererKind === 'webgl' && params.get('depth') === 'rz' ? await import('../core/float-depth-target.js') : null;   // (not in the default bundle)
 const reversedZ = !!rzMod && rzMod.clipControlSupported();
+const maskMode = rendererKind === 'webgl' ? params.get('deckmask') : null;
 if (rzMod && !reversedZ) console.info('[app] depth=rz: EXT_clip_control missing, log depth');
 const backend = rendererKind === 'webgl'
   ? wrapWebGL(reversedZ
     ? new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false, reversedDepthBuffer: true, powerPreference: 'high-performance' })
-    : new THREE.WebGLRenderer({ antialias: quality.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance' }))
+    : new THREE.WebGLRenderer({ antialias: quality.antialias, logarithmicDepthBuffer: true, stencil: maskMode === '1', powerPreference: 'high-performance' }))
   : await createNodeBackend({ request: rendererKind, antialias: quality.antialias, powerPreference: 'high-performance',
     timestamps: params.get('gputime') === '1' || (telemetryEnabled() && params.get('perftel') !== '0') });
 const renderer = backend.renderer;
@@ -1127,6 +1128,11 @@ const worldProxy = new Proxy({}, {
 });
 const cameraRig = createCameraRig(camera, renderer.domElement, worldProxy);
 Object.assign(state, { camera, cameraRig, renderer, scene, hud, audio, depthTarget });   // test hooks (CONTRACTS-SF.md §7)
+if (maskMode === '1' || maskMode === 'order') {
+  const { installDeckMask } = await import('../core/deck-mask.js');
+  const stencil = maskMode === '1' && !depthTarget && !!renderer.getContext().getContextAttributes()?.stencil;
+  state.deckMask = installDeckMask(renderer, state, stencil);
+}
 // robustness hook: context loss / GPU budget guard (src/core/gpu-guard.js); state.gpu is a test hook
 gpu = createGpuGuard({
   renderer, backend, state, getQuality: () => quality,
