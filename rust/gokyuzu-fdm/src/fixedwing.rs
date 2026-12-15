@@ -756,6 +756,12 @@ impl FixedWing {
             }
             Action::Nav => { self.engage_nav(); }
             Action::UnlimitedFuel => { self.fuel_unlimited = true; return 1; }
+            Action::Refill => {
+                if !self.fighter || self.on_ground || self.fuel_unlimited { return 0; }
+                self.fuel = self.s.fuel_capacity;
+                self.mass = self.zfw + self.fuel;
+                return 1;
+            }
         }
         ret = ret.min(-1);
         self.gear_handle_down = self.sys.gear_handle_down;
@@ -1665,7 +1671,7 @@ pub enum CrashKind { Ground = 0, Obstacle = 1, Num = 2 }
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Action { Emergency = 0, FireHandle, EngineRestart, ApuStart, GearAlternate, Gear, FlapsDown, FlapsUp, Speedbrake, Reverser, Canopy, Lights, Autopilot, Nav, UnlimitedFuel }
+pub enum Action { Emergency = 0, FireHandle, EngineRestart, ApuStart, GearAlternate, Gear, FlapsDown, FlapsUp, Speedbrake, Reverser, Canopy, Lights, Autopilot, Nav, UnlimitedFuel, Refill }
 
 /// `reset(start)`: { x, z, heading (rad), altitude? (m MSL → airborne), speed? }.
 #[derive(Clone, Copy, Debug, Default)]

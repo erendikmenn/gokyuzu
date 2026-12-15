@@ -143,7 +143,7 @@ export const HE_WARN_NAMES = ['stall', 'overspeed', 'gear', 'bank', 'sinkRate', 
 export const HE_ACTIONS = ['nav', 'autopilot', 'lights', 'canopy', 'sas', 'afcs', 'stabilator', 'emergency', 'fireHandle', 'unlimitedFuel'];
 /** fixedwing.rs `Action` order. */
 export const FW_ACTIONS = ['emergency', 'fireHandle', 'engineRestart', 'apuStart', 'gearAlternate', 'gear', 'flapsDown', 'flapsUp',
-  'speedbrake', 'reverser', 'canopy', 'lights', 'autopilot', 'nav', 'unlimitedFuel'];
+  'speedbrake', 'reverser', 'canopy', 'lights', 'autopilot', 'nav', 'unlimitedFuel', 'refill'];
 /** failures.rs `Kind` order. */
 export const FAIL_KINDS = ['engine', 'engineAll', 'fire', 'hydraulic', 'gear', 'tailRotor'];
 /** failures.random.mode codes. */

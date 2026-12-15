@@ -504,6 +504,12 @@ export class FixedWingModel {
         this.ap.toggle(); break;
       case 'nav': this.engageNav(); break;
       case 'unlimitedFuel': this._fuelUnlimited = true; return true;   // (until the next reset)
+      case 'refill':
+        // One reward per completed pickup. The model owns both readouts.
+        if (!this.fighter || this.onGround || this._fuelUnlimited) return false;
+        this.fuel = spec.mass.fuelCapacity;
+        this.mass = this._zfw + this.fuel;
+        return true;
       default: break;
     }
     // readouts that change immediately with the lever / switch

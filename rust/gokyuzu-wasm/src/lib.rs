@@ -538,9 +538,9 @@ pub unsafe extern "C" fn gk_fw_step(h: *mut FwHandle, dt: f64, pitch: f64, roll:
 /// Valid handle.
 #[no_mangle]
 pub unsafe extern "C" fn gk_fw_command(h: *mut FwHandle, action: u32) -> i32 {
-    const A: [Action; 15] = [Action::Emergency, Action::FireHandle, Action::EngineRestart, Action::ApuStart, Action::GearAlternate,
+    const A: [Action; 16] = [Action::Emergency, Action::FireHandle, Action::EngineRestart, Action::ApuStart, Action::GearAlternate,
         Action::Gear, Action::FlapsDown, Action::FlapsUp, Action::Speedbrake, Action::Reverser, Action::Canopy, Action::Lights,
-        Action::Autopilot, Action::Nav, Action::UnlimitedFuel];
+        Action::Autopilot, Action::Nav, Action::UnlimitedFuel, Action::Refill];
     let hd = fw(h);
     hd.model.events.clear();
     let r = match A.get(action as usize) { Some(&a) => hd.model.command(a) as i32, None => -128 };

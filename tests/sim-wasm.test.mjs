@@ -401,6 +401,28 @@ HSCEN.push({ name: 'unlimited fuel', start: () => ({ x: 0, z: 0, heading: 0.3, a
   pilot: (i, inp) => { inp.throttle = 0.8; inp.pitch = 0; inp.roll = 0; }, secs: 60,
   expect: (ev, m) => Object.is(m.fuel, m.spec.mass.fuel) && m.engines.some((e) => e.fuelFlow > 0), expectWhat: 'the start fuel kept with fuel flowing' });
 for (const sc of HSCEN) runScenario('uh60', sc, true);
+// Arcade reward goes through the same command in JS and WASM. No model
+// replacement or position reset, and repeated delivery cannot overfill.
+for (const id of IDS) {
+  const spec = SPECS[id], {fuelCapacity, typical, fuelTypical} = spec.mass;
+  const eligible = spec.category === 'fighter';
+  const air = { x:0, z:0, heading:.34, altitude:1400, speed:spec.spawnSpeed };
+  const opts = { fuel:fuelCapacity*.4, mass:typical-fuelTypical+fuelCapacity*.4 };
+  for (const [kind, m] of [['js', createFixedWingModel(spec)], ['wasm', createWasmFixedWing(fdm, spec)]]) {
+    m.reset(air, world, opts);
+    const fuel = m.fuel, mass = m.mass, p = m.position.clone();
+    const ok = m.command('refill') === eligible && m.command('refill') === eligible;
+    const target = eligible ? fuelCapacity : fuel;
+    check(id+' '+kind+' in-flight refill', ok && fuel === opts.fuel && m.fuel === target &&
+      Math.abs(m.mass-(mass-fuel+target)) < 1e-8 && p.equals(m.position), [m.fuel, target, m.mass].join(' '));
+    m.reset(air, world, opts);
+    m.command('unlimitedFuel');
+    check(id+' '+kind+' unlimited practice', m.command('refill') === false && m.fuel === fuel && m.mass === mass);
+    m.reset({x:0,z:0,heading:0}, world, opts);
+    check(id+' '+kind+' no pickup on runway', m.onGround && m.command('refill') === false && m.fuel === fuel);
+    m.dispose?.();
+  }
+}
 // 'unlimitedFuel' lasts until the next reset (a mission after a free flight burns fuel again), both sides
 for (const id of ['f16', 'uh60']) {
   const heli = id === 'uh60';
