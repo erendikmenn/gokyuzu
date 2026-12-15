@@ -1,0 +1,43 @@
+# Gökyüzü deneme sürümü
+
+Bu dalda Türkiye haritası, KAAN, F-35A, tek oyunculu Dogfight ve özel uçuş odaları bulunuyor. Herkese açık sürümle aynı özellikleri içermeyebilir. Menüdeki sekiz uçak F-16C, F-22A, NF-5A, KAAN, F-35A, A320neo, 737-800 ve UH-60M.
+
+## Şehirlerarası uçuş
+
+**Türkiye** haritasında İstanbul, Ankara veya İzmir’de bir başlangıç seç. Başka bir şehri varış olarak seçtiğinde uçuş haritası rotayı hazırlar. Uçuş sırasında **J** haritayı açar. Hazır rotayı takip etmek için havada **O** veya ekrandaki **AP** düğmesini kullan. **Yakın piste in** bulunduğun yere yakın uygun bir piste yaklaşma başlatır. Uzaktaki varışının kaydı haritada kalır.
+
+Başlangıç için İstanbul, Sabiha Gökçen, Atatürk, Esenboğa ve Adnan Menderes havalimanlarını kullanabilirsin. Bölgeler aynı sahneye kademeli yüklenir. Şehirlerin merkezi daha ayrıntılıdır. Şehirler arasındaki arazi daha seyrek işlenmiştir. Ankara'da [Anıtkabir ve Aslanlı Yol](../../tools/geo/tr/ANITKABIR.md), İzmir'de [Konak Meydanı, Saat Kulesi ve iskele](../../tools/geo/tr/KONAK.md) için özel modeller var.
+
+## Kokpit ve sesler
+
+**T** kokpit ve dış görünüm arasında geçiş yapar. **G** iniş takımını, **F** ve **V** flap kademelerini, **K** hava frenini kontrol eder. Yerde **B** tekerlek frenini uygular. **M** sesi açıp kapatır. [Mekanik seslerin](../audio/mekanik-sesler.md) başlangıç ve bitişi modeldeki hareketi izler.
+
+[KAAN](../../tools/assets/kaan/README.md) ve [F-35A](../../tools/assets/f35/README.md) bu oyun için çizildi. Fotoğraflar görsel referanstır. Kadranlar ve ekranlar oyun verilerini gösterir. Yaklaşırken kamera panelin üzerinden pisti gösterecek şekilde kademeli yükselir.
+
+## GÖK-01
+
+Serbest uçuşta jet seçip yüksel. Tek oyunculu uçuşta **F2**, çevrimiçi odada **F4**, telefonda **İKMAL** ile [GÖK-01](../../tools/assets/gok01/README.md) çağrılır. Aynı düğme çağrıyı iptal eder. Bir görev takip ediyorsan önce onu bitir veya takibi bırak.
+
+Tanker, talebin geldiği anda kalan rota noktalarını kopyalar. Rota yoksa uçağının ilerlediği yönde belirir. Çağrıdan sonra rotayı değiştirirsen yeni rotaya göre buluşmak için çağrıyı iptal edip yenile. Harita ve küçük göstergedeki turkuaz simgeden tankerin yerini takip et. Altı saniye boyunca halkanın içinde kalınca depo bir kez dolar ve tanker uzaklaşır. Kısa süre dışına çıkarsan sayaç bekler, daha uzun sürede azalır. Oyunu duraklattığında sayaç da durur.
+
+İkmal sırasında görev puanı kaydedilmez. Depo dolduktan sonra bu kısıtlama uçuşu yeniden başlatana kadar sürer. Sınırsız yakıtla ve çevrimiçi odada yalnızca prova yapılır. Tanker sadece çağıran kişinin ekranındadır. Yolcu uçakları, helikopter, görevler ve düellolarda çağrı bulunmaz.
+
+## Tek oyunculu ve çevrimiçi oyun
+
+**Dogfight** menüsünden bir bölge ve zorluk seçebilirsin. Karşıdaki uçak çemberdeyken **Boşluk** ışık verir. **Enter** kısa süreli kalkanı açar. Telefonda otomatik ışık seçeneği bulunur.
+
+**Çevrimiçi → Oda kur** ile özel bir oda aç. Diğer pilotlar **Kodla katıl** üzerinden girebilir. Kodu yalnızca birlikte uçmak istediğin kişilere ver. Serbest uçuşta sekiz pilota kadar aynı haritada uçulabilir. **F2** pilot listesini açar. Türkiye'de **Ortak varış** aynı rotayla başlamanı sağlar. **Işık düellosu** iki oyunculudur. Skor, süre ve yeniden maç isteği sunucuda tutulur. [Oda kurulumu ve hizmet sınırları](../online/rooms.md) ayrı belgede yer alır.
+
+## Geliştirici kontrolü
+
+Yerel oyun sunucusunu `node tools/serve.mjs 8000 --loopback --online` ile çalıştır. Derlenmiş modeller ve bölgesel veri paketleri gerekir. Başka bir terminalde aşağıdaki kontrolleri çalıştırabilirsin.
+
+```sh
+node tools/assets/test-airliner-gear.mjs
+node tests/airshow-sight.mjs 8000 --land
+node tests/tr-flight.mjs
+node tools/qa/refuel.mjs http://127.0.0.1:8000/ --aircraft kaan --fdm wasm --cockpit
+node tools/qa/refuel.mjs http://127.0.0.1:8000/ --aircraft f35 --phone --webkit --night --sim thread
+node tools/qa/online.mjs http://127.0.0.1:8000/ --case regional
+node tools/qa/duel.mjs http://127.0.0.1:8000/ --webkit
+```

@@ -7,6 +7,8 @@ and phones.
 
 ▶ **Play:** <https://fs.erenailab.com> · [Türkçe](#türkçe)
 
+This branch also contains a [staging preview](docs/flight/staging-ucuslari.md) with the Türkiye map, eight aircraft, GÖK-01 and [private multiplayer rooms](docs/online/rooms.md). The public release is described below.
+
 | | |
 |---|---|
 | ![15 Temmuz Şehitler Köprüsü over the Bosphorus](docs/screenshots/istanbul-bogaz-15-temmuz.webp) | ![Sultanahmet and the historic peninsula](docs/screenshots/istanbul-sultanahmet.webp) |
@@ -304,6 +306,8 @@ follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems priv
 arazisi, uydu ve hava fotoğrafları üzerinde uçulur. Kurulum gerektirmez; bilgisayarda, tablette ve telefonda çalışır.
 
 ▶ **Oyna:** <https://fs.erenailab.com>
+
+Bu dalın [deneme sürümü kılavuzunda](docs/flight/staging-ucuslari.md) Türkiye haritası, sekiz uçak, GÖK-01 ve özel uçuş odaları anlatılıyor. Aşağıdaki tanıtım herkese açık sürüm içindir.
 
 ### Özellikler
 
