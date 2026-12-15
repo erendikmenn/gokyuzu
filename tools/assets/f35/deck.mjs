@@ -164,7 +164,7 @@ function bezel(a, m) {
 function screen(a) {
   const n = a.node('screen_wide', [0, SCR.y, SCR.z]);
   const h = SCR.half;
-  a.quad(n, 'screen', PAL.white, [rk(-h, -1), rk(h, -1), rk(h, 1), rk(-h, 1)]); // BL BR TR TL, +Z
+  a.quad(n, 'screen', '#08111b', [rk(-h, -1), rk(h, -1), rk(h, 1), rk(-h, 1)]); // dark until the live panel is bound
 }
 
 function lowerDash(a, m) {
