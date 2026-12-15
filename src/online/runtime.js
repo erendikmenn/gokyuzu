@@ -6,11 +6,13 @@ import { createFleet, displayPaint } from './remote.js';
 import { flightOverlay } from './overlay.js';
 import { tagOverlay } from './tag.js';
 import { nearSpawn } from './spawns.js';
+import { mapPilots } from './map-pilots.js';
 
 export function createOnline(ctx) {
   const { state, session, audio, input, resetFlight, goToMenu } = ctx;
   const tag = session.setup.mode === 'tag';
   const fleet = createFleet(ctx);
+  const traffic = tag ? null : mapPilots(ctx, fleet.seats);
   const hud = flightOverlay({ ...ctx, fleet, regroup, leave });
   const game = tag ? tagOverlay({ ...ctx, leave, shield, ready, hud }) : null;
   const paint = displayPaint(session.plane, state.liveryName);
@@ -30,6 +32,7 @@ export function createOnline(ctx) {
     input.setExtraBindings([]);
     if (muted) audio.setPaused(false, 'mission');
     hud.dispose();
+    traffic?.dispose();
     fleet.dispose();
     if (!tag) state.online = null;
   }
@@ -163,6 +166,7 @@ export function createOnline(ctx) {
       session.sendPose(f, flags, now, paint);
     }
     fleet.update(now, f.position);
+    traffic?.update(now);
     const hidden = blocked || (state.hud.mode === 'off' && (!tag || playing));
     hud.update(now, hidden);
     if (tag && !hidden) game.update();

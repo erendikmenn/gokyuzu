@@ -237,6 +237,7 @@ export function createNavMap({ hud, route }) {
 
   // ---------------------------------------------------------------- state
   let isOpen = false, flight = null, def = null, world = null, category = 'airliner';
+  let traffic = null;
   let W = 0, H = 0, dpr = 1;
   const view = { cx: 0, cz: -9000, s: 0.03 };
   let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, loadingTiles = false;
@@ -909,6 +910,7 @@ export function createNavMap({ hud, route }) {
     drawRoute(ctx, route, X, Y, { big: true, selectedId: sel && sel.type === 'wpt' ? sel.id : null, hoverId: hover && hover.type === 'wpt' ? hover.id : null, low, speedText, width: W - 52, height: H - 70 });
     if (f && f.position) {
       const px = X(f.position.x), py = Y(f.position.z);
+      if (traffic) traffic(ctx, X, Y, W, H);
       const gs = f.velocity ? Math.hypot(f.velocity.x, f.velocity.z) : 0;
       if (gs > 3) {
         // one minute ahead along the present track
@@ -1051,7 +1053,11 @@ export function createNavMap({ hud, route }) {
     /** Test hook: client (page) coordinates of a world point on the open map. */
     project(x, z) { const r = cv.getBoundingClientRect(); return { x: r.left + X(x), y: r.top + Y(z) }; },
     /** HUD minimap hook: the route over the minimap (projection of the minimap). */
-    drawMinimapOverlay(c, PX, PY) { if (route.waypoints.length) drawRoute(c, route, PX, PY, { big: false }); },
+    setTrafficOverlay(draw) { traffic = draw; dirty = true; },
+    drawMinimapOverlay(c, PX, PY) {
+      if (route.waypoints.length) drawRoute(c, route, PX, PY, { big: false });
+      if (traffic) traffic(c, PX, PY);
+    },
   };
   if (hud && hud.mountMap) hud.mountMap(root);
   else if (hud && hud.mountLayer) hud.mountLayer(root);

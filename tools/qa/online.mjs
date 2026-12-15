@@ -207,6 +207,12 @@ async function check(name, browsers) {
         return peer?.position.toArray().some((n, k) => Math.abs(n - initial[k]) > 15);
       }, start);
       await shoot('flight');
+      await host.keyboard.press('j');
+      await host.waitForFunction(() => window.__game.navMap.isOpen);
+      await host.waitForTimeout(420);
+      await shoot('map');
+      await host.keyboard.press('j');
+      await host.waitForFunction(() => !window.__game.navMap.isOpen);
       await host.waitForTimeout(1500);
       await host.locator('.gko-chip').click();
       await host.locator('.gko-roster button').click();
