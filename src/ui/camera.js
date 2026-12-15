@@ -62,6 +62,7 @@ export function createCameraRig(camera, dom, world) {
   let cockpitFov = 70, cockpitFovT = 70;
   const headOff = new THREE.Vector3(), headVel = new THREE.Vector3(), headTarget = new THREE.Vector3();
   const cockpitEyeOffset = new THREE.Vector3();  // final displacement from eye.pilot in aircraft coordinates, metres
+  let approachLift = 0, approachBlend = 0;
   let lookBackOn = false, lookBackT = 0;
 
   // orbit
@@ -427,22 +428,41 @@ export function createCameraRig(camera, dom, world) {
     const g = Number.isFinite(f.gForce) ? f.gForce : 1;
     const gPitch = clamp(-(g - 1) * 0.0045, -0.03, 0.012);
 
-    // neck pivot 10 cm behind the eyes + lean to the side when looking far back
+    // The two deep airshow instrument hoods hide the runway on final. Sit
+    // higher and slightly back to keep the panel in view as well. Ease
+    // back to the normal eye position for a side or rearward glance.
     const ay = Math.abs(hYaw);
+    let raised = 0;
+    if (approachLift) {
+      let target = 0;
+      if (!f.onGround && !f.crashed && f.gear > 0.8) {
+        if (f.assist?.app?.stage === 'final') target = 1;
+        else if (f.agl < 750) {
+          target = smoothstep(0.1, 1.5, -vel.y) * (1 - smoothstep(550, 750, f.agl));
+          // Keep the view steady as a manual flare arrests the descent.
+          if (!snap && f.agl < 30 && vel.y < 1) target = Math.max(target, approachBlend);
+        }
+      }
+      approachBlend += (target - approachBlend) * (snap ? 1 : damp(target > approachBlend ? 3 : 1.4, dt));
+      raised = approachBlend * (1 - smoothstep(0.5, 1.3, Math.max(ay, Math.abs(hPitch))));
+    }
+    // neck pivot 10 cm behind the eyes + lean to the side when looking far back
+    const pitch = hPitch - raised * 3 * DEG;
     const lean = smoothstep(1.3, 2.6, ay) * 0.11 * Math.sign(hYaw);
     tmp.set(0, 0, -0.1);
-    eul.set(hPitch, hYaw, 0, 'YXZ');
+    eul.set(pitch, hYaw, 0, 'YXZ');
     qA.setFromEuler(eul);
     tmp.applyQuaternion(qA);
-    tmp.z += 0.1;
+    tmp.z += 0.1 + raised * 0.06;
     tmp.x -= lean;
     tmp.add(headOff);
+    tmp.y += raised * approachLift;
     tmp.x += noise(time, 9.2) * 0.003 * sh;
     tmp.y += noise(time, 2.6) * 0.004 * sh;
     cockpitEyeOffset.copy(tmp);
     pos.copy(eye).add(cockpitEyeOffset).applyQuaternion(Q).add(P);
     camera.position.copy(pos);
-    eul.set(hPitch + gPitch + rx, hYaw + ry, rz, 'YXZ');
+    eul.set(pitch + gPitch + rx, hYaw + ry, rz, 'YXZ');
     qA.setFromEuler(eul);
     camera.quaternion.copy(Q).multiply(qA);
     setLens(NEAR_IN, cockpitFov);
@@ -777,6 +797,8 @@ export function createCameraRig(camera, dom, world) {
     names: CAMERA_NAMES,
     setMode,
     setAircraft(r, d, daylight = false) {
+      approachLift = d?.id === 'kaan' ? 0.125 : d?.id === 'f35' ? 0.14 : 0;
+      approachBlend = 0;
       daylightDeck = daylight && (d?.id === 'a320neo' || d?.id === 'b737');
       rig = r || null; def = d || null;
       category = (d && d.spec && d.spec.category) || (d && d.category) || 'airliner';
