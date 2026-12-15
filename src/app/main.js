@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
+import { preparePanels } from './flight-deck.js';
 import { createSFWorld } from '../world-sf/index.js';
 import { NIGHTFX } from '../world-sf/night.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
@@ -558,26 +559,83 @@ const rigView = {
  * arrives (a LOD stand-in hands it over to the full rig at the swap). Returns the load promise (null when deferred).
  */
 function setupCockpit(def) {
-  const loadCockpit = () => (avionics().then((m) => m.loadAvionicsFonts()).catch(() => {}), loader.loadGLTF(def.model.cockpitUrl)).then((g) => {
+  const loadCockpit = async () => {
+    const airliner = def.category === 'airliner';
+    const warm = airliner && quality.lazyCockpit && state.readyAt && !backend.isNode;
+    const active = () => state.def === def && !state.halted && cameraRig.view === 'cockpit';
+    const instruments = avionics().then(async m => {
+      m.loadAvionicsFonts();
+      if (warm) await preparePanels(def.model.displays, m.createDisplay, state.view, state.world, nextFrame,
+        texture => renderer.initTexture(texture), active);
+    }).catch(() => {});   // optional warm-up: bindDisplays retries an import failure
+    const g = await loader.loadGLTF(def.model.cockpitUrl);
+    if (warm) {
+      // Link only the incoming subtree before showing it. Its first visible
+      // frame should not pay for both a shader link and all the vertex buffers.
+      await nextFrame();
+      if (active() && !g.scene.parent) renderer.compileAsync(g.scene, camera, scene).catch(() => {});
+      // The first scene render would otherwise upload all the cockpit atlases too.
+      for (const texture of texturesIn(g.scene)) {
+        await nextFrame();
+        if (!active()) break;
+        try { renderer.initTexture(texture); } catch { break; }   // the normal renderer can retry
+      }
+      await instruments;
+    }
     const rig = state.rig;
     if (!rig || state.def !== def || rig.cockpitReady || g.scene.parent) return;   // (attached already / other aircraft)
     if (state.standIn && rig === state.standIn.rig) state.standIn.cockpit = { scene: g.scene, snap: snapshotNodes(g.scene) };
     attachCockpit(def, rig, g.scene);
-  }).catch((e) => console.warn('[app] cockpit', e));
+    if (airliner && !quality.lazyCockpit && !backend.isNode && quality.deviceClass === 'desktop') {
+      // Full-size desktop atlas uploads can exceed 40 MB on a single view
+      // switch. Only use spare idle slots; never run this on lazy devices.
+      if (!('requestIdleCallback' in window)) return;
+      const pending = [...texturesIn(g.scene)];
+      const prime = deadline => {
+        if (!pending.length || state.def !== def || state.halted || cameraRig.view === 'cockpit') return;
+        if (state.readyAt && !state.upgrade && deadline.timeRemaining() > 6) {
+          const texture = pending.shift();
+          if (!backend.textureReady(texture)) {
+            try { renderer.initTexture(texture); } catch { return; }
+          }
+        }
+        if (pending.length) requestAnimationFrame(() => window.requestIdleCallback(prime));
+      };
+      if (pending.length) window.requestIdleCallback(prime);
+    }
+  };
+  const load = () => loadCockpit().catch((e) => console.warn('[app] cockpit', e));
   // robustness hook: memory-limited devices (quality.lazyCockpit) fetch it only when the cockpit view is first entered
-  if (quality.lazyCockpit && cameraRig.view !== 'cockpit') { state.loadCockpit = loadCockpit; return null; }
+  if (quality.lazyCockpit && cameraRig.view !== 'cockpit') {
+    state.loadCockpit = load;
+    // Warm the shared drawing code and fonts during cruise. The memory-heavy
+    // deck GLB, canvases and textures stay lazy, including on iOS.
+    if (def.category === 'airliner' && !navigator.connection?.saveData) {
+      const warmFonts = () => {
+        if (state.loadCockpit === load && state.def === def && !state.halted)
+          avionics().then(m => m.loadAvionicsFonts()).catch(() => {});
+      };
+      setTimeout(() => {
+        if ('requestIdleCallback' in window) window.requestIdleCallback(warmFonts, { timeout: 3000 });
+        else warmFonts();
+      }, 1800);
+    }
+    return null;
+  }
   state.loadCockpit = null;
-  return loadCockpit();
+  return load();
 }
 function attachCockpit(def, rig, cockpitScene) {
   if (state.world?.environment?.daylight && def.category === 'airliner') prepareDaylightDeck(cockpitScene);
   rig.attachCockpit(cockpitScene);
   state.cockpitGen = (state.cockpitGen || 0) + 1;   // (the night panel dimming rescans: a new deck to dim)
   setupShadows(cockpitScene);
-  bindDisplays(def, rig);
-  // the first switch to the cockpit view without shader compiles (after the rig's next update, which may adjust shadow
-  // flags); its textures still upload on the first cockpit frame (a background upload would stall a random frame)
-  afterFrames(2, () => { if (state.rig === rig) compileInScene(cockpitScene).catch(() => {}); });
+  bindDisplays(def, rig, def.category === 'airliner');
+  // Compile only the new deck after its rig has set shadow flags. Skip the
+  // redundant walk when the first cockpit frame has already compiled it.
+  afterFrames(2, () => {
+    if (state.rig === rig && (def.category !== 'airliner' || cameraRig.view !== 'cockpit')) compileInScene(cockpitScene).catch(() => {});
+  });
 }
 /** Local transforms, visibility and screen UVs of a freshly loaded cockpit, to give a second rig the same starting point. */
 function snapshotNodes(root) {
@@ -805,7 +863,7 @@ function setupShadows(root) {
 // fetched when a cockpit's displays are bound (the start bundle is smaller; from the cache it resolves in a few ms).
 let avionicsP = null;
 const avionics = () => avionicsP || (avionicsP = import('../avionics/index.js').catch((e) => { avionicsP = null; throw e; }));
-function bindDisplays(def, rig) {
+function bindDisplays(def, rig, inDeck = false) {
   const list = Object.entries(def.model.displays || {});
   if (!list.length) return;
   avionics().then(({ createDisplay }) => {
@@ -821,7 +879,9 @@ function bindDisplays(def, rig) {
       state.displays.push({ display, mesh });
       added++;
     }
-    if (added) compileInScene(rig.object).catch(() => {});   // the screen materials before their first frame
+    // Detached cockpits get one subtree compile in attachCockpit. Walking the
+    // entire exterior here as well stalls the very frame that changes view.
+    if (added && !inDeck) compileInScene(rig.object).catch(() => {});
   }).catch((e) => { if (!isNetworkError(e)) console.warn('[app] avionics', e); });
 }
 
