@@ -41,6 +41,11 @@ export function radioModeFrom(st) {
   return 'on';
 }
 
+// The existing Turkish recordings include three İstanbul towers. Outside their
+// area only the exchanges without a city, runway or local frequency are usable.
+export const radioPackId = map => map === 'tr' ? 'ist' : map;
+const REGIONAL_BACKGROUND = [1, 2, 3, 4];  // bg2..bg5 in radio_ist
+
 /** Runway ends of a parsed runways.json: [{ icao, ident, x, z, hdg, len, width, dx, dz }]. */
 export function runwayEnds(runways) {
   const out = [];
@@ -109,14 +114,16 @@ function nearRunway(ends, x, z, m) {
  *   inp: { onGround, gs (m/s), agl (ft), vs (fpm), x, z, hdg (deg), track (deg), apOn, dead }
  *   setMode('on' | 'low' | 'off'), reset(t), state (debug)
  */
-export function createAtcLogic({ map, runways, category = 'airliner', aircraft = '', livery = '', mode = 'on', rng = radioRng() } = {}) {
+export function createAtcLogic({ map: region, runways, category = 'airliner', aircraft = '', livery = '', mode = 'on', rng = radioRng() } = {}) {
+  const map = radioPackId(region);
   const S = STATIONS[map];
-  const ends = runwayEnds(runways);
+  const ends = runwayEnds(runways).filter(e => region !== 'tr' || S.airports[e.icao]);
   if (!PILOT_ROLE[category]) category = 'airliner';
   const sign = pickCallsign(map, { category, aircraft, livery }, rng);
   const PR = PILOT_ROLE[category];
   const caps = radioCaptions(map, ends);
   const bg = BACKGROUND[map] || [];
+  const localBackground = bg.map((_, i) => i);
   let st;
   const reset = (t = 0) => {
     st = {
@@ -145,6 +152,12 @@ export function createAtcLogic({ map, runways, category = 'airliner', aircraft =
     if (inp.dead) { reset(t); return out; }
     // respawn / teleport: a jump of more than 2 km between steps starts over (no stale clearances)
     if (st.lastX != null && Math.hypot(inp.x - st.lastX, inp.z - st.lastZ) > 2000) reset(t);
+    if (region === 'tr') {
+      const local = ends.some(e => (e.x-inp.x)**2 + (e.z-inp.z)**2 < 65000**2);
+      // Reset clears the player's pending speech queue on a sector change.
+      if (st.local != null && st.local !== local) reset(t);
+      st.local = local;
+    }
     st.lastX = inp.x; st.lastZ = inp.z; st.lastT = t;
     const grace = t - st.t0 < 3;
     const ground = !!inp.onGround;
@@ -252,9 +265,11 @@ export function createAtcLogic({ map, runways, category = 'airliner', aircraft =
           st.nextBg = t + 45 + 50 * rng();
           return out;
         }
-        let i = Math.floor(rng() * bg.length);
-        for (let k = 0; k < bg.length && st.recentBg.includes(i); k++) i = (i + 1) % bg.length;
-        st.recentBg.push(i); if (st.recentBg.length > Math.min(4, bg.length - 1)) st.recentBg.shift();
+        const pool = st.local === false ? REGIONAL_BACKGROUND : localBackground;
+        let p = Math.floor(rng() * pool.length);
+        for (let k = 0; k < pool.length && st.recentBg.includes(pool[p]); k++) p = (p + 1) % pool.length;
+        const i = pool[p];
+        st.recentBg.push(i); if (st.recentBg.length > Math.min(4, pool.length - 1)) st.recentBg.shift();
         out.push({ kind: 'bg', prio: 0, tx: bg[i].map(([role], j) => {
           const id = `bg${i + 1}_${j + 1}`;
           return { role: role === 'ctl' ? 'ctl' : 'bg', ids: [id], who: role === 'ctl' ? 'atc' : 'bg', cap: caps.get(id) || '' };

@@ -120,3 +120,7 @@ The browser streaming test moves the game camera and parked flight between citie
 node tests/tr-stream.mjs 5173
 node tests/tr-stream.mjs 5173 --mobile
 ```
+
+## Radio
+
+The regional map shares the game’s existing Turkish ATC recordings. The three İstanbul towers retain their normal clips. Beyond local coverage, including both new fields, the radio uses only background exchanges and traffic reports that name no city, runway or local frequency. Ankara and İzmir have no bespoke tower recordings. No new voices are generated. Run `node tests/tr-radio.test.mjs` to check the clip choices at each runway end.
