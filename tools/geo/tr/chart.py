@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 from scipy import ndimage as nd
 
-from common import REGION, ROOT, OUT, dump
+from common import REGION, ROOT, CACHE, dump
 from rasters import BASE
 
 
@@ -36,7 +36,7 @@ def main():
     chart *= (.52 + .46*tone + hillshade*.58)[:, :, None]
     chart += .23*sat
     # Major roads and built-up centres use the same spectral encoding as the night layer.
-    night = OUT/'terrain'
+    night = CACHE
     m = json.loads((night/'night_lights.json').read_text())
     if m['box'][:2] != [x0, z0]:
         raise ValueError('Rebuild night lighting for these map bounds')

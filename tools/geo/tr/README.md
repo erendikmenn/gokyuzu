@@ -47,8 +47,11 @@ python tools/geo/tr/rasters.py
 python tools/geo/tr/test_rasters.py
 python tools/geo/tr/surface.py
 python tools/geo/tr/imagery.py
-GEO_REGION=tr python tools/geo/night_lights.py "$TR_PBF" --size 4096
+GEO_REGION=tr python tools/geo/night_lights.py "$TR_PBF" --size 4096 --out "${TR_CACHE:-data/tr/_cache}/night_lights.png"
+GEO_REGION=tr python tools/geo/tr/night.py
 ```
+
+The night texture uses four quadrants. One covers the regional routes, and three carry the denser İstanbul, Ankara and İzmir street lighting at 31.3, 21 and 20 metres per pixel. The city borders blend into the regional background during the bake. Night mode uses one texture sampler. Mobile devices get a half-size texture.
 
 ## Height and water streaming
 
@@ -88,6 +91,7 @@ python tools/geo/tr/package.py
 node tools/assets/packs.mjs --maps tr --check
 node tests/tr-city.test.mjs
 node tests/tr-landmarks.test.mjs
+node tests/tr-night.test.mjs
 ```
 
 Run this last step again after rebuilding a pin or city pack. It joins the small indices and preserves the existing shared shader, tree, airport and façade resources. Publish `assets/tr/` alongside the original assets. The normal distribution builder skips all private build caches.
@@ -119,6 +123,8 @@ The browser streaming test moves the game camera and parked flight between citie
 ```sh
 node tests/tr-stream.mjs 5173
 node tests/tr-stream.mjs 5173 --mobile
+node tests/tr-stream.mjs 5173 --night
+node tests/tr-stream.mjs 5173 --night --mobile
 ```
 
 ## Radio

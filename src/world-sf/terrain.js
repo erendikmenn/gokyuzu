@@ -246,8 +246,15 @@ export async function createTerrain(ctx) {
   if (terrainMaterialState.night) {
     shared.uNightTex = { value: blackTexture() };
     shared.uNightXform = { value: new THREE.Vector4(0, 0, 0, 0) };
-    // (a network error is not retried: the ground stays dark; the result is still reported for checks / perf records)
-    loadNightGround(BASE, renderer, shared, ctx.quality && ctx.quality.deviceClass).catch((e) => { globalThis.__gkNightGround = { state: 'error', w: 0, h: 0, message: String(e && e.message || e) }; });
+    if (ctx.map?.nightAtlas) shared.uNightInsets = { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 0, 0)) };
+    const device = ctx.quality?.deviceClass;
+    const mobile = (device === 'phone' || device === 'tablet') && ctx.packs?.terrain?.nightSmall;
+    // The phone pack is already at the upload size. Decode it once without a
+    // further reduction. A missing optional pair falls back to the main pair.
+    const lights = mobile
+      ? loadNightGround(ctx.assets + mobile, renderer, shared, null).then(t => t || loadNightGround(BASE, renderer, shared, device))
+      : loadNightGround(BASE, renderer, shared, device);
+    lights.catch((e) => { globalThis.__gkNightGround = { state: 'error', w: 0, h: 0, message: String(e && e.message || e) }; });
   }
   waterP.then((bmp) => {
     if (bmp && !disposed) {

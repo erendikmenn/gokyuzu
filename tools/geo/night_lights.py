@@ -35,6 +35,30 @@ ROADS = {
 }
 
 
+def encode_lights(layers, bcount):
+    """Merge the supersampled road channels with soft residential light."""
+    N = len(bcount)
+    out = np.zeros((N, N, 3), np.float32)
+    for (ch, w, lw), img in layers.items():
+        arr = np.asarray(img.resize((N, N), Image.BOX), np.float32) / 255.0 * w
+        k = 0 if ch == 'R' else 1
+        out[:, :, k] = np.maximum(out[:, :, k], arr)
+    for k in (0,):   # light spill around the sodium lamps (~1 cell); none for the LED arterials (wide coastal
+                     # roads would smear into a milky band at the 31 m cell size; LED optics are full cut-off anyway)
+        img = Image.fromarray((np.clip(out[:, :, k], 0, 1) * 255).astype(np.uint8))
+        spill = np.asarray(img.filter(ImageFilter.GaussianBlur(1.2)), np.float32) / 255.0
+        out[:, :, k] = np.clip(np.maximum(out[:, :, k], 0.0) * 0.75 + spill * 0.6, 0, 1)
+    dens = np.log1p(bcount) / math.log1p(max(4.0, np.percentile(bcount[bcount > 0], 98) if np.any(bcount) else 4.0))
+    img = Image.fromarray((np.clip(dens, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5))
+    out[:, :, 0] = np.clip(out[:, :, 0] + 0.2 * np.asarray(img, np.float32) / 255.0, 0, 1)
+    out[:, :, 2] = 0.0
+    # a dark 1-texel frame: the texture clamps to its edge and the terrain root is ~2x the box, so a lit edge texel
+    # would stretch into a light strip tens of km long (the shader also zeroes samples outside the box)
+    out[0, :, :] = out[-1, :, :] = out[:, 0, :] = out[:, -1, :] = 0.0
+    out = np.sqrt(np.clip(out, 0, 1))   # (sqrt-encoded)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('pbf')
@@ -96,24 +120,7 @@ def main():
                 nb += 1
     print(f'read {nroads} roads, {nb} buildings in {time.time() - t0:.0f} s')
 
-    out = np.zeros((N, N, 3), np.float32)
-    for (ch, w, lw), img in layers.items():
-        arr = np.asarray(img.resize((N, N), Image.BOX), np.float32) / 255.0 * w
-        k = 0 if ch == 'R' else 1
-        out[:, :, k] = np.maximum(out[:, :, k], arr)
-    for k in (0,):   # light spill around the sodium lamps (~1 cell); none for the LED arterials (wide coastal
-                     # roads would smear into a milky band at the 31 m cell size; LED optics are full cut-off anyway)
-        img = Image.fromarray((np.clip(out[:, :, k], 0, 1) * 255).astype(np.uint8))
-        spill = np.asarray(img.filter(ImageFilter.GaussianBlur(1.2)), np.float32) / 255.0
-        out[:, :, k] = np.clip(np.maximum(out[:, :, k], 0.0) * 0.75 + spill * 0.6, 0, 1)
-    dens = np.log1p(bcount) / math.log1p(max(4.0, np.percentile(bcount[bcount > 0], 98) if nb else 4.0))
-    img = Image.fromarray((np.clip(dens, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.5))
-    out[:, :, 0] = np.clip(out[:, :, 0] + 0.2 * np.asarray(img, np.float32) / 255.0, 0, 1)
-    out[:, :, 2] = 0.0
-    # a dark 1-texel frame: the texture clamps to its edge and the terrain root is ~2x the box, so a lit edge texel
-    # would stretch into a light strip tens of km long (the shader also zeroes samples outside the box)
-    out[0, :, :] = out[-1, :, :] = out[:, 0, :] = out[:, -1, :] = 0.0
-    out = np.sqrt(np.clip(out, 0, 1))   # (sqrt-encoded)
+    out = encode_lights(layers, bcount)
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8), 'RGB').save(a.out, optimize=True)
     meta = {'box': list(box[:2]) + [box[0] + span, box[1] + span], 'size': N, 'cell': span / N,

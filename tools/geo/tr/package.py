@@ -77,6 +77,7 @@ def main():
     packs = read(OUT/'packs.json')
     packs['terrain'] = dict(waterDepthSmall='terrain/packs/water_depth_2048.png',
                             waterDepthTiny='terrain/packs/water_depth_1024.png',
+                            nightSmall='terrain/packs/night/',
                             pins='terrain/packs/pins/index.json')
     packs['airports'] = base['airports']
     packs['prewarm'] = '../ist/'+base['prewarm']
@@ -91,6 +92,8 @@ def main():
         row.update(tiles=tiles, trees=trees)
     joined = [BASE/'city/index.json', BASE/'city/trees/trees.json', BASE/'packs.json',
               CITY/'trees/region.json', OUT/'terrain/packs/pins/index.json', OUT/'terrain/water_depth.png']
+    for path in [OUT/'terrain', OUT/'terrain/packs/night']:
+        joined.extend([path/'night_lights.json', path/'night_lights.png'])
     rows = {str(f.relative_to(ROOT)): sig(f) for f in joined}
     packs['sourceParts']['region'] = rows
     packs['sources'].update(rows)
