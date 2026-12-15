@@ -233,10 +233,16 @@ export function createCameraRig(camera, dom, world) {
   }
   // resting head pitch in the cockpit: airliner/helicopter pilots glance down enough to see the main displays
   function restPitch() {
+    // The airshow jets' panoramic screens extend below the standard narrow
+    // glareshield. A gentle downward glance keeps both sill and horizon in view.
+    if (def?.id === 'kaan') return -6.5 * DEG;
+    if (def?.id === 'f35') return -5.4 * DEG;
     if (daylightDeck) return (def.id === 'b737' ? -15.5 : -12.8) * DEG;
     return category === 'airliner' ? -12 * DEG : category === 'helicopter' ? -8 * DEG : -2 * DEG;
   }
   function defaultCockpitFov() {
+    if (def?.id === 'kaan') return 73;
+    if (def?.id === 'f35') return 71;
     if (daylightDeck) return def.id === 'b737' ? 72 : 66;
     return category === 'fighter' ? 74 : category === 'helicopter' ? 76 : 70;
   }
