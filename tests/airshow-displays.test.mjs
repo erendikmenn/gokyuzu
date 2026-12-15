@@ -31,9 +31,19 @@ for (const type of ['airshow.wide', 'airshow.hud']) {
       assert.ok(labels.includes('2840 KG') && labels.includes('81%'));
       assert.equal(labels.includes('85%'), count === 2);
       assert.equal(labels.includes('MOTOR'), count === 1);
+      assert.ok(labels.includes('HARİTA') && labels.includes('TAKIM KAPALI'));
+      if (count === 2) assert.ok(labels.includes('MOTORLAR') && labels.includes('KG/H'));
       labels.length = 0;
       def.create({ w: 512 })(g, s, { nav });
       assert.ok(!labels.includes('MOTOR') && !labels.includes('MOT 1') && labels.includes('194'));
+      assert.ok(labels.includes(count === 2 ? 'KAAN' : 'F-35A'));
+    } else {
+      labels.length = 0;
+      def.create({ vw: 1613, vh: 1000, opts: {
+        boresight: .516, fovDeg: 24.4, eyeOffset: { x: -.027, y: .015 },
+      } })(g, s, { nav });
+      assert.ok(labels.includes('194') && labels.includes('10000') && labels.includes('1.0 G'));
+      assert.equal(stack, 0);
     }
   }
 }
