@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { Group } from 'three';
+import { Group, Mesh, MeshStandardMaterial, Texture } from 'three';
 import { loadAircraftDefinition } from '../src/aircraft/registry.js';
 import { AIRCRAFT_IDS } from '../src/sim/schema.js';
 import { DISPLAY_SPECS } from '../src/avionics/index.js';
@@ -27,7 +27,14 @@ for (const { name, position } of [...spec.contacts, { name: 'eye_pilot', positio
   marker.position.copy(position);
   scene.add(marker);
 }
+const filters = [[1024, 1, 1], [2048, 1, 2], [4096, 1, 4], [4096, 8, 8]].map(([width, initial, expected]) => {
+  const map = new Texture({ width });
+  map.anisotropy = initial;
+  scene.add(new Mesh(undefined, new MeshStandardMaterial({ name: 'skin', map })));
+  return { map, expected };
+});
 const rig = createRig(scene);
+for (const { map, expected } of filters) assert.equal(map.anisotropy, expected);
 assert.equal(rig.bounds.span, spec.span);
 assert.equal(rig.bounds.length, spec.length);
 assert.equal(rig.bounds.height, spec.height);

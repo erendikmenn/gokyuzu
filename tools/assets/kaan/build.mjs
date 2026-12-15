@@ -24,7 +24,7 @@ async function write(a, file, budget) {
 }
 
 const outside = new Airframe('exterior');
-outside.paint('skin', { texture: await skin(), rough: .59, metal: .21 });
+outside.paint('skin', { texture: await skin(), rough: .646, metal: .148 });
 form(outside, false);
 finish(outside, false);
 landingGear(outside);
