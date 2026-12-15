@@ -12,7 +12,7 @@ function check(...args) {
 }
 const g = {
   beginPath: check, rect: check, fillRect: check, strokeRect: check, arc: check, fill: check, stroke: check,
-  moveTo: check, lineTo: check, translate: check, rotate: check, clip: check, closePath: check,
+  moveTo: check, lineTo: check, translate: check, rotate: check, clip: check, closePath: check, strokeText: check,
   fillText(v, ...args) { labels.push(v); check(...args); },
   save() { stack++; }, restore() { stack--; assert.ok(stack >= 0); },
 };
@@ -30,6 +30,10 @@ for (const type of ['airshow.wide', 'airshow.hud']) {
     if (type === 'airshow.wide') {
       assert.ok(labels.includes('2840 KG') && labels.includes('81%'));
       assert.equal(labels.includes('85%'), count === 2);
+      assert.equal(labels.includes('MOTOR'), count === 1);
+      labels.length = 0;
+      def.create({ w: 512 })(g, s, { nav });
+      assert.ok(!labels.includes('MOTOR') && !labels.includes('MOT 1') && labels.includes('194'));
     }
   }
 }
