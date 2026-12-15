@@ -1,37 +1,7 @@
 // The named contacts are at static wheel height, in the same frame as the model.
 // Each tyre, recessed rim, spokes and studs form one rigid draw.
-const tau = 2 * Math.PI;
-const metallic = '#c1c7c8', rubber = '#23252b', graphite = '#40454c', white = '#e0e2dd';
-const X = [1, 0, 0];
-
-function tyre(a, node, center, r, w) {
-  const [x, y, z] = center;
-  const side = s => [x + s, y, z];
-  const around = (s, f, k) => [x + s, y + Math.cos(k) * r * f, z + Math.sin(k) * r * f];
-  const rod = (p, q, d, color, sides = 28) => a.rod(node, 'solid', color, p, q, d, { sides });
-  const ring = (s, f, d, color) => a.ring(node, 'solid', color, side(s), X, r * f, d, { sides: 28, rings: 6 });
-  for (const s of [-1, 1]) {
-    const profile = [[0, 1], [.58, .997], [.85, .947], [.98, .844], [1, .665], [.93, .602], [.8, .57]];
-    a.grid(node, 'solid', rubber, 36, profile.length - 1,
-      (u, v, i, j) => around(s * w * profile[j][0], profile[j][1], u * tau),
-      { wrapU: true, reverse: s < 0 });
-    ring(s * .935 * w, .652, .008, '#31343c');
-    ring(s * .95 * w, .58, .016, white);
-    ring(s * .953 * w, .505, .009, '#7c8489');
-    ring(s * .165 * w, .994, .0036, '#6b6a68');
-    ring(s * .489 * w, .99, .005, '#13141b');
-    rod(side(s * .7 * w), side(s * .91 * w), r * .569, '#7f8789');
-    rod(side(s * .917 * w), side(s * .963 * w), r * .435, graphite);
-    rod(side(s * .947 * w), side(s * 1.023 * w), r * .29, '#c2c8c1');
-    rod(side(s * 1.026 * w), side(s * 1.132 * w), r * .181, white);
-    rod(side(s * 1.137 * w), side(s * 1.195 * w), r * .117, graphite, 10);
-    for (let j = 0; j < 10; j++) {
-      const angle = tau * j / 10;
-      rod(around(s * .962 * w, .429, angle), around(s * .964 * w, .197, angle), r * .043, white, 6);
-      rod(around(s * 1.01 * w, .224, angle + .32), around(s * 1.07 * w, .224, angle + .32), r * .029, graphite, 6);
-    }
-  }
-}
+import { tyre } from '../lib/airshow-trim.mjs';
+const metallic = '#c1c7c8', graphite = '#40454c', white = '#e0e2dd';
 
 function door(a, side, main) {
   const tail = side > 0 ? 'R' : 'L';

@@ -7,6 +7,23 @@ import { NodeIO } from '@gltf-transform/core';
 import { KHRDracoMeshCompression } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import { Airframe, svgPng } from './lib/airframe.mjs';
+import { aviator, tyre } from './lib/airshow-trim.mjs';
+
+{
+  const model = new Airframe();
+  const a = model.node('first'), b = model.node('second', [1, 2, 3]);
+  aviator(model, a);
+  aviator(model, b, [1, 3.425, -3.69]);
+  assert.deepEqual(b.pivot, [1, 2, 3]);
+  for (const mat of ['solid', 'visor']) {
+    const p = a.groups.get(mat).p;
+    assert.ok(b.groups.get(mat).p.every((v, i) => Math.abs(v - p[i]) < 1e-6), 'eye offset and pivot agree');
+  }
+  const wheel = model.node('wheel', [1, 0, -3]);
+  tyre(model, wheel, wheel.pivot, .3, .111);
+  assert.equal(wheel.groups.size, 1);
+  assert.ok(wheel.groups.get('solid').p.every(Number.isFinite));
+}
 
 const tmp = await mkdtemp(path.join(os.tmpdir(), 'gk-airframe-'));
 try {
