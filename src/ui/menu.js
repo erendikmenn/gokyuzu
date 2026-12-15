@@ -316,7 +316,7 @@ const CSS = `
   background: rgba(9, 14, 25, .88); border: 1px solid rgba(255, 255, 255, .1);
   box-shadow: 0 24px 60px rgba(0, 0, 0, .35); overflow: hidden; }
 .gkm-side-top { padding: calc(14 * var(--u1)) calc(16 * var(--u1)) 0; }
-.gkm-maps { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .06); }
+.gkm-maps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .06); }
 .gkm-maps button, .gkm-tod button, .gkm-seg button { padding: max(6px, calc(7 * var(--u1))) 4px; border: 0; border-radius: 9px; background: none; cursor: pointer; color: var(--gk-dim) !important;
   font: 700 max(12px, calc(12.5 * var(--u1))) var(--gk-sans) !important; white-space: nowrap; }
 .gkm-maps [aria-checked=true], .gkm-tod [aria-checked=true], .gkm-seg [aria-checked=true] { color: #ffe2d2 !important; background: rgba(255, 107, 61, .12); box-shadow: inset 0 0 0 1px rgba(255, 130, 80, .6); }
@@ -418,7 +418,7 @@ const SUN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const MOON_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
 const ARROW_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 
-/** maps (optional): { id, list: src/maps/index.js entries, load(id) → Promise<{ spawns }> } → a San Francisco / İstanbul choice. */
+/** maps (optional): { id, list: src/maps/index.js entries, load(id) → Promise<{ spawns }> }. */
 /**
  * Splits the menu's scene SVG (src/ui/art.js / a map's sceneSVG: hills, bridge, water, `.gm-fog` bands, `.gm-streaks`)
  * into stacked layers with the same viewBox, in the same order: static runs stay SVG, each fog band becomes its own SVG
@@ -719,7 +719,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     // ---- right panel: map choice · map preview, the chosen start, day / night · start list · "Uç"
     const side = el('aside', 'gkm-side', ui);
     const top = el('div', 'gkm-side-top', side);
-    const seg = maps && el('div', 'gkm-maps', top);   // San Francisco / İstanbul
+    const seg = maps && el('div', 'gkm-maps', top);
     if (seg) {
       seg.setAttribute('role', 'radiogroup');
       seg.setAttribute('aria-label', 'Harita');
@@ -888,9 +888,8 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     if (touch) el('div', 'gkm-touch-note', side, 'Uçuş yatay ekranda: telefonu yan çevir');
 
     // ---------- time of day ----------
-    // (İstanbul only: the night look is made and checked for İstanbul; San Francisco has no ground light map and stays day.
-    // The choice is kept across maps.)
-    const NIGHT_MAPS = ['ist'];
+    // The choice is kept across maps. Only maps with a night light bake support it.
+    const NIGHT_MAPS = ['ist', 'tr'];
     const urlNight = new URLSearchParams(location.search).get('night');
     let nightPick = urlNight != null ? urlNight === '1' : storageGet(`${STORE_KEY}.tod`) === 'night', night = false;
     function setTod(id) {

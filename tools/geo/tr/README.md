@@ -77,3 +77,12 @@ node tests/tr-city.test.mjs
 ```
 
 Run this last step again after rebuilding a pin or city pack. It joins the small indices and preserves the existing shared shader, tree, airport and façade resources. Publish `assets/tr/` alongside the original assets. The normal distribution builder skips all private build caches.
+
+## Navigation chart
+
+```sh
+python tools/geo/tr/chart.py
+node tests/tr-map.test.mjs
+```
+
+The navigation chart is a compact, north-up derivative of the same elevation, satellite and night rasters. Keep the JPEG and metre bounds in `src/ui/assets/tr-map.*` together.

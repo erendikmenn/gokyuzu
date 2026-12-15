@@ -69,10 +69,10 @@ export function createDetailTiles() {
    */
   function draw(ctx, x0, z0, x1, z1, X, Y, s, mpp, onlyLevel = 0) {
     if (!onlyLevel) frame++;
-    if (!available() || (!onlyLevel && mpp > 15)) return false;
+    if (!available() || (!onlyLevel && mpp > 15 * (root.size / 131072))) return false;
     const R = root.size, RX = root.x0, RZ = root.z0;
     const offset = Math.max(0, Math.round(Math.log2(R / 131072)));
-    const Lwant = onlyLevel || offset + Math.max(4, Math.min(8, Math.ceil(Math.log2(256 / (1.25 * mpp)))));
+    const Lwant = onlyLevel || Math.max(4, Math.min(8 + offset, Math.ceil(Math.log2(R / (512 * 1.25 * mpp)))));
     want.length = 0;
     // coarser loaded levels first (no holes while the wanted level streams), then the wanted level
     for (let L = onlyLevel || Math.max(4, Lwant - 2); L <= Lwant; L++) {
