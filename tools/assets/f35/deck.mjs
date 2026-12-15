@@ -94,6 +94,16 @@ function consoleSvg([x0, , w, h], side, items, title) {
     s += rect(x0 + 88, y, i % 4 ? 8 : 19, 2, i < 3 ? '#cd9065' : '#b9c9ca');
     if (!(i % 4)) s += text(x0 + 128, y + 4, 6 - i / 4, 11, PAL.silver, 600);
   }
+  if (side > 0) {
+    // The two pairs of raised keys share their ink with the side panel.
+    s += text(x0 + 88, py(-4.053), 'PARLAKLIK', 12, PAL.sand, 600);
+    s += text(x0 + 88, py(-3.825), 'SES', 12, PAL.sand, 600);
+    for (const z of [-4.018, -3.79]) {
+      s += rect(x0 + 22, py(z) - 17, 132, 34, '#12171c', 'stroke="#445566" stroke-width="2" rx="4"');
+      s += text(x0 + 85, py(z) + 5, '−  +', 13, PAL.silver, 700);
+    }
+    for (let j = 0; j < 8; ++j) s += rect(x0 + 33 + j * 13, py(-3.872), 9, 5, j < 5 ? '#6f9998' : '#44545b');
+  }
   return s;
 }
 
@@ -267,6 +277,15 @@ function sideConsole(a, m, s) {
   a.box(null, 'soft', PAL.trim, [s * .4875, .735, zc], [.035, .06, len], { radius: .008, segments: m.seg });
   a.rod(null, 'metal', PAL.copper, [s * .48, .772, CON.z0], [s * .48, .772, CON.z1], .007, { sides: m.sides });
   for (const [x, z, kind] of s < 0 ? LEFT : RIGHT) PART[kind](a, [x, y, z], m);
+  if (s > 0) for (const z of [-4.018, -3.79]) {
+    for (const x of [.345, .425]) {
+      a.box(null,'metal',PAL.steel,[x,y+.006,z],[.037,.012,.025]);
+      a.box(null,'soft',PAL.trim,[x,y+.013,z],[.032,.007,.022]);
+      for (let j = -2; j <= 2; ++j) {
+        a.box(null,'soft',j === 0 ? '#7a817f' : '#47535b',[x+j*.005,y+.017,z],[.002,.002,.018]);
+      }
+    }
+  }
   for (const x of [CON.x0 + .012, CON.x0 + CON.w - .012]) {
     for (const z of [CON.z0 + .012, CON.z1 - .012]) screw(a, [s * x, y, z], Y);
   }
@@ -360,6 +379,12 @@ function fittings(a, m) {
     // Partly recessed dial at the end of the raised console.
     const p0=[s*.467,.89,-4.395], p1=[s*.485,.906,-4.362];
     a.box(null,'shell',pad,[s*.47,.861,-4.394],[.076,.162,.048],{radius:.009});
+    for (const y of [.806, .928]) screw(a, [s*.445,y,-4.3695], [0,0,1]);
+    for (let j = 0; j < 5; ++j) {
+      const y = .821 + j * .009;
+      a.box(null, 'soft', j === 2 ? '#aa8965' : '#273543', [s*.446,y,-4.369],
+        [j === 2 ? .019 : .012,.003,.003]);
+    }
     a.rod(null,'metal',graphite,p0,p1,.028,{sides:24});
     a.rod(null,'soft',pad,p1,along(p1,SN,.024),.024,{sides:24});
     a.ring(null,'metal',stone,along(p1,SN,.024),SN,.021,.0025,{sides:20,rings:6});
