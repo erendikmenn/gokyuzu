@@ -1,7 +1,7 @@
 // A local mission adapter: the existing SimHost continues to own all player physics.
 // Keep the computer pilot, score, visuals and replay entirely in the browser.
 import * as THREE from 'three';
-import { createMatch, launchMatch, stepMatch, shield, STEP, DEG } from './rules.js';
+import { createMatch, launchMatch, stepFrame, shield, DEG } from './rules.js';
 import { createRacer } from './racer.js';
 import { duelOverlay } from './overlay.js';
 
@@ -19,10 +19,12 @@ export function createDuel(ctx) {
   const racer=createRacer(scene,touch);
   const dir=new THREE.Vector3();
   const p={};
-  let phase='loading', match, countdown=0, remaining=0, floor=0, floorAge=0;
+  let phase='loading', match, countdown=0;
   let held=false, auto=touch, replay=false, run=0, placed=false;
   const obscured=()=>!!(state.paused || state.helpVisible || state.navMap?.isOpen || document.hidden);
   const hud=duelOverlay({...ctx,onPlay:play,onAuto:toggleAuto,onShield:protect});
+  const sampleFloor=b=>state.world.terrain?.getHeight?.(b.x+Math.sin(b.heading)*280,b.z-Math.cos(b.heading)*280)||0;
+  const currentPlayer=()=>p, lightPressed=()=>held||auto;
   hud.hide(true);hud.setAuto(auto);
   function readPlayer(){
     const f=state.view, v=f.velocity;
@@ -42,7 +44,7 @@ export function createDuel(ctx) {
     held=false;audio.setPaused(value,'mission');
   }
   function prepare(){
-    match=createMatch(level,++run); remaining=0;floorAge=0;floor=0;placed=false;
+    match=createMatch(level,++run);placed=false;
     const s=state.spawn;
     state.view.reset({x:s.x,z:s.z,heading:s.heading,altitude:s.altitude,speed:state.def.spec.spawnSpeed},state.world);
     state.view.setAssist?.(state.settings?.assist!==false);
@@ -129,16 +131,7 @@ export function createDuel(ctx) {
       }
       if(phase!=='run')return;
       readPlayer();
-      if((floorAge-=dt)<=0) {
-        floorAge=.25;
-        const b=match.bot;
-        floor=state.world.terrain?.getHeight?.(b.x+Math.sin(b.heading)*280,b.z-Math.cos(b.heading)*280)||0;
-      }
-      remaining=Math.min(.15,remaining+dt);
-      while (remaining>=STEP && !match.result) {
-        stepMatch(match,p,held||auto,STEP,floor);
-        remaining-=STEP;
-      }
+      stepFrame(match,dt,currentPlayer,lightPressed,sampleFloor);
       racer.update(match.bot,match.elapsed);
       racer.light(match,p);
       if(match.result)finish();
