@@ -29,7 +29,7 @@ function marker(ctx, X, Y, w, h, s) {
 export function createRefuel({state, scene, loader, hud, camera, navMap, navRoute}) {
   const panel = createPanel(hud,toggle);
   let art, flight=state.view, resets=flight.resets;
-  let trip=null, loading=false, last=0, generation=0, receipt=false;
+  let trip=null, loading=false, last=0, generation=0, receipt=false, delivered=0;
   const time = () => flight.visual?.time;
   const blocked = () => state.mission || state.duel || state.online?.tag || state.paused ||
     state.helpVisible || state.warming || state.halted || state.leaving || navMap.isOpen || state.simHost.resetting;
@@ -40,6 +40,7 @@ export function createRefuel({state, scene, loader, hud, camera, navMap, navRout
     generation++;
     trip = null;
     loading = receipt = false;
+    delivered=0;
     art?.hide();
     navMap.setRefuelOverlay(null);
     hud.invalidateMinimap();
@@ -77,8 +78,10 @@ export function createRefuel({state, scene, loader, hud, camera, navMap, navRout
       navMap.setRefuelOverlay((ctx,X,Y,w,h) => { if (trip) marker(ctx,X,Y,w,h,trip.state); });
       hud.invalidateMinimap();
       const where = trip.state.routed ? 'rotanda' : 'önünde';
-      message('GÖK-01 '+where+' · Turkuaz halkada 6 sn kal'+
-        (state.fuelUnlimited ? ' · Prova' : state.ffc ? ' · İkmal sonrası skor kaydedilmez' : ''),4400);
+      if (!state.touch.active) {
+        message('GÖK-01 '+where+' · Turkuaz halkada 6 sn kal'+
+          (state.fuelUnlimited ? ' · Prova' : state.ffc ? ' · İkmal sonrası skor kaydedilmez' : ''),4400);
+      }
     }).catch(() => {
       if (!same(id)) return;
       detach();
@@ -90,7 +93,7 @@ export function createRefuel({state, scene, loader, hud, camera, navMap, navRout
     // Completion also covers the flyaway. Never send a second command.
     receipt=true;
     if (state.fuelUnlimited) {
-      message('İkmal provası tamamlandı · Sınırsız yakıt',3600);
+      if (!state.touch.active) message('İkmal provası tamamlandı · Sınırsız yakıt',3600);
       return;
     }
     const id=generation, before=flight.fuel;
@@ -104,8 +107,8 @@ export function createRefuel({state, scene, loader, hud, camera, navMap, navRout
         detach();
         return message('İkmal gerçekleşmedi. Tekrar isteyebilirsin.');
       }
-      const change=Math.round(flight.fuel-before);
-      message('İkmal tamamlandı'+(change>0?' · +'+change.toLocaleString('tr-TR')+' kg':'')+' · Depo dolu',3800);
+      delivered=Math.round(flight.fuel-before);
+      if (!state.touch.active) message('İkmal tamamlandı'+(delivered>0?' · +'+delivered.toLocaleString('tr-TR')+' kg':'')+' · Depo dolu',3800);
     });
   }
 
@@ -126,7 +129,7 @@ export function createRefuel({state, scene, loader, hud, camera, navMap, navRout
         detach();
       }
     }
-    panel.update(trip?.state,loading, !!visible && !!(trip || loading || flying()),camera,state.fuelUnlimited);
+    panel.update(trip?.state,loading, !!visible && !!(trip || loading || flying()),camera,state.fuelUnlimited,delivered);
   }
   return {
     update, toggle, reset,

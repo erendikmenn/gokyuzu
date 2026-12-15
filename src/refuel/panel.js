@@ -43,7 +43,7 @@ html.gk-touch .gkrf.active button .rf-hit, .gkrf.small.active button .rf-hit { d
 html.gk-touch .gkrf.active .rf-title, .gkrf.small.active .rf-title { font-size:8.5px; letter-spacing:0 }
 html.gk-touch .gkrf.active .rf-detail, .gkrf.small.active .rf-detail { font-size:10px; margin-top:1px; font-variant-numeric:tabular-nums }
 html.gk-touch .gkrf .rf-marker { font-size:10px }
-html.gk-touch .gkrf.below button { top:calc(env(safe-area-inset-top,0px) + var(--bs)*2 + 24px) }
+html.gk-touch .gkrf button { right:auto; left:var(--rf-left); top:var(--rf-top); }
 `;
 
 const formatDistance = d => d < 1000 ? Math.round(d)+' m' : (d/1000).toFixed(1).replace('.',',')+' km';
@@ -73,7 +73,39 @@ export function createPanel(hud, request) {
   button.addEventListener('pointerdown', e => e.stopPropagation());
   button.addEventListener('click', e => { e.stopPropagation(); button.blur(); request(); });
   const target=new Vector3(), inverse=new Quaternion();
-  let small=false, lastKey='', lastLayout=-1, nextLayout=0;
+  let small=false, lastKey=-1, lastLayout='', nextLayout=0;
+  function placeTouch(tab) {
+    const ap = document.querySelector('.gkx-btn[data-id="ap"]')?.getBoundingClientRect();
+    if (!ap?.width) return;
+    const w=ap.width, gap=Math.round(Math.max(5,w*.14));
+    const tape = document.querySelectorAll('.gkh-tape')[1]?.getBoundingClientRect();
+    const hits = [tab,...Array.from(document.querySelectorAll(
+      '.gkx-btn,.gkh-tape,.gka-chip,.gkt-card,.gkx-thr'), e => e.getBoundingClientRect())]
+      .filter(r => r && r.width > 0);
+    const free = (x,y) => x>1 && y>0 && x+w<innerWidth && y+w<innerHeight &&
+      hits.every(r => r.right+2<=x || r.left-2>=x+w || r.bottom+2<=y || r.top-2>=y+w);
+    // Follow the row of AP, airbrake and optional show controls. The
+    // challenge tab and tutorial may occupy the only remaining first-row cell.
+    let x=ap.left, y=ap.top;
+    for (let n=1;n<=6;n++) {
+      x=ap.left-n*(w+gap);
+      if (x<=innerWidth/2) break;
+      if (free(x,y)) return move(x,y);
+    }
+    x=(tape?.width?tape.left:ap.left-w)-gap-w;
+    for (let n=1;n<=3;n++) {
+      y=ap.top+n*(w+gap);
+      for (const left of [x,x-w-gap]) if (free(left,y)) return move(left,y);
+    }
+    move(x,y);
+    function move(left,top) {
+      const position=Math.round(left)+'/'+Math.round(top);
+      if (position===lastLayout) return;
+      lastLayout=position;
+      button.style.setProperty('--rf-left',Math.round(left)+'px');
+      button.style.setProperty('--rf-top',Math.round(top)+'px');
+    }
+  }
   function layout() {
     const now = performance.now();
     if (now < nextLayout) return;
@@ -82,21 +114,12 @@ export function createPanel(hud, request) {
     small = touch || innerWidth<700 || innerHeight<480;
     root.classList.toggle('small',small);
     const tab = document.querySelector('.gkf-tab')?.getBoundingClientRect();
-    const screen = innerWidth*10000+innerHeight+(tab?.bottom || 0)*.0001;
-    if (screen === lastLayout) return;
-    lastLayout=screen;
-    root.classList.remove('below');
-    button.style.removeProperty('top');
-    if (tab?.width>0) {
-      if (!small) button.style.top=Math.round(tab.bottom+9)+'px';
-      else {
-        const own = button.getBoundingClientRect();
-        root.classList.toggle('below',tab.right>own.left && tab.left<own.right && tab.bottom>own.top && tab.top<own.bottom);
-      }
-    }
+    if (touch) return placeTouch(tab);
+    if (tab?.width>0 && !small) button.style.top=Math.round(tab.bottom+9)+'px';
+    else button.style.removeProperty('top');
   }
   function aim(s, camera) {
-    const p = s.zone;
+    const p = s.distance<200 ? s.tank : s.zone;
     target.set(p.x,p.y,p.z).sub(camera.position).applyQuaternion(inverse.copy(camera.quaternion).invert());
     const behind=target.z>=0;
     if (behind) target.z = -Math.max(1,Math.abs(target.z));
@@ -109,7 +132,11 @@ export function createPanel(hud, request) {
     const lost = behind || edge>1;
     if (lost) { x/=edge; y/=edge; }
     // The actual opening is in 3D. Move the label off its centre when close.
-    if (!lost && s.distance < 610) y -= Math.min(h*.64, 33000/Math.max(1,s.distance));
+    if (!lost && s.distance < 610) {
+      // Keep the label beside the opening when looking through the HUD.
+      // In the centre it would also mask the assisted-landing control.
+      x += x>0 ? -Math.min(130,w*.44) : Math.min(130,w*.44);
+    }
     y = Math.max(-h,Math.min(h,y));
     pin.hidden=false;
     pin.classList.toggle('lost',lost);
@@ -117,15 +144,15 @@ export function createPanel(hud, request) {
     pin.style.transform='translate3d('+Math.round(x+innerWidth/2)+'px,'+Math.round(y+innerHeight/2)+'px,0)';
     arrow.hidden=!lost && s.distance < 610;
     arrow.style.transform=lost?'rotate('+(Math.atan2(y,x)+Math.PI/4)+'rad)':'';
-    write(label, s.captured ? 'İKMAL  '+Math.floor(s.progress*100)+'%' :
-      (lost && behind ? 'GERİDE' : 'GÖK-01')+' · '+ formatDistance(s.distance));
+    write(label, lost && behind ? 'GERİDE · '+formatDistance(s.distance) :
+      s.distance < 750 && !lost ? 'Halkada 6 sn kal' : 'GÖK-01 · '+formatDistance(s.distance));
   }
-  function update(s,loading,visible,camera,practice) {
+  function update(s,loading,visible,camera,practice,delivered) {
     if (root.hidden === visible) { root.hidden = !visible; nextLayout=0; }
     if (!visible) return;
     layout();
     const active = !!s || loading, done=s?.status==='complete';
-    const key = [active,done,small,practice].join('/');
+    const key = +active + 2*Number(done) + 4*Number(small) + 8*Number(!!practice);
     if (lastKey !== key) {
       lastKey=key;
       root.classList.toggle('active',active);
@@ -142,14 +169,16 @@ export function createPanel(hud, request) {
     const pct = Math.floor((s?.progress || 0)*100);
     bar.style.transform='scaleX('+(pct/100)+')';
     if (small) {
-      write(title,done ? 'BİTTİ' : 'İPTAL');
-      write(detail,loading ? '···' : pct+'%');
+      write(title,done ? (practice ? 'PROVA' : 'DOLU') : 'İPTAL');
+      write(detail,loading ? '···' : done && delivered>0 ? '+'+delivered : '%'+pct);
     } else {
-      write(title,loading ? 'GÖK-01' : done ? 'İKMAL TAMAM' : 'GÖK-01 · '+formatDistance(s.distance));
-      write(detail,loading ? 'Tanker hazırlanıyor' : done ? (practice?'Prova tamamlandı':'Depo doldu') :
+      write(title,loading ? 'GÖK-01' : done ? 'İKMAL TAMAM' :
+        s.captured ? 'GÖK-01 · İKMAL' : 'GÖK-01 · '+formatDistance(s.distance));
+      write(detail,loading ? 'Tanker hazırlanıyor' : done ?
+        (practice?'Prova tamamlandı':delivered>0?'+'+delivered.toLocaleString('tr-TR')+' kg · Depo doldu':'Depo doldu') :
         s.captured ? 'Halkada kal · %'+pct : (practice ? 'Prova · Halkaya gir' : 'Turkuaz halkaya gir'));
     }
-    if (s && !done) aim(s,camera);
+    if (s && !done && !s.captured) aim(s,camera);
     else pin.hidden=true;
   }
   return {update, root};
