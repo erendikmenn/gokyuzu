@@ -10,6 +10,7 @@ import { NIGHTFX } from '../../world-sf/night.js';
 import { singlePassFlatGlass } from '../glass.js';
 import { mergeStatic } from '../merge-static.js';
 import { cacheRigidParts } from '../static-parts.js';
+import { matName, stowedParts } from '../stowed.js';
 import { rigidShadowProxies } from '../../core/shadow-proxy.js';
 
 // URLs resolved against this module so they work from index.html and from dev/*.html alike.
@@ -36,7 +37,7 @@ const AIL_UP = 25 * D, AIL_DN = 25 * D, ELEV_UP = 30 * D, ELEV_DN = 17 * D, RUD 
 const SPOILER_MAX = 50 * D, SPEEDBRAKE_MAX = 40 * D, ROLL_SPOILER = 35 * D;
 const FLAP_MAX = 40 * D, SLAT_MAX = 27 * D;
 const FLAP_TRAVEL = { 1: [0.74, 0.17], 2: [0.47, 0.11] };      // Fowler travel aft / down (m) at full flaps (~0.16 c)
-const MLG_RETRACT = 86 * D, NLG_RETRACT = 98 * D, MAIN_DOOR_OPEN = 84 * D, NOSE_DOOR_OPEN = 82 * D;
+const MLG_RETRACT = 86 * D, NLG_RETRACT = 95 * D, MAIN_DOOR_OPEN = 84 * D, NOSE_DOOR_OPEN = 82 * D;
 const MLG_STROKE = 0.45, NLG_STROKE = 0.35, C_STATIC = 0.35;   // fixedwing.js: 0.35 = static load
 const REV_TRAVEL = 0.48;
 
@@ -130,8 +131,11 @@ export function createRig(gltfScene) {
   }
 
   // ---------------------------------------------------------------- gear
+  // Pivot towards the front as the legs swing in. A straight fore-aft
+  // hinge clips the trailing lip of the wheel bay by 10 cm.
+  const mainAxis = (side) => new THREE.Vector3(-side * 0.063, 0, 1).normalize();
   const gear = {
-    mainL: hinge('gear_main_L', Z), mainR: hinge('gear_main_R', Z), nose: hinge('gear_nose', X),
+    mainL: hinge('gear_main_L', mainAxis(-1)), mainR: hinge('gear_main_R', mainAxis(1)), nose: hinge('gear_nose', X),
     doorL: hinge('gear_door_main_L', Z), doorR: hinge('gear_door_main_R', Z),
     nfL: hinge('gear_door_nose_fwd_L', Z), nfR: hinge('gear_door_nose_fwd_R', Z),
     naL: hinge('gear_door_nose_aft_L', Z), naR: hinge('gear_door_nose_aft_R', Z),
@@ -150,17 +154,21 @@ export function createRig(gltfScene) {
   }
   const stays = ['L', 'R'].map((s) => chain(`gear_main_${s}_stay_up`, `gear_main_${s}_stay_lo`, `gear_main_${s}_stay_end`, 'xy', s === 'L' ? gear.mainL : gear.mainR)).filter(Boolean);
   const brace = chain('gear_nose_brace_up', 'gear_nose_brace_lo', 'gear_nose_brace_end', 'yz', gear.nose);
+  const inBay = stowedParts(gltfScene, [
+    'gear_main_L', 'gear_main_R', 'gear_nose', 'gear_main_L_stay_up', 'gear_main_R_stay_up', 'gear_nose_brace_up',
+  ], (m) => matName(m) !== 'leg_door');
   function solveChain(c) {
     c.leg.o.updateMatrixWorld(true);
     const B = rootPos(c.end, tmpV);
     const [i, j] = c.plane === 'xy' ? ['x', 'y'] : ['y', 'z'];
-    const Bi = B[i], Bj = B[j];
-    const dx = Bi - c.A[i], dy = Bj - c.A[j];
-    const dist = Math.hypot(dx, dy) || 1e-6;
+    const dx = B[i] - c.A[i], dy = B[j] - c.A[j];
+    const projected = Math.hypot(dx, dy) || 1e-6;
+    const dist = B.distanceTo(c.A);
     const d = Math.min(Math.max(dist, Math.abs(c.L1 - c.L2) + 1e-4), c.L1 + c.L2 - 1e-6);
     const a = (c.L1 * c.L1 - c.L2 * c.L2 + d * d) / (2 * d);
     const h = Math.sqrt(Math.max(c.L1 * c.L1 - a * a, 0));
-    const ux = dx / dist, uy = dy / dist;
+    const ux = dx / projected, uy = dy / projected;
+    const Bi = c.A[i] + ux * d, Bj = c.A[j] + uy * d;
     // bend direction: keep the knee on the same side it would fold to (upwards / forwards)
     const side = c.plane === 'xy' ? (c.A.x > 0 ? 1 : -1) : -1;     // knee folds up (into the bay)
     const Ki = c.A[i] + ux * a - uy * h * side, Kj = c.A[j] + uy * a + ux * h * side;
@@ -170,6 +178,11 @@ export function createRig(gltfScene) {
     const du = angU - ang0u;
     c.up.quaternion.copy(c.q0u).multiply(tmpQ.setFromAxisAngle(axis, du));
     c.lo.quaternion.copy(c.q0l).multiply(tmpQ.setFromAxisAngle(axis, angL - ang0l - du));
+    // The tilted main pivot draws the lug forwards. Turn the entire solved
+    // chain into that plane so the lower end stays attached through travel.
+    if (c.plane === 'xy' && projected > 1e-6) {
+      c.up.quaternion.premultiply(tmpQ.setFromUnitVectors(tmpV2.set(ux, uy, 0), B.sub(c.A).normalize()));
+    }
   }
 
   // wheels
@@ -351,8 +364,11 @@ export function createRig(gltfScene) {
       setHinge(h, -st.spoil[k]);
     }
     // --- gear sequence: doors open (0..0.2), legs travel (0.18..0.85), doors close (0.86..1)
-    st.gear = approach(st.gear, clamp01(v.gear ?? 1), 20, dt);
+    const gearTarget = clamp01(v.gear ?? 1);
+    st.gear = approach(st.gear, gearTarget, 20, dt);
+    if (Math.abs(st.gear - gearTarget) < 1e-5) st.gear = gearTarget;
     const g = st.gear;
+    inBay.set(g === 0);
     const legT = smooth(0.18, 0.85, g);
     const doorOpen = smooth(0.0, 0.18, g) * (1 - smooth(0.86, 1.0, g));
     const mlgA = (1 - legT) * MLG_RETRACT, nlgA = (1 - legT) * NLG_RETRACT;
@@ -377,7 +393,10 @@ export function createRig(gltfScene) {
     const steerT = down ? -(Number.isFinite(v.steer) ? v.steer : (v.onGround ? (v.rudder || 0) * 7 * D : 0)) : 0;
     st.steer = approach(st.steer, steerT, 6, dt);
     if (gear.pistN) {
-      const off = (C_STATIC - cn) * NLG_STROKE;
+      // Slide the oleo back into its sleeve before the tyre reaches the
+      // forward edge of the doors. Full stroke and steering at touchdown.
+      const tuck = 0.68 * smooth(0.20, 0.76, 1 - legT);
+      const off = (C_STATIC - cn - tuck) * NLG_STROKE;
       setHinge(gear.pistN, st.steer, noseAxis.x * off, noseAxis.y * off, noseAxis.z * off);
     }
     setHinge(gear.pistL, 0, 0, -(C_STATIC - cl) * MLG_STROKE, 0);

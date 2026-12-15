@@ -25,7 +25,7 @@ MLG['z_axle'] = ZG + MLG['r_tire'] - 0.024
 NLG = dict(s_trun=4.85, z_trun=-1.35, s_axle=LY.NLG_S, r_tire=LY.NLG_TIRE_D / 2, w_tire=LY.NLG_TIRE_W, dy=LY.NLG_WHEEL_DY)
 NLG['z_axle'] = ZG + NLG['r_tire'] - 0.012
 MLG_RETRACT_DEG = 86.0
-NLG_RETRACT_DEG = 98.0
+NLG_RETRACT_DEG = 95.0
 MAIN_DOOR = dict(s0=16.36, s1=18.19, y_hinge=0.49, y_out=2.02)
 NOSE_BAY = dict(s0=2.30, s1=5.35, y=0.37, s_split=4.52)
 
