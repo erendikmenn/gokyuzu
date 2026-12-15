@@ -17,7 +17,7 @@ const smooth = t => t*t*(3-2*t);
 function course(f, route) {
   const pts = [point(f.position)];
   for (const pin of route?.waypoints?.slice(Math.max(0, route.active || 0)) || []) {
-    if (!valid(pin) || length(pts.at(-1), pin) < 140) continue;
+    if (!valid(pin) || length(pts[pts.length-1], pin) < 140) continue;
     pts.push(point(pin));
     if (pts.length === 48) break;
   }
@@ -133,8 +133,12 @@ export function startMeeting(f, route, world) {
     const along = x*dx+z*dz, cross = x*dz-z*dx;
     const closing = Math.max(0, (v?.x || 0)*dx + (v?.z || 0)*dz);
     const towards = smooth(clamp((590+along)/470,0,1)) * clamp(1-Math.max(0, Math.abs(cross)-100)/520,0,1);
-    const match = clamp(closing + along*.35, base*.84, 550);
-    const desired = base+(match-base)*towards;
+    // A fast initial request must still be reachable after slowing down.
+    // Use speed over the map rather than the closing component here, so
+    // rounding a turn does not make the pickup stall. Never chase a detour.
+    const pace = Math.min(base, .56*Math.max(50,Math.hypot(v?.x || 0,v?.z || 0)));
+    const match = clamp(closing + along*.35, pace*.84, 550);
+    const desired = pace+(match-pace)*towards;
     state.speed += (desired-state.speed)*(1-Math.exp(-dt*2.4));
     s += state.speed*dt;
     if (state.elapsed >= nextGround) { clearance(); nextGround = state.elapsed+.51; }

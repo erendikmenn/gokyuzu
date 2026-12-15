@@ -37,6 +37,30 @@ test('moving pickup works at low and high frame rates with the same dwell and a 
   }
 });
 
+test('a pilot who slows down after requesting the pickup can still reach it', () => {
+  for (const [from,to] of [[415,152],[390,80],[215,103]]) {
+    for (const hz of [9,60]) {
+      const f=flyer(from), m=startMeeting(f);
+      for (let i=0;i<2*hz;i++) travel(f,m,1/hz);
+      f.velocity.z=-to;
+      for (let i=0;i<(LIMIT-3)*hz && m.state.status==='flying';i++) travel(f,m,1/hz);
+      assert.equal(m.state.status,'complete',from+' → '+to+' at '+hz+' Hz');
+    }
+  }
+});
+
+test('departing the playable bounds ends an active plotted meeting without a reward', () => {
+  const f=flyer();
+  const route={waypoints:[{x:1450,z:-8200}]};
+  const m=startMeeting(f, route, {bounds:{minX:0,maxX:8000,minZ:-1500,maxZ:3500}});
+  assert.ok(m.state.routed);
+  f.velocity.x=52;
+  for (let i=0;i<450 && m.state.status==='flying';i++) travel(f,m,.1);
+  assert.equal(m.state.status,'expired');
+  assert.ok(m.state.tank.z < -1500);
+  assert.equal(m.state.progress,0);
+});
+
 test('unplotted flight follows the current track and the view reports degrees', () => {
   const f=flyer();
   const yaw=39*Math.PI/180;
