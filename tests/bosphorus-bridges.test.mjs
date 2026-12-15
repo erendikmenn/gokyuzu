@@ -136,9 +136,13 @@ function section(meshList, at, axis, range) {
 }
 
 // Design heights of the independently anchored approach footings are sampled on the rendered triangles.
-const terrain = new URL('../.cache/assets/assets/ist/terrain/', import.meta.url);
+// Use the terrain actually served from a full checkout, falling back to
+// the development cache when only downloaded tiles are present.
+const terrain = ['../assets/ist/terrain/', '../.cache/assets/assets/ist/terrain/']
+  .map(dir => new URL(dir, import.meta.url))
+  .find(dir => ['index.bin','hz/8/66_69.bin'].every(name => fs.existsSync(new URL(name,dir))));
 test('Both 15 Temmuz approach surveys match the fourteen local L8 terrain samples', {
-  skip: !fs.existsSync(local('bogazici.json')) || !fs.existsSync(new URL('hz/8/66_69.bin', terrain)),
+  skip: !fs.existsSync(local('bogazici.json')) || !terrain,
 }, () => {
   const meta = jsonFile(local('bogazici.json'));
   const bytes = inflateSync(fs.readFileSync(new URL('index.bin', terrain)));
