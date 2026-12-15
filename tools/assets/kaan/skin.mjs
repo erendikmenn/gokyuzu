@@ -27,14 +27,29 @@ const dark = '#313d50', day = '#e2eff4';
 const group = (transform, children) => `<g transform="${transform}">${children}</g>`;
 const times = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('');
 function seam(d, a = .53, bolts = false) {
-  return stroke(d, dark, 3, a) + group('translate(2.15 2.35)', stroke(d, day, 1.9, a * .84))
-    + (bolts ? `<g stroke-linecap="round" stroke-dasharray="0.5,14" transform="translate(5,5)">${stroke(d, dark, 2, a)}</g>` : '');
+  return stroke(d, '#35445b', 10, a * .21) + stroke(d, '#1d2a3f', 3.6, a)
+    + group('translate(2.75 2.95)', stroke(d, day, 1.7, a * .74))
+    + (bolts ? `<g stroke-linecap="round" stroke-dasharray="0.6,14" transform="translate(6,6)">${stroke(d, dark, 3, a)}</g>` : '');
 }
 
 function hatch(x, y, w, h, t = 9, a = .5) {
   const d = `M${x + t} ${y}h${w - 2 * t}l${t} ${t}v${h - 2 * t}l-${t} ${t}h-${w - 2 * t}l-${t} -${t}v-${h - 2 * t}Z`;
-  return shape(d, day, .055) + seam(d, a, true)
-    + rect(x + 8, y + h / 2 - 7, 4, 14, dark, .55) + rect(x + w - 12, y + h / 2 - 7, 4, 14, dark, .55);
+  return shape(d, 'url(#plate)', a * .36) + seam(d, a, true)
+    + rect(x + 8, y + h / 2 - 7, 5, 14, dark, .68) + rect(x + w - 13, y + h / 2 - 7, 5, 14, dark, .68);
+}
+
+function stencil(x, y, w, color = dark) {
+  return group(`translate(${x} ${y}) scale(${w / 100})`,
+    shape('M0 23L13 0 26 23ZM30 0h70v6H30Z', color, .72)
+    + times(3, i => rect(32, 10 + i * 6, 56 - i * 7, 2.7, color, .72))
+    + shape('M8 18l5-10 5 10Z', '#c6cfcb', .75));
+}
+function lock(x, y, r) {
+  return group(`translate(${x} ${y}) scale(${r / 40})`,
+    '<circle r="37" fill="#536277" stroke="#35415a" stroke-width="3" opacity=".56"/>'
+    + '<circle r="28" fill="#8b99a9" stroke="#d7dbe0" stroke-width="2"/>'
+    + stroke('M-14 0L-7-10H7L14 0 7 10H-7Z', dark, 3, .9)
+    + times(8, i => group(`rotate(${45 * i})`, rect(-2, 29, 4, 6, dark, .92))));
 }
 
 // The word is constructed from bars to keep the same footprint on every build host.
@@ -85,7 +100,7 @@ function shell(mirror) {
     + rect(0, 387, 4096, 253, 'url(#underside)')
     + shape('M900 387h1200l-12 29-940 10Z', '#273340', .69)
     + pixelWave()
-    + shape('M0 0H552' + teeth + 'H0Z', '#bcc8d1')
+    + shape('M0 0H552' + teeth + 'H0Z', '#b4c3ce')
     + shape('M0 388H543l-9 252H0Z', '#667588', .32)
     + seam('M545 0' + teeth, .49)
     + seam('M674 0l-32 93 47 66-6 136 19 87-31 23 14 80-13 98 39 52', .5)
@@ -96,6 +111,15 @@ function shell(mirror) {
     + seam('M3022 0l-59 35v60l65 53 355-2 120-39 328 2 96 68', .56, true)
     + seam('M2308 0v38h245l70-39M2978 1l63 23h285l39-23M3391 0v43h185l66 49h112l64-34v-54', .69, true)
     + seam('M3133 326h254l59-43 322 7 88 53 88-1M3413 113l-31 22 116 65 256-2 116-64', .57, true)
+    + shape('M2681 0h285l-18 65-56 66h-87l-34-45-89-16Z', '#596b81', .15)
+    + shape('M3504 102h277l63-38v275l-67-34-211-2-36-80Z', 'url(#steel)', .49)
+    + seam('M2744 0l-7 18 135 2 27 24h43M2856 96l-33 21-1 77 212 1 54-39', .57, true)
+    + seam('M3365 24l45 36 217 1 53-29h96M3144 117h231l47-24h166M3676 209l27 34 64-1 42 31M3784 1l16 57 9 67 17 64v107', .63)
+    + hatch(2877, 214, 126, 40, 4, .62) + hatch(2972, 270, 172, 50, 6, .66)
+    + lock(3331, 198, 21) + lock(2681, 172, 13)
+    + times(7, i => rect(3606 + i * 25, 121, 12, 52, '#485564', .35))
+    + times(6, i => shape(`M${3236 + i * 12} 52l-9 24h6l10-24Z`, dark, .69))
+    + stencil(3355, 272, 73) + stencil(2785, 274, 55) + stencil(2520, 166, 58)
     + hatch(3165, 172, 114, 66) + hatch(3456, 77, 74, 51)
     + times(9, i => shape(`M${3608 + 16 * i} 68l16 14h-8l-16-14Z`, dark, .89))
     + times(6, i => shape(`M${2723 + 18 * i} 47l19 28h-10l-19-28Z`, dark, .76))
@@ -108,6 +132,11 @@ function shell(mirror) {
     + times(5, i => shape(`M${2490 + 16 * i} 82l41 31h-8l-41-31Z`, dark, .72))
     + times(6, i => shape(`M${3018 + 16 * i} 177l34 25h-9l-34-25Z`, dark, .63))
     + shape('M664 437h72l-10 12h-72Z', '#cbd3c2') + shape('M1108 342h111l-24 9h-110Z', dark, .85)
+    + hatch(719, 254, 95, 28, 5, .62) + hatch(847, 335, 113, 29, 7, .53)
+    + hatch(1123, 185, 49, 65, 4, .53) + lock(1064, 343, 14)
+    + stencil(962, 262, 82) + stencil(1143, 279, 65, '#4f3037')
+    + times(8, i => rect(1218 + i * 25, 298, 9, 3.5, dark, .53))
+    + seam('M1510 256l31-18h71M786 320h131l58-59h116M791 435H929l13 11 39-20h209', .54, true)
     + group('rotate(-6 1380 158)', title(1197, 130, mirror))
     + times(4, i => rect(1295, 221 + i * 6, 108 - i * 11, 2, dark, .59))
     + rect(8, 3, W - 20, 10, '#29394e', .1);
@@ -124,39 +153,56 @@ function wing() {
     + seam('M195 69L232 310 195 582M373 69L396 249 475 290V530L528 579M579 64L700 113V232L742 295V581M940 66L957 328 902 581M1150 65V581', .35)
     + seam('M102 351L374 275 527 284 688 253 748 293 953 280 1148 253H1273M55 176H321L421 205H860L909 180H1271', .37)
     + seam('M718 583L722 740M1221 590V742', .83)
+    + shape('M95 72H362L324 238H233L182 381 170 562H97Z', '#405063', .28)
+    + seam('M126 102H291L249 175 212 186 209 320 137 352ZM271 444L437 381 609 394 678 458V539H438L328 487H256Z', .6, true)
+    + seam('M714 82H932M770 331H918L912 475 819 493 772 464ZM989 261L1102 254 1174 232M1105 295V568', .52, true)
+    + times(4, i => lock(354 + 183 * i, 98, 15))
+    + times(5, i => lock(372 + 184 * i, 555, 12))
+    + times(14, i => rect(214 + 72 * i, 572, 17, 4, '#35435b', .77))
+    + times(6, i => hatch(234 + 189 * i, 189 + (i % 2) * 107, 53, 30, 5, .42))
+    + stencil(367, 233, 61) + stencil(979, 444, 66) + stencil(1055, 349, 44)
+    + group('translate(127 445) rotate(-14)', stencil(0, 0, 83, '#9c4045'))
     + hatch(242, 351, 134, 105, 16, .39)
     + hatch(578, 340, 99, 137, 12, .35)
     + hatch(782, 424, 86, 76, 13, .36)
     + hatch(1020, 113, 90, 68)
     + times(8, i => rect(265 + i * 140, 596, 30, 4, dark, .59))
-    + shape('M1326 128h27v391h-27Z', '#ccd6c7', .62)
+    + shape('M1326 128h27v391h-27Z', '#d5d9c2', .83)
     + seam('M1316 116h48v419h-48Z', .42);
 }
 
 function fin(mirror = false) {
   const marks = group(mirror ? 'translate(720) scale(-1 1)' : 'translate(0)',
-    flag(284, 78, 142)
+    group('translate(216 73) scale(1 .562)', flag(0, 0, 232))
     + shape('M298 232h66l18 19h-65Z', '#e9f2e4')
     + shape('M185 337l117-18 39-25-38 38-65 6 62 1-15 7Z', '#273449')
-    + group('translate(181 346) scale(.37 .38)', title(40, 11, false))
-    + stroke('M352 354h22v14h-22v15h22M390 354h18v29h-18v-29M424 354h6v29', dark, 6));
-  return rect(-6, -6, 780, 754, '#a1afbf')
+    + group('translate(114 346) scale(.63 .38)', title(40, 11, false))
+    + stroke('M394 369h32M449 354h27v29h-27v-29M497 354h8v29', dark, 6)
+    + times(4, i => rect(151, 395 + i * 5, 142 - i * 17, 2.7, dark, .76)));
+  return rect(-6, -6, 780, 754, '#909fae')
     + rect(0, 0, 768, 50, '#b6c2cd', .45) + rect(544, 0, 223, 740, '#ccd2da', .39)
     + seam('M62 0L99 325 61 740M0 127H545M0 510H766M531 0V740', .6)
     + seam('M0 588H542L663 565H762M179 504V656H476V509M31 698H766', .35, true)
     + hatch(192, 562, 130, 68) + hatch(375, 557, 87, 123)
+    + seam('M64 433L147 409H531M531 164H759M495 626h174v71M256 514v36h267', .42, true)
+    + lock(104, 559, 21) + lock(498, 472, 15)
+    + stencil(565, 280, 92)
     + times(7, i => rect(537, 55 + i * 99, 7, 26, dark, .43))
     + marks;
 }
 
 function tail() {
-  return rect(-6, -6, 823, 756, '#a7b4c2')
+  return rect(-6, -6, 823, 756, '#8e9fae')
     + rect(0, 7, 810, 53, '#f0f7fa', .14)
     + shape('M136 96H658L642 530 675 670H269L184 604Z', '#8998ad', .22)
     + seam('M0 60H816M0 667H816M55 0L70 598 54 737M758 0V740', .72, true)
     + shape('M69 98h81v480l-19 73H53Z', '#5c6e80', .32)
     + times(3, i => hatch(127 + 181 * i, 538, 84, 54, 8, .6))
     + seam('M94 175H660L694 423 586 626H218L184 604 180 247Z', .39)
+    + seam('M119 112H574L642 172M350 194L327 277l99 42v188M525 174l12 178-75 61-3 100M158 404l76 103h168', .65, true)
+    + hatch(432, 327, 73, 73) + hatch(112, 271, 82, 56)
+    + lock(556, 275, 22) + lock(682, 426, 15)
+    + stencil(191, 220, 86) + stencil(367, 492, 68)
     + hatch(238, 334, 125, 132) + hatch(315, 105, 78, 42);
 }
 
@@ -164,12 +210,16 @@ export async function skin() {
   const paint = (name, content) => group(`translate(${tiles[name][0]} ${tiles[name][1]})`, content);
   return svgPng(`<svg width="4096" height="2048" xmlns="http://www.w3.org/2000/svg">
     <defs>
-      <linearGradient id="base"><stop stop-color="#788799"/><stop offset=".475" stop-color="#738194"/>
-        <stop offset=".566" stop-color="#a8b6c5"/><stop offset="1" stop-color="#9caabd"/></linearGradient>
+      <linearGradient id="base"><stop stop-color="#748297"/><stop offset=".475" stop-color="#68798d"/>
+        <stop offset=".566" stop-color="#93a2b3"/><stop offset="1" stop-color="#8796a8"/></linearGradient>
+      <linearGradient id="steel"><stop stop-color="#6b7586"/><stop offset=".525" stop-color="#938781"/>
+        <stop offset=".77" stop-color="#626472"/><stop offset="1" stop-color="#404e5f"/></linearGradient>
+      <linearGradient id="plate" x1="0" y1="0" x2=".6" y2=".8"><stop stop-color="#1b2a3d"/>
+        <stop offset=".32" stop-color="#4a596d"/><stop offset="1" stop-color="#d3d9df"/></linearGradient>
       <linearGradient id="underside"><stop stop-color="#5c677b"/><stop offset=".47" stop-color="#596479"/>
         <stop offset=".585" stop-color="#8390a4"/><stop offset="1" stop-color="#718096"/></linearGradient>
-      <linearGradient id="wing"><stop stop-color="#8896aa"/><stop offset=".34" stop-color="#a3b1c0"/>
-        <stop offset=".95" stop-color="#aebcc7"/><stop offset="1" stop-color="#97a8b7"/></linearGradient>
+      <linearGradient id="wing"><stop stop-color="#708197"/><stop offset=".34" stop-color="#8f9eae"/>
+        <stop offset=".95" stop-color="#98a8b7"/><stop offset="1" stop-color="#8192a4"/></linearGradient>
     </defs>
     ${rect(0, 0, W, H, '#9aa8b8')}
     ${shell(false)}${group('translate(0 640)', shell(true))}
