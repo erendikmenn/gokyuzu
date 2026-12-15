@@ -55,9 +55,11 @@ test('decoded memorial has 48 square piers, 42 risers, 373 inlays and paired lio
   const heights = piers.map(p => p[1]);
   assert.ok(Math.abs(Math.max(...heights)-Math.min(...heights)-14.4) < .008);
   const risers = new Set();
-  triangles(find('tread_'), 'POSITION', (a,b,c) => {
+  triangles(find('ground_'), 'POSITION', (a,b,c) => {
     const xyz = [a,b,c];
-    if (Math.abs(a[2]-b[2]) > .006 || Math.abs(a[2]-c[2]) > .006) return;
+    if (a[2]<35.95 || a[2]>53.6 || Math.abs(a[2]-b[2]) > .006 || Math.abs(a[2]-c[2]) > .006) return;
+    const xs = xyz.map(v => v[0]);
+    if (Math.max(...xs)-Math.min(...xs)<40) return; // The towers also have 15 cm thresholds.
     const ys = xyz.map(v => v[1]);
     if (Math.abs(Math.max(...ys)-Math.min(...ys)-.155) < .006) risers.add(Math.round(a[2]*10));
   });

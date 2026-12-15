@@ -86,8 +86,8 @@ def steps(b, n, start, finish, w0, w1, z0, z1, axis='y', centre=0):
         low = z0 + t*(z1-z0)
         high = z0 + u*(z1-z0)
         mb = b['tread' if axis == 'y' else 'ground']
-        mb.quad_facing(point(t,-1,low), point(t,1,low), point(t,1,high), point(t,-1,high),
-                       face, col=(.76, .71, .67), ts=7)
+        b['ground'].quad_facing(point(t,-1,low), point(t,1,low), point(t,1,high), point(t,-1,high),
+                                face, col=(.76, .71, .67), ts=7)
         mb.quad_facing(point(t,-1,high), point(t,1,high), point(u,1,high), point(u,-1,high),
                        (0,0,1), ts=7)
         for sign in (-1, 1):
@@ -260,16 +260,16 @@ def approach(b):
         rect(b, 'slab', s*34.16, -30, -3.8, 16.4, 10.27, DECK+3.8, True)
         rect(b, 'portico', s*34.16, -30, DECK, 16.53, 10.44, .16)
     z = WALK+16*.155
-    rect(b, 'ground', 0, -45.08, z-.1, 5.42, 2.12, .34, True)
-    rect(b, 'ground', 0, -45.36, z+.24, 4.91, 1.72, 1.87)
-    rect(b, 'ground', 0, -45.31, z+2.11, 5.20, 2.01, .24)
+    rect(b, 'tread', 0, -45.08, z-.1, 5.42, 2.12, .34, True)
+    rect(b, 'tread', 0, -45.36, z+.24, 4.91, 1.72, 1.87)
+    rect(b, 'tread', 0, -45.31, z+2.11, 5.20, 2.01, .24)
     if not b.lod:
         # Radial marble carving on the central rostrum.
         for i in range(32):
             a = pi*i/16
             def pt(t, r, y=-46.25):
                 return r*cos(t), y, z+1.225+r*sin(t)
-            b['ground'].quad(pt(a,.80), pt(a+pi/16,.80), pt(a+pi/16,.72,-46.32), pt(a,.72,-46.32))
+            b['tread'].quad(pt(a,.80), pt(a+pi/16,.80), pt(a+pi/16,.72,-46.32), pt(a,.72,-46.32))
             b['portico'].tri(pt(a,.72,-46.32), pt(a+pi/16,.72,-46.32), pt(0,0,-46.27),
                              col=(.74,.77,.83) if i%2 else (.94,.92,.89))
         for x in (-2.24, 2.24):
@@ -327,6 +327,7 @@ def build(b):
     approach(b)
     precinct(b)
     avenue(b)
+    gardens(b)
     if b.lod < 2:
         bake_ao(b, distance=5.2, strength=.77, samples=18 if not b.lod else 9,
                 bias=.009, skip={'cloth', 'gilt', 'rail', 'post', 'lead', 'ground', 'tread', 'relief'})
@@ -562,7 +563,7 @@ def cypress(b, x, y, z, h, i):
     r = h*(.141+.023*cos(2.4*i))
     col = lin(['#44563a','#3c553b','#405037','#526441','#4c5e38'][i%5])
     if not b.lod:
-        b['flat'].cylinder((x,y,z-.15), .15, .24*h+.18, sides=5, col=lin('#6c5539'))
+        b['flat'].cylinder((x,y,z-.15), .15, .24*h+.18, sides=4, cap_top=False, col=lin('#6c5539'))
     levels = [(.07,.61),(.27,1),(.59,.925),(.882,.547),(.993,.071)] if not b.lod else [(.08,.86),(.68,.8),(.97,.09)]
     start = len(m.v)
     for k, (f, radius) in enumerate(levels):
@@ -613,7 +614,7 @@ def avenue(b):
                                    sides=5,col=lin(['#aa3631','#943931','#d2a890','#8a4836','#912c2c'][i%5]))
             if b.meta:
                 b.light((pair,SQUARE+side*6.76,WALK+.25), color='#e8c28f', size=.88, period=0, kind='lamp', intensity=.29)
-        n = 88 if not b.lod else 52
+        n = 79 if not b.lod else 52
         for i in range(n):
             x = GATE+6+(ROAD-15)*i/(n-1)
             cypress(b, x, SQUARE+side*(11.71+.31*sin(i*1.6)), WALK-.21, 8.73+1.17*sin(i*1.024+side), i+side)
@@ -652,3 +653,41 @@ def distant(b):
     b['flag'].quad((51.25,SQUARE,35.6),(59.2,SQUARE+4.51,34.6),
                    (59.2,SQUARE+4.51,28.59),(51.25,SQUARE,29.6))
     return b
+
+def gardens(b):
+    """Raised formal lawns, a stone apron, topiary and the service walk."""
+    # Keep the broad landings readable from cruise height. The foot of the
+    # museum sits on a flat terrain pin. A skirt closes the hillside seam.
+    rect(b, 'slab', 0, 41.4, -1.22, 113.2, 11.22, 1.80)
+    rect(b, 'ground', 0, 41.41, .58, 113.24, 11.28, .09, ts=9)
+    for s in (-1,1):
+        x = 41.27*s
+        rect(b, 'slab', x, 5.43, -1.12, 30.5, 60.88, 1.67)
+        rect(b, 'ground', x, 5.43, .55, 30.63, 60.91, .12, ts=8)
+        for y in (-8.93, 20.56):
+            rect(b,'slab', s*41.30, y, .67, 22.84, 25.62, .18)
+            floor(b, 'foliage', s*41.30, y, .88, 22.54, 25.31, 1.77, 2, tint=lin('#99a155'))
+            for a in (-1, 1):
+                rect(b,'foliage', s*41.30, y+a*11.5, .87, 20.1, .69, .56, ts=2.6, tint=lin('#65703d'))
+            for i in range(3):
+                for j in (-1,1):
+                    nx = s*(41.3+7.8*j)
+                    k = 2*i+j+int(y)+s
+                    cypress(b, nx, y+(i-1)*7.66, .92, 5.2+.66*cos(k), k)
+        # Warm narrow bands around the head of the terrace and the arcade roof.
+        rect(b,'slab',s*34.17,-30,DECK+.155,15.72,9.77,.21)
+        rect(b,'ground',s*34.15,-30,DECK+.37,15.85,9.91,.09)
+        rect(b,'lead',s*34.15,-30,DECK+.46,14.8,8.93,.09)
+        rect(b,'slab',s*48.44,-38.63,1.23,12.60,5.65,DECK-1.18, solid=True)
+        rect(b,'lead',s*48.44,-38.63,DECK+.05,12.68,5.71,.21)
+        if not b.lod:
+            for y in (-17.5,-.85,12.,30.65):
+                for j in (-1,1):
+                    rect(b,'portico',s*(41.55+13.05*j), y, .67, .43,.43,.57)
+                    rect(b,'rail',s*(41.55+13.05*j), y, 1.24, .37,.37,.11)
+            for i in range(12):
+                x = s*(1+i*4.37)
+                b['slab'].cylinder((x,43.74,.67), .39, .76, sides=6, cap_top=False)
+                b['rail'].cylinder((x,43.74,1.41), .35, .16, sides=6)
+    rect(b, 'slab', 0, 47.06, -.70, 113.42, .66, 1.9)
+    rect(b, 'portico', 0, 47.06, 1.19, 113.67, .79, .16)
