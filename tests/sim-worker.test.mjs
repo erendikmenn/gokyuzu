@@ -5,13 +5,14 @@ import { createFixedWingModel, createHelicopterModel, FDM, WASM_PATH } from './f
 import { createFixedWingModel as jsFixedWing } from '../src/flight/fixedwing.js';
 import { createHelicopterModel as jsHelicopter } from '../src/flight/helicopter.js';
 import { readFileSync } from 'node:fs';
+import { AIRCRAFT } from '../src/aircraft/registry.js';
 import { newSeed } from '../src/sim/host.js';
 import { NS } from '../src/world-sf/terrain-sampler.js';
 
 const rows = [];
 function check(name, ok, detail = '') { rows.push({ name, ok: !!ok, detail: String(detail) }); }
 const SPECS = {};
-for (const id of ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
+for (const { id } of AIRCRAFT) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 const FLAT = { runways: { airports: [] }, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null };
 const model = (id, opts) => (SPECS[id].category === 'helicopter' ? createHelicopterModel : createFixedWingModel)(SPECS[id], opts);
 // (section 1 tests failures.js's scheduler itself: fire / _readHost / tick, always on the JS model)
@@ -373,6 +374,8 @@ const BASE_HASHES = {
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
   // NF-5A (JS = WASM), re-recorded with the main gear 0.65 m aft and the tail point at the nozzle lip (tests/nf5-tail.test.mjs)
   'nf5 ground': '304618aed13d', 'nf5 air': '2db1c5d0adde',
+  'kaan ground': '2bfb8a6bed96', 'kaan air': '19e135dc9c1a',
+  'f35 ground': 'f703b09dcb01', 'f35 air': 'add707c56795',
 };
 // the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; the fixed-wing ones
 // re-recorded after the physics audit fixes): with GK_FDM=wasm they
@@ -424,7 +427,7 @@ async function assistOffRun(id, air, f, { step, after = async () => {} }) {
       rowsOut.push(`${key} ${hWorker.slice(0, 12)}${ok ? '' : ` ≠ ${hThread.slice(0, 12)} / ${BASE_HASHES[key]}`}`);
     }
     const ms = performance.now() - t0;
-    check(`Worker host (${host.transport}): the 10 "Assist off" runs give the in-thread hashes and the base commit's, byte for byte`, allOk, `${(ms / 1000).toFixed(1)} s; ${rowsOut.filter((x) => x.includes('≠')).join('; ') || rowsOut.map((x) => x.split(' ').pop()).join(' ')}`);
+    check(`Worker host (${host.transport}): the ${rowsOut.length} "Assist off" runs give the in-thread and recorded hashes, byte for byte`, allOk, `${(ms / 1000).toFixed(1)} s; ${rowsOut.filter((x) => x.includes('≠')).join('; ') || rowsOut.map((x) => x.split(' ').pop()).join(' ')}`);
     host.stop();
   }
 

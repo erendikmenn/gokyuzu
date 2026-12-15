@@ -58,8 +58,10 @@ const run = (L, secs, held) => { let n = 0; for (let t = 0; t < secs - 1e-9; t +
   check('dt guards (NaN / negative)', M.update(NaN, false) === 0 && M.update(-1, false) === 0);
 }
 // aircraft
-check('fighters carry flares, airliners and the helicopter do not',
+check('legacy fighters keep their display controls, airliners and the helicopter do not',
   hasFlares({ category: 'fighter' }) && !hasFlares({ category: 'airliner' }) && !hasFlares({ category: 'helicopter' }) && !hasFlares(null));
+check('flight-only airshow aircraft show no flare control, counter or tutorial',
+  ['kaan', 'f35'].every(id => !hasFlares({ id, category: 'fighter' })));
 {
   const p = dispenserPoints({ length: 15, height: 5 });
   check('dispensers: one each side, aft and below', p.length === 2 && p[0][0] < 0 && p[1][0] > 0 && p[0][2] > 0 && p[0][1] < 0);

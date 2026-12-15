@@ -22,9 +22,9 @@
 import { writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { missionMaxScore } from '../../src/missions/score-max.js';
 import { landingBoardStars } from '../../src/missions/landing-challenges.js';
+import { ALL as AIRCRAFT } from '../../src/missions/challenge-aircraft.js';
 
 const OUT = new URL('./lambda/rules.json', import.meta.url);
-const AIRCRAFT = ['f16', 'f22', 'nf5', 'a320neo', 'b737', 'uh60'];
 // display liveries a score may name (its optional `lv`, shown instead of the aircraft on the board): the published ones,
 // blender/aircraft/<aircraft>/liveries/<name>.py (ASSETS-LICENSE.md "Display-team liveries")
 const LIVERIES = {};

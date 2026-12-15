@@ -407,7 +407,7 @@ export function loadMissionCatalog(map = 'sf', runways = null) {
   return runways ? catalogs[map].then((c) => { if (c && c.useRunways) c.useRunways(runways); return c; }) : catalogs[map];
 }
 
-export const AIRCRAFT_SHORT = { f16: 'F-16C', f22: 'F-22A', nf5: 'NF-5A', a320neo: 'A320neo', b737: '737-800', uh60: 'UH-60M' };
+export const AIRCRAFT_SHORT = { f16: 'F-16C', f22: 'F-22A', nf5: 'NF-5A', a320neo: 'A320neo', b737: '737-800', uh60: 'UH-60M', kaan: 'KAAN', f35: 'F-35A' };
 // display liveries on the boards (a score's optional `lv`, infra/leaderboard rules.liveries): the team's name instead of
 // the aircraft's
 export const LIVERY_SHORT = { soloturk: 'SoloTürk', turkishstars: 'Türk Yıldızları' };

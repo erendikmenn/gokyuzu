@@ -3,6 +3,7 @@
 // (İniş serisi, Günün inişi) on the free-flight tracker with real landing scores. The UI is covered by the Playwright
 // scripts. Run: node tests/retention.test.mjs   (no framework, no network: PASS/FAIL table, exit 1 on failure)
 import { readFileSync } from 'node:fs';
+import { AIRCRAFT } from '../src/aircraft/registry.js';
 import { readStreak, writeStreak, recordDay, recordLanding, streakView, badgeProgress, pickedBadge, bucket, dayDiff, BADGES, STORE } from '../src/retention/streak.js';
 import { isoWeek, parseWeek, weekMonday, addWeeks, currentWeek, weekIndex, secondsToNextWeek, weekLabel, fmtLeft, weeklyPick, weeklyFor, WEEKLY_POOL } from '../src/retention/weekly.js';
 import { parseChallenge, challengeUrl, challengeOutcome, briefLine, resultLine, challengeCap, CHALLENGE_MAX } from '../src/retention/challenge-link.js';
@@ -177,7 +178,8 @@ const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k)
     check(`landing (${map}): Günün inişi — one runway per day, the same for everyone, rotating over most runways, never twice in a row`,
       dailyLandingEnd(names, '20260927', map) === dailyLandingEnd([...names].reverse(), '20260927', map) && seen.size >= names.length - 2 && repeats === 0, `${seen.size}/${names.length}`);
     const lc = landingChallenges(map);
-    check(`landing (${map}): İniş serisi + Günün inişi, boards ${lc.map((c) => c.board).join(' / ')}`, lc.length === 2 && lc.every((c) => c.board.startsWith('ff-') && c.board.length <= 31 && c.final && c.aircraft.length === 6)
+    check(`landing (${map}): İniş serisi + Günün inişi, boards ${lc.map((c) => c.board).join(' / ')}`, lc.length === 2 && lc.every((c) => c.board.startsWith('ff-') && c.board.length <= 31 && c.final
+      && c.aircraft.length === AIRCRAFT.length && AIRCRAFT.every(a => c.aircraft.includes(a.id)))
       && maxLandingChallengeScore(lc[0]) === 3000 && maxLandingChallengeScore(lc[1]) === 2000 && maxChallengeScore(lc[0]) === 3000 && maxChallengeScore(lc[1]) === 2000);
   }
   check('landing: runway labels', endLabel('KSFO 28R') === 'SFO 28R' && endLabel('LTFJ 06L') === 'Sabiha Gökçen 06L' && endLabel('KXXX 01') === 'KXXX 01');

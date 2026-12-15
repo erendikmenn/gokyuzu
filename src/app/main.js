@@ -1339,7 +1339,9 @@ function simulate(dt, t0) {
     rig.setView(cameraRig.view);
     if (state.upgrade) recordUpgrade(state.upgrade, rdt, vis, cameraRig.view);
     if (state.loadCockpit && cameraRig.view === 'cockpit') { const load = state.loadCockpit; state.loadCockpit = null; hud.showMessage('Kokpit yükleniyor…', 1500); load(); }   // lazy cockpit
-    if (state.cockpitFill) {
+    if (state.cockpitFill && rig.illuminateCockpit) {
+      rig.illuminateCockpit(state.cockpitFill, NIGHTFX.cockpit ? world.environment?.night : 0);
+    } else if (state.cockpitFill) {
       // night (docs/visual/gece.md "cockpit"): a dim warm flood instead of the daylight fill, same light (count unchanged)
       const nk = NIGHTFX.cockpit && world.environment ? world.environment.night : 0;
       if (nk > 0 && !state.cockpitFill.userData.night) { state.cockpitFill.userData.night = true; state.cockpitFill.color.setHex(0xffc89a); }

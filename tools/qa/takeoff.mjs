@@ -1,6 +1,7 @@
 // Ground → takeoff → climb → 90° turn → level off, flown with the keyboard in real time.
-// usage: node tools/qa/takeoff.mjs <f16|f22|a320neo|b737> [spawn] [--webkit]
+// usage: node tools/qa/takeoff.mjs <f16|f22|nf5|kaan|f35|a320neo|b737> [spawn] [--webkit]
 import { launch, openGame, startSampling, getLog, frameStats, renderInfo, tap, hold, shot, fly, summarize, save, sleep } from './lib.mjs';
+import { AIRCRAFT } from '../../src/aircraft/registry.js';
 
 const id = process.argv[2] || 'f16';
 const spawn = process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : '';
@@ -18,7 +19,7 @@ try {
   const s0 = await page.evaluate(() => { const f = window.__game.flight; return { vr: f.vSpeeds.vr / 0.514444, v2: f.vSpeeds.v2 / 0.514444, y: f.position.y, alt: f.altitude, agl: f.agl, gear: f.gear, spawn: window.__game.spawn.id, flaps: f.flapsLabel, cam: window.__game.cameraRig.mode, rigY: window.__game.rig.object.position.y, ground: window.__game.world.getGroundHeight(f.position.x, f.position.z) }; });
   note(`start ${JSON.stringify(s0)}`);
   await shot(page, `${tag}-0-spawn`);
-  const fighter = id === 'f16' || id === 'f22' || id === 'nf5';
+  const fighter = AIRCRAFT.find(a => a.id === id)?.category === 'fighter';
   if (!fighter) { await tap(page, 'KeyF'); await sleep(300); }            // takeoff flap
   // throttle: hold X to the stop (fighters stop at MIL), then a fresh press for afterburner
   await hold(page, 'KeyX', 2600);

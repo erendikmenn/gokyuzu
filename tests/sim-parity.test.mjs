@@ -11,7 +11,7 @@ import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { layout, createBuffer, StringTable, RefTable, SLOT, H, DERIVED, AIRCRAFT_IDS, GROUPS } from '../src/sim/schema.js';
 import { createPublisher } from '../src/sim/publisher.js';
 
-const IDS = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'uh60'];
+const IDS = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'uh60', 'kaan', 'f35'];
 const SPECS = {};
 for (const id of IDS) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url), 'utf8'));

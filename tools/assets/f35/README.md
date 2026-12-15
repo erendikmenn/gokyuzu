@@ -1,0 +1,30 @@
+# Gökyüzü · Ayaz 035
+
+Original F-35A airshow art for the game, with an invented Gökyüzü demonstration
+livery. Lettering, panels, markings, the shaded canopy, pilot and moving
+geometry are authored in this repository. The three-dimensional artwork is an
+illustration. All flying characteristics are fictional gameplay choices.
+
+The proportions and colours were studied from public photographs. The
+[airshow close-up](https://commons.wikimedia.org/wiki/File:Lockheed_Martin_F-35A_Lightning_II_Royal_Norwegian_Air_Force_5208_5D4_2380_%2853921025875%29.jpg)
+shows the warm canopy tint. The [Houston flyover](https://commons.wikimedia.org/wiki/File:F-35A_Lightning_II_at_the_Wings_Over_Houston_Airshow.jpg)
+informed the silhouette seen from behind. The [departure photograph](https://commons.wikimedia.org/wiki/File:Lockheed_Martin_F-35A_Lightning_II_Royal_Norwegian_Air_Force_5208_5D4_1811_%2853921026085%29.jpg)
+was useful for the overall stance. The [Top Gear exhibition gallery](https://www.topgear.com/car-reviews/lockheed-martin/f-35-lightning/interior) and [simulator overview](https://newatlas.com/f-35-full-mission-simulator/18442/) informed the shading, dark panoramic screen and contrast of the sidewalls. The instrument artwork, trim and motion are designed for this game. No photographs, third-party paint maps or
+meshes are included. The game has no affiliation with the manufacturer.
+
+## Build
+
+From the repository root with Node, the game dependencies and pinned asset tools installed, run
+
+```sh
+npm ci --prefix tools/assets
+node tools/assets/setup.mjs
+node tools/assets/f35/build.mjs
+node tools/assets/textures.mjs --only aircraft/f35/
+```
+
+The binary art lives under `assets/aircraft/f35` outside Git. Pass
+`--preview` to the build script for local inspection of uncompressed GLBs.
+Run the regular build again before distribution. The far model uses one
+opaque primitive and vertex tinting. The near model shares a single painted
+atlas between all moving surfaces and has a separate pilot and tyres.
