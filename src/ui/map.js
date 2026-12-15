@@ -30,6 +30,13 @@ const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue"
 const MONO = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace';
 const TRAIL_CAP = 480;                       // track trail points (one per ~60 m / 2 s)
 const S_MAX = 1.1;                           // max zoom (CSS px per meter)
+// Candidate anchor offsets (CSS px). Negative X aligns the right edge,
+// positive X the left. Outlying airports may need more room than a marker.
+const CENTER = [[0, 0]], SIDES = [[7, 0], [-7, 0]];
+const HUB_SLOTS = [
+  ...[0, -26, 26, -44, 44].flatMap(dy => [[0, dy], [-20, dy], [20, dy]]),
+  ...[0, -26, 26].flatMap(dy => [[-36, dy], [36, dy]]),
+];
 const MAJOR_LANDMARKS = ['golden_gate_bridge', 'alcatraz', 'salesforce_tower', 'sutro_tower', 'coit_tower', 'bay_bridge_west'];
 const ICON = {
   map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>',
@@ -317,9 +324,10 @@ export function createNavMap({ hud, route }) {
     const compact = W < 640 || H < 420;
     const margin = compact ? Math.min(pad, Math.max(24, Math.min(W, H) * .16)) : pad;
     const right = compact && !headerControls ? Math.max(margin, 64) : margin;
-    view.s = clamp(Math.min((W - margin - right) / w, (H - margin * 2) / h), sMin(), 0.25);
+    const bottom = compact && route.waypoints.length ? Math.max(margin, headerControls ? 58 : 80) : margin;
+    view.s = clamp(Math.min((W - margin - right) / w, (H - margin - bottom) / h), sMin(), 0.25);
     view.cx = (x0 + x1) / 2 + (right - margin) / (2 * view.s);
-    view.cz = (z0 + z1) / 2;
+    view.cz = (z0 + z1) / 2 + (bottom - margin) / (2 * view.s);
     clampView();
     dirty = true;
   }
@@ -848,9 +856,13 @@ export function createNavMap({ hud, route }) {
   function label(str, x, y, color, font, prefer = 'right', halo = 'rgba(4,9,18,0.8)') {
     ctx.font = font;
     const w = ctx.measureText(str).width, h = 13;
-    const cands = prefer === 'center' ? [[x - w / 2, y]] : [[x + 7, y], [x - 7 - w, y]];
-    for (const [x0, cy] of cands) {
-      const y0 = cy - h / 2;
+    const hub = prefer === 'hub';
+    if (hub && (x < 0 || y < 0 || x > W || y > H)) return false;
+    const slots = hub ? HUB_SLOTS : prefer === 'center' ? CENTER : SIDES;
+    for (const [dx, dy] of slots) {
+      const cy = y + dy, y0 = cy - h / 2;
+      let x0 = dx < 0 ? x + dx - w : dx > 0 ? x + dx : x - w / 2;
+      if (hub && !dx) x0 = clamp(x0, 5, W - w - (!headerControls && cy < 210 ? 65 : 5));
       if (x0 < 4 || x0 + w > W - 4 || y0 < 4 || y0 + h > H - 4) continue;
       let hit = false;
       for (let k = 0; k < placed.length; k += 4) if (x0 < placed[k + 2] && x0 + w > placed[k] && y0 < placed[k + 3] && y0 + h > placed[k + 1]) { hit = true; break; }
@@ -914,10 +926,34 @@ export function createNavMap({ hud, route }) {
       }
     }
     placed.length = 0;
+    const overview = s < .0025 && (W < 640 || H < 420);
+    const hubs = overview ? activeMap().cities : null;
     // reserved: controls (top right), cursor readout, scale bars (bottom left)
-    placed.push(W - 58, 0, W, headerControls ? 40 : 190, 0, H - 80, 240, H);
-    // route waypoints and their labels (right side) win the label space over landmark / airport names
-    for (const w of route.waypoints) { const x = X(w.x), y = Y(w.z); placed.push(x - 14, y - 14, x + 86, y + 16); }
+    placed.push(W - (headerControls ? 34 : 58), 0, W, headerControls ? 44 : 202,
+      0, H - (headerControls ? 46 : 80), overview ? 68 + 20 * NM * s : 240, H);
+    if (overview && !headerControls) placed.push(W - 92, 10, W - 68, 44);
+    if (overview && flight?.position) {
+      const x = X(flight.position.x), y = Y(flight.position.z);
+      placed.push(x - 16, y - 16, x + 16, y + 16);
+    }
+    // At country scale, reserve the symbols first. City names take priority
+    // over altitude labels, which are also available in the waypoint list.
+    let prev = route.active === 0 && route.hasActive ? route.origin : null;
+    for (const w of route.waypoints) {
+      const x = X(w.x), y = Y(w.z);
+      placed.push(x - 14, y - 14, x + (overview ? 14 : 86), y + (overview ? 14 : 16));
+      if (overview && prev) {
+        // Protect the route line too, especially on diagonal city pairs.
+        const dx = X(prev.x) - x, dy = Y(prev.z) - y;
+        const n = Math.min(256, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 8));
+        for (let i = 1; i < n; i++) {
+          const px = x + dx * i / n, py = y + dy * i / n;
+          if (px > -5 && py > -5 && px < W + 5 && py < H + 5) placed.push(px - 5, py - 5, px + 5, py + 5);
+        }
+      }
+      prev = w;
+    }
+    if (hubs) for (const c of hubs) label(c.name, X(c.x), Y(c.z), '#fafcff', '700 14px system-ui, sans-serif', 'hub');
     const hovRw = hover && hover.type === 'rw' ? hover.rw : null, selRw = sel && sel.type === 'rw' ? sel.rw : null;
     const appRw = route.approach ? route.approach.rw.name : null;
     if (s > 0.018) {
@@ -958,13 +994,15 @@ export function createNavMap({ hud, route }) {
       if (major || s > 0.06) label(LANDMARK_NAMES[l.id] || l.name, x, y, 'rgba(255,214,190,0.9)', `650 ${major ? 11.5 : 10.5}px ${SANS}`);
     }
     const places = activeMap().drawPlaces;   // maps hook: another map's place names (src/maps/<id>.js)
-    if (places) places(ctx, X, Y, (t, x, y, color, font) => label(t, x, y, color, font, 'center'), s / 0.012, true);
+    if (places) places(ctx, X, Y, (t, x, y, color, font) => {
+      if (!hubs?.some(c => c.name === t)) return label(t, x, y, color, font, 'center');
+    }, s / 0.012, true);
     // track trail, route, aircraft
     const f = flight;
     drawTrail(ctx, trail, trailHead, trailCount, TRAIL_CAP, X, Y, 2.6);
-    const overview = s < .0025 && (W < 640 || H < 420);
     drawRoute(ctx, route, X, Y, { big: true, selectedId: sel && sel.type === 'wpt' ? sel.id : null,
       hoverId: hover && hover.type === 'wpt' ? hover.id : null, low, speedText: overview ? null : speedText,
+      occupied: overview ? placed : null, player: f?.position,
       width: headerControls ? W : W - 52, height: overview ? H : H - 70 });
     if (f && f.position) {
       const px = X(f.position.x), py = Y(f.position.z);

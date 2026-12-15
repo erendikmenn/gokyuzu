@@ -102,6 +102,22 @@ try {
         return q.x > r.left + 8 && q.x < r.right - 8 && q.y > r.top + 8 && q.y < r.bottom - 8;
       });
     }));
+    // Capture the next chart repaint. A label under a toolbar or cut off
+    // at the edge is just as unusable as a missing label.
+    const cities = await p.evaluate(async () => {
+      const cv = document.querySelector('.gkn-map canvas'), r = cv.getBoundingClientRect();
+      const ctx = cv.getContext('2d'), original = ctx.fillText, names = [];
+      ctx.fillText = function (text, x, y, ...args) {
+        if ((text === 'İzmir' || text === 'Ankara') && [x, x + this.measureText(text).width].every(px =>
+          document.elementFromPoint(r.left + px, r.top + y) === cv)) names.push(text);
+        original.call(this, text, x, y, ...args);
+      };
+      try {
+        for (let i = 0; i < 30 && !names.length; i++) await new Promise(requestAnimationFrame);
+      } finally { ctx.fillText = original; }
+      return names.sort();
+    });
+    assert.deepEqual(cities, ['Ankara', 'İzmir']);
     const span = await routeWidth();
     await p.locator('.gkn-ctl button').first().tap();
     assert.ok(await routeWidth() > span * 1.4);

@@ -26,10 +26,13 @@ export function fmtFt(m) {
 // label placement among the route's own labels (right, left, below, above the point); rects reused across calls
 const RECTS = new Float64Array(4 * 96);
 let nRects = 0;
-function freeSpot(x0, y0, x1, y1) {
+function freeSpot(x0, y0, x1, y1, occupied) {
   for (let k = 0; k < nRects; k++) {
     const o = k * 4;
     if (x0 < RECTS[o + 2] && x1 > RECTS[o] && y0 < RECTS[o + 3] && y1 > RECTS[o + 1]) return false;
+  }
+  if (occupied) for (let k = 0; k < occupied.length; k += 4) {
+    if (x0 < occupied[k + 2] && x1 > occupied[k] && y0 < occupied[k + 3] && y1 > occupied[k + 1]) return false;
   }
   return true;
 }
@@ -38,6 +41,8 @@ function reserve(x0, y0, x1, y1) { if (nRects < 96) { const o = nRects * 4; RECT
 /**
  * Route overlay. opts: { big (labels, symbols), selectedId, hoverId, low (Uint8Array|array per waypoint index: leg
  * into it is too low), speedText(w) → "250 kt" for the labels }.
+ * Compact overview only: pass occupied (flat x0,y0,x1,y1 rectangles in CSS pixels) to omit crowded
+ * text and overlapping intermediate fixes. player is the aircraft's optional world position.
  */
 export function drawRoute(ctx, route, X, Y, opts = {}) {
   if (!route || !route.waypoints.length) return;
@@ -86,6 +91,13 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
       continue;
     }
     const sel = opts.selectedId === w.id, hov = opts.hoverId === w.id;
+    if (opts.occupied && !sel && !hov) {
+      // The route itself remains continuous. Let the player and the last
+      // symbol in a cluster of approach fixes occupy their own pixels.
+      const p = opts.player, next = W[i + 1];
+      if (p && Math.hypot(x - X(p.x), y - Y(p.z)) < 25) continue;
+      if (next && Math.hypot(x - X(next.x), y - Y(next.z)) < 22) continue;
+    }
     if (w.kind === 'wpt') {
       const r = sel || hov ? 11 : 9.5;
       ctx.beginPath(); ctx.arc(x, y, r + 2.2, 0, Math.PI * 2); ctx.fillStyle = HALO; ctx.fill();
@@ -123,14 +135,16 @@ export function drawRoute(ctx, route, X, Y, opts = {}) {
     const wA = altStr ? ctx.measureText(altStr).width : 0;
     const bw = Math.max(wN, wA), bh = name && altStr ? 26 : 13;
     // right, left, below, above
-    let bx = x + 15, by = y - bh / 2;
+    const gap = opts.occupied ? 20 : 14;
+    let bx = x + 15, by = y - bh / 2, found = false;
     const VW = opts.width || Infinity, VH = opts.height || Infinity;   // keep labels inside the map
     for (let c = 0; c < 4; c++) {
       const cx = c === 0 ? x + 15 : c === 1 ? x - 15 - bw : x - bw / 2;
-      const cy = c < 2 ? y - bh / 2 : c === 2 ? y + 14 : y - 14 - bh;
+      const cy = c < 2 ? y - bh / 2 : c === 2 ? y + gap : y - gap - bh;
       if (cx < 4 || cx + bw > VW - 4 || cy < 4 || cy + bh > VH - 4) continue;
-      if (freeSpot(cx, cy, cx + bw, cy + bh)) { bx = cx; by = cy; break; }
+      if (freeSpot(cx, cy, cx + bw, cy + bh, opts.occupied)) { bx = cx; by = cy; found = true; break; }
     }
+    if (opts.occupied && !found) continue;
     reserve(bx, by, bx + bw, by + bh);
     let ty = by + 6.5;
     ctx.lineWidth = 3.2; ctx.strokeStyle = HALO;
