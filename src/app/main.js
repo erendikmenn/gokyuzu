@@ -284,7 +284,7 @@ async function start() {
   else if (params.get('mode') === 'dogfight') {
     const { duelChoice } = await import('../duel/rules.js');
     const d = duelChoice(mapId, params.get('aircraft'), params.get('difficulty'));
-    choice = { ...d, duel:d.level, fuel:'unlimited' };
+    choice = { ...d, duel:d.level, round:params.get('round'), fuel:'unlimited' };
   }
   else if (direct) choice = { aircraftId: direct.id, spawnId: spawns.some((s) => s.id === params.get('spawn')) ? params.get('spawn') : (map.defaultSpawns && map.defaultSpawns[direct.id]) || direct.defaultSpawn, livery: params.has('livery') ? params.get('livery') : null };
   else choice = await createMenu(uiRoot, { aircraft: AIRCRAFT, spawns, maps: { id: mapId, list: Object.values(MAPS), load: (id) => loadMap(id, loader) } });
