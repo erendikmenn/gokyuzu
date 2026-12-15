@@ -23,7 +23,8 @@ vec3 nightSky(vec3 dir, float horizon) {
   vec2 dh = normalize(dir.xz + vec2(1e-5, 0.0));
   float g = uGlowIso;
   for (int i = 0; i < 3; i++) {
-    vec2 to = uGlowC[i].xy - uCamPos.xz; float dd = length(to);
+    // ShaderMaterial provides the eye for both the dome and the environment bake.
+    vec2 to = uGlowC[i].xy - cameraPosition.xz; float dd = length(to);
     float ang = 0.5 + 0.5 * dot(dh, to / max(dd, 1.0));
     g += uGlowC[i].z * exp(-dd / 30000.0) * mix(1.0, ang * ang * ang, smoothstep(3000.0, 15000.0, dd));
   }
