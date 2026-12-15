@@ -56,3 +56,14 @@ node tests/tr-terrain.test.mjs
 ```
 
 The same height tiles and water bits drive the rendered terrain and the simulation worker. Airport elevations are sampled along each runway in the regression test. The water tint uses estimated depth derived from the shore distance. Height files under the İstanbul branch continue to live in `assets/ist/terrain/`. Keep that folder alongside the regional assets. Rerun `python tools/geo/tr/terrain.py pins` after changing landmark footprints or runway coordinates.
+
+## Buildings and vegetation
+
+```sh
+python tools/geo/tr/city.py
+GEO_REGION=tr python tools/geo/city_build.py --jobs 5
+python tools/geo/tr/trees.py
+node tools/assets/packs.mjs --maps tr --only treeslow
+```
+
+The near models come from the two local OSM surveys, with shared walls and roofs derived in a neighbourhood pass. Untagged houses have estimated heights. The next two levels simplify small footprints and group distant blocks, with a skyline layer beyond. Trees are a seeded distribution derived from vegetation reflectance, green-space geometry, buildings and road masks. Original and thinned tree tiles use the same deterministic sort as the live renderer.
