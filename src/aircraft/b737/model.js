@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
 import { rigidShadowProxies } from '../../core/shadow-proxy.js';
+import { cacheRigidParts } from '../static-parts.js';
 import { stowedParts, matName } from '../stowed.js';
 
 // URLs resolve against the repo root whatever page imports this module (index.html or dev/*.html).
@@ -454,6 +455,7 @@ export function createRig(gltfScene) {
     gltfScene.traverse((o) => { if (o.isMesh && o.name.startsWith('screen_')) screens[o.name] = o; });
     tuneInteriorMaterials(interior);
     bindControls();
+    cacheRigidParts(gltfScene, movingParts());
     rig.cockpitReady = true;
     const v = st.view || 'exterior';
     st.view = null;
@@ -465,11 +467,17 @@ export function createRig(gltfScene) {
   // every mesh casting (A/B). Built by the host once it has set the meshes' shadow flags (src/app/main.js setupShadows →
   // rig.shadowProxies(); once, none while shadows are off). The piston sleeves are hidden for good: they cast nothing, and
   // as members they would stand their group down for good; the gear hidden in the bay stands its group down while stowed.
+  function movingParts() {
+    const moving = new Set([...Object.values(P), ...wheels.map(w => w.p), ...engines.flatMap(e => [e.fan, e.rev]),
+      ...yokes.flatMap(y => [y.col, y.wheel]), ...Object.values(levers)].filter(Boolean).map(p => p.o));
+    for (const e of engines) if (e.blur) moving.add(e.blur);
+    return moving;
+  }
+  cacheRigidParts(root, movingParts());
   let shadowProxies = null;
   if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
     for (const m of sleeves.meshes) m.castShadow = false;
-    const moving = new Set([...Object.values(P), ...wheels.map((w) => w.p), ...engines.flatMap((e) => [e.fan, e.rev]),
-      ...yokes.flatMap((y) => [y.col, y.wheel]), ...Object.values(levers)].filter(Boolean).map((p) => p.o));
+    const moving = movingParts();
     const toggles = new Set([interior, lite, cabin].filter(Boolean));   // (interior: the live one, the cockpit's own once attached)
     const made = rigidShadowProxies(root, { moving, toggles });
     if (made.length) shadowProxies = null;

@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { NIGHTFX } from '../../world-sf/night.js';
 import { singlePassFlatGlass } from '../glass.js';
 import { mergeStatic } from '../merge-static.js';
+import { cacheRigidParts } from '../static-parts.js';
 import { rigidShadowProxies } from '../../core/shadow-proxy.js';
 
 // URLs resolved against this module so they work from index.html and from dev/*.html alike.
@@ -203,7 +204,8 @@ export function createRig(gltfScene) {
     // keep a minimum apparent size so lights stay visible from far away (strobes/beacons more so)
     const minAng = kind === 'strobe' ? 0.006 : kind === 'beacon' ? 0.004 : kind === 'landing' ? 0.005 : 0.0025;
     sp.onBeforeRender = (renderer, scene, camera) => {
-      sp.getWorldPosition(tmpV2);
+      // The renderer has already updated the full parent chain for this sprite.
+      tmpV2.setFromMatrixPosition(sp.matrixWorld);
       const d = camera.position.distanceTo(tmpV2);
       const s = Math.max(size, d * minAng);
       if (Math.abs(sp.scale.x - s) > 1e-3) { sp.scale.setScalar(s); sp.updateMatrixWorld(); }
@@ -465,11 +467,14 @@ export function createRig(gltfScene) {
   // through one shadow-only proxy (../../core/shadow-proxy.js) instead of one draw per mesh and cascade; ?acshadow=0 keeps
   // every mesh casting (A/B). Built by the host once it has set the meshes' shadow flags (src/app/main.js setupShadows →
   // rig.shadowProxies(); once, none while shadows are off). The detailed cockpit (attachCockpit) is not under gltfScene.
+  const movingParts = () => new Set([...hinges.map(h => h.o),
+    ...[...stays, brace].filter(Boolean).flatMap(c => [c.up, c.lo]),
+    ...wheels.map(w => w.o), ...engines.flatMap(e => [e.fan, e.rev])].filter(Boolean));
+  cacheRigidParts(gltfScene, movingParts());
   let shadowProxies = null;
   if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
     quietCasters();
-    const moving = new Set([...hinges.map((h) => h.o), ...[...stays, brace].filter(Boolean).flatMap((c) => [c.up, c.lo]),
-      ...wheels.map((w) => w.o), ...engines.flatMap((E) => [E.fan, E.rev])].filter(Boolean));
+    const moving = movingParts();
     const toggles = new Set([interior, lite, glass].filter(Boolean));
     const made = rigidShadowProxies(gltfScene, { moving, toggles });
     if (made.length) shadowProxies = null;
@@ -489,6 +494,7 @@ export function createRig(gltfScene) {
     cockpitScene.traverse((o) => { if (o.name && !map.has(o.name)) map.set(o.name, o); });
     interior = map.get('interior') || cockpitScene;
     bindControls((n) => map.get(n) || null);
+    cacheRigidParts(cockpitScene, movingParts());
     cockpitScene.traverse((o) => {
       if (o.isMesh && o.name.startsWith('screen_')) { screens[o.name] = o; o.userData.uvFlipped = false; }
     });
