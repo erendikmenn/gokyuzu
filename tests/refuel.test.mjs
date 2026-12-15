@@ -37,6 +37,16 @@ test('moving pickup works at low and high frame rates with the same dwell and a 
   }
 });
 
+test('unplotted flight follows the current track and the view reports degrees', () => {
+  const f=flyer();
+  const yaw=39*Math.PI/180;
+  f.heading=39;
+  f.velocity={x:180*Math.sin(yaw),y:0,z:-180*Math.cos(yaw)};
+  assert.ok(Math.abs(startMeeting(f).state.heading-yaw)<1e-8);
+  f.velocity={x:0,y:0,z:0};
+  assert.ok(Math.abs(startMeeting(f).state.heading-yaw)<1e-8);
+});
+
 test('the tanker follows the remaining plotted legs and cannot edit the player route', () => {
   const f = flyer(140);
   const a = {x:1450,z:160}, b = {x:10800,z:160};

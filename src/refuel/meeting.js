@@ -23,7 +23,11 @@ function course(f, route) {
   }
   const routed = pts.length > 1;
   if (!routed) {
-    const heading = Number.isFinite(f.heading) ? f.heading : 0;
+    // FlightView reports magnetic headings in degrees. Prefer the actual
+    // horizontal track when the aircraft is moving across the map.
+    const velocity = f.velocity;
+    const heading = velocity && Math.hypot(velocity.x, velocity.z)>1
+      ? Math.atan2(velocity.x, -velocity.z) : (Number.isFinite(f.heading) ? f.heading*Math.PI/180 : 0);
     pts.push({x:pts[0].x+Math.sin(heading)*1000, z:pts[0].z-Math.cos(heading)*1000});
   }
   const smoothPath = [pts[0]];
