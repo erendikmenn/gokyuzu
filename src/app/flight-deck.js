@@ -19,6 +19,23 @@ export async function preparePanels(displays, createDisplay, flight, world, next
   }
 }
 
+// Several small compressed atlases can fit inside a refresh. Yield after
+// a slow transfer, or after three submissions even on a coarse clock.
+export async function prepareAtlases(textures, nextFrame, upload, current, now = () => performance.now()) {
+  let count = 0, start = now();
+  for (const texture of textures) {
+    if (!current()) return;
+    if (count === 3 || now() - start >= 2) {
+      await nextFrame();
+      if (!current()) return;
+      count = 0;
+      start = now();
+    }
+    try { upload(texture); } catch { return; } // normal rendering retries
+    count++;
+  }
+}
+
 // The two seats often sample the same CanvasTexture. Tick that core once,
 // and place the other large canvas (navigation map) between PFD refreshes.
 // Retain the rate limits of the individual pages and flush warnings in sync.

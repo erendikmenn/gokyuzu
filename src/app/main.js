@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
-import { preparePanels, panelClock } from './flight-deck.js';
+import { preparePanels, prepareAtlases, panelClock } from './flight-deck.js';
 import { createSFWorld } from '../world-sf/index.js';
 import { NIGHTFX } from '../world-sf/night.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
@@ -576,11 +576,7 @@ function setupCockpit(def) {
       await nextFrame();
       if (active() && !g.scene.parent) renderer.compileAsync(g.scene, camera, scene).catch(() => {});
       // The first scene render would otherwise upload all the cockpit atlases too.
-      for (const texture of texturesIn(g.scene)) {
-        await nextFrame();
-        if (!active()) break;
-        try { renderer.initTexture(texture); } catch { break; }   // the normal renderer can retry
-      }
+      await prepareAtlases(texturesIn(g.scene), nextFrame, texture => renderer.initTexture(texture), active);
       await instruments;
     }
     const rig = state.rig;
