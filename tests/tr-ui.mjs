@@ -63,6 +63,56 @@ try {
     await p.close();
     console.log('PASS route controls', width, height);
   }
+
+  // Short landscape phones used to clip the zoom controls, waypoint list
+  // and footer. Exercise touch buttons and rotate the fitted chart in place.
+  const p = await browser.newPage({ viewport: { width: 667, height: 320 }, isMobile: true, hasTouch: true });
+  const problems = [];
+  p.on('pageerror', e => problems.push(e.message));
+  await p.goto(base+'&spawn=TR-AIR-IZM&to=ANK&quality=low&aircraft=kaan&device=phone&touch=1&telemetry=0',
+    { waitUntil: 'domcontentloaded' });
+  await p.waitForFunction(() => window.__game?.readyAt > 0, null, { timeout: 60000 });
+  await p.locator('.gkx-btn[data-id="map"]').tap();
+  await p.locator('.gkn.open .gkn-fly').waitFor();
+  await p.waitForFunction(() => getComputedStyle(document.querySelector('.gkn-win')).transform === 'none');
+  const side = p.locator('.gkn-side');
+  const last = p.locator('.gkn-foot button').last();
+  const routeWidth = () => p.evaluate(() => {
+    const { navMap, navRoute } = window.__game;
+    const xs = navRoute.waypoints.map(w => navMap.project(w.x, w.z).x);
+    return Math.max(...xs) - Math.min(...xs);
+  });
+  const reachable = selector => p.locator(selector).evaluateAll(items => items.filter(el => {
+    const r = el.getBoundingClientRect();
+    return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight &&
+      el.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
+  }).length);
+  for (const [width, height] of [[667, 320], [480, 320], [568, 320], [844, 390], [932, 430]]) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await side.evaluate(el => { el.scrollTop = 0; });
+    assert.equal(await reachable('.gkn-ctl button, .gkn-fly, .gkn-x'), 6);
+    assert.ok(await side.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight > el.clientHeight &&
+      getComputedStyle(el).overflowY === 'auto'));
+    assert.ok(await p.evaluate(() => {
+      const { navMap, navRoute, view } = window.__game;
+      const r = document.querySelector('.gkn-map').getBoundingClientRect();
+      return navRoute.waypoints.length > 2 && [view.position, ...navRoute.waypoints].every(w => {
+        const q = navMap.project(w.x, w.z);
+        return q.x > r.left + 8 && q.x < r.right - 8 && q.y > r.top + 8 && q.y < r.bottom - 8;
+      });
+    }));
+    const span = await routeWidth();
+    await p.locator('.gkn-ctl button').first().tap();
+    assert.ok(await routeWidth() > span * 1.4);
+    await side.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    assert.equal(await reachable('.gkn-foot button, .gkn-list .gkn-wp:last-child'), 3);
+    await last.tap();
+    assert.ok(Math.abs(await routeWidth() - span) < 2);
+    console.log('PASS touch map', width, height);
+  }
+  assert.deepEqual(problems, []);
+  await p.close();
 } finally {
   await browser.close();
 }

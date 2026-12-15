@@ -182,6 +182,41 @@ const CSS = `
   .gkn-hint { display: none; }
 }
 @media (max-height: 560px) { .gkn-hint { display: none; } }
+/* The phone panel has one scroll surface. On short screens the header,
+   defaults and actions alone can be taller than the entire available space. */
+@media (max-width: 860px), (max-height: 560px) {
+  .gkn-head { justify-content: space-between; }
+  .gkn-side { display: block; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+    scrollbar-width: thin; scrollbar-color: rgba(177,208,246,.5) transparent; }
+  .gkn-sh { padding: 9px 10px; }
+  .gkn-sh h3 { gap: 5px; font-size: 12px; }
+  .gkn-sh h3 span { font-size: 10.5px; text-align: right; }
+  .gkn-status { margin: 6px 0; font-size: 12px; }
+  .gkn-def { padding: 2px 10px; gap: 5px; }
+  .gkn-list { overflow: visible; padding-inline: 4px; }
+  .gkn-wc .gkn-alt { white-space: normal; overflow-wrap: anywhere; }
+  .gkn-ic { width: 32px; height: 34px; }
+  .gkn-step button { width: 30px; }
+  .gkn-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px; }
+  .gkn-foot .gkn-btn { white-space: normal; min-width: 0; padding: 7px 4px; gap: 4px; }
+  .gkn-foot svg { flex-shrink: 0; }
+  .gkn-pop { box-sizing: border-box; min-width: min(214px, 100% - 16px); max-width: min(290px, 100% - 16px);
+    max-height: calc(100% - 16px); overflow-y: auto; overscroll-behavior: contain; }
+  .gkn-pop .gkn-row, .gkn-pop .gkn-altrow { flex-wrap: wrap; }
+  .gkn-head .gkn-ctl { position: static; display: flex; align-items: center; flex-direction: row; }
+  .gkn-head .gkn-ctl hr { width: 1px; height: 20px; margin: 0 3px; background: rgba(255,255,255,.2); }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .gkn-body { flex-direction: row; }
+  .gkn-body > .gkn-side, html.gk-touch.gkx-phone .gkn-body > .gkn-side {
+    flex: 0 0 clamp(218px, 39vw, 296px); max-height: none;
+    border-top: 0; border-left: 1px solid rgba(255, 255, 255, .09); }
+  .gkn-ctl { right: 8px; top: 8px; gap: 5px; }
+}
+@media (orientation: landscape) and (max-height: 282px) {
+  .gkn-map > .gkn-ctl { display: grid; grid-template-columns: auto auto; }
+  .gkn-map > .gkn-ctl hr { display: none; }
+}
 `;
 
 function nmStr(m) { const nm = m / NM; return nm < 10 ? `${fmtDec(nm, 1)} NM` : `${fmtInt(nm)} NM`; }
@@ -234,12 +269,14 @@ export function createNavMap({ hud, route }) {
   hint.innerHTML = '<span><b>Tıkla</b> nokta ekle</span><span><b>Sürükle</b> noktayı taşı · haritayı kaydır</span><span><b>Tekerlek</b> yakınlaştır</span><span><b>Pist ucuna tıkla</b> yaklaşma</span><span><b>J / Esc</b> kapat</span>';
   const pop = el('div', 'gkn-pop', mapEl);
   const side = el('aside', 'gkn-side', body);
+  side.setAttribute('aria-label', 'Rota ayarları ve noktalar');
 
   // ---------------------------------------------------------------- state
   let isOpen = false, flight = null, def = null, world = null, category = 'airliner';
   let traffic = null;
   let W = 0, H = 0, dpr = 1;
   const view = { cx: 0, cz: -9000, s: 0.03 };
+  let fitted = null, headerControls = false;
   let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, loadingTiles = false;
   let base = null, baseName = '';                // { img, meta } baked bay map (maps hook: of the flight's map)
   const bakeOf = () => activeMap().mapImage || 'bay-map';
@@ -275,8 +312,14 @@ export function createNavMap({ hud, route }) {
   }
   function fit(x0, z0, x1, z1, pad = 90) {
     const w = Math.max(x1 - x0, 1500), h = Math.max(z1 - z0, 1500);
-    view.s = clamp(Math.min((W - pad * 2) / w, (H - pad * 2) / h), sMin(), 0.25);
-    view.cx = (x0 + x1) / 2; view.cz = (z0 + z1) / 2;
+    // The desktop margin can consume almost the whole phone canvas. Leave
+    // space for the plane, the scale and any controls still over the map.
+    const compact = W < 640 || H < 420;
+    const margin = compact ? Math.min(pad, Math.max(24, Math.min(W, H) * .16)) : pad;
+    const right = compact && !headerControls ? Math.max(margin, 64) : margin;
+    view.s = clamp(Math.min((W - margin - right) / w, (H - margin * 2) / h), sMin(), 0.25);
+    view.cx = (x0 + x1) / 2 + (right - margin) / (2 * view.s);
+    view.cz = (z0 + z1) / 2;
     clampView();
     dirty = true;
   }
@@ -286,14 +329,22 @@ export function createNavMap({ hud, route }) {
     for (const w of route.waypoints) { x0 = Math.min(x0, w.x); x1 = Math.max(x1, w.x); z0 = Math.min(z0, w.z); z1 = Math.max(z1, w.z); }
     if (route.waypoints.length) fit(x0, z0, x1, z1);
     else fit(bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ, 20);
+    fitted = { ...view };
   }
 
   function layout() {
-    const r = mapEl.getBoundingClientRect();
-    W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height));
+    // The narrow layout hides the telemetry row, freeing room for touch
+    // controls above the chart. Keep the original buttons and listeners.
+    headerControls = window.innerWidth <= 860 && window.innerHeight <= 560 &&
+      head.clientWidth >= (document.documentElement.classList.contains('gkx-phone') ? 400 : 520);
+    if (headerControls && ctl.parentElement !== head) head.insertBefore(ctl, closeBtn);
+    if (!headerControls && ctl.parentElement !== mapEl) mapEl.insertBefore(ctl, cur);
+    W = Math.max(1, mapEl.clientWidth); H = Math.max(1, mapEl.clientHeight);
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    clampView();
+    // Rotate a fitted chart around its route. Preserve a pilot's manual zoom.
+    if (fitted && !follow && fitted.s === view.s && fitted.cx === view.cx && fitted.cz === view.cz) fitRoute();
+    else clampView();
     dirty = true;
   }
   window.addEventListener('resize', () => { if (isOpen) layout(); });
@@ -560,6 +611,9 @@ export function createNavMap({ hud, route }) {
     return `${route.version}|${route.active}|${route.finished}|${ap && ap.on}|${ap && ap.lnav}|${ap && ap.athr}|${ap && ap.mode}|${airborne()}|${sel && (sel.id || '')}`;
   }
   function buildPanel() {
+    // Altitude edits and automatic leg changes rebuild the panel. Retain
+    // the phone's position instead of dropping back to the first waypoint.
+    const scroll = side.scrollTop;
     side.textContent = '';
     const sh = el('div', 'gkn-sh', side);
     const h3 = el('h3', null, sh, 'Rota');
@@ -649,6 +703,7 @@ export function createNavMap({ hud, route }) {
     clr.disabled = !n;
     const fitB = btn(foot, 'ghost', `${ICON.fit}Rotayı göster`, () => { follow = false; bFollow.classList.remove('on'); fitRoute(); });
     fitB.disabled = !n;
+    if (scroll && n) side.scrollTop = scroll;
   }
   function gsEta() {
     const gs = flight && flight.velocity ? Math.hypot(flight.velocity.x, flight.velocity.z) : 0;
@@ -860,7 +915,7 @@ export function createNavMap({ hud, route }) {
     }
     placed.length = 0;
     // reserved: controls (top right), cursor readout, scale bars (bottom left)
-    placed.push(W - 58, 0, W, 190, 0, H - 80, 240, H);
+    placed.push(W - 58, 0, W, headerControls ? 40 : 190, 0, H - 80, 240, H);
     // route waypoints and their labels (right side) win the label space over landmark / airport names
     for (const w of route.waypoints) { const x = X(w.x), y = Y(w.z); placed.push(x - 14, y - 14, x + 86, y + 16); }
     const hovRw = hover && hover.type === 'rw' ? hover.rw : null, selRw = sel && sel.type === 'rw' ? sel.rw : null;
@@ -907,7 +962,10 @@ export function createNavMap({ hud, route }) {
     // track trail, route, aircraft
     const f = flight;
     drawTrail(ctx, trail, trailHead, trailCount, TRAIL_CAP, X, Y, 2.6);
-    drawRoute(ctx, route, X, Y, { big: true, selectedId: sel && sel.type === 'wpt' ? sel.id : null, hoverId: hover && hover.type === 'wpt' ? hover.id : null, low, speedText, width: W - 52, height: H - 70 });
+    const overview = s < .0025 && (W < 640 || H < 420);
+    drawRoute(ctx, route, X, Y, { big: true, selectedId: sel && sel.type === 'wpt' ? sel.id : null,
+      hoverId: hover && hover.type === 'wpt' ? hover.id : null, low, speedText: overview ? null : speedText,
+      width: headerControls ? W : W - 52, height: overview ? H : H - 70 });
     if (f && f.position) {
       const px = X(f.position.x), py = Y(f.position.z);
       if (traffic) traffic(ctx, X, Y, W, H);
@@ -922,12 +980,14 @@ export function createNavMap({ hud, route }) {
     // north arrow + scale bars (km and NM)
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `800 13px ${SANS}`;
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText('K', W - 80, 22);
-    ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', W - 80, 22);
-    ctx.beginPath(); ctx.moveTo(W - 80, 30); ctx.lineTo(W - 84, 40); ctx.lineTo(W - 80, 37); ctx.lineTo(W - 76, 40); ctx.closePath();
+    const nx = W - (headerControls ? 20 : 80);
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.strokeText('K', nx, 22);
+    ctx.fillStyle = '#ff9a6a'; ctx.fillText('K', nx, 22);
+    ctx.beginPath(); ctx.moveTo(nx, 30); ctx.lineTo(nx - 4, 40); ctx.lineTo(nx, 37); ctx.lineTo(nx + 4, 40); ctx.closePath();
     ctx.fillStyle = '#ff9a6a'; ctx.fill();
-    scaleBar(16, H - 62, s, 1000, 'km');
-    scaleBar(16, H - 42, s, NM, 'NM');
+    const edge = headerControls ? 16 : 42;
+    scaleBar(16, H - edge - 20, s, 1000, 'km');
+    scaleBar(16, H - edge, s, NM, 'NM');
   }
   function scaleBar(x, y, s, unit, name) {
     const nice = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20];
