@@ -326,9 +326,13 @@ function fittings(a, m) {
       screw(a,[s*.505,.885,z+.016],Y);
     }
   }
-  const centre=[0,.394,-4.14];
-  for(let j=0;j<8;j++) a.ring(null,'soft',j%2?graphite:pad,along(centre,Y,.011*j),Y,.067-.006*j,.0075,
-    {sides:16,rings:6});
+  // The grip boot is a continuous stack of rubber pleats. One strip lets
+  // adjacent folds share edges and avoids drawing overlapping ring interiors.
+  a.grid(null, 'soft', (p, i) => Math.floor(i / 34) % 2 ? graphite : pad, 16, 16, (u, v, i, j) => {
+    const t = Math.PI * 2 * u;
+    const r = .072 - j * .003 - (j % 2 ? 0 : .008);
+    return [r * Math.cos(t), .388 + v * .091, -4.14 + r * Math.sin(t)];
+  }, { wrapU: true, reverse: true });
   const grip=a.nodes.get('cockpit_stick');
   for(let j=0;j<5;j++) a.box(grip,'soft',graphite,[0,.791+.011*j,-4.129-.001*j],
     [.041,.004,.005],{rotation:[-.095,0,0]});
