@@ -313,7 +313,7 @@ def publish(names):
         'anitkabir': (48.5, 2350, 9700),
         'atakule': (0, 2100, 8900),
         'kocatepe': (156.8, 2400, 9700),
-        'saat_kulesi': (0, 1300, 4500),
+        'saat_kulesi': (0, 680, 3100),
         'folkart': (-25, 3200, 12500),
         'asansor': (8.8, 1100, 4700)
     }
@@ -590,131 +590,10 @@ def folkart(lod):
     return b
 
 
-def arcade(b, count, radius, width, bottom, top, thickness, columns='limestone', rotation=0):
-    # An open, scalloped arcade. The arches have a visible intrados from below.
-    for i in range(count):
-        a = TAU*i/count + rotation
-        x, y = radius*cos(a), radius*sin(a)
-        def on_arc(u, z):
-            return (x-sin(a)*u, y+cos(a)*u, z)
-        for sign in (-1, 1):
-            u = sign*width/2
-            base = on_arc(u, bottom)
-            band(b, columns, base, thickness*.8, top-bottom, thickness*.7, 7)
-            if b.lod == 0:
-                for z in (bottom, top-.14):
-                    band(b, 'honey', on_arc(u, z), thickness*1.22, .14, None, 8)
-        if b.lod == 0:
-            curve = [on_arc(width/2*cos(t), top+width*.57*sin(t)) for t in np.linspace(0, pi, 12)]
-            b['honey'].tube(curve, thickness, sides=6)
-            for t in np.linspace(0, pi, 8):
-                band(b, 'limestone', on_arc(width/2*cos(t), top+width*.57*sin(t)), thickness*.81,
-                     bottom+width*.68+(top-bottom) - top - width*.57*sin(t), None, 5)
-        else:
-            for sign in (-1, 1):
-                b['limestone'].beam(on_arc(sign*.5*width, top), on_arc(0, top+width*.57), .22, .17)
-
-
-def clock_face(b, angle, z, r, offset):
-    nx, ny = cos(angle), sin(angle)
-    def point(x, y, d=0):
-        return (nx*(offset+d)-ny*x, ny*(offset+d)+nx*x, z+y)
-    def radial(a, size, d):
-        return point(r*size*sin(a), r*size*cos(a), d)
-    steps = 40 if b.lod == 0 else 16
-    for k in range(steps):
-        a, c = TAU*k/steps, TAU*(k+1)/steps
-        b['flag_white'].tri_facing(point(0, 0), radial(a, .96, 0), radial(c, .96, 0), (nx, ny, 0))
-        b['dark'].quad_facing(radial(a, .92, .01), radial(c, .92, .01), radial(c, 1.08, .01),
-                              radial(a, 1.08, .01), (nx, ny, 0))
-    if b.lod == 0:
-        for k in range(12):
-            a = k*pi/6
-            b['dark'].beam(radial(a, .71, .035), radial(a, .91, .035), .05, .04, up=(nx, ny, 0))
-    for a, l in [(-.96, .52), (.98, .83)]:
-        b['dark'].beam(point(0, 0, .07), radial(a, l, .07), .076, .05, up=(nx, ny, 0))
-
-
-def palm(b, x, y, z, h, yaw):
-    # Low-poly date palms on the four corners of the Konak square.
-    rx, ry = x+.55*cos(yaw), y+.55*sin(yaw)
-    b['earth'].tube([(x, y, z), (rx, ry, z+h*.6), (rx, ry, z+h)], .18, sides=7, rs=[.28, .17, .21])
-    for i in range(16):
-        a, upper = i*TAU/16+yaw, i%2
-        def pt(u, side, height):
-            return (rx+u*cos(a)-side*sin(a), ry+u*sin(a)+side*cos(a), z+h+height)
-        t1 = pt(1.45, .41, .65+.54*upper)
-        t2 = pt(1.45, -.41, .65+.54*upper)
-        tip = pt(3.22-.52*upper, 0, -.98+upper*1.34)
-        for a1, a2 in ((t1, t2), (t2, t1)):
-            b['grass'].tri(pt(0, 0, 0), a1, a2)
-            b['grass'].tri(a2, a1, tip)
-
-
 def saat_kulesi(lod):
-    b = scene('saat_kulesi', lod)
-    # Four projecting fountains, an open second tier, a square shaft, clock
-    # faces in all cardinal directions and the smaller octagonal bell lantern.
-    for r, z, h, mat in [(15.3, -2.4, 2.69, 'paving'), (9.3, .29, .16, 'courtyard'),
-                         (7.65, .45, .24, 'limestone'), (6.4, .69, .29, 'honey')]:
-        band(b, mat, (0, 0, z), r, h, None, 12)
-    b.cbox((-4.85, -4.85, -.5), (4.85, 4.85, 6.1))
-    band(b, 'wall', (0, 0, .94), 2.54, 5.05, None, 8)
-    if lod < 2:
-        arcade(b, 8, 4.26, 2.23, .97, 4.26, .25)
-        for j in range(4):
-            a = pi/4 + j*pi/2
-            x, y = 4.38*cos(a), 4.38*sin(a)
-            band(b, 'limestone', (x, y, .92), 1.71, .54, None, 10)
-            band(b, 'copper', (x, y, 1.45), 1.49, .06, None, 10)
-            for k in range(5):
-                t = a + (k-2)*pi/4
-                band(b, 'copper', (x+1.4*cos(t), y+1.4*sin(t), 1.47), .12, 2.75, .1, 6)
-            band(b, 'limestone', (x, y, 4.22), 1.75, .41, 1.65, 10)
-            dome(b['copper'], (x, y, 4.63), 1.5, .95, seg=10, rings_n=3)
-            lamp(b, (x, y, 3.45), 1.05)
-    for z, r, rt, h in [(5.64, 4.3, 5.32, .47), (6.11, 5.32, 5.32, .31),
-                         (6.42, 3.44, 3.29, .35), (9.78, 2.81, 3.31, .57), (10.35, 3.42, 3.42, .23)]:
-        band(b, 'honey', (0, 0, z), r, h, rt, 8)
-    if lod < 2:
-        arcade(b, 16, 2.58, .73, 6.71, 9.4, .136, 'copper', pi/16)
-    band(b, 'shade' if lod < 2 else 'honey', (0, 0, 6.62), 1.68 if lod < 2 else 2.73, 3.55, None, 8)
-    box(b, 'honey', 0, 0, 10.53, 3.37, 3.37, 8.2, ts=2.5)
-    box(b, 'limestone', 0, 0, 18.73, 3.81, 3.81, .41)
-    box(b, 'honey', 0, 0, 19.14, 3.9, 3.9, 2.13, ts=2)
-    box(b, 'limestone', 0, 0, 21.27, 4.16, 4.16, .32)
-    if lod < 2:
-        for sx in (-1, 1):
-            for sy in (-1, 1):
-                band(b, 'limestone', (sx*1.62, sy*1.62, 10.55), .18, 8.48, None, 8)
-                band(b, 'limestone', (sx*1.89, sy*1.89, 18.82), .2, 2.63, None, 8)
-                band(b, 'gold', (sx*1.94, sy*1.94, 21.51), .12, .68, .03, 6)
-        for i in range(4):
-            a = i*pi/2
-            clock_face(b, a, 20.25, .84, 2.0)
-            x, y = cos(a), sin(a)
-            box(b, 'shade', 1.69*x, 1.69*y, 13.2, .15+.42*abs(y), .15+.42*abs(x), 1.26)
-            box(b, 'limestone', 1.77*x, 1.77*y, 13.03, 1.1, 1.1, .22)
-            band(b, 'limestone', (x*1.69, y*1.69, 14.46), .39, .37, .06, 8)
-            lamp(b, (x*2.04, y*2.04, 20.37), .94)
-        arcade(b, 8, 1.24, .72, 21.48, 23.15, .12)
-        band(b, 'dark', (0, 0, 21.51), .54, 2.05, None, 8)
-        for z, r, n in [(6.48, 4.83, 32), (10.57, 2.98, 24)]:
-            for i in range(n):
-                a = TAU*i/n
-                band(b, 'limestone', (r*cos(a), r*sin(a), z), .128, .54, .08, 5)
-    else:
-        band(b, 'limestone', (0, 0, 21.59), 1.32, 2.01, None, 8)
-    band(b, 'limestone', (0, 0, 23.53), 1.49, .28, None, 8)
-    dome(b['copper'], (0, 0, 23.81), 1.32, .79, seg=10, rings_n=3)
-    band(b, 'gold', (0, 0, 24.55), .084, .81, .034, 6)
-    b.cbox((-2.19, -2.19, 6.1), (2.19, 2.19, 25.1))
-    b.light((0, 0, 25.1), size=1.8, period=0, kind='lamp', color='#ffe4be')
-    if lod < 2:
-        for i, a in enumerate([.3, 1.13, 2.4, 3.1, 4.16, 5.36]):
-            r = 17.35 if i % 2 else 21.3
-            palm(b, r*cos(a), r*sin(a), -1.25, 10.7+2.46*sin(i), a)
-    return b
+    sys.path.insert(0, str(REPO/'blender/landmarks_tr'))
+    from konak import build
+    return build(scene('saat_kulesi', lod))
 
 
 def asansor(lod):
