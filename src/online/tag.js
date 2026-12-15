@@ -54,10 +54,10 @@ const CSS = `
 .gko-touch .gko-points{padding:5px 7px;gap:3px;min-width:196px;bottom:max(8px,env(safe-area-inset-bottom))}
 .gko-touch .gko-points button{min-height:41px}
 .gko-touch .gko-points strong{font-size:11px}
-.gko-flight.gko-touch.gko-playing .gko-chip{left:calc(50% - 124px);width:41px;height:41px;top:auto;bottom:14px;
+.gko-flight.gko-touch.gko-playing .gko-chip{left:calc(50% - 144px);width:41px;height:41px;top:auto;bottom:14px;
   padding:9px;justify-content:center}
 .gko-touch.gko-playing .gko-chip :is(span,small){display:none}
-.gko-touch.gko-playing .gko-echo{top:auto;bottom:26%}
+.gko-flight.gko-touch.gko-playing .gko-echo{top:auto;bottom:26%;left:50%;transform:translateX(-50%)}
 @media(max-height:435px){
   .gko-tagcard{padding:12px;max-width:64vw}
   .gko-tagcard p{font-size:12px;margin-bottom:8px}

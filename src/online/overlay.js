@@ -46,11 +46,14 @@ const CSS = `
   text-align:center;font-size:15px;box-shadow:0 4px 12px #0002}
 .gko-alert{font-size:13px;color:#8df5dc}
 .gko-flight.gko-deck .gko-echo{top:59px}
-.gko-flight.gko-touch .gko-chip{top:30px;left:50%;
-  transform:translateX(-50%);font-size:12px;min-height:37px;gap:5px;padding:6px 8px}
-.gko-flight.gko-touch.gko-deck .gko-chip{top:max(8px,env(safe-area-inset-top))}
+.gko-flight.gko-touch .gko-chip{top:var(--gkx-top,66px);left:calc(max(68px,8vw) + env(safe-area-inset-left));
+  font-size:12px;min-height:37px;gap:5px;padding:6px 8px}
 .gko-flight.gko-touch .gko-drawer{top:50%;left:50%;transform:translate(-50%,-50%);max-height:95%}
-.gko-touch .gko-echo{font-size:13px;top:73px;left:50%;transform:translateX(-50%);max-width:53%;padding:8px 11px}
+.gko-flight.gko-touch .gko-echo{font-size:13px;top:calc(var(--gkx-top,66px) + 42px);
+  left:calc(max(68px,8vw) + env(safe-area-inset-left));max-width:35%;padding:8px 11px}
+@media(max-width:730px) {
+  .gko-flight.gko-touch .gko-chip small {display:none}
+}
 .gko-flight .gko-invite button svg{display:none}
 .gko-flight .gko-invite button{padding:7px 8px}
 ${INVITE_CSS}

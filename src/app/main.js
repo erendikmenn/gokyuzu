@@ -380,6 +380,12 @@ async function start() {
   }
   clearResume();
   if (state.online) {
+    // Keep the pilot's actual assist setting and approach controls in a free
+    // room without covering other aircraft with the first-flight tutorial.
+    if (!state.online.tag) {
+      onboarding.assist.attach(state.view, state.def);
+      onboarding.track({ flight: state.view, def: state.def, spawn });
+    }
     state.online.begin();
     return;
   }
@@ -1335,7 +1341,7 @@ function simulate(dt, t0) {
     if (displayAcc > displayInterval || warnNow || fresh) { for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow || fresh); displayAcc = 0; }   // (avionics: readFlight(view))
     hud.update(fv, { world, spawn: state.spawn, view: cameraRig.view });
     navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
-    if (!state.duel && !state.online) onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
+    if (!state.duel && !state.online?.tag) onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
     if (landing) landing.update(dt, fv);   // missions hook: landing score card (idle without a touchdown)
     if (state.mission) state.mission.update(dt, { paused: state.paused || !!state.warming });   // missions hook
     else if (state.online) state.online.update();
