@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { Group } from 'three';
+import { loadAircraftDefinition } from '../src/aircraft/registry.js';
+import { AIRCRAFT_IDS } from '../src/sim/schema.js';
+import { DISPLAY_SPECS } from '../src/avionics/index.js';
+import { HAS_PLANFORM } from '../src/ui/art.js';
+import { AIRCRAFT_INFO } from '../src/ui/data.js';
+import sound from '../src/audio/profiles/f35.js';
+import { checkContacts, glbJson, nodePositions } from '../tools/assets/lib/glb-contacts.mjs';
+
+const { id, name, spec, model, createRig } = await loadAircraftDefinition('f35');
+assert.equal(id, spec.id);
+assert.equal(name, spec.name);
+assert.equal(AIRCRAFT_IDS.indexOf(id), 7);
+assert.equal(sound.id, id);
+assert.equal(spec.engines, 1);
+assert.equal(sound.engines, spec.engines);
+assert.equal(AIRCRAFT_INFO[id].short, 'F-35A');
+assert.ok(HAS_PLANFORM(id));
+assert.ok(DISPLAY_SPECS[model.displays.screen_wide]);
+
+// The canopy, animated gear and external pilot must remain independent of
+// the late-loaded interior. Verify a round trip while changing the view.
+const root = new Group();
+function node(name, x = 0, y = 0, z = 0) {
+  const o = new Group();
+  o.name = name;
+  o.position.set(x, y, z);
+  root.add(o);
+  return o;
+}
+for (const c of spec.contacts) node(c.name).position.copy(c.position);
+node('eye_pilot', 0, 1.28, -3.72);
+const pilot = node('pilot'), lite = node('interior_lite');
+const door = node('canopy'), gear = node('gear_main_R'), wheel = node('wheel_main_R');
+const rig = createRig(root);
+assert.deepEqual(rig.contacts.map(c => ({ ...c, position: { ...c.position } })), spec.contacts);
+const cockpit = new Group();
+rig.setView('cockpit');
+assert.ok(lite.visible && !pilot.visible && !rig.cockpitReady);
+rig.attachCockpit(cockpit);
+assert.ok(rig.cockpitReady && cockpit.visible && !lite.visible);
+rig.update(.04, { gear: 0, canopy: 1 });
+assert.ok(!gear.visible && door.rotation.x < 0);
+rig.setView('exterior');
+rig.update(.04, { gear: 1, canopy: 0, wheelSpeed: 10 });
+assert.ok(gear.visible && pilot.visible && lite.visible && !cockpit.visible);
+assert.ok(wheel.rotation.x !== 0 && door.rotation.x === 0);
+
+const files = [model.url, model.lodUrl, model.cockpitUrl].map(f => fileURLToPath(f));
+if (files.some(f => fs.existsSync(f))) {
+  const variants = f => [f, f.replace(/\.glb$/, '.phone.glb')].filter(v => fs.existsSync(v));
+  assert.deepEqual(checkContacts(spec, variants(files[0])), []);
+  const required = [
+    ['canopy', 'pilot', 'interior_lite', 'nozzle_1', 'wheel_nose', 'wheel_main_L', 'wheel_main_R',
+      ...['L','R'].flatMap(s => ['stabilator','aileron','rudder','lef','flaperon'].map(p => 'ctl_'+p+'_'+s))],
+    [],
+    ['cockpit_throttle', 'cockpit_stick', ...Object.keys(model.displays)],
+  ];
+  for (const [index, path] of files.entries()) {
+    assert.ok(fs.existsSync(path), path);
+    for (const file of variants(path)) {
+      const doc = glbJson(fs.readFileSync(file));
+      const parts = doc.meshes.flatMap(m => m.primitives);
+      const triangles = parts.reduce((sum, part) => sum + doc.accessors[part.indices].count / 3, 0);
+      assert.ok(parts.length > 0 && parts.length <= [44, 1, 14][index]);
+      assert.ok(triangles > 0 && triangles <= [105000, 4800, 43000][index]);
+      const names = new Set(doc.nodes.map(n => n.name));
+      for (const key of required[index]) assert.ok(names.has(key), file + ' ' + key);
+      if (index === 0) {
+        const eye = nodePositions(doc, /^eye_pilot$/).eye_pilot;
+        assert.ok(eye.every((v, i) => Math.abs(v-rig.eye.pilot.getComponent(i)) < .001));
+        assert.ok(!names.has('nozzle_2'));
+      } else if (index === 1) {
+        assert.ok(!doc.textures?.length && doc.materials.every(m => !m.alphaMode || m.alphaMode === 'OPAQUE'));
+      }
+    }
+  }
+}
+console.log('PASS F-35A roster, controls, cockpit lifecycle, geometry limits and contact alignment');

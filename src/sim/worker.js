@@ -12,6 +12,7 @@ const SPECS = {
   uh60: () => import('../aircraft/uh60/spec.js'),
   nf5: () => import('../aircraft/nf5/spec.js'),
   kaan: () => import('../aircraft/kaan/spec.js'),
+  f35: () => import('../aircraft/f35/spec.js'),
 };
 
 const core = createSimWorker((msg, transfer) => self.postMessage(msg, transfer || []), {

@@ -7,6 +7,7 @@ export const AIRCRAFT = [
   { id: 'nf5', name: 'NF-5A 2000', role: 'Akrobasi uçağı (Türk Yıldızları)', category: 'fighter', defaultSpawn: 'KNGZ-24' },
   { id: 'uh60', name: 'UH-60M Black Hawk', role: 'Helikopter', category: 'helicopter', defaultSpawn: 'KNGZ-24' },
   { id: 'kaan', name: 'TUSAŞ KAAN', role: 'Millî jet', category: 'fighter', defaultSpawn: 'KNGZ-24' },
+  { id: 'f35', name: 'F-35A Lightning II', role: 'Gösteri jeti', category: 'fighter', defaultSpawn: 'KNGZ-24' },
 ];
 
 export async function loadAircraftDefinition(id) {

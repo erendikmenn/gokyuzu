@@ -123,7 +123,7 @@ export const MAP = {
   sceneSVG, lineSVG,            // menu background / loading-screen art (src/maps/ist-art.js)
   mapImage: 'ist-map',         // src/ui/assets/ist-map.jpg + .json (src/ui/tools/bake_ist_map.py)
   declination: 6.2,            // magnetic declination (° E), when runways.json has none
-  defaultSpawns: { f16: 'LTBA-05', f22: 'LTBA-05', nf5: 'IST-AIR-BOGAZ', a320neo: 'LTFM-35L', b737: 'LTFM-34L', uh60: 'IST-HOVER-GALATA', kaan: 'LTBA-05' },
+  defaultSpawns: { f16: 'LTBA-05', f22: 'LTBA-05', nf5: 'IST-AIR-BOGAZ', a320neo: 'LTFM-35L', b737: 'LTFM-34L', uh60: 'IST-HOVER-GALATA', kaan: 'LTBA-05', f35: 'LTBA-05' },
   shareTitle: 'İstanbul uçuş simülatörü',
   // Künye rows (src/ui/panels.js openCredits); the Copernicus DEM and Sentinel notices are the licences' own wording
   creditsLine: 'Harita verisi © OpenStreetMap katkıcıları (ODbL) · Overture Maps Foundation · Copernicus Sentinel verisi (2026) · Copernicus DEM © DLR e.V. / Airbus DS · EMODnet Batimetri (CC BY 4.0) · Three.js (MIT) · B612 font (OFL)',
