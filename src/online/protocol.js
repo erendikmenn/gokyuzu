@@ -7,6 +7,7 @@ export const PILOTS = ['Kuzey', 'Mercan', 'Atlas', 'Nil', 'Ege', 'Tuna', 'Deniz'
 export const SIGNALS = ['Hazırım', 'Beni izle', 'Bekle', 'Yanındayım', 'İnişe geçiyorum', 'Tebrikler!'];
 export const PLANES = ['f16', 'f22', 'a320neo', 'b737', 'nf5', 'uh60', 'kaan', 'f35'];
 export const MAP_IDS = ['ist', 'sf', 'tr'];
+export const supportsNight = (map) => map === 'ist' || map === 'tr';
 export const TAG_PLANES = ['f16', 'f22', 'nf5', 'kaan', 'f35'];
 export const HZ = 15;
 export const TAG_ARC = 14;
@@ -55,7 +56,7 @@ export const validPlane = (plane, mode) => (mode === 'tag' ? TAG_PLANES : PLANES
 export function settings(o) {
   if (!o || !MAP_IDS.includes(o.map) || !['free', 'tag'].includes(o.mode)
       || typeof o.spawn !== 'string' || !START.test(o.spawn) || typeof o.night !== 'boolean') return null;
-  if ((o.night && o.map !== 'ist') || (o.map === 'ist' && !IST.test(o.spawn)) ||
+  if ((o.night && !supportsNight(o.map)) || (o.map === 'ist' && !IST.test(o.spawn)) ||
       (o.map === 'sf' && !SF.test(o.spawn))) return null;
   const city = o.map === 'tr' && regionalCity(o.spawn);
   if (o.map === 'tr' && !city) return null;
