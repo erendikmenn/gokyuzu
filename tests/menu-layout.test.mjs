@@ -62,6 +62,32 @@ try {
         check(`credit line ${map} ${vp.id}: on screen`, cred);
         const fly = await page.evaluate(() => { const r = document.querySelector('.gkm-fly').getBoundingClientRect(); return r.height >= 40 && r.bottom <= innerHeight && r.top >= 0; });
         check(`"Uç" ${map} ${vp.id}: whole on screen`, fly);
+        if (map === 'sf' && vp.id === 'phone-667l') {
+          const visibleCard = async (id, action) => {
+            const visible = await page.waitForFunction(id => {
+              const row = document.querySelector('.gkm-row');
+              const card = row?.querySelector('.gkm-card[aria-checked="true"]');
+              if (!card || card.dataset.id !== id) return false;
+              const r = row.getBoundingClientRect(), c = card.getBoundingClientRect();
+              return c.width > 0 && c.left >= r.left - 1 && c.right <= r.right + 1 &&
+                !document.querySelector('.gkm').scrollLeft && !window.scrollX;
+            }, id, { timeout: 3000 }).then(() => true, () => false);
+            check('phone selection ' + id + ' visible after ' + action, visible);
+          };
+          await page.keyboard.press('Digit8');
+          await visibleCard('f35', 'keyboard selection');
+          await page.reload({ waitUntil: 'domcontentloaded' });
+          await page.waitForSelector('.gkm-row');
+          await visibleCard('f35', 'reload');
+          await page.keyboard.press('Digit7');
+          await visibleCard('kaan', 'key 7');
+          await page.setViewportSize({ width: 375, height: 667 });
+          await visibleCard('kaan', 'portrait rotation');
+          await page.setViewportSize({ width: 667, height: 375 });
+          await visibleCard('kaan', 'landscape rotation');
+          await page.keyboard.press('Digit1');
+          await visibleCard('f16', 'return to first card');
+        }
       }
       await ctx.close();
     }
