@@ -4,7 +4,8 @@
 // connections and allows exactly one deliberate network interruption.
 //   node tools/serve.mjs 8000 --online
 //   node tools/qa/online.mjs http://127.0.0.1:8000/ [--shots <dir>] [--regional]
-//   Add --case ground|air|tag|regional for a single scenario.
+//   Add --case ground|air|tag|regional|landing for a single scenario.
+//   Add --takeoff for a real-time assisted runway roll and climb on ground.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,6 +18,7 @@ const shots = value('--shots');
 if (shots) fs.mkdirSync(shots, { recursive: true });
 const scenarios = {
   ground: { map: 'ist', spawn: 'LTBA-05', host: 'a320neo', guest: 'b737' },
+  landing: { map: 'ist', spawn: 'IST-AIR-LTFM-FINAL', host: 'a320neo', guest: 'b737' },
   air: { map: 'sf', spawn: 'AIR-GGB', host: 'f16', guest: 'nf5' },
   tag: { map: 'ist', spawn: 'IST-AIR-BOGAZ', host: 'f16', guest: 'f22' },
   regional: { map: 'tr', spawn: 'TR-AIR-ANK', host: 'kaan', guest: 'f35' },
@@ -139,7 +141,7 @@ async function check(name, browsers) {
     const code = await host.locator('.gko-invite input').inputValue();
     printed = code;
     secret = code.replace('-', '');
-    assert.match(code, /^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/);
+    assert.ok(/^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/.test(code), 'valid invitation format');
     const invitation = new URL(area);
     if (name === 'ground') invitation.searchParams.set('map', 'sf'); // join must load the host's map
     else invitation.hash = 'oda=' + code.replace('-', '');
@@ -157,7 +159,7 @@ async function check(name, browsers) {
       await guest.waitForSelector('#gko-entry');
       assert.equal(new URL(guest.url()).hash, '', 'invite removed from address bar');
     }
-    assert.equal(await guest.locator('#gko-entry').inputValue(), code);
+    assert.ok(await guest.locator('#gko-entry').inputValue() === code, 'correct invitation prefilled');
     await guest.locator('[name=plane]').selectOption(c.guest);
     await guest.locator('.gko-primary').tap();
     await all((p) => p.waitForFunction(() => document.querySelectorAll('.gko-pilot').length === 2));
@@ -167,7 +169,15 @@ async function check(name, browsers) {
     await shoot('lobby');
     await all((p, i) => i ? p.locator('.gko-primary').tap() : p.locator('.gko-primary').click());
     await all((p) => p.waitForFunction(() => window.__game?.readyAt, null, { timeout: 90000 }));
+    // The trailing pilot is beyond the preload distance. Look back once to
+    // verify the model, then return to the forward view for the approach.
+    if (name === 'landing') await host.keyboard.press('y');
     await pair();
+    if (name === 'landing') {
+      await host.waitForTimeout(300);
+      await host.keyboard.press('y');
+      await host.waitForFunction(() => !window.__game.cameraRig.lookingBack);
+    }
     await all((page) => page.qaReplica());
     const [a, b] = await all(scene);
     if (name === 'regional') await all(async (p) => {
@@ -216,6 +226,55 @@ async function check(name, browsers) {
       await guest.waitForFunction(() => document.querySelector('.gko-alert')?.textContent.includes('Hazırım'));
       await shoot('signal');
       await guest.locator('.gko-close').tap();
+      if (args.includes('--takeoff')) {
+        await all(async (p) => {
+          await p.keyboard.press('0');
+          await p.waitForFunction(() => {
+            const f = window.__game.view;
+            return !f.onGround || f.ias >= (f.vSpeeds?.vr || 72);
+          }, null, { timeout: 65000 });
+          await p.keyboard.down('s');
+          try {
+            await p.waitForFunction(() => !window.__game.view.onGround && window.__game.view.agl > 12,
+              null, { timeout: 15000 });
+          } finally { await p.keyboard.up('s'); }
+          if (await p.evaluate(() => window.__game.view.gearHandleDown)) await p.keyboard.press('g');
+        });
+        await all((p) => p.waitForFunction(() => {
+          const g = window.__game, other = g.scene.children.find((s) => s.name.startsWith('online-seat-'));
+          return g.view.agl > 50 && !g.view.crashed && g.view.visual.gear < .2 &&
+            other?.getObjectByName('gear')?.visible === false;
+        }, null, { timeout: 22000 }));
+        assert.ok(await guest.evaluate(() => {
+          const button = document.querySelector('.gka-btn.on');
+          if (!button) return true;
+          const a = button.getBoundingClientRect();
+          return [...document.querySelectorAll('.gko-mark:not([hidden]) div')].every((m) => {
+            const b = m.getBoundingClientRect();
+            return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+          });
+        }), 'peer markers must leave the touch landing shortcut clear');
+        await shoot('climb');
+      }
+    } else if (name === 'landing') {
+      await all(async (p) => {
+        await p.keyboard.press('o');
+        await p.keyboard.press('t');
+        await p.waitForFunction(() => window.__game.view.autopilot.on && window.__game.cameraRig.view === 'cockpit');
+      });
+      await shoot('deck');
+      await all((p) => p.waitForFunction(() => {
+        const f = window.__game.view;
+        return f.crashed || f.onGround;
+      }, null, { timeout: 210000 }));
+      await all((p) => p.waitForFunction(() => !!window.__game.landing?.last));
+      await all(async (p) => {
+        assert.ok(await p.evaluate(() => {
+          const g = window.__game, f = g.view;
+          return !f.crashed && f.onGround && g.world.isOnRunway(f.position.x, f.position.z);
+        }), 'both aircraft landed on the runway');
+      });
+      await shoot('touchdown');
     } else if (name === 'tag') {
       await phase('run');
       // The touch pilot gets one point with auto light during the first pass.
