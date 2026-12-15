@@ -27,6 +27,19 @@ async function sample(page, phase, duration, action) {
   const before = await page.evaluate(() => {
     const p = window.__perf, g = window.__game;
     p.wrapPerAircraft?.();
+    // probe.js rolls its counters into the frame on the *next* rAF. A paced
+    // phone may skip that refresh. Record actual draw boundaries too.
+    if (!g.__drawClock) {
+      const render = g.renderer.render, clock = g.__drawClock = [];
+      g.renderer.render = function (...args) {
+        if (args[0] !== g.scene) return render.apply(this, args);
+        const start = p.realNow();
+        const result = render.apply(this, args);
+        clock.push([start, p.realNow()]);
+        return result;
+      };
+    }
+    g.__drawClock.length = 0;
     p.mark();
     return { quality: g.quality.id, pr: g.renderer.getPixelRatio(), width: g.renderer.domElement.width,
       height: g.renderer.domElement.height, position: g.view.position.toArray() };
@@ -43,9 +56,16 @@ async function sample(page, phase, duration, action) {
       return { p50:q(.5), p95:q(.95), p99:q(.99), max:q(1), mean:+(xs.reduce((s,v)=>s+v,0)/xs.length).toFixed(3) };
     };
     const gaps = f.slice(1).map((r,i) => r.t-f[i].t);
+    const draws = g.__drawClock;
+    if (draws.length < 3) throw Error('No main-scene draws');
+    const clockStats = k => {
+      const xs = draws.slice(1).map((pair,i) => pair[k]-draws[i][k]);
+      return { ...dist(xs), over50:xs.filter(d=>d>50).length, over100:xs.filter(d=>d>100).length };
+    };
+    const drawStart = clockStats(0), drawEnd = clockStats(1);
     const cost = name => dist(f.map(r => r.sub[name] || 0));
     const s = p.summary();
-    return { fps:s.perSec.drawnFps, seconds:s.secs, rendered:f.length, over50:gaps.filter(d=>d>50).length,
+    return { fps:s.perSec.drawnFps, drawStart, drawEnd, seconds:s.secs, rendered:f.length, over50:gaps.filter(d=>d>50).length,
       over100:gaps.filter(d=>d>100).length, gap:dist(gaps), cpu:dist(f.map(r=>r.cpu)), render:cost('render'),
       avionics:cost('avionics'), world:cost('world'), rig:cost('rig'), longTasks:s.longTasks,
       uploadMBps:s.uploadMBPerSec, mipmaps:s.mipmapsPerSec, draw:s.perSec.perDrawn, compile:s.compileMs,
@@ -80,8 +100,16 @@ async function run(profile, aircraft, round) {
     const record = r => {
       const { phase, fps, cpu, gap, over50, avionics, draw, uploadMBps }=r;
       console.log(profile, aircraft, phase, 'drawn/s',fps,'CPU',cpu.mean,'p95',cpu.p95,'gap p95',gap.p95,
-        'max',gap.max,'>50ms',over50,'avionics',avionics.mean,'draws',draw.drawsMain,'MB/s',uploadMBps);
+        'max',gap.max,'>50ms',over50,'draw start/end p95',r.drawStart.p95,r.drawEnd.p95,
+        'avionics',avionics.mean,'draws',draw.drawsMain,'MB/s',uploadMBps);
       assert.equal(r.aircraft,aircraft);
+      assert.equal(r.crashed, false);
+      assert.equal(r.paused, false);
+      if (phase === 'flight' || phase === 'steady') {
+        assert.equal(r.view,'cockpit');
+        assert.ok(r.cockpit && r.displays > 0);
+      }
+      for (const key of ['pr','width','height','quality']) assert.equal(r[key],r.before[key],key + ' changed mid-sample');
       rows.push({head,profile,round,initial:initial.idle,mode,...r});
       save(tag+'.json', rows);
       if ((phase==='flight' && fps<minFPS) || (phase==='entry' && gap.max>maxEntry)) failed=true;
