@@ -232,7 +232,7 @@ function wasmCore(jsDir) {
 //   into the runway without a tail-strike warning. CONTACTS_STRICT aircraft fail a deploy; the others only note it
 //   (their published GLBs' contacts were never the spec's: a320neo / b737 / f16 differ by 0.2-0.6 m, the game flies on
 //   the GLB's, spec.contacts is their fallback and the tests' gear).
-const CONTACTS_STRICT = new Set(['nf5', 'kaan']);
+const CONTACTS_STRICT = new Set(['nf5', 'kaan', 'f35']);
 {
   const D = (rel) => path.join(dist, rel);
   const json = (rel) => { try { return JSON.parse(fs.readFileSync(D(rel), 'utf8')); } catch { return null; } };

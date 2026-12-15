@@ -10,8 +10,8 @@ const cases = [['f16', 'KNGZ-24'], ['f22', 'AIR-GGB'], ['a320neo', 'KSFO-28R'], 
 const fdmCases = process.argv.includes('--no-fdm') ? [['uh60', 'KNGZ-24', '&sim=worker', { fdm: 'js', sim: 'worker' }]]
   : [['uh60', 'KNGZ-24', '&sim=worker&fdm=wasm', { fdm: 'wasm', sim: 'worker' }], ['f16', 'KNGZ-24', '&fdm=wasm', { fdm: 'wasm', sim: 'thread' }]];
 cases.push(...fdmCases);
-cases.push(['kaan', 'KNGZ-24', '&lod=1']);
-if (process.argv.includes('--ist')) cases.push(['kaan', 'IST-AIR-BOGAZ', '&view=cockpit']);
+for (const ac of ['kaan', 'f35']) cases.push([ac, 'KNGZ-24', '&lod=1']);
+if (process.argv.includes('--ist')) for (const ac of ['kaan', 'f35']) cases.push([ac, 'IST-AIR-BOGAZ', '&view=cockpit']);
 if (process.argv.includes('--ist')) cases.push(['f16', 'LTBA-05'], ['a320neo', 'LTFM-35L'], ['b737', 'IST-AIR-LTFJ-FINAL'], ['uh60', 'IST-HOVER-GALATA'], ['f22', 'IST-AIR-BOGAZ'], ['nf5', 'IST-AIR-BOGAZ']);
 // night smoke (docs/visual/gece.md "ground"), İstanbul only (night is offered there alone; San Francisco ignores
 // &night=1 and opens by day): the light map pair really loads (not the black fallback), and with both files of the
