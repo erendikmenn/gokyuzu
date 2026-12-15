@@ -1,0 +1,222 @@
+#!/usr/bin/env node
+// Two independent Chromium processes use the actual menu, relay, map, aircraft,
+// HUD and pilot controls. The socket subclass observes the browser's real
+// connections and allows exactly one deliberate network interruption.
+//   node tools/serve.mjs 8000 --online
+//   node tools/qa/online.mjs http://127.0.0.1:8000/ [--shots <dir>] [--regional]
+//   Add --case ground|air|tag|regional for a single scenario.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { chromium } from 'playwright';
+
+const args = process.argv.slice(2);
+const value = (flag) => args.includes(flag) ? args[args.indexOf(flag) + 1] : null;
+const base = new URL(args[0] && !args[0].startsWith('-') ? args[0] : 'http://127.0.0.1:8000/');
+const shots = value('--shots');
+if (shots) fs.mkdirSync(shots, { recursive: true });
+const scenarios = {
+  ground: { map: 'ist', spawn: 'LTBA-05', host: 'a320neo', guest: 'b737' },
+  air: { map: 'sf', spawn: 'AIR-GGB', host: 'f16', guest: 'nf5' },
+  tag: { map: 'ist', spawn: 'IST-AIR-BOGAZ', host: 'f16', guest: 'f22' },
+  regional: { map: 'tr', spawn: 'TR-AIR-ANK', host: 'kaan', guest: 'f35' },
+};
+const only = value('--case');
+const queue = only ? [only] : ['ground', 'air', 'tag'];
+if (!only && args.includes('--regional')) queue.push('regional');
+for (const name of queue) assert.ok(Object.hasOwn(scenarios, name), 'unknown scenario ' + name);
+
+async function createPilot(browser, touch, link, errors, manual = false) {
+  const page = await browser.newPage({ hasTouch: touch, isMobile: touch, viewport: touch
+    ? { width: 844, height: 390 } : { width: 1440, height: 900 } });
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('requestfailed', (r) => {
+    const file = new URL(r.url()).pathname;
+    if (file.startsWith('/assets/online/')) errors.push(file + ' failed');
+  });
+  page.on('response', (r) => {
+    const file = new URL(r.url()).pathname;
+    if (file.startsWith('/assets/online/') && !r.ok() && r.status() !== 304) errors.push(file + ' ' + r.status());
+  });
+  await page.addInitScript((manual) => {
+    // Only the disposable desktop test profile flies the rematch manually.
+    if (manual) localStorage.setItem('gokyuzu.settings', JSON.stringify({ assist: false }));
+    window.qaRooms = [];
+    window.WebSocket = class extends WebSocket {
+      constructor(...options) {
+        super(...options);
+        if (new URL(this.url).pathname === '/mp/v1') window.qaRooms.push(this);
+      }
+    };
+  }, manual);
+  page.setDefaultTimeout(15000);
+  await page.goto(link.href, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.gkm-online');
+  assert.equal(await page.evaluate(() => window.qaRooms.length), 0, 'no connection on menu load');
+  return page;
+}
+
+async function scene(page) {
+  return page.evaluate(() => {
+    const g = window.__game;
+    const other = g.scene.children.find((s) => s.name.startsWith('online-seat-'));
+    return { map: g.choice?.map, spawn: g.spawn?.id, own: g.online?.id, plane: g.aircraftId,
+      position: g.view.position.toArray(), remote: other?.position.toArray(), model: other?.children[1]?.name,
+      visible: other?.visible, gear: other?.getObjectByName('gear')?.visible,
+      rtt: g.online?.latency, sockets: window.qaRooms.length, status: g.online?.status, mode: g.online?.phase };
+  });
+}
+
+async function check(name, browsers) {
+  const c = scenarios[name], errors = [], pages = [];
+  const all = (cb) => Promise.all(pages.map(cb));
+  const shoot = async (step) => {
+    if (shots) await all((p, i) => p.screenshot({ path: path.join(shots, name + '-' + step + '-' + (i ? 'touch' : 'desktop') + '.png') }));
+  };
+  const phase = (phase) => all((p) => p.waitForFunction((value) => window.__game.online?.phase === value, phase));
+  const pair = () => all((p) => p.waitForFunction(() => {
+    const g = window.__game;
+    const remote = g?.scene?.children.find((s) => s.name.startsWith('online-seat-'));
+    return g?.online?.pilots.length === 2 && g.online.pilots.every((s) => s.connected && s.flying)
+      && g.online.status === 'online' && remote?.children[1]?.name;
+  }, null, { timeout: 30000 }));
+  const area = new URL(base);
+  area.searchParams.set('map', c.map);
+  area.searchParams.set('telemetry', '0');
+  area.searchParams.set('quality', 'low');
+  try {
+    const host = await createPilot(browsers[0], false, area, errors, name === 'tag');
+    pages.push(host);
+    await host.locator('.gkm-online').click();
+    await host.locator(name === 'tag' ? '[data-mode=tag]' : '[data-mode=free]').click();
+    await host.locator('[name=spawn]').selectOption(c.spawn);
+    await host.locator('[name=plane]').selectOption(c.host);
+    await host.locator('.gko-primary').click();
+    const code = await host.locator('.gko-invite input').inputValue();
+    assert.match(code, /^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/);
+    const invitation = new URL(area);
+    if (name === 'ground') invitation.searchParams.set('map', 'sf'); // join must load the host's map
+    else invitation.hash = 'oda=' + code.replace('-', '');
+    const guest = await createPilot(browsers[1], true, invitation, errors);
+    pages.push(guest);
+    if (!invitation.hash) {
+      await guest.locator('.gkm-online').tap();
+      await guest.locator('[data-flow=join]').tap();
+      await guest.locator('#gko-entry').fill('invalid');
+      await guest.locator('.gko-primary').tap();
+      assert.equal(await guest.locator('#gko-entry').getAttribute('aria-invalid'), 'true');
+      assert.equal(await guest.evaluate(() => window.qaRooms.length), 0);
+      await guest.locator('#gko-entry').fill(code.toLowerCase());
+    } else {
+      await guest.waitForSelector('#gko-entry');
+      assert.equal(new URL(guest.url()).hash, '', 'invite removed from address bar');
+    }
+    assert.equal(await guest.locator('#gko-entry').inputValue(), code);
+    await guest.locator('[name=plane]').selectOption(c.guest);
+    await guest.locator('.gko-primary').tap();
+    await all((p) => p.waitForFunction(() => document.querySelectorAll('.gko-pilot').length === 2));
+    await shoot('lobby');
+    await all((p, i) => i ? p.locator('.gko-primary').tap() : p.locator('.gko-primary').click());
+    await all((p) => p.waitForFunction(() => window.__game?.readyAt, null, { timeout: 90000 }));
+    await pair();
+    const [a, b] = await all(scene);
+    for (const [self, remote] of [[a, b], [b, a]]) {
+      assert.equal(self.map, c.map);
+      assert.equal(self.spawn, c.spawn);
+      assert.ok(self.model === remote.plane || self.model === remote.plane + '-display');
+      assert.equal(self.sockets, 1);
+      assert.equal(self.status, 'online');
+    }
+    assert.equal(a.own, 0); assert.equal(b.own, 1);
+    if (name === 'ground') {
+      for (const [self, remote] of [[a, b], [b, a]]) {
+        assert.ok(self.remote.every((n, i) => Math.abs(n - remote.position[i]) < .25));
+        assert.equal(self.gear, true);
+      }
+      assert.ok(a.visible);
+      await all((p) => p.keyboard.press('t'));
+      await all((p) => p.waitForFunction(() => window.__game.cameraRig.view === 'cockpit'));
+      await all((p) => p.waitForFunction(() => window.__game.onboarding.assist.on));
+      assert.ok(await guest.evaluate(() => {
+        const a = document.querySelector('.gko-chip').getBoundingClientRect();
+        const b = document.querySelector('.gka-chip').getBoundingClientRect();
+        return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+      }), 'room and assist buttons must not overlap');
+      await host.waitForTimeout(550);
+      await shoot('deck');
+      await host.keyboard.press('F2');
+      await guest.locator('.gko-chip').tap();
+      await host.locator('.gko-say button').first().click();
+      await guest.waitForFunction(() => document.querySelector('.gko-alert')?.textContent.includes('Hazırım'));
+      await shoot('signal');
+      await guest.locator('.gko-close').tap();
+    } else if (name === 'tag') {
+      await phase('run');
+      // The touch pilot gets one point with auto light during the first pass.
+      await all((p) => p.waitForFunction(() => window.__game.online.score[1] === 1));
+      await host.keyboard.press('Enter');
+      await host.waitForSelector('.gko-shield[data-guard]');
+      await shoot('round');
+      await host.keyboard.press('p');
+      await guest.waitForFunction(() => window.__game.online.phase === 'hold');
+      await host.keyboard.press('p');
+      await phase('run');
+      // Finish by flying down through the game's terrain, then agree to a
+      // rematch. No direct writes to poses, score, time or simulation state.
+      await host.keyboard.down('w');
+      await host.waitForFunction(() => window.__game.online.phase === 'result', null, { timeout: 35000 });
+      await host.keyboard.up('w');
+      await phase('result');
+      await shoot('result');
+      await all((p, i) => i ? p.locator('.gko-ready').tap() : p.locator('.gko-ready').click());
+      await phase('run');
+      assert.deepEqual(await host.evaluate(() => window.__game.online.score), [0, 0]);
+    } else {
+      if (name === 'air') assert.deepEqual([a.model, b.model], ['nf5-display', 'f16-display']);
+      const start = a.remote;
+      await host.waitForFunction((initial) => {
+        const peer = window.__game.scene.children.find((s) => s.name === 'online-seat-1');
+        return peer?.position.toArray().some((n, k) => Math.abs(n - initial[k]) > 15);
+      }, start);
+      await shoot('flight');
+      await host.waitForTimeout(1500);
+      await host.locator('.gko-chip').click();
+      await host.locator('.gko-roster button').click();
+      await host.waitForSelector('.gko-drawer', { state: 'hidden' });
+    }
+
+    // Interrupt just the guest. Watch the host keep that seat, receive the
+    // new connection, then reclaim it on a deliberate departure.
+    await guest.evaluate(() => window.qaRooms.at(-1).close(4010));
+    await host.waitForFunction(() => window.__game.online.pilots.some((p) => !p.connected));
+    await guest.waitForFunction(() => window.qaRooms.length === 2 && window.__game.online.status === 'online');
+    await pair();
+    assert.equal((await scene(guest)).own, 1);
+    await guest.locator('.gko-chip').tap();
+    await guest.locator('.gko-leave').tap();
+    await host.waitForFunction(() => window.__game.online.pilots.length === 1 &&
+      !window.__game.scene.children.some((s) => s.name.startsWith('online-seat-')));
+    if (name !== 'tag') {
+      assert.ok(await guest.evaluate(() => !window.__game.online && !!window.__game.flight && !document.querySelector('.gko-flight')));
+    }
+    await host.locator('.gko-chip').click();
+    await host.locator('.gko-leave').click();
+    assert.deepEqual(errors, []);
+    console.log('PASS', name, a.plane, b.plane, c.map, 'room, flight, remote replicas, reconnect and departure');
+  } catch (e) {
+    await shoot('failure').catch(() => {});
+    if (errors.length) console.error(errors);
+    throw e;
+  } finally {
+    await all((p) => p.context().close());
+  }
+}
+
+const browsers = [];
+try {
+  const gpu = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [];
+  for (let i = 0; i < 2; i++) browsers.push(await chromium.launch({ args: gpu }));
+  for (const name of queue) await check(name, browsers);
+} finally {
+  await Promise.all(browsers.map((b) => b.close()));
+}
