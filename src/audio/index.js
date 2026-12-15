@@ -721,7 +721,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (v <= LOOP_SILENT && L.src && !L.asleep && L.exits) {
       const now = ctx.currentTime;
       if (!(L.quietSince >= 0)) L.quietSince = now;
-      else if (now - L.quietSince >= LOOP_SLEEP_S) {
+      // A slow fade (e.g. the airliner APU) still has 37% amplitude after
+      // one time constant. Unlink only once the tail is inaudible.
+      else if (now - L.quietSince >= Math.max(LOOP_SLEEP_S, 10 * tau)) {
         L.asleep = true;                                 // the chain (source, filter, gains) is no longer pulled
         for (const [n, to] of L.exits) { try { n.disconnect(to); } catch { /* */ } }
       }
@@ -1551,7 +1553,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       // current gain of the user-controlled nodes (master = master², atc = atc², alert = view × voice², mute 0 / 1)
       gains: G ? { master: +G.vol.gain.value.toFixed(3), mute: +G.mute.gain.value.toFixed(3), alert: +G.alert.gain.value.toFixed(3), atc: +G.atc.gain.value.toFixed(3), duck: +G.duck.gain.value.toFixed(3) } : null,
       reduction: G ? +(G.glue.reduction ?? 0).toFixed?.(1) : 0,
-      layers: I ? I.layers.map((L) => ({ id: L.id, loaded: !!L.src, g: +(L.last.g ?? 0).toFixed(3), rate: +(L.last.rate ?? 1).toFixed(3), ext: +(L.last.ext ?? 0).toFixed(3), int: +(L.last.int ?? 0).toFixed(3) })) : [],
+      layers: I ? I.layers.map((L) => ({ id: L.id, loaded: !!L.src, asleep: !!L.asleep, g: +(L.last.g ?? 0).toFixed(3), rate: +(L.last.rate ?? 1).toFixed(3), ext: +(L.last.ext ?? 0).toFixed(3), int: +(L.last.int ?? 0).toFixed(3) })) : [],
       emitters: I ? Object.values(I.emitters).map((e) => ({ name: e.name, d: +e.d.toFixed(1), delay: +e.delayCur.toFixed(3), tau: +e.tau.toFixed(3), cos: +e.cos.toFixed(2), inside: e.inside !== false })) : [],
       radio: radioPlayer ? { mode: radioMode, callsign: radio ? radio.callsign.show : null, ...radioPlayer.debug, phase: radio ? { cleared: !!radio.state.cleared, handoff: radio.state.handoff, app: radio.state.app ? radio.state.app.end.ident : null } : null } : { mode: radioMode },
       apd: I && I.apd ? { file: I.apd.file, srcs: I.apd.srcs.length, left: +(I.apd.until - ctx.currentTime).toFixed(2) } : null,

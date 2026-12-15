@@ -123,6 +123,18 @@ try {
       points.flapLevel = audio.debug().rmsDb;
       await step(12);
       points.flapStop = layer('flap_motor').g;
+      if (layer('apu')) {
+        audio.setVolumes({ engine: 1 });
+        pilot.onGround = true;
+        pilot.gear = 1;
+        pilot.resets++;
+        await step(12);
+        pilot.velocity.z = -28;
+        await step(2);
+        await wait(1690);
+        await step();
+        points.apuTail = !layer('apu').asleep;
+      }
       // Cross the phone's delayed load deadline. A single effect must never
       // have two independent loop sources pulling from the same file.
       await wait(Math.max(0, start + 5300 - performance.now()));
@@ -144,6 +156,7 @@ try {
     assert.ok(result.flap > 0 && result.flapLevel > -80);
     assert.equal(result.flapStop, 0);
     assert.equal(result.gearLoops, 1);
+    if ('apuTail' in result) assert.equal(result.apuTail, true);
     assert.deepEqual(result.faults, []);
   }
 } finally {
