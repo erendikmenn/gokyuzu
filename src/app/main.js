@@ -1166,6 +1166,7 @@ guardUnload(() => !!state.flight && !state.halted && !state.leaving);   // (robu
 const timer = new THREE.Timer();
 timer.connect(document);
 let fpsAcc = 0, fpsFrames = 0, fpsCpu = 0, fpsHitch = false, displayAcc = 0, renderCount = 0, simAcc = 0;
+let panelWorkMs = 0;
 const invertedInput = {};
 // Frame pacing (src/app/frame-pacing.js): the flight cap per device class / setting, and low or no drawing behind the
 // menu, the loading screen, the pause screen, the mission cards and the big map, and while parked with nothing moving.
@@ -1295,12 +1296,18 @@ function frame(ts) {
     else if (mode === 'mapPaused' || mode === 'covered' || mode === 'overlay') perf.frame(ts, mode);
   }
   if (!sim && !draw) {
-    if (mode === 'flight' && cameraRig.view === 'cockpit' && state.panelClock?.idle) {
-      try { state.panelClock.idle(state.view, state.world, t0); }
+    if ((mode === 'flight' || mode === 'parked' || mode === 'cruise') && cameraRig.view === 'cockpit' && state.panelClock?.idle) {
+      try {
+        if (state.panelClock.idle(state.view, state.world, t0)) panelWorkMs += performance.now() - t0;
+      }
       catch (e) { gpu.renderFailed(e); }
     }
     return;
   }
+  // A burst of deferred instrument updates is CPU time too. Excluding it
+  // could cause the adaptive resolution heuristic to infer a slow GPU.
+  const deckMs = panelWorkMs;
+  panelWorkMs = 0;
   const dt = Math.min(simAcc, 0.1);
   if (sim) { simAcc = 0; simulate(dt, t0); }
   // robustness hook: a render that throws every frame draws nothing (the canvas shows the page background) → the guard
@@ -1318,9 +1325,9 @@ function frame(ts) {
     perf.gpuEnd();
     renderCount++;
     pacer.drawn(ts, mode, t0 - state.readyAt > 8000);   // (the first seconds of a flight stream and compile: not judged)
-    if (state.readyAt) perf.frame(ts, mode, t0, tr, performance.now(), sim);   // frame interval, simulate / render ms, draws
+    if (state.readyAt) perf.frame(ts, mode, t0, tr, performance.now(), sim, deckMs);
     if (mode === 'flight') {   // dynamic resolution judges flight frames only (other modes draw slower on purpose)
-      const cpu = performance.now() - t0;
+      const cpu = performance.now() - t0 + deckMs;
       fpsAcc += dt; fpsFrames++; fpsCpu += cpu;
       if (cpu > 50) fpsHitch = true;   // a streaming / compile hitch is CPU work: never a reason for fewer pixels
       if (fpsAcc >= 1) {

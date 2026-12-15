@@ -70,5 +70,13 @@ sample(15,1/15,3);
     assert.ok(Math.abs(list.reduce((sum,t)=>sum+t.dt,0)-7*.034)<1e-8);
   }
   assert.equal(uploads.length,1,'an alert cancels pending work');
+  const slot = () => tick.idle({}, {}, 1200);
+  assert.equal(slot(),false);
+  tick(.068, .1, {}, {}, false, 1100);
+  slot();
+  tick(.034, .1, {}, {}, false, 1134);
+  assert.equal(slot(),true);
+  assert.equal(slot(),false);
+  assert.equal(active.at(-1).now,1134,'use the simulation time, even on late browser refreshes');
 }
 console.log('PASS display cadence, shared surfaces, separate phases, elapsed time and warning updates');
