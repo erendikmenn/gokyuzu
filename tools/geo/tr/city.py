@@ -19,6 +19,7 @@ from shapely import Polygon, LineString, Point, STRtree
 
 from common import CACHE, DATA, ROOT, OUT, local, dump
 from osm import read
+import konak_pier
 
 os.environ['GEO_REGION'] = 'tr'
 sys.path.insert(0, str(ROOT / 'tools/geo'))
@@ -194,9 +195,11 @@ def prepare(code, city):
     index = []
     for (i, j), items in sorted(tiles.items()):
         records = [city.record(b, i, j) for b in items]
+        if (i, j) == konak_pier.TILE:
+            records = konak_pier.apply(records)
         dump(Path(city.TILES) / f'L1_{i}_{j}.json',
              dict(tile=[i, j], size=city.T1, origin=[i*city.T1, j*city.T1], buildings=records))
-        index.append(dict(i=i, j=j, n=len(items)))
+        index.append(dict(i=i, j=j, n=len(records)))
     print(code, 'wrote', len(index), 'sectors')
     return index
 

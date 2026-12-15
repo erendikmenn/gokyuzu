@@ -9,9 +9,11 @@ const path = name => fileURLToPath(new URL('../'+name, import.meta.url));
 const metadata = path('assets/tr/landmarks/saat_kulesi.json');
 const haveAssets = existsSync(metadata);
 const tools = createRequire(new URL('../tools/assets/package.json', import.meta.url));
-const canRead = ['draco3dgltf', '@gltf-transform/core', '@gltf-transform/extensions'].every(p => {
+const installed = p => {
   try { tools.resolve(p); return true; } catch { return false; }
-});
+};
+const gltf = installed('@gltf-transform/core') && installed('@gltf-transform/extensions');
+const canRead = gltf && installed('draco3dgltf');
 
 test('Konak’s four porches, lighting and progressively lighter models', { skip: !haveAssets }, () => {
   const site = JSON.parse(readFileSync(metadata));
@@ -116,3 +118,54 @@ test('Konak detail survives Draco compression and vertex shading', { skip: !have
   const tip = part('bronze').getAttribute('POSITION').getMax([])[1];
   assert.ok(Math.abs(tip-25) < .075, 'finial height');
 });
+
+test('Konak wharf and moored ferry keep separate obstacle heights on either side of the tile boundary',
+  { skip: !haveAssets }, () => {
+    for (const [cell, expected] of [
+      ['-156_291', [5.12, 6.86, 9.25, 9.46, 14.47, 14.96]],
+      ['-155_291', [5.12, 6.86]],
+    ]) {
+      const b = gunzipSync(readFileSync(path('assets/tr/city/obst/'+cell+'.bin.gz')));
+      const heights = [];
+      for (let i = 0, n = b.readUInt32LE(12); i < n; i++) {
+        const off = 24+i*12, x = b.readFloatLE(off), z = b.readFloatLE(off+4);
+        if (Math.hypot(x+155010.26, z-291188.62) < .12 || Math.hypot(x+155020.74, z-291214.74) < .12)
+          heights.push(+b.readFloatLE(off+8).toFixed(2));
+      }
+      assert.deepEqual(heights, expected, cell);
+    }
+  });
+
+test('Konak waterfront fits the existing single city draw at each distance',
+  { skip: !haveAssets || !gltf || !installed('meshoptimizer') }, async () => {
+    const decoder = tools('meshoptimizer').MeshoptDecoder;
+    await decoder.ready;
+    const io = new (tools('@gltf-transform/core').NodeIO)()
+      .registerExtensions(tools('@gltf-transform/extensions').ALL_EXTENSIONS)
+      .registerDependencies({ 'meshopt.decoder': decoder });
+    for (const [address, min, max] of [
+      ['l0/-312_582', 1000, 2600], ['l1/-156_291', 90, 300], ['l2/-78_145', 1, 65],
+    ]) {
+      const prefix = 'assets/tr/city/'+address;
+      const [cx, cz] = JSON.parse(readFileSync(path(prefix+'.json'))).center;
+      const doc = await io.read(path(prefix+'.glb'));
+      const parts = doc.getRoot().listMeshes().flatMap(m => m.listPrimitives());
+      assert.equal(parts.length, 1);
+      assert.equal(doc.getRoot().listTextures().length, 0);
+      const p = parts[0].getAttribute('POSITION').getArray();
+      const indices = parts[0].getIndices().getArray();
+      let n = 0, high = 0;
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = indices[i]*3, b = indices[i+1]*3, c = indices[i+2]*3;
+        const x = p[a]+cx, z = p[a+2]+cz;
+        if (x < -155065 || x > -154955 || z < 291151 || z > 291230) continue;
+        high = Math.max(high, p[a+1], p[b+1], p[c+1]);
+        const dx = p[b]-p[a], dy = p[b+1]-p[a+1], dz = p[b+2]-p[a+2];
+        const ex = p[c]-p[a], ey = p[c+1]-p[a+1], ez = p[c+2]-p[a+2];
+        assert.ok(Math.hypot(dy*ez-dz*ey, dz*ex-dx*ez, dx*ey-dy*ex) > 1e-8, 'collapsed face at '+address);
+        n++;
+      }
+      assert.ok(n >= min && n <= max, address+' waterfront triangles '+n);
+      assert.ok(high <= 15.1 && (address.startsWith('l2') || high >= 14), address+' skyline '+high);
+    }
+  });
