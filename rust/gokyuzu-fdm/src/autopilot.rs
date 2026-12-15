@@ -5,7 +5,7 @@ use crate::events::{b, Ev, NavEv};
 use crate::fixedwing::{Action, FixedWing, Input, W};
 use crate::json::Json;
 use crate::jsmath as m;
-use crate::nav::clamp_fixed_wing;
+use crate::nav::{clamp_fixed_wing, WpKind};
 use crate::util::{clamp, move_toward, wrap180, wrap360, DEG, FT, G0, KT};
 use alloc::vec::Vec;
 
@@ -412,6 +412,11 @@ impl FixedWing {
                 let s_err = self.autopilot.speed - self.ias;
                 if vs > 0.0 && s_err > 3.0 { vs = m::max2(0.0, vs - (s_err - 3.0) * 1.2); }
                 if vs < 0.0 && s_err < -3.0 { vs = m::min2(0.0, vs - (s_err + 3.0) * 1.2); }
+                // Waypoint climb transition, as in fixedwing-autopilot.js.
+                let nav = &self.lnav.out;
+                if nav_ok && self.ap.app.is_none() && nav.kind == Some(WpKind::Wpt) && self.autopilot.altitude == nav.alt {
+                    vs = m::min2(vs, v * 0.25);
+                }
                 vs
             }
         };
