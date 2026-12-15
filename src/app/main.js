@@ -322,6 +322,11 @@ async function start() {
   }
   loading.setProgress(0.85, 'Uçak yükleniyor');
   await loadAircraft(await aircraftP, openDeck);
+  if (map.module?.startRoute && !resumed && !plan && !choice.duel) {
+    const destination = choice.destination || (direct && params.get('to'));
+    const target = map.module.startRoute(navRoute, runways, spawn, destination, state.def.spec.category, state.world);
+    if (target) state.choice.destination = target.id;
+  }
   perf.mark('aircraft');
   if (choice.duel) {
     const { createDuel } = await import('../duel/runtime.js');
@@ -1448,6 +1453,7 @@ function startFailed(e) {
   if (!loading) loading = createLoadingScreen(uiRoot);   // failed before the loading screen (version map, runways)
   const q = new URLSearchParams(location.search);
   q.set('map', mapId);   // maps hook (always: a ?map= link the menu switched away from must not come back)
+  if (state.choice?.destination) q.set('to', state.choice.destination); else q.delete('to');
   if (state.choice?.duel) { q.set('mode','dogfight'); q.set('difficulty',state.choice.duel); }
   if (state.choice && state.choice.mission) { q.set('mission', state.choice.mission.id); if (state.choice.mission.daily) q.set('daily', state.choice.mission.daily); }   // missions hook
   else if (state.choice) { q.set('aircraft', state.choice.aircraftId); q.set('spawn', state.choice.spawnId); if (state.choice.livery != null) q.set('livery', state.choice.livery); }   // ('' = the standard paint, kept: no livery= means the default livery)

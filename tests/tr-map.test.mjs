@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isMapId, loadMap, mapHooks, mapOfId, pickMap, useMap } from '../src/maps/index.js';
+import { createRoute } from '../src/nav/route.js';
 
 const read = path => JSON.parse(readFileSync(new URL('../'+path, import.meta.url)));
 assert.ok(isMapId('tr'));
@@ -45,3 +46,28 @@ assert.equal(avionics.landmarks.find(l => l.id === 'ANIT').name, 'ANITKABIR');
 assert.equal(map.regionName(-157000, 290000, true), 'İzmir Körfezi üzeri');
 assert.ok(map.credits.some(([, s]) => s.includes('WorldDEM-90')));
 console.log('PASS Türkiye covers three cities, five airfields and', spawns.length, 'distinct starts');
+
+for (const source of map.cities) {
+  for (const destination of map.cities) {
+    const spawn = spawns.find(s => s.id === 'TR-'+source.airport+'-'+source.runway);
+    for (const category of ['airliner', 'fighter', 'helicopter']) {
+      const route = createRoute();
+      const target = map.module.startRoute(route, runways, spawn, destination.id, category);
+      if (source === destination) {
+        assert.equal(target, null);
+        assert.equal(route.hasActive, false);
+        continue;
+      }
+      assert.equal(target, destination);
+      assert.equal(route.approach.rw.airport, destination.airport);
+      assert.equal(route.waypoints.at(-1).kind, category === 'helicopter' ? 'hov' : 'thr');
+      assert.ok(route.remaining() > 350000);
+      for (const waypoint of route.waypoints) {
+        assert.ok(waypoint.x >= chart.minX && waypoint.x <= chart.maxX);
+        assert.ok(waypoint.z >= chart.minZ && waypoint.z <= chart.maxZ);
+        assert.ok(Number.isFinite(waypoint.alt));
+      }
+    }
+  }
+}
+console.log('PASS editable outbound and return routes for all aircraft categories');

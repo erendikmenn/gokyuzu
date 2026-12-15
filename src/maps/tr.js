@@ -2,6 +2,7 @@
 // and the Galata datum throughout: no change of coordinates at the zone boundary.
 import { MAP as IST, utm, activate as installIstanbul, register as registerIstanbul } from './ist.js';
 import { terrainInset, assetsAt } from './tr-grid.js';
+import { findRunwayEnd } from '../nav/route.js';
 
 export { utm };
 const radians = deg => deg * Math.PI / 180;
@@ -14,7 +15,7 @@ function at(lon, lat) {
 export const cities = [
   { id: 'IST', name: 'İstanbul', airport: 'LTFM', runway: '35L', ...at(28.974, 41.026) },
   { id: 'ANK', name: 'Ankara', airport: 'LTAC', runway: '03R', ...at(32.853, 39.921) },
-  { id: 'IZM', name: 'İzmir', airport: 'LTBJ', runway: '34R', ...at(27.132, 38.423) },
+  { id: 'IZM', name: 'İzmir', airport: 'LTBJ', runway: '34R', arrival: '16L', ...at(27.132, 38.423) },
 ];
 
 const fields = [
@@ -59,6 +60,50 @@ export function buildSpawns(runways) {
       airborne: true, final: true });
   }
   return starts;
+}
+
+/** Set up a normal, editable game route. Flight controls stay with the player.
+ * Keep the first leg on the departure heading. Join the arrival centreline
+ * early and hand the rest to the same approach builder as the navigation map. */
+export function startRoute(route, runways, spawn, destination, category, world) {
+  const name = String(destination || '').toUpperCase();
+  const to = cities.find(c => c.id === name || c.airport === name);
+  if (!to || !spawn?.city || to.id === spawn.city) return null;
+  const rw = findRunwayEnd(runways, to.airport+' '+(to.arrival || to.runway));
+  if (!rw?.landing) return null;
+  const rotor = category === 'helicopter';
+  const ground = runways.airports.find(a => a.icao === spawn.airport)?.elevation || 0;
+  const h = spawn.heading, x = Math.sin(h), z = -Math.cos(h);
+  const climb = rotor ? 5200 : 12800;
+  const cruise = rotor ? 3100 : category === 'fighter' ? 4900 : 6400;
+  const gate = rotor ? 16500 : 42000;
+  const gx = rw.x - rw.dx*gate, gz = rw.z - rw.dz*gate;
+  let ax = spawn.x + x*climb, az = spawn.z + z*climb;
+  route.clear();
+  route.setPosition(spawn.x, spawn.z, h);
+  const rise = rotor ? 630 : 1250;
+  const altitude = Math.max(ground + rise, (spawn.altitude || 0) + rise*.65);
+  route.add(ax, az, { alt: altitude });
+  // A departure against the travel direction needs room for a turn.
+  if ((gx-ax)*x + (gz-az)*z < -.35*Math.hypot(gx-ax, gz-az)) {
+    const side = (x*(gz-az)-z*(gx-ax) >= 0 ? 1 : -1)*(rotor ? 3300 : 14000);
+    ax -= z*side;
+    az += x*side;
+    route.add(ax, az, { alt: Math.min(cruise, altitude+rise*.55) });
+  }
+  const length = Math.hypot(gx-ax, gz-az);
+  const dx = (gx-ax)/length, dz = (gz-az)/length;
+  const climbOut = Math.min(length*.34, rotor ? 55000 : 102000);
+  const descent = Math.min(length*.34, rotor ? 44000 : 119000);
+  route.add(ax+dx*climbOut, az+dz*climbOut, { alt: cruise });
+  route.add(gx-dx*descent, gz-dz*descent, { alt: cruise });
+  route.add(gx, gz, { alt: rw.elevation + (rotor ? 920 : 1740) });
+  route.setApproach(rw, category, world && {
+    groundAt: (x, z) => world.getGroundHeight(x, z),
+    obstacleAt: (x, z) => world.getObstacleHeight(x, z),
+    bounds: world.region.local,
+  });
+  return to;
 }
 
 const waypoints = [
