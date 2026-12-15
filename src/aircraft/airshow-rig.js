@@ -7,6 +7,26 @@ const X = [1, 0, 0], Y = [0, 1, 0];
 const clamp = x => Math.min(1, Math.max(0, x));
 const ease = x => { const t = clamp(x); return t * t * (3 - 2 * t); };
 const empty = {};
+const forearmAxis = new THREE.Vector3(0, 0, -1);
+
+// The hand mesh rides on a moving grip. Link its wrist marker back to the
+// jacket elbow. The cuff compresses along the sleeve without stretching the
+// hand or the diameter of the forearm. No skinning or per-frame allocations.
+function bindSleeve(cabin, grip, side) {
+  const arm = cabin.getObjectByName('sleeve_' + side);
+  const wrist = grip?.getObjectByName('wrist_' + side);
+  if (!arm || !wrist || arm.parent !== grip.parent || wrist.parent !== grip) return null;
+  const delta = new THREE.Vector3(), previous = new THREE.Vector3();
+  const length = delta.copy(wrist.position).add(grip.position).distanceTo(arm.position);
+  if (length < 1e-4) return null;
+  return () => {
+    delta.copy(wrist.position).applyQuaternion(grip.quaternion).add(grip.position).sub(arm.position);
+    if (previous.equals(delta)) return;
+    previous.copy(delta);
+    arm.scale.z = delta.length() / length;
+    arm.quaternion.setFromUnitVectors(forearmAxis, delta.normalize());
+  };
+}
 
 function gradient(w, h, ink) {
   const data = new Uint8Array(w * h * 4);
@@ -170,6 +190,7 @@ export function createAirshowRig(scene, {
   });
   const screens = {};
   let inside = false, cabin, stick, lever, arch, t = 0;
+  let sleeveL, sleeveR;
   function visibility() {
     if (lite) lite.visible = !(inside && cabin);
     if (pilot) pilot.visible = !inside;
@@ -190,6 +211,8 @@ export function createAirshowRig(scene, {
     stick = cabin.getObjectByName('cockpit_stick');
     lever = cabin.getObjectByName('cockpit_throttle');
     arch = cabin.getObjectByName('cockpit_arch');
+    sleeveL = bindSleeve(cabin, lever, 'L');
+    sleeveR = bindSleeve(cabin, stick, 'R');
     visibility();
   }
   function update(dt, v) {
@@ -208,6 +231,10 @@ export function createAirshowRig(scene, {
     glow(v, t, inside);
     if (inside && stick) stick.rotation.set(.26 * (v.elevator || 0), 0, -.24 * (v.aileron || 0));
     if (inside && lever) lever.rotation.x = .35 - .66 * (v.engines?.[0]?.throttle || 0);
+    if (inside) {
+      sleeveL?.();
+      sleeveR?.();
+    }
   }
   let shadows = typeof location !== 'undefined' && new URLSearchParams(location.search).get('acshadow') === '0';
   function shadowProxies() {

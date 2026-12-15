@@ -39,6 +39,15 @@ rig.setView('cockpit');
 assert.ok(lite.visible && !pilot.visible && !rig.cockpitReady);
 const cabin = new THREE.Group(), screen = new THREE.Mesh();
 const arch = part('cockpit_arch', cabin);
+const stick = part('cockpit_stick', cabin, .322, .783, -6.974);
+const lever = part('cockpit_throttle', cabin, -.341, .766, -6.934);
+const sleeves = [lever, stick].map((grip, i) => {
+  const side = i ? 'R' : 'L';
+  const wrist = part('wrist_' + side, grip, .015, .128, .077);
+  const p = wrist.position.clone().add(grip.position);
+  const arm = part('sleeve_' + side, cabin, p.x, p.y, p.z + .314);
+  return [arm, wrist];
+});
 screen.name = 'screen_wide';
 cabin.add(screen);
 rig.attachCockpit(cabin);
@@ -46,6 +55,14 @@ assert.ok(cabin.visible && !lite.visible && rig.cockpitReady && glass.material.o
 assert.equal(rig.screens.screen_wide, screen);
 rig.update(.02, { canopy: .72, gear: 1 });
 assert.ok(arch.rotation.x < 0 && arch.quaternion.angleTo(canopy.quaternion) < 1e-6, 'inner canopy trim follows glass');
+for (const aileron of [-1, 0, 1]) for (const elevator of [-1, 0, 1]) for (const throttle of [0, .5, 1]) {
+  rig.update(.02, { aileron, elevator, engines: [{ throttle }] });
+  for (const [arm, wrist] of sleeves) {
+    const cuff = arm.localToWorld(new THREE.Vector3(0, 0, -.314));
+    assert.ok(cuff.distanceTo(wrist.getWorldPosition(new THREE.Vector3())) < 1e-6, 'grip follows the sleeve');
+    assert.ok(arm.scale.z > .8 && arm.scale.z < 1.2, 'natural cuff travel');
+  }
+}
 rig.setView('chase');
 assert.ok(!cabin.visible && lite.visible && pilot.visible && glass.material.opacity === .34);
 assert.deepEqual(rig.shadowProxies(), []);
