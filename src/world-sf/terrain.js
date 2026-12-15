@@ -12,6 +12,7 @@ import { createHorizonRing } from './terrain-horizon.js';
 import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terrain-batch.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
+import { terrainKey as key, imageryUrl, insetTile } from './terrain-address.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
 import { assetData, assetImage, assetUrl, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { queryNumber } from '../core/url-params.js';
@@ -66,11 +67,12 @@ async function loadIndexBin() {
   const hl = dv.getUint32(0, true);
   const index = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
   const nodes = new Array(index.nodeCount);
+  const units = index.boundsPerMeter || 10;
   let o = 4 + hl;
   for (let k = 0; k < nodes.length; k++, o += 12) {
     const f = dv.getUint8(o + 5);
     nodes[k] = [dv.getUint8(o), dv.getUint16(o + 1, true), dv.getUint16(o + 3, true), f & 1, dv.getUint16(o + 6, true) / 100,
-      dv.getInt16(o + 8, true) / 10, dv.getInt16(o + 10, true) / 10, (f >> 2) & 3, (f >> 1) & 1];
+      dv.getInt16(o + 8, true) / units, dv.getInt16(o + 10, true) / units, (f >> 2) & 3, (f >> 1) & 1];
   }
   index.nodes = nodes;
   return index;
@@ -118,13 +120,15 @@ export async function createTerrain(ctx) {
   const HF = index.heightFiles && index.heightFiles.format === 1 ? index.heightFiles : null;
 
   // ---------------- nodes ----------------
-  const key = (L, i, j) => L * 1048576 + i * 1024 + j;
+  const inset = ctx.map?.terrainInset;
+  const levelOffset = Math.max(0, Math.round(Math.log2(ROOT / 131072)));
   const nodes = new Map();
   const rankCounter = new Array(16).fill(0);
   for (const r of index.nodes) {
     const [L, i, j, hasKids, err, hmin, hmax, water, img] = r;
     const size = ROOT / (1 << L);
     nodes.set(key(L, i, j), {
+      inset: insetTile(inset, L, i, j),
       L, i, j, size, x0: RX + i * size, z0: RZ + j * size, err, hmin, hmax, water, img: !!img, hasKids: !!hasKids,
       rank: rankCounter[L]++, parent: null, children: null, state: UNLOADED, heights: null, wbits: null,
       mesh: null, tex: null, texNode: null, bslot: -1, bimgOwn: null, lastUsed: 0, selected: -1, prio: 0, childImg: false, retry: 0, retryAt: 0,
@@ -154,7 +158,8 @@ export async function createTerrain(ctx) {
   // ---------------- quality (CONTRACTS-SF.md §8) ----------------
   const IMG_DEEPEST = Math.max(...index.nodes.filter((r) => r[8]).map((r) => r[0]));   // 8 (1 m/px)
   const qual = { geo: 1, tex: 1, imgCap: IMG_DEEPEST, maxTex: 520, maxTiles: 950, aniso: 8 };
-  const hasImg = (n) => n.img && (n.L <= qual.imgCap || n.slice);
+  const insetBias = inset ? IMG_DEEPEST - (inset.level + inset.imageLevel) : 0;
+  const hasImg = (n) => n.img && (n.L + (n.inset ? insetBias : 0) <= qual.imgCap || n.slice);
   function refreshChildImg() { for (const n of nodes.values()) if (n.children) n.childImg = n.children.some(hasImg); }
   function readQuality(q) {
     if (!q) return;
@@ -217,7 +222,7 @@ export async function createTerrain(ctx) {
   }
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const detailTex = flat(128, 128, 128);
-  const shared = createTerrainShared({ depthTex, waveTex, detailTex, rootMinX: RX, rootMinZ: RZ });
+  const shared = createTerrainShared({ depthTex, waveTex, detailTex, rootMinX: RX, rootMinZ: RZ, rootSize: ROOT });
   if (ctx.daylight) {
     shared.uWaterDeep.value.setRGB(0.004, 0.037, 0.065);
     shared.uWaterOcean.value.setRGB(0.004, 0.024, 0.052);
@@ -303,7 +308,7 @@ export async function createTerrain(ctx) {
     inflight++;
     try {
       const hp = n.heights && !n.packed ? Promise.resolve(null) : fetchHeights(n);
-      const ip = !hasImg(n) ? null : n.slice ? sliceImage(n) : assetData(`${BASE}img/${n.L}/${n.i}_${n.j}.webp`, 'blob')
+      const ip = !hasImg(n) ? null : n.slice ? sliceImage(n) : assetData(imageryUrl(BASE, n), 'blob')
         .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
       const [buf, bmp] = await Promise.all([hp, ip]);
       if (buf) decodeHeights(n, buf);
@@ -343,7 +348,7 @@ export async function createTerrain(ctx) {
     let p = heightFiles.get(path);
     if (p) heightFiles.delete(path);
     else {
-      p = loadDeflated(BASE + path).then((buf) => ({ bytes: new Uint8Array(buf), tiles: parseHeightFile(buf) }));
+      p = loadDeflated(path).then((buf) => ({ bytes: new Uint8Array(buf), tiles: parseHeightFile(buf) }));
       p.catch(() => { if (heightFiles.get(path) === p) heightFiles.delete(path); });   // failed: the next request tries again
     }
     heightFiles.set(path, p);
@@ -356,8 +361,9 @@ export async function createTerrain(ctx) {
       const start = n.rank * TILE_BYTES;
       return assetData(`${BASE}h/${n.L}.bin`, 'arrayBuffer', { headers: { Range: `bytes=${start}-${start + TILE_BYTES - 1}` } });
     }
-    const { path, key } = heightFileOf(HF, n.L, n.i, n.j);
-    return heightFile(path).then((f) => {
+    const t = n.inset || n;
+    const { path, key } = heightFileOf(HF, t.L, t.i, t.j);
+    return heightFile((t.base || BASE) + path).then((f) => {
       const off = f.tiles.get(key);
       if (off === undefined) throw new Error(`tile ${n.L}/${n.i}_${n.j} missing in ${path}`);
       return decodeTile(f.bytes, off);
@@ -655,7 +661,7 @@ export async function createTerrain(ctx) {
       const sseG = n.err * K / d;
       const sseT = n.childImg ? (n.size / 512) * K / d : 0;
       const relax = omni ? (isReady ? 4 : 3) : 1;   // pre-start omni selection: coarse view around the focus
-      refine = sseG > GEO_PX * qual.geo * relax * (n.L >= 9 ? 2 : 1) || sseT > TEX_PX * qual.tex * relax;
+      refine = sseG > GEO_PX * qual.geo * relax * (n.L >= 9 + levelOffset ? 2 : 1) || sseT > TEX_PX * qual.tex * relax;
       if (refine && !omni && d > 1200 && !inFrustum(n)) refine = false;
     }
     if (refine) {
@@ -875,7 +881,7 @@ export async function createTerrain(ctx) {
     if (isNetworkError(e)) { disposed = true; throw e; }   // connection lost before the start: connection error screen
     // fallback (no pack / no DecompressionStream): range-request the airport + landmark tiles
     console.warn('[terrain] pin pack unavailable, fetching tiles', e.message);
-    pinned = await pinHeights(pinAreas, ctx.quality && (ctx.quality.imageryMaxLevel ?? 0) < 0 ? 9 : 99);
+    pinned = await pinHeights(pinAreas, ctx.quality && (ctx.quality.imageryMaxLevel ?? 0) < 0 ? 9 + levelOffset : 99);
   }
   pinsDone = true;
   stats.pinned = pinned; stats.pinSeconds = +((performance.now() - tp) / 1000).toFixed(2);
@@ -883,12 +889,13 @@ export async function createTerrain(ctx) {
   // background; phones / tablets: within 8 km, so a flight loads what it passes; city tiles and landmarks closer than
   // that ask for their own cells first)
   const pinMobile = !!(ctx.quality && (ctx.quality.deviceClass === 'phone' || ctx.quality.deviceClass === 'tablet'));
+  const pinRadius = pinMobile ? 8000 : ctx.map?.airportStreamRadius || Infinity;
   let pinTimer = 0, pinBusy = 0;
   function pinTick(dt, cam) {
     if (!pinGroups || (pinTimer -= dt) > 0) return;
     pinTimer = 1;
     const cx = cam.position.x, cz = cam.position.z, now = performance.now();
-    const todo = pinGroups.filter((g) => (g.state === 'none' || (g.state === 'retry' && now >= g.retryAt)) && g.box && (!pinMobile || boxDist(g.box, cx, cz) < 8000));
+    const todo = pinGroups.filter((g) => (g.state === 'none' || (g.state === 'retry' && now >= g.retryAt)) && g.box && boxDist(g.box, cx, cz) < pinRadius);
     if (!todo.length) { if (pinGroups.every((g) => g.state === 'done' || g.state === 'failed')) pinGroups = null; return; }
     todo.sort((a, b) => boxDist(a.box, cx, cz) - boxDist(b.box, cx, cz));
     for (const g of todo.slice(0, Math.max(0, (pinMobile ? 1 : 2) - pinBusy))) { pinBusy++; loadPinGroup(g).finally(() => { pinBusy--; }); }
@@ -901,7 +908,7 @@ export async function createTerrain(ctx) {
     query,
     /** Level of the height data getHeight(x, z) samples (-1 outside / nothing loaded): tells placed objects whether
      *  finer terrain arrived since they were placed. */
-    levelAt(x, z) { const n = nodeAt(x, z); return n ? n.L : -1; },
+    levelAt(x, z) { const n = nodeAt(x, z); return n ? Math.max(0, n.L - levelOffset) : -1; },
     /** True while pinned heights (packs) for a part of the box are still to come; asks for them first. */
     pinsPending(x0, z0, x1, z1) {
       if (!pinGroups) return false;

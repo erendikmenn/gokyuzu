@@ -5,8 +5,8 @@
 // quadtree); without it the layer stays empty and the base map alone is drawn.
 import { assetData } from '../core/assets.js';
 import { activeMap } from '../maps/index.js';
+import { terrainKey as KEY, imageryUrl } from '../world-sf/terrain-address.js';
 
-const KEY = (L, i, j) => L * 1048576 + i * 1024 + j;   // src/world-sf/terrain.js node key
 const MAX_TILES = 72;                                   // processed 512² canvases kept (≈ 1 MB each)
 const MAX_INFLIGHT = 4;
 
@@ -43,7 +43,7 @@ export function createDetailTiles() {
     const e = { state: 'load', canvas: null, used: frame, L: n.L, x0: n.x0, z0: n.z0, size: n.size };
     cache.set(key, e);
     inflight++;
-    assetData(new URL(`../../${activeMap().assets}terrain/img/${n.L}/${n.i}_${n.j}.webp`, import.meta.url).href, 'blob')
+    assetData(imageryUrl(new URL(`../../${activeMap().assets}terrain/`, import.meta.url).href, n), 'blob')
       .then((b) => createImageBitmap(b))
       .then((bmp) => { e.canvas = style(bmp); e.state = 'ready'; })
       .catch(() => { e.state = 'fail'; })
@@ -70,8 +70,9 @@ export function createDetailTiles() {
   function draw(ctx, x0, z0, x1, z1, X, Y, s, mpp, onlyLevel = 0) {
     if (!onlyLevel) frame++;
     if (!available() || (!onlyLevel && mpp > 15)) return false;
-    const Lwant = onlyLevel || Math.max(4, Math.min(8, Math.ceil(Math.log2(256 / (1.25 * mpp)))));
     const R = root.size, RX = root.x0, RZ = root.z0;
+    const offset = Math.max(0, Math.round(Math.log2(R / 131072)));
+    const Lwant = onlyLevel || offset + Math.max(4, Math.min(8, Math.ceil(Math.log2(256 / (1.25 * mpp)))));
     want.length = 0;
     // coarser loaded levels first (no holes while the wanted level streams), then the wanted level
     for (let L = onlyLevel || Math.max(4, Lwant - 2); L <= Lwant; L++) {

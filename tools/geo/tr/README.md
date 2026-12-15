@@ -47,3 +47,12 @@ python tools/geo/tr/surface.py
 python tools/geo/tr/imagery.py
 GEO_REGION=tr python tools/geo/night_lights.py "$TR_PBF" --size 4096
 ```
+
+## Height and water streaming
+
+```sh
+python tools/geo/tr/terrain.py
+node tests/tr-terrain.test.mjs
+```
+
+The same height tiles and water bits drive the rendered terrain and the simulation worker. Airport elevations are sampled along each runway in the regression test. The water tint uses estimated depth derived from the shore distance. Height files under the İstanbul branch continue to live in `assets/ist/terrain/`. Keep that folder alongside the regional assets. Rerun `python tools/geo/tr/terrain.py pins` after changing landmark footprints or runway coordinates.

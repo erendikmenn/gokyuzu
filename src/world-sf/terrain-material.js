@@ -56,13 +56,13 @@ export function createWaveTexture(size = 256, seed = 7) {
   return tex;
 }
 
-export function createTerrainShared({ depthTex, waveTex, detailTex, rootMinX, rootMinZ }) {
+export function createTerrainShared({ depthTex, waveTex, detailTex, rootMinX, rootMinZ, rootSize = 131072 }) {
   return {
     uDetailTex: { value: detailTex },
     uTime: { value: 0 },
     uWaveTex: { value: waveTex },
     uDepthTex: { value: depthTex },
-    uDepthXform: { value: new THREE.Vector4(1 / (32 * 4096), 1 / (32 * 4096), -rootMinX / (32 * 4096) + 0.5 / 4096, -rootMinZ / (32 * 4096) + 0.5 / 4096) },
+    uDepthXform: { value: new THREE.Vector4(1 / rootSize, 1 / rootSize, -rootMinX / rootSize + 0.5 / 4096, -rootMinZ / rootSize + 0.5 / 4096) },
     uLand: { value: new THREE.Vector4(1.0, 1.0, 1.0, 1.1) },   // rgb gain, saturation
     uWaterDeep: { value: new THREE.Color(0.010, 0.027, 0.033) },
     uWaterShallow: { value: new THREE.Color(0.050, 0.066, 0.052) },
