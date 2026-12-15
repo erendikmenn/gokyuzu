@@ -1,6 +1,6 @@
 // Mechanical sample edges, independent of the browser's decoding speed.
 import assert from 'node:assert/strict';
-import { clearMechanics, updateMotion } from '../src/audio/mechanics.js';
+import { clearMechanics, updateContact, updateMotion, wheelState } from '../src/audio/mechanics.js';
 
 function recorder(mech) {
   const I = { profile: { mech }, timers: [] }, events = [];
@@ -74,4 +74,53 @@ for (const id of ['a320neo', 'b737']) {
   assert.deepEqual(events.slice(2), ['speedbrake', 'spoiler'], 'flight panels extend further on landing');
 }
 
-console.log('PASS gear, flaps, slats, pauses in motion, resets, panel hysteresis and automatic spoilers');
+{
+  const { I, s, events } = recorder({});
+  I.s = s;
+  Object.assign(s, { gs: 62, onGround: false, vs: -.9, pitch: 0 });
+  function sample(ground, compression, time) {
+    const P = { ...s };
+    s.t = time;
+    s.onGround = ground;
+    wheelState(s, compression, false);
+    updateContact(I, s, P, (_, name) => events.push(name));
+  }
+  sample(false, [0, 0, 0], 1);
+  sample(true, [0, 0, 0], 1.01);
+  assert.equal(s.rolling, false, 'body contact');
+  I.impactAt = 1.02;
+  I.impactSpeed = -2.8;
+  sample(true, [0, .3, 0], 1.03);
+  sample(true, [0, .4, .4], 1.07);
+  assert.deepEqual(events, ['touchdownHeavy'], 'the impact speed wins over the last sampled descent');
+  sample(false, [0, 0, 0], 1.1);
+  sample(true, [0, .3, .3], 1.24);
+  sample(true, [0, .3, .3], 6);
+  assert.deepEqual(events, ['touchdownHeavy'], 'no extra strike after bounce or four seconds without nose compression');
+  sample(true, [.1, .3, .3], 6.1);
+  assert.deepEqual(events, ['touchdownHeavy', 'noseTouch']);
+  assert.equal(s.rolling, true);
+  wheelState(s, [.3, .3, .3], true);
+  assert.equal(s.rolling, false);
+  s.gear = 0;
+  wheelState(s, null, false);
+  assert.equal(s.rolling, false, 'no rolling with the gear stowed');
+  s.gear = 1;
+  s.dead = true;
+  wheelState(s, [.3, .3, .3], false);
+  assert.equal(s.rolling, false, 'no rolling during a crash hold');
+  s.dead = false;
+  clearMechanics(I);
+  events.length = 0;
+  sample(false, [0,0,0], 8);
+  sample(false, [0,0,0], 9.1);
+  sample(true, [.25,.3,.3], 9.2);
+  assert.deepEqual(events, ['touchdownLight']);
+  sample(true, [.35,.3,.3], 9.3);
+  assert.deepEqual(events, ['touchdownLight', 'noseTouch'], 'simultaneous contacts stay distinct');
+  sample(false, [0,0,0], 10.5);
+  sample(true, [.35,.3,.3], 10.6);
+  assert.deepEqual(events, ['touchdownLight', 'noseTouch'], 'a short hop over a seam is not another landing');
+}
+
+console.log('PASS gear, flaps, slats, resets, spoilers, tyre contact, bounce, nose, ditch and crash');

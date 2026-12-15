@@ -1,15 +1,79 @@
 // Mechanical motion follows the game's continuous visual state. Samples can
 // repeat between worker ticks. A brief tail bridges those gaps without leaving
 // a timer that could fire after a reversal, pause or new flight.
+import { clamp } from './util.js';
+
 const STILL = -Infinity;
 
 export function clearMechanics(I) {
   I.gearMoveT = I.flapT = I.canopyT = I.touchT = STILL;
-  I.canopySimEnd = I.bumpDist = I.vsAir = 0;
+  I.canopySimEnd = I.bumpDist = 0;
+  I.impactAt = STILL;
+  I.vsAir = I.s?.vs ?? 0;
+  I.airborne = !I.s?.onGround;
+  I.liftAt = STILL;
   I.noseDone = true;
   I.panelOpen = I.groundSpoilers = undefined;
   I.lightsKey = null;
   I.timers.length = 0;
+}
+
+// All fixed-wing rigs publish the nose first, then the main wheels. A body
+// skid or ditching is also onGround in the game, but has no tyre sounds.
+export function wheelState(s, compression, ditched) {
+  const wheels = s.onGround && !s.dead && !ditched && s.gear > .98;
+  if (!compression || compression.length < 2) {
+    s.noseContact = null;   // legacy preview without suspension data
+    s.mainContact = !!wheels;
+  } else {
+    s.noseContact = !!wheels && compression[0] > 0;
+    s.mainContact = false;
+    if (wheels) for (let i = 1; i < compression.length; i++) {
+      if (compression[i] > 0) { s.mainContact = true; break; }
+    }
+  }
+  s.rolling = s.mainContact || !!s.noseContact;
+}
+
+export function updateContact(I, s, P, shot) {
+  const now = s.t;
+  if (!s.onGround) {
+    if (P.onGround) I.liftAt = now;
+    if (now - I.liftAt > 1) I.airborne = true;
+    I.vsAir = s.vs;
+    I.bumpDist = 0;
+    if (now - I.touchT > .8) I.noseDone = true;
+    return;
+  }
+  const rotor = I.profile.mech?.helicopter;
+  const impact = now - I.impactAt < .3;
+  const landed = rotor ? !P.onGround : s.mainContact && (!P.mainContact || impact);
+  if (landed && (impact || I.airborne) && now - I.touchT > .8) {
+    I.airborne = false;
+    I.impactAt = STILL;
+    I.touchT = now;
+    const vs = Math.abs(impact ? I.impactSpeed : I.vsAir);
+    if (rotor) shot(I, 'noseTouch', { ext: .6, int: .8 * clamp(.4 + vs / 2) });
+    else if (s.gs > 12) {
+      const gain = clamp(.55 + vs / 3.5, .5, 1.4);
+      shot(I, vs > 2.3 ? 'touchdownHeavy' : 'touchdownLight', { ext: gain, int: gain * .9, rate: .94 + Math.random() * .12 });
+      I.noseDone = false;
+    }
+  }
+  if (rotor) return;
+  // Separate simultaneous contacts slightly. A raised nose can stay off
+  // the runway much longer than a fixed timer would suggest.
+  if (!I.noseDone && now - I.touchT >= .08 && (s.noseContact ?? (s.pitch < 1.2 || now - I.touchT > 4))) {
+    I.noseDone = true;
+    shot(I, 'noseTouch', { ext: .5, int: .7 });
+  }
+  if (!s.rolling || s.gs <= 3 || now - I.touchT < .2) return;
+  I.bumpDist += s.gs * s.dt;
+  if (I.bumpDist >= 15.24) {
+    I.bumpDist %= 15.24;
+    const g = clamp(s.gs / 45) * (.6 + .4 * Math.random());
+    shot(I, 'bump', { ext: .04 * g, int: (I.profile.bumpInt ?? .22) * g, rate: .9 + .2 * Math.random() });
+  }
 }
 
 /** Called before loop gains so both the latch and the motor use this sample. */

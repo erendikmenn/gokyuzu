@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { band, clamp, db, sstep } from './util.js';
 import { approachGeometry, keepApproach, glideslopeDots } from '../flight/fixedwing-autopilot.js';
 import { detectDevice } from '../core/gpu-device.js';   // mobile hook: staged decoding on phones / tablets
-import { clearMechanics, updateMotion } from './mechanics.js';
+import { clearMechanics, updateContact, updateMotion, wheelState } from './mechanics.js';
 import { activeMap } from '../maps/index.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
 import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed } from './alert-prefs.js';
@@ -547,6 +547,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (!I || !ctx) return;
     I.dead = true;
     cancelEffects(I);
+    if (I.readImpact) I.flightRef.off?.('touchdown', I.readImpact);
     const t = ctx.currentTime;
     const all = [...I.layers, ...Object.values(I.alertLoops), ...Object.values(I.sysLoops)];
     for (const L of all) {
@@ -634,6 +635,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     s.g = num(f.gForce, 1);
     s.onGround = f.onGround ? 1 : 0;
     s.gear = clamp(num(f.gear, 1));
+    wheelState(s, vis?.gearCompression, f.ditched);
     s.flaps = clamp(num(f.flaps, vis ? num(vis.flaps) : 0));
     s.slats = clamp(num(f.slats, vis ? num(vis.slats) : 0));
     s.flapsIndex = num(f.flapsIndex);
@@ -1073,7 +1075,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   // ------------------------------------------------------------------------------------------------ events
-  function runEvents(I, s, f, dt, obj) {
+  function runEvents(I, s, f) {
     const P = I.P;
     const mech = I.profile.mech || {};
     const air = I.emitters.air;
@@ -1113,30 +1115,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       if (e.ab > 0.04 && pe.ab <= 0.04) shot(I, 'abLightoff', { em, ext: 1.3, int: 0.9, rate: 0.96 + Math.random() * 0.08 });
       else if (e.ab <= 0.02 && pe.ab > 0.02) shot(I, 'abOut', { em, ext: 0.8, int: 0.5 });
     }
-    // touchdown / nose-gear / runway bumps
-    if (!s.onGround) I.vsAir = s.vs;
-    if (s.onGround && !P.onGround && now - I.touchT > 0.8) {
-      I.touchT = now;
-      const vs = Math.abs(I.vsAir);
-      if (mech.helicopter) shot(I, 'noseTouch', { ext: 0.6, int: 0.8 * clamp(0.4 + vs / 2) });
-      else if (s.gs > 12) {
-        const heavy = vs > 2.3;
-        const gain = clamp(0.55 + vs / 3.5, 0.5, 1.4);
-        shot(I, heavy ? 'touchdownHeavy' : 'touchdownLight', { ext: gain, int: gain * 0.9, rate: 0.94 + Math.random() * 0.12 });
-        I.noseDone = false;
-      }
-    }
-    if (!I.noseDone && s.onGround) {
-      if (s.pitch < 1.2 || now - I.touchT > 4) { I.noseDone = true; shot(I, 'noseTouch', { ext: 0.5, int: 0.7 }); }
-    }
-    if (s.onGround && s.gs > 3 && !mech.helicopter) {
-      I.bumpDist += s.gs * dt;
-      if (I.bumpDist >= 15.24) {
-        I.bumpDist = 0;
-        const g = clamp(s.gs / 45) * (0.6 + 0.4 * Math.random());
-        shot(I, 'bump', { ext: 0.04 * g, int: (I.profile.bumpInt ?? 0.22) * g, rate: 0.9 + 0.2 * Math.random() });
-      }
-    }
+    updateContact(I, s, P, shot);
     // light switches (cockpit clicks)
     const lt = I.vis && I.vis.lights;
     if (lt) {
@@ -1333,6 +1312,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       I.teleport = !!I.P;
       I.histN = 0;
       I.visT = undefined;
+      I.vis = null;
     }
     dt = clamp(num(dt, 0.016), 0.001, 0.1);
     const now = ctx.currentTime;
@@ -1344,6 +1324,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     } else vis = I.vis || null;
     const s = deriveState(I, dt, flight, opts, vis);
     if (I.flightRef !== flight) {
+      if (I.readImpact) I.flightRef.off?.('touchdown', I.readImpact);
+      I.readImpact = null;
       I.flightRef = flight;
       I.apEvents = false;
       if (typeof flight.on === 'function') {
@@ -1356,6 +1338,15 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
           });
           I.apEvents = true;
         } catch { I.apEvents = false; }
+        // A render frame can sample the aircraft after the suspension has
+        // already softened the descent. Keep the speed reported on contact.
+        I.readImpact = (e) => {
+          if (inst !== I || I.flightRef !== flight || I.held || !Number.isFinite(e?.verticalSpeed)) return;
+          if (e.belly || e.water || e.ditched) return;
+          I.impactSpeed = e.verticalSpeed;
+          I.impactAt = ctx.currentTime;
+        };
+        try { flight.on('touchdown', I.readImpact); } catch { I.readImpact = null; }
       }
     }
 
@@ -1494,7 +1485,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
 
     // --- layers
     if (I.teleport || I.held || !I.P || s.dead) {
-      if (I.teleport || !I.P || (s.dead && !I.P.dead)) {
+      if (I.teleport || I.held || !I.P || (s.dead && !I.P.dead)) {
         clearMechanics(I);
         // The host may already have started the crash sound for this frame.
         cancelEffects(I, s.dead && !I.teleport);
@@ -1531,7 +1522,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     // --- transitions, alerts, timers
     if (I.teleport || I.firstUpdate || I.sysFlight !== flight) { I.sysFlight = flight; resetSystems(I, now); stopVoice(I); stopApDisc(I); }
     if (s.dead && I.apd) stopApDisc(I);            // nothing may keep sounding over the crash card
-    runEvents(I, s, flight, dt, obj);
+    runEvents(I, s, flight);
     runAlerts(I, s);
     serviceApDisc(I, now);
     serviceVoices(I);
@@ -1542,7 +1533,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     // remember the previous state
     const P = I.P || (I.P = { eng: s.eng.map(() => ({ ab: 0 })) });
     P.gear = s.gear; P.flaps = s.flaps; P.slats = s.slats; P.flapsIndex = s.flapsIndex; P.canopy = s.canopy; P.brakePanel = s.brakePanel;
-    P.rev = s.rev; P.onGround = s.onGround; P.dead = s.dead; P.mach = s.mach;
+    P.rev = s.rev; P.onGround = s.onGround; P.mainContact = s.mainContact; P.dead = s.dead; P.mach = s.mach;
     for (const e of s.eng) P.eng[e.i].ab = e.ab;
     if (I.firstUpdate) { I.firstUpdate = false; I.apOn = !!(flight.autopilot && flight.autopilot.on); }
   }
