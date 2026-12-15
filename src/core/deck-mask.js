@@ -1,0 +1,90 @@
+// Opt-in WebGL diagnostic for passenger FPV. Use the actual opaque interior
+// as an occluder. A fixed screen rectangle would be wrong when looking down,
+// leaning, zooming or rotating the phone. No extra geometry or depth pass.
+import { AlwaysStencilFunc, EqualStencilFunc, KeepStencilOp, ReplaceStencilOp } from 'three';
+
+const opaque = m => m && m.visible && !m.transparent && !m.transmission &&
+  m.depthWrite && m.depthTest && m.colorWrite && !m.stencilWrite;
+
+function scenery(object, scene) {
+  // Only distant, static layers. Never cut another aircraft, a ground vehicle,
+  // cockpit glass, an overlay or the player's exterior model out of a frame.
+  let root = object;
+  while (root.parent && root.parent !== scene) root = root.parent;
+  return root.name === 'sf-sky-dome' || root.name === 'sf-terrain' || root.name === 'city';
+}
+
+/** ?deckmask=order sorts just the opaque deck before the sky (order -1000).
+ * ?deckmask=1 additionally tests the stencil of the normal MSAA canvas.
+ * The reversed-depth target has no stencil attachment. It can still sort. */
+export function installDeckMask(renderer, state, stencil) {
+  const stats = { enabled: true, stencil, active: false, written: 0, tested: 0 };
+  const render = renderer.render;
+  const moved = [];
+  let root, deck, members, direct;
+
+  function maskedDraw(camera, scene, geometry, m, object, group) {
+    if (camera !== state.camera || scene !== state.scene || m.stencilWrite || !m.depthTest || m.transparent)
+      return direct.call(this, camera, scene, geometry, m, object, group);
+    const write = members.has(object) && opaque(m);
+    if (!write && !scenery(object, scene)) return direct.call(this, camera, scene, geometry, m, object, group);
+    if (write) stats.written++; else stats.tested++;
+    // Set only this draw's stencil state. Shared materials must retain their
+    // normal behavior in shadows, previews, exterior views and later flights.
+    const mask = m.stencilWriteMask, func = m.stencilFunc, ref = m.stencilRef, pass = m.stencilZPass;
+    m.stencilWrite = true;
+    m.stencilWriteMask = write ? 1 : 0;
+    m.stencilFunc = write ? AlwaysStencilFunc : EqualStencilFunc;
+    m.stencilRef = write ? 1 : 0;
+    m.stencilZPass = write ? ReplaceStencilOp : KeepStencilOp;
+    try {
+      return direct.call(this, camera, scene, geometry, m, object, group);
+    } finally {
+      m.stencilWrite = false;
+      m.stencilWriteMask = mask;
+      m.stencilFunc = func;
+      m.stencilRef = ref;
+      m.stencilZPass = pass;
+    }
+  }
+
+  renderer.render = function (scene, camera) {
+    if (moved.length || scene !== state.scene || camera !== state.camera || renderer.getRenderTarget())
+      return render.call(this, scene, camera);
+    stats.active = false;
+    stats.written = stats.tested = 0;
+    const { view, rig, def, cameraRig } = state;
+    if (root !== rig?.object) root = deck = members = null;
+    if (!stats.enabled || (def?.id !== 'a320neo' && def?.id !== 'b737') ||
+        cameraRig?.view !== 'cockpit' || !rig?.cockpitReady || view?.crashed ||
+        view?.onGround || !(view?.agl > 30)) return render.call(this, scene, camera);
+
+    if (root !== rig.object) {
+      root = rig.object;
+      deck = root.getObjectByName('interior');
+      members = new Set();
+      deck?.traverse(o => { if (o.isMesh && !Array.isArray(o.material)) members.add(o); });
+    }
+    if (!deck?.visible || !members.size) return render.call(this, scene, camera);
+
+    stats.active = true;
+    // Leave the renderer's original sorting, material groups and transparent
+    // order intact. No animation or rendering state persists between views.
+    for (const o of members) if (opaque(o.material)) {
+      moved.push(o, o.renderOrder);
+      o.renderOrder -= 2048;
+    }
+    if (stencil) {
+      direct = renderer.renderBufferDirect;
+      renderer.renderBufferDirect = maskedDraw;
+    }
+    try {
+      return render.call(this, scene, camera);
+    } finally {
+      if (stencil) { renderer.renderBufferDirect = direct; direct = null; }
+      for (let i = 0; i < moved.length; i += 2) moved[i].renderOrder = moved[i + 1];
+      moved.length = 0;
+    }
+  };
+  return stats;
+}
