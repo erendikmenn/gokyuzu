@@ -25,3 +25,15 @@ export function readInvite(location) {
   const raw = new URLSearchParams(location.hash.slice(1)).get('oda');
   return parseCode(raw);
 }
+
+// Accept a pasted link without navigating to it. A URL from another site
+// cannot choose the relay, import a map, change settings or run a redirect.
+export function pastedInvite(value, origin) {
+  if (typeof value !== 'string' || value.length > 512) return '';
+  const code = parseCode(value.trim());
+  if (code) return code;
+  try {
+    const url = new URL(value);
+    return url.origin === origin && !url.username && !url.password ? readInvite(url) : '';
+  } catch { return ''; }
+}

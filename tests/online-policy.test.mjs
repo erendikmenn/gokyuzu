@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { relayOrigin } from '../tools/deploy/relay-origin.mjs';
-import { relayAddress, inviteLink, readInvite } from '../src/online/address.js';
+import { relayAddress, inviteLink, readInvite, pastedInvite } from '../src/online/address.js';
 
 const allowed = 'https://session-staging.example.workers.dev';
 const url = new URL('https://example.com/game/?aircraft=b737&spawn=LTBA-05&token=unused#old');
@@ -16,6 +16,12 @@ const link = inviteLink(url, 'tr', 'QWERTY2345');
 assert.equal(link, 'https://example.com/game/?map=tr#oda=QWERTY2345');
 assert.equal(readInvite(new URL(link)), 'QWERTY2345');
 assert.equal(readInvite(new URL(link + 'foo')), '');
+assert.equal(pastedInvite(' qwert-y2345 ', url.origin), 'QWERTY2345');
+assert.equal(pastedInvite(link, url.origin), 'QWERTY2345');
+for (const input of [null, '#oda=QWERTY2345', 'https://other.com/#oda=QWERTY2345', link + 'q',
+  'https://me@example.com/#oda=QWERTY2345', 'https://example.com@elsewhere.com/#oda=QWERTY2345']) {
+  assert.equal(pastedInvite(input, url.origin), '');
+}
 const bad = ['*', 'http://host.example', 'https://*.example', 'https://a.example:789',
   'https://me@a.example', 'https://a.example/mp', 'https://a.example?x=1',
   'https://a.example#flag', 'https://a.example; media-src https:', 'https://.example',
