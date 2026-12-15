@@ -1,5 +1,5 @@
 // Deep footwell, seat, independent side consoles and canopy lining.
-import { seat } from './cabin.mjs';
+import { pilotSeat } from './seat.mjs';
 import { footwell } from './footwell.mjs';
 import { sides } from './form.mjs';
 import { placards } from './placards.mjs';
@@ -83,7 +83,7 @@ function handControls(a) {
 export async function deck(a) {
   await coatings(a);
   const tag = await placards(a);
-  seat(a, a.root, true);
+  pilotSeat(a, tag);
   cowl(a, tag);
   canopyLiner(a, tag);
   footwell(a, tag);

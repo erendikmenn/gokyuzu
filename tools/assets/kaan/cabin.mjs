@@ -1,11 +1,11 @@
 // The lightweight exterior cabin is visible through the curved canopy while the
-// separate full flight deck streams. Seat geometry is shared between the builds.
+// separate full flight deck and full seat upholstery stream.
 import { aviator } from '../lib/airshow-trim.mjs';
 
 export const eye = [0, 1.425, -6.69];
 export const trim = '#303b49', dark = '#131b24', rim = '#535e68', rubber = '#222932';
 
-export function seat(a, root, detailed) {
+function seat(a, root) {
   const taper = .12;
   a.box(root, 'solid', dark, [0, 1.032, -6.298], [.604, 1.113, .201], { radius: .063, rotation: [taper, 0, 0] });
   a.box(root, 'solid', '#353b39', [0, .885, -6.45], [.491, .73, .117], { radius: .042, rotation: [taper, 0, 0] });
@@ -16,21 +16,13 @@ export function seat(a, root, detailed) {
     a.box(root, 'solid', '#404950', [s * .251, 1.433, -6.344], [.088, .316, .165], { radius: .027, rotation: [taper, 0, 0] });
     a.box(root, 'solid', '#c9892a', [s * .255, 1.341, -6.448], [.044, .084, .013]);
     a.box(root, 'solid', rubber, [s * .283, .596, -6.757], [.06, .205, .531], { radius: .024 });
-    if (detailed) {
-      a.cable(root, 'solid', '#141c23', [[.29 * s, 1.4, -6.317], [.284 * s, 1.114, -6.4], [.328 * s, .921, -6.466],
-        [.372 * s, .732, -6.374], [.319 * s, .611, -6.512]], .022, { sides: 10, steps: 26 });
-      for (let i = 0; i < 7; i++) {
-        a.box(root, 'solid', i % 2 ? '#485344' : '#50584a', [s * .119, .609 + i * .086, -6.532 + i * .01],
-          [.234, .079, .045], { radius: .012, rotation: [taper, 0, 0] });
-      }
-    }
   }
 }
 
 export function lightCabin(a) {
   a.node('eye_pilot', eye);
   const cabin = a.node('interior_lite');
-  seat(a, cabin, false);
+  seat(a, cabin);
   aviator(a, a.node('pilot', [0, 0, 0], cabin), eye);
   a.box(cabin, 'solid', dark, [0, .874, -7.525], [.909, .609, .157], { radius: .062 });
   a.box(cabin, 'solid', '#1c242d', [0, 1.191, -7.531], [.734, .094, .223], { radius: .031 });

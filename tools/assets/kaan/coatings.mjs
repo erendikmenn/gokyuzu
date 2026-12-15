@@ -40,7 +40,7 @@ export function projectCoatings(a) {
     for (const name of ['coat', 'webbing']) {
       const group = node.groups.get(name);
       if (!group) continue;
-      const scale = name === 'coat' ? 1.45 : 5.2;
+      const scale = name === 'coat' ? 1.45 : 7.9;
       const { p, uv } = group;
       for (let j = 0, k = 0; j < p.length; j += 3, k += 2) {
         const x = p[j], y = p[j + 1], z = p[j + 2];
