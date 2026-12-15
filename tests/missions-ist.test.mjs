@@ -8,6 +8,7 @@
 // Optional: IST_WORLD=<module> flies against another world (a module whose default export is a world with the real
 // terrain, used while designing the missions).
 import { readFileSync, existsSync } from 'node:fs';
+import { AIRCRAFT } from '../src/aircraft/registry.js';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
@@ -32,7 +33,6 @@ const BRIDGE_FILE = new URL('../data/ist/bridges.json', import.meta.url);
 const BRIDGE_DATA = existsSync(BRIDGE_FILE) ? JSON.parse(readFileSync(BRIDGE_FILE, 'utf8')) : null;
 const ENDS = runwayEnds(RUNWAYS);
 const SPECS = {};
-import { AIRCRAFT } from '../src/aircraft/registry.js';
 for (const { id } of AIRCRAFT) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 
 const rows = [];

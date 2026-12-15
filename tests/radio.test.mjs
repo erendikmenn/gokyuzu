@@ -294,7 +294,7 @@ check('call signs: SOLOTÜRK livery', pickCallsign('ist', { category: 'fighter',
 check('call signs: a livery on a non-fighter keeps the category pool', pickCallsign('ist', { category: 'airliner', aircraft: 'a320neo', livery: 'soloturk' }).key !== 'soloturk');
 check('call signs: Türk Yıldızları livery → Yıldız Lider at İstanbul', pickCallsign('ist', { category: 'fighter', aircraft: 'nf5', livery: 'turkishstars' }).show === 'Yıldız Lider');
 check('call signs: a display livery in SF flies as Viper 21 (its clips are İstanbul\'s)', pickCallsign('sf', { category: 'fighter', aircraft: 'nf5', livery: 'turkishstars' }).key === 'viper21');
-check('call signs: every SF fighter → Viper 21', ['f16', 'f22', 'nf5'].every((a) => pickCallsign('sf', { category: 'fighter', aircraft: a }).key === 'viper21'));
+check('call signs: every SF fighter → Viper 21', ['f16', 'f22', 'nf5', 'kaan'].every((a) => pickCallsign('sf', { category: 'fighter', aircraft: a }).key === 'viper21'));
 check('call signs: İstanbul airliner is TURKISH', PLAYER_CALLSIGNS.ist.airliner.every((c) => /^Turkish /.test(c.show)));
 check('no "Gökyüzü" call sign left', !JSON.stringify(PLAYER_CALLSIGNS).includes('Gökyüzü') && !JSON.stringify(PLAYER_CALLSIGNS).includes('Gokyoozoo'));
 {

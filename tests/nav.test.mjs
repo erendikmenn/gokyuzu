@@ -2,6 +2,7 @@
 // selected runway → autoland. Run: node tests/nav.test.mjs
 // No framework: scripted scenarios against fake worlds; prints a PASS/FAIL table, exits 1 on failure.
 import { readFileSync } from 'node:fs';
+import { AIRCRAFT } from '../src/aircraft/registry.js';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { createHelicopterModel } from '../src/flight/helicopter.js';
 import { approachGeometry, findApproach, keepApproach, runwayEnds, glideslopeDots } from '../src/flight/fixedwing-autopilot.js';
@@ -14,7 +15,7 @@ const KT = 0.514444, FT = 0.3048, DEG = 180 / Math.PI, RAD = Math.PI / 180;
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url), 'utf8'));
 const REGION = JSON.parse(readFileSync(new URL('../data/sf/region.json', import.meta.url), 'utf8'));
 const SPECS = {};
-for (const id of ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
+for (const { id } of AIRCRAFT) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 
 // ---- fake world: flat ground at 4 m, the real runway rectangles ---------------------------------------------------
 const ELEV = 4;
