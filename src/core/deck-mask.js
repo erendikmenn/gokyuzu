@@ -14,13 +14,13 @@ function scenery(object, scene) {
   return root.name === 'sf-sky-dome' || root.name === 'sf-terrain' || root.name === 'city';
 }
 
-/** ?deckmask=order sorts just the opaque deck before the sky (order -1000).
+/** ?deckmask=order sorts the opaque aircraft before the sky (order -1000).
  * ?deckmask=1 additionally tests the stencil of the normal MSAA canvas.
  * The reversed-depth target has no stencil attachment. It can still sort. */
 export function installDeckMask(renderer, state, stencil) {
   const stats = { enabled: true, stencil, active: false, written: 0, tested: 0 };
   const render = renderer.render;
-  const moved = [];
+  const aircraft = [], moved = [];
   let root, deck, members, direct;
 
   function maskedDraw(camera, scene, geometry, m, object, group) {
@@ -54,7 +54,7 @@ export function installDeckMask(renderer, state, stencil) {
     stats.active = false;
     stats.written = stats.tested = 0;
     const { view, rig, def, cameraRig } = state;
-    if (root !== rig?.object) root = deck = members = null;
+    if (root !== rig?.object) { root = deck = members = null; aircraft.length = 0; }
     if (!stats.enabled || (def?.id !== 'a320neo' && def?.id !== 'b737') ||
         cameraRig?.view !== 'cockpit' || !rig?.cockpitReady || view?.crashed ||
         view?.onGround || !(view?.agl > 30)) return render.call(this, scene, camera);
@@ -63,14 +63,16 @@ export function installDeckMask(renderer, state, stencil) {
       root = rig.object;
       deck = root.getObjectByName('interior');
       members = new Set();
+      root.traverse(o => { if (o.isMesh && !Array.isArray(o.material)) aircraft.push(o); });
       deck?.traverse(o => { if (o.isMesh && !Array.isArray(o.material)) members.add(o); });
     }
     if (!deck?.visible || !members.size) return render.call(this, scene, camera);
 
     stats.active = true;
-    // Leave the renderer's original sorting, material groups and transparent
-    // order intact. No animation or rendering state persists between views.
-    for (const o of members) if (opaque(o.material)) {
+    // Move all opaque parts together. Changing the relative order of the
+    // shell and deck changes equal-depth pixels at the window edges on 737.
+    // Only the interior writes the mask. Transparent order stays intact.
+    for (const o of aircraft) if (o.visible && opaque(o.material)) {
       moved.push(o, o.renderOrder);
       o.renderOrder -= 2048;
     }
