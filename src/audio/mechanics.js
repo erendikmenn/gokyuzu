@@ -1,0 +1,132 @@
+// Mechanical motion follows the game's continuous visual state. Samples can
+// repeat between worker ticks. A brief tail bridges those gaps without leaving
+// a timer that could fire after a reversal, pause or new flight.
+import { clamp } from './util.js';
+
+const STILL = -Infinity;
+
+export function clearMechanics(I) {
+  I.gearMoveT = I.flapT = I.canopyT = I.touchT = STILL;
+  I.bumpDist = 0;
+  I.impactAt = STILL;
+  I.vsAir = I.s?.vs ?? 0;
+  I.airborne = !I.s?.onGround;
+  I.liftAt = STILL;
+  I.noseDone = true;
+  I.panelOpen = I.groundSpoilers = undefined;
+  I.lightsKey = null;
+}
+
+// All fixed-wing rigs publish the nose first, then the main wheels. A body
+// skid or ditching is also onGround in the game, but has no tyre sounds.
+export function wheelState(s, compression, ditched) {
+  const wheels = s.onGround && !s.dead && !ditched && s.gear > .98;
+  if (!compression || compression.length < 2) {
+    s.noseContact = null;   // legacy preview without suspension data
+    s.mainContact = !!wheels;
+  } else {
+    s.noseContact = !!wheels && compression[0] > 0;
+    s.mainContact = false;
+    if (wheels) for (let i = 1; i < compression.length; i++) {
+      if (compression[i] > 0) { s.mainContact = true; break; }
+    }
+  }
+  s.rolling = s.mainContact || !!s.noseContact;
+}
+
+export function updateContact(I, s, P, shot) {
+  const now = s.t;
+  if (!s.onGround) {
+    if (P.onGround) I.liftAt = now;
+    if (now - I.liftAt > 1) I.airborne = true;
+    I.vsAir = s.vs;
+    I.bumpDist = 0;
+    if (now - I.touchT > .8) I.noseDone = true;
+    return;
+  }
+  const rotor = I.profile.mech?.helicopter;
+  const impact = now - I.impactAt < .3;
+  const landed = rotor ? !P.onGround : s.mainContact && (!P.mainContact || impact);
+  if (landed && (impact || I.airborne) && now - I.touchT > .8) {
+    I.airborne = false;
+    I.impactAt = STILL;
+    I.touchT = now;
+    const vs = Math.abs(impact ? I.impactSpeed : I.vsAir);
+    if (rotor) shot(I, 'noseTouch', { ext: .6, int: .8 * clamp(.4 + vs / 2) });
+    else if (s.gs > 12) {
+      const gain = clamp(.55 + vs / 3.5, .5, 1.4);
+      shot(I, vs > 2.3 ? 'touchdownHeavy' : 'touchdownLight', { ext: gain, int: gain * .9, rate: .94 + Math.random() * .12 });
+      I.noseDone = false;
+    }
+  }
+  if (rotor) return;
+  // Separate simultaneous contacts slightly. A raised nose can stay off
+  // the runway much longer than a fixed timer would suggest.
+  if (!I.noseDone && now - I.touchT >= .08 && (s.noseContact ?? (s.pitch < 1.2 || now - I.touchT > 4))) {
+    I.noseDone = true;
+    shot(I, 'noseTouch', { ext: .5, int: .7 });
+  }
+  if (!s.rolling || s.gs <= 3 || now - I.touchT < .2) return;
+  I.bumpDist += s.gs * s.dt;
+  if (I.bumpDist >= 15.24) {
+    I.bumpDist %= 15.24;
+    const g = clamp(s.gs / 45) * (.6 + .4 * Math.random());
+    shot(I, 'bump', { ext: .04 * g, int: (I.profile.bumpInt ?? .22) * g, rate: .9 + .2 * Math.random() });
+  }
+}
+
+/** Called before loop gains so both the latch and the motor use this sample. */
+export function updateMotion(I, s, P, shot) {
+  const mech = I.profile.mech;
+  if (mech?.gear !== false) {
+    const delta = s.gear - P.gear;
+    if (delta !== 0) {
+      const cabin = mech?.gearClunkInt ?? .8;
+      if (s.gear === 0 || s.gear === 1) {
+        I.gearMoveT = STILL;
+        shot(I, s.gear ? 'gearLockDown' : 'gearLockUp', { ext: .7, int: cabin });
+      } else {
+        if (P.gear === 0 || P.gear === 1) shot(I, 'gearUnlock', { ext: .6, int: cabin * .8 });
+        I.gearMoveT = s.t;
+      }
+    }
+  }
+  s.gearMoving = s.t - I.gearMoveT < .15 ? 1 : 0;
+
+  if (mech?.canopy && s.canopy !== P.canopy) {
+    if (P.canopy === 0) shot(I, 'canopyUnlock', { ext: .5, int: .8 });
+    if (s.canopy === 0) {
+      shot(I, 'canopyLock', { ext: .5, int: .9 });
+      shot(I, 'canopySeal', { ext: .1, int: .5, delay: .25 });
+    }
+    I.canopyT = s.canopy === 0 || s.canopy === 1 ? STILL : s.t;
+  }
+  s.canopyMoving = s.t - I.canopyT < .15 ? 1 : 0;
+
+  // A320 detent 1 only moves the slats. The 737's first detents move
+  // much more slowly than the threshold used to ignore automatic trim.
+  const change = Math.abs(s.flaps - P.flaps);
+  if (mech?.flapLever) {
+    if (s.flapsIndex !== P.flapsIndex) shot(I, 'flapLever', { ext: 0, int: .8 });
+    if (change > 1e-6 || Math.abs(s.slats - P.slats) > 1e-6) I.flapT = s.t;
+  } else if (change > .03 * s.dt) I.flapT = s.t;
+  s.flapMoving = s.t - I.flapT < .15 ? 1 : 0;
+
+  // Airliners can arm their lever on the ground with panels still stowed.
+  // The automatic extension can also start with flight spoilers already out.
+  I.panelOpen ??= P.brakePanel > .05;
+  I.groundSpoilers ??= P.onGround && P.brakePanel > .5;
+  if (!I.panelOpen && s.brakePanel > .05) {
+    if (mech?.spoilers && s.onGround) {
+      shot(I, 'spoiler', { ext: .6, int: .7 });
+      I.groundSpoilers = true;
+    } else shot(I, 'speedbrake', { ext: .5, int: .7 });
+    I.panelOpen = true;
+  } else if (I.panelOpen && s.brakePanel < .015) {
+    shot(I, 'speedbrake', { ext: .5, int: .45 });
+    I.panelOpen = I.groundSpoilers = false;
+  } else if (mech?.spoilers && !I.groundSpoilers && s.onGround && s.brakePanel > .5) {
+    shot(I, 'spoiler', { ext: .6, int: .7 });
+    I.groundSpoilers = true;
+  }
+}

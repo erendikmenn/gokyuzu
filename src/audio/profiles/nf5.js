@@ -24,5 +24,5 @@ export default {
   shots: { ...COMMON_SHOTS, abLightoff: 'f16/ab_lightoff', abOut: 'f16/ab_out' },
   // NF-5 2000 avionics upgrade: the F-16's voice-message set stands in (fuel thresholds for 1.7 t of internal fuel)
   alerts: { style: 'betty', chime: null, apDisconnect: null, counter: { low: 'f16/v_counter', empty: 'f16/v_chaffflare', bingo: 2 }, systems: [() => f16Vms('f16', { bingoKg: 400, fuelLowKg: 180 })] },
-  mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, gearSeconds: 4 },
+  mech: { flapLever: false, reverser: false, spoilers: false, canopy: true },
 };

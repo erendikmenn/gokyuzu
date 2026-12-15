@@ -56,5 +56,5 @@ export default {
     systems: [() => fwcA320('a320neo'), () => egpws('a320neo', { tad: 'v_terrainahead_pullup' })],
   },
   gpwsLandIdx: 4,                 // EGPWS landing flaps: CONF 3 or FULL
-  mech: { gearClunkInt: 0.45, flapLever: true, reverser: true, spoilers: true, canopy: false, gearSeconds: 9 },
+  mech: { gearClunkInt: 0.45, flapLever: true, reverser: true, spoilers: true, canopy: false },
 };

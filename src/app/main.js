@@ -1434,7 +1434,7 @@ function simulate(dt, t0) {
     else if (state.online) state.online.update();
     else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
     touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook
-    audio.update(dt, fv, { view: cameraRig.view, aircraftObject: rig.object, camera });   // (its getVisualState() every 30 ms → the model's, through the host)
+    audio.update(dt, fv, { view: cameraRig.view, aircraftObject: rig.object, camera, resetting: simHost.resetting });
     noteMotion(t0, fv, vis);   // frame pacing: parked with nothing moving
   }
 }

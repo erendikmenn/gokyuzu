@@ -25,6 +25,7 @@ import * as THREE from 'three';
 import { band, clamp, db, sstep } from './util.js';
 import { approachGeometry, keepApproach, glideslopeDots } from '../flight/fixedwing-autopilot.js';
 import { detectDevice } from '../core/gpu-device.js';   // mobile hook: staged decoding on phones / tablets
+import { clearMechanics, updateContact, updateMotion, wheelState } from './mechanics.js';
 import { activeMap } from '../maps/index.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
 import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed } from './alert-prefs.js';
@@ -83,6 +84,14 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   let radioLivery = '';                                         // the flight's livery (display teams: their call sign)
   const ENGINE_LAYER = /^(whine|roar|ab|rumble|fan|buzzsaw|jet|reverse|apu|rotor|slap|tail|turbine|gearbox)/;
   const ENGINE_SHOT = /^(abLightoff|abOut|reverser)$/;
+  // At most one pending or audible cue per mechanism. Related parts (main
+  // wheels, nose wheel) still have separate sounds when they make contact.
+  const EFFECT = {
+    gearUnlock: 'gear', gearLockDown: 'gear', gearLockUp: 'gear', flapLever: 'flap',
+    spoiler: 'spoiler', speedbrake: 'spoiler', reverser: 'reverser', bump: 'bump',
+    touchdownLight: 'main', touchdownHeavy: 'main', noseTouch: 'nose',
+    canopyUnlock: 'canopy', canopyLock: 'canopy', canopySeal: 'seal', click: 'lamp', crash: 'crash',
+  };
   const warnOnce = (k, ...a) => { if (!warned.has(k)) { warned.add(k); console.warn('[audio]', ...a); } };
 
   // ------------------------------------------------------------------------------------------------ context
@@ -176,7 +185,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     for (const ev of ['pointerdown', 'keydown', 'touchend', 'mousedown']) window.addEventListener(ev, resume, { passive: true, capture: true });
     document.addEventListener('visibilitychange', () => {
       if (!ctx) return;
-      if (document.hidden) ctx.suspend().catch(() => {}); else resume();
+      if (document.hidden) { holdEffects(inst); ctx.suspend().catch(() => {}); } else resume();
     });
     // start() may have run before the page had a gesture (a direct link) and the context be created later by another
     // path (loadAircraft): the output fade-in of start() belongs to the context, not to that first call
@@ -267,6 +276,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (!ctx) return;
     clearTimeout(idleTimer);
     if (wantIdle()) {
+      holdEffects(inst);
       if (radioPlayer) radioPlayer.stop();
       idleTimer = setTimeout(() => {
         if (!ctx || !wantIdle() || ctx.state !== 'running') return;
@@ -430,10 +440,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
 
   function buildInstance(id, profile) {
     const I = {
-      id, profile, dir: id, emitters: {}, layers: [], alertLoops: {}, nodes: [], timers: [], ruleState: {}, co: {},
-      voice: null, queue: [], shots: [], s: makeState(profile), P: null, idleN1: null, fuel0: 0, hist: new Float64Array(HIST * 4),
+      id, profile, dir: id, emitters: {}, layers: [], alertLoops: {}, nodes: [], ruleState: {}, co: {},
+      voice: null, queue: [], shots: new Map(), s: makeState(profile), P: null, idleN1: null, fuel0: 0, hist: new Float64Array(HIST * 4),
       histN: 0, histHead: 0, lastT: 0, crashT: -99, boomT: -99, touchT: -99, noseDone: true, bumpDist: 0, vsAir: 0,
-      gearSimEnd: 0, flapSimEnd: 0, canopySimEnd: 0, gearMov: false, gearMoveT: -9, flapT: -9, canopyT: -9,
+      gearMoveT: -9, flapT: -9, canopyT: -9,
       retardNext: 0, firstUpdate: true, apOn: null, lights: null, last: {},
       systems: [], sysLoops: {}, ended: {}, graceUntil: 0, fcuValid: false,
     };
@@ -502,6 +512,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     attachLoopNow(I, L);
   }
   function attachLoopNow(I, L) {
+    // On mobile an early action and the delayed preload can request the same
+    // loop. Claim it before awaiting the buffer so only one source can start.
+    if (L.requested || I.dead) return;
+    L.requested = true;
     getBuffer(L.def.file).then((buf) => {
       if (!buf || inst !== I || I.dead) return;
       const src = ctx.createBufferSource();
@@ -532,6 +546,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     pending = null;
     if (!I || !ctx) return;
     I.dead = true;
+    cancelEffects(I);
+    if (I.readImpact) I.flightRef.off?.('touchdown', I.readImpact);
     const t = ctx.currentTime;
     const all = [...I.layers, ...Object.values(I.alertLoops), ...Object.values(I.sysLoops)];
     for (const L of all) {
@@ -554,7 +570,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       cockpit: false, view: 'exterior', t: 0, dt: 0,
       eng: Array.from({ length: nE }, (_, i) => ({ i, n1: 0, n1s: 0, pow: 0, ab: 0, rev: 0, on: 0 })),
       n1: 0, n1s: 0, pow: 0, ab: 0, rev: 0, thr: 0, tas: 0, ias: 0, mach: 0, qn: 0, gs: 0, vs: 0, agl: 1e4, g: 1,
-      onGround: 0, gear: 1, flaps: 0, flapsIndex: 0, flapsCount: 0, spoilers: 0, speedbrake: 0, brakes: 0, canopy: 0,
+      onGround: 0, gear: 1, flaps: 0, slats: 0, flapsIndex: 0, flapsCount: 0, spoilers: 0, speedbrake: 0, brakes: 0, canopy: 0,
       gearMoving: 0, flapMoving: 0, canopyMoving: 0, rotor: 0, collective: 0, torque: 0, stalled: false, dead: false,
       w: { stall: false, overspeed: false, gear: false, bank: false, sinkRate: false, pullUp: false },
       wHas: {},
@@ -618,12 +634,16 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     s.agl = num(f.agl, num(f.altitude, 1e4));
     s.g = num(f.gForce, 1);
     s.onGround = f.onGround ? 1 : 0;
-    s.gear = clamp(num(f.gear, p.mech?.gear === false ? 1 : 1));
+    s.gear = clamp(num(f.gear, 1));
+    wheelState(s, vis?.gearCompression, f.ditched);
     s.flaps = clamp(num(f.flaps, vis ? num(vis.flaps) : 0));
+    s.slats = clamp(num(f.slats, vis ? num(vis.slats) : 0));
     s.flapsIndex = num(f.flapsIndex);
     s.flapsCount = Array.isArray(f.spec?.flapDetents) ? f.spec.flapDetents.length : 0;
     s.spoilers = clamp(num(f.spoilers, vis ? num(vis.spoilers) : 0));
     s.speedbrake = clamp(num(f.speedbrake, vis ? num(vis.speedbrake) : 0));
+    // Alert logic needs the lever. Sound follows actual panel deployment.
+    s.brakePanel = p.mech?.spoilers && (f.spoilers != null || vis?.spoilers != null) ? s.spoilers : s.speedbrake;
     s.brakes = clamp(num(f.brakes));
     s.canopy = clamp(vis ? num(vis.canopy, num(f.canopy)) : num(f.canopy));
     let rot = f.rotorRPM;
@@ -673,9 +693,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       : !s.onGround && s.rotor > 0.3 && s.rotor < 0.93);
     s.vrs = !!w.vrs && !s.dead;
     s.overtorque = !!w.overtorque && !s.dead;
-    s.gearMoving = I.gearMov || s.t < I.gearSimEnd ? 1 : 0;
-    s.flapMoving = s.t - I.flapT < 0.25 || s.t < I.flapSimEnd ? 1 : 0;
-    s.canopyMoving = s.t - I.canopyT < 0.2 || s.t < I.canopySimEnd ? 1 : 0;
+    s.gearMoving = s.flapMoving = s.canopyMoving = 0;
     return s;
   }
 
@@ -716,7 +734,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (v <= LOOP_SILENT && L.src && !L.asleep && L.exits) {
       const now = ctx.currentTime;
       if (!(L.quietSince >= 0)) L.quietSince = now;
-      else if (now - L.quietSince >= LOOP_SLEEP_S) {
+      // A slow fade (e.g. the airliner APU) still has 37% amplitude after
+      // one time constant. Unlink only once the tail is inaudible.
+      else if (now - L.quietSince >= Math.max(LOOP_SLEEP_S, 10 * tau)) {
         L.asleep = true;                                 // the chain (source, filter, gains) is no longer pulled
         for (const [n, to] of L.exits) { try { n.disconnect(to); } catch { /* */ } }
       }
@@ -816,12 +836,44 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   // ------------------------------------------------------------------------------------------------ one-shots
-  function playFile(I, rel, { em = null, ext = 1, int = 1, gain = 1, rate = 1, bus = null, delay = 0, maxLate = 0.5 } = {}) {
+  function cancelEffect(I, key) {
+    const cue = I.shots.get(key);
+    if (!cue) return;
+    I.shots.delete(key);     // also invalidates a fetch or decode that is still pending
+    if (!cue.src) return;
+    const now = ctx.currentTime;
+    try {
+      cue.gain.setTargetAtTime(0, now, .005);
+      cue.src.stop(document.hidden ? now : now + .03);
+    } catch { /* already ended */ }
+  }
+  function cancelEffects(I, keepCrash = false) {
+    for (const key of I.shots.keys()) if (!keepCrash || key !== 'crash') cancelEffect(I, key);
+  }
+  function holdEffects(I) {
+    if (!I || I.held) return;
+    I.held = true;
+    I.histN = 0;
+    I.visT = undefined;
+    cancelEffects(I);
+    clearMechanics(I);
+    for (const L of I.layers) if (L.def.onDemand) loopGain(L, 0, .02);
+  }
+  function playFile(I, rel, { em = null, ext = 1, int = 1, gain = 1, rate = 1, bus = null, delay = 0, maxLate = 0.5, effect = null } = {}) {
     if (!ctx || !rel || idleSuspended) return;         // (inaudible now: paused / muted; it must not sound late)
+    if (effect && (!gain || wantIdle() || document.hidden || I.held)) return;
+    const cue = effect ? {} : null;
+    if (cue) {
+      cancelEffect(I, effect);
+      I.shots.set(effect, cue);
+    }
     const asked = ctx.currentTime;
     getBuffer(rel).then((buf) => {
-      if (!buf || (I && inst !== I)) return;
-      if (ctx.currentTime - asked > maxLate) return;       // still downloading when the event happened: skip, don't play late
+      if (cue && I.shots.get(effect) !== cue) return;
+      if (!buf || (I && inst !== I) || ctx.currentTime - asked > maxLate) {
+        if (cue) I.shots.delete(effect);
+        return;
+      }
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.playbackRate.value = rate;
@@ -832,15 +884,21 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         if (em && ext > 0) { const e = gainNode(ext); gn.connect(e).connect(em.in); }
         if (int > 0) { const i2 = gainNode(int); gn.connect(i2).connect(G.intDirect); }
       }
+      if (cue) { cue.src = src; cue.gain = gn.gain; }
+      src.onended = () => {
+        if (cue && I.shots.get(effect) === cue) I.shots.delete(effect);
+        try { gn.disconnect(); src.disconnect(); } catch { /* */ }
+      };
       src.start(ctx.currentTime + delay);
-      src.onended = () => { try { gn.disconnect(); src.disconnect(); } catch { /* */ } };
     });
   }
 
   function shot(I, key, opts = {}) {
+    if (key === 'canopyUnlock') cancelEffect(I, 'seal');
     const rel = I.profile.shots?.[key] || key;
     const v = opts.bus ? 1 : ENGINE_SHOT.test(key) ? vol.engine * vol.engine : vol.ambient * vol.ambient;
-    playFile(I, rel, { em: opts.em || I.emitters.air, ...opts, gain: (opts.gain ?? 1) * v });
+    if (opts.ext === 0 && !opts.bus && !I.s.cockpit) return;
+    playFile(I, rel, { em: opts.em || I.emitters.air, ...opts, gain: (opts.gain ?? 1) * v, effect: EFFECT[key] });
   }
 
   // ------------------------------------------------------------------------------------------------ voices
@@ -1017,59 +1075,25 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   }
 
   // ------------------------------------------------------------------------------------------------ events
-  function runEvents(I, s, f, dt, obj) {
+  function runEvents(I, s, f) {
     const P = I.P;
     const mech = I.profile.mech || {};
     const air = I.emitters.air;
     const now = s.t;
-    if (!P) return;
-    if (I.teleport) { I.teleport = false; I.noseDone = true; return; }   // reset / respawn: no transition sounds
+    if (!P || I.teleport || I.held) {
+      I.teleport = I.held = false;
+      I.apOn = s.apOn;
+      return;
+    }
     // crash
     if (s.dead && !P.dead && now - I.crashT > 1) { I.crashT = now; shot(I, 'crash', { ext: 1.4, int: 1.2 }); }
     if (s.dead && !P.dead) { stopApDisc(I); stopVoice(I); }               // a crash silences every alert
     if (s.dead) return;
-    // gear
-    if (mech.gear !== false) {
-      const gci = mech.gearClunkInt ?? 0.8;
-      const dg = s.gear - P.gear;
-      if (Math.abs(dg) > 0.5) {                                   // instantaneous (no animation): play a nominal sequence
-        shot(I, 'gearUnlock', { ext: 0.6, int: gci * 0.8 });
-        const T = mech.gearSeconds ?? 6;
-        I.gearSimEnd = now + T;
-        const down = s.gear > P.gear;
-        I.timers.push({ t: now + T, fn: () => shot(I, down ? 'gearLockDown' : 'gearLockUp', { ext: 0.7, int: gci }) });
-      } else if (Math.abs(dg) > 1e-4) {
-        if (!I.gearMov) { I.gearMov = true; shot(I, 'gearUnlock', { ext: 0.6, int: gci * 0.8 }); }
-        I.gearMoveT = now;
-      } else if (I.gearMov && (s.gear <= 0.002 || s.gear >= 0.998 || now - I.gearMoveT > 0.6)) {
-        I.gearMov = false;
-        if (s.gear >= 0.998) shot(I, 'gearLockDown', { ext: 0.7, int: gci });
-        else if (s.gear <= 0.002) shot(I, 'gearLockUp', { ext: 0.7, int: gci });
-      }
-    }
-    // flaps
-    const df = s.flaps - P.flaps;
-    if (Math.abs(df) > 0.2) I.flapSimEnd = now + 1 + 5 * Math.abs(df);
-    else if (Math.abs(df) > 0.03 * dt) I.flapT = now;           // ignore tiny automatic trims (fighter LEFs)
-    if (mech.flapLever && s.flapsIndex !== P.flapsIndex) shot(I, 'flapLever', { ext: 0, int: 0.8 });
-    // canopy
-    if (mech.canopy) {
-      const dc = s.canopy - P.canopy;
-      if (Math.abs(dc) > 0.5) {
-        I.canopySimEnd = now + 3.5;
-        if (dc > 0) shot(I, 'canopyUnlock', { ext: 0.5, int: 0.8 });
-        else I.timers.push({ t: now + 3.5, fn: () => { shot(I, 'canopyLock', { ext: 0.5, int: 0.9 }); shot(I, 'canopySeal', { ext: 0.1, int: 0.5, delay: 0.25 }); } });
-      } else if (Math.abs(dc) > 1e-4) {
-        if (P.canopy <= 0.002 && dc > 0) shot(I, 'canopyUnlock', { ext: 0.5, int: 0.8 });
-        I.canopyT = now;
-      }
-      if (P.canopy > 0.002 && s.canopy <= 0.002 && Math.abs(dc) <= 0.5) { shot(I, 'canopyLock', { ext: 0.5, int: 0.9 }); shot(I, 'canopySeal', { ext: 0.1, int: 0.5, delay: 0.25 }); }
-    }
-    // speedbrake / spoilers / reverser
-    if ((s.speedbrake > 0.05) !== (P.speedbrake > 0.05)) shot(I, 'speedbrake', { ext: 0.5, int: s.speedbrake > 0.05 ? 0.7 : 0.45 });
-    if (mech.spoilers && s.spoilers > 0.5 && P.spoilers <= 0.5 && s.onGround) shot(I, 'spoiler', { ext: 0.6, int: 0.7 });
+    // reverser
     if (mech.reverser && s.rev > 0.1 && P.rev <= 0.1) {
-      for (const e of s.eng) shot(I, 'reverser', { em: I.emitters[`eng${e.i + 1}`] || air, ext: 0.7, int: 0.35 });
+      // The shared unlock sample feeds the cabin once. Reverse thrust itself
+      // remains spatialised per engine in the loops.
+      shot(I, 'reverser', { em: air, ext: .9, int: .7 });
     }
     // afterburner light-off / blow-out
     for (const e of s.eng) {
@@ -1078,34 +1102,13 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       if (e.ab > 0.04 && pe.ab <= 0.04) shot(I, 'abLightoff', { em, ext: 1.3, int: 0.9, rate: 0.96 + Math.random() * 0.08 });
       else if (e.ab <= 0.02 && pe.ab > 0.02) shot(I, 'abOut', { em, ext: 0.8, int: 0.5 });
     }
-    // touchdown / nose-gear / runway bumps
-    if (!s.onGround) I.vsAir = s.vs;
-    if (s.onGround && !P.onGround && now - I.touchT > 0.8) {
-      I.touchT = now;
-      const vs = Math.abs(I.vsAir);
-      if (mech.helicopter) shot(I, 'noseTouch', { ext: 0.6, int: 0.8 * clamp(0.4 + vs / 2) });
-      else if (s.gs > 12) {
-        const heavy = vs > 2.3;
-        const gain = clamp(0.55 + vs / 3.5, 0.5, 1.4);
-        shot(I, heavy ? 'touchdownHeavy' : 'touchdownLight', { ext: gain, int: gain * 0.9, rate: 0.94 + Math.random() * 0.12 });
-        I.noseDone = false;
-      }
-    }
-    if (!I.noseDone && s.onGround) {
-      if (s.pitch < 1.2 || now - I.touchT > 4) { I.noseDone = true; shot(I, 'noseTouch', { ext: 0.5, int: 0.7 }); }
-    }
-    if (s.onGround && s.gs > 3 && !mech.helicopter) {
-      I.bumpDist += s.gs * dt;
-      if (I.bumpDist >= 15.24) {
-        I.bumpDist = 0;
-        const g = clamp(s.gs / 45) * (0.6 + 0.4 * Math.random());
-        shot(I, 'bump', { ext: 0.04 * g, int: (I.profile.bumpInt ?? 0.22) * g, rate: 0.9 + 0.2 * Math.random() });
-      }
-    }
+    updateContact(I, s, P, shot);
     // light switches (cockpit clicks)
     const lt = I.vis && I.vis.lights;
     if (lt) {
-      const key = (lt.nav ? 1 : 0) | (lt.strobe ? 2 : 0) | (lt.beacon ? 4 : 0) | (lt.landing ? 8 : 0) | (lt.taxi ? 16 : 0);
+      // Fixed-wing taxi, landing and strobe lamps also change automatically
+      // with speed and gear. Only the player's switch has a cockpit click.
+      const key = mech.helicopter ? !!lt.landing : !!lt.nav;
       if (I.lightsKey != null && key !== I.lightsKey && s.cockpit) shot(I, 'click', { ext: 0, int: 0.5 });
       I.lightsKey = key;
     }
@@ -1289,7 +1292,17 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   function update(dt, flight, opts = {}) {
     const I = inst;
     if (!ctx || !I || !flight) return;
-    if (ctx.state !== 'running') return;          // suspended (idle, hidden tab, not yet allowed): nothing is heard
+    if (ctx.state !== 'running' || wantIdle() || document.hidden) return;
+    // A worker reset increments the counter before its new snapshot arrives.
+    // Never compare the previous flight's last frame with the new first one.
+    if (opts.resetting) { holdEffects(I); return; }
+    if (I.flightRef !== flight || I.resetCount !== flight.resets) {
+      I.resetCount = flight.resets;
+      I.teleport = !!I.P;
+      I.histN = 0;
+      I.visT = undefined;
+      I.vis = null;
+    }
     dt = clamp(num(dt, 0.016), 0.001, 0.1);
     const now = ctx.currentTime;
     const cam = opts.camera || defaultCamera;
@@ -1300,6 +1313,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     } else vis = I.vis || null;
     const s = deriveState(I, dt, flight, opts, vis);
     if (I.flightRef !== flight) {
+      if (I.readImpact) I.flightRef.off?.('touchdown', I.readImpact);
+      I.readImpact = null;
       I.flightRef = flight;
       I.apEvents = false;
       if (typeof flight.on === 'function') {
@@ -1312,6 +1327,15 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
           });
           I.apEvents = true;
         } catch { I.apEvents = false; }
+        // A render frame can sample the aircraft after the suspension has
+        // already softened the descent. Keep the speed reported on contact.
+        I.readImpact = (e) => {
+          if (inst !== I || I.flightRef !== flight || I.held || !Number.isFinite(e?.verticalSpeed)) return;
+          if (e.belly || e.water || e.ditched) return;
+          I.impactSpeed = e.verticalSpeed;
+          I.impactAt = ctx.currentTime;
+        };
+        try { flight.on('touchdown', I.readImpact); } catch { I.readImpact = null; }
       }
     }
 
@@ -1449,12 +1473,21 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
 
     // --- layers
+    if (I.teleport || I.held || !I.P || s.dead) {
+      if (I.teleport || I.held || !I.P || (s.dead && !I.P.dead)) {
+        clearMechanics(I);
+        // The host may already have started the crash sound for this frame.
+        cancelEffects(I, s.dead && !I.teleport);
+      }
+    } else updateMotion(I, s, I.P, shot);
     const volE = vol.engine * vol.engine, volA = vol.ambient * vol.ambient;
     for (const L of I.layers) {
       const def = L.def;
       const e = L.ei >= 0 ? s.eng[L.ei] : s.eng[0];
       let g = 0;
       try { g = Math.max(0, num(def.gain(s, e))); } catch { g = 0; }
+      // Retain the phone's staged preload except for the sound needed now.
+      if (def.onDemand && !L.requested && g > 0 && volA) attachLoopNow(I, L);
       const tau = def.tau ?? 0.07;
       loopGain(L, g * L.norm * (L.cat === 'engine' ? volE : volA), tau);
       if (L.asleep || (g <= 0 && L.last.g === 0)) continue;
@@ -1474,21 +1507,18 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       if (L.int) setP(L, 'int', L.int.gain, num(val(def.int, s, e)), 0.05);
     }
 
-    // --- transitions, alerts, timers
+    // --- transitions and alerts
     if (I.teleport || I.firstUpdate || I.sysFlight !== flight) { I.sysFlight = flight; resetSystems(I, now); stopVoice(I); stopApDisc(I); }
     if (s.dead && I.apd) stopApDisc(I);            // nothing may keep sounding over the crash card
-    runEvents(I, s, flight, dt, obj);
+    runEvents(I, s, flight);
     runAlerts(I, s);
     serviceApDisc(I, now);
     serviceVoices(I);
     serviceRadio(I, s, flight, dt);
-    if (I.timers.length) {
-      for (let i = I.timers.length - 1; i >= 0; i--) if (now >= I.timers[i].t) { const t = I.timers[i]; I.timers.splice(i, 1); try { t.fn(); } catch { /* */ } }
-    }
     // remember the previous state
     const P = I.P || (I.P = { eng: s.eng.map(() => ({ ab: 0 })) });
-    P.gear = s.gear; P.flaps = s.flaps; P.flapsIndex = s.flapsIndex; P.canopy = s.canopy; P.speedbrake = s.speedbrake;
-    P.spoilers = s.spoilers; P.rev = s.rev; P.onGround = s.onGround; P.dead = s.dead; P.mach = s.mach;
+    P.gear = s.gear; P.flaps = s.flaps; P.slats = s.slats; P.flapsIndex = s.flapsIndex; P.canopy = s.canopy; P.brakePanel = s.brakePanel;
+    P.rev = s.rev; P.onGround = s.onGround; P.mainContact = s.mainContact; P.dead = s.dead; P.mach = s.mach;
     for (const e of s.eng) P.eng[e.i].ab = e.ab;
     if (I.firstUpdate) { I.firstUpdate = false; I.apOn = !!(flight.autopilot && flight.autopilot.on); }
   }
@@ -1518,6 +1548,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (!ctx || !inst || !name) return;
     const I = inst;
     if (name === 'crash') { if (ctx.currentTime - I.crashT > 1) { I.crashT = ctx.currentTime; shot(I, 'crash', { ext: 1.4, int: 1.2 }); } return; }
+    if (Object.hasOwn(EFFECT, name) && name !== 'click') return shot(I, name);
+    if (name === 'touchdown') return shot(I, 'touchdownLight');
     const r = resolveName(I, String(name));
     if (name === 'chime' && !alertPrefs.chimes) return;
     if (r.apd) { apDisconnect(I, false); return; }
@@ -1555,7 +1587,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       // current gain of the user-controlled nodes (master = master², atc = atc², alert = view × voice², mute 0 / 1)
       gains: G ? { master: +G.vol.gain.value.toFixed(3), mute: +G.mute.gain.value.toFixed(3), alert: +G.alert.gain.value.toFixed(3), atc: +G.atc.gain.value.toFixed(3), duck: +G.duck.gain.value.toFixed(3) } : null,
       reduction: G ? +(G.glue.reduction ?? 0).toFixed?.(1) : 0,
-      layers: I ? I.layers.map((L) => ({ id: L.id, loaded: !!L.src, g: +(L.last.g ?? 0).toFixed(3), rate: +(L.last.rate ?? 1).toFixed(3), ext: +(L.last.ext ?? 0).toFixed(3), int: +(L.last.int ?? 0).toFixed(3) })) : [],
+      layers: I ? I.layers.map((L) => ({ id: L.id, loaded: !!L.src, asleep: !!L.asleep, g: +(L.last.g ?? 0).toFixed(3), rate: +(L.last.rate ?? 1).toFixed(3), ext: +(L.last.ext ?? 0).toFixed(3), int: +(L.last.int ?? 0).toFixed(3) })) : [],
       emitters: I ? Object.values(I.emitters).map((e) => ({ name: e.name, d: +e.d.toFixed(1), delay: +e.delayCur.toFixed(3), tau: +e.tau.toFixed(3), cos: +e.cos.toFixed(2), inside: e.inside !== false })) : [],
       radio: radioPlayer ? { mode: radioMode, callsign: radio ? radio.callsign.show : null, ...radioPlayer.debug, phase: radio ? { cleared: !!radio.state.cleared, handoff: radio.state.handoff, app: radio.state.app ? radio.state.app.end.ident : null } : null } : { mode: radioMode },
       apd: I && I.apd ? { file: I.apd.file, srcs: I.apd.srcs.length, left: +(I.apd.until - ctx.currentTime).toFixed(2) } : null,
@@ -1572,6 +1604,11 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const t = ctx.currentTime;
     G.vol.gain.setTargetAtTime(vol.master * vol.master, t, 0.05);
     G.atc.gain.setTargetAtTime(vol.atc * vol.atc, t, 0.05);
+    if (inst && (!vol.ambient || !vol.engine)) {
+      for (const key of inst.shots.keys()) {
+        if (key === 'reverser' ? !vol.engine : !vol.ambient) cancelEffect(inst, key);
+      }
+    }
     if (inst) { inst.last.alert = undefined; for (const L of inst.layers) L.last.g = undefined; }   // re-apply next frame
     syncIdle();
   }
