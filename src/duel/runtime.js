@@ -14,12 +14,13 @@ export function createDuel(ctx) {
   const dir=new THREE.Vector3();
   const p={};
   let phase='loading', match, countdown=0;
-  let held=false, auto=state.choice.autoLight??touch, replay=false, placed=false;
+  let held=false, pointer=false, auto=state.choice.autoLight??touch, replay=false, placed=false, heard=0;
   let seed=roundNumber(state.choice.round??1+Math.floor(Math.random()*9999));
   const obscured=()=>!!(state.paused || state.helpVisible || state.navMap?.isOpen || document.hidden);
-  const hud=duelOverlay({...ctx,onPlay:play,onNew:()=>{seed=newRound(seed);play();},onAuto:toggleAuto,onShield:protect});
+  const hud=duelOverlay({...ctx,onPlay:play,onNew:()=>{seed=newRound(seed);play();},onAuto:toggleAuto,onShield:protect,
+    onLight:down=>{pointer=down&&phase==='run'&&!obscured();}});
   const sampleFloor=b=>state.world.terrain?.getHeight?.(b.x+Math.sin(b.heading)*280,b.z-Math.cos(b.heading)*280)||0;
-  const currentPlayer=()=>p, lightPressed=()=>held||auto;
+  const currentPlayer=()=>p, lightPressed=()=>held||pointer||auto;
   hud.hide(true);hud.setAuto(auto);
   function readPlayer(){
     const f=state.view, v=f.velocity;
@@ -36,10 +37,10 @@ export function createDuel(ctx) {
     placed=true;
   }
   function stop(value) {
-    held=false;audio.setPaused(value,'mission');
+    held=pointer=false;audio.setPaused(value,'mission');
   }
   function prepare(){
-    match=createMatch(level,seed);placed=false;
+    match=createMatch(level,seed);placed=false;heard=0;
     const s=state.spawn;
     state.view.reset({x:s.x,z:s.z,heading:s.heading,altitude:s.altitude,speed:state.def.spec.spawnSpeed},state.world);
     state.view.setAssist?.(state.settings?.assist!==false);
@@ -58,10 +59,10 @@ export function createDuel(ctx) {
   }
   function toggleAuto(){
     if ((phase!=='run' && phase!=='brief') || obscured()) return;
-    auto=!auto;hud.setAuto(auto);
+    auto=!auto;pointer=false;hud.setAuto(auto);
   }
   function protect(){
-    if(phase==='run'&&!obscured()) shield(match);
+    if(phase==='run'&&!obscured()&&shield(match)) audio.play('click');
   }
   function finish() {
     phase='result';stop(true);
@@ -99,7 +100,7 @@ export function createDuel(ctx) {
   }
   window.addEventListener('keydown',key,true);
   window.addEventListener('keyup',key,true);
-  window.addEventListener('blur',()=>{held=false;});
+  window.addEventListener('blur',()=>{held=pointer=false;});
   input.setExtraBindings([{keys:'Boşluk',touch:'Işık',label:'Dogfight · çemberde ışık darbesi'},
     {keys:'Enter',touch:'Kalkan',label:'Dogfight · kısa süreli kalkan'}]);
   return {
@@ -118,7 +119,7 @@ export function createDuel(ctx) {
       if (phase==='loading')return;
       const covered=paused||obscured();
       hud.hide(covered);
-      if (covered || !placed) {held=false;return;}
+      if (covered || !placed) {held=pointer=false;return;}
       if (phase==='countdown'){
         countdown-=dt;
         if(countdown>0){hud.countdown(countdown);return;}
@@ -130,9 +131,13 @@ export function createDuel(ctx) {
       stepFrame(match,dt,currentPlayer,lightPressed,sampleFloor);
       racer.update(match.bot,match.elapsed);
       racer.light(match,p);
+      if(heard!==match.serial) {
+        heard=match.serial;
+        if(match.cue!=='save') audio.play('click');
+      }
       if(match.result)finish();
-      else hud.draw(match,p,held||auto);
+      else hud.draw(match,p,lightPressed());
     },
-    status(){return {id:'dogfight',phase,score:match.score,rival:match.rivalScore,seed,auto,held,elapsed:match.elapsed};}
+    status(){return {id:'dogfight',phase,score:match.score,rival:match.rivalScore,seed,auto,held:held||pointer,elapsed:match.elapsed};}
   };
 }
