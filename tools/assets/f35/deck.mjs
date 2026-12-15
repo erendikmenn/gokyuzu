@@ -1,6 +1,7 @@
 // The Ayaz display team’s panoramic game cockpit. Coordinates use the same
 // +Y up and -Z forward art frame as the exterior.
 import { seat } from './seating.mjs';
+import { pilot } from './pilot.mjs';
 import { finishInterior } from './interior-finish.mjs';
 import * as THREE from 'three';
 import { svgPng, mix } from '../lib/airframe.mjs';
@@ -20,6 +21,7 @@ const REG = {
   L: [0, 0, 176, 1024], R: [176, 0, 176, 1024], strip: [352, 0, 672, 34],
   plateA: [352, 48, 320, 96], plateB: [688, 48, 320, 96],
   station: [362, 164, 644, 96],
+  patch: [362, 278, 366, 249],
 };
 const keys = [[-.28, 'KABİN'], [-.18, 'SES'], [-.08, 'AYAR'], [.08, 'ROTA'], [.18, 'SAAT'], [.28, 'IŞIK']];
 const LEFT = [[-.335, -4.30, 'knob', 'PANEL'], [-.435, -4.30, 'knob', 'KABİN'], [-.335, -3.80, 'toggle', 'ISITMA'],
@@ -107,6 +109,15 @@ function stationSvg() {
   return s + text(u + w / 2, v + 56, '035', 25, PAL.sand, 700);
 }
 
+function crewPatch() {
+  const [x, y, w, h] = REG.patch;
+  return rect(x, y, w, h, '#1c2838', 'rx="12"')
+    + rect(x + 6, y + 6, w - 12, h - 12, 'none', 'stroke="#ad8661" stroke-dasharray="8 4" stroke-width="4" rx="12"')
+    + `<path transform="translate(${x + w / 2} ${y + 43})" fill="#e1aa68" d="M0 0l59 68 -59 -34 -59 34ZM-25 39l-110 10 91 16ZM25 39l110 10 -91 16Z"/>`
+    + text(x + w/2, y + 177, 'A Y A Z', 55, '#c9d5dc', 700)
+    + text(x + w/2, y + 212, 'GÖKYÜZÜ   /   035', 24, PAL.sand, 600);
+}
+
 function stripSvg() {
   const [x, y, w, h] = REG.strip;
   let s = rect(x, y, w, h, PAL.shade);
@@ -123,7 +134,8 @@ function plateSvg([x, y, w, h], title, sub) {
 async function atlas() {
   const size = 1024;
   const body = consoleSvg(REG.L, -1, LEFT, 'KABİN') + consoleSvg(REG.R, 1, RIGHT, 'KONSOL') + stripSvg() + stationSvg()
-    + plateSvg(REG.plateA, 'UÇUŞ ÖNCESİ', 'KEMER • KASK • HARİTA') + plateSvg(REG.plateB, 'BELGELER', 'UÇUŞ DEFTERİ');
+    + plateSvg(REG.plateA, 'UÇUŞ ÖNCESİ', 'KEMER • KASK • HARİTA') + plateSvg(REG.plateB, 'BELGELER', 'UÇUŞ DEFTERİ')
+    + crewPatch();
   return svgPng(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">`
     + rect(0, 0, 1024, 1024, PAL.frame) + body + '</svg>');
 }
@@ -422,6 +434,7 @@ export async function buildSoloDeck(a) {
   for (const s of [-1, 1]) { cheek(a, m, s); wall(a, m, s); sideConsole(a, m, s); alcove(a, m, s); }
   floorAndBulkhead(a); seat(a); stick(a, m); throttle(a, m);
   fittings(a,m);
+  pilot(a, (airframe, points) => label(airframe, points, REG.patch));
   await finishInterior(a);
   return a;
 }
