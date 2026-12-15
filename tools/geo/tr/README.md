@@ -108,7 +108,7 @@ node tests/tr-terrain.test.mjs
 node tests/tr-flight.mjs
 ```
 
-The flight test steps the JavaScript airliner models at 60 Hz in simulation time. It performs runway starts, takes off, engages the normal navigation controller, follows all six intercity itineraries and checks touchdown at the intended field followed by rollout below 1 m/s. It loads the actual terrain, city obstacles and airport structures. GPU streaming is checked separately in the browser. A single leg can be repeated with `node tests/tr-flight.mjs ANK-IZM`.
+The flight test steps the JavaScript airliner models at 60 Hz in simulation time. It performs runway starts, takes off, engages the normal navigation controller, follows all six intercity itineraries with each of the A320neo and 737 and checks touchdown at the intended field followed by rollout below 1 m/s. It loads the actual terrain, city obstacles and airport structures. GPU streaming is checked separately in the browser. A single leg can be repeated on both airliners with `node tests/tr-flight.mjs ANK-IZM`.
 
 Examples for local verification include `?map=tr&aircraft=a320neo&spawn=TR-LTAC-03R&to=IZM` and `?map=tr&aircraft=b737&spawn=TR-LTBJ-34R&to=IST`. Omitting the destination keeps free flight. The route is editable through the navigation map. The player still controls takeoff and the decision to engage the autopilot.
 

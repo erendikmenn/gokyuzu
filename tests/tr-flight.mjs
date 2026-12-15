@@ -90,12 +90,15 @@ async function journey(id, from, to) {
   return success;
 }
 
-let failures = 0;
-for (let i = 0; i < cities.length; i++) {
-  const from = cities[i], to = cities[(i+1)%cities.length];
-  for (const [id, a, b] of [['a320neo', from, to], ['b737', to, from]]) {
-    if (process.argv[2] && process.argv[2] !== a.id+'-'+b.id) continue;
-    if (!(await journey(id, a, b))) failures++;
+let failures = 0, runs = 0;
+for (const from of cities) {
+  for (const to of cities) {
+    if (from === to || (process.argv[2] && process.argv[2] !== from.id+'-'+to.id)) continue;
+    for (const id of ['a320neo', 'b737']) {
+      runs++;
+      if (!(await journey(id, from, to))) failures++;
+    }
   }
 }
+assert.equal(runs, process.argv[2] ? 2 : 12, 'expected one city pair or all six, on both airliners');
 assert.equal(failures, 0, 'regional route regression');
