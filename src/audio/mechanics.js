@@ -7,6 +7,7 @@ export function clearMechanics(I) {
   I.gearMoveT = I.flapT = I.canopyT = I.touchT = STILL;
   I.canopySimEnd = I.bumpDist = I.vsAir = 0;
   I.noseDone = true;
+  I.panelOpen = I.groundSpoilers = undefined;
   I.lightsKey = null;
   I.timers.length = 0;
 }
@@ -37,4 +38,22 @@ export function updateMotion(I, s, P, shot) {
     if (change > 1e-6 || Math.abs(s.slats - P.slats) > 1e-6) I.flapT = s.t;
   } else if (change > .03 * s.dt) I.flapT = s.t;
   s.flapMoving = s.t - I.flapT < .15 ? 1 : 0;
+
+  // Airliners can arm their lever on the ground with panels still stowed.
+  // The automatic extension can also start with flight spoilers already out.
+  I.panelOpen ??= P.brakePanel > .05;
+  I.groundSpoilers ??= P.onGround && P.brakePanel > .5;
+  if (!I.panelOpen && s.brakePanel > .05) {
+    if (mech?.spoilers && s.onGround) {
+      shot(I, 'spoiler', { ext: .6, int: .7 });
+      I.groundSpoilers = true;
+    } else shot(I, 'speedbrake', { ext: .5, int: .7 });
+    I.panelOpen = true;
+  } else if (I.panelOpen && s.brakePanel < .015) {
+    shot(I, 'speedbrake', { ext: .5, int: .45 });
+    I.panelOpen = I.groundSpoilers = false;
+  } else if (mech?.spoilers && !I.groundSpoilers && s.onGround && s.brakePanel > .5) {
+    shot(I, 'spoiler', { ext: .6, int: .7 });
+    I.groundSpoilers = true;
+  }
 }

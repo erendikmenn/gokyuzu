@@ -187,6 +187,28 @@ try {
       points.cut = active?.name === 'gear_unlock' && active.end != null;
       audio.setPaused(false);
       await step(3);
+      pilot.resets++;
+      Object.assign(pilot, { onGround: true, speedbrake: 0, spoilers: 0, gear: 1 });
+      await step(2);
+      const airliner = spec.category === 'airliner';
+      const beforePanel = count('speedbrake');
+      pilot.speedbrake = 1;
+      await step(2);
+      points.armed = count('speedbrake') - beforePanel;
+      if (airliner) {
+        audio.setVolumes({ engine: 1 });
+        for (const value of [.06, .45, .55, .7, 1]) { pilot.spoilers = value; await step(2); }
+        pilot.reverser = .5;
+        await step(6);
+        points.deployed = [count('spoiler_deploy'), count('reverser_unlock')];
+        pilot.reverser = 0;
+        pilot.spoilers = 0;
+      } else {
+        for (const value of [.045, .08, .04, .06]) { pilot.speedbrake = value; await step(2); }
+      }
+      pilot.speedbrake = 0;
+      await step(6);
+      points.panelShots = count('speedbrake') - beforePanel;
       if (layer('apu')) {
         audio.setVolumes({ engine: 1 });
         pilot.onGround = true;
@@ -228,6 +250,14 @@ try {
     assert.equal(result.suspended, 'suspended');
     assert.equal(result.paused, 'suspended');
     assert.equal(result.cut, true);
+    if (result.deployed) {
+      assert.equal(result.armed, 0);
+      assert.deepEqual(result.deployed, [1, 1]);
+      assert.equal(result.panelShots, 1);
+    } else {
+      assert.equal(result.armed, 1);
+      assert.equal(result.panelShots, 2);
+    }
     for (const field of ['mutedShots', 'resetShots', 'pauseShots', 'zeroShots']) assert.deepEqual(result[field], [], field);
     if ('apuTail' in result) assert.equal(result.apuTail, true);
     assert.deepEqual(result.faults, []);

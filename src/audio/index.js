@@ -640,6 +640,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     s.flapsCount = Array.isArray(f.spec?.flapDetents) ? f.spec.flapDetents.length : 0;
     s.spoilers = clamp(num(f.spoilers, vis ? num(vis.spoilers) : 0));
     s.speedbrake = clamp(num(f.speedbrake, vis ? num(vis.speedbrake) : 0));
+    // Alert logic needs the lever. Sound follows actual panel deployment.
+    s.brakePanel = p.mech?.spoilers && (f.spoilers != null || vis?.spoilers != null) ? s.spoilers : s.speedbrake;
     s.brakes = clamp(num(f.brakes));
     s.canopy = clamp(vis ? num(vis.canopy, num(f.canopy)) : num(f.canopy));
     let rot = f.rotorRPM;
@@ -1098,9 +1100,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       }
       if (P.canopy > 0.002 && s.canopy <= 0.002 && Math.abs(dc) <= 0.5) { shot(I, 'canopyLock', { ext: 0.5, int: 0.9 }); shot(I, 'canopySeal', { ext: 0.1, int: 0.5, delay: 0.25 }); }
     }
-    // speedbrake / spoilers / reverser
-    if ((s.speedbrake > 0.05) !== (P.speedbrake > 0.05)) shot(I, 'speedbrake', { ext: 0.5, int: s.speedbrake > 0.05 ? 0.7 : 0.45 });
-    if (mech.spoilers && s.spoilers > 0.5 && P.spoilers <= 0.5 && s.onGround) shot(I, 'spoiler', { ext: 0.6, int: 0.7 });
+    // reverser
     if (mech.reverser && s.rev > 0.1 && P.rev <= 0.1) {
       // The shared unlock sample feeds the cabin once. Reverse thrust itself
       // remains spatialised per engine in the loops.
@@ -1541,8 +1541,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
     // remember the previous state
     const P = I.P || (I.P = { eng: s.eng.map(() => ({ ab: 0 })) });
-    P.gear = s.gear; P.flaps = s.flaps; P.slats = s.slats; P.flapsIndex = s.flapsIndex; P.canopy = s.canopy; P.speedbrake = s.speedbrake;
-    P.spoilers = s.spoilers; P.rev = s.rev; P.onGround = s.onGround; P.dead = s.dead; P.mach = s.mach;
+    P.gear = s.gear; P.flaps = s.flaps; P.slats = s.slats; P.flapsIndex = s.flapsIndex; P.canopy = s.canopy; P.brakePanel = s.brakePanel;
+    P.rev = s.rev; P.onGround = s.onGround; P.dead = s.dead; P.mach = s.mach;
     for (const e of s.eng) P.eng[e.i].ab = e.ab;
     if (I.firstUpdate) { I.firstUpdate = false; I.apOn = !!(flight.autopilot && flight.autopilot.on); }
   }

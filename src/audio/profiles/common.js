@@ -34,7 +34,7 @@ export function airframeLayers(o = {}) {
       gain: (s) => (s.dead ? 0 : Math.max(s.w.stall ? 0.55 : 0, s.stalled ? 1 : 0,
         (o.transonicBuffet ?? 0.5) * band(s.mach, 0.86, 0.95, 1.0, 1.06),
         (o.gBuffet ?? 0) * sstep(4.5, 8.5, s.g) * clamp(s.qn * 1.5, 0, 1),
-        0.7 * s.speedbrake * clamp(s.qn * 1.3, 0, 1.2), 0.5 * s.spoilers * clamp(s.qn * 1.3, 0, 1.2))) },
+        0.7 * (s.brakePanel ?? s.speedbrake) * clamp(s.qn * 1.3, 0, 1.2))) },
   ];
   if (o.gear !== false) {
     L.push(

@@ -61,4 +61,17 @@ for (const id of ['a320neo', 'b737']) {
   assert.equal(s.gearMoving + s.flapMoving + I.timers.length, 0, 'reset or crash clears all pending movement');
 }
 
-console.log('PASS gear endpoints, interrupted travel, resets, automatic trim, all airliner detents and slat-only motion');
+{
+  const { sample, events } = recorder({ spoilers: true });
+  sample({ onGround: true, speedbrake: 1, brakePanel: 0 });
+  assert.deepEqual(events, [], 'armed lever, panels stowed');
+  for (const brakePanel of [.02, .08, .45, .6, 1, .55, .04, .06, .01]) sample({ brakePanel });
+  assert.deepEqual(events, ['spoiler', 'speedbrake'], 'one automatic extension, one retraction');
+  sample({ onGround: false, brakePanel: .07 });
+  sample({ brakePanel: .3 });
+  sample({ onGround: true, brakePanel: .38 });
+  sample({ brakePanel: .75 });
+  assert.deepEqual(events.slice(2), ['speedbrake', 'spoiler'], 'flight panels extend further on landing');
+}
+
+console.log('PASS gear, flaps, slats, pauses in motion, resets, panel hysteresis and automatic spoilers');
