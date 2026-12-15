@@ -10,7 +10,9 @@ import { terrainKey as KEY, imageryUrl } from '../world-sf/terrain-address.js';
 const MAX_TILES = 72;                                   // processed 512² canvases kept (≈ 1 MB each)
 const MAX_INFLIGHT = 4;
 
-export function createDetailTiles() {
+export function createDetailTiles({ compact = false, changed = null } = {}) {
+  const limit = compact ? 9 : MAX_TILES;
+  const parallel = compact ? 1 : MAX_INFLIGHT;
   let nodes = null, root = null;
   const cache = new Map();          // key → { state: 'load' | 'ready' | 'fail', canvas, used, L, x0, z0, size }
   let inflight = 0, frame = 0;
@@ -45,15 +47,15 @@ export function createDetailTiles() {
     inflight++;
     assetData(imageryUrl(new URL(`../../${activeMap().assets}terrain/`, import.meta.url).href, n), 'blob')
       .then((b) => createImageBitmap(b))
-      .then((bmp) => { e.canvas = style(bmp); e.state = 'ready'; })
+      .then((bmp) => { e.canvas = style(bmp); e.state = 'ready'; changed?.(); })
       .catch(() => { e.state = 'fail'; })
       .finally(() => { inflight--; });
   }
 
   function evict() {
-    if (cache.size <= MAX_TILES) return;
+    if (cache.size <= limit) return;
     const list = [...cache.entries()].filter(([, e]) => e.state !== 'load').sort((a, b) => a[1].used - b[1].used);
-    for (let k = 0; k < list.length && cache.size > MAX_TILES; k++) {
+    for (let k = 0; k < list.length && cache.size > limit; k++) {
       const [key, e] = list[k];
       if (e.used === frame) break;
       if (e.canvas) { e.canvas.width = 0; e.canvas.height = 0; }
@@ -68,7 +70,7 @@ export function createDetailTiles() {
    * which continues the land past the baked map's edges).
    */
   function draw(ctx, x0, z0, x1, z1, X, Y, s, mpp, onlyLevel = 0) {
-    if (!onlyLevel) frame++;
+    if (!onlyLevel || compact) frame++;
     if (!available() || (!onlyLevel && mpp > 15 * (root.size / 131072))) return false;
     const R = root.size, RX = root.x0, RZ = root.z0;
     const offset = Math.max(0, Math.round(Math.log2(R / 131072)));
@@ -101,14 +103,13 @@ export function createDetailTiles() {
     }
     // nearest first
     let loading = inflight > 0;
-    while (inflight < MAX_INFLIGHT && want.length) {
+    while (inflight < parallel && want.length) {
       let best = -1, bd = Infinity;
       for (let k = 0; k < want.length; k += 2) if (want[k + 1] < bd && !cache.has(want[k])) { bd = want[k + 1]; best = k; }
       if (best < 0) break;
       const key = want[best];
       want.splice(best, 2);
-      const L = Math.floor(key / 1048576), i = Math.floor((key % 1048576) / 1024), j = key % 1024;
-      const n = nodes.get(KEY(L, i, j));
+      const n = nodes.get(key);
       if (n) { load(n); loading = true; }
     }
     evict();

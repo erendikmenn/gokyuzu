@@ -5,6 +5,7 @@ import { clamp, DEG, KT } from './util.js';
 import { AIRPORTS, LANDMARK_NAMES } from './data.js';
 import { shared } from './shared.js';
 import { loadBayMap, BRIDGES } from './baymap.js';
+import { createDetailTiles } from './map-tiles.js';
 import { activeMap } from '../maps/index.js';
 
 const N_X = 512;                      // samples across the map (x); z count follows the aspect ratio
@@ -20,6 +21,7 @@ export function createMinimap() {
   let span = 9000;                    // meters shown across (smoothed)
   let lastT = 0, settling = false;    // settling: the zoom still eases toward its target (the HUD keeps redrawing)
   let version = 0;                    // base image changes (the HUD redraws a frozen minimap when it arrives)
+  let detail = null;
   const BUDGET = 3;                   // ms of work per time slice (never hitches the frame)
   // Preferred base layer: the baked aerial map (full detail from the first frame, no sampling at all).
   // Sampling the streamed terrain remains as the fallback when the bake is missing.
@@ -209,6 +211,14 @@ export function createMinimap() {
     } else {
       ctx.font = `600 10px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(200,216,236,0.45)'; ctx.fillText('Harita hazırlanıyor…', M / 2, M / 2 + 26);
+    }
+    // The whole-country chart is too coarse at 5–12 km. Reuse the streamed
+    // terrain's colour tiles and keep a small, single-request canvas cache.
+    if (world?.terrain?.nodes && activeMap().cities) {
+      if (!detail) detail = createDetailTiles({ compact: true, changed: () => { version++; } });
+      detail.setWorld(world);
+      const half = span / 2;
+      detail.draw(ctx, px-half, pz-half, px+half, pz+half, X, Y, sc, 1/sc, span < 9000 ? 7 : 6);
     }
     // 2 km grid
     const grid = span > 14000 ? 5000 : 2000;
