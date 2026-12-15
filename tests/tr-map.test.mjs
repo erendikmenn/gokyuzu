@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { isMapId, loadMap, mapHooks, mapOfId, pickMap, useMap } from '../src/maps/index.js';
+import { createRoute } from '../src/nav/route.js';
+
+const read = path => JSON.parse(readFileSync(new URL('../'+path, import.meta.url)));
+assert.ok(isMapId('tr'));
+const choose = query => pickMap(new URLSearchParams(query));
+assert.equal(choose('aircraft=f16&spawn=TR-AIR-ANK'), 'tr');
+assert.equal(choose('aircraft=b737&spawn=TR-LTFM-35L'), 'tr');
+assert.equal(choose('aircraft=b737&spawn=LTFM-35L'), 'ist');
+assert.equal(choose('map=ist&spawn=TR-AIR-ANK'), 'ist');
+let avionics;
+Object.assign(mapHooks, {
+  AIRPORTS: {}, AIRPORT_ORDER: [], BRIDGES: [], TIPS: [], TOUCH_TIPS: [], TOWERS: {},
+  setNavData: nav => { avionics = nav; }
+});
+const { map, spawns, runways } = await loadMap('tr', { loadJSON: async path => read(path) });
+assert.equal(useMap('tr'), map);
+const chart = read('src/ui/assets/'+map.mapImage+'.json');
+assert.equal(new Set(spawns.map(s => s.id)).size, spawns.length);
+for (const [aircraft, id] of Object.entries(map.defaultSpawns)) {
+  assert.ok(spawns.some(s => s.id === id), 'no regional start for '+aircraft);
+}
+assert.ok(map.defaultSpawns.kaan);
+for (const city of map.cities) {
+  const starts = spawns.filter(s => s.city === city.id);
+  assert.ok(starts.some(s => s.id === 'TR-AIR-'+city.id && s.airborne));
+  assert.ok(starts.some(s => s.final));
+  assert.ok(starts.some(s => s.id === 'TR-'+city.airport+'-'+city.runway));
+  for (const s of starts) {
+    assert.equal(mapOfId(s.id), 'tr');
+    assert.ok(s.x >= chart.minX && s.x <= chart.maxX && s.z >= chart.minZ && s.z <= chart.maxZ);
+    assert.ok(Number.isFinite(s.heading));
+    if (s.airborne) assert.ok(s.altitude > 300);
+    else {
+      const field = runways.airports.find(a => a.icao === s.airport);
+      const end = field.runways.flatMap(r => r.ends).find(e => s.id.endsWith('-'+e.ident));
+      assert.ok(Math.abs(Math.hypot(s.x-end.x, s.z-end.z)-55) < .1);
+      assert.ok(Math.abs(s.heading*180/Math.PI - end.headingTrue) < .01);
+    }
+  }
+}
+assert.deepEqual(mapHooks.AIRPORT_ORDER, ['LTFM', 'LTFJ', 'LTBA', 'LTAC', 'LTBJ']);
+assert.equal(avionics.landmarks.find(l => l.id === 'ANIT').name, 'ANITKABIR');
+assert.equal(map.regionName(-157000, 290000, true), 'İzmir Körfezi üzeri');
+assert.ok(map.credits.some(([, s]) => s.includes('WorldDEM-90')));
+console.log('PASS Türkiye covers three cities, five airfields and', spawns.length, 'distinct starts');
+
+for (const source of map.cities) {
+  for (const destination of map.cities) {
+    const spawn = spawns.find(s => s.id === 'TR-'+source.airport+'-'+source.runway);
+    for (const category of ['airliner', 'fighter', 'helicopter']) {
+      const route = createRoute();
+      const target = map.module.startRoute(route, runways, spawn, destination.id, category);
+      if (source === destination) {
+        assert.equal(target, null);
+        assert.equal(route.hasActive, false);
+        continue;
+      }
+      assert.equal(target, destination);
+      assert.equal(route.approach.rw.airport, destination.airport);
+      assert.equal(route.waypoints.at(-1).kind, category === 'helicopter' ? 'hov' : 'thr');
+      assert.ok(route.remaining() > 350000);
+      for (const waypoint of route.waypoints) {
+        assert.ok(waypoint.x >= chart.minX && waypoint.x <= chart.maxX);
+        assert.ok(waypoint.z >= chart.minZ && waypoint.z <= chart.maxZ);
+        assert.ok(Number.isFinite(waypoint.alt));
+      }
+    }
+  }
+}
+console.log('PASS editable outbound and return routes for all aircraft categories');

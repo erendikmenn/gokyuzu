@@ -11,6 +11,7 @@ import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods }
 import { buildFence, buildCables, buildFloodPools } from './airports_extras.js';
 import { Draper, meshJob, lightsJob, instancedJob, rigidJob, levelSignature } from './airports_drape.js';
 import { Colliders } from './colliders.js';
+import { createAirportStream } from './airport-stream.js';
 
 const SF_ICAOS = ['ksfo', 'kngz', 'koak'];
 
@@ -59,15 +60,16 @@ export async function createAirports(ctx) {
   const loadMeta = (icao) => {
     if (!metaP[icao]) {
       metaP[icao] = (async () => {
-        const meta = await ctx.loader.loadJSON(BASE + icao + '.json');
-        const buf = await ctx.loader.loadBinary(BASE + meta.bin);
+        const base = ctx.map?.airportBases?.[icao] || BASE;
+        const meta = await ctx.loader.loadJSON(base + icao + '.json');
+        const buf = await ctx.loader.loadBinary(base + meta.bin);
         return { meta, A: readArrays(meta, buf) };
       })();
       metaP[icao].catch(() => { delete metaP[icao]; });
     }
     return metaP[icao];
   };
-  const metas = {};
+  const towers = [];
   // airports in distance order from the spawn (centres from data/sf/runways.json, no download needed)
   const RADIUS = { KSFO: 3500, KOAK: 3000, KNGZ: 2200 };
   const order = (ctx.runways ? ctx.runways.airports.map((a) => ({ icao: a.icao, x: a.center.x, z: a.center.z })) : [])
@@ -85,7 +87,6 @@ export async function createAirports(ctx) {
   async function buildCore(icao) {
     const { meta, A } = await loadMeta(icao);
     delete metaP[icao];   // (used once: a later rebuild reads fresh arrays)
-    metas[icao] = { meta, A };
     const apt = { meta, root: new THREE.Group(), lights: null, fixtures: [], buildings: null, props: null };
     apt.root.name = `airport-${meta.icao}`;
     const gridRot = meta.gridRot ?? (meta.icao === 'KSFO' ? -27.42 * Math.PI / 180 : meta.icao === 'KNGZ' ? -75 * Math.PI / 180 : -21.7 * Math.PI / 180);
@@ -118,6 +119,13 @@ export async function createAirports(ctx) {
     applyQuality(apt);
     group.add(apt.root);
     airports.push(apt);
+    const [ox, oz] = meta.origin;
+    for (const s of meta.structures || []) {
+      if (!['sfo_tower', 'tower_mil', 'tower_generic'].includes(s.kind) || s.x == null) continue;
+      const name = s.kind === 'sfo_tower' ? 'SFO kulesi' : s.kind === 'tower_mil' ? 'Alameda kulesi' : s.name || 'kule';
+      const height = s.kind === 'tower_mil' ? s.h - 4 : s.cab0 + 2.5;
+      towers.push({ icao: meta.icao, name, x: s.x + ox, z: s.z + oz, y: ctx.terrain.getHeight(s.x + ox, s.z + oz) + height });
+    }
     group.updateMatrixWorld(true);
     return apt;
   }
@@ -184,26 +192,43 @@ export async function createAirports(ctx) {
     }
     timing.first = performance.now() - timing.t0;
   })();
+  async function loadField(a) {
+    try {
+      let apt = airports.find((x) => x.meta.icao === a.icao);
+      if (!apt) { apt = await buildCore(a.icao.toLowerCase()); await frame(); }
+      const retry = await buildHeavy(apt);
+      await frame();
+      return retry;
+    } catch (e) {
+      reportLoadFailure('airports', a.icao, e);
+      return isNetworkError(e);
+    }
+  }
+
+  // Wait for exact pinned elevations before adding the airport's colliders.
+  const streamRadius = ctx.map?.airportStreamRadius;
+  let stream, streamIn = 0;
   const all = (async () => {
     await ready.catch(() => {});
     // start after the first game frame (or after 12 s on pages that never call update)
     await Promise.race([started, new Promise((r) => setTimeout(r, 12000))]);
     await frame();
+    if (streamRadius) {
+      const mobile = ['phone', 'tablet'].includes(ctx.quality?.deviceClass);
+      stream = createAirportStream(order, mobile ? Math.min(22000, streamRadius) : streamRadius, {
+        canBuild: ({ x, z }) => !ctx.terrain?.pinsPending?.(x - 5200, z - 5200, x + 5200, z + 5200),
+        load: loadField, retryDelay,
+      });
+      await stream(focus.x, focus.z);
+      timing.all = performance.now() - timing.t0;
+      return;
+    }
     // airports (or their buildings) that failed on a lost connection are tried again in later rounds
     let todo = order;
     for (let round = 1; todo.length; round++) {
       const again = [];
       for (const a of todo) {
-        const icao = a.icao.toLowerCase();
-        try {
-          let apt = airports.find((x) => x.meta.icao === a.icao);
-          if (!apt) { apt = await buildCore(icao); await frame(); }
-          if (await buildHeavy(apt)) again.push(a);
-          await frame();
-        } catch (e) {
-          if (isNetworkError(e)) again.push(a);
-          reportLoadFailure('airports', a.icao, e);
-        }
+        if (await loadField(a)) again.push(a);
       }
       todo = again;
       if (todo.length) await new Promise((r) => setTimeout(r, retryDelay(round)));
@@ -220,20 +245,6 @@ export async function createAirports(ctx) {
   }
 
   // control tower cab eye points (world) for a 'tower' camera: filled when the airports are built
-  const towers = [];
-  all.then(() => {
-    for (const { meta } of Object.values(metas)) {
-      const [ox, oz] = meta.origin;
-      for (const s of meta.structures || []) {
-        if (s.kind === 'sfo_tower' && s.x != null) towers.push({ icao: meta.icao, name: 'SFO kulesi', x: s.x + ox, z: s.z + oz, y: ctx.terrain.getHeight(s.x + ox, s.z + oz) + s.cab0 + 2.5 });
-        if (s.kind === 'tower_mil') towers.push({ icao: meta.icao, name: 'Alameda kulesi', x: s.x + ox, z: s.z + oz, y: ctx.terrain.getHeight(s.x + ox, s.z + oz) + s.h - 4.0 });
-      }
-      for (const s of meta.structures || []) {
-        if (s.kind === 'tower_generic') towers.push({ icao: meta.icao, name: s.name || 'kule', x: s.x + ox, z: s.z + oz, y: ctx.terrain.getHeight(s.x + ox, s.z + oz) + s.cab0 + 2.5 });
-      }
-    }
-  });
-
   return {
     object: group,
     airports,
@@ -263,6 +274,10 @@ export async function createAirports(ctx) {
       }
       state.day = day;
       camera.getWorldPosition(_cam);
+      if (stream && (streamIn -= dt) <= 0) {
+        streamIn = 1;
+        stream(_cam.x, _cam.z).catch((e) => console.error('[airports] regional stream', e));
+      }
       for (const apt of airports) {
         const [ox, oz] = apt.meta.origin;
         const d = Math.hypot(_cam.x - ox, _cam.z - oz);

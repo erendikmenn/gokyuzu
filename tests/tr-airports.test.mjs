@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { createUtm } from '../src/maps/utm.js';
+import { createAirportStream } from '../src/world-sf/airport-stream.js';
+
+const file = path => new URL('../' + path, import.meta.url);
+const read = path => JSON.parse(readFileSync(file(path), 'utf8'));
+const region = read('data/tr/region.json');
+const fields = read('data/tr/runways.json').airports;
+const ist = read('data/ist/runways.json').airports;
+assert.deepEqual(fields.slice(0, ist.length), ist, 'İstanbul threshold data must remain identical');
+assert.deepEqual(region.originUTM, read('data/ist/region.json').originUTM);
+assert.equal(region.crs, read('data/ist/region.json').crs);
+const utm = createUtm(region.crs);
+for (const [id, near, runwayCount] of [['LTAC', [33.0, 40.12], 3], ['LTBJ', [27.155, 38.29], 2]]) {
+  const field = fields.find(a => a.icao === id);
+  const { minX, minZ, maxX, maxZ } = region.local;
+  const [east, north] = utm.fwd(...near);
+  assert.ok(Math.hypot(east - region.originUTM[0] - field.center.x, region.originUTM[1] - north - field.center.z) < 1700);
+  assert.equal(field.runways.length, runwayCount);
+  const ids = new Set();
+  for (const runway of field.runways) {
+    const [a, b] = runway.ends;
+    assert.equal(runway.id, a.ident + '/' + b.ident);
+    assert.ok(runway.length > 3150 && runway.length < 3800);
+    assert.ok(Math.abs(Math.hypot(a.x-b.x, a.z-b.z) - runway.length) < .03);
+    assert.ok(Math.abs(Math.abs(a.headingTrue - b.headingTrue) - 180) < .002);
+    for (const end of runway.ends) {
+      assert.ok(!ids.has(end.ident));
+      ids.add(end.ident);
+      assert.ok(end.x > minX && end.x < maxX && end.z > minZ && end.z < maxZ);
+      assert.ok(Math.abs(field.elevation - end.elevation) < 25);
+      const geo = utm.inv(end.x + region.originUTM[0], region.originUTM[1] - end.z);
+      const [e, n] = utm.fwd(geo.lon, geo.lat);
+      assert.ok(Math.hypot(e - region.originUTM[0] - end.x, region.originUTM[1] - n - end.z) < .25);
+    }
+  }
+  const base = 'assets/tr/airports/' + id.toLowerCase();
+  if (!existsSync(file(base + '.json'))) continue;
+  const meta = read(base + '.json');
+  assert.ok(meta.stands.length >= 100 && meta.jetbridges.length >= 20);
+  assert.ok(meta.structures.some(s => s.kind === 'tower_generic'));
+  assert.ok(meta.buildings.length >= 50);
+  const data = readFileSync(file(base + '.bin'));
+  assert.ok(data.length > 400000);
+  assert.equal(meta.bin, id.toLowerCase() + '.bin');
+}
+console.log('PASS Türkiye airports share a single grid, with five new strips and ten distinct ends');
+
+const queued = fields.map(({ icao, center }) => ({ icao, ...center }));
+const loaded = [], pinned = new Set(['LTFM']);
+const stream = createAirportStream(queued, 47000, {
+  canBuild: a => pinned.has(a.icao),
+  async load(a) {
+    loaded.push(a.icao);
+    return a.icao === 'LTAC' && loaded.length === 2;
+  },
+  retryDelay: () => 1500,
+});
+async function visit(icao, now) {
+  const a = queued.find(a => a.icao === icao);
+  await Promise.all([stream(a.x, a.z, now), stream(a.x, a.z, now)]);
+}
+await visit('LTFM', 0);
+assert.deepEqual(loaded, ['LTFM']);
+pinned.add('LTAC');
+await stream(183000, 42000, 5000);
+assert.deepEqual(loaded, ['LTFM']);
+await visit('LTAC', 10000);
+await visit('LTAC', 11000);
+assert.deepEqual(loaded, ['LTFM', 'LTAC']);
+await visit('LTAC', 12000);
+await visit('LTBJ', 20000);
+assert.deepEqual(loaded, ['LTFM', 'LTAC', 'LTAC'], 'İzmir waits until its exact ground data is pinned');
+pinned.add('LTBJ');
+await visit('LTBJ', 21000);
+await visit('LTFM', 30000);
+assert.deepEqual(loaded, ['LTFM', 'LTAC', 'LTAC', 'LTBJ'], 'return journey reuses the existing field');
+console.log('PASS selective airport streaming, collision readiness, retry and return flight');

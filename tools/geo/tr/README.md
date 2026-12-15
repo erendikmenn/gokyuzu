@@ -1,0 +1,101 @@
+# Türkiye regional terrain
+
+All three cities share İstanbul's game grid. There is no switch at an administrative or UTM boundary. The İstanbul source quadtree occupies one level-3 square of the regional grid. Easting and negative northing are always relative to the Galata origin.
+
+## Build inputs
+
+From the repo root use the regular geodata environment from `requirements.txt`. Start with the İstanbul game assets. Point `TR_PBF` to the Turkey extract from [Geofabrik](https://download.geofabrik.de/europe/turkey.html). The survey for this build was generated on 6 December 2026 UTC. The documented extractor omits personal and unrelated tags. Set `TR_CACHE` to a local working directory if desired. Its default is `data/tr/_cache`.
+
+```sh
+python tools/geo/tr/download.py
+python tools/geo/tr/osm.py
+```
+
+The download step uses anonymous public data. It requests only the windows and overviews needed from each optical composite. The game never contacts a satellite service. A new OSM extract or a different release of an upstream product may change the generated results. Game terrain, airports and chart information are for simulation only.
+
+## Sources
+
+- [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) through Geofabrik. Derived streets, buildings, parks, aerodromes and other OSM geometry remain available under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Run the extraction above to recreate the two local OSM surveys from the same PBF.
+- [Copernicus DEM GLO-90 and GLO-30](https://registry.opendata.aws/copernicus-dem/), public English-language licence and notice as for the İstanbul layer. Reprojected and resampled for game terrain.
+- [ESA WorldCover Sentinel-2 annual RGBNIR composite](https://registry.opendata.aws/esa-worldcover-vito-composites/), 2021 v200, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Colour grading and mipmaps for this game.
+- [OurAirports](https://ourairports.com/data/) airport dataset, public domain. Cross-check for runway lengths and identifiers, superseded when it conflicts with the local survey.
+
+## Airfields
+
+Ankara Esenboğa and İzmir Adnan Menderes use the existing game airport renderer. Runways follow OSM pavement ends, with end heights checked against DHMİ’s [Ankara](https://www.dhmi.gov.tr/AIPDocuments/LT_AD_2_LTAC_ADC_en.pdf) and [İzmir](https://www.dhmi.gov.tr/AIPDocuments/LT_AD_2_LTBJ_ADC_en.pdf) aerodrome charts. This is an approximation for the simulator. The finished layer uses the same shared airport materials and collision shapes as the other maps.
+
+```sh
+python tools/geo/tr/airfields.py
+for code in ltac ltbj
+do
+  GEO_REGION=tr blender --factory-startup -b --python-exit-code 1 -P blender/airports/build_buildings.py -- "$code"
+done
+node tools/assets/textures.mjs --only assets/tr/airports
+node tests/tr-airports.test.mjs
+```
+
+## Regional imagery and light
+
+The rendering pyramid has a 1,048,576 m root with the existing İstanbul tree under level 3. Each local sector uses 8 m terrain vertices, native Sentinel-2 survey windows and higher-resolution OSM geometry. A 2 m imagery texel in a downtown area includes street and park detail. It does not improve the optical resolution of Sentinel-2. Sparser route sections retain 32 m imagery and 64 m terrain samples, with a coarser margin outside the routes.
+
+Run the following after building the airports. The first three cache stages write large memory-mapped arrays and temporary masks. Plan for at least 15 GB in the cache. The lights step uses the same street and building data and existing night renderer as İstanbul.
+
+```sh
+python tools/geo/tr/rasters.py
+python tools/geo/tr/test_rasters.py
+python tools/geo/tr/surface.py
+python tools/geo/tr/imagery.py
+GEO_REGION=tr python tools/geo/night_lights.py "$TR_PBF" --size 4096
+```
+
+## Height and water streaming
+
+```sh
+python tools/geo/tr/terrain.py
+node tests/tr-terrain.test.mjs
+```
+
+The same height tiles and water bits drive the rendered terrain and the simulation worker. Airport elevations are sampled along each runway in the regression test. The water tint uses estimated depth derived from the shore distance. Height files under the İstanbul branch continue to live in `assets/ist/terrain/`. Keep that folder alongside the regional assets. Rerun `python tools/geo/tr/terrain.py pins` after changing landmark footprints or runway coordinates.
+
+## Buildings and vegetation
+
+```sh
+python tools/geo/tr/city.py
+GEO_REGION=tr python tools/geo/city_build.py --jobs 5
+python tools/geo/tr/trees.py
+node tools/assets/packs.mjs --maps tr --only treeslow
+```
+
+The near models come from the two local OSM surveys, with shared walls and roofs derived in a neighbourhood pass. Untagged houses have estimated heights. The next two levels simplify small footprints and group distant blocks, with a skyline layer beyond. Trees are a seeded distribution derived from vegetation reflectance, green-space geometry, buildings and road masks. Original and thinned tree tiles use the same deterministic sort as the live renderer.
+
+## Link the map packs
+
+```sh
+python tools/geo/tr/package.py
+node tools/assets/packs.mjs --maps tr --check
+node tests/tr-city.test.mjs
+```
+
+Run this last step again after rebuilding a pin or city pack. It joins the small indices and preserves the existing shared shader, tree, airport and façade resources. Publish `assets/tr/` alongside the original assets. The normal distribution builder skips all private build caches.
+
+## Navigation chart
+
+```sh
+python tools/geo/tr/chart.py
+node tests/tr-map.test.mjs
+```
+
+The navigation chart is a compact, north-up derivative of the same elevation, satellite and night rasters. Keep the JPEG and metre bounds in `src/ui/assets/tr-map.*` together.
+
+## Flight verification
+
+```sh
+node tests/tr-terrain.test.mjs
+node tests/tr-flight.mjs
+```
+
+The flight test steps the JavaScript airliner models at 60 Hz in simulation time. It performs runway starts, takes off, engages the normal navigation controller, follows all six intercity itineraries and checks touchdown at the intended field followed by rollout below 1 m/s. It loads the actual terrain, city obstacles and airport structures. GPU streaming is checked separately in the browser. A single leg can be repeated with `node tests/tr-flight.mjs ANK-IZM`.
+
+Examples for local verification include `?map=tr&aircraft=a320neo&spawn=TR-LTAC-03R&to=IZM` and `?map=tr&aircraft=b737&spawn=TR-LTBJ-34R&to=IST`. Omitting the destination keeps free flight. The route is editable through the navigation map. The player still controls takeoff and the decision to engage the autopilot.
+
+The browser check runs against a local server. Start `node tools/serve.mjs 5173` and run `node tests/tr-ui.mjs 5173` in another shell. It exercises phone, landscape and desktop route selection, direction reversal, the existing map switcher and the actual loaded arrival in a departure from İstanbul.

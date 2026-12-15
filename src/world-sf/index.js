@@ -154,7 +154,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   let updateTime = 0;
   return {
     runways, landmarks, region, environment, terrain, layers,
-    towers: layers.flatMap((l) => l.towers || []),   // control-tower cab eye points (airports layer) for the tower camera
+    towers: layers.find((l) => l.airports)?.towers || [],   // live list, towers arrive with streamed airport cores
     sunDirection: environment.sunDirection,
     /** Apply a src/core/quality.js preset to every part that supports it (CONTRACTS-SF.md §8). */
     setQuality(q) {

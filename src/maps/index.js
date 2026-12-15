@@ -17,6 +17,7 @@ export const MAPS = {
   sf: { id: 'sf', name: 'San Francisco', title: 'San Francisco Körfezi', assets: 'assets/sf/', data: 'data/sf/', fogBank: true },
   // (module: src/maps/ist.js; its MAP fields are merged in by loadMap: attribution, default spawns, …)
   ist: { id: 'ist', name: 'İstanbul', title: 'İstanbul', assets: 'assets/ist/', data: 'data/ist/', load: () => import('./ist.js') },
+  tr: { id: 'tr', name: 'Türkiye', title: 'İstanbul · Ankara · İzmir', assets: 'assets/tr/', data: 'data/tr/', load: () => import('./tr.js') },
 };
 let active = MAPS.sf;
 /** A map id of MAPS (own keys only: "constructor", "__proto__" … from a link or storage are not maps). */
@@ -28,8 +29,8 @@ export const mapHooks = {};
 /** A missing optional file (404; S3 answers 403 for a key that does not exist). */
 export const isMissing = (e) => !!e && (e.status === 404 || e.status === 403);
 
-/** Map of a spawn or mission id: İstanbul ids start with LT (ICAO runway starts), IST- or ist-. */
-export const mapOfId = (id) => (/^(LT[A-Z]{2}-|IST-|ist-)/.test(id || '') ? 'ist' : 'sf');
+/** TR- distinguishes a regional start from an İstanbul-only runway with the same ICAO code. */
+export const mapOfId = (id) => (/^tr-/i.test(id || '') ? 'tr' : /^(LT[A-Z]{2}-|IST-|ist-)/.test(id || '') ? 'ist' : 'sf');
 
 export function pickMap(params, resume = null) {
   const q = params.get('map');
