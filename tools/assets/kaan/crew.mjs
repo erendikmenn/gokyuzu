@@ -88,18 +88,81 @@ function strap(a, path, axis, width, reverse) {
   }
 }
 
+// A continuous shoulder yoke, folded collar and padded neck cover. These
+// surfaces become visible only when the pilot looks down over a shoulder.
+function yoke(a) {
+  const profile = [
+    [.635, .166, -6.599, .082, .011], [.671, .201, -6.592, .109, .028],
+    [.708, .214, -6.587, .136, .041], [.788, .22, -6.573, .143, .026],
+    [.84, .22, -6.563, .156, .03], [.893, .226, -6.558, .16, .018],
+    [.951, .225, -6.546, .155, .026], [1.012, .231, -6.537, .15, .019],
+    [1.052, .251, -6.53, .137, .02], [1.091, .263, -6.521, .123, .031],
+    [1.121, .253, -6.521, .119, .029], [1.149, .222, -6.528, .105, .02],
+    [1.165, .169, -6.527, .096, .018], [1.175, .138, -6.529, .096, .015],
+    [1.179, .104, -6.53, .091, .018], [1.181, .003, -6.53, .003, .008],
+  ];
+  const point = (u, j, lift = 0) => {
+    const [y, w, z, d, fold] = profile[j];
+    const t = u * tau, k = 1 + fold * Math.cos(5 * t - j * .95);
+    return [(w + lift) * k * Math.cos(t), y + fold * .154 * Math.sin(3 * t + j), z + (d + lift) * k * Math.sin(t)];
+  };
+  a.grid(a.root, cloth, ([, y]) => y > 1.08 ? '#53624d' : '#465347', 24, profile.length - 1,
+    (u, v, i, j) => point(u, j), { wrapU: true, reverse: true });
+  for (const j of [8, 11]) {
+    stitch(a, a.root, '#3b4736', Array.from({ length: 13 }, (_, i) => point(.5 + i / 24, j, .0016)), .0028);
+  }
+  // Set the folded collar back on the shoulder line. Its dark inner lining
+  // disappears down the neckline without putting geometry at the camera.
+  const collar = [
+    [1.108, .131, .115], [1.136, .139, .117], [1.166, .129, .098],
+    [1.178, .132, .103], [1.208, .121, .095], [1.215, .114, .089],
+    [1.217, .105, .085], [1.217, .097, .079], [1.212, .091, .076],
+    [1.218, .084, .067], [1.229, .079, .061], [1.235, .058, .044],
+    [1.238, .008, .006],
+  ];
+  function neck(u, j) {
+    const [y, w, d] = collar[j], t = tau * u;
+    return [w * Math.cos(t), y + d * (.19 * Math.sin(t) + .024 * Math.cos(5 * t + j * .4)),
+      -6.505 + d * Math.sin(t)];
+  }
+  a.grid(a.root, cloth, (p, i) => i < 7 * 21 ? '#343d36' : '#101819', 20, collar.length - 1,
+    (u, v, i, j) => neck(u, j), { wrapU: true, reverse: true });
+  const closure = Array.from({ length: 20 }, (_, i) => neck(i / 20, collar.length - 1));
+  a.face(a.root, cloth, '#101819', closure, { reverse: true, uv: closure.map(() => [0, 0]) });
+  for (const j of [3, 5]) {
+    a.cable(a.root, cloth, j === 3 ? '#5a6451' : '#212a29',
+      Array.from({ length: 20 }, (_, i) => neck(i / 20, j)), j === 3 ? .0035 : .0056,
+      { loop: true, steps: 30, sides: 5 });
+  }
+  const hem = [...[9, 10, 11, 12].map(j => neck(.65, j)), ...[12, 11, 10, 9].map(j => neck(.15, j))];
+  seam(a, a.root, cloth, '#0b0d15', hem, .0026);
+}
+
 function jacket(a) {
   const root = a.root;
-  pad(a, root, cloth, '#465347', [0, .861, -6.559], [.234, .265, .16], [.19, 0, 0], 22, 15);
+  yoke(a);
   pad(a, root, cloth, '#434f41', [0, .73, -6.636], [.223, .119, .126]);
   for (const s of sides) {
     const p = (x, y, z) => [x * s, y, z];
     const lap = [p(.248, .703, -6.661), p(.213, .781, -6.701),
       p(.157, .806, -6.731), p(.085, .804, -6.748), p(.017, .797, -6.769)];
     strap(a, lap, [0, 0, 1], .055, s > 0);
-    const harness = [p(.153, 1.105, -6.477), p(.165, 1.067, -6.592), p(.127, .979, -6.693),
+    const harness = [p(.184, 1.115, -6.401), p(.179, 1.157, -6.451), p(.171, 1.176, -6.509),
+      p(.163, 1.17, -6.549), p(.158, 1.15, -6.599), p(.151, 1.098, -6.646),
+      p(.139, 1.035, -6.673), p(.127, .979, -6.693),
       p(.108, .952, -6.714), p(.094, .888, -6.719), p(.087, .824, -6.736)];
-    strap(a, harness, [1, -.29 * s, .25 * s], .055, false);
+    strap(a, harness, [1, -.29 * s, .25 * s], .068, false);
+    a.box(root, cloth, '#404b3d', p(.166, 1.177, -6.538), [.077, .015, .064],
+      { radius: .006, rotation: [-.13, 0, -.22 * s] });
+    a.box(root, 'alloy', '#908f82', p(.166, 1.185, -6.538), [.071, .006, .047],
+      { radius: .003, rotation: [-.13, 0, -.22 * s] });
+    a.box(root, cloth, '#696952', p(.166, 1.19, -6.538), [.054, .005, .038],
+      { rotation: [-.13, 0, -.22 * s] });
+    a.rod(root, 'alloy', '#736e61', p(.134, 1.201, -6.538), p(.198, 1.187, -6.538), .0046, { sides: 10 });
+    for (const x of [.143, .189]) {
+      const y = 1.193 - .22 * (x - .166);
+      a.rod(root, cloth, '#404b38', p(x, y - .002, -6.555), p(x, y + .002, -6.521), .0014, { sides: 5 });
+    }
     a.box(root, 'alloy', metal, p(.111, .956, -6.712), [.065, .047, .022],
       { radius: .004, rotation: [.284, 0, -.41 * s] });
     a.box(root, 'solid', shadow, p(.111, .959, -6.722), [.044, .025, .012],
@@ -143,9 +206,25 @@ function sleeve(a, grip, wrist, s) {
   const joint = a.node('sleeve_' + suffix, elbow);
   a.node('wrist_' + suffix, wrist, grip);
   const p = (x, y, z) => [elbow[0] + x * s, elbow[1] + y, elbow[2] - z];
-  const shoulder = [.213 * s, 1.1, -6.524];
-  pad(a, a.root, cloth, suit, shoulder, [.094, .107, .1]);
-  a.rod(a.root, cloth, suit, shoulder, elbow, .091, { endRadius: .077, sides: 12 });
+  const sleeveCap = [
+    [1.168, .18, -6.524, .014], [1.154, .213, -6.522, .054],
+    [1.141, .219, -6.521, .068], [1.117, .227, -6.525, .079],
+    [1.082, .241, -6.529, .091], [1.068, .247, -6.538, .091],
+    [1.055, .257, -6.54, .085], [1.044, .266, -6.541, .091],
+    [.994, .293, -6.549, .086], [.972, .318, -6.568, .078], [elbow[1], Math.abs(elbow[0]), elbow[2], .074],
+  ];
+  const cap = (u, j, dr = 0) => {
+    const [y, x, z, r] = sleeveCap[j], t = u * tau;
+    const radial = (r + dr) * (1 + .027 * Math.sin(3 * t - .4 * j));
+    return [s * (x + radial * Math.cos(t)), y + radial * (.342 * Math.cos(t) + .05 * Math.sin(t * 3 + j)),
+      z + radial * Math.sin(t)];
+  };
+  a.grid(a.root, cloth, suit, 16, sleeveCap.length - 1, (u, v, i, j) => cap(u, j),
+    { wrapU: true, reverse: s < 0 });
+  stitch(a, a.root, '#3b4b3d', sleeveCap.map((_, j) => cap(.75, j, .0015)), .0033);
+  for (const j of [3, 5]) {
+    stitch(a, a.root, j === 3 ? shadow : edge, Array.from({ length: 11 }, (_, i) => cap((i - 5) / 16, j, .0012)), .002);
+  }
   pad(a, a.root, cloth, '#61705a', elbow, [.081, .079, .087]);
   const rings = [
     [0, .075, .073, .03], [.04, .073, .071, .04], [.061, .08, .071, .05],
