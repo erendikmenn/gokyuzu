@@ -129,6 +129,8 @@ html.gk-noblur .gka-glass { -webkit-backdrop-filter: none; backdrop-filter: none
 .gka-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 html.gk-touch .gka-btn { min-height: 40px; padding: 8px 18px; font-size: 13.5px; }
 html.gk-touch .gka-cue { max-width: 44vw; font-size: 12.5px; }
+html.gk-touch .gka-cue.route { padding-inline: 8px; font-size: 11.5px; }
+html.gk-touch .gka-cue.route b { display: none; }
 html.gk-touch .gka-app { max-width:var(--gkx-mid-w,55vw); box-sizing:border-box; gap:5px; padding-inline:6px; }
 html.gk-touch .gka-t1 { overflow:hidden; text-overflow:ellipsis; }
 html.gk-touch .gka-row { max-width:100%; }
@@ -237,6 +239,7 @@ const CUES = {
   rotate: (k) => (k.touch ? 'Burnu kaldır: çubuğu geri çekip tut' : `Burnu kaldır: ${k.chip('pitchUp')} basılı tut`),
   gearUp: (k) => (k.touch ? 'Tırmanıyorsun: TAKIM ile iniş takımını topla' : `Tırmanıyorsun: ${k.chip('gear')} ile iniş takımını topla`),
   approach: () => 'İnmek istediğinde: İNİŞE GEÇ',
+  route: (k, target) => k.touch ? `${k.chip('autopilot')} ile rotayı izle` : `${k.chip('autopilot')} ile ${rwLabel(target)} rotasını izle`,
   lift: (k) => (k.touch ? 'Kalkış: kolektif sürgüsünü biraz yukarı it' : `Kalkış: ${k.chip('thrUp')} ile kolektifi biraz artır`),
 };
 const PROT = {
@@ -306,7 +309,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   const row = el('div', 'gka-row', col);
   const cue = el('div', 'gka-cue gka-glass', row);
   cue.setAttribute('role', 'status');
-  el('b', null, cue, 'DESTEK');
+  const cueBadge = el('b', null, cue, 'DESTEK');
   const cueTxt = el('span', null, cue);
   const btn = el('button', 'gka-btn', row, 'İNİŞE GEÇ');
   btn.type = 'button'; btn.title = 'Destekli iniş: en yakın uygun piste yaklaş';
@@ -337,6 +340,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
 
   let flightRef = null, def = null, wanted = true, settings = null, heli = false;
   let lastCue = null, lastProt = null, lastDot = null, lastRot = null, lastTurn = null, lastAt = null, appCueT = 0, pathT = 0;
+  let routeTarget = '', routeCueT = 0;
   let tipPending = false, tipCheckT = 0, startT = 0;
   let appOn = false, btnOn = false, btnPulse = false, tipOn = false, tipT = 0, hideOn = false, pathOn = false;
   let tdAt = -1, tdOk = false, now = 0, device = 'kb', k = keySet('kb');
@@ -554,10 +558,13 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   function onAssistEvent(e) {
     if (!e || !hud || !hud.showMessage) return;
     if (e.type === 'approach') {
-      if (e.off) hud.showMessage('Destekli iniş bırakıldı', 1500);
+      if (e.off) hud.showMessage('Destekli iniş bırakıldı', routeTarget ? 1000 : 1500);
       else if (e.runway) {
-        // The touch approach panel already shows the runway and guidance.
-        if (!input?.touchMode) hud.showMessage(`İnişe geçiliyor: ${rwLabel(e.runway)} · okları izle ya da tuşları bırak`, 3200);
+        // Keep the local runway panel readable beneath the route strip. Touch already shows the panel alone.
+        if (!input?.touchMode) {
+          if (routeTarget && e.via === 'button') hud.showMessage(`Yakın pist: ${rwLabel(e.runway)}`, 1200);
+          else hud.showMessage(`İnişe geçiliyor: ${rwLabel(e.runway)} · okları izle ya da tuşları bırak`, 3200);
+        }
         if (e.via === 'gear') trackEvent('assist', { st: 'app', ac: def && def.id, via: 'gear' });
       } else hud.showMessage(e.via === 'lever' ? 'Destek: yere iniliyor' : 'Destek: yavaşlanıyor, sonra dikey iniş', 2600);
       return;
@@ -718,21 +725,36 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     }
     if (hide) return;
     const ap = a.app;
+    // The assist button picks a nearby runway. Only the fixed-wing autopilot follows an active route.
+    const showBtn = !ap && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
+    const route = !heli && !info.tutorial && f.nav?.route;
+    const target = route?.hasActive ? route.approach?.name || '' : '';
+    if (target !== routeTarget) {
+      routeTarget = target; routeCueT = 0; lastCue = null;
+      btn.textContent = target ? 'YAKIN PİSTE İN' : 'İNİŞE GEÇ';
+    }
     // ---- cue (quiet while the tutorial card shows the same step, and during an approach)
     let cueId = ap ? '' : a.cue || '';
     if (info.tutorialStep && (cueId === 'thr' || cueId === 'rotate' || cueId === 'gearUp' || cueId === 'lift')) cueId = '';
     // "İnmek istediğinde: İNİŞE GEÇ": shown for a few seconds once per flight, then the button alone
-    if (cueId === 'approach') { appCueT += dt; if (appCueT > 9 || info.tutorialStep) cueId = ''; }
+    if (cueId === 'approach') { appCueT += dt; if (appCueT > 9 || info.tutorialStep || target) cueId = ''; }
+    if (target && showBtn && !cueId && !a.prot && f.agl >= 30 && !f.failures?.active?.size && routeCueT < 9) {
+      routeCueT += dt;
+      cueId = 'route';
+    }
     if (cueId !== lastCue) {
       lastCue = cueId;
-      if (cueId && CUES[cueId]) { richText(cueTxt, CUES[cueId](k)); cue.classList.add('on'); } else cue.classList.remove('on');
+      if (cueId && CUES[cueId]) {
+        cueBadge.textContent = cueId === 'route' ? 'ROTA' : 'DESTEK';
+        toggle(cue, 'route', cueId === 'route');
+        richText(cueTxt, CUES[cueId](k, target));
+        cue.classList.add('on');
+      } else cue.classList.remove('on');
     }
     // ---- protection line
     const pr = a.prot && PROT[a.prot] ? PROT[a.prot] : '';
     if (pr !== lastProt) { lastProt = pr; prot.textContent = pr; toggle(prot, 'on', !!pr); }
-    // ---- "İNİŞE GEÇ" button: airborne, no approach, not the autopilot
-    // (helicopter: also over the hover hold, which the assisted landing uses itself)
-    const showBtn = !ap && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
+    // ---- Assisted landing button (also over helicopter hover hold, which the assisted landing uses itself)
     if (showBtn !== btnOn) { btnOn = showBtn; toggle(btn, 'on', showBtn); }
     const pulse = showBtn && (info.tutorialStep === 'app' || lastCue === 'approach');
     if (pulse !== btnPulse) { btnPulse = pulse; toggle(btn, 'pulse', pulse); }
@@ -774,7 +796,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
 
   return {
     attach, update, requestApproach,
-    reset() { tdAt = -1; lastCue = null; appCueT = 0; },
+    reset() { tdAt = -1; lastCue = null; appCueT = routeCueT = 0; },
     get on() { const a = assist(); return !!(a && a.on); },
     get wanted() { return wanted; },
     debug() {
