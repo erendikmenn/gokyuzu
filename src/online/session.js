@@ -55,8 +55,9 @@ export class OnlineSession {
   #attempt = 0;
   #replyAt = 0;
   #hasFlight = false;
+  #covered = false;
   #nextSend = 0;
-  #reset = true;
+  #reset = 0;
   #out = new DataView(new ArrayBuffer(FRAME_BYTES));
   #incoming = frame();
 
@@ -76,7 +77,7 @@ export class OnlineSession {
     this.onPose = null;
     this.visibility = () => {
       if (this.status !== 'online') return;
-      this.emit({ t: 'away', value: env.document.hidden });
+      this.emit({ t: 'away', value: this.#covered || env.document.hidden });
       if (!env.document.hidden) this.heartbeat();
     };
     this.leaving = (event) => { if (!event.persisted) this.close(); };
@@ -153,7 +154,7 @@ export class OnlineSession {
       this.#interval = this.#env.setInterval(() => this.heartbeat(), PING);
       this.heartbeat();
       if (this.#hasFlight) this.enterFlight();
-      if (this.#env.document.hidden) this.visibility();
+      if (this.#env.document.hidden || this.#covered) this.visibility();
       this.onChange?.('welcome');
       return;
     }
@@ -184,8 +185,16 @@ export class OnlineSession {
   enterFlight() {
     this.#hasFlight = true;
     this.#nextSend = 0;
-    this.#reset = true;
+    this.noteReset();
     this.emit({ t: 'flight' });
+  }
+
+  // Pausing or covering a duel holds both pilots. A tab becoming visible
+  // should not undo a still-open pause screen, even after a reconnect.
+  setCovered(value) {
+    if (value === this.#covered) return;
+    this.#covered = value;
+    if (this.online) this.emit({ t: 'away', value: value || !!this.#env.document.hidden });
   }
 
   emit(packet) {
@@ -195,7 +204,9 @@ export class OnlineSession {
     catch { this.interrupted(); return false; }
   }
 
-  noteReset() { this.#reset = true; }
+  // TCP can deliver two frames in one relay tick. Repeat the discontinuity
+  // marker briefly in case the first lands inside the duplicate filter.
+  noteReset() { this.#reset = 3; }
 
   sendPose(flight, flags, now, display = false) {
     const ws = this.#socket;
@@ -203,7 +214,7 @@ export class OnlineSession {
     const interval = 1000 / HZ;
     this.#nextSend = Math.max(now + interval * 0.75, this.#nextSend + interval);
     if (!encode(this.#out, flight, flags | (this.#reset ? FLAGS.reset : 0), display)) return;
-    try { ws.send(this.#out.buffer); this.#reset = false; }
+    try { ws.send(this.#out.buffer); if (this.#reset) this.#reset--; }
     catch { this.interrupted(); }
   }
 
