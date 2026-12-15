@@ -6,6 +6,7 @@ import { goldenGateSceneSVG, planformSVG, SCENE_VB } from './art.js';
 import { AIRCRAFT_INFO, CATEGORY_LABEL, AIRPORTS, AIRPORT_ORDER, MENU_CONTROLS } from './data.js';
 import { shared } from './shared.js';
 import { createSpawnMap, SPAWN_MAP_CSS } from './baymap.js';
+import { createRoutePicker, ROUTE_PICKER_CSS } from './route-picker.js';
 import { openSettings, openCredits, showQualityHint, CREDITS_LINE } from './panels.js';
 import { touchMode } from './touch-env.js';             // touch hook: phones / tablets (src/ui/touch*.js)
 import { MENU_TOUCH_CSS } from './touch-menu.js';
@@ -523,6 +524,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
   injectCSS('base', BASE_CSS);
   injectCSS('menu', CSS);
   injectCSS('spawnmap', SPAWN_MAP_CSS);
+  injectCSS('route-picker', ROUTE_PICKER_CSS);
   const touch = touchMode();
   if (touch) injectCSS('menu-touch', MENU_TOUCH_CSS);
   return new Promise((resolve) => {
@@ -533,11 +535,12 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const defSpawn = (a) => (a ? (mapId === 'sf' ? a.defaultSpawn : (mapInfo.defaultSpawns || {})[a.id]) : null);
     const stored = storageGet(storeKey()) || {};
     let acIndex = Math.max(0, list.findIndex((a) => a.id === (stored.aircraftId || (storageGet(STORE_KEY) || {}).aircraftId)));
-    let spawnManual, spawnId;
+    let spawnManual, spawnId, destination;
     function initSpawn(st) {
       spawnManual = !!st.spawnManual && spawns.some((s) => s.id === st.spawnId);
       spawnId = spawnManual ? st.spawnId : defSpawn(list[acIndex]) || (spawns[0] && spawns[0].id);
       if (!spawns.some((s) => s.id === spawnId)) spawnId = spawns[0] ? spawns[0].id : null;
+      destination = mapInfo?.cities?.some(c => c.id === st.destination) ? st.destination : '';
     }
     initSpawn(stored);
     // display liveries (src/aircraft/livery.js): the paint per aircraft, kept across maps; '' = the standard paint
@@ -734,10 +737,31 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         switchMap(maps.list[j].id);
       });
     }
+    function selectCity(id) {
+      const city = mapInfo?.cities?.find(c => c.id === id);
+      const start = currentSpawn();
+      if (!city || !start || start.city === id) return;
+      if (destination === id) destination = start.city;
+      const airborne = start.airborne && !start.final;
+      const options = spawns.filter(s => s.city === id && !s.final);
+      const next = options.find(s => airborne ? s.airborne : s.airport === city.airport) || options[0];
+      if (next) selectSpawn(next.id, true);
+    }
+    const updatePicker = createRoutePicker(top, { from: selectCity, to: (id) => {
+      destination = id;
+      spawnManual = true;
+      if (id && currentSpawn()?.final) {
+        const runway = spawns.find(s => s.city === currentSpawn().city && s.airport);
+        if (runway) { selectSpawn(runway.id, true); return; }
+      }
+      refresh();
+      persist();
+    } });
     const sideBody = el('div', 'gkm-side-body', side);
     const sideMap = el('div', 'gkm-side-map', sideBody);
     const mapRunways = () => (maps ? maps.load(mapId).then((d) => d.runways) : null);
-    let spawnMap = createSpawnMap({ spawns, onSelect: (id) => selectSpawn(id, true), map: mapInfo, runways: mapRunways() });
+    const makeStartMap = () => createSpawnMap({ spawns, onSelect: (id) => selectSpawn(id, true), onCity: selectCity, map: mapInfo, runways: mapRunways() });
+    let spawnMap = makeStartMap();
     sideMap.appendChild(spawnMap.el);
     const pick = el('div', 'gkm-pick', sideMap);
     el('div', 'gkm-h', pick, 'Başlangıç noktası');
@@ -829,14 +853,27 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         { id: 'unlimited', label: 'Sınırsız', title: 'Havada Boşluk: basılı tuttukça salvo atar' }] });
     const listBox = el('div', 'gkm-list', sideBody);
     el('div', 'gkm-h', listBox, 'Başlangıç listesi');
+    const compactStart = el('select', 'gkm-region-start', listBox);
+    compactStart.setAttribute('aria-label', 'Başlangıç noktası');
+    compactStart.addEventListener('change', () => selectSpawn(compactStart.value, true));
     const spWrap = el('div', 'gkm-spawns', listBox);
     spWrap.setAttribute('role', 'radiogroup');
     spWrap.setAttribute('aria-label', 'Başlangıç noktası');
     const spawnButtons = new Map();
     const order = [];
+    let listedCity;
+    // A touch layout can shrink the list after the initial selection (thumbnails
+    // and the quick-start controls settle separately). Keep the chosen start visible.
+    const listSize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+      if (listedCity && !closed) showSpawn(false);
+    }) : null;
+    listSize?.observe(spWrap);
     function buildSpawnList() {
       spWrap.textContent = ''; spawnButtons.clear(); order.length = 0;
-      for (const g of groupSpawns(spawns)) {
+      compactStart.replaceChildren();
+      listedCity = currentSpawn()?.city;
+      const visible = listedCity ? spawns.filter(s => s.city === listedCity) : spawns;
+      for (const g of groupSpawns(visible)) {
         const grp = el('div', 'gkm-group', spWrap);
         const gh = el('div', 'gkm-group-h', grp);
         if (g.key === 'AIR') el('span', null, gh, 'Havada başla');
@@ -847,6 +884,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
           if (g.key === 'KNGZ') el('span', 'gkm-mil', gh, 'Askeri');
         }
         for (const s of g.items) {
+          if (listedCity) compactStart.add(new Option(s.name, s.id));
           const b = el('button', 'gkm-spawn', grp);
           b.type = 'button';
           b.setAttribute('role', 'radio');
@@ -1003,6 +1041,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     }
 
     function refresh() {
+      if (currentSpawn()?.city !== listedCity) buildSpawnList();
       for (const st of settings.values()) st.row.hidden = !!(st.show && !st.show(currentAircraft()));
       const a = currentAircraft();
       cards.forEach((b, i) => { b.setAttribute('aria-checked', String(i === acIndex)); b.tabIndex = i === acIndex ? 0 : -1; });
@@ -1022,7 +1061,10 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         const where = [apt ? apt.name : 'Havada başla', lab.detail].filter(Boolean).join(' · ');
         selDetail.append(` · ${where}`);
       }
-      spawnMap.setSelected(spawnId);
+      if (s?.final || destination === s?.city) destination = '';
+      compactStart.value = spawnId;
+      updatePicker(mapInfo?.cities, s, spawns, destination);
+      spawnMap.setSelected(spawnId, destination);
       const info = a ? AIRCRAFT_INFO[a.id] : null;
       const liv = liveriesOf(a).find((l) => l.id === liveryFor(a)) || null;
       flyBtn.setAttribute('aria-label', a ? `Uç: ${(info && info.short) || a.name}${liv ? ` ${liv.name}` : ''} · ${apt ? `${apt.short} ` : ''}${lab.title}${night ? ' · gece' : ''}${settingOf('fuel') === 'unlimited' ? ' · sınırsız yakıt' : ''}` : 'Uç');
@@ -1045,7 +1087,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (!spawns.some((s) => s.id === id)) return;
       spawnId = id;
       const a = currentAircraft();
-      if (user) spawnManual = !(a && defSpawn(a) === id);
+      if (user) spawnManual = !!mapInfo?.cities || !(a && defSpawn(a) === id);
       refresh();
       showSpawn(true);
       persist();
@@ -1060,7 +1102,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       else if (r.bottom > w.bottom - m) d = r.bottom - w.bottom + m;
       if (d) spWrap.scrollTo({ top: spWrap.scrollTop + d, behavior: smooth ? 'smooth' : 'auto' });
     }
-    function persist() { storageSet(storeKey(), { aircraftId: currentAircraft() && currentAircraft().id, spawnId, spawnManual }); }
+    function persist() { storageSet(storeKey(), { aircraftId: currentAircraft() && currentAircraft().id, spawnId, spawnManual, destination: destination || undefined }); }
     // ---------- map choice ----------
     function refreshMaps() {
       if (seg) maps.list.forEach((m, i) => { const b = seg.children[i]; b.setAttribute('aria-checked', String(m.id === mapId)); b.tabIndex = m.id === mapId ? 0 : -1; });
@@ -1077,7 +1119,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         initSpawn(storageGet(storeKey()) || {});
         sub.textContent = mapInfo.title;
         creditText(); sceneArt();
-        const next = createSpawnMap({ spawns, onSelect: (sid) => selectSpawn(sid, true), map: mapInfo, runways: mapRunways() });
+        const next = makeStartMap();
         spawnMap.el.replaceWith(next.el);
         spawnMap = next;
         buildSpawnList();
@@ -1097,6 +1139,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       if (touch) enterFullscreen();   // touch hook: Android Chrome goes fullscreen + landscape inside this tap
       const s = currentSpawn();
       const result = { aircraftId: a.id, spawnId: spawnId || defSpawn(a), map: mapId, livery: liveryFor(a), night, fuel: settingOf('fuel'), flares: settingOf('flares') };
+      if (destination) result.destination = destination;
       shared.choice = { ...result, aircraftName: a.name, spawnName: s ? s.name : '', category: a.category };
       cleanup();
       if (hintBox && hintBox.el.isConnected) hintBox.el.remove();
@@ -1165,6 +1208,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     // ---------- keyboard (captured before the game input sees it) ----------
     function onKey(e) {
       if (closed || shared.modalOpen) return;            // the settings / credits modal handles its own keys
+      if (e.target?.closest?.('.gkm-route, .gkm-region-point, .gkm-region-start')) return;
       if (e.target === duelBtn && (e.code==='Enter' || e.code==='Space')) { e.stopPropagation(); return; }
       // the paint chips' radio group moves with the arrows itself (its handler stops the event there)
       if ((e.code === 'ArrowRight' || e.code === 'ArrowLeft') && e.target && e.target.closest && e.target.closest('.gkm-paint')) return;
@@ -1219,6 +1263,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     window.addEventListener('resize', layout);
     layout();
     function cleanup() {
+      listSize?.disconnect();
       loopClock.stop();
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('keyup', onKey, true);
