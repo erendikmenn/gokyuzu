@@ -72,13 +72,15 @@ const qp = resolveQuality('low', phone);
 check('phone budget below tablet budget below desktop "low"', qp.gpuBudgetMB < resolveQuality('low', ipad).gpuBudgetMB && resolveQuality('low', ipad).gpuBudgetMB <= QUALITY.low.gpuBudgetMB, `${qp.gpuBudgetMB} / ${resolveQuality('low', ipad).gpuBudgetMB} / ${QUALITY.low.gpuBudgetMB}`);
 check('resolveQuality is memoized (identity stable for main.js)', resolveQuality('medium', ipad) === resolveQuality('medium', ipad));
 // phones keep the "low" pixel ratio, terrain, imagery, shadows and antialiasing whatever preset the player picks (live data:
-// iPhone page deaths on ultra 6/25 flights against low 9/238); the presets still differ in clouds, water and traffic
+// iPhone page deaths on ultra 6/25 flights against low 9/238). The presets still differ in water and traffic.
 const phonePresets = ['low', 'medium', 'high', 'ultra'].map((id) => resolveQuality(id, phone));
 check('phone caps on every preset: pixel ratio 1, no shadows / MSAA, low terrain error and imagery depth',
   phonePresets.every((q) => q.pixelRatioMax === 1 && q.shadows === false && q.cityShadows === false && q.antialias === false && q.terrainError >= QUALITY.low.terrainError && q.imageryMaxLevel <= QUALITY.low.imageryMaxLevel),
   phonePresets.map((q) => `${q.id}: pr ${q.pixelRatioMax} sh ${q.shadows} aa ${q.antialias} te ${q.terrainError} img ${q.imageryMaxLevel}`).join(' · '));
-const look = (q) => `${q.clouds}/${q.water}`;
-check('phone presets still change something: clouds / water differ between low, medium and high',
+check('the sky stays clear on phones and desktops regardless of preset',
+  [...phonePresets, ...Object.values(QUALITY)].every(q => !('clouds' in q)));
+const look = (q) => q.water;
+check('phone water detail still differs between low, medium and high',
   new Set(phonePresets.slice(0, 3).map(look)).size === 3, phonePresets.map(look).join(' '));
 const qt = resolveQuality('high', ipad);
 check('tablet caps unchanged by the phone caps: shadows, MSAA and the preset terrain stay', qt.shadows === true && qt.antialias === true && qt.terrainError === QUALITY.high.terrainError && qt.imageryMaxLevel === QUALITY.high.imageryMaxLevel);
@@ -98,7 +100,7 @@ check('default preset per Windows class (software / entry → low, midrange / fa
   presets.map(([n]) => `${n}: ${detectQuality(dev(n))}`).join(', '));
 const sw = resolveQuality('high', dev('Chrome on WARP (no GPU driver)'));
 check('software renderer: fewer pixels (0.6, floor 0.5), no MSAA / shadows, coarser terrain, even on a chosen "high"',
-  sw.pixelRatioMax === 0.6 && sw.pixelRatioMin === 0.5 && sw.antialias === false && sw.shadows === false && sw.terrainError >= 3.5 && sw.clouds === 'low' && sw.water === 'simple' && sw.deviceClass === 'software',
+  sw.pixelRatioMax === 0.6 && sw.pixelRatioMin === 0.5 && sw.antialias === false && sw.shadows === false && sw.terrainError >= 3.5 && !('clouds' in sw) && sw.water === 'simple' && sw.deviceClass === 'software',
   `pr ${sw.pixelRatioMax}/${sw.pixelRatioMin} aa ${sw.antialias} shadows ${sw.shadows} terrain ${sw.terrainError} budget ${sw.gpuBudgetMB}`);
 check('software renderer budget above what "low" uses there (the monitor fired at 805–921 MB with nothing to lower)', resolveQuality('low', dev('Chrome on SwiftShader')).gpuBudgetMB >= 1100);
 const entry = resolveQuality('high', dev('GT 730')), fast = resolveQuality('medium', dev('Radeon 780M (fast iGPU)'));
