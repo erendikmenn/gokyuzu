@@ -164,7 +164,9 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onAuto,onS
     a.applyMatrix4(camera.projectionMatrix);
     const mx=w*(.5+a.x*.5), my=h*(.5-a.y*.5);
     const safeX=Math.min(w*.17,135), safeY=Math.min(h*.26,132);
-    const onScreen=!behind && mx>34 && mx<w-34 && my>(touch?66:56) && my<h-40;
+    const deck=touch && state.cameraRig.view==='cockpit';
+    const underStrip=deck && Math.abs(mx-w*.5)<222 && my<Math.min(h*.19,90)+50;
+    const onScreen=!behind && !underStrip && mx>34 && mx<w-34 && my>(touch?66:56) && my<h-40;
     hide(marker,!onScreen);hide(edge,onScreen);
     const dist=s.distance>999?(s.distance/1000).toFixed(1).replace('.',',')+' km':Math.round(s.distance)+' m';
     if(onScreen){
@@ -175,7 +177,8 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onAuto,onS
     }else{
       if (Math.abs(dx)+Math.abs(dy)<.001) dy=1;
       const f=Math.min((w/2-safeX)/Math.max(.001,Math.abs(dx)),(h/2-safeY)/Math.max(.001,Math.abs(dy)));
-      edge.style.transform=cap(w*.5+dx*f,h*.5+dy*f);
+      const edgeY=deck ? clamp(h*.5+dy*f,Math.min(h*.18,85)+57,h-112) : h*.5+dy*f;
+      edge.style.transform=cap(w*.5+dx*f,edgeY);
       arrow.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';
       set(edgeText,(behind?'Arkada · ':'')+dist);
     }
@@ -188,6 +191,7 @@ export function duelOverlay({camera,state,goToMenu,touch,onPlay,onNew,onAuto,onS
       const radius=h*.5*camera.projectionMatrix.elements[5]*Math.tan(s.pilot.arc*DEG);
       gate.style.transform=cap(gx,gy)+' scale('+clamp(radius/100,.55,4).toFixed(3)+')';
     }
+    if (touch) root.classList.toggle('gd-deck',state.cameraRig.view==='cockpit');
     root.classList.toggle('gd-in',s.inRing);
     root.classList.toggle('gd-active',s.inRing&&pressed);
     const danger=s.rivalMeter>.025;

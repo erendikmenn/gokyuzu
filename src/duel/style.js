@@ -73,6 +73,17 @@ export const DUEL_CSS=`
 .gd-touch button.gd-auto{left:var(--gkx-slot-l,10px);top:var(--gkx-slot-t,10px);bottom:auto;right:auto;min-width:46px;min-height:42px;
  width:var(--gkx-slot-s,48px);height:var(--gkx-slot-s,48px);text-transform:uppercase;font-size:10px;font-weight:800;padding:3px;line-height:1.15}
 .gd-touch .gd-score{top:var(--gkx-top,60px)}
+.gd-touch.gd-deck .gd-score{top:calc(var(--gkx-top,60px) * .5);transform:translate(-50%,-50%);gap:6px;padding:6px 9px}
+.gd-touch.gd-deck .gd-threat{top:var(--gkx-top,60px);left:calc(env(safe-area-inset-left) + 9px);transform:none;width:clamp(92px,calc(50vw - 245px),160px);font-size:10px;line-height:1.2}
+@media(max-width:800px){
+ .gd-touch.gd-deck .gd-side{width:59px}
+ .gd-touch.gd-deck .gd-side strong{font-size:9px}
+}
+@media(max-width:710px){
+ .gd-touch.gd-deck .gd-score{left:53%;gap:4px}
+ .gd-touch.gd-deck .gd-side{width:20px;justify-content:center}
+ .gd-touch.gd-deck .gd-side strong{display:none}
+}
 .gd-touch .gd-threat{top:calc(var(--gkx-top,60px) + 53px)}
 .gd-touch .gd-dock{width:min(332px,var(--gkx-mid-w,55vw));left:var(--gkx-mid-x,50%);bottom:max(8px,var(--gkx-mid-b,0px),env(safe-area-inset-bottom));justify-content:center}
 .gd-touch .gd-status{padding:8px;max-width:195px}.gd-touch .gd-status small{display:none}
