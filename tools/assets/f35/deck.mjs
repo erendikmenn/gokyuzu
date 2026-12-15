@@ -1,5 +1,6 @@
 // The Ayaz display team’s panoramic game cockpit. Coordinates use the same
 // +Y up and -Z forward art frame as the exterior.
+import { finishInterior } from './interior-finish.mjs';
 import * as THREE from 'three';
 import { svgPng, mix } from '../lib/airframe.mjs';
 
@@ -360,5 +361,6 @@ export async function buildSoloDeck(a) {
   for (const s of [-1, 1]) { cheek(a, m, s); wall(a, m, s); sideConsole(a, m, s); alcove(a, m, s); }
   floorAndBulkhead(a, m); seat(a, m); stick(a, m); throttle(a, m);
   fittings(a,m);
+  await finishInterior(a);
   return a;
 }
