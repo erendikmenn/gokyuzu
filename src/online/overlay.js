@@ -165,7 +165,7 @@ export function flightOverlay({ state, session, touch, fleet, regroup, leave }) 
       }
       refresh = now + 250;
     }
-    marks.update(fleet.seats, now);
+    marks.update(fleet.seats, now, deck);
   }
 
   // Tab normally leaves the game. Within the panel it should move focus.

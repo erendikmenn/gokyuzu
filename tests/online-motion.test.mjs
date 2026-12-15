@@ -40,6 +40,12 @@ for (const gear of [0, 0.25, 0.5, 0.75, 1]) for (const display of [true, false])
   assert.ok(encode(copy, { ...plane, visual: { gear } }, 0, display) && decode(copy, out));
   assert.equal(out.display, display);
   assert.ok(Math.abs(out.gear - gear) < 0.004);
+  for (const red of [false, true]) {
+    assert.ok(encode(copy, { ...plane, visual: { gear } }, FLAGS.smoke, display, red) && decode(copy, out));
+    assert.equal(out.display, display);
+    assert.equal(out.red, red);
+    assert.ok(Math.abs(out.gear - gear) < 0.008);
+  }
 }
 assert.equal(s.agl, 2800);
 const initial = { ...s };

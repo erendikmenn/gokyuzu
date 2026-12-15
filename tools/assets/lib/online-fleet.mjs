@@ -6,17 +6,23 @@ import crypto from 'node:crypto';
 import { readGlb, imageBytes } from './glb.mjs';
 import { PUBLIC_LIVERIES } from './public-liveries.mjs';
 import { AIRCRAFT } from '../../../src/aircraft/registry.js';
+import { PLANES } from '../../../src/online/protocol.js';
 
-export function onlineFleet(root) {
+// Their original LODs are purposely tiny distant silhouettes. Source the
+// nearby formation models from the actual textured exterior and gear nodes.
+export const useExterior = (id) => id === 'kaan' || id === 'f35';
+
+export function onlineFleet(root, ids = AIRCRAFT.map((a) => a.id)) {
   const input = path.join(root, 'assets/aircraft');
   const common = crypto.createHash('sha256');
   for (const f of ['online.mjs', 'lib/online-fleet.mjs', 'lib/ktx2.mjs', 'package-lock.json']) {
     common.update(fs.readFileSync(path.join(root, 'tools/assets', f)));
   }
   const jobs = [];
-  for (const { id } of AIRCRAFT) {
+  for (const id of ids) {
+    if (!PLANES.includes(id)) throw new Error('Unknown online aircraft: ' + id);
     const dir = path.join(input, id);
-    const source = path.join(dir, id + '_lod.glb');
+    const source = path.join(dir, id + (useExterior(id) ? '.glb' : '_lod.glb'));
     const base = common.copy().update(id).update(fs.readFileSync(source));
     function add(paint, decal, adjustment, hash) {
       const filename = id + (paint ? '-display' : '') + '.glb';
@@ -40,6 +46,12 @@ export function auditReplica(job) {
   const { json, bin } = readGlb(bytes);
   if (json.extras?.onlineSource !== job.hash) throw new Error(job.file + ' is stale');
   const draws = json.meshes.flatMap((m) => m.primitives);
+  if (useExterior(job.id)) {
+    const parts = new Set(json.nodes.map((n) => n.name));
+    if (!['skin', 'body', 'gear', 'glass'].every((p) => parts.has(p)) || !json.images?.length) {
+      throw new Error(job.file + ' missing exterior, gear, paint or glass');
+    }
+  }
   let triangles = 0;
   for (const p of draws) triangles += json.accessors[p.indices].count / 3;
   if (!triangles || triangles > 27000 || draws.length > 5 || bytes.length > 1050000) {

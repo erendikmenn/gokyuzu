@@ -211,12 +211,12 @@ export class OnlineSession {
   // marker briefly in case the first lands inside the duplicate filter.
   noteReset() { this.#reset = 3; }
 
-  sendPose(flight, flags, now, display = false) {
+  sendPose(flight, flags, now, display = false, red = false) {
     const ws = this.#socket;
     if (!this.online || !this.#hasFlight || !ws || now < this.#nextSend || ws.readyState !== 1 || ws.bufferedAmount > 4096) return;
     const interval = 1000 / HZ;
     this.#nextSend = Math.max(now + interval * 0.75, this.#nextSend + interval);
-    if (!encode(this.#out, flight, flags | (this.#reset ? FLAGS.reset : 0), display)) return;
+    if (!encode(this.#out, flight, flags | (this.#reset ? FLAGS.reset : 0), display, red)) return;
     try { ws.send(this.#out.buffer); if (this.#reset) this.#reset--; }
     catch { this.interrupted(); }
   }

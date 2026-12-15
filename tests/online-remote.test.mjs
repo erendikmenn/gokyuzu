@@ -50,4 +50,32 @@ assert.equal(scene.children.length, 0);
 assert.equal(disposed, 1);
 await new Promise((resolve) => setImmediate(resolve));
 assert.equal(disposed, 2);
+
+for (const plane of ['kaan', 'f35']) {
+  requests.length = 0;
+  const pair = createFleet({ scene, camera, loader, phone: true });
+  pair.sync([pilot(1, plane)], 0);
+  const seat = pair.seats[1];
+  const move = async (z, time) => {
+    pair.push({ ...frame(), id: 1, flags: FLAGS.reset, gear: 1, z, stamp: time }, time);
+    pair.update(time, local);
+    await new Promise((resolve) => setImmediate(resolve));
+    pair.update(time + 10, local);
+  };
+  await move(1100, 20);
+  assert.equal(requests.length, 0, 'nothing decoded behind the camera at long range');
+  await move(-1600, 80);
+  assert.deepEqual(requests, ['assets/aircraft/' + plane + '/' + plane + '_lod.glb']);
+  assert.ok(seat.far.visible && !seat.model && !seat.simple.visible);
+  await move(-260, 160);
+  assert.equal(requests[1], 'assets/online/' + plane + '.glb');
+  assert.ok(!seat.far.visible && seat.model.visible && seat.gear.visible);
+  await move(-610, 240);
+  assert.equal(seat.detailed, true, 'hysteresis while leaving formation');
+  await move(-860, 320);
+  assert.ok(seat.far.visible && !seat.model.visible && !seat.simple.visible);
+  await move(-210, 400);
+  assert.equal(requests.length, 2, 'both geometry sets reused');
+  pair.dispose();
+}
 console.log('PASS online renderer culling, fixed paint, mobile limit, geometry sharing, disconnect and late disposal');

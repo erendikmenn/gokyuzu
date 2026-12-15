@@ -2,6 +2,7 @@
 // adds a light or shadow pass, or constructs a flight model / cockpit rig.
 import * as THREE from 'three';
 import { MotionTrack } from './motion.js';
+import { createTrails } from './trails.js';
 import { MAX_PLAYERS, FLAGS, validId, validPlane } from './protocol.js';
 
 export const displayPaint = (plane, name) => (plane === 'f16' && name === 'soloturk')
@@ -44,19 +45,19 @@ function hangar(loader, phone) {
   const models = new Map();
   let inflight = 0, closed = false;
   return {
-    fetch(key) {
-      const record = models.get(key);
+    fetch(url) {
+      const record = models.get(url);
       if (record) return record.model;
       if (inflight >= (phone ? 1 : 2)) return null;
       const job = { model: null };
-      models.set(key, job);
+      models.set(url, job);
       inflight++;
-      loader.loadGLTF('assets/online/' + key + '.glb', { cache: false }).then(({ scene }) => {
+      loader.loadGLTF(url, { cache: false }).then(({ scene }) => {
         if (closed) dispose(scene);
         else job.model = scene;
       }).catch(() => {
         // The shared silhouette and callsign keep a flight usable offline.
-        console.warn('[online] aircraft replica unavailable', key);
+        console.warn('[online] aircraft replica unavailable', url);
       }).finally(() => { inflight--; });
       return null;
     },
@@ -76,7 +77,9 @@ function newSeat(pilot, proxy) {
   const simple = proxy.clone();
   simple.scale.setScalar(span);
   group.add(simple);
-  return { id, pilot, plane, span, group, simple, key: '', track: new MotionTrack(), distance: Infinity,
+  const farUrl = plane === 'kaan' || plane === 'f35' ? 'assets/aircraft/' + plane + '/' + plane + '_lod.glb' : '';
+  return { id, pilot, plane, span, group, simple, key: '', modelUrl: '', farUrl, far: null, detailed: false,
+    track: new MotionTrack(), distance: Infinity,
     x: 0, y: 0, radius: 0, front: false, sampled: false, model: null, gear: null, main: null, tail: null };
 }
 
@@ -91,6 +94,7 @@ function attach(s, source) {
 
 export function createFleet({ scene, camera, loader, phone }) {
   const library = hangar(loader, phone);
+  const trails = createTrails(scene, phone);
   const proxy = distant();
   const seats = new Array(MAX_PLAYERS).fill(null);
   const clip = new THREE.Vector4(), matrix = new THREE.Matrix4();
@@ -101,6 +105,7 @@ export function createFleet({ scene, camera, loader, phone }) {
   function remove(i) {
     if (!seats[i]) return;
     seats[i].group.removeFromParent();
+    trails.clear(i);
     seats[i] = null;
     count--;
   }
@@ -123,15 +128,19 @@ export function createFleet({ scene, camera, loader, phone }) {
   function push(p, now) {
     const s = seats[p.id];
     if (!s || !s.track.push(p, now)) return;
+    if (p.flags & FLAGS.reset) trails.clear(p.id);
     // Paint is fixed for the lifetime of this seat. A packet cannot select
     // a material name, arbitrary URL, or trigger a sequence of reloads.
-    if (!s.key) s.key = replica(s.plane, p.display);
+    if (!s.key) {
+      s.key = replica(s.plane, p.display);
+      s.modelUrl = 'assets/online/' + s.key + '.glb';
+    }
   }
 
   function update(now, local) {
     moving = false;
     near.length = 0;
-    if (!count) return;
+    if (!count) { trails.update(now); return; }
     camera.updateMatrixWorld();
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     for (let i = 0; i < seats.length; i++) {
@@ -140,9 +149,10 @@ export function createFleet({ scene, camera, loader, phone }) {
       const group = s.group;
       group.visible = false;
       s.sampled = s.track.sample(now, group);
-      if (!s.sampled) { s.distance = Infinity; continue; }
+      if (!s.sampled) { s.distance = Infinity; trails.updateSeat(s, now); continue; }
       const p = group.position;
       s.distance = p.distanceTo(local);
+      trails.updateSeat(s, now);
       clip.set(p.x, p.y, p.z, 1).applyMatrix4(matrix);
       const scale = 1 / Math.max(.01, Math.abs(clip.w));
       s.x = clip.x * scale;
@@ -155,9 +165,10 @@ export function createFleet({ scene, camera, loader, phone }) {
       if (onscreen && !(latest.flags & FLAGS.paused) &&
           (Math.abs(latest.vx) + Math.abs(latest.vy) + Math.abs(latest.vz) > .5 || s.plane === 'uh60')) moving = true;
       group.visible = onscreen;
-      if (!onscreen && s.distance > 900) continue;
+      if (!onscreen && s.distance > (s.farUrl ? 250 : 900)) continue;
       s.simple.visible = true;
       if (s.model) s.model.visible = false;
+      if (s.far) s.far.visible = false;
       if (s.distance > range) continue;
       // At most seven peers. Insertion in distance order reuses the array
       // and avoids sorting allocations or scanning hidden planes in the UI.
@@ -165,13 +176,31 @@ export function createFleet({ scene, camera, loader, phone }) {
       while (k && s.distance < near[k - 1].distance) { near[k] = near[k - 1]; k--; }
       near[k] = s;
     }
+    trails.update(now);
     for (let i = 0; i < near.length; i++) {
       const s = near[i];
-      if (phone && i >= 3 && s.distance > 200) break;
-      if (!s.model) {
-        const source = library.fetch(s.key);
-        if (!source) continue;
-        attach(s, source);
+      const budget = !phone || i < 3 || s.distance <= 200;
+      // KAAN and F-35 ship tiny single-draw silhouettes. Keep their textured
+      // exteriors unloaded until close formation or a zoomed-in view. The
+      // wider return threshold prevents switching twice at a range boundary.
+      const limit = (phone ? 540 : 810) * (s.detailed ? 1.25 : 1);
+      const detail = budget && (!s.farUrl || s.distance < limit || s.radius > .048);
+      if (detail && !s.model) {
+        const source = library.fetch(s.modelUrl);
+        if (source) attach(s, source);
+      }
+      if (!detail && s.farUrl && !s.far) {
+        const source = library.fetch(s.farUrl);
+        if (source) {
+          s.far = source.clone(true);
+          s.far.name = s.plane + '-far';
+          s.group.add(s.far);
+        }
+      }
+      s.detailed = !!(budget && s.model && (detail || !s.far));
+      if (!s.detailed) {
+        if (s.far) { s.far.visible = true; s.simple.visible = false; }
+        continue;
       }
       s.simple.visible = false;
       s.model.visible = true;
@@ -188,6 +217,7 @@ export function createFleet({ scene, camera, loader, phone }) {
       for (let i = 0; i < seats.length; i++) remove(i);
       near.length = 0;
       dispose(proxy);
+      trails.dispose();
       library.close();
     },
   };

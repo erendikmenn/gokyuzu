@@ -79,21 +79,24 @@ export function control(raw, max = 1024) {
 // Wire bytes in little-endian order
 // [op=1, seat, flags, gear:7 + display paint:1, u32 time] [3 f32 metres] [4 i16 quaternion]
 // [3 i16 m/s × 32] [u16 AGL]. Server stamps seat and time on validation.
+// While display smoke is active the gear uses 6 bits, leaving one for red.
 // No scene objects or animation logs are serialized. Each browser reuses
 // one DataView on its send path and a small fixed ring on its render path.
 export function frame() {
-  return { id: 0, flags: 0, gear: 0, display: false, stamp: 0, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1,
+  return { id: 0, flags: 0, gear: 0, display: false, red: false, stamp: 0, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1,
     vx: 0, vy: 0, vz: 0, agl: 0, at: 0 };
 }
 
 const limit = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-export function encode(view, flight, flags, display = false) {
+export function encode(view, flight, flags, display = false, red = false) {
   const p = flight.position, q = flight.quaternion, v = flight.velocity;
   if (!Number.isFinite(p.x + p.y + p.z + v.x + v.y + v.z + q.x + q.y + q.z + q.w)) return false;
   view.setUint8(0, 1);
   view.setUint8(1, 0);
   view.setUint8(2, flags | (flight.onGround ? FLAGS.ground : 0) | (flight.crashed ? FLAGS.crashed : 0));
-  view.setUint8(3, (Math.round(limit(flight.visual?.gear ?? 0, 0, 1) * 127) << 1) | (display ? 1 : 0));
+  const gear = limit(flight.visual?.gear ?? 0, 0, 1);
+  const packed = flags & FLAGS.smoke ? (Math.round(gear * 63) << 2) | (red ? 2 : 0) : Math.round(gear * 127) << 1;
+  view.setUint8(3, packed | (display ? 1 : 0));
   view.setUint32(4, 0, true);
   view.setFloat32(8, p.x, true);
   view.setFloat32(12, p.y, true);
@@ -125,8 +128,10 @@ export function decode(view, dest) {
   if (vx * vx + vy * vy + vz * vz > 1000 * 1000) return false;
   dest.id = id;
   dest.flags = flags;
-  dest.gear = (view.getUint8(3) >> 1) / 127;
-  dest.display = !!(view.getUint8(3) & 1);
+  const packed = view.getUint8(3);
+  dest.gear = flags & FLAGS.smoke ? (packed >> 2) / 63 : (packed >> 1) / 127;
+  dest.display = !!(packed & 1);
+  dest.red = !!(flags & FLAGS.smoke && packed & 2);
   dest.stamp = view.getUint32(4, true);
   dest.x = x; dest.y = y; dest.z = z;
   dest.qx = a / n; dest.qy = b / n; dest.qz = c / n; dest.qw = d / n;
