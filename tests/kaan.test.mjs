@@ -57,6 +57,14 @@ if ([body, lod, cabin].some(f => fs.existsSync(f))) {
         const hinge = nodePositions(glb, /^cockpit_arch$/).cockpit_arch;
         const shell = nodePositions(json(body), /^canopy$/).canopy;
         assert.deepEqual(hinge, shell, 'interior lining and exterior canopy share an opening pivot');
+        const sleeves = nodePositions(glb, /^(sleeve|wrist)_[LR]$/);
+        for (const s of ['L', 'R']) {
+          const [x, y, z] = sleeves['sleeve_' + s];
+          const [wx, wy, wz] = sleeves['wrist_' + s];
+          assert.ok(Math.hypot(x - wx, y - wy, z - wz - .314) < 1e-5, 'rest sleeve meets grip ' + s);
+          const grip = glb.nodes.find(n => n.name === (s === 'L' ? 'cockpit_throttle' : 'cockpit_stick'));
+          assert.ok(grip.children?.some(i => glb.nodes[i].name === 'wrist_' + s), 'wrist moves with its grip');
+        }
         const hud = glb.nodes.find(n => n.name === 'screen_hud');
         const surface = glb.materials[glb.meshes[hud.mesh].primitives[0].material];
         assert.equal(surface.alphaMode, 'BLEND');

@@ -1,4 +1,5 @@
 // Deep footwell, seat, independent side consoles and canopy lining.
+import { cockpitCrew } from './crew.mjs';
 import { pilotSeat } from './seat.mjs';
 import { footwell } from './footwell.mjs';
 import { sides } from './form.mjs';
@@ -63,20 +64,28 @@ function handControls(a) {
       [i % 2 ? .009 : .021, .003, .004]);
   }
   const stick = a.node('cockpit_stick', base);
-  a.rod(stick, solid, '#1e282d', base, [.321, .853, -6.975], .036, { endRadius: .021, sides: 14 });
-  for (let i = 0; i < 4; i++) a.ring(stick, solid, rubberLip, [.322, .786 + .014 * i, -6.974], Y,
+  a.rod(stick, 'coat', '#1e282d', base, [.321, .853, -6.975], .036, { endRadius: .021, sides: 14 });
+  for (let i = 0; i < 4; i++) a.ring(stick, 'coat', rubberLip, [.322, .786 + .014 * i, -6.974], Y,
     .037 - .0035 * i, .007, { sides: 14, rings: 6 });
-  a.rod(stick, solid, '#293643', [.322, .841, -6.976], [.334, .957, -6.987], .025, { endRadius: .028 });
-  a.box(stick, solid, '#2f3c45', [.322, .971, -6.997], [.087, .066, .059], { radius: .02, rotation: [.08, -.36, -.18] });
-  a.rod(stick, alloy, metal, [.313, .974, -6.967], [.313, .979, -6.953], .014);
-  a.rod(stick, solid, rubberLip, [.313, .979, -6.952], [.313, .981, -6.943], .017, { sides: 8 });
-  a.box(stick, solid, amber, [.344, .992, -6.968], [.017, .012, .009], { radius: .003 });
+  a.rod(stick, 'coat', '#293643', [.322, .841, -6.976], [.334, .957, -6.987], .025, { endRadius: .028 });
+  a.box(stick, 'coat', '#2f3c45', [.322, .971, -6.997], [.087, .066, .059], { radius: .02, rotation: [.08, -.36, -.18] });
+  a.rod(stick, 'coat', metal, [.313, .974, -6.967], [.313, .979, -6.953], .014);
+  a.rod(stick, 'coat', rubberLip, [.313, .979, -6.952], [.313, .981, -6.943], .017, { sides: 8 });
+  a.box(stick, 'coat', amber, [.344, .992, -6.968], [.017, .012, .009], { radius: .003 });
+  a.ring(stick, 'coat', '#79858b', [.313, .981, -6.943], [0, 0, 1], .014, .0017, { sides: 15, rings: 5 });
+  for (let i = -2; i <= 2; ++i) {
+    a.box(stick, 'coat', '#3d464d', [.313, .981 + .0038 * i, -6.941], [.02 - Math.abs(i) * .004, .0016, .002]);
+  }
+  a.box(stick, 'coat', '#26323a', [.314, 1.006, -6.996], [.045, .009, .033], { radius: .004 });
+  for (let i = -2; i <= 2; ++i) {
+    a.box(stick, 'coat', '#556269', [.314 + i * .007, 1.013, -6.996], [.004, .006, .022]);
+  }
   const lever = a.node('cockpit_throttle', [-.341, .766, -6.934]);
   for (const x of [-.321, -.381]) {
-    a.box(lever, solid, '#303e4b', [x, .804, -6.958], [.029, .125, .035], { radius: .009, rotation: [-.38, 0, 0] });
-    a.box(lever, solid, '#222b32', [x, .871, -6.986], [.057, .054, .098], { radius: .018 });
-    a.box(lever, alloy, '#75818d', [x, .896, -6.978], [.04, .005, .029]);
-    for (let i = 0; i < 6; ++i) a.box(lever, solid, '#444d4f', [x, .894, -7.025 + i * .005], [.044, .008, .0027]);
+    a.box(lever, 'coat', '#303e4b', [x, .804, -6.958], [.029, .125, .035], { radius: .009, rotation: [-.38, 0, 0] });
+    a.box(lever, 'coat', '#222b32', [x, .871, -6.986], [.057, .054, .098], { radius: .018 });
+    a.box(lever, 'coat', '#75818d', [x, .896, -6.978], [.04, .005, .029]);
+    for (let i = 0; i < 6; ++i) a.box(lever, 'coat', '#444d4f', [x, .894, -7.025 + i * .005], [.044, .008, .0027]);
   }
 }
 
@@ -90,5 +99,6 @@ export async function deck(a) {
   sills(a, tag);
   for (const side of sides) consoleStrip(a, tag, side);
   handControls(a);
+  cockpitCrew(a, tag);
   projectCoatings(a);
 }
