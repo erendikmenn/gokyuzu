@@ -8,6 +8,20 @@ import { KHRDracoMeshCompression } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import { Airframe, svgPng } from './lib/airframe.mjs';
 import { aviator, tyre } from './lib/airshow-trim.mjs';
+import { bakeOcclusion } from './lib/airframe-occlusion.mjs';
+
+{
+  const model = new Airframe();
+  const plate = model.node('plate', [1, 2, 3]);
+  model.grid(plate, 'solid', '#fff', 6, 6, (x, y) => [x, y, 0]);
+  model.box(model.root, 'solid', '#fff', [.5, .5, .08], [.35, .35, .015]);
+  const g = plate.groups.get('solid');
+  const positions = g.p.slice();
+  bakeOcclusion(model, { cell: .012, reach: .25 });
+  assert.deepEqual(g.p, positions);
+  assert.ok(g.c[0] > .99 && g.c[24 * 3] < .55, 'occlusion under the raised cover, clear in the open');
+  assert.ok(g.c.every(c => Number.isFinite(c) && c > 0 && c <= 1));
+}
 
 {
   const model = new Airframe();
