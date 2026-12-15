@@ -125,10 +125,17 @@ function glazing(a, low) {
       a.ellipsoid(part,'solid','#c9c2ac',[x*1.058,y+.016,z],[.007,.006,.007],{sides:5,rings:3});
     }
   }
-  for (const u of [.18,.83]) {
+  for (const u of [.39,.83]) {
     const points = Array.from({length:30},(_,i)=>point(u,i/29));
-    a.cable(part,'solid',dark,points,u<.5?.021:.037,{sides:8,steps:31});
-    a.cable(part,'solid','#8f8a83',points.map(([x,y,z])=>[x,y+.018,z]),.009,{sides:6,steps:31});
+    a.cable(part,'solid',dark,points,u<.5?.027:.037,{sides:12,steps:48});
+    a.cable(part,'solid','#7b7d81',points.map(([x,y,z])=>[x*1.019,y+.017,z-.018]),.01,{sides:8,steps:42});
+    if(u<.5) {
+      a.cable(part,'solid','#383d44',points.map(([x,y,z])=>[x*.989,y-.008,z+.019]),.011,{sides:7,steps:48});
+      for(let i=1;i<16;i++) {
+        const [x,y,z]=point(u,i/16);
+        a.rod(part,'solid','#82888e',[x*.987,y-.01,z+.024],[x*.987,y-.01,z+.032],.005,{sides:8});
+      }
+    }
   }
   a.node('eye_pilot',eye);
 }

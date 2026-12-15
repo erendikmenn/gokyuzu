@@ -9,7 +9,7 @@ The proportions and colours were studied from public photographs. The
 [airshow close-up](https://commons.wikimedia.org/wiki/File:Lockheed_Martin_F-35A_Lightning_II_Royal_Norwegian_Air_Force_5208_5D4_2380_%2853921025875%29.jpg)
 shows the warm canopy tint. The [Houston flyover](https://commons.wikimedia.org/wiki/File:F-35A_Lightning_II_at_the_Wings_Over_Houston_Airshow.jpg)
 informed the silhouette seen from behind. The [departure photograph](https://commons.wikimedia.org/wiki/File:Lockheed_Martin_F-35A_Lightning_II_Royal_Norwegian_Air_Force_5208_5D4_1811_%2853921026085%29.jpg)
-was useful for the overall stance. No photographs, third-party paint maps or
+was useful for the overall stance. The [Top Gear exhibition gallery](https://www.topgear.com/car-reviews/lockheed-martin/f-35-lightning/interior) and [simulator overview](https://newatlas.com/f-35-full-mission-simulator/18442/) informed the shading, dark panoramic screen and contrast of the sidewalls. The instrument artwork, trim and motion are designed for this game. No photographs, third-party paint maps or
 meshes are included. The game has no affiliation with the manufacturer.
 
 ## Build
