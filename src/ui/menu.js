@@ -1268,7 +1268,14 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     function onKey(e) {
       if (closed || shared.modalOpen) return;            // the settings / credits modal handles its own keys
       if (e.target?.closest?.('.gkm-route, .gkm-region-point, .gkm-region-start')) return;
-      if ((e.target === duelBtn || e.target === onlineBtn) && ['Enter', 'NumpadEnter', 'Space'].includes(e.code)) { e.stopPropagation(); return; }
+      // Keep the fly shortcut on the aircraft / start lists. Elsewhere,
+      // Enter or Space must activate the focused button itself.
+      const nativeAction = e.target?.closest?.('button, a[href], input, select, textarea');
+      if (nativeAction && !nativeAction.matches('.gkm-card, .gkm-spawn') &&
+          (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) {
+        e.stopPropagation();
+        return;
+      }
       // the paint chips' radio group moves with the arrows itself (its handler stops the event there)
       if ((e.code === 'ArrowRight' || e.code === 'ArrowLeft') && e.target && e.target.closest && e.target.closest('.gkm-paint')) return;
       if (/^Arrow/.test(e.code) && e.target && e.target.closest && e.target.closest('.gkm-tod, .gkm-maps, .gkm-seg')) return;   // (the day / night and map groups)

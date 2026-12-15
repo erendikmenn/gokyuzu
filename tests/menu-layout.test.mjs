@@ -76,6 +76,15 @@ try {
     ctrl: !document.querySelector('.gkm-ctrl').hidden,
     night: document.querySelector('.gkm').classList.contains('gkm-night'),
   }));
+  for (const [selector,key] of [['.gkm-prefs','Enter'],['.gkm-about','Space']]) {
+    await page.locator(selector).focus();
+    await page.keyboard.press(key);
+    await page.locator('.gkp-card').waitFor({timeout:4000});
+    check(key+' on '+selector+' opens the focused panel and stays in the menu',
+      await page.locator('.gkm:not(.gkm-out)').isVisible());
+    await page.keyboard.press('Escape');
+    await page.locator('.gkp-card').waitFor({state:'detached',timeout:4000});
+  }
   await page.locator('.gkm-card').first().click();
   await page.locator('.gkm-fly').focus();
   await page.keyboard.press('ArrowRight');
