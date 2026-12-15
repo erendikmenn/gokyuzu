@@ -1,14 +1,45 @@
 import * as THREE from 'three';
 import { ZONE_RADIUS } from './meeting.js';
 
+// The model's small glowing bulbs are sub-pixel on a phone. Give the four
+// bulbs a soft footprint in one draw, shared by the distance and close models.
+function nightLamps() {
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=32;
+  const ctx=canvas.getContext('2d');
+  const glow=ctx.createRadialGradient(16,16,0,16,16,16);
+  glow.addColorStop(0,'#fff');
+  glow.addColorStop(.17,'#fffffff5');
+  glow.addColorStop(.32,'#ffffff69');
+  glow.addColorStop(.58,'#ffffff20');
+  glow.addColorStop(1,'#ffffff00');
+  ctx.fillStyle=glow;
+  ctx.fillRect(0,0,32,32);
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute([
+    -24.76,3.77,8.69, 24.76,3.77,8.69, 0,10.37,22.84, 0,1.46,24.25,
+  ],3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute([
+    1,.13,.07, .13,1,.75, .62,.75,.85, 1,.86,.66,
+  ],3));
+  const lights=new THREE.Points(geo,new THREE.PointsMaterial({
+    map:new THREE.CanvasTexture(canvas), vertexColors:true, size:7, sizeAttenuation:false,
+    toneMapped:false, fog:false, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+  }));
+  lights.name='gok01-lights';
+  return lights;
+}
+
 // Loaded on demand. One instance of each LOD belongs to this flight. The
 // chart and the capture meter always read the same target as the 3D ring.
-export function createTankerArt(scene, loader) {
+export function createTankerArt(scene, loader, night=false) {
   const group = new THREE.Group(), plane = new THREE.Group(), guide = new THREE.Group();
   group.name = 'gok01-activity';
   plane.name = 'gok01';
   guide.name = 'gok01-zone';
   group.add(plane, guide);
+  const lamps=night ? nightLamps() : null;
+  if (lamps) plane.add(lamps);
   let attached = false, far = null, near = null, flight = null, detail = null;
   let lastYaw, roll = 0, warmAt = 0;
 
@@ -82,6 +113,10 @@ export function createTankerArt(scene, loader) {
     const close = !!near && (!far || range < (near.visible ? 820 : 710));
     if (near) near.visible = close;
     if (far) far.visible = !close;
+    if (lamps) {
+      lamps.material.opacity=.94-.62*THREE.MathUtils.smoothstep(range,160,1400);
+      lamps.material.size=7.5-3.5*THREE.MathUtils.smoothstep(range,160,710);
+    }
     plane.position.set(t.x,t.y,t.z);
     if (dt > 0) {
       const change = s.heading-(lastYaw ?? s.heading);

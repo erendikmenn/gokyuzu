@@ -72,7 +72,7 @@ export function createRefuel({state, scene, loader, hud, camera, navMap, navRout
     resets=flight.resets;
     const id = ++generation;
     loading=true;
-    art ||= createTankerArt(scene,loader);
+    art ||= createTankerArt(scene,loader,state.night);
     art.load().then(() => {
       if (!same(id)) return;
       loading = false;
