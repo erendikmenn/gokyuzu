@@ -46,6 +46,7 @@ function roundOK(o) {
 
 export class OnlineSession {
   #env;
+  #code;
   #ticket = '';
   #socket = null;
   #interval = null;
@@ -65,7 +66,7 @@ export class OnlineSession {
     this.#env = env;
     this.address = relayAddress(env.location.origin);
     this.plane = plane;
-    this.code = code;
+    this.#code = code;
     this.setup = setup;
     this.id = -1;
     this.pilots = [];
@@ -83,6 +84,7 @@ export class OnlineSession {
     this.leaving = (event) => { if (!event.persisted) this.close(); };
   }
 
+  get code() { return this.#code; }
   get message() { return statusMessages[this.reason] || statusMessages.network; }
   get online() { return this.status === 'online'; }
 

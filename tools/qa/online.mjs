@@ -26,10 +26,12 @@ const queue = only ? [only] : ['ground', 'air', 'tag'];
 if (!only && args.includes('--regional')) queue.push('regional');
 for (const name of queue) assert.ok(Object.hasOwn(scenarios, name), 'unknown scenario ' + name);
 
-async function createPilot(browser, touch, link, errors, manual = false) {
+async function createPilot(browser, touch, link, errors, privacy, manual = false) {
   const page = await browser.newPage({ hasTouch: touch, isMobile: touch, viewport: touch
     ? { width: 844, height: 390 } : { width: 1440, height: 900 } });
   page.on('pageerror', (e) => errors.push(e.message));
+  page.on('request', (r) => { privacy(r.url()); if (r.method() === 'POST') privacy(r.postData()); });
+  page.on('console', (m) => privacy(m.text()));
   page.on('requestfailed', (r) => {
     const file = new URL(r.url()).pathname;
     if (file.startsWith('/assets/online/')) errors.push(file + ' ' + (r.failure()?.errorText || 'failed'));
@@ -69,6 +71,10 @@ async function scene(page) {
 
 async function check(name, browsers) {
   const c = scenarios[name], errors = [], pages = [];
+  let secret = '', printed = '';
+  function privacy(value) {
+    if (secret && value && (value.includes(secret) || value.includes(printed))) errors.push('room secret exposed');
+  }
   const all = (cb) => Promise.all(pages.map(cb));
   const shoot = async (step) => {
     if (shots) await all((p, i) => p.screenshot({ path: path.join(shots, name + '-' + step + '-' + (i ? 'touch' : 'desktop') + '.png') }));
@@ -85,7 +91,7 @@ async function check(name, browsers) {
   area.searchParams.set('telemetry', '0');
   area.searchParams.set('quality', 'low');
   try {
-    const host = await createPilot(browsers[0], false, area, errors, name === 'tag');
+    const host = await createPilot(browsers[0], false, area, errors, privacy, name === 'tag');
     pages.push(host);
     await host.locator('.gkm-online').click();
     await host.locator(name === 'tag' ? '[data-mode=tag]' : '[data-mode=free]').click();
@@ -93,11 +99,13 @@ async function check(name, browsers) {
     await host.locator('[name=plane]').selectOption(c.host);
     await host.locator('.gko-primary').click();
     const code = await host.locator('.gko-invite input').inputValue();
+    printed = code;
+    secret = code.replace('-', '');
     assert.match(code, /^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$/);
     const invitation = new URL(area);
     if (name === 'ground') invitation.searchParams.set('map', 'sf'); // join must load the host's map
     else invitation.hash = 'oda=' + code.replace('-', '');
-    const guest = await createPilot(browsers[1], true, invitation, errors);
+    const guest = await createPilot(browsers[1], true, invitation, errors, privacy);
     pages.push(guest);
     if (!invitation.hash) {
       await guest.locator('.gkm-online').tap();
@@ -120,6 +128,8 @@ async function check(name, browsers) {
     await all((p) => p.waitForFunction(() => window.__game?.readyAt, null, { timeout: 90000 }));
     await pair();
     const [a, b] = await all(scene);
+    await all(async (p) => privacy(await p.evaluate(() =>
+      JSON.stringify([localStorage, sessionStorage, window.__game.choice, window.__game.online]))));
     for (const [self, remote] of [[a, b], [b, a]]) {
       assert.equal(self.map, c.map);
       assert.equal(self.spawn, c.spawn);

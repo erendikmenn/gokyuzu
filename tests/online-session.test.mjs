@@ -73,6 +73,8 @@ assert.ok(a.s.online && b.s.online);
 assert.equal(a.s.pilots.length, 2);
 assert.equal(b.s.id, 1);
 assert.equal(JSON.stringify(a.s).includes(room.seats[0].ticket), false);
+assert.equal(JSON.stringify(a.s).includes(code), false);
+assert.equal(a.s.code, code);
 a.s.enterFlight(); b.s.enterFlight(); flush();
 let frames = 0;
 b.s.onPose = (s) => { assert.equal(s.id, 0); assert.equal(s.y, 1200); frames++; };
