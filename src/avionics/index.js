@@ -113,10 +113,11 @@ function createCore(type, def, w, h, opts, shareable) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
-  // Additive HUDs upload the canvas's native premultiplied pixels (saving ~0.26 ms per WebKit upload) for ONE, ONE
-  // blending. Normal-blended overlays and alpha-tested dial faces use straight alpha.
+  // WebKit can upload the native pixels of an opaque canvas directly. Its alpha
+  // is always 255, so premultiplication is the identity, also for the mip chain.
+  // Keep straight alpha for translucent dials and normal-blended overlays.
   const blending = def.blending ?? (type.endsWith('.hud') ? THREE.AdditiveBlending : THREE.NormalBlending);
-  texture.premultiplyAlpha = blending === THREE.AdditiveBlending;
+  texture.premultiplyAlpha = blending === THREE.AdditiveBlending || (!transparent && detectDevice().engine === 'webkit');
   texture.name = `avionics:${type}`;
   const sx = w / def.vw, sy = h / def.vh;
   const env = {
