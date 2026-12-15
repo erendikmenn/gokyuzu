@@ -274,7 +274,7 @@ def main():
             door = (sp[0] - fwd[0] * back + left[0] * r - a[0], sp[1] - fwd[1] * back + left[1] * r - a[1])
             face = (-left[0], -left[1])
         mb = MB()
-        S.jetbridge(mb, loc_pts, door, dz, face, jb['occ'] and door is not None)
+        S.jetbridge(mb, loc_pts, door, dz, face, jb['occ'] and door is not None, fixed=jb.get('fixed', False))
         make(mb, uniq(f'jetbridge_{i}'), a)
     # AirTrain guideway
     for i, line in enumerate(meta.get('airtrain', [])):

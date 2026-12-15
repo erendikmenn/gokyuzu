@@ -10,10 +10,10 @@ import csv
 import json
 import math
 import os
-import shutil
 import sys
 
 from pyproj import Geod
+from shapely.geometry import LineString, Polygon
 
 from common import CACHE, DATA, OUT, ROOT, local, dump
 
@@ -77,6 +77,64 @@ def write_runways():
     (DATA / 'runways.json').write_text(json.dumps(result, ensure_ascii=False, indent=1) + '\n', encoding='utf8')
 
 
+def terminal_stands(source, target, icao):
+    """The contact lead-ins at Esenboğa are mapped as short numbered taxilanes.
+
+    Select only the ones next to the passenger hall. The same references occur
+    at other aprons. The ordinary stand builder then paints the stop bars and
+    matches each jet bridge to a nose-in position.
+    """
+    raw = json.loads(source.read_text())
+    if icao == 'LTAC':
+        def points(row):
+            return [local(p['lon'], p['lat']) for p in row['geometry']]
+        terminal = max((Polygon(points(r)) for r in raw['elements']
+                        if r['tags'].get('aeroway') == 'terminal'), key=lambda p: p.area)
+        for row in raw['elements']:
+            tags = row['tags']
+            ref = tags.get('ref', '')
+            if tags.get('aeroway') == 'taxilane' and ref.isdigit() and 1 <= int(ref) <= 20:
+                lane = LineString(points(row))
+                if lane.length < 115 and lane.distance(terminal) < 75:
+                    tags['aeroway'] = 'parking_position'
+    dump(target, raw)
+
+
+def fixed_corridors(apt):
+    """Both terminals map each elevated passage as a U around the fixed part
+    of the bridge. Fit a centreline and leave the moving arm as its own object.
+    Following the U with a telescopic cab would double back through the wall.
+    """
+    def midpoint(points):
+        return [round(sum(c)/len(c), 2) for c in zip(*points)]
+
+    for jb in apt.jetbridges:
+        path = jb['c']
+        if len(path) >= 4 and math.dist(path[0], path[-1]) < 9:
+            start, end = midpoint([path[0], path[-1]]), midpoint(path[1:-1])
+            if math.dist(start, end) > 15:
+                jb.update(c=[start, end], fixed=True, sp=None, sh=None, occ=False, wide=False)
+    served = defaultdict(list)
+    roots = [j['c'][-1] for j in apt.jetbridges if j.get('fixed')]
+    for jb in apt.jetbridges:
+        if jb.get('sp'):
+            served[tuple(jb['sp'])].append(jb)
+    for stop, arms in served.items():
+        if len(arms) > 1 and not arms[0]['wide']:
+            # A narrow jet uses only the forward cab. Retract the spare.
+            for arm in sorted(arms, key=lambda a: math.dist(stop, a['c'][-1]))[1:]:
+                arm['occ'] = False
+        for arm in arms:
+            a, b = arm['c'][0], arm['c'][-1]
+            if len(arms) == 1 and roots:
+                nearest = min(roots, key=lambda p: math.dist(a, p))
+                if math.dist(nearest, a) < 4:
+                    a = nearest
+            arm['c'] = [a, b]
+    for stand in apt.stands:
+        stand['jb'] = (stand['x'], stand['z']) in served
+
+
 def layouts():
     os.environ['GEO_REGION'] = 'tr'
     sys.path.insert(0, str(ROOT / 'tools/geo'))
@@ -97,10 +155,11 @@ def layouts():
             # The runtime resolves these through the İstanbul pack (including shared KTX2 textures).
             continue
         name = f'airports_{key}.json'
-        shutil.copyfile(CACHE / name, tmp / name)
+        terminal_stands(CACHE / name, tmp / name, icao)
         cfg = dict(marking='P', leading_zero=True, taxi_width=23.0, taxilane_width=16.0, radius=4300,
                    ends=airport_tools.all_ends(icao, als='ALSF2', papi='L', tdz=True))
         apt = airport_tools.ist_airport(icao, cfg, field['name']+' kulesi', AIRPORTS[icao]['tower'])
+        fixed_corridors(apt)
         airport_tools.add_windsocks(apt, [r['ends'][0]['ident'] for r in field['runways']])
         apt.export()
         polygons = airport_tools.polys_of(apt.structures_zone.simplify(3))

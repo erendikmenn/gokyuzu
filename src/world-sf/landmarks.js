@@ -650,6 +650,11 @@ class Landmark {
 
   update(camPos) {
     const d = this.distanceTo(camPos);
+    const radius = this.ctx.map?.landmarkStreamRadius;
+    if (radius) {
+      this.group.visible = d <= radius;
+      if (!this.group.visible) return;
+    }
     const want = this.wantedLod(d);
     // prefetch the next finer LOD a bit early
     const pre = this.wantedLod(Math.max(0, d - 800));
@@ -791,15 +796,21 @@ export async function createLandmarks(ctx) {
   }
 
   // moving traffic on the bridges (loaded in the background; never blocks the layer)
-  let traffic = null;
-  createTraffic(ctx, items, (obj) => prepareMaterials(obj, sink, { shadows: false }))
-    .then((tr) => { if (tr) { traffic = tr; tr.setDensity(qs.traffic); root.add(tr.object); } })
-    .catch((e) => console.warn('[landmarks] traffic', e));
+  let traffic = null, trafficStarted = false;
+  function startTraffic() {
+    trafficStarted = true;
+    createTraffic(ctx, items, (obj) => prepareMaterials(obj, sink, { shadows: false }))
+      .then((tr) => { if (tr) { traffic = tr; tr.setDensity(qs.traffic); root.add(tr.object); } })
+      .catch((e) => console.warn('[landmarks] traffic', e));
+  }
+  if (!ctx.map?.landmarkStreamRadius) startTraffic();
 
-  // initial loads: coarsest LOD everywhere, the LOD needed at the focus point for nearby landmarks
+  // On a regional map adjacent cities can be hundreds of kilometres apart.
+  // Keep distant metadata for collision and navigation, fetch those meshes on approach.
   const focus = new THREE.Vector3(ctx.focus?.x ?? 0, 300, ctx.focus?.z ?? 0);
   const initial = [];
   for (const it of items) {
+    if (ctx.map?.landmarkStreamRadius && it.distanceTo(focus) > ctx.map.landmarkStreamRadius) continue;
     const last = it.def.lods.length - 1;
     initial.push(it.load(last));
     const w = it.wantedLod(it.distanceTo(focus));
@@ -809,7 +820,7 @@ export async function createLandmarks(ctx) {
   // Landmarks on the ground are placed on the terrain loaded at the time; where finer heights arrive later (streaming,
   // the pinned cells that follow the start) a landmark within REFINE_R of the camera is placed again and the collision /
   // light data rebuilt (at most every 3 s: rebuilding is ~0.2-0.7 s with a 4x slower CPU; levels only count upward).
-  const REFINE_R = 6000;
+  const REFINE_R = ctx.map?.landmarkStreamRadius ? 12000 : 6000;
   let refineTimer = 3;
   const refine = (dt, cam) => {
     if ((refineTimer -= dt) > 0) return;
@@ -843,7 +854,10 @@ export async function createLandmarks(ctx) {
     update(dt, camera) {
       t += dt;
       camera.getWorldPosition(camPos);
-      for (const it of items) it.update(camPos);
+      for (const it of items) {
+        it.update(camPos);
+        if (!trafficStarted && it.group.visible && it.def.traffic?.length) startTraffic();
+      }
       refine(dt, camPos);
       if (traffic) traffic.update(dt, camPos);
       sunCheck -= dt;

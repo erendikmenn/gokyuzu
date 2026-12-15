@@ -1,0 +1,285 @@
+{
+  "note": "Regional game landmarks in a single UTM grid, positions derived from OpenStreetMap contributors (ODbL).",
+  "landmarks": [
+    {
+      "id": "camlica_camii",
+      "name": "Çamlıca Camii",
+      "lon": 29.07051,
+      "lat": 41.034091,
+      "x": 8077.65,
+      "z": -1135.33,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
+      "id": "sultanahmet",
+      "name": "Sultanahmet Camii",
+      "lon": 28.976879,
+      "lat": 41.005253,
+      "x": 279.04,
+      "z": 2248.87,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
+      "id": "ayasofya",
+      "name": "Ayasofya-i Kebir Camii",
+      "lon": 28.980048,
+      "lat": 41.008527,
+      "x": 537.38,
+      "z": 1879.35,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
+      "id": "suleymaniye",
+      "name": "Süleymaniye Camii",
+      "lon": 28.964033,
+      "lat": 41.01604,
+      "x": -828.21,
+      "z": 1075.66,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
+      "id": "yeni_cami",
+      "name": "Yeni Cami",
+      "lon": 28.972161,
+      "lat": 41.016892,
+      "x": -146.91,
+      "z": 965.73,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
+      "id": "galata_kulesi",
+      "name": "Galata Kulesi",
+      "lon": 28.974213,
+      "lat": 41.025634,
+      "x": 3.71,
+      "z": -8.77,
+      "excludeRadius": 0,
+      "kind": "tower"
+    },
+    {
+      "id": "kiz_kulesi",
+      "name": "Kız Kulesi",
+      "lon": 29.004089,
+      "lat": 41.021059,
+      "x": 2527.22,
+      "z": 441.86,
+      "excludeRadius": 0,
+      "kind": "tower"
+    },
+    {
+      "id": "camlica_kulesi",
+      "name": "Çamlıca Kulesi",
+      "lon": 29.065541,
+      "lat": 41.016372,
+      "x": 7706.52,
+      "z": 841.72,
+      "excludeRadius": 0,
+      "kind": "tower"
+    },
+    {
+      "id": "haydarpasa",
+      "name": "Haydarpaşa Garı",
+      "lon": 29.018828,
+      "lat": 40.99628,
+      "x": 3830.14,
+      "z": 3164.3,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
+      "id": "rumeli_hisari",
+      "name": "Rumeli Hisarı",
+      "lon": 29.05612,
+      "lat": 41.084763,
+      "x": 6735.28,
+      "z": -6732.34,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
+      "id": "topkapi",
+      "name": "Topkapı Sarayı",
+      "lon": 28.984064,
+      "lat": 41.012812,
+      "x": 864.28,
+      "z": 1395.91,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
+      "id": "dolmabahce",
+      "name": "Dolmabahçe Sarayı",
+      "lon": 29.000547,
+      "lat": 41.039114,
+      "x": 2183.43,
+      "z": -1555.7,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
+      "id": "skyline_levent",
+      "name": "Levent – Maslak gökdelenleri",
+      "lon": 29.011171,
+      "lat": 41.078038,
+      "x": 2976.79,
+      "z": -5897.63,
+      "excludeRadius": 0,
+      "kind": "tower"
+    },
+    {
+      "id": "skyline_atasehir",
+      "name": "Ataşehir gökdelenleri",
+      "lon": 29.122536,
+      "lat": 40.968049,
+      "x": 12629.62,
+      "z": 6091.58,
+      "excludeRadius": 0,
+      "kind": "tower"
+    },
+    {
+      "id": "skyline_west",
+      "name": "Esenyurt – Beylikdüzü kuleleri",
+      "lon": 28.666672,
+      "lat": 41.049442,
+      "x": -25903.26,
+      "z": -2112.4,
+      "excludeRadius": 0,
+      "kind": "tower"
+    },
+    {
+      "id": "bogazici",
+      "name": "15 Temmuz Şehitler Köprüsü",
+      "lon": 29.03424,
+      "lat": 41.045626,
+      "x": 4998.78,
+      "z": -2344.16,
+      "excludeRadius": 0,
+      "kind": "bridge"
+    },
+    {
+      "id": "fsm",
+      "name": "Fatih Sultan Mehmet Köprüsü",
+      "lon": 29.0614,
+      "lat": 41.091301,
+      "x": 7161.69,
+      "z": -7468.62,
+      "excludeRadius": 0,
+      "kind": "bridge"
+    },
+    {
+      "id": "yss",
+      "name": "Yavuz Sultan Selim Köprüsü",
+      "lon": 29.111677,
+      "lat": 41.203056,
+      "x": 11083.58,
+      "z": -19977.06,
+      "excludeRadius": 0,
+      "kind": "bridge"
+    },
+    {
+      "id": "galata_bridge",
+      "name": "Galata Köprüsü",
+      "lon": 28.973185,
+      "lat": 41.020037,
+      "x": -68.67,
+      "z": 614.56,
+      "excludeRadius": 0,
+      "kind": "bridge"
+    },
+    {
+      "id": "ataturk_bridge",
+      "name": "Atatürk Köprüsü",
+      "lon": 28.965142,
+      "lat": 41.024195,
+      "x": -755.39,
+      "z": 168.19,
+      "excludeRadius": 0,
+      "kind": "bridge"
+    },
+    {
+      "id": "halic_metro",
+      "name": "Haliç Metro Köprüsü",
+      "lon": 28.966684,
+      "lat": 41.022663,
+      "x": -621.89,
+      "z": 335.4,
+      "excludeRadius": 0,
+      "kind": "bridge"
+    },
+    {
+      "id": "halic_bridge",
+      "name": "Haliç Köprüsü",
+      "lon": 28.942035,
+      "lat": 41.043649,
+      "x": -2746.24,
+      "z": -1948.04,
+      "excludeRadius": 0,
+      "kind": "bridge"
+    },
+    {
+      "id": "anitkabir",
+      "name": "Anıtkabir",
+      "lon": 32.8380135,
+      "lat": 39.9256354,
+      "x": 333053.3,
+      "z": 107620.16,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
+      "id": "atakule",
+      "name": "Atakule",
+      "lon": 32.8561368,
+      "lat": 39.8861353,
+      "x": 334892.14,
+      "z": 111906.38,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
+      "id": "kocatepe",
+      "name": "Kocatepe Camii",
+      "lon": 32.8607542,
+      "lat": 39.9165722,
+      "x": 335064.65,
+      "z": 108499.11,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
+      "id": "saat_kulesi",
+      "name": "İzmir Saat Kulesi",
+      "lon": 27.1287177,
+      "lat": 38.4188846,
+      "x": -154734.44,
+      "z": 291170.63,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
+      "id": "folkart",
+      "name": "Folkart Towers",
+      "lon": 27.176897,
+      "lat": 38.453843,
+      "x": -150536.04,
+      "z": 287284.66,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
+      "id": "asansor",
+      "name": "Tarihî Asansör",
+      "lon": 27.117476,
+      "lat": 38.408786,
+      "x": -155714.36,
+      "z": 292292.48,
+      "excludeRadius": 0,
+      "kind": "building"
+    }
+  ]
+}

@@ -81,7 +81,7 @@ Python packages the asset pipeline uses.
 4. Map, elevation and imagery data
 ----------------------------------
 
-OpenStreetMap (both maps)
+OpenStreetMap (all maps)
   Map data © OpenStreetMap contributors, available under the Open Database License (ODbL) 1.0.
   https://www.openstreetmap.org/copyright
   The committed files in data/ and blender/landmarks*/layout.json are extracts of OpenStreetMap or Derivative
@@ -94,11 +94,23 @@ Overture Maps Foundation (İstanbul buildings)
   Contains data from Overture Maps Foundation (https://overturemaps.org), release 2026-09-23.0, buildings theme,
   licensed under ODbL 1.0: © OpenStreetMap contributors, Overture Maps Foundation, Microsoft (ML building footprints).
 
-Copernicus DEM GLO-30 (İstanbul terrain, runway profiles, minimap relief)
+Copernicus DEM GLO-30 (İstanbul and Türkiye terrain, runway profiles, minimap relief)
   produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided
   under COPERNICUS by the European Union and ESA; all rights reserved
   The data were resampled, the airports were flattened and buildings and tree canopy were removed from the surface
   model.
+
+Copernicus DEM GLO-90 (Türkiye regional terrain)
+  produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided
+  under COPERNICUS by the European Union and ESA; all rights reserved
+  Reprojected, resampled and blended with GLO-30 near the cities.
+  https://doi.org/10.5270/ESA-c5d3d65
+
+ESA WorldCover Sentinel-2 10m Annual Composites (Türkiye regional imagery)
+  Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
+  The RGBNIR composite was accessed on 15 December 2026 via https://registry.opendata.aws/esa-worldcover-vito-composites/
+  under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). The game uses colour-graded, resampled imagery,
+  derived vegetation coverage and a relief chart. The regional build is documented in tools/geo/tr/README.md.
 
 Copernicus Sentinel-2 (İstanbul imagery)
   Contains modified Copernicus Sentinel data 2026.
@@ -121,8 +133,8 @@ San Francisco (US public domain and open data)
 
 Airports
   - OurAirports (https://ourairports.com/data/): runway and airport data. Public domain.
-  - DHMİ AIP Türkiye, AD 2: runway threshold coordinates and elevations of LTFM, LTFJ and LTBA, transcribed from the
-    published AIP. © DHMİ.
+  - DHMİ AIP Türkiye, AD 2: runway threshold coordinates and elevations of LTFM, LTFJ and LTBA, and runway
+    elevation checks at LTAC and LTBJ. © DHMİ.
 
 Not for navigation: the terrain, depths, runways, charts and procedures in this game must not be used for real-world
 navigation.
