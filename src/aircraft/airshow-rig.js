@@ -169,6 +169,27 @@ export function createAirshowRig(scene, {
     }
   });
   const screens = {};
+  const legends = new Set();
+  const daylight = new THREE.Color(0xfff5ea), instrumentLight = new THREE.Color(0x88ccde);
+  let previousLight = null;
+  // Reuse the host's permanent cabin fill. The blue-green bounce from the
+  // displays falls off toward the rails. No extra dynamic lights or passes.
+  function illuminateCockpit(light, night) {
+    if (light !== previousLight) {
+      light.position.copy(eye.pilot);
+      light.position.x -= .076;
+      light.position.y += .145;
+      light.position.z += .098;
+      previousLight = light;
+    }
+    const t = clamp(night || 0);
+    light.intensity = inside ? 2.04 - .72*t : 0;
+    if (!inside) return;
+    light.color.copy(daylight).lerp(instrumentLight, t);
+    for (const m of legends) m.emissiveIntensity = .015 + .62*t;
+    const screen = screens.screen_wide?.material;
+    if (screen?.isMeshBasicMaterial && screen.map) screen.color.setScalar(1 - .43*t);
+  }
   let inside = false, cabin, stick, lever, arch, t = 0;
   function visibility() {
     if (lite) lite.visible = !(inside && cabin);
@@ -182,6 +203,17 @@ export function createAirshowRig(scene, {
     object.add(cabin);
     cabin.traverse(o => {
       if (!o.isMesh) return;
+      const mat = o.material;
+      if (mat?.map && mat.emissive && (mat.name === 'placards' || mat.name === 'atlas')) {
+        // The printed labels and the backlight share the same GPU texture.
+        if (mat.emissiveMap !== mat.map) {
+          mat.emissiveMap = mat.map;
+          mat.emissive.setRGB(.22,.78,.68);
+          mat.emissiveIntensity = .015;
+          mat.needsUpdate = true;
+        }
+        legends.add(mat);
+      }
       if (o.name.startsWith('screen_')) {
         screens[o.name] = o;
         if (o.name === 'screen_hud') o.renderOrder = 6;
@@ -217,7 +249,7 @@ export function createAirshowRig(scene, {
     return result;
   }
   return {
-    object, eye, bounds, contacts, screens, update, attachCockpit, shadowProxies,
+    object, eye, bounds, contacts, screens, update, attachCockpit, shadowProxies, illuminateCockpit,
     get cockpitReady() { return !!cabin; },
     setView(view) {
       const next = view === 'cockpit';
