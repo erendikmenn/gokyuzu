@@ -67,7 +67,7 @@ for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
     const point = new Vector3(), box = new Box3();
     const move = (gear, compression = 0) => {
       const v = { gear, gearCompression: [compression, compression, compression] };
-      // Settle the hydraulic smoothing before measuring a specific pose.
+      // Let the rest of the rig settle before checking the bay clearance.
       for (let j = 0; j < 7; j++) rig.update(0.1, v);
       rig.object.updateMatrixWorld(true);
     };
@@ -108,6 +108,17 @@ for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
     }
     move(1, 0.35);
     for (const t of tyres) assert.ok(t.m.getWorldPosition(point).distanceTo(t.staticPosition) < 0.0001, t.name + ' changed static contact');
+    // A runway reset publishes a settled aircraft in a single frame. No
+    // previous wheel position may pull the tyres through the ground.
+    for (const dt of [0, 1 / 120, 1 / 60, 1 / 30]) {
+      move(0);
+      rig.update(dt, { gear: 1, onGround: true, gearCompression: [.35, .35, .35] });
+      rig.object.updateMatrixWorld(true);
+      for (const t of tyres) {
+        assert.ok(t.m.visible, file + ' hidden tyre on first runway frame');
+        assert.ok(t.m.getWorldPosition(point).distanceTo(t.staticPosition) < .0001, file + ' stale gear after reset');
+      }
+    }
     console.log('PASS', file, '201 poses, 6 tyres, closed bays, original ground stance');
   }
 }
