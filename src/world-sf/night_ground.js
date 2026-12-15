@@ -126,8 +126,13 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
   t.unpackAlignment = 2;
   t.needsUpdate = true;
   try { renderer.initTexture(t); } catch { /* uploaded at first use */ }
-  const [x0, z0, x1, z1] = meta.box;
-  shared.uNightXform.value.set(1 / (x1 - x0), 1 / (z1 - z0), -x0 / (x1 - x0), -z0 / (z1 - z0));
+  function transform(value, [x0, z0, x1, z1]) {
+    value.set(1 / (x1 - x0), 1 / (z1 - z0), -x0 / (x1 - x0), -z0 / (z1 - z0));
+  }
+  transform(shared.uNightXform.value, meta.box);
+  if (shared.uNightInsets && meta.insetBoxes) {
+    meta.insetBoxes.forEach((box, i) => transform(shared.uNightInsets.value[i], box));
+  }
   shared.uNightTex.value = t;
   report('loaded', w, h);
   return t;
@@ -179,7 +184,30 @@ uniform sampler2D uNightTex;
 uniform vec4 uNightXform;
 // the light map at a world xz; 0 outside its box (the texture clamps to its edge, the terrain root is ~2x the box)
 float sfNightIn(vec2 uv) { return all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))) ? 1.0 : 0.0; }
-vec2 sfNightAt(vec2 xz) { vec2 uv = xz * uNightXform.xy + uNightXform.zw; return texture2D(uNightTex, uv).rg * sfNightIn(uv); }
-vec2 sfNightLod(vec2 xz, float lod) { vec2 uv = xz * uNightXform.xy + uNightXform.zw; return textureLod(uNightTex, uv, lod).rg * sfNightIn(uv); }
+#ifdef SF_NIGHT_ATLAS
+uniform vec4 uNightInsets[3];
+#endif
+vec3 sfNightUV(vec2 xz) {
+  vec2 uv = xz * uNightXform.xy + uNightXform.zw;
+  float covered = sfNightIn(uv);
+#ifdef SF_NIGHT_ATLAS
+  // The border of each city has already been blended into the route layer.
+  // Keep the last 1% as a mip gutter for low-resolution water reflections.
+  if (uNightInsets[0].x > 0.0) {
+    uv = clamp(uv, 0.0, 1.0) * 0.5;
+    for (int i = 0; i < 3; ++i) {
+      vec2 p = xz * uNightInsets[i].xy + uNightInsets[i].zw;
+      if (all(lessThan(abs(p - 0.5), vec2(0.49)))) {
+        vec2 tile = (i == 0) ? vec2(1, 0) : ((i == 1) ? vec2(0, 1) : vec2(1, 1));
+        uv = (p + tile) * 0.5;
+        break;
+      }
+    }
+  }
+#endif
+  return vec3(uv, covered);
+}
+vec2 sfNightAt(vec2 xz) { vec3 p = sfNightUV(xz); return texture2D(uNightTex, p.xy).rg * p.z; }
+vec2 sfNightLod(vec2 xz, float lod) { vec3 p = sfNightUV(xz); return textureLod(uNightTex, p.xy, lod).rg * p.z; }
 #endif
 `;

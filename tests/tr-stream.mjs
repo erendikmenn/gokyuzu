@@ -7,6 +7,7 @@ import { openGame, setPose, POSES } from '../tools/perf/lib.mjs';
 const port = Number(process.argv[2] || 5173);
 assert.ok(Number.isSafeInteger(port) && port > 0 && port < 65536);
 const mobile = process.argv.includes('--mobile');
+const night = process.argv.includes('--night');
 const browser = await chromium.launch({ headless: true, channel: 'chromium',
   args: ['--enable-gpu', '--mute-audio', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] });
 try {
@@ -19,8 +20,17 @@ try {
     if (r.status() >= 400) issues.push(r.status()+' '+path);
     if (path.startsWith('/assets/')) assets.push(path);
   });
-  await openGame(page, { base: 'http://127.0.0.1:'+port+'/', spawn: 'TR-AIR-ANK',
-    quality: mobile ? 'medium' : 'high', extra: '&map=tr&sim=main' });
+  await openGame(page, { base: 'http://127.0.0.1:'+port+'/', spawn: 'TR-LTAC-03R',
+    quality: mobile ? 'medium' : 'high',
+    extra: '&map=tr&sim=main&device='+(mobile ? 'phone' : 'desktop')+'&night='+(night ? 1 : 0) });
+  if (night) {
+    await page.waitForFunction(() => window.__gkNightGround?.state === 'loaded', null, { timeout: 45000 });
+    const n = await page.evaluate(() => window.__gkNightGround);
+    assert.equal(n.w, mobile ? 2048 : 4096);
+    const maps = assets.filter(p => p.endsWith('/night_lights.png'));
+    assert.deepEqual(maps, ['/assets/tr/terrain/'+(mobile ? 'packs/night/' : '')+'night_lights.png']);
+    console.log('PASS night atlas', n.w, n.h);
+  }
   const start = await page.evaluate(() => window.__game.readyAt);
   const sites = [
     ['anitkabir', 333053.30, 107620.16, 901.5, 'LTAC'],

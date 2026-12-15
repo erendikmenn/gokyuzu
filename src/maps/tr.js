@@ -167,6 +167,7 @@ export const MAP = {
   mapImage: 'tr-map', declination: 6.3,
   airportStreamRadius: 45000,
   landmarkStreamRadius: 36000,
+  nightAtlas: true,
   airportBases: { ltfm: oldAirfields, ltfj: oldAirfields, ltba: oldAirfields },
   defaultSpawns: { f16: 'TR-AIR-ANK', f22: 'TR-AIR-IZM', nf5: 'TR-AIR-IZM', kaan: 'TR-AIR-ANK', f35: 'TR-AIR-IZM',
     a320neo: 'TR-LTAC-03R', b737: 'TR-LTBJ-34R', uh60: 'TR-AIR-IST' },

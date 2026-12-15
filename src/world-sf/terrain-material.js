@@ -314,6 +314,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   const night = terrainMaterialState.night;
   if (night & 1) { m.defines.SF_NIGHT_LAND = 1; m.defines.SF_NIGHT_GAIN = '0.25'; }
   if (night & 2) m.defines.SF_NIGHT_WATER = '0.5';
+  if (night && shared.uNightInsets) m.defines.SF_NIGHT_ATLAS = 1;
   if (batch) m.defines.SF_GEO_ROW = batch.row;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, tile);

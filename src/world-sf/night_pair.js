@@ -17,6 +17,16 @@ export function nightPairError(meta, W, H) {
   const b = meta.box;
   if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) return 'box is not 4 finite numbers';
   if (!(b[2] > b[0] && b[3] > b[1])) return 'box is not ordered (minX, minZ, maxX, maxZ)';
+  if (meta.insetBoxes !== undefined) {
+    const tiles = meta.insetBoxes;
+    if (!Array.isArray(tiles) || tiles.length !== 3) return 'expected three night light insets';
+    for (const t of tiles) {
+      if (!Array.isArray(t) || t.length !== 4 || !t.every(Number.isFinite) ||
+          !(b[0] <= t[0] && t[0] < t[2] && t[2] <= b[2] && b[1] <= t[1] && t[1] < t[3] && t[3] <= b[3])) {
+        return 'invalid night light inset bounds';
+      }
+    }
+  }
   if (!nightSizeOk(W, H)) return `image ${W}x${H} is not a square power of two ${NIGHT_MIN}..${NIGHT_MAX}`;
   if (meta.size !== W) return `image ${W} px does not match size ${meta.size}`;
   return '';
