@@ -4,18 +4,23 @@
 // the pilot can already look and fly. Never allocate panels before the request.
 export async function preparePanels(displays, createDisplay, flight, world, nextFrame, upload, current, now = () => performance.now()) {
   const unique = new Set(Object.values(displays));
+  let reuse = false;
   for (const type of unique) {
-    await nextFrame();
+    if (!reuse) await nextFrame();
     if (!current()) return;
     const start = now();
     const display = createDisplay(type);
     if (display.draws) continue;
     display.update(0, flight, world, true);
-    // Use the remaining part of this refresh for a cheap page. Never batch
-    // uploads, and give a slow cold canvas (e.g. the map) its own time slot.
-    if (now() - start >= 3) await nextFrame();
+    // A cold canvas may use most of a refresh. Defer its upload in that
+    // case, but use the rest of the upload slot to start the next page
+    // when the driver returns quickly. At most one upload per refresh.
+    const deferred = reuse || now() - start >= 3;
+    if (deferred) await nextFrame();
     if (!current()) return;
+    const sent = now();
     upload(display.texture);
+    reuse = deferred && now() - sent < 1.5;
   }
 }
 

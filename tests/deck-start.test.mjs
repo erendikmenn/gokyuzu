@@ -33,6 +33,23 @@ steps.length = 0;
 frame = 0;
 await preparePanels(panels, create, pilot, scene, advance, upload, () => false, () => time++);
 assert.deepEqual(steps, [], 'no canvas allocation after cancellation');
+// Cold paint takes a full slot, but a cheap upload can leave enough of
+// the following refresh to begin work on a different panel.
+const cold = type => ({
+  texture:type, draws:0,
+  update() { steps.push([frame,type,'paint']); time+=6; }
+});
+frame = 0;
+await preparePanels(panels, cold, pilot, scene, advance, upload, () => true, () => time);
+assert.deepEqual(steps, [
+  [1,'pfd','paint'],[2,'pfd','upload'],[2,'nd','paint'],
+  [3,'nd','upload'],[3,'isis','paint'],[4,'isis','upload'],
+]);
+steps.length = 0;
+frame = 0;
+await preparePanels(panels,cold,pilot,scene,advance,upload,()=>frame<3,()=>time);
+assert.deepEqual(steps,[[1,'pfd','paint'],[2,'pfd','upload'],[2,'nd','paint']]);
+steps.length = 0;
 frame = 0;
 const textures=['a','b','c','d','e'];
 await prepareAtlases(textures, advance, upload, ()=>true, ()=>time);
