@@ -88,6 +88,16 @@ const CSS = `
 .gkh-fma span { font: 700 calc(12.5px * var(--s)) var(--gk-mono); padding: calc(3px * var(--s)) calc(10px * var(--s)); border-radius: calc(6px * var(--s)); color: var(--gk-dim); white-space: nowrap; }
 .gkh-fma span.v { color: #6fd8ff; background: rgba(111, 216, 255, .08); }
 .gkh-fma span.ap { color: #4be37a; border: 1px solid rgba(75, 227, 122, .6); }
+/* In landscape the entire top row belongs to touch controls. Keep the next row between the instrument tapes. */
+.gkh.gkh-touch-fma .gkh-fma { --room: min(var(--fma-right), var(--gkx-top-w, 100vw) / 2);
+  top: var(--fma-row); max-width: calc(var(--fma-left) + var(--room)); transform: translateX(min(-50%, calc(var(--room) - 100%)));
+  box-sizing: border-box; gap: 2px; padding-inline: 4px; }
+.gkh.gkh-touch-fma .gkh-fma span { padding-inline: min(3px, .35vw); white-space: nowrap; font-size: max(calc(12.5px * var(--s)), min(1.25vw, 10px)); }
+.gkh.gkh-touch-fma .gkh-fma span.nav { overflow: hidden; text-overflow: ellipsis; }
+.gkh.gkh-touch-fma .gkt { --gkx-top: calc(var(--fma-row) + var(--fma-space)); }
+.gkh.gkh-touch-fma .gka-chip-ask { top: calc(100% + var(--fma-space) + 12px); box-sizing: border-box;
+  max-width: min(248px, calc(var(--gkx-top-w, 100vw) - 36px)); padding-inline: 7px; }
+.gkh-touch-fma .gkt:has(.gkt-card.on) ~ .gka .gka-chip-ask { top: calc(100% + var(--fma-space) + 66px); }
 
 /* warnings */
 .gkh-warn { position: absolute; left: 50%; top: calc(50% - 236px * var(--s)); transform: translateX(-50%);
@@ -462,6 +472,8 @@ export function createHUD(container) {
   // ---------- layout ----------
   let s = 1, pscale = 1, dpr = 1, vw = 0, vh = 0, mapPx = MAP_DU, sysW = 0, sysH = 0;
   let touchInsets = null;                               // touch hook: { left, right, top, bottom } px kept free for the controls
+  let fmaActive = false, fmaSpace = 0;
+  const compactLandscape = () => !!touchInsets && compact() && vw > vh;
   const CS = 0.7;                                       // compact instrument scale (relative to s)
   const colBox = { L: null, R: null, T: null };         // compact column boxes in design units
   function colDu() {
@@ -525,6 +537,14 @@ export function createHUD(container) {
         c.width = Math.round(b.w * dpr); c.height = Math.round(b.h * dpr);
       }
       root.style.setProperty('--fma-top', `${Math.round(T.t + T.h + 4)}px`);
+      if (compactLandscape()) {
+        // Centre short labels. Shift long rows left only as far as needed to clear the altitude tape.
+        fmaSpace = Math.ceil(Math.max(32, 38 * s + 6));
+        root.style.setProperty('--fma-space', `${fmaSpace}px`);
+        root.style.setProperty('--fma-row', `${Math.round(Math.max(T.t + T.h, ti.top) + 4)}px`);
+        root.style.setProperty('--fma-right', `${Math.floor(Rr.l - vw / 2 - 8)}px`);
+        root.style.setProperty('--fma-left', `${Math.floor(vw / 2 - L.l - L.w - 8)}px`);
+      }
     }
     mapPx = Math.round(MAP_DU * pscale);
     mapCv.width = Math.round(mapPx * dpr); mapCv.height = Math.round(mapPx * dpr);
@@ -538,6 +558,8 @@ export function createHUD(container) {
   function positionTopStack() {
     let toastTop, warnTop;
     const ti = touchInsets;
+    const touchFma = fmaActive && compactLandscape() && view !== 'cockpit' && !cinematic;
+    setCls(root, 'gkh-touch-fma', touchFma);
     if ((view === 'cockpit' || cinematic || !visible) && ti) {
       // touch: the cockpit strip and the messages sit below the on-screen button row (at the top they covered its
       // buttons: the strip spans more than the gap between the left and right groups on a phone)
@@ -549,8 +571,8 @@ export function createHUD(container) {
       stripBar.style.top = '';
       toastTop = 66 * pscale; warnTop = toastTop + 62 * s;
     } else if (compact()) {
-      const fmaTop = parseFloat(root.style.getPropertyValue('--fma-top')) || 64 * s;
-      toastTop = fmaTop + 38 * s;
+      const fmaTop = parseFloat(root.style.getPropertyValue(touchFma ? '--fma-row' : '--fma-top')) || 64 * s;
+      toastTop = fmaTop + (touchFma ? fmaSpace : 38 * s);
       warnTop = toastTop + 64 * s;
     } else {
       toastTop = Math.min(12 * pscale, vh / 2 - 362 * s - 58 * s);
@@ -1271,7 +1293,12 @@ export function createHUD(container) {
     const ap = f.autopilot;
     const on = !!(ap && ap.on);
     const nav = navLine(f);
-    setCls(fma, 'on', on || !!nav);
+    const active = on || !!nav;
+    setCls(fma, 'on', active);
+    if (active !== fmaActive) {
+      fmaActive = active;
+      if (compactLandscape()) positionTopStack();
+    }
     if (!on && !nav) return;
     const parts = [];
     if (!on) { /* route guidance only */ } else if (category === 'helicopter') {

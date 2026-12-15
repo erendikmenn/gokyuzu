@@ -231,6 +231,12 @@ html.gk-touch .gka-chip-ask { position: absolute; top: calc(100% + 6px); left: 5
   background: linear-gradient(180deg, rgba(16, 26, 42, .94), rgba(6, 11, 20, .92)); border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 10px 28px rgba(0, 0, 0, .35); }
 html.gk-touch .gka-chip-q { flex: 0 0 100%; text-align: center; }
 html.gk-touch .gka-chip-yes, html.gk-touch .gka-chip-no { min-height: 36px; min-width: 88px; padding: 6px 16px; font-size: 13.5px; }
+@media (max-width: 640px) and (orientation: landscape) {
+  html.gk-touch .gka-chip-main { gap: 5px; padding-inline: 8px 4px; letter-spacing: .06em; }
+  html.gk-touch .gka-chip.off .gka-chip-dot { display: none; }
+  html.gk-touch .gka-chip.off .gka-chip-main { font-size: 10px; }
+  html.gk-touch .gka-chip.off .gka-chip-st { padding-inline: 3px; font-size: 9px; letter-spacing: .04em; }
+}
 `;
 
 const ARROW = '<svg class="gka-arrow" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M0 -15 L11 1 L4 1 L4 14 L-4 14 L-4 1 L-11 1 Z"/></svg>';
@@ -467,7 +473,9 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       if (r.left + r.width / 2 < W / 2) lo = Math.max(lo, r.right); else hi = Math.min(hi, r.left);
     }
     if (!rowBot) rowBot = 52;
-    const cw = chip.offsetWidth || 150, ch = chip.offsetHeight || 28;
+    // Use the button's intrinsic width. The chip can still carry the previous viewport's width cap after rotation.
+    const maxWidth = Math.max(120, Math.round(hi - lo - 12));
+    const cw = Math.min(chipMain.offsetWidth || 148, maxWidth) + 2, ch = chip.offsetHeight || 28;
     const below = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gkx-top')) || rowBot + 8;   // cards start here
     const tapes = document.querySelectorAll('.gkh-tape'), tape = tapes[2];
     let top = rowTop + (rowBot - rowTop - ch) / 2;
@@ -481,7 +489,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (key === placeKey) return;
     placeKey = key;
     chip.style.left = `${Math.round(left)}px`; chip.style.top = `${Math.round(top)}px`;
-    chip.style.maxWidth = `${Math.max(120, Math.round(hi - lo - 12))}px`;
+    chip.style.maxWidth = `${maxWidth}px`;
   }
   window.addEventListener('resize', () => { placeT = 0; });
 
