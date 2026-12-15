@@ -16,7 +16,7 @@ function box(g, x, y, w, h, color) {
 function label(g, value, x, y, size = 21, color = white, align = center) {
   if (color === glass) {
     g.save();
-    stroke(g, outline, 6);
+    stroke(g, outline, 11);
     g.textAlign = align;
     g.font = font(size);
     g.strokeText(String(value), x, y);
@@ -33,20 +33,20 @@ function clip(g, x, y, w, h) {
 
 function heading(g, cx, cy, heading, color, window) {
   const hud = color === glass;
-  stroke(g, color, hud ? 4 : 3);
+  stroke(g, color, hud ? 6 : 3);
   const centerDeg = Math.round(heading / 5) * 5;
   for (let i = -5; i <= 5; i++) {
     const angle = centerDeg + i * 5;
-    const x = cx + (angle - heading) * 9;
+    const x = cx + (angle - heading) * (hud ? 15 : 9);
     const big = !(angle % 10);
-    if (Math.abs(x - cx) < (hud ? 77 : 65) || Math.abs(x - cx) > 238) continue;
+    if (Math.abs(x - cx) < (hud ? 120 : 65) || Math.abs(x - cx) > (hud ? 336 : 238)) continue;
     line(g, x, cy - 3, x, cy - (big ? 15 : 10));
-    if (big) label(g, pad(wrap360(angle) / 10, 2), x, cy - 20, hud ? 32 : 24, color);
+    if (big) label(g, pad(wrap360(angle) / 10, 2), x, cy - 20, hud ? 50 : 24, color);
   }
-  const dx = hud ? 52 : 44, dy = hud ? 54 : 43;
+  const dx = hud ? 78 : 44, dy = hud ? 82 : 43;
   if (hud) box(g, cx - dx, cy - dy, 2 * dx, dy, '#0718247d');
   g.strokeRect(cx - dx, cy - dy, 2 * dx, dy - 1);
-  label(g, pad(Math.round(heading) % 360, 3), cx, cy - 10, hud ? 40 : 33, window);
+  label(g, pad(Math.round(heading) % 360, 3), cx, cy - (hud ? 16 : 10), hud ? 67 : 33, window);
 }
 
 function horizon(g, s, cyanLine, ppd, withFill) {
@@ -59,7 +59,7 @@ function horizon(g, s, cyanLine, ppd, withFill) {
     box(g, -400, 0, 800, 39, '#996843');
     box(g, -400, -40, 800, 40, '#247eb1');
   }
-  stroke(g, cyanLine, withFill ? 3 : cyanLine === outline ? 8 : 4);
+  stroke(g, cyanLine, withFill ? 3 : cyanLine === outline ? 13 : 6);
   const first = Math.floor(s.pitch / 5);
   for (let i = first - 5; i <= first + 5; i++) {
     const degree = i * 5;
@@ -249,22 +249,28 @@ function createGlass(env) {
   const cx = env.vw * .5, cy = env.vh * (env.opts.boresight ?? .42);
   const color = glass;
   const ppd = env.vh / (env.opts.fovDeg || 22);
+  // Fit the digits to the calibrated pane. Leave a clear window between the
+  // dark backplates so the horizon is legible over land, cloud and water.
+  const k = Math.min(1, env.vw / 1110), left = 117 * k, right = env.vw - 154 * k;
+  const span = Math.min(276, cx - 318 * k);
   return (g, s) => {
     g.save();
-    clip(g, cx - 255, 155, 510, 575);
+    clip(g, cx - span, 155, span * 2, 575);
     g.translate(cx, cy);
     horizon(g, s, outline, ppd, false);
     horizon(g, s, color, ppd, false);
     poly(g, [-110, 0, -46, 0, 0, 23, 46, 0, 110, 0], false);
-    stroke(g, outline, 11); g.stroke();
-    stroke(g, color, 5); g.stroke();
+    stroke(g, outline, 18); g.stroke();
+    stroke(g, color, 8); g.stroke();
     g.restore();
-    heading(g, cx, 95, s.hdg, color, color);
-    label(g, Math.round(s.ias), 101, 371, 51, color);
-    label(g, Math.round(s.alt), env.vw - 126, 371, 51, color);
-    label(g, 'KT', 101, 415, 29, color);
-    label(g, 'FT', env.vw - 126, 415, 29, color);
-    label(g, 'AGL  ' + Math.round(s.agl), cx, 900, 38, color);
+    heading(g, cx, 119, s.hdg, color, color);
+    box(g, left - 103 * k, 311, 206 * k, 104, '#07182470');
+    box(g, right - 140 * k, 311, 280 * k, 104, '#07182470');
+    label(g, Math.round(s.ias), left, 389, (s.ias < 999.5 ? 87 : 74) * k, color);
+    label(g, Math.round(s.alt), right, 389, 83 * k, color);
+    label(g, 'KT', left, 470, 49 * k, color);
+    label(g, 'FT', right, 470, 49 * k, color);
+    label(g, 'AGL  ' + Math.round(s.agl), cx, 900, 62 * k, color);
   };
 }
 
