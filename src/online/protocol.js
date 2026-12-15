@@ -9,6 +9,7 @@ export const PLANES = ['f16', 'f22', 'a320neo', 'b737', 'nf5', 'uh60', 'kaan', '
 export const MAP_IDS = ['ist', 'sf', 'tr'];
 export const TAG_PLANES = ['f16', 'f22', 'nf5', 'kaan', 'f35'];
 export const HZ = 15;
+export const TAG_ARC = 14;
 export const FRAME_BYTES = 36;
 export const FLAGS = { ground: 1, paused: 2, crashed: 4, reset: 8, light: 16, smoke: 32 };
 export const ENDPOINT = '/mp/v1';
