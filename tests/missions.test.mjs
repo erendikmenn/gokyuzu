@@ -17,7 +17,8 @@ const RUNWAYS = JSON.parse(readFileSync(new URL('../data/sf/runways.json', impor
 const REGION = JSON.parse(readFileSync(new URL('../data/sf/region.json', import.meta.url), 'utf8'));
 const ENDS = runwayEnds(RUNWAYS);
 const SPECS = {};
-for (const id of ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
+import { AIRCRAFT } from '../src/aircraft/registry.js';
+for (const { id } of AIRCRAFT) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 
 const rows = [];
 function check(name, ok, detail = '') { rows.push({ name, ok: !!ok, detail }); }
