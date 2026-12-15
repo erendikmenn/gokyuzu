@@ -58,6 +58,8 @@ export class OnlineSession {
   #hasFlight = false;
   #covered = false;
   #nextSend = 0;
+  #lastSend = -Infinity;
+  #idle = 0;
   #reset = 0;
   #out = new DataView(new ArrayBuffer(FRAME_BYTES));
   #incoming = frame();
@@ -214,10 +216,24 @@ export class OnlineSession {
   sendPose(flight, flags, now, display = false, red = false) {
     const ws = this.#socket;
     if (!this.online || !this.#hasFlight || !ws || now < this.#nextSend || ws.readyState !== 1 || ws.bufferedAmount > 4096) return;
+    // A parked or paused aircraft needs only a 2 Hz presence refresh. Keep
+    // the 15 Hz deadline for changes, takeoff, resets and active light games.
+    let idle = 0;
+    if (this.setup.mode === 'free' && !this.#reset) {
+      const v = flight.velocity;
+      if (flags & FLAGS.paused) idle = 1;
+      else if (flight.onGround && !flight.crashed && Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.z) < .2) idle = 2;
+    }
+    if (idle && idle === this.#idle && now - this.#lastSend < 500) return;
     const interval = 1000 / HZ;
     this.#nextSend = Math.max(now + interval * 0.75, this.#nextSend + interval);
     if (!encode(this.#out, flight, flags | (this.#reset ? FLAGS.reset : 0), display, red)) return;
-    try { ws.send(this.#out.buffer); if (this.#reset) this.#reset--; }
+    try {
+      ws.send(this.#out.buffer);
+      this.#lastSend = now;
+      this.#idle = idle;
+      if (this.#reset) this.#reset--;
+    }
     catch { this.interrupted(); }
   }
 
