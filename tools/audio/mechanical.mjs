@@ -17,6 +17,12 @@ try {
   for (const id of planes) {
     const page = await browser.newPage(phone ? { ...devices['iPhone 13'], viewport: { width: 844, height: 390 } } : {});
     const errors = [];
+    // On the phone this download occurs on demand. Hold the first short
+    // effect across a mute + unmute, well inside the normal late cutoff.
+    await page.route(/\/common\/gear_unlock\.(?:wav|m4a)(?:\?.*)?$/, async r => {
+      await new Promise(resolve => setTimeout(resolve, 130));
+      await r.continue();
+    }, { times: 1 });
     page.on('pageerror', (e) => errors.push(e.message));
     const target = new URL('/gk-audio-qa', base).href;
     await page.route(target, r => r.fulfill({ contentType: 'text/html', body:
@@ -98,6 +104,11 @@ try {
       // Run an immediate movement, before the mobile background preload.
       await step(3);
       points.idleMotor = layer('gear_motor').loaded;
+      audio.play('gearUnlock');
+      audio.setMuted(true);
+      audio.setMuted(false);
+      await step(8);
+      points.lateStart = count('gear_unlock');
       pilot.gearHandleDown = true;
       for (let i = 1; i <= 10; i++) { pilot.gear = i / 12; await step(); }
       points.earlyMotor = layer('gear_motor').loaded && layer('gear_motor').g > 0;
@@ -123,6 +134,59 @@ try {
       points.flapLevel = audio.debug().rmsDb;
       await step(12);
       points.flapStop = layer('flap_motor').g;
+      // A short reset can leave the model in the same place.
+      const before = shots().length;
+      audio.play('gearLockUp');
+      pilot.resets++;
+      Object.assign(pilot, { gear: 1, gearHandleDown: true, flaps: 0, flapsIndex: 0, slats: 0, onGround: true });
+      await step(4);
+      points.resetShots = shots().slice(before).map(s => s.name);
+      points.resetMotor = layer('gear_motor').g;
+      // Deliberately change the command while silent. Persisted and live
+      // states should agree. A resumed context must not replay the motion.
+      const firstMute = shots().length;
+      audio.setMuted(true);
+      points.muted = saved().muted;
+      pilot.speedbrake = 1;
+      pilot.spoilers = 1;
+      pilot.gear = .7;
+      audio.play('gearUnlock');
+      await step(2);
+      await wait(680);
+      points.suspended = audio.context.state;
+      audio.setMuted(false);
+      points.unmuted = saved().muted;
+      await step(4);
+      points.mutedShots = shots().slice(firstMute).map(s => s.name);
+      points.resumeMotor = layer('gear_motor').g;
+      audio.setPaused(true);
+      const paused = shots().length;
+      pilot.speedbrake = 0;
+      pilot.spoilers = 0;
+      pilot.gear = 1;
+      audio.play('gearLockDown');
+      await step(3);
+      await wait(670);
+      points.paused = audio.context.state;
+      audio.setPaused(false);
+      await step(4);
+      points.pauseShots = shots().slice(paused).map(s => s.name);
+      const beforeZero = shots().length;
+      audio.play('gearLockUp');
+      audio.setVolumes({ ambient: 0 });
+      await step(2);
+      audio.play('gearUnlock');
+      await step(2);
+      points.zeroShots = shots().slice(beforeZero).map(s => s.name);
+      audio.setVolumes({ ambient: 1 });
+      pilot.gear = .95;
+      await step(2);
+      const active = shots().at(-1);
+      audio.setPaused(true);
+      await wait(110);
+      points.cut = active?.name === 'gear_unlock' && active.end != null;
+      audio.setPaused(false);
+      await step(3);
       if (layer('apu')) {
         audio.setVolumes({ engine: 1 });
         pilot.onGround = true;
@@ -156,6 +220,15 @@ try {
     assert.ok(result.flap > 0 && result.flapLevel > -80);
     assert.equal(result.flapStop, 0);
     assert.equal(result.gearLoops, 1);
+    assert.equal(result.lateStart, 0);
+    assert.equal(result.resetMotor, 0);
+    assert.equal(result.resumeMotor, 0);
+    assert.equal(result.muted, true);
+    assert.equal(result.unmuted, false);
+    assert.equal(result.suspended, 'suspended');
+    assert.equal(result.paused, 'suspended');
+    assert.equal(result.cut, true);
+    for (const field of ['mutedShots', 'resetShots', 'pauseShots', 'zeroShots']) assert.deepEqual(result[field], [], field);
     if ('apuTail' in result) assert.equal(result.apuTail, true);
     assert.deepEqual(result.faults, []);
   }
