@@ -25,6 +25,7 @@ import * as THREE from 'three';
 import { band, clamp, db, sstep } from './util.js';
 import { approachGeometry, keepApproach, glideslopeDots } from '../flight/fixedwing-autopilot.js';
 import { detectDevice } from '../core/gpu-device.js';   // mobile hook: staged decoding on phones / tablets
+import { clearMechanics, updateMotion } from './mechanics.js';
 import { activeMap } from '../maps/index.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
 import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed } from './alert-prefs.js';
@@ -433,7 +434,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       id, profile, dir: id, emitters: {}, layers: [], alertLoops: {}, nodes: [], timers: [], ruleState: {}, co: {},
       voice: null, queue: [], shots: [], s: makeState(profile), P: null, idleN1: null, fuel0: 0, hist: new Float64Array(HIST * 4),
       histN: 0, histHead: 0, lastT: 0, crashT: -99, boomT: -99, touchT: -99, noseDone: true, bumpDist: 0, vsAir: 0,
-      gearSimEnd: 0, flapSimEnd: 0, canopySimEnd: 0, gearMov: false, gearMoveT: -9, flapT: -9, canopyT: -9,
+      canopySimEnd: 0, gearMoveT: -9, flapT: -9, canopyT: -9,
       retardNext: 0, firstUpdate: true, apOn: null, lights: null, last: {},
       systems: [], sysLoops: {}, ended: {}, graceUntil: 0, fcuValid: false,
     };
@@ -554,7 +555,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       cockpit: false, view: 'exterior', t: 0, dt: 0,
       eng: Array.from({ length: nE }, (_, i) => ({ i, n1: 0, n1s: 0, pow: 0, ab: 0, rev: 0, on: 0 })),
       n1: 0, n1s: 0, pow: 0, ab: 0, rev: 0, thr: 0, tas: 0, ias: 0, mach: 0, qn: 0, gs: 0, vs: 0, agl: 1e4, g: 1,
-      onGround: 0, gear: 1, flaps: 0, flapsIndex: 0, flapsCount: 0, spoilers: 0, speedbrake: 0, brakes: 0, canopy: 0,
+      onGround: 0, gear: 1, flaps: 0, slats: 0, flapsIndex: 0, flapsCount: 0, spoilers: 0, speedbrake: 0, brakes: 0, canopy: 0,
       gearMoving: 0, flapMoving: 0, canopyMoving: 0, rotor: 0, collective: 0, torque: 0, stalled: false, dead: false,
       w: { stall: false, overspeed: false, gear: false, bank: false, sinkRate: false, pullUp: false },
       wHas: {},
@@ -618,8 +619,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     s.agl = num(f.agl, num(f.altitude, 1e4));
     s.g = num(f.gForce, 1);
     s.onGround = f.onGround ? 1 : 0;
-    s.gear = clamp(num(f.gear, p.mech?.gear === false ? 1 : 1));
+    s.gear = clamp(num(f.gear, 1));
     s.flaps = clamp(num(f.flaps, vis ? num(vis.flaps) : 0));
+    s.slats = clamp(num(f.slats, vis ? num(vis.slats) : 0));
     s.flapsIndex = num(f.flapsIndex);
     s.flapsCount = Array.isArray(f.spec?.flapDetents) ? f.spec.flapDetents.length : 0;
     s.spoilers = clamp(num(f.spoilers, vis ? num(vis.spoilers) : 0));
@@ -673,8 +675,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       : !s.onGround && s.rotor > 0.3 && s.rotor < 0.93);
     s.vrs = !!w.vrs && !s.dead;
     s.overtorque = !!w.overtorque && !s.dead;
-    s.gearMoving = I.gearMov || s.t < I.gearSimEnd ? 1 : 0;
-    s.flapMoving = s.t - I.flapT < 0.25 || s.t < I.flapSimEnd ? 1 : 0;
+    s.gearMoving = s.flapMoving = 0;
     s.canopyMoving = s.t - I.canopyT < 0.2 || s.t < I.canopySimEnd ? 1 : 0;
     return s;
   }
@@ -1023,35 +1024,11 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const air = I.emitters.air;
     const now = s.t;
     if (!P) return;
-    if (I.teleport) { I.teleport = false; I.noseDone = true; return; }   // reset / respawn: no transition sounds
+    if (I.teleport) { I.teleport = false; I.apOn = s.apOn; return; }   // reset / respawn: no transition sounds
     // crash
     if (s.dead && !P.dead && now - I.crashT > 1) { I.crashT = now; shot(I, 'crash', { ext: 1.4, int: 1.2 }); }
     if (s.dead && !P.dead) { stopApDisc(I); stopVoice(I); }               // a crash silences every alert
     if (s.dead) return;
-    // gear
-    if (mech.gear !== false) {
-      const gci = mech.gearClunkInt ?? 0.8;
-      const dg = s.gear - P.gear;
-      if (Math.abs(dg) > 0.5) {                                   // instantaneous (no animation): play a nominal sequence
-        shot(I, 'gearUnlock', { ext: 0.6, int: gci * 0.8 });
-        const T = mech.gearSeconds ?? 6;
-        I.gearSimEnd = now + T;
-        const down = s.gear > P.gear;
-        I.timers.push({ t: now + T, fn: () => shot(I, down ? 'gearLockDown' : 'gearLockUp', { ext: 0.7, int: gci }) });
-      } else if (Math.abs(dg) > 1e-4) {
-        if (!I.gearMov) { I.gearMov = true; shot(I, 'gearUnlock', { ext: 0.6, int: gci * 0.8 }); }
-        I.gearMoveT = now;
-      } else if (I.gearMov && (s.gear <= 0.002 || s.gear >= 0.998 || now - I.gearMoveT > 0.6)) {
-        I.gearMov = false;
-        if (s.gear >= 0.998) shot(I, 'gearLockDown', { ext: 0.7, int: gci });
-        else if (s.gear <= 0.002) shot(I, 'gearLockUp', { ext: 0.7, int: gci });
-      }
-    }
-    // flaps
-    const df = s.flaps - P.flaps;
-    if (Math.abs(df) > 0.2) I.flapSimEnd = now + 1 + 5 * Math.abs(df);
-    else if (Math.abs(df) > 0.03 * dt) I.flapT = now;           // ignore tiny automatic trims (fighter LEFs)
-    if (mech.flapLever && s.flapsIndex !== P.flapsIndex) shot(I, 'flapLever', { ext: 0, int: 0.8 });
     // canopy
     if (mech.canopy) {
       const dc = s.canopy - P.canopy;
@@ -1290,6 +1267,15 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const I = inst;
     if (!ctx || !I || !flight) return;
     if (ctx.state !== 'running') return;          // suspended (idle, hidden tab, not yet allowed): nothing is heard
+    // A worker reset increments the counter before its new snapshot arrives.
+    // Never compare the previous flight's last frame with the new first one.
+    if (opts.resetting) return;
+    if (I.flightRef !== flight || I.resetCount !== flight.resets) {
+      I.resetCount = flight.resets;
+      I.teleport = !!I.P;
+      I.histN = 0;
+      I.visT = undefined;
+    }
     dt = clamp(num(dt, 0.016), 0.001, 0.1);
     const now = ctx.currentTime;
     const cam = opts.camera || defaultCamera;
@@ -1449,6 +1435,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
 
     // --- layers
+    if (I.teleport || !I.P || s.dead) {
+      clearMechanics(I);
+      s.canopyMoving = 0;
+    } else updateMotion(I, s, I.P, shot);
     const volE = vol.engine * vol.engine, volA = vol.ambient * vol.ambient;
     for (const L of I.layers) {
       const def = L.def;
@@ -1487,7 +1477,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
     // remember the previous state
     const P = I.P || (I.P = { eng: s.eng.map(() => ({ ab: 0 })) });
-    P.gear = s.gear; P.flaps = s.flaps; P.flapsIndex = s.flapsIndex; P.canopy = s.canopy; P.speedbrake = s.speedbrake;
+    P.gear = s.gear; P.flaps = s.flaps; P.slats = s.slats; P.flapsIndex = s.flapsIndex; P.canopy = s.canopy; P.speedbrake = s.speedbrake;
     P.spoilers = s.spoilers; P.rev = s.rev; P.onGround = s.onGround; P.dead = s.dead; P.mach = s.mach;
     for (const e of s.eng) P.eng[e.i].ab = e.ab;
     if (I.firstUpdate) { I.firstUpdate = false; I.apOn = !!(flight.autopilot && flight.autopilot.on); }
