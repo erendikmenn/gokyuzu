@@ -31,9 +31,10 @@ export function createRefuel({state, scene, loader, hud, camera, navMap, navRout
   let art, flight=state.view, resets=flight.resets;
   let trip=null, loading=false, last=0, generation=0, receipt=false, delivered=0;
   const time = () => flight.visual?.time;
-  const blocked = () => state.mission || state.duel || state.online?.tag || state.paused ||
+  const unavailable = () => state.def.spec.category !== 'fighter' || state.mission || state.duel || state.online?.tag;
+  const blocked = () => unavailable() || state.paused ||
     state.helpVisible || state.warming || state.halted || state.leaving || navMap.isOpen || state.simHost.resetting;
-  const challenge = () => state.ffc?.tracked || state.ffc?.entries?.some(e => e.status === 'run');
+  const challenge = () => state.ffc?.tracked || state.ffc?.entries?.some(e => e.status === 'run' || e.status === 'armed');
   const flying = () => flight && !flight.onGround && !flight.crashed && flight.agl>80;
   const message = (s, ms=2800) => hud.showMessage(s,ms);
   function detach() {
@@ -57,7 +58,8 @@ export function createRefuel({state, scene, loader, hud, camera, navMap, navRout
   function toggle() {
     if (blocked() || !state.readyAt) return;
     if (loading || trip) {
-      if (!receipt) message('İkmal talebi iptal edildi',1800);
+      if (receipt && delivered === null) return;
+      if (!receipt) message('İkmal iptal edildi',1000);
       detach();
       return;
     }
@@ -71,7 +73,11 @@ export function createRefuel({state, scene, loader, hud, camera, navMap, navRout
     art.load().then(() => {
       if (!same(id)) return;
       loading = false;
-      if (!flying() || challenge()) return;
+      if (!flying() || challenge() || unavailable()) {
+        detach();
+        if (!unavailable() && !flight.crashed) message('İkmal için serbest uçuşta yüksel');
+        return;
+      }
       trip=startMeeting(flight,navRoute,state.world);
       if (!trip) return message('Tanker için haritada yeterli mesafe yok');
       last=time();
@@ -96,14 +102,17 @@ export function createRefuel({state, scene, loader, hud, camera, navMap, navRout
       if (!state.touch.active) message('İkmal provası tamamlandı · Sınırsız yakıt',3600);
       return;
     }
-    const id=generation, before=flight.fuel;
+    const id=generation, before=flight.fuel, used=state.refuelUsed;
+    delivered=null;
     state.refuelUsed=true;
-    flight.command('refill');
+    const accepted=flight.command('refill');
     // Worker predictions don't carry the reward. Check the published model.
     state.simHost.afterSync(() => {
       if (!same(id)) return;
       const capacity=state.def.spec.mass.fuelCapacity;
-      if (flight.fuel < capacity*.995) {
+      if (accepted===false || !Number.isFinite(flight.fuel) || flight.fuel < capacity*.995 ||
+          (before < capacity-.01 && flight.fuel <= before)) {
+        state.refuelUsed=used;
         detach();
         return message('İkmal gerçekleşmedi. Tekrar isteyebilirsin.');
       }
@@ -113,9 +122,14 @@ export function createRefuel({state, scene, loader, hud, camera, navMap, navRout
   }
 
   function update() {
-    if (state.view!==flight || flight.resets!==resets) reset();
+    if (state.view!==flight) {
+      // A replaced view can be a restored flight. Keep its unranked flag.
+      detach();
+      flight=state.view;
+      resets=flight.resets;
+    } else if (flight.resets!==resets) reset();
+    if ((loading || trip) && (flight.crashed || flight.onGround || unavailable())) detach();
     const visible = !blocked() && !state.ffc?.panel?.isOpen && hud.mode!=='off';
-    if ((loading || trip) && (flight.crashed || flight.onGround)) detach();
     if (trip) {
       const now=time();
       const dt=Number.isFinite(now-last) && !state.paused && !state.warming ? now-last : 0;
@@ -125,7 +139,7 @@ export function createRefuel({state, scene, loader, hud, camera, navMap, navRout
         if (phase==='complete' && !receipt) award();
         if (trip) art.update(trip.state,dt,camera,hud.mode!=='off');
       } else {
-        if (phase==='expired') message('GÖK-01 ayrıldı · Yeniden ikmal isteyebilirsin');
+        if (phase==='expired' || phase==='cancelled') message('GÖK-01 ayrıldı · Yeniden ikmal isteyebilirsin');
         detach();
       }
     }

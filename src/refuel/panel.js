@@ -151,7 +151,7 @@ export function createPanel(hud, request) {
     if (root.hidden === visible) { root.hidden = !visible; nextLayout=0; }
     if (!visible) return;
     layout();
-    const active = !!s || loading, done=s?.status==='complete';
+    const active = !!s || loading, pending=delivered===null, done=s?.status==='complete' && !pending;
     const key = +active + 2*Number(done) + 4*Number(small) + 8*Number(!!practice);
     if (lastKey !== key) {
       lastKey=key;
@@ -169,12 +169,12 @@ export function createPanel(hud, request) {
     const pct = Math.floor((s?.progress || 0)*100);
     bar.style.transform='scaleX('+(pct/100)+')';
     if (small) {
-      write(title,done ? (practice ? 'PROVA' : 'DOLU') : 'İPTAL');
+      write(title,pending ? 'İKMAL' : done ? (practice ? 'PROVA' : 'DOLU') : 'İPTAL');
       write(detail,loading ? '···' : done && delivered>0 ? '+'+delivered : '%'+pct);
     } else {
-      write(title,loading ? 'GÖK-01' : done ? 'İKMAL TAMAM' :
+      write(title,loading || pending ? 'GÖK-01' : done ? 'İKMAL TAMAM' :
         s.captured ? 'GÖK-01 · İKMAL' : 'GÖK-01 · '+formatDistance(s.distance));
-      write(detail,loading ? 'Tanker hazırlanıyor' : done ?
+      write(detail,loading ? 'Tanker hazırlanıyor' : pending ? 'Depo kontrol ediliyor' : done ?
         (practice?'Prova tamamlandı':delivered>0?'+'+delivered.toLocaleString('tr-TR')+' kg · Depo doldu':'Depo doldu') :
         s.captured ? 'Halkada kal · %'+pct : (practice ? 'Prova · Halkaya gir' : 'Turkuaz halkaya gir'));
     }

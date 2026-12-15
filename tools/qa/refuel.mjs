@@ -2,6 +2,7 @@
 // node tools/qa/refuel.mjs http://127.0.0.1:8000/ [--aircraft kaan] [--phone]
 //   [--webkit] [--sim worker|thread] [--fdm js|wasm] [--unlimited] [--shots dir]
 //   [--ground] [--night] [--cockpit] [--city ANK|IZM|IST] [--route]
+//   [--receipt normal|denied|stale]  Simulate a rejected command or delayed reply.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +14,9 @@ const arg = (key, alt) => flag(key) ? opts[opts.indexOf('--' + key) + 1] : alt;
 const ac = arg('aircraft', 'kaan'), sim = arg('sim', 'worker'), fdm = arg('fdm', 'js');
 const phone = flag('phone'), ground = flag('ground'), unlimited = flag('unlimited'), shots = arg('shots');
 const route = flag('route'), city = arg('city', 'ANK'), wk = flag('webkit');
+const receipt = arg('receipt','normal');
+assert.ok(['normal','denied','stale'].includes(receipt));
+if (receipt !== 'normal') assert.ok(!route && !unlimited && !ground);
 const passenger = ['a320neo','b737','uh60'].includes(ac);
 const base = new URL(opts[0] && !opts[0].startsWith('-') ? opts[0] : 'http://127.0.0.1:8000/');
 assert.ok(['ANK','IZM','IST'].includes(city));
@@ -76,10 +80,20 @@ try {
   await ready();
   if (!passenger) await page.waitForFunction(() => !!window.__game.refuel);
   // Observe actual commands and map draws. Never step or reposition a plane.
-  await page.evaluate(() => {
+  await page.evaluate(receipt => {
     const g=window.__game, view=g.view, send=view.command, set=g.navMap.setRefuelOverlay;
     window.qaCount=0; window.qaMapCalls=0; window.qaOverlay=false;
-    view.command=function(...a) { if (a[0]==='refill') window.qaCount++; return send.apply(this,a); };
+    view.command=function(...a) {
+      if (a[0]==='refill') {
+        window.qaCount++;
+        if (receipt==='denied') return false;
+        if (receipt==='stale') {
+          const sync=g.simHost.afterSync;
+          g.simHost.afterSync=fn=>{ window.qaLate=fn; g.simHost.afterSync=sync; };
+        }
+      }
+      return send.apply(this,a);
+    };
     g.navMap.setRefuelOverlay=function(fn) {
       window.qaOverlay=!!fn;
       return set.call(this,!fn ? null : (...args) => {
@@ -87,7 +101,7 @@ try {
         return fn(...args);
       });
     };
-  });
+  },receipt);
   const start = await snapshot();
   assert.deepEqual([start.ac,start.sim,start.fdm,start.ground],[ac,sim,fdm,ground]);
   assert.deepEqual(loaded,[]);
@@ -150,27 +164,42 @@ try {
       const hold = await snapshot();
       assert.ok(hold.progress < 1 && !hold.requests && !hold.used);
       await photo('hold');
-      await page.waitForFunction(() => window.__game.refuel.meeting?.status === 'complete');
-      if (!unlimited) await page.waitForFunction(f => window.__game.view.fuel > f,hold.fuel);
-      const done = await snapshot();
-      await photo('complete');
-      assert.equal(done.requests,unlimited ? 0 : 1);
-      assert.equal(done.used,!unlimited);
-      assert.ok(!done.crashed && done.progress === 1 && done.fuel >= done.capacity*.995);
-      assert.ok(done.elapsed-hold.elapsed > 3 && done.elapsed-hold.elapsed < 5);
-      await page.waitForFunction(() => !window.__game.refuel.active);
-      const end = await snapshot();
-      assert.ok(!end.visible && !end.overlay && !end.crashed);
-      assert.equal(end.requests,done.requests);
-      assert.equal(end.practice,!unlimited);
+      if (receipt==='denied') {
+        await page.waitForFunction(() => window.qaCount>0 && !window.__game.refuel.active);
+        const off=await snapshot();
+        assert.ok(!off.visible && !off.used && !off.practice && off.fuel <= hold.fuel);
+        assert.equal(off.requests,1);
+      } else if (receipt==='stale') {
+        await page.waitForFunction(() => !!window.qaLate);
+        assert.doesNotMatch(await button.innerText(), /DOLU|TAMAM|doldu/);
+        await reset();
+        await page.evaluate(() => window.qaLate());
+        const off=await snapshot();
+        assert.ok(!off.used && !off.practice && !off.active);
+        assert.equal(off.requests,1);
+      } else {
+        await page.waitForFunction(() => window.__game.refuel.meeting?.status === 'complete');
+        if (!unlimited) await page.waitForFunction(f => window.__game.view.fuel > f,hold.fuel);
+        const done = await snapshot();
+        await photo('complete');
+        assert.equal(done.requests,unlimited ? 0 : 1);
+        assert.equal(done.used,!unlimited);
+        assert.ok(!done.crashed && done.progress === 1 && done.fuel >= done.capacity*.995);
+        assert.ok(done.elapsed-hold.elapsed > 3 && done.elapsed-hold.elapsed < 5);
+        await page.waitForFunction(() => !window.__game.refuel.active);
+        const end = await snapshot();
+        assert.ok(!end.visible && !end.overlay && !end.crashed);
+        assert.equal(end.requests,done.requests);
+        assert.equal(end.practice,!unlimited);
+        console.log('transfer',JSON.stringify({elapsed:done.elapsed,before:hold.fuel,after:done.fuel,commands:end.requests}));
+      }
       assert.deepEqual(loaded,['gok01_lod.glb','gok01.glb']);
-      console.log('transfer',JSON.stringify({elapsed:done.elapsed,before:hold.fuel,after:done.fuel,commands:end.requests}));
       await reset();
     }
   }
   assert.deepEqual(errors,[]);
   console.log('PASS',ac,sim,fdm,wk?'WebKit':'Chromium',phone?'touch':'keyboard',
-    passenger?'excluded':ground?'ground':route?'route':unlimited?'practice':'refill',loaded);
+    passenger?'excluded':ground?'ground':route?'route':unlimited?'practice':'refill',receipt,loaded);
 } catch (error) {
   await photo('failure');
   console.error(await snapshot().catch(()=>null),loaded,errors);
