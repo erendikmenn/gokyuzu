@@ -197,12 +197,12 @@ export class OnlineSession {
 
   noteReset() { this.#reset = true; }
 
-  sendPose(flight, flags, now) {
+  sendPose(flight, flags, now, display = false) {
     const ws = this.#socket;
     if (!this.online || !this.#hasFlight || !ws || now < this.#nextSend || ws.readyState !== 1 || ws.bufferedAmount > 4096) return;
     const interval = 1000 / HZ;
     this.#nextSend = Math.max(now + interval * 0.75, this.#nextSend + interval);
-    if (!encode(this.#out, flight, flags | (this.#reset ? FLAGS.reset : 0))) return;
+    if (!encode(this.#out, flight, flags | (this.#reset ? FLAGS.reset : 0), display)) return;
     try { ws.send(this.#out.buffer); this.#reset = false; }
     catch { this.interrupted(); }
   }

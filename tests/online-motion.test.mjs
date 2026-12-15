@@ -33,7 +33,14 @@ assert.equal(s.vx, plane.velocity.x);
 assert.equal(s.vz, plane.velocity.z);
 assert.equal(s.flags, FLAGS.paused);
 assert.ok(Math.abs(s.qy + 0.6) < 0.00002);
-assert.ok(Math.abs(s.gear - 0.5) < 0.003);
+assert.ok(Math.abs(s.gear - 0.5) < 0.004);
+assert.equal(s.display, false);
+for (const gear of [0, 0.25, 0.5, 0.75, 1]) for (const display of [true, false]) {
+  const copy = new DataView(v.buffer.slice(0)), out = frame();
+  assert.ok(encode(copy, { ...plane, visual: { gear } }, 0, display) && decode(copy, out));
+  assert.equal(out.display, display);
+  assert.ok(Math.abs(out.gear - gear) < 0.004);
+}
 assert.equal(s.agl, 2800);
 const initial = { ...s };
 for (const breakFrame of [
