@@ -291,11 +291,11 @@ const CSS = `
 .pf-blade { fill: none; stroke: rgba(190, 220, 255, .7); stroke-width: 1.6; stroke-linecap: round; }
 .pf-hub { fill: rgba(190, 220, 255, .8); }
 
-/* ---------- aircraft cards: one even 3 × 2 grid ---------- */
+/* ---------- aircraft cards: two rows, including the display jets ---------- */
 .gkm-cards { margin-top: calc(28 * var(--u1)); min-width: 0; }
 .gkm-cards-h { display: flex; align-items: baseline; gap: calc(12 * var(--u1)); margin: 0 0 calc(10 * var(--u1)); }
 .gkm-cards-h .gkm-n { color: var(--gk-faint, rgba(208, 222, 240, .45)); letter-spacing: .12em; }
-.gkm-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(14 * var(--u1)); max-width: calc(780 * var(--u1)); }   /* (wide screens: not taller than the column) */
+.gkm-row { display: grid; grid-template-columns: repeat(var(--fleet-cols, 4), minmax(0, 1fr)); gap: calc(14 * var(--u1)); max-width: calc(780 * var(--u1)); }
 .gkm-card { position: relative; display: block; text-align: left; padding: 0; overflow: hidden; cursor: pointer; min-width: 0;
   border-radius: calc(12 * var(--u1)); border: 1px solid rgba(255, 255, 255, .1); background: #0d1626;
   transition: border-color .2s, box-shadow .2s, background .2s; outline: none; }
@@ -730,6 +730,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     el('div', 'gkm-h', ch, 'Uçak seç');
     el('div', 'gkm-h gkm-n', ch, `${list.length} uçak`);
     const row = el('div', 'gkm-row', cardsWrap);
+    row.style.setProperty('--fleet-cols', String(Math.max(3, Math.ceil(list.length / 2))));
     row.setAttribute('role', 'radiogroup');
     row.setAttribute('aria-label', 'Uçak');
     const cards = list.map((a, i) => {

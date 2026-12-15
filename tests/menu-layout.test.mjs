@@ -1,6 +1,6 @@
 // Main menu layout (src/ui/menu.js, src/ui/touch-menu.js): on desktop (1280–2560) and phones (portrait, landscape),
 // on both maps, by day and by night, no text or card overlaps another or is cut by the screen or a box that does not
-// scroll (bounding-box check: tools/qa/menu-layout.mjs). Also the menu's keys (←/→, ↑/↓, 1–6, F1, Enter) and the
+// scroll (bounding-box check: tools/qa/menu-layout.mjs). Also the menu's keys (←/→, ↑/↓, 1–8, F1, Enter) and the
 // "Gündüz / Gece" choice. Starts its own dev server (tools/serve.mjs, no network: missing pictures show the planform
 // fallback); needs Playwright's Chromium (skipped with a note when it is not installed).
 // Run: node tests/menu-layout.test.mjs
@@ -29,8 +29,8 @@ try { browser = await chromium.launch(); } catch (e) {
 }
 
 const port = 5400 + Math.floor(Math.random() * 500);
-const server = spawn(process.execPath, [path.join(REPO, 'tools/serve.mjs'), String(port)], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'] });
-const base = `http://localhost:${port}/`;
+const server = spawn(process.execPath, [path.join(REPO, 'tools/serve.mjs'), String(port), '--loopback'], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'] });
+const base = `http://127.0.0.1:${port}/`;
 const stop = () => { try { server.kill(); } catch { /* gone */ } };
 process.on('exit', stop);
 for (let i = 0; i < 100; i++) {
@@ -49,10 +49,11 @@ try {
         issues.slice(0, 4).map((x) => `${x.kind} ${x.a} × ${x.b} (${x.px})`).join(' | '));
       if (page.hintHits) check(`quality hint ${map} ${vp.id}: over nothing`, page.hintHits.length === 0, page.hintHits.join(', '));
       if (!vp.touch && vp.id === 'desk-1440') {
-        // a 3 × 2 grid: two rows of three cards of one size
+        // Two rows of four, with enough room left for the streak / mission strip.
         const g = await page.evaluate(() => [...document.querySelectorAll('.gkm-card')].map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.width)]; }));
         const tops = [...new Set(g.map((x) => x[0]))], widths = new Set(g.map((x) => x[1]));
-        check(`cards ${map}: one even grid (3 per row, same width)`, g.length === 6 && tops.length === 2 && widths.size === 1, JSON.stringify(g));
+        check(`cards ${map}: one even grid (4 per row, same width)`, g.length === 8 && tops.length === 2 && widths.size === 1 &&
+          tops.every(top => g.filter(([y])=>y===top).length===4), JSON.stringify(g));
         const cred = await page.evaluate(() => { const c = document.querySelector('.gkm-credit'); const r = c && c.getBoundingClientRect(); return c && r.height > 4 && r.bottom <= innerHeight && /OpenStreetMap/.test(c.textContent); });
         check(`credit line ${map}: on screen with the OpenStreetMap attribution`, cred);
       }
@@ -83,6 +84,10 @@ try {
   check('key ←: previous aircraft', (await st()).ac === 0);
   await page.keyboard.press('Digit6');
   check('key 6: sixth aircraft', (await st()).ac === 5);
+  for (const [key,id] of [['Digit7','kaan'],['Digit8','f35']]) {
+    await page.keyboard.press(key);
+    check(key+' selects '+id, await page.locator('.gkm-card[aria-checked="true"]').getAttribute('data-id') === id);
+  }
   await page.keyboard.press('Digit1');
   const s0 = await st();
   await page.keyboard.press('ArrowDown');
