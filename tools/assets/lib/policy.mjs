@@ -52,7 +52,7 @@ const BASE_FAMILIES = [
 /** The policy key of converted GLBs (textures.mjs) covers these: San Francisco's families, as before the other maps. */
 export const POLICY_FAMILIES = BASE_FAMILIES;
 /** Every other map's airports and landmarks (src/maps/index.js, CONTRACTS-IST.md §3): San Francisco's settings. */
-export const MAP_FAMILIES = ['ist'].flatMap((m) => [
+export const MAP_FAMILIES = ['ist', 'tr'].flatMap((m) => [
   { id: `airports-${m}`, dir: `assets/${m}/airports`, depth: 1, profile: () => 'world', share: true },
   { id: `landmarks-${m}`, dir: `assets/${m}/landmarks`, depth: 1, profile: () => 'world' },
 ]);

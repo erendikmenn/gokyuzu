@@ -19,3 +19,17 @@ The download step uses anonymous public data. It requests only the windows and o
 - [Copernicus DEM GLO-90 and GLO-30](https://registry.opendata.aws/copernicus-dem/), public English-language licence and notice as for the İstanbul layer. Reprojected and resampled for game terrain.
 - [ESA WorldCover Sentinel-2 annual RGBNIR composite](https://registry.opendata.aws/esa-worldcover-vito-composites/), 2021 v200, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Colour grading and mipmaps for this game.
 - [OurAirports](https://ourairports.com/data/) airport dataset, public domain. Cross-check for runway lengths and identifiers, superseded when it conflicts with the local survey.
+
+## Airfields
+
+Ankara Esenboğa and İzmir Adnan Menderes use the existing game airport renderer. Runways follow OSM pavement ends, with end heights checked against DHMİ’s [Ankara](https://www.dhmi.gov.tr/AIPDocuments/LT_AD_2_LTAC_ADC_en.pdf) and [İzmir](https://www.dhmi.gov.tr/AIPDocuments/LT_AD_2_LTBJ_ADC_en.pdf) aerodrome charts. This is an approximation for the simulator. The finished layer uses the same shared airport materials and collision shapes as the other maps.
+
+```sh
+python tools/geo/tr/airfields.py
+for code in ltac ltbj
+do
+  GEO_REGION=tr blender --factory-startup -b --python-exit-code 1 -P blender/airports/build_buildings.py -- "$code"
+done
+node tools/assets/textures.mjs --only assets/tr/airports
+node tests/tr-airports.test.mjs
+```
