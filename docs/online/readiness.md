@@ -1,5 +1,7 @@
 # Online mode: infrastructure readiness
 
+For the current staging implementation, private rooms, tests and capacity estimates, see [Private online flights](rooms.md). The assessment below is historical.
+
 Research only. No product code, cloud resource or setting was changed. Written 2026-09-27 for the question "How ready
 is our infrastructure for online mode?" (see each other flying, later air combat, maybe paid).
 
