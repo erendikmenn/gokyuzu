@@ -193,6 +193,28 @@ async function check(name, browsers) {
       assert.equal(self.status, 'online');
     }
     assert.equal(a.own, 0); assert.equal(b.own, 1);
+    if (name === 'regional') {
+      await host.waitForFunction(() => window.__game.refuel?.key === 'F4');
+      const bindings = await host.evaluate(() => window.__game.input.bindings.map(row => row.keys));
+      assert.ok(bindings.includes('F2') && bindings.includes('F4'),bindings.join(','));
+      await host.keyboard.press('F2');
+      await host.waitForFunction(() => window.__game.online.drawerOpen);
+      await host.keyboard.press('F4');
+      assert.equal(await host.evaluate(() => window.__game.refuel.active), false);
+      await host.keyboard.press('F2');
+      await host.keyboard.press('F4');
+      await host.waitForFunction(() => window.__game.refuel.meeting?.routed);
+      assert.ok(await host.evaluate(() => window.__game.fuelUnlimited && !window.__game.online.drawerOpen));
+      assert.equal(await guest.evaluate(() => window.__game.refuel?.active), false);
+      await host.keyboard.press('F4');
+      assert.equal(await host.evaluate(() => window.__game.refuel.active), false);
+      await guest.locator('[data-qa=refuel]').tap();
+      await guest.waitForFunction(() => window.__game.refuel.meeting?.routed);
+      await guest.locator('[data-qa=refuel]').tap();
+      assert.equal(await guest.evaluate(() => window.__game.refuel.active), false);
+    } else if (name === 'tag') {
+      await all(async p => assert.equal(await p.evaluate(() => !!window.__game.refuel),false));
+    }
     if (await guest.evaluate(() => window.__game.build?.target === 'staging')) {
       const clear = await guest.evaluate(() => {
         const stamp = [...document.body.children].find((el) => el.textContent.startsWith('STAGING · '));

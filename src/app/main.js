@@ -240,7 +240,7 @@ let missionMod = null, landing = null, landingP = null;
 let ffc = null, ffcLoading = false;
 function flightShortcuts() {
   const rows = [];
-  if (state.refuel) rows.push({ keys:'F2', touch:'İKMAL', label:'Havada ikmal iste veya talebi iptal et' });
+  if (state.refuel) rows.push({ keys:state.refuel.key, touch:'İKMAL', label:'Havada ikmal iste veya talebi iptal et' });
   if (ffc) rows.push({ keys:'Enter', touch:'GÖREV', label:'Serbest uçuş görevleri listesini aç veya kapat' });
   input.setExtraBindings(rows);
 }
@@ -1189,7 +1189,8 @@ input.on('mute', () => { const m = audio.toggleMute ? audio.toggleMute() : audio
 input.on('help', () => { state.helpVisible = !state.helpVisible; hud.showHelp(input.bindings, state.helpVisible); });
 input.on('menu', goToMenu);
 input.on('map', () => navMap.toggle('key'));   // navigation hook: J opens / closes the map (Esc closes it too)
-input.on('refuel', () => state.refuel?.toggle());
+input.on('refuel', () => { if (!state.online) state.refuel?.toggle(); });
+input.on('roomRefuel', () => { if (state.refuel?.key==='F4') state.refuel.toggle(); });
 // an accidental tab close / reload mid-flight (Ctrl+W on Windows, Cmd+W, F5) asks first instead of losing the flight
 guardUnload(() => !!state.flight && !state.halted && !state.leaving);   // (robustness: the graphics-failure reload is not asked about; missions: "Sonraki görev")
 

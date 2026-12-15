@@ -29,7 +29,7 @@ export function createOnline(ctx) {
     window.removeEventListener('keydown', key, true);
     window.removeEventListener('keyup', key, true);
     window.removeEventListener('blur', blur);
-    input.setExtraBindings([]);
+    input.setExtraBindings([], 'room');
     if (muted) audio.setPaused(false, 'mission');
     hud.dispose();
     traffic?.dispose();
@@ -138,7 +138,7 @@ export function createOnline(ctx) {
     const keys = [{ keys: 'F2', touch: 'Pilotlar', label: 'Uçuş odası' }];
     if (tag) keys.push({ keys: 'Boşluk', touch: 'Işık', label: 'Çemberde ışığı aç' },
       { keys: 'Enter', touch: 'Kalkan', label: 'Kısa süreli kalkan' });
-    input.setExtraBindings(keys);
+    input.setExtraBindings(keys, 'room');
     session.onChange = change;
     session.onPose = fleet.push;
     if (session.status === 'closed') { change('closed'); return; }
@@ -176,6 +176,7 @@ export function createOnline(ctx) {
     tag, mission: { id: 'online-tag' },
     get hold() { return tag && (!started || phase() !== 'run' || covered()); },
     get moving() { return fleet.moving; },
+    get drawerOpen() { return hud.open; },
     get status() { return session.status; },
     get phase() { return tag ? phase() : 'free'; },
     get pilots() { return session.pilots; },

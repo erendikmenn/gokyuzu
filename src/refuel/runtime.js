@@ -27,12 +27,15 @@ function marker(ctx, X, Y, w, h, s) {
 }
 
 export function createRefuel({state, scene, loader, hud, camera, navMap, navRoute}) {
-  const panel = createPanel(hud,toggle);
+  // F2 belongs to the room drawer. Keep the shortcut stable even if a
+  // disconnected pilot continues this same free flight locally.
+  const key = state.online ? 'F4' : 'F2';
+  const panel = createPanel(hud,toggle,key);
   let art, flight=state.view, resets=flight.resets;
   let trip=null, loading=false, last=0, generation=0, receipt=false, delivered=0;
   const time = () => flight.visual?.time;
   const unavailable = () => state.def.spec.category !== 'fighter' || state.mission || state.duel || state.online?.tag;
-  const blocked = () => unavailable() || state.paused ||
+  const blocked = () => unavailable() || state.online?.drawerOpen || state.paused ||
     state.helpVisible || state.warming || state.halted || state.leaving || navMap.isOpen || state.simHost.resetting;
   const challenge = () => state.ffc?.tracked || state.ffc?.entries?.some(e => e.status === 'run' || e.status === 'armed');
   const flying = () => flight && !flight.onGround && !flight.crashed && flight.agl>80;
@@ -146,7 +149,7 @@ export function createRefuel({state, scene, loader, hud, camera, navMap, navRout
     panel.update(trip?.state,loading, !!visible && !!(trip || loading || flying()),camera,state.fuelUnlimited,delivered);
   }
   return {
-    update, toggle, reset,
+    key, update, toggle, reset,
     get active() { return !!trip || loading; },
     get meeting() { return trip?.state || null; },
     get practice() { return !!trip || !!state.refuelUsed; },

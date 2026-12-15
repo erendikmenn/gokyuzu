@@ -60,7 +60,7 @@ const ACTION_KEYS = {
   KeyL: 'lights', KeyO: 'autopilot', KeyJ: 'map', KeyI: 'emergency',
   KeyC: 'camera', Period: 'camera', Comma: 'cameraPrev', KeyT: 'view', KeyY: 'lookBack',
   KeyR: 'reset', KeyP: 'pause', Escape: 'pause', KeyH: 'hud', KeyM: 'mute', F1: 'help', Slash: 'help', IntlRo: 'help',
-  Tab: 'menu', F2: 'refuel',
+  Tab: 'menu', F2: 'refuel', F4: 'roomRefuel',
 };
 
 // standard gamepad
@@ -157,6 +157,7 @@ export function createInput(target = globalThis.window) {
   const pressedAs = new Map();   // physical code → the code it pressed (logicalCode): its keyup releases the same one
   function onKeyDown(e) {
     if (e.metaKey) return;          // leave Cmd shortcuts to the browser / OS
+    if (e.code === 'F4' && (e.altKey || e.ctrlKey)) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
     const code = pressedAs.get(e.code) || logicalCode(e);
@@ -312,8 +313,14 @@ export function createInput(target = globalThis.window) {
 
   const bindings = [];
   // rows other modules add to the F1 help: [{ keys, touch, label }] (free-flight challenges: Enter / GÖREV)
-  let extraBindings = [];
-  const addExtras = (add, touchRows) => { for (const b of extraBindings) { const k = touchRows ? b.touch : b.keys; if (k) add(k, b.label); } };
+  // The room overlay and free-flight activities load independently.
+  const extraBindings = new Map();
+  const addExtras = (add, touchRows) => {
+    for (const rows of extraBindings.values()) for (const b of rows) {
+      const k = touchRows ? b.touch : b.keys;
+      if (k) add(k, b.label);
+    }
+  };
   /** F1 help rows for the on-screen controls (labels match the buttons of src/ui/touch.js). */
   function buildTouchBindings(add, heli, ftr) {
     if (heli) {
@@ -454,6 +461,10 @@ export function createInput(target = globalThis.window) {
     /** Input device used last: 'kb' | 'pad' | 'touch'. */
     get kind() { return lastKind; },
     /** Extra F1 help rows [{ keys, touch, label }] from other modules (the key handling stays theirs). */
-    setExtraBindings(list) { extraBindings = Array.isArray(list) ? list : []; buildBindings(); },
+    setExtraBindings(list, group = 'flight') {
+      if (Array.isArray(list) && list.length) extraBindings.set(group, list);
+      else extraBindings.delete(group);
+      buildBindings();
+    },
   };
 }

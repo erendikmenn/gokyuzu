@@ -53,7 +53,7 @@ html.gk-touch .gkrf button { right:auto; left:var(--rf-left); top:var(--rf-top);
 const formatDistance = d => d < 1000 ? Math.round(d)+' m' : (d/1000).toFixed(1).replace('.',',')+' km';
 const write = (el,text) => { if (el.textContent !== text) el.textContent = text; };
 
-export function createPanel(hud, request) {
+export function createPanel(hud, request, hotkey) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -66,12 +66,13 @@ export function createPanel(hud, request) {
         <path d="M2 21h13M4 20V5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v15M7 7h3m-3 3h3m3 4h2a2 2 0 0 1 2 2v1a2 2 0 0 0 4 0V8l-4-4m1 2v3l3 2"/>
       </svg>
       <span><span class="rf-title"></span><span class="rf-detail" hidden></span></span>
-      <kbd>F2</kbd><span aria-hidden="true" class="rf-hit">×</span>
+      <kbd></kbd><span aria-hidden="true" class="rf-hit">×</span>
       <span aria-hidden="true" class="rf-meter" hidden><i></i></span>
     </button>
     <div class="rf-pin" hidden><i class="rf-arrow"></i><span class="rf-marker"></span></div>`;
   const el = name => root.querySelector(name);
   const button=el('button'), title=el('.rf-title'), detail=el('.rf-detail');
+  el('kbd').textContent=hotkey;
   const track=el('.rf-meter'), bar=el('.rf-meter i'), pin=el('.rf-pin'), arrow=el('.rf-arrow'), label=el('.rf-marker');
   hud.mountLayer(root);
   button.addEventListener('pointerdown', e => e.stopPropagation());
@@ -171,7 +172,8 @@ export function createPanel(hud, request) {
       detail.hidden = track.hidden = !active;
       button.disabled=pending;
       button.setAttribute('aria-label',pending ? 'Depo kontrol ediliyor' : done ? 'İkmal bilgisini kapat' : active ? 'İkmal talebini iptal et' : 'Havada ikmal iste');
-      button.title=active ? button.getAttribute('aria-label') : 'GÖK-01 çağır · F2 · İkmal sonrası skor kaydedilmez';
+      button.title=active ? button.getAttribute('aria-label') : 'GÖK-01 çağır · '+hotkey+' · '+
+        (practice ? 'İkmal provası' : 'İkmal sonrası skor kaydedilmez');
     }
     root.classList.toggle('locked',!!s?.captured || done);
     if (!active) {
