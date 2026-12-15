@@ -32,7 +32,7 @@ async function createPilot(browser, touch, link, errors, manual = false) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('requestfailed', (r) => {
     const file = new URL(r.url()).pathname;
-    if (file.startsWith('/assets/online/')) errors.push(file + ' failed');
+    if (file.startsWith('/assets/online/')) errors.push(file + ' ' + (r.failure()?.errorText || 'failed'));
   });
   page.on('response', (r) => {
     const file = new URL(r.url()).pathname;
@@ -128,6 +128,17 @@ async function check(name, browsers) {
       assert.equal(self.status, 'online');
     }
     assert.equal(a.own, 0); assert.equal(b.own, 1);
+    if (await guest.evaluate(() => window.__game.build?.target === 'staging')) {
+      const clear = await guest.evaluate(() => {
+        const stamp = [...document.body.children].find((el) => el.textContent.startsWith('STAGING · '));
+        const a = stamp.getBoundingClientRect();
+        return [...document.querySelectorAll('.gkx-btn,.gkx-thr,.gko-flight button')].every((el) => {
+          const b = el.getBoundingClientRect();
+          return !b.width || !b.height || b.left >= a.right || b.right <= a.left || b.top >= a.bottom || b.bottom <= a.top;
+        });
+      });
+      assert.ok(clear, 'staging version must stay clear of multiplayer controls');
+    }
     if (name === 'ground') {
       for (const [self, remote] of [[a, b], [b, a]]) {
         assert.ok(self.remote.every((n, i) => Math.abs(n - remote.position[i]) < .25));

@@ -1448,6 +1448,15 @@ loadBuildInfo().then((b) => {   // (the same memoized request the asset version 
     const tag = document.createElement('div');
     tag.textContent = `STAGING · ${b.version}`;
     tag.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:50;padding:4px 10px;border-radius:6px;background:#f2801a;color:#111;font:600 12px -apple-system,sans-serif;pointer-events:none;opacity:.9';
+    if (touchUI.active || quality.deviceClass === 'phone' || quality.deviceClass === 'tablet') {
+      // touch.js leaves a safe-area gutter of 8–14 px beside the throttle.
+      // Keep the full build name in that gutter, clear of the pedals and brakes.
+      Object.assign(tag.style, {
+        writingMode: 'vertical-rl', whiteSpace: 'nowrap', right: 'env(safe-area-inset-right, 0px)',
+        top: '50%', bottom: 'auto', transform: 'translateY(-50%)', padding: '6px 0', borderRadius: '4px 0 0 4px',
+        fontSize: 'clamp(8px, 2.2vmin, 11px)', lineHeight: '1', userSelect: 'none',
+      });
+    }
     document.body.append(tag);
   }
 }).catch(() => {}).finally(() => startTelemetry({
