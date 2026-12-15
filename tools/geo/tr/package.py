@@ -3,7 +3,7 @@ from collections import Counter
 from hashlib import sha256
 import json
 
-from common import OUT, ROOT, dump
+from common import DATA, OUT, ROOT, dump
 from rasters import INSETS
 
 BASE = ROOT/'assets/ist'
@@ -49,8 +49,30 @@ def merge_city():
     return len(trees['tiles']), sum(trees['counts'].values())
 
 
+def merge_landmarks():
+    # Mirror the default İstanbul group, including the updated domes and bridges.
+    inherited = read(BASE/'landmarks/index.json')['landmarks']
+    upgrades = read(BASE/'landmarks/index_ty.json')['landmarks']
+    replaces = {record['replaces'] for record in upgrades if 'replaces' in record}
+    sites = [s for s in inherited if s['id'] not in replaces] + upgrades
+    reserved = {s['id'] for s in read(ROOT/'data/ist/landmarks.json')['landmarks']}
+    for pin in read(DATA/'landmarks.json')['landmarks']:
+        if pin['id'] in reserved:
+            continue
+        model = read(OUT/'landmarks'/(pin['id']+'.json'))
+        if model['origin'] != {k: pin[k] for k in ('x', 'z')}:
+            raise ValueError('Rebuild landmark at its current address '+pin['id'])
+        sites.append(model)
+    for site in sites:
+        for level in site['lods']:
+            if not (ROOT/level['url']).is_file():
+                raise FileNotFoundError(level['url'])
+    dump(OUT/'landmarks/index.json', dict(version=1, map='tr', landmarks=sites))
+
+
 def main():
     tiles, trees = merge_city()
+    merge_landmarks()
     base = read(BASE/'packs.json')
     packs = read(OUT/'packs.json')
     packs['terrain'] = dict(waterDepthSmall='terrain/packs/water_depth_2048.png',

@@ -45,6 +45,7 @@ decides.
 | `ist/landmarks.json` | Landmark positions (İstanbul) | OpenStreetMap |
 | `ist/landmarks-exclude.json` | OSM ids and zones the generic city leaves to landmark models | OpenStreetMap |
 | `tr/runways.json` | İstanbul, Ankara and İzmir runway ends and elevations | OpenStreetMap, DHMİ AIP Türkiye AD 2, OurAirports (public domain) |
+| `tr/landmarks.json` | İstanbul pins and regional monument locations | OpenStreetMap and project measurements |
 | `../blender/landmarks/layout.json`, `../blender/landmarks_ist/layout.json` | Landmark layout for the Blender scripts | OpenStreetMap |
 
 The scripts that make these files from the sources are in [`tools/geo/`](../tools/geo) and [`blender/`](../blender):

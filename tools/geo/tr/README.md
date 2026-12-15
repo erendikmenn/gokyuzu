@@ -68,12 +68,24 @@ node tools/assets/packs.mjs --maps tr --only treeslow
 
 The near models come from the two local OSM surveys, with shared walls and roofs derived in a neighbourhood pass. Untagged houses have estimated heights. The next two levels simplify small footprints and group distant blocks, with a skyline layer beyond. Trees are a seeded distribution derived from vegetation reflectance, green-space geometry, buildings and road masks. Original and thinned tree tiles use the same deterministic sort as the live renderer.
 
+## Ankara and İzmir landmarks
+
+```sh
+blender --factory-startup -b --python-exit-code 1 -P blender/landmarks_tr/sites.py
+node tools/assets/textures.mjs --only assets/tr/landmarks
+```
+
+The Blender script generates three levels of each site, including its materials, collision shapes and lights. The models use approximate proportions for viewing from the air. No reference photos are embedded. Footprints and placement follow the local OSM extract. When moving a model, update the matching exclusions in `city.py` and regenerate the pin groups before rebuilding the city.
+
+Architectural references include the [Anıtkabir complex](https://www.anitkabir.tsk.tr/02_insaasi/anit_blok_hakkinda.html), [Atakule observation terraces](https://atakule.com.tr/kule-seyir-terasi/), [Kocatepe Camii](https://islamansiklopedisi.org.tr/kocatepe-camii), [İzmir Saat Kulesi](https://www.kulturportali.gov.tr/turkiye/izmir/gezilecekyer/saat-kulesi404803), [Folkart Towers](https://folkart.com.tr/upload/media/folkart-towers-catalogue_2021-02-17_10-01-23_2022-02-23_14-56-17.pdf) and the [İzmir municipality’s history of Asansör](https://www.izmir.bel.tr/tr/asansor/272).
+
 ## Link the map packs
 
 ```sh
 python tools/geo/tr/package.py
 node tools/assets/packs.mjs --maps tr --check
 node tests/tr-city.test.mjs
+node tests/tr-landmarks.test.mjs
 ```
 
 Run this last step again after rebuilding a pin or city pack. It joins the small indices and preserves the existing shared shader, tree, airport and façade resources. Publish `assets/tr/` alongside the original assets. The normal distribution builder skips all private build caches.

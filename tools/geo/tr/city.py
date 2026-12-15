@@ -24,10 +24,11 @@ os.environ['GEO_REGION'] = 'tr'
 sys.path.insert(0, str(ROOT / 'tools/geo'))
 CITY = OUT / 'city'
 BASE = ROOT / 'assets/ist/city'
-SKIP = {28241512, 693303774, 693303776, 882072895}
+SKIP = {28241495, 28241501, 28241509, 28241510, 28241512, 267161020, 397750660,
+        681425145, 457856263, 693303774, 693303775, 693303776, 882072895}
 SITES = [
     (32.838, 39.9256, 120),  # Anıtkabir and courtyard
-    (32.8607, 39.9168, 80),  # Kocatepe
+    (32.8607542, 39.9165722, 80),  # Kocatepe
     (27.1287, 38.4189, 27),  # Konak clock tower
 ]
 AREAS = {
@@ -53,6 +54,14 @@ def protected():
     ids = {int(v[1:]) for a in exc.values() for v in a['osmIds'] if v[0] == 'w'}
     shapes = [Polygon(p).buffer(0) for a in exc.values() for p in a['zones']]
     shapes += [Point(*local(lon, lat)).buffer(r) for lon, lat, r in SITES]
+    # Anıtkabir ceremony ground and Lion Road. Use the measured building axes
+    # rather than a wide circular cut that would empty the whole park.
+    centre = local(32.8380135, 39.9256354)
+    h = math.radians(48.5)
+    for u0, v0, u1, v1 in [(-56, -189, 56, -42), (-318, -125, -52, -109)]:
+        shapes.append(Polygon([(centre[0] + u*math.cos(h) + v*math.sin(h),
+                                centre[1] + u*math.sin(h) - v*math.cos(h))
+                               for u, v in [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]]))
     for f in json.loads((DATA / 'runways.json').read_text())['airports']:
         if f['icao'] not in ('LTAC', 'LTBJ'):
             continue
