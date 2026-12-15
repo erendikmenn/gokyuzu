@@ -40,4 +40,35 @@ function sample(rate, step, seconds) {
 for (const hz of [30,60,90,120,144]) sample(hz, hz===30?1/15:1/30, 9);
 sample(30,1/30,6);
 sample(15,1/15,3);
+// Capped phones may switch between 60 Hz and a 30 Hz low-power mode while
+// flying. A missing idle callback must never lose a tick or hide an alert.
+{
+  const uploads = [], active = [], stale = [];
+  const screen = (type, ticks, seen) => ({
+    type, texture: {version: 1}, draws: 1, watched: true, lastSeen: seen,
+    update(dt, f, w, urgent, now) { ticks.push({dt, urgent, now}); this.texture.version++; },
+  });
+  const primary = screen('b737.pfd',active,995);
+  const map = screen('b737.nd',stale,5);
+  const tick = panelClock([primary,primary,map].map(display => ({display})), t => uploads.push(t));
+  const sim = (urgent=false) => tick(.034,1/15,{}, {},urgent);
+  const idle = () => tick.idle({}, {},1000);
+  sim(); idle(); sim();
+  assert.equal(active.length,0);
+  idle(); idle();
+  assert.deepEqual(uploads,[primary.texture]);
+  assert.equal(active.length,1);
+  assert.equal(stale.length,1);
+  assert.equal(active[0].now,1000);
+  assert.equal(stale[0].now,active[0].now,'same sampling timestamp across uploads');
+  sim(); idle(); sim(); sim();
+  assert.equal(active.length,2,'flush after a missing idle slot');
+  idle(); sim(); sim(true); idle();
+  assert.equal(active.length,3);
+  assert.ok(active.at(-1).urgent && stale.at(-1).urgent);
+  for (const list of [active,stale]) {
+    assert.ok(Math.abs(list.reduce((sum,t)=>sum+t.dt,0)-7*.034)<1e-8);
+  }
+  assert.equal(uploads.length,1,'an alert cancels pending work');
+}
 console.log('PASS display cadence, shared surfaces, separate phases, elapsed time and warning updates');

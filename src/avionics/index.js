@@ -137,11 +137,13 @@ function createCore(type, def, w, h, opts, shareable) {
     type, canvas, texture, blending, alphaTest: def.alphaTest ?? 0, aspect: w / h,
     enabled: true, draws: 0, drawMs: 0, watched: false, lastSeen: 0, skips: 0,
     /** Redraws the display. dt: seconds since the previous update; urgent: a warning came or went (no rate limit). Never throws. */
-    update(dt, flight, world, urgent = false) {
-      const now = performance.now();
+    update(dt, flight, world, urgent = false, sampleAt) {
+      // A panel set shares the same rate-limit clock. Time spent uploading
+      // an earlier canvas must not cause the last page to miss a refresh.
+      const started = performance.now(), now = sampleAt ?? started;
       pendingDt += Number.isFinite(dt) ? dt : 1 / 30;
       if (display.enabled === false) return;
-      if (shareable && lastFlight === flight && now - lastDraw < 8) return;   // shared instance already drawn this tick
+      if (!urgent && shareable && lastFlight === flight && now - lastDraw < 8) return;   // shared instance already drawn this tick
       if (!urgent && minInterval && lastDraw >= 0 && now - lastDraw < minInterval) return; // slow pages (CDU, DED, SD…) refresh less often
       if (display.watched && lastDraw >= 0 && now - display.lastSeen > 400 && now - lastDraw < 2000) return;   // not on screen
       lastDraw = now; lastFlight = flight;
@@ -169,7 +171,7 @@ function createCore(type, def, w, h, opts, shareable) {
         } catch { /* ignore */ }
       }
       if (changed) texture.needsUpdate = true; else display.skips++;   // unchanged frame: the texture already shows it
-      const ms = performance.now() - now;
+      const ms = performance.now() - started;
       display.draws++; display.drawMs = display.draws < 5 ? ms : display.drawMs * 0.95 + ms * 0.05;
     },
     dispose() { texture.dispose(); for (const [k, v] of sharedCores) if (v === display) sharedCores.delete(k); },
