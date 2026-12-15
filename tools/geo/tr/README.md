@@ -1,0 +1,21 @@
+# Türkiye regional terrain
+
+All three cities share İstanbul's game grid. There is no switch at an administrative or UTM boundary. The İstanbul source quadtree occupies one level-3 square of the regional grid. Easting and negative northing are always relative to the Galata origin.
+
+## Build inputs
+
+From the repo root use the regular geodata environment from `requirements.txt`. Start with the İstanbul game assets. Point `TR_PBF` to the Turkey extract from [Geofabrik](https://download.geofabrik.de/europe/turkey.html). The survey for this build was generated on 6 December 2026 UTC. The documented extractor omits personal and unrelated tags. Set `TR_CACHE` to a local working directory if desired. Its default is `data/tr/_cache`.
+
+```sh
+python tools/geo/tr/download.py
+python tools/geo/tr/osm.py
+```
+
+The download step uses anonymous public data. It requests only the windows and overviews needed from each optical composite. The game never contacts a satellite service. A new OSM extract or a different release of an upstream product may change the generated results. Game terrain, airports and chart information are for simulation only.
+
+## Sources
+
+- [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) through Geofabrik. Derived streets, buildings, parks, aerodromes and other OSM geometry remain available under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Run the extraction above to recreate the two local OSM surveys from the same PBF.
+- [Copernicus DEM GLO-90 and GLO-30](https://registry.opendata.aws/copernicus-dem/), public English-language licence and notice as for the İstanbul layer. Reprojected and resampled for game terrain.
+- [ESA WorldCover Sentinel-2 annual RGBNIR composite](https://registry.opendata.aws/esa-worldcover-vito-composites/), 2021 v200, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Colour grading and mipmaps for this game.
+- [OurAirports](https://ourairports.com/data/) airport dataset, public domain. Cross-check for runway lengths and identifiers, superseded when it conflicts with the local survey.
