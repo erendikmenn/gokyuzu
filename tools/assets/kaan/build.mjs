@@ -10,6 +10,7 @@ import { form } from './form.mjs';
 import { finish } from './finish.mjs';
 import { landingGear } from './gear.mjs';
 import { lightCabin } from './cabin.mjs';
+import { deck } from './deck.mjs';
 
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../assets/aircraft/kaan');
 const compress = !process.argv.includes('--preview');
@@ -33,3 +34,7 @@ const distant = new Airframe('kaan_lod');
 form(distant, true);
 finish(distant, true);
 await write(distant, 'kaan_lod.glb', { triangles: 8000, draws: 1, bytes: 250000 });
+
+const cockpit = new Airframe('interior');
+await deck(cockpit);
+await write(cockpit, 'kaan_cockpit.glb', { triangles: 180000, draws: 16, bytes: 11000000 });
