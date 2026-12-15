@@ -1389,7 +1389,7 @@ function simulate(dt, t0) {
     const fresh = displaysStale;
     if (fresh) { displaysStale = false; const n = performance.now(); for (const d of state.displays) if (d.display.watched) d.display.lastSeen = n; }
     if (state.panelClock) {
-      state.panelClock(dt, displayInterval, fv, world, warnNow || fresh);
+      state.panelClock(dt, displayInterval, fv, world, warnNow || fresh, t0);
       displayAcc = 0;
     } else if (displayAcc > displayInterval || warnNow || fresh) {
       for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow || fresh);

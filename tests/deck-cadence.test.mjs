@@ -46,7 +46,7 @@ sample(15,1/15,3);
   const uploads = [], active = [], stale = [];
   const screen = (type, ticks, seen) => ({
     type, texture: {version: 1}, draws: 1, watched: true, lastSeen: seen,
-    update(dt, f, w, urgent) { ticks.push({dt, urgent}); this.texture.version++; },
+    update(dt, f, w, urgent, now) { ticks.push({dt, urgent, now}); this.texture.version++; },
   });
   const primary = screen('b737.pfd',active,995);
   const map = screen('b737.nd',stale,5);
@@ -59,6 +59,8 @@ sample(15,1/15,3);
   assert.deepEqual(uploads,[primary.texture]);
   assert.equal(active.length,1);
   assert.equal(stale.length,1);
+  assert.equal(active[0].now,1000);
+  assert.equal(stale[0].now,active[0].now,'same sampling timestamp across uploads');
   sim(); idle(); sim(); sim();
   assert.equal(active.length,2,'flush after a missing idle slot');
   idle(); sim(); sim(true); idle();

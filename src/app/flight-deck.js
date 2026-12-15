@@ -32,7 +32,7 @@ export function panelClock(screens, upload = null) {
   }
   let phase = 0, elapsedA = 0, elapsedB = 0, nextB = false;
   let first = [...seen].some(d => !d.draws), hadIdle = false, pending = false;
-  function tick(dt, interval, flight, world, urgent) {
+  function tick(dt, interval, flight, world, urgent, now) {
     elapsedA += dt;
     elapsedB += dt;
     phase += dt;
@@ -46,12 +46,12 @@ export function panelClock(screens, upload = null) {
     if (defer) { phase = 0; return; }
     const primaryDue = phase > interval;
     if (primaryDue || flush) {
-      for (const display of primary) display.update(elapsedA, flight, world, urgent);
+      for (const display of primary) display.update(elapsedA, flight, world, urgent, now);
       elapsedA = 0;
       if (primaryDue || first || urgent) phase = 0;
     }
     if (nextB || flush || (primaryDue && dt >= interval)) {
-      for (const display of secondary) display.update(elapsedB, flight, world, urgent);
+      for (const display of secondary) display.update(elapsedB, flight, world, urgent, now);
       elapsedB = 0;
     }
     nextB = primaryDue && !flush && dt < interval;
@@ -60,7 +60,7 @@ export function panelClock(screens, upload = null) {
   function send(group, elapsed, flight, world, now) {
     for (const d of group) {
       const version = d.texture.version;
-      d.update(elapsed, flight, world);
+      d.update(elapsed, flight, world, false, now);
       if (version !== d.texture.version && (!d.watched || now - d.lastSeen < 100)) upload(d.texture);
     }
   }
