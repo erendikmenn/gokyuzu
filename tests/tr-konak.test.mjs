@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { gunzipSync } from 'node:zlib';
 
 const path = name => fileURLToPath(new URL('../'+name, import.meta.url));
 const metadata = path('assets/tr/landmarks/saat_kulesi.json');
@@ -26,11 +27,38 @@ test('Konak’s four porches, lighting and progressively lighter models', { skip
     const h = JSON.parse(b.subarray(20, 20+b.readUInt32LE(12)));
     const tris = h.meshes.flatMap(m => m.primitives).reduce((n, p) => n+h.accessors[p.indices].count/3, 0);
     assert.equal(tris, site.tris[i]);
+    assert.ok(tris < [60000, 15000, 2000][i], 'budget for clock, plaza and adjoining buildings at LOD '+i);
+    assert.ok(b.length < [1650000, 440000, 64000][i], 'transferred size of LOD '+i);
     if (i === 2) assert.equal(h.images?.length || 0, 0);
     if (i === 0) {
       assert.ok(h.images.some(t => t.name.includes('face') && t.mimeType === 'image/ktx2'));
       assert.ok(h.materials.find(m => m.name.includes('lattice'))?.normalTexture);
+      assert.ok(h.materials.find(m => m.name.includes('ceramic'))?.emissiveTexture);
     }
+  }
+});
+
+test('Yalı Camii and Government House replace the older building and obstacle footprints', { skip: !haveAssets }, () => {
+  const site = JSON.parse(readFileSync(metadata));
+  const mosque = site.collision.find(c => c.n.endsWith('Yalı Camii'));
+  assert.ok(mosque.g && mosque.r > 4.8 && mosque.r < 5.5);
+  assert.ok(Math.hypot(mosque.a[0]-52.33, mosque.a[2]+19.79) < .25);
+  const minaret = site.collision.filter(c => c.n.endsWith('minaresi'));
+  assert.ok(minaret.some(c => c.b[1] > 21 && c.r < .5));
+  const house = site.collision.filter(c => c.n.endsWith('Hükümet Konağı'));
+  assert.ok(house.some(c => c.t === 'box' && c.c[0] > 80 && c.h[0] > 20));
+
+  // OBS1 uses absolute anchors. Catch an old generic roof, dome or minaret
+  // left in the same district even when the detailed landmark loads first.
+  const obstacles = gunzipSync(readFileSync(path('assets/tr/city/obst/-155_291.bin.gz')));
+  assert.equal(obstacles.subarray(0, 4).toString(), 'OBS1');
+  const n = obstacles.readUInt32LE(12);
+  assert.ok(n > 100);
+  for (let i = 0; i < n; i++) {
+    const x = obstacles.readFloatLE(24+i*12) - site.origin.x;
+    const z = obstacles.readFloatLE(28+i*12) - site.origin.z;
+    assert.ok(Math.hypot(x-52.33, z+19.79) > 10, 'old mosque obstacle');
+    assert.ok(Math.hypot(x-101.41, z-30.41) > 8, 'old government building obstacle');
   }
 });
 
@@ -80,6 +108,8 @@ test('Konak detail survives Draco compression and vertex shading', { skip: !have
   assert.equal(count('water', 1, 1.5), 12);
   assert.equal(count('water', 2.6, 3), 4);
   assert.equal(count('palm', 0, 12), 2, 'illuminated palms either side of the clock');
+  assert.equal(count('flag', 20, 24), 2, 'two flags outside the arcade');
+  assert.ok(count('ceramic', 1, 7) >= 7, 'ornamental tiles around seven windows');
   assert.ok(part('frond').getAttribute('POSITION').getCount() > 500);
   const shades = part('trim').getAttribute('COLOR_0');
   assert.ok(shades.getMin([])[0] < .58*shades.getMax([])[0], 'ambient visibility lost');

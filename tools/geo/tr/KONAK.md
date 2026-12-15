@@ -10,7 +10,15 @@ The [eastern elevation](https://commons.wikimedia.org/wiki/File:Izmir_square_clo
 
 ## Square
 
-The clock stands between two mature palms. Their positions, the southern row of trees and the long western basin follow OpenStreetMap. The stone, foliage, benches, iron lamps and paving details are authored for the game. The street falls towards the sea using a small grid sampled from the regional Copernicus bake. The two palm trunks use a single generated light pattern rather than individual lamp meshes. The middle tier simplifies the leaves and omits the light pools.
+The clock stands between two mature palms. Their positions, the southern row of trees and the long western basin follow OpenStreetMap. The stone, foliage, benches, iron lamps and paving details are authored for the game. The street falls towards the sea using a small grid sampled from the regional Copernicus bake. The two palm trunks share one generated light pattern. The light on the cobbles around the steps is baked into the paving. The middle tier simplifies the leaves and omits the light pools.
+
+## Buildings facing the clock
+
+The [İzmir municipality](https://www.izmir.bel.tr/tr/YaliCamii/209) and [Ministry visitor guide](https://www.kulturportali.gov.tr/turkiye/izmir/gezilecekyer/yali-camii) describe the octagonal plan of Yalı Camii, the dome and the turquoise Kütahya tiles around the doors and windows. The [exterior](https://commons.wikimedia.org/wiki/File:Izmir_Yalı_or_Konak_Mosque_5858.jpg) and [carved entrance](https://commons.wikimedia.org/wiki/File:Izmir_Yali_or_Konak_mosque_2571.jpg) were used as visual references. The game uses original geometric motifs for the tiles and entrance panel.
+
+Hükümet Konağı follows the [present-day building](https://izmir.ktb.gov.tr/TR-77368/hukumet-konagi.html). Its three arcades, stair, lettering and paired flags follow the [front elevation](https://commons.wikimedia.org/wiki/File:İzmir_Governorship_Building.jpg). Heights and roof slopes are estimates. The two buildings share the clock's three detail levels, ground reference and load request.
+
+Ways 401967283 and 59869337 still inform neighbourhood statistics. The regional city builder omits their generic meshes and collision surfaces when it writes tile records. After changing this selection, rebuild the [regional building tiles and packs](README.md#buildings-and-vegetation) before testing. Rebuilding only the clock asset leaves the two old buildings in the city.
 
 ## Rebuild and verify
 
@@ -24,4 +32,4 @@ node tests/tr-konak.test.mjs
 blender --factory-startup -b --python-exit-code 1 -P blender/landmarks_tr/test_occlusion.py
 ```
 
-The close model bakes ambient occlusion into vertex colour and uses tiled, normal-mapped relief. Its middle tier keeps the hollow gallery geometry. At long distance the silhouette uses solid colours only. The Draco test uses the asset tools' dependencies and checks the individual supports, faces, fountains and finial in the compressed mesh.
+The close model bakes ambient occlusion into vertex colour and uses tiled, normal-mapped relief. Its middle tier keeps the hollow gallery geometry. At long distance the silhouette uses solid colours only. The Draco test uses the asset tools' dependencies and checks the individual supports, faces, fountains, finial and adjoining façades in the compressed mesh. A separate check verifies that the old generic collision shapes are gone.

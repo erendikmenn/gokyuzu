@@ -513,6 +513,7 @@ def lantern(b):
 
 def build(b):
     from konak_square import square
+    from konak_frontage import frontage
     finishes(b)
     base(b)
     for a in PORCHES:
@@ -523,6 +524,7 @@ def build(b):
     drum(b)
     lantern(b)
     square(b)
+    frontage(b)
     if b.lod < 2:
         bake_ao(b, distance=1.9, strength=.80, samples=24 if b.lod == 0 else 10,
                 bias=.006, skip={'dial', 'amber', 'water', 'frond', 'court', 'spray', 'lit_paving', 'flood'})
