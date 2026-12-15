@@ -68,7 +68,7 @@ export function buildSpawns(runways) {
 export function startRoute(route, runways, spawn, destination, category, world) {
   const name = String(destination || '').toUpperCase();
   const to = cities.find(c => c.id === name || c.airport === name);
-  if (!to || !spawn?.city || to.id === spawn.city) return null;
+  if (!to || !spawn?.city || spawn.final || to.id === spawn.city) return null;
   const rw = findRunwayEnd(runways, to.airport+' '+(to.arrival || to.runway));
   if (!rw?.landing) return null;
   const rotor = category === 'helicopter';
