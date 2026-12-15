@@ -371,7 +371,11 @@ function createGlass(env) {
     heading(g,cx,125,s.hdg,glass,glass);
     scale(g,s.ias,left,1,10,'KT');
     scale(g,s.alt,right,-1,100,'FT');
-    label(g,'AGL '+Math.round(s.agl),cx,875,59*k,glass);
+    // Runway lights and pale clouds can pass directly under this readout.
+    const agl='AGL '+Math.round(s.agl);
+    const width=(agl.length*38+26)*k;
+    box(g,cx-width*.5,875-58*k,width,72*k,'#08271287');
+    label(g,agl,cx,875,59*k,glass);
     if (env.vw > 1330) {
       label(g,'M '+s.mach.toFixed(2),left+21,809,50,glass);
       label(g,s.g.toFixed(1)+' G',right,809,50,glass);
