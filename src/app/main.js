@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
-import { preparePanels } from './flight-deck.js';
+import { preparePanels, panelClock } from './flight-deck.js';
 import { createSFWorld } from '../world-sf/index.js';
 import { NIGHTFX } from '../world-sf/night.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
@@ -531,6 +531,7 @@ async function loadAircraft({ def, rig, standIn }, openDeck = false) {
   view.setRoute(navRoute);           // navigation hook: LNAV guidance (flight.nav) + autopilot NAV mode (the route: a reference)
   navMap.setFlight(view, def);       // (reads the snapshot; «Rotayı uç» → view.engageNav(), a command)
   state.displays = [];
+  state.panelClock = null;
   const lazyCockpit = !!(def.model.cockpitUrl && rig.attachCockpit);
   if (!lazyCockpit) bindDisplays(def, rig);
   input.setAircraft(def.spec);
@@ -881,6 +882,7 @@ function bindDisplays(def, rig, inDeck = false) {
     }
     // Detached cockpits get one subtree compile in attachCockpit. Walking the
     // entire exterior here as well stalls the very frame that changes view.
+    if (added && inDeck) state.panelClock = panelClock(state.displays);
     if (added && !inDeck) compileInScene(rig.object).catch(() => {});
   }).catch((e) => { if (!isNetworkError(e)) console.warn('[app] avionics', e); });
 }
@@ -1377,7 +1379,13 @@ function simulate(dt, t0) {
     // first frame would show a texture up to 2 s old)
     const fresh = displaysStale;
     if (fresh) { displaysStale = false; const n = performance.now(); for (const d of state.displays) if (d.display.watched) d.display.lastSeen = n; }
-    if (displayAcc > displayInterval || warnNow || fresh) { for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow || fresh); displayAcc = 0; }   // (avionics: readFlight(view))
+    if (state.panelClock) {
+      state.panelClock(dt, displayInterval, fv, world, warnNow || fresh);
+      displayAcc = 0;
+    } else if (displayAcc > displayInterval || warnNow || fresh) {
+      for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow || fresh);
+      displayAcc = 0;
+    }
     hud.update(fv, { world, spawn: state.spawn, view: cameraRig.view });
     navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
     if (!state.duel) onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook

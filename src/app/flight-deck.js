@@ -16,3 +16,35 @@ export async function preparePanels(displays, createDisplay, flight, world, next
     upload(display.texture);
   }
 }
+
+// The two seats often sample the same CanvasTexture. Tick that core once,
+// and place the other large canvas (navigation map) between PFD refreshes.
+// Retain the rate limits of the individual pages and flush warnings in sync.
+export function panelClock(screens) {
+  const seen = new Set(), primary = [], secondary = [];
+  for (const { display } of screens) {
+    if (seen.has(display)) continue;
+    seen.add(display);
+    const group = /\.(nd|isis|lower|sd)$/.test(display.type) ? secondary : primary;
+    group.push(display);
+  }
+  let phase = 0, elapsedA = 0, elapsedB = 0, nextB = false;
+  let first = [...seen].some(d => !d.draws);
+  return (dt, interval, flight, world, urgent) => {
+    elapsedA += dt;
+    elapsedB += dt;
+    phase += dt;
+    const primaryDue = phase > interval;
+    if (primaryDue || urgent || first) {
+      for (const display of primary) display.update(elapsedA, flight, world, urgent);
+      elapsedA = 0;
+      phase = 0;
+    }
+    if (nextB || urgent || first || (primaryDue && dt >= interval)) {
+      for (const display of secondary) display.update(elapsedB, flight, world, urgent);
+      elapsedB = 0;
+    }
+    nextB = primaryDue && !first && !urgent && dt < interval;
+    first = false;
+  };
+}
