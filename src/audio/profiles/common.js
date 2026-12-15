@@ -40,22 +40,22 @@ export function airframeLayers(o = {}) {
     L.push(
       { id: 'gear_drag', file: 'common/gear_drag', emitter: 'air', dir: 'omni', ext: db(-6), int: db(o.gearDragDb ?? -12),
         intPath: 'direct', gain: (s) => (s.dead ? 0 : s.gear * clamp(s.qn * 1.3, 0, 1.4) * (1 - s.onGround)) },
-      { id: 'gear_motor', file: 'common/gear_motor', emitter: 'air', ext: db(-12), int: db(o.gearMotorDb ?? -10),
+      { id: 'gear_motor', file: 'common/gear_motor', onDemand: true, emitter: 'air', ext: db(-12), int: db(o.gearMotorDb ?? -10),
         intPath: 'direct', gain: (s) => s.gearMoving, rate: (s) => 0.97 + 0.06 * s.gear },
-      { id: 'roll', file: 'common/roll', emitter: 'air', ext: db(-8), int: db(o.rollDb ?? -6), intPath: 'direct',
+      { id: 'roll', file: 'common/roll', onDemand: true, emitter: 'air', ext: db(-8), int: db(o.rollDb ?? -6), intPath: 'direct',
         gain: (s) => s.onGround * sstep(0.3, 6, s.gs) * lin(s.gs, 0, 80, 0.35, 1.2),
         rate: (s) => 0.55 + Math.min(1.3, s.gs / 70), lp: (s) => 500 + s.gs * 60 },
-      { id: 'squeal', file: 'common/brake_squeal', emitter: 'air', ext: db(-10), int: db(-18), intPath: 'direct',
+      { id: 'squeal', file: 'common/brake_squeal', onDemand: true, emitter: 'air', ext: db(-10), int: db(-18), intPath: 'direct',
         gain: (s) => s.onGround * sstep(0.3, 0.7, s.brakes) * band(s.gs, 0.5, 2, 16, 28) },
     );
   }
   if (o.flapMotor) {
-    L.push({ id: 'flap_motor', file: `common/${o.flapMotor}`, emitter: 'air', ext: db(o.flapMotorExtDb ?? -10),
+    L.push({ id: 'flap_motor', file: `common/${o.flapMotor}`, onDemand: true, emitter: 'air', ext: db(o.flapMotorExtDb ?? -10),
       int: db(o.flapMotorDb ?? -14), intPath: 'direct', gain: (s) => s.flapMoving,
       rate: (s) => 0.92 + 0.1 * s.flaps });
   }
   if (o.canopy) {
-    L.push({ id: 'canopy_motor', file: 'common/canopy_motor', emitter: 'air', ext: db(-6), int: db(-6), intPath: 'direct',
+    L.push({ id: 'canopy_motor', file: 'common/canopy_motor', onDemand: true, emitter: 'air', ext: db(-6), int: db(-6), intPath: 'direct',
       gain: (s) => s.canopyMoving });
   }
   if (o.avionicsDb != null) {

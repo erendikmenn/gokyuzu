@@ -1,0 +1,152 @@
+// Run against an unbundled local game server. This uses decoded aircraft SFX
+// and browser AudioContexts. Each case has a fresh settings store.
+import { chromium, webkit, devices } from 'playwright';
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+const opt = (key, fallback) => args.includes(key) ? args[args.indexOf(key) + 1] : fallback;
+const base = new URL(args[0] || 'http://127.0.0.1:8000/');
+assert.ok(['localhost','127.0.0.1','[::1]'].includes(base.hostname), 'run against the local source checkout');
+const engine = opt('--engine', 'chromium');
+const phone = args.includes('--phone');
+const planes = opt('--planes', 'a320neo,b737').split(',');
+const out = opt('--out', '');
+const results = [];
+const browser = await ({ chromium, webkit })[engine].launch();
+try {
+  for (const id of planes) {
+    const page = await browser.newPage(phone ? { ...devices['iPhone 13'], viewport: { width: 844, height: 390 } } : {});
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const target = new URL('/gk-audio-qa', base).href;
+    await page.route(target, r => r.fulfill({ contentType: 'text/html', body:
+      '<button>Start</button><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>' }));
+    await page.goto(target);
+    await page.evaluate(async (plane) => {
+      // Leave the audio graph intact for measurement. Feed the browser a silent
+      // output so the test does not play over the user's own sounds.
+      const connect = AudioNode.prototype.connect;
+      AudioNode.prototype.connect = function (to, ...rest) {
+        if (to === this.context.destination) {
+          const silent = this.context.createGain();
+          silent.gain.value = 0;
+          connect.call(silent, to);
+          to = silent;
+        }
+        return connect.call(this, to, ...rest);
+      };
+      // Trace actual decoded buffers reaching start(), including cold mobile
+      // loops and sounds that arrived after a reset, mute or pause.
+      const files = new WeakMap(), buffers = new WeakMap();
+      const read = Response.prototype.arrayBuffer;
+      Response.prototype.arrayBuffer = async function () {
+        const data = await read.call(this);
+        files.set(data, this.url.split('/').pop().split('.')[0]);
+        return data;
+      };
+      const decode = BaseAudioContext.prototype.decodeAudioData;
+      BaseAudioContext.prototype.decodeAudioData = function (data, ready, reject) {
+        const name = files.get(data);
+        return decode.call(this, data, b => { buffers.set(b, name); ready?.(b); }, reject);
+      };
+      const start = AudioBufferSourceNode.prototype.start;
+      window.sources = [];
+      AudioBufferSourceNode.prototype.start = function (...params) {
+        const name = buffers.get(this.buffer);
+        if (name) {
+          const event = { name, loop: this.loop, at: this.context.currentTime, end: null,
+            loopStart: this.loopStart, loopEnd: this.loopEnd, duration: this.buffer.duration };
+          this.addEventListener('ended', () => { event.end = this.context.currentTime; }, { once: true });
+          window.sources.push(event);
+        }
+        return start.apply(this, params);
+      };
+      const { createAudioSystem } = await import('/src/audio/index.js');
+      const { patchSettings, storedSettings } = await import('/src/core/settings.js');
+      const { default: spec } = await import('/src/aircraft/' + plane + '/spec.js');
+      patchSettings({ radio: 'off', alerts: { voice: 'off', chimes: false } });
+      window.audio = createAudioSystem();
+      window.saved = storedSettings;
+      window.spec = spec;
+      document.querySelector('button').onclick = () => {
+        audio.setVolumes({ engine: 0, voice: 0, atc: 0, ambient: 1 });
+        audio.setRadioMode('off');
+        audio.start();
+        window.loaded = audio.loadAircraft(plane);
+      };
+    }, id);
+    await page.locator('button').click();
+    await page.waitForFunction(() => window.loaded && audio.context?.state === 'running');
+    const result = await page.evaluate(async (plane) => {
+      await window.loaded;
+      const wait = n => new Promise(resolve => setTimeout(resolve, n));
+      const camera = new (await import('three')).PerspectiveCamera(60, 1, .1, 2000);
+      camera.position.set(0, 2, 22);
+      const up = { gearCompression: [0, 0, 0] };
+      const pilot = { spec, resets: 1, onGround: false, gear: 0, gearHandleDown: false, flapsIndex: 0,
+        flaps: 0, slats: 0, speedbrake: 0, spoilers: 0, brakes: 0, agl: 1200, altitude: 1200,
+        airspeed: 0, verticalSpeed: 0, velocity: { x:0, y:0, z:0 }, getVisualState: () => up };
+      const opts = { camera, view: 'cockpit' };
+      const sync = () => audio.update(1 / 30, pilot, opts);
+      const step = async (n = 1, delay = 34) => { for (let i = 0; i < n; i++) { sync(); await wait(delay); } };
+      const layer = id => audio.debug().layers.find(l => l.id === id);
+      const shots = () => window.sources.filter(s => !s.loop);
+      const count = name => shots().filter(s => s.name === name).length;
+      const points = {};
+      const start = performance.now();
+      const loops = name => window.sources.filter(s => s.loop && s.name === name).length;
+      // Run an immediate movement, before the mobile background preload.
+      await step(3);
+      points.idleMotor = layer('gear_motor').loaded;
+      pilot.gearHandleDown = true;
+      for (let i = 1; i <= 10; i++) { pilot.gear = i / 12; await step(); }
+      points.earlyMotor = layer('gear_motor').loaded && layer('gear_motor').g > 0;
+      points.earlyLevel = audio.debug().rmsDb;
+      pilot.gear = 1;
+      await step(7);
+      opts.view = 'exterior';
+      pilot.gearHandleDown = false;
+      for (let i = 9; i >= 0; i--) { pilot.gear = i / 10; await step(); }
+      await step(7);
+      points.gear = [count('gear_unlock'), count('gear_lock_down'), count('gear_lock_up')];
+      points.ended = layer('gear_motor').g;
+      // Use the actual ramp of the first detent, including slat-only travel.
+      const d = spec.flapDetents[1];
+      pilot.flapsIndex = 1;
+      for (let i = 1; i <= 14; i++) {
+        pilot.flaps = d.value * i / (30 * d.time);
+        pilot.slats = (d.slats || 0) * i / (30 * d.time);
+        await step();
+      }
+      points.flap = layer('flap_motor').g;
+      points.flapLoaded = layer('flap_motor').loaded;
+      points.flapLevel = audio.debug().rmsDb;
+      await step(12);
+      points.flapStop = layer('flap_motor').g;
+      // Cross the phone's delayed load deadline. A single effect must never
+      // have two independent loop sources pulling from the same file.
+      await wait(Math.max(0, start + 5300 - performance.now()));
+      await step(2);
+      points.gearLoops = loops('gear_motor');
+      points.faults = window.sources.filter(e => e.loop && e.loopEnd && (e.loopEnd <= e.loopStart || e.loopEnd > e.duration + .01)).map(e => e.name);
+      return { plane, ...points, shots: shots().map(e => e.name) };
+    }, id);
+    console.log(JSON.stringify(result));
+    results.push(result);
+    await page.close();
+    assert.deepEqual(errors, []);
+    if (phone) assert.equal(result.idleMotor, false);
+    assert.equal(result.earlyMotor, true);
+    assert.ok(result.earlyLevel > -80);
+    assert.deepEqual(result.gear, [2, 1, 1]);
+    assert.equal(result.ended, 0);
+    assert.equal(result.flapLoaded, true);
+    assert.ok(result.flap > 0 && result.flapLevel > -80);
+    assert.equal(result.flapStop, 0);
+    assert.equal(result.gearLoops, 1);
+    assert.deepEqual(result.faults, []);
+  }
+} finally {
+  if (out) writeFileSync(out, JSON.stringify({ engine, phone, results },null,2) + '\n');
+  await browser.close();
+}

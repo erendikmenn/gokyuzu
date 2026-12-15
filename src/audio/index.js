@@ -503,6 +503,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     attachLoopNow(I, L);
   }
   function attachLoopNow(I, L) {
+    // On mobile an early action and the delayed preload can request the same
+    // loop. Claim it before awaiting the buffer so only one source can start.
+    if (L.requested || I.dead) return;
+    L.requested = true;
     getBuffer(L.def.file).then((buf) => {
       if (!buf || inst !== I || I.dead) return;
       const src = ctx.createBufferSource();
@@ -1445,6 +1449,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       const e = L.ei >= 0 ? s.eng[L.ei] : s.eng[0];
       let g = 0;
       try { g = Math.max(0, num(def.gain(s, e))); } catch { g = 0; }
+      // Retain the phone's staged preload except for the sound needed now.
+      if (def.onDemand && !L.requested && g > 0 && volA && !wantIdle()) attachLoopNow(I, L);
       const tau = def.tau ?? 0.07;
       loopGain(L, g * L.norm * (L.cat === 'engine' ? volE : volA), tau);
       if (L.asleep || (g <= 0 && L.last.g === 0)) continue;
