@@ -84,6 +84,21 @@ for (let i = 0; i < 120; i++) {
   flush(1000 / 60);
 }
 assert.ok(frames >= 29 && frames <= 31);
+const stopped = { position: { x: 120, y: 1200, z: 0 }, onGround: true, velocity: { x: 0, y: 0, z: 0 },
+  quaternion: { x: 0, y: 0, z: 0, w: 1 } };
+let was = frames;
+for (let i = 0; i < 120; i++) {
+  a.s.sendPose(stopped, 0, now);
+  flush(1000 / 60);
+}
+assert.ok(frames - was >= 3 && frames - was <= 5, 'idle pilots need only two updates per second');
+was = frames;
+stopped.velocity.x = 5;
+for (let i = 0; i < 10; i++) {
+  a.s.sendPose(stopped, 0, now);
+  flush(1000 / 60);
+}
+assert.ok(frames - was >= 2, 'movement immediately restores flight cadence');
 b.env.document.hidden = true;
 b.env.document.dispatchEvent(new Event('visibilitychange')); flush();
 assert.equal(a.s.pilots[1].away, true);
