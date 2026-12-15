@@ -258,6 +258,14 @@ try {
       await step(3);
       points.workerReset = shots().slice(afterCrash).map(s => s.name);
       up.gearCompression.fill(0);
+      up.lights = { nav: true, beacon: true, landing: false, taxi: true };
+      await step(2);
+      Object.assign(up.lights, { landing: true, taxi: false, strobe: true });
+      await step(3);
+      points.automaticClicks = count('click');
+      up.lights.nav = up.lights.beacon = false;
+      await step(6);
+      points.switchClicks = count('click');
       if (layer('apu')) {
         audio.setVolumes({ engine: 1 });
         pilot.onGround = true;
@@ -307,6 +315,8 @@ try {
     assert.deepEqual(result.crashShots, ['crash']);
     assert.deepEqual(result.ditch, [0, 0]);
     assert.deepEqual(result.workerReset, []);
+    assert.equal(result.automaticClicks, 0);
+    assert.equal(result.switchClicks, 1);
     if (result.deployed) {
       assert.equal(result.armed, 0);
       assert.deepEqual(result.deployed, [1, 1]);

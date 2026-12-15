@@ -1119,7 +1119,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     // light switches (cockpit clicks)
     const lt = I.vis && I.vis.lights;
     if (lt) {
-      const key = (lt.nav ? 1 : 0) | (lt.strobe ? 2 : 0) | (lt.beacon ? 4 : 0) | (lt.landing ? 8 : 0) | (lt.taxi ? 16 : 0);
+      // Fixed-wing taxi, landing and strobe lamps also change automatically
+      // with speed and gear. Only the player's switch has a cockpit click.
+      const key = mech.helicopter ? !!lt.landing : !!lt.nav;
       if (I.lightsKey != null && key !== I.lightsKey && s.cockpit) shot(I, 'click', { ext: 0, int: 0.5 });
       I.lightsKey = key;
     }
