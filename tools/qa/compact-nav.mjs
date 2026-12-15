@@ -16,6 +16,7 @@ async function check(page, tutorial, mode) {
     const q = (sel) => document.querySelector(sel);
     const nav = q('.gkh-fma.on'), active = mode !== 'route';
     const needed = ['.gka-chip-main', '.gkf-tab', 'button[data-id="ap"]', '.gkh-fma .nav'];
+    if (window.__game.def.spec.category === 'fighter') needed.push('[data-qa="refuel"]');
     if (active) needed.push('.gkh-fma .ap');
     if (tutorial) needed.push('.gkt-card.on .gkt-summary');
     if (mode === 'ask') needed.push('.gka-chip-no');
@@ -35,7 +36,7 @@ async function check(page, tutorial, mode) {
     for (const control of ['.gka-chip', '.gka-chip-main']) {
       if (intersects(tab, q(control).getBoundingClientRect())) problems.push('task tab overlaps ' + control);
     }
-    for (const node of document.querySelectorAll('.gka-chip, .gka-chip-ask, .gkf-tab, .gkt-card.on, .gkx-btn, .gkh-tape')) {
+    for (const node of document.querySelectorAll('.gka-chip, .gka-chip-ask, .gkf-tab, .gkt-card.on, .gkx-btn, .gkh-tape, [data-qa="refuel"]')) {
       const r = node.getBoundingClientRect();
       if (!r.width || !r.height || getComputedStyle(node).visibility === 'hidden') continue;
       if (intersects(r, row)) problems.push('overlaps ' + node.className);
