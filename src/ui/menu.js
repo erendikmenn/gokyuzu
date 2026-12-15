@@ -4,6 +4,7 @@ import { el, clamp, rootUrl, storageGet, storageSet, keyChips } from './util.js'
 import { assetUrl, assetData } from '../core/assets.js';
 import { goldenGateSceneSVG, planformSVG, SCENE_VB } from './art.js';
 import { AIRCRAFT_INFO, CATEGORY_LABEL, AIRPORTS, AIRPORT_ORDER, MENU_CONTROLS } from './data.js';
+import { hasFlares } from '../aircraft/display-options.js';
 import { shared } from './shared.js';
 import { createSpawnMap, SPAWN_MAP_CSS } from './baymap.js';
 import { openSettings, openCredits, showQualityHint, CREDITS_LINE } from './panels.js';
@@ -822,7 +823,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         { id: 'unlimited', label: 'Sınırsız', title: 'Yakıt bitmez, düşük yakıt uyarısı yanmaz (görevler her zaman gerçekçi)' }] });
     // flares (fighters; the akrobasi line's game side reads choice.flares, ?flares= and gokyuzu-sf.menu.flares)
     const urlFlares = new URLSearchParams(location.search).get('flares');
-    addSetting({ id: 'flares', label: 'Flare', icon: FLARE_ICON, show: (a) => !!a && a.category === 'fighter',
+    addSetting({ id: 'flares', label: 'Flare', icon: FLARE_ICON, show: hasFlares,
       value: urlFlares === 'limited' || urlFlares === 'unlimited' ? urlFlares : storageGet(`${STORE_KEY}.flares`) || 'limited',
       note: 'Sınırlı: 10 hak, ilk atıştan 2 dk sonra dolar · Sınırsız: basılı tuttukça atar',
       options: [{ id: 'limited', label: 'Sınırlı', title: 'Havada Boşluk: flare · 10 hak, ilk atıştan 2 dakika sonra hepsi dolar' },
