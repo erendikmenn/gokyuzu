@@ -1129,6 +1129,16 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       flyBtn.setAttribute('aria-label', a ? `Uç: ${(info && info.short) || a.name}${liv ? ` ${liv.name}` : ''} · ${apt ? `${apt.short} ` : ''}${lab.title}${night ? ' · gece' : ''}${settingOf('fuel') === 'unlimited' ? ' · sınırsız yakıt' : ''}` : 'Uç');
     }
 
+    // The phone carousel snaps at card starts. Move only this strip, keeping
+    // the previous card alongside the selection when there is room for both.
+    function revealAircraft() {
+      if (!touch || closed || !cards[acIndex] || row.scrollWidth <= row.clientWidth) return;
+      const frame = row.getBoundingClientRect(), card = cards[acIndex].getBoundingClientRect();
+      if (card.left >= frame.left - .5 && card.right <= frame.right + .5) return;
+      const before = cards[acIndex - 1]?.getBoundingClientRect();
+      const pair = before && card.right > frame.right && card.right - before.left <= frame.width - 4;
+      row.scrollLeft += (pair ? before.left : card.left) - frame.left;
+    }
     function selectAircraft(i, user) {
       if (!list.length) return;
       i = (i + list.length) % list.length;
@@ -1140,6 +1150,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       showSpawn(false);
       if (changed || !user) { renderHero(changed); renderControls(); }
       if (user) cards[acIndex].focus({ preventScroll: true });
+      revealAircraft();
       persist();
     }
     function selectSpawn(id, user) {
@@ -1324,6 +1335,9 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       scene.style.height = `${(SCENE_VB.h * k).toFixed(1)}px`;
       const sunX = (-0.03 * W + (SCENE_VB.sunX / SCENE_VB.w) * W * 1.06) / W * 100;
       root.style.setProperty('--sunx', `${sunX.toFixed(2)}%`);
+      // At startup the saved aircraft may be several swipes from the first
+      // card. Remeasure after rotation, when the carousel width changes.
+      if (touch) requestAnimationFrame(revealAircraft);
     }
     root.addEventListener('pointermove', onMove);
     window.addEventListener('resize', layout);

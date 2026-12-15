@@ -1,0 +1,42 @@
+// Compact country views trade dense labels for the route and its endpoints.
+// The minimap and the normal zoomed chart keep their existing behavior.
+import assert from 'node:assert/strict';
+import { drawRoute } from '../src/ui/map-draw.js';
+
+const axis = x => x;
+const noop = () => {};
+const one = { id: 1, name: '1', x: 40, z: 80, kind: 'wpt' };
+function chart(points, options) {
+  const labels = [], vertices = [];
+  const ctx = {
+    save: noop, restore: noop, beginPath: noop, closePath: noop, arc: noop,
+    stroke: noop, fill: noop, setLineDash: noop, lineTo: noop, strokeText: noop,
+    measureText: t => ({ width: t.length * 7 }),
+    fillText(t, x, y) { labels.push({ t, x, y }); },
+    moveTo(x, y) { vertices.push([x, y]); },
+  };
+  const route = { waypoints: points, hasActive: true, active: 0, origin: { x: 5, z: 82 }, altFor: () => 304.8 };
+  drawRoute(ctx, route, axis, axis, { big: true, width: 160, height: 120, ...options });
+  return { labels, vertices, text: labels.map(l => l.t) };
+}
+
+const defaultText = ['1', '1.000 ft'];
+assert.deepEqual(chart([one], {}).text, defaultText);
+assert.deepEqual(chart([one], { big: false }).text, []);
+assert.deepEqual(chart([one], { width: 47, height: 90 }).text, defaultText, 'normal fallback retained');
+assert.deepEqual(chart([one], { width: 47, height: 90, occupied: [] }).text, ['1'], 'no clipped labels');
+const reserved = chart([one], { occupied: [52, 70, 160, 90] });
+assert.deepEqual(reserved.text, defaultText);
+assert.ok(reserved.labels[1].y > 95, 'relocate a label below the point before hiding it');
+assert.deepEqual(chart([one], { occupied: [0, 0, 160, 120] }).text, ['1'], 'suppress only the obstructed text');
+
+const route = [one, { id: 2, name: 'FAF', kind: 'faf', x: 130, z: 26 },
+  { id: 3, name: '03R', kind: 'thr', x: 136, z: 20 }];
+const overview = { occupied: [], player: { x: 28, z: 82 } };
+const compact = chart(route, overview);
+assert.deepEqual(compact.text, [], 'aircraft and arrival take precedence over overlapping points');
+assert.ok(compact.vertices.some(([x, y]) => x === 136 && y === 12), 'destination symbol remains');
+assert.ok(compact.vertices.some(([x, y]) => x === 40 && y === 80), 'the route still includes the hidden fix');
+assert.ok(chart(route, { ...overview, selectedId: 1 }).text.includes('1'), 'selection stays visible');
+assert.ok(chart(route, {}).text.includes('FAF'), 'approach labels remain on the normal chart');
+console.log('PASS map overview text placement, symbol priority and normal chart fallback');
