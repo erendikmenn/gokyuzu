@@ -138,6 +138,13 @@ try {
     }
     const initial = await snapshot();
     assert.ok(initial.visible && initial.overlay && initial.practice && initial.distance > 800);
+    if (!phone) {
+      const status = page.locator('.gkh-chip.show');
+      assert.match(await status.innerText(), /GÖK-01/);
+      const chip = await status.boundingBox(), land = await page.locator('.gka-btn').boundingBox();
+      assert.ok(chip && chip.x >= 0 && chip.x + chip.width <= viewport.width &&
+        chip.y + chip.height <= viewport.height && (!land || chip.y > land.y + land.height));
+    }
     await photo('start');
     await page.keyboard.press('p');
     await page.waitForFunction(() => window.__game.paused);

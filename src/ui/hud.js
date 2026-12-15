@@ -1537,7 +1537,14 @@ export function createHUD(container) {
   const hud = {
     setAircraft(d, { quiet = false } = {}) {
       if (!quiet && !def && !qualityHintSeen() && !touchInsets) {   // (phones already start on the lowest preset)
-        setTimeout(() => { if (!qualityHintSeen()) { markQualityHintSeen(); hud.showMessage(`${qualityHintText()} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500); } }, 7000);
+        setTimeout(() => {
+          // This first-flight tip can wait until another flight. Never replace
+          // an instruction the pilot just requested, e.g. the GÖK-01 pickup.
+          if (qualityHintSeen() || toast.classList.contains('show') || chip.classList.contains('show') ||
+              !visible || paused || document.hidden) return;
+          markQualityHintSeen();
+          hud.showMessage(`${qualityHintText()} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500);
+        }, 7000);
       }
       def = d || null;
       spec = (d && d.spec) || {};
@@ -1642,6 +1649,12 @@ export function createHUD(container) {
     setFlares(text, state = 0) {
       const v = text ? { text: String(text), state } : null;
       if ((v && v.text) !== (flarePill && flarePill.text) || (v && v.state) !== (flarePill && flarePill.state)) { flarePill = v; sigDirty = true; }
+    },
+    showFlightStatus(textStr, ms) {
+      // The top centre already holds the approach / route controls. Use
+      // the normal switch-status position if there is space for a line.
+      if (!touchInsets && vw >= (textStr.length * 9 + 100) * pscale) showChip(textStr, '', ms);
+      else hud.showMessage(textStr, ms);
     },
     showMessage(textStr, ms = 1500) {
       const str = String(textStr ?? '');

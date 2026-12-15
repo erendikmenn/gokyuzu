@@ -39,7 +39,7 @@ export function createRefuel({state, scene, loader, hud, camera, navMap, navRout
     state.helpVisible || state.warming || state.halted || state.leaving || navMap.isOpen || state.simHost.resetting;
   const challenge = () => state.ffc?.tracked || state.ffc?.entries?.some(e => e.status === 'run' || e.status === 'armed');
   const flying = () => flight && !flight.onGround && !flight.crashed && flight.agl>80;
-  const message = (s, ms=2800) => hud.showMessage(s,ms);
+  const message = (s, ms=2800) => hud.showFlightStatus(s,ms);
   function detach() {
     generation++;
     trip = null;
