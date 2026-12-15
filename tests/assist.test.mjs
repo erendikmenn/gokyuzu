@@ -24,7 +24,7 @@ import { assistWanted, pickRunway, landingEnds, BACKUP_RUNWAYS, createAssist } f
 import { createAssistChipFlow } from '../src/ui/assist-hud.js';
 
 const KT = 0.514444, DEG = Math.PI / 180;
-const FIXED = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'kaan'];
+const FIXED = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'kaan', 'f35'];
 const SPECS = {};
 for (const id of [...FIXED, 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 const RUNWAYS = {
@@ -367,9 +367,11 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   for (const offset of [-60, 60]) {
     const windFromDeg = (endOf(map, rwName).course / DEG + offset + 360) % 360;
     const weather = { windFromDeg, windKt: 15, turbulence: 'light', oatDevC: -10, seed: 7 };
-    const r = landRun({ id: 'kaan', map, rwName, dist: 8000, weather, assist: true, maxT: 480 });
-    check(`KAAN: assisted landing and rollout in a crosswind at ${rwName} (${offset}°)`,
-      r.ok && Math.abs(r.td.vs) < 2, r.reason || r.td?.vs || 'no touchdown');
+    for (const id of ['kaan', 'f35']) {
+      const r = landRun({ id, map, rwName, dist: 8000, weather, assist: true, maxT: 480 });
+      check(`${id}: assisted landing and rollout in a crosswind at ${rwName} (${offset}°)`,
+        r.ok && Math.abs(r.td.vs) < 2, r.reason || r.td?.vs || 'no touchdown');
+    }
   }
 }
 

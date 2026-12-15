@@ -15,7 +15,7 @@ import { layout, createBuffer, StringTable, RefTable, GROUPS, H } from '../src/s
 import { createInThreadHost } from '../src/sim/host.js';
 import { pushEvent, shiftEvent, pushCommand, shiftCommand, COMMANDS } from '../src/sim/commands.js';
 
-const IDS = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'uh60', 'kaan'];
+const IDS = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'uh60', 'kaan', 'f35'];
 const SPECS = {};
 for (const id of IDS) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url), 'utf8'));

@@ -11,11 +11,14 @@ import { makeWeather, normalizeWeather, weatherAdvance } from '../src/flight/wea
 
 const KT = 0.514444, FT = 0.3048, FPM = FT / 60, DEG = 180 / Math.PI, RAD = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const ALL = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'kaan'];
+const ALL = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'kaan', 'f35'];
 const only = process.argv.slice(2).filter((a) => ALL.includes(a));
 const IDS = only.length ? only : ALL;
 const SPECS = {};
 for (const id of ALL) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
+// The airshow jet flies the existing single-engine game preset. Apply that
+// preset’s original checks to every aircraft that uses it.
+const singleJet = id => SPECS[id].category === 'fighter' && SPECS[id].engines === 1;
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url), 'utf8'));
 
 // ---- fake worlds ---------------------------------------------------------------------------------
@@ -525,9 +528,9 @@ for (const id of IDS) {
         check(id, `Takeoff ${label}: liftoff IAS VR+2…VR+20 kt, no tail strike`, ok && lofKt >= vrKt + 2 && lofKt <= vrKt + 20 && !r.tailStrike && r.maxPitchGround < spec.structure.tail.strikeDeg,
           `VR ${vrKt.toFixed(0)} kt, VLOF ${lofKt.toFixed(0)} kt, max pitch on ground ${r.maxPitchGround.toFixed(1)}°`);
       } else {
-        note(id, 'Takeoff (max AB): ground roll / to 35 ft', `${r.lof?.d.toFixed(0)} / ${r.d35?.d.toFixed(0)} m`, TGT ? `roll ≈${spec.published.takeoffRollAB.join('–')} m` : id === 'f16' ? 'roll ≈450–600 m' : 'roll ≈300–450 m');
-        note(id, 'Takeoff: VR / VLOF', `${vrKt.toFixed(0)} / ${lofKt.toFixed(0)} kt`, TGT ? TGT.vr : id === 'f16' ? '≈140 / 160–170' : '≈125 / 145–155');
-        const range = TGT ? TGT.takeoffRoll : id === 'f16' ? [350, 600] : [250, 500];
+        note(id, 'Takeoff (max AB): ground roll / to 35 ft', `${r.lof?.d.toFixed(0)} / ${r.d35?.d.toFixed(0)} m`, TGT ? `roll ≈${spec.published.takeoffRollAB.join('–')} m` : singleJet(id) ? 'roll ≈450–600 m' : 'roll ≈300–450 m');
+        note(id, 'Takeoff: VR / VLOF', `${vrKt.toFixed(0)} / ${lofKt.toFixed(0)} kt`, TGT ? TGT.vr : singleJet(id) ? '≈140 / 160–170' : '≈125 / 145–155');
+        const range = TGT ? TGT.takeoffRoll : singleJet(id) ? [350, 600] : [250, 500];
         check(id, `Takeoff with AB: ground roll ${range[0]}–${range[1]} m`, ok && r.lof.d >= range[0] && r.lof.d <= range[1], `${r.lof?.d.toFixed(0)} m, 35 ft at ${r.d35?.d.toFixed(0)} m ${r.crash || ''}`);
         check(id, 'Takeoff: liftoff IAS VR+5…VR+40 kt', ok && lofKt >= vrKt + 5 && lofKt <= vrKt + 40, `VR ${vrKt.toFixed(0)}, VLOF ${lofKt.toFixed(0)} kt`);
       }
@@ -560,7 +563,7 @@ for (const id of IDS) {
       const m = f.mass, V = f.airspeed;
       const T = f.pp.st.thrust, D = f.ad.qbar * spec.wingArea * f.cd.CD;
       const ps = ((T - D) * V) / (m * 9.80665);
-      note(id, 'Climb (Ps) SL 450 KIAS max AB', `${(ps / FPM).toFixed(0)} ft/min`, TGT ? TGT.psNote : id === 'f16' ? '≈50,000 ft/min' : '> 50,000 ft/min');
+      note(id, 'Climb (Ps) SL 450 KIAS max AB', `${(ps / FPM).toFixed(0)} ft/min`, TGT ? TGT.psNote : singleJet(id) ? '≈50,000 ft/min' : '> 50,000 ft/min');
       const [p0, p1] = TGT ? TGT.psSL : [40000, 75000];
       check(id, `Sea-level excess power (max AB, 450 kt) ${p0.toLocaleString('en')}–${p1.toLocaleString('en')} ft/min`, ps / FPM > p0 && ps / FPM < p1, `Ps ${ps.toFixed(0)} m/s`);
     }
@@ -624,12 +627,12 @@ for (const id of IDS) {
     };
     const hAlt = TGT ? 11000 : 12000;   // (the F-5's published figure: 36,000 ft)
     const hi = runMax(hAlt, 1, TGT ? 1.2 : 1.4, 600);
-    note(id, `Max Mach @ ${hAlt / 1000} km (max AB)`, `M${hi.mach.toFixed(2)}`, TGT ? TGT.maxMachHiNote : id === 'f16' ? 'M2.05' : 'M2.25');
-    const target = TGT ? TGT.maxMachHi : id === 'f16' ? [1.9, 2.2] : [2.1, 2.4];
+    note(id, `Max Mach @ ${hAlt / 1000} km (max AB)`, `M${hi.mach.toFixed(2)}`, TGT ? TGT.maxMachHiNote : singleJet(id) ? 'M2.05' : 'M2.25');
+    const target = TGT ? TGT.maxMachHi : singleJet(id) ? [1.9, 2.2] : [2.1, 2.4];
     check(id, `Max Mach at ${hAlt / 1000} km with AB ${target[0]}–${target[1]} (level, stick free)`, hi.mach > target[0] && hi.mach < target[1] && Math.abs(hi.altitude - hAlt) < 150, `M${hi.mach.toFixed(3)}, alt ${hi.altitude.toFixed(0)}`);
     const sl = runMax(300, 1, 0.95, 300);
-    note(id, 'Max Mach @ sea level (max AB)', `M${sl.mach.toFixed(2)} (${kt(sl.ias).toFixed(0)} KIAS)`, TGT ? TGT.maxMachSLNote : id === 'f16' ? '≈M1.2 (800 KIAS)' : '≈M1.2+');
-    const slR = TGT ? TGT.maxMachSL : [1.1, id === 'f16' ? 1.35 : 1.4];
+    note(id, 'Max Mach @ sea level (max AB)', `M${sl.mach.toFixed(2)} (${kt(sl.ias).toFixed(0)} KIAS)`, TGT ? TGT.maxMachSLNote : singleJet(id) ? '≈M1.2 (800 KIAS)' : '≈M1.2+');
+    const slR = TGT ? TGT.maxMachSL : [1.1, singleJet(id) ? 1.35 : 1.4];
     check(id, `Max Mach at sea level ${slR[0]}–${slR[1]}`, sl.mach > slR[0] && sl.mach < slR[1], `M${sl.mach.toFixed(3)}`);
     const sc = runMax(12000, spec.abDetent, 0.95, 900);
     note(id, 'Max Mach @ 12 km in MIL (no AB)', `M${sc.mach.toFixed(2)}`, spec.supercruiseMach ? 'game target ≥ M1.5' : '≈M1.1 (no supercruise)');
@@ -712,7 +715,7 @@ for (const id of IDS) {
     let rateMax = 0;
     fly(f, world, inp, 8, 1 / 60, (t, f, inp) => { inp.pitch = 1; aMax = Math.max(aMax, f.aoa); tvcMax = Math.max(tvcMax, Math.abs(f.tvc.pitch)); });
     // release: the FBW recovers (no departure / spin), the jet unloads and accelerates
-    fly(f, world, inp, TGT ? TGT.releaseSecs : id === 'f16' ? 4 : 15, 1 / 60, (t, f, inp) => { inp.pitch = 0; rateMax = Math.max(rateMax, Math.abs(f.ad.r) * DEG, Math.abs(f.ad.p) * DEG); });
+    fly(f, world, inp, TGT ? TGT.releaseSecs : singleJet(id) ? 4 : 15, 1 / 60, (t, f, inp) => { inp.pitch = 0; rateMax = Math.max(rateMax, Math.abs(f.ad.r) * DEG, Math.abs(f.ad.p) * DEG); });
     const aEnd = f.aoa;
     if (TGT) {
       // no limiter in the real F-5: past half stick the law drives the wing beyond the stall, up to alphaLimit
@@ -720,7 +723,7 @@ for (const id of IDS) {
       note(id, 'Full aft stick @180 KIAS: max AoA', `${aMax.toFixed(1)}°`, `stall ≈${(f.lp.alphaStall * DEG).toFixed(0)}°, cap ${aL}°`);
       check(id, `Full aft at low speed: beyond the stall, ≤ ${aL + 1.5}°, no departure, recovers after release`, aMax > f.lp.alphaStall * DEG && aMax < aL + 1.5 && aEnd < 15 && rateMax < 60 && !f.crashed,
         `max α ${aMax.toFixed(1)}°, ${TGT.releaseSecs} s after release ${aEnd.toFixed(1)}°, max yaw/roll rate ${rateMax.toFixed(1)}°/s`);
-    } else if (id === 'f16') {
+    } else if (singleJet(id)) {
       note(id, 'Full aft stick @180 KIAS: max AoA', `${aMax.toFixed(1)}°`, 'AoA limiter 25°');
       check(id, 'AoA limiter: full aft at low speed stays ≤ 26.5°, unloads when released', aMax > 20 && aMax < 26.5 && aEnd < 21 && !f.crashed, `max α ${aMax.toFixed(1)}°, 4 s after release ${aEnd.toFixed(1)}°`);
     } else {
@@ -758,7 +761,7 @@ for (const id of IDS) {
       check(id, 'Loaded turn, full throttle, 60° bank (50–85° flown), stick 0.3 / 0.5 / 0.6 for 20 s @160–300 KIAS: never stalled, no stall warning',
         !bad.length, runs.map((r) => `${r.s}@${r.k}: α−αs ${r.rel.toFixed(1)}°, bank ${r.bankLo.toFixed(0)}–${r.bankHi.toFixed(0)}°${r.stalled ? ' STALL' : ''}${r.warn ? ' WARN' : ''}`).join(', '));
     }
-    if (id === 'f16') {
+    if (singleJet(id)) {
       const runs = [200, 250, 350].map((k) => ({ k, ...turn(1, k) }));
       check(id, 'Loaded turn, full throttle, 60° bank, full aft for 20 s @200 / 250 / 350 KIAS: the limiter keeps it out of the stall',
         runs.every((r) => !r.stalled && !r.warn && r.rel < -4), runs.map((r) => `${r.k}: α−αs ${r.rel.toFixed(1)}°`).join(', '));
@@ -1246,8 +1249,8 @@ for (const id of IDS) {
       // fighters: drag-area estimates (F-16 split petals 1.38 m² at 60°, F-22 deflected control surfaces), see spec.js
       const l250 = lvl(3000, 250), l350 = lvl(3000, 350), l450 = lvl(3000, 450);
       note(id, 'Speedbrake: level idle deceleration 250 / 350 / 450 KIAS', `${l250.a.decel.toFixed(1)}→${l250.b.decel.toFixed(1)} / ${l350.a.decel.toFixed(1)}→${l350.b.decel.toFixed(1)} / ${l450.a.decel.toFixed(1)}→${l450.b.decel.toFixed(1)} kt/s`,
-        TGT ? TGT.speedbrakeNote : id === 'f16' ? 'ΔCD ≈ 0.055 (60° petals)' : 'ΔCD ≈ 0.03 (split surfaces)');
-      const r = TGT ? TGT.speedbrake : id === 'f16' ? [3.3, 5.2] : [1.8, 3.6];
+        TGT ? TGT.speedbrakeNote : singleJet(id) ? 'ΔCD ≈ 0.055 (60° petals)' : 'ΔCD ≈ 0.03 (split surfaces)');
+      const r = TGT ? TGT.speedbrake : singleJet(id) ? [3.3, 5.2] : [1.8, 3.6];
       check(id, `Speedbrake at 350 KIAS idle (3 km): +${r[0]}…+${r[1]} kt/s of deceleration, grows with dynamic pressure`,
         held(l250, l350, l450) && l350.d > r[0] && l350.d < r[1] && l450.d > l350.d * 1.3 && l350.d > l250.d * 1.5, `${fmtL(l350)}; +${l250.d.toFixed(1)} / +${l350.d.toFixed(1)} / +${l450.d.toFixed(1)} kt/s at 250 / 350 / 450`);
     }
@@ -1702,7 +1705,7 @@ for (const id of IDS) {
     const inp = input({ throttle: 1, brake: 1 });
     fly(f, flatWorld(), inp, 15);
     const ff = f.pp.st.fuelFlow * 3600, lbPerLbfH = (f.pp.st.fuelFlow * 3600 / 0.4536) / (f.pp.st.thrust / 4.44822);
-    const [lo, hi] = SPECS[id].published.test ? SPECS[id].published.test.abFuel : id === 'f16' ? [23000, 27500] : [48000, 62000];
+    const [lo, hi] = SPECS[id].published.test ? SPECS[id].published.test.abFuel : singleJet(id) ? [23000, 27500] : [48000, 62000];
     check(id, `Max-AB fuel flow SL static ${lo / 1000}–${hi / 1000} t/h (overall SFC ≈ 1.7–2.0 lb/lbf/h)`, ff > lo && ff < hi, `${ff.toFixed(0)} kg/h, SFC ${lbPerLbfH.toFixed(2)} lb/lbf/h`);
   }
   // tail-first touchdown: the tail skid touches first, then the mains come down. The touchdown event and the
