@@ -41,7 +41,7 @@ export const LOBBY_CSS = `
 .gko-plane{display:flex;gap:12px;align-items:center}
 .gko-plane>img{display:block;border-radius:9px;width:22%;height:63px;object-fit:cover}
 .gko-plane label{min-width:0;flex:1}
-.gko-plane select,.gko-start select{display:block;width:100%;text-overflow:ellipsis}
+.gko-plane select,.gko-start select,.gko-route select{display:block;width:100%;text-overflow:ellipsis}
 .gko-start{display:grid;grid-template-columns:1fr 2.2fr;gap:10px}
 .gko-start label{min-width:0}
 .gko-departure{display:none}
@@ -122,6 +122,7 @@ ${INVITE_CSS}
   .gko-action{grid-column:2;gap:6px}
   .gko-start{grid-template-columns:1fr 1.4fr;gap:7px}
   .gko-departure{display:block;align-self:start;font-size:12px}
+  .gko-zone:has(.gko-route:not([hidden])) .gko-departure{display:none}
   .gko-label,.gko-lobby legend{margin-bottom:4px;font-size:10px}
   .gko-lobby .gko-explain,.gko-lobby .gko-note{font-size:12px}
   .gko-lobby :is(button,select){font-size:13px;padding:7px;min-height:37px}

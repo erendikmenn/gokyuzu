@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { buildSpawns as sf } from '../src/app/spawns.js';
 import { buildSpawns as ist } from '../src/maps/ist.js';
 import { DESTINATIONS, regionalCity, settings } from '../src/online/protocol.js';
+import { routeChoices } from '../src/online/lobby.js';
 
 const tr = {
   IST: ['AIR-IST', 'FINAL-IST', 'LTFM-35L', 'LTFM-34L', 'LTFM-17R', 'LTFJ-06L', 'LTFJ-24R', 'LTBA-05'],
@@ -12,9 +13,13 @@ const tr = {
   IZM: ['AIR-IZM', 'FINAL-IZM', 'LTBJ-34R', 'LTBJ-16L', 'LTBJ-34L', 'LTBJ-16R'],
 };
 const dep = (spawn, map = 'tr') => ({ map, spawn, mode: 'free', night: false });
+const cityTable = { map: { id: 'tr', cities: [...DESTINATIONS, 'other'].map((id) => ({ id })) } };
 for (const [city, suffixes] of Object.entries(tr)) for (const suffix of suffixes) {
   const s = dep('TR-' + suffix);
   assert.equal(regionalCity(s.spawn), city);
+  const p = { id: s.spawn, city, final: suffix.startsWith('FINAL-') };
+  assert.deepEqual(routeChoices(cityTable, p).map((c) => c.id), p.final ? [] : DESTINATIONS.filter((id) => id !== city));
+  assert.deepEqual(routeChoices(cityTable, { ...p, city: 'other' }), []);
   assert.deepEqual(settings(s), s);
   assert.equal(settings({ ...s, map: 'ist' }), null);
   assert.equal(settings({ ...s, map: 'sf' }), null);

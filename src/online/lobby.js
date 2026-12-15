@@ -3,7 +3,7 @@
 import { el } from '../ui/util.js';
 import { injectCSS } from '../ui/styles.js';
 import { GOAL, LIMIT } from '../duel/rules.js';
-import { CAP, displayCode, roomCode, validPlane } from './protocol.js';
+import { CAP, DESTINATIONS, displayCode, regionalCity, roomCode, validPlane } from './protocol.js';
 import { readInvite, pastedInvite } from './address.js';
 import { OnlineSession } from './session.js';
 import { shortName, callsign, seatColour, seatStatus, mountInvite } from './invite.js';
@@ -65,6 +65,7 @@ const LOBBY = `
           <label><span class="gko-label">BAŞLANGIÇ <span></span></span><select name="spawn"></select></label>
         </div>
         <p class="gko-departure gko-summary"></p>
+        <label class="gko-route" hidden><span class="gko-label">ORTAK VARIŞ</span><select name="destination"></select></label>
         <p class="gko-hint gko-summary" hidden>Haritayı ve başlangıç noktasını odayı kuran pilot seçer.</p>
       </div>
     </div>
@@ -91,7 +92,16 @@ const LOBBY = `
     </div>
   </form>`;
 
-export function chooseRoom({ maps, map, spawn, aircraft, list, night, thumbnail }) {
+// No coordinates arrive over the socket. Resolve the optional common route
+// against each browser's own city table and selected departure.
+export function routeChoices(data, departure) {
+  if (data?.map?.id !== 'tr' || !departure?.city || departure.final ||
+      departure.city !== regionalCity(departure.id) || !Array.isArray(data.map.cities) ||
+      !data.map.cities.some((c) => c.id === departure.city)) return [];
+  return data.map.cities.filter((c) => DESTINATIONS.includes(c.id) && c.id !== departure.city);
+}
+
+export function chooseRoom({ maps, map, spawn, aircraft, list, night, thumbnail, destination = '' }) {
   injectCSS('online-lobby', LOBBY_CSS);
   const dialog = el('dialog', 'gko-lobby', document.body);
   dialog.setAttribute('aria-labelledby', 'gko-title');
@@ -99,6 +109,7 @@ export function chooseRoom({ maps, map, spawn, aircraft, list, night, thumbnail 
   const find = (selector) => dialog.querySelector(selector);
   const submit = find('.gko-primary'), back = find('.gko-back'), field = find('#gko-entry');
   const planes = find('[name=plane]'), start = find('[name=spawn]'), areas = find('[name=map]');
+  const route = find('[name=destination]'), routeField = find('.gko-route');
   const note = find('.gko-note'), ping = find('.gko-ping');
   const flow = dialog.querySelectorAll('[data-flow]'), modes = dialog.querySelectorAll('[data-mode]');
   const editing = find('.gko-edit'), joined = find('.gko-joined');
@@ -110,6 +121,7 @@ export function chooseRoom({ maps, map, spawn, aircraft, list, night, thumbnail 
   if (invite) field.value = displayCode(invite);
   let join = invited, mode = 'free', jets = false, done = false;
   let session = null, departure = null, loading = false, loadId = 0;
+  let region = null, chosen = destination;
   const area = (id) => maps.list.find((m) => m.id === id);
   const plane = (id) => list.find((a) => a.id === id);
   const nightAt = (id) => night && id === 'ist';
@@ -126,7 +138,7 @@ export function chooseRoom({ maps, map, spawn, aircraft, list, night, thumbnail 
   function setPrimary() {
     const pending = session && !departure;
     submit.disabled = session ? !session.online || !!pending : !planes.value || (!join && (loading || !start.value));
-    find('.gko-primary span').textContent = pending ? 'Bağlanıyor…' : session ? 'Uçuşa başla'
+    find('.gko-primary span').textContent = pending ? 'Bağlanıyor…' : session ? (session.setup.destination ? 'Rotayla uç' : 'Uçuşa başla')
       : join ? 'Odaya katıl' : 'Özel oda kur';
     back.hidden = !session;
     back.textContent = pending ? 'Vazgeç' : 'Odadan ayrıl';
@@ -150,17 +162,24 @@ export function chooseRoom({ maps, map, spawn, aircraft, list, night, thumbnail 
 
   function showDeparture() {
     find('.gko-departure').textContent = start.selectedOptions[0]?.title || '';
+    const p = region?.spawns.find((s) => s.id === start.value);
+    const choices = join || mode === 'tag' ? [] : routeChoices(region, p);
+    routeField.hidden = !choices.length;
+    if (choices.length) options(route, [{ id: '', name: 'Rota yok' }, ...choices], chosen);
   }
 
   async function loadSpawns() {
     const id = ++loadId, m = areas.value;
     loading = true;
+    region = null;
+    routeField.hidden = true;
     find('.gko-start .gko-label span').textContent = nightAt(m) ? 'GECE' : 'GÜNDÜZ';
     start.replaceChildren();
     setPrimary();
     try {
       const d = await maps.load(m);
       if (id !== loadId || done) return;
+      region = d;
       options(start, d.spawns.map((p) => ({
         id: p.id,
         name: p.airport && !p.airborne ? p.airport + ' · ' + p.id.split('-').pop()
@@ -186,6 +205,7 @@ export function chooseRoom({ maps, map, spawn, aircraft, list, night, thumbnail 
     tell(join ? 'Odaya girdiğinde diğer pilotları ve başlangıç noktasını göreceksin.'
       : 'Yalnızca davet kodunu bilenler katılabilir.');
     filterPlanes();
+    showDeparture();
     setPrimary();
   }
 
@@ -222,12 +242,18 @@ export function chooseRoom({ maps, map, spawn, aircraft, list, night, thumbnail 
   async function preview(s) {
     const setup = s.setup;
     const m = area(setup.map);
+    let target, origin;
     try {
       if (!m) throw new Error('map');
       const d = await maps.load(m.id);
       if (done || session !== s) return;
       departure = d.spawns.find((p) => p.id === setup.spawn);
       if (!departure) throw new Error('spawn');
+      if (setup.destination) {
+        target = routeChoices(d, departure).find((c) => c.id === setup.destination);
+        if (!target) throw new Error('destination');
+        origin = d.map.cities.find((c) => c.id === departure.city);
+      }
     } catch {
       if (!done && session === s) leave('Bu harita veya başlangıç noktası yüklenemedi. Oyunu güncelleyip tekrar dene.');
       return;
@@ -235,7 +261,9 @@ export function chooseRoom({ maps, map, spawn, aircraft, list, night, thumbnail 
     const tag = setup.mode === 'tag';
     editing.hidden = true;
     joined.hidden = false;
-    find('.gko-joined strong').textContent = (tag ? 'Işık düellosu' : 'Serbest uçuş') + ' · ' + m.name;
+    find('.gko-joined strong').textContent = target
+      ? origin.name + ' → ' + target.name
+      : (tag ? 'Işık düellosu' : 'Serbest uçuş') + ' · ' + m.name;
     find('.gko-joined .gko-summary span').textContent =
       (setup.night ? 'Gece' : 'Gündüz') + ' · ' + (tag ? 'Havada · ' + departure.id : departure.name);
     const invitation = find('.gko-invite');
@@ -256,6 +284,7 @@ export function chooseRoom({ maps, map, spawn, aircraft, list, night, thumbnail 
       return;
     }
     const setup = join ? null : { map: areas.value, mode, spawn: start.value, night: nightAt(areas.value) };
+    if (setup && !routeField.hidden && route.value) setup.destination = route.value;
     session = new OnlineSession({ code, plane: planes.value, setup });
     setPrimary();
     tell('Oda sunucusuna bağlanılıyor…');
@@ -305,6 +334,7 @@ export function chooseRoom({ maps, map, spawn, aircraft, list, night, thumbnail 
     });
     planes.addEventListener('change', showImage);
     start.addEventListener('change', showDeparture);
+    route.addEventListener('change', () => { chosen = route.value; });
     areas.addEventListener('change', loadSpawns);
     back.addEventListener('click', () => leave());
     find('.gko-x').addEventListener('click', () => finish(null));

@@ -96,6 +96,7 @@ async function check(name, browsers) {
     await host.locator('.gkm-online').click();
     await host.locator(name === 'tag' ? '[data-mode=tag]' : '[data-mode=free]').click();
     await host.locator('[name=spawn]').selectOption(c.spawn);
+    if (name === 'regional') await host.locator('[name=destination]').selectOption('IZM');
     await host.locator('[name=plane]').selectOption(c.host);
     await host.locator('.gko-primary').click();
     const code = await host.locator('.gko-invite input').inputValue();
@@ -123,11 +124,17 @@ async function check(name, browsers) {
     await guest.locator('[name=plane]').selectOption(c.guest);
     await guest.locator('.gko-primary').tap();
     await all((p) => p.waitForFunction(() => document.querySelectorAll('.gko-pilot').length === 2));
+    if (name === 'regional') await all(async (p) => {
+      assert.equal(await p.locator('.gko-joined strong').textContent(), 'Ankara → İzmir');
+    });
     await shoot('lobby');
     await all((p, i) => i ? p.locator('.gko-primary').tap() : p.locator('.gko-primary').click());
     await all((p) => p.waitForFunction(() => window.__game?.readyAt, null, { timeout: 90000 }));
     await pair();
     const [a, b] = await all(scene);
+    if (name === 'regional') await all(async (p) => {
+      assert.ok(await p.evaluate(() => window.__game.choice.destination === 'IZM' && window.__game.navRoute.waypoints.length));
+    });
     await all(async (p) => privacy(await p.evaluate(() =>
       JSON.stringify([localStorage, sessionStorage, window.__game.choice, window.__game.online]))));
     for (const [self, remote] of [[a, b], [b, a]]) {

@@ -554,7 +554,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     const defSpawn = (a) => (a ? (mapId === 'sf' ? a.defaultSpawn : (mapInfo.defaultSpawns || {})[a.id]) : null);
     const stored = storageGet(storeKey()) || {};
     let acIndex = Math.max(0, list.findIndex((a) => a.id === (stored.aircraftId || (storageGet(STORE_KEY) || {}).aircraftId)));
-    let spawnManual, spawnId;
+    let spawnManual, spawnId, destination;
     function initSpawn(st) {
       spawnManual = !!st.spawnManual && spawns.some((s) => s.id === st.spawnId);
       spawnId = spawnManual ? st.spawnId : defSpawn(list[acIndex]) || (spawns[0] && spawns[0].id);
@@ -634,7 +634,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       try {
         const { chooseRoom } = await import('../online/lobby.js');
         if (closed) return;
-        const pick = await chooseRoom({ maps, map: mapId, aircraft: currentAircraft()?.id, spawn: spawnId, night, list,
+        const pick = await chooseRoom({ maps, map: mapId, aircraft: currentAircraft()?.id, spawn: spawnId, night, list, destination,
           thumbnail: (a) => loadThumbnail(a.id, liveryFor(a)) });
         if (!pick) return;
         const { session, departure } = pick;
@@ -644,6 +644,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
         if (touch) enterFullscreen();
         const result = { map: session.setup.map, aircraftId: a.id, spawnId: departure.id, night: session.setup.night,
           livery: liveryFor(a), fuel: 'unlimited', online: session.setup.mode, flares: settingOf('flares') };
+        if (session.setup.destination) result.destination = session.setup.destination;
         shared.choice = { ...result, aircraftName: a.name, spawnName: departure.name, category: a.category };
         cleanup(); hintBox?.el?.remove();
         root.classList.add('gkm-out'); setTimeout(() => root.remove(), 500);
