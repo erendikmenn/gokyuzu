@@ -20,6 +20,12 @@ export function seatSpawn(base, { setup, id }) {
   // Stagger runway starts along the centreline. For a flying start split
   // the guests into pairs, keeping both aircraft in the leader's view.
   if (!base.altitude) return offset(base, 64 * id, 0);
+  if (base.final || base.id.endsWith('-FINAL')) {
+    // The approach spawns use the game's three-degree descent. Keep each
+    // guest on the same centreline, in trail instead of beside the leader.
+    const trail = 1650 * id;
+    return { ...offset(base, -trail, 0), altitude: base.altitude + trail * Math.tan(Math.PI / 60) };
+  }
   const row = Math.ceil(id / 2);
   return { ...offset(base, 112 * row, (id % 2 ? -1 : 1) * (34 + 11 * (row - 1))),
     altitude: base.altitude + row * 6 };

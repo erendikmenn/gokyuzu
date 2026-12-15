@@ -23,6 +23,11 @@ for (const base of [runway, air]) {
   assert.ok(a.altitude === b.altitude && a.altitude >= 2700 && a.airborne && b.airborne);
 }
 const latest = { ...frame(), agl: 1200, y: 2200, vz: -212 };
+for (const start of [{ ...air, final: true }, { ...air, id: 'AIR-SFO-FINAL' }]) {
+  const second = seatSpawn(start, { setup: { mode: 'free' }, id: 1 });
+  assert.ok(Math.abs(dist(second, start) - 1650) < .01 && second.altitude > start.altitude);
+  assert.ok(Math.abs((second.x - start.x) * Math.cos(start.heading) + (second.z - start.z) * Math.sin(start.heading)) < .01);
+}
 const peer = (mods) => ({ latest: { ...latest, ...mods }, received: 200 });
 assert.deepEqual(nearSpawn(peer(), 210, 'ist'), { x: 36, z: 145, heading: 0, altitude: 2218, airborne: true });
 assert.equal(nearSpawn(peer(), 1100, 'ist'), null);
