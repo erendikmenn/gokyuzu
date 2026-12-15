@@ -111,3 +111,10 @@ The flight test steps the JavaScript airliner models at 60 Hz in simulation time
 Examples for local verification include `?map=tr&aircraft=a320neo&spawn=TR-LTAC-03R&to=IZM` and `?map=tr&aircraft=b737&spawn=TR-LTBJ-34R&to=IST`. Omitting the destination keeps free flight. The route is editable through the navigation map. The player still controls takeoff and the decision to engage the autopilot.
 
 The browser check runs against a local server. Start `node tools/serve.mjs 5173` and run `node tests/tr-ui.mjs 5173` in another shell. It exercises phone, landscape and desktop route selection, direction reversal, the existing map switcher and the actual loaded arrival in a departure from İstanbul.
+
+The browser streaming test moves the game camera and parked flight between cities in one session. It checks that Istanbul’s landmark bodies, bridges, traffic and airports stay out of an Ankara or İzmir start. On the return pass, it checks terrain placement, collision and the nearest level of detail again.
+
+```sh
+node tests/tr-stream.mjs 5173
+node tests/tr-stream.mjs 5173 --mobile
+```
