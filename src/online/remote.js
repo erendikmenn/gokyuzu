@@ -2,6 +2,7 @@
 // adds a light or shadow pass, or constructs a flight model / cockpit rig.
 import * as THREE from 'three';
 import { MotionTrack } from './motion.js';
+import { createTrails } from './trails.js';
 import { MAX_PLAYERS, FLAGS, validId, validPlane } from './protocol.js';
 
 export const displayPaint = (plane, name) => (plane === 'f16' && name === 'soloturk')
@@ -91,6 +92,7 @@ function attach(s, source) {
 
 export function createFleet({ scene, camera, loader, phone }) {
   const library = hangar(loader, phone);
+  const trails = createTrails(scene, phone);
   const proxy = distant();
   const seats = new Array(MAX_PLAYERS).fill(null);
   const clip = new THREE.Vector4(), matrix = new THREE.Matrix4();
@@ -101,6 +103,7 @@ export function createFleet({ scene, camera, loader, phone }) {
   function remove(i) {
     if (!seats[i]) return;
     seats[i].group.removeFromParent();
+    trails.clear(i);
     seats[i] = null;
     count--;
   }
@@ -123,6 +126,7 @@ export function createFleet({ scene, camera, loader, phone }) {
   function push(p, now) {
     const s = seats[p.id];
     if (!s || !s.track.push(p, now)) return;
+    if (p.flags & FLAGS.reset) trails.clear(p.id);
     // Paint is fixed for the lifetime of this seat. A packet cannot select
     // a material name, arbitrary URL, or trigger a sequence of reloads.
     if (!s.key) s.key = replica(s.plane, p.display);
@@ -131,7 +135,7 @@ export function createFleet({ scene, camera, loader, phone }) {
   function update(now, local) {
     moving = false;
     near.length = 0;
-    if (!count) return;
+    if (!count) { trails.update(now); return; }
     camera.updateMatrixWorld();
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     for (let i = 0; i < seats.length; i++) {
@@ -140,9 +144,10 @@ export function createFleet({ scene, camera, loader, phone }) {
       const group = s.group;
       group.visible = false;
       s.sampled = s.track.sample(now, group);
-      if (!s.sampled) { s.distance = Infinity; continue; }
+      if (!s.sampled) { s.distance = Infinity; trails.updateSeat(s, now); continue; }
       const p = group.position;
       s.distance = p.distanceTo(local);
+      trails.updateSeat(s, now);
       clip.set(p.x, p.y, p.z, 1).applyMatrix4(matrix);
       const scale = 1 / Math.max(.01, Math.abs(clip.w));
       s.x = clip.x * scale;
@@ -165,6 +170,7 @@ export function createFleet({ scene, camera, loader, phone }) {
       while (k && s.distance < near[k - 1].distance) { near[k] = near[k - 1]; k--; }
       near[k] = s;
     }
+    trails.update(now);
     for (let i = 0; i < near.length; i++) {
       const s = near[i];
       if (phone && i >= 3 && s.distance > 200) break;
@@ -188,6 +194,7 @@ export function createFleet({ scene, camera, loader, phone }) {
       for (let i = 0; i < seats.length; i++) remove(i);
       near.length = 0;
       dispose(proxy);
+      trails.dispose();
       library.close();
     },
   };

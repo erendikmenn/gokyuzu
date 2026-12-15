@@ -163,7 +163,7 @@ export function createOnline(ctx) {
       let flags = state.paused || (tag && !playing) ? FLAGS.paused : 0;
       if (playing && (held || game.automatic)) flags |= FLAGS.light;
       if (state.smoke?.on >= 0 && !f.onGround && !f.crashed) flags |= FLAGS.smoke;
-      session.sendPose(f, flags, now, paint);
+      session.sendPose(f, flags, now, paint, !!(flags & FLAGS.smoke) && state.smoke.colors[state.smoke.on] === 'red');
     }
     fleet.update(now, f.position);
     traffic?.update(now);

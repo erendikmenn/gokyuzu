@@ -229,6 +229,12 @@ async function check(name, browsers) {
       assert.deepEqual(await host.evaluate(() => window.__game.online.score), [0, 0]);
     } else {
       if (name === 'air') assert.deepEqual([a.model, b.model], ['nf5-display', 'f16-display']);
+      if (name === 'air') {
+        await guest.keyboard.press('n');
+        await guest.keyboard.press('n');
+        await host.waitForFunction(() => window.__game.scene.getObjectByName('online-trails')?.visible);
+        await host.waitForTimeout(900);
+      }
       const start = a.remote;
       await host.waitForFunction((initial) => {
         const peer = window.__game.scene.children.find((s) => s.name === 'online-seat-1');
