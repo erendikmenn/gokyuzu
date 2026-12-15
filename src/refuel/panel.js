@@ -32,6 +32,10 @@ const CSS = `
   width:max-content; padding:3px 7px; background:#07182cd9; color:inherit; border:1px solid #70bfe761;
   border-radius:6px; font:700 11px/1.3 var(--gk-mono,monospace); letter-spacing:.02em; white-space:nowrap }
 .gkrf .rf-pin.above .rf-marker { top:15px }
+.gkrf .rf-pin.hold .rf-marker { padding:3px 8px 6px; overflow:hidden; border-color:#80ffd6a6;
+  background:#071a24dc; letter-spacing:.04em; font-variant-numeric:tabular-nums }
+.gkrf .rf-pin.hold .rf-marker::after { content:''; position:absolute; bottom:0; left:0;
+  background:var(--rf-accent); height:3px; width:var(--rf-fill) }
 html.gk-touch .gkrf button, .gkrf.small button {
   --bs:var(--gkx-slot-s,44px); width:var(--bs); min-width:0; height:var(--bs);
   top:calc(env(safe-area-inset-top,0px) + var(--bs) + 18px);
@@ -80,7 +84,7 @@ export function createPanel(hud, request) {
     const w=ap.width, gap=Math.round(Math.max(5,w*.14));
     const tape = document.querySelectorAll('.gkh-tape')[1]?.getBoundingClientRect();
     const hits = [tab,...Array.from(document.querySelectorAll(
-      '.gkx-btn,.gkh-tape,.gka-chip,.gkt-card,.gkx-thr'), e => e.getBoundingClientRect())]
+      '.gkx-btn,.gkh-tape,.gka-chip,.gkt-card,.gkx-thr,.gkh-fma.on'), e => e.getBoundingClientRect())]
       .filter(r => r && r.width > 0);
     const free = (x,y) => x>1 && y>0 && x+w<innerWidth && y+w<innerHeight &&
       hits.every(r => r.right+2<=x || r.left-2>=x+w || r.bottom+2<=y || r.top-2>=y+w);
@@ -118,7 +122,7 @@ export function createPanel(hud, request) {
     if (tab?.width>0 && !small) button.style.top=Math.round(tab.bottom+9)+'px';
     else button.style.removeProperty('top');
   }
-  function aim(s, camera) {
+  function aim(s, camera, pct, practice) {
     const p = s.distance<200 ? s.tank : s.zone;
     target.set(p.x,p.y,p.z).sub(camera.position).applyQuaternion(inverse.copy(camera.quaternion).invert());
     const behind=target.z>=0;
@@ -132,7 +136,12 @@ export function createPanel(hud, request) {
     const lost = behind || edge>1;
     if (lost) { x/=edge; y/=edge; }
     // The actual opening is in 3D. Move the label off its centre when close.
-    if (!lost && s.distance < 610) {
+    const hold = !lost && s.captured;
+    if (hold) {
+      // In the ring the large guide has moved past the camera. Keep the
+      // six-second meter near the tanker, clear of its silhouette.
+      y-=Math.min(25,innerHeight*.035);
+    } else if (!lost && s.distance < 610) {
       // Keep the label beside the opening when looking through the HUD.
       // In the centre it would also mask the assisted-landing control.
       x += x>0 ? -Math.min(130,w*.44) : Math.min(130,w*.44);
@@ -140,11 +149,13 @@ export function createPanel(hud, request) {
     y = Math.max(-h,Math.min(h,y));
     pin.hidden=false;
     pin.classList.toggle('lost',lost);
+    pin.classList.toggle('hold',hold);
+    if (hold) pin.style.setProperty('--rf-fill',pct+'%');
     pin.classList.toggle('above',y<(-h+32));
     pin.style.transform='translate3d('+Math.round(x+innerWidth/2)+'px,'+Math.round(y+innerHeight/2)+'px,0)';
     arrow.hidden=!lost && s.distance < 610;
     arrow.style.transform=lost?'rotate('+(Math.atan2(y,x)+Math.PI/4)+'rad)':'';
-    write(label, lost && behind ? 'GERİDE · '+formatDistance(s.distance) :
+    write(label, hold ? (practice ? 'PROVA  %' : 'İKMAL  %')+pct : lost && behind ? 'GERİDE · '+formatDistance(s.distance) :
       s.distance < 750 && !lost ? 'Halkada 6 sn kal' : 'GÖK-01 · '+formatDistance(s.distance));
   }
   function update(s,loading,visible,camera,practice,delivered) {
@@ -152,12 +163,14 @@ export function createPanel(hud, request) {
     if (!visible) return;
     layout();
     const active = !!s || loading, pending=delivered===null, done=s?.status==='complete' && !pending;
-    const key = +active + 2*Number(done) + 4*Number(small) + 8*Number(!!practice);
+    const key = +active + 2*Number(done) + 4*Number(small) + 8*Number(!!practice) + 16*Number(pending);
+    if (!active && lastKey===key) return;
     if (lastKey !== key) {
       lastKey=key;
       root.classList.toggle('active',active);
       detail.hidden = track.hidden = !active;
-      button.setAttribute('aria-label',done ? 'İkmal bilgisini kapat' : active ? 'İkmal talebini iptal et' : 'Havada ikmal iste');
+      button.disabled=pending;
+      button.setAttribute('aria-label',pending ? 'Depo kontrol ediliyor' : done ? 'İkmal bilgisini kapat' : active ? 'İkmal talebini iptal et' : 'Havada ikmal iste');
       button.title=active ? button.getAttribute('aria-label') : 'GÖK-01 çağır · F2 · İkmal sonrası skor kaydedilmez';
     }
     root.classList.toggle('locked',!!s?.captured || done);
@@ -178,7 +191,7 @@ export function createPanel(hud, request) {
         (practice?'Prova tamamlandı':delivered>0?'+'+delivered.toLocaleString('tr-TR')+' kg · Depo doldu':'Depo doldu') :
         s.captured ? 'Halkada kal · %'+pct : (practice ? 'Prova · Halkaya gir' : 'Turkuaz halkaya gir'));
     }
-    if (s && !done && !s.captured) aim(s,camera);
+    if (s && !done && !pending) aim(s,camera,pct,practice);
     else pin.hidden=true;
   }
   return {update, root};
