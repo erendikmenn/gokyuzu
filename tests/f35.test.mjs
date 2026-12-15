@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, PointLight, Texture } from 'three';
+import { Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, PointLight, Texture, Vector3 } from 'three';
 import { loadAircraftDefinition } from '../src/aircraft/registry.js';
 import { AIRCRAFT_IDS } from '../src/sim/schema.js';
 import { DISPLAY_SPECS } from '../src/avionics/index.js';
@@ -64,6 +64,44 @@ rig.update(.04, { gear: 1, canopy: 0, wheelSpeed: 10 });
 assert.ok(gear.visible && pilot.visible && lite.visible && !cockpit.visible);
 assert.ok(wheel.rotation.x !== 0 && door.rotation.x === 0);
 
+// This pilot reaches inward to a central grip. Exercise the actual exported
+// diagonal arm offsets with the game's rig, without decoding the mesh payload.
+function checkPilot(doc) {
+  const body = new Group();
+  for (const n of ['eye_pilot', ...spec.contacts.map(c => c.name)]) body.add(root.getObjectByName(n).clone());
+  const aircraft = createRig(body);
+  const parts = doc.nodes.map(n => {
+    const part = new Group();
+    part.name = n.name;
+    part.position.fromArray(n.translation || [0, 0, 0]);
+    return part;
+  });
+  for (const [i, n] of doc.nodes.entries()) {
+    for (const child of n.children || []) parts[i].add(parts[child]);
+  }
+  const deck = parts[doc.scenes[doc.scene ?? 0].nodes[0]];
+  const find = name => deck.getObjectByName(name);
+  assert.deepEqual(find('screen_wide').position.toArray(), [0, .92, -4.54]);
+  const arms = ['L', 'R'].map(side => {
+    const sleeve = find('sleeve_' + side), wrist = find('wrist_' + side);
+    assert.equal(wrist.parent.name, side === 'R' ? 'cockpit_stick' : 'cockpit_throttle');
+    assert.equal(sleeve.parent, wrist.parent.parent);
+    const span = wrist.getWorldPosition(new Vector3()).distanceTo(sleeve.position);
+    assert.ok(span > .3 && span < .46, 'sleeve reaches the hand in its neutral pose');
+    return { sleeve, wrist, span };
+  });
+  aircraft.attachCockpit(deck);
+  aircraft.setView('cockpit');
+  for (const aileron of [-1, 0, 1]) for (const elevator of [-1, 0, 1]) for (const throttle of [0, .5, 1]) {
+    aircraft.update(1 / 60, { aileron, elevator, engines: [{ throttle }] });
+    for (const { sleeve, wrist, span } of arms) {
+      const end = sleeve.localToWorld(new Vector3(0, 0, -span));
+      assert.ok(end.distanceTo(wrist.getWorldPosition(new Vector3())) < 1e-6, 'detached sleeve');
+      assert.ok(sleeve.scale.z > .68 && sleeve.scale.z < 1.36, 'sleeve stretch beyond the modelled range');
+    }
+  }
+}
+
 const files = [model.url, model.lodUrl, model.cockpitUrl].map(f => fileURLToPath(f));
 if (files.some(f => fs.existsSync(f))) {
   const variants = f => [f, f.replace(/\.glb$/, '.phone.glb')].filter(v => fs.existsSync(v));
@@ -72,7 +110,7 @@ if (files.some(f => fs.existsSync(f))) {
     ['canopy', 'pilot', 'interior_lite', 'nozzle_1', 'wheel_nose', 'wheel_main_L', 'wheel_main_R',
       ...['L','R'].flatMap(s => ['stabilator','aileron','rudder','lef','flaperon'].map(p => 'ctl_'+p+'_'+s))],
     [],
-    ['cockpit_throttle', 'cockpit_stick', ...Object.keys(model.displays)],
+    ['cockpit_throttle', 'cockpit_stick', 'wrist_L', 'wrist_R', 'sleeve_L', 'sleeve_R', ...Object.keys(model.displays)],
   ];
   for (const [index, path] of files.entries()) {
     assert.ok(fs.existsSync(path), path);
@@ -90,6 +128,8 @@ if (files.some(f => fs.existsSync(f))) {
         assert.ok(!names.has('nozzle_2'));
       } else if (index === 1) {
         assert.ok(!doc.textures?.length && doc.materials.every(m => !m.alphaMode || m.alphaMode === 'OPAQUE'));
+      } else {
+        checkPilot(doc);
       }
     }
   }
