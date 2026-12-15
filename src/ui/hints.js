@@ -295,7 +295,7 @@ const RULES = [
   {
     id: 'cockpit', topic: 'cockpit', tone: 'info', after: 1, cooldown: 0, cap: 1, once: true, show: 8,
     cond: (c) => c.view === 'cockpit',
-    text: (k) => (k.touch ? 'Etrafa bakmak için ekranın ortasında parmağını sürükle; çift dokunuş bakışı ortalar.' : 'Etrafa bakmak için fareyle sürükle; çift tık bakışı ortalar.'),
+    text: (k) => (k.touch ? 'Bakmak için sürükle. Çift dokunarak ortala.' : 'Etrafa bakmak için fareyle sürükle; çift tık bakışı ortalar.'),
   },
 ];
 
@@ -358,7 +358,7 @@ export function createHints(parent, { busy = () => false } = {}) {
       now += dt;
       if (cur) {
         // a hint whose topic the tutorial now covers makes way for the card
-        if ((showT -= dt) <= 0 || busy(cur.r.topic)) hide(false);
+        if ((showT -= dt) <= 0 || busy(cur.r.topic, cur.r.tone)) hide(false);
       }
       gapT -= dt;
       if (dt > 0) {
@@ -375,7 +375,7 @@ export function createHints(parent, { busy = () => false } = {}) {
         s.t = on ? s.t + dt : 0;
         if (!on || s.t < r.after) continue;
         if (s.count >= r.cap || now - s.last < r.cooldown || (r.once && seen[r.id])) continue;
-        if (busy(r.topic)) continue;
+        if (busy(r.topic, r.tone)) continue;
         // one hint at a time; a warning (stall, low rotor) may replace a milder hint and skips the quiet gap
         if (cur) { if (cur === s || r.tone !== 'warn' || cur.r.tone === 'warn') continue; }
         else if (gapT > 0 && r.tone !== 'warn') continue;

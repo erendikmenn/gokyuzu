@@ -61,6 +61,7 @@ const CSS = `
 .gkt-card.gkt-out { animation: gkt-out .32s ease forwards; }
 @keyframes gkt-in { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
 @keyframes gkt-out { to { opacity: 0; transform: translateY(10px) scale(.97); } }
+.gkt-summary { display: none; }
 .gkt-head { display: flex; align-items: center; gap: calc(8px * var(--ts)); }
 .gkt-step { font-size: calc(11px * var(--ts)); font-weight: 650; color: var(--gk-dim); white-space: nowrap; }
 .gkt-opt { display: none; font-size: calc(9.5px * var(--ts)); font-weight: 750; letter-spacing: .1em; text-transform: uppercase; padding: 1px 6px; border-radius: 5px;
@@ -182,7 +183,10 @@ export function createOnboarding(container, { input = null, hud = null, restart 
   };
 
   // ---------- hints ----------
-  const hints = createHints(stack, { busy: (topic) => tut.active && !tut.okT && tut.steps[tut.i].topics.includes(topic) });
+  // Optional hints can wait until the lesson ends. Warnings keep priority.
+  const hints = createHints(stack, { busy: (topic, tone) => tut.active && (
+    (tone === 'info' && device === 'touch') ||
+    (!tut.okT && tut.steps[tut.i].topics.includes(topic))) });
   // ---------- assisted flight (src/ui/assist-hud.js): on / off from the setting, guidance, telemetry `as` ----------
   const assistHud = createAssistHud({ hud, input });
   const as = () => (assistHud.on ? 1 : 0);
@@ -191,6 +195,18 @@ export function createOnboarding(container, { input = null, hud = null, restart 
   const card = el('div', 'gkt-card gkt-glass', stack);
   card.setAttribute('role', 'status');
   card.setAttribute('aria-live', 'polite');
+  const summary = el('button', 'gkt-summary', card);
+  summary.type = 'button';
+  const lessonNo = el('span', null, summary);
+  const lessonTitle = el('b', null, summary);
+  function expandLesson(on) {
+    summary.setAttribute('aria-expanded', String(on));
+    card.classList.toggle('gkt-expanded', on);
+  }
+  summary.addEventListener('click', e => {
+    e.stopPropagation();
+    expandLesson(!card.classList.contains('gkt-expanded'));
+  });
   const head = el('div', 'gkt-head', card);
   el('span', 'gkt-tag', head, 'Eğitim');
   const stepLbl = el('span', 'gkt-step', head, '');
@@ -237,8 +253,9 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     if (!hudRoot) return;
     // touch hook (src/ui/touch.js): on phones the stack sits at the top centre (the thumbs' controls fill the bottom and
     // the chase view shows the aircraft there); the HUD's toasts / warnings then move below it (--gk-top-stack)
-    const top = document.documentElement.classList.contains('gkx-phone');
-    const h = cockpitOn && !top ? 0 : stack.getBoundingClientRect().height;
+    const top = !!input?.touchMode;
+    const sideStack = cockpitOn && (input?.touchMode || !top);
+    const h = sideStack ? 0 : stack.getBoundingClientRect().height;
     hudRoot.style.setProperty('--gk-bottom', `${top ? 0 : Math.round(h > 1 ? h + 18 * ts : 0)}px`);
     if (top || hudRoot.style.getPropertyValue('--gk-top-stack')) hudRoot.style.setProperty('--gk-top-stack', `${top && h > 1 ? Math.round(h + 8) : 0}px`);
   }
@@ -266,6 +283,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
   // ---------- tutorial ----------
   function startTutorial(forced = false) {
     if (!scenario) return;
+    expandLesson(forced);
     hideKeyCard(true);
     setF1(false);
     Object.assign(tut, { active: true, forced, i: -1, t0: performance.now(), total: 0 });
@@ -298,6 +316,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     const st = tut.steps[tut.i];
     const k = c.k;
     if (full) {
+      lessonNo.textContent = `Eğitim ${tut.i + 1}/${tut.steps.length}`;
       stepLbl.textContent = `Adım ${tut.i + 1}/${tut.steps.length}`;
       toggle(optLbl, 'on', !!st.optional);
       for (let j = 0; j < prog.children.length; j++) {
@@ -310,6 +329,8 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     // touch hook (src/ui/touch.js): the on-screen controls named on the card pulse
     shared.tutorialChips = [...chipKeys.querySelectorAll('kbd')].map((x) => x.textContent).join('|');
     titleEl.textContent = st.title(k, c, tut.phase);
+    lessonTitle.textContent = titleEl.textContent;
+    summary.setAttribute('aria-label', lessonNo.textContent + ' · ' + lessonTitle.textContent);
     const explicit = tut.nudged && st.explicit ? st.explicit(k, c, tut.phase) : null;
     richText(textEl, capitalize(explicit || st.text(k, c, tut.phase)));
     toggle(card, 'nudge', !!explicit);
@@ -379,7 +400,7 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     trackEvent('tut', { ac: def && def.id, sc: scenario.id, st: st.id, i: tut.i + 1, sec: c.stepT.toFixed(1), x: 'skip' });
     markTutorial(c.cat, tutorialStatus(c.cat) === 'done' ? 'done' : 'skipped');
     finishTutorial(false);
-    if (hud) hud.showMessage('Eğitim kapatıldı. F1 ekranından istediğin zaman yeniden başlatabilirsin.', 3200);
+    if (hud) hud.showMessage(device === 'touch' ? 'Eğitim kapatıldı.' : 'Eğitim kapatıldı. F1 ekranından istediğin zaman yeniden başlatabilirsin.', 3200);
   }
 
   // ---------- key card ----------

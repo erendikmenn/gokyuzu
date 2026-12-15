@@ -174,9 +174,8 @@ html.gk-touch .gkt-kc { min-width: 0; max-width: var(--gkx-mid-w, 100vw); pointe
 html.gk-touch .gkt-kc-grid { grid-template-columns: repeat(2, auto); }
 html.gk-touch .gkt-skip { pointer-events: auto; padding: 6px 6px; }
 html.gk-touch .gkt-hint { max-width: var(--gkx-mid-w, 100vw); }
-html.gk-touch .gkt.gkt-cockpit .gkt-stack { top: auto; bottom: var(--gkx-mid-b, 12px); left: var(--gkx-mid-x, 50%); transform: translateX(-50%); align-items: center; flex-direction: column; }
-/* phones: tutorial / hints / key card as a banner at the top centre, HUD toasts and warnings below it */
-html.gk-touch.gkx-phone .gkt-stack, html.gk-touch.gkx-phone .gkt.gkt-cockpit .gkt-stack { top: var(--gkx-top, 60px); bottom: auto; left: 50%;
+/* Touch lessons use the top row. In cockpit view they sit beside the flight strip. */
+html.gk-touch .gkt-stack { top: var(--gkx-top, 60px); bottom: auto; left: 50%;
   transform: translateX(-50%); flex-direction: column-reverse; align-items: center; max-width: var(--gkx-top-w, calc(100vw - 32px)); }
 html.gk-touch.gkx-phone .gkt-card { width: min(calc(480px * var(--ts)), var(--gkx-top-w, 100vw)); }
 html.gk-touch.gkx-phone .gkt-kc, html.gk-touch.gkx-phone .gkt-hint { max-width: var(--gkx-top-w, 100vw); }
@@ -189,6 +188,35 @@ html.gk-touch.gkx-phone .gkt-body { margin-top: 4px; }
 html.gk-touch.gkx-phone .gkt-title { font-size: 14.5px; }
 html.gk-touch.gkx-phone .gkt-text { font-size: 12.5px; line-height: 1.4; }
 html.gk-touch.gkx-phone .gkt-prog i { width: 10px; }
+/* A collapsed lesson in the pilot's view leaves both the runway and the
+   full instrument strip readable. The lesson opens only when requested. */
+html.gk-touch .gkh-strip { width:max-content; max-width:min(438px,calc(100vw - 216px - env(safe-area-inset-left) - env(safe-area-inset-right))); gap:2px; box-sizing:border-box; }
+html.gk-touch .gkh-st { min-width:0; flex:1 1 auto; box-sizing:border-box; padding-inline:clamp(2px, .55vw, 7px); }
+html.gk-touch .gkh-st b { font-size:clamp(11px,1.65vw,15px) }
+html.gk-touch .gkh-st i { font-size:clamp(8px,1.1vw,10px); letter-spacing:.07em; }
+html.gk-touch .gkt-card.on > .gkt-summary { pointer-events:auto; cursor:pointer; touch-action:manipulation; width:100%; min-height:42px; display:flex; flex-direction:column;
+  align-items:flex-start; justify-content:center; border:0; padding:5px 24px 5px 10px; background:none; color:var(--gk-fg); font:650 12px/1.3 var(--gk-sans); min-width:0; box-sizing:border-box; }
+html.gk-touch .gkt-summary::after { content:""; width:6px; height:6px; border-right:2px solid; border-bottom:2px solid; position:absolute; top:15px; right:12px; transform:rotate(45deg) }
+html.gk-touch .gkt-summary[aria-expanded=true]::after { transform:rotate(225deg);top:19px }
+html.gk-touch .gkt-summary span { font-size:11px; white-space:nowrap; color:var(--gk-teal) }
+html.gk-touch .gkt-summary b { width:100%; overflow:hidden; text-overflow:ellipsis; text-align:left; white-space:nowrap }
+html.gk-touch .gkt-card:not(.gkt-expanded) :is(.gkt-head,.gkt-body),html.gk-touch .gkt-expanded .gkt-summary b { display:none }
+html.gk-touch .gkt .gkt-card.on { padding:0; width:min(256px,var(--gkx-top-w,70vw)); background:rgba(7,20,34,.89); }
+html.gk-touch .gkt .gkt-card.gkt-expanded { padding:0 10px 10px; width:min(370px,calc(100vw - 40px)); pointer-events:auto; max-height:calc(100dvh - var(--gkx-top,60px) - 12px); overflow-y:auto; touch-action:pan-y; }
+html.gk-touch .gkt-expanded .gkt-summary { min-height:36px;padding-left:0; }
+html.gk-touch .gkt-expanded .gkt-head :is(.gkt-tag,.gkt-step) { display:none; }
+html.gk-touch .gkt-expanded .gkt-skip { min-height:36px }
+html.gk-touch .gkt-expanded .gkt-prog { margin-left:0; margin-right:auto }
+html.gk-touch .gkt.gkt-cockpit .gkt-stack {
+  left:calc(8px + env(safe-area-inset-left)); top:var(--gkx-top,60px); bottom:auto; transform:none; align-items:flex-start; max-width:none }
+html.gk-touch .gkt.gkt-cockpit .gkt-card.on:not(.gkt-expanded) { width:clamp(92px,calc(50vw - 247px - env(safe-area-inset-left)),230px) }
+html.gk-touch .gkt.gkt-cockpit .gkt-hint.info { max-width:clamp(92px,calc(50vw - 247px - env(safe-area-inset-left)),238px); padding:7px 8px; font-size:11px; border-radius:11px; }
+html.gk-touch .gkt.gkt-cockpit .gkt-hint.info .gkt-hint-i { display:none }
+@media(max-width:720px){
+ html.gk-touch .gkt-cockpit .gkt-summary b { display:none; }
+ html.gk-touch .gkt-cockpit .gkt-summary span { font-size:10px; }
+}
+@media(prefers-reduced-motion:reduce){html.gk-touch .gkt-card.on{animation:none}}
 html.gk-touch .gkh-pause { gap: 12px; padding: 12px; }
 html.gk-touch.gkx-phone .gkh-pt { font-size: 30px; }
 html.gk-touch .gkh-pbtns { flex-wrap: wrap; justify-content: center; max-width: 560px; }

@@ -107,7 +107,8 @@ const CSS = `
 .gka { position: absolute; inset: 0; pointer-events: none; font-family: var(--gk-sans); color: var(--gk-fg); -webkit-font-smoothing: antialiased; --as: 1; }
 .gka-col { position: absolute; left: 50%; top: max(calc(58px * var(--as)), calc(50% - 310px * var(--as))); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center;
   gap: calc(6px * var(--as)); max-width: calc(100vw - 32px); }
-html.gk-touch .gka-col { top: auto; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); flex-direction: column-reverse; }
+html.gk-touch .gka-col { top: auto; bottom: max(8px, var(--gkx-mid-b, 10px), env(safe-area-inset-bottom, 0px)); flex-direction: column-reverse;
+  left:var(--gkx-mid-x,50%); max-width:var(--gkx-mid-w,55vw); }
 .gka-glass { background: linear-gradient(180deg, rgba(16, 26, 42, .78), rgba(6, 11, 20, .74)); border: 1px solid rgba(255, 255, 255, .13);
   box-shadow: 0 10px 28px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .06); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 html.gk-noblur .gka-glass { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(8, 14, 24, .86); }
@@ -128,7 +129,15 @@ html.gk-noblur .gka-glass { -webkit-backdrop-filter: none; backdrop-filter: none
 .gka-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 html.gk-touch .gka-btn { min-height: 40px; padding: 8px 18px; font-size: 13.5px; }
 html.gk-touch .gka-cue { max-width: 44vw; font-size: 12.5px; }
-html.gk-touch .gka-app { max-width: 64vw; }
+html.gk-touch .gka-app { max-width:var(--gkx-mid-w,55vw); box-sizing:border-box; gap:5px; padding-inline:6px; }
+html.gk-touch .gka-t1 { overflow:hidden; text-overflow:ellipsis; }
+html.gk-touch .gka-row { max-width:100%; }
+html.gk-touch .gka-row .gka-btn,html.gk-touch .gka-x { flex-shrink:0; }
+@media(max-width:680px) and (orientation:landscape) {
+  html.gk-touch .gka-app .gka-arrow { width:18px; height:18px }
+  html.gk-touch .gka-app .gka-at { font-size:8px; letter-spacing:0; padding:3px; white-space:normal; text-align:center; max-width:24px }
+  html.gk-touch .gka-row .gka-btn { padding-inline:10px;font-size:12px }
+}
 html.gk-touch .gka-txt { min-width: 0; }
 html.gk-touch .gka-t2, html.gk-touch .gka-t3 { overflow: hidden; text-overflow: ellipsis; }
 .gka-app { display: none; align-items: center; gap: calc(10px * var(--as)); padding: calc(6px * var(--as)) calc(12px * var(--as)); border-radius: calc(14px * var(--as)); }
@@ -358,14 +367,16 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   window.addEventListener('resize', layout);
 
   /** On / off from the setting and the mission (never writes the setting). */
-  function apply(s) {
+  function apply(s, attaching = false) {
     settings = s || settings || loadSettings();
     const want = assistWanted(settings, currentMission());
     const f = flight();
     const was = !!(f && f.assist && f.assist.on);
     wanted = want;
     if (f && f.setAssist) f.setAssist(want);
-    if (f && was !== want && hud && hud.showMessage && f.assist) {
+    // On initial touch attach the persistent chip already announces this
+    // state. Keep the runway clear and retain feedback for user changes.
+    if (f && was !== want && hud && hud.showMessage && f.assist && !(attaching && input?.touchMode)) {
       const tap = device === 'touch' ? 'dokun' : 'tıkla';
       if (byChip && !want) hud.showMessage(`Destekli uçuş kapatıldı · açmak için tekrar ${tap}`, 3600);
       else if (byChip && want) hud.showMessage(`Destekli uçuş açıldı · kapatmak için tekrar ${tap}`, 3600);
@@ -545,7 +556,8 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     if (e.type === 'approach') {
       if (e.off) hud.showMessage('Destekli iniş bırakıldı', 1500);
       else if (e.runway) {
-        hud.showMessage(`İnişe geçiliyor: ${rwLabel(e.runway)} · ${device === 'touch' ? 'okları izle ya da çubuğu bırak' : 'okları izle ya da tuşları bırak'}`, 3200);
+        // The touch approach panel already shows the runway and guidance.
+        if (!input?.touchMode) hud.showMessage(`İnişe geçiliyor: ${rwLabel(e.runway)} · okları izle ya da tuşları bırak`, 3200);
         if (e.via === 'gear') trackEvent('assist', { st: 'app', ac: def && def.id, via: 'gear' });
       } else hud.showMessage(e.via === 'lever' ? 'Destek: yere iniliyor' : 'Destek: yavaşlanıyor, sonra dikey iniş', 2600);
       return;
@@ -556,7 +568,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
 
   function attach(f, d) {
     if (d) def = d;   // (the per-frame update may attach the flight before the onboarding hands over its definition)
-    if (!f || !f.on || f === flightRef) { apply(); return; }
+    if (!f || !f.on || f === flightRef) { apply(undefined, true); return; }
     flightRef = f; def = d || def;
     startT = 20;   // a new flight: a waiting tip and the start callout may show in its first seconds
     startCalled = false; callStartT = CALL_START_WINDOW;
@@ -570,7 +582,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     });
     // crashes with the assist off (the setting, not a hand-flown mission) → the suggestion after CRASH_CALL_AFTER
     f.on('crash', () => { tdAt = -1; if (!settingOn() && !manualMission()) crashes++; });
-    apply();
+    apply(undefined, true);
   }
 
   function setText(node, value, key) {
@@ -666,7 +678,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
     chipT = showChip ? chipT + dt : 0;
     if (!callKind && chipT > 1.5 && !tipOn && !chipAsk && (callCheckT -= dt) <= 0) {
       callCheckT = 0.5;
-      if (!startCalled && callStartT > 0 && stats.hs < START_CALLS && !info.tutorial) {
+      if (!startCalled && callStartT > 0 && stats.hs < START_CALLS && !info.tutorial && !(input?.touchMode && info.view === 'cockpit')) {
         openCall('start', setOn ? 'Destekli uçuşu buradan açıp kapatabilirsin' : 'Zorlanırsan destekli uçuşu buradan açabilirsin', START_CALL_S);
       } else if (!setOn && crashes >= CRASH_CALL_AFTER && !stats.hc && !f.crashed) {
         openCall('crash', `Destekli uçuş kalkış ve inişte yardım eder, açmak için ${device === 'touch' ? 'dokun' : 'tıkla'}`, CRASH_CALL_S);
