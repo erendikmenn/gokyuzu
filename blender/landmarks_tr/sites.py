@@ -84,7 +84,46 @@ def lamp(b, p, scale=1.4, colour='#ffd7a2'):
 def courtyard(b, outline):
     """Exclude generated trees under slabs and raised walkways, in glTF coordinates."""
     if b.meta:
-        b.meta.d.setdefault('clear', []).append([[x, -y] for x, y in outline])
+        b.meta.clear(outline)
+
+
+def cypress(b, x, y, z, height, index):
+    """Tapered foliage with a slightly off-centre tip, in a single material batch."""
+    seg = 6 if b.lod == 0 else 4
+    radius = .16*height
+    shade = .52 + .09*(index % 4)
+    band(b, 'earth', (x, y, z-1.7), .2, height*.18+1.7, .14, 5)
+    colour = (shade*.51, shade*.83, shade*.76)
+    def radius_at(i, level):
+        a = i*TAU/seg+index
+        r = radius*(.72 if level == 0 else 1)
+        return (x+r*cos(a), y+r*sin(a), z+(.15 if level == 0 else .41)*height)
+    for i in range(seg):
+        a, c = radius_at(i, 1), radius_at(i+1, 1)
+        b['grass'].quad(radius_at(i, 0), radius_at(i+1, 0), c, a, col=colour)
+        b['grass'].tri(a, c, (x+.2*sin(index), y+.12*cos(index), z+height), col=colour)
+
+
+def kilim(lod):
+    """Seamless four-by-four travertine inlay tile for the ceremonial ground."""
+    def make():
+        size = [512, 128][lod]
+        v, u = (np.indices((size, size))+.5)/size*4
+        row, col = v.astype(int), u.astype(int)
+        x, y = abs(u-col-.5)*2, abs(v-row-.5)*2
+        border = np.maximum(x, y)
+        star = np.minimum(border, (x+y)*.707)
+        index = (row+2*col) % 4
+        stone = np.array([[.72, .63, .49], [.76, .67, .56], [.74, .65, .51], [.78, .69, .57]])[index]
+        stone[border > .94] = [.87, .81, .7]
+        stone[(border > .84) & (border < .91)] = [.54, .42, .31]
+        stone[(x+y < .83) & (x+y > .71)] = [.58, .46, .35]
+        stone[star < .38] = [.67, .52, .37]
+        stone[star < .24] = [.81, .73, .64]
+        stone[((x+y) < .21) & (index != 2)] = [.52, .42, .34]
+        return stone * (1+np.random.default_rng(2304).normal(0, .022, (size, size, 1)))
+    image = kit.texture(f'tr_kilim{lod}', make)
+    return material(f'tr_kilim{lod}_emit', albedo=image, rough=.87, emissive_img=image, emissive_strength=.18)
 
 
 def pyramid(mb, x, y, w, d, z, h):
@@ -139,6 +178,8 @@ def colonnade(b, start, end, count, bottom, h, side=1.6):
 
 def anitkabir(lod):
     b = scene('anitkabir', lod)
+    courtyard(b, [(-58, -189), (58, -189), (58, 39), (-58, 39)])
+    courtyard(b, [(-317, -130), (-48, -130), (-48, -107), (-317, -107)])
     # Hall of Honour. Long axis +Y, ceremonial stairs on the southwest side.
     box(b, 'honey', 0, 0, -5, 51.7, 62.1, 14.6, ts=7, solid=True)
     box(b, 'limestone', 0, 0, 9.6, 52.3, 62.7, 1.15)
@@ -188,17 +229,32 @@ def anitkabir(lod):
                 band(b, 'honey', (x+(k-5)*.57, -49.98, 4.85+h), .24, .38, .16, 6)
     # Monument court with repeated interlocked paving panels.
     box(b, 'courtyard', 0, -115, -4, 111, 146, 6.41, ts=11, solid=True)
-    box(b, 'paving', 0, -115, 2.4, 83.6, 122, .10, ts=7)
+    box(b, 'plaza', 0, -115, 2.4, 83.6, 122, .10, ts=7)
     if lod < 2:
-        for x in np.linspace(-35, 35, 5):
-            for y in np.linspace(-166.8, -63.2, 7):
-                box(b, 'frieze', x, y, 2.502, 15.6, 15.6, .054)
-                box(b, 'paving', x, y, 2.556, 14.0, 14, .035)
+        # One two-triangle surface instead of hundreds of overlapping stone panels.
+        b.M['kilim'] = kilim(lod)
+        b['kilim'].quad((-40, -175, 2.54), (40, -175, 2.54), (40, -55, 2.54), (-40, -55, 2.54),
+                        uv=[(0, 0), (3.75, 0), (3.75, 6.25), (0, 6.25)])
+        for sign in (-1, 1):
+            for i in range(3):
+                box(b, 'hallway', sign*(40.32+.43*i), -115, 2.46, .44, 121, .19+.15*i)
+                box(b, 'hallway', 0, -115+sign*(60.3+.42*i), 2.46, 80.2, .43, .19+.15*i)
+            # Raised gardens and the paved walk around the Hall of Honour.
+            box(b, 'plaza', sign*29.4, 0, -1.2, 6.8, 74, 1.45)
+            box(b, 'grass', sign*44.8, 0, -1.5, 22.3, 72, 1.68)
+            for x in [33, 56]:
+                box(b, 'courtyard', sign*x, 0, -.6, .45, 73, 1.05)
+            for i in range(9):
+                cypress(b, sign*38, -32+i*8, .13, 6.3+.86*sin(2.4*i), i+sign)
                 if lod == 0:
-                    for size, k, mat in [(6.6, 2.595, 'earth'), (5.35, 2.628, 'courtyard'), (3.1, 2.66, 'frieze')]:
-                        b[mat].quad((x-size, y, k), (x, y-size, k), (x+size, y, k), (x, y+size, k))
-        for x in (-17.4, 17.4, -33.8, 33.8):
-            box(b, 'joint', x, -115, 2.593, .49, 121.4, .04)
+                    cypress(b, sign*52, -30+i*8, .08, 8.5+.63*cos(i), i)
+            for x in range(4, 49, 8):
+                cypress(b, sign*x, 44, 0, 6.8+1.5*sin(x), x)
+            for i in range(6):
+                lamp(b, (sign*25.8, -25+i*10, 10.83), 1.42)
+        for j in range(9):
+            box(b, 'rail', -21.9+j*5.47, -29.9, 10.8, .69, .9, .13)
+            lamp(b, (-21.9+j*5.47, -29.91, 11.02), 1.15)
     # Perimeter galleries, the gatehouses and the Lion Road. Their surveyed
     # outlines leave the two public entrances open on the long sides.
     for sign in (-1, 1):
@@ -222,9 +278,18 @@ def anitkabir(lod):
     if lod < 2:
         colonnade(b, (-41, -176.5), (41, -176.5), 21, 2.5, 8.1, 1.1)
         box(b, 'shade', 0, -178.82, 3.1, 81.8, .53, 6.96)
-    box(b, 'honey', -181.2, -116.9, -.8, 271.4, 15.4, 3.31, solid=True)
+    box(b, 'hallway', -181.2, -116.9, -.8, 271.4, 15.4, 3.31, solid=True)
     if lod < 2:
         for y in (-124.1, -109.5):
+            sign = 1 if y > -117 else -1
+            for k, x in enumerate(np.linspace(-285, -70, 7)):
+                box(b, 'grass', x, y+sign*1.68, -1.74, 28.7, 3.5, 4.31)
+                if lod == 0:
+                    for j in range(3):
+                        cypress(b, x-9+j*9, y+sign*4.35, 1, 7.5+.73*sin(k*1.65+j), k+j)
+            if lod == 0:
+                for k in range(43):
+                    box(b, 'courtyard', -304+k*6, y-sign*3.6, 2.52, .12, 7.06, .03)
             for x in np.linspace(-290, -69, 6):
                 for offset in (-1.48, 1.48):
                     # Low abstract reclining lions on separate plinths.
@@ -235,7 +300,10 @@ def anitkabir(lod):
     for y in (-139, -99):
         box(b, 'honey', -309, y, -3, 14.1, 12.8, 15, solid=True)
         pyramid(b['limestone'], -309, y, 14.45, 13.4, 12, 2)
-    flag(b, 46, -115.2, 2.55, 33, 9.7)
+    for i in range(4):
+        box(b, 'limestone', 46, -115.2, 2.42+i*.21, 7.8-i*.95, 8.0-i*.95, .26)
+    flag(b, 46, -115.2, 3.25, 32.3, 9.7)
+    lamp(b, (45.4, -116, 3.51), 2.4)
     return b
 
 
