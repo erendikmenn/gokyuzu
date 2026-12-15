@@ -54,6 +54,8 @@ function fixture(stencil) {
   if (stencil) {
     const rows = draw();
     assert.deepEqual(rows.filter(r => r[2]), [['panel', -2045, true, 1, 1], ['house', 0, true, 0, 0]]);
+    assert.equal(rows.find(r => r[0] === 'panel')[1] - rows.find(r => r[0] === 'body')[1], 3, 'preserve the deck and shell draw order');
+    assert.deepEqual(rows[2], ['visor', 0, false, 0, 255], 'transparent order stays unchanged');
     assert.equal(rows[0][2], false, 'shadow draw must remain unmasked');
     assert.deepEqual([trace.written, trace.tested], [1, 1]);
   } else {
