@@ -45,19 +45,19 @@ function hangar(loader, phone) {
   const models = new Map();
   let inflight = 0, closed = false;
   return {
-    fetch(key) {
-      const record = models.get(key);
+    fetch(url) {
+      const record = models.get(url);
       if (record) return record.model;
       if (inflight >= (phone ? 1 : 2)) return null;
       const job = { model: null };
-      models.set(key, job);
+      models.set(url, job);
       inflight++;
-      loader.loadGLTF('assets/online/' + key + '.glb', { cache: false }).then(({ scene }) => {
+      loader.loadGLTF(url, { cache: false }).then(({ scene }) => {
         if (closed) dispose(scene);
         else job.model = scene;
       }).catch(() => {
         // The shared silhouette and callsign keep a flight usable offline.
-        console.warn('[online] aircraft replica unavailable', key);
+        console.warn('[online] aircraft replica unavailable', url);
       }).finally(() => { inflight--; });
       return null;
     },
@@ -77,7 +77,9 @@ function newSeat(pilot, proxy) {
   const simple = proxy.clone();
   simple.scale.setScalar(span);
   group.add(simple);
-  return { id, pilot, plane, span, group, simple, key: '', track: new MotionTrack(), distance: Infinity,
+  const farUrl = plane === 'kaan' || plane === 'f35' ? 'assets/aircraft/' + plane + '/' + plane + '_lod.glb' : '';
+  return { id, pilot, plane, span, group, simple, key: '', modelUrl: '', farUrl, far: null, detailed: false,
+    track: new MotionTrack(), distance: Infinity,
     x: 0, y: 0, radius: 0, front: false, sampled: false, model: null, gear: null, main: null, tail: null };
 }
 
@@ -129,7 +131,10 @@ export function createFleet({ scene, camera, loader, phone }) {
     if (p.flags & FLAGS.reset) trails.clear(p.id);
     // Paint is fixed for the lifetime of this seat. A packet cannot select
     // a material name, arbitrary URL, or trigger a sequence of reloads.
-    if (!s.key) s.key = replica(s.plane, p.display);
+    if (!s.key) {
+      s.key = replica(s.plane, p.display);
+      s.modelUrl = 'assets/online/' + s.key + '.glb';
+    }
   }
 
   function update(now, local) {
@@ -160,9 +165,10 @@ export function createFleet({ scene, camera, loader, phone }) {
       if (onscreen && !(latest.flags & FLAGS.paused) &&
           (Math.abs(latest.vx) + Math.abs(latest.vy) + Math.abs(latest.vz) > .5 || s.plane === 'uh60')) moving = true;
       group.visible = onscreen;
-      if (!onscreen && s.distance > 900) continue;
+      if (!onscreen && s.distance > (s.farUrl ? 250 : 900)) continue;
       s.simple.visible = true;
       if (s.model) s.model.visible = false;
+      if (s.far) s.far.visible = false;
       if (s.distance > range) continue;
       // At most seven peers. Insertion in distance order reuses the array
       // and avoids sorting allocations or scanning hidden planes in the UI.
@@ -173,11 +179,28 @@ export function createFleet({ scene, camera, loader, phone }) {
     trails.update(now);
     for (let i = 0; i < near.length; i++) {
       const s = near[i];
-      if (phone && i >= 3 && s.distance > 200) break;
-      if (!s.model) {
-        const source = library.fetch(s.key);
-        if (!source) continue;
-        attach(s, source);
+      const budget = !phone || i < 3 || s.distance <= 200;
+      // KAAN and F-35 ship tiny single-draw silhouettes. Keep their textured
+      // exteriors unloaded until close formation or a zoomed-in view. The
+      // wider return threshold prevents switching twice at a range boundary.
+      const limit = (phone ? 540 : 810) * (s.detailed ? 1.25 : 1);
+      const detail = budget && (!s.farUrl || s.distance < limit || s.radius > .048);
+      if (detail && !s.model) {
+        const source = library.fetch(s.modelUrl);
+        if (source) attach(s, source);
+      }
+      if (!detail && s.farUrl && !s.far) {
+        const source = library.fetch(s.farUrl);
+        if (source) {
+          s.far = source.clone(true);
+          s.far.name = s.plane + '-far';
+          s.group.add(s.far);
+        }
+      }
+      s.detailed = !!(budget && s.model && (detail || !s.far));
+      if (!s.detailed) {
+        if (s.far) { s.far.visible = true; s.simple.visible = false; }
+        continue;
       }
       s.simple.visible = false;
       s.model.visible = true;
