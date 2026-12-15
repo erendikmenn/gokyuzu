@@ -59,8 +59,8 @@ export function createFreeFlightChallenges(ctx) {
   // the menu's "Sınırsız yakıt" (state.fuelUnlimited): no challenge runs at all, so no personal bests and nothing for a
   // leaderboard (they are flown with real fuel; scored entries from the menu force it: src/ui/menu.js startFree). The
   // streak still counts the flight.
-  const scoring = !state.fuelUnlimited;
-  const NO_SCORE = 'Sınırsız yakıt: skor kaydedilmez';
+  const scoring = () => !state.fuelUnlimited && !state.refuelUsed && !state.refuel?.practice;
+  const noScore = () => state.fuelUnlimited ? 'Sınırsız yakıt: skor kaydedilmez' : 'İkmal uçuşunda skor kaydedilmez';
   // ...but a pass under a Boğaz / Golden Gate bridge is still celebrated on screen (points and stars, nothing recorded or
   // sent): unlimited fuel is a remembered menu choice, and a player flying under a bridge got no word at all
   const CHEER = new Set(['bridge']);
@@ -187,7 +187,7 @@ export function createFreeFlightChallenges(ctx) {
 
   // ---- actions ----
   function startEmergency(id) {
-    if (!scoring) { if (hud) hud.showMessage(NO_SCORE, 2200); return; }
+    if (!scoring()) { if (hud) hud.showMessage(noScore(), 2200); return; }
     const r = tracker.start(id, s, f);
     if (!r.ok) { if (r.reason && hud) hud.showMessage(r.reason, 2200); dirty = true; return; }
     if (touch) panel.close();   // (desktop: the panel stays beside the view)
@@ -323,8 +323,8 @@ export function createFreeFlightChallenges(ctx) {
     }
     // done / fail
     const r = data;
-    if (!scoring) {   // unlimited fuel (only the CHEER kinds run): the toast alone — no progress, board, streak or telemetry
-      if (r.ok && hud && !crashing) hud.showMessage(`✓ ${r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)} · ${NO_SCORE}`, 3600);
+    if (!scoring()) {   // practice: the toast alone, no progress, board, streak or telemetry
+      if (r.ok && hud && !crashing) hud.showMessage(`✓ ${r.title}: ${fmtInt(r.score)} puan ${starsText(r.stars)} · ${noScore()}`, 3600);
       return;
     }
     if (e.def.objective && e.def.objective.profile && landing && landing.setProfile) landing.setProfile(null);
@@ -408,7 +408,7 @@ export function createFreeFlightChallenges(ctx) {
       const card = card0 && !card0.assisted && apAtTouchdown ? { ...card0, assisted: true } : card0;
       const list = batch = [], notes = batchNotes = [];
       try {
-        if (scoring) tracker.onLanding(card, td);
+        if (scoring()) tracker.onLanding(card, td);
         // retention: a landing finishes a flight (streak); runway landings in a row (badge)
         const lr = noteLanding(!!(card && card.onRunway && card.stars >= 1));
         const st = noteActivity('landing');
@@ -500,7 +500,7 @@ export function createFreeFlightChallenges(ctx) {
       s.hdg = Number(f.heading) || 0; s.pitch = Number(f.pitch) || 0; s.roll = Number(f.roll) || 0; s.onGround = !!f.onGround;
       if (!f.crashed) {
         lastAir.vs = s.vs; lastAir.pitch = s.pitch; lastAir.roll = s.roll; lastAir.ias = s.ias; lastAir.gear = Number(f.gear) || 0; lastAir.flaps = Number(f.flaps) || 0;
-        if (scoring) tracker.update(s);
+        if (scoring()) tracker.update(s);
         else for (let i = 0; i < entries.length; i++) if (CHEER.has(entries[i].def.kind)) entries[i].update(s);
         // retention: 2 minutes in the air finish a flight for the daily streak (once per page)
         if (!airNoted && !s.onGround && (airT += dt) >= AIR_DAY_S) { airNoted = true; const st = noteActivity('air'); if (st && st.newDay) streakToast(st); }
@@ -536,7 +536,12 @@ export function createFreeFlightChallenges(ctx) {
       const pr = progress[pkey(e)];
       v.status = e.status; v.done = !!(pr && pr.done); v.stars = pr ? pr.stars || 0 : 0;
       v.subWarn = false;
-      if (!scoring) { v.sub = CHEER.has(e.def.kind) ? 'Sınırsız yakıt: geçiş kutlanır, skor kaydedilmez' : NO_SCORE; v.subWarn = true; if (v.emergency) v.canStart = { ok: false, reason: NO_SCORE }; continue; }
+      if (!scoring()) {
+        v.sub = state.fuelUnlimited && CHEER.has(e.def.kind) ? 'Sınırsız yakıt: geçiş kutlanır, skor kaydedilmez' : noScore();
+        v.subWarn = true;
+        if (v.emergency) v.canStart = { ok: false, reason: noScore() };
+        continue;
+      }
       if (v.emergency) v.canStart = tracker.canStart(e.id, s, f);
       if (e.status === 'run' || e.status === 'armed') v.sub = e.progress(s) || 'Sürüyor';
       else if (v.emergency) { const c = v.canStart; v.sub = c.ok ? (pr && pr.done ? `Hazır · en iyin ${fmtInt(pr.best)}` : 'Hazır: Başlat ile arızayı şimdi başlat') : c.reason; v.subWarn = !c.ok; }

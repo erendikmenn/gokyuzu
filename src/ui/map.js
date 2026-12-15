@@ -280,7 +280,7 @@ export function createNavMap({ hud, route }) {
 
   // ---------------------------------------------------------------- state
   let isOpen = false, flight = null, def = null, world = null, category = 'airliner';
-  let traffic = null;
+  let traffic = null, refuel = null;
   let W = 0, H = 0, dpr = 1;
   const view = { cx: 0, cz: -9000, s: 0.03 };
   let fitted = null, headerControls = false;
@@ -1007,6 +1007,7 @@ export function createNavMap({ hud, route }) {
     if (f && f.position) {
       const px = X(f.position.x), py = Y(f.position.z);
       if (traffic) traffic(ctx, X, Y, W, H);
+      if (refuel) refuel(ctx, X, Y, W, H);
       const gs = f.velocity ? Math.hypot(f.velocity.x, f.velocity.z) : 0;
       if (gs > 3) {
         // one minute ahead along the present track
@@ -1152,9 +1153,11 @@ export function createNavMap({ hud, route }) {
     project(x, z) { const r = cv.getBoundingClientRect(); return { x: r.left + X(x), y: r.top + Y(z) }; },
     /** HUD minimap hook: the route over the minimap (projection of the minimap). */
     setTrafficOverlay(draw) { traffic = draw; dirty = true; },
+    setRefuelOverlay(draw) { refuel = draw; dirty = true; },
     drawMinimapOverlay(c, PX, PY) {
       if (route.waypoints.length) drawRoute(c, route, PX, PY, { big: false });
       if (traffic) traffic(c, PX, PY);
+      if (refuel) refuel(c, PX, PY);
     },
   };
   if (hud && hud.mountMap) hud.mountMap(root);

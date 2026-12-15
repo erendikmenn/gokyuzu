@@ -39,6 +39,7 @@ export function flightSnapshot(state) {
     ...(state.livery && state.livery.spec ? { livery: state.livery.spec.id } : {}),   // display liveries (src/aircraft/livery.js)
     ...(state.night ? { night: 1 } : {}),   // a night flight comes back at night (the menu's "Gece", a night mission)
     ...(state.fuelUnlimited ? { fuelUnlimited: 1 } : {}),   // the menu's "Sınırsız yakıt" stays on
+    ...(state.refuelUsed ? { refuelUsed: 1 } : {}),   // a resumed pickup flight stays unranked
     ...(state.mission || state.missionResumed ? { mi: 1 } : {}),   // a mission flight (it comes back as free flight; the statistics keep it a mission)
     x: r1(f.position.x), y: r1(f.position.y), z: r1(f.position.z),
     heading: r1(fin(f.heading)),                          // deg

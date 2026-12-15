@@ -27,6 +27,7 @@ import { BRIDGES } from '../ui/baymap.js';
 import { AIRPORTS, AIRPORT_ORDER, TIPS, TOUCH_TIPS } from '../ui/data.js';
 import { TOWERS } from '../ui/camera.js';
 import { storageGet } from '../ui/util.js';
+import { shared } from '../ui/shared.js';
 import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
 import { QUALITY, isQuality, resolveQuality, lowerQuality, setQualityCap } from '../core/quality.js';
@@ -237,6 +238,25 @@ let missionMod = null, landing = null, landingP = null;
 // flying freely, the "Görevler" panel (Enter / GÖREV); its own chunk, imported when the main thread is idle after the
 // first playable frame; never in mission mode
 let ffc = null, ffcLoading = false;
+function flightShortcuts() {
+  const rows = [];
+  if (state.refuel) rows.push({ keys:'F2', touch:'İKMAL', label:'Havada ikmal iste veya talebi iptal et' });
+  if (ffc) rows.push({ keys:'Enter', touch:'GÖREV', label:'Serbest uçuş görevleri listesini aç veya kapat' });
+  input.setExtraBindings(rows);
+}
+
+function prepareRefuel() {
+  // A personal activity in free flight only. Do not delay the initial frame
+  // or request either GLB until the player calls the tanker.
+  if (state.def.spec.category !== 'fighter' || state.mission || state.duel || state.online?.tag || shared.retentionIntent) return;
+  const view = state.view;
+  import('../refuel/runtime.js').then(({createRefuel}) => {
+    if (view !== state.view || state.leaving || state.halted) return;
+    state.refuel = createRefuel({state, scene, loader, hud, camera, navMap, navRoute});
+    flightShortcuts();
+  }).catch(e => { if (!isNetworkError(e)) console.warn('[refuel]',e); });
+}
+
 function loadChallenges() {
   if (ffc || ffcLoading || state.mission || state.halted || params.get('ffc') === '0') return;
   ffcLoading = true;
@@ -251,7 +271,7 @@ function loadChallenges() {
       canToggle: () => !state.paused && !state.helpVisible && !navMap.isOpen,
     });
     state.ffc = ffc;   // test hook
-    input.setExtraBindings([{ keys: 'Enter', touch: 'GÖREV', label: 'Serbest uçuş görevleri: listeyi aç / kapat (uçuş durmaz)' }]);
+    flightShortcuts();
   }).catch((e) => { if (!isNetworkError(e)) console.warn('[challenges]', e); ffcLoading = false; });
   afterFrames(20, () => { if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else setTimeout(go, 1000); });
 }
@@ -371,6 +391,8 @@ async function start() {
   state.readyAt = performance.now();   // dynamic resolution ignores the first seconds (shader compiles, tile bursts)
   console.log(`[app] ready in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   state.aircraftId = choice.aircraftId;
+  state.refuelUsed = !!resumed?.refuelUsed;
+  prepareRefuel();
   if (state.halted) return;   // robustness: the graphics guard gave up while loading (notice shown): no flight to report
   if (state.standIn) upgradeAircraft();   // LOD start: the full model now, swapped in when it is ready
   // pw: seconds of the pre-warm behind the loading screen (shader links + first uploads; Firefox links every program there
@@ -1093,6 +1115,7 @@ function checkDisplayTip(fv, dt) {
 
 function resetFlight() {
   const s = state.spawn;
+  state.refuel?.reset();
   state.online?.noteReset();
   if (state.flares) { state.flares.logic.reset(); flareFx.clear(); }
   if (state.smoke) { state.smoke.on = -1; state.smoke.sys.clear(); touchUI.setSmoke(true, false); }
@@ -1166,6 +1189,7 @@ input.on('mute', () => { const m = audio.toggleMute ? audio.toggleMute() : audio
 input.on('help', () => { state.helpVisible = !state.helpVisible; hud.showHelp(input.bindings, state.helpVisible); });
 input.on('menu', goToMenu);
 input.on('map', () => navMap.toggle('key'));   // navigation hook: J opens / closes the map (Esc closes it too)
+input.on('refuel', () => state.refuel?.toggle());
 // an accidental tab close / reload mid-flight (Ctrl+W on Windows, Cmd+W, F5) asks first instead of losing the flight
 guardUnload(() => !!state.flight && !state.halted && !state.leaving);   // (robustness: the graphics-failure reload is not asked about; missions: "Sonraki görev")
 
@@ -1433,6 +1457,7 @@ function simulate(dt, t0) {
       for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow || fresh);
       displayAcc = 0;
     }
+    state.refuel?.update();
     hud.update(fv, { world, spawn: state.spawn, view: cameraRig.view });
     navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
     if (!state.duel && !state.online?.tag) onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
