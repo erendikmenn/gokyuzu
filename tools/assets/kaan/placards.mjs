@@ -1,6 +1,7 @@
 // Original cockpit graphics. A single atlas carries the many small signs,
 // embossed switch caps and bezels without one mesh or material per label.
 import { svgPng } from '../lib/airframe.mjs';
+import { panelGraphics, panelUV } from './panel-ink.mjs';
 
 const labels = [
   'KAAN', 'GÖKYÜZÜ', 'TR • 01', 'SES', 'HARİTA', 'ROTA', 'PUSULA', 'SAAT',
@@ -34,8 +35,8 @@ function graphic() {
       <path d="M1880 742v${i % 4 ? 12 : 25}" fill="none" stroke="#ced4d0" stroke-width="${i % 4 ? 3 : 6}"/>
     </g>`;
   }).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024" font-family="sans-serif" font-weight="bold" text-anchor="middle">
-    <rect width="2048" height="1024" fill="#202830"/>${artwork}
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" font-family="sans-serif" font-weight="bold" text-anchor="middle">
+    <rect width="2048" height="2048" fill="#202830"/>${artwork}
     ${stripe}
     <rect x="1062" y="754" width="560" height="225" rx="13" fill="#242c31" stroke="#697078" stroke-width="4"/>
     <rect x="1323" y="777" width="230" height="156" rx="3" fill="#b52237"/>
@@ -48,12 +49,14 @@ function graphic() {
     <path d="M1874 882L1880 818L1886 882Z" fill="#ffca70"/>
     <circle cx="1880" cy="883" r="12" fill="#bbc7ca"/>
     <text x="1880" y="955" font-size="32" fill="#baebd4">KABİN</text>
+    ${panelGraphics()}
   </svg>`;
 }
 
 export async function placards(a) {
   a.paint('placards', { texture: await svgPng(graphic()), rough: .74, metal: .04 });
   const custom = {
+    ...panelUV,
     stripes: [12, 776, 268, 124],
     nameplate: [1058, 748, 574, 240],
     dial: [1745, 730, 270, 270],
@@ -62,7 +65,7 @@ export async function placards(a) {
     const i = labels.indexOf(tag);
     if (i < 0 && !custom[tag]) throw new Error('Unknown cockpit tag ' + tag);
     const [x, y, w, h] = custom[tag] || [x0(i) + 3, y0(i) + 4, 250, 112];
-    const uv = (u, v) => [(x + u * w) / 2048, (y + v * h) / 1024];
+    const uv = (u, v) => [(x + u * w) / 2048, (y + v * h) / 2048];
     a.quad(part, 'placards', '#fff', corners, { uv: [uv(0, 1), uv(1, 1), uv(1, 0), uv(0, 0)] });
   };
 }
