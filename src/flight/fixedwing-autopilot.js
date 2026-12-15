@@ -367,6 +367,12 @@ export function createAutopilot(m) {
       const sErr = A.speed - m.ias;
       if (vsCmd > 0 && sErr > 3) vsCmd = Math.max(0, vsCmd - (sErr - 3) * 1.2);
       if (vsCmd < 0 && sErr < -3) vsCmd = Math.min(0, vsCmd - (sErr + 3) * 1.2);
+      // A high waypoint can ask for the full climb in one tick, before
+      // the aircraft has built up speed. Bound the upward share of motion
+      // only while following the route's own target, outside an approach.
+      if (navOk && !st.app && nav.kind === 'wpt' && A.altitude === nav.alt) {
+        vsCmd = Math.min(vsCmd, V * 0.25);
+      }
     }
     st.vsCmd = vsCmd;
 
