@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
+import { Group, Mesh, MeshStandardMaterial, PlaneGeometry, PointLight } from 'three';
 import { createRig } from '../src/aircraft/a320neo/model.js';
+import { prepareDaylightDeck } from '../src/aircraft/deck-daylight.js';
 
 const ctx = new Proxy({}, { get() { return () => ctx; } });
 globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
@@ -25,6 +26,7 @@ for (const upgraded of [true, false]) {
     deck.add(lamps);
   }
   rig.attachCockpit(deck);
+  assert.equal(rig.illuminateCockpit, undefined, 'legacy assets keep the default host lighting');
   assert.ok(deck.visible && !lite.visible);
   assert.equal(wipers.visible, !upgraded, 'old and new interiors keep exactly one pair');
   rig.setView('exterior');
@@ -36,4 +38,41 @@ for (const upgraded of [true, false]) {
     if (upgraded) assert.equal(lamps.visible, gear === 1, 'only illuminate after deployment');
   }
 }
-console.log('PASS A320 deck attachment and parked wipers');
+
+for (const cinema of [false, true]) {
+  const deck = new Group();
+  deck.name = 'interior';
+  const panel = mesh('ck_panelsA', 'ck_panelA_baked');
+  const screen = mesh('screen_nd_capt');
+  const light = new PointLight();
+  deck.add(panel, mesh('ck_panelsB', 'ck_panelB_baked'), mesh('ck_shell', 'ck_shell_baked'),
+    mesh('ck_static_ck_dome'), mesh('ck_switches'), screen);
+  let original;
+  for (const role of ['stand-in', 'full']) {
+    const rig = createRig(new Group());
+    if (cinema) prepareDaylightDeck(deck);
+    rig.attachCockpit(deck);
+    rig.setView('cockpit');
+    const values = () => [light.intensity, ...light.position.toArray(), ...panel.material.color.toArray(),
+      panel.material.emissiveIntensity];
+    rig.illuminateCockpit(light, 0);
+    const day = values();
+    if (role === 'stand-in') original = day;
+    else assert.deepEqual(day, original, 'the previous hand-off must not compound the daylight finish');
+    rig.setView('exterior');
+    rig.illuminateCockpit(light, 0);
+    assert.equal(light.intensity, 0);
+    rig.setView('cockpit');
+    rig.illuminateCockpit(light, 0);
+    assert.deepEqual(values(), day);
+    rig.illuminateCockpit(light, .5);
+    const mid = values();
+    rig.illuminateCockpit(light, 1);
+    assert.ok(light.intensity < mid[0] && mid[0] < day[0]);
+    assert.ok(panel.material.emissiveIntensity > mid.at(-1) && mid.at(-1) > day.at(-1));
+    assert.equal(screen.material.color.getHex(), 0xffffff);
+    assert.equal(screen.material.emissiveIntensity, 1);
+    assert.equal(rig.screens.screen_nd_capt, screen);
+  }
+}
+console.log('PASS A320 deck hand-off, parked wipers, gear annunciators, independent backlight and screen isolation');

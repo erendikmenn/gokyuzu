@@ -10,6 +10,7 @@ import { NIGHTFX } from '../../world-sf/night.js';
 import { singlePassFlatGlass } from '../glass.js';
 import { mergeStatic } from '../merge-static.js';
 import { cacheRigidParts } from '../static-parts.js';
+import { hasDaylightFinish } from '../deck-daylight.js';
 import { matName, stowedParts } from '../stowed.js';
 import { rigidShadowProxies } from '../../core/shadow-proxy.js';
 
@@ -68,6 +69,39 @@ function fanBlurTexture() {
   r.addColorStop(0.9, 'rgba(45,47,52,0.45)'); r.addColorStop(1, 'rgba(45,47,52,0)');
   g.fillStyle = r; g.beginPath(); g.arc(m, m, m, 0, Math.PI * 2); g.fill();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+// Use the host's one existing point light. The new panel artwork carries
+// lit legends in its emissive atlas, separate from the seven live displays.
+// Absolute values also make reattaching the stand-in deck lossless.
+function deckLighting(nodes, interior) {
+  const a = nodes.get('ck_panelsA')?.material, b = nodes.get('ck_panelsB')?.material;
+  const shell = nodes.get('ck_shell')?.material, dome = nodes.get('ck_static_ck_dome')?.material;
+  if (!a || !b || !shell || !nodes.has('ck_switches')) return;
+  const cool = hasDaylightFinish(a);
+  const panelDay = new THREE.Color(...(cool ? [.17, .25, .35] : [.244, .33, .43]));
+  const shellDay = new THREE.Color(...(cool ? [.25, .355, .46] : [.31, .39, .50]));
+  const panelNight = new THREE.Color(.44, .51, .665), shellNight = new THREE.Color(.39, .46, .56);
+  const day = new THREE.Color(cool ? 0xc8ddff : 0xd5e2ff), night = new THREE.Color(0xffeadb);
+  const flood = new THREE.Vector3(-.30, .90, -13.875), downlight = new THREE.Vector3(-.27, .52, -14.35);
+  const intensity = cool ? 2.02 : 1.76;
+  let previousLight, previousLevel;
+  return (light, darkness) => {
+    if (!interior.visible) { light.intensity = 0; return; }
+    const t = clamp01(darkness || 0);
+    light.intensity = intensity + (.61 - intensity) * t;
+    if (light === previousLight && t === previousLevel) return;
+    previousLight = light; previousLevel = t;
+    light.color.copy(day).lerp(night, t);
+    light.position.copy(flood).lerp(downlight, t);
+    a.color.copy(panelDay).lerp(panelNight, t);
+    b.color.copy(a.color);
+    a.roughness = b.roughness = .62;
+    a.emissiveIntensity = b.emissiveIntensity = .69 + 1.09 * t;
+    shell.color.copy(shellDay).lerp(shellNight, t);
+    shell.roughness = .72;
+    if (dome) dome.emissiveIntensity = .29 - .256 * t;
+  };
 }
 
 export function createRig(gltfScene) {
@@ -526,6 +560,7 @@ export function createRig(gltfScene) {
     const map = new Map();
     cockpitScene.traverse((o) => { if (o.name && !map.has(o.name)) map.set(o.name, o); });
     interior = map.get('interior') || cockpitScene;
+    rig.illuminateCockpit = deckLighting(map, interior);
     bindControls((n) => map.get(n) || null);
     cacheRigidParts(cockpitScene, movingParts());
     cockpitScene.traverse((o) => {

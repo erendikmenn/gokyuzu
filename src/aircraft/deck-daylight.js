@@ -12,6 +12,10 @@ const finishes = {
 };
 const prepared = new WeakSet();
 
+// A detailed deck may be handed from the stand-in to the final rig. Its
+// current RGB multiplier alone can't tell us which daytime finish it started with.
+export const hasDaylightFinish = (material) => prepared.has(material);
+
 export function prepareDaylightDeck(root) {
   root.traverse((o) => {
     if (!o.isMesh || /^(screen_|light_)/.test(o.name)) return;
