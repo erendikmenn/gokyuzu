@@ -97,6 +97,46 @@ function watchFlight() {
   return { build: g.build?.commit, width, height, preset, adapter, daylight, fov, antialias: gl.getContextAttributes().antialias };
 }
 
+// Only instrument the visit itself, outside the timed legs. The first update
+// after open draws the dirty map. These are JS times, not GPU presentation
+// times. Later updates also include the cheap steps between 30 Hz redraws.
+function watchChart() {
+  const map = window.__game.navMap;
+  const { open, update, close } = map;
+  const cost = [], gaps = [];
+  let start, first, previous;
+  map.open = function (...args) {
+    start = performance.now();
+    return open.apply(this, args);
+  };
+  map.update = function (...args) {
+    if (!this.isOpen) return update.apply(this, args);
+    const begin = performance.now();
+    const out = update.apply(this, args);
+    const end = performance.now();
+    if (previous == null) first = end - start;
+    else gaps.push(end - previous);
+    cost.push(end - begin);
+    previous = end;
+    return out;
+  };
+  map.close = function (...args) {
+    const end = performance.now();
+    Object.assign(map, { open, update, close });
+    const out = close.apply(this, args);
+    const ms = t => Math.round(t * 100) / 100;
+    const stats = values => {
+      if (!values.length) return null;
+      const sorted = values.slice().sort((a, b) => a - b);
+      return { avg: ms(values.reduce((a, b) => a + b, 0) / values.length),
+        p95: ms(sorted[Math.ceil(.95 * sorted.length) - 1]), max: ms(sorted.at(-1)) };
+    };
+    window.__routePerf.chart = { firstDrawMs: ms(first), durationMs: ms(end - start), updates: cost.length,
+      updateMs: stats(cost), intervalMs: stats(gaps), over50: gaps.filter(gap => gap > 50).length };
+    return out;
+  };
+}
+
 async function gpuStatus(browser) {
   const session = await browser.newBrowserCDPSession();
   try {
@@ -140,6 +180,7 @@ async function fly(aircraft) {
       assert.ok(part.metres > 20 && part.elapsedMs >= duration * 900, 'incomplete flight');
       legs.push(part);
       if (i === 0) {
+        await page.evaluate(watchChart);
         await key('j', () => window.__game.navMap.isOpen);
         await sleep(2030);
         await page.evaluate(() => window.__routePerf.leavingMap());
@@ -152,14 +193,17 @@ async function fly(aircraft) {
       await sleep(1260);
     }
     const summary = await page.evaluate(() => window.__routePerf.finish());
+    const chart = await page.evaluate(() => window.__routePerf.chart);
     const after = await gpuStatus(browser);
     const file = save('route-' + aircraft + '-' + channel + '-' + Date.now() + '.json',
-      { aircraft, channel, headed, loadSeconds, duration, version: browser.version(), info, before, after, summary, errors, legs });
+      { aircraft, channel, headed, loadSeconds, duration, version: browser.version(), info, before, after, summary, chart, errors, legs });
     console.log(file, info.adapter, after.compositor);
     console.table(legs.map(({ fps, p95, p99, max, over33, over50, over100 }) => ({ fps, p95, p99, max, over33, over50, over100 })));
+    console.log('Map visit (ms)', chart);
     assert.equal(errors, 0);
     assert.equal(summary.error, null);
     assert.ok(Number.isFinite(summary.mapReturnMs));
+    assert.ok(Number.isFinite(chart?.firstDrawMs) && chart.intervalMs && chart.durationMs >= 1900, 'missing map visit');
     assert.deepEqual(before, after, 'graphics path changed during the flight');
   } finally { await browser.close(); }
 }
