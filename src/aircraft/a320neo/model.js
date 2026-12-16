@@ -275,11 +275,20 @@ export function createRig(gltfScene) {
   };
   const spot = new THREE.SpotLight(0xfff2dd, 0, 900, 16 * D, 0.45, 1.6);
   spot.name = 'landing_spot';
-  const pl = localPos('light_landing_L'), pr = localPos('light_landing_R');
-  spot.position.copy(pl).add(pr).multiplyScalar(0.5);
-  spot.target.position.copy(spot.position).add(new THREE.Vector3(0, -0.07, -1).normalize().multiplyScalar(60));
+  const wingMount = localPos('light_landing_L').add(localPos('light_landing_R')).multiplyScalar(.5);
+  const noseMount = localPos('contact_nose');
+  noseMount.set(0, noseMount.y + 1.25, noseMount.z - .8);
+  const aim = new THREE.Vector3(0, -.07, -1).normalize().multiplyScalar(60);
   object.add(spot, spot.target);
   let spotNight = 0;   // (0 = not checked yet, 1 = night position, -1 = day)
+  // This shadowless beam would shine through the aircraft from behind the
+  // pilot and wash out the whole panel on final, even in daylight. Reuse
+  // the night mount under the nose while the detailed interior is visible.
+  function placeLandingLight(inDeck) {
+    spot.position.copy(inDeck || spotNight > 0 ? noseMount : wingMount);
+    spot.target.position.copy(spot.position).add(aim);
+  }
+  placeLandingLight(false);
 
   // ---------------------------------------------------------------- interior / cockpit view
   // `interior_lite` (exterior GLB) is shown from outside and until the detailed `interior` is attached
@@ -295,6 +304,7 @@ export function createRig(gltfScene) {
   function applyView() {
     const inCk = view === 'cockpit';
     if (interior) interior.visible = inCk;
+    placeLandingLight(inCk && interior);
     if (lite) lite.visible = !(inCk && interior);
     // The detailed deck puts the blades at rest along the curved lower seal.
     // The outside model and older cached interiors retain their original pair.
@@ -510,16 +520,9 @@ export function createRig(gltfScene) {
     spot.intensity = lt.landing && legT > 0.5 ? 380 : 0;
     spot.visible = spot.intensity > 0;
     if (spot.visible && !spotNight) {
-      // night pages (docs/visual/gece.md "cockpit"): the light sits between the wing-root landing lights, 13 m behind the
-      // pilot's eye, and its cone (no shadows) takes in the flight deck: it lit the cockpit like daylight. At night it
-      // moves under the nose (as on the b737), same aim. (Day: unchanged, the sun hides it; a day fix is a follow-up.)
       let root = object; while (root.parent) root = root.parent;
       spotNight = root.userData && root.userData.nightK > 0 && NIGHTFX.cockpit ? 1 : -1;
-      if (spotNight > 0) {
-        const nose = localPos('contact_nose');
-        spot.position.set(0, nose.y + 1.25, nose.z - 0.8);
-        spot.target.position.copy(spot.position).add(new THREE.Vector3(0, -0.07, -1).normalize().multiplyScalar(60));
-      }
+      placeLandingLight(view === 'cockpit' && interior);
     }
     if (interiorFix) { interiorFix = false; fixInterior(); }
     syncScreenUV();

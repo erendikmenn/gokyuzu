@@ -39,6 +39,28 @@ for (const upgraded of [true, false]) {
   }
 }
 
+// Daytime FPV reuses the low night light mount. Keep the exterior's
+// power, original position and aiming angle when switching back.
+{
+  const shell = new Group(), deck = new Group(), nose = new Group();
+  nose.name = 'contact_nose';
+  nose.position.set(0, -4.2, -11.8);
+  shell.add(nose);
+  const rig = createRig(shell), beam = rig.object.getObjectByName('landing_spot');
+  const origin = beam.position.clone(), aim = beam.target.position.clone().sub(origin);
+  rig.setView('cockpit');
+  rig.attachCockpit(deck);
+  rig.update(1 / 60, { gear: 1, lights: { landing: true } });
+  const power = beam.intensity;
+  assert.ok(power > 0 && beam.position.y < -2 && beam.position.z < -12);
+  assert.ok(beam.target.position.clone().sub(beam.position).distanceTo(aim) < 1e-10);
+  rig.setView('exterior');
+  assert.deepEqual(beam.position.toArray(), origin.toArray());
+  assert.equal(beam.intensity, power);
+  rig.setView('cockpit');
+  assert.ok(beam.position.y < -2);
+}
+
 for (const cinema of [false, true]) {
   const deck = new Group();
   deck.name = 'interior';
