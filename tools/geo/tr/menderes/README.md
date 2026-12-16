@@ -69,3 +69,26 @@ mapped features. The Özdere harbour basin stays open inside its mapped outer
 boundary. The [İzmir planning report](https://www.izmir.bel.tr/YuklenenDosyalar/NazimImarPlani/4687676_30343.pdf#page=20)
 and [Özdere harbour location](https://www.herseymarin.com/balikci-barinaklari/ozdere-balikci-barinagi)
 are useful visual checks. Heights and marine shading are for the game only.
+
+## Footprints
+
+```sh
+python tools/geo/tr/menderes/houses.py
+python tools/geo/tr/menderes/test_houses.py
+```
+
+Keep the existing regional building records under `assets/tr/city/_cache/city/tiles`
+from the original city bake. They protect the northern edge of Menderes where
+new homes share cells with older airport-area blocks. The local bake rejects
+conflicting, low-confidence or wet footprints. Untagged heights, roof shapes
+and colours are inferred. This is scenery for a flight game, with one
+approximate additional hall at the Cumhuriyet school courtyard.
+
+The façades and silhouettes use public views of the
+[Orta](https://camiler.org/izmir/menderes/ozdere-orta-mahallesi-cami),
+[Çukuraltı](https://camiler.org/izmir/menderes/ozdere-cukuralti-cami),
+[Cumhuriyet](https://camiler.org/izmir/menderes/ozdere-cumhuriyet-cami),
+[Ahmet Yesevi](https://camiler.org/izmir/menderes/ozdere-ahmet-yesevi-cami)
+and [Gümüldür Merkez](https://camiler.org/izmir/menderes/gumuldur-merkez-cami)
+mosques as visual references. In particular, three halls have single minarets
+and pitched red roofs.
