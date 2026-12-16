@@ -1,10 +1,13 @@
 // Full regional journeys, at 60 simulation steps/s, without waiting for wall time.
 // Requires the İstanbul and Türkiye asset packs. Usage: node tests/tr-flight.mjs
 // Repeat with the built Rust core: GK_FDM=wasm node tests/tr-flight.mjs
+// Use the aircraft's exported wheel anchors: GK_CONTACTS=glb node tests/tr-flight.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { createFixedWingModel } from './fdm.mjs';
+import { Vector3 } from 'three';
+import { parseSkeleton } from '../src/app/aircraft-lod.js';
 import { createRoute } from '../src/nav/route.js';
 import { buildSpawns, cities, startRoute, MAP } from '../src/maps/tr.js';
 import { createObstacleRaster } from '../src/world-sf/obstacle-raster.js';
@@ -38,9 +41,32 @@ const urban = createObstacleRaster(active, { size: city.size, cell: city.cell, g
 } });
 const world = { region, runways, terrain, ...composeQueries(terrain, [airports, urban], runways) };
 
+// The spec contacts are for unbundled tests. The browser takes the
+// positions from the exported skeleton (also on the first LOD frame).
+const source = process.env.GK_CONTACTS || 'spec';
+assert.ok(source === 'spec' || source === 'glb', 'GK_CONTACTS must be spec or glb');
+const anchors = new Map();
+async function contacts(id) {
+  if (source === 'spec') return undefined;
+  if (!anchors.has(id)) {
+    const buf = bytes('assets/aircraft/'+id+'/'+id+'.glb');
+    const json = JSON.parse(buf.toString('utf8', 20, 20 + buf.readUInt32LE(12)));
+    const root = await parseSkeleton(json, { preload() {} });
+    const nodes = ['contact_nose', 'contact_main_L', 'contact_main_R'].map((name, i) => {
+      const node = root.getObjectByName(name);
+      assert.ok(node, id + ' missing ' + name);
+      const position = root.worldToLocal(node.getWorldPosition(new Vector3()));
+      assert.ok(position.toArray().every(Number.isFinite) && position.y < 0);
+      return { name, kind: i ? 'main' : 'nose', position };
+    });
+    anchors.set(id, nodes);
+  }
+  return anchors.get(id);
+}
+
 async function journey(id, from, to) {
   const spec = (await import('../src/aircraft/'+id+'/spec.js')).default;
-  const flight = createFixedWingModel(spec, {});
+  const flight = createFixedWingModel(spec, { contacts: await contacts(id) });
   const spawn = spawns.find(s => s.id === 'TR-'+from.airport+'-'+from.runway);
   const route = createRoute();
   flight.reset(spawn, world);
