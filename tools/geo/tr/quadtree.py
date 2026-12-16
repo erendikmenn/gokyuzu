@@ -1,7 +1,10 @@
 """Regional streaming layout. İstanbul is a literal subtree with shared URLs."""
 from collections import Counter
 from itertools import combinations
+from functools import lru_cache
+from pathlib import Path
 import json
+import subprocess
 
 from shapely import box, LineString, Point, union_all, prepare
 
@@ -17,6 +20,30 @@ EDGES = [LineString(c) for c in combinations([(0, 0), *CENTRES], 2)]
 # direction a player flies the triangle or the city they initially select.
 EDGES += [LineString(c) for c in combinations([(-20500, -32000), (-13000, 8200), (29800, 11700), *AIRPORTS], 2)]
 CONNECTORS = [LineString(pair) for pair in zip(AIRPORTS, CENTRES)]
+
+
+@lru_cache(None)
+def flight_lines():
+    """Include the route actually flown, even after a turn away from the destination."""
+    tool = Path(__file__).with_name('route-network.mjs')
+    raw = subprocess.check_output(['node', str(tool)])
+    graph = json.loads(raw)
+    paths = [tuple(map(tuple, r['points'])) for r in graph['routes']]
+    for h in graph['hubs']:
+        paths.append((tuple(h['centre']), tuple(h['field'])))
+    # Several spawns share whole cruise and approach legs. Explode into segments
+    # and deduplicate them before buffering (no need to intersect the linework).
+    segments = {tuple(sorted((a, b))) for path in paths
+                for a, b in zip(path, path[1:]) if a != b}
+    if not segments:
+        raise ValueError('Empty regional route network')
+    return [LineString(edge) for edge in sorted(segments)]
+
+
+def flight_coverage():
+    # Visibility beyond a turn on either side of the route, in game metres.
+    return {level: union_all([line.buffer(pad, quad_segs=5) for line in flight_lines()])
+            for level, pad in ((6, 30000), (7, 22000), (8, 10000))}
 
 
 def coverage():
@@ -42,6 +69,10 @@ def coverage():
         9: union_all([routes.buffer(5900), centres.buffer(15600)]),
         10: union_all([routes.buffer(3000), centres.buffer(8600), hubs.buffer(4300)])
     }
+    for level, band in flight_coverage().items():
+        shapes[level] = shapes[level].union(band)
+        if level == 6:
+            imagery[level] = imagery[level].union(band)
     for poly in [*shapes.values(), *imagery.values()]:
         prepare(poly)
     return shapes, imagery
