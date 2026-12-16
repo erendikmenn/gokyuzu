@@ -107,9 +107,10 @@ b.dispose();
 // Windows D3D11: the same image budget and mip data, but avoid allocating a
 // whole 171 MiB array after the loading screen has given way to the flight.
 const { smallTerrainArrays } = await import('../src/core/gpu-device.js');
-const win = { kind: 'desktop', os: 'windows', engine: 'blink', tier: 'high', gpu: 'ANGLE (NVIDIA GeForce RTX 3060 Direct3D11)' };
+const win = { kind: 'desktop', os: 'windows', engine: 'blink', tier: 'discrete', gpu: 'ANGLE (NVIDIA GeForce RTX 3060 Direct3D11)' };
 check('hardware ANGLE D3D11 on Windows', smallTerrainArrays(win) &&
-  smallTerrainArrays({ ...win, tier: 'integrated', gpu: 'ANGLE (AMD Radeon Direct3D11)' }));
+  smallTerrainArrays({ ...win, tier: 'integrated', gpu: 'ANGLE (AMD Radeon Direct3D11)' }) &&
+  smallTerrainArrays({ ...win, tier: 'integrated', gpu: 'ANGLE (Intel UHD Graphics Direct3D11)' }));
 check('other renderers keep their array sizes', !smallTerrainArrays({ ...win, os: 'mac' }) &&
   !smallTerrainArrays({ ...win, gpu: 'ANGLE (Vulkan)' }) && !smallTerrainArrays({ ...win, tier: 'software' }));
 let playing = false;
@@ -139,6 +140,29 @@ for (let i = 0; i < 3; i++) { mixed.fill([], null, cam); mixed.trim(); }
 check('mixed-size trim keeps the live image', mixed.stats().chunks === 1 && last.chunk === pool[0] &&
   layer.uImgArr.value === pool[0].tex && layer.uImgLayer.value === last.layer && last.layer > 0);
 mixed.dispose();
+
+// When the first image itself arrives after the start, even the first
+// chunk has to be small. A live preset change must not strand its slots.
+{
+  maxTex = 200;
+  const late = createTerrainBatch({ renderer, perim, index, maxTiles: 100, maxLayers: () => maxTex, aniso: () => 4,
+    parent, makeMaterial: () => new THREE.MeshBasicMaterial(), smallAllocations: () => true });
+  const live = Array.from({ length: 228 }, () => late.addImagery(tile()));
+  check('first in-flight image and full low budget', live.every(img => img && img.chunk.size <= 17) &&
+    late.stats().allocated === 228 && !late.addImagery(tile()));
+  maxTex = 520;
+  const added = Array.from({ length: 352 }, () => late.addImagery(tile()));
+  check('low to high can fill every slot without moving live imagery', added.every(Boolean) &&
+    late.stats().layers === 580 && live.every(img => img.chunk.owners.get(img.layer) === img));
+  const tail = added.at(-1), moved = late.layerUniforms(tail);
+  for (const img of [...live, ...added].slice(0, -1)) late.freeImagery(img);
+  maxTex = 200;
+  for (let i = 0; i < 3; i++) { late.fill([], null, cam); late.trim(); }
+  check('high to low moves an occupied tail and releases the unused arrays', late.stats().retired === 0 &&
+    late.stats().allocated === 228 && moved.uImgArr.value === tail.chunk.tex && moved.uImgLayer.value === tail.layer &&
+    tail.chunk.owners.get(tail.layer) === tail);
+  late.dispose();
+}
 
 let fail = 0;
 for (const r of results) { if (!r.ok) fail++; console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? '  ' + r.detail : ''}`); }
