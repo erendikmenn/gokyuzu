@@ -154,8 +154,17 @@ try {
     assert.equal((await snapshot()).elapsed,paused.elapsed);
     await page.keyboard.press('p');
     await page.waitForFunction(() => !window.__game.paused);
+    const drawsBeforeOpen = (await snapshot()).calls;
     await page.keyboard.press('j');
-    await page.waitForFunction(() => window.__game.navMap.isOpen && window.qaMapCalls > 0);
+    // The map can draw before the pause screen finishes fading out.
+    // Require a fresh tanker draw and a visible chart for the screenshot.
+    await page.waitForFunction(before => {
+      const chart = document.querySelector('.gkn.open');
+      const pause = document.querySelector('.gkh-pause');
+      return window.__game.navMap.isOpen && window.qaMapCalls > before &&
+        chart && getComputedStyle(chart).opacity === '1' &&
+        (!pause || getComputedStyle(pause).visibility === 'hidden');
+    }, drawsBeforeOpen);
     await photo('chart');
     await page.keyboard.press('j');
     await page.waitForFunction(() => !window.__game.navMap.isOpen);
