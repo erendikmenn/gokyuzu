@@ -37,6 +37,7 @@ The tests below need the development server running. Install Playwright's Chromi
 ```sh
 for f in tests/online-*.test.mjs; do node "$f" || exit 1; done
 node infra/multiplayer/verify.mjs http://127.0.0.1:8000 http://127.0.0.1:8000
+node infra/multiplayer/verify.mjs http://127.0.0.1:8000 http://127.0.0.1:8000 --cigli
 node tools/qa/online.mjs http://127.0.0.1:8000/ --regional --shots /tmp/gk-rooms
 node tools/qa/online-load.mjs http://127.0.0.1:8000/ --plane a320neo --out /tmp/gk-load
 node tools/qa/online-load.mjs http://127.0.0.1:8000/ --plane b737 --phone --out /tmp/gk-load
