@@ -233,3 +233,8 @@ Grand Efe uses two continuous balcony banks around its pool, a red gable
 on each wing and a beach terrace. Notion Kesre has two curved strips of blue
 glass. Garden lighting, balcony fascias, planting, solar collectors and
 outdoor furnishings are baked into the owning city cells.
+
+At Gümüldür, OSM water park 461860303 anchors an original model of Yalı
+Castle. The entrance turrets, bright parallel runs, wound slides and pool
+shapes follow the visual references above. The towers also cast shadows
+and have matching flight obstacles.

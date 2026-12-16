@@ -90,8 +90,8 @@ def surfaces():
     for t, shape in [
             (KESRE, (-20, 21, 14, 10)), (KESRE, (20, 21, 13, 10)),
             (BABYLON, (-5, 4, 12, 6)),
-            (YALI, (10, 14, 12, 18)), (YALI, (39, 23, 14, 11))]:
+            (YALI, (-39, 10, 18, 19)), (YALI, (-66, 21, 10, 7))]:
         yield 'pool', oval(t, *shape)
     yield 'pool', CACTUS.rectangle(-50, 2, -19, 22)
     # The three banked runs and the tower have one shared poolside apron.
-    yield 'pool', YALI.rectangle(-57, 13, -9, 29)
+    yield 'pool', YALI.rectangle(-14, 13, 36, 29)

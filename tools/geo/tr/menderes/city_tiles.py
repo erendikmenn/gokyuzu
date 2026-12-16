@@ -14,6 +14,7 @@ import harbours
 import piers
 import resorts
 import seafront
+import yali
 import city_mesh as mesh
 
 CACHE = WORK / 'blocks'
@@ -45,7 +46,8 @@ def prepare():
         touched.add(key)
         for r in rows:
             obstacles.update(cover(r))
-    scenic_solids = [*harbours.obstacles(), *genclik.obstacles(), *piers.obstacles(), *resorts.obstacles()]
+    scenic_solids = [*harbours.obstacles(), *genclik.obstacles(), *piers.obstacles(),
+                     *resorts.obstacles(), *yali.obstacles()]
     for r in scenic_solids:
         obstacles.update(cover(r))
     for (i, j), tile in sorted(tiles.items()):
@@ -100,6 +102,7 @@ def near(i, j, level):
     genclik.draw(b, (i, j))
     piers.draw(b, (i, j))
     resorts.draw(b, (i, j))
+    yali.draw(b, (i, j))
     seafront.draw(b, (i, j))
     return output(b, i, j, len(rows))
 

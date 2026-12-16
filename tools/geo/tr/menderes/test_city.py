@@ -13,9 +13,18 @@ from harbours import PORTS, fleet
 import piers
 from seafront import props
 from shoreline import sea
+from estates import surfaces, YALI
+from yali import TOWERS, TURRETS
 
 
 class CityTest(unittest.TestCase):
+    def test_pool_landings(self):
+        water = sh.union_all([sh.Polygon(p) for kind, p in surfaces() if kind == 'pool'])
+        for u, v, *_ in TOWERS+TURRETS:
+            self.assertFalse(sh.contains_xy(water, *YALI.at(u, v)))
+        for u, v in [(-31.6, 0), (-28.08, 0), (-24.56, 0), (-5, 15.3), (9, 15.3), (32, 15.67)]:
+            self.assertTrue(sh.contains_xy(water, *YALI.at(u, v)))
+
     @unittest.skipUnless((WORK/'coast.jsonl.gz').exists(), 'Run survey.py for the pier checks')
     def test_jetty_shore_end_and_piles(self):
         for oid, poly in piers.sites().items():
