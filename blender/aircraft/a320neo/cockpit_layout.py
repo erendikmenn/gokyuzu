@@ -233,6 +233,13 @@ def panel_mip_side(side):
     return p.d
 
 
+def gear_triangle(it):
+    """One marking, shared by the dim lens and the visible-when-down insert."""
+    w, h = it['w'], it['h']
+    x, y = it['x'] + w / 2, it['y'] + h / 2
+    return [(x - w * .22, y - h * .28), (x + w * .22, y - h * .28), (x, y + h * .30)]
+
+
 def panel_mip_center():
     W = 2 * MIP_YC
     p = Panel('mip_center', mip_frame(-MIP_YC), W, MIP_H_CENTER)
@@ -259,7 +266,7 @@ def panel_mip_center():
     p.title(rx + 0.010, 0.016, 0.110, 'LDG GEAR', 0.0048)
     for k in range(3):
         p.ann(rx + 0.012 + k * 0.036, 0.024, 0.032, 0.014, 'UNLK', 'red', False)
-        p.ann(rx + 0.012 + k * 0.036, 0.039, 0.032, 0.012, 'v', 'green', True)
+        p.ann(rx + 0.012 + k * 0.036, 0.039, 0.032, 0.012, 'v', 'green', False)
     p.pbc(rx + 0.158, 0.040, w=0.017, h=0.017, up=('HOT', 'amber', False), lo=('ON', 'blue', False), label='BRK FAN')
     p.title(rx + 0.010, 0.066, 0.110, 'AUTO/BRK', 0.0048)
     for k, lab in enumerate(('LO', 'MED', 'MAX')):

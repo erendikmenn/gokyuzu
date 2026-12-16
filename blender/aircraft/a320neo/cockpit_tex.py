@@ -356,12 +356,7 @@ def paint_ann(p, it):
     col = C(cname)
     if s == 'v':
         # green 'down and locked' triangle
-        cx, cy = x + w / 2, y + h / 2
-        pts = [p.P(cx - w * 0.22, cy - h * 0.28), p.P(cx + w * 0.22, cy - h * 0.28), p.P(cx, cy + h * 0.30)]
-        c = col if lit else dim(col)
-        p.d.polygon(pts, fill=c)
-        if lit:
-            p.de.polygon(pts, fill=c)
+        p.d.polygon([p.P(*q) for q in CL.gear_triangle(it)], fill=dim(col))
         return
     p.text(x + w / 2, y + h / 2, s, min(h * 0.46, 0.0036), col if lit else dim(col), emit=1.0 if lit else 0, fit=w * 0.86)
 

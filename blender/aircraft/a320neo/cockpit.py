@@ -336,6 +336,18 @@ def park_brake(fr, it, small):
     small['metal_acc'].append(('box', fr.p(x + 0.018, y, 0.030), (0.008, 0.010, 0.008), fr, 'white'))
 
 
+def gear_indicators(pn, col):
+    """Separate from the baked face: the three green inserts disappear together in flight."""
+    fr = pn['frame']
+    lamps = Acc()
+    for it in pn['items']:
+        if it['k'] == 'ann' and it['text'] == 'v':
+            lamps.poly([fr.p(x, y, .0009) for x, y in CL.gear_triangle(it)], [(0, 0)] * 3, want=fr.N)
+    paint = geo.principled('ck_gear_lamps', color=(.016, .1, .045), roughness=.45,
+                           emission=(.045, .95, .31), emission_strength=1.1)
+    return lamps.build('light_gear_down', col, paint)
+
+
 def screen_quads(pn, col, mats):
     """screen_* meshes: quads slightly in front of the panel, UV 0..1 (v = 1 at the top edge)."""
     out = []
@@ -1099,7 +1111,7 @@ def build(col, mats_ext):
     grp['base'] = {a: base[a].build(f'ck_panelbase{a}', col, mats['panel' + a]) for a in 'AB'}
     grp['items'] = {a: items[a].build(f'ck_panelitems{a}', col, mats['panel' + a]) for a in 'AB'}
     grp['items']['A'] = geo.join([grp['items']['A'], dr], 'ck_panelitemsA')
-    smalls = []
+    smalls = [gear_indicators(PANELS['mip_center'], col)]
     for k in ('knob', 'knob_lt', 'white', 'red', 'frame'):
         o = small[k].build(f'ck_small_{k}', col, mats[k], smooth=False)
         if o is not None:

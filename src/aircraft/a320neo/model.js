@@ -118,6 +118,7 @@ export function createRig(gltfScene) {
     ck.thr = [hinge('ck_thr_1', X, lookup), hinge('ck_thr_2', X, lookup)];
     ck.flap = hinge('ck_flap_lever', X, lookup); ck.sb = hinge('ck_sb_lever', X, lookup);
     ck.gearLever = hinge('ck_gear_lever', X, lookup);
+    ck.gearLights = lookup('light_gear_down');
     ck.stickC = hinge('ck_stick_capt', X, lookup); ck.stickF = hinge('ck_stick_fo', X, lookup);
     ck.pedals = ['capt', 'fo'].flatMap((s) => [hinge(`ck_pedal_${s}_L`, X, lookup), hinge(`ck_pedal_${s}_R`, X, lookup)]);
   }
@@ -451,6 +452,7 @@ export function createRig(gltfScene) {
     else if (g > 0.999) gearLeverDown = true; else if (g < 0.001) gearLeverDown = false;
     lastGear = g;
     setHinge(ck.gearLever, gearLeverDown ? 64 * D : 0);
+    if (ck.gearLights) ck.gearLights.visible = g > .999;
     setStick(ck.stickC, st.elev * 16 * D, -st.ail * 16 * D);
     setStick(ck.stickF, st.elev * 16 * D, -st.ail * 16 * D);
     ck.pedals.forEach((h, k) => setHinge(h, (k % 2 ? 1 : -1) * st.rud * 12 * D));

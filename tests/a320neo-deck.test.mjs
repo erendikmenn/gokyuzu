@@ -19,7 +19,11 @@ for (const upgraded of [true, false]) {
   rig.setView('cockpit');
   assert.ok(lite.visible && wipers.visible, 'exterior alone while the detailed deck loads');
   deck.name = 'interior';
-  if (upgraded) deck.userData.parkedWipers = true;
+  const lamps = mesh('light_gear_down');
+  if (upgraded) {
+    deck.userData.parkedWipers = true;
+    deck.add(lamps);
+  }
   rig.attachCockpit(deck);
   assert.ok(deck.visible && !lite.visible);
   assert.equal(wipers.visible, !upgraded, 'old and new interiors keep exactly one pair');
@@ -27,5 +31,9 @@ for (const upgraded of [true, false]) {
   assert.ok(lite.visible && wipers.visible && !deck.visible);
   rig.setView('cockpit');
   assert.equal(wipers.visible, !upgraded);
+  for (const gear of [0, .5, 1, .5, 0]) {
+    rig.update(1 / 60, { gear });
+    if (upgraded) assert.equal(lamps.visible, gear === 1, 'only illuminate after deployment');
+  }
 }
 console.log('PASS A320 deck attachment and parked wipers');

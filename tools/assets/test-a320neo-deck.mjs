@@ -65,6 +65,10 @@ async function inspect(suffix) {
   assert.deepEqual(failures, []);
   assert.equal(displays.size, 7);
   assert.ok(nodes.get('interior').getExtras().parkedWipers);
+  const lamps = nodes.get('light_gear_down').getMesh().listPrimitives();
+  assert.equal(lamps.length, 1);
+  assert.equal(lamps[0].getIndices().getCount(), 9);
+  assert.ok(lamps[0].getMaterial().getEmissiveFactor()[1] > 0);
   // The parked wipers should stay below the view, including the captain's
   // approach centreline. Probe a fan from level flight down to 6 degrees.
   for (const x of [-.53, .53]) {
