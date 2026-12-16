@@ -135,7 +135,7 @@ pub struct ApState {
     pub phase: ApPhase, pub geo: Geo, pub search_t: f64, pub vs_cmd: f64, pub retard: bool, pub rollout_t: f64,
     pub decrab: bool, pub dc_i: f64,
     pub route_app: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_id: Option<u32>, pub nav_alt: f64,
-    pub nav_speed: f64, pub speed_selected: bool, pub heading_speed: Option<f64>,
+    pub nav_speed: f64, pub nav_mach: f64, pub nav_auto: bool, pub speed_selected: bool, pub speed_request: Option<f64>,
     pub departure_flaps: f64, pub drag: f64, pub manual_drag: bool, pub cfg_t: f64,
 }
 
@@ -190,7 +190,7 @@ impl FixedWing {
     fn ap_reset_nav(&mut self) {
         let s = &mut self.ap;
         s.route_app = false; s.nav_seq = -1.0; s.nav_ver = -1.0; s.nav_id = None; s.nav_alt = f64::NAN;
-        s.nav_speed = f64::NAN; s.speed_selected = false; s.heading_speed = None; s.cfg_t = 0.0;
+        s.nav_speed = f64::NAN; s.nav_mach = 0.0; s.nav_auto = false; s.speed_selected = false; s.speed_request = None; s.cfg_t = 0.0;
         s.drag = 0.0; s.manual_drag = self.sys.speedbrake_cmd;
         s.departure_flaps = if !self.fighter && self.liftoff.is_some() && self.air_time < 120.0 { self.sys.flap_index } else { 0.0 };
     }
@@ -303,7 +303,7 @@ impl FixedWing {
             else if d != 0.0 {
                 self.autopilot.speed = clamp(self.autopilot.speed + d * (if fighter { 120.0 } else { 60.0 }), crate::js::or(self.v_speeds.vls, 50.0), p.vmo - 3.0);
                 self.ap.speed_selected = true;
-                self.ap.heading_speed = None;
+                self.ap.speed_request = Some(self.autopilot.speed);
             }
         } }
         self.ap.last_lever = Some(lever);
@@ -344,10 +344,17 @@ impl FixedWing {
                 if changed && crate::js::is_finite(nav.alt) && self.ap.phase == ApPhase::None { self.autopilot.altitude = clamp(nav.alt, 0.0, p.service_ceiling); }
             }
             if crate::js::is_finite(nav.speed) {
-                let changed = nav.speed != self.ap.nav_speed;
-                if changed { self.ap.nav_speed = nav.speed; self.ap.speed_selected = false; }
-                if self.ap.phase == ApPhase::None && (changed || (!fighter && !self.ap.speed_selected)) {
-                    self.autopilot.speed = clamp_fixed_wing(self, nav.speed);
+                // A changing IAS on the same Mach leg is not a new selection.
+                let mach = if crate::js::is_finite(nav.spd_mach) { nav.spd_mach } else { 0.0 };
+                let changed = if fighter { nav.speed != self.ap.nav_speed } else {
+                    new_leg || nav.spd_auto != self.ap.nav_auto ||
+                    (!nav.spd_auto && (mach != self.ap.nav_mach || (mach == 0.0 && nav.speed != self.ap.nav_speed)))
+                };
+                self.ap.nav_speed = nav.speed; self.ap.nav_mach = mach; self.ap.nav_auto = nav.spd_auto;
+                if changed { self.ap.speed_selected = false; }
+                if self.ap.phase == ApPhase::None && (changed || !fighter) {
+                    if !self.ap.speed_selected { self.ap.speed_request = Some(nav.speed); }
+                    self.autopilot.speed = clamp_fixed_wing(self, self.ap.speed_request.unwrap_or(nav.speed));
                 }
             }
             if self.ap.phase == ApPhase::None {
@@ -428,7 +435,7 @@ impl FixedWing {
         // HDG carries the selected speed across changing limits without
         // losing the request as the aircraft changes its configuration.
         if self.s.airliner && !self.autopilot.lnav && self.ap.app.is_none() && self.ap.phase == ApPhase::None {
-            let request = *self.ap.heading_speed.get_or_insert(self.autopilot.speed);
+            let request = *self.ap.speed_request.get_or_insert(self.autopilot.speed);
             self.autopilot.speed = clamp_fixed_wing(self, request);
         }
         // The vertical controller and A/THR share the current speed limits.

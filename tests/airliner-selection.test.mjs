@@ -9,7 +9,7 @@ const world = {
   getObstacleHeight: () => -Infinity, hitTest: () => null, runways: { airports: [] },
 };
 
-function testLeg(spec, { from = 16000, to = from, speed = 164, ias = 220, mach } = {}, test) {
+function testLeg(spec, { from = 16000, to = from, speed = 164, ias = 220, mach, start = 10 } = {}, test) {
   const f = createFixedWingModel(spec, {}), route = createRoute();
   try {
     f.reset({ x: 0, z: 0, altitude: from * FT, speed, heading: 0 }, world);
@@ -28,7 +28,7 @@ function testLeg(spec, { from = 16000, to = from, speed = 164, ias = 220, mach }
         assert.ok(f.autopilot.on && !f.crashed, spec.id + ' still flying');
       }
     }
-    run(10);
+    run(start);
     test(f, f.autopilot, route, wp, input, run);
   } finally {
     f.dispose?.();
@@ -79,4 +79,67 @@ for (const id of ['a320neo', 'b737']) {
     assert.equal(ap.altitude, 15500 * FT, 'explicitly re-flying the route');
   });
   console.log('PASS', FDM, id, 'selected altitude survives unrelated route edits');
+
+  // Speed in Mach yields a different IAS at every step. That does not mean
+  // the pilot edited the route again. A real speed edit must still work.
+  for (const mach of [null, .72]) {
+    testLeg(spec, { from: 30000, to: 35000, speed: 215, ias: null, mach }, (f, ap, route, wp, input, run) => {
+      const before = ap.speed, planned = f.nav.speed;
+      input.throttle -= .15;
+      run(1);
+      const selected = ap.speed;
+      assert.ok(Math.abs(selected - (before - 9)) < .01, 'lever sets an IAS on a Mach leg');
+      route.add(0, -500000, { alt: 25000 * FT });
+      run(25);
+      assert.ok(Math.abs(f.nav.speed - planned) > .2);
+      assert.equal(ap.speed, selected, 'manual selection survives Mach conversion');
+      route.setSpeed(wp.id, { mach: .75 });
+      run(1);
+      assert.ok(Math.abs(ap.speed - f.nav.speed) < .01 && ap.speed !== selected);
+      route.setSpeed(wp.id, { ias: 248 * KT });
+      run(1);
+      assert.equal(ap.speed, 248 * KT);
+      input.throttle += .08;
+      run(1);
+      assert.notEqual(ap.speed, 248 * KT);
+      route.setSpeed(wp.id, {});
+      run(1);
+      assert.ok(f.nav.spdAuto && Math.abs(ap.speed - f.nav.speed) < .01);
+    });
+  }
+  console.log('PASS', FDM, id, 'manual speed on automatic and explicit Mach legs');
+
+  for (const gear of [false, true]) {
+    const ias = gear ? 320 : 260;
+    testLeg(spec, { from: 6800, speed: 111, ias, start: 4 }, (f, ap, route, wp, input, run) => {
+      f.command(gear ? 'gear' : 'flapsDown');
+      run(22);
+      assert.ok((gear ? f.gear > .99 : f.flapsIndex > 0) && ap.speed / KT < ias - 5);
+      input.roll = .48;
+      run(2);
+      input.roll = 0;
+      run(26);
+      assert.ok(!ap.lnav && ap.speed / KT < ias - 5, 'HDG observes the current limit');
+      f.command(gear ? 'gear' : 'flapsUp');
+      run(91);
+      assert.ok(!ap.lnav && !f.flapsIndex && f.gear < .02);
+      assert.equal(ap.speed, ias * KT, 'HDG recovers the original request');
+      assert.ok(Math.abs(f.altitude - 6800 * FT) < 6 * FT);
+    });
+  }
+  testLeg(spec, { from: 6800, speed: 111, ias: 260, start: 3 }, (f, ap, route, wp, input, run) => {
+    input.throttle += .08;
+    run(1);
+    const manual = ap.speed;
+    f.command('flapsDown');
+    run(18);
+    assert.ok(manual > 265 * KT && ap.speed <= f.vSpeeds.vfe - 9.9 * KT, 'display the actual limited speed');
+    input.roll = .48;
+    run(1);
+    input.roll = 0;
+    f.command('flapsUp');
+    run(28);
+    assert.equal(ap.speed, manual, 'retain a manual request through both the limit and the turn');
+  });
+  console.log('PASS', FDM, id, 'temporary flap and gear limits during the turn to HDG');
 }

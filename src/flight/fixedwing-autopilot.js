@@ -154,7 +154,8 @@ export function createAutopilot(m) {
     app: null, phase: '', geo: {}, searchT: 0, vsCmd: 0, retard: false, rolloutT: 0,
     decrab: false, dcI: 0,
     routeApp: false, navSeq: -1, navVer: -1, navId: null, navAlt: NaN,
-    navSpeed: NaN, speedSelected: false, headingSpeed: null, departureFlaps: 0, drag: 0, manualDrag: false, cfgT: 0, cfgGeo: {},
+    navSpeed: NaN, navMach: 0, navAuto: false, speedSelected: false, speedRequest: null,
+    departureFlaps: 0, drag: 0, manualDrag: false, cfgT: 0, cfgGeo: {},
   };
 
   function lateralModeName() { return st.phase || (st.app && st.routeApp) ? 'LOC' : A.lnav ? 'NAV' : 'HDG'; }
@@ -177,7 +178,7 @@ export function createAutopilot(m) {
 
   function resetNav() {
     st.routeApp = false; st.navSeq = -1; st.navVer = -1; st.navId = null; st.navAlt = NaN;
-    st.navSpeed = NaN; st.speedSelected = false; st.headingSpeed = null; st.cfgT = 0;
+    st.navSpeed = NaN; st.navMach = 0; st.navAuto = false; st.speedSelected = false; st.speedRequest = null; st.cfgT = 0;
     st.drag = 0; st.manualDrag = !!m.sys.speedbrakeCmd;
     st.departureFlaps = !fighter && m._liftoff && m._airTime < 120 ? m.sys.flapIndex : 0;
   }
@@ -268,7 +269,7 @@ export function createAutopilot(m) {
       else if (d !== 0) {
         A.speed = clamp(A.speed + d * (fighter ? 120 : 60), m.vSpeeds.vls || 50, (spec.limits.vmo ?? 180) - 3);
         st.speedSelected = true;
-        st.headingSpeed = null;
+        st.speedRequest = A.speed;
       }
     }
     st.lastLever = lever;
@@ -303,11 +304,17 @@ export function createAutopilot(m) {
         if (changed && Number.isFinite(nav.alt) && !st.phase) A.altitude = clamp(nav.alt, 0, spec.serviceCeiling ?? 12500);
       }
       if (Number.isFinite(nav.speed)) {
-        const changed = nav.speed !== st.navSpeed;
-        if (changed) { st.navSpeed = nav.speed; st.speedSelected = false; }
-        // A constant leg request can meet a changing Mach, gear or flap limit.
-        // Re-evaluate the managed target until the pilot chooses a speed or the approach takes over.
-        if (!st.phase && (changed || (!fighter && !st.speedSelected))) A.speed = clampFixedWing(m, nav.speed);
+        // IAS varies continuously on a Mach leg. Compare the actual selection,
+        // so the conversion does not cancel the pilot's lever movement.
+        const mach = Number.isFinite(nav.spdMach) ? nav.spdMach : 0;
+        const changed = fighter ? nav.speed !== st.navSpeed : newLeg || nav.spdAuto !== st.navAuto ||
+          (!nav.spdAuto && (mach !== st.navMach || (!mach && nav.speed !== st.navSpeed)));
+        st.navSpeed = nav.speed; st.navMach = mach; st.navAuto = nav.spdAuto;
+        if (changed) st.speedSelected = false;
+        if (!st.phase && (changed || !fighter)) {
+          if (!st.speedSelected) st.speedRequest = nav.speed;
+          A.speed = clampFixedWing(m, st.speedRequest);
+        }
       }
       if (!st.phase) {
         if (nav.appArm && nav.rw) { if (st.app !== nav.rw) { st.app = nav.rw; st.routeApp = true; } }
@@ -384,8 +391,8 @@ export function createAutopilot(m) {
     // HDG inherits the height and speed when a pilot turns off a route.
     // Keep the request separate so a temporary limit never ratchets it down.
     if (spec.category === 'airliner' && !A.lnav && !st.app && !st.phase) {
-      st.headingSpeed ??= A.speed;
-      A.speed = clampFixedWing(m, st.headingSpeed);
+      st.speedRequest ??= A.speed;
+      A.speed = clampFixedWing(m, st.speedRequest);
     }
     // Pitch and thrust must agree on the attainable IAS. A stale higher request
     // can otherwise stop a climb indefinitely with ample engine power left.
