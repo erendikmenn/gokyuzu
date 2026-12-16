@@ -1,6 +1,6 @@
 // Screen-space pilot markers. Projected peer centres and apparent span come
 // from the same interpolated transform used by the 3D renderer. No layout
-// reads or measurements during the flight.
+// reads inside the per-frame marker loop.
 import { PILOTS, MAX_PLAYERS } from './protocol.js';
 import { seatColour } from './invite.js';
 import { el } from '../ui/util.js';
@@ -45,7 +45,31 @@ export function markers(root, touch, tag) {
   window.addEventListener('resize', resize);
   resize();
 
+  // The shortcut and approach card can move to the side of a touch cockpit.
+  // Measure only when their size/visibility or the viewport changes, never
+  // once per pilot per frame. The row also includes the short-lived AP tip.
+  let landing = null, observer;
+  if (touch && !tag && typeof ResizeObserver !== 'undefined') {
+    const rows = root.parentElement.querySelectorAll('.gka-row, .gka-app');
+    observer = new ResizeObserver(() => {
+      landing = null;
+      for (const row of rows) {
+        const r = row.getBoundingClientRect();
+        if (r.width && r.height) { landing = r; break; }
+      }
+    });
+    for (const row of rows) observer.observe(row);
+    observer.observe(root);
+  }
+  function bottomLimit(x, compact) {
+    // Half the maximum callsign + arrow + distance, with room for rounding.
+    const pad = compact ? 6 : 72;
+    return landing && x + pad > landing.left && x - pad < landing.right
+      ? landing.top - (compact ? 6 : 20) : Infinity;
+  }
+
   function place(mark, seat, x, y, now, edge, below = false, compact = false) {
+    if (landing && (edge || compact)) y = Math.min(y, bottomLimit(x, compact));
     x = Math.round(x); y = Math.round(y);
     if (x !== mark.x || y !== mark.y) {
       mark.node.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
@@ -71,7 +95,7 @@ export function markers(root, touch, tag) {
   }
 
   function available(i, x, y, lo, hi) {
-    if (y < lo || y > hi) return false;
+    if (y < lo || y > hi || (landing && y > bottomLimit(x, false))) return false;
     for (let j = 0; j < i; j++) {
       const other = tags[j];
       if (!other.node.hidden && !other.edge && !other.compact &&
@@ -113,9 +137,9 @@ export function markers(root, touch, tag) {
     const k = 1 / Math.max(Math.abs(x) / px, Math.abs(y) / py);
     const m = tags[edge.id];
     m.arrow.style.transform = 'rotate(' + Math.round(Math.atan2(y, x) * 180 / Math.PI) + 'deg)';
-    // The touch landing shortcut occupies the centre of the bottom row.
+    // Prefer the left side at the bottom edge, clear of the primary display.
     const dock = touch && !tag && y * k > h - 76 && Math.abs(x * k) < 125;
     place(m, edge, dock ? Math.max(155, w - 135) : w + x * k, h + y * k, now, true);
   }
-  return { update, dispose() { window.removeEventListener('resize', resize); } };
+  return { update, dispose() { observer?.disconnect(); window.removeEventListener('resize', resize); } };
 }
