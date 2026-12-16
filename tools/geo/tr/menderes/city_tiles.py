@@ -12,6 +12,7 @@ import details
 import genclik
 import harbours
 import piers
+import quarters
 import resorts
 import seafront
 import yali
@@ -47,7 +48,7 @@ def prepare():
         for r in rows:
             obstacles.update(cover(r))
     scenic_solids = [*harbours.obstacles(), *genclik.obstacles(), *piers.obstacles(),
-                     *resorts.obstacles(), *yali.obstacles()]
+                     *resorts.obstacles(), *yali.obstacles(), *quarters.obstacles()]
     for r in scenic_solids:
         obstacles.update(cover(r))
     for (i, j), tile in sorted(tiles.items()):
@@ -98,11 +99,14 @@ def near(i, j, level):
     for r in rows:
         if not resorts.build(b, r):
             details.build(b, r)
+        if r.get('site'):
+            quarters.civic(b, r)
     harbours.draw(b, (i, j))
     genclik.draw(b, (i, j))
     piers.draw(b, (i, j))
     resorts.draw(b, (i, j))
     yali.draw(b, (i, j))
+    quarters.draw(b, (i, j))
     seafront.draw(b, (i, j))
     return output(b, i, j, len(rows))
 

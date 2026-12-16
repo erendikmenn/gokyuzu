@@ -142,6 +142,38 @@ def arches(t, width):
         t.panel(c-.83, c+.83, .23, 3.5, 3.62, CREAM)
 
 
+def orta_windows(t, width):
+    """Small high windows below the red eave, separate from the lower hall."""
+    count = 2 if width < 25 else 5
+    for k in range(count):
+        u = width*((k+.5)/count-.5)
+        for base, top, r in [(1.16, 2.79, .79), (4.31, 5.52, .63)]:
+            for d, v, colour in [(.16, .09, WHITE), (.065, .14, WOOD), (0., .18, PANEL)]:
+                t.panel(u-r-d, u+r+d, v, base-d, top, colour)
+                for j in range(6):
+                    a, b = j*pi/6, (j+1)*pi/6
+                    t.tri([(u, v, top-.01), (u+(r+d)*cos(a), v, top+(r+d)*sin(a)),
+                           (u+(r+d)*cos(b), v, top+(r+d)*sin(b))], colour)
+            t.panel(u-.046, u+.046, .21, base, top+r, WOOD)
+            t.panel(u-r, u+r, .21, top-.11, top, WOOD)
+    t.panel(-width*.5, width*.5, .12, 3.76, 3.92, WHITE)
+
+
+def clerestory(builder, anchor, x, z, radius, sides, y):
+    """Latticed pointed windows around each of the seven Gümüldür drums."""
+    for k in range(sides):
+        direction = (k+.5)*2*pi/sides
+        r = radius*cos(pi/sides)
+        pos = x+r*cos(direction), z+r*sin(direction)
+        t = Frame(builder, pos, (sin(direction), -cos(direction)), anchor)
+        for u in ((-.69, .69) if sides == 12 else (0.,)):
+            t.panel(u-.37, u+.37, .033, y+.13, y+.73, WHITE)
+            t.tri([(u-.37, .033, y+.73), (u+.37, .033, y+.73), (u, .033, y+1.05)], WHITE)
+            t.panel(u-.24, u+.24, .077, y+.17, y+.69, PANEL)
+            t.panel(u-.035, u+.035, .128, y+.19, y+.72, CREAM)
+            t.panel(u-.25, u+.25, .128, y+.39, y+.47, CREAM)
+
+
 def civic(builder, b):
     """Reference-specific silhouettes for the five neighbourhood halls."""
     site, mq = b['site'], b['mq']
@@ -152,21 +184,30 @@ def civic(builder, b):
     anchor, seed = builder.L(*b['a']), b['seed']
     if near:
         for _, length, t in sides(builder, b):
-            arches(t, length)
+            if site == 'orta':
+                orta_windows(t, length)
+            else:
+                arches(t, length)
             t.panel(-length*.5, length*.5, .09, b['h']-.51, b['h']-.18, WHITE)
             t.panel(-length*.5, length*.5, .09, .0, .82, STONE)
     x, z, r, y, drum, rise = mq['d']
     if site in ('gumuldur', 'yesevi'):
         builder.mosque(dict(d=mq['d'], m=[]), anchor, seed, tint)
         if near:
-            builder.ring_prism(x, z, r*1.04, y+drum-.17, y+drum+.03, 16, mesh.METAL, WOOD, anchor, seed)
+            builder.ring_prism(x, z, r*1.04, y+drum-.17, y+drum+.03, 16, mesh.METAL, (.61, .22, .13), anchor, seed)
             builder.ring_prism(x, z, .13, y+drum+rise-.18, y+drum+rise+1.7, 6,
                                mesh.METAL, BRASS, anchor, seed, r_top=.03)
         if site == 'gumuldur':
+            if near:
+                clerestory(builder, b['a'], x, z, r, 12, y)
             for k in range(6):
                 dx, dz = 5.55*(-1 if k < 3 else 1), 8.8*(k%3-1)
                 u, v = x+dx*.96+dz*.28, z+dz*.96-dx*.28
                 builder.ring_prism(u, v, 2.64, y-.25, y+1.32, 10, mesh.MINARET, tint, anchor, seed)
+                builder.ring_prism(u, v, 2.74, y+1.13, y+1.32, 10, mesh.MINARET,
+                                   (.62, .18, .11), anchor, seed)
+                if near:
+                    clerestory(builder, b['a'], u, v, 2.64, 10, y)
                 builder.dome(u, v, 2.68, y+1.32, 1.68, 10, 3 if near else 1, mesh.LEAD, anchor, seed)
     for u, v, radius, height in mq['m']:
         if not near:

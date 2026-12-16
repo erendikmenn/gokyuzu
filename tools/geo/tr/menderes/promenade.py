@@ -79,17 +79,37 @@ def bench(t, base=0):
     t.block(-1.08, -.32, 1.08, -.24, base+.49, base+.92, WOOD, lid=WOOD)
 
 
+def wheels(t, half_width, half_wheelbase, radius, base=0):
+    """Sidewall and hub relief only on the nearest city mesh."""
+    if t.far:
+        return
+    for side in (-1, 1):
+        v = side*(half_width+.046)
+        y = base+.84*radius
+        for x in (-half_wheelbase, half_wheelbase):
+            ring = [(x+side*radius*cos(k*pi/4), v, y+radius*sin(k*pi/4)) for k in range(8)]
+            for i in range(1, 7):
+                t.tri([ring[0], ring[i], ring[i+1]], INK)
+            r = .43*radius
+            t.panel(x-r, x+r, v+side*.04, y-r, y+r, STONE, side)
+
+
 def car(t, key, base=0):
     colour = CARS[key % len(CARS)]
     h, w = 1.46+key%5*.044, .865+key%3*.036
-    t.block(-1.92, -w+.11, 2, w-.11, base, base+.3, INK)
+    t.block(-1.77, -w+.11, 1.77, w-.11, base+.08, base+.3, INK)
     t.block(-2.09, -w, 2.12, w, base+.26, base+.85, colour)
     t.top(-2.09, 2.12, -w, w, base+.86, colour)
     t.shell(rect(-1.68, -w+.05, 1.23, w-.05), base+.86, base+h,
             PANEL, upper=rect(-1.13, -w+.23, .62, w-.23))
     t.top(-1.13, .62, -w+.23, w-.23, base+h+.02, colour)
-    t.panel(-w*.93, w*.93, -2.13, base+.58, base+.74, RED, end=True)
-    t.panel(-w*.93, w*.93, 2.16, base+.58, base+.74, WHITE, -1, end=True)
+    for sign in (-1, 1):
+        x = sign*w*.68
+        t.panel(x-.19, x+.19, -2.14, base+.55, base+.76, RED, end=True)
+        t.panel(x-.19, x+.19, 2.17, base+.55, base+.76, WHITE, -1, end=True)
+        t.sheet([(-.32, sign*w, base+.84), (-.2, sign*w, base+.84),
+                 (-.2, sign*(w-.17), base+h), (-.32, sign*(w-.17), base+h)][::sign], colour)
+    wheels(t, w, 1.39, .35, base)
 
 
 def flag(t, h=9., base=0):
@@ -121,7 +141,10 @@ def stall(t, key, base=0):
         t.block(-1.41, -.14, 1.41, .87, base+.16, base+.85, WOOD, lid=CREAM)
         for n in range(3):
             u = n*.91-1.29
-            t.block(u, .06, u+.81, .68, base+.84, base+1.09, STONE, lid=accent)
+            fruit = ((.94, .39, .035), (.44, .64, .09), (.85, .08, .04), (.37, .17, .32))
+            t.block(u, .06, u+.81, .68, base+.84, base+1.09, STONE)
+            t.shell(rect(u, .06, u+.81, .68), base+1.09, base+1.24, fruit[(key+n)%4],
+                    upper=rect(u+.18, .21, u+.63, .55), lid=fruit[(key+n)%4])
     for k in range(4):
         a = -1.75+.875*k
         color = CREAM if k%2 == 0 else accent

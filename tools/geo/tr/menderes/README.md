@@ -99,6 +99,13 @@ and [Gümüldür Merkez](https://camiler.org/izmir/menderes/gumuldur-merkez-cami
 mosques as visual references. In particular, three halls have single minarets
 and pitched red roofs.
 
+The [municipal market register](https://www.izmir.bel.tr/tr/AcrdIcerik/3206/29)
+places Orta Mahalle's Wednesday market on 29 Ekim Caddesi. The
+[Ministry of Trade listing](https://www.hal.gov.tr/Sayfalar/Pazar-Yerleri.aspx?sid=35)
+also identifies 1182 Sokak. The two rows of stalls, citrus trees, local vans,
+parked cars and produce crates illustrate a market day all week. Their
+placements are estimated. Traffic and lamps on selected OSM roads are static.
+
 ## Deferred placement
 
 After `houses.py`, run `python tools/geo/tr/menderes/pins.py` and repeat

@@ -21,6 +21,7 @@ CAFE = frame(-165871, 330464, 33)
 BABYLON = frame(-156916, 335350, 4)
 EFE = frame(-156399, 336664, 54)
 YALI = frame(-165735, 330536, 34)
+MARKET = frame(-160990., 332351., -33.38)
 FRAMES = {456756015: KESRE, 460938292: BABYLON, 461860299: CACTUS, 461862357: ROYAL, 836102609: CAFE}
 
 
@@ -85,6 +86,7 @@ def surfaces():
             (ROYAL, (68, 7, 113, 43)), (ROYAL, (-23, 16, 8, 46)),
             (BABYLON, (-21, -9, 13, 18)), (EFE, (9, 7, 52, 64)),
             (EFE, (29, 28, 35, 68)), (EFE, (26, 64, 65, 90)), (CAFE, (-30, 4, 7, 30)),
+            (MARKET, (4, 4, 88, 18.9)), (MARKET, (6, 19, 62, 28)),
             (YALI, (-67, -28, 66, 40))]:
         yield 'plaza', t.rectangle(*rect)
     for t, shape in [
