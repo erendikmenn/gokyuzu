@@ -468,6 +468,7 @@ export class FixedWingModel {
         break;
       }
       case 'flapsDown': case 'flapsUp': {
+        this.ap.st.departureFlaps = 0;  // manual selection cancels departure cleanup
         const n = spec.flapDetents.length;
         if (this.fighter) {
           // fighters: automatic LEF/TEF schedule; the key toggles the alternate (landing) flaps

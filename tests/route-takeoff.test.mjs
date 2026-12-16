@@ -48,6 +48,11 @@ function takeoff(spec, field, rate) {
     assert.ok(engaged && f.autopilot.on && f.autopilot.lnav && !f.crashed, name + ' kept the selected route');
     assert.ok(route.active === 1 && nextLeg + 12 < 190, name + ' followed the next climb target');
     assert.ok(turnAltitude > field + 75 && f.altitude > turnAltitude, name + ' climbed on both legs');
+    if (spec.category === 'airliner') {
+      assert.equal(f.flapsIndex, 0, name + ' retracted departure flaps');
+      assert.ok(f.flaps < .01 && f.slats < .01, name + ' finished the flap and slat travel');
+      assert.ok(f.autopilot.speed > 245 * .514444, name + ' released the takeoff speed limit');
+    }
     f.command('autopilot');
     f.step(dt, input, world);
     assert.equal(f.autopilot.on, false, name + ' still allows manual takeover');

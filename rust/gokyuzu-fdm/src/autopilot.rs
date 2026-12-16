@@ -134,7 +134,7 @@ pub struct ApState {
     pub app: Option<usize>, pub app_rw: RunwayEnd,
     pub phase: ApPhase, pub geo: Geo, pub search_t: f64, pub vs_cmd: f64, pub retard: bool, pub rollout_t: f64,
     pub decrab: bool, pub dc_i: f64,
-    pub route_app: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_speed: f64, pub speed_selected: bool, pub cfg_t: f64,
+    pub route_app: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_speed: f64, pub speed_selected: bool, pub departure_flaps: f64, pub cfg_t: f64,
 }
 
 /// spec.autopilot numbers.
@@ -184,7 +184,11 @@ impl FixedWing {
         self.autopilot.mode = 1 + self.ap_lateral() * 8 + vert * 2 + app;
     }
 
-    fn ap_reset_nav(&mut self) { let s = &mut self.ap; s.route_app = false; s.nav_seq = -1.0; s.nav_ver = -1.0; s.nav_speed = f64::NAN; s.speed_selected = false; s.cfg_t = 0.0; }
+    fn ap_reset_nav(&mut self) {
+        let s = &mut self.ap;
+        s.route_app = false; s.nav_seq = -1.0; s.nav_ver = -1.0; s.nav_speed = f64::NAN; s.speed_selected = false; s.cfg_t = 0.0;
+        s.departure_flaps = if !self.fighter && self.liftoff.is_some() && self.air_time < 120.0 { self.sys.flap_index } else { 0.0 };
+    }
 
     pub fn ap_engage(&mut self) -> bool {
         if self.crashed || self.wow || self.agl < 30.0 { return false; }
@@ -490,8 +494,22 @@ impl FixedWing {
     pub(crate) fn ap_frame(&mut self, dt: f64) {
         if !self.autopilot.on || !self.autopilot.lnav || self.wow { return; }
         let Some(route) = self.route.as_ref() else { return; };
-        if route.approach.is_none() { return; }
-        if !(route.on_approach() || self.ap.phase != ApPhase::None) { return; }
+        if route.approach.is_none() || !(route.on_approach() || self.ap.phase != ApPhase::None) {
+            let k = self.sys.flap_index;
+            if self.ap.departure_flaps == 0.0 { return; }
+            if k == 0.0 || k > self.ap.departure_flaps || k > self.s.takeoff_flap_index.unwrap_or(0.0) || self.air_time >= 180.0 {
+                self.ap.departure_flaps = 0.0;
+                return;
+            }
+            let min_speed = m::max2((if k == 1.0 { 205.0 } else { 190.0 }) * KT, crate::js::or(self.v_speeds.vls, 0.0) + 15.0 * KT);
+            if !self.sys.gear_handle_down && self.agl > 150.0 && self.velocity.y > 0.0 &&
+               self.sys.flap_pos == k && self.ias >= min_speed && self.autopilot.altitude > self.altitude && self.autopilot.speed >= min_speed {
+                self.command(Action::FlapsUp);
+                self.ap.departure_flaps = k - 1.0;
+            }
+            return;
+        }
+        self.ap.departure_flaps = 0.0;
         let (v, ias) = (self.v_speeds, self.ias);
         let on_gs = self.ap.phase == ApPhase::Gs || self.ap.phase == ApPhase::Land;
         let d_thr = if self.ap.app.is_some() {

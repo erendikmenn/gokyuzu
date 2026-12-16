@@ -730,6 +730,7 @@ impl FixedWing {
                 self.emit(Ev::Gear, 0, &[b(d)]);
             }
             Action::FlapsDown | Action::FlapsUp => {
+                self.ap.departure_flaps = 0.0;
                 let n = self.det.len();
                 if self.fighter { self.sys.alt_flaps = action == Action::FlapsDown; }
                 else {

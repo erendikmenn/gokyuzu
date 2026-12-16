@@ -153,7 +153,7 @@ export function createAutopilot(m) {
     athrI: 0, iasPrev: 0, iasRate: 0, lastLever: null,
     app: null, phase: '', geo: {}, searchT: 0, vsCmd: 0, retard: false, rolloutT: 0,
     decrab: false, dcI: 0,
-    routeApp: false, navSeq: -1, navVer: -1, navSpeed: NaN, speedSelected: false, cfgT: 0, cfgGeo: {},
+    routeApp: false, navSeq: -1, navVer: -1, navSpeed: NaN, speedSelected: false, departureFlaps: 0, cfgT: 0, cfgGeo: {},
   };
 
   function lateralModeName() { return st.phase || (st.app && st.routeApp) ? 'LOC' : A.lnav ? 'NAV' : 'HDG'; }
@@ -170,7 +170,10 @@ export function createAutopilot(m) {
     A.mode = `${lateralModeName()} ${vert}${st.app && !st.phase ? ' APP' : ''}`;
   }
 
-  function resetNav() { st.routeApp = false; st.navSeq = -1; st.navVer = -1; st.navSpeed = NaN; st.speedSelected = false; st.cfgT = 0; }
+  function resetNav() {
+    st.routeApp = false; st.navSeq = -1; st.navVer = -1; st.navSpeed = NaN; st.speedSelected = false; st.cfgT = 0;
+    st.departureFlaps = !fighter && m._liftoff && m._airTime < 120 ? m.sys.flapIndex : 0;
+  }
 
   function engage() {
     if (m.crashed || m.wow || m.agl < 30) return false;
@@ -449,8 +452,25 @@ export function createAutopilot(m) {
    * configuration flies comfortably, slowing to the next detent's VFE on the glide slope.
    */
   function frame(dt) {
-    if (!A.on || !A.lnav || m.wow || !m.route || !m.route.approach) return;
-    if (!(m.route.onApproach || st.phase)) return;
+    if (!A.on || !A.lnav || m.wow || !m.route) return;
+    if (!m.route.approach || !(m.route.onApproach || st.phase)) {
+      const k = m.sys.flapIndex;
+      if (!st.departureFlaps) return;
+      // Only own the configuration inherited from this takeoff. Wait for a
+      // steady climb and enough speed for the next detent, especially clean.
+      if (!k || k > st.departureFlaps || k > spec.takeoffFlapIndex || m._airTime >= 180) {
+        st.departureFlaps = 0;
+        return;
+      }
+      const minSpeed = Math.max((k === 1 ? 205 : 190) * KT, (m.vSpeeds.vls || 0) + 15 * KT);
+      if (!m.sys.gearHandleDown && m.agl > 150 && m.velocity.y > 0 &&
+          m.sys.flapPos === k && m.ias >= minSpeed && A.altitude > m.altitude && A.speed >= minSpeed) {
+        m.command('flapsUp');
+        st.departureFlaps = k - 1;
+      }
+      return;
+    }
+    st.departureFlaps = 0;
     const sys = m.sys, V = m.vSpeeds, ias = m.ias;
     const onGs = st.phase === 'GS' || st.phase === 'LAND';
     const dThr = st.app ? approachGeometry(st.app, m._pos.x, m._pos.z, st.cfgGeo).distThreshold : Infinity;
