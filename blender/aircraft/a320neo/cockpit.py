@@ -319,8 +319,10 @@ def lining_pts(s, th, off):
 def lining(col, mats):
     """Inner lining (normals facing the cabin), window openings cut radially + reveals to the skin. Faces below the
     window sills get the darker blue-grey wall colour."""
-    s_arr = np.r_[np.linspace(1.22, 2.0, 30), np.linspace(2.0, 3.6, 44)[1:], np.linspace(3.6, 4.40, 10)[1:]]
-    th = np.linspace(0, 2 * math.pi, 160, endpoint=False)
+    # The liner is a smooth surface under the trim. Keep the actual window
+    # outlines at full density while spending fewer faces on the blind shell.
+    s_arr = np.r_[np.linspace(1.22, 2.0, 21), np.linspace(2.0, 3.6, 29)[1:], np.linspace(3.6, 4.40, 7)[1:]]
+    th = np.linspace(0, 2 * math.pi, 112, endpoint=False)
     S, T = np.meshgrid(s_arr, th, indexing='ij')
     P = lining_pts(S, T, LINING_OFF)
     N, M = P.shape[:2]
@@ -724,26 +726,26 @@ def seat(side, col, mats):
     parts = []
     # seat pan cushion + thigh bolsters
     pan_c = sp + np.array([0, 0.225, -0.035])
-    parts.append(SE('pan', pan_c, (0.44, 0.46, 0.085), n=(7, 3.2), seg=(36, 18), rot=Rp, col=col, mat=fab))
+    parts.append(SE('pan', pan_c, (0.44, 0.46, 0.085), n=(7, 3.2), seg=(28, 12), rot=Rp, col=col, mat=fab))
     for dy in (-0.215, 0.215):
         parts.append(SE('bol', pan_c + np.array([dy, 0.02, 0.022]), (0.07, 0.40, 0.085), n=(3, 3), seg=(20, 12), rot=Rp, col=col, mat=fab))
     # backrest cushion with lumbar bulge, side bolsters
     bc = sp + back_dir * 0.33 + back_n * 0.055
-    parts.append(SE('back', bc, (0.42, 0.10, 0.60), n=(7, 3.2), seg=(36, 20), rot=Rb, col=col, mat=fab,
+    parts.append(SE('back', bc, (0.42, 0.10, 0.60), n=(7, 3.2), seg=(28, 14), rot=Rb, col=col, mat=fab,
                     taper=lambda z: 1.0 - 0.08 * z, bend=lambda z: 0.022 * math.sin(math.pi * (1 - z) * 0.9)))
     for dy in (-0.225, 0.225):
         parts.append(SE('bbol', bc + back_dir * -0.04 + back_n * 0.02 + np.array([dy, 0, 0]), (0.065, 0.12, 0.46), n=(3, 3),
                         seg=(20, 12), rot=Rb, col=col, mat=fab))
     # hard bucket shell behind the back cushion (wraps the sides, tapers towards the shoulders)
     shc = sp + back_dir * 0.34 - back_n * 0.015
-    parts.append(SE('shell', shc, (0.47, 0.09, 0.68), n=(4.5, 4), seg=(56, 28), rot=Rb, col=col, mat=shell,
+    parts.append(SE('shell', shc, (0.47, 0.09, 0.68), n=(4.5, 4), seg=(32, 14), rot=Rb, col=col, mat=shell,
                     taper=lambda z: 1.0 - 0.20 * z))
-    parts.append(SE('shellrim', shc + back_n * 0.03 + back_dir * 0.29, (0.40, 0.05, 0.07), n=(4, 3), seg=(40, 10), rot=Rb, col=col,
+    parts.append(SE('shellrim', shc + back_n * 0.03 + back_dir * 0.29, (0.40, 0.05, 0.07), n=(4, 3), seg=(24, 8), rot=Rb, col=col,
                     mat=shell))
     # headrest: tall cushion directly on top of the shell, with its own hard back cover
     hc = sp + back_dir * 0.80 + back_n * 0.02
-    parts.append(SE('head', hc, (0.29, 0.12, 0.22), n=(4.5, 3.4), seg=(56, 24), rot=Rb, col=col, mat=fab))
-    parts.append(SE('headsh', hc - back_n * 0.05, (0.31, 0.06, 0.225), n=(5, 4), seg=(56, 20), rot=Rb, col=col, mat=shell))
+    parts.append(SE('head', hc, (0.29, 0.12, 0.22), n=(4.5, 3.4), seg=(32, 16), rot=Rb, col=col, mat=fab))
+    parts.append(SE('headsh', hc - back_n * 0.05, (0.31, 0.06, 0.225), n=(5, 4), seg=(32, 12), rot=Rb, col=col, mat=shell))
     # back of the shell: map pocket and the red LIFE VEST placard
     bk = sp + back_dir * 0.30 - back_n * 0.065
     parts.append(SE('pocket', bk, (0.34, 0.025, 0.26), n=(6, 6), seg=(20, 10), rot=Rb, col=col, mat=dark))
@@ -769,7 +771,7 @@ def seat(side, col, mats):
                            col, mats['strap']))
     parts.append(geo.cylinder('buckle', buckle, buckle + np.array([0, 0.01, 0.018]), 0.032, n=20, col=col, mat=metal))
     # frame, pan tub, column, rails; life vest pouch
-    parts.append(SE('tub', pan_c + np.array([0, -0.01, -0.075]), (0.46, 0.46, 0.07), n=(8, 6), seg=(28, 10), rot=Rp, col=col, mat=shell))
+    parts.append(SE('tub', pan_c + np.array([0, -0.01, -0.075]), (0.46, 0.46, 0.07), n=(8, 6), seg=(20, 8), rot=Rp, col=col, mat=shell))
     base_top = srp_z - 0.12
     parts.append(geo.box('column', tuple(B(srp_s - 0.18, y0, (CL.FLOOR_Z + base_top) / 2)), (0.30, 0.34, base_top - CL.FLOOR_Z),
                          col=col, mat=dark, bevel=0.02))

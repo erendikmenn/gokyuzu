@@ -344,12 +344,46 @@ def bake(grp, samples=96):
 
 # ================================================================================================ materials after baking
 
+def moulded_controls(grp):
+    """A single colour stream per hinge keeps the levers, grips and pedals
+    independent without redrawing a whole part for every paint colour."""
+    polymer = geo.principled('ck_controls', color=(1, 1, 1), metallic=0.12, roughness=0.43)
+    rubber = geo.principled('ck_grips', color=(1, 1, 1), roughness=0.66)
+    for material in polymer, rubber:
+        tree = material.node_tree
+        colours = tree.nodes.new('ShaderNodeVertexColor')
+        colours.layer_name = 'Paint'
+        tree.links.new(colours.outputs['Color'], tree.nodes['Principled BSDF'].inputs['Base Color'])
+
+    # Keep chrome, lens glass and illuminated materials separate. The other
+    # fixed switches have no animation and already share the cabin frame.
+    fixed = [o for o in grp['smalls'] if o.name.startswith('ck_small') and not o.name.endswith('metal')]
+    grp['smalls'] = [o for o in grp['smalls'] if o not in fixed]
+    switches = geo.join(fixed, 'ck_switches')
+    grp['smalls'].append(switches)
+    wheels = next(o for o in grp['smalls'] if o.name == 'ck_trimwheels')
+    for obj in [switches, wheels, *grp['anim']]:
+        mesh = obj.data
+        palette = np.array([m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value[:]
+                            for m in mesh.materials], np.float32)
+        faces = np.empty(len(mesh.polygons), np.int32)
+        mesh.polygons.foreach_get('material_index', faces)
+        counts = np.empty(len(faces), np.int32)
+        mesh.polygons.foreach_get('loop_total', counts)
+        paint = mesh.color_attributes.new(name='Paint', type='BYTE_COLOR', domain='CORNER')
+        paint.data.foreach_set('color', np.repeat(palette[faces], counts, axis=0).ravel())
+        mesh.materials.clear()
+        mesh.materials.append(rubber if obj.name.startswith(('ck_stick', 'ck_pedal', 'ck_trim')) else polymer)
+        mesh.update()
+
+
 def finalize(grp):
     """Swap in the baked materials, merge by material, drop the helper UVs. Without a bake the painted atlases and the
     original materials are exported as they are."""
     P = geo.principled
     interior = grp['root']
     if grp.get('baked'):
+        moulded_controls(grp)
         for a in 'AB':
             m = P(f'ck_panel{a}_baked', color=(1, 1, 1), roughness=0.55,
                   tex=os.path.join(OUT, f'ck_panel{a}.jpg'), emission=(1, 1, 1), emission_strength=1.0,
