@@ -7,6 +7,7 @@ import shapely as sh
 
 from sector import TERRAIN, META, WORK
 from common import SIZE, X0, Z0
+from estates import MARKET
 from shoreline import sea
 from strands import PARK, axis, distance, strips, walks
 
@@ -34,6 +35,26 @@ class ImageryTest(unittest.TestCase):
             with Image.open(path) as img:
                 self.assertEqual(img.size, (512, 512))
                 self.assertEqual(img.format, 'WEBP')
+
+    def test_market_aisle_and_access_lanes(self):
+        def brightness(u, v):
+            x, z = MARKET.at(u, v)
+            side = SIZE >> 12
+            i, dx = divmod(x-X0, side)
+            j, dz = divmod(z-Z0, side)
+            with Image.open(TERRAIN/f'img/12/{int(i)}_{int(j)}.webp') as img:
+                rgb = img.getpixel((int(512*dx/side), int(512*dz/side)))
+                return sum(rgb[:3])/3
+
+        for k in range(15):
+            u = 9+k*4.52
+            aisle = brightness(u, 11.7)
+            for v in (7.11, 16.11):
+                difference = aisle-brightness(u, v)
+                if k in (4, 12):
+                    self.assertLess(abs(difference), 20)
+                else:
+                    self.assertGreater(difference, 30)
 
     def test_harbour_alpha(self):
         for x, z, land in [(-156760, 336468, True), (-156724, 336516, False),

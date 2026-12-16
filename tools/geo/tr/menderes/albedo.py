@@ -11,6 +11,7 @@ from scipy import ndimage as nd
 import shapely as sh
 
 from features import catalogue, nearby
+from quarters import shade
 from relief import G, NORTH, mask
 from shoreline import sea
 from surface import FOREST, PARK, ORCHARD, PLAZA, PATH, SERVICE, STREET, ROAD, EXPRESS, RAIL, ROOF
@@ -189,9 +190,19 @@ def streets(img, shapes, step):
     composite(img, layer)
 
 
+@lru_cache(None)
+def objects():
+    rows = list(shade())
+    return sh.STRtree([sh.Polygon(p) for p, _ in rows]), rows
+
+
 def roofs(img, shapes, step):
     layer = Image.new('RGBA', img.size)
     paint = ImageDraw.Draw(layer)
+    for pts, h in shapes.get('contact', ()):
+        d = .51*h/step
+        paint.polygon([(u+d, v-d*.26) for u, v in pts], fill=(31, 36, 37, 88))
+        paint.polygon(pts, fill=(34, 34, 37, 119))
     for pts, (kind, shape, height, seed) in shapes[ROOF]:
         if kind == 'greenhouse':
             continue
@@ -227,6 +238,10 @@ def direct(key):
         return [((a-x0)/step, (b-z0)/step) for a, b in poly]
 
     groups = nearby(x, z, size, pad=max(40, OVER*step+16))
+    if step <= 1:
+        tree, objects_by_id = objects()
+        extent = sh.box(x0-4, z0-4, x0+WIDTH*step+4, z0+WIDTH*step+4)
+        groups['contact'] = [objects_by_id[i] for i in sorted(tree.query(extent))]
     shapes = {k: [(project(pts), t) for pts, t in rows] for k, rows in groups.items()}
     for k in (*PARKS, *STREETS, 'court', ROOF, 'pool', 'walk'):
         shapes.setdefault(k, [])
@@ -265,6 +280,7 @@ def tile(key, keys):
 def main(jobs):
     keys = {tuple(k) for k in json.loads(META.read_text())['photos']}
     catalogue()
+    objects()
     sea()
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         for level in sorted({k[0] for k in keys}, reverse=True):

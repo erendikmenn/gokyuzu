@@ -273,3 +273,20 @@ def draw(b, key):
             car(t, seed)
             for sign in (-1, 1):
                 glow(t, .43*sign-.154, .43*sign+.154, 2.16, .58, .75, -1, end=True)
+
+
+def shade():
+    """Small permanent contact shadows in the finest optical tiles only."""
+    yield GUMU.rectangle(-7.72, 12.21, 7.72, 18.82), 1.42
+    yield ORTA.rectangle(-14.5, 9.88, 1.22, 13.17), 1.6
+    for item in obstacles():
+        yield item['p'], 2.65
+    for u, is_van, _ in market_parking():
+        a, w = (3., 1.14) if is_van else (2.1, .91)
+        yield MARKET.rectangle(u-w, 25.1-a, u+w, 25.1+a), 1.
+    for row in roadsides().values():
+        for name, p, direction, _ in row:
+            if name == 'lamp':
+                continue
+            a, w = (3., 1.14) if name == 'van' else (2.1, .91)
+            yield Axis(*p, *direction).rectangle(-a, -w, a, w), 1.
