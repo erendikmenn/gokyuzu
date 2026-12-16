@@ -1,6 +1,8 @@
 //! src/flight/fixedwing-autopilot.js: autopilot + autothrust, ILS approach and autoland, and route following (NAV
 //! lateral mode over src/nav LNAV: leg altitude / speed targets, HDG on a roll input, the route approach arming the ILS
 //! of the selected runway, the pilot-monitoring `frame()` that configures gear / flaps on a route approach).
+use crate::aero::LiftParams;
+use crate::atmosphere::{cas_from_tas, tas_from_mach};
 use crate::events::{b, Ev, NavEv};
 use crate::fixedwing::{Action, FixedWing, Input, W};
 use crate::json::Json;
@@ -136,6 +138,7 @@ pub struct ApState {
     pub decrab: bool, pub dc_i: f64,
     pub route_app: bool, pub inhibit_search: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_id: Option<u32>, pub nav_alt: f64,
     pub nav_speed: f64, pub nav_mach: f64, pub nav_auto: bool, pub speed_selected: bool, pub speed_request: Option<f64>,
+    pub lift_t: f64, pub lift_speed: f64,
     pub departure_flaps: f64, pub drag: f64, pub manual_drag: bool, pub cfg_t: f64,
 }
 
@@ -191,8 +194,42 @@ impl FixedWing {
         let s = &mut self.ap;
         s.route_app = false; s.inhibit_search = false; s.nav_seq = -1.0; s.nav_ver = -1.0; s.nav_id = None; s.nav_alt = f64::NAN;
         s.nav_speed = f64::NAN; s.nav_mach = 0.0; s.nav_auto = false; s.speed_selected = false; s.speed_request = None; s.cfg_t = 0.0;
-        s.drag = 0.0; s.manual_drag = self.sys.speedbrake_cmd;
+        s.lift_t = 0.0; s.drag = 0.0; s.manual_drag = self.sys.speedbrake_cmd;
         s.departure_flaps = if !self.fighter && self.liftoff.is_some() && self.air_time < 120.0 { self.sys.flap_index } else { 0.0 };
+    }
+
+    // Match limitCruiseTurn: solve on the Mach-dependent lift curve at
+    // 2 Hz, then restrict bank while the new speed is being acquired.
+    fn ap_limit_cruise_turn(&mut self, h: f64, bank: f64) -> f64 {
+        let ad = self.ad;
+        let cp = self.fs.cl_alpha_prot;
+        if self.ap.app.is_some() || self.ap.phase != ApPhase::None || self.sys.gear >= 0.02 ||
+            self.sys.flap_pos >= 0.02 || ad.qbar <= 1.0 {
+            self.ap.lift_t = 0.0;
+            return bank;
+        }
+        self.ap.lift_t -= h;
+        if self.ap.lift_t <= 0.0 {
+            self.ap.lift_t = 0.5;
+            let load = m::max2(1.04, self.n_level(0.0, bank, true) + 0.03);
+            let need = (2.0 * self.mass * G0 * load) / (ad.rho * ad.a * ad.a * self.s.wing_area * cp);
+            let (mut lo, mut hi) = (0.0, self.s.mmo);
+            let mut lift = LiftParams::default();
+            for _ in 0..13 {
+                let mid = 0.5 * (lo + hi);
+                self.aero.lift_params(mid, &self.cfg, &mut lift);
+                if mid * mid * lift.clmax < need { lo = mid; } else { hi = mid; }
+            }
+            self.ap.lift_speed = cas_from_tas(tas_from_mach(hi, ad.h), ad.h);
+        }
+        if self.autopilot.speed < self.ap.lift_speed {
+            self.autopilot.speed = clamp_fixed_wing(self, self.ap.lift_speed);
+        }
+        if m::abs(bank) <= 4.0 * DEG { return bank; }
+        let available = self.n_for_alpha(self.fcs.alpha_prot_a);
+        if available >= 1.20 { return bank; }
+        let limit = if available > 1.01 { m::max2(4.0 * DEG, m::acos(1.01 / available)) } else { 4.0 * DEG };
+        clamp(bank, -limit, limit)
     }
 
     fn ap_disarm_approach(&mut self) {
@@ -452,6 +489,14 @@ impl FixedWing {
             let request = *self.ap.speed_request.get_or_insert(self.autopilot.speed);
             self.autopilot.speed = clamp_fixed_wing(self, request);
         }
+
+        let bank_max = p.bank_max * DEG;
+        let hdg_err = wrap180((hdg_cmd - ad.psi) / DEG) * DEG;
+        // NAV: fighters (30°/s roll rate) tighten the heading law so turns roll out on the new leg
+        let nav_hdg = (nav_ok && self.ap.app.is_none()) || (self.ap.route_app && self.ap.phase == ApPhase::None);
+        let khdg = if fighter && nav_hdg { NAV_KHDG_FIGHTER } else { p.khdg };
+        let mut bank_cmd = clamp(hdg_err * khdg, -bank_max, bank_max);
+        if self.s.airliner { bank_cmd = self.ap_limit_cruise_turn(h, bank_cmd); }
         // The vertical controller and A/THR share the current speed limits.
         let spd = if self.autopilot.lnav { clamp_fixed_wing(self, self.autopilot.speed) } else { self.autopilot.speed };
         let vs_cmd = match vs_cmd {
@@ -472,12 +517,6 @@ impl FixedWing {
         };
         self.ap.vs_cmd = vs_cmd;
 
-        let bank_max = p.bank_max * DEG;
-        let hdg_err = wrap180((hdg_cmd - ad.psi) / DEG) * DEG;
-        // NAV: fighters (30°/s roll rate) tighten the heading law so turns roll out on the new leg
-        let nav_hdg = (nav_ok && self.ap.app.is_none()) || (self.ap.route_app && self.ap.phase == ApPhase::None);
-        let khdg = if fighter && nav_hdg { NAV_KHDG_FIGHTER } else { p.khdg };
-        let mut bank_cmd = clamp(hdg_err * khdg, -bank_max, bank_max);
         if self.ap.phase == ApPhase::Flare || self.ap.phase == ApPhase::Land { bank_cmd = clamp(bank_cmd, -8.0 * DEG, 8.0 * DEG); }
         // decrab (airliners, below DECRAB_H in the flare): the rudder (sideslip command) yaws the nose onto the runway
         // course, a wing-low bank (<= 5°) holds the centerline track against the sideslip

@@ -10,7 +10,7 @@ const world = {
   getObstacleHeight: () => -Infinity, hitTest: () => null, runways: { airports: [] },
 };
 
-function fly(spec, { from, tas, to, knots, seconds, rate, change, check, turnAt = Infinity }) {
+function fly(spec, { from, tas, to, knots, mach, seconds, rate, change, check, turnAt = Infinity, holdSeconds = 45 }) {
   const f = createFixedWingModel(spec, {});
   const route = createRoute();
   try {
@@ -20,6 +20,7 @@ function fly(spec, { from, tas, to, knots, seconds, rate, change, check, turnAt 
     route.setPosition(0, 0, 0);
     const point = route.add(0, -350000, { alt: to });
     if (knots) route.setSpeed(point.id, { ias: knots * KT });
+    if (mach) route.setSpeed(point.id, { mach });
     const input = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: .5 };
     f.step(0, input, world);
     f.command('autopilot');
@@ -36,7 +37,7 @@ function fly(spec, { from, tas, to, knots, seconds, rate, change, check, turnAt 
         assert.ok(Math.abs(f.altitude - f.autopilot.altitude) < 26 * FT && Math.abs(f.velocity.y) < 1.65,
           'announced ALT near the target at low vertical speed');
       }
-      if (i >= (seconds - 45) * rate) {
+      if (i >= (seconds - holdSeconds) * rate) {
         assert.equal(f.autopilot.mode, hold);
         assert.ok(Math.abs(f.autopilot.altitude - to) < .05, 'held selected altitude target');
         maxFt = Math.max(maxFt, Math.abs(f.altitude - to) / FT);
@@ -51,6 +52,59 @@ function fly(spec, { from, tas, to, knots, seconds, rate, change, check, turnAt 
 
 for (const id of ['a320neo', 'b737']) {
   const { default: spec } = await import('../src/aircraft/' + id + '/spec.js');
+  // VLS is based on the reference lift curve. The simulated pitch controller
+  // loses authority earlier at altitude. A very low requested speed used to
+  // produce a recurring height loss of up to several thousand feet.
+  for (const [from, feet, tas, mach, turnAt] of [
+    [22000, 35000, 195], [35000, 35000, 191, .60],
+    [21000, 39000, 195, .60], [22000, 39000, 195, null, 55],
+  ]) {
+    let limited = false;
+    fly(spec, { from: from * FT, tas, to: feet * FT, knots: mach ? null : 160, mach, turnAt,
+      seconds: 1250, rate: 30, holdSeconds: 240,
+      check(f, t) {
+        if (t > 910) {
+          const goal = f.autopilot.speed;
+          if (goal > f.vSpeeds.vls + 6 * KT) limited = true;
+          assert.ok(!f.warnings.overspeed && !f.stalled && !f.flapsIndex && f.gear === 0);
+          assert.ok(goal <= f.vSpeeds.vmo && f.mach < spec.limits.mmo);
+          assert.ok(Math.abs(f.altitude / FT - feet) < 12, id + ' stays level at the selected altitude');
+        }
+      } });
+    assert.ok(limited);
+  }
+  console.log('PASS', FDM, id, 'low IAS and Mach requests through high climbs, level flight and a turn to HDG');
+
+  // Let the aircraft stabilise on a low Mach request before commanding
+  // a 90 degree turn. Checking heading as well as height catches a frozen
+  // bank controller that merely flies straight through the test.
+  for (const [feet, tas, mass, rate] of [[35000, 214, 72000, 30], [39000, 227, 65000, 60]]) {
+    const aircraft = createFixedWingModel(spec, {});
+    try {
+      const plan = createRoute(), alt = feet * FT;
+      aircraft.reset({ x: 0, z: 0, altitude: alt, speed: tas, heading: 0 }, world, { mass });
+      aircraft.setAssist(true);
+      aircraft.setRoute(plan);
+      plan.setPosition(0, 0, 0);
+      const point = plan.add(0, -320000, { alt });
+      plan.setSpeed(point.id, { mach: .60 });
+      const controls = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: .5 };
+      aircraft.step(0, controls, world);
+      aircraft.command('autopilot');
+      for (let i = 0; i < 270 * rate; i++) {
+        const t = i / rate;
+        controls.roll = t >= 70 && t < 88 ? .85 : 0;
+        aircraft.step(1 / rate, controls, world);
+        if (t < 70) continue;
+        assert.ok(aircraft.autopilot.on && !aircraft.autopilot.lnav && !aircraft.warnings.overspeed);
+        assert.ok(Math.abs(aircraft.altitude - alt) < 12 * FT, 'retains altitude throughout the turn');
+      }
+      assert.ok(Math.abs(aircraft.heading - 92) < 2, 'completes the turn');
+      assert.equal(plan.byId(point.id).mach, .60, 'the route retains the original request');
+    } finally { aircraft.dispose?.(); }
+  }
+  console.log('PASS', FDM, id, 'high slow turn completes without losing height');
+
   // A constant 330 kt request meets a decreasing Mach limit. At 31,173 ft
   // the old pitch controller waited for speed that A/THR was forbidden to deliver.
   fly(spec, { from: 8200, tas: 215, to: 36000 * FT, knots: 330, seconds: 780, rate: 60,

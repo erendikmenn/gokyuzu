@@ -18,6 +18,7 @@
 // them: an approach restarted at BASE / IF). A.approachRunway ('KSFO 28R') restricts the gear-down approach arming to
 // the selected runway end.
 import { DEG, G0, FT, KT, clamp, wrap360, wrap180, moveToward } from './fixedwing-util.js';
+import { casFromTas, tasFromMach } from './fixedwing-atmosphere.js';
 import { clampFixedWing } from '../nav/speed.js';   // route speeds: VLS / VMO / MMO / VFE / VLE limits
 
 const GS_ANGLE = 3 * DEG;       // default glide path (an end without a usable `glideslope`)
@@ -155,6 +156,7 @@ export function createAutopilot(m) {
     decrab: false, dcI: 0,
     routeApp: false, inhibitSearch: false, navSeq: -1, navVer: -1, navId: null, navAlt: NaN,
     navSpeed: NaN, navMach: 0, navAuto: false, speedSelected: false, speedRequest: null,
+    liftT: 0, liftSpeed: 0, lift: {},
     departureFlaps: 0, drag: 0, manualDrag: false, cfgT: 0, cfgGeo: {},
   };
 
@@ -179,8 +181,45 @@ export function createAutopilot(m) {
   function resetNav() {
     st.routeApp = false; st.inhibitSearch = false; st.navSeq = -1; st.navVer = -1; st.navId = null; st.navAlt = NaN;
     st.navSpeed = NaN; st.navMach = 0; st.navAuto = false; st.speedSelected = false; st.speedRequest = null; st.cfgT = 0;
-    st.drag = 0; st.manualDrag = !!m.sys.speedbrakeCmd;
+    st.liftT = 0; st.drag = 0; st.manualDrag = !!m.sys.speedbrakeCmd;
     st.departureFlaps = !fighter && m._liftoff && m._airTime < 120 ? m.sys.flapIndex : 0;
+  }
+
+  // VLS uses the reference lift curve. At altitude the pitch controller can
+  // reach its limit sooner. Solve for the requested bank at the candidate
+  // Mach, independent of the aircraft's present IAS. Reuse the same lift
+  // curve and angle protection as the game physics and refresh at 2 Hz.
+  function limitCruiseTurn(h, bank) {
+    const ad = m.ad, cp = spec.fcs?.clAlphaProt ?? .8;
+    if (st.app || st.phase || m.sys.gear >= .02 || m.sys.flapPos >= .02 || ad.qbar <= 1) {
+      st.liftT = 0;
+      return bank;
+    }
+    st.liftT -= h;
+    if (st.liftT <= 0) {
+      st.liftT = .5;
+      // Leave room for small corrections in level flight and for roll-in.
+      const load = Math.max(1.04, m.fcs.nLevel(0, bank, true) + .03);
+      const need = (2 * m.mass * G0 * load) / (ad.rho * ad.a * ad.a * spec.wingArea * cp);
+      let lo = 0, hi = spec.limits.mmo;
+      for (let i = 0; i < 13; i++) {
+        const mid = .5 * (lo + hi);
+        m.aero.liftParams(mid, m.cfg, st.lift);
+        if (mid * mid * st.lift.CLmax < need) lo = mid;
+        else hi = mid;
+      }
+      st.liftSpeed = casFromTas(tasFromMach(hi, ad.h), ad.h);
+    }
+    // Keep the requested speed intact. The instruments show the effective
+    // target and the normal upper limits always apply, including MMO.
+    if (A.speed < st.liftSpeed) A.speed = clampFixedWing(m, st.liftSpeed);
+    // Let speed build before banking hard. Keep some steering authority
+    // even if the selected height and weight exceed the model's envelope.
+    if (Math.abs(bank) <= 4 * DEG) return bank;
+    const available = m.nForAlpha(m.fcs.st.alphaProtA);
+    if (available >= 1.20) return bank;
+    const limit = available > 1.01 ? Math.max(4 * DEG, Math.acos(1.01 / available)) : 4 * DEG;
+    return clamp(bank, -limit, limit);
   }
 
   function disarmApproach() {
@@ -407,6 +446,14 @@ export function createAutopilot(m) {
       st.speedRequest ??= A.speed;
       A.speed = clampFixedWing(m, st.speedRequest);
     }
+
+    // ---- lateral: heading → bank → roll rate
+    const bankMax = (P.bankMax ?? (fighter ? 45 : 25)) * DEG;
+    const hdgErr = wrap180((hdgCmd - ad.psi) / DEG) * DEG;
+    // NAV: fighters (30°/s roll rate) tighten the heading law so turns roll out on the new leg
+    const Khdg = fighter && ((navOk && !st.app) || (st.routeApp && !st.phase)) ? NAV_KHDG_FIGHTER : (P.Khdg ?? 2.0);
+    let bankCmd = clamp(hdgErr * Khdg, -bankMax, bankMax);
+    if (spec.category === 'airliner') bankCmd = limitCruiseTurn(h, bankCmd);
     // Pitch and thrust must agree on the attainable IAS. A stale higher request
     // can otherwise stop a climb indefinitely with ample engine power left.
     const spd = A.lnav ? clampFixedWing(m, A.speed) : A.speed;
@@ -427,12 +474,6 @@ export function createAutopilot(m) {
     }
     st.vsCmd = vsCmd;
 
-    // ---- lateral: heading → bank → roll rate
-    const bankMax = (P.bankMax ?? (fighter ? 45 : 25)) * DEG;
-    const hdgErr = wrap180((hdgCmd - ad.psi) / DEG) * DEG;
-    // NAV: fighters (30°/s roll rate) tighten the heading law so turns roll out on the new leg
-    const Khdg = fighter && ((navOk && !st.app) || (st.routeApp && !st.phase)) ? NAV_KHDG_FIGHTER : (P.Khdg ?? 2.0);
-    let bankCmd = clamp(hdgErr * Khdg, -bankMax, bankMax);
     if (st.phase === 'FLARE' || st.phase === 'LAND') bankCmd = clamp(bankCmd, -8 * DEG, 8 * DEG);
     // decrab (airliners, below decrabHeight in the flare): the rudder (sideslip command) yaws the nose onto the runway
     // course, a wing-low bank (≤ 5°) holds the centerline track against the sideslip
