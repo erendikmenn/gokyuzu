@@ -134,7 +134,7 @@ pub struct ApState {
     pub app: Option<usize>, pub app_rw: RunwayEnd,
     pub phase: ApPhase, pub geo: Geo, pub search_t: f64, pub vs_cmd: f64, pub retard: bool, pub rollout_t: f64,
     pub decrab: bool, pub dc_i: f64,
-    pub route_app: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_speed: f64, pub speed_selected: bool, pub departure_flaps: f64, pub cfg_t: f64,
+    pub route_app: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_speed: f64, pub speed_selected: bool, pub departure_flaps: f64, pub drag: f64, pub manual_drag: bool, pub cfg_t: f64,
 }
 
 /// spec.autopilot numbers.
@@ -187,6 +187,7 @@ impl FixedWing {
     fn ap_reset_nav(&mut self) {
         let s = &mut self.ap;
         s.route_app = false; s.nav_seq = -1.0; s.nav_ver = -1.0; s.nav_speed = f64::NAN; s.speed_selected = false; s.cfg_t = 0.0;
+        s.drag = 0.0; s.manual_drag = self.sys.speedbrake_cmd;
         s.departure_flaps = if !self.fighter && self.liftoff.is_some() && self.air_time < 120.0 { self.sys.flap_index } else { 0.0 };
     }
 
@@ -245,7 +246,7 @@ impl FixedWing {
         if !self.autopilot.on { return; }
         let a = &mut self.autopilot;
         a.on = false; a.athr = false; a.lnav = false;
-        self.ap_out.active = false;
+        self.ap_out.active = false; self.ap.drag = 0.0;
         self.ap.phase = ApPhase::None; self.ap.app = None; self.ap.route_app = false;
         let el = self.effective_lever();
         self.pending_throttle = Some(el);
@@ -483,6 +484,20 @@ impl FixedWing {
             let e = spd - ias;
             self.ap.athr_i = clamp(self.ap.athr_i + p.athr_ki * e * h, 0.0, p_max_t);
             self.ap_out.power = Some(clamp(self.ap.athr_i + p.athr_kp * e - p.athr_kd * self.ap.ias_rate, 0.0, p_max_t));
+        }
+        if self.s.airliner {
+            // Managed descent only, with the same trend lead and manual priority as JS.
+            let height = self.altitude - self.autopilot.altitude;
+            let can_brake = nav_ok && self.autopilot.athr && self.ap.app.is_none() && self.ap.phase == ApPhase::None && !self.ap.manual_drag &&
+                !self.sys.speedbrake_cmd && !self.wow && !self.sys.gear_handle_down && self.sys.gear < 0.02 &&
+                self.sys.flap_index == 0.0 && self.sys.flap_pos < 0.02 && self.agl > 320.0 && height > 10.0;
+            self.ap.drag = if can_brake {
+                let excess = ias - spd + clamp(self.ap.ias_rate, -1.5, 1.5) * 3.0;
+                let demand = clamp((excess - 0.75) / 3.25, 0.0, 1.0) * clamp((height - 10.0) / 75.0, 0.0, 1.0) *
+                    clamp((ias - crate::js::or(self.v_speeds.vls, 0.0) - 6.0 * KT) / (5.0 * KT), 0.0, 1.0) *
+                    clamp((0.15 - self.ap_out.power.unwrap_or(1.0)) / 0.1, 0.0, 1.0);
+                move_toward(self.ap.drag, demand, h * 0.65)
+            } else { 0.0 };
         }
         self.ap_set_mode();
         let _ = b;

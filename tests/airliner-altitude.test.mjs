@@ -62,4 +62,51 @@ for (const id of ['a320neo', 'b737']) {
       if (t > 14) assert.ok(chosen < 241 * KT && f.autopilot.speed === chosen, 'manual speed retained');
     } });
   console.log('PASS', FDM, id, 'altitude capture, changing limits, hold and manual override');
+
+  // An idle, slow descent used to remain over 4,000 ft high at 780 seconds.
+  let usedDrag = false, lastDrag = 0;
+  fly(spec, { from: 8800, tas: 218, to: 2900, knots: 195, seconds: 810, rate: 60,
+    check(f, t) {
+      if (f.speedbrake > .1) {
+        usedDrag = true;
+        lastDrag = t;
+        assert.ok(f.altitude > 2900 && f.flapsIndex === 0 && f.gear < .02 && f.throttle < .25);
+      }
+      assert.equal(f.brakes, 0, 'airborne deceleration never applies the wheel brakes');
+      if (t >= 780) assert.ok(Math.abs(f.altitude - 2900) < FT && f.speedbrake === 0);
+    } });
+  assert.ok(usedDrag && lastDrag < 760, id + ' used and stowed automatic spoilers');
+  console.log('PASS', FDM, id, 'managed descent, speedbrake release and level-off');
+
+  // A pilot command stows the automatic brake. Subsequent selections stay
+  // manual, including after the autopilot is disconnected.
+  const f = createFixedWingModel(spec, {});
+  try {
+    f.reset({ x: 0, z: 0, altitude: 6400, speed: 190, heading: 0 }, world);
+    const route = createRoute();
+    f.setRoute(route);
+    route.setPosition(0, 0, 0);
+    const wp = route.add(0, -150000, { alt: 1900 });
+    route.setSpeed(wp.id, { ias: 200 * KT });
+    const input = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: .5 };
+    f.step(0, input, world);
+    const run = n => { for (let i = 0; i < n; i++) f.step(1 / 30, input, world); };
+    f.command('autopilot');
+    run(120);
+    assert.ok(f.speedbrake > .8);
+    f.command('speedbrake');
+    run(300);
+    assert.equal(f.speedbrake, 0);
+    f.command('speedbrake');
+    run(60);
+    f.command('autopilot');
+    run(60);
+    assert.equal(f.autopilot.on, false);
+    assert.equal(f.speedbrake, 1);
+    f.command('speedbrake');
+    run(60);
+    assert.equal(f.speedbrake, 0);
+    assert.ok(!f.crashed);
+  } finally { f.dispose?.(); }
+  console.log('PASS', FDM, id, 'manual speedbrake takeover');
 }

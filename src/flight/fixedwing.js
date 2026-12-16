@@ -482,7 +482,14 @@ export class FixedWingModel {
         this._emit('flaps', { index: idx, label: spec.flapDetents[Math.min(idx, n - 1)].label });
         break;
       }
-      case 'speedbrake': sys.speedbrakeCmd = !sys.speedbrakeCmd; break;
+      case 'speedbrake': {
+        const st = this.ap.st;
+        // The first manual input retracts an automatic deployment and owns
+        // the lever until NAV is explicitly re-engaged.
+        sys.speedbrakeCmd = !sys.speedbrakeCmd && !st.drag;
+        st.manualDrag = true; st.drag = 0;
+        break;
+      }
       case 'reverser': {
         if (!this.pp.hasRev) return;
         if (!this.fx.reverser && !sys.reverserCmd) { this._emit('warning', { type: 'reverserInhibit', on: true }); return; }
@@ -851,10 +858,11 @@ export class FixedWingModel {
       if (sys.rtoArmed && onGround && idle && this.groundSpeed > 36) sys.groundSpoilers = true;
       if (sys.groundSpoilers && ((lever > 0.2 && !sys.reverserCmd) || !onGround && this._airTime > 1)) { sys.groundSpoilers = false; if (lever > 0.2) sys.gsArmed = false; }
       if (sys.groundSpoilers && this.groundSpeed < 0.3 && onGround) { sys.groundSpoilers = false; sys.gsArmed = false; }
-      const flight = sys.speedbrakeCmd ? (spec.speedbrakeMax ?? 0.5) * fx.speedbrakeScale : 0;
+      const leverSB = sys.speedbrakeCmd ? 1 : this.apOut.active ? this.ap.st.drag : 0;
+      const flight = leverSB * (spec.speedbrakeMax ?? 0.5) * fx.speedbrakeScale;
       const tgt = sys.groundSpoilers ? fx.groundSpoilerScale : onGround ? 0 : flight;
       sys.spoilers = moveToward(sys.spoilers, tgt, h / (sys.groundSpoilers ? 0.8 : 2));
-      sys.speedbrake = sys.speedbrakeCmd ? 1 : 0;
+      sys.speedbrake = leverSB;
       // autobrake: landing (armed by gear down in flight) and RTO (armed on the takeoff roll)
       if (!onGround && sys.gearHandleDown && !sys.autobrake) sys.autobrake = spec.autobrake?.landing ?? 'MED';
       if (onGround && lever > 0.7 && this.groundSpeed < 30) { sys.rtoArmed = true; sys.autobrake = 'RTO'; }

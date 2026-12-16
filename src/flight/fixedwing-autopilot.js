@@ -153,7 +153,7 @@ export function createAutopilot(m) {
     athrI: 0, iasPrev: 0, iasRate: 0, lastLever: null,
     app: null, phase: '', geo: {}, searchT: 0, vsCmd: 0, retard: false, rolloutT: 0,
     decrab: false, dcI: 0,
-    routeApp: false, navSeq: -1, navVer: -1, navSpeed: NaN, speedSelected: false, departureFlaps: 0, cfgT: 0, cfgGeo: {},
+    routeApp: false, navSeq: -1, navVer: -1, navSpeed: NaN, speedSelected: false, departureFlaps: 0, drag: 0, manualDrag: false, cfgT: 0, cfgGeo: {},
   };
 
   function lateralModeName() { return st.phase || (st.app && st.routeApp) ? 'LOC' : A.lnav ? 'NAV' : 'HDG'; }
@@ -172,6 +172,7 @@ export function createAutopilot(m) {
 
   function resetNav() {
     st.routeApp = false; st.navSeq = -1; st.navVer = -1; st.navSpeed = NaN; st.speedSelected = false; st.cfgT = 0;
+    st.drag = 0; st.manualDrag = !!m.sys.speedbrakeCmd;
     st.departureFlaps = !fighter && m._liftoff && m._airTime < 120 ? m.sys.flapIndex : 0;
   }
 
@@ -212,7 +213,7 @@ export function createAutopilot(m) {
   function disengage(reason = '') {
     if (!A.on) return;
     A.on = false; A.athr = false; A.lnav = false;
-    out.active = false;
+    out.active = false; st.drag = 0;
     st.phase = ''; st.app = null; st.routeApp = false;
     // hand the thrust back without a jump: the input lever is synced to the current autothrust setting
     m.pendingThrottle = m._effectiveLever();
@@ -441,6 +442,22 @@ export function createAutopilot(m) {
       const e = spd - ias;
       st.athrI = clamp(st.athrI + (P.athrKi ?? 0.012) * e * h, 0, pMaxT);
       out.power = clamp(st.athrI + (P.athrKp ?? 0.05) * e - (P.athrKd ?? 0.25) * st.iasRate, 0, pMaxT);
+    }
+    if (spec.category === 'airliner') {
+      // Idle thrust alone may not dissipate energy fast enough in a managed
+      // descent. Blend in the flight spoilers with a short IAS trend lead.
+      // Keep a pilot selection independent and stow before an approach.
+      const height = m.altitude - A.altitude;
+      const canBrake = navOk && A.athr && !st.app && !st.phase && !st.manualDrag &&
+        !m.sys.speedbrakeCmd && !m.wow && !m.sys.gearHandleDown && m.sys.gear < .02 &&
+        m.sys.flapIndex === 0 && m.sys.flapPos < .02 && m.agl > 320 && height > 10;
+      let demand = 0;
+      if (canBrake) {
+        const excess = ias - spd + clamp(st.iasRate, -1.5, 1.5) * 3;
+        demand = clamp((excess - .75) / 3.25, 0, 1) * clamp((height - 10) / 75, 0, 1) *
+          clamp((ias - (m.vSpeeds.vls || 0) - 6 * KT) / (5 * KT), 0, 1) * clamp((.15 - out.power) / .1, 0, 1);
+      }
+      st.drag = canBrake ? moveToward(st.drag, demand, h * .65) : 0;
     }
     setMode();
   }

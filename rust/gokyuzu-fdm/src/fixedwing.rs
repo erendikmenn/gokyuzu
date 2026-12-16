@@ -742,7 +742,10 @@ impl FixedWing {
                 let li = m::min2(idx, (n - 1) as f64);
                 self.emit(Ev::Flaps, 0, &[idx, li]);
             }
-            Action::Speedbrake => { self.sys.speedbrake_cmd = !self.sys.speedbrake_cmd; }
+            Action::Speedbrake => {
+                self.sys.speedbrake_cmd = !self.sys.speedbrake_cmd && self.ap.drag == 0.0;
+                self.ap.manual_drag = true; self.ap.drag = 0.0;
+            }
             Action::Reverser => {
                 if !self.pp.has_rev { return -1; }
                 if !self.fx.reverser && !self.sys.reverser_cmd { self.emit(Ev::Warning, Warn::ReverserInhibit as u16, &[1.0]); return -1; }
@@ -1102,10 +1105,11 @@ impl FixedWing {
             if sys.rto_armed && on_ground && idle && gs > 36.0 { sys.ground_spoilers = true; }
             if sys.ground_spoilers && ((lever > 0.2 && !sys.reverser_cmd) || !on_ground && self.air_time > 1.0) { sys.ground_spoilers = false; if lever > 0.2 { sys.gs_armed = false; } }
             if sys.ground_spoilers && gs < 0.3 && on_ground { sys.ground_spoilers = false; sys.gs_armed = false; }
-            let flight = if sys.speedbrake_cmd { self.s.speedbrake_max * self.fx.speedbrake_scale } else { 0.0 };
+            let lever_sb = if sys.speedbrake_cmd { 1.0 } else if self.ap_out.active { self.ap.drag } else { 0.0 };
+            let flight = lever_sb * self.s.speedbrake_max * self.fx.speedbrake_scale;
             let tgt = if sys.ground_spoilers { self.fx.ground_spoiler_scale } else if on_ground { 0.0 } else { flight };
             sys.spoilers = move_toward(sys.spoilers, tgt, h / (if sys.ground_spoilers { 0.8 } else { 2.0 }));
-            sys.speedbrake = if sys.speedbrake_cmd { 1.0 } else { 0.0 };
+            sys.speedbrake = lever_sb;
             if !on_ground && sys.gear_handle_down && sys.autobrake == AB_OFF { sys.autobrake = self.s.ab_landing; }
             if on_ground && lever > 0.7 && gs < 30.0 { sys.rto_armed = true; sys.autobrake = AB_RTO; }
             if !on_ground && self.air_time > 5.0 { sys.rto_armed = false; if sys.autobrake == AB_RTO { sys.autobrake = AB_OFF; } }
