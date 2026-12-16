@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { planHangars, roofBays, walls } from '../tools/geo/tr/hangars/plan.mjs';
 import { facade } from '../tools/geo/tr/hangars/facade.mjs';
+import { roof } from '../tools/geo/tr/hangars/roof.mjs';
 
 const rectangle = {
   id: 'w1', kind: 'hangar', h: 14, door_edge: 0, anchor: [327, -775],
@@ -50,6 +51,10 @@ function record() {
   const faces = [];
   return {
     faces,
+    tri(material, ...pts) {
+      assert.ok(pts.flat().every(Number.isFinite));
+      faces.push({ material, pts });
+    },
     quad(material, a, b, c, d, uv) {
       const pts = [a, b, c, d];
       assert.ok(pts.flat().every(Number.isFinite));
@@ -77,4 +82,17 @@ assert.ok(parts.faces.some(f => f.pts?.some(p => p[1] < -3)), 'skirt covers slop
 assert.ok(parts.faces.filter(f => f.material.startsWith('fac_hangar')).length >= 3);
 const tris = parts.faces.reduce((n, f) => n + (f.sides?.length || 1) * 2, 0);
 assert.ok(tris < 400, 'standard bay triangle budget');
+const canopy = record(), large = { ...rectangle, h: 30, anchor: [130, 70],
+  poly: [[0, 0], [260, 0], [260, 140], [0, 140]] };
+const [shed] = planHangars({ icao: 'LTFM', buildings: [large] });
+roof(canopy, shed);
+assert.ok(canopy.faces.some(f => f.material === 'fac_terminal'));
+for (const { pts, centre, size } of canopy.faces) {
+  if (centre) assert.ok(centre[1] + size[1] / 2 < large.h + .8);
+  for (const [x, y, z] of pts || []) {
+    assert.ok(Math.abs(x) < 130 && Math.abs(z) < 70);
+    assert.ok(y > large.h - .1 && y < large.h + .8);
+  }
+}
+assert.ok(canopy.faces.length < 250);
 console.log('PASS civil hangar orientation, stepped roofs, wall clearances, door leaves, windows and triangle budget');
