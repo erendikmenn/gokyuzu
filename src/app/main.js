@@ -32,7 +32,7 @@ import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
 import { QUALITY, isQuality, resolveQuality, lowerQuality, setQualityCap } from '../core/quality.js';
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
-import { detectDevice, preferDeckFirst } from '../core/gpu-device.js';
+import { detectDevice, preferDeckFirst, preferPairedPanels } from '../core/gpu-device.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
 import { readResume, applyResume, clearResume } from '../core/gpu-resume.js';
 import { IS_MAC } from '../core/platform.js';
@@ -629,7 +629,7 @@ function setupCockpit(def) {
     const instruments = avionics().then(async m => {
       m.loadAvionicsFonts();
       if (warm) {
-        const paired = quality.deviceClass === 'integrated' && preferDeckFirst(detectDevice());
+        const paired = preferPairedPanels(detectDevice(), quality);
         await preparePanels(def.model.displays, m.createDisplay, state.view, state.world, nextFrame,
           texture => renderer.initTexture(texture), active, { paired });
       }

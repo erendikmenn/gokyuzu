@@ -2,12 +2,19 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { installDeckMask } from '../src/core/deck-mask.js';
-import { classifyDevice, preferDeckFirst } from '../src/core/gpu-device.js';
+import { classifyDevice, preferDeckFirst, preferPairedPanels } from '../src/core/gpu-device.js';
+import { resolveQuality } from '../src/core/quality.js';
 
 for (const gpu of ['ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0)',
                    'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU Direct3D11 vs_5_0 ps_5_0)']) {
   const d = classifyDevice({ua:'Windows NT 10.0 Chrome/155.0',gpu});
   assert.ok(preferDeckFirst(d));
+  for (const preset of ['low', 'medium', 'high', 'ultra']) {
+    assert.equal(preferPairedPanels(d, resolveQuality(preset,d)), preset === 'high' && gpu.includes('Radeon'));
+  }
+  for (const override of [{os:'mac'}, {kind:'phone'}, {kind:'tablet'}, {engine:'gecko'}, {tier:'software'}]) {
+    assert.ok(!preferPairedPanels({...d,...override}, {id:'high', deviceClass:'integrated'}));
+  }
   for (const opts of [{os:'mac'}, {kind:'phone'}, {kind:'tablet'}, {engine:'gecko'},
     {tier:'software'}, {gpu:''}, {gpu:gpu.replace('Direct3D11','Vulkan')}]) {
     assert.ok(!preferDeckFirst({...d,...opts}));

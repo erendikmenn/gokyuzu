@@ -71,6 +71,12 @@ export function preferDeckFirst(d) {
     d.tier !== 'software' && /ANGLE.*(GeForce|Radeon).*Direct3D11/i.test(d.gpu);
 }
 
+// Paired uploads recover several long refreshes on the high preset.
+// At the automatically selected low preset they increased entry p95.
+export function preferPairedPanels(d, quality) {
+  return quality.id === 'high' && quality.deviceClass === 'integrated' && preferDeckFirst(d);
+}
+
 /**
  * Browser engine: 'webkit' (Safari, and every browser on iOS / iPadOS), 'gecko' (Firefox), else 'blink'. WebKit's real
  * memory footprint is 2.5–4× what the game's GPU meter counts (docs/perf/findings-2026-09.md T5), see quality.js.
