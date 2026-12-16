@@ -23,6 +23,7 @@ import { NM } from '../nav/route.js';
 import { legSpeed, autoCruise, ROUTE_SPEED, FIXED_SPEED_KINDS } from '../nav/speed.js';
 import { drawRoute, drawAircraft, drawTrail, fmtFt } from './map-draw.js';
 import { createDetailTiles } from './map-tiles.js';
+import { chartOffset, followCentre, mapBacking } from './map-backing.js';
 import { trackEvent } from '../core/telemetry.js';
 
 const FT = 0.3048, KT = 0.514444, DEG = Math.PI / 180;
@@ -881,17 +882,18 @@ export function createNavMap({ hud, route }) {
     return false;
   }
 
-  // Paint the aerial layer at the final device resolution. A moving view goes
-  // straight to the visible canvas. Reuse only an identical, stationary view,
-  // with no stretching, panning of cached labels or second resampling pass.
+  // Paint imagery at its final resolution. During a drag or while following,
+  // keep a small border so whole-pixel movement needs just one canvas copy.
   const sheet = document.createElement('canvas');
   const background = sheet.getContext('2d');
-  let savedRevision = -1, lastCx, lastCz, lastScale, lastDpr;
-  function chart(c, x0, z0, x1, z1, s) {
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.fillStyle = '#0a1729';
-    c.fillRect(0, 0, W, H);
+  let savedRevision = -1, anchorX = 0, anchorZ = 0, lastScale, lastDpr;
+  function chart(c, x0, z0, x1, z1, s, pad) {
     const mpp = 1 / (s * dpr);
+    c.setTransform(dpr, 0, 0, dpr, pad, pad);
+    c.fillStyle = '#0a1729';
+    c.fillRect(-pad / dpr, -pad / dpr, W + 2 * pad / dpr, H + 2 * pad / dpr);
+    x0 -= pad * mpp; x1 += pad * mpp;
+    z0 -= pad * mpp; z1 += pad * mpp;
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
     tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp, 4, base?.meta);
     if (base) {
@@ -906,22 +908,27 @@ export function createNavMap({ hud, route }) {
     if (!tiles.available && world) tiles.setWorld(world);
     const s = view.s;
     const x0 = wx(0), x1 = wx(W), z0 = wz(0), z1 = wz(H);
-    const stable = lastCx === view.cx && lastCz === view.cz && lastScale === s && lastDpr === dpr;
-    lastCx = view.cx; lastCz = view.cz; lastScale = s; lastDpr = dpr;
-    if (!stable || !background) {
+    const changingScale = lastScale !== s || lastDpr !== dpr;
+    lastScale = s; lastDpr = dpr;
+    if (changingScale || !background || gesture?.mode === 'pinch') {
       savedRevision = -1;
-      chart(ctx, x0, z0, x1, z1, s);
+      chart(ctx, x0, z0, x1, z1, s, 0);
     } else {
-      if (sheet.width !== cv.width || sheet.height !== cv.height) {
-        sheet.width = cv.width; sheet.height = cv.height;
+      const pad = follow || gesture?.mode === 'pan' ? mapBacking(cv.width, cv.height) : 0;
+      if (sheet.width !== cv.width + 2 * pad || sheet.height !== cv.height + 2 * pad) {
+        sheet.width = cv.width + 2 * pad; sheet.height = cv.height + 2 * pad;
         savedRevision = -1;
       }
-      if (savedRevision !== chartRevision) {
-        chart(background, x0, z0, x1, z1, s);
+      let left = chartOffset(view.cx, anchorX, s * dpr, pad);
+      let top = chartOffset(view.cz, anchorZ, s * dpr, pad);
+      if (savedRevision !== chartRevision || left < 0 || top < 0) {
+        chart(background, x0, z0, x1, z1, s, pad);
+        anchorX = view.cx; anchorZ = view.cz;
+        left = top = pad;
         savedRevision = chartRevision;
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(sheet, 0, 0);
+      ctx.drawImage(sheet, -left, -top);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     const tilesOn = tiles.available && 1 / (s * dpr) < 15;
@@ -1129,6 +1136,7 @@ export function createNavMap({ hud, route }) {
     /** The flight model changed (aircraft loaded): route messages, category. */
     setFlight(f, d) {
       flight = f; def = d || def;
+      if (baseName !== bakeOf()) loadBase(bakeOf());
       category = (f && f.spec && f.spec.category) || 'airliner';
       // another aircraft category: its own approach procedure to the same runway (airliner ILS ↔ helicopter hover)
       if (route.approach && route.approach.category !== category) route.setApproach(route.approach.rw, category);
@@ -1159,7 +1167,11 @@ export function createNavMap({ hud, route }) {
       }
       if (!isOpen) return;
       if (f && f.crashed) { api.close(); return; }          // the crash card (under the map) takes over
-      if (follow && f && !gesture) { view.cx = f.position.x; view.cz = f.position.z; clampView(); }
+      if (follow && f && !gesture) {
+        view.cx = followCentre(f.position.x, view.s * dpr);
+        view.cz = followCentre(f.position.z, view.s * dpr);
+        clampView();
+      }
       clearT -= dt;
       if (clearDirty && clearT <= 0 && !(gesture && gesture.mode === 'drag')) { clearDirty = false; clearT = 0.3; updateClearance(); lastPanelKey = ''; }
       redrawT += dt; stripT -= dt;
