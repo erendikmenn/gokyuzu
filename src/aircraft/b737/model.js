@@ -449,7 +449,8 @@ export function createRig(gltfScene) {
 
   function setView(view) {
     if (!st.flagsApplied) {
-      // interior never casts shadows (the lead enables shadows on every mesh after createRig)
+      // The shell bundled with a model is distinct from the detailed deck.
+      // The host sets the latter's shadow flags after attachCockpit().
       if (interior) interior.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
       root.traverse((o) => { if (o.isMesh && (o.material === glassMat || o.name.startsWith('screen_'))) { o.castShadow = false; } });
       for (const e of engines) if (e.blur) { e.blur.castShadow = false; e.blur.receiveShadow = false; }
@@ -501,18 +502,42 @@ export function createRig(gltfScene) {
     return moving;
   }
   cacheRigidParts(root, movingParts());
-  let shadowProxies = null;
-  if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
+  // ?deckshadow=0 compares only the new deck pass. ?acshadow=0 leaves
+  // both the airframe and the flight deck with their original casters.
+  const flags = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+  const deckShadows = flags.get('acshadow') !== '0' && flags.get('deckshadow') !== '0' && flags.get('shadows') !== '0';
+  let shadowProxies = null, deckDone = false;
+  if (flags.get('acshadow') !== '0') shadowProxies = () => {
     for (const m of sleeves.meshes) m.castShadow = false;
     const moving = movingParts();
-    const toggles = new Set([interior, lite, cabin].filter(Boolean));   // (interior: the live one, the cockpit's own once attached)
+    // Low → High can be the first shadow pass, with the deck already in
+    // the aircraft. Keep that subtree out of this airframe-only batch.
+    interior?.traverse(o => { if (o.isMesh) moving.add(o); });
+    const toggles = new Set([lite].filter(Boolean));
     const made = rigidShadowProxies(root, { moving, toggles });
     if (made.length) shadowProxies = null;
     return made;
   };
+  function cockpitShadowProxies() {
+    if (!deckShadows || deckDone || !interior) return [];
+    const moving = movingParts();
+    // Batch only the nine opaque display faces and each control's rigid
+    // parts. This saves 24 draws per cascade with 157 KiB of positions and
+    // indices. Copying all the static fittings would cost another 1.9 MiB.
+    // As in the airframe batch, a mesh marked as its own pivot casts alone.
+    interior.traverse(o => {
+      if (!o.isMesh || o.name.startsWith('screen_')) return;
+      for (let p = o.parent; p && p !== interior; p = p.parent) if (moving.has(p)) return;
+      moving.add(o);
+    });
+    const made = rigidShadowProxies(interior, { moving });
+    if (made.length) deckDone = true;
+    return made;
+  }
 
   const rig = {
     shadowProxies: () => (shadowProxies ? shadowProxies() : []),
+    cockpitShadowProxies,
     object: root,
     eye,
     contacts,

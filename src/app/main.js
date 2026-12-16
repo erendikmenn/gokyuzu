@@ -732,6 +732,7 @@ function attachCockpit(def, rig, cockpitScene) {
   rig.attachCockpit(cockpitScene);
   state.cockpitGen = (state.cockpitGen || 0) + 1;   // (the night panel dimming rescans: a new deck to dim)
   setupShadows(cockpitScene);
+  rigShadowProxies(rig, true);
   bindDisplays(def, rig, def.category === 'airliner');
   // Compile only the new deck after its rig has set shadow flags. Skip the
   // redundant walk when the first cockpit frame has already compiled it.
@@ -953,8 +954,12 @@ function farCascadeTest(frustum) {
 }
 /** The rig's shadow-only proxies (src/core/shadow-proxy.js rigidShadowProxies), after setupShadows has set its meshes'
  *  shadow flags; none while shadows are off (made when the quality switch turns them on). */
-function rigShadowProxies(rig) {
-  if (rig && rig.shadowProxies && renderer.shadowMap.enabled && !backend.isNode) rig.shadowProxies();
+function rigShadowProxies(rig, cockpitOnly = false) {
+  if (!rig || !renderer.shadowMap.enabled || backend.isNode) return;
+  if (!cockpitOnly) rig.shadowProxies?.();
+  // A stand-in hands the very same deck meshes to the final rig. Wrap their
+  // frustum tests only once, after the handoff, with the final rig's pivots.
+  if (!state.night && !mobileShadows && rig !== state.standIn?.rig) rig.cockpitShadowProxies?.();
 }
 function setupShadows(root) {
   if (mobileShadows) root.updateMatrixWorld(true);
