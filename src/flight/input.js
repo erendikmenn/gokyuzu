@@ -121,7 +121,7 @@ export function createInput(target = globalThis.window) {
   let detent = null;                // afterburner detent (fighters)
   let abArmed = false;              // fresh throttle-up press at the detent → allowed into AB
   let milArmed = false;             // fresh throttle-down press at the detent → allowed out of AB
-  let speedbrakeDownAt = -1, clock = 0;
+  let speedbrakeDownAt = -1, brakeHeld = false, clock = 0;
   let gpTriggerIdle = true;
   const touch = { pitch: 0, roll: 0, yaw: 0, brake: 0, flare: false };   // touch source: absolute axes (src/ui/touch.js)
   let flaresOn = false, airborne = false, spaceFlare = false, padFlare = false, flareTap = false;   // flareTap: a press shorter than a frame still counts   // flare key (fighters, in the air)
@@ -198,13 +198,16 @@ export function createInput(target = globalThis.window) {
     // macOS does not send keyup for keys released while Cmd is held
     if (e.code === 'MetaLeft' || e.code === 'MetaRight') releaseAll();   // (Cmd + Space: the flare key too)
     if (HANDLED.has(code)) e.preventDefault();
-    // speedbrake held longer than LONG_PRESS behaves as a momentary switch: retract on release
-    if (ACTION_KEYS[code] === 'speedbrake' && speedbrakeDownAt >= 0) {
-      if (clock - speedbrakeDownAt > LONG_PRESS) fire('speedbrake');
-      speedbrakeDownAt = -1;
-    }
+    if (ACTION_KEYS[code] === 'speedbrake') releaseSpeedbrake(false);
   }
-  const releaseAll = () => { down.clear(); pressedAs.clear(); spaceFlare = false; };
+  function releaseSpeedbrake(interrupted) {
+    if (speedbrakeDownAt < 0) return;
+    speedbrakeDownAt = -1;
+    const stow = brakeHeld || interrupted;
+    brakeHeld = false;
+    if (stow) fire('speedbrakeRelease');
+  }
+  const releaseAll = () => { down.clear(); pressedAs.clear(); spaceFlare = false; releaseSpeedbrake(true); };
 
   if (target && target.addEventListener) {
     target.addEventListener('gamepadconnected', () => { padSeen = true; });
@@ -285,6 +288,12 @@ export function createInput(target = globalThis.window) {
   function update(dt) {
     dt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.1);
     clock += dt;
+    // Tap toggles immediately. A long press applies until released even
+    // when its first edge retracted a previously deployed speedbrake.
+    if (speedbrakeDownAt >= 0 && !brakeHeld && clock - speedbrakeDownAt > LONG_PRESS) {
+      brakeHeld = true;
+      fire('speedbrakeHold');
+    }
     syncFromModel();
     const k = (codes) => (any(codes) ? 1 : 0);
     const rate = PRESS_RATES[mode];
@@ -432,6 +441,7 @@ export function createInput(target = globalThis.window) {
     bindings,
     /** Adapt to the aircraft: fighter AB detent, helicopter collective. */
     setAircraft(spec) {
+      speedbrakeDownAt = -1; brakeHeld = false;
       const cat = spec && spec.category;
       mode = cat === 'helicopter' ? 'helicopter' : cat === 'fighter' ? 'fighter' : 'airliner';
       detent = mode === 'fighter' && spec.abDetent ? spec.abDetent : null;

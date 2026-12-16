@@ -482,11 +482,11 @@ export class FixedWingModel {
         this._emit('flaps', { index: idx, label: spec.flapDetents[Math.min(idx, n - 1)].label });
         break;
       }
-      case 'speedbrake': {
+      case 'speedbrake': case 'speedbrakeHold': case 'speedbrakeRelease': {
         const st = this.ap.st;
         // The first manual input retracts an automatic deployment and owns
         // the lever until NAV is explicitly re-engaged.
-        sys.speedbrakeCmd = !sys.speedbrakeCmd && !st.drag;
+        sys.speedbrakeCmd = action === 'speedbrake' ? !sys.speedbrakeCmd && !st.drag : action === 'speedbrakeHold';
         st.manualDrag = true; st.drag = 0;
         break;
       }

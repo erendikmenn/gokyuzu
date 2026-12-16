@@ -1244,7 +1244,7 @@ gpu = createGpuGuard({
   onInAppFailure: (retry) => showInAppFailure(retry),   // mobile hook: X / Instagram webview → "Safari'de aç" instead of a reload
 });
 state.gpu = gpu;
-const SYSTEM_ACTIONS = ['gear', 'flapsDown', 'flapsUp', 'speedbrake', 'reverser', 'canopy', 'lights', 'autopilot'];
+const SYSTEM_ACTIONS = ['gear', 'flapsDown', 'flapsUp', 'speedbrake', 'speedbrakeHold', 'speedbrakeRelease', 'reverser', 'canopy', 'lights', 'autopilot'];
 for (const a of SYSTEM_ACTIONS) input.on(a, () => {
   if (a === 'reverser' && state.smoke) { cycleSmoke(); return; }   // display aircraft: N (L3) = smoke, they have no reverser
   if (state.view) state.view.command(a);

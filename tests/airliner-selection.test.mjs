@@ -142,4 +142,31 @@ for (const id of ['a320neo', 'b737']) {
     assert.equal(ap.speed, manual, 'retain a manual request through both the limit and the turn');
   });
   console.log('PASS', FDM, id, 'temporary flap and gear limits during the turn to HDG');
+
+  // Simulate K over an automatic deployment. The key starts as a toggle.
+  // Crossing the long-press threshold applies, then a release always stows.
+  testLeg(spec, { from: 22000, to: 8000, speed: 190, ias: 200 }, (f, ap, route, wp, input, run) => {
+    assert.ok(f.speedbrake > .5);
+    f.command('speedbrake');
+    run(.5);
+    f.command('speedbrakeHold');
+    f.command('speedbrakeHold');
+    run(.5);
+    assert.equal(f.speedbrake, 1, 'held over automatic deployment');
+    f.command('speedbrakeRelease');
+    f.command('speedbrakeRelease');
+    run(1);
+    assert.equal(f.speedbrake, 0, 'release is idempotent even during an automatic descent');
+    f.command('autopilot');
+    f.step(1 / 30, input, world);
+    assert.ok(!ap.on && !f.speedbrake, 'no latched brake on disconnect');
+    f.command('speedbrake');
+    f.step(1 / 30, input, world);
+    assert.equal(f.speedbrake, 1);
+    f.command('speedbrakeHold');
+    f.command('speedbrakeRelease');
+    f.step(1 / 30, input, world);
+    assert.equal(f.speedbrake, 0, 'manual release');
+  });
+  console.log('PASS', FDM, id, 'holding and releasing the manual speedbrake');
 }

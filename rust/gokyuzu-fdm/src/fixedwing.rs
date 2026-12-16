@@ -742,8 +742,10 @@ impl FixedWing {
                 let li = m::min2(idx, (n - 1) as f64);
                 self.emit(Ev::Flaps, 0, &[idx, li]);
             }
-            Action::Speedbrake => {
-                self.sys.speedbrake_cmd = !self.sys.speedbrake_cmd && self.ap.drag == 0.0;
+            Action::Speedbrake | Action::SpeedbrakeHold | Action::SpeedbrakeRelease => {
+                self.sys.speedbrake_cmd = if action == Action::Speedbrake {
+                    !self.sys.speedbrake_cmd && self.ap.drag == 0.0
+                } else { action == Action::SpeedbrakeHold };
                 self.ap.manual_drag = true; self.ap.drag = 0.0;
             }
             Action::Reverser => {
@@ -1683,7 +1685,7 @@ pub enum CrashKind { Ground = 0, Obstacle = 1, Num = 2 }
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Action { Emergency = 0, FireHandle, EngineRestart, ApuStart, GearAlternate, Gear, FlapsDown, FlapsUp, Speedbrake, Reverser, Canopy, Lights, Autopilot, Nav, UnlimitedFuel, Refill }
+pub enum Action { Emergency = 0, FireHandle, EngineRestart, ApuStart, GearAlternate, Gear, FlapsDown, FlapsUp, Speedbrake, Reverser, Canopy, Lights, Autopilot, Nav, UnlimitedFuel, Refill, SpeedbrakeHold, SpeedbrakeRelease }
 
 /// `reset(start)`: { x, z, heading (rad), altitude? (m MSL → airborne), speed? }.
 #[derive(Clone, Copy, Debug, Default)]

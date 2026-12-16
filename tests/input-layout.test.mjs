@@ -21,6 +21,32 @@ function kb() {
   };
 }
 
+// The down edge is a toggle. A held key must release in a known state
+// even if the first edge retracted a manual or automatic deployment.
+{
+  const k = kb();
+  for (const name of ['speedbrake', 'speedbrakeHold', 'speedbrakeRelease']) k.input.on(name, () => k.fired.push(name));
+  k.press('KeyK', 'k');
+  check('K tap toggles once', k.fired.join() === 'speedbrake', k.fired.join());
+  k.fired.length = 0;
+  k.hold('KeyK', 'k', 1);
+  check('Holding K applies and stows exactly once', k.fired.join() === 'speedbrake,speedbrakeHold,speedbrakeRelease', k.fired.join());
+  k.fired.length = 0;
+  const event = { code: 'KeyK', key: 'k', preventDefault() {} };
+  k.h.keydown(event);
+  k.h.keydown({ ...event, repeat: true });
+  for (let i = 0; i < 20; i++) k.input.update(1 / 30);
+  k.h.blur();
+  k.h.keyup(event);
+  check('Focus loss stows a held brake and ignores a late keyup', k.fired.join() === 'speedbrake,speedbrakeHold,speedbrakeRelease', k.fired.join());
+  k.fired.length = 0;
+  k.h.keydown(event);
+  k.h.blur();
+  for (let i = 0; i < 20; i++) k.input.update(1 / 30);
+  k.h.keyup(event);
+  check('Interrupted press cannot turn into a hold after blur', k.fired.join() === 'speedbrake,speedbrakeRelease', k.fired.join());
+}
+
 // Turkish Q
 {
   const k = kb();
