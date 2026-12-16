@@ -7,20 +7,6 @@ import { createFramePacer, flightCap, parseFpsSetting, PACE, FALLBACK_30 } from 
 const rows = [];
 const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
 
-{
-  const p = createFramePacer(), o = { movingMargins: true };
-  const chart = run(p, { mode: 'map', secs: 8, o });
-  check('brief map margin motion is bounded and leaves simulation at 60 Hz',
-    chart.draws >= 36 && chart.draws <= 39 && Math.abs(chart.simFps - 60) < 1, chart.draws);
-  for (const [mode, t0] of [['map', 8000], ['mapPaused', 10000], ['hidden', 12000]]) {
-    check('no margin frames during long, paused or hidden visits: ' + mode,
-      run(p, { mode, t0, secs: 2, o }).draws === 0);
-  }
-  const phone = createFramePacer({ deviceClass: 'phone' });
-  check('phones never animate map margins', run(phone, { mode: 'map', secs: 5, o }).draws === 0);
-  check('no margin work during opening fade', run(p, { mode: 'map', t0: 14000, secs: .35, o }).draws === 0);
-}
-
 /** Run `secs` of rAF callbacks at `hz` (optional jitter in ms, optional per-draw cost that delays the next callback). */
 function run(p, { hz = 60, secs = 10, mode = 'flight', jitter = 0, o = {}, cost = 0, t0 = 0 } = {}) {
   let ts = t0, draws = 0, sims = 0, maxGap = 0, lastDraw = null, seed = 1;

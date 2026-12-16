@@ -51,9 +51,6 @@ export const PACE = {
   loading: 0,
   overlay: 5,
   map: 0,                  // big map open: draws per second of the 3D view under it (0 = none; it used to be 5)
-  // On GeForce D3D11 the first frame after a short map visit can stall as
-  // clocks recover. Update the narrow visible margins briefly, after the fade.
-  mapMotion: { fps: 6, startMs: 400, endMs: 6600 },
   overlaySim: 15,
   parked: { phone: 20, tablet: 20, desktop: 30 },
   // cruise (energy on phones / tablets): drawn frames per second while little moves on screen (no class listed: none)
@@ -108,7 +105,7 @@ export function createFramePacer({ deviceClass = 'desktop', setting = null, enab
   let userSetting = parseFpsSetting(setting);
   let vsync = 1000 / 60;
   const deltas = new Float32Array(32);
-  let nDeltas = 0, lastTs = -1, stalled = false, mapStart = -1;
+  let nDeltas = 0, lastTs = -1, stalled = false;
   const D = { next: -1e9, last: -1e9 }, S = { next: -1e9, last: -1e9 };   // ideal time of the next / last draw, simulation step
   // tablet 'auto' adaptation
   let lowFor = 0, lockUntil = 0, lockCount = 0, winT = 0, winFrames = 0, winStart = -1, winGap = 0, lastDrawTs = 0;
@@ -149,11 +146,7 @@ export function createFramePacer({ deviceClass = 'desktop', setting = null, enab
       case 'covered': return [PACE.overlaySim, -1];
       case 'loading': return [0, o.warming === true || !(PACE.loading > 0) ? -1 : PACE.loading];
       case 'overlay': return o.interacting ? [c, c] : [c > 0 ? Math.min(c, PACE.overlaySim) : PACE.overlaySim, PACE.overlay];
-      case 'map': {
-        const age = ts - mapStart, m = PACE.mapMotion;
-        const animate = mapStart >= 0 && age >= m.startMs && age < m.endMs;
-        return [c, animate ? m.fps : PACE.map > 0 ? PACE.map : -1];
-      }
+      case 'map': return [c, PACE.map > 0 ? PACE.map : -1];
       // (the map canvas redraws from the simulation step: the full rate for a moment after an input, so it follows a drag)
       case 'mapPaused': return [o.interacting ? c : c > 0 ? Math.min(c, PACE.overlaySim) : PACE.overlaySim, PACE.map > 0 ? PACE.map : -1];
       case 'parked': { const p = PACE.parked[deviceClass] || PACE.parked.desktop; return c > 0 && c < p ? [c, c] : [p, p]; }
@@ -196,8 +189,6 @@ export function createFramePacer({ deviceClass = 'desktop', setting = null, enab
       return Math.min(Math.max(dt, 0), 1000) / 1000;
     },
     decide(ts, mode, o = {}) {
-      if (mode !== 'map' || !o.movingMargins || deviceClass !== 'desktop' || lowPower) mapStart = -1;
-      else if (mapStart < 0) mapStart = ts;
       stats.mode = mode;
       prevEmpty = false;
       if (!enabled) { stats.target = 0; return { sim: mode !== 'hidden', draw: mode !== 'hidden' && !(mode === 'loading' && o.warming === true) }; }

@@ -1386,11 +1386,9 @@ function frame(ts) {
   simAcc += rawDt;
   const t0 = performance.now();
   const mode = paceMode(t0);
-  const movingMargins = mode === 'map' && submitCockpit && cameraRig.view === 'cockpit' &&
-    state.def?.category === 'airliner' && state.view?.onGround === false && !state.view.crashed;
-  let { sim, draw } = pacer.decide(ts, mode, { interacting: t0 - lastInteraction < PACE.interactMs, warming: state.warming, movingMargins });
+  let { sim, draw } = pacer.decide(ts, mode, { interacting: t0 - lastInteraction < PACE.interactMs, warming: state.warming });
   const underMap = mode === 'map' || mode === 'mapPaused';
-  // A resize under the map (setSize cleared the canvas) draws one frame for the margin.
+  // the big map draws nothing under it: a resize there (setSize cleared the canvas) draws one frame for the margin;
   // leaving it, the cockpit displays (not seen for a while: their redraw paused) are redrawn on the next step
   if (resizedUnderCover) { resizedUnderCover = false; if (underMap && state.readyAt) draw = true; }
   if (wasUnderMap && !underMap) displaysStale = true;
