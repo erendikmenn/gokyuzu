@@ -1,3 +1,27 @@
+// ANGLE / D3D11 can upload an opaque canvas faster in its native row order.
+// A320 meshes adapt their UVs to map.flipY. The 737 uses fixed UVs, so
+// transform V in the texture matrix. Its standby page shares the Airbus
+// core across aircraft. Set both fields on reuse, including during warmup.
+export function panelFactory(createDisplay, aircraft, nativeRows) {
+  if (!nativeRows || (aircraft !== 'a320neo' && aircraft !== 'b737')) return createDisplay;
+  const boeing = aircraft === 'b737';
+  return (type, options) => {
+    const display = createDisplay(type, options);
+    const { canvas, texture } = display;
+    // The 737 CDU has an odd-height mip level. Flipping before averaging
+    // that level changes its texels, so keep its original upload path.
+    if (canvas.width !== canvas.height || (canvas.height & (canvas.height - 1))) return display;
+    const scale = boeing ? -1 : 1, offset = boeing ? 1 : 0;
+    if (texture.flipY || texture.repeat.y !== scale || texture.offset.y !== offset) {
+      texture.flipY = false;
+      texture.repeat.y = scale;
+      texture.offset.y = offset;
+      texture.needsUpdate = true;
+    }
+    return display;
+  };
+}
+
 // First entry into a lazily loaded passenger cockpit can pay for five or six
 // brand-new 2D canvases, their static layers and all their texture uploads in
 // one frame. Seed the *same* shared cores that will be bound to the meshes, while

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
-import { preparePanels, prepareAtlases, panelClock } from './flight-deck.js';
+import { preparePanels, prepareAtlases, panelClock, panelFactory } from './flight-deck.js';
 import { createSFWorld } from '../world-sf/index.js';
 import { NIGHTFX } from '../world-sf/night.js';
 import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
@@ -641,7 +641,7 @@ function setupCockpit(def, firstLoad = null) {
       m.loadAvionicsFonts();
       if (warm) {
         const paired = preferPairedPanels(detectDevice(), quality, def.id);
-        await preparePanels(def.model.displays, m.createDisplay, state.view, state.world, nextFrame,
+        await preparePanels(def.model.displays, deckFactory(m, def), state.view, state.world, nextFrame,
           texture => renderer.initTexture(texture), active, { paired });
       }
     }).catch(() => {});   // optional warm-up: bindDisplays retries an import failure
@@ -977,11 +977,15 @@ function setupShadows(root) {
 // fetched when a cockpit's displays are bound (the start bundle is smaller; from the cache it resolves in a few ms).
 let avionicsP = null;
 const avionics = () => avionicsP || (avionicsP = import('../avionics/index.js').catch((e) => { avionicsP = null; throw e; }));
+function deckFactory(module, def) {
+  return panelFactory(module.createDisplay, def.id, !backend.isNode && preferDeckFirst(detectDevice()));
+}
 function bindDisplays(def, rig, inDeck = false) {
   const list = Object.entries(def.model.displays || {});
   if (!list.length) return;
-  avionics().then(({ createDisplay }) => {
+  avionics().then(module => {
     if (state.def && state.def !== def) return;   // another aircraft meanwhile
+    const createDisplay = deckFactory(module, def);
     let added = 0;
     for (const [meshName, type] of list) {
       const mesh = rig.screens[meshName];
