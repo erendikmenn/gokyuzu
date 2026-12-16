@@ -1,9 +1,10 @@
 // Full regional journeys, at 60 simulation steps/s, without waiting for wall time.
 // Requires the İstanbul and Türkiye asset packs. Usage: node tests/tr-flight.mjs
+// Repeat with the built Rust core: GK_FDM=wasm node tests/tr-flight.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { createFixedWingModel } from '../src/flight/fixedwing.js';
+import { createFixedWingModel } from './fdm.mjs';
 import { createRoute } from '../src/nav/route.js';
 import { buildSpawns, cities, startRoute, MAP } from '../src/maps/tr.js';
 import { createObstacleRaster } from '../src/world-sf/obstacle-raster.js';
