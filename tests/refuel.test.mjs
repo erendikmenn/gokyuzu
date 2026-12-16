@@ -102,6 +102,8 @@ test('pause, a momentary miss, ground and reset cannot award a free refill', () 
   assert.deepEqual(m.state,snap);
   f.position.x+=130;
   travel(f,m,.05);
+  assert.ok(!m.state.captured && !m.state.latching && m.state.link>0,
+    'a retracting line never announces a new connection');
   const held=m.state.progress;
   for(let i=0;i<17;i++) travel(f,m,.05);
   assert.equal(m.state.progress,held);

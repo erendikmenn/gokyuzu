@@ -1,4 +1,5 @@
 import { Vector3, Quaternion } from 'three';
+import { HOLD_TIME } from './meeting.js';
 
 const CSS = `
 .gkrf { position:absolute; inset:0; pointer-events:none; font-family:var(--gk-sans,system-ui,sans-serif);
@@ -50,6 +51,10 @@ html.gk-touch .gkrf .rf-marker { font-size:10px }
 html.gk-touch .gkrf button { right:auto; left:var(--rf-left); top:var(--rf-top); }
 `;
 
+const clock = s => {
+  const seconds = Math.max(0,Math.ceil(HOLD_TIME - (s?.held || 0)));
+  return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+};
 const formatDistance = d => d < 1000 ? Math.round(d)+' m' : (d/1000).toFixed(1).replace('.',',')+' km';
 const write = (el,text) => { if (el.textContent !== text) el.textContent = text; };
 
@@ -139,9 +144,8 @@ export function createPanel(hud, request, hotkey) {
     // The actual opening is in 3D. Move the label off its centre when close.
     const hold = !lost && s.captured;
     if (hold) {
-      // In the ring the large guide has moved past the camera. Keep the
-      // six-second meter near the tanker, clear of its silhouette.
-      y-=Math.min(25,innerHeight*.035);
+      // Keep the countdown away from the silhouette and the live tether.
+      y-=Math.min(78,innerHeight*.092);
     } else if (!lost && s.distance < 610) {
       // Keep the label beside the opening when looking through the HUD.
       // In the centre it would also mask the assisted-landing control.
@@ -156,14 +160,16 @@ export function createPanel(hud, request, hotkey) {
     pin.style.transform='translate3d('+Math.round(x+innerWidth/2)+'px,'+Math.round(y+innerHeight/2)+'px,0)';
     arrow.hidden=!lost && s.distance < 610;
     arrow.style.transform=lost?'rotate('+(Math.atan2(y,x)+Math.PI/4)+'rad)':'';
-    write(label, hold ? (practice ? 'PROVA  %' : 'İKMAL  %')+pct : lost && behind ? 'GERİDE · '+formatDistance(s.distance) :
-      s.distance < 750 && !lost ? 'Halkada 6 sn kal' : 'GÖK-01 · '+formatDistance(s.distance));
+    write(label, hold ? (practice ? 'PROVA  ' : 'İKMAL  ')+clock(s)+'  ·  %'+pct :
+      lost && behind ? 'GERİDE · '+formatDistance(s.range) :
+      s.latching ? 'Bağlantı kuruluyor' : s.held>0 ? 'Aktarım durdu · '+clock(s) :
+      s.distance < 750 && !lost ? 'Turkuaz hedefte kal' : 'GÖK-01 · '+formatDistance(s.range));
   }
   function update(s,loading,visible,camera,practice,delivered) {
     if (root.hidden === visible) { root.hidden = !visible; nextLayout=0; }
     if (!visible) return;
     layout();
-    const active = !!s || loading, pending=delivered===null, done=s?.status==='complete' && !pending;
+    const active = !!s || loading, pending=delivered===null, done=!!s && s.status!=='flying' && !pending;
     const key = +active + 2*Number(done) + 4*Number(small) + 8*Number(!!practice) + 16*Number(pending);
     if (!active && lastKey===key) return;
     if (lastKey !== key) {
@@ -182,16 +188,19 @@ export function createPanel(hud, request, hotkey) {
       return;
     }
     const pct = Math.floor((s?.progress || 0)*100);
-    bar.style.transform='scaleX('+(pct/100)+')';
+    const ratio = s?.progress || 0;
+    bar.style.transform='scaleX('+ratio.toFixed(4)+')';
     if (small) {
       write(title,pending ? 'İKMAL' : done ? (practice ? 'PROVA' : 'DOLU') : 'İPTAL');
-      write(detail,loading ? '···' : done && delivered>0 ? '+'+delivered : '%'+pct);
+      write(detail,loading ? '···' : done && delivered>0 ? '+'+delivered : s?.captured ? clock(s) : '%'+pct);
     } else {
       write(title,loading || pending ? 'GÖK-01' : done ? 'İKMAL TAMAM' :
-        s.captured ? 'GÖK-01 · İKMAL' : 'GÖK-01 · '+formatDistance(s.distance));
-      write(detail,loading ? 'Tanker hazırlanıyor' : pending ? 'Depo kontrol ediliyor' : done ?
+        s.captured ? 'GÖK-01 · '+clock(s) : 'GÖK-01 · '+formatDistance(s.range));
+      write(detail,loading ? 'Çağrı iletiliyor…' : pending ? 'Depo kontrol ediliyor' : done ?
         (practice?'Prova tamamlandı':delivered>0?'+'+delivered.toLocaleString('tr-TR')+' kg · Depo doldu':'Depo doldu') :
-        s.captured ? 'Halkada kal · %'+pct : (practice ? 'Prova · Halkaya gir' : 'Turkuaz halkaya gir'));
+        s.captured ? (practice ? 'Prova' : 'Aktarım')+' · %'+pct+(delivered>0 ? ' · +'+delivered+' kg' : '') :
+        s.latching ? 'Bağlantı kuruluyor' : s.held>0 ? 'Durakladı · '+clock(s)+' kaldı' :
+        (practice ? 'Prova · ' : 'Buluşma · ')+clock(s));
     }
     if (s && !done && !pending) aim(s,camera,pct,practice);
     else pin.hidden=true;

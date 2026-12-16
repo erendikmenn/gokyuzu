@@ -100,7 +100,7 @@ export function startMeeting(f, route, world) {
   const tank = {x:0, y:p.y, z:0}, zone = {...tank}, ahead = {...tank};
   const state = {
     tank, zone, heading:0, speed:base, distance:0, range:0, routed:path.routed,
-    elapsed:0, progress:0, held:0, link:0, captured:false, status:'flying', departure:0,
+    elapsed:0, progress:0, held:0, link:0, latching:false, captured:false, status:'flying', departure:0,
   };
   let s = lead, height = p.y, onward = 0, nextGround = 0, floor = 0;
   const last = {x:p.x, y:p.y, z:p.z};
@@ -132,7 +132,7 @@ export function startMeeting(f, route, world) {
   height = Math.max(floor, p.y+LIFT);
   pose(p);
   if (state.range > 10000 || state.distance > 10000) return null;
-  const end = why => { state.status = why; state.captured = false; return why; };
+  const end = why => { state.status = why; state.captured = state.latching = false; return why; };
 
   function move(dt, pos, v) {
     state.elapsed += dt;
@@ -180,6 +180,7 @@ export function startMeeting(f, route, world) {
     const aligned = closing > 12 && closing > motion*.88;
     const inReach = aligned && radial < (state.captured ? ZONE_RADIUS*1.32 : ZONE_RADIUS)
       && gap < (state.captured ? 34 : 22);
+    state.latching = inReach && !state.captured;
     if (!inReach) {
       // Never give back fuel or lose previously earned progress on a miss.
       state.captured = false;
