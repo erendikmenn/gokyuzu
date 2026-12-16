@@ -6,9 +6,14 @@ git: LIVERY=<name>, blender/common/brand.py). Deterministic Blender build.
     [--save-blend] [--skip-interior] [--no-bake] [--bake-samples N]
 
 To rebuild the detailed deck alone in a separate directory (neither the outside aircraft nor its lite cabin):
+  OUT="$(mktemp -d)"
   GOKYUZU_TEX_OUT="$OUT/bake/tex" .venv/bin/python blender/aircraft/a320neo/cockpit_tex.py
   blender -b --factory-startup --python-exit-code 1 -P blender/aircraft/a320neo/build.py -- --deck-only "$OUT"
   node tools/assets/textures.mjs --root "$OUT" --only a320neo_cockpit
+  node tools/assets/test-a320neo-deck.mjs "$OUT"
+
+The private phone-variants.json only indexes this one aircraft. Keep the complete index when copying the
+two a320neo_cockpit GLBs back. The uncompressed texture source stays in the private _orig directory.
 
 Outputs (CONTRACTS-SF.md 6.2.1):
   assets/aircraft/a320neo/a320neo.glb          exterior + `interior_lite` (light stand-in seen through the windows)

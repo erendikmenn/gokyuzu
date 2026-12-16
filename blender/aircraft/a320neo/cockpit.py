@@ -11,6 +11,12 @@ circuit-breaker panels, dome / map lights.
 
 Every pushbutton cap, key, knob, toggle, guard and bezel is modelled; their legends come from the atlas.
 
+Additional A320neo visual studies. No photographs or parts of photographs are embedded in the model.
+Kurt Hofmann, Aviation Week, Lufthansa A320neo cockpit (daylight, inclined shoulders and glazing):
+https://aviationweek.com/atw-photo-gallery-lufthansa-receives-second-a320neo
+Pilotstories, Flight Deck 2027, January "Positive Climb" (warm edge lighting and dark window surround):
+https://pilotstories.art/blogs/stories/flight-deck-2027-cockpit-photos
+
 Animated nodes (rig in model.js): ck_thr_1/2, ck_sb_lever, ck_flap_lever, ck_gear_lever, ck_stick_capt/fo,
 ck_pedal_{capt,fo}_{L,R}. Pivots: local frame = world axes, origin on the pivot, rest pose = 0.
 
