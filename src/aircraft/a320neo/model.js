@@ -250,6 +250,7 @@ export function createRig(gltfScene) {
   // `interior_lite` (exterior GLB) is shown from outside and until the detailed `interior` is attached
   let interior = N('interior');
   const lite = N('interior_lite');
+  const wipers = N('wipers');
   const glass = N('cockpit_glass');
   const glassMats = [];
   if (glass) glass.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); glassMats.push(o.material); } });
@@ -260,6 +261,9 @@ export function createRig(gltfScene) {
     const inCk = view === 'cockpit';
     if (interior) interior.visible = inCk;
     if (lite) lite.visible = !(inCk && interior);
+    // The detailed deck puts the blades at rest along the curved lower seal.
+    // The outside model and older cached interiors retain their original pair.
+    if (wipers && interior?.userData.parkedWipers) wipers.visible = !inCk;
     for (const m of glassMats) {
       m.opacity = inCk ? 0.10 : 0.82; m.side = inCk ? THREE.DoubleSide : THREE.FrontSide;
       m.roughness = inCk ? 0.02 : 0.05; m.needsUpdate = true;
@@ -502,7 +506,7 @@ export function createRig(gltfScene) {
   if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
     quietCasters();
     const moving = movingParts();
-    const toggles = new Set([interior, lite, glass].filter(Boolean));
+    const toggles = new Set([interior, lite, glass, wipers].filter(Boolean));
     const made = rigidShadowProxies(gltfScene, { moving, toggles });
     if (made.length) shadowProxies = null;
     return made;

@@ -24,6 +24,7 @@ from mathutils import Matrix
 import geo
 import layout as LY
 import cockpit_layout as CL
+import cockpit_trim as CT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.join(HERE, 'build', 'tex')
@@ -938,9 +939,6 @@ def windows(col, mats):
     objs.append(geo.box('ck_compass', tuple(c), (0.075, 0.06, 0.055), col=col, mat=mats['dark'], bevel=0.008))
     objs.append(geo.cylinder('ck_compglass', c + np.array([0, -0.031, 0]), c + np.array([0, -0.036, 0]), 0.022, n=16, col=col,
                              mat=mats['lens']))
-    for dx, m in ((-0.022, 'white'), (0.0, 'red'), (0.022, 'white')):
-        q = c + np.array([dx, -0.02, -0.05])
-        objs.append(geo.cylinder('cl', q, q + np.array([0, -0.01, 0]), 0.006, n=10, col=col, mat=mats[m]))
     return objs
 
 
@@ -1105,6 +1103,11 @@ def build(col, mats_ext):
     for mk, lst in extra.items():
         smalls.append(geo.join(lst, f'ck_small2_{mk}'))
     smalls.append(geo.join(trim_parts, 'ck_trimwheels'))
+    trim = CT.Trim(Acc)
+    CT.glazing(trim, lining_pts, LINING_OFF)
+    CT.parked_blades(trim)
+    root['parkedWipers'] = True
+    smalls.extend(trim.objects(col))
     # ---- shell and structures
     shell, reveals = lining(col, mats)
     fixed = [shell, reveals, glareshield(col, mats)]

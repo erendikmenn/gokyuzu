@@ -64,6 +64,18 @@ async function inspect(suffix) {
   console.log(file, { draws, triangles, screens: displays.size });
   assert.deepEqual(failures, []);
   assert.equal(displays.size, 7);
+  assert.ok(nodes.get('interior').getExtras().parkedWipers);
+  // The parked wipers should stay below the view, including the captain's
+  // approach centreline. Probe a fan from level flight down to 6 degrees.
+  for (const x of [-.53, .53]) {
+    for (let i = -12; i <= 12; i++) {
+      for (const slope of [0, .053, .105]) {
+        ray.set(new Vector3(x, .66, -14.06), new Vector3(i / 100, -slope, -1).normalize());
+        ray.far = 1.2;
+        assert.equal(ray.intersectObjects(solids, false).length, 0, 'windshield centreline');
+      }
+    }
+  }
   // Stay below the old A320 triangle count and within the 737 draw budget.
   assert.ok(draws <= 43 && triangles <= 103001);
   for (const n of ['ck_stick_capt', 'ck_stick_fo', 'ck_gear_lever', 'ck_sb_lever', 'ck_flap_lever',
