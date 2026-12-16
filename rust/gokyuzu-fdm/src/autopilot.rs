@@ -134,7 +134,8 @@ pub struct ApState {
     pub app: Option<usize>, pub app_rw: RunwayEnd,
     pub phase: ApPhase, pub geo: Geo, pub search_t: f64, pub vs_cmd: f64, pub retard: bool, pub rollout_t: f64,
     pub decrab: bool, pub dc_i: f64,
-    pub route_app: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_speed: f64, pub speed_selected: bool, pub heading_speed: Option<f64>,
+    pub route_app: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_id: Option<u32>, pub nav_alt: f64,
+    pub nav_speed: f64, pub speed_selected: bool, pub heading_speed: Option<f64>,
     pub departure_flaps: f64, pub drag: f64, pub manual_drag: bool, pub cfg_t: f64,
 }
 
@@ -188,7 +189,8 @@ impl FixedWing {
 
     fn ap_reset_nav(&mut self) {
         let s = &mut self.ap;
-        s.route_app = false; s.nav_seq = -1.0; s.nav_ver = -1.0; s.nav_speed = f64::NAN; s.speed_selected = false; s.heading_speed = None; s.cfg_t = 0.0;
+        s.route_app = false; s.nav_seq = -1.0; s.nav_ver = -1.0; s.nav_id = None; s.nav_alt = f64::NAN;
+        s.nav_speed = f64::NAN; s.speed_selected = false; s.heading_speed = None; s.cfg_t = 0.0;
         s.drag = 0.0; s.manual_drag = self.sys.speedbrake_cmd;
         s.departure_flaps = if !self.fighter && self.liftoff.is_some() && self.air_time < 120.0 { self.sys.flap_index } else { 0.0 };
     }
@@ -331,10 +333,15 @@ impl FixedWing {
         }
         if nav_ok {
             let nav = self.lnav.out;
-            let ver = self.route.as_ref().unwrap().version as f64;
-            if nav.seq as f64 != self.ap.nav_seq || ver != self.ap.nav_ver {
-                self.ap.nav_seq = nav.seq as f64; self.ap.nav_ver = ver;
-                if crate::js::is_finite(nav.alt) && self.ap.phase == ApPhase::None { self.autopilot.altitude = clamp(nav.alt, 0.0, p.service_ceiling); }
+            // Route edits can concern a different point or just the speed.
+            let route = self.route.as_ref().unwrap();
+            let id = Some(route.wp(nav.index).id);
+            let new_leg = nav.seq as f64 != self.ap.nav_seq || id != self.ap.nav_id;
+            if new_leg || route.version as f64 != self.ap.nav_ver {
+                let changed = new_leg || nav.alt != self.ap.nav_alt || !self.s.airliner;
+                self.ap.nav_seq = nav.seq as f64; self.ap.nav_ver = route.version as f64;
+                self.ap.nav_id = id; self.ap.nav_alt = nav.alt;
+                if changed && crate::js::is_finite(nav.alt) && self.ap.phase == ApPhase::None { self.autopilot.altitude = clamp(nav.alt, 0.0, p.service_ceiling); }
             }
             if crate::js::is_finite(nav.speed) {
                 let changed = nav.speed != self.ap.nav_speed;

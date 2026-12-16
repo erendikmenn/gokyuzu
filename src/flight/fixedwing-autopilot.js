@@ -153,7 +153,8 @@ export function createAutopilot(m) {
     athrI: 0, iasPrev: 0, iasRate: 0, lastLever: null,
     app: null, phase: '', geo: {}, searchT: 0, vsCmd: 0, retard: false, rolloutT: 0,
     decrab: false, dcI: 0,
-    routeApp: false, navSeq: -1, navVer: -1, navSpeed: NaN, speedSelected: false, headingSpeed: null, departureFlaps: 0, drag: 0, manualDrag: false, cfgT: 0, cfgGeo: {},
+    routeApp: false, navSeq: -1, navVer: -1, navId: null, navAlt: NaN,
+    navSpeed: NaN, speedSelected: false, headingSpeed: null, departureFlaps: 0, drag: 0, manualDrag: false, cfgT: 0, cfgGeo: {},
   };
 
   function lateralModeName() { return st.phase || (st.app && st.routeApp) ? 'LOC' : A.lnav ? 'NAV' : 'HDG'; }
@@ -175,7 +176,8 @@ export function createAutopilot(m) {
   }
 
   function resetNav() {
-    st.routeApp = false; st.navSeq = -1; st.navVer = -1; st.navSpeed = NaN; st.speedSelected = false; st.headingSpeed = null; st.cfgT = 0;
+    st.routeApp = false; st.navSeq = -1; st.navVer = -1; st.navId = null; st.navAlt = NaN;
+    st.navSpeed = NaN; st.speedSelected = false; st.headingSpeed = null; st.cfgT = 0;
     st.drag = 0; st.manualDrag = !!m.sys.speedbrakeCmd;
     st.departureFlaps = !fighter && m._liftoff && m._airTime < 120 ? m.sys.flapIndex : 0;
   }
@@ -291,9 +293,14 @@ export function createAutopilot(m) {
       m._emit('nav', { type: 'hdg' });
     }
     if (navOk) {
-      if (nav.seq !== st.navSeq || m.route.version !== st.navVer) {
-        st.navSeq = nav.seq; st.navVer = m.route.version;
-        if (Number.isFinite(nav.alt) && !st.phase) A.altitude = clamp(nav.alt, 0, spec.serviceCeiling ?? 12500);
+      // The chart also increments version for speed changes and edits to future
+      // points. Only a new leg or a changed plan for THIS point replaces a trim.
+      const id = m.route.waypoints[nav.index].id;
+      const newLeg = nav.seq !== st.navSeq || id !== st.navId;
+      if (newLeg || m.route.version !== st.navVer) {
+        const changed = newLeg || nav.alt !== st.navAlt || spec.category !== 'airliner';
+        st.navSeq = nav.seq; st.navVer = m.route.version; st.navId = id; st.navAlt = nav.alt;
+        if (changed && Number.isFinite(nav.alt) && !st.phase) A.altitude = clamp(nav.alt, 0, spec.serviceCeiling ?? 12500);
       }
       if (Number.isFinite(nav.speed)) {
         const changed = nav.speed !== st.navSpeed;
