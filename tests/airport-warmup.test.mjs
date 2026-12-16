@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { createAirportWarmup } from '../src/world-sf/airport-warmup.js';
+
+const uploads = [], links = [];
+let lost = false, resolveLink;
+const renderer = {
+  isWebGLRenderer: true,
+  getContext: () => ({ isContextLost: () => lost }),
+  extensions: { has: name => name === 'KHR_parallel_shader_compile' },
+  initTexture(t) { uploads.push(t); },
+};
+const precompile = async m => { links.push(m); await new Promise(resolve => { resolveLink = resolve; }); };
+const ctx = { renderer, precompile, quality: { gpuBudgetMB: 1700 } };
+assert.equal(createAirportWarmup({ ...ctx, renderer: {} }), null);
+assert.equal(createAirportWarmup({ ...ctx, renderer: { ...renderer, extensions: { has: () => false } } }), null);
+assert.equal(createAirportWarmup({ renderer }), null);
+
+const texture = name => ({ name, version: 1, isTexture: true, image: { width: 1024 } });
+const map = texture('map'), normal = texture('normal'), mask = texture('macro');
+const uniforms = { extra: { value: mask }, scalar: { value: 1 }, pending: { value: { ...texture('pending'), version: 0 } },
+  dropped: { value: { ...texture('released'), image: null } }, empty: { value: { ...texture('ktx'), isCompressedTexture: true, mipmaps: [] } } };
+const ground = [{ material: { map, normalMap: normal, userData: { uniforms } } }, { material: { map, userData: { uniforms } } }];
+const post = { isInstancedMesh: true, userData: {} };
+const fixtures = { isInstancedMesh: true, userData: { lodDist: 500 } };
+const apt = { ground: { children: ground }, lights: {}, pools: {}, structs: { children: [fixtures, post] } };
+
+const warm = createAirportWarmup(ctx);
+warm.enqueue(apt);
+lost = true;
+warm.step();
+assert.deepEqual(links, []);
+lost = false;
+for (const mesh of [...ground, apt.lights, post]) {
+  const count = links.length;
+  warm.step();
+  warm.step();
+  assert.equal(links.length, count + 1, 'at most one program in flight');
+  assert.equal(links.at(-1), mesh);
+  assert.equal(uploads.length, 0);
+  resolveLink();
+  await new Promise(r => setImmediate(r));
+}
+for (const tex of [map, normal, mask]) {
+  const n = uploads.length;
+  warm.step();
+  assert.equal(uploads.length, n + 1);
+  assert.equal(uploads.at(-1), tex);
+}
+for (let i = 0; i < 10; i++) warm.step();
+assert.equal(uploads.length, 3, 'deduplicate ground maps and skip unavailable images');
+assert.equal(links.length, 4);
+assert.ok(!('visible' in apt.lights), 'warm-up must not change layer visibility');
+
+const night = [];
+const phone = createAirportWarmup({ ...ctx, nightK: 1, quality: { gpuBudgetMB: 900 },
+  precompile: async mesh => { night.push(mesh); if (mesh === apt.lights) throw Error('link failed'); } });
+phone.enqueue(apt);
+for (let i = 0; i < 12; i++) { phone.step(); await Promise.resolve(); }
+assert.deepEqual(night, [...ground, apt.lights, post, apt.pools], 'one failed program must not strand later work');
+assert.equal(uploads.length, 3, 'no extra uploads on a memory-limited device');
+console.log('PASS airport materials linked in sequence with shared, staggered ground textures');

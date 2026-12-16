@@ -12,6 +12,7 @@ import { buildFence, buildCables, buildFloodPools } from './airports_extras.js';
 import { Draper, meshJob, lightsJob, instancedJob, rigidJob, levelSignature } from './airports_drape.js';
 import { Colliders } from './colliders.js';
 import { createAirportStream } from './airport-stream.js';
+import { createAirportWarmup } from './airport-warmup.js';
 
 const SF_ICAOS = ['ksfo', 'kngz', 'koak'];
 
@@ -34,6 +35,7 @@ export async function createAirports(ctx) {
   const lightMeshes = [];
   const colliders = new Colliders();
   const state = { time: 0, day: 1, dayOverride: null, sunCheck: 0, sun: null };
+  const warmup = createAirportWarmup(ctx);
   // graphics quality (CONTRACTS-SF.md §8): airportLodScale scales every LOD distance, shadows toggles casting,
   // low presets thin out parked aircraft / service vehicles
   const Q = { lod: 1, shadows: true, acFrac: 1, vehFrac: 1 };
@@ -117,6 +119,8 @@ export async function createAirports(ctx) {
     } catch (e) { console.warn('[airports] props', meta.icao, e); }
     setupDrape(apt);
     applyQuality(apt);
+    // The initial field is already covered by the loading screen pre-warm.
+    apt.cold = !!warmup && state.started;
     group.add(apt.root);
     airports.push(apt);
     const [ox, oz] = meta.origin;
@@ -282,7 +286,17 @@ export async function createAirports(ctx) {
         const [ox, oz] = apt.meta.origin;
         const d = Math.hypot(_cam.x - ox, _cam.z - oz);
         const R = apt.meta.radius || 3000;
-        apt.root.visible = d < R + 30000 * Math.max(0.6, Q.lod);
+        const range = R + 30000 * Math.max(0.6, Q.lod);
+        // Give incoming fields several seconds of lead time. Leave airports
+        // behind the camera alone. Visibility and collision timing stay intact.
+        if (apt.cold && d < range + 4000) {
+          const e = camera.matrixWorld.elements;
+          if ((ox - _cam.x) * e[8] + (oz - _cam.z) * e[10] <= 0) {
+            apt.cold = false;
+            warmup.enqueue(apt);
+          }
+        }
+        apt.root.visible = d < range;
         if (!apt.root.visible) continue;
         for (const f of apt.fixtures) {
           // fixture meshes are small: show them only when the camera is close to (some part of) the field
@@ -298,6 +312,7 @@ export async function createAirports(ctx) {
           if (apt.props.object.visible) updateProps(apt.props, dt, _cam, day);
         }
       }
+      warmup?.step();
       // incremental re-drape of the nearest airport in range (a few thousand height samples per frame)
       let best = null, bestD = Infinity;
       for (const apt of airports) {
