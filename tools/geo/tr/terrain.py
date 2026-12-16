@@ -185,7 +185,7 @@ def write_pins():
     """Small independent full-depth physics groups for spawns and arrivals.
 
     A group is self-contained down from its nearest shared parent. Pinning never
-    forces all five airports into a phone's working set before takeoff.
+    forces every airport into a phone's working set before takeoff.
     """
     pins = TERRAIN/'packs/pins'
     pins.mkdir(parents=True, exist_ok=True)

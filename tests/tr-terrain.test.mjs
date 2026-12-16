@@ -29,7 +29,8 @@ if (existsSync(read(path + 'index.bin'))) {
   console.log('PASS', nodes.size, 'nodes,', files.size, 'reachable files and all sibling groups');
   // Run the worker's actual height and water queries every 250 m along each route.
   const fields = JSON.parse(readFileSync(read('data/tr/runways.json'))).airports;
-  for (const f of fields.slice(-2)) {
+  const inherited = new Set(JSON.parse(readFileSync(read('data/ist/runways.json'))).airports.map(f => f.icao));
+  for (const f of fields.filter(f => !inherited.has(f.icao))) {
     for (const strip of f.runways) {
       const [a, b] = strip.ends;
       for (let i = 0; i <= 160; ++i) {

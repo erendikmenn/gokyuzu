@@ -17,17 +17,25 @@ class RasterChecks(unittest.TestCase):
             self.assertEqual((g.z-BASE.z) % 4096, 0)
 
     def test_city_coverage(self):
-        for g, c, field in zip(INSETS, [(32.849, 39.925), (27.144, 38.430)], FIELDS):
+        for g, c in zip(INSETS, [(32.849, 39.925), (27.144, 38.430)]):
             x, z = local(*c)
             self.assertTrue(g.contains(x-15500, z-15500, 31000))
             np.testing.assert_allclose(geographic(x, z), c, atol=1e-7, rtol=0)
+        for field in FIELDS:
             x, z = field['center']['x'], field['center']['z']
-            self.assertTrue(g.contains(x-8500, z-8500, 17000))
+            self.assertTrue(any(g.contains(x-8500, z-8500, 17000) for g in INSETS))
 
     @unittest.skipUnless(INSETS[-1].path('water').exists(), 'Run rasters.py first')
     def test_airport_grade(self):
-        for grid, field in zip(INSETS, FIELDS):
+        for field in FIELDS:
+            cx, cz = field['center']['x'], field['center']['z']
+            grid = next(g for g in INSETS if g.contains(cx, cz, 0))
             dem, sea = grid.array('height'), grid.array('water')
+            for x0, z0, x1, z1 in field.get('platforms', ()):
+                i, j = grid.coord(cx+x0, cz+z0, True)
+                u, v = grid.coord(cx+x1, cz+z1, True)
+                np.testing.assert_allclose(dem[j+1:v, i+1:u], field['elevation'], atol=.001)
+                self.assertFalse(sea[j+1:v, i+1:u].any())
             for strip in field['runways']:
                 a, b = strip['ends']
                 x = np.linspace(a['x'], b['x'], 128)

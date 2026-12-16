@@ -14,7 +14,17 @@ from rasters import FIELDS, INSETS, BASE
 OLD = ROOT/'assets/ist/terrain'
 TERRAIN = OUT/'terrain'
 CENTRES = [local(32.849, 39.925), local(27.144, 38.430)]
-AIRPORTS = [(f['center']['x'], f['center']['z']) for f in FIELDS]
+
+
+def field_point(f):
+    return f['center']['x'], f['center']['z']
+
+
+# Only the established city survey centres define the original broad belts.
+# Supplemental fields get local detail and the actual intercity paths below.
+MAIN = ('LTAC', 'LTBJ')
+AIRPORTS = [field_point(next(f for f in FIELDS if f['icao'] == code)) for code in MAIN]
+EXTRA = [field_point(f) for f in FIELDS if f['icao'] not in MAIN]
 EDGES = [LineString(c) for c in combinations([(0, 0), *CENTRES], 2)]
 # Include the approaches to the three İstanbul fields, independent of the
 # direction a player flies the triangle or the city they initially select.
@@ -69,6 +79,12 @@ def coverage():
         9: union_all([routes.buffer(5900), centres.buffer(15600)]),
         10: union_all([routes.buffer(3000), centres.buffer(8600), hubs.buffer(4300)])
     }
+    for centre in EXTRA:
+        hub = Point(centre)
+        for level, radius in [(8, 11600), (9, 8200), (10, 6400), (11, 5100)]:
+            shapes[level] = shapes[level].union(hub.buffer(radius))
+        for level, radius in [(7, 17000), (8, 11600), (9, 7200), (10, 4300)]:
+            imagery[level] = imagery[level].union(hub.buffer(radius))
     for level, band in flight_coverage().items():
         shapes[level] = shapes[level].union(band)
         if level == 6:

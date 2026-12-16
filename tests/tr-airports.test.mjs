@@ -76,7 +76,42 @@ for (const [id, near, runwayCount] of [['LTAC', [33.0, 40.12], 3], ['LTBJ', [27.
   assert.ok(data.length > 400000);
   assert.equal(meta.bin, id.toLowerCase() + '.bin');
 }
-console.log('PASS Türkiye airports share a single grid, with five new strips and ten distinct ends');
+const club = fields.find(f => f.icao === 'LTBL');
+assert.ok(club.fictional && club.name.includes('Çiğli'));
+assert.deepEqual(club.runways.flatMap(r => r.ends.map(e => e.ident)), ['09', '27']);
+if (existsSync(file('assets/tr/airports/manifest.json'))) {
+  const manifest = read('assets/tr/airports/manifest.json');
+  assert.ok(manifest.airports.includes('ltbl'));
+  assert.equal(manifest.buildings.ltbl, 'ltbl_buildings.glb');
+  const base = 'assets/tr/airports/';
+  const meta = read(base+'ltbl.json');
+  assert.deepEqual(meta.origin, [club.center.x, club.center.z]);
+  assert.ok(meta.fictional && meta.buildings.filter(b => b.kind === 'hangar').length === 6);
+  for (const b of meta.buildings) {
+    assert.ok(b.obb.every(Number.isFinite) && b.poly.every(([,z]) => z < -180));
+    if (b.kind === 'hangar') assert.ok(b.door_edge >= 0);
+  }
+  assert.equal(meta.floods.length, 8);
+  assert.ok(existsSync(file(base+meta.bin)) && existsSync(file(base+manifest.buildings.ltbl)));
+}
+console.log('PASS regional airfields share one grid with six added strips and twelve ends');
+
+// Metadata and the binary buffers have to be from the same bake. A stale
+// buffer can otherwise drop the entire airport without an HTTP error.
+for (const field of fields) {
+  const region = ist.some(other => other.icao === field.icao) ? 'ist' : 'tr';
+  const base = 'assets/'+region+'/airports/';
+  const path = base+field.icao.toLowerCase()+'.json';
+  if (!existsSync(file(path))) continue;
+  const { bin, arrays } = read(path);
+  const bytes = readFileSync(file(base+bin)).length;
+  const sizes = { f32:4, u32:4, u16:2, i16:2, u8:1 };
+  const stops = Object.values(arrays).map(([offset, count, type]) => {
+    assert.ok(sizes[type] && offset % sizes[type] === 0 && offset >= 0 && count >= 0);
+    return offset + sizes[type]*count;
+  });
+  assert.equal(Math.max(...stops), bytes, 'stale binary for '+field.icao);
+}
 
 const queued = fields.map(({ icao, center }) => ({ icao, ...center }));
 const loaded = [], pinned = new Set(['LTFM']);
@@ -107,4 +142,8 @@ pinned.add('LTBJ');
 await visit('LTBJ', 21000);
 await visit('LTFM', 30000);
 assert.deepEqual(loaded, ['LTFM', 'LTAC', 'LTAC', 'LTBJ'], 'return journey reuses the existing field');
+pinned.add('LTBL');
+await visit('LTBL', 40000);
+assert.equal(loaded.at(-1), 'LTBL');
+assert.equal(loaded.length, 5);
 console.log('PASS selective airport streaming, collision readiness, retry and return flight');

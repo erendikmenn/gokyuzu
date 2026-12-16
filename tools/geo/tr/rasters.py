@@ -56,7 +56,10 @@ BASE = Grid('base', X0, Z0, SIZE, 64, 32)
 # Aligned to the 4096 m regional tiles. No resampling is necessary at an inset edge.
 INSETS = [Grid('ank', X0 + 153*4096, Z0 + 97*4096, 65536, 8, 8),
           Grid('izm', X0 + 34*4096, Z0 + 146*4096, 65536, 8, 8)]
-FIELDS = json.loads((DATA/'runways.json').read_text())['airports'][-2:]
+# Keep all regional starts pinned regardless of insertion order. İstanbul
+# fields already live in the inherited terrain subtree.
+SHARED = {f['icao'] for f in json.loads((DATA.parent/'ist/runways.json').read_text())['airports']}
+FIELDS = [f for f in json.loads((DATA/'runways.json').read_text())['airports'] if f['icao'] not in SHARED]
 
 
 def pieces(grid, folder):
@@ -131,6 +134,12 @@ def grade_airport(grid, h, field):
         cap = level + np.maximum(0, longitudinal-50)*.021
         limit = np.minimum(limit, a + np.minimum(cap-a, 0)*clearance)
     a[:] = limit + (target/weights-limit)*maxblend
+    # Optional game-space pads for hand-authored flat surfaces. A coarse
+    # draped triangle cannot follow a hump between two terrain vertices.
+    for x0, z0, x1, z1 in field.get('platforms', ()):
+        u, v = x-field['center']['x'], z-field['center']['z']
+        edge = np.maximum(np.maximum(x0-u, u-x1), np.maximum(z0-v, v-z1))
+        a += (field['elevation']-a)*blend(1-edge/130)
 
 
 def smooth_cities(grid, h):

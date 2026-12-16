@@ -1,4 +1,4 @@
-"""Build the regional game's runway table and the two new airport layouts.
+"""Build the regional game's runway table and airport layouts.
 
 Runway geometry and aircraft stands from the city OSM extracts, threshold heights
 from the public LTAC/LTBJ DHMİ aerodrome charts. The inherited İstanbul fields
@@ -16,6 +16,7 @@ from pyproj import Geod
 from shapely.geometry import LineString, Polygon
 
 from common import CACHE, DATA, OUT, ROOT, local, dump
+import cigli
 
 # Orientation of the pavement in the local grid. Keep all strips north/south ordered
 # before assigning designators, since the OSM way direction varies between fragments.
@@ -71,7 +72,8 @@ def write_runways():
         rows = {(r['airport_ident'], r['le_ident']): r for r in csv.DictReader(f) if r['airport_ident'] in AIRPORTS}
     inherited = json.loads((ROOT / 'data/ist/runways.json').read_text())
     fields = inherited['airports'] + [airport(code, info, rows) for code, info in AIRPORTS.items()]
-    result = dict(note='Game coordinates. İstanbul fields from data/ist, regional surveys © OpenStreetMap '
+    fields.append(cigli.field())
+    result = dict(note='Game coordinates. Çiğli is fictional. İstanbul fields from data/ist, regional surveys © OpenStreetMap '
                        'contributors, ODbL 1.0. Heights adapted from DHMİ LTAC/LTBJ ADC. Not for navigation.',
                   magneticDeclination=inherited['magneticDeclination'], airports=fields)
     (DATA / 'runways.json').write_text(json.dumps(result, ensure_ascii=False, indent=1) + '\n', encoding='utf8')
@@ -151,16 +153,19 @@ def layouts():
         key = icao.lower()
         manifest['airports'].append(key)
         manifest['buildings'][key] = key + '_buildings.glb'
-        if icao not in AIRPORTS:
+        if icao not in AIRPORTS and icao != cigli.ID:
             # The runtime resolves these through the İstanbul pack (including shared KTX2 textures).
             continue
-        name = f'airports_{key}.json'
-        terminal_stands(CACHE / name, tmp / name, icao)
-        cfg = dict(marking='P', leading_zero=True, taxi_width=23.0, taxilane_width=16.0, radius=4300,
-                   ends=airport_tools.all_ends(icao, als='ALSF2', papi='L', tdz=True))
-        apt = airport_tools.ist_airport(icao, cfg, field['name']+' kulesi', AIRPORTS[icao]['tower'])
-        fixed_corridors(apt)
-        airport_tools.add_windsocks(apt, [r['ends'][0]['ident'] for r in field['runways']])
+        if icao == cigli.ID:
+            apt = cigli.layout(airport_tools)
+        else:
+            name = f'airports_{key}.json'
+            terminal_stands(CACHE / name, tmp / name, icao)
+            cfg = dict(marking='P', leading_zero=True, taxi_width=23.0, taxilane_width=16.0, radius=4300,
+                       ends=airport_tools.all_ends(icao, als='ALSF2', papi='L', tdz=True))
+            apt = airport_tools.ist_airport(icao, cfg, field['name']+' kulesi', AIRPORTS[icao]['tower'])
+            fixed_corridors(apt)
+            airport_tools.add_windsocks(apt, [r['ends'][0]['ident'] for r in field['runways']])
         apt.export()
         polygons = airport_tools.polys_of(apt.structures_zone.simplify(3))
         excluded[icao] = {'osmIds': sorted(set(apt.exclude_ids)),

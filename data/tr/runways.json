@@ -1,5 +1,5 @@
 {
- "note": "Game coordinates. İstanbul fields from data/ist, regional surveys © OpenStreetMap contributors, ODbL 1.0. Heights adapted from DHMİ LTAC/LTBJ ADC. Not for navigation.",
+ "note": "Game coordinates. Çiğli is fictional. İstanbul fields from data/ist, regional surveys © OpenStreetMap contributors, ODbL 1.0. Heights adapted from DHMİ LTAC/LTBJ ADC. Not for navigation.",
  "magneticDeclination": 6.3,
  "airports": [
   {
@@ -474,6 +474,62 @@
       }
      ]
     }
+   ]
+  },
+  {
+   "icao": "LTBL",
+   "name": "Çiğli · 2. Ana Jet Üssü",
+   "military": true,
+   "fictional": true,
+   "center": {
+    "x": -168500,
+    "z": 282000
+   },
+   "elevation": 3.0,
+   "runways": [
+    {
+     "id": "09/27",
+     "width": 50,
+     "length": 3200,
+     "surface": "asphalt",
+     "elevation": 3.0,
+     "center": {
+      "x": -168500,
+      "z": 282000
+     },
+     "ends": [
+      {
+       "ident": "09",
+       "x": -170100,
+       "z": 282000,
+       "headingTrue": 90,
+       "headingGeo": 90,
+       "elevation": 3.0
+      },
+      {
+       "ident": "27",
+       "x": -166900,
+       "z": 282000,
+       "headingTrue": 270,
+       "headingGeo": 270,
+       "elevation": 3.0
+      }
+     ]
+    }
+   ],
+   "platforms": [
+    [
+     -565,
+     -470,
+     565,
+     -120
+    ],
+    [
+     -1500,
+     -172,
+     1500,
+     -24
+    ]
    ]
   }
  ]

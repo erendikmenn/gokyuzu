@@ -72,7 +72,7 @@ def protected():
                                 centre[1] + u*math.sin(h) - v*math.cos(h))
                                for u, v in [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]]))
     for f in json.loads((DATA / 'runways.json').read_text())['airports']:
-        if f['icao'] not in ('LTAC', 'LTBJ'):
+        if f['icao'] not in exc:
             continue
         for r in f['runways']:
             for e in r['ends']:

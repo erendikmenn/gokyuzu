@@ -11,7 +11,7 @@ assert.equal(radioPackId('sf'), 'sf');
 const clips = new Map(radioClips(radioPackId('tr'), ends).map(c => [c.id, c]));
 const audio = file('assets/audio/radio_ist/');
 const make = mode => createAtcLogic({ map: 'tr', runways, mode, aircraft: 'a320neo', rng: radioRng(913) });
-const newFields = new Set(['LTAC', 'LTBJ']);
+const newFields = new Set(['LTAC', 'LTBJ', 'LTBL']);
 const noStation = /istanbul|ataturk|sabiha|norcal|san francisco|runway|localizer|tower|departure|radar contact|cleared for/i;
 const events = new Set();
 
