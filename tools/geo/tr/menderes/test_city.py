@@ -8,6 +8,7 @@ import shapely as sh
 from sector import WORK, DELTA
 from city_tiles import cover
 from harbours import PORTS, fleet
+from seafront import props
 from shoreline import sea
 
 
@@ -26,6 +27,16 @@ class CityTest(unittest.TestCase):
         self.assertEqual(set(cover(wall)), {(-1, 0), (0, 0)})
         wall['mq'] = {'m': [[-18, 2.4, 1.8, 30]]}
         self.assertIn((-1, -1), set(cover(wall)))
+
+    @unittest.skipUnless((WORK/'cells.json').exists(), 'Run the city bake for the shore checks')
+    def test_shore_furniture_stays_on_land(self):
+        near = {tuple(k) for k in json.loads((WORK/'cells.json').read_text())['near']}
+        self.assertFalse(set(props())-near)
+        points = [sh.Point(p.origin) for objects in props().values() for p in objects]
+        self.assertGreater(len(points), 1000)
+        self.assertFalse(sh.intersects(sea(), points).any())
+        i, j = sh.STRtree(points).query(points, predicate='dwithin', distance=3.09)
+        self.assertTrue((i == j).all(), 'overlapping props')
 
     @unittest.skipUnless((WORK/'city.json').exists(), 'Run city_tiles.py to test the generated cells')
     def test_draw_count_and_placement(self):

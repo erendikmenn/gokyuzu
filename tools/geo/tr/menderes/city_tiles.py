@@ -10,6 +10,7 @@ from common import dump
 from relief import G
 import details
 import harbours
+import seafront
 import city_mesh as mesh
 
 CACHE = WORK / 'blocks'
@@ -92,6 +93,7 @@ def near(i, j, level):
     for r in rows:
         details.build(b, r)
     harbours.draw(b, (i, j))
+    seafront.draw(b, (i, j))
     return output(b, i, j, len(rows))
 
 
