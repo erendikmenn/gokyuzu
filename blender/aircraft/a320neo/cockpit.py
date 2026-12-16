@@ -546,6 +546,16 @@ def floor_and_bulkhead(col, mats):
     _face(bh, (0, 1, 0))
     objs.append(bh)
     dw, dh = 0.76, 1.88
+    # Skirting spans the small chord between the last curved frame sample
+    # and the carpet. Avoid a sliver of the outside sky under the door.
+    objs.append(geo.box('sill', tuple(B(sb - .010, 0., z + .035)),
+                        (3.85, .040, .095), col=col, mat=mats['frame']))
+    for x in (-.398, .398):
+        objs.append(geo.box('doorjamb', tuple(B(sb - .033, x, z + .945)), (.032, .035, dh),
+                            col=col, mat=mats['frame'], bevel=.004))
+        for h in (.07, 1.36):
+            objs.append(geo.box('doorjoint', tuple(B(sb - .042, x, z + h)), (.040, .028, .055),
+                                col=col, mat=mats['shell']))
     objs.append(geo.box('ck_door', tuple(B(sb - 0.02, 0.0, z + dh / 2 + 0.01)), (dw, 0.04, dh), col=col, mat=mats['bluegrey'],
                         bevel=0.01))
     objs.append(geo.box('ck_door_h', tuple(B(sb - 0.055, 0.29, z + 1.02)), (0.13, 0.03, 0.028), col=col, mat=mats['metal'], bevel=0.006))
@@ -703,8 +713,9 @@ def console_body(col, mats):
         acc = Acc()
         s0, s1 = CL.CONS_S0, CL.CONS_S1
         yi = side * CL.CONS_Y0
-        # inboard face, front and aft faces
-        acc.poly([B(s0, yi, zt), B(s1, yi, zt), B(s1, yi, fz), B(s0, yi, fz)], [(0, 0)] * 4, want=(-side, 0, 0))
+        # The forward desk extension also needs a vertical skirt.
+        acc.poly([B(1.73, yi, zt), B(s1, yi, zt), B(s1, yi, fz), B(1.73, yi, fz)], [(0, 0)] * 4,
+                 want=(-side, 0, 0))
         for s in (s0, s1):
             yo = side * (lining_halfwidth(s, (zt + fz) / 2) + 0.01)
             acc.poly([B(s, yi, zt), B(s, yo, zt), B(s, yo, fz), B(s, yi, fz)], [(0, 0)] * 4, want=(0, 1 if s == s0 else -1, 0))
@@ -788,10 +799,12 @@ def seat(side, col, mats):
     fab, shell, dark, metal = mats['fabric'], mats['shell'], mats['dark'], mats['metal']
     srp_s, srp_z = CL.SRP['s'], CL.SRP['z']
     rec = math.radians(14)
-    Rb = np.array(Matrix.Rotation(-rec, 3, 'X'))          # backrest recline (top aft = -Y Blender)
-    Rp = np.array(Matrix.Rotation(math.radians(-6), 3, 'X'))  # pan: front edge up
+    Rp = np.array(Matrix.Rotation(math.radians(6), 3, 'X'))  # pan: front edge up
     back_dir = np.array([0, -math.sin(rec), math.cos(rec)])   # along the backrest (Blender)
     back_n = np.array([0, math.cos(rec), math.sin(rec)])      # backrest front normal
+    # Use the same incline for the cushions and their mounting points. A
+    # negative angle here previously sent the top half away from its headrest.
+    Rb = np.column_stack((CT.X, back_n, back_dir))
     sp = B(srp_s, y0, srp_z)
     parts = []
     # seat pan cushion + thigh bolsters
@@ -816,6 +829,12 @@ def seat(side, col, mats):
     hc = sp + back_dir * 0.80 + back_n * 0.02
     parts.append(SE('head', hc, (0.29, 0.12, 0.22), n=(4.5, 3.4), seg=(32, 16), rot=Rb, col=col, mat=fab))
     parts.append(SE('headsh', hc - back_n * 0.05, (0.31, 0.06, 0.225), n=(5, 4), seg=(32, 12), rot=Rb, col=col, mat=shell))
+    for dx in (-.071, .071):
+        rail = sp + back_dir * .625 - back_n * .016 + CT.X * dx
+        parts.append(geo.cylinder('headrail', rail, rail + .124 * back_dir, .010, n=8, col=col, mat=metal))
+        parts.append(geo.cylinder('headstay', rail, rail + .059 * back_dir, .018, n=10, col=col, mat=dark))
+    parts.append(geo.box('beltguide', tuple(sp + .642 * back_dir + .054 * back_n), (.274, .107, .054),
+                         col=col, mat=dark, rot=Rb, bevel=.006))
     # back of the shell: map pocket and the red LIFE VEST placard
     bk = sp + back_dir * 0.30 - back_n * 0.065
     parts.append(SE('pocket', bk, (0.34, 0.025, 0.26), n=(6, 6), seg=(20, 10), rot=Rb, col=col, mat=dark))
@@ -831,11 +850,19 @@ def seat(side, col, mats):
         wh = arm_c + np.array([0, 0.17, -0.02])
         parts.append(geo.cylinder('armw', wh + np.array([-0.012, 0, 0]), wh + np.array([0.012, 0, 0]), 0.022, n=18, col=col, mat=dark))
     # harness (not worn): shoulder straps lying on the backrest, lap belts and the rotary buckle on the seat pan
-    buckle = B(srp_s - 0.20, y0, srp_z + 0.022)
+    buckle = B(srp_s - .20, y0, srp_z + .036)
     for dx in (-0.075, 0.075):
-        top = sp + back_dir * 0.70 + back_n * 0.108 + np.array([dx, 0, 0])
-        low = sp + back_dir * 0.16 + back_n * 0.108 + np.array([dx * 1.3, 0, 0])
-        parts.append(strap(top, low, back_n, col, mats['strap']))
+        # Follow the lumbar bulge so the webbing neither disappears into
+        # the seat nor hangs in the air in the rear-quarter view.
+        points = [sp + back_dir * height + back_n * inset + CT.X * dx * spread
+                  for height, inset, spread in ((.65, .104, 1), (.57, .117, 1), (.37, .132, 1.1),
+                                                 (.20, .126, 1.3), (.085, .121, 1.45))]
+        for a, b in zip(points, points[1:]):
+            parts.append(strap(a, b, back_n, col, mats['strap']))
+        parts.append(strap(points[-1], buckle + CT.X * dx * .25, back_n, col, mats['strap']))
+        parts.append(geo.box('strapadjust', tuple(points[2]), (.052, .014, .051), col=col, mat=metal, rot=Rb))
+        parts.append(geo.box('straptongue', tuple(points[2] + back_n * .009), (.044, .006, .034),
+                             col=col, mat=dark, rot=Rb))
     for dx in (-0.21, 0.21):
         parts.append(strap(B(srp_s - 0.03, y0 + dx, srp_z + 0.035), buckle + np.array([dx * 0.25, 0, 0.004]), np.array([0, 0, 1.0]),
                            col, mats['strap']))

@@ -69,6 +69,15 @@ async function inspect(suffix) {
   assert.equal(lamps.length, 1);
   assert.equal(lamps[0].getIndices().getCount(), 9);
   assert.ok(lamps[0].getMaterial().getEmissiveFactor()[1] > 0);
+  // A horizontal probe through the headrest-to-shoulder joint used to
+  // miss both seats completely when the backs and mounts tilted apart.
+  for (const side of [-1, 1]) {
+    ray.set(new Vector3(0, .520, -13.749), new Vector3(side, 0, 0));
+    ray.near = .42;
+    ray.far = .50;
+    assert.equal(ray.intersectObjects(solids, false)[0]?.object.name, 'ck_shell_cast', 'headrest support');
+  }
+  ray.near = 0;
   // The parked wipers should stay below the view, including the captain's
   // approach centreline. Probe a fan from level flight down to 6 degrees.
   for (const x of [-.53, .53]) {
