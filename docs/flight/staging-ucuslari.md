@@ -18,9 +18,11 @@ Başlangıç için İstanbul, Sabiha Gökçen, Atatürk, Esenboğa ve Adnan Mend
 
 Serbest uçuşta jet seçip yüksel. Tek oyunculu uçuşta **F2**, çevrimiçi odada **F4**, telefonda **İKMAL** ile [GÖK-01](../../tools/assets/gok01/README.md) çağrılır. Aynı düğme çağrıyı iptal eder. Bir görev takip ediyorsan önce onu bitir veya takibi bırak.
 
-Tanker, talebin geldiği anda kalan rota noktalarını kopyalar. Rota yoksa uçağının ilerlediği yönde belirir. Çağrıdan sonra rotayı değiştirirsen yeni rotaya göre buluşmak için çağrıyı iptal edip yenile. Harita ve küçük göstergedeki turkuaz simgeden tankerin yerini takip et. Altı saniye boyunca halkanın içinde kalınca depo bir kez dolar ve tanker uzaklaşır. Kısa süre dışına çıkarsan sayaç bekler, daha uzun sürede azalır. Oyunu duraklattığında sayaç da durur.
+GÖK-01, çağrı anındaki rotanı izleyen ve 5–10 km uzakta hareket eden kurgusal bir oyun uçağıdır. Rota yoksa uçtuğun yönde ilerler. Rotanı sonradan değiştirirsen yeni rota için çağrıyı iptal edip yenile. Büyük harita ve küçük göstergedeki turkuaz simge aynı uçağı gösterir.
 
-İkmal sırasında görev puanı kaydedilmez. Depo dolduktan sonra bu kısıtlama uçuşu yeniden başlatana kadar sürer. Sınırsız yakıtla ve çevrimiçi odada yalnızca prova yapılır. Tanker sadece çağıran kişinin ekranındadır. Yolcu uçakları, helikopter, görevler ve düellolarda çağrı bulunmaz.
+Turkuaz oyun halkasına girince bağlantı animasyonu başlar. Bağlı kaldığın 90 saniye boyunca yakıtın kademeli artar. Halkadan ayrılırsan aktarım durur. Tekrar bağlanınca kaldığın yerden devam edersin. Duraklatma hem sayacı hem de aktarımı durdurur. Dolum bitince bağlantı toplanır. GÖK-01 haritada griye dönüp kendi rotasında devam eder. Uçağının kontrolü sende kalır.
+
+İkmal sırasında görev puanı kaydedilmez. Yakıt aldıktan sonra çağrıyı iptal etsen de bu kısıtlama uçuşu yeniden başlatana kadar sürer. Sınırsız yakıtla ve çevrimiçi odada yalnızca prova yapılır. Tanker sadece çağıran kişinin ekranındadır. Yolcu uçakları, helikopter, görevler ve düellolarda çağrı bulunmaz.
 
 ## Tek oyunculu ve çevrimiçi oyun
 

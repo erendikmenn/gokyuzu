@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // node tools/qa/refuel.mjs http://127.0.0.1:8000/ [--aircraft kaan] [--phone]
 //   [--webkit] [--sim worker|thread] [--fdm js|wasm] [--unlimited] [--shots dir]
-//   [--ground] [--night] [--cockpit] [--city ANK|IZM|IST] [--route]
+//   [--ground] [--night] [--cockpit] [--city ANK|IZM|IST] [--route] [--dismiss]
+//   For unattended full transfers use IST or ANK. The IZM scenic flight
+//   leads into high ground without player input. Use --route to test its chart.
 //   [--receipt normal|denied|stale]  Simulate a rejected command or delayed reply.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -58,6 +60,9 @@ const snapshot = () => page.evaluate(() => {
     used:g.refuelUsed, practice:!!a?.practice, overlay:!!window.qaOverlay,
     visible:!!g.scene.getObjectByName('gok01-activity'), fuel:g.view.fuel, capacity:g.def.spec.mass.fuelCapacity,
     requests:window.qaCount, elapsed:s?.elapsed, progress:s?.progress, distance:s?.distance,
+    range:s?.range, held:s?.held, link:s?.link, captured:s?.captured,
+    onward:a?.traffic && {...a.traffic.tank}, onwardArt:!!g.scene.getObjectByName('gok01-onward'),
+    cable:g.scene.getObjectByName('gok01-service-line')?.visible,
     route:s?.routed, calls:window.qaMapCalls, state:s?.status, paused:g.paused};
 });
 const reset = async () => {
@@ -123,7 +128,15 @@ try {
     assert.equal((await snapshot()).active,false);
     const decoded = page.waitForResponse(art);
     unblock();
-    await (await decoded).finished();
+    // Wait for the actual response with a bounded timeout. Intercepted
+    // requests can outlive a cancellation in the loader.
+    const response = await decoded;
+    let timer;
+    try {
+      await Promise.race([response.finished(), new Promise((_,reject) => {
+        timer=setTimeout(()=>reject(new Error('Tanker response stalled')),45000);
+      })]);
+    } finally { clearTimeout(timer); }
     await page.waitForTimeout(400);
     assert.equal((await snapshot()).visible,false);
     assert.equal((await snapshot()).active,false);
@@ -137,7 +150,9 @@ try {
       await page.waitForFunction(() => window.__game.refuel.meeting?.elapsed > .3);
     }
     const initial = await snapshot();
-    assert.ok(initial.visible && initial.overlay && initial.practice && initial.distance > 800);
+    assert.ok(initial.visible && initial.overlay && initial.practice);
+    assert.ok(initial.range > 5000 && initial.range < 10000);
+    console.log('initial',JSON.stringify(initial));
     if (!phone) {
       const status = page.locator('.gkh-chip.show');
       assert.match(await status.innerText(), /GÖK-01/);
@@ -174,16 +189,28 @@ try {
       assert.ok(!off.active && !off.visible && !off.overlay && !off.practice && !off.used);
       assert.equal(off.requests,0);
     } else {
-      await page.waitForFunction(() => window.__game.refuel.meeting?.distance < 460,null,{timeout:120000});
+      await page.waitForFunction(() => {
+        const a=window.__game.refuel;
+        return a.meeting?.distance < 460 || !a.active;
+      },null,{timeout:260000});
+      assert.ok((await snapshot()).active,'tanker remained reachable');
       await photo('approach');
-      await page.waitForFunction(() => window.__game.refuel.meeting?.progress > .25);
-      const hold = await snapshot();
-      assert.ok(hold.progress < 1 && !hold.requests && !hold.used);
-      await photo('hold');
+      const approach = await snapshot();
+      assert.ok(!approach.used && !approach.requests);
+      await page.waitForFunction(() => window.__game.refuel.meeting?.link > 0 || !window.__game.refuel.active,null,{timeout:45000});
+      const latch = await snapshot();
+      assert.ok(latch.active && latch.cable, 'a visible connector reaches the game avatar');
+      let linked;
+      if (receipt==='normal') {
+        await page.waitForFunction(() => window.__game.refuel.meeting?.captured);
+        linked = await snapshot();
+        console.log('linked',JSON.stringify(linked));
+        await photo('link');
+      }
       if (receipt==='denied') {
         await page.waitForFunction(() => window.qaCount>0 && !window.__game.refuel.active);
         const off=await snapshot();
-        assert.ok(!off.visible && !off.used && !off.practice && off.fuel <= hold.fuel);
+        assert.ok(!off.visible && !off.used && !off.practice && off.fuel <= approach.fuel);
         assert.equal(off.requests,1);
       } else if (receipt==='stale') {
         await page.waitForFunction(() => !!window.qaLate);
@@ -194,20 +221,46 @@ try {
         assert.ok(!off.used && !off.practice && !off.active);
         assert.equal(off.requests,1);
       } else {
-        await page.waitForFunction(() => window.__game.refuel.meeting?.status === 'complete');
-        if (!unlimited) await page.waitForFunction(f => window.__game.view.fuel > f,hold.fuel);
+        await page.waitForFunction(() => window.__game.refuel.meeting?.progress > .25 || !window.__game.refuel.active,
+          null,{timeout:68000});
+        const hold=await snapshot();
+        console.log('mid',JSON.stringify(hold));
+        assert.ok(hold.captured && hold.cable && hold.progress<.5 && hold.link===1);
+        assert.equal(hold.used,!unlimited);
+        if (unlimited) assert.equal(hold.requests,0);
+        else {
+          assert.ok(hold.requests>=20 && hold.requests<=25);
+          const expected = linked.fuel + (hold.capacity-linked.fuel)*hold.progress;
+          assert.ok(hold.fuel>linked.fuel && hold.fuel<hold.capacity);
+          assert.ok(Math.abs(hold.fuel-expected)<3, 'progress follows the live fuel gauge');
+        }
+        await photo('hold');
+        await page.waitForFunction(() => window.__game.refuel.meeting?.status === 'complete' || !window.__game.refuel.active,null,{timeout:145000});
+        if (!unlimited) await page.waitForFunction(() => window.__game.view.fuel >= window.__game.def.spec.mass.fuelCapacity*.995);
         const done = await snapshot();
+        console.log('complete',JSON.stringify(done));
         await photo('complete');
-        assert.equal(done.requests,unlimited ? 0 : 1);
+        assert.ok(unlimited ? done.requests===0 : done.requests>=85 && done.requests<=90);
         assert.equal(done.used,!unlimited);
-        assert.ok(!done.crashed && done.progress === 1 && done.fuel >= done.capacity*.995);
-        assert.ok(done.elapsed-hold.elapsed > 3 && done.elapsed-hold.elapsed < 5);
+        assert.ok(!done.crashed && done.progress === 1 && done.held===90 && done.fuel >= done.capacity*.995);
+        assert.ok(done.elapsed-hold.elapsed > 64 && done.elapsed-hold.elapsed < 70);
+        if (flag('dismiss')) {
+          await toggle();
+          await button.waitFor({state:'hidden'});
+          const winding = await snapshot();
+          assert.ok(winding.visible && winding.overlay && winding.cable);
+        }
         await page.waitForFunction(() => !window.__game.refuel.active);
         const end = await snapshot();
-        assert.ok(!end.visible && !end.overlay && !end.crashed);
+        assert.ok(!end.visible && end.overlay && end.onward && end.onwardArt && !end.crashed && !end.cable);
         assert.equal(end.requests,done.requests);
         assert.equal(end.practice,!unlimited);
-        console.log('transfer',JSON.stringify({elapsed:done.elapsed,before:hold.fuel,after:done.fuel,commands:end.requests}));
+        await page.waitForTimeout(2300);
+        const later=await snapshot();
+        assert.ok(later.onwardArt && later.onward &&
+          Math.hypot(later.onward.x-end.onward.x,later.onward.z-end.onward.z)>80);
+        await photo('onward');
+        console.log('transfer',JSON.stringify({elapsed:done.elapsed,before:approach.fuel,after:done.fuel,commands:end.requests}));
       }
       assert.deepEqual(loaded,['gok01_lod.glb','gok01.glb']);
       await reset();
