@@ -197,3 +197,30 @@ The café, main play structure and tiers are in the collision grid.
 Nine OSM jetties follow the original deck outlines. A short landing bridges
 gaps of a few metres to the beach. The jetty surface is an obstacle while
 the underlying water classification remains unchanged.
+
+## Installation
+
+Build the stages in the order above. Run each script in its own Python
+process so the original regional terrain and city builders keep their
+respective map settings. A bundle contains finished tiles only, patch
+metadata in `changes.json` and a standard SHA-256 manifest. Use a fresh
+directory for the bundle and point the installer at the intended regional
+asset copy. For example, from the repository root run
+
+```sh
+python tools/geo/tr/menderes/test_install.py
+python tools/geo/tr/menderes/install.py --assemble --bundle "$BUNDLE" --target "$ROOT/assets/tr"
+python tools/geo/tr/menderes/install.py --dry-run --bundle "$BUNDLE" --target "$ROOT/assets/tr"
+python tools/geo/tr/menderes/install.py --bundle "$BUNDLE" --target "$ROOT/assets/tr"
+python tools/geo/tr/menderes/install.py --check --bundle "$BUNDLE" --target "$ROOT/assets/tr"
+node tools/assets/packs.mjs --root "$ROOT" --maps tr --check
+```
+
+Assembly reads the current destination's shared terrain ancestors. The original
+checkout's `assets/tr` should match the city and terrain used to generate the
+district files. Applying the overlay validates all hashes, retains independent
+city, imagery and airport changes, and recomputes tree and pin signatures. L7
+and L8 files at the same address intentionally take the more detailed coastal
+colour image. A changed height sibling is preserved, while conflicting edits
+to one height tile, city mesh or tree cell stop installation before any writes.
+Do not re-run the original full-map packer on the merged asset copy.
