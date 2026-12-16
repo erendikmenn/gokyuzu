@@ -4,12 +4,13 @@ import unittest
 
 import numpy as np
 
-from sector import DELTA, SIZE, X, Z
+from sector import DELTA, SIZE, X, Z, WORK
 from common import OUT, local
 from pyramid import META, bounds, group_path, preserve_siblings
 from relief import G, NORTH, IZM
 from rasters import BASE
 from terrain_heightfiles import pack_group, unpack_group, TILE_BYTES
+from terrain import read_pins
 
 
 class GroupTest(unittest.TestCase):
@@ -63,6 +64,22 @@ class ReliefTest(unittest.TestCase):
                         self.assertIn((level+1, 2*i+dx, 2*j+dy), lookup)
         for g in self.meta['groups']:
             self.assertTrue((DELTA/'terrain'/group_path(g)).is_file())
+
+    @unittest.skipUnless((WORK/'pins.json').exists(), 'Run pins.py to check streamed placement groups')
+    def test_local_pins_with_ancestors(self):
+        groups = json.loads((WORK/'pins.json').read_text())
+        self.assertGreater(len(groups), 10)
+        old = json.loads((OUT/'terrain/packs/pins/index.json').read_text())
+        for g in groups:
+            self.assertLess(g['loadRadius'], 8000)
+            self.assertFalse(any(g['box'] == h.get('box') and h['key'] != g['key'] for h in old['groups']))
+            head, body = read_pins(DELTA/'terrain/packs/pins'/g['file'])
+            keys = {tuple(v) for v in head['tiles']}
+            self.assertEqual(len(keys), g['tiles'])
+            self.assertEqual(len(body), len(keys)*(67*67*2+562))
+            for level, i, j in keys:
+                if level > 4:
+                    self.assertIn((level-1, i//2, j//2), keys)
 
 
 if __name__ == '__main__':

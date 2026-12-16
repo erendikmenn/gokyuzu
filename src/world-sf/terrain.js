@@ -904,7 +904,10 @@ export async function createTerrain(ctx) {
     if (!pinGroups || (pinTimer -= dt) > 0) return;
     pinTimer = 1;
     const cx = cam.position.x, cz = cam.position.z, now = performance.now();
-    const todo = pinGroups.filter((g) => (g.state === 'none' || (g.state === 'retry' && now >= g.retryAt)) && g.box && boxDist(g.box, cx, cz) < pinRadius);
+    // Short-range scenery pins can be much closer together than airports.
+    // A local radius can only narrow the device's normal prefetch distance.
+    const todo = pinGroups.filter((g) => (g.state === 'none' || (g.state === 'retry' && now >= g.retryAt))
+      && g.box && boxDist(g.box, cx, cz) < Math.min(pinRadius, g.loadRadius ?? Infinity));
     if (!todo.length) { if (pinGroups.every((g) => g.state === 'done' || g.state === 'failed')) pinGroups = null; return; }
     todo.sort((a, b) => boxDist(a.box, cx, cz) - boxDist(b.box, cx, cz));
     for (const g of todo.slice(0, Math.max(0, (pinMobile ? 1 : 2) - pinBusy))) { pinBusy++; loadPinGroup(g).finally(() => { pinBusy--; }); }

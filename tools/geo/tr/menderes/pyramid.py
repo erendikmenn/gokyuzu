@@ -4,7 +4,7 @@ import json
 
 import shapely as sh
 
-from sector import DELTA, X, Z, SIZE, WORK, settings
+from sector import TERRAIN, META, X, Z, SIZE, settings
 from common import OUT, SIZE as ROOT_SIZE, X0, Z0, dump
 from areas import layers
 from shoreline import sea
@@ -12,10 +12,6 @@ from relief import G, NORTH
 from quadtree import bounds, source
 import terrain
 from terrain_heightfiles import pack_group, unpack_group
-
-TERRAIN = DELTA / 'terrain'
-META = WORK / 'relief.json'
-
 
 def plan(old):
     geometry, imagery = layers()

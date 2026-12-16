@@ -92,3 +92,11 @@ The façades and silhouettes use public views of the
 and [Gümüldür Merkez](https://camiler.org/izmir/menderes/gumuldur-merkez-cami)
 mosques as visual references. In particular, three halls have single minarets
 and pitched red roofs.
+
+## Deferred placement
+
+After `houses.py`, run `python tools/geo/tr/menderes/pins.py` and repeat
+`test_relief.py`. Each new 2 km cell holds the measured terrain under its
+buildings and shore, plus the path to the common ancestors. Mobile and desktop
+prefetch these cells within 5.5 km. A visible city tile can request its own
+group earlier through the existing placement queue. Airport groups stay intact.

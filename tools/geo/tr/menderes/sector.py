@@ -9,6 +9,8 @@ from common import CACHE, X0, Z0  # noqa: E402
 
 WORK = CACHE / 'menderes'
 DELTA = WORK / 'delta'
+TERRAIN = DELTA / 'terrain'
+META = WORK / 'relief.json'
 # A buffer around a 10 x 10 block of L8 squares, including the airport approach.
 SURVEY = (37.914, 26.833, 38.334, 27.352)
 X, Z, SIZE = X0 + 36*4096, Z0 + 156*4096, 40960
