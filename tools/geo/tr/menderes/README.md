@@ -100,3 +100,13 @@ After `houses.py`, run `python tools/geo/tr/menderes/pins.py` and repeat
 buildings and shore, plus the path to the common ancestors. Mobile and desktop
 prefetch these cells within 5.5 km. A visible city tile can request its own
 group earlier through the existing placement queue. Airport groups stay intact.
+
+## Surface colour
+
+Run `python tools/geo/tr/menderes/albedo.py --jobs 4` after the house and
+terrain passes. `test_albedo.py` checks every selected image and the water
+coverage in both harbour mouths. Imagery at 2 m, 1 m and locally 0.5 m per
+texel combines Sentinel colour with the OSM street hierarchy, the new town
+outlines, orchard rows inferred from vegetation reflectance, and projected
+beach polygons. Finer parent images are downsampled from complete sibling
+sets. A building can therefore fade into its own roof colour at altitude.

@@ -1,0 +1,236 @@
+"""Layer streets, village roofs, orchards and beaches onto the optical composite."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache, partial
+import json
+import math
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+from scipy import ndimage as nd
+import shapely as sh
+
+from features import catalogue, nearby
+from relief import G, NORTH, mask
+from shoreline import sea
+from surface import FOREST, PARK, ORCHARD, PLAZA, PATH, SERVICE, STREET, ROAD, EXPRESS, RAIL, ROOF
+from sector import TERRAIN, META
+from quadtree import bounds
+
+N = 1024
+OVER = 32
+WIDTH = N+2*OVER
+PARKS = {FOREST: (42, 77, 46, 52), ORCHARD: (99, 113, 52, 48), PARK: (102, 144, 78, 135),
+         PLAZA: (169, 166, 151, 138), 'quay': (148, 140, 121, 252)}
+STREETS = {PATH: (188, 177, 154, 139), SERVICE: (148, 144, 135, 190), STREET: (129, 128, 122, 216),
+           ROAD: (98, 100, 99, 232), EXPRESS: (87, 90, 91, 246), RAIL: (102, 88, 79, 240)}
+TILE = [(161, 92, 76), (151, 81, 63), (167, 105, 81), (141, 80, 66), (177, 99, 76), (137, 86, 75)]
+FLAT = [(178, 173, 162), (145, 142, 136), (177, 168, 156), (151, 151, 143), (190, 182, 159)]
+FARM = [(179, 191, 187), (171, 182, 173), (199, 205, 194)]
+
+
+@lru_cache(None)
+def array(kind):
+    return G.array(kind)
+
+
+def sample(a, x0, z0, step):
+    """A filtered halo keeps grading, lane strokes and sharpening continuous."""
+    x, z = (x0-G.x)/G.pixel, (z0-G.z)/G.pixel
+    d = WIDTH*step/G.pixel
+    i, j = max(0, int(x)-6), max(0, int(z)-6)
+    piece = Image.fromarray(np.asarray(a[j:math.ceil(z+d)+6, i:math.ceil(x+d)+6]))
+    return piece.transform((WIDTH, WIDTH), Image.Transform.EXTENT, (x-i, z-j, x-i+d, z-j+d),
+                           Image.Resampling.BICUBIC)
+
+
+def composite(img, layer):
+    img.paste(layer, mask=layer.getchannel('A'))
+
+
+def ground(x0, z0, step):
+    rgb = sample(array('rgb')[:, :, :3], x0, z0, step)
+    img = rgb.filter(ImageFilter.UnsharpMask(radius=5.7/step, percent=99, threshold=3))
+    if step > 2 or z0 < NORTH:
+        return img
+    cover = np.asarray(sample(array('veg'), x0, z0, step), np.float32)
+    h = np.asarray(sample(array('height'), x0, z0, step))
+    # Satsuma rows in the Gümüldür lowlands. Draw through NDVI and elevation
+    # so the pattern cannot continue over the barren hills or the bay.
+    px = (np.arange(WIDTH, dtype=np.float32)+.5)*step
+    x, z = x0+px[None, :], z0+px[:, None]
+    trees = np.clip((cover-87)/47, 0, 1)
+    orchard = (np.clip((56-h)/28, 0, 1) * np.clip((x+168500)/1200, 0, 1)
+               * np.clip((-160400-x)/1300, 0, 1) * np.clip((z-324000)/1300, 0, 1))
+    u, v = x*.952+z*.304, z*.952-x*.304
+    angle = np.sin(np.floor(u/176)*3.71+np.floor(v/115)*8.11)*.41
+    rows = np.cos((u % 176+(v % 115)*angle)*.905) + np.cos((v % 115-(u % 176)*angle)*1.03)
+    texture = np.sin(.57*x+.28*z) * np.sin(.83*z-.25*x)
+    gain = 1 + trees*(.034*texture+orchard*(.069*rows-.016))
+    pixels = np.asarray(img).astype('float32')*gain[:, :, None]
+    pixels[:, :, 1] += 5*trees
+    return Image.fromarray(np.clip(pixels, 0, 255).astype('uint8'))
+
+
+def coast(img, groups, x, z, step, project):
+    square = sh.box(x, z, x+WIDTH*step, z+WIDTH*step)
+    sea_mask = sea().intersection(square)
+    lakes = [sh.Polygon(poly).buffer(0) for poly, _ in groups['water']]
+    shapes = lakes + ([] if sea_mask.is_empty else [sea_mask])
+    if not shapes:
+        return None
+    wet = mask(shapes, (WIDTH, WIDTH), x, z, step)
+    if not sea_mask.is_empty and not wet.all():
+        # The mapped strands vary from wide sand to tiny coves tucked between
+        # rocks. The Orta foreshore is mapped only by its shoreline and road.
+        pad = 48
+        first = int(math.floor((x-G.x)/G.dem))
+        top = int(math.floor((z-G.z)/G.dem))
+        i, j = max(0, first-pad), max(0, top-pad)
+        span = math.ceil(WIDTH*step/G.dem)+pad
+        little = array('water')[j:top+span, i:first+span]
+        if little.any():
+            metres = nd.distance_transform_edt(~little.view(bool)).astype('float32')*G.dem
+            px = (np.arange(WIDTH, dtype=np.float32)+.5)*step
+            a, b = (x-G.x+px)/G.dem-i, (z-G.z+px)/G.dem-j
+            d = nd.map_coordinates(metres, np.broadcast_arrays(b[:, None], a[None, :]), order=1, mode='nearest')
+            sand = Image.new('L', img.size)
+            paint = ImageDraw.Draw(sand)
+            for polygon, _ in groups['beach']:
+                paint.polygon(project(polygon), fill=255)
+            east = x+px[None, :]
+            foreshore = ((east > -163000) & (east < -160965)) | ((east > -160437) & (east < -159720))
+            width = 24 + 4*np.sin(east*.012) + 2*np.sin(east*.041)
+            opacity = np.where(foreshore, np.clip((width-d)*45, 0, 233), 0)
+            opacity = np.maximum(opacity, np.asarray(sand, np.float32)*.95)
+            tone = np.clip(d/7, 0, 1)*29 + 3*np.sin(d*.51) + np.sin(.9*east+.23*px[:, None])*3
+            colour = np.clip(tone[:, :, None]+np.array([178, 156, 120], np.float32), 0, 255)
+            img.paste(Image.fromarray(colour.astype('uint8')), mask=Image.fromarray(opacity.astype('uint8')))
+    return Image.fromarray((~wet).astype('uint8')*255)
+
+
+def dashes(draw, path, px):
+    period, on, dist = 10/px, 4/px, 0
+    for (ax, az), (bx, bz) in zip(path, path[1:]):
+        dx, dz = bx-ax, bz-az
+        length = math.hypot(dx, dz)
+        if length <= 0:
+            continue
+        t = -dist
+        while t < length:
+            a, b = max(t, 0)/length, min(t+on, length)/length
+            if b > a:
+                draw.line([(ax+dx*a, az+dz*a), (ax+dx*b, az+dz*b)], (233, 226, 206, 212))
+            t += period
+        dist = (dist+length) % period
+
+
+def streets(img, shapes, step):
+    def penwidth(width):
+        return max(1, round(width/step))
+
+    layer = Image.new('RGBA', img.size)
+    pen = ImageDraw.Draw(layer)
+    for key, colour in PARKS.items():
+        for path, _ in shapes[key]:
+            pen.polygon(path, fill=colour)
+    for key, colour in STREETS.items():
+        if key >= STREET:
+            for p, width in shapes[key]:
+                pen.line(p, fill=(192, 182, 161, 201), width=penwidth(width+2.65), joint='curve')
+        for p, width in shapes[key]:
+            pen.line(p, fill=colour, width=penwidth(width), joint='curve')
+        if key in (ROAD, EXPRESS) and step <= 1:
+            for p, _ in shapes[key]:
+                dashes(pen, p, step)
+    for path, sport in shapes['court']:
+        paint = (66, 128, 88, 239) if sport in ('soccer', 'football') else (105, 145, 139, 234)
+        pen.polygon(path, fill=paint, outline=(193, 197, 174, 224))
+    composite(img, layer)
+
+
+def roofs(img, shapes, step):
+    layer = Image.new('RGBA', img.size)
+    paint = ImageDraw.Draw(layer)
+    for pts, (kind, shape, height, seed) in shapes[ROOF]:
+        if kind == 'greenhouse':
+            continue
+        d = min(12, height*.6)/step
+        paint.polygon([(u+d, v-.26*d) for u, v in pts], fill=(28, 33, 37, 87))
+        paint.line(pts+[pts[0]], fill=(56, 49, 40, 91), width=max(1, round(1.6/step)), joint='curve')
+    composite(img, layer.filter(ImageFilter.GaussianBlur(.82/step)))
+    layer = Image.new('RGBA', img.size)
+    paint = ImageDraw.Draw(layer)
+    for pts, (kind, shape, height, seed) in shapes[ROOF]:
+        palette = FARM if kind == 'greenhouse' else (TILE if shape != 'flat' else FLAT)
+        colour = palette[int(seed*len(palette)) % len(palette)]
+        paint.polygon(pts, fill=(*colour, 232))
+        if step <= 2 and len(pts) == 4 and shape != 'flat':
+            centre = tuple(sum(p[i] for p in pts)/4 for i in (0, 1))
+            for i, (u, v) in enumerate(pts):
+                if .5*(u+pts[i-1][0]) > centre[0]:
+                    paint.polygon([pts[i-1], (u, v), centre], fill=(*(int(a*.84) for a in colour), 230))
+    for path, _ in shapes['pool']:
+        paint.polygon(path, fill=(39, 154, 184, 244), outline=(211, 220, 206, 246), width=max(1, round(.65/step)))
+    composite(img, layer)
+
+
+def direct(key):
+    x, z, size = bounds(*key)
+    step = size/N
+    x0, z0 = x-OVER*step, z-OVER*step
+
+    def project(poly):
+        return [((a-x0)/step, (b-z0)/step) for a, b in poly]
+
+    groups = nearby(x, z, size, pad=max(40, OVER*step+16))
+    shapes = {k: [(project(pts), t) for pts, t in rows] for k, rows in groups.items()}
+    for k in (*PARKS, *STREETS, 'court', ROOF, 'pool'):
+        shapes.setdefault(k, [])
+    img = ground(x0, z0, step)
+    alpha = coast(img, groups, x0, z0, step, project)
+    streets(img, shapes, step)
+    roofs(img, shapes, step)
+    if alpha is not None:
+        img.putalpha(alpha)
+    img = img.crop((OVER, OVER, N+OVER, N+OVER))
+    return img.resize((512, 512), Image.Resampling.LANCZOS)
+
+
+def path(k):
+    level, i, j = k
+    return TERRAIN / f'img/{level}/{i}_{j}.webp'
+
+
+def tile(key, keys):
+    level, i, j = key
+    children = [(level+1, 2*i+u, 2*j+v) for v in range(2) for u in range(2)]
+    if all(k in keys for k in children):
+        m = Image.new('RGBA', (1024, 1024))
+        for k in children:
+            with Image.open(path(k)) as child:
+                m.paste(child, (512*(k[1]%2), 512*(k[2]%2)))
+        img = m.resize((512, 512), Image.Resampling.BOX)
+    else:
+        img = direct(key)
+    if img.mode == 'RGBA' and img.getchannel('A').getextrema() == (255, 255):
+        img = img.convert('RGB')
+    img.save(path(key), 'WEBP', method=3, quality=87 if level >= 9 else 83)
+    return path(key).stat().st_size
+
+
+def main(jobs):
+    keys = {tuple(k) for k in json.loads(META.read_text())['photos']}
+    catalogue()
+    sea()
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        for level in sorted({k[0] for k in keys}, reverse=True):
+            (TERRAIN/'img'/str(level)).mkdir(exist_ok=True, parents=True)
+            sizes = list(pool.map(partial(tile, keys=keys), sorted(k for k in keys if k[0] == level)))
+            print('L', level, len(sizes), 'photos', round(sum(sizes)/1e6, 2), 'MB', flush=True)
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser()
+    p.add_argument('--jobs', type=int, default=4)
+    main(p.parse_args().jobs)
