@@ -25,6 +25,10 @@ function watchFlight() {
   const g = window.__game, r = g.renderer, gl = r.getContext(), view = g.view;
   const start = performance.now(), render = r.render;
   const width = r.domElement.width, height = r.domElement.height, preset = g.quality.id;
+  // Local builds normally use a different sun and a 70° lens. That can
+  // put the lower 737 displays outside the frustum and change their cadence.
+  const daylight = g.world.environment.daylight, fov = g.def.id === 'b737' ? 72 : 66;
+  if (!daylight) throw Error('daylight mismatch');
   const graphics = gl.getExtension('WEBGL_debug_renderer_info');
   const adapter = gl.getParameter(graphics ? graphics.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
   const terrain = () => g.world.terrain?.batch?.() || null;
@@ -49,6 +53,7 @@ function watchFlight() {
     if (resumeAt) { summary.mapReturnMs = round(now - resumeAt); resumeAt = 0; }
     if (leg) {
       if (g.cameraRig.view !== 'cockpit' || !g.rig.cockpitReady || !view.autopilot?.on || g.paused) error = 'interrupted';
+      if (Math.abs(g.camera.fov - fov) > .05 || !g.world.environment.daylight) error = 'camera or lighting changed';
       if (leg.last) {
         const dt = now - leg.last;
         leg.gaps.push(dt);
@@ -88,7 +93,7 @@ function watchFlight() {
     },
     finish() { r.render = render; return { ...summary, error }; },
   };
-  return { build: g.build?.commit, width, height, preset, adapter, antialias: gl.getContextAttributes().antialias };
+  return { build: g.build?.commit, width, height, preset, adapter, daylight, fov, antialias: gl.getContextAttributes().antialias };
 }
 
 async function gpuStatus(browser) {
@@ -113,7 +118,7 @@ async function fly(aircraft) {
     await page.addInitScript(() => localStorage.setItem('gokyuzu.settings',
       JSON.stringify({ assist: true, tutorial: false, muted: true, radio: 'off' })));
     const loadSeconds = await openGame(page, { aircraft, spawn: 'TR-AIR-IST', quality, pr: 1,
-      extra: '&map=tr&to=ANK&telemetry=0' });
+      extra: '&map=tr&to=ANK&look=cinema&telemetry=0' });
     const info = await page.evaluate(watchFlight);
     assert.deepEqual([info.width, info.height], [1904, 985]);
     if (quality !== 'auto') assert.equal(info.preset, quality);
