@@ -112,6 +112,7 @@ const CSS = `
 .gkh-w b { font-size: calc(21px * var(--s)); font-weight: 850; letter-spacing: .18em; padding-left: .18em; line-height: 1.1; }
 .gkh-w small { font-size: calc(11px * var(--s)); font-weight: 650; letter-spacing: .06em; color: rgba(255, 255, 255, .85); }
 .gkh-w.red { color: var(--gk-warn); box-shadow: 0 0 22px rgba(255, 77, 79, .35); }
+.gkh-w.red small { font-size: max(11px, calc(11px * var(--s))); }
 .gkh-w.amber { color: var(--gk-caution); background: rgba(26, 17, 2, .6); animation-duration: 1.1s; }
 .gkh-w.amber b { font-size: calc(17px * var(--s)); }
 .gkh-terrain { display: none; padding: .4em .75em; border-radius: .5em; border: 1px solid currentColor;
@@ -362,6 +363,9 @@ export function createHUD(container) {
   // camera selector hook: clickable camera icons, top right under the F1 chip (src/ui/camera-bar.js)
   const camBar = createCameraBar(root);
   const toast = el('div', 'gkh-toast', root);
+  toast.addEventListener('transitionend', () => {
+    if (!toast.classList.contains('show')) positionTopStack();
+  });
   const chip = el('div', 'gkh-chip', root);
   const help = el('div', 'gkh-help', root);
   const helpCard = el('div', 'gkh-panel gkh-help-card', help);
@@ -585,7 +589,14 @@ export function createHUD(container) {
       toastTop = Math.min(12 * pscale, vh / 2 - 362 * s - 58 * s);
       warnTop = vh / 2 - 236 * s;
     }
-    toast.style.top = `${Math.round(Math.max(6, toastTop))}px`;
+    toastTop = Math.max(6, toastTop);
+    toast.style.top = `${Math.round(toastTop)}px`;
+    // Wrapped hints can use more than the nominal one-line slot. Read the
+    // height at message/layout changes only, never in the warning scan.
+    if (toast.classList.contains('show')) warnTop = Math.max(warnTop, toastTop + toast.offsetHeight + 6);
+    // On short phones, use the empty slot below the strip rather than
+    // covering the horizon with an alert.
+    else if (ti && vh <= 440 && vw > vh && (view === 'cockpit' || touchFma)) warnTop = toastTop;
     warnBox.style.top = `${Math.round(warnTop)}px`;
   }
   function layoutSys() {
@@ -1687,6 +1698,7 @@ export function createHUD(container) {
       if (ms <= 1000 && str.length <= 26) { showChip(str, '', Math.max(900, ms)); return; }
       toast.textContent = str;
       toast.classList.add('show');
+      positionTopStack();
       if (toast.animate) toast.animate([{ transform: 'translateX(-50%) scale(0.94)', opacity: 0 }, { transform: 'translateX(-50%) scale(1)', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => toast.classList.remove('show'), Math.max(300, ms));
