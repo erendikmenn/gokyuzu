@@ -52,6 +52,32 @@ beach furniture, terracotta roofs, balconies and solar water heaters.
 identify the beaches and Kalemlik forest camp. Reference photographs are viewed
 for visual cues only. No photographs from these pages are shipped with the game.
 
+## Rebuild the district
+
+With the survey and the original Türkiye assets in place, use the same
+Python environment for every stage. Each command starts a new process
+because the builders have map-specific settings. Run from the repository
+root with `TR_CACHE` set to the regional cache as above.
+
+```sh
+set -e
+district=tools/geo/tr/menderes
+for step in relief houses earthworks pyramid pins albedo city_tiles shoals gardens twilight
+do
+  python "$district/$step.py"
+done
+for check in "$district"/test_*.py
+do
+  python "$check"
+done
+```
+
+Rebuilding a street layout can change building placement, trees, shadows,
+lights and colours. Rebuild the entire sequence when changing source geometry.
+For geometry details inside existing buildings, rebuilding `city_tiles.py`
+and rerunning `test_city.py` is enough provided the footprint, contacts and
+ground lighting are unchanged.
+
 ## Terrain
 
 ```sh
@@ -205,18 +231,35 @@ Nine OSM jetties follow the original deck outlines. A short landing bridges
 gaps of a few metres to the beach. The jetty surface is an obstacle while
 the underlying water classification remains unchanged.
 
+Grand Efe uses two continuous balcony banks around its pool, a red gable
+on each wing and a beach terrace. Notion Kesre has two curved strips of blue
+glass. Garden lighting, balcony fascias, planting, solar collectors and
+outdoor furnishings are baked into the owning city cells.
+
+At Gümüldür, OSM water park 461860303 anchors an original model of Yalı
+Castle. The entrance turrets, bright parallel runs, wound slides and pool
+shapes follow the visual references above. The towers also cast shadows
+and have matching flight obstacles.
+
+## Coastal lighting
+
+Run `python tools/geo/tr/menderes/twilight.py` and `test_twilight.py` before
+assembling the bundle. The rotated 1792 × 512 coastal field uses a vacant
+margin of the WebGL night map. The streets, piers, parks and swimming pools
+read from the same atlas at 16 m on desktop and 32 m on phones. The original
+three city quadrants and playable regional texels retain their previous
+values. The day pass and the existing WebGPU ground path are unchanged.
+
 ## Installation
 
-Build the stages in the order above. Run each script in its own Python
-process so the original regional terrain and city builders keep their
-respective map settings. A bundle contains finished tiles only, patch
+After a successful build, assemble a fresh bundle. It contains finished tiles, patch
 metadata in `changes.json` and a standard SHA-256 manifest. Use a fresh
 directory for the bundle and point the installer at the intended regional
 asset copy. For example, from the repository root run
 
 ```sh
-python tools/geo/tr/menderes/test_install.py
 python tools/geo/tr/menderes/install.py --assemble --bundle "$BUNDLE" --target "$ROOT/assets/tr"
+(cd "$BUNDLE" && shasum -a 256 -c SHA256SUMS)
 python tools/geo/tr/menderes/install.py --dry-run --bundle "$BUNDLE" --target "$ROOT/assets/tr"
 python tools/geo/tr/menderes/install.py --bundle "$BUNDLE" --target "$ROOT/assets/tr"
 python tools/geo/tr/menderes/install.py --check --bundle "$BUNDLE" --target "$ROOT/assets/tr"
@@ -236,21 +279,37 @@ Town placements use a separate `cityOnly` marker. They load at startup only
 within 800 m, or when a city tile really needs its ground. Airport prefetch
 boxes continue to request all pre-existing airport elevation groups.
 
-Grand Efe uses two continuous balcony banks around its pool, a red gable
-on each wing and a beach terrace. Notion Kesre has two curved strips of blue
-glass. Garden lighting, balcony fascias, planting, solar collectors and
-outdoor furnishings are baked into the owning city cells.
+For an existing bundle, start with the checksum step. Compare the digest of
+`SHA256SUMS` with the one from assembly before applying. The asset directory
+must also include the existing İstanbul tiles and the related `packs.json`
+as used by the full regional map.
 
-At Gümüldür, OSM water park 461860303 anchors an original model of Yalı
-Castle. The entrance turrets, bright parallel runs, wound slides and pool
-shapes follow the visual references above. The towers also cast shadows
-and have matching flight obstacles.
+Run the integration tests in the checkout containing the installed bundle.
 
-## Coastal lighting
+```sh
+node tests/tr-menderes.test.mjs
+node tests/tr-placement.test.mjs
+node tests/tr-imagery.test.mjs
+node tests/tr-terrain.test.mjs
+node tests/tr-city.test.mjs
+node tests/tr-airports.test.mjs
+node tests/tr-night.test.mjs
+GK_CONTACTS=glb node tests/tr-flight.mjs
+```
 
-Run `python tools/geo/tr/menderes/twilight.py` and `test_twilight.py` before
-assembling the bundle. The rotated 1792 × 512 coastal field uses a vacant
-margin of the WebGL night map. The streets, piers, parks and swimming pools
-read from the same atlas at 16 m on desktop and 32 m on phones. The original
-three city quadrants and playable regional texels retain their previous
-values. The day pass and the existing WebGPU ground path are unchanged.
+The Menderes test follows the airport edge, seven towns and both open harbour
+basins. The route tests use the actual fixed-wing model and ground queries.
+For visual inspection use the local coordinates in metres below. The second
+axis increases southwards.
+
+| Site | x | z |
+| --- | ---: | ---: |
+| Gümüldür fishing quay | -166376 | 330136 |
+| Gümüldür Merkez | -164316 | 329426 |
+| Yalı Castle | -165741 | 330506 |
+| Özdere Orta Mahalle (Ortaköy) | -160969 | 332205 |
+| Market near 1182 Sokak | -160944 | 332335 |
+| Kalemlik | -159014 | 335421 |
+| Çukuraltı | -157483 | 335228 |
+| Özdere fishing quay | -156724 | 336516 |
+| Ahmetbeyli | -149515 | 335132 |
