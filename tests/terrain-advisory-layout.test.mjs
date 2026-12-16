@@ -15,7 +15,7 @@ try {
   process.exit(0);
 }
 
-async function check(width, height, id) {
+async function fixture(width, height) {
   const page = await newSilentPage(browser, { viewport: { width, height } });
   await page.addInitScript(() => {
     for (const name of ['AudioContext', 'webkitAudioContext']) Object.defineProperty(window, name, { value: undefined });
@@ -29,6 +29,11 @@ async function check(width, height, id) {
     return route.fulfill({ path: fileURLToPath(new URL('..' + path, import.meta.url)), contentType: 'text/javascript' });
   });
   await page.goto('http://127.0.0.1/');
+  return page;
+}
+
+async function check(width, height, id) {
+  const page = await fixture(width, height);
   const result = await page.evaluate(async id => {
     const { createHUD } = await import('/src/ui/hud.js');
     const { shared } = await import('/src/ui/shared.js');
@@ -86,9 +91,41 @@ async function check(width, height, id) {
   await page.close();
 }
 
+async function checkChart(openBeforeTip) {
+  const page = await fixture(861, 595);
+  await page.clock.install();
+  await page.evaluate(async open => {
+    const { createHUD } = await import('/src/ui/hud.js');
+    const { shared } = await import('/src/ui/shared.js');
+    const hud = createHUD(document.body);
+    hud.setAircraft({ id: 'a320neo', spec: { category: 'airliner' } });
+    window.chart = on => {
+      shared.mapOpen = on;
+      hud.update({ position: { x: 0, y: 0, z: 0 } }, { view: 'cockpit' });
+    };
+    window.feedback = () => hud.showMessage('Rota güncellendi');
+    window.chart(open);
+  }, openBeforeTip);
+  const notice = page.locator('.gkh-toast.show');
+  await page.clock.fastForward(7100);
+  assert.equal(await notice.isVisible(), !openBeforeTip);
+  if (openBeforeTip) {
+    assert.equal(await page.evaluate(() => localStorage.getItem('gokyuzu.qualityHintSeen')), null);
+  } else {
+    await page.evaluate(() => window.chart(true));
+    assert.equal(await notice.isVisible(), false, 'tip covered the route editor');
+  }
+  await page.evaluate(() => window.feedback());
+  assert.ok(await notice.isVisible(), 'route edit feedback hidden');
+  assert.equal(await notice.textContent(), 'Rota güncellendi');
+  await page.close();
+}
+
 try {
   await check(568, 320, 'b737');
   await check(844, 390, 'a320neo');
   await check(1360, 768, 'a320neo');
+  await checkChart(true);
+  await checkChart(false);
   console.log('PASS ' + engine + ' HUD warnings, layout and chart state');
 } finally { await browser.close(); }

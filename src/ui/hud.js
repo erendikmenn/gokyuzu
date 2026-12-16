@@ -1567,10 +1567,11 @@ export function createHUD(container) {
         setTimeout(() => {
           // This first-flight tip can wait until another flight. Never replace
           // an instruction the pilot just requested, e.g. the GÖK-01 pickup.
-          if (qualityHintSeen() || toast.classList.contains('show') || chip.classList.contains('show') ||
+          if (qualityHintSeen() || shared.mapOpen || toast.classList.contains('show') || chip.classList.contains('show') ||
               !visible || paused || document.hidden) return;
           markQualityHintSeen();
           hud.showMessage(`${qualityHintText()} (${touchInsets ? '❚❚' : 'P'} → Ayarlar)`, 6500);
+          toast.classList.add('gkh-quality-tip');
         }, 7000);
       }
       def = d || null;
@@ -1608,9 +1609,16 @@ export function createHUD(container) {
       updateG(f, dt);
       camBar.update(visible);   // camera selector hook: active camera, hidden with the HUD
       updateWarnings(f, infoArg.world, now / 1000);   // the map also needs the cue with the HUD hidden
-      if (!visible) return;
       const covered = !!shared.mapOpen;
-      if (covered !== wasCovered) { wasCovered = covered; redrawAll = true; }
+      if (covered !== wasCovered) {
+        wasCovered = covered; redrawAll = true;
+        // Opening the chart mid-tip must leave its route editor unobstructed.
+        if (toast.classList.contains('gkh-quality-tip')) {
+          toast.hidden = covered;
+          if (!covered && toast.classList.contains('show')) positionTopStack();
+        }
+      }
+      if (!visible) return;
       const panels = !panelsHidden();
       if (panels !== panelsWere) { panelsWere = panels; redrawAll = true; infoTimer = 0; }
       if (signature(f) || (panels && minimap.settling)) lastChange = now;   // (a canvas drawn since then shows this state)
@@ -1696,6 +1704,8 @@ export function createHUD(container) {
       const m = str.match(/^([^:]{2,18}):\s*(.{1,24})$/);
       if (ms <= 1200 && m) { showChip(m[1], m[2], Math.max(900, ms)); return; }
       if (ms <= 1000 && str.length <= 26) { showChip(str, '', Math.max(900, ms)); return; }
+      toast.hidden = false;
+      toast.classList.remove('gkh-quality-tip');
       toast.textContent = str;
       toast.classList.add('show');
       positionTopStack();
