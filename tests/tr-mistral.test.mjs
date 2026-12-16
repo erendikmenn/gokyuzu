@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, inflateSync } from 'node:zlib';
 import { utm } from '../src/maps/tr.js';
 
 const file = name => fileURLToPath(new URL('../'+name, import.meta.url));
@@ -28,6 +28,26 @@ test('Mistral spans both surveyed centres without clearing neighbouring parcels'
   for (const tower of towers) {
     const [u, v] = utm.fwd(tower.lon, tower.lat);
     assert.ok(Math.hypot(u-east-pin.x-tower.x, north-v-pin.z-tower.z) < .12);
+  }
+});
+
+test('The physics pin contains full-depth tiles under both roofs', { skip: !built }, () => {
+  const dir = 'assets/tr/terrain/packs/pins/';
+  const pins = json(dir+'index.json');
+  for (const tower of towers) {
+    const x = tower.x+pin.x, z = tower.z+pin.z;
+    const group = pins.groups.find(({ box }) =>
+      box && x >= box[0] && z >= box[1] && x < box[0]+box[2] && z < box[1]+box[2]);
+    assert.ok(group);
+    // A neighbouring landmark can populate the right group without the
+    // fine tiles directly below the new buildings.
+    const data = inflateSync(readFileSync(file(dir+group.file)));
+    const { tiles } = JSON.parse(data.subarray(4, 4+data.readUInt32LE(0)));
+    const [u, v, side] = group.box;
+    assert.ok(tiles.some(([level, i, j]) => {
+      const n = 2**(level-pins.level), width = side/n;
+      return width === 512 && i%n === Math.floor((x-u)/width) && j%n === Math.floor((z-v)/width);
+    }), 'regenerate terrain.py pins for Mistral');
   }
 });
 
