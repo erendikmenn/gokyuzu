@@ -7,6 +7,7 @@ import shapely as sh
 from houses import records
 from common import local
 from survey import read
+from strands import strips, walks, park_plan
 from surface import kind, ROOF, TILE
 
 
@@ -39,6 +40,12 @@ def catalogue():
     for _, buildings in records():
         for b in buildings:
             add(ROOF, b['p'], (b['kind'], b['roof']['t'], b['h'], b['seed']))
+    for path in strips():
+        add('beach', path)
+    for name, path in park_plan():
+        add(name, path)
+    for line, width in walks().values():
+        add('walk', list(line.coords), width)
     return sh.STRtree(areas), shapes
 
 

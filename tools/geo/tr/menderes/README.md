@@ -111,6 +111,14 @@ outlines, orchard rows inferred from vegetation reflectance, and projected
 beach polygons. Finer parent images are downsampled from complete sibling
 sets. A building can therefore fade into its own roof colour at altitude.
 
+The OSM footways at [14 Evler](https://www.ozdere.com.tr/14-evler-sahili/),
+Çukuraltı, Sevgi Caddesi and Gümüldür guide the paving. Sand extends along
+the shoreline where only the waterline was mapped. The opening onto 1106
+Sokak, [park location](https://www.haritamap.com/yer/genclik-parki-menderes),
+[recreation area](https://menderes.bel.tr/wp-content/uploads/2024/07/Menderes-Belediyesi-2019-Idare-Faaliyet-Raporu.pdf#page=106)
+and seafront photograph inform the reconstructed Gençlik Parkı layout.
+Garden borders and pitch markings are drawn locally at bake time.
+
 ## City meshes and obstacles
 
 ```sh

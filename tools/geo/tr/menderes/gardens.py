@@ -48,12 +48,12 @@ def cover(x, z):
     for label in (STREET, ROAD, EXPRESS):
         for path, w in groups[label]:
             draw.line(local(path), fill=AVENUE if label == STREET else PALM, width=w+10, joint='curve')
-    for label in (PLAZA, 'quay', 'water', 'beach', 'pool', 'court', ROOF):
+    for label in (PLAZA, 'plaza', 'play', 'flower', 'quay', 'water', 'beach', 'pool', 'court', ROOF):
         for polygon, _ in groups[label]:
             pts = local(polygon)
             draw.polygon(pts, fill=CLOSED)
             draw.line(pts+[pts[0]], fill=CLOSED, width=6 if label == ROOF else 3, joint='curve')
-    for label in (PATH, SERVICE, STREET, ROAD, EXPRESS, RAIL):
+    for label in (PATH, SERVICE, STREET, ROAD, EXPRESS, RAIL, 'walk'):
         for path, w in groups[label]:
             draw.line(local(path), fill=CLOSED, width=w+2, joint='curve')
     return np.asarray(pic)

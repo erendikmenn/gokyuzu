@@ -3,13 +3,29 @@ import json
 import unittest
 
 from PIL import Image
+import shapely as sh
 
-from sector import TERRAIN, META
+from sector import TERRAIN, META, WORK
 from common import SIZE, X0, Z0
+from shoreline import sea
+from strands import PARK, axis, distance, strips, walks
 
 
 @unittest.skipUnless((TERRAIN/'img').exists(), 'Run albedo.py for the optical checks')
 class ImageryTest(unittest.TestCase):
+    @unittest.skipUnless((WORK/'coast.jsonl.gz').exists(), 'Run survey.py for the shoreline checks')
+    def test_walks_and_beach_fills(self):
+        fill = sh.union_all([sh.Polygon(p) for p in strips()])
+        self.assertLess(fill.intersection(sea()).area, 1.)
+        for name, (path, width) in walks().items():
+            self.assertGreater(path.distance(sea()), width*.5, name)
+        for point in [(27.04587, 38.05034), (27.07307, 38.02531), (27.09539, 38.01694)]:
+            t = axis(distance(*point))
+            self.assertTrue(sh.contains_xy(fill, *t.at(0, -5)))
+            self.assertTrue(sh.contains_xy(sea(), *t.at(0, 5)))
+        centre = sh.Point(PARK.at(0, -36))
+        self.assertLess(centre.distance(walks()['Gençlik'][0]), 1)
+
     def test_every_advertised_image(self):
         photos = json.loads(META.read_text())['photos']
         self.assertTrue(any(k[0] == 12 for k in photos))

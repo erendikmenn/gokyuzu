@@ -21,12 +21,16 @@ N = 1024
 OVER = 32
 WIDTH = N+2*OVER
 PARKS = {FOREST: (42, 77, 46, 52), ORCHARD: (99, 113, 52, 48), PARK: (102, 144, 78, 135),
-         PLAZA: (169, 166, 151, 138), 'quay': (148, 140, 121, 252)}
+         PLAZA: (169, 166, 151, 138), 'quay': (148, 140, 121, 252),
+         'lawn': (94, 136, 59, 223), 'plaza': (209, 189, 163, 238),
+         'play': (94, 131, 135, 241), 'flower': (69, 111, 65, 231)}
 STREETS = {PATH: (188, 177, 154, 139), SERVICE: (148, 144, 135, 190), STREET: (129, 128, 122, 216),
            ROAD: (98, 100, 99, 232), EXPRESS: (87, 90, 91, 246), RAIL: (102, 88, 79, 240)}
 TILE = [(161, 92, 76), (151, 81, 63), (167, 105, 81), (141, 80, 66), (177, 99, 76), (137, 86, 75)]
 FLAT = [(178, 173, 162), (145, 142, 136), (177, 168, 156), (151, 151, 143), (190, 182, 159)]
 FARM = [(179, 191, 187), (171, 182, 173), (199, 205, 194)]
+LOTS = [(100, 128, 65), (156, 155, 106), (153, 157, 109), (107, 134, 79),
+        (129, 133, 90), (155, 147, 103), (83, 116, 68)]
 
 
 @lru_cache(None)
@@ -77,12 +81,10 @@ def coast(img, groups, x, z, step, project):
     sea_mask = sea().intersection(square)
     lakes = [sh.Polygon(poly).buffer(0) for poly, _ in groups['water']]
     shapes = lakes + ([] if sea_mask.is_empty else [sea_mask])
-    if not shapes:
+    if not shapes and not groups['beach']:
         return None
-    wet = mask(shapes, (WIDTH, WIDTH), x, z, step)
-    if not sea_mask.is_empty and not wet.all():
-        # The mapped strands vary from wide sand to tiny coves tucked between
-        # rocks. The Orta foreshore is mapped only by its shoreline and road.
+    wet = mask(shapes, (WIDTH, WIDTH), x, z, step) if shapes else None
+    if groups['beach'] and (wet is None or not wet.all()):
         pad = 48
         first = int(math.floor((x-G.x)/G.dem))
         top = int(math.floor((z-G.z)/G.dem))
@@ -99,14 +101,13 @@ def coast(img, groups, x, z, step, project):
             for polygon, _ in groups['beach']:
                 paint.polygon(project(polygon), fill=255)
             east = x+px[None, :]
-            foreshore = ((east > -163000) & (east < -160965)) | ((east > -160437) & (east < -159720))
-            width = 24 + 4*np.sin(east*.012) + 2*np.sin(east*.041)
-            opacity = np.where(foreshore, np.clip((width-d)*45, 0, 233), 0)
-            opacity = np.maximum(opacity, np.asarray(sand, np.float32)*.95)
-            tone = np.clip(d/7, 0, 1)*29 + 3*np.sin(d*.51) + np.sin(.9*east+.23*px[:, None])*3
-            colour = np.clip(tone[:, :, None]+np.array([178, 156, 120], np.float32), 0, 255)
+            south = z+px[:, None]
+            opacity = np.asarray(sand.filter(ImageFilter.GaussianBlur(.61/step)), np.float32)*.94
+            streaks = 2.9*np.sin(.9*east+.23*south) + 2.1*np.cos(1.26*south-.31*east)
+            tone = np.clip(d/6, 0, 1)*34 + 3*np.sin(d*.51) + streaks
+            colour = np.clip(tone[:, :, None]+np.array([178, 158, 121], np.float32), 0, 255)
             img.paste(Image.fromarray(colour.astype('uint8')), mask=Image.fromarray(opacity.astype('uint8')))
-    return Image.fromarray((~wet).astype('uint8')*255)
+    return Image.fromarray((~wet).astype('uint8')*255) if wet is not None else None
 
 
 def dashes(draw, path, px):
@@ -125,12 +126,47 @@ def dashes(draw, path, px):
         dist = (dist+length) % period
 
 
+def pitch(pen, path, sport, step):
+    soccer = sport in ('soccer', 'football')
+    colour = (66, 128, 88, 239) if soccer else (105, 145, 139, 234)
+    pen.polygon(path, fill=colour, outline=(197, 205, 189, 247))
+    if step > 1 or len(path) != 5 or not soccer:
+        return
+    pts = np.asarray(path[:4])
+    if math.dist(*pts[:2]) < math.dist(*pts[1:3]):
+        pts = np.roll(pts, 1, axis=0)
+    centre = pts.mean(axis=0)
+    x, z = (pts[1]-pts[0])*.44, (pts[-1]-pts[0])*.432
+
+    def trace(uv):
+        pen.line([tuple(centre+x*u+z*v) for u, v in uv], fill=(227, 228, 206, 245))
+
+    trace([(-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1)])
+    trace([(0, -1), (0, 1)])
+    for d in (-1, 1):
+        trace([(d, -.53), (.64*d, -.53), (.64*d, .53), (d, .53)])
+        trace([(d, -.24), (.87*d, -.24), (.87*d, .24), (d, .24)])
+    r = math.hypot(*z)*.28
+    pen.ellipse(tuple(centre-r)+tuple(centre+r), outline=(215, 221, 207, 241))
+
+
 def streets(img, shapes, step):
     def penwidth(width):
         return max(1, round(width/step))
 
     layer = Image.new('RGBA', img.size)
     pen = ImageDraw.Draw(layer)
+    if step <= 2:
+        # Driveways and walled villa gardens sit below roads and shared parks.
+        # Keep the vegetation colour tied to the same stable house seed.
+        for path, (kind, _, _, seed) in shapes[ROOF]:
+            if kind not in ('hotel', 'house'):
+                continue
+            shade = LOTS[int(seed*len(LOTS)) % len(LOTS)]
+            pen.line(path+[path[0]], fill=(*shade, 163), width=penwidth(6+seed*5), joint='curve')
+        for path, (kind, _, _, _) in shapes[ROOF]:
+            if kind in ('hotel', 'house'):
+                pen.line(path+[path[0]], fill=(205, 195, 173, 192), width=penwidth(2.63), joint='curve')
     for key, colour in PARKS.items():
         for path, _ in shapes[key]:
             pen.polygon(path, fill=colour)
@@ -144,8 +180,10 @@ def streets(img, shapes, step):
             for p, _ in shapes[key]:
                 dashes(pen, p, step)
     for path, sport in shapes['court']:
-        paint = (66, 128, 88, 239) if sport in ('soccer', 'football') else (105, 145, 139, 234)
-        pen.polygon(path, fill=paint, outline=(193, 197, 174, 224))
+        pitch(pen, path, sport, step)
+    for path, w in shapes['walk']:
+        pen.line(path, fill=(143, 127, 105, 246), width=penwidth(w+1.4), joint='curve')
+        pen.line(path, fill=(217, 208, 186, 249), width=penwidth(w), joint='curve')
     composite(img, layer)
 
 
@@ -185,7 +223,7 @@ def direct(key):
 
     groups = nearby(x, z, size, pad=max(40, OVER*step+16))
     shapes = {k: [(project(pts), t) for pts, t in rows] for k, rows in groups.items()}
-    for k in (*PARKS, *STREETS, 'court', ROOF, 'pool'):
+    for k in (*PARKS, *STREETS, 'court', ROOF, 'pool', 'walk'):
         shapes.setdefault(k, [])
     img = ground(x0, z0, step)
     alpha = coast(img, groups, x0, z0, step, project)
