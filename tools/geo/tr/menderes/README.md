@@ -133,3 +133,12 @@ phone mip images. Blue is the strength of reflected light from shallow sand.
 WebGL and WebGPU use the same projected inset and a single depth lookup. The
 water mask itself stays in the original terrain format, including under piers.
 This is an artistic estimate from coastline distance and nearby relief.
+
+## Planting
+
+Run `python tools/geo/tr/menderes/gardens.py` and `test_gardens.py`. Forestry
+follows near-infrared reflectance, steep and dry ground receives sparser
+cover, and low-lying orchards follow the rotated planting rows. Synthetic
+planting avoids buildings, roads, pools and beaches. Each 2 km tree cell has
+two mobile variants, selected by the same rotation-byte sort in 250 m bins
+as the normal tree packs.
