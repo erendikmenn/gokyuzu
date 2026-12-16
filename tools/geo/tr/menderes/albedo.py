@@ -184,6 +184,8 @@ def streets(img, shapes, step):
     for path, w in shapes['walk']:
         pen.line(path, fill=(143, 127, 105, 246), width=penwidth(w+1.4), joint='curve')
         pen.line(path, fill=(217, 208, 186, 249), width=penwidth(w), joint='curve')
+        if step <= .5:
+            pen.line(path, fill=(184, 171, 151, 211), width=penwidth(.36), joint='curve')
     composite(img, layer)
 
 
@@ -209,7 +211,10 @@ def roofs(img, shapes, step):
                 if .5*(u+pts[i-1][0]) > centre[0]:
                     paint.polygon([pts[i-1], (u, v), centre], fill=(*(int(a*.84) for a in colour), 230))
     for path, _ in shapes['pool']:
-        paint.polygon(path, fill=(39, 154, 184, 244), outline=(211, 220, 206, 246), width=max(1, round(.65/step)))
+        if step <= 1:
+            for width, tone in [(4.7, (222, 211, 181, 213)), (1.76, (229, 226, 211, 249))]:
+                paint.line(path+[path[0]], fill=tone, width=max(1, round(width/step)), joint='curve')
+        paint.polygon(path, fill=(44, 162, 197, 251), outline=(83, 201, 214, 246), width=max(1, round(.95/step)))
     composite(img, layer)
 
 

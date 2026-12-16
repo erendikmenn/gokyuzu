@@ -106,7 +106,8 @@ def walks():
     lo, hi = distance(27.04281, 38.05169), distance(27.05328, 38.04495)
     n = round((hi-lo)/12)
     path = [axis(lo+(hi-lo)*k/n, span=15).at(0, -36.5) for k in range(n+1)]
-    result['Gençlik'] = (sh.LineString(path), 6)
+    result['Gençlik'] = (sh.LineString([(-162150.3, 331874.9), (-162171, 331901),
+                                        *path[3:], (-161231.7, 332680.8)]), 6)
     return result
 
 
