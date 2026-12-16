@@ -119,8 +119,6 @@ export async function createAirports(ctx) {
     } catch (e) { console.warn('[airports] props', meta.icao, e); }
     setupDrape(apt);
     applyQuality(apt);
-    // The initial field is already covered by the loading screen pre-warm.
-    apt.cold = !!warmup && state.started;
     group.add(apt.root);
     airports.push(apt);
     const [ox, oz] = meta.origin;
@@ -199,7 +197,13 @@ export async function createAirports(ctx) {
   async function loadField(a) {
     try {
       let apt = airports.find((x) => x.meta.icao === a.icao);
-      if (!apt) { apt = await buildCore(a.icao.toLowerCase()); await frame(); }
+      if (!apt) {
+        apt = await buildCore(a.icao.toLowerCase());
+        // The spawn field was handled by the loading screen. Queue later
+        // arrivals even if the streaming fallback timer started the load.
+        apt.cold = !!warmup;
+        await frame();
+      }
       const retry = await buildHeavy(apt);
       await frame();
       return retry;
@@ -287,16 +291,16 @@ export async function createAirports(ctx) {
         const d = Math.hypot(_cam.x - ox, _cam.z - oz);
         const R = apt.meta.radius || 3000;
         const range = R + 30000 * Math.max(0.6, Q.lod);
-        // Give incoming fields several seconds of lead time. Leave airports
-        // behind the camera alone. Visibility and collision timing stay intact.
+        // Prepare fields ahead a few kilometres early. Inside the draw
+        // radius the pilot can reveal a field instantly by looking back.
+        apt.root.visible = d < range;
         if (apt.cold && d < range + 4000) {
           const e = camera.matrixWorld.elements;
-          if ((ox - _cam.x) * e[8] + (oz - _cam.z) * e[10] <= 0) {
+          if (apt.root.visible || (ox - _cam.x) * e[8] + (oz - _cam.z) * e[10] <= 0) {
             apt.cold = false;
             warmup.enqueue(apt);
           }
         }
-        apt.root.visible = d < range;
         if (!apt.root.visible) continue;
         for (const f of apt.fixtures) {
           // fixture meshes are small: show them only when the camera is close to (some part of) the field

@@ -1,6 +1,6 @@
 // Reproduce a streaming pause on the İstanbul to Ankara departure, without
 // waiting two minutes for the turn. Local source or bundled staging preview.
-// node tools/qa/airport-entry.mjs http://127.0.0.1:8000/ [--webkit] [--night] [--max-switch-ms 100]
+// node tools/qa/airport-entry.mjs http://127.0.0.1:8000/ [--webkit] [--night] [--rear] [--max-switch-ms 100]
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 
@@ -8,6 +8,7 @@ const site = new URL(process.argv[2]);
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(site.hostname));
 const engine = process.argv.includes('--webkit') ? webkit : chromium;
 const night = process.argv.includes('--night');
+const rear = process.argv.includes('--rear');
 const threshold = process.argv.indexOf('--max-switch-ms');
 const maxSwitch = threshold < 0 ? Infinity : Number(process.argv[threshold + 1]);
 assert.ok(maxSwitch > 0, 'positive --max-switch-ms required');
@@ -27,6 +28,22 @@ try {
     await page.keyboard.press('t');
     await page.waitForFunction(() => __game.rig.cockpitReady && __game.displays.length &&
       __game.world.layers.find(l => l.airports)?.airports.some(a => a.meta.icao === 'LTFJ'), null, { timeout: 45000 });
+    if (rear) {
+      // The Atatürk field is already in draw range behind a Bosphorus
+      // departure. It must be ready before the player presses Y.
+      await page.waitForFunction(() => {
+        const field = __game.world.layers.find(l => l.airports).airports.find(a => a.meta.icao === 'LTBA');
+        const r = __game.renderer;
+        return field?.root.visible && (!r.extensions.has('KHR_parallel_shader_compile') ||
+          field.ground.children.every(m => !!r.properties.get(m.material).currentProgram));
+      }, null, { timeout: 12000 });
+      await page.keyboard.press('y');
+      await page.waitForFunction(() => __game.cameraRig.lookingBack);
+      await page.waitForTimeout(1000);
+      await page.keyboard.press('y');
+      await page.waitForFunction(() => !__game.cameraRig.lookingBack);
+      await page.waitForTimeout(900);
+    }
     const start = await page.evaluate(() => {
       const g = __game, r = g.renderer;
       const field = g.world.layers.find(l => l.airports).airports.find(a => a.meta.icao === 'LTFJ');
