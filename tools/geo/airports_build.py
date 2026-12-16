@@ -856,7 +856,9 @@ class Airport:
                  'poly': [[round(x - self.origin[0], 2), round(z - self.origin[1], 2)] for x, z in list(p.exterior.coords)[:-1]],
                  'holes': [[[round(x - self.origin[0], 2), round(z - self.origin[1], 2)] for x, z in list(r.coords)[:-1]] for r in p.interiors]}
             # oriented bounding box: [cx, cz, L (long side), W, heading of the long axis (deg)]
-            mrr = p.minimum_rotated_rectangle
+            # Axis-aligned rectangles are already minimal. GEOS can emit
+            # divide-by-zero warnings for a vertical edge in oriented_envelope.
+            mrr = p if len(p.exterior.coords) == 5 and p.equals(p.envelope) else p.minimum_rotated_rectangle
             cc = list(mrr.exterior.coords)[:4]
             e0 = np.subtract(cc[1], cc[0]); e1 = np.subtract(cc[2], cc[1])
             if np.linalg.norm(e1) > np.linalg.norm(e0):
