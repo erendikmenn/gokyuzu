@@ -4,13 +4,14 @@
 //        --keys "0:Digit9:300,12:KeyG:100,20:KeyT:100"   (at t seconds after ready: key code : hold ms)
 //        [--log 1] (seconds between state logs) [--view cockpit] (press KeyT once at start)
 import { chromium } from 'playwright';
+import { newAudioProbePage } from '../qa/silent-page.mjs';
 import fs from 'node:fs';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
 const ac = opt('ac', 'f16'), out = opt('out', 'game.wav'), secs = Number(opt('secs', 30));
-const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const browser = await chromium.launch({ args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const page = await newAudioProbePage(browser, { viewport: { width: 1280, height: 720 } });
 const problems = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') problems.push(`[${m.type()}] ${m.text()}`); });
 page.on('pageerror', (e) => problems.push(`[pageerror] ${e.message}`));

@@ -6,6 +6,7 @@
 // Usage: node tools/audio/alertprobe.mjs --ac a320neo [--only name,name] [--out results.json] [--record]
 //   --record merges the pass/fail summary into tools/audio/research/alertprobe.json (shown on dev/sesler.html)
 import { chromium } from 'playwright';
+import { newAudioProbePage } from '../qa/silent-page.mjs';
 import fs from 'node:fs';
 
 const args = process.argv.slice(2);
@@ -182,8 +183,8 @@ const category = { a320neo: 'airliner', b737: 'airliner', f16: 'fighter', f22: '
 const scenarios = (category === 'airliner' ? S.airliner(ac, ac === 'a320neo') : category === 'fighter' ? S.fighter(ac) : S.helicopter())
   .filter((s) => !only || only.some((o) => s.name.includes(o)));
 
-const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const browser = await chromium.launch({ args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+const page = await newAudioProbePage(browser, { viewport: { width: 1280, height: 720 } });
 const problems = [];
 page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /audio/i.test(m.text()))) problems.push(`[${m.type()}] ${m.text()}`); });
 page.on('pageerror', (e) => problems.push(`[pageerror] ${e.message}`));

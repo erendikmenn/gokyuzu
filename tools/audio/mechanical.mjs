@@ -1,6 +1,7 @@
 // Run against an unbundled local game server. This uses decoded aircraft SFX
 // and browser AudioContexts. Each case has a fresh settings store.
 import { chromium, webkit, devices } from 'playwright';
+import { newAudioProbePage } from '../qa/silent-page.mjs';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
@@ -12,10 +13,10 @@ const phone = args.includes('--phone');
 const planes = opt('--planes', 'a320neo,b737').split(',');
 const out = opt('--out', '');
 const results = [];
-const browser = await ({ chromium, webkit })[engine].launch();
+const browser = await ({ chromium, webkit })[engine].launch(engine === 'chromium' ? { args: ['--mute-audio'] } : {});
 try {
   for (const id of planes) {
-    const page = await browser.newPage(phone ? { ...devices['iPhone 13'], viewport: { width: 844, height: 390 } } : {});
+    const page = await newAudioProbePage(browser, phone ? { ...devices['iPhone 13'], viewport: { width: 844, height: 390 } } : {});
     const errors = [];
     // On the phone this download occurs on demand. Hold the first short
     // effect across a mute + unmute, well inside the normal late cutoff.
@@ -29,18 +30,6 @@ try {
       '<button>Start</button><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>' }));
     await page.goto(target);
     await page.evaluate(async (plane) => {
-      // Leave the audio graph intact for measurement. Feed the browser a silent
-      // output so the test does not play over the user's own sounds.
-      const connect = AudioNode.prototype.connect;
-      AudioNode.prototype.connect = function (to, ...rest) {
-        if (to === this.context.destination) {
-          const silent = this.context.createGain();
-          silent.gain.value = 0;
-          connect.call(silent, to);
-          to = silent;
-        }
-        return connect.call(this, to, ...rest);
-      };
       // Trace actual decoded buffers reaching start(), including cold mobile
       // loops and sounds that arrived after a reset, mute or pause.
       const files = new WeakMap(), buffers = new WeakMap();
