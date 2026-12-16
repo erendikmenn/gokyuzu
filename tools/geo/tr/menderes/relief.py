@@ -5,6 +5,7 @@ to the L7 edge at z=319488. South of this edge the margin is feathered onto the
 old grid so adjacent branches meet at every shared vertex.
 """
 from functools import lru_cache
+from shutil import copyfile
 
 import numpy as np
 from rasterio import Affine
@@ -114,6 +115,8 @@ def bake():
     feather(h, water)
     h.flush()
     water.flush()
+    # Start each grading pass from the same unaltered samples.
+    copyfile(G.path('height'), G.path('original-height'))
     rgba = G.array('rgb', 'r+')
     # Prepare a consistent alpha at the pixel centres. Beach tiles are
     # rasterised again from the same polygon at their final texel scale.

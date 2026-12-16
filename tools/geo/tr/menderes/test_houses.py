@@ -8,9 +8,22 @@ from houses import duplicate_mask, RECORDS, records, legacy
 from shoreline import sea
 from estates import FRAMES, plan
 from features import catalogue
+from earthworks import sample, G, NORTH
 
 
 class FootprintTest(unittest.TestCase):
+    @unittest.skipUnless((RECORDS/'index.json').exists() and G.path('original-height').exists(),
+                         'Run relief.py, houses.py and earthworks.py for the grading test')
+    def test_roofs_stay_above_slopes(self):
+        items = [r for _, tile in records() for r in tile if r['a'][1] > NORTH]
+        heights = G.array('height')
+        anchors = sample(heights, [r['a'] for r in items])
+        edges = sample(heights, [p for r in items for p in r['p']])
+        lengths = [len(r['p']) for r in items]
+        tops = np.repeat(anchors + np.asarray([r['h'] for r in items]), lengths)
+        self.assertTrue(np.all(tops > edges+.15))
+        unchanged = G.array('original-height')
+        np.testing.assert_array_equal(heights[:4097:7, ::5], unchanged[:4097:7, ::5])
     def test_priority_and_road_suppression(self):
         shapes = np.array([sh.box(0, 0, 10, 10), sh.box(5, 2, 11, 12), sh.box(10, 0, 16, 8),
                            sh.box(20, 0, 25, 10), sh.box(40, 0, 45, 7)])

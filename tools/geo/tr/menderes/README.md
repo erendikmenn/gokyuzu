@@ -56,8 +56,6 @@ for visual cues only. No photographs from these pages are shipped with the game.
 
 ```sh
 python tools/geo/tr/menderes/relief.py
-python tools/geo/tr/menderes/pyramid.py
-python tools/geo/tr/menderes/test_relief.py
 ```
 
 Start from the regional terrain index and the aligned regional height arrays.
@@ -74,6 +72,9 @@ are useful visual checks. Heights and marine shading are for the game only.
 
 ```sh
 python tools/geo/tr/menderes/houses.py
+python tools/geo/tr/menderes/earthworks.py
+python tools/geo/tr/menderes/pyramid.py
+python tools/geo/tr/menderes/test_relief.py
 python tools/geo/tr/menderes/test_houses.py
 ```
 
@@ -83,6 +84,11 @@ new homes share cells with older airport-area blocks. The local bake rejects
 conflicting, low-confidence or wet footprints. Untagged heights, roof shapes
 and colours are inferred. This is scenery for a flight game, with one
 approximate additional hall at the Cumhuriyet school courtyard.
+
+Run the grading pass after the house records and before building the terrain
+tree. It starts each time from the same ungraded height array. Shallow pads
+soften the steepest slopes immediately below buildings, courts and pools.
+The water mask and original airport elevation grid remain unchanged.
 
 The façades and silhouettes use public views of the
 [Orta](https://camiler.org/izmir/menderes/ozdere-orta-mahallesi-cami),
