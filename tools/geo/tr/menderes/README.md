@@ -106,6 +106,9 @@ After `houses.py`, run `python tools/geo/tr/menderes/pins.py` and repeat
 buildings and shore, plus the path to the common ancestors. Mobile and desktop
 prefetch these cells within 5.5 km. A visible city tile can request its own
 group earlier through the existing placement queue. Airport groups stay intact.
+The one short-range edge pack covers previously uncovered leaves next to
+LTBJ. These share a single chain of ancestors and use a 2.4 km radius. The
+placement test checks every corner against the streamed triangle elevations.
 
 ## Surface colour
 

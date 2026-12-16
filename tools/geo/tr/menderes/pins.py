@@ -29,7 +29,15 @@ def select():
     current = json.loads((old/'packs/pins/index.json').read_text())
     if current['level'] != LEVEL:
         raise ValueError('Pin group depth changed')
-    protected = {tuple(g['box']) for g in current['groups'] if 'box' in g}
+    protected = set()
+    for g in current['groups']:
+        if 'box' not in g:
+            continue
+        x, z, side = g['box']
+        if z+side <= 307200 or z >= 309248 or x+side < -160000 or x > -151000:
+            continue
+        header, _ = terrain.read_pins(old/'packs/pins'/g['file'])
+        protected.update(map(tuple, header['tiles']))
     index = json.loads((old/'index.json').read_text())
     nodes = {tuple(row[:3]): row for d in (index, json.loads(META.read_text())) for row in d['nodes']}
     cells = defaultdict(set)
@@ -38,18 +46,23 @@ def select():
         if level < LEVEL or r[3]:
             continue
         x, z, s = bounds(*key)
-        if z < 309248 or not -172032 <= x <= -144000:
+        if z < 307200 or not -172032 <= x <= -144000:
             continue
-        extra = level-LEVEL
-        cell = i >> extra, j >> extra
-        if bounds(LEVEL, *cell) in protected:
+        if key in protected:
             continue
+        # The northern town shares two cells with the airport stream. Keep
+        # those packs intact and find the uncovered leaves in 1 km subcells.
+        depth = 10 if z < 309248 else LEVEL
+        if depth > level:
+            continue
+        extra = level-depth
+        cell = depth, i >> extra, j >> extra
         pad = 64
         square = sh.box(x-pad, z-pad, x+s+pad, z+s+pad)
         if len(tree.query(square)) == 0 and not coast.intersects(square):
             continue
-        for depth in range(4, level+1):
-            cells[cell].add((depth, i >> (level-depth), j >> (level-depth)))
+        for d in range(4, level+1):
+            cells[cell].add((d, i >> (level-d), j >> (level-d)))
     return cells
 
 
@@ -71,13 +84,26 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
     added = []
     cells = select()
+    # The narrow airport-side strip shares nearly all ancestors. Send it in a
+    # single short-range request instead of repeating the same chain seven times.
+    edge = set()
+    groups = []
+    for (depth, i, j), tiles in sorted(cells.items()):
+        if depth == LEVEL:
+            groups.append((f'menderes_{i}_{j}', list(bounds(depth, i, j)), RADIUS, tiles))
+        else:
+            edge.update(tiles)
+    if edge:
+        leaves = [bounds(*k) for k in edge if k[0] >= 11]
+        x, z = min(a for a, _, _ in leaves), min(b for _, b, _ in leaves)
+        span = max(max(a-x, b-z)+s for a, b, s in leaves)
+        groups.append(('menderes_edge', [x, z, span], 2400, edge))
     with settings(terrain, source=district_source):
-        for (i, j), tiles in sorted(cells.items()):
-            name = f'menderes_{i}_{j}'
+        for name, box, radius, tiles in groups:
             data = encode(sorted(tiles))
             (folder/(name+'.bin')).write_bytes(data)
             added.append(dict(key=name, file=name+'.bin', tiles=len(tiles), bytes=len(data),
-                              box=list(bounds(LEVEL, i, j)), loadRadius=RADIUS))
+                              box=box, loadRadius=radius))
     dump(WORK/'pins.json', added)
     print(len(added), 'local cells,', round(sum(r['bytes'] for r in added)/1e6, 2), 'MB')
 

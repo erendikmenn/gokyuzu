@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 from sector import DELTA, SIZE, X, Z, WORK
-from common import OUT, local
+from common import OUT, SIZE as ROOT_SIZE, X0, Z0, local
 from pyramid import META, bounds, group_path, preserve_siblings
 from relief import G, NORTH, IZM
 from rasters import BASE
@@ -80,6 +80,50 @@ class ReliefTest(unittest.TestCase):
             for level, i, j in keys:
                 if level > 4:
                     self.assertIn((level-1, i//2, j//2), keys)
+
+    @unittest.skipUnless((WORK/'pins.json').exists(), 'Run pins.py for the rendered triangle check')
+    def test_all_roofs_above_streamed_ground(self):
+        # Decode both sources exactly as loadPinPack() and use the diagonal
+        # split from terrain-sampler.js rather than a bilinear approximation.
+        samples = {}
+        for root, groups in [(WORK, json.loads((WORK/'pins.json').read_text())),
+                             (OUT, json.loads((OUT/'terrain/packs/pins/index.json').read_text())['groups'])]:
+            folder = (DELTA if root == WORK else root)/'terrain/packs/pins'
+            for g in groups:
+                x, z, size = g.get('box', (0, 0, 0))
+                if z+size <= 307200 or z > 344064 or x+size < -172032 or x > -144000:
+                    continue
+                head, buf = read_pins(folder/g['file'])
+                for k, key in enumerate(head['tiles']):
+                    offset = k*(67*67*2+562)
+                    r = np.frombuffer(buf, '<i2', 67*67, offset).reshape(67, 67)
+                    tile = r.cumsum(0).cumsum(1)*head['q']
+                    existing = samples.setdefault(tuple(key), tile)
+                    np.testing.assert_array_equal(existing, tile)
+
+        def height(x, z):
+            for level in (12, 11, 10):
+                side = ROOT_SIZE >> level
+                i, u = divmod(x-X0, side)
+                j, v = divmod(z-Z0, side)
+                h = samples.get((level, i, j))
+                if h is None:
+                    continue
+                a, u = divmod(64*u/side, 1)
+                b, v = divmod(64*v/side, 1)
+                a, b = int(a)+1, int(b)+1
+                h00, h10 = h[b, a:a+2]
+                h01, h11 = h[b+1, a:a+2]
+                if v >= u:
+                    return h00 + v*(h01-h00) + u*(h11-h01)
+                return h00 + u*(h10-h00) + v*(h11-h10)
+            self.fail(f'Missing the local sample under {(x, z)}')
+
+        directory = WORK/'houses'
+        for i, j in json.loads((directory/'index.json').read_text()):
+            for b in json.loads((directory/f'{i}_{j}.json').read_text()):
+                top = height(*b['a']) + b['h']
+                self.assertGreater(top, max(height(*p) for p in b['p'])+.05, b['id'])
 
 
 if __name__ == '__main__':
