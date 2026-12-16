@@ -615,6 +615,12 @@ const rigView = {
  * arrives (a LOD stand-in hands it over to the full rig at the swap). Returns the load promise (null when deferred).
  */
 function setupCockpit(def) {
+  // The full rig may supersede a stand-in while the same aircraft is
+  // recovering its connection. Only the newest request may arm a retry.
+  const request = state.cockpitRequest = (state.cockpitRequest || 0) + 1;
+  state.cockpitFailed = false;
+  let failures = 0;
+  const pending = () => request === state.cockpitRequest && state.def === def && !state.halted && !state.rig?.cockpitReady;
   const loadCockpit = async () => {
     const airliner = def.category === 'airliner';
     const warm = airliner && quality.lazyCockpit && state.readyAt && !backend.isNode;
@@ -656,7 +662,20 @@ function setupCockpit(def) {
       if (pending.length) window.requestIdleCallback(prime);
     }
   };
-  const load = () => loadCockpit().catch((e) => console.warn('[app] cockpit', e));
+  const load = () => loadCockpit().catch((e) => {
+    if (!pending()) return;
+    console.warn('[app] cockpit', e);
+    const transient = isNetworkError(e);
+    state.cockpitFailed = !transient;
+    if (cameraRig.view === 'cockpit' && state.readyAt)
+      hud.showMessage(transient ? 'Bağlantı kesildi. Kokpit yeniden yüklenecek.' : 'Kokpit yüklenemedi.', 2600);
+    // The loader already retried short failures. Return control immediately,
+    // including on direct cockpit starts. The render loop consumes this
+    // callback only while the pilot is looking through the cockpit camera.
+    if (transient) setTimeout(() => {
+      if (pending()) state.loadCockpit = load;
+    }, retryDelay(++failures));
+  });
   // robustness hook: memory-limited devices (quality.lazyCockpit) fetch it only when the cockpit view is first entered
   if (quality.lazyCockpit && cameraRig.view !== 'cockpit') {
     state.loadCockpit = load;
@@ -1186,7 +1205,8 @@ input.on('view', () => hud.showMessage(cameraRig.toggleView(), 1000));
 input.on('cameraSelect', (id) => hud.showMessage(cameraRig.select(id), 1200));
 // the detailed cockpit may still be streaming when the player first switches to it
 for (const a of ['camera', 'cameraPrev', 'view', 'cameraSelect']) input.on(a, () => {
-  if (cameraRig.view === 'cockpit' && state.rig && state.rig.cockpitReady === false) hud.showMessage('Kokpit yükleniyor…', 1500);
+  if (cameraRig.view === 'cockpit' && state.rig && state.rig.cockpitReady === false)
+    hud.showMessage(state.cockpitFailed ? 'Kokpit yüklenemedi.' : 'Kokpit yükleniyor…', 1500);
 });
 input.on('lookBack', () => cameraRig.lookBack(true));
 input.on('reset', () => { if (state.flight && (!state.online || state.online.canReset())) { resetFlight(); hud.showMessage('Yeniden başlatıldı', 1000); } });
