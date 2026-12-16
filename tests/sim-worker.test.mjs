@@ -369,7 +369,9 @@ const TEST_WORLD = (waterX) => ({ module: new URL('./sim-worker-world.mjs', impo
 // runs re-recorded after the physics audit fixes (docs/flight/fizik-denetimi.md: ground effect, sideslip drag, AB fuel,
 // rudder roll sign / 737 Cnb, tail-first touchdown); the helicopter's are unchanged
 const BASE_HASHES = {
-  'a320neo ground': '7c82ce62bac5', 'a320neo air': 'f96e32501457', 'b737 ground': '385f64c4b3b2', 'b737 air': '829b92468b5e',
+  // Airborne airliners engage HDG at tick 1200. Re-recorded with automatic descent spoilers:
+  // current and previous traces are identical up to first deployment (ticks 1800 and 2340 respectively).
+  'a320neo ground': '7c82ce62bac5', 'a320neo air': 'cbd23564b256', 'b737 ground': '385f64c4b3b2', 'b737 air': 'ee1ace7c6c43',
   'f16 ground': '41c7bc1ff8ce', 'f16 air': '8a964c3cbc73', 'f22 ground': '5d9228918963', 'f22 air': 'fcf11768267b',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
   // NF-5A (JS = WASM), re-recorded with the main gear 0.65 m aft and the tail point at the nozzle lip (tests/nf5-tail.test.mjs)
