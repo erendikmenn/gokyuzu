@@ -144,6 +144,52 @@ def cyl_on(acc, fr, cx, cy, r0, r1, z0, z1, n, uv_side, uv_top=None, want_top=No
     acc.poly(ring1, uv_top if uv_top is not None else [uv_side] * n, want=fr.N)
 
 
+def turned(acc, fr, x, y, profile, uv, n=16, grip=False, cap=True):
+    """Lathed trim on a panel. A hollow rim leaves the atlas dial visible."""
+    previous = None
+    for r, z in profile:
+        ring = []
+        for i in range(n):
+            a = math.tau * i / n
+            d = r * (0.91 if grip and i % 2 else 1.0)
+            ring.append(fr.p(x + math.cos(a) * d, y + math.sin(a) * d, z))
+        if previous:
+            for i in range(n):
+                j = (i + 1) % n
+                radial = (ring[i] + ring[j]) * 0.5 - fr.p(x, y, z)
+                normal = radial * ((z - z0) / r) + fr.N * (r0 - r)
+                acc.poly([previous[i], previous[j], ring[j], ring[i]], [uv] * 4, want=normal)
+        previous, r0, z0 = ring, r, z
+    if cap:
+        acc.poly(previous, [uv] * n, want=fr.N)
+
+
+def display_bezel(acc, fr, name, it):
+    """A chamfered case with an open, sloping inner rebate. The original
+    tall top rail overlapped the first line of the live display from above."""
+    x, y, w, h = it['x'], it['y'], it['w'], it['h']
+    if it['kind'] == 'du':
+        profile = [(0, 0, .006), (.001, .007, .005), (.0028, .009, .004),
+                   (.009, .009, .003), (.0128, .004, .001), (.0128, 0, .001)]
+    else:
+        profile = [(0, 0, .004), (.001, .006, .003), (.003, .0065, .002),
+                   (.005, .004, .001), (.005, 0, .001)]
+    prev = None
+    for inset, z, radius in profile:
+        l, t, r, b = x + inset, y + inset, x + w - inset, y + h - inset
+        corners = [(l + radius, t), (r - radius, t), (r, t + radius), (r, b - radius),
+                   (r - radius, b), (l + radius, b), (l, b - radius), (l, t + radius)]
+        pts = [fr.p(u, v, z) for u, v in corners]
+        tex = [auv(name, u, v) for u, v in corners]
+        if prev:
+            for i in range(8):
+                j = (i + 1) % 8
+                radial = (pts[i] + pts[j]) * 0.5 - fr.p(x + w / 2, y + h / 2, z)
+                acc.poly([prev[i], prev[j], pts[j], pts[i]], [uv[i], uv[j], tex[j], tex[i]],
+                         want=radial * (z - z0) + fr.N * (inset - inset0))
+        prev, uv, z0, inset0 = pts, tex, z, inset
+
+
 # ================================================================================================ panels
 
 def panel_base(pn, acc, atlas):
@@ -206,23 +252,20 @@ def panel_items(pn, acc, small, atlas):
         elif k == 'clock':
             prism(acc, fr, name, it['x'], it['y'], it['w'], it['h'], 0.0, 0.007, SW_BEZEL, inset=0.001, atlas=atlas)
         elif k == 'bezel':
-            x, y, w, h = it['x'], it['y'], it['w'], it['h']
-            t = 0.0160 if it['kind'] == 'du' else 0.008
-            d = 0.012 if it['kind'] == 'du' else 0.008
-            bars = ((x, y, w, t), (x, y + h - t - 0.002, w, t + 0.002), (x, y + t, t, h - 2 * t - 0.002),
-                    (x + w - t, y + t, t, h - 2 * t - 0.002))
-            for (bx, by, bw, bh) in bars:
-                prism(acc, fr, name, bx, by, bw, bh, 0.0, d, SW_BEZEL, inset=0.0008, atlas=atlas)
+            display_bezel(acc, fr, name, it)
         elif k == 'lcd':
-            pass
+            prism(acc, fr, name, it['x'], it['y'], it['w'], it['h'], 0, 0.0016, SW_BLACK,
+                  inset=0.00025, atlas=atlas)
         elif k == 'knob':
             knob(fr, it, small, name, atlas)
         elif k == 'tog':
             toggle(fr, it, small)
-        elif k == 'gauge':
-            cyl_on(small['frame'], fr, it['x'], it['y'], it['r'] * 1.02, it['r'] * 0.98, 0.0, 0.006, 24,
-                   swatch_uv(atlas, SW_BEZEL))
-            # glass-less rim only: the dial stays the painted atlas face
+        elif k in ('gauge', 'grille'):
+            r = it['r']
+            lip = .005 if k == 'gauge' else .0028
+            turned(small['frame'], fr, it['x'], it['y'],
+                   [(r + .002, 0), (r + .001, lip), (r - .002, lip), (r - .003, .001)],
+                   swatch_uv(atlas, SW_BEZEL), n=28, cap=False)
         elif k == 'master':
             master_switch(fr, it, small)
         elif k == 'parkbrk':
@@ -240,12 +283,14 @@ def knob(fr, it, small, pname, atlas):
         prism(small['knob_lt'], fr, pname, x - Wd, y - L, 2 * Wd, 2 * L, 0.004, 0.015, SW_BLACK, inset=0.0008, top_uv=False, atlas=atlas)
         prism(small['knob'], fr, pname, x - 0.0006, y - L + 0.0015, 0.0012, L * 0.9, 0.015, 0.0156, SW_BLACK, top_uv=False, atlas=atlas)
     elif st == 'big':
-        cyl_on(small['knob'], fr, x, y, r * 1.08, r * 1.02, 0.0, 0.004, 32, su)
-        cyl_on(small['knob_lt'], fr, x, y, r * 0.98, r * 0.92, 0.004, 0.019, 32, su)
-        cyl_on(small['knob'], fr, x, y, r * 0.45, r * 0.42, 0.019, 0.0200, 20, su)
+        turned(small['knob'], fr, x, y, [(r * 1.1, 0), (r, .003), (r * .68, .004), (r * .64, .010)], su)
+        turned(small['knob_lt'], fr, x, y, [(r * .8, .008), (r, .010), (r, .020),
+                                              (r * .84, .022)], su, n=32, grip=True)
+        turned(small['frame'], fr, x, y, [(r * .56, .0215), (r * .48, .0227)], su)
+        turned(small['knob'], fr, x, y, [(r * .4, .0225), (r * .4, .023)], su)
     elif st == 'dual':
-        cyl_on(small['knob'], fr, x, y, r * 1.1, r * 1.05, 0.0, 0.006, 24, su)
-        cyl_on(small['knob_lt'], fr, x, y, r * 0.62, r * 0.58, 0.006, 0.016, 20, su)
+        turned(small['knob'], fr, x, y, [(r * 1.1, 0), (r, .006), (r * .9, .007)], su, n=24, grip=True)
+        turned(small['knob_lt'], fr, x, y, [(r * .58, .006), (r * .69, .015), (r * .54, .016)], su, n=16)
     elif st == 'small':
         cyl_on(small['knob'], fr, x, y, r, r * 0.92, 0.0, 0.007, 14, su)
     else:   # round

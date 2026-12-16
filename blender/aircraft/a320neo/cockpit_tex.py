@@ -14,6 +14,7 @@ import math
 import os
 import sys
 import numpy as np
+from zlib import crc32
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
 
@@ -71,20 +72,23 @@ class Painter:
     def text(self, x, y, s, size, col, anchor='mm', emit=0.0, spec=F_LEG, fit=None):
         if not s:
             return
-        f = font(spec, size * self.PX * 1.32)
-        if fit is not None:
-            tw = f.getlength(s) / self.PX
-            if tw > fit:
-                f = font(spec, size * self.PX * 1.32 * fit / tw)
         lines = s.split('\n')
         if len(lines) > 1:
             lh = size * 1.12
             for i, ln in enumerate(lines):
                 self.text(x, y + (i - (len(lines) - 1) / 2) * lh, ln, size, col, anchor, emit, spec, fit)
             return
+        f = font(spec, size * self.PX * 1.43)
+        if fit is not None:
+            tw = f.getlength(s) / self.PX
+            if tw > fit:
+                f = font(spec, size * self.PX * 1.43 * fit / tw)
         self.d.text(self.P(x, y), s, font=f, fill=col, anchor=anchor)
         if emit > 0:
-            self.de.text(self.P(x, y), s, font=f, fill=tuple(int(v * emit) for v in col), anchor=anchor)
+            # Printed legends are warm backlit cut-outs. LCDs and illuminated
+            # annunciators use their own colours at full brightness.
+            rgb = (225, 134, 52) if emit <= .1 else tuple(int(v * emit) for v in col)
+            self.de.text(self.P(x, y), s, font=f, fill=rgb, anchor=anchor)
 
     def raise_rect(self, x, y, w, h, v=255):
         self.dr.rectangle(self.box(x, y, w, h), fill=v)
@@ -151,17 +155,28 @@ def is_seg(s):
 
 
 # ------------------------------------------------------------------------------------------------ item painters
+def fastener(p, x, y, r=.0028, dark=False):
+    """Dished metal quarter-turn fastener with a relieved slot."""
+    d = p.d
+    for dx, dy, scale, fill in ((.0003, .0005, 1.38, (25, 29, 34)), (0, 0, 1.12, (15, 19, 25)),
+                                 (0, 0, 1, (109, 116, 126) if dark else (156, 161, 163))):
+        a = scale * r
+        d.ellipse(p.box(x - a + dx, y - a + dy, 2 * a, 2 * a), fill=fill)
+    d.arc(p.box(x - r, y - r, 2 * r, 2 * r), 169, 304, fill=(218, 218, 210), width=p.L(.00065))
+    phase = 31 * x + 77 * y
+    dx, dy = .77 * r * math.cos(phase), .77 * r * math.sin(phase)
+    d.line([p.P(x - dx, y - dy), p.P(x + dx, y + dy)], fill=(19, 21, 22), width=p.L(.00095))
+
+
 def paint_plate(p, it):
     x, y, w, h = it['x'], it['y'], it['w'], it['h']
-    lw = p.L(0.0016)
-    p.d.rectangle(p.box(x, y, w, h), outline=(30, 34, 40), width=lw)
-    p.d.line([p.P(x + 0.0012, y + 0.0012), p.P(x + w - 0.0012, y + 0.0012)], fill=(128, 140, 154), width=max(1, lw // 2))
+    p.d.rounded_rectangle(p.box(x, y, w, h), radius=p.L(.003), outline=(22, 27, 32), width=p.L(.0017))
+    p.d.line([p.P(x + .002, y + h - .002), p.P(x + .002, y + .002), p.P(x + w - .002, y + .002)],
+             fill=(165, 175, 182), width=p.L(.00075))
     if it.get('screws', True) and w > 0.03 and h > 0.02:
         for sx, sy in ((x + 0.0045, y + 0.0045), (x + w - 0.0045, y + 0.0045), (x + 0.0045, y + h - 0.0045),
                        (x + w - 0.0045, y + h - 0.0045)):
-            r = 0.0021
-            p.d.ellipse(p.box(sx - r, sy - r, 2 * r, 2 * r), fill=(150, 158, 168), outline=(70, 76, 84), width=max(1, lw // 2))
-            p.d.line([p.P(sx - r * 0.7, sy), p.P(sx + r * 0.7, sy)], fill=(60, 64, 70), width=max(1, lw // 2))
+            fastener(p, sx, sy, .00255)
 
 
 def paint_title(p, it):
@@ -188,7 +203,7 @@ def cap_legend(p, x, y, w, h, leg, where, bars=False):
         p.d.rectangle(p.box(x + w * 0.22, y + h * 0.14, w * 0.56, h * 0.13), fill=bc)
         if lit:
             p.de.rectangle(p.box(x + w * 0.22, y + h * 0.14, w * 0.56, h * 0.13), fill=bc)
-        p.text(x + w / 2, y + h * 0.63, s, min(h * 0.36, 0.0036), (214, 216, 218), emit=0.08, fit=w * 0.86)
+        p.text(x + w / 2, y + h * 0.63, s, min(h * 0.38, 0.0042), (236, 237, 231), emit=0.08, fit=w * 0.86)
         return
     cy = {'up': y + h * 0.29, 'lo': y + h * 0.71, 'mid': y + h * 0.5}[where]
     size = min(h * (0.24 if where != 'mid' else 0.30), 0.0040)
@@ -246,7 +261,19 @@ def paint_knob(p, it):
     x, y, r, style = it['x'], it['y'], it['r'], it['style']
     pos = it.get('pos') or []
     arc = it.get('arc', 2.2)
-    lw = p.L(0.0006)
+    lw = p.L(0.0008)
+    if style in ('dual', 'big', 'bar', 'round'):
+        ring = r * 1.32
+        bounds = p.box(x - ring, y - ring, ring * 2, ring * 2)
+        p.d.arc(bounds, 123, 417, fill=(218, 222, 220), width=lw)
+        p.de.arc(bounds, 123, 417, fill=(252, 151, 46), width=p.L(.0013))
+        if style == 'big':
+            for i in range(15):
+                theta = math.radians(130 + i * 20)
+                u, v = math.cos(theta) * ring, math.sin(theta) * ring
+                seg = [p.P(x + u, y + v), p.P(x + u * 1.17, y + v * 1.17)]
+                p.d.line(seg, fill=(180, 187, 190), width=lw)
+                p.de.line(seg, fill=(180, 98, 30), width=lw)
     if pos:
         n = len(pos)
         for i, lab in enumerate(pos):
@@ -300,8 +327,17 @@ def paint_lcd(p, it):
 def paint_bezel(p, it):
     x, y, w, h, kind = it['x'], it['y'], it['w'], it['h'], it['kind']
     rad = p.L(0.006 if kind == 'du' else 0.004)
-    p.d.rounded_rectangle(p.box(x, y, w, h), radius=rad, fill=(38, 41, 46), outline=(20, 22, 25), width=p.L(0.0008))
-    p.d.rounded_rectangle(p.box(x + 0.0035, y + 0.0035, w - 0.007, h - 0.007), radius=rad, fill=(30, 33, 37))
+    p.d.rounded_rectangle(p.box(x, y, w, h), radius=rad, fill=(30, 33, 37), outline=(14, 17, 22), width=p.L(.0015))
+    p.d.rounded_rectangle(p.box(x + .002, y + .002, w - .004, h - .004), radius=rad,
+                          outline=(77, 83, 90), width=p.L(.0008))
+    if kind == 'du':
+        p.d.rounded_rectangle(p.box(x + .010, y + .010, w - .020, h - .020), radius=p.L(.003),
+                              fill=(5, 7, 9), outline=(12, 16, 20), width=p.L(.0018))
+        for u in (x + .0065, x + w - .0065):
+            for v in (y + .0065, y + h - .0065):
+                fastener(p, u, v, .0027, dark=True)
+        p.d.line([p.P(x + .016, y + h - .006), p.P(x + w - .016, y + h - .006)],
+                 fill=(54, 57, 61), width=p.L(.00085))
     if kind == 'isis':
         for i, lab in enumerate(('BUGS', 'LS')):
             p.text(x + w * (0.30 + 0.40 * i), y + 0.0035, lab, 0.0024, CL.WHITE)
@@ -343,7 +379,8 @@ def paint_sq(p, it):
         lines = [t for t in it['text'] if t]
         for i, t in enumerate(lines):
             cy = y + h * (0.5 + (i - (len(lines) - 1) / 2) * 0.30)
-            p.text(x + w / 2, cy, t, min(h * 0.22, 0.0036), col if it['lit'] else dim(col, 0.34), emit=1.0 if it['lit'] else 0,
+            ink = tuple(min(255, int(channel * .57 + 38)) for channel in col)
+            p.text(x + w / 2, cy, t, min(h * 0.22, 0.0044), col if it['lit'] else ink, emit=1.0 if it['lit'] else 0,
                    fit=w * 0.84)
     p.raise_rect(x, y, w, h)
 
@@ -367,14 +404,18 @@ def paint_placard(p, it):
 
 def paint_grille(p, it):
     x, y, r = it['x'], it['y'], it['r']
-    p.d.ellipse(p.box(x - r, y - r, 2 * r, 2 * r), fill=(44, 48, 54), outline=(28, 30, 34), width=p.L(0.001))
-    st = 0.0036
+    p.d.ellipse(p.box(x - r, y - r, 2 * r, 2 * r), fill=(83, 95, 107), outline=(27, 32, 38), width=p.L(0.001))
+    st = 0.004
     for iy in np.arange(-r, r, st):
         for ix in np.arange(-r, r, st):
             xx, yy = ix + (st / 2 if int(round(iy / st)) % 2 else 0), iy
             if xx * xx + yy * yy < (r - 0.003) ** 2:
-                rr = 0.0011
+                rr = 0.0015
+                p.d.ellipse(p.box(x + xx - rr, y + yy - rr + .0006, 2 * rr, 2 * rr), fill=(130, 140, 146))
                 p.d.ellipse(p.box(x + xx - rr, y + yy - rr, 2 * rr, 2 * rr), fill=(14, 15, 17))
+    for angle in range(0, 360, 90):
+        a = math.radians(45 + angle)
+        fastener(p, x + math.cos(a) * (r + .0065), y + math.sin(a) * (r + .0065))
 
 
 def paint_clock(p, it):
@@ -571,10 +612,16 @@ def paint_panel(pn):
     p = Painter(pn['w'], pn['h'], appm, pn['bg'])
     # base: subtle mottling + a soft top-to-bottom tone
     arr = np.asarray(p.c, np.float32)
-    rng = np.random.default_rng(abs(hash(pn['name'])) & 0xffff)
+    rng = np.random.default_rng(crc32(pn['name'].encode()))
     n = ndimage.gaussian_filter(rng.random(arr.shape[:2]), 6)
     n = (n - n.min()) / (np.ptp(n) + 1e-9)
-    grad = np.linspace(1.03, 0.97, arr.shape[0])[:, None]
+    grad = np.linspace(1.02, 0.96, arr.shape[0])[:, None]
+    if pn['name'].startswith('mip_'):
+        # The overhanging eyebrow shades the top of the main instrument panel.
+        y = np.arange(arr.shape[0])[:, None] / p.PX
+        grad *= 1 - .41 * np.exp(-y / .030)
+    elif pn['name'].startswith(('gs_', 'efis_', 'fcu')):
+        grad *= np.linspace(.74, 1.09, arr.shape[0])[:, None]
     arr *= ((0.975 + 0.05 * n) * grad)[..., None]
     p.c = Image.fromarray(arr.clip(0, 255).astype(np.uint8))
     p.d = ImageDraw.Draw(p.c)
@@ -591,8 +638,10 @@ def paint_panel(pn):
     ao = ndimage.zoom(ao, small, order=1)[:m.shape[0], :m.shape[1]]
     if ao.shape != m.shape:
         ao = np.pad(ao, ((0, m.shape[0] - ao.shape[0]), (0, m.shape[1] - ao.shape[1])), mode='edge')
-    shade = 1.0 - np.clip(ao, 0, 1) * 0.62 * (1.0 - m)
+    shade = 1.0 - np.clip(ao, 0, 1) * 0.77 * (1.0 - m)
     arr = np.asarray(p.c, np.float32) * shade[..., None]
+    if pn['name'].startswith(('gs_', 'efis_', 'fcu', 'mip_')):
+        arr += rng.normal(0, 3.6, size=arr.shape[:2])[..., None]
     p.c = Image.fromarray(arr.clip(0, 255).astype(np.uint8))
     return p
 

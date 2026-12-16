@@ -43,8 +43,8 @@ EYE = dict(s=2.41, y=0.53, z=0.66)
 SRP = dict(s=2.54, z=-0.14)          # seat reference point (captain / F/O at y = -/+0.53)
 
 # Airbus flight-deck blue-grey ("Airbus grey" panels), a slightly darker tone for recesses, legend white
-PANEL_BG = (104, 118, 134)
-PANEL_DK = (84, 96, 110)
+PANEL_BG = (112, 128, 144)
+PANEL_DK = (84, 99, 114)
 CAP_BG = (22, 24, 27)
 WHITE = (232, 234, 236)
 COL = dict(white=(236, 238, 240), amber=(255, 158, 24), green=(60, 255, 120), blue=(70, 175, 255),
@@ -273,13 +273,13 @@ EFIS_W, FCU_W = 0.195, 0.330
 def panel_fcu():
     W = FCU_W
     fr, H = gs_frame(-W / 2)
-    p = Panel('fcu', fr, W, H, bg=(96, 110, 126))
+    p = Panel('fcu', fr, W, H, bg=(67, 79, 93))
     p.plate(0.002, 0.002, W - 0.004, H - 0.004)
     # continuous LCD strip + labels above the windows
     p.rect(0.022, 0.012, W - 0.044, 0.020, (14, 12, 10))
     for x, lab in ((0.040, 'SPD'), (0.078, 'MACH'), (0.118, 'HDG'), (0.146, 'TRK'), (0.166, 'LAT'), (0.212, 'ALT'),
                    (0.244, 'LVL/CH'), (0.282, 'V/S'), (0.300, 'FPA')):
-        p.text(x, 0.008, lab, 0.0036)
+        p.text(x, 0.008, lab, 0.0042)
     p.lcd(0.026, 0.015, 0.052, 0.014, '---*', 'amber')
     p.lcd(0.104, 0.015, 0.048, 0.014, '280', 'amber', label='HDG')
     p.lcd(0.156, 0.015, 0.024, 0.014, 'HDG', 'amber')
@@ -312,7 +312,7 @@ def panel_efis(side):
     y_left = -(FCU_W / 2 + W) if side < 0 else FCU_W / 2
     fr, H = gs_frame(y_left)
     tag = 'capt' if side < 0 else 'fo'
-    p = Panel(f'efis_{tag}', fr, W, H, bg=(96, 110, 126))
+    p = Panel(f'efis_{tag}', fr, W, H, bg=(67, 79, 93))
     p.plate(0.002, 0.002, W - 0.004, H - 0.004)
     m = (lambda x: x) if side < 0 else (lambda x: W - x)
     # QNH window + baro knob
@@ -353,16 +353,20 @@ def panel_gs_side(side):
     y_left = -MIP_Y if side < 0 else y0
     fr, H = gs_frame(y_left)
     tag = 'capt' if side < 0 else 'fo'
-    p = Panel(f'gs_{tag}', fr, W, H, bg=(96, 110, 126))
+    p = Panel(f'gs_{tag}', fr, W, H, bg=(63, 75, 86))
     inner = (lambda d: W - d) if side < 0 else (lambda d: d)
     p.plate(0.002, 0.002, W - 0.004, H - 0.004)
-    p.text(inner(0.045), 0.012, 'CHRONO', 0.0038)
+    # The outboard padded brow wraps around the warning cassette. Separate
+    # the inserts so the slotted fasteners land on the individual plates.
+    for start, width in ((.007, .076), (.089, .094), (.190, .184), (.381, .112)):
+        p.plate(min(inner(start), inner(start + width)), .007, width, H - .014)
+    p.text(inner(0.045), 0.012, 'CHRONO', 0.0044)
     p.knob(inner(0.045), 0.026, 0.0062, 'round', None, [])
-    p.text(inner(0.045), 0.043, 'SIDE STICK PRIORITY', 0.0032)
+    p.text(inner(0.045), 0.043, 'SIDE STICK PRIORITY', 0.0039)
     p.add('sq', x=inner(0.045) - 0.010, y=0.051, w=0.020, h=0.020, text=['', ''], colour='red', lit=False,
           split=True, colours=('red', 'green'), texts=('CAPT' if side < 0 else 'F/O', 'ARROW'))
     for k, (t, c) in enumerate((('MASTER\nWARN', 'red'), ('MASTER\nCAUT', 'amber'))):
-        p.add('sq', x=inner(0.150) - 0.012, y=0.014 + k * 0.032, w=0.024, h=0.024, text=t.split('\n'), colour=c, lit=False)
+        p.add('sq', x=inner(0.132) - 0.016, y=0.014 + k * 0.032, w=0.032, h=0.027, text=t.split('\n'), colour=c, lit=False)
     return p.d
 
 
@@ -835,19 +839,20 @@ def regions():
     return pack(all_panels(), EXTRA)
 
 
+# Static artwork must not show a conflicting flight plan over another map.
 MCDU_PAGE = [
-    ('         F-PLN      TK1234', 'w'),
-    (' FROM             SPD/ALT', 'w'),
-    ('KSFO28R  1302    ---/   13', 'g'),
-    (' C284°', 'w'),
-    ('SFO01    1304    160/ 1200', 'g'),
-    ('          (SPD)', 'c'),
-    ('SEPDO    1306    250/ 4000', 'g'),
-    (' TRK286', 'w'),
-    ('PORTE    1311    250/FL100', 'g'),
-    ('       (DECEL)', 'c'),
-    (' DEST    UTC   DIST  EFOB', 'w'),
-    ('KOAK28R  1341    412   6.8', 'w'),
+    ('        A/C STATUS', 'w'),
+    (' TYPE               REG', 'w'),
+    (' A320-NEO        ' + REG_PLATE[0], 'g'),
+    (' ENGINES', 'w'),
+    (' LEAP-1A', 'g'),
+    (' NAV DATA', 'w'),
+    (' ACTIVE          GLOBAL', 'c'),
+    ('', 'w'),
+    (' SECONDARY          ----', 'c'),
+    ('', 'w'),
+    ('------------------------', 'w'),
+    ('<INDEX              MENU>', 'c'),
 ]
 
 if __name__ == '__main__':
