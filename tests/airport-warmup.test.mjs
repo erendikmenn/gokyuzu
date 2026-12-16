@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { Texture } from 'three';
 import { createAirportWarmup } from '../src/world-sf/airport-warmup.js';
 
 const uploads = [], links = [];
@@ -15,10 +16,12 @@ assert.equal(createAirportWarmup({ ...ctx, renderer: {} }), null);
 assert.equal(createAirportWarmup({ ...ctx, renderer: { ...renderer, extensions: { has: () => false } } }), null);
 assert.equal(createAirportWarmup({ renderer }), null);
 
-const texture = name => ({ name, version: 1, isTexture: true, image: { width: 1024 } });
+const texture = name => Object.assign(new Texture({ width: 1024 }), { name, version: 1 });
 const map = texture('map'), normal = texture('normal'), mask = texture('macro');
-const uniforms = { extra: { value: mask }, scalar: { value: 1 }, pending: { value: { ...texture('pending'), version: 0 } },
-  dropped: { value: { ...texture('released'), image: null } }, empty: { value: { ...texture('ktx'), isCompressedTexture: true, mipmaps: [] } } };
+const pending = new Texture();
+const uniforms = { extra: { value: mask }, scalar: { value: 1 }, pending: { value: pending },
+  dropped: { value: Object.assign(texture('released'), { image: null }) },
+  empty: { value: Object.assign(texture('ktx'), { isCompressedTexture: true, mipmaps: [] }) } };
 const ground = [{ material: { map, normalMap: normal, userData: { uniforms } } }, { material: { map, userData: { uniforms } } }];
 const post = { isInstancedMesh: true, userData: {} };
 const fixtures = { isInstancedMesh: true, userData: { lodDist: 500 } };
@@ -58,4 +61,18 @@ phone.enqueue(apt);
 for (let i = 0; i < 12; i++) { phone.step(); await Promise.resolve(); }
 assert.deepEqual(night, [...ground, apt.lights, post, apt.pools], 'one failed program must not strand later work');
 assert.equal(uploads.length, 3, 'no extra uploads on a memory-limited device');
+
+for (const t of [map, pending]) {
+  t.image = { width: 2048 };
+  t.needsUpdate = true;
+  t.dispatchEvent({ type: 'groundready' });
+}
+assert.equal(uploads.length, 3, 'decoding never uploads synchronously');
+phone.step();
+assert.equal(uploads.length, 3, 'the phone never subscribed to upgrades');
+warm.step();
+assert.equal(uploads.length, 4);
+warm.step();
+warm.step();
+assert.deepEqual(uploads.slice(3), [map, pending], 'upgrade and late decode each get their own frame');
 console.log('PASS airport materials linked in sequence with shared, staggered ground textures');

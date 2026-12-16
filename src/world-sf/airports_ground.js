@@ -63,6 +63,7 @@ function loadInto(t, url, fails = 0, rank = 0) {
     if (old && old !== image && old.close) old.close();   // (the 1024² copy, if still held: nothing refers to it any more)
     if (from[0] !== image.width) t.userData.downscaledFrom = from;
     t.needsUpdate = true;
+    t.dispatchEvent({ type: 'groundready' });
   }).catch((e) => {
     reportLoadFailure('airports', url, e);
     if (isNetworkError(e)) return new Promise((r) => setTimeout(r, retryDelay(fails + 1))).then(() => loadInto(t, url, fails + 1, rank));
@@ -100,6 +101,7 @@ function loadIntoKTX2(t, url, max, loader, fallback) {
     t.userData.gkSize = `${k.image.width}x${k.image.height}`;
     releaseAfterUpload(t);
     t.needsUpdate = true;
+    t.dispatchEvent({ type: 'groundready' });
   }).catch((e) => {
     console.warn('[airports] KTX2', url, (e && e.message) || e);
     if (t.isCompressedTexture && !t.version) toPlain();

@@ -7,6 +7,16 @@ export function createAirportWarmup(ctx) {
 
   const meshes = [], maps = new Set();
   let busy = false;
+  // Ground textures are shared for the lifetime of the map. A cached 1024
+  // preview can be replaced by a 2048 image after the first upload. Queue
+  // that version too, even if the field is still outside the frustum.
+  function decoded(event) { maps.add(event.target); }
+  function watch(t) {
+    if (!t?.isTexture) return;
+    // Three's dispatcher de-duplicates the same listener on a shared map.
+    t.addEventListener('groundready', decoded);
+    if (t.version) maps.add(t);
+  }
   function enqueue(apt) {
     for (const mesh of apt.ground.children) {
       meshes.push(mesh);
@@ -15,9 +25,9 @@ export function createAirportWarmup(ctx) {
       // texture library here would fetch surfaces the airport does not use.
       if (!(ctx.quality?.gpuBudgetMB >= 1700)) continue;
       const m = mesh.material;
-      if (m.map) maps.add(m.map);
-      if (m.normalMap) maps.add(m.normalMap);
-      for (const u of Object.values(m.userData.uniforms || {})) if (u.value?.isTexture) maps.add(u.value);
+      watch(m.map);
+      watch(m.normalMap);
+      for (const u of Object.values(m.userData.uniforms || {})) watch(u.value);
     }
     if (apt.lights) meshes.push(apt.lights);
     // The far approach structures share an instanced material variant.
