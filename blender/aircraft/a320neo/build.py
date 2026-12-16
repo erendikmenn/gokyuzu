@@ -5,6 +5,11 @@ git: LIVERY=<name>, blender/common/brand.py). Deterministic Blender build.
 /Applications/Blender.app/Contents/MacOS/Blender -b -P blender/aircraft/a320neo/build.py -- [--no-export] [--no-lod]
     [--save-blend] [--skip-interior] [--no-bake] [--bake-samples N]
 
+To rebuild the detailed deck alone in a separate directory (neither the outside aircraft nor its lite cabin):
+  GOKYUZU_TEX_OUT="$OUT/bake/tex" .venv/bin/python blender/aircraft/a320neo/cockpit_tex.py
+  blender -b --factory-startup --python-exit-code 1 -P blender/aircraft/a320neo/build.py -- --deck-only "$OUT"
+  node tools/assets/textures.mjs --root "$OUT" --only a320neo_cockpit
+
 Outputs (CONTRACTS-SF.md 6.2.1):
   assets/aircraft/a320neo/a320neo.glb          exterior + `interior_lite` (light stand-in seen through the windows)
   assets/aircraft/a320neo/a320neo_cockpit.glb  root `interior`: detailed flight deck (same frame), all screen_* meshes
@@ -36,6 +41,36 @@ T0 = time.time()
 
 def log(*a):
     print(f'[a320neo {time.time() - T0:6.1f}s]', *a, flush=True)
+
+
+def export_deck(grp, out, cb):
+    if '--no-bake' not in ARGS:
+        cb.bake(grp, samples=int(ARGS[ARGS.index('--bake-samples') + 1]) if '--bake-samples' in ARGS else 96)
+        log('baked')
+    cb.finalize(grp)
+    interior = grp['root']
+    objs = [interior] + list(interior.children_recursive)
+    path = os.path.join(out, 'a320neo_cockpit.glb')
+    util.export_glb(path, objects=objs)
+    log('exported cockpit', sum(geo.tri_count(o) for o in objs), 'tris', round(os.path.getsize(path) / 1e6, 2), 'MB')
+    return objs
+
+
+def deck_only(root):
+    import cockpit as ck
+    import cockpit_bake as cb
+    import fuselage as fu
+    ck.TEX = cb.TEX = os.path.join(root, 'bake', 'tex')
+    cb.OUT = os.path.join(root, 'bake', 'light')
+    if not os.path.isfile(os.path.join(ck.TEX, 'ck_atlasA.png')):
+        raise FileNotFoundError(f'Run cockpit_tex.py with GOKYUZU_TEX_OUT={ck.TEX} first')
+    util.reset_scene()
+    # Reproduce the windows' natural occlusion for the interior bake. The
+    # untextured hull is a light blocker only and is never exported.
+    fu.build(geo.collection('EXT'), geo.principled('outer_skin'), geo.principled('cockpit_glass'))
+    grp = ck.build(geo.collection('INT'), {})
+    log('cockpit')
+    export_deck(grp, os.path.join(root, 'assets', 'aircraft', 'a320neo'), cb)
 
 
 def main(lod=False):
@@ -135,16 +170,7 @@ def main(lod=False):
     if grp is not None:
         import cockpit_bake as CB
         importlib.reload(CB)
-        if '--no-bake' not in ARGS:
-            CB.bake(grp, samples=int(ARGS[ARGS.index('--bake-samples') + 1]) if '--bake-samples' in ARGS else 96)
-            log('baked')
-        CB.finalize(grp)
-        interior = bpy.data.objects['interior']
-        objs = [interior] + list(interior.children_recursive)
-        path = os.path.join(OUT, 'a320neo_cockpit.glb')
-        util.export_glb(path, objects=objs)
-        ti = sum(geo.tri_count(o) for o in objs)
-        log('exported cockpit', ti, 'tris', round(os.path.getsize(path) / 1e6, 2), 'MB')
+        objs = export_deck(grp, OUT, CB)
         lite_src = CB.lite_sources(grp)
         import cockpit_lite as LT
         importlib.reload(LT)
@@ -159,7 +185,9 @@ def main(lod=False):
     log('exported', round(os.path.getsize(path) / 1e6, 2), 'MB')
 
 
-if '--lod-only' in ARGS:
+if '--deck-only' in ARGS:
+    deck_only(os.path.abspath(ARGS[ARGS.index('--deck-only') + 1]))
+elif '--lod-only' in ARGS:
     main(lod=True)
 else:
     main()
