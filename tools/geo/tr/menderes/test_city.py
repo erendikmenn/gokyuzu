@@ -3,12 +3,24 @@ import gzip
 import json
 import struct
 import unittest
+import shapely as sh
 
 from sector import WORK, DELTA
 from city_tiles import cover
+from harbours import PORTS, fleet
+from shoreline import sea
 
 
 class CityTest(unittest.TestCase):
+    @unittest.skipUnless((WORK/'coast.jsonl.gz').exists(), 'Run survey.py before the harbour checks')
+    def test_berths_are_open_water(self):
+        for port in PORTS.values():
+            boats = [b.footprint() for b in fleet(port)]
+            self.assertGreater(len(boats), 25)
+            self.assertTrue(sh.contains(sea(), boats).all())
+            i, j = sh.STRtree(boats).query(boats, predicate='intersects')
+            self.assertTrue((i == j).all(), 'two moorings overlap')
+
     def test_shared_wall_cells(self):
         wall = {'p': [(-19, 40), (-.9, 40), (-.9, 50), (-19, 50)]}
         self.assertEqual(set(cover(wall)), {(-1, 0), (0, 0)})

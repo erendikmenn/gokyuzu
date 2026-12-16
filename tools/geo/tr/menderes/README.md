@@ -142,3 +142,13 @@ cover, and low-lying orchards follow the rotated planting rows. Synthetic
 planting avoids buildings, roads, pools and beaches. Each 2 km tree cell has
 two mobile variants, selected by the same rotation-byte sort in 250 m bins
 as the normal tree packs.
+
+## Fishing harbours
+
+The Gümüldür and Özdere quay walls, local fish stalls, lights and moored craft
+are part of the existing city cells. Both ports are built by `city_tiles.py`.
+The OSM breakwater outlines and the water polygon guide the masonry. One
+illustrative arrangement of fishing boats is generated inside each basin.
+The [local fishing report](https://www.denizhaber.com/ozdere-balikci-barinaginda-yuzler-guluyor/53248)
+provides visual context for Özdere. Vessel arrangements, town lettering,
+street furniture and stall details are original scenic interpretations.

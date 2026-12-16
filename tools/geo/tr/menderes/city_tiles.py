@@ -9,6 +9,7 @@ from sector import DELTA, WORK, settings
 from common import dump
 from relief import G
 import details
+import harbours
 import city_mesh as mesh
 
 CACHE = WORK / 'blocks'
@@ -40,13 +41,21 @@ def prepare():
         touched.add(key)
         for r in rows:
             obstacles.update(cover(r))
+    harbour_solids = list(harbours.obstacles())
+    for r in harbour_solids:
+        obstacles.update(cover(r))
     for (i, j), tile in sorted(tiles.items()):
         dump(CACHE/f'L1_{i}_{j}.json', dict(tile=[i, j], size=city.T1, origin=[i*city.T1, j*city.T1],
                                          buildings=tile))
     obs = WORK / 'obstacles'
     obs.mkdir(exist_ok=True)
     with settings(city, TILES=str(CACHE), OBST=str(obs), L2_BUF=4.6, L2_SIMP=4.3, L2_MIN=96):
-        city.write_all_obstacles()
+        extra = CACHE/'L1_harbours.json'
+        dump(extra, dict(buildings=harbour_solids))
+        try:
+            city.write_all_obstacles()
+        finally:
+            extra.unlink()
         city.write_far()
     (CITY/'obst').mkdir(parents=True, exist_ok=True)
     names = []
@@ -82,6 +91,7 @@ def near(i, j, level):
     rows = json.loads((CACHE/f'L1_{i}_{j}.json').read_text())['buildings']
     for r in rows:
         details.build(b, r)
+    harbours.draw(b, (i, j))
     return output(b, i, j, len(rows))
 
 
