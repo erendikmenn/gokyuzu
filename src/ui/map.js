@@ -284,12 +284,15 @@ export function createNavMap({ hud, route }) {
   let W = 0, H = 0, dpr = 1;
   const view = { cx: 0, cz: -9000, s: 0.03 };
   let fitted = null, headerControls = false;
-  let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, loadingTiles = false;
+  let follow = true, viewInit = false, dirty = true, redrawT = 0, stripT = 0, chartRevision = 0;
   let base = null, baseName = '';                // { img, meta } baked bay map (maps hook: of the flight's map)
   const bakeOf = () => activeMap().mapImage || 'bay-map';
-  function loadBase(name) { baseName = name; base = null; loadBayMap(name).then((m) => { if (baseName === name) { base = m; dirty = true; } }); }
+  function loadBase(name) {
+    baseName = name; base = null; chartRevision++;
+    loadBayMap(name).then((m) => { if (baseName === name) { base = m; chartRevision++; dirty = true; } });
+  }
   loadBase(bakeOf());
-  const tiles = createDetailTiles();
+  const tiles = createDetailTiles({ changed: () => { chartRevision++; } });
   const trail = new Float32Array(TRAIL_CAP * 2);
   let trailHead = 0, trailCount = 0, trailT = 0;
   let sel = null, hover = null;                   // { type: 'wpt' | 'rw' | 'leg', id?, rw?, index? }
@@ -349,7 +352,9 @@ export function createNavMap({ hud, route }) {
     if (!headerControls && ctl.parentElement !== mapEl) mapEl.insertBefore(ctl, cur);
     W = Math.max(1, mapEl.clientWidth); H = Math.max(1, mapEl.clientHeight);
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const width = Math.round(W * dpr), height = Math.round(H * dpr);
+    if (cv.width !== width) cv.width = width;
+    if (cv.height !== height) cv.height = height;
     // Rotate a fitted chart around its route. Preserve a pilot's manual zoom.
     if (fitted && !follow && fitted.s === view.s && fitted.cx === view.cx && fitted.cz === view.cz) fitRoute();
     else clampView();
@@ -876,21 +881,49 @@ export function createNavMap({ hud, route }) {
     return false;
   }
 
-  function draw() {
-    if (baseName !== bakeOf()) loadBase(bakeOf());
-    const s = view.s;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#0a1729';
-    ctx.fillRect(0, 0, W, H);
-    const x0 = wx(0), x1 = wx(W), z0 = wz(0), z1 = wz(H);
-    // coarse imagery under the baked map: the land goes on past the map's edges
-    const under = tiles.draw(ctx, x0, z0, x1, z1, X, Y, s, 1 / (s * dpr), 4);
+  // Paint the aerial layer at the final device resolution. A moving view goes
+  // straight to the visible canvas. Reuse only an identical, stationary view,
+  // with no stretching, panning of cached labels or second resampling pass.
+  const sheet = document.createElement('canvas');
+  const background = sheet.getContext('2d');
+  let savedRevision = -1, lastCx, lastCz, lastScale, lastDpr;
+  function chart(c, x0, z0, x1, z1, s) {
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.fillStyle = '#0a1729';
+    c.fillRect(0, 0, W, H);
+    const mpp = 1 / (s * dpr);
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp, 4, base?.meta);
     if (base) {
       const m = base.meta;
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(base.img, X(m.minX), Y(m.minZ), (m.maxX - m.minX) * s, (m.maxZ - m.minZ) * s);
+      c.drawImage(base.img, X(m.minX), Y(m.minZ), (m.maxX - m.minX) * s, (m.maxZ - m.minZ) * s);
     }
-    loadingTiles = tiles.draw(ctx, x0, z0, x1, z1, X, Y, s, 1 / (s * dpr)) || under;
+    tiles.draw(c, x0, z0, x1, z1, X, Y, s, mpp);
+  }
+
+  function draw() {
+    if (baseName !== bakeOf()) loadBase(bakeOf());
+    if (!tiles.available && world) tiles.setWorld(world);
+    const s = view.s;
+    const x0 = wx(0), x1 = wx(W), z0 = wz(0), z1 = wz(H);
+    const stable = lastCx === view.cx && lastCz === view.cz && lastScale === s && lastDpr === dpr;
+    lastCx = view.cx; lastCz = view.cz; lastScale = s; lastDpr = dpr;
+    if (!stable || !background) {
+      savedRevision = -1;
+      chart(ctx, x0, z0, x1, z1, s);
+    } else {
+      if (sheet.width !== cv.width || sheet.height !== cv.height) {
+        sheet.width = cv.width; sheet.height = cv.height;
+        savedRevision = -1;
+      }
+      if (savedRevision !== chartRevision) {
+        chart(background, x0, z0, x1, z1, s);
+        savedRevision = chartRevision;
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(sheet, 0, 0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
     const tilesOn = tiles.available && 1 / (s * dpr) < 15;
     // grid (km)
     const grid = s > 0.25 ? 500 : s > 0.08 ? 1000 : s > 0.03 ? 2000 : 5000;
@@ -1078,7 +1111,7 @@ export function createNavMap({ hud, route }) {
       } else if (follow && flight) { view.cx = flight.position.x; view.cz = flight.position.z; }
       bFollow.classList.toggle('on', follow);
       clampView();
-      clearDirty = true; clearT = 0;
+      clearDirty = true; clearT = stripT = 0;
       lastPanelKey = ''; dirty = true;
       trackEvent('map', { ac: acId(), src });
     },
@@ -1112,7 +1145,7 @@ export function createNavMap({ hud, route }) {
     /** Every frame: trail sampling (always), redraw (open, ≤ 30 Hz or on interaction). */
     update(dt, f, w) {
       if (f && f !== flight) api.setFlight(f);
-      if (w && w !== world) { world = w; tiles.setWorld(w); if (!route.env) route.env = envForRoute(); }
+      if (w && w !== world) { world = w; chartRevision++; tiles.setWorld(w); if (!route.env) route.env = envForRoute(); }
       if (f && f.position && !f.crashed) {
         trailT += dt;
         const p = f.position;
@@ -1127,6 +1160,8 @@ export function createNavMap({ hud, route }) {
       if (!isOpen) return;
       if (f && f.crashed) { api.close(); return; }          // the crash card (under the map) takes over
       if (follow && f && !gesture) { view.cx = f.position.x; view.cz = f.position.z; clampView(); }
+      clearT -= dt;
+      if (clearDirty && clearT <= 0 && !(gesture && gesture.mode === 'drag')) { clearDirty = false; clearT = 0.3; updateClearance(); lastPanelKey = ''; }
       redrawT += dt; stripT -= dt;
       if (stripT <= 0) {
         stripT = 0.25;
@@ -1139,9 +1174,7 @@ export function createNavMap({ hud, route }) {
         lastRouteVersion = route.version; dirty = true;
         if (popFor && !(gesture && gesture.mode === 'drag')) popStale = true;
       }
-      clearT -= dt;
-      if (clearDirty && clearT <= 0 && !(gesture && gesture.mode === 'drag')) { clearDirty = false; clearT = 0.3; updateClearance(); lastPanelKey = ''; }
-      if (dirty || loadingTiles || redrawT > 1 / 30) {
+      if (dirty || redrawT > 1 / 30) {
         dirty = false; redrawT = 0;
         draw();
         placePop();
