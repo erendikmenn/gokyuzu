@@ -587,6 +587,9 @@ async function loadAircraft({ def, rig, standIn }, openDeck = false) {
   navMap.setFlight(view, def);       // (reads the snapshot; «Rotayı uç» → view.engageNav(), a command)
   state.displays = [];
   state.panelClock = null;
+  state.cockpitFailed = false;
+  state.loadCockpit = null;
+  state.cockpitRequest = (state.cockpitRequest || 0) + 1;
   const lazyCockpit = !!(def.model.cockpitUrl && rig.attachCockpit);
   if (!lazyCockpit) bindDisplays(def, rig);
   input.setAircraft(def.spec);
@@ -615,10 +618,8 @@ const rigView = {
  * arrives (a LOD stand-in hands it over to the full rig at the swap). Returns the load promise (null when deferred).
  */
 function setupCockpit(def) {
-  // The full rig may supersede a stand-in while the same aircraft is
-  // recovering its connection. Only the newest request may arm a retry.
-  const request = state.cockpitRequest = (state.cockpitRequest || 0) + 1;
-  state.cockpitFailed = false;
+  // A new aircraft cancels any delayed retry. A detail-level swap keeps it.
+  const request = state.cockpitRequest;
   let failures = 0;
   const pending = () => request === state.cockpitRequest && state.def === def && !state.halted && !state.rig?.cockpitReady;
   const loadCockpit = async () => {
@@ -799,8 +800,11 @@ function swapAircraft(up) {
   state.swapInfo = { loaded: up.tLoaded, rig: up.tRig, compiled: up.tCompiled, swap: state.swapAt };   // test hook
   console.log(`[app] full aircraft model in ${((state.swapAt - (state.readyAt || state.swapAt)) / 1000).toFixed(1)} s after the start`);
   if (ck) return;
-  if (def.model.cockpitUrl && rig.attachCockpit) setupCockpit(def);   // (not loaded yet: attaches to the full rig when it arrives)
-  else { state.displays = []; bindDisplays(def, rig); }
+  if (def.model.cockpitUrl && rig.attachCockpit) {
+    // setupCockpit binds to state.rig at completion. Keep the original
+    // in-flight request, backoff, or first-view trigger across the swap.
+    if (!from.attachCockpit) setupCockpit(def);
+  } else { state.displays = []; bindDisplays(def, rig); }
 }
 /** Dispose the stand-in's materials and split gear. Keep shared airport geometries and textures. */
 function disposeStandIn(from, standIn, keep) {
