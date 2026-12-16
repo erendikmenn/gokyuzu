@@ -16,6 +16,7 @@ from util import reset_scene, export_glb, REPO
 from geom import MB, orient, ccw, point_in
 import materials as M
 import structures as S
+from building_manifest import register_buildings
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 ICAO = (argv[0] if argv else 'ksfo').lower()
@@ -292,11 +293,7 @@ def main():
     print('exported', out, os.path.getsize(out) // 1024, 'KB')
     if '--blend' in argv:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, f'{ICAO}_buildings.blend'))
-    # manifest
-    man_p = os.path.join(OUT, 'manifest.json')
-    man = json.load(open(man_p)) if os.path.exists(man_p) else {}
-    man.setdefault('buildings', {})[ICAO] = f'{ICAO}_buildings.glb'
-    json.dump(man, open(man_p, 'w'), indent=1)
+    register_buildings(OUT, ICAO)
 
 
 main()

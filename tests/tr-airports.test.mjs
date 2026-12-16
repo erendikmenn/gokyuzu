@@ -12,6 +12,17 @@ assert.deepEqual(fields.slice(0, ist.length), ist, 'İstanbul threshold data mus
 assert.deepEqual(region.originUTM, read('data/ist/region.json').originUTM);
 assert.equal(region.crs, read('data/ist/region.json').crs);
 const utm = createUtm(region.crs);
+if (existsSync(file('assets/ist/airports/manifest.json'))) {
+  const local = read('assets/ist/airports/manifest.json');
+  const regional = existsSync(file('assets/tr/airports/manifest.json')) && read('assets/tr/airports/manifest.json');
+  for (const field of ist) {
+    const id = field.icao.toLowerCase();
+    const name = id + '_buildings.glb';
+    if (!existsSync(file('assets/ist/airports/' + name))) continue;
+    assert.equal(local.buildings[id], name, field.icao + ' must use its model on the İstanbul map');
+    if (regional) assert.equal(regional.buildings[id], name, 'shared model for ' + id);
+  }
+}
 for (const [id, near, runwayCount] of [['LTAC', [33.0, 40.12], 3], ['LTBJ', [27.155, 38.29], 2]]) {
   const field = fields.find(a => a.icao === id);
   const { minX, minZ, maxX, maxZ } = region.local;
