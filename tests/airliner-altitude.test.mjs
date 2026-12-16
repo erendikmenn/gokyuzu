@@ -10,7 +10,7 @@ const world = {
   getObstacleHeight: () => -Infinity, hitTest: () => null, runways: { airports: [] },
 };
 
-function fly(spec, { from, tas, to, knots, seconds, rate, change, check }) {
+function fly(spec, { from, tas, to, knots, seconds, rate, change, check, turnAt = Infinity }) {
   const f = createFixedWingModel(spec, {});
   const route = createRoute();
   try {
@@ -26,15 +26,18 @@ function fly(spec, { from, tas, to, knots, seconds, rate, change, check }) {
     let maxFt = 0, maxVs = 0;
     for (let i = 0; i < seconds * rate; i++) {
       if (i % rate === 0) change?.(f, i / rate, input, route, point);
+      const hdg = i / rate >= turnAt;
+      input.roll = hdg && i / rate < turnAt + 7 ? .53 : 0;
       f.step(1 / rate, input, world);
-      assert.ok(!f.crashed && f.autopilot.on && f.autopilot.lnav, spec.id + ' retained NAV');
+      assert.ok(!f.crashed && f.autopilot.on && f.autopilot.lnav === !hdg, spec.id + ' lateral mode');
       check?.(f, i / rate);
-      if (f.autopilot.mode === 'NAV ALT') {
+      const hold = hdg ? 'HDG ALT' : 'NAV ALT';
+      if (f.autopilot.mode === hold) {
         assert.ok(Math.abs(f.altitude - f.autopilot.altitude) < 26 * FT && Math.abs(f.velocity.y) < 1.65,
           'announced ALT near the target at low vertical speed');
       }
       if (i >= (seconds - 45) * rate) {
-        assert.equal(f.autopilot.mode, 'NAV ALT');
+        assert.equal(f.autopilot.mode, hold);
         assert.ok(Math.abs(f.autopilot.altitude - to) < .05, 'held selected altitude target');
         maxFt = Math.max(maxFt, Math.abs(f.altitude - to) / FT);
         maxVs = Math.max(maxVs, Math.abs(f.velocity.y) * 60 / FT);
@@ -54,6 +57,36 @@ for (const id of ['a320neo', 'b737']) {
     check(f, t) {
       if (t > 700) assert.ok(f.autopilot.speed / KT < 275 && Math.abs(f.ias - f.autopilot.speed) < KT);
     } });
+  // Leaving the route laterally must not abandon the commanded height.
+  // Keep the speed limits and descent assistance in HDG until overridden.
+  fly(spec, { from: 8200, tas: 215, to: 36000 * FT, knots: 330, seconds: 780, rate: 60, turnAt: 19,
+    check(f, t) {
+      if (t > 700) assert.ok(f.autopilot.speed / KT < 275 && Math.abs(f.ias - f.autopilot.speed) < KT);
+    } });
+  let hdgDrag = false;
+  fly(spec, { from: 8800, tas: 218, to: 2900, knots: 195, seconds: 810, rate: 60, turnAt: 19,
+    check(f, t) {
+      if (t > 80 && f.speedbrake > .1) hdgDrag = true;
+      assert.equal(f.brakes, 0);
+      if (t >= 780) assert.ok(Math.abs(f.altitude - 2900) < FT && f.speedbrake === 0);
+    } });
+  assert.ok(hdgDrag, 'a turn must not interrupt the automatic descent');
+  // A temporary constraint must not permanently rewrite the pilot's
+  // setting. A later movement of the lever becomes the new request.
+  let reduced;
+  fly(spec, { from: 6100, tas: 207, to: 6100, knots: 315, seconds: 280, rate: 30, turnAt: 8,
+    change(f, t, input) {
+      if (t === 25 || t === 84) f.command('gear');
+      if (t === 143) input.throttle -= .1;
+    },
+    check(f, t) {
+      if (t > 65 && t < 80) assert.ok(f.gear > .99 && f.autopilot.speed / KT < 311);
+      if (t > 110 && t < 141) assert.ok(Math.abs(f.autopilot.speed / KT - 315) < .01);
+      if (t === 146) reduced = f.autopilot.speed;
+      if (t > 146) assert.ok(reduced / KT < 305 && f.autopilot.speed === reduced);
+    } });
+  console.log('PASS', FDM, id, 'altitude and speed limits across a switch to HDG');
+
   // A configuration change during the leg can also lower the attainable speed.
   fly(spec, { from: 450, tas: 115, to: 6400, seconds: 850, rate: 30,
     change(f, t) { if (t === 18) f.command('gear'); },

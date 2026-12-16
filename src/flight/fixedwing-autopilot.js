@@ -153,7 +153,7 @@ export function createAutopilot(m) {
     athrI: 0, iasPrev: 0, iasRate: 0, lastLever: null,
     app: null, phase: '', geo: {}, searchT: 0, vsCmd: 0, retard: false, rolloutT: 0,
     decrab: false, dcI: 0,
-    routeApp: false, navSeq: -1, navVer: -1, navSpeed: NaN, speedSelected: false, departureFlaps: 0, drag: 0, manualDrag: false, cfgT: 0, cfgGeo: {},
+    routeApp: false, navSeq: -1, navVer: -1, navSpeed: NaN, speedSelected: false, headingSpeed: null, departureFlaps: 0, drag: 0, manualDrag: false, cfgT: 0, cfgGeo: {},
   };
 
   function lateralModeName() { return st.phase || (st.app && st.routeApp) ? 'LOC' : A.lnav ? 'NAV' : 'HDG'; }
@@ -175,7 +175,7 @@ export function createAutopilot(m) {
   }
 
   function resetNav() {
-    st.routeApp = false; st.navSeq = -1; st.navVer = -1; st.navSpeed = NaN; st.speedSelected = false; st.cfgT = 0;
+    st.routeApp = false; st.navSeq = -1; st.navVer = -1; st.navSpeed = NaN; st.speedSelected = false; st.headingSpeed = null; st.cfgT = 0;
     st.drag = 0; st.manualDrag = !!m.sys.speedbrakeCmd;
     st.departureFlaps = !fighter && m._liftoff && m._airTime < 120 ? m.sys.flapIndex : 0;
   }
@@ -266,6 +266,7 @@ export function createAutopilot(m) {
       else if (d !== 0) {
         A.speed = clamp(A.speed + d * (fighter ? 120 : 60), m.vSpeeds.vls || 50, (spec.limits.vmo ?? 180) - 3);
         st.speedSelected = true;
+        st.headingSpeed = null;
       }
     }
     st.lastLever = lever;
@@ -373,6 +374,12 @@ export function createAutopilot(m) {
         if (hw < (P.retardHeight ?? 6)) st.retard = true;
       }
     }
+    // HDG inherits the height and speed when a pilot turns off a route.
+    // Keep the request separate so a temporary limit never ratchets it down.
+    if (spec.category === 'airliner' && !A.lnav && !st.app && !st.phase) {
+      st.headingSpeed ??= A.speed;
+      A.speed = clampFixedWing(m, st.headingSpeed);
+    }
     // Pitch and thrust must agree on the attainable IAS. A stale higher request
     // can otherwise stop a climb indefinitely with ample engine power left.
     const spd = A.lnav ? clampFixedWing(m, A.speed) : A.speed;
@@ -452,7 +459,7 @@ export function createAutopilot(m) {
       // descent. Blend in the flight spoilers with a short IAS trend lead.
       // Keep a pilot selection independent and stow before an approach.
       const height = m.altitude - A.altitude;
-      const canBrake = navOk && A.athr && !st.app && !st.phase && !st.manualDrag &&
+      const canBrake = A.athr && !st.app && !st.phase && !st.manualDrag &&
         !m.sys.speedbrakeCmd && !m.wow && !m.sys.gearHandleDown && m.sys.gear < .02 &&
         m.sys.flapIndex === 0 && m.sys.flapPos < .02 && m.agl > 320 && height > 10;
       let demand = 0;
