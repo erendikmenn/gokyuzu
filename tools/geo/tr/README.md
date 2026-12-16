@@ -24,11 +24,13 @@ The download step uses anonymous public data. It requests only the windows and o
 
 Ankara Esenboğa and İzmir Adnan Menderes use the existing game airport renderer. Runways follow OSM pavement ends, with end heights checked against DHMİ’s [Ankara](https://www.dhmi.gov.tr/AIPDocuments/LT_AD_2_LTAC_ADC_en.pdf) and [İzmir](https://www.dhmi.gov.tr/AIPDocuments/LT_AD_2_LTBJ_ADC_en.pdf) aerodrome charts. This is an approximation for the simulator. The finished layer uses the same shared airport materials and collision shapes as the other maps.
 
+Çiğli is a fictional game start. Its strip, lettering, exhibition hall, club hangars and terrain pads are authored in [cigli.py](cigli.py). It does not represent a facility layout. Two launch directions are available on the same İzmir map. Check a departure with `GK_CONTACTS=glb GK_START=TR-LTBL-09 node tests/tr-flight.mjs IZM-ANK` and a local arrival with `GK_CONTACTS=glb GK_FINAL=LTBL-27 node tests/tr-flight.mjs`. The same tests support `GK_FDM=wasm`.
+
 Esenboğa’s numbered lead-in lines next to the passenger terminal are tagged as short taxilanes in this survey. The local builder recognises those lines as stands. Both fields include fixed walkways mapped around their outside walls, separately from the mobile bridges. The mesh builder uses each passage’s centreline and moves the cab of an occupied stand to the aircraft door.
 
 ```sh
 python tools/geo/tr/airfields.py
-for code in ltac ltbj
+for code in ltac ltbj ltbl
 do
   GEO_REGION=tr blender --factory-startup -b --python-exit-code 1 -P blender/airports/build_buildings.py -- "$code"
 done
