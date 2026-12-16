@@ -153,7 +153,7 @@ export function createAutopilot(m) {
     athrI: 0, iasPrev: 0, iasRate: 0, lastLever: null,
     app: null, phase: '', geo: {}, searchT: 0, vsCmd: 0, retard: false, rolloutT: 0,
     decrab: false, dcI: 0,
-    routeApp: false, navSeq: -1, navVer: -1, navId: null, navAlt: NaN,
+    routeApp: false, inhibitSearch: false, navSeq: -1, navVer: -1, navId: null, navAlt: NaN,
     navSpeed: NaN, navMach: 0, navAuto: false, speedSelected: false, speedRequest: null,
     departureFlaps: 0, drag: 0, manualDrag: false, cfgT: 0, cfgGeo: {},
   };
@@ -177,10 +177,17 @@ export function createAutopilot(m) {
   }
 
   function resetNav() {
-    st.routeApp = false; st.navSeq = -1; st.navVer = -1; st.navId = null; st.navAlt = NaN;
+    st.routeApp = false; st.inhibitSearch = false; st.navSeq = -1; st.navVer = -1; st.navId = null; st.navAlt = NaN;
     st.navSpeed = NaN; st.navMach = 0; st.navAuto = false; st.speedSelected = false; st.speedRequest = null; st.cfgT = 0;
     st.drag = 0; st.manualDrag = !!m.sys.speedbrakeCmd;
     st.departureFlaps = !fighter && m._liftoff && m._airTime < 120 ? m.sys.flapIndex : 0;
+  }
+
+  function disarmApproach() {
+    st.routeApp = false;
+    st.app = null;
+    // Gear and flap commands from the old approach must not bring it back.
+    st.inhibitSearch = spec.category === 'airliner';
   }
 
   function engage() {
@@ -277,20 +284,27 @@ export function createAutopilot(m) {
     // ---- LNAV (route): altitude / speed targets per leg, approach arming for the selected runway
     const nav = m.nav;
     let navOk = A.lnav && !!nav && nav.valid;
-    // the route's approach is gone (clearApproach / clear / no route, or LNAV off: setRoute(null) turns it off, also when
-    // the route is attached again before this runs) while its LOC is armed, not captured: the arm goes too. The threshold
-    // passed without the G/S keeps it (LNAV on, the approach still the route's). With the gear down / approach flaps
-    // the search below then arms what it finds ahead (A.approachRunway null: unrestricted)
-    if (st.routeApp && !st.phase && !navOk && (!A.lnav || !(m.route && m.route.approach && m.route.approach.rw === st.app))) { st.routeApp = false; st.app = null; }
+    // A sequenced threshold still has the selected runway. Removing the
+    // approach on the chart or detaching the route does not.
+    if (st.routeApp && !navOk && (!A.lnav || m.route?.approach?.rw !== st.app)) {
+      if (spec.category === 'airliner' && st.phase === 'GS') {
+        // The last target was the runway elevation. Level off here instead.
+        st.phase = '';
+        A.altitude = m.altitude;
+        A.heading = wrap360(ad.psi / DEG);
+        st.speedRequest = A.speed;
+      }
+      if (!st.phase) disarmApproach();
+    }
     if (A.lnav && !navOk && !st.phase && !st.routeApp) {
       // route flown to its end (or cleared): hold the present heading
       A.lnav = false; A.heading = wrap360(ad.psi / DEG); A.speed = clampFixedWing(m, A.speed);   // keep a safe speed
       m._emit('nav', { type: 'end' });
     }
-    if (A.lnav && !captured && Math.abs(inp.roll ?? 0) > 0.3) {
+    if ((A.lnav || (spec.category === 'airliner' && st.app)) && !captured && Math.abs(inp.roll ?? 0) > 0.3) {
       // the pilot turns: heading select (HDG); the route stays for later ("Rotayı uç" on the map)
       A.lnav = false; navOk = false; A.heading = wrap360(ad.psi / DEG); A.speed = clampFixedWing(m, A.speed);
-      if (st.routeApp && !st.phase) { st.routeApp = false; st.app = null; }
+      if (st.routeApp || spec.category === 'airliner') disarmApproach();
       m._emit('nav', { type: 'hdg' });
     }
     if (navOk) {
@@ -317,17 +331,16 @@ export function createAutopilot(m) {
         }
       }
       if (!st.phase) {
-        if (nav.appArm && nav.rw) { if (st.app !== nav.rw) { st.app = nav.rw; st.routeApp = true; } }
-        // the route is no longer on its final legs (an approach restarted at BASE / IF, a direct-to, a point appended
-        // in front of the active FAF): its arm goes and NAV flies the legs; a captured approach stays. With the gear
-        // down / approach flaps the search below may arm the LOC again at once, restricted to A.approachRunway (the
-        // new approach's runway after a restart: never the old one; the same one after a direct-to or an appended point)
-        else if (st.routeApp) { st.routeApp = false; st.app = null; }
+        if (nav.appArm && nav.rw) {
+          if (spec.category === 'airliner' || st.app !== nav.rw) { st.app = nav.rw; st.routeApp = true; }
+        } else if (st.routeApp) disarmApproach();
       }
     }
 
     // ---- approach arming / guidance
-    const wantApp = st.routeApp || m.sys.gearHandleDown || m.flapIndexTarget >= (P.appFlap ?? 99);
+    const configured = m.sys.gearHandleDown || m.flapIndexTarget >= (P.appFlap ?? 99);
+    if (!configured) st.inhibitSearch = false;
+    const wantApp = st.routeApp || (configured && !st.inhibitSearch);
     if (wantApp && !st.app && world && world.runways) {
       st.searchT -= h;
       if (st.searchT <= 0) { st.searchT = 0.5; st.app = findApproach(world.runways, m._pos.x, m._pos.z, ad.psi, 35000, A.approachRunway); }

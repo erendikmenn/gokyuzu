@@ -134,7 +134,7 @@ pub struct ApState {
     pub app: Option<usize>, pub app_rw: RunwayEnd,
     pub phase: ApPhase, pub geo: Geo, pub search_t: f64, pub vs_cmd: f64, pub retard: bool, pub rollout_t: f64,
     pub decrab: bool, pub dc_i: f64,
-    pub route_app: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_id: Option<u32>, pub nav_alt: f64,
+    pub route_app: bool, pub inhibit_search: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_id: Option<u32>, pub nav_alt: f64,
     pub nav_speed: f64, pub nav_mach: f64, pub nav_auto: bool, pub speed_selected: bool, pub speed_request: Option<f64>,
     pub departure_flaps: f64, pub drag: f64, pub manual_drag: bool, pub cfg_t: f64,
 }
@@ -189,10 +189,16 @@ impl FixedWing {
 
     fn ap_reset_nav(&mut self) {
         let s = &mut self.ap;
-        s.route_app = false; s.nav_seq = -1.0; s.nav_ver = -1.0; s.nav_id = None; s.nav_alt = f64::NAN;
+        s.route_app = false; s.inhibit_search = false; s.nav_seq = -1.0; s.nav_ver = -1.0; s.nav_id = None; s.nav_alt = f64::NAN;
         s.nav_speed = f64::NAN; s.nav_mach = 0.0; s.nav_auto = false; s.speed_selected = false; s.speed_request = None; s.cfg_t = 0.0;
         s.drag = 0.0; s.manual_drag = self.sys.speedbrake_cmd;
         s.departure_flaps = if !self.fighter && self.liftoff.is_some() && self.air_time < 120.0 { self.sys.flap_index } else { 0.0 };
+    }
+
+    fn ap_disarm_approach(&mut self) {
+        self.ap.route_app = false;
+        self.ap.app = None;
+        self.ap.inhibit_search = self.s.airliner;
     }
 
     pub fn ap_engage(&mut self) -> bool {
@@ -311,12 +317,18 @@ impl FixedWing {
         // ---- LNAV (route): altitude / speed targets per leg, approach arming for the selected runway
         // (route present: JS cannot have `nav` without `route`; here a host may have taken the route without set_route(None))
         let mut nav_ok = self.autopilot.lnav && self.nav_present && self.lnav.out.valid && self.route.is_some();
-        // the route's approach is gone, or LNAV is off, while its LOC is armed, not captured: the arm goes too
-        // (fixedwing-autopilot.js; JS compares the end object, here the id: the same end, see ApState.app. A host
-        // rebinding the world between route loads can change the id of the same end: see wasm-model.js _loadRoute)
-        if self.ap.route_app && self.ap.phase == ApPhase::None && !nav_ok {
+        // A sequenced threshold still has the runway. A chart removal does not.
+        if self.ap.route_app && !nav_ok {
             let app_id = self.route.as_ref().and_then(|r| r.approach.as_ref()).map(|a| a.rw.id as usize);
-            if !self.autopilot.lnav || app_id.is_none() || app_id != self.ap.app { self.ap.route_app = false; self.ap.app = None; }
+            if !self.autopilot.lnav || app_id.is_none() || app_id != self.ap.app {
+                if self.s.airliner && self.ap.phase == ApPhase::Gs {
+                    self.ap.phase = ApPhase::None;
+                    self.autopilot.altitude = self.altitude;
+                    self.autopilot.heading = wrap360(ad.psi / DEG);
+                    self.ap.speed_request = Some(self.autopilot.speed);
+                }
+                if self.ap.phase == ApPhase::None { self.ap_disarm_approach(); }
+            }
         }
         if self.autopilot.lnav && !nav_ok && self.ap.phase == ApPhase::None && !self.ap.route_app {
             // route flown to its end (or cleared): hold the present heading
@@ -324,11 +336,11 @@ impl FixedWing {
             self.autopilot.speed = clamp_fixed_wing(self, self.autopilot.speed);   // keep a safe speed
             self.emit(Ev::Nav, NavEv::End as u16, &[]);
         }
-        if self.autopilot.lnav && !captured && m::abs(inp.roll) > 0.3 {
+        if (self.autopilot.lnav || (self.s.airliner && self.ap.app.is_some())) && !captured && m::abs(inp.roll) > 0.3 {
             // the pilot turns: heading select (HDG); the route stays for later ("Rotayı uç" on the map)
             self.autopilot.lnav = false; nav_ok = false; self.autopilot.heading = wrap360(ad.psi / DEG);
             self.autopilot.speed = clamp_fixed_wing(self, self.autopilot.speed);
-            if self.ap.route_app && self.ap.phase == ApPhase::None { self.ap.route_app = false; self.ap.app = None; }
+            if self.ap.route_app || self.s.airliner { self.ap_disarm_approach(); }
             self.emit(Ev::Nav, NavEv::Hdg as u16, &[]);
         }
         if nav_ok {
@@ -359,13 +371,15 @@ impl FixedWing {
             }
             if self.ap.phase == ApPhase::None {
                 if let (true, Some(rw)) = (nav.app_arm, nav.rw) {
-                    if self.ap.app != Some(rw.id as usize) { self.ap.app = Some(rw.id as usize); self.ap.app_rw = rw; self.ap.route_app = true; }
-                } else if self.ap.route_app { self.ap.route_app = false; self.ap.app = None; }   // off the final legs: NAV (fixedwing-autopilot.js says when the search re-arms)
+                    if self.s.airliner || self.ap.app != Some(rw.id as usize) { self.ap.app = Some(rw.id as usize); self.ap.app_rw = rw; self.ap.route_app = true; }
+                } else if self.ap.route_app { self.ap_disarm_approach(); }
             }
         }
 
         // ---- approach arming / guidance
-        let want_app = self.ap.route_app || self.sys.gear_handle_down || self.flap_index_target >= p.app_flap_arm;
+        let configured = self.sys.gear_handle_down || self.flap_index_target >= p.app_flap_arm;
+        if !configured { self.ap.inhibit_search = false; }
+        let want_app = self.ap.route_app || (configured && !self.ap.inhibit_search);
         let has_rw = matches!(w, Some(ww) if ww.caps().runways);
         if want_app && self.ap.app.is_none() && has_rw {
             self.ap.search_t -= h;
