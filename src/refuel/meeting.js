@@ -1,10 +1,13 @@
 // A local, unscored arcade activity. All dimensions are game-space tuning.
 // The moving pickup uses its own copy of the route. It cannot advance a
 // waypoint, take over the player's controls or write into a flight snapshot.
-export const HOLD_TIME = 6;
-export const ZONE_BACK = 126;
-export const ZONE_RADIUS = 66;
-export const LIMIT = 165;
+export const HOLD_TIME = 90;
+export const ZONE_BACK = 62;
+export const ZONE_RADIUS = 26;
+export const LIMIT = 480;
+export const LOCK_TIME = 1.8;
+export const DONE_TIME = 6.5;
+const LIFT = 16;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));
 const length = (a,b) => Math.hypot(a.x-b.x, a.z-b.z);
 const point = a => ({x:a.x, z:a.z});
@@ -16,7 +19,7 @@ const smooth = t => t*t*(3-2*t);
 // the last pin. The extension is bounded by the playable map at runtime.
 function course(f, route) {
   const pts = [point(f.position)];
-  for (const pin of route?.waypoints?.slice(Math.max(0, route.active || 0)) || []) {
+  for (const pin of (!route?.finished && route?.waypoints?.slice(Math.max(0, route.active || 0))) || []) {
     if (!valid(pin) || length(pts[pts.length-1], pin) < 140) continue;
     pts.push(point(pin));
     if (pts.length === 48) break;
@@ -33,7 +36,7 @@ function course(f, route) {
   const smoothPath = [pts[0]];
   for (let i = 1; i < pts.length - 1; i++) {
     const a = pts[i-1], b = pts[i], c = pts[i+1];
-    const corner = Math.min(680, length(a,b)*.35, length(b,c)*.35);
+    const corner = Math.min(2200, length(a,b)*.35, length(b,c)*.35);
     const lerp = other => {
       const t = corner / length(other,b);
       return {x:b.x+(other.x-b.x)*t, z:b.z+(other.z-b.z)*t};
@@ -67,38 +70,55 @@ function course(f, route) {
   };
 }
 
+// The contact is already moving when it first appears. Measure a straight
+// line from the player, not the sum of the legs around a bend. Leave space
+// inside the map for the first few seconds of movement.
+function initialLead(path, p, speed, bounds, time) {
+  const target = clamp(5650 + speed*8.4 + 320*Math.sin(time*.11), 5550, 9370);
+  const test = {}, beyond = {};
+  let best = 0, miss = Infinity;
+  for (let lead = 5200; lead <= 50000; lead += 100) {
+    path.sample(lead, test);
+    const d = length(p, test);
+    if (d > 9850 || !inside(test, bounds)) break;
+    if (d < 5250 || !inside(path.sample(lead + speed*6, beyond), bounds)) continue;
+    if (Math.abs(d-target) < miss) { best = lead; miss = Math.abs(d-target); }
+    if (d >= target) break;
+  }
+  return best;
+}
+
 export function startMeeting(f, route, world) {
   const p = f.position;
   if (f.onGround || f.crashed || !valid(p) || !Number.isFinite(p.y)) return null;
   const path = course(f, route);
+  const bounds = world?.bounds || world?.region?.local;
   const speed = clamp(Math.hypot(f.velocity?.x || 0, f.velocity?.z || 0) || f.groundSpeed || 135, 50, 430);
   const base = speed*.56;
-  const lead = clamp(speed*10.5, 1500, 3350);
+  const lead = initialLead(path, p, speed, bounds, f.visual?.time || 0);
+  if (!lead) return null;
   const tank = {x:0, y:p.y, z:0}, zone = {...tank}, ahead = {...tank};
-  if (!inside(path.sample(lead, tank), world?.bounds) ||
-      !inside(path.sample(lead + base*12, ahead), world?.bounds)) return null;
   const state = {
-    tank, zone, heading:0, speed:base, distance:lead, routed:path.routed,
-    elapsed:0, progress:0, captured:false, status:'flying', departure:0,
+    tank, zone, heading:0, speed:base, distance:0, range:0, routed:path.routed,
+    elapsed:0, progress:0, held:0, link:0, captured:false, status:'flying', departure:0,
   };
-  let s = lead, height = p.y, held = 0, outside = 0, expired = 0, nextGround = 0, floor = 0;
+  let s = lead, height = p.y, onward = 0, nextGround = 0, floor = 0;
   const last = {x:p.x, y:p.y, z:p.z};
-  // A single centreline drives the art, chart and pickup. Looking a little
-  // ahead softens yaw changes at the joins of a hand-edited route.
-  function pose() {
+  const probe = {};
+  function pose(pos) {
     path.sample(s, tank);
     path.sample(s+52, ahead);
     const d = Math.hypot(ahead.x-tank.x, ahead.z-tank.z);
     if (d > .1) state.heading = Math.atan2(ahead.x-tank.x, tank.z-ahead.z);
-    const dx = Math.sin(state.heading), dz = -Math.cos(state.heading);
     tank.y = height;
-    zone.x = tank.x-dx*ZONE_BACK;
-    zone.y = height-12;
-    zone.z = tank.z-dz*ZONE_BACK;
+    zone.x = tank.x - Math.sin(state.heading)*ZONE_BACK;
+    zone.y = height-LIFT;
+    zone.z = tank.z + Math.cos(state.heading)*ZONE_BACK;
+    state.distance = Math.hypot(pos.x-zone.x, pos.z-zone.z, pos.y-zone.y);
+    state.range = Math.hypot(pos.x-tank.x, pos.z-tank.z, pos.y-tank.y);
   }
-  const probe = {};
   function clearance() {
-    // Game terrain is streamed. Re-evaluate as more detailed tiles arrive.
+    // The ground can change resolution as the nearby tiles stream in.
     floor = -Infinity;
     for (let offset = -310; offset <= 1070; offset += 230) {
       path.sample(s+offset, probe);
@@ -109,66 +129,79 @@ export function startMeeting(f, route, world) {
     }
   }
   clearance();
-  height = Math.max(floor, p.y+12);
-  pose();
-  const distance = pos => Math.hypot(pos.x-zone.x, pos.z-zone.z, pos.y-zone.y);
-  state.distance = distance(p);
+  height = Math.max(floor, p.y+LIFT);
+  pose(p);
+  if (state.range > 10000 || state.distance > 10000) return null;
   const end = why => { state.status = why; state.captured = false; return why; };
+
   function move(dt, pos, v) {
     state.elapsed += dt;
-    const dx = Math.sin(state.heading), dz = -Math.cos(state.heading);
-    if (state.status === 'complete') {
-      // Bank out of the forward view after the reward, instead of stopping
-      // at the pickup and disappearing on the player's windscreen.
-      expired += dt;
-      state.departure=clamp(expired/5.5,0,1);
-      state.heading += dt*.47*smooth(clamp(expired*.9,0,1));
-      state.speed += (speed*1.15-state.speed)*(1-Math.exp(-dt*1.3));
-      tank.x += Math.sin(state.heading)*state.speed*dt;
-      tank.z -= Math.cos(state.heading)*state.speed*dt;
-      tank.y += dt*29;
-      return expired > 5.5 ? end('departed') : state.status;
+    if (state.elapsed >= nextGround) { clearance(); nextGround = state.elapsed+.51; }
+    if (state.status !== 'flying') {
+      // The transfer ends but the same aircraft continues on its saved route.
+      // The connector winds back in as separation opens. Never modify the
+      // player's position, autopilot, route, input or current speed.
+      state.departure += dt;
+      state.link = Math.max(0, 1-state.departure/1.6);
+      const target = onward + 40*smooth(clamp(state.departure/5,0,1));
+      state.speed += (target-state.speed)*(1-Math.exp(-dt*.94));
+      s += state.speed*dt;
+      height = Math.max(floor, height+dt*6*smooth(clamp(state.departure/3,0,1))*clamp(22-state.departure,0,1));
+      pose(pos);
+      if (state.departure >= DONE_TIME) {
+        if (state.range > 14500 || !inside(tank,bounds)) return end('departed');
+        return end('transit');
+      }
+      return state.status;
     }
+
+    // The NPC adapts its own forward pace near the moving game target.
+    const dx = Math.sin(state.heading), dz = -Math.cos(state.heading);
     const x = pos.x-zone.x, z = pos.z-zone.z;
-    const along = x*dx+z*dz, cross = x*dz-z*dx;
-    const closing = Math.max(0, (v?.x || 0)*dx + (v?.z || 0)*dz);
-    const towards = smooth(clamp((590+along)/470,0,1)) * clamp(1-Math.max(0, Math.abs(cross)-100)/520,0,1);
-    // A fast initial request must still be reachable after slowing down.
-    // Use speed over the map rather than the closing component here, so
-    // rounding a turn does not make the pickup stall. Never chase a detour.
-    const pace = Math.min(base, .56*Math.max(50,Math.hypot(v?.x || 0,v?.z || 0)));
-    const match = clamp(closing + along*.35, pace*.84, 550);
+    const along = x*dx+z*dz-state.speed*dt, cross = x*dz-z*dx;
+    const vx = v?.x || 0, vz = v?.z || 0;
+    const closing = Math.max(0, vx*dx + vz*dz);
+    const motion = Math.hypot(vx,vz);
+    const towards = smooth(clamp(1+along/Math.max(580, motion*3.2),0,1)) *
+      clamp(1-Math.max(0,Math.abs(cross)-90)/400,0,1);
+    const pace = Math.min(base, .56*Math.max(50,motion));
+    const match = clamp(closing + along*.32, pace*.84, 580);
     const desired = pace+(match-pace)*towards;
     state.speed += (desired-state.speed)*(1-Math.exp(-dt*2.4));
     s += state.speed*dt;
-    if (state.elapsed >= nextGround) { clearance(); nextGround = state.elapsed+.51; }
-    // Follow gentle climbs but never ask a player to dive into a terrain tile.
-    const target = Math.max(floor, pos.y+12);
+    const target = Math.max(floor, pos.y+LIFT);
     height = Math.max(floor, height+clamp(target-height,-dt*34,dt*52));
-    pose();
-    state.distance = distance(pos);
-    if (state.elapsed >= LIMIT || !inside(tank, world?.bounds) || state.distance > 14500) return end('expired');
-    // A forgiving, elongated pickup. A brief miss pauses the meter instead
-    // of undoing it. A crossing outside the ring does not earn anything.
+    pose(pos);
+    if (state.elapsed >= LIMIT || !inside(tank,bounds) || state.distance > 14500) return end('expired');
+
     const qx = pos.x-zone.x, qz = pos.z-zone.z;
     const radial = Math.hypot(qx*dz-qz*dx, pos.y-zone.y);
-    state.captured = closing > 12 && radial < ZONE_RADIUS && Math.abs(qx*dx+qz*dz) < 112;
-    if (state.captured) {
-      held = Math.min(HOLD_TIME, held + dt);
-      outside = 0;
+    const gap = Math.abs(qx*dx+qz*dz);
+    const aligned = closing > 12 && closing > motion*.88;
+    const inReach = aligned && radial < (state.captured ? ZONE_RADIUS*1.32 : ZONE_RADIUS)
+      && gap < (state.captured ? 34 : 22);
+    if (!inReach) {
+      // Never give back fuel or lose previously earned progress on a miss.
+      state.captured = false;
+      state.link = Math.max(0, state.link-dt/.85);
+    } else if (!state.captured) {
+      state.link = Math.min(1,state.link + dt/LOCK_TIME);
+      state.captured = state.link >= 1;
     } else {
-      outside += dt;
-      if (outside > 1.65) held = Math.max(0, held - dt*.68);
+      state.held = Math.min(HOLD_TIME,state.held+dt);
+      state.progress = state.held/HOLD_TIME;
+      if (state.held >= HOLD_TIME) {
+        onward = state.speed;
+        return end('complete');
+      }
     }
-    state.progress = held/HOLD_TIME;
-    if (held >= HOLD_TIME) return end('complete');
     return state.status;
   }
   const sample = {x:0,y:0,z:0};
   return {
     state,
     advance(dt, flight) {
-      if (state.status !== 'flying' && state.status !== 'complete') return state.status;
+      if (state.status !== 'flying' && state.status !== 'complete' && state.status !== 'transit') return state.status;
       const pos = flight.position;
       if (flight.crashed || flight.onGround || !valid(pos) || !Number.isFinite(pos.y)) return end('cancelled');
       if (!(dt > 0) || !Number.isFinite(dt)) return state.status;
@@ -182,7 +215,7 @@ export function startMeeting(f, route, world) {
         sample.y = last.y+(pos.y-last.y)*t;
         sample.z = last.z+(pos.z-last.z)*t;
         const stage = move(dt/count, sample, flight.velocity);
-        if (stage !== 'flying' && stage !== 'complete') break;
+        if (stage !== 'flying' && stage !== 'complete' && stage !== 'transit') break;
       }
       last.x=pos.x; last.y=pos.y; last.z=pos.z;
       return state.status;
