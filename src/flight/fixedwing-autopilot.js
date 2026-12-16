@@ -153,7 +153,7 @@ export function createAutopilot(m) {
     athrI: 0, iasPrev: 0, iasRate: 0, lastLever: null,
     app: null, phase: '', geo: {}, searchT: 0, vsCmd: 0, retard: false, rolloutT: 0,
     decrab: false, dcI: 0,
-    routeApp: false, navSeq: -1, navVer: -1, navSpeed: NaN, cfgT: 0, cfgGeo: {},
+    routeApp: false, navSeq: -1, navVer: -1, navSpeed: NaN, speedSelected: false, cfgT: 0, cfgGeo: {},
   };
 
   function lateralModeName() { return st.phase || (st.app && st.routeApp) ? 'LOC' : A.lnav ? 'NAV' : 'HDG'; }
@@ -170,7 +170,7 @@ export function createAutopilot(m) {
     A.mode = `${lateralModeName()} ${vert}${st.app && !st.phase ? ' APP' : ''}`;
   }
 
-  function resetNav() { st.routeApp = false; st.navSeq = -1; st.navVer = -1; st.navSpeed = NaN; st.cfgT = 0; }
+  function resetNav() { st.routeApp = false; st.navSeq = -1; st.navVer = -1; st.navSpeed = NaN; st.speedSelected = false; st.cfgT = 0; }
 
   function engage() {
     if (m.crashed || m.wow || m.agl < 30) return false;
@@ -255,7 +255,10 @@ export function createAutopilot(m) {
       const d = lever - st.lastLever;
       // route: a fighter's throttle movement takes the thrust back (A/THR off, AP stays); otherwise it moves the target
       if (d !== 0 && fighter && A.lnav && A.athr) athrOff();
-      else if (d !== 0) A.speed = clamp(A.speed + d * (fighter ? 120 : 60), m.vSpeeds.vls || 50, (spec.limits.vmo ?? 180) - 3);
+      else if (d !== 0) {
+        A.speed = clamp(A.speed + d * (fighter ? 120 : 60), m.vSpeeds.vls || 50, (spec.limits.vmo ?? 180) - 3);
+        st.speedSelected = true;
+      }
     }
     st.lastLever = lever;
 
@@ -283,9 +286,12 @@ export function createAutopilot(m) {
         st.navSeq = nav.seq; st.navVer = m.route.version;
         if (Number.isFinite(nav.alt) && !st.phase) A.altitude = clamp(nav.alt, 0, spec.serviceCeiling ?? 12500);
       }
-      if (Number.isFinite(nav.speed) && nav.speed !== st.navSpeed) {
-        st.navSpeed = nav.speed;
-        if (!st.phase) A.speed = clampFixedWing(m, nav.speed);   // the leg's speed (the final keeps its own)
+      if (Number.isFinite(nav.speed)) {
+        const changed = nav.speed !== st.navSpeed;
+        if (changed) { st.navSpeed = nav.speed; st.speedSelected = false; }
+        // A constant leg request can meet a changing Mach, gear or flap limit.
+        // Re-evaluate the managed target until the pilot chooses a speed or the approach takes over.
+        if (!st.phase && (changed || (!fighter && !st.speedSelected))) A.speed = clampFixedWing(m, nav.speed);
       }
       if (!st.phase) {
         if (nav.appArm && nav.rw) { if (st.app !== nav.rw) { st.app = nav.rw; st.routeApp = true; } }
@@ -359,12 +365,15 @@ export function createAutopilot(m) {
         if (hw < (P.retardHeight ?? 6)) st.retard = true;
       }
     }
+    // Pitch and thrust must agree on the attainable IAS. A stale higher request
+    // can otherwise stop a climb indefinitely with ample engine power left.
+    const spd = A.lnav ? clampFixedWing(m, A.speed) : A.speed;
     if (vsCmd == null) {
       const err = A.altitude - m.altitude;
       const vsMax = P.vsMax ?? (fighter ? 60 : 12);
       vsCmd = clamp(err * 0.12, -vsMax, vsMax);
       // speed protection of the vertical modes: never trade the target speed for climb / descent
-      const sErr = A.speed - m.ias;
+      const sErr = (fighter ? A.speed : spd) - m.ias;
       if (vsCmd > 0 && sErr > 3) vsCmd = Math.max(0, vsCmd - (sErr - 3) * 1.2);
       if (vsCmd < 0 && sErr < -3) vsCmd = Math.min(0, vsCmd - (sErr + 3) * 1.2);
       // A high waypoint can ask for the full climb in one tick, before
@@ -426,7 +435,6 @@ export function createAutopilot(m) {
     if (st.retard) { out.power = 0; st.athrI = 0; }
     else if (!A.athr) { out.power = null; st.athrI = m._leverPower(); }   // manual thrust (fighter route, lever moved)
     else {
-      const spd = A.lnav ? clampFixedWing(m, A.speed) : A.speed;
       const e = spd - ias;
       st.athrI = clamp(st.athrI + (P.athrKi ?? 0.012) * e * h, 0, pMaxT);
       out.power = clamp(st.athrI + (P.athrKp ?? 0.05) * e - (P.athrKd ?? 0.25) * st.iasRate, 0, pMaxT);

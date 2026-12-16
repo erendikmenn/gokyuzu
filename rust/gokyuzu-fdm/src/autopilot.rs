@@ -134,7 +134,7 @@ pub struct ApState {
     pub app: Option<usize>, pub app_rw: RunwayEnd,
     pub phase: ApPhase, pub geo: Geo, pub search_t: f64, pub vs_cmd: f64, pub retard: bool, pub rollout_t: f64,
     pub decrab: bool, pub dc_i: f64,
-    pub route_app: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_speed: f64, pub cfg_t: f64,
+    pub route_app: bool, pub nav_seq: f64, pub nav_ver: f64, pub nav_speed: f64, pub speed_selected: bool, pub cfg_t: f64,
 }
 
 /// spec.autopilot numbers.
@@ -184,7 +184,7 @@ impl FixedWing {
         self.autopilot.mode = 1 + self.ap_lateral() * 8 + vert * 2 + app;
     }
 
-    fn ap_reset_nav(&mut self) { let s = &mut self.ap; s.route_app = false; s.nav_seq = -1.0; s.nav_ver = -1.0; s.nav_speed = f64::NAN; s.cfg_t = 0.0; }
+    fn ap_reset_nav(&mut self) { let s = &mut self.ap; s.route_app = false; s.nav_seq = -1.0; s.nav_ver = -1.0; s.nav_speed = f64::NAN; s.speed_selected = false; s.cfg_t = 0.0; }
 
     pub fn ap_engage(&mut self) -> bool {
         if self.crashed || self.wow || self.agl < 30.0 { return false; }
@@ -291,7 +291,10 @@ impl FixedWing {
             let d = lever - last;
             // route: a fighter's throttle movement takes the thrust back (A/THR off, AP stays); otherwise it moves the target
             if d != 0.0 && fighter && self.autopilot.lnav && self.autopilot.athr { self.ap_athr_off(); }
-            else if d != 0.0 { self.autopilot.speed = clamp(self.autopilot.speed + d * (if fighter { 120.0 } else { 60.0 }), crate::js::or(self.v_speeds.vls, 50.0), p.vmo - 3.0); }
+            else if d != 0.0 {
+                self.autopilot.speed = clamp(self.autopilot.speed + d * (if fighter { 120.0 } else { 60.0 }), crate::js::or(self.v_speeds.vls, 50.0), p.vmo - 3.0);
+                self.ap.speed_selected = true;
+            }
         } }
         self.ap.last_lever = Some(lever);
 
@@ -325,9 +328,12 @@ impl FixedWing {
                 self.ap.nav_seq = nav.seq as f64; self.ap.nav_ver = ver;
                 if crate::js::is_finite(nav.alt) && self.ap.phase == ApPhase::None { self.autopilot.altitude = clamp(nav.alt, 0.0, p.service_ceiling); }
             }
-            if crate::js::is_finite(nav.speed) && nav.speed != self.ap.nav_speed {
-                self.ap.nav_speed = nav.speed;
-                if self.ap.phase == ApPhase::None { self.autopilot.speed = clamp_fixed_wing(self, nav.speed); }   // the leg's speed (the final keeps its own)
+            if crate::js::is_finite(nav.speed) {
+                let changed = nav.speed != self.ap.nav_speed;
+                if changed { self.ap.nav_speed = nav.speed; self.ap.speed_selected = false; }
+                if self.ap.phase == ApPhase::None && (changed || (!fighter && !self.ap.speed_selected)) {
+                    self.autopilot.speed = clamp_fixed_wing(self, nav.speed);
+                }
             }
             if self.ap.phase == ApPhase::None {
                 if let (true, Some(rw)) = (nav.app_arm, nav.rw) {
@@ -404,12 +410,14 @@ impl FixedWing {
                 _ => {}
             }
         }
+        // The vertical controller and A/THR share the current speed limits.
+        let spd = if self.autopilot.lnav { clamp_fixed_wing(self, self.autopilot.speed) } else { self.autopilot.speed };
         let vs_cmd = match vs_cmd {
             Some(v) => v,
             None => {
                 let err = self.autopilot.altitude - self.altitude;
                 let mut vs = clamp(err * 0.12, -p.vs_max, p.vs_max);
-                let s_err = self.autopilot.speed - self.ias;
+                let s_err = (if fighter { self.autopilot.speed } else { spd }) - self.ias;
                 if vs > 0.0 && s_err > 3.0 { vs = m::max2(0.0, vs - (s_err - 3.0) * 1.2); }
                 if vs < 0.0 && s_err < -3.0 { vs = m::min2(0.0, vs - (s_err + 3.0) * 1.2); }
                 // Waypoint climb transition, as in fixedwing-autopilot.js.
@@ -468,7 +476,6 @@ impl FixedWing {
         if self.ap.retard { self.ap_out.power = Some(0.0); self.ap.athr_i = 0.0; }
         else if !self.autopilot.athr { self.ap_out.power = None; self.ap.athr_i = self.lever_power(); }
         else {
-            let spd = if self.autopilot.lnav { clamp_fixed_wing(self, self.autopilot.speed) } else { self.autopilot.speed };
             let e = spd - ias;
             self.ap.athr_i = clamp(self.ap.athr_i + p.athr_ki * e * h, 0.0, p_max_t);
             self.ap_out.power = Some(clamp(self.ap.athr_i + p.athr_kp * e - p.athr_kd * self.ap.ias_rate, 0.0, p_max_t));

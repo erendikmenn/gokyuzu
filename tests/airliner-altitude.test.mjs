@@ -1,0 +1,65 @@
+// Run with both node and GK_FDM=wasm. All heights are geometric, in metres
+// inside the game and in feet on the instruments.
+import assert from 'node:assert/strict';
+import { createRoute } from '../src/nav/route.js';
+import { createFixedWingModel, FDM } from './fdm.mjs';
+
+const FT = .3048, KT = .514444;
+const world = {
+  getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false,
+  getObstacleHeight: () => -Infinity, hitTest: () => null, runways: { airports: [] },
+};
+
+function fly(spec, { from, tas, to, knots, seconds, rate, change, check }) {
+  const f = createFixedWingModel(spec, {});
+  const route = createRoute();
+  try {
+    f.reset({ x: 0, z: 0, altitude: from, speed: tas, heading: 0 }, world);
+    f.setAssist(true);
+    f.setRoute(route);
+    route.setPosition(0, 0, 0);
+    const point = route.add(0, -350000, { alt: to });
+    if (knots) route.setSpeed(point.id, { ias: knots * KT });
+    const input = { pitch: 0, roll: 0, yaw: 0, brake: 0, throttle: .5 };
+    f.step(0, input, world);
+    f.command('autopilot');
+    let maxFt = 0, maxVs = 0;
+    for (let i = 0; i < seconds * rate; i++) {
+      if (i % rate === 0) change?.(f, i / rate, input, route, point);
+      f.step(1 / rate, input, world);
+      assert.ok(!f.crashed && f.autopilot.on && f.autopilot.lnav, spec.id + ' retained NAV');
+      check?.(f, i / rate);
+      if (i >= (seconds - 45) * rate) {
+        assert.ok(Math.abs(f.autopilot.altitude - to) < .05, 'held selected altitude target');
+        maxFt = Math.max(maxFt, Math.abs(f.altitude - to) / FT);
+        maxVs = Math.max(maxVs, Math.abs(f.velocity.y) * 60 / FT);
+      }
+    }
+    assert.ok(maxFt < 10 && maxVs < 40, `${spec.id} ended ${maxFt.toFixed(1)} ft off target at ${maxVs.toFixed(0)} ft/min`);
+  } finally {
+    f.dispose?.();
+  }
+}
+
+for (const id of ['a320neo', 'b737']) {
+  const { default: spec } = await import('../src/aircraft/' + id + '/spec.js');
+  // A constant 330 kt request meets a decreasing Mach limit. At 31,173 ft
+  // the old pitch controller waited for speed that A/THR was forbidden to deliver.
+  fly(spec, { from: 8200, tas: 215, to: 36000 * FT, knots: 330, seconds: 780, rate: 60,
+    check(f, t) {
+      if (t > 700) assert.ok(f.autopilot.speed / KT < 275 && Math.abs(f.ias - f.autopilot.speed) < KT);
+    } });
+  // A configuration change during the leg can also lower the attainable speed.
+  fly(spec, { from: 450, tas: 115, to: 6400, seconds: 850, rate: 30,
+    change(f, t) { if (t === 18) f.command('gear'); },
+    check(f, t) { if (t > 50) assert.ok(f.gear > .99 && f.autopilot.speed <= f.vSpeeds.vle - 9.9 * KT); } });
+  // A deliberate pilot override must not be overwritten by the managed target.
+  let chosen;
+  fly(spec, { from: 2400, tas: 130, to: 2400, seconds: 200, rate: 60,
+    change(f, t, input) { if (t === 12) input.throttle -= .1; },
+    check(f, t) {
+      if (t === 14) chosen = f.autopilot.speed;
+      if (t > 14) assert.ok(chosen < 241 * KT && f.autopilot.speed === chosen, 'manual speed retained');
+    } });
+  console.log('PASS', FDM, id, 'altitude capture, changing limits, hold and manual override');
+}
