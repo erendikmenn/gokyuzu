@@ -78,6 +78,12 @@ const CSS = `
 .gkn-strip .gkn-wn { display: none; justify-content: center; padding: 4px 12px; font: 850 12.5px var(--gk-sans); letter-spacing: .14em; border-radius: 8px; border: 2px solid currentColor; }
 .gkn-strip .gkn-wn.red { display: flex; color: var(--gk-warn); background: rgba(40, 6, 8, .7); animation: gkn-flash .6s steps(1, end) infinite; }
 .gkn-strip .gkn-wn.amber { display: flex; color: var(--gk-caution); background: rgba(30, 20, 2, .7); }
+/* The map covers the HUD. Reserve the title's space for the warning on
+   narrow screens, including phones with the map controls in the header. */
+@media (max-width: 1060px) {
+  html:not(.gk-no-warntext) .gkn-head.has-warning .gkn-title small,
+  html:not(.gk-no-warntext) .gkn-head.has-warning .gkn-strip > span:nth-child(4) { display: none; }
+}
 @keyframes gkn-flash { 50% { opacity: .35; } }
 .gkn-x { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .12);
   background: rgba(255, 255, 255, .05); color: var(--gk-dim); font: 650 12px var(--gk-sans); cursor: pointer; transition: background .15s, color .15s; }
@@ -193,6 +199,10 @@ const CSS = `
   .gkn-body { flex-direction: column; }
   .gkn-side { flex: 0 0 auto; max-height: 42%; border-left: 0; border-top: 1px solid rgba(255, 255, 255, .08); }
   .gkn-strip { display: none; }
+  html:not(.gk-no-warntext) .gkn-head.has-warning .gkn-title,
+  .gkn-head.has-warning .gkn-strip > span:not(.gkn-wn) { display: none; }
+  html:not(.gk-no-warntext) .gkn-head.has-warning .gkn-strip { display: flex; justify-content: flex-start; }
+  .gkn-head.has-warning .gkn-wn { min-width: 0; padding: 3px 6px; text-align: center; font-size: 11.5px; line-height: 13px; letter-spacing: .035em; }
   .gkn-hint { display: none; }
 }
 @media (max-height: 560px) { .gkn-hint { display: none; } }
@@ -1128,9 +1138,13 @@ export function createNavMap({ hud, route }) {
     if (on && live.isConnected) updateTargets(f, ap);
     const w = f.warnings || {};
     const red = w.pullUp ? 'PULL UP' : w.stall ? 'STALL' : w.overspeed ? 'OVERSPEED' : '';
-    const amber = red ? '' : w.sinkRate ? 'SINK RATE' : w.bank ? 'BANK ANGLE' : w.gear ? 'GEAR' : '';
-    wCell.className = `gkn-wn${red ? ' red' : amber ? ' amber' : ''}`;
-    wCell.textContent = red || amber;
+    const amber = w.sinkRate ? 'SINK RATE' : w.bank ? 'BANK ANGLE' : w.gear ? 'GEAR' : shared.terrainAdvisory ? 'ÖNDE ARAZİ' : '';
+    const warning = red || amber;
+    if (wCell.textContent !== warning) {
+      head.classList.toggle('has-warning', !!warning);
+      wCell.className = `gkn-wn${red ? ' red' : amber ? ' amber' : ''}`;
+      wCell.textContent = warning;
+    }
   }
 
   // ---------------------------------------------------------------- public
