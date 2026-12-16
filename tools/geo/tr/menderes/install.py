@@ -62,6 +62,9 @@ def payloads(meta):
     for row in meta['relief']['groups']:
         yield 'terrain/'+group_path(tuple(map(int, row)))
     yield 'terrain/water_depth.png'
+    for path in ('terrain/night_lights', 'terrain/packs/night/night_lights'):
+        yield path+'.json'
+        yield path+'.png'
     for size in (1024, 2048):
         yield f'terrain/packs/water_depth_{size}.png'
 

@@ -238,3 +238,12 @@ At Gümüldür, OSM water park 461860303 anchors an original model of Yalı
 Castle. The entrance turrets, bright parallel runs, wound slides and pool
 shapes follow the visual references above. The towers also cast shadows
 and have matching flight obstacles.
+
+## Coastal lighting
+
+Run `python tools/geo/tr/menderes/twilight.py` and `test_twilight.py` before
+assembling the bundle. The rotated 1792 × 512 coastal field uses a vacant
+margin of the WebGL night map. The streets, piers, parks and swimming pools
+read from the same atlas at 16 m on desktop and 32 m on phones. The original
+three city quadrants and playable regional texels retain their previous
+values. The day pass and the existing WebGPU ground path are unchanged.

@@ -6,6 +6,12 @@
 export const NIGHT_MIN = 256, NIGHT_MAX = 4096;
 export const nightSizeOk = (w, h) => w === h && w >= NIGHT_MIN && w <= NIGHT_MAX && (w & (w - 1)) === 0;
 
+/** Two world-to-local rows and a normalized atlas rectangle for a long rotated coast. */
+export function coastRows({ origin: [x, z], angle, span: [w, h], uv }) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return [[c/w, s/w, -(x*c + z*s)/w, 0], [-s/h, c/h, (x*s - z*c)/h, 0], uv];
+}
+
 /**
  * The sidecar and the image agree and make sense: 4 finite ordered bounds, an image of a supported size equal to the
  * required meta.size. Returns an error string or ''. (A bad pair must leave the black fallback, never NaN / Inf UVs.)
@@ -25,6 +31,15 @@ export function nightPairError(meta, W, H) {
           !(b[0] <= t[0] && t[0] < t[2] && t[2] <= b[2] && b[1] <= t[1] && t[1] < t[3] && t[3] <= b[3])) {
         return 'invalid night light inset bounds';
       }
+    }
+  }
+  if (meta.coast !== undefined) {
+    const { origin, angle, span, uv } = meta.coast || {};
+    const valid = (list, n) => Array.isArray(list) && list.length === n && list.every(Number.isFinite);
+    if (!meta.insetBoxes || !valid(origin, 2) || !valid(span, 2) || !valid(uv, 4) || !Number.isFinite(angle) ||
+        span.some(v => v < 1) || uv.some(v => v <= 0) || uv[0]+uv[2] >= .5 || uv[1]+uv[3] >= .5 ||
+        origin[0] < b[0] || origin[0] > b[2] || origin[1] < b[1] || origin[1] > b[3]) {
+      return 'invalid coastal night inset';
     }
   }
   if (!nightSizeOk(W, H)) return `image ${W}x${H} is not a square power of two ${NIGHT_MIN}..${NIGHT_MAX}`;

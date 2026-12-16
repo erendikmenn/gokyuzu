@@ -8,7 +8,7 @@
 // copy, scaled by the image decoder where it can, ≈ 2.8 MB). Values are sqrt-encoded (the shader squares them).
 import * as THREE from 'three';
 import { assetData, isNetworkError } from '../core/assets.js';
-import { nightPairError } from './night_pair.js';
+import { coastRows, nightPairError } from './night_pair.js';
 
 export function blackTexture() {
   const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
@@ -132,6 +132,7 @@ export async function loadNightGround(base, renderer, shared, deviceClass, io = 
   transform(shared.uNightXform.value, meta.box);
   if (shared.uNightInsets && meta.insetBoxes) {
     meta.insetBoxes.forEach((box, i) => transform(shared.uNightInsets.value[i], box));
+    if (meta.coast) coastRows(meta.coast).forEach((row, i) => shared.uNightInsets.value[3 + i].set(...row));
   }
   shared.uNightTex.value = t;
   report('loaded', w, h);
@@ -185,7 +186,7 @@ uniform vec4 uNightXform;
 // the light map at a world xz; 0 outside its box (the texture clamps to its edge, the terrain root is ~2x the box)
 float sfNightIn(vec2 uv) { return all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))) ? 1.0 : 0.0; }
 #ifdef SF_NIGHT_ATLAS
-uniform vec4 uNightInsets[3];
+uniform vec4 uNightInsets[6];
 #endif
 vec3 sfNightUV(vec2 xz) {
   vec2 uv = xz * uNightXform.xy + uNightXform.zw;
@@ -202,6 +203,13 @@ vec3 sfNightUV(vec2 xz) {
         uv = (p + tile) * 0.5;
         break;
       }
+    }
+    // Menderes follows a diagonal strip in the unused margin of the route
+    // quadrant. Its UV remap uses the same lookup as the other three cities.
+    vec3 w = vec3(xz, 1.0);
+    vec2 coast = vec2(dot(w, uNightInsets[3].xyz), dot(w, uNightInsets[4].xyz));
+    if (all(lessThan(abs(coast - 0.5), vec2(0.48)))) {
+      uv = coast * uNightInsets[5].zw + uNightInsets[5].xy;
     }
   }
 #endif

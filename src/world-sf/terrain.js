@@ -255,7 +255,7 @@ export async function createTerrain(ctx) {
   if (terrainMaterialState.night) {
     shared.uNightTex = { value: blackTexture() };
     shared.uNightXform = { value: new THREE.Vector4(0, 0, 0, 0) };
-    if (ctx.map?.nightAtlas) shared.uNightInsets = { value: Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 0, 0)) };
+    if (ctx.map?.nightAtlas) shared.uNightInsets = { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) };
     const device = ctx.quality?.deviceClass;
     const mobile = (device === 'phone' || device === 'tablet') && ctx.packs?.terrain?.nightSmall;
     // The phone pack is already at the upload size. Decode it once without a
