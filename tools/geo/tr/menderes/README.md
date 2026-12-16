@@ -110,3 +110,16 @@ texel combines Sentinel colour with the OSM street hierarchy, the new town
 outlines, orchard rows inferred from vegetation reflectance, and projected
 beach polygons. Finer parent images are downsampled from complete sibling
 sets. A building can therefore fade into its own roof colour at altitude.
+
+## City meshes and obstacles
+
+```sh
+python tools/geo/tr/menderes/city_tiles.py
+python tools/geo/tr/menderes/test_city.py
+```
+
+The near mesh adds projecting balconies, shades, roof-mounted solar collectors
+and water tanks. Mid-distance homes keep their individual pitched roofs.
+The distant layer merges blocks at 2 km cell boundaries. The existing regional
+atlas, meshopt attributes and collision loader handle all levels. The closest
+level retains a 1 km batch in one 500 m subcell, as in İstanbul.

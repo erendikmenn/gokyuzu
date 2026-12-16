@@ -27,6 +27,10 @@ HOTEL_FLOORS = {
     'w461860299': 6,   # Cactus Paradise
     'w463233034': 5,
 }
+PLASTER = [(1, .98, .91), (1, .77, .57), (1, .89, .66), (.57, .78, .86),
+           (.75, .85, .71), (.91, .62, .54), (.73, .74, .76), (.89, .95, .99)]
+EARTH = [(.74, .275, .166), (.87, .32, .196), (.59, .22, .13),
+         (.6, .26, .18), (.94, .49, .32), (.35, .29, .26)]
 
 
 def legacy():
@@ -196,9 +200,15 @@ def profile(b, rect):
             b['mq']['m'] = [[tx, tz, 1., 29.6]]
     city.classify(b)
     if b['kind'] == 'house':
-        b['style'] = city.LAYER['apartment_stucco' if pick < .83 else 'modern_midrise']
+        b['style'] = city.LAYER['apartment_stucco' if city.rnd01(oid, 'wall') < .72 else 'modern_midrise']
         b['rear'] = b['style']
-        b['tint'] = city.tint_of(oid, 'house' if pick < .68 else 'apt')
+        b['tint'] = city.tint_of(oid, 'house') if pick < .5 else PLASTER[city.h32(oid) % len(PLASTER)]
+        if b['roof']['t'] != 'flat':
+            if city.rnd01(oid, 'earth') < .49:
+                b['roofstyle'] = city.LAYER['roof_shingle']
+                b['rtint'] = EARTH[city.h32('earth'+oid) % len(EARTH)]
+            else:
+                b['rtint'] = (.62+.36*pick, .92, .87)
     elif b['kind'] == 'greenhouse':
         b['style'] = b['rear'] = b['side'] = city.LAYER['blank_stucco']
         b['roofstyle'] = city.LAYER['roof_metal']
