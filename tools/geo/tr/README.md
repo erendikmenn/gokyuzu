@@ -38,7 +38,7 @@ node tests/tr-airports.test.mjs
 
 ## Regional imagery and light
 
-The rendering pyramid has a 1,048,576 m root with the existing İstanbul tree under level 3. Each local sector uses 8 m terrain vertices, native Sentinel-2 survey windows and higher-resolution OSM geometry. A 2 m imagery texel in a downtown area includes street and park detail. It does not improve the optical resolution of Sentinel-2. Sparser route sections retain 32 m imagery and 64 m terrain samples, with a coarser margin outside the routes.
+The rendering pyramid has a 1,048,576 m root with the existing İstanbul tree under level 3. Each local sector uses 8 m terrain vertices, native Sentinel-2 survey windows and higher-resolution OSM geometry. A 2 m imagery texel in a downtown area includes street and park detail. It does not improve the optical resolution of Sentinel-2. The 32 m mosaic remains available for distant views. Nearer route tiles use the native Sentinel-2 composite (nominally 10 m) resampled onto 16 m and 8 m game grids. Regional terrain samples remain 64 m apart. This layer creates no buildings or obstacles.
 
 Run the following after building the airports. The first three cache stages write large memory-mapped arrays and temporary masks. Plan for at least 15 GB in the cache. The lights step uses the same street and building data and existing night renderer as İstanbul.
 
@@ -57,8 +57,14 @@ The night texture uses four quadrants. One covers the regional routes, and three
 
 ```sh
 python tools/geo/tr/terrain.py
+python tools/geo/tr/corridors.py plan
+python tools/geo/tr/corridors.py download
+python tools/geo/tr/corridors.py bake --jobs 4
+node tests/tr-network.test.mjs
 node tests/tr-terrain.test.mjs
 ```
+
+The height bake invokes Node to enumerate all departures and destinations from the game registry. New cities inside the geodata region are included on the next bake. To expand beyond the supported grid, extend the source coverage and playable bounds first. The fine imagery pass caches native optical blocks in `TR_CACHE/regional`, joins them across degree boundaries and reprojects each local group before encoding. It fills uncovered land and mixed cells on levels 7 and 8 and preserves existing city photography and the shared İstanbul branch. Rerun the fine pass after rebuilding heights. Only the game tiles and updated streaming index are distributed.
 
 The same height tiles and water bits drive the rendered terrain and the simulation worker. Airport elevations are sampled along each runway in the regression test. The water tint uses estimated depth derived from the shore distance. Height files under the İstanbul branch continue to live in `assets/ist/terrain/`. Keep that folder alongside the regional assets. Rerun `python tools/geo/tr/terrain.py pins` after changing landmark footprints or runway coordinates.
 

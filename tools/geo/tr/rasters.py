@@ -180,6 +180,22 @@ def dem(grid):
     print(grid.id, 'terrain', h.shape, round(float(np.max(h)), 1), 'm max', flush=True)
 
 
+def colour_lut():
+    tone = np.interp(np.arange(256), [0, 60, 77, 85, 106, 134, 171, 215, 255],
+                     [0, 43, 65, 81, 112, 140, 176, 216, 255]).astype('float32')
+    lut = np.minimum(1, np.arange(65536, dtype='float32') * .000219)
+    lut = np.where(lut < .0031308, lut*12.92, 1.055*lut**(1/2.4)-.055)*255
+    return tone, lut
+
+
+def grade_colour(bands, tone, lut):
+    colour = lut[bands[:3]]
+    lum = (.2126*colour[0] + .7152*colour[1] + .0722*colour[2])
+    new = tone[np.minimum(255, np.rint(lum).astype('int32'))]
+    colour = new + (colour*(new/np.maximum(1, lum))-new)*.9
+    return np.moveaxis(np.clip(colour+.5, 0, 255).astype('uint8'), 0, -1)
+
+
 def satellite(grid):
     # The regional and city mosaics use a gentle sRGB tone curve based on İstanbul's
     # grade. The annual composites in the dry interior have more exposed pale soil.
@@ -187,21 +203,14 @@ def satellite(grid):
     veg = grid.create('veg') if grid != BASE else None
     h = grid.array('height')
     ratio = grid.dem//grid.pixel
-    tone = np.interp(np.arange(256), [0, 60, 77, 85, 106, 134, 171, 215, 255],
-                     [0, 43, 65, 81, 112, 140, 176, 216, 255]).astype('float32')
-    lut = np.minimum(1, np.arange(65536, dtype='float32') * .000219)
-    lut = np.where(lut < .0031308, lut*12.92, 1.055*lut**(1/2.4)-.055)*255
+    tone, lut = colour_lut()
     for (sy, sx), bands, mask in pieces(grid, 'rgb'):
         for start in range(0, len(mask), 384):
             sl = slice(start, start+384)
             rows = slice(start+sy.start, min(sy.stop, start+384+sy.start))
             red, green, blue, nir = (band[sl].astype('float32') for band in bands)
             valid = mask[sl] & ((red+green+blue+nir)>0)
-            colour = lut[bands[:3, sl]]
-            lum = (.2126*colour[0] + .7152*colour[1] + .0722*colour[2])
-            new = tone[np.minimum(255, np.rint(lum).astype('int32'))]
-            colour = new + (colour*(new/np.maximum(1, lum))-new)*.9
-            rgb = np.moveaxis(np.clip(colour+.5, 0, 255).astype('uint8'), 0, -1)
+            rgb = grade_colour(bands[:, sl], tone, lut)
             # Infrared reflectance separates still water and shadowed slopes. Exclude
             # steep terrain and pale rooftops, keep reservoirs at the DEM's own level.
             z = np.arange(rows.start, rows.stop) // ratio

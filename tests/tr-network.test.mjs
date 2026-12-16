@@ -42,6 +42,9 @@ if (existsSync(index)) {
         if (tested.has(id)) continue;
         const cell = cells.get(id);
         assert.ok(cell, `${from} → ${to} missing regional tile ${a}/${b}`);
+        if (cell[7] !== 2) {
+          assert.equal(cell[8], 1, `${from} → ${to} missing L8 photography at ${a}/${b}`);
+        }
         tested.add(id);
       }
     }
