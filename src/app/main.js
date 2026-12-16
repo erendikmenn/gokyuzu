@@ -32,7 +32,7 @@ import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
 import { QUALITY, isQuality, resolveQuality, lowerQuality, setQualityCap } from '../core/quality.js';
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
-import { detectDevice, preferDeckFirst, preferPairedPanels } from '../core/gpu-device.js';
+import { detectDevice, preferDeckFirst, preferPairedPanels, preferCockpitFlush } from '../core/gpu-device.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
 import { readResume, applyResume, clearResume } from '../core/gpu-resume.js';
 import { IS_MAC } from '../core/platform.js';
@@ -94,6 +94,7 @@ const backend = rendererKind === 'webgl'
   : await createNodeBackend({ request: rendererKind, antialias: quality.antialias, powerPreference: 'high-performance',
     timestamps: params.get('gputime') === '1' || (telemetryEnabled() && params.get('perftel') !== '0') });
 const renderer = backend.renderer;
+const submitCockpit = rendererKind === 'webgl' && !reversedZ && preferCockpitFlush(detectDevice());
 const depthTarget = reversedZ ? rzMod.installFloatDepthTarget(renderer, { samples: quality.antialias ? 4 : 0 }) : null;
 if (!backend.isNode) setShadowRenderer(renderer);   // (shadow-only proxies of the rigs, src/core/shadow-proxy.js)
 // Dynamic resolution: start at min(display pixel ratio, preset cap) and step down when the frame rate drops
@@ -1429,6 +1430,10 @@ function frame(ts) {
       gpu.renderOk();
     } catch (e) { gpu.renderFailed(e); }
     perf.gpuEnd();
+    // Start processing the last commands while the browser finishes the
+    // frame. flush() submits work without waiting for GPU completion.
+    if (submitCockpit && state.readyAt && !state.halted && cameraRig.view === 'cockpit' &&
+        (state.def?.id === 'a320neo' || state.def?.id === 'b737')) backend.gl().flush();
     renderCount++;
     pacer.drawn(ts, mode, t0 - state.readyAt > 8000);   // (the first seconds of a flight stream and compile: not judged)
     if (state.readyAt) perf.frame(ts, mode, t0, tr, performance.now(), sim, deckMs);

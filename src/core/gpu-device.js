@@ -77,6 +77,12 @@ export function smallTerrainArrays(d) {
     d.tier !== 'software' && /ANGLE.*Direct3D11/i.test(d.gpu);
 }
 
+// Submit the completed airliner view before Chromium composites the frame.
+// Measured on GeForce D3D11. Integrated GPUs use the browser's default.
+export function preferCockpitFlush(d) {
+  return d.tier === 'discrete' && preferDeckFirst(d) && /GeForce/i.test(d.gpu);
+}
+
 // Pairing recovers several refreshes on the six-panel 737. On the A320
 // and the automatic low preset it could increase first-entry frame gaps.
 export function preferPairedPanels(d, quality, aircraft) {
