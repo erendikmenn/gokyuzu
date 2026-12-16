@@ -106,7 +106,7 @@ export const shiftEvent = (L, f64, ctx, vec3) => { const r = shiftRecord(L, f64,
  */
 export function applyCommand(m, name, args, ctx) {
   switch (name) {
-    case 'command': return m.command ? m.command(args[0]) : undefined;
+    case 'command': return m.command ? m.command(args[0], args[1]) : undefined;
     case 'reset': return m.reset(args[0], ctx.world, args[1]);
     case 'setAssist': return m.setAssist ? !!m.setAssist(args[0]) : false;
     case 'setWeather': return m.setWeather ? m.setWeather(args[0] ?? null) : null;

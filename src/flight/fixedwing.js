@@ -451,7 +451,7 @@ export class FixedWingModel {
   }
 
   // ------------------------------------------------------------------------------------------ commands
-  command(action) {
+  command(action, fraction = 1) {
     const spec = this.spec, sys = this.sys;
     if (this.crashed && action !== 'lights') return;
     switch (action) {
@@ -505,9 +505,12 @@ export class FixedWingModel {
       case 'nav': this.engageNav(); break;
       case 'unlimitedFuel': this._fuelUnlimited = true; return true;   // (until the next reset)
       case 'refill':
-        // One reward per completed pickup. The model owns both readouts.
-        if (!this.fighter || this.onGround || this._fuelUnlimited) return false;
-        this.fuel = spec.mass.fuelCapacity;
+        // Each confirmed game tick supplies a fraction of the space still
+        // available. Recompute against live fuel so consumption is included.
+        if (!this.fighter || this.onGround || this._fuelUnlimited ||
+            !Number.isFinite(fraction) || fraction <= 0 || fraction > 1) return false;
+        this.fuel = fraction === 1 ? spec.mass.fuelCapacity :
+          this.fuel + (spec.mass.fuelCapacity - this.fuel) * fraction;
         this.mass = this._zfw + this.fuel;
         return true;
       default: break;

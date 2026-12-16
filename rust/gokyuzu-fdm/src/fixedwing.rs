@@ -700,6 +700,18 @@ impl FixedWing {
     }
 
     // -------------------------------------------------------------------------------------------- commands
+    /// A fraction of the currently unused capacity. The model owns both
+    /// readouts, including the fuel consumed between consecutive ticks.
+    pub fn refill(&mut self, fraction: f64) -> i8 {
+        if self.crashed { return -1; }
+        if !self.fighter || self.on_ground || self.fuel_unlimited ||
+            !fraction.is_finite() || fraction <= 0.0 || fraction > 1.0 { return 0; }
+        self.fuel = if fraction == 1.0 { self.s.fuel_capacity }
+            else { self.fuel + (self.s.fuel_capacity - self.fuel) * fraction };
+        self.mass = self.zfw + self.fuel;
+        1
+    }
+
     /// `command(action)`: -1 = undefined, 0 = false, 1 = true (the JS return value).
     pub fn command(&mut self, action: Action) -> i8 {
         if self.crashed && action != Action::Lights { return -1; }
@@ -756,12 +768,7 @@ impl FixedWing {
             }
             Action::Nav => { self.engage_nav(); }
             Action::UnlimitedFuel => { self.fuel_unlimited = true; return 1; }
-            Action::Refill => {
-                if !self.fighter || self.on_ground || self.fuel_unlimited { return 0; }
-                self.fuel = self.s.fuel_capacity;
-                self.mass = self.zfw + self.fuel;
-                return 1;
-            }
+            Action::Refill => return self.refill(1.0),
         }
         ret = ret.min(-1);
         self.gear_handle_down = self.sys.gear_handle_down;

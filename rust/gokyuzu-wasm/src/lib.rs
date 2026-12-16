@@ -548,6 +548,18 @@ pub unsafe extern "C" fn gk_fw_command(h: *mut FwHandle, action: u32) -> i32 {
     r
 }
 
+/// Apply a partial transfer without changing the action ABI.
+/// # Safety
+/// `h` must be a valid, live fixed-wing model.
+#[no_mangle]
+pub unsafe extern "C" fn gk_fw_refill(h: *mut FwHandle, fraction: f64) -> i32 {
+    let hd = fw(h);
+    hd.model.events.clear();
+    let r = hd.model.refill(fraction);
+    hd.publish();
+    r as i32
+}
+
 /// failures.inject(kind, o). Numbers NaN = absent; `cause` = FailCause code (0 = absent); strings as ptr/len (0 = absent).
 /// Returns 1 when injected.
 /// # Safety

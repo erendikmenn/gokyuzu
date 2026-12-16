@@ -284,12 +284,16 @@ export async function loadFdmWasm(source) {
       if (lever !== undefined && lever !== (i.throttle ?? 0)) i.throttle = lever;
     }
     /** Model.command(action): true / false / undefined like the JS. */
-    command(action) {
+    command(action, fraction = 1) {
       const k = this._actions.indexOf(action);
       if (k < 0 && this._actions === FW_ACTIONS) return undefined;   // (the helicopter's default branch handles unknown actions)
       this._enter();
       let r;
-      try { r = this._f.command(this.h, k < 0 ? 255 : k); } finally { this._leave(); }
+      try {
+        if (action === 'refill' && this._actions === FW_ACTIONS && fraction !== 1) {
+          r = Number.isFinite(fraction) && this._f.refill ? this._f.refill(this.h, fraction) : 0;
+        } else r = this._f.command(this.h, k < 0 ? 255 : k);
+      } finally { this._leave(); }
       return r === 1 ? true : r === 0 ? false : undefined;
     }
     /** failures.inject(kind, opts) → boolean. */

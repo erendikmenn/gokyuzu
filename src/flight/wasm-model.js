@@ -551,10 +551,10 @@ export class WasmFixedWing extends WasmBase {
     this._after();
     return n;
   }
-  command(action) {
+  command(action, fraction) {
     if (!FW_ACTIONS.includes(action)) return undefined;   // (the JS switch's default: the core is not called, no events)
     this._syncRoute();
-    const r = this._w.command(action);
+    const r = this._w.command(action, fraction);
     this._after();
     return r;
   }

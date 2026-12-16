@@ -411,6 +411,12 @@ for (const id of IDS) {
   for (const [kind, m] of [['js', createFixedWingModel(spec)], ['wasm', createWasmFixedWing(fdm, spec)]]) {
     m.reset(air, world, opts);
     const fuel = m.fuel, mass = m.mass, p = m.position.clone();
+    const invalid = [NaN,Infinity,-1,0,1.1,null,'0.5'].every(n => m.command('refill', n) === false);
+    check(id+' '+kind+' invalid transfer rejected', invalid && m.fuel === fuel && m.mass === mass);
+    const partial = m.command('refill', .25);
+    const nextFuel = eligible ? fuel + (fuelCapacity-fuel)*.25 : fuel;
+    check(id+' '+kind+' fractional transfer', partial === eligible && m.fuel === nextFuel &&
+      Math.abs(m.mass-(mass-fuel+nextFuel)) < 1e-8 && p.equals(m.position));
     const ok = m.command('refill') === eligible && m.command('refill') === eligible;
     const target = eligible ? fuelCapacity : fuel;
     check(id+' '+kind+' in-flight refill', ok && fuel === opts.fuel && m.fuel === target &&

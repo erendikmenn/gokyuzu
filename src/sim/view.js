@@ -215,7 +215,9 @@ export class FlightView {
   }
 
   // ------------------------------------------------------------------------------------------------- commands
-  command(action) { return this._host.exec('command', action); }
+  command(action, fraction) {
+    return fraction === undefined ? this._host.exec('command', action) : this._host.exec('command', action, fraction);
+  }
   reset(start, world, opts) {   // (the world is the host's)
     this._resets++;
     const r = this._host.exec('reset', start, opts);
