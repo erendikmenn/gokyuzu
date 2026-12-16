@@ -627,8 +627,11 @@ function setupCockpit(def) {
     const active = () => state.def === def && !state.halted && cameraRig.view === 'cockpit';
     const instruments = avionics().then(async m => {
       m.loadAvionicsFonts();
-      if (warm) await preparePanels(def.model.displays, m.createDisplay, state.view, state.world, nextFrame,
-        texture => renderer.initTexture(texture), active);
+      if (warm) {
+        const paired = quality.deviceClass === 'integrated' && preferDeckFirst(detectDevice());
+        await preparePanels(def.model.displays, m.createDisplay, state.view, state.world, nextFrame,
+          texture => renderer.initTexture(texture), active, { paired });
+      }
     }).catch(() => {});   // optional warm-up: bindDisplays retries an import failure
     const g = await loader.loadGLTF(def.model.cockpitUrl);
     if (warm) {

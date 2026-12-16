@@ -2,11 +2,18 @@
 // brand-new 2D canvases, their static layers and all their texture uploads in
 // one frame. Seed the *same* shared cores that will be bound to the meshes, while
 // the pilot can already look and fly. Never allocate panels before the request.
-export async function preparePanels(displays, createDisplay, flight, world, nextFrame, upload, current, now = () => performance.now()) {
+export async function preparePanels(displays, createDisplay, flight, world, nextFrame, upload, current,
+  { now = () => performance.now(), paired = false } = {}) {
   const unique = new Set(Object.values(displays));
-  let reuse = false;
+  let reuse = false, uploads = 0, startOfBatch = paired ? now() : 0;
   for (const type of unique) {
-    if (!reuse) await nextFrame();
+    // On a slow integrated Windows GPU, six compulsory refreshes alone
+    // can take 400 ms. Start alongside the GLB request. Pair only cheap
+    // pages and never submit more than two in one animation callback.
+    if (paired ? uploads >= 2 || now() - startOfBatch >= 5 : !reuse) {
+      await nextFrame();
+      if (paired) { startOfBatch = now(); uploads = 0; }
+    }
     if (!current()) return;
     const start = now();
     const display = createDisplay(type);
@@ -14,13 +21,18 @@ export async function preparePanels(displays, createDisplay, flight, world, next
     display.update(0, flight, world, true);
     // A cold canvas may use most of a refresh. Defer its upload in that
     // case, but use the rest of the upload slot to start the next page
-    // when the driver returns quickly. At most one upload per refresh.
-    const deferred = reuse || now() - start >= 3;
-    if (deferred) await nextFrame();
+    // when the driver returns quickly. Other devices still get at most
+    // one upload per refresh, including phones and tablets.
+    const deferred = paired ? now() - startOfBatch >= 12 : reuse || now() - start >= 3;
+    if (deferred) {
+      await nextFrame();
+      if (paired) { startOfBatch = now(); uploads = 0; }
+    }
     if (!current()) return;
     const sent = now();
     upload(display.texture);
-    reuse = deferred && now() - sent < 1.5;
+    if (paired) uploads++;
+    else reuse = deferred && now() - sent < 1.5;
   }
 }
 
