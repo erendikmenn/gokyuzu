@@ -12,6 +12,7 @@ import details
 import genclik
 import harbours
 import piers
+import resorts
 import seafront
 import city_mesh as mesh
 
@@ -44,7 +45,7 @@ def prepare():
         touched.add(key)
         for r in rows:
             obstacles.update(cover(r))
-    scenic_solids = [*harbours.obstacles(), *genclik.obstacles(), *piers.obstacles()]
+    scenic_solids = [*harbours.obstacles(), *genclik.obstacles(), *piers.obstacles(), *resorts.obstacles()]
     for r in scenic_solids:
         obstacles.update(cover(r))
     for (i, j), tile in sorted(tiles.items()):
@@ -93,10 +94,12 @@ def near(i, j, level):
     b = mesh.Builder(((i+.5)*city.T1, (j+.5)*city.T1), level)
     rows = json.loads((CACHE/f'L1_{i}_{j}.json').read_text())['buildings']
     for r in rows:
-        details.build(b, r)
+        if not resorts.build(b, r):
+            details.build(b, r)
     harbours.draw(b, (i, j))
     genclik.draw(b, (i, j))
     piers.draw(b, (i, j))
+    resorts.draw(b, (i, j))
     seafront.draw(b, (i, j))
     return output(b, i, j, len(rows))
 

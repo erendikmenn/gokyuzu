@@ -228,3 +228,8 @@ Do not re-run the original full-map packer on the merged asset copy.
 Town placements use a separate `cityOnly` marker. They load at startup only
 within 800 m, or when a city tile really needs its ground. Airport prefetch
 boxes continue to request all pre-existing airport elevation groups.
+
+Grand Efe uses two continuous balcony banks around its pool, a red gable
+on each wing and a beach terrace. Notion Kesre has two curved strips of blue
+glass. Garden lighting, balcony fascias, planting, solar collectors and
+outdoor furnishings are baked into the owning city cells.
