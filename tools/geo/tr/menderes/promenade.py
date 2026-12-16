@@ -10,15 +10,19 @@ CARS = [WHITE, (.56, .61, .61), (.8, .81, .79), (.15, .17, .21), (.81, .09, .046
         (.14, .38, .52), (1, .6, .09), WHITE, WHITE, BLUE]
 
 
-def glow(t, a, b, v, y0, y1, sign=1, *, end=False):
+def lit_pane(t, vertices):
     """Small lit pane in the shared atlas. Seed 114 lights the warm glass cell."""
+    t.builder.buf.quad(vertices,
+                       [(.303, .125), (.329, .125), (.329, .17), (.303, .17)],
+                       t.layers['glass_blue'], CREAM, t.anchor, 114/255)
+
+
+def glow(t, a, b, v, y0, y1, sign=1, *, end=False):
     def p(x, y):
         return t.p((v, x) if end else (x, v), y)
     if sign < 0:
         a, b = b, a
-    t.builder.buf.quad([p(a, y0), p(b, y0), p(b, y1), p(a, y1)],
-                       [(.303, .125), (.329, .125), (.329, .17), (.303, .17)],
-                       t.layers['glass_blue'], CREAM, t.anchor, 114/255)
+    lit_pane(t, [p(a, y0), p(b, y0), p(b, y1), p(a, y1)])
 
 
 def lantern(t, base=.0):
@@ -159,6 +163,7 @@ def market(t, town, base=0):
             t.block(a, .13, a+.93, .85, base+.98, base+1.29, colour, lid=WHITE)
             t.block(a+.08, 1.22, a+.91, 1.89, base, base+.53, colour, lid=STONE)
         glow(t, u-.43, u+.43, .01, y-.57, y-.21)
+        glow(t, u-1.53, u+1.53, depth+.05, y-.24, y-.13)
     length = (len(town)*6-2)*d
     t.block(-length*.5-.69, 1.58, length*.5+.69, 1.88, y+.31, y+2.72,
             (.023, .179, .289), lid=BLUE)
@@ -169,5 +174,9 @@ def market(t, town, base=0):
                 x, h = v-u, b-a
                 mag = .088/(x*x+h*h)**.5
                 p, q = h*mag, -x*mag
-                t.sheet([(offset+d*i+j*p, 2.02, y+.76+d*k+j*q)
-                         for i, k, j in [(u, a, 1), (v, b, 1), (v, b, -1), (u, a, -1)]], WHITE)
+                corners = [(u, a, 1), (v, b, 1), (v, b, -1), (u, a, -1)]
+                # Dark blue edge around the white sign by day. At night this
+                # becomes a thin backlit outline on the same city material.
+                lit_pane(t, [t.p((offset+d*i+j*p*1.61, 1.95), y+.76+d*k+j*q*1.61)
+                             for i, k, j in corners])
+                t.sheet([(offset+d*i+j*p, 2.02, y+.76+d*k+j*q) for i, k, j in corners], WHITE)

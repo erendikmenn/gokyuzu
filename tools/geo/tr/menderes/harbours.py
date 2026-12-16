@@ -153,6 +153,11 @@ def boat_mesh(builder, port, b):
             f.panel(-.071, .071, a*.34*sign, y, end, CREAM, -sign, end=True)
             f.panel(-a*.44, a*.31, w*.73*sign, y-.09, y+.04, colour, sign)
         f.post(-a*.16, 0, end+.1, end+1.35, .10, STONE, 4)
+        if b.seed%3 == 0:
+            glow(f, -.48*w, .48*w, -.44*a-.04, y+.18, end-.14, 1, end=True)
+            for side in (-1, 1):
+                glow(f, -.29*a, .14*a, w*.72*side+.04*side, y+.14, end-.14, side)
+                glow(f, -a*.16-.097, -a*.16+.097, side*.09, end+1.27, end+1.45, side)
         f.panel(-a*.16, -a*.16+.68, 0, end+.82, end+1.32, RED)
         f.panel(-a*.16, -a*.16+.68, 0, end+.82, end+1.32, RED, -1)
         if long:
@@ -180,6 +185,8 @@ def arm(builder, origin, path, rng):
         for k in range(n):
             u = (k+.5)*length/n
             t.block(u-.25, .48, u+.25, .81, .24, .85, INK, lid=INK)
+            if k%2:
+                glow(t, u-.34, u+.34, .61, .88, .99)
             if rng.random() < .75:
                 t.post(u, -.07, 1, 1.35, .19, INK, 4)
 
