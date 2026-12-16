@@ -649,8 +649,22 @@ function setupCockpit(def) {
     if (state.standIn && rig === state.standIn.rig) state.standIn.cockpit = { scene: g.scene, snap: snapshotNodes(g.scene) };
     attachCockpit(def, rig, g.scene);
     if (airliner && !quality.lazyCockpit && !backend.isNode && quality.deviceClass === 'desktop') {
-      // Full-size desktop atlas uploads can exceed 40 MB on a single view
-      // switch. Only use spare idle slots; never run this on lazy devices.
+      // The first T can beat every idle callback on D3D11. While the loading
+      // screen is still compiling, use its existing one-upload-per-frame queue.
+      // A later download must not miss the queue's final drain or hold up play.
+      if (!state.readyAt && cameraRig.view !== 'cockpit' && preferDeckFirst(detectDevice())) {
+        const atlases = texturesIn(g.scene);
+        if (state.warming === true) state.texQueue.push(...atlases);
+        else {
+          // A cached response can beat prewarm, or arrive during its last
+          // hidden draw after the queue is empty. Never leave a stale entry.
+          for (const t of atlases) {
+            try { renderer.initTexture(t); } catch { break; }
+          }
+        }
+        return;
+      }
+      // Other desktop paths and late arrivals use only spare idle slots.
       if (!('requestIdleCallback' in window)) return;
       const pending = [...texturesIn(g.scene)];
       const prime = deadline => {
