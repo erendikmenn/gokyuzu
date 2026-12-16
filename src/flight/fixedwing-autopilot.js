@@ -165,7 +165,11 @@ export function createAutopilot(m) {
     if (st.phase === 'GS') vert = 'G/S';
     else {
       const err = A.altitude - m.altitude;
-      vert = Math.abs(err) < 60 ? 'ALT' : err > 0 ? 'CLB' : 'DES';
+      // Do not announce altitude hold while passing through the last 200 ft.
+      const holding = spec.category === 'airliner'
+        ? Math.abs(err) < 25 * FT && Math.abs(m.velocity.y) < 1.5
+        : Math.abs(err) < 60;
+      vert = holding ? 'ALT' : err > 0 ? 'CLB' : 'DES';
     }
     A.mode = `${lateralModeName()} ${vert}${st.app && !st.phase ? ' APP' : ''}`;
   }

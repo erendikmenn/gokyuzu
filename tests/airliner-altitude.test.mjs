@@ -29,7 +29,12 @@ function fly(spec, { from, tas, to, knots, seconds, rate, change, check }) {
       f.step(1 / rate, input, world);
       assert.ok(!f.crashed && f.autopilot.on && f.autopilot.lnav, spec.id + ' retained NAV');
       check?.(f, i / rate);
+      if (f.autopilot.mode === 'NAV ALT') {
+        assert.ok(Math.abs(f.altitude - f.autopilot.altitude) < 26 * FT && Math.abs(f.velocity.y) < 1.65,
+          'announced ALT near the target at low vertical speed');
+      }
       if (i >= (seconds - 45) * rate) {
+        assert.equal(f.autopilot.mode, 'NAV ALT');
         assert.ok(Math.abs(f.autopilot.altitude - to) < .05, 'held selected altitude target');
         maxFt = Math.max(maxFt, Math.abs(f.altitude - to) / FT);
         maxVs = Math.max(maxVs, Math.abs(f.velocity.y) * 60 / FT);

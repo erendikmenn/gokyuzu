@@ -178,7 +178,8 @@ impl FixedWing {
         }
         let vert = if self.ap.phase == ApPhase::Gs { 3 } else {
             let err = a.altitude - self.altitude;
-            if m::abs(err) < 60.0 { 0 } else if err > 0.0 { 1 } else { 2 }
+            let holding = if self.s.airliner { m::abs(err) < 25.0 * FT && m::abs(self.velocity.y) < 1.5 } else { m::abs(err) < 60.0 };
+            if holding { 0 } else if err > 0.0 { 1 } else { 2 }
         };
         let app = if self.ap.app.is_some() && self.ap.phase == ApPhase::None { 1 } else { 0 };
         self.autopilot.mode = 1 + self.ap_lateral() * 8 + vert * 2 + app;
