@@ -473,9 +473,20 @@ async function prepareAircraft(id, { lodOk, livery = null }) {
     try { prepared = await buildStandIn(def); } catch (e) { console.warn('[app] LOD start unavailable, loading the full model:', e && e.message); }
   }
   if (!prepared) {
-    const gltf = def.model.url ? await loader.loadGLTF(def.model.url) : null;
+    const body = def.model.url ? loader.loadGLTF(def.model.url) : null;
+    // Start the same eager download alongside the full fuselage. On mobile,
+    // integrated graphics, data saver and stand-in starts, leave the existing
+    // policy untouched. Only a direct cockpit start waits for the deck.
+    let deck = null;
+    if (def.category === 'airliner' && def.model.cockpitUrl && !quality.lazyCockpit &&
+        quality.deviceClass === 'desktop' && !backend.isNode && !navigator.connection?.saveData &&
+        preferDeckFirst(detectDevice())) {
+      deck = loader.loadGLTF(def.model.cockpitUrl);
+      deck.catch(() => {});  // setupCockpit owns the error and retry, even if it failed before the body arrived
+    }
+    const gltf = body ? await body : null;
     if (gltf) noteModelLoaded(def.model.url);
-    prepared = { def, rig: def.createRig(gltf ? gltf.scene : null), standIn: null };
+    prepared = { def, rig: def.createRig(gltf ? gltf.scene : null), standIn: null, deck };
   }
   const { rig } = prepared;
   state.livery = await liveryP;
@@ -548,7 +559,7 @@ async function workerHostFor(world, fdmModule = null) {
   return workerHost;
 }
 
-async function loadAircraft({ def, rig, standIn }, openDeck = false) {
+async function loadAircraft({ def, rig, standIn, deck }, openDeck = false) {
   const factory = def.spec.category === 'helicopter' ? createHelicopterModel : createFixedWingModel;
   state.failureSeed = simHost.newSeed();   // random failures: the host's seed (kept: a worker / replay is handed the same)
   let flight, view;
@@ -602,7 +613,7 @@ async function loadAircraft({ def, rig, standIn }, openDeck = false) {
   audio.loadAircraft(def.id, { livery: state.liveryName || '' }).catch((e) => console.warn('[audio]', e));   // (livery: a display team's radio call sign)
   if (standIn) return;   // cockpit and full model follow after the start (upgradeAircraft)
   if (lazyCockpit) {
-    const ready = setupCockpit(def);
+    const ready = setupCockpit(def, deck);
     if (ready && cameraRig.view === 'cockpit') await ready;
   }
 }
@@ -614,10 +625,10 @@ const rigView = {
 };
 
 /**
- * Detailed cockpit (CONTRACTS-SF.md §6.2.1): streamed after the start and attached to whichever rig is current when it
+ * Detailed cockpit (CONTRACTS-SF.md §6.2.1): loaded separately and attached to whichever rig is current when it
  * arrives (a LOD stand-in hands it over to the full rig at the swap). Returns the load promise (null when deferred).
  */
-function setupCockpit(def) {
+function setupCockpit(def, firstLoad = null) {
   // A new aircraft cancels any delayed retry. A detail-level swap keeps it.
   const request = state.cockpitRequest;
   let failures = 0;
@@ -634,7 +645,9 @@ function setupCockpit(def) {
           texture => renderer.initTexture(texture), active, { paired });
       }
     }).catch(() => {});   // optional warm-up: bindDisplays retries an import failure
-    const g = await loader.loadGLTF(def.model.cockpitUrl);
+    const loadingDeck = firstLoad || loader.loadGLTF(def.model.cockpitUrl);
+    firstLoad = null;  // a retry always gets a fresh request
+    const g = await loadingDeck;
     if (warm) {
       // Link only the incoming subtree before showing it. Its first visible
       // frame should not pay for both a shader link and all the vertex buffers.
@@ -654,10 +667,9 @@ function setupCockpit(def) {
       // A later download must not miss the queue's final drain or hold up play.
       if (!state.readyAt && cameraRig.view !== 'cockpit' && preferDeckFirst(detectDevice())) {
         const atlases = texturesIn(g.scene);
-        if (state.warming === true) state.texQueue.push(...atlases);
+        if (state.warming !== 'render' && !document.hidden && params.get('prewarm') !== '0') state.texQueue.push(...atlases);
         else {
-          // A cached response can beat prewarm, or arrive during its last
-          // hidden draw after the queue is empty. Never leave a stale entry.
+          // No drain remains during the last hidden draw, or without prewarm.
           for (const t of atlases) {
             try { renderer.initTexture(t); } catch { break; }
           }

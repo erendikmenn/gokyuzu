@@ -10,13 +10,24 @@ assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(base.hostname));
 const inspect = process.argv.includes('--inspect');
 const browser = await chromium.launch({ args: ['--mute-audio', '--enable-gpu'] });
 try {
-  for (const [aircraft, integrated, direct] of [
-    ['a320neo', false, false], ['a320neo', true, false], ['b737', false, false], ['a320neo', false, true]
+  for (const [aircraft, integrated, direct, delivery = 'normal'] of [
+    ['a320neo', false, false], ['a320neo', true, false], ['b737', false, false], ['a320neo', false, true],
+    ['a320neo', false, false, 'late'], ['b737', false, false, 'retry']
   ]) {
     const page = await browser.newPage({ viewport: { width: 1380, height: 802 },
       userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/136.0.0.0 Safari/537.36' });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    let requests = 0;
+    await page.route(/_cockpit(?:\.phone)?\.glb(?:\?|$)/, async route => {
+      requests++;
+      if (delivery === 'late') await pending;
+      if (delivery === 'retry' && requests <= 3)
+        return route.fulfill({ status: 503, body: 'temporary' });
+      return route.continue();
+    });
     await page.addInitScript(integrated => {
       const p = WebGL2RenderingContext.prototype, get = p.getParameter;
       p.getParameter = function (name) {
@@ -49,16 +60,20 @@ try {
         atlases: unprepared.size, lost: r.getContext().isContextLost(), error: r.getContext().getError() };
     });
     const atStart = await sample();
+    if (integrated) assert.equal(requests, 0, 'keep the on-demand cockpit lazy');
+    if (delivery !== 'normal') assert.ok(requests > 0 && requests <= 3 && !atStart.ready);
     if (!direct) await page.keyboard.press('t');
+    release();
     await page.waitForFunction(() => window.__game.cameraRig.view === 'cockpit' &&
       window.__game.rig.cockpitReady && window.__game.displays.some(x => x.display.draws > 0));
     await page.waitForTimeout(520);
     const after = await sample();
-    console.log(aircraft, integrated ? 'integrated' : 'discrete', direct ? 'direct' : 'switch', atStart, after);
+    console.log(aircraft, integrated ? 'integrated' : 'discrete', direct ? 'direct' : 'switch', delivery, atStart, after);
+    assert.equal(requests, delivery === 'retry' ? 4 : 1);
     assert.deepEqual(errors, []);
     assert.equal(atStart.lazy, integrated);
     assert.equal(atStart.view, direct ? 'cockpit' : 'exterior');
-    assert.equal(!!atStart.ready, !integrated);
+    assert.equal(!!atStart.ready, !integrated && delivery === 'normal');
     assert.equal(after.error, 0);
     assert.ok(!after.lost && after.deck);
     if (!inspect && aircraft === 'a320neo') {
