@@ -1,3 +1,15 @@
+// Give a distant airport part of a frame at a time. The elapsed budget is
+// shared across small surfaces, pavement, paint and fixtures for that field.
+export function airportCheckpoint(frame, now = () => performance.now()) {
+  const budget = 3;
+  let start = now();
+  return async () => {
+    if (now() - start < budget) return;
+    await frame();
+    start = now();
+  };
+}
+
 // Airports hundreds of kilometres away do not belong in the initial download.
 // A visited airport keeps its shared assets and colliders for the return journey.
 export function createAirportStream(fields, radius, { canBuild, load, retryDelay }) {

@@ -11,7 +11,7 @@ import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods }
 import { buildFence, buildCables, buildFloodPools } from './airports_extras.js';
 import { Draper, meshJob, lightsJob, instancedJob, rigidJob, levelSignature } from './airports_drape.js';
 import { Colliders } from './colliders.js';
-import { createAirportStream } from './airport-stream.js';
+import { airportCheckpoint, createAirportStream } from './airport-stream.js';
 import { createAirportWarmup } from './airport-warmup.js';
 
 const SF_ICAOS = ['ksfo', 'kngz', 'koak'];
@@ -86,20 +86,26 @@ export async function createAirports(ctx) {
   const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
   /** Core of an airport: pavement, paint, lights, light fixtures, signs, fence, props.glb props, collisions. */
-  async function buildCore(icao) {
+  async function buildCore(icao, streaming = false) {
     const { meta, A } = await loadMeta(icao);
     delete metaP[icao];   // (used once: a later rebuild reads fresh arrays)
     const apt = { meta, root: new THREE.Group(), lights: null, fixtures: [], buildings: null, props: null };
     apt.root.name = `airport-${meta.icao}`;
     const gridRot = meta.gridRot ?? (meta.icao === 'KSFO' ? -27.42 * Math.PI / 180 : meta.icao === 'KNGZ' ? -75 * Math.PI / 180 : -21.7 * Math.PI / 180);
-    const { group: ground } = buildGround(meta, A, ctx, { gridRot });
+    // The origin field is on the loading screen. During flight assemble
+    // streamed geometry off scene and keep yielding to the active cockpit.
+    const checkpoint = streaming ? airportCheckpoint(frame) : null;
+    const { group: ground } = await buildGround(meta, A, ctx, { gridRot, checkpoint });
     apt.ground = ground;
     apt.root.add(ground);
+    if (checkpoint) await checkpoint();
     const structs = buildStructures(meta, A, ctx);
     apt.structs = structs;
     apt.root.add(structs);
     structs.traverse((o) => { if (o.userData.lodDist) apt.fixtures.push(o); });
+    if (checkpoint) await checkpoint();
     apt.lights = buildLights(meta, A, ctx);
+    if (checkpoint) await checkpoint();
     if (apt.lights) { apt.root.add(apt.lights); lightMeshes.push(apt.lights); }
     try {
       for (const f of [buildFence(meta, ctx), buildCables(meta, ctx)]) {
@@ -198,7 +204,7 @@ export async function createAirports(ctx) {
     try {
       let apt = airports.find((x) => x.meta.icao === a.icao);
       if (!apt) {
-        apt = await buildCore(a.icao.toLowerCase());
+        apt = await buildCore(a.icao.toLowerCase(), true);
         // The spawn field was handled by the loading screen. Queue later
         // arrivals even if the streaming fallback timer started the load.
         apt.cold = !!warmup;

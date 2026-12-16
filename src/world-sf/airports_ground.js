@@ -262,8 +262,11 @@ const LAYERS = {
 };
 
 /** Build all ground meshes of one airport. Returns { group, meshes } (group positioned at the airport origin). */
-export function buildGround(meta, A, ctx, opts = {}) {
+export async function buildGround(meta, A, ctx, opts = {}) {
   const { terrain } = ctx;
+  // A single airport can have over 200,000 height samples. Only consult
+  // the clock once per block, keeping the same vertex and triangle order.
+  const { checkpoint } = opts;
   const [ox, oz] = meta.origin;
   const tex = groundTextures(ctx.loader, ctx.renderer, ctx.quality, ctx);
   const group = new THREE.Group();
@@ -295,6 +298,7 @@ export function buildGround(meta, A, ctx, opts = {}) {
     const tile = mats[key].userData.tile;
     const off = LAYERS[key].off;
     for (let i = 0; i < n; i++) {
+      if (checkpoint && (i & 4095) === 0) await checkpoint();
       const x = p[2 * i], z = p[2 * i + 1];
       pos[3 * i] = x; pos[3 * i + 1] = height(x + ox, z + oz) + off; pos[3 * i + 2] = z;
       if (e) {
@@ -311,6 +315,7 @@ export function buildGround(meta, A, ctx, opts = {}) {
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setAttribute('aRw', new THREE.BufferAttribute(rw, 4));
     g.setIndex(new THREE.BufferAttribute(idx.length > 65535 * 3 || n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
+    if (checkpoint) await checkpoint();
     g.computeVertexNormals();
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mats[key]);
@@ -324,6 +329,7 @@ export function buildGround(meta, A, ctx, opts = {}) {
   }
   // ---- markings
   if (A['marks.p']) {
+    if (checkpoint) await checkpoint();
     const p = A['marks.p'], idx = A['marks.i'], c = A['marks.c'];
     const n = p.length / 2;
     // Decode the quantised runway coordinates directly into the final attribute.
@@ -333,6 +339,7 @@ export function buildGround(meta, A, ctx, opts = {}) {
     if (A['marks.e']) rw.set(A['marks.e']);
     else for (let i = 0; i < rw.length; i++) rw[i] = q[i] * k[i & 3];
     for (let i = 0; i < n; i++) {
+      if (checkpoint && (i & 4095) === 0) await checkpoint();
       const x = p[2 * i], z = p[2 * i + 1];
       pos[3 * i] = x; pos[3 * i + 1] = height(x + ox, z + oz) + LAYERS.marks.off; pos[3 * i + 2] = z;
       const pc = PAINT[c[i]] || PAINT[0];
@@ -345,6 +352,7 @@ export function buildGround(meta, A, ctx, opts = {}) {
     g.setAttribute('aRw', new THREE.BufferAttribute(rw, 4));
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
     g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
+    if (checkpoint) await checkpoint();
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, paintMaterial(LAYERS.marks.layer));
     m.name = 'apt-marks';
