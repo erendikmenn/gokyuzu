@@ -230,7 +230,7 @@ export async function createAirports(ctx) {
     if (streamRadius) {
       const mobile = ['phone', 'tablet'].includes(ctx.quality?.deviceClass);
       stream = createAirportStream(order, mobile ? Math.min(22000, streamRadius) : streamRadius, {
-        canBuild: ({ x, z }) => !ctx.terrain?.pinsPending?.(x - 5200, z - 5200, x + 5200, z + 5200),
+        canBuild: ({ x, z }) => !ctx.terrain?.pinsPending?.(x - 5200, z - 5200, x + 5200, z + 5200, 'airport'),
         load: loadField, retryDelay,
       });
       await stream(focus.x, focus.z);

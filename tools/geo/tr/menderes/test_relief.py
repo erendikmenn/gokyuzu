@@ -72,6 +72,7 @@ class ReliefTest(unittest.TestCase):
         old = json.loads((OUT/'terrain/packs/pins/index.json').read_text())
         for g in groups:
             self.assertLess(g['loadRadius'], 8000)
+            self.assertTrue(g['cityOnly'])
             self.assertFalse(any(g['box'] == h.get('box') and h['key'] != g['key'] for h in old['groups']))
             head, body = read_pins(DELTA/'terrain/packs/pins'/g['file'])
             keys = {tuple(v) for v in head['tiles']}

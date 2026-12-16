@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { initialPin, pinDistance, pinCovers } from '../src/world-sf/terrain-address.js';
+
+const focus = { x: -151872, z: 306779 };
+const home = [{ x0: -154302, z0: 302128, x1: -150372, z1: 308315 }];
+const overlap = [-156672, 307712, 4608];
+const neighbour = [-153600, 309248, 2048];
+const aircraft = { x: -154494, z: 309551 };
+assert.equal(pinDistance(neighbour, aircraft.x, aircraft.z), 894);
+assert.equal(initialPin({}, focus, []), true);
+assert.equal(initialPin({ box: neighbour }, focus, []), true);
+assert.equal(initialPin({ box: neighbour, cityOnly: true }, focus, home), false);
+assert.equal(initialPin({ box: overlap, cityOnly: true }, focus, home), false);
+assert.equal(initialPin({ box: overlap, cityOnly: true }, aircraft, []), true);
+const far = { x: -151820, z: 303678 };
+assert.equal(initialPin({ box: overlap }, far, []), false);
+assert.equal(initialPin({ box: overlap }, far, home), true);
+assert.equal(initialPin({ box: overlap, cityOnly: true }, far, home), false);
+const region = [-157536, 300022, -147136, 310422];
+assert.equal(pinCovers({ box: overlap }, ...region, 'airport'), true);
+assert.equal(pinCovers({ box: overlap, cityOnly: true }, ...region, 'airport'), false);
+assert.equal(pinCovers({ box: overlap, cityOnly: true }, ...region), true);
+assert.equal(pinCovers({ box: neighbour }, ...region), true);
+assert.equal(pinCovers({ box: [0, 0, 2048] }, ...region), false);
+console.log('PASS airport elevation requests retain runway data and skip neighbouring city-only cells');

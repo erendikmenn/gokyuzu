@@ -103,7 +103,7 @@ def main():
             data = encode(sorted(tiles))
             (folder/(name+'.bin')).write_bytes(data)
             added.append(dict(key=name, file=name+'.bin', tiles=len(tiles), bytes=len(data),
-                              box=box, loadRadius=radius))
+                              box=box, loadRadius=radius, cityOnly=True))
     dump(WORK/'pins.json', added)
     print(len(added), 'local cells,', round(sum(r['bytes'] for r in added)/1e6, 2), 'MB')
 

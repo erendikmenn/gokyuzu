@@ -13,7 +13,7 @@ import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terr
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
-import { terrainKey as key, imageryUrl, insetTile, setImageLevels } from './terrain-address.js';
+import { terrainKey as key, imageryUrl, insetTile, setImageLevels, pinDistance as boxDist, initialPin, pinCovers } from './terrain-address.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
 import { assetData, assetImage, assetUrl, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { queryNumber } from '../core/url-params.js';
@@ -873,7 +873,6 @@ export async function createTerrain(ctx) {
   const pinIdx = ctx.packs && ctx.packs.terrain && ctx.packs.terrain.pins && ctx.assets ? ctx.assets + ctx.packs.terrain.pins : null;
   let pinGroups = null;
   const pinDir = pinIdx ? pinIdx.slice(0, pinIdx.lastIndexOf('/') + 1) : '';
-  const boxDist = (b, x, z) => Math.hypot(Math.max(b[0] - x, 0, x - b[0] - b[2]), Math.max(b[1] - z, 0, z - b[1] - b[2]));
   async function loadPinGroup(g) {
     g.state = 'loading';
     try { pinned += await loadPinPack(pinDir + g.file); g.state = 'done'; } catch (e) {
@@ -888,8 +887,7 @@ export async function createTerrain(ctx) {
       pinGroups = idx.groups.map((g) => ({ ...g, state: 'none', fails: 0 }));
       // the spawn's surroundings (3 km) and every cell of a pinned area (airport / landmark) the spawn is in
       const home = pinAreas.filter((a) => focus.x > a.x0 - 2000 && focus.x < a.x1 + 2000 && focus.z > a.z0 - 2000 && focus.z < a.z1 + 2000);
-      const first = pinGroups.filter((g) => !g.box || boxDist(g.box, focus.x, focus.z) < 3000
-        || home.some((a) => g.box[0] < a.x1 && g.box[0] + g.box[2] > a.x0 && g.box[1] < a.z1 && g.box[1] + g.box[2] > a.z0));
+      const first = pinGroups.filter((g) => initialPin(g, focus, home));
       await Promise.all(first.map(loadPinGroup));
       const lost = first.find((g) => g.state === 'retry');
       if (lost) throw lost.error;   // connection lost before the start (a missing cell file only costs its exactness)
@@ -930,12 +928,11 @@ export async function createTerrain(ctx) {
      *  finer terrain arrived since they were placed. */
     levelAt(x, z) { const n = nodeAt(x, z); return n ? Math.max(0, n.L - levelOffset) : -1; },
     /** True while pinned heights (packs) for a part of the box are still to come; asks for them first. */
-    pinsPending(x0, z0, x1, z1) {
+    pinsPending(x0, z0, x1, z1, purpose) {
       if (!pinGroups) return false;
       let pending = false;
       for (const g of pinGroups) {
-        if (!g.box || g.state === 'done' || g.state === 'failed') continue;
-        if (g.box[0] >= x1 || g.box[0] + g.box[2] <= x0 || g.box[1] >= z1 || g.box[1] + g.box[2] <= z0) continue;
+        if (g.state === 'done' || g.state === 'failed' || !pinCovers(g, x0, z0, x1, z1, purpose)) continue;
         pending = true;
         if (g.state === 'none' || (g.state === 'retry' && performance.now() >= g.retryAt)) loadPinGroup(g);
         else if (g.state === 'retry') return false;   // connection trouble: place on what is there rather than wait
