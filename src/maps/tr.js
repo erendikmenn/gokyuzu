@@ -120,10 +120,15 @@ const districts = [
   ['Esenboğa', 32.99, 40.127], ['Konak', 27.13, 38.419], ['Alsancak', 27.144, 38.438],
   ['Karşıyaka', 27.117, 38.459], ['Bayraklı', 27.173, 38.459], ['Bornova', 27.22, 38.465],
   ['Balçova', 27.05, 38.394], ['Gaziemir', 27.135, 38.324], ['Buca', 27.17, 38.386],
+  ['Menderes', 27.132, 38.253], ['Gümüldür', 27.01857, 38.07529], ['Özdere', 27.12549, 38.01410],
 ].map(([t, lon, lat]) => ({ t, ...at(lon, lat), k: 'city', min: .009 }));
 const labels = [
   ...cities.map(c => ({ t: c.name, x: c.x, z: c.z, k: 'hub' })),
   ...waypoints, ...districts,
+  { t: 'Özdere Orta (Ortaköy)', ...at(27.05558, 38.04991), k: 'city', min: .017 },
+  { t: 'Çukuraltı', ...at(27.09660, 38.02049), k: 'city', min: .018 },
+  { t: 'Kalemlik', ...at(27.0784, 38.0191), k: 'city', min: .037 },
+  { t: 'Ahmetbeyli', ...at(27.1862, 38.02269), k: 'city', min: .018 },
   ...IST.labels.map(l => ({ ...l, menu: false, min: l.min || .006 })),
   { t: 'Marmara Denizi', ...at(28.18, 40.66), k: 'water', min: .0009 },
   { t: 'Karadeniz', ...at(30.6, 41.56), k: 'water' },
@@ -148,7 +153,9 @@ function regionName(x, z, water) {
     if (z < -18000) return 'Karadeniz üzeri';
     if (z < 76000 && x < 12000) return 'Marmara Denizi üzeri';
     if (Math.hypot(x+157000, z-290000) < 28500) return 'İzmir Körfezi üzeri';
-    if (x < -168000) return 'Ege Denizi üzeri';
+    // The coast bends southeast from Gümüldür. The bays off Özdere
+    // extend east of the former limit, south of the inland reservoirs.
+    if (x < -168000 || (x < -145000 && z > 329000)) return 'Ege Denizi üzeri';
     return 'Göl üzeri';
   }
   let dist = Infinity, name;
