@@ -22,11 +22,12 @@ const scenarios = {
   landing: { map: 'ist', spawn: 'IST-AIR-LTFM-FINAL', host: 'a320neo', guest: 'b737' },
   air: { map: 'sf', spawn: 'AIR-GGB', host: 'f16', guest: 'nf5' },
   tag: { map: 'ist', spawn: 'IST-AIR-BOGAZ', host: 'f16', guest: 'f22' },
-  regional: { map: 'tr', spawn: 'TR-AIR-ANK', host: 'kaan', guest: 'f35' },
+  regional: { map: 'tr', spawn: 'TR-AIR-ANK', host: 'kaan', guest: 'f35', to: 'IZM', route: 'Ankara → İzmir' },
+  cigli: { map: 'tr', spawn: 'TR-LTBL-27', host: 'a320neo', guest: 'b737', to: 'ANK', route: 'İzmir → Ankara' },
 };
 const only = value('--case');
 const queue = only ? [only] : ['ground', 'air', 'tag'];
-if (!only && args.includes('--regional')) queue.push('regional');
+if (!only && args.includes('--regional')) queue.push('regional', 'cigli');
 for (const name of queue) assert.ok(Object.hasOwn(scenarios, name), 'unknown scenario ' + name);
 
 async function createPilot(browser, touch, link, errors, privacy, manual = false) {
@@ -136,7 +137,7 @@ async function check(name, browsers) {
     await host.locator('.gkm-online').click();
     await host.locator(name === 'tag' ? '[data-mode=tag]' : '[data-mode=free]').click();
     await host.locator('[name=spawn]').selectOption(c.spawn);
-    if (name === 'regional') await host.locator('[name=destination]').selectOption('IZM');
+    if (c.to) await host.locator('[name=destination]').selectOption(c.to);
     await host.locator('[name=plane]').selectOption(c.host);
     await host.locator('.gko-primary').click();
     const code = await host.locator('.gko-invite input').inputValue();
@@ -164,8 +165,8 @@ async function check(name, browsers) {
     await guest.locator('[name=plane]').selectOption(c.guest);
     await guest.locator('.gko-primary').tap();
     await all((p) => p.waitForFunction(() => document.querySelectorAll('.gko-pilot').length === 2));
-    if (name === 'regional') await all(async (p) => {
-      assert.equal(await p.locator('.gko-joined strong').textContent(), 'Ankara → İzmir');
+    if (c.to) await all(async (p) => {
+      assert.equal(await p.locator('.gko-joined strong').textContent(), c.route);
     });
     await shoot('lobby');
     await all((p, i) => i ? p.locator('.gko-primary').tap() : p.locator('.gko-primary').click());
@@ -181,8 +182,8 @@ async function check(name, browsers) {
     }
     await all((page) => page.qaReplica());
     const [a, b] = await all(scene);
-    if (name === 'regional') await all(async (p) => {
-      assert.ok(await p.evaluate(() => window.__game.choice.destination === 'IZM' && window.__game.navRoute.waypoints.length));
+    if (c.to) await all(async (p) => {
+      assert.ok(await p.evaluate(to => window.__game.choice.destination === to && window.__game.navRoute.waypoints.length, c.to));
     });
     await all(async (p) => privacy(await p.evaluate(() =>
       JSON.stringify([localStorage, sessionStorage, window.__game.choice, window.__game.online]))));
@@ -227,7 +228,7 @@ async function check(name, browsers) {
       });
       assert.ok(clear, 'staging version must stay clear of multiplayer controls');
     }
-    if (name === 'ground') {
+    if (name === 'ground' || name === 'cigli') {
       for (const [self, remote] of [[a, b], [b, a]]) {
         assert.ok(self.remote.every((n, i) => Math.abs(n - remote.position[i]) < .25));
         assert.equal(self.gear, true);
