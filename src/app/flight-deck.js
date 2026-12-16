@@ -11,13 +11,11 @@ export function panelFactory(createDisplay, aircraft, nativeRows) {
     // The 737 CDU has an odd-height mip level. Flipping before averaging
     // that level changes its texels, so keep its original upload path.
     if (canvas.width !== canvas.height || (canvas.height & (canvas.height - 1))) return display;
-    const scale = boeing ? -1 : 1, offset = boeing ? 1 : 0;
-    if (texture.flipY || texture.repeat.y !== scale || texture.offset.y !== offset) {
-      texture.flipY = false;
-      texture.repeat.y = scale;
-      texture.offset.y = offset;
-      texture.needsUpdate = true;
-    }
+    // Rebinding a shared texture only changes the transform uniform.
+    // Only a change to upload orientation invalidates the GPU texels.
+    texture.repeat.y = boeing ? -1 : 1;
+    texture.offset.y = boeing ? 1 : 0;
+    if (texture.flipY) { texture.flipY = false; texture.needsUpdate = true; }
     return display;
   };
 }

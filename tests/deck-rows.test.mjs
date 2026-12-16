@@ -18,6 +18,7 @@ const create = (type, opts) => {
 assert.equal(panelFactory(create, 'b737', false), create);
 assert.equal(panelFactory(create, 'other', true), create);
 const standby = pages.get('a320.isis');
+const initial = standby.texture.version;
 for (const plane of ['b737', 'a320neo', 'b737']) {
   const make = panelFactory(create, plane, true);
   const d = make('a320.isis');  // warm, then bind both seats
@@ -26,6 +27,7 @@ for (const plane of ['b737', 'a320neo', 'b737']) {
   assert.equal(make('a320.isis', { mesh }), d);
   assert.equal(make('a320.isis', { mesh }), d);
   assert.equal(t.version, version);
+  assert.equal(version, initial + 1, 'reusing the same pixels never triggers another upload');
   assert.equal(t.flipY, false);
   assert.equal(t.anisotropy, 8);
   assert.equal(t.generateMipmaps, true);
