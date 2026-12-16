@@ -160,3 +160,18 @@ illustrative arrangement of fishing boats is generated inside each basin.
 The [local fishing report](https://www.denizhaber.com/ozdere-balikci-barinaginda-yuzler-guluyor/53248)
 provides visual context for Özdere. Vessel arrangements, town lettering,
 street furniture and stall details are original scenic interpretations.
+
+## Holiday courtyards
+
+Several large OSM rectangles enclose an entire site. Treating them as a
+single roof can hide a swimming pool and even an entire hotel courtyard.
+`estates.py` breaks five such outlines into sixteen estimated wings and
+low shelters inside the mapped boundaries. Reference views include
+[Royal Beach Club](https://www.royalbeachclubhotel.com/tr/fotograf-galeri/genel-fotograflar),
+[Notion Kesre](https://www.notionkesrebeach.com.tr/gallery.html?lang=en_EN),
+[Cactus Paradise](https://www.tatilsitesi.com/club-cactus-paradise),
+[Grand Efe](https://www.ozdere.org/grand-efe.php) and
+[Yalı Castle](https://www.gumulduraquapark.com/galeri).
+The [tourism directorate](https://izmir.ktb.gov.tr/TR-77462/menderes.html)
+also lists the coast's holiday properties. Estimated layouts and small
+garden pool outlines are original scenery and may differ from the sites.

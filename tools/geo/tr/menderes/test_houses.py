@@ -6,6 +6,8 @@ import shapely as sh
 
 from houses import duplicate_mask, RECORDS, records, legacy
 from shoreline import sea
+from estates import FRAMES, plan
+from features import catalogue
 
 
 class FootprintTest(unittest.TestCase):
@@ -29,6 +31,18 @@ class FootprintTest(unittest.TestCase):
             self.assertEqual(len(halls[k]['mq']['m']), 1)
         for k in ('gumuldur', 'yesevi'):
             self.assertGreater(halls[k]['mq']['d'][-1], 2)
+
+    @unittest.skipUnless((RECORDS/'index.json').exists(), 'Run houses.py for the resort layout')
+    def test_courtyards_remain_open(self):
+        buildings = {r['id']: sh.Polygon(r['p']) for _, tile in records() for r in tile}
+        for oid, site in FRAMES.items():
+            self.assertNotIn(f'w{oid}', buildings)
+            for i, _ in enumerate(plan(site)):
+                self.assertIn(f'w{oid}:{i}', buildings)
+        pools = [sh.Polygon(p).buffer(0) for k, p, _ in catalogue()[1] if k == 'pool']
+        shapes = np.array(list(buildings.values()))
+        i, j = sh.STRtree(pools).query(shapes, predicate='intersects')
+        self.assertFalse(np.any(sh.area(sh.intersection(shapes[i], np.asarray(pools)[j])) > 1.))
 
 
 if __name__ == '__main__':

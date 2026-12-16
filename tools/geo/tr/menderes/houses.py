@@ -13,6 +13,7 @@ from areas import towns
 from shoreline import sea
 from survey import read
 from relief import G
+import estates
 import city as regional
 import city_ist as city
 
@@ -21,10 +22,8 @@ ORIGINAL = OUT / 'city/_cache/city/tiles'
 CIVIC = {'ov09a552b5-f57': 'orta', 'w1234601478': 'gumuldur', 'w507338533': 'yesevi',
          'ov788fed1d-a6e': 'cukur', 'cumhuriyet-cami': 'cumhuriyet'}
 HOTEL_FLOORS = {
-    'w371504194': 7,   # Grand Efe
+    'w371504194': 8,   # Grand Efe
     'w227346239': 6,   # Aria Claros
-    'w456756015': 5,   # Notion Kesre
-    'w461860299': 6,   # Cactus Paradise
     'w463233034': 5,
 }
 PLASTER = [(1, .98, .91), (1, .77, .57), (1, .89, .66), (.57, .78, .86),
@@ -77,6 +76,9 @@ def inputs():
             poly = poly.buffer(0)
         if poly.is_empty or poly.geom_type != 'Polygon':
             continue
+        if oid == 461860303:
+            regions.append(poly)
+            uses.append('water_park')
         if tags.get('leisure') in ('swimming_pool', 'pitch', 'playground') or tags.get('natural') == 'beach':
             blocked.append(poly)
         if tags.get('landuse') in ('industrial', 'retail', 'commercial') or tags.get('tourism') == 'hotel':
@@ -84,9 +86,12 @@ def inputs():
             uses.append('hotel' if tags.get('tourism') == 'hotel' else tags['landuse'])
         if tags.get('building', 'no') in city.SKIP_BT or tags.get('building') == 'roof':
             continue
-        if poly.area >= 15 and not excluded.intersects(poly):
+        if oid in estates.FRAMES:
+            rows.extend(estates.buildings(oid, poly))
+        elif poly.area >= 15 and not excluded.intersects(poly):
             rows.append(dict(id=f'w{oid}', poly=poly, tags=tags, src='osm'))
 
+    blocked.extend(sh.Polygon(path) for label, path in estates.surfaces() if label == 'pool')
     if not any(FOOTPRINTS.glob('buildings_*.parquet')):
         raise FileNotFoundError('Run survey.py footprints before generating houses')
     with settings(city, RAW=str(FOOTPRINTS.parent)):
@@ -169,6 +174,8 @@ def profile(b, rect):
         b['kind'], levels = 'greenhouse', 1
     elif bt in city.IND_BT or b.get('use') == 'industrial' or (home and area > 1050):
         b['kind'], b['lu'], levels = 'workshop', 'industrial', 2 if area > 270 else 1
+    elif b.get('use') == 'water_park':
+        b['kind'], levels = 'public', 1
     elif oid in HOTEL_FLOORS or bt == 'hotel' or tags.get('tourism') == 'hotel' or (
             b.get('use') == 'hotel' and area > 195):
         b['kind'] = 'hotel'

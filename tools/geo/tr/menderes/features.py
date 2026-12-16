@@ -8,6 +8,7 @@ from houses import records
 from common import local
 from survey import read
 from strands import strips, walks, park_plan
+from estates import surfaces
 from surface import kind, ROOF, TILE
 
 
@@ -43,6 +44,8 @@ def catalogue():
     for path in strips():
         add('beach', path)
     for name, path in park_plan():
+        add(name, path)
+    for name, path in surfaces():
         add(name, path)
     for line, width in walks().values():
         add('walk', list(line.coords), width)
