@@ -426,9 +426,7 @@ function createControls(hudRoot, { input, hud, getState }) {
     st.x = vx; st.y = vy;
     knob.style.transform = `translate(${(vx * R).toFixed(1)}px, ${(vy * R).toFixed(1)}px)`;
   }
-  zone.addEventListener('pointerdown', (e) => {
-    if (st.pid != null) return;
-    e.preventDefault();
+  function startStick(e) {
     st.pid = e.pointerId;
     try { zone.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     const r = zone.getBoundingClientRect();
@@ -439,9 +437,44 @@ function createControls(hudRoot, { input, hud, getState }) {
     stick.style.top = `${(st.oy - r.top).toFixed(1)}px`;
     stick.classList.add('live');
     stickSet(e.clientX - st.ox, e.clientY - st.oy);
+  }
+  zone.addEventListener('pointerdown', (e) => {
+    if (st.pid != null) return;
+    e.preventDefault();
+    startStick(e);
   });
-  const stickMove = (e) => { if (e.pointerId === st.pid) stickSet(e.clientX - st.ox, e.clientY - st.oy); };
+  // On the 737 these two buttons sit over the floating stick zone. Preserve
+  // taps, but let a deliberate drag steer from the original point of contact.
+  let landingPress = null, lastDrag = null;
+  hudRoot.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !e.target.matches?.('.gka-737 .gka-btn, .gka-737 .gka-app .gka-x')) return;
+    if (e.target === lastDrag?.target) lastDrag = null;
+    if (landingPress || st.pid != null) return;
+    const r = zone.getBoundingClientRect();
+    const { clientX, clientY, pointerId, target } = e;
+    if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom)
+      landingPress = { clientX, clientY, pointerId, target };
+  });
+  // Some browsers still deliver a click to the original button after a
+  // capture change. Never swallow keyboard activation or the next press.
+  hudRoot.addEventListener('click', e => {
+    if (!lastDrag || e.target !== lastDrag.target || e.detail === 0 || e.timeStamp > lastDrag.until) return;
+    lastDrag = null;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  const stickMove = (e) => {
+    if (e.pointerId === landingPress?.pointerId &&
+        Math.hypot(e.clientX - landingPress.clientX, e.clientY - landingPress.clientY) >= 9) {
+      lastDrag = { target: landingPress.target, pointerId: e.pointerId, until: Infinity };
+      if (st.pid == null) startStick(landingPress);
+      landingPress = null;
+    }
+    if (e.pointerId === st.pid) stickSet(e.clientX - st.ox, e.clientY - st.oy);
+  };
   const stickUp = (e) => {
+    if (lastDrag?.pointerId === e.pointerId) lastDrag.until = e.timeStamp + 400;
+    if (landingPress?.pointerId === e.pointerId) landingPress = null;
     if (e.pointerId !== st.pid) return;
     st.pid = null;
     stickSet(0, 0);
@@ -756,6 +789,7 @@ function createControls(hudRoot, { input, hud, getState }) {
   }
   // leaving the page (app switch, notification, lock) pauses the flight and lets go of every control
   function releaseAll() {
+    landingPress = lastDrag = null;
     st.pid = null; stickSet(0, 0); stick.classList.remove('live');
     stick.style.left = `${st.hx}px`; stick.style.top = `${st.hy}px`;
     sl.pid = null; thr.classList.remove('live');

@@ -10,6 +10,34 @@ const gpu = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu'
 const browser = await (args.includes('--webkit') ? webkit.launch() : chromium.launch({ args: gpu }));
 const sizes = [[844, 390], [568, 320], [667, 375], [740, 360], [812, 375], [932, 430], [1024, 768]];
 
+// A drag may begin on the landing control, well outside the visible stick
+// ring but within its floating zone. Releasing back over the same element
+// would ordinarily send a click, starting or cancelling an approach.
+async function dragOver(page, button, approaching) {
+  const b = await button.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+  const read = () => page.evaluate(() => window.__game.touch.debug().stick);
+  // Chromium can generate a real tap/click sequence. In WebKit exercise
+  // pointer capture with the mouse, then use actual taps to confirm.
+  const session = browser.browserType() === chromium ? await page.context().newCDPSession(page) : null;
+  const dispatch = (type, offset = 0) => session.send('Input.dispatchTouchEvent',
+    { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x + offset, y, id: 1 }] });
+  if (session) await dispatch('touchStart');
+  else { await page.mouse.move(x, y); await page.mouse.down(); }
+  const move = offset => session ? dispatch('touchMove', offset) : page.mouse.move(x + offset, y);
+  await move(3);
+  assert.equal((await read()).live, false, 'a tap should not move the stick');
+  await move(18);
+  await page.waitForTimeout(65);
+  const during = await read();
+  await move(0);
+  if (session) { await dispatch('touchEnd'); await session.detach(); }
+  else await page.mouse.up();
+  await page.waitForTimeout(120);
+  assert.ok(during.live && during.x > 0.15, 'drag should steer from the landing control');
+  assert.deepEqual(await read(), { x: 0, y: 0, live: false });
+  assert.equal(await page.evaluate(() => !!window.__game.view.assist.app), approaching, 'no click after drag');
+}
+
 function inspect() {
   const { camera, rig } = window.__game;
   const box = sel => document.querySelector(sel).getBoundingClientRect();
@@ -71,6 +99,7 @@ try {
     }
     await page.setViewportSize({ width: 568, height: 320 });
     await page.waitForTimeout(500);
+    if (aircraft === 'b737') await dragOver(page, land, false);
     await land.tap();
     await page.locator('.gka-app.on').waitFor();
     for (const [width, height] of [[568, 320], [844, 390], [1024, 768]]) {
@@ -79,7 +108,9 @@ try {
       const problems = await page.evaluate(inspect);
       if (problems.length) failures.push([aircraft, 'approach', width, ...problems]);
     }
-    await page.locator('.gka-app.on .gka-x').tap();
+    const cancel = page.locator('.gka-app.on .gka-x');
+    if (aircraft === 'b737') await dragOver(page, cancel, true);
+    await cancel.tap();
     await page.setViewportSize({ width: 568, height: 320 });
     await page.waitForTimeout(450);
     await page.evaluate(() => window.__game.navRoute.clear());

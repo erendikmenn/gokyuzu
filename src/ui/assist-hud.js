@@ -158,6 +158,7 @@ html.gk-touch .gka-row .gka-btn,html.gk-touch .gka-x { flex-shrink:0; }
   html.gk-touch .gka-737 .gka-app .gka-arrow { width:17px; height:17px; justify-self:center; }
   html.gk-touch .gka-737 .gka-app .gka-at { font-size:8px; white-space:normal; letter-spacing:0; padding:2px 0; }
   html.gk-touch .gka-737 .gka-x { grid-column:4; width:40px; height:40px; }
+  html.gk-touch .gka-737 :is(.gka-btn,.gka-app .gka-x) { touch-action:none; }
 }
 @media(max-width:680px) and (orientation:landscape) {
   html.gk-touch .gka-app .gka-arrow { width:18px; height:18px }
