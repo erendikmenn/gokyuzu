@@ -1,18 +1,35 @@
 """Checks against the private district bake, before any asset integration."""
 import gzip
 import json
+from math import floor
 import struct
 import unittest
 import shapely as sh
 
 from sector import WORK, DELTA
 from city_tiles import cover
+import genclik
 from harbours import PORTS, fleet
 from seafront import props
 from shoreline import sea
 
 
 class CityTest(unittest.TestCase):
+    @unittest.skipUnless((WORK/'city.json').exists(), 'Run city_tiles.py to check the recreation area')
+    def test_park_has_collision(self):
+        for item in genclik.obstacles():
+            x, z = item['a']
+            i, j = floor(x/1000), floor(z/1000)
+            data = gzip.decompress((DELTA/f'city/obst/{i}_{j}.bin.gz').read_bytes())
+            count = struct.unpack_from('<I', data, 12)[0]
+            cell = int((z-1000*j)/4)*250 + int((x-1000*i)/4)
+            index = struct.unpack_from('<H', data, 24+count*12+cell*2)[0]
+            self.assertGreater(index, 0)
+            ax, az, height = struct.unpack_from('<fff', data, 24+(index-1)*12)
+            self.assertAlmostEqual(ax, x, delta=.05)
+            self.assertAlmostEqual(az, z, delta=.05)
+            self.assertAlmostEqual(height, item['h'], delta=.05)
+
     @unittest.skipUnless((WORK/'coast.jsonl.gz').exists(), 'Run survey.py before the harbour checks')
     def test_berths_are_open_water(self):
         for port in PORTS.values():

@@ -9,6 +9,7 @@ from sector import DELTA, WORK, settings
 from common import dump
 from relief import G
 import details
+import genclik
 import harbours
 import seafront
 import city_mesh as mesh
@@ -42,8 +43,8 @@ def prepare():
         touched.add(key)
         for r in rows:
             obstacles.update(cover(r))
-    harbour_solids = list(harbours.obstacles())
-    for r in harbour_solids:
+    scenic_solids = [*harbours.obstacles(), *genclik.obstacles()]
+    for r in scenic_solids:
         obstacles.update(cover(r))
     for (i, j), tile in sorted(tiles.items()):
         dump(CACHE/f'L1_{i}_{j}.json', dict(tile=[i, j], size=city.T1, origin=[i*city.T1, j*city.T1],
@@ -51,8 +52,8 @@ def prepare():
     obs = WORK / 'obstacles'
     obs.mkdir(exist_ok=True)
     with settings(city, TILES=str(CACHE), OBST=str(obs), L2_BUF=4.6, L2_SIMP=4.3, L2_MIN=96):
-        extra = CACHE/'L1_harbours.json'
-        dump(extra, dict(buildings=harbour_solids))
+        extra = CACHE/'L1_scenery.json'
+        dump(extra, dict(buildings=scenic_solids))
         try:
             city.write_all_obstacles()
         finally:
@@ -93,6 +94,7 @@ def near(i, j, level):
     for r in rows:
         details.build(b, r)
     harbours.draw(b, (i, j))
+    genclik.draw(b, (i, j))
     seafront.draw(b, (i, j))
     return output(b, i, j, len(rows))
 

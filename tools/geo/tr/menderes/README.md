@@ -179,3 +179,8 @@ garden pool outlines are original scenery and may differ from the sites.
 Rows of beach furniture follow the stored coastal line. Each dry support is
 tested against the wet mask, roads, footprints and walkways. The mid-distance
 mesh keeps only the parasol tops and simplified palm crowns.
+
+The [municipal café](https://menderes.bel.tr/ozdere-genclik-park-kafe/),
+stepped half-circle, play structures, flowerbeds and palm rows share the
+same park frame. OSM pitch 507338583 has its own goals and floodlights.
+The café, main play structure and tiers are in the collision grid.

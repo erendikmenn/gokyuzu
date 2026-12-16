@@ -143,7 +143,7 @@ def props():
     return cells
 
 
-def parasol(t, key, palette, base=0):
+def parasol(t, key, palette, base=0, table=False):
     """Folded canvas, paired sunbeds and a shared support. Mids keep just the shade."""
     colours = PALETTES[palette]
     tint = colours[key % len(colours)]
@@ -157,6 +157,13 @@ def parasol(t, key, palette, base=0):
     if t.far:
         return
     t.shell([(.066, 0), (0, .066), (-.066, 0), (0, -.066)], base, y+.53, WOOD)
+    if table:
+        t.block(-.59, -.59, .59, .59, base+.82, base+.91, WOOD)
+        t.top(-.59, .59, -.59, .59, base+.91, CREAM)
+        for u in (-.91, .91):
+            t.block(u-.24, -.43, u+.24, .43, base, base+.46, WOOD, lid=CREAM)
+            t.block(u*1.21-.045, -.43, u*1.21+.045, .43, base+.46, base+.91, COPPER)
+        return
     for u in (-.74, .74):
         t.top(u-.33, u+.33, -.45, .98, base+.37, WHITE)
         t.top(u-.33, u+.33, -1.0, -.45, base+.74, tint, front=base+.37)
