@@ -1,0 +1,87 @@
+// Exercise the real chart tile queue with deterministic, delayed image responses.
+import assert from 'node:assert/strict';
+import { setImmediate as flush } from 'node:timers/promises';
+import { createDetailTiles } from '../src/ui/map-tiles.js';
+import { terrainKey as key } from '../src/world-sf/terrain-address.js';
+
+const pending = [], drawn = [], closed = [];
+const canvas = () => {
+  const c = { width: 0, height: 0 };
+  c.getContext = () => ({ fillRect() {}, drawImage(b) { c.id = b.id; } });
+  return c;
+};
+globalThis.document = { createElement: canvas };
+globalThis.fetch = async url => String(url).endsWith('.json')
+  ? Response.json({}) : new Promise(resolve => pending.push({ url: String(url), resolve }));
+globalThis.createImageBitmap = async blob => {
+  const id = await blob.text();
+  return { id, width: 512, height: 512, close() { closed.push(id); } };
+};
+const ctx = { drawImage(c) { drawn.push(c.id); } };
+const root = { L: 0, i: 0, j: 0, size: 131072, x0: 0, z0: 0 };
+const makeWorld = () => {
+  const nodes = new Map([[0, root]]);
+  for (let i = 0; i < 8; i++) {
+    nodes.set(key(4, i, 0), { L: 4, i, j: 0, x0: i * 8192, z0: 0, size: 8192, img: true });
+  }
+  return { terrain: { nodes } };
+};
+let rev = 0;
+const tiles = createDetailTiles({ changed: () => rev++ });
+const project = v => v * .01;
+const paint = async cover => {
+  drawn.length = 0;
+  const args = [ctx, 100, 100, 48100, 8000, project, project, .01, 100];
+  tiles.draw(...args, 4, cover);
+  tiles.draw(...args);
+  await flush();
+};
+const deliver = async (list, tag) => {
+  for (const { resolve } of list) resolve(new Response(tag));
+  await flush();
+};
+
+const mask = { minX: -500, maxX: 50000, minZ: -500, maxZ: 9000 };
+const late = { terrain: { nodes: new Map() } };
+tiles.setWorld(late);
+assert.equal(tiles.available, false);
+late.terrain.nodes.set(0, root);
+tiles.setWorld(late);
+assert.equal(tiles.available, true);
+tiles.setWorld(makeWorld());
+await paint(mask);
+assert.equal(pending.length, 0, 'opaque chart covers the entire visible portion');
+await paint({ ...mask, maxX: 38000 });
+assert.equal(pending.length, 2, 'render the chart fringe and the landscape outside');
+const stale = pending.splice(0);
+tiles.setWorld(makeWorld());
+await paint();
+assert.equal(pending.length, 4, 'fresh queue independent of old pending requests');
+const before = rev;
+await deliver(stale, 'old');
+assert.equal(rev, before, 'stale results cannot invalidate the new image');
+assert.deepEqual(closed, ['old', 'old']);
+const first = pending.splice(0);
+first.shift().resolve(new Response(null, { status: 404 }));
+await deliver(first, 'first');
+assert.equal(rev, before + 4, 'failed tile frees a slot and schedules a redraw');
+await paint();
+assert.equal(pending.length, 2);
+await deliver(pending.splice(0), 'second');
+for (let frame = 0; frame < 100; frame++) {
+  await paint();
+  assert.equal(drawn.length, 5, 'all five successful tiles visible');
+  assert.ok(!drawn.includes('old'));
+}
+assert.equal(pending.length, 0, 'no reload loop');
+assert.equal(closed.length, 7, 'all decoded bitmaps were closed');
+tiles.setWorld(null);
+assert.equal(tiles.available, false);
+// At mid zoom the L4 colour must still show through the transparency of
+// the finer foreground tile, even when its first pass is under an opaque JPEG.
+tiles.setWorld(makeWorld());
+tiles.draw(ctx, 100, 100, 8100, 8000, project, project, .1, 10, 4, mask);
+await flush();
+assert.equal(pending.length, 1);
+await deliver(pending.splice(0), 'mid-zoom');
+console.log('PASS opaque chart clipping, late world, stale decodes, failure recovery and stationary queue');

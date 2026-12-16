@@ -20,9 +20,18 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
 
   function setWorld(world) {
     const t = world && world.terrain;
-    if (!t || !t.nodes || typeof t.nodes.get !== 'function' || nodes === t.nodes) return;
-    nodes = t.nodes;
-    root = nodes.get(KEY(0, 0, 0)) || null;
+    const next = typeof t?.nodes?.get === 'function' ? t.nodes : null;
+    if (nodes === next && (root || !nodes)) return;
+    if (nodes !== next) {
+      // Different maps reuse numeric tile keys. A late decode must not attach
+      // to the next world or consume one of its request slots.
+      for (const e of cache.values()) if (e.canvas) e.canvas.width = e.canvas.height = 0;
+      cache.clear();
+      inflight = 0;
+      nodes = next;
+    }
+    root = nodes?.get(KEY(0, 0, 0)) || null;
+    if (root) changed?.();
   }
   const available = () => !!(nodes && root);
 
@@ -36,7 +45,6 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
     g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgb(123,133,146)'; g.fillRect(0, 0, c.width, c.height);
     g.globalCompositeOperation = 'destination-in'; g.drawImage(bmp, 0, 0);
     g.globalCompositeOperation = 'source-over';
-    if (bmp.close) bmp.close();
     return c;
   }
 
@@ -47,9 +55,17 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
     inflight++;
     assetData(imageryUrl(new URL(`../../${activeMap().assets}terrain/`, import.meta.url).href, n), 'blob')
       .then((b) => createImageBitmap(b))
-      .then((bmp) => { e.canvas = style(bmp); e.state = 'ready'; changed?.(); })
+      .then((bmp) => {
+        if (cache.get(key) !== e) { bmp.close?.(); return; }
+        try { e.canvas = style(bmp); e.state = 'ready'; }
+        finally { bmp.close?.(); }
+      })
       .catch(() => { e.state = 'fail'; })
-      .finally(() => { inflight--; });
+      .finally(() => {
+        if (cache.get(key) !== e) return;
+        inflight--;
+        changed?.();  // the next queued tile can now start, even after a failure
+      });
   }
 
   function evict() {
@@ -66,15 +82,21 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
   /**
    * Draw the detail tiles over the view (world rect x0..x1, z0..z1) at the level matching `mpp` (meters per device
    * pixel) and request the missing ones. X / Y project world → CSS px, s = CSS px per meter. Returns true while tiles
-   * are still loading (the map keeps redrawing). onlyLevel: draw just that level (the coarse layer under the base map,
+   * are still loading. The changed callback invalidates the chart on completion. onlyLevel: draw just that level (the coarse layer under the base map,
    * which continues the land past the baked map's edges).
    */
-  function draw(ctx, x0, z0, x1, z1, X, Y, s, mpp, onlyLevel = 0) {
-    if (!onlyLevel || compact) frame++;
-    if (!available() || (!onlyLevel && mpp > 15 * (root.size / 131072))) return false;
+  function draw(ctx, x0, z0, x1, z1, X, Y, s, mpp, onlyLevel = 0, covered = null) {
+    // The two full-map passes share one cache age. The minimap has a single pass.
+    if (onlyLevel || compact) frame++;
+    if (!available()) return false;
+    if (!onlyLevel && mpp > 15 * (root.size / 131072)) { evict(); return false; }
     const R = root.size, RX = root.x0, RZ = root.z0;
     const offset = Math.max(0, Math.round(Math.log2(R / 131072)));
-    const Lwant = onlyLevel || Math.max(4, Math.min(8 + offset, Math.ceil(Math.log2(R / (512 * 1.25 * mpp)))));
+    const detail = Math.max(4, Math.min(8 + offset, Math.ceil(Math.log2(R / (512 * 1.25 * mpp)))));
+    // The same tile may also appear on top as a parent behind translucent
+    // detail. Preserve that fallback (and its shoreline pixels) at mid zoom.
+    if (covered && mpp <= 15 * (R / 131072) && detail <= onlyLevel + 2) covered = null;
+    const Lwant = onlyLevel || detail;
     want.length = 0;
     // coarser loaded levels first (no holes while the wanted level streams), then the wanted level
     for (let L = onlyLevel || Math.max(4, Lwant - 2); L <= Lwant; L++) {
@@ -83,6 +105,12 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
       const j0 = Math.floor((z0 - RZ) / size), j1 = Math.floor((z1 - RZ) / size);
       if ((i1 - i0 + 1) * (j1 - j0 + 1) > 64) continue;
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        // JPEG charts are opaque. Skip a coarse tile only when the complete
+        // visible portion including its sampling fringe is under the chart.
+        if (covered && Math.max(x0, RX + i * size) >= covered.minX + mpp &&
+            Math.min(x1, RX + (i + 1) * size) <= covered.maxX - mpp &&
+            Math.max(z0, RZ + j * size) >= covered.minZ + mpp &&
+            Math.min(z1, RZ + (j + 1) * size) <= covered.maxZ - mpp) continue;
         const key = KEY(L, i, j);
         const e = cache.get(key);
         if (e && e.state === 'ready') {
@@ -112,8 +140,8 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
       const n = nodes.get(key);
       if (n) { load(n); loading = true; }
     }
-    evict();
-    return loading || want.length > 0;
+    if (compact || !onlyLevel) evict();
+    return loading;
   }
 
   return { setWorld, draw, get available() { return available(); } };
