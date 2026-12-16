@@ -11,6 +11,7 @@ from relief import G
 import details
 import genclik
 import harbours
+import piers
 import seafront
 import city_mesh as mesh
 
@@ -43,7 +44,7 @@ def prepare():
         touched.add(key)
         for r in rows:
             obstacles.update(cover(r))
-    scenic_solids = [*harbours.obstacles(), *genclik.obstacles()]
+    scenic_solids = [*harbours.obstacles(), *genclik.obstacles(), *piers.obstacles()]
     for r in scenic_solids:
         obstacles.update(cover(r))
     for (i, j), tile in sorted(tiles.items()):
@@ -95,6 +96,7 @@ def near(i, j, level):
         details.build(b, r)
     harbours.draw(b, (i, j))
     genclik.draw(b, (i, j))
+    piers.draw(b, (i, j))
     seafront.draw(b, (i, j))
     return output(b, i, j, len(rows))
 

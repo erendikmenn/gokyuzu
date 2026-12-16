@@ -10,11 +10,19 @@ from sector import WORK, DELTA
 from city_tiles import cover
 import genclik
 from harbours import PORTS, fleet
+import piers
 from seafront import props
 from shoreline import sea
 
 
 class CityTest(unittest.TestCase):
+    @unittest.skipUnless((WORK/'coast.jsonl.gz').exists(), 'Run survey.py for the pier checks')
+    def test_jetty_shore_end_and_piles(self):
+        for oid, poly in piers.sites().items():
+            self.assertGreater(poly.intersection(sea()).area, poly.area*.86, oid)
+            self.assertLess(poly.distance(piers.shoreline()), .56, oid)
+            self.assertTrue(sea().contains(poly.representative_point()), oid)
+
     @unittest.skipUnless((WORK/'city.json').exists(), 'Run city_tiles.py to check the recreation area')
     def test_park_has_collision(self):
         for item in genclik.obstacles():

@@ -184,3 +184,7 @@ The [municipal café](https://menderes.bel.tr/ozdere-genclik-park-kafe/),
 stepped half-circle, play structures, flowerbeds and palm rows share the
 same park frame. OSM pitch 507338583 has its own goals and floodlights.
 The café, main play structure and tiers are in the collision grid.
+
+Nine OSM jetties follow the original deck outlines. A short landing bridges
+gaps of a few metres to the beach. The jetty surface is an obstacle while
+the underlying water classification remains unchanged.
