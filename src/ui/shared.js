@@ -10,6 +10,7 @@ export const shared = {
   birdseyeTrackUp: false,   // bird's-eye camera: track-up (true) or north-up
   hudVisible: true,      // HUD not "Kapalı" (set by the HUD camera selector; the bird's-eye ring hides with it)
   mapOpen: false,        // the big map (src/ui/map.js) covers the HUD
+  terrainAdvisory: false, // the chart can repeat the HUD cue without sampling terrain again
   choice: null,          // last menu choice { aircraftId, spawnId, aircraftName, spawnName }
   runways: null,         // runways.json (fetched lazily when the world proxy has none)
 };

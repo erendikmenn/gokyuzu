@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { injectCSS, BASE_CSS } from './styles.js';
 import { el, clamp, smoothstep, wrap360, wrap180, num, fmtInt, fmtDist, keyChips, richText, codeForKeyLabel, pressKey, storageGet, storageSet, KT, FT, FPM, DEG } from './util.js';
 import { createMinimap } from './minimap.js';
+import { createTerrainAdvisory } from './terrain-advisory.js';
 import { AIRPORTS, LANDMARK_NAMES, CATEGORY_LABEL, AIRCRAFT_INFO } from './data.js';
 import { shared } from './shared.js';
 import { CAMERA_NAMES } from './camera.js';
@@ -113,6 +114,10 @@ const CSS = `
 .gkh-w.red { color: var(--gk-warn); box-shadow: 0 0 22px rgba(255, 77, 79, .35); }
 .gkh-w.amber { color: var(--gk-caution); background: rgba(26, 17, 2, .6); animation-duration: 1.1s; }
 .gkh-w.amber b { font-size: calc(17px * var(--s)); }
+.gkh-terrain { display: none; padding: .4em .75em; border-radius: .5em; border: 1px solid currentColor;
+  font-size: clamp(11px, calc(15px * var(--s)), 17px); line-height: 1.2; letter-spacing: .045em;
+  white-space: nowrap; font-weight: 750; color: #ffda62; background: rgba(26, 18, 3, .92); }
+.gkh-terrain.on { display: block; }
 @keyframes gkh-flash { 0% { opacity: 1; } 50% { opacity: .35; } }
 
 /* cockpit strip */
@@ -350,6 +355,8 @@ export function createHUD(container) {
     el('small', null, w, sub);
     warnEls[key] = { w, on: false };
   }
+  const terrainCue = el('div', 'gkh-terrain', warnBox, 'ÖNDE ARAZİ · İRTİFA YETERSİZ');
+  const terrainAdvisory = createTerrainAdvisory();
 
   // ---------- messages & overlays (not affected by setVisible) ----------
   // camera selector hook: clickable camera icons, top right under the F1 chip (src/ui/camera-bar.js)
@@ -1373,10 +1380,15 @@ export function createHUD(container) {
   }
 
   // ---------- warnings ----------
-  function updateWarnings(f) {
+  function resetTerrainAdvisory() {
+    terrainAdvisory.reset();
+    shared.terrainAdvisory = false;
+    setCls(terrainCue, 'on', false);
+  }
+  function updateWarnings(f, world, now) {
     const w = f.warnings || {};
     const air = !f.onGround && !f.crashed;
-    const now = performance.now() / 1000;
+    let busy = false;
     for (let i = 0; i < WARNINGS.length; i++) {       // (indexed: no iterator / destructuring garbage per frame)
       const key = WARNINGS[i][0], ack = WARNINGS[i][4];
       let on = !!w[key];
@@ -1385,7 +1397,11 @@ export function createHUD(container) {
       const e = warnEls[key];
       if (ack) { if (!on) e.t0 = null; else { if (e.t0 == null) e.t0 = now; if (now - e.t0 > ack) on = false; } }
       if (e.on !== on) { e.on = on; e.w.classList.toggle('on', on); }
+      if (on) busy = true;
     }
+    const blocked = busy || paused || !!globalThis.__game?.mission;
+    shared.terrainAdvisory = terrainAdvisory.update(now, def?.id, f, world, blocked);
+    setCls(terrainCue, 'on', shared.terrainAdvisory);
   }
 
   // ---------- transitions → chips ----------
@@ -1547,6 +1563,7 @@ export function createHUD(container) {
         }, 7000);
       }
       def = d || null;
+      resetTerrainAdvisory();
       spec = (d && d.spec) || {};
       category = spec.category || (d && d.category) || 'airliner';
       maxG = 1;
@@ -1557,7 +1574,7 @@ export function createHUD(container) {
       helpBindings = null;
     },
     update(f, infoArg = {}) {
-      if (!f || !f.position) return;
+      if (!f || !f.position) { resetTerrainAdvisory(); return; }
       const now = performance.now();
       const dt = clamp((now - lastT) / 1000, 0, 0.25);
       lastT = now;
@@ -1579,8 +1596,8 @@ export function createHUD(container) {
       detectChanges(f);
       updateG(f, dt);
       camBar.update(visible);   // camera selector hook: active camera, hidden with the HUD
+      updateWarnings(f, infoArg.world, now / 1000);   // the map also needs the cue with the HUD hidden
       if (!visible) return;
-      updateWarnings(f);
       const covered = !!shared.mapOpen;
       if (covered !== wasCovered) { wasCovered = covered; redrawAll = true; }
       const panels = !panelsHidden();
