@@ -196,15 +196,25 @@ def display_bezel(acc, fr, name, it):
 def panel_base(pn, acc, atlas):
     """Flat panel face (atlas-mapped; irradiance is baked onto exactly these faces) + a rim towards the back."""
     fr, W, H, name = pn['frame'], pn['w'], pn['h'], pn['name']
-    acc.poly([fr.p(0, 0), fr.p(0, H), fr.p(W, H), fr.p(W, 0)], [auv(name, 0, 0), auv(name, 0, H), auv(name, W, H), auv(name, W, 0)],
-             want=fr.N)
+    if 'outline' in pn:
+        corners = pn['outline']
+        acc.poly([fr.p(*p) for p in corners], [auv(name, *p) for p in corners], want=fr.N)
+        return
+    # Split the tapered outboard shoulders in the same coordinates as the
+    # legend atlas so a low camera can still read the switch tops.
+    xs = [0, *pn.get('cuts', []), W]
+    for a, b in zip(xs, xs[1:]):
+        uv = [(a, 0), (a, H), (b, H), (b, 0)]
+        acc.poly([fr.p(*p) for p in uv], [auv(name, *p) for p in uv], want=fr.N)
 
 
 def panel_rim(pn, acc, atlas, depth=0.03):
     fr, W, H = pn['frame'], pn['w'], pn['h']
     su = swatch_uv(atlas, SW_PANEL)
     c = fr.p(W / 2, H / 2, -depth / 2)
-    for (a, b) in (((0, 0), (W, 0)), ((W, 0), (W, H)), ((W, H), (0, H)), ((0, H), (0, 0))):
+    xs = [0, *pn.get('cuts', []), W]
+    edges = [(x, 0) for x in xs] + [(x, H) for x in reversed(xs)]
+    for a, b in zip(edges, edges[1:] + edges[:1]):
         q = [fr.p(*a), fr.p(*b), fr.p(*b, -depth), fr.p(*a, -depth)]
         acc.poly(q, [su] * 4, want=(q[0] + q[1]) / 2 - c)
 
@@ -543,8 +553,8 @@ def glareshield(col, mats):
     rings = []
     for yv in ys:
         k = abs(yv) / 0.86
-        s_front = CL.GS_FRONT_S
-        z_top = CL.GS_TOP_Z - 0.012 * k ** 2
+        s_front = CL.GS_FRONT_S + .044 * CL.shoulder(yv)
+        z_top = CL.GS_TOP_Z - .036 * CL.shoulder(yv)
         z_fwd = 0.405 - 0.03 * k
         s_fwd = s_front - 0.06
         for s_try in np.arange(s_front - 0.06, 1.25, -0.01):
@@ -557,7 +567,7 @@ def glareshield(col, mats):
         # profile (s, z): under the lip down the FCU face and back under the panel top
         prof = [(s_fwd, CL.FCU_BOT_Z - 0.03), (s_fwd, z_fwd), (0.5 * (s_fwd + s_front), 0.5 * (z_fwd + z_top) + 0.010),
                 (s_front - 0.020, z_top), (s_front - 0.004, z_top - 0.001), (s_front + 0.008, z_top - 0.005),
-                (s_front + 0.013, z_top - 0.013), (s_front + 0.006, CL.FCU_TOP_Z + 0.002),
+                (s_front + 0.013, z_top - 0.013), (s_front + 0.006, z_top - 0.015),
                 (s_front + 0.020, CL.FCU_BOT_Z - 0.002), (s_front + 0.022, CL.FCU_BOT_Z - 0.012),
                 (s_front + 0.004, CL.FCU_BOT_Z - 0.016), (s_front - 0.10, CL.FCU_BOT_Z - 0.022)]
         rings.append([B(s, yv, zz) for s, zz in prof])
@@ -573,15 +583,17 @@ def mip_structure(col, mats):
         # side filler between the panel edge and the lining (dark wall)
         acc = Acc()
         pts = []
-        for v in np.linspace(0, CL.MIP_H_SIDE + 0.06, 6):
+        for v in np.linspace(0, .87, 15):
             s, z = CL.mip_point(v)
-            yl = lining_halfwidth(s + 0.02, z) - 0.005
-            pts.append((B(s, side * CL.MIP_Y, z), B(s + 0.02, side * yl, z)))
+            yl = lining_halfwidth(s + 0.02, z) + 0.006
+            pts.append((B(s - .008, side * (CL.MIP_Y - .04), z), B(s + .02, side * yl, z)))
         for (a0, a1), (b0, b1) in zip(pts, pts[1:]):
             acc.poly([a0, a1, b1, b0], [(0, 0)] * 4, want=(0, -1, 0))
         objs.append(acc.build('mipfill', col, mats['lining_dk']))
         # stowed pull-out table: slab under the PFD/ND panel with a handle recess
         s0, z0 = CL.mip_point(CL.MIP_H_SIDE)
+        objs.append(geo.box('ck_tray_well', tuple(B(s0 - .026, side * .575, z0 - .046)),
+                            (.591, .050, .11), col=col, mat=mats['dark']))
         yc = side * (CL.MIP_YC + CL.MIP_Y) / 2 + side * 0.02
         objs.append(geo.box('ck_table', tuple(B(s0 + 0.012, yc, z0 - 0.032)), (0.50, 0.075, 0.062), col=col,
                             mat=mats['bluegrey'], bevel=0.006))
@@ -1071,7 +1083,8 @@ def build(col, mats_ext):
     for pn in panels:
         at = pn['atlas']
         panel_base(pn, base[at], at)
-        panel_rim(pn, items[at], at)
+        if 'outline' not in pn:  # return panels have their own window-side rim
+            panel_rim(pn, items[at], at)
         panel_items(pn, items[at], small, at)
         screens += screen_quads(pn, col, mats)
     for acc in cb_panels(col, mats, REG['cb']):
@@ -1106,6 +1119,9 @@ def build(col, mats_ext):
     trim = CT.Trim(Acc)
     CT.glazing(trim, lining_pts, LINING_OFF)
     CT.parked_blades(trim)
+    CT.brow(trim)
+    for side in (-1, 1):
+        CT.side_trim(trim, side)
     root['parkedWipers'] = True
     smalls.extend(trim.objects(col))
     # ---- shell and structures

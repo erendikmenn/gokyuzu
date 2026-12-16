@@ -125,6 +125,20 @@ def gs_frame(y_left):
     return Frame(O, (1, 0, 0), V), float(np.linalg.norm(V))
 
 
+def shoulder(y):
+    """Start the return just outside the warning switches."""
+    return max(0., (abs(y) - .548) / (MIP_Y - .548))
+
+
+class ShoulderFrame(Frame):
+    def p(self, x, y, h=0.0):
+        p = super().p(x, y, h)
+        k = shoulder(p[0])
+        p[1] -= .044 * k
+        p[2] -= .036 * k * (1 - y / .090)
+        return p
+
+
 # ================================================================================================ panel builder
 class Panel:
     def __init__(self, name, frame, w, h, atlas='A', appm=None, bg=PANEL_BG):
@@ -201,10 +215,10 @@ def panel_mip_side(side):
     p.plate(0.004, 0.004, W - 0.008, MIP_H_SIDE - 0.008, screws=False)
     du(p, f'screen_pfd_{tag}', X(pfd_y), DU_CY)
     du(p, f'screen_nd_{tag}', X(nd_y), DU_CY)
-    # outboard strip: AUTO LAND light, PFD/ND brightness, PFD/ND XFR, LOUDSPEAKER, CONSOLE/FLOOR, FOOT WARMER
+    # Outboard strip below the annunciators on the glareshield.
     ox = 0.0 if side < 0 else W - 0.176
     p.plate(ox + 0.012, 0.018, 0.150, 0.118)
-    p.add('sq', x=ox + 0.020, y=0.028, w=0.022, h=0.018, text=['AUTO', 'LAND'], colour='red', lit=False)
+    p.title(ox + .03, .037, .115, 'DISPLAY', .0044)
     p.knob(ox + 0.040, 0.070, 0.0075, 'round', 'PFD', ['OFF', 'BRT'])
     p.pbc(ox + 0.087, 0.070, w=0.016, h=0.016, lo=('ND', 'white', False), label='PFD/ND XFR')
     p.knob(ox + 0.134, 0.070, 0.0075, 'round', 'ND', ['OFF', 'BRT'])
@@ -353,7 +367,8 @@ def panel_gs_side(side):
     y_left = -MIP_Y if side < 0 else y0
     fr, H = gs_frame(y_left)
     tag = 'capt' if side < 0 else 'fo'
-    p = Panel(f'gs_{tag}', fr, W, H, bg=(63, 75, 86))
+    p = Panel(f'gs_{tag}', ShoulderFrame(fr.O, fr.U, fr.V), W, H, bg=(78, 91, 106))
+    p.d['cuts'] = sorted([side * x - y_left for x in (.548, .644, .736)])
     inner = (lambda d: W - d) if side < 0 else (lambda d: d)
     p.plate(0.002, 0.002, W - 0.004, H - 0.004)
     # The outboard padded brow wraps around the warning cassette. Separate
@@ -367,6 +382,8 @@ def panel_gs_side(side):
           split=True, colours=('red', 'green'), texts=('CAPT' if side < 0 else 'F/O', 'ARROW'))
     for k, (t, c) in enumerate((('MASTER\nWARN', 'red'), ('MASTER\nCAUT', 'amber'))):
         p.add('sq', x=inner(0.132) - 0.016, y=0.014 + k * 0.032, w=0.032, h=0.027, text=t.split('\n'), colour=c, lit=False)
+    p.add('sq', x=inner(.230) - .014, y=.021, w=.028, h=.031, text=['AUTO', 'LAND'], colour='red', lit=False)
+    p.add('sq', x=inner(.427) - .012, y=.032, w=.024, h=.026, text=[''], colour='white', lit=False)
     return p.d
 
 
@@ -793,10 +810,31 @@ def panel_console(side):
     return p.d
 
 
+RETURN_SHAPE = [(.858, -.004), (.91, -.004), (.958, .075), (1.063, .207),
+                (1.110, .29), (1.106, .327), (.858, .327)]
+
+
+def panel_return(side):
+    """A lacquered return to the window sill, sharing atlas B with the console."""
+    f = mip_frame(0)
+    left = -1.114 if side < 0 else .854
+    fr = Frame(f.p(left, -.004, .032), f.U, f.V)
+    tag = 'capt' if side < 0 else 'fo'
+    p = Panel('return_' + tag, fr, .260, .340, atlas='B', appm=2250, bg=(100, 117, 135))
+    def x(v):
+        return v * side - left
+    p.d['outline'] = [(x(.97 + (u - .97) * .94), .194 + (v - .19) * .94) for u, v in RETURN_SHAPE]
+    p.plate(x(.971) - .085, .198, .17, .092)
+    p.plate(x(.906) - .025, .034, .05, .052, screws=False)
+    p.text(x(.906), .082, 'PULL', .004)
+    p.add('grille', x=x(.931), y=.141, r=.047)
+    return p.d
+
+
 def all_panels():
     return [panel_mip_side(-1), panel_mip_center(), panel_mip_side(1), panel_fcu(), panel_efis(-1), panel_efis(1),
             panel_gs_side(-1), panel_gs_side(1), panel_ped_mcdu(), panel_ped_main(), panel_ped_aft(), panel_overhead(),
-            panel_console(-1), panel_console(1)]
+            panel_console(-1), panel_console(1), panel_return(-1), panel_return(1)]
 
 
 # ================================================================================================ atlas packing
