@@ -15,3 +15,18 @@ export function imageryUrl(base, n) {
   const t = n.inset || n;
   return (t.base || base) + 'img/' + t.L + '/' + t.i + '_' + t.j + '.webp';
 }
+
+// A compact high-resolution survey can go beyond the normal imagery pyramid.
+// Apply the quality reduction relative to its own finest texel, only along
+// branches reaching the extra detail. A neighbouring branch keeps its budget.
+// Run once after the parent links are set. Children may arrive in any order.
+export function setImageLevels(nodes, normal, inset) {
+  for (const n of nodes.values()) {
+    if (n.inset) {
+      n.imageLevel = n.L + normal - (inset.level + inset.imageLevel);
+    } else if (n.img && n.L > normal) {
+      const extra = n.L - normal;
+      for (let p = n; p && p.imageLevel > p.L - extra; p = p.parent) p.imageLevel = Math.max(0, p.L - extra);
+    }
+  }
+}

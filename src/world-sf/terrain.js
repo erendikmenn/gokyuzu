@@ -13,7 +13,7 @@ import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terr
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
-import { terrainKey as key, imageryUrl, insetTile } from './terrain-address.js';
+import { terrainKey as key, imageryUrl, insetTile, setImageLevels } from './terrain-address.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
 import { assetData, assetImage, assetUrl, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { queryNumber } from '../core/url-params.js';
@@ -129,7 +129,7 @@ export async function createTerrain(ctx) {
     const [L, i, j, hasKids, err, hmin, hmax, water, img] = r;
     const size = ROOT / (1 << L);
     nodes.set(key(L, i, j), {
-      inset: insetTile(inset, L, i, j),
+      inset: insetTile(inset, L, i, j), imageLevel: L,
       L, i, j, size, x0: RX + i * size, z0: RZ + j * size, err, hmin, hmax, water, img: !!img, hasKids: !!hasKids,
       rank: rankCounter[L]++, parent: null, children: null, state: UNLOADED, heights: null, wbits: null,
       mesh: null, tex: null, texNode: null, bslot: -1, bimgOwn: null, lastUsed: 0, selected: -1, prio: 0, childImg: false, retry: 0, retryAt: 0,
@@ -157,10 +157,10 @@ export async function createTerrain(ctx) {
   }
 
   // ---------------- quality (CONTRACTS-SF.md §8) ----------------
-  const IMG_DEEPEST = Math.max(...index.nodes.filter((r) => r[8]).map((r) => r[0]));   // 8 (1 m/px)
+  const IMG_DEEPEST = index.imgLevels?.budget ?? index.nodes.reduce((level, r) => r[8] ? Math.max(level, r[0]) : level, 0);
   const qual = { geo: 1, tex: 1, imgCap: IMG_DEEPEST, maxTex: 520, maxTiles: 950, aniso: 8 };
-  const insetBias = inset ? IMG_DEEPEST - (inset.level + inset.imageLevel) : 0;
-  const hasImg = (n) => n.img && (n.L + (n.inset ? insetBias : 0) <= qual.imgCap || n.slice);
+  if (inset || index.imgLevels?.budget) setImageLevels(nodes, IMG_DEEPEST, inset);
+  const hasImg = (n) => n.img && (n.imageLevel <= qual.imgCap || n.slice);
   function refreshChildImg() { for (const n of nodes.values()) if (n.children) n.childImg = n.children.some(hasImg); }
   function readQuality(q) {
     if (!q) return;
@@ -958,7 +958,7 @@ export async function createTerrain(ctx) {
         // tiles finer than the lower cap reference / should reference different imagery: re-stream them
         refreshChildImg();
         const cut = Math.min(oldCap, qual.imgCap);
-        for (const n of [...loadedSet]) if (n.L > cut) unloadNode(n);
+        for (const n of [...loadedSet]) if (n.imageLevel > cut) unloadNode(n);
         for (const n of built.splice(0)) { if (n.bitmap && n.bitmap.close) n.bitmap.close(); n.bitmap = null; n.state = UNLOADED; }
       }
       if (waterChanged) { for (const n of loadedSet) if (n.mesh) applyWaterDefine(n.mesh.material); if (batch) for (const m of batch.materials()) applyWaterDefine(m); }
