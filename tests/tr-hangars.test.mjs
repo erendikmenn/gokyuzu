@@ -73,6 +73,13 @@ function record() {
 }
 const model = planHangars(field(rectangle))[0];
 const parts = record(), same = record();
+const depotSkin = record();
+facade(depotSkin, depot);
+assert.ok(depotSkin.faces.filter(f => f.material === 'fac_hangar' && f.uv).length >= 3, 'separate roller doors');
+assert.ok(!depotSkin.faces.some(f => f.material === 'fac_hangar_door'));
+const depotRoof = record();
+roof(depotRoof, depot);
+assert.deepEqual(depotRoof.faces, []);
 facade(parts, model);
 facade(same, model);
 assert.deepEqual(parts.faces, same.faces);

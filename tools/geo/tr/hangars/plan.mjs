@@ -57,10 +57,10 @@ function inside(p, b) {
   return sections([b.poly, ...(b.holes || [])], p[0]).some(([a, z]) => p[1] >= a && p[1] <= z);
 }
 
-function clearance(b, face, buildings) {
+function clearance(b, face, buildings, distance = 1) {
   // Avoid putting a projecting return on a party wall in a general-aviation row.
   for (const u of [.12, .5, .88]) {
-    const [x, , z] = face.point(u * face.width, 0, 1);
+    const [x, , z] = face.point(u * face.width, 0, distance);
     const p = [x + b.anchor[0], z + b.anchor[1]];
     if (buildings.some(other => inside(p, other))) return false;
   }
@@ -112,13 +112,14 @@ export function planHangars(meta) {
     for (const face of faces) face.clear = clearance(b, face, buildings);
     const widest = faces.slice().sort((a, b) => b.width - a.width);
     const explicit = b.kind === 'hangar' && b.door_edge >= 0;
-    const front = explicit ? faces[b.door_edge] : widest.find(f => f.clear) || widest[0];
+    const apron = f => f.clear && [4, 9, 15].every(d => clearance(b, f, buildings, d));
+    const front = explicit ? faces[b.door_edge] : widest.find(apron) || widest.find(f => f.clear) || widest[0];
     if (!front) throw new Error('Missing hangar front ' + b.id);
     // A very short door on a stepped front is a poor guide to roof orientation.
     const roof = front.width < .4 * widest[0].width ? widest[0] : front;
     const sequence = [...b.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0);
     const label = b.kind === 'hangar' ? ++bay : 0;
-    return { icao, anchor: b.kind + '_' + b.id, height: b.h, cargo: b.kind === 'cargo', sequence, explicit, label,
+    return { icao, anchor: b.kind + '_' + b.id, origin: b.anchor, height: b.h, cargo: b.kind === 'cargo', sequence, explicit, label,
       faces, front, roof, slots: roofBays(b, roof) };
   });
 }

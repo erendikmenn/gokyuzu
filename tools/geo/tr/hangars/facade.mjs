@@ -153,6 +153,28 @@ function sideWall(wall, b, style, index, service) {
   }
 }
 
+// The cargo depots use compact roller doors with individual surrounds and
+// a shared shallow loading canopy instead of aircraft-height sliding leaves.
+function loadingBays(wall, b, style) {
+  const { width: w, panel, rail } = wall, h = b.height;
+  const docks = clamp(Math.round((w - 6) / 7), 1, 9);
+  const pitch = (w - 4) / docks, width = Math.min(4.25, .74 * pitch);
+  const lintel = Math.min(h - .55, 5.2);
+  if (lintel < 2.5) return;
+  panel('concrete', 0, -5, w, lintel + 5, .09);
+  for (let i = 0; i < docks; i++) {
+    const x = 2 + pitch * (i + .5) - width / 2;
+    rail('dark', x, -4, width, lintel + 3.7, .36, 'xXZ');
+    panel('fac_hangar', x + .3, -.5, width - .6, lintel - .15, .41, [[0, 0], [0, .82], [1, .82], [1, 0]]);
+    panel('navy', x + .19, .29, width - .38, .27, .46);
+    if ((i + b.sequence) % 3 !== 0) panes(wall, x + .51, lintel - 1.52, width - 1.02, .55, .47, i);
+    for (const edge of [x, x + width - .19]) panel('red', edge, .51, .19, .73, .44);
+  }
+  rail(style.frame, .86, lintel, w - 1.72, .32, .78, 'xXyYZ');
+  panel(style.trim, .86, lintel, w - 1.72, .13, .82);
+  if (h > 7) panes(wall, 1.8, h - 1.60, w - 3.6, 1.17, .12, b.sequence);
+}
+
 export function facade(part, b) {
   const style = finishes(b);
   const service = b.faces.filter(f => f !== b.front && f.clear).sort((a, b) => b.width - a.width)[0];
@@ -161,7 +183,9 @@ export function facade(part, b) {
     const front = face === b.front, wall = wallPart(part, face);
     envelope(wall, b, front, style);
     if (face.width < 10) continue;
-    if (front && !b.cargo && b.height > 7) apronFront(wall, b, style);
+    if (front && b.cargo) loadingBays(wall, b, style);
+    else if (front && b.height > 7) apronFront(wall, b, style);
+    else if (b.cargo && face !== service) continue;
     else sideWall(wall, b, style, face.index, face === service);
   }
 }
