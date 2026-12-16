@@ -35,6 +35,15 @@ async function select(ft) {
   assert.ok(count !== 0);
   for(let n=0; n<Math.abs(count); n++) await press(button);
   assert.equal(Number((await step.locator('b').innerText()).replace(/\D/g,'')),ft);
+  await page.waitForFunction(ft => {
+    const target = document.querySelector('.gkn-target-alt');
+    return target && Number(target.textContent.replace(/\D/g,'')) === ft;
+  }, ft, {timeout:6000});
+  const live = await page.locator('.gkn-live').evaluate(el => ({
+    fits: el.scrollWidth <= el.clientWidth + 1 && [...el.children].every(c => c.scrollWidth <= c.clientWidth + 1),
+    speeds: [el.children[2].textContent,el.children[5].textContent],
+  }));
+  assert.ok(live.fits && live.speeds.every(s => /^\d+ kt$/.test(s)),JSON.stringify(live));
   await photo('select-'+ft);
   await page.keyboard.press('j');
   await page.waitForFunction(() => !window.__game.navMap.isOpen);

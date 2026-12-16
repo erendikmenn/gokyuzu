@@ -147,6 +147,12 @@ const CSS = `
 .gkn-status.nav i { background: var(--gkn-mag); box-shadow: 0 0 10px var(--gkn-mag); }
 .gkn-status.nav { color: #ffd4f8; }
 .gkn-status.on i { background: #4be37a; }
+.gkn-live { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 16px; align-items: baseline;
+  margin: 8px 0 10px; font-size: 12px; font-weight: 650; line-height: 1.25; color: var(--gk-dim); }
+.gkn-live b { font: 700 12px var(--gk-mono); white-space: nowrap; text-align: right; color: var(--gk-fg); }
+.gkn-live > :nth-child(3n) { padding-left: 10px; border-left: 1px solid rgba(180, 210, 240, .16); }
+.gkn-live > :nth-child(n + 4) { color: #79dbff; }
+@media (max-height: 560px) { .gkn-live { gap: 3px 9px; margin: 5px 0 7px; font-size: 11px; } .gkn-live b { font-size: 11px; } }
 .gkn-fly { width: 100%; padding: 10px 12px; font-size: 13.5px; }
 .gkn-defs { border-bottom: 1px solid rgba(255, 255, 255, .06); padding: 4px 0; }
 .gkn-def { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 16px;
@@ -257,6 +263,15 @@ export function createNavMap({ hud, route }) {
   const apCell = el('span', 'gkn-ap off', strip); el('i', null, apCell, 'OTOPİLOT'); const sAp = el('b', null, apCell, 'KAPALI');
   // the HUD's warnings sit under the map: the most urgent one is repeated here
   const wCell = el('span', 'gkn-wn', strip);
+  // Only attach the two live rows in airliner altitude modes. These values
+  // must not be part of panelKey: rebuilding a leg loses editing focus.
+  const live = document.createElement('div');
+  live.className = 'gkn-live';
+  el('span', null, live, 'Anlık');
+  const nowAlt = el('b', null, live), nowSpeed = el('b', null, live);
+  el('span', null, live, 'AP hedefi');
+  const targetAlt = el('b', 'gkn-target-alt', live), targetSpeed = el('b', 'gkn-target-speed', live);
+  targetSpeed.title = 'Otopilotun şu anda uyguladığı hız. Rota seçimin ve uçağın sınırları birlikte hesaba katılır.';
   const closeBtn = el('button', 'gkn-x', head);
   closeBtn.type = 'button';
   closeBtn.innerHTML = ICON.close;
@@ -646,6 +661,10 @@ export function createNavMap({ hud, route }) {
     else if (!airborne()) txt = 'Yerde: kalkıştan sonra otopilot rotaya bağlanır.';
     else txt = 'Otopilot kapalı: rota rehber olarak gösteriliyor.';
     el('span', null, st, txt);
+    if (category === 'airliner' && ap?.on && /^(NAV|HDG) (ALT|CLB|DES)$/.test(ap.mode)) {
+      sh.append(live);
+      updateTargets(flight, ap);
+    }
     const manThr = onNav && ap.athr === false;
     const fly = btn(sh, 'primary gkn-fly', `${ICON.plane}${manThr ? 'A/THR aç' : onNav ? 'Rotada' : 'Rotayı uç'}`, () => flyRoute('fly'));
     fly.disabled = !route.hasActive || (onNav && !manThr) || !airborne();
@@ -1083,17 +1102,30 @@ export function createNavMap({ hud, route }) {
     ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillText(t, x + w + 8, y);
   }
 
+  function setText(node, value) {
+    if (node.textContent !== value) node.textContent = value;
+  }
+
+  function updateTargets(f, ap) {
+    setText(nowAlt, fmtInt(f.altitude / FT) + ' ft');
+    setText(nowSpeed, Math.round(f.ias / KT) + ' kt');
+    setText(targetAlt, fmtInt(ap.altitude / FT) + ' ft');
+    setText(targetSpeed, Math.round(ap.speed / KT) + ' kt');
+  }
+
   function updateStrip() {
     const f = flight;
     if (!f) return;
-    sIas.textContent = String(Math.round(Math.max(0, f.ias || 0) / KT));
-    sAlt.textContent = fmtInt(Math.round((f.altitude || 0) / FT / 10) * 10);
-    sHdg.textContent = `${pad3(f.heading || 0)}°`;
-    sGs.textContent = String(Math.round(Math.hypot(f.velocity.x, f.velocity.z) / KT));
+    setText(sIas, String(Math.round(Math.max(0, f.ias || 0) / KT)));
+    setText(sAlt, category === 'airliner' ? fmtInt((f.altitude || 0) / FT) : fmtFt(f.altitude || 0));
+    setText(sHdg, `${pad3(f.heading || 0)}°`);
+    setText(sGs, String(Math.round(Math.hypot(f.velocity.x, f.velocity.z) / KT)));
     const ap = f.autopilot;
     const on = !!(ap && ap.on), nav = on && !!ap.lnav;
-    apCell.className = `gkn-ap${on ? (nav ? ' nav' : '') : ' off'}`;
-    sAp.textContent = !on ? 'KAPALI' : heli() ? String(ap.mode || '').toUpperCase() || 'AFCS' : String(ap.mode || 'AP').split(' ').slice(0, 2).join(' ');
+    const cls = `gkn-ap${on ? (nav ? ' nav' : '') : ' off'}`;
+    if (apCell.className !== cls) apCell.className = cls;
+    setText(sAp, !on ? 'KAPALI' : heli() ? String(ap.mode || '').toUpperCase() || 'AFCS' : String(ap.mode || 'AP').split(' ').slice(0, 2).join(' '));
+    if (on && live.isConnected) updateTargets(f, ap);
     const w = f.warnings || {};
     const red = w.pullUp ? 'PULL UP' : w.stall ? 'STALL' : w.overspeed ? 'OVERSPEED' : '';
     const amber = red ? '' : w.sinkRate ? 'SINK RATE' : w.bank ? 'BANK ANGLE' : w.gear ? 'GEAR' : '';
