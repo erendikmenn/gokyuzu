@@ -9,7 +9,7 @@ import { readGlb, writeGlb } from '../assets/lib/glb.mjs';
 
 const tools = createRequire(new URL('../assets/package.json', import.meta.url));
 const DRACO = 'KHR_draco_mesh_compression';
-const maps = { ltfm: 'ist', ltfj: 'ist', ltba: 'ist', ltac: 'tr', ltbj: 'tr' };
+const maps = { ltfm: 'ist', ltfj: 'ist', ltba: 'ist', ltac: 'tr', ltbj: 'tr', ltbl: 'tr' };
 const vec = (v, n = 3) => Array.isArray(v) && v.length === n && v.every(Number.isFinite);
 const sub = (a, b) => a.map((v, i) => v-b[i]);
 const along = (a, d, k) => a.map((v, i) => v+d[i]*k);

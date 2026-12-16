@@ -35,7 +35,18 @@ do
   GEO_REGION=tr blender --factory-startup -b --python-exit-code 1 -P blender/airports/build_buildings.py -- "$code"
 done
 node tools/assets/textures.mjs --only assets/tr/airports
+node tools/geo/tr/club.mjs --root .
+node tools/geo/tr/club.mjs --root . --check
 node tests/tr-airports.test.mjs
+node --test tests/tr-club.test.mjs
+```
+
+Once the three İstanbul passenger airport exports are also available, run the [civil hangar](hangars/README.md) and terminal layers. Neither changes the fictional club. Apply the visual layers before generating prewarm packs.
+
+```sh
+node tools/geo/tr/terminal/build.mjs --root .
+node tools/geo/tr/hangars/build.mjs --root .
+node tools/geo/tr/terminal/build.mjs --root . --check
 ```
 
 ## Regional imagery and light
