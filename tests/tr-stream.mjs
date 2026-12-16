@@ -62,7 +62,7 @@ try {
     assert.ok(stats.top > y+15, 'collider at '+id);
     assert.ok(stats.places.includes(id) && !stats.places.includes(sites[(i+1)%3][0]));
     if (i < 2) assert.ok(!assets.some(p => /\/ist\/(airports|city|landmarks)\/|\/sf\/landmarks\/cars/.test(p)));
-    if (!i) assert.ok(!assets.some(p => /ltbj|saat_kulesi|folkart|asansor/.test(p)));
+    if (!i) assert.ok(!assets.some(p => /ltbj|saat_kulesi|folkart|mistral|asansor/.test(p)));
     if (i === 2) assert.ok(assets.includes('/assets/sf/landmarks/cars.glb'));
     console.log('PASS', id, airport, stats.places.length, 'local sites,', stats.towers, 'loaded towers');
   }

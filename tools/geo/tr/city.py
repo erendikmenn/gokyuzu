@@ -35,6 +35,11 @@ SITES = [
 # Keep the tagged tower surroundings in the neighbourhood survey so that a
 # replacement model never changes height estimates for unrelated buildings.
 KONAK_REPLACEMENTS = {'w401967283', 'w59869337'}  # Yalı Camii and Government House
+# The two towers overlap three older shells. Their podium also includes the
+# seven south-side shops on parcel 1304501846. Keep the next parcels intact.
+MISTRAL_REPLACEMENTS = {'w1304501848', 'w1304501849', 'w866036578', 'w866036579', 'w866036580',
+                        'w866036756', 'w866036757', 'w866036758', 'w866036759',
+                        'w866036760', 'w866036761', 'w866036762'}
 AREAS = {
     # centre and radius of the dense mesh. Continue on to the airport in a narrower belt.
     'ank': (32.849, 39.925, 15700, 'LTAC'),
@@ -188,7 +193,7 @@ def prepare(code, city):
     write_walls(rows, roads, np.asarray(mains, dtype=np.int8))
     tiles = defaultdict(list)
     for b in rows:
-        if b['id'] in KONAK_REPLACEMENTS:
+        if b['id'] in KONAK_REPLACEMENTS or b['id'] in MISTRAL_REPLACEMENTS:
             continue
         b['ax'], b['az'] = b['cx'], b['cz']
         tiles[math.floor(b['ax'] / city.T1), math.floor(b['az'] / city.T1)].append(b)

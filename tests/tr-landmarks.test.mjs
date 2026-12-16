@@ -10,7 +10,7 @@ const sites = new Map(pins.map(p => [p.id, p]));
 assert.equal(sites.size, pins.length);
 for (const p of old) assert.deepEqual(sites.get(p.id), p);
 
-const heights = { anitkabir: 35.55, atakule: 125, kocatepe: 91, saat_kulesi: 25, folkart: 200, asansor: 59 };
+const heights = { anitkabir: 35.55, atakule: 125, kocatepe: 91, saat_kulesi: 25, folkart: 200, mistral: 216, asansor: 59 };
 const [east, north] = utm.fwd(28.974167, 41.025556);
 for (const id of Object.keys(heights)) {
   const p = sites.get(id);

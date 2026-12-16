@@ -101,6 +101,7 @@ def publish(names):
         'kocatepe': (156.8, 2400, 9700),
         'saat_kulesi': (0, 680, 3100),
         'folkart': (-25, 3200, 12500),
+        'mistral': (0, 1650, 7400),
         'asansor': (8.8, 1100, 4700)
     }
     for name in names or layout:
@@ -226,6 +227,12 @@ def atakule(lod):
                 if j > 0 and lod == 0:
                     b['deck'].beam(rib_point(j, a), rib_point(j, a+1), .115, .115)
     return b
+
+
+def mistral(lod):
+    sys.path.insert(0, str(REPO/'blender/landmarks_tr'))
+    from mistral import build
+    return build(scene('mistral', lod))
 
 
 def folkart(lod):

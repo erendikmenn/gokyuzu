@@ -272,6 +272,16 @@
       "kind": "building"
     },
     {
+      "id": "mistral",
+      "name": "Mistral İzmir",
+      "lon": 27.178659,
+      "lat": 38.4479592,
+      "x": -150381.04,
+      "z": 287937.23,
+      "excludeRadius": 0,
+      "kind": "building"
+    },
+    {
       "id": "asansor",
       "name": "Tarihî Asansör",
       "lon": 27.117476,
