@@ -7,6 +7,7 @@
 //   --hold    presses keys in sequence, each held for the given ms (KeyboardEvent.code names).
 //   --eval    evaluates an expression in the page at the end and prints the JSON result.
 import { chromium, webkit } from 'playwright';
+import { newSilentPage } from './qa/silent-page.mjs';
 
 const args = process.argv.slice(2);
 if (args.length < 2) {
@@ -27,7 +28,7 @@ const gpuArgs = args.includes('--swiftshader')
 // --webkit runs Safari's engine (WebKit) instead of Chromium, to check Safari compatibility
 const browser = args.includes('--webkit') ? await webkit.launch() : await chromium.launch({ args: gpuArgs });
 const dpr = Number(opt('--dpr') ?? 1);   // --dpr 2 emulates a Retina display (devicePixelRatio 2)
-const page = await browser.newPage({ viewport: { width: vw, height: vh }, deviceScaleFactor: dpr });
+const page = await newSilentPage(browser, { viewport: { width: vw, height: vh }, deviceScaleFactor: dpr });
 const problems = [];
 page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/GL Driver Message|GPU stall/.test(m.text())) problems.push(`[console.${m.type()}] ${m.text()}`); });
 page.on('pageerror', (e) => problems.push(`[pageerror] ${e.message}\n${e.stack ?? ''}`));

@@ -1,6 +1,7 @@
 import { chromium, webkit } from 'playwright';
+import { newSilentPage } from '../../../tools/qa/silent-page.mjs';
 for (const [name, bt] of [['webkit', webkit], ['chromium', chromium]]) {
-  const b = await bt.launch(); const p = await b.newPage();
+  const b = await bt.launch(); const p = await newSilentPage(b);
   await p.setContent('<canvas id=c></canvas>');
   const r = await p.evaluate(async () => {
     const out = [];

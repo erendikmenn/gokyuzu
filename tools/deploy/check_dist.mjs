@@ -3,6 +3,7 @@
 // Usage: node tools/deploy/check_dist.mjs [baseUrl] [--ist]   (default http://localhost:5190/; --ist adds İstanbul flights, whose
 // map is chosen by its spawn ids: src/maps/index.js)
 import { chromium } from 'playwright';
+import { newSilentPage } from '../qa/silent-page.mjs';
 const base = process.argv.slice(2).find((a) => !a.startsWith('--')) || 'http://localhost:5190/';
 const cases = [['f16', 'KNGZ-24'], ['f22', 'AIR-GGB'], ['a320neo', 'KSFO-28R'], ['b737', 'AIR-SFO-FINAL'], ['uh60', 'AIR-CITY'], ['a320neo', 'KOAK-30'], ['nf5', 'KNGZ-24']];
 // the worker host and the WASM flight core from the build's own js/ (content-hashed): both fall back silently (a console
@@ -27,7 +28,7 @@ const evalT = (page, fn, ms = 10000) => Promise.race([page.evaluate(fn).catch(()
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let bad = 0;
 for (const [ac, sp, extra = '', expect = null, night = null] of cases) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await newSilentPage(browser, { viewport: { width: 1440, height: 900 } });
   const errors = new Set();
   // 'missing' case: both files of the pair answer 404 here (whatever the origin says: S3 answers 403 for a missing key),
   // and both must have been asked for
@@ -90,7 +91,7 @@ for (const [ac, sp, extra = '', expect = null, night = null] of cases) {
   await page.close();
 }
 for (const p of ['galeri.html', 'ada.html']) {
-  const page = await browser.newPage(); const errors = [];
+  const page = await newSilentPage(browser); const errors = [];
   page.on('response', (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
   await page.goto(base + p); await page.waitForTimeout(3000);
   console.log(`${p}: problems=${errors.length}`); errors.slice(0, 5).forEach((e) => console.log('   ', e)); bad += errors.length; await page.close();

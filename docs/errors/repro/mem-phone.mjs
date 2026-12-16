@@ -1,6 +1,7 @@
 // Error audit: GPU + JS memory at flight start on a phone profile (Chromium, iPhone 15 emulation), old build vs current.
 // node mem-phone.mjs <rev|current> [quality] [aircraft] [spawn]
 import { chromium, devices } from 'playwright';
+import { newSilentPage } from '../../../tools/qa/silent-page.mjs';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 
@@ -11,7 +12,7 @@ const meterSrc = fs.readFileSync(`${REPO}/src/core/gpu-meter.js`, 'utf8').replac
 
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] });
 const context = await browser.newContext({ ...devices['iPhone 15'] });
-const page = await context.newPage();
+const page = await newSilentPage(context);
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 if (rev !== 'current') {

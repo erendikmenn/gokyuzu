@@ -14,6 +14,7 @@
 //   material key and cause, src/core/node-backend.js installRefreshTally; it costs CPU per draw, so timings of such a run
 //   are not comparable with a normal run)
 import { chromium } from 'playwright';
+import { newSilentPage } from '../qa/silent-page.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { GPU_ARGS, UNCAPPED_ARGS, arg, flag, gpuBusy } from './lib.mjs';
@@ -39,7 +40,7 @@ const busy0 = gpuBusy();
 // --uncapped: vsync and the frame-rate limit off (the GPU runs saturated, i.e. at its top clock: GPU ms comparable across
 // backends; at 60 fps a light load lets the GPU clock down and its timer readings vary with the clock)
 const browser = await chromium.launch({ args: [...GPU_ARGS, ...(flag('--uncapped') ? UNCAPPED_ARGS : []), '--enable-unsafe-webgpu'] });
-const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+const page = await newSilentPage(browser, { viewport: { width, height }, deviceScaleFactor: 1 });
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text().slice(0, 200)}`); });
 page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));

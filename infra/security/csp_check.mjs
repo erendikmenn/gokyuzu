@@ -19,6 +19,7 @@
 // addresses (tools/deploy/staging_access.sh). The production home page sits behind a Cloudflare managed challenge,
 // which a headless browser does not pass: check production through an asset page or after the challenge is changed.
 import { chromium, webkit, firefox, devices } from 'playwright';
+import { newSilentPage } from '../../tools/qa/silent-page.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => (args.includes(name) ? args[args.indexOf(name) + 1] : def);
@@ -74,7 +75,7 @@ for (const engine of engines) {
         return route.fulfill({ response: r, headers });
       });
     }
-    const page = await ctx.newPage();
+    const page = await newSilentPage(ctx);
     const problems = new Set(), consoleCsp = new Set(), consoleErrors = new Set();
     const notes = new Set();
     const onConsole = (m) => {

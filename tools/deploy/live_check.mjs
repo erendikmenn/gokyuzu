@@ -2,6 +2,7 @@
 // Live smoke test of the published site: time-to-playable, MB downloaded before playable, and any HTTP >= 400.
 // Usage: node tools/deploy/live_check.mjs [https://fs.erenailab.com] [--map host=ip]   (--map bypasses a stale local DNS cache)
 import { chromium } from 'playwright';
+import { newSilentPage } from '../qa/silent-page.mjs';
 const args = process.argv.slice(2);
 const base = (args.find((a) => a.startsWith('http')) || 'https://fs.erenailab.com').replace(/\/$/, '') + '/';
 const map = args.includes('--map') ? args[args.indexOf('--map') + 1] : null;
@@ -12,7 +13,7 @@ const browser = await chromium.launch({ args: launchArgs });
 let bad = 0;
 for (const [ac, sp, q] of cases) {
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 } });   // fresh context = empty cache (first visit)
-  const page = await ctx.newPage();
+  const page = await newSilentPage(ctx);
   const cdp = await ctx.newCDPSession(page); await cdp.send('Network.enable');
   let bytes = 0; cdp.on('Network.loadingFinished', (e) => { bytes += e.encodedDataLength; });
   const errors = new Set();

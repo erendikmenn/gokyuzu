@@ -3,6 +3,7 @@
 // tools/qa/online.mjs checks the private flight / duel controls separately.
 //   node tools/qa/staging-ribbon.mjs http://127.0.0.1:8000/ [screenshot-folder]
 import { chromium } from 'playwright';
+import { newSilentPage } from './silent-page.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +15,7 @@ const browser = await chromium.launch({ args: process.platform === 'darwin'
   ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] });
 
 async function run(mode, query, touch) {
-  const page = await browser.newPage({ viewport: touch ? { width: 844, height: 390 } :
+  const page = await newSilentPage(browser, { viewport: touch ? { width: 844, height: 390 } :
     { width: 1440, height: 900 }, hasTouch: touch, isMobile: touch });
   try {
     const url = new URL(base);
