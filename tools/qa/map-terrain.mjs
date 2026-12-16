@@ -77,7 +77,10 @@ try {
       const g=window.__game,f=g.view;
       const cue=document.querySelector('.gkn-wn'),b=cue.getBoundingClientRect();
       const head=document.querySelector('.gkn-head').getBoundingClientRect();
-      return {label:cue.textContent, visible:b.width>0 && b.left>=head.left && b.right<=head.right && b.bottom<=head.bottom &&
+      const tip=document.querySelector('.gkh-toast.show'), rect=tip?.getBoundingClientRect();
+      const overlap=rect && rect.width>0 && rect.height>0 && getComputedStyle(tip).visibility!=='hidden' &&
+        Number(getComputedStyle(tip).opacity)>.1 && rect.left<b.right && rect.right>b.left && rect.top<b.bottom && rect.bottom>b.top;
+      return {label:cue.textContent, visible:!overlap && b.width>0 && b.left>=head.left && b.right<=head.right && b.bottom<=head.bottom &&
         cue.scrollWidth<=cue.clientWidth+1 && cue.scrollHeight<=cue.clientHeight+1,
         time:f.visual.time, crashed:f.crashed, mode:f.autopilot.mode, target:f.autopilot.altitude/.3048,
         cue:!!document.querySelector('.gkh-terrain.on'), red:!!f.warnings.pullUp};
