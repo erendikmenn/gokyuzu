@@ -12,6 +12,7 @@ const Q = 64, NV = 65, PERIM = 4 * Q, VERT_COUNT = NV * NV + PERIM;
 const ROW = 31;                    // geometry slots per atlas row (31 x 65 = 2015 texels)
 const IMG = 512, LEVELS = 10;      // imagery tiles: 512², 10 mip levels
 const CHUNK = 128;                 // texture array layers per chunk (incl. the empty layer 0): 128 x 1.4 MB
+const STREAM_TILES = 16;           // usable layers, plus one empty layer per texture
 
 /** Where a built tile goes (terrain.js buildNode): 'batch' (a geometry slot), 'mesh-layer' (a mesh sampling its
  *  imagery source's texture array layer: no free slot) or 'mesh' (its imagery source kept a 2D texture, or no batch).
@@ -35,11 +36,12 @@ export function terrainBatchSupported(renderer) {
  * @param {number} o.maxTiles       geometry slots (resident tiles)
  * @param {number} [o.maxSlots]     cap on the slots (test switch ?terrainslots=, terrain.js)
  * @param {() => number} o.maxLayers  imagery budget (qual.maxTex)
+ * @param {() => boolean} [o.smallAllocations] limit newly allocated arrays during flight
  * @param {() => number} o.aniso
  * @param {(uniforms: object, batch: object) => THREE.Material} o.makeMaterial
  * @param {THREE.Object3D} o.parent
  */
-export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots = Infinity, maxLayers, aniso, makeMaterial, parent }) {
+export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots = Infinity, maxLayers, aniso, makeMaterial, parent, smallAllocations }) {
   // ---- shared grid: (i, j, skirt) per vertex, the same vertex order as terrain.js buildNode ----
   const ij = new Uint8Array(VERT_COUNT * 3);
   for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++) { const k = j * NV + i; ij[k * 3] = i; ij[k * 3 + 1] = j; }
@@ -127,7 +129,19 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   // When the budget drops (live quality change), trim() moves the layers out of the chunks beyond it and releases them.
   const capacity = () => Math.round(maxLayers() * 1.1) + 8;
   const allocated = () => chunks.reduce((a, c) => a + c.size - 1, 0);
-  const chunk0 = () => chunks[0] || makeChunk(Math.min(CHUNK, capacity() + 1));
+  function grow(left) {
+    // On D3D11 the first copy into a fresh 128-layer array can block
+    // presentation for over 100 ms (171 MiB including all ten mip levels).
+    // Split only new storage. Never move resident layers or cut the tile budget.
+    let count = Math.min(CHUNK - 1, left);
+    if (smallAllocations?.()) {
+      count = Math.min(STREAM_TILES, left);
+      // Leave at least eight usable layers for the last allocation.
+      if (left > count && left - count < 8) count = left - 8;
+    }
+    return makeChunk(count + 1);
+  }
+  const chunk0 = () => chunks[0] || grow(capacity());
 
   /** Imagery layer for a tile texture (uploaded 2D texture with its mips on the GPU). null: no room (keep the 2D texture). */
   function addImagery(t) {
@@ -138,7 +152,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
       else {
         const left = capacity() - allocated();
         if (left < 8) return null;
-        c = makeChunk(Math.min(CHUNK, left + 1));
+        c = grow(left);
       }
     }
     const layer = c.free.pop();

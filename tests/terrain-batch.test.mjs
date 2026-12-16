@@ -104,6 +104,42 @@ b.setAniso(8);
 check('setAniso sets every chunk on the GPU', glCalls.length === b.stats().chunks && glCalls.every((a) => a[2] === 8));
 b.dispose();
 
+// Windows D3D11: the same image budget and mip data, but avoid allocating a
+// whole 171 MiB array after the loading screen has given way to the flight.
+const { smallTerrainArrays } = await import('../src/core/gpu-device.js');
+const win = { kind: 'desktop', os: 'windows', engine: 'blink', tier: 'high', gpu: 'ANGLE (NVIDIA GeForce RTX 3060 Direct3D11)' };
+check('hardware ANGLE D3D11 on Windows', smallTerrainArrays(win) &&
+  smallTerrainArrays({ ...win, tier: 'integrated', gpu: 'ANGLE (AMD Radeon Direct3D11)' }));
+check('other renderers keep their array sizes', !smallTerrainArrays({ ...win, os: 'mac' }) &&
+  !smallTerrainArrays({ ...win, gpu: 'ANGLE (Vulkan)' }) && !smallTerrainArrays({ ...win, tier: 'software' }));
+let playing = false;
+maxTex = 520;
+copies.length = 0;
+const mixed = createTerrainBatch({ renderer, perim, index, maxTiles: 100, maxLayers: () => maxTex, aniso: () => 4,
+  parent, makeMaterial: () => new THREE.MeshBasicMaterial(), smallAllocations: () => playing });
+const capacity = Math.round(maxTex * 1.1) + 8;
+const streaming = Array.from({ length: capacity }, (_, i) => {
+  if (i === 1) playing = true;
+  return mixed.addImagery(tile());
+});
+const pool = [...new Set(streaming.map(img => img?.chunk))];
+check('initial 128 layers, subsequent arrays have 8–16 usable layers', pool[0].size === 128 &&
+  pool.slice(1).every(c => c && c.size >= 9 && c.size <= 17));
+check('all 580 layers fit without a stray fallback', streaming.every(Boolean) &&
+  mixed.stats().layers === capacity && mixed.stats().allocated === capacity && !mixed.addImagery(tile()));
+check('all ten mip levels on every tile, same format and no loss of filtering', copies.length === capacity * 10 &&
+  copies.every((c, i) => c.sl === i % 10 && c.dl === i % 10 && c.dz > 0 &&
+    c.d.image.width === 512 && c.d.image.height === 512 && c.d.colorSpace === THREE.SRGBColorSpace &&
+    c.d.anisotropy === 4 && c.d.minFilter === THREE.LinearMipmapLinearFilter));
+// Move the last live layer onto a retained array after the budget falls.
+const last = streaming.at(-1), layer = mixed.layerUniforms(last);
+for (const img of streaming.slice(0, -1)) mixed.freeImagery(img);
+maxTex = 60;
+for (let i = 0; i < 3; i++) { mixed.fill([], null, cam); mixed.trim(); }
+check('mixed-size trim keeps the live image', mixed.stats().chunks === 1 && last.chunk === pool[0] &&
+  layer.uImgArr.value === pool[0].tex && layer.uImgLayer.value === last.layer && last.layer > 0);
+mixed.dispose();
+
 let fail = 0;
 for (const r of results) { if (!r.ok) fail++; console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? '  ' + r.detail : ''}`); }
 console.log(`\nterrain-batch: ${results.length - fail}/${results.length} passed`);

@@ -71,6 +71,12 @@ export function preferDeckFirst(d) {
     d.tier !== 'software' && /ANGLE.*(GeForce|Radeon).*Direct3D11/i.test(d.gpu);
 }
 
+/** Avoid large, synchronous texture-array allocations on the Windows D3D11 path. */
+export function smallTerrainArrays(d) {
+  return d.kind === 'desktop' && d.os === 'windows' && d.engine === 'blink' &&
+    d.tier !== 'software' && /ANGLE.*Direct3D11/i.test(d.gpu);
+}
+
 // Pairing recovers several refreshes on the six-panel 737. On the A320
 // and the automatic low preset it could increase first-entry frame gaps.
 export function preferPairedPanels(d, quality, aircraft) {
