@@ -636,7 +636,9 @@ def paint_panel(pn):
     shade = 1.0 - np.clip(ao, 0, 1) * 0.77 * (1.0 - m)
     arr = np.asarray(p.c, np.float32) * shade[..., None]
     if pn['name'].startswith(('gs_', 'efis_', 'fcu', 'mip_')):
-        arr += rng.normal(0, 3.6, size=arr.shape[:2])[..., None]
+        # Keep the paint grain fine. Random high-frequency contrast survives
+        # neither the phone mip chain nor handheld viewing distance.
+        arr += rng.normal(0, 1.65, size=arr.shape[:2])[..., None]
     p.c = Image.fromarray(arr.clip(0, 255).astype(np.uint8))
     return p
 
