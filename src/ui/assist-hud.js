@@ -135,6 +135,30 @@ html.gk-touch .gka-app { max-width:var(--gkx-mid-w,55vw); box-sizing:border-box;
 html.gk-touch .gka-t1 { overflow:hidden; text-overflow:ellipsis; }
 html.gk-touch .gka-row { max-width:100%; }
 html.gk-touch .gka-row .gka-btn,html.gk-touch .gka-x { flex-shrink:0; }
+/* On the 737 the captain's screens reach the bottom of a landscape touch screen. Use the
+   free space next to the stick and keep the same tap target as the hint fades. */
+@media (orientation:landscape) {
+  html.gk-touch .gka-737 { width:var(--gkx-mid-w);
+    --side:clamp(96px, calc(42vw - var(--gkx-mid-x) + var(--gkx-mid-w) / 2), 158px); }
+  html.gk-touch .gka-737 .gka-row { align-self:flex-start; flex-direction:column; gap:4px; width:var(--side); }
+  html.gk-touch .gka-737 .gka-row .gka-btn {
+    box-sizing:border-box; max-width:100%; min-height:44px; padding:6px 12px;
+    white-space:normal; justify-content:center; font-size:12px; line-height:1.25; text-wrap:balance;
+  }
+  html.gk-touch .gka-737 .gka-row .gka-cue { box-sizing:border-box; max-width:100%; padding:5px 8px; border-radius:12px; }
+  html.gk-touch .gka-737 .gka-row .gka-cue b { display:none; }
+  html.gk-touch .gka-737 .gka-app.on {
+    align-self:flex-start; width:var(--side); display:grid; grid-template-columns:1fr 8px 1fr 40px;
+    gap:4px 2px; padding:4px; text-align:center; background:rgba(8,14,24,.9);
+  }
+  html.gk-touch .gka-737 .gka-txt { grid-column:1/-1; grid-row:1; line-height:1.2; gap:3px; }
+  html.gk-touch .gka-737 .gka-txt > div { white-space:normal; text-wrap:balance; }
+  html.gk-touch .gka-737 .gka-t1 { letter-spacing:.04em; }
+  html.gk-touch .gka-737 .gka-t2 { font-size:12px; }
+  html.gk-touch .gka-737 .gka-app .gka-arrow { width:17px; height:17px; justify-self:center; }
+  html.gk-touch .gka-737 .gka-app .gka-at { font-size:8px; white-space:normal; letter-spacing:0; padding:2px 0; }
+  html.gk-touch .gka-737 .gka-x { grid-column:4; width:40px; height:40px; }
+}
 @media(max-width:680px) and (orientation:landscape) {
   html.gk-touch .gka-app .gka-arrow { width:18px; height:18px }
   html.gk-touch .gka-app .gka-at { font-size:8px; letter-spacing:0; padding:3px; white-space:normal; text-align:center; max-width:24px }
@@ -349,6 +373,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
   let flightRef = null, def = null, wanted = true, settings = null, heli = false;
   let lastCue = null, lastProt = null, lastDot = null, lastRot = null, lastTurn = null, lastAt = null, appCueT = 0, pathT = 0;
   let routeTarget = '', routeCueT = 0;
+  let sideDock = false;
   let tipPending = false, tipCheckT = 0, startT = 0;
   let appOn = false, btnOn = false, btnPulse = false, tipOn = false, tipT = 0, hideOn = false, pathOn = false;
   let tdAt = -1, tdOk = false, now = 0, device = 'kb', k = keySet('kb');
@@ -755,6 +780,8 @@ export function createAssistHud({ hud = null, input = null } = {}) {
       return;
     }
     if (hide) return;
+    const dock = info.view === 'cockpit' && f.spec?.id === 'b737';
+    if (dock !== sideDock) { sideDock = dock; toggle(col, 'gka-737', dock); }
     const ap = a.app;
     // The assist button picks a nearby runway. Only the fixed-wing autopilot follows an active route.
     const showBtn = !ap && !f.crashed && (heli ? !f.onGround && f.agl > 3 : !f.onGround && f.agl > 15 && !(f.autopilot && f.autopilot.on));
