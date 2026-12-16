@@ -132,7 +132,7 @@ async function flow(context, net, label) {
   page.on('console', (m) => { if (m.type() === 'error' && !/GL Driver Message|GPU stall/.test(m.text())) errors.push(m.text().slice(0, 300)); });
   await page.addInitScript(({ probe, quality }) => {
     window.__PERF_CFG = { gl: 'light', clock: 'real' };
-    try { localStorage.setItem('gokyuzu.settings', JSON.stringify(quality === 'auto' ? { tutorial: false } : { tutorial: false, quality })); } catch {}
+    try { localStorage.setItem('gokyuzu.settings', JSON.stringify({ tutorial: false, muted: true, radio: 'off', ...(quality === 'auto' ? {} : { quality }) })); } catch {}
     (0, eval)(probe);
     // loading-screen stages (src/ui/loading.js .gkl-step / .gkl-pct) with their times: where a slow start spends its time
     window.__perfSteps = [];

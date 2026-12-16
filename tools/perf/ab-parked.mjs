@@ -44,7 +44,7 @@ for (const v of variants) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   const page = await newSilentPage(ctx);
   const probe = fs.readFileSync(new URL('./probe.js', import.meta.url), 'utf8');
-  await page.addInitScript(({ probe, gl }) => { window.__PERF_CFG = { gl, clock: 'real' }; try { localStorage.setItem('gokyuzu.settings', JSON.stringify({ tutorial: false })); } catch {} (0, eval)(probe); }, { probe, gl: arg('--gl', 'light') });
+  await page.addInitScript(({ probe, gl }) => { window.__PERF_CFG = { gl, clock: 'real' }; try { localStorage.setItem('gokyuzu.settings', JSON.stringify({ tutorial: false, muted: true, radio: 'off' })); } catch {} (0, eval)(probe); }, { probe, gl: arg('--gl', 'light') });
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   // load one variant at a time (the others are parked)
   for (const p of pages) await p.page.evaluate(() => window.__perf.hold(true));

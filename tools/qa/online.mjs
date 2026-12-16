@@ -73,7 +73,7 @@ async function createPilot(browser, touch, link, errors, privacy, manual = false
   await page.addInitScript((manual) => {
     performance.setResourceTimingBufferSize(15000);
     // Only the disposable desktop test profile flies the rematch manually.
-    if (manual) localStorage.setItem('gokyuzu.settings', JSON.stringify({ assist: false }));
+    if (manual) localStorage.setItem('gokyuzu.settings', JSON.stringify({ assist: false, muted: true, radio: 'off' }));
     window.qaRooms = [];
     window.WebSocket = class extends WebSocket {
       constructor(...options) {
@@ -390,7 +390,7 @@ async function check(name, browsers) {
 
 const browsers = [];
 try {
-  const gpu = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [];
+  const gpu = ['--mute-audio', ...(process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [])];
   for (let i = 0; i < 2; i++) browsers.push(await chromium.launch({ args: gpu }));
   for (const name of queue) await check(name, browsers);
 } finally {

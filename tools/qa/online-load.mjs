@@ -28,8 +28,8 @@ const relay = new URL(ENDPOINT, url);
 relay.protocol = 'ws:';
 const signals = { payloads: 0, errors: [] };
 const seats = [];
-const browser = await chromium.launch({ args: process.platform === 'darwin'
-  ? ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu'] : [] });
+const browser = await chromium.launch({ args: ['--mute-audio', ...(process.platform === 'darwin'
+  ? ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu'] : [])] });
 
 async function add(code, model, origin) {
   const ws = new WebSocket(relay, subprotocol(code), { origin: url.origin });

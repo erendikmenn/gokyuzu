@@ -24,7 +24,7 @@ export const flag = (name) => process.argv.includes(name);
 export function save(name, obj) { const p = path.join(OUT, name); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(obj, null, 1)); return p; }
 
 /** Chromium flags: ANGLE on Metal (the real Apple GPU), GPU blocklist off, precise heap numbers. */
-export const GPU_ARGS = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'];
+export const GPU_ARGS = ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'];
 /** Extra flags to lift the 60 Hz cap (throughput / headroom measurements). */
 export const UNCAPPED_ARGS = ['--disable-gpu-vsync', '--disable-frame-rate-limit'];
 
@@ -59,7 +59,7 @@ export async function launch(opts = {}) {
   page.on('pageerror', (e) => log.errors.push(`[pageerror] ${e.message}`));
   // URLs are redacted at the source: a Google Maps tile URL carries the API key / session token (map experiment G3)
   page.on('response', (r) => { if (r.status() >= 400) log.http.push(`${r.status()} ${r.url().replace(/([?&](key|session)=)[^&]+/gi, '$1…')}`); });
-  const settings = { tutorial: false, ...(opts.settings || {}) };
+  const settings = { tutorial: false, ...(opts.settings || {}), muted: true, radio: 'off' };
   await page.addInitScript(({ cfg, settings, probe }) => {
     window.__PERF_CFG = cfg;
     try {

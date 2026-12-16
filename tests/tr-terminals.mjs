@@ -73,19 +73,6 @@ const { browser, page, log } = await launch({ ...view, extraArgs: ['--mute-audio
   settings: { muted: true, tutorial: false, radio: 'off' } });
 const frames = [], requests = [];
 try {
-  await page.addInitScript(() => {
-    // Block both output paths before the game starts. No system controls are involved.
-    const connect = AudioNode.prototype.connect;
-    Object.defineProperty(AudioNode.prototype, 'connect', { value(destination, ...args) {
-      if (destination instanceof AudioDestinationNode) return destination;
-      return Reflect.apply(connect, this, [destination, ...args]);
-    } });
-    Object.defineProperty(HTMLMediaElement.prototype, 'play', { value() {
-      this.defaultMuted = this.muted = true;
-      return Promise.resolve();
-    } });
-    window.__terminalMuted = true;
-  });
   page.on('response', r => {
     if (r.url().includes('_buildings.glb')) requests.push(new URL(r.url()).pathname);
   });
@@ -100,7 +87,7 @@ try {
   await openGame(page, { base: 'http://127.0.0.1:'+port+'/', aircraft: 'a320neo', spawn: 'TR-AIR-'+city,
     quality: mobile ? 'medium' : 'ultra', pr: 1,
     extra: '&map=tr&sim=main&look=cinema&telemetry=0&night='+(night ? 1 : 0)+'&device='+(mobile ? 'phone' : 'desktop') });
-  assert.equal(await page.evaluate(() => window.__terminalMuted), true);
+  assert.equal(await page.evaluate(() => window.__game.audio.muted), true);
   await page.addStyleTag({ content: '#hud,#ui{display:none !important}' });
   if (duration) await attach(page);
 
