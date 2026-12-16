@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, webkit, devices } from 'playwright';
 import { createRequire } from 'node:module';
 import { readGlb } from './lib/glb.mjs';
+import { newSilentPage } from '../qa/silent-page.mjs';
 
 const validator = createRequire(import.meta.url)('gltf-validator');
 
@@ -59,10 +60,10 @@ for (const f of list) {
 console.log(`glTF validator: ${clean}/${list.length} without new errors`);
 // 2. load + render in the browsers, transcoder forced to each target family
 for (const eng of engines) {
-  const browser = eng === 'chromium' ? await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }) : await webkit.launch();
+  const browser = eng === 'chromium' ? await chromium.launch({ args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }) : await webkit.launch();
   const ctx = eng === 'iphone' ? await browser.newContext({ ...devices['iPhone 15 Pro'] }) : await browser.newContext();
   for (const t of targets) {
-    const page = await ctx.newPage();
+    const page = await newSilentPage(ctx);
     const errors = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(e.message));

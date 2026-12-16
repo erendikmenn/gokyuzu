@@ -21,6 +21,7 @@ import { launch, openGame, setPose, settle, frozenShot, arg, flag, POSES } from 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { newSilentPage } from '../silent-page.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../../..');
@@ -120,9 +121,9 @@ ${cards}
 
 async function compose(out, results) {
   const { chromium } = await import('playwright');
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--mute-audio'] });
   try {
-    const page = await browser.newPage({ viewport: { width: 3400, height: 1000 } });
+    const page = await newSilentPage(browser, { viewport: { width: 3400, height: 1000 } });
     for (const x of results) Object.assign(x, await composeOne(page, x.subject, out));
   } finally { await browser.close(); }
   fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(results.map((x) => { const r = x.subject.ref || {}; return { ...x, subject: x.subject.id, attribution: x.ref ? { url: r.url, title: r.title || r.file, author: r.author, licence: r.licence } : null }; }), null, 1));
