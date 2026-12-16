@@ -51,3 +51,21 @@ beach furniture, terracotta roofs, balconies and solar water heaters.
 [İzmir's tourism directorate](https://izmir.ktb.gov.tr/TR-77212/piknik-alanlari.html)
 identify the beaches and Kalemlik forest camp. Reference photographs are viewed
 for visual cues only. No photographs from these pages are shipped with the game.
+
+## Terrain
+
+```sh
+python tools/geo/tr/menderes/relief.py
+python tools/geo/tr/menderes/pyramid.py
+python tools/geo/tr/menderes/test_relief.py
+```
+
+Start from the regional terrain index and the aligned regional height arrays.
+Keep the stages sequential. The Menderes terrain uses a 4 m vertex grid beside
+the coast and the original İzmir samples as far as the tile edge south of the
+airport. The terrain, wet mask, projected shore and building placements all
+reference the same local coordinates. Gümüldür's breakwaters are separate
+mapped features. The Özdere harbour basin stays open inside its mapped outer
+boundary. The [İzmir planning report](https://www.izmir.bel.tr/YuklenenDosyalar/NazimImarPlani/4687676_30343.pdf#page=20)
+and [Özdere harbour location](https://www.herseymarin.com/balikci-barinaklari/ozdere-balikci-barinagi)
+are useful visual checks. Heights and marine shading are for the game only.
