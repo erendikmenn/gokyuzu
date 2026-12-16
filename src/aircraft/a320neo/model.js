@@ -265,6 +265,16 @@ export function createRig(gltfScene) {
       m.roughness = inCk ? 0.02 : 0.05; m.needsUpdate = true;
     }
   }
+  // In WebGL the transparent windscreen needs both the back and front face
+  // programs in the cockpit. Three visits both synchronously for DoubleSide,
+  // then waits for the driver. Restore the exterior before that wait, without
+  // changing cameras, lights, opacity or the visibility of the interior.
+  function compileBothGlassSides(compile) {
+    if (view === 'cockpit' || !glassMats.length) return compile();
+    for (const m of glassMats) m.side = THREE.DoubleSide;
+    try { return compile(); }
+    finally { for (const m of glassMats) { m.side = THREE.FrontSide; m.needsUpdate = true; } }
+  }
   // flight-deck parts that cast shadows (sun through the windows): glareshield, panel boxes, seats, sticks, levers
   const CK_CAST = /^(ck_shell_cast|ck_stick|ck_thr|ck_sb_|ck_flap_|ck_seat)/;
   function fixInterior() {
@@ -499,7 +509,7 @@ export function createRig(gltfScene) {
   };
 
   const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady: !!interior, merged,   // (merged: test hook)
-    shadowProxies: () => (shadowProxies ? shadowProxies() : []) };
+    compileBothGlassSides, shadowProxies: () => (shadowProxies ? shadowProxies() : []) };
 
   // detailed flight deck (a320neo_cockpit.glb, same frame as the exterior: origin = CG, nose -Z)
   function attachCockpit(cockpitScene) {

@@ -780,7 +780,7 @@ function stepUpgrade(up) {
   if (up.replayed === up.log.length) { up.log.length = 0; up.replayed = 0; }
   if (!up.textures) {
     up.textures = [...texturesIn(up.rig.object)];
-    renderer.compileAsync(up.rig.object, camera, scene).catch(() => {}).then(() => { up.compiled = true; up.tCompiled = performance.now(); });
+    compileAircraftViews(up.rig, () => renderer.compileAsync(up.rig.object, camera, scene)).catch(() => {}).then(() => { up.compiled = true; up.tCompiled = performance.now(); });
   } else if (up.textures.length) renderer.initTexture(up.textures.shift());
 }
 function swapAircraft(up) {
@@ -854,6 +854,14 @@ function compileInScene(obj) {
   try { return renderer.compileAsync(obj, camera, scene); } finally { parent.children.splice(i, 0, obj); obj.parent = parent; }
 }
 
+// The D3D11 first cockpit frame otherwise links an extra glass variant when
+// the player presses T. This is also needed on a stand-in's replacement rig.
+function compileAircraftViews(rig, compile) {
+  if (rig?.compileBothGlassSides && rendererKind === 'webgl' && preferDeckFirst(detectDevice()))
+    return rig.compileBothGlassSides(compile);
+  return compile();
+}
+
 // ---- pre-warm (plan #4): the first playable frame without the start-up stutter
 // Compile every material of the scene against the final lights (in parallel where KHR_parallel_shader_compile exists),
 // then render the start view once behind the loading screen (it uploads the textures the view shows), then lift it.
@@ -870,7 +878,8 @@ async function prewarm() {
     // (again while the world keeps streaming during the wait: the second pass only finds what arrived meanwhile)
     for (let pass = 0, until = performance.now() + 5000; pass < 3 && performance.now() < until; pass++) {
       const n = backend.programCount();
-      await Promise.race([renderer.compileAsync(scene, camera), sleep(until - performance.now())]);
+      const compile = () => renderer.compileAsync(scene, camera);
+      await Promise.race([pass ? compile() : compileAircraftViews(state.rig, compile), sleep(until - performance.now())]);
       if (pass > 0 && backend.programCount() === n) break;
     }
     info.compileMs = Math.round(performance.now() - t) - info.frameMs;
