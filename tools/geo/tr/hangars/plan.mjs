@@ -106,6 +106,7 @@ export function planHangars(meta) {
   const icao = meta.icao.toLowerCase();
   if (!AIRPORTS.includes(icao)) throw new Error('Unsupported airport ' + meta.icao);
   const buildings = meta.buildings.filter(b => b.kind === 'hangar' || b.kind === 'cargo');
+  let bay = 0;
   return buildings.map(b => {
     const faces = walls(b);
     for (const face of faces) face.clear = clearance(b, face, buildings);
@@ -116,7 +117,8 @@ export function planHangars(meta) {
     // A very short door on a stepped front is a poor guide to roof orientation.
     const roof = front.width < .4 * widest[0].width ? widest[0] : front;
     const sequence = [...b.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 0);
-    return { icao, anchor: b.kind + '_' + b.id, height: b.h, cargo: b.kind === 'cargo', sequence, explicit,
+    const label = b.kind === 'hangar' ? ++bay : 0;
+    return { icao, anchor: b.kind + '_' + b.id, height: b.h, cargo: b.kind === 'cargo', sequence, explicit, label,
       faces, front, roof, slots: roofBays(b, roof) };
   });
 }

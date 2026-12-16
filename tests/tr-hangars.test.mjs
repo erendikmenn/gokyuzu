@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { planHangars, roofBays, walls } from '../tools/geo/tr/hangars/plan.mjs';
+import { facade } from '../tools/geo/tr/hangars/facade.mjs';
 
 const rectangle = {
   id: 'w1', kind: 'hangar', h: 14, door_edge: 0, anchor: [327, -775],
@@ -45,4 +46,35 @@ for (const { x: u, half, start, end } of bays) {
   if (x + half >= 20 && x - half <= 43) assert.ok(end < 17);
   if (x + half >= 8 && x - half <= 15) assert.ok(end < 26 || start > 39);
 }
-console.log('PASS civil hangar orientation, elevation, wall clearance, stepped roofs and courtyard bounds');
+function record() {
+  const faces = [];
+  return {
+    faces,
+    quad(material, a, b, c, d, uv) {
+      const pts = [a, b, c, d];
+      assert.ok(pts.flat().every(Number.isFinite));
+      if (uv) {
+        assert.equal(uv.length, 4);
+        assert.ok(uv.flat().every(Number.isFinite));
+      }
+      faces.push({ material, pts, uv });
+    },
+    box(material, centre, size, yaw, sides) {
+      assert.ok(centre.every(Number.isFinite));
+      assert.ok(size.every(x => x > 0));
+      faces.push({ material, centre, size, yaw, sides });
+    },
+  };
+}
+const model = planHangars(field(rectangle))[0];
+const parts = record(), same = record();
+facade(parts, model);
+facade(same, model);
+assert.deepEqual(parts.faces, same.faces);
+assert.ok(parts.faces.some(f => f.material === 'lamp'));
+assert.ok(parts.faces.some(f => f.material === 'fac_terminal' && f.uv));
+assert.ok(parts.faces.some(f => f.pts?.some(p => p[1] < -3)), 'skirt covers sloping apron');
+assert.ok(parts.faces.filter(f => f.material.startsWith('fac_hangar')).length >= 3);
+const tris = parts.faces.reduce((n, f) => n + (f.sides?.length || 1) * 2, 0);
+assert.ok(tris < 400, 'standard bay triangle budget');
+console.log('PASS civil hangar orientation, stepped roofs, wall clearances, door leaves, windows and triangle budget');
