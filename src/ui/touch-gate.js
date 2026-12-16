@@ -79,8 +79,8 @@ const ART = '<svg class="gkg-art" viewBox="0 0 132 88" fill="none" stroke-lineca
 const LINK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>';
 
 const TEXT = {
-  webgl2: ['Bu tarayıcı oyunu çalıştıramıyor', 'Tarayıcın WebGL 2 desteklemiyor; San Francisco Körfezi’nin 3B dünyası onsuz çizilemez. Güncel bir tarayıcıyla ya da bir bilgisayardan gir.'],
-  memory: ['Bu telefon oyun için zayıf kalıyor', 'Telefonun belleği 3B körfez dünyası için yetersiz; oyun yüklenirken kapanabilir. En iyi deneyim için bilgisayardan gir.'],
+  webgl2: ['3B grafikler başlatılamadı', 'Oyun WebGL 2’yi açamadı. Bu durum geçici olabilir. Sayfayı yenileyip tekrar dene. Sorun sürerse grafik hızlandırmayı kontrol et veya başka bir tarayıcı kullan.'],
+  memory: ['Bu telefonda bellek sınırlı', 'Harita yüklenirken oyun kapanabilir. Daha fazla belleği olan bir cihazda da deneyebilirsin.'],
   gpu: ['Bu cihazın ekran kartı yetersiz', 'Cihazın grafik işlemcisi 3B dünyayı akıcı çizmek için fazla zayıf görünüyor. En iyi deneyim için bilgisayardan gir.'],
   software: ['Grafik hızlandırma kapalı', 'Tarayıcı ekran kartını kullanamıyor, 3B dünya yazılımla çizilecek kadar yavaş olur. En iyi deneyim için bilgisayardan gir.'],
   iab: ['Oyunu Safari’de aç', '{app} uygulamasının içindeki tarayıcı 3B grafikleri birkaç saniye içinde kapatıyor. Safari’de oyun sorunsuz çalışır.'],
@@ -235,7 +235,14 @@ function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep
       setTimeout(() => { if (!document.hidden) okLine.textContent = 'Açılmadıysa yukarıdaki adımları izle.'; }, 1500);
     });
   }
-  const copyBtn = el('button', inApp ? 'gkg-btn sec' : 'gkg-btn', btns, 'Bağlantıyı kopyala');
+  if (reason === 'webgl2') {
+    // A transient driver reset can also prevent a new WebGL context. Re-run
+    // the real gate on a fresh page without remembering a soft override.
+    const retry = el('button', 'gkg-btn', btns, 'Yeniden dene');
+    retry.type = 'button';
+    retry.addEventListener('click', () => location.reload());
+  }
+  const copyBtn = el('button', inApp || reason === 'webgl2' ? 'gkg-btn sec' : 'gkg-btn', btns, 'Bağlantıyı kopyala');
   copyBtn.type = 'button';
   copyBtn.addEventListener('click', async () => {
     const ok = await copyText(url);
@@ -246,7 +253,7 @@ function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep
     const shareBtn = el('button', 'gkg-btn sec', btns, 'Kendine gönder');
     shareBtn.type = 'button';
     shareBtn.addEventListener('click', () => {
-      navigator.share({ title: 'Gökyüzü · San Francisco uçuş simülatörü', text: 'Bilgisayarda açılacak uçuş simülatörü:', url })
+      navigator.share({ title: 'Gökyüzü · Uçuş simülatörü', text: 'Gökyüzü’nde uç', url })
         .then(() => trackEvent('gate', { r: reason, x: 'share' })).catch(() => {});
     });
   }
@@ -260,8 +267,7 @@ function showGateScreen(container, reason, { tryLabel = null, onTry = null, keep
       onTry();
     });
   }
-  el('small', null, card, inApp ? 'Gökyüzü: San Francisco Körfezi uçuş simülatörü · telefonda dokunmatik kontrollerle, bilgisayarda klavye ya da oyun koluyla oynanır.'
-    : 'Gökyüzü bilgisayarda klavye, fare ya da oyun koluyla; güçlü telefon ve tabletlerde dokunmatik kontrollerle oynanır.');
+  el('small', null, card, 'Gökyüzü’nü bilgisayarda klavye, fare veya oyun koluyla oynayabilirsin. Telefon ve tabletlerde dokunmatik kontrolleri kullanabilirsin.');
   return root;
 }
 
