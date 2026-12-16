@@ -146,7 +146,7 @@ def parked_blades(t):
             return B(LY.s_at_front(x, z)[0] - clearance, x * side, z)
         # Rubber and folded spine nest below the pilot's forward line of sight.
         span = np.linspace(.085, .79, 14)
-        points = np.array([on_glass(x, .495 - .026 * x, .005) for x in span])
+        points = np.array([on_glass(x, .501 - .025 * x + .008 * math.sin(4 * x), .005) for x in span])
         t.sweep(('seal', 'gap', 'graphite', 'charcoal', 'gap'),
                 np.stack([points - gap * AFT + height * Z for gap, height in
                           ((0., -.003), (.003, .003), (.012, .008), (.017, .006), (.011, -.004))], axis=1),
@@ -154,7 +154,7 @@ def parked_blades(t):
         pivot = on_glass(.036, .447, .012)
         base = on_glass(.09, .455, .026)
         arm = on_glass(.25, .470, .040)
-        hinge = on_glass(.418, .486, .024)
+        hinge = on_glass(.418, .498, .024)
         t.rod('charcoal', pivot + .030 * AFT, pivot - .022 * AFT, .017, 10, 'graphite')
         for a, b, r in ((pivot, base, .010), (base, arm, .007), (arm, hinge, .005)):
             t.rod('charcoal', a, b, r, end='graphite')
