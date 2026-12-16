@@ -10,10 +10,12 @@ for (const gpu of ['ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0
   const d = classifyDevice({ua:'Windows NT 10.0 Chrome/155.0',gpu});
   assert.ok(preferDeckFirst(d));
   for (const preset of ['low', 'medium', 'high', 'ultra']) {
-    assert.equal(preferPairedPanels(d, resolveQuality(preset,d)), preset === 'high' && gpu.includes('Radeon'));
+    const quality = resolveQuality(preset, d);
+    assert.equal(preferPairedPanels(d, quality, 'b737'), preset === 'high' && gpu.includes('Radeon'));
+    assert.ok(!preferPairedPanels(d, quality, 'a320neo'));
   }
   for (const override of [{os:'mac'}, {kind:'phone'}, {kind:'tablet'}, {engine:'gecko'}, {tier:'software'}]) {
-    assert.ok(!preferPairedPanels({...d,...override}, {id:'high', deviceClass:'integrated'}));
+    assert.ok(!preferPairedPanels({...d,...override}, {id:'high', deviceClass:'integrated'}, 'b737'));
   }
   for (const opts of [{os:'mac'}, {kind:'phone'}, {kind:'tablet'}, {engine:'gecko'},
     {tier:'software'}, {gpu:''}, {gpu:gpu.replace('Direct3D11','Vulkan')}]) {

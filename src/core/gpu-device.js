@@ -71,10 +71,11 @@ export function preferDeckFirst(d) {
     d.tier !== 'software' && /ANGLE.*(GeForce|Radeon).*Direct3D11/i.test(d.gpu);
 }
 
-// Paired uploads recover several long refreshes on the high preset.
-// At the automatically selected low preset they increased entry p95.
-export function preferPairedPanels(d, quality) {
-  return quality.id === 'high' && quality.deviceClass === 'integrated' && preferDeckFirst(d);
+// Pairing recovers several refreshes on the six-panel 737. On the A320
+// and the automatic low preset it could increase first-entry frame gaps.
+export function preferPairedPanels(d, quality, aircraft) {
+  return aircraft === 'b737' && quality.id === 'high' &&
+    quality.deviceClass === 'integrated' && preferDeckFirst(d);
 }
 
 /**

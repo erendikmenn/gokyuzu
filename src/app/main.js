@@ -629,7 +629,7 @@ function setupCockpit(def) {
     const instruments = avionics().then(async m => {
       m.loadAvionicsFonts();
       if (warm) {
-        const paired = preferPairedPanels(detectDevice(), quality);
+        const paired = preferPairedPanels(detectDevice(), quality, def.id);
         await preparePanels(def.model.displays, m.createDisplay, state.view, state.world, nextFrame,
           texture => renderer.initTexture(texture), active, { paired });
       }
