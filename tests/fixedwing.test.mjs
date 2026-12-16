@@ -419,7 +419,7 @@ function keyboardLanding(id, high) {
   const key = (type, code, extra = {}) => { for (const cb of listeners[type] || []) cb({ code, key: '', repeat: false, preventDefault() {}, target: null, ...extra }); };
   const inp = createInput(target);
   const acts = [];
-  for (const a of ['gear', 'flapsDown', 'flapsUp', 'speedbrake', 'reverser', 'canopy', 'lights', 'autopilot', 'camera', 'cameraPrev', 'view', 'lookBack', 'reset', 'pause', 'hud', 'mute', 'help', 'menu', 'map', 'emergency']) inp.on(a, () => acts.push(a));
+  for (const a of ['gear', 'flapsDown', 'flapsUp', 'speedbrake', 'speedbrakeHold', 'speedbrakeRelease', 'reverser', 'canopy', 'lights', 'autopilot', 'camera', 'cameraPrev', 'view', 'lookBack', 'reset', 'pause', 'hud', 'mute', 'help', 'menu', 'map', 'emergency']) inp.on(a, () => acts.push(a));
   inp.setAircraft(SPECS.a320neo);
   // pitch ramps: a short tap is a small input, a long hold reaches full deflection, release returns to 0
   key('keydown', 'KeyS'); inp.update(0.05); const tap = inp.state.pitch;
@@ -450,14 +450,14 @@ function keyboardLanding(id, high) {
   for (const c of ['KeyG', 'KeyF', 'KeyV', 'KeyN', 'KeyU', 'KeyL', 'KeyO', 'KeyC', 'Comma', 'KeyT', 'KeyY', 'KeyR', 'KeyP', 'KeyH', 'KeyM', 'F1', 'Tab', 'KeyJ', 'KeyI']) { key('keydown', c); key('keyup', c); }
   key('keydown', 'KeyK'); for (let i = 0; i < 40; i++) inp.update(1 / 60); key('keyup', 'KeyK');
   const all = ['gear', 'flapsDown', 'flapsUp', 'reverser', 'canopy', 'lights', 'autopilot', 'camera', 'cameraPrev', 'view', 'lookBack', 'reset', 'pause', 'hud', 'mute', 'help', 'menu', 'map', 'emergency'];
-  const sbCount = acts.filter((a) => a === 'speedbrake').length;
+  const speedbrake = acts.filter(a => a.startsWith('speedbrake')).join(',');
   globalThis.__game = { flight: { pendingThrottle: 0.37 } };
   inp.update(0.016);
   const synced = inp.state.throttle === 0.37 && globalThis.__game.flight.pendingThrottle === null;
   delete globalThis.__game;
   key('keydown', 'KeyS', { metaKey: true }); inp.update(0.1); const cmd = inp.state.pitch;
-  check('common', 'Input: every action bound, held K = momentary speedbrake, model throttle sync, Cmd ignored', all.every((a) => acts.includes(a)) && sbCount === 2 && synced && cmd === 0,
-    `missing ${all.filter((a) => !acts.includes(a)).join(',') || 'none'}, speedbrake ×${sbCount}, sync ${synced}`);
+  check('common', 'Input: every action bound, held K = momentary speedbrake, model throttle sync, Cmd ignored', all.every((a) => acts.includes(a)) && speedbrake === 'speedbrake,speedbrakeHold,speedbrakeRelease' && synced && cmd === 0,
+    `missing ${all.filter((a) => !acts.includes(a)).join(',') || 'none'}, ${speedbrake}, sync ${synced}`);
   inp.setAircraft((await import('../src/aircraft/uh60/spec.js')).default);
   check('common', 'Input: helicopter mode (collective labels, no AB detent)', inp.afterburnerDetent === null && inp.bindings.some((b) => /Kolektif/.test(b.label)) && inp.bindings.some((b) => /hover/.test(b.label)), `${inp.bindings.length} bindings`);
 }
