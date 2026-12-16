@@ -42,8 +42,15 @@ export function createAirportWarmup(ctx) {
     if (renderer.getContext().isContextLost()) return;
     if (meshes.length) {
       busy = true;
-      // ctx.precompile returns a promise even when the driver cannot link.
-      precompile(meshes.shift()).then(idle, idle);
+      const mesh = meshes.shift();
+      // Three links asynchronously, but first use still queries the driver
+      // for the link log, uniforms and attributes. On WebKit those queries
+      // for a whole field took 178 ms. Prime only the completed program and
+      // leave the regular draw path intact if the renderer cache changes.
+      precompile(mesh).then(() => {
+        if (renderer.getContext().isContextLost()) return;
+        renderer.properties?.get(mesh.material)?.currentProgram?.getUniforms?.();
+      }).then(idle, idle);
       return;
     }
     const t = maps.values().next().value;

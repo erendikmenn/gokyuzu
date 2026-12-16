@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { Texture } from 'three';
 import { createAirportWarmup } from '../src/world-sf/airport-warmup.js';
 
-const uploads = [], links = [];
+const uploads = [], links = [], reflections = [];
 let lost = false, resolveLink;
 const renderer = {
   isWebGLRenderer: true,
   getContext: () => ({ isContextLost: () => lost }),
   extensions: { has: name => name === 'KHR_parallel_shader_compile' },
+  properties: { get: material => ({ currentProgram: { getUniforms() { reflections.push(material); } } }) },
   initTexture(t) { uploads.push(t); },
 };
 const precompile = async m => { links.push(m); await new Promise(resolve => { resolveLink = resolve; }); };
@@ -23,9 +24,9 @@ const uniforms = { extra: { value: mask }, scalar: { value: 1 }, pending: { valu
   dropped: { value: Object.assign(texture('released'), { image: null }) },
   empty: { value: Object.assign(texture('ktx'), { isCompressedTexture: true, mipmaps: [] }) } };
 const ground = [{ material: { map, normalMap: normal, userData: { uniforms } } }, { material: { map, userData: { uniforms } } }];
-const post = { isInstancedMesh: true, userData: {} };
+const post = { material: {}, isInstancedMesh: true, userData: {} };
 const fixtures = { isInstancedMesh: true, userData: { lodDist: 500 } };
-const apt = { ground: { children: ground }, lights: {}, pools: {}, structs: { children: [fixtures, post] } };
+const apt = { ground: { children: ground }, lights: { material: {} }, pools: { material: {} }, structs: { children: [fixtures, post] } };
 
 const warm = createAirportWarmup(ctx);
 warm.enqueue(apt);
@@ -40,8 +41,10 @@ for (const mesh of [...ground, apt.lights, post]) {
   assert.equal(links.length, count + 1, 'at most one program in flight');
   assert.equal(links.at(-1), mesh);
   assert.equal(uploads.length, 0);
+  assert.equal(reflections.length, count, 'never query a program before it is linked');
   resolveLink();
   await new Promise(r => setImmediate(r));
+  assert.equal(reflections.at(-1), mesh.material);
 }
 for (const tex of [map, normal, mask]) {
   const n = uploads.length;
@@ -58,8 +61,9 @@ const night = [];
 const phone = createAirportWarmup({ ...ctx, nightK: 1, quality: { gpuBudgetMB: 900 },
   precompile: async mesh => { night.push(mesh); if (mesh === apt.lights) throw Error('link failed'); } });
 phone.enqueue(apt);
-for (let i = 0; i < 12; i++) { phone.step(); await Promise.resolve(); }
+for (let i = 0; i < 12; i++) { phone.step(); await new Promise(r => setImmediate(r)); }
 assert.deepEqual(night, [...ground, apt.lights, post, apt.pools], 'one failed program must not strand later work');
+assert.equal(reflections.filter(m => m === apt.lights.material).length, 1, 'do not inspect failed programs');
 assert.equal(uploads.length, 3, 'no extra uploads on a memory-limited device');
 
 for (const t of [map, pending]) {
