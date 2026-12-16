@@ -224,6 +224,14 @@ export async function createTerrain(ctx) {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const detailTex = flat(128, 128, 128);
   const shared = createTerrainShared({ depthTex, waveTex, detailTex, rootMinX: RX, rootMinZ: RZ, rootSize: ROOT });
+  // Optional local shore inside an unused margin of the *same* depth atlas.
+  // Pixel-centre offsets stay aligned when the phone texture is downsampled.
+  if (index.depthInset) {
+    const { box: [x, z, w, h], uv: [u, v, a, b], size } = index.depthInset;
+    shared.uShoreBox = { value: new THREE.Vector4(x+w/2, z+h/2, w/2, h/2) };
+    shared.uShoreXform = { value: new THREE.Vector4(a/w/size, b/h/size,
+      (u+.5-x*a/w)/size, (v+.5-z*b/h)/size) };
+  }
   if (ctx.daylight) {
     shared.uWaterDeep.value.setRGB(0.004, 0.037, 0.065);
     shared.uWaterOcean.value.setRGB(0.004, 0.024, 0.052);

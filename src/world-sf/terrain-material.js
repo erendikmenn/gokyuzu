@@ -131,6 +131,10 @@ uniform sampler2D uWaveTex;
 uniform sampler2D uDepthTex;
 uniform sampler2D uDetailTex;
 uniform vec4 uDepthXform;
+#ifdef SF_SHORE_INSET
+uniform vec4 uShoreBox;
+uniform vec4 uShoreXform;
+#endif
 uniform vec4 uLand;
 uniform vec3 uWaterDeep;
 uniform vec3 uWaterShallow;
@@ -216,8 +220,13 @@ const FRAG_MAP = /* glsl */`
   sfWaterN = vec3(0.0, 1.0, 0.0);
   vec2 sfGx = dFdx(vSfWorld.xz), sfGy = dFdy(vSfWorld.xz);   // in uniform control flow (see sfWaveSlope)
   if (sfLandA < 1.0 || uDebug > 0.5) {
-    vec2 dUv = vSfWorld.xz * uDepthXform.xy + uDepthXform.zw;
-    vec2 dEnc = textureGrad(uDepthTex, dUv, sfGx * uDepthXform.xy, sfGy * uDepthXform.xy).rg;
+    vec4 depthXform = uDepthXform;
+#ifdef SF_SHORE_INSET
+    bool coastal = all(lessThan(abs(vSfWorld.xz - uShoreBox.xy), uShoreBox.zw));
+    depthXform = coastal ? uShoreXform : depthXform;
+#endif
+    vec2 dUv = vSfWorld.xz * depthXform.xy + depthXform.zw;
+    vec3 dEnc = textureGrad(uDepthTex, dUv, sfGx * depthXform.xy, sfGy * depthXform.xy).rgb;
     float depth = dEnc.r * dEnc.r * 60.0;
     float shoreDist = dEnc.g * dEnc.g * 2000.0;              // global distance to shore (m), smooth at 32 m/texel
     sfShore = smoothstep(160.0, 0.0, shoreDist) * (1.0 - a);
@@ -227,6 +236,9 @@ const FRAG_MAP = /* glsl */`
     vec3 deep = mix(uWaterDeep, uWaterOcean, ocean);
     wcol = mix(uWaterShallow, deep, smoothstep(0.5, 14.0, depth));
     wcol = mix(wcol, uWaterShallow * 1.35, sfShore * 0.6);
+#ifdef SF_SHORE_INSET
+    if (coastal) wcol = mix(wcol, vec3(0.022, 0.31, 0.32), dEnc.b);
+#endif
     vec2 slope = sfWaveSlope(vSfWorld.xz, sfDist, sfGx, sfGy);
     float fade = 1.0 - smoothstep(800.0, 12000.0, sfDist) * 0.6;
     slope *= fade * mix(0.55, 1.0, smoothstep(0.5, 6.0, depth)) * mix(0.35, 1.0, 1.0 - smoothstep(0.4, 1.2, abs(vSfWorld.y)));
@@ -303,10 +315,11 @@ export function applyWaterDefine(m) {
 
 export function createTerrainMaterial(shared, tile, batch = null) {
   const arr = !batch && !!tile.uImgArr;   // (WebGL only: the batch exists only there)
-  const ocean = terrainMaterialState.ocean;
+  const ocean = shared.uShoreBox ? 'float ocean = coastal ? dEnc.b * 0.064 : dEnc.b;' : terrainMaterialState.ocean;
   const m = new THREE.MeshStandardMaterial({ roughness: 0.93, metalness: 0.0, color: 0xffffff });
   m.name = 'sf-terrain';
   m.defines = { SF_WATER: terrainMaterialState.water };
+  if (shared.uShoreBox) m.defines.SF_SHORE_INSET = 1;
   const local = !!shared.uExpOv0 && !shared.uExpOv1;
   if (local) m.defines.SF_LOCAL_GROUND = 1;
   const exp = local ? 2 : terrainMaterialState.exp;
@@ -353,7 +366,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   // defines (SF_WATER) are part of WebGL's program key; the node path's graph cache key has no defines, so the water
   // level is in this key too (same partition of programs on WebGL)
   // (?mapexp: MAPEXP is a define too, so its level is in the key: 'x' + exp)
-  const nk = night ? 'n' + night : '';
+  const nk = (night ? 'n' + night : '') + (shared.uShoreBox ? 's' : '');
   const b = batch ? 'b' + batch.row : arr ? 'a' : '';   // (instanced batch / array-layer mesh variants: their own programs)
   m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b;
   m.userData.uniforms = { ...shared, ...tile };   // (the node path's port reads them per tile: src/world-sf/node/terrain.js)

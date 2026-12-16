@@ -123,3 +123,13 @@ and water tanks. Mid-distance homes keep their individual pitched roofs.
 The distant layer merges blocks at 2 km cell boundaries. The existing regional
 atlas, meshopt attributes and collision loader handle all levels. The closest
 level retains a 1 km batch in one 500 m subcell, as in İstanbul.
+
+## Sheltered water
+
+Run `python tools/geo/tr/menderes/shoals.py` after the relief pass and verify
+the result with `test_shoals.py`. A 32 m coastal field occupies part of the
+same depth atlas south of the playable rectangle, with the usual tablet and
+phone mip images. Blue is the strength of reflected light from shallow sand.
+WebGL and WebGPU use the same projected inset and a single depth lookup. The
+water mask itself stays in the original terrain format, including under piers.
+This is an artistic estimate from coastline distance and nearby relief.
