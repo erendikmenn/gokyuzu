@@ -283,7 +283,6 @@ export function buildGround(meta, A, ctx, opts = {}) {
   const mats = {};
   for (const key of Object.keys(MAT)) if (A[`surf.${key}.p`]) mats[key] = MAT[key]();
   const meshes = {};
-  const hBuf = new Map();
   const height = (x, z) => terrain.getHeight(x, z);
   for (const key of ['shoulder', 'apron', 'taxiway', 'pad', 'blast', 'runway']) {
     const p = A[`surf.${key}.p`];
@@ -292,16 +291,17 @@ export function buildGround(meta, A, ctx, opts = {}) {
     const n = p.length / 2;
     const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), rw = new Float32Array(n * 4);
     const e = A[`surf.${key}.e`];
+    if (e) rw.set(e);
     const tile = mats[key].userData.tile;
     const off = LAYERS[key].off;
     for (let i = 0; i < n; i++) {
       const x = p[2 * i], z = p[2 * i + 1];
       pos[3 * i] = x; pos[3 * i + 1] = height(x + ox, z + oz) + off; pos[3 * i + 2] = z;
       if (e) {
-        rw.set([e[4 * i], e[4 * i + 1], e[4 * i + 2], e[4 * i + 3]], 4 * i);
         uv[2 * i] = e[4 * i] / tile; uv[2 * i + 1] = e[4 * i + 1] / tile;
       } else {
-        rw.set([0, -1, -5000, -5000], 4 * i);
+        rw[4 * i + 1] = -1;
+        rw[4 * i + 2] = rw[4 * i + 3] = -5000;
         const wx = x + ox, wz = z + oz;
         uv[2 * i] = (wx * cr - wz * sr) / tile; uv[2 * i + 1] = (wx * sr + wz * cr) / tile;
       }
@@ -325,26 +325,25 @@ export function buildGround(meta, A, ctx, opts = {}) {
   // ---- markings
   if (A['marks.p']) {
     const p = A['marks.p'], idx = A['marks.i'], c = A['marks.c'];
-    let e = A['marks.e'];
-    if (!e && A['marks.e16']) {         // int16-quantised runway coords (see airports_build.py export)
-      const q = A['marks.e16'], k = meta.e16Scale || [0.01, 0.125, 0.2, 0.2];
-      e = new Float32Array(q.length);
-      for (let i = 0; i < q.length; i++) e[i] = q[i] * k[i & 3];
-    }
     const n = p.length / 2;
+    // Decode the quantised runway coordinates directly into the final attribute.
+    const q = A['marks.e16'], k = meta.e16Scale || [0.01, 0.125, 0.2, 0.2];
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), rw = new Float32Array(n * 4);
+    const normal = new Float32Array(n * 3);
+    if (A['marks.e']) rw.set(A['marks.e']);
+    else for (let i = 0; i < rw.length; i++) rw[i] = q[i] * k[i & 3];
     for (let i = 0; i < n; i++) {
       const x = p[2 * i], z = p[2 * i + 1];
       pos[3 * i] = x; pos[3 * i + 1] = height(x + ox, z + oz) + LAYERS.marks.off; pos[3 * i + 2] = z;
       const pc = PAINT[c[i]] || PAINT[0];
       col[3 * i] = pc[0]; col[3 * i + 1] = pc[1]; col[3 * i + 2] = pc[2];
-      rw[4 * i] = e[4 * i]; rw[4 * i + 1] = e[4 * i + 1]; rw[4 * i + 2] = e[4 * i + 2]; rw[4 * i + 3] = e[4 * i + 3];
+      normal[3 * i + 1] = 1;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('aRw', new THREE.BufferAttribute(rw, 4));
-    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
     g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, paintMaterial(LAYERS.marks.layer));
