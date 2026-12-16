@@ -24,6 +24,7 @@ const fields = [
   ['IST', 'LTBA', 'Atatürk', ['05']],
   ['ANK', 'LTAC', 'Ankara Esenboğa', ['03R', '21L', '03C', '21C', '03L', '21R']],
   ['IZM', 'LTBJ', 'İzmir Adnan Menderes', ['34R', '16L', '34L', '16R']],
+  ['IZM', 'LTBL', 'Çiğli · 2. Ana Jet Üssü', ['09', '27']],
 ];
 const tours = [
   { city: 'IST', title: 'İstanbul Boğazı', x: 1320, z: 640, heading: radians(52), altitude: 410 },
@@ -177,6 +178,7 @@ export const MAP = {
     ['Bölgesel görüntüler', 'ESA WorldCover 2021 RGBNIR, CC BY 4.0 · Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium'],
     ['Bölgesel yükseklik', dem.replace('GLO-30', 'GLO-90').replace('WorldDEM-30', 'WorldDEM-90')],
     ['Havalimanları', 'OpenStreetMap, OurAirports ve DHMİ · Yalnızca oyun içi kullanım'],
+    ['Çiğli', 'Oyun için tasarlanmış kurgusal yerleşim ve pist'],
   ],
   horizonGLSL: 'hzOcean = max(smoothstep(-130000.0, -225000.0, p.x), smoothstep(-68000.0, -90000.0, p.y));',
 };
@@ -186,8 +188,9 @@ export function register(hooks) {
   Object.assign(hooks.AIRPORTS, {
     LTAC: { code: 'ESB', name: 'Ankara Esenboğa Havalimanı', short: 'Esenboğa' },
     LTBJ: { code: 'ADB', name: 'İzmir Adnan Menderes Havalimanı', short: 'Adnan Menderes' },
+    LTBL: { code: 'ÇĞL', name: 'Çiğli · 2. Ana Jet Üssü', short: 'Çiğli' },
   });
-  for (const id of ['LTAC', 'LTBJ']) if (!hooks.AIRPORT_ORDER.includes(id)) hooks.AIRPORT_ORDER.push(id);
+  for (const id of ['LTAC', 'LTBJ', 'LTBL']) if (!hooks.AIRPORT_ORDER.includes(id)) hooks.AIRPORT_ORDER.push(id);
 }
 
 export function activate(hooks) {

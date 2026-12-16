@@ -41,11 +41,14 @@ for (const city of map.cities) {
     }
   }
 }
-assert.deepEqual(mapHooks.AIRPORT_ORDER, ['LTFM', 'LTFJ', 'LTBA', 'LTAC', 'LTBJ']);
+assert.deepEqual(mapHooks.AIRPORT_ORDER, ['LTFM', 'LTFJ', 'LTBA', 'LTAC', 'LTBJ', 'LTBL']);
+assert.deepEqual(spawns.filter(s => s.airport === 'LTBL' && s.city === 'IZM').map(s => s.id),
+  ['TR-LTBL-09','TR-LTBL-27']);
+assert.equal(mapHooks.AIRPORTS.LTBL.short, 'Çiğli');
 assert.equal(avionics.landmarks.find(l => l.id === 'ANIT').name, 'ANITKABIR');
 assert.equal(map.regionName(-157000, 290000, true), 'İzmir Körfezi üzeri');
 assert.ok(map.credits.some(([, s]) => s.includes('WorldDEM-90')));
-console.log('PASS Türkiye covers three cities, five airfields and', spawns.length, 'distinct starts');
+console.log('PASS Türkiye covers three cities, six airfields and', spawns.length, 'distinct starts');
 
 for (const source of map.cities) {
   for (const destination of map.cities) {

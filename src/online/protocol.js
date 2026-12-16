@@ -22,8 +22,8 @@ const START = /^[A-Z0-9-]{2,48}$/;
 // lobby separately checks exact membership against the loaded map data.
 const SF = /^(?:AIR-|KSFO-|KNGZ-|KOAK-)/;
 const IST = /^(?:IST-|LTFM-|LTFJ-|LTBA-)/;
-const TR = /^TR-(?:(?:AIR|FINAL)-(IST|ANK|IZM)|(LTFM|LTFJ|LTBA|LTAC|LTBJ)-[0-3][0-9][LCR]?)$/;
-const CITY = { LTFM: 'IST', LTFJ: 'IST', LTBA: 'IST', LTAC: 'ANK', LTBJ: 'IZM' };
+const TR = /^TR-(?:(?:AIR|FINAL)-(IST|ANK|IZM)|(LTFM|LTFJ|LTBA|LTAC|LTBJ|LTBL)-[0-3][0-9][LCR]?)$/;
+const CITY = { LTFM: 'IST', LTFJ: 'IST', LTBA: 'IST', LTAC: 'ANK', LTBJ: 'IZM', LTBL: 'IZM' };
 export const DESTINATIONS = ['IST', 'ANK', 'IZM'];
 export function regionalCity(spawn) {
   const match = TR.exec(spawn);

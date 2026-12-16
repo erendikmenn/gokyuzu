@@ -6,7 +6,7 @@ Bu dalda Türkiye haritası, KAAN, F-35A, tek oyunculu Dogfight ve özel uçuş 
 
 **Türkiye** haritasında İstanbul, Ankara veya İzmir’de bir başlangıç seç. Başka bir şehri varış olarak seçtiğinde uçuş haritası rotayı hazırlar. Uçuş sırasında **J** haritayı açar. Hazır rotayı takip etmek için havada **O** veya ekrandaki **AP** düğmesini kullan. **Yakın piste in** bulunduğun yere yakın uygun bir piste yaklaşma başlatır. Uzaktaki varışının kaydı haritada kalır.
 
-Başlangıç için İstanbul, Sabiha Gökçen, Atatürk, Esenboğa ve Adnan Menderes havalimanlarını kullanabilirsin. Bölgeler aynı sahneye kademeli yüklenir. Şehirlerin merkezi daha ayrıntılıdır. Şehirler arasındaki arazi daha seyrek işlenmiştir. Ankara'da [Anıtkabir ve Aslanlı Yol](../../tools/geo/tr/ANITKABIR.md), İzmir'de [Konak Meydanı, Saat Kulesi ve iskele](../../tools/geo/tr/KONAK.md) için özel modeller var.
+İstanbul, Sabiha Gökçen, Atatürk, Esenboğa ve Adnan Menderes havalimanlarından kalkabilirsin. İzmir menüsündeki **Çiğli · 2. Ana Jet Üssü** için de iki başlangıç yönü bulunuyor. Çiğli’nin pisti ve yerleşimi oyun için tasarlandı. Şehirler arasında daha ayrıntılı uydu görüntüleri uçuş boyunca kademeli yüklenir. Ankara'da [Anıtkabir ve Aslanlı Yol](../../tools/geo/tr/ANITKABIR.md), İzmir'de [Konak Meydanı, Saat Kulesi ve iskele](../../tools/geo/tr/KONAK.md) için özel modeller var.
 
 ## Kokpit ve sesler
 

@@ -10,7 +10,7 @@ import { routeChoices } from '../src/online/lobby.js';
 const tr = {
   IST: ['AIR-IST', 'FINAL-IST', 'LTFM-35L', 'LTFM-34L', 'LTFM-17R', 'LTFJ-06L', 'LTFJ-24R', 'LTBA-05'],
   ANK: ['AIR-ANK', 'FINAL-ANK', 'LTAC-03R', 'LTAC-21L', 'LTAC-03C', 'LTAC-21C', 'LTAC-03L', 'LTAC-21R'],
-  IZM: ['AIR-IZM', 'FINAL-IZM', 'LTBJ-34R', 'LTBJ-16L', 'LTBJ-34L', 'LTBJ-16R'],
+  IZM: ['AIR-IZM', 'FINAL-IZM', 'LTBJ-34R', 'LTBJ-16L', 'LTBJ-34L', 'LTBJ-16R', 'LTBL-09', 'LTBL-27'],
 };
 const dep = (spawn, map = 'tr') => ({ map, spawn, mode: 'free', night: false });
 const cityTable = { map: { id: 'tr', cities: [...DESTINATIONS, 'other'].map((id) => ({ id })) } };
@@ -46,4 +46,4 @@ for (const [map, build] of [['sf', sf], ['ist', ist]]) {
   }
 }
 for (const id of ['IST-AIR-BOGAZ', 'AIR-GGB', 'TR-AIR-XYZ', 'TR-LTAC', 'TR-LTZZ-03C']) assert.equal(settings(dep(id)), null);
-console.log('PASS 22 regional starts, optional route compatibility and ' + checked + ' cross-map spawn checks');
+console.log('PASS ' + Object.values(tr).flat().length + ' regional starts, optional route compatibility and ' + checked + ' cross-map spawn checks');
