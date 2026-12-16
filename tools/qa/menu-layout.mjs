@@ -6,6 +6,7 @@
 // menuLayoutIssues(page) runs in an open menu page and returns [{ kind, a, b, px }] (empty: clean).
 
 /** Viewports: desktop 1280–2560, phones portrait / landscape (touch). */
+import { newSilentPage } from './silent-page.mjs';
 export const VIEWPORTS = [
   { id: 'desk-1280', width: 1280, height: 720 },
   { id: 'desk-1440', width: 1440, height: 900 },
@@ -140,7 +141,7 @@ export async function openMenu(browser, base, vp, { map = null, night = false } 
       if (m) localStorage.setItem('gokyuzu.map', m);
     } catch { /* ignore */ }
   }, [map]);
-  const page = await ctx.newPage();
+  const page = await newSilentPage(ctx);
   await page.goto(`${base}index.html?gate=off${vp.touch ? '&touch=1' : ''}`, { waitUntil: 'load' });
   await page.waitForSelector('.gkm-fly', { timeout: 30000 });
   await page.waitForSelector('.gkmm-entry', { timeout: 15000 });   // (the missions row is part of the menu)

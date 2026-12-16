@@ -1,5 +1,6 @@
 // Exercise the real stream, terrain anchoring and render batches at three flight distances.
 // node tests/tr-mistral.mjs 5173 [--mobile] [--night] [--shots /tmp/mistral]
+import { newSilentPage } from '../tools/qa/silent-page.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -31,7 +32,7 @@ const views = {
 const browser = await chromium.launch({ headless: true, channel: 'chromium',
   args: ['--enable-gpu', '--mute-audio', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] });
 try {
-  const page = await browser.newPage({ viewport: mobile ? { width: 844, height: 390 } : { width: 1440, height: 865 },
+  const page = await newSilentPage(browser, { viewport: mobile ? { width: 844, height: 390 } : { width: 1440, height: 865 },
     hasTouch: mobile, isMobile: mobile });
   const requests = [], errors = [], results = [];
   page.on('pageerror', err => errors.push(err.message));

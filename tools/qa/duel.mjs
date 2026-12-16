@@ -2,6 +2,7 @@
 // Offline light tag, from briefing to replay. The player controls are exercised
 // through the browser. Only the end of the timer is advanced by the harness.
 // node tools/qa/duel.mjs http://127.0.0.1:5173/ [--webkit] [--shots <dir>]
+import { newSilentPage } from './silent-page.mjs';
 import {chromium,webkit} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
@@ -13,7 +14,7 @@ if(shots) mkdirSync(shots,{recursive:true});
 const browser=useWebkit?await webkit.launch():await chromium.launch({args:['--use-angle=metal','--enable-gpu','--ignore-gpu-blocklist']});
 const errors=[];
 const pages=async (touch,width,height)=>{
-  const page=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:touch});
+  const page=await newSilentPage(browser, {viewport:{width,height},hasTouch:touch,isMobile:touch});
   page.setDefaultTimeout(30000);
   page.on('pageerror',error=>errors.push(error.message));
   page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+new URL(r.url()).pathname);});

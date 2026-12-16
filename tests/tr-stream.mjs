@@ -1,5 +1,6 @@
 // Camera reprojection exercises real loaders, renderer, collision and the packed terrain in one browser session.
 // For a complete unbroken flight with takeoff, descent and rollout use tr-flight.mjs.
+import { newSilentPage } from '../tools/qa/silent-page.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { openGame, setPose, POSES } from '../tools/perf/lib.mjs';
@@ -11,7 +12,7 @@ const night = process.argv.includes('--night');
 const browser = await chromium.launch({ headless: true, channel: 'chromium',
   args: ['--enable-gpu', '--mute-audio', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] });
 try {
-  const page = await browser.newPage({ viewport: mobile ? { width: 844, height: 390 } : { width: 1280, height: 720 },
+  const page = await newSilentPage(browser, { viewport: mobile ? { width: 844, height: 390 } : { width: 1280, height: 720 },
     hasTouch: mobile, isMobile: mobile });
   const issues = [], assets = [];
   page.on('pageerror', e => issues.push(e.message));

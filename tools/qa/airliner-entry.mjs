@@ -2,6 +2,7 @@
 // node tools/qa/airliner-entry.mjs http://127.0.0.1:8000/ [--inspect]
 // Exercise the Windows code path with deterministic device labels on any
 // test host. This tests resource readiness, NOT performance or driver timing.
+import { newSilentPage } from './silent-page.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
@@ -14,7 +15,7 @@ try {
     ['a320neo', false, false], ['a320neo', true, false], ['b737', false, false], ['a320neo', false, true],
     ['a320neo', false, false, 'late'], ['b737', false, false, 'retry']
   ]) {
-    const page = await browser.newPage({ viewport: { width: 1380, height: 802 },
+    const page = await newSilentPage(browser, { viewport: { width: 1380, height: 802 },
       userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/136.0.0.0 Safari/537.36' });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));

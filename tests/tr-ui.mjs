@@ -1,4 +1,5 @@
 // Start a local game server first. Usage: node tests/tr-ui.mjs [port]
+import { newSilentPage } from '../tools/qa/silent-page.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
@@ -11,7 +12,7 @@ const browser = await chromium.launch({
 try {
   for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1320, 820]]) {
     const phone = width < 900;
-    const p = await browser.newPage({ viewport: { width, height }, isMobile: phone, hasTouch: phone });
+    const p = await newSilentPage(browser, { viewport: { width, height }, isMobile: phone, hasTouch: phone });
     const problems = [];
     p.on('pageerror', e => problems.push(e.message));
     p.on('response', r => {
@@ -66,7 +67,7 @@ try {
 
   // Short landscape phones used to clip the zoom controls, waypoint list
   // and footer. Exercise touch buttons and rotate the fitted chart in place.
-  const p = await browser.newPage({ viewport: { width: 667, height: 320 }, isMobile: true, hasTouch: true });
+  const p = await newSilentPage(browser, { viewport: { width: 667, height: 320 }, isMobile: true, hasTouch: true });
   const problems = [];
   p.on('pageerror', e => problems.push(e.message));
   await p.goto(base+'&spawn=TR-AIR-IZM&to=ANK&quality=low&aircraft=kaan&device=phone&touch=1&telemetry=0',

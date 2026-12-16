@@ -4,6 +4,7 @@
 // actual adapter and compositor are recorded independently for each run.
 // Three moving legs bracket a map visit and a view change. Keep the default
 // duration to cross the Istanbul terrain allocation around 95–100 seconds.
+import { newSilentPage } from '../qa/silent-page.mjs';
 import { strict as assert } from 'node:assert';
 import { chromium } from 'playwright';
 import { arg, flag, openGame, save, sleep } from './lib.mjs';
@@ -106,12 +107,12 @@ async function gpuStatus(browser) {
 }
 
 async function fly(aircraft) {
-  const args = ['--enable-gpu', '--window-size=1920,1080'];
+  const args = ['--mute-audio', '--enable-gpu', '--window-size=1920,1080'];
   if (process.platform === 'win32') args.push('--use-angle=d3d11');
   if (flag('--high-gpu')) args.push('--force_high_performance_gpu');
   const browser = await chromium.launch({ channel, headless: !headed, args });
   try {
-    const page = await browser.newPage({ viewport: { width: 1904, height: 985 }, deviceScaleFactor: 1 });
+    const page = await newSilentPage(browser, { viewport: { width: 1904, height: 985 }, deviceScaleFactor: 1 });
     let errors = 0;
     page.on('pageerror', () => errors++);
     page.on('response', r => { if (r.status() >= 400) errors++; });

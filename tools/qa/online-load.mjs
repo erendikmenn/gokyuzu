@@ -3,6 +3,7 @@
 // Compare the same private flight before, during and after they join. These
 // are browser measurements, never measurements on a physical phone.
 //   node tools/qa/online-load.mjs http://127.0.0.1:8000/ [--phone] [--plane b737] [--out <dir>]
+import { newSilentPage } from './silent-page.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -107,7 +108,7 @@ function measure(page, ms = 5200) {
 }
 
 try {
-  const page = await browser.newPage({ viewport: phone ? { width: 844, height: 390 } : { width: 1440, height: 900 },
+  const page = await newSilentPage(browser, { viewport: phone ? { width: 844, height: 390 } : { width: 1440, height: 900 },
     hasTouch: phone, isMobile: phone, userAgent: phone ?
       'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1' : undefined });
   page.on('pageerror', (e) => signals.errors.push(e.message));

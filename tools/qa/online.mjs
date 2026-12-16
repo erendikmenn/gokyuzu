@@ -6,6 +6,7 @@
 //   node tools/qa/online.mjs http://127.0.0.1:8000/ [--shots <dir>] [--regional]
 //   Add --case ground|air|tag|regional|landing for a single scenario.
 //   Add --takeoff for a real-time assisted runway roll and climb on ground.
+import { newSilentPage } from './silent-page.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,7 +30,7 @@ if (!only && args.includes('--regional')) queue.push('regional');
 for (const name of queue) assert.ok(Object.hasOwn(scenarios, name), 'unknown scenario ' + name);
 
 async function createPilot(browser, touch, link, errors, privacy, manual = false) {
-  const page = await browser.newPage({ hasTouch: touch, isMobile: touch, viewport: touch
+  const page = await newSilentPage(browser, { hasTouch: touch, isMobile: touch, viewport: touch
     ? { width: 844, height: 390 } : { width: 1440, height: 900 } });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('request', (r) => { privacy(r.url()); if (r.method() === 'POST') privacy(r.postData()); });

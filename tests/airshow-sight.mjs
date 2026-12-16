@@ -1,5 +1,6 @@
 // Use a local game server with the built aircraft and TR assets.
 // node tests/airshow-sight.mjs [port] [--land]     (--land flies each approach in real time)
+import { newSilentPage } from '../tools/qa/silent-page.mjs';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -45,7 +46,7 @@ try {
     ['f35', 'ANK', 1366, 768, 0], ['kaan', 'IZM', 568, 320, 1]
   ]) {
     const phone = width < 1000;
-    const p = await browser.newPage({
+    const p = await newSilentPage(browser, {
       viewport: { width, height }, isMobile: phone, hasTouch: phone, deviceScaleFactor: phone ? 2 : 1
     });
     // Bundled builds have no import map. Supply the test's raycaster only

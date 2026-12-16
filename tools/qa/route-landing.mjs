@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // node tools/serve.mjs 8000 --loopback
 // node tools/qa/route-landing.mjs http://127.0.0.1:8000/
+import { newSilentPage } from './silent-page.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
@@ -10,7 +11,7 @@ const browser = await chromium.launch({ args });
 try {
   for (const touch of [false, true]) {
     const viewport = touch ? { width: 568, height: 320 } : { width: 1152, height: 720 };
-    const page = await browser.newPage({ viewport, isMobile: touch, hasTouch: touch });
+    const page = await newSilentPage(browser, { viewport, isMobile: touch, hasTouch: touch });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(() => localStorage.setItem('gokyuzu.settings',

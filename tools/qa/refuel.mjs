@@ -5,6 +5,7 @@
 //   For unattended full transfers use IST or ANK. The IZM scenic flight
 //   leads into high ground without player input. Use --route to test its chart.
 //   [--receipt normal|denied|stale]  Simulate a rejected command or delayed reply.
+import { newSilentPage } from './silent-page.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,9 +27,9 @@ assert.ok(['worker','thread'].includes(sim) && ['js','wasm'].includes(fdm));
 assert.ok(!(route && (ground || passenger)));
 if (shots) fs.mkdirSync(shots, {recursive:true});
 const browser = await (wk ? webkit.launch() : chromium.launch({args:
-  process.platform === 'darwin' ? ['--use-angle=metal','--enable-gpu','--ignore-gpu-blocklist'] : []}));
+  process.platform === 'darwin' ? ['--mute-audio', '--use-angle=metal','--enable-gpu','--ignore-gpu-blocklist'] : []}));
 const viewport = phone ? {width:568,height:320} : {width:1440,height:810};
-const page = await browser.newPage({viewport, hasTouch:phone, isMobile:phone, deviceScaleFactor:1});
+const page = await newSilentPage(browser, {viewport, hasTouch:phone, isMobile:phone, deviceScaleFactor:1});
 const errors = [], loaded = [];
 page.setDefaultTimeout(45000);
 page.on('pageerror', e => errors.push(String(e)));

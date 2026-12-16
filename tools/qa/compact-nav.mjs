@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // node tools/serve.mjs 8000 --loopback
 // node tools/qa/compact-nav.mjs http://127.0.0.1:8000/ [--webkit]
+import { newSilentPage } from './silent-page.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 
@@ -50,7 +51,7 @@ try {
   for (const aircraft of ['a320neo', 'f16']) {
     // The A320 has a tutorial card. The F16's extra buttons can push GÖREV below the top row.
     const tutorial = aircraft === 'a320neo';
-    const page = await browser.newPage({ viewport: sizes[0], isMobile: true, hasTouch: true });
+    const page = await newSilentPage(browser, { viewport: sizes[0], isMobile: true, hasTouch: true });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript((tutorial) => localStorage.setItem('gokyuzu.settings',

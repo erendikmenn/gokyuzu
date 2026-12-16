@@ -1,6 +1,7 @@
 // QA flight-test harness: launches the game in Chromium (real GPU) or WebKit, samples __game state in the page every
 // 250 ms, logs frame times with an independent rAF loop, and offers keyboard helpers + a simple "player" autopilot
 // that flies with the same keys a person would press.
+import { newSilentPage } from './silent-page.mjs';
 import { chromium, webkit } from 'playwright';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,8 +15,8 @@ export const BASE = 'http://localhost:5173/';
 export async function launch({ engine = 'chromium', width = 1440, height = 900, dpr = 1 } = {}) {
   const browser = engine === 'webkit'
     ? await webkit.launch()
-    : await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] });
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
+    : await chromium.launch({ args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--autoplay-policy=no-user-gesture-required'] });
+  const page = await newSilentPage(browser, { viewport: { width, height }, deviceScaleFactor: dpr });
   const log = { errors: [], warnings: [], console: [], ready: null };
   page.on('console', (m) => {
     const t = m.text();

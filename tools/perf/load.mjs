@@ -16,6 +16,7 @@
 // Runs: cold (empty profile), warm (same profile again), expired (same profile after the server's --expire copies ran out).
 // Per run also: the shader programs linked after the first playable frame (three.js program names = material names),
 // the game's pre-warm breakdown (state.prewarmInfo) and long tasks before / after the first playable frame.
+import { newSilentPage } from '../qa/silent-page.mjs';
 import { chromium, firefox, webkit } from 'playwright';
 import fs from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -125,7 +126,7 @@ async function setShape(net) {
 }
 
 async function flow(context, net, label) {
-  const page = await context.newPage();
+  const page = await newSilentPage(context);
   const errors = [];
   page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/GL Driver Message|GPU stall/.test(m.text())) errors.push(m.text().slice(0, 300)); });

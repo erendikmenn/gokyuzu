@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // node tools/qa/touch-airliner.mjs http://127.0.0.1:8000/ [--webkit]
 // Project the actual pilot screens. A button can cover the 3D instruments without intersecting another DOM node.
+import { newSilentPage } from './silent-page.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 
@@ -77,7 +78,7 @@ function inspect() {
 try {
   const failures = [];
   for (const aircraft of ['b737', 'a320neo']) {
-    const page = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+    const page = await newSilentPage(browser, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
     page.on('pageerror', e => failures.push(e.message));
     await page.addInitScript(() => localStorage.setItem('gokyuzu.settings',
       JSON.stringify({ tutorial: false, assist: true, muted: true, radio: 'off' })));

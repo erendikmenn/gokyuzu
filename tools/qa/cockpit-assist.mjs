@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // node tools/serve.mjs 8000 --loopback
 // node tools/qa/cockpit-assist.mjs http://127.0.0.1:8000/ [--webkit]
+import { newSilentPage } from './silent-page.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 
@@ -35,7 +36,7 @@ async function check(page, route) {
 
 try {
   for (const aircraft of ['f35', 'kaan', 'a320neo']) {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 810 } });
+    const page = await newSilentPage(browser, { viewport: { width: 1440, height: 810 } });
     const errors = [], route = aircraft !== 'f35';
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript((tutorial) => localStorage.setItem('gokyuzu.settings',

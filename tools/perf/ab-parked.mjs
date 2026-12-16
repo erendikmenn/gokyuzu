@@ -14,6 +14,7 @@
 //          [--gl mem  (GL-level GPU bytes per variant after settling)]
 //          [--preset high] [--rounds 5] [--ms 3000] [--size 2560x1440] [--aircraft f16] [--tag name] [--shots]
 //          [--settle-draws MS  (also wait until the main-pass draw calls of the last MS agree within 2 %, see lib.mjs settle)]
+import { newSilentPage } from '../qa/silent-page.mjs';
 import { launch, openGame, attach, setPose, settle, measure, save, arg, flag, OUT, sleep, gpuBusy } from './lib.mjs';
 import { PATCHES } from './patches.mjs';
 import { median } from './ab-stats.mjs';
@@ -41,7 +42,7 @@ const { browser } = await launch({ width, height, gl: 'off' });   // only for th
 const pages = [];
 for (const v of variants) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
-  const page = await ctx.newPage();
+  const page = await newSilentPage(ctx);
   const probe = fs.readFileSync(new URL('./probe.js', import.meta.url), 'utf8');
   await page.addInitScript(({ probe, gl }) => { window.__PERF_CFG = { gl, clock: 'real' }; try { localStorage.setItem('gokyuzu.settings', JSON.stringify({ tutorial: false })); } catch {} (0, eval)(probe); }, { probe, gl: arg('--gl', 'light') });
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));

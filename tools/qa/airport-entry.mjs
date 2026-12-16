@@ -1,6 +1,7 @@
 // Reproduce a streaming pause on the İstanbul to Ankara departure, without
 // waiting two minutes for the turn. Local source or bundled staging preview.
 // node tools/qa/airport-entry.mjs http://127.0.0.1:8000/ [--webkit] [--night] [--rear] [--max-switch-ms 100]
+import { newSilentPage } from './silent-page.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 
@@ -15,7 +16,7 @@ assert.ok(maxSwitch > 0, 'positive --max-switch-ms required');
 const browser = await engine.launch(engine === chromium ? { args: ['--mute-audio', '--enable-gpu'] } : {});
 try {
   for (const aircraft of ['a320neo', 'b737']) {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 810 } });
+    const page = await newSilentPage(browser, { viewport: { width: 1440, height: 810 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('response', r => { if (r.status() >= 400) errors.push(r.status()); });

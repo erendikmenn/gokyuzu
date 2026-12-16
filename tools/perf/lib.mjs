@@ -4,6 +4,7 @@
 //
 // Environment: PERF_BASE (default http://localhost:5195/ = a clean worktree served by tools/serve.mjs; the shared dev
 // server is http://localhost:5173/), PERF_OUT (results; default <tmpdir>/gokyuzu-perf).
+import { newSilentPage } from '../qa/silent-page.mjs';
 import { chromium, webkit } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,7 +46,7 @@ export async function launch(opts = {}) {
   if (opts.isMobile && engine === 'chromium') ctxOpts.isMobile = true;
   if (opts.userAgent) ctxOpts.userAgent = opts.userAgent;
   const context = await browser.newContext(ctxOpts);
-  const page = await context.newPage();
+  const page = await newSilentPage(context);
   const log = { errors: [], warnings: [], console: [], ready: null, http: [] };
   page.on('console', (m) => {
     const t = m.text();

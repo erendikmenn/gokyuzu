@@ -1,5 +1,6 @@
 // node tools/qa/clear-sky.mjs http://127.0.0.1:5173/ [--webkit]
 // Render both branches. An unbound sky uniform fails only on the GPU at night.
+import { newSilentPage } from './silent-page.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 import { openGame } from '../perf/lib.mjs';
@@ -12,7 +13,7 @@ const browser = process.argv.includes('--webkit')
 try {
   for (const [map, spawn] of [['tr', 'TR-AIR-ANK'], ['ist', 'IST-AIR-LTFJ-FINAL'], ['sf', 'KSFO-28R']]) {
     for (const night of [0, 1]) {
-      const page = await browser.newPage({ viewport:{width:960, height:540} });
+      const page = await newSilentPage(browser, { viewport:{width:960, height:540} });
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
       page.on('console', m => {

@@ -1,5 +1,6 @@
 // Keep the pilot in control during a first-person model download outage.
 // Use a local build, e.g. node tools/qa/cockpit-recovery.mjs http://127.0.0.1:8000/ [--webkit]
+import { newSilentPage } from './silent-page.mjs';
 import assert from 'node:assert/strict';
 import { chromium, webkit, devices } from 'playwright';
 import { openGame } from '../perf/lib.mjs';
@@ -9,7 +10,7 @@ assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
 const safari = process.argv.includes('--webkit');
 const browser = safari ? await webkit.launch() : await chromium.launch({ args: ['--mute-audio', '--enable-gpu'] });
 async function verify(aircraft, mode) {
-  const page = await browser.newPage({ ...devices['iPhone 13'], viewport: { width: 844, height: 390 }, deviceScaleFactor: 1 });
+  const page = await newSilentPage(browser, { ...devices['iPhone 13'], viewport: { width: 844, height: 390 }, deviceScaleFactor: 1 });
   const errors = [];
   let hits = 0, retryAt = 0, recoveredAt = 0, release;
   const swapping = mode === 'swap' || mode === 'swap-away';

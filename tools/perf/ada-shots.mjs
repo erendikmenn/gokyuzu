@@ -6,6 +6,7 @@
 //   node tools/perf/ada-shots.mjs --out <dir> [--page ada.html | ada-gpu.html] [--extra '&renderer=webgl2n']
 //        [--base http://localhost:5177/] [--width 1280 --height 720] [--only fields,coast] [--hide ada-water,ada-sky]
 // --hide: hide the meshes whose material carries that userData.nodeKey (a debugging aid for one layer at a time)
+import { newSilentPage } from '../qa/silent-page.mjs';
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,7 +33,7 @@ const evalJs = arg('--eval', '');   // (debugging: a statement run in the page o
 fs.mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({ args: [...GPU_ARGS, '--enable-unsafe-webgpu'] });
-const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+const page = await newSilentPage(browser, { viewport: { width, height }, deviceScaleFactor: 1 });
 const log = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning' || m.type() === 'info') log.push(`[${m.type()}] ${m.text().slice(0, 300)}`); });
 page.on('pageerror', (e) => log.push(`[pageerror] ${e.message}`));

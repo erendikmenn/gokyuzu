@@ -1,5 +1,6 @@
 // Verify a fresh WebGL 2 probe after a user-requested retry. Run against
 // a local server: node tools/qa/graphics-recovery.mjs http://127.0.0.1:8000/
+import { newSilentPage } from './silent-page.mjs';
 import { strict as assert } from 'node:assert';
 import { chromium, webkit } from 'playwright';
 
@@ -10,7 +11,7 @@ site.search = new URLSearchParams({ map: 'tr', aircraft: 'a320neo', spawn: 'TR-A
 for (const [engine, width, height] of [[chromium, 1280, 720], [webkit, 390, 844]]) {
   const browser = await engine.launch(engine === chromium ? { args: ['--mute-audio', '--enable-gpu'] } : {});
   try {
-    const page = await browser.newPage({ viewport: { width, height } });
+    const page = await newSilentPage(browser, { viewport: { width, height } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
