@@ -221,8 +221,8 @@ function exhaust(node, nozzle) {
 export function createAirshowRig(scene, {
   id, bounds, axes = {}, noseRadius = .32, mainRadius = .45, canopyAngle = -.65,
   nozzle = { radius: .515, throat: .5, depth: .6 },
-  // Travel in radians. With `wells` the legs swing forward and stay in sight until the doors have shut.
-  gear = { nose: 1.56, main: 1.56, noseDoor: 1.43, mainDoor: 1.48, wells: false },
+  // Travel in radians. The legs swing forward into their wells before the doors move.
+  gear = { nose: 1.53, main: 1.78, noseDoor: 1.75, mainDoor: 1.85 },
 } = {}) {
   const object = new THREE.Group();
   object.name = id + '_rig';
@@ -264,15 +264,14 @@ export function createAirshowRig(scene, {
   const wheels = ['nose', 'main_L', 'main_R'].map((name, i) => {
     const group = node('gear_' + name);
     const wheel = node('wheel_' + name);
-    const swing = hinge('gear_' + name, gear.wells ? X : i ? [0, 0, i === 1 ? 1 : -1] : [-1, 0, 0]);
-    const travel = i ? gear.main : gear.nose;
+    const swing = hinge('gear_' + name), travel = i ? gear.main : gear.nose;
     const spin = hinge('wheel_' + name);
     const restY = wheel?.position.y, radius = i ? mainRadius : noseRadius;
     let angle = 0;
     return (dt, v, extension, open) => {
-      const shown = gear.wells ? open : extension > 0;
-      if (group) group.visible = shown;
-      if (!shown) return;
+      // Stowed gear stays in sight until the doors have shut over it.
+      if (group) group.visible = open;
+      if (!open) return;
       swing((1 - extension) * travel);
       if (wheel) {
         angle = (angle - dt * (v.wheelSpeed || 0) / radius) % (2 * Math.PI);

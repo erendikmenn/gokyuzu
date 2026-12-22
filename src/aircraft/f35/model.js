@@ -17,8 +17,11 @@ export function createRig(scene) {
     id: spec.id,
     bounds: { length, span, height, radius: 8.22 },
     mainRadius: .393, noseRadius: .277,
+    gear: { nose: 1.545, main: 1.744, noseDoor: 1.75, mainDoor: 1.85 },
     nozzle: { radius: .51, throat: .58, depth: .72 },
     axes: {
+      // The belly rises towards the nose, and the door hinges with it.
+      gear_door_nose_L: [0, .134, -1], gear_door_nose_R: [0, -.134, 1],
       ctl_lef_L: [1, 0, -.73], ctl_lef_R: [1, 0, .73],
       ctl_aileron_L: [1, 0, -.15], ctl_aileron_R: [1, 0, .15],
       ctl_flaperon_L: [1, 0, -.15], ctl_flaperon_R: [1, 0, .15],

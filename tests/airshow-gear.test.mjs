@@ -7,7 +7,7 @@ import { Group, Vector3 } from 'three';
 import { loadAircraftDefinition } from '../src/aircraft/registry.js';
 import { glbJson, nodePositions } from '../tools/assets/lib/glb-contacts.mjs';
 
-for (const id of ['kaan']) {
+for (const id of ['kaan', 'f35']) {
   const { model, createRig } = await loadAircraftDefinition(id);
   const file = fileURLToPath(model.url);
   if (!fs.existsSync(file)) continue;

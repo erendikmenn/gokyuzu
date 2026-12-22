@@ -1,4 +1,6 @@
 import { tyre, aviator } from '../lib/airshow-trim.mjs';
+import { cut, door, level, well } from '../lib/airframe-bay.mjs';
+import { doorOutlines, plain } from './livery.mjs';
 import { eye, back } from './body.mjs';
 
 const black = '#191b22', nickel = '#90959b', fog = '#aab1b8', steel = '#444957';
@@ -91,55 +93,78 @@ export function cabin(a) {
   }
 }
 
+// The legs swing forward about the X axis through their hip (see model.js) and
+// stow inside the door outlines.
+const roof = { nose:.1, main:.09 };
+const mirror = outline => outline.map(([x,z])=>[-x,z]);
+
+function bays(a) {
+  const hull=a.root, doors=[];
+  for (const s of [-1,1]) for (const name of ['nose','main']) {
+    const outline=s<0?mirror(doorOutlines[name]):doorOutlines[name], main=name==='main';
+    // The wing root reaches into the main wells. Nothing shows it from outside.
+    if (main) cut(hull,'solid',outline,{top:.12});
+    const skin=cut(hull,'skin',outline,{top:.12,sheet:main?-.7:-.4});
+    const y=level(skin), [x,z0]=outline[0], z=(z0+outline[1][1])/2;
+    const cover=a.node('gear_door_'+name+(s<0?'_L':'_R'),[x,y(x,z),z]);
+    door(a,cover,'skin',skin,outline,{plain,thick:.026,frames:main?5:4,rim:'#6d747d',inside:'#dfe3e0'});
+    if (main) well(a,hull,'solid',outline,y,{roof:roof.main,tint:'#d5d8d5',frame:'#b4bab9'});
+    else doors.push(y);
+  }
+  const half=doorOutlines.nose;
+  well(a,hull,'solid',[...half.slice(0,3),...mirror(half).slice(0,2).reverse(),half[3]],
+    (x,z)=>doors[x<0?0:1](x,z),{roof:roof.nose,tint:'#d5d8d5',frame:'#b4bab9'});
+}
+
 // Compact custom supports for the shared game wheels. Each entire moving leg is
 // grouped into a single rigid draw, including the small fittings.
 export function wheels(a) {
+  bays(a);
   for(const s of [0,-1,1]) {
     const main=!!s, end=main?(s<0?'main_L':'main_R'):'nose';
     const x=s*1.384,z=main?1.245:-4.62,base=-2.08;
-    const radius=main?.393:.277;
-    const hip=[s*.994,-.642,main?1.312:-4.212];
-    const hub=[x,base+radius,z], collar=[s*1.14,-1.375,z+.05];
+    const radius=main?.393:.277, half=main?.14:.089;
+    const lx=s*1.13, hip=[lx,main?-.66:-.642,main?1.40:-4.212];
+    const hub=[x,base+radius,z];
     a.node('contact_'+end,[x,base,z]);
     const root=a.node('gear_'+end,hip);
     const pivot=main?root:a.node('gear_nose_steer',hip,root);
     const wheel=a.node('wheel_'+end,hub,pivot);
-    tyre(a,wheel,hub,radius,main?.14:.089);
-    const tube=(p,q,r,color=fog)=>a.rod(pivot,'solid',color,p,q,r,{sides:14});
-    tube(hip,collar,.084,'#cdcfcc');
-    const p = [collar[0],collar[1]+.168,collar[2]+.047];
-    tube([s*.969,-.786,z+.7],p,.042);
-    tube(p,[collar[0],-1.484,z],.053,nickel);
-    tube([s*1.077,-1.038,z-.034],p,.05,steel);
-    tube([x-.184,hub[1],z],[x+.184,hub[1],z],.044,steel);
-    for(let j=0;j<3;j++) {
-      const y=collar[1]+.043*j;
-      tube([collar[0],y,collar[2]],[collar[0],y+.027,collar[2]],.096,j===1?steel:fog);
+    tyre(a,wheel,hub,radius,half);
+    const tube=(p,q,r,color=fog,sides=14)=>a.rod(pivot,'solid',color,p,q,r,{sides});
+    // Along the leg from the hip (0) to axle height (1), `ahead` in front of it.
+    const foot=[lx,main?hub[1]:-1.45,z];
+    const leg=(t,ahead=0,out=0)=>[lx+out,hip[1]+t*(foot[1]-hip[1]),hip[2]+t*(foot[2]-hip[2])-ahead];
+    const wide=main?.08:.16, front=main?.24:.27;
+    // The trunnion lies on the hinge axis, so its ends stay put.
+    tube(leg(0,0,-wide),leg(0,0,main?.14:wide),.056,steel);
+    tube(leg(0),leg(.62),.076,'#dfe1de',18);
+    tube(leg(.62),leg(.665),.086,steel,18);
+    tube(leg(.665),leg(1),.05,'#c6cbcd',16);
+    for(const t of [.14,.36,.55]) tube(leg(t),leg(t+.026),.084,t===.36?steel:fog,16);
+    // Folding drag brace, retraction jack and torque links.
+    tube(leg(.55,.055),leg(.28,front),.03,'#dfe1de');
+    tube(leg(.28,front),leg(.05,front*1.5),.034);
+    tube(leg(.28,front,-.045),leg(.28,front,.045),.027,steel,10);
+    tube(leg(.18,.05),leg(.33,front*.8),.018,'#d9dcdc',8);
+    for(const t of [.59,.93]) tube(leg(t,.045),leg(.76,.15),.025,nickel,8);
+    tube(leg(.76,.15,-.04),leg(.76,.15,.04),.022,steel,8);
+    a.cable(pivot,'solid','#303543',[leg(.05,.03,-.082),leg(.35,.02,-.094),leg(.62,.05,-.09),leg(.8,.09,-.065),leg(.97,.03,-.055)],.012,{sides:6});
+    if (main) {
+      tube([lx-s*.07,hub[1],z],[x+s*(half+.02),hub[1],z],.047,steel);
+      // Brake stack between the leg and the rim.
+      tube([lx+s*.06,hub[1],z],[x-s*.09,hub[1],z],radius*.4,'#5b6168',20);
+      tube([lx+s*.066,hub[1],z],[lx+s*.08,hub[1],z],radius*.47,'#8d9398',20);
+      tube(leg(.94,-.068),leg(.72,-.068),.02,nickel,8);
+    } else {
+      tube([-half-.055,hub[1],z],[half+.055,hub[1],z],.036,steel);
+      for(const l of [-1,1]) {
+        tube(foot,[l*.125,-1.56,z],.038,'#dfe1de');
+        tube([l*.125,-1.56,z],[l*.125,hub[1],z],.035,'#dfe1de');
+      }
+      tube(leg(.5,.045),leg(.5,.17),.094,steel,20);
+      tube(leg(.5,.17),leg(.5,.195),.078,'#ececd6',20);
+      a.node('light_landing',leg(.5,.21),pivot);
     }
-    const fork=main?[s]:[-1,1];
-    for(const side of fork) {
-      const foot=[main?s*1.14:side*.146,hub[1],z];
-      const joint=[foot[0],-1.49,z];
-      tube(collar,joint,main?.072:.042);
-      tube(joint,foot,main?.068:.047,'#c1c5c8');
-      tube(foot,hub,.047);
-      tube([foot[0],-1.49,z-.018],[s*.89,main?-.8:-.413,z-.618],.032);
-    }
-    a.cable(pivot,'solid','#303543',[hip,[collar[0]+.107,-1.097,z+.07],[collar[0]+.09,-1.35,z+.159],
-      [collar[0]+.069,-1.46,z],[collar[0],hub[1]+.016,z]],.013,{sides:6});
-    if (!main) {
-      tube([0,-1.212,z+.116],[0,-1.212,z-.072],.114,steel);
-      tube([0,-1.212,z-.078],[0,-1.212,z-.105],.088,'#ececd6');
-      a.node('light_landing',[0,-1.212,z-.134],pivot);
-    }
-  }
-  for (const s of [-1,1]) for (const main of [true,false]) {
-    const p=[s*(main?1.433:.353),main?-.812:-.629,main?1.255:-4.552];
-    const cover=a.node('gear_door_'+(main?'main_':'nose_')+(s<0?'L':'R'),p);
-    const w=main?.567:.31, l=main?1.441:1.293;
-    const q=[p[0]-s*w*.5,p[1],p[2]];
-    a.box(cover,'solid','#585d69',q,[w,.057,l],{radius:.021});
-    a.box(cover,'solid','#b7bdbd',[q[0],q[1]+.029,q[2]],[w*.883,.032,l*.933]);
-    for(const dz of [-.436,0,.436]) a.box(cover,'solid',nickel,[q[0],q[1]+.05,q[2]+dz],[w*.79,.023,.044]);
   }
 }

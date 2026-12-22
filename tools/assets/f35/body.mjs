@@ -61,6 +61,17 @@ function under(z, s, t) {
   return [s*x,blend(y,base,Math.sin(a)**blend(1.62,1,smooth((z-1)/5.1))),z];
 }
 
+// Texture position of a point on the flat belly: the fuselage in front of the
+// intakes, the cheek panels beside the wells behind them.
+export function bellyUV(x, z) {
+  if (z < -2.9) {
+    const t = Math.acos(Math.min(1,x/section(body,z)[1])**(1/.82))*2/PI;
+    return coords('side',(z+8.14)/14.65,blend(.48,1,t));
+  }
+  const outer = section(cheeks,z)[1]-.26;
+  return coords('pod',(z+2.93)/9.82,blend(cheekLines[4],cheekLines[5],(outer-x)/(outer-.646)));
+}
+
 function spine(a, s) {
   const vmap = (lo,hi) => (u,v) => coords('side',u,blend(lo,hi,v));
   const uZ = i => {
@@ -135,23 +146,26 @@ function glazing(a) {
   a.node('eye_pilot',eye);
 }
 
+// Fore-aft, half width, crease height, belly and crown.
+const cheeks = [
+  [-2.93,1.797,.348,-.576,.702],
+  [-2.57,1.828,.360,-.658,.713],
+  [-1.63,1.845,.360,-.793,.731],
+  [-.17,1.907,.324,-.873,.706],
+  [1.54,1.900,.288,-.801,.680],
+  [3.08,1.866,.245,-.675,.602],
+  [4.42,1.828,.185,-.419,.502],
+  [5.35,1.813,.139,-.241,.337],
+  [6.29,1.779,.080,-.136,.180],
+  [6.89,1.649,.041,-.036,.075],
+];
+const cheekLines=[0,.21,.43,.657,.83,.98,1];
+
 // Sculpted cheeks widen out from the cockpit, then narrow back into the
 // shoulders beside the circular exhaust. A dark recessed face sits inside each lip.
 function cheek(a,s) {
-  const rows = [
-    [-2.93,1.797,.348,-.576,.702],
-    [-2.57,1.828,.360,-.658,.713],
-    [-1.63,1.845,.360,-.793,.731],
-    [-.17,1.907,.324,-.873,.706],
-    [1.54,1.900,.288,-.801,.680],
-    [3.08,1.866,.245,-.675,.602],
-    [4.42,1.828,.185,-.419,.502],
-    [5.35,1.813,.139,-.241,.337],
-    [6.29,1.779,.080,-.136,.180],
-    [6.89,1.649,.041,-.036,.075],
-  ];
   function surface(u, v, band) {
-    const [z,w,y,b,h] = section(rows,blend(-2.93,6.89,u));
+    const [z,w,y,b,h] = section(cheeks,blend(-2.93,6.89,u));
     const stretch = 1-smooth(u*5);
     const [x0,y0] = back(Math.min(z,6.5),1,.39);
     const fade = smooth((z-4.65)/1.9);
@@ -172,11 +186,10 @@ function cheek(a,s) {
     p[0] *= s;
     return p;
   }
-  const lines=[0,.21,.43,.657,.83,.98,1];
   for (let j=0;j<6;j++) {
     const patch = (u,v)=>surface(u,v,j);
     a.grid(null,'skin',pal('#ffffff',[.91,.99,.87,.817,.846,.76][j]),46,5,patch,
-      {reverse:s<0,uv:(u,v)=>coords('pod',u,blend(lines[j],lines[j+1],v))});
+      {reverse:s<0,uv:(u,v)=>coords('pod',u,blend(cheekLines[j],cheekLines[j+1],v))});
     for (const aft of [false,true]) {
       const u = +aft;
       const inner = [s*(aft?1.29:1.385),aft?.04:-.063,aft?6.37:-2.4];

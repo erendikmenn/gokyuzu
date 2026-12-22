@@ -30,6 +30,10 @@ cuts the stand-in shown until the full model has arrived from the same
 exterior, with a 1K skin and working landing gear. The full model shares a single painted
 atlas between all moving surfaces and has a separate pilot and tyres.
 
+`lib/airframe-bay.mjs` cuts the wheel wells out of the finished belly and turns the
+cut pieces into the doors. Their outlines are in `livery.mjs`, which also paints
+the gaps.
+
 ## Gallery
 
 Run `blender -b -t 8 --python-exit-code 1 -P blender/aircraft/airshow/render.py -- f35`

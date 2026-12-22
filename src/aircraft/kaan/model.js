@@ -26,7 +26,7 @@ export function createRig(scene) {
     id: spec.id,
     bounds: { length, span, height, radius: 12.44 },
     mainRadius: .455, noseRadius: .314,
-    gear: { nose: 1.524, main: 1.815, noseDoor: 1.75, mainDoor: 1.85, wells: true },
+    gear: { nose: 1.524, main: 1.815, noseDoor: 1.75, mainDoor: 1.85 },
     nozzle: { radius: .585, throat: .5, depth: .66 },
     axes: {
       ctl_lef_L: [1, 0, -1.03], ctl_lef_R: [1, 0, 1.03],

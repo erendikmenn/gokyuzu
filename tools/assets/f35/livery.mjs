@@ -1,6 +1,7 @@
 // "Ayaz", a fictional display-team livery. All badges, markings and surface
 // decoration are drawn here. The shared atlas is used by every moving surface.
 import { svgPng } from '../lib/airframe.mjs';
+import { bellyUV } from './body.mjs';
 
 const boxes = {
   side:[0,0,2048,580], pod:[0,580,1230,428], wing:[0,1008,1230,1040],
@@ -11,6 +12,22 @@ export function coords(name,u,v) {
   const [x,y,w,h] = boxes[name];
   return [(x+7+(w-14)*u)/2048,(y+7+(h-14)*v)/2048];
 }
+// Starboard wheel well doors (x, z), hinged on their first edge. trim.mjs cuts them out.
+export const doorOutlines = {
+  nose:[[.23,-5.70],[.23,-4.13],[0,-4.05],[0,-5.80]],
+  main:[[1.60,-.05],[1.60,1.46],[1.32,1.56],[1.00,1.49],[1.00,-.08],[1.32,-.19]],
+};
+// Their gaps, painted along the belly. Both sides share the pixels.
+const doorGaps = () => Object.values(doorOutlines).map(outline=>{
+  const points = outline.flatMap(([x,z],i)=>{
+    const [X,Z]=outline[(i+1)%outline.length];
+    return Array.from({length:8},(_,k)=>bellyUV(x+(X-x)*k/8,z+(Z-z)*k/8).map(t=>(t*2048).toFixed(1)).join(' '));
+  });
+  return `<path d="M${points.join('L')}Z" fill="none" stroke="#8b929c" stroke-width="3.4" opacity=".6"/>
+    <path d="M${points.join('L')}Z" fill="none" stroke="#2f3843" stroke-width="1.7" opacity=".95"/>`;
+}).join('');
+// A white spot in the gutter between the tiles, for vertex-coloured parts drawn with the skin.
+export const plain = [1230/2048,1226/2048];
 const repeat = (n,f) => Array.from({length:n},(_,i)=>f(i)).join('');
 const seam = (d,w=3) => `<path d="${d}" fill="none" stroke="#89909b" stroke-width="${w+4}" opacity=".52"/>
   <path d="${d}" fill="none" stroke="#414a55" stroke-width="${w*.63}" opacity=".87"/>`;
@@ -79,5 +96,5 @@ export async function airshowFinish() {
     <defs><linearGradient id="shade" x2="0" y2="1"><stop offset="0" stop-color="#757b87"/>
       <stop offset=".51" stop-color="#656d77"/><stop offset="1" stop-color="#515966"/></linearGradient></defs>
     ${Object.entries(boxes).map(([key,[x,y,w,h]])=>`<svg x="${x}" y="${y}" width="${w}" height="${h}" overflow="hidden">
-      <rect width="100%" height="100%" fill="url(#shade)"/>${patches[key]}</svg>`).join('')}</svg>`);
+      <rect width="100%" height="100%" fill="url(#shade)"/>${patches[key]}</svg>`).join('')}${doorGaps()}<rect x="1224" y="1220" width="12" height="12" fill="#f4f5f0"/></svg>`);
 }
