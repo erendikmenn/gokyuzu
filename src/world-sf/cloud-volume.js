@@ -36,7 +36,8 @@ vec3 boxCoord(vec3 p, float size) { return vec3(p.xz / size, (p.y - ${FLOOR.toFi
 /** How deep inside a level's filled part a place lies, 1 = well inside, 0 = at its edge. */
 float inBox(vec3 p, int l, float size) { vec4 b = uBox[l]; vec2 e = min(p.xz - b.xy, b.zw - p.xz) / (size * 0.09); return min(e.x, e.y); }
 int levelAt(vec3 p, float dither) { return inBox(p, 0, BOX.x) > dither ? 0 : inBox(p, 1, BOX.y) > dither ? 1 : 2; }
-// (8 bits a channel: distance -660 .. 540 m, clear distance 0 .. LEVELS[].clear; the depth towards the sun as 1 - exp(-depth / 12))
+// (8 bits a channel: distance -660 .. 540 m, clear distance 0 .. LEVELS[].clear; the depth towards the sun as sqrt(depth / 66). Each voxel
+// is rounded up or down by chance (grain): rounded alike, a slow change would show as lines across the whole inside of a cloud)
 vec4 bodyOf(vec3 p, int l) {
   vec4 m;
   if (l == 0) m = textureLod(tBody0, boxCoord(p, BOX.x), 0.0);
@@ -61,7 +62,7 @@ float toDeck(float h, float up) {
 }
 vec4 lightOf(vec3 p, int l) {
   vec4 m = l == 0 ? textureLod(tLight0, boxCoord(p, BOX.x), 0.0) : l == 1 ? textureLod(tLight1, boxCoord(p, BOX.y), 0.0) : textureLod(tLight2, boxCoord(p, BOX.z), 0.0);
-  return vec4(-12.0 * log(max(1.0 - m.x, 0.004)), m.yzw);
+  return vec4(m.x * m.x * 66.0, m.yzw);
 }
 vec4 lightAt(vec3 p) {
   float e = inBox(p, 0, BOX.x); int l = 0;
@@ -72,6 +73,9 @@ vec4 lightAt(vec3 p) {
 }
 `;
 
+const GRAIN_GLSL = /* glsl */`
+vec4 grain(vec3 p) { uvec3 v = uvec3(p) * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return (vec4(vec3(v) / 4294967295.0, 0.5) - 0.5) / 255.0; }
+`;
 const V = 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
 export function createCloudVolume({ stage, field, sunDir }) {
@@ -129,6 +133,7 @@ export function createCloudVolume({ stage, field, sunDir }) {
     vertexShader: V,
     fragmentShader: /* glsl */`
       precision highp float; precision highp int; uniform sampler2D tSums; uniform float uH, uClear; uniform vec4 uAt; uniform vec2 uFrom; uniform vec4 uDeck[2]; uniform vec2 uDeckLook[2]; out vec4 outColor;
+      ${GRAIN_GLSL}
       ${PATCH_GLSL}
       void main() {
         vec2 px = gl_FragCoord.xy - uFrom, at = uAt.xy + px * uAt.z;     // the voxel's place in the world
@@ -144,7 +149,7 @@ export function createCloudVolume({ stage, field, sunDir }) {
           s.rgb += vec3(w, w * uDeckLook[i].x, w * uDeckLook[i].y); if (uH > D.x - ${(130 + 2 * STEP_UP).toFixed(1)} && uH < D.x + D.y * 1.5 + ${(130 + 2 * STEP_UP).toFixed(1)}) s.a = max(s.a, 1.0 - max(-v * 5500.0, 0.0) / uClear);   // (above and below it the ray itself finds the sheet: toDeck)
         }
         float w = max(s.x, 1e-9);
-        outColor = clamp(vec4((-${SOFT.toFixed(1)} * log(s.x + 0.0028) + 660.0) / 1200.0, 1.0 - s.a, s.y / w, s.z / w), 0.0, 1.0);
+        outColor = grain(vec3(gl_FragCoord.xy, uH)) + clamp(vec4((-${SOFT.toFixed(1)} * log(s.x + 0.0028) + 660.0) / 1200.0, 1.0 - s.a, s.y / w, s.z / w), 0.0, 1.0);
       }`,
   });
 
@@ -155,14 +160,24 @@ export function createCloudVolume({ stage, field, sunDir }) {
     vertexShader: V,
     fragmentShader: /* glsl */`
       precision highp float; precision highp int; uniform float uH, uFirst; uniform vec4 uAt; uniform vec2 uFrom; uniform vec3 uSunDir; out vec4 outColor;
+      ${GRAIN_GLSL}
       ${VOLUME_GLSL}
-      float thick(vec3 p) { vec4 m = bodyOf(p, levelAt(p, 0.0)); return (1.0 - smoothstep(-190.0, -20.0, m.x + m.w * 60.0)) * mix(0.030, 0.006, m.z); }
-      float along(vec3 p, vec3 d, float first, float grow, int n) { float t = first * 0.5, s = first, od = 0.0; for (int i = 0; i < n; i++) { od += thick(p + d * t) * s; t += s * 0.5; s *= grow; t += s * 0.5; } return od; }
+      /** Optical depth from p along d: clear air is crossed at once, bodies in steps that grow with the distance. */
+      float along(vec3 p, vec3 d, float first, float grow, int n) {
+        float t = first * 0.5, od = 0.0;
+        for (int i = 0; i < n; i++) {
+          vec3 q = p + d * t; if (q.y > ${(FLOOR + SLICES * STEP_UP).toFixed(1)} || q.y < ${FLOOR.toFixed(1)} || od > 66.0) break;
+          vec4 m = bodyOf(q, levelAt(q, 0.0)); float s = max(first, t * grow);
+          if (m.x > 0.0) { t += max(max(m.x, m.y - 150.0), s * 0.5); continue; }
+          od += (1.0 - smoothstep(-190.0, -20.0, m.x + m.w * 60.0)) * mix(0.030, 0.006, m.z) * s; t += s;
+        }
+        return od;
+      }
       void main() {
         vec2 at = uAt.xy + (gl_FragCoord.xy - uFrom) * uAt.z; vec3 p = vec3(at.x, uH, at.y);
-        float sky = exp(-0.55 * along(p, vec3(0.0, 1.0, 0.0), uFirst * 1.5, 1.6, 7)) * 0.36;
-        for (int i = 0; i < 4; i++) { vec2 a = i == 0 ? vec2(1, 0) : i == 1 ? vec2(0, 1) : i == 2 ? vec2(-1, 0) : vec2(0, -1); sky += exp(-0.55 * along(p, normalize(vec3(a.x, 0.62, a.y)), uFirst * 1.5, 1.6, 6)) * 0.16; }
-        outColor = vec4(1.0 - exp(-along(p, uSunDir, uFirst, 1.26, 20) / 12.0), sky, exp(-0.55 * along(p, vec3(0.0, -1.0, 0.0), uFirst * 1.5, 1.6, 6)), 1.0);
+        float sky = exp(-0.55 * along(p, vec3(0.0, 1.0, 0.0), uFirst * 1.5, 0.4, 10)) * 0.36;
+        for (int i = 0; i < 4; i++) { vec2 a = i == 0 ? vec2(1, 0) : i == 1 ? vec2(0, 1) : i == 2 ? vec2(-1, 0) : vec2(0, -1); sky += exp(-0.55 * along(p, normalize(vec3(a.x, 0.62, a.y)), uFirst * 1.5, 0.4, 9)) * 0.16; }
+        outColor = grain(vec3(gl_FragCoord.xy, uH)) + vec4(sqrt(min(along(p, uSunDir, uFirst, 0.07, 56) / 66.0, 1.0)), sky, exp(-0.55 * along(p, vec3(0.0, -1.0, 0.0), uFirst * 1.5, 0.4, 9)), 1.0);
       }`,
   });
 

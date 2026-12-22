@@ -95,7 +95,10 @@ function puffsOf(cell, rnd, wind) {
     // the anvil: the crown widens into a thick sheet of ice, and long streaks of it blow out ahead, fanning a little
     const reach = r * (2.6 + 1.4 * rnd()), ice = (ax, up, az, long, thick, wide, c, d, wisp) => add(ax, crown + up, az, long, thick, wide, { c, s: d, base: -1e5, wisp, size: 1 });
     for (let k = 0; k < 6; k++) { const [a, b, s] = turn(), q = r * (0.34 + 0.16 * rnd()); ice(x + wind.x * lean + a * s * r * 0.55, -620 + 260 * rnd(), z + wind.z * lean + b * s * r * 0.55, q, 700, q, 1, 0, 0.12); }
-    for (let k = 0; k < 4; k++) { const f = k / 3, w = r * mix(0.95, 0.6, f); ice(x + wind.x * (lean + reach * 0.62 * f), 60 - 60 * f, z + wind.z * (lean + reach * 0.62 * f), w * 1.3, mix(560, 330, f), w, wind.x, wind.z, mix(0.4, 0.75, f)); }
+    for (let k = 0; k < 11; k++) {
+      const f = k / 10, w = r * mix(0.62, 0.44, f) * (0.7 + 0.6 * rnd()), side = (rnd() * 2 - 1) * r * (0.45 + 0.35 * f), at = lean - r * 0.35 + (reach * 0.7 + r * 0.35) * f;
+      ice(x + wind.x * at - wind.z * side, 90 - 120 * rnd() - 60 * f, z + wind.z * at + wind.x * side, w * 1.4, mix(540, 300, f) * (0.7 + 0.5 * rnd()), w, wind.x, wind.z, mix(0.38, 0.78, f));
+    }
     for (let k = 0; k < 22; k++) {
       const t = (rnd() * 2 - 1) * 0.8, q = 1 / Math.sqrt(1 + t * t), c = (wind.x - wind.z * t) * q, d = (wind.z + wind.x * t) * q, far = 0.35 + 0.75 * rnd(), long = r * (0.7 + 0.8 * rnd()), at = lean + reach * far * (1 - 0.25 * t * t);
       ice(x + c * at, 40 - 330 * far * rnd() + 120 * rnd(), z + d * at, long, mix(300, 170, far), r * (0.2 + 0.2 * rnd()), c, d, 0.7 + 0.3 * far);

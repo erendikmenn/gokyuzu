@@ -18,7 +18,7 @@ uniform vec4 uThick;   // 1 / m in a lobe's middle, 1 / m in torn ice, m until a
  * Distance to the cloud's visible skin (m, < 0 inside), from the distance to its body. Lobes only ever cut into the body, so outside it
  * the body's own distance is safe to step by. fp: metres one pixel covers there; finer lobes are left out. crease: 0 on a lobe .. 1 between two.
  */
-float skin(vec3 p, vec4 m, float fp, out float crease, out float fibre) {
+float skin(vec3 p, vec4 m, float fp, out float crease, out float fibre, out float soft) {
   vec3 q = p + vec3(0.0, 0.0, p.y * 0.21);
   float lod = log2(max(fp, 0.01)) + 0.4; vec4 a = textureLod(tLobes, q / 3650.0, lod - 4.8);
   float s = max(m.w, 0.2), torn = m.z;
@@ -32,20 +32,22 @@ float skin(vec3 p, vec4 m, float fp, out float crease, out float fibre) {
   }
   float d = m.x + big;
   crease = r.g * 0.45 + r.b * 0.55;
+  soft = smoothstep(0.44, 0.70, a.a);   // where a cloud is dying its edge frays; where it grows it is hard
   if (d < 90.0 && fp < 60.0) {
     vec4 b = textureLod(tFine, (q + (a.gba - 0.5) * 60.0) / 470.0, lod - 1.9); vec3 f = b.rgb * b.rgb;
     vec2 keep = clamp(vec2(60.0 - fp, 26.0 - fp) / vec2(40.0, 18.0), 0.0, 1.0);
     d += uLobes.w * (1.0 - torn) * (1.5 * f.r * keep.x + 0.75 * f.g * keep.y);
     if (torn > 0.02) fibre *= mix(1.0, smoothstep(0.30, 0.62, textureLod(tFine, along / 610.0, lod - 2.2).a), torn * 0.6 * keep.x);
     crease = mix(crease, f.r, 0.35 * keep.x);
-    if (fp < 5.0) { vec4 c = textureLod(tFine, (q + (b.rgb - 0.5) * 9.0) / 97.0, lod + 0.4); d += uLobes.w * 0.42 * (c.r * c.r * 1.4 + c.g * 0.5 - 0.3) * clamp((5.0 - fp) / 3.0, 0.0, 1.0); }
+    fibre *= mix(1.0, 0.22 + 1.5 * f.g, smoothstep(60.0, 220.0, -d) * keep.x);   // deep inside thicker and thinner fog, so that one sees the cloud go by
+    if (fp < 7.0) { vec4 c = textureLod(tFine, (q + (b.rgb - 0.5) * 9.0) / 97.0, lod + 0.4); d += uLobes.w * 0.2 * (c.r * c.r * 1.4 + c.g * 0.5 - 0.3) * clamp((7.0 - fp) / 4.0, 0.0, 1.0); }
   }
   return d;
 }
 float dense(float torn) { return uThick.x * pow(uThick.y / uThick.x, torn); }
 /** The same from the body alone, without lobes: for the long steps towards the light. */
 float body(vec4 m) { return (1.0 - smoothstep(-230.0, -40.0, m.x + (uLobes.x + uLobes.y) * 0.5 * m.w)) * dense(m.z); }
-float thickness(float d, vec4 m, float fp) { float w = mix(uThick.z, uThick.w, m.z) + fp * 1.2; return smoothstep(0.0, 1.0, -d / w) * dense(m.z); }
+float thickness(float d, vec4 m, float fp, float soft) { float w = mix(uThick.z * (0.45 + 1.7 * soft), uThick.w, m.z) + fp * 1.2; return smoothstep(0.0, 1.0, -d / w) * dense(m.z); }
 `;
 
 const RAY_GLSL = /* glsl */`
@@ -58,7 +60,7 @@ precision highp float; precision highp int;
 layout(location = 0) out vec4 outLight; layout(location = 1) out vec4 outDepth;
 uniform vec4 uSize;        // this picture's size, 1 / size
 uniform vec2 uJitter;      // in its pixels, -0.5 .. 0.5
-uniform float uStride, uFrame, uPixel, uOwn, uReach, uFar, uTop; uniform bool uDepth; uniform sampler2D tDepth, tSky;
+uniform float uFrame, uPixel, uOwn, uReach, uFar, uTop; uniform bool uDepth; uniform sampler2D tDepth, tSky;
 uniform vec3 uKeyDir; uniform vec3 uKey[8];   // the sun's (or the moon's) light at 0, 2, .. 14 km
 #ifdef NIGHT
 uniform vec3 uGlowC[3];   // the cities that light the air most: x, z, weight (night_sky.js)
@@ -66,7 +68,7 @@ uniform vec3 uGlowC[3];   // the cities that light the air most: x, z, weight (n
 vec3 cities(vec3 p) { float g = 0.0; for (int i = 0; i < 3; i++) { vec2 d = p.xz - uGlowC[i].xy; g += uGlowC[i].z * (0.75 * exp(-dot(d, d) / 1.6e8) + 0.25 * exp(-length(d) / 26000.0)); } return vec3(0.120, 0.078, 0.046) * g * exp(-max(p.y - 1500.0, 0.0) / 4500.0); }
 #endif
 uniform vec3 uCirrus;   // altitude (m), optical depth straight up, how much of the sky
-uniform vec4 uPhase, uGain; uniform float uFill;
+uniform vec4 uPhase, uGain; uniform float uFill, uGrey;
 ${VOLUME_GLSL}
 ${RAY_GLSL}
 ${SHAPE_GLSL}
@@ -98,33 +100,33 @@ void main() {
   float mu = dot(dir, uKeyDir);
   // light that has been scattered 1, 2 - 3 and many times: weaker, but less forward and less shaded each time
   vec3 ph = vec3(mix(hg(mu, uPhase.x), hg(mu, uPhase.y), uPhase.z), mix(hg(mu, uPhase.x * 0.5), hg(mu, uPhase.y * 0.5), uPhase.z), 1.0 / (4.0 * 3.14159265));
-  vec3 L = vec3(0.0); float T = 1.0, wsum = 0.0, tsum = 0.0, over = 0.0, careful = 0.0;
+  vec3 L = vec3(0.0); float T = 1.0, wsum = 0.0, tsum = 0.0; bool fresh = true;
   t += dither * 12.0;
   for (int i = 0; i < STEPS; i++) {
     if (t >= end || T < 0.03) break;
     vec3 p = uCam + dir * t; p.y += a * t * t;
     vec4 m = bodyAt(p);
     float fp = t * uPixel, least = max(7.0, fp * 1.1);
-    if (m.x > 0.0) { // clear air: as far as nothing can be; far away at least a stride, and back again when that ended inside a body
-      float safe = max(max(m.x, min(m.y - 130.0, toDeck(p.y, dir.y + 2.0 * a * t))) * 0.95, least), go = t < careful ? safe : max(safe, t * uStride);
-      over = go - safe; t += go; continue;
+    if (m.x > 0.0) {   // clear air: as far as nothing can be, and at least a little (the visible skin lies deeper in a body than that)
+      t += max(max(m.x, min(m.y - 130.0, toDeck(p.y, dir.y + 2.0 * a * t))) * 0.95, max(40.0, t * 0.003)); fresh = true; continue;
     }
-    if (over > 1.0) { careful = t + 50.0; t -= over; over = 0.0; continue; }
-    float crease, fibre, d = skin(p, m, fp, crease, fibre);
+    float crease, fibre, soft, d = skin(p, m, fp, crease, fibre, soft);
     if (d > 0.0) { t += max(d * 0.85, least * 1.5); continue; }
     float ds = max(least, 10.0 + min(-d, 260.0) * 0.2 + fp);
-    float k = thickness(d, m, fp) * fibre;
+    if (fresh) { fresh = false; t += ds * dither; continue; }   // (every ray enters the cloud at another depth: else the steps show as contour lines)
+    float k = thickness(d, m, fp, soft) * fibre;
     if (k > 1e-5) {
       int l = max(levelAt(p, 0.0), levelAt(p + uKeyDir * 2600.0, 0.0));   // (the steps must not run out of the volume: it wraps around)
       // towards the light: the near lobes step by step, then the bodies in longer steps, what lies kilometres away from the volume
-      float od = 0.0, s = 16.0 + fp * 0.7, u = s * (0.35 + 0.5 * dither), c2, f2;
+      float od = 0.0, s = 16.0 + fp * 0.7, u = s * (0.35 + 0.5 * dither), c2, f2, s2;
       int near = T > 0.35 ? 3 : 1;
-      for (int j = 0; j < near; j++) { vec3 q = p + uKeyDir * u; vec4 n = bodyOf(q, l); if (n.x < 0.0) od += thickness(skin(q, n, j == 0 ? fp : 99.0, c2, f2), n, fp) * f2 * s; u += s * 0.5; s *= 2.1; u += s * 0.5; }
+      for (int j = 0; j < near; j++) { vec3 q = p + uKeyDir * u; vec4 n = bodyOf(q, l); if (n.x < 0.0) od += thickness(skin(q, n, j == 0 ? fp : 99.0, c2, f2, s2), n, fp, s2) * f2 * s; u += s * 0.5; s *= 2.1; u += s * 0.5; }
       for (int j = 0; j < 4; j++) { vec3 q = p + uKeyDir * u; vec4 n = bodyOf(q, l); od += body(n) * s; u += s * 0.5; s *= 1.5; u += s * 0.5; }
       vec3 q = p + uKeyDir * u; od += lightAt(q).x; vec4 here = lightAt(p);
       // light that got in between the lobes has less chance to come out again: the creases are darker, on the lit side too
       float open = 1.0 - uGain.w * crease * (1.0 - m.z), deep = 0.55 + 0.45 * exp(d * 0.014);
-      vec3 key = keyAt(p.y) * (ph.x * exp(-od) * uGain.x + (ph.y * exp(-od * 0.34) * uGain.y + ph.z * (0.72 * exp(-od * 0.085) + 0.28 * exp(-od * 0.016)) * uGain.z) * open);
+      vec3 sun = keyAt(p.y), many = mix(sun, vec3(dot(sun, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.96, 1.0, 1.05), uGrey);   // (what has been scattered often has lost the sun's warmth by day)
+      vec3 key = sun * ph.x * exp(-od) * uGain.x + many * (ph.y * exp(-od * 0.34) * uGain.y + ph.z * (0.72 * exp(-od * 0.085) + 0.28 * exp(-od * 0.016)) * uGain.z) * open;
       vec3 S = key + (sky * here.y + ground * here.z) * open * deep * uFill;
       #ifdef NIGHT
         S += cities(p) * here.z * open * deep;
@@ -136,7 +138,7 @@ void main() {
   }
   // the high ice: a sheet so thin that one look is enough
   float tc = -1.0; if (uCirrus.y > 0.0) { vec2 c = meet(a, dir.y, y - uCirrus.x); tc = y < uCirrus.x ? c.y : c.x; }
-  if (tc > 0.0 && tc < 240000.0 && (tc < lo.x || lo.x <= 0.0 || y < FLOOR) && (T > 0.02 || y > uCirrus.x)) {
+  if (tc > 0.0 && tc < 240000.0 && (tc < lo.x || lo.x <= 0.0 || y < FLOOR) && (T > 0.035 || y > uCirrus.x)) {
     vec2 p = uCam.xz + dir.xz * tc, w = vec2(dot(p, uWind), dot(p, vec2(-uWind.y, uWind.x)));
     float bend = textureLod(tLobes, vec3(w / 41000.0, 0.13), 0.0).a - 0.5; w.y += bend * 5200.0;
     float much = textureLod(tFine, vec3(w.x / 150000.0, w.y / 83000.0, 0.61), 0.0).a, f = textureLod(tLobes, vec3(w.x / 47000.0, w.y / 9000.0, 0.31), 0.0).a, g = textureLod(tFine, vec3(w.x / 15000.0, w.y / 2300.0, 0.77), 0.0).a;
@@ -199,7 +201,7 @@ void main() {
     ${day && grade ? 'if (up) c = dayAir(c, d, asin(d.y), horizon, max(uCamH, 1.0), uSunDir, uSunE, uAmb);' : ''}
     sum += min(c, vec3(4.0)) * z; w += z;
   }
-  sum /= w; sum = mix(sum, vec3(dot(sum, vec3(0.25, 0.5, 0.25))), up ? 0.45 : 0.6);   // (inside a cloud the blue of the sky and the white of the sun mix)
+  sum /= w; sum = mix(sum, vec3(dot(sum, vec3(0.25, 0.5, 0.25))), up ? 0.5 : 0.85);   // (inside a cloud the blue of the sky and the white of the sun mix)
   outColor = vec4(sum + uNight * (up ? 1.0 : 0.6), 1.0);
 }`;
 }
@@ -221,12 +223,12 @@ export function createCloudMarch({ stage, volume, noise, env }) {
   const skyMat = raw('cloud-sky', { uLut: su.uLut, uSunDir: su.uSunDir, uCamH: su.uCamH, uSunE: su.uSunE, uAmb: su.uAmb, uNight: { value: new THREE.Vector3() } }, skyFragment(day));
   if (night) skyMat.uniforms.uNight.value.set(0.0052, 0.0064, 0.0092);
 
-  const shape = { tLobes: { value: noise.lobes }, tFine: { value: noise.fine }, uWind: { value: new THREE.Vector2(volume.wind.x, volume.wind.z) }, uLobes: { value: new THREE.Vector4(210, 120, 78, 42) }, uThick: { value: new THREE.Vector4(0.045, 0.0016, 70, 420) } };
+  const shape = { tLobes: { value: noise.lobes }, tFine: { value: noise.fine }, uWind: { value: new THREE.Vector2(volume.wind.x, volume.wind.z) }, uLobes: { value: new THREE.Vector4(210, 120, 78, 60) }, uThick: { value: new THREE.Vector4(0.045, 0.0016, 70, 420) } };
   const march = raw('cloud-march', {
-    ...view, ...volume.uniforms, ...shape, uSize: { value: new THREE.Vector4() }, uJitter: { value: new THREE.Vector2() }, uFrame: { value: 0 }, uPixel: { value: 0.001 }, uStride: { value: 0.01 }, uOwn: { value: 50 }, uReach: { value: 105000 },
+    ...view, ...volume.uniforms, ...shape, uSize: { value: new THREE.Vector4() }, uJitter: { value: new THREE.Vector2() }, uFrame: { value: 0 }, uPixel: { value: 0.001 }, uOwn: { value: 50 }, uReach: { value: 105000 },
     uFar: { value: 1 }, uTop: { value: 12600 }, uDepth: { value: false }, tDepth: { value: null }, tSky: { value: sky.texture }, uKeyDir: { value: env.lightDirection }, uKey: { value: key },
-    ...(night && su.uGlowC ? { uGlowC: su.uGlowC } : {}), uCirrus: { value: new THREE.Vector3(volume.cirrus.at, volume.cirrus.thick, volume.cirrus.cover) }, uPhase: { value: new THREE.Vector4(0.82, -0.25, 0.42, 0) }, uGain: { value: new THREE.Vector4(1.3, 1.65, 2.2, 0.55) }, uFill: { value: 1.5 },
-  }, MARCH, { defines: { STEPS: 110, ...(night && su.uGlowC ? { NIGHT: 1 } : {}) } });
+    ...(night && su.uGlowC ? { uGlowC: su.uGlowC } : {}), uCirrus: { value: new THREE.Vector3(volume.cirrus.at, volume.cirrus.thick, volume.cirrus.cover) }, uPhase: { value: new THREE.Vector4(0.82, -0.25, 0.42, 0) }, uGain: { value: new THREE.Vector4(1.3, 1.65, 2.2, 0.55) }, uFill: { value: 1.5 }, uGrey: { value: night ? 0.3 : 0.2 + 0.65 * Math.min(1, Math.max(0, (sunMu - 0.08) / 0.2)) },
+  }, MARCH, { defines: { STEPS: 200, ...(night && su.uGlowC ? { NIGHT: 1 } : {}) } });
   const history = raw('cloud-history', { ...view, tNow: { value: null }, tNowDepth: { value: null }, tOld: { value: null }, uSize: { value: new THREE.Vector4() }, uNowSize: { value: new THREE.Vector4() }, uJitter: { value: new THREE.Vector2() },
     uWas: { value: new THREE.Matrix4() }, uCamWas: { value: new THREE.Vector3() }, uKeep: { value: 0.35 }, uFresh: { value: true } }, HISTORY);
   const composite = new THREE.ShaderMaterial({
