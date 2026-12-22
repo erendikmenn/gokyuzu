@@ -1622,6 +1622,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       for (const k in I.sysLoops) if (I.sysLoops[k].on) return true;
       return false;
     },
+    /** The way in for sounds made elsewhere (the weather's): the mix before mute, pause, limiter and the user's volume, which hold for them too. */
+    get input() { return G ? G.mix : null; },
     get output() { return G ? G.out : null; },          // post-limiter master (dev tools tap this for recording)
     /** true while an autopilot-disconnect alert sounds (cheap: the onboarding hints poll it; debug() builds a report) */
     get apdActive() { return !!(inst && inst.apd); },

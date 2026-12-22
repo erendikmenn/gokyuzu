@@ -14,6 +14,8 @@ pub mod three;
 pub mod util;
 pub mod atmosphere;
 pub mod weather;
+pub mod cloud_field;
+pub mod weather_field;
 pub mod engine;
 pub mod aero;
 pub mod events;

@@ -364,7 +364,7 @@ const LIGHTS_MAPS_LAND = THREE.ShaderChunk.lights_fragment_maps
 let _id = 0;
 /** One material per tile; `tile` = { uImg: {value}, uImgXform: {value: Vector4} }. */
 const WATER_LEVEL = { simple: 0, medium: 1, high: 2 };
-export const terrainMaterialState = { water: 2, ocean: null, exp: 0, night: 0, sea: null, ground: null, snow: 0 };   // ground: [x, z] toward the sun = crowns and patches out to 7 km; snow: its line (m), 0 = none   // sea: { rough, sky } of the day look (sea.js), null = as before   // night: bits, 1 = the night ground light on land, 2 = the shore lights mirrored in the water 4 = brighter streets, 8 = far cities as points of light (night_ground.js; terrain.js sets it on night pages, WebGL only)   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
+export const terrainMaterialState = { water: 2, clouds: null, ocean: null, exp: 0, night: 0, sea: null, ground: null, snow: 0 };   // ground: [x, z] toward the sun = crowns and patches out to 7 km; snow: its line (m), 0 = none   // sea: { rough, sky } of the day look (sea.js), null = as before   // night: bits, 1 = the night ground light on land, 2 = the shore lights mirrored in the water 4 = brighter streets, 8 = far cities as points of light (night_ground.js; terrain.js sets it on night pages, WebGL only)   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
 /** 'simple' | 'medium' | 'high' → applied to materials created afterwards; returns true if it changed. */
 export function setTerrainWaterQuality(w) {
   const v = WATER_LEVEL[w] ?? 2;
@@ -420,6 +420,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
     if (sea) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', LIGHTS_MAPS_LAND + FRAG_SEA_SKY);
     if (night) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT_GROUND_FRAG);
     sh.fragmentShader = groundDepth(sh.fragmentShader);
+    if (terrainMaterialState.clouds) terrainMaterialState.clouds(sh);   // (the clouds' shade on the ground: cloud-ground.js; null = the text as it was)
     if (exp) sh.fragmentShader = patchTerrainFragment(sh.fragmentShader);
     if (arr) {   // a tile mesh whose imagery is a texture array layer (terrain.js: no free batch slot)
       sh.fragmentShader = sh.fragmentShader
@@ -441,8 +442,9 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   // level is in this key too (same partition of programs on WebGL)
   // (?mapexp: MAPEXP is a define too, so its level is in the key: 'x' + exp)
   const nk = (night ? 'n' + night : '') + (sea ? 'e' : '') + (ground ? 'g' : '') + (snow ? 'k' : '') + (shared.uShoreBox ? 's' : '');
+  const sky = () => (terrainMaterialState.clouds ? 'c' : '');
   const b = batch ? 'b' + batch.row : arr ? 'a' : '';   // (instanced batch / array-layer mesh variants: their own programs)
-  m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b;
+  m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b + sky() : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b + sky();
   m.userData.uniforms = { ...shared, ...tile };   // (the node path's port reads them per tile: src/world-sf/node/terrain.js)
   m.userData.sfId = _id++;
   if (shared.uSfAnchor) { const near = m.customProgramCacheKey; m.customProgramCacheKey = () => near() + 'f'; }   // (terrain-far.js: programs of their own)

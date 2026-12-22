@@ -30,7 +30,9 @@ const rows = [];
 const check = (name, ok, detail = '') => rows.push({ name, ok: !!ok, detail });
 
 const a = createAudioSystem({ settings: false });
+check('no way in before the sound runs', a.input === null);
 a.start();
+check('sounds made elsewhere (the weather) have a way in, not the way out', !!a.input && a.input !== a.output && a.input !== a.context.destination);
 const duck = () => a.debug().gains.duck;
 check('the sound plays at the start (duck open)', duck() === 1, duck());
 a.setPaused(true, 'mission');            // a mission briefing holds the flight
