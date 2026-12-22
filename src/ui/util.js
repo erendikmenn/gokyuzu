@@ -43,6 +43,17 @@ export function fmtDist(m) {
   if (m >= 1000) return `${fmtDec(m / 1000, 1)} km`;
   return `${Math.round(m / 10) * 10} m`;
 }
+/**
+ * Roughly how long the assisted approach (flight.assist.app) still takes at gs m/s; flown: within half a minute. Half of
+ * the players who left the landing lesson did so after 45–50 s of its two to three minutes, not knowing how much was left.
+ */
+export function approachEta(a, gs) {
+  const v = Math.max(gs || 0, 40);
+  const s = a.stage === 'final' ? a.dist / v + 18
+    : a.stage === 'in' ? (Math.max(a.along, 0) + Math.abs(a.lateral) * 0.9) / v + 30
+      : (Math.max(0, a.gateDist - a.along) + a.gateDist + 5000) / v;
+  return s >= 90 ? `≈${fmtDec(Math.round(s / 30) / 2, 1).replace(/,0$/, '')} dk` : `≈${Math.max(1, Math.round(s / 10)) * 10} sn`;
+}
 
 // ---------- key chips (help / pause / menu) ----------
 // binding key strings look like "W / S  ·  ↑ / ↓", "B / Boşluk", "F1 / ?", "1 … 9  ·  0", "Oyun kolu"
