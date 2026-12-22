@@ -491,23 +491,47 @@ SHARK = 'yil60_L.jpg'                                        # 77-0296, 2019: wa
 MOUTH_Y, SIGN_Y = -.48, -1.25                                # planes on which the photograph was laid out
 
 
+# the edge of the mouth on 77-0296, picked on the rectified photograph (1/800 m from the upper left corner of the canvas)
+MOUTH_TOP = [(50, 405), (160, 328), (300, 240), (440, 172), (570, 124), (700, 93), (850, 69), (990, 60), (1130, 80), (1240, 122), (1330, 183), (1400, 252), (1460, 316), (1533, 383)]
+MOUTH_LOW = [(1533, 383), (1360, 411), (1187, 449), (1070, 495), (968, 545), (868, 602), (815, 662), (770, 722)]
+# four teeth drawn, not traced: two cross the slit over the gun fairing, two lie under a mirrored ladder (mouth_R shows their shape)
+TEETH = [[(523, 356), (556, 388), (610, 409), (655, 419), (675, 439), (655, 465), (627, 487), (603, 493), (583, 471), (558, 438), (538, 408), (526, 384)],
+         [(637, 340), (668, 362), (708, 380), (738, 392), (722, 409), (692, 420), (668, 411), (648, 391), (638, 366)],
+         [(969, 142), (981, 137), (1002, 159), (989, 182), (973, 213), (968, 189), (966, 162)],
+         [(1009, 176), (1022, 173), (1043, 191), (1021, 205), (1008, 227), (1005, 202)]]
+
+
 def mouth():
-    """Shark mouth of the squadron, left side: black and white on the plane y = MOUTH_Y."""
+    """Shark mouth of the squadron, left side: black and white on the plane y = MOUTH_Y. The edge is a smooth curve, the teeth
+    are traced but for TEETH."""
     C = Canvas((.80, 2.80, 1.02, 2.00), 620)
     q = lab(rectify(SHARK, solved('F2', 3.5, MOUTH_Y), C.box, C.ppm))
     L = ndimage.gaussian_filter(q[..., 0], .8)
-    area = C.poly([(.86, 1.50), (1.30, 1.80), (1.62, 1.915), (1.95, 1.955), (2.22, 1.915), (2.45, 1.79), (2.60, 1.62), (2.73, 1.515), (2.50, 1.485), (2.28, 1.44), (2.02, 1.33),
-                   (1.88, 1.25), (1.76, 1.10), (1.55, 1.085), (1.55, 1.20), (1.62, 1.33), (1.0, 1.345), (.86, 1.38)])
-    white = drop_small(ndimage.binary_opening(area & (L > 66), iterations=1), 150)
-    # the grey of the fuselage is as light as a tooth in shade: only what black surrounds counts as a tooth
-    dark = drop_small(area & (L < np.where(C.Z > 1.40, 42, 21)), 400)
-    lb, n = ndimage.label(area & (L > 40))
-    ring = ndimage.binary_dilation(~area, iterations=2)
-    out = np.unique(lb[ring & (lb > 0)])
-    teeth = drop_small((lb > 0) & ~np.isin(lb, out[out > 0]), 150) | white & ~ndimage.binary_dilation(ring, iterations=3)
-    body = ndimage.binary_opening(ndimage.binary_fill_holes(ndimage.binary_closing(dark | teeth, iterations=6)), iterations=5) | teeth
+    at = lambda P: [(C.box[0] + x / 800, C.box[3] - y / 800) for x, y in P]
+    edge = [*curve(MOUTH_TOP), *curve(MOUTH_LOW), (770, 735), (600, 735), (600, 640), (650, 537), (160, 524), (50, 497)]
+    body = C.poly(at(edge))
+    inside = ndimage.binary_erosion(body, iterations=9)
+    lb, _ = ndimage.label((L > np.where(C.Z > 1.40, 42, 40)) & ndimage.binary_erosion(body, iterations=4))
+    out = np.unique(lb[~ndimage.binary_erosion(body, iterations=6) & (lb > 0)])
+    teeth = ((lb > 0) & ~np.isin(lb, out[out > 0]) | (L > 66)) & inside
+    teeth &= ~ndimage.binary_dilation(C.line(*at([(1109, 60), (1113, 200)]), .004))                          # (two of them touch in the picture)
+    lb, _ = ndimage.label(teeth)
+    for P in TEETH:
+        P = [(x / .775, y / .775) for x, y in P]
+        new = C.poly(at(curve([*P[-1:], *P, *P[:2]])))
+        gone = np.unique(lb[new & (lb > 0)])
+        teeth = teeth & ~np.isin(lb, gone) | new
+    teeth = drop_small(ndimage.gaussian_filter(ndimage.binary_fill_holes(teeth).astype(np.float32), 2) > .5, 150)
     rgb = np.array(hx('#141416'), np.float32) + (np.array(hx('#e9e8e4'), np.float32) - np.array(hx('#141416'), np.float32)) * mask_art(teeth)[..., None]
     save('mouth', rgb, mask_art(body), C)
+
+
+def curve(P, n=24):
+    """Smooth curve through the points P (Catmull-Rom)."""
+    P = np.array([P[0], *P, P[-1]], float)
+    u = np.linspace(0, 1, n, endpoint=False)[:, None]
+    out = [.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u ** 2 + (3 * b - a - 3 * c + d) * u ** 3) for a, b, c, d in zip(P, P[1:], P[2:], P[3:])]
+    return [tuple(p) for p in np.vstack([*out, P[-1:]])]
 
 
 def eye():
@@ -588,7 +612,8 @@ TANK_70 = dict(at=(7.75, 1.45, 800), big=[
     [[(1015, 26), (1226, 20), (1232, 58), (1180, 61), (1188, 239), (1092, 242), (1088, 64), (1018, 66)]],
     [[(1246, 28), (1465, 22), (1486, 34), (1490, 62), (1482, 205), (1466, 228), (1440, 236), (1288, 238), (1270, 228), (1259, 205), (1244, 50)],
      [(1328, 68), (1385, 65), (1392, 72), (1400, 188), (1392, 195), (1345, 196), (1337, 188)]]],
-    type=[('Celebrating', (34, 74), (500, 38), (34, 101)), ('YEARS OF', (446, 284), (940, 262), (446, 356))],
+    type=[('Celebrating', (34, 74), (500, 38), (34, 101)), ('YEARS OF', (474, 284), (968, 262), (474, 356))],
+    cut=[(462, 274), (1000, 250), (1000, 420), (500, 420), (489, 356), (479, 320)],
     star=[(-303, 103), (-235, 171), (6, 145), (-193, 213), (-241, 410), (-270, 265), (-511, 278), (-285, 200)], ring=(-243, 231, 204, 144))
 TANK_75 = dict(at=(7.45, 1.45, 760), big=[
     [[(402, 80), (590, 68), (560, 115), (525, 165), (478, 248), (468, 256), (400, 264), (396, 250), (450, 168), (494, 104), (402, 116)]],
@@ -621,6 +646,8 @@ def tank_type(C, d, over=4):
         m = np.linalg.inv(np.column_stack([(b - a) / im.width, (c - a) / im.height]))
         o = -m @ a
         small = ImageChops.lighter(small, im.transform(small.size, Image.AFFINE, (*m[0], o[0], *m[1], o[1]), Image.BICUBIC))
+    if 'cut' in d:                                                                                                              # (the 0 ends in a slant before the Y)
+        ImageDraw.Draw(text).polygon([px(p) for p in d['cut']], fill=0)
     text = ImageChops.lighter(ImageChops.subtract(text, small.filter(ImageFilter.MaxFilter(2 * round(.006 * q) + 1))), small)      # a gap round the small type
     x, y, rx, ry = d['ring']
     D = ImageDraw.Draw(star)
@@ -636,12 +663,39 @@ def tank_type(C, d, over=4):
     return small(text), small(star)
 
 
+# The Spook that leans on the O of NATO, from the photograph of 77-0288 by Steve Lynes: colour, outline (its own picture grid)
+SPOOK = [('#a8232f', [(305, 505), (335, 520), (385, 700), (410, 830), (370, 855), (345, 800), (320, 640)]), ('#a8232f', [(650, 590), (690, 680), (700, 810), (665, 855), (640, 850), (628, 700)]),
+         ('#101014', [(300, 500), (420, 480), (420, 822), (398, 806), (350, 640)]), ('#101014', [(550, 500), (640, 540), (642, 800), (618, 812), (600, 700)]),
+         ('#6f7c8b', [(300, 430), (400, 420), (430, 445), (470, 425), (530, 440), (580, 520), (600, 640), (625, 700), (630, 805), (590, 815), (540, 830), (480, 820), (430, 820), (405, 805),
+                      (395, 720), (370, 600), (345, 520), (290, 490), (215, 440), (138, 390), (148, 362), (230, 410)]),
+         ('#6f7c8b', [(530, 440), (610, 475), (675, 515), (680, 540), (655, 640), (610, 580), (625, 560), (560, 510)]), ('#101014', [(562, 520), (628, 545), (596, 588)]),
+         ('#eeeef2', [(580, 630), (610, 575), (655, 600), (645, 680), (615, 688)]),
+         ('#101014', [(12, 268), (62, 262), (120, 296), (162, 366), (152, 384), (118, 382), (70, 334), (14, 288)]), ('#eeeef2', [(20, 276), (60, 274), (110, 304), (150, 365), (126, 373), (80, 328)]),
+         ('#a8232f', [(285, 348), (515, 352), (527, 400), (480, 420), (440, 440), (400, 422), (278, 410)]), ('#101014', (395, 374, 76, 42)),
+         ('#6f7c8b', [(210, 345), (290, 300), (375, 290), (500, 335), (430, 345), (320, 340)]), ('#a8232f', [(275, 265), (345, 250), (377, 288), (290, 298)]),
+         ('#6f7c8b', [(160, 148), (200, 165), (225, 150), (255, 190), (335, 250), (280, 264), (235, 200), (195, 174), (165, 166)]),
+         ('#eeeef2', [(326, 352), (345, 352), (367, 370), (385, 348), (398, 350), (412, 368), (430, 344), (444, 350), (416, 392), (404, 388), (387, 370), (370, 390), (356, 386)]),
+         ('#101014', (470, 570, 74, 88)), ('#eeeef2', [(388, 497), (505, 505), (513, 534), (402, 526)]), ('#eeeef2', [(425, 602), (535, 612), (540, 641), (431, 631)]),
+         ('#eeeef2', [(430, 520), (460, 523), (478, 612), (450, 610)]), ('#eeeef2', [(480, 527), (507, 530), (521, 614), (493, 612)])]
+
+
 def tank_nato():
     """"Celebrating 70 YEARS OF NATO" on the wing tanks of 77-0288; blue field and white line are drawn in the livery."""
     C = Canvas((6.8, 13.1, .60, 1.65), 330)
     white = np.broadcast_to(np.array(hx('#e9ebef'), np.float32), (C.h, C.w, 3))
     for name, a in zip(('tank_nato_text', 'tank_nato_star'), tank_type(C, TANK_70)):
         save(name, white, a, C)
+    C = Canvas((9.45, 9.98, 1.10, 1.55), 1000)
+    (s0, z0, k), over = TANK_70['at'], 4
+    px = lambda x, y: tuple(over * C.ppm * v for v in (s0 + (1401.2 + .4742 * x) / k - C.box[0], C.box[3] - z0 + (-92.9 + .4219 * y + .0111 * x) / k))
+    im = Image.new('RGBA', (C.w * over, C.h * over), (111, 124, 139, 0))
+    for c, q in SPOOK:
+        if isinstance(q, tuple):
+            x, y, rx, ry = q
+            q = [(x + rx * np.cos(a), y + ry * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 48)]
+        ImageDraw.Draw(im).polygon([px(*p) for p in q], fill=c)
+    im = np.asarray(im.convert('RGBa').resize((C.w, C.h), Image.BOX).convert('RGBA'), np.float32)
+    save('tank_nato_spook', im[..., :3], im[..., 3] / 255, C)
 
 
 def tank_panter():

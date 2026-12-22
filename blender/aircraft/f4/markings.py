@@ -50,10 +50,11 @@ class Art:
         return q
 
 
-def lay(T, col, name, side, mask, plane=None, flip=None, move=(0, 0), facing=.12, edge=False, tint=None):
+def lay(T, col, name, side, mask, plane=None, flip=None, move=(0, 0), facing=.12, edge=False, tint=None, zoom=None):
     """Lay a traced picture on one side (+1 right, -1 left). It was traced on the left side or mirrored to it: the right side
     shows it mirrored unless flip is given, the s about which lettering is turned round so that it reads there. plane: the y of
-    the plane the photograph was laid out on, for art on round parts. edge: also where the surface turns away from the viewer."""
+    the plane the photograph was laid out on, for art on round parts. edge: also where the surface turns away from the viewer. zoom:
+    (factor, s, z), the size about that point."""
     A = Art(name)
     i = np.flatnonzero(mask & ((np.where(np.abs(T.ny) > .25, T.ny, T.y) * side >= 0) if edge else (T.ny * side > facing)))
     s, z = T.s[i], T.z[i]
@@ -61,6 +62,8 @@ def lay(T, col, name, side, mask, plane=None, flip=None, move=(0, 0), facing=.12
         y = T.y[i] * -side                                   # as if on the left side
         k = (plane - CAM[1]) / (y - CAM[1])
         s, z = CAM[0] + (s - CAM[0]) * k, CAM[2] + (z - CAM[2]) * k
+    if zoom:
+        s, z = zoom[1] + (s - zoom[1]) / zoom[0], zoom[2] + (z - zoom[2]) / zoom[0]
     s, z = s - move[0], z - move[1]
     if flip is not None:
         s = 2 * flip - s
@@ -230,9 +233,6 @@ def rescue(size=120):
     return im
 
 
-def rescue_marks(T, col, fus, dark, arrow):
-    """Around the front cockpit, read off 77-0296 (left) and 77-0288 (right): the outside release lines of the canopies with
-    their handles, rescue arrow, plates and static ports; on the right side the rescue text, the cooling vent and no lines."""
 def sides(T):
     """-> two masks for marks seen from the side, so that none lands on two surfaces: the fuselage without the splitter plates
     and the intakes' shoulders; the intakes without the wall behind the splitter plates."""
@@ -240,6 +240,9 @@ def sides(T):
     return fus & ~(end & (T.s > 4.76) & (T.ay > .82)), fus & ~(end & (T.s > 5.55) & (T.ay < 1.0))
 
 
+def rescue_marks(T, col, fus, dark, arrow):
+    """Around the front cockpit, read off 77-0296 (left) and 77-0288 (right): the outside release lines of the canopies with
+    their handles, rescue arrow, plates and static ports; on the right side the rescue text, the cooling vent and no lines."""
     L, R = fus & (T.ny < -.3), fus & (T.ny > .3)
     line = lambda m, pts, w, c=dark: polyline(T, col, pts, w, c, T.z, m)
     small = lambda sd, words, at, h, **k: write(T, col, words, 'side', at, h, dark, font=ARIAL_B, side=sd, mask=fus, **k)

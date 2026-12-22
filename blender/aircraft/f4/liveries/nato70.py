@@ -33,6 +33,9 @@ def paint(T):
     T.put(col, '#2c3b7e', k * T.s01(line - .002, line + .004, T.z))
     for sd in (-1, 1):
         out = k & (T.y * sd > 3.35)
-        M.lay(T, col, 'tank_nato_text', sd, out, move=(0, -.19), flip=None if sd < 0 else 8.69)
+        # (turned round to read on the right, the tall "70" comes to lie where the white line rises: a little smaller there)
+        zoom = None if sd < 0 else (.85, 7.77, 1.28)
+        M.lay(T, col, 'tank_nato_text', sd, out, move=(0, -.19), flip=None if sd < 0 else 8.69, zoom=zoom)
         M.lay(T, col, 'tank_nato_star', sd, out, move=(0, -.19))
+        M.lay(T, col, 'tank_nato_spook', sd, out, move=(0, -.19), zoom=zoom)
     return col
