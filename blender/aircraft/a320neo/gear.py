@@ -36,16 +36,16 @@ def Yw(s):
 
 # ------------------------------------------------------------------------------------------------ wheels
 
-def tire_profile(r, w, n=14):
-    """(x_axial, radius) closed-ish profile of a tyre cross-section, bulged sidewalls."""
-    pts = []
-    rim = r * 0.52
-    for k in range(n + 1):
-        a = math.pi * k / n            # 0..pi around the tread
-        x = -w / 2 * math.cos(a) * (0.92 + 0.08 * math.sin(a))
-        rr = rim + (r - rim) * (0.55 + 0.45 * math.sin(a) ** 0.6)
-        pts.append((x, rr))
-    return pts
+RIM = 0.52                 # rim radius / tyre radius
+# Half section of a tyre: (axial / half width, height from the rim to the crown). It starts under the rim flange.
+TIRE_HALF = [(0.78, -0.05), (0.88, 0.10), (0.94, 0.36), (0.93, 0.60), (0.86, 0.80), (0.71, 0.925), (0.47, 0.985)]
+
+
+def tire_profile(r, w):
+    """(x_axial, radius) of a tyre cross-section from rim to rim: sidewalls down to the bead, bulge, rounded shoulders."""
+    rim = r * RIM
+    half = [(w / 2 * x, rim + (r - rim) * h) for x, h in TIRE_HALF]
+    return [(-x, rr) for x, rr in half] + [(0.0, r)] + half[::-1]
 
 
 def wheel(name, center, r, w, col, mats, side_out=1):
@@ -54,25 +54,22 @@ def wheel(name, center, r, w, col, mats, side_out=1):
     tire = geo.revolve(name + '_t', [(x, rr) for x, rr in prof], n=geo.NS(40, 6), axis_origin=center, axis='X', col=col,
                        mat=mats['tire'])
     _orient_out(tire, center, 'X')
-    rim_r = r * 0.52
+    rim_r = r * RIM
     hub_prof = [(-w / 2 * 0.86, rim_r * 1.0), (-w / 2 * 0.80, rim_r * 0.93), (-w / 2 * 0.6, rim_r * 0.90),
                 (-w / 2 * 0.45, rim_r * 0.55), (-w / 2 * 0.40, rim_r * 0.22), (-w / 2 * 0.42, 0.0)]
     hubs = []
     for sgn in (1, -1):
         hp = [(sgn * x, rr) for x, rr in hub_prof]
         h = geo.revolve(name + '_h', hp, n=geo.NS(28, 6), axis_origin=center, axis='X', col=col, mat=mats['hub'])
-        _orient_out(h, center, 'X', axial_sign=sgn)
+        _orient_out(h, center, 'X', axial_sign=-sgn)    # the dish on the -x side faces -x
         hubs.append(h)
-    # brake stack (visible between the rim spokes)
-    brake = geo.revolve(name + '_b', [(-w * 0.3, rim_r * 0.80), (w * 0.3, rim_r * 0.80)], n=geo.NS(20, 6), axis_origin=center,
-                        axis='X', col=col, mat=mats['dark'])
     # hub bolts (tiny boxes) on the outboard face
     bolts = []
     for k in range(10 if geo.DETAIL > 0.6 else 0):
         a = 2 * math.pi * k / 10
-        p = (cx + side_out * (-w / 2 * 0.43), cy + rim_r * 0.40 * math.cos(a), cz + rim_r * 0.40 * math.sin(a))
+        p = (cx + side_out * w / 2 * 0.43, cy + rim_r * 0.40 * math.cos(a), cz + rim_r * 0.40 * math.sin(a))
         bolts.append(geo.box(name + '_bolt', p, (0.02, 0.025, 0.025), col=col, mat=mats['hub']))
-    o = geo.join([tire] + hubs + [brake] + bolts, name)
+    o = geo.join([tire] + hubs + bolts, name)
     geo.set_origin(o, center)
     return o
 

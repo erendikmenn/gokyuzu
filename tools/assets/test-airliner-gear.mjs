@@ -26,7 +26,7 @@ function readNode(n, lod = false) {
   g.scale.fromArray(n.getScale());
   for (const p of n.getMesh()?.listPrimitives() || []) {
     const mat = p.getMaterial()?.getName();
-    if (!lod && !['tire', 'wheel_well', 'gear_bay', 'leg_door'].includes(mat)) continue;
+    if (!lod && !['tire', 'hub', 'wheel_well', 'gear_bay', 'leg_door'].includes(mat)) continue;
     const pos = p.getAttribute('POSITION');
     const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(pos.getArray(), 3));
     if (lod) {
@@ -105,6 +105,18 @@ async function checkStandIn(url, id, variant, makeRig, full) {
   console.log('PASS', file, '201 stand-in poses, contacts and eye unchanged,', Math.ceil(memory / 1024), 'KiB');
 }
 
+// Inner / outer radius about the axle of a wheel's part. The tyre has to reach
+// down to the rim: a gap there shows the runway through the wheel.
+function radii(mesh) {
+  const pos = mesh.geometry.getAttribute('position'), v = new Vector3();
+  let lo = Infinity, hi = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const r = Math.hypot(v.fromBufferAttribute(pos, i).y, v.z);
+    lo = Math.min(lo, r); hi = Math.max(hi, r);
+  }
+  return { lo, hi };
+}
+
 for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
   for (const variant of ['', '.phone']) {
     const file = id + variant + '.glb', a320 = id === 'a320neo';
@@ -120,6 +132,10 @@ for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
       tyres.push({ m, name, staticPosition: m.getWorldPosition(new Vector3()), nose: name.includes('_nose_') });
     });
     assert.equal(tyres.length, 6, file);
+    for (const { m, name } of tyres) {
+      const hub = m.parent.children.find((c) => c.material?.name === 'hub');
+      assert.ok(radii(m).lo <= radii(hub).hi + .001, file + ' ' + name + ' gap between rim and tyre');
+    }
     if (a320) for (const side of ['L', 'R']) {
       const stem = 'gear_main_' + side + '_stay_';
       const lo = root.getObjectByName(stem + 'lo'), end = root.getObjectByName(stem + 'end');
