@@ -234,8 +234,9 @@ def tail_cone():
 
 
 def chute():
-    """16 ft ring-slot brake parachute, streaming aft of its attachment (origin); 20 gores, 9 cloth rings with slots."""
-    n, R, lines = 20, 1.62, 5.6                                 # inflated radius ~ 2/3 of the 2.44 m of the flat canopy: ESTIMATE
+    """16 ft ring-slot brake parachute, streaming aft of its attachment (origin); 20 gores, 9 cloth rings with slots. The lines
+    meet well behind the tail and one riser goes on to the hook: 3.2 m, measured on a photograph of 77-0288 (section 15)."""
+    n, R, lines, riser = 20, 1.62, 6.1, 3.2                     # inflated radius ~ 2/3 of the 2.44 m of the flat canopy: ESTIMATE
     o = np.array([18.05, 0, 2.80])
     out = MD(name='chute')
     prof = [(lines + 1.22 * math.cos(t), R * math.sin(t) ** .82) for t in np.linspace(.10, 1.62, 19)]     # crown -> skirt
@@ -250,11 +251,11 @@ def chute():
         w = np.cross(q[-1] - o, q[0] - o)
         w = w / (np.linalg.norm(w) + 1e-9) * .012
         out.add(grid(np.array([[v - w for v in q], [v + w for v in q]])), 'cloth')                      # tapes across the slots
-        a, b = pt(18, k), o + [.9, 0, 0]
+        a, b = pt(18, k), o + [riser, 0, 0]
         w = np.cross(b - a, (0, 0, 1.0)) if abs((b - a)[2]) < 1 else np.cross(b - a, (0, 1.0, 0))
         w = w / np.linalg.norm(w) * .007
         out.add(MD(np.array([a - w, a + w, b + w * .5, b - w * .5]), [(0, 1, 2, 3)]), 'cloth')
-    out.add(tube([o, o + [.92, 0, 0]], .022, 6), 'cloth')
+    out.add(tube([o, o + [riser + .04, 0, 0]], .026, 6), 'cloth')
     return out, dict(o=o, ax=(0, 1, 0))
 
 
