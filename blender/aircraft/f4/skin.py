@@ -26,7 +26,7 @@ NAMES = ['skin', 'metal', 'dark', 'duct', 'fan', 'frame', 'nozzle', 'nozzle_in',
 CLASS = {n: round(.02 * (i + 1), 2) for i, n in enumerate(NAMES)}
 POS_OFF, POS_SCALE = (6.5, 10.5, 2.5), (13.0, 21.0, 6.5)       # Blender metres -> 0..1
 BAKE_SIZE = 4096
-RECIPE = 'f4-4: smart 50, weights by part and by what is seen'
+RECIPE = 'f4-5: smart 50, weights by part and by what is seen, islands of their own behind the splitter plates'
 
 # shared texels: copy -> (source, mirrored)
 PAIRS = ('gear_main', 'slide_main', 'wheel_main', 'link_main', 'brace_main', 'rod_main', 'gear_door_main', 'well_main', 'inner_pylon', 'chaff', 'ctl_aux_door',
@@ -51,6 +51,12 @@ def atlas_objects():
     return [o for o in bpy.data.objects if o.type == 'MESH' and any(s.material and s.material.name in CLASS for s in o.material_slots)]
 
 
+def diverter(name, s, y, z, n):
+    """Fuselage side between the splitter plate and the intake: seen by nobody. An island of its own, so that the sides in
+    front of it and the shoulder above it keep their full density."""
+    return name == 'fuselage' and 4.80 < s < 6.95 and z < 2.66 and abs(y) < .82 and abs(n.x) > .5
+
+
 def weight(name, mat, s, y, z, n):
     """Relative texel density of a face; s, y, z body frame, n its Blender normal."""
     if name.startswith('pilot'):
@@ -63,8 +69,8 @@ def weight(name, mat, s, y, z, n):
             w = 1.45 if s < 5.0 else 1.2
             if n.z < -.75 and s > 5.5:
                 w = .85
-            if name == 'fuselage' and s > 5.5 and abs(y) < .66 and abs(n.y) < .1 and abs(n.x) > .9 and z < 2.7 and s < 6.9:
-                w = .5                                          # hidden in the diverter channel
+            if diverter(name, s, y, z, n):
+                w = .45
         elif name in ('fin', 'ctl_rudder'):
             w = 1.5
         elif name.startswith(('wing', 'ctl_flap', 'ctl_aileron', 'ctl_slat')):
@@ -127,8 +133,11 @@ def unwrap(objs, margin=float(os.environ.get('F4_MARGIN', '.0009'))):
         if o.name == 'fuselage':                                # long islands leave holes in the packing: seams at two frames
             s = np.array([G.from_bl(tuple(o.matrix_world @ f.center))[0] for f in o.data.polygons])
             z += np.where(z > 0, np.searchsorted(FRAMES, s), 0)
+            R = o.matrix_world.to_3x3()
+            behind = np.array([diverter(o.name, *G.from_bl(tuple(o.matrix_world @ f.center)), (R @ f.normal).normalized()) for f in o.data.polygons])
+            z = np.where((z > 0) & behind, len(FRAMES) + 2, z)
         o.data.attributes.new('zone', 'INT', 'FACE').data.foreach_set('value', z.astype(np.int32))
-    for flag, angle in ((0, 78),) + tuple((k + 1, 50) for k in range(len(FRAMES) + 1)):
+    for flag, angle in ((0, 78),) + tuple((k + 1, 50) for k in range(len(FRAMES) + 2)):
         for o in objs:
             v = np.empty(len(o.data.polygons), np.int32)
             o.data.attributes['zone'].data.foreach_get('value', v)
@@ -165,7 +174,9 @@ def unwrap(objs, margin=float(os.environ.get('F4_MARGIN', '.0009'))):
             m = me.materials[f.material_index]
             wf[i] = weight(o.name, m.name if m else 'skin', *b, (R @ f.normal).normalized())
             area[i] = f.area + 1e-9
-            wf[i] *= min(1, .3 + 3.5 * seen[o.name][i]) if seen[o.name][i] > 0 else .12
+            q = (R @ f.normal).normalized()
+            k = min(1, .3 + 3.5 * seen[o.name][i]) if seen[o.name][i] > 0 else .12
+            wf[i] *= 1 if diverter(o.name, *b, q) else max(k, .92) if o.name == 'fuselage' and 4.3 < b[0] < 7.6 and abs(q.x) > .3 and m.name == 'skin' and seen[o.name][i] > 0 else k
         tot = np.bincount(isl, area)
         mean = np.bincount(isl, wf * area) / np.maximum(tot, 1e-12)
         ls = np.empty(len(me.polygons), np.int32)
