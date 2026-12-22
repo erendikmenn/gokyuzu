@@ -578,6 +578,10 @@ class Landmark {
     return Math.hypot(dx, dy, dz);
   }
 
+  /** Farther than this the model is neither drawn nor downloaded: the map's streaming radius, and the landmark's own
+   *  `hide` distance (small things: a pixel or two there), scaled like the LOD distances. */
+  reach() { return Math.min(this.ctx.map?.landmarkStreamRadius || Infinity, (this.def.hide || Infinity) * this.qs.lodScale); }
+
   wantedLod(dist) {
     const L = this.def.lods, k = this.qs.lodScale;
     for (let i = 0; i < L.length; i++) if (dist < L[i].dist * k) return i;
@@ -650,11 +654,8 @@ class Landmark {
 
   update(camPos) {
     const d = this.distanceTo(camPos);
-    const radius = this.ctx.map?.landmarkStreamRadius;
-    if (radius) {
-      this.group.visible = d <= radius;
-      if (!this.group.visible) return;
-    }
+    this.group.visible = d <= this.reach();
+    if (!this.group.visible) return;
     const want = this.wantedLod(d);
     // prefetch the next finer LOD a bit early
     const pre = this.wantedLod(Math.max(0, d - 800));
@@ -810,7 +811,7 @@ export async function createLandmarks(ctx) {
   const focus = new THREE.Vector3(ctx.focus?.x ?? 0, 300, ctx.focus?.z ?? 0);
   const initial = [];
   for (const it of items) {
-    if (ctx.map?.landmarkStreamRadius && it.distanceTo(focus) > ctx.map.landmarkStreamRadius) continue;
+    if (it.distanceTo(focus) > it.reach()) continue;
     const last = it.def.lods.length - 1;
     initial.push(it.load(last));
     const w = it.wantedLod(it.distanceTo(focus));
