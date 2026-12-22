@@ -2,7 +2,8 @@
 // Puts the detailed landing gear (gear-parts.mjs) into the shipped F-16 files. The nodes the game turns (legs, twists, wheels,
 // doors) stay as they are with their axes and angles; their plain meshes go and the new parts hang below them. The main wells
 // and doors are lengthened aft to the leg, which used to come out of closed skin. A second run replaces the parts.
-// Runs after a rebuild too (blender/aircraft/f16/make_all.sh). In the game: src/aircraft/f16/gear-links.js.
+// To be run by hand after a rebuild, once textures.mjs is through (blender/aircraft/f16/make_all.sh says in which order).
+// In the game: src/aircraft/f16/gear-links.js.
 //
 // usage: node tools/assets/f16/gear.mjs [--root <repo>]
 import fs from 'node:fs';
@@ -137,7 +138,8 @@ export async function landingGear(glb, error = ERROR.full) {
   const moved = await lengthen(glb);
   const skins = {};
   for (const [tag] of SIDES) skins['main_' + tag] = surface((await triangles(glb, 'gear_door_main_' + tag)).out);
-  skins.nose = surface([...(await triangles(glb, 'gear_door_nose_R')).out, ...(await triangles(glb, 'gear_door_nose_L')).out]);
+  const half = nodeIndex(json, 'gear_door_nose_L') >= 0 ? 'gear_door_nose_L' : 'nose_door_skin';       // (its name after the first run)
+  skins.nose = surface([...(await triangles(glb, 'gear_door_nose_R')).out, ...(await triangles(glb, half)).out]);
   // the plain parts: legs and wheels whole, the lining of the doors, the box wells
   for (const n of json.nodes) if (/^(gear_main_[LR]|gear_nose|wheel_(main_[LR]|nose))$/.test(n.name)) delete n.mesh;
   for (const mesh of json.meshes) mesh.primitives = mesh.primitives.filter((p) => !['gear_well', 'door_inner'].includes(matName(json, p)));

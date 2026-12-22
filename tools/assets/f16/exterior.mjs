@@ -2,7 +2,7 @@
 // Finishes the outside of the shipped F-16 where it ended in flat faces: the intake becomes a duct that bends up to the fan, the
 // parachute housing gets its rounded cap, the missiles their nozzles, the speedbrakes their ribbed inner side; the pilot seen
 // through the canopy is the one of the cockpit (shared crew kit, pilot.mjs) with the hands on stick and throttle.
-// Runs on the shipped files and after a rebuild (blender/aircraft/f16/make_all.sh); a file that has the parts
+// Runs on the shipped files and after a rebuild (by hand, order in blender/aircraft/f16/make_all.sh); a file that has the parts
 // is left alone (the rings of the duct are read from the plain one).
 // Shapes after openly licensed photographs; what they do not show is an estimate. On flickr.com/photos/: intake and fan
 // mark233/8442193892, 6891405049 (CC BY 2.0), hyku/469083768 (CC BY-SA 2.0), 39955793@N07/31919536074 (public domain); nozzle

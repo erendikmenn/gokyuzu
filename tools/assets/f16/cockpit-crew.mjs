@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Living cockpit of the F-16: the stick, the throttle, the pedals and the gear handle become nodes of their own (cut out of the
 // baked mesh ck_main, with their UVs), and the pilot's hands, arms and legs of the shared crew kit (../crew) hold them.
-// Runs on the shipped files (desktop and phone) and after a rebuild (blender/aircraft/f16/make_all.sh); a second run replaces
+// Runs on the shipped files (desktop and phone) and after a rebuild (by hand, order in blender/aircraft/f16/make_all.sh); a second run replaces
 // the crew and changes nothing else. In the game: src/aircraft/f16/cockpit.js.
 //
 // usage: node tools/assets/f16/cockpit-crew.mjs [--root <repo>]

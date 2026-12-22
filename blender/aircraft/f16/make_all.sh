@@ -25,9 +25,10 @@ eval $B -b -P blender/aircraft/f16/build.py -- --export --lod
 # liveries/f16/<name>.py (outside git, blender/common/brand.py; skipped with GOKYUZU_BRAND=off): base colour on the same
 # atlas -> a livery package GLB + assets/aircraft/f16/liveries.json (src/aircraft/livery.js); KTX2 / phone copy:
 # node tools/assets/textures.mjs afterwards, like every export (the paints below liveries/ but soloturk: with --colour etc1s, about 1 MB each).
-# Then node tools/assets/f16/cockpit-crew.mjs: cuts the controls out of ck_main and adds the pilot (hands, legs) to both cockpits,
-# node tools/assets/f16/gear.mjs: the detailed landing gear, wells and doors in f16.glb and its phone copy, and
-# node tools/assets/f16/exterior.mjs: intake duct, nozzle petals, speedbrakes, tail ends and the pilot in the same two files.
+# Not run here, because they work on the finished KTX2 / Draco files; by hand after textures.mjs, in this order:
+#   node tools/assets/f16/cockpit-crew.mjs   cuts the controls out of ck_main, adds the pilot (hands, legs) to both cockpits
+#   node tools/assets/f16/gear.mjs           the detailed landing gear, wells and doors in f16.glb and its phone copy
+#   node tools/assets/f16/exterior.mjs       intake duct, nozzle petals, speedbrakes, tail ends, the pilot in the same two files
 rm -f assets/aircraft/f16/liveries.json
 for L in $($PY blender/common/brand.py liveries f16); do
   $PY blender/aircraft/f16/textures.py --livery $L
@@ -43,3 +44,4 @@ if [ "$1" != "--no-renders" ]; then
   done
   eval $B -b -P blender/aircraft/f16/build.py -- --renders --shots cockpit,ck_game,ck_front,ck_left,ck_right,ck_ref00,ck_ref08,ck_hud --samples 160
 fi
+echo 'Next: node tools/assets/textures.mjs, then tools/assets/f16/cockpit-crew.mjs, gear.mjs and exterior.mjs (see above)'
