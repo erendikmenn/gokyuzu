@@ -2,8 +2,8 @@
 use gokyuzu_fdm::cloud_field::Place;
 use gokyuzu_fdm::weather_field::{grip_of, WeatherField};
 
-fn sum(kind: &str, seed: i32) -> u32 {
-    let mut f = WeatherField::new(kind, seed, vec![Place { x: 10000.0, z: -5000.0, r: 14000.0 }]);
+fn sum(kind: &str, seed: i32, y: f64) -> u32 {
+    let mut f = WeatherField::new(kind, seed, vec![Place { x: 10000.0, z: -5000.0, r: 14000.0, y }]);
     let mut h: u32 = 2166136261;
     let mut add = |v: f64| { let b = v.to_bits(); h = (h ^ b as u32).wrapping_mul(16777619); h = (h ^ (b >> 32) as u32).wrapping_mul(16777619); };
     for i in 0..12000 {
@@ -20,7 +20,7 @@ fn sum(kind: &str, seed: i32) -> u32 {
 
 #[test]
 fn the_same_air_as_in_js() {
-    let golden: Vec<(&str, i32, u32)> = include_str!("weather_field.txt").lines().filter(|l| !l.is_empty()).map(|l| { let mut p = l.split(' '); (p.next().unwrap(), p.next().unwrap().parse().unwrap(), p.next().unwrap().parse().unwrap()) }).collect();
-    assert_eq!(golden.len(), 8);
-    for (kind, seed, want) in golden { assert_eq!(sum(kind, seed), want, "{kind} {seed}"); }
+    let golden: Vec<(&str, i32, f64, u32)> = include_str!("weather_field.txt").lines().filter(|l| !l.is_empty()).map(|l| { let mut p = l.split(' '); (p.next().unwrap(), p.next().unwrap().parse().unwrap(), p.next().unwrap().parse().unwrap(), p.next().unwrap().parse().unwrap()) }).collect();
+    assert_eq!(golden.len(), 10);
+    for (kind, seed, y, want) in golden { assert_eq!(sum(kind, seed, y), want, "{kind} {seed} {y}"); }
 }

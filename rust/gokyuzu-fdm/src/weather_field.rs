@@ -139,7 +139,7 @@ impl WeatherField {
             }
             if s > shake { shake = s; }
         }
-        for s in self.field.recipe.decks { if y > s.base && y < s.base + s.thick { let e = 0.45 * s.cover; if e > shake { shake = e; } } }
+        for s in self.field.recipe.decks { let base = s.base + self.field.lift; if y > base && y < base + s.thick { let e = 0.45 * s.cover; if e > shake { shake = e; } } }
         if shake > 0.0 {
             for n in 0..3 {
                 let g = shake * SHARE[n] * UNIT;

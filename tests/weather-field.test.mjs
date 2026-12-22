@@ -4,17 +4,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createWeatherField, gripOf } from '../src/flight/weather-field.js';
 
-const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8'), KEEP = [{ x: 10000, z: -5000, r: 14000 }];
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8'), keep = (y) => [{ x: 10000, z: -5000, r: 14000, y }], KEEP = keep(0);
 // ---- one weather everywhere: the sums stand in one file that the Rust twin's test reads too ----
 const f64 = new Float64Array(1), u32 = new Uint32Array(f64.buffer), o = {};
 for (const line of read('../rust/gokyuzu-fdm/tests/weather_field.txt').trim().split('\n')) {
-  const [kind, seed, want] = line.split(' '), f = createWeatherField({ kind, seed: +seed, keepClear: KEEP }); let h = 2166136261;
+  const [kind, seed, y, want] = line.split(' '), f = createWeatherField({ kind, seed: +seed, keepClear: keep(+y) }); let h = 2166136261;
   const add = (v) => { f64[0] = v; h = Math.imul(h ^ u32[0], 16777619); h = Math.imul(h ^ u32[1], 16777619); };
   for (let i = 0; i < 12000; i++) {
     const x = -90000 + i * 15, z = 60000 - i * 11; f.airAt(x, 150 + i * 37 % 12900, z, 100, o); for (const v of [o.x, o.y, o.z, o.shake, o.cloud, o.rain, o.snow, o.ice]) add(v);
     const w = f.wetAt(x, z, 100); add(w); add(gripOf(w));
   }
-  assert.equal(h >>> 0, +want, `${kind} ${seed}: the air has changed; if that was meant, write the new sum and run cargo test`);
+  assert.equal(h >>> 0, +want, `${kind} ${seed} ${y}: the air has changed; if that was meant, write the new sum and run cargo test`);
 }
 const source = read('../src/flight/weather-field.js').replace(/\/\/.*|\/\*[^]*?\*\//g, '');
 assert.ok([...new Set(source.match(/Math\.\w+/g))].every((m) => ['Math.floor', 'Math.max', 'Math.min', 'Math.sqrt'].includes(m)), 'nothing a Rust twin could round differently');

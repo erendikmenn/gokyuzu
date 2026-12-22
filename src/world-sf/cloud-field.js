@@ -48,6 +48,8 @@ export const RECIPES = {
     rain: { deck: 0, tower: 0.55 },
   },
 };
+/** m from the highest airport to a sheet that rains. */
+export const CEILING = 750;
 /** No cloud reaches higher (m). */
 export const TOP = 12600;
 
@@ -124,20 +126,24 @@ function puffsOf(cell, rnd, wind) {
   return out;
 }
 
-/** Where low air stays clear: { x, z, r } round the airports of a map (its runways.json, or { x, z }) and over its large cities ([x, z, weight], night_sky.js). */
+/** Where low air stays clear: { x, z, r, y } round the airports of a map (its runways.json, or { x, z }; y: how high the field lies, m) and over its large cities ([x, z, weight], night_sky.js). */
 export function clearPlaces(airports = [], cities = []) {
   const out = [];
-  for (const a of airports) { const c = a.center || a; if (Number.isFinite(c.x) && Number.isFinite(c.z)) out.push({ x: c.x, z: c.z, r: 14000 }); }
+  for (const a of airports) { const c = a.center || a; if (Number.isFinite(c.x) && Number.isFinite(c.z)) out.push({ x: c.x, z: c.z, r: 14000, y: Number.isFinite(a.elevation) ? a.elevation : 0 }); }
   for (const [x, z, w] of cities) out.push({ x, z, r: 5000 + 7000 * Math.min(1, w) });
   return out;
 }
 
 /**
- * The weather of a seed. `keepClear`: circles { x, z, r } over airports and towns where nothing starts below `clearBelow` (m).
+ * The weather of a seed. `keepClear`: circles { x, z, r } over airports and towns where nothing starts below `clearBelow` (m). A low sheet lies over
+ * them too (a day of rain has no holes in it), but at least CEILING over the highest of the airports (their `y`): there is room for a circuit under it.
  * cells(x0, z0, x1, z1): every cell that can reach into that rectangle, in a fixed order.
  */
 export function createCloudField({ kind, seed = 1, keepClear = [], clearBelow = 3000 }) {
-  const recipe = RECIPES[kind] || RECIPES.parcali, wind = windOf(seed), known = new Map();
+  let recipe = RECIPES[kind] || RECIPES.parcali;
+  const lift = recipe.rain && recipe.rain.deck ? keepClear.reduce((h, c) => Math.max(h, (c.y || 0) + CEILING - recipe.decks[0].base), 0) : 0;
+  if (lift) { const up = (b) => b + lift; recipe = { ...recipe, lattices: recipe.lattices.map((l) => ({ ...l, base: l.base.map(up) })), decks: recipe.decks.map((d) => ({ ...d, base: up(d.base) })) }; }
+  const wind = windOf(seed), known = new Map();
   /** How lively the sky is around a place, 0 .. 1: groups of clouds with open sky between them. */
   const lively = (x, z) => clamp((0.65 * patch(x, z, 46000, 7, seed) + 0.35 * patch(x, z, 17000, 8, seed) - 0.28) * 2.2, 0, 1);
   const cellAt = (l, n, i, j) => {

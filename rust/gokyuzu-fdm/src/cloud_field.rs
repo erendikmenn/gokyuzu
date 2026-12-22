@@ -6,6 +6,8 @@ use alloc::rc::Rc;
 use alloc::vec::Vec;
 
 pub const TOP: f64 = 12600.0;
+/// m from the highest airport to a sheet that rains.
+pub const CEILING: f64 = 750.0;
 pub const SLANT: f64 = 0.75;
 
 fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
@@ -86,7 +88,8 @@ pub struct Cloud { pub kind: Kind, pub x: f64, pub z: f64, pub r: f64, pub base:
 pub struct Shaft { pub x: f64, pub z: f64, pub r: f64, pub rate: f64, pub base: f64, pub top: f64 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct Place { pub x: f64, pub z: f64, pub r: f64 }
+pub struct Place { pub x: f64, pub z: f64, pub r: f64, /// how high the ground lies there (m; 0 for a town)
+    pub y: f64 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rain { pub rate: f64, pub base: f64, pub top: f64 }
@@ -257,11 +260,14 @@ fn puffs_of(kind: Kind, x: f64, z: f64, r: f64, base: f64, top: f64, g: &mut Rnd
 }
 
 /// The weather of a seed (createCloudField).
-pub struct CloudField { pub recipe: &'static Recipe, pub seed: i32, pub wind: (f64, f64), keep_clear: Vec<Place>, clear_below: f64, known: BTreeMap<(u8, i32, i32), Option<Rc<Cloud>>> }
+pub struct CloudField { pub recipe: &'static Recipe, /// How much higher a sheet that rains (and what stands in it) lies here than in the recipe (m).
+    pub lift: f64, pub seed: i32, pub wind: (f64, f64), keep_clear: Vec<Place>, clear_below: f64, known: BTreeMap<(u8, i32, i32), Option<Rc<Cloud>>> }
 
 impl CloudField {
     pub fn new(kind: &str, seed: i32, keep_clear: Vec<Place>) -> Self {
-        CloudField { recipe: recipe(kind), seed, wind: wind_of(seed), keep_clear, clear_below: 3000.0, known: BTreeMap::new() }
+        let recipe = recipe(kind);
+        let lift = match &recipe.rain { Some(f) if f.deck > 0.0 => keep_clear.iter().fold(0.0, |h, c| m::max2(h, c.y + CEILING - recipe.decks[0].base)), _ => 0.0 };
+        CloudField { recipe, lift, seed, wind: wind_of(seed), keep_clear, clear_below: 3000.0, known: BTreeMap::new() }
     }
     fn lively(&self, x: f64, z: f64) -> f64 { clamp((0.65 * patch(x, z, 46000.0, 7, self.seed) + 0.35 * patch(x, z, 17000.0, 8, self.seed) - 0.28) * 2.2, 0.0, 1.0) }
     fn cell_at(&mut self, n: usize, i: i32, j: i32) -> Option<Rc<Cloud>> {
@@ -277,7 +283,7 @@ impl CloudField {
             let g0 = g.next();
             let q = if l.kind == Kind::Heap { g0 * g0 } else { g0 };
             let r = mix(l.r[0], l.r[1], q);
-            let base = mix(l.base[0], l.base[1], patch(x, z, 60000.0, 9, self.seed)) + 90.0 * (g.next() - 0.5);
+            let base = mix(l.base[0] + self.lift, l.base[1] + self.lift, patch(x, z, 60000.0, 9, self.seed)) + 90.0 * (g.next() - 0.5);
             let t = if l.kind == Kind::Heap { 0.85 * q + 0.15 * g.next() } else { 0.55 * q + 0.45 * g.next() };
             let top = m::min2(TOP - 300.0, base + mix(l.high[0], l.high[1], t) * (if l.kind == Kind::Storm { 1.0 } else { 0.7 + 0.45 * live }));
             let clear = base < self.clear_below && self.keep_clear.iter().any(|c| { let (dx, dz, d) = (x - c.x, z - c.z, c.r + r * 1.4); dx * dx + dz * dz < d * d });
@@ -340,8 +346,9 @@ impl CloudField {
             if f.deck != 0.0 {
                 let d = &self.recipe.decks[0];
                 o.rate = f.deck * clamp(0.2 + 1.5 * (0.6 * patch(x, z, 13000.0, 21, self.seed) + 0.4 * patch(x, z, 4700.0, 22, self.seed) - 0.24), 0.0, 1.0);
-                o.base = d.base;
-                o.top = d.base + d.thick * 0.8;
+                let base = d.base + self.lift;
+                o.base = base;
+                o.top = base + d.thick * 0.8;
             }
         }
         for s in shafts {

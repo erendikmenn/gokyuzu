@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { RECIPES, TOP, createCloudField, clearPlaces, hash } from '../src/world-sf/cloud-field.js';
+import { RECIPES, TOP, CEILING, createCloudField, clearPlaces, hash } from '../src/world-sf/cloud-field.js';
 import { cityLights } from '../src/world-sf/night_sky.js';
 import { LEVELS, SLICES, FLOOR, STEP_UP, createCloudVolume } from '../src/world-sf/cloud-volume.js';
 import { sunAt, insideAt, shadeGround, shadeStanding, wetPavements } from '../src/world-sf/cloud-ground.js';
@@ -85,6 +85,15 @@ for (const kind of ['yagmur', 'firtina']) {
   assert.ok(kind === 'yagmur' ? wet > 1200 : wet > 10 && wet < 400, `${kind}: ${wet} of 1600 places wet`);
   const hard = all.reduce((m, s) => (s.rate > m.rate ? s : m)); assert.ok(a.rainAt(hard.x, hard.z).rate > 0.4 * hard.rate);
 }
+
+// ---- a day of rain has no hole over an airport, but room for a circuit under it: the highest field of the map says how high the sheet lies ----
+for (const y of [0, 962, 1757]) {
+  const f = createCloudField({ kind: 'yagmur', seed: 3, keepClear: [{ x: 7000, z: -3000, r: 14000, y }, { x: 90000, z: 0, r: 6000 }] }), at = f.recipe.decks[0].base, plain = RECIPES.yagmur.decks[0].base;
+  assert.equal(at, Math.max(plain, y + CEILING)); assert.ok(at - 130 - y > 600 && f.rainAt(7000, -3000).base === at, `${y} m: ${at}`);
+  assert.ok(f.cells(-9e4, -9e4, 9e4, 9e4).every((c) => c.base > at - 200), 'its towers go up with it');
+  assert.equal(createCloudField({ kind: 'firtina', seed: 3, keepClear: [{ x: 0, z: 0, r: 9000, y }] }).recipe, RECIPES.firtina, 'single clouds keep away from airports instead');
+}
+for (const map of ['sf', 'ist', 'tr']) { const { airports } = JSON.parse(readFileSync(new URL(`../data/${map}/runways.json`, import.meta.url))); for (const a of airports) assert.ok(!Number.isFinite(a.elevation) || clearPlaces([a]).every((p) => p.y === a.elevation)); }
 
 // ---- the light that is left ----
 const sun = new THREE.Vector3(0.2, 0.95, 0.2).normalize(), storm = field.cells(-60000, -60000, 60000, 60000).find((c) => c.kind === 'storm');
