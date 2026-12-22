@@ -903,8 +903,8 @@ def f_ribbon_light():
 def f_glass_sky():
     """Pale blue all-glass curtain wall (Millennium, 181 Fremont, The Avery, Park Tower, 555 Mission, 101 California)."""
     W, H = Cell.W, Cell.H
-    vis = glass_set('gs', 8, 44, style='curtainwall', tint_color=(0.115, 0.20, 0.255), rough=0.05, metal=0.6)
-    span = m_plain('span', (0.17, 0.26, 0.31), rough=0.12, metal=0.6, noise=0.03)
+    vis = glass_set('gs', 8, 44, style='curtainwall', tint_color=(0.27, 0.40, 0.50), rough=0.05, metal=0.7)   # (coated glass: it shows the sky)
+    span = m_plain('span', (0.33, 0.45, 0.54), rough=0.12, metal=0.7, noise=0.03)
     mull = m_plain('mull', (0.62, 0.66, 0.69), rough=0.3, metal=0.8, noise=0.0, tint=0.6)
     fh = H / 2
     def b(ox, oz):
@@ -923,10 +923,10 @@ def f_glass_sky():
 def f_glass_res():
     """Residential towers: green-blue floor-to-ceiling glass, white slab edges, a balcony bay (One Rincon Hill, Infinity, Lumina)."""
     W, H = Cell.W, Cell.H
-    vis = glass_set('gr', 8, 45, style='curtainwall', tint_color=(0.075, 0.16, 0.165), rough=0.05, metal=0.5)
+    vis = glass_set('gr', 8, 45, style='curtainwall', tint_color=(0.21, 0.37, 0.39), rough=0.05, metal=0.65)
     slab = m_plain('slab', (0.80, 0.81, 0.80), rough=0.6, tint=1.0, noise=0.03)
     mull = m_plain('mull', (0.55, 0.58, 0.58), rough=0.35, metal=0.7, noise=0.0)
-    rail = m_plain('rail', (0.20, 0.29, 0.30), rough=0.1, metal=0.5, noise=0.02)
+    rail = m_plain('rail', (0.30, 0.42, 0.43), rough=0.1, metal=0.5, noise=0.02)
     fh = H / 2
     def b(ox, oz):
         rnd = random.Random(45)
