@@ -43,7 +43,7 @@ export default {
     // the wing's leading-edge suction goes early (tunnel polars [K2]: CD 0.07 at CL 0.55, 0.21 at 0.93, 0.32 at 1.01):
     // the Phantom's speed bleeds away in a hard turn
     suction: [5, 27.5],
-    // approach CD 0.242 at CL 0.915, gear and flaps down [K3]; the brakes: two plates under the inner wing, no figure
+    // approach CD 0.242 at CL 0.915, gear and flaps down [K3]: 0.215 here, with all of it a keyboard landing sinks too fast; the brakes: two plates under the inner wing, no figure
     // for area or angle: ESTIMATE from the NF-5's and F-16's ΔCD
     gearCD: 0.040, speedbrakeCD: 0.035,
     // the crews fly the approach angle down to the runway without a flare: 2.5–3° (≈ 700 ft/min) becomes ≈ 500 ft/min in the
@@ -54,8 +54,9 @@ export default {
     Cmq: -4.0,
     // per unit of stabilator (21° trailing edge up): Cmδs −0.49 / rad at M0.8, −0.59 at M1.2, −0.46 at M1.5, −0.25 at M2.15
     // [K3] × 0.367 rad. Low speed: the published −0.32 (α 11.7°) would not raise the nose wheel at 112 kt; ≈ twice that
-    // for the ground roll (ESTIMATE, tuned to the nose wheel lift-off speeds of the T.O.)
-    CmdeMach: { x: [0, 0.25, 0.5, 0.8, 0.95, 1.2, 1.5, 1.8, 2.15], y: [0.30, 0.30, 0.26, 0.26, 0.22, 0.217, 0.169, 0.136, 0.092] }, Cmde: 0.26,
+    // for the ground roll (ESTIMATE, tuned to the nose wheel lift-off speeds of the T.O.). M1.2 … 1.8: 10 % less, for the
+    // published 5 g of full aft stick at M1.5 / 11,000 m; M2 / 15,240 m gives its 3.5 g with the derivatives [K1]
+    CmdeMach: { x: [0, 0.25, 0.5, 0.8, 0.95, 1.2, 1.5, 1.8, 2.15], y: [0.30, 0.30, 0.26, 0.26, 0.22, 0.200, 0.148, 0.130, 0.092] }, Cmde: 0.26,
     CmStall: -0.25, CmHighAlpha: { alpha: 30, k: -0.6 },
     // lateral: approach Clβ −0.156, Clp −0.272, Clr 0.205, Clδa 0.057 / rad; clean −0.03 … −0.09, −0.18 … −0.23 [K3]
     Clb: -0.07, Clp: -0.22, Clr: 0.10,
@@ -76,7 +77,7 @@ export default {
 
   engine: {
     // per engine, J79-GE-17: 52.8 kN MIL, 79.6 kN MAX, sea level static, uninstalled [K1]. The tables carry the
-    // installation: the published take-off runs need ≈ 0.85 of it at rest, the published climb, turn and level speed
+    // installation: the published take-off run needs ≈ 0.85 of it at rest, the published climb, turn and level speed
     // figures the ram rise with Mach (derived: T = D + W · Ps / V at each published point)
     thrust: 52800, thrustAB: 79600,
     dry: {
