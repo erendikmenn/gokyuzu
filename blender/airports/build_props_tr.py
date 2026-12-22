@@ -2,8 +2,8 @@
 
 Run: Blender -b -P blender/airports/build_props_tr.py -- [--render out.png]
 
-Generic types only, no maker's design: two light singles, a small business jet, a tandem trainer and a four-engined
-transport. Same frame, material and naming as build_props.py: origin at the nose-wheel contact, '<name>_tail' is tinted.
+Generic types only, no maker's design: two light singles, a small business jet, a tandem trainer, a four-engined
+transport, and the family car of the car parks. Same frame, material and naming as build_props.py: origin at the nose-wheel contact, '<name>_tail' is tinted.
 """
 import math
 import os
@@ -143,11 +143,26 @@ def transport(loc):
     return finish(root, [('_body', mb, P.PAINT)])
 
 
+def family_car(loc):
+    root, mb, paint = new_root('family_car', loc), MB(), MB()
+    ring = lambda y, w, low, waist, top: [(-w * .92, y, low), (w * .92, y, low), (w, y, waist), (w * .9, y, top), (-w * .9, y, top), (-w, y, waist)]
+    loft(paint, [ring(2.2, .7, .3, .48, .64), ring(2.05, .84, .24, .55, .76), ring(1.0, .89, .22, .6, .93), ring(-1.55, .89, .22, .62, .97), ring(-2.05, .85, .26, .62, .93),
+                 ring(-2.18, .76, .34, .6, .8)], (.95, .95, .95), False)
+    low, high = [(-.8, .98, .92), (.8, .98, .92), (.8, -1.8, .95), (-.8, -1.8, .95)], [(-.6, .12, 1.43), (.6, .12, 1.43), (.6, -1.2, 1.43), (-.6, -1.2, 1.43)]
+    loft(mb, [low, high], WIN, False, False, False)
+    loft(paint, [high, [(x * .97, y * .97, z + .035) for x, y, z in high]], (.95, .95, .95), False, False, True)
+    P.wheels4(mb, 4.4, 1.76, .31, 1.35, -1.28, .2, 7)
+    for sx in (-1, 1):
+        box(mb, (sx * .58, 2.13, .6), (.3, .16, .1), (.8, .82, .84))
+        box(mb, (sx * .62, -2.12, .74), (.26, .14, .12), (.45, .03, .03))
+    return finish(root, [('_body', mb, P.PAINT), ('_tail', paint, P.PAINT)])
+
+
 def main():
     reset_scene()
     P.PAINT, P.LAMP = P.make_materials()
     x, total = 0.0, 0
-    for fn, gap in ((ga_high, 14), (ga_low, 16), (bizjet, 18), (trainer, 34), (transport, 0)):
+    for fn, gap in ((ga_high, 14), (ga_low, 16), (bizjet, 18), (trainer, 34), (transport, -40), (family_car, 0)):
         total += fn((x, 0, 0))
         x += gap
     import bpy

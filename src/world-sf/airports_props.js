@@ -57,6 +57,9 @@ function lightType(s, stands, r) {
 const AGENT_ID = { airliner_narrow: ['a320neo', 'b737'], fighter_f16: ['f16'], fighter_f22: ['f22'], heli_uh60: ['uh60'] };
 
 // ---------------------------------------------------------------- geometry helpers
+const CARS = [[.36, '#e6e7e6'], [.52, '#a9adb0'], [.7, '#54585c'], [.83, '#17191b'], [.9, '#7c1a1c'], [.97, '#23406b'], [1, '#6b5d48']];
+const carColor = (p) => { const k = stableRank(p.x, p.z, 'color'); return new THREE.Color(CARS.find((c) => k <= c[0])[1]); };
+
 function toFloat(a) {
   if (a.array instanceof Float32Array && !a.normalized) return a;
   const n = a.count, k = a.itemSize, out = new Float32Array(n * k);
@@ -358,7 +361,7 @@ export async function buildProps(meta, ctx, colliders) {
   const items = [];                // [{type, x, y, z, h, color?}] everything drawn from props.glb
   const addV = (type, x, z, h) => { if (lib.has(type)) items.push({ type, x, y: ground(x, z), z, h }); };
   const stands = meta.stands || [];
-  if (airportFiles.propsExtra && stands.some((s) => s.occ && LIGHT[s.cls])) await loadExtra(ctx, lib).catch(() => {});
+  if (airportFiles.propsExtra && (stands.some((s) => s.occ && LIGHT[s.cls]) || (meta.props || []).some((p) => p.t === 'family_car'))) await loadExtra(ctx, lib).catch(() => {});
   stands.forEach((s, i) => {
     const r = rng(i * 7919 + 17 + (meta.icao.charCodeAt(1) << 8));
     const h = s.h * Math.PI / 180;
@@ -418,6 +421,10 @@ export async function buildProps(meta, ctx, colliders) {
     }
   });
   for (const p of meta.props || []) {
+    if (p.t === 'family_car') {      // the car parks: the usual mix of colours, always the same car in the same bay
+      if (lib.has(p.t)) items.push({ type: p.t, x: p.x, y: ground(p.x, p.z), z: p.z, h: (p.h || 0) * Math.PI / 180, color: carColor(p) });
+      continue;
+    }
     let hd = (p.h || 0) * Math.PI / 180;
     if (p.t === 'windsock' && !p.h) hd = 115 * Math.PI / 180;      // prevailing WNW wind -> sock points ESE
     addV(p.t, p.x, p.z, hd);

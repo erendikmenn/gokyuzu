@@ -114,7 +114,13 @@ assert.ok(!cigli.fictional && cigli.name.includes('Çiğli') && cigli.military);
 assert.deepEqual(cigli.runways.flatMap(r => r.ends.map(e => e.ident)), ['17', '35']);
 
 // ---- what was built from it
+/** Names of a GLB's top objects. */
+const names = path => {
+  const b = readFileSync(file(path));
+  return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))).nodes.map(n => n.name);
+};
 if (existsSync(file('assets/tr/airports/manifest.json'))) {
+  const library = new Set(['props', 'propsExtra'].flatMap(k => names(read('assets/tr/airports/manifest.json')[k])));
   const base = 'assets/tr/airports/', manifest = read(base + 'manifest.json'), zones = read(base + 'exclusions.json').airports;
   assert.deepEqual([...manifest.airports].sort(), fields.map(f => f.icao.toLowerCase()).sort());
   let halls = 0;
@@ -124,6 +130,7 @@ if (existsSync(file('assets/tr/airports/manifest.json'))) {
     const meta = read(base + id + '.json');
     assert.ok(Math.hypot(meta.origin[0] - f.center.x, meta.origin[1] - f.center.z) < 2500, id + ': local to its own field');
     assert.ok(existsSync(file(base + meta.bin)) && existsSync(file(base + manifest.buildings[id])), id + ' has a layout and buildings');
+    for (const p of meta.props || []) assert.ok(library.has(p.t), `${id}: ${p.t} is in the prop libraries`);
     assert.ok(zones[f.icao]?.zones.length, id + ' keeps the city and the forest out');
     assert.ok(meta.structures.some(s => s.kind.startsWith('tower')) || f.icao === 'LTBW', id + ' has a tower');
     if (meta.buildings.some(b => b.kind === 'terminal')) halls++;

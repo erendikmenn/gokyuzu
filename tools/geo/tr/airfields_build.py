@@ -55,6 +55,7 @@ BASES = {
     'LTBS': 'heli', 'LTBT': 'trainer', 'LTBU': 'heli', 'LTBV': 'heli', 'LTBX': 'heli', 'LTCA': 'heli', 'LTCC': 'fighter', 'LTCD': 'heli', 'LTCE': 'fighter', 'LTCJ': 'heli',
     'LTCK': 'heli', 'LTFA': 'trainer', 'LTFL': 'heli', 'LTFN': 'heli', 'LCGK': 'trainer',
 }
+QUIET = {'LTAF'}      # closed to scheduled flights since August 2024 (LTDB took them over): flying schools, a few airliners
 SHELTERS = {'LTFE'}                                           # civil today, with the pads of an older base on the far side: treated like a base's
 WIDE = {'LTAI': 58, 'LTBS': 60, 'LTFE': 62, 'LTAF': 66, 'LTAJ': 70, 'LTAU': 70, 'LTCG': 70, 'LCEN': 66, 'LTDB': 62, 'LTFH': 75}   # stands wider than this take a wide-body
 
@@ -764,29 +765,32 @@ class Field:
         add_draped(ap.surf['road'], unary_union([p for p in polys_of(area) if p.area > 350]), cell=40)
         bays, cars, busy = [], [], unary_union(roads + [ap.paved]).buffer(1)
         for lot in lots:
-            lot = max(polys_of(lot.difference(busy)), key=lambda p: p.area, default=None)
-            if lot is None or lot.area < 200:
-                continue
             ring = np.asarray(lot.minimum_rotated_rectangle.exterior.coords)[:4]
-            e0, e1 = ring[1] - ring[0], ring[2] - ring[1]
-            if np.linalg.norm(e1) > np.linalg.norm(e0):
-                e0, e1, ring = e1, e0, np.roll(ring, -1, axis=0)
-            L, W, u, v = np.linalg.norm(e0), np.linalg.norm(e1), unit(e0), unit(e1)
-            inner = prep(lot.buffer(-.4))
-            for r in range(int((W - 3) // 8.2)):
-                y = 3 + 8.2 * r + (0 if r % 2 else 3.0)
-                for k in range(int((L - 4) // 2.6)):
-                    p = ring[0] + u * (3 + 2.6 * k) + v * y
-                    if len(bays) > 1100 or not inner.contains(slab(p, u, 2.6, 5.2)):
-                        continue
-                    bays.append(LineString([tuple(p - u * 1.3 - v * 2.5), tuple(p - u * 1.3 + v * 2.5)]).buffer(.06, cap_style='flat'))
-                    cars.append((p, v if r % 2 else -v))
+            along = unit(max(ring[1] - ring[0], ring[2] - ring[1], key=np.linalg.norm))
+            across = np.array([-along[1], along[0]])
+            parts = [p for p in polys_of(lot.difference(busy)) if p.area > 120]
+            for part in parts:                    # the mapped aisles cut a lot into strips: two rows back to back in each
+                q = np.asarray(part.exterior.coords)
+                a, b = q @ along, q @ across
+                L, W, corner = np.ptp(a), np.ptp(b), along * a.min() + across * b.min()
+                inner = prep(part.buffer(.3 if len(parts) > 1 else -.4))
+                for r in range(int(W // 5)):
+                    y = 2.8 + 16.4 * (r // 2) + 5.2 * (r % 2) if len(parts) > 1 else 3 + 8.2 * r + (0 if r % 2 else 3.0)
+                    for k in range(int((L - 3) // 2.6)):
+                        p = corner + along * (2.6 + 2.6 * k) + across * y
+                        if not inner.contains(slab(p, along, 2.6, 5.2)):
+                            continue
+                        bays.append(LineString([tuple(p - along * 1.3 - across * 2.5), tuple(p - along * 1.3 + across * 2.5)]).buffer(.06, cap_style='flat'))
+                        cars.append((p, across if r % 2 else -across))
         if bays:
-            for b in bays:
-                ap.mark(b, WHITE)
-            want = min(150, int(len(cars) * .45))
-            for p, d in self.rng.sample(cars, want):
-                ap.props.append(dict(t='car', x=round(p[0] - ap.origin[0], 2), z=round(p[1] - ap.origin[1], 2), h=round(heading(d), 1)))
+            # the rows nearest to the terminal are the ones that get lines, and the fuller ones
+            near = sorted(range(len(bays)), key=lambda k: term.distance(Point(cars[k][0])))[:1800]
+            for k in near:
+                ap.mark(bays[k], WHITE)
+            want = min(220, int(len(near) * .45))
+            taken = sorted(near, key=lambda k: self.rng.random() * (60 + term.distance(Point(cars[k][0]))))[:want]
+            for p, d in (cars[k] for k in taken):
+                ap.props.append(dict(t='family_car', x=round(p[0] - ap.origin[0], 2), z=round(p[1] - ap.origin[1], 2), h=round(heading(d), 1)))
 
     def fence(self, ap, boundary):
         ring = boundary if boundary is not None else unary_union([ap.paved.buffer(130, quad_segs=2)] + [Polygon(b['poly']).buffer(0) for b in ()])
@@ -912,6 +916,10 @@ class Field:
             for s in ap.stands:
                 if s['cls'] != 'ga':
                     s['cls'], s['occ'] = 'ga', self.rng.random() < .65
+        if self.icao in QUIET:
+            for s in ap.stands:
+                if s['cls'] != 'ga' and self.rng.random() < .8:
+                    s['cls'], s['occ'] = 'ga', self.rng.random() < .35
         for s in ap.stands:                                       # a charted stand the map has no pavement for stays empty
             if not s['cls'].endswith('_has') and not ap.paved.buffer(1).contains(Point(s['x'] + ap.origin[0], s['z'] + ap.origin[1])):
                 s['occ'] = False
