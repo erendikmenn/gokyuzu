@@ -61,18 +61,19 @@ export function createCinema(hud, close, hotkey) {
     up.copy(UP);
     switch (shot) {
       case 'operator': {
-        // he lies on his stomach and looks out of the pod's window; his head follows the receptacle a little
+        // he lies on his stomach and looks out of the pod's window; his head follows the receptacle a little. The shot opens
+        // on his whole station (gauges, signal lamps, sticks) and then closes in on the window
         const o = s.rig.anchors.operatorEye;
         o.updateWorldMatrix(true, false);
         o.matrixWorld.decompose(eye, q, a);
         const p = s.near ? port : s.view.position;
         b.copy(p).lerp(s.near ? s.tip : p, 0.35).sub(eye).applyQuaternion(qi.copy(q).invert());
         const yaw = clamp(Math.atan2(-b.x, -b.z), -0.3, 0.3), pitch = clamp(Math.atan2(b.y, Math.hypot(b.x, b.z)), -0.2, 0.2);
-        const k = t === 0 ? 1 : 1 - Math.exp(-s.dt / 0.9);
-        gazeX += (yaw * 0.6 - gazeX) * k; gazeY += (pitch * 0.5 - gazeY) * k;
+        const k = t === 0 ? 1 : 1 - Math.exp(-s.dt / 0.9), u = clamp((t - 3.4) / 2.6, 0, 1), close = u * u * (3 - 2 * u);
+        gazeX += (yaw * 0.6 - gazeX) * k; gazeY += (pitch * 0.5 * close - gazeY) * k;
         e.set(gazeY + Math.sin(clock * 1.7) * 0.0012, gazeX + Math.sin(clock * 1.1) * 0.0015, Math.sin(clock * 0.8) * 0.001);
         s.camera.position.copy(eye); s.camera.quaternion.copy(q).multiply(qi.setFromEuler(e));
-        lens(s.camera, 51, 0.03);
+        lens(s.camera, 64 - 13 * close, 0.03);
         return;
       }
       case 'spine':   // on his back ahead of the fin, over the open receptacle, up at the boom and the tanker
