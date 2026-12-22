@@ -254,6 +254,8 @@ def apu_exhaust(col, mat_dark, mat_metal):
     end = geo.mesh_object('apu_end', P[-1], [tuple(range(len(th)))], col=col, smooth=False, mat=mat_dark)
     if end.data.polygons[0].normal.y > 0:        # faces aft (-Y)
         geo.flip_normals(end)
+    rows = np.repeat(np.array([0.33, 0.14, 0.06]), len(th))[:, None] * (1.0, 0.94, 0.88)      # bare metal at the lip, soot inside
+    geo.tint(tube, rows)
     return geo.join([tube, end], 'apu_exhaust')
 
 
