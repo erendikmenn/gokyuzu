@@ -96,12 +96,13 @@ def low_height(x, z, reach):
 
 
 def flatten(t, v, h):
-    """Building v at the height h; walls get a one-storey pattern in metres."""
+    """Building v at most at the height h; walls get a one-storey pattern in metres."""
     p = t['P'][v]
     y0, y1 = p[:, 1].min(), p[:, 1].max()
-    if y1 - y0 < h + 1.0:
+    if y1 - y0 < 1.0:
         return False
-    t['P'][v, 1] = y0 + (p[:, 1] - y0) * (h / (y1 - y0))
+    if y1 - y0 > h + 1.0:
+        t['P'][v, 1] = y0 + (p[:, 1] - y0) * (h / (y1 - y0))
     w = v[(np.abs(t['N'][v, 1]) < 0.5) & np.isin(t['L'][v, 0], [k for k, q in KIND.items() if q != 'roof'])]
     new = ATLAS[LOW_WALL]['index']
     t['UV'][w, 0] *= np.array([WIDTH[int(o)] for o in t['L'][w, 0]]) / WIDTH[new]
