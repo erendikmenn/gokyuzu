@@ -39,7 +39,8 @@
        "headingGeo": 179.15,
        "elevation": 66.4
       }
-     ]
+     ],
+     "published": 3750
     },
     {
      "id": "16R/34L",
@@ -68,7 +69,8 @@
        "headingGeo": 179.15,
        "elevation": 66.8
       }
-     ]
+     ],
+     "published": 3750
     },
     {
      "id": "17L/35R",
@@ -97,7 +99,8 @@
        "headingGeo": 179.16,
        "elevation": 61.6
       }
-     ]
+     ],
+     "published": 4100
     },
     {
      "id": "17R/35L",
@@ -126,7 +129,8 @@
        "headingGeo": 179.16,
        "elevation": 61.6
       }
-     ]
+     ],
+     "published": 4100
     },
     {
      "id": "18/36",
@@ -155,7 +159,8 @@
        "headingGeo": 179.18,
        "elevation": 67.4
       }
-     ]
+     ],
+     "published": 3060
     },
     {
      "id": "09/27",
@@ -193,7 +198,8 @@
    "city": "İstanbul",
    "use": "sivil",
    "lon": 28.725083,
-   "lat": 41.280044
+   "lat": 41.280044,
+   "region": "Marmara"
   },
   {
    "icao": "LTFJ",
@@ -234,7 +240,8 @@
        "elevation": 92.7,
        "glideslope": 3.5
       }
-     ]
+     ],
+     "published": 3000
     },
     {
      "id": "06R/24L",
@@ -264,13 +271,15 @@
        "elevation": 93.9,
        "glideslope": 3.5
       }
-     ]
+     ],
+     "published": 3540
     }
    ],
    "city": "İstanbul",
    "use": "sivil",
    "lon": 29.315358,
-   "lat": 40.895177
+   "lat": 40.895177,
+   "region": "Marmara"
   },
   {
    "icao": "LTBA",
@@ -311,13 +320,15 @@
        "elevation": 27.4,
        "glideslope": 3.2
       }
-     ]
+     ],
+     "published": 2580
     }
    ],
    "city": "İstanbul",
    "use": "sivil",
    "lon": 28.823079,
-   "lat": 40.971709
+   "lat": 40.971709,
+   "region": "Marmara"
   },
   {
    "icao": "LTAC",
@@ -356,7 +367,8 @@
        "headingGeo": 216.058,
        "elevation": 962.25
       }
-     ]
+     ],
+     "published": 3750
     },
     {
      "id": "03C/21C",
@@ -385,7 +397,8 @@
        "headingGeo": 216.217,
        "elevation": 952.8
       }
-     ]
+     ],
+     "published": 3752
     },
     {
      "id": "03L/21R",
@@ -414,13 +427,15 @@
        "headingGeo": 216.151,
        "elevation": 952.2
       }
-     ]
+     ],
+     "published": 3391
     }
    ],
    "city": "Ankara",
    "use": "sivil",
    "lon": 32.99811,
-   "lat": 40.123933
+   "lat": 40.123933,
+   "region": "İç Anadolu"
   },
   {
    "icao": "LTBJ",
@@ -459,7 +474,8 @@
        "headingGeo": 346.724,
        "elevation": 110.95
       }
-     ]
+     ],
+     "published": 3240
     },
     {
      "id": "16R/34L",
@@ -488,18 +504,21 @@
        "headingGeo": 346.68,
        "elevation": 110.95
       }
-     ]
+     ],
+     "published": 3240
     }
    ],
    "city": "İzmir",
    "use": "sivil",
    "lon": 27.15594,
-   "lat": 38.292208
+   "lat": 38.292208,
+   "region": "Ege"
   },
   {
    "icao": "LTBL",
    "name": "İzmir Çiğli",
    "city": "İzmir",
+   "region": "Ege",
    "use": "askeri",
    "lon": 27.010053,
    "lat": 38.513022,
@@ -547,6 +566,7 @@
    "icao": "LCEN",
    "name": "Lefkoşa Ercan",
    "city": "Lefkoşa",
+   "region": "Kuzey Kıbrıs",
    "use": "sivil",
    "lon": 33.50717,
    "lat": 35.152343,
@@ -625,6 +645,7 @@
    "icao": "LCGK",
    "name": "Geçitkale",
    "city": "Gazimağusa",
+   "region": "Kuzey Kıbrıs",
    "use": "askeri",
    "lon": 33.719758,
    "lat": 35.235997,
@@ -671,6 +692,7 @@
    "icao": "LTAB",
    "name": "Ankara Güvercinlik",
    "city": "Ankara",
+   "region": "İç Anadolu",
    "use": "askeri",
    "lon": 32.740117,
    "lat": 39.934728,
@@ -719,6 +741,7 @@
    "icao": "LTAD",
    "name": "Ankara Etimesgut",
    "city": "Ankara",
+   "region": "İç Anadolu",
    "use": "askeri",
    "lon": 32.685808,
    "lat": 39.95079,
@@ -797,6 +820,7 @@
    "icao": "LTAE",
    "name": "Ankara Mürted",
    "city": "Ankara",
+   "region": "İç Anadolu",
    "use": "askeri",
    "lon": 32.565624,
    "lat": 40.078918,
@@ -844,6 +868,7 @@
    "icao": "LTAF",
    "name": "Adana Şakirpaşa",
    "city": "Adana",
+   "region": "Akdeniz",
    "use": "sivil",
    "lon": 35.280439,
    "lat": 36.982167,
@@ -890,6 +915,7 @@
    "icao": "LTAG",
    "name": "Adana İncirlik",
    "city": "Adana",
+   "region": "Akdeniz",
    "use": "askeri",
    "lon": 35.425971,
    "lat": 37.002057,
@@ -936,6 +962,7 @@
    "icao": "LTAH",
    "name": "Afyon",
    "city": "Afyonkarahisar",
+   "region": "Ege",
    "use": "askeri",
    "lon": 30.601092,
    "lat": 38.726419,
@@ -1014,6 +1041,7 @@
    "icao": "LTAI",
    "name": "Antalya",
    "city": "Antalya",
+   "region": "Akdeniz",
    "use": "ortak",
    "lon": 30.79751,
    "lat": 36.899601,
@@ -1121,6 +1149,7 @@
    "icao": "LTAJ",
    "name": "Gaziantep",
    "city": "Gaziantep",
+   "region": "Güneydoğu Anadolu",
    "use": "sivil",
    "lon": 37.478334,
    "lat": 36.948111,
@@ -1169,6 +1198,7 @@
    "icao": "LTAL",
    "name": "Kastamonu",
    "city": "Kastamonu",
+   "region": "Karadeniz",
    "use": "sivil",
    "lon": 33.795874,
    "lat": 41.314464,
@@ -1215,6 +1245,7 @@
    "icao": "LTAN",
    "name": "Konya",
    "city": "Konya",
+   "region": "İç Anadolu",
    "use": "ortak",
    "lon": 32.560802,
    "lat": 37.979271,
@@ -1291,6 +1322,7 @@
    "icao": "LTAO",
    "name": "Malatya Tulga",
    "city": "Malatya",
+   "region": "Doğu Anadolu",
    "use": "askeri",
    "lon": 38.254499,
    "lat": 38.353072,
@@ -1371,6 +1403,7 @@
    "icao": "LTAP",
    "name": "Amasya Merzifon",
    "city": "Amasya",
+   "region": "Karadeniz",
    "use": "ortak",
    "lon": 35.52222,
    "lat": 40.831515,
@@ -1449,6 +1482,7 @@
    "icao": "LTAR",
    "name": "Sivas Nuri Demirağ",
    "city": "Sivas",
+   "region": "İç Anadolu",
    "use": "sivil",
    "lon": 36.903515,
    "lat": 39.813943,
@@ -1495,6 +1529,7 @@
    "icao": "LTAS",
    "name": "Zonguldak Çaycuma",
    "city": "Zonguldak",
+   "region": "Karadeniz",
    "use": "sivil",
    "lon": 32.088489,
    "lat": 41.504985,
@@ -1542,6 +1577,7 @@
    "icao": "LTAT",
    "name": "Malatya Erhaç",
    "city": "Malatya",
+   "region": "Doğu Anadolu",
    "use": "ortak",
    "lon": 38.089969,
    "lat": 38.435846,
@@ -1618,6 +1654,7 @@
    "icao": "LTAU",
    "name": "Kayseri Erkilet",
    "city": "Kayseri",
+   "region": "İç Anadolu",
    "use": "ortak",
    "lon": 35.495431,
    "lat": 38.770387,
@@ -1664,6 +1701,7 @@
    "icao": "LTAV",
    "name": "Eskişehir Sivrihisar",
    "city": "Eskişehir",
+   "region": "İç Anadolu",
    "use": "askeri",
    "lon": 31.365074,
    "lat": 39.451442,
@@ -1710,6 +1748,7 @@
    "icao": "LTAW",
    "name": "Tokat",
    "city": "Tokat",
+   "region": "Karadeniz",
    "use": "sivil",
    "lon": 36.390268,
    "lat": 40.324939,
@@ -1758,6 +1797,7 @@
    "icao": "LTAY",
    "name": "Denizli Çardak",
    "city": "Denizli",
+   "region": "Ege",
    "use": "ortak",
    "lon": 29.701297,
    "lat": 37.785565,
@@ -1804,6 +1844,7 @@
    "icao": "LTAZ",
    "name": "Nevşehir Kapadokya",
    "city": "Nevşehir",
+   "region": "İç Anadolu",
    "use": "sivil",
    "lon": 34.534547,
    "lat": 38.771864,
@@ -1850,6 +1891,7 @@
    "icao": "LTBD",
    "name": "Aydın Çıldır",
    "city": "Aydın",
+   "region": "Ege",
    "use": "sivil",
    "lon": 27.887601,
    "lat": 37.815403,
@@ -1896,6 +1938,7 @@
    "icao": "LTBF",
    "name": "Balıkesir Merkez",
    "city": "Balıkesir",
+   "region": "Marmara",
    "use": "ortak",
    "lon": 27.92596,
    "lat": 39.619258,
@@ -1943,6 +1986,7 @@
    "icao": "LTBG",
    "name": "Balıkesir Bandırma",
    "city": "Balıkesir",
+   "region": "Marmara",
    "use": "askeri",
    "lon": 27.977697,
    "lat": 40.318199,
@@ -1989,6 +2033,7 @@
    "icao": "LTBH",
    "name": "Çanakkale",
    "city": "Çanakkale",
+   "region": "Marmara",
    "use": "sivil",
    "lon": 26.424414,
    "lat": 40.135346,
@@ -2035,6 +2080,7 @@
    "icao": "LTBI",
    "name": "Eskişehir",
    "city": "Eskişehir",
+   "region": "İç Anadolu",
    "use": "askeri",
    "lon": 30.581935,
    "lat": 39.784207,
@@ -2081,6 +2127,7 @@
    "icao": "LTBN",
    "name": "Kütahya",
    "city": "Kütahya",
+   "region": "Ege",
    "use": "askeri",
    "lon": 30.016875,
    "lat": 39.42671,
@@ -2127,6 +2174,7 @@
    "icao": "LTBO",
    "name": "Uşak",
    "city": "Uşak",
+   "region": "Ege",
    "use": "ortak",
    "lon": 29.471644,
    "lat": 38.681478,
@@ -2173,6 +2221,7 @@
    "icao": "LTBP",
    "name": "Yalova",
    "city": "Yalova",
+   "region": "Marmara",
    "use": "askeri",
    "lon": 29.376917,
    "lat": 40.6864,
@@ -2249,6 +2298,7 @@
    "icao": "LTBQ",
    "name": "Kocaeli Cengiz Topel",
    "city": "Kocaeli",
+   "region": "Marmara",
    "use": "ortak",
    "lon": 30.083263,
    "lat": 40.735032,
@@ -2296,6 +2346,7 @@
    "icao": "LTBR",
    "name": "Bursa Yenişehir",
    "city": "Bursa",
+   "region": "Marmara",
    "use": "ortak",
    "lon": 29.562568,
    "lat": 40.255208,
@@ -2373,6 +2424,7 @@
    "icao": "LTBS",
    "name": "Muğla Dalaman",
    "city": "Muğla",
+   "region": "Ege",
    "use": "ortak",
    "lon": 28.792489,
    "lat": 36.7132,
@@ -2419,6 +2471,7 @@
    "icao": "LTBT",
    "name": "Manisa Akhisar",
    "city": "Manisa",
+   "region": "Ege",
    "use": "askeri",
    "lon": 27.833787,
    "lat": 38.80895,
@@ -2496,6 +2549,7 @@
    "icao": "LTBU",
    "name": "Tekirdağ Çorlu",
    "city": "Tekirdağ",
+   "region": "Marmara",
    "use": "ortak",
    "lon": 27.919003,
    "lat": 41.138312,
@@ -2542,6 +2596,7 @@
    "icao": "LTBV",
    "name": "Bodrum Imsık",
    "city": "Muğla",
+   "region": "Ege",
    "use": "askeri",
    "lon": 27.669535,
    "lat": 37.140159,
@@ -2590,6 +2645,7 @@
    "icao": "LTBW",
    "name": "İstanbul Hezarfen",
    "city": "İstanbul",
+   "region": "Marmara",
    "use": "sivil",
    "lon": 28.547425,
    "lat": 41.103442,
@@ -2636,6 +2692,7 @@
    "icao": "LTBX",
    "name": "İstanbul Samandıra",
    "city": "İstanbul",
+   "region": "Marmara",
    "use": "askeri",
    "lon": 29.216016,
    "lat": 40.99274,
@@ -2712,6 +2769,7 @@
    "icao": "LTBY",
    "name": "Eskişehir Hasan Polatkan",
    "city": "Eskişehir",
+   "region": "İç Anadolu",
    "use": "sivil",
    "lon": 30.518454,
    "lat": 39.809817,
@@ -2758,6 +2816,7 @@
    "icao": "LTBZ",
    "name": "Kütahya Zafer",
    "city": "Kütahya",
+   "region": "Ege",
    "use": "sivil",
    "lon": 30.130215,
    "lat": 39.111456,
@@ -2804,6 +2863,7 @@
    "icao": "LTCA",
    "name": "Elazığ",
    "city": "Elazığ",
+   "region": "Doğu Anadolu",
    "use": "ortak",
    "lon": 39.281178,
    "lat": 38.598564,
@@ -2883,6 +2943,7 @@
    "icao": "LTCB",
    "name": "Ordu-Giresun",
    "city": "Ordu",
+   "region": "Karadeniz",
    "use": "sivil",
    "lon": 38.08626,
    "lat": 40.966833,
@@ -2929,6 +2990,7 @@
    "icao": "LTCC",
    "name": "Diyarbakır",
    "city": "Diyarbakır",
+   "region": "Güneydoğu Anadolu",
    "use": "ortak",
    "lon": 40.199866,
    "lat": 37.893614,
@@ -3007,6 +3069,7 @@
    "icao": "LTCD",
    "name": "Erzincan Yıldırım Akbulut",
    "city": "Erzincan",
+   "region": "Doğu Anadolu",
    "use": "ortak",
    "lon": 39.526997,
    "lat": 39.711036,
@@ -3053,6 +3116,7 @@
    "icao": "LTCE",
    "name": "Erzurum",
    "city": "Erzurum",
+   "region": "Doğu Anadolu",
    "use": "ortak",
    "lon": 41.170176,
    "lat": 39.95654,
@@ -3131,6 +3195,7 @@
    "icao": "LTCF",
    "name": "Kars Harakani",
    "city": "Kars",
+   "region": "Doğu Anadolu",
    "use": "sivil",
    "lon": 43.114778,
    "lat": 40.563181,
@@ -3207,6 +3272,7 @@
    "icao": "LTCG",
    "name": "Trabzon",
    "city": "Trabzon",
+   "region": "Karadeniz",
    "use": "sivil",
    "lon": 39.789711,
    "lat": 40.995068,
@@ -3255,6 +3321,7 @@
    "icao": "LTCI",
    "name": "Van Ferit Melen",
    "city": "Van",
+   "region": "Doğu Anadolu",
    "use": "sivil",
    "lon": 43.332307,
    "lat": 38.468232,
@@ -3303,6 +3370,7 @@
    "icao": "LTCJ",
    "name": "Batman",
    "city": "Batman",
+   "region": "Güneydoğu Anadolu",
    "use": "ortak",
    "lon": 41.116585,
    "lat": 37.928969,
@@ -3349,6 +3417,7 @@
    "icao": "LTCK",
    "name": "Muş Sultan Alparslan",
    "city": "Muş",
+   "region": "Doğu Anadolu",
    "use": "ortak",
    "lon": 41.660831,
    "lat": 38.747116,
@@ -3427,6 +3496,7 @@
    "icao": "LTCL",
    "name": "Siirt",
    "city": "Siirt",
+   "region": "Güneydoğu Anadolu",
    "use": "sivil",
    "lon": 41.838697,
    "lat": 37.978319,
@@ -3475,6 +3545,7 @@
    "icao": "LTCM",
    "name": "Sinop",
    "city": "Sinop",
+   "region": "Karadeniz",
    "use": "sivil",
    "lon": 35.072025,
    "lat": 42.018485,
@@ -3521,6 +3592,7 @@
    "icao": "LTCN",
    "name": "Kahramanmaraş",
    "city": "Kahramanmaraş",
+   "region": "Akdeniz",
    "use": "sivil",
    "lon": 36.953489,
    "lat": 37.538783,
@@ -3571,6 +3643,7 @@
    "icao": "LTCO",
    "name": "Ağrı Ahmed-i Hani",
    "city": "Ağrı",
+   "region": "Doğu Anadolu",
    "use": "sivil",
    "lon": 43.024844,
    "lat": 39.658501,
@@ -3617,6 +3690,7 @@
    "icao": "LTCP",
    "name": "Adıyaman",
    "city": "Adıyaman",
+   "region": "Güneydoğu Anadolu",
    "use": "sivil",
    "lon": 38.468951,
    "lat": 37.731297,
@@ -3663,6 +3737,7 @@
    "icao": "LTCR",
    "name": "Mardin Aziz Sancar",
    "city": "Mardin",
+   "region": "Güneydoğu Anadolu",
    "use": "sivil",
    "lon": 40.631692,
    "lat": 37.223351,
@@ -3709,6 +3784,7 @@
    "icao": "LTCS",
    "name": "Şanlıurfa GAP",
    "city": "Şanlıurfa",
+   "region": "Güneydoğu Anadolu",
    "use": "sivil",
    "lon": 38.898417,
    "lat": 37.448094,
@@ -3755,6 +3831,7 @@
    "icao": "LTCT",
    "name": "Iğdır Bülent Aydın",
    "city": "Iğdır",
+   "region": "Doğu Anadolu",
    "use": "sivil",
    "lon": 43.880011,
    "lat": 39.974561,
@@ -3801,6 +3878,7 @@
    "icao": "LTCU",
    "name": "Bingöl",
    "city": "Bingöl",
+   "region": "Doğu Anadolu",
    "use": "sivil",
    "lon": 40.594465,
    "lat": 38.86015,
@@ -3848,6 +3926,7 @@
    "icao": "LTCV",
    "name": "Şırnak Şerafettin Elçi",
    "city": "Şırnak",
+   "region": "Güneydoğu Anadolu",
    "use": "sivil",
    "lon": 42.058225,
    "lat": 37.364696,
@@ -3894,6 +3973,7 @@
    "icao": "LTCW",
    "name": "Yüksekova Selahaddin Eyyubi",
    "city": "Hakkâri",
+   "region": "Doğu Anadolu",
    "use": "sivil",
    "lon": 44.237706,
    "lat": 37.549849,
@@ -3942,6 +4022,7 @@
    "icao": "LTDA",
    "name": "Hatay",
    "city": "Hatay",
+   "region": "Akdeniz",
    "use": "sivil",
    "lon": 36.284164,
    "lat": 36.361086,
@@ -3989,6 +4070,7 @@
    "icao": "LTDB",
    "name": "Çukurova",
    "city": "Mersin",
+   "region": "Akdeniz",
    "use": "sivil",
    "lon": 35.070382,
    "lat": 36.892294,
@@ -4065,6 +4147,7 @@
    "icao": "LTFA",
    "name": "İzmir Kaklıç",
    "city": "İzmir",
+   "region": "Ege",
    "use": "askeri",
    "lon": 26.977222,
    "lat": 38.517479,
@@ -4111,6 +4194,7 @@
    "icao": "LTFB",
    "name": "Selçuk Efes",
    "city": "İzmir",
+   "region": "Ege",
    "use": "sivil",
    "lon": 27.328932,
    "lat": 37.950754,
@@ -4157,6 +4241,7 @@
    "icao": "LTFC",
    "name": "Isparta Süleyman Demirel",
    "city": "Isparta",
+   "region": "Akdeniz",
    "use": "sivil",
    "lon": 30.368944,
    "lat": 37.85645,
@@ -4203,6 +4288,7 @@
    "icao": "LTFD",
    "name": "Balıkesir Koca Seyit",
    "city": "Balıkesir",
+   "region": "Marmara",
    "use": "sivil",
    "lon": 27.010157,
    "lat": 39.552374,
@@ -4251,6 +4337,7 @@
    "icao": "LTFE",
    "name": "Milas-Bodrum",
    "city": "Muğla",
+   "region": "Ege",
    "use": "sivil",
    "lon": 27.664916,
    "lat": 37.250333,
@@ -4333,6 +4420,7 @@
    "icao": "LTFG",
    "name": "Gazipaşa-Alanya",
    "city": "Antalya",
+   "region": "Akdeniz",
    "use": "sivil",
    "lon": 32.297578,
    "lat": 36.298926,
@@ -4379,6 +4467,7 @@
    "icao": "LTFH",
    "name": "Samsun Çarşamba",
    "city": "Samsun",
+   "region": "Karadeniz",
    "use": "sivil",
    "lon": 36.567104,
    "lat": 41.254482,
@@ -4425,6 +4514,7 @@
    "icao": "LTFK",
    "name": "Gökçeada",
    "city": "Çanakkale",
+   "region": "Marmara",
    "use": "sivil",
    "lon": 25.883813,
    "lat": 40.205729,
@@ -4472,6 +4562,7 @@
    "icao": "LTFL",
    "name": "Keşan",
    "city": "Edirne",
+   "region": "Marmara",
    "use": "askeri",
    "lon": 26.606833,
    "lat": 40.787406,
@@ -4518,6 +4609,7 @@
    "icao": "LTFN",
    "name": "Isparta Kılıç",
    "city": "Isparta",
+   "region": "Akdeniz",
    "use": "askeri",
    "lon": 30.352757,
    "lat": 37.860294,
@@ -4594,6 +4686,7 @@
    "icao": "LTFO",
    "name": "Rize-Artvin",
    "city": "Rize",
+   "region": "Karadeniz",
    "use": "sivil",
    "lon": 40.848853,
    "lat": 41.179804,
@@ -4641,6 +4734,7 @@
    "icao": "LTBK",
    "name": "İzmir Gaziemir",
    "city": "İzmir",
+   "region": "Ege",
    "use": "askeri",
    "lon": 27.159324,
    "lat": 38.319152,

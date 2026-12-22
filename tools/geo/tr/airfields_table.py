@@ -188,6 +188,20 @@ LIGHTS = {'LTCU': {'11': dict(als='barette', alsLength=450, cat='I', alsFlash=45
 OWN_ANGLE = {'LTCL': {'24': 4.5}, 'LTFK': {'01': 3.9}}
 
 
+# The menu's groups. Every town of the table; a new one without a region stops the build.
+REGIONS = {
+    'Marmara': 'İstanbul Kocaeli Bursa Balıkesir Çanakkale Edirne Tekirdağ Yalova',
+    'Ege': 'İzmir Aydın Muğla Denizli Manisa Uşak Kütahya Afyonkarahisar',
+    'Akdeniz': 'Antalya Isparta Mersin Adana Hatay Kahramanmaraş',
+    'İç Anadolu': 'Ankara Eskişehir Konya Kayseri Nevşehir Sivas',
+    'Karadeniz': 'Zonguldak Kastamonu Sinop Samsun Amasya Tokat Ordu Rize Trabzon',
+    'Doğu Anadolu': 'Malatya Elazığ Erzincan Erzurum Kars Iğdır Ağrı Van Muş Bingöl Hakkâri',
+    'Güneydoğu Anadolu': 'Gaziantep Adıyaman Şanlıurfa Diyarbakır Batman Mardin Siirt Şırnak',
+    'Kuzey Kıbrıs': 'Lefkoşa Gazimağusa',
+}
+REGION = {town: region for region, towns in REGIONS.items() for town in towns.split()}
+
+
 def glideslope(end):
     """The published glide path, else the published PAPI angle, where the autopilot can fly it (2.5° to 4.5°)."""
     g = (end.get('ils') or {}).get('glideslope') or (end.get('lights') or {}).get('papiAngle') or end.get('ownAngle')
@@ -217,7 +231,7 @@ def game(field):
                            elevation=max(e['elevation'] for e in r['ends']),
                            center=dict(x=round((pts[0][0] + pts[1][0]) / 2, 2), z=round((pts[0][1] + pts[1][1]) / 2, 2)), ends=ends))
     centre = {k: round(sum(s['center'][k] for s in strips) / len(strips), 1) for k in ('x', 'z')}
-    return dict(icao=field['icao'], name=field['name'], city=field['city'], use=field['use'], lon=field['lon'], lat=field['lat'],
+    return dict(icao=field['icao'], name=field['name'], city=field['city'], region=REGION[field['city']], use=field['use'], lon=field['lon'], lat=field['lat'],
                 elevation=field['elevation'], military=field['use'] == 'askeri', center=centre, runways=strips)
 
 
@@ -233,8 +247,11 @@ def main():
     for icao, f in fields.items():
         g = game(f)
         if icao in KEEP:
-            kept = dict(old[icao], city=f['city'], use=f['use'], lon=f['lon'], lat=f['lat'])
+            kept = dict(old[icao], city=f['city'], region=REGION[f['city']], use=f['use'], lon=f['lon'], lat=f['lat'])
             for r in kept['runways']:
+                q = next((q for q in g['runways'] if q['id'] == r['id']), None)
+                if q:
+                    r['published'] = q['published']
                 for e in r['ends']:
                     q = next((q for s in g['runways'] for q in s['ends'] if q['ident'] == e['ident']), None)
                     if q:
