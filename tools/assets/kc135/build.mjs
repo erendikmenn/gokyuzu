@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { KHRDracoMeshCompression } from '@gltf-transform/extensions';
-import { draco, dedup, prune } from '@gltf-transform/functions';
+import { draco } from '@gltf-transform/functions';
 import draco3d from 'draco3dgltf';
 import { readGlb, relayoutBuffer, writeGlb, writeFileAtomic } from '../lib/glb.mjs';
 import { encodeKTX2, loadRGBA } from '../lib/ktx2.mjs';
@@ -28,10 +28,9 @@ const BLENDER = process.env.BLENDER || '/opt/homebrew/bin/blender', PYTHON = pro
 
 // file → materials → texture slots: [sheet file, side on the desktop, side on a phone]
 const full = (k) => ({ base: [`${k}_base`, 4096, 2048], orm: [`${k}_orm`, 2048, 1024], nrm: [`${k}_nrm`, 2048, 1024], emi: [`${k}_emi`, 1024, 512] });
-const small = (k) => ({ base: [`${k}_base`, 1024, 512], emi: [`${k}_emi`, 512, 256] });
 const FILES = {
   kc135: { kc_a: full('a'), kc_b: full('b') },
-  kc135_lod: { kc_a: small('a'), kc_b: small('b') },
+  kc135_lod: {},                                         // drawn with the near model's materials (same sheets, one program)
   kc135_operator: { kc_op: { base: ['op_base', 2048, 1024], orm: ['op_orm', 1024, 512], nrm: ['op_nrm', 2048, 1024], emi: ['op_emi', 2048, 1024] } },
 };
 const LIMIT = { kc135: 120000, kc135_lod: 6000, kc135_operator: 60000 };
@@ -70,9 +69,10 @@ async function pack(dir, name, phone) {
   let tris = 0, draws = 0;
   for (const m of doc.getRoot().listMeshes()) for (const p of m.listPrimitives()) { tris += p.getIndices().getCount() / 3; draws++; }
   if (tris > LIMIT[name]) throw new Error(`${name}: ${tris} triangles`);
-  await doc.transform(dedup(), prune({ keepLeaves: true, keepAttributes: true }), draco({ quantizePosition: 16, quantizeNormal: 11, quantizeTexcoord: 14 }));
+  await doc.transform(draco({ quantizePosition: 16, quantizeNormal: 11, quantizeTexcoord: 14 }));
   const { json, bin } = readGlb(Buffer.from(await io.writeBinary(doc)));
-  json.images = []; json.textures = []; json.samplers = [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }];
+  if (Object.keys(FILES[name]).length) { json.images = []; json.textures = []; }
+  if (json.textures) json.samplers = [{ magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 }];
   const add = new Map();
   const slot = async (spec, kind) => {
     const data = await texture(dir, spec[0], phone ? spec[2] : spec[1], kind);
@@ -93,8 +93,8 @@ async function pack(dir, name, phone) {
     delete m.doubleSided;
   }
   for (const b of add.values()) bytes += b.length;
-  json.extensionsUsed = [...new Set([...(json.extensionsUsed || []), 'KHR_texture_basisu'])];
-  json.extensionsRequired = [...new Set([...(json.extensionsRequired || []), 'KHR_texture_basisu'])];
+  if (add.size) json.extensionsUsed = [...new Set([...(json.extensionsUsed || []), 'KHR_texture_basisu'])];
+  if (add.size) json.extensionsRequired = [...new Set([...(json.extensionsRequired || []), 'KHR_texture_basisu'])];
   json.asset.copyright = 'Gokyuzu. Original model; sources in tools/assets/kc135/README.md';
   const glb = writeGlb(json, relayoutBuffer(json, bin, add));
   const file = `${name}${phone ? '.phone' : ''}.glb`;
@@ -110,7 +110,7 @@ try {
   const only = arg('--only')?.split(',');
   for (const name of Object.keys(FILES)) {
     if ((only && !only.includes(name)) || !existsSync(path.join(dir, `${name}_raw.glb`))) continue;
-    for (const phone of [false, true]) await pack(dir, name, phone);
+    for (const phone of Object.keys(FILES[name]).length ? [false, true] : [false]) await pack(dir, name, phone);
   }
 } finally {
   if (!given && !keep) rmSync(dir, { recursive: true, force: true });

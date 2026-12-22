@@ -116,12 +116,13 @@ def fin_cap():
 # two strips under the forward belly. Segments run front to rear; the last number is what the rig lights up.
 PDL_S0, PDL_X = 7.55, .56
 PDL_W = .30
-PDL_SEG = [('D' if False else 'letter', .52), ('red', .62), ('white', .10), ('green', .62), ('white', .10), ('centre', .72), ('white', .10), ('green', .62),
+PDL_SEG = [('letter', .52), ('red', .62), ('white', .10), ('green', .62), ('white', .10), ('centre', .72), ('white', .10), ('green', .62),
            ('white', .10), ('red', .62), ('letter', .52)]
 
 
 def director_lights():
-    """Light panels as one mesh of quads. uv: u = strip (0 elevation, .5 telescope) + place, v = segment number / 16."""
+    """Light panels as one mesh of quads. uv: u = (strip + place across) / 2, strip 0 elevation, 1 telescope;
+    v = (segment + place along) / 16. The rig draws the 2 x 16 cells."""
     m = MeshData()
     meta = []
     for strip, x in ((0, -PDL_X), (1, PDL_X)):
@@ -131,12 +132,12 @@ def director_lights():
             cells = 3
             for i in range(cells):
                 for S0, S1 in ((a, (a + b) / 2), ((a + b) / 2, b)):
-                    x0, x1 = x - PDL_W / 2 + PDL_W * i / cells, x - PDL_W / 2 + PDL_W * (i + 1) / cells
-                    q = []
-                    for S_, x_ in ((S0, x0), (S0, x1), (S1, x1), (S1, x0)):
-                        p = np.array([x_, K.body(S_, K.body_angle(S_, x_))[1] - .034, S_ - K.HALF])
-                        q.append(p)
-                    m.add(np.array(q), [[0, 1, 2, 3]], [((strip + .5) / 2, (k + .5) / 16)] * 4, mat=A)
+                    q, uv = [], []
+                    for S_, c in ((S0, i), (S0, i + 1), (S1, i + 1), (S1, i)):
+                        x_ = x - PDL_W / 2 + PDL_W * c / cells
+                        q.append([x_, K.body(S_, K.body_angle(S_, x_))[1] - .034, S_ - K.HALF])
+                        uv.append(((strip + c / cells) / 2, (k + (S_ - a) / (b - a)) / 16))
+                    m.add(np.array(q), [[0, 1, 2, 3]], uv, mat=A)
             meta.append((strip, k, kind, a, b))
             s += L
     return m, meta

@@ -47,7 +47,6 @@ BODY = {(side, half): Region('a', 0, i * _bh, _bw, _bh, DA)
         for i, (side, half) in enumerate([(-1, 0), (-1, 1), (1, 0), (1, 1)])}
 _x = _bw + 8
 BOOM_CIRC = 2.02
-BOOM = Region('a', _x, 0, _m(9.05, DBOOM) if False else 0, 0, DBOOM)       # placed below
 BOOM = Region('a', _x, 0, _m(BOOM_CIRC, DBOOM), _m(9.1, DBOOM), DBOOM)     # u round the tube, v along it
 INNER_CIRC = .62
 INNER = Region('a', _x + BOOM.w + 4, 0, _m(INNER_CIRC, DBOOM), _m(6.5, DBOOM), DBOOM)
