@@ -20,7 +20,7 @@ F-4E/2020 için yayımlanmış bir uçuş el kitabı yok. Uçuş verisi aynı g�
 | Uzunluk, radom ucundan kuyruğa (pitot hariç) | 18.39 m (hesap) | 36.20 in model | [E0] | [K2] Şekil 1a |
 | Kanat açıklığı | 11.71 m | 38 ft 5 in | [S] | [K1]; [J] 38.4 ft [K5]; levhada 11.77 m [K9]; [C] 38.67 ft [K3] |
 | Açıklık, kanatlar katlı | 8.41 m | 27 ft 7 in | [S] | [K1] |
-| Yükseklik | 5.00 m | 16 ft 5 in | [S] | [K1]; levhada 5.02 m [K9]; [J] 15.8 ft [K5] |
+| Yükseklik | 5.00 m | 16 ft 5 in | [S] | [K1]; levhada 5.02 m [K9]; [J] 15.8 ft [K5]; yüklü uçakta fotoğraftan 4.84 m (ölçüm, 10.1), model buna uyar |
 | Kanopi üstü yüksekliği | 3.32 m | 10.9 ft | [J] | [K5] |
 | Kanat referans alanı | 49.24 m² | 530 ft² | [E0][C][J] | [K2], [K3], [K5]; levhada 49.2 m² [K9] |
 | MAC | 4.89 m | 16.04 ft | [C][J] | [K3], [K5]; [E0] 4.887 m (hesap) |
@@ -41,7 +41,7 @@ F-4E/2020 için yayımlanmış bir uçuş el kitabı yok. Uçuş verisi aynı g�
 | Yatay kuyruk anhedrali | −23.25° | – | [E0][DS] | [K2], [K4] |
 | Yatay kuyruk hücum kenarı oku / %25 oku | 42.45° / 35.5° | – | [E0] / [DS] | [K2] / [K4] |
 | Yatay kuyruk uç veteri | 0.544 m (hesap) | 1.07 in model | [E0] | [K2] |
-| Yatay kuyruk tepe / kök firar / uç firar (radom ucundan) | 15.35 / 18.09 / 17.84 m (hesap) | 30.22 / 35.62 / 35.12 in | [E0] | [K2] |
+| Yatay kuyruk tepe / kök firar / uç firar (radom ucundan) | 15.35 / 18.09 / 17.84 m (hesap); uç firarda **18.17 m kullanıldı** (ölçüm, 10.1) | 30.22 / 35.62 / 35.12 in | [E0] / [2020] | [K2]; 17.84, aynı tablonun hücum kenarı oku ve uç veteriyle çelişir (onlardan 18.18 m çıkar) |
 | Yatay kuyruk profili | NACA 0003.7-64 → 0003-64 | – | [DS] | [K4] |
 | Dikey kuyruk hücum kenarı oku / %25 oku | 64.63° / 58.3° | – | [E0] / [DS] | [K2] / [K4] |
 | Dikey kuyruk kök / uç veteri, yükseklik | 5.258 / 1.199 / 1.946 m (hesap) | 10.35 / 2.36 / 3.83 in | [E0] | [K2] |
@@ -300,6 +300,35 @@ Hepsi `renders/ref/f4/drawings/` altında (git dışında). Ölçekler bu çalı
 
 **Kesitli (gövde istasyon kesiti) özgür çizim bulunamadı.** Gövde kesitleri fotoğraftan çıkarılacak: ön görünüş [F5], [F6], [F26], üst görünüş [K10] s.46, yan görünüş [F2], arka biçim [F25] (yalnız biçim, ölçü değil), alt [F24]. En zor bölge hava alığı ile gövde arası ve motor lülelerinin arkasındaki kuyruk altı.
 
+### 10.1 Biçimin fotoğraftan ölçülmesi (yapımın 1. adımı, 22 Aralık 2026)
+
+**Yöntem.** Beş fotoğrafın kameraları ve uçağın 19 noktası birlikte çözüldü (`blender/aircraft/f4/camera_solve.py`; sonuç `camera.json`). Kullanılanlar: [F1], [F2], [F5], [F6] ve [K10] s.46 üst görünüşü (telifli, yalnız ölçüldü, hiçbir çıktıya girmez). Sabit tutulanlar yalnız yayımlanmış değerler: açıklık, tekerlek izi, simetri, düz sırt çizgisi. Nokta hatasının ortancası fotoğraf başına 0.7–1.8 piksel, yani uçakta 0.3–2 cm. Model bu kameralarla fotoğrafın üstüne çizilir: `overlay.py`, sayfalar `renders/aircraft/f4/overlay/`.
+
+**Çözülen istasyonlar** (radom ucundan metre): ön cam dibi 3.15, ön cam yayı 4.17, rampa önü 4.67, fin–sırt birleşimi 13.54, fin tepesi 18.36, diş 9.73, kanat ucu firar 13.89, ana teker 10.80, burun tekeri 3.65. T.O. ve TN D-6921 ile fark: dingil açıklığı 7.15 m (yazılı 7.10; modelde 7.10), fin–sırt 13.54 (hesap 13.52), kanat ucu firar 13.89 (hesap 13.93), yatay kuyruk uç firar 18.17.
+
+**Siluet sapması** (`overlay.py --measure`; ±15 cm içindeki en güçlü fotoğraf kenarına uzaklık, santimetre, işaretli ortanca / mutlak ortanca):
+
+| Parça | [F1] | [F2] | [F5] | [F6] | üst görünüş |
+|---|---|---|---|---|---|
+| Gövde | −0.7 / 3.8 | −0.7 / 3.9 | −4.8 / 6.1 | −2.8 / 4.9 | 0.7 / 4.7 |
+| Hava alığı | – | – | −1.5 / 2.9 | 0.8 / 2.1 | −5.4 / 10.0 |
+| Kanat | 1.3 / 4.9 | – | −3.9 / 8.7 | −2.4 / 4.3 | −0.2 / 3.7 |
+| Yatay kuyruk | −0.1 / 0.8 | 2.3 / 2.3 | −2.0 / 2.2 | – | −2.0 / 3.1 |
+| Dikey kuyruk | −2.7 / 3.0 | −1.0 / 1.6 | −2.2 / 4.0 | – | – |
+| Lüle | −0.7 / 1.2 | 0.6 / 2.3 | – | −2.5 / 2.5 | −1.0 / 4.6 |
+| Tank ve pilonlar | 4.2 / 4.3 | −0.1 / 5.4 | 0.5 / 4.9 | 2.0 / 3.9 | 1.5 / 3.2 |
+
+İşaretli ortanca 19.2 m boyun %0.3'ünü yalnız üst görünüşün hava alığında geçer. Bu ölçü yakın kenarı bulur, yanlış kenara da oturabilir; tek başına kanıt değildir, sayfaya gözle bakmak gerekir. Üst görünüşte yüksek noktalar (kanopi, sırt antenleri, hava alığı üstü) modele göre 0.1–0.2 m önde çıkar; o kamera kanat yüksekliğindeki noktalarla çözüldüğü için bu fark kameraya yazıldı, [F1] ve [F2] modeli doğruluyor.
+
+**Bulgular.**
+- **Duruş:** uçak yerde ≈ 0.57° burun yukarı durur; burun tekerinin alt noktası sırta paralel düzlemde 7 cm aşağıdadır.
+- **Yükseklik:** fin tepesi yerden 4.84 m. T.O. 5.00 m yazar. Fotoğraflar tanklı ve yakıtlı uçakları gösterir, amortisörler basılıdır; model fotoğrafa uyar, 16 cm'lik fark bilerek bırakıldı.
+- **Yatay kuyruk:** eğimi fotoğraflarda 23.25°'den dik görünür, çünkü yerde hücum kenarı yukarı sapmış durur (F1 5.9°, F2 8.5°, F5 9.0°, en iyi uyum). Yayımlanan 23.25° korundu.
+- **Kanat gelişi:** iç panelde +1°, katlamadan dışarıda sıfır alındı; iki uç kenar [F1], [F2] ve [F6]'da aynı yükseklikte.
+- **Hava alığı:** en geniş yarım genişlik 1.33–1.35 m ([F5], [F6]).
+- **Kaboldy çizimiyle fark:** çizimde burun ve top kaportası ≈ 10 cm aşağıda, fin ≈ 15 cm yüksek, yatay kuyruk ucu ≈ 0.2 m geride ve dış panelin dişi kısa. Dört fotoğraf ve TN D-6921 bu noktalarda birbirini doğruluyor, çizim değil.
+- **Kanatta küçük parçalar:** iç panel altında slat raylarının üç küçük kaportası (y ≈ 2.67, 3.15, 3.76 m), katlama çizgisinde ≈ 0.65 m boyunda ayakta duran levha [F1], [F5], [F6]; tank pilonu 9.97–11.94 m arasında, inceltilmiş; chaff kutuları iç pilonun iki yanında, 0.10–0.11 m kalın.
+
 ## 11. Kontrol listesi: Türk F-4E 2020'yi doğru gösteren şeyler
 
 Öncelik: **A** = olmazsa F-4 değil, **B** = Türk 2020 değil, **C** = yakından bakınca fark edilir. Fotoğraf numaraları 15. bölümde.
@@ -325,7 +354,7 @@ Hepsi `renders/ref/f4/drawings/` altında (git dışında). Ölçekler bu çalı
 14. **[B] İç pilonların yanında chaff/flare kutuları.** Önden dikdörtgen kutu olarak görünür. T.O. her iç pilona iki ALE-40 yazar; 2020'deki tipin ALE-40 mı ALE-47 mi olduğu doğrulanamadı. [F5], [F6], [K1]
 15. **[B] Burnu sivri, tamamen siyah parlak radom.** İçinde EL/M-2032 var; dış biçim APQ-120 radomundan ayırt edilemedi. [F1], [F11]
 16. **[B] Hava alığı yanlarında uzun strake YOK.** Bazı yazılar olduğunu söyler, incelenen hiçbir 2020 fotoğrafında görülmedi. Bir modelci de aynı sonuca varmış [K19]. **Ekleme.** [F1], [F2], [K10] s.46
-17. **[B] Ön sağ Sparrow yuvasında köşeli koyu gri pod: Elta EL/L-8222 karıştırma podu.** Önü eğik kesik, arkaya doğru yüksekliği azalır, yanında küçük açık renk haç işareti var. İncelenen fotoğrafların bir bölümünde takılı, her uçakta değil; modelde ayrı parça yap. Bazı metinler EL/L-8225 yazar [K12]; fotoğraf altı yazıları ve yer tarifi 8222 der [K24]. [F1], [F9], [F6]
+17. **[B] Ön sol Sparrow yuvasında silindir pod: Elta EL/L-8222 karıştırma podu.** Koyu zeytin yarım küre burun, krem gövde, arka altında ızgaralı kutu; gövdede "SERIAL NO 0294" yazılı örnek var [F9]. Çap ≈ 0.28 m, eksen y ≈ −0.49 m, yerden ≈ 1.2 m ([F6]'dan ölçüm); boy ≈ 2.6 m yalnız tahmin (arka ucu [F9]). İncelenen fotoğrafların bir bölümünde takılı, her uçakta değil; modelde ayrı düğüm. Bazı metinler EL/L-8225 yazar [K12]; fotoğraf altı yazıları ve yer tarifi 8222 der [K24]. **Düzeltme (22 Aralık 2026):** bu maddenin ilk hali [F1]'deki koyu yamuk lekeyi "sağda köşeli pod" sanmıştı; o, açık burun takımı kapağının dış yüzüne vuran ışıktır. [F6], [F9]
 18. **[C] Finin iki yanında takviye parçası** olduğunu bir modelci söylüyor [K19]; fotoğrafta net seçilemedi. **Doğrulanmadan yapma.**
 
 ### İniş takımı
@@ -470,7 +499,7 @@ Fazla üçgen; iki kişilik kokpit, rampa, ayrık slat, iniş takımı ve lüle 
 
 **Livery kuralı:** temel GLB'de yalnız genel işaretler (panel çizgisi, perçin, uyarı üçgeni, yürüme şeridi, formasyon şeridi) bulunur. Türk bayrağı, kokart, seri numarası, "PANTERLER", panter, köpekbalığı ağzı, Atatürk imzası, kırmızı motor çizgisi ve Türkçe yazılar **`f4_livery_thk.glb`** içinde, `default: true` olarak gelir (F-16 ve NF-5'teki gibi; `skin` + `skin_lod`, `liveries.json` girdisi, ASSETS-LICENSE'ta "CC BY-NC dışında" bölümü). Önerilen uçak **77-0286**, 111. Filo, 2024: sol yanı [F3] ile tam belgeli, sağ yan düzeni [F1] ile. İkinci aday: 77-0303 "50. YIL" bayrak boyası, 2026 [F12].
 
-**Kabul ölçüleri:** açıklık 11.71, boy 19.20, yükseklik 5.00 m ±%0.5; dingil 7.10, iz 5.46 m ±2 cm; duruş 0° ± 0.5°; lastik katlanırken kapaktan ve kanattan taşmaz; [F2] ve [F6] üst üste farkı ≤ %1.5.
+**Kabul ölçüleri:** açıklık 11.71, boy 19.20 m ±%0.5, yükseklik 4.84 m (yüklü duruş, 10.1); dingil 7.10, iz 5.46 m ±2 cm; duruş 0.57° burun yukarı; lastik katlanırken kapaktan ve kanattan taşmaz; [F2] ve [F6] üst üste farkı ≤ %1.5.
 
 ## 15. Fotoğraf anahtarı
 
