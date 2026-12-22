@@ -1,41 +1,61 @@
-// Frame time of the F-4 against another aircraft: the pages open in one browser, all but one held still, short windows in random
-// order; a page opened later measures slower, so each aircraft is open twice, in the order
-// A B B A: the drift cancels in the ratio of the pairs, and A / A* shows how large it is (as tools/perf/ab-parked.mjs, which opens one aircraft in all its pages).
-//   node tools/assets/f4/cost.mjs [--against f16] [--poses sfo-ground,bay-3000,cockpit] [--rounds 21] [--ms 700] [--size 1920x1080] [--quality high]
-import fs from 'node:fs';
-import { newSilentPage } from '../../qa/silent-page.mjs';
-import { launch, openGame, attach, setPose, settle, measure, arg, sleep } from '../../perf/lib.mjs';
-import { median } from '../../perf/ab-stats.mjs';
+// Drawing time of the F-4 against another aircraft, on the graphics card. Both stand in one page at the same place, in the same
+// light, and every round draws the frame five times in random order: neither aircraft, each of the two, and each once more (the
+// same aircraft twice = the noise). The machine's other work, the order of the pages and the scene therefore hit both alike.
+//   node tools/assets/f4/cost.mjs [--against f16] [--poses sfo-ground,bay-3000,cockpit] [--rounds 300] [--size 1920x1080] [--quality high]
+import { launch, openGame, setPose, settle, arg } from '../../perf/lib.mjs';
 
-const other = arg('--against', 'f16'), ids = [other, 'f4', 'f4*', other + '*'], poses = arg('--poses', 'sfo-ground,bay-3000,cockpit').split(','), rounds = +arg('--rounds', 21), ms = +arg('--ms', 700);
-const [width, height] = arg('--size', '1920x1080').split('x').map(Number), base = arg('--base', 'http://localhost:5182/');
-const { browser } = await launch({ width, height, gl: 'off' });
-const probe = fs.readFileSync(new URL('../../perf/probe.js', import.meta.url), 'utf8'), pages = [];
-const only = async (page) => { for (const p of pages) await p.page.evaluate((on) => window.__perf.hold(on), p.page !== page); };
+const other = arg('--against', 'f16'), [width, height] = arg('--size', '1920x1080').split('x').map(Number);
+const { browser, page, log } = await launch({ width, height, gl: 'off', uncapped: true });
 try {
-  for (const id of ids) {
-    const page = await newSilentPage(await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 }));
-    await page.addInitScript((code) => { window.__PERF_CFG = { gl: 'off', clock: 'real' }; try { localStorage.setItem('gokyuzu.settings', JSON.stringify({ tutorial: false, muted: true, radio: 'off' })); } catch { /* private */ } (0, eval)(code); }, probe);
-    await only(null);
-    await openGame(page, { aircraft: id.replace('*', ''), quality: arg('--quality', 'high'), base, extra: '&telemetry=0' });
-    await page.waitForFunction(() => !window.__game.rig.object.userData.lod && window.__game.rig.cockpitReady, null, { timeout: 90000 });
-    await attach(page, { gpu: true, subs: true });
-    pages.push({ id, page });
-  }
-  for (const pose of poses) {
-    for (const { page } of pages) { await only(page); await setPose(page, pose); await settle(page, { minMs: 2000, maxMs: 20000 }); }
-    const rows = Object.fromEntries(ids.map((id) => [id, []]));
-    for (let r = 0; r < rounds; r++) {
-      for (const { id, page } of [...pages].sort(() => Math.random() - .5)) {
-        await only(page); await sleep(250);
-        const m = await measure(page, ms);
-        rows[id].push({ all: (m.gpuMs?.mean ?? NaN) + m.cpuMs.mean, gpu: m.gpuMs?.mean, cpu: m.cpuMs.mean, calls: m.info.calls, tris: m.info.triangles });
+  await openGame(page, { aircraft: 'f4', quality: arg('--quality', 'high'), base: arg('--base', 'http://localhost:5182/'), extra: '&telemetry=0' });
+  await page.waitForFunction(() => !window.__game.standIn && window.__game.rig.cockpitReady, null, { timeout: 90000 });
+  await page.evaluate(async (other) => {
+    const g = window.__game, { loadAircraftDefinition } = await import('/src/aircraft/registry.js'), { createAssetLoader } = await import('/src/core/assets.js');
+    const def = await loadAircraftDefinition(other), loader = createAssetLoader(g.renderer), rig = def.createRig((await loader.loadGLTF(def.model.url)).scene);
+    rig.attachCockpit((await loader.loadGLTF(def.model.cockpitUrl)).scene);
+    rig.object.traverse((o) => { if (o.isMesh) { o.castShadow = !!o.customDepthMaterial || ![].concat(o.material).some((m) => m.transparent || m.transmission > 0 || m.blending === 2); o.receiveShadow = true; } });
+    rig.shadowProxies?.(); rig.cockpitShadowProxies?.();
+    g.scene.add(rig.object);
+    g.__rigs = [g.rig, rig];
+  }, other);
+  for (const pose of arg('--poses', 'sfo-ground,bay-3000,cockpit').split(',')) {
+    await setPose(page, pose); await settle(page, { minMs: 3000, maxMs: 20000 });
+    const r = await page.evaluate(async ([rounds, inside]) => {
+      const g = window.__game, R = g.renderer, gl = R.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'), frame = () => new Promise((ok) => requestAnimationFrame(ok));
+      const [mine, guest] = g.__rigs, camera = g.camera.clone(), state = structuredClone(g.flight.getVisualState());
+      for (const rig of g.__rigs) {
+        rig.object.position.copy(g.flight.position); rig.object.quaternion.copy(g.flight.quaternion);
+        for (let i = 0; i < 90; i++) rig.update(.016, state);
+        rig.setView(inside ? 'cockpit' : 'exterior');
+        rig.object.updateMatrixWorld(true);
       }
-    }
-    // (the lower quarter: what the machine's other work adds is never negative)
-    const at = (id, k, q) => { const s = rows[id].map((x) => x[k]).filter(Number.isFinite).sort((a, b) => a - b); return s[Math.floor(q * (s.length - 1))]; };
-    for (const id of ids) console.log(`${pose.padEnd(12)} ${id.padEnd(5)} gpu ${at(id, 'gpu', .25)?.toFixed(2)} (${at(id, 'gpu', .5)?.toFixed(2)}) ms  cpu ${at(id, 'cpu', .25)?.toFixed(2)} (${at(id, 'cpu', .5)?.toFixed(2)}) ms  draws ${at(id, 'calls', .5)}  triangles ${at(id, 'tris', .5)}`);
-    const pair = (a, b, q) => at(a, 'all', q) + at(b, 'all', q), round = median(rows.f4.map((x, i) => (x.all + rows['f4*'][i].all) / (rows[other][i].all + rows[other + '*'][i].all)).filter(Number.isFinite));
-    console.log(`${pose.padEnd(12)} f4 / ${other}: lower quarter ×${(pair('f4', 'f4*', .25) / pair(other, other + '*', .25)).toFixed(3)}, median of rounds ×${round?.toFixed(3)}   (${other}* / ${other} ×${(at(other + '*', 'all', .25) / at(other, 'all', .25)).toFixed(3)})`);
+      const parts = g.__rigs.map((rig) => { const l = []; rig.object.traverse((o) => { if (o.material) l.push([o, (o.__mask ??= o.layers.mask)]); }); return l; });
+      const show = (k) => parts.forEach((l, i) => l.forEach(([o, m]) => { o.layers.mask = i === k ? m : 0; }));     // (layers, not `visible`: the number of lights stays)
+      const ORDER = [-1, 0, 1, 0, 1], rows = [], open = [], info = {};
+      const draw = (i, row) => {
+        show(ORDER[i]);
+        if (inside) { const rig = g.__rigs[Math.max(ORDER[i], 0)]; camera.position.copy(rig.object.localToWorld(rig.eye.pilot.clone())); camera.quaternion.copy(rig.object.quaternion); camera.updateMatrixWorld(); }
+        R.shadowMap.needsUpdate = true;
+        const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); R.render(g.scene, camera); gl.endQuery(ext.TIME_ELAPSED_EXT);
+        info[i] = [R.info.render.calls, R.info.render.triangles];
+        if (row) open.push([q, row, i]);
+      };
+      const poll = () => { const bad = gl.getParameter(ext.GPU_DISJOINT_EXT); while (open.length && gl.getQueryParameter(open[0][0], gl.QUERY_RESULT_AVAILABLE)) { const [q, row, i] = open.shift(); row[i] = bad ? NaN : gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(q); } };
+      for (let n = -20; n < rounds; n++) {
+        const row = n < 0 ? null : []; if (row) rows.push(row);
+        for (const i of [0, 1, 2, 3, 4].sort(() => Math.random() - .5)) draw(i, row);
+        await frame(); poll();
+        while (open.length > 40) { await frame(); poll(); }
+      }
+      for (let n = 0; open.length && n < 200; n++) { await frame(); poll(); }
+      parts.flat().forEach(([o, m]) => { o.layers.mask = m; });
+      guest.setView('exterior'); mine.setView(g.cameraRig.view === 'cockpit' ? 'cockpit' : 'exterior');
+      return { rows: rows.filter((x) => x.length === 5 && x.every((v) => v > 0)), info };
+    }, [+arg('--rounds', 300), pose.includes('cockpit')]);
+    const q = (a, p) => [...a].sort((x, y) => x - y)[Math.floor(p * (a.length - 1))], col = (f) => r.rows.map(f), half = r.rows.length / 2;
+    const ratio = (f) => { const a = col(f), s = [...a].sort((x, y) => x - y), w = .98 * Math.sqrt(a.length); return `×${q(a, .5).toFixed(3)} (95 %: ${s[Math.max(0, Math.floor(half - w))].toFixed(3)} to ${s[Math.min(a.length - 1, Math.ceil(half + w))].toFixed(3)})`; };
+    console.log(`${pose}: ${r.rows.length} rounds, whole frame without either ${q(col((x) => x[0]), .5).toFixed(2)} ms, f4 ${q(col((x) => (x[1] + x[3]) / 2), .5).toFixed(2)}, ${other} ${q(col((x) => (x[2] + x[4]) / 2), .5).toFixed(2)}; draws / triangles f4 ${r.info[1].join(' / ')}, ${other} ${r.info[2].join(' / ')}`);
+    console.log(`  f4 / ${other} ${ratio((x) => (x[1] + x[3]) / (x[2] + x[4]))}   the same twice: f4 ${ratio((x) => x[3] / x[1])}, ${other} ${ratio((x) => x[4] / x[2])}`);
   }
+  if (log.errors.length) console.log(log.errors.slice(0, 3).join('\n'));
 } finally { await browser.close(); }
