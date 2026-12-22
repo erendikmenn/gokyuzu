@@ -628,8 +628,9 @@ for (const id of IDS) {
     };
     const hAlt = TGT ? 11000 : 12000;   // (the F-5's published figure: 36,000 ft)
     const hi = runMax(hAlt, 1, TGT ? 1.2 : 1.4, 600);
-    note(id, `Max Mach @ ${hAlt / 1000} km (max AB)`, `M${hi.mach.toFixed(2)}`, TGT ? TGT.maxMachHiNote : singleJet(id) ? 'M2.05' : 'M2.25');
-    const target = TGT ? TGT.maxMachHi : singleJet(id) ? [1.9, 2.2] : [2.1, 2.4];
+    note(id, `Max Mach @ ${hAlt / 1000} km (max AB)`, `M${hi.mach.toFixed(2)}`, TGT ? TGT.maxMachHiNote : singleJet(id) ? 'M2.05' : `M${spec.published?.maxMach ?? 2.25}`);
+    const top = spec.published?.maxMach;
+    const target = TGT ? TGT.maxMachHi : singleJet(id) ? [1.9, 2.2] : top ? [+(top - 0.15).toFixed(2), +(top + 0.15).toFixed(2)] : [2.1, 2.4];
     check(id, `Max Mach at ${hAlt / 1000} km with AB ${target[0]}–${target[1]} (level, stick free)`, hi.mach > target[0] && hi.mach < target[1] && Math.abs(hi.altitude - hAlt) < 150, `M${hi.mach.toFixed(3)}, alt ${hi.altitude.toFixed(0)}`);
     const sl = runMax(300, 1, 0.95, 300);
     note(id, 'Max Mach @ sea level (max AB)', `M${sl.mach.toFixed(2)} (${kt(sl.ias).toFixed(0)} KIAS)`, TGT ? TGT.maxMachSLNote : singleJet(id) ? '≈M1.2 (800 KIAS)' : '≈M1.2+');
@@ -706,8 +707,9 @@ for (const id of IDS) {
     const up = gRun(1, 4), dn = gRun(-1, 3);
     const nX = spec.fcs.nMax, gLo = nX - 0.5, gHi = nX + 0.4;
     note(id, 'Full aft stick @450 KIAS: peak g', up.gMax.toFixed(2), `+${nX} g limit`);
-    note(id, 'Full forward stick @450 KIAS: min g', dn.gMin.toFixed(2), '−3 g limit');
-    check(id, `FLCS g limiter: full aft ${gLo}–${gHi} g, full forward −2.6…−3.3 g`, up.gMax > gLo && up.gMax < gHi && dn.gMin < -2.6 && dn.gMin > -3.3, `+${up.gMax.toFixed(2)} / ${dn.gMin.toFixed(2)} g`);
+    note(id, 'Full forward stick @450 KIAS: min g', dn.gMin.toFixed(2), `−${-spec.fcs.nMin} g limit`);
+    const nN = spec.fcs.nMin;
+    check(id, `FLCS g limiter: full aft ${gLo}–${gHi} g, full forward ${(nN + 0.4).toFixed(1)}…${(nN - 0.3).toFixed(1)} g`, up.gMax > gLo && up.gMax < gHi && dn.gMin < nN + 0.4 && dn.gMin > nN - 0.3, `+${up.gMax.toFixed(2)} / ${dn.gMin.toFixed(2)} g`);
     // low speed, full aft
     const f = model(id);
     f.reset({ x: 0, z: 0, heading: 0, altitude: 5000, speed: tasFromCas(180 * KT, 5000) }, world, { throttle: 1 });
@@ -727,6 +729,12 @@ for (const id of IDS) {
     } else if (singleJet(id)) {
       note(id, 'Full aft stick @180 KIAS: max AoA', `${aMax.toFixed(1)}°`, 'AoA limiter 25°');
       check(id, 'AoA limiter: full aft at low speed stays ≤ 26.5°, unloads when released', aMax > 20 && aMax < 26.5 && aEnd < 21 && !f.crashed, `max α ${aMax.toFixed(1)}°, 4 s after release ${aEnd.toFixed(1)}°`);
+    } else if (!spec.fcs.tvc) {
+      // twin jet without thrust vectoring: the limiter holds, and hands off the jet leaves the high-drag range
+      const aL = spec.fcs.alphaLimit, back = aL - spec.fcs.alphaHoldMargin;
+      note(id, 'Full aft stick @180 KIAS: max AoA', `${aMax.toFixed(1)}°`, `limiter ${aL}°`);
+      check(id, `High AoA without thrust vectoring: ≥ ${aL - 8}° reached, ≤ ${aL}°, no departure, back to ${back}° after release`, aMax >= aL - 8 && aMax <= aL && tvcMax === 0 && aEnd < back + 1 && rateMax < 30 && !f.crashed,
+        `max α ${aMax.toFixed(1)}°, α 15 s after release ${aEnd.toFixed(1)}°, max yaw/roll rate ${rateMax.toFixed(1)}°/s`);
     } else {
       note(id, 'Full aft stick @180 KIAS: max AoA / TVC', `${aMax.toFixed(1)}° / ${(tvcMax * 20).toFixed(0)}°`, 'controllable to ~60°, TVC ±20°');
       check(id, 'High AoA with thrust vectoring: ≥ 45° reached, ≤ 62°, no departure, recovers after release', aMax >= 45 && aMax <= 62 && tvcMax > 0.3 && aEnd < 20 && rateMax < 30 && !f.crashed,

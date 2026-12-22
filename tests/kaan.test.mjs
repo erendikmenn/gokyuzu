@@ -21,7 +21,7 @@ assert.ok(HAS_PLANFORM(id));
 assert.ok(Object.values(model.displays).every(type => Object.hasOwn(DISPLAY_SPECS, type)));
 
 const scene = new Group();
-for (const { name, position } of [...spec.contacts, { name: 'eye_pilot', position: { x: 0, y: 1.425, z: -6.69 } }]) {
+for (const { name, position } of [...spec.contacts, { name: 'eye_pilot', position: { x: 0, y: 1.0496, z: -6.3543 } }]) {
   const marker = new Group();
   marker.name = name;
   marker.position.copy(position);
@@ -58,17 +58,17 @@ if ([body, lod, cabin].some(f => fs.existsSync(f))) {
         const eye = nodePositions(glb, /^eye_pilot$/).eye_pilot;
         assert.ok(eye && eye.every((v, i) => Math.abs(v - rig.eye.pilot.getComponent(i)) < .001));
         for (const n of ['pilot', 'interior_lite', 'gear_nose', 'wheel_main_L', 'wheel_main_R',
-          'nozzle_1', 'nozzle_2', 'canopy', 'ctl_rudder_L', 'ctl_rudder_R']) assert.ok(names.has(n), n);
+          'nozzle_1', 'nozzle_2', 'petals_1', 'petals_2', 'gear_slots', 'canopy', 'ctl_rudder_L', 'ctl_rudder_R']) assert.ok(names.has(n), n);
       } else if (file === cabin) {
         for (const n of [...Object.keys(model.displays), 'cockpit_stick', 'cockpit_throttle', 'cockpit_arch']) assert.ok(names.has(n), n);
         const hinge = nodePositions(glb, /^cockpit_arch$/).cockpit_arch;
         const shell = nodePositions(json(body), /^canopy$/).canopy;
-        assert.deepEqual(hinge, shell, 'interior lining and exterior canopy share an opening pivot');
+        assert.ok(hinge.every((v, i) => Math.abs(v - shell[i]) < 1e-6), 'interior lining and exterior canopy share an opening pivot');
         const sleeves = nodePositions(glb, /^(sleeve|wrist)_[LR]$/);
         for (const s of ['L', 'R']) {
           const [x, y, z] = sleeves['sleeve_' + s];
           const [wx, wy, wz] = sleeves['wrist_' + s];
-          assert.ok(Math.hypot(x - wx, y - wy, z - wz - .314) < 1e-5, 'rest sleeve meets grip ' + s);
+          assert.ok(Math.hypot(x - wx, y - wy, z - wz - .314 * 13.4 / 14.108) < 1e-5, 'rest sleeve meets grip ' + s);
           const grip = glb.nodes.find(n => n.name === (s === 'L' ? 'cockpit_throttle' : 'cockpit_stick'));
           assert.ok(grip.children?.some(i => glb.nodes[i].name === 'wrist_' + s), 'wrist moves with its grip');
         }

@@ -30,6 +30,8 @@ for (const id of FIGHTERS) {
     const r = await flyCase(id, name), what = `${id} ${name}`;
     healthy(r, what); held(r, what, alt, spd);
     assert.ok(r.sbMax > 0.5 && r.sbCount === 1 && r.sbFlips <= 3, `${what}: speedbrake works without hunting (${r.sbCount}×, ${r.sbFlips} reversals)`);
+    // (it comes down no faster than its brakes allow: `vsMax` in its spec.js; before that it ran 21 kt too fast)
+    if (id === 'kaan' && name === 'drop') assert.ok(Math.max(...r.trace.map((s) => s.ias)) / KT < 350 + 13, `${what}: keeps its speed`);
   }
   const nav = await flyCase(id, 'both', { nav: true });
   healthy(nav, `${id} NAV`); held(nav, `${id} NAV`, 230, 215);
