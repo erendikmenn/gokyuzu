@@ -49,15 +49,39 @@ go({ ...air, aoa: 5 * deg }, 3); assert.equal(slat(), true);
 go({ ...air, aoa: 4.2 * deg }, 3); assert.equal(slat(), true, 'stays out until 3.6 degrees');
 go({ ...air, aoa: 3 * deg }, 3); assert.equal(slat(), false);
 
-// wheels in the wells inside the fuselage and wing; torque links meet at every position of the strut
+// wheels in the wells: the nose pair ahead, the main wheels flat in the wing roots; down: tracks and wheelbase, every axle level
+const near = (p, q, d, what) => assert.ok(p.distanceTo(new THREE.Vector3(...q)) < d, `${what}: ${p.toArray().map((x) => x.toFixed(3))}`);
+const axle = (w) => new THREE.Vector3(1, 0, 0).transformDirection(node(w).matrixWorld);
+const turned = (n) => 2 * Math.acos(Math.min(1, Math.abs(node(n).quaternion.dot(shutAt[n])))) / deg;
+const doors = ['gear_door_nose_R', ...['L', 'R'].flatMap((s) => [`gear_door_main_${s}_inner`, `gear_door_main_${s}_outer`])], shutAt = {};
 go(air);
-for (const w of ['wheel_nose', 'wheel_main_L', 'wheel_main_R']) assert.ok(at(w).y > -.75, w + ' is up');
-assert.ok(Math.abs(at('wheel_main_R').x) < 2.3 && Math.abs(at('wheel_main_R').x) > 1.4);
-for (const gear of [0, .4, .7, 1]) for (const c of [0, .35, .7, 1]) for (const steer of [0, .5]) {
+for (const n of [...doors, 'canopy', 'canopy_rear']) shutAt[n] = node(n).quaternion.clone();
+near(at('wheel_nose'), [0, -.273, -4.524], .02, 'nose wheels up');
+for (const [s, x] of [['L', -1], ['R', 1]]) {
+  near(at(`wheel_main_${s}`), [x * 1.726, -.39, 1.174], .02, `${s} wheel up`);
+  assert.ok(Math.abs(axle(`wheel_main_${s}`).y) > .99, `${s} wheel lies flat in the wing`);
+}
+go({});
+near(at('wheel_nose'), [0, -1.73, -5.938], .02, 'nose wheels down');
+for (const [s, x] of [['L', -1], ['R', 1]]) near(at(`wheel_main_${s}`), [x * 2.73, -1.574, 1.164], .02, `${s} wheel down`);
+for (const w of ['wheel_nose', 'wheel_main_L', 'wheel_main_R']) assert.ok(Math.abs(axle(w).x) > .999, `${w}: axle level`);
+for (const n of doors) assert.ok(turned(n) > 70, `${n} is open: ${turned(n)}`);
+go({ ...air, gear: .5 });
+for (const s of ['L', 'R']) assert.ok(turned(`gear_door_main_${s}_inner`) > 80, 'the inner doors are out of the way before the wheels pass');
+go({ steer: 1 }); assert.ok(axle('wheel_nose').z > .3 && Math.abs(axle('wheel_nose').y) < .05, 'steering right: the wheels turn level, right side back');
+go({ canopy: 1 }, 3); for (const n of ['canopy', 'canopy_rear']) assert.ok(Math.abs(turned(n) - 50) < .5, `${n}: ${turned(n)}`);
+// the two torque links of each leg share one hinge pin at every position of the strut, folded and steered
+go({}, 3);
+const pin = Object.fromEntries([['nose', -1], ['main_L', 1], ['main_R', 1]].map(([leg, side]) => {
+  const [u, l] = [node(`link_${leg}_u`), node(`link_${leg}_l`)], { link, half } = u.userData, p = at(u.name).add(at(l.name)).multiplyScalar(.5);
+  p.z += side * Math.sqrt(link * link - half * half);
+  return [leg, [u, l].map((n) => n.worldToLocal(p.clone()))];
+}));
+for (const gear of [0, .4, .7, 1]) for (const c of [0, .35, .7, 1]) for (const steer of [-.5, 0, .5]) {
   go({ gear, gearCompression: [c, c, c], steer });
-  for (const leg of ['nose', 'main_L', 'main_R']) {
-    const [u, l] = [`link_${leg}_u`, `link_${leg}_l`], span = at(u).distanceTo(at(l));
-    assert.ok(span < 2 * Math.abs(node(u).userData.link) + 1e-3, `${leg}: links reach each other at ${gear} / ${c}`);
+  for (const leg of Object.keys(pin)) {
+    const gap = node(`link_${leg}_u`).localToWorld(pin[leg][0].clone()).distanceTo(node(`link_${leg}_l`).localToWorld(pin[leg][1].clone()));
+    assert.ok(gap < .004, `${leg}: links ${(gap * 1000).toFixed(1)} mm apart at ${gear} / ${c} / ${steer}`);
   }
 }
 // brake chute: only after a flight, below 200 kt with the levers back, gone at taxi speed

@@ -341,7 +341,7 @@ Hepsi `renders/ref/f4/drawings/` altında (git dışında). Ölçekler bu çalı
 4. **[A] Uzun burun, altta M61 topu.** Radomun altındaki silah gövdesi radomdan ayrı bir kütledir, ağzı yuvarlatılmış kare, önü radom ucundan epey geride biter. [F10], [F2], [F1]
 5. **[A] Hava alığı ayrık rampalı.** Gövdeyle arasında boşluk olan geniş dik splitter plakası, arkasında delikli ikinci rampa, menteşe çizgisinde küçük siyah takozlar. Hava alığı dudağı yuvarlatılmış. [F7], [F1], [F5]
 6. **[A] Kuyruk altı içeri çekilir.** Lüleler gövdenin altında kalır; kuyruk konisi lülelerin epey arkasına uzanır. Arkadan bakınca iki motor yuvası arasında, kancanın oturduğu keskin bir omurga var; yan yüzeyler içbükey kıvrılıp kuyruk konisine çıkar. Bu yüzey boyasız metaldir. [F25] yakından ve geniş açıyla çekilmiş: biçimi gösterir, ölçü alınmaz. [F25], [F3], [F2]
-7. **[A] Kanopi iki parça, ayrı ayrı açılır.** Açıkken ≈ 40° arkaya yatar (ölçüm, [K10] s.25), arada sabit köprü ve üstünde küçük bir çıkıntı var. Çerçeveler kalın. [F11], [F8], [F1]
+7. **[A] Kanopi iki parça, ayrı ayrı açılır.** Açıkken ≈ 50° arkaya yatar (fotoğraftan çözüldü, [F13]; [K10] s.25 ≈ 40° gösterir), arada sabit köprü ve üstünde küçük bir çıkıntı var. Çerçeveler kalın. [F11], [F8], [F1]
 8. **[B] Stabilatör hücum kenarı slotlu.** Bütün açıklık boyunca siyah yarık. [K10] s.46, [F21], [F3]
 9. **[C] Sırt dümdüz değildir.** Kokpitin arkasında hafif yükselir, fin dibinde alçalır. Burun, yerde ufka paralele yakın durur. [F2]
 10. **[C] Finin dibinde üçgen soğutma ağzı**, finin hücum kenarında çatallı ram borusu, fin altında gövdeden arkaya uzanan ince mızrak (yakıt boşaltma borusu, [K1]). [F1], [F3]
