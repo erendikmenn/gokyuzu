@@ -525,6 +525,8 @@ class Airport:
         rw_sh = unary_union([rw, bl]).buffer(7.5, cap_style='flat', join_style='mitre')
         tw_sh = taxi_area.buffer(7.0, quad_segs=4)
         shoulder = unary_union([rw_sh, tw_sh]).difference(paved)
+        if self.cfg.get('city') is not None:                       # (houses of the city beside an old taxiway stand on the grass)
+            shoulder = shoulder.difference(self.cfg['city'].buffer(1.5))
         self.paved = paved
         self.taxi_area = taxi_area
         self.apron = apron

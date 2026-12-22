@@ -1130,6 +1130,8 @@ class Field:
             main = self.facts['runways'][0]
             for e in main['ends']:
                 ends[e['ident']]['cables'] = [457.0 + ends[e['ident']].get('disp', 0)]
+        if not self.city.is_empty:
+            cfg['city'] = self.city
         ap = self.ap = B.Airport(self.icao, cfg)
         ap.build_runways(self.overruns(ap.rf))
         rfs = ap.rf
