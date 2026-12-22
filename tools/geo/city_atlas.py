@@ -1,6 +1,8 @@
 """W2 city: pack the Cycles-rendered facade/roof cells (blender/city/facade_atlas.py) into the 4K atlas images.
 
   .venv/bin/python tools/geo/city_atlas.py [--cell 512]
+  .venv/bin/python tools/geo/city_atlas.py --append            only cells the finished atlas does not have yet: the old
+                                                               cells keep their pixels and numbers (their renders are gone)
   GEO_REGION=ist .venv/bin/python tools/geo/city_atlas.py    (other maps: San Francisco's atlas, copied - same cells,
                                                               same texture memory; the maps differ in tints / styles)
 
@@ -36,6 +38,21 @@ def load(path, size, mode='RGB', resample=Image.LANCZOS):
     return np.asarray(im.resize((size, size), resample), dtype=np.float32) / 255.0
 
 
+def read_cell(c, cell):
+    """One rendered cell as (albedo, mat, nrm), each cell x cell x 3 in 0..1."""
+    base = os.path.join(CDIR, c['name'])
+    a = load(base + '_albedo.png', cell)
+    d = load(base + '_data.png', cell, resample=Image.BILINEAR)
+    w = load(base + '_win.png', cell, 'L', resample=Image.BILINEAR)
+    n = load(base + '_normal.png', cell, resample=Image.BILINEAR)
+    n = n * 2 - 1
+    n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)
+    # the cells are rendered with a uniform white sky (albedo x occlusion); real facade albedos are lower than the
+    # painted-white modules suggest, so facades/ground floors are scaled down to keep the city from looking washed out
+    return (a * (0.84 if c['kind'] != 'roof' else 1.0), np.stack([d[..., 0], d[..., 1], w], -1),
+            np.stack([n[..., 0] * 0.5 + 0.5, n[..., 1] * 0.5 + 0.5, d[..., 2]], -1))
+
+
 def main():
     cell = 512
     if '--cell' in sys.argv:
@@ -47,29 +64,27 @@ def main():
     mat = np.zeros((size, size, 3), np.float32)
     nrm = np.zeros((size, size, 3), np.float32)
     nrm[..., :2] = 0.5
+    have = 0
+    if '--append' in sys.argv:
+        old = json.load(open(os.path.join(ADIR, 'atlas.json')))
+        have = len(old['layers'])
+        assert old['cell'] == cell and [c['name'] for c in cells[:have]] == [l['name'] for l in old['layers']], 'the first cells must be the finished ones'
+        alb, mat, nrm = (np.asarray(Image.open(os.path.join(ADIR, f'atlas_{k}.webp')).convert('RGB'), np.float32) / 255.0 for k in ('albedo', 'mat', 'nrm'))
+        alb, mat, nrm = alb.copy(), mat.copy(), nrm.copy()
     layers = []
     for i, c in enumerate(cells):
         gx, gy = i % grid, i // grid
         sl = (slice(gy * cell, (gy + 1) * cell), slice(gx * cell, (gx + 1) * cell))
-        base = os.path.join(CDIR, c['name'])
-        a = load(base + '_albedo.png', cell)
-        d = load(base + '_data.png', cell, resample=Image.BILINEAR)
-        w = load(base + '_win.png', cell, 'L', resample=Image.BILINEAR)
-        n = load(base + '_normal.png', cell, resample=Image.BILINEAR)
-        n = n * 2 - 1
-        n /= np.maximum(np.linalg.norm(n, axis=-1, keepdims=True), 1e-6)
-        # the cells are rendered with a uniform white sky (albedo x occlusion); real facade albedos are lower than the
-        # painted-white modules suggest, so facades/ground floors are scaled down to keep the city from looking washed out
-        alb[sl] = a * (0.84 if c['kind'] != 'roof' else 1.0)
-        mat[sl] = np.stack([d[..., 0], d[..., 1], w], -1)
-        nrm[sl] = np.stack([n[..., 0] * 0.5 + 0.5, n[..., 1] * 0.5 + 0.5, d[..., 2]], -1)
+        if i >= have:
+            alb[sl], mat[sl], nrm[sl] = read_cell(c, cell)
         layers.append({'index': i, 'name': c['name'], 'kind': c['kind'], 'W': c['W'], 'H': c['H'], 'floors': c['floors']})
     to8 = lambda x: Image.fromarray(np.clip(x * 255 + 0.5, 0, 255).astype(np.uint8))
     # lossy WebP: ~1.6 MB for all three 4K maps (was 10 MB as JPEG + PNG); data maps at q95 (masks/normals tolerate
     # the 4:2:0 chroma of VP8 at 1.2 cm/px)
-    to8(alb).save(os.path.join(ADIR, 'atlas_albedo.webp'), 'WEBP', quality=92, method=6)
-    to8(mat).save(os.path.join(ADIR, 'atlas_mat.webp'), 'WEBP', quality=95, method=6)
-    to8(nrm).save(os.path.join(ADIR, 'atlas_nrm.webp'), 'WEBP', quality=95, method=6)
+    for im, k, q in ((alb, 'albedo', 92), (mat, 'mat', 95), (nrm, 'nrm', 95)):
+        f = os.path.join(ADIR, f'atlas_{k}.webp')
+        to8(im).save(f + '.new', 'WEBP', quality=q if not have else 95, method=6)
+        os.replace(f + '.new', f)
     for old in ('atlas_albedo.jpg', 'atlas_mat.png', 'atlas_nrm.png'):
         if os.path.exists(os.path.join(ADIR, old)):
             os.remove(os.path.join(ADIR, old))
@@ -77,7 +92,8 @@ def main():
             'images': {'albedo': 'atlas_albedo.webp', 'mat': 'atlas_mat.webp', 'nrm': 'atlas_nrm.webp'},
             'channels': {'albedo': 'rgb albedo (sRGB)', 'mat': 'r tint mask, g roughness, b window light mask',
                          'nrm': 'rg tangent normal (x right, y up), b metalness'}}
-    json.dump(meta, open(os.path.join(ADIR, 'atlas.json'), 'w'), indent=1)
+    json.dump(meta, open(os.path.join(ADIR, 'atlas.json.new'), 'w'), indent=1)
+    os.replace(os.path.join(ADIR, 'atlas.json.new'), os.path.join(ADIR, 'atlas.json'))
     for f in ('atlas_albedo.webp', 'atlas_mat.webp', 'atlas_nrm.webp'):
         print(f, os.path.getsize(os.path.join(ADIR, f)) // 1024, 'KB')
 
