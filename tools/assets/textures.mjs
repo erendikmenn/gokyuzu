@@ -119,7 +119,8 @@ async function planGlb(fam, file, src, phone = false) {
     if (cw % 4 || ch % 4) { why(`size ${cw}x${ch} not a multiple of 4`); continue; }
     const kind = kinds.includes('normal') ? 'normal' : lin.length ? 'data' : 'color';
     const profile = fam.profile(path.basename(file));
-    const colour = kind === 'normal' ? 'uastc' : COLOUR || (kind === 'data' ? PROFILES[profile].data : PROFILES[profile].colour);
+    // (image.extras.colour: a codec the exporter asks for after its own look at the result, livery_glb.py --colour)
+    const colour = kind === 'normal' ? 'uastc' : COLOUR || im.extras?.colour || (kind === 'data' ? PROFILES[profile].data : PROFILES[profile].colour);
     items.push({ i, name: im.name || `image${i}`, bytes, hash: sha1(bytes), kind, colour, profile, wrap: !u.clamp, w, h, cw, ch, srcMime: im.mimeType });
   }
   return { json, bin, items, drop };
