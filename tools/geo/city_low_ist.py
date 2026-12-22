@@ -1,10 +1,12 @@
 """Buildings without a mapped height that must be low: data/ist/city-low.json for tools/geo/city_patch_ist.py. The bake
-guessed 14-42 m for them. The heights here are estimates too (tahmin):
-  harbour sheds, pier stations, toilets, kiosks, canopies, garages, and what stands in a park or a sewage works (there only
-  what the bake made 15 m or taller): one storey 4.2 m, over 300 m2 5.5 m, over 1000 m2 8 m;
-  villas, schools, consulates and museums in a park 10 m; barracks the bake made 22 m or taller 9 m;
-  Ottoman colleges, soup kitchens and hospices (one tall storey round a court) 7 m.
-Dwellings, hotels, offices, hospitals and mosques are left alone. Only what the city tiles draw taller is listed.
+guessed 14-65 m for them. The heights here are estimates too (tahmin):
+  harbour sheds, pier stations, toilets, kiosks, canopies, garages, cafes, and what stands in a park or a sewage works
+  (there only what the bake made 15 m or taller): one storey 4.2 m, over 300 m2 5.5 m, over 1000 m2 8 m;
+  villas, schools, consulates and museums in a park 10 m; fire stations 9 m;
+  small buildings of a barracks that the bake made 22 m or taller (under 200 m2: 17 m) 15 m, not in officers' housing;
+  Ottoman colleges, baths, soup kitchens and hospices (one tall storey) 7 m.
+Dwellings, hotels, offices, hospitals and mosques are left alone where they are tagged as such; so are a cafe that touches a
+neighbour and a house in a park that touches two. Only what the city tiles draw taller is listed.
 The result depends on the OpenStreetMap extract it is run with; that file is not in the repository, so a later extract gives a
 slightly different list.
 
@@ -25,7 +27,8 @@ LOWA={'toilets','fire_station','fuel','ferry_terminal','shelter','kiosk','bicycl
 LOWM={'pier','pumping_station','wastewater_plant','water_works','kiosk'}
 TALL={'storage_tank','silo','lighthouse'}     # in a harbour, but rightly tall
 HOMES={'apartments','residential','dormitory','hotel','office','commercial','hospital','university','mosque','church','tower','stadium','grandstand','house'}   # may be tall in a park
-B={};area=[];pier=[];green=[]
+QUARTERS=('lojman','orduevi','konut','misafirhane')     # flats in a military area
+B={};area=[];pier=[];green=[];every=[];flats=[]
 F=osmium.filter.KeyFilter('building','man_made','leisure','amenity','landuse','harbour')
 for o in osmium.FileProcessor(sys.argv[1]).with_locations().with_areas(F).with_filter(F):
     t=dict(o.tags)
@@ -40,22 +43,28 @@ for o in osmium.FileProcessor(sys.argv[1]).with_locations().with_areas(F).with_f
     k=('w' if o.from_way() else 'r')+str(o.orig_id())
     if t.get('leisure')=='marina' or t.get('landuse') in('harbour','port') or t.get('amenity')=='ferry_terminal' or 'harbour' in t: area.append((k,P,t.get('name')))
     if 'building' not in t and (t.get('leisure')=='park' or t.get('man_made')=='wastewater_plant' or t.get('landuse')=='military'): green.append((k,P,t.get('leisure') or t.get('man_made') or 'military'))
+    if 'building' in t and t['building']!='no': every.append(P)
+    elif any(q in t.get('name','').lower() for q in QUARTERS): flats.append(P)
     if 'building' in t and t['building']!='no' and not any(q in t for q in('height','building:levels','building:height')): B[k]=(P,t)
 print(len(B),'yuksekligi yazmayan bina',len(area),'liman/marina',len(pier),'iskele')
-T=STRtree([p for p in pier]);TA=STRtree([a[1] for a in area]);TG=STRtree([a[1] for a in green]);out={};why=collections.Counter()
+T=STRtree([p for p in pier]);TA=STRtree([a[1] for a in area]);TG=STRtree([a[1] for a in green]);TE=STRtree(every);TF=STRtree(flats)
+def touching(P,least=80):     # neighbours wall to wall of at least that many m2: a house in a street
+    return sum(every[i].area>least for i in TE.query(P,predicate='dwithin',distance=0.3))-(P.area>least)
+out={};why=collections.Counter()
 for k,(P,t) in B.items():
     c=P.centroid;r=None
     if t.get('man_made') in TALL or t.get('amenity')=='marketplace': continue
     if t['building'] in LOWB: r='bina '+t['building']
-    elif t.get('amenity') in LOWA: r='amenity '+t['amenity']
+    elif t.get('amenity') in LOWA: r='amenity '+t['amenity'] if t['amenity']!='cafe' or not touching(P,25) else None
     elif t.get('man_made') in LOWM: r='man_made '+t['man_made']
+    elif t['building'] in HOMES or t.get('amenity') in('place_of_worship','hospital','university'): r=None
     elif len(pier) and any(pier[i].distance(c)<22 for i in T.query(c.buffer(22))): r='iskele yani'
     elif any(area[i][1].contains(c) for i in TA.query(c)): r='liman ici'
     else:
-        g=[green[i] for i in TG.query(c) if green[i][1].contains(c)]
-        g=min(g,key=lambda a:a[1].area)[2] if g else None
-        if t['building'] in HOMES or t.get('amenity') in('place_of_worship','hospital','university'): g=None
-        if g in('park','wastewater_plant') or (g=='military' and P.area<1500): r=g+' ici'
+        g={green[i][2] for i in TG.query(c) if green[i][1].contains(c)}
+        if g&{'park','wastewater_plant'}:
+            if touching(P)<2: r=('park' if 'park' in g else 'wastewater_plant')+' ici'
+        elif g and P.area<1500 and not any(flats[i].contains(c) for i in TF.query(c)): r='military ici'
     if r: out[k]=(round(c.x,1),round(c.y,1),round(P.area),r,t.get('name'));why[r]+=1
 # keep what the collision rasters of the bake (a solid per building: x, z, height) have taller
 S = {}
@@ -69,8 +78,8 @@ for k in ('w1059158695', 'w1059158696', 'w1059158697', 'w1059158698', 'w11843087
     if k in B and out.get(k, (0, 0, 0, 'park ici'))[3] == 'park ici':
         P = B[k][0]
         out[k] = (P.centroid.x, P.centroid.y, P.area, 'elle', None)
-# colleges and their like by name, and the unnamed ones of Fatih (Sahn-ı Seman) and Süleymaniye
-COLLEGE = ('medrese', 'külliyesi', 'imaret', 'tabhane')
+# colleges, baths and their like by name, and the unnamed ones of Fatih (Sahn-ı Seman) and Süleymaniye
+COLLEGE = ('medrese', 'külliyesi', 'imaret', 'tabhane', 'hamam')
 COURTS = {'r7531137', 'r7531138', 'r7531139', 'w520569292', 'w520569312', 'r4465521', 'r4465522', 'r4465523', 'r4465524', 'w327139100',
           'r1558807', 'r7567583', 'r7567586', 'r7567587', 'w526149362', 'w524613130'}
 for k, (P, t) in B.items():
@@ -81,14 +90,14 @@ rows, kinds = [], collections.Counter()
 for k, (x, z, area, r, name) in out.items():
     if r == 'amenity cafe' and area > 150:
         continue
-    h = 7.0 if r == 'medrese' else 9.0 if r == 'military ici' else 8.0 if area > 1000 else 5.5 if area > 300 else 4.2
+    h = 7.0 if r == 'medrese' else 15.0 if r == 'military ici' else 9.0 if r == 'amenity fire_station' else 8.0 if area > 1000 else 5.5 if area > 300 else 4.2
     near = [q for a in (-1, 0, 1) for c in (-1, 0, 1) for q in S.get((int(x // 20) + a, int(z // 20) + c), []) if (q[0] - x) ** 2 + (q[1] - z) ** 2 < (225 if k in COURTS else 16)]
     if not near:
         continue
     q = min(near, key=lambda q: (q[0] - x) ** 2 + (q[1] - z) ** 2)
-    if r == 'park ici' and any(q in (name or '').lower() for q in ('köşk', 'kasr', 'konsolos', 'okul', 'kolej', 'öğretmenevi', 'müze')):
+    if r == 'park ici' and (B[k][1]['building'] in ('school', 'kindergarten') or any(q in (name or '').lower() for q in ('köşk', 'kasr', 'konsolos', 'okul', 'kolej', 'öğretmenevi', 'müze'))):
         h = 10.0                                 # two or three storeys
-    if r in ('park ici', 'military ici', 'wastewater_plant ici') and q[2] < (22.0 if r == 'military ici' else 15.0):
+    if r in ('park ici', 'military ici', 'wastewater_plant ici') and q[2] < (22.0 if r == 'military ici' and area > 200 else 17.0 if r == 'military ici' else 15.0):
         continue                                 # a plausible guess: leave it
     if q[2] > h + 1.0 or r == 'medrese':       # (a college that is low already still gets the plain wall)
         rows.append([k, round(q[0], 1), round(q[1], 1), h])
