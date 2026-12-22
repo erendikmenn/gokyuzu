@@ -20,11 +20,15 @@ import geo
 import layout as LY
 
 ZG = -LY.Z_GROUND
-MLG = dict(y=LY.MLG_Y, s=LY.MLG_S, z_trun=-0.88, r_tire=LY.MLG_TIRE_D / 2, w_tire=LY.MLG_TIRE_W, dy=LY.MLG_WHEEL_DY)
+MLG = dict(y=LY.MLG_Y, s=LY.MLG_S, z_trun=-0.66, r_tire=LY.MLG_TIRE_D / 2, w_tire=LY.MLG_TIRE_W, dy=LY.MLG_WHEEL_DY)
 MLG['z_axle'] = ZG + MLG['r_tire'] - 0.024
 NLG = dict(s_trun=4.85, z_trun=-1.35, s_axle=LY.NLG_S, r_tire=LY.NLG_TIRE_D / 2, w_tire=LY.NLG_TIRE_W, dy=LY.NLG_WHEEL_DY)
 NLG['z_axle'] = ZG + NLG['r_tire'] - 0.012
-MLG_RETRACT_DEG = 86.0
+# Stowed, the strut lies inside the 0.4 m thick wing root: the pivot sits at mid-thickness and the leg stops 7 deg short
+# of level, along the lower skin (dihedral). Angle and hinge axis are the rig's (model.js MLG_RETRACT, mainAxis).
+MLG_RETRACT_DEG = 83.0
+MLG_AXIS_X = 0.063          # the hinge runs slightly inboard towards the front
+MLG_STAY = dict(y=2.20, z=-0.75, lug=0.90, f=0.70)     # anchor in the wing root, lug below the pivot, upper link / length
 NLG_RETRACT_DEG = 95.0
 MAIN_DOOR = dict(s0=16.36, s1=18.19, y_hinge=0.49, y_out=2.02)
 NOSE_BAY = dict(s0=2.30, s1=5.35, y=0.37, s_split=4.52)
@@ -36,16 +40,16 @@ def Yw(s):
 
 # ------------------------------------------------------------------------------------------------ wheels
 
-def tire_profile(r, w, n=14):
-    """(x_axial, radius) closed-ish profile of a tyre cross-section, bulged sidewalls."""
-    pts = []
-    rim = r * 0.52
-    for k in range(n + 1):
-        a = math.pi * k / n            # 0..pi around the tread
-        x = -w / 2 * math.cos(a) * (0.92 + 0.08 * math.sin(a))
-        rr = rim + (r - rim) * (0.55 + 0.45 * math.sin(a) ** 0.6)
-        pts.append((x, rr))
-    return pts
+RIM = 0.52                 # rim radius / tyre radius
+# Half section of a tyre: (axial / half width, height from the rim to the crown). It starts under the rim flange.
+TIRE_HALF = [(0.78, -0.05), (0.88, 0.10), (0.94, 0.36), (0.93, 0.60), (0.86, 0.80), (0.71, 0.925), (0.47, 0.985)]
+
+
+def tire_profile(r, w):
+    """(x_axial, radius) of a tyre cross-section from rim to rim: sidewalls down to the bead, bulge, rounded shoulders."""
+    rim = r * RIM
+    half = [(w / 2 * x, rim + (r - rim) * h) for x, h in TIRE_HALF]
+    return [(-x, rr) for x, rr in half] + [(0.0, r)] + half[::-1]
 
 
 def wheel(name, center, r, w, col, mats, side_out=1):
@@ -54,25 +58,22 @@ def wheel(name, center, r, w, col, mats, side_out=1):
     tire = geo.revolve(name + '_t', [(x, rr) for x, rr in prof], n=geo.NS(40, 6), axis_origin=center, axis='X', col=col,
                        mat=mats['tire'])
     _orient_out(tire, center, 'X')
-    rim_r = r * 0.52
+    rim_r = r * RIM
     hub_prof = [(-w / 2 * 0.86, rim_r * 1.0), (-w / 2 * 0.80, rim_r * 0.93), (-w / 2 * 0.6, rim_r * 0.90),
                 (-w / 2 * 0.45, rim_r * 0.55), (-w / 2 * 0.40, rim_r * 0.22), (-w / 2 * 0.42, 0.0)]
     hubs = []
     for sgn in (1, -1):
         hp = [(sgn * x, rr) for x, rr in hub_prof]
         h = geo.revolve(name + '_h', hp, n=geo.NS(28, 6), axis_origin=center, axis='X', col=col, mat=mats['hub'])
-        _orient_out(h, center, 'X', axial_sign=sgn)
+        _orient_out(h, center, 'X', axial_sign=-sgn)    # the dish on the -x side faces -x
         hubs.append(h)
-    # brake stack (visible between the rim spokes)
-    brake = geo.revolve(name + '_b', [(-w * 0.3, rim_r * 0.80), (w * 0.3, rim_r * 0.80)], n=geo.NS(20, 6), axis_origin=center,
-                        axis='X', col=col, mat=mats['dark'])
     # hub bolts (tiny boxes) on the outboard face
     bolts = []
     for k in range(10 if geo.DETAIL > 0.6 else 0):
         a = 2 * math.pi * k / 10
-        p = (cx + side_out * (-w / 2 * 0.43), cy + rim_r * 0.40 * math.cos(a), cz + rim_r * 0.40 * math.sin(a))
+        p = (cx + side_out * w / 2 * 0.43, cy + rim_r * 0.40 * math.cos(a), cz + rim_r * 0.40 * math.sin(a))
         bolts.append(geo.box(name + '_bolt', p, (0.02, 0.025, 0.025), col=col, mat=mats['hub']))
-    o = geo.join([tire] + hubs + [brake] + bolts, name)
+    o = geo.join([tire] + hubs + bolts, name)
     geo.set_origin(o, center)
     return o
 
@@ -106,7 +107,7 @@ def main_gear(side, col, mats):
     parts.append(geo.cylinder('tr', (y, Ys + 0.42, zt), (y, Ys - 0.42, zt), 0.085, n=geo.NS(14, 6), col=col, mat=mats['gear']))
     parts.append(geo.cylinder('collar', (y, Ys, za + 1.02), (y, Ys, za + 0.90), 0.150, n=geo.NS(20, 6), col=col, mat=mats['gear']))
     # side-stay lug on the inboard side
-    parts.append(geo.box('lug', (y - side * 0.16, Ys, -1.95), (0.14, 0.12, 0.16), col=col, mat=mats['gear']))
+    parts.append(geo.box('lug', (y - side * 0.16, Ys, zt - MLG_STAY['lug']), (0.14, 0.12, 0.16), col=col, mat=mats['gear']))
     # leg fairing door (outboard, attached to the leg): curved thin panel
     door = leg_fairing(side, col, mats)
     parts.append(door)
@@ -132,10 +133,11 @@ def main_gear(side, col, mats):
     geo.set_origin(tl_lo, (y, Ys + 0.14, za + 0.14))
     geo.parent_keep(tl_lo, piston)
     # folding side stay: A on the structure (inboard), B on the leg lug
-    A = np.array([y - side * 1.45, Ys, -1.02])
-    B = np.array([y - side * 0.16, Ys, -1.95])
+    # (folds downwards: between the skins of the wing root there is no room for the knee)
+    A = np.array([side * MLG_STAY['y'], Ys, MLG_STAY['z']])
+    B = np.array([y - side * 0.14, Ys, zt - MLG_STAY['lug']])
     L = np.linalg.norm(B - A)
-    L1 = 0.80
+    L1 = MLG_STAY['f'] * L
     knee = A + (B - A) * (L1 / L)
     up = geo.cylinder(f'gear_main_{tag}_stay_up', A, knee, 0.055, 0.05, n=geo.NS(12, 6), col=col, mat=mats['gear'])
     geo.set_origin(up, A)
@@ -175,10 +177,10 @@ def leg_fairing(side, col, mats):
     sol.thickness = 0.02
     sol.offset = 1.0
     geo.apply_modifiers(o)
-    # stowed -> extended: inverse of the retraction rotation (about the fore-aft axis through the trunnion)
+    # stowed -> extended: inverse of the retraction rotation (about the trunnion axis)
     ang = -math.radians(MLG_RETRACT_DEG) * side     # gear_main_R retracts by +angle about +Y (Blender)
     T = Vector((y, Ys, MLG['z_trun']))
-    R = Matrix.Translation(T) @ Matrix.Rotation(ang, 4, 'Y') @ Matrix.Translation(-T)
+    R = Matrix.Translation(T) @ Matrix.Rotation(ang, 4, Vector((side * MLG_AXIS_X, 1.0, 0.0))) @ Matrix.Translation(-T)
     o.data.transform(R)
     o.data.update()
     return o
@@ -336,27 +338,42 @@ def nose_doors(col, mats):
 
 # ------------------------------------------------------------------------------------------------ bays
 
-def bay_liner(name, s0, s1, y0, y1, z_bot, z_top, col, mat, bottom=None, n=10):
+def bay_liner(name, s0, s1, y0, y1, z_bot, z_top, col, mat, bottom=None, n=10, hull=None):
     """Wheel-well liner, faces pointing into the well. Open at the bottom; the side/end walls stop at
-    bottom(s, y) (the skin) so nothing protrudes outside the aircraft."""
+    bottom(s, y) (the skin) so nothing protrudes outside the aircraft. hull = (z, half_width(s, z)): above z the wall
+    away from the centreline stays inside that half width (up there it would stand next to the fuselage)."""
     bottom = bottom or (lambda s, y: z_bot)
     ss = np.linspace(s0, s1, n)
     yy = np.linspace(y0, y1, n)
+    out = 1 if abs(y1) >= abs(y0) else 0
     acc_v, acc_f = [], []
 
-    def quad(a, b, c, d):
+    def face(*pts):
         k = len(acc_v)
-        acc_v.extend([a, b, c, d])
-        acc_f.append((k, k + 1, k + 2, k + 3))
-    for i in range(n - 1):
-        sa, sb = ss[i], ss[i + 1]
-        for yw in (y0, y1):
-            quad((yw, Yw(sa), bottom(sa, yw) + 0.03), (yw, Yw(sb), bottom(sb, yw) + 0.03), (yw, Yw(sb), z_top), (yw, Yw(sa), z_top))
-        ya, yb = yy[i], yy[i + 1]
-        for sw in (s0, s1):
-            quad((ya, Yw(sw), bottom(sw, ya) + 0.03), (yb, Yw(sw), bottom(sw, yb) + 0.03), (yb, Yw(sw), z_top), (ya, Yw(sw), z_top))
-    quad((y0, Yw(s0), z_top), (y1, Yw(s0), z_top), (y1, Yw(s1), z_top), (y0, Yw(s1), z_top))
-    luv = [(0, 0), (1, 0), (1, 1), (0, 1)] * len(acc_f)
+        acc_v.extend(pts)
+        acc_f.append(tuple(range(k, k + len(pts))))
+
+    def wall(s, k):
+        """(y, z) from the bottom edge to the ceiling along side k (0: y0, 1: y1)."""
+        y = (y0, y1)[k]
+        up = [(y, bottom(s, y) + 0.03)]
+        if hull is None or k != out:
+            return up + [(y, z_top)]
+        zs = np.linspace(hull[0], z_top, 4)
+        return up + [(y, zs[0])] + [(math.copysign(hull[1](s, z), y), z) for z in zs]
+    walls = [[wall(s, k) for s in ss] for k in (0, 1)]
+    for w in walls:
+        for i in range(n - 1):
+            a, b = w[i], w[i + 1]
+            for j in range(len(a) - 1):
+                face((a[j][0], Yw(ss[i]), a[j][1]), (b[j][0], Yw(ss[i + 1]), b[j][1]),
+                     (b[j + 1][0], Yw(ss[i + 1]), b[j + 1][1]), (a[j + 1][0], Yw(ss[i]), a[j + 1][1]))
+    for i in (0, n - 1):
+        lower = [(y, bottom(ss[i], y) + 0.03) for y in yy[1:-1]]
+        face(*[(y, Yw(ss[i]), z) for y, z in walls[0][i][::-1] + lower + walls[1][i]])
+    a, b, c, d = walls[0][0][-1], walls[1][0][-1], walls[1][-1][-1], walls[0][-1][-1]
+    face((a[0], Yw(s0), z_top), (b[0], Yw(s0), z_top), (c[0], Yw(s1), z_top), (d[0], Yw(s1), z_top))
+    luv = [(0.5, 0.5)] * len(acc_v)
     o = geo.mesh_object(name, np.array(acc_v), acc_f, col=col, mat=mat, smooth=False, loop_uvs=np.array(luv))
     # orient faces toward the well centre
     o.data.update()
@@ -378,6 +395,12 @@ def fuselage_bottom(s, y):
     return float(np.interp(-abs(y), -Y_, Z_))
 
 
+def fuselage_half_width(s, z):
+    ths = np.linspace(0.0, math.pi, 400)
+    Y_, Z_ = LY.surface(np.full_like(ths, s), ths)
+    return float(np.interp(-z, -Z_, Y_))
+
+
 def build(col, mats, skin=None, belly=None):
     out = {}
     for side in (-1, 1):
@@ -391,7 +414,8 @@ def build(col, mats, skin=None, belly=None):
     for side in (-1, 1):
         y0, y1 = side * 0.46, side * 2.05
         liners.append(bay_liner('mlg_well', MAIN_DOOR['s0'] - 0.02, MAIN_DOOR['s1'] + 0.02, min(y0, y1), max(y0, y1), -2.25,
-                                -0.28, col, mats['gear_bay'], bottom=lambda s, y: FU.belly_z(s, y)))
+                                -0.14, col, mats['gear_bay'], bottom=lambda s, y: FU.belly_z(s, y),
+                                hull=(-0.85, lambda s, z: fuselage_half_width(s, z) - 0.03)))    # -0.85: inside the wing
     liners.append(bay_liner('nlg_well', NOSE_BAY['s0'] - 0.01, NOSE_BAY['s1'] + 0.01, -NOSE_BAY['y'] - 0.01,
                             NOSE_BAY['y'] + 0.01, -2.2, -0.95, col, mats['gear_bay'], bottom=fuselage_bottom))
     wells = geo.join(liners, 'gear_wells')

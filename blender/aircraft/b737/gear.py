@@ -71,6 +71,8 @@ def build_gear(mats, fus_obj):
         P = np.array(prof)
         UV = np.zeros((P.shape[0], P.shape[1], 2)) + 0.5
         dm = mk.grid(P, UV, wrap=False)
+        if side < 0:    # mirrored: turn the faces outwards again
+            dm.flip()
         dm2 = dm.copy(); dm2.translate(np.array([-side * 0.02, 0, 0])); dm2.flip()
         dm.merge(dm2)
         door.merge(dm)
@@ -179,6 +181,13 @@ def build_gear(mats, fus_obj):
     return created
 
 
+def half_width(X, z):
+    """Half width of the fuselage at station X, height z."""
+    th = np.linspace(0, math.pi, 361)
+    y, h = S.fus_point(np.full_like(th, X), th)
+    return float(np.interp(-z, -h, y))
+
+
 def cut_wells(bm, uncut_obj):
     """Cut the nose and main wheel wells into the fuselage skin (bmesh); returns the cavity MeshData."""
     from exterior import _poly_inside
@@ -187,7 +196,7 @@ def cut_wells(bm, uncut_obj):
     # nose well: rectangle (X, Y)
     wells.append(('nose', np.array([(2.42, -0.36), (4.48, -0.36), (4.48, 0.36), (2.42, 0.36)]), 2.50))
     for side in (1, -1):
-        c = np.array([S.MG_X, side * (S.MG_Y - (S.MG_TRUNNION_Z - S.MG_STATIC_R))])
+        c = np.array([S.MG_X, side * S.MG_WELL_Y])
         circ = np.array([c + 0.60 * np.array([math.cos(a), math.sin(a)]) for a in np.linspace(0, 2 * math.pi, 28, endpoint=False)])
         wells.append((f'main{side}', circ, 2.65))
     bvh = BVHTree.FromObject(uncut_obj, bpy.context.evaluated_depsgraph_get())
@@ -197,6 +206,11 @@ def cut_wells(bm, uncut_obj):
         def proj(p):
             X, Y, Z = S.from_b(np.array(p))
             return np.array([X, Y]), Z
+        if S.Q < 1:     # the tall faces of the stand-in reach from the belly to the windows: split them above the opening
+            geom = {f for f in bm.faces if lo[0] < proj(f.calc_center_median())[0][0] < hi[0]}
+            geom |= {e for f in geom for e in f.edges} | {v for f in geom for v in f.verts}
+            bmesh.ops.bisect_plane(bm, geom=list(geom), plane_co=Vector(TB(0, 0, 2.2)), plane_no=Vector((0, 0, 1)))
+            bm.normal_update()
         region = set()
         for f in bm.faces:
             q, z = proj(f.calc_center_median())
@@ -221,7 +235,11 @@ def cut_wells(bm, uncut_obj):
             for g in res['geom_cut']:
                 if isinstance(g, bmesh.types.BMVert):
                     region.update(g.link_faces)
-        inside = [f for f in region if f.is_valid and _poly_inside(proj(f.calc_center_median())[0], poly)]
+        inside = []
+        for f in region:
+            q, z = proj(f.calc_center_median()) if f.is_valid else (None, 9.0)
+            if z < 2.2 and _poly_inside(q, poly):
+                inside.append(f)
         bmesh.ops.delete(bm, geom=list(set(inside)), context='FACES_ONLY')
         # cavity walls from the skin up to ztop, plus a ceiling
         pts = []
@@ -235,7 +253,10 @@ def cut_wells(bm, uncut_obj):
             hit = bvh.ray_cast(Vector(o), Vector((0, 0, 1)))
             zb = hit[0].z if hit[0] is not None else TB(0, 0, 1.3)[2]
             bot.append(np.array([o[0], o[1], zb - 0.01]))
-            top.append(np.array([o[0], o[1], TB(0, 0, ztop)[2]]))
+            # the outer wall leans in with the skin: straight up it came out of the fuselage side above the wing root
+            zb = float(S.from_b(bot[-1])[2])
+            y_in = min(half_width(q[0], z) for z in np.linspace(0.5 * (zb + ztop), ztop, 4)) - 0.02
+            top.append(TB(q[0], np.clip(q[1], -y_in, y_in), ztop))
         m = len(pts)
         base = cav.nv
         cav.v = np.vstack([cav.v, np.array(bot), np.array(top)]) if cav.nv else np.vstack([np.array(bot), np.array(top)])

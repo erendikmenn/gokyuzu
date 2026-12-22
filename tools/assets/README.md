@@ -40,6 +40,13 @@ Outputs besides the GLBs:
   textures cut to 1024² (top mip levels dropped, no re-encoding). Phones cap textures at 1024² anyway, so they load
   the variant (`src/core/assets.js`), e.g. the F-16 exterior 5.1 → 1.7 MB.
 
+## Geometry fixes without the texture sources (`graft-geometry.mjs`)
+
+`graft-geometry.mjs` carries named nodes (or single materials of a node) from a Blender build without textures over to
+the GLBs that ship, byte for byte: their KTX2 textures, livery and every other mesh stay as they are. Use it when only
+geometry changed and the livery or the generated textures are not on the machine; the full, phone and stand-in GLBs are
+each patched. The commands are in the head of the file.
+
 ## Policy (`lib/policy.mjs`), measured in the game
 
 - **No build-time downscale.** A 2048² cap was visible in the game's own wing camera (F-16 panel lines) and on a
