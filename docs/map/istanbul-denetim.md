@@ -20,8 +20,8 @@ Durum: **düzeldi** (bu dalda), **açık** (yapılacak ya da yapılamadı).
 | 1 | Modellenmiş 26 simge yapı yayında değildi, yerlerinde sıradan apartman duruyordu | bütün şehir | düzeldi, `45cc7c4` |
 | 2 | Haydarpaşa mendireği pencereli duvar gibi görünüyordu | Kadıköy önü | düzeldi, `45cc7c4` |
 | 3 | Tarihî yarımadanın çatıları gri ve düz | Fatih, Eminönü, Üsküdar | düzeldi, `45cc7c4` (kiremit) |
-| 4 | Kuleler siyaha yakın, cepheler San Francisco görünümünde | Levent, Şişli, Ataşehir | düzeldi, `faf3dc6` |
-| 5 | Havalimanlarının ve yeni semtlerin çevresinde yol, park, kıyı ayrıntısı yok; zemin bulanık | Atatürk, Sabiha Gökçen, Levent, Kadıköy | düzeldi, `54ed35c`, `8a08390`; 2 m ayrıntı yalnız İstanbul haritasında, gündüz, masaüstünde "yüksek" ve üstü kalitede (`terrain.js`, `setupLocalGround`). Türkiye haritasında, telefonda ve gece eski zemin görünür. Sıradaki bölge, öteki bölgeden 2 km yakınlaşınca yüklenir; o ana kadar sınırın ötesindeki en çok 1 km bulanık kalır |
+| 4 | Kuleler siyaha yakın, cepheler San Francisco görünümünde | Levent, Şişli, Ataşehir | düzeldi, `faf3dc6`; yalnız İstanbul haritasında. Türkiye haritasının cephe atlası bu dalda değişmedi |
+| 5 | Havalimanlarının ve yeni semtlerin çevresinde yol, park, kıyı ayrıntısı yok; zemin bulanık | Atatürk, Sabiha Gökçen, Levent, Kadıköy | düzeldi, `54ed35c`, `8a08390`; 2 m ayrıntı yalnız İstanbul haritasında, gündüz, masaüstünde "yüksek" ve üstü kalitede (`terrain.js`, `setupLocalGround`). Türkiye haritasında, telefonda ve gece eski zemin görünür. Bölge uçuş yönünde 3 km ileriye göre seçilir: Atatürk'ten gelirken tarihî yarımada Ayasofya'dan 3 km önce netleşir (eskiden 9 km). Dokuz karenin dışı bulanık kalır: Eyüp, Sütlüce, Ataşehir, Bakırköy kıyısı, Adalar, Kartal, Pendik |
 | 6 | Boğaz ve limanlarda gemi, vapur yok | bütün su | düzeldi, `4635f41` (iskelede, demirde ve marinada 230 gemi; hepsi durur) |
 | 7 | Stadyumlar dolu kutu; çim, tribün, çatı yok | 5 stadyum, 2 salon | düzeldi, `3b2ffa3` |
 | 8 | Kara surları ve Yedikule yok | Ayvansaray–Mermerkule | düzeldi, `e095f76` |
@@ -30,7 +30,7 @@ Durum: **düzeldi** (bu dalda), **açık** (yapılacak ya da yapılamadı).
 | 11 | Gece: camiler düz gri, Ayasofya düz turuncu, Galata Kulesi ve saraylar karanlık | bütün şehir | düzeldi, `45eec48` |
 | 12 | Gece: gökdelen modellerinde soluk dama deseni | Levent, Ataşehir | düzeldi, `3f3fb61` |
 | 13 | Aya İrini tuğlası ve Ayasofya sıvası fazla doygun | Sultanahmet | düzeldi, `45eec48`, Ayasofya ayrıca yeniden modellendi (`693ea76`); Aya İrini tuğlası açık |
-| 14 | Çırağan Sarayı önünde kumluk şerit | Beşiktaş | düzeldi, `51cac5d`, `92eaeaa` |
+| 14 | Çırağan Sarayı önünde parlak beyaz şerit | Beşiktaş | parlaklık düzeldi, `51cac5d`, `92eaeaa`; kumluk şerit duruyor (gerçekte taş rıhtım), Arnavutköy'de de |
 | 15 | Ataköy arıtma havuzlarının üstünde apartman | Atatürk Havalimanı doğusu | düzeldi, `51cac5d` (endüstri cephesi) |
 | 16 | Yakından bakınca zemin sınıflarının kenarı 2 m'lik basamaklı | 9 bölge (yalnız zemin ayrıntısının açık olduğu yerde, bkz. 5) | açık, `mapexp.js` görsel oturumunun, kendisine yazıldı |
 | 17 | İstiklal'deki Odakule siyaha yakın cam | Beyoğlu | düzeldi, `51cac5d` |
@@ -39,11 +39,13 @@ Durum: **düzeldi** (bu dalda), **açık** (yapılacak ya da yapılamadı).
 | 20 | Yeni yapılar çizim çağrısını artırdı (Sultanahmet üstü 207 → 250) | tarihî yarımada | düzeldi, `0da1a9b`, `5125100` (uzak yapılar tek çizim: 204; duran yapıların matrisi yeniden hesaplanmıyor) |
 | 21 | Kasımpaşa Stadı tribünü apartman cepheli | Kasımpaşa | açık |
 | 22 | Yolda giden vapur ve gemi yok | bütün su | bu dalda açık; görsel dalındaki `9dc4bb2` (`src/world-sf/ships.js`, burada yok) birleşince gelir. Bu daldaki hareketsiz ama köpük izli 30 gemi çıkarıldı, iki filo arasında çakışma yok |
-| 23 | Yüksekliği haritada yazmayan rıhtım yapıları, tuvalet, itfaiye ve kulübeler 14–26 m kule | Yenikapı, bütün kıyılar (744 yapı) | düzeldi, `data/ist/city-low.json` (tek katlı; boylar tahmin) |
-| 24 | Aynı hata parklarda, arıtma tesislerinde ve kışlalarda: Fenerbahçe Parkı'ndaki pastane 42 m | bütün şehir (926 yapı) | düzeldi, `data/ist/city-low.json` (4,2–10 m; boylar tahmin) |
-| 25 | Medrese, imaret ve tabhaneler üç katlı, balkonlu apartman | Fatih, Süleymaniye, Sultanahmet (56 yapı) | düzeldi, `f5a2780` (7 m, düz duvar; boy tahmin) |
+| 23 | Yüksekliği haritada yazmayan rıhtım yapıları, tuvalet, itfaiye, kafe, durak, oto yıkama ve kulübeler 14–26 m kule | Yenikapı, bütün kıyılar (710 yapı) | düzeldi, `data/ist/city-low.json` (tek katlı, itfaiye 9 m; boylar tahmin) |
+| 24 | Aynı hata parklarda, arıtma tesislerinde ve kışlalarda: Fenerbahçe Parkı'ndaki pastane 42 m | bütün şehir (833 yapı) | düzeldi, `data/ist/city-low.json` (4,2–15 m; boylar tahmin); subay lojmanlarına dokunulmaz |
+| 25 | Medrese, imaret, tabhane ve hamamlar üç katlı, balkonlu apartman | Fatih, Süleymaniye, Sultanahmet, Üsküdar (83 yapı) | düzeldi, `f5a2780` (7 m, düz duvar; boy tahmin) |
 | 26 | Camilerin yarım kubbeleri içe dönük çizilmiş: dışarıdan siyah ya da hiç görünmüyor | 20 cami | düzeldi, `693ea76` |
 | 27 | Ayasofya kutu gibi, kırmızı minareli, turuncu; türbeleri yok | Sultanahmet | düzeldi, `693ea76` |
+| 28 | Sultanahmet Camii'nin deniz tarafındaki duvar dibi toprağa gömülü | Sultanahmet | açık (arazi modeli; önce de böyleydi) |
+| 29 | Levent kulelerinde gece aynı ışıklı kat deseni; büyük salon çatılarında tekrar eden nokta deseni | Levent, Kadıköy | açık |
 
 İyi durumda bulunanlar: üç Boğaz köprüsü (gece ve gündüz), Haliç Metro Köprüsü, Galata Köprüsü, üç havalimanının terminalleri.
 
@@ -51,8 +53,8 @@ Durum: **düzeldi** (bu dalda), **açık** (yapılacak ya da yapılamadı).
 
 "Önce": 22 Aralık taramasındaki durum. "Şimdi": bu dalın sonu. "iyi" = kendi modeli var (modelin ne kadar
 ayrıntılı olduğunu söylemez; İstanbul Üniversitesi'nde yalnız anıt kapı modellendi); "orta" = doğru cephe ve çatı türüyle
-genel bina; "zayıf" = OSM yüksekliğiyle sıradan bina; "eksik" = hiç yok ya da yanlış şey var; "?" = OSM'de bu adla kayıt yok.
-Önce 45 iyi, 52 zayıf, 6 eksik; şimdi 86 iyi, 15 orta, 2 zayıf, 0 eksik.
+genel bina; "zayıf" = OSM yüksekliğiyle sıradan bina; "eksik" = hiç yok ya da yanlış şey var.
+Önce 46 iyi, 53 zayıf, 6 eksik; şimdi 87 iyi, 15 orta, 3 zayıf, 0 eksik.
 
 Yeni modeller OpenStreetMap ana hatlarından ve yayımlanmış ölçülerden (kaynaklar `blender/landmarks_ist/hundred.py`, `old_city.py`,
 `quarters.py` başlıklarında) çizildi. Fotoğrafla karşılaştırılanlar: Ayasofya (duvar renkleri dört açık lisanslı
@@ -123,7 +125,7 @@ fotoğraftan ölçüldü), RAMS Park, Şükrü Saracoğlu, Taksim Camii. Diğerl
 | Yıldız Sarayı | w326372295 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
 | Ortaköy Camii | w498861735 | iyi | iyi | model: ortakoy_camii |
 | Galatasaray Üniversitesi | w49501440 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
-| Bebek Camii | - | ? | ? | OSM’de bu adla kayıt yok |
+| Bebek Camii | w1322131348 | zayıf | zayıf | genel cami (OSM’de “Bebek Cami”) |
 | Mısır Konsolosluğu | w1322132553 | zayıf | iyi | yeni model: misir_konsoloslugu (önce: sıradan bina, 7 m) |
 | Rumeli Hisarı | r7318154 | iyi | iyi | model: rumeli_hisari |
 | Huber Köşkü | r16404061 | zayıf | iyi | yeni model: huber (önce: sıradan bina, 14 m) |
@@ -148,7 +150,7 @@ fotoğraftan ölçüldü), RAMS Park, Şükrü Saracoğlu, Taksim Camii. Diğerl
 | İstanbul Finans Merkezi | w1303755060 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
 | Metropol İstanbul | w492519336 | iyi | iyi | model: skyline_atasehir |
 | Cevahir AVM | w46962419 | zayıf | orta | cephe ve çatı türü düzeldi, kendi modeli yok |
-| Trump Towers | - | ? | ? | OSM’de bu adla kayıt yok |
+| Trump Towers | w1222286465, w1455454989 | iyi | iyi | model: skyline_levent |
 | RAMS Park | w342828509 | zayıf | iyi | yeni model: rams_park (önce: dolu kutu, 11 m) |
 | Zorlu Center | r4840435 | iyi | iyi | model: skyline_levent |
 | İş Kuleleri | w156828999 | iyi | iyi | model: skyline_levent |
