@@ -179,7 +179,8 @@ def export(path):
 
 
 def export_lod(path, target=34000):
-    """The parked aircraft as one mesh, colour map of 1024²: far away and while the full files load."""
+    """The parked aircraft as one mesh and its front pilot (hidden in the cockpit view), colour map of 1024²: far away and
+    while the full files load."""
     ob = AF.assemble(*AF.collect(), game_materials())
     SK.apply(SK.ensure(), SK.material('skin_lod', '', True))
     drop = ('chute', 'interior_lite', 'strips')
@@ -190,25 +191,28 @@ def export_lod(path, target=34000):
         w = o.matrix_world.copy()
         o.parent = None
         o.matrix_world = w
-    lod = U.join(me, 'f4_lod')
-    lod.data.transform(lod.matrix_world)
-    lod.matrix_world.identity()
-    n0 = U.tri_count(lod)
-    m = lod.modifiers.new('dec', 'DECIMATE')
-    m.ratio, m.use_collapse_triangulate = min(1, target / n0), True
-    with bpy.context.temp_override(object=lod, active_object=lod):
-        bpy.ops.object.modifier_apply(modifier='dec')
-    lod.data.shade_smooth()
-    lod.data.set_sharp_from_angle(angle=.7)
+    front = ob['pilot']
+    parts = [U.join([o for o in me if o != front], 'f4_lod'), front]
+    n0 = sum(U.tri_count(o) for o in parts)
     root = U.empty('F4_lod', size=1.0)
-    lod.parent = root
-    objs = [root, lod]
+    for o in parts:
+        o.data.transform(o.matrix_world)
+        o.matrix_world.identity()
+        m = o.modifiers.new('dec', 'DECIMATE')
+        m.ratio, m.use_collapse_triangulate = min(1, target / n0), True
+        with bpy.context.temp_override(object=o, active_object=o):
+            bpy.ops.object.modifier_apply(modifier='dec')
+        o.data.shade_smooth()
+        o.data.set_sharp_from_angle(angle=.7)
+        o.parent = root
+    front.name = 'pilot'
+    objs = [root, *parts]
     for n in ('contact_nose', 'contact_main_L', 'contact_main_R'):
         e = U.empty(n + '_', ob[n].matrix_world.translation, size=.05)
         e.parent = root
         objs.append(e)
     util.export_glb(path, objects=objs, draco=True)
-    print(f'[f4] LOD {n0} -> {U.tri_count(lod)} tris, {len(lod.data.materials)} primitives, {path} {os.path.getsize(path)} B')
+    print(f'[f4] LOD {n0} -> {sum(U.tri_count(o) for o in parts)} tris, {sum(len(o.data.materials) for o in parts)} primitives, {path} {os.path.getsize(path)} B')
 
 
 if __name__ == '__main__':
