@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createFarBatch, farBatchSupported } from '../src/world-sf/landmark-batch.js';
-import { collapseLod } from '../src/world-sf/landmarks.js';
+import { collapseLod, StandingGroup } from '../src/world-sf/landmarks.js';
 
 const gl = { extensions: { has: (n) => n === 'WEBGL_multi_draw' } };
 assert.equal(farBatchSupported(gl, ''), true);
@@ -56,4 +56,15 @@ for (const { m, group } of meshes) {
   batch.refresh(m);
 }
 check();
+// a landmark stands still: nothing under it is recomposed by the render's matrix walk, settle() moves it all
+{
+  const scene = new THREE.Scene(), g = new StandingGroup(), holder = new THREE.Group(), m = new THREE.Object3D();
+  g.position.set(10, 0, 0); g.settle(); scene.add(g);
+  holder.position.y = 2; holder.add(m); g.add(holder); holder.updateMatrixWorld(true);   // (as load() adds an LOD)
+  const at = () => new THREE.Vector3().setFromMatrixPosition(m.matrixWorld).toArray();
+  assert.deepEqual(at(), [10, 2, 0]);
+  let walked = 0; const own = m.updateMatrixWorld; m.updateMatrixWorld = function (f) { walked++; own.call(this, f); };
+  scene.updateMatrixWorld(); assert.equal(walked, 0); assert.deepEqual(at(), [10, 2, 0]);
+  g.position.x = 25; g.settle(); assert.equal(walked, 1); assert.deepEqual(at(), [25, 2, 0]);
+}
 console.log(`PASS far batch: ${N} buildings, 1 mesh, ${b.geometry.attributes.position.count} vertices reserved`);

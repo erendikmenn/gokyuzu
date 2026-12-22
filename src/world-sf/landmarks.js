@@ -477,13 +477,20 @@ function anchorShift(ctx, group, ax, g, az, cache) {
   return s;
 }
 
+/** A landmark stands still: its matrices change in place() and when an LOD is added, never per frame. three recomposed every
+ *  node of every loaded LOD, hidden ones too, in each render (İstanbul: 470 nodes, 0.2 ms). settle() is the update. */
+export class StandingGroup extends THREE.Group {
+  updateMatrixWorld() {}
+  settle() { super.updateMatrixWorld(true); }
+}
+
 class Landmark {
   constructor(def, ctx, parent, sink, qs) {
     this.def = def;
     this.ctx = ctx;
     this.sink = sink;
     this.qs = qs;                 // shared quality state { lodScale, shadows }
-    this.group = new THREE.Group();
+    this.group = new StandingGroup();
     this.group.name = `landmark_${def.id}`;
     this.inst = def.instances || null;
     this.group.rotation.y = -def.heading;
@@ -519,7 +526,7 @@ class Landmark {
     if (this.bmin) this.placedLevel = Math.max(this.placedLevel ?? -1, this.terrainLevel());
     this.baseY = this.def.instances && def.base === 'terrain' ? 0 : placementY(def, ctx.terrain);
     this.group.position.set(def.origin.x, this.baseY, def.origin.z);
-    this.group.updateMatrixWorld(true);
+    this.group.settle();
     this.inv = this.group.matrixWorld.clone().invert();
     if (def.instances && def.base === 'terrain' && ctx.terrain) {
       // every copy sits on the ground under it
