@@ -67,8 +67,8 @@ rig.update(.04, { gear: 1, canopy: 0, wheelSpeed: 10 });
 assert.ok(gear.visible && pilot.visible && lite.visible && !cockpit.visible);
 assert.ok(wheel.rotation.x !== 0 && door.rotation.x === 0);
 
-// This pilot reaches inward to a central grip. Exercise the actual exported
-// diagonal arm offsets with the game's rig, without decoding the mesh payload.
+// This pilot holds a side stick on the right console. Exercise the actual exported
+// arm offsets with the game's rig, without decoding the mesh payload.
 function checkPilot(doc) {
   const body = new Group();
   for (const n of ['eye_pilot', ...spec.contacts.map(c => c.name)]) body.add(root.getObjectByName(n).clone());
@@ -93,6 +93,8 @@ function checkPilot(doc) {
     assert.ok(span > .3 && span < .46, 'sleeve reaches the hand in its neutral pose');
     return { sleeve, wrist, span };
   });
+  const [throttle, stick] = ['cockpit_throttle', 'cockpit_stick'].map(n => find(n).position);
+  assert.ok(stick.x > .3 && throttle.x < -.3 && Math.abs(stick.z - throttle.z) < .1, 'controls stand on the side consoles');
   aircraft.attachCockpit(deck);
   aircraft.setView('cockpit');
   for (const aileron of [-1, 0, 1]) for (const elevator of [-1, 0, 1]) for (const throttle of [0, .5, 1]) {

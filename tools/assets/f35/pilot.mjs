@@ -1,11 +1,14 @@
+import { gripPoint, onGrip } from './side-stick.mjs';
+
 // The Gökyüzü display pilot wears an indigo flight suit and sand-coloured webbing.
 // Everything here is decorative. The body stays with the interior and the
 // forearms follow the existing animated game grips through two rigid pivots.
 const suit = '#394d63', seam = '#192836', highlight = '#62778a', panel = '#465d74';
 const webbing = '#907759', thread = '#baa688', leather = '#272e37', nickel = '#8b918d';
 const sides = [-1, 1], tau = Math.PI * 2;
-const elbows = { L: [-.299, .833, -3.729], R: [.255, .814, -3.727] };
-const wrists = { L: [-.393, .932, -4.038], R: [.061, .817, -4.111] };
+const cuff = [.061, .817, -4.111]; // of the right glove, where it is drawn (side-stick.mjs moves it to the console)
+const elbows = { L: [-.299, .833, -3.729], R: [.345, .846, -3.722] };
+const wrists = { L: [-.393, .932, -4.038], R: gripPoint(cuff) };
 
 // A compact surface for folded clothing. Sections are horizontal where the
 // garment climbs the torso and perpendicular to -Z along the legs and arms.
@@ -26,7 +29,7 @@ function garment(a, node, stations, color, upright = false, steps = 14) {
 
 function stitch(a, node, color, points, r = .0018) {
   for (let j = 1; j < points.length; ++j) {
-    a.rod(node, 'cloth', color, points[j-1], points[j], r, { sides: 5, open: true });
+    a.rod(node, 'cloth', color, points[j-1], points[j], r, { sides: 4, open: true });
   }
 }
 function pathAt(stations, point, angle) {
@@ -111,7 +114,6 @@ function leg(a, s, mark) {
   }
   a.ellipsoid(null,'soft',leather,p(.151,.34,-4.36),[.059,.102,.075],{rotation:[-.28,0,0],sides:10,rings:6});
   a.ellipsoid(null,'soft','#121821',p(.151,.346,-4.41),[.063,.113,.018],{rotation:[-.33,0,0],sides:10,rings:5});
-  // Lap pockets leave clearance for the grip at both lateral limits.
   a.box(null,'cloth','#293b51',p(.15,.704,-3.852),[.148,.038,.163],{radius:.018});
   a.box(null,'cloth',panel,p(.15,.726,-3.864),[.134,.016,.098],{radius:.008});
   a.box(null,'cloth',seam,p(.15,.733,-3.813),[.127,.012,.009]);
@@ -125,8 +127,8 @@ function leg(a, s, mark) {
   }
 }
 // The shared flight rig aligns the -Z axis of each forearm to a wrist
-// parented beneath the matching grip. The right arm runs diagonally inwards.
-// Use its actual length to avoid a gap at the glove when the grip moves.
+// parented beneath the matching grip. Each arm is drawn at its actual length,
+// so there is no gap at the glove when the grip moves.
 function arm(a, side, grip) {
   const left = side === 'L', s = left ? -1 : 1;
   const elbow = elbows[side], wrist = wrists[side];
@@ -198,8 +200,12 @@ function glove(a, grip) {
 function rightHand(a) {
   const grip = a.nodes.get('cockpit_stick');
   arm(a,'R',grip);
+  onGrip(a, () => rightGlove(a, grip));
+}
+
+function rightGlove(a, grip) {
   const { pad, finger } = glove(a,grip);
-  pad(palm,wrists.R,[.039,.042,.044]);
+  pad(palm,cuff,[.039,.042,.044]);
   pad(gloveSkin,[.041,.815,-4.149],[.038,.047,.046],[.09,.28,.21]);
   pad('#373f4c',[.059,.821,-4.148],[.023,.036,.044],[.21,.17,.25]);
   for (let i=0; i<4; ++i) {
