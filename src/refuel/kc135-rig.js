@@ -18,33 +18,39 @@
 //                angle in radians, + turns right.
 import * as THREE from 'three';
 
-export const GROUND_Y = -3.9;
-export const BOOM_EXTEND = 5.8;
+export const GROUND_Y = -3.606;
+export const BOOM_EXTEND = 5.8;                           // 8.7 m boom (28 ft) to 14.4 m (47 ft)
 export const BOOM_LIMITS = { pitch: [.22, .87], yaw: .52, contactPitch: [.35, .70], contactYaw: .26, extend: [1.8, 5.6] };
-const BOOM_PIVOT = [0, -1.35, 13.2];
-const TUBE = 8.5;             // pivot to the fixed tube's mouth
-const NOZZLE = .55;           // mouth to nozzle tip with the tube fully in
-const STOWED = -.19;
+const BOOM_PIVOT = [0, -1.0, 12.31];
+const TUBE = 8.65;            // pivot to the fixed tube's mouth
+const NOZZLE = -.1;           // mouth to nozzle tip with the tube fully in (recessed)
+const STOWED = -.208;
 
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x || 0));
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
-// Collision capsules in model space.
-const HULL = [
-  { a: [0, -.25, -18.7], b: [0, -.25, 8], r: 2.05 },
-  { a: [0, .1, 8], b: [0, .75, 17.6], r: 1.35 },
-  { a: [1.5, -1.1, -4.2], b: [19.4, 1.2, 8.3], r: 1.0 },
-  { a: [-1.5, -1.1, -4.2], b: [-19.4, 1.2, 8.3], r: 1.0 },
-  { a: [1.5, -1.1, .2], b: [9, -.2, 3.1], r: 1.5 },
-  { a: [-1.5, -1.1, .2], b: [-9, -.2, 3.1], r: 1.5 },
-  { a: [8.3, -1.9, -4.6], b: [8.3, -1.9, -.6], r: 1.15 },
-  { a: [-8.3, -1.9, -4.6], b: [-8.3, -1.9, -.6], r: 1.15 },
-  { a: [14.2, -1.2, -.6], b: [14.2, -1.2, 3.4], r: 1.15 },
-  { a: [-14.2, -1.2, -.6], b: [-14.2, -1.2, 3.4], r: 1.15 },
-  { a: [0, 1.5, 13.6], b: [0, 8.4, 18.9], r: 1.5 },
-  { a: [.6, .9, 15.4], b: [6.0, 1.6, 19.2], r: .8 },
-  { a: [-.6, .9, 15.4], b: [-6.0, 1.6, 19.2], r: .8 },
-];
+// Collision capsules in model space: fuselage, wings (leading edge, middle and
+// trailing edge rows, so a thin wing is not a fat tube), nacelles, tail. The boom
+// is not here: it moves, and contact with it is the refuelling logic's business.
+const HULL = (() => {
+  const both = (a, b, r) => [{ a, b, r }, { a: [-a[0], a[1], a[2]], b: [-b[0], b[1], b[2]], r }];
+  return [
+    { a: [0, -.62, -19.9], b: [0, -.45, -18.2], r: .95 },
+    { a: [0, -.28, -16.6], b: [0, -.28, 4.6], r: 2.11 },
+    { a: [0, .02, 4.6], b: [0, .55, 12], r: 1.82 },
+    { a: [0, .66, 12], b: [0, 1, 17.6], r: 1.05 },
+    { a: [0, 2.6, 13.4], b: [0, 8.7, 17.9], r: .75 },
+    { a: [0, 2.6, 16.2], b: [0, 8.7, 18.5], r: .6 },
+    ...both([1.8, -1.45, -8.5], [19.5, .55, 5.1], .5),
+    ...both([1.8, -1.4, -4.6], [19.5, .55, 6.4], .6),
+    ...both([1.8, -1.35, -.6], [19.5, .55, 7.6], .45),
+    ...both([1.8, -1.4, -2.6], [10.5, -.45, 1.4], .55),
+    ...both([8.28, -1.72, -7.9], [8.28, -1.72, -5.9], 1.17),
+    ...both([14.05, -.98, -3.4], [14.05, -.98, -1.4], 1.17),
+    ...both([.8, .7, 14.6], [5.8, 1.25, 18.3], .4),
+    ...both([.8, .7, 17.2], [5.8, 1.25, 20], .35),
+  ];
+})();
 
 function standIn() {
   const root = new THREE.Group();
@@ -81,20 +87,20 @@ function standIn() {
   };
   grey.side = THREE.DoubleSide;
   for (const s of [-1, 1]) {
-    mesh(body, slab([[0, -1.3, -6.4], [s * 19.94, 1.2, 7.3], [s * 19.94, 1.2, 10], [s * 6.5, -.6, 4.9], [0, -1.3, 4.9]], .5));
-    mesh(body, slab([[0, .7, 13.6], [s * 6.13, 1.4, 18.6], [s * 6.13, 1.4, 20.4], [0, .7, 18]], .3));
-    for (const [x, y, z] of [[8.3, -1.9, -2.6], [14.2, -1.2, 1.4]]) mesh(body, new THREE.CylinderGeometry(.8, 1.08, 4, 24).rotateX(Math.PI / 2), grey, [s * x, y, z]);
-    const main = group(s < 0 ? 'gear_main_L' : 'gear_main_R', root, [s * 3.36, -1.4, 3.2]);
+    mesh(body, slab([[0, -1.5, -10.5], [s * 19.94, .6, 5.1], [s * 19.94, .6, 7.9], [s * 3.5, -1.2, -.1], [0, -1.5, .5]], .5));
+    mesh(body, slab([[0, .6, 13.1], [s * 6.05, 1.3, 18], [s * 6.05, 1.3, 20.45], [0, .6, 18.4]], .3));
+    for (const [x, y, z] of [[8.28, -1.72, -6.95], [14.05, -.98, -2.45]]) mesh(body, new THREE.CylinderGeometry(.8, 1.08, 4, 24).rotateX(Math.PI / 2), grey, [s * x, y, z]);
+    const main = group(s < 0 ? 'gear_main_L' : 'gear_main_R', root, [s * 3.365, -1.4, -1.51]);
     for (const dz of [-.7, .7]) for (const dx of [-.4, .4]) mesh(main, new THREE.CylinderGeometry(.62, .62, .36, 20).rotateZ(Math.PI / 2), dark, [dx, GROUND_Y + 1.4 + .62, dz]);
   }
-  const fin = mesh(body, slab([[1.4, 0, 10.6], [8.8, 0, 17.6], [8.8, 0, 20.7], [1.0, 0, 18]], .35));
+  const fin = mesh(body, slab([[1.8, 0, 10.3], [3.8, 0, 12.9], [9.09, 0, 16.7], [9.09, 0, 19], [1.6, 0, 17.5]], .35));
   fin.rotation.z = Math.PI / 2;
-  const nose = group('gear_nose', root, [0, -1.9, -11.4]);
+  const nose = group('gear_nose', root, [0, -1.9, -15.43]);
   for (const dx of [-.3, .3]) mesh(nose, new THREE.CylinderGeometry(.48, .48, .25, 20).rotateZ(Math.PI / 2), dark, [dx, GROUND_Y + 1.9 + .48, 0]);
   const yaw = group('boom_yaw', root, BOOM_PIVOT), pitch = group('boom_pitch', yaw);
   mesh(pitch, new THREE.CylinderGeometry(.2, .3, TUBE, 16).rotateX(Math.PI / 2), grey, [0, 0, TUBE / 2]);
   for (const s of [-1, 1]) {
-    const v = mesh(group(s < 0 ? 'ruddevator_L' : 'ruddevator_R', pitch, [0, .1, 6.4]), new THREE.BoxGeometry(1.7, .06, .8), grey, [s * .8, .55, 0]);
+    const v = mesh(group(s < 0 ? 'ruddevator_L' : 'ruddevator_R', pitch, [0, .1, 7.7]), new THREE.BoxGeometry(1.7, .06, .8), grey, [s * .8, .55, 0]);
     v.rotation.z = s * .7;
   }
   const inner = group('boom_inner', pitch, [0, 0, TUBE]);
@@ -116,7 +122,7 @@ export async function loadTanker(loader, { night = false } = {}) {
     parent.add(o);
     return o;
   };
-  const operatorEye = anchor('operator_eye', root, [0, -2.15, 10.4]);
+  const operatorEye = anchor('operator_eye', root, [0, -1.42, 8.85]);
   operatorEye.rotation.set(-.44, Math.PI, 0, 'YXZ');       // looks along its own -Z: aft and down
   const c = Math.cos(.524), s = Math.sin(.524), reach = TUBE + NOZZLE + 3.4;
   const anchors = {
