@@ -25,8 +25,9 @@ assert.equal(pinCovers({ box: overlap, cityOnly: true }, ...region), true);
 assert.equal(pinCovers({ box: neighbour }, ...region), true);
 assert.equal(pinCovers({ box: [0, 0, 2048] }, ...region), false);
 
-// the ground is refined at an airfield: a tile 1 m wrong is good enough from 500 m on, and lies about that metre lower
-assert.ok(fieldNeedsFiner(1, 490) && !fieldNeedsFiner(1, 510) && !fieldNeedsFiner(0, 0));
+// the ground is refined at an airfield: a tile 1 m wrong is good enough from 250 m on (a phone's from 500 m), and lies about that metre lower
+assert.ok(fieldNeedsFiner(1, 1, 240) && !fieldNeedsFiner(1, 1, 260) && !fieldNeedsFiner(1, 0, 0));
+assert.ok(fieldNeedsFiner(2.5, 1, 490) && !fieldNeedsFiner(2.5, 1, 510));
 assert.equal(fieldSink({ err: 1, children: [] }, () => true), 1.15);
 assert.equal(fieldSink({ err: 1, children: [] }, () => false), 0);
 assert.equal(fieldSink({ err: 1, children: null }, () => true), 0);

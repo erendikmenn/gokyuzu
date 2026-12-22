@@ -695,7 +695,7 @@ export async function createTerrain(ctx) {
       const sseT = n.childImg ? (n.size / 512) * K / d : 0;
       const relax = omni ? (isReady ? 4 : 3) : 1;   // pre-start omni selection: coarse view around the focus
       refine = sseG > GEO_PX * qual.geo * relax * (n.L >= 9 + levelOffset ? 2 : 1) || sseT > TEX_PX * qual.tex * relax
-        || !omni && fieldNeedsFiner(n.err, d) && onField(n);
+        || !omni && fieldNeedsFiner(qual.geo, n.err, d) && onField(n);
       if (refine && !omni && d > 1200 && !inFrustum(n)) refine = false;
     }
     if (refine) {
