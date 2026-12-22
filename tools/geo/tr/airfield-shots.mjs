@@ -29,7 +29,7 @@ function cameras(a) {
   const file = metaOf(a.icao), meta = file ? JSON.parse(readFileSync(file)) : { buildings: [], stands: [] };
   const [ox, oz] = meta.origin || [a.center.x, a.center.z];
   const main = [...a.runways].sort((p, q) => q.length-p.length)[0];
-  const end = main.ends[0], h = end.headingTrue*Math.PI/180, dx = Math.sin(h), dz = -Math.cos(h);
+  const end = { elevation: main.elevation ?? a.elevation, ...main.ends[0] }, h = end.headingTrue*Math.PI/180, dx = Math.sin(h), dz = -Math.cos(h);
   const area = b => b.obb ? b.obb[2]*b.obb[3] : 0;
   const hall = meta.buildings.find(b => b.id === arg('--hall', '')) || meta.buildings.filter(b => b.kind === 'terminal' || b.kind === 'pier').sort((p, q) => area(q)-area(p))[0]
     || meta.buildings.filter(b => /hangar|has/.test(b.kind)).sort((p, q) => area(q)-area(p))[0] || meta.buildings[0];

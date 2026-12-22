@@ -52,7 +52,7 @@ assert.deepEqual(full.meshes.marks.geometry.attributes.aRw.array, rw);
 // close to the camera every layer sinks to about 2 cm; the higher layer and the paint stay above the lower one, also in
 // the middle of a 120 m triangle whose corners sink by different amounts
 const height = (l, d) => { const t = Math.min(1, Math.max(0, (d-SINK.from)/(SINK.to-SINK.from))); return l.off-(l.off-l.near)*(1-t*t*(3-2*t)); };
-for (const l of Object.values(LAYERS)) assert.ok(l.near >= .018 && l.near < l.off && l.near <= .04);
+for (const l of Object.values(LAYERS)) assert.ok(l.near >= .018 && l.near < l.off && l.near <= .05);
 // where the triangles follow the ground every layer sinks; elsewhere only the even runway and the paint on it
 const fitted = await buildGround({ ...meta, fitted: true }, data, ctx), sink = (b, key, name = 'uSink') => b.meshes[key].material.userData.uniforms[name].value;
 for (const key of ['apron', 'runway', 'marks']) {
@@ -60,10 +60,11 @@ for (const key of ['apron', 'runway', 'marks']) {
   assert.equal(sink(streamed, key), key === 'runway' ? sink(fitted, key) : 0, key);
 }
 assert.equal(sink(streamed, 'marks', 'uSinkRw'), sink(fitted, 'marks'));
+for (const l of [LAYERS.runway, LAYERS.runway2]) assert.ok(LAYERS.marks.near-l.near > .0199 && Math.abs((LAYERS.marks.off-LAYERS.marks.near)-(l.off-l.near)) < 1e-9, 'the paint sinks with the runway');
 for (let d = 0; d < 700; d += 5) {
   for (const key of ['shoulder', 'road', 'apron', 'taxiway', 'pad', 'blast', 'runway', 'runway2']) {
     const l = LAYERS[key], chord = (height(l, Math.max(0, d-60))+height(l, d+60))/2;
-    assert.ok(height(LAYERS.marks, d)-chord > .005, `paint above ${key} at ${d} m`);
+    assert.ok(height(LAYERS.marks, d)-chord > .012, `paint above ${key} at ${d} m`);
   }
 }
 // approach lights: a pier from the shore over the water; only masts on land, also where it falls away

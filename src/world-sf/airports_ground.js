@@ -282,7 +282,7 @@ export const LAYERS = {
   shoulder: { layer: 1, off: 0.03, near: 0.025 }, road: { layer: 1, off: 0.04, near: 0.03 },
   apron: { layer: 2, off: 0.05, near: 0.022 }, taxiway: { layer: 2, off: 0.05, near: 0.022 }, pad: { layer: 3, off: 0.06, near: 0.024 },
   blast: { layer: 3, off: 0.06, near: 0.024 }, runway: { layer: 4, off: 0.07, near: 0.027 }, runway2: { layer: 4, off: 0.07, near: 0.027 },
-  marks: { layer: 5, off: 0.09, near: 0.04 },
+  marks: { layer: 5, off: 0.09, near: 0.047 },          // (2 cm above the runway near and far: their triangles differ, with less the paint has gaps)
 };
 const sinkOf = (key, fitted) => (fitted || key.startsWith('runway') ? LAYERS[key].off - LAYERS[key].near : 0);
 
