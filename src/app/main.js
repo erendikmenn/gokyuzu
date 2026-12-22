@@ -1065,6 +1065,7 @@ function cycleSmoke() {
   const s = state.smoke;
   s.on = s.on + 1 >= s.colors.length ? -1 : s.on + 1;
   if (s.on >= 0) flightStats.smoke();
+  audio.play('switch');
   const name = s.on < 0 ? null : s.colors[s.on];
   hud.showMessage(name ? `Duman: ${SMOKE_NAMES[name] || name}` : 'Duman kapalı', 1000);
   touchUI.setSmoke(true, s.on >= 0);
