@@ -16,13 +16,17 @@ Bu dalda Türkiye haritası, KAAN, F-35A, tek oyunculu Dogfight ve özel uçuş 
 
 ## GÖK-01
 
-Serbest uçuşta jet seçip yüksel. Tek oyunculu uçuşta **F2**, çevrimiçi odada **F4**, telefonda **İKMAL** ile [GÖK-01](../../tools/assets/gok01/README.md) çağrılır. Aynı düğme çağrıyı iptal eder. Bir görev takip ediyorsan önce onu bitir veya takibi bırak.
+Serbest uçuşta F-16, F-22, F-35 veya KAAN seçip yüksel. **F2** ya da telefonda **İKMAL** ile GÖK-01 çağrılır. Aynı düğme ikmali bitirir. Bir görev takip ediyorsan önce onu bitir veya takibi bırak. NF-5'te bom yuvası olmadığı için bu uçak yakıt alamaz.
 
-GÖK-01, çağrı anındaki rotanı izleyen ve 5–10 km uzakta hareket eden kurgusal bir oyun uçağıdır. Rota yoksa uçtuğun yönde ilerler. Rotanı sonradan değiştirirsen yeni rota için çağrıyı iptal edip yenile. Büyük harita ve küçük göstergedeki turkuaz simge aynı uçağı gösterir.
+GÖK-01 bir KC-135R tankeridir ve kendi uçuşunu yapar: birkaç kilometre ileride, 310 knot hızla, düz bir hatta uçar. Hızını sana göre değiştirmez, onun hızına sen uyarsın. Dönmesi gerekirse 10 saniye önceden haber verir ve en çok 25° yatar. Harita ve küçük göstergedeki uçak simgesi onu gösterir.
 
-Turkuaz oyun halkasına girince bağlantı animasyonu başlar. Bağlı kaldığın 90 saniye boyunca yakıtın kademeli artar. Halkadan ayrılırsan aktarım durur. Tekrar bağlanınca kaldığın yerden devam edersin. Duraklatma hem sayacı hem de aktarımı durdurur. Dolum bitince bağlantı toplanır. GÖK-01 haritada griye dönüp kendi rotasında devam eder. Uçağının kontrolü sende kalır.
+Çağrıdan sonra yaklaşma otomatik uçulur: arkadan ve alttan ön temas noktasına, oradan boma. Bom operatörü bomu sırtındaki yuvaya sokar, yakıt akar. Boş depo yaklaşık 100 saniyede, neredeyse dolu depo yarım dakikada dolar. Çubuğa veya gaza dokunursan ya da **F3**'e (**Elle dene**) basarsan kumanda sana geçer. **F3** otomatiğe geri verir. Elle uçarken yazılar ne kadar yukarı, sağa veya ileri gideceğini gösterir. **Destekli uçuş** açıksa tankere 160 metreden yakın çubuk ve gaz uçağın formasyondaki yerini kaydırır. Sınırların dışına çıkarsan bom ayrılır, aldığın yakıt sende kalır ve yeniden bağlanabilirsin. Tankere çarparsan uçuş biter.
 
-İkmal sırasında görev puanı kaydedilmez. Yakıt aldıktan sonra çağrıyı iptal etsen de bu kısıtlama uçuşu yeniden başlatana kadar sürer. Sınırsız yakıtla yalnızca prova yapılır. Tanker sadece çağıran kişinin ekranındadır. Yolcu uçakları, helikopter, görevler ve düellolarda çağrı bulunmaz.
+**F4** (**Sinematik**) bom operatörünün penceresine ve dış kameralara geçer. **C** sonraki açıya atlar.
+
+İkmal bitince GÖK-01 rotasında düz devam eder, sen ayrılınca üssüne döner: alçalır, iner, taksi yapar ve park eder. San Francisco'da Alameda'ya, İzmir çevresinde Çiğli'ye iner. İstanbul'da Atatürk'ün güney apronunu, Ankara'da Esenboğa'yı kullanır; Çiğli buralara uzaktır.
+
+İkmal sırasında görev puanı kaydedilmez. Yakıt aldıktan sonra ikmali bitirsen de bu kısıtlama uçuşu yeniden başlatana kadar sürer. Sınırsız yakıtla yalnızca prova yapılır. Yolcu uçakları, helikopter, görevler ve düellolarda çağrı bulunmaz.
 
 ## Dogfight
 
@@ -36,7 +40,7 @@ Yerel oyun sunucusunu `node tools/serve.mjs 8000 --loopback` ile çalıştır. D
 node tools/assets/test-airliner-gear.mjs
 node tests/airshow-sight.mjs 8000 --land
 node tests/tr-flight.mjs
-node tools/qa/refuel.mjs http://127.0.0.1:8000/ --aircraft kaan --fdm wasm --cockpit
+node tools/qa/refuel.mjs http://127.0.0.1:8000/ --aircraft kaan --sim worker --case hand
 node tools/qa/refuel.mjs http://127.0.0.1:8000/ --aircraft f35 --phone --webkit --night --sim thread
 node tools/qa/duel.mjs http://127.0.0.1:8000/ --webkit
 ```
