@@ -233,15 +233,32 @@ def console_fit(s0, s1, seed):
 
 
 def coaming(s0, s1, z0, z1, w, face):
-    """Glare shield over an instrument panel; face: station of the panel."""
+    """Glare shield over an instrument panel, inside the sills; face: station of the panel."""
     rows = []
     for s, z, k in ((s0, z0, .96), (s0 + .06, z0 + .012, 1.0), (s1 - .05, z1, 1.0), (s1, z1 - .012, .97)):
         a = np.linspace(-1, 1, 13)
-        rows.append([[s, w * k * t, z - .10 * abs(t) ** 3.2] for t in a])
+        rows.append([[s, min(w * k, G.rim(s)[0] - .010) * t, z - .10 * abs(t) ** 3.2] for t in a])
     top = np.array(rows)
-    out = shell(G.outward(grid(top), lambda m: m - [0, 0, 1]), .014, 'black')
-    out.set_mat('black')
+    out = shell(G.outward(grid(top), lambda m: m - [0, 0, 1]), .014, 'dark')
+    out.set_mat('dark')
     out.add(box_poly_extrude([(-w * .93, z1 - .10), (w * .93, z1 - .10), (w * .90, z1 - .40), (w * .40, z1 - .52), (-w * .40, z1 - .52), (-w * .90, z1 - .40)], face - .012, face, axis='s'), 'cockpit')
+    return out
+
+
+def nose_deck(s0, s1, top):
+    """Matt black deck between the sills in the point of the windscreen, from s0 to s1; the front of the coaming (z of its middle:
+    top) stands on it at s1, its sides go down to the sills behind that."""
+    out = MD()
+    rows = []
+    for s in np.linspace(s0, s1, 9):
+        ry, rz = G.rim(s)
+        rows.append([[s, (ry + .004) * t, rz - .006 + .012 * (1 - t * t)] for t in np.linspace(-1, 1, 9)])
+    out.add(G.outward(grid(np.array(rows)), lambda m: m - [0, 0, 1]), 'dark')
+    a = np.linspace(-1, 1, 13)
+    ry, rz = G.rim(s1)
+    y = (ry - .010) * a
+    out.add(G.outward(grid(np.array([np.column_stack([np.full(13, s1 + .001), y, top - .10 * np.abs(a) ** 3.2]), np.column_stack([np.full(13, s1), (ry + .002) * a, np.full(13, rz - .006)])])),
+                      lambda m: m + [1, 0, 0]), 'dark')
     return out
 
 
@@ -267,7 +284,12 @@ def front():
     e = EYE['front']
     out = tub(3.36, 5.32)
     out.add(console_fit(4.02, 4.80, 3))
-    out.add(coaming(3.30, 3.955, 2.655, 2.800, .325, 3.965))
+    out.add(coaming(3.30, 3.955, 2.655, 2.800, .325, 3.965)).add(nose_deck(3.02, 3.30, 2.655))
+    for sg in (-1, 1):                                            # its skirts down to the sills
+        S = np.linspace(3.30, 3.95, 9)
+        w = np.interp(S, [3.30, 3.36, 3.905, 3.955], [min(.312, G.rim(3.30)[0] - .010), G.rim(3.36)[0] - .010, .325, .315])
+        z = np.interp(S, [3.30, 3.36, 3.905, 3.955], [2.655, 2.667, 2.800, 2.788]) - .10
+        out.add(G.outward(grid(np.array([np.column_stack([S, sg * w, z]), np.array([[s, sg * (G.rim(s)[0] - .002), G.rim(s)[1] - .004] for s in S])])), lambda m: np.array([m[0], 0, m[2] - .3])), 'dark')
     # displays: two dark screens, a grey hood in the middle, dials
     for y in (-.205, .205):
         out.add(box((3.972, y, 2.52), (.012, .165, .165)), 'metal')
