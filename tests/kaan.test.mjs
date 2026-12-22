@@ -45,7 +45,7 @@ const json = file => glbJson(fs.readFileSync(file));
 if ([body, lod, cabin].some(f => fs.existsSync(f))) {
   const variants = file => [file, file.replace('.glb', '.phone.glb')].filter(f => fs.existsSync(f));
   assert.deepEqual(checkContacts(spec, variants(body)), []);
-  for (const [file, drawMax, triMax] of [[body, 45, 120000], [lod, 1, 8000], [cabin, 16, 180000]]) {
+  for (const [file, drawMax, triMax] of [[body, 45, 120000], [lod, 14, 25000], [cabin, 16, 180000]]) {
     assert.ok(fs.existsSync(file), 'Incomplete KAAN build, missing ' + file);
     for (const variant of variants(file)) {
       const glb = json(variant);
@@ -77,11 +77,15 @@ if ([body, lod, cabin].some(f => fs.existsSync(f))) {
         assert.equal(surface.alphaMode, 'BLEND');
         assert.equal(surface.pbrMetallicRoughness.baseColorFactor[3], 0, 'clear before avionics are ready');
       } else {
-        assert.ok(!glb.textures?.length);
-        assert.ok(glb.materials.every(m => !m.alphaMode || m.alphaMode === 'OPAQUE'));
+        // The stand-in carries the skin, and its gear hangs on the rig's own pivots.
+        assert.equal(glb.textures.length, 1);
+        assert.ok(triangles > 15000);
+        const rig = /^(gear_(nose|main_[LR])|gear_door_(nose|main)_[LR]|canopy|pilot|interior_lite)$/;
+        assert.equal(glb.nodes.filter(n => rig.test(n.name) && n.mesh !== undefined).length, 10);
+        assert.deepEqual(nodePositions(glb, rig), nodePositions(json(body), rig));
       }
     }
   }
-  console.log('PASS KAAN mesh budgets, eye, ground contacts, pivots, panels and single-draw LOD');
+  console.log('PASS KAAN mesh budgets, eye, ground contacts, pivots, panels and stand-in');
 }
 console.log('PASS KAAN registry, flight data, worker ID, audio, camera bounds and display bindings');

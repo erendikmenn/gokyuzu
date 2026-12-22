@@ -157,13 +157,19 @@ export class Airframe {
     const attr = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
     function material(name, opts) {
       if (materials.has(name)) return materials.get(name);
-      const { rough = .67, metal = .12, opacity = 1, texture, double = false, emissive } = opts;
+      const { rough = .67, metal = .12, opacity = 1, texture, normal, surface, double = false, emissive } = opts;
       const m = doc.createMaterial(name).setMetallicFactor(metal).setRoughnessFactor(rough).setDoubleSided(double);
       if (opacity < 1) m.setBaseColorFactor([1, 1, 1, opacity]).setAlphaMode('BLEND');
       if (emissive) m.setEmissiveFactor(rgb(emissive));
       if (texture) {
         if (!maps.has(texture)) maps.set(texture, doc.createTexture(name).setImage(texture).setMimeType('image/png'));
         m.setBaseColorTexture(maps.get(texture));
+      }
+      // Normal and roughness / metal maps (airframe-relief.mjs). The extras hold what the phone copy uses instead.
+      if (normal) m.setNormalTexture(doc.createTexture(name + '_normal').setImage(normal).setMimeType('image/png'));
+      if (surface) {
+        m.setMetallicRoughnessTexture(doc.createTexture(name + '_orm').setImage(surface).setMimeType('image/png'));
+        m.setRoughnessFactor(1).setMetallicFactor(1).setExtras({ phone: { roughnessFactor: rough, metallicFactor: metal } });
       }
       materials.set(name, m);
       return m;

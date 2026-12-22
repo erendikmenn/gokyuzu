@@ -152,6 +152,33 @@ registerPort('f16-flame', (m) => {
   return nm;
 }, 'f16 flame');
 
+// ---- airshow-rig.js: flame and nozzle glow of the KAAN and F-35A in one draw (FLAME_VS / FLAME_FS), key 'airshow-flame' -
+registerPort('airshow-flame', (m) => {
+  const nm = rawBasic(m);
+  const uTime = U('uTime', 'float'), uAB = U('uAB', 'float'), uGlow = U('uGlow', 'float');
+  const aFlame = attribute('aFlame', 'vec4'), P = positionGeometry;
+  const s = sin(uTime.mul(53).add(aFlame.w.mul(1.7))).mul(0.25).add(0.8).mul(uAB.mul(0.4).add(0.6)).mul(step(aFlame.w.mul(0.12).add(0.15), uAB));
+  const diamond = vec3(P.xy.mul(s), aFlame.y.mul(uAB.mul(0.22).add(0.78)).add(P.z.mul(step(0.001, s))));
+  const len = aFlame.y.mul(uAB.mul(0.65).add(0.35)).mul(sin(uTime.mul(37).add(aFlame.y)).mul(0.08).add(0.94));
+  const cone = vec3(P.xy, P.z.mul(len).sub(0.12)).mul(step(0.004, uAB));
+  nm.positionNode = select(aFlame.x.greaterThan(1.5), diamond, select(aFlame.x.greaterThan(0.5), cone, P));
+  const vPos = varying(P), vUv = varying(uv()), vFlame = varying(aFlame.xzw);
+  const vHot = varying(attribute('aHot', 'vec3')), vCool = varying(attribute('aCool', 'vec3'));
+  nm.colorNode = Fn(() => {
+    const t = clamp(vUv.y, 0, 1);
+    const ang = atan(vPos.x, vPos.y);
+    const n = fNoise(vec2(ang.mul(3).add(vFlame.z), vPos.z.mul(2.2).sub(uTime.mul(18)))).mul(0.6)
+      .add(fNoise(vec2(ang.mul(7), vPos.z.mul(5).sub(uTime.mul(31)))).mul(0.4));
+    const lit = pow(vFacing(), 1.3).mul(0.75).add(0.25).mul(pow(float(1).sub(t), 0.85)).mul(n.mul(0.7).add(0.65)).mul(vFlame.y).mul(sqrt(uAB));
+    const heat = pow(float(1).sub(t), 1.5).mul(n.mul(0.3).add(0.82)).mul(vFlame.y).mul(uGlow);
+    const flame = vFlame.x.greaterThan(0.5);
+    const a = select(flame, lit, heat);
+    const dry = select(flame, vec3(1), vec3(1, uAB.mul(0.5).add(0.5), uAB.mul(0.65).add(0.35)));
+    return vec4(mix(vHot, vCool, smoothstep(0, 0.8, t)).mul(dry).mul(a), a);
+  })();
+  return nm;
+}, 'airshow flame');
+
 // ---- f22/model.js: engine plume (makePlume: PLUME_VS / PLUME_FS), key 'f22-plume' ---------------------------------
 registerPort('f22-plume', (m) => {
   const nm = rawBasic(m);
