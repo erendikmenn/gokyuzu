@@ -13,7 +13,7 @@ const SIGHTS = {
   grace_cathedral: ['grace', 75.3, 2.5], st_marys_cathedral: ['stmary', 57.9 + 16.8, 0.5], st_ignatius: ['ignatius', 61, 1], sts_peter_paul: ['peter_paul', 58, 1],
   mission_dolores: ['dolores', 32, 2], conservatory: ['conservatory', 18.3, 1.5], dutch_windmill: ['dutch_mill', null], murphy_windmill: ['murphy_mill', null],
   academy_of_sciences: ['academy', 17, 1.5], de_young: ['deyoung', 44, 0.5], legion_of_honor: ['legion', 14.5, 0.5], cow_palace: ['cow_palace', 24, 0.5],
-  sather_tower: ['sather', 93.6, 0.5], memorial_stadium: ['memorial', 33.5, 1], oakland_city_hall: ['oakland_city_hall', 97.5, 0.5], tribune_tower: ['tribune', 103, 1],
+  sather_tower: ['sather', 93.6, 0.5], memorial_stadium: ['memorial', 33.5, 1], oakland_city_hall: ['oakland_city_hall', 97.5, 0.5], tribune_tower: ['tribune', 93, 1],
   christ_the_light: ['christ_the_light', 41, 0.5], oakland_temple: ['oakland_temple', 52, 1], claremont: ['claremont', 49, 0.5], oakland_arena: ['oakland_arena', 33.6, 1],
   sfmoma: ['sfmoma', 60, 0.5],
 };

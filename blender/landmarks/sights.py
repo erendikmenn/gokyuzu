@@ -741,7 +741,7 @@ def memorial(lod):
             if R[i][0] < 40:                                                 # the arches of the free-standing west wall
                 openings(m, R[i], R[j], 1, 19, max(1, round(math.dist(R[i], R[j]) / 6)), 2, fw=0.5, fh=0.7, col=SHADE, arch=lod == 0, e=0.15)
         c = (-v[0], -v[1]) if v[0] > 0 else v                                # press box over the west side
-        p = min(R, key=lambda q: q[0] * -c[0] + q[1] * -c[1])
+        p = p0 = min(R, key=lambda q: q[0] * -c[0] + q[1] * -c[1])
         m.beam((p[0] * 0.95 - u[0] * 50, p[1] * 0.95 - u[1] * 50, 30), (p[0] * 0.95 + u[0] * 50, p[1] * 0.95 + u[1] * 50, 30), 9, 7, col=PALE)
         m.beam((p[0] * 0.9 - u[0] * 49, p[1] * 0.9 - u[1] * 49, 30), (p[0] * 0.9 + u[0] * 49, p[1] * 0.9 + u[1] * 49, 30), 1, 3.4, col=GLASS)
         for f in (-44, -15, 15, 44):
@@ -756,6 +756,8 @@ def memorial(lod):
             for f0, f1, z in ((0.1, 0.55, 5.5), (0.55, 1, 16)):
                 c = [p[i] + (q[i] - p[i]) * (f0 + f1) / 2 for i in (0, 1)]
                 meta.obox((*c, (z - 6) / 2), d, math.hypot(*c) * math.tan(math.pi / k) + 1, L0 * (f1 - f0) / 2, (z + 6) / 2, 'Memorial Stadyumu')
+        if lod < 2:                                                          # the press box
+            meta.obox((p0[0] * 0.95, p0[1] * 0.95, 30), v, 50, 4.5, 3.5, 'Memorial Stadyumu')
     return b
 
 
@@ -893,7 +895,7 @@ def tribune(lod):
     tower(m, [at(8.8), at(7.2)], [68.6, 80], cu, False)                       # mansard with the clock and the sign
     m.prism(at(6.4), 80, 85, col=stone)
     tower(m, [at(6.6), at(2.2)], [85, 90], cu)
-    m.beam((0, -2.5, 90), (0, -2.5, 103), 0.3, 0.3, up=(0, 1, 0), col=WHITE)
+    m.beam((0, -2.5, 90), (0, -2.5, 93), 0.3, 0.3, up=(0, 1, 0), col=WHITE)
     if lod < 2:
         for a, d in zip(at(8.3), at(8.3)[1:] + at(8.3)[:1]):
             openings(m, a, d, 71, 77.5, 1, fw=0.36, fh=0.92, col=WHITE, e=0.35)
@@ -902,7 +904,7 @@ def tribune(lod):
         meta.box((-14, -15.6, -2), (14, 15.6, 27), 'Tribune Kulesi')
         meta.box((-9, -11.5, 27), (9, 6.5, 80), 'Tribune Kulesi')
         meta.box((-5, -7.5, 80), (5, 2.5, 90), 'Tribune Kulesi')
-        meta.capsule((0, -2.5, 90), (0, -2.5, 103), 0.3, 'Tribune Kulesi')
+        meta.capsule((0, -2.5, 90), (0, -2.5, 93), 0.3, 'Tribune Kulesi')
     return b
 
 
