@@ -5,7 +5,7 @@ import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 
 const DEG = Math.PI / 180, UP = new Vector3(0, 1, 0);
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-const LABEL = { operator: 'Bom operatörü', wing: 'Tanker kanadı', spine: 'Alıcının sırtı', side: 'Yandan', below: 'Alttan', arrival: 'Yaklaşma', escort: 'GÖK-01' };
+const LABEL = { operator: 'Bom operatörü', wing: 'Tanker kanadı', spine: 'Alıcının sırtı', side: 'Yandan', below: 'Alttan', arrival: 'Yaklaşma', escort: 'Yolda' };
 const CUTS = {
   join: ['escort', 'arrival', 'below'], near: ['operator', 'arrival', 'below', 'side'], link: ['operator', 'spine', 'wing', 'operator', 'side', 'below'],
   leave: ['operator', 'side', 'wing'], home: ['homeSide', 'homeFront', 'homeHigh'],
@@ -44,9 +44,11 @@ export function createCinema(hud, close, hotkey) {
   const eye = new Vector3(), look = new Vector3(), a = new Vector3(), b = new Vector3(), up = new Vector3(), q = new Quaternion(), qi = new Quaternion(), m4 = new Matrix4(), e = new Euler(0, 0, 0, 'YXZ');
   let shot = null, left = 0, age = 0, list = null, at = 0, clock = 0, shown = false, gazeX = 0, gazeY = 0;
 
-  function cut(name) { shot = name; left = HOLD[name]; age = 0; }
+  let side = 1;                              // the lit side of the aircraft: outside cameras stand with the sun behind them
+  function cut(name, s) { shot = name; left = HOLD[name]; age = 0; if (s) side = s.sun && a.copy(s.sun).applyQuaternion(q.copy(s.frame.quaternion).invert()).x < 0 ? -1 : 1; }
   /** The next angle now (the camera key while the film runs). */
-  function next() { if (!list) return; at = (at + 1) % list.length; cut(list[at]); }
+  function next() { if (list) left = 0; }
+  function on(s) { at = (at + 1) % list.length; cut(list[at], s); }
 
   /** Rig point → world. */
   const rig = (s, x, y, z, out) => s.frame.world(out.set(x, y, z), out);
@@ -70,33 +72,33 @@ export function createCinema(hud, close, hotkey) {
         gazeX += (yaw * 0.6 - gazeX) * k; gazeY += (pitch * 0.5 - gazeY) * k;
         e.set(gazeY + Math.sin(clock * 1.7) * 0.0012, gazeX + Math.sin(clock * 1.1) * 0.0015, Math.sin(clock * 0.8) * 0.001);
         s.camera.position.copy(eye); s.camera.quaternion.copy(q).multiply(qi.setFromEuler(e));
-        lens(s.camera, 62, 0.03);
+        lens(s.camera, 51, 0.03);
         return;
       }
-      case 'spine':   // from the top of his fin, over the open receptacle, up at the boom and the tanker
-        own(s, 0.5, s.fin + 0.75, s.length * 0.42 + 1.6, eye);
-        rig(s, 0, C.y * 0.36, C.z - 9, look); look.lerp(port, 0.2);
-        up.set(0, 1, 0).applyQuaternion(s.frame.quaternion); fov = 66;
+      case 'spine':   // on his back ahead of the fin, over the open receptacle, up at the boom and the tanker
+        own(s, 0.95 * side, s.port0.y + 1.45, s.port0.z + 4.4, eye);
+        rig(s, 0, C.y * 0.42, C.z - 9, look); look.lerp(port, 0.25);
+        up.set(0, 1, 0).applyQuaternion(s.frame.quaternion); fov = 64;
         break;
-      case 'wing':    // under the tanker's left wing, looking aft along the engines
-        rig(s, -12.6 + Math.sin(t * 0.1) * 0.3, -3.4, 5.5, eye); look.copy(s.tip).lerp(port, 0.6);
+      case 'wing':    // under the tanker's wing, looking aft
+        rig(s, (12.6 - Math.sin(t * 0.1) * 0.3) * side, -3.4, 5.5, eye); look.copy(s.tip).lerp(port, 0.6);
         up.set(0, 1, 0).applyQuaternion(s.frame.quaternion).lerp(UP, 0.5); fov = 44;
         break;
       case 'side':
-        rig(s, 37 - t * 0.5, -4.5 + t * 0.25, 27 - t * 0.7, eye); rig(s, 0, -3.6, 15, look); look.lerp(port, 0.3); fov = 50;
+        rig(s, (45 - t * 0.5) * side, -4 + t * 0.25, 24 - t * 0.7, eye); rig(s, 0, -2.4, 9, look); look.lerp(port, 0.2); fov = 50;
         break;
       case 'below':
-        rig(s, -13 + t * 0.35, -15.5, 45 - t * 0.5, eye); rig(s, 0, -2.5, 15, look); look.lerp(port, 0.35); fov = 52;
+        rig(s, (25 - t * 0.4) * side, -10.5, 47 - t * 0.6, eye); rig(s, 0, -2.6, 12, look); look.lerp(port, 0.3); fov = 47;
         break;
       case 'arrival': // from the tanker: the fighter grows out of the distance
-        rig(s, 15, -1.2, 9, eye); look.copy(s.view.position);
+        rig(s, 15 * side, -1.2, 9, eye); look.copy(s.view.position);
         fov = clamp(2 * Math.atan(26 / Math.max(eye.distanceTo(look), 10)) / DEG, 1.6, 52);
         break;
-      case 'homeSide': rig(s, -46 + t, Math.max(3, 6 - t * 0.2), 26 - t * 1.6, eye); rig(s, 0, 0.6, 0, look); fov = 46; break;
-      case 'homeFront': rig(s, 17, 1.8, -48 + t * 0.6, eye); rig(s, 0, 0.8, -4, look); fov = 42; break;
-      case 'homeHigh': rig(s, 24, 17, 58 - t, eye); rig(s, 0, 0, -14, look); fov = 50; break;
+      case 'homeSide': rig(s, (46 - t) * side, Math.max(3, 6 - t * 0.2), 26 - t * 1.6, eye); rig(s, 0, 0.6, 0, look); fov = 46; break;
+      case 'homeFront': rig(s, 17 * side, 1.8, -48 + t * 0.6, eye); rig(s, 0, 0.8, -4, look); fov = 42; break;
+      case 'homeHigh': rig(s, 24 * side, 17, 58 - t, eye); rig(s, 0, 0, -14, look); fov = 50; break;
       default:        // escort: beside the receiver, the tanker somewhere ahead
-        own(s, 13 - t * 0.35, 2.6, -9 - t * 0.3, eye); own(s, 0, 0.4, -0.5, look); fov = 48;
+        own(s, (13 - t * 0.35) * side, 2.6, -9 - t * 0.3, eye); own(s, 0, 0.4, -0.5, look); fov = 48;
     }
     const floor = s.ground(eye.x, eye.z) + 2;
     if (eye.y < floor) eye.y = floor;
@@ -124,8 +126,8 @@ export function createCinema(hud, close, hotkey) {
     frame(s, caption) {
       clock += s.dt; age += s.dt; left -= s.dt;
       const want = CUTS[s.stage];
-      if (want !== list) { const first = !list || s.stage !== 'leave'; list = want; at = 0; if (first || !shot) cut(list[0]); }
-      else if (left <= 0) next();
+      if (want !== list) { const first = !list || s.stage !== 'leave'; list = want; at = 0; if (first || !shot) cut(list[0], s); }
+      else if (left <= 0) on(s);
       aim(s);
       const name = LABEL[shot] || 'GÖK-01';
       if (title.textContent !== name) title.textContent = name;
