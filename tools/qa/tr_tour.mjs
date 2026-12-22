@@ -31,7 +31,7 @@ const problems = [];
 page.on('pageerror', e => problems.push(e.message));
 page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });
 page.on('response', r => { if (r.status() >= 400) problems.push(r.status() + ' ' + new URL(r.url()).pathname); });
-const extra = '&map=tr' + (flag('--night') ? '&night=1' : '') + (arg('--device', '') ? '&device=' + arg('--device') : '') + arg('--qs', '');
+const extra = '&map=tr' + (flag('--night') ? '&night=1' : '&look=cinema') + (arg('--device', '') ? '&device=' + arg('--device') : '') + arg('--qs', '');
 console.log('loaded in', await openGame(page, { spawn: arg('--spawn', 'TR-AIR-ANK'), extra, quality: arg('--preset', 'high'), base: arg('--base', 'http://localhost:5195/') }), 's');
 await page.addStyleTag({ content: '#hud, .gk-hud, .hud, .gkt, .gk-touch, [class^="gk-map"], .gk-cam { visibility: hidden !important }' }).catch(() => {});
 for (const id of list) {
