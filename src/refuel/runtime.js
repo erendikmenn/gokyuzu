@@ -176,7 +176,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     receiver.openDoor(state.rig?.object, 0);
     t.unit.boom.disconnect('done'); t.unit.boom.lower(false);
     t.unit.home = 75;                          // seconds it keeps its track with somebody behind it
-    trip = null;
+    trip = null; state.audio?.refuel?.(false);
     charted();
     if (text) say(text, 3600);
   }
@@ -315,6 +315,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
       u.rig.root.add(spray.object);
     }
     t.transfer.advance(dt, b.stage === 'contact');
+    state.audio?.refuel?.(b.stage === 'contact', !t.full);          // latch, fuel in the pipe, release
     if (b.stage === 'contact') {
       spray?.tip.copy(b.tip);
       if (t.transfer.full) {
@@ -426,7 +427,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
   function reset() {
     generation++; loading = 0;
     if (trip) { tell('restart'); receiver?.openDoor(state.rig?.object, 0); if ((trip.assisted || trip.place.on) && trip.layer) state.view.setAssist(true); }
-    trip = null;
+    trip = null; state.audio?.refuel?.(false);
     unwire();
     filming = false; cinema.show(false);
     for (const u of fleet) u.rig.dispose();
