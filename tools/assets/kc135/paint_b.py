@@ -160,37 +160,40 @@ def bezier(p, n=14):
 
 
 def wolf(cv, x, y, scale):
-    """She-wolf's head over a spread wing, drawn from scratch as curves. x forward, y up, about one unit tall."""
+    """She-wolf's head over a swept wing, drawn from scratch as curves. x forward, y up, about one unit tall."""
     x, y = x / scale, y / scale
     j = lambda *a: np.concatenate(a)                                          # noqa: E731
-    head = j(bezier([(.62, .66), (.60, .72), (.52, .76), (.47, .82)]), bezier([(.47, .82), (.46, .90), (.43, .95), (.415, 1.02)]),
-             bezier([(.415, 1.02), (.36, .97), (.34, .92), (.335, .885)]), bezier([(.335, .885), (.29, .95), (.27, .97), (.245, 1.0)]),
-             bezier([(.245, 1.0), (.22, .93), (.23, .87), (.235, .84)]), bezier([(.235, .84), (.10, .76), (.03, .62), (.04, .44)]),
-             bezier([(.04, .44), (.10, .52), (.16, .54), (.20, .53)]), bezier([(.20, .53), (.25, .44), (.33, .40), (.40, .40)]),
-             bezier([(.40, .40), (.40, .47), (.42, .52), (.46, .545)]), bezier([(.46, .545), (.52, .555), (.57, .565), (.615, .60)]))
-    m = cv.fill(poly_sd(x, y, head) * scale)
-    face = j(bezier([(.60, .655), (.55, .70), (.50, .735), (.45, .75)]), bezier([(.45, .75), (.40, .74), (.37, .70), (.36, .64)]),
-             bezier([(.36, .64), (.33, .58), (.35, .50), (.385, .44)]), bezier([(.385, .44), (.39, .50), (.42, .545), (.47, .565)]),
-             bezier([(.47, .565), (.53, .58), (.57, .59), (.60, .62)]))
-    light = cv.fill(poly_sd(x, y, face) * scale)
-    eye = cv.fill(np.maximum(np.hypot((x - .455) / 1.9, y - .675) - .016, -1) * scale)
-    nose = cv.fill((np.hypot((x - .598) / 1.2, y - .638) - .020) * scale)
-    jaw = cv.line(path_dist(x, y, bezier([(.585, .608), (.53, .595), (.49, .60), (.455, .62)])) * scale, .012 * scale)
-    ear = cv.fill(poly_sd(x, y, [(.41, .97), (.38, .905), (.425, .85)]) * scale)
-    cv.paint(m, INK, .42)
-    cv.paint(np.maximum(light, ear * .9), GREY * 1.06, .42)
-    cv.paint(np.maximum.reduce([eye, nose, jaw]), INK, .42)
-    # breast and wing: feathers sweep up and back
-    chest = j(bezier([(.36, .42), (.46, .30), (.46, .12), (.30, .0)]), bezier([(.30, .0), (.27, .06), (.27, .10), (.24, .15)]),
-              bezier([(.24, .15), (.06, .30), (-.20, .46), (-.50, .94)]), bezier([(-.50, .94), (-.30, .72), (.0, .52), (.36, .42)]))
-    cv.paint(cv.fill(poly_sd(x, y, chest) * scale), INK, .42)
-    for i in range(4):
-        a = i / 3
-        tip = np.array([-.50 + .10 * a + .03, .74 - .56 * a])
-        root = np.array([.20 + .05 * a, .20 - .16 * a])
-        up = np.array([.02, .12 - .02 * a])
-        f_ = j(bezier([root, root * .5 + tip * .5 + [0, -.10], tip]), bezier([tip, root * .45 + tip * .55 + up * .55, root + up * .55]))
-        cv.paint(cv.fill(poly_sd(x, y, f_) * scale), INK, .42)
+    put = lambda pts, grow=0.0: cv.fill((poly_sd(x, y, pts) - grow) * scale)  # noqa: E731
+    # wing: five feathers fanning up and back, each cut free from the next
+    for i in range(5):
+        a = i / 4
+        tip = np.array([-.56 + .30 * a, .80 - .66 * a])
+        root = np.array([.26 - .02 * a, .34 - .30 * a])
+        low = root + [-.02, -.085]
+        f_ = j(bezier([root, root * .55 + tip * .45 + [.02, -.055], tip]), bezier([tip, tip * .45 + low * .55 + [-.05, -.10], low]))
+        cv.paint(put(f_, .020), GREY, .45)
+        cv.paint(put(f_), INK, .42)
+    # neck and breast
+    neck = j(bezier([(.10, .74), (.02, .62), (.02, .50), (.10, .40)]), bezier([(.10, .40), (.28, .30), (.34, .12), (.31, -.06)]),
+             bezier([(.31, -.06), (.44, .06), (.49, .22), (.42, .40)]), bezier([(.42, .40), (.40, .46), (.40, .50), (.42, .55)]))
+    head = j(bezier([(.10, .74), (.13, .80), (.17, .84), (.20, .86)]), bezier([(.20, .86), (.20, .93), (.20, .99), (.215, 1.05)]),
+             bezier([(.215, 1.05), (.27, 1.01), (.31, .96), (.335, .91)]), bezier([(.335, .91), (.36, .97), (.39, 1.01), (.425, 1.04)]),
+             bezier([(.425, 1.04), (.44, .97), (.45, .91), (.45, .845)]), bezier([(.45, .845), (.50, .80), (.54, .775), (.60, .75)]),
+             bezier([(.60, .75), (.655, .735), (.69, .71), (.695, .675)]), bezier([(.695, .675), (.69, .63), (.665, .605), (.62, .595)]),
+             bezier([(.62, .595), (.55, .585), (.48, .57), (.42, .55)]), [(.25, .50)])
+    cv.paint(np.maximum(put(neck, .020), put(head, .020)), GREY, .45)
+    cv.paint(np.maximum(put(neck), put(head)), INK, .42)
+    # light mask: brow, cheek and lower jaw stay grey, the eye and the mouth line dark
+    cheek = j(bezier([(.40, .80), (.47, .775), (.53, .745), (.60, .715)]), bezier([(.60, .715), (.60, .70), (.60, .69), (.60, .675)]),
+              bezier([(.60, .675), (.53, .67), (.47, .655), (.43, .625)]), bezier([(.43, .625), (.40, .66), (.36, .69), (.31, .71)]),
+              bezier([(.31, .71), (.33, .75), (.36, .78), (.40, .80)]))
+    jaw = j(bezier([(.60, .650), (.53, .645), (.48, .630), (.435, .600)]), bezier([(.435, .600), (.50, .607), (.56, .612), (.62, .622)]))
+    ruff = j(bezier([(.30, .66), (.36, .64), (.39, .60), (.395, .555)]), bezier([(.395, .555), (.37, .44), (.34, .36), (.25, .30)]),
+             bezier([(.25, .30), (.28, .42), (.28, .56), (.30, .66)]))
+    ear = [(.415, .985), (.375, .925), (.425, .875)]
+    cv.paint(np.maximum.reduce([put(cheek), put(jaw), put(ruff), put(ear)]), GREY * 1.08, .42)
+    eye = [(.405, .735), (.445, .752), (.485, .738), (.445, .722)]
+    cv.paint(put(eye), INK, .42)
 
 
 def star(x, y, cx, cy, r, rot):
@@ -256,8 +259,8 @@ def fin(right, ao):
     cv.paint(cv.fill(band - .045), WHITE, .42); cv.paint(cv.fill(band), BLACK, .42)
     l0, l1 = float(K.FIN_LE(8.1)), float(K.fin_te(8.1))
     words('ASENALAR', l0 + .30, l1 - .42, 7.985, .21, WHITE)
-    cx = 36.62
-    wolf(cv, (-(S - cx)), y - 6.50, 1.06)                                    # looks forward on both sides
+    cx = 37.02
+    wolf(cv, (-(S - cx)), y - 6.50, 1.0)                                    # looks forward on both sides
     fy, G = 6.16, .60
     s0 = 36.38
     u_ = (S - s0) if not right else (s0 + 1.5 * G - S)

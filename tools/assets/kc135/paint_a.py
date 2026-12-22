@@ -9,7 +9,7 @@ import shape as K
 import atlas as T
 from brush import (Canvas, F, FONT, FONT_N, FONT_R, box_sd, finish, letter, noise, path_dist, place, poly_sd, rgb, step)
 
-GREY = rgb(151, 158, 162)
+GREY = rgb(144, 154, 161)
 INK = rgb(30, 32, 35)
 BLACK = rgb(26, 27, 29)
 WHITE = rgb(226, 228, 226)
@@ -361,7 +361,7 @@ def ruddevator(upper):
 
 
 # flat colours for the small parts: colour, roughness, metal
-SW = dict(paint=((151, 158, 162), .46, 0), dark=((38, 39, 40), .6, .2), white=((204, 206, 202), .42, 0), gloss=((196, 199, 198), .32, 0),
+SW = dict(paint=((144, 154, 161), .46, 0), dark=((38, 39, 40), .6, .2), white=((204, 206, 202), .42, 0), gloss=((196, 199, 198), .32, 0),
           steel=((138, 140, 140), .34, .9), chrome=((205, 207, 208), .16, 1), black=((20, 20, 21), .55, 0), rubber=((28, 28, 29), .86, 0),
           zinc=((150, 158, 66), .55, 0), red=((168, 40, 32), .45, 0), yellow=((214, 170, 44), .45, 0), bronze=((126, 100, 78), .42, .75),
           bare=((168, 170, 170), .28, .9), hose=((34, 35, 36), .6, 0), lens_red=((168, 22, 16), .12, 0), lens_green=((18, 132, 74), .12, 0),
