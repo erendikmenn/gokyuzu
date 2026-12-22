@@ -177,7 +177,7 @@ const G = Object.fromEntries(Object.keys(DAY_GRADE).map((k) => {
   const now = () => (aerialParams.grade || DAY_GRADE)[k], v = DAY_GRADE[k];
   return [k, Array.isArray(v) ? uniform(new Vector3(...v)).setGroup(renderGroup).onRenderUpdate((f, self) => self.value.set(...now())) : uniform(v).setGroup(renderGroup).onRenderUpdate(now)];
 })), g3 = (u) => u;
-const towardSun = (pm) => min(pm.mul(1.6), 1);
+const towardSun = (pm) => { const x = min(pm.mul(0.8), 1); return x.mul(float(2).sub(x)); };   // TOWARD_SUN (environment-atmosphere.js)
 
 /** dayAirGLSL dayAir(): the graded sky, running into the haze's limit over the last three degrees above the horizon. */
 export function dayAir(col, { dir, el, horizon, h, sunDir, sunE, amb, haze }) {

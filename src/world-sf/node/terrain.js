@@ -10,6 +10,7 @@ import {
 } from 'three/tsl';
 import { registerPort } from '../../core/node-ports.js';
 import { terrainMaterialState } from '../terrain-material.js';
+import { GLINT_FAR } from '../sea.js';
 
 const UD = (name, type) => materialReference(`userData.uniforms.${name}.value`, type);
 // the uniforms every tile material holds as the same object (terrain-material.js createTerrainShared) and that change
@@ -33,8 +34,9 @@ const R1 = (v) => vec2(v.x.mul(0.8776).sub(v.y.mul(0.4794)), v.x.mul(0.4794).add
 const R2 = (v) => vec2(v.x.mul(0.4536).add(v.y.mul(0.8912)), v.x.mul(-0.8912).add(v.y.mul(0.4536)));
 const R3 = (v) => vec2(v.x.mul(-0.6663).sub(v.y.mul(0.7457)), v.x.mul(0.7457).sub(v.y.mul(0.6663)));
 
-/** Baked sun visibility on the sun / directional lights only (LIGHTS_BEGIN_SUNVIS); sky: gain of the mirrored sky (FRAG_SEA_SKY). */
-function sunVisLighting(nm, vis, sky = null) {
+const farGlint = (d) => float(1).div(d.div(GLINT_FAR).pow(4).add(1));   // glintGLSL (sea.js)
+/** Baked sun visibility on the sun / directional lights only (LIGHTS_BEGIN_SUNVIS); sky, glint: gains of the mirrored sky and sun (FRAG_SEA_SKY). */
+function sunVisLighting(nm, vis, sky = null, glint = null) {
   const base = nm.setupLightingModel.bind(nm);
   nm.setupLightingModel = (builder) => {
     const lm = base(builder);
@@ -45,7 +47,7 @@ function sunVisLighting(nm, vis, sky = null) {
     };
     if (sky) {
       const indirect = lm.indirect.bind(lm);
-      lm.indirect = (b) => { b.context.radiance.mulAssign(sky); return indirect(b); };
+      lm.indirect = (b) => { b.context.radiance.mulAssign(sky); b.context.reflectedLight.directSpecular.mulAssign(glint); return indirect(b); };
     }
     return lm;
   };
@@ -187,7 +189,7 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
     specularColorBlended.assign(sc);
     specularF90.assign(mix(1, uLandSpec, landA));
   };
-  sunVisLighting(nm, mix(1, vSunVis, uSunVisOn), sea ? mix(vec3(...sea.sky), vec3(1), landA) : null);
+  sunVisLighting(nm, mix(1, vSunVis, uSunVisOn), sea ? mix(vec3(...sea.sky), vec3(1), landA) : null, sea ? mix(farGlint(dist), 1, landA) : null);
   return nm;
 }, 'sf terrain', { refresh: 'observe', shared: SHARED });
 
@@ -209,7 +211,7 @@ registerPort(/^sf-horizon-1/, (m, key, convert) => {
   const sea = m.userData.uniforms.uWaterOcean ? terrainMaterialState.sea : null;
   nm.colorNode = vec4(mix(land, sea ? US('uWaterOcean', 'color') : vec3(0.006, 0.022, 0.040), hz), 1);
   nm.roughnessNode = mix(0.95, sea ? sea.rough : 0.22, hz);
-  if (sea) sunVisLighting(nm, float(1), mix(vec3(1), vec3(...sea.sky), hz));
+  if (sea) sunVisLighting(nm, float(1), mix(vec3(1), vec3(...sea.sky), hz), mix(1, farGlint(length(positionWorld.sub(cameraPosition))), hz));
   nm.setupSpecular = () => {
     const sc = mix(vec3(0.01), vec3(0.02), hz);
     specularColor.assign(sc);

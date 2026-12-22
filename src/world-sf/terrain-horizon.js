@@ -1,6 +1,7 @@
 // W1: horizon ring around the terrain quadtree root (131 km square) out to ~500 km, so high-altitude views never show
 // the edge of the data: Pacific Ocean west of the coast, generic hazy land elsewhere (aerial perspective does the rest).
 import * as THREE from 'three';
+import { glintGLSL } from './sea.js';
 
 /**
  * waveUniform: the terrain's shared { value: waves texture } (the full texture replaces a small one after the start).
@@ -50,7 +51,8 @@ export function createHorizonRing({ rootMinX, rootMinZ, rootSize, waveUniform, o
         material.specularColorBlended = material.specularColor;
         material.specularF90 = mix(0.3, 1.0, hzOcean);`);
     if (sea) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
-        radiance *= mix(vec3(1.0), vec3(${sea.sky.map((x) => x.toFixed(3)).join(',')}), hzOcean);`);
+        radiance *= mix(vec3(1.0), vec3(${sea.sky.map((x) => x.toFixed(3)).join(',')}), hzOcean);
+        reflectedLight.directSpecular *= mix(1.0, ${glintGLSL('length(vHzWorld - cameraPosition)')}, hzOcean);`);
   };
   m.customProgramCacheKey = () => (oceanGLSL ? 'sf-horizon-1o' : 'sf-horizon-1') + (sea ? 'e' : '');
   m.userData.uniforms = uniforms;   // (node path: src/world-sf/node/terrain.js)

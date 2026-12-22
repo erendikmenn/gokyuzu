@@ -6,6 +6,12 @@ const MARMARA = { deep: [0.005, 0.034, 0.064], ocean: [0.004, 0.026, 0.052], sha
 const AEGEAN = { deep: [0.003, 0.034, 0.072], ocean: [0.003, 0.027, 0.062], shallow: [0.012, 0.130, 0.122] };
 const BAY = { deep: [0.012, 0.040, 0.052], ocean: [0.004, 0.026, 0.048], shallow: [0.046, 0.078, 0.066] };
 
+/**
+ * How much of the sun's own mirror image is left on far water (m): the haze takes the light of the disc faster than that of the
+ * sky, and near the horizon the waves hide one another. Without it a low sun has a twin on the horizon from 6 km up.
+ */
+export const GLINT_FAR = 45000;
+export const glintGLSL = (dist) => `1.0 / (1.0 + pow(${dist} / ${GLINT_FAR.toFixed(1)}, 4.0))`;
 /** Shared by every water program of the day look: roughness of far water, gain of the mirrored sky (grade: dayGrade() or null). */
 export const seaLook = (grade) => ({ rough: 0.38, sky: grade ? grade.low.map((v, k) => 0.7 * v + 0.3 * grade.high[k]) : [1, 1, 1] });
 

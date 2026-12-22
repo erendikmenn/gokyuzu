@@ -6,6 +6,7 @@
 // All tiles share one GPU program (customProgramCacheKey).
 import * as THREE from 'three';
 import '../core/dark-lights.js';   // (before the chunk is copied below)
+import { glintGLSL } from './sea.js';
 import { patchTerrainFragment } from './mapexp.js';
 import { NIGHT_GROUND_PARS, NIGHT_GROUND_FRAG } from './night_ground.js';
 
@@ -335,7 +336,7 @@ const LIGHTS_BEGIN_SUNVIS = THREE.ShaderChunk.lights_fragment_begin
   .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= mix( 1.0, vSunVis, uSunVisOn );');
 
 // the water mirrors the environment map, which holds the sky before the day grade: the grade's gain for the lower sky, on water only
-const FRAG_SEA_SKY = '\nradiance *= mix(SF_SEA_SKY, vec3(1.0), sfLandA);\n';
+const FRAG_SEA_SKY = `\nradiance *= mix(SF_SEA_SKY, vec3(1.0), sfLandA);\nif (sfLandA < 1.0) reflectedLight.directSpecular *= mix(${glintGLSL('sfDist')}, 1.0, sfLandA);\n`;
 
 // land is as rough as the environment map gets: what it mirrors (weight 1 to 2 %) is the light it already gathered for its diffuse
 // part, so the second look into the map is for water only

@@ -235,6 +235,8 @@ const LOW_SUN = {
   low: [1.20, 1.25, 1.42], high: [0.80, 1.06, 1.46], add: [0.0110, 0.0130, 0.0184], top: 2.066,
   near: [0.80, 0.80, 0.84], sun: [1.34, 1.27, 1.02], glow: [0.10, 0.056, 0.018],
 };
+/** GLSL: how much of the grade beside the sun a direction takes, from pm = atmPhaseM: 0 .. 1 without an edge where it ends. */
+const TOWARD_SUN = '(min(pm * 0.8, 1.0) * (2.0 - min(pm * 0.8, 1.0)))';
 /** The grade for the sun's elevation (degrees): the day's from 16 up, the low sun's below 5. */
 export function dayGrade(sunEl) {
   const x = Math.min(1, Math.max(0, (sunEl - 5) / 11)), k = x * x * (3 - 2 * x), mix = (a, b) => a + (b - a) * k;
@@ -275,7 +277,7 @@ export const dayAirGLSL = (haze, G = DAY_GRADE) => /* glsl */`
       col = mix(sfAir(h, 0.0, h / s, -s, ${haze.toFixed(4)}, exp(-h / vec3(ATM_HR, ATM_HM, ATM_HH)), sunE, amb, atmPhaseR(mu), atmPhaseM(mu), tau), col, smoothstep(0.0, 0.05, up));
     }
     float k = smoothstep(0.0, ${G.top.toFixed(4)}, dir.y), pm = atmPhaseM(dot(dir, sunDir));
-    return col * mix(mix(${v3(G.low)}, ${v3(G.high)}, k), ${v3(G.sun)}, min(pm * 1.6, 1.0)) + ${v3(G.add)} * (1.0 - k) + ${v3(G.glow)} * pm;
+    return col * mix(mix(${v3(G.low)}, ${v3(G.high)}, k), ${v3(G.sun)}, ${TOWARD_SUN}) + ${v3(G.add)} * (1.0 - k) + ${v3(G.glow)} * pm;
   }
 `;
 
@@ -380,7 +382,7 @@ ${p.night ? `    // (night: lit by the city, night_sky.js. Grey, and it grows wi
     float nw = 1.0 - T.g;
     air = (${v3(p.night.base)} + ${v3(p.night.glow)} * fogColor.b) * nw * nw / max(1.0 - T, vec3(1e-4));
 ` : ''}${G ? `    float w = 1.0 - T.g;
-    air = air * (${v3(G.near)} + w * (${v3(G.low.map((x, k) => x - G.near[k]))} + min(pm * 1.6, 1.0) * ${v3(G.sun.map((x, k) => x - G.low[k]))})) + w * (${v3(G.add)} + ${v3(G.glow)} * pm);
+    air = air * (${v3(G.near)} + w * (${v3(G.low.map((x, k) => x - G.near[k]))} + ${TOWARD_SUN} * ${v3(G.sun.map((x, k) => x - G.low[k]))})) + w * (${v3(G.add)} + ${v3(G.glow)} * pm);
 ` : ''}    return col * T + (1.0 - T) * air;
   }
 #endif

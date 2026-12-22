@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { seaColours, seaLook } from '../src/world-sf/sea.js';
+import { seaColours, seaLook, GLINT_FAR } from '../src/world-sf/sea.js';
 import { DAY_GRADE } from '../src/world-sf/environment-atmosphere.js';
 import { createTerrainMaterial, createTerrainShared, terrainMaterialState } from '../src/world-sf/terrain-material.js';
 import { createHorizonRing } from '../src/world-sf/terrain-horizon.js';
@@ -28,6 +28,7 @@ const ring = (sea) => createHorizonRing({ rootMinX: 0, rootMinZ: 0, rootSize: 1,
 const far = ring({ ...seaLook(DAY_GRADE), uWaterOcean: shared.uWaterOcean });
 assert.equal(far.userData.uniforms.uWaterOcean, shared.uWaterOcean, 'the far ring takes the tiles\' colour');
 assert.ok(compile(far).includes('uWaterOcean, hzOcean') && !compile(ring(null)).includes('uWaterOcean'));
+for (const m of [now, far]) assert.ok(compile(m).includes(`/ ${GLINT_FAR.toFixed(1)}, 4.0`), 'the sun\'s mirror image fades with distance'); assert.ok(!compile(old).includes('reflectedLight.directSpecular *='));
 terrainMaterialState.sea = null;
 // a wave octave is left out exactly where its weight has reached zero, in both renderers: the picture has no step there
 const gl = compile(old), tsl = fs.readFileSync(new URL('../src/world-sf/node/terrain.js', import.meta.url), 'utf8');

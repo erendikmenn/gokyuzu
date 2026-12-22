@@ -29,7 +29,7 @@ Clouds are not in this list: the owner asked for a sky without clouds (16 Decemb
 |---|---|---|---|
 | 1, 2, 4, 5, 11 | `grade` | one colour of air for dome, haze and far ground; exposure of a photograph (1.55); a warmer grade below 16° of sun; WebGPU too | the same (constants) |
 | 1 | `far` | the ground reaches the horizon: far plane 80 km up to 1.8 km, then growing to 320 km; the earth's curve in the haze | far plane yes, curve not on phones |
-| 3, 5 | `water` | each sea its own colour, a narrow lighter shore, glitter broken by wind patches | colours, the sky's mirror, wider glitter; no wind patches |
+| 3, 5 | `water` | each sea its own colour, a narrow lighter shore, glitter broken by wind patches and fading from about 45 km out (a low sun had a twin on the horizon) | colours, the sky's mirror, wider glitter; no wind patches |
 | 6 | `ground` | crowns in woods, patches in fields out to 7 km | off |
 | 10 | `snow` | snow above about 2,130 m on the Türkiye map | off on phones |
 | 8 | `ships` | ferries, container ships and tankers under way with wakes, at anchor, lamps at night (`src/world-sf/ships.js`) | low: every second one, 40 % of the range; phones: none |
@@ -52,5 +52,6 @@ Türkiye 2 km 0 % (0), 6 km +5 % (-5), about 0.15 ms. Medium, low and phone: ins
 update and the draw, old and new alike. Not measured: WebGPU, where the curve and the grade are worked out for every pixel in fog behind
 switches, on classic pages too; night; a real phone.
 
-Still weak: the ground between 150 m and 1 km is imagery of 10 m resolution with grain on top; no single trees outside the places the city
+Still weak (second review): the far sea stays darker than the land beside it; from 6 km up a city at night is points of one size, without its
+bright main roads; a thin bright line on the horizon at 12 km, stronger on phones. The ground between 150 m and 1 km is imagery of 10 m resolution with grain on top; no single trees outside the places the city
 files plant them; the night exists on WebGL only.
