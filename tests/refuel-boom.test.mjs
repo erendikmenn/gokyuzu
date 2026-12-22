@@ -89,7 +89,7 @@ for (const id of Object.keys(specs)) for (const speed of [15, 120, 400, 700, 110
 ]) { shots++; assert.equal(fly(specs[id], from, dir, speed, fps), 'hull', `${id} ${what} at ${speed} m/s, ${fps} fps`); }
 for (const id of ['f16', 'f22']) assert.equal(fly(specs[id], [0, -25, 600], [0, 0, -1], 300), null, 'passing 25 m below is a pass');
 // at the boom's contact point there is air all round
-for (const id of ['f16', 'f22', 'f35', 'kaan']) {
+for (const id of ['f16', 'f22', 'f35', 'kaan', 'f4']) {
   const f = createFrame(), h = createHull(rig.hull, specs[id]), b = connected(), t = { position: V(), velocity: V(0, 0, -185), quaternion: new Quaternion() };
   f.update(t, DT); const view = { position: f.world(C, V()).sub(V(...receiverFor(id).port)), quaternion: new Quaternion() };
   assert.equal(h.test(f, view, b, DT), null, `${id}: contact is no collision`); assert.ok(h.clear > 2.5, `${id}: ${h.clear.toFixed(1)} m to the hull`);
