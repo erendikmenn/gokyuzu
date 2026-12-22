@@ -5,6 +5,7 @@
 //     environment), subsurface color from real bathymetry (assets/sf/terrain/water_depth.png), shore foam/turbidity
 // All tiles share one GPU program (customProgramCacheKey).
 import * as THREE from 'three';
+import '../core/dark-lights.js';   // (before the chunk is copied below)
 import { patchTerrainFragment } from './mapexp.js';
 import { NIGHT_GROUND_PARS, NIGHT_GROUND_FRAG } from './night_ground.js';
 
