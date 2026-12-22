@@ -220,4 +220,5 @@ THROTTLE = dict(hinge=(4.355, -.318, 2.150), grip=(4.335, -.318, 2.490))
 PEDAL = dict(s=3.800, y=.132, z=2.110)
 GEAR = dict(hinge=(4.030, -.392, 2.470), knob=(4.120, -.380, 2.470))
 CHUTE = dict(hinge=(4.300, -.452, 2.440), end=(4.560, -.440, 2.490))
-HUD = dict(low=(3.862, 2.795), high=(4.072, 3.003), half=.086)     # combining glass: s, z of its lower and upper edge, half width
+HUD = dict(low=(3.862, 2.795), high=(4.072, 3.003), half=.100)     # combining glass: s, z of its lower and upper edge, half width
+HUD_VIEW = dict(top=1.2, height=16.9, width=19.27)                  # degrees at the pilot's eye the symbols' canvas covers, top: above the nose (instruments.js hudView)

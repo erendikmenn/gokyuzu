@@ -607,11 +607,29 @@ def final_material():
 
 
 def quad(name, corners, mat):
-    """Screen: corners lower left, lower right, upper right, upper left as the pilot sees them."""
+    """Screen: corners lower left, lower right, upper right, upper left as the pilot sees them. v runs down: the exporter turns it
+    over, and the game's canvas textures have their top at v = 1."""
     o = U.mesh_object(MD(np.array(corners), [(0, 1, 2, 3)], ['s']), name, {'s': mat}, smooth=False, merge=0)
     uv = o.data.uv_layers.new(name='UVMap')
-    for i, q in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))):
+    for i, q in enumerate(((0, 1), (1, 1), (1, 0), (0, 0))):
         uv.data[i].uv = q
+    return o
+
+
+def hud_screen(corners, mat, rows=16, cols=8):
+    """The symbols' surface on the slanted glass: its texture is laid out in degrees at the pilot's eye, so that a degree of
+    the picture is a degree of the world behind it."""
+    a, b, c, d = (np.array(q, float) for q in corners)
+    P = np.array([[a + (b - a) * u + (d - a) * v + (a - b + c - d) * u * v for u in np.linspace(0, 1, cols + 1)] for v in np.linspace(0, 1, rows + 1)])
+    k = lambda i, j: i * (cols + 1) + j
+    o = U.mesh_object(MD(P.reshape(-1, 3), [(k(i, j), k(i, j + 1), k(i + 1, j + 1), k(i + 1, j)) for i in range(rows) for j in range(cols)], ['s'] * (rows * cols)), 'screen_hud', {'s': mat}, smooth=False, merge=0)
+    q = G.to_bl(P.reshape(-1, 3)) - G.to_bl(L.EYE[None])          # the game's axes: x right, y ahead, z up
+    V = L.HUD_VIEW
+    u = .5 + np.degrees(np.arctan2(q[:, 0], q[:, 1])) / V['width']
+    v = (V['top'] - np.degrees(np.arctan2(q[:, 2], q[:, 1]))) / V['height']                # (runs down, see quad)
+    uv = o.data.uv_layers.new(name='UVMap')
+    for l in o.data.loops:
+        uv.data[l.index].uv = (u[l.vertex_index], v[l.vertex_index])
     return o
 
 
@@ -705,9 +723,9 @@ def build(path):
     comb = U.mesh_object(glass, 'hud_glass', {'glass': U.principled('hud_glass', (.20, .34, .30), .06, 0, alpha=.10)}, merge=0)
     dark = U.principled('screen', (.004, .006, .005), .3)
     x, y, a = L.MFD
-    S = {'screen_hud': corners, 'screen_mfd_L': [L.PLATES['mfd'].at(*q, -.006) for q in rect(x, y, a, a)],
+    S = {'screen_mfd_L': [L.PLATES['mfd'].at(*q, -.006) for q in rect(x, y, a, a)],
          'screen_rwr': [L.PLATES['main'].at(*q, .0016) for q in rect(L.RWR[0], L.RWR[1], 2 * L.RWR[2], 2 * L.RWR[2])]}
-    for o in [cover, comb] + [quad(n, c, dark) for n, c in S.items()]:
+    for o in [cover, comb, hud_screen(corners, dark)] + [quad(n, c, dark) for n, c in S.items()]:
         U.parent_keep(o, root)
     for plate, D in L.DIALS.items():                              # planes of the live dials: x right, y up, z to the pilot
         p = L.PLATES[plate]

@@ -4,7 +4,7 @@ import { circle, clamp, DEG, line } from './core.js';
 import { createHud } from './hud.js';
 import { f16Hsd, f16Rwr } from './f16.js';
 import { attitude, compass, face, graduatedDial, ink, label, needle } from './nf5.js';
-import { atlas, cells, gutter } from '../aircraft/f4/instruments.js';
+import { atlas, cells, gutter, hudView } from '../aircraft/f4/instruments.js';
 
 const GREEN = '#3dff5c';
 const mono = { green: GREEN, dim: '#1f8a33', white: GREEN, cyan: GREEN, yellow: GREEN, red: GREEN, amber: GREEN };
@@ -81,7 +81,9 @@ function drawInstruments(g, S, ctx) {
 const mapPage = { colors: mono, title: 'NAV', labels: { top: [], bottom: ['', '', 'NAV', '', ''], left: ['▲', '', '▼'], right: [] } };
 
 export const F4 = {
-  'f4.hud': { vw: 1140, vh: 1000, size: 1024, transparent: true, create: (env) => createHud(env, 'f16', { onSpeed: onSpeedDeg }) },
+  // (fovDeg here: the glass carries its own layout in degrees, nothing is left to calibrate)
+  'f4.hud': { vw: 1140, vh: 1000, size: 1024, transparent: true, fovDeg: hudView.height,
+    create: (env) => createHud({ ...env, opts: { ...env.opts, fovDeg: hudView.height, boresight: hudView.top / hudView.height } }, 'f16', { onSpeed: onSpeedDeg }) },
   'f4.mfd': { vw: 1000, vh: 1000, size: 512, hz: 10, create: (env) => f16Hsd(env, mapPage) },
   'f4.rwr': { vw: 1000, vh: 1000, size: 256, hz: 10, create: (env) => f16Rwr(env, { colors: mono, legends: false }) },
   'f4.instruments': { vw: atlas, vh: atlas, size: 512, hz: 10, transparent: true, alphaTest: 0.45, create: () => drawInstruments },

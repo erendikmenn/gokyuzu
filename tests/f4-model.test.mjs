@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { glbJson } from '../tools/assets/lib/glb-contacts.mjs';
 import { createRig } from '../src/aircraft/f4/model.js';
 import spec from '../src/aircraft/f4/spec.js';
+import { hudView } from '../src/aircraft/f4/instruments.js';
 
 const file = new URL('../assets/aircraft/f4/f4.glb', import.meta.url);
 if (!fs.existsSync(file)) { console.log('SKIP F-4 rig: no assets/aircraft/f4'); process.exit(0); }
@@ -91,6 +92,11 @@ if (fs.existsSync(cockpit)) {
     p.fromBufferAttribute(face.position, i); n.fromBufferAttribute(face.normal, i);
     assert.ok(n.dot(eye.clone().sub(p).normalize()) > .5 && p.distanceTo(eye) < 1.3, 'every dial faces the pilot');
   }
+  const json = glbJson(fs.readFileSync(cockpit)), hud = json.nodes.find((o) => o.name === 'screen_hud'), { min, max } = json.accessors[json.meshes[hud.mesh].primitives[0].attributes.POSITION];
+  const at = hud.translation ?? [0, 0, 0], above = (y, z) => Math.atan2(y + at[1] - eye.y, eye.z - z - at[2]) * 180 / Math.PI;      // (the glass leans back: upper edge aft)
+  assert.ok(above(max[1], max[2]) > hudView.top + .5, 'the nose is well inside the upper edge of the glass');
+  assert.ok(above(min[1], min[2]) < hudView.top - .87 * hudView.height, 'the heading scale is on the glass');
+  assert.ok(.78 * hudView.height - hudView.top > 11.9, 'the flight path marker is free at the approach angle of attack');
   const grip = () => tip('cockpit_stick', 0, .3, 0), lever = () => tip('cockpit_throttle', 0, .3, 0), knob = () => tip('cockpit_gear', 0, 0, .1);
   const power = (k) => ({ engines: [{ throttle: k }, { throttle: k }] });
   go({}); let was = grip();

@@ -31,3 +31,8 @@ export function dialQuads(places) {
   }
   return { position, normal, uv, index };
 }
+
+/** Head-up display: the degrees at the pilot's eye its picture covers. top: how far its upper edge is above the nose.
+ *  The scale is the largest at which the flight path marker is still free at the approach angle of attack (hud.js: 0.78 of the height).
+ *  Laid out on the glass by blender/aircraft/f4/cockpit.py (cockpit_layout.py HUD_VIEW). */
+export const hudView = { top: 1.2, height: 16.9, width: 19.27 };
