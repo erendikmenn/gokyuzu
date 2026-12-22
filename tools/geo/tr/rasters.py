@@ -15,7 +15,7 @@ from rasterio import Affine
 from rasterio.warp import transform_bounds, reproject, Resampling
 from scipy import ndimage as nd
 
-from common import SIZE, X0, Z0, CACHE, DATA, E0, N0, CRS, local
+from common import SIZE, X0, Z0, CACHE, DATA, E0, N0, CRS, RUNWAYS, local
 
 
 @dataclass(frozen=True)
@@ -59,7 +59,7 @@ INSETS = [Grid('ank', X0 + 153*4096, Z0 + 97*4096, 65536, 8, 8),
 # Keep all regional starts pinned regardless of insertion order. İstanbul
 # fields already live in the inherited terrain subtree.
 SHARED = {f['icao'] for f in json.loads((DATA.parent/'ist/runways.json').read_text())['airports']}
-FIELDS = [f for f in json.loads((DATA/'runways.json').read_text())['airports'] if f['icao'] not in SHARED]
+FIELDS = [f for f in json.loads(RUNWAYS.read_text())['airports'] if f['icao'] not in SHARED]
 
 
 def pieces(grid, folder):
@@ -123,6 +123,8 @@ def grade_airport(grid, h, field):
         outside = np.maximum(-f, f-rw['length'])
         longitudinal = np.maximum(outside, 0)
         level = p['elevation'] + (q['elevation']-p['elevation'])*np.clip(f/rw['length'], 0, 1)
+        for at, step in rw.get('bends', ()):      # meets the runway it crosses, whose surveyed ends say another height
+            level = level + step*blend(1-np.abs(f-at)/450)
         d = np.hypot(np.maximum(0, lateral-rw['width']/2-42), np.maximum(0, longitudinal-115))
         w = np.power(1 + d/11, -4)
         # The near edge of a neighbouring parallel runway must not alter this one.
