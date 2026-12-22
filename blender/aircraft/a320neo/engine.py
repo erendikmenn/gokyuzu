@@ -230,11 +230,14 @@ def build_engine(side, col, mats):
     plug = rev_surface('plug', PLUG, O, col, mats['exhaust'], ellipse=False, n=geo.NS(40, 12))
     ogv = ogv_ring(O, col, mats['engine_inner']) if geo.DETAIL > 0.6 else None
     splitter = rev_surface('split', [(1.02, 0.50), (1.08, 0.56), (1.16, 0.60)], O, col, mats['core'], ellipse=False)
-    hub_wall = rev_surface('hubwall', [(1.16, 0.40), (1.40, 0.52)], O, col, mats['engine_inner'], ellipse=False, flip=True)
+    # the core inlet behind the blade roots: hub and splitter side meet, no view into the hollow core
+    hub_wall = rev_surface('hubwall', [(1.16, 0.40), (1.40, 0.52)], O, col, mats['engine_inner'], ellipse=False)
+    core_in = rev_surface('core_in', [(1.02, 0.50), (1.40, 0.52)], O, col, mats['engine_inner'], ellipse=False, n=geo.NS(48, 12),
+                          flip=True)
     cascade = cascade_ring(O, col, mats['cascade']) if geo.DETAIL > 0.6 else None
     py = pylon(side, col, mats['pylon'])
     strake = nacelle_strake(side, O, col, mats['nacelle'])
-    nac = geo.join([lip, cowl, inlet, duct, core, noz, nozi, plug, ogv, splitter, hub_wall, cascade, py, strake],
+    nac = geo.join([lip, cowl, inlet, duct, core, noz, nozi, plug, ogv, splitter, hub_wall, core_in, cascade, py, strake],
                    f'nacelle_{idx}')
     # thrust reverser translating sleeve (outer + inner skin)
     so = rev_surface('sleeve_o', SLEEVE_OUT, O, col, mats['nacelle'])
