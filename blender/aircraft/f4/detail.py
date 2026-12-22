@@ -186,12 +186,12 @@ def hook():
     out = MD(name='ctl_hook')
     out.add(cylinder(p - [0, .062, 0], p + [0, .062, 0], .046, n=16), 'metal')
     out.add(tube([p, p + d * .25], .050, 12), 'metal')
-    out.add(tube([p + d * .22, p + d * .9, q], .037, 12), 'hook')
+    out.add(tube([p + d * .22, p + d * .9, q + d * .035], .037, 12), 'hook')
     ring = [q + d * .10 + d * .070 * math.cos(a) + np.array([0, .052 * math.sin(a), 0]) for a in np.linspace(0, 2 * math.pi, 15)]
     out.add(tube(ring, .020, 8), 'hook')
-    tip = q + d * .17
-    shoe = [tip - n * .015, tip + d * .055 - n * .035, tip + d * .070 - n * .100, tip + d * .035 - n * .135, tip + d * .020 - n * .090, tip - d * .02 - n * .045]
-    out.add(box_poly_extrude([(v[0], v[2]) for v in shoe], -.034, .034, axis='y'), 'metal')
+    tip = q + d * .17                                          # the shoe grips the far side of the eye
+    shoe = [tip - d * .024 + n * .024, tip + d * .046 + n * .022, tip + d * .070 - n * .030, tip + d * .072 - n * .100, tip + d * .035 - n * .135, tip + d * .020 - n * .090, tip - d * .026 - n * .030]
+    out.add(box_poly_extrude([(v[0], v[2]) for v in shoe], -.036, .036, axis='y'), 'hook')
     return out, dict(o=p, ax=(0, 1, 0), open_angle=51 * D2R)
 
 
@@ -222,7 +222,7 @@ def tail_cone():
     for a in np.linspace(0, 88, 7) * D2R:
         k = math.cos(a) * (1 - .06 * math.sin(a))
         rows.append(CHUTE_C + (ring - CHUTE_C) * [1, k, k] + [.30 * math.sin(a), 0, 0])
-    out = G.outward(grid(np.array(rows), wrap=True, cap1=True), lambda m: CHUTE_C).set_mat('metal')
+    out = G.outward(grid(np.array(rows), wrap=True, cap1=True), lambda m: CHUTE_C).set_mat('skin')          # painted like the fuselage (77-0286, 77-0288)
     inn = [CHUTE_C + (r - CHUTE_C) * [.93, .93, .93] for r in rows]
     out.add(G.outward(grid(np.array(inn), wrap=True, cap1=True), lambda m: CHUTE_C).flipped(), 'dark')
     out.add(grid(np.array([rows[0], inn[0]]), wrap=True), 'metal')
@@ -415,9 +415,12 @@ def strips():
     """Electroluminescent formation strips: nose, rear fuselage, fin, wing tips (own node, glows at night)."""
     out = MD(name='strips')
     r = MD()
-    for s0, s1, z in ((3.56, 4.40, 1.745), (8.00, 8.86, 2.285)):
-        rows = [[(s, side_y(s, z + d) + .0025, z + d) for d in (-.029, .029)] for s in np.linspace(s0, s1, 7)]
-        r.add(G.outward(grid(np.array(rows)), lambda m: m * [1, .5, 1]))
+    # three lamps in a row each, places from the rectified photograph of 77-0296
+    for s0, s1, z, h in ((3.595, 4.470, 1.735, .021), (8.00, 8.93, 2.287, .027)):
+        w = (s1 - s0) / 3
+        for k in range(3):
+            rows = [[(s, side_y(s, z + d) + .0025, z + d) for d in (-h, h)] for s in np.linspace(s0 + k * w + .004, s0 + (k + 1) * w - .004, 3)]
+            r.add(G.outward(grid(np.array(rows)), lambda m: m * [1, .5, 1]))
     a, b = np.array([15.98, 3.765]), np.array([17.12, 4.455])
     d = (b - a) / np.linalg.norm(b - a)
     e = np.array([-d[1], d[0]]) * .032
@@ -462,11 +465,14 @@ def lamps():
 
 
 def fin_fittings():
-    """Forked ram-air probe on the leading edge, cooling intake at the root of the fin, dump mast."""
+    """Forked ram-air probe on the leading edge, cooling intake at the root of the fin, dump mast; the probe on the nose."""
     out = MD(name='fin_fittings')
     for sg in (-1, 1):
         out.add(tube([(15.28, sg * .010, 4.105), (15.18, sg * .028, 4.12), (14.98, sg * .030, 4.12)], .010, 8), 'metal')
     out.add(tube([(15.36, 0, 4.09), (15.26, 0, 4.108)], .020, 8), 'metal')
+    y = side_y(2.90, 1.96)                                       # angle-of-attack probe, right side only (77-0288, 73-1046)
+    ax = np.array([-.22, .97, .06]) / np.linalg.norm([-.22, .97, .06])
+    out.add(revolve([(-.006, .034), (.004, .034), (.006, .017), (.075, .0125), (.112, .0045), (.114, .001)], (2.90, y, 1.96), axis=ax, n=14, close0=False), 'metal')
     P = [(16.90, .035), (18.42, .045), (18.47, .060), (18.60, .115)]
     poly = [(s, w) for s, w in P] + [(s, -w) for s, w in P[::-1]]
     out.add(box_poly_extrude(poly, 3.112, 3.166, axis='z'), 'skin')
@@ -490,6 +496,7 @@ def build(wing, hull):
     P['ctl_hook'], N['ctl_hook'] = hook()
     P['chute_door'], N['chute_door'], w = tail_cone()
     P['chute'], N['chute'] = chute()
+    assert hull.verts[:, 0].max() < 18.25, 'the fuselage ends where the parachute door begins: two caps in one place flicker'
     hull.add(w)
     P['fuselage'] = hull
     P['keel'] = keel()

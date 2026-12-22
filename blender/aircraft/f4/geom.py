@@ -309,13 +309,7 @@ def centre_fuselage():
         r = np.column_stack([np.full(len(h), s), h])
         rows.append(np.concatenate([r, r[:-1][::-1] * [1, -1, 1]]))
     out.add(_strip(rows, 'under', _axis(2.75)), 'metal')
-    # tail cone cap: the brake-parachute door
-    h = np.concatenate([uni_half(18.2)[:EDGE + 1], und_half(18.2)[1:]])
-    ring, c, rows = _ring(h, 18.2), np.array([18.2, 0, 2.86]), []
-    for a in np.linspace(0, 88, 8) * D2R:
-        k = math.cos(a) * (1 - .06 * math.sin(a))
-        rows.append(c + (ring - c) * [1, k, k] + [.30 * math.sin(a), 0, 0])
-    out.add(outward(grid(np.array(rows), wrap=True, cap1=True), lambda m: c), 'metal')
+    # (the end stays open: the brake-parachute door closes it, detail.py tail_cone())
     return out
 
 
@@ -693,17 +687,6 @@ def fin_parts():
     fx.add(outward(loft_closed([fin_loop(z, None, None, 34) for z in (RUD_Z1, 4.72, 4.78, 4.84, 4.89, 4.93, 4.96, 4.975)]), ref))
     rud = outward(loft_closed([fin_loop(z, rudder_s, None, 9, g=.006) for z in np.linspace(RUD_Z0 + .006, RUD_Z1 - .006, 7)]), ref)
     return {'fin': fx.set_mat('skin'), 'rudder': rud.set_mat('skin')}
-
-
-def tail_details():
-    """Fuel-dump mast above the tail cone, arresting hook under the keel."""
-    out = MD(name='tail_details')
-    P = [(16.90, .035), (18.42, .045), (18.47, .060), (18.60, .115)]
-    poly = [(s, w) for s, w in P] + [(s, -w) for s, w in P[::-1]]
-    out.add(box_poly_extrude(poly, 3.112, 3.166, axis='z'), 'skin')
-    out.add(tube([(14.55, 0, 1.560), (15.0, 0, 1.675), (15.6, 0, 1.880), (16.45, 0, 2.140)], .052, 10), 'dark')
-    out.add(tube([(16.40, 0, 2.15), (16.55, 0, 2.17), (16.56, 0, 2.06), (16.50, 0, 2.00)], .022, 8), 'dark')
-    return out
 
 
 # ----------------------------------------------------------------------------------------------------------------------

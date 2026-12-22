@@ -25,7 +25,7 @@ CAM = json.load(open(os.path.join(HERE, 'camera.json')))
 REF = os.path.join(REPO, 'renders', 'ref', 'f4')
 FONT = '/System/Library/Fonts/Supplemental/Arial.ttf'
 GROUPS = {
-    'body': ((255, 60, 60), ('fuselage', 'fuselage_fwd', 'gun_fairing', 'nose_scoop', 'tail_details', 'pitot', 'canopy_mid', 'canopy_aft')),
+    'body': ((255, 60, 60), ('fuselage', 'fuselage_fwd', 'gun_fairing', 'nose_scoop', 'pitot', 'canopy_mid', 'canopy_aft')),
     'intake': ((255, 170, 0), ('intake',)),
     'canopy': ((0, 220, 255), ('windscreen_glass', 'canopy_glass', 'canopy_rear_glass')),
     'wing': ((60, 255, 60), ('wing', 'ctl_slat_1', 'ctl_slat_2', 'ctl_flap', 'ctl_aileron')),
