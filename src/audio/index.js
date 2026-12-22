@@ -1452,6 +1452,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
 
     // --- layers
+    if (I.teleport) I.boomIn = I.fuelFlow = false;
     if (I.teleport || I.held || !I.P || s.dead) {
       if (I.teleport || I.held || !I.P || (s.dead && !I.P.dead)) {
         clearMechanics(I);
