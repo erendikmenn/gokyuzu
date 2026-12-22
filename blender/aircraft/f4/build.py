@@ -8,6 +8,7 @@ Stages so far:
   --pose      with --preview: up, half, open (everything moved to its stop), down
   --bake      unwrap and bake the atlas (skipped when the geometry has not changed; --force)
   --export    f4.glb; --lod  f4_lod.glb (both need textures.py after the bake)
+  --cockpit   f4_cockpit.glb (cockpit.py; needs cockpit_art.py)
 Wrap every run in a time limit: perl -e 'alarm 1800; exec @ARGV' Blender -b -P ...
 """
 import os
@@ -17,7 +18,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'common'))
-for m in ('geom', 'mesh', 'bpyutil', 'gear', 'detail', 'aircrew', 'airframe', 'skin'):
+for m in ('geom', 'mesh', 'bpyutil', 'gear', 'detail', 'aircrew', 'airframe', 'skin', 'cockpit_layout', 'cockpit'):
     sys.modules.pop(m, None)
 
 import bpy  # noqa: E402
@@ -132,7 +133,7 @@ def preview(o):
 GROUPS = {
     'airframe': ('fuselage', 'wing_R', 'wing_L', 'fin', 'gun_fairing', 'nose_scoop', 'engine_bay', 'keel', 'fin_fittings', 'pitot', 'canopy_mid', 'canopy_aft', 'windscreen',
                  'well_main_R', 'well_main_L', 'well_nose', 'nozzle_fix_1', 'nozzle_fix_2', 'slat_fairings_R', 'slat_fairings_L'),
-    'stores': ('centre_tank', 'wing_tank_R', 'wing_tank_L', 'inner_pylon_R', 'inner_pylon_L'),
+    'stores': ('wing_tank_R', 'wing_tank_L', 'inner_pylon_R', 'inner_pylon_L'),
     'chaff': ('chaff_R', 'chaff_L'),
     'lenses': ('lens_red', 'lens_green', 'lens_white'),
 }
@@ -224,3 +225,6 @@ if __name__ == '__main__':
     if 'lod' in o:
         util.reset_scene()
         export_lod(os.path.join(A, 'f4_lod.glb'))
+    if 'cockpit' in o:
+        import cockpit
+        cockpit.build(os.path.join(A, 'f4_cockpit.glb'))

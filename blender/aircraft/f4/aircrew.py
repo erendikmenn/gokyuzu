@@ -1,6 +1,7 @@
 """Crew, ejection seats and the two cockpits as they are seen from outside and over the shoulder (body frame, see geom.py).
 
-Eye points: docs/aircraft/f4-veri.md section 3 (front 4.61 / 3.08, rear 6.08 / 3.20). Seat: Martin-Baker Mk 7 (T.O. 1F-4E-1
+Eye points: stations from docs/aircraft/f4-veri.md section 3; heights from the helmets in the side photographs yil60_L and
+panterler_L (helmet top 0.33 to 0.35 m over the front sill, 0.23 m over the rear one: both clear of the canopy). Seat: Martin-Baker Mk 7 (T.O. 1F-4E-1
 figure 1-47): drogue and parachute box above the head with two striped face-curtain handles, side beams with the gun,
 folded harness. The front cockpit of the pilot's own view is cockpit.py; here it is a light stand-in with the same places.
 """
@@ -10,7 +11,7 @@ import numpy as np
 import geom as G
 from mesh import MD, box, box_poly_extrude, cylinder, grid, loft_closed, revolve, shell, tube
 
-EYE = {'front': np.array([4.61, 0, 3.079]), 'rear': np.array([6.08, 0, 3.205])}
+EYE = {'front': np.array([4.61, 0, 2.985]), 'rear': np.array([6.08, 0, 3.180])}
 FLOOR = 1.985
 
 
@@ -91,7 +92,8 @@ def figure(e, stick, throttle, turn=0.0, nod=0.0):
     """Seated crew member; stick and throttle: where the right and the left hand are."""
     out = helmet(e, turn, nod)
     out.name = 'pilot'
-    at = lambda x, z: (e[0] + x, e[2] + z)
+    up = lambda z: float(np.interp(z, [-.86, -.40, -.235, -.165, -.10], [-.86, -.355, -.195, -.138, -.09]))      # shoulders close under the helmet
+    at = lambda x, z: (e[0] + x, e[2] + up(z))
     rows = []
     for x, z, w, d in ((.10, -.86, .175, .130), (.105, -.78, .185, .140), (.105, -.66, .165, .128), (.105, -.52, .175, .130), (.115, -.40, .200, .130),
                        (.125, -.30, .215, .118), (.130, -.235, .190, .098), (.125, -.195, .110, .080), (.110, -.165, .066, .066), (.100, -.10, .060, .062)):
@@ -101,17 +103,17 @@ def figure(e, stick, throttle, turn=0.0, nod=0.0):
     rows = [sect(*at(x, z), w, d, 22) for x, z, w, d in ((.100, -.60, .180, .142), (.100, -.50, .186, .148), (.108, -.38, .206, .146), (.118, -.30, .190, .134))]
     out.add(G.outward(grid(np.array(rows), wrap=True), lambda m: np.array([e[0] + .11, 0, m[2]])), 'vest')
     for sg in (-1, 1):
-        out.add(taper([(e[0] - .030, sg * .070, e[2] - .42), (e[0] - .005, sg * .085, e[2] - .30), (e[0] + .07, sg * .095, e[2] - .215), (e[0] + .15, sg * .080, e[2] - .195)], [.026, .034, .034, .026], 8), 'vest')
+        out.add(taper([(e[0] - .030, sg * .070, e[2] + up(-.42)), (e[0] - .005, sg * .085, e[2] + up(-.30)), (e[0] + .07, sg * .095, e[2] + up(-.215)), (e[0] + .15, sg * .080, e[2] + up(-.195))], [.026, .034, .034, .026], 8), 'vest')
         for z, y in ((-.47, .085), (-.55, .08)):                     # pockets
-            out.add(box((e[0] - .045, sg * y, e[2] + z), (.035, .085, .065)), 'vest')
+            out.add(box((e[0] - .045, sg * y, e[2] + up(z)), (.035, .085, .065)), 'vest')
         # harness: shoulder straps to the seat, lap belt
-        st = [(e[0] - .050, sg * .055, e[2] - .52), (e[0] - .040, sg * .065, e[2] - .38), (e[0] + .02, sg * .085, e[2] - .235), (e[0] + .12, sg * .085, e[2] - .185), (e[0] + .23, sg * .070, e[2] - .16)]
+        st = [(e[0] - .050, sg * .055, e[2] + up(-.52)), (e[0] - .040, sg * .065, e[2] + up(-.38)), (e[0] + .02, sg * .085, e[2] + up(-.235)), (e[0] + .12, sg * .085, e[2] + up(-.185)), (e[0] + .23, sg * .070, e[2] + up(-.16))]
         out.add(strap(st, .042, 'strap'))
-        out.add(strap([(e[0] + .10, sg * .20, e[2] - .80), (e[0] - .02, sg * .155, e[2] - .74), (e[0] - .055, sg * .05, e[2] - .725)], .045, 'strap'))
-    out.add(cylinder((e[0] - .045, 0, e[2] - .725), (e[0] - .075, 0, e[2] - .725), .030, n=12), 'metal')
+        out.add(strap([(e[0] + .10, sg * .20, e[2] + up(-.80)), (e[0] - .02, sg * .155, e[2] + up(-.74)), (e[0] - .055, sg * .05, e[2] + up(-.725))], .045, 'strap'))
+    out.add(cylinder((e[0] - .045, 0, e[2] + up(-.725)), (e[0] - .075, 0, e[2] + up(-.725)), .030, n=12), 'metal')
     # arms
     for sg, hand in ((1, np.asarray(stick, float)), (-1, np.asarray(throttle, float))):
-        sh = np.array([e[0] + .125, sg * .195, e[2] - .275])
+        sh = np.array([e[0] + .125, sg * .195, e[2] - .235])
         w = hand + [.075, sg * .012, -.012]
         L1, L2 = .30, .27
         d = w - sh
@@ -127,7 +129,7 @@ def figure(e, stick, throttle, turn=0.0, nod=0.0):
         out.add(taper([hand + [.02, -sg * .035, .02], hand + [-.015, -sg * .030, .042]], [.014, .011], 7), 'glove')
     # legs
     for sg in (-1, 1):
-        hip, knee, ank = np.array([e[0] + .06, sg * .095, e[2] - .80]), np.array([e[0] - .40, sg * .165, e[2] - .665]), np.array([e[0] - .70, sg * .125, FLOOR + .105 + (e[2] - EYE['front'][2])])
+        hip, knee, ank = np.array([e[0] + .06, sg * .095, e[2] - .80]), np.array([e[0] - .40, sg * .165, e[2] - .665]), np.array([e[0] - .70, sg * .125, FLOOR + .105 + (.20 if e[2] > 3.1 else 0)])
         out.add(taper([hip, hip * .5 + knee * .5 + [0, 0, .012], knee, knee * .45 + ank * .55, ank], [.092, .086, .066, .058, .045], 12), 'suit')
         out.add(box((e[0] - .19, sg * .145, e[2] - .650), (.17, .115, .012)), 'white' if sg < 0 else 'suit')       # kneeboard
         out.add(taper([ank + [0, 0, .06], ank + [.004, 0, -.02], ank + [-.02, 0, -.055], ank + [-.13, 0, -.045], ank + [-.175, 0, -.040]], [.052, .052, .055, .046, .030], 10), 'boot')
@@ -156,7 +158,7 @@ def seat(e):
     lean = lambda h: .245 + (h + .85) * .10                       # the beams lean back 6 degrees
     # two beams with the drogue gun and the rocket pack tubes
     for sg in (-1, 1):
-        a, b = np.array([s + lean(-.95), sg * .165, z - .95]), np.array([s + lean(.16), sg * .165, z + .16 if z < 3.1 else z + .10])
+        a, b = np.array([s + lean(-.95), sg * .165, z - .95]), np.array([s + lean(.16), sg * .165, z + (.16 if z < 3.1 else .10)])
         out.add(taper([a, b], [.032, .030], 8), 'seat')
         out.add(cylinder((s + .20, sg * .222, z - .60), (s + .27, sg * .222, z - .02), .026, n=12), 'metal')
         out.add(box((s + .10, sg * .235, z - .83), (.40, .026, .17)), 'seat')
@@ -243,8 +245,8 @@ def coaming(s0, s1, z0, z1, w, face):
     return out
 
 
-STICK = {'front': (4.245, 2.445), 'rear': (5.735, 2.56)}
-THROTTLE = {'front': (4.33, 2.505), 'rear': (5.80, 2.62)}
+STICK = {'front': (4.245, 2.40), 'rear': (5.735, 2.56)}
+THROTTLE = {'front': (4.33, 2.490), 'rear': (5.80, 2.62)}
 
 
 def levers(where):
@@ -273,10 +275,11 @@ def front():
     for y, z, r in ((-.055, 2.60, .045), (.055, 2.60, .045), (0, 2.49, .055), (-.075, 2.42, .030), (.075, 2.42, .030), (0, 2.38, .035)):
         out.add(cylinder((3.963, y, z), (3.976, y, z), r, n=16), 'metal')
         out.add(cylinder((3.976, y, z), (3.978, y, z), r * .86, n=16), 'glassdark')
-    # head-up display: body, two side plates
-    out.add(box((3.86, 0, 2.800), (.22, .15, .06)), 'black')
+    # head-up display: body, side plates of the slanted glass, control panel below (places: cockpit.py)
+    out.add(box((3.88, 0, 2.775), (.26, .15, .05)), 'black')
+    out.add(box((4.00, 0, 2.735), (.05, .17, .115)), 'metal')
     for sg in (-1, 1):
-        out.add(box_poly_extrude([(3.80, 2.82), (3.93, 2.82), (3.90, 2.965), (3.86, 2.965)], sg * .086 - .003, sg * .086 + .003, axis='y'), 'black')
+        out.add(box_poly_extrude([(3.84, 2.79), (3.93, 2.79), (4.085, 2.985), (4.06, 3.000)], sg * .090 - .003, sg * .090 + .003, axis='y'), 'black')
     out.add(levers('front')).add(seat(e))
     # turtle deck behind the seat with the pipes of the canopy jettison system
     out.add(box((5.18, 0, 2.62), (.10, .50, .50)), 'cockpit')

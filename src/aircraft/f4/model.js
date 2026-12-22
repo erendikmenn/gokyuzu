@@ -7,11 +7,14 @@ import * as THREE from 'three';
 import { exhaust } from '../airshow-rig.js';
 import { singlePassFlatGlass } from '../glass.js';
 import { stowedParts } from '../stowed.js';
+import { livingCockpit } from './cockpit.js';
 
 const ROOT = new URL('../../../', import.meta.url).href;
 export const model = {
   url: ROOT + 'assets/aircraft/f4/f4.glb',
   lodUrl: ROOT + 'assets/aircraft/f4/f4_lod.glb',
+  cockpitUrl: ROOT + 'assets/aircraft/f4/f4_cockpit.glb',      // front cockpit, in the exterior's frame
+  displays: { screen_hud: 'f4.hud', screen_mfd_L: 'f4.mfd', screen_rwr: 'f4.rwr', screen_instruments: 'f4.instruments' },
   thumbnail: ROOT + 'renders/aircraft/f4/thumb.jpg',
   liveriesUrl: ROOT + 'assets/aircraft/f4/liveries.json',
 };
@@ -290,7 +293,7 @@ export function createRig(scene) {
     const L = v.lights ?? {}, down = g > .95;
     for (const s of steady) s.visible = !!L.nav;
     for (const m of nav) m.emissiveIntensity = L.nav ? 3 : 0;
-    if (formation) formation.emissiveIntensity = L.nav ? .32 : 0;
+    if (formation) formation.emissiveIntensity = L.nav ? .13 : 0;
     if (beacon) beacon.visible = !!L.beacon && t % 1.0 < .12;
     const bright = down && !!L.landing, low = down && !!L.taxi;
     beam.intensity = bright ? 800 : low ? 260 : 0;
@@ -298,14 +301,33 @@ export function createRig(scene) {
     if (taxi) taxi.visible = low;
     if (lamp) lamp.emissiveIntensity = bright || low ? 6 : 0;
     for (const m of glass) m.castShadow = false;              // (the host turns shadows on for every mesh)
+    if (st.view === 'cockpit') cabin?.update(dt, v, st.chute === 1);
+  }
+
+  // ---- the front cockpit: a light one belongs to the exterior, the full one comes in its own file
+  let cabin = null, interior = null;
+  function applyView() {
+    const inside = st.view === 'cockpit';
+    if (nodes.pilot) nodes.pilot.visible = !inside;            // the figure would enclose the camera
+    if (interior) interior.visible = inside;
+    if (nodes.interior_lite) nodes.interior_lite.visible = !(inside && interior);
+  }
+  function attachCockpit(file) {
+    if (!file) return;
+    interior = file.getObjectByName('interior') ?? file;
+    scene.add(file);
+    singlePassFlatGlass(file);
+    cabin = livingCockpit(interior);
+    cabin.parts?.update(true);
+    Object.assign(rig.screens, cabin.screens);
+    file.traverse((o) => { if (o.isMesh && [].concat(o.material).some((m) => m.transparent)) glass.push(o); });
+    rig.cockpitReady = true;
+    applyView();
   }
 
   const rig = {
-    object, eye, contacts, screens: {}, bounds, nodes, stowed: [stowed], hook, update, cockpitReady: true,
-    setView(view) {
-      st.view = view;
-      if (nodes.pilot) nodes.pilot.visible = view !== 'cockpit';
-    },
+    object, eye, contacts, screens: {}, bounds, nodes, stowed: [stowed], hook, update, attachCockpit, cockpitReady: false,
+    setView(view) { st.view = view; applyView(); },
   };
   update(0, { gear: 1, engines: [{}, {}], lights: {} });
   return rig;

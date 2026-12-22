@@ -1,6 +1,6 @@
 // Pictures of the F-4 (or, for comparison, another aircraft) in the running game, camera placed in metres in the aircraft's
 // frame, moving parts set by hand. One page load for all views.
-//   node tools/assets/f4/shots.mjs --out <dir> [--views front34,rear34 | all] [--aircraft f4] [--livery id] [--night] [--extra '&k=v'] [--w 1600 --h 900]
+//   node tools/assets/f4/shots.mjs --out <dir> [--views front34,rear34 | all] [--aircraft f4] [--livery id] [--night] [--turn degrees] [--extra '&k=v'] [--w 1600 --h 900]
 import path from 'node:path';
 import fs from 'node:fs';
 import { launch, openGame, sleep, arg, flag } from '../../perf/lib.mjs';
@@ -23,7 +23,17 @@ export const VIEWS = {
   dirty: { at: [-9, 5, 11], look: [0, .2, 1], fov: 48, v: dirty },
   skin10: { at: [-9.5, 1.6, -1.5], look: [0, .4, -1.2], fov: 38 },
   wing: { at: [-5.5, 3.2, 5.5], look: [-2.6, -.3, 1.2], fov: 46, v: up },
+  kc_skin10: { kc: 1, at: [-11.5, 1.2, -6], look: [0, .6, -5.5], fov: 38 },
+  kc_chase: { kc: 1, at: [-22, 6, 22], look: [0, 1, 0], fov: 50 },
+  f4_chase: { at: [-13, 4.5, 16], look: [0, .6, 0], fov: 50, v: up },
   fin: { at: [-6.5, 2.2, 8.5], look: [0, 1.7, 7], fov: 46 },
+  // from the pilot's eye: yaw and pitch in degrees, + = right, up
+  eye: { eye: [0, 0], fov: 100, v: { ...up, aileron: .3, elevator: .2, engines: [{ n1: .9, throttle: .8, afterburner: 0 }, { n1: .9, throttle: .8, afterburner: 0 }] } },
+  eye_down: { eye: [0, -38], fov: 90 },
+  eye_left: { eye: [-55, -42], fov: 80 },
+  eye_right: { eye: [55, -42], fov: 80 },
+  eye_panel: { eye: [0, -34], fov: 52 },
+  eye_back: { eye: [155, -8], fov: 90 },
 };
 
 async function main() {
@@ -38,13 +48,25 @@ async function main() {
       extra: `${map}${livery ? `&livery=${livery}` : ''}&telemetry=0${arg('--extra', '')}` });
     await page.addStyleTag({ content: '#hud, #ui { display: none !important; }' });
     await page.waitForFunction(() => !window.__game.rig.object.userData.lod && !document.querySelector('.loading'), null, { timeout: 60000 });
+    if (names.some((n) => VIEWS[n].eye) && id === 'f4') await page.waitForFunction(() => window.__game.rig.cockpitReady, null, { timeout: 60000 });
     await sleep(+arg('--wait', 4000));
+    if (flag('--kc135')) await page.evaluate(async () => {     // the tanker's skin is the bar: same place, same light, 60 m to the right
+      const g = window.__game, { loadTanker } = await import('/src/refuel/kc135-rig.js'), { createAssetLoader } = await import('/src/core/assets.js');
+      const t = await loadTanker(createAssetLoader(g.renderer)), o = t.object ?? t.root ?? t;
+      g.scene.add(o);
+      o.position.copy(g.rig.object.localToWorld(new g.camera.position.constructor(60, 4, 0)));
+      o.quaternion.copy(g.rig.object.quaternion);
+      g.__tanker = o;
+    });
     for (const n of names) {
       const view = VIEWS[n];
-      await page.evaluate((view) => {
-        const g = window.__game, c = g.camera, o = g.rig.object, cr = g.cameraRig;
+      await page.evaluate(([view, turn]) => {
+        const g = window.__game, c = g.camera, cr = g.cameraRig;
+        let o = g.rig.object;
         g.paused = true;
+        if (turn && !g.__turned) { g.__turned = true; o.rotateY(turn * Math.PI / 180); g.flight.quaternion.copy(o.quaternion); }     // the sun on the side one wants
         cr.update = () => {};
+        if (view.kc) { o = g.__tanker; o.children[0].visible = true; o.children[1].visible = false; }
         const V = c.position.constructor, base = g.flight.getVisualState ? structuredClone(g.flight.getVisualState()) : {};
         const own = Object.getPrototypeOf(g.rig).update ?? (g.rig.__own ??= g.rig.update);
         const v = { ...base, onGround: true, gear: 1, ...view.v };
@@ -52,12 +74,20 @@ async function main() {
         for (let i = 0; i < 90; i++) g.rig.update();
         o.updateMatrixWorld(true);
         c.up.set(0, 1, 0);
-        c.position.copy(o.localToWorld(new V(...view.at)));
+        const setView = (g.rig.__setView ??= g.rig.setView);
+        g.rig.setView = () => {};                                // (the game would turn it back to the view of its own camera)
+        setView.call(g.rig, view.eye ? 'cockpit' : 'exterior');
+        const at = view.eye ? g.rig.eye.pilot.clone() : new V(...view.at);
+        const look = view.eye ? at.clone().add(new V(0, 0, -1).applyAxisAngle(new V(1, 0, 0), view.eye[1] * Math.PI / 180).applyAxisAngle(new V(0, 1, 0), -view.eye[0] * Math.PI / 180)) : new V(...view.look);
+        g.rig.update();
+        o.updateMatrixWorld(true);
+        c.position.copy(o.localToWorld(at));
         c.fov = view.fov;
-        c.lookAt(o.localToWorld(new V(...view.look)));
+        c.near = view.eye ? .04 : .5;
+        c.lookAt(o.localToWorld(look));
         c.updateProjectionMatrix();
         c.updateMatrixWorld();
-      }, view);
+      }, [view, +arg('--turn', 0)]);
       await sleep(+arg('--settle', 500));
       await page.screenshot({ path: path.join(out, `${tag}_${n}.jpg`), quality: 92, type: 'jpeg' });
     }

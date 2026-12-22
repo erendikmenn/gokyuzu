@@ -8,18 +8,20 @@ import spec from '../src/aircraft/f4/spec.js';
 
 const file = new URL('../assets/aircraft/f4/f4.glb', import.meta.url);
 if (!fs.existsSync(file)) { console.log('SKIP F-4 rig: no assets/aircraft/f4'); process.exit(0); }
-const json = glbJson(fs.readFileSync(file));
-const list = json.nodes.map((n) => {
-  const o = new THREE.Group();
-  o.name = n.name;
-  if (n.translation) o.position.fromArray(n.translation);
-  if (n.rotation) o.quaternion.fromArray(n.rotation);
-  o.userData = n.extras ?? {};
-  return o;
-});
-json.nodes.forEach((n, i) => (n.children ?? []).forEach((c) => list[i].add(list[c])));
-const scene = new THREE.Group();
-for (const i of json.scenes[0].nodes) scene.add(list[i]);
+const tree = (url) => {
+  const json = glbJson(fs.readFileSync(url)), scene = new THREE.Group(), list = json.nodes.map((n) => {
+    const o = new THREE.Group();
+    o.name = n.name;
+    if (n.translation) o.position.fromArray(n.translation);
+    if (n.rotation) o.quaternion.fromArray(n.rotation);
+    o.userData = n.extras ?? {};
+    return o;
+  });
+  json.nodes.forEach((n, i) => (n.children ?? []).forEach((c) => list[i].add(list[c])));
+  for (const i of json.scenes[0].nodes) scene.add(list[i]);
+  return scene;
+};
+const scene = tree(file);
 const rig = createRig(scene), node = (n) => rig.nodes[n];
 const idle = { gear: 1, onGround: true, wheelSpeed: 0, gearCompression: [.35, .35, .35], engines: [{ throttle: 0 }, { throttle: 0 }], lights: {} };
 const go = (v, seconds = 0) => { for (let t = 0; t <= seconds; t += .05) rig.update(.05, { ...idle, ...v }); scene.updateMatrixWorld(true); };
@@ -73,4 +75,31 @@ go({ wheelSpeed: 75, engines: [{ throttle: 1 }, { throttle: 1 }] }, 2); assert.e
 let spots = 0; rig.object.traverse((o) => { if (o.isLight) spots++; });
 assert.equal(spots, 1);
 rig.setView('cockpit'); assert.equal(node('pilot').visible, false); assert.equal(node('pilot_rear').visible, true);
-console.log('PASS F-4 rig: controls, slats, gear links, brake chute, contacts');
+
+// the front cockpit comes in its own file: the simple one goes, the dials are put on its panels, the controls follow the pilot
+const cockpit = new URL('../assets/aircraft/f4/f4_cockpit.glb', import.meta.url);
+if (fs.existsSync(cockpit)) {
+  assert.equal(rig.cockpitReady, false);
+  assert.equal(node('interior_lite').visible, true, 'the simple cockpit until then');
+  const cabin = tree(cockpit), c = (n) => cabin.getObjectByName(n), tip = (n, x, y, z) => c(n).localToWorld(new THREE.Vector3(x, y, z));
+  rig.attachCockpit(cabin);
+  assert.equal(rig.cockpitReady, true);
+  assert.equal(node('interior_lite').visible, false);
+  assert.equal(rig.screens.screen_instruments.geometry.index.count, 6 * 16, 'sixteen dials');
+  const eye = rig.eye.pilot, face = rig.screens.screen_instruments.geometry.attributes, p = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < face.position.count; i++) {
+    p.fromBufferAttribute(face.position, i); n.fromBufferAttribute(face.normal, i);
+    assert.ok(n.dot(eye.clone().sub(p).normalize()) > .5 && p.distanceTo(eye) < 1.3, 'every dial faces the pilot');
+  }
+  const grip = () => tip('cockpit_stick', 0, .3, 0), lever = () => tip('cockpit_throttle', 0, .3, 0), knob = () => tip('cockpit_gear', 0, 0, .1);
+  const power = (k) => ({ engines: [{ throttle: k }, { throttle: k }] });
+  go({}); let was = grip();
+  go({ elevator: 1 }); assert.ok(grip().z - was.z > .03, 'nose up: the stick comes back');
+  go({ aileron: 1 }); assert.ok(grip().x - was.x > .03, 'roll right: the stick goes right');
+  go(power(0)); was = lever(); go(power(1)); assert.ok(was.z - lever().z > .08, 'full power: levers forward');
+  go({}); was = c('cockpit_pedal_R').position.z; go({ rudder: 1 }); assert.ok(c('cockpit_pedal_R').position.z < was - .03, 'right pedal goes forward');
+  go({}, 1); was = knob(); go(air, 1); assert.ok(knob().y - was.y > .04, 'gear up: the handle goes up');
+  rig.setView('chase');
+  assert.equal(node('interior_lite').visible, true); assert.equal(node('pilot').visible, true); assert.equal(c('interior').visible, false);
+}
+console.log('PASS F-4 rig: controls, slats, gear links, brake chute, contacts, cockpit');
