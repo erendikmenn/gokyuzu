@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
 import { rigidShadowProxies } from '../../core/shadow-proxy.js';
 import { cacheRigidParts } from '../static-parts.js';
-import { stowedParts, matName } from '../stowed.js';
+import { stowedParts } from '../stowed.js';
 import { bindArms } from '../cockpit-arms.js';
 import { batchParts, movingParts as crewAnd } from '../cockpit-parts.js';
 
@@ -146,30 +146,7 @@ function blurTexture() {
 // the belly's part of the strut door hangs folded against the leg with the gear down.
 const MAIN_FOLD = 75, STRUT_SHARE = 0.64, INNER_DOOR = 40;
 
-// Original full and phone GLBs have a shallow well liner. Match the newer
-// Blender export without changing the visible rim, doors or painted skin.
-function fitLegacyLiner(root) {
-  root.getObjectByName('fuselage')?.traverse((m) => {
-    if (!m.isMesh || matName(m) !== 'wheel_well') return;
-    const pos = m.geometry.getAttribute('position');
-    if (!pos) return;
-    let changed = false;
-    for (let i = 0; i < pos.count; i++) {
-      const nose = pos.getZ(i) < -10;
-      if (Math.abs(pos.getY(i) - (nose ? -0.55 : -0.35)) > 0.002) continue;
-      pos.setY(i, nose ? -0.40 : -0.25);
-      changed = true;
-    }
-    if (changed) {
-      pos.needsUpdate = true;
-      m.geometry.computeBoundingBox();
-      m.geometry.computeBoundingSphere();
-    }
-  });
-}
-
 export function createRig(gltfScene) {
-  fitLegacyLiner(gltfScene);
   const root = gltfScene || new THREE.Group();
   root.name = root.name || 'b737';
   root.updateMatrixWorld(true);
@@ -266,8 +243,6 @@ export function createRig(gltfScene) {
   // The closed nose bay covers both tyres. The outer main wheels remain
   // visible in the circular cut-outs under the fuselage.
   const bayGear = stowedParts(root, ['gear_nose']);
-  const sleeves = stowedParts(root, ['gear_main_L_piston', 'gear_main_R_piston'], (m) => /_piston$/.test(m.parent ? m.parent.name : '') && matName(m) === 'metal_dark');
-  sleeves.set(true);
   const wheels = [];
   for (const n of ['wheel_nose_L', 'wheel_nose_R']) { const p = pivot(n); if (p) wheels.push({ p, r: 0.343, a: 0 }); }
   for (const s of ['L', 'R']) for (const i of [1, 2]) { const p = pivot(`wheel_main_${s}_${i}`); if (p) wheels.push({ p, r: 0.565, a: 0 }); }
@@ -594,8 +569,8 @@ export function createRig(gltfScene) {
   // shadow casters: each rigid group (the airframe, every moving node's own parts, every part the rig shows and hides) casts
   // through one shadow-only proxy (../../core/shadow-proxy.js) instead of one draw per mesh and cascade; ?acshadow=0 keeps
   // every mesh casting (A/B). Built by the host once it has set the meshes' shadow flags (src/app/main.js setupShadows →
-  // rig.shadowProxies(); once, none while shadows are off). The piston sleeves are hidden for good: they cast nothing, and
-  // as members they would stand their group down for good; the gear hidden in the bay stands its group down while stowed.
+  // rig.shadowProxies(); once, none while shadows are off). The gear hidden in
+  // the bay stands its group down while stowed.
   function movingParts() {
     const moving = new Set([...Object.values(P), ...wheels.map(w => w.p), ...engines.flatMap(e => [e.fan, e.rev]),
       ...yokes.flatMap(y => [y.col, y.wheel]), ...Object.values(levers)].filter(Boolean).map(p => p.o));
@@ -610,7 +585,6 @@ export function createRig(gltfScene) {
   const deckShadows = flags.get('acshadow') !== '0' && flags.get('deckshadow') !== '0' && flags.get('shadows') !== '0';
   let shadowProxies = null, deckDone = false;
   if (flags.get('acshadow') !== '0') shadowProxies = () => {
-    for (const m of sleeves.meshes) m.castShadow = false;
     const moving = movingParts();
     // Low → High can be the first shadow pass, with the deck already in
     // the aircraft. Keep that subtree out of this airframe-only batch.
@@ -649,7 +623,7 @@ export function createRig(gltfScene) {
     setView,
     attachCockpit,
     cockpitReady: !!interior,
-    stowed: [bayGear, sleeves],   // (test hook)
+    stowed: [bayGear],   // (test hook)
   };
   update(0, { aileron: 0, elevator: 0, rudder: 0, flaps: 0, slats: 0, spoilers: 0, speedbrake: 0, gear: 1, gearCompression: [0.35, 0.35, 0.35], wheelSpeed: 0, engines: [{ n1: 0 }, { n1: 0 }], lights: {} });
   setView('exterior');
