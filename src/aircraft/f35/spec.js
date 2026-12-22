@@ -15,7 +15,7 @@ export default {
   structure: {
     ...singleJet.structure,
     tail: { z: 6.2, strikeDeg: 16.2 },
-    nose: { z: -8.14, height: 2.03 },
+    nose: { z: -8.02, height: 2.03 },
     belly: { z: 0, height: .98 },
     wingtip: { x: 5.346, z: 2.7, height: 1.99 },
     top: { z: 6.2, height: 4.38 },
