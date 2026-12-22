@@ -4,8 +4,11 @@
 // rest quaternion. Signs: positive rotation about local +X moves a trailing edge DOWN (surfaces aft of the hinge).
 import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
-import { stowedParts, matName } from '../stowed.js';
+import { stowedParts } from '../stowed.js';
+import { gearLinks } from './gear-links.js';
 import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
+import { livingCockpit } from './cockpit.js';
+import spec from './spec.js';
 
 // URLs are resolved relative to this module so that pages outside the repo root (dev/*.html) load the same files.
 const ROOT = new URL('../../../', import.meta.url).href;
@@ -200,6 +203,7 @@ function createAfterburner() {
 // ---------------------------------------------------------------------------------------------------------------------
 // Canopy glass: cheap premultiplied-alpha glass with a gold ITO reflection tint (avoids the transmission render pass,
 // which would re-render the whole city every frame).
+const GLASS = { outside: .26, inside: .035 };   // opacity (estimates, chosen by eye)
 function canopyGlassMaterial(src) {
   const m = new THREE.MeshPhysicalMaterial({
     name: 'canopy_glass_rt',
@@ -207,7 +211,7 @@ function canopyGlassMaterial(src) {
     metalness: 0.0,
     roughness: 0.035,
     transparent: true,
-    opacity: 0.26,
+    opacity: GLASS.outside,
     depthWrite: false,
     side: THREE.DoubleSide,
     specularColor: new THREE.Color(1.0, 0.80, 0.42),
@@ -316,7 +320,7 @@ export function createRig(gltfScene) {
     canopy: anim('canopy'),
   };
   const legs = ['gear_nose', 'gear_main_L', 'gear_main_R'].map(anim).filter(Boolean);
-  const braces = ['gear_brace_L', 'gear_brace_R'].map((n) => nodes[n]).filter(Boolean);   // fixed braces: hidden in transit
+  const links = gearLinks(nodes);           // folding braces and the nose strut, driven by the legs
   const twists = ['gear_nose_twist', 'gear_main_L_twist', 'gear_main_R_twist'].map(anim);
   const doors = [];
   for (const n of Object.keys(nodes)) if (n.startsWith('gear_door_')) doors.push(anim(n));
@@ -327,12 +331,11 @@ export function createRig(gltfScene) {
   ].filter((w) => w.a);
   const petals = [];
   for (const n of Object.keys(nodes)) if (n.startsWith('nozzle_petal_')) petals.push(anim(n));
-  // hidden while nothing outside can see them (../stowed.js): the retracted legs, wheels and pistons behind the shut doors
-  // (not the main legs' outer strut: it shows between the doors), and the well lining on the inside of the shut main doors
-  // (shut with the gear down too)
-  const bayGear = stowedParts(gltfScene, ['gear_nose', 'gear_main_L', 'gear_main_R'],
-    (m, leg) => !(leg !== 'gear_nose' && m.parent && m.parent.name === leg && matName(m) === 'gear_strut'));
-  const doorLining = stowedParts(gltfScene, ['gear_door_main_L', 'gear_door_main_R'], (m) => matName(m) === 'gear_well');
+  // hidden while nothing outside can see them (../stowed.js): the retracted legs, wheels and links behind the shut doors, the
+  // wells and the inside of the doors (tools/assets/f16/gear.mjs: the doors close the whole opening)
+  const bayGear = stowedParts(gltfScene, ['gear_nose', 'gear_main_L', 'gear_main_R', ...links.nodes.map((n) => n.name)]);
+  const doorLining = stowedParts(gltfScene, ['bay_wells', 'lining_main_L', 'lining_main_R', 'lining_nose']);
+  const brakeLining = stowedParts(gltfScene, ['trim_brake_L_upper', 'trim_brake_L_lower', 'trim_brake_R_upper', 'trim_brake_R_lower']);   // (shut speedbrakes)
 
   // ---- eye, contacts, bounds
   const wpos = (n) => { const o = nodes[n]; return o ? o.getWorldPosition(new THREE.Vector3()) : null; };
@@ -358,7 +361,7 @@ export function createRig(gltfScene) {
   const bounds = { length: size.z, span: size.x, height: size.y, radius: size.length() / 2 };
 
   // ---- materials: canopy glass replacement; lamp lens; formation lights
-  const glassMeshes = [];
+  const glassMeshes = [], glass = [];
   const navLensMats = [];
   let lensMat = null;
   const exteriorGlass = [];   // HUD rear plate: never casts shadows
@@ -371,7 +374,7 @@ export function createRig(gltfScene) {
       if (m.name === 'canopy_glass') {
         const g = canopyGlassMaterial(m);
         if (Array.isArray(o.material)) o.material[i] = g; else o.material = g;
-        glassMeshes.push(o);
+        glassMeshes.push(o); glass.push(g);
         o.renderOrder = 5;
       }
       if (m.name === 'lamp_lens') { lensMat = m; m.emissive = new THREE.Color(1, 0.95, 0.85); m.emissiveIntensity = 0; }
@@ -439,8 +442,8 @@ export function createRig(gltfScene) {
     // stabilators: nose-up -> TE up (negative); differential for roll
     setRot(S.stabR, clamp(-ele * 25 - ail * 5, -25, 25) * D2R);
     setRot(S.stabL, clamp(-ele * 25 + ail * 5, -25, 25) * D2R);
-    // rudder: yaw right -> TE right (negative about the up-pointing hinge)
-    setRot(S.rudder, -rud * 30 * D2R);
+    // rudder: yaw right -> TE right (positive about the up-pointing hinge)
+    setRot(S.rudder, rud * 30 * D2R);
     // leading-edge flaps: scheduled droop (slats if provided, else AoA / gear schedule)
     // the fixed-wing model provides the F-16 LEF schedule in v.slats (0..1 of 25 deg); fallback: AoA (rad) schedule
     const aoaDeg = (v.aoa ?? 0) * (180 / Math.PI);
@@ -450,6 +453,7 @@ export function createRig(gltfScene) {
     setRot(S.lefL, -st.lef * 25 * D2R);
     // speedbrakes
     const sb = clamp(v.speedbrake ?? 0, 0, 1) * ((v.gear ?? 0) > 0.5 ? 43 / 58 : 1);
+    brakeLining.set(sb <= 0);
     for (const a of speedbrakes) if (a) setRot(a, sb * (a.data.open_angle ?? 1));
     // canopy
     if (S.canopy) setRot(S.canopy, clamp(v.canopy ?? 0, 0, 1) * (S.canopy.data.open_angle ?? 0.66));
@@ -458,7 +462,7 @@ export function createRig(gltfScene) {
     const g = clamp(v.gear ?? 1, 0, 1);
     const retract = 1 - smooth(0.15, 0.85, g);
     for (const a of legs) setRot(a, (a.data.retract_angle ?? 0) * retract);
-    for (const b of braces) b.visible = retract < 0.02;
+    links.update();
     const comp = v.gearCompression || null;
     const steer = clamp(v.steer ?? 0, -1.3, 1.3) * (1 - retract);      // nose-wheel angle (rad, + = right)
     for (let i = 0; i < twists.length; i++) {
@@ -519,6 +523,8 @@ export function createRig(gltfScene) {
     if (lensMat) lensMat.emissiveIntensity = landOn || taxiOn ? 6 : 0;
     for (const m of navLensMats) m.emissiveIntensity = L.nav ? 3 : 0;
 
+    if (living && st.view === 'cockpit') living.update(dt, v);
+
     // shadows: glass & effects must never cast (the host enables castShadow on every mesh after createRig)
     for (const m of glassMeshes) if (m.castShadow) m.castShadow = false;
     for (const m of exteriorGlass) if (m.castShadow) m.castShadow = false;
@@ -528,15 +534,19 @@ export function createRig(gltfScene) {
   // ---- detailed cockpit (second GLB, root node 'interior', same frame as the exterior) + light stand-in
   let interior = nodes.interior || null;            // wave-5 GLBs carried the interior inside the exterior file
   const interiorLite = nodes.interior_lite || null;
-  let cockpitReady = !!interior && !interiorLite;
+  let cockpitReady = !!interior && !interiorLite, living = null;   // (living: the moving controls and the pilot's hands)
   function applyView() {
     const cockpit = st.view === 'cockpit';
-    // the pilot's head and torso would enclose the camera: hide them in the cockpit view (hands/knees stay visible)
-    if (nodes.pilot_helmet) nodes.pilot_helmet.visible = !cockpit;
     if (nodes.interior_lod) nodes.interior_lod.visible = false;
     const detailed = cockpit && cockpitReady && !!interior;
+    // the pilot's head and torso would enclose the camera: hide them in the cockpit view. The detailed cockpit has its own
+    // hands and legs (cockpit.js), so the whole figure goes; until it is there the knees stay in sight
+    if (nodes.pilot_helmet) nodes.pilot_helmet.visible = !cockpit;
+    if (nodes.pilot) nodes.pilot.visible = !(detailed && living);
     if (interior) interior.visible = detailed;
     if (interiorLite) interiorLite.visible = !detailed;
+    // the gold is a reflection for those outside; through it the pilot sees the colours of the world almost unchanged
+    for (const g of glass) { g.opacity = cockpit ? GLASS.inside : GLASS.outside; g.specularIntensity = cockpit ? .3 : 1; }
   }
   function setView(view) {
     if (view === st.view) return;
@@ -558,6 +568,7 @@ export function createRig(gltfScene) {
       if (!o.isMesh) return;
       for (const m of [].concat(o.material)) if (m && m.name === 'hud_glass') exteriorGlass.push(o);
     });
+    living = livingCockpit(root, spec.abDetent ?? 0.9);
     cockpitReady = true;
     rig.cockpitReady = true;
     applyView();
@@ -577,10 +588,10 @@ export function createRig(gltfScene) {
   // meshes' shadow flags (src/app/main.js setupShadows → rig.shadowProxies(); once, none while shadows are off)
   let shadowProxies = null;
   if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
-    const moving = new Set([...Object.values(S), ...legs, ...twists, ...doors, ...wheels.map((w) => w.a), ...petals].filter(Boolean).map((a) => a.node));
-    // (meshes hidden one by one: braces, stowed gear, door linings, need no group of their own: a group stands down while
-    // one of its meshes is hidden)
-    const toggles = new Set([nodes.pilot_helmet, interior, interiorLite, nodes.interior_lod].filter(Boolean));   // (interior: the live one, the cockpit's own once attached)
+    const moving = new Set([...Object.values(S), ...legs, ...twists, ...doors, ...wheels.map((w) => w.a), ...petals].filter(Boolean).map((a) => a.node).concat(links.nodes));
+    // (a group stands down while one of its meshes is hidden: the wells hang on the airframe itself and would take its proxy
+    // away for the whole flight with the gear up; stowed legs and linings hang on moving nodes and need no group of their own)
+    const toggles = new Set([nodes.pilot, nodes.pilot_helmet, interior, interiorLite, nodes.interior_lod, nodes.bay_wells].filter(Boolean));   // (interior: the live one, the cockpit's own once attached)
     const made = rigidShadowProxies(gltfScene, { moving, toggles });
     if (made.length) shadowProxies = null;
     return made;
@@ -590,7 +601,7 @@ export function createRig(gltfScene) {
   update(0, { gear: 1, engines: [{ n1: 0, afterburner: 0 }], lights: {} });
   applyView();
 
-  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining],
+  const rig = { object, eye, contacts, screens, bounds, update, setView, attachCockpit, cockpitReady, nodes, stowed: [bayGear, doorLining, brakeLining],
     shadowProxies: () => (shadowProxies ? shadowProxies() : []) };   // (stowed: test hook)
   return rig;
 }

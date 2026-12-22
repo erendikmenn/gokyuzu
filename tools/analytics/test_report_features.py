@@ -177,6 +177,11 @@ visitor = {'v': {'who': '', 'system': 'macOS'}}
 seen = [R.feature_flights({p: [(dt.datetime(2026, 12, 22, tzinfo=dt.timezone.utc), {'t': 'fly', 'ac': 'f4', 'lv': p, 'fu': 'r'}, 'v')]}, visitor)[0] for p in paints + ['yok']]
 check('F-4E 2020 paints: each its own row, an unknown one other', [(f['ac'], f['lv']) for f in seen] == [('f4', p) for p in paints] + [('f4', 'other')]
       and len({R.LIVERY_TR[p] for p in paints}) == 7, [f['lv'] for f in seen])
+# the F-16C's paints: each its own row
+paints16 = ['kaplan2016', 'ayyildiz', 'soloturkgri', 'gri', 'kaplan2014', 'kaplan2014mavi', 'atmaca']
+seen = [R.feature_flights({p: [(dt.datetime(2026, 12, 22, tzinfo=dt.timezone.utc), {'t': 'fly', 'ac': 'f16', 'lv': p, 'fu': 'r'}, 'v')]},
+                          {'v': {'who': '', 'system': 'macOS'}})[0]['lv'] for p in paints16]
+check('F-16C paints: each its own row', seen == paints16 and len({R.LIVERY_TR[p] for p in paints16}) == 7, seen)
 
 failed = 0
 print('\n=== analytics report: new-feature fields ' + '=' * 40)

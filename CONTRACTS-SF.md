@@ -494,9 +494,10 @@ Players keep files in their browser cache, so every asset URL carries a content 
   | `gate` | — | the start gate / "Safari'de aç" screen: `r` (reason: webgl2, memory, gpu, software, iab, iab-lost), `dev`, `iab`, `gpu`; `x` = try · safari · copy · copyfail · share |
   Existing: `takeoff`, `land` (`fpm`, `cl`, `tdz`, `st`), `crash`, `tut`, `share` (`id`, `via`), `failure`, `gfx`.
 - Flight summary fields (src/core/flight-stats.js, fed by main.js; added through `setEventExtras(type, fn, 'flight')`):
-  `fly`: `lv` livery, the id in the aircraft's liveries.json (`std` = standard paint, `soloturk`, `turkishstars`; F-4E 2020:
-  `panterler`, `50yil`, `ataturk`, `60yil`, `nato70`, `panter`, `kamuflaj`; the report counts an id missing from its
-  `LIVERY_TR` as `other`), `fu` fuel mode `r` real · `u` unlimited, `fm`
+  `fly`: `lv` livery, the id in the aircraft's liveries.json (`std` = standard paint, `soloturk`, `turkishstars`; F-16C:
+  `kaplan2016`, `ayyildiz`, `soloturkgri`, `gri`, `kaplan2014`, `kaplan2014mavi`, `atmaca`; F-4E 2020: `panterler`, `50yil`,
+  `ataturk`, `60yil`, `nato70`, `panter`, `kamuflaj`; the report counts an id missing from its `LIVERY_TR` as `other`),
+  `fu` fuel mode `r` real · `u` unlimited, `fm`
   flare mode `l` · `u` (fighters), `rs` = 1 on a flight resumed on a new page after a graphics failure (its take-off /
   landing / crash beacons are bound there too, tutorial.js track(); the report counts its outcomes, not a second
   flight, crashed flight, assisted-flight funnel row or hourly flight); `end`: `lv`, `fu`, `fm`, `rs`, `mi` = 1 on a

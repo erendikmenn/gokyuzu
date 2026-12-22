@@ -1003,8 +1003,21 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       });
       function sync() {
         const cur = liveryFor(a);
-        btns.forEach((b, i) => { const on = opts[i].id === cur; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
+        btns.forEach((b, i) => { const on = opts[i].id === cur; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; if (on) show(b); });
       }
+      /** The chosen paint in sight when the row is longer than its box: moves this row only (scrollIntoView would shift the menu's boxes too). */
+      function show(b) {
+        const g = group.getBoundingClientRect(), r = b.getBoundingClientRect();
+        if (r.left < g.left) group.scrollLeft -= g.left - r.left; else if (r.right > g.right) group.scrollLeft += r.right - g.right;
+      }
+      // a plain mouse wheel moves the row as well, while there is something left on that side; sideways scrolling and zooming stay the browser's
+      group.addEventListener('wheel', (e) => {
+        if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        const at = group.scrollLeft, end = group.scrollWidth - group.clientWidth;
+        if (e.deltaY > 0 ? at >= end - 1 : at <= 0) return;
+        e.preventDefault();
+        group.scrollLeft = at + e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? group.clientWidth : 1);
+      }, { passive: false });
       group.addEventListener('keydown', (e) => {   // radio-group arrows
         if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
         e.preventDefault(); e.stopPropagation();
