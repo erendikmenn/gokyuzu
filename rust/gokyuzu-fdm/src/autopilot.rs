@@ -46,6 +46,8 @@ pub struct RunwayEnd {
     pub backup: bool,
     /// tan of the end's glide slope (runwayEnds gsTan): the end's `glideslope` (deg) when a number in 2.5..4.5, else 3°
     pub gs_tan: f64,
+    /// rise per metre of the landing run (runwayEnds slope); 0 where the ends have no elevation of their own
+    pub slope: f64,
 }
 
 /// `runwayEnds(runways)` from the JSON data (airports → runways → ends). Also returns the names (for tests / tools).
@@ -57,6 +59,7 @@ pub fn runway_ends_from_json(runways: &Json) -> (Vec<RunwayEnd>, Vec<alloc::stri
             let ends = r.get("ends");
             let (a, bb) = (ends.at(0), ends.at(1));
             if !a.truthy() || !bb.truthy() { continue; }
+            let top = |e: &Json| e.f("endElevation").or(e.f("elevation")).or(r.f("elevation")).unwrap_or(f64::NAN);   // of the pavement's end
             for (e, o) in [(a, bb), (bb, a)] {
                 let crs = e.f_or("headingTrue", 0.0) * DEG;
                 let (dx, dz) = (m::sin(crs), -m::cos(crs));
@@ -70,8 +73,9 @@ pub fn runway_ends_from_json(runways: &Json) -> (Vec<RunwayEnd>, Vec<alloc::stri
                     id: list.len() as u32, x, z, course: crs, dx, dz, elevation,
                     length: m::hypot2(o.f_or("x", f64::NAN) - ex, o.f_or("z", f64::NAN) - ez), width: r.f_or("width", 45.0),
                     aim_x: x + dx * AIM_DIST, aim_z: z + dz * AIM_DIST, landing, px: ex, pz: ez, displaced: disp, backup: false,
-                    gs_tan: m::tan(gs),
+                    gs_tan: m::tan(gs), slope: (top(o) - top(e)) / m::hypot2(o.f_or("x", f64::NAN) - ex, o.f_or("z", f64::NAN) - ez),
                 });
+                if !list.last().unwrap().slope.is_finite() { list.last_mut().unwrap().slope = 0.0; }
                 let name = alloc::format!("{} {}", apt.s("icao").unwrap_or("undefined"), e.s("ident").unwrap_or("undefined"));
                 list.last_mut().unwrap().backup = crate::assist::BACKUP_RUNWAYS.contains(&name.as_str());
                 names.push(name);
@@ -554,9 +558,10 @@ impl FixedWing {
                     // (fixedwing-autopilot.js; an airliner holds the path rate down to ~10 m, the round-out starts there)
                     let hw = m::max2(self.agl, 0.0);
                     let vs_path = -gs_speed * rw.gs_tan;
-                    let c = m::max2(-(p.flare_sink + hw / p.flare_tau), vs_path);
+                    let rise = gs_speed * rw.slope;   // the sink is measured against the runway's surface
+                    let c = m::max2(rise - (p.flare_sink + hw / p.flare_tau), vs_path);
                     vs_cmd = Some(c);
-                    flare_ff = if !fighter && c > vs_path { -ad.vs / p.flare_tau } else { 0.0 };
+                    flare_ff = if !fighter && c > vs_path { (rise - ad.vs) / p.flare_tau } else { 0.0 };
                     if hw < p.retard_height { self.ap.retard = true; }
                 }
                 _ => {}
