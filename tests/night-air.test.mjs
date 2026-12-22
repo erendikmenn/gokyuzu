@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { parseNightFx } from '../src/world-sf/night.js';
-import { NIGHT_AIR, NIGHT_SKY_PARS, cityGlow, glowCentres, nightSkyUniforms } from '../src/world-sf/night_sky.js';
+import { NIGHT_AIR, NIGHT_SKY_PARS, carryGlow, cityGlow, glowCentres, nightSkyUniforms } from '../src/world-sf/night_sky.js';
 import { NIGHT_GROUND_FRAG } from '../src/world-sf/night_ground.js';
 import { patchAerialPerspective } from '../src/world-sf/environment-atmosphere.js';
 
@@ -21,6 +21,10 @@ for (let z = -200000; z < 730000; z += 5000) for (let x = -300000; x < 1445000; 
   [was, now] = [now, was];
 }
 assert.ok(swaps > 100 && worst < 0.02, `${swaps} exchanges, largest step ${worst}`);
+// the haze's share of city light reaches the shader as it was set, on the canvas (three turns fog colours into sRGB there) and in a texture
+const fog = new THREE.Fog(0), up = (space) => fog.color.getRGB(new THREE.Color(), space);
+fog.color.setRGB(0.3, 0.02, 0.21); assert.ok(up(THREE.SRGBColorSpace).b > 0.45, 'three still converts it: that is why'); const was3 = up(THREE.SRGBColorSpace);
+assert.equal(carryGlow(fog.color), fog.color); assert.equal(up(THREE.SRGBColorSpace).b, 0.21); assert.equal(up(THREE.LinearSRGBColorSpace).b, 0.21); assert.equal(up(THREE.SRGBColorSpace).r, was3.r);
 // haze and dome use one colour, so the sea ends in the sky
 const p = { sunDir: new THREE.Vector3(0, -1, 0), sunColor: [0, 0, 0], ambient: [0.1, 0.1, 0.1] }, base = NIGHT_AIR.base.map((x) => x.toFixed(6)).join(',');
 patchAerialPerspective({ ...p, night: NIGHT_AIR }); assert.ok(THREE.ShaderChunk.fog_pars_fragment.includes(base) && NIGHT_SKY_PARS.includes(NIGHT_AIR.base.join()));

@@ -41,6 +41,16 @@ export function glowCentres(mapId, x, z, out) {
  * shown they are a brown grey over the city, dark blue away from it and overhead.
  */
 export const NIGHT_AIR = { base: [0.0150, 0.0165, 0.0205], glow: [0.0350, 0.0245, 0.0170], zenith: [0.0110, 0.0122, 0.0168] };
+/**
+ * scene.fog.color is no colour but three numbers for the haze: red and green for the fog bank, blue for the city's light (cityGlow).
+ * three turns a fog colour into sRGB when it draws to the canvas and leaves it when it draws into a texture; blue has to arrive as
+ * it was set, or the haze is brighter than the sky it ends in (0.21 over the steppe came out as 0.50).
+ */
+export function carryGlow(color) {
+  color.getRGB = function (target, space) { const b = this.b; THREE.Color.prototype.getRGB.call(this, target, space); target.b = b; return target; };
+  return color;
+}
+
 /** City light in the air around a camera at x, z: the mean over all directions of the dome's own sum (nightSky below). */
 export function cityGlow(mapId, x, z, centres) {
   let g = GLOW_ISO[mapId] ?? 0.8;

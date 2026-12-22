@@ -10,7 +10,7 @@ import { createShadowEconomy } from './environment-shadows.js';
 import { chooseDaylight, stagingTarget } from './daylight.js';
 import { LOOKFX } from './lookfx.js';
 import { NIGHTFX } from './night.js';
-import { NIGHT_SKY_PARS, NIGHT_SKY_MAIN, NIGHT_SKY_DITHER, NIGHT_AIR, cityGlow, glowCentres, nightSkyUniforms, createStars } from './night_sky.js';
+import { NIGHT_SKY_PARS, NIGHT_SKY_MAIN, NIGHT_SKY_DITHER, NIGHT_AIR, carryGlow, cityGlow, glowCentres, nightSkyUniforms, createStars } from './night_sky.js';
 
 const D2R = Math.PI / 180;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -65,6 +65,7 @@ export async function createEnvironment(ctx) {
   patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: longView && !phone, night: nightAir });
   // THREE.Fog as a parameter block for the patched chunks: near = haze multiplier, far = time (s)
   scene.fog = new THREE.Fog(0x000000, haze, 0);
+  if (nightAir) carryGlow(scene.fog.color);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   // the day look is exposed for sunlit ground, as a camera is: ground of 20 % reflectance comes out in the middle of the
   // range (it lay a stop below), a white fuselage in the sun stays under full white; other sun heights are metered from there
