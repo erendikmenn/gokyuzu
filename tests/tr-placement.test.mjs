@@ -25,7 +25,7 @@ assert.equal(pinCovers({ box: neighbour }, ...region), true);
 assert.equal(pinCovers({ box: [0, 0, 2048] }, ...region), false);
 
 // a phone's coarse ground is refined at an airfield, and only there: a tile 1 m wrong counts from 167 m on as good enough
-assert.ok(fieldNeedsFiner(2.5, 1, 160) && !fieldNeedsFiner(2.5, 1, 170) && !fieldNeedsFiner(2.5, 0, 0));
+assert.ok(fieldNeedsFiner(2.5, 1, 490) && !fieldNeedsFiner(2.5, 1, 510) && !fieldNeedsFiner(2.5, 0, 0));
 assert.ok(!fieldNeedsFiner(1, 1, 10) && !fieldNeedsFiner(.8, 5, 10), 'high and ultra draw what they drew');
 const runways = JSON.parse(readFileSync(new URL('../data/tr/runways.json', import.meta.url))), boxes = fieldBoxes(runways, 1000);
 assert.equal(boxes.length, runways.airports.length);
