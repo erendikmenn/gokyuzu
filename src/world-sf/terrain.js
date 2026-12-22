@@ -246,6 +246,8 @@ export async function createTerrain(ctx) {
   // (sea.js: a colour for each sea instead of the one above, and what the water mirrors)
   const sea = ctx.daylight && LOOKFX.water ? seaLook(aerialParams.grade) : null;
   terrainMaterialState.sea = sea;
+  const sunXZ = aerialParams.sunDir ? new THREE.Vector2(aerialParams.sunDir.x, aerialParams.sunDir.z).normalize() : null, handheld = ctx.quality?.deviceClass === 'phone';
+  terrainMaterialState.ground = ctx.daylight && LOOKFX.ground && sunXZ && !handheld ? [sunXZ.x, sunXZ.y] : null;
   let seaZ = NaN;
   const colourSea = (z) => {
     if (!sea || Math.abs(z - seaZ) < 1500) return;

@@ -5,7 +5,7 @@
 import {
   Fn, If, vec2, vec3, vec4, float, attribute, positionLocal, positionGeometry, positionWorld, normalWorldGeometry,
   normalViewGeometry, cameraPosition, cameraViewMatrix, materialReference, varying, texture, smoothstep, clamp, mix,
-  max, abs, length, normalize, dot, reflect, sin, fwidth, dFdx, dFdy, specularColor, specularColorBlended, specularF90,
+  max, min, abs, length, normalize, dot, reflect, sin, fwidth, dFdx, dFdy, specularColor, specularColorBlended, specularF90,
   renderGroup,
 } from 'three/tsl';
 import { registerPort } from '../../core/node-ports.js';
@@ -54,7 +54,7 @@ function sunVisLighting(nm, vis, sky = null) {
 // key: 'sf-terrain-5[o]-w<SF_WATER>' (terrain-material.js customProgramCacheKey)
 registerPort(/^sf-terrain-5/, (m, key, convert) => {
   const nm = convert(m);
-  const water = +(/-w(\d)/.exec(key) || [0, 2])[1], ist = /^sf-terrain-5o/.test(key);
+  const water = +(/-w(\d)/.exec(key) || [0, 2])[1], ist = /^sf-terrain-5o/.test(key), variant = (/-w\d(\w*)/.exec(key) || [0, ''])[1];
   const uMorph = UD('uMorph', 'float'), uImgXform = UD('uImgXform', 'vec4'), uTile = UD('uTile', 'vec4');
   const uDepthXform = UD('uDepthXform', 'vec4'), uLand = UD('uLand', 'vec4'), uTime = US('uTime', 'float');
   const uWaterDeep = US('uWaterDeep', 'color'), uWaterShallow = US('uWaterShallow', 'color'), uWaterOcean = US('uWaterOcean', 'color');
@@ -102,9 +102,20 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
       land.mulAssign(g1.sub(0.5).mul(0.45).add(g2.sub(0.5).mul(0.35)).mul(dfade).add(1));
     }
     const wcol = vec3(0).toVar();
-    // (materialised here, in uniform control flow: a TSL expression is emitted where it is first used; the water branch
-    // takes these explicit gradients)
+    // (materialised here, in uniform control flow: a TSL expression is emitted where it is first used; the branches below
+    // take these explicit gradients)
     const gx = dFdx(world.xz).toVar(), gy = dFdy(world.xz).toVar();
+    const { ground } = terrainMaterialState, lum = l.toVar();
+    if (/g/.test(variant) && ground && water >= 1) {   // crowns on woods, patches on open land (SF_GROUND_FAR)
+      const mfade = smoothstep(120, 500, dist).mul(float(1).sub(smoothstep(5000, 9000, dist))).toVar();
+      If(mfade.greaterThan(0), () => {
+        const at = (o) => objTex(m, 'uDetailTex', R1(world.xz).div(430).add(o), R1(gx).div(430), R1(gy).div(430)).rgb.sub(0.5);
+        const m1 = at(vec2(0)).toVar(), m2 = at(R1(vec2(...ground)).mul(7 / 430)).g;
+        const woods = smoothstep(0.10, 0.45, land.g.mul(2).sub(land.r).sub(land.b).div(max(lum.mul(2), 1e-3))).mul(float(1).sub(smoothstep(0.10, 0.22, lum))).toVar();
+        land.mulAssign(mix(m1.g.mul(0.32).add(m1.b.mul(0.20)), m1.g.sub(m2).mul(1.3).add(m1.g.mul(0.5)).add(m1.b.mul(0.25)), woods).mul(mfade).add(1));
+        land.mulAssign(vec3(0.05, 0, -0.06).mul(m1.b).mul(float(1).sub(woods)).mul(mfade).add(1));
+      });
+    }
     waterN.assign(vec3(0, 1, 0));   // (initialised outside the branch: read on land too)
     if (sea) wind.assign(0.5);
     If(landA.lessThan(1), () => {
