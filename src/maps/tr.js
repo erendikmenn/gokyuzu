@@ -39,9 +39,6 @@ export function buildSpawns(runways) {
   });
 }
 
-/** Set up a normal, editable game route. Flight controls stay with the player.
- * Keep the first leg on the departure heading. Join the arrival centreline
- * early and hand the rest to the same approach builder as the navigation map. */
 /**
  * The way from a start point to any airfield of the map (a city's id stands for its airport) as the autopilot's route.
  * The ground around the destination is not loaded yet: the route is planned at once from the coarse ground, and again
@@ -116,8 +113,8 @@ export const MAP = {
     ['Havalimanları', 'OpenStreetMap, OurAirports ve DHMİ · Yalnızca oyun içi kullanım'],
     ['Çiğli', 'Oyun için tasarlanmış kurgusal yerleşim ve pist'],
   ],
-  // past the edges of the tree: the Black Sea between the Bulgarian coast and the Caucasus, the Ionian side of Greece
-  horizonGLSL: 'hzOcean = max(smoothstep(-20000.0, 20000.0, p.x) * smoothstep(1000000.0, 900000.0, p.x) * smoothstep(-300000.0, -336000.0, p.y) * smoothstep(-620000.0, -560000.0, p.y), smoothstep(-325000.0, -345000.0, p.x) * smoothstep(100000.0, 160000.0, p.y));',
+  // past the edges of the tree: the Black Sea between the Bulgarian coast and the Caucasus, the Aegean west of Thrace
+  horizonGLSL: 'hzOcean = max(smoothstep(-20000.0, 20000.0, p.x) * smoothstep(1000000.0, 900000.0, p.x) * smoothstep(-300000.0, -336000.0, p.y) * smoothstep(-620000.0, -560000.0, p.y), smoothstep(-305000.0, -325000.0, p.x) * smoothstep(-5000.0, 5000.0, p.y));',
 };
 
 export function register(hooks, runways) {
