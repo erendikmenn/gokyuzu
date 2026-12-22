@@ -14,8 +14,8 @@ assert.equal(leverAngle(THRUST, 0), 10, 'idle stop');
 near(leverAngle(THRUST, 0.9), -15);                    // CL
 assert.equal(leverAngle(THRUST, 0.92), -25, 'FLX/MCT detent');
 assert.equal(leverAngle(THRUST, 1), -35, 'TO/GA stop');
-near(leverAngle(THRUST, 0, 1), 30);
-assert.ok(leverAngle(THRUST, 0, 0.1) >= 16, 'reverse starts behind the idle stop');
+assert.equal(leverAngle(THRUST, 0, 1), 16, 'reverse idle: behind the idle stop, however far the sleeve is open');
+near(leverAngle(THRUST, 0.5, 1), 23); near(leverAngle(THRUST, 1, 1), 30);      // full reverse
 assert.equal(leverAngle(THRUST, 1, 0, true), -15, 'the levers stay at CL while the autothrust flies');
 
 const crew = new MeshStandardMaterial({ name: 'crew' }), hard = new MeshStandardMaterial({ name: 'ck_controls' });
@@ -34,6 +34,9 @@ const mate = node(cabin, 'ck_stick_fo', [1, 0, 0], hard), stick = node(cabin, 'c
 node(thr[0], 'hand_R', [0, 0.3, 0]);
 node(thr[0], 'wrist_R', [0, 0.3, 0.08], null);
 const sleeve = node(cabin, 'sleeve_R', [0.1, 0.2, -0.16]), upper = node(cabin, 'crew_upper_R', [0.1, 0.2, -0.16]);
+const pedal = node(cabin, 'ck_pedal_capt_L', [-0.1, -0.5, -0.9], hard), shin = node(cabin, 'sleeve_foot_L', [-0.1, -0.1, -0.5]);
+node(pedal, 'boot_L', [0, 0.1, 0]);
+node(pedal, 'wrist_foot_L', [0, 0.1, 0.05], null);
 node(cabin, 'crew_body', [0, 0, 0]);
 for (const n of ['ck_panelsA', 'ck_panelsB', 'ck_shell', 'ck_switches']) node(cabin, n, [0, 0, 0], new MeshStandardMaterial({ name: n }));
 const shoulder = node(cabin, 'shoulder_R', [0.1, 0.4, 0.03], null);
@@ -80,12 +83,20 @@ for (const rig of [createRig(new Group()), createRig(new Group())]) {      // th
   run({ elevator: 1, trim: 1 });
   assert.ok(stick.quaternion.angleTo(still) > 0.1 && mate.quaternion.equals(still), 'the two side sticks are not connected');
   assert.ok(Math.abs(wheel.quaternion.x) > 1e-3, 'the trim wheels turn with the stabilizer');
+  run({ elevator: 1, athr: true });
+  assert.ok(stick.quaternion.angleTo(still) < 1e-3, 'the autopilot flies: the side stick is locked upright');
+  // pedals: the boot goes with the pedal, the shin points at the ankle (in the matrix that is drawn, not only in the pose)
+  for (const rudder of [1, -1]) {
+    run({ rudder });
+    const ankle = new Vector3(0, 0.1, 0.05).applyQuaternion(pedal.quaternion).add(pedal.position).sub(shin.position).normalize();
+    assert.ok(new Vector3(0, 0, -1).transformDirection(shin.matrix).angleTo(ankle) < 1e-3, 'the shin follows the pedal');
+  }
   run({});
 }
 const joined = cabin.children.filter((o) => o.isBatchedMesh);
 assert.equal(joined.length, 2, 'levers one draw, crew one draw; joined once, though two rigs had the deck');
 const m = new Matrix4(), places = [], arm = joined.find((b) => b.material === crew);
-for (let i = 0; i < 3; i++) { arm.getMatrixAt(i, m); places.push(new Vector3().setFromMatrixPosition(m)); }
+for (let i = 0; i < arm.instanceCount; i++) { arm.getMatrixAt(i, m); places.push(new Vector3().setFromMatrixPosition(m)); }
 assert.ok(places.some((p) => p.distanceTo(sleeve.position) < 1e-5), 'the joined draw has the forearm where the elbow is');
 
 console.log('PASS A320 flight deck: levers in their marks, arms follow, one draw per material');

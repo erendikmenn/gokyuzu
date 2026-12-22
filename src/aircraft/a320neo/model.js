@@ -44,6 +44,8 @@ const FLAP_MAX = 40 * D, SLAT_MAX = 27 * D;
 const FLAP_TRAVEL = { 1: [0.40, 0.10], 2: [0.36, 0.08] };
 const FTF_FOLLOW = 0.62;   // the aft part of a flap-track fairing swings down with the flap, by less than the flap itself
 const MLG_RETRACT = 83 * D, NLG_RETRACT = 95 * D, MAIN_DOOR_OPEN = 84 * D, NOSE_DOOR_OPEN = 82 * D;
+// the forward nose doors stand clear of the tyres, which pass between them: goose-neck hinges swing them outwards as they open
+const NOSE_DOOR_FWD = 95 * D, NOSE_DOOR_OUT = 0.055;
 // fixedwing.js: gearCompression 0.35 = the static load, spec.gear.staticCompression below the extended strut. With the same stroke here the
 // tyres stay on the runway from the first touch to the parked aircraft.
 const C_STATIC = 0.35, STROKE = 0.25 / C_STATIC;
@@ -56,10 +58,11 @@ const lerp = (a, b, t) => a + (b - a) * t;
 /**
  * Angle of a thrust lever in degrees from the marks of the quadrant: [full reverse, reverse idle, idle, CL, FLX/MCT, TO/GA] (-20, -6,
  * 0, 25, 35, 45 degrees of lever, A320 AMM 76-11-00; written into the GLB by cockpit.py). Up to CL the lever is free, above it stands
- * in a detent; the limits are those of the E/WD (src/avionics/airbus.js). With the autothrust flying the levers stay at CL.
+ * in a detent; the limits are those of the E/WD (src/avionics/airbus.js). With the autothrust flying the levers stay at CL. In reverse the
+ * throttle is the travel behind the reverse idle stop.
  */
 export function leverAngle(m, throttle, reverser = 0, autothrust = false) {
-  if (reverser > 0.05) return lerp(m[1], m[0], (reverser - 0.05) / 0.95);
+  if (reverser > 0.05) return lerp(m[1], m[0], throttle);
   if (autothrust) return m[3];
   return throttle > 0.95 ? m[5] : throttle > 0.9 ? m[4] : lerp(m[2], m[3], throttle / 0.9);
 }
@@ -547,7 +550,7 @@ export function createRig(gltfScene) {
   }
 
   // ---------------------------------------------------------------- state
-  const st = { ail: 0, elev: 0, rud: 0, flaps: 0, slats: 0, spoil: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], rev: [0, 0], first: true, steer: 0, thr: [0, 0], flapLever: 0 };
+  const st = { ail: 0, elev: 0, rud: 0, flaps: 0, slats: 0, spoil: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], rev: [0, 0], first: true, steer: 0, thr: [0, 0], flapLever: 0, hand: 1 };
   let tStrobe = 0, tBeacon = 0;
 
   function update(dt, v) {
@@ -602,7 +605,8 @@ export function createRig(gltfScene) {
     const mlgA = (1 - legT) * MLG_RETRACT, nlgA = (1 - legT) * NLG_RETRACT;
     setHinge(gear.mainL, mlgA); setHinge(gear.mainR, -mlgA); setHinge(gear.nose, nlgA);
     setHinge(gear.doorL, doorOpen * MAIN_DOOR_OPEN); setHinge(gear.doorR, -doorOpen * MAIN_DOOR_OPEN);
-    setHinge(gear.nfL, -doorOpen * NOSE_DOOR_OPEN); setHinge(gear.nfR, doorOpen * NOSE_DOOR_OPEN);
+    const doorOut = NOSE_DOOR_OUT * smooth(0.15, 0.7, doorOpen);
+    setHinge(gear.nfL, -doorOpen * NOSE_DOOR_FWD, -doorOut); setHinge(gear.nfR, doorOpen * NOSE_DOOR_FWD, doorOut);
     const aftOpen = smooth(0.0, 0.18, g);
     setHinge(gear.naL, -aftOpen * NOSE_DOOR_OPEN); setHinge(gear.naR, aftOpen * NOSE_DOOR_OPEN);
     // the side stays / brace follow the legs, which only move with the gear: solved again only when it moves (each solve
@@ -654,6 +658,7 @@ export function createRig(gltfScene) {
       if (E.disc) {
         const o = smooth(0.06, 0.4, E.n1) * 0.9;
         E.disc.visible = o > 0.01; E.disc.material.opacity = o;
+        E.disc.material.color.setScalar(1 - 0.94 * clamp01(nightLevel()));      // (unlit: as dark as the blades at night)
       }
       if (E.rev) {
         st.rev[i] = approach(st.rev[i], clamp01(eng[i] ? eng[i].reverser : 0), 2.5, dt);
@@ -662,8 +667,9 @@ export function createRig(gltfScene) {
     }
     // --- flight-deck controls: thrust levers in their detents, flap lever ahead of the surfaces, speedbrake lever (the ground
     //     spoilers leave it alone; pulled up = armed while the gear is down), trim wheels, gear lever, side stick, pedals
+    const deckStart = deckNew; deckNew = false;
     if (deck) {
-      const snap = deckNew; deckNew = false;
+      const snap = deckStart;
       for (let i = 0; i < 2; i++) {
         const e = eng[i] || {};
         const a = leverAngle(deck.thrust, clamp01(e.throttle ?? 0), clamp01(e.reverser ?? 0), !!v.athr && !v.onGround);
@@ -681,7 +687,9 @@ export function createRig(gltfScene) {
     lastGear = g;
     setHinge(ck.gearLever, gearLeverDown ? 64 * D : 0);
     if (ck.gearLights) ck.gearLights.visible = g > .999;
-    setStick(ck.stickC, st.elev * 16 * D, -st.ail * 16 * D);
+    // (with the autopilot, which always has the autothrust with it, the side stick is locked upright)
+    st.hand = deckStart ? +!v.athr : approach(st.hand, v.athr ? 0 : 1, 6, dt);
+    setStick(ck.stickC, st.elev * st.hand * 16 * D, -st.ail * st.hand * 16 * D);
     ck.pedals.forEach((h, k) => setHinge(h, (k % 2 ? 1 : -1) * st.rud * 12 * D));
     if (deck && view === 'cockpit') deck.move();
     // --- lights
@@ -735,8 +743,8 @@ export function createRig(gltfScene) {
   // through one shadow-only proxy (../../core/shadow-proxy.js) instead of one draw per mesh and cascade; ?acshadow=0 keeps
   // every mesh casting (A/B). Built by the host once it has set the meshes' shadow flags (src/app/main.js setupShadows →
   // rig.shadowProxies(); once, none while shadows are off). The detailed cockpit (attachCockpit) is not under gltfScene.
-  const limbs = () => { const out = []; interior?.traverse((o) => { if (/^(sleeve|crew_upper)_[LR]$/.test(o.name)) out.push(o); }); return out; };
-  const movingParts = () => new Set([...hinges.map(h => h.o), ...limbs(),      // (limbs: the captain's arms, bindReach)
+  const limbs = () => { const out = []; interior?.traverse((o) => { if (/^(sleeve|crew_upper)_/.test(o.name)) out.push(o); }); return out; };
+  const movingParts = () => new Set([...hinges.map(h => h.o), ...limbs(),      // (limbs: arms and shins, bindArms and bindReach)
     ...[...stays, brace, links.L, links.R, links.N].filter(Boolean).flatMap(c => [c.up, c.lo]),
     ...wheels.map(w => w.o), ...engines.flatMap(e => [e.fan, e.rev])].filter(Boolean));
   cacheRigidParts(gltfScene, movingParts());
