@@ -101,13 +101,16 @@ try {
       for (let i = 1; i <= 10; i++) { pilot.gear = i / 12; await step(); }
       points.earlyMotor = layer('gear_motor').loaded && layer('gear_motor').g > 0;
       points.earlyLevel = audio.debug().rmsDb;
+      pilot.gear = .92; await step();        // (the leg locks and the doors behind them are two movements)
       pilot.gear = 1;
       await step(7);
       opts.view = 'exterior';
       pilot.gearHandleDown = false;
       for (let i = 9; i >= 0; i--) { pilot.gear = i / 10; await step(); }
       await step(7);
-      points.gear = [count('gear_unlock'), count('gear_lock_down'), count('gear_lock_up')];
+      // (an aircraft with gear steps has three leg locks, and an airliner's braked wheels stop in the bay as they lock up)
+      points.gear = [count('gear_unlock'), count('gear_lock_down') + count('gear_locks'), count('gear_lock_up') + count('wheel_stow')];
+      points.doors = [count('gear_door'), count('gear_door_shut'), count('gear_lever')];
       points.ended = layer('gear_motor').g;
       // Use the actual ramp of the first detent, including slat-only travel.
       const d = spec.flapDetents[1];
@@ -265,7 +268,9 @@ try {
         points.sealCut = seal?.end != null && seal.end < seal.at + .25;
         up.canopy = 1;
         await step(3);
-        points.canopy = [count('canopy_unlock'), count('canopy_lock'), layer('canopy_motor').g];
+        // the NF-5's one handle both unlocks (twice here) and locks (once)
+        const hand = count('canopy_handle');
+        points.canopy = hand ? [hand - 1, 1, layer('canopy_motor').g] : [count('canopy_unlock'), count('canopy_lock'), layer('canopy_motor').g];
       }
       if (layer('apu')) {
         audio.setVolumes({ engine: 1 });
@@ -285,7 +290,8 @@ try {
       await step(2);
       points.gearLoops = loops('gear_motor');
       points.faults = window.sources.filter(e => e.loop && e.loopEnd && (e.loopEnd <= e.loopStart || e.loopEnd > e.duration + .01)).map(e => e.name);
-      return { plane, ...points, shots: shots().map(e => e.name) };
+      const steps = (await import('/src/audio/profiles/' + plane + '.js')).default?.mech?.gearSteps;
+      return { plane, steps, ...points, shots: shots().map(e => e.name) };
     }, id);
     console.log(JSON.stringify(result));
     results.push(result);
@@ -295,6 +301,8 @@ try {
     assert.equal(result.earlyMotor, true);
     assert.ok(result.earlyLevel > -80);
     assert.deepEqual(result.gear, [2, 1, 1]);
+    // doors: open on the way down (airliners: and again on the way up), shut at the end of each run they shut in
+    if (result.steps) assert.deepEqual(result.doors, result.steps.shut ? [2, 2, 1] : [1, 1, 1]);      // (the lever is heard in the cockpit only)
     assert.equal(result.ended, 0);
     assert.equal(result.flapLoaded, true);
     assert.ok(result.flap > 0 && result.flapLevel > -80);
