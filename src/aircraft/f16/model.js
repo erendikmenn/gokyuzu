@@ -589,9 +589,9 @@ export function createRig(gltfScene) {
   let shadowProxies = null;
   if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
     const moving = new Set([...Object.values(S), ...legs, ...twists, ...doors, ...wheels.map((w) => w.a), ...petals].filter(Boolean).map((a) => a.node).concat(links.nodes));
-    // (meshes hidden one by one: stowed gear, wells, door linings, need no group of their own: a group stands down while
-    // one of its meshes is hidden)
-    const toggles = new Set([nodes.pilot, nodes.pilot_helmet, interior, interiorLite, nodes.interior_lod].filter(Boolean));   // (interior: the live one, the cockpit's own once attached)
+    // (a group stands down while one of its meshes is hidden: the wells hang on the airframe itself and would take its proxy
+    // away for the whole flight with the gear up; stowed legs and linings hang on moving nodes and need no group of their own)
+    const toggles = new Set([nodes.pilot, nodes.pilot_helmet, interior, interiorLite, nodes.interior_lod, nodes.bay_wells].filter(Boolean));   // (interior: the live one, the cockpit's own once attached)
     const made = rigidShadowProxies(gltfScene, { moving, toggles });
     if (made.length) shadowProxies = null;
     return made;
