@@ -512,7 +512,7 @@ def unwrap(ob, F):
 
 
 def signature(obs):
-    h = hashlib.sha256(f'{LIGHT} {SAMPLES} 3'.encode())
+    h = hashlib.sha256(f'{LIGHT} {SAMPLES} 3 {sorted(PAINT.items())}'.encode())
     for o in obs:
         for data, attr, w in ((o.data.vertices, 'co', 3), (o.data.uv_layers['UVMap'].data, 'uv', 2)):
             v = np.empty(len(data) * w, np.float32)
