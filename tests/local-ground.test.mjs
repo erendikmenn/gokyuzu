@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { LOCAL_GROUND, localGroundQuality, localGroundRegion, setupLocalGround } from '../src/world-sf/mapexp.js';
+import { LOCAL_GROUND, localGroundQuality, localGroundRegion, localGroundTarget, setupLocalGround } from '../src/world-sf/mapexp.js';
 import { createTerrainMaterial } from '../src/world-sf/terrain-material.js';
 
 assert.equal(localGroundRegion({x:4073, z:-1581}), 'core');
@@ -18,6 +18,28 @@ assert.equal(localGroundRegion({x:-2000, z:1500}, 'bati'), 'bati');
 assert.equal(localGroundRegion({x:-3500, z:1500}, 'core'), 'bati');
 assert.equal(localGroundRegion({x:40000, z:13312}, 'ltfj'), 'ltfj');
 assert.equal(localGroundRegion({x:40000, z:13312}), '');
+// in flight the region is chosen 3 km ahead: from Atatürk the old town is there well before Hagia Sophia is reached
+const fly = (at, seconds, dt = 0.1) => {   // -> the changes of region on the way: [second, region]
+  const s = { x: NaN, z: NaN, dx: 0, dz: 0 }, out = []; let now = '';
+  for (let t = 0; t < seconds; t += dt) { const r = localGroundRegion(localGroundTarget(s, at(t), dt), now); if (r !== now) out.push([t, now = r]); }
+  return out;
+};
+{
+  const A = [-13300, 5400], B = [470, 1870], d = Math.hypot(B[0]-A[0], B[1]-A[1]), v = 100;
+  const way = fly((t) => ({ x: A[0]+(B[0]-A[0])*t*v/d, z: A[1]+(B[1]-A[1])*t*v/d }), d / v);
+  assert.deepEqual(way.map((q) => q[1]), ['ltba', 'bati', 'core']);
+  assert.ok(d - way[2][0] * v > 3000, `core ${Math.round(d - way[2][0] * v)} m before Hagia Sophia`);
+  // a circle of 3 km over the border of two regions: at most one change per half turn
+  const w = 100 / 3000, turn = 2 * Math.PI / w, ring = fly((t) => ({ x: -1536 + 3000*Math.cos(w*t), z: 1500 + 3000*Math.sin(w*t) }), 5 * turn);
+  assert.ok(ring.length <= 11 && ring.every((q, i) => i < 2 || q[0] - ring[i-1][0] > turn / 4), `${ring.length} changes in five turns`);
+  // standing still, stopping for a pause and jumping to another place
+  const s = { x: NaN, z: NaN, dx: 0, dz: 0 };
+  assert.deepEqual(localGroundTarget(s, { x: 5, z: 6 }, 0.1), { x: 5, z: 6 });
+  for (let i = 1; i < 100; i++) localGroundTarget(s, { x: 5 + i * 10, z: 6 }, 0.1);
+  const ahead = localGroundTarget(s, { x: 995, z: 6 }, 0);
+  assert.ok(ahead.x > 3900 && Math.abs(ahead.z - 6) < 1, 'a paused flight keeps looking ahead');
+  assert.deepEqual(localGroundTarget(s, { x: 20000, z: 6 }, 0.1), { x: 20000, z: 6 });
+}
 // the centres are those of the packed squares, and the release build ships every one of them
 const regions = fs.readFileSync(new URL('../tools/mapexp/regions.py', import.meta.url), 'utf8');
 const dist = fs.readFileSync(new URL('../tools/deploy/build_dist.mjs', import.meta.url), 'utf8');
