@@ -64,6 +64,22 @@ test('struts: at rest in the exported pose, hanging longer in the air, shorter u
   pose([1, 1, 1], [-0.07, -0.11, -0.11]);          // the stops of the struts
 });
 
+test('touchdown: the hanging wheels come up to the strut within a sixth of a second, not in one frame', () => {
+  const rig = createRig(airframe());
+  fly(rig, { gearCompression: [0, 0, 0] });
+  const y = () => at(rig, 'gear_main_slide_L').y;
+  const air = y();
+  let last = air, frames = 0;
+  while (frames < 60) {
+    fly(rig, { gearCompression: [0, 0.01, 0.01] }, 1);
+    assert.ok(y() - last < 0.013, `${((y() - last) * 1000).toFixed(0)} mm in one frame`);
+    if (y() - last < 1e-6) break;
+    last = y(); frames++;
+  }
+  assert.ok(Math.abs(last - air - 0.07 - 0.01 / 3.5) < 1e-3, `${(last - air).toFixed(3)} m`);
+  assert.ok(frames >= 5 && frames <= 10, `${frames} frames`);
+});
+
 test('gear doors: the long nose door is shut with the gear up and with the gear down, the leg doors stay with the legs, the braces lead', () => {
   const rig = createRig(airframe());
   const turn = (n) => 2 * Math.acos(Math.min(1, Math.abs(rig.nodes[n].quaternion.w)));

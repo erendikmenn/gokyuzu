@@ -498,7 +498,8 @@ export function createRig(gltfScene) {
       const s = struts[i];
       if (!s.slide) continue;
       const c = comp && comp[i] != null ? comp[i] : 0.35;
-      s.hang = i > 0 && c <= 0 ? approach(s.hang, 0.07, 0.25, dt) : 0;
+      // (the strut takes the 7 cm up again within an eighth of a second of the touchdown, not in one frame)
+      s.hang = i > 0 && c <= 0 ? approach(s.hang, 0.07, 0.25, dt) : approach(s.hang, 0, 0.56, dt);
       const d = (Math.max((0.35 - c) * (0.1 / 0.35), -s.close) + s.hang) * down;
       s.slide.node.position.copy(s.slide.restPos).addScaledVector(s.x, d);
       if (i === 0) setRot(s.slide, steer);
