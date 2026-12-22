@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Airframe } from '../lib/airframe.mjs';
 import { bakeOcclusion } from '../lib/airframe-occlusion.mjs';
-import { skin } from './skin.mjs';
+import { skin, skinSurface } from './skin.mjs';
 import { form } from './form.mjs';
 import { finish } from './finish.mjs';
 import { landingGear } from './gear.mjs';
@@ -25,7 +25,8 @@ async function write(a, file, budget) {
 }
 
 const outside = new Airframe('exterior');
-outside.paint('skin', { texture: await skin(), rough: .646, metal: .148 });
+const [rough, metal] = [.646, .148];
+outside.paint('skin', { texture: await skin(), ...await skinSurface(rough, metal), rough, metal });
 form(outside);
 finish(outside);
 landingGear(outside);

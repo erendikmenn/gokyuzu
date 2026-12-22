@@ -1,6 +1,7 @@
 // Side-view colour blocking and broken chevrons inspired by the public 2024
 // first-flight photographs. Original linework, type, panel breaks and insignia.
 import { svgPng } from '../lib/airframe.mjs';
+import { surfaceMaps } from '../lib/airframe-relief.mjs';
 import { section } from './form.mjs';
 
 const W = 4096, H = 2048;
@@ -28,15 +29,19 @@ export const doorOutlines = {
 // A flat white spot outside the tiles, for vertex-coloured parts drawn with the skin.
 export const plain = [3995 / W, 1370 / H];
 
+// The same drawing serves the paint and, with only its gaps, plates and bolts, the height map.
+let relief = false;
 const rect = (x, y, w, h, fill, a = 1, r = 0) =>
-  `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" rx="${r}" opacity="${a}"/>`;
+  relief ? '' : `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" rx="${r}" opacity="${a}"/>`;
 const stroke = (d, c, w = 2, a = 1) =>
-  `<path d="${d}" stroke="${c}" stroke-width="${w}" opacity="${a}" fill="none"/>`;
-const shape = (d, fill, a = 1) => `<path d="${d}" fill="${fill}" opacity="${a}"/>`;
+  relief ? '' : `<path d="${d}" stroke="${c}" stroke-width="${w}" opacity="${a}" fill="none"/>`;
+const shape = (d, fill, a = 1) => relief ? '' : `<path d="${d}" fill="${fill}" opacity="${a}"/>`;
 const dark = '#313d50', day = '#e2eff4';
 const group = (transform, children) => `<g transform="${transform}">${children}</g>`;
 const times = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('');
 function seam(d, a = .53, bolts = false) {
+  if (relief) return `<path d="${d}" stroke="#000" stroke-width="5" opacity="${Math.min(1, a * 1.5)}" fill="none"/>`
+    + (bolts ? `<path d="${d}" stroke="#1c1c1c" stroke-width="5" stroke-linecap="round" stroke-dasharray="0.6,14" fill="none" transform="translate(9,9)"/>` : '');
   return stroke(d, '#35445b', 10, a * .21) + stroke(d, '#1d2a3f', 3.6, a)
     + group('translate(2.75 2.95)', stroke(d, day, 1.7, a * .74))
     + (bolts ? `<g stroke-linecap="round" stroke-dasharray="0.6,14" transform="translate(6,6)">${stroke(d, dark, 3, a)}</g>` : '');
@@ -44,7 +49,7 @@ function seam(d, a = .53, bolts = false) {
 
 function hatch(x, y, w, h, t = 9, a = .5) {
   const d = `M${x + t} ${y}h${w - 2 * t}l${t} ${t}v${h - 2 * t}l-${t} ${t}h-${w - 2 * t}l-${t} -${t}v-${h - 2 * t}Z`;
-  return shape(d, 'url(#plate)', a * .36) + seam(d, a, true)
+  return (relief ? `<path d="${d}" fill="#686868"/>` : shape(d, 'url(#plate)', a * .36)) + seam(d, a, true)
     + rect(x + 8, y + h / 2 - 7, 5, 14, dark, .68) + rect(x + w - 13, y + h / 2 - 7, 5, 14, dark, .68);
 }
 
@@ -55,6 +60,7 @@ function stencil(x, y, w, color = dark) {
     + shape('M8 18l5-10 5 10Z', '#c6cfcb', .75));
 }
 function lock(x, y, r) {
+  if (relief) return `<circle cx="${x}" cy="${y}" r="${r * .92}" fill="#3a3a3a"/><circle cx="${x}" cy="${y}" r="${r * .72}" fill="#8a8a8a"/>`;
   return group(`translate(${x} ${y}) scale(${r / 40})`,
     '<circle r="37" fill="#536277" stroke="#35415a" stroke-width="3" opacity=".56"/>'
     + '<circle r="28" fill="#8b99a9" stroke="#d7dbe0" stroke-width="2"/>'
@@ -74,6 +80,7 @@ function title(x, y, mirror) {
 }
 
 function flag(x, y, width) {
+  if (relief) return '';
   const star = times(10, i => {
     const r = i % 2 ? 3.6 : 8.6, a = i * Math.PI / 5;
     return (i ? 'L' : 'M') + (68 + r * Math.cos(a)) + ' ' + (33 + r * Math.sin(a));
@@ -237,9 +244,9 @@ function doorSeams(side) {
   }).join('');
 }
 
-export async function skin() {
+const sheet = () => {
   const paint = (name, content) => group(`translate(${tiles[name][0]} ${tiles[name][1]})`, content);
-  return svgPng(`<svg width="4096" height="2048" xmlns="http://www.w3.org/2000/svg">
+  return `<svg width="4096" height="2048" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="base"><stop stop-color="#748297"/><stop offset=".475" stop-color="#68798d"/>
         <stop offset=".566" stop-color="#93a2b3"/><stop offset="1" stop-color="#8796a8"/></linearGradient>
@@ -252,9 +259,17 @@ export async function skin() {
       <linearGradient id="wing"><stop stop-color="#708197"/><stop offset=".34" stop-color="#8f9eae"/>
         <stop offset=".95" stop-color="#98a8b7"/><stop offset="1" stop-color="#8192a4"/></linearGradient>
     </defs>
-    ${rect(0, 0, W, H, '#9aa8b8')}
+    <rect width="${W}" height="${H}" fill="${relief ? '#808080' : '#9aa8b8'}"/>
     ${shell(false)}${group('translate(0 640)', shell(true))}${doorSeams(-1)}${doorSeams(1)}
     ${paint('wing', wing())}${paint('fin', fin())}${paint('tail', tail())}
     ${paint('starboardFin', fin(true))}${rect(3930, 1300, 130, 140, '#f4f5f0')}
-  </svg>`);
+  </svg>`;
+};
+
+export const skin = () => svgPng(sheet());
+
+export async function skinSurface(rough, metal) {
+  relief = true;
+  try { return await surfaceMaps(sheet(), { width: 2048, height: 1024, depth: .8, rough, metal }); }
+  finally { relief = false; }
 }

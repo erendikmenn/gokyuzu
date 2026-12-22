@@ -18,7 +18,7 @@ node tests/kaan.test.mjs
 node tests/airshow-rig.test.mjs
 ```
 
-The generated files are under `assets/aircraft/kaan`. They are deliberately outside Git. The stand-in shown until the full model has arrived is cut from it by `lib/airframe-standin.mjs`: the same outline, a 1K copy of the skin, and the landing gear on its own hinges. The player model has a lightweight cabin for exterior views, named hinge groups, shadows, working lights, and three ground contacts. `lib/airframe-bay.mjs` cuts the wheel wells out of the finished belly and turns the cut pieces into the doors; the outlines are in `skin.mjs`, which also paints their gaps. Use `--preview` on the build command for uncompressed GLBs for offline rendering. Re-run the regular build and texture steps before publishing.
+The generated files are under `assets/aircraft/kaan`. They are deliberately outside Git. The stand-in shown until the full model has arrived is cut from it by `lib/airframe-standin.mjs`: the same outline, a 1K copy of the skin, and the landing gear on its own hinges. The player model has a lightweight cabin for exterior views, named hinge groups, shadows, working lights, and three ground contacts. `lib/airframe-relief.mjs` turns the panel lines of `skin.mjs` into a normal and a roughness map; `textures.mjs` leaves both out of the phone copy. `lib/airframe-bay.mjs` cuts the wheel wells out of the finished belly and turns the cut pieces into the doors; the outlines are in `skin.mjs`, which also paints their gaps. Use `--preview` on the build command for uncompressed GLBs for offline rendering. Re-run the regular build and texture steps before publishing.
 
 ## Cockpit gallery
 

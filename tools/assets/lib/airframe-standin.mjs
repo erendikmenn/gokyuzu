@@ -33,7 +33,7 @@ export async function standIn(full, name, { shell = .003, detail = .015, mapSize
     }
   }
   for (const [mat, opts] of full.materials) {
-    const { texture, ...rest } = opts;
+    const { texture, normal, surface, ...rest } = opts;
     a.paint(mat, texture ? { ...rest, texture: await sharp(texture).resize(mapSize, mapSize, { fit: 'fill' }).png().toBuffer() } : opts);
   }
   for (const [node, groups] of parts) {
