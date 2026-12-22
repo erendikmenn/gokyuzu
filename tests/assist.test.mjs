@@ -22,6 +22,7 @@ import { createInput } from '../src/flight/input.js';
 import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
 import { assistWanted, pickRunway, landingEnds, BACKUP_RUNWAYS, createAssist } from '../src/flight/assist.js';
 import { createAssistChipFlow } from '../src/ui/assist-hud.js';
+import { approachEta } from '../src/ui/util.js';
 
 const KT = 0.514444, DEG = Math.PI / 180;
 const FIXED = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'kaan', 'f35'];
@@ -391,6 +392,10 @@ for (const [map, rwName] of [['ist', 'LTBA 05'], ['ist', 'LTFM 35R'], ['sf', 'KN
   }
   check('Runway choice: 300 random positions pick a landing end, long enough, never a backup runway', bad === 0, `${bad} bad`);
   const sf = landingEnds(RUNWAYS.sf, 1600).map((e) => e.name);
+  check('Approach strip: time left in half minutes, then in tens of seconds', approachEta({ stage: 'final', dist: 8600 }, 80) === '≈2 dk'
+    && approachEta({ stage: 'final', dist: 2000 }, 70) === '≈50 sn' && approachEta({ stage: 'gate', along: -2000, lateral: 0, gateDist: 7000 }, 90) === '≈4 dk'
+    && approachEta({ stage: 'in', along: 5000, lateral: -2000 }, 90) === '≈2 dk' && approachEta({ stage: 'final', dist: 0 }, 0) === '≈20 sn',
+  approachEta({ stage: 'gate', along: -2000, lateral: 0, gateDist: 7000 }, 90));
   check('Runway choice: short runways (OAK 15/33, 1029 m) are left out for airliners', !sf.some((n) => /KOAK (15|33)$/.test(n)), sf.join(', '));
 }
 

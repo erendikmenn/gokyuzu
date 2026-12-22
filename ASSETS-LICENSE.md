@@ -112,6 +112,9 @@ drawings, not copies of official artwork. Gökyüzü is not affiliated with, spo
 Force or its display teams. When the livery package cannot be loaded, the game falls back to the aircraft's own paint
 (the F-16C's grey, the NF-5A's fictional red-white scheme).
 
+The KC-135R refuelling tanker (`assets/refuel/kc135*.glb`) wears Turkish Air Force markings in its own texture, drawn the
+same way and under the same terms. It is **not** in the asset pack; without it the game shows a plain stand-in tanker.
+
 Reference photographs (looked at only; none of them is copied into the game, the repository or the pack), all from
 Wikimedia Commons:
 

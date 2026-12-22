@@ -37,7 +37,6 @@ import { queryNumber } from '../core/url-params.js';   // every numeric ?switch 
 import { detectDevice, preferDeckFirst, preferPairedPanels, preferCockpitFlush } from '../core/gpu-device.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
 import { readResume, applyResume, clearResume } from '../core/gpu-resume.js';
-import { IS_MAC } from '../core/platform.js';
 import { goToMenu, guardUnload } from '../core/leave.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
 import { createFlightStats } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
@@ -111,7 +110,7 @@ function pixelRatioLimits() {
 pixelRatioLimits();
 const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: (v) => renderer.setPixelRatio(v),
   // (once per preset: fewer pixels cannot hold the frame rate; a changed preset starts whole again)
-  onStuck: () => { if (state.world && state.world.setQuality) { state.lighter = true; state.world.setQuality(lighterScene(quality)); } } });
+  onStuck: () => { if (state.world && state.world.setQuality) { state.lighter = true; state.world.setQuality(lighterScene(quality)); pacer.retry(performance.now()); } } });
 renderer.setPixelRatio(resolution.pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -241,7 +240,7 @@ let missionMod = null, landing = null, landingP = null;
 let ffc = null, ffcLoading = false;
 function flightShortcuts() {
   const rows = [];
-  if (state.refuel) rows.push({ keys:state.refuel.key, touch:'İKMAL', label:'Havada ikmal iste veya talebi iptal et' });
+  if (state.refuel) rows.push(...state.refuel.shortcuts);
   if (ffc) rows.push({ keys:'Enter', touch:'GÖREV', label:'Serbest uçuş görevleri listesini aç veya kapat' });
   input.setExtraBindings(rows);
 }
@@ -253,7 +252,7 @@ function prepareRefuel() {
   const view = state.view;
   import('../refuel/runtime.js').then(({createRefuel}) => {
     if (view !== state.view || state.leaving || state.halted) return;
-    state.refuel = createRefuel({state, scene, loader, hud, camera, navMap, navRoute});
+    state.refuel = createRefuel({state, scene, loader, hud, camera, input, navMap});
     flightShortcuts();
   }).catch(e => { if (!isNetworkError(e)) console.warn('[refuel]',e); });
 }
@@ -1011,6 +1010,11 @@ function bindScreenMaterial(display, type) {
 
 function bindFlightEvents(flight) {
   flight.on('takeoff', () => flightStats.takeoff());   // (crash phase 'to': the model's own take-off, with its hysteresis)
+  flight.on('autopilot', (e) => {
+    const f = e.refused ? { st: 'refused' } : e.on ? null : flightStats.apOff(e.reason);
+    if (f) trackEvent('ap', { ac: state.choice?.aircraftId, ...f });
+  });
+  flight.on('nav', (e) => { if (e.type === 'unstable') trackEvent('ap', { ac: state.choice?.aircraftId, st: 'unstable' }); });
   flight.on('crash', () => {
     if (state.mission && state.mission.claimCrash(flight)) return;   // missions hook: a rated ditching is not a crash
     if (ffc && ffc.onCrash(flight)) return;   // free-flight challenges hook: running runs fail, the flight's results show
@@ -1026,7 +1030,7 @@ function bindFlightEvents(flight) {
   // refused commands used to be silent (N with the lever above idle, e.g. after an autoland; G on the ground)
   flight.on('warning', (w) => {
     if (!w || !w.on) return;
-    if (w.type === 'reverserInhibit') hud.showMessage(`Ters itki yalnızca yerde ve gaz rölantideyken (${IS_MAC ? 'Ctrl / Z' : 'Z'})`, 2000);
+    if (w.type === 'reverserInhibit') hud.showMessage(`Ters itki yalnızca yerde ve gaz rölantideyken (Z)`, 2000);
     else if (w.type === 'gearLocked') hud.showMessage('Yerdeyken iniş takımı toplanamaz', 1500);
   });
 }
@@ -1149,7 +1153,7 @@ function updateFlares(rig, fv, dt) {
     }
     if (L.empty) { hud.showMessage(`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500); if (audio.flares) audio.flares({ left: 0, limited: true, empty: true }); }
     // the flare toast waits until the smoke toast (same first frame in the air) has been read
-    if (!F.hinted && airborne && (F.hintWait -= dt) <= 0) { F.hinted = true; hud.showMessage(`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : 'Boşluk'}: flare${L.mode === 'unlimited' ? ' (basılı tut)' : ''}`, 2500); }
+    if (!F.hinted && airborne && (F.hintWait -= dt) <= 0) { F.hinted = true; hud.showMessage(`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : 'Boşluk'}: ısı fişeği${L.mode === 'unlimited' ? ' (basılı tut)' : ''}`, 2500); }
   } else { L.release(); input.flareTaken(); }   // (a tap while paused fires nothing on resume)
   flareT += dt;
   flareFx.update(dt, flareT);
@@ -1242,7 +1246,7 @@ for (const a of SYSTEM_ACTIONS) input.on(a, () => {
   if (state.view) state.view.command(a);
 });   // sim split: a command (republishes: touch reads reverserCmd right after)
 input.on('autopilot', () => { if (audio.acknowledge) audio.acknowledge(); });   // silences an AP-disconnect alert (the causing press is ignored by audio)
-input.on('camera', () => hud.showMessage(`Kamera: ${cameraRig.next()}`, 1000));
+input.on('camera', () => { if (!state.refuel?.nextShot()) hud.showMessage(`Kamera: ${cameraRig.next()}`, 1000); });
 input.on('cameraPrev', () => hud.showMessage(`Kamera: ${cameraRig.prev()}`, 1000));
 input.on('view', () => hud.showMessage(cameraRig.toggleView(), 1000));
 // camera hook: direct cameras (Alt / Option + 1 … 7 and the HUD camera selector); again on bird's-eye flips north/track-up
@@ -1262,6 +1266,8 @@ input.on('help', () => { state.helpVisible = !state.helpVisible; hud.showHelp(in
 input.on('menu', goToMenu);
 input.on('map', () => navMap.toggle('key'));   // navigation hook: J opens / closes the map (Esc closes it too)
 input.on('refuel', () => state.refuel?.toggle());
+input.on('refuelPilot', () => state.refuel?.swap());
+input.on('refuelFilm', () => state.refuel?.toggleFilm());
 // an accidental tab close / reload mid-flight (Ctrl+W on Windows, Cmd+W, F5) asks first instead of losing the flight
 guardUnload(() => !!state.flight && !state.halted && !state.leaving);   // (robustness: the graphics-failure reload is not asked about; missions: "Sonraki görev")
 
@@ -1463,6 +1469,7 @@ function simulate(dt, t0) {
         // invert pitch (settings) on a copy so the input module's own smoothing state is untouched
         let inp = input.state;
         if (settings.invertPitch) { inp = Object.assign(invertedInput, input.state); inp.pitch = -inp.pitch; }
+        if (state.refuel) inp = state.refuel.control(inp, dt);   // assisted air refuelling: the virtual pilot's stick and lever
         if (simHost.kind === 'worker') sendFailureHost();
         try { simHost.step(dt, inp, world); }   // sim split: the in-thread host = flight.step(dt, inp, world) with the frame dt, as before
         catch (e) { if (!fdmFailed(e)) throw e; return; }   // (?fdm=wasm: a failed core reloads on the JS model; no frame() on it)
@@ -1475,6 +1482,7 @@ function simulate(dt, t0) {
     // crash-context segment, and the worker's answer to it is waited for)
     if (telemetryOn && state.readyAt && !state.paused && !state.halted && !state.warming && !(state.mission && state.mission.hold)) flightStats.step(dt, fv, cameraRig.view, simHost.resetting, cameraRig.mode);
     syncRig();
+    state.refuel?.fly();   // the tanker, its boom and the contact, on the view's clock
     const rdt = state.warming ? 0 : dt;   // pre-warm frames place aircraft and camera without advancing their animations
     rig.update(rdt, vis);
     checkDisplayTip(fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);
@@ -1483,7 +1491,8 @@ function simulate(dt, t0) {
     keepLightCount(rig);
     cameraRig.update(rdt, fv);
     guardCamera();   // robustness hook
-    rig.setView(cameraRig.view);
+    const view = state.refuel?.film(rdt) ? 'exterior' : cameraRig.view;   // (the refuelling's film has its own cameras)
+    rig.setView(view);
     if (state.upgrade) recordUpgrade(state.upgrade, rdt, vis, cameraRig.view);
     if (state.loadCockpit && cameraRig.view === 'cockpit') { const load = state.loadCockpit; state.loadCockpit = null; hud.showMessage('Kokpit yükleniyor…', 1500); load(); }   // lazy cockpit
     if (state.cockpitFill && rig.illuminateCockpit) {
@@ -1497,7 +1506,7 @@ function simulate(dt, t0) {
         state.cockpitFill.color.setHex(0xbddaff);
         state.cockpitFill.userData.cool = true;
       }
-      state.cockpitFill.intensity = cameraRig.view === 'cockpit' ? (coolDeck ? 1.8 : 2.5 - 1.8 * nk) : 0;
+      state.cockpitFill.intensity = view === 'cockpit' ? (coolDeck ? 1.8 : 2.5 - 1.8 * nk) : 0;
       // the flight decks' baked daylight (emissive panel / dome textures, e.g. the A320's ck_*_baked) dimmed to a
       // night panel level; displays (screen_*) and lamp lenses (light_*) keep theirs. Scanned in the cockpit view
       // with a backoff: 1 s after the aircraft changes or a cockpit attaches, doubling (to 16 s) while a scan finds
@@ -1528,22 +1537,23 @@ function simulate(dt, t0) {
     // first frame would show a texture up to 2 s old)
     const fresh = displaysStale;
     if (fresh) { displaysStale = false; const n = performance.now(); for (const d of state.displays) if (d.display.watched) d.display.lastSeen = n; }
+    const panelInterval = state.paused ? 0.5 : displayInterval;   // (nothing on them changes; the picture itself is drawn 5 times a second)
     if (state.panelClock) {
-      state.panelClock(dt, displayInterval, fv, world, warnNow || fresh, t0);
+      state.panelClock(dt, panelInterval, fv, world, warnNow || fresh, t0);
       displayAcc = 0;
-    } else if (displayAcc > displayInterval || warnNow || fresh) {
+    } else if (displayAcc > panelInterval || warnNow || fresh) {
       for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow || fresh);
       displayAcc = 0;
     }
     state.refuel?.update();
-    hud.update(fv, { world, spawn: state.spawn, view: cameraRig.view });
+    hud.update(fv, { world, spawn: state.spawn, view });
     navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
     if (!state.duel) onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
     if (landing) landing.update(dt, fv);   // missions hook: landing score card (idle without a touchdown)
     if (state.mission) state.mission.update(dt, { paused: state.paused || !!state.warming });   // missions hook
     else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
     touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook
-    audio.update(dt, fv, { view: cameraRig.view, aircraftObject: rig.object, camera, resetting: simHost.resetting });
+    audio.update(dt, fv, { view, aircraftObject: rig.object, camera, resetting: simHost.resetting });
     noteMotion(t0, fv, vis);   // frame pacing: parked with nothing moving
   }
 }

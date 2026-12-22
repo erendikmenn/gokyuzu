@@ -449,6 +449,16 @@ const sameLeaf = (a, b) => (b !== null && typeof b === 'object' ? a !== null && 
   }
   check('View: "Sınırsız yakıt" holds the fuel across resets; off, it burns again', Object.values(out).every((o) => o.a === 0 && o.b === 0 && o.c > 0), JSON.stringify(out));
 }
+{
+  const host = createInThreadHost({ world }), view = host.attach(createFixedWingModel(SPECS.f16));
+  view.reset({ x: 0, z: 0, heading: 0, altitude: 3000, speed: 200 }, world);
+  let sum = view.simTime, worst = 0;
+  for (let i = 0; i < 400; i++) {
+    const dt = 0.004 + 0.021 * ((i * 37) % 11) / 11; host.step(dt, { pitch: 0, roll: 0, yaw: 0, throttle: 0.6, brake: 0 }); host.frame(); sum += dt;
+    worst = Math.max(worst, Math.abs(view.simTime - sum));
+  }
+  check('View: simTime is the exact time of the pose (visual.time counts whole sub-steps)', worst < 1e-9 && Math.abs(view.visual.time - sum) > 1e-6 && !Object.keys(view).includes('simTime'), `worst ${worst}`);
+}
 void GROUPS;
 
 let failed = 0;

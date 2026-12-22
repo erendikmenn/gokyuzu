@@ -37,8 +37,9 @@ const approach = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp
 const AIL_UP = 25 * D, AIL_DN = 25 * D, ELEV_UP = 30 * D, ELEV_DN = 17 * D, RUD = 30 * D;
 const SPOILER_MAX = 50 * D, SPEEDBRAKE_MAX = 40 * D, ROLL_SPOILER = 35 * D;
 const FLAP_MAX = 40 * D, SLAT_MAX = 27 * D;
-const FLAP_TRAVEL = { 1: [0.74, 0.17], 2: [0.47, 0.11] };      // Fowler travel aft / down (m) at full flaps (~0.16 c)
-const MLG_RETRACT = 86 * D, NLG_RETRACT = 95 * D, MAIN_DOOR_OPEN = 84 * D, NOSE_DOOR_OPEN = 82 * D;
+// Fowler travel aft / down (m) at full flaps: the nose stays under the edge of the wing, a slot without a view to the ground
+const FLAP_TRAVEL = { 1: [0.56, 0.12], 2: [0.36, 0.08] };
+const MLG_RETRACT = 83 * D, NLG_RETRACT = 95 * D, MAIN_DOOR_OPEN = 84 * D, NOSE_DOOR_OPEN = 82 * D;
 const MLG_STROKE = 0.45, NLG_STROKE = 0.35, C_STATIC = 0.35;   // fixedwing.js: 0.35 = static load
 const REV_TRAVEL = 0.48;
 
@@ -204,8 +205,9 @@ export function createRig(gltfScene) {
     const h = Math.sqrt(Math.max(c.L1 * c.L1 - a * a, 0));
     const ux = dx / projected, uy = dy / projected;
     const Bi = c.A[i] + ux * d, Bj = c.A[j] + uy * d;
-    // bend direction: keep the knee on the same side it would fold to (upwards / forwards)
-    const side = c.plane === 'xy' ? (c.A.x > 0 ? 1 : -1) : -1;     // knee folds up (into the bay)
+    // bend direction: the side stay's knee drops inboard (upwards it would come out of the wing), the nose brace's
+    // folds up into the bay
+    const side = c.plane === 'xy' ? (c.A.x > 0 ? -1 : 1) : -1;
     const Ki = c.A[i] + ux * a - uy * h * side, Kj = c.A[j] + uy * a + ux * h * side;
     const ang0u = Math.atan2(c.K0[j] - c.A[j], c.K0[i] - c.A[i]), angU = Math.atan2(Kj - c.A[j], Ki - c.A[i]);
     const ang0l = Math.atan2(c.B0[j] - c.K0[j], c.B0[i] - c.K0[i]), angL = Math.atan2(Bj - Kj, Bi - Ki);
@@ -457,8 +459,10 @@ export function createRig(gltfScene) {
       const off = (C_STATIC - cn - tuck) * NLG_STROKE;
       setHinge(gear.pistN, st.steer, noseAxis.x * off, noseAxis.y * off, noseAxis.z * off);
     }
-    setHinge(gear.pistL, 0, 0, -(C_STATIC - cl) * MLG_STROKE, 0);
-    setHinge(gear.pistR, 0, 0, -(C_STATIC - cr) * MLG_STROKE, 0);
+    // The main struts shorten too, so the stowed wheels lie between the door hinge and the wing root.
+    const tuckM = 0.46 * smooth(0.10, 0.70, 1 - legT);
+    setHinge(gear.pistL, 0, 0, -(C_STATIC - cl - tuckM) * MLG_STROKE, 0);
+    setHinge(gear.pistR, 0, 0, -(C_STATIC - cr - tuckM) * MLG_STROKE, 0);
     // --- wheels
     const ws = down ? (v.wheelSpeed || 0) : 0;
     for (const w of wheels) {

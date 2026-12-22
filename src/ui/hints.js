@@ -144,7 +144,19 @@ const FAILURE_RULES = [
     // helicopter: both engines out → autorotation and flare
     id: 'failAutorotation', topic: 'failure', tone: 'warn', after: 0.2, cooldown: 30, cap: 3,
     cond: (c) => c.cat === 'helicopter' && !c.f.onGround && allEnginesOut(c),
-    text: (k) => `İki motor da durdu! Kolektifi hemen indir ${k.chip('thrDown')} (otorotasyon), rotor devrini koru. Yere ≈25 m kala burnu kaldır, sonra kolektifle yumuşat ${k.chip('thrUp')}.`,
+    text: (k) => `İki motor da durdu! Kolektifi sonuna kadar indir ${k.chip('thrDown')} ve 60–80 kt ile süzül: rotoru hava döndürür.`,
+  },
+  {
+    // … then what to do when, called early enough for a player who reads first (each replaces the one before at once): the flare …
+    id: 'autoFlare', topic: 'failure', tone: 'warn', after: 0, cooldown: 15, cap: 9, show: 3, over: ['failAutorotation', 'lowRotor'],
+    cond: (c) => c.cat === 'helicopter' && !c.f.onGround && c.f.agl < 50 && c.f.agl > 16 && c.kt > 25 && allEnginesOut(c),
+    text: (k) => `Şimdi burnu kaldır, hızını kes: ${k.hold('pitchUp')}.`,
+  },
+  {
+    // … and the cushion with the rotor's stored energy
+    id: 'autoCushion', topic: 'failure', tone: 'warn', after: 0, cooldown: 15, cap: 9, show: 4, over: ['failAutorotation', 'autoFlare', 'lowRotor'],
+    cond: (c) => c.cat === 'helicopter' && !c.f.onGround && c.f.agl < 16 && allEnginesOut(c),
+    text: (k) => `Burnu düzelt, kolektifi çek: ${k.hold('thrUp')}!`,
   },
   {
     // helicopter tail rotor: lower the collective (less torque), keep forward speed, run-on landing
@@ -191,7 +203,7 @@ const FAILURE_RULES = [
 ];
 
 // id, topic, tone, after (s the condition must hold), cooldown (s), cap (per session), once (per browser), cond(c), text(k, c)
-const RULES = [
+export const RULES = [   // (exported for the tests)
   ...FAILURE_RULES,
   {
     // A320 FAC low-energy warning ("SPEED SPEED SPEED"): thrust is needed now
@@ -212,9 +224,9 @@ const RULES = [
     text: (k) => `Hız çok düşük, hücum açısı sınırda: burnu indir ${k.chip('pitchDown')}, gaz ver ${thrUp9(k)}.`,
   },
   {
-    // helicopter: collective at the bottom while airborne and sinking (autorotation without a plan)
+    // helicopter: collective at the bottom while airborne and sinking (engines running: in an autorotation it belongs there)
     id: 'lowCollective', topic: 'throttle', tone: 'warn', after: 0.6, cooldown: 20, cap: 4,
-    cond: (c) => c.cat === 'helicopter' && !c.f.onGround && c.f.agl > 4 && (c.f.collective ?? c.lever) < 0.12 && c.f.verticalSpeed < -4,
+    cond: (c) => c.cat === 'helicopter' && !c.f.onGround && c.f.agl > 4 && (c.f.collective ?? c.lever) < 0.12 && c.f.verticalSpeed < -4 && !allEnginesOut(c),
     text: (k) => `Kolektif çok düşük: ${k.chip('thrUp')} ile artır.`,
   },
   {
@@ -282,8 +294,9 @@ const RULES = [
     text: (k) => `Kalkış hızını geçtin: ${k.hold('pitchUp')}, burun kalksın.`,
   },
   {
+    // (not in the last metres of an autorotation: the cushion spends the rotor's speed on purpose)
     id: 'lowRotor', topic: 'lowRotor', tone: 'warn', after: 0.5, cooldown: 30, cap: 3,
-    cond: (c) => c.cat === 'helicopter' && !!(c.f.warnings && c.f.warnings.lowRotor),
+    cond: (c) => c.cat === 'helicopter' && !!(c.f.warnings && c.f.warnings.lowRotor) && !(c.f.agl < 50 && allEnginesOut(c)),
     text: (k) => `Rotor devri düşük! Kolektifi biraz azalt ${k.chip('thrDown')}.`,
   },
   {
@@ -377,7 +390,8 @@ export function createHints(parent, { busy = () => false } = {}) {
         if (s.count >= r.cap || now - s.last < r.cooldown || (r.once && seen[r.id])) continue;
         if (busy(r.topic, r.tone)) continue;
         // one hint at a time; a warning (stall, low rotor) may replace a milder hint and skips the quiet gap
-        if (cur) { if (cur === s || r.tone !== 'warn' || cur.r.tone === 'warn') continue; }
+        // (over: the next step of a sequence replaces the one before)
+        if (cur) { if (cur === s || r.tone !== 'warn' || (cur.r.tone === 'warn' && !(r.over && r.over.includes(cur.r.id)))) continue; }
         else if (gapT > 0 && r.tone !== 'warn') continue;
         show(s, c);
         break;
@@ -420,6 +434,8 @@ const CRASHES = [
     tip: (k, h) => (h ? `Yatışı ve burun açısını küçük tut; ${k.chip('autopilot')} helikopteri askıda tutar.` : `Yere yakınken keskin manevra yapma; kanatları ${k.chip('roll')} ile düzelt.`) },
   { code: 'nose', re: /burun tekerleği|burun yere/i, text: (h) => (h ? 'Burun yere değdi.' : 'Burun tekerleği önce yere değdi.'),
     tip: (k, h) => (h ? 'Yere yakınken burnu aşağı eğme; hızını yüksekte kes, düz otur.' : `Önce ana tekerlekler değmeli: pist başında burnu hafifçe kaldır ${k.chip('pitchUp')}.`) },
+  { code: 'tanker', re: /ikmal uçağ/i, text: () => 'İkmal uçağına çarptın.',
+    tip: () => 'Tankere arkadan ve alttan, 310 kt ile yavaşça yaklaş. Otomatik yaklaşma senin yerine uçabilir.' },
   { code: 'obstacle', re: /çarpması:|binaya|köprü|kule|[’'](?:[ny]?[ae]) çarptı/i,
     // fixed wing: "<Dative> çarptı" (src/flight/fixedwing.js) → "Golden Gate Köprüsü'ne çarptın."; helicopter reasons name the part
     text: (h, r) => (h ? r : r.replace(/çarptı$/, 'çarptın')).replace(/^(.)/, (m) => m.toLocaleUpperCase('tr')) + (/[.!]$/.test(r) ? '' : '.'),

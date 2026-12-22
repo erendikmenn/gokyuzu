@@ -1117,8 +1117,10 @@ impl FixedWing {
             if !on_ground && self.air_time > 5.0 { sys.rto_armed = false; if sys.autobrake == AB_RTO { sys.autobrake = AB_OFF; } }
         } else {
             let sys = &mut self.sys;
-            sys.speedbrake = move_toward(sys.speedbrake, if sys.speedbrake_cmd { self.fx.speedbrake_scale } else { 0.0 }, h / self.s.speedbrake_time);
+            let sb = if sys.speedbrake_cmd { 1.0 } else if self.ap_out.active { self.ap.drag } else { 0.0 };   // the autopilot's, unless the pilot's is out
+            sys.speedbrake = move_toward(sys.speedbrake, sb * self.fx.speedbrake_scale, h / self.s.speedbrake_time);
             sys.spoilers = 0.0;
+            if !on_ground && self.air_time > 5.0 { sys.autobrake = AB_OFF; }   // (set by the autopilot at its touchdown)
         }
         if self.fighter {
             let sys = &mut self.sys;
@@ -1135,7 +1137,7 @@ impl FixedWing {
             let rto = self.sys.autobrake == AB_RTO;
             if pedal > 0.6 || (!rto && lever > 0.2 && !self.sys.reverser_cmd) { self.sys.autobrake = AB_OFF; self.ab_latched = false; }
             else {
-                if !self.ab_latched { self.ab_latched = if rto { idle && gs > 36.0 } else { self.sys.ground_spoilers }; }
+                if !self.ab_latched { self.ab_latched = if rto { idle && gs > 36.0 } else { self.sys.ground_spoilers || self.fighter }; }
                 if rto && lever > 0.2 { self.ab_latched = false; }
                 if self.ab_latched {
                     self.sys.autobrake_active = true;

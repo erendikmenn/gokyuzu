@@ -40,7 +40,7 @@ def chord_grid():
 XG = chord_grid()
 
 # spanwise layout (right wing) — shared with textures.py
-from wing_layout import SLATS, FLAPS, SPOILERS, AILERON, FTF, XS, X_SP0, X_SP1, X_FL_LOW, X_SHROUD, X_AIL
+from wing_layout import SLATS, FLAPS, SPOILERS, AILERON, FTF, XS, X_SP0, X_SP1, X_FL_LOW, X_SHROUD, X_AIL, X_LIP
 Y_ROOT = 1.25
 Y_TIP = LY.WING['y_tip']
 
@@ -78,8 +78,10 @@ def xs_between(a, b, include=True):
     return xs
 
 
-def fixed_section(fr, xf_u, xf_l, xa_u, xa_l, n_nose=9, n_cove=7):
-    """Closed loop: upper TE-side (xa_u) -> front -> lower -> aft cove back to start."""
+def fixed_section(fr, xf_u, xf_l, xa_u, xa_l, n_nose=9, n_cove=7, bay=False):
+    """Closed loop: upper TE-side (xa_u) -> front -> lower -> aft cove back to start.
+    bay: in front of a flap. The lower skin runs on to X_LIP inside the stowed flap, and under a spoiler the cove ends
+    in a floor below it, so that with the flaps out or the spoilers up there is structure and not a hole."""
     tc = fr['tc']
     pts = []
     xu = xs_between(xf_u, xa_u)[::-1]
@@ -99,13 +101,25 @@ def fixed_section(fr, xf_u, xf_l, xa_u, xa_l, n_nose=9, n_cove=7):
     for x in xl:
         pts.append(surf(fr, x, False))
     if xa_u < 0.999:      # cove back up to the upper surface
-        zl = airfoil(xa_l, tc)[1]
-        zu = airfoil(xa_u, tc)[0]
+        x_top, drop = xa_u, 0.004
+        if bay:
+            pts.append(pt(fr, xa_l + 0.001, airfoil(xa_l, tc)[1] + 0.006))
+            xa_l = X_LIP
+            pts.append(pt(fr, xa_l, airfoil(xa_l, tc)[1] + 0.006))
+            if xa_u < X_SP1:
+                x_top, drop = X_SP1 - 0.01, 0.018
+        zl = airfoil(xa_l, tc)[1] + (0.006 if bay else 0.0)
+        zu = airfoil(x_top, tc)[0] + 0.004 - drop
+        if bay:
+            n_cove = 5
         for k in range(1, n_cove - 1):
             t = k / (n_cove - 1)
-            xx = xa_l + (xa_u - xa_l) * t ** 1.6 - 0.02 * math.sin(math.pi * t)
+            xx = xa_l + (x_top - xa_l) * t ** 1.6 - 0.02 * math.sin(math.pi * t)
             zz = zl + (zu - 0.004 - zl) * math.sin(t * math.pi / 2)
             pts.append(pt(fr, xx, zz))
+        if x_top != xa_u:
+            for x in (x_top, xa_u + 0.001):
+                pts.append(pt(fr, x, airfoil(x, tc)[0] - drop))
     return np.array(pts)
 
 
@@ -169,7 +183,7 @@ def spoiler_section(fr, x0=X_SP0, x1=X_SP1, thick=0.012):
     for x in xs[::-1]:
         t = thick * (1 - 0.8 * ((x - x0) / (x1 - x0)) ** 2)
         lo.append(pt(fr, x, airfoil(x, tc)[0] - t))
-    return np.array(up[::-1] + lo[::-1][::-1])
+    return np.array(up[::-1] + lo[::-1])
 
 
 def loft_sections(name, secs, col, mat, uvfun=None, cap=True, sharp_first=True):
@@ -255,7 +269,8 @@ def build_right(col, mats):
     parts = {}
     fixed = []
     for i, (y0, y1, xfu, xfl, xau, xal) in enumerate(segments()):
-        secs = [fixed_section(wing_frame(y), xfu, xfl, xau, xal) for y in span_stations(y0, y1)]
+        bay = xal == X_FL_LOW and geo.DETAIL > 0.6
+        secs = [fixed_section(wing_frame(y), xfu, xfl, xau, xal, bay=bay) for y in span_stations(y0, y1)]
         o = loft_sections(f'wfix_{i}', secs, col, mats['wing'], cap=True, sharp_first=(xau >= 0.999))
         fixed.append(o)
     # tip + sharklet (continuous loft)

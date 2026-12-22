@@ -26,7 +26,7 @@ function readNode(n, lod = false) {
   g.scale.fromArray(n.getScale());
   for (const p of n.getMesh()?.listPrimitives() || []) {
     const mat = p.getMaterial()?.getName();
-    if (!lod && !['tire', 'wheel_well', 'gear_bay', 'leg_door'].includes(mat)) continue;
+    if (!lod && !['tire', 'hub', 'wheel_well', 'gear_bay', 'leg_door', 'gear', 'gear_chrome'].includes(mat)) continue;
     const pos = p.getAttribute('POSITION');
     const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(pos.getArray(), 3));
     if (lod) {
@@ -94,7 +94,7 @@ async function checkStandIn(url, id, variant, makeRig, full) {
         assert.ok(Math.hypot(centre.x - contact.x, centre.z - contact.z) < .02);
       } else if (gear === 0) {
         assert.ok(box.min.y > (a320 ? -1.8 : -1.65), file + ' gear remains down');
-        if (!a320 && !nose) assert.ok(Math.abs(Math.abs(centre.x) - 1.415) < .01);
+        if (!a320 && !nose) assert.ok(Math.abs(Math.abs(centre.x) - 1.345) < .01);
       }
     }
   }
@@ -103,6 +103,33 @@ async function checkStandIn(url, id, variant, makeRig, full) {
   rig.object.updateMatrixWorld(true);
   for (const [i, m] of tyres.entries()) assert.ok(box.setFromObject(m, true).min.y < standing[i] - .05);
   console.log('PASS', file, '201 stand-in poses, contacts and eye unchanged,', Math.ceil(memory / 1024), 'KiB');
+}
+
+// Inner / outer radius about the axle of a wheel's part. The tyre has to reach
+// down to the rim: a gap there shows the runway through the wheel.
+function radii(mesh) {
+  const pos = mesh.geometry.getAttribute('position'), v = new Vector3();
+  let lo = Infinity, hi = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const r = Math.hypot(v.fromBufferAttribute(pos, i).y, v.z);
+    lo = Math.min(lo, r); hi = Math.max(hi, r);
+  }
+  return { lo, hi };
+}
+
+// Lowest point of these meshes in 10 cm steps of the span, between the door's
+// inner and outer end. The stowed strut has to lie above its own door.
+function undersides(meshes) {
+  const low = new Map(), v = new Vector3();
+  for (const m of meshes) {
+    const pos = m.geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      const at = Math.round(v.x * 10);
+      if (Math.abs(at) >= 23 && Math.abs(at) <= 36) low.set(at, Math.min(low.get(at) ?? Infinity, v.y));
+    }
+  }
+  return low;
 }
 
 for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
@@ -120,11 +147,20 @@ for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
       tyres.push({ m, name, staticPosition: m.getWorldPosition(new Vector3()), nose: name.includes('_nose_') });
     });
     assert.equal(tyres.length, 6, file);
+    for (const { m, name } of tyres) {
+      const hub = m.parent.children.find((c) => c.material?.name === 'hub');
+      assert.ok(radii(m).lo <= radii(hub).hi + .001, file + ' ' + name + ' gap between rim and tyre');
+    }
     if (a320) for (const side of ['L', 'R']) {
       const stem = 'gear_main_' + side + '_stay_';
       const lo = root.getObjectByName(stem + 'lo'), end = root.getObjectByName(stem + 'end');
       stays.push({ lo, end, offset: lo.worldToLocal(end.getWorldPosition(new Vector3())) });
     }
+    const legDoors = [], struts = [];
+    if (a320) for (const side of ['L', 'R']) root.getObjectByName('gear_main_' + side).traverse((m) => {
+      if (m.material?.name === 'leg_door') legDoors.push(m);
+      else if (/^gear(_chrome)?$/.test(m.material?.name)) struts.push(m);
+    });
     const rig = makeRig(root);
     root.traverse((m) => {
       if (a320 ? m.parent?.name !== 'gear_wells' : m.material?.name !== 'wheel_well') return;
@@ -148,6 +184,12 @@ for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
         const tip = lo.localToWorld(offset.clone());
         assert.ok(tip.distanceTo(end.getWorldPosition(point)) < 0.002, file + ' disconnected stay at ' + gear);
       }
+      if (a320 && gear <= 0.18) {
+        const door = undersides(legDoors);
+        for (const [x, y] of undersides(struts)) {
+          if (door.has(x)) assert.ok(y > door.get(x), file + ' strut hangs below its door at ' + gear);
+        }
+      }
       for (const { m, name, nose } of tyres) {
         const label = file + ' ' + name + ' gear ' + gear;
         box.setFromObject(m, true);
@@ -167,11 +209,11 @@ for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
           assert.ok(box.min.y > -1.79, label + ' protrudes through door');
         } else {
           const centre = m.getWorldPosition(point);
-          assert.ok(Math.abs(Math.abs(centre.x) - 1.415) < 0.002 && Math.abs(centre.z - 1.7) < 0.002, label + ' off centre');
+          assert.ok(Math.abs(Math.abs(centre.x) - 1.345) < 0.002 && Math.abs(centre.z - 1.7) < 0.002, label + ' off centre');
           const pos = m.geometry.getAttribute('position');
           for (let i = 0; i < pos.count; i++) {
             point.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
-            assert.ok(Math.hypot(Math.abs(point.x) - 1.415, point.z - 1.7) < 0.60, label + ' exceeds circular well');
+            assert.ok(Math.hypot(Math.abs(point.x) - 1.345, point.z - 1.7) < 0.60, label + ' exceeds circular well');
           }
         }
       }

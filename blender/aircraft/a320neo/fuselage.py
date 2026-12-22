@@ -252,21 +252,21 @@ def belly_fairing(col, mat):
 
 
 def apu_exhaust(col, mat_dark, mat_metal):
+    """Exhaust duct in the open end of the tail cone: metal lip from the skin edge inwards, duct, dark end."""
     s = LY.S_END
     top, bot, hw = LY.prof(s)
     zc = 0.5 * (top + bot)
     a = 0.5 * (top - bot)
-    prof = [(0.0, 1.0), (-0.25, 0.9), (-0.5, 0.8)]
     th = np.linspace(0, 2 * math.pi, 32, endpoint=False)
-    rings = []
-    for t, k in prof:
-        ss = s + t   # t negative -> forward (inside)
-        ring = np.stack([hw * k * np.sin(th) * 0.97, np.full_like(th, geo.S_CG - ss), zc + a * k * np.cos(th) * 0.97], 1)
-        rings.append(ring)
-    P = np.array(rings)
-    tube = geo.grid_mesh('apu_exhaust', P, closed=True, col=col, mat=mat_metal, cap1=True, auto_orient=False)
-    geo.flip_normals(tube)   # visible from inside the opening
-    return tube
+
+    def ring(t, k):          # t < 0: forward, inside the cone
+        return np.stack([hw * k * np.sin(th), np.full_like(th, geo.S_CG - (s + t)), zc + a * k * np.cos(th)], 1)
+    P = np.array([ring(t, k) for t, k in [(0.0, 1.0), (0.0, 0.90), (-0.25, 0.86), (-0.5, 0.78)]])
+    tube = geo.grid_mesh('apu_duct', P, closed=True, col=col, mat=mat_metal, sharp_rows=(1,), auto_orient=False)
+    end = geo.mesh_object('apu_end', P[-1], [tuple(range(len(th)))], col=col, smooth=False, mat=mat_dark)
+    if end.data.polygons[0].normal.y > 0:        # faces aft (-Y)
+        geo.flip_normals(end)
+    return geo.join([tube, end], 'apu_exhaust')
 
 
 def param_of_points(co):
@@ -323,7 +323,7 @@ def fuselage_uv(obj):
 
 
 def _offset_polygon(P, d):
-    """Outward offset of a convex polygon P (n,2) by d (counter-clockwise or clockwise handled)."""
+    """Outward offset of a convex polygon P (n,2), edge k (from corner k to k + 1) by d[k] (either winding)."""
     n = len(P)
     area = 0.5 * np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])
     sgn = 1.0 if area > 0 else -1.0
@@ -332,7 +332,7 @@ def _offset_polygon(P, d):
         a, b = P[k], P[(k + 1) % n]
         e = (b - a) / np.linalg.norm(b - a)
         nrm = np.array([e[1], -e[0]]) * sgn          # outward normal
-        lines.append((a + nrm * d, e))
+        lines.append((a + nrm * d[k], e))
     out = []
     for k in range(n):
         (p1, e1), (p2, e2) = lines[k - 1], lines[k]
@@ -342,16 +342,29 @@ def _offset_polygon(P, d):
     return np.array(out)
 
 
-def window_frames(col, mat, width=0.028, lift=0.0025, samples=18):
+# width of the frame along each edge of a cockpit window (m), corners as in LY.CK_WINDOWS. The outer edges cover the seal band
+# of the texture (6 to 7.5 cm at 1 to 2 cm per texel), whose steps would show; at the posts neighbouring frames just meet.
+FRAME_WIDTH = dict(ws=(0.09, 0.048, 0.09, 0.03), slide=(0.09, 0.041, 0.09, 0.048), fixed=(0.09, 0.09, 0.09, 0.041))
+
+
+def window_frames(col, mat, lift=0.0025, samples=18):
     """Dark painted frame rings around the cockpit openings as real geometry (crisp at any distance)."""
+    if geo.DETAIL < 0.6:    # the coarse skin of the stand-in bridges the hollow below the windscreen
+        lift = 0.02
     rings = []
     for side in (1, -1):
-        for wn in ('ws', 'slide', 'fixed'):
+        windows = {}
+        for wn, width in FRAME_WIDTH.items():
             prm = np.array(LY.ck_window_params(wn, side))
             R = float(np.mean([np.hypot(*LY.surface(s, t)) for s, t in prm]))
-            Q = np.stack([prm[:, 0], prm[:, 1] * R], 1)
-            Qo = _offset_polygon(Q, width)
-            outer = np.stack([Qo[:, 0], Qo[:, 1] / R], 1)
+            Qo = _offset_polygon(np.stack([prm[:, 0], prm[:, 1] * R], 1), width)
+            windows[wn] = prm, np.stack([Qo[:, 0], Qo[:, 1] / R], 1)
+        # one common corner at both ends of a post, and the centre line between the windscreens
+        for fwd, aft in (('ws', 'slide'), ('slide', 'fixed')):
+            for a, b in ((1, 0), (2, 3)):
+                windows[fwd][1][a] = windows[aft][1][b] = (windows[fwd][1][a] + windows[aft][1][b]) / 2
+        windows['ws'][1][[0, 3], 1] = 0.0 if side > 0 else 2 * math.pi
+        for prm, outer in windows.values():
             inner_d, outer_d = [], []
             n = len(prm)
             for k in range(n):

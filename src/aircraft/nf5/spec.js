@@ -167,6 +167,7 @@ export default {
   // dive limit 710 KIAS / M1.72 [K9][K20]; gear limit (no open figure) as the F-16's
   limits: { vmo: 710 * KT, mmo: 1.5, vle: 260 * KT, vfeAuto: 260 * KT, nMax: 7.33 },
   autopilot: { vsMax: 50, bankMax: 45, rollRate: 25, athrMax: 1.0, Kgamma: 1.2, flareHeight: 8, flareSink: 1.0, flareTau: 5, retardHeight: 4 },
+  autobrake: { landing: 'LO', decel: { LO: 2.5 } },   // no such system in the aircraft: the light braking of the autopilot after its landing
 
   vSpeedMass: 5500,
   // touchdown ≈ 130 kt [K8]; NF-5 landing speed 140 kt [K13]

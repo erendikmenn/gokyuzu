@@ -430,8 +430,8 @@ export function createHUD(container) {
   let lastChange = 0;                                   // time of the last update whose signature() changed
   let lastWarn = 0;                                     // warnBits() the tapes were last drawn with
   const hzTapesFlying = (() => { try { return detectDevice().kind === 'phone' ? HZ_TAPES_PHONE : HZ_TAPES; } catch { return HZ_TAPES; } })();
-  function due(k, hz, now) {
-    if (redrawAll || (lastDraw[k] < lastChange && now - lastDraw[k] >= 1000 / hz - 4)) { lastDraw[k] = now; return true; }
+  function due(k, hz, now, moving = false) {
+    if (redrawAll || ((moving || lastDraw[k] < lastChange) && now - lastDraw[k] >= 1000 / hz - 4)) { lastDraw[k] = now; return true; }
     return false;
   }
   // What the canvases show, as numbers: a canvas drawn after the last change is not redrawn (paused, a mission card, a
@@ -486,6 +486,7 @@ export function createHUD(container) {
   let touchInsets = null;                               // touch hook: { left, right, top, bottom } px kept free for the controls
   let fmaActive = false, fmaSpace = 0;
   const compactLandscape = () => !!touchInsets && compact() && vw > vh;
+  let hdgW = HDG.w;                                     // heading tape width in design units (narrower between a small phone's buttons)
   const CS = 0.7;                                       // compact instrument scale (relative to s)
   const colBox = { L: null, R: null, T: null };         // compact column boxes in design units
   function colDu() {
@@ -493,7 +494,7 @@ export function createHUD(container) {
     return {
       L: { x0: SPD.x1 - SPD.w - 8, y0: -SPD.h / 2 - 28, w: SPD.w + 16, h: SPD.h + 28 + 12 + rowsL * 24 },
       R: { x0: ALT.x0 - 8, y0: -ALT.h / 2 - 28, w: ALT.w + 16 + 44, h: ALT.h + 28 + 12 + rowsR * 24 + (category === 'helicopter' ? 6 : 0) },
-      T: { x0: -HDG.w / 2 - 4, y0: HDG.y0 - 4, w: HDG.w + 8, h: HDG.h + 34 },
+      T: { x0: -hdgW / 2 - 4, y0: HDG.y0 - 4, w: hdgW + 8, h: HDG.h + 34 },
     };
   }
   function layout() {
@@ -516,7 +517,8 @@ export function createHUD(container) {
     };
     const place = (node, x, y, w, h) => px(node, vw / 2 + x * s, vh / 2 + y * s, w * s, h * s);
     // instrument columns: caption row + tape + readouts (row count depends on the category)
-    const du = colDu();
+    hdgW = HDG.w;
+    let du = colDu();
     const cmp = compact();
     cv.style.display = cmp ? 'none' : '';
     for (const c of [cvL, cvR, cvT]) c.style.display = cmp ? '' : 'none';
@@ -533,6 +535,7 @@ export function createHUD(container) {
       const ti = touchInsets;
       const colH = Math.max(du.L.h, du.R.h);
       if (ti && colH * k > vh - ti.top - ti.bottom) k = Math.max(k * 0.72, (vh - ti.top - ti.bottom) / colH);
+      if (ti && ti.tape > 0 && ti.tape * 2 < du.T.w * k) { hdgW = Math.max(200, Math.floor(ti.tape * 2 / k) - 8); du = colDu(); }
       const lh = du.L.h * k, rh = du.R.h * k;
       const top = ti ? ti.top + Math.max(0, (vh - ti.top - ti.bottom - Math.max(lh, rh)) * 0.3)
         : vh / 2 - (SPD.h / 2 + 28) * k - 24 * s;                     // both tapes centred at the same height
@@ -542,7 +545,7 @@ export function createHUD(container) {
       colBox.L = { ...du.L, k, ...L }; colBox.R = { ...du.R, k, ...Rr }; colBox.T = { ...du.T, k, ...T };
       px(tapes[0], L.l, L.t, L.w, L.h);
       px(tapes[1], Rr.l, Rr.t, Rr.w, Rr.h);
-      px(tapes[2], T.l + 4 * k, T.t + 4 * k, HDG.w * k, HDG.h * k);
+      px(tapes[2], T.l + 4 * k, T.t + 4 * k, hdgW * k, HDG.h * k);
       for (const [c, b] of [[cvL, L], [cvR, Rr], [cvT, T]]) {
         c.style.left = `${Math.round(b.l)}px`; c.style.top = `${Math.round(b.t)}px`;
         c.style.width = `${Math.round(b.w)}px`; c.style.height = `${Math.round(b.h)}px`;
@@ -959,7 +962,7 @@ export function createHUD(container) {
 
   function drawHeadingTape(f, apt) {
     const hdg = att.hdg;
-    const { y0, h, w } = HDG;
+    const { y0, h } = HDG, w = hdgW;
     const ppd = 3.4;
     const x0 = -w / 2, yb = y0 + h;
     ctx.save();
@@ -1630,7 +1633,7 @@ export function createHUD(container) {
       if (!visible) return;
       const panels = !panelsHidden();
       if (panels !== panelsWere) { panelsWere = panels; redrawAll = true; infoTimer = 0; }
-      if (signature(f) || (panels && minimap.settling)) lastChange = now;   // (a canvas drawn since then shows this state)
+      if (signature(f)) lastChange = now;   // (a canvas drawn since then shows this state)
       // DOM text (cockpit strip, autopilot FMA) at HZ_TEXT: formatted and compared 10 times a second, not every frame,
       // and once more after the flight stops changing (pause) so the frozen values are the last ones
       const textDue = due(T_TEXT, HZ_TEXT, now);
@@ -1646,7 +1649,7 @@ export function createHUD(container) {
         if (panels && due(T_SYS, hzPanels, now)) drawSystems(f);
         infoTimer -= dt;
         if (infoTimer <= 0) { infoTimer = 0.25; updateInfo(f, infoArg.world, panels); }
-        if (panels && due(T_MAP, hzPanels, now)) drawMinimap(f, infoArg.world);
+        if (panels && due(T_MAP, hzPanels, now, minimap.settling)) drawMinimap(f, infoArg.world);
         redrawAll = false;
         return;
       }
@@ -1682,7 +1685,7 @@ export function createHUD(container) {
       if (textDue) updateFMA(f);
       infoTimer -= dt;
       if (infoTimer <= 0) { infoTimer = 0.25; updateInfo(f, infoArg.world, panels); }
-      if (panels && due(T_MAP, hzPanels, now)) drawMinimap(f, infoArg.world);
+      if (panels && due(T_MAP, hzPanels, now, minimap.settling)) drawMinimap(f, infoArg.world);
       redrawAll = false;
     },
     /** Extra F1 help sections ([{ title, rows: [[keys, label]] }] or null), shown under the aircraft's keys. */
@@ -1761,12 +1764,13 @@ export function createHUD(container) {
       }
     },
     /**
-     * Touch hook (src/ui/touch.js): px to keep free for the on-screen controls { left, right, top, bottom } — the compact
+     * Touch hook (src/ui/touch.js): px to keep free for the on-screen controls { left, right, top, bottom } and
+     * tape: the free half-width at the top centre, between the two button rows — the compact
      * columns fit between them; minimap, systems panel, info panel and the camera bar give way (CSS in touch.js).
      */
     setTouchLayout(insets) {
       const first = !touchInsets;
-      touchInsets = insets ? { left: insets.left || 0, right: insets.right || 0, top: insets.top || 0, bottom: insets.bottom || 0 } : null;
+      touchInsets = insets ? { left: insets.left || 0, right: insets.right || 0, top: insets.top || 0, bottom: insets.bottom || 0, tape: insets.tape || 0 } : null;
       root.classList.toggle('gkh-touch', !!touchInsets);
       if (first && touchInsets) {
         pbtns.insertBefore(restartBtn, menuBtn);

@@ -228,6 +228,8 @@ export function createFramePacer({ deviceClass = 'desktop', setting = null, enab
     // (every settings broadcast calls this: M, H, a volume … Only a real change of the frame-rate setting unlocks the
     // tablet / weak-GPU 30 fps fallback; any broadcast used to, costing a ≥ 3 s failed try at 60 and a longer backoff)
     setSetting(v) { const n = parseFpsSetting(v); if (n === userSetting) return; userSetting = n; lockUntil = 0; lowFor = 0; },
+    /** The scene got lighter: a page locked at 30 tries 60 again soon (the change needs a few seconds to show), without a longer backoff. */
+    retry(ts) { if (ts < lockUntil) { lockUntil = Math.min(lockUntil, ts + 4000); lockCount = Math.max(0, lockCount - 1); } },
     /** The flight cap now (0 = display rate). */
     cap,
     /** Frames per second of the cruise mode on this device / setting (0: none; main.js skips its motion estimate then). */

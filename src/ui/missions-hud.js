@@ -67,9 +67,9 @@ html.gk-noblur .gkq-card { background: linear-gradient(180deg, rgb(14, 23, 38), 
 .gkq-crit { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 12.5px; color: var(--gk-dim); }
 .gkq-crit span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .gkq-crit svg { width: 12px; height: 12px; fill: #ffc94a; }
-.gkq-keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px 14px; margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(255, 255, 255, .08); }
+.gkq-keys { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 7px 12px; margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(255, 255, 255, .08); }
 .gkq-keys div { display: flex; align-items: center; gap: 7px; font-size: 12px; color: rgba(226, 236, 250, .8); min-width: 0; }
-.gkq-keys div > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gkq-keys div > span:last-child { min-width: 0; line-height: 1.25; }
 .gkq-keys .gk-keys { flex: 0 0 auto; }
 .gkq-keys .gk-keys kbd { font-size: 11.5px; padding: 2px 6px; }
 .gkq-best { margin-top: 10px; font-size: 12.5px; color: var(--gk-dim); }
@@ -96,7 +96,8 @@ html.gk-mis .gkh-ccard small, html.gk-mis .gkh-ccard > i { display: none; }   /*
   .gkq-brief { font-size: 13px; line-height: 1.4; }
   .gkq-goal { margin-top: 7px; padding: 6px 10px; font-size: 13px; }
   .gkq-keys { margin-top: 8px; padding-top: 7px; gap: 5px 14px; }
-  .gkq-btns { margin-top: 10px; }
+  /* a long brief scrolls; its buttons stay in sight */
+  .gkq-btns { margin: 8px -16px -12px; padding: 8px 16px 12px; position: sticky; bottom: -12px; background: rgb(8, 14, 25); }
   .gkq-btn { min-height: 40px; padding: 8px 14px; font-size: 14px; }
   .gkq-res-h { margin-top: 6px; } .gkq-big svg { width: 30px; height: 30px; } .gkq-score { font-size: 24px; }
   .gkq-rows { margin-top: 6px; } .gkq-row { padding: 3px 0; font-size: 12.5px; }

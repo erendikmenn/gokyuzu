@@ -13,7 +13,7 @@
 //   }
 // Everything sits in a bottom-centre stack (hint pill above the tutorial card or the key card) that never covers the
 // attitude / speed area of the HUD; the HUD's status chip moves above the stack (--gk-bottom on the HUD root).
-// Key labels follow the platform (Shift / Ctrl on macOS, X / Z elsewhere) and switch to gamepad controls when a
+// Key labels follow the platform (Shift / Z on macOS, X / Z elsewhere) and switch to gamepad controls when a
 // standard gamepad is connected, to the on-screen controls in touch mode (src/ui/tutorial-keys.js; the named controls
 // pulse through shared.tutorialChips, src/ui/touch.js). Completion is remembered per category in localStorage.
 import { injectCSS, BASE_CSS } from './styles.js';

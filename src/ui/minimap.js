@@ -197,7 +197,7 @@ export function createMinimap() {
     const gs = f.velocity ? Math.hypot(f.velocity.x, f.velocity.z) : (f.airspeed || 0);
     const target = clamp(5200 + gs * KT * 24, 5200, 24000);
     span += (target - span) * (1 - Math.exp(-dt * 0.8));
-    settling = Math.abs(target - span) > 0.05;   // (m: far below a pixel, so a frozen map matches a converged one)
+    settling = Math.abs(target - span) > 2;   // (m of 5–24 km shown: a fraction of a pixel, so a frozen map matches a converged one)
 
     const px = f.position.x, pz = f.position.z;
     const sc = M / span;
