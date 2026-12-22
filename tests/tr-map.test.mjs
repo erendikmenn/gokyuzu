@@ -66,8 +66,9 @@ const world = { terrain: { tree }, region: map.region, getGroundHeight: (x, z) =
 for (const s of spawns) {
   const ground = fly(s.x, s.z);
   if (!s.airborne) { assert.ok(ground > -8 && ground < 2600, s.id); continue; }
+  const ident = s.final && s.name.match(/(\d\d[LRC]?) son yaklaşma$/)[1], slope = s.final && runways.airports.find(a => a.icao === map.cities.find(c => c.id === s.city).airport).runways.flatMap(r => r.ends).find(e => e.ident === ident).glideslope || 3;
   const ahead = [];
-  for (let d = 0; d <= (s.final ? 8900 : 6000); d += 100) ahead.push((s.final ? s.altitude - (d + 0) * Math.tan(3 * Math.PI / 180) : s.altitude) - fly(s.x + Math.sin(s.heading) * d, s.z - Math.cos(s.heading) * d));
+  for (let d = 0; d <= (s.final ? 8900 : 6000); d += 100) ahead.push((s.final ? s.altitude - d * Math.tan(slope * Math.PI / 180) : s.altitude) - fly(s.x + Math.sin(s.heading) * d, s.z - Math.cos(s.heading) * d));
   assert.ok(Math.min(...ahead) > (s.final ? 8 : 200), `${s.id} ${s.name}: ${Math.min(...ahead).toFixed(0)} m above the ground`);
   assert.ok(ahead[0] > 200, s.id + ' starts ' + ahead[0].toFixed(0) + ' m up');
 }

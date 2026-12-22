@@ -18,7 +18,7 @@ from shapely import STRtree, box
 
 from common import CACHE, X0, Z0, bounds, dump, tile_size
 from base import BLOCK, COLS, H, ROWS, STEP, W, masks, shape_heights, surface
-from rasters import Grid, grade_airport
+from rasters import Grid, grade_airport, pavement
 import cover
 
 EDGE = 4096
@@ -259,7 +259,7 @@ def crossing(field):
                 continue
             t, s = ((u['x']-p['x'])*ez-(u['z']-p['z'])*ex)/det, ((u['x']-p['x'])*dz-(u['z']-p['z'])*dx)/det
             if -.03 < t < 1.03 and -.03 < s < 1.03:
-                here, there = (a['elevation']+(b['elevation']-a['elevation'])*min(1, max(0, c)) for a, b, c in ((p, q, t), (u, v, s)))
+                here, there = (pavement(a)+(pavement(b)-pavement(a))*min(1, max(0, c)) for a, b, c in ((p, q, t), (u, v, s)))
                 r['bends'] = (*r.get('bends', ()), (t*r['length'], there-here))
     return dict(field, runways=rows)
 

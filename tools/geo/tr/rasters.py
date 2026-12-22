@@ -104,6 +104,11 @@ def local_patch(grid, h, cx, cz, r):
             (grid.z + zs*grid.dem).astype('float32')[:, None])
 
 
+def pavement(end):
+    """Height of the pavement's end; `elevation` is the threshold's where that one is displaced."""
+    return end.get('endElevation', end['elevation'])
+
+
 def grade_airport(grid, h, field):
     """Grade the ground under all runways and join it to the local DEM.
 
@@ -123,7 +128,7 @@ def grade_airport(grid, h, field):
         lateral = np.abs(dz*(x-p['x']) - dx*(z-p['z']))
         outside = np.maximum(-f, f-rw['length'])
         longitudinal = np.maximum(outside, 0)
-        level = p['elevation'] + (q['elevation']-p['elevation'])*np.clip(f/rw['length'], 0, 1)
+        level = pavement(p) + (pavement(q)-pavement(p))*np.clip(f/rw['length'], 0, 1)
         for at, step in rw.get('bends', ()):      # meets the runway it crosses, whose surveyed ends say another height
             level = level + step*blend(1-np.abs(f-at)/450)
         d = np.hypot(np.maximum(0, lateral-rw['width']/2-42), np.maximum(0, longitudinal-115))

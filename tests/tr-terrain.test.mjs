@@ -45,7 +45,7 @@ if (existsSync(read(path + 'index.bin'))) {
         const t = i/160;
         const x = a.x+(b.x-a.x)*t, z = a.z+(b.z-a.z)*t;
         const actual = fly(x, z);
-        const wanted = a.elevation+(b.elevation-a.elevation)*t;
+        const [p, q] = [a, b].map(e => e.endElevation ?? e.elevation), wanted = p+(q-p)*t;
         if (last !== null && Math.abs(actual-wanted-last) > .15) wrong.push(f.icao + ' ' + strip.id + ' a step of ' + (actual-wanted-last).toFixed(2) + ' m at ' + [x, z].map(Math.round));
         last = actual-wanted;
         if (mirror.isWater(x, z)) wrong.push(f.icao + ' ' + strip.id + ' under water at ' + [x, z].map(Math.round));
