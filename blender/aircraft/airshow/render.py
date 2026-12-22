@@ -2,15 +2,15 @@
 
 After building and compressing the game art, run
 blender -b -t 8 --python-exit-code 1 -P blender/aircraft/airshow/render.py -- f35
-Append --quick for menu-only previews, or --source path.glb for an uncompressed
-build when Blender lacks the Draco importer.
+Append --quick for menu-only previews, --only thumb for one finished picture, or
+--source path.glb for an uncompressed build when Blender lacks the Draco importer.
 """
 import argparse
 import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Quaternion
+from mathutils import Quaternion, Vector
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'blender' / 'common'))
@@ -64,12 +64,14 @@ def build(aircraft, source):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     bpy.ops.import_scene.gltf(filepath=str(source))
-    # Open the doors in the parked pose. glTF +Z maps to Blender -Y.
+    # Open the doors as far as the game does (`gear` and `axes` in the model.js of each
+    # aircraft). glTF (x, y, z) maps to Blender (x, -z, y).
+    rise = .075 if aircraft == 'f35' else 0
     for side, sign in [('L', -1), ('R', 1)]:
-        for group in ['nose', 'main']:
+        for group, travel, slope in [('nose', 1.75, rise), ('main', 1.85, 0)]:
             part = bpy.data.objects['gear_door_' + group + '_' + side]
             part.rotation_mode = 'QUATERNION'
-            part.rotation_quaternion = Quaternion((0, -sign, 0), 1.46)
+            part.rotation_quaternion = Quaternion(Vector((0, -sign, -sign * slope)).normalized(), travel)
     aperture = bpy.data.materials.get('canopy_glass')
     if aperture:
         shader = aperture.node_tree.nodes.get('Principled BSDF')
@@ -116,7 +118,7 @@ def render(args):
         'detail': ((-7, 10.5, 2.65), (0, 4.08 if scale == 1 else 4.9, .68), 62),
     }
     for name, (pos, look, lens) in angles.items():
-        if args.quick and name != 'thumb':
+        if args.quick and name != 'thumb' or args.only and name != args.only:
             continue
         small = name == 'thumb'
         scene.render.resolution_x = 800 if small else 1920
@@ -135,6 +137,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('aircraft', choices=('f35', 'kaan'))
     parser.add_argument('--quick', action='store_true')
+    parser.add_argument('--only', choices=('thumb', 'hero', 'rear', 'front', 'detail'))
     parser.add_argument('--source', type=Path)
     parser.add_argument('--output', type=Path)
     render(parser.parse_args(sys.argv[sys.argv.index('--') + 1:]))

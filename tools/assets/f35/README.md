@@ -25,9 +25,20 @@ node tools/assets/textures.mjs --only aircraft/f35/
 
 The binary art lives under `assets/aircraft/f35` outside Git. Pass
 `--preview` to the build script for local inspection of uncompressed GLBs.
-Run the regular build again before distribution. The far model uses one
-opaque primitive and vertex tinting. The near model shares a single painted
+Run the regular build again before distribution. `lib/airframe-standin.mjs`
+cuts the stand-in shown until the full model has arrived from the same
+exterior, with a 1K skin and working landing gear. The full model shares a single painted
 atlas between all moving surfaces and has a separate pilot and tyres.
+
+The outline follows published photos of the F-35A, at its 4.38 m height. Keep the
+spine between z -1.5 and -.6: the refuelling slipway is laid on it.
+
+`lib/airframe-relief.mjs` turns the panel lines of the livery into a normal and a
+roughness map. `textures.mjs` leaves both out of the phone copy.
+
+`lib/airframe-bay.mjs` cuts the wheel wells out of the finished belly and turns the
+cut pieces into the doors. Their outlines are in `livery.mjs`, which also paints
+the gaps.
 
 ## Gallery
 

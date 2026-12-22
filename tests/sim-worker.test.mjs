@@ -378,7 +378,8 @@ const BASE_HASHES = {
   // NF-5A (JS = WASM), re-recorded with the main gear 0.65 m aft and the tail point at the nozzle lip (tests/nf5-tail.test.mjs)
   'nf5 ground': '304618aed13d', 'nf5 air': '02ab755bd98d',
   'kaan ground': '2bfb8a6bed96', 'kaan air': '54028b844824',
-  'f35 ground': 'f703b09dcb01', 'f35 air': '94e53f00632d',
+  // F-35 ground re-recorded with the gear at the published height (contacts 0.17 m higher)
+  'f35 ground': 'b6ed716f2537', 'f35 air': '94e53f00632d',
 };
 // the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; the fixed-wing ones
 // re-recorded with the autopilot's energy management; the route flight, A/THR off, climbs without waiting for the route's

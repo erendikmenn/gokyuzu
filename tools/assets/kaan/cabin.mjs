@@ -2,6 +2,7 @@
 // separate full flight deck and full seat upholstery stream.
 import { hood } from './hood.mjs';
 import { aviator } from '../lib/airshow-trim.mjs';
+import { bubble } from './form.mjs';
 
 export const eye = [0, 1.425, -6.69];
 export const trim = '#303b49', dark = '#131b24', rim = '#535e68', rubber = '#222932';
@@ -20,9 +21,33 @@ function seat(a, root) {
   }
 }
 
+// The tub behind and below the seat. Without it the canopy opens into the hollow
+// hull, whose far side is culled. It belongs to the exterior cabin only, so the
+// flight deck never shows it.
+function tub(a, root) {
+  const front = -8.5, rear = -5.966, floor = .2, slope = .16;
+  a.grid(root, 'solid', ([, y]) => (y > 1.2 ? '#2b343e' : '#1c242d'), 26, 4, (u, v) => {
+    const [x, top] = bubble(rear, 2 * u - 1);
+    const y = floor + (top + .003 - floor) * (1 - v);
+    return [x, y, rear - slope * (1 - (y - floor) / 1.6)];
+  });
+  a.grid(root, 'solid', '#141b22', 12, 2, (u, v) => {
+    const z = front + (rear - front) * u;
+    return [bubble(z, 1)[0] * (2 * v - 1), floor, z];
+  });
+  // Seat rails, the pressure bulkhead's stiffeners and two boxes of the oxygen system.
+  for (const s of [-1, 1]) {
+    a.box(root, 'solid', '#3d4853', [s * .2, 1.0, -6.12], [.05, 1.42, .06], { rotation: [.1, 0, 0] });
+    a.box(root, 'solid', '#36414c', [s * .43, 1.0, -6.105], [.035, .8, .04], { rotation: [.1, 0, 0] });
+    a.box(root, 'solid', '#4a5661', [s * .47, .66, -6.2], [.17, .3, .13], { radius: .018 });
+  }
+  for (const y of [.72, 1.3]) a.box(root, 'solid', '#36414c', [0, y, -6.12 + (y - .72) * .1], [1.02, .04, .035]);
+}
+
 export function lightCabin(a) {
   a.node('eye_pilot', eye);
   const cabin = a.node('interior_lite');
+  tub(a, cabin);
   seat(a, cabin);
   aviator(a, a.node('pilot', [0, 0, 0], cabin), eye);
   // A painted miniature of the raked panoramic panel. Only vertex colours

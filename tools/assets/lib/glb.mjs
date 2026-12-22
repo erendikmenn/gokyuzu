@@ -84,6 +84,35 @@ export function relayoutBuffer(json, bin, replace = new Map(), drop = new Set())
   return out;
 }
 
+/**
+ * Phone copy: materials with `extras.phone` go back to plain factors, without their normal and roughness / metal maps.
+ * Edits json in place; returns the bufferViews that held the images (for relayoutBuffer's `drop`).
+ */
+export function dropPhoneMaps(json) {
+  const drop = new Set(), textures = new Set();
+  for (const m of json.materials || []) {
+    if (!m.extras?.phone) continue;
+    for (const s of [m.normalTexture, m.pbrMetallicRoughness.metallicRoughnessTexture]) if (s) textures.add(s.index);
+    delete m.normalTexture;
+    delete m.pbrMetallicRoughness.metallicRoughnessTexture;
+    Object.assign(m.pbrMetallicRoughness, m.extras.phone);
+    delete m.extras;
+  }
+  if (!textures.size) return drop;
+  const slots = (m) => [m.normalTexture, m.occlusionTexture, m.emissiveTexture, m.pbrMetallicRoughness?.baseColorTexture, m.pbrMetallicRoughness?.metallicRoughnessTexture].filter(Boolean);
+  for (const m of json.materials) for (const s of slots(m)) textures.delete(s.index);     // still used elsewhere
+  const images = new Set(json.textures.filter((_, i) => textures.has(i)).map((t) => t.source));
+  json.textures.forEach((t, i) => { if (!textures.has(i)) images.delete(t.source); });
+  const index = (list, gone) => { let n = 0; return list.map((_, i) => (gone.has(i) ? -1 : n++)); };
+  const toTexture = index(json.textures, textures), toImage = index(json.images, images);
+  for (const i of images) drop.add(json.images[i].bufferView);
+  json.textures = json.textures.filter((_, i) => !textures.has(i));
+  json.images = json.images.filter((_, i) => !images.has(i));
+  for (const t of json.textures) t.source = toImage[t.source];
+  for (const m of json.materials) for (const s of slots(m)) s.index = toTexture[s.index];
+  return drop;
+}
+
 /** Texture slots of a glTF material: [{ key, index, texCoord, kind: 'color'|'normal'|'data' }]. */
 export function materialSlots(m) {
   const out = [];
