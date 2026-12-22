@@ -101,6 +101,23 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   m.crashed = true; g.frame(() => {}); assert.ok(items[0].off && !r.trip);
   m.crashed = false; m.resets++; g.frame(() => {}); assert.equal(r.fleet.length, 0, 'a new flight starts without it');
 }
+{ // ---- on its way home and on its stand it is as solid as before
+  const g = await game(), { r, m, items } = g; await g.call(); r.toggle(); m.assist.on = false;
+  const u = r.fleet[0], f = u.flight, far = m.position.clone(), hits = []; f.release();
+  for (const phase of ['return', 'parked']) {
+    // (nobody near: the player waits out of the way while it flies)
+    for (let n = 0; f.phase !== phase && n < 60 * 2000; n++) f.step(DT);
+    assert.equal(f.phase, phase);
+    let n = 0; const from = new Vector3(), dir = new Vector3();
+    while (!items.some((o) => !o.off) && n++ < 400) g.frame((x) => {      // from 60 m on its left through the middle of the fuselage
+      from.set(-60 + n * 0.5, 0, 0).applyQuaternion(f.quaternion); dir.set(30, 0, 0).applyQuaternion(f.quaternion);
+      x.position.copy(f.position).add(from).addScaledVector(f.velocity, DT); x.velocity.copy(f.velocity).add(dir);
+    });
+    assert.ok(items.some((o) => !o.off) && n > 60 && n < 125, `${phase}: hit after ${n} frames`); hits.push(`${(60 - n * 0.5).toFixed(0)} m`);
+    for (const o of items) o.off = true; m.position.copy(far); for (let i = 0; i < 120; i++) g.frame(() => {}); for (const o of items) o.off = true;
+  }
+  console.log(`solid on the way home and on the stand: hit ${hits.join(' and ')} left of the middle`);
+}
 { // ---- no receptacle, no refuelling
   const g = await game('nf5'); g.r.toggle(); await new Promise((ok) => setTimeout(ok, 20));
   assert.ok(!g.r.active && /yuva/i.test(g.said.at(-1)), g.said.at(-1)); console.log(g.said.at(-1));
