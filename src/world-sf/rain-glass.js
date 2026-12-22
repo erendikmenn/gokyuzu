@@ -55,12 +55,12 @@ export function createWetGlass({ sky, fine }) {
         float face = clamp(0.35 - n.z * 1.2, 0.12, 1.0);   // (the front catches the most)
         float ahead = smoothstep(0.80, 0.97, -view.z);   // (where one looks to land the glass is kept clear, by its coating and by the air)
         // water gathers: some places are full of drops, others nearly dry, the more so the faster the air
-        float a1 = textureLod(tFine, vec3(at * vec2(1.9, 1.3), 0.55), 0.0).a, a2 = textureLod(tFine, vec3(at * vec2(7.0, 4.6), 0.15), 0.0).a, many = uWet * mix(0.16, 1.0, smoothstep(0.38, 0.60, a1 * 0.5 + a2 * 0.5)) * (1.0 - 0.55 * ahead) * (1.0 - 0.45 * uFast);
+        float a1 = textureLod(tFine, vec3(at * vec2(1.9, 1.3), 0.55), 0.0).a, a2 = textureLod(tFine, vec3(at * vec2(7.0, 4.6), 0.15), 0.0).a, many = uWet * mix(0.16, 1.0, smoothstep(0.38, 0.60, a1 * 0.5 + a2 * 0.5)) * (1.0 - 0.55 * ahead) * (1.0 - 0.6 * uFast);
         float wipe = 0.0, still = 1.0 - smoothstep(0.02, 0.22, uFast);
         vec4 d = vec4(0.0), e;
         if (still > 0.01) { e = runs(vec2(at.y + (arc < 0.0 ? 31.7 : 0.0), abs(arc) - uRun * 4.0), 0.031, 0.33, uWet * 0.40 * (1.0 - 0.6 * ahead) * still * smoothstep(0.05, 0.25, abs(arc)), px, wipe); d = vec4(e.y * (arc < 0.0 ? -1.0 : 1.0), e.x, e.zw); }   // (at rest it runs down both sides)
-        if (uFast > 0.02) { e = runs(vec2(at.x, at.y - uRun), 0.017, 0.30 + 0.35 * uFast, uWet * face * (0.10 + 0.45 * uFast), px, wipe); e.z *= mix(1.0, 0.6, uFast); if (e.z > d.z) d = e; }
-        e = drops(at + 1.7, 0.026, many * 0.62, vec2(0.07, 0.25), px); if (e.z > d.z) d = e;
+        if (uFast > 0.02) { e = runs(vec2(at.x, at.y - uRun), 0.017, 0.30 + 0.35 * uFast, uWet * (0.35 + 0.65 * face) * (0.12 + 0.60 * uFast) * (1.0 - 0.5 * ahead), px, wipe); e.z *= mix(1.0, 0.6, uFast); if (e.z > d.z) d = e; }
+        e = drops(at + 1.7, 0.026, many * 0.62 * (1.0 - 0.8 * uFast), vec2(0.07, 0.25), px); if (e.z > d.z) d = e;
         float dry = 1.0 - wipe;
         e = drops(at * mat2(0.8, 0.6, -0.6, 0.8) + 3.1, 0.0098, many * 0.85 * dry, vec2(0.11, 0.44), px); if (e.z > d.z) d = e;
         e = drops(at * mat2(0.6, -0.8, 0.8, 0.6), 0.0037, many * 0.9 * dry * smoothstep(0.42, 0.60, a2), vec2(0.14, 0.40), px); if (e.z > d.z) d = e;

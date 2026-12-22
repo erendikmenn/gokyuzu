@@ -91,7 +91,7 @@ export function createCloudRain({ stage, field, march, volume, noise, env, terra
     vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: VEIL,
     uniforms: { ...view, ...map, ...storm, uSize: { value: new THREE.Vector4() }, uTopOf: { value: 2600 }, uOwn: { value: 50 }, uFar: { value: 1 }, uDense: { value: 0.00075 + 0.00015 * (1 - closed) }, uStrands: { value: 0.75 + 0.2 * (1 - closed) }, uDepth: { value: false }, tDepth: { value: null }, tSky: { value: march.sky.texture },
       tShade: { value: null }, uShadeAt: { value: volume.shade.at }, tFine: { value: noise.fine }, uKeyDir: { value: env.lightDirection }, uKeyLow: { value: low },
-      uRainFlash: { value: night ? 0.42 : 0.8 }, uTint: { value: new THREE.Vector3(0.93, 1.0, 1.10).lerp(new THREE.Vector3(0.84, 1.0, 1.22), 1 - closed) }, uRainLight: { value: new THREE.Vector4(0.78 - 0.16 * (1 - closed), 0.74 - 0.14 * (1 - closed), 0.5, night ? 0 : 0.16) } },
+      uRainFlash: { value: night ? 0.42 : 0.8 }, uTint: { value: new THREE.Vector3(0.93, 1.0, 1.10).lerp(night ? new THREE.Vector3(0.98, 1.0, 1.04) : new THREE.Vector3(0.84, 1.0, 1.22), 1 - closed) }, uRainLight: { value: new THREE.Vector4(0.78 - 0.16 * (1 - closed), 0.74 - 0.14 * (1 - closed), 0.5, night ? 0 : 0.16) } },
   });
   const composite = createComposite(view, 'cloud-rain-composite', 0.85 - 0.6 * closed); composite.uniforms.tLight.value = composite.uniforms.tFront.value = none;
   let target = null;
