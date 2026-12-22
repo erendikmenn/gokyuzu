@@ -328,7 +328,7 @@ const versions = {};
 {
   const git = (c) => { try { return execSync(`git ${c}`, { cwd: root }).toString().trim(); } catch { return ''; } };
   const stamp = {
-    version: git('describe --tags --always --dirty'), commit: git('rev-parse --short HEAD'), branch: git('branch --show-current'),
+    version: git('describe --tags --match "release-*" --always --dirty'), commit: git('rev-parse --short HEAD'), branch: git('branch --show-current'),
     builtAt: new Date().toISOString(), target: process.env.DEPLOY_TARGET || 'local',
     versions: VERSIONS_REL,   // tells the game to load the asset version map (dev servers have none: no 404 probe)
   };
