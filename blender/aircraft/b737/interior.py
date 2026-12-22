@@ -187,6 +187,7 @@ def half_width_at(X, Z, inset=0.085):
 
 def x_of_halfwidth(Yabs, Z, inset=0.09, lo=1.6, hi=3.6):
     """Station where the inner lining at height Z reaches the lateral position Yabs (nose taper)."""
+    Yabs = max(Yabs, 0.06)              # above the crown half_width_at() still gives a few centimetres
     for _ in range(40):
         mid = (lo + hi) / 2
         if half_width_at(mid, Z, inset) < Yabs:
@@ -595,9 +596,11 @@ def glareshield(md):
     rings = []
     Ztop = 3.575
 
+    import exterior as EXT
+    inside = EXT.lining(EXT.cockpit_windows(), 0.085)
+
     def on_lining(x, z):      # half width where the lining runs, a few millimetres behind its face
-        w = half_width_at(x, z, 0.0)
-        return w - float(S.lining_depth(x + FL.DX, w, z)) + 0.008
+        return abs(float(from_b(inside(TB(x, half_width_at(x, z, 0.0), z)))[1])) + 0.012
     for Y in ys:
         a = abs(Y)
         sx = gs_x_aft(a)
@@ -924,20 +927,20 @@ def window_handles(md, parts):
         al = np.cross(up, n)
         sbox(md, base + n * 0.010, (al, up, n), (0.034, 0.15, 0.020), 'dark')
         tube_path(parts, catmull([base + n * 0.016 - up * 0.045, base + n * 0.050 - up * 0.040, base + n * 0.055 + up * 0.010,
-                                  base + n * 0.052 + up * 0.075], 4), [0.008] * 13, P_BLACK, n=8)
+                                  base + n * 0.052 + up * 0.075], 4), [0.008] * 13, P_BLACK, n=8, side=al)
         # hook-shaped handle at the foot of the windshield post
         a = np.array((2.605, s * (half_width_at(2.605, 3.62, 0.092) + 0.004), 3.62))
         b = np.array((2.700, s * (half_width_at(2.700, 3.47, 0.092) + 0.004), 3.47))
         inb = np.array((0.0, -s, 0.0))
         path = catmull([a, a + inb * 0.030 + np.array((0.010, 0, -0.008)), (a + b) / 2 + inb * 0.042, b + inb * 0.032 + np.array((-0.006, 0, 0.010)), b], 5)
-        tube_path(parts, path, [0.010] * len(path), P_GRAY, n=10)
+        tube_path(parts, path, [0.010] * len(path), P_GRAY, n=10, side=np.cross(b - a, inb))
         # U handle above the windshield
         y = 0.50
         z = ceiling_z(2.83, y, 0.088)
         u = [(2.83, y - 0.075, z + 0.01), (2.825, y - 0.072, z - 0.035), (2.825, y - 0.050, z - 0.052), (2.825, y + 0.050, z - 0.052),
              (2.825, y + 0.072, z - 0.035), (2.83, y + 0.075, z - 0.02)]
         path = catmull([np.array((p[0], s * p[1], p[2])) for p in u], 4)
-        tube_path(parts, path, [0.0075] * len(path), P_BLACK, n=8)
+        tube_path(parts, path, [0.0075] * len(path), P_BLACK, n=10, side=(1, 0, 0))
 
 
 def ceiling_details(md, parts):
@@ -1073,70 +1076,28 @@ def sbox_p(md, c, axes, size, mat):
 
 def window_trims(md, shell_obj):
     """Light-grey window mouldings covering the dark reveal between the lining and the skin."""
-    from mathutils import Vector
     from mathutils.bvhtree import BVHTree
     import exterior as EXT
-    fus_md = EXT.build_fuselage_md()
-    tmp = mk.obj('_fus_tmp', fus_md, [bpy.data.materials[0]])
-    dg = bpy.context.evaluated_depsgraph_get()
-    bvh_out = BVHTree.FromObject(tmp, dg)
-    hull = EXT.round_hull()
+    lining = BVHTree.FromObject(shell_obj, bpy.context.evaluated_depsgraph_get())
+    rim = S.LINING_RIM
     for w in EXT.cockpit_windows():
-        poly = w.poly
-        n = len(poly)
-        cen = poly.mean(0)
-        pts, sill = [], []
-        for k in range(n):
-            a, b = poly[k], poly[(k + 1) % n]
-            m = max(1, int(np.linalg.norm(b - a) / 0.03))
-            low = w.kind == 'front' and abs(b[0] - a[0]) > 0.4 and (a[1] + b[1]) / 2 < cen[1]     # the edge over the glareshield
-            for t in range(m):
-                pts.append(a + (b - a) * t / m); sill.append(low)
-        rings = [[], [], []]
-        ok = True
-
-        def cast(q2):
-            if w.kind == 'side':
-                o = w.to3(q2, 3.0); d = np.array([-w.side, 0, 0])
-            else:
-                o = w.to3(q2, -2.0); d = np.array([0, -1.0, 0])
-            ho = bvh_out.ray_cast(Vector(o), Vector(d))
-            if ho[0] is None:
-                return None, None
-            n = np.array(ho[1])
-            if np.dot(n, d) > 0:
-                n = -n
-            return np.array(ho[0]), n
-
-        for q in pts:
-            dq = q - cen
-            dq = dq / (np.linalg.norm(dq) + 1e-9)
-            po, n0 = cast(q + dq * 0.004)
-            po2, n2 = cast(q + dq * 0.032)
-            if po is None or po2 is None:
-                print('trim miss', w.name, q)
-                ok = False
-                break
-            p1, n1 = hull(po)
-            p2, n2 = hull(po2)
-            pi = p1 - n1 * float(S.lining_depth(*S.from_b(p1)))          # on the lining
-            pl = p2 - n2 * (float(S.lining_depth(*S.from_b(p2))) + 0.004)
-            lat = lambda d2: w.to3(q + dq * d2, 0.0) - w.to3(q, 0.0)
-            depth = pi - po
-            # the moulding runs parallel to the reveal, ~1 cm inside the opening (covers it from the cabin side),
-            # then turns out over the lining
-            g = po + depth * 0.20 + lat(-0.012)
-            m = pi + depth * 0.08 + lat(-0.008)
-            l = pl
-            rings[0].append(g); rings[1].append(m); rings[2].append(l)
-        if not ok:
-            print('window trim: ray miss for', w.name)
-            continue
+        fr = EXT.PaneFrame(w, 0.03)
+        poly, cen = w.poly, w.poly.mean(0)
+        sill = []                                              # the edge over the glareshield is black
+        for k in fr.edge:
+            a, b = poly[k], poly[(k + 1) % len(poly)]
+            sill.append(w.kind == 'front' and abs(b[0] - a[0]) > 0.4 and (a[1] + b[1]) / 2 < cen[1])
+        # the moulding runs parallel to the reveal, ~1 cm inside the opening (covers it from the cabin side), turns out over the
+        # lining and ends in a small step behind it
+        rings = [fr.flat(-0.012) - fr.n * rim * 0.20, fr.flat(-0.008) - fr.n * rim * 1.10,
+                 fr.over(0.030, lining, -0.008, -rim * 1.10, 0.003, -1, none=-rim), fr.follow(0.033, lining, none=-rim) + fr.n * 0.008]
         # rings are in blender coordinates: convert to the ground frame (the builder converts back at the end)
         G = [np.stack(from_b(r), -1) for r in rings]
         inside_pt = np.array((3.4, 0.0, 3.6))
         nr = len(G[0])
-        for a_ in range(2):
+        seen = np.vstack([G[1], G[2]])                         # the broad strip decides which way all of them face
+        flip = sum(np.dot(newell(seen[q]), inside_pt - seen[q].mean(0)) for q in ([j, (j + 1) % nr, nr + (j + 1) % nr, nr + j] for j in range(nr))) < 0
+        for a_ in range(len(G) - 1):
             v = np.vstack([G[a_], G[a_ + 1]])
             f, uv = [], []
             for j in range(nr):
@@ -1144,11 +1105,10 @@ def window_trims(md, shell_obj):
                 q = [j, j1, nr + j1, nr + j]
                 sw = 'black' if sill[j] else 'frame'
                 c = [src_uv(sw, 0.2, 0.2), src_uv(sw, 0.8, 0.2), src_uv(sw, 0.8, 0.8), src_uv(sw, 0.2, 0.8)]
-                if np.dot(newell(v[q]), inside_pt - v[q].mean(0)) < 0:
+                if flip:
                     q, c = q[::-1], c[::-1]
                 f.append(q); uv.extend(c)
             md.add(v, f, uv, mat=0)          # shared corners: one smooth moulding, not a row of plates
-    bpy.data.objects.remove(tmp)
 
 
 # =========================================================================================== MOVABLES

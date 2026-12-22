@@ -534,7 +534,10 @@ def _fit_panes():
 PANES = None
 
 
-def lining_depth(X, Y, Z, full=0.085, rim=0.030, soft=0.13):
+LINING_RIM = 0.030            # depth of the lining at a window's edge
+
+
+def lining_depth(X, Y, Z, full=0.085, rim=LINING_RIM, soft=0.13):
     """Depth of the flight deck's lining below the skin: thin at the edge of a window, so that the frames do not eat the view
     (Boeing gives 18 degrees up and 15 down through the windshield from the pilot's eye, D6-58325-7 Rev C, 4.4)."""
     x, y, z = np.broadcast_arrays(np.asarray(X, float), np.abs(np.asarray(Y, float)), np.asarray(Z, float))
@@ -547,9 +550,10 @@ def lining_depth(X, Y, Z, full=0.085, rim=0.030, soft=0.13):
 
 
 def _flat_panes(X, Y, Z):
-    """Press the skin around each cockpit window onto the plane of its pane (soft edge, 6 cm)."""
+    """Press the skin around each cockpit window onto the plane of its pane: flat under the metal frame (4.5 cm), then back to
+    the round hull by 10 cm."""
     global PANES
-    m = (X > 1.0) & (X < 3.4) & (Z > 3.3) & (Z < 4.15)
+    m = (X > 1.0) & (X < 3.4) & (Z > 3.3) & (Z < 4.3)
     if not np.any(m):
         return Y, Z
     if PANES is None:
@@ -557,19 +561,25 @@ def _flat_panes(X, Y, Z):
     Y, Z = np.array(Y, float), np.array(Z, float)
     x, y, z = np.asarray(X)[m], np.abs(Y[m]), Z[m]
     sg = np.where(Y[m] < 0, -1.0, 1.0)
-    dy, dz, ws = np.zeros_like(x), np.zeros_like(x), np.zeros_like(x)
+    dist, move = [], []
     for kind, poly, (a, b, c) in PANES:
-        q = np.stack([y, z] if kind == 'front' else [x, z], -1)
-        w = 1 - smoothstep(0.0, 0.06, _poly_dist(q, poly))
         if kind == 'front':
-            w = w * (x < 2.1)
-            dz += w * (a * x + b * y + c - z)
+            # This pane moves the skin up or down, so the distance counts where the skin arrives, not where it was: the round
+            # hull stands up to 6 cm over the plane along the top edge, those points were left out and the edge was a row of
+            # teeth. Above the pane the skin comes back to the hull over a longer way.
+            zp = a * x + b * y + c
+            top = max(p[1] for p in poly)
+            q = np.stack([y, np.where(zp > top, top + (zp - top) * 0.6, zp)], -1)
+            move.append((np.zeros_like(x), zp - z))
         else:
-            dy += w * (a * x + b * z + c - y)
-        ws += w
-    k = 1 / np.maximum(ws, 1.0)
-    Y[m] = sg * (y + dy * k)
-    Z[m] = z + dz * k
+            q = np.stack([x, z], -1)
+            move.append((a * x + b * z + c - y, np.zeros_like(x)))
+        dist.append(_poly_dist(q, poly))
+    # between two panes each one's part falls with the square of its distance, so every edge lies on its own plane
+    near = 1 / (np.array(dist) ** 2 + 1e-8)
+    k = near / near.sum(0) * (1 - smoothstep(0.045, 0.10, np.min(dist, 0)))
+    Y[m] = sg * (y + sum(w * d[0] for w, d in zip(k, move)))
+    Z[m] = z + sum(w * d[1] for w, d in zip(k, move))
     return Y, Z
 
 

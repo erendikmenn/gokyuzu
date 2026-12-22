@@ -236,48 +236,101 @@ def offset_inner_md(md_src, thickness, xmin, xmax):
     return md
 
 
+def pane_planes():
+    """{window name: (point, outward unit normal)} of the flat cockpit panes, in blender axes."""
+    if S.PANES is None:
+        S.PANES = S._fit_panes()
+    out = {}
+    for name, (kind, _, (a, b, c)) in zip(('W1', 'W2', 'W3'), S.PANES):
+        for side, sfx in ((1.0, 'R'), (-1.0, 'L')):
+            n = np.array([-b * side, a, 1.0]) if kind == 'front' else np.array([side, a, -b])
+            p = TB(1.7, side * 0.3, a * 1.7 + b * 0.3 + c) if kind == 'front' else TB(2.5, side * (a * 2.5 + b * 3.7 + c), 3.7)
+            out[name + sfx] = (np.asarray(p, float), n / np.linalg.norm(n))
+    return out
+
+
+def window_loop(w, step):
+    """Points along a window's outline, their outward normals (mitred, in the window's 2D frame) and the edge each lies on."""
+    P = w.poly
+    m = len(P)
+    area = 0.5 * np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])
+    en = []
+    for k in range(m):
+        e = P[(k + 1) % m] - P[k]
+        en.append(np.array([e[1], -e[0]]) / np.linalg.norm(e) * np.sign(area))
+    pts, nrm, edge = [], [], []
+    for k in range(m):
+        a, b = P[k], P[(k + 1) % m]
+        na = en[k - 1] + en[k]; nb = en[k] + en[(k + 1) % m]
+        na /= np.linalg.norm(na); nb /= np.linalg.norm(nb)
+        q = max(1, int(np.linalg.norm(b - a) / step))
+        for t in range(q):
+            n = na + (nb - na) * t / q
+            pts.append(a + (b - a) * t / q); nrm.append(n / np.linalg.norm(n)); edge.append(k)
+    return np.array(pts), np.array(nrm), edge
+
+
+class PaneFrame:
+    """Rings round a window, measured from the plane of its pane. On the hull itself they took over every ripple of the
+    measured nose, and the edge the pilot looks past was wavy."""
+    def __init__(self, w, step):
+        self.w = w
+        self.p0, self.n = pane_planes()[w.name]
+        self.pts, self.nrm, self.edge = window_loop(w, step)
+        self.sc = np.array([1.0, 0.72]) if w.kind == 'front' else np.array([1.0, 1.0])      # the windshield leans back
+        seg = np.linalg.norm(np.roll(self.pts, -1, 0) - self.pts, axis=1)
+        s = np.concatenate([[0], np.cumsum(seg)])
+        d = np.abs(s[:-1, None] - s[None, :-1]); d = np.minimum(d, s[-1] - d)
+        k = np.exp(-0.5 * (d / 0.025) ** 2) * (0.5 * (seg + np.roll(seg, 1)))[None, :]
+        self.blur, self.away = k / k.sum(1, keepdims=True), d > 0.05
+
+    def flat(self, off):
+        """The outline moved `off` metres outwards, on the pane's plane."""
+        q = self.pts + self.nrm * off * self.sc
+        if self.w.kind == 'front':
+            q[:, 0] = np.maximum(q[:, 0], 0.003)
+        o = np.array([self.w.to3(p, 0.0) for p in q])
+        d = np.abs(self.w.axis) if self.w.kind == 'front' else self.w.axis
+        return o + d * (((self.p0 - o) @ self.n) / (d @ self.n))[:, None]
+
+    def height(self, bvh, P, none):
+        """Height of a surface over the plane at the points P, looked for from both sides along the pane's normal."""
+        out = []
+        for p in P:
+            hits = [bvh.ray_cast(Vector(p + self.n * s * 0.15), Vector(self.n * -s), 0.3)[0] for s in (1, -1)]
+            e = [float((np.array(h) - p) @ self.n) for h in hits if h is not None]
+            out.append(min(e, key=abs) if e else none)
+        return np.array(out)
+
+    def follow(self, off, bvh, none=0.0):
+        """As flat(), at the smoothed height of a surface."""
+        P = self.flat(off)
+        return P + self.n * (self.blur @ self.height(bvh, P, none))[:, None]
+
+    def over(self, off, bvh, start, h0, gap, side, none=0.0):
+        """The ring at `off` that lets the strip from the ring at `start` (h0 over the plane) clear the surface by `gap` all the
+        way; side: 1 outside the pane, -1 in the cabin. A strip laid on the surface itself was pierced by its facets."""
+        need = np.full(len(self.pts), -np.inf)
+        for t in (0.3, 0.5, 0.7, 0.85, 1.0):
+            e = side * self.height(bvh, self.flat(start + (off - start) * t), none)
+            need = np.maximum(need, side * h0 + (e + gap - side * h0) / t)
+        need = np.where(self.away, -np.inf, need[None, :]).max(1)
+        return self.flat(off) + self.n * side * (self.blur @ need)[:, None]
+
+
 def window_frames(windows, bvh):
     """Bare-metal frame round each cockpit pane: a flat ring standing 4 mm proud of the skin (crisp edges at any distance).
     Material 0 metal, 1 seal."""
     md = MeshData()
     for w in windows:
-        P = w.poly
-        area = 0.5 * np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])
-        pts, nrm = [], []
-        m = len(P)
-        en = []
-        for k in range(m):
-            e = P[(k + 1) % m] - P[k]
-            en.append(np.array([e[1], -e[0]]) / np.linalg.norm(e) * np.sign(area))
-        for k in range(m):
-            a, b = P[k], P[(k + 1) % m]
-            na = en[k - 1] + en[k]; nb = en[k] + en[(k + 1) % m]
-            na /= np.linalg.norm(na); nb /= np.linalg.norm(nb)
-            q = max(1, int(np.linalg.norm(b - a) / (0.05 / S.Q)))
-            for t in range(q):
-                n = na + (nb - na) * t / q
-                pts.append(a + (b - a) * t / q); nrm.append(n / np.linalg.norm(n))
-        sc = np.array([1.0, 0.72]) if w.kind == 'front' else np.array([1.0, 1.0])      # the windshield leans back
-        rings = []
-        for off, h in ((-0.003, -0.010), (0.0, 0.004), (0.036, 0.004), (0.043, -0.003)):
-            ring = []
-            for p, n in zip(pts, nrm):
-                q = p + n * off * sc
-                if w.kind == 'front':
-                    q[0] = max(q[0], 0.003)
-                o = w.to3(q, 3.0 if w.kind == 'side' else -2.0)
-                d = np.array([-w.side, 0, 0]) if w.kind == 'side' else np.array([0, -1.0, 0])
-                hit = bvh.ray_cast(Vector(o), Vector(d))
-                ring.append(np.array(hit[0]) + np.array(hit[1]) * h * np.sign(np.dot(np.array(hit[1]), -d)))
-            rings.append(np.array(ring))
-        g = mk.grid(np.array(rings), np.zeros((len(rings), len(pts) + 1, 2)) + 0.5, wrap=True, flat=False)
-        c = rings[1].mean(0)
-        # faces look outwards
-        f = g.f[len(pts)]
-        nn = np.cross(g.v[f[1]] - g.v[f[0]], g.v[f[2]] - g.v[f[0]])
-        if np.dot(nn, -(np.array([-w.side, 0, 0]) if w.kind == 'side' else np.array([0, -1.0, 0]))) < 0:
+        fr = PaneFrame(w, 0.02 if S.Q > 0.6 else 0.05 / S.Q)       # finer than the ridges along the skin's stations
+        rings = [fr.flat(-0.003) - fr.n * 0.010, fr.flat(0.0) + fr.n * 0.004, fr.over(0.036, bvh, 0.0, 0.004, 0.003, 1),
+                 fr.follow(0.041, bvh) - fr.n * 0.006]
+        g = mk.grid(np.array(rings), np.zeros((len(rings), len(fr.pts) + 1, 2)) + 0.5, wrap=True, flat=False)
+        f = g.f[len(fr.pts)]                                             # faces look outwards
+        if np.dot(np.cross(g.v[f[1]] - g.v[f[0]], g.v[f[2]] - g.v[f[0]]), fr.n) < 0:
             g.flip()
-        g.mi = [1 if k < len(pts) else 0 for k in range(len(g.f))]       # the lip towards the glass is the black seal
+        g.mi = [1 if k < len(fr.pts) else 0 for k in range(len(g.f))]       # the lip towards the glass is the black seal
         md.merge(g)
     return md
 
@@ -347,9 +400,33 @@ def round_hull():
     return at
 
 
-def inner_shell_from_cut(bm, xmin, xmax, thickness, hull):
-    """Copy the cut skin faces with stations in [xmin, xmax], put them `thickness` inside the round hull (less at
-    the windows, shape.lining_depth) and flip them (inner lining). Window hole edges are bridged to their offset copies (reveal strips)."""
+def lining(windows, full):
+    """f(point of the skin) -> point of the flight deck's lining: parallel to the panes at the windows (30 mm, straight edges),
+    an inset of the round hull elsewhere, blended over 9 cm."""
+    hull, planes = round_hull(), pane_planes()
+    W = [(w, np.asarray(w.poly, float)) + planes[w.name] for w in windows]
+
+    def at(co):
+        co = np.asarray(co, float)
+        X, Y, Z = S.from_b(co)
+        p, n = hull(co)
+        far = p - n * float(S.lining_depth(*S.from_b(p), full=full))
+        near = [(float(S._poly_dist(w.proj(co)[None], poly)[0]), p0, m) for w, poly, p0, m in W
+                if Y * w.side > -0.02 and (X < 2.3 if w.kind == 'front' else abs(Y) > 0.45)]
+        near = [q for q in near if q[0] < 0.09]
+        if not near:
+            return far
+        d, p0, m = min(near, key=lambda q: q[0])
+        ax = sum(q[2] / (q[0] ** 2 + 1e-8) for q in near)
+        co = co - m * float((co - p0) @ m) * (1 - float(S.smoothstep(0.0, 0.02, d)))
+        k = float(S.smoothstep(0.0, 0.09, d))
+        return (co - ax / np.linalg.norm(ax) * S.LINING_RIM) * (1 - k) + far * k
+    return at
+
+
+def inner_shell_from_cut(bm, xmin, xmax, inside):
+    """Copy the cut skin faces with stations in [xmin, xmax], move them inwards (inside(), see lining()) and flip them. Window
+    hole edges are bridged to their offset copies (reveal strips)."""
     faces = []
     for f in bm.faces:
         X = S.from_b(np.array(f.calc_center_median()))[0]
@@ -362,8 +439,7 @@ def inner_shell_from_cut(bm, xmin, xmax, thickness, hull):
         for v in f.verts:
             if v.index not in vmap:
                 vmap[v.index] = len(V_out)
-                p, n = hull(v.co)
-                V_out.append(np.array(v.co)); V_in.append(p - n * float(S.lining_depth(*S.from_b(p), full=thickness)))
+                V_out.append(np.array(v.co)); V_in.append(inside(v.co))
     bm.verts.index_update()
     shell = MeshData()
     shell.v = np.array(V_in)
@@ -406,18 +482,11 @@ def build_fuselage(mats, interior_parent=None, mats_interior=None):
     # glass: copy the faces inside each window (inset 12 mm) before they are deleted from the skin
     glass = MeshData()
 
-    if S.PANES is None:
-        S.PANES = S._fit_panes()
-    planes = dict(zip(('W1', 'W2', 'W3'), S.PANES))
+    planes = pane_planes()
 
     def take_glass(name, faces):
         # flat panes, 12 mm inside the skin: one clean reflection per pane, as on the real aircraft
-        kind, _, (a, b, c) = planes[name[:2]]
-        side = 1.0 if name[2] == 'R' else -1.0
-        # plane in blender axes (x = Y, y = X_CG - X, z = Z - Z_CG)
-        n = np.array([-b * side, a, 1.0]) if kind == 'front' else np.array([side, a, -b])
-        p0 = TB(1.7, side * 0.3, a * 1.7 + b * 0.3 + c) if kind == 'front' else TB(2.5, side * (a * 2.5 + b * 3.7 + c), 3.7)
-        n = n / np.linalg.norm(n)
+        p0, n = planes[name]
         for f in set(faces):
             vs = [np.array(v.co) for v in f.verts]
             vs = [v - n * (np.dot(v - p0, n) + 0.012) for v in vs]
@@ -427,7 +496,7 @@ def build_fuselage(mats, interior_parent=None, mats_interior=None):
     # ---- flight-deck inner shell = the cut skin offset inwards; window reveals bridge the hole edges
     bm.normal_update()
     bvh_u = BVHTree.FromObject(uncut, bpy.context.evaluated_depsgraph_get())
-    shell_md, rev = inner_shell_from_cut(bm, S.FD_X0, S.FD_X1, 0.085, round_hull())
+    shell_md, rev = inner_shell_from_cut(bm, S.FD_X0, S.FD_X1, lining(wins, 0.085))
     import gear
     wells_md = gear.cut_wells(bm, uncut)
     build_fuselage.frames = window_frames(wins, bvh_u)      # joined into the details (metal)
