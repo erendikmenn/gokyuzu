@@ -97,8 +97,8 @@ async function checkStandIn(url, id, variant, makeRig, full) {
         assert.ok(Math.abs(box.min.y - contact.y) < .06, file + ' tyre contact mismatch');
         assert.ok(Math.hypot(centre.x - contact.x, centre.z - contact.z) < .02);
       } else if (gear === 0) {
-        assert.ok(box.min.y > (a320 ? -1.8 : -1.79), file + ' gear remains down');
-        if (!a320 && !nose) assert.ok(Math.abs(Math.abs(centre.x) - B737_BAY.axle) < .03);
+        assert.ok(box.min.y > (a320 ? -1.8 : -1.75), file + ' gear remains down');
+        if (!a320 && !nose) assert.ok(Math.abs(Math.abs(centre.x) - B737_BAY.axle) < .01);
       }
     }
   }
@@ -213,8 +213,8 @@ for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
           assert.ok(box.min.y > -1.79, label + ' protrudes through door');
         } else {
           const outer = name.endsWith('_1'), centre = m.getWorldPosition(point);
-          assert.ok(Math.abs(Math.abs(centre.x) - (outer ? B737_BAY.outer : B737_BAY.inner)) < 0.005 && Math.abs(centre.z - 1.7) < 0.002, label + ' off centre');
-          assert.ok(box.min.y > -1.79, label + ' hangs below the belly');
+          assert.ok(Math.abs(Math.abs(centre.x) - (outer ? B737_BAY.outer : B737_BAY.inner)) < 0.002 && Math.abs(centre.z - 1.7) < 0.002, label + ' off centre');
+          assert.ok(box.min.y > -1.75, label + ' hangs below the belly');
           if (!outer) continue;        // it lies deeper in the bay, inboard of the round opening
           const pos = m.geometry.getAttribute('position');
           for (let i = 0; i < pos.count; i++) {
