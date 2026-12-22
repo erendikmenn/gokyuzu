@@ -76,7 +76,7 @@ veils, the wet ground, the drops at the eye, and the physics later.
 ## Lightning
 
 A discharge has one to three strokes and at least 1.15 s without light after it, so **no second holds more than three flashes** (WCAG 2.3.1;
-`tests/lightning.test.mjs` counts them over hours). With `prefers-reduced-motion` each is one weak glow of 2.2 s without a channel. The light at a point is
+`tests/lightning.test.mjs` counts them over ten minutes of several storms). With `prefers-reduced-motion` each is one weak glow of 2.2 s without a channel. The light at a point is
 capped, and lower the nearer the discharge is to the eye, so the picture never turns white.
 
 In a cloud the light is shaded by what lies between it and the point: four samples towards the discharge, two of them with the lobes. Without that a lit storm is a
