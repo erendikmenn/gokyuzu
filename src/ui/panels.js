@@ -5,7 +5,7 @@
 // quality + volumes + fps live, the audio muted + alerts, the HUD hudMode, src/ui/settings-live.js the warning display
 // classes and the `set` telemetry).
 //
-// Ayarlar sections: Grafik kalitesi · Kare hızı · Ses (Sesi kapat, Genel ses, Motor, Uyarılar, Telsiz, Ortam; Telsiz: Açık / Az / Kapalı) · Uyarılar
+// Ayarlar sections: Grafik kalitesi · Kare hızı · Ses (Sesi kapat, Genel ses, Motor, Uyarılar, Ortam) · Uyarılar
 // (Sesli uyarılar Hepsi / Sadece kritik / Kapalı, Uyarı sesleri (çan), Ekrandaki uyarı yazıları, Yanıp sönme efektlerini
 // azalt) · Kontroller (Destekli uçuş, …) · Göstergeler · sections added by other modules. A speaker button next to × mutes
 // everything (= M key).
@@ -50,12 +50,11 @@ function detected_() { if (!detected) detected = safe(() => detectQuality(), 'me
 function safe(fn, d) { try { return fn(); } catch { return d; } }
 
 // volume sliders (settings.volumes, src/audio/index.js categories): master · engines and rotors · spoken alerts and
-// alert tones · ATC radio · wind, gear, wheels, switches
+// alert tones · wind, gear, wheels, switches
 const VOLUMES = [
   ['master', 'Genel ses'],
   ['engine', 'Motor'],
   ['voice', 'Uyarılar'],
-  ['atc', 'Telsiz (ATC)'],
   ['ambient', 'Ortam'],
 ];
 // spoken alerts (settings.alerts.voice, src/audio/alert-prefs.js)
@@ -66,14 +65,6 @@ const VOICE_NOTES = {
   off: 'Hiçbir sesli uyarı duyulmaz. Uyarı çanları ve ekrandaki yazılar ayrı ayarlanır.',
 };
 const ON_OFF = [['on', 'Açık'], ['off', 'Kapalı']];
-// ATC radio (settings.radio, src/audio/radio-logic.js)
-const RADIO_UI = [['on', 'Açık'], ['low', 'Az'], ['off', 'Kapalı']];
-const RADIO_NOTES = {
-  on: 'Kule ve yaklaşma anonsları, trafik bilgisi ve arada frekanstaki başka uçaklar.',
-  low: 'Yalnız sana yapılan çağrılar: kalkış ve iniş izni, frekans değişimi.',
-  off: 'Telsiz susar.',
-};
-
 // sections added by other modules (registerSettingsSection)
 const extraSections = new Map();
 let extraSeq = 0;
@@ -376,15 +367,9 @@ export function openSettings(container) {
     });
     sliders[key] = { read };
   }
-  el('div', 'gkp-lab', a, 'Telsiz');
-  let radioNote = null;
-  const radioMode = () => (RADIO_UI.some(([id]) => id === s.radio) ? s.radio : s.atc === false ? 'off' : 'on');
-  const radio = segmented(a, RADIO_UI, radioMode(), (id) => { s.radio = id; s.atc = id !== 'off'; commit(); radioNote.textContent = RADIO_NOTES[id]; }, 'Telsiz');
-  radioNote = el('div', 'gkp-note', a, RADIO_NOTES[radioMode()]);
   if (mobileOS() === 'ios') el('div', 'gkp-note', a, 'iPhone ve iPad’de sessiz mod açıkken (yan tuş ya da Denetim Merkezi) oyunun sesi duyulmaz.');
   refreshers.push(() => {
     muteSw.set(!!s.muted); vols.classList.toggle('muted', !!s.muted); for (const k in sliders) sliders[k].read();
-    radio.set(radioMode()); radioNote.textContent = RADIO_NOTES[radioMode()];
   });
 
   // warnings: spoken alerts, alert tones, on-screen texts, flashing (src/audio/alert-prefs.js, src/ui/settings-live.js)
@@ -500,7 +485,7 @@ export function openSettings(container) {
   reset.addEventListener('click', () => {
     // (assist is not reset: once turned off it comes back only through its own switch; registered sections keep theirs)
     const D = DEFAULT_SETTINGS;
-    s = { ...s, quality: auto, volumes: { ...D.volumes }, muted: D.muted, alerts: { ...D.alerts }, invertPitch: D.invertPitch, atc: D.atc, radio: D.radio,
+    s = { ...s, quality: auto, volumes: { ...D.volumes }, muted: D.muted, alerts: { ...D.alerts }, invertPitch: D.invertPitch,
       tutorial: D.tutorial, hudMode: null, failures: D.failures, fps: D.fps };
     if (tiltSw && s.tilt) { s.tilt = false; requestTiltSetting(false); }
     commit();

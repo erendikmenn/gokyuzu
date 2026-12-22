@@ -32,7 +32,7 @@ const SKIP_DIRS = new Set(['_bake', 'bake', 'build', 'render', 'cache', 'raw', '
 // Maps (src/maps/index.js): every data/<id>/ with a region.json — San Francisco and İstanbul — ships its data/<id>/*.json
 // and assets/<id>/ (build caches in _* directories and raw/ never do).
 const MAPS = fs.readdirSync(path.join(root, 'data')).filter((m) => fs.existsSync(path.join(root, 'data', m, 'region.json')));
-const SKIP_UNDER = [['assets', 'online'], ['assets/aircraft', 'tex'], ['assets/aircraft', 'src'], ...MAPS.map((m) => [`assets/${m}/terrain`, 'h'])];
+const SKIP_UNDER = [['assets', 'online'], ['assets/audio', 'radio_ist'], ['assets/audio', 'radio_sf'], ['assets/aircraft', 'tex'], ['assets/aircraft', 'src'], ...MAPS.map((m) => [`assets/${m}/terrain`, 'h'])];
 // build inputs kept beside the files the game loads (tools/mapexp/pack_local_ground.py packs them into <name>_rgb.*)
 const SKIP_PATH = new Set(['core', 'ltfm'].flatMap((n) => ['png', 'json'].map((x) => `assets/ist/daylight/${n}.${x}`)));
 const SKIP_FILE = /(\.(blend\d?|exr|tif|tiff|py|pyc|psd|kra|log)$)|(^\.)|(^compare)|(^cmp)/i;
@@ -94,6 +94,10 @@ addTree('node_modules/three/examples/jsm/libs/draco');
 addTree('node_modules/three/examples/jsm/libs/basis');
 // game assets
 addTree('assets');
+// features taken out of the game stay out of the package, whatever is left on this disk (assets/ is not in git)
+for (const gone of ['assets/online', 'assets/audio/radio_ist', 'assets/audio/radio_sf'])
+  if (fs.existsSync(path.join(dist, gone))) throw new Error(`${gone}: removed feature published`);
+if (/"radio_/.test(fs.readFileSync(path.join(root, 'assets/audio/manifest.json'), 'utf8'))) throw new Error('assets/audio/manifest.json still lists the removed ATC radio');
 // the night light map (docs/visual/gece.md "ground") is a generated pair outside git: a release must carry both files
 // of every map that has one (a missing pair silently ships a dark night ground, and the next deploy's sync --delete
 // would remove a pair uploaded by hand). Checked in the built dist (what is published: addTree skips links), with the

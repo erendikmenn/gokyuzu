@@ -74,14 +74,12 @@ def main():
     worst = []
     for f in sorted(glob.glob(os.path.join(OUT, '*', '*.wav'))):
         rel = os.path.relpath(f, OUT)[:-4]
+        if rel.startswith('radio_'):                    # (masters of the removed ATC radio)
+            continue
         x = read_wav(f)
         n = len(x)
         entry = man.setdefault(rel, {})
-        if rel.startswith('radio_'):                    # ATC speech: AAC 24 kHz / 24 kbps (tools/audio/gen_radio.py)
-            import gen_radio
-            dst = gen_radio.encode_speech(rel, x)
-            entry.pop('loopStart', None); entry.pop('loopDur', None)
-        elif rel in LOOPS:
+        if rel in LOOPS:
             g = int(GUARD * SR)
             ext = np.concatenate([x[-g:], x, x[:g]])
             dst = encode(rel, ext, bitrate(rel))

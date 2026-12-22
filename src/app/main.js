@@ -39,7 +39,6 @@ import { IS_MAC } from '../core/platform.js';
 import { goToMenu, guardUnload } from '../core/leave.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
 import { createFlightStats } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
-import { createRadioCaption } from '../ui/radio-caption.js';   // ATC radio subtitles
 import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fields of the statistics (hb / pl / dev)
 import { rendererRequest, wrapWebGL, createNodeBackend } from '../core/renderer-backend.js';   // WebGL / WebGPU (node path)
 import { createRoute } from '../nav/route.js';     // navigation hook: route planning + LNAV (src/nav)
@@ -156,8 +155,6 @@ if (quality.deviceClass === 'phone' || quality.deviceClass === 'tablet') loader.
 const input = createInput(window);
 const audio = createAudioSystem({ camera });
 const hud = createHUD(hudRoot, null);
-const radioCaption = createRadioCaption(hudRoot, { visible: () => hud.mode !== 'off' });   // ATC radio subtitles
-audio.onRadioCaption = (c) => radioCaption.show(c);
 // onboarding hook (src/ui/tutorial.js): first-flight tutorial / key card / hints; "Eğitimi yeniden başlat" resets the flight
 const onboarding = createOnboarding(hudRoot, { input, hud, restart: () => { if (state.flight) resetFlight(); } });
 
@@ -592,7 +589,7 @@ async function loadAircraft({ def, rig, standIn, deck }, openDeck = false) {
   cameraRig.setAircraft(rigView, def, state.world?.environment?.daylight);
   if (openDeck) cameraRig.select('cockpit');
   // audio streams in the background: the game starts without waiting and sounds fade in when their buffers arrive
-  audio.loadAircraft(def.id, { livery: state.liveryName || '' }).catch((e) => console.warn('[audio]', e));   // (livery: a display team's radio call sign)
+  audio.loadAircraft(def.id).catch((e) => console.warn('[audio]', e));
   if (standIn) return;   // cockpit and full model follow after the start (upgradeAircraft)
   if (lazyCockpit) {
     const ready = setupCockpit(def, deck);
@@ -1185,7 +1182,6 @@ function resetFlight() {
   state.crashTimer = 0;
   simHost.afterSync(() => {   // (a worker host: once the reset is in the view; in-thread: now)
     if (input.setThrottle) input.setThrottle(state.view.throttle ?? 0);   // lever follows the reset engine state
-    audio.resetRadio(); radioCaption.clear();   // the ATC radio starts over at the reset position: nothing stale is said
     syncRig();
   });
   onboarding.reset();   // onboarding hook: a running tutorial starts over from its first step
