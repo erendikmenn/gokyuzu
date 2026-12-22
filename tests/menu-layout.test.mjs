@@ -174,12 +174,12 @@ try {
   const pop = await page.evaluate(() => { const p = document.querySelector('.gkr-pop'); if (!p) return null; const r = p.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight }; });
   check('streak card: opens inside the screen', pop && pop.top >= 0 && pop.bottom <= pop.h + 1, JSON.stringify(pop));
   await page.keyboard.press('Escape');
-  // San Francisco: no night (no ground light map there); the İstanbul choice is kept
+  // San Francisco has its night too (assets/sf/terrain/night_lights.png): the choice goes with the player
   await page.locator('.gkm-maps [aria-checked="true"]').focus();
   await page.keyboard.press('ArrowLeft');   // İstanbul → San Francisco with the keyboard
   await page.waitForFunction(() => document.querySelector('.gkm-sub').textContent.includes('San Francisco'), null, { timeout: 10000 }).catch(() => {});
   const sfTod = await page.evaluate(() => ({ shown: !document.querySelector('.gkm-tod').hidden, night: document.querySelector('.gkm').classList.contains('gkm-night') }));
-  check('San Francisco: no "Gündüz / Gece" choice, day backdrop', !sfTod.shown && !sfTod.night, JSON.stringify(sfTod));
+  check('San Francisco: "Gündüz / Gece" is there, the choice is kept', sfTod.shown && sfTod.night, JSON.stringify(sfTod));
   await page.keyboard.press('ArrowRight');   // back to İstanbul
   check('map choice with the keyboard: the aircraft stays', (await st()).ac === 0);
   await page.waitForFunction(() => document.querySelector('.gkm-sub').textContent.includes('stanbul'), null, { timeout: 10000 }).catch(() => {});

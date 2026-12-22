@@ -579,6 +579,8 @@ def chase_materials(lod):
     if lod == 2:
         return {'white': material('chs2_white', color=(0.78, 0.79, 0.79), rough=0.4),
                 'glass': material('chs2_glass', color=(0.1, 0.12, 0.13), rough=0.1),
+                'curtain': material('chs2_curtain', color=(0.17, 0.25, 0.31), rough=0.12),
+                'soffit': material('chs2_soffit', color=(0.42, 0.25, 0.14), rough=0.7),
                 'roof': material('chs2_roof', color=(0.55, 0.56, 0.57), rough=0.6),
                 'concrete': material('chs2_concrete', color=(0.6, 0.58, 0.55), rough=0.9),
                 'dark': material('chs2_dark', color=(0.03, 0.035, 0.04), rough=0.6),
@@ -596,6 +598,9 @@ def chase_materials(lod):
     fa = texture(f'chs{lod}_fins_albedo', fins, 'jpg')
     return std_mats('chs', lod, {'white': material(f'chs{lod}_white', albedo=fa, rough=0.35, metal=0.3),
                                   'glass': material(f'chs{lod}_glass', color=(0.08, 0.1, 0.11), rough=0.06, metal=0.2),
+                                  # the tall glass mirrors the sky; under its lid a timber coloured ceiling
+                                  'curtain': material(f'chs{lod}_curtain', color=(0.17, 0.25, 0.31), rough=0.1, metal=0.2),
+                                  'soffit': material(f'chs{lod}_soffit', color=(0.42, 0.25, 0.14), rough=0.7),
                                   'roofw': material(f'chs{lod}_roofw', color=(0.72, 0.73, 0.73), rough=0.5)})
 
 
@@ -607,16 +612,41 @@ def build_chase(lod):
     if lod == 2:
         poly = poly[::2]
     walls(b.mb['glass'], inset(poly, 2.5), g - 2.0, g + 9.0, 8.0, 8.0, g)
-    # white finned upper volume with a soft overhang
-    walls(b.mb['white'], poly, g + 9.0, g + 34.0, 16.0, 25.0, g + 9.0)
-    for i in range(len(poly)):
-        a0, a1 = poly[i], poly[(i + 1) % len(poly)]
-        ii = inset(poly, 2.5)
-        c0, c1 = ii[i], ii[(i + 1) % len(poly)]
-        b.mb['white'].quad((a1[0], a1[1], g + 9.0), (a0[0], a0[1], g + 9.0), (c0[0], c0[1], g + 9.0), (c1[0], c1[1], g + 9.0))
+    # white finned upper volume with a soft overhang; tall glass under a white lid towards Third Street and the bay
+    ii, n = inset(poly, 2.5), len(poly)
+
+    def glazed(k):
+        a, c = poly[k % n], poly[(k + 1) % n]
+        az = math.degrees(math.atan2(c[1] - a[1], -(c[0] - a[0]))) % 360        # where the wall looks
+        return 222 < az < 318 or 62 < az < 118
+    for i in range(n):
+        a0, a1, c0, c1 = poly[i], poly[(i + 1) % n], ii[i], ii[(i + 1) % n]
+        lo = g + (29.0 if glazed(i) else 9.0)
+        L, u = math.dist(a0, a1), sum(math.dist(poly[k], poly[k + 1]) for k in range(i))
+        b.mb['white'].quad((*a0, lo), (*a1, lo), (*a1, g + 34.0), (*a0, g + 34.0), uv=[(u / 16, (lo - g - 9) / 25), ((u + L) / 16, (lo - g - 9) / 25), ((u + L) / 16, 1), (u / 16, 1)])
+        b.mb['soffit' if glazed(i) else 'white'].quad((*a1, lo), (*a0, lo), (*c0, lo), (*c1, lo))
+        if glazed(i):
+            b.mb['curtain'].quad((*c0, g + 9.0), (*c1, g + 9.0), (*c1, lo), (*c0, lo))
+            for q, r, other in ((a0, c0, i - 1), (c1, a1, i + 1)):              # the ends of the glass
+                if not glazed(other):
+                    b.mb['white'].quad((*q, g + 9.0), (*r, g + 9.0), (*r, lo), (*q, lo))
+                    b.mb['white'].quad((*r, g + 9.0), (*q, g + 9.0), (*q, lo), (*r, lo))
+            if lod == 0:
+                e = ((a1[1] - a0[1]) / L * 0.25, -(a1[0] - a0[0]) / L * 0.25)
+                for k in range(1, max(2, round(L / 3.2))):                      # mullions
+                    t = k / max(2, round(L / 3.2))
+                    x, y, w = c0[0] + (c1[0] - c0[0]) * t + e[0], c0[1] + (c1[1] - c0[1]) * t + e[1], 0.14 / L
+                    d = ((c1[0] - c0[0]) * w, (c1[1] - c0[1]) * w)
+                    b.mb['glass'].quad((x - d[0], y - d[1], g), (x + d[0], y + d[1], g), (x + d[0], y + d[1], lo), (x - d[0], y - d[1], lo))
+            if lod < 2:
+                o = ((a1[1] - a0[1]) / L * 0.2, -(a1[0] - a0[0]) / L * 0.2)
+                for z in (g + 9.0, g + 14.0, g + 19.0, g + 24.0):               # the edges of the four concourse floors
+                    b.mb['roofw'].quad((c0[0] + o[0], c0[1] + o[1], z), (c1[0] + o[0], c1[1] + o[1], z), (c1[0] + o[0], c1[1] + o[1], z + 0.7), (c0[0] + o[0], c0[1] + o[1], z + 0.7))
     # low domed roof
-    rings = [poly, inset(poly, 12.0), inset(poly, 30.0), inset(poly, 50.0)]
-    zs = [g + 34.0, g + 36.5, g + 37.6, g + 38.1]
+    # (rings shrink towards the middle: insets of this outline cross themselves and left a hole in the roof)
+    mx, my = sum(p[0] for p in poly) / n, sum(p[1] for p in poly) / n
+    rings = [[(mx + (x - mx) * k, my + (y - my) * k) for x, y in poly] for k in (1, 0.85, 0.62, 0.33, 0.04)]
+    zs = [g + 34.0, g + 36.3, g + 37.4, g + 38.0, g + 38.1]
     loft(b.mb['roofw'], rings, zs, cap_top=True)
     if b.meta:
         xs, ys = [p[0] for p in poly], [p[1] for p in poly]
@@ -1099,7 +1129,9 @@ def export_cranes():
         xs = [i[0] for i in d['instances']]
         zs = [i[2] for i in d['instances']]
         d['bounds'] = {'min': [min(xs) - 80, 0, min(zs) - 80], 'max': [max(xs) + 80, 130, max(zs) + 80]}
-        json.dump(d, open(p, 'w'), separators=(',', ':'))
+        with open(p + '.new', 'w') as f:
+            json.dump(d, f, separators=(',', ':'))
+        os.replace(p + '.new', p)
 
 
 # ================================================================================================ main

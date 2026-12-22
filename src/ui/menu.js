@@ -933,7 +933,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
 
     // ---------- time of day ----------
     // The choice is kept across maps. Only maps with a night light bake support it.
-    const NIGHT_MAPS = ['ist', 'tr'];
+    const NIGHT_MAPS = ['sf', 'ist', 'tr'];
     const urlNight = new URLSearchParams(location.search).get('night');
     let nightPick = urlNight != null ? urlNight === '1' : storageGet(`${STORE_KEY}.tod`) === 'night', night = false;
     function setTod(id) {

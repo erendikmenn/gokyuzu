@@ -15,6 +15,7 @@ const COLORS = [
   [0.12, 0.2, 0.42, 0.09], [0.55, 0.06, 0.05, 0.09], [0.66, 0.6, 0.5, 0.05], [0.12, 0.26, 0.16, 0.05],
 ];
 const ACTIVE_DIST = 3800;      // m from the landmark bounds
+const CAR_DIST = 3000;         // m from the camera: a car is a pixel and a half there (a landmark may be kilometres long)
 
 function pick(rnd, table, key = 'w') {
   let r = rnd() * table.reduce((a, t) => a + (Array.isArray(t) ? t[3] : t[key]), 0);
@@ -85,19 +86,22 @@ export async function createTraffic(ctx, items, prepare) {
   const up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
   const n = inst.map(() => 0);
 
-  function place(L, car, k) {
+  /** Writes the car as instance k; false = too far from the camera, nothing written. */
+  function place(L, car, k, camPos) {
     // binary search the segment
     let lo = 0, hi = L.cum.length - 1;
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (L.cum[mid] <= car.s) lo = mid; else hi = mid; }
     const t = (car.s - L.cum[lo]) / Math.max(1e-3, L.cum[hi] - L.cum[lo]);
     const a = lo * 3, b = hi * 3;
     p.set(L.pts[a] + (L.pts[b] - L.pts[a]) * t, L.pts[a + 1] + (L.pts[b + 1] - L.pts[a + 1]) * t, L.pts[a + 2] + (L.pts[b + 2] - L.pts[a + 2]) * t);
+    if (p.distanceToSquared(camPos) > CAR_DIST * CAR_DIST) return false;
     const dx = L.pts[b] - L.pts[a], dz = L.pts[b + 2] - L.pts[a + 2];
     q.setFromAxisAngle(up, Math.atan2(-dx, -dz));       // model forward = -Z (Blender +Y)
     m.compose(p, q, sc);
     inst[car.type].setMatrixAt(k, m);
     col.setRGB(car.r, car.g, car.b);
     inst[car.type].setColorAt(k, col);
+    return true;
   }
 
   const active = new Set();
@@ -123,7 +127,7 @@ export async function createTraffic(ctx, items, prepare) {
           if (car.s > L.len) car.s -= L.len;
           const im = inst[car.type];
           if (!im || car.keep > density) continue;
-          place(L, car, n[car.type]++);
+          if (place(L, car, n[car.type], camPos)) n[car.type]++;
         }
       }
       inst.forEach((im, k) => {

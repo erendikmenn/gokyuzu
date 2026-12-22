@@ -1,6 +1,7 @@
 """Night light map of a region (docs/visual/gece.md "ground"): where the ground glows at night, from OpenStreetMap.
 
   GEO_REGION=ist python tools/geo/night_lights.py <region .osm.pbf> [--size 2048] [--out <file.png>]
+  GEO_REGION=sf  python tools/geo/night_lights.py data/sf/raw/osm/norcal.osm.pbf --lit-decks=-13500,-30500,17500,6500
 
 Reads the region's roads (highway=*) and buildings from an OSM extract (pyosmium; one pass with node locations), keeps
 what falls inside region.json's local box and rasterises it on a square grid over that box (x right, z down = the
@@ -64,7 +65,10 @@ def main():
     ap.add_argument('pbf')
     ap.add_argument('--size', type=int, default=2048)
     ap.add_argument('--out', default=os.path.join(ASSETS_DIR, 'terrain', 'night_lights.png'))
+    ap.add_argument('--lit-decks', help='minX,minZ,maxX,maxZ (m): motorway and trunk bridges in here are models with their own lamps; '
+                    'the ground, cliffs and water below them get no light from them (San Francisco: the box of freeways_osm.py)')
     a = ap.parse_args()
+    decks = tuple(map(float, a.lit_decks.split(','))) if a.lit_decks else None
     import osmium
 
     L = REGION['local']
@@ -104,6 +108,10 @@ def main():
         if hw in ROADS:
             if t.get('tunnel') in ('yes', 'building_passage', 'culvert') or t.get('covered') == 'yes' or t.get('layer', '0').startswith('-'):
                 continue
+            if decks and hw.startswith(('motorway', 'trunk')) and t.get('bridge', 'no') != 'no':
+                q = [lonlat_to_local(*p) for p in pts]
+                if all(decks[0] < x < decks[2] and decks[1] < z < decks[3] for x, z in q):
+                    continue
             ch, w, lw = ROADS[hw]
             key = (ch, w, lw)
             if key not in layers:

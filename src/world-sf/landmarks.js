@@ -248,6 +248,21 @@ export function prepareLandmarkStandIn(obj, lod, shadowsOn, nightBridge = false)
   prepareMaterials(obj, sink, { shadows: shadowsOn && lod < 2, cast: shadowsOn && lod === 0 });
 }
 
+/** Golden Gate towers at night: lit from below, the light fades with the height (y: m above the water). */
+const TOWER_WASH = { lo: 25, hi: 215, foot: 1.15, top: 0.2 };
+const towerWash = (y) => THREE.MathUtils.lerp(TOWER_WASH.foot, TOWER_WASH.top, THREE.MathUtils.smoothstep(y, TOWER_WASH.lo, TOWER_WASH.hi));
+function washTower(m) {
+  m.userData.towerWash = true;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying float vTowerWash;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vTowerWash = mix(${TOWER_WASH.foot}, ${TOWER_WASH.top}, smoothstep(${TOWER_WASH.lo}.0, ${TOWER_WASH.hi}.0, (modelMatrix * vec4(position, 1.0)).y))
+        * (0.35 + 0.65 * abs(normalize(mat3(modelMatrix) * normal).x));`);   // (the faces along the road brighter than those across it: edges and set-backs read)
+    sh.fragmentShader = 'varying float vTowerWash;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vTowerWash;');
+  };
+  m.customProgramCacheKey = () => 'lm-ggb-wash';
+  m.needsUpdate = true;
+}
+
 export function bridgeNightEnabled(ctx) {
   return ctx.nightK > 0 && NIGHTFX.bridge && !ctx.renderer?.isWebGPURenderer;
 }
@@ -265,6 +280,7 @@ export function prepareMaterials(root, sink, { shadows = true, cast = shadows } 
         const emitters = n.includes('warn') ? sink.warn : sink.lamp;
         if (!emitters.includes(m)) emitters.push(m);
       }
+      if (sink.bridge && !m.userData.towerWash && /^ggb\d?_tower_emit$/.test(n)) washTower(m);
       // A prewarmed or shared material may already be prepared when the live night sink sees it.
       if (sink.bridge && !sink.bridge.has(m) &&
           (n.endsWith('_bridgeled') || (n.startsWith('bs_yss_') && n.endsWith('_cable')))) {
@@ -411,7 +427,8 @@ export function collapseLod(obj, bridgeMaterials, min = 2) {
         if (C) c.setRGB(C.getX(i), C.getY(i), C.getZ(i)); else c.setRGB(1, 1, 1);
         col[k * 3] = c.r * m.color.r; col[k * 3 + 1] = c.g * m.color.g; col[k * 3 + 2] = c.b * m.color.b;
         pbr[k * 2] = r8; pbr[k * 2 + 1] = m8;
-        emit[k * 4] = er; emit[k * 4 + 1] = eg; emit[k * 4 + 2] = eb; emit[k * 4 + 3] = lamp ? 1 : 0;
+        const wash = m.userData.towerWash ? towerWash(p.y) * (0.35 + 0.65 * Math.abs(nv.x)) : 1;
+        emit[k * 4] = er * wash; emit[k * 4 + 1] = eg * wash; emit[k * 4 + 2] = eb * wash; emit[k * 4 + 3] = lamp ? 1 : 0;
       }
       if (anc) {
         const A = g.attributes._anchor;
@@ -589,6 +606,10 @@ class Landmark {
     return Math.hypot(dx, dy, dz);
   }
 
+  /** Farther than this the model is neither drawn nor downloaded: the map's streaming radius, and the landmark's own
+   *  `hide` distance (small things: a pixel or two there), scaled like the LOD distances. */
+  reach() { return Math.min(this.ctx.map?.landmarkStreamRadius || Infinity, (this.def.hide || Infinity) * this.qs.lodScale); }
+
   wantedLod(dist) {
     const L = this.def.lods, k = this.qs.lodScale;
     for (let i = 0; i < L.length; i++) if (dist < L[i].dist * k) return i;
@@ -675,11 +696,8 @@ class Landmark {
 
   update(camPos) {
     const d = this.distanceTo(camPos);
-    const radius = this.ctx.map?.landmarkStreamRadius;
-    if (radius) {
-      this.group.visible = d <= radius;
-      if (!this.group.visible) { this.showFar(false); return; }
-    }
+    this.group.visible = d <= this.reach();
+    if (!this.group.visible) { this.showFar(false); return; }
     const want = this.wantedLod(d);
     // prefetch the next finer LOD a bit early
     const pre = this.wantedLod(Math.max(0, d - 800));
@@ -804,7 +822,7 @@ export async function createLandmarks(ctx) {
         }
         for (const L of def.lights || []) {
           q.set(L.p[0], L.p[1] + dy(L), L.p[2]).applyMatrix4(world);
-          glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn', def.bridgeLights && L.k === 'lamp');
+          glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn', def.bridgeLights && L.k === 'lamp' && !L.far);   // (far: a lamp that does not fade)
         }
         for (const poly of def.clear || []) clear.push(poly.map((p) => { q.set(p[0], 0, p[1]).applyMatrix4(world); return [q.x, q.z]; }));
       }
@@ -837,7 +855,7 @@ export async function createLandmarks(ctx) {
   const focus = new THREE.Vector3(ctx.focus?.x ?? 0, 300, ctx.focus?.z ?? 0);
   const initial = [];
   for (const it of items) {
-    if (ctx.map?.landmarkStreamRadius && it.distanceTo(focus) > ctx.map.landmarkStreamRadius) continue;
+    if (it.distanceTo(focus) > it.reach()) continue;
     const last = it.def.lods.length - 1;
     initial.push(it.load(last));
     const w = it.wantedLod(it.distanceTo(focus));

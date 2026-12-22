@@ -89,7 +89,9 @@ async function loadArrayKTX2(url, meta, srgb, anisotropy, ktx2Loader) {
 }
 
 /** Night windows (docs/visual/gece.md "city"): set by city.js before the materials are made, night pages only. */
-export const cityMaterialState = { nightWin: false, winGain: 1.6 };
+/** litSpread (San Francisco: 150 office towers side by side): each building its own lit share (6-45 %, most of them dark),
+ *  brightness and tone of light, and whole floors out or left on, instead of one even chequer. */
+export const cityMaterialState = { nightWin: false, winGain: 1.6, litSpread: false };
 
 /** Loads the atlas and returns { material, uniforms, meta }. */
 export async function createCityMaterial(renderer, base, anisotropy = null, ktx2Loader = null) {
@@ -110,7 +112,8 @@ export async function createCityMaterial(renderer, base, anisotropy = null, ktx2
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.0, envMapIntensity: 1.0 });
   material.name = far ? 'city_atlas_far' : 'city_atlas';
   const nightWin = cityMaterialState.nightWin;
-  if (nightWin) material.defines = { CITY_NIGHT_WIN: 1, CITY_WIN_GAIN: cityMaterialState.winGain.toFixed(3) };
+  const spread = nightWin && cityMaterialState.litSpread;
+  if (nightWin) material.defines = { CITY_NIGHT_WIN: 1, CITY_WIN_GAIN: cityMaterialState.winGain.toFixed(3), ...(spread && { CITY_LIT_SPREAD: 1 }) };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -209,9 +212,19 @@ if (uCityNight > 0.0) {
   uint bs = vSeedU;   // (flat: bit-exact per building)
   float litShare = 0.25 + 0.10 * cityHashU(bs, 0u, 7u);
   vec2 cc = vFacade * vec2(2.0, 4.0);
+#ifdef CITY_LIT_SPREAD
+  float own = cityHashU(bs, 0u, 7u);
+  litShare = 0.06 + 0.39 * own * own;
+  float fl = cityHashU(bs, uint(int(floor(cc.y)) + 32768), 11u), seen = clamp(1.5 - fwidth(cc.y), 0.0, 1.0);   // (floors: while they can be told apart)
+  litShare *= mix(1.0, fl < 0.3 ? 0.15 : fl > 0.94 ? 2.6 : 1.18, seen);
+  win *= mix(0.55, 1.15, cityHashU(bs, 1u, 7u));
+#endif
   float lv = max(log2(max(fwidth(cc.x), fwidth(cc.y)) * 1.5), 0.0);
   float l0 = floor(lv);
   vec3 e = mix(cityWinCells(cc, l0, bs, litShare), cityWinCells(cc, l0 + 1.0, bs, litShare), fract(lv));
+#ifdef CITY_LIT_SPREAD
+  e *= mix(vec3(1.08, 0.94, 0.78), vec3(0.86, 1.0, 1.16), cityHashU(bs, 2u, 7u));
+#endif
   totalEmissiveRadiance += e * win * uCityNight * CITY_WIN_GAIN;
 }
 #else
@@ -222,7 +235,7 @@ if (uCityNight > 0.0 && cityMat.b > 0.05) {
 }
 #endif`);
   };
-  material.customProgramCacheKey = () => (far ? 'city_atlas_far_v1' : 'city_atlas_v1') + (nightWin ? '_nw' : '');
+  material.customProgramCacheKey = () => (far ? 'city_atlas_far_v1' : 'city_atlas_v1') + (nightWin ? '_nw' : '') + (spread ? '_sp' : '');
   material.userData.uniforms = uniforms;   // (node path: src/world-sf/node/city.js)
   return material;
   };

@@ -110,7 +110,7 @@ if (/"radio_/.test(fs.readFileSync(path.join(root, 'assets/audio/manifest.json')
 // would remove a pair uploaded by hand). Checked in the built dist (what is published: addTree skips links), with the
 // loader's own contract (src/world-sf/night_pair.js), the PNG fully decoded → an error for a deploy, a warning for a
 // local build (never an exception there)
-for (const m of ['ist','tr']) {
+for (const m of ['sf', 'ist', 'tr']) {
   const msg = nightDistError(dist, m);
   if (msg) { if (process.env.DEPLOY_TARGET) throw new Error(msg); console.warn(`WARNING: ${msg}: the night ground stays dark`); }
 }

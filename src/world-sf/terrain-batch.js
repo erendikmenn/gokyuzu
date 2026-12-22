@@ -24,6 +24,40 @@ export function tilePlacement(batch, src) {
   return src && src.bimgOwn ? 'mesh-layer' : 'mesh';
 }
 
+/** Every second row and column of the shared tile grid (skirt included), same diagonals: as dense as the parent's grid over
+ *  the same ground, for tiles that need no finer one (halfGridEnough): 2,304 triangles instead of 8,704. */
+export function halfGridIndex(perim) {
+  const idx = [], at = (i, j) => j * NV + i, N2 = NV * NV;
+  for (let j = 0; j < Q; j += 2) for (let i = 0; i < Q; i += 2) { const a = at(i, j), b = at(i + 2, j), c = at(i, j + 2), d = at(i + 2, j + 2); idx.push(a, c, d, a, d, b); }
+  for (let k = 0; k < PERIM; k += 2) { const m = (k + 2) % PERIM; idx.push(perim[k], perim[m], N2 + k, perim[m], N2 + m, N2 + k); }
+  return new THREE.BufferAttribute(new Uint16Array(idx), 1);
+}
+
+/** Is every vertex of a built tile on one level, its parent's surface under it and its baked sunlight alike (open sea, a
+ *  lake)? Then the half grid draws the very same picture. pos: xyz per vertex, py: parent surface, sv: sunlight or null. */
+export function flatTile(pos, py, sv, eps = 0.02) {
+  const y = pos[1], s = sv ? sv[0] : 0;
+  for (let k = 0; k < NV * NV; k++) if (Math.abs(pos[k * 3 + 1] - y) > eps || Math.abs(py[k] - y) > eps || (sv && Math.abs(sv[k] - s) > 2)) return false;
+  return true;
+}
+
+/** Is the every-second-vertex grid enough for a tile? flat: always. Else only on the coarse presets (geo ≥ 2: low, phones),
+ *  where the parent's error at this distance (px) stays under two thirds of what the preset allows: such a tile was split
+ *  for its imagery (or because its neighbour was), not for its shape. was: drawn that way last frame (no flicker). */
+export function halfGridEnough({ flat, geo, parentPx, limitPx, was }) {
+  return flat || (geo >= 2 && parentPx <= limitPx * (was ? 0.74 : 0.67));
+}
+
+/** One frame of a batched tile's blend. A tile that needs its own shape rises from its parent's surface; one that does not
+ *  (n.bcoarse: halfGridEnough) sinks back to it and is drawn with the half grid once it lies on it, where both grids are
+ *  the same surface: neither change shows. appeared: not drawn last frame; refined: its parent was drawn then. */
+export function blendTile(n, { appeared, refined, step }) {
+  const m = n.uMorph, sink = n.bcoarse && !n.bflat;
+  if (appeared && (refined || sink)) m.value = 0;
+  m.value = sink ? Math.max(0, m.value - step) : Math.min(1, m.value + step);
+  n.bhalf = n.bflat || (sink && m.value === 0);
+}
+
 /** Is the batch possible on this renderer? (WebGL 2 only; the node path keeps its per-tile meshes.) */
 export function terrainBatchSupported(renderer) {
   return !!renderer && !renderer.isWebGPURenderer && !!renderer.capabilities && renderer.capabilities.isWebGL2 !== false && typeof renderer.copyTextureToTexture === 'function';
@@ -55,6 +89,8 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   // takes the normal from the atlas (terrain-material.js NORMAL_B), so this attribute is never read
   const nAttr = new THREE.BufferAttribute(new Int8Array(VERT_COUNT * 3), 3, true);
 
+  const halfIndex = halfGridIndex(perim);
+
   // ---- geometry atlases ----
   // slots: the resident-tile budget is a soft limit too (evicted every 8 frames): a tenth more + 32, at most 961
   // (fixed for the session: terrain.js evict() keeps the resident tiles below it after a live quality change)
@@ -80,7 +116,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   const slotPos = new THREE.Vector2();
 
   // ---- imagery chunks ----
-  const chunks = [];   // { tex, size, free[], owners: Map(layer -> img), retired, mesh, attrs, tiles[] }
+  const chunks = [];   // { tex, size, free[], owners: Map(layer -> img), retired, mat, sets: [full, half] of { mesh, attrs, tiles[] } }
   let layersUsed = 0;
   const dst3 = new THREE.Vector3();
 
@@ -96,11 +132,21 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     tex.flipY = false; tex.premultiplyAlpha = false;
     tex.source.dataReady = false;
     tex.needsUpdate = true;
+    const mat = makeMaterial({ uImgArr: { value: tex }, uGeoH: { value: geoH }, uGeoN: { value: geoN } }, { row: ROW });
+    const free = [];
+    for (let l = size - 1; l >= 1; l--) free.push(l);
+    const name = `terrain batch ${chunks.length}`;
+    // one draw for the full grids, one for the half grids (tiles[0], tiles[1]); no tiles: not drawn
+    const c = { tex, size, free, owners: new Map(), retired: false, emptySince: -1, mat, sets: [makeSet(index, mat, name), makeSet(halfIndex, mat, name + ' half')] };
+    chunks.push(c);
+    return c;
+  }
+  function makeSet(idx, mat, name) {
     const cap = slots;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('aIJ', ijAttr);
     geo.setAttribute('normal', nAttr);
-    geo.setIndex(index);
+    geo.setIndex(idx);
     const attrs = {
       iTile: new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4),
       iImg: new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4),
@@ -109,7 +155,6 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     for (const k in attrs) { attrs[k].setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, attrs[k]); }
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);   // (culled per tile in fill())
     // (no position attribute: raycasts and overrideMaterial passes do not see the batched terrain; heights: getHeight)
-    const mat = makeMaterial({ uImgArr: { value: tex }, uGeoH: { value: geoH }, uGeoN: { value: geoN } }, { row: ROW });
     const mesh = new THREE.InstancedMesh(geo, mat, cap);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.count = 0;
@@ -117,13 +162,9 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     mesh.receiveShadow = true;
     mesh.castShadow = false;
     mesh.matrixAutoUpdate = false;
-    mesh.name = `terrain batch ${chunks.length}`;
+    mesh.name = name;
     mesh.renderOrder = GROUND_ORDER;   // (WebGL only, like the batch)
-    const free = [];
-    for (let l = size - 1; l >= 1; l--) free.push(l);
-    const c = { tex, size, free, owners: new Map(), retired: false, emptySince: -1, mesh, attrs, tiles: [] };
-    chunks.push(c);
-    return c;
+    return { mesh, attrs, tiles: [] };
   }
   // capacity: the imagery budget is a soft limit (terrain.js evict() brings the count back every 8 frames, a few
   // uploads per frame meanwhile), so the pool holds a tenth more + 8; beyond that a tile keeps its own 2D texture (and
@@ -203,9 +244,12 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   }
   function disposeChunk(c) {
     releaseCopyAttachments(chunks.find((k) => k !== c));
-    const g = c.mesh.geometry;
-    g.index = null; g.deleteAttribute('aIJ'); g.deleteAttribute('normal');   // (shared: never delete their GPU buffers)
-    c.mesh.removeFromParent(); g.dispose(); c.mesh.material.dispose(); c.tex.dispose(); c.mesh.dispose();
+    for (const { mesh } of c.sets) {
+      const g = mesh.geometry;
+      g.index = null; g.deleteAttribute('aIJ'); g.deleteAttribute('normal');   // (shared: never delete their GPU buffers)
+      mesh.removeFromParent(); g.dispose(); mesh.dispose();
+    }
+    c.mat.dispose(); c.tex.dispose();
     chunks.splice(chunks.indexOf(c), 1);
   }
   function trim(budget = 4) {
@@ -284,7 +328,7 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
   function fill(tiles, frustum, cam) {
     fills++;
     anchorX = Math.round(cam.x / 1024) * 1024; anchorZ = Math.round(cam.z / 1024) * 1024;
-    for (const c of chunks) c.tiles.length = 0;
+    for (const c of chunks) for (const set of c.sets) set.tiles.length = 0;
     camX = cam.x; camY = cam.y; camZ = cam.z;
     for (const n of tiles) {
       if (frustum) {
@@ -296,9 +340,9 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
         tileBox.min.set(n.x0, Math.min(n.hmin, n.hmax) - n.bskirt - slack, n.z0); tileBox.max.set(n.x0 + n.size, n.hmax + slack, n.z0 + n.size);
         if (!frustum.intersectsBox(tileBox)) continue;
       }
-      (n.bimg ? n.bimg.chunk : chunk0()).tiles.push(n);
+      (n.bimg ? n.bimg.chunk : chunk0()).sets[n.bhalf ? 1 : 0].tiles.push(n);
     }
-    for (const c of chunks) {
+    for (const chunk of chunks) for (const c of chunk.sets) {
       if (c.tiles.length > 1) c.tiles.sort(byDistance);   // front to back, as three sorted the tile meshes (early z)
       const { mesh, attrs } = c, mi = mesh.instanceMatrix.array, T = attrs.iTile.array, I = attrs.iImg.array, X = attrs.iTex.array;
       let k = 0;
@@ -325,15 +369,17 @@ export function createTerrainBatch({ renderer, perim, index, maxTiles, maxSlots 
     addImagery, freeImagery, addGeometry, freeGeometry, fill, layerUniforms, trim, setAniso,
     slotsFree: () => freeSlots.length,
     slots,
-    materials: () => chunks.map((c) => c.mesh.material),
-    stats: () => ({ chunks: chunks.length, allocated: allocated(), retired: chunks.filter((c) => c.retired).length, layers: layersUsed, slots: slots - freeSlots.length, drawn: chunks.reduce((a, c) => a + c.mesh.count, 0) }),
+    materials: () => chunks.map((c) => c.mat),
+    stats: () => ({ chunks: chunks.length, allocated: allocated(), retired: chunks.filter((c) => c.retired).length, layers: layersUsed, slots: slots - freeSlots.length, drawn: chunks.reduce((a, c) => a + c.sets[0].mesh.count + c.sets[1].mesh.count, 0), half: chunks.reduce((a, c) => a + c.sets[1].mesh.count, 0) }),
     dispose() {
-      chunks.forEach((c, i) => {
-        const g = c.mesh.geometry;
-        g.index = null;   // shared with every tile mesh: never delete its GPU buffer
-        if (i < chunks.length - 1) { g.deleteAttribute('aIJ'); g.deleteAttribute('normal'); }   // (shared by the chunks: deleted with the last one)
-        c.mesh.removeFromParent(); g.dispose(); c.mesh.material.dispose(); c.tex.dispose(); c.mesh.dispose();
+      const all = chunks.flatMap((c) => c.sets);
+      all.forEach(({ mesh }, i) => {
+        const g = mesh.geometry;
+        if (g.index !== halfIndex || i < all.length - 1) g.index = null;   // (the full one is shared with every tile mesh: never delete its GPU buffer)
+        if (i < all.length - 1) { g.deleteAttribute('aIJ'); g.deleteAttribute('normal'); }   // (shared by the chunks: deleted with the last one)
+        mesh.removeFromParent(); g.dispose(); mesh.dispose();
       });
+      for (const c of chunks) { c.mat.dispose(); c.tex.dispose(); }
       chunks.length = 0;
       geoH.dispose(); geoN.dispose(); tmpH.dispose(); tmpN.dispose();
       if (sink) sink.dispose();

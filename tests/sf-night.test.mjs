@@ -1,0 +1,60 @@
+// Night over San Francisco: the start code lets every map fly at night, a release needs the light map, and the map fits.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import * as THREE from 'three';
+import { nightDistError } from '../tools/deploy/night_pair_check.mjs';
+import { prepareMaterials, collapseLod } from '../src/world-sf/landmarks.js';
+
+const root = fileURLToPath(new URL('..', import.meta.url)), read = (f) => fs.readFileSync(root + f, 'utf8');
+
+test('state.night does not depend on the map', () => {
+  const line = read('src/app/main.js').split('\n').find((l) => l.includes('state.night = resumed'));
+  assert.ok(line && line.includes("typeof choice.night === 'boolean' ? choice.night : params.get('night') === '1'"));
+  assert.ok(!/mapId/.test(line), line);
+});
+
+test('a release checks the light map pair of all three maps', () => {
+  assert.match(read('tools/deploy/build_dist.mjs'), /for \(const m of \['sf', 'ist', 'tr'\]\) \{\s*const msg = nightDistError/);
+});
+
+test('the San Francisco pair is complete and lies on the map', { skip: !fs.existsSync(root + 'assets/sf/terrain/night_lights.png') && 'no assets here' }, () => {
+  assert.equal(nightDistError(root, 'sf'), '');
+  const { box, size } = JSON.parse(read('assets/sf/terrain/night_lights.json'));
+  assert.equal(size, 2048);
+  for (const [x, z] of [[-2300, -19000], [0, 0], [-9270, -22000], [9000, -20000]]) assert.ok(x > box[0] && z > box[1] && x < box[2] && z < box[3], `${x},${z} outside ${box}`);
+});
+
+/** A 230 m tower and a pier of plain boxes, as the far Golden Gate model has them. */
+const bridge = () => {
+  const root = new THREE.Group();
+  for (const name of ['ggb2_tower_emit', 'ggb2_lamp_emit']) {
+    const m = new THREE.MeshStandardMaterial({ emissive: 0xffffff, emissiveIntensity: 1 }); m.name = name;
+    const o = new THREE.Mesh(new THREE.BoxGeometry(10, 230, 10), m); o.position.y = 115; root.add(o);
+  }
+  return root;
+};
+
+test('the Golden Gate towers are lit from below at night, near and far, and only there', () => {
+  const near = bridge(); prepareMaterials(near, { warn: [], lamp: [], bridge: new Map() });
+  const [tower, lamp] = near.children.map((o) => o.material), sh = { vertexShader: '#include <begin_vertex>', fragmentShader: '#include <emissivemap_fragment>', uniforms: {} };
+  tower.onBeforeCompile(sh);
+  assert.match(sh.vertexShader, /vTowerWash = mix\(1\.15, 0\.2, smoothstep\(25\.0, 215\.0/); assert.match(sh.fragmentShader, /totalEmissiveRadiance \*= vTowerWash/);
+  assert.equal(tower.customProgramCacheKey(), 'lm-ggb-wash'); assert.notEqual(lamp.customProgramCacheKey(), 'lm-ggb-wash');
+  collapseLod(near, new Map());   // (the far model: one mesh, the light in its vertices)
+  const far = near.children.find((o) => o.isMesh && o.geometry.attributes.aLmEmit), P = far.geometry.attributes.position, E = far.geometry.attributes.aLmEmit, foot = [], top = [];
+  for (let i = 0; i < 24; i++) (P.getY(i) < 1 ? foot : top).push(E.getX(i));   // (the tower's 24 vertices come first)
+  assert.ok(Math.max(...top) < 0.25 && Math.max(...foot) > 1.1, `${foot} / ${top}`);
+  for (let i = 24; i < 48; i++) assert.equal(E.getX(i), 1, 'lamps keep their light');
+  const day = bridge(); prepareMaterials(day, { warn: [], lamp: [], bridge: null });
+  assert.ok(!day.children[0].material.userData.towerWash, 'day pages keep the plain material');
+});
+
+test('only San Francisco spreads its lit windows; the other maps compile the shader they had', () => {
+  assert.match(read('src/world-sf/city.js'), /cityMaterialState\.litSpread = \(ctx\.map\?\.id \|\| 'sf'\) === 'sf';/);
+  const src = read('src/world-sf/city_material.js');
+  assert.match(src, /const spread = nightWin && cityMaterialState\.litSpread;/);
+  const open = src.split('#ifdef CITY_LIT_SPREAD').length - 1;
+  assert.equal(open, 2); assert.equal(src.split('CITY_LIT_SPREAD').length - 1, open + 1, 'the define is set in one place');
+});

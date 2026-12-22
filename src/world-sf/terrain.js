@@ -12,7 +12,7 @@ import { seaColours, seaLook } from './sea.js';
 import { aerialParams, GROUND_ORDER } from './environment-atmosphere.js';
 import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
-import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terrain-batch.js';
+import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, halfGridEnough, blendTile } from './terrain-batch.js';
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
@@ -594,7 +594,7 @@ export async function createTerrain(ctx) {
     if (place === 'batch') {
       const slot = batch.addGeometry(pos, py, nor, n.sunVis);
       if (slot >= 0) {
-        n.bslot = slot; n.bskirt = skirt; n.bxf = xf; n.btexel = texel;
+        n.bslot = slot; n.bskirt = skirt; n.bxf = xf; n.btexel = texel; n.bflat = flatTile(pos, py, n.sunVis); n.bhalf = n.bcoarse = n.bflat;
         n.bimg = src ? src.bimgOwn : null;   // (its chunk / layer may move: terrain-batch.js trim)
         const dy = hmax - hmin;   // three's cull of a tile mesh: the bounding sphere of its bounding box
         n.bsphere = [n.x0 + n.size / 2, (hmin + hmax) / 2, n.z0 + n.size / 2, 0.5 * Math.sqrt(2 * n.size * n.size + dy * dy)];
@@ -730,7 +730,11 @@ export async function createTerrain(ctx) {
     n.selected = frame;
     selectedCount++;
     if (n.mesh) { visibleNow.push(n.mesh); n.drawn = true; }
-    else if (n.bslot >= 0) { batchNow.push(n); n.drawn = true; }
+    else if (n.bslot >= 0) {
+      batchNow.push(n); n.drawn = true;
+      const p = n.parent;
+      n.bcoarse = halfGridEnough({ flat: n.bflat, geo: omni ? 1 : qual.geo, parentPx: p ? p.err * K / d : Infinity, limitPx: GEO_PX * qual.geo * (p && p.L >= 9 + levelOffset ? 2 : 1), was: n.bcoarse });
+    }
   }
 
   const prevVisible = [];
@@ -764,9 +768,8 @@ export async function createTerrain(ctx) {
     if (batch) {
       // (as the meshes above: a tile that refined its parent this frame rises from the parent surface)
       for (const n of batchNow) {
-        if (n.bshown !== frame - 1 && n.parent && n.parent.selected === frame - 1 && !omni) n.uMorph.value = 0;
+        blendTile(n, { appeared: n.bshown !== frame - 1, refined: !omni && !!n.parent && n.parent.selected === frame - 1, step: morphStep });
         n.bshown = frame;
-        if (n.uMorph.value < 1) n.uMorph.value = Math.min(1, n.uMorph.value + morphStep);
       }
       batch.fill(batchNow, omni ? null : frustum, camPos);
     }
