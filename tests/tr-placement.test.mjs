@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { initialPin, pinDistance, pinCovers } from '../src/world-sf/terrain-address.js';
+import { readFileSync } from 'node:fs';
+import { initialPin, pinDistance, pinCovers, fieldBoxes, fieldNeedsFiner } from '../src/world-sf/terrain-address.js';
 
 const focus = { x: -151872, z: 306779 };
 const home = [{ x0: -154302, z0: 302128, x1: -150372, z1: 308315 }];
@@ -22,4 +23,12 @@ assert.equal(pinCovers({ box: overlap, cityOnly: true }, ...region, 'airport'), 
 assert.equal(pinCovers({ box: overlap, cityOnly: true }, ...region), true);
 assert.equal(pinCovers({ box: neighbour }, ...region), true);
 assert.equal(pinCovers({ box: [0, 0, 2048] }, ...region), false);
+
+// a phone's coarse ground is refined at an airfield, and only there: a tile 1 m wrong counts from 167 m on as good enough
+assert.ok(fieldNeedsFiner(2.5, 1, 160) && !fieldNeedsFiner(2.5, 1, 170) && !fieldNeedsFiner(2.5, 0, 0));
+assert.ok(!fieldNeedsFiner(1, 1, 10) && !fieldNeedsFiner(.8, 5, 10), 'high and ultra draw what they drew');
+const runways = JSON.parse(readFileSync(new URL('../data/tr/runways.json', import.meta.url))), boxes = fieldBoxes(runways, 1000);
+assert.equal(boxes.length, runways.airports.length);
+runways.airports.forEach((a, k) => { for (const e of a.runways.flatMap(r => r.ends)) assert.ok(Math.min(e.x - boxes[k].x0, boxes[k].x1 - e.x, e.z - boxes[k].z0, boxes[k].z1 - e.z) > 999.9, a.icao); });
+assert.deepEqual(fieldBoxes(null, 1), []);
 console.log('PASS airport elevation requests retain runway data and skip neighbouring city-only cells');

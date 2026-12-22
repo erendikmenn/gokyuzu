@@ -14,7 +14,7 @@ import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terr
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
-import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers } from './terrain-address.js';
+import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers, fieldBoxes, fieldNeedsFiner } from './terrain-address.js';
 import { parseTree, treeFromRecords, setImageLevels, createNodes } from './terrain-tree.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
 import { assetData, assetImage, assetUrl, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
@@ -128,7 +128,7 @@ export async function createTerrain(ctx) {
       inset: insetTile(inset, L, i, j), imageLevel: tree.imageLevel[k], fileL: L + tree.base, ownGround: ownGround.has(key(L, i, j)),
       L, i, j, size, x0: RX + i * size, z0: RZ + j * size, err: tree.err[k], hmin: tree.hmin[k], hmax: tree.hmax[k], water: tree.water[k], img: !!tree.img[k],
       rank: tree.rank[k], state: UNLOADED, heights: null, wbits: null,
-      mesh: null, tex: null, texNode: null, bslot: -1, bimgOwn: null, lastUsed: 0, selected: -1, prio: 0, childImg: childImg(k), retry: 0, retryAt: 0,
+      mesh: null, tex: null, texNode: null, bslot: -1, bimgOwn: null, lastUsed: 0, selected: -1, field: undefined, prio: 0, childImg: childImg(k), retry: 0, retryAt: 0,
     };
   });
   const root = nodes.root;
@@ -676,6 +676,9 @@ export async function createTerrain(ctx) {
     return frustum.intersectsBox(box);
   }
 
+  const fields = fieldBoxes(ctx.runways, 1000);
+  const onField = (n) => n.field ??= n.size < 5000 && fields.some((a) => n.x0 < a.x1 && n.x0 + n.size > a.x0 && n.z0 < a.z1 && n.z0 + n.size > a.z0);
+
   function traverse(n, omni) {
     n.lastUsed = frame;
     const d = distTo(n);
@@ -684,7 +687,8 @@ export async function createTerrain(ctx) {
       const sseG = n.err * K / d;
       const sseT = n.childImg ? (n.size / 512) * K / d : 0;
       const relax = omni ? (isReady ? 4 : 3) : 1;   // pre-start omni selection: coarse view around the focus
-      refine = sseG > GEO_PX * qual.geo * relax * (n.L >= 9 + levelOffset ? 2 : 1) || sseT > TEX_PX * qual.tex * relax;
+      refine = sseG > GEO_PX * qual.geo * relax * (n.L >= 9 + levelOffset ? 2 : 1) || sseT > TEX_PX * qual.tex * relax
+        || !omni && fieldNeedsFiner(qual.geo, n.err, d) && onField(n);
       if (refine && !omni && d > 1200 && !inFrustum(n)) refine = false;
     }
     if (refine) {
@@ -857,13 +861,7 @@ export async function createTerrain(ctx) {
   }
   let disposed = false;
   // pin full-depth heights where other layers sample the terrain while they build (runways/aprons/taxiways, landmarks)
-  const pinAreas = [];
-  for (const apt of (ctx.runways && ctx.runways.airports) || []) {
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (const r of apt.runways) for (const e of r.ends) { x0 = Math.min(x0, e.x); x1 = Math.max(x1, e.x); z0 = Math.min(z0, e.z); z1 = Math.max(z1, e.z); }
-    const m = 1500;
-    pinAreas.push({ x0: x0 - m, x1: x1 + m, z0: z0 - m, z1: z1 + m });
-  }
+  const pinAreas = fieldBoxes(ctx.runways, 1500);
   for (const l of (ctx.landmarks && ctx.landmarks.landmarks) || []) {
     const m = l.kind === 'bridge' ? 1600 : 450;
     pinAreas.push({ x0: l.x - m, x1: l.x + m, z0: l.z - m, z1: l.z + m });
