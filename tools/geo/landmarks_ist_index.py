@@ -24,6 +24,21 @@ ORDER = ['bogazici', 'fsm', 'yss', 'galata_bridge', 'ataturk_bridge', 'halic_met
          'kiz_kulesi', 'camlica_kulesi', 'camlica_camii', 'sultanahmet', 'ayasofya', 'suleymaniye', 'yeni_cami', 'topkapi',
          'dolmabahce', 'rumeli_hisari', 'haydarpasa', 'sapphire', 'skyline']
 
+# Where a building's textured middle model gives way to the flat far one (one draw call, landmarks.js collapseLod), m.
+# A 4 m window bay is 1.6 px at 2.4 km (1080 lines, 60 degrees): the textured model shows nothing more from there on, but
+# costs 5-8 draw calls per building. With 48 landmarks round the old town that was 80 calls and half of the drawing time.
+NEAR, FAR = 1000, 2400
+LOD_DIST = {'camlica_camii': (1400, 3600), 'camlica_camii_ty': (1400, 3600), 'galata_bridge': (1200, 2600), 'ataturk_bridge': (1200, 2600),
+            'galata_bridge_ty': (1200, 2600)}
+KEEP = {'bogazici', 'fsm', 'yss', 'halic_metro', 'halic_metro_ty', 'halic_bridge', 'camlica_kulesi', 'skyline_levent', 'skyline_atasehir', 'skyline_west'}
+
+
+def lod_dists(d):
+    """The generators' own distances are the upper limit (a small kiosk keeps its shorter ones)."""
+    if d['id'] not in KEEP and len(d['lods']) == 3:
+        for l, m in zip(d['lods'], LOD_DIST.get(d['id'], (NEAR, FAR))):
+            l['dist'] = min(l['dist'], m)
+
 
 def main():
     assert REGION_ID == 'ist', 'run with GEO_REGION=ist'
@@ -38,6 +53,7 @@ def main():
         if missing:
             print('skip', d['id'], 'missing', missing)
             continue
+        lod_dists(d)
         items.append(d)
     items.sort(key=lambda d: (ORDER.index(d['id']) if d['id'] in ORDER else 99, d['id']))
     groups = {}
