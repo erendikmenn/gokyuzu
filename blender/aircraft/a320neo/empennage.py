@@ -124,7 +124,7 @@ def build_ht(col, mats):
 FIN = dict(z0=1.40, z_tip=8.10)
 
 
-from empennage_layout import fin_le, fin_te, fin_hinge  # noqa: E402
+from empennage_layout import fin_le, fin_le_straight, fin_te, fin_hinge  # noqa: E402
 
 
 def fin_tc(z):
@@ -136,12 +136,19 @@ def fin_frame(z):
     le = fin_le(z)
     te = fin_te(z)
     c = te - le
-    # the dorsal fillet section is thin in absolute terms: limit thickness to ~0.30 m there
-    tc = fin_tc(z)
-    tmax = 0.30 if z < 3.0 else 1.0
-    tc = min(tc, tmax / c * 0.95)
     xh = (fin_hinge(z) - le) / c
-    return dict(z=z, le=le, c=c, tc=tc, xh=xh)
+    return dict(z=z, le=le, c=c, tc=fin_tc(z), xh=xh, base=min(fin_le_straight(z), te - 1) if z < 3.36 else le)
+
+
+def fin_half(fr, x):
+    """Half thickness at chord fraction x, as a fraction of the chord. Below the fillet's top the section keeps the thickness of the straight
+    fin, and its nose is drawn out forwards into a thin edge."""
+    le, c, sb, tc = fr['le'], fr['c'], fr['base'], fr['tc']
+    cb = le + c - sb
+    s, sm = le + np.asarray(x, float) * c, sb + 0.3 * cb
+    top = sym_airfoil(0.3, tc)
+    nose = top * (sym_airfoil(0.3 * np.clip((s - le) / (sm - le), 0, 1), tc) / top) ** (1 + 0.9 * min(1.0, (sb - le) / 1.2))
+    return np.where(s < sm, nose, sym_airfoil((s - sb) / cb, tc)) * cb / c
 
 
 def fin_pt(fr, x, yn):
@@ -149,17 +156,16 @@ def fin_pt(fr, x, yn):
 
 
 def fin_section(fr, x0, x1, nose_front=False):
-    tc = fr['tc']
     xs = xs_between(x0, x1)
-    pts = [fin_pt(fr, x, sym_airfoil(x, tc)) for x in xs[::-1]]
+    pts = [fin_pt(fr, x, fin_half(fr, x)) for x in xs[::-1]]
     if x0 > 0:
-        t0 = sym_airfoil(x0, tc)
+        t0 = fin_half(fr, x0)
         for a in np.linspace(0, math.pi, 9)[1:-1]:
             pts.append(fin_pt(fr, x0 - (0.02 if nose_front else -0.01) * math.sin(a), t0 * math.cos(a)))
     lo = xs[1:] if x0 == 0 else xs
-    pts += [fin_pt(fr, x, -sym_airfoil(x, tc)) for x in lo]
+    pts += [fin_pt(fr, x, -fin_half(fr, x)) for x in lo]
     if x1 < 1:
-        t1 = sym_airfoil(x1, tc)
+        t1 = fin_half(fr, x1)
         for a in np.linspace(0, math.pi, 7)[1:-1]:
             pts.append(fin_pt(fr, x1 - 0.006 * math.sin(a), -t1 * math.cos(a)))
     return np.array(pts)
@@ -192,7 +198,7 @@ def fin_uv(obj):
 
 
 def build_fin(col, mats):
-    zs = np.r_[np.linspace(FIN['z0'], 3.36, geo.NS(9, 4)), np.linspace(3.36, 7.85, geo.NS(14, 4))[1:], np.linspace(7.85, FIN['z_tip'], geo.NS(6, 3))[1:]]
+    zs = np.r_[np.linspace(FIN['z0'], 3.36, geo.NS(9, 4)) if geo.NS(9, 4) < 9 else (1.40, 1.95, 2.10, 2.19, 2.29, 2.42, 2.55, 2.75, 3.00, 3.19, 3.36), np.linspace(3.36, 7.85, geo.NS(14, 4))[1:], np.linspace(7.85, FIN['z_tip'], geo.NS(6, 3))[1:]]
     secs = []
     for z in zs:
         fr = fin_frame(z)

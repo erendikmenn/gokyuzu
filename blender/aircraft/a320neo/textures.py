@@ -21,6 +21,7 @@ from scipy import ndimage
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.append(os.path.join(HERE, '..', '..', 'common'))
+import empennage_layout  # noqa: E402
 import layout as LY  # noqa: E402
 import brand  # noqa: E402
 
@@ -28,6 +29,8 @@ OUT = os.environ.get('GOKYUZU_TEX_OUT') or os.path.join(HERE, 'build', 'tex')
 os.makedirs(OUT, exist_ok=True)
 RNG = np.random.default_rng(320)
 LIV = brand.livery_module('a320neo', 'A320_LIVERY')     # None: the built-in fictional livery
+if hasattr(LIV, 'fin_emblem_geometry'):                 # an emblem that fills the fin follows the fin's own outline
+    LIV.fin_emblem_geometry = lambda: empennage_layout.fin_circle()
 
 FONT_AV = '/System/Library/Fonts/Avenir Next.ttc'
 FONT_HN = '/System/Library/Fonts/HelveticaNeue.ttc'
