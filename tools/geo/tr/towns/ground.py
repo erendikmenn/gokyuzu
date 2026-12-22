@@ -31,7 +31,9 @@ def surveys():
 @lru_cache(maxsize=1)
 def base():
     f = COUNTRY / 'height.npy'
-    return np.load(f, mmap_mode='r') if f.exists() else None
+    if not f.exists():
+        raise SystemExit(f'{f} is missing: set TR_COUNTRY to the folder of the country heights (see README.md)')
+    return np.load(f, mmap_mode='r')
 
 
 @lru_cache(maxsize=64)
@@ -58,7 +60,7 @@ def known(x, z):
         d = CELL/(a.shape[0]-1)
         return a, (x-X0-i*CELL)/d, (z-Z0-j*CELL)/d
     a = base()
-    if a is not None and X0 <= x < X0+(a.shape[1]-1)*STEP and Z0 <= z < Z0+(a.shape[0]-1)*STEP:
+    if X0 <= x < X0+(a.shape[1]-1)*STEP and Z0 <= z < Z0+(a.shape[0]-1)*STEP:
         return a, (x-X0)/STEP, (z-Z0)/STEP
     return None
 

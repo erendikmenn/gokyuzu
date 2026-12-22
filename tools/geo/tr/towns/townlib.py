@@ -16,6 +16,11 @@ CACHE = tr.CACHE / 'towns'                       # private build files (gitignor
 TOWNS = {t['id']: t for t in json.loads((DATA / 'towns.json').read_text(encoding='utf8'))['towns']}
 
 
+def istanbul(x, z):
+    """Ground whose tiles the game takes from assets/ist (assetsAt in src/maps/tr-grid.js): nothing of ours belongs there."""
+    return -63488 <= x < 67584 and -73728 <= z < 57344
+
+
 def reach(town):
     """The survey reaches a little further than the buildings, so that edges know their neighbours and roads."""
     return town.get('reach', town['radius'] + 700)
