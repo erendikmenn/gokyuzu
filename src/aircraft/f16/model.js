@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
 import { stowedParts, matName } from '../stowed.js';
 import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
+import { livingCockpit } from './cockpit.js';
+import spec from './spec.js';
 
 // URLs are resolved relative to this module so that pages outside the repo root (dev/*.html) load the same files.
 const ROOT = new URL('../../../', import.meta.url).href;
@@ -519,6 +521,8 @@ export function createRig(gltfScene) {
     if (lensMat) lensMat.emissiveIntensity = landOn || taxiOn ? 6 : 0;
     for (const m of navLensMats) m.emissiveIntensity = L.nav ? 3 : 0;
 
+    if (living && st.view === 'cockpit') living.update(dt, v);
+
     // shadows: glass & effects must never cast (the host enables castShadow on every mesh after createRig)
     for (const m of glassMeshes) if (m.castShadow) m.castShadow = false;
     for (const m of exteriorGlass) if (m.castShadow) m.castShadow = false;
@@ -528,13 +532,15 @@ export function createRig(gltfScene) {
   // ---- detailed cockpit (second GLB, root node 'interior', same frame as the exterior) + light stand-in
   let interior = nodes.interior || null;            // wave-5 GLBs carried the interior inside the exterior file
   const interiorLite = nodes.interior_lite || null;
-  let cockpitReady = !!interior && !interiorLite;
+  let cockpitReady = !!interior && !interiorLite, living = null;   // (living: the moving controls and the pilot's hands)
   function applyView() {
     const cockpit = st.view === 'cockpit';
-    // the pilot's head and torso would enclose the camera: hide them in the cockpit view (hands/knees stay visible)
-    if (nodes.pilot_helmet) nodes.pilot_helmet.visible = !cockpit;
     if (nodes.interior_lod) nodes.interior_lod.visible = false;
     const detailed = cockpit && cockpitReady && !!interior;
+    // the pilot's head and torso would enclose the camera: hide them in the cockpit view. The detailed cockpit has its own
+    // hands and legs (cockpit.js), so the whole figure goes; until it is there the knees stay in sight
+    if (nodes.pilot_helmet) nodes.pilot_helmet.visible = !cockpit;
+    if (nodes.pilot) nodes.pilot.visible = !(detailed && living);
     if (interior) interior.visible = detailed;
     if (interiorLite) interiorLite.visible = !detailed;
   }
@@ -558,6 +564,7 @@ export function createRig(gltfScene) {
       if (!o.isMesh) return;
       for (const m of [].concat(o.material)) if (m && m.name === 'hud_glass') exteriorGlass.push(o);
     });
+    living = livingCockpit(root, spec.abDetent ?? 0.9);
     cockpitReady = true;
     rig.cockpitReady = true;
     applyView();
@@ -580,7 +587,7 @@ export function createRig(gltfScene) {
     const moving = new Set([...Object.values(S), ...legs, ...twists, ...doors, ...wheels.map((w) => w.a), ...petals].filter(Boolean).map((a) => a.node));
     // (meshes hidden one by one: braces, stowed gear, door linings, need no group of their own: a group stands down while
     // one of its meshes is hidden)
-    const toggles = new Set([nodes.pilot_helmet, interior, interiorLite, nodes.interior_lod].filter(Boolean));   // (interior: the live one, the cockpit's own once attached)
+    const toggles = new Set([nodes.pilot, nodes.pilot_helmet, interior, interiorLite, nodes.interior_lod].filter(Boolean));   // (interior: the live one, the cockpit's own once attached)
     const made = rigidShadowProxies(gltfScene, { moving, toggles });
     if (made.length) shadowProxies = null;
     return made;
