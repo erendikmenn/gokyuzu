@@ -74,3 +74,11 @@ def height(x, z):
 def sea(x, z):
     """True where a survey says water: the height grids hold exactly 0 there and nowhere on land."""
     return known(x, z) is not None and abs(height(x, z)) < .02
+
+
+def surf(x, z):
+    """Sea, or so near to it that the country's coarser shore, as seen from further away, puts water there. Only for houses that
+    nobody mapped at this place."""
+    if sea(x, z) or any(g.contains(x, z, g.dem*2) for g, _ in surveys()):
+        return sea(x, z)
+    return height(x, z) < .6 or any(sea(x+dx, z+dz) for dx, dz in ((14, 0), (-14, 0), (0, 14), (0, -14), (10, 10), (10, -10), (-10, 10), (-10, -10)))

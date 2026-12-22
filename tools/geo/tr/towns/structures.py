@@ -7,6 +7,7 @@ Both lists are keyed by the 1 km tile of their anchor. data/tr/city-scenes.json 
 cranes, container yards, ships, ferris wheels, flags, each with its source or marked as an estimate there.
 """
 from collections import defaultdict
+from functools import lru_cache
 import json
 import math
 
@@ -15,7 +16,7 @@ import shapely as sh
 from shapely import LineString, Point, Polygon, box
 from shapely.affinity import rotate
 
-from townlib import DATA, local
+from townlib import DATA, OUT, local
 import city_ist as city
 import kit
 import monuments
@@ -162,7 +163,7 @@ class Layout:
 
     # ------------------------------------------------------------------------------------------------ roads
     def flyovers(self, ways):
-        """Decks for bridges of larger roads: 5.8 m per layer (ESTIMATE), ramps on the first 90 m of the roads after. The two
+        """Decks for bridges of larger roads: 5.8 m per layer (ESTIMATE), ramps of 1 in 16 on the roads after. The two
         great suspension bridges and the viaduct in front of one are models of their own (blender/landmarks_tr/bridges.py)."""
         ways = [w for w in ways if w['id'] not in MODELLED]
         ends = defaultdict(list)
@@ -287,9 +288,24 @@ def fortress(oid, t, poly):
     return dict(k='castle', h=8, thick=2.4, towers=dict(n=max(4, min(10, round(poly.exterior.length/65))), r=3.8, h=11.5))
 
 
+@lru_cache(maxsize=1)
+def airfields():
+    """Ground of the airfield models: they draw their own ramps, masts and tanks."""
+    rows = json.loads((OUT / 'airports/exclusions.json').read_text(encoding='utf8'))['airports'].values()
+    area = sh.union_all([Polygon(p).buffer(0) for a in rows for p in a['zones']])
+    sh.prepare(area)
+    return area
+
+
+def on_airfield(pts):
+    p = city.proj(pts)
+    g = Point(p[0]) if len(p) == 1 else LineString(p)
+    return airfields().intersects(g) and (len(p) == 1 or airfields().intersection(g).length > .4*g.length)
+
+
 def build(key, rest, ground, area=None):
     lay = Layout(ground)
-    rest = list(rest)
+    rest = [r for r in rest if not on_airfield(r[2])]
     castles = []                                     # their walls are often mapped a second time, piece by piece
     for oid, t, pts, holes in rest:
         if len(pts) > 3 and pts[0] == pts[-1] and (t.get('historic') or 'kit' in OVERRIDES.get(oid, {}) or 'with' in OVERRIDES.get(oid, {})):

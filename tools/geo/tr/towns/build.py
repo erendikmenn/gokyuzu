@@ -107,21 +107,31 @@ def in_core(i, j):
 CORES = []
 
 
+def guessed(r):
+    """An outline from overture.py or a house of infill.py: no feature of OpenStreetMap that two towns could both name."""
+    return r.get('id', '').startswith(('x', 'ov'))
+
+
 def shed(r):
     return r['h'] < 4.5 and not r.get('mq') and not r.get('keep') and Polygon(r['p']).area < 30
 
 
 def tiles():
+    from survey import region
     WORK.mkdir(parents=True, exist_ok=True)
     rows, extras, seen = defaultdict(list), defaultdict(list), set()
-    for key in TOWNS:                               # neighbouring towns overlap: the first one of the list keeps a building
+    past = []
+    for key, town in TOWNS.items():                 # neighbouring towns overlap: the first one of the list keeps a building
         f = ROWS / f'{key}.json'
         if not f.exists():
             continue
-        js = json.loads(f.read_text())
+        js, area = json.loads(f.read_text()), region(town)
+        shared = [a for a in past if a.intersects(area)]
+        past.append(area)
         for source, target in ((js['tiles'], rows), (js['extras'], extras)):
             for k, items in source.items():
-                fresh = [r for r in items if 'id' not in r or r['id'] not in seen]
+                fresh = [r for r in items if 'id' not in r or r['id'] not in seen
+                         and not (guessed(r) and any(a.contains(Point(*r['a'])) for a in shared))]
                 target[k] += fresh
         seen.update(r['id'] for s in (js['tiles'], js['extras']) for v in s.values() for r in v if 'id' in r)
     keep = set()
@@ -246,8 +256,7 @@ def near(job):
         js['buildings'] = [r for r in js['buildings'] if r['id'] not in quay]
     b = mesh.Builder(centre, 0)
     for r in js['buildings']:
-        estimate = str(r.get('id', '')).startswith('x')
-        b.lod = 0 if (js['core'] and not estimate) or r.get('mq') else 1
+        b.lod = 0 if (js['core'] and not guessed(r)) or r.get('mq') else 1
         b.building(r)
     b.lod = 0
     for r in js['extras']:
@@ -377,8 +386,8 @@ def install():
         (CITY / f'obst/{n}.bin.gz').unlink(missing_ok=True)
     index['obstacles']['tiles'] = sorted(foreign | names)
     old['obst'] = sorted(names - foreign)
+    dump(mine, old)                                 # first: a run that stops here must not take its own tiles for another tool's
     swap(CITY / 'index.json', json.dumps(index, ensure_ascii=False, separators=(',', ':')) + '\n')
-    dump(mine, old)
     print(f'installed: {changed} files changed, {removed} tiles removed, {size/1e6:.1f} MB of building meshes')
 
 

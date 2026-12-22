@@ -1,12 +1,14 @@
 """Houses along the mapped streets of districts whose buildings nobody has drawn in OpenStreetMap yet.
 
 In about sixty Turkish towns the street network is complete but hardly any building is mapped (Samsun: 968 km of streets,
-3 484 buildings). Every house made here is an ESTIMATE: its street is real, its outline and height are not. The rows carry
-the id prefix "x" and the tag gokyuzu:estimate, so they can be counted, left out or replaced when better data comes.
+3 484 buildings). overture.py closes most of that gap with outlines drawn from aerial images; this fills what is left. Every
+house made here is an ESTIMATE: its street is real, its outline and height are not. The rows carry the id prefix "x" and the
+tag gokyuzu:estimate, so they can be counted, left out or replaced when better data comes.
 
-Rules: only where the streets are as dense as in a built-up district and less than BUILT of the ground is covered by mapped
-buildings; never on a road, railway, park, water, cemetery, school, military area, pitch or car park, never on a mapped
-building; a line of houses on both sides of the street, closed towards the centre and detached further out.
+Rules: only where the streets are as dense as in a built-up district and less than BUILT of the ground is covered by known
+buildings; in towns with `outlines` only in a hole of a few blocks that both sources leave between the houses of a centre; never on a
+road, railway, park, water, cemetery, school, military area, pitch or car park, never on a known building; a line of houses
+on both sides of the street, closed towards the centre and detached further out.
 """
 import math
 
@@ -18,6 +20,7 @@ import city_ist as city
 
 CELL = 50
 DENSE = 8.5                                         # km of streets per km²: less is countryside or a trading estate
+CENTRE, HOLE, PARTLY = 13, .03, .16
 BUILT = .055                                        # share of the ground under mapped buildings above which a district counts as drawn
 WIDTH = {'primary': 11, 'secondary': 9, 'tertiary': 6.5, 'unclassified': 4.5, 'residential': 4.2, 'living_street': 3.6, 'trunk': 14,
          'motorway': 16, 'pedestrian': 4, 'service': 3, 'motorway_link': 6, 'trunk_link': 6, 'primary_link': 5, 'secondary_link': 5}
@@ -57,6 +60,9 @@ def houses(town, zone, streets, built, closed, rng):
     dense = blur(length, 3)/CELL**2*1000            # km per km² over 350 m
     cover = blur(ground, 2)/CELL**2                 # over 250 m
     open_ = (dense > DENSE) & (cover < BUILT)
+    if town.get('outlines'):                        # what is empty in both sources is mostly empty: streets of a new estate, plots
+        around = blur(ground, 6)/CELL**2            # but for a hole of a few blocks in the middle of a town: nothing over 150 m
+        open_ = (dense > CENTRE) & (blur(ground, 1)/CELL**2 < HOLE) & (around > .02) & (around < PARTLY)
 
     cx, cz = city.proj([(town['lon'], town['lat'])])[0]
     out = []

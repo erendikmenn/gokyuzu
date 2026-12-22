@@ -6,6 +6,7 @@ Menderes coast south of İzmir) stays with the tools that made it; tiles of thei
     P=<python with numpy, shapely, pillow>
     export TR_COUNTRY=<folder with the country's height cells>     # tools/geo/tr/cells.py; without it only Ankara and İzmir have ground
     $P tools/geo/tr/towns/extract.py              # Geofabrik extract (OpenStreetMap, ODbL) -> one row file per town
+    $P tools/geo/tr/towns/overture.py get && $P -I tools/geo/tr/towns/overture.py towns    # outlines that OSM lacks, 0.8 GB read
     $P tools/geo/tr/towns/build.py survey [ids]   # rows -> buildings and structures of a town        (data/tr/_cache/town_rows)
     $P tools/geo/tr/towns/build.py tiles          # all towns -> 1 km records, 4 m collision rasters      (town_tiles)
     $P tools/geo/tr/towns/build.py meshes         # only tiles whose records or tools changed         (town_stage)
@@ -23,12 +24,16 @@ Bridges are landmarks of their own: `bridges.py` (axis, ends, ground) and `blend
 | `data/tr/city-overrides.json` | single OSM objects: height, use, colours, a hand-made model on the mapped outline; each with its source |
 | `data/tr/city-scenes.json` | what no tag describes: ships, container yards, masts, flags, fairy chimneys, balloons |
 | `survey.py` | height, façade, roof and colour of a building from its tags, its quarter and its neighbours |
-| `infill.py` | houses along mapped streets where OSM has none. **Estimated**: ids start with `x`, never in place of a mapped building |
+| `overture.py` | outlines that OSM lacks, from Overture Maps (Microsoft ML Buildings), in the towns with `outlines`. Place and outline are real, the height is estimated: ids start with `ov` |
+| `infill.py` | houses along mapped streets where neither has any. **Estimated**: ids start with `x`, never in place of a known building |
+| `storeys.py` | storeys of a home without a tag, fitted to 35 000 mapped ones of the same country. **Estimated** |
+| `uses.py` | most storeys of a building without a height that is no home: café, school, museum, a house in a park or a cemetery. **Estimated** |
 | `structures.py` | walls, castles (also those mapped as one plain building), low walls of excavated remains, travertine basins, stadiums, piers, tanks, chimneys, flyovers; theatres laid on the hillside |
 | `kit.py`, `monuments.py` | the shapes, drawn with the façade atlas straight into the city tiles: no extra draw call |
 | `facades.py`, `atlas.py` | façades of this map (stone, Ottoman, tower blocks, apartments) added to the shared atlas |
 
-Heights without a tag are estimates by use and neighbourhood; the ones checked by hand say so in their `source`. Towns with
+Heights without a tag are estimates: homes by `storeys.py`, the usual storeys of an old quarter or a district where `towns.json` states
+them, halls and public buildings by use. The ones checked by hand say so in their `source`. Towns with
 `low` are excavations and memorials: what has no height there gets two storeys at most.
 
 ## Rules that are easy to break
@@ -43,7 +48,7 @@ Heights without a tag are estimates by use and neighbourhood; the ones checked b
   assets. Without them the tools stop instead of taking new tiles for old ones.
 - After a change in `atlas.py` or `facades.py` run `meshes --force`: only the shapes and the records are watched.
 - Levels 2 and 3 share a batch with İstanbul's tiles: the vertex format must not change.
-- Near detail (façade bands, eaves, yards) only inside `core`; outside it, and for estimated houses, the near level uses the plain
+- Near detail (façade bands, eaves, yards) only inside `core`; outside it, and for outlines and estimated houses, the near level uses the plain
   outlines and drops sheds. That is what keeps the whole country within its download budget.
 - A structure belongs to the far levels when it is 24 m high or 7 m and wide (`kit.far`); otherwise it would vanish at 3.6 km.
 

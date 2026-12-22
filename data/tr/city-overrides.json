@@ -10,8 +10,10 @@
   "w879793992": {"name": "CSO Ada Ankara", "kit": [{"k": "blob", "h": 7, "rise": 1, "wall": [0.94, 0.94, 0.92], "cover": [0.8, 0.8, 0.78], "tol": 1.5}, {"k": "box", "n": 1, "len": 30, "wide": 30, "h": 29, "shift": [-26, 4]}, {"k": "sphere", "n": 2, "r": 22, "sink": 20, "shift": [8, 14], "skin": "glass_blue", "c": [0.9, 0.96, 1]}, {"k": "drum", "n": 3, "r": 18, "h": 17, "shift": [26, -16], "c": [0.72, 0.5, 0.36], "cover": [0.75, 0.6, 0.5]}], "source": "photograph sogutozu_0; sizes estimate"},
   "w1124719663": {"name": "Atatürk Cumhuriyet Kulesi", "kit": [{"k": "mast", "h": 197, "concrete": true}], "source": "OSM height"},
   "w1272385255": {"name": "THK Paraşüt Kulesi", "style": "panel", "side": "panel", "ground": "-", "tint": [0.95, 0.95, 0.93], "source": "OSM height 41 m"},
-  "w418535732": {"name": "Beştepe Millet Camii", "h": 21, "source": "OSM says 4 m; estimate"},
-  "w501323477": {"name": "Melike Hatun Camii", "h": 21, "source": "photograph melike_2; estimate"},
+  "w418535732": {"name": "Beştepe Millet Camii", "h": 21, "minarets": 59.3, "source": "four minarets of 59.30 m: karar.com 20492; hall: OSM says 4 m, estimate"},
+  "w420026456": {"name": "Ahmet Hamdi Akseki Camii", "minarets": 66, "source": "four minarets of 66 m: islamveihsan.com, after Diyanet"},
+  "n2726254839": {"name": "Anıtkabir, flagpole", "skip": true, "source": "the Anıtkabir model has this flag"},
+  "w501323477": {"name": "Melike Hatun Camii", "h": 21, "minarets": 56, "source": "four minarets: photograph melike_2; heights are estimates"},
   "w473688392": {"name": "Emek İşhanı", "style": "tower_office", "side": "tower_office", "tint": [0.86, 0.9, 0.95], "source": "photographs"},
   "w427335497": {"name": "Kızılay AVM", "parts": [{"h": 44}, {"inset": 14, "base": 43.7, "h": 49}], "style": "panel", "side": "panel", "tint": [0.7, 0.36, 0.26], "source": "photograph kizilay_1; height estimate"},
   "w920035191": {"name": "Cumhurbaşkanlığı Külliyesi", "parts": [{"h": 22}, {"box": [0.3, -0.05, 0.7, 1.05], "h": 29}], "style": "office_stone", "tint": [1, 0.98, 0.93], "roofstyle": "roof_metal", "roof_tint": [0.55, 0.6, 0.62], "source": "photograph kulliye_0; heights estimate"},
@@ -49,9 +51,9 @@
   "w173066986": {"name": "TCG Pirireis", "kit": [{"k": "submarine", "len": 88, "wide": 8}], "source": "Tang class, 88 m"},
   "n267643128": {"name": "Kültürpark Paraşüt Kulesi", "kit": [{"k": "mast", "h": 48, "concrete": true}], "source": "OSM height"},
   "w377727509": {"name": "Atatürk, Annesi ve Kadın Hakları Anıtı", "kit": [{"k": "ring", "r": 12.5, "h": 26}], "source": "OSM outline; height estimate"},
-  "r12526720": {"skip": true},
+  "r12526720": {"name": "Karşıyaka, roof ring", "skip": true, "source": "a slab from 6.5 to 7.5 m with nothing below it"},
   "w865571919": {"name": "Konak İskelesi", "h": 6, "source": "estimate"},
-  "w561541931": {"skip": true},
+  "w561541931": {"name": "Kültürpark Paraşüt Kulesi, foot", "skip": true, "source": "drawn with n267643128"},
   "w23612332": {"name": "Halkapınar Olimpik Yüzme Havuzu", "kit": [{"k": "blob", "h": 10, "rise": 8, "tol": 2, "cover": [0.93, 0.95, 0.97]}], "source": "height: estimate from photographs"},
   "w552913267": {"name": "Halkapınar Spor Salonu", "kit": [{"k": "blob", "h": 12, "rise": 10, "tol": 2, "cover": [0.93, 0.95, 0.97]}], "source": "height: estimate from photographs"},
   "r5884306": {"name": "İzmir Atatürk Stadyumu", "h": 24, "roof": "west", "track": [0.7, 0.32, 0.24], "seats": [0.92, 0.84, 0.5], "wall": [0.92, 0.78, 0.36], "lights": 18, "source": "photographs ataturkst_0, _2"},
@@ -129,6 +131,8 @@
   "w140776071": {"name": "Pamukkale travertine basin", "kit": [{"k": "pool"}], "source": "mapped outline (natural=water, water=basin)"},
   "w848049703": {"name": "Pamukkale travertine basin", "kit": [{"k": "pool"}], "source": "mapped outline (natural=water, water=basin)"},
   "w848049704": {"name": "Pamukkale travertine basin", "kit": [{"k": "pool"}], "source": "mapped outline (natural=water, water=basin)"},
-  "w848049710": {"name": "Pamukkale travertine basin", "kit": [{"k": "pool"}], "source": "mapped outline (natural=water, water=basin)"}
+  "w848049710": {"name": "Pamukkale travertine basin", "kit": [{"k": "pool"}], "source": "mapped outline (natural=water, water=basin)"},
+  "w647539011": {"name": "Nemrut, row of relief stelae", "skip": true, "source": "tagged barrier=city_wall and tourism=artwork: slabs of man's height, no curtain wall"},
+  "w762549064": {"name": "Adnan Menderes, railway station", "skip": true, "source": "stands inside the terminal hall w1299560967 that the airfield model draws"}
  }
 }

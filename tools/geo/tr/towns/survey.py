@@ -22,6 +22,9 @@ import city_ist as city
 import ground
 import infill
 import konak_pier
+import overture
+import storeys
+import uses
 
 OVERRIDES = json.loads((DATA / 'city-overrides.json').read_text(encoding='utf8'))['buildings']
 LAYER = city.LAYER
@@ -68,8 +71,7 @@ def outline(poly):
 
 def qibla(town):
     """Grid bearing of Mecca, which decides the corners of the minarets."""
-    a, b = local(town['lon'], town['lat']), local(town['lon'] + (MECCA[0] - town['lon']) * .01, town['lat'])
-    del b
+    a = local(town['lon'], town['lat'])
     p1, p2 = math.radians(town['lat']), math.radians(MECCA[1])
     d = math.radians(MECCA[0] - town['lon'])
     geo = math.atan2(math.sin(d) * math.cos(p2), math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(d))
@@ -99,6 +101,19 @@ OPEN = {'leisure': {'park', 'garden', 'pitch', 'stadium', 'sports_centre', 'spor
         'aeroway': {'aerodrome', 'apron', 'helipad', 'hangar', 'terminal'}, 'historic': {'castle', 'archaeological_site', 'fort', 'ruins'},
         'waterway': {'riverbank'}, 'tourism': {'theme_park', 'zoo', 'museum', 'attraction'}}
 AWAY = {'runway': 180, 'taxiway': 60}               # metres either side of its middle line
+# where a drawn outline is not believed either: water, tracks, grass pitches, building sites, monuments, barracks
+NEVER = {'leisure': {'pitch', 'stadium', 'track', 'swimming_pool', 'marina', 'bleachers'}, 'natural': {'water', 'beach', 'wetland', 'sand', 'cliff'},
+         'landuse': {'military', 'reservoir', 'basin', 'construction', 'quarry'}, 'amenity': {'fountain'},
+         'aeroway': {'aerodrome', 'apron', 'helipad'}, 'historic': {'castle', 'archaeological_site', 'fort', 'ruins'},
+         'waterway': {'riverbank'}}
+
+
+def loop(t, pts, holes):
+    """The path itself, where a running or cycling path round a park is mapped as a closed line; None for a track with its field."""
+    if t.get('leisure') == 'track' and t.get('sport') != 'horse_racing' and t.get('area') != 'yes' and not holes:
+        path = city.proj(pts)
+        if Polygon(path).buffer(0).area > 21000:       # an athletics track holds 14 000 to 20 000 m²
+            return LineString(path).buffer(3, 2)
 
 
 def keep_free(t, pts, holes, out):
@@ -109,16 +124,24 @@ def keep_free(t, pts, holes, out):
         square = [g for g in polygons(pts, holes) if kind == 'pedestrian' or g.area < 6000]
         if square:                                  # a mapped square, not a street round a block
             out['closed'] += square
+            out['never'] += square
             return
     if kind and t.get('tunnel') in (None, 'no') and len(pts) > 1:
         out['streets'].append((kind, LineString(city.proj(pts))))
     elif len(pts) > 1 and (t.get('railway') in ('rail', 'light_rail', 'tram', 'narrow_gauge') and t.get('tunnel') in (None, 'no')
                            or t.get('waterway') in ('river', 'canal', 'stream')):
-        out['closed'].append(LineString(city.proj(pts)).buffer(20 if t.get('waterway') == 'river' else 8, 2))
+        middle = LineString(city.proj(pts))
+        out['closed'].append(middle.buffer(20 if t.get('waterway') == 'river' else 8, 2))
+        out['never'].append(middle.buffer(10 if t.get('waterway') == 'river' else 3, 2))
     elif len(pts) > 1 and t.get('aeroway') in AWAY:
         out['closed'].append(LineString(city.proj(pts)).buffer(AWAY[t['aeroway']], 2))
+        out['never'].append(out['closed'][-1])
+    elif ring and loop(t, pts, holes):
+        out['closed'].append(loop(t, pts, holes))
     elif ring and any(t.get(k) in v for k, v in OPEN.items()):
         out['closed'] += polygons(pts, holes)
+        if any(t.get(k) in v for k, v in NEVER.items()):
+            out['never'] += polygons(pts, holes)
 
 
 def load(key):
@@ -129,7 +152,8 @@ def load(key):
     if max(x-x0, x1-x, z-z0, z1-z) > far + 50:
         raise SystemExit(f"{key}: reach {far} in towns.json is shorter than the region: its edge would stay empty")
     excluded, skip = tr_city.protected()
-    out = dict(houses=[], parts=[], roads=[], mains=[], land=[], uses=[], minarets=[], rest=[], streets=[], closed=[*city.as_polys(excluded)])
+    out = dict(houses=[], parts=[], roads=[], mains=[], land=[], uses=[], minarets=[], rest=[], streets=[], closed=[*city.as_polys(excluded)],
+               never=[*city.as_polys(excluded)], fields=excluded, grounds=[])
     for oid, t, pts, holes in read(key):
         x, z = local(*pts[0])
         if not sh.contains_xy(area, x, z) or oid[0] == 'w' and int(oid[1:]) in skip:
@@ -148,6 +172,8 @@ def load(key):
                 out['roads'].append(LineString(city.proj(pts)))
                 out['mains'].append(kind in city.MAIN_ROADS)
         closed = len(pts) > 3 and pts[0] == pts[-1]
+        if closed and uses.most(t, uses.GROUND):
+            out['grounds'] += [(uses.most(t, uses.GROUND), g) for g in polygons(pts, holes)]
         if closed and t.get('landuse') in ('residential', 'retail', 'industrial', 'commercial', 'port'):
             out['land'] += polygons(pts, holes)
             out['uses'] += [t['landuse']] * (len(out['land']) - len(out['uses']))
@@ -164,11 +190,13 @@ def load(key):
             if OVERRIDES.get(oid, {}).keys() & {'kit', 'with'}:     # drawn, or finished, by structures.py
                 out['rest'].append((oid, t, pts, holes))
                 out['closed'] += shapes
+                out['never'] += shapes
                 if 'kit' in OVERRIDES[oid]:
                     continue
             elif not OVERRIDES.get(oid) and (is_fort(t, shapes) or is_ruin(t)):
                 out['rest'].append((oid, t, pts, holes))
                 out['closed'] += shapes
+                out['never'] += shapes
                 continue
             for n, poly in enumerate(shapes):
                 if excluded.intersects(poly):
@@ -180,9 +208,25 @@ def load(key):
                     out['parts'].append(dict(id='p' + name, poly=poly, tags=t))
         elif closed and house in ('construction', 'proposed'):
             out['closed'] += polygons(pts, holes)
+            out['never'] += polygons(pts, holes)
         elif not hidden:
             out['rest'].append((oid, t, pts, holes))
     return out
+
+
+def mapped(h):
+    """Storeys that somebody counted, or None."""
+    return city.parse_levels(h['tags'].get('building:levels'))
+
+
+def doubt(town, houses):
+    """A storey count that one mapper left on whole districts as a default (`doubt_levels` of towns.json) counts as unknown."""
+    n = 0
+    for h in houses:
+        if h['tags'].keys() == {'building', 'building:levels'} and h['tags']['building:levels'] == town.get('doubt_levels') and h['poly'].area > 100:
+            h['tags'], n = {'building': h['tags']['building']}, n+1
+    if n:
+        print(town['id'], n, 'doubtful storey counts left out')
 
 
 def is_fort(t, shapes):
@@ -266,6 +310,11 @@ def podium(b):
     if not out:
         return [b]
     return [dict(b, H=14.0, levels=4, tags={**b['tags'], 'building': 'retail'})] + out
+
+
+def prior(b):
+    """Within one of the old quarters or districts whose usual storeys towns.json states."""
+    return any((b['cx']-z[1])**2 + (b['cz']-z[2])**2 < z[3]**2 for z in (*city.ZONES_LOCAL, *city.HISTORIC_LOCAL))
 
 
 def quarter_of(town, x, z):
@@ -439,13 +488,51 @@ def finish(b):
             b[name] = tuple(o[field])
 
 
+def four_minarets(b, corners):
+    """`minarets`: height of the four at the corners of a mosque of our own time; the general rule gives a large mosque two."""
+    h = OVERRIDES.get(b['id'], {}).get('minarets')
+    if h:
+        c = b['poly'].centroid
+        out = [1 + 1.3/math.dist(q, (c.x, c.y)) for q in corners]
+        b['mq']['m'] = [[round(c.x+(q[0]-c.x)*k, 2), round(c.y+(q[1]-c.y)*k, 2), 2.2, h] for q, k in zip(corners, out)]
+
+
+def once(rows):
+    """Without the outlines drawn a second time and the houses hidden inside a larger one: their walls would flicker."""
+    plain = [b for b in rows if not b.get('fixed') and not b.get('whole') and not b['mosque'] and not b.get('base')]
+    if not plain:
+        return rows
+    shapes = np.array([b['poly'] for b in plain], dtype=object)
+    area = sh.area(shapes)
+    i, j = STRtree(shapes).query(sh.centroid(shapes), predicate='within')
+    i, j = i[(i != j) & (area[j] >= area[i])], j[(i != j) & (area[j] >= area[i])]
+    inside = sh.area(sh.intersection(shapes[i], shapes[j])) > .9 * area[i]
+    drop = set()
+    for k, m in zip(i[inside].tolist(), j[inside].tolist()):
+        a, b = plain[k], plain[m]
+        if k in drop or m in drop:
+            continue
+        if area[k] > .9 * area[m]:                      # the same house twice: the better described one stays
+            drop.add(min((k, m), key=lambda n: (plain[n]['known'], plain[n].get('most') is not None, plain[n]['H'], n)))
+        elif a['H'] <= b['H'] + .1 and b['known'] >= a['known']:
+            drop.add(k)
+    drop = {id(plain[k]) for k in drop}
+    return [b for b in rows if id(b) not in drop]
+
+
 def records(key):
     """[(tile, record)], rows for structures.py and the walls' neighbours of one town."""
     town = TOWNS[key]
     data = load(key)
+    doubt(town, data['houses'])
+    if town.get('outlines'):
+        more = overture.rows(town, region(town), data)
+        more = [h for h in more if not ground.surf(*h['poly'].centroid.coords[0])]
+        data['houses'] += more
+        print(key, len(more), 'outlines from Overture', flush=True)
     if town.get('infill', True):
         made = infill.rows(town, region(town), data['streets'], [h['poly'] for h in data['houses']], data['closed'])
-        made = [h for h in made if not ground.sea(*h['poly'].centroid.coords[0])]
+        made = [h for h in made if not ground.surf(*h['poly'].centroid.coords[0])]
         data['houses'] += made
         print(key, len(made), 'houses along streets without mapped buildings', flush=True)
     city.QIBLA = qibla(town) + 1.2
@@ -462,7 +549,7 @@ def records(key):
         if tagged and not h.get('whole'):
             levels[mh, city.area_class(poly.area)].append(max(1., (height - .8) / city.FLOOR))
         rows.append(dict(h, cx=c.x, cz=c.y, area=poly.area, mh=mh,
-                         mosque=city.is_mosque_tags(h['tags']) and poly.area > 35 and not h.get('whole')))
+                         mosque=uses.is_mosque(h['tags'], city) and poly.area > 35 and not h.get('whole')))
     if data['land'] and rows:
         centres = sh.points([(b['cx'], b['cz']) for b in rows])
         for k, j in zip(*STRtree(data['land']).query(centres, predicate='intersects')):
@@ -475,16 +562,27 @@ def records(key):
                               for q in town.get('quarters', []) if 'storeys' in q]
     piers = []
     for b in rows:
+        b['mapped'] = mapped(b) if not b.get('fixed') and not b.get('whole') else None
+    usual = storeys.Town(town['radius'], rows)
+    storeys.pair(rows)
+    uses.limit(rows, data['grounds'])
+    for b in rows:
         if b.get('fixed'):
             h, mh, _ = city.tagged_height(b['tags'])
             b.update(H=h, base=mh, known=True, levels=max(1, round((h - .8) / city.FLOOR)))
         else:
             city.building_height(b, levels)
+            if not b['known'] and not b['mosque'] and storeys.home(b) and not prior(b):
+                n = usual.levels(b)
+                b.update(levels=n, H=n*city.FLOOR + (.8 if n > 1 else .3) + .3*city.rnd01(b['id'], 'hj'))
+            if b.get('most') and not b['known'] and not b['mosque'] and b['H'] > b['most']*city.FLOOR + 1.2:
+                b.update(H=b['most']*city.FLOOR + .8, levels=b['most'])
             if town.get('low') and not b['known'] and not b['mosque'] and b['H'] > 6.5:
                 b.update(H=6.5, levels=2)            # kiosks and guard houses of an excavation, not flats. ESTIMATE
             if ground.sea(b['cx'], b['cz']) and not b['known'] and not b['mosque'] and b['id'] != konak_pier.FERRY:
                 b.update(H=5.4, levels=1)            # halls and cafés on piers
                 piers.append(b)
+    rows = once(rows)
     rows = [t for b in rows for t in podium(b)]
     flat = town.get('flat_roofs', 0)
     for start in range(0, len(rows), 8192):
@@ -498,6 +596,7 @@ def records(key):
             if b['mosque']:
                 b['roof'] = {'t': 'flat'}
                 b['mq'] = city.mosque_parts(b, ri, data['minarets'])
+                four_minarets(b, ri[1])
             else:
                 share = q.get('flat_roofs', flat) if q else flat
                 if share and 'roof:shape' not in b['tags'] and city.rnd01(b['id'], 'fr') < share:
