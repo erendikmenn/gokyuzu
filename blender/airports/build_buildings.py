@@ -296,4 +296,5 @@ def main():
     register_buildings(OUT, ICAO)
 
 
-main()
+if __name__ == '__main__':
+    main()

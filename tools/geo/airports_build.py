@@ -68,8 +68,9 @@ class Airport:
         self.origin = (round(c['x']), round(c['z']))
         self.elev = self.apt['elevation']
         self.rf = [RunwayFrame(r) for r in self.apt['runways']]
-        self.surf = {k: Mesh(('e',) if k == 'runway' else ()) for k in ('runway', 'blast', 'shoulder', 'taxiway', 'apron', 'pad')}
+        self.surf = {k: Mesh(('e',) if k in ('runway', 'runway2') else ()) for k in ('runway', 'runway2', 'blast', 'shoulder', 'taxiway', 'apron', 'pad', 'road')}
         self.marks = Mesh(('c', 'e'))
+        self.white = []          # painted runway markings, as polygons
         self.lights = []
         self.als = []            # approach light stations (structures)
         self.buildings = []      # dicts
@@ -96,13 +97,16 @@ class Airport:
             s, t = rf.st(x, z)
             return (t, s, s - dispA, rf.L - s - dispB)
         self.marks.add_polygon(poly, c=cls, e=ef)
+        if cls == WHITE:
+            self.white += polys_of(poly)
 
     def light(self, x, z, h, typ, hdg=None, param=0.0, mode=M_GROUND):
         self.lights.append((float(x), float(z), float(h), typ, float('nan') if hdg is None else float(hdg), float(param), mode))
 
     def end_cfg(self, ident):
-        """Per-end lighting / marking config: disp (m), als ('ALSF2' | 'MALSR'), als_len (m, cuts the ALS short),
-        als_side_rows (ALSF-2 red side rows, default True), ils (LOC / GP masts, default = has an ALS), papi ('L' | 'R'),
+        """Per-end lighting / marking config: disp (m), als ('ALSF2' | 'MALSR' | ICAO Annex 14 'CALVERT' | 'SIMPLE'),
+        als_len (m, cuts the ALS short), als_flash (sequenced flashers, default True), vasis (three-bar VASIS on both
+        sides instead of a PAPI), lit (False: a runway without any lights, either end counts for both), als_side_rows (ALSF-2 red side rows, default True), ils (LOC / GP masts, default = has an ALS), papi ('L' | 'R'),
         papi_angle (deg, default the runways.json end's `glideslope` when finite and 2.5-4.5, else 3.0), papi_s (m past
         the threshold, 330), gp_side ('L' | 'R', default opposite the PAPI), tdz, cl (centreline lights, default True;
         False on either end drops them for the runway), thr_lights, designation, marking, blast."""
@@ -129,11 +133,12 @@ class Airport:
             def ef(x, z, rf=rf, dA=dA, dB=dB):
                 s, t = rf.st(x, z)
                 return (t, s, s - dA, rf.L - s - dB)
-            add_draped(self.surf['runway'], surf, cell=cfg.get('cell', 30.0), e=ef)
+            add_draped(self.surf[cfg.get('runway_layer', {}).get(rf.id, 'runway')], surf, cell=cfg.get('cell', 30.0), e=ef)
             # --- markings (clip region for secondary runways: dominant runway rectangles + 1 m)
             mclip = clip.buffer(1.0) if clip is not None else None
             self._runway_markings(rf, cA, cB, dA, dB, keep0, mclip)
-            self._runway_lights(rf, A, B, cA, cB, dA, dB, clip)
+            if cA.get('lit', True) and cB.get('lit', True):
+                self._runway_lights(rf, A, B, cA, cB, dA, dB, clip)
             dominant.append(poly)
             all_rw.append(poly)
             # blast pads / stopways
@@ -359,10 +364,20 @@ class Airport:
                     x, z = ef.P(s, side * (hw + 15.0 + 9.0 * j))
                     self.light(x, z, 0.9, L_PAPI, facing, ang)
                     self.papi_units.append((x, z, facing))
+            if c.get('vasis'):
+                # VASIS: wing bars of three units on both sides; each bar is white above its own angle, red below it
+                # (between the two angles: red over white, on the slope)
+                pa = end_glideslope(end)
+                for s, ang in ((disp + 150.0, pa - 0.25), (disp + 360.0, pa + 0.25)):
+                    for sg in (1, -1):
+                        for j in range(3):
+                            x, z = ef.P(s, sg * (hw + 15.0 + 4.5 * j))
+                            self.light(x, z, 0.9, L_PAPI, facing, ang)
+                            self.papi_units.append((x, z, facing))
             als = c.get('als')
             if als:
                 self._als(ef, rf, disp, als, facing, end.get('elevation'), length=c.get('als_len'),
-                          side_rows=c.get('als_side_rows', True))
+                          side_rows=c.get('als_side_rows', True), flash=c.get('als_flash', True))
             if c.get('ils', bool(als)):
                 # ILS: localizer array beyond the far (stop) end on the centreline, glideslope mast beside the TDZ
                 # (`ils`: default = the end has an ALS; False keeps the ALS without LOC / GP masts)
@@ -382,14 +397,20 @@ class Airport:
     fixtures = []
     papi_units = []
 
-    def _als(self, ef, rf, disp, kind, facing, end_elev=None, length=None, side_rows=True):
+    def _als(self, ef, rf, disp, kind, facing, end_elev=None, length=None, side_rows=True, flash=True):
         """Approach lighting system measured from the landing threshold (s = disp) outward (s decreasing).
         end_elev: the runway end's own elevation where runways.json has one (sloped runways), else the airport's.
         length (m, the end's `als_len`): stations and flashers farther out are left out (both layouts reach 2400 ft =
         731.5 m; a longer value changes nothing). side_rows (`als_side_rows`): False drops the ALSF-2 red side rows
-        (barrette CAT I layouts)."""
+        (barrette CAT I layouts). flash: False drops the sequenced flashers.
+        CALVERT (ICAO Annex 14 distance coded centre line): 30 m stations to 900 m with one, two, three lights in the
+        inner, middle and outer 300 m, crossbars at 150 / 300 / 450 / 600 / 750 m whose ends lie on two lines that meet
+        the centre line 300 m inside the threshold (30 m wide at 300 m). SIMPLE: 60 m stations to 420 m, one 30 m
+        crossbar at 300 m."""
         y = (self.elev if end_elev is None else end_elev) + 0.6
         st = []
+        if kind in ('CALVERT', 'SIMPLE'):
+            return self._als_icao(ef, disp, kind, facing, y, length, flash)
         if kind == 'ALSF2':
             stations = [k * 100 for k in range(1, 25)]
             flashers = [d for d in stations if d >= 1000]
@@ -399,6 +420,8 @@ class Airport:
         if length is not None:
             stations = [d for d in stations if d * FT <= length]
             flashers = [d for d in flashers if d * FT <= length]
+        if not flash:
+            flashers = []
         rows = kind == 'ALSF2' and side_rows
         for d_ft in stations:
             s = disp - d_ft * FT
@@ -440,6 +463,39 @@ class Airport:
         far = max(stations + flashers, default=0) * FT
         a = ef.P(-2.0, 0.0)
         b = ef.P(disp - far, 0.0)
+        self.als.append({'stations': st, 'walk': [round(a[0] - self.origin[0], 2), round(a[1] - self.origin[1], 2),
+                                                  round(b[0] - self.origin[0], 2), round(b[1] - self.origin[1], 2)],
+                         'y': round(y - 0.9, 2)})
+
+    def _als_icao(self, ef, disp, kind, facing, y, length, flash):
+        step, reach = (30.0, length or 900.0) if kind == 'CALVERT' else (60.0, length or 420.0)
+        st = []
+        for k in range(1, int(reach / step + 0.01) + 1):
+            d = k * step
+            if kind == 'CALVERT':
+                n = 1 if d <= 300 else 2 if d <= 600 else 3
+                bar = 30.0 * (d + 300.0) / 600.0 if d % 150 == 0 and d < 900 else 0.0
+            else:
+                n, bar = 1, 30.0 if d == 300 else 0.0
+            ts = [1.5 * (j - (n - 1) / 2) for j in range(n)]
+            if bar:
+                m = int(bar / 2 // 2.7)
+                ts += [sg * (bar / 2 - 2.7 * j) for sg in (1, -1) for j in range(m) if bar / 2 - 2.7 * j > 1.5 * n / 2 + 1]
+            ypos = y + d * 0.004
+            for t in ts:
+                x, z = ef.P(disp - d, t)
+                self.light(x, z, ypos, L_APP_W, facing, 0.0, M_MAX)
+            x, z = ef.P(disp - d, 0.0)
+            st.append({'x': round(x - self.origin[0], 2), 'z': round(z - self.origin[1], 2), 'y': round(ypos, 2),
+                       'w': round(bar or 1.5 * n, 1), 'h': round(facing, 2), 'pave': disp - d > 0, 'side': 0})
+        if not st:
+            return
+        if flash and kind == 'CALVERT':
+            far = [k * step for k in range(int(reach / step + 0.01), 0, -1) if k * step >= 300]
+            for i, d in enumerate(far):
+                x, z = ef.P(disp - d, 0.0)
+                self.light(x, z, y + d * 0.004 + 0.4, L_SFL, facing, i / len(far), M_MAX)
+        a, b = ef.P(-2.0, 0.0), ef.P(disp - len(st) * step, 0.0)
         self.als.append({'stations': st, 'walk': [round(a[0] - self.origin[0], 2), round(a[1] - self.origin[1], 2),
                                                   round(b[0] - self.origin[0], 2), round(b[1] - self.origin[1], 2)],
                          'y': round(y - 0.9, 2)})
@@ -503,6 +559,8 @@ class Airport:
                     cl = LineString([tuple(rf.P(-50, 0)), tuple(rf.P(rf.L + 50, 0))])
                     if cut.distance(cl) < 3.5:
                         cut = cut.difference(cl.buffer(3.0, cap_style='flat'))
+                if self.cfg.get('line_gaps') and self.white:      # interrupted 0.9 m before the threshold bars, numbers, edge line
+                    cut = cut.difference(unary_union([p for p in self.white if p.distance(cut) < 1]).buffer(0.9))
                 for piece in lines_of(cut):
                     if piece.length > 3:
                         cl_polys.append(piece.buffer(0.15, cap_style='flat', join_style='round'))
@@ -515,7 +573,7 @@ class Airport:
                 cl_polys.append(part.buffer(0.15, cap_style='flat', join_style='round'))
         self.mark(unary_union(cl_polys), YELLOW)
         # taxiway centreline lights (green, 30 m) and edge lights (blue, ~50 m on the taxiway edge)
-        for part, w, ref in self.twy_cl:
+        for part, w, ref in self.twy_cl if self.cfg.get('taxi_cl_lights', True) else ():
             if part.intersects(apron) and part.difference(apron.buffer(-5)).length < 5:
                 continue      # taxilanes inside aprons: no centreline lights
             L = part.length
@@ -525,7 +583,7 @@ class Airport:
                 if rw.buffer(3).contains(p) or apron.buffer(-3).contains(p):
                     continue
                 self.light(p.x, p.y, 0.05, L_TWY_G)
-        for ring in lines_of(taxi_area.buffer(1.2).boundary):
+        for ring in lines_of(taxi_area.buffer(1.2).boundary) if self.cfg.get('taxi_lights', True) else ():
             seg = ring.difference(unary_union([apron.buffer(6), rw.buffer(10), bl.buffer(10)]))
             for part in lines_of(seg):
                 L = part.length
@@ -715,7 +773,7 @@ class Airport:
             p0, p1 = Point(c[0]), Point(c[-1])
             d0, d1 = p0.distance(term), p1.distance(term)
             # nearest jet bridge end
-            if d0 < d1:
+            if d0 < d1 and not tags.get('oriented'):
                 c = c[::-1]
             end = np.array(c[-1])
             lc = LineString(c)
@@ -744,7 +802,7 @@ class Airport:
             else:
                 nn = 99
             ref = s['ref']
-            wide = nn > 60 or any(ref.startswith(w) for w in wide_refs)
+            wide = nn > self.cfg.get('wide_min', 60) or any(ref.startswith(w) for w in wide_refs)
             s['cls'] = 'wide' if wide else 'narrow'
             if nn < 30 or s['dist_term'] > 120:
                 s['cls'] = 'remote' if nn >= 30 else 'small'
