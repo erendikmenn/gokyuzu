@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { loadRegionalTerrain } from './tr-data.mjs';
 import { sampleNode } from '../src/world-sf/terrain-sampler.js';
 import { terrainKey, fieldSink } from '../src/world-sf/terrain-address.js';
-import { levelSignature, levelsSeen } from '../src/world-sf/airports_drape.js';
+import { levelSignature, levelsSeen, nextToDrape } from '../src/world-sf/airports_drape.js';
 
 // Whatever level of the ground is drawn at an airfield, it stays below the pavement, which lies on the finest one.
 const { fly, mirror, nodes, tree } = loadRegionalTerrain(), { rootMinX: X, rootMinZ: Z, rootSize: SIZE } = tree.header;
@@ -42,4 +42,15 @@ for (let i = -5; i < 5; i++) for (let j = -5; j < 5; j++) {
   assert.notEqual(now, before, `tile ${i}, ${j} came unseen`);
   before = now;
 }
+// two fields side by side (Gaziemir and Adnan Menderes): the nearer one, once quiet, passes its turn on
+const field = (x) => ({ meta: { origin: [x, 0], radius: 3000 }, drapeDue: 0, draper: { busy: false } }), close = field(0), other = field(3000), far = field(20000);
+const settled = (apt) => { apt.drapeSig = apt.drapeSigNext; apt.drapeDue = 1; };
+assert.equal(nextToDrape([other, far, close], 10, 0, .02, terrain), close); settled(close);
+assert.equal(nextToDrape([other, far, close], 10, 0, .02, terrain), other);
+other.draper.busy = true;
+assert.equal(nextToDrape([other, far, close], 10, 0, .02, terrain), other, 'a pass that runs goes on');
+close.drapeDue = 0; close.drapeMoved = true;
+assert.equal(nextToDrape([other, far, close], 10, 0, .02, terrain), close, 'the nearest first');
+close.drapeMoved = false; settled(close); other.draper.busy = false; settled(other);
+assert.equal(nextToDrape([other, far, close], 10, 0, .02, terrain), null, 'nothing to do, and the far field is out of range');
 console.log(`PASS tr-field-ground: ${points} places, ground at most ${worst.toFixed(3)} m above pavement (${unsunk.toFixed(1)} m if it were not lowered)`);
