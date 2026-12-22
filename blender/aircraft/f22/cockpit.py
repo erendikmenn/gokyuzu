@@ -85,10 +85,7 @@ class Part:
         uv_layer(self.bm)
 
     def new_faces(self, fn):
-        n0 = len(self.bm.faces)
-        fn(self.bm)
-        self.bm.faces.ensure_lookup_table()
-        fs = list(self.bm.faces)[n0:]
+        fs = G.added(self.bm, lambda: fn(self.bm))
         for f in fs:
             f.normal_update()
         return fs
@@ -203,7 +200,20 @@ def _glareshield(P):
     closeout = [[p + Vector((0, 0.001, 0)) for p in rows[-1]],
                 [p + Vector((0, 0.026, -0.068)) for p in rows[-1]]]
     P.patch(lambda b: G.bm_grid(b, np.array(closeout)), 'black')
-    _tube(P, [p + Vector((0, 0.012, 0.001)) for p in lip], 0.0022, 'welt')
+    _tube(P, [p + Vector((0, 0.002, -0.010)) for p in lip], 0.0062, 'edge')
+    # Cheeks: the hood goes on down both sides of the panel, with the same blue edge (cockpit_ground.jpg).
+    aft = FAX('C')[2]
+    for sign, facet in ((-1, 'L'), (1, 'R')):
+        # the edge leaves the lip of the hood above the panel's corner and comes back to the panel at its foot
+        start = lip[round((sign * 0.88 + 1) * (len(lip) - 1) / 2)] + Vector((0, 0.002, -0.010))
+        grid = []
+        for w, reach in ((0.355, 0.0), (0.325, 0.045), (0.28, 0.078), (0.22, 0.092), (0.15, 0.090), (0.08, 0.078), (0.02, 0.060), (-0.03, 0.040)):
+            foot = FP(facet, 0.300, w)
+            grid.append([foot + aft * (reach * k - 0.02) + Vector((sign * 0.014 * k, 0, 0)) for k in (0.0, 0.33, 0.67, 1.0)])
+        grid[0] = [start.copy() for _ in range(4)]
+        P.patch(lambda b: G.bm_grid(b, np.array(grid), flip=sign > 0), 'bezel')
+        P.patch(lambda b: G.bm_grid(b, np.array([[p + Vector((sign * 0.008, 0, 0)) for p in r] for r in grid]), flip=sign < 0), 'black')
+        _tube(P, [r[-1] + Vector((sign * 0.004, 0, 0)) for r in grid], 0.0062, 'edge', hint=(1, 0, 0))
     for sign in (-1, 1):
         outer = [r[-1 if sign > 0 else 0] for r in rows[:12]]
         _tube(P, outer, 0.004, 'welt')
@@ -222,13 +232,13 @@ def _hud_mount(P, hb, ht, hx, hup, hn):
     for a in np.linspace(0, math.pi, 41):
         arch.append(hb - hx * width * math.cos(a) + hup * height * (0.62 + 0.38 * math.sin(a)))
     arch.append(hb + hx * width)
-    _tube(P, arch, 0.0055, 'bezel', hint=hn, sides=10)
+    _tube(P, arch, 0.0070, 'bezel', hint=hn, sides=10)
     for sign in (-1, 1):
         pin = hb + hx * sign * width
         # Tapered cast side supports, circular hinge pins and retaining caps.
-        profile = [(-0.065, 0.004), (0.012, 0.004), (0.016, 0.105), (0.004, 0.185),
-                   (-0.005, 0.177), (-0.011, 0.080)]
-        P.patch(lambda b: G.bm_extrude_polygon(b, profile, pin - hx * 0.004, hn, hup, 0.008), 'bezel')
+        profile = [(-0.075, 0.000), (0.016, 0.000), (0.021, 0.120), (0.010, 0.212),
+                   (-0.008, 0.220), (-0.024, 0.140)]
+        P.patch(lambda b: G.bm_extrude_polygon(b, profile, pin - hx * 0.0065, hn, hup, 0.013), 'bezel')
         for h in (0.028, 0.120, 0.176):
             p = pin + hup * h
             P.patch(lambda b: G.bm_cylinder(b, p - hx * 0.009, p + hx * 0.009,
@@ -323,9 +333,12 @@ def build_cockpit(mats):
     ex, ew, en = FAX('L')
     gb = FP('L', 0.259, 0.10, 0.0)
     gt = gb + en * 0.07 + ew * -0.02
-    P.patch(lambda b: G.bm_cylinder(b, gb, gt, 0.007, seg=8), 'chrome')
-    P.patch(lambda b: G.bm_torus(b, gt, en, 0.022, 0.008, seg=16, rseg=6), 'rubber')
-    P.patch(lambda b: G.bm_cylinder(b, gt - en * 0.006, gt + en * 0.006, 0.012, seg=12), 'metal')
+    H2 = Part()          # a node of its own: it follows the gear
+    H2.patch(lambda b: G.bm_cylinder(b, gb, gt, 0.007, seg=10), 'chrome')
+    H2.patch(lambda b: G.bm_torus(b, gt, en, 0.022, 0.008, seg=20, rseg=8), 'rubber')
+    H2.patch(lambda b: G.bm_cylinder(b, gt - en * 0.006, gt + en * 0.006, 0.014, seg=14), 'metal')
+    P.patch(lambda b: facet_box(b, 'L', 0.259, 0.10, 0.020, 0.072, 0.0, 0.004, 0.0015), 'black')
+    objs['cockpit_gear'] = G.pivot_object('cockpit_gear', H2.bm, gb, -ex, ew, materials=[mats['art']])
     # Standby display and its hood share the static atlas.
     # SFD bezel
     f, u, w, aw, ah = L.SFD
@@ -381,11 +394,12 @@ def build_cockpit(mats):
                 ex, ey, _ = FAX(region[-1])
                 if region == 'pan_L':
                     ex = -ex
-            fs = P.new_faces(lambda b: rbox(b, p + n * 0.002, (0.022, 0.014, 0.004),
+            fs = P.new_faces(lambda b: rbox(b, p + n * 0.002, (0.026, 0.015, 0.004),
                                              frame_rot(ex if ex.cross(ey).dot(n) > 0 else -ex, ey, n), 0.001))
             uv_patch(bm, fs, 'bezel')
             mw, mh = L.ART_REGIONS[region][1]
-            uv_planar(bm, [f for f in fs if f.normal.dot(n) > 0.9], p - cu * ex - cv * ey, ex, ey, mw, mh, region)
+            uv_planar(bm, [f for f in fs if f.normal.dot(n) > 0.9], p - cu * ex - cv * ey, ex, ey, mw, mh, region,
+                      flip_u=(region == 'lcon'))
         else:
             _control(P, p, n, xa, kind)
 
@@ -438,11 +452,12 @@ def build_cockpit(mats):
                 xw = O.can_x(min(max(s, O.S_CAN0 + 0.1), O.S_CAN1 - 0.1)) - 0.03
                 zt = O.can_zs(s) - 0.01
                 zb = L.CON_Z if L.CON_S[0] - 0.05 < s < L.CON_S[1] + 0.05 else L.FLOOR_Z
-                rows.append([(sx * (xw - 0.022), Y(s), zb), (sx * (xw - 0.008), Y(s), lerp(zb, zt, 0.6)), (sx * (xw + 0.005), Y(s), zt)])
+                foot = min(xw - 0.022, L.CON_X[1] - 0.006) if zb == L.CON_Z else xw - 0.022      # no gap beside the console
+                rows.append([(sx * foot, Y(s), zb - 0.004), (sx * (xw - 0.008), Y(s), lerp(zb, zt, 0.6)), (sx * (xw + 0.005), Y(s), zt)])
             G.bm_grid(b, np.array(rows), flip=(sx < 0))
         fs = P.new_faces(walls)
         o = W(sx * 0.6, 3.45, L.CON_Z - 0.02)
-        uv_planar(bm, fs, o, Vector((0, -1, 0)), Vector((0, 0, 1)), 1.76, 0.40, rg, flip_u=(sx > 0))
+        uv_planar(bm, fs, o, Vector((0, -1, 0)), Vector((0, 0, 1)), 1.76, 0.40, rg, flip_u=(sx < 0))      # read from the seat
 
     # ---------------------------------------------------------------- consoles
     for sx, rg in ((-1, 'lcon'), (1, 'rcon')):
@@ -452,11 +467,19 @@ def build_cockpit(mats):
                                                    (x1 - x0, c1 - c0, L.CON_Z - L.FLOOR_Z))[1])
         top = [f for f in fs if f.normal.z > 0.9]
         # region: u along s (front -> back), v across from the inboard edge outward
-        uv_planar(bm, top, W(sx * x0, c0, L.CON_Z), Vector((0, -1, 0)), Vector((sx, 0, 0)), c1 - c0, x1 - x0, rg)
-        uv_patch(bm, [f for f in fs if f not in top], 'panel')
+        uv_planar(bm, top, W(sx * x0, c0, L.CON_Z), Vector((0, -1, 0)), Vector((sx, 0, 0)), c1 - c0, x1 - x0, rg, flip_u=(sx < 0))
+        uv_patch(bm, [f for f in fs if f not in top], 'tub')
         fs = P.new_faces(lambda b, sx=sx: G.bm_poly(b, [W(sx * x0, c0, L.CON_Z), W(sx * x1, c0, L.CON_Z),
                                                          W(sx * x1, c0 - 0.40, L.FLOOR_Z), W(sx * x0, c0 - 0.40, L.FLOOR_Z)]))
-        uv_patch(bm, fs, 'panel')
+        uv_patch(bm, fs, 'tub')
+        # pressed stiffeners and a fastened cover on the inboard side of the console
+        for k in range(4):
+            P.patch(lambda b: rbox(b, W(sx * (x0 - 0.003), 4.12, L.CON_Z - 0.10 - k * 0.075), (0.012, 0.22, 0.026), bevel=0.005, segs=2), 'tub')
+        P.patch(lambda b: rbox(b, W(sx * (x0 - 0.002), 4.42, L.CON_Z - 0.20), (0.010, 0.24, 0.26), bevel=0.004), 'wall')
+        for ds in (-0.10, 0.10):
+            for dz in (-0.11, 0.11):
+                p = W(sx * (x0 - 0.007), 4.42 + ds, L.CON_Z - 0.20 + dz)
+                P.patch(lambda b: G.bm_cylinder(b, p, p - Vector((sx * 0.002, 0, 0)), 0.006, seg=8), 'metal')
     _console_details(P)
     # throttle slot rails
     for dx in (-0.024, 0.024):
@@ -468,16 +491,20 @@ def build_cockpit(mats):
     fs = P.new_faces(lambda b: G.bm_box(b, W(0, 4.30, L.FLOOR_Z - 0.01), (1.0, 2.0, 0.02))[1])
     uv_planar(bm, fs, W(-0.5, 5.3, 0), Vector((1, 0, 0)), Vector((0, 1, 0)), 1.0, 2.0, 'floor')
     for sx in (-1, 1):
-        fs = P.new_faces(lambda b, sx=sx: rbox(b, W(sx * 0.16, 3.49, -0.085), (0.10, 0.03, 0.20),
-                                               rot=Matrix.Rotation(math.radians(-22), 3, 'X'), bevel=0.008))
-        uv_patch(bm, fs, 'metal')
-        fs = P.new_faces(lambda b, sx=sx: G.bm_cylinder(b, W(sx * 0.16, 3.45, -0.042), W(sx * 0.16, 3.30, 0.05), 0.014, seg=8))
-        uv_patch(bm, fs, 'metal')
+        # Each pedal hangs from a cross tube and swings about it: nodes of their own, with the boots on them.
+        name = 'cockpit_pedal_' + ('L' if sx < 0 else 'R')
+        hinge, pad = W(sx * 0.175, L.PEDAL[0] - 0.10, L.PEDAL[1] + 0.20), W(sx * 0.175, *L.PEDAL)
+        tilt = Matrix.Rotation(-L.PEDAL_TILT, 3, 'X')
+        F2 = Part()
+        F2.patch(lambda b: rbox(b, pad + tilt @ Vector((0, 0.012, 0)), (0.105, 0.020, 0.19), rot=tilt, bevel=0.007, segs=2), 'metal')
+        F2.patch(lambda b: G.bm_cylinder(b, hinge, pad + tilt @ Vector((0, 0.020, 0.02)), 0.013, seg=10), 'metal')
         for k in range(6):
-            centre = W(sx * 0.16, 3.49, -0.085)
-            tilt = Matrix.Rotation(math.radians(-22), 3, 'X')
-            p = centre + tilt @ Vector((0, -0.018, -0.070 + k * 0.028))
-            P.patch(lambda b: rbox(b, p, (0.085, 0.008, 0.008), tilt, 0.002), 'rubber')
+            p = pad + tilt @ Vector((0, 0.001, -0.075 + k * 0.030))
+            F2.patch(lambda b: rbox(b, p, (0.088, 0.008, 0.009), tilt, 0.002), 'rubber')
+        objs[name] = G.pivot_object(name, F2.bm, hinge, (1, 0, 0), (0, 0, 1), materials=[mats['art']])
+        P.patch(lambda b: G.bm_cylinder(b, hinge - Vector((0.075, 0, 0)), hinge + Vector((0.075, 0, 0)), 0.017, seg=12), 'metal')
+        for dx in (-0.066, 0.066):
+            P.patch(lambda b: rbox(b, hinge + Vector((dx, 0.05, 0.0)), (0.012, 0.14, 0.05), bevel=0.003), 'tub')
     fs = P.new_faces(lambda b: G.bm_box(b, W(0, 3.36, -0.12), (0.80, 0.03, 0.60))[1])      # footwell front wall
     uv_patch(bm, fs, 'wall')
 
@@ -599,6 +626,35 @@ def build_cockpit(mats):
     return objs
 
 
+def add_crew(objs):
+    """The pilot's gloves, sleeves, legs and boots on the controls (blender/common/crew_kit.py). Only after baking: they keep
+    their own material and move with the controls (src/aircraft/f22/model.js). The arms and the chest begin behind the eye: they show
+    when the pilot looks down, never at the edges of the view ahead."""
+    from crew_kit import Crew
+    import pilot
+    crew, room = Crew('flight'), objs['interior']
+    sx, ss, sz = L.STICK
+    lean = Matrix.Rotation(math.radians(12), 3, 'X') @ Matrix.Rotation(math.radians(-8), 3, 'Y')      # as the grip
+    at = W(sx, ss, sz) + Vector((0, 0.012, 0.065)) + lean @ Vector((0, 0.002, 0.072))
+    elbow = W(0.440, 4.665, 0.330)
+    wrist = crew.hand(objs['cockpit_stick'], 'R', 'stick', at=at, turn=lean.to_quaternion(), elbow=elbow)
+    crew.sleeve(room, 'R', wrist, elbow)
+    crew.upper_arm(room, 'R', elbow, W(0.215, 4.735, 0.610))
+    tilt = Matrix.Rotation(math.radians(-10), 3, 'X')
+    at = W(L.THROTTLE[0], L.THROTTLE[1], L.CON_Z - 0.10 + 0.218) + tilt @ Vector((0, -0.003, 0.027))
+    elbow = W(-0.455, 4.750, 0.360)
+    wrist = crew.hand(objs['cockpit_throttle'], 'L', 'throttle', at=at, turn=tilt.to_quaternion(), elbow=elbow)
+    crew.sleeve(room, 'L', wrist, elbow)
+    crew.upper_arm(room, 'L', elbow, W(-0.215, 4.735, 0.610))
+    G.set_parent(pilot.build_chest(crew.parts['thigh_flight_R'].materials[0]), room)
+    for side, sign in (('L', -1), ('R', 1)):
+        knee = W(sign * 0.222, 4.070, 0.270)
+        crew.thigh(room, side, W(sign * 0.115, 4.500, 0.205), knee)
+        toes = Matrix.Rotation(math.pi / 2 - L.PEDAL_TILT, 3, 'X')
+        ankle = crew.boot(objs['cockpit_pedal_' + side], side, at=W(sign * 0.175, *L.PEDAL), turn=toes.to_quaternion())
+        crew.shin(room, side, knee, ankle)
+
+
 def _key(P, ku, kw_, size, idp, u, w, iw, ih):
     """Raised ICP key; its top face shows the legend from the ICP art."""
     fs = P.new_faces(lambda b: facet_box(b, 'C', ku, kw_, size * 0.95, size * 0.95, idp, idp + 0.004, 0.0014, 2))
@@ -700,7 +756,7 @@ def _seat(P):
         G.bm_cylinder(b, SB(-0.1, -0.12), SB(0.95, -0.12), 0.035, seg=12)
         rbox(b, SB(0.84, 0.02), (0.18, 0.05, 0.05), rot=rotB, bevel=0.01)
         G.bm_cylinder(b, W(-0.27, 4.80, -0.12), W(-0.27, 4.80, 0.22), 0.035, seg=12)
-    P.patch(metal, 'seatgreen')
+    P.patch(metal, 'seat')
 
     def headbox(b):
         rbox(b, SB(0.93, -0.05), (0.38, 0.20, 0.16), rot=rotB, bevel=0.03, segs=3)

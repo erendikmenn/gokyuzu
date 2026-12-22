@@ -43,8 +43,8 @@ for (const id of FIGHTERS) {
   assert.ok(!manual.apOff && !manual.crash);
   held(manual, `${id} A/THR off`, 150);
   assert.equal(manual.sbTime, 0, `${id}: no speedbrake against the pilot's thrust`);
-  // … and with the lever back at idle the speedbrake holds the speed on the way down (the F-22 and KAAN gain 33 kt with
-  // it fully out: the height comes first, only the aircraft's limits would slow the descent)
+  // … and with the lever back at idle the speedbrake holds the speed on the way down (the height comes
+  // first: some knots over the target are allowed, only the aircraft's limits would slow the descent)
   const idle = await flyCase(id, 'idle');
   assert.ok(!idle.apOff && !idle.crash && idle.tAlt != null && idle.tAlt < 135 && idle.stuck === 0, `${id} idle: down`);
   assert.ok(idle.sbMax > 0.5 && Math.max(...idle.trace.map((s) => s.ias)) / KT < 350 + 40, `${id} idle: braked`);

@@ -50,9 +50,9 @@ def font(size, kind='n'):
 CONTROLS = []               # (region, u, v, kind) in region metres -> cockpit_controls.json (3-D knobs/toggles)
 LBL = (226, 228, 220)       # placard white (engraved, backlit look)
 LBL_DIM = (150, 152, 148)
-PANEL = (17, 19, 21)
-PANEL2 = (24, 26, 28)
-EDGE = (12, 12, 13)
+PANEL = (26, 28, 31)
+PANEL2 = (36, 39, 42)
+EDGE = (16, 17, 18)
 
 
 class Region:
@@ -65,13 +65,16 @@ class Region:
         (self.x0, self.y0, self.x1, self.y1), (self.wm, self.hm) = L.ART_REGIONS[name]
         self.sx = (self.x1 - self.x0) / self.wm
         self.sy = (self.y1 - self.y0) / self.hm
+        self.mirror = name == 'lcon'       # drawn front to back like the right one, stored back to front: its lettering is
+        # read from the seat, with the outboard side up
 
     def P(self, u, v):
-        return (self.x0 + u * self.sx, self.y1 - v * self.sy)
+        return (self.x0 + (self.wm - u if self.mirror else u) * self.sx, self.y1 - v * self.sy)
 
     def rect(self, u0, v0, u1, v1, fill=None, outline=None, width=1, radius=0):
         a, b = self.P(u0, v1)
         c, e = self.P(u1, v0)
+        a, c = min(a, c), max(a, c)
         if radius:
             self.d.rounded_rectangle((a, b, c, e), radius=radius * self.sx, fill=fill, outline=outline, width=width)
         else:
@@ -212,13 +215,13 @@ def draw_panels(img):
             button(R, 0.04, 0.365, 'FIRE', (240, 60, 50), 0.03, 0.018)
             button(R, 0.085, 0.365, 'OVHT', (240, 160, 40), 0.03, 0.018)
             button(R, 0.13, 0.365, 'APU', (240, 160, 40), 0.03, 0.018)
-            R.text(0.07, 0.335, 'EMER JETT', 0.0045)
-            R.rect(0.05, 0.305, 0.09, 0.325, fill=(170, 28, 24), outline=(8, 8, 8), width=2)
+            R.text(0.047, 0.335, 'EMER JETT', 0.0045)
+            R.rect(0.028, 0.306, 0.066, 0.325, fill=(170, 28, 24), outline=(8, 8, 8), width=2)
             # landing gear panel: vertical strip outboard of the SMFD
             subpanel(R, 0.004, 0.0, 0.078, 0.25)
             R.text(0.041, 0.235, 'LDG GEAR', 0.0045)
-            R.text(0.041, 0.19, 'DN', 0.0045)
-            R.text(0.041, 0.015, 'UP', 0.0045)
+            R.text(0.041, 0.172, 'UP', 0.0050)
+            R.text(0.041, 0.030, 'DN', 0.0050)
             for k, t in enumerate(('NOSE', 'LEFT', 'RIGHT')):
                 R.circle(0.02 + k * 0.02, 0.215, 0.0045, fill=(40, 170, 70), outline=(8, 8, 8))
         if facet == 'R':
@@ -300,7 +303,7 @@ def draw_sfd(img):
 def draw_console(img, reg, side):
     """Console top: u along s (front -> back), v across (inboard -> outboard for the right, mirrored for the left)."""
     R = Region(img, reg)
-    R.fill((15, 17, 19))
+    R.fill((25, 27, 30))
     Wm, Hm = R.wm, R.hm
     rnd = random.Random(11 if side == 'L' else 23)
     if side == 'L':
@@ -384,15 +387,15 @@ def draw_console(img, reg, side):
 def draw_walls(img):
     for reg in ('wall_L', 'wall_R'):
         R = Region(img, reg)
-        R.fill((24, 26, 29))
+        R.fill((42, 46, 50))
         rnd = random.Random(7 if reg == 'wall_L' else 9)
         u = 0.02
         while u < R.wm - 0.1:
             w = rnd.uniform(0.18, 0.34)
-            subpanel(R, u, 0.03, min(u + w, R.wm - 0.02), R.hm - 0.05, (33, 36, 39) if rnd.random() < 0.6 else (29, 32, 34))
+            subpanel(R, u, 0.03, min(u + w, R.wm - 0.02), R.hm - 0.05, (57, 62, 67) if rnd.random() < 0.6 else (49, 54, 59))
             if rnd.random() < 0.5:
                 R.text(u + w / 2, R.hm - 0.08, rnd.choice(['CIRCUIT BREAKERS', 'MAP CASE', 'DATA TRANSFER',
-                                                              'FLOOD LIGHT', 'BATTERY', 'G-SUIT']), 0.006)
+                                                              'FLOOD LIGHT', 'BATTERY', 'G-SUIT']), 0.010)
             u += w + 0.02
         # circuit-breaker rows on some panels
         u = 0.06
@@ -403,10 +406,10 @@ def draw_walls(img):
                         cu, cv = u + k * 0.022, 0.09 + row * 0.07
                         R.circle(cu, cv, 0.0055, fill=(12, 12, 12), outline=(90, 92, 94))
                         R.text(cu, cv + 0.014, rnd.choice(['FCS', 'CNI', 'IFF', 'ECS', 'HUD', 'LTS', 'GEN', 'OBOGS', 'TRIM']),
-                               0.0035)
+                               0.0050)
             u += 0.34
         # Black sill extrusion, recessed rivets and a clipped loom just below the seal.
-        R.rect(0, 0.36, R.wm, 0.398, fill=(21, 23, 25))
+        R.rect(0, 0.36, R.wm, 0.398, fill=(34, 37, 40))
         for h, colour in ((0.367, (49, 51, 52)), (0.388, (53, 54, 54)), (0.392, (12, 13, 14))):
             R.line([(0, h), (R.wm, h)], colour, 0.002)
         for u in np.arange(0.045, R.wm - 0.02, 0.086):
@@ -419,7 +422,7 @@ def draw_walls(img):
             h = 0.313 + 0.019 * math.cos(2.8 * u)
             R.rect(u, h - 0.006, u + 0.010, h + 0.019, fill=(66, 66, 62), outline=(26, 28, 30))
         if reg == 'wall_R':
-            R.text(1.05, R.hm - 0.03, 'CANOPY', 0.007)
+            R.text(1.05, R.hm - 0.03, 'CANOPY', 0.011)
 
 
 def draw_misc(img):
@@ -470,8 +473,8 @@ def draw_misc(img):
         for dv in (0, 0.005):
             r.line([(u * r.wm, (v + dv) * r.hm), ((u + 0.005) * r.wm, (v + dv) * r.hm)],
                    (49, 48, 46), 0.00065)
-    for reg, col, seed in (('deck', (34, 36, 38), 2), ('floor', (40, 42, 44), 3),
-                           ('bulk', (44, 47, 50), 4)):
+    for reg, col, seed in (('deck', (38, 41, 44), 2), ('floor', (92, 101, 109), 3),
+                           ('bulk', (78, 86, 93), 4)):
         R = Region(img, reg)
         R.fill(col)
         rnd = random.Random(seed)
@@ -506,6 +509,8 @@ def make_cockpit_art():
     size, pad = L.SFD_LIGHT_SIZE, L.SFD_LIGHT_PAD
     light = Image.new('RGB', (size, size))
     light.paste(face.resize((size - 2 * pad, size - 2 * pad), Image.Resampling.LANCZOS), (pad, pad))
+    # The corner outside the padding: backlight of the white keys and knobs (ckbake.apply). It shows at night only.
+    light.paste((132, 136, 128), (size - pad, 0, size, pad))
     light.save(os.path.join(OUT, 'sfd_light.png'))
     with open(os.path.join(OUT, 'cockpit_controls.json'), 'w') as f:
         json.dump(CONTROLS, f)
