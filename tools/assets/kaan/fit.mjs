@@ -3,6 +3,17 @@
 import { along, cabinBubble, chine, drop, section } from './form.mjs';
 
 const margin = .014;
+// Everything here is drawn in the units of the photographs' solution, where the span is 14.108. The
+// maker gives 13.4 m: the finished parts are brought to that size, flight deck and pilot included.
+export const size = 13.4 / 14.108;
+export function resize(a) {
+  const groups = new Set();
+  for (const node of a.nodes.values()) {
+    node.pivot = node.pivot.map(v => v * size);
+    for (const g of node.groups.values()) groups.add(g);
+  }
+  for (const { p } of groups) for (let i = 0; i < p.length; i++) p[i] *= size;
+}
 // Half-width of the old canopy and of the hull at a height, both in the finished frame.
 function old(y, z) {
   if (z < -8.5 || z > -5.98) return 0;

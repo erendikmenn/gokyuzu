@@ -1,8 +1,9 @@
 // TUSAŞ KAAN, first prototype (2 x GE F110-GE-129): flight-model data. SI units (speeds IAS unless noted).
-// Published by the maker: take-off mass 34,750 kg, wing 71.6 m², two engines of 13,150 kgf with afterburner, Mach 1.8
-// at 40,000 ft, ceiling 55,000 ft, +9 / -3.5 g. Lengths and contacts are those of the model (tools/assets/kaan), which
-// was measured on photographs. Everything marked "est." is an estimate: nothing has been published about empty mass,
-// fuel, aerodynamics or control laws. The engine's lapse and fuel use are those of the F110 family (f16/spec.js).
+// Published by the maker: span 13.4 m, length 20.3 m, height 5 m, wing 71.6 m², take-off mass 34,750 kg, two engines of
+// 13,150 kgf with afterburner, Mach 1.8 at 40,000 ft, ceiling 55,000 ft, +9 / -3.5 g. The other lengths and the contacts
+// are those of the model (tools/assets/kaan), measured on photographs at that span. All the rest is an estimate, whether
+// marked "est." or not: nothing has been published about empty mass, fuel, aerodynamics, speeds or control laws. The
+// engine's lapse with height and speed is that of the F110 in f16/spec.js, its fuel use from that family's public SFC.
 const KT = 0.514444;
 
 export default {
@@ -12,21 +13,21 @@ export default {
   engines: 2,
   abDetent: 0.9,                 // throttle above this = afterburner (MIL at the detent)
 
-  // length with the prototype's air data boom (21.6 m without)
-  length: 23.02, span: 14.108, height: 5.25, wingArea: 71.6, chord: 6.1, fuselageRadius: 1.35,
+  // length with the prototype's air data boom (20.5 m without); chord: mean of the measured wing
+  length: 21.86, span: 13.4, height: 4.99, wingArea: 71.6, chord: 6.0, fuselageRadius: 1.28,
 
   mass: { empty: 18000, typical: 27000, mtow: 34750, fuelCapacity: 8200, fuelTypical: 8200 },   // est. but for mtow
-  inertia: { mass: 27000, roll: 59000, pitch: 255000, yaw: 300000 },   // est.: twin jet of this span and length
+  inertia: { mass: 27000, roll: 59000, pitch: 255000, yaw: 300000 },   // est.: radii of gyration .22 of the half span, .30 and .33 of the half length
 
   // est.: polars of a large twin-tail fighter with leading-edge strakes; the drag above Mach 1 is set by the published
-  // top speed with this engine
+  // top speed with this engine, oswald by the usual fit for swept wings (0.95 at aspect ratio 2.5 and 41 deg)
   aero: {
     CLalpha: 4.0, alpha0: -1.5,
     CLalphaMach: { x: [0, 0.8, 1.0, 1.2, 1.5, 2.0], y: [1, 1.08, 1.05, 0.92, 0.78, 0.62] },
     CLmax: 1.9, CLmaxMach: { x: [0.3, 0.6, 0.9, 1.2, 2.0], y: [1, 0.96, 0.88, 0.78, 0.62] },
     stallRound: 12, stallRoundNeg: 5, postStallDrop: 0.8, CLmin: -1.1, CD90: 2.0,
     CD0Mach: { x: [0, 0.8, 0.9, 1.0, 1.1, 1.2, 1.5, 1.8, 2.2], y: [0.0155, 0.0158, 0.018, 0.033, 0.042, 0.044, 0.044, 0.0445, 0.046] },
-    oswald: 0.8, KMach: { x: [0, 0.8, 1.0, 1.2, 1.5, 2.0], y: [1, 1.05, 1.2, 1.45, 1.85, 2.4] },
+    oswald: 0.92, KMach: { x: [0, 0.8, 1.0, 1.2, 1.5, 2.0], y: [1, 1.05, 1.2, 1.45, 1.85, 2.4] },
     suction: [14, 38],
     // No airbrake of its own (none is visible on the prototype): ailerons up, flaperons down, rudders toed out.
     gearCD: 0.022, speedbrakeCD: 0.034, groundEffectLift: 0.14,
@@ -83,23 +84,23 @@ export default {
     thrustLineY: 0,
   },
 
-  // wheelbase 6.41 m, track 3.04 m
+  // wheelbase 6.09 m, track 2.89 m
   gear: {
     staticCompression: 0.14, bumpStop: 0.22, stroke: 0.28, damping: 0.75, extendTime: 5, retractTime: 5,
     steerMax: 40, steerPedal: 8, rollingFriction: 0.02, rollingFrictionGrass: 0.06, brakeFriction: 0.45,
     lateralFriction: 0.7, breakaway: 0.02, maxSink: 5.0,
   },
   contacts: [
-    { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -2.35, z: -5.22 } },
-    { name: 'contact_main_L', kind: 'main', position: { x: -1.52, y: -2.35, z: 1.19 } },
-    { name: 'contact_main_R', kind: 'main', position: { x: 1.52, y: -2.35, z: 1.19 } },
+    { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -2.232, z: -4.958 } },
+    { name: 'contact_main_L', kind: 'main', position: { x: -1.444, y: -2.232, z: 1.13 } },
+    { name: 'contact_main_R', kind: 'main', position: { x: 1.444, y: -2.232, z: 1.13 } },
   ],
   structure: {
-    tail: { z: 10.05, strikeDeg: 15 },        // stabilator's trailing edge at the root
-    nose: { z: -12.97, height: 2.27 },        // tip of the boom
-    belly: { z: 0, height: 1.37 },
-    wingtip: { x: 7.054, z: 3.4, height: 2.33 },
-    top: { z: 5.9, height: 5.25 },
+    tail: { z: 9.55, strikeDeg: 15 },        // stabilator's trailing edge at the root
+    nose: { z: -12.32, height: 2.16 },        // tip of the boom
+    belly: { z: 0, height: 1.3 },
+    wingtip: { x: 6.7, z: 3.23, height: 2.21 },
+    top: { z: 5.6, height: 4.99 },
     maxTouchdownBank: 25,
   },
 
@@ -107,7 +108,7 @@ export default {
   fcs: {
     law: 'fighter',
     nMax: 9, nMin: -3.5, nMaxFlaps: 5, nMinFlaps: -1,
-    // hands off it comes back to 22 deg: from there the dry engines still accelerate it
+    // hands off it comes back to 23 deg (alphaLimit - alphaHoldMargin): from there the dry engines still accelerate it
     alphaLimit: 38, alphaMin: -10, alphaHoldMargin: 15,
     alphaCapMargin: 4,
     Ka: 2.0, KaBoost: 2.2, Kq: 7, Kg: 0.8, qMax: 0.65, pitchExpo: 0.6,

@@ -4,14 +4,15 @@ This is an original, flight-only game model. The exterior was drawn from public 
 
 ## Measurements
 
-Seven photographs of the TRT gallery (second flight) were solved together as cameras round one aircraft: position, direction and focal length of each, and the place of every landmark seen in at least two of them. The published span and length set the scale. Points kept out of the solution land 1 to 10 pixels from where the photographs show them (images 1200 pixels wide). The hull, the flying surfaces, the intakes and the gear in `form.mjs` and `gear.mjs` go through these points; the paint in `skin.mjs` was read off the same photographs after unwrapping them onto the model. Wheels on the ground, metres:
+Seven photographs of the TRT gallery (second flight) were solved together as cameras round one aircraft: position, direction and focal length of each, and the place of every landmark seen in at least two of them. The published span sets the scale; `form.mjs` and its neighbours keep the units of the solution, and `resize` in `fit.mjs` brings the finished parts, pilot included, to 13.4 m. Points kept out of the solution land 1 to 10 pixels from where the photographs show them (images 1200 pixels wide). The hull, the flying surfaces, the intakes and the gear in `form.mjs` and `gear.mjs` go through these points; the paint in `skin.mjs` was read off the same photographs after unwrapping them onto the model. Wheels on the ground, metres:
 
-| | model | published |
+| | model | [published](https://www.tusas.com/en/products/aircraft/indigenous-development/tf) |
 |---|---|---|
-| span | 14.11 | 14 |
-| length, nose cone to nozzles / with the prototype's air data boom | 21.6 / 23.0 | 21 |
-| height over the fins | 5.25 | 6 |
-| wheelbase / track | 6.41 / 3.04 | – |
+| span | 13.4 | 13.4 |
+| length, nose cone to tail / with the prototype's air data boom | 20.5 / 21.9 | 20.3 |
+| height over the fins | 4.99 | 5 |
+| wing, its edges drawn on to the centre line | 69 m² | 71.6 m² |
+| wheelbase / track | 6.09 / 2.89 | – |
 
 Not published, so estimated: the inside of the wheel wells, the doors' hinge lines, the nozzle's travel (from the F110 family), the control surfaces' angles, and in `src/aircraft/kaan/spec.js` everything marked "est.".
 

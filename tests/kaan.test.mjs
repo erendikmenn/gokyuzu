@@ -21,7 +21,7 @@ assert.ok(HAS_PLANFORM(id));
 assert.ok(Object.values(model.displays).every(type => Object.hasOwn(DISPLAY_SPECS, type)));
 
 const scene = new Group();
-for (const { name, position } of [...spec.contacts, { name: 'eye_pilot', position: { x: 0, y: 1.105, z: -6.69 } }]) {
+for (const { name, position } of [...spec.contacts, { name: 'eye_pilot', position: { x: 0, y: 1.0496, z: -6.3543 } }]) {
   const marker = new Group();
   marker.name = name;
   marker.position.copy(position);
@@ -68,7 +68,7 @@ if ([body, lod, cabin].some(f => fs.existsSync(f))) {
         for (const s of ['L', 'R']) {
           const [x, y, z] = sleeves['sleeve_' + s];
           const [wx, wy, wz] = sleeves['wrist_' + s];
-          assert.ok(Math.hypot(x - wx, y - wy, z - wz - .314) < 1e-5, 'rest sleeve meets grip ' + s);
+          assert.ok(Math.hypot(x - wx, y - wy, z - wz - .314 * 13.4 / 14.108) < 1e-5, 'rest sleeve meets grip ' + s);
           const grip = glb.nodes.find(n => n.name === (s === 'L' ? 'cockpit_throttle' : 'cockpit_stick'));
           assert.ok(grip.children?.some(i => glb.nodes[i].name === 'wrist_' + s), 'wrist moves with its grip');
         }

@@ -377,7 +377,7 @@ const BASE_HASHES = {
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
   // NF-5A (JS = WASM), re-recorded with the main gear 0.65 m aft and the tail point at the nozzle lip (tests/nf5-tail.test.mjs)
   'nf5 ground': '304618aed13d', 'nf5 air': '02ab755bd98d',
-  'kaan ground': '51acd0b5c324', 'kaan air': 'f2a1109ddde2',
+  'kaan ground': '07f6177363c0', 'kaan air': 'eee08073962b',
   // F-35 ground re-recorded with the gear at the published height (contacts 0.17 m higher)
   'f35 ground': 'b6ed716f2537', 'f35 air': '94e53f00632d',
 };

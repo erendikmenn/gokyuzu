@@ -24,11 +24,11 @@ export function createRig(scene) {
   });
   return createAirshowRig(scene, {
     id: spec.id,
-    bounds: { length, span, height, radius: 12.6 },
-    mainRadius: .43, noseRadius: .32,
+    bounds: { length, span, height, radius: 12 },
+    mainRadius: .408, noseRadius: .304,
     gear: { nose: 1.52, main: 1.75, noseDoor: 1.75, mainDoor: 1.85, shut: true },
-    // Exit radius .41 m at full dry thrust, .55 m with afterburner (estimate from the F110 family).
-    nozzle: { radius: .55, open: .142, flap: .81, throat: .44, depth: .62 },
+    // Exit radius .39 m at full dry thrust, .52 m with afterburner (estimate from the F110 family).
+    nozzle: { radius: .522, open: .135, flap: .769, throat: .418, depth: .589 },
     axes: {
       ctl_lef_L: [1, 0, -.856], ctl_lef_R: [1, 0, .856],
       ctl_flaperon_L: [1, 0, .203], ctl_flaperon_R: [1, 0, -.203],
