@@ -79,7 +79,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
   /** Ahead of the player on his own heading, a little above him, on a straight leg of the map. */
   function position() {
     const p = flight.position, w = flight.velocity, speed = Math.hypot(w.x, w.z), track = speed > 30 ? Math.atan2(w.x, -w.z) : flight.heading * Math.PI / 180;
-    const s = placeTanker({ x: p.x, z: p.z, track, lead: clamp(3800 + (speed - 190) * 14, 3400, 9000) }, box);
+    const s = placeTanker({ x: p.x, z: p.z, track, lead: clamp(5200 + (speed - 190) * 14, 5000, 10000) }, box);      // (5 to 10 km: it was up here already)
     let top = 0;
     for (let d = 0; d < 30000; d += 1000) { const g = state.world.getGroundHeight(s.x + Math.sin(s.heading) * d, s.z - Math.cos(s.heading) * d); if (g > top) top = g; }
     s.altitude = clamp(Math.max(p.y + 150, top + 1500, 3000), 0, 8500);

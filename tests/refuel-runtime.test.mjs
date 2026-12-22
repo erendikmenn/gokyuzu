@@ -85,7 +85,7 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   console.log(`${id}${worker ? ' in a worker' : ''}: contact ${contact.toFixed(0)} s, over ${done.toFixed(0)} s, homeward ${released.toFixed(0)} s, largest step off its own velocity ${(jump * 1000).toFixed(2)} mm`);
 }
 { // ---- a hand on the stick takes over, the button gives it back; resting noise does not
-  const g = await game(), { r, input, m } = g; await g.call();
+  const g = await game(), { r, input, m } = g; await g.call(); assert.ok(r.trip.range > 4900 && r.trip.range < 10100, `${r.trip.range} m ahead`);
   for (let i = 0; i < 200; i++) { input.state.roll = Math.sin(i) * 0.1; g.frame(); } assert.ok(r.trip.assisted);
   input.state.roll = 0.6; g.frame(); assert.ok(!r.trip.assisted && m.assist.on, 'stick'); input.state.roll = 0;
   r.swap(); assert.ok(r.trip.assisted && !m.assist.on);
