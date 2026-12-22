@@ -66,8 +66,13 @@ def build(aircraft, source):
     bpy.ops.import_scene.gltf(filepath=str(source))
     # Open the doors as far as the game does (`gear` and `axes` in the model.js of each
     # aircraft). glTF (x, y, z) maps to Blender (x, -z, y).
+    # The KAAN's doors are shut again once the legs are down, without the covers of the leg slots.
+    slots = bpy.data.objects.get('gear_slots')
+    if slots:
+        for part in (slots, *slots.children_recursive):
+            part.hide_render = True
     rise = .075 if aircraft == 'f35' else 0
-    for side, sign in [('L', -1), ('R', 1)]:
+    for side, sign in [] if slots else [('L', -1), ('R', 1)]:
         for group, travel, slope in [('nose', 1.75, rise), ('main', 1.85, 0)]:
             part = bpy.data.objects['gear_door_' + group + '_' + side]
             part.rotation_mode = 'QUATERNION'
