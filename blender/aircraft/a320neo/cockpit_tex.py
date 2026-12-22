@@ -20,7 +20,9 @@ from scipy import ndimage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.append(os.path.join(HERE, '..', '..', 'common'))
 import cockpit_layout as CL  # noqa: E402
+from cloth import cloth  # noqa: E402
 
 OUT = os.environ.get('GOKYUZU_TEX_OUT') or os.path.join(HERE, 'build', 'tex')
 os.makedirs(OUT, exist_ok=True)
@@ -540,12 +542,62 @@ def paint_line(p, it):
     p.d.line(pts, fill=C(it['colour']), width=p.L(it['width']), joint='curve')
 
 
-PAINTERS = dict(plate=paint_plate, title=paint_title, pb=paint_pb, key=paint_key, knob=paint_knob, tog=paint_tog,
+def paint_jack(p, it):
+    x, y, r = it['x'], it['y'], it['r']
+    p.text(x, y + r + .0072, it['label'].replace(' ', '\n') if len(it['label']) > 5 else it['label'], .0036, CL.WHITE, emit=0.05)
+    for k, fill in ((1.35, (27, 31, 36)), (1.18, (150, 154, 156)), (.92, (84, 88, 92)), (.62, (8, 9, 10))):
+        p.d.ellipse(p.box(x - r * k, y - r * k, 2 * r * k, 2 * r * k), fill=fill)
+    p.d.arc(p.box(x - r * 1.1, y - r * 1.1, 2.2 * r, 2.2 * r), 170, 300, fill=(226, 226, 220), width=p.L(.0008))
+    p.raise_circle(x, y, r * 1.2)
+
+
+def paint_mask(p, it):
+    """Release flap of the crew oxygen mask: orange, squeeze marks at both ends."""
+    x, y, w, h = it['x'], it['y'], it['w'], it['h']
+    p.d.rounded_rectangle(p.box(x - .002, y - .002, w + .004, h + .004), radius=p.L(.004), fill=(24, 27, 31))
+    p.d.rounded_rectangle(p.box(x, y, w, h), radius=p.L(.003), fill=(58, 63, 69))
+    p.d.rounded_rectangle(p.box(x + .006, y + .006, w - .012, h * .50), radius=p.L(.002), fill=(206, 98, 28))
+    p.text(x + w / 2, y + .006 + h * .15, 'CREW OXYGEN', .0070, (24, 20, 17), spec=F_DIN, fit=w * .78)
+    p.text(x + w / 2, y + .006 + h * .35, 'SQUEEZE AND PULL', .0046, (24, 20, 17), fit=w * .78)
+    for sx in (x + .010, x + w - .034):
+        for k in range(5):
+            u = sx + k * .0060
+            p.d.line([p.P(u, y + h - .007), p.P(u, y + h - .0165)], fill=(20, 22, 25), width=p.L(.0024))
+            p.d.line([p.P(u + .0016, y + h - .007), p.P(u + .0016, y + h - .0165)], fill=(116, 122, 128), width=p.L(.0006))
+    p.text(x + w / 2, y + h - .0118, '100 %', .0050, CL.WHITE, emit=.05)
+
+
+def paint_efb(p, it):
+    """Start page of the pilots' tablet: names of its sections only, nothing that would have to follow the flight."""
+    x, y, w, h = it['x'], it['y'], it['w'], it['h']
+    both = lambda f: (f(p.d, 1.0), f(p.de, .52))
+    tint = lambda c, k: tuple(int(v * k) for v in c)
+    both(lambda d, k: d.rectangle(p.box(x, y, w, h), fill=tint((22, 30, 42), k)))
+    both(lambda d, k: d.rectangle(p.box(x, y, w, .017), fill=tint((38, 74, 112), k)))
+    p.text(x + .006, y + .0087, 'FLIGHT BAG', .0062, (238, 242, 246), anchor='lm', emit=.75, spec=F_DIN)
+    p.text(x + w - .006, y + .0087, 'CAPT' if it['page'] == 'capt' else 'F/O', .0056, (168, 206, 240), anchor='rm', emit=.75, spec=F_DIN)
+    tiles = (('CHARTS', (52, 128, 172)), ('PERFORMANCE', (62, 140, 98)), ('WEATHER', (76, 104, 172)),
+             ('CHECKLISTS', (176, 122, 48)), ('MANUALS', (120, 100, 158)), ('NOTES', (92, 104, 116)))
+    tw, th = (w - .030) / 3, (h - .017 - .026) / 2
+    for i, (name, col) in enumerate(tiles):
+        tx, ty = x + .0075 + (i % 3) * (tw + .0075), y + .0245 + (i // 3) * (th + .0075)
+        both(lambda d, k: d.rounded_rectangle(p.box(tx, ty, tw, th), radius=p.L(.003), fill=tint((35, 46, 61), k), outline=tint((70, 88, 108), k), width=p.L(.0006)))
+        cx, cy, q = tx + tw / 2, ty + th * .40, .0115
+        both(lambda d, k: d.rounded_rectangle(p.box(cx - q, cy - q, 2 * q, 2 * q), radius=p.L(.0035), fill=tint(col, k)))
+        lines = {0: [((-.6, .5), (-.2, -.5)), ((-.2, -.5), (.2, .3)), ((.2, .3), (.6, -.6))], 1: [((-.55, .5), (-.55, 0)), ((-.05, .5), (-.05, -.35)), ((.45, .5), (.45, -.6))],
+                 2: [((-.55, .1), (.55, .1)), ((-.35, -.3), (.35, -.3)), ((-.35, .5), (.35, .5))], 3: [((-.5, .05), (-.15, .45)), ((-.15, .45), (.55, -.5))],
+                 4: [((-.45, -.5), (.45, -.5)), ((-.45, 0), (.45, 0)), ((-.45, .5), (.45, .5))], 5: [((-.45, .5), (.35, -.4)), ((-.45, .5), (.1, .5))]}[i]
+        for a, b in lines:
+            both(lambda d, k: d.line([p.P(cx + a[0] * q, cy + a[1] * q), p.P(cx + b[0] * q, cy + b[1] * q)], fill=tint((240, 244, 246), k), width=p.L(.0015)))
+        p.text(cx, ty + th - .0095, name, .0044, (222, 228, 234), emit=.7, fit=tw * .9)
+
+
+PAINTERS = dict(jack=paint_jack, mask=paint_mask, efb=paint_efb, plate=paint_plate, title=paint_title, pb=paint_pb, key=paint_key, knob=paint_knob, tog=paint_tog,
                 lcd=paint_lcd, bezel=paint_bezel, screen=paint_screen, live=paint_live, ann=paint_ann, sq=paint_sq, placard=paint_placard,
                 grille=paint_grille, clock=paint_clock, gauge=paint_gauge, slot=paint_slot, arrow=paint_arrow,
                 mcdu=paint_mcdu, dcdu=paint_dcdu, quadrant=paint_quadrant_hint, master=paint_master,
                 parkbrk=paint_parkbrk, rect=paint_rect, text=paint_text, line=paint_line)
-ORDER = {'rect': 0, 'plate': 1, 'quadrant': 1, 'line': 2}
+ORDER = {'rect': 0, 'efb': 0, 'plate': 1, 'quadrant': 1, 'line': 2}
 
 
 # p.key used by the DCDU painter (keys painted flat)
@@ -762,7 +814,7 @@ def swatch_texture(n):
 def swatch(kind, size=512, seed=0):
     rng = np.random.default_rng(seed)
     if kind == 'fabric':           # seat fabric: dark blue-grey woven
-        base = np.array([70, 80, 98], np.float32)
+        base = np.array([66, 71, 80], np.float32)
         n = ndimage.gaussian_filter(rng.random((size, size)), 0.8)
         yy, xx = np.mgrid[0:size, 0:size]
         weave = 0.5 + 0.5 * np.sin(xx * 1.3) * np.sin(yy * 1.3)
@@ -787,6 +839,7 @@ def swatch(kind, size=512, seed=0):
 
 
 def main():
+    cloth().save(os.path.join(OUT, 'ck_cloth.png'))
     panels = CL.all_panels()
     regs = CL.regions()
     atl = {a: Image.new('RGB', (CL.ATLAS, CL.ATLAS), (70, 80, 94)) for a in 'AB'}

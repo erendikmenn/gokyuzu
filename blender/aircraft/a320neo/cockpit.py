@@ -31,6 +31,7 @@ import geo
 import layout as LY
 import cockpit_layout as CL
 import cockpit_trim as CT
+import cockpit_fit as CF
 import cockpit_controls as CC
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -51,8 +52,8 @@ def materials():
                            emission=(1, 1, 1), emission_strength=1.0, emission_tex=_img(f'ck_emit{a}.png'))
     m['screen'] = P('ck_screen', color=(0.004, 0.005, 0.006), roughness=0.06)
     m['lining'] = P('ck_lining', color=(0.36, 0.37, 0.37), roughness=0.85, tex=_img('ck_lining.jpg'))
-    m['lining_dk'] = P('ck_lining_dk', color=(0.150, 0.172, 0.200), roughness=0.8)
-    m['bluegrey'] = P('ck_bluegrey', color=(0.165, 0.195, 0.23), roughness=0.6)
+    m['lining_dk'] = P('ck_lining_dk', color=(0.205, 0.212, 0.218), roughness=0.8)
+    m['bluegrey'] = P('ck_bluegrey', color=(0.150, 0.171, 0.194), roughness=0.6)
     m['dark'] = P('ck_dark', color=(0.030, 0.033, 0.038), roughness=0.55)
     m['frame'] = P('ck_frame', color=(0.06, 0.065, 0.07), roughness=0.5)
     m['glare'] = P('ck_glare', color=(0.016, 0.017, 0.019), roughness=0.9)
@@ -216,7 +217,8 @@ def panel_base(pn, acc, atlas):
         acc.poly([fr.p(*p) for p in uv], [auv(name, *p) for p in uv], want=fr.N)
 
 
-def panel_rim(pn, acc, atlas, depth=0.03):
+def panel_rim(pn, acc, atlas):
+    depth = pn.get('rim', 0.03)
     fr, W, H = pn['frame'], pn['w'], pn['h']
     su = swatch_uv(atlas, SW_PANEL)
     c = fr.p(W / 2, H / 2, -depth / 2)
@@ -285,6 +287,12 @@ def panel_items(pn, acc, small, atlas):
             turned(small['frame'], fr, it['x'], it['y'],
                    [(r + .002, 0), (r + .001, lip), (r - .002, lip), (r - .003, .001)],
                    swatch_uv(atlas, SW_BEZEL), n=28, cap=False)
+        elif k == 'jack':
+            r = it['r']
+            turned(small['knob_lt'], fr, it['x'], it['y'], [(r * 1.2, 0), (r * 1.1, .0035), (r * .72, .0035), (r * .66, .0005)],
+                   swatch_uv(atlas, SW_BEZEL), n=12, cap=False)
+        elif k == 'mask':
+            prism(acc, fr, name, it['x'], it['y'], it['w'], it['h'], 0.0, 0.009, SW_BEZEL, inset=0.002, atlas=atlas)
         elif k == 'master':
             master_switch(fr, it, small)
         elif k == 'parkbrk':
@@ -1100,6 +1108,7 @@ def build(col, mats_ext):
     CT.brow(trim)
     for side in (-1, 1):
         CT.side_trim(trim, side)
+    CF.fittings(trim, lining_pts, LINING_OFF, PANELS)
     root['parkedWipers'] = True
     # lever angles of the painted marks (degrees, positive = aft; the levers are modelled upright): the game sets the levers by them
     root['thrustLever'] = [CL.tla_angle(CL.TLA[k]) for k in ('full', 'rev', 'idle', 'cl', 'mct', 'toga')]

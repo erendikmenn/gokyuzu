@@ -61,8 +61,15 @@ def export_deck(grp, out, cb):
     bpy.context.view_layer.update()
     if grp.get('baked'):
         solid = [o for o in interior.children_recursive if o.type == 'MESH' and o.name.startswith(('ck_shell', 'ck_panels', 'ck_switches'))] + mate
-        for o, keep in cb.seen_faces(mate, solid).items():
-            cb.drop_faces(o, ~keep)
+        captain = [o for o in interior.children_recursive if o.name == 'crew_body']
+        for objs, ring in ((mate, False), (captain, True)):      # (the captain's own back and lap: a wider margin, the camera is close)
+            for o, keep in cb.seen_faces(objs, solid + captain, ring=ring).items():
+                cb.drop_faces(o, ~keep)
+        parts = [o for o in interior.children_recursive if o.type == 'MESH' and not o.name.startswith(('ck_visor', 'screen_'))]
+        worn = lambda o: o.data.materials and o.data.materials[0].name.split('.')[0] in ('ck_controls', 'ck_grips')
+        cb.vertex_shade([o for o in parts if worn(o)], parts)
+        cb.vertex_shade([o for o in parts if o.data.materials and o.data.materials[0].name.startswith('crew')], parts, reach=.10, floor=.30, grain=.04)
+        log('corner shade')
     log('crew', sum(geo.tri_count(o) for o in interior.children_recursive if o.type == 'MESH' and o.data.materials and o.data.materials[0].name.startswith('crew')), 'tris')
     objs = [interior] + list(interior.children_recursive)
     path = os.path.join(out, 'a320neo_cockpit.glb')
