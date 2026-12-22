@@ -27,6 +27,7 @@ ROOT = os.path.join(HERE, '..', '..')
 CACHE = os.path.join(ROOT, 'data', 'sf', 'cache')
 X0, Z0, X1, Z1, STEP = -7000, -21900, 400, -14500, 3
 SKIP = {'Pier 39'}            # its own landmark (blender/landmarks/sites.py)
+RED = {288387751, 288387752, 288387753}                  # Fort Mason's piers: red roofs
 OTHER = {'Palace of Fine Arts', 'Center Anchorage', 'San Francisco Ferry Building'}      # stand in water, are no sheds
 TINTS = [(0.86, 0.82, 0.72), (0.8, 0.8, 0.78), (0.9, 0.86, 0.76), (0.76, 0.78, 0.78)]
 
@@ -81,6 +82,8 @@ def main(dump):
             q = Polygon([(c.x + u[0] * s * (l / 2 - 9) + v[0] * k * w * 0.13, c.y + u[1] * s * (l / 2 - 9) + v[1] * k * w * 0.13) for s, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
             if g.buffer(1).contains(q):
                 parts.append(dict(r=ring(q), z0=h - 0.2, z1=round(h + 2.6, 1), s='industrial_metal', t=(0.62, 0.64, 0.65)))
+        if oid in RED:
+            parts = parts[:1] + [dict(r=ring(g.buffer(-0.8)), z0=h - 0.3, z1=h + 0.4, s='roof_metal', t=(0.78, 0.33, 0.2))] + [dict(q, s='roof_metal', t=(0.78, 0.33, 0.2)) for q in parts[1:]]
         out.append(dict(id=f'shed_{oid}', name=tags.get('name', ''), x=cx, z=cz, h=h, rm=[[b['x'], b['z'], b['h']] for b in old], parts=parts))
     dst = os.path.join(HERE, 'city_sheds_sf.json')
     with open(dst + '.new', 'w') as f:

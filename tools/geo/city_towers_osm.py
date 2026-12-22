@@ -149,7 +149,7 @@ def table():
     T('1200_lakeshore', "1200 Lakeshore Apartments", 10136, -20019, 99, 'grid_precast', (0.96, 0.95, 0.92)),
     T('1800_harrison', "1800 Harrison Building", 9517, -20795, 102, 'grid_precast', (0.9, 0.88, 0.84)),
     T('harris_building', "Elihu M. Harris State Office Building", 8778, -20872, 100, 'grid_precast', (0.94, 0.86, 0.74)),
-    T('pacific_park_plaza', "Pacific Park Plaza", 6746, -24799, 95, 'ribbon_light', (0.94, 0.89, 0.81)),
+    T('pacific_park_plaza', "Pacific Park Plaza", 6746, -24799, 95, 'piers_light', (0.94, 0.89, 0.81)),
     T('pandora', "Pandora", 9443, -21298, 90, 'glass_res', (1, 1, 1)),
     T('1330_broadway', "1330 Broadway Building", 9026, -20583, 91, 'grid_precast', (0.9, 0.9, 0.88)),
     T('1950_franklin', "1950 Franklin", 9350, -21021, 85, 'grid_precast', (0.84, 0.8, 0.74)),
