@@ -4,7 +4,8 @@
 // rest quaternion. Signs: positive rotation about local +X moves a trailing edge DOWN (surfaces aft of the hinge).
 import * as THREE from 'three';
 import { singlePassFlatGlass } from '../glass.js';
-import { stowedParts, matName } from '../stowed.js';
+import { stowedParts } from '../stowed.js';
+import { gearLinks } from './gear-links.js';
 import { rigidShadowProxies, webglHost } from '../../core/shadow-proxy.js';
 import { livingCockpit } from './cockpit.js';
 import spec from './spec.js';
@@ -318,7 +319,7 @@ export function createRig(gltfScene) {
     canopy: anim('canopy'),
   };
   const legs = ['gear_nose', 'gear_main_L', 'gear_main_R'].map(anim).filter(Boolean);
-  const braces = ['gear_brace_L', 'gear_brace_R'].map((n) => nodes[n]).filter(Boolean);   // fixed braces: hidden in transit
+  const links = gearLinks(nodes);           // folding braces and the nose strut, driven by the legs
   const twists = ['gear_nose_twist', 'gear_main_L_twist', 'gear_main_R_twist'].map(anim);
   const doors = [];
   for (const n of Object.keys(nodes)) if (n.startsWith('gear_door_')) doors.push(anim(n));
@@ -329,12 +330,10 @@ export function createRig(gltfScene) {
   ].filter((w) => w.a);
   const petals = [];
   for (const n of Object.keys(nodes)) if (n.startsWith('nozzle_petal_')) petals.push(anim(n));
-  // hidden while nothing outside can see them (../stowed.js): the retracted legs, wheels and pistons behind the shut doors
-  // (not the main legs' outer strut: it shows between the doors), and the well lining on the inside of the shut main doors
-  // (shut with the gear down too)
-  const bayGear = stowedParts(gltfScene, ['gear_nose', 'gear_main_L', 'gear_main_R'],
-    (m, leg) => !(leg !== 'gear_nose' && m.parent && m.parent.name === leg && matName(m) === 'gear_strut'));
-  const doorLining = stowedParts(gltfScene, ['gear_door_main_L', 'gear_door_main_R'], (m) => matName(m) === 'gear_well');
+  // hidden while nothing outside can see them (../stowed.js): the retracted legs, wheels and links behind the shut doors, the
+  // wells and the inside of the doors (tools/assets/f16/gear.mjs: the doors close the whole opening)
+  const bayGear = stowedParts(gltfScene, ['gear_nose', 'gear_main_L', 'gear_main_R', ...links.nodes.map((n) => n.name)]);
+  const doorLining = stowedParts(gltfScene, ['bay_wells', 'lining_main_L', 'lining_main_R', 'lining_nose']);
 
   // ---- eye, contacts, bounds
   const wpos = (n) => { const o = nodes[n]; return o ? o.getWorldPosition(new THREE.Vector3()) : null; };
@@ -460,7 +459,7 @@ export function createRig(gltfScene) {
     const g = clamp(v.gear ?? 1, 0, 1);
     const retract = 1 - smooth(0.15, 0.85, g);
     for (const a of legs) setRot(a, (a.data.retract_angle ?? 0) * retract);
-    for (const b of braces) b.visible = retract < 0.02;
+    links.update();
     const comp = v.gearCompression || null;
     const steer = clamp(v.steer ?? 0, -1.3, 1.3) * (1 - retract);      // nose-wheel angle (rad, + = right)
     for (let i = 0; i < twists.length; i++) {
@@ -584,8 +583,8 @@ export function createRig(gltfScene) {
   // meshes' shadow flags (src/app/main.js setupShadows → rig.shadowProxies(); once, none while shadows are off)
   let shadowProxies = null;
   if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
-    const moving = new Set([...Object.values(S), ...legs, ...twists, ...doors, ...wheels.map((w) => w.a), ...petals].filter(Boolean).map((a) => a.node));
-    // (meshes hidden one by one: braces, stowed gear, door linings, need no group of their own: a group stands down while
+    const moving = new Set([...Object.values(S), ...legs, ...twists, ...doors, ...wheels.map((w) => w.a), ...petals].filter(Boolean).map((a) => a.node).concat(links.nodes));
+    // (meshes hidden one by one: stowed gear, wells, door linings, need no group of their own: a group stands down while
     // one of its meshes is hidden)
     const toggles = new Set([nodes.pilot, nodes.pilot_helmet, interior, interiorLite, nodes.interior_lod].filter(Boolean));   // (interior: the live one, the cockpit's own once attached)
     const made = rigidShadowProxies(gltfScene, { moving, toggles });

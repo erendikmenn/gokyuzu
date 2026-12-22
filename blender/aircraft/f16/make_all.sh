@@ -25,7 +25,8 @@ eval $B -b -P blender/aircraft/f16/build.py -- --export --lod
 # liveries/f16/<name>.py (outside git, blender/common/brand.py; skipped with GOKYUZU_BRAND=off): base colour on the same
 # atlas -> a livery package GLB + assets/aircraft/f16/liveries.json (src/aircraft/livery.js); KTX2 / phone copy:
 # node tools/assets/textures.mjs afterwards, like every export.
-# Then node tools/assets/f16/cockpit-crew.mjs: cuts the controls out of ck_main and adds the pilot (hands, legs) to both cockpits.
+# Then node tools/assets/f16/cockpit-crew.mjs: cuts the controls out of ck_main and adds the pilot (hands, legs) to both cockpits,
+# and node tools/assets/f16/gear.mjs: the detailed landing gear, wells and doors in f16.glb and its phone copy.
 rm -f assets/aircraft/f16/liveries.json
 for L in $($PY blender/common/brand.py liveries f16); do
   $PY blender/aircraft/f16/textures.py --livery $L
