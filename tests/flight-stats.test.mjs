@@ -34,6 +34,9 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
   check('smoke: smk 0 until switched on, then 1; end carries lv / fu and the summary', before.smk === 0 && l.smk === 1 && e.smk === 1 && e.lv === 'soloturk' && e.fs === 3);
   check('cockpit share: 10 of 40 s → 25 %', Math.abs(l.ck - 25) <= 1, l.ck);
   check('unlimited fuel: never fo', !('fo' in S.fields('crash')));
+  const P = createFlightStats();
+  P.start({ livery: '50yil', fuel: 'real', flares: 'limited', smoke: false });
+  check('a paint without smoke (F-4E 2020): its id on fly and end, no smk', P.fields('fly').lv === '50yil' && P.fields('end').lv === '50yil' && !('smk' in P.fields('land')));
   check('takeoff / ffc: no flight fields (fields() of other types are empty)', Object.keys(S.fields('takeoff')).length === 0);
 }
 

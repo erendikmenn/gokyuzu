@@ -1,6 +1,6 @@
 # Gökyüzü deneme sürümü
 
-Bu dalda Türkiye haritası, KAAN, F-35A, tek oyunculu Dogfight ve özel uçuş odaları bulunuyor. Herkese açık sürümle aynı özellikleri içermeyebilir. Menüdeki sekiz uçak F-16C, F-22A, NF-5A, KAAN, F-35A, A320neo, 737-800 ve UH-60M.
+Bu dalda Türkiye haritası, KAAN, F-35A, tek oyunculu Dogfight ve özel uçuş odaları bulunuyor. Herkese açık sürümle aynı özellikleri içermeyebilir. Menüdeki dokuz uçak F-16C, F-22A, NF-5A, KAAN, F-35A, F-4E 2020, A320neo, 737-800 ve UH-60M.
 
 ## Şehirlerarası uçuş
 
@@ -16,7 +16,7 @@ Bu dalda Türkiye haritası, KAAN, F-35A, tek oyunculu Dogfight ve özel uçuş 
 
 ## GÖK-01
 
-Serbest uçuşta F-16, F-22, F-35 veya KAAN seçip yüksel. **F2** ya da telefonda **İKMAL** ile GÖK-01 çağrılır. Aynı düğme ikmali bitirir. Bir görev takip ediyorsan önce onu bitir veya takibi bırak. NF-5'te bom yuvası olmadığı için bu uçak yakıt alamaz.
+Serbest uçuşta F-16, F-22, F-35, F-4 veya KAAN seçip yüksel. **F2** ya da telefonda **İKMAL** ile GÖK-01 çağrılır. Aynı düğme ikmali bitirir. Bir görev takip ediyorsan önce onu bitir veya takibi bırak. NF-5'te bom yuvası olmadığı için bu uçak yakıt alamaz.
 
 GÖK-01 bir KC-135R tankeridir ve kendi uçuşunu yapar: birkaç kilometre ileride, 310 knot hızla, düz bir hatta uçar. Hızını sana göre değiştirmez, onun hızına sen uyarsın. Dönmesi gerekirse 10 saniye önceden haber verir ve en çok 25° yatar. Harita ve küçük göstergedeki uçak simgesi onu gösterir.
 

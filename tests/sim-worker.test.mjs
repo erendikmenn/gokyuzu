@@ -380,6 +380,8 @@ const BASE_HASHES = {
   'kaan ground': '2bfb8a6bed96', 'kaan air': '54028b844824',
   // F-35 ground re-recorded with the gear at the published height (contacts 0.17 m higher)
   'f35 ground': 'b6ed716f2537', 'f35 air': '94e53f00632d',
+  // F-4E 2020: with the gear and structure points of the data sheet; to re-record when the model's replace them
+  'f4 ground': '6fe3432b92a2', 'f4 air': '52f9141d1812',
 };
 // the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; the fixed-wing ones
 // re-recorded with the autopilot's energy management; the route flight, A/THR off, climbs without waiting for the route's

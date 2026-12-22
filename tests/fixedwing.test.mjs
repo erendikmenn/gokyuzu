@@ -11,7 +11,7 @@ import { makeWeather, normalizeWeather, weatherAdvance } from '../src/flight/wea
 
 const KT = 0.514444, FT = 0.3048, FPM = FT / 60, DEG = 180 / Math.PI, RAD = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const ALL = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'kaan', 'f35'];
+const ALL = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'kaan', 'f35', 'f4'];
 const only = process.argv.slice(2).filter((a) => ALL.includes(a));
 const IDS = only.length ? only : ALL;
 const SPECS = {};
@@ -466,7 +466,7 @@ for (const id of IDS) {
   const spec = SPECS[id];
   const isF = fighter(id);
   const world = flatWorld();
-  const TGT = (spec.published && spec.published.test) || null;   // per-aircraft targets (NF-5); F-16 / F-22 below
+  const TGT = (spec.published && spec.published.test) || null;   // per-aircraft targets (NF-5, F-4); F-16 / F-22 below
 
   // ---------------------------------------------------------------------------------------------- 1 parked
   {
@@ -498,14 +498,16 @@ for (const id of IDS) {
     note(id, isF ? 'Spool idle → 95 % MIL thrust' : 'Spool idle → 95 % TOGA thrust', `${t95?.toFixed(1)} s`, isF ? '~3–4 s' : '~5–7 s');
     check(id, `Engine spool-up idle → 95 % thrust in ${range[0]}–${range[1]} s`, t95 != null && t95 >= range[0] && t95 <= range[1], `${t95?.toFixed(2)} s, N1 ${f.engines[0].n1.toFixed(3)}`);
     const staticT = f.pp.st.thrust / spec.engines;
-    check(id, 'Static max dry thrust per engine = spec', Math.abs(staticT - spec.engine.thrust) / spec.engine.thrust < 0.03, `${(staticT / 1000).toFixed(1)} kN`);
+    // (× the lapse table's static entry: 1, below it where the table carries the installation losses, F-4)
+    const dry0 = spec.engine.thrust * spec.engine.dry.v[0][0];
+    check(id, 'Static max dry thrust per engine = spec', Math.abs(staticT - dry0) / dry0 < 0.03, `${(staticT / 1000).toFixed(1)} kN`);
     if (isF) {
       inp.throttle = 1;
       let abEv = false; f.on('afterburner', (e) => { if (e.on) abEv = true; });
       fly(f, world, inp, 4);
       const tAB = f.pp.st.thrust / spec.engines;
       note(id, 'Max AB static thrust / engine', `${(tAB / 1000).toFixed(1)} kN`, `${(spec.engine.thrustAB / 1000).toFixed(0)} kN`);
-      check(id, 'Afterburner above the detent: full AB thrust + event', abEv && Math.abs(tAB - spec.engine.thrustAB) / spec.engine.thrustAB < 0.03 && f.engines[0].afterburner > 0.99,
+      check(id, 'Afterburner above the detent: full AB thrust + event', abEv && Math.abs(tAB - spec.engine.thrustAB * spec.engine.wet.v[0][0]) / spec.engine.thrustAB < 0.03 && f.engines[0].afterburner > 0.99,
         `${(tAB / 1000).toFixed(1)} kN, ab ${f.engines[0].afterburner.toFixed(2)}, nozzle ${f.engines[0].nozzle.toFixed(2)}`);
     }
   }
@@ -775,7 +777,7 @@ for (const id of IDS) {
       fly(fl, world, fi, 1, 1 / 60, (t, f, inp) => { inp.pitch = 1; if (t > 0.33) { lo = Math.min(lo, f.fcs.st.aCmd * DEG); stall0 = f.lp.alphaStall * DEG; } });
       check(id, 'Alternate flaps, 13 km, M0.95, full aft: the AoA command is the 25° limit (stall ≈ 28.8°, no cap below it)',
         Math.abs(lo - 25) < 1e-9, `min AoA command ${lo.toFixed(3)}°, stall ${stall0.toFixed(2)}°`);
-    } else if (id === 'nf5') {
+    } else if (spec.fcs.stallWarner) {
       // full aft over 1 s: stalls (no limiter), the warning comes first; 0.7 stick @300: the warning without the stall;
       // light turbulence at the edge: the warning does not chatter (hysteresis)
       const runs = [160, 250, 400].map((k) => ({ k, ...turn(1, k, 1) }));
@@ -889,7 +891,7 @@ for (const id of IDS) {
       const v = kt(minIas);
       // the clean figure has no source of its own: CLmax(clean) = the flaps-down CLmax − the full-flap ΔCLmax (spec.js)
       const ref = vsPub ?? pub['İNİŞ'] * Math.sqrt((spec.aero.CLmax + spec.flapDetents[spec.landingFlapIndex].dCLmax) / spec.aero.CLmax);
-      note(id, `Stall flaps ${label} (${(pub.mass / 1000).toFixed(1)} t, idle, 1 g)`, `${v.toFixed(0)} kt`, vsPub ? `${vsPub} kt [K5]` : `≈${ref.toFixed(0)} kt (derived)`);
+      note(id, `Stall flaps ${label} (${(pub.mass / 1000).toFixed(1)} t, idle, 1 g)`, `${v.toFixed(0)} kt`, vsPub ? `${vsPub} kt` : `≈${ref.toFixed(0)} kt (derived)`);
       check(id, `Flaps ${label}: 1 g stall speed 0.93–1.07 × ${ref.toFixed(0)} kt`, Number.isFinite(v) && v / ref > 0.93 && v / ref < 1.07 && !f.crashed, `min level ${v.toFixed(1)} kt, stall flag ${stallIas ? kt(stallIas).toFixed(1) : '—'} kt`);
     }
     // excess power with max AB, wings level at 1 g, at a given altitude / Mach
@@ -902,13 +904,14 @@ for (const id of IDS) {
     };
     const best = (alt, machs) => Math.max(...machs.map((M) => ps(alt, M)));
     const sl = best(300, [0.45, 0.55, 0.65, 0.75, 0.85, 0.95]);
-    note(id, 'Best sea-level climb (Ps, max AB, 6 t)', `${(sl / FPM).toFixed(0)} ft/min`, `${spec.published.climbRateFpm.toLocaleString('en')} ft/min [K9]`);
-    check(id, 'Best sea-level climb 24,000–34,000 ft/min', sl / FPM > 24000 && sl / FPM < 34000, `${(sl / FPM).toFixed(0)} fpm`);
+    note(id, `Best sea-level climb (Ps, max AB, ${(spec.mass.typical / 1000).toFixed(1)} t)`, `${(sl / FPM).toFixed(0)} ft/min`, `${spec.published.climbRateFpm.toLocaleString('en')} ft/min`);
+    const [c2, c3] = TGT.climb ?? [24000, 34000];
+    check(id, `Best sea-level climb ${c2.toLocaleString('en')}–${c3.toLocaleString('en')} ft/min`, sl / FPM > c2 && sl / FPM < c3, `${(sl / FPM).toFixed(0)} fpm`);
     const MS = [0.85, 0.95, 1.05, 1.2, 1.35];
     let lo = 11000, hi = 19000;
     for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (best(mid, MS) > 100 * FPM) lo = mid; else hi = mid; }
     const ceil = (lo + hi) / 2, [c0, c1] = spec.published.serviceCeiling;
-    note(id, 'Service ceiling (max AB, 100 ft/min)', `${ceil.toFixed(0)} m (${(ceil / FT).toFixed(0)} ft)`, `${c0}–${c1} m [K13][K9]`);
+    note(id, 'Service ceiling (max AB, 100 ft/min)', `${ceil.toFixed(0)} m (${(ceil / FT).toFixed(0)} ft)`, `${c0}–${c1} m`);
     check(id, `Service ceiling ${c0 - 300}–${c1 + 300} m`, ceil > c0 - 300 && ceil < c1 + 300, `${ceil.toFixed(0)} m`);
   }
 

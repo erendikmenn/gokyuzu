@@ -72,7 +72,7 @@ const hud = {
   },
 };
 
-const ink = '#e0dfcd', gold = '#e6b752', face = '#202424';
+export const ink = '#e0dfcd', gold = '#e6b752', face = '#202424';
 
 // Ranges and sweep angles follow cockpit_art.py. All movement below uses readFlight's kt, ft, ft/min and degrees.
 const scales = {
@@ -83,20 +83,21 @@ const scales = {
   alt: { low: 0, high: 10, start: 0, end: 360, step: 1, sub: 5, unit: 'FEET' },
 };
 
-function label(g, value, x, y, size) {
+export function label(g, value, x, y, size) {
   g.font = 'bold ' + size + 'px sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = ink;
   g.fillText(String(value), x, y);
 }
 
-function needle(g, angle, length, width) {
+export function needle(g, angle, length, width) {
   g.save(); g.rotate(angle * DEG);
   poly(g, [-width, 16, -width, -length * 0.62, 0, -length, width, -length * 0.62, width, 16]);
   g.fillStyle = ink; g.fill(); g.restore();
 }
 
-function graduatedDial(g, kind, value) {
-  const { low, high, start, end, step, sub, unit } = scales[kind];
+/** One dial, 100 units in radius. `table`: the scales by kind (the F-4E 2020 brings its own). */
+export function graduatedDial(g, kind, value, table = scales) {
+  const { low, high, start, end, step, sub, unit } = table[kind];
   const count = (high - low) / step * sub;
   g.strokeStyle = ink; g.lineWidth = 2.1; g.beginPath();
   for (let i = 0; i <= count; i++) {
@@ -126,7 +127,7 @@ function graduatedDial(g, kind, value) {
   circle(g, 0, 0, 8); g.fillStyle = '#515650'; g.fill();
 }
 
-function attitude(g, S) {
+export function attitude(g, S) {
   g.save(); circle(g, 0, 0, 100); g.clip();
   g.rotate(-S.roll * DEG);
   // The ball is drawn in an extended pitch coordinate (angles past +-90 are the far side of the sphere), so the
@@ -158,7 +159,7 @@ function attitude(g, S) {
   g.strokeStyle = gold; g.lineWidth = 5; g.stroke();
 }
 
-function compass(g, heading) {
+export function compass(g, heading) {
   g.save(); g.rotate(-heading * DEG);
   for (let d = 0; d < 360; d += 5) {
     const major = d % 30 === 0;
