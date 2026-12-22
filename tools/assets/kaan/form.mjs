@@ -234,7 +234,9 @@ function intake(a, part, side) {
   const deep = t => { const [x, y, z] = end(t); return [Math.max(.36, x - .2), Math.max(y, -.9), z + .05]; };
   wall('solid', '#1b2025', 10, 1, (u, v) => { const t = lerp(.4, 1, u); return mix(end(t), deep(t), v); }, [1, -.4, -6]);
   wall('solid', '#0b0e11', 1, 6, (u, v) => { const p = deep(lerp(.4, 1, v)); return [p[0], p[1], lerp(p[2], -6.2, u)]; }, [5, -.4, -6.6]);
-  wall('solid', '#14181c', 1, 1, (u, v) => [lerp(.36, .6, v), -.87, lerp(-6.95, -6.3, u)], [.5, 5, -6.6]);
+  wall('solid', '#14181c', 1, 1, (u, v) => [lerp(.36, .578, v), -.87, lerp(-6.95, -6.3, u)], [.5, 5, -6.6]);
+  // A lip under the seam where the raked end of the forebody meets the belly.
+  wall('solid', '#1b2025', 6, 1, (u, v) => { const [x, y, z] = end(lerp(.3, .52, u)); return [x * (1 - .02 * v), y + .014 * v, z + .04 * v]; }, [3, -4, -7]);
   // Closes the slot and the plate against the belly.
   wall('solid', '#59636c', 6, 1, (u, v) => {
     const z = lerp(-6.94, lip.foot, u), t = (z + 6.6) / (lip.foot + 6.6);
@@ -242,6 +244,13 @@ function intake(a, part, side) {
   }, [6, -.9, -6.6]);
   // Strake underside from its edge to the plate and the duct.
   const inside = straight3([[.78, .03, -7], plate.front[0], plate.back[0], [1.7, -.046, lip.top]]);
+  // The plate's far side and the slot's end, seen from ahead past the forebody.
+  const far = v => { const p = mix(...plate.front, v); return [p[0] - .03, p[1], p[2] + .02]; };
+  wall('solid', '#14181c', 1, 5, (u, v) => { const [x, y, z] = far(v); return [x, y, lerp(z, -6.2, u)]; }, [-5, -.4, -6.6]);
+  wall('solid', '#0b0e11', 1, 5, (u, v) => { const [x, y] = far(v); return [lerp(.3, x, u), y, -6.2]; }, [.6, -.4, -9]);
+  // The slot's ceiling, up to the plate and then to the duct's inner wall behind it.
+  const [bx, by, bz] = plate.back[0], ceiling = z => z < bz ? inside(z) : [bx - .008 * (z - bz), by - .016 * (z - bz), z];
+  wall('solid', '#14181c', 12, 1, (u, v) => { const [x, y, z] = ceiling(lerp(split, lip.top, u)); return [lerp(x, .6, v), y, z]; }, [.9, -5, -6.6]);      // same rows as the strake's
   wall('skin', '#fff', 12, 3, (u, v) => { const z = lerp(split, lip.top, u); return mix([width(z), chine(z), z], inside(z), v); }, [1.2, -6, -6.6],
     (u, v) => bodyUV(lerp(split, lip.top, u), 1 - .12 * v, side, true));
 
