@@ -2,7 +2,7 @@
 // cuffs are baked into the two grip pivots. No skeleton, skinning or separate
 // meshes for fingers. The face is always outside the first-person model.
 import { sides } from './form.mjs';
-import { top, tau } from './cockpit-kit.mjs';
+import { top, tau, reach, reached, onGrips } from './cockpit-kit.mjs';
 
 const suit = '#576753', shadow = '#39483e', binding = '#394037', edge = '#78836d';
 const belt = '#666650', dark = '#252d2b', metal = '#979681';
@@ -211,13 +211,16 @@ function sleeve(a, grip, wrist, s) {
     [1.141, .219, -6.521, .068], [1.117, .227, -6.525, .079],
     [1.082, .241, -6.529, .091], [1.068, .247, -6.538, .091],
     [1.055, .257, -6.54, .085], [1.044, .266, -6.541, .091],
-    [.994, .293, -6.549, .086], [.972, .318, -6.568, .078], [elbow[1], Math.abs(elbow[0]), elbow[2], .074],
+    [.994, .293, -6.549, .086], [.972, .318, -6.568, .078], [elbow[1] - reach[1], Math.abs(elbow[0]), elbow[2] - reach[2], .074],
   ];
+  // The upper arm swings forward from the shoulder, and its rings lean with it.
+  const swing = sleeveCap.map(([y]) => Math.max(0, (1.141 - y) / (1.141 - sleeveCap.at(-1)[0])));
   const cap = (u, j, dr = 0) => {
-    const [y, x, z, r] = sleeveCap[j], t = u * tau;
+    const [y, x, z, r] = sleeveCap[j], t = u * tau, f = swing[j];
     const radial = (r + dr) * (1 + .027 * Math.sin(3 * t - .4 * j));
-    return [s * (x + radial * Math.cos(t)), y + radial * (.342 * Math.cos(t) + .05 * Math.sin(t * 3 + j)),
-      z + radial * Math.sin(t)];
+    return [s * (x + radial * Math.cos(t)),
+      y + f * reach[1] + radial * (.342 * Math.cos(t) + .05 * Math.sin(t * 3 + j) - .55 * f * Math.sin(t)),
+      z + f * reach[2] + radial * Math.sin(t)];
   };
   a.grid(a.root, cloth, suit, 16, sleeveCap.length - 1, (u, v, i, j) => cap(u, j),
     { wrapU: true, reverse: s < 0 });
@@ -270,8 +273,11 @@ function finger(a, grip, points, radius) {
 }
 
 function rightHand(a, stick) {
-  const wrist = [.347, .889, -6.895];
-  sleeve(a, stick, wrist, 1);
+  sleeve(a, stick, reached([.347, .889, -6.895]), 1);
+  onGrips(a, () => rightGlove(a, stick));
+}
+
+function rightGlove(a, stick) {
   a.rod(stick, leather, palm, [.347, .888, -6.868], [.348, .897, -6.949], .042, { endRadius: .035 });
   pad(a, stick, leather, glove, [.354, .898, -6.952], [.04, .054, .048], [-.31, -.259, .05]);
   pad(a, stick, leather, palm, [.366, .9, -6.96], [.031, .042, .041], [-.27, -.26, .05]);
@@ -292,8 +298,11 @@ function rightHand(a, stick) {
 }
 
 function leftHand(a, lever) {
-  const wrist = [-.348, .899, -6.887];
-  sleeve(a, lever, wrist, -1);
+  sleeve(a, lever, reached([-.348, .899, -6.887]), -1);
+  onGrips(a, () => leftGlove(a, lever));
+}
+
+function leftGlove(a, lever) {
   a.rod(lever, leather, palm, [-.348, .899, -6.86], [-.348, .918, -6.96], .042, { endRadius: .038 });
   pad(a, lever, leather, glove, [-.351, .916, -6.971], [.055, .036, .059], [-.13, 0, -.093]);
   pad(a, lever, leather, palm, [-.349, .94, -6.97], [.045, .014, .047], [-.13, 0, -.093]);
