@@ -1,6 +1,6 @@
 // Any two fields by their ids in the menu: node tests/tr-flight.mjs LTCG-LCEN (Trabzon to Ercan). Without a pair: the six
 // ways between İstanbul, Ankara and İzmir. GK_START=TR-AIR-SELIMIYE LTFL-LTCT begins at that start point (also in the air).
-// Use GK_FINAL=LTBL-27 without a city pair to check one local landing. TR_RUNWAYS: another field table. GK_AC=b737: one aircraft.
+// Use GK_FINAL=LTBL-35 without a city pair to check one local landing. TR_RUNWAYS: another field table. GK_AC=b737: one aircraft.
 // Full regional journeys, at 60 simulation steps/s, without waiting for wall time.
 // Requires the İstanbul and Türkiye asset packs. Usage: node tests/tr-flight.mjs
 // Repeat with the built Rust core: GK_FDM=wasm node tests/tr-flight.mjs

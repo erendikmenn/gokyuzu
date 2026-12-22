@@ -4,9 +4,9 @@ Bu dalda Türkiye haritası, KAAN, F-35A, tek oyunculu Dogfight ve özel uçuş 
 
 ## Şehirlerarası uçuş
 
-**Türkiye** haritasında İstanbul, Ankara veya İzmir’de bir başlangıç seç. Başka bir şehri varış olarak seçtiğinde uçuş haritası rotayı hazırlar. Uçuş sırasında **J** haritayı açar. Hazır rotayı takip etmek için havada **O** veya ekrandaki **AP** düğmesini kullan. **Yakın piste in** bulunduğun yere yakın uygun bir piste yaklaşma başlatır. Uzaktaki varışının kaydı haritada kalır.
+**Türkiye** haritasında 81 meydandan birini seç; ikisi Kuzey Kıbrıs'ta (Ercan ve Geçitkale). Başka bir şehri varış olarak seçtiğinde uçuş haritası rotayı hazırlar. Uçuş sırasında **J** haritayı açar. Hazır rotayı takip etmek için havada **O** veya ekrandaki **AP** düğmesini kullan. **Yakın piste in** bulunduğun yere yakın uygun bir piste yaklaşma başlatır. Uzaktaki varışının kaydı haritada kalır.
 
-İstanbul, Sabiha Gökçen, Atatürk, Esenboğa ve Adnan Menderes havalimanlarından kalkabilirsin. İzmir menüsündeki **Çiğli · 2. Ana Jet Üssü** için de iki başlangıç yönü bulunuyor. Çiğli’nin pisti ve yerleşimi oyun için tasarlandı. Şehirler arasında daha ayrıntılı uydu görüntüleri uçuş boyunca kademeli yüklenir. Ankara'da [Anıtkabir ve Aslanlı Yol](../../tools/geo/tr/ANITKABIR.md), İzmir'de [Konak Meydanı, Saat Kulesi ve iskele](../../tools/geo/tr/KONAK.md) için özel modeller var.
+Sivil havalimanlarının hepsinden ve pisti olan askerî meydanlardan kalkıp bunlara inebilirsin. Pistler gerçek yerinde ve gerçek ölçüsündedir. Askerî meydanlardaki binalar, sığınaklar ve park eden uçaklar geneldir, gerçek bir üssü göstermez. Uçağına kısa gelen bir varışın yanında **kısa pist** yazar. Şehirler arasında daha ayrıntılı uydu görüntüleri uçuş boyunca kademeli yüklenir. Ankara'da [Anıtkabir ve Aslanlı Yol](../../tools/geo/tr/ANITKABIR.md), İzmir'de [Konak Meydanı, Saat Kulesi ve iskele](../../tools/geo/tr/KONAK.md) için özel modeller var.
 
 ## Kokpit ve sesler
 
