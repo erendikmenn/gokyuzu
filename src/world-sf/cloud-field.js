@@ -33,8 +33,8 @@ export const RECIPES = {
     decks: [{ base: 4100, thick: 1400, cover: 0.82, size: 1, wisp: 0 }], cirrus: { at: 9800, thick: 0.25, cover: 0.45 },
   },
   yagmur: {
-    lattices: [{ kind: 'tower', step: 14000, share: 0.6, r: [1800, 3400], base: [1900, 2200], high: [3500, 5600] }],
-    decks: [{ base: 2100, thick: 2600, cover: 0.95, size: 0.9, wisp: 0.05 }], cirrus: { at: 9800, thick: 0.4, cover: 0.7 },
+    lattices: [{ kind: 'tower', step: 14000, share: 0.6, r: [1800, 3400], base: [1650, 1850], high: [3700, 5800] }],
+    decks: [{ base: 1750, thick: 2900, cover: 0.95, size: 0.9, wisp: 0.05 }], cirrus: { at: 9800, thick: 0.4, cover: 0.7 },
   },
   firtina: {
     lattices: [
@@ -132,7 +132,7 @@ export function createCloudField({ kind, seed = 1, keepClear = [], clearBelow = 
     cell = null;
     if (taken < l.share * (l.kind === 'storm' ? 1 : 2 * live)) {
       const g0 = rnd(), g = l.kind === 'heap' ? g0 * g0 : g0, r = mix(l.r[0], l.r[1], g), base = mix(l.base[0], l.base[1], patch(x, z, 60000, 9, seed)) + 90 * (rnd() - 0.5);
-      const top = Math.min(TOP - 300, base + mix(l.high[0], l.high[1], 0.55 * g + 0.45 * rnd()) * (l.kind === 'storm' ? 1 : 0.7 + 0.45 * live));
+      const top = Math.min(TOP - 300, base + mix(l.high[0], l.high[1], l.kind === 'heap' ? 0.85 * g + 0.15 * rnd() : 0.55 * g + 0.45 * rnd()) * (l.kind === 'storm' ? 1 : 0.7 + 0.45 * live));
       let clear = false;
       if (base < clearBelow) for (const c of keepClear) { const dx = x - c.x, dz = z - c.z, d = c.r + r * 1.4; if (dx * dx + dz * dz < d * d) { clear = true; break; } }
       if (!clear) { cell = { kind: l.kind, x, z, r, base, top, reach: 0, puffs: null }; cell.puffs = puffsOf(cell, rnd, wind);

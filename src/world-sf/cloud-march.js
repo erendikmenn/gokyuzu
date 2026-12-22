@@ -68,7 +68,7 @@ uniform vec3 uKeyDir; uniform vec3 uKey[8];   // the sun's (or the moon's) light
 #ifdef NIGHT
 uniform vec3 uGlowC[3];   // the cities that light the air most: x, z, weight (night_sky.js)
 /** The light of the streets on the clouds over them. */
-vec3 cities(vec3 p) { float g = 0.0; for (int i = 0; i < 3; i++) { vec2 d = p.xz - uGlowC[i].xy; g += uGlowC[i].z * (0.75 * exp(-dot(d, d) / 1.6e8) + 0.25 * exp(-length(d) / 26000.0)); } return vec3(0.120, 0.078, 0.046) * g * exp(-max(p.y - 1500.0, 0.0) / 4500.0); }
+vec3 cities(vec3 p) { float g = 0.0; for (int i = 0; i < 3; i++) { vec2 d = p.xz - uGlowC[i].xy; g += uGlowC[i].z * (0.75 * exp(-dot(d, d) / 1.6e8) + 0.25 * exp(-length(d) / 26000.0)); } return vec3(0.128, 0.074, 0.044) * g * exp(-max(p.y - 1500.0, 0.0) / 4500.0); }
 #endif
 uniform vec3 uCirrus;   // altitude (m), optical depth straight up, how much of the sky
 uniform vec4 uPhase, uGain; uniform float uFill, uGrey;
@@ -128,7 +128,7 @@ void main() {
       vec3 q = p + uKeyDir * u; od += lightAt(q).x; vec4 here = lightAt(p);
       // light that got in between the lobes has less chance to come out again: the creases are darker, on the lit side too
       float open = 1.0 - uGain.w * crease * (1.0 - m.z), deep = 0.55 + 0.45 * exp(d * 0.014);
-      vec3 sun = keyAt(p.y), many = mix(sun, vec3(dot(sun, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.96, 1.0, 1.05), uGrey);   // (what has been scattered often has lost the sun's warmth by day)
+      vec3 sun = keyAt(p.y), many = mix(sun, vec3(dot(sun, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.96, 1.0, 1.07), max(uGrey, 0.85 - 0.85 * exp(-od * 0.22)));   // (what has been scattered often, or came through a cloud, has lost the sun's warmth)
       vec3 key = sun * ph.x * exp(-od) * uGain.x + many * (ph.y * exp(-od * 0.34) * uGain.y + ph.z * (0.62 * exp(-od * 0.085) + 0.46 * exp(-od * 0.010)) * uGain.z) * open;
       vec3 S = key + (sky * here.y + ground * here.z) * open * deep * uFill;
       #ifdef NIGHT
@@ -224,7 +224,7 @@ export function createCloudMarch({ stage, volume, noise, env }) {
   const sky = new THREE.WebGLRenderTarget(2, 1, { depthBuffer: false, type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
   const su = env.skyUniforms;
   const skyMat = raw('cloud-sky', { uLut: su.uLut, uSunDir: su.uSunDir, uCamH: su.uCamH, uSunE: su.uSunE, uAmb: su.uAmb, uNight: { value: new THREE.Vector3() } }, skyFragment(day));
-  if (night) skyMat.uniforms.uNight.value.set(0.0052, 0.0064, 0.0092);
+  if (night) skyMat.uniforms.uNight.value.set(0.0090, 0.0112, 0.0165);
 
   const shape = { tLobes: { value: noise.lobes }, tFine: { value: noise.fine }, uWind: { value: new THREE.Vector2(volume.wind.x, volume.wind.z) }, uLobes: { value: new THREE.Vector4(210, 120, 78, 60) }, uThick: { value: new THREE.Vector4(0.045, 0.0016, 58, 420) } };
   const march = raw('cloud-march', {
