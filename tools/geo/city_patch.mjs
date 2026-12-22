@@ -3,7 +3,9 @@
 // the city is patched, not rebuilt). Two inputs beside this file:
 //   city_patches_<map>.json  { patches: [{ id, why, poly: [[x, z], …] | circle: [x, z, r], minH?, maxH?, levels? }] }
 //       footprints the open data calls a "building" but a landmark models (bridge towers and anchorages, the Hunters
-//       Point crane): they stood there twice, once as a facade box. A building goes when its footprint's middle is inside
+//       Point crane): they stood there twice, once as a facade box. A building goes when its footprint's middle is inside.
+//       Beside it `greys: [{ id, why, poly }]`: roofs there that took their tint from a broken green strip of the aerial
+//       photo (tools/geo/imagery_repair.py) become grey of the same lightness
 //   city_towers_<map>.json   (tools/geo/city_towers_osm.py) named high-rises with their real outline and setbacks: `rm`
 //       the boxes they replace, `parts` / `beams` their volumes (tools/geo/city_shapes.mjs)
 //
@@ -46,6 +48,17 @@ export function bounds(patch) {
   if (patch.circle) { const [x, z, r] = patch.circle; return [x - r, z - r, x + r, z + r]; }
   const xs = patch.poly.map((p) => p[0]), zs = patch.poly.map((p) => p[1]);
   return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+}
+
+/** Vertex colours (k per vertex, 0 … 1) inside a grey patch that are clearly green → grey of their red and blue. In place; returns how many. */
+export function greyOut(C, k, P, tx, tz, patches) {
+  let n = 0;
+  for (let v = 0; v < P.length / 3; v++) {
+    const c = v * k, base = (C[c] + C[c + 2]) / 2;
+    if (C[c + 1] < base * 1.12 + 0.01 || !patches.some((p) => inside(p, P[v * 3] + tx, P[v * 3 + 2] + tz))) continue;
+    C[c + 1] = base; n++;
+  }
+  return n;
 }
 
 /** Group a tile's triangles into buildings. Returns [{ tris: [first index …], x, z, minX … maxZ, minY, maxY, layer }]. */
@@ -199,7 +212,7 @@ async function main() {
     return;
   }
   const readJson = (f, k) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8'))[k] : []);
-  const patches = readJson(opt('--patches', path.join(HERE, `city_patches_${map}.json`)), 'patches').slice();
+  const patchFile = opt('--patches', path.join(HERE, `city_patches_${map}.json`)), patches = readJson(patchFile, 'patches').slice(), greys = readJson(patchFile, 'greys') || [];
   const towers = readJson(opt('--towers', path.join(HERE, `city_towers_${map}.json`)), 'towers').concat(readJson(path.join(HERE, `city_sheds_${map}.json`), 'towers'));
   for (const t of towers) for (const [x, z, h] of t.rm) patches.push({ id: t.id, tower: true, circle: [x, z, 9], minH: h - 14, maxH: h + 6, own: t.parts.filter((p) => p.z0 < 1).map((p) => p.r.map((q) => [q[0] + t.x, q[1] + t.z])) });
   const apply = argv.includes('--apply'), B = patches.map(bounds), M = 400;   // (tiles overhang their square by up to a long building)
@@ -220,8 +233,9 @@ async function main() {
     for (const t of L.tiles) {
       const name = `${t.i}_${t.j}.glb`, from = path.join(base, L.dir, name), file = path.join(cityDir, L.dir, name), add = here.get(`${t.i}_${t.j}`) || [];
       const near = t.fresh ? [] : patches.filter((p, k) => B[k][0] <= t.maxX + M && B[k][2] >= t.minX - M && B[k][1] <= t.maxZ + M && B[k][3] >= t.minZ - M && (!p.levels || p.levels.includes(L.level)));
-      let doc = null, m = null, blds = [], drop = [];
-      if (near.length || add.length) {
+      const grey = t.fresh ? [] : greys.filter((p) => { const b = bounds(p); return b[0] <= t.maxX && b[2] >= t.minX && b[1] <= t.maxZ && b[3] >= t.minZ; });
+      let doc = null, m = null, blds = [], drop = [], tint = 0;
+      if (near.length || add.length || grey.length) {
         // (an empty square: a neighbour's tile gives the document's shape, all its triangles are dropped)
         doc = await IO.read(t.fresh ? path.join(base, L.dir, `${src.levels[L.level].tiles[0].i}_${src.levels[L.level].tiles[0].j}.glb`) : from);
         m = read(doc, L.placement === 'anchor');
@@ -234,7 +248,11 @@ async function main() {
           }
         }
       }
-      if (!drop.length && !add.length) {   // untouched: as published (a patch that was taken back is undone)
+      if (grey.length) {
+        const a = m.prim.getAttribute('COLOR_0'), C = floats(a);
+        if ((tint = greyOut(C, a.getElementSize(), m.P, m.tx, m.tz, grey))) { a.setNormalized(false).setArray(C); console.log(`${grey.map((p) => p.id)}: ${L.dir} ${name}, ${tint} vertices to grey`); }
+      }
+      if (!drop.length && !add.length && !tint) {   // untouched: as published (a patch that was taken back is undone)
         if (apply && !(fs.existsSync(file) && fs.statSync(file).size === fs.statSync(from).size)) written += writeIf(file, fs.readFileSync(from));
         continue;
       }

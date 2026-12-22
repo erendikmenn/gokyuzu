@@ -53,4 +53,7 @@
 {"id": "mason_d", "why": "its own model (blender/landmarks/sights.py)", "circle": [-5040.1, -20819.1, 2]},
 {"id": "old_mission_dolores", "why": "part of mission_dolores (blender/landmarks/sights.py)", "circle": [-4680, -16081.4, 2]},
 {"id": "federal_building", "why": "its own model (blender/landmarks/sights.py)", "circle": [-3413.2, -17782, 2]}
+],
+"greys": [
+{"id": "islais_strip", "why": "the aerial photo had a bright green strip here", "poly": [[-1100, -14980], [-780, -14980], [-780, -14540], [-1100, -14540]]}
 ]}

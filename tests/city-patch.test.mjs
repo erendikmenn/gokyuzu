@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { inside, bounds, buildingsOf, dropSolids } from '../tools/geo/city_patch.mjs';
+import { inside, bounds, buildingsOf, dropSolids, greyOut } from '../tools/geo/city_patch.mjs';
 
 const box = (x, z, r, y0, y1, first) => {   // four corners, low and high: two triangles per side are enough here
   const P = [], I = [];
@@ -40,6 +40,12 @@ test('an obstacle solid goes with its cells, the others keep their rows', () => 
   assert.equal(r.removed, 1);
   assert.deepEqual([r.buf.readUInt16LE(cell(4, 5)), r.buf.readUInt16LE(cell(5, 5)), r.buf.readUInt16LE(cell(25, 5))], [0, 0, 2]);
   assert.equal(dropSolids(r.buf, (x, z, top) => Math.hypot(x - 1020, z + 1978) < 10 && top > 40 && false).removed, 0);
+});
+
+test('a roof that took its tint from the broken photo turns grey, the ones around it stay', () => {
+  const C = new Float32Array([0.5, 0.9, 0.6, 1, 0.5, 0.52, 0.5, 1, 0.5, 0.9, 0.6, 1]), P = [0, 9, 0, 1, 9, 1, 500, 9, 0];
+  assert.equal(greyOut(C, 4, P, 100, 100, [{ poly: [[90, 90], [120, 90], [120, 120], [90, 120]] }]), 1);
+  assert.deepEqual([...C].map((v) => +v.toFixed(2)), [0.5, 0.55, 0.6, 1, 0.5, 0.52, 0.5, 1, 0.5, 0.9, 0.6, 1]);
 });
 
 test('the San Francisco patch file is well formed', () => {
