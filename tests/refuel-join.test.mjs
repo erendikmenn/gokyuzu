@@ -16,7 +16,7 @@ import { loadTanker } from '../src/refuel/kc135-rig.js';
 import { receiverFor } from '../src/refuel/receivers.js';
 
 // the F-4E's receptacle until src/refuel/receivers.js has it: the station of docs/aircraft/f4-veri.md, 9, height estimated
-const F4_PORT = [0, 1.15, -0.96], portOf = (id) => receiverFor(id)?.port ?? (id === 'f4' ? F4_PORT : null);
+const F4_PORT = [0, 1.26, -0.98], portOf = (id) => receiverFor(id)?.port ?? (id === 'f4' ? F4_PORT : null);
 const KT = 0.514444, read = (p) => JSON.parse(readFileSync(new URL('../' + p, import.meta.url), 'utf8'));
 const runways = read('data/ist/runways.json'), box = read('data/ist/region.json').local;
 const world = { runways, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null };
