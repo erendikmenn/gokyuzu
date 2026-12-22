@@ -15,15 +15,17 @@ new OpenStreetMap / Overture download would change all 769 MB).
 4. low: data/ist/city-low.json lists harbour sheds, pier stations, toilets and kiosks whose height is not mapped; the bake had
    guessed 14-26 m for them (towers on the Yenikapı quay). They become one or two storeys, in the collision rasters too.
 
-Always reads the pristine tiles (--base) and writes only the tiles that change, so it can be run again after a rule
-changes. Prints and writes (--list) every changed file with its old and new size.
+Always reads the pristine tiles (--base) and writes only the tiles that change; a tile no rule touches any more gets its
+pristine copy back. So it can be run again after a rule changes. Prints and writes (--list) every changed file with its old and new size.
 """
 import argparse
+import filecmp
 import glob
 import gzip
 import hashlib
 import json
 import os
+import shutil
 import struct
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -321,6 +323,14 @@ def patch_obst(job):
     return r
 
 
+def restore(src, dst):
+    if not os.path.exists(dst) or not filecmp.cmp(src, dst, shallow=False):
+        shutil.copyfile(src, dst + '.new')
+        os.replace(dst + '.new', dst)
+        return 1
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--base', required=True)
@@ -329,6 +339,7 @@ def main():
     ap.add_argument('--dry', action='store_true')
     ap.add_argument('--list', default='')
     a = ap.parse_args()
+    assert not os.path.samefile(a.base, a.out), 'the base must be a pristine copy, not the published tiles'
     index = json.load(open(os.path.join(a.base, 'index.json')))
     jobs = [(a.base, a.out, l['level'], t['i'], t['j'], a.dry) for l in index['levels'] for t in l['tiles']]
     obst = [(a.base, a.out, f, a.dry) for f in sorted(os.listdir(os.path.join(a.base, 'obst'))) if f.endswith('.bin.gz')]
@@ -355,6 +366,10 @@ def main():
         p = os.path.join(a.out, 'index.json')
         with open(p + '.tmp', 'w') as f:
             json.dump(index, f, separators=(',', ':'))
+        touched = {f"l{r['lod']}/{r['i']}_{r['j']}.glb" for r in tiles} | {'obst/' + r['name'] for r in ob}
+        every = [f'l{j[2]}/{j[3]}_{j[4]}.glb' for j in jobs] + ['obst/' + j[2] for j in obst]
+        back = sum(restore(os.path.join(a.base, f), os.path.join(a.out, f)) for f in every if f not in touched)
+        print(f'{back} tiles put back')
         files.append(('assets/ist/city/index.json', os.path.getsize(os.path.join(a.base, 'index.json')), os.path.getsize(p + '.tmp')))
         os.replace(p + '.tmp', p)
         for r in tiles:   # the per-tile json beside each glb (tools only)

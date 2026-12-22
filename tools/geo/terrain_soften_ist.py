@@ -7,8 +7,10 @@ hue and coverage (alpha) stay. Reads the pristine tiles, writes levels 4-6, repe
   python tools/geo/terrain_soften_ist.py --base <pristine assets/ist/terrain/img> [--jobs 6]
 """
 import argparse
+import filecmp
 import glob
 import os
+import shutil
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -19,6 +21,13 @@ OUT = os.path.join(ROOT, 'assets', 'ist', 'terrain', 'img')
 KNEE, SLOPE = 160.0, 0.4
 
 
+def restore(src, dst):
+    """A tile no rule touches (any more) is the pristine one again."""
+    if not os.path.exists(dst) or not filecmp.cmp(src, dst, shallow=False):
+        shutil.copyfile(src, dst + '.new')
+        os.replace(dst + '.new', dst)
+
+
 def soften(job):
     src, dst = job
     im = Image.open(src)
@@ -26,6 +35,7 @@ def soften(job):
     rgb = a[..., :3].astype(np.float32)
     lum = rgb @ np.array([0.299, 0.587, 0.114], np.float32)
     if not (lum > KNEE).any():
+        restore(src, dst)
         return 0, 0
     k = np.where(lum > KNEE, (KNEE + (lum - KNEE) * SLOPE) / np.maximum(lum, 1), 1.0)[..., None]
     out = a.copy()
@@ -40,6 +50,7 @@ if __name__ == '__main__':
     ap.add_argument('--base', required=True)
     ap.add_argument('--jobs', type=int, default=6)
     a = ap.parse_args()
+    assert not os.path.samefile(a.base, OUT), 'the base must be a pristine copy, not the published tiles'
     for lv in (4, 5, 6):
         jobs = [(p, os.path.join(OUT, str(lv), os.path.basename(p))) for p in sorted(glob.glob(os.path.join(a.base, str(lv), '*.webp')))]
         with ProcessPoolExecutor(a.jobs) as ex:
