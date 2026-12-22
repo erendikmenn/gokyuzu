@@ -7,6 +7,9 @@
 import * as THREE from 'three';
 import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState } from './terrain-material.js';
 import { NIGHTFX } from './night.js';
+import { LOOKFX } from './lookfx.js';
+import { seaColours, seaLook } from './sea.js';
+import { aerialParams } from './environment-atmosphere.js';
 import { blackTexture, loadNightGround } from './night_ground.js';
 import { createHorizonRing } from './terrain-horizon.js';
 import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terrain-batch.js';
@@ -240,6 +243,17 @@ export async function createTerrain(ctx) {
     shared.uLand.value.set(0.90, 0.98, 1.01, 1.23);
     shared.uLandSpec.value = 0.18;
   }
+  // (sea.js: a colour for each sea instead of the one above, and what the water mirrors)
+  const sea = ctx.daylight && LOOKFX.water ? seaLook(aerialParams.grade) : null;
+  terrainMaterialState.sea = sea;
+  let seaZ = NaN;
+  const colourSea = (z) => {
+    if (!sea || Math.abs(z - seaZ) < 1500) return;
+    seaZ = z;
+    const c = seaColours(ctx.map?.id || 'sf', z);
+    shared.uWaterDeep.value.setRGB(...c.deep); shared.uWaterOcean.value.setRGB(...c.ocean); shared.uWaterShallow.value.setRGB(...c.shallow);
+  };
+  colourSea(0);
   // ?mapexp= comparison prototype (İstanbul only, off by default): overlay uniforms before any tile material compiles
   terrainMaterialState.exp = mapExpOn(ctx.map) ? MAPEXP : 0;
   if (terrainMaterialState.exp) setupTerrainExp(shared, BASE);
@@ -292,7 +306,8 @@ export async function createTerrain(ctx) {
 
   const object = new THREE.Group();
   object.name = 'sf-terrain';
-  object.add(createHorizonRing({ rootMinX: RX, rootMinZ: RZ, rootSize: ROOT, waveUniform: shared.uWaveTex, oceanGLSL: other ? ctx.map.horizonGLSL : null }));
+  object.add(createHorizonRing({ rootMinX: RX, rootMinZ: RZ, rootSize: ROOT, waveUniform: shared.uWaveTex, oceanGLSL: other ? ctx.map.horizonGLSL : null,
+    sea: sea && { ...sea, uWaterOcean: shared.uWaterOcean } }));
   // instanced tiles (terrain-batch.js): WebGL only, not with the ?mapexp prototype (its slice tiles and fragment patch);
   // ?terrainbatch=0 keeps one mesh per tile. (A tile mesh appears only when the imagery pool or the geometry atlas is
   // full: its program is not prewarmed then and compiles at that moment.)
@@ -954,6 +969,7 @@ export async function createTerrain(ctx) {
       if (ground && ctx.playable !== false) ground(camera.position, localActive);
       if (ctx.playable !== false) { if (!lateStarted) lateTextures(); pinTick(dt, camera); }   // after the first playable frame (world index.js)
       lastExternal = performance.now();
+      colourSea(camera.position.z);
       step(camera, false, dt);
     },
     /** Live quality change (CONTRACTS-SF.md §8): terrainError, imageryMaxLevel, water, anisotropy. */

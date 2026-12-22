@@ -1,0 +1,19 @@
+// The colour of the seas by day (docs/visual/world.md). One colour table for every water made each shore turquoise; from the air
+// the Bosphorus and Marmara are one deep blue to the quay, San Francisco Bay is grey-green with silt, and the turquoise
+// belongs to the Aegean and the Mediterranean.
+
+const MARMARA = { deep: [0.005, 0.034, 0.064], ocean: [0.004, 0.026, 0.052], shallow: [0.014, 0.062, 0.078] };
+const AEGEAN = { deep: [0.003, 0.034, 0.072], ocean: [0.003, 0.027, 0.062], shallow: [0.012, 0.130, 0.122] };
+const BAY = { deep: [0.012, 0.040, 0.052], ocean: [0.004, 0.026, 0.048], shallow: [0.046, 0.078, 0.066] };
+
+/** Shared by every water program of the day look: roughness of far water, gain of the mirrored sky (grade: dayGrade() or null). */
+export const seaLook = (grade) => ({ rough: 0.38, sky: grade ? grade.low.map((v, k) => 0.7 * v + 0.3 * grade.high[k]) : [1, 1, 1] });
+
+/** Water colours (linear albedo) of a map for a camera at world z (m, south positive; Türkiye: 0 = 41 degrees north). */
+export function seaColours(mapId, z = 0) {
+  if (mapId === 'sf') return BAY;
+  if (mapId !== 'tr') return MARMARA;
+  const x = Math.min(1, Math.max(0, (z - 90000) / 110000)), k = x * x * (3 - 2 * x);   // Marmara and Black Sea -> Aegean, 40.2 to 39.2 degrees north
+  const mix = (key) => MARMARA[key].map((v, i) => v + (AEGEAN[key][i] - v) * k);
+  return { deep: mix('deep'), ocean: mix('ocean'), shallow: mix('shallow') };
+}

@@ -151,6 +151,7 @@ varying vec3 vSfWorld;
 float sfLandA;
 float sfShore;
 float sfDist;
+float sfWind = 0.5;   // slow wind patches over the water, 0..1 (0.5: none)
 vec3 sfWaterN;
 const mat2 SF_R1 = mat2(0.8776, 0.4794, -0.4794, 0.8776);
 const mat2 SF_R2 = mat2(0.4536, -0.8912, 0.8912, 0.4536);
@@ -168,6 +169,7 @@ vec2 sfWaveSlope(vec2 p, float dist, vec2 gx, vec2 gy) {
   // regional choppiness variation breaks up any visible repetition
   float region = textureGrad(uWaveTex, p / 2900.0, gx / 2900.0, gy / 2900.0).b;
   float region2 = textureGrad(uWaveTex, SF_R2 * p / 1100.0 + 0.37, SF_R2 * gx / 1100.0, SF_R2 * gy / 1100.0).b;
+  sfWind = 0.5 * (region + region2);
 #else
   float region = 0.5, region2 = 0.5;
 #endif
@@ -205,6 +207,7 @@ const FRAG_MAP = /* glsl */`
   float l = dot(land, vec3(0.2126, 0.7152, 0.0722));
   land = max(mix(vec3(l), land, uLand.a), 0.0);
   sfDist = length(vSfWorld - cameraPosition);
+  vec2 sfGx = dFdx(vSfWorld.xz), sfGy = dFdy(vSfWorld.xz);   // in uniform control flow (see sfWaveSlope)
   // close-range ground detail: fine grain + metre-scale variation break up the magnified 1 m photo
   float dfade = 1.0 - smoothstep(80.0, 600.0, sfDist);
   if (SF_WATER >= 1 && dfade > 0.0) {
@@ -219,7 +222,6 @@ const FRAG_MAP = /* glsl */`
   float sfDbg = 0.0;
   sfShore = 0.0;
   sfWaterN = vec3(0.0, 1.0, 0.0);
-  vec2 sfGx = dFdx(vSfWorld.xz), sfGy = dFdy(vSfWorld.xz);   // in uniform control flow (see sfWaveSlope)
   if (sfLandA < 1.0 || uDebug > 0.5) {
     vec4 depthXform = uDepthXform;
 #ifdef SF_SHORE_INSET
@@ -274,7 +276,13 @@ const FRAG_MAP = /* glsl */`
 const FRAG_ROUGH = /* glsl */`
 float roughnessFactor = roughness;
 {
+#ifdef SF_SEA_ROUGH
+  // where the waves are smaller than a pixel they widen the reflection: slope variance of a 5 m/s breeze (Cox and Munk 1954),
+  // in patches of more and less wind. A broad, broken glitter instead of a smooth white blob
+  float wr = mix(0.05, SF_SEA_ROUGH + 0.30 * (sfWind - 0.5), smoothstep(150.0, 4500.0, sfDist));
+#else
   float wr = mix(0.05, 0.24, smoothstep(200.0, 7000.0, sfDist));
+#endif
   roughnessFactor = mix(wr, roughness, sfLandA);
 }
 `;
@@ -298,10 +306,13 @@ const LIGHTS_BEGIN_SUNVIS = THREE.ShaderChunk.lights_fragment_begin
   .replace('getSunLightInfo( sunLight, directLight );', 'getSunLightInfo( sunLight, directLight );\n\t\tdirectLight.color *= mix( 1.0, vSunVis, uSunVisOn );')
   .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= mix( 1.0, vSunVis, uSunVisOn );');
 
+// the water mirrors the environment map, which holds the sky before the day grade: the grade's gain for the lower sky, on water only
+const FRAG_SEA_SKY = '\nradiance *= mix(SF_SEA_SKY, vec3(1.0), sfLandA);\n';
+
 let _id = 0;
 /** One material per tile; `tile` = { uImg: {value}, uImgXform: {value: Vector4} }. */
 const WATER_LEVEL = { simple: 0, medium: 1, high: 2 };
-export const terrainMaterialState = { water: 2, ocean: null, exp: 0, night: 0 };   // night: bits, 1 = the night ground light on land, 2 = the shore lights mirrored in the water (night_ground.js; terrain.js sets it on night pages, WebGL only)   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
+export const terrainMaterialState = { water: 2, ocean: null, exp: 0, night: 0, sea: null };   // sea: { rough, sky } of the day look (sea.js), null = as before   // night: bits, 1 = the night ground light on land, 2 = the shore lights mirrored in the water (night_ground.js; terrain.js sets it on night pages, WebGL only)   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
 /** 'simple' | 'medium' | 'high' → applied to materials created afterwards; returns true if it changed. */
 export function setTerrainWaterQuality(w) {
   const v = WATER_LEVEL[w] ?? 2;
@@ -329,6 +340,8 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   if (night & 1) { m.defines.SF_NIGHT_LAND = 1; m.defines.SF_NIGHT_GAIN = '0.25'; }
   if (night & 2) m.defines.SF_NIGHT_WATER = '0.5';
   if (night && shared.uNightInsets) m.defines.SF_NIGHT_ATLAS = 1;
+  const sea = terrainMaterialState.sea;
+  if (sea) { m.defines.SF_SEA_ROUGH = sea.rough.toFixed(3); m.defines.SF_SEA_SKY = `vec3(${sea.sky.map((x) => x.toFixed(3)).join(',')})`; }
   if (batch) m.defines.SF_GEO_ROW = batch.row;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, tile);
@@ -347,6 +360,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + FRAG_SPEC)
       .replace('#include <lights_fragment_begin>', LIGHTS_BEGIN_SUNVIS);
+    if (sea) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>' + FRAG_SEA_SKY);
     if (night) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT_GROUND_FRAG);
     if (exp) sh.fragmentShader = patchTerrainFragment(sh.fragmentShader);
     if (arr) {   // a tile mesh whose imagery is a texture array layer (terrain.js: no free batch slot)
@@ -367,7 +381,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   // defines (SF_WATER) are part of WebGL's program key; the node path's graph cache key has no defines, so the water
   // level is in this key too (same partition of programs on WebGL)
   // (?mapexp: MAPEXP is a define too, so its level is in the key: 'x' + exp)
-  const nk = (night ? 'n' + night : '') + (shared.uShoreBox ? 's' : '');
+  const nk = (night ? 'n' + night : '') + (sea ? 'e' : '') + (shared.uShoreBox ? 's' : '');
   const b = batch ? 'b' + batch.row : arr ? 'a' : '';   // (instanced batch / array-layer mesh variants: their own programs)
   m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b;
   m.userData.uniforms = { ...shared, ...tile };   // (the node path's port reads them per tile: src/world-sf/node/terrain.js)
