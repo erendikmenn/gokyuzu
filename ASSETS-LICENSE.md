@@ -112,11 +112,17 @@ drawings, not copies of official artwork. Gökyüzü is not affiliated with, spo
 Force or its display teams. When the livery package cannot be loaded, the game falls back to the aircraft's own paint
 (the F-16C's grey, the NF-5A's fictional red-white scheme).
 
+The game offers seven more Turkish Air Force paints for the F-16C, drawn the same way and under the same terms, and **not** in
+the asset pack: `assets/aircraft/f16/f16_livery_{kaplan2016,ayyildiz,kaplan2014,kaplan2014mavi,soloturkgri,gri,atmaca}.glb`
+(+ `.phone.glb`), their entries in `liveries.json`, and the scripts and outlines `blender/aircraft/f16/liveries/<name>.py` and
+`<name>.json`. The outlines (tigers, hawk, eagle, stripes) were measured on the photographs listed below and redrawn as flat
+shapes; no photograph's pixels are in the atlas. Each script says what no photograph showed.
+
 The KC-135R refuelling tanker (`assets/refuel/kc135*.glb`) wears Turkish Air Force markings in its own texture, drawn the
 same way and under the same terms. It is **not** in the asset pack; without it the game shows a plain stand-in tanker.
 
-Reference photographs (looked at only; none of them is copied into the game, the repository or the pack), all from
-Wikimedia Commons:
+Reference photographs (looked at and measured; none of them is copied into the game, the repository or the pack), from
+Wikimedia Commons unless a line says otherwise:
 
 - NF-5A Türk Yıldızları:
   - [Turkish Stars, Canadair NF-5A, 71-3046 - 2016 KLu Open Dagen](<https://commons.wikimedia.org/wiki/File:Turkish_Stars,_Canadair_NF-5A,_71-3046_-_2016_KLu_Open_Dagen.jpg>), Gerard van der Schaaf, CC BY 2.0.
@@ -131,6 +137,31 @@ Wikimedia Commons:
   - [2016 KLu Open Dagen - 71-3049 (28312169182)](<https://commons.wikimedia.org/wiki/File:2016_KLu_Open_Dagen_-_71-3049_%2828312169182%29.jpg>), Gerard van der Schaaf, CC BY 2.0.
   - [Turkish Stars Aerobatic Team](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_Aerobatic_Team.jpg>), Ahmetmukara, CC BY-SA 4.0.
   - [5. Islamic Solidarity Games 2021 Konya opening ceremony Turkish Stars 20220809 1](<https://commons.wikimedia.org/wiki/File:5._Islamic_Solidarity_Games_2021_Konya_opening_ceremony_Turkish_Stars_20220809_1.jpg>), Astro medya Org. Ltd. ŞTİ., CC BY 2.0.
+- F-16C, the seven further paints (some on Flickr):
+  - [F-16C 92-0014, left side](<https://www.flickr.com/photos/ajw1970/31099690980/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [F-16C 92-0014, right side](<https://www.flickr.com/photos/ajw1970/31028862243/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [F-16C 92-0014, front quarter](<https://www.flickr.com/photos/ajw1970/31324791702/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [General Dynamics F-16C ‘92-0014’ (31324853336)](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_%E2%80%9892-0014%E2%80%99_(31324853336).jpg>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [General Dynamics F-16C ‘92-0014’ (31335789900)](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_%E2%80%9892-0014%E2%80%99_(31335789900).jpg>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [92-0014 General Dynamics F-16C Turkish Air Force Konya 30.6.22](<https://commons.wikimedia.org/wiki/File:92-0014_General_Dynamics_F-16C_Turkish_Air_Force_Konya_30.6.22.jpg>), Colin Cooke, CC BY-SA 2.0.
+  - [F-16D 93-0696, left side](<https://www.flickr.com/photos/13722921@N06/5064869239/>), Jerry Gunner, CC BY 2.0.
+  - [General Dynamics F-16D Fighting Falcon, Turkey - Air Force JP7124865](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16D_Fighting_Falcon,_Turkey_-_Air_Force_JP7124865.jpg>), Aldo Bidini, GFDL 1.2.
+  - [F-16C 94-0090](<https://www.flickr.com/photos/ajw1970/14608217737/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [F-16D 93-0691](<https://www.flickr.com/photos/ajw1970/14814599103/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [2014SchleswigJagel-8111](<https://commons.wikimedia.org/wiki/File:2014SchleswigJagel-8111.jpg>), Jim van de Burgt, CC0.
+  - [2014SchleswigJagel-8128](<https://commons.wikimedia.org/wiki/File:2014SchleswigJagel-8128.jpg>), Jim van de Burgt, CC0.
+  - [2014SchleswigJagel-8256](<https://commons.wikimedia.org/wiki/File:2014SchleswigJagel-8256.jpg>), Jim van de Burgt, CC0.
+  - [TAI F-16D-52 93-0691, 2014-06-17](<https://commons.wikimedia.org/wiki/File:TAI_F-16D-52_(c-n_HD-1,_s-n_93-0691)_2014-06-17_Andre_Gerwing_Collection_ID_008833.jpg>), André Gerwing, CC BY-SA 4.0.
+  - [F-16C 93-0003](<https://www.flickr.com/photos/ajw1970/31671360506/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [F-16D 91-0022](<https://www.flickr.com/photos/ajw1970/31465647910/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
+  - [Turkish Air Force - 52546046792](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_-_52546046792.jpg>), slezo, CC BY-SA 2.0.
+  - [Turkish Air Force - 52546047002](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_-_52546047002.jpg>), slezo, CC BY-SA 2.0.
+  - [Turkish Air Force - 52547238345](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_-_52547238345.jpg>), slezo, CC BY-SA 2.0.
+  - [Turkish Air Force - 52548833168](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_-_52548833168.jpg>), slezo, CC BY-SA 2.0.
+  - [Turkish Air Force - 52548863730](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_-_52548863730.jpg>), slezo, CC BY-SA 2.0.
+  - [SoloTürk F-16C 0025](<https://commons.wikimedia.org/wiki/File:SoloT%C3%BCrk_F-16C_0025.jpg>), Emir GEÇİR, CC0.
+  - [92-0001 an F-16C Fighting Falcon of 182º Filo Turkish Air Force (4539689937)](<https://commons.wikimedia.org/wiki/File:92-0001_an_F-16C_Fighting_Falcon_of_182%C2%BA_Filo_Turkish_Air_Force_(4539689937).jpg>), Jerry Gunner, CC BY 2.0.
+  - [F-16C 92-0013](<https://www.flickr.com/photos/13722921@N06/4540322524/>), Jerry Gunner, CC BY 2.0.
 - F-16C SoloTürk:
   - [Solo Turk F16 Underside](<https://commons.wikimedia.org/wiki/File:Solo_Turk_F16_Underside.JPG>), Melih Uçar, CC0.
   - [The Royal International Air Tattoo 2014 d3s 1955 20175418600 o (49078082657)](<https://commons.wikimedia.org/wiki/File:The_Royal_International_Air_Tattoo_2014_d3s_1955_20175418600_o_(49078082657).jpg>), Bernardo Fernandez copado, CC BY 2.0.

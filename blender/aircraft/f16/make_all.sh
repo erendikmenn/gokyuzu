@@ -24,7 +24,7 @@ eval $B -b -P blender/aircraft/f16/build.py -- --export --lod
 # display liveries: the published ones in blender/aircraft/f16/liveries/ (git) plus any local brand file
 # liveries/f16/<name>.py (outside git, blender/common/brand.py; skipped with GOKYUZU_BRAND=off): base colour on the same
 # atlas -> a livery package GLB + assets/aircraft/f16/liveries.json (src/aircraft/livery.js); KTX2 / phone copy:
-# node tools/assets/textures.mjs afterwards, like every export.
+# node tools/assets/textures.mjs afterwards, like every export (the paints below liveries/ but soloturk: with --colour etc1s, about 1 MB each).
 # Then node tools/assets/f16/cockpit-crew.mjs: cuts the controls out of ck_main and adds the pilot (hands, legs) to both cockpits,
 # node tools/assets/f16/gear.mjs: the detailed landing gear, wells and doors in f16.glb and its phone copy, and
 # node tools/assets/f16/exterior.mjs: intake duct, nozzle petals, speedbrakes, tail ends and the pilot in the same two files.

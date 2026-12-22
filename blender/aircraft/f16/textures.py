@@ -412,8 +412,8 @@ def main():
         LIV = brand.display_livery('f16', LIVERY)
         base, radome = LIV.paint(sf, S, Y, Z, NY, NZ, PT, (REG_FUS, REG_WINGU, REG_WINGL, REG_STABU, REG_STABL, REG_FIN, REG_MISC))
         base = to_lin(base)
-    # a display aircraft is kept clean: weathering at a fraction of the service paint's
-    WX = 0.35 if LIVERY else 1.0
+    # a display aircraft is kept clean: weathering at a fraction of the service paint's (a service livery asks for more)
+    WX = getattr(LIV, 'WEATHER', 0.35) if LIVERY else 1.0
 
     # --------------------------------------------------------------- weathering: patches, mottling, noise
     T_lat = np.where(any_ > anz, Z, Y)
@@ -559,8 +559,8 @@ def main():
         paste(ov, st, ix, iy)
         st = text_stamp('ENGINE INTAKE', 0.022 * k, (40, 40, 40, 255), FONT_BOLD)
         paste(ov, st, ix, iy + 0.035 * k)
-        # formation light strips (fuselage sides under the canopy, aft fuselage)
-        for (s_a, s_b, zz) in ((3.25, 3.60, 2.05), (12.25, 12.62, 2.28)):
+        # formation light strips (fuselage sides under the canopy, aft fuselage; a livery whose photographs show none says so)
+        for (s_a, s_b, zz) in ((3.25, 3.60, 2.05), (12.25, 12.62, 2.28)) if getattr(LIV, 'STRIP_LIGHTS', True) else ():
             p0 = fus_px_at(side_, s_a, sg * 0.6, zz)
             p1 = fus_px_at(side_, s_b, sg * 0.6, zz)
             ImageDraw.Draw(ov).line([p0, p1], fill=(196, 206, 170, 255), width=int(0.05 * k))
