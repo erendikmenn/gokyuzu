@@ -591,6 +591,14 @@ export function createHUD(container) {
       warnTop = vh / 2 - 236 * s;
     }
     toastTop = Math.max(6, toastTop);
+    // desktop: below what the assist shows there (its line and the İNİŞE GEÇ button must stay readable and clickable)
+    if (!ti && !cinematic && visible) {
+      const y0 = root.getBoundingClientRect().top;
+      for (const e of root.querySelectorAll('.gka-col .gka-row, .gka-col .on')) {
+        const r = e.getBoundingClientRect();
+        if (r.height > 0 && r.top - y0 < toastTop + 70 && Math.abs(r.left + r.width / 2 - vw / 2) < vw / 4) toastTop = Math.max(toastTop, r.bottom - y0 + 8);
+      }
+    }
     toast.style.top = `${Math.round(toastTop)}px`;
     // Wrapped hints can use more than the nominal one-line slot. Read the
     // height at message/layout changes only, never in the warning scan.
