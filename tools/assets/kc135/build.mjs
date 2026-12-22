@@ -6,8 +6,8 @@
 //   node tools/assets/kc135/build.mjs --keep <dir>       leave the intermediate files there
 //
 // Needs Blender 5.3 (BLENDER, default /opt/homebrew/bin/blender), python3 with numpy, scipy and Pillow (PYTHON), and the
-// packages of tools/assets (tools/assets/setup.mjs). Textures are KTX2: ETC1S for colour, roughness and light, UASTC for
-// normals; phones get a copy of each file with half-size sheets.
+// packages of tools/assets (tools/assets/setup.mjs). Textures are KTX2: ETC1S for colour and roughness, UASTC for normals
+// and light; phones get a copy of each file with half-size sheets.
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -48,7 +48,11 @@ async function raw(dir) {
   await run(BLENDER, ['-b', '--factory-startup', '-P', path.join(HERE, 'model.py'), '--', dir, '--ao']);
   await Promise.all([py('paint_a.py'), py('paint_b.py')]);
   await py('paint_night.py');
-  await run(BLENDER, ['-b', '--factory-startup', '-P', path.join(HERE, 'operator.py'), '--', dir]);
+  // the operator's station: geometry, paint, then the light baked over that paint, then the sheets that use the light
+  for (const step of [[], ['--light']]) {
+    await run(BLENDER, ['-b', '--factory-startup', '-P', path.join(HERE, 'operator.py'), '--', dir, ...step]);
+    await run(PYTHON, [path.join(HERE, 'paint_op.py'), dir, ...step]);
+  }
 }
 
 const cache = new Map();
