@@ -1,7 +1,7 @@
 // Gökyüzü SF audio system (AU). Web Audio mixer for the offline-synthesised sound set in assets/audio/.
 //
 // Graph (per aircraft instance):
-//   loop source → [lowpass] → layer gain ─┬─ ext send → emitter: airLP → distance → DELAY(retarded time ⇒ doppler)
+//   loop source → [lowpass] → layer gain ─┬─ ext send → emitter: DELAY(retarded time ⇒ doppler) → airLP → distance
 //                                         │                      → teleport-dip → mach-cone gate → panner → extBus ┐
 //                                         └─ int send → (engine: stereo pan → intEngine → cockpit LP²) | intDirect → intBus ├→ mix → pause duck → mute
 //   voices / chimes → alertBus ─────────────────────────────────────────────────────────────────────────────────────┤   → glue comp → limiter → out
@@ -411,8 +411,11 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     em.aft.type = 'highshelf'; em.aft.frequency.value = 1500; em.aft.gain.value = 0;
     const p = em.pan;
     p.panningModel = 'equalpower'; p.distanceModel = 'linear'; p.refDistance = 1; p.maxDistance = 1e5; p.rolloffFactor = 0;
-    em.inJet.connect(em.aft).connect(em.lp);           // jet-mixing layers: darker near the jet axis
-    em.in.connect(em.lp).connect(em.dist).connect(em.delay).connect(em.post).connect(em.cone).connect(em.pan).connect(G.ext);
+    em.inJet.connect(em.aft).connect(em.delay);        // jet-mixing layers: darker near the jet axis
+    // distance and air absorption come after the delay: they belong to the path of the sound that arrives now. (In front of
+    // it, a cut to a far camera went on playing seconds of what the near camera had put into the line, at the near level.)
+    em.in.connect(em.delay).connect(em.lp).connect(em.dist).connect(em.post).connect(em.cone).connect(em.pan).connect(G.ext);
+    em.ei = +(/^eng(\d)$/.exec(name)?.[1] ?? 0) - 1;
     // ground reflection (image source): a second, slightly later arrival → the sweeping comb 'flanger' of a flyby
     em.refl = ctx.createDelay(0.25); em.refl.delayTime.value = 0.01;
     em.reflLP = ctx.createBiquadFilter(); em.reflLP.type = 'lowpass'; em.reflLP.frequency.value = 1800; em.reflLP.Q.value = 0.5;
@@ -1342,22 +1345,26 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       const d = Math.max(0.5, vC.length());
       em.d = d;
       em.cos = vC.dot(vFwd) / d;
-      const gd = Math.min(1, em.ref / d) * extDb * (1 + 0.18 * sstep(300, 3000, d) * em.turb);
-      setP(em, 'dist', em.dist.gain, d > 15000 ? 0 : gd, 0.05);
       // atmospheric turbulence: at a distance the high frequencies 'swish' (random scintillation of the absorption)
       if (now >= em.turbNext) { em.turbTarget = Math.random() * 2 - 1; em.turbNext = now + 0.15 + Math.random() * 0.45; }
       em.turb += (em.turbTarget - em.turb) * Math.min(1, dt * 4);
-      const far = sstep(150, 1500, d);
-      setP(em, 'lp', em.lp.frequency, clamp(24000 * Math.pow(80 / Math.max(d, 80), 0.75) * (1 + 0.4 * far * em.turb), 400, 22000), 0.08);
-      // jet mixing noise is darkest near the jet axis (large-scale structures), brighter to the side/front
+      // jet mixing noise is darkest near the jet axis (large-scale structures), brighter to the side/front; the shock fronts
+      // of a fighter's full power and burner keep their edge there (crackle)
       if (em.def.aftDb) {
         const aftT = sstep(-0.2, -0.97, em.cos);                  // 0 up to ~100°, 1 at 165°+
-        setP(em, 'aft', em.aft.gain, -em.def.aftDb * aftT, 0.08);
+        const e = em.ei >= 0 && I.profile.category === 'fighter' ? s.eng[em.ei] : null;
+        setP(em, 'aft', em.aft.gain, -em.def.aftDb * aftT * (e ? 1 - Math.max(0.75 * e.ab, 0.4 * sstep(0.7, 1, e.pow)) : 1), 0.08);
       }
       // retarded time: tau = |P(t - tau) - L(t)| / c on the position history
       const tau = solveTau(I, em.tau, now, vA, mach);
       histAt(I, now - tau, vC);
       em.retarded.copy(vC).add(vA);
+      // the path of the sound that arrives now. A little gentler than 1 / r: loudspeakers cannot give the 100 dB between a
+      // burner next to the listener and an aircraft on the horizon
+      const heard = Math.max(0.5, em.retarded.distanceTo(vCam)), far = sstep(150, 1500, heard);
+      const gd = Math.pow(Math.min(1, em.ref / heard), 0.72) * extDb * (1 + 0.18 * sstep(300, 3000, heard) * em.turb);
+      setP(em, 'dist', em.dist.gain, heard > 15000 ? 0 : gd, 0.05);
+      setP(em, 'lp', em.lp.frequency, clamp(24000 * Math.pow(80 / Math.max(heard, 80), 0.75) * (1 + 0.4 * far * em.turb), 400, 22000), 0.08);
       const jump = em.rejump || Math.abs(tau - em.tau) > Math.max(0.15, 4 * dt);
       em.rejump = false;
       em.tau = tau;
