@@ -54,6 +54,10 @@ for visual cues only. No photographs from these pages are shipped with the game.
 
 ## Rebuild the district
 
+`pyramid.py`, `pins.py`, `shoals.py` and `install.py` with their tests write the terrain tree and the depth map
+of the first, regional map (commit `b90817d`): run them in a checkout of that commit. The build of the whole country
+(`../tiles.py`, `../sea.py`) carries what they made over as it was published.
+
 With the survey and the original Türkiye assets in place, use the same
 Python environment for every stage. Each command starts a new process
 because the builders have map-specific settings. Run from the repository
