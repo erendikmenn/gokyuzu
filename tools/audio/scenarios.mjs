@@ -139,7 +139,10 @@ export const SCENARIOS = {
       op('boom_release', 1.5, (k, audio) => audio.refuel?.(false));
       let shot = false; op('flare', 2, (k, audio) => { if (!shot) { shot = true; audio.play('flare'); } });
       op('aoa', 6, (k) => { f.aoa = 6 + 18 * k; });
-      if (spec.id === 'f4') op('chute', 9, (k) => { f.aoa = 0; f.gear = 1; f.throttle = 0; P.power(0.02); P.ground(80 - 72 * k); });
+      if (spec.id === 'f4') {      // (a jump in position is a new flight: the final comes first, long enough to be a landing)
+        op('final', 5, (k) => { f.aoa = 8; f.gear = 1; P.power(0.1); P.air(80, 30 - 28 * k); });
+        op('chute', 9, (k) => { f.aoa = 0; P.power(0.02); P.ground(80 - 72 * k); });
+      }
     } else if (P.heli) {
       ops.push({ t0: 0, t1: 0.01, fn: () => { P.air(25, 60); P.power(0.7); f.torque = 0.6; vis.stabilator = 0.7; } });
       op('stabilator', 3, (k) => { vis.stabilator = 0.7 - 0.6 * k; P.air(15 + 25 * k, 60); });
