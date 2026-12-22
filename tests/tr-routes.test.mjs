@@ -91,6 +91,6 @@ for (const a of fields) for (const b of fields) {
   }
 }
 console.log(`${bad.length} of ${count} pairs x 3 with a fault; ${laps} with a racetrack; slowest plan ${slowest.toFixed(1)} ms`);
-if (process.env.OUT) writeFileSync(process.env.OUT, bad.map(b => b.join(' | ')).join('\n') + '\n');
+if (process.env.TR_ROUTES_OUT) writeFileSync(process.env.TR_ROUTES_OUT, bad.map(b => b.join(' | ')).join('\n') + '\n');
 assert.equal(bad.length, 0, bad.slice(0, 8).map(b => b.join(' ')).join('\n'));
 console.log('PASS routes between all airfields clear the ground');

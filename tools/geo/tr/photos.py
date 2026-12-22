@@ -2,6 +2,7 @@
 
   python tools/geo/tr/photos.py native [--west 25 --east 45]     levels 5..8 (needs base.py's water; streams about 60 GB)
   python tools/geo/tr/photos.py top                              levels -1..4 out of level 5
+  python tools/geo/tr/photos.py keep                             published tiles of the same picture back in place
 
 The composite is stored a degree a file (260-660 MB). The blocks are baked from west to east, a file is fetched when the
 first block needs it and removed after the last one, so no more than some twenty of them are on the disk. A block that
@@ -15,11 +16,12 @@ import json
 import math
 import multiprocessing as mp
 import os
+import shutil
 import threading
 import time
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 import rasterio
 from rasterio import Affine
 from rasterio.warp import reproject, Resampling
@@ -305,15 +307,44 @@ def far_picture(x, z, s, plain):
     return a
 
 
+def same_picture(k):
+    """The published tile in place of the new one where both show the same (blurred: within 1.3 grey levels, the coast unmoved).
+
+    The first map was packed less tightly; its files are sharper and are already on the server."""
+    old, new = CACHE/'published/img'/k, PICTURES/k
+    if old.read_bytes() == new.read_bytes():
+        return 0
+    a, b = (Image.open(f).convert('RGBA') for f in (old, new))
+    if a.size != b.size:
+        return 0
+    a, b = (np.asarray(m.filter(ImageFilter.BoxBlur(4)), float)[8:-8, 8:-8] for m in (a, b))
+    d, land = np.abs(a-b), np.minimum(a[..., 3], b[..., 3]) > 250
+    if (d[..., 3] > 40).mean() > .005 or land.any() and (d[..., :3][land].mean() > 1.3 or np.percentile(d[..., :3][land].max(-1), 99.5) > 8):
+        return 0
+    tmp = new.with_suffix('.tmp')
+    shutil.copyfile(old, tmp)
+    grown = tmp.stat().st_size-new.stat().st_size
+    os.replace(tmp, new)
+    return grown
+
+
+def keep(jobs):
+    for level in (7, 8):
+        names = [f'{level}/{f.name}' for f in sorted((CACHE/f'published/img/{level}').glob('*.webp')) if (PICTURES/f'{level}'/f.name).exists()]
+        with mp.Pool(jobs) as pool:
+            grown = pool.map(same_picture, names, 32)
+        print(f'level {level}: {sum(g != 0 for g in grown)} of {len(names)} published tiles kept, {sum(grown)/1e6:+.1f} MB', flush=True)
+
+
 def main():
     cli = argparse.ArgumentParser()
-    cli.add_argument('stage', choices=('native', 'top'))
+    cli.add_argument('stage', choices=('native', 'top', 'keep'))
     cli.add_argument('--west', type=float, default=20)
     cli.add_argument('--east', type=float, default=50)
     cli.add_argument('--jobs', type=int, default=6)
     cli.add_argument('--streams', type=int, default=14)
     args = cli.parse_args()
-    top() if args.stage == 'top' else native(args.west, args.east, args.jobs, args.streams)
+    keep(args.jobs) if args.stage == 'keep' else top() if args.stage == 'top' else native(args.west, args.east, args.jobs, args.streams)
 
 
 if __name__ == '__main__':
