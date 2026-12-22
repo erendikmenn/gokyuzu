@@ -546,6 +546,8 @@ class Field:
                 w, d = sorted(b['obb'][2:4])
                 house = tags.get(b['id'], {}).get('building') == 'yes' and 7 < w < 26 and d < 60 and b['h'] >= 7
                 b['kind'] = ('block', 'block', 'bureau')[int(b['id'][1:]) % 3] if house else 'service'
+                if not house and not any(k in tags.get(b['id'], ()) for k in ('height', 'building:levels')):
+                    b['h'] = min(b['h'], 3.4 if w < 6 else 5.5 if w < 10 else 10.0)      # (a hut, not a column)
             if b['kind'] in ('hangar', 'cargo'):
                 b['h'] = min(b['h'], 9.0 if b['obb'][3] < 24 else 13.0 if b['obb'][3] < 45 else 20.0)
             elif b['kind'] != 'terminal':
@@ -553,6 +555,11 @@ class Field:
             if b['kind'] == 'garage' and not any(k in tags.get(b['id'], ()) for k in ('height', 'building:levels')):
                 b['h'] = 10.4                                       # three decks, as in the pictures of the regional terminals
             b['h'] = BUILT.get(b['id'], b['h'])
+        out = {b['id'] for b in ap.buildings[n0:] if b['kind'] not in ('terminal', 'pier', 'hangar', 'cargo') and len(b['poly']) > 2
+               for g in [Polygon([(x + ap.origin[0], z + ap.origin[1]) for x, z in b['poly']]).buffer(0)] if g.intersection(ap.paved).area > .4 * g.area}
+        if out:                                                    # an apron drawn over old buildings
+            self.warnings.append(f'{len(out)} bina haritada kaplamanın üstünde; çıkarıldı')
+            ap.buildings = [b for b in ap.buildings if b['id'] not in out]
         self.once(ap)
 
     def once(self, ap):
@@ -604,6 +611,9 @@ class Field:
             c = Point(*spot[0])
             ground.take(slab(spot[0], spot[1], 14, 14))
             self.warnings.append('üssün kulesi serbestçe yerleştirildi' if base else 'kule haritada yok; genel kule boş yere kondu')
+        if ap.paved.buffer(7).contains(c):                         # the map's point lies on the apron: at its edge
+            edge = nearest_points(ap.paved.buffer(9).boundary, c)[0]
+            c = edge if not ap.paved.contains(edge) else c
         x, z = round(c.x - ap.origin[0], 2), round(c.y - ap.origin[1], 2)
         r = 4.6 if top < 20 else 5.2 if top < 40 else 6.2
         top, r = SHAPED.get(self.icao, (top, r))
@@ -1073,6 +1083,7 @@ class Field:
         shut = prep(unary_union([self.solids(ap).buffer(4), ap.paved.buffer(3), self.kept(ap)] + [p.buffer(26) for p, w, r in ap.twy_cl]
                                 + [rf.rect(-60, rf.L + 60, -rf.w / 2 - 60, rf.w / 2 + 60) for rf in ap.rf]))
         lit = [np.array(f[:2]) + ap.origin for f in ap.floods]
+        halls = [np.array(b['obb'][:2]) + ap.origin for b in ap.buildings if 'hangar' in b['kind'] or b['kind'] == 'terminal']
         for p in sorted(polys_of(ap.apron), key=lambda p: -p.area):
             if p.area < 2500:
                 continue
@@ -1082,9 +1093,11 @@ class Field:
                 m = ring.interpolate(12 * k)
                 if not shut.contains(m):
                     near.append(np.array(m.coords[0]))
+            near = [q for q in near if self.away(ap, q) > 115] or near      # (25 m masts: well back from the runway where there is room)
+            first = np.array(p.centroid.coords[0]) if self.lit or not halls else min(halls, key=lambda q: p.distance(Point(*q)))      # (the only mast: at the hangar)
             want = min(14, max(1, round(p.area / 14000))) if self.lit else 1 if len(lit) < 2 else 0
             while len(here) < want and near:
-                best = max(near, key=lambda q: min((np.linalg.norm(q - o) for o in here), default=-np.linalg.norm(q - p.centroid.coords[0])))
+                best = max(near, key=lambda q: min((np.linalg.norm(q - o) for o in here), default=-np.linalg.norm(q - first)))
                 if here and min(np.linalg.norm(best - o) for o in here) < 60:
                     break
                 here.append(best)
@@ -1108,6 +1121,7 @@ class Field:
         walls = prep(unary_union([self.solids(ap)] + [Point(f[0] + ap.origin[0], f[1] + ap.origin[1]).buffer(1) for f in ap.floods]))
         paved, lanes, kept = ap.paved.buffer(2), [p for p, w, r in ap.twy_cl], self.kept(ap)
         tree = STRtree(lanes) if lanes else None
+        joints = Counter((round(c[0]), round(c[1])) for p in lanes for c in {p.coords[0], p.coords[-1]})
         bridges = [(tuple(j['sp'] or ()), LineString([(x + ap.origin[0], z + ap.origin[1]) for x, z in j['c']]).buffer(1.6)) for j in ap.jetbridges if len(j['c']) > 1]
         placed, span = [], dict(narrow=18, remote=18, wide=31, transport=20)
 
@@ -1121,10 +1135,13 @@ class Field:
                 stop = Point(s['x'] + ap.origin[0], s['z'] + ap.origin[1])
                 if walls.intersects(whole) or kept.intersects(whole) or whole.difference(paved).area > .04 * whole.area:
                     return False
-                for k in tree.query(parts[0], predicate='intersects') if tree else ():
-                    ends = lanes[k].boundary
-                    if lanes[k].intersection(parts[0]).length > 5 and (ends.is_empty or ends.distance(stop) > 25):      # (not its own way in)
-                        return False
+                over = 0
+                for k in tree.query(whole, predicate='intersects') if tree else ():
+                    dead = [c for c in (lanes[k].coords[0], lanes[k].coords[-1]) if joints[round(c[0]), round(c[1])] < 2]
+                    if all(stop.distance(Point(c)) > 25 for c in dead):      # (not its own way in)
+                        over += lanes[k].intersection(whole).length
+                if over > 2:
+                    return False
                 if any(sp != (s['x'], s['z']) and b.intersects(whole) for sp, b in bridges):
                     return False
             if any(whole.intersects(q) for q in placed):
@@ -1309,6 +1326,7 @@ class Field:
         self.windsocks(ap)
         self.lamps(ap)
         self.settle(ap)
+        ap.signs = [s for s in ap.signs if not ap.paved.contains(Point(s['x'] + ap.origin[0], s['z'] + ap.origin[1]))]
         ap.lines_extra['gridRot'] = B.grid_rot(ap)
         ap.lines_extra['surface'] = dict(self.surface, taxiway=self.surface['runway'] if self.facts['use'] == 'askeri' else 'asphalt')
         if self.kind:

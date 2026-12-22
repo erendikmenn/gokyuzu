@@ -24,7 +24,7 @@ const lookOf = meta => ({ style: STYLES[hash(meta.icao)%STYLES.length], ...LOOK[
 
 /** The name for the lettering: Turkish capitals, only letters the stroke font has. */
 export function sign(name) {
-  return name.toLocaleUpperCase('tr').replace(/[ÂÎÛ]/g, c => ({ Â: 'A', Î: 'İ', Û: 'U' })[c]).replace(/[^A-ZÇĞİÖŞÜ]+/g, ' ')
+  return name.toLocaleUpperCase('tr').replace(/[ÂÎÛ]/g, c => ({ Â: 'A', Î: 'İ', Û: 'U' })[c]).replace(/[^A-ZÇĞİÖŞÜ-]+/g, ' ')
     .replace(/[QWX]/g, '').trim();
 }
 
@@ -66,7 +66,7 @@ function vaults(p, ring, h, { colour = 'white', metal = 'roof_metal', width = 26
     const rise = Math.min(5.2, step*.17), S = 8, arc = t => [mix(a, c, t), base+rise*Math.sin(Math.PI*t)];
     for (let s = 0; s < S; s++) {
       const [x0, y0] = arc(s/S), [x1, y1] = arc((s+1)/S);
-      roof(p, s === 3 && k%2 === 0 ? 'white' : metal, [x0, y0, v0], [x1, y1, v0], [x0, y0, v1], [x1, y1, v1]);
+      roof(p, s === 3 && k%2 === 0 ? 'white' : metal, [x0, y0, v0], [x1, y1, v0], [x1, y1, v1], [x0, y0, v1]);
       for (const [v, flip] of [[v0+1.7, false], [v1-1.7, true]]) {
         const q = [[x0, h, v], [x1, h, v], [x1, y1, v], [x0, y0, v]];
         p.quad('fac_glass', ...(flip ? q : [q[1], q[0], q[3], q[2]]), [[s/4, 1], [(s+1)/4, 1], [(s+1)/4, .6], [s/4, .6]]);

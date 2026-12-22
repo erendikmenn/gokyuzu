@@ -262,7 +262,7 @@ function dalaman(k) {
     for (const t of [.6, out*.5, out]) w.block('metal', length/2, H, t, length+(t > 9 ? 2*out : 0), .7, .35, 'yYzZ');
     if (reach >= 9) for (let i = 0, m = Math.round(length/10); i <= m; i++) w.block('metal', mix(.3, length-.3, i/m), H/2-1, out-.6, .46, H+2, .46, 'xXzZ');
     if (role === 'land' && reach >= 4) entrance(w, length/2, 6, 18);
-    if (role !== 'end' && name) say(w, name, h-4, 2.4, { out: role === 'air' ? 1.2 : 1, span: length*.4 });
+    if (role !== 'end' && name) say(w, name, h-4, 2.4, { out: role === 'air' ? 1.2 : 1, span: length*.4, plate: true });
   });
 }
 function dalamanLink(k) {
