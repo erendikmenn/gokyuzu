@@ -38,7 +38,8 @@ STRIP_LIGHTS = False          # none on the photographs
 META = {
     'name': 'Kaplan 2016',
     'swatch': ['#ef9f1f', '#17181d'],
-    'materials': {'skin': {'roughness': 0.42}, 'skin_lod': {'roughness': 0.42},
+    # satin, as in the photographs: the figure multiplies the shared roughness map (about 0.6)
+    'materials': {'skin': {'roughness': 0.75}, 'skin_lod': {'roughness': 0.75},
                   'skin_plain': {'color': 0x2b2d32, 'roughness': 0.5}},
 }
 
