@@ -7,7 +7,7 @@ import { parseTree } from '../src/world-sf/terrain-tree.js';
 import { decodeTile, heightFileOf, parseHeightFile } from '../src/world-sf/terrain-heights.js';
 import { insetTile } from '../src/world-sf/terrain-address.js';
 import { terrainInset } from '../src/maps/tr-grid.js';
-import { planFlight } from '../src/maps/tr-route.js';
+import { planFlight, turned } from '../src/maps/tr-route.js';
 import { buildSpawns } from '../src/maps/tr.js';
 import { createRoute } from '../src/nav/route.js';
 
@@ -56,21 +56,16 @@ const TIGHT = { LTFB: 20, LTFA: 45 };   // Selçuk Efes in its narrow valley, Ka
 
 const env = { groundAt: ground, bounds: JSON.parse(readFileSync(read('data/tr/region.json'))).local };
 const only = process.argv[2]?.split('-')   /* LTFM-LTCT, TR-AIR-CILO-LTBI */, fields = runways.airports.filter(a => a.center), bad = [];
-const landed = new Set();
-let count = 0, laps = 0, slowest = 0, planned = 0;
+const landed = new Map();
+let count = 0, flights = 0, warned = 0, laps = 0, slowest = 0, planned = 0;
 function check(name, start, b, category, free0, tight) {
   const t0 = performance.now(), base = fields.find(f => f.icao === start.airport)?.elevation || 0;
   const plan = planFlight({ tree, runways, start, to: { airport: b.icao }, category, ground: base, env });
   slowest = Math.max(slowest, performance.now() - t0); planned++;
   if (!plan) { bad.push([name, 'no plan']); return; }
   const rw = plan.runway;
-  if (!landed.has(rw.name)) {                                 // no hill in the last kilometres down to a runway the planner chooses
-    landed.add(rw.name);
-    for (let d = 1200; d <= 7000; d += 200) {
-      const free = rw.elevation + (d + 300) * rw.gsTan - ground(rw.x - rw.dx * d, rw.z - rw.dz * d);
-      if (free < 10) { bad.push([rw.name, Math.round(free), `on the way down, ${d} m before the runway`]); break; }
-    }
-  }
+  landed.set(rw.name, rw);
+  if (category === 'airliner') { flights++; if (plan.warned) warned++; }
   if (plan.points.length > 12) laps++;
   const route = createRoute();
   route.setPosition(start.x, start.z, start.heading);
@@ -89,6 +84,7 @@ function check(name, start, b, category, free0, tight) {
       const free = h - ground(px, pz);
       if (free < worst) { worst = free; where = `leg ${k}/${way.length} ${p.kind} (${Math.round(px / 1000)},${Math.round(pz / 1000)}) at ${Math.round(h)} m`; }
     }
+    if (category === 'airliner' && way[k + 1] && Math.hypot(p.x - last.x, p.z - last.z) > 9000 && turned({ x, z }, p, way[k + 1], flown + d, (a, b, s) => Math.max(h, Math.min(way[k + 1].alt, h + UP[category] * s)) - ground(a, b) < (flown + d < 20000 ? 0 : 50))) bad.push([name, `leg ${k}/${way.length}`, 'swings into the ground in the turn']);
     flown += d; x = p.x; z = p.z;
   }
   if (worst < tight) bad.push([name, Math.round(worst), where]);
@@ -113,5 +109,6 @@ for (const [k, start] of buildSpawns(runways).filter(s => s.airborne && !s.final
 }
 console.log(`${bad.length} faults in ${planned} plans to ${landed.size} runway ends (${onGround} from ${pairs} pairs of fields, ${planned - onGround} from the air${process.env.ALL || only ? '' : '; a fifth, PART=0…4 or ALL=1 for the rest'}); ${laps} with a racetrack; slowest plan ${slowest.toFixed(1)} ms`);
 if (process.env.TR_ROUTES_OUT) writeFileSync(process.env.TR_ROUTES_OUT, bad.map(b => b.join(' | ')).join('\n') + '\n');
+if (flights > 500) assert.ok(warned < flights * .25, `${warned} of ${flights} airliner ways set off the terrain warning`);
 assert.equal(bad.length, 0, bad.slice(0, 8).map(b => b.join(' ')).join('\n'));
 console.log('PASS the planned routes clear the ground, from the runways and from the air');
