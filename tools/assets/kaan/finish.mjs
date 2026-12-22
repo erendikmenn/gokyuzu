@@ -1,5 +1,5 @@
 // Engines and the small parts of the outside: antennas, lights, sensor windows.
-import { cowlEnd, engine, section, sides } from './form.mjs';
+import { along, cowlEnd, engine, section, sides } from './form.mjs';
 
 const tau = 2 * Math.PI, petals = 12;
 // F110 family nozzle at its dry (small) setting; the rig opens it (model.js, nozzle.open).
@@ -67,13 +67,13 @@ function trim(a) {
   // White antenna housing behind the canopy: a low box with raked ends on a thin foot.
   const spine = z => section(z, 0, false, 1)[1];
   const slab = (color, [z0, z1, w, y], [Z0, Z1, W, Y]) => {
-    const low = [[-w, z0], [w, z0], [w, z1], [-w, z1]].map(([x, z]) => [x, spine(z) + y, z]);
-    const high = [[-W, Z0], [W, Z0], [W, Z1], [-W, Z1]].map(([x, z]) => [x, spine(-4.35) + Y, z]);
+    const low = [[-w, z0], [w, z0], [w, z1], [-w, z1]].map(([x, z]) => [x, section(z, along(z, false, p => p[0] < Math.abs(x)), false, 1)[1] + y, z]);
+    const high = [[-W, Z0], [W, Z0], [W, Z1], [-W, Z1]].map(([x, z]) => [x, spine(z) + Y, z]);
     for (let i = 0; i < 4; i++) a.quad(part, 'solid', color, [low[i], low[(i + 1) % 4], high[(i + 1) % 4], high[i]], { reverse: true });
     a.face(part, 'solid', color, high, { reverse: true });
   };
-  slab('#b3bfc8', [-4.62, -4.08, .15, -.03], [-4.6, -4.1, .13, .006]);
-  slab('#eef1f2', [-4.57, -4.13, .105, -.01], [-4.5, -4.19, .072, .1]);
+  slab('#b3bfc8', [-4.62, -4.08, .15, -.012], [-4.6, -4.1, .13, .008]);
+  slab('#eef1f2', [-4.57, -4.13, .105, -.004], [-4.47, -4.18, .072, .1]);
   // Anti-collision lights: a low red lens on the spine and one under the belly.
   for (const [name, z, lower] of [['top', -1.9, false], ['bottom', -2.6, true]]) {
     const [, y] = section(z, 0, lower, 1), s = lower ? -1 : 1;
