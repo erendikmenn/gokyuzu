@@ -6,9 +6,10 @@ runtime loops the window [loopStart, loopStart + loopDur] (AudioBufferSourceNode
 signal is periodic across the guards, the window is seamless wherever the decoder places time zero (±0.1 s).
 
 Writes assets/audio/<dir>/<name>.m4a next to the .wav masters and adds {m4a, loopStart, loopDur, kb} to the manifest.
-Usage: .venv/bin/python tools/audio/encode.py [--check]
+Usage: python3 tools/audio/encode.py [--check] [dir or dir/name ...]   (named: only those, everything else stays untouched)
 """
 import glob
+import hashlib
 import json
 import os
 import subprocess
@@ -21,7 +22,7 @@ from scipy.io import wavfile
 
 sys.path.insert(0, os.path.dirname(__file__))
 warnings.filterwarnings('ignore')
-from dsp import OUT, SR, read_wav  # noqa: E402
+from dsp import OUT, SR, lufs, peak_dbfs, read_wav  # noqa: E402
 
 GUARD = 0.1  # s of wrap-around material on each side of a loop
 
@@ -29,8 +30,8 @@ GUARD = 0.1  # s of wrap-around material on each side of a loop
 LOOPS = {f'common/{n}' for n in ('wind_ext', 'wind_canopy', 'wind_deck', 'buffet', 'gear_drag', 'gear_motor',
                                  'flap_airbus', 'flap_boeing', 'flap_fighter', 'canopy_motor', 'roll', 'brake_squeal',
                                  'avionics')}
-LOOPS |= {f'{a}/{n}' for a in ('f16', 'f22') for n in ('whine_lo', 'whine_mid', 'whine_hi', 'roar_lo', 'roar_hi', 'ab',
-                                                       'rumble', 'ecs', 'breath')}
+LOOPS |= {f'{a}/{n}' for a in ('f16', 'f22', 'kaan', 'f35', 'nf5', 'f4') for n in ('whine_lo', 'whine_mid', 'whine_hi', 'core', 'howl',
+                                                                                   'roar_lo', 'roar_hi', 'ab', 'rumble', 'ecs', 'breath')}
 LOOPS |= {f'{a}/{n}' for a in ('a320neo', 'b737') for n in ('fan_lo', 'fan_mid', 'fan_hi', 'buzzsaw', 'jet_lo', 'jet_hi',
                                                            'reverse', 'apu')}
 LOOPS |= {f'uh60/{n}' for n in ('rotor', 'slap', 'tail', 'turbine', 'gearbox', 'wash')}
@@ -50,11 +51,13 @@ def bitrate(rel):
 def encode(rel, x, br):
     """x: float mono at SR → M4A (AAC-LC) via Apple's encoder (afconvert, best quality mode)."""
     dst = os.path.join(OUT, rel + '.m4a')
+    new = dst + '.new'                       # (beside it and renamed: older checkouts share these files as hard links)
     with tempfile.TemporaryDirectory() as td:
         src = os.path.join(td, 'in.wav')
         wavfile.write(src, SR, np.clip(np.round(x * 32767), -32768, 32767).astype(np.int16))
-        subprocess.run(['afconvert', '-f', 'm4af', '-d', 'aac', '-b', str(br), '-q', '127', '-s', '2', src, dst],
+        subprocess.run(['afconvert', '-f', 'm4af', '-d', 'aac', '-b', str(br), '-q', '127', '-s', '2', src, new],
                        check=True, capture_output=True)
+    os.replace(new, dst)
     return dst
 
 
@@ -67,6 +70,7 @@ def decode(path):
 
 def main():
     check = '--check' in sys.argv
+    only = [a for a in sys.argv[1:] if not a.startswith('-')] if __name__ == '__main__' else []
     mpath = os.path.join(OUT, 'manifest.json')
     man = json.load(open(mpath))
     tot_wav = tot_m4a = 0
@@ -76,9 +80,13 @@ def main():
         rel = os.path.relpath(f, OUT)[:-4]
         if rel.startswith('radio_'):                    # (masters of the removed ATC radio)
             continue
+        if only and rel not in only and rel.split('/')[0] not in only:
+            continue
         x = read_wav(f)
         n = len(x)
         entry = man.setdefault(rel, {})
+        if only:                                        # (build_all.py measures them in a full build)
+            entry.update({'dur': round(n / SR, 3), 'lufs': round(float(lufs(x)), 2), 'peak': round(peak_dbfs(x), 2)})
         if rel in LOOPS:
             g = int(GUARD * SR)
             ext = np.concatenate([x[-g:], x, x[:g]])
@@ -89,6 +97,8 @@ def main():
             entry.pop('loopStart', None); entry.pop('loopDur', None)
         kb = os.path.getsize(dst) / 1024
         entry['m4a'] = round(kb, 1)
+        if only:                                        # (like tools/deploy/build_dist.mjs: ?v= in the download address)
+            entry['h'] = {k: hashlib.md5(open(p, 'rb').read()).hexdigest()[:10] for k, p in (('m4a', dst), ('wav', f))}
         tot_wav += os.path.getsize(f); tot_m4a += os.path.getsize(dst)
         d = rel.split('/')[0]
         per_dir[d] = per_dir.get(d, 0) + os.path.getsize(dst)
@@ -105,7 +115,9 @@ def main():
             jump = np.max(np.abs(np.diff(seam, 2)))
             d2 = np.abs(np.diff(win, 2))
             worst.append((jump / (np.percentile(d2, 99.9) + 1e-9), rel, off))
-    json.dump(man, open(mpath, 'w'), indent=0, sort_keys=True)
+    with open(mpath + '.new', 'w') as fh:
+        json.dump(man, fh, indent=0, sort_keys=True)
+    os.replace(mpath + '.new', mpath)
     print(f'WAV {tot_wav / 1e6:.1f} MB → M4A {tot_m4a / 1e6:.2f} MB')
     for d, b in sorted(per_dir.items()):
         print(f'  {d:8s} {b / 1e6:5.2f} MB')

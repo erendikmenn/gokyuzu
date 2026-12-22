@@ -1,7 +1,7 @@
 // F-22A Raptor (2 × F119-PW-100) sound profile: deeper, heavier, twin engine.
 import { airframeLayers, COMMON_SHOTS } from './common.js';
 import { f22Icaws } from '../alertlogic.js';
-import { fighterEngineLayers, WHINE_REFS } from './f16.js';
+import { fighterEngineLayers, WHINE_REFS } from './fighter.js';
 
 export default {
   id: 'f22', category: 'fighter', engines: 2, idleN1: 0.25, idleRef: WHINE_REFS[0],
@@ -13,7 +13,7 @@ export default {
   interior: { lp: 1300, q: 0.5, engineDb: -2, canopyOpenDb: 9 },
   exteriorDb: 1,
   layers: [
-    ...fighterEngineLayers('f22', { abDb: 6, whineDb: -2, rumbleIntDb: -10, ecsDb: -14 }),
+    ...fighterEngineLayers('f22', { cabin: 'f22', n2Idle: 0.6, abDb: 6.5, whineDb: -2, rumbleIntDb: -10, ecsDb: -14 }),
     ...airframeLayers({ cockpitWind: 'wind_canopy', windIntDb: -11, windLp: 2200, windLpSlope: 28, flapMotor: 'flap_fighter',
       flapMotorDb: -22, canopy: true, transonicBuffet: 0.3, gBuffet: 0.4, gearMotorDb: -14, rollDb: -11, gearDragDb: -10 }),
   ],

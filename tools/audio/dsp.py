@@ -359,7 +359,8 @@ def write_wav(rel_path, x, target_lufs=None, peak_db=-1.0, loop=False, soft_limi
     if loop:
         y = y - np.mean(y)
     q = np.clip(np.round(y * 32767), -32768, 32767).astype(np.int16)
-    wavfile.write(path, SR, q)
+    wavfile.write(path + '.new', SR, q)                 # (beside it and renamed: older checkouts share these files as hard links)
+    os.replace(path + '.new', path)
     st = {'file': rel_path, 'dur': len(y) / SR, 'peak': peak_dbfs(y), 'lufs': lufs(y), 'loop': loop,
           'kb': os.path.getsize(path) / 1024}
     print(f"  {rel_path:40s} {st['dur']:6.2f}s  peak {st['peak']:6.1f} dBFS  {st['lufs']:6.1f} LUFS  {st['kb']:7.0f} KB")

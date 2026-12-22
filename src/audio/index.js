@@ -555,7 +555,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const nE = Math.max(1, profile.engines || 1);
     return {
       cockpit: false, view: 'exterior', t: 0, dt: 0,
-      eng: Array.from({ length: nE }, (_, i) => ({ i, n1: 0, n1s: 0, pow: 0, ab: 0, rev: 0, on: 0 })),
+      eng: Array.from({ length: nE }, (_, i) => ({ i, n1: 0, n1s: 0, pow: 0, ab: 0, rev: 0, on: 0, lit: 1 })),
       n1: 0, n1s: 0, pow: 0, ab: 0, rev: 0, thr: 0, tas: 0, ias: 0, mach: 0, qn: 0, gs: 0, vs: 0, agl: 1e4, g: 1,
       onGround: 0, gear: 1, flaps: 0, slats: 0, flapsIndex: 0, flapsCount: 0, spoilers: 0, speedbrake: 0, brakes: 0, canopy: 0,
       gearMoving: 0, flapMoving: 0, canopyMoving: 0, rotor: 0, collective: 0, torque: 0, stalled: false, dead: false,
@@ -587,7 +587,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       if (raw > 1.5) raw /= 100;                                   // percent → fraction
       if (s.dead) raw = 0;
       const prev = e.n1;
-      e.n1 += (raw - e.n1) * k;
+      // a shaft cannot stop at once: without fuel (the flight model then reports 0 within a tenth of a second) it runs down
+      e.n1 += (raw - e.n1) * (raw < 0.6 * I.idleN1 && raw < e.n1 && !s.dead ? 1 - Math.exp(-dt / 2.5) : k);
       // adapt the idle estimate to whatever the flight model reports at idle throttle
       if (e.i === 0 && p.category !== 'helicopter' && s.thr < 0.02 && raw > 0.08 && Math.abs(e.n1 - prev) < 0.02 * dt && !s.dead) {
         I.idleN1 += (e.n1 - I.idleN1) * Math.min(1, dt / 2);
@@ -602,6 +603,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         e.n1s = ref0 * e.n1 / idle;
       }
       e.on = s.dead ? 0 : sstep(0.03, 0.7, e.n1 / idle);
+      // burning: the jet and its rumble stop with the flame, the compressor goes on turning. A relight catches half-way up
+      const out = !!src && (!!src.out || !!src.failed || src.running === false) || (Number.isFinite(f.fuel) && f.fuel <= 0);
+      e.burning = !s.dead && (!out || (!!f.failInfo?.relighting && raw > 0.5 * idle));
+      e.lit += ((e.burning ? 1 : 0) - e.lit) * (1 - Math.exp(-dt / (e.burning ? 0.6 : 0.08)));
       let ab = src ? num(src.afterburner, 0) : 0;
       if (!ab && visE) ab = num((visE[e.i] ?? visE[0])?.afterburner, 0);
       e.ab = s.dead ? 0 : clamp(ab);

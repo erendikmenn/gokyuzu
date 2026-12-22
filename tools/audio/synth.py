@@ -258,3 +258,29 @@ def textured_noise(n, shape, rng, win=4096, hop=1024, fields=((0.10, 0.8, 5.0), 
         env = np.interp(np.arange(n), np.arange(M) * hop, env_frames, period=n)
         return y, env
     return y
+
+
+# --------------------------------------------------------------------------------------------- finite-amplitude jet noise
+def steepen(x, ms, steps=16, hp_hz=None):
+    """Nonlinear propagation of loud jet noise (periodic): the pressure peaks travel faster than the troughs, so the fronts
+    steepen into shocks. That is what the ear hears as crackle; its measure is the skewness of dp/dt (F-22A at military
+    power 1.9 ... 4.7 at 23 m, F-35 up to 11 at 38 m: Gee et al., "Propagation of crackle-containing jet noise from
+    high-performance engines", Noise Control Eng. J. 64, 2016). ms = arrival-time lead of a peak of one RMS.
+    """
+    n = len(x)
+    y = x / (np.std(x) + 1e-12)
+    pad = 4800
+    t = np.arange(-pad, n + pad, dtype=float)
+    k = ms * SR / 1000 / steps
+    for _ in range(steps):
+        z = np.concatenate([y[-pad:], y, y[:pad]])
+        tt = np.maximum.accumulate(t - k * z)               # where a peak overtakes the front ahead of it: a shock
+        y = np.interp(np.arange(n), tt + 1e-7 * np.arange(len(tt)), z)
+        y = y - np.mean(y)
+    return y / (np.std(y) + 1e-12)
+
+
+def dskew(x):
+    d = np.diff(x)
+    d = d - d.mean()
+    return float(np.mean(d ** 3) / (np.mean(d ** 2) ** 1.5 + 1e-30))
