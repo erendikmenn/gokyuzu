@@ -6,7 +6,7 @@ Everything static is joined into one object, 'details'; its flat source material
 import math
 import numpy as np
 from mathutils import Matrix, Vector
-from lib import (new_mesh_obj, empty, prim_cylinder, prim_tube, prim_box, prim_torus, prim_rbox, merge_parts,
+from lib import (new_mesh_obj, empty, prim_cylinder, prim_tube, prim_box, prim_torus, prim_rbox, prim_sphere, merge_parts,
                  transform_verts, loft_rings, join, add_modifier_apply, mark_sharp, tri_count)
 import cplib
 import fairings
@@ -418,6 +418,13 @@ def sensors(k):
     n = Vector((0, 0.60, 0.80))
     k.add('black', on_axis(merge_parts([prim_box((0.008, 0.050, 0.006), center=(-0.120 + 0.020 * q, 0, 0.002)) for q in range(13)]), (0, y, z), n), sharp=30)
     k.add('gear_dark', prim_tube([(0, 2.715, hull.dog_params(2.70)[0] - 0.02), (0, 2.735, hull.dog_params(2.70)[0] + 0.16)], 0.009, n=8), sharp=60)
+    # tail gearbox fairing: joint strap with its screws, louvres on the outboard side of the aft shell
+    from fairings import gearbox_ring
+    a = np.linspace(0, 2 * math.pi, 41)
+    k.add('blade_flat', prim_tube([tuple(p) for p in gearbox_ring(0.60, a, -0.002)], 0.0060, n=5, cap=False), sharp=80)
+    k.add('steel', *[prim_sphere(0.0050, n=6, m=4, center=tuple(p)) for p in gearbox_ring(0.625, np.linspace(0, 2 * math.pi, 30, endpoint=False), 0.0)], sharp=80)
+    for u in np.linspace(0.76, 0.93, 7):
+        k.add('blade_flat', prim_tube([tuple(p) for p in gearbox_ring(u, np.linspace(math.radians(118), math.radians(232), 13), 0.000)], 0.0055, n=5), sharp=80)
     # whip on the tail gearbox
     k.add('black', prim_tube([(-0.10, -10.02, 3.62), (-0.08, -10.14, 3.78)], [0.012, 0.008], n=8), prim_tube([(-0.08, -10.14, 3.78), (0.0, -10.72, 4.52)], [0.0045, 0.0022], n=6), sharp=80)
     # sensor windows of the housings on the pylon's trailing edge, looking aft and outboard

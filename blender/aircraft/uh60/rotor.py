@@ -91,6 +91,10 @@ def blade_object(name, M):
     """Blade mesh with UVs: u = r / R (span), v = position around the airfoil (0 TE upper -> 0.5 LE -> 1 TE lower)."""
     v, f, npts = blade_mesh()
     nrings = (len(v) - 2) // npts
+    n0 = len(v)                                  # behind them the trim tab, part of the blade: it goes when the blade blurs
+    r0, r1 = 5.9 - HINGE_R, 6.6 - HINGE_R
+    tv, tf = prim_box((r1 - r0, 0.060, 0.005), center=((r0 + r1) / 2, -0.75 * CHORD - 0.022, -0.004))
+    v, f = list(v) + list(tv), list(f) + [tuple(i + n0 for i in q) for q in tf]
     me = bpy.data.meshes.new(name)
     me.from_pydata(v, [], f)
     me.update()
@@ -100,6 +104,9 @@ def blade_object(name, M):
         wrap = (0 in js) and (npts - 1 in js)
         for li in p.loop_indices:
             vi = me.loops[li].vertex_index
+            if vi >= n0:
+                uv.data[li].uv = ((me.vertices[vi].co.x + HINGE_R) / R_MAIN, 0.05)
+                continue
             j = npts / 2 if vi >= nrings * npts else vi % npts
             if vi < nrings * npts and wrap and j == 0:
                 j = npts
@@ -258,9 +265,7 @@ def build_main_rotor(M, root):
 
 def spindle_and_cuff(k):
     """Blade frame (origin = flap hinge, span +X, leading edge +Y): spindle out of the bearing, forged beam with pockets,
-    pitch horn, damper, bolted cuff over the blade root, de-ice hose from the slip ring. Trim tab of the blade."""
-    r0, r1 = 5.9 - HINGE_R, 6.6 - HINGE_R
-    k.add('blade_flat', prim_box((r1 - r0, 0.060, 0.005), center=((r0 + r1) / 2, -0.75 * CHORD - 0.022, -0.004)))
+    pitch horn, damper, bolted cuff over the blade root, de-ice hose from the slip ring."""
     k.add('rotor', on_axis(lathe([(0.0, 0.0), (0.072, 0.0), (0.082, 0.008), (0.082, 0.030), (0.068, 0.042), (0.060, 0.070), (0.062, 0.110), (0.0, 0.110)], n=24, axis='Z'), (0.018, 0, -0.008), (1, 0, 0)), sharp=30)
     k.add('steel', bolt_circle(0.071, 8, 0.0065, 0.008, (0.048, 0, -0.008), (1, 0, 0)), sharp=30)
     # forged beam: flanges above and below a recessed web, opening into the fork that holds the cuff

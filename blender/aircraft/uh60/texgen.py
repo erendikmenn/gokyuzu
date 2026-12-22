@@ -302,7 +302,7 @@ STENCIL = (24, 25, 23, 215)
 FORM = (70, 72, 60, 255)           # formation-light strips by day: a dull panel, hardly lighter than the paint (they glow at night)
 GASKET = (40, 41, 39, 240)         # window seals: black rubber, a little greyed by the sun
 RUBBER = (30, 31, 29, 240)
-SEALANT = (118, 116, 106, 200)     # bead of sealant round the chin windows
+SEALANT = (58, 60, 54, 190)        # edge of the chin windows: hardly darker than the skin
 
 # belly / crown lines of the tail cone (y, z): the stringer rows fan out between them
 CONE_Y = np.array([-9.6, -8.8, -7.5, -6.2, -5.0, -4.1, -3.3])
@@ -913,7 +913,7 @@ def main():
     metal = np.where(chip, 0.8, 0.0).astype(np.float32)
 
     # ---- height (texels) -> tangent-space normal map
-    fine = ndimage.gaussian_filter(to_map(-1.15 * seam + 0.56 * rivet), 0.6)
+    fine = ndimage.gaussian_filter(to_map(-1.15 * seam + 0.36 * rivet), 0.6)
     # thin skin: it dips along the rivet rows and is never quite flat in between; non-skid grit
     # (only the stronger dents: a map that is never flat costs five times the download)
     dent = noise_at(noise_grid((0.20, 0.20, 0.20), 201, 1.2), P)

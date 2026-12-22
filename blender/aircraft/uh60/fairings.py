@@ -265,6 +265,15 @@ def revolve(name, prof, center, mat, n=32, a0=0.0, sharp=40, k=1.0):
     return new_mesh_obj(name, v, f, mat, smooth=True, sharp_deg=sharp)
 
 
+def gearbox_ring(u, a, out=0.0):
+    """Points on the tail gearbox fairing (an egg, u = 0 blunt front .. 1 aft end) at the angles a, `out` metres off its skin."""
+    t = math.acos(1 - 2 * u)
+    k = max(0.02, math.sin(t) ** 0.92 * (1.0 + 0.16 * math.cos(t)))
+    a = np.asarray(a, float)
+    return np.stack([-0.115 + (0.250 * k + out) * np.cos(a), np.full(len(a), -9.33 - 0.80 * u),
+                     3.475 - 0.02 * u + ((0.285 - 0.03 * u) * k + out) * np.sin(a)], 1)
+
+
 def top_fairings(mat):
     # octagonal sensor pedestal on the aft deck (no turret fitted), mast collar on the transmission fairing
     objs = [revolve('_ped', [(0.255, 0.0), (0.255, 0.018), (0.190, 0.026), (0.158, 0.150), (0.150, 0.158), (0.122, 0.160), (0.116, 0.120)],
@@ -277,13 +286,8 @@ def top_fairings(mat):
         v = [(a * (1.0 if c < zt + 0.02 else 0.86), b, c) for a, b, c in v]
         objs.append(new_mesh_obj('_sbx', v, f, mat, smooth=True, sharp_deg=35))
     # tail gearbox fairing: an egg on the left shoulder of the pylon's tip, blunt end forward
-    rings = []
     a = np.linspace(0, 2 * math.pi, 24, endpoint=False)
-    for t in np.linspace(0, math.pi, 15):
-        u = (1 - math.cos(t)) / 2
-        k = max(0.02, math.sin(t) ** 0.92 * (1.0 + 0.16 * math.cos(t)))
-        rings.append(np.stack([-0.115 + 0.250 * k * np.cos(a), np.full(24, -9.33 - 0.80 * u),
-                               3.475 - 0.02 * u + (0.285 - 0.03 * u) * k * np.sin(a)], 1))
+    rings = [gearbox_ring((1 - math.cos(t)) / 2, a) for t in np.linspace(0, math.pi, 15)]
     v, f = loft_rings(rings, cap_start='fan', cap_end='fan')
     objs.append(new_mesh_obj('_tgb', v, f, mat, smooth=True, sharp_deg=70))
     # output housing of the gearbox toward the tail rotor (right side, canted up)
