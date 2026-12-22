@@ -97,6 +97,9 @@ addTree('assets');
 // the Istanbul ground overlay (tools/mapexp/pack_local_ground.py): without it the city silently loses its street detail
 for (const f of ['core_rgb.png', 'core_rgb.json', 'ltfm_rgb.png', 'ltfm_rgb.json'])
   if (process.env.DEPLOY_TARGET && !fs.existsSync(path.join(dist, 'assets/ist/daylight', f))) throw new Error(`assets/ist/daylight/${f} missing: run python3 tools/mapexp/pack_local_ground.py`);
+// the refuelling tanker (tools/assets/kc135): without its files the game quietly draws a plain stand-in
+for (const f of ['kc135.glb', 'kc135.phone.glb', 'kc135_lod.glb', 'kc135_operator.glb', 'kc135_operator.phone.glb'])
+  if (process.env.DEPLOY_TARGET && !fs.existsSync(path.join(dist, 'assets/refuel', f))) throw new Error(`assets/refuel/${f} missing: build it (tools/assets/kc135/README.md)`);
 // features taken out of the game stay out of the package, whatever is left on this disk (assets/ is not in git)
 for (const gone of ['assets/online', 'assets/audio/radio_ist', 'assets/audio/radio_sf'])
   if (fs.existsSync(path.join(dist, gone))) throw new Error(`${gone}: removed feature published`);
