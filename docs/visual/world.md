@@ -46,11 +46,15 @@ Paid for in the same shaders, without a visible change (means of 0.003 to 0.22 o
 there (4 of 9 past 3.5 km), land skips the water's slope and normal maths, the earth's curve is worked out per vertex, ground past 40 km
 stays coarse behind its haze, land no longer looks up the environment map twice.
 
+The sky is drawn after the ground, only where no ground is (WebGL; `GROUND_ORDER` in environment-atmosphere.js).
+
 Main pass against b90817d on the Mac mini, 22 December 2026, other work running (fast quarter of the draws; in brackets the old page
-against itself): high İstanbul 500 m -10 % (+7), 2 km -2 % (+7), 12 km 0 % (+6); San Francisco 500 m -1 % (+1), 2 km -13 % (-4);
-Türkiye 2 km 0 % (0), 6 km +5 % (-5), about 0.15 ms. Medium, low and phone: inside the noise. Processor: 0.1 to 0.2 ms for the world's
-update and the draw, old and new alike. Not measured: WebGPU, where the curve and the grade are worked out for every pixel in fog behind
-switches, on classic pages too; night; a real phone.
+against itself). High: İstanbul 500 m -21 % (-3), 2 km -16 % (-1), 12 km -10 % (-5); San Francisco 500 m -6 % (-1), 2 km -12 % (-9);
+Türkiye 2 km -7 % (+3), 6 km -4 % (+2), 12 km -33 % (+13), where 47 tiles are drawn instead of 92; İstanbul at night 2 km -17 % (-6),
+6 km -17 % (-5). Medium Türkiye 2 km -3 % (-14), 12 km -50 % (+15). Low İstanbul 500 m -21 % (-10), 2 km -9 % (-7). Phone: nothing
+slower outside the noise, which is large there (draws under 1 ms). High Türkiye at 2 and 6 km includes the sky's new order, the other
+numbers here were measured one commit earlier. Not measured: a real phone; WebGPU, where the curve and the grade are worked out for
+every pixel in fog behind switches, on classic pages too.
 
 Still weak (second review): the far sea stays darker than the land beside it; from 6 km up a city at night is points of one size, without its
 bright main roads; a thin bright line on the horizon at 12 km, stronger on phones. The ground between 150 m and 1 km is imagery of 10 m resolution with grain on top; no single trees outside the places the city
