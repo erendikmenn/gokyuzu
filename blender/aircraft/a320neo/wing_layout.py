@@ -8,5 +8,6 @@ FTF = [4.87, 8.30, 11.91]               # flap-track fairing span stations (AC p
 XS = 0.12                               # slat chord fraction
 X_SP0, X_SP1 = 0.62, 0.835              # spoiler hinge and trailing edge
 X_FL_LOW = 0.72                         # flap: lower surface split
+X_LIP = 0.795                           # fixed panel inside the flap's lower surface
 X_SHROUD = 0.835                        # fixed shroud trailing edge (no spoiler)
 X_AIL = 0.745

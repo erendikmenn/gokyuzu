@@ -309,7 +309,8 @@ def assemble(parts, mats):
             z = (R @ rel).z
             if best is None or z < best[0]:
                 best = (z, sgn)
-        o['open_angle'] = best[1] * math.radians(95 if abs(yh) > 0.5 else 88)
+        # the doors stay open while the gear is down: 118 deg keeps a main door clear of the drag brace and of the tyre
+        o['open_angle'] = best[1] * math.radians(118 if abs(yh) > 0.5 else 88)
         o['sequence'] = 'cycle'
         o.parent = root if False else None
         out[o.name] = o
@@ -777,6 +778,14 @@ def build_lod(path, target=38000):
             im.file_format = 'JPEG'
             im.save()
             n.image = bpy.data.images.load(os.path.join(ASSETS, 'tex', 'skin_color_lod.jpg'))
+    # the unlinked ORM / normal nodes still feed the shader: a linked socket without an image exports no factor, which
+    # glTF reads as metallic 1. The LOD skin gets the ORM map's averages (metal 0, roughness 0.57) instead.
+    p = lod_skin.node_tree.nodes.get('Principled BSDF')
+    for key, value in (('Metallic', 0.0), ('Roughness', 0.57), ('Normal', None)):
+        for l in list(p.inputs[key].links):
+            lod_skin.node_tree.links.remove(l)
+        if value is not None:
+            p.inputs[key].default_value = value
     glass_lod = principled('canopy_lod', (0.05, 0.045, 0.03), 0.08, metal=0.6)
     glass_lod.node_tree.nodes.get('Principled BSDF').inputs['Specular Tint'].default_value = (1.0, 0.8, 0.45, 1)
     dups = []

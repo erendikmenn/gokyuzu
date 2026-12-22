@@ -114,6 +114,7 @@ def cut_fuselage(fus, mats, coll=None):
         door = copy_object(fus, 'door_' + key)
         boolean(door, cut, 'INTERSECT', keep_cutter=True)
         delete_faces_with_material(door, 'cutter')
+        strip_well_walls(door, poly, zhi)
         # well cavity: the cutter faces inside the fuselage become the well walls
         cut.data.materials.clear(); cut.data.materials.append(mats['well'])
         boolean(fus, cut, 'DIFFERENCE')
@@ -124,8 +125,33 @@ def cut_fuselage(fus, mats, coll=None):
     poly = right + [(s, -y) for s, y in right[::-1]]
     c = polygon_prism(poly, 1.88, 3.3, 'cockpit_cut', mats['cockpit_wall'])
     boolean(fus, c, 'DIFFERENCE')
+    # --- engine end: the loft is closed for the booleans above; its flat aft cap would hide the burner liner and the
+    # turbine face behind the nozzle petals (f16_parts.nozzle_fixed closes the ring between the skin and the liner)
+    bm = bmesh.new(); bm.from_mesh(fus.data)
+    y_end = B((FU.S_END, 0.0, 0.0)).y
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(abs(v.co.y - y_end) < 1e-4 for v in f.verts)], context='FACES')
+    bm.to_mesh(fus.data); bm.free()
     resharp(fus, 50)
     return out
+
+
+def strip_well_walls(door, poly, z_top):
+    """Keep only the belly skin of a door: the boolean leaves the sides and the top of the well prism on it (they take the
+    skin's material slot), and an open door would swing that whole box out."""
+    pts = [B((s, y, 0.0)) for s, y in poly]
+    top = B((0.0, 0.0, z_top)).z
+    bm = bmesh.new(); bm.from_mesh(door.data)
+
+    def on_wall(f):
+        if all(abs(v.co.z - top) < 1e-4 for v in f.verts):
+            return True
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            n = Vector((-(b - a).y, (b - a).x, 0.0)).normalized()
+            if all(abs((v.co - a).dot(n)) < 1e-4 for v in f.verts):
+                return True
+        return False
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if on_wall(f)], context='FACES')
+    bm.to_mesh(door.data); bm.free()
 
 
 def split_doors(door_obj, poly, mats, kind):

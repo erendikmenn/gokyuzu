@@ -16,6 +16,9 @@ assert.equal(name, spec.name);
 assert.equal(AIRCRAFT_IDS.indexOf(id), 7);
 assert.equal(sound.id, id);
 assert.equal(spec.engines, 1);
+// Published height of the F-35A, wheels to fin tips.
+assert.equal(spec.height, 4.38);
+assert.equal(spec.structure.top.height, spec.height);
 assert.equal(sound.engines, spec.engines);
 assert.equal(AIRCRAFT_INFO[id].short, 'F-35A');
 assert.ok(HAS_PLANFORM(id));
@@ -118,8 +121,8 @@ if (files.some(f => fs.existsSync(f))) {
       const doc = glbJson(fs.readFileSync(file));
       const parts = doc.meshes.flatMap(m => m.primitives);
       const triangles = parts.reduce((sum, part) => sum + doc.accessors[part.indices].count / 3, 0);
-      assert.ok(parts.length > 0 && parts.length <= [44, 1, 14][index]);
-      assert.ok(triangles > 0 && triangles <= [105000, 4800, 43000][index]);
+      assert.ok(parts.length > 0 && parts.length <= [44, 14, 14][index]);
+      assert.ok(triangles > 0 && triangles <= [105000, 25000, 43000][index]);
       const names = new Set(doc.nodes.map(n => n.name));
       for (const key of required[index]) assert.ok(names.has(key), file + ' ' + key);
       if (index === 0) {
@@ -127,7 +130,11 @@ if (files.some(f => fs.existsSync(f))) {
         assert.ok(eye.every((v, i) => Math.abs(v-rig.eye.pilot.getComponent(i)) < .001));
         assert.ok(!names.has('nozzle_2'));
       } else if (index === 1) {
-        assert.ok(!doc.textures?.length && doc.materials.every(m => !m.alphaMode || m.alphaMode === 'OPAQUE'));
+        // The stand-in carries the skin, and its gear hangs on the rig's own pivots.
+        assert.ok(doc.textures.length === 1 && triangles > 15000);
+        const parts = /^(gear_(nose|main_[LR])|gear_door_(nose|main)_[LR]|canopy|pilot|interior_lite)$/;
+        assert.equal(doc.nodes.filter(n => parts.test(n.name) && n.mesh !== undefined).length, 10);
+        assert.deepEqual(nodePositions(doc, parts), nodePositions(glbJson(fs.readFileSync(files[0])), parts));
       } else {
         checkPilot(doc);
       }

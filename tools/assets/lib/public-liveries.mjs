@@ -22,6 +22,9 @@ export const LIVERY_BUILD = Object.freeze({
   nf5: { script: 'blender/aircraft/nf5/textures.py', images: (id) => [['skin', `nf5_color_${id}.jpg`], ['skin_lod', `nf5_color_${id}_lod.jpg`]] },
 });
 
+/** Models whose own texture carries real military markings (the KC-135R tanker: Turkish Air Force): not in the pack
+ *  until the owner decides so; without them the game draws its plain stand-in tanker. */
+const PAINTED = /^refuel\/kc135[^/]*\.glb$/;
 const PACKAGE = /^aircraft\/([^/]+)\/([^/]+)_livery_([^/.]+)(\.phone)?\.glb$/;
 const INDEX = /^aircraft\/([^/]+)\/liveries\.json$/;
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -38,6 +41,7 @@ export function publicLiveryOf(rel) {
 
 /** True for a livery file that stays out of the pack: any livery package or index that is not a published one. */
 export function withheldLivery(rel) {
+  if (PAINTED.test(rel)) return true;
   const name = rel.slice(rel.lastIndexOf('/') + 1);
   const isLivery = /_livery_[^/]*\.glb$/i.test(name) || /^liveries\.json$/i.test(name);
   return isLivery && !publicLiveryOf(rel);

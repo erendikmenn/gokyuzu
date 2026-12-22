@@ -104,10 +104,11 @@ for (const [name, use] of INTERNALS) check(`three GLSL declares ${name}`, allGls
 // 5. chunks the game overwrites wholesale (environment-atmosphere.js) replace three's own text: when three changes that
 // text, the game's copy silently drops the change. Pinned by hash: on a mismatch, diff the chunk against the previous
 // three and carry the change into the game's version, then update the hash here.
-const PINNED = { fog_pars_vertex: 'b12df3947710', fog_vertex: '5c31d4ed709c', fog_pars_fragment: '0c3c99c80298', fog_fragment: 'c9704277a412', tonemapping_fragment: 'ae44bb628d4c' };
+const PINNED = { fog_pars_vertex: 'b12df3947710', fog_vertex: '5c31d4ed709c', fog_pars_fragment: '0c3c99c80298', fog_fragment: 'c9704277a412', tonemapping_fragment: 'ae44bb628d4c',
+  lights_fragment_begin: 'bdda0f3b6fae' };   // (dark-lights.js: three's own text with a guard in its point and spot loops)
 const sha = (t) => createHash('sha1').update(t).digest('hex').slice(0, 12);
 for (const name of overwritten) check(`overwritten chunk ${name} unchanged in three (sha1 ${PINNED[name] || '?'})`, PINNED[name] && sha(chunks[name] || '') === PINNED[name], `three's text is now sha1 ${sha(chunks[name] || '')}`);
-check('the five aerial-perspective chunk overwrites were found', overwritten.size === Object.keys(PINNED).length);
+check('every pinned chunk overwrite was found (five of the aerial perspective, one of the lights)', overwritten.size === Object.keys(PINNED).length);
 
 const fails = rows.filter((r) => !r.ok);
 for (const r of rows) if (!r.ok || process.argv.includes('-v')) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail && !r.ok ? `  (${r.detail})` : ''}`);

@@ -17,7 +17,8 @@ OUTER = [(0.000, 1.080), (0.012, 1.108), (0.035, 1.137), (0.08, 1.170), (0.16, 1
 SLEEVE_OUT = [(2.25, 1.254), (2.60, 1.228), (2.95, 1.186), (3.25, 1.130), (3.48, 1.078), (3.62, 1.046)]
 # inlet inner surface: lip -> throat -> fan face
 INLET = [(0.000, 1.080), (0.012, 1.050), (0.040, 1.022), (0.10, 1.002), (0.25, 0.992), (0.55, 0.990), (0.86, 0.992)]
-BYPASS_OUTER = [(1.12, 0.995), (1.60, 0.990), (2.25, 0.985)]            # fixed duct wall behind the fan
+# from the end of the inlet: fan case (round for the blade tips, 0.982, although the nacelle is 0.975 high), fixed duct wall
+BYPASS_OUTER = [(0.86, 0.992), (0.92, 1.010), (1.08, 1.010), (1.14, 0.995), (1.60, 0.990), (2.25, 0.985)]
 SLEEVE_IN = [(2.25, 0.985), (2.90, 0.975), (3.40, 0.980), (3.62, 1.030)]
 CORE = [(1.10, 0.55), (1.30, 0.66), (1.60, 0.72), (2.20, 0.75), (2.90, 0.74), (3.60, 0.70), (4.00, 0.63), (4.23, 0.565)]
 NOZZLE = [(4.23, 0.565), (4.34, 0.535), (4.46, 0.505)]
@@ -229,11 +230,14 @@ def build_engine(side, col, mats):
     plug = rev_surface('plug', PLUG, O, col, mats['exhaust'], ellipse=False, n=geo.NS(40, 12))
     ogv = ogv_ring(O, col, mats['engine_inner']) if geo.DETAIL > 0.6 else None
     splitter = rev_surface('split', [(1.02, 0.50), (1.08, 0.56), (1.16, 0.60)], O, col, mats['core'], ellipse=False)
-    hub_wall = rev_surface('hubwall', [(1.16, 0.40), (1.40, 0.52)], O, col, mats['engine_inner'], ellipse=False, flip=True)
+    # the core inlet behind the blade roots: hub and splitter side meet, no view into the hollow core
+    hub_wall = rev_surface('hubwall', [(1.16, 0.40), (1.40, 0.52)], O, col, mats['engine_inner'], ellipse=False)
+    core_in = rev_surface('core_in', [(1.02, 0.50), (1.40, 0.52)], O, col, mats['engine_inner'], ellipse=False, n=geo.NS(48, 12),
+                          flip=True)
     cascade = cascade_ring(O, col, mats['cascade']) if geo.DETAIL > 0.6 else None
     py = pylon(side, col, mats['pylon'])
     strake = nacelle_strake(side, O, col, mats['nacelle'])
-    nac = geo.join([lip, cowl, inlet, duct, core, noz, nozi, plug, ogv, splitter, hub_wall, cascade, py, strake],
+    nac = geo.join([lip, cowl, inlet, duct, core, noz, nozi, plug, ogv, splitter, hub_wall, core_in, cascade, py, strake],
                    f'nacelle_{idx}')
     # thrust reverser translating sleeve (outer + inner skin)
     so = rev_surface('sleeve_o', SLEEVE_OUT, O, col, mats['nacelle'])

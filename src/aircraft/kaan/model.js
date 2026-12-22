@@ -15,7 +15,7 @@ export const model = {
 const { length, span, height } = spec;
 export function createRig(scene) {
   // Chase and wing cameras see the markings at a grazing angle. Set filtering
-  // before the first upload, leaving phone atlases and the colour-only LOD alone.
+  // before the first upload, leaving phone atlases and the 1K stand-in alone.
   scene?.traverse(({ material }) => {
     const map = material?.name === 'skin' && material.map;
     if (map?.image?.width >= 2048) {
@@ -25,7 +25,9 @@ export function createRig(scene) {
   return createAirshowRig(scene, {
     id: spec.id,
     bounds: { length, span, height, radius: 12.44 },
-    mainRadius: .455, noseRadius: .314, plumeRadius: .635,
+    mainRadius: .455, noseRadius: .314,
+    gear: { nose: 1.524, main: 1.815, noseDoor: 1.75, mainDoor: 1.85 },
+    nozzle: { radius: .585, throat: .5, depth: .66 },
     axes: {
       ctl_lef_L: [1, 0, -1.03], ctl_lef_R: [1, 0, 1.03],
       ctl_rudder_L: [-.46, 1, .38], ctl_rudder_R: [.46, 1, .38],

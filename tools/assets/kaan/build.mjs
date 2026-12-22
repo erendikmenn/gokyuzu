@@ -6,12 +6,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Airframe } from '../lib/airframe.mjs';
 import { bakeOcclusion } from '../lib/airframe-occlusion.mjs';
-import { skin } from './skin.mjs';
+import { skin, skinSurface } from './skin.mjs';
 import { form } from './form.mjs';
 import { finish } from './finish.mjs';
 import { landingGear } from './gear.mjs';
 import { lightCabin } from './cabin.mjs';
 import { deck } from './deck.mjs';
+import { standIn } from '../lib/airframe-standin.mjs';
 
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../assets/aircraft/kaan');
 const compress = !process.argv.includes('--preview');
@@ -24,22 +25,21 @@ async function write(a, file, budget) {
 }
 
 const outside = new Airframe('exterior');
-outside.paint('skin', { texture: await skin(), rough: .646, metal: .148 });
-form(outside, false);
-finish(outside, false);
+const [rough, metal] = [.646, .148];
+outside.paint('skin', { texture: await skin(), ...await skinSurface(rough, metal), rough, metal });
+form(outside);
+finish(outside);
 landingGear(outside);
 lightCabin(outside);
 bakeOcclusion(outside, {
   cell: .045, reach: .82, strength: .89,
-  // Keep the underside clean when the gear folds away.
+  // Keep the wells and the closed doors clean when the gear folds away.
   casts: name => !name.startsWith('gear_') && !name.startsWith('wheel_'),
 });
 await write(outside, 'kaan.glb', { triangles: 120000, draws: 45, bytes: 9000000 });
 
-const distant = new Airframe('kaan_lod');
-form(distant, true);
-finish(distant, true);
-await write(distant, 'kaan_lod.glb', { triangles: 8000, draws: 1, bytes: 250000 });
+// Shown until the full model has arrived.
+await write(await standIn(outside, 'kaan_lod', { shell: .004, detail: .02 }), 'kaan_lod.glb', { triangles: 25000, draws: 14, bytes: 1200000 });
 
 const cockpit = new Airframe('interior');
 await deck(cockpit);

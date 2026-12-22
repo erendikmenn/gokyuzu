@@ -147,7 +147,10 @@ function createAfterburner() {
   const outer = flameMaterial(0xff8a3a, 0xb03a10, 0.75, 0, 1.3);
   const mid = flameMaterial(0xffc070, 0xff6a20, 1.05, 0, 4.1);
   const core = flameMaterial(0xfff0d8, 0xffb070, 1.4, 0.58, 7.7);
-  const diamond = flameMaterial(0xfffae0, 0xffd090, 2.2, 0, 2.2);
+  // shock diamonds: white at the nozzle, each one further out dimmer and more orange, so that the last ones sink into the
+  // flame instead of flying behind it as separate dots (airshow-rig.js has the same table)
+  const shocks = [[1.9, 0xfffae0, 0xffd090], [1.25, 0xffeec4, 0xffbc70], [0.75, 0xffd89a, 0xffa050], [0.42, 0xffbe74, 0xff8438], [0.22, 0xffa558, 0xff6c28]]
+    .map(([gain, a, b]) => flameMaterial(a, b, gain, 0, 2.2));
   const layers = [
     { mesh: flameCone(0.42, 0.16, 1, outer), len: 4.4 },
     { mesh: flameCone(0.34, 0.08, 1, mid), len: 3.0 },
@@ -156,7 +159,7 @@ function createAfterburner() {
   for (const l of layers) group.add(l.mesh);
   const diamonds = [];
   for (let i = 0; i < 5; i++) {
-    const d = diamondMesh(0.15 - i * 0.017, 0.42 - i * 0.03, diamond);
+    const d = diamondMesh(0.15 - i * 0.017, 0.42 - i * 0.03, shocks[i]);
     d.position.z = 0.36 + i * 0.55;
     group.add(d);
     diamonds.push(d);
@@ -167,7 +170,7 @@ function createAfterburner() {
   glow.position.z = -0.35;
   glow.renderOrder = 10;
   group.add(glow);
-  const mats = [outer, mid, core, diamond];
+  const mats = [outer, mid, core, ...shocks];
   return {
     group, layers, diamonds, mats, glow, glowMat,
     update(time, ab, n1, nozzleR) {
@@ -184,7 +187,7 @@ function createAfterburner() {
         d.scale.set(s, s, 1);
       }
       for (const m of mats) { m.uniforms.uTime.value = time; m.uniforms.uAB.value = ab; }
-      diamond.uniforms.uAB.value = ab * (0.85 + 0.15 * Math.sin(time * 71));
+      for (const m of shocks) m.uniforms.uAB.value = ab * (0.85 + 0.15 * Math.sin(time * 71));
       // glow: faint in dry thrust, bright with AB
       glowMat.uniforms.uTime.value = time;
       glowMat.uniforms.uAB.value = clamp(0.08 + 0.35 * n1 * n1 + 1.2 * ab, 0, 1.5);
@@ -451,7 +454,7 @@ export function createRig(gltfScene) {
     // canopy
     if (S.canopy) setRot(S.canopy, clamp(v.canopy ?? 0, 0, 1) * (S.canopy.data.open_angle ?? 0.66));
 
-    // --- landing gear sequence: doors open (0..0.2) -> legs swing (0.15..0.85) -> doors close (0.8..1)
+    // --- landing gear sequence: doors open (0..0.2) -> legs swing (0.15..0.85); the doors stay open while the gear is down
     const g = clamp(v.gear ?? 1, 0, 1);
     const retract = 1 - smooth(0.15, 0.85, g);
     for (const a of legs) setRot(a, (a.data.retract_angle ?? 0) * retract);
@@ -469,7 +472,7 @@ export function createRig(gltfScene) {
       a.node.position.copy(a.restPos);
       a.node.position.addScaledVector(tmpV.set(1, 0, 0).applyQuaternion(a.rest), (0.35 - c) * travel * (1 - retract));
     }
-    const doorOpen = smooth(0.0, 0.2, g) - smooth(0.8, 1.0, g) + (g <= 0 ? 0 : 0);
+    const doorOpen = smooth(0.0, 0.2, g);
     for (const a of doors) {
       if (!a) continue;
       const seq = a.data.sequence || 'cycle';

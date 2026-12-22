@@ -23,6 +23,8 @@ S_HINGE_U = 15.55        # upper flap hinge (under the sawtooth deck edge)
 S_HINGE_L = 15.62        # lower flap hinge
 Z_HINGE_U = 0.30         # inner surface of the upper flap at the hinge
 Z_HINGE_L = -0.34        # inner surface of the lower flap at the hinge
+FLAP_PIVOT_U = Z_HINGE_U + 0.05     # hinge axes (exterior.build puts the flaps' pivots here)
+FLAP_PIVOT_L = Z_HINGE_L - 0.06
 UF_LEN = 1.30            # upper flap length at the centre (chevron apex, Lockheed 3-view s = 16.85)
 LF_LEN = 1.05
 EXIT_S = S_HINGE_U + 1.10       # nominal exhaust exit (nozzle_1/2 empties)
@@ -115,8 +117,8 @@ def build_bulkhead():
     verts = [bm.verts.new((x, y, z)) for (x, z) in ring]
     edges = [bm.edges.new((verts[i], verts[(i + 1) % len(verts)])) for i in range(len(verts))]
     for sign in (1, -1):
-        x0, x1 = NOZ_XC - NOZ_HW - 0.03, NOZ_XC + NOZ_HW + 0.03
-        rect = [(x0, Z_HINGE_L - 0.03), (x1, Z_HINGE_L - 0.03), (x1, Z_HINGE_U + 0.03), (x0, Z_HINGE_U + 0.03)]
+        x0, x1 = NOZ_XC - NOZ_HW, NOZ_XC + NOZ_HW          # exactly the tunnel's mouth below: no ring to look through
+        rect = [(x0, Z_HINGE_L), (x1, Z_HINGE_L), (x1, Z_HINGE_U), (x0, Z_HINGE_U)]
         hv = [bm.verts.new((sign * x, y, z)) for (x, z) in rect]
         for i in range(4):
             edges.append(bm.edges.new((hv[i], hv[(i + 1) % 4])))
@@ -135,9 +137,9 @@ def build_bulkhead():
             zb, zt = Z_HINGE_L + k * 0.8, Z_HINGE_U - k * 0.8
             rows.append([(x0, Y(ss), zb), (x1, Y(ss), zb), (x1, Y(ss), zt), (x0, Y(ss), zt)])
         T = np.array(rows)
-        n0 = len(bm.faces)
+        old = set(bm.faces)             # (not a count: a new face can take a slot triangle_fill freed, in the middle)
         G.bm_grid(bm, T, closed_v=True, mat=M_DARK)
-        for f in list(bm.faces)[n0:]:
+        for f in [f for f in bm.faces if f not in old]:
             f.normal_update()
             c = f.calc_center_median()
             r = Vector((xc - c.x, 0, -0.03 - c.z))
@@ -242,8 +244,50 @@ def grid_dir(bm, A, want, mat=M_HOT):
     return fs
 
 
+def _cap(bm, pts, want, mat):
+    """Flat closing face over a ring of points, facing `want`."""
+    f = G.bm_poly(bm, [tuple(p) for p in pts], mat=mat)
+    if f:
+        f.normal_update()
+        if f.normal.dot(Vector(want)) < 0:
+            f.normal_flip()
+
+
+def build_hinges(sign):
+    """Dark knuckles on the flaps' hinge lines. A round bar about the pivot stays tangent to the flap's inner surface at any
+    angle, so the wedge between the bulkhead and the flap's front edge is closed through the whole travel (+-29 deg).
+    The deck falls off towards the outer corner: the upper bar gets thinner there and dips with it, below the skin.
+    The lower flap hangs 7 cm aft of the bulkhead, a block fills that floor."""
+    bm = bmesh.new()
+    xc = sign * NOZ_XC
+    x0, x1 = xc - NOZ_HW - 0.02, xc + NOZ_HW + 0.02
+    ang = np.linspace(0, 2 * math.pi, 14, endpoint=False)
+
+    def bar(s, line):
+        A = np.array([[(x, Y(s) + r * math.cos(t), z + r * math.sin(t)) for t in ang] for x, z, r in line])
+        n0 = len(bm.faces)
+        G.bm_grid(bm, A, closed_v=True, mat=M_DARK)
+        for f in list(bm.faces)[n0:]:
+            f.normal_update()
+            c = f.calc_center_median()
+            z = np.interp(c.x, [p[0] for p in line], [p[1] for p in line])
+            if f.normal.dot(Vector((0, c.y - Y(s), c.z - z))) < 0:
+                f.normal_flip()
+    upper = []
+    for x in np.linspace(x0, x1, 13):
+        top = _deck_z(x) - 0.014
+        r = float(np.interp(top, (Z_HINGE_U, FLAP_PIVOT_U + 0.048), (0.026, FLAP_PIVOT_U - Z_HINGE_U - 0.002)))
+        upper.append((x, min(FLAP_PIVOT_U, top - r), r))
+    bar(S_HINGE_U, upper)
+    bar(S_HINGE_L, [(x, FLAP_PIVOT_L, Z_HINGE_L - FLAP_PIVOT_L - 0.002) for x in (x0, x1)])
+    zb, zt = _belly_z(xc) + 0.05, Z_HINGE_L - 0.003
+    sa, sb = O.S_END - 0.01, S_HINGE_L
+    G.bm_box(bm, (xc, Y((sa + sb) / 2), (zb + zt) / 2), (x1 - x0, sb - sa, zt - zb), mat=M_DARK)
+    return bm
+
+
 def build_nozzle_static(sign):
-    """Faceted sidewalls (inner + outer, pointed aft) for one nozzle; returns bmesh (hot metal)."""
+    """Faceted sidewalls (solid, pointed aft) for one nozzle + the flap hinge knuckles; returns bmesh."""
     bm = bmesh.new()
     xc = sign * NOZ_XC
     for side in (-1, 1):
@@ -264,7 +308,10 @@ def build_nozzle_static(sign):
             r = c - Vector((cxw, Y(16.3), -0.02))
             if f.normal.dot(r) < 0:
                 f.normal_flip()
+        _cap(bm, A[0], (-1, 0, 0), M_SKIN)          # the two flat faces: without them the wall is an open hoop
+        _cap(bm, A[-1], (1, 0, 0), M_SKIN)
     G.weld(bm, 1e-6)
+    G.join_bm(bm, build_hinges(sign))
     return bm
 
 
@@ -279,6 +326,8 @@ def build_stinger():
         rows.append([(x * (0.25 if s > 17.5 else 1.0), Y(s), z * k) for (s, z) in prof])
     A = np.array(rows)
     G.bm_grid(bm, A, closed_v=True, mat=M_SKIN)
+    _cap(bm, A[0], (-1, 0, 0), M_SKIN)
+    _cap(bm, A[-1], (1, 0, 0), M_SKIN)
     G.weld(bm, 1e-6)
     _orient_convex(bm, lambda c: Vector((0, Y(16.4), -0.02)))
     return bm

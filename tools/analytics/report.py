@@ -1936,7 +1936,7 @@ def report_health(beacons, visitors, top):
 
 
 def report_places(beacons, visitors, top):
-    """Where crashes happen (nearest airport and distance bucket), how autopilot use ends and the dogfight rounds."""
+    """Where crashes happen (nearest airport and distance bucket), how autopilot use and refuellings end and the dogfight rounds."""
     cr = [q for *_, q in real_events(beacons, visitors, {'crash'}) if q.get('ap')]
     if cr:
         print('\nKaza yerleri (en yakın meydan, km):', top(Counter(f"{q['ap']} {q.get('ad', '?')}" for q in cr), 8))
@@ -1953,6 +1953,14 @@ def report_places(beacons, visitors, top):
             seen = [q[key] for q in quits if q.get(key)]
             if seen:
                 print(f"  Bırakıldığında {what}: hedefte {pct(seen.count('0'), len(seen))}, üstünde {pct(seen.count('1'), len(seen))}, çok üstünde {pct(seen.count('2'), len(seen))}, altında {pct(seen.count('b'), len(seen))}")
+    fuel = [q for *_, q in real_events(beacons, visitors, {'refuel'})]
+    ends = [q for q in fuel if q.get('st') == 'end']
+    if fuel:
+        names = {'full': 'depo doldu', 'quit': 'iptal', 'far': 'uzaklaştı', 'crash': 'kaza', 'ground': 'indi', 'restart': 'baştan başlattı', 'other': 'diğer'}
+        first = [num(q['sec']) for q in fuel if q.get('st') == 'contact' and num(q.get('sec')) is not None]
+        calls = sum(1 for q in fuel if q.get('st') == 'start')
+        print(f"\nYakıt ikmali: {calls} çağrı, bağlanan {pct(len(first), calls)} (medyan {med(first or [0])} sn) · elle uçan {pct(sum(1 for q in ends if q.get('as') == '0'), len(ends))} · kopan bağlantı {sum(int(num(q.get('lo')) or 0) for q in ends)}")
+        print('  Nasıl bitti:', top(Counter(names.get(q.get('why'), '?') for q in ends), 6))
     duel = [q for *_, q in real_events(beacons, visitors, {'duel'})]
     start = Counter(q.get('lv') or '?' for q in duel if q.get('st') == 'start')
     if start:

@@ -8,6 +8,7 @@ import math
 import numpy as np
 import bmesh
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 import geom as G
 from geom import Y, lerp
@@ -258,9 +259,32 @@ def _pip(pt, poly):
     return inside
 
 
+def _roof_under_skin(bm, gap=0.025):
+    """Limits for the bay roofs: the wing root is thinner than the main bay is deep. Returns (lift, excess): lift(co, off)
+    moves a point of the belly by off, or by as much of it as leaves the point `gap` under the visible upper skin;
+    excess(p, belly) is the height by which p stands above that limit (none under the cockpit opening, where the first
+    skin from above is the belly itself)."""
+    skin = BVHTree.FromBMesh(bm)
+
+    def excess(p, belly):
+        hit = skin.ray_cast(Vector((p.x, p.y, 5.0)), Vector((0, 0, -1)))[0]
+        return p.z - (hit.z - gap) if hit and hit.z > belly + 0.10 else -1.0
+
+    def lift(co, off):
+        if excess(co + off, co.z) <= 0:
+            return co + off
+        lo, hi = 0.0, 1.0
+        for _ in range(12):
+            t = (lo + hi) / 2
+            lo, hi = (t, hi) if excess(co + off * t, co.z) <= 0 else (lo, t)
+        return co + off * lo
+    return lift, excess
+
+
 def cut_doors(bm, mats):
     """Cut door outlines out of the downward-facing skin in bm. Returns (door objects, bay bmesh)."""
     doors = door_polygons()
+    lift, excess = _roof_under_skin(bm)
     bay = bmesh.new()
     objs = []
     for name, spec in doors.items():
@@ -326,15 +350,15 @@ def cut_doors(bm, mats):
             vs = []
             for v in f.verts:
                 if v not in vm:
-                    vm[v] = bay.verts.new(v.co + off)
+                    vm[v] = bay.verts.new(lift(v.co, off))
                 vs.append(vm[v])
             try:
                 bay.faces.new(vs[::-1])
             except ValueError:
                 pass
         for e in edges:
-            v0, v1 = e.verts[0].co.copy(), e.verts[1].co.copy()
-            G.bm_poly(bay, [v0, v1, v1 + off, v0 + off], mat=0)
+            v0, v1 = e.verts
+            G.bm_poly(bay, [v0.co.copy(), v1.co.copy(), vm[v1].co.copy(), vm[v0].co.copy()], mat=0)
         # a few structural ribs across the bay roof and hydraulic lines along it
         x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
         cz = sum(v.co.z for v in vm) / max(len(vm), 1)
@@ -343,6 +367,9 @@ def cut_doors(bm, mats):
         from mathutils import Matrix as _M
         ax = ndir.cross(Vector((0, 1, 0))).normalized()
         R = _M((ax, Vector((0, 1, 0)), ndir.cross(ax).normalized() * -1)).transposed()
+        # (ribs, lines and manifold hang from the roof: all of them below the upper skin)
+        spots = [Vector((roof.x, yy, roof.z)) + ax * u * (x1 - x0) for yy in np.linspace(y0, y1, 9) for u in np.linspace(-0.4, 0.4, 9)]
+        roof += Vector((0, 0, -max(0.0, max(excess(p, cz) for p in spots) + 0.03)))
         for k in range(1, nrib):
             yy = y0 + (y1 - y0) * k / nrib
             G.bm_box(bay, (roof.x, yy, roof.z), ((x1 - x0) * 0.8, 0.025, 0.06), rot=R, mat=0)

@@ -1,277 +1,137 @@
 #!/usr/bin/env node
-// node tools/qa/refuel.mjs http://127.0.0.1:8000/ [--aircraft kaan] [--phone]
-//   [--webkit] [--sim worker|thread] [--fdm js|wasm] [--unlimited] [--shots dir]
-//   [--ground] [--night] [--cockpit] [--city ANK|IZM|IST] [--route] [--dismiss]
-//   For unattended full transfers use IST or ANK. The IZM scenic flight
-//   leads into high ground without player input. Use --route to test its chart.
-//   [--receipt normal|denied|stale]  Simulate a rejected command or delayed reply.
-import { newSilentPage } from './silent-page.mjs';
+// node tools/qa/refuel.mjs http://127.0.0.1:5176/ [--aircraft f16|f22|f35|kaan|nf5] [--sim thread|worker] [--fdm js|wasm]
+//   [--map tr|ist|sf] [--spawn TR-AIR-ANK] [--phone] [--webkit] [--night] [--case join|hand|ram|home] [--shots folder]
+// Air refuelling in the real game, with nothing but the player's own keys and buttons (except where a case says so):
+//   join  the assisted refuelling from the call to the hand-back, the film, the tanker's own way on
+//   hand  a player with a keyboard who follows the cues on the screen, from the pre-contact point to a full tank
+//   ram   the virtual pilot is told to fly into the tanker: the flight has to end there
+//   home  the tanker is hurried to its final approach (its own clock runs faster), then watched to its stand
+// Also reported: what the refuelling costs the main thread per frame.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { chromium, webkit } from 'playwright';
+import { launch, openGame, sleep, arg, flag } from '../perf/lib.mjs';
 
-const opts = process.argv.slice(2);
-const flag = key => opts.includes('--' + key);
-const arg = (key, alt) => flag(key) ? opts[opts.indexOf('--' + key) + 1] : alt;
-const ac = arg('aircraft', 'kaan'), sim = arg('sim', 'worker'), fdm = arg('fdm', 'js');
-const phone = flag('phone'), ground = flag('ground'), unlimited = flag('unlimited'), shots = arg('shots');
-const route = flag('route'), city = arg('city', 'ANK'), wk = flag('webkit');
-const receipt = arg('receipt','normal');
-assert.ok(['normal','denied','stale'].includes(receipt));
-if (receipt !== 'normal') assert.ok(!route && !unlimited && !ground);
-const passenger = ['a320neo','b737','uh60'].includes(ac);
-const base = new URL(opts[0] && !opts[0].startsWith('-') ? opts[0] : 'http://127.0.0.1:8000/');
-assert.ok(['ANK','IZM','IST'].includes(city));
-assert.ok(['worker','thread'].includes(sim) && ['js','wasm'].includes(fdm));
-assert.ok(!(route && (ground || passenger)));
-if (shots) fs.mkdirSync(shots, {recursive:true});
-const browser = await (wk ? webkit.launch() : chromium.launch({args:
-  process.platform === 'darwin' ? ['--mute-audio', '--use-angle=metal','--enable-gpu','--ignore-gpu-blocklist'] : []}));
-const viewport = phone ? {width:568,height:320} : {width:1440,height:810};
-const page = await newSilentPage(browser, {viewport, hasTouch:phone, isMobile:phone, deviceScaleFactor:1});
-const errors = [], loaded = [];
-page.setDefaultTimeout(45000);
-page.on('pageerror', e => errors.push(String(e)));
-page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0,200)); });
-page.on('response', res => {
-  if (res.status() >= 400) errors.push([res.status(),new URL(res.url()).pathname]);
+const base = process.argv[2] && !process.argv[2].startsWith('-') ? process.argv[2] : 'http://127.0.0.1:5176/';
+const ac = arg('--aircraft', 'f16'), sim = arg('--sim', 'thread'), fdm = arg('--fdm', 'js'), map = arg('--map', 'tr'), what = arg('--case', 'join');
+const spawn = arg('--spawn', { tr: 'TR-AIR-ANK', ist: 'IST-AIR-BOGAZ', sf: 'AIR-GGB' }[map]), phone = flag('--phone'), shots = arg('--shots', '');
+if (shots) fs.mkdirSync(shots, { recursive: true });
+const { browser, page, log } = await launch({
+  engine: flag('--webkit') ? 'webkit' : 'chromium', width: phone ? 844 : 1440, height: phone ? 390 : 810, hasTouch: phone, isMobile: phone,
 });
-const art = /\/gok01(?:_lod)?\.glb(?:\?.*)?$/;
-let unblock;
-const pending = new Promise(r => { unblock=r; });
-await page.route(art, async handler => {
-  loaded.push(new URL(handler.request().url()).pathname.split('/').pop());
-  if (loaded.length === 1) await pending;
-  await handler.continue();
+page.setDefaultTimeout(60000);
+const photo = (n) => shots && page.screenshot({ path: path.join(shots, `${what}-${ac}-${n}.jpg`), type: 'jpeg', quality: 92 });
+const until = (fn, s = 60, a) => page.waitForFunction(fn, a, { timeout: s * 1000, polling: 60 });
+const press = (key, qa) => (phone ? page.locator(`[data-qa="${qa}"]`).tap() : page.keyboard.press(key));
+const now = () => page.evaluate(() => {
+  const g = window.__game, r = g.refuel, t = r?.trip, v = g.view, u = t?.unit || r?.fleet[0];
+  return { ac: g.def.id, sim: g.simHost.kind, fuel: v.fuel, capacity: g.def.spec.mass.fuelCapacity, crashed: v.crashed, why: v.crashReason, assist: !!v.assist?.on, lever: g.input?.state?.throttle,
+    trip: t && { assisted: t.assisted, stage: t.way.stage, range: t.range, full: t.full, kg: t.transfer.delivered, lost: t.lost }, boom: u?.boom.stage,
+    tanker: u && { phase: u.flight.phase, kt: u.flight.ias / 0.514444, near: u.near, base: u.flight.base.name }, fleet: r?.fleet.length, film: !!r?.filming, used: !!g.refuelUsed,
+    view: g.cameraRig.view, bars: document.documentElement.classList.contains('gk-refuel-cine') };
 });
-const button = page.locator('[data-qa=refuel]');
-const toggle = () => phone ? button.tap() : page.keyboard.press('F2');
-const photo = name => shots && page.screenshot({path:path.join(shots,name+'.jpg'),quality:94});
-const ready = async () => {
-  await page.waitForFunction(() => {
-    const g=window.__game;
-    return g?.readyAt && !g.standIn && !g.simHost.resetting && g.view.visual.time > 1;
-  },null,{timeout:120000});
-};
-const snapshot = () => page.evaluate(() => {
-  const g=window.__game, a=g.refuel, s=a?.meeting;
-  return {time:g.view.visual.time, resets:g.view.resets, ground:g.view.onGround, crashed:g.view.crashed,
-    ac:g.def.id, sim:g.simHost.kind, fdm:g.fdm || 'js', active:!!a?.active, enabled:!!a,
-    used:g.refuelUsed, practice:!!a?.practice, overlay:!!window.qaOverlay,
-    visible:!!g.scene.getObjectByName('gok01-activity'), fuel:g.view.fuel, capacity:g.def.spec.mass.fuelCapacity,
-    requests:window.qaCount, elapsed:s?.elapsed, progress:s?.progress, distance:s?.distance,
-    range:s?.range, held:s?.held, link:s?.link, captured:s?.captured,
-    onward:a?.traffic && {...a.traffic.tank}, onwardArt:!!g.scene.getObjectByName('gok01-onward'),
-    cable:g.scene.getObjectByName('gok01-service-line')?.visible,
-    route:s?.routed, calls:window.qaMapCalls, state:s?.status, paused:g.paused};
+/** Main-thread time of the refuelling's own calls, per frame. */
+const meter = () => page.evaluate(() => {
+  const r = window.__game.refuel, frames = [];
+  let sum = 0;
+  for (const k of ['control', 'fly', 'film', 'update']) { const f = r[k]; r[k] = (...a) => { const t = performance.now(), out = f(...a); sum += performance.now() - t; if (k === 'update') { frames.push(sum); sum = 0; } return out; }; }
+  window.qaCost = () => { const s = frames.splice(0).sort((a, b) => a - b); return { frames: s.length, mean: +(s.reduce((a, b) => a + b, 0) / s.length).toFixed(3), p95: +s[Math.floor(s.length * 0.95)].toFixed(3) }; };
 });
-const reset = async () => {
-  const n = (await snapshot()).resets;
-  await page.keyboard.press('r');
-  await page.waitForFunction(n => window.__game.view.resets > n && !window.__game.simHost.resetting, n);
-  await ready();
-  const after = await snapshot();
-  assert.ok(!after.used && !after.active && !after.practice && !after.overlay && !after.visible);
-};
+const cost = async (name) => console.log(`main thread, ${name}:`, JSON.stringify(await page.evaluate(() => window.qaCost())), 'ms per frame');
+
+/** A keyboard player who looks at the cues four times a second. */
+async function byHand(seconds, done) {
+  const down = new Set(), set = async (k, on) => { if (on !== down.has(k)) { on ? down.add(k) : down.delete(k); await page.keyboard[on ? 'down' : 'up'](k); } };
+  const num = (t) => (/TAMAM/.test(t) ? 0 : Number(t.match(/[\d,]+/)[0].replace(',', '.')));
+  for (const end = Date.now() + seconds * 1000; Date.now() < end && !(await page.evaluate(done)); await sleep(250)) {
+    const g = await page.evaluate(() => { const r = document.querySelector('.rf-guide'); return r && !r.hidden ? [...r.children].map((c) => c.lastChild.textContent) : null; });
+    const y = g ? num(g[0]) * (/Yuk/.test(g[0]) ? 1 : -1) : 0, x = g ? num(g[1]) * (/Sağ/.test(g[1]) ? 1 : -1) : 0, z = g ? num(g[2]) * (/İleri/.test(g[2]) ? 1 : -1) : 0;
+    await set('ArrowRight', x > 0); await set('ArrowLeft', x < 0); await set('ArrowDown', y > 0); await set('ArrowUp', y < 0);
+    const lined = Math.abs(x) + Math.abs(y) < 4;
+    await set('KeyX', z > 0 && lined); await set('KeyZ', z < 0 || (z > 0 && !lined && z < 10));
+  }
+  for (const k of down) await page.keyboard.up(k);
+}
+
 try {
-  await page.addInitScript(() => localStorage.setItem('gokyuzu.settings',
-    JSON.stringify({assist:true, tutorial:false, muted:true, radio:'off'})));
-  const url = new URL(base);
-  url.search=new URLSearchParams({aircraft:ac, map:'tr', spawn:ground ? 'TR-LTAC-03R' : 'TR-AIR-'+city,
-    quality:phone?'medium':'high',telemetry:'0',pr:'1',sim,fdm,night:flag('night')?'1':'0',
-    ...(phone?{device:'phone',touch:'1'}:{}), ...(unlimited?{fuel:'unlimited'}:{}),
-    ...(flag('cockpit')?{view:'cockpit'}:{}), ...(route?{to:city==='IST'?'ANK':'IST'}:{})});
-  await page.goto(url.href,{waitUntil:'domcontentloaded'});
-  await ready();
-  if (!passenger) await page.waitForFunction(() => !!window.__game.refuel);
-  // Observe actual commands and map draws. Never step or reposition a plane.
-  await page.evaluate(receipt => {
-    const g=window.__game, view=g.view, send=view.command, set=g.navMap.setRefuelOverlay;
-    window.qaCount=0; window.qaMapCalls=0; window.qaOverlay=false;
-    view.command=function(...a) {
-      if (a[0]==='refill') {
-        window.qaCount++;
-        if (receipt==='denied') return false;
-        if (receipt==='stale') {
-          const sync=g.simHost.afterSync;
-          g.simHost.afterSync=fn=>{ window.qaLate=fn; g.simHost.afterSync=sync; };
-        }
-      }
-      return send.apply(this,a);
-    };
-    g.navMap.setRefuelOverlay=function(fn) {
-      window.qaOverlay=!!fn;
-      return set.call(this,!fn ? null : (...args) => {
-        if (args[3]) window.qaMapCalls++;
-        return fn(...args);
-      });
-    };
-  },receipt);
-  const start = await snapshot();
-  assert.deepEqual([start.ac,start.sim,start.fdm,start.ground],[ac,sim,fdm,ground]);
-  assert.deepEqual(loaded,[]);
-  if (passenger || ground) {
-    assert.equal(start.enabled,!passenger);
-    assert.equal(await button.isVisible(),false);
-    await page.keyboard.press('F2');
-    await page.waitForTimeout(500);
-    assert.equal((await snapshot()).active,false);
-    assert.deepEqual(loaded,[]);
+  await openGame(page, { base, aircraft: ac, spawn, quality: phone ? 'medium' : 'high', extra: `&map=${map}&sim=${sim}&fdm=${fdm}${flag('--night') ? '&night=1' : ''}${phone ? '&device=phone&touch=1' : ''}` });
+  await until(() => { const g = window.__game; return g.refuel && !g.standIn && !g.simHost.resetting; }, 90);
+  await sleep(2000);
+  const start = await now();
+  assert.deepEqual([start.ac, start.fleet], [ac, 0]);
+  await meter();
+  await press('F2', 'refuel');
+  if (ac === 'nf5') {
+    await sleep(1500);
+    assert.equal((await now()).fleet, 0); await photo('unavailable');
   } else {
-    await button.waitFor({state:'visible'});
-    await photo('idle');
-    // Cancel the very first request with its GLB response still in flight.
-    const lod = page.waitForRequest(art);
-    await toggle(); await lod;
-    assert.ok((await snapshot()).active);
-    await toggle();
-    assert.equal((await snapshot()).active,false);
-    const decoded = page.waitForResponse(art);
-    unblock();
-    // Wait for the actual response with a bounded timeout. Intercepted
-    // requests can outlive a cancellation in the loader.
-    const response = await decoded;
-    let timer;
-    try {
-      await Promise.race([response.finished(), new Promise((_,reject) => {
-        timer=setTimeout(()=>reject(new Error('Tanker response stalled')),45000);
-      })]);
-    } finally { clearTimeout(timer); }
-    await page.waitForTimeout(400);
-    assert.equal((await snapshot()).visible,false);
-    assert.equal((await snapshot()).active,false);
-    assert.equal((await snapshot()).requests,0);
-    await toggle();
-    await page.waitForFunction(() => window.__game.refuel.meeting?.elapsed > .2);
-    assert.equal((await snapshot()).route,route);
-    if (!route) {
-      await reset();
-      await toggle();
-      await page.waitForFunction(() => window.__game.refuel.meeting?.elapsed > .3);
-    }
-    const initial = await snapshot();
-    assert.ok(initial.visible && initial.overlay && initial.practice);
-    assert.ok(initial.range > 5000 && initial.range < 10000);
-    console.log('initial',JSON.stringify(initial));
-    if (!phone) {
-      const status = page.locator('.gkh-chip.show');
-      assert.match(await status.innerText(), /GÖK-01/);
-      const chip = await status.boundingBox(), land = await page.locator('.gka-btn').boundingBox();
-      assert.ok(chip && chip.x >= 0 && chip.x + chip.width <= viewport.width &&
-        chip.y + chip.height <= viewport.height && (!land || chip.y > land.y + land.height));
-    }
-    await photo('start');
-    await page.keyboard.press('p');
-    await page.waitForFunction(() => window.__game.paused);
-    await page.waitForTimeout(240);
-    const paused = await snapshot();
-    await page.waitForTimeout(650);
-    assert.equal((await snapshot()).elapsed,paused.elapsed);
-    await page.keyboard.press('p');
-    await page.waitForFunction(() => !window.__game.paused);
-    const drawsBeforeOpen = (await snapshot()).calls;
-    await page.keyboard.press('j');
-    // The map can draw before the pause screen finishes fading out.
-    // Require a fresh tanker draw and a visible chart for the screenshot.
-    await page.waitForFunction(before => {
-      const chart = document.querySelector('.gkn.open');
-      const pause = document.querySelector('.gkh-pause');
-      return window.__game.navMap.isOpen && window.qaMapCalls > before &&
-        chart && getComputedStyle(chart).opacity === '1' &&
-        (!pause || getComputedStyle(pause).visibility === 'hidden');
-    }, drawsBeforeOpen);
-    await photo('chart');
-    await page.keyboard.press('j');
-    await page.waitForFunction(() => !window.__game.navMap.isOpen);
-    if (route) {
-      await toggle();
-      const off=await snapshot();
-      assert.ok(!off.active && !off.visible && !off.overlay && !off.practice && !off.used);
-      assert.equal(off.requests,0);
+    await until(() => window.__game.refuel.trip, 60);
+    const called = await now();
+    assert.ok(called.trip.assisted && !called.assist && called.trip.range > 2500 && called.trip.range < 12000, JSON.stringify(called));
+    await photo('call');
+    if (what === 'home') {
+      // up at the tanker's height first: nobody flies the receiver from here on, and a hill would start a new flight
+      await until(() => { const g = window.__game; return g.view.position.y > g.refuel.trip.unit.flight.position.y - 200; }, 150);
+      await press('F2', 'refuel');
+      const at = await page.evaluate(() => {
+        const g = window.__game, r = g.refuel, u = r.fleet[0], f = u.flight, V = u.frame.position.constructor, M = g.camera.matrix.constructor;
+        window.qaCam = [-34, 4, 10, 48];
+        r.film = () => {
+          const [x, y, z, fov] = window.qaCam, c = Math.cos(f.heading), s = Math.sin(f.heading), o = u.frame.position, e = new V(o.x + x * c - z * s, o.y + y, o.z + x * s + z * c);
+          e.y = Math.max(e.y, g.world.getGroundHeight(e.x, e.z) + 1.2);
+          g.camera.position.copy(e); g.camera.quaternion.setFromRotationMatrix(new M().lookAt(e, o, new V(0, 1, 0))); g.camera.fov = fov; g.camera.near = 0.3; g.camera.updateProjectionMatrix();
+          return true;
+        };
+        f.release();
+        for (let n = 0; n < 60 * 1800 && !(f.phase === 'approach' && f.position.y - f.base.ref.elevation < 200); n++) f.step(1 / 60);
+        return [f.base.name, f.phase, Math.round(f.time)];
+      });
+      console.log('on final', JSON.stringify(at));
+      await until(() => window.__game.refuel.fleet[0].flight.model.agl < 12, 120); await photo('flare');
+      await until(() => window.__game.refuel.fleet[0].flight.phase === 'landing'); await sleep(900); await photo('touchdown');
+      await until(() => window.__game.refuel.fleet[0].flight.phase === 'taxi', 120); await sleep(4000); await photo('taxi');
+      await page.evaluate(() => { window.qaCam = [-40, 9, -44, 46]; });
+      await until(() => window.__game.refuel.fleet[0].flight.phase === 'parked', 400); await sleep(3000); await photo('parked');
+      const s = await now();
+      assert.ok(s.fleet === 1 && s.tanker.phase === 'parked'); console.log('parked', JSON.stringify(s.tanker));
     } else {
-      await page.waitForFunction(() => {
-        const a=window.__game.refuel;
-        return a.meeting?.distance < 460 || !a.active;
-      },null,{timeout:260000});
-      assert.ok((await snapshot()).active,'tanker remained reachable');
-      await photo('approach');
-      const approach = await snapshot();
-      assert.ok(!approach.used && !approach.requests);
-      await page.waitForFunction(() => window.__game.refuel.meeting?.link > 0 || !window.__game.refuel.active,null,{timeout:45000});
-      const latch = await snapshot();
-      assert.ok(latch.active && latch.cable, 'a visible connector reaches the game avatar');
-      let linked;
-      if (receipt==='normal') {
-        await page.waitForFunction(() => window.__game.refuel.meeting?.captured);
-        linked = await snapshot();
-        console.log('linked',JSON.stringify(linked));
-        await photo('link');
-      }
-      if (receipt==='denied') {
-        await page.waitForFunction(() => window.qaCount>0 && !window.__game.refuel.active);
-        const off=await snapshot();
-        assert.ok(!off.visible && !off.used && !off.practice && off.fuel <= approach.fuel);
-        assert.equal(off.requests,1);
-      } else if (receipt==='stale') {
-        await page.waitForFunction(() => !!window.qaLate);
-        assert.doesNotMatch(await button.innerText(), /DOLU|TAMAM|doldu/);
-        await reset();
-        await page.evaluate(() => window.qaLate());
-        const off=await snapshot();
-        assert.ok(!off.used && !off.practice && !off.active);
-        assert.equal(off.requests,1);
+      await sleep(8000); await cost('joining');
+      await until(() => window.__game.refuel.trip?.way.stage === 'pre' || window.__game.view.crashed, 260);
+      await photo('astern');
+      if (what === 'ram') {
+        await page.evaluate(() => { const w = window.__game.refuel.trip.way; w.update = () => {}; w.point.set(0, 0, 2); w.close = 70; w.brake = 60; w.tight = false; });
+        await until(() => window.__game.view.crashed, 60);
+        const s = await now(); assert.equal(s.why, 'ikmal uçağına çarptı'); await photo('crash');
+        await until(() => !window.__game.view.crashed, 20); assert.equal((await now()).fleet, 0);
       } else {
-        await page.waitForFunction(() => window.__game.refuel.meeting?.progress > .25 || !window.__game.refuel.active,
-          null,{timeout:68000});
-        const hold=await snapshot();
-        console.log('mid',JSON.stringify(hold));
-        assert.ok(hold.captured && hold.cable && hold.progress<.5 && hold.link===1);
-        assert.equal(hold.used,!unlimited);
-        if (unlimited) assert.equal(hold.requests,0);
-        else {
-          assert.ok(hold.requests>=20 && hold.requests<=25);
-          const expected = linked.fuel + (hold.capacity-linked.fuel)*hold.progress;
-          assert.ok(hold.fuel>linked.fuel && hold.fuel<hold.capacity);
-          assert.ok(Math.abs(hold.fuel-expected)<3, 'progress follows the live fuel gauge');
+        const before = await now();
+        if (what === 'hand') {
+          await sleep(6000); await press('F3', 'refuel-pilot');
+          assert.equal((await now()).trip.assisted, false);        // (this near, the stick moves the place in the formation)
+          await sleep(500); await photo('cues');
+          await byHand(150, () => window.__game.refuel.trip?.unit.boom.stage === 'contact' || window.__game.view.crashed);
+          await photo('contact'); await byHand(150, () => window.__game.refuel.trip?.full !== false || window.__game.view.crashed);
+        } else {
+          await until(() => window.__game.refuel.trip?.unit.boom.stage === 'contact', 120); await page.evaluate(() => window.qaCost());
+          await sleep(3000); await photo('contact');
+          await press('F4', 'refuel-cine'); await sleep(1500);
+          const s = await now(); assert.ok(s.film && s.bars && s.view === before.view, 'the film leaves the player\'s camera alone'); await photo('operator');
+          if (!phone) for (const n of ['spine', 'wing']) { await page.keyboard.press('c'); await sleep(1500); await photo(n); }
+          await (phone ? page.locator('[data-qa="refuel-cine-close"]').tap() : page.keyboard.press('F4')); await sleep(300);
+          const back = await now(); assert.ok(!back.film && !back.bars && back.view === before.view);
+          await cost('in contact');
         }
-        await photo('hold');
-        await page.waitForFunction(() => window.__game.refuel.meeting?.status === 'complete' || !window.__game.refuel.active,null,{timeout:145000});
-        if (!unlimited) await page.waitForFunction(() => window.__game.view.fuel >= window.__game.def.spec.mass.fuelCapacity*.995);
-        const done = await snapshot();
-        console.log('complete',JSON.stringify(done));
-        await photo('complete');
-        assert.ok(unlimited ? done.requests===0 : done.requests>=85 && done.requests<=90);
-        assert.equal(done.used,!unlimited);
-        assert.ok(!done.crashed && done.progress === 1 && done.held===90 && done.fuel >= done.capacity*.995);
-        assert.ok(done.elapsed-hold.elapsed > 64 && done.elapsed-hold.elapsed < 70);
-        if (flag('dismiss')) {
-          await toggle();
-          await button.waitFor({state:'hidden'});
-          const winding = await snapshot();
-          assert.ok(winding.visible && winding.overlay && winding.cable);
-        }
-        await page.waitForFunction(() => !window.__game.refuel.active);
-        const end = await snapshot();
-        assert.ok(!end.visible && end.overlay && end.onward && end.onwardArt && !end.crashed && !end.cable);
-        assert.equal(end.requests,done.requests);
-        assert.equal(end.practice,!unlimited);
-        await page.waitForTimeout(2300);
-        const later=await snapshot();
-        assert.ok(later.onwardArt && later.onward &&
-          Math.hypot(later.onward.x-end.onward.x,later.onward.z-end.onward.z)>80);
-        await photo('onward');
-        console.log('transfer',JSON.stringify({elapsed:done.elapsed,before:approach.fuel,after:done.fuel,commands:end.requests}));
+        await until(() => window.__game.refuel.trip?.full, 150);
+        const full = await now(); assert.ok(full.fuel > full.capacity * 0.99 && full.used && !full.crashed, JSON.stringify(full)); await photo('full');
+        console.log('full', JSON.stringify(full.trip));
+        if (what === 'hand') await press('F3', 'refuel-pilot');
+        await until(() => !window.__game.refuel.trip, 90);
+        const over = await now(); assert.ok(over.fleet === 1 && over.assist === start.assist && over.tanker.phase === 'track' && Math.abs(over.tanker.kt - 310) < 3, JSON.stringify(over));
+        await sleep(5000); await photo('onward'); await cost('flying on');
       }
-      assert.deepEqual(loaded,['gok01_lod.glb','gok01.glb']);
-      await reset();
     }
   }
-  assert.deepEqual(errors,[]);
-  console.log('PASS',ac,sim,fdm,wk?'WebKit':'Chromium',phone?'touch':'keyboard',
-    passenger?'excluded':ground?'ground':route?'route':unlimited?'practice':'refill',receipt,loaded);
-} catch (error) {
-  await photo('failure');
-  console.error(await snapshot().catch(()=>null),loaded,errors);
-  throw error;
-} finally { unblock(); await browser.close(); }
+  const bad = log.errors.filter((e) => !/Failed to load resource/.test(e));
+  assert.deepEqual(bad, []);
+  console.log(`refuel ${what} ok: ${ac}, ${sim}/${fdm}, ${map}${phone ? ', phone' : ''}${flag('--webkit') ? ', webkit' : ''}${flag('--night') ? ', night' : ''}`);
+} finally { await browser.close(); }

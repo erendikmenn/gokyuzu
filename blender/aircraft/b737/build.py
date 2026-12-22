@@ -1,13 +1,15 @@
 """Boeing 737-800 builder (Blender 5.2, headless).
 
   Blender -b -P blender/aircraft/b737/build.py -- [--notex] [--noexport] [--nobake] [--bakeres 4096] [--preview out_dir] [--save]
+     [--skip-interior]
 
 Builds the complete aircraft from code (shape.py = shared analytic geometry) and exports
   assets/aircraft/b737/b737.glb          exterior + interior_lite (CONTRACTS-SF.md 6.2.1)
   assets/aircraft/b737/b737_cockpit.glb  root `interior`: detailed flight deck (+ passenger cabin), all screen_* meshes
   assets/aircraft/b737/b737_lod.glb      (--lod run) static low-poly copy
 optionally saves a .blend for the render script. The flight deck colour textures get ambient occlusion and soft
-interior light baked in (bake_fd.py, Cycles) unless --nobake.
+interior light baked in (bake_fd.py, Cycles) unless --nobake. --skip-interior builds the exterior alone, for a geometry fix
+carried over with tools/assets/graft-geometry.mjs (add --notex when the textures are not on the machine).
 """
 import os
 import sys
@@ -49,6 +51,7 @@ def log(*a):
 
 
 LOD = '--lod' in ARG
+EXTERIOR = '--skip-interior' in ARG
 if LOD:
     S.Q = 0.30
 
@@ -75,6 +78,9 @@ def build_all():
     import details
     details.build_details(mats)
     log('details')
+    if EXTERIOR:
+        bpy.data.objects.remove(shell)
+        return dict(mats=mats)
     fd = INT.build_interior(imats, shell_obj=shell)
     log('flight deck', len(fd))
     body = bpy.data.objects['flightdeck_body']
@@ -125,6 +131,9 @@ def export_all():
     inte = [o for o in objs if is_interior(o)]
     path = os.path.join(OUT_DIR, 'b737.glb')
     export_glb(path, objects=ext, draco=True)
+    if EXTERIOR:
+        log('EXPORT', path, 'exterior only, tris', mk.tri_count([o for o in ext if o.type == 'MESH']))
+        return
     cpath = os.path.join(OUT_DIR, 'b737_cockpit.glb')
     export_glb(cpath, objects=inte, draco=True)
     ext_m = [o for o in ext if o.type == 'MESH']
@@ -212,13 +221,13 @@ def main():
             mn = [round(min(b[i] for b in bb), 2) for i in range(3)]
             mx = [round(max(b[i] for b in bb), 2) for i in range(3)]
             print('  M', o.name, mk.tri_count([o]), mn, mx, 'parent=' + (o.parent.name if o.parent else '-'))
-    if not LOD and '--nobake' not in ARG:
+    if not EXTERIOR and '--nobake' not in ARG:
         import bake_fd
         r = int(argval('--bakeres', 4096))
         bake_fd.bake_all(parts['imats'], res_panel=r, res_body=r, res_irr=min(2048, r // 2),
                          spp_ao=int(argval('--aospp', 96)), spp_irr=int(argval('--irrspp', 192)))
         log('baked')
-    if not LOD:
+    if not EXTERIOR:
         import lite
         lite.build_lite(parts['lite_src'])
         bpy.data.objects.remove(parts['lite_src'])
