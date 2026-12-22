@@ -49,7 +49,7 @@ function exhaust(a, s) {
     a.grid(flaps, mat, heat(tint, .42), 1, 3, (u, v) => outer(v, q + d / 2 + (2 * u - 1) * .1 * d, .001));
     for (const e of [-1, 1]) a.grid(flaps, mat, '#2a2522', 1, 3, (u, v) => outer(v, q + e * w, .009 * (1 - u)), { reverse: e < 0 });
     // Lip and the small slot near the end of each flap.
-    a.grid(flaps, mat, '#8f8a84', 4, 1, (u, v) => outer(1, q + (u - .5) * d, .013 - .034 * v), { reverse: true });
+    a.grid(flaps, mat, '#8f8a84', 4, 1, (u, v) => outer(1, q + (u - .5) * d, .013 - .034 * v));
     a.quad(flaps, mat, '#171413', [outer(.86, q - .13 * d, .0165), outer(.86, q - .07 * d, .0165), outer(.985, q - .07 * d, .0165), outer(.985, q - .13 * d, .0165)]);
     // Inside: the divergent flap from the lip to the throat, then the convergent one back to the liner.
     const walls = [[nozzle.exit - .004, .39], [7.1, .366], [6.93, .356], [6.74, .39], [6.54, .452]];
