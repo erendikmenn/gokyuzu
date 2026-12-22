@@ -66,7 +66,8 @@ export function createFlightState() {
     gear: 1, gearDown: true, gearUp: false, gearHandleDown: true, gearTransit: false,
     flaps: 0, flapsIndex: 0, flapsLabel: 'UP', slats: 0, spoilers: 0, speedbrake: 0, reverser: 0, brakes: 0,
     fuel: 0, onGround: true, stalled: false, crashed: false,
-    warn: { stall: false, overspeed: false, gear: false, bank: false, sinkRate: false, pullUp: false, lowRotor: false, highRotor: false, overtorque: false, vrs: false, lowFuel: false },
+    warn: { stall: false, overspeed: false, gear: false, bank: false, sinkRate: false, pullUp: false, lowRotor: false, highRotor: false, overtorque: false, vrs: false, lowFuel: false,
+      engineFail: false, engineFire: false, hydraulic: false, gearUnsafe: false },
     ap: { on: false, alt: 0, hdg: 0, hdgMag: 0, spd: 0, mode: '', hasAlt: false, hasHdg: false, hasSpd: false, athr: false, lat: '', vert: '', appArmed: false },
     // model-provided reference speeds in kt (0 = unknown): vls, vs1g, vapp, vref, vr, v2, vmo, mmo (Mach), vfe, vfeNext, vle, greenDot
     vsp: { valid: false, vls: 0, vs1g: 0, vapp: 0, vref: 0, vr: 0, v2: 0, vmo: 0, mmo: 0, vfe: 0, vfeNext: 0, vle: 0, greenDot: 0 },
@@ -118,8 +119,9 @@ export function readFlight(S, f, world, dt) {
   for (let i = 0; i < Math.max(eng.length, 2); i++) {
     const e = eng[i] || null;
     let o = S.engines[i];
-    if (!o) o = S.engines[i] = { n1: 0, thrust: 0, ab: 0, ff: 0, torque: NaN, running: true, present: false };
+    if (!o) o = S.engines[i] = { n1: 0, thrust: 0, ab: 0, ff: 0, torque: NaN, running: true, present: false, out: false, fire: false, cause: '' };
     o.present = !!e;
+    o.out = !!(e && e.out); o.fire = !!(e && e.fire); o.cause = o.out && typeof e.cause === 'string' ? e.cause : '';      // (failures: src/flight/failures.js)
     if (!e) { o.n1 = 0; o.thrust = 0; o.ab = 0; o.ff = 0; o.torque = NaN; o.running = false; continue; }
     const tq = num(e.torque, NaN);
     o.torque = Number.isFinite(tq) ? (tq <= 1.6 ? tq * 100 : tq) : NaN;
@@ -149,6 +151,8 @@ export function readFlight(S, f, world, dt) {
   const W = S.warn;
   W.stall = !!w.stall || S.stalled; W.overspeed = !!w.overspeed; W.gear = !!w.gear; W.bank = !!w.bank; W.sinkRate = !!w.sinkRate; W.pullUp = !!w.pullUp;
   W.lowRotor = !!w.lowRotor; W.highRotor = !!w.highRotor; W.overtorque = !!w.overtorque; W.vrs = !!w.vrs; W.lowFuel = !!w.lowFuel;
+  W.engineFail = !!w.engineFail; W.engineFire = !!w.engineFire; W.hydraulic = !!w.hydraulic; W.gearUnsafe = !!w.gearUnsafe;
+  S.hyd = f.hydraulics && typeof f.hydraulics === 'object' ? f.hydraulics : null;      // (A320: pressure in G, Y, B)
   // autopilot (SI units in the model)
   const ap = f.autopilot && typeof f.autopilot === 'object' ? f.autopilot : null;
   const A = S.ap;
