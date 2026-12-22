@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import '../core/dark-lights.js';   // (before the chunk is copied below)
 import { patchTerrainFragment } from './mapexp.js';
+import { farGround } from './terrain-far.js';
 import { NIGHT_GROUND_PARS, NIGHT_GROUND_FRAG } from './night_ground.js';
 
 /** Tileable wave slope texture (RG = d h/dx, d h/dz), from a sum of directional waves with integer wave numbers. */
@@ -364,11 +365,12 @@ export function createTerrainMaterial(shared, tile, batch = null) {
         .replace('texture2D(uImg, vSfUv)', 'texture(uImgArr, vec3(vSfUv, vSfLayer))');
       if (/\buImg\b/.test(sh.fragmentShader)) throw new Error('terrain batch: uImg left in the fragment shader');
     }
+    if (shared.uSfAnchor) farGround(sh, !!batch);
   };
   // defines (SF_WATER) are part of WebGL's program key; the node path's graph cache key has no defines, so the water
   // level is in this key too (same partition of programs on WebGL)
   // (?mapexp: MAPEXP is a define too, so its level is in the key: 'x' + exp)
-  const nk = (night ? 'n' + night : '') + (shared.uShoreBox ? 's' : '');
+  const nk = (night ? 'n' + night : '') + (shared.uShoreBox ? 's' : '') + (shared.uSfAnchor ? 'f' : '');
   const b = batch ? 'b' + batch.row : arr ? 'a' : '';   // (instanced batch / array-layer mesh variants: their own programs)
   m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b;
   m.userData.uniforms = { ...shared, ...tile };   // (the node path's port reads them per tile: src/world-sf/node/terrain.js)
