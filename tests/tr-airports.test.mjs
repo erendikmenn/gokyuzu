@@ -8,7 +8,10 @@ const read = path => JSON.parse(readFileSync(file(path), 'utf8'));
 const region = read('data/tr/region.json');
 const fields = read('data/tr/runways.json').airports;
 const ist = read('data/ist/runways.json').airports;
-for (const [k, own] of ist.entries()) for (const key of Object.keys(own)) assert.deepEqual(fields[k][key], own[key], 'İstanbul threshold data must remain identical');
+for (const [k, own] of ist.entries()) for (const key of Object.keys(own)) {
+  const now = key === 'runways' ? fields[k].runways.map(({ published, ...r }) => r) : fields[k][key];   // (published: for the menu)
+  assert.deepEqual(now, own[key], 'İstanbul threshold data must remain identical');
+}
 assert.deepEqual(region.originUTM, read('data/ist/region.json').originUTM);
 assert.equal(region.crs, read('data/ist/region.json').crs);
 const utm = createUtm(region.crs);
