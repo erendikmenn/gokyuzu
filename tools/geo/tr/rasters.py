@@ -140,7 +140,10 @@ def grade_airport(grid, h, field):
         clearance = (blend((longitudinal-100)/220) * blend((5300-longitudinal)/350) *
                      blend((250 + .15*longitudinal - lateral)/130))
         cap = level + np.maximum(0, longitudinal-50)*.021
-        limit = np.minimum(limit, a + np.minimum(cap-a, 0)*clearance)
+        above = np.maximum(a-cap, 0)
+        # further out only what the surface model puts on the ground goes (woods, roofs): a real hill stays where it is
+        spike = np.maximum(blend((1300-longitudinal)/600), blend((40-above)/25))
+        limit = np.minimum(limit, a - above*clearance*spike)
     members = field.get('members', [field])       # (neighbouring fields are graded together: cells.py joined)
     for f in members:
         for sl, level, d, reach in even_ground(PADS.get(f['icao']), x-f['center']['x'], z-f['center']['z']):
