@@ -494,7 +494,8 @@ MOUTH_Y, SIGN_Y = -.48, -1.25                                # planes on which t
 # the edge of the mouth on 77-0296, picked on the rectified photograph (1/800 m from the upper left corner of the canvas)
 MOUTH_TOP = [(50, 405), (160, 328), (300, 240), (440, 172), (570, 124), (700, 93), (850, 69), (990, 60), (1130, 80), (1240, 122), (1330, 183), (1400, 252), (1460, 316), (1533, 383)]
 MOUTH_LOW = [(1533, 383), (1360, 411), (1187, 449), (1070, 495), (968, 545), (868, 602), (815, 662), (770, 722)]
-# four teeth drawn, not traced: two cross the slit over the gun fairing, two lie under a mirrored ladder (mouth_R shows their shape)
+# four teeth drawn, not traced: two cross the slit over the gun fairing, two lie under a mirrored ladder (their
+# shape: DVIDS image 8166107, U.S. Air Force, public domain)
 TEETH = [[(523, 356), (556, 388), (610, 409), (655, 419), (675, 439), (655, 465), (627, 487), (603, 493), (583, 471), (558, 438), (538, 408), (526, 384)],
          [(637, 340), (668, 362), (708, 380), (738, 392), (722, 409), (692, 420), (668, 411), (648, 391), (638, 366)],
          [(969, 142), (981, 137), (1002, 159), (989, 182), (973, 213), (968, 189), (966, 162)],
@@ -663,7 +664,8 @@ def tank_type(C, d, over=4):
     return small(text), small(star)
 
 
-# The Spook that leans on the O of NATO, from the photograph of 77-0288 by Steve Lynes: colour, outline (its own picture grid)
+# The Spook that leans on the O of NATO: colour, outline in 1/10 px of the crop (2432, 1504) of nato_227.jpg = commons
+# File:McDonnell_Douglas_F-4_Phantom_II_-_Turkish_Air_Force_-_77-0288_(48362650077).jpg, Steve Lynes, CC BY 2.0
 SPOOK = [('#a8232f', [(305, 505), (335, 520), (385, 700), (410, 830), (370, 855), (345, 800), (320, 640)]), ('#a8232f', [(650, 590), (690, 680), (700, 810), (665, 855), (640, 850), (628, 700)]),
          ('#101014', [(300, 500), (420, 480), (420, 822), (398, 806), (350, 640)]), ('#101014', [(550, 500), (640, 540), (642, 800), (618, 812), (600, 700)]),
          ('#6f7c8b', [(300, 430), (400, 420), (430, 445), (470, 425), (530, 440), (580, 520), (600, 640), (625, 700), (630, 805), (590, 815), (540, 830), (480, 820), (430, 820), (405, 805),
