@@ -488,6 +488,7 @@ MG_TRUNNION_Z = 1.96
 MG_TIRE_R, MG_TIRE_W = 0.565, 0.41
 MG_WHEEL_DY = 0.435               # wheel offset from the leg centre
 MG_STATIC_R = 0.515               # loaded radius (axle height at static load)
+MG_WELL_Y = 1.345                 # centre of the stowed wheels and their wells (rig: foldMain in model.js)
 NG_X = 4.05
 NG_TRUNNION_Z = 1.70
 NG_TIRE_R, NG_TIRE_W = 0.343, 0.197

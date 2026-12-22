@@ -94,7 +94,7 @@ async function checkStandIn(url, id, variant, makeRig, full) {
         assert.ok(Math.hypot(centre.x - contact.x, centre.z - contact.z) < .02);
       } else if (gear === 0) {
         assert.ok(box.min.y > (a320 ? -1.8 : -1.65), file + ' gear remains down');
-        if (!a320 && !nose) assert.ok(Math.abs(Math.abs(centre.x) - 1.415) < .01);
+        if (!a320 && !nose) assert.ok(Math.abs(Math.abs(centre.x) - 1.345) < .01);
       }
     }
   }
@@ -209,11 +209,11 @@ for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
           assert.ok(box.min.y > -1.79, label + ' protrudes through door');
         } else {
           const centre = m.getWorldPosition(point);
-          assert.ok(Math.abs(Math.abs(centre.x) - 1.415) < 0.002 && Math.abs(centre.z - 1.7) < 0.002, label + ' off centre');
+          assert.ok(Math.abs(Math.abs(centre.x) - 1.345) < 0.002 && Math.abs(centre.z - 1.7) < 0.002, label + ' off centre');
           const pos = m.geometry.getAttribute('position');
           for (let i = 0; i < pos.count; i++) {
             point.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
-            assert.ok(Math.hypot(Math.abs(point.x) - 1.415, point.z - 1.7) < 0.60, label + ' exceeds circular well');
+            assert.ok(Math.hypot(Math.abs(point.x) - 1.345, point.z - 1.7) < 0.60, label + ' exceeds circular well');
           }
         }
       }
