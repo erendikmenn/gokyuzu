@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { exhaust } from '../airshow-rig.js';
 import { singlePassFlatGlass } from '../glass.js';
 import { stowedParts } from '../stowed.js';
+import { batchParts } from '../cockpit-parts.js';
+import { rigidShadowProxies } from '../../core/shadow-proxy.js';
 import { livingCockpit } from './cockpit.js';
 
 const ROOT = new URL('../../../', import.meta.url).href;
@@ -76,7 +78,7 @@ function canopyGlass() {
 /** The 2 × 24 nozzle feathers from the one in the file, in one draw. Returns set(left, right): opening 0..1. */
 function feathers(root, petal, centres) {
   if (!petal?.isMesh || centres.some((c) => !c)) return () => {};
-  const mesh = new THREE.InstancedMesh(petal.geometry, petal.material, 2 * PETALS);
+  const mesh = new THREE.InstancedMesh(petal.geometry, petal.material.clone(), 2 * PETALS);      // (a material of its own: one shader each)
   mesh.name = 'petals';
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
@@ -168,6 +170,14 @@ export function createRig(scene) {
     });
     o.material = Array.isArray(o.material) ? list : list[0];
   });
+
+  // ---- the moving parts that are always to be seen, in one draw: their nodes go on turning, empty (the gear is not among
+  // them, it is hidden when up; nor is the stand-in, whose few parts live for seconds)
+  const loose = [...ailerons, ...flaps, ...stabs, ...brakes, ...aux, rudder, hook, ...spoilers.flat(), ...slats, ...canopies, ...doors, chuteDoor, part('ctl_refuel_port')].filter(Boolean).map((a) => a.node);
+  const skins = [], coats = new Map();
+  for (const n of loose) n.traverse((o) => { if (o.isMesh && o.material.name === 'skin' && !o.userData.lod && !o.userData.placeholder && !skins.includes(o)) skins.push(o); });
+  for (const o of skins) o.material = coats.get(o.material) ?? coats.set(o.material, o.material.clone()).get(o.material);
+  const moving = batchParts(scene, skins);
 
   // ---- lights: position lights at the wing tips and the fin, three white ones flush in the fuselage, the red anti-collision
   // light in the leading edge of the fin; landing and taxi light on the nose leg and its door
@@ -282,6 +292,7 @@ export function createRig(scene) {
       turn(w, w.angle);
     }
     chutePose(dt, v, speed, ground);
+    moving?.update();
 
     // ---- engines
     const e = v.engines ?? [];
@@ -325,8 +336,19 @@ export function createRig(scene) {
     applyView();
   }
 
+  // ---- shadows: what never moves casts through one mesh (../../core/shadow-proxy.js; ?acshadow=0: every mesh by itself).
+  // The host calls this once, when it has set the meshes' shadow flags
+  let cast = typeof location !== 'undefined' && new URLSearchParams(location.search).get('acshadow') === '0';
+  function shadowProxies() {
+    if (cast) return [];
+    const apart = [...loose, ...[...legs, ...folding, ...jacks, ...wheels, ...slides.flatMap((s) => (s ? [s, ...s.links] : [])), chute].filter(Boolean).map((a) => a.node)];
+    const made = rigidShadowProxies(scene, { moving: new Set(apart), toggles: new Set(['pilot', 'interior_lite', 'strip_fin', 'pod'].map((n) => nodes[n]).filter(Boolean)) });
+    cast = made.length > 0;
+    return made;
+  }
+
   const rig = {
-    object, eye, contacts, screens: {}, bounds, nodes, stowed: [stowed], hook, update, attachCockpit, cockpitReady: false,
+    object, eye, contacts, screens: {}, bounds, nodes, stowed: [stowed], hook, update, attachCockpit, shadowProxies, cockpitReady: false,
     setView(view) { st.view = view; applyView(); },
   };
   update(0, { gear: 1, engines: [{}, {}], lights: {} });
