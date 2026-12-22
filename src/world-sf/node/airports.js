@@ -34,7 +34,8 @@ registerPort(/^apt-bias-\d-/, (m, key, convert) => {
   // close to the camera a layer sinks to the ground the wheels stand on (sinkVertex)
   nm.positionNode = Fn(() => {
     const p = positionLocal.toVar(), d = modelViewMatrix.mul(vec4(p, 1)).xyz.length();
-    return p.sub(vec3(0, UD('uSink', 'float').mul(float(1).sub(smoothstep(SINK.from, SINK.to, d))), 0));
+    const sink = u.uSinkRw ? select(max(attribute('aRw', 'vec4').z, attribute('aRw', 'vec4').w).greaterThan(-1000), UD('uSinkRw', 'float'), UD('uSink', 'float')) : UD('uSink', 'float');
+    return p.sub(vec3(0, sink.mul(float(1).sub(smoothstep(SINK.from, SINK.to, d))), 0));
   })();
   const vRw = varying(attribute('aRw', 'vec4'));
   const wxz = varying(positionLocal.xz).add(UD('uBase', 'vec2'));   // (relative to the field, see patternBase)

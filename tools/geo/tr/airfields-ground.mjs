@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync, existsSync, renameSync, copyFileSync } fro
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { refine } from './airfields-refine.mjs';
+import { LAYERS } from '../../../src/world-sf/airports_ground.js';
 
 const args = process.argv.slice(2), has = f => args.includes(f);
 const root = resolve(has('--terrain') ? args[args.indexOf('--terrain')+1] : '.');
@@ -21,7 +22,7 @@ const PADS = 'data/tr/airfield_pads.json', DIR = 'assets/tr/airports/';
 const read = f => JSON.parse(readFileSync(f, 'utf8'));
 const pads = existsSync(PADS) ? read(PADS) : { fields: {} };
 const fields = read('data/tr/runways.json').airports.filter(a => !only.length || only.includes(a.icao));
-const MAX_SLOPE = .015, OVER = .02;
+const MAX_SLOPE = .015, OVER = .005;
 
 function inside(poly, x, z) {
   let odd = false;
@@ -150,7 +151,7 @@ if (has('--fit')) {
     for (const name of Object.keys(arrays).filter(k => k.endsWith('.p'))) {
       const key = name.slice(0, -2), attrs = {};
       for (const [k, n, step] of [['e', 4], ['e16', 4], ['c', 1, true]]) if (arrays[`${key}.${k}`]) attrs[k] = { a: arrays[`${key}.${k}`], n, step };
-      const m = refine({ p: arrays[name], i: arrays[key+'.i'], attrs }, height, key === 'surf.road' ? { tolerance: .04, shortest: 2 } : key === 'surf.shoulder' ? { tolerance: .04, shortest: 4 } : { shortest: 3 });
+      const m = refine({ p: arrays[name], i: arrays[key+'.i'], attrs }, height, { tolerance: (key === 'marks' ? LAYERS.taxiway.near : LAYERS[key.slice(5)].near)-.006, shortest: key === 'surf.road' ? 1.5 : 2.5 });
       from += arrays[key+'.i'].length/3; to += m.i.length/3;
       arrays[name] = m.p;
       arrays[key+'.i'] = m.p.length/2 > 65535 ? m.i : Uint16Array.from(m.i);
@@ -169,7 +170,7 @@ if (has('--fit')) {
 }
 
 if (has('--check')) {
-  const OFF = { apron: .05, taxiway: .05, runway: .07, runway2: .07, blast: .06, shoulder: .03, road: .04, pad: .06 };
+  const { marks, ...paved } = LAYERS, OFF = Object.fromEntries(Object.entries(paved).map(([k, l]) => [k, l.near]));      // (as drawn close to the camera)
   const total = {}, bad = [];
   for (const a of fields) {
     const base = DIR+a.icao.toLowerCase();
