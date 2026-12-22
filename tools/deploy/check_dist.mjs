@@ -5,6 +5,7 @@
 // map is chosen by its spawn ids: src/maps/index.js)
 import { chromium } from 'playwright';
 import { newSilentPage } from '../qa/silent-page.mjs';
+import { AIRCRAFT } from '../../src/aircraft/registry.js';
 const base = process.argv.slice(2).find((a) => !a.startsWith('--')) || 'http://localhost:5190/';
 const cases = [['f16', 'KNGZ-24'], ['f22', 'AIR-GGB'], ['a320neo', 'KSFO-28R'], ['b737', 'AIR-SFO-FINAL'], ['uh60', 'AIR-CITY'], ['a320neo', 'KOAK-30'], ['nf5', 'KNGZ-24'], ['f4', 'KNGZ-24']];
 // the worker host and the WASM flight core from the build's own js/ (content-hashed): both fall back silently (a console
@@ -30,7 +31,7 @@ const isPair = (url) => { try { const u = new URL(url); return u.origin === BASE
 const evalT = (page, fn, ms = 10000) => Promise.race([page.evaluate(fn).catch(() => undefined), new Promise((r) => setTimeout(r, ms, undefined))]);
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let bad = 0;
-for (const [ac, sp, extra = '', expect = null, night = null] of cases.filter((_, i) => i % parts === part - 1)) {
+for (const [ac, sp, extra = '', expect = null, night = null] of cases.filter(([id]) => AIRCRAFT.some((a) => a.id === id)).filter((_, i) => i % parts === part - 1)) {   // (only what the game offers)
   const page = await newSilentPage(browser, { viewport: { width: 1440, height: 900 } });
   const errors = new Set();
   // 'missing' case: both files of the pair answer 404 here (whatever the origin says: S3 answers 403 for a missing key),
