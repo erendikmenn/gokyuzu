@@ -257,7 +257,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for (const n of pick) {
       if (n === 'approach') for (const o of entries(fighter)) rows.push(await flyApproach(id, o));
       else if (n === 'sequence') rows.push(await flySequence(id));
-      else if (n === 'manual' && !fighter) continue;
+      else if (CASES[n] && !CASES[n].kt[fighter ? 0 : 1]) continue;   // (a case of the fighters only)
       else if (n === 'nav') rows.push(await flyCase(id, 'both', { nav: true }));
       else rows.push(await flyCase(id, n));
     }
