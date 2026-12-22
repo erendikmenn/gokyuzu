@@ -22,7 +22,7 @@ def eyes(T, col, side):
 
 
 def paint(T):
-    col = F.two_greys(T, '046')
+    col = F.two_greys(T, '046', serial='73-1046')
     for sd in (-1, 1):
         eyes(T, col, sd)
     return col

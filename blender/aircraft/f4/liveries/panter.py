@@ -22,7 +22,7 @@ META = {'name': 'Panter', 'swatch': ['#151618', '#c8222e'], 'hide': ['strip_fin'
 
 
 def paint(T):
-    col = F.two_greys(T, '023', mouth=False)
+    col = F.two_greys(T, '023', mouth=False, serial='73-1023')
     nose = (T.fus | T.on('gun_fairing')) & T.paint
     T.put(col, '#151618', nose * ((T.s < .9) | (T.on('gun_fairing') & (T.s < 1.42)) | (T.fus & ~T.on('gun_fairing')) * (T.nz < -.5) * (T.s < np.interp(np.abs(T.y), [0, .55], [2.3, 2.05]))).astype(np.float32))
     for sd in (-1, 1):

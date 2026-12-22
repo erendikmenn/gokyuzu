@@ -387,6 +387,7 @@ Fotoğraflar arası pozlama farkı büyük. Önerilen taban rengi ölçümlerin 
 28. **[B] Alt yüzey de koyudur.** Dış kanat panelinin altı [F24]'te daha açık görünüyor; panel 12° eğik olduğu için ışık etkisi olabilir, ayrı renk verme. Tanklar koyu gri, flap yan kenarları kırmızı. [F24], [F4]
 29. **[B] Sürat freninin iç yüzü kırmızı**, üstünde sıra halinde yuvarlak hafifletme delikleri var; fotoğrafta yerde sarkık duruyor. Parçanın sürat freni olduğu yerinden yorumlandı. [F25] (2020 değil)
 30. **[B] Çıplak metal arka gövde.** Lülenin üstü ve arkası kahverengi, gümüş ve siyah lekeli; stabilatörün iç yarısı iki tonlu metal, firar kenarı kökünde kahverengi yanık, dış yarısı mavi-gri. [F3], [F1], [K10] s.46
+    Boyasız sac bölgeleri 77-0296'nın yan düzleme açılmış fotoğrafından ölçüldü (gövde ekseninde metre: s radom ucundan geriye, z yukarı; ölçüm ±2 cm): lülenin üstündeki basamaklı ısı sacı s 14.77–16.67, alt kenarı z 2.38, üst kenarı 2.52'den (öne) 2.84'e (arkaya); lüle dudağı s 14.11–14.77, z 2.375'in altı; kuyruk konisi s 16.67'den geriye, s 17.35'te sarı-yeşil conta. **Boyalı** kalanlar: paraşüt kapağı, yakıt boşaltma borusu ve sağdaki bakım kapağı. Stabilatörün ön kenarı boydan boya parlak metal. [F2], [F3]
 31. **[C] Koyu gövdede dikey ve yatay dikdörtgen yama tonları** (yenilenen paneller açık veya koyu), dudaktan geriye akan is ve sıvı izleri. [F1], [F7]
 32. **[C] Panel ve perçin.** Perçinler gövdede ince kesikli sıralar halinde görünür, hatlar silik. Uzaktan okunmayacak kadar hafif yap. Panel numaraları iki dilli değil, çift basılı: "12R 12R", "125R", "9R". [F7]
 
@@ -398,6 +399,7 @@ Fotoğraflar arası pozlama farkı büyük. Önerilen taban rengi ölçümlerin 
 36. **[B] Köpekbalığı ağzı ve göz**, burnun iki yanında, silah gövdesine taşar. 111. Filo'da standarttır. [F10], [F1], [F2]
 37. **[C] Sol hava alığında beyaz Atatürk imzası**; sağda yıl rozeti olabilir. [F2], [F3], [F1] Sağ tarafta yok: [F27]
 38. **[C] Türkçe uyarılar**: "TEHLİKE FIRLATICILI SANDALYE" üçgeni iki kokpit altında, "RESCUE / KURTAR" okları, "TEHLİKE DURDURMA KANCASI", altta "BURADAN TOPRAKLAYIN". [F8], [F9], [F3]
+    Yerleri 77-0296'dan ölçüldü [F2], sağ yan 77-0288'den (aynı düzen, ölçüsüz): üçgenler s 4.25 / z 2.47 ve s 6.01 / z 2.83; RESCUE/KURTAR oku yalnız solda, s 4.13–4.64 / z 1.90 (77-0288'de ok yok); sağda küçük RESCUE/KURTAR yazısı; kanopi açma kolu çizgileri s 4.48 ve 4.72; "SİLAH" kutusu ve yakıt yazısı yalnız sol alıkta; alık yanındaki beyaz lamba s 6.755 / z 1.83; burun formasyon şeridi s 3.60–4.47 / z 1.735, orta şerit s 8.00–8.93 / z 2.29, her biri üç lambalı. Fotoğrafta okunamayan küçük levhalar oyunda yazı değil, kesik satır olarak durur.
 39. **[C] Yakıt ağzı işareti** beyaz çerçeve, hizalama merdiveni ve dört hane (9. bölüm). [K10] s.46
 
 ### Phantom'da sık yapılan hatalar

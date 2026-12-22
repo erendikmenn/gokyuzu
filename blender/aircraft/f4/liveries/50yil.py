@@ -70,7 +70,7 @@ def paint(T):
     col = np.tile(M.rgb(BLACK), (T.M, 1)).astype(np.float32)
     flag(T, col)
     fus, fin = T.fus & T.paint, T.fin & T.paint
-    M.stencils(T, col, dark='#4a4b4f', pale='#8b3038', signature=None, line=False, red='#a3242f')
+    M.stencils(T, col, dark='#4a4b4f', pale='#8b3038', triangle='#8d8f94', serial='77-0303', signature=None, line=False, red='#a3242f')
     M.lay(T, col, 'signature_50yil', 1, fus)
     M.wings(T, col, walk=False, roundels=False)
     M.roundel(T, col, 'bottom', (12.50, 4.90), .19, T.wing & T.skin)

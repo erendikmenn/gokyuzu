@@ -19,7 +19,7 @@ META = {'name': 'NATO 70', 'swatch': ['#3b4a86', '#e9e9e6'], 'hide': ['strip_fin
 
 
 def paint(T):
-    col = F.two_greys(T, '288')
+    col = F.two_greys(T, '288', arrow=False)
     f = T.fin & T.paint
     M.lay(T, col, 'fin_nato70', -1, f, edge=True)
     M.lay(T, col, 'fin_nato70_base', 1, f, edge=True)

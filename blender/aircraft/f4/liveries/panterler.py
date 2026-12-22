@@ -4,12 +4,14 @@ References (Wikimedia Commons): Phantom (54046936718).jpg, Airwolfhound, CC BY-S
 International Air Tattoo 1P4A7481 (48382664702).jpg, wallycacsabre, CC BY 2.0 (mouth, eye, signature, stencils);
 McDonnell F-4E 2020 Phantom II '77-0288' (34176366242).jpg, Alan Wilson, CC BY-SA 2.0 (right side). Art: trace.py.
 """
+import numpy as np
 from PIL import Image
 
 import markings as M
 import textures as X
 
 WEAR = 1.3
+CHIN = '#3A3C3F'                         # 77-0286 and 77-0296, against the dark grey behind it in the same photographs
 META = {'name': 'Panterler', 'swatch': ['#6b747d', '#e9e9e6'], 'default': True, 'hide': ['pod']}
 
 
@@ -25,15 +27,16 @@ def fin(T, col, serial, flag_at=(17.215, 4.125), number_at=(16.63, 3.595)):
     M.write(T, col, serial, 'side', number_at, .125, '#24272b', font=M.DIN, mask=f, stretch=1.18)
 
 
-def two_greys(T, digits, mouth=True):
-    """Everything the fleet shares: greys, mouth and eye, stencils, roundels."""
+def two_greys(T, digits, mouth=True, arrow=True, serial=None):
+    """Everything the fleet shares: greys, mouth and eye, stencils, roundels. With the mouth goes an almost black gun fairing."""
     col = X.greys(T)
     if mouth:
+        T.put(col, CHIN, (T.on('gun_fairing') & T.skin).astype(np.float32))
         M.shark(T, col)
-    M.stencils(T, col)
+    M.stencils(T, col, arrow=arrow, serial=serial or '77-0' + digits)
     M.wings(T, col)
     M.flaps(T, col)
-    M.door_number(T, col, digits)
+    M.door_number(T, col, digits, paint=CHIN if mouth else X.DARK)
     return col
 
 
