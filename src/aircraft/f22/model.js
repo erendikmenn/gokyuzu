@@ -36,7 +36,7 @@ const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
 
 // control-surface travel (deg)
 const MAX = {
-  aileron: 25, flaperonRoll: 16, flaperonFlap: 35, stab: 25, stabRoll: 8, rudder: 30, lefDroop: 25,
+  aileron: 25, flaperonRoll: 16, flaperonFlap: 35, stab: 25, stabRoll: 8, stabDown: 20, rudder: 30, lefDroop: 25,
   tvc: 20, nozzleOpen: 9, canopy: 38, noseGear: 96, mainGear: 145, noseDoor: 88, mainDoor: 85,
 };
 
@@ -351,8 +351,9 @@ export function createRig(gltfScene) {
     rotX('ctl_flaperon_L', (fl + ail * MAX.flaperonRoll) * D2R);
     // stabilators (pitch + differential roll); nose-up = TE up = negative
     const buf = clamp(num(v.buffet), 0, 1) * 0.8 * Math.sin(st.t * 41) * Math.sin(st.t * 17.3);
-    rotX('ctl_stabilator_R', (-ele * MAX.stab - ail * MAX.stabRoll + buf) * D2R);
-    rotX('ctl_stabilator_L', (-ele * MAX.stab + ail * MAX.stabRoll - buf) * D2R);
+    // (+ = trailing edge down; past 21 deg the root's front corner comes through the fin)
+    rotX('ctl_stabilator_R', Math.min(MAX.stabDown, -ele * MAX.stab - ail * MAX.stabRoll + buf) * D2R);
+    rotX('ctl_stabilator_L', Math.min(MAX.stabDown, -ele * MAX.stab + ail * MAX.stabRoll - buf) * D2R);
     // rudders (hinge axis points up: + = TE to the right = yaw to the right) + toe-out speedbrake
     const rs = st.sb * 25;
     rotX('ctl_rudder_R', clamp(rud * MAX.rudder + rs, -MAX.rudder, MAX.rudder) * D2R);

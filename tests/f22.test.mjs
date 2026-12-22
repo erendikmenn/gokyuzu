@@ -71,6 +71,8 @@ assert.ok(tip('ctl_rudder_R', aftOf()).x > .3 && tip('ctl_rudder_L', aftOf()).x 
 assert.ok(tip('ctl_aileron_R', [0, 0, 1]).y > .3 && tip('ctl_flaperon_R', [0, 0, 1]).y < -.3, 'speedbrake: ailerons up, flaperons down');
 run({ elevator: 1 });
 assert.ok(tip('ctl_stabilator_L', [0, 0, 1]).y > .3, 'nose up: trailing edge up');
+run({ elevator: -1, aileron: 1 });
+assert.ok(tip('ctl_stabilator_L', [0, 0, 1]).y < -.3 && tip('ctl_stabilator_L', [0, 0, 1]).y > -.36, 'nose down: trailing edge down, clear of the fin');
 
 // flame: only with afterburner, only from outside, with the vectored flaps
 const flame = get('flame_1');
