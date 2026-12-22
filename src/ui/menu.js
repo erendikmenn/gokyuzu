@@ -1069,7 +1069,7 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
       }
       if (s?.final || destination === s?.city) destination = '';
       compactStart.value = spawnId;
-      updatePicker(mapInfo?.cities, s, spawns, destination);
+      updatePicker(mapInfo, s, spawns, destination, a?.category);
       spawnMap.setSelected(spawnId, destination);
       const info = a ? AIRCRAFT_INFO[a.id] : null;
       const liv = liveriesOf(a).find((l) => l.id === liveryFor(a)) || null;

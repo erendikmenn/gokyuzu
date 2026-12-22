@@ -4,7 +4,7 @@ import { MAP as IST, utm, activate as installIstanbul, register as registerIstan
 import { terrainInset, assetsAt, gridVariation, groundDistance } from './tr-grid.js';
 import { places, overName, drawLabels } from './tr-names.js';
 import { planFlight } from './tr-route.js';
-import { airportNames, listFields, startsOf } from './tr-fields.js';
+import { airportNames, listFields, startsOf, REGIONS, RUNWAY_NEED } from './tr-fields.js';
 
 export { utm };
 const radians = deg => deg * Math.PI / 180;
@@ -97,7 +97,7 @@ const regionName = (x, z, water) => (assetsAt(x, z) ? IST.regionName : overName)
 const oldAirfields = 'assets/ist/airports/';
 const dem = IST.credits.find(([title]) => title === 'Yükseklik verisi')[1];
 export const MAP = {
-  ...IST, drawPlaces, regionName, labels, cities, terrainInset, assetsAt,
+  ...IST, drawPlaces, regionName, labels, cities, regions: REGIONS, runwayNeed: RUNWAY_NEED, terrainInset, assetsAt,
   mapImage: 'tr-map', declination: 4.8, variationAt: gridVariation, distance: groundDistance,
   airportStreamRadius: 45000,
   landmarkStreamRadius: 36000,
@@ -113,7 +113,7 @@ export const MAP = {
     ['Kıyı ve sınırlar', '© OpenStreetMap katkıcıları (ODbL), osmdata.openstreetmap.de · Komşu ülke adları: Natural Earth (kamu malı)'],
     ['Pusula sapması', 'World Magnetic Model 2025 (NOAA/BGS, kamu malı)'],
     ['Havalimanları', 'OpenStreetMap, OurAirports ve DHMİ · Yalnızca oyun içi kullanım'],
-    ['Çiğli', 'Oyun için tasarlanmış kurgusal yerleşim ve pist'],
+    ['Askerî meydanlar', 'Pistler ve taksi yolları açık haritalardan ve yayımlanmış AIP’den · Binalar, sığınaklar ve donanım genel, yerleri serbest: gerçek bir üssü göstermez'],
   ],
   // past the edges of the tree: the Black Sea between the Bulgarian coast and the Caucasus, the Ionian side of Greece
   horizonGLSL: 'hzOcean = max(smoothstep(-20000.0, 20000.0, p.x) * smoothstep(1000000.0, 900000.0, p.x) * smoothstep(-300000.0, -336000.0, p.y) * smoothstep(-620000.0, -560000.0, p.y), smoothstep(-325000.0, -345000.0, p.x) * smoothstep(100000.0, 160000.0, p.y));',

@@ -18,8 +18,13 @@ const military = f => (f.use ? f.use === 'askeri' : f.military);
 /** "Adana İncirlik" of Adana → "İncirlik"; a field named like its town keeps the name. */
 export const shortName = f => { const c = f.city || TOWN[f.icao] || '', name = f.name.split(' · ')[0]; return KNOWN[f.icao] || (c && name.startsWith(c + ' ') ? name.slice(c.length + 1) : name); };
 const endsOf = f => f.runways.flatMap(r => r.ends);
+const metres = r => r.published || Math.round(r.length / 10) * 10;
+/** Runway an aircraft kind needs, as flown at every end by tests/tr-fields.mjs; helicopters start and land everywhere. */
+export const RUNWAY_NEED = { airliner: 2300, fighter: 1800 };
+/** The order of the groups in the menu's two lists. */
+export const REGIONS = ['Marmara', 'Ege', 'Akdeniz', 'İç Anadolu', 'Karadeniz', 'Doğu Anadolu', 'Güneydoğu Anadolu', 'Kuzey Kıbrıs'];
 
-/** [{ id, icao, name, short, airport, runway, arrival?, final?, air?, x, z, minor? }]: the three cities, then all others by name. */
+/** [{ id, icao, name, short, airport, runway, region?, longest, arrival?, final?, air?, x, z, minor? }]: the three cities, then all others by name. */
 export function listFields(runways, hubs) {
   const rows = (runways?.airports || []).map(f => {
     const hub = HUBS[f.icao], s = STARTS[f.icao] || {}, ends = endsOf(f), has = id => ends.some(e => e.ident === id);
@@ -27,7 +32,7 @@ export function listFields(runways, hubs) {
     const longest = [...f.runways].sort((a, b) => b.length - a.length)[0].ends[0].ident;
     const runway = hub ? hub.ends[0] : FIRST[f.icao]?.[0] || (has(s.leave) ? s.leave : longest);
     const place = hub ? hubs.find(c => c.id === hub.id) : f.center;
-    return { id: hub?.id || f.icao, icao: f.icao, airport: f.icao, short, runway, x: place.x, z: place.z,
+    return { id: hub?.id || f.icao, icao: f.icao, airport: f.icao, short, runway, x: place.x, z: place.z, ...(f.region && { region: f.region }), longest: Math.max(...f.runways.map(metres)),
       name: hub?.name || (town === short ? town : town + ' · ' + short) + (military(f) ? ' (askerî)' : ''),
       ...(hub?.arrival && { arrival: hub.arrival }), ...(hub || has(s.final) ? { final: hub ? hub.ends[0] : s.final } : {}), ...(s.air && !hub && { air: s.air }), ...(!hub && { minor: true }) };
   });
@@ -44,7 +49,7 @@ export function startsOf(field, runways) {
     const e = ends.find(p => p.ident === ident);
     if (!e) continue;
     const heading = radians(e.headingTrue);
-    out.push({ id: 'TR-' + f.icao + '-' + ident, city: field.id, name: title + ' · Pist ' + ident, airport: f.icao,
+    out.push({ id: 'TR-' + f.icao + '-' + ident, city: field.id, name: title + ' · Pist ' + ident + ' (' + metres(f.runways.find(r => r.ends.includes(e))).toLocaleString('tr') + ' m)', airport: f.icao,
       x: e.x + Math.sin(heading) * 55, z: e.z - Math.cos(heading) * 55, heading });
   }
   if (field.air) {
