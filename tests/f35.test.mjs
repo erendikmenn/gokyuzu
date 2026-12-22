@@ -16,6 +16,9 @@ assert.equal(name, spec.name);
 assert.equal(AIRCRAFT_IDS.indexOf(id), 7);
 assert.equal(sound.id, id);
 assert.equal(spec.engines, 1);
+// Published height of the F-35A, wheels to fin tips.
+assert.equal(spec.height, 4.38);
+assert.equal(spec.structure.top.height, spec.height);
 assert.equal(sound.engines, spec.engines);
 assert.equal(AIRCRAFT_INFO[id].short, 'F-35A');
 assert.ok(HAS_PLANFORM(id));

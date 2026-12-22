@@ -30,6 +30,9 @@ cuts the stand-in shown until the full model has arrived from the same
 exterior, with a 1K skin and working landing gear. The full model shares a single painted
 atlas between all moving surfaces and has a separate pilot and tyres.
 
+The outline follows published photos of the F-35A, at its 4.38 m height. Keep the
+spine between z -1.5 and -.6: the refuelling slipway is laid on it.
+
 `lib/airframe-bay.mjs` cuts the wheel wells out of the finished belly and turns the
 cut pieces into the doors. Their outlines are in `livery.mjs`, which also paints
 the gaps.

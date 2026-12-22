@@ -8,14 +8,16 @@ const tau = Math.PI * 2;
 const Z = [0,0,1];
 
 export function trim(a) {
-  const ring = (r,z,t) => [Math.cos(t)*r,Math.sin(t)*r+.026,z];
+  // Modelled around the old tailpipe, then scaled and moved up to the fuselage.
+  const G=.9, at0 = z => 5.24+(z-6.28)*.86;
+  const ring = (r,z,t) => [Math.cos(t)*r*G,Math.sin(t)*r*G+.026,at0(z)];
   const mat = a.paint('titanium',{rough:.4,metal:.693});
   const colors = ['#858381','#757578','#a09988','#787778','#9b9285','#85807e','#686a6b'];
   // Faceted, heat-tinted petals. Dark overlap, silver edges and a bronze
   // reflection just inside the lip help the silhouette at chase-camera size.
-  a.rod(null,'solid',black,[0,.026,6.28],[0,.026,6.35],.663,{sides:48});
+  a.rod(null,'solid',black,[0,.026,at0(6.28)],[0,.026,at0(6.35)],.663*G,{sides:48});
   a.grid(null,'solid','#302d31',48,1,(u,v)=>ring(.662-.13*v,6.334+.96*v,tau*u),{reverse:true,wrapU:true});
-  a.rod(null,mat,'#494643',[0,.026,6.31],[0,.026,7.18],.641,{sides:48,endRadius:.541,open:true});
+  a.rod(null,mat,'#494643',[0,.026,at0(6.31)],[0,.026,at0(7.18)],.641*G,{sides:48,endRadius:.541*G,open:true});
   const n=24;
   for (let i=0;i<n;i++) {
     const at=(fraction,r,z)=>ring(r,z,tau*(i+fraction)/n);
@@ -35,10 +37,10 @@ export function trim(a) {
   }
   for (const [r,z,t,tint] of [[.677,6.453,.029,steel],[.689,6.49,.019,fog],[.674,6.548,.024,steel],
     [.52,6.71,.024,'#614734'],[.463,6.44,.043,'#343137'],[.407,6.42,.008,'#79573e'],[.247,6.39,.044,'#332c30']]) {
-    a.ring(null,mat,tint,[0,.026,z],Z,r,t,{sides:48,rings:6});
+    a.ring(null,mat,tint,[0,.026,at0(z)],Z,r*G,t*G,{sides:48,rings:6});
   }
-  a.node('nozzle_1',[0,.026,7.25]);
-  for (const [id,xyz] of [['beacon_top',[0,1.009,-.12]],['beacon_bottom',[0,-.959,-.2]],['tail',[0,.717,5.77]]]) {
+  a.node('nozzle_1',[0,.026,at0(7.25)]);
+  for (const [id,xyz] of [['beacon_top',[0,1.009,-.12]],['beacon_bottom',[0,-.945,-.2]],['tail',[0,.675,4.95]]]) {
     a.node('light_'+id,xyz);
     a.ellipsoid(null,'solid',nickel,xyz,[.073,.038,.092],{sides:14,rings:6});
     a.ellipsoid(null,'solid',id==='tail'?'#ece9e5':'#a9342b',xyz,[.048,.055,.059],{sides:14,rings:6});
@@ -49,7 +51,7 @@ export function trim(a) {
 // them the glass opens into the hollow hull. Part of the exterior cabin only: the
 // flight deck hides it.
 function tub(a, part) {
-  const front=-5.86, bulk=-2.86, rear=-2.075, floor=.235;
+  const front=-5.95, bulk=-2.94, rear=-2.6, floor=.235;
   const rail=(z)=>back(z,1,0);
   const deck=(z)=>rail(z)[1]-.03;
   a.grid(part,'solid','#15181d',14,2,(u,v)=>{
@@ -64,11 +66,7 @@ function tub(a, part) {
     const z=bulk+(rear-bulk)*u;
     return [rail(z)[0]*(2*v-1),deck(z),z];
   });
-  for(const s of [-1,1]) {
-    a.box(part,'solid','#3b4046',[s*.17,.6,-3.02],[.045,.72,.05],{rotation:[.23,0,0]});
-    a.box(part,'solid','#3b4046',[s*.27,deck(-2.6)+.012,-2.58],[.12,.03,.36],{radius:.01});
-  }
-  a.box(part,'solid','#474c52',[0,deck(-2.6)+.03,-2.6],[.2,.07,.28],{radius:.02});
+  for(const s of [-1,1]) a.box(part,'solid','#3b4046',[s*.15,.6,-3.1],[.045,.72,.05],{rotation:[.2,0,0]});
 }
 
 export function cabin(a) {
@@ -95,7 +93,7 @@ export function cabin(a) {
 
 // The legs swing forward about the X axis through their hip (see model.js) and
 // stow inside the door outlines.
-const roof = { nose:.1, main:.09 };
+const roof = { nose:.13, main:.09 };
 const mirror = outline => outline.map(([x,z])=>[-x,z]);
 
 function bays(a) {
@@ -104,7 +102,7 @@ function bays(a) {
     const outline=s<0?mirror(doorOutlines[name]):doorOutlines[name], main=name==='main';
     // The wing root reaches into the main wells. Nothing shows it from outside.
     if (main) cut(hull,'solid',outline,{top:.12});
-    const skin=cut(hull,'skin',outline,{top:.12,sheet:main?-.7:-.4});
+    const skin=cut(hull,'skin',outline,{top:.12,sheet:main?-.76:-.4});
     const y=level(skin), [x,z0]=outline[0], z=(z0+outline[1][1])/2;
     const cover=a.node('gear_door_'+name+(s<0?'_L':'_R'),[x,y(x,z),z]);
     door(a,cover,'skin',skin,outline,{plain,thick:.026,frames:main?5:4,rim:'#6d747d',inside:'#dfe3e0'});
@@ -122,9 +120,9 @@ export function wheels(a) {
   bays(a);
   for(const s of [0,-1,1]) {
     const main=!!s, end=main?(s<0?'main_L':'main_R'):'nose';
-    const x=s*1.384,z=main?1.245:-4.62,base=-2.08;
+    const x=s*1.384,z=main?1.245:-4.62,base=-1.91;
     const radius=main?.393:.277, half=main?.14:.089;
-    const lx=s*1.13, hip=[lx,main?-.66:-.642,main?1.40:-4.212];
+    const lx=s*1.13, hip=[lx,main?-.66:-.57,main?1.40:-4.212];
     const hub=[x,base+radius,z];
     a.node('contact_'+end,[x,base,z]);
     const root=a.node('gear_'+end,hip);
@@ -133,7 +131,7 @@ export function wheels(a) {
     tyre(a,wheel,hub,radius,half);
     const tube=(p,q,r,color=fog,sides=14)=>a.rod(pivot,'solid',color,p,q,r,{sides});
     // Along the leg from the hip (0) to axle height (1), `ahead` in front of it.
-    const foot=[lx,main?hub[1]:-1.45,z];
+    const foot=[lx,main?hub[1]:-1.28,z];
     const leg=(t,ahead=0,out=0)=>[lx+out,hip[1]+t*(foot[1]-hip[1]),hip[2]+t*(foot[2]-hip[2])-ahead];
     const wide=main?.08:.16, front=main?.24:.27;
     // The trunnion lies on the hinge axis, so its ends stay put.
@@ -159,8 +157,8 @@ export function wheels(a) {
     } else {
       tube([-half-.055,hub[1],z],[half+.055,hub[1],z],.036,steel);
       for(const l of [-1,1]) {
-        tube(foot,[l*.125,-1.56,z],.038,'#dfe1de');
-        tube([l*.125,-1.56,z],[l*.125,hub[1],z],.035,'#dfe1de');
+        tube(foot,[l*.125,-1.39,z],.038,'#dfe1de');
+        tube([l*.125,-1.39,z],[l*.125,hub[1],z],.035,'#dfe1de');
       }
       tube(leg(.5,.045),leg(.5,.17),.094,steel,20);
       tube(leg(.5,.17),leg(.5,.195),.078,'#ececd6',20);

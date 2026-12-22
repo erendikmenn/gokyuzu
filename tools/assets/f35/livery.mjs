@@ -14,8 +14,8 @@ export function coords(name,u,v) {
 }
 // Starboard wheel well doors (x, z), hinged on their first edge. trim.mjs cuts them out.
 export const doorOutlines = {
-  nose:[[.23,-5.70],[.23,-4.13],[0,-4.05],[0,-5.80]],
-  main:[[1.60,-.05],[1.60,1.46],[1.32,1.56],[1.00,1.49],[1.00,-.08],[1.32,-.19]],
+  nose:[[.23,-5.64],[.23,-4.10],[0,-4.02],[0,-5.74]],
+  main:[[1.60,.06],[1.60,1.46],[1.32,1.56],[1.01,1.49],[1.01,.03],[1.32,-.08]],
 };
 // Their gaps, painted along the belly. Both sides share the pixels.
 const doorGaps = () => Object.values(doorOutlines).map(outline=>{
