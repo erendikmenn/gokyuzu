@@ -7,7 +7,7 @@ Gear paint is white (legs, bay interiors, door insides) - see the references.
 import math
 import numpy as np
 import bmesh
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 import geom as G
@@ -18,8 +18,12 @@ ZG = O.Z_GROUND
 NOSE_TRUN = (0.0, 5.40, -0.84)
 NOSE_AXLE = (0.0, 5.56, ZG + 0.292)
 NOSE_R, NOSE_W = 0.300, 0.19
-MAIN_TRUN = (1.30, 11.12, -0.96)
-MAIN_KNEE = (1.37, 11.47, -1.60)
+# The main legs fold outward about a fore-and-aft axis into the side of the nacelle (ref/gear_main_150126.jpg, q34_ground_eglin.jpg).
+# The trunnion lies 13 cm inside the lower corner of the nacelle, the strut plate as far inboard of the strut: folded by MAIN_FOLD
+# the plate is a piece of the skin again. Trunnion and angle are fitted to that, not published. model.js holds the same angle.
+MAIN_TRUN = (1.36, 11.12, -0.90)
+MAIN_KNEE = (1.40, 11.47, -1.60)
+MAIN_FOLD = 145.0
 MAIN_AXLE = (1.68, 11.50, ZG + 0.455)
 MAIN_R, MAIN_W = 0.470, 0.29
 
@@ -168,11 +172,13 @@ def build_gear(mats):
         G.bm_cylinder(leg, k, a + Vector((sign * MAIN_W * 0.3, 0, 0)), 0.055, seg=14, mat=M_GEAR)            # axle stub
         G.bm_cylinder(leg, a - Vector((sign * MAIN_W * 0.30, 0, 0)), a - Vector((sign * MAIN_W * 0.04, 0, 0)),
                       MAIN_R * 0.42, seg=18, mat=M_HUB)                                                      # brake
-        # side brace from mid-strut up/inboard to the nacelle wall
-        _tube(leg, [t + dd * (Lk * 0.50), Vector((sign * 1.02, Y(11.25), -0.99))], 0.034, M_GEAR, 10)
-        _tube(leg, [t + dd * (Lk * 0.50) + Vector((0, 0.06, 0)), Vector((sign * 1.02, Y(11.40), -0.99))], 0.018, M_GEAR, 6)
-        # drag brace forward/up
-        _tube(leg, [t + dd * (Lk * 0.35), Vector((sign * 1.40, Y(10.45), -0.95))], 0.03, M_GEAR, 10)
+        # folding drag braces to the ends of the trunnion axis (nothing on the leg may reach above the axis: it would swing
+        # through the belly on the way up)
+        for ds, h, r in ((0.52, 0.56, 0.032), (-0.34, 0.44, 0.024)):
+            foot, top = t + dd * (Lk * h), t + Vector((0, ds, 0.01))
+            _tube(leg, [foot, top], r, M_GEAR, 10)
+            G.bm_cylinder(leg, foot.lerp(top, 0.47), foot.lerp(top, 0.53), r + 0.012, seg=12, mat=M_HUB)
+            G.bm_cylinder(leg, top - Vector((0.05, 0, 0)), top + Vector((0.05, 0, 0)), r + 0.014, seg=12, mat=M_GEAR)
         # torque links (front)
         q1 = t + dd * (Lk * 0.66) + Vector((0, 0.09, 0))
         q2 = t + dd * (Lk * 0.82) + Vector((0, 0.21, 0))
@@ -195,35 +201,12 @@ def build_gear(mats):
         G.bm_cylinder(leg, q2 - Vector((0.035, 0, 0)), q2 + Vector((0.035, 0, 0)), 0.026, seg=8, mat=M_GEAR)
         _tube(leg, [t + Vector((0, -0.09, -0.05)), t + dd * (Lk * 0.55) + Vector((0, -0.11, 0)),
                     k + Vector((0, -0.10, 0.05)), a - Vector((sign * MAIN_W * 0.2, 0.08, -0.1))], 0.009, M_CHROME, 6)
-        # strut door on the inboard side of the leg (skin outside, white inside): a large pointed plate that hides the
-        # leg from the front and the inboard side (ref/gear_main_150126.jpg)
-        door = bmesh.new()
-        n_in = Vector((-sign * math.cos(math.radians(25)), 0, -math.sin(math.radians(25))))
-        base = t + dd * (Lk * 0.10) + n_in * 0.135
-        ex = dd * (Lk * 1.02)
-        ey = Vector((0, 1, 0)) * 0.62
-        poly = [(0.0, -0.36), (0.10, -0.50), (0.62, -0.50), (0.80, -0.30), (1.0, 0.16), (0.88, 0.50), (0.42, 0.68), (0.12, 0.50),
-                (0.0, 0.34)]
-        vs_o = [door.verts.new(base + ex * p[0] + ey * p[1]) for p in poly]
-        vs_i = [door.verts.new(base + ex * p[0] + ey * p[1] - n_in * 0.022) for p in poly]
-        G.add_face(door, vs_o, True, M_DOOR)
-        G.add_face(door, vs_i[::-1], True, M_BAY)
-        for i in range(len(poly)):
-            j = (i + 1) % len(poly)
-            G.add_face(door, [vs_o[i], vs_o[j], vs_i[j], vs_i[i]], True, M_DOOR)
-        G.join_bm(leg, door)
-        # two links hold the plate to the leg
-        for h in (0.24, 0.62):
-            _tube(leg, [t + dd * (Lk * h), t + dd * (Lk * h) + n_in * 0.12], 0.018, M_GEAR, 8)
-        # retraction actuator behind the leg and the uplock roller on the yoke
-        ra, rb = t + dd * (Lk * 0.42) + Vector((0, -0.07, 0)), Vector((sign * 1.12, Y(11.62), -0.93))
-        mid = ra.lerp(rb, 0.45)
-        _tube(leg, [ra, mid], 0.020, M_CHROME, 10)
-        _tube(leg, [mid, rb], 0.036, M_GEAR, 12)
-        G.bm_cylinder(leg, mid, mid.lerp(rb, 0.10), 0.043, seg=12, mat=M_HUB)
+        # brackets to the strut plate (gear_door_strut, cut out of the skin by cut_doors)
+        for h, ds in ((0.30, 0.05), (0.30, -0.12), (0.74, 0.0)):
+            q = t + dd * (Lk * h)
+            _tube(leg, [q, q + Vector((-sign * 0.125, ds, 0))], 0.017, M_GEAR, 8)
         G.smooth_sharp(leg, 40)
-        alpha = math.radians(12)
-        objs[f'gear_main_{sfx}'] = G.pivot_object(f'gear_main_{sfx}', leg, t, (math.cos(alpha), sign * math.sin(alpha), 0),
+        objs[f'gear_main_{sfx}'] = G.pivot_object(f'gear_main_{sfx}', leg, t, (0, -sign, 0),
                                                   (0, 0, 1), materials=mats)
         wb = tire_bm(a, (sign, 0, 0), MAIN_R, MAIN_W)
         objs[f'wheel_main_{sfx}'] = G.pivot_object(f'wheel_main_{sfx}', wb, a, (1, 0, 0), (0, 0, 1), materials=mats)
@@ -247,8 +230,8 @@ def zigzag(p0, p1, n, amp):
 
 NOSE_BAY_X = 0.235
 NOSE_BAY_S = (3.72, 5.82)
-MAIN_BAY_X = (1.75, 2.90)          # nacelle wall + wing root (door hinged at the outer edge, hangs open)
-MAIN_BAY_S = (10.30, 11.88)
+MAIN_BAY_X = (1.19, 1.85, 2.90)    # belly strip and lower wall (strut plate) | upper wall and wing root (door, hinged on the wing)
+MAIN_BAY_S = (10.68, 12.22)
 
 
 def door_polygons():
@@ -261,12 +244,13 @@ def door_polygons():
         doors[f'gear_door_nose_{sfx}'] = dict(poly=poly, hinge=((x1, NOSE_BAY_S[0]), (x1, NOSE_BAY_S[1])), zmax=-0.55,
                                                depth=0.50, nz=-0.6)
     for sign, sfx in ((1, 'R'), (-1, 'L')):
-        xa, xb = sign * MAIN_BAY_X[0], sign * MAIN_BAY_X[1]
+        xa, xb = sign * MAIN_BAY_X[0], sign * MAIN_BAY_X[2]
         sa, sb = MAIN_BAY_S
         fore = zigzag((xa, sa), (xb, sa), 2, -0.14 * sign)
         aft = zigzag((xb, sb), (xa, sb), 2, -0.14 * sign)
         poly = [tuple(p) for p in fore] + [tuple(p) for p in aft]
-        doors[f'gear_door_main_{sfx}'] = dict(poly=poly, hinge=((xb, sa), (xb, sb)), zmax=-0.05, depth=0.30, nz=-0.3)
+        doors[f'gear_door_main_{sfx}'] = dict(poly=poly, hinge=((xb, sa), (xb, sb)), zmax=-0.05, depth=0.56, nz=-0.3,
+                                               split=sign * MAIN_BAY_X[1])
     return doors
 
 
@@ -310,6 +294,41 @@ def _roof_under_skin(bm, gap=0.025):
     return lift, excess, belly
 
 
+def sign_of(x):
+    return 1 if x > 0 else -1
+
+
+def _main_bay_fittings(bay, sg, ys, roof, ndir):
+    """Frames that follow the bent roof of a main bay, pipes along it, a valve block with hoses and the retraction jack.
+    roof(p) = the roof point above p; everything lies within 9 cm of it."""
+    y0, y1 = ys
+    def on(x, y, d=0.03):
+        return roof(Vector((sg * x, y, 0))) + ndir * d
+    xs = (1.27, 1.42, 1.60, 1.80, 2.00, 2.20, 2.44, 2.68)
+    for u in (0.12, 0.31, 0.50, 0.69, 0.88):
+        y = y0 + (y1 - y0) * u
+        for a, b in zip(xs[:-1], xs[1:]):
+            p, q = on(a, y), on(b, y)
+            ex = (q - p).normalized()
+            ez = (ndir - ex * ndir.dot(ex)).normalized()
+            G.bm_box(bay, (p + q) / 2, ((q - p).length + 0.02, 0.028, 0.07), rot=Matrix((ex, ez.cross(ex), ez)).transposed(), mat=0)
+    for x, r, mat in ((1.50, 0.011, 1), (1.56, 0.008, 0), (1.62, 0.011, 1), (2.08, 0.009, 1), (2.14, 0.014, 0)):
+        pts = [on(x, y, 0.075) for y in np.linspace(y0 + 0.10, y1 - 0.10, 7)]
+        _tube(bay, pts, r, mat, 7)
+        for p, q in zip(pts[1::2], pts[2::2]):
+            m = (p + q) / 2
+            G.bm_cylinder(bay, m - Vector((0, 0.013, 0)), m + Vector((0, 0.013, 0)), r + 0.006, seg=8, mat=0)
+    ym = y0 + (y1 - y0) * 0.22
+    block = on(1.90, ym, 0.06)
+    G.bm_box(bay, block, (0.13, 0.17, 0.075), mat=0)
+    for x, dy in ((1.62, 0.16), (1.50, -0.14), (2.08, 0.20)):
+        end = on(x, ym + dy, 0.075)
+        _tube(bay, [block.lerp(end, u) + ndir * (0.05 * math.sin(math.pi * u)) for u in np.linspace(0, 1, 8)], 0.011, 1, 7)
+    for u in (0.20, 0.62):
+        c = on(2.34, y0 + (y1 - y0) * u, 0.075)
+        G.bm_cylinder(bay, c - Vector((0, 0.13, 0)), c + Vector((0, 0.13, 0)), 0.045, seg=14, mat=0)
+
+
 def cut_doors(bm, mats):
     """Cut door outlines out of the downward-facing skin in bm. Returns (door objects, bay bmesh)."""
     doors = door_polygons()
@@ -342,6 +361,10 @@ def cut_doors(bm, mats):
             edges = dict.fromkeys(e for f in faces for e in f.edges)
             geom = list(verts) + list(edges) + faces
             bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-6, plane_co=a, plane_no=nrm)
+        if 'split' in spec:                              # the strut plate's edge with the door
+            faces = [f for f in bm.faces if cand(f) and _pip((f.calc_center_median().x, f.calc_center_median().y), poly_s)]
+            geom = list(dict.fromkeys(v for f in faces for v in f.verts)) + list(dict.fromkeys(e for f in faces for e in f.edges)) + faces
+            bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-6, plane_co=(spec['split'], 0, 0), plane_no=(1, 0, 0))
         bm.faces.ensure_lookup_table()
         for f in bm.faces:
             f.normal_update()
@@ -349,23 +372,25 @@ def cut_doors(bm, mats):
         if not inside:
             print('[f22] door cut found no faces for', name)
             continue
-        db = bmesh.new()
-        vmap = {}
-        for f in inside:
-            vs = []
-            for v in f.verts:
-                if v not in vmap:
-                    vmap[v] = db.verts.new(v.co)
-                vs.append(vmap[v])
-            try:
-                db.faces.new(vs)
-            except ValueError:
-                pass
-        bmesh.ops.solidify(db, geom=list(db.faces), thickness=0.022)
-        for f in db.faces:
-            f.normal_update()
-            f.material_index = 1 if f.normal.z > 0.3 else 0          # inside face: bay paint
-        nb0 = len(bay.faces)
+        def panel(faces):
+            db, vmap = bmesh.new(), {}
+            for f in faces:
+                vs = []
+                for v in f.verts:
+                    if v not in vmap:
+                        vmap[v] = db.verts.new(v.co)
+                    vs.append(vmap[v])
+                try:
+                    db.faces.new(vs)
+                except ValueError:
+                    pass
+            bmesh.ops.solidify(db, geom=list(db.faces), thickness=0.022)
+            for f in db.faces:
+                f.normal_update()
+                f.material_index = 1 if f.normal.z > 0.3 else 0          # inside face: bay paint
+            return db
+        split = abs(spec.get('split', 0.0))
+        db = panel([f for f in inside if abs(f.calc_center_median().x) > split])
         edges = dict.fromkeys(e for f in inside for e in f.edges
                               if sum(1 for lf in e.link_faces if lf in inside) == 1)
         # bay = the cut skin offset inward (up) by `depth` along the averaged normal + side walls
@@ -382,58 +407,64 @@ def cut_doors(bm, mats):
                     vm[v] = bay.verts.new(lift(v.co, off))
                 vs.append(vm[v])
             try:
-                bay.faces.new(vs[::-1])
+                bay.faces.new(vs)                        # the roof looks the way the skin looked
             except ValueError:
                 pass
-        for e in edges:
+        cut = set(inside)
+        for e in edges:                                  # the walls look at the opening
             v0, v1 = e.verts
-            G.bm_poly(bay, [v0.co.copy(), v1.co.copy(), vm[v1].co.copy(), vm[v0].co.copy()], mat=0)
+            q = [v0.co.copy(), v1.co.copy(), vm[v1].co.copy(), vm[v0].co.copy()]
+            into = next(f for f in e.link_faces if f in cut).calc_center_median() - (q[0] + q[1]) / 2
+            if (q[1] - q[0]).cross(q[3] - q[0]).dot(into) < 0:
+                q = q[::-1]
+            G.bm_poly(bay, q, mat=0)
         # a few structural ribs across the bay roof and hydraulic lines along it
-        nb1 = len(bay.faces)                             # (the fittings below are closed bodies and face outward already)
         x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
         cz = sum(v.co.z for v in vm) / max(len(vm), 1)
-        roof = Vector(((x0 + x1) / 2, (y0 + y1) / 2, cz)) + off + ndir * 0.035
-        nrib = max(3, int((y1 - y0) / 0.28))
-        from mathutils import Matrix as _M
-        ax = ndir.cross(Vector((0, 1, 0))).normalized()
-        R = _M((ax, Vector((0, 1, 0)), ndir.cross(ax).normalized() * -1)).transposed()
-        # (ribs, lines and manifold hang from the roof: all of them below the upper skin)
-        spots = [Vector((roof.x, yy, roof.z)) + ax * u * (x1 - x0) for yy in np.linspace(y0, y1, 9) for u in np.linspace(-0.4, 0.4, 9)]
-        roof += Vector((0, 0, -max(0.0, max(excess(p, cz) for p in spots) + 0.03)))
-        if name.endswith('_L'):
-            ax = -ax                                     # the left bay mirrors the right one: the deep side is the inboard one
-        for k in range(1, nrib):
-            yy = y0 + (y1 - y0) * k / nrib
-            G.bm_box(bay, (roof.x, yy, roof.z), ((x1 - x0) * 0.8, 0.025, 0.06), rot=R, mat=0)
-        for k, o2 in enumerate((-0.12, -0.05, 0.02)):
-            p0 = roof + ax * o2 * (x1 - x0) + ndir * (0.03 + k * 0.012)
-            G.bm_cylinder(bay, (p0.x, y0 + 0.05, p0.z), (p0.x, y1 - 0.05, p0.z), 0.009, seg=8, mat=1)
-            for t in (0.22, 0.54, 0.82):
-                yy = y0 + (y1 - y0) * t
-                G.bm_cylinder(bay, (p0.x, yy - 0.014, p0.z), (p0.x, yy + 0.014, p0.z),
-                              0.014, seg=8, mat=0)
-        manifold = roof + ax * (0.20 * (x1 - x0)) + ndir * 0.036
-        G.bm_box(bay, manifold, ((x1 - x0) * .18, .13, .074), rot=R, mat=0)
-        # hoses from the manifold to the walls and a pair of accumulators beside the ribs
-        for k, (du, dv) in enumerate(((-0.34, 0.30), (-0.22, 0.42), (0.10, -0.40))):
-            end = roof + ax * du * (x1 - x0) + Vector((0, dv * (y1 - y0), 0)) + ndir * 0.012
-            pts = [manifold.lerp(end, u) + ndir * (0.022 + 0.020 * math.sin(math.pi * u)) for u in np.linspace(0, 1, 9)]
-            for p in pts:                                # clear of the closed door
-                p.z = max(p.z, belly(p) + 0.05)
-            for p0, p1 in zip(pts[:-1], pts[1:]):
-                G.bm_cylinder(bay, p0, p1, 0.011, seg=7, mat=1)
-        for dv in (-0.30, 0.20):
-            c0 = roof + ax * 0.34 * (x1 - x0) + Vector((0, dv * (y1 - y0), 0)) + ndir * 0.05
-            G.bm_cylinder(bay, c0 - Vector((0, 0.11, 0)), c0 + Vector((0, 0.11, 0)), 0.042, seg=14, mat=0)
+        if split:
+            _main_bay_fittings(bay, sign_of(x0 + x1), (y0, y1), lambda p: lift(Vector((p.x, p.y, belly(p))), off), ndir)
+        else:
+            roof = Vector(((x0 + x1) / 2, (y0 + y1) / 2, cz)) + off + ndir * 0.035
+            nrib = max(3, int((y1 - y0) / 0.28))
+            ax = ndir.cross(Vector((0, 1, 0))).normalized()
+            R = Matrix((ax, Vector((0, 1, 0)), ndir.cross(ax).normalized() * -1)).transposed()
+            # (ribs, lines and manifold hang from the roof: all of them below the upper skin)
+            spots = [Vector((roof.x, yy, roof.z)) + ax * u * (x1 - x0) for yy in np.linspace(y0, y1, 9) for u in np.linspace(-0.4, 0.4, 9)]
+            roof += Vector((0, 0, -max(0.0, max(excess(p, cz) for p in spots) + 0.03)))
+            if name.endswith('_L'):
+                ax = -ax                                 # the left bay mirrors the right one
+            for k in range(1, nrib):
+                yy = y0 + (y1 - y0) * k / nrib
+                G.bm_box(bay, (roof.x, yy, roof.z), ((x1 - x0) * 0.8, 0.025, 0.06), rot=R, mat=0)
+            for k, o2 in enumerate((-0.12, -0.05, 0.02)):
+                p0 = roof + ax * o2 * (x1 - x0) + ndir * (0.03 + k * 0.012)
+                G.bm_cylinder(bay, (p0.x, y0 + 0.05, p0.z), (p0.x, y1 - 0.05, p0.z), 0.009, seg=8, mat=1)
+                for t in (0.22, 0.54, 0.82):
+                    yy = y0 + (y1 - y0) * t
+                    G.bm_cylinder(bay, (p0.x, yy - 0.014, p0.z), (p0.x, yy + 0.014, p0.z),
+                                  0.014, seg=8, mat=0)
+            manifold = roof + ax * (0.20 * (x1 - x0)) + ndir * 0.036
+            G.bm_box(bay, manifold, ((x1 - x0) * .18, .13, .074), rot=R, mat=0)
+            # hoses from the manifold to the walls and a pair of accumulators beside the ribs
+            for k, (du, dv) in enumerate(((-0.34, 0.30), (-0.22, 0.42), (0.10, -0.40))):
+                end = roof + ax * du * (x1 - x0) + Vector((0, dv * (y1 - y0), 0)) + ndir * 0.012
+                pts = [manifold.lerp(end, u) + ndir * (0.022 + 0.020 * math.sin(math.pi * u)) for u in np.linspace(0, 1, 9)]
+                for p in pts:                                # clear of the closed door
+                    p.z = max(p.z, belly(p) + 0.05)
+                for p0, p1 in zip(pts[:-1], pts[1:]):
+                    G.bm_cylinder(bay, p0, p1, 0.011, seg=7, mat=1)
+            for dv in (-0.30, 0.20):
+                c0 = roof + ax * 0.34 * (x1 - x0) + Vector((0, dv * (y1 - y0), 0)) + ndir * 0.05
+                G.bm_cylinder(bay, c0 - Vector((0, 0.11, 0)), c0 + Vector((0, 0.11, 0)), 0.042, seg=14, mat=0)
+        if split:                                        # the plate turns with the leg, about the trunnion's axis (rest: closed)
+            pb = panel([f for f in inside if abs(f.calc_center_median().x) <= split])
+            G.weld(pb, 1e-6)
+            for ff in pb.faces:
+                ff.smooth = False
+            sg = sign_of(x0 + x1)
+            objs.append(G.pivot_object(f'gear_door_strut_{name[-1]}', pb, V3(sg * MAIN_TRUN[0], MAIN_TRUN[1], MAIN_TRUN[2]),
+                                       (0, -sg, 0), (0, 0, 1), materials=mats))
         bmesh.ops.delete(bm, geom=inside, context='FACES')
-        bay.faces.ensure_lookup_table()
-        cen = Vector(((x0 + x1) / 2, (y0 + y1) / 2, cz)) + off * 0.5
-        for f in list(bay.faces)[nb0:nb1]:
-            f.normal_update()
-            c = f.calc_center_median()
-            r = cen - c
-            if f.normal.dot(r) < 0:
-                f.normal_flip()
         ha, hb = spec['hinge']
         hA = Vector((ha[0], Y(ha[1]), 0))
         hB = Vector((hb[0], Y(hb[1]), 0))

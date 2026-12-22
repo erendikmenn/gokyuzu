@@ -52,6 +52,10 @@ for (const s of ['L', 'R']) {
   part('ctl_rudder_' + s, [s === 'L' ? -2 : 2, 1, 6]).quaternion.copy(UP);
   for (const n of ['ctl_aileron_', 'ctl_flaperon_', 'ctl_stabilator_', 'ctl_lef_']) part(n + s);
 }
+for (const [s, k] of [['L', -1], ['R', 1]]) for (const n of ['gear_main_', 'gear_door_strut_']) {        // local X runs aft on the right, ahead on the left
+  part(n + s, [1.36 * k, -.9, .52]).quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, k));
+  part(n + s + '_mesh', [0, 0, 0], scene.getObjectByName(n + s), true);
+}
 part('eye_pilot', [0, .86, -6.05]); part('light_landing', [0, -.9, -4]); part('nozzle_1', [-.7, 0, 5]); part('nozzle_2', [.7, 0, 5]);
 part('ab_glow_1', [0, 0, 0], scene, true); part('ab_glow_2', [0, 0, 0], scene, true);
 for (const n of ['nozzle_flap_upper_1', 'nozzle_flap_lower_1', 'nozzle_flap_upper_2', 'nozzle_flap_lower_2', 'canopy', 'gear_nose', 'interior_lite', 'pilot']) part(n);
@@ -74,6 +78,18 @@ run({ engines: [{ n1: 1, throttle: 1, afterburner: 0 }] });
 assert.ok(!flame.visible && get('ab_glow_1').material.emissiveIntensity > .3 && get('ab_glow_1').material.emissiveIntensity < 1, 'dry thrust: dull red, no flame');
 run({ engines: [{ n1: 1, throttle: 1, afterburner: 1 }], tvc: { pitch: 1 } });
 assert.ok(flame.visible && tip('flame_1', [0, 0, 1]).y > .2 && tip('nozzle_flap_upper_1', [0, 0, 1]).y > .2, 'the jet follows the flaps');
+// main legs: they fold outward, each with its strut plate as one piece; plates never hidden, legs only behind closed doors
+run({ gear: 1 });
+for (const [s, k] of [['L', -1], ['R', 1]]) {
+  const leg = get('gear_main_' + s), plate = get('gear_door_strut_' + s);
+  const angle = () => leg.quaternion.clone().invert().multiply(plate.quaternion), down = angle(), foot = leg.worldToLocal(leg.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -1, 0))).toArray();
+  run({ gear: .5 });
+  assert.ok(tip('gear_main_' + s, foot).x * k > .5 && angle().angleTo(down) < 1e-3, 'half way: the wheel is outboard, the plate has turned with the leg');
+  run({ gear: .05 }); assert.ok(get(`gear_main_${s}_mesh`).visible);
+  run({ gear: 0 });
+  assert.ok(!get(`gear_main_${s}_mesh`).visible && get(`gear_door_strut_${s}_mesh`).visible && tip('gear_main_' + s, foot).y > .7, 'up');
+  run({ gear: 1 });
+}
 // landing beam: ahead and slightly down, off with the gear up, never out of the light list
 const beam = rig.object.getObjectByProperty('isSpotLight', true);
 run({ gear: 1, lights: { landing: true } });

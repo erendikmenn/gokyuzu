@@ -37,7 +37,7 @@ const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
 // control-surface travel (deg)
 const MAX = {
   aileron: 25, flaperonRoll: 16, flaperonFlap: 35, stab: 25, stabRoll: 8, rudder: 30, lefDroop: 25,
-  tvc: 20, nozzleOpen: 9, canopy: 38, noseGear: 96, mainGear: 92, noseDoor: 88, mainDoor: 85,
+  tvc: 20, nozzleOpen: 9, canopy: 38, noseGear: 96, mainGear: 145, noseDoor: 88, mainDoor: 85,
 };
 
 // moving parts of the detailed cockpit; the crew's gloves and boots hang on them (blender/common/crew_kit.py)
@@ -110,7 +110,7 @@ export function createRig(gltfScene) {
   };
   const names = ['ctl_aileron_L', 'ctl_aileron_R', 'ctl_flaperon_L', 'ctl_flaperon_R', 'ctl_stabilator_L', 'ctl_stabilator_R',
     'ctl_rudder_L', 'ctl_rudder_R', 'ctl_lef_L', 'ctl_lef_R', 'canopy', 'gear_nose', 'gear_main_L', 'gear_main_R',
-    'gear_door_nose_L', 'gear_door_nose_R', 'gear_door_main_L', 'gear_door_main_R', 'wheel_nose', 'wheel_main_L', 'wheel_main_R',
+    'gear_door_nose_L', 'gear_door_nose_R', 'gear_door_main_L', 'gear_door_main_R', 'gear_door_strut_L', 'gear_door_strut_R', 'wheel_nose', 'wheel_main_L', 'wheel_main_R',
     'gear_nose_steer',
     'nozzle_flap_upper_1', 'nozzle_flap_lower_1', 'nozzle_flap_upper_2', 'nozzle_flap_lower_2', ...COCKPIT_PARTS];
   for (const n of names) piv(n);
@@ -310,15 +310,15 @@ export function createRig(gltfScene) {
   const FLAP_U = ['nozzle_flap_upper_1', 'nozzle_flap_upper_2'], FLAP_L = ['nozzle_flap_lower_1', 'nozzle_flap_lower_2'];
   const MAIN_WHEELS = [['wheel_main_L', 1], ['wheel_main_R', 2]];
   const WHEELS = ['wheel_nose', 'wheel_main_L', 'wheel_main_R'];
-  const GEAR_NODES = ['gear_nose', 'gear_main_L', 'gear_main_R'];
   // the stowed gear is hidden by its meshes (../stowed.js), not by these nodes: the landing SpotLight hangs under
   // gear_nose, and a hidden node took it out of the scene's light list, which recompiled every lit shader at each gear
   // retraction and extension
-  const bayGear = stowedParts(gltfScene, GEAR_NODES);
+  const noseLeg = stowedParts(gltfScene, ['gear_nose']), mainLegs = stowedParts(gltfScene, ['gear_main_L', 'gear_main_R']);
   const NO_ENGINE = {};
   const EMPTY = [];
   let compArr = EMPTY;
   const TRAVEL = 0.26;                       // metres of oleo stroke over gearCompression 0..1
+  const SHRINK = 0.07;                       // m: the main struts pull in while they fold (the wheel clears the upper skin)
   const strutOff = (i) => (clamp(num(compArr[i], 0.35), 0, 1) - 0.35) * TRAVEL;   // + = compressed (wheel up)
   const setS = (n, on, gain = 1) => {
     const sp = sprites[n];
@@ -403,12 +403,15 @@ export function createRig(gltfScene) {
     rotX('gear_door_nose_L', doorsNose * MAX.noseDoor * D2R);
     rotX('gear_door_main_R', -mainDoor * MAX.mainDoor * D2R);
     rotX('gear_door_main_L', mainDoor * MAX.mainDoor * D2R);
-    // stowed gear is hidden (the legs would otherwise poke through the closed bays)
-    const stowed = leg < 0.01;
-    bayGear.set(stowed);
+    // stowed gear is hidden: the nose wheel would poke through its closed doors; the main legs fit and go with the last gap
+    noseLeg.set(leg < 0.01);
+    mainLegs.set(gear < 0.004);
     rotX('gear_nose', (1 - leg) * MAX.noseGear * D2R);
     rotX('gear_main_L', (1 - leg) * MAX.mainGear * D2R);
     rotX('gear_main_R', (1 - leg) * MAX.mainGear * D2R);
+    // the strut plates lie in the skin with the gear up and turn about the same axis as their legs
+    rotX('gear_door_strut_L', -leg * MAX.mainGear * D2R);
+    rotX('gear_door_strut_R', -leg * MAX.mainGear * D2R);
     // strut travel: gearCompression 0 = fully extended, 0.35 = static load (modelled pose), 1 = bottomed
     compArr = v.gearCompression || EMPTY;
     const ws = num(v.wheelSpeed);
@@ -420,7 +423,7 @@ export function createRig(gltfScene) {
     }
     for (let k = 0; k < MAIN_WHEELS.length; k++) {
       const p = pivots[MAIN_WHEELS[k][0]];
-      if (p) { p.o.position.copy(p.restPos); p.o.position.y += strutOff(MAIN_WHEELS[k][1]); }
+      if (p) { p.o.position.copy(p.restPos); p.o.position.y += leg * strutOff(MAIN_WHEELS[k][1]) + (1 - leg) * SHRINK; }
     }
     for (const n of WHEELS) {
       if (!pivots[n]) continue;
