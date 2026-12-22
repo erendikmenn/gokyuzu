@@ -16,7 +16,17 @@
 //                state: 'off' | 'ready' | 'contact' | 'disconnect'.
 //   setWheels    angle: accumulated main wheel roll in radians, steer: nose wheel
 //                angle in radians, + turns right.
+//
+// Drawing. Near and far model are one BatchedMesh per texture sheet: every hinged
+// part is a slot of the batch, so the whole aircraft is two draw calls (plus the
+// director lights, the fan blur and the lamps that are on). Both levels and the
+// boom operator's station use the near model's two materials: one program. The
+// moving parts keep their empty nodes in `near` (named as in the GLB), so anything
+// can be hung on them. Phones get the *.phone.glb files. If the files cannot be
+// loaded the plain stand-in below keeps the activity working.
+// Beyond the contract: groundY, triangles.
 import * as THREE from 'three';
+import { detectDevice } from '../core/gpu-device.js';
 
 export const GROUND_Y = -3.606;
 export const BOOM_EXTEND = 5.8;                           // 8.7 m boom (28 ft) to 14.4 m (47 ft)
@@ -25,6 +35,7 @@ const BOOM_PIVOT = [0, -1.0, 12.31];
 const TUBE = 8.65;            // pivot to the fixed tube's mouth
 const NOZZLE = -.1;           // mouth to nozzle tip with the tube fully in (recessed)
 const STOWED = -.208;
+const K_NOSE = .6225 / .4825;  // main over nose wheel radius: both roll the same distance
 
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x || 0));
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -108,33 +119,409 @@ function standIn() {
   return root;
 }
 
+// ------------------------------------------------------------------ files
+const DIR = 'assets/refuel/';
+const packs = new WeakMap();      // loader -> { users, promise }: one copy of the sheets for all tankers in the sky
+
+function phone() { try { return detectDevice().kind === 'phone'; } catch { return false; } }
+
+function open(loader) {
+  let p = packs.get(loader);
+  if (!p) {
+    const ext = phone() ? '.phone.glb' : '.glb', get = (name) => loader.loadGLTF(DIR + name, { cache: false });
+    p = { users: 0, station: null, stationFile: () => (p.station ??= get('kc135_operator' + ext).catch((e) => { p.station = null; throw e; })) };
+    p.promise = Promise.all([get('kc135' + ext), get('kc135_lod.glb')]);
+    p.promise.catch(() => packs.delete(loader));
+    packs.set(loader, p);
+  }
+  p.users++;
+  return p;
+}
+function close(loader, p) {
+  if (--p.users > 0) return;
+  if (packs.get(loader) === p) packs.delete(loader);
+  const drop = (g) => g.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry.dispose();
+    for (const v of Object.values(o.material)) if (v?.isTexture) v.dispose();
+    o.material.dispose();
+  });
+  p.promise.then((all) => all.forEach(drop), () => {});
+  p.station?.then(drop, () => {});
+}
+
+// ------------------------------------------------------------------ batches
+/** All meshes under `scene` in one BatchedMesh per material. The nodes stay as empty objects and drive their slots. */
+function batched(scene, materials, center, radius) {
+  const byMat = new Map(), slots = new Map();
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => { if (o.isMesh) (byMat.get(o.material.name) || byMat.set(o.material.name, []).get(o.material.name)).push(o); });
+  const out = new THREE.Group();
+  out.name = scene.name + '_batches';
+  for (const [name, list] of byMat) {
+    let v = 0, i = 0;
+    for (const o of list) { v += o.geometry.attributes.position.count; i += o.geometry.index.count; }
+    const b = new THREE.BatchedMesh(list.length, v, i, materials[name]);
+    b.name = name;
+    b.sortObjects = b.perObjectFrustumCulled = false;
+    b.boundingSphere = new THREE.Sphere(center, radius);
+    b.castShadow = b.receiveShadow = true;
+    for (const o of list) {
+      const id = b.addInstance(b.addGeometry(o.geometry));
+      // a mesh with two materials is a group of primitives: they belong to the named node above
+      const node = o.parent.isGroup && o.parent.children.every((c) => c.isMesh) && o.parent.name && o.parent !== scene ? o.parent : o;
+      (slots.get(node) || slots.set(node, []).get(node)).push([b, id]);
+      b.setMatrixAt(id, o.matrixWorld);
+    }
+    out.add(b);
+  }
+  const strip = (o, parent) => {
+    const g = new THREE.Object3D();
+    g.name = o.name;
+    g.position.copy(o.position); g.quaternion.copy(o.quaternion); g.scale.copy(o.scale);
+    g.userData.slots = slots.get(o) || [];
+    g.userData.rest = g.quaternion.clone();
+    g.userData.at = new THREE.Matrix4();
+    parent?.add(g);
+    if (!slots.has(o)) for (const c of o.children) strip(c, g);
+    else for (const c of o.children) if (!c.isMesh || c.children.length || !c.geometry || slots.has(c)) strip(c, g);
+    return g;
+  };
+  out.add(strip(scene, null));
+  return out;
+}
+
+/** Write a node's (and its children's) place into the batches. */
+function settle(node) {
+  node.updateMatrix();
+  const up = node.parent?.userData.at;
+  if (up) node.userData.at.multiplyMatrices(up, node.matrix); else node.userData.at.copy(node.matrix);
+  for (const [b, id] of node.userData.slots) b.setMatrixAt(id, node.userData.at);
+  for (const c of node.children) if (c.userData.slots) settle(c);
+}
+function show(node, on) {
+  if (!node || node.userData.shown === on) return;
+  node.traverse((o) => { o.userData.shown = on; for (const [b, id] of o.userData.slots || []) b.setVisibleAt(id, on); });
+}
+
+// ------------------------------------------------------------------ lamps
+function dot(n, ink) {
+  const d = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) d.set(ink((x + .5) / n * 2 - 1, (y + .5) / n * 2 - 1), (y * n + x) * 4);
+  const t = new THREE.DataTexture(d, n, n);
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+  t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
+  return t;
+}
+const glow = () => dot(64, (x, y) => { const r = x * x + y * y; return [255, 255, 255, 255 * clamp(Math.exp(-34 * r) + .30 * Math.exp(-6 * r) - .004)]; });
+// spinning fan: fine rings and a soft swirl, clear at the spinner
+const whirl = () => dot(128, (x, y) => {
+  const r = Math.hypot(x, y), a = Math.atan2(y, x), s = .5 + .5 * Math.sin(3 * a + 9 * r) * .5 + .12 * Math.sin(71 * r);
+  const k = 34 + 40 * s;
+  return [k, k * 1.02, k * 1.06, 255 * .86 * clamp((r - .33) / .06) * clamp((1 - r) / .02)];
+});
+
+// Director light panel: 2 x 16 cells of 16 px. Rows run aft; letters read upright for a pilot looking up and ahead.
+const FONT = {
+  D: ['1110', '1001', '1001', '1001', '1001', '1001', '1110'], U: ['1001', '1001', '1001', '1001', '1001', '1001', '0110'],
+  F: ['1111', '1000', '1000', '1110', '1000', '1000', '1000'], A: ['0110', '1001', '1001', '1111', '1001', '1001', '1001'],
+};
+const CELLS = ['letter', 'red', 'white', 'green', 'white', 'centre', 'white', 'green', 'white', 'red', 'letter'];
+const LENS = { letter: [255, 236, 200], red: [255, 34, 20], white: [255, 240, 214], green: [30, 255, 96], centre: [30, 255, 96] };
+function directorPanel() {
+  const W = 32, H = 256, d = new Uint8Array(W * H * 4), t = new THREE.DataTexture(d, W, H);
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.colorSpace = THREE.SRGBColorSpace;
+  for (let i = 3; i < d.length; i += 4) d[i] = 255;
+  const cell = (strip, k, level) => {
+    const kind = CELLS[k], c = LENS[kind], glyph = kind === 'letter' ? FONT[strip ? (k ? 'A' : 'F') : (k ? 'U' : 'D')] : null;
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const u = (x - 7.5) / 8, v = (y - 7.5) / 8;
+      let on = 1 - .35 * (u * u + v * v);
+      if (glyph) on *= +(glyph[6 - Math.floor((y - 1) / 2)]?.[Math.floor((x - 2) / 3)] || 0);
+      if (kind === 'centre') on *= Math.abs(Math.abs(u) - .45) < .30 ? 1 : .06;
+      const lit = level * on, o = ((k * 16 + y) * W + strip * 16 + x) * 4;
+      for (let i = 0; i < 3; i++) d[o + i] = Math.min(255, 14 + c[i] * (.09 * (glyph ? 0 : 1) + lit) * .94);
+    }
+  };
+  /** value -1..1 on each strip; null switches the moving light off, 'flash' lights both reds. */
+  const draw = (up, fore, on) => {
+    [up, fore].forEach((v, strip) => {
+      // up = +1 lights the U end (aft), forward = +1 the F end
+      const at = v === null || v === 'flash' ? NaN : 5 + (strip ? -1 : 1) * clamp(v, -1, 1) * 4;
+      CELLS.forEach((kind, k) => {
+        const fixed = kind === 'letter' || kind === 'white';
+        // a red, green or centre cell fades into the next one: they are 2 cells apart
+        const l = !on ? 0 : fixed ? (kind === 'white' ? .55 : .9) : v === 'flash' ? +(kind === 'red') : Number.isNaN(at) ? 0 : clamp(1.5 - Math.abs(k - at) * .75);
+        cell(strip, k, l);
+      });
+    });
+    t.needsUpdate = true;
+  };
+  draw(null, null, false);
+  return { texture: t, draw };
+}
+
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const RED = 0xff2a18, GREEN = 0x35ff86, WHITE = 0xfff3da, COOL = 0xdfeaff;
+const time = () => (typeof performance === 'undefined' ? Date.now() : performance.now()) / 1000;
+
 export async function loadTanker(loader, { night = false } = {}) {
+  let pack = null, files = null;
+  if (loader?.loadGLTF) {
+    pack = open(loader);
+    try { files = await pack.promise; } catch (e) { console.warn('[refuel] tanker model', e?.message || e); pack = null; }
+  }
+  return files ? tanker(loader, pack, files, night) : plain(night);
+}
+
+function anchor(name, parent, p) {
+  const o = new THREE.Object3D();
+  o.name = name;
+  o.position.set(...p);
+  parent.add(o);
+  return o;
+}
+function eyes(root, tip) {
+  const operatorEye = anchor('operator_eye', root, [0, -1.42, 8.85]);
+  operatorEye.rotation.set(-.44, Math.PI, 0, 'YXZ');       // looks along its own -Z: aft and down
+  const c = Math.cos(.524), s = Math.sin(.524), reach = TUBE + NOZZLE + 3.4;
+  return {
+    boomPivot: anchor('boom_pivot', root, BOOM_PIVOT), boomTip: tip, operatorEye,
+    // Boom tip of the nominal contact moved 15 m aft and slightly down.
+    precontact: anchor('precontact', root, [0, BOOM_PIVOT[1] - s * reach - 1.5, BOOM_PIVOT[2] + c * reach + 15]),
+  };
+}
+
+function tanker(loader, pack, [nearFile, farFile], night) {
+  const root = new THREE.Group();
+  root.name = 'kc135';
+  // own materials: the light level differs per tanker, textures and program are shared
+  const mats = {};
+  nearFile.scene.traverse((o) => { if (o.isMesh) mats[o.material.name] ??= o.material; });
+  for (const k in mats) {
+    const m = mats[k] = mats[k].clone();
+    m.emissiveIntensity = 0;
+    for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = Math.max(t.anisotropy, 8);
+  }
+  const middle = new THREE.Vector3(0, .5, 3);
+  const near = batched(nearFile.scene, mats, middle, 28), far = batched(farFile.scene, mats, middle, 28);
+  far.visible = false;
+  root.add(near, far);
+  const find = (g) => { const all = {}; g.traverse((o) => { if (o.name) all[o.name] ??= o; }); return all; };
+  const N = find(near), F = find(far);
+  settle(near.children.at(-1)); settle(far.children.at(-1));
+
+  // director lights and the rest that is not in the batches
+  const own = [], tex = [];
+  const lampMap = glow(), panel = directorPanel(), whirlMap = whirl();
+  tex.push(lampMap, panel.texture, whirlMap);
+  const extra = new THREE.Group();
+  near.add(extra);
+  let panelGeo = null;
+  nearFile.scene.getObjectByName('director_lights')?.traverse((o) => { if (o.isMesh) panelGeo = o.geometry; });
+  show(N.director_lights, false);
+  if (panelGeo) {
+    const m = new THREE.Mesh(panelGeo, new THREE.MeshBasicMaterial({ map: panel.texture, toneMapped: false }));
+    m.name = 'director_panel';
+    extra.add(m); own.push(m.material);
+  }
+  // one disc per fan, all in one mesh
+  const fans = [1, 2, 3, 4].map((i) => N['fan_' + i]).filter(Boolean);
+  const disc = new THREE.BufferGeometry();
+  {
+    const p = [], uv = [], id = [];
+    fans.forEach((f, i) => {
+      const r = .84;
+      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(f.position.x + x * r, f.position.y + y * r, f.position.z - .10); uv.push(x * .5 + .5, y * .5 + .5); }
+      id.push(4 * i, 4 * i + 2, 4 * i + 1, 4 * i, 4 * i + 3, 4 * i + 2);
+    });
+    disc.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    disc.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    disc.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 2 ? -1 : 0)), 3));
+    disc.setIndex(id);
+  }
+  const blur = new THREE.Mesh(disc, new THREE.MeshStandardMaterial({ map: whirlMap, transparent: true, opacity: 0, depthWrite: false, roughness: .5, metalness: .3 }));
+  blur.name = 'fan_blur'; blur.visible = false; blur.renderOrder = 2;
+  extra.add(blur); own.push(blur.material);
+
+  // lamps
+  const lamps = {};
+  const lamp = (name, parent, p, color, size) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: lampMap, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }));
+    s.name = 'lamp_' + name; s.visible = false; s.renderOrder = 12;
+    if (p) s.position.set(...p);
+    s.userData.size = size; s.scale.setScalar(size);
+    parent.add(s); own.push(s.material);
+    return (lamps[name] = s);
+  };
+  const tip = (n) => (N['lamp_nav_' + n] ? N['lamp_nav_' + n].position.toArray() : [n === 'R' ? 19.72 : -19.72, .55, 6]);
+  const out = (p, k) => [p[0] * k, p[1], p[2]];
+  lamp('red', root, out(tip('L'), 1.003), RED, .9); lamp('green', root, out(tip('R'), 1.003), GREEN, .9); lamp('tail', root, [0, 1.105, 18.72], WHITE, .6);
+  lamp('beacon_top', root, [0, 1.98, 15.6 - 20.765], RED, 1.5); lamp('beacon_low', root, [0, -2.54, 21.6 - 20.765], RED, 1.5);
+  lamp('strobe_L', root, out(tip('L'), 1.004), COOL, 1.9); lamp('strobe_R', root, out(tip('R'), 1.004), COOL, 1.9);
+  lamp('land_L', root, [-2.9, -1.21, -8.36], WHITE, 1.7); lamp('land_R', root, [2.9, -1.21, -8.36], WHITE, 1.7);
+  if (N.lamp_taxi) lamp('taxi', N.lamp_taxi, [0, 0, -.10], WHITE, .8);
+  lamp('fin', root, [0, 8.70, 19.0], COOL, .7);
+  if (N.boom_inner) lamp('nozzle', N.boom_inner, [0, .10, -.62], WHITE, .34);
+
+  const anchors = eyes(root, N.boom_tip || anchor('boom_tip', N.boom_inner || root, [0, 0, NOZZLE]));
+
+  // ---------------------------------------------------------------- posing
+  const q = new THREE.Quaternion();
+  const turn = (node, axis, a) => { if (!node || node.userData.a === a) return; node.userData.a = a; node.quaternion.copy(node.userData.rest).multiply(q.setFromAxisAngle(axis, a)); settle(node); };
+  const pair = (name) => [N[name + '_R'], N[name + '_L']];
+  const surf = Object.fromEntries(['flap_in', 'flap_out', 'spoiler_in', 'spoiler_out', 'aileron_in', 'aileron_out', 'elevator', 'ruddevator', 'door_main', 'gear_main', 'gear_bay'].map((k) => [k, pair(k)]));
+  const noseDoors = [[N.door_nose_R, 1, false], [N.door_nose_L, -1, false], [N.door_nose_R_aft, 1, true], [N.door_nose_L_aft, -1, true]];
+  let gear = -1, flaps = 0, on = false, night_ = night, station = null, wantStation = false, op = false, distance = 0, scaled = 0, gone = false;
+  let boomClock = time(), fanClock = boomClock, fanAngle = 0, pitchWas = .5, yawWas = 0, lift = 0, side = 0, directing = 'off';
+
+  function lights() {
+    const t = time(), cycle = t % 1.2, burst = on && (cycle < .05 || (cycle > .16 && cycle < .21)), beat = on && t % 1.1 < .13, down = on && gear > .5;
+    const set = (n, v) => { if (lamps[n]) lamps[n].visible = v; };
+    set('red', on); set('green', on); set('tail', on);
+    set('beacon_top', beat); set('beacon_low', beat);
+    set('strobe_L', burst); set('strobe_R', burst);
+    set('land_L', down); set('land_R', down); set('taxi', down && gear > .9);
+    set('fin', on && night_ && near.visible); set('nozzle', on && night_ && near.visible);
+    if (directing === 'disconnect') { const f = t % .5 < .3; if (f !== panel.flash) { panel.flash = f; panel.draw(f ? 'flash' : null, f ? 'flash' : null, true); } }
+  }
+
+  function preload() {
+    if (station || wantStation) return;
+    wantStation = true;
+    pack.stationFile().then((g) => {
+      if (gone) return;
+      const list = {};
+      g.scene.traverse((o) => { if (o.isMesh) list[o.material.name] ??= o.material; });
+      const m = {};
+      for (const k in list) { m[k] = list[k].clone(); own.push(m[k]); m[k].emissiveIntensity = night_ ? 1 : 0; if (m[k].map) m[k].map.anisotropy = 8; }
+      station = batched(g.scene, m, new THREE.Vector3(0, -1.4, 9.4), 3);
+      station.name = 'operator_station';
+      station.traverse((o) => { if (o.isBatchedMesh) o.castShadow = o.receiveShadow = false; });
+      settle(station.children.at(-1));
+      station.visible = op;
+      root.add(station);
+    }).catch((e) => { wantStation = false; console.warn('[refuel] operator station', e?.message || e); });
+  }
+
+  const count = (g) => { let n = 0; g.scene.traverse((o) => { if (o.isMesh) n += o.geometry.index.count / 3; }); return n; };
+  const rig = {
+    root, near, far, anchors, hull: HULL, groundY: GROUND_Y, night,
+    triangles: { near: count(nearFile), far: count(farFile) },
+    setLod(d) {
+      distance = d || 0;
+      const isFar = far.visible ? distance > 660 : distance > 720;
+      if (isFar !== far.visible) { far.visible = isFar; near.visible = !isFar; }
+      if (Math.abs(distance - scaled) > .04 * scaled) {
+        scaled = distance;
+        for (const k in lamps) lamps[k].scale.setScalar(Math.max(lamps[k].userData.size, distance * .0022));     // never under two pixels
+      }
+      lights();
+    },
+    setGear(v) {
+      v = clamp(v);
+      if (v === gear) return;
+      gear = v;
+      // doors open, legs swing, the big belly doors and the front nose doors close again
+      const out = v > .001, swing = 1 - smooth(.16, .84, v), open = smooth(0, .16, v), shut = open * (1 - smooth(.86, 1, v));
+      surf.door_main.forEach((d, i) => turn(d, X, (i ? 1 : -1) * 1.42 * shut));
+      for (const [d, s, aft] of noseDoors) turn(d, X, s * 1.50 * (aft ? open : shut));
+      surf.gear_main.forEach((g, i) => { show(g, out); turn(g, Z, (i ? 1 : -1) * Math.PI / 2 * swing); });
+      surf.gear_bay.forEach((g) => show(g, out));
+      show(N.gear_nose, out); turn(N.gear_nose, X, Math.PI / 2 * swing);
+      show(F.far_gear, v > .5);
+    },
+    setFlaps(v) {
+      flaps = clamp(v);
+      for (const k of ['flap_in', 'flap_out']) for (const f of surf[k]) turn(f, X, .80 * flaps);
+    },
+    setSpoilers(v) { for (const k of ['spoiler_in', 'spoiler_out']) for (const f of surf[k]) turn(f, X, -1.0 * clamp(v)); },
+    setSurfaces({ aileron = 0, elevator = 0, rudder = 0 } = {}) {
+      const a = clamp(aileron, -1, 1) * .35, free = smooth(.05, .3, flaps);        // the outboard ailerons work with the flaps out only
+      surf.aileron_in.forEach((s, i) => turn(s, X, i ? a : -a));
+      surf.aileron_out.forEach((s, i) => turn(s, X, (i ? a : -a) * free));
+      for (const e of surf.elevator) turn(e, X, -.40 * clamp(elevator, -1, 1));
+      turn(N.rudder, X, .42 * clamp(rudder, -1, 1));
+    },
+    setFans(rps) {
+      const t = time(), dt = clamp(t - fanClock, 0, .1);
+      fanClock = t;
+      const fast = smooth(2.5, 8, rps || 0);
+      fanAngle = (fanAngle + 2 * Math.PI * dt * Math.min(rps || 0, 3)) % (2 * Math.PI);         // faster ones alias at 60 frames: the disc takes over
+      if (near.visible) for (const f of fans) turn(f, Z, -fanAngle);
+      blur.visible = fast > .01;
+      blur.material.opacity = fast;
+    },
+    setWheels(angle, steer = 0) {
+      if (gear < .02 || !near.visible) return;
+      for (const n of ['wheel_main_R_f', 'wheel_main_R_a', 'wheel_main_L_f', 'wheel_main_L_a']) turn(N[n], X, -angle);
+      turn(N.wheel_nose, X, -angle * K_NOSE);
+      turn(N.gear_nose_piston, Y, -(steer || 0));
+    },
+    setBoom({ pitch = .524, yaw = 0, extend = 0, stowed = 0 } = {}) {
+      const k = clamp(Number(stowed)), p = pitch * (1 - k) + STOWED * k, y = yaw * (1 - k), reach = clamp(extend, 0, BOOM_EXTEND) * (1 - k);
+      const t = time(), dt = clamp(t - boomClock, .004, .1);
+      boomClock = t;
+      // the ruddevators fly it: they hold the boom down in the stream and lead every movement
+      const e = 1 - Math.exp(-dt * 7);
+      lift += ((1 - k) * clamp(-.10 - 1.5 * (p - pitchWas) / dt, -.42, .42) - lift) * e;
+      side += ((1 - k) * clamp(1.5 * (y - yawWas) / dt + .25 * y, -.35, .35) - side) * e;
+      pitchWas = p; yawWas = y;
+      if (N.boom_yaw && N.boom_pitch && N.boom_inner) {
+        N.boom_yaw.quaternion.setFromAxisAngle(Y, y); N.boom_pitch.quaternion.setFromAxisAngle(X, p);
+        N.boom_inner.position.z = TUBE + reach;
+        surf.ruddevator.forEach((r, i) => r?.quaternion.copy(r.userData.rest).multiply(q.setFromAxisAngle(X, lift + (i ? side : -side))));
+        settle(N.boom_yaw);
+      }
+      if (F.far_boom && far.visible) {
+        F.far_boom.quaternion.setFromAxisAngle(Y, y).multiply(q.setFromAxisAngle(X, p));
+        if (F.far_inner) F.far_inner.position.z = TUBE + reach;
+        settle(F.far_boom);
+      }
+      if (k < .5 && distance < 660) preload();              // someone is coming: have the operator's station ready
+    },
+    setDirectorLights({ vertical = 0, fore = 0, state = 'off' } = {}) {
+      directing = state; panel.flash = null;
+      if (state === 'disconnect') return lights();
+      panel.draw(state === 'off' ? null : vertical, state === 'off' ? null : fore, state !== 'off');
+    },
+    setLights(v) {
+      on = !!v;
+      for (const k in mats) mats[k].emissiveIntensity = on && night_ ? 1 : 0;
+      lights();
+    },
+    setOperatorView(v) {
+      op = !!v;
+      if (op) preload();
+      if (station) station.visible = op;
+    },
+    dispose() {
+      if (gone) return;
+      gone = true;
+      root.removeFromParent();
+      for (const g of [near, far, station]) g?.traverse((o) => { if (o.isBatchedMesh) o.dispose(); });
+      disc.dispose();
+      for (const m of own) m.dispose();
+      for (const k in mats) mats[k].dispose();
+      for (const t of tex) t.dispose();
+      close(loader, pack);
+    },
+  };
+  rig.setGear(0);
+  return rig;
+}
+
+/** The stand-in: no files, no hinges but the boom's. */
+function plain(night) {
   const root = new THREE.Group();
   root.name = 'kc135';
   const near = standIn(), far = new THREE.Group();
   root.add(near, far);
-  const node = name => near.getObjectByName(name);
+  const node = (name) => near.getObjectByName(name);
   const boomYaw = node('boom_yaw'), boomPitch = node('boom_pitch'), inner = node('boom_inner');
-  const anchor = (name, parent, p) => {
-    const o = new THREE.Object3D();
-    o.name = name;
-    o.position.set(...p);
-    parent.add(o);
-    return o;
-  };
-  const operatorEye = anchor('operator_eye', root, [0, -1.42, 8.85]);
-  operatorEye.rotation.set(-.44, Math.PI, 0, 'YXZ');       // looks along its own -Z: aft and down
-  const c = Math.cos(.524), s = Math.sin(.524), reach = TUBE + NOZZLE + 3.4;
-  const anchors = {
-    boomPivot: anchor('boom_pivot', root, BOOM_PIVOT),
-    boomTip: anchor('boom_tip', inner, [0, 0, NOZZLE]),
-    operatorEye,
-    // Boom tip of the nominal contact moved 15 m aft and slightly down.
-    precontact: anchor('precontact', root, [0, BOOM_PIVOT[1] - s * reach - 1.5, BOOM_PIVOT[2] + c * reach + 15]),
-  };
   const gears = ['gear_nose', 'gear_main_L', 'gear_main_R'].map(node);
   return {
-    root, near, far, anchors, hull: HULL, groundY: GROUND_Y, night,
+    root, near, far, anchors: eyes(root, anchor('boom_tip', inner, [0, 0, NOZZLE])), hull: HULL, groundY: GROUND_Y, night, triangles: { near: 0, far: 0 },
     setLod() {},
     setGear(v) { for (const g of gears) g.visible = clamp(v) > .02; },
     setFlaps() {}, setSpoilers() {}, setSurfaces() {}, setFans() {}, setWheels() {},
@@ -147,7 +534,7 @@ export async function loadTanker(loader, { night = false } = {}) {
     setDirectorLights() {}, setLights() {}, setOperatorView() {},
     dispose() {
       root.removeFromParent();
-      root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+      root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
     },
   };
 }
