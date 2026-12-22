@@ -1,7 +1,7 @@
 """Boeing 737-800 builder (Blender 5.2, headless).
 
   Blender -b -P blender/aircraft/b737/build.py -- [--notex] [--noexport] [--nobake] [--bakeres 4096] [--preview out_dir] [--save]
-     [--skip-interior]
+     [--skip-interior] [--out dir]
 
 Builds the complete aircraft from code (shape.py = shared analytic geometry) and exports
   assets/aircraft/b737/b737.glb          exterior + interior_lite (CONTRACTS-SF.md 6.2.1)
@@ -19,7 +19,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'common'))
-for m in ('shape', 'mk', 'exterior', 'materials', 'engine', 'gear', 'details', 'interior', 'cabin', 'lod', 'fdlayout', 'bake_fd', 'lite'):
+for m in ('shape', 'mk', 'exterior', 'materials', 'engine', 'gear', 'details', 'interior', 'cabin', 'lod', 'fdlayout', 'bake_fd', 'lite', 'flightcrew', 'crew_kit'):
     sys.modules.pop(m, None)
 
 import bpy
@@ -42,7 +42,8 @@ def argval(name, default=None):
     return default
 
 
-OUT_DIR = os.path.join(REPO, 'assets', 'aircraft', 'b737')
+OUT_DIR = argval('--out') or os.path.join(REPO, 'assets', 'aircraft', 'b737')
+os.makedirs(OUT_DIR, exist_ok=True)
 T0 = time.time()
 
 
@@ -228,6 +229,9 @@ def main():
                          spp_ao=int(argval('--aospp', 96)), spp_irr=int(argval('--irrspp', 192)))
         log('baked')
     if not EXTERIOR:
+        import flightcrew
+        flightcrew.build()
+        log('captain')
         import lite
         lite.build_lite(parts['lite_src'])
         bpy.data.objects.remove(parts['lite_src'])

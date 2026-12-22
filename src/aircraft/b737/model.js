@@ -7,9 +7,64 @@ import { singlePassFlatGlass } from '../glass.js';
 import { rigidShadowProxies } from '../../core/shadow-proxy.js';
 import { cacheRigidParts } from '../static-parts.js';
 import { stowedParts, matName } from '../stowed.js';
+import { bindArms } from '../cockpit-arms.js';
+import { batchParts, movingParts as crewAnd } from '../cockpit-parts.js';
 
 // URLs resolve against the repo root whatever page imports this module (index.html or dev/*.html).
 const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
+
+// Flight deck: everything the pilots move, and the captain's arms (blender/aircraft/b737/flightcrew.py).
+const DECK_PARTS = ['yoke_col_L', 'yoke_col_R', 'lever_thrust_1', 'lever_thrust_2', 'lever_speedbrake', 'lever_flap', 'lever_gear',
+  'trim_wheel_L', 'trim_wheel_R', 'rudder_pedal_L', 'rudder_pedal_R', 'tiller'];
+const UPPER_ARM = 0.285, AHEAD = new THREE.Vector3(0, 0, -1);
+const POLE = { L: new THREE.Vector3(-0.45, -0.70, 0.55), R: new THREE.Vector3(0.10, -0.60, 0.80) };   // where the elbows point
+
+/**
+ * One arm with fixed lengths: the hand sits on its control, the shoulder in the seat, the elbow goes where the two bones meet
+ * (reach() in flightcrew.py, the same solution). Farther than the arm is long (thrust levers fully forward): the shoulder leans in.
+ * Moves the forearm's elbow and the upper arm; bindArms() then points the forearm at the cuff.
+ */
+function bindReach(cabin, side) {
+  const [fore, upper, wrist, shoulder] = ['sleeve_', 'crew_upper_', 'wrist_', 'shoulder_'].map((n) => cabin.getObjectByName(n + side));
+  if (!fore || !upper || !wrist || !shoulder) return null;
+  const chain = [];
+  for (let o = wrist; o && o !== fore.parent; o = o.parent) chain.push(o);
+  const hand = (out) => {
+    out.copy(chain[0].position);
+    for (let i = 1; i < chain.length; i++) out.applyQuaternion(chain[i].quaternion).add(chain[i].position);
+    return out;
+  };
+  const w = new THREE.Vector3(), last = new THREE.Vector3(), from = new THREE.Vector3(), way = new THREE.Vector3(), out = new THREE.Vector3();
+  const lower = hand(w).distanceTo(fore.position), far = 0.985 * (UPPER_ARM + lower), pole = POLE[side];
+  return () => {
+    hand(w);
+    if (w.equals(last)) return;
+    last.copy(w);
+    from.copy(shoulder.position);
+    way.subVectors(w, from);
+    let d = way.length();
+    way.divideScalar(d);
+    if (d > far) { from.copy(w).addScaledVector(way, -far); d = far; }
+    const a = (UPPER_ARM ** 2 - lower ** 2 + d * d) / (2 * d);
+    out.copy(pole).addScaledVector(way, -pole.dot(way)).normalize().multiplyScalar(Math.sqrt(Math.max(UPPER_ARM ** 2 - a * a, 0)));
+    fore.position.copy(from).addScaledVector(way, a).add(out);
+    upper.position.copy(fore.position);
+    upper.quaternion.setFromUnitVectors(AHEAD, out.subVectors(from, fore.position).normalize());
+  };
+}
+
+// A deck is handed from the stand-in's rig to the final one: its moving parts are joined once, by whichever has it first.
+const DECKS = new WeakMap();
+function deckMotion(cabin) {
+  let deck = DECKS.get(cabin);
+  if (!deck) {
+    const reach = [bindReach(cabin, 'L'), bindReach(cabin, 'R')].filter(Boolean), arms = bindArms(cabin);
+    const parts = batchParts(cabin, crewAnd(cabin, DECK_PARTS));
+    deck = () => { for (const f of reach) f(); arms?.(); parts?.update(); };
+    DECKS.set(cabin, deck);
+  }
+  return deck;
+}
 
 export const model = {
   url: repo('assets/aircraft/b737/b737.glb'),
@@ -85,6 +140,10 @@ function blurTexture() {
   return t;
 }
 
+// Main gear, as built by blender/aircraft/b737/gear.py: swing of the leg, the lower link's share of the side strut, and how far
+// the belly's part of the strut door hangs folded against the leg with the gear down.
+const MAIN_FOLD = 75, STRUT_SHARE = 0.64, INNER_DOOR = 40;
+
 // Original full and phone GLBs have a shallow well liner. Match the newer
 // Blender export without changing the visible rim, doors or painted skin.
 function fitLegacyLiner(root) {
@@ -140,11 +199,28 @@ export function createRig(gltfScene) {
     if (!p || (p.x === x && p.y === y && p.z === z)) return;
     p.x = x; p.y = y; p.z = z;
     // offset expressed in the node's own (neutral) local frame
-// Main gear, as built by blender/aircraft/b737/gear.py: swing of the leg, the lower link's share of the side strut, and how far
-// the belly's part of the strut door hangs folded against the leg with the gear down.
-const MAIN_FOLD = 75, STRUT_SHARE = 0.64, INNER_DOOR = 40;
-
     p.o.position.copy(p.p0).add(tmpV.set(x, y, z).applyQuaternion(p.q0));
+  }
+
+  /** Side strut of a main leg: two links between the leg and the wing root, straight with the gear down, the elbow folding
+   *  upwards as the leg swings in. Returns (leg angle) → [lower link's angle on the leg, upper link's angle], or null when
+   *  the model has no upper link. All in the hinge frame shared by the three nodes: Y up, Z across. */
+  function strutFold(s) {
+    const leg = get(`gear_main_${s}`), low = get(`gear_main_${s}_brace`), up = get(`gear_main_${s}_brace_up`);
+    if (!leg || !low || !up) return null;
+    const flat = (o) => { const v = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).applyQuaternion(up.getWorldQuaternion(new THREE.Quaternion()).invert()); return [v.y, v.z]; };
+    const [ty, tz] = flat(leg), [ay, az] = flat(low), [fy, fz] = flat(up);
+    const len = Math.hypot(fy - ay, fz - az), a1 = len * STRUT_SHARE, a2 = len - a1, dir0 = Math.atan2(fz - az, fy - ay), out = [0, 0];
+    return (angle) => {
+      const c = Math.cos(angle), n = Math.sin(angle), y = ay - ty, z = az - tz;
+      const py = ty + y * c - z * n, pz = tz + y * n + z * c;                   // the lug on the leg
+      const dy = fy - py, dz = fz - pz, d = Math.hypot(dy, dz), x = (d * d + a1 * a1 - a2 * a2) / (2 * d), h = Math.sqrt(Math.max(0, a1 * a1 - x * x));
+      const k = (dz > 0 ? -1 : 1) * h / d;                                      // the elbow's side: up
+      const ey = py + dy * x / d - k * dz, ez = pz + dz * x / d + k * dy;
+      out[0] = Math.atan2(ez - pz, ey - py) - dir0 - angle;
+      out[1] = Math.atan2(fz - ez, fy - ey) - dir0;
+      return out;
+    };
   }
 
   const P = {};
@@ -162,6 +238,8 @@ const MAIN_FOLD = 75, STRUT_SHARE = 0.64, INNER_DOOR = 40;
     for (let i = 1; i <= 3; i++) P[`canoe${s}${i}`] = pivot(`canoe_${s}_${i}`);
     P['mg' + s] = pivot(`gear_main_${s}`);
     P['mgBrace' + s] = pivot(`gear_main_${s}_brace`);
+    P['mgStrut' + s] = pivot(`gear_main_${s}_brace_up`);
+    P['mgInner' + s] = pivot(`gear_door_main_${s}_in`);
     P['mgPiston' + s] = pivot(`gear_main_${s}_piston`);
     P['ngDoor' + s] = pivot(`gear_door_nose_${s}`);
   }
@@ -202,27 +280,6 @@ const MAIN_FOLD = 75, STRUT_SHARE = 0.64, INNER_DOOR = 40;
       const mat = new THREE.MeshBasicMaterial({ map: blurTex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
       blur = new THREE.Mesh(new THREE.CircleGeometry(0.77, 48), mat);
       blur.name = `fan_blur_${i}`;
-  /** Side strut of a main leg: two links between the leg and the wing root, straight with the gear down, the elbow folding
-   *  upwards as the leg swings in. Returns (leg angle) → [lower link's angle on the leg, upper link's angle], or null when
-   *  the model has no upper link. All in the hinge frame shared by the three nodes: Y up, Z across. */
-  function strutFold(s) {
-    const leg = get(`gear_main_${s}`), low = get(`gear_main_${s}_brace`), up = get(`gear_main_${s}_brace_up`);
-    if (!leg || !low || !up) return null;
-    const flat = (o) => { const v = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).applyQuaternion(up.getWorldQuaternion(new THREE.Quaternion()).invert()); return [v.y, v.z]; };
-    const [ty, tz] = flat(leg), [ay, az] = flat(low), [fy, fz] = flat(up);
-    const len = Math.hypot(fy - ay, fz - az), a1 = len * STRUT_SHARE, a2 = len - a1, dir0 = Math.atan2(fz - az, fy - ay), out = [0, 0];
-    return (angle) => {
-      const c = Math.cos(angle), n = Math.sin(angle), y = ay - ty, z = az - tz;
-      const py = ty + y * c - z * n, pz = tz + y * n + z * c;                   // the lug on the leg
-      const dy = fy - py, dz = fz - pz, d = Math.hypot(dy, dz), x = (d * d + a1 * a1 - a2 * a2) / (2 * d), h = Math.sqrt(Math.max(0, a1 * a1 - x * x));
-      const k = (dz > 0 ? -1 : 1) * h / d;                                      // the elbow's side: up
-      const ey = py + dy * x / d - k * dz, ez = pz + dz * x / d + k * dy;
-      out[0] = Math.atan2(ez - pz, ey - py) - dir0 - angle;
-      out[1] = Math.atan2(fz - ez, fy - ey) - dir0;
-      return out;
-    };
-  }
-
       blur.position.set(0, 0, -0.02);         // just ahead of the blades (fan local frame: -Z = forward)
       blur.renderOrder = 2;
       blur.visible = false;
@@ -238,8 +295,6 @@ const MAIN_FOLD = 75, STRUT_SHARE = 0.64, INNER_DOOR = 40;
   const lite = get('interior_lite');
   let glassMat = null;
   const lensMats = {};
-    P['mgStrut' + s] = pivot(`gear_main_${s}_brace_up`);
-    P['mgInner' + s] = pivot(`gear_door_main_${s}_in`);
   root.traverse((o) => {
     if (!o.isMesh) return;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -324,8 +379,8 @@ const MAIN_FOLD = 75, STRUT_SHARE = 0.64, INNER_DOOR = 40;
 
   // ---------------------------------------------------------------- geometry info
   const eye = {
-    pilot: localPos('eye_pilot', new THREE.Vector3(-0.53, 0.9, -14.85)),
-    copilot: localPos('eye_copilot', new THREE.Vector3(0.53, 0.9, -14.85)),
+    pilot: localPos('eye_pilot', new THREE.Vector3(-0.53, 0.9, -15.39)),
+    copilot: localPos('eye_copilot', new THREE.Vector3(0.53, 0.9, -15.39)),
   };
   const contacts = [
     { name: 'contact_nose', position: localPos('contact_nose', new THREE.Vector3(0, -2.9, -13.85)), kind: 'nose' },
@@ -338,10 +393,14 @@ const MAIN_FOLD = 75, STRUT_SHARE = 0.64, INNER_DOOR = 40;
   // yokes and levers live in the cockpit GLB: (re)bound in attachCockpit
   const yokes = [];
   const levers = {};
+  let deck = null;                                         // arms and joined parts of the detailed flight deck
+  const hand = { gear: 1, up: 0, at: 0, off: 0, trim: 0 };   // gear handle and trim wheels, worked out from what they move
   function bindControls() {
     yokes.length = 0;
     for (const s of ['L', 'R']) yokes.push({ col: pivot(`yoke_col_${s}`), wheel: pivot(`yoke_${s}`) });
-    Object.assign(levers, { thr1: pivot('lever_thrust_1'), thr2: pivot('lever_thrust_2'), sb: pivot('lever_speedbrake'), flap: pivot('lever_flap') });
+    Object.assign(levers, { thr1: pivot('lever_thrust_1'), thr2: pivot('lever_thrust_2'), sb: pivot('lever_speedbrake'), flap: pivot('lever_flap'),
+      gear: pivot('lever_gear'), trimL: pivot('trim_wheel_L'), trimR: pivot('trim_wheel_R'), pedalL: pivot('rudder_pedal_L'), pedalR: pivot('rudder_pedal_R'),
+      tiller: pivot('tiller') });
   }
   bindControls();
 
@@ -471,6 +530,19 @@ const MAIN_FOLD = 75, STRUT_SHARE = 0.64, INNER_DOOR = 40;
     if (levers.thr2) setRot(levers.thr2, -clamp01(e1.throttle ?? e1.n1 ?? 0) * 37 * D);
     if (levers.sb) setRot(levers.sb, Math.max(sb, ground) * 31 * D);
     if (levers.flap) setRot(levers.flap, (fdeg / 40) * 40 * D);
+    // gear handle: down, up while the gear travels, then OFF
+    if (g !== hand.gear) { hand.up = g < hand.gear ? 1 : 0; hand.off = 0; hand.gear = g; }
+    if (g <= 0 && (hand.off += dt) > 6) hand.up = 0.5;
+    if (g <= 0 && !hand.up) hand.up = 0.5;                  // (started with the gear up)
+    hand.at += Math.max(-3 * dt, Math.min(3 * dt, hand.up - hand.at));
+    setRot(levers.gear, -hand.at * 90 * D);
+    // Stabilizer trim takes the elevator's load off at up to 0.12 of its range a second (fixedwing-fcs.js; not on the ground); eight
+    // turns of the wheels for the range (an estimate).
+    if (!v.onGround && Math.abs(elev) > 0.004) hand.trim += Math.max(-0.12 * dt, Math.min(0.12 * dt, elev)) * 8 * 2 * Math.PI;
+    setRot(levers.trimL, hand.trim); setRot(levers.trimR, hand.trim);
+    setRot(levers.pedalL, -rud * 13 * D); setRot(levers.pedalR, rud * 13 * D);
+    setRot(levers.tiller, -steer * 1.2);
+    if (deck && st.view === 'cockpit') deck();
   }
 
   function setView(view) {
@@ -509,6 +581,7 @@ const MAIN_FOLD = 75, STRUT_SHARE = 0.64, INNER_DOOR = 40;
     gltfScene.traverse((o) => { if (o.isMesh && o.name.startsWith('screen_')) screens[o.name] = o; });
     tuneInteriorMaterials(interior);
     bindControls();
+    deck = deckMotion(interior);
     cacheRigidParts(gltfScene, movingParts());
     rig.cockpitReady = true;
     const v = st.view || 'exterior';
@@ -547,9 +620,9 @@ const MAIN_FOLD = 75, STRUT_SHARE = 0.64, INNER_DOOR = 40;
   function cockpitShadowProxies() {
     if (!deckShadows || deckDone || !interior) return [];
     const moving = movingParts();
-    // Batch only the nine opaque display faces and each control's rigid
-    // parts. This saves 24 draws per cascade with 157 KiB of positions and
-    // indices. Copying all the static fittings would cost another 1.9 MiB.
+    // Batch only the nine opaque display faces. The controls and the
+    // captain are joined already (deckMotion) and cast as they are drawn.
+    // Copying all the static fittings would cost another 1.9 MiB.
     // As in the airframe batch, a mesh marked as its own pivot casts alone.
     interior.traverse(o => {
       if (!o.isMesh || o.name.startsWith('screen_')) return;
