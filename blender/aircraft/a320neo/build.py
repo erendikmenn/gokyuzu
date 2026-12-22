@@ -55,6 +55,15 @@ def export_deck(grp, out, cb):
         log('baked')
     cb.finalize(grp)
     interior = grp['root']
+    import flightcrew
+    bpy.context.view_layer.update()
+    mate = flightcrew.build(interior)
+    bpy.context.view_layer.update()
+    if grp.get('baked'):
+        solid = [o for o in interior.children_recursive if o.type == 'MESH' and o.name.startswith(('ck_shell', 'ck_panels', 'ck_switches'))] + mate
+        for o, keep in cb.seen_faces(mate, solid).items():
+            cb.drop_faces(o, ~keep)
+    log('crew', sum(geo.tri_count(o) for o in interior.children_recursive if o.type == 'MESH' and o.data.materials and o.data.materials[0].name.startswith('crew')), 'tris')
     objs = [interior] + list(interior.children_recursive)
     path = os.path.join(out, 'a320neo_cockpit.glb')
     util.export_glb(path, objects=objs)

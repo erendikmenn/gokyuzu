@@ -1,0 +1,304 @@
+"""Both pilots of the detailed A320 flight deck, from the shared crew kit (blender/common/crew_kit.py): the captain's left hand on the
+side stick, the right hand on the thrust levers, boots on the pedals; the first officer beside him with the hands at rest. The kit has
+no trunk and no head, so both are made here in the kit's material (colour per vertex): the whole crew stays one draw call.
+
+Added after the bake and the joins. The captain ends in an open collar below the chin: the camera sits where his eyes are.
+The thrust levers move the hand farther than a forearm can follow, so the game bends the captain's arms at the elbow: reach() here
+and bindReach() in src/aircraft/a320neo/model.js are the same solution; it starts at the nodes shoulder_L / _R."""
+import math
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+import cockpit_layout as CL
+import geo
+
+UPPER, FORE = 0.300, 0.280                  # a tall pilot (the kit's 0.28 / 0.27, stretched along the bone)
+THIGH, SHIN = 0.460, 0.440
+HIP = dict(s=2.405, z=-0.050)
+SHOULDER = (0.186, 0.452)                   # beside the middle, above the hip
+BACK = math.radians(10)                     # trunk against the backrest
+UP, FW, X = Vector((0, -math.sin(BACK), math.cos(BACK))), Vector((0, math.cos(BACK), math.sin(BACK))), Vector((1, 0, 0))
+POLE = {'L': (-0.45, -0.55, -0.75), 'R': (0.55, -0.25, -0.80)}      # where the elbows point (Blender axes)
+
+SUIT, SHIRT, TIE, BELT, STEEL, DARK = '#1f2636', '#e4e6e6', '#141a27', '#22252b', '#8f9396', '#0b0c0f'
+SKIN, LIP, HAIR, LENS = '#bd8c6b', '#a0674f', '#231b16', '#090b0e'
+
+#        height  half width  half depth  shift ahead
+TRUNK = ((-0.10, 0.150, 0.100, 0.000), (0.00, 0.176, 0.122, 0.000), (0.12, 0.164, 0.120, 0.004), (0.25, 0.172, 0.122, 0.008), (0.36, 0.188, 0.118, 0.006),
+         (0.43, 0.206, 0.102, 0.002), (0.475, 0.192, 0.086, -0.002), (0.510, 0.134, 0.072, -0.002), (0.535, 0.076, 0.062, 0.002), (0.548, 0.066, 0.058, 0.004))
+#       above the chin, half width, front, back
+HEAD = ((-0.004, 0.020, 0.058, 0.030), (0.000, 0.029, 0.075, 0.008), (0.012, 0.041, 0.084, -0.008), (0.030, 0.050, 0.085, -0.025), (0.048, 0.056, 0.086, -0.048),
+        (0.064, 0.060, 0.086, -0.064), (0.080, 0.064, 0.084, -0.079), (0.096, 0.067, 0.083, -0.089), (0.113, 0.070, 0.080, -0.095), (0.128, 0.072, 0.082, -0.099),
+        (0.143, 0.074, 0.088, -0.101), (0.163, 0.075, 0.088, -0.101), (0.184, 0.073, 0.083, -0.097), (0.204, 0.066, 0.070, -0.086), (0.219, 0.052, 0.050, -0.066),
+        (0.230, 0.032, 0.026, -0.040), (0.234, 0.010, 0.000, -0.014))
+
+
+def linear(h):
+    c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return (*(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c), 1.0)
+
+
+def reach(shoulder, wrist, pole, upper=UPPER, fore=FORE):
+    """Middle joint of a limb with fixed lengths. Too far away: the shoulder comes along. -> shoulder, joint"""
+    way = wrist - shoulder
+    far = 0.985 * (upper + fore)
+    if way.length > far:
+        shoulder = wrist - way.normalized() * far
+        way = wrist - shoulder
+    d = way.length
+    u = way / d
+    a = (upper ** 2 - fore ** 2 + d * d) / (2 * d)
+    side = pole - u * pole.dot(u)
+    return shoulder, shoulder + u * a + side.normalized() * math.sqrt(max(upper ** 2 - a * a, 0.0))
+
+
+class Body:
+    """Collects coloured parts of one pilot and joins them into a mesh in the kit's material."""
+
+    def __init__(self, sx):
+        self.sx, self.hip, self.obs = sx, Vector(CL.B(HIP['s'], sx, HIP['z'])), []
+
+    def add(self, o, colour):
+        o.data['paint'] = 0
+        self.obs.append((o, colour))
+        return o
+
+    def at(self, h, x=0.0, d=0.0):
+        return self.hip + UP * h + X * x + FW * d
+
+    def skin(self, h, x, off=0.0):
+        """Point on the front of the trunk."""
+        T = np.array(TRUNK)
+        rx, ry, df = (np.interp(h, T[:, 0], T[:, k]) for k in (1, 2, 3))
+        front = lambda x: df + ry * max(1 - (abs(x) / rx) ** 2.6, 0.0) ** (1 / 2.6)
+        d = front(x)
+        if not off:
+            return self.at(h, x, d)
+        up = (self.skin(h + 0.004, x * 0.98) - self.skin(h - 0.004, x * 0.98)).normalized()
+        across = (X * 0.004 + FW * (front(x + 0.002) - front(x - 0.002))).normalized()
+        n = across.cross(up)
+        return self.at(h, x, d) + n * (off if n.dot(FW) > 0 else -off)
+
+    def ribbon(self, rows, colour, thick=0.0025):
+        """Cloth or webbing along rows of (left, right) points, facing ahead, with a rim."""
+        P = np.array([[l + (r - l) * k + FW * t for k, t in ((0, -thick), (0.06, 0), (0.5, thick * .3), (0.94, 0), (1, -thick))] for l, r in rows])
+        o = geo.grid_mesh('ribbon', P, closed=False, auto_orient=False)
+        o.data.update()
+        n = np.zeros(len(o.data.polygons) * 3)
+        o.data.polygons.foreach_get('normal', n)
+        if n.reshape(-1, 3).sum(0) @ np.array(FW + UP) < 0:
+            geo.flip_normals(o)
+        return self.add(o, colour)
+
+    def cloth(self, rows, colour, off, thick=0.0025, n=7):
+        """Cloth lying on the trunk: rows of (h left, x left, h right, x right), `off` above it, with a rim."""
+        k = np.r_[0, np.linspace(0, 1, n), 1]
+        d = np.r_[off - thick, np.full(n, off), off - thick]
+        P = np.array([[self.skin(hl + (hr - hl) * u, xl + (xr - xl) * u, w) for u, w in zip(k, d)] for hl, xl, hr, xr in rows])
+        o = geo.grid_mesh('cloth', P, closed=False, auto_orient=False)
+        o.data.update()
+        v = np.zeros(len(o.data.polygons) * 3)
+        o.data.polygons.foreach_get('normal', v)
+        if v.reshape(-1, 3).sum(0) @ np.array(FW) < 0:
+            geo.flip_normals(o)
+        return self.add(o, colour)
+
+    def trunk(self):
+        T = np.array(TRUNK)
+        levels = np.unique(np.r_[np.linspace(-.10, .40, 13), np.linspace(.42, .548, 9), T[:, 0]].round(4))
+        rows = [[np.interp(h, T[:, 0], T[:, k]) for k in range(4)] for h in levels]
+        a = np.linspace(0, 2 * math.pi, 40, endpoint=False)
+        q = (np.abs(np.cos(a)) ** 2.6 + np.abs(np.sin(a)) ** 2.6) ** (-1 / 2.6)
+        rings = [[self.at(h, rx * math.cos(t) * k, df + ry * math.sin(t) * k) for t, k in zip(a, q)] for h, rx, ry, df in rows]
+        self.add(geo.grid_mesh('trunk', np.array(rings), closed=True, cap0=True), SUIT)
+        # shirt in the opening of the jacket, tie, lapels
+        hs = np.r_[.17, levels[(levels > .175) & (levels < .538)], .540]        # (the trunk's own rows: cloth and jacket stay parallel)
+        w = lambda h: .004 + .054 * ((h - .17) / .37) ** .9
+        v = lambda h: w(h) * (1 - .30 * float(geo.smoothstep(.43, .53, h)))         # (narrower at the top, where the lapels meet the collar)
+        self.cloth([(h, -v(h), h, v(h)) for h in hs], SHIRT, .0030, .004, 9)
+        self.cloth([(h, -.014 - .012 * (.53 - h) / .36, h, .014 + .012 * (.53 - h) / .36) for h in hs[:-1]], TIE, .0062, .003, 4)
+        self.add(geo.superellipsoid('knot', self.skin(.528, 0, .006), (.036, .020, .030), n=(3, 3), seg=(12, 8)), TIE)
+        for s in (-1, 1):
+            outer = lambda h: min(w(h) + .012 + .036 * max(math.sin((h - .17) / .37 * math.pi * .86), 0), .70 * np.interp(h, T[:, 0], T[:, 1]))
+            self.cloth([(h, s * v(h) * .92, h, s * outer(h)) for h in hs[:-1]], SUIT, .0070, .005, 5)
+        # heads of the sleeves: the upper arms turn inside them (their own caps are cut off in build)
+        for s in (-1, 1):
+            self.add(geo.superellipsoid('shoulder', self.at(SHOULDER[1], s * SHOULDER[0]), (.142, .150, .146), n=(2.1, 2.1), seg=(28, 18)), SUIT)
+            ring = []
+            for t in np.linspace(0, 2 * math.pi, 41):                 # seam, lying on the round of the shoulder
+                x = -.012 + .016 * math.cos(t)
+                k = (1 - (abs(x) / .071) ** 2.1) ** (1 / 2.1) + .004
+                ring.append(self.at(SHOULDER[1] + .073 * k * math.cos(t), s * (SHOULDER[0] + x), .075 * k * math.sin(t)))
+            self.add(geo.tube('seam', [tuple(p) for p in ring], .0016, n=4, caps=False), TIE)
+        # collar
+        c, n = self.at(.552, 0, .004), 25
+        ring = [c + X * (.066 * math.cos(t)) + FW * (.060 * math.sin(t)) - UP * .012 * max(math.sin(t), 0) for t in np.linspace(0, 2 * math.pi, n)]
+        self.add(geo.tube('collar', [tuple(p) for p in ring], .0085, n=7, caps=False), SHIRT)
+        # five-point harness: shoulder straps, lap belts, rotary buckle
+        for s in (-1, 1):
+            hh, xx = (.515, .48, .42, .34, .24, .155), (.070, .076, .084, .078, .056, .026)
+            fine = np.linspace(0, len(hh) - 1, 16)
+            r = [(np.interp(u, range(len(hh)), hh), s * np.interp(u, range(len(hh)), xx)) for u in fine]
+            self.cloth([(h, x - .021, h, x + .021) for h, x in r], BELT, .0115, .003, 4)
+            top = self.skin(hh[0], s * xx[0], .0115)
+            self.ribbon([(p - X * .021, p + X * .021) for p in (self.at(.512, s * .070, -.088), self.at(.556, s * .074, -.045), self.at(.570, s * .078, .000), self.at(.566, s * .077, .040), self.at(.547, s * .074, .068), top)], BELT)
+            self.cloth([(h - .021, s * x, h + .021, s * x) for h, x in ((.045, .172), (.052, .158), (.060, .140), (.070, .115), (.080, .090), (.088, .060), (.095, .030))], BELT, .0125, .003, 4)
+        b = self.skin(.105, 0, .012)
+        self.add(geo.cylinder('buckle', tuple(b), tuple(b + FW * .014), .030, .027, n=18), STEEL)
+        self.add(geo.cylinder('buckle2', tuple(b + FW * .014), tuple(b + FW * .018), .016, .014, n=12), DARK)
+
+    def inside(self):
+        """Dark opening of the collar below the camera."""
+        c = self.at(.549, 0, .004)
+        a = np.linspace(0, 2 * math.pi, 20, endpoint=False)
+        o = geo.grid_mesh('open', np.array([[c + X * (.064 * k * math.cos(t)) + FW * (.058 * k * math.sin(t)) for t in a] for k in (1.0, .4, .01)]), closed=True, auto_orient=False)
+        o.data.update()
+        if np.array(o.data.polygons[0].normal) @ np.array(UP) < 0:
+            geo.flip_normals(o)
+        self.add(o, DARK)
+
+    def head(self):
+        """Head with short hair, sunglasses and a headset; the eyes where the captain's are."""
+        o0 = Vector(CL.B(CL.EYE['s'] + .078, self.sx, CL.EYE['z'] - .118))
+        P = lambda x, y, h: o0 + Vector((x, y, h))
+        a = np.linspace(0, 2 * math.pi, 30, endpoint=False)
+        ca, sa = np.cos(a), np.sin(a)
+        q = (np.abs(ca) ** 2.3 + np.abs(sa) ** 2.3) ** (-1 / 2.3)
+        H = np.array(HEAD)
+        hs = np.r_[H[:9, 0], np.linspace(.120, .204, 9), H[14:, 0]]
+        rings, hair = [], []
+        for h in hs:
+            rx, yf, yb = (np.interp(h, H[:, 0], H[:, k]) for k in (1, 2, 3))
+            c, ry = (yf + yb) / 2, (yf - yb) / 2
+            row = []
+            for u, v in zip(ca * q, sa * q):
+                x, y = rx * u, c + ry * v
+                hh = h > .180 or (y < .034 and h > .128) or (y < .012 and h > .085) or (y < -.030 and h > .045) or (y < -.055 and h > .028)
+                k = 1.065 if hh else 1.0
+                row.append(P(x * k, c + ry * v * k, h * (1.02 if hh and h > .18 else 1)))
+                hair.append(hh)
+            rings.append(row)
+        skull = geo.grid_mesh('head', np.array(rings), closed=True, cap0=True, cap1=True)
+        self.add(skull, [HAIR if h else SKIN for h in hair])
+        E = lambda c, size, colour, seg=(14, 10), n=(2.2, 2.2): self.add(geo.superellipsoid('e', P(*c), size, n=n, seg=seg), colour)
+        nose = [(P(0, .081, .127), .011, .010), (P(0, .088, .110), .017, .018), (P(0, .093, .096), .026, .026), (P(0, .092, .088), .028, .022), (P(0, .086, .083), .018, .010)]
+        self.add(geo.grid_mesh('nose', np.array([[c + X * (w / 2 * u) + Vector((0, d / 2 * v, 0)) for u, v in zip(ca[::3], sa[::3])] for c, w, d in nose]), closed=True,
+                               cap0=True, cap1=True), SKIN)
+        E((0, .0835, .0545), (.044, .012, .012), LIP, (12, 6))
+        for s in (-1, 1):
+            E((s * .031, .0835, .1185), (.053, .014, .040), LENS, (16, 8), (2.6, 3))
+            self.add(geo.tube('temple', [tuple(P(s * .055, .076, .124)), tuple(P(s * .073, .040, .124)), tuple(P(s * .077, -.010, .120))], .0017, n=5), LENS)
+            E((s * .083, -.006, .110), (.030, .060, .076), DARK, (18, 12), (2.6, 2.4))
+            E((s * .097, -.006, .110), (.012, .040, .050), STEEL, (14, 6), (2.6, 2.4))
+        self.add(geo.tube('bridge', [tuple(P(-.010, .090, .125)), tuple(P(.010, .090, .125))], .0016, n=5), LENS)
+        band = [P(.090 * math.cos(t), -.008, .115 + .137 * math.sin(t)) for t in np.linspace(.10, math.pi - .10, 21)]
+        self.add(geo.tube('band', [tuple(p) for p in band], .0075, n=6), DARK)
+        self.add(geo.tube('boom', [tuple(P(*p)) for p in ((-.086, .018, .092), (-.080, .060, .066), (-.052, .098, .050), (-.018, .108, .046))], .0026, n=5, bend=4), DARK)
+        E((-.014, .108, .046), (.026, .016, .015), DARK, (10, 6))
+        self.add(geo.tube('neck', [tuple(self.at(.515, 0, .004)), tuple(P(0, -.022, .010)), tuple(P(0, -.020, .050))], [.058, .053, .050], n=16), SKIN)
+
+    def join(self, name, parent, like):
+        ref = like.color_attributes[0]
+        for o, colour in self.obs:
+            me = o.data
+            me.materials.clear()
+            me.materials.append(like.materials[0])
+            while me.uv_layers:
+                me.uv_layers.remove(me.uv_layers[0])
+            lay = me.color_attributes.new('Color', ref.data_type, 'POINT')
+            if isinstance(colour, str):
+                cols = np.tile(np.array(linear(colour), np.float32), (len(me.vertices), 1))
+            else:
+                cols = np.array([linear(c) for c in colour] + [linear(HAIR)] * (len(me.vertices) - len(colour)), np.float32)
+            lay.data.foreach_set('color', cols.ravel())
+        ob = geo.join([o for o, _ in self.obs], name)
+        ob.data.name = name
+        geo.parent_keep(ob, parent)
+        return ob
+
+
+def open_end(arm, length):
+    """The kit closes the upper arm with a coarse cap; here it ends in the head of the sleeve that Body.trunk made."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(arm.data)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y > length * 1.03], context='VERTS')
+    for v in bm.verts:                                  # (a little slimmer towards the shoulder, to fit into it)
+        k = 1 - 0.10 * min(max(v.co.y / length, 0), 1)
+        v.co.x *= k
+        v.co.z *= k
+    bm.to_mesh(arm.data)
+    bm.free()
+
+
+def three_stripes(sleeve):
+    """The first officer wears one stripe less than the captain: the one nearest to the elbow takes the colour of the cloth."""
+    me = sleeve.data
+    lay = me.color_attributes[0]
+    c = np.zeros(len(lay.data) * 4, np.float32)
+    lay.data.foreach_get('color', c)
+    c = c.reshape(-1, 4)
+    v = np.arange(len(lay.data)) if lay.domain == 'POINT' else np.array([l.vertex_index for l in me.loops])
+    y = np.array([p.co.y for p in me.vertices])[v]
+    gold = (c[:, 0] > 0.2) & (c[:, 2] < 0.5 * c[:, 0]) & (c[:, 1] > 0.35 * c[:, 0]) & (c[:, 1] < 0.9 * c[:, 0])
+    c[gold & (y < y[gold].min() + 0.012)] = linear(SUIT)          # (a stripe is 9.5 mm wide, the next begins 7 mm further on)
+    lay.data.foreach_set('color', c.ravel())
+
+
+def build(room):
+    """Adds the crew below `room` (the node interior). -> static meshes of the first officer (for the culling of unseen faces)"""
+    from crew_kit import Crew
+    kit = Crew('airline')
+    ob = bpy.data.objects
+    like = next(iter(kit.parts.values()))
+    fr = next(p for p in CL.all_panels() if p['name'] == 'ped_main')
+    fr, w = fr['frame'], fr['w']
+    lever = fr.p(w / 2, CL.QUAD['yc'], -CL.QUAD['depth']) + fr.N * (CL.QUAD['R'] + 0.146)
+    before = set(room.children_recursive)
+    for sx, pre in ((-CL.EYE['y'], ''), (CL.EYE['y'], 'c')):
+        me = Body(sx)
+        me.trunk()
+        me.head() if pre else me.inside()
+        out = -1 if sx < 0 else 1
+        stick = Vector(CL.B(CL.STICK['s'], out * CL.STICK['y'], CL.CONS_Z)) + Vector((0, .016, .118))
+        o_side, i_side = ('L', 'R') if sx < 0 else ('R', 'L')
+        pose = {o_side: (stick, Matrix.Rotation(math.radians(-20) * out, 3, 'Z') @ Matrix.Rotation(math.radians(-8), 3, 'X') @ Matrix.Rotation(math.radians(-12) * out, 3, 'Y'), 'stick', ob['ck_stick_' + ('fo' if pre else 'capt')])}
+        if pre:                                                      # left hand on the thigh
+            knee = me.hip + X * -.12 + Vector((0, .30, .070))
+            pose[i_side] = (knee, Matrix.Rotation(math.radians(-22), 3, 'Z') @ Matrix.Rotation(math.radians(-6), 3, 'X'), 'lever', room)
+        else:
+            pose[i_side] = (Vector(lever), Matrix.Rotation(math.radians(-30), 3, 'Z'), 'lever', ob['ck_thr_1'])
+        for side, (at, turn, grip, control) in pose.items():
+            s = -1 if side == 'L' else 1
+            q = turn.to_quaternion()
+            wrist = Matrix.Translation(at) @ q.to_matrix().to_4x4() @ kit.empties['wrist_airline_%s_%s' % (grip, side)]
+            joint = me.at(SHOULDER[1], s * SHOULDER[0])
+            pole = Vector(POLE[side])
+            if pre and side == 'L':
+                pole = Vector((-.5, -.5, -.3))
+            shoulder, elbow = reach(joint, wrist, pole)
+            kit.hand(control, side, grip, at=at, turn=q, tag=pre + side, elbow=elbow)
+            cloth = kit.sleeve(room, side, wrist, elbow, tag=pre + side)
+            if pre:
+                three_stripes(cloth)
+            open_end(kit.upper_arm(room, side, elbow, shoulder), (shoulder - elbow).length)
+            if not pre:
+                kit._empty('shoulder_' + side, room, joint)
+            print('crew %s%s: shoulder moved %.3f, elbow s %.2f y %.2f z %.2f' % (pre, side, (joint - shoulder).length, CL.S_CG - elbow.y, elbow.x, elbow.z))
+        for side, s in (('L', -1), ('R', 1)):
+            pedal = ob['ck_pedal_%s_%s' % ('fo' if pre else 'capt', side)]
+            tilt = math.radians(CL.PEDAL['tilt'])
+            upw, nrm = Vector((0, math.sin(tilt), math.cos(tilt))), Vector((0, -math.cos(tilt), math.sin(tilt)))
+            ball = Vector(CL.B(CL.PEDAL['s'], sx + s * CL.PEDAL['dy'], CL.PEDAL['z'])) + upw * .010 + nrm * .017
+            tag = pre + 'foot_' + side
+            ankle = kit.boot(pedal, side, at=ball, turn=Matrix.Rotation(math.pi / 2 - tilt, 3, 'X').to_quaternion(), tag=tag)
+            hip = me.at(.0, s * .095, .0)
+            _, knee = reach(hip, ankle, Vector((s * .18, .3, 1)), THIGH, SHIN)
+            kit.thigh(room, side, hip, knee)
+            kit.shin(room, side, knee, ankle, tag=tag)
+            print('crew %s knee s %.2f y %.2f z %.2f' % (tag, CL.S_CG - knee.y, knee.x, knee.z))
+        me.join('crew_body' + pre, room, like)
+    return [o for o in room.children_recursive if o not in before and o.type == 'MESH' and o.parent is room and
+            (o.name.startswith(('sleeve_c', 'crew_bodyc')) or (o.name.startswith('crew_') and o.name.endswith('.001')))]

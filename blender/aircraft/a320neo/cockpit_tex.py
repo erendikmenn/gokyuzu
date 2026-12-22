@@ -346,6 +346,11 @@ def paint_bezel(p, it):
     p.raise_rect(x, y, w, h)
 
 
+def paint_live(p, it):
+    if it.get('z') is None:
+        p.d.rectangle(p.box(it['x'], it['y'], it['w'], it['h']), fill=(9, 8, 7))
+
+
 def paint_screen(p, it):
     p.d.rectangle(p.box(it['x'], it['y'], it['w'], it['h']), fill=(4, 5, 6))
 
@@ -502,7 +507,7 @@ def paint_dcdu(p, it):
 def paint_quadrant_hint(p, it):
     # thrust quadrant: the drum is geometry (textured from the 'quadrant' region); the panel shows its dark well
     x, y0, y1 = it['x'], it['y0'], it['y1']
-    p.d.rounded_rectangle(p.box(x - 0.066, y0, 0.132, y1 - y0), radius=p.L(0.01), fill=(30, 33, 37))
+    p.d.rounded_rectangle(p.box(x - 0.0915, y0 - 0.004, 0.183, y1 - y0 + 0.006), radius=p.L(0.006), fill=(26, 29, 33))
 
 
 def paint_master(p, it):
@@ -536,7 +541,7 @@ def paint_line(p, it):
 
 
 PAINTERS = dict(plate=paint_plate, title=paint_title, pb=paint_pb, key=paint_key, knob=paint_knob, tog=paint_tog,
-                lcd=paint_lcd, bezel=paint_bezel, screen=paint_screen, ann=paint_ann, sq=paint_sq, placard=paint_placard,
+                lcd=paint_lcd, bezel=paint_bezel, screen=paint_screen, live=paint_live, ann=paint_ann, sq=paint_sq, placard=paint_placard,
                 grille=paint_grille, clock=paint_clock, gauge=paint_gauge, slot=paint_slot, arrow=paint_arrow,
                 mcdu=paint_mcdu, dcdu=paint_dcdu, quadrant=paint_quadrant_hint, master=paint_master,
                 parkbrk=paint_parkbrk, rect=paint_rect, text=paint_text, line=paint_line)
@@ -672,28 +677,74 @@ def cb_panel(w, h):
 
 
 def quadrant_texture(w, h):
-    """Thrust lever quadrant drum (region 'quadrant', painted in atlas A): two lever slots with detent marks and
-    TO GA / FLX MCT / CL / 0 / REV labels, green edge lighting strips."""
-    im = Image.new('RGB', (w, h), (88, 100, 114))
-    em = Image.new('RGB', (w, h), (0, 0, 0))
+    """Thrust quadrant (region 'quadrant', atlas A) unrolled: x across the drum, y along its arc from front to aft. Lever tracks,
+    detents (TO GA, FLX MCT, CL, 0, REV, FULL), the lever scale between the tracks, green band and trim scale outside.
+    The lever angles come from cockpit_layout; the trim scale (about 14 degrees of wheel per degree) is an estimate from photographs."""
+    k = 3
+    W, H = w * k, h * k
+    im = Image.new('RGB', (W, H), (104, 121, 141))
+    em = Image.new('RGB', (W, H), (0, 0, 0))
     d, de = ImageDraw.Draw(im), ImageDraw.Draw(em)
-    for sx in (0.30, 0.70):
-        d.rounded_rectangle([w * sx - w * 0.055, h * 0.02, w * sx + w * 0.055, h * 0.98], radius=int(w * 0.05), fill=(14, 15, 17))
-    labs = [('TO', 0.06), ('GA', 0.09), ('FLX', 0.20), ('MCT', 0.23), ('CL', 0.36), ('A/THR', 0.50), ('0', 0.64),
-            ('REV', 0.80), ('FULL', 0.94)]
-    f = ImageFont.truetype(F_LEG[0], int(w * 0.07), index=F_LEG[1])
-    for t, v in labs:
-        d.text((w * 0.5, h * v), t, font=f, fill=(236, 238, 240), anchor='mm')
-        for sx in (0.12, 0.88):
-            d.line([(w * (sx - 0.05), h * v), (w * (sx + 0.05), h * v)], fill=(236, 238, 240), width=3)
-    for sx in (0.02, 0.98):
-        d.rectangle([w * sx - 5, h * 0.03, w * sx + 5, h * 0.97], fill=(70, 230, 120))
-        de.rectangle([w * sx - 5, h * 0.03, w * sx + 5, h * 0.97], fill=(40, 170, 80))
-    # hatched reverse range
-    for k in range(10):
-        y = h * (0.70 + 0.028 * k)
-        d.line([(w * 0.40, y), (w * 0.60, y + h * 0.02)], fill=(200, 200, 200), width=2)
-    return im, em
+    hw, am = CL.QUAD['half_w'], math.degrees(CL.QUAD['a_max'])
+    X = lambda u: (u + hw) / (2 * hw) * W
+    A = lambda deg: (deg + am) / (2 * am) * H                       # lever angle, positive = aft
+    T = lambda tla: A(CL.tla_angle(tla))
+    px = W / (2 * hw)                                               # pixels per metre
+    white, orange = (236, 238, 240), (228, 116, 70)
+    def label(u, y, s, size, col=white, glow=0.10):
+        f = ImageFont.truetype(F_LEG[0], int(size * px * 1.35), index=F_LEG[1])
+        d.text((X(u), y), s, font=f, fill=col, anchor='mm')
+        de.text((X(u), y), s, font=f, fill=tuple(int(c * glow) for c in col), anchor='mm')
+    def line(pts, width, col=white, glow=0.0):
+        d.line(pts, fill=col, width=max(1, int(width * px)))
+        if glow:
+            de.line(pts, fill=tuple(int(c * glow) for c in col), width=max(1, int(width * px)))
+    for s in (-1, 1):
+        d.rectangle(sorted([X(s * .0575), X(s * hw)]) [:1] + [0] + sorted([X(s * .0575), X(s * hw)])[1:] + [H], fill=(50, 60, 73))
+        # track: sunk plate, dark slit in which the lever runs
+        a, b = sorted((X(s * .0096), X(s * .0344)))
+        d.rectangle([a, 0, b, H], fill=(76, 90, 106))
+        d.rounded_rectangle([a + px * .0018, T(43), b - px * .0018, T(-24)], radius=px * .003, fill=(68, 81, 97), outline=(52, 62, 75), width=int(px * .0006))
+        d.rectangle([X(s * .022) - px * .0016, T(47), X(s * .022) + px * .0016, T(-22)], fill=(11, 12, 13))
+        line([(X(s * .0562), A(-48)), (X(s * .0562), A(46))], .0021, (62, 208, 96), .55)
+        # detents beside the track
+        for tla, names in ((45, ('TO', 'GA')), (35, ('FLX', 'MCT')), (25, ('CL',))):
+            line([(X(s * .0350), T(tla)), (X(s * .0385), T(tla))], .0010)
+            for n, q in enumerate(names):
+                label(s * .0462, T(tla) + (n - (len(names) - 1) / 2) * px * .0072, q, .0050)
+        line([(X(s * .0505), T(21.5)), (X(s * .0535), T(21.5)), (X(s * .0535), T(0)), (X(s * .0355), T(0))], .0007)
+        for n, q in enumerate('A/THR'):
+            label(s * .0470, T(19 - n * 3.6), q, .0046)
+        label(s * .0395, T(1.9), '0', .0042)
+        y0, y1 = T(-4), T(-17.5)
+        for n in range(9):
+            y = y0 + (y1 - y0) * n / 8
+            line([(X(s * .0385), y + px * .0035), (X(s * .0530), y - px * .0035)], .0007, orange, .12)
+        d.rectangle([X(s * .0458) - px * .0034, y0 + px * .004, X(s * .0458) + px * .0034, y1 - px * .004], fill=(104, 121, 141))
+        for n, q in enumerate('REV'):
+            label(s * .0458, y0 + (y1 - y0) * (.26 + .24 * n), q, .0056, orange, .25)
+        line([(X(s * .0350), T(-20)), (X(s * .0385), T(-20))], .0010, orange)
+        label(s * .0462, T(-20.4), 'FULL', .0046, orange, .25)
+        # trim scale: 0 at 16 degrees aft, units nose up ahead, nose down behind
+        for n in range(-9, 6):
+            y = A(16 + 7.0 * n)
+            if 0 < y < H:
+                line([(X(s * .0590), y), (X(s * (.0630 if n % 2 == 0 else .0612)), y)], .0006)
+                if n % 2 == 0:
+                    label(s * .0662, y, str(abs(n) // 2), .0048)
+        label(s * .0645, A(16 + 10.5), 'DN', .0034)
+        label(s * .0645, A(16 - 10.5), 'UP', .0034)
+    # scale between the tracks: degrees from full reverse
+    for q in range(0, 66):
+        y = T(q - 20)
+        line([(X(-.0062), y), (X(-.0062 + (.0040 if q % 5 == 0 else .0022)), y)], .0005)
+        if q % 5 == 0:
+            label(.0026, y, str(q), .0038)
+    # shade towards both ends, where the drum dives below the pedestal
+    arr = np.asarray(im.resize((w, h), Image.LANCZOS), np.float32)
+    y = np.abs(np.linspace(-1, 1, h))[:, None, None]
+    arr *= 1 - 0.45 * np.clip((y - .86) / .14, 0, 1) ** 1.5
+    return Image.fromarray(arr.clip(0, 255).astype(np.uint8)), em.resize((w, h), Image.LANCZOS)
 
 
 def swatch_texture(n):
@@ -711,7 +762,7 @@ def swatch_texture(n):
 def swatch(kind, size=512, seed=0):
     rng = np.random.default_rng(seed)
     if kind == 'fabric':           # seat fabric: dark blue-grey woven
-        base = np.array([62, 74, 98], np.float32)
+        base = np.array([70, 80, 98], np.float32)
         n = ndimage.gaussian_filter(rng.random((size, size)), 0.8)
         yy, xx = np.mgrid[0:size, 0:size]
         weave = 0.5 + 0.5 * np.sin(xx * 1.3) * np.sin(yy * 1.3)

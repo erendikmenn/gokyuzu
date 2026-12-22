@@ -31,6 +31,7 @@ import geo
 import layout as LY
 import cockpit_layout as CL
 import cockpit_trim as CT
+import cockpit_controls as CC
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.join(HERE, 'build', 'tex')
@@ -50,8 +51,8 @@ def materials():
                            emission=(1, 1, 1), emission_strength=1.0, emission_tex=_img(f'ck_emit{a}.png'))
     m['screen'] = P('ck_screen', color=(0.004, 0.005, 0.006), roughness=0.06)
     m['lining'] = P('ck_lining', color=(0.36, 0.37, 0.37), roughness=0.85, tex=_img('ck_lining.jpg'))
-    m['lining_dk'] = P('ck_lining_dk', color=(0.105, 0.125, 0.15), roughness=0.8)
-    m['bluegrey'] = P('ck_bluegrey', color=(0.135, 0.165, 0.20), roughness=0.6)
+    m['lining_dk'] = P('ck_lining_dk', color=(0.150, 0.172, 0.200), roughness=0.8)
+    m['bluegrey'] = P('ck_bluegrey', color=(0.165, 0.195, 0.23), roughness=0.6)
     m['dark'] = P('ck_dark', color=(0.030, 0.033, 0.038), roughness=0.55)
     m['frame'] = P('ck_frame', color=(0.06, 0.065, 0.07), roughness=0.5)
     m['glare'] = P('ck_glare', color=(0.016, 0.017, 0.019), roughness=0.9)
@@ -64,6 +65,7 @@ def materials():
     m['knob'] = P('ck_knob', color=(0.035, 0.038, 0.043), roughness=0.4)
     m['knob_lt'] = P('ck_knob_lt', color=(0.40, 0.42, 0.44), metallic=0.35, roughness=0.38)
     m['white'] = P('ck_white', color=(0.85, 0.86, 0.87), roughness=0.4)
+    m['gloss'] = P('ck_gloss', color=(0.0075, 0.0078, 0.0085), roughness=0.25)      # levers and trim wheels
     m['red'] = P('ck_red', color=(0.50, 0.035, 0.03), roughness=0.3)
     m['yellow'] = P('ck_yellow', color=(0.75, 0.55, 0.02), roughness=0.4)
     m['placard'] = P('ck_placard', color=(0.22, 0.02, 0.02), roughness=0.55)
@@ -398,19 +400,31 @@ def lining(col, mats):
     s_arr = np.r_[np.linspace(1.22, 2.0, 21), np.linspace(2.0, 3.6, 29)[1:], np.linspace(3.6, 4.40, 7)[1:]]
     th = np.linspace(0, 2 * math.pi, 112, endpoint=False)
     S, T = np.meshgrid(s_arr, th, indexing='ij')
+    # One row of points on each side follows the window sill (under its padding): there the light wall changes to the dark one.
+    sill, dth = {}, 2 * math.pi / len(th)
+    for side in (1, -1):
+        e = CC.sill_line(side, .035)
+        sill[side] = np.abs(np.interp(s_arr, e[:, 0], e[:, 1]))
+        row = sill[side].mean() / dth
+        j0 = round(row)
+        for j in range(-14, 15):
+            k = (side * (j0 + j)) % len(th)
+            T[:, k] += side * (sill[side] - j0 * dth) * (1 - abs(j) / 15)
     P = lining_pts(S, T, LINING_OFF)
     N, M = P.shape[:2]
     verts = P.reshape(-1, 3)
-    faces, luv = [], []
+    faces, luv, dark = [], [], []
     for i in range(N - 1):
         for j in range(M):
             j2 = (j + 1) % M
+            dark.append(int(j0 <= j < M - j0))
             a, b, c, d = i * M + j, i * M + j2, (i + 1) * M + j2, (i + 1) * M + j
             faces.append((a, d, c, b))
             for (ii, jj) in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)):
                 luv.append((s_arr[ii] * 1.6, jj / M * 12.0))
     o = geo.mesh_object('ck_lining', verts, faces, col=col, mat=mats['lining'], loop_uvs=np.array(luv))
     o.data.materials.append(mats['lining_dk'])
+    o.data.polygons.foreach_set('material_index', np.array(dark, np.int32))      # (kept by the window cuts below)
     o.data.update()
     nrm = np.zeros(len(o.data.polygons) * 3)
     cen = np.zeros(len(o.data.polygons) * 3)
@@ -435,11 +449,6 @@ def lining(col, mats):
     bpy.data.objects.remove(cut, do_unlink=True)
     me = o.data
     me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool))
-    cen = np.zeros(len(me.polygons) * 3)
-    me.polygons.foreach_get('center', cen)
-    cz = cen.reshape(-1, 3)[:, 2]
-    mi = np.where(cz < 0.30, 1, 0).astype(np.int32)
-    me.polygons.foreach_set('material_index', mi)
     me.update()
     return o, geo.join(reveals, 'ck_reveals')
 
@@ -834,8 +843,16 @@ def seat(side, col, mats):
     parts.append(SE('pocket', bk, (0.34, 0.025, 0.26), n=(6, 6), seg=(20, 10), rot=Rb, col=col, mat=dark))
     parts.append(geo.box('lvest', tuple(sp + back_dir * 0.58 - back_n * 0.062), (0.085, 0.004, 0.022), col=col, mat=mats['placard'],
                          rot=Rb))
-    # armrests (both down), pivots on the shell, adjustment wheels at the front
-    for dy in (-0.285, 0.285):
+    # armrests, pivots on the shell, adjustment wheels at the front: the outboard one down (side stick), the inboard one folded up
+    dy = -side * 0.285
+    piv = sp + back_dir * 0.30 - back_n * 0.01 + np.array([dy, 0, 0])
+    up_c = piv + back_dir * 0.17 + back_n * 0.012
+    parts.append(SE('arm', up_c, (0.065, 0.055, 0.32), n=(4, 3), seg=(20, 12), rot=Rb, col=col, mat=mats['leather']))
+    parts.append(SE('armb', up_c - back_n * 0.035 - back_dir * 0.03, (0.05, 0.03, 0.26), n=(4, 4), seg=(16, 8), rot=Rb, col=col, mat=dark))
+    parts.append(geo.cylinder('armp', piv - CT.X * 0.030, piv + CT.X * 0.030, 0.024, n=14, col=col, mat=dark))
+    wh = up_c + back_dir * 0.17 - back_n * 0.02
+    parts.append(geo.cylinder('armw', wh - CT.X * 0.012, wh + CT.X * 0.012, 0.022, n=18, col=col, mat=dark))
+    for dy in (side * 0.285,):
         piv = sp + back_dir * 0.30 - back_n * 0.01 + np.array([dy, 0, 0])
         arm_c = B(srp_s - 0.13, y0 + dy, srp_z + 0.235)
         parts.append(SE('arm', arm_c, (0.065, 0.32, 0.055), n=(4, 3), seg=(20, 12), col=col, mat=mats['leather']))
@@ -891,13 +908,15 @@ def pedals(side, col, mats):
     tag = 'capt' if side < 0 else 'fo'
     out = []
     SE = geo.superellipsoid
-    Rt = np.array(Matrix.Rotation(math.radians(30), 3, 'X'))
-    for lr, dy in (('L', -0.115), ('R', 0.115)):
+    Rt = np.array(Matrix.Rotation(-math.radians(CL.PEDAL['tilt']), 3, 'X'))        # the pads face the pilot's soles
+    for lr, dy in (('L', -CL.PEDAL['dy']), ('R', CL.PEDAL['dy'])):
         yv = side * CL.EYE['y'] + dy
         hinge = B(1.54, yv, CL.FLOOR_Z + 0.30)
-        pc = B(1.61, yv, CL.FLOOR_Z + 0.17)
-        pad = SE('pd', pc, (0.10, 0.028, 0.23), n=(5, 5), seg=(16, 10), rot=Rt, col=col, mat=mats['dark'])
-        grip = SE('pdg', pc + np.array([0, -0.012, 0]), (0.085, 0.010, 0.20), n=(6, 6), seg=(12, 8), rot=Rt, col=col, mat=mats['rubber'])
+        pc = B(CL.PEDAL['s'], yv, CL.PEDAL['z'])
+        pad = SE('pd', pc, (0.105, 0.026, 0.27), n=(5, 3.4), seg=(18, 12), rot=Rt, col=col, mat=mats['dark'])
+        nr, upw = Rt @ np.array([0, -1.0, 0]), Rt @ np.array([0, 0, 1.0])
+        grip = geo.join([geo.box('pdg', tuple(pc + nr * 0.0135 + upw * z), (0.086, 0.004, 0.007), col=col, mat=mats['rubber'], rot=Rt)
+                         for z in np.linspace(-0.105, 0.095, 13)], 'pdg')
         arm = geo.cylinder('pa', hinge, pc + np.array([0, 0.012, 0.08]), 0.014, n=8, col=col, mat=mats['frame'])
         o = geo.join([pad, grip, arm], f'ck_pedal_{tag}_{lr}')
         geo.set_origin(o, hinge)
@@ -988,110 +1007,35 @@ def windows(col, mats):
 
 
 def levers(col, mats, ped_main):
-    """Thrust levers (on the drum axis), speed brake + flap levers (pivots below the pedestal), gear lever."""
-    out = {}
-    fr = ped_main['frame']
-    W = ped_main['w']
-    cx = W / 2
-    # --- thrust lever drum axis (see drum()): the levers pivot on it
-    piv_y, depth = DRUM['yc'], DRUM['depth']
-    for i, dx in ((1, -0.022), (2, 0.022)):
-        piv = fr.p(cx + dx, piv_y, -depth)
-        up = fr.N
-        L = DRUM['R'] + 0.085
-        parts = [geo.cylinder('ts', piv, piv + up * L, 0.006, n=10, col=col, mat=mats['metal'])]
-        top = piv + up * (L + 0.012)
-        outward = fr.U * (-1 if i == 1 else 1)
-        # handle: rounded block leaning outward with the A/THR disconnect button on the outside face
-        parts.append(geo.superellipsoid('th', top, (0.040, 0.058, 0.034), n=(4, 3), seg=(20, 12), col=col, mat=mats['knob']))
-        parts.append(geo.superellipsoid('tg', top + outward * 0.018 + up * 0.004, (0.018, 0.050, 0.030), n=(3, 3), seg=(14, 10),
-                                        col=col, mat=mats['knob']))
-        parts.append(geo.cylinder('tdisc', top + outward * 0.026, top + outward * 0.032, 0.0065, n=12, col=col, mat=mats['red']))
-        # reverse latch lever in front of the handle
-        parts.append(geo.box('trev', tuple(piv + up * (L - 0.035) + fr.V * -0.014), (0.012, 0.010, 0.040), col=col, mat=mats['knob'],
-                             bevel=0.003))
-        o = geo.join(parts, f'ck_thr_{i}')
-        geo.set_origin(o, piv)
-        out[o.name] = o
-    # --- speed brake (left margin slot) and flap lever (right margin slot)
-    for name, x, v_rest, L in (('ck_sb_lever', 0.158 + 0.011, 0.358, 0.22), ('ck_flap_lever', W - 0.158 - 0.011, 0.383, 0.226)):
-        top_pt = fr.p(x, v_rest, 0.0)
-        piv = top_pt - fr.N * (L - 0.06)
-        parts = [geo.cylinder('ls', piv, top_pt + fr.N * 0.05, 0.004, n=8, col=col, mat=mats['metal'])]
-        h = top_pt + fr.N * 0.062
-        if name == 'ck_sb_lever':
-            parts.append(geo.superellipsoid('lh', h, (0.012, 0.040, 0.030), n=(3, 4), seg=(12, 10), col=col, mat=mats['knob']))
-            parts.append(geo.superellipsoid('lhp', h + fr.N * 0.012, (0.014, 0.046, 0.010), n=(3, 4), seg=(12, 8), col=col,
-                                            mat=mats['knob']))
-        else:
-            parts.append(geo.superellipsoid('lh', h, (0.050, 0.016, 0.016), n=(4, 4), seg=(14, 8), col=col, mat=mats['knob']))
-            parts.append(geo.superellipsoid('lhk', h + fr.N * 0.012, (0.020, 0.024, 0.020), n=(3, 3), seg=(12, 8), col=col,
-                                            mat=mats['knob']))
-        o = geo.join(parts, name)
-        geo.set_origin(o, piv)
-        out[name] = o
-    # --- landing gear lever (centre panel, right of the SD): arm from a pivot behind the slot, wheel-shaped knob
+    """Thrust, speedbrake, flap and gear levers (cockpit_controls.py), each turning about its own origin."""
+    fr, W = ped_main['frame'], ped_main['w']
+    cw0 = 0.158
     cp = PANELS['mip_center']
-    frc = cp['frame']
-    rx = cp['w'] - 0.188
-    xs, vs = rx + 0.036, 0.263
-    piv = frc.p(xs, vs, -0.02)
-    ang = math.radians(32)
-    dirv = frc.N * math.cos(ang) - frc.V * math.sin(ang)       # rest = UP position
-    tip = piv + dirv * 0.056
-    parts = [geo.cylinder('ga', piv, tip, 0.0055, n=10, col=col, mat=mats['metal'])]
-    parts.append(geo.cylinder('gw', tip - frc.U * 0.010, tip + frc.U * 0.010, 0.017, n=24, col=col, mat=mats['knob_lt']))
-    parts.append(geo.cylinder('gwh', tip - frc.U * 0.011, tip + frc.U * 0.011, 0.007, n=12, col=col, mat=mats['knob']))
-    o = geo.join(parts, 'ck_gear_lever')
-    geo.set_origin(o, piv)
-    out['ck_gear_lever'] = o
-    return out
-
-
-DRUM = dict(R=0.16, depth=0.115, yc=0.133, half_w=0.055)
+    return CC.thrust_levers(fr, W / 2, col, mats) + CC.slot_levers(fr, W, cw0, W - cw0, col, mats) + [CC.gear_lever(cp['frame'], cp['w'], col, mats)]
 
 
 def drum(col, mats, ped_main):
-    """Thrust lever quadrant drum (cylinder segment about the lever pivot axis), textured from the 'quadrant' region,
-    with the pitch trim wheels on both sides."""
-    fr = ped_main['frame']
-    cx = ped_main['w'] / 2
-    R, depth, yc, hw = DRUM['R'], DRUM['depth'], DRUM['yc'], DRUM['half_w']
-    a_max = math.acos(depth / R)
+    """Thrust quadrant, textured from the 'quadrant' region, and the trim wheels beside it."""
+    fr, cx = ped_main['frame'], ped_main['w'] / 2
     a, x0, y0, w, h = REG['quadrant']
     acc = Acc()
-    na = 28
-    angs = np.linspace(-a_max, a_max, na)
-    rows = []
-    for t in angs:
-        v = yc + R * math.sin(t)
-        hgt = R * math.cos(t) - depth
-        rows.append((fr.p(cx - hw, v, hgt), fr.p(cx + hw, v, hgt)))
-    for i in range(na - 1):
-        (a0, a1), (b0, b1) = rows[i], rows[i + 1]
-        u0, u1 = x0 / CL.ATLAS, (x0 + w) / CL.ATLAS
-        v0 = 1 - (y0 + h * i / (na - 1)) / CL.ATLAS
-        v1 = 1 - (y0 + h * (i + 1) / (na - 1)) / CL.ATLAS
-        acc.poly([a0, b0, b1, a1], [(u0, v0), (u0, v1), (u1, v1), (u1, v0)], want=fr.N)
-    # side caps (circular segments)
-    su = swatch_uv('A', SW_PANEL)
-    for sx in (-hw, hw):
-        pts = [fr.p(cx + sx, yc + R * math.sin(t), R * math.cos(t) - depth) for t in angs]
-        acc.poly(pts, [su] * len(pts), want=fr.U * np.sign(sx))
-    dr = acc.build('ck_drum', col, mats['panelA'])
-    # pitch trim wheels: black discs with white index stripes
-    parts = []
-    for sgn in (-1, 1):
-        wc = fr.p(cx + sgn * 0.074, yc - 0.004, -0.058)
-        axis = fr.U
-        parts.append(geo.cylinder('tw', wc - axis * 0.014, wc + axis * 0.014, 0.125, n=56, col=col, mat=mats['rubber']))
-        parts.append(geo.cylinder('twh', wc - axis * 0.0145, wc + axis * 0.0145, 0.030, n=16, col=col, mat=mats['frame']))
-        for k in range(8):
-            t = -0.6 + k * 0.16
-            p = wc + (fr.N * math.cos(t) + fr.V * math.sin(t)) * 0.125
-            parts.append(geo.box('twm', tuple(p + fr.N * 0.0005), (0.029, 0.004, 0.004), col=col, mat=mats['white'],
-                                 rot=np.stack([fr.U, fr.V * math.cos(t) - fr.N * math.sin(t), fr.N * math.cos(t) + fr.V * math.sin(t)], 1)))
-    return dr, parts
+    CC.drum(fr, cx, acc, lambda x, r: ((x0 + 1 + (w - 2) * x) / CL.ATLAS, 1 - (y0 + 1 + (h - 2) * r) / CL.ATLAS))
+    return acc.build('ck_drum', col, mats['panelA']), CC.trim_wheels(fr, cx, col, mats)
+
+
+def live_windows(panels, col, mats):
+    """screen_fcu: the FCU window, both QNH windows and the lit bars of the FCU buttons, one mesh on one live page."""
+    acc = Acc()
+    for pn in panels:
+        fr = pn['frame']
+        for it in pn['items']:
+            if it['k'] != 'live':
+                continue
+            x, y, w, h, z = it['x'], it['y'], it['w'], it['h'], it.get('z', 0.0010)
+            u, v, du, dv = it['uv']
+            acc.poly([fr.p(x, y, z), fr.p(x, y + h, z), fr.p(x + w, y + h, z), fr.p(x + w, y, z)],
+                     [(u, 1 - v), (u, 1 - v - dv), (u + du, 1 - v - dv), (u + du, 1 - v)], want=fr.N)
+    return acc.build('screen_fcu', col, mats['screen'])
 
 
 # ================================================================================================ build
@@ -1127,7 +1071,8 @@ def build(col, mats_ext):
         base['B'].f.extend([tuple(i + off for i in fc) for fc in acc.f])
         base['B'].uv.extend(acc.uv)
     ped_main = PANELS['ped_main']
-    dr, trim_parts = drum(col, mats, ped_main)
+    dr, wheels = drum(col, mats, ped_main)
+    screens.append(live_windows(panels, col, mats))
     grp = {}
     grp['base'] = {a: base[a].build(f'ck_panelbase{a}', col, mats['panel' + a]) for a in 'AB'}
     grp['items'] = {a: items[a].build(f'ck_panelitems{a}', col, mats['panel' + a]) for a in 'AB'}
@@ -1148,7 +1093,7 @@ def build(col, mats_ext):
             extra.setdefault(mk, []).append(geo.box('sm', tuple(c), size, col=col, mat=mats[mk], rot=R, bevel=0.002))
     for mk, lst in extra.items():
         smalls.append(geo.join(lst, f'ck_small2_{mk}'))
-    smalls.append(geo.join(trim_parts, 'ck_trimwheels'))
+    smalls.append(wheels)
     trim = CT.Trim(Acc)
     CT.glazing(trim, lining_pts, LINING_OFF)
     CT.parked_blades(trim)
@@ -1156,17 +1101,21 @@ def build(col, mats_ext):
     for side in (-1, 1):
         CT.side_trim(trim, side)
     root['parkedWipers'] = True
+    # lever angles of the painted marks (degrees, positive = aft; the levers are modelled upright): the game sets the levers by them
+    root['thrustLever'] = [CL.tla_angle(CL.TLA[k]) for k in ('full', 'rev', 'idle', 'cl', 'mct', 'toga')]
+    root['flapLever'] = CL.lever_steps(CL.FLAP_LEVER)
+    root['speedbrakeLever'] = CL.lever_steps(CL.SB_LEVER)
     smalls.extend(trim.objects(col))
     # ---- shell and structures
     shell, reveals = lining(col, mats)
     fixed = [shell, reveals, glareshield(col, mats)]
     fixed += floor_and_bulkhead(col, mats)
     fixed += mip_structure(col, mats) + pedestal_body(col, mats) + overhead_body(col, mats) + console_body(col, mats)
-    fixed += windows(col, mats) + ceiling(col, mats)
+    fixed += windows(col, mats) + ceiling(col, mats) + CC.side_walls(col, mats, lining_pts, LINING_OFF)
     fixed += [tiller(-1, col, mats), tiller(1, col, mats)]
     seats = [seat(-1, col, mats), seat(1, col, mats)]
     anim = [sidestick(-1, col, mats), sidestick(1, col, mats)] + pedals(-1, col, mats) + pedals(1, col, mats)
-    anim += list(levers(col, mats, ped_main).values())
+    anim += levers(col, mats, ped_main)
     # merge static structure by material (few draw calls); visors stay separate (alpha blended)
     by_mat = {}
     visors = []

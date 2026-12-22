@@ -106,6 +106,29 @@ CONS_S0, CONS_S1 = 2.02, 3.00
 CONS_Z = -0.02
 STICK = dict(s=2.15, y=0.965)            # side-stick pivot on the console (mirrored for the captain)
 TILLER = dict(s=2.33, y=0.895)
+PEDAL = dict(s=1.61, z=FLOOR_Z + 0.17, dy=0.115, tilt=28)       # pad centres left / right of the seat's middle; tilt from the vertical
+
+# Thrust quadrant: a drum about the axis of the levers. Lever angles from the A320 AMM (76-11-00): 65 degrees of travel, reverse
+# stop -20, reverse idle -6, forward stop (idle) 0, CL 25, FLX/MCT 35, TO/GA 45. The panel's normal is lever angle QUAD['tla0'].
+QUAD = dict(R=0.165, depth=0.095, yc=0.145, half_w=0.070, tla0=10.0)
+QUAD['a_max'] = math.acos(QUAD['depth'] / QUAD['R'])
+TLA = dict(full=-20.0, rev=-6.0, idle=0.0, cl=25.0, mct=35.0, toga=45.0)
+
+
+def tla_angle(tla):
+    """Angle of a thrust lever from the panel normal in degrees, positive = aft."""
+    return QUAD['tla0'] - tla
+
+
+# Flap and speedbrake levers: pivots below the panel, slots with a mark every step (panel metres)
+FLAP_LEVER = dict(x=0.011, y0=0.312, step=0.038, n=5, rest=0.383, below=0.166)      # x: from the edge of the centre column
+SB_LEVER = dict(x=0.011, y0=0.312, step=0.064, n=3, rest=0.358, below=0.160)
+
+
+def lever_steps(lv):
+    """Lever angle at each mark, degrees, positive = aft."""
+    return [math.degrees(math.atan2(lv['y0'] + k * lv['step'] - lv['rest'], lv['below'])) for k in range(lv['n'])]
+
 
 
 def mip_point(v):
@@ -296,17 +319,9 @@ def panel_fcu():
     fr, H = gs_frame(-W / 2)
     p = Panel('fcu', fr, W, H, bg=(67, 79, 93))
     p.plate(0.002, 0.002, W - 0.004, H - 0.004)
-    # continuous LCD strip + labels above the windows
+    # one long window; digits and their labels are live (screen_fcu, src/avionics/airbus.js a320.fcu)
     p.rect(0.022, 0.012, W - 0.044, 0.020, (14, 12, 10))
-    for x, lab in ((0.040, 'SPD'), (0.078, 'MACH'), (0.118, 'HDG'), (0.146, 'TRK'), (0.166, 'LAT'), (0.212, 'ALT'),
-                   (0.244, 'LVL/CH'), (0.282, 'V/S'), (0.300, 'FPA')):
-        p.text(x, 0.008, lab, 0.0042)
-    p.lcd(0.026, 0.015, 0.052, 0.014, '---*', 'amber')
-    p.lcd(0.104, 0.015, 0.048, 0.014, '280', 'amber', label='HDG')
-    p.lcd(0.156, 0.015, 0.024, 0.014, 'HDG', 'amber')
-    p.lcd(0.184, 0.015, 0.018, 0.014, 'V/S', 'amber')
-    p.lcd(0.204, 0.015, 0.060, 0.014, '05000', 'amber')
-    p.lcd(0.268, 0.015, 0.042, 0.014, '-----', 'amber')
+    p.add('live', x=0.022, y=0.012, w=W - 0.044, h=0.020, uv=(0.0, 0.0, 1.0, 0.5))
     # big knobs
     for x in (0.058, 0.128, 0.226, 0.290):
         p.knob(x, 0.058, 0.0118, 'big', None, [])
@@ -321,10 +336,13 @@ def panel_fcu():
     # AP / A/THR / LOC / EXPED / APPR
     p.pbc(0.185 - 0.013, 0.060, w=0.020, h=0.013, lo=('AP1', 'white', False), bars=True)
     p.pbc(0.185 + 0.013, 0.060, w=0.020, h=0.013, lo=('AP2', 'white', False), bars=True)
-    p.pbc(0.185, 0.078, w=0.020, h=0.012, lo=('A/THR', 'white', True), bars=True)
+    p.pbc(0.185, 0.078, w=0.020, h=0.012, lo=('A/THR', 'white', False), bars=True)
     p.pbc(0.100, 0.078, w=0.020, h=0.012, lo=('LOC', 'white', False), bars=True)
     p.pbc(0.258, 0.078, w=0.020, h=0.012, lo=('EXPED', 'white', False), bars=True)
     p.pbc(0.310, 0.078, w=0.018, h=0.012, lo=('APPR', 'white', False), bars=True)
+    # the green bars of the buttons that the simulator drives
+    for k, (x, y) in enumerate(((0.172, 0.060), (0.198, 0.060), (0.185, 0.078), (0.100, 0.078), (0.310, 0.078))):
+        p.add('live', x=x - 0.0065, y=y - 0.0052, w=0.013, h=0.0034, z=0.0064, uv=(0.5 + k * 0.1, 0.5, 0.1, 0.25))
     return p.d
 
 
@@ -338,7 +356,8 @@ def panel_efis(side):
     m = (lambda x: x) if side < 0 else (lambda x: W - x)
     # QNH window + baro knob
     p.text(m(0.034), 0.009, 'QNH', 0.0038)
-    p.lcd(m(0.034) - 0.019, 0.013, 0.038, 0.013, '1013', 'amber')
+    p.rect(m(0.034) - 0.020, 0.012, 0.040, 0.015, (14, 12, 10))
+    p.add('live', x=m(0.034) - 0.019, y=0.013, w=0.038, h=0.013, uv=(0.0, 0.5, 0.25, 0.5))
     p.knob(m(0.034), 0.048, 0.0085, 'dual', None, [])
     p.text(m(0.034) - 0.015, 0.036, 'in Hg', 0.0030)
     p.text(m(0.034) + 0.015, 0.036, 'hPa', 0.0030)
@@ -582,12 +601,12 @@ def panel_ped_main():
     p.rect(cw1 - 0.036, 0.300, 0.036, H - 0.300, (80, 92, 106))
     p.add('slot', x=cw0 + 0.006, y=0.302, w=0.010, h=0.150)
     for k, lab in enumerate(('RET', '1/2', 'FULL')):
-        p.text(cw0 + 0.027, 0.312 + k * 0.064, lab, 0.0032)
+        p.text(cw0 + 0.027, SB_LEVER['y0'] + k * SB_LEVER['step'], lab, 0.0032)
     p.text(cw0 + 0.018, 0.466, 'SPEED', 0.0028)
     p.text(cw0 + 0.018, 0.472, 'BRAKE', 0.0028)
     p.add('slot', x=cw1 - 0.016, y=0.302, w=0.010, h=0.170)
     for k, lab in enumerate(('0', '1', '2', '3', 'FULL')):
-        p.text(cw1 - 0.027, 0.312 + k * 0.038, lab, 0.0034)
+        p.text(cw1 - 0.027, FLAP_LEVER['y0'] + k * FLAP_LEVER['step'], lab, 0.0034)
     p.text(cw1 - 0.018, 0.486, 'FLAPS', 0.0030)
     return p.d
 
@@ -877,7 +896,7 @@ def pack(panels, extra=None):
 # extra atlas regions: circuit-breaker panels (rear side walls), button/knob side colours
 CB_W, CB_H = 0.80, 0.66
 EXTRA = [('cb', 'B', int(CB_W * 900), int(CB_H * 900)), ('swatch', 'A', 64, 64), ('swatchB', 'B', 64, 64),
-         ('quadrant', 'A', 330, 900)]
+         ('quadrant', 'A', 420, 950)]
 
 
 def regions():

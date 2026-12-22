@@ -5,11 +5,12 @@ Lighting rig: daylight sky through the windows (fuselage skin, window glass hidd
     contact shadows are already painted by cockpit_tex.py) -> atlas colour x f(irradiance)
   * shell (lining, floor, bulkhead, glareshield, pedestal / overhead / console bodies, seats, window frames ...): new
     lightmap UVs ('bake', smart projection + packing), albedo and irradiance baked -> one 4096^2 colour texture
-f(E) = clamp((E / E_ref)^0.55, 0.28, 1.08): a normalised light factor, so the realtime lights (sky IBL + cockpit fill)
+f(E) = clamp((E / E_ref)^0.50, 0.32, 1.08): a normalised light factor, so the realtime lights (sky IBL + cockpit fill)
 still shade the result.  Results: build/bake/*.jpg (the GLB references them).
 """
 import math
 import os
+import time
 import numpy as np
 import bpy
 import geo
@@ -25,8 +26,11 @@ DENSITY = (('ck_seat', 1.7), ('ck_static_ck_glare', 1.3), ('ck_static_ck_bluegre
            ('ck_static_ck_carpet', 0.5))
 
 
+T0 = time.time()
+
+
 def _log(*a):
-    print('[bake]', *a, flush=True)
+    print(f'[bake {time.time() - T0:6.1f}s]', *a, flush=True)
 
 
 def srgb_to_lin(c):
@@ -178,7 +182,7 @@ def upsample(a, f):
 
 
 def light_factor(E, E_ref):
-    return np.clip(np.power(np.maximum(E, 0) / E_ref, 0.55), 0.28, 1.08)
+    return np.clip(np.power(np.maximum(E, 0) / E_ref, 0.50), 0.32, 1.08)
 
 
 def save_rgb(arr_srgb, path, quality=90):
@@ -242,6 +246,175 @@ def shell_uvs(objs):
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
+# ================================================================================================ faces nobody can see
+
+def eye_points():
+    """Where the camera can be in the cockpit view (src/ui/camera.js updateCockpit): the neck 10 cm behind the eyes, the head turned
+    up to 150 degrees and leaning over when it looks back, plus the sway of the head."""
+    from mathutils import Vector
+    e = Vector(CL.B(CL.EYE['s'] + 0.10, -CL.EYE['y'], CL.EYE['z']))
+    out = []
+    for yaw in (0, 45, -45, 95, -95, 150, -150):
+        for pitch in (0,) if abs(yaw) in (45, 150) else (0, -70, 40):
+            y, p = math.radians(yaw), math.radians(pitch)
+            lean = 0.11 * math.copysign(1, yaw) * min(max((abs(y) - 1.3) / 1.3, 0), 1)
+            out.append(e + 0.10 * Vector((-math.sin(y) * math.cos(p), math.cos(y) * math.cos(p), math.sin(p))) - Vector((lean, 0, 0)))
+    out += [out[0] + Vector(d) for d in ((0.05, 0, 0.04), (-0.05, 0, -0.04), (0, -0.05, 0.05), (0, 0.04, -0.04))]
+    return out
+
+
+def seen_faces(objs, blockers):
+    """{object: bool per face}: faces turned towards one of the eye points with a free line to it from any of the sample points. The
+    samples lie at most about 3 cm apart; large faces also stay when a neighbour is seen (a gap can be narrower than that)."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    verts, polys = [], []
+    for o in blockers:
+        k = len(verts)
+        verts.extend(o.matrix_world @ v.co for v in o.data.vertices)
+        polys.extend(tuple(k + i for i in f.vertices) for f in o.data.polygons)
+    tree = BVHTree.FromPolygons(verts, polys)
+    eyes = eye_points()
+    result = {}
+    for o in objs:
+        me, M = o.data, o.matrix_world
+        N = M.to_3x3()
+        co = [M @ v.co for v in me.vertices]
+        seen = np.zeros(len(me.polygons), bool)
+        large = np.zeros(len(me.polygons), bool)
+        for f in me.polygons:
+            n = (N @ f.normal).normalized()
+            pts = [co[i] for i in f.vertices]
+            c = sum(pts, Vector()) / len(pts)
+            size = max((p - c).length for p in pts)
+            large[f.index] = size > 0.03
+            samples = [c] + [c.lerp(p, 0.93) for p in pts]
+            if size > 0.012:
+                samples += [c.lerp((pts[i] + pts[i - 1]) / 2, 0.95) for i in range(len(pts))]
+            if size > 0.03:
+                m = min(int(size / 0.028) + 1, 14)
+                for i in range(len(pts)):
+                    a, b = pts[i - 1] - c, pts[i] - c
+                    samples += [c + a * (u / m) + b * (v / m) for u in range(1, m) for v in range(0, m - u + 1)]
+            for e in eyes:
+                if n.dot(e - c) <= 0 and size < 0.03:
+                    continue
+                for p in samples:
+                    w = e - p
+                    if n.dot(w) <= 0:
+                        continue
+                    d = w.length
+                    if tree.ray_cast(p + n * 0.0004, w / d, d)[0] is None:
+                        seen[f.index] = True
+                        break
+                if seen[f.index]:
+                    break
+        by_edge = {}
+        for f in me.polygons:
+            for k in f.edge_keys:
+                by_edge.setdefault(k, []).append(f.index)
+        near = seen.copy()
+        for ring in by_edge.values():
+            if any(seen[i] for i in ring):
+                for i in ring:
+                    near[i] |= large[i]
+        result[o] = near
+    return result
+
+
+def split_large(o, length):
+    """Cuts large faces down to about `length`, so that the hidden part of one can go. Narrow strips stay: they cost little."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    wide = lambda: [f for f in bm.faces if f.calc_area() > 0.6 * length ** 2]
+    if wide():
+        for _ in range(8):
+            faces = wide()
+            if not faces:
+                break
+            bmesh.ops.triangulate(bm, faces=faces)
+            edges = {max(f.edges, key=lambda e: e.calc_length()) for f in wide()}
+            bmesh.ops.subdivide_edges(bm, edges=list(edges), cuts=1, use_grid_fill=True)
+            bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+        bm.to_mesh(o.data)
+        o.data.update()
+    bm.free()
+
+
+def drop_faces(o, drop):
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.nonzero(drop)[0]], context='FACES')
+    bm.to_mesh(o.data)
+    bm.free()
+    o.data.update()
+
+
+def cull_unseen(grp):
+    """Removes what the pilot can never see. The renderer writes its own depth, so a face hidden behind another is still shaded in
+    full: this is what makes the deck cheaper. The removed shell faces stay for the bake as `unseen`, so that no light leaks in."""
+    solid = [o for o in shell_objects(grp) + list(grp['base'].values()) + list(grp['items'].values()) + grp['smalls'] if o is not None]
+    shell = shell_objects(grp)
+    todo = shell + [o for o in list(grp['items'].values()) + grp['smalls'] if o is not None and o.name != 'ck_trimwheels']
+    unseen, before, after = [], 0, 0
+    for o in todo:
+        before += geo.tri_count(o)
+        split_large(o, 0.12)
+    for o, keep in seen_faces(todo, solid).items():
+        if not keep.all():
+            if o in shell:
+                d = o.copy()
+                d.data = o.data.copy()
+                d.name = 'unseen_' + o.name
+                o.users_collection[0].objects.link(d)
+                drop_faces(d, keep)
+                unseen.append(d)
+            drop_faces(o, ~keep)
+        after += geo.tri_count(o)
+    grp['unseen'] = unseen
+    _log('faces nobody sees: triangles', before, '->', after)
+
+
+FLOOD = dict(s=2.595, x=-0.30, z=0.90)      # deckLighting() of src/aircraft/a320neo/model.js, by day
+
+
+def near_lamp(objs, res):
+    """Factor map (res x res) for the captain's seat. The realtime flood light stands in for the windows and hangs a hand's breadth
+    from the headrest, which it would burn out: takes the inverse square back within 0.75 m."""
+    lamp = np.array(CL.B(FLOOD['s'], FLOOD['x'], FLOOD['z']))
+    out = np.ones((res, res), np.float32)
+    for o in objs:
+        me = o.data
+        co = np.array([o.matrix_world @ v.co for v in me.vertices])
+        k = np.clip(((co - lamp) ** 2).sum(1) / 0.56, 0.12, 1).astype(np.float32)
+        me.calc_loop_triangles()
+        uv = np.empty(len(me.loops) * 2, np.float32)
+        me.uv_layers['bake'].data.foreach_get('uv', uv)
+        uv = uv.reshape(-1, 2) * res - 0.5
+        for tri in me.loop_triangles:
+            w = k[list(tri.vertices)]
+            if w.min() >= 1:
+                continue
+            (ax, ay), (bx, by), (cx, cy) = uv[list(tri.loops)]
+            det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+            if abs(det) < 1e-9:
+                continue
+            x0, x1 = max(int(min(ax, bx, cx)) - 4, 0), min(int(max(ax, bx, cx)) + 6, res)
+            y0, y1 = max(int(min(ay, by, cy)) - 4, 0), min(int(max(ay, by, cy)) + 6, res)
+            X, Y = np.meshgrid(np.arange(x0, x1), np.arange(y0, y1))
+            u = ((X - ax) * (cy - ay) - (cx - ax) * (Y - ay)) / det
+            v = ((bx - ax) * (Y - ay) - (X - ax) * (by - ay)) / det
+            pad = 2 * max(math.hypot(bx - ax, by - ay), math.hypot(cx - ax, cy - ay), math.hypot(cx - bx, cy - by)) / abs(det)
+            inside = (u > -pad) & (v > -pad) & (u + v < 1 + pad)      # (with the bake's margin around the island)
+            value = np.clip(w[0] + (w[1] - w[0]) * u + (w[2] - w[0]) * v, 0.12, 1)
+            view = out[y0:y1, x0:x1]
+            view[inside] = np.minimum(view[inside], value[inside])
+    return out
+
+
 # ================================================================================================ main entry
 
 def shell_objects(grp):
@@ -272,6 +445,8 @@ def bake(grp, samples=96):
     grp['shell'] = keep
     shell = keep
 
+    cull_unseen(grp)
+
     # ---------------------------------------------------------------- panels: irradiance on the atlas faces
     items = [o for o in list(grp['items'].values()) + grp['smalls'] + grp['anim'] if o is not None]
     for o in items:
@@ -293,16 +468,28 @@ def bake(grp, samples=96):
     mats = sorted({m for o in shell for m in o.data.materials if m}, key=lambda m: m.name)
     alb_im = new_image('shell_albedo', SHELL_RES)
     set_target(mats, alb_im)
+    # one joined copy stands in for the parts: Cycles prepares the whole scene again for every object it bakes
+    copies = []
+    for o in shell:
+        c = o.copy()
+        c.data = o.data.copy()
+        o.users_collection[0].objects.link(c)
+        o.hide_render = True
+        copies.append(c)
     _log('shell albedo', len(shell), 'objects', len(mats), 'materials')
+    whole = geo.join(copies, 'bake_shell')
     sc.cycles.samples = 4
-    do_bake(shell, 'alb', 'bake', margin=8)
+    do_bake([whole], 'alb', 'bake', margin=8)
     alb = pixels(alb_im)
     irr_im = new_image('shell_irr', IRR_RES)
     set_target(mats, irr_im)
     sc.cycles.samples = samples
     _log('shell irradiance')
-    do_bake(shell, 'irr', 'bake', margin=8)
+    do_bake([whole], 'irr', 'bake', margin=8)
     irr_s = pixels(irr_im)
+    bpy.data.objects.remove(whole, do_unlink=True)
+    for o in shell:
+        o.hide_render = False
     clear_targets()
 
     # ---------------------------------------------------------------- compose
@@ -316,7 +503,7 @@ def bake(grp, samples=96):
     grp['bake'] = dict(E_ref=E_ref)
     # shell texture
     f = light_factor(upsample(Es, SHELL_RES // IRR_RES), E_ref)
-    col = alb[..., :3] * f[..., None]
+    col = alb[..., :3] * (f * near_lamp([o for o in shell if o.name.startswith('ck_seat_capt')], SHELL_RES))[..., None]
     mask = alb[..., 3] > 0.5
     col[~mask] = 0.08
     save_rgb(lin_to_srgb(col), os.path.join(OUT, 'ck_shell.jpg'), 88)
@@ -337,6 +524,17 @@ def bake(grp, samples=96):
         save_rgb(pixels(em)[..., :3], os.path.join(OUT, f'ck_emit{a}.jpg'), 85)
     for o in hidden:
         o.hide_render = False
+    # the main panel's plate under the screens (only now: the irradiance needs the whole plate)
+    plates = [grp['base']['A']]
+    n = sum(map(geo.tri_count, plates))
+    for o in plates:
+        split_large(o, 0.032)
+    cover = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('screen_')]
+    for o, keep in seen_faces(plates, plates + cover + shell + [o for o in list(grp['items'].values()) + grp['smalls'] if o is not None]).items():
+        drop_faces(o, ~keep)
+    _log('panel plate: triangles', n, '->', sum(map(geo.tri_count, plates)))
+    for o in grp.pop('unseen'):
+        bpy.data.objects.remove(o, do_unlink=True)
     for o in lights:
         bpy.data.objects.remove(o, do_unlink=True)
     grp['baked'] = True
@@ -347,7 +545,7 @@ def bake(grp, samples=96):
 def moulded_controls(grp):
     """A single colour stream per hinge keeps the levers, grips and pedals
     independent without redrawing a whole part for every paint colour."""
-    polymer = geo.principled('ck_controls', color=(1, 1, 1), metallic=0.12, roughness=0.43)
+    polymer = geo.principled('ck_controls', color=(1, 1, 1), metallic=0.08, roughness=0.36)
     rubber = geo.principled('ck_grips', color=(1, 1, 1), roughness=0.66)
     for material in polymer, rubber:
         tree = material.node_tree
@@ -373,7 +571,7 @@ def moulded_controls(grp):
         paint = mesh.color_attributes.new(name='Paint', type='BYTE_COLOR', domain='CORNER')
         paint.data.foreach_set('color', np.repeat(palette[faces], counts, axis=0).ravel())
         mesh.materials.clear()
-        mesh.materials.append(rubber if obj.name.startswith(('ck_stick', 'ck_pedal', 'ck_trim')) else polymer)
+        mesh.materials.append(rubber if obj.name.startswith(('ck_stick', 'ck_pedal')) else polymer)
         mesh.update()
 
 
