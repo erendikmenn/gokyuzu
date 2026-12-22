@@ -378,25 +378,33 @@ def cull_unseen(grp):
     _log('faces nobody sees: triangles', before, '->', after)
 
 
+OVERHEAD_WARMTH = np.array((1.17, 1.03, 0.95), np.float32)
 FLOOD = dict(s=2.595, x=-0.30, z=0.90)      # deckLighting() of src/aircraft/a320neo/model.js, by day
 
 
-def near_lamp(objs, res):
-    """Factor map (res x res) for the captain's seat. The realtime flood light stands in for the windows and hangs a hand's breadth
-    from the headrest, which it would burn out: takes the inverse square back within 0.75 m."""
+def lamp_reach(shell, res):
+    """Factor map (res x res) for the shell texture. The realtime flood light stands in for the windows, but hangs a hand's breadth from
+    the captain's headrest, which it would burn out, and leaves the wall behind the seats in the dark: takes the inverse square
+    back within 0.75 m on that seat and lifts what lies aft of the seats."""
     lamp = np.array(CL.B(FLOOD['s'], FLOOD['x'], FLOOD['z']))
+    front = CL.B(0, 0, 0)[1]
     out = np.ones((res, res), np.float32)
-    for o in objs:
+    for o in shell:
         me = o.data
         co = np.array([o.matrix_world @ v.co for v in me.vertices])
-        k = np.clip(((co - lamp) ** 2).sum(1) / 0.56, 0.12, 1).astype(np.float32)
+        if o.name.startswith('ck_seat_capt'):
+            k = np.clip(((co - lamp) ** 2).sum(1) / 0.56, 0.12, 1)
+        elif not o.name.startswith('ck_seat'):
+            k = 1 + 2.2 * geo.smoothstep(3.2, 4.2, front - co[:, 1])
+        else:
+            continue
         me.calc_loop_triangles()
         uv = np.empty(len(me.loops) * 2, np.float32)
         me.uv_layers['bake'].data.foreach_get('uv', uv)
         uv = uv.reshape(-1, 2) * res - 0.5
         for tri in me.loop_triangles:
             w = k[list(tri.vertices)]
-            if w.min() >= 1:
+            if np.all(w == 1):
                 continue
             (ax, ay), (bx, by), (cx, cy) = uv[list(tri.loops)]
             det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
@@ -408,10 +416,10 @@ def near_lamp(objs, res):
             u = ((X - ax) * (cy - ay) - (cx - ax) * (Y - ay)) / det
             v = ((bx - ax) * (Y - ay) - (X - ax) * (by - ay)) / det
             pad = 2 * max(math.hypot(bx - ax, by - ay), math.hypot(cx - ax, cy - ay), math.hypot(cx - bx, cy - by)) / abs(det)
-            inside = (u > -pad) & (v > -pad) & (u + v < 1 + pad)      # (with the bake's margin around the island)
-            value = np.clip(w[0] + (w[1] - w[0]) * u + (w[2] - w[0]) * v, 0.12, 1)
+            value = np.clip(w[0] + (w[1] - w[0]) * u + (w[2] - w[0]) * v, w.min(), w.max())
             view = out[y0:y1, x0:x1]
-            view[inside] = np.minimum(view[inside], value[inside])
+            put = (u > -pad) & (v > -pad) & (u + v < 1 + pad) & (np.abs(value - 1) > np.abs(view - 1))      # (with a margin around the island)
+            view[put] = value[put]
     return out
 
 
@@ -503,7 +511,7 @@ def bake(grp, samples=96):
     grp['bake'] = dict(E_ref=E_ref)
     # shell texture
     f = light_factor(upsample(Es, SHELL_RES // IRR_RES), E_ref)
-    col = alb[..., :3] * (f * near_lamp([o for o in shell if o.name.startswith('ck_seat_capt')], SHELL_RES))[..., None]
+    col = alb[..., :3] * (f * lamp_reach(shell, SHELL_RES))[..., None]
     mask = alb[..., 3] > 0.5
     col[~mask] = 0.08
     save_rgb(lin_to_srgb(col), os.path.join(OUT, 'ck_shell.jpg'), 88)
@@ -519,6 +527,9 @@ def bake(grp, samples=96):
         fa = np.where(valid_a[a], fa, 0.85)
         _log('panel', a, 'E_ref', E_a)
         fa = upsample(fa, CL.ATLAS // PANEL_IRR_RES)
+        if a == 'B':            # the overhead looks down: the game's sky light reaches it off the ground and the sea, bluer than the same paint in front
+            _, x, y, w, h = CL.regions()['overhead']
+            lin[CL.ATLAS - y - h:CL.ATLAS - y, x:x + w] *= OVERHEAD_WARMTH
         save_rgb(lin_to_srgb(lin * fa[..., None]), os.path.join(OUT, f'ck_panel{a}.jpg'), 90)
         em = bpy.data.images.load(os.path.join(TEX, f'ck_emit{a}.png'), check_existing=True)
         save_rgb(pixels(em)[..., :3], os.path.join(OUT, f'ck_emit{a}.jpg'), 85)
