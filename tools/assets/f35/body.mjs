@@ -74,6 +74,12 @@ function under(z, s, t) {
   const x = w*Math.max(0,Math.cos(a)) ** curl(z), low = blend(y,base,Math.sin(a)**drop(z));
   return [s*(x+swell(z,low)*smooth((x/w-.4)/.5)),low,z];
 }
+/** Height of the fuselage underside. */
+export function belly(x, z) {
+  const [,w,y,,base] = section(body,z);
+  const a = Math.acos(Math.min(1,Math.abs(x)/w)**(1/curl(z)));
+  return blend(y,base,Math.sin(a)**drop(z));
+}
 const side = z => (z-nose)/14.65;
 
 // Texture position of a point on the flat belly: the fuselage in front of the

@@ -1,7 +1,7 @@
 import { tyre, aviator } from '../lib/airshow-trim.mjs';
 import { cut, door, level, well } from '../lib/airframe-bay.mjs';
 import { doorOutlines, plain } from './livery.mjs';
-import { eye, back } from './body.mjs';
+import { eye, back, belly } from './body.mjs';
 
 const black = '#191b22', nickel = '#90959b', fog = '#aab1b8', steel = '#444957';
 const tau = Math.PI * 2;
@@ -12,6 +12,7 @@ export function trim(a) {
   const G=.9, at0 = z => 5.24+(z-6.28)*.86;
   const ring = (r,z,t) => [Math.cos(t)*r*G,Math.sin(t)*r*G+.026,at0(z)];
   const mat = a.paint('titanium',{rough:.4,metal:.693});
+  sensor(a);
   const colors = ['#858381','#757578','#a09988','#787778','#9b9285','#85807e','#686a6b'];
   // Faceted, heat-tinted petals. Dark overlap, silver edges and a bronze
   // reflection just inside the lip help the silhouette at chase-camera size.
@@ -45,6 +46,28 @@ export function trim(a) {
     a.ellipsoid(null,'solid',nickel,xyz,[.073,.038,.092],{sides:14,rings:6});
     a.ellipsoid(null,'solid',id==='tail'?'#ece9e5':'#a9342b',xyz,[.048,.055,.059],{sides:14,rings:6});
   }
+}
+
+// The faceted window of the targeting sensor under the nose: dark coated panes in
+// a slim frame, an angular fairing behind.
+export function sensor(a) {
+  const mat='titanium', frame='#8f959b';
+  // Two rings of corners (starboard half mirrored): where it meets the belly, and its flat floor.
+  const top=[[0,-6.98],[.17,-6.80],[.225,-6.46],[.15,-6.12],[0,-6.0]], low=[[0,-6.80],[.105,-6.71],[.135,-6.47],[.085,-6.27],[0,-6.2]];
+  const roof=(x,z)=>belly(x,z)+.012, floor=-.625;
+  const T=top.map(([x,z])=>[x,roof(x,z),z]), L=low.map(([x,z])=>[x,floor+(z>-6.3?.03:0),z]);
+  const flip=(p,s)=>[p[0]*s,p[1],p[2]];
+  for (const s of [-1,1]) for (let i=0;i<4;i++) {
+    const quad=[T[i],T[i+1],L[i+1],L[i]].map(p=>flip(p,s));
+    const mid=quad.reduce((m,p)=>m.map((v,k)=>v+p[k]/4),[0,0,0]);
+    const pane=i<3, out=[s*.012,-.006,(mid[2]+6.5)*.02];
+    a.face(null,'solid',pane?frame:'#5b626b',quad,{reverse:s<0});
+    if (pane) a.face(null,mat,['#6a6a86','#74708c','#5c6a86'][i],quad.map(p=>p.map((v,k)=>v+(mid[k]-v)*.14+out[k]*.5)),{reverse:s<0});
+  }
+  const base=[...L,...L.slice(1,-1).reverse().map(p=>flip(p,-1))];
+  a.face(null,'solid',frame,base,{reverse:false});
+  const mid=[0,floor,-6.5];
+  a.face(null,mat,'#666a86',base.map(p=>p.map((v,k)=>v+(mid[k]-v)*.12-(k===1?.004:0))),{reverse:false});
 }
 
 // Floor, sloping rear bulkhead and the deck behind it, following the rails. Without
