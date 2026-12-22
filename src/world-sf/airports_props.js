@@ -148,6 +148,23 @@ function loadLibrary(ctx) {
 
 // ---------------------------------------------------------------- agent LODs (optional)
 const agentCache = new Map();
+/** Where the nose wheel of an aircraft model touches the ground: its contact_nose node, or, for a model exported without one, the
+ *  place its flight data gives (a helicopter without a nose wheel: under its origin). */
+export function noseContact(scene, spec) {
+  scene.updateMatrixWorld(true);
+  const contact = new THREE.Vector3(), v = new THREE.Vector3();
+  let found = false, minY = Infinity;
+  scene.traverse((o) => {
+    if (!/^contact_/.test(o.name)) return;
+    o.getWorldPosition(v);
+    minY = Math.min(minY, v.y);
+    if (/^contact_nose_?$/.test(o.name)) { contact.copy(v); found = true; }
+  });
+  if (found) return contact;
+  if (!isFinite(minY)) minY = new THREE.Box3().setFromObject(scene).min.y;
+  const nose = spec?.contacts?.find?.((c) => c.kind === 'nose');
+  return contact.set(0, minY, nose ? nose.position.z : 0);
+}
 function loadAgentLod(id, ctx) {
   if (!agentCache.has(id)) {
     agentCache.set(id, (async () => {
@@ -161,18 +178,7 @@ function loadAgentLod(id, ctx) {
         const url = new URL(rel, ROOT).href;
         // no HEAD probe (Chromium reports HEAD/range probes as aborted); a missing file rejects -> props LOD stays
         const gltf = await ctx.loader.loadGLTF(url);
-        const scene = gltf.scene;
-        scene.updateMatrixWorld(true);
-        const contact = new THREE.Vector3();
-        let found = false, minY = Infinity;
-        scene.traverse((o) => {
-          if (o.name === 'contact_nose') { o.getWorldPosition(contact); found = true; }
-          if (/^contact_/.test(o.name)) { const v = new THREE.Vector3(); o.getWorldPosition(v); minY = Math.min(minY, v.y); }
-        });
-        if (!found) {
-          if (!isFinite(minY)) { const b = new THREE.Box3().setFromObject(scene); minY = b.min.y; }
-          contact.set(0, minY, 0);
-        }
+        const scene = gltf.scene, contact = noseContact(scene, (await import(`../aircraft/${id}/spec.js`)).default);
         const textured = new Map();       // material -> [geo]   (maps / transparency kept as their own parts)
         const flat = [];                  // untextured opaque parts -> one vertex-coloured part
         let tris = 0, rough = 0, metal = 0, wsum = 0;
