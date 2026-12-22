@@ -1485,6 +1485,7 @@ function simulate(dt, t0) {
     state.refuel?.fly();   // the tanker, its boom and the contact, on the view's clock
     const rdt = state.warming ? 0 : dt;   // pre-warm frames place aircraft and camera without advancing their animations
     rig.update(rdt, vis);
+    rig.wash?.(state.paused || state.halted ? 0 : rdt, world, quality.deviceClass === 'phone');   // (the helicopter's dust and spray near the ground)
     checkDisplayTip(fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);
     updateSmoke(rig, fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);   // (the smoke ages with the sim clock)
     updateFlares(rig, fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);
