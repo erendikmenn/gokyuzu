@@ -151,9 +151,10 @@ for (const id of ['a320neo', 'b737']) {
   };
   assert.equal(await run('f16', 0, 1), 'gearLever@0.00 gearUnlock@0.01 gearDoor@0.20 gearLockDown@0.85', 'its doors stay open');
   assert.equal(await run('f16', 1, 0), 'gearLever@1.00 gearUnlock@0.99 gearLockUp@0.20 gearDoorShut@0.00');
-  // the shared rig of the KAAN and the F-35 stops the legs at 0.93 of the travel, the 737's main legs at 0.92, the F-4's at 0.92
-  assert.match(await run('kaan', 0, 1), /gearDoor@0\.17 gearLockDown@0\.93$/);
-  assert.match(await run('f35', 1, 0), /gearLockUp@0\.1[67] gearDoorShut@0\.00$/);
+  // KAAN: every door shuts over the legs again; F-35: the long doors above the wheels do. 737 and F-4: legs down at 0.92
+  assert.match(await run('kaan', 0, 1), /gearDoor@0\.15 gearLockDown@0\.85 gearDoorShut@1\.00$/);
+  assert.match(await run('f35', 0, 1), /gearDoor@0\.17 gearLockDown@0\.93 gearDoorShut@1\.00$/);
+  assert.match(await run('f35', 1, 0), /gearDoor@0\.90 gearLockUp@0\.1[67] gearDoorShut@0\.00$/);
   assert.match(await run('b737', 0, 1), /gearDoor@0\.18 gearLockDown@0\.92$/);
   assert.match(await run('f22', 0, 1), /gearDoor@0\.22 gearLockDown@0\.85$/);
   // NF-5: the legs stop at 0.85, its doors stand open from 0.80 downwards

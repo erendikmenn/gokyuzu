@@ -22,5 +22,5 @@ export default {
   ],
   shots: { ...FIGHTER_SHOTS, ...BOOM_SHOTS, abLightoff: 'kaan/ab_lightoff', abOut: 'kaan/ab_out' },
   alerts: { style: 'icaws', chime: 'f22/caution', apDisconnect: null, systems: [() => f22Icaws('f22')] },
-  mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, panel: false, gate: 0.9, gearSteps: { open: 0.17, lock: 0.93 } },
+  mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, panel: false, gate: 0.9, gearSteps: { open: 0.15, lock: 0.85, bay: 0.87, shut: true } },
 };
