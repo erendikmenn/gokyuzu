@@ -13,7 +13,8 @@ if (existsSync(file(own+'city/index.json'))) {
   const city = data(own+'city/index.json');
   const packs = data(own+'packs.json');
   const trees = data(own+'city/'+city.trees);
-  const totals = { ank: 0, izm: 0, ist: 0 };
+  const totals = { ank: 0, izm: 0, ist: 0, country: 0 };
+  const around = (x, z, u, v) => Math.hypot(x-u, z-v) < 45000;
   for (const level of city.levels) {
     const seen = new Set();
     for (const tile of level.tiles) {
@@ -25,8 +26,8 @@ if (existsSync(file(own+'city/index.json'))) {
       seen.add(key);
       const url = root+'city/'+level.dir+'/'+key+'.glb';
       assert.equal(statSync(file(url)).size, tile.bytes);
-      if (level.level === 0) totals[root !== own ? 'ist' : x > 0 ? 'ank' : 'izm'] += tile.buildings;
-      if (root === own && x > 0) assert.ok(tile.ground > 600, 'include plateau height in LOD requests');
+      if (level.level === 0) totals[root !== own ? 'ist' : around(x, z, 332000, 106000) ? 'ank' : around(x, z, -154000, 290000) ? 'izm' : 'country'] += tile.buildings;
+      if (root === own && around(x, z, 332000, 106000)) assert.ok(tile.ground > 600, 'include plateau height in LOD requests');
     }
   }
   assert.ok(totals.ank > 100000 && totals.izm > 200000 && totals.ist > 400000);

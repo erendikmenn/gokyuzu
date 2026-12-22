@@ -11,8 +11,10 @@ assert.equal(sites.size, pins.length);
 for (const p of old) assert.deepEqual(sites.get(p.id), p);
 
 const heights = { anitkabir: 35.55, atakule: 125, kocatepe: 91, saat_kulesi: 25, folkart: 200, mistral: 216, asansor: 59 };
+// Tower tops above the sea; main spans of 1550 m (KGM) and 2023 m (ÇOK A.Ş.). Drawn from their own ground heights: base 'absolute'.
+const bridges = { osmangazi: { top: 252, span: 1550 }, canakkale1915: { top: 334, span: 2023 } };
 const [east, north] = utm.fwd(28.974167, 41.025556);
-for (const id of Object.keys(heights)) {
+for (const id of Object.keys({ ...heights, ...bridges })) {
   const p = sites.get(id);
   const [x, y] = utm.fwd(p.lon, p.lat);
   assert.ok(Math.hypot(x-east-p.x, north-y-p.z) < .1, id+' is on the game grid');
@@ -24,7 +26,7 @@ if (existsSync(file(index))) {
   const base = data('assets/ist/landmarks/index.json').landmarks;
   const newer = data('assets/ist/landmarks/index_ty.json').landmarks;
   const shared = base.filter(m => !newer.some(t => t.replaces === m.id)).concat(newer);
-  assert.deepEqual(models.filter(m => !Object.hasOwn(heights, m.id)), shared);
+  assert.deepEqual(models.filter(m => !Object.hasOwn(heights, m.id) && !Object.hasOwn(bridges, m.id)), shared);
   assert.equal(new Set(models.map(m => m.id)).size, models.length);
   const totals = [0, 0, 0];
   for (const [id, height] of Object.entries(heights)) {
@@ -62,6 +64,21 @@ if (existsSync(file(index))) {
       totals[i] += m.tris[i];
     }
   }
+  for (const [id, { top, span }] of Object.entries(bridges)) {
+    const m = models.find(t => t.id === id), { x, z } = sites.get(id);
+    assert.deepEqual(m.origin, { x, z });
+    assert.equal(m.base, 'absolute');
+    assert.ok(Math.abs(m.bounds.max[1]-top) < 5, id+' tower top, got '+m.bounds.max[1]);
+    assert.ok(m.bounds.max[2]-m.bounds.min[2] > span*1.4, id+' has both side spans');
+    assert.ok(m.collision.length > 100 && m.lights.length > 50 && m.traffic.length);
+    assert.ok(m.tris[0] < 60000 && m.tris[1] < 12000 && m.tris[2] < 4000);
+    for (const l of m.lods) assert.equal(readFileSync(file(l.url)).subarray(0, 4).toString(), 'glTF');
+    for (const other of models) {   // never drawn in detail together with a city's own landmarks
+      if (other.id !== id && Object.hasOwn(heights, other.id)) {
+        assert.ok(Math.hypot(other.origin.x-x, other.origin.z-z) > 4*(m.lods[0].dist+other.lods[0].dist), id+' '+other.id);
+      }
+    }
+  }
   // Use the full near budget for either city's skyline plus the other
   // city's most distant models. Verify their high-detail ranges are disjoint.
   const ankara = ['anitkabir', 'atakule', 'kocatepe'];
@@ -79,5 +96,5 @@ if (existsSync(file(index))) {
     }
   }
   assert.ok(totals[2] < 5000, 'combined far models');
-  console.log('PASS', shared.length, 'shared sites,', Object.keys(heights).length, 'new, triangles by LOD', totals);
+  console.log('PASS', shared.length, 'shared sites,', Object.keys({ ...heights, ...bridges }).length, 'new, triangles by LOD', totals);
 }

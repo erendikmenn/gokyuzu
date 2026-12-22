@@ -252,7 +252,7 @@ Gökyüzü is made by **Mehmet Eren Dikmen** ([@erendikmenn](https://github.com/
 and the pipelines were written with AI coding assistants; the commits say so.
 
 - **Map data** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL);
-  **Overture Maps Foundation** (İstanbul buildings, ODbL, including Microsoft building footprints).
+  **Overture Maps Foundation** (İstanbul and Türkiye buildings, ODbL, including Microsoft building footprints).
 - **Copernicus DEM:** produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH
   2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - **Imagery:** contains modified Copernicus Sentinel data 2026.

@@ -290,6 +290,26 @@
       "z": 292292.48,
       "excludeRadius": 0,
       "kind": "building"
+    },
+    {
+      "id": "osmangazi",
+      "name": "Osmangazi Köprüsü",
+      "lon": 29.5158131,
+      "lat": 40.7547184,
+      "x": 46405.44,
+      "z": 28897.28,
+      "excludeRadius": 0,
+      "kind": "bridge"
+    },
+    {
+      "id": "canakkale1915",
+      "name": "1915 Çanakkale Köprüsü",
+      "lon": 26.6366522,
+      "lat": 40.3397458,
+      "x": -196831.96,
+      "z": 77941.14,
+      "excludeRadius": 0,
+      "kind": "bridge"
     }
   ]
 }

@@ -34,7 +34,7 @@ def merge_city():
             # is not an adequate datum when estimating distance from the camera.
             x = (row['minX']+row['maxX'])/2
             z = (row['minZ']+row['maxZ'])/2
-            if 'ground' not in row:
+            if 'ground' not in row:                  # towns/build.py writes its own, all over the country
                 row['ground'] = round(float(heights[round((z-Z0)/64), round((x-X0)/64)]))
         group['tiles'] = items + extra['tiles']
     own['obstacles']['tiles'] = sorted(set(own['obstacles']['tiles'] + old['obstacles']['tiles']))
@@ -82,8 +82,12 @@ def main():
                             pins='terrain/packs/pins/index.json')
     packs['airports'] = base['airports']
     packs['prewarm'] = '../ist/'+base['prewarm']
-    for key in ('atlasSmall', 'atlasTiny', 'trees'):
-        packs['city'][key] = base['city'][key]
+    packs['city']['trees'] = base['city']['trees']
+    # The façade atlas of this map has layers of its own: its phone and tablet sizes come from packs.mjs --maps tr --only atlas.
+    for key in ('atlasSmall', 'atlasTiny'):
+        small = read(OUT/packs['city'][key]/'atlas.json')
+        if [v['name'] for v in small['layers']] != [v['name'] for v in read(CITY/'atlas/atlas.json')['layers']]:
+            raise ValueError('Rebuild '+key+': its layers are not those of assets/tr/city/atlas')
     # A phone requests one thinned tile from either URL set. Retain both
     # source signatures, and verify that both have the same presets.
     inherited = base['city']['treesLow']
