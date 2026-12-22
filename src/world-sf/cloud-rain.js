@@ -80,7 +80,7 @@ void main() {
 }`;
 
 /** Two triangles over the frame, the far part first. Where the four rays around a pixel end at different grounds (a ridge), the rain behind the nearer one is laid only on what lies behind it. */
-function createRainComposite(view, air) {
+function createRainComposite(view, air, night) {
   return new THREE.ShaderMaterial({
     name: 'cloud-rain-composite', transparent: true, premultipliedAlpha: true, depthWrite: false, fog: true,
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uFar: { value: 1 }, uOwn: { value: 50 }, uInvProj: view.uInvProj, uCamRot: view.uCamRot, tLight: { value: null }, tFront: { value: null }, uScreen: { value: new THREE.Vector4() } },
@@ -88,7 +88,7 @@ function createRainComposite(view, air) {
       void main() { vec4 v = uInvProj * vec4(position.xy, 1.0, 1.0); vRay = uCamRot * (v.xyz / -v.z); vFar = position.z; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: /* glsl */`uniform sampler2D tLight, tFront; uniform float uOwn; uniform vec4 uScreen; varying vec3 vRay; flat varying float vFar;
       ${LOG_DEPTH_GLSL}
-      ${cloudAirGLSL()}
+      ${cloudAirGLSL(night)}
       ${TO_SCREEN_GLSL}
       void main() {
         ivec2 size = textureSize(tLight, 0), top = size - 1; vec2 q = gl_FragCoord.xy * uScreen.zw * vec2(size) - 0.5, f = fract(q); ivec2 b = ivec2(floor(q));
@@ -149,7 +149,7 @@ export function createCloudRain({ stage, field, march, volume, noise, env, terra
       uRainFlash: { value: night ? 0.42 : 0.8 }, uTint: { value: new THREE.Vector3(0.93, 1.0, 1.10).lerp(night ? new THREE.Vector3(0.98, 1.0, 1.04) : new THREE.Vector3(0.84, 1.0, 1.22), 1 - closed) }, uRainLight: { value: new THREE.Vector4(0.78 - 0.16 * (1 - closed), 0.74 - 0.14 * (1 - closed), 0.5, night ? 0 : 0.16) } },
   });
   const smooth = new THREE.RawShaderMaterial({ name: 'cloud-rain-smooth', glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: veil.vertexShader, fragmentShader: SMOOTH, uniforms: { tNow: { value: null }, tNowDepth: { value: null } } });
-  const composite = createRainComposite(view, 0.85 - 0.6 * closed); composite.uniforms.tLight.value = composite.uniforms.tFront.value = none;
+  const composite = createRainComposite(view, 0.85 - 0.6 * closed, night); composite.uniforms.tLight.value = composite.uniforms.tFront.value = none;
   const make = (w, h) => {
     const t = new THREE.WebGLRenderTarget(w, h, { count: 2, depthBuffer: false, type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
     t.textures[1].type = THREE.FloatType; return t;

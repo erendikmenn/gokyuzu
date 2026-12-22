@@ -77,8 +77,8 @@ uniform float uFrame, uPixel, uOwn, uReach, uFar, uTop; uniform bool uDepth; uni
 uniform vec3 uKeyDir; uniform vec3 uKey[8];   // the sun's (or the moon's) light at 0, 2, .. 14 km
 #ifdef NIGHT
 uniform vec3 uGlowC[3];   // the cities that light the air most: x, z, weight (night_sky.js)
-/** The light of the streets on the clouds over them. */
-vec3 cities(vec3 p) { float g = 0.0; for (int i = 0; i < 3; i++) { vec2 d = p.xz - uGlowC[i].xy; g += uGlowC[i].z * (0.75 * exp(-dot(d, d) / 1.6e8) + 0.25 * exp(-length(d) / 26000.0)); } return vec3(0.128, 0.074, 0.044) * g * exp(-max(p.y - 1500.0, 0.0) / 4500.0); }
+/** The light of the streets on the undersides of the clouds over them: warm there, and gone some kilometres on (a cloud at the horizon takes the haze's colour). */
+vec3 cities(vec3 p) { float g = 0.0; for (int i = 0; i < 3; i++) { vec2 d = p.xz - uGlowC[i].xy; g += uGlowC[i].z * (0.85 * exp(-dot(d, d) / 1.3e8) + 0.15 * exp(-length(d) / 15000.0)); } return vec3(0.092, 0.068, 0.053) * g * exp(-max(p.y - 1500.0, 0.0) / 2400.0); }
 #endif
 uniform vec3 uCirrus;   // altitude (m), optical depth straight up, how much of the sky
 uniform vec4 uPhase, uGain; uniform float uFill, uGrey;
@@ -96,7 +96,7 @@ vec3 boltLight(vec3 p, float fp, float dither, float open) {
     vec3 v = uBolt[i].xyz - p; float r = length(v), g = uBolt[i].w * 2.4 * exp(-r / 6000.0) / (1.0 + r * r / 1.8e6); if (g < 0.004) continue;
     v /= max(r, 1.0); int l = max(levelAt(p, 0.0), levelAt(p + v * min(r, 1500.0), 0.0));
     float od = 0.0, s = 40.0 + fp, u = s * (0.4 + 0.4 * dither), c, f, e;
-    for (int j = 0; j < 4 && u < r; j++) { vec3 q = p + v * u; vec4 n = bodyOf(q, l); if (n.x < 0.0) od += (j < 2 ? thickness(skin(q, n, j == 0 ? fp : 99.0, c, f, e), n, fp, e) : body(n)) * s; u += s * 0.5; s *= 2.4; u += s * 0.5; }
+    for (int j = 0; j < 4 && u < r; j++) { vec3 q = p + v * u; vec4 n = bodyOf(q, l); if (n.x < 0.0) od += (j < 1 ? thickness(skin(q, n, fp, c, f, e), n, fp, e) : body(n)) * s; u += s * 0.5; s *= 2.4; u += s * 0.5; }
     sum += open * (g * (0.75 * exp(-od * 0.30) + 0.25 * exp(-od * 0.04)) + uBolt[i].w * thin * open * (1.05 * exp(-r / 1150.0) + 0.05 * exp(-r / 4500.0)));
   }
   return uBoltTop * (1.0 - exp(-sum / uBoltTop)) * uBoltC;
@@ -236,15 +236,15 @@ void main() {
 }
 
 /** The triangle that lays a picture of clouds (or of rain) over the frame: haze, tone, and its own distance as depth. view: { uInvProj, uCamRot }; air: how much of the game's haze lies over it (it is the haze of a sunny day: under a sheet of cloud there is less light in it). */
-export function createComposite(view, name = 'cloud-composite', air = 1) {
+export function createComposite(view, night = false) {
   return new THREE.ShaderMaterial({
-    name, transparent: true, premultipliedAlpha: true, depthWrite: false, fog: true,
+    name: 'cloud-composite', transparent: true, premultipliedAlpha: true, depthWrite: false, fog: true,
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uFar: { value: 1 }, uOwn: { value: 50 }, uInvProj: view.uInvProj, uCamRot: view.uCamRot, tLight: { value: null }, tFront: { value: null }, uScreen: { value: new THREE.Vector4() } },
     vertexShader: /* glsl */`uniform mat4 uInvProj; uniform mat3 uCamRot; varying vec3 vRay;
       void main() { vec4 v = uInvProj * vec4(position.xy, 1.0, 1.0); vRay = uCamRot * (v.xyz / -v.z); gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: /* glsl */`uniform sampler2D tLight, tFront; uniform float uOwn; uniform vec4 uScreen; varying vec3 vRay;
       ${LOG_DEPTH_GLSL}
-      ${cloudAirGLSL()}
+      ${cloudAirGLSL(night)}
       ${TO_SCREEN_GLSL}
       void main() {
         vec2 uv = gl_FragCoord.xy * uScreen.zw; vec4 c = textureLod(tLight, uv, 0.0);
@@ -252,7 +252,9 @@ export function createComposite(view, name = 'cloud-composite', air = 1) {
         float w = textureLod(tFront, uv, 0.0).r;
         gl_FragDepth = metresToDepth(max(w, uOwn));
         vec3 col = c.rgb / c.a;
-        gl_FragColor = vec4(toScreen(${air === 1 ? 'cloudAir(col, vRay * w)' : `mix(col, cloudAir(col, vRay * w), ${air.toFixed(2)})`}) * c.a, c.a);
+        // (a grain of half a step of the canvas: in a dark cloud the eight bits show as rings)
+        float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+        gl_FragColor = vec4((toScreen(cloudAir(col, vRay * w)) + grain / 255.0) * c.a, c.a);
       }`,
   });
 }
@@ -282,7 +284,7 @@ export function createCloudMarch({ stage, volume, noise, env, storm = null }) {
   }, MARCH, { defines: { STEPS: 200, ...(night && su.uGlowC ? { NIGHT: 1 } : {}), ...(storm ? { STORM: 1 } : {}) } });
   const history = raw('cloud-history', { ...view, tNow: { value: null }, tNowDepth: { value: null }, tOld: { value: null }, uSize: { value: new THREE.Vector4() }, uNowSize: { value: new THREE.Vector4() }, uJitter: { value: new THREE.Vector2() },
     uWas: { value: new THREE.Matrix4() }, uCamWas: { value: new THREE.Vector3() }, uKeep: { value: 0.35 }, uFresh: { value: true } }, HISTORY);
-  const composite = createComposite(view);
+  const composite = createComposite(view, night);
 
   let now = null, old = null, next = null, was = null, frame = 0, skyH = -1e9;
   const vp = new THREE.Matrix4(), rotOnly = new THREE.Matrix4(), camWas = new THREE.Vector3();
