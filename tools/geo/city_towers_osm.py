@@ -365,7 +365,7 @@ def crown(w, main, z1, t):
             n = 6
             for q in range(n):     # a half-round glass vault in slices
                 e, d = r * math.sqrt(1 - ((q + .5) / n) ** 2), bb * .8
-                w.add(Polygon([(m[0] + u[0] * i * e + v[0] * k * d, m[1] + u[1] * i * e + v[1] * k * d) for i, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))]),
+                w.add(Polygon([(m[0] + u[0] * i * e + v[0] * k * d, m[1] + u[1] * i * e + v[1] * k * d) for i, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))]).intersection(main),
                       h - 13 + r * q / n, h - 13 + r * (q + 1) / n, 'glass_sky', (.8, .9, .95))
         return
     if main.area > 350:        # lift machinery and cooling plant behind a screen
