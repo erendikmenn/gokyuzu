@@ -45,8 +45,8 @@ Kırıkhan Samandağ Hilvan Halfeti Hasankeyf Eruh Pervari Şirvan Kozluk Sason 
 CYPRUS = '''Lefkoşa Girne Gazimağusa Güzelyurt İskele Lefke Lapta Geçitkale Dipkarpaz Değirmenlik Limasol Larnaka Baf Paralimni Poli'''.split()
 # summits: OSM spelling -> name on the chart; lowest zoom step
 PEAKS = {'Ağrı Dağı': 2, 'Uludoruk Dağı': 3, 'Süphan Dağı': 2, 'Kaçkar Dağı': 2, 'Erciyes Dağı': 2, 'Küçük Ağrı Dağı': 4, 'Hasan Dağı': 2,
-         'Demirkazık': 3, 'Medetsiz Dağı': 3, 'Tendürek Dağı': 3, 'Artos Dağı': 3, 'Mor Dağı': 4, 'Altıparmak Dağı': 4,
-         'Karçal Dağları': 4, 'Kösedağ': 4, 'Erek Dağı': 4, 'Uludağ': 2, 'Nemrut Dağı': 2, 'Palandöken Dağları': 3, 'Tahtalı Dağı': 3, 'Honaz Dağı': 3,
+         'Medetsiz Dağı': 3, 'Tendürek Dağı': 3, 'Artos Dağı': 3, 'Mor Dağı': 4, 'Altıparmak Dağı': 4,
+         'Karçal Dağları': 4, 'Kösedağ': 4, 'Erek Dağı': 4, 'Uludağ': 2, 'Nemrut Dağı': 2, 'Tahtalı Dağı': 3, 'Honaz Dağı': 3,
          'Spil Dağı': 3, 'Sandras Dağı': 4, 'Babadağ': 4, 'Karacadağ': 3, 'Ilgaz Dağı': 3, 'Kızlarsivrisi Dağı': 3, 'Gelincik Dağı': 4,
          'Bozdağ': 3, 'Selvili Tepe': 4}
 RANGES = {'Bolkar Dağları': 3, 'Munzur Dağları': 2, 'Nur Dağları': 3, 'Aladağlar': 3, 'Sultan Dağları': 3, 'Yıldız Dağları': 3,
@@ -58,7 +58,9 @@ SECOND = [('Nemrut Dağı', 'Adıyaman', 3)]         # (the one with the statues
 EXTRA = [('Küre Dağları', 33.2, 41.75, 'peak', 3), ('Köroğlu Dağları', 32.0, 40.5, 'peak', 3), ('Kaz Dağı', 26.863, 39.707, 'peak', 3),
          ('Beşparmak Dağları', 33.4, 35.29, 'peak', 3), ('Kapadokya', 34.83, 38.655, 'peak', 3), ('Pamukkale', 29.124, 37.922, 'peak', 3),
          ('Zigana Geçidi', 39.40, 40.64, 'peak', 4), ('Kop Geçidi', 40.51, 40.03, 'peak', 4), ('Gökçeada', 25.90, 40.17, 'city', 3),
-         ('Bozcaada', 26.03, 39.82, 'city', 3), ('Marmara Adası', 27.558, 40.587, 'city', 3), ('Karpaz', 34.13, 35.475, 'peak', 3), ('Karadağ 2.288 m', 33.1469, 37.3994, 'peak', 4), ('Trodos Dağları', 32.865, 34.937, 'peak', 3),
+         ('Bozcaada', 26.03, 39.82, 'city', 3), ('Marmara Adası', 27.558, 40.587, 'city', 3), ('Karpaz', 34.13, 35.475, 'peak', 3), ('Karadağ 2.288 m', 33.1469, 37.3994, 'peak', 4),
+         # (the survey has these two beside their summits; Palandöken's height: Erzurum Valiliği, Büyük Ejder Tepesi)
+         ('Demirkazık 3.756 m', 35.148, 37.806, 'peak', 3), ('Palandöken Dağları 3.176 m', 41.2294, 39.784, 'peak', 3), ('Trodos Dağları', 32.865, 34.937, 'peak', 3),
          ('Göreme', 34.830, 38.642, 'city', 4), ('Göcek', 28.942, 36.754, 'city', 4), ('Kalkan', 29.415, 36.265, 'city', 4)]
 SEAS = [('Karadeniz', 34.6, 42.6, 0), ('Karadeniz', 38.6, 41.7, 1), ('Karadeniz', 30.2, 41.75, 1), ('Akdeniz', 31.0, 35.7, 0), ('Akdeniz', 29.3, 36.0, 2),
         ('Ege Denizi', 25.9, 38.95, 0), ('Marmara Denizi', 28.18, 40.66, 1), ('Antalya Körfezi', 30.95, 36.62, 2),
@@ -199,6 +201,7 @@ def main():
     with_ne = neighbours()
     for code, name in COUNTRIES.items():
         zone(name, with_ne[code])
+    zone('Yunanistan', shapely.Point(local(29.585, 36.145)).buffer(4000))       # (Meis is too small for Natural Earth)
     zone('Nahçıvan', next(g for g in shapely.get_parts(with_ne['AZE']) if g.contains(shapely.Point(local(45.41, 39.21)))))
     areas = {title(t): project(wkb.loads(b)) for t, b in tr['areas'] if t.get('boundary') and t.get('admin_level') == '4'}
     for p in PROVINCES:
@@ -209,6 +212,9 @@ def main():
     zone('Güney Kıbrıs', cyp['Güney Kıbrıs'])
     zone('Kuzey Kıbrıs', cyp['Kuzey Kıbrıs'])
     land = rasterize(shapes, out_shape=(h, w), transform=tf, dtype='uint8')
+    # capes and islands outside the drawn coasts belong to the nearest country (up to 30 km)
+    far, near = nd.distance_transform_edt(land == 0, return_indices=True)
+    land = np.where(far*CELL < 30000, land[tuple(near)], land)
     # the sea with the cells along its shore; every other water without a name of its own is a lake
     coast, *_ = waters()
     sea = rasterize([(g, 1) for g in coast], out_shape=(h*4, w*4), transform=tf*Affine.scale(.25), dtype='uint8') == 0

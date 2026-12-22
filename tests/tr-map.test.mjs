@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { utm } from '../src/maps/tr.js';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { activeMap, isMapId, loadMap, mapHooks, mapOfId, pickMap, useMap } from '../src/maps/index.js';
 import { createRoute } from '../src/nav/route.js';
 import { loadRegionalTerrain } from './tr-data.mjs';
@@ -61,11 +61,18 @@ for (const [name, lon, lat] of [['Gölbaşı', 37.64, 37.78], ['Babadağ 1.969 m
   const [e, n] = utm.fwd(lon, lat), d = Math.min(...map.labels.filter(l => l.t === name).map(l => Math.hypot(l.x - (e - east), l.z - (north - n))));
   assert.ok(d < 6000, `${name}: ${Math.round(d / 1000)} km away`);
 }
+// a summit stands where the ground is high, and capes and islands off the drawn coasts have a country
+for (const [name, lon, lat, near] of [['Demirkazık 3.756 m', 35.148, 37.806, 1500], ['Palandöken Dağları 3.176 m', 41.229, 39.784, 1500]]) {
+  const [e, n] = utm.fwd(lon, lat), l = map.labels.find(l => l.t === name);
+  assert.ok(Math.hypot(l.x - (e - east), l.z - (north - n)) < near, name);
+}
+assert.match(named(29.59, 36.145), /Yunanistan/); assert.match(named(35.5, 33.89), /Lübnan/); assert.match(named(32.97, 34.59), /Güney Kıbrıs/);
 assert.match(named(45.41, 39.21), /Nahçıvan/); assert.match(named(45.35, 41.05), /Azerbaycan/);
 for (const w of ['WorldDEM-30 © DLR', 'WorldDEM-90 © DLR', 'SRTM', 'Natural Earth', 'World Magnetic Model', 'KKTC']) assert.ok(map.credits.some(([, s]) => s.includes(w)), w);
 assert.equal(activeMap().distance, map.distance);   // (the menu's list of destinations asks the active map)
 console.log('PASS Türkiye covers', map.cities.length, 'airfields and', spawns.length, 'distinct starts');
 
+if (!existsSync(new URL('../assets/tr/terrain/index.bin', import.meta.url))) { console.log('SKIP starts over the ground: no terrain'); process.exit(0); }
 const { tree, fly } = loadRegionalTerrain();
 const world = { terrain: { tree }, region: map.region, getGroundHeight: (x, z) => fly(x, z), getObstacleHeight: () => 0 };
 
