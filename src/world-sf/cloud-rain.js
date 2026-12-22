@@ -159,7 +159,7 @@ export function createCloudRain({ stage, field, march, volume, noise, env, terra
     map, veil, composite, enabled: true,
     get wet() { return wet; },
     /** Before the frame. all: the whole map at once (a start, a jump). */
-    update(cam, all) { if (field.rains) follow(cam, all ? n : 3); return field.rains && wet > 0 && api.enabled; },
+    update(cam, all) { if (field.rains) { follow(cam, all ? n : 3); if (at) map.uRainAt.value.w = 1; } return field.rains && wet > 0 && api.enabled; },
     render(camera, { depth, own }) {
       const w = Math.ceil(stage.width / 4), h = Math.ceil(stage.height / 4);
       if (!target || target.width !== w || target.height !== h) {
@@ -171,6 +171,8 @@ export function createCloudRain({ stage, field, march, volume, noise, env, terra
       smooth.uniforms.tNow.value = target.textures[0]; smooth.uniforms.tNowDepth.value = target.textures[1]; stage.pass(smooth, calm);
       c.tLight.value = calm.textures[0]; c.tFront.value = calm.textures[1]; c.uFar.value = camera.far; c.uOwn.value = own; c.uScreen.value.set(stage.width, stage.height, 1 / stage.width, 1 / stage.height);
     },
+    /** While the clouds are off nothing is wet; update() wets it again. */
+    dry() { map.uRainAt.value.w = 0; },
     /** Nothing falls: the triangle, if it is drawn at all, shows nothing. */
     clear() { composite.uniforms.tLight.value = composite.uniforms.tFront.value = none; },
     release() { for (const t of [target, calm]) if (t) t.dispose(); target = calm = null; api.clear(); },

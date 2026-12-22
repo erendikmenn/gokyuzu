@@ -108,6 +108,16 @@ export function wetPavements(airports, uniforms) {
   return () => airports.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'apt-lights' && !seen.has(o)) streaks(o); if (o.isMesh) for (const m of [].concat(o.material)) if (m && /^apt-/.test(m.name) && !seen.has(m)) { seen.add(m); if (/^apt-(runway|taxiway|apron|pad|blast|shoulder|paint)$/.test(m.name)) wet(m); } });
 }
 
+/** How far a point is inside a cloud, 0 .. 1 (its lobes left out). */
+export function insideAt(field, p) {
+  let most = 0;
+  for (const c of field.cells(p.x - 1, p.z - 1, p.x + 1, p.z + 1)) if (p.y > c.base - 100 && p.y < c.top + 400) for (const q of c.puffs) {
+    const dx = p.x - q.x, dz = p.z - q.z, a = (dx * q.c + dz * q.s) / q.rx, b = (p.y - q.y) / q.ry, c2 = (-dx * q.s + dz * q.c) / q.rz, r = Math.sqrt(a * a + b * b + c2 * c2);
+    if (p.y > q.base - 100) most = Math.max(most, Math.min(1, Math.max(0, (1.12 - r) / 0.24)));
+  }
+  return most;
+}
+
 /**
  * How much of the sunlight reaches a point, 0.02 .. 1, from the list of clouds: the way to the sun through each puff, no texture and no
  * reading back. Good to a tenth or so, which is all the light on one aircraft needs.

@@ -2,7 +2,7 @@
 // things of a frame are drawn around them.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { cloudsWanted } from '../src/world-sf/clouds-gate.js';
+import { cloudsWanted, raysOf } from '../src/world-sf/clouds-gate.js';
 import { installCloudStage } from '../src/world-sf/cloud-stage.js';
 import { classifyDevice } from '../src/core/gpu-device.js';
 import { resolveQuality } from '../src/core/quality.js';
@@ -21,6 +21,7 @@ for (const d of [...macs, win('NVIDIA GeForce RTX 4060')]) {
   assert.equal(want(d, 'high', 'hava=firtina', false), null, 'WebGPU / reversed depth: clear sky');
   for (const q of ['', 'hava=acik', 'hava=', 'hava=constructor', 'clouds=1']) assert.equal(want(d, 'ultra', q), null, q);
 }
+assert.deepEqual(['low', 'medium', 'high', 'ultra', undefined].map(raysOf), [0, 0, 3, 2, 0], 'a preset below high, also one that is chosen in flight: no clouds');
 assert.equal(want(macs[0], 'high', 'hava=parcali&tohum=abc').seed, 1);
 assert.equal(want(macs[0], 'high', 'hava=parcali&tohum=-12.7').seed, 12);
 const never = [

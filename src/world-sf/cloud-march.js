@@ -99,7 +99,7 @@ vec3 boltLight(vec3 p, float fp, float dither, float open) {
     for (int j = 0; j < 4 && u < r; j++) { vec3 q = p + v * u; vec4 n = bodyOf(q, l); if (n.x < 0.0) od += (j < 2 ? thickness(skin(q, n, j == 0 ? fp : 99.0, c, f, e), n, fp, e) : body(n)) * s; u += s * 0.5; s *= 2.4; u += s * 0.5; }
     sum += open * (g * (0.75 * exp(-od * 0.30) + 0.25 * exp(-od * 0.04)) + uBolt[i].w * thin * open * (1.05 * exp(-r / 1150.0) + 0.05 * exp(-r / 4500.0)));
   }
-  return 0.85 * (1.0 - exp(-sum / 0.85)) * uBoltC;
+  return uBoltTop * (1.0 - exp(-sum / uBoltTop)) * uBoltC;
 }
 #endif
 const float FLOOR = ${FLOOR.toFixed(1)}; const float R2 = ${(2 * ATMO.Rg).toExponential(6)};
@@ -137,14 +137,14 @@ ${MEET_GLSL}void main() {
     }
     float crease, fibre, soft, d = skin(p, m, fp, crease, fibre, soft);
     if (d > 0.0) { t += max(d * 0.85, least * 1.5); continue; }
-    float ds = max(least, 10.0 + min(-d, 260.0) * 0.2 + fp);
+    float ds = max(least, (10.0 + min(-d, 260.0) * 0.2) * (1.0 + 5.0 * m.z) + fp);   // (ice is thin: a long step crosses no more of it than a short one of the rest)
     if (fresh) { fresh = false; t += ds * dither; continue; }   // (every ray enters the cloud at another depth: else the steps show as contour lines)
     float k = thickness(d, m, fp, soft) * fibre;
     if (k > 1e-5) {
       int l = max(levelAt(p, 0.0), levelAt(p + uKeyDir * 2600.0, 0.0));   // (the steps must not run out of the volume: it wraps around)
       // towards the light: the near lobes step by step, then the bodies in longer steps, what lies kilometres away from the volume
       float od = 0.0, s = 16.0 + fp * 0.7, u = s * (0.35 + 0.5 * dither), c2, f2, s2;
-      int near = T > 0.35 ? 3 : 1;
+      int near = T > 0.35 && m.z < 0.4 ? 3 : 1;
       for (int j = 0; j < near; j++) { vec3 q = p + uKeyDir * u; vec4 n = bodyOf(q, l); if (n.x < 0.0) od += thickness(skin(q, n, j == 0 ? fp : 99.0, c2, f2, s2), n, fp, s2) * f2 * s; u += s * 0.5; s *= 2.1; u += s * 0.5; }
       for (int j = 0; j < 4; j++) { vec3 q = p + uKeyDir * u; vec4 n = bodyOf(q, l); od += body(n) * s; u += s * 0.5; s *= 1.5; u += s * 0.5; }
       vec3 q = p + uKeyDir * u; od += lightAt(q).x; vec4 here = lightAt(p);

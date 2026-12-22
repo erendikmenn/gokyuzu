@@ -32,7 +32,7 @@ export function createLightning({ field, reduced = () => false }) {
     // near storms strike more often than far ones: they are the ones one looks at
     let sum = 0; const w = storms.map((s) => 1 / (0.35 + s.d / 14000)); for (const v of w) sum += v;
     let pick = rnd() * sum, i = 0; while (i < w.length - 1 && (pick -= w[i]) > 0) i++;
-    const { c } = storms[i], soft = reduced(), ground = rnd() < 0.36, off = c.r * (ground ? 0.55 : 0.5), a = rnd() * 2 - 1, b = rnd() * 2 - 1;
+    const { c } = storms[i], soft = reduced(), ground = rnd() < 0.36, off = c.r * (ground ? 0.42 : 0.5), a = rnd() * 2 - 1, b = rnd() * 2 - 1;
     const x = c.x + a * off, z = c.z + b * off, y = ground ? c.base + 250 : mix(c.base + 1500, c.top - 2200, rnd()), strokes = [0];
     if (!soft) for (let k = 0, m = rnd() < 0.3 ? 0 : rnd() < 0.55 ? 1 : 2; k < m; k++) strokes.push(strokes[strokes.length - 1] + 0.09 + 0.14 * rnd());
     const dx = x - cam.x, dy = (ground ? c.base * 0.5 : y) - cam.y, dz = z - cam.z, far = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -62,25 +62,28 @@ export function createLightning({ field, reduced = () => false }) {
 }
 
 /**
- * The path of a stroke from the cloud's base to the ground: points { x, y, z, w } (w: width 0 .. 1), in runs; the first is the channel, the
+ * The path of a stroke out of the cloud to the ground, whose height groundAt(x, z) gives: points { x, y, z, w } (w: width 0 .. 1), in runs; the first is the channel, the
  * others its branches, which end in the air. Halving with a shift that shrinks with the length gives the crooked look of the real thing.
  */
-export function boltPath(e, groundY, seed = 1) {
+export function boltPath(e, groundAt, seed = 1) {
   let i = 0; const rnd = () => hash(e.id, i++, 811, seed), runs = [];
   const line = (a, b, bend, depth, w, up = 0.35) => {
     let p = [a, b];
     for (let k = 0; k < depth; k++) { const q = [p[0]]; for (let j = 1; j < p.length; j++) { const u = p[j - 1], v = p[j], l = Math.sqrt((u.x - v.x) ** 2 + (u.y - v.y) ** 2 + (u.z - v.z) ** 2) * bend; q.push({ x: (u.x + v.x) / 2 + (rnd() - 0.5) * l, y: (u.y + v.y) / 2 + (rnd() - 0.5) * l * up, z: (u.z + v.z) / 2 + (rnd() - 0.5) * l }, v); } p = q; }
     return p.map((q, j) => ({ ...q, w: w * (runs.length ? 1 - 0.8 * j / (p.length - 1) : 1) }));
   };
-  const top = { x: e.x, y: e.base + 350, z: e.z }, foot = { x: e.x + (rnd() - 0.5) * 900, y: groundY - 5, z: e.z + (rnd() - 0.5) * 900 };
+  // (it begins well inside the cloud, so that it comes out of the base wherever that hangs)
+  const top = { x: e.x, y: e.base + 900, z: e.z }, foot = { x: e.x + (rnd() - 0.5) * 900, y: 0, z: e.z + (rnd() - 0.5) * 900 }, groundY = groundAt(foot.x, foot.z); foot.y = groundY - 5;
   runs.push(line(top, foot, 0.42, 6, 1));
   for (let k = 0, m = 3 + Math.floor(rnd() * 4); k < m; k++) {
     const from = runs[0][Math.floor((0.12 + 0.62 * rnd()) * (runs[0].length - 1))], fall = (from.y - groundY) * (0.25 + 0.4 * rnd()), a = (rnd() - 0.5) * 2.2, b = (rnd() - 0.5) * 2.2;
     runs.push(line(from, { x: from.x + a * fall, y: from.y - fall, z: from.z + b * fall }, 0.45, 4, 0.45));
   }
-  for (let k = 0, a = rnd() * 6.283; k < 2; k++, a += 2 + 2 * rnd()) {   // and some that crawl along under the cloud for kilometres
-    const l = 1500 + 2600 * rnd(), arm = line({ x: top.x, y: e.base + 60, z: top.z }, { x: top.x + Math.cos(a) * l, y: e.base - 150 - 350 * rnd(), z: top.z + Math.sin(a) * l }, 0.5, 5, 0.42, 0.6), from = arm[10 + Math.floor(rnd() * 12)];
-    runs.push(arm, line(from, { x: from.x + Math.cos(a + 0.7) * l * 0.35, y: from.y - 60 - 260 * rnd(), z: from.z + Math.sin(a + 0.7) * l * 0.35 }, 0.5, 4, 0.25, 0.6));
+  // and some that crawl along under the cloud for kilometres: they leave the channel right below the base, and nothing of them climbs back into it
+  const out = Math.max(1, runs[0].findIndex((p) => p.y < e.base - 90)), under = (run) => run.map((p, j) => (j ? { ...p, y: Math.min(p.y, e.base - 90) } : p));
+  for (let k = 0, a = rnd() * 6.283; k < 2; k++, a += 2 + 2 * rnd()) {
+    const l = 1500 + 2600 * rnd(), start = runs[0][Math.min(out + k * 2, runs[0].length - 1)], arm = under(line(start, { x: start.x + Math.cos(a) * l, y: e.base - 200 - 350 * rnd(), z: start.z + Math.sin(a) * l }, 0.5, 5, 0.42, 0.3)), from = arm[10 + Math.floor(rnd() * 12)];
+    runs.push(arm, under(line(from, { x: from.x + Math.cos(a + 0.7) * l * 0.35, y: from.y - 60 - 260 * rnd(), z: from.z + Math.sin(a + 0.7) * l * 0.35 }, 0.5, 4, 0.25, 0.3)));
   }
   return runs;
 }

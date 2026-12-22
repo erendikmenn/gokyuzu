@@ -31,9 +31,12 @@ assert.ok(soft.light.every((v, i) => !i || Math.abs(v - soft.light[i - 1]) < 0.0
 
 const none = createLightning({ field: createCloudField({ kind: 'parcali', seed: 1 }) }); for (let t = 0; t < 200; t += 0.1) assert.equal(none.step(t, { x: 0, y: 0, z: 0 }), null);
 
-const e = run(2, { seconds: 300 }).events.find((x) => x.ground), runs = boltPath(e, 40), channel = runs[0];
+const e = run(2, { seconds: 300 }).events.find((x) => x.ground), hill = (x, z) => 40 + 0.5 * (x - e.x) + 0.3 * (z - e.z), runs = boltPath(e, () => 40), channel = runs[0], onHill = boltPath(e, hill)[0].at(-1);
+assert.ok(Math.abs(onHill.y - (hill(onHill.x, onHill.z) - 5)) < 1e-6 && Math.hypot(onHill.x - e.x, onHill.z - e.z) > 5, 'it ends on the ground where it ends, not on that under its beginning');
 assert.ok(runs.length >= 4 && channel[0].y > e.base && Math.abs(channel.at(-1).y - 35) < 1e-9 && channel.length === 65);
 assert.ok(runs.slice(1).every((r) => r.at(-1).y > 40 && r.at(-1).w < r[0].w) && channel.every((p) => Number.isFinite(p.x + p.y + p.z)));
-assert.deepEqual(boltPath(e, 40), runs); assert.ok(runs.reduce((n, r) => n + r.length - 1, 0) <= 320, 'all of it fits the buffer of cloud-storm.js');
+assert.deepEqual(boltPath(e, () => 40), runs); assert.ok(runs.reduce((n, r) => n + r.length - 1, 0) <= 320, 'all of it fits the buffer of cloud-storm.js');
 assert.ok([runs.at(-4), runs.at(-2)].every((r) => r.every((p) => p.y < e.base + 1200 && p.y > e.base - 1600) && Math.hypot(r.at(-1).x - r[0].x, r.at(-1).z - r[0].z) > 1400), 'two arms crawl along under the cloud');
+assert.ok(channel[0].y >= e.base + 800 && runs.slice(-4).every((r) => r.slice(1).every((p) => p.y <= e.base - 90)), 'the channel begins inside the cloud, its arms never go back into it');
+const on = (p, r) => r.some((q) => q.x === p.x && q.y === p.y && q.z === p.z); assert.ok(runs.slice(1).every((r) => runs.some((o) => o !== r && on(r[0], o))), 'no loose piece: every branch begins on another');
 console.log('PASS lightning: three flashes a second at most, a soft glow with reduced motion, thunder by distance, channels to the ground');

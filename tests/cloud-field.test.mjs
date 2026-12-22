@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { RECIPES, TOP, createCloudField, clearPlaces, hash } from '../src/world-sf/cloud-field.js';
 import { cityLights } from '../src/world-sf/night_sky.js';
 import { LEVELS, SLICES, FLOOR, STEP_UP, createCloudVolume } from '../src/world-sf/cloud-volume.js';
-import { sunAt, shadeGround, shadeStanding, wetPavements } from '../src/world-sf/cloud-ground.js';
+import { sunAt, insideAt, shadeGround, shadeStanding, wetPavements } from '../src/world-sf/cloud-ground.js';
 import { createTerrainMaterial, createTerrainShared, terrainMaterialState } from '../src/world-sf/terrain-material.js';
 
 // ---- the same weather everywhere ----
@@ -90,6 +90,7 @@ for (const kind of ['yagmur', 'firtina']) {
 const sun = new THREE.Vector3(0.2, 0.95, 0.2).normalize(), storm = field.cells(-60000, -60000, 60000, 60000).find((c) => c.kind === 'storm');
 assert.ok(sunAt(field, { x: storm.x, y: storm.base - 300, z: storm.z }, sun) < 0.3, 'dark under a storm');
 assert.equal(sunAt(field, { x: storm.x, y: 12800, z: storm.z }, sun), 1, 'full sun above everything');
+assert.ok(insideAt(field, { x: storm.x, y: storm.base + 2500, z: storm.z }) === 1 && insideAt(field, { x: storm.x, y: storm.base - 400, z: storm.z }) === 0 && insideAt(field, { x: storm.x, y: 12800, z: storm.z }) === 0, 'in the storm, under it, over it');
 for (const kind of ['kapali', 'yagmur']) { const f = createCloudField({ kind, seed: 2 }); assert.ok(sunAt(f, { x: 0, y: 500, z: 0 }, sun) < 0.4 && sunAt(f, { x: 0, y: 12800, z: 0 }, sun) === 1, `${kind}: little sun under a sheet, all of it above`); }
 
 // ---- the terrain's shader: the hook adds the shade, and without clouds the text and the program key are what they were ----

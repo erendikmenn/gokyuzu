@@ -6,15 +6,17 @@ import { createLightning, boltPath } from './lightning.js';
 
 /** GLSL: stormLight(p, near) -> the light of a discharge that reaches p through the air; near: m^2 over which it has halved. */
 export const STORM_GLSL = /* glsl */`
-uniform vec4 uBolt[2]; uniform vec3 uBoltC;   // x, y, z, how bright 0 .. 1
+uniform vec4 uBolt[2]; uniform vec3 uBoltC; uniform float uBoltTop;   // x, y, z, how bright 0 .. 1; colour; no point gets more light than this
 vec3 stormLight(vec3 p, float near) {
   if (uBolt[0].w <= 0.0) return vec3(0.0);
   float s = 0.0; for (int i = 0; i < 2; i++) { vec3 d = p - uBolt[i].xyz; float r2 = dot(d, d); s += uBolt[i].w * exp(-sqrt(r2) / 5200.0) / (1.0 + r2 / near); }
-  return min(s, 0.85) * uBoltC;
+  return min(s, uBoltTop) * uBoltC;
 }
 `;
+/** The most light at a point: seen from outside, a storm is a part of the picture; to an eye in the cloud it is all of it, and there the flash is a dull glow. */
+export const BRIGHTEST = { outside: 0.85, inside: 0.2 };
 /** The uniforms every shader with STORM_GLSL shares. */
-export const stormUniforms = (night) => ({ uBolt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uBoltC: { value: night ? new THREE.Vector3(0.95, 1.02, 1.42) : new THREE.Vector3(1.25, 1.35, 1.75) } });
+export const stormUniforms = (night) => ({ uBolt: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uBoltTop: { value: BRIGHTEST.outside }, uBoltC: { value: night ? new THREE.Vector3(0.95, 1.02, 1.42) : new THREE.Vector3(1.25, 1.35, 1.75) } });
 
 const PIECES = 320;
 /** The channel: every piece of it a bar with round ends, worked out in pixels: a white core at least a pixel wide and the air that glows round it. */
@@ -65,10 +67,10 @@ function createBolt(front) {
 }
 
 /**
- * @param {{scene, field, uniforms, night: boolean, groundAt: (x: number, z: number) => number, onStrike?: (e) => void, onThunder?: (s) => void}} o
+ * @param {{scene, field, uniforms, night: boolean, groundAt: (x: number, z: number) => number, insideAt?: (p) => number, onStrike?: (e) => void, onThunder?: (s) => void}} o
  * update(dt, cam, size): once a frame, before anything of it is drawn; dt 0 while the game is paused. Returns the light (0 .. 1) at the camera.
  */
-export function createStorm({ scene, field, uniforms, groundAt, onStrike, onThunder, front }) {
+export function createStorm({ scene, field, uniforms, groundAt, insideAt = () => 0, onStrike, onThunder, front }) {
   const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null, lightning = createLightning({ field, reduced: () => !!still && still.matches });
   const bolt = createBolt(front), [one, two] = uniforms.uBolt.value; let t = 0, shown = 0, seen = 0;
   scene.add(bolt.mesh);
@@ -81,10 +83,11 @@ export function createStorm({ scene, field, uniforms, groundAt, onStrike, onThun
       if (onThunder) for (const s of lightning.heard(t)) onThunder(s);
       if (!e || e.light < 0.004) { one.w = two.w = 0; bolt.mesh.visible = false; return 0; }
       const dx = e.x - cam.x, dy = e.y - cam.y, dz = e.z - cam.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), near = 0.3 + 0.7 * Math.min(1, d / 5000);
+      uniforms.uBoltTop.value = BRIGHTEST.outside + (BRIGHTEST.inside - BRIGHTEST.outside) * insideAt(cam);
       one.set(e.x, e.y, e.z, e.light * near);
       if (e.ground) two.set(e.x, e.base * 0.45, e.z, e.light * near * 0.45); else { const X = e.x2 - cam.x, Y = e.y2 - cam.y, Z = e.z2 - cam.z; two.set(e.x2, e.y2, e.z2, e.light * 0.8 * (0.3 + 0.7 * Math.min(1, Math.sqrt(X * X + Y * Y + Z * Z) / 5000))); }
       if (e.ground && !e.soft && e.light > 0.12) {
-        if (shown !== e.id) { shown = e.id; bolt.set(boltPath(e, groundAt(e.x, e.z), field.seed)); }
+        if (shown !== e.id) { shown = e.id; bolt.set(boltPath(e, groundAt, field.seed)); }
         bolt.material.uniforms.uView.value.set(width, height); bolt.material.uniforms.uLight.value = Math.min(1, e.light * 1.2); bolt.mesh.visible = true;
       } else bolt.mesh.visible = false;
       return e.light * near / (1 + d * d / 6e7);
