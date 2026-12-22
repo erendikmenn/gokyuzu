@@ -30,6 +30,8 @@ for (const id of FIGHTERS) {
     const r = await flyCase(id, name), what = `${id} ${name}`;
     healthy(r, what); held(r, what, alt, spd);
     assert.ok(r.sbMax > 0.5 && r.sbCount === 1 && r.sbFlips <= 3, `${what}: speedbrake works without hunting (${r.sbCount}×, ${r.sbFlips} reversals)`);
+    // (it comes down no faster than its brakes allow: `vsMax` in its spec.js; before that it ran 21 kt too fast)
+    if (id === 'kaan' && name === 'drop') assert.ok(Math.max(...r.trace.map((s) => s.ias)) / KT < 350 + 13, `${what}: keeps its speed`);
   }
   const nav = await flyCase(id, 'both', { nav: true });
   healthy(nav, `${id} NAV`); held(nav, `${id} NAV`, 230, 215);
@@ -43,7 +45,7 @@ for (const id of FIGHTERS) {
   assert.ok(!manual.apOff && !manual.crash);
   held(manual, `${id} A/THR off`, 150);
   assert.equal(manual.sbTime, 0, `${id}: no speedbrake against the pilot's thrust`);
-  // … and with the lever back at idle the speedbrake holds the speed on the way down (the F-22 and KAAN gain 33 kt with
+  // … and with the lever back at idle the speedbrake holds the speed on the way down (the F-22 gains 33 kt with
   // it fully out: the height comes first, only the aircraft's limits would slow the descent)
   const idle = await flyCase(id, 'idle');
   assert.ok(!idle.apOff && !idle.crash && idle.tAlt != null && idle.tAlt < 135 && idle.stuck === 0, `${id} idle: down`);

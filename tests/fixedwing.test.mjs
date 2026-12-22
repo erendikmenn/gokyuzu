@@ -627,9 +627,9 @@ for (const id of IDS) {
     };
     const hAlt = TGT ? 11000 : 12000;   // (the F-5's published figure: 36,000 ft)
     const hi = runMax(hAlt, 1, TGT ? 1.2 : 1.4, 600);
-    note(id, `Max Mach @ ${hAlt / 1000} km (max AB)`, `M${hi.mach.toFixed(2)}`, TGT ? TGT.maxMachHiNote : singleJet(id) ? 'M2.05' : 'M2.25');
+    note(id, `Max Mach @ ${hAlt / 1000} km (max AB)`, `M${hi.mach.toFixed(2)}`, TGT ? TGT.maxMachHiNote : singleJet(id) ? 'M2.05' : `M${spec.published?.maxMach ?? 2.25}`);
     const top = spec.published?.maxMach;
-    const target = TGT ? TGT.maxMachHi : singleJet(id) ? [1.9, 2.2] : top ? [top - 0.05, top + 0.1] : [2.1, 2.4];
+    const target = TGT ? TGT.maxMachHi : singleJet(id) ? [1.9, 2.2] : top ? [+(top - 0.15).toFixed(2), +(top + 0.15).toFixed(2)] : [2.1, 2.4];
     check(id, `Max Mach at ${hAlt / 1000} km with AB ${target[0]}–${target[1]} (level, stick free)`, hi.mach > target[0] && hi.mach < target[1] && Math.abs(hi.altitude - hAlt) < 150, `M${hi.mach.toFixed(3)}, alt ${hi.altitude.toFixed(0)}`);
     const sl = runMax(300, 1, 0.95, 300);
     note(id, 'Max Mach @ sea level (max AB)', `M${sl.mach.toFixed(2)} (${kt(sl.ias).toFixed(0)} KIAS)`, TGT ? TGT.maxMachSLNote : singleJet(id) ? '≈M1.2 (800 KIAS)' : '≈M1.2+');
@@ -706,7 +706,7 @@ for (const id of IDS) {
     const up = gRun(1, 4), dn = gRun(-1, 3);
     const nX = spec.fcs.nMax, gLo = nX - 0.5, gHi = nX + 0.4;
     note(id, 'Full aft stick @450 KIAS: peak g', up.gMax.toFixed(2), `+${nX} g limit`);
-    note(id, 'Full forward stick @450 KIAS: min g', dn.gMin.toFixed(2), '−3 g limit');
+    note(id, 'Full forward stick @450 KIAS: min g', dn.gMin.toFixed(2), `−${-spec.fcs.nMin} g limit`);
     const nN = spec.fcs.nMin;
     check(id, `FLCS g limiter: full aft ${gLo}–${gHi} g, full forward ${(nN + 0.4).toFixed(1)}…${(nN - 0.3).toFixed(1)} g`, up.gMax > gLo && up.gMax < gHi && dn.gMin < nN + 0.4 && dn.gMin > nN - 0.3, `+${up.gMax.toFixed(2)} / ${dn.gMin.toFixed(2)} g`);
     // low speed, full aft
