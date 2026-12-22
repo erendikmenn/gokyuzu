@@ -118,6 +118,14 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   }
   console.log(`solid on the way home and on the stand: hit ${hits.join(' and ')} left of the middle`);
 }
+{ // ---- the operator is on screen as the boom goes in: his shot closes in and is not started over
+  const g = await game(), { r, camera } = g; await g.call();
+  while (r.trip.way.stage !== 'contact' || r.trip.range > 9) g.frame();
+  r.toggleFilm(); g.frame(); assert.ok(r.filming && camera.fov === 64, `opens at ${camera.fov}`);
+  let before = camera.fov, n = 0;
+  while (r.trip.unit.boom.stage !== 'contact' || n++ < 360) { g.frame(); assert.ok(camera.fov <= before && before - camera.fov < 0.3, `${before} to ${camera.fov}`); before = camera.fov; }
+  assert.equal(camera.fov, 51); r.toggleFilm(); g.frame(); assert.ok(!r.filming);
+}
 { // ---- no receptacle, no refuelling
   const g = await game('nf5'); g.r.toggle(); await new Promise((ok) => setTimeout(ok, 20));
   assert.ok(!g.r.active && /yuva/i.test(g.said.at(-1)), g.said.at(-1)); console.log(g.said.at(-1));
