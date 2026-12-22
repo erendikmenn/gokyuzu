@@ -606,25 +606,66 @@ def wing():
 
 
 def htail():
+    """Tailplane sheet: u = (|y| - 0.6) / 6; upper surface in the upper half, lower below, the leading edges meeting in the middle."""
     W, H = 2048, 2048
-    img = Image.new('RGB', (W, H), GREY_WING)
-    d = ImageDraw.Draw(img)
-    # u = (|y| - 0.6) / 6.0 ; v: upper 0.5 + 0.5 * (s - 31.6)/5.6, lower 0.5 * (1 - (s-31.6)/5.6)
-    def P(y, s, upper):
-        u = (y - 0.6) / 6.0
-        vv = (s - 31.6) / 5.6
-        v = 0.5 + 0.5 * vv if upper else 0.5 * (1 - vv)
-        return (u * W, (1 - v) * H)
-    ys = np.linspace(0.7, 6.3, 60)
-    le = 32.11 + 0.7235 * (ys - 1.35)
-    te = 35.70 + 0.22 * (ys - 1.34)
+    P = lambda y, s, up: ((y - 0.6) / 6.0, 0.5 - 0.5 * (s - 31.6) / 5.6 if up else 0.5 + 0.5 * (s - 31.6) / 5.6)
+    le = lambda y: 32.11 + 0.7235 * (y - 1.35)
+    te = lambda y: 35.70 + 0.22 * (y - 1.34)
+    at = lambda y, x: le(y) + x * (te(y) - le(y))
+    hinge = lambda y: at(y, float(np.interp(y, [1.35, 6.225], [0.70, 0.62])))
+    big = np.asarray(Image.fromarray((noise(H // 8, W // 8, 22, seed=9) * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC), dtype=np.float32) / 255
+    base = np.empty((H, W, 3), np.float32)
+    base[:H // 2], base[H // 2:] = (190, 194, 197), (197, 200, 202)
+    base *= (0.96 + 0.07 * big)[..., None]
+    o = Overlay(Image.fromarray(base.clip(0, 255).astype(np.uint8)), P)
+    seam, soft = (92, 96, 102), (126, 130, 136)
+    ys = np.linspace(0.8, 6.2, 50)
     for up in (True, False):
-        band = [P(y, s - 0.02, up) for y, s in zip(ys, le)] + [P(y, s, up) for y, s in zip(ys[::-1], (le + 0.07 * (te - le))[::-1])]
-        d.polygon(band, fill=(202, 205, 209))
-        hinge = [P(y, s, up) for y, s in zip(ys, le + np.interp(ys, [1.35, 6.225], [0.70, 0.62]) * (te - le))]
-        d.line(hinge, fill=(125, 128, 134), width=4)
-    arr = np.asarray(img, dtype=np.float32) * (0.975 + 0.05 * noise(H, W, 150, seed=9)[..., None])
-    save_jpg(Image.fromarray(arr.clip(0, 255).astype(np.uint8)), 'htail_color.jpg', q=88)
+        o.poly([(y, le(y) - 0.03, up) for y in ys] + [(y, at(y, 0.075), up) for y in ys[::-1]], (194, 196, 198))     # bare leading edge
+        o.line([(y, at(y, 0.075), up) for y in ys], seam, 1.4, 170)
+        for x in (0.20, 0.47):
+            o.line([(y, at(y, x), up) for y in ys], seam, 1.2, 130)
+            o.dots([(y, at(y, x) + d, up) for y in np.arange(1.5, 6.1, 0.05) for d in (-0.025, 0.025)], soft, 0.7, 90)
+        o.line([(y, hinge(y), up) for y in ys], (40, 42, 46), 3.0, 220)
+        for y in (1.47, 6.03):
+            o.line([(y, hinge(y), up), (y, te(y), up)], (40, 42, 46), 2.4, 210)
+        for y in np.arange(1.75, 6.0, 0.42):
+            o.dots([(y, s, up) for s in np.arange(at(y, 0.09), hinge(y) - 0.03, 0.06)], soft, 0.7, 70)
+            o.dots([(y, s, up) for s in np.arange(hinge(y) + 0.05, te(y) - 0.03, 0.07)], soft, 0.7, 60)
+        for y in (2.3, 3.6, 4.9):                                     # hinge brackets of the elevator
+            o.poly([(y - 0.05, hinge(y) - 0.16, up), (y + 0.05, hinge(y) - 0.16, up), (y + 0.05, hinge(y), up), (y - 0.05, hinge(y), up)], None, seam, 1.3, 170)
+        for y in (2.0, 2.9):
+            o.poly([(a, b, up) for a, b in ring(y, at(y, 0.33), 0.11, 0.07, n=24, k=5)], None, seam, 1.3, 160)
+    arr = o.flat()
+    arr[-24:, :24] = (18, 18, 19)                                     # empennage.BLACK_TEXEL
+    save_jpg(Image.fromarray(arr.clip(0, 255).astype(np.uint8)), 'htail_color.jpg', q=89)
+
+
+def tail_detail():
+    """Joints, hinge line and rivets over the painted fin; the same in every livery."""
+    import empennage_layout as EL
+    o = Overlay('tail_color.jpg', lambda s, z, right: ((0.39 * (1 - (s - 27.8) / 9.4)) if right else (0.40 + 0.39 * (s - 27.8) / 9.4), 1 - (z - 1.4) / 7.0))
+    ink, dot = (12, 10, 12), (20, 16, 18)
+    for r in (True, False):
+        zz = np.linspace(2.40, 8.02, 30)
+        o.line([(EL.fin_hinge(z), z, r) for z in zz], ink, 4.0, 190)
+        for z in (2.40, 8.02):
+            o.line([(EL.fin_hinge(z), z, r), (EL.fin_te(z), z, r)], ink, 3.0, 190)
+        for f in (0.10, 0.42):                                        # leading edge joint, front spar
+            q = [(EL.fin_le(z) + f * (EL.fin_te(z) - EL.fin_le(z)), z, r) for z in np.linspace(3.4, 7.8, 30)]
+            o.line(q, ink, 1.8, 90)
+        o.line([(EL.fin_le(7.72) + 0.02, 7.72, r), (EL.fin_hinge(7.72), 7.72, r)], ink, 1.8, 110)
+        for z in np.arange(2.75, 7.7, 0.45):
+            le, h, te = EL.fin_le(z), EL.fin_hinge(z), EL.fin_te(z)
+            if z > 3.3:
+                o.dots([(s, z, r) for s in np.arange(le + 0.12 * (te - le), h - 0.05, 0.07)], dot, 1.0, 70)
+            o.dots([(s, z, r) for s in np.arange(h + 0.08, te - 0.05, 0.08)], dot, 1.0, 60)
+        for z in (3.2, 4.7, 6.2, 7.4):                                # rudder hinge fairings
+            h = EL.fin_hinge(z)
+            o.poly([(h - 0.20, z - 0.05, r), (h, z - 0.05, r), (h, z + 0.05, r), (h - 0.20, z + 0.05, r)], None, ink, 1.6, 120)
+        for s, z, a, b in ((33.0, 2.75, 0.28, 0.17), (32.2, 2.65, 0.20, 0.14), (33.4, 4.0, 0.16, 0.12)):
+            o.poly([(x, y, r) for x, y in ring(s, z, a, b, n=28, k=5)], None, ink, 1.6, 120)
+    o.save(q=90)
 
 
 # ================================================================================================ tail (fin + sharklets)
@@ -921,7 +962,7 @@ def with_detail(paint, detail):
     return run
 
 
-ALL = dict(fuselage=fuselage, wing=wing, htail=htail, tail=tail, nacelle=with_detail(nacelle, nacelle_detail), liner=liner,
+ALL = dict(fuselage=fuselage, wing=wing, htail=htail, tail=with_detail(tail, tail_detail), nacelle=with_detail(nacelle, nacelle_detail), liner=liner,
            spinner=spinner, tire=tire, belly=belly, lod=lod_textures)
 
 if __name__ == '__main__':

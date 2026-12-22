@@ -33,9 +33,10 @@ const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const approach = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
 
-// ---- motion tables (A320: ailerons ±25°, elevator +30/-17°, rudder ±30°, spoilers 50°, flaps 40°, slats 27°)
-const AIL_UP = 25 * D, AIL_DN = 25 * D, ELEV_UP = 30 * D, ELEV_DN = 17 * D, RUD = 30 * D;
+// ---- motion tables (A320: ailerons ±25°, elevator +30/-17°, rudder ±25°, ground spoilers 50°, speedbrake 40° / 20° on panel 2, flaps 40°, slats 27°)
+const AIL_UP = 25 * D, AIL_DN = 25 * D, ELEV_UP = 30 * D, ELEV_DN = 17 * D, RUD = 25 * D;
 const SPOILER_MAX = 50 * D, SPEEDBRAKE_MAX = 40 * D, ROLL_SPOILER = 35 * D;
+const THS_UP = 13.5 * D, THS_DN = 4 * D;    // trimmable stabilizer, nose up / nose down (A320 FCOM)
 const FLAP_MAX = 40 * D, SLAT_MAX = 27 * D;
 // Fowler travel aft / down (m) at full flaps: the nose stays under the edge of the wing, a slot without a view to the ground
 const FLAP_TRAVEL = { 1: [0.40, 0.10], 2: [0.36, 0.08] };
@@ -114,10 +115,10 @@ export function createRig(gltfScene) {
   const byName = new Map();
   gltfScene.traverse((o) => { if (o.name && !byName.has(o.name)) byName.set(o.name, o); });
   singlePassFlatGlass(gltfScene);
-  // static parts by material (../merge-static.js): wings, fin and wing roots, tailplanes, the two engines' nacelle parts —
-  // 21 meshes drawn as 10: 11 fewer draw calls per frame and per shadow cascade; ?acmerge=0 keeps them separate (A/B)
+  // static parts by material (../merge-static.js): wings, fin and wing roots, the two engines' nacelle parts —
+  // 19 meshes drawn as 9: 10 fewer draw calls per frame and per shadow cascade; ?acmerge=0 keeps them separate (A/B)
   const merged = typeof location !== 'undefined' && new URLSearchParams(location.search).get('acmerge') === '0' ? null
-    : mergeStatic(gltfScene, ['wing_L', 'wing_R', 'fin', 'htail_L', 'htail_R', 'nacelle_1', 'nacelle_2']);
+    : mergeStatic(gltfScene, ['wing_L', 'wing_R', 'fin', 'nacelle_1', 'nacelle_2']);
   const N = (n) => byName.get(n) || null;
   const localPos = (n) => { const o = N(n); const v = new THREE.Vector3(); if (o) o.getWorldPosition(v); return object.worldToLocal(v); };
 
@@ -138,7 +139,8 @@ export function createRig(gltfScene) {
     if (dx || dy || dz || h.moved) { h.o.position.set(h.p0.x + dx, h.p0.y + dy, h.p0.z + dz); h.moved = !!(dx || dy || dz); }
   }
   const ail = { L: hinge('ctl_aileron_L', X), R: hinge('ctl_aileron_R', X) };
-  const elev = { L: hinge('ctl_elevator_L', X), R: hinge('ctl_elevator_R', X) };
+  const elev = { L: hinge('ctl_elevator_L', X), R: hinge('ctl_elevator_R', X) }, stabilizer = hinge('htail', X);
+  const stabAngle = (trim) => Math.max(trim * (trim > 0 ? THS_UP : 0.5 * ELEV_DN), -THS_DN);   // trim units: full elevator = 1 (fixedwing.js)
   const rudder = hinge('ctl_rudder', Y);
   const flaps = [];
   for (const s of ['L', 'R']) for (const i of [1, 2]) { const h = hinge(`ctl_flap_${s}_${i}`, X); if (h) { h.idx = i; flaps.push(h); } }
@@ -423,6 +425,7 @@ export function createRig(gltfScene) {
     // --- primary controls (small actuator lag)
     st.ail = approach(st.ail, v.aileron || 0, 18, dt);
     st.elev = approach(st.elev, v.elevator || 0, 18, dt);
+    setHinge(stabilizer, -stabAngle(v.trim || 0));       // (nose up: the tailplane's leading edge goes down)
     st.rud = approach(st.rud, v.rudder || 0, 14, dt);
     const a = st.ail;
     setHinge(ail.R, a > 0 ? -a * AIL_UP : -a * AIL_DN);
@@ -446,8 +449,8 @@ export function createRig(gltfScene) {
     const ground = clamp01(v.spoilers || 0), sb = clamp01(v.speedbrake || 0);
     for (let k = 0; k < spoilers.length; k++) {
       const h = spoilers[k];
-      // A320: speedbrake uses spoilers 2-4 (VisualState.speedbrake is a fraction of full spoiler travel)
-      let ang = Math.max(ground * SPOILER_MAX, h.idx >= 2 && h.idx <= 4 ? sb * SPOILER_MAX : 0);
+      // A320: speedbrake uses spoilers 2-4 (VisualState.speedbrake: 1 = lever full)
+      let ang = Math.max(ground * SPOILER_MAX, h.idx > 1 && h.idx < 5 ? sb * SPEEDBRAKE_MAX * (h.idx === 2 ? 0.5 : 1) : 0);
       const roll = h.side === 'R' ? a : -a;
       if (h.idx > 1 && roll > 0.1) ang = Math.max(ang, (roll - 0.1) / 0.9 * ROLL_SPOILER);
       st.spoil[k] = approach(st.spoil[k], ang, 8, dt);

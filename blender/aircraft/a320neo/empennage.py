@@ -103,7 +103,7 @@ def build_ht(col, mats):
     for y in ys:
         fr = ht_frame(y)
         secs.append(ht_section(fr, 0.0, fr['xh']))
-    stab = geo.grid_mesh('htail_R', np.array(secs), closed=True, col=col, mat=mats['htail'], cap0=True, cap1=True)
+    stab = geo.grid_mesh('htail_R', np.array(secs), closed=True, col=col, mat=mats['htail'], cap0=True, cap1=True, sharp_cols=geo.corners(secs[0]))
     ht_uv(stab)
     # elevator
     ye = np.linspace(1.45, 6.05, geo.NS(12, 4))
@@ -112,7 +112,7 @@ def build_ht(col, mats):
         fr = ht_frame(y)
         secs.append(ht_section(fr, fr['xh'] + 0.004, 1.0, nose_front=True))
     elev = geo.grid_mesh('ctl_elevator_R', np.array(secs), closed=True, col=col, mat=mats['htail'], cap0=True,
-                         cap1=True, sharp_cols=(0,))
+                         cap1=True, sharp_cols=(0, *geo.corners(secs[0])))
     ht_uv(elev)
     fa, fb = ht_frame(ye[0]), ht_frame(ye[-1])
     p0, p1 = ht_pt(fa, fa['xh'], 0.0), ht_pt(fb, fb['xh'], 0.0)
@@ -203,13 +203,13 @@ def build_fin(col, mats):
     upper = [fin_section(fin_frame(z), 0.0, fin_frame(z)['xh']) for z in np.r_[2.38, zs[zs > 2.38]]]
     a = geo.grid_mesh('fin_a', np.array(lower), closed=True, col=col, mat=mats['tail'], cap0=True, cap1=True,
                       sharp_cols=(0,))
-    b = geo.grid_mesh('fin_b', np.array(upper), closed=True, col=col, mat=mats['tail'], cap0=False, cap1=True)
+    b = geo.grid_mesh('fin_b', np.array(upper), closed=True, col=col, mat=mats['tail'], cap0=False, cap1=True, sharp_cols=geo.corners(upper[0]))
     fin = geo.join([a, b], 'fin')
     fin_uv(fin)
-    zr = np.linspace(2.42, 8.02, geo.NS(16, 5))
+    zr = np.linspace(2.388, 8.02, geo.NS(16, 5))
     rsecs = [fin_section(fin_frame(z), fin_frame(z)['xh'] + 0.004, 1.0, nose_front=True) for z in zr]
     rud = geo.grid_mesh('ctl_rudder', np.array(rsecs), closed=True, col=col, mat=mats['tail'], cap0=True, cap1=True,
-                        sharp_cols=(0,))
+                        sharp_cols=(0, *geo.corners(rsecs[0])))
     fin_uv(rud)
     p0 = np.array([0.0, geo.S_CG - fin_hinge(zr[0]), zr[0]])
     p1 = np.array([0.0, geo.S_CG - fin_hinge(zr[-1]), zr[-1]])
@@ -224,13 +224,31 @@ def build_fin(col, mats):
     return fin, rud
 
 
+THS_PIVOT = (34.75, 0.95)        # station and height of the axis the trimmable stabilizer turns about (estimate: two thirds of the root chord)
+BLACK_TEXEL = (0.004, 0.004)     # corner of the tailplane sheet: the static dischargers
+
+
+def wicks(points, back, col, mat):
+    """Static dischargers: thin rods trailing from the points along `back`."""
+    b = np.asarray(back, float)
+    return [geo.flat_uv(geo.cylinder('wick', p - b * 0.02, p + b * 0.13, 0.0045, n=3, col=col, mat=mat), BLACK_TEXEL) for p in points]
+
+
 def build(col, mats):
     stab_R, elev_R = build_ht(col, mats)
+    if geo.DETAIL > 0.6:
+        tips = [ht_pt(ht_frame(y), 1.0, 0.0) for y in (3.4, 4.2, 4.9, 5.4, 5.8)]
+        elev_R = geo.join([elev_R] + wicks(tips, (0, -1, 0), col, mats['htail']), elev_R.name)
     import wing as WG
     stab_L = WG.mirror_with_pivot(stab_R, 'htail_L')
     elev_L = WG.mirror_with_pivot(elev_R, 'ctl_elevator_L')
-    ht_uv(stab_L)
-    ht_uv(elev_L)
+    if geo.DETAIL <= 0.6:
+        ht_uv(stab_L)
+        ht_uv(elev_L)
+    # both halves turn together about the trim axis, the elevators with them
+    stab = geo.join([stab_R, stab_L], 'htail')
+    geo.set_origin(stab, (0, geo.S_CG - THS_PIVOT[0], THS_PIVOT[1]))
+    for e in (elev_R, elev_L):
+        geo.parent_keep(e, stab)
     fin, rud = build_fin(col, mats)
-    return dict(htail_R=stab_R, htail_L=stab_L, ctl_elevator_R=elev_R, ctl_elevator_L=elev_L, fin=fin,
-                ctl_rudder=rud)
+    return dict(htail=stab, ctl_elevator_R=elev_R, ctl_elevator_L=elev_L, fin=fin, ctl_rudder=rud)

@@ -199,11 +199,8 @@ def loft(name, rings, col, mat, cap=True, sharp_first=True):
     """Mesh through the rings, painted from the wing sheet."""
     P, UV = np.array([r.p for r in rings]), np.array([r.uv for r in rings])
     M = P.shape[1]
-    e = np.roll(P[len(P) // 2], -1, axis=0) - P[len(P) // 2]
-    e /= np.maximum(np.linalg.norm(e, axis=1, keepdims=True), 1e-9)
-    corner = {j for j in range(M) if e[j - 1] @ e[j] < 0.77}              # turns by more than 40 degrees: no smooth shading over it
     o = geo.grid_mesh(name, P, closed=True, col=col, mat=mat, cap0=cap, cap1=cap, auto_orient=True,
-                      sharp_cols=sorted(corner | ({0} if sharp_first else set())), uv=np.concatenate([UV, UV[:, :1]], 1))
+                      sharp_cols=sorted({*geo.corners(P[len(P) // 2]), *([0] if sharp_first else [])}), uv=np.concatenate([UV, UV[:, :1]], 1))
     me = o.data
     uv = np.zeros(len(me.loops) * 2)
     me.uv_layers[0].data.foreach_get('uv', uv)

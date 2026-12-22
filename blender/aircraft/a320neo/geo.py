@@ -83,6 +83,13 @@ def mark_sharp(me, vert_pairs):
     attr.data.foreach_set('value', old | vals)
 
 
+def corners(ring, deg=40):
+    """Points of a closed section where it turns by more than `deg`: edges that must not be shaded smooth."""
+    e = np.roll(ring, -1, axis=0) - ring
+    e /= np.maximum(np.linalg.norm(e, axis=1, keepdims=True), 1e-9)
+    return tuple(j for j in range(len(ring)) if e[j - 1] @ e[j] < math.cos(math.radians(deg)))
+
+
 def grid_mesh(name, P, closed=True, uv=None, col=None, mat=None, cap0=False, cap1=False, sharp_cols=(),
               sharp_rows=(), smooth=True, flip=False, uv_u=None, uv_v=None, auto_orient=True):
     """Loft mesh from a grid of points P (N sections, M points per section, 3).
