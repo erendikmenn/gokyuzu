@@ -32,7 +32,7 @@ const states = [
 ];
 for (const type of ['f35.panorama', 'f35.hud']) {
   const def = DISPLAY_SPECS[type];
-  for (const w of [def.size, 512, 266]) {
+  for (const w of [def.size, 512, 154]) {
     const draw = def.create({ w, vw: def.vw, vh: def.vh, opts: {} });
     for (const [flight, both, panel] of states) for (const world of [nav, { airports: [] }]) {
       labels.length = 0;
@@ -56,7 +56,7 @@ const line = (turned) => {
 };
 assert.deepEqual([line(false), line(true)], [1, 2]);
 // Figures stay inside their boxes and the longest warning clear of them, on a desk and on a phone (B612 Bold: .65 em a digit).
-for (const w of [615, 277]) {
+for (const w of [615, 154]) {
   const boxes = [], plates = [], sized = [];
   const paper = { ...g, strokeRect: (...r) => boxes.push(r), fillRect: (...r) => plates.push(r), fillText: (v, x) => sized.push([v, x, +/([\d.]+)px/.exec(paper.font)[1]]) };
   for (const altitude of [3047, 3048 * 5]) {

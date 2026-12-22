@@ -384,6 +384,7 @@ const handheld = () => /phone|tablet/.test(device());
 export const F35 = {
   // What the pilot flies by is in the helmet, at the full rate: the panel follows at 15 a second, on phones at 7.5.
   'f35.panorama': { vw: VW, vh: VH, size: 1250, get hz() { return handheld() ? 7.5 : 15; }, create: createPanorama },
-  // (fovDeg set: conformal by construction, nothing to measure on a glass)
-  'f35.hud': { vw: HW, vh: HH + HELMET.strip, get size() { return device() === 'phone' ? 288 : handheld() ? 512 : 640; }, transparent: true, blending: NormalBlending, fovDeg: HELMET.height, create: createHelmet },
+  // On a phone the picture is 90 pixels wide, or 160 with the view drawn in: a canvas of that size needs no mip chain, and
+  // the chain costs more than the drawing. (fovDeg set: conformal by construction, nothing to measure on a glass)
+  'f35.hud': { vw: HW, vh: HH + HELMET.strip, get size() { return device() === 'phone' ? 160 : handheld() ? 512 : 640; }, get mipmaps() { return device() !== 'phone'; }, transparent: true, blending: NormalBlending, fovDeg: HELMET.height, create: createHelmet },
 };
