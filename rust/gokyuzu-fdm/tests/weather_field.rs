@@ -21,6 +21,6 @@ fn sum(kind: &str, seed: i32, y: f64) -> u32 {
 #[test]
 fn the_same_air_as_in_js() {
     let golden: Vec<(&str, i32, f64, u32)> = include_str!("weather_field.txt").lines().filter(|l| !l.is_empty()).map(|l| { let mut p = l.split(' '); (p.next().unwrap(), p.next().unwrap().parse().unwrap(), p.next().unwrap().parse().unwrap(), p.next().unwrap().parse().unwrap()) }).collect();
-    assert_eq!(golden.len(), 10);
+    assert_eq!(golden.len(), 11);
     for (kind, seed, y, want) in golden { assert_eq!(sum(kind, seed, y), want, "{kind} {seed} {y}"); }
 }

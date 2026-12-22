@@ -50,6 +50,8 @@ export const RECIPES = {
 };
 /** m from the highest airport to a sheet that rains. */
 export const CEILING = 750;
+/** Ground from this height on is high country (m): what would lie at 1,700 m over a plain would lie on the grass of Erzurum, Kars or Van. */
+export const HIGHLAND = 1000;
 /** No cloud reaches higher (m). */
 export const TOP = 12600;
 
@@ -137,6 +139,8 @@ export function clearPlaces(airports = [], cities = []) {
 /**
  * The weather of a seed. `keepClear`: circles { x, z, r } over airports and towns where nothing starts below `clearBelow` (m). A low sheet lies over
  * them too (a day of rain has no holes in it), but at least CEILING over the highest of the airports (their `y`): there is room for a circuit under it.
+ * Single low clouds rise with the country instead: by 1.5 of what its airports lie above HIGHLAND (they lie in the valleys), the same 70 km around them,
+ * less and less out to 220 km.
  * cells(x0, z0, x1, z1): every cell that can reach into that rectangle, in a fixed order.
  */
 export function createCloudField({ kind, seed = 1, keepClear = [], clearBelow = 3000 }) {
@@ -146,6 +150,8 @@ export function createCloudField({ kind, seed = 1, keepClear = [], clearBelow = 
   const wind = windOf(seed), known = new Map();
   /** How lively the sky is around a place, 0 .. 1: groups of clouds with open sky between them. */
   const lively = (x, z) => clamp((0.65 * patch(x, z, 46000, 7, seed) + 0.35 * patch(x, z, 17000, 8, seed) - 0.28) * 2.2, 0, 1);
+  const highs = recipe.rain && recipe.rain.deck ? [] : keepClear.filter((c) => c.y > HIGHLAND);
+  const rise = (x, z) => { let h = 0; for (const c of highs) { const dx = x - c.x, dz = z - c.z; h = Math.max(h, 1.5 * (c.y - HIGHLAND) * smooth(clamp((220000 - Math.sqrt(dx * dx + dz * dz)) / 150000, 0, 1))); } return h; };
   const cellAt = (l, n, i, j) => {
     const key = `${n}|${i}|${j}`;
     let cell = known.get(key);
@@ -154,10 +160,10 @@ export function createCloudField({ kind, seed = 1, keepClear = [], clearBelow = 
     const taken = rnd(), x = (i + 0.12 + 0.76 * rnd()) * l.step, z = (j + 0.12 + 0.76 * rnd()) * l.step, live = lively(x, z);
     cell = null;
     if (taken < l.share * (l.kind === 'storm' ? 1 : 2 * live)) {
-      const g0 = rnd(), g = l.kind === 'heap' ? g0 * g0 : g0, r = mix(l.r[0], l.r[1], g), base = mix(l.base[0], l.base[1], patch(x, z, 60000, 9, seed)) + 90 * (rnd() - 0.5);
+      const g0 = rnd(), g = l.kind === 'heap' ? g0 * g0 : g0, r = mix(l.r[0], l.r[1], g), low = mix(l.base[0], l.base[1], patch(x, z, 60000, 9, seed)) + 90 * (rnd() - 0.5), base = low < clearBelow ? low + rise(x, z) : low;
       const top = Math.min(TOP - 300, base + mix(l.high[0], l.high[1], l.kind === 'heap' ? 0.85 * g + 0.15 * rnd() : 0.55 * g + 0.45 * rnd()) * (l.kind === 'storm' ? 1 : 0.7 + 0.45 * live));
       let clear = false;
-      if (base < clearBelow) for (const c of keepClear) { const dx = x - c.x, dz = z - c.z, d = c.r + r * 1.4; if (dx * dx + dz * dz < d * d) { clear = true; break; } }
+      if (low < clearBelow) for (const c of keepClear) { const dx = x - c.x, dz = z - c.z, d = c.r + r * 1.4; if (dx * dx + dz * dz < d * d) { clear = true; break; } }
       if (!clear) { cell = { kind: l.kind, x, z, r, base, top, reach: 0, puffs: null }; cell.puffs = puffsOf(cell, rnd, wind);
         for (const p of cell.puffs) cell.reach = Math.max(cell.reach, Math.sqrt((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z)) + Math.max(p.rx, p.rz)); }
     }

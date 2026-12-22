@@ -8,6 +8,8 @@ use alloc::vec::Vec;
 pub const TOP: f64 = 12600.0;
 /// m from the highest airport to a sheet that rains.
 pub const CEILING: f64 = 750.0;
+/// Ground from this height on is high country (m).
+pub const HIGHLAND: f64 = 1000.0;
 pub const SLANT: f64 = 0.75;
 
 fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
@@ -270,6 +272,15 @@ impl CloudField {
         CloudField { recipe, lift, seed, wind: wind_of(seed), keep_clear, clear_below: 3000.0, known: BTreeMap::new() }
     }
     fn lively(&self, x: f64, z: f64) -> f64 { clamp((0.65 * patch(x, z, 46000.0, 7, self.seed) + 0.35 * patch(x, z, 17000.0, 8, self.seed) - 0.28) * 2.2, 0.0, 1.0) }
+    fn rise(&self, x: f64, z: f64) -> f64 {
+        let mut h = 0.0;
+        if matches!(&self.recipe.rain, Some(f) if f.deck > 0.0) { return h; }
+        for c in self.keep_clear.iter().filter(|c| c.y > HIGHLAND) {
+            let (dx, dz) = (x - c.x, z - c.z);
+            h = m::max2(h, 1.5 * (c.y - HIGHLAND) * smooth(clamp((220000.0 - m::sqrt(dx * dx + dz * dz)) / 150000.0, 0.0, 1.0)));
+        }
+        h
+    }
     fn cell_at(&mut self, n: usize, i: i32, j: i32) -> Option<Rc<Cloud>> {
         if let Some(c) = self.known.get(&(n as u8, i, j)) { return c.clone(); }
         let l = &self.recipe.lattices[n];
@@ -283,10 +294,11 @@ impl CloudField {
             let g0 = g.next();
             let q = if l.kind == Kind::Heap { g0 * g0 } else { g0 };
             let r = mix(l.r[0], l.r[1], q);
-            let base = mix(l.base[0] + self.lift, l.base[1] + self.lift, patch(x, z, 60000.0, 9, self.seed)) + 90.0 * (g.next() - 0.5);
+            let low = mix(l.base[0] + self.lift, l.base[1] + self.lift, patch(x, z, 60000.0, 9, self.seed)) + 90.0 * (g.next() - 0.5);
+            let base = if low < self.clear_below { low + self.rise(x, z) } else { low };
             let t = if l.kind == Kind::Heap { 0.85 * q + 0.15 * g.next() } else { 0.55 * q + 0.45 * g.next() };
             let top = m::min2(TOP - 300.0, base + mix(l.high[0], l.high[1], t) * (if l.kind == Kind::Storm { 1.0 } else { 0.7 + 0.45 * live }));
-            let clear = base < self.clear_below && self.keep_clear.iter().any(|c| { let (dx, dz, d) = (x - c.x, z - c.z, c.r + r * 1.4); dx * dx + dz * dz < d * d });
+            let clear = low < self.clear_below && self.keep_clear.iter().any(|c| { let (dx, dz, d) = (x - c.x, z - c.z, c.r + r * 1.4); dx * dx + dz * dz < d * d });
             if !clear {
                 let puffs = puffs_of(l.kind, x, z, r, base, top, &mut g, self.wind);
                 let mut reach = 0.0;

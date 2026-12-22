@@ -93,6 +93,14 @@ for (const y of [0, 962, 1757]) {
   assert.ok(f.cells(-9e4, -9e4, 9e4, 9e4).every((c) => c.base > at - 200), 'its towers go up with it');
   assert.equal(createCloudField({ kind: 'firtina', seed: 3, keepClear: [{ x: 0, z: 0, r: 9000, y }] }).recipe, RECIPES.firtina, 'single clouds keep away from airports instead');
 }
+// ---- high country (Erzurum, Kars, Van lie at 1,700 m and more): single low clouds rise with it and do not lie on the grass; a plain far from it and a map without it keep theirs ----
+for (const kind of ['parcali', 'firtina']) {
+  const place = (y) => [{ x: 0, z: 0, r: 14000, y }, { x: 500000, z: 0, r: 14000, y: 30 }, { x: 60000, z: 9000, r: 9000 }], f = createCloudField({ kind, seed: 5, keepClear: place(1757) }), plain = createCloudField({ kind, seed: 5, keepClear: place(962) }), flat = createCloudField({ kind, seed: 5, keepClear: place(0) });
+  const near = f.cells(-5e4, -5e4, 5e4, 5e4), bases = (g, x) => g.cells(x - 5e4, -5e4, x + 5e4, 5e4).map((c) => c.base);
+  assert.ok(near.length > 5 && near.every((c) => c.base - 1757 > 700 && c.top <= TOP - 300), `${kind}: ${Math.min(...near.map((c) => c.base))}`);
+  assert.deepEqual(bases(f, 500000), bases(flat, 500000)); assert.deepEqual(bases(plain, 0), bases(flat, 0), 'Ankara keeps its sky');
+  const steps = f.cells(0, -4e4, 3e5, 4e4).map((c) => [c.x, c.base]).sort((a, b) => a[0] - b[0]); assert.ok(steps[0][1] > steps[steps.length - 1][1]);
+}
 for (const map of ['sf', 'ist', 'tr']) { const { airports } = JSON.parse(readFileSync(new URL(`../data/${map}/runways.json`, import.meta.url))); for (const a of airports) assert.ok(!Number.isFinite(a.elevation) || clearPlaces([a]).every((p) => p.y === a.elevation)); }
 
 // ---- the light that is left ----
