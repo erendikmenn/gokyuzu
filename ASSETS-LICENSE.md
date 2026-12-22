@@ -146,8 +146,8 @@ Wikimedia Commons unless a line says otherwise:
   - [F-16C 92-0014, right side](<https://www.flickr.com/photos/ajw1970/31028862243/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
   - [F-16C 92-0014, front quarter](<https://www.flickr.com/photos/ajw1970/31324791702/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
   - [General Dynamics F-16C ‘92-0014’ (31324853336)](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_%E2%80%9892-0014%E2%80%99_(31324853336).jpg>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
-  - [General Dynamics F-16C ‘92-0014’ (31335789900)](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_%E2%80%9892-0014%E2%80%99_(31335789900).jpg>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
-  - [92-0014 General Dynamics F-16C Turkish Air Force Konya 30.6.22](<https://commons.wikimedia.org/wiki/File:92-0014_General_Dynamics_F-16C_Turkish_Air_Force_Konya_30.6.22.jpg>), Colin Cooke, CC BY-SA 2.0.
+  - [General Dynamics F-16C ‘92-0014’ (31335789900)](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_%E2%80%9892-0014%E2%80%99_(31335789900).jpg>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0; looked at only.
+  - [92-0014 General Dynamics F-16C Turkish Air Force Konya 30.6.22](<https://commons.wikimedia.org/wiki/File:92-0014_General_Dynamics_F-16C_Turkish_Air_Force_Konya_30.6.22.jpg>), Colin Cooke, CC BY-SA 2.0; looked at only.
   - [F-16D 93-0696, left side](<https://www.flickr.com/photos/13722921@N06/5064869239/>), Jerry Gunner, CC BY 2.0.
   - [General Dynamics F-16D Fighting Falcon, Turkey - Air Force JP7124865](<https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16D_Fighting_Falcon,_Turkey_-_Air_Force_JP7124865.jpg>), Aldo Bidini, GFDL 1.2.
   - [F-16C 94-0090](<https://www.flickr.com/photos/ajw1970/14608217737/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
@@ -155,7 +155,7 @@ Wikimedia Commons unless a line says otherwise:
   - [2014SchleswigJagel-8111](<https://commons.wikimedia.org/wiki/File:2014SchleswigJagel-8111.jpg>), Jim van de Burgt, CC0.
   - [2014SchleswigJagel-8128](<https://commons.wikimedia.org/wiki/File:2014SchleswigJagel-8128.jpg>), Jim van de Burgt, CC0.
   - [2014SchleswigJagel-8256](<https://commons.wikimedia.org/wiki/File:2014SchleswigJagel-8256.jpg>), Jim van de Burgt, CC0.
-  - [TAI F-16D-52 93-0691, 2014-06-17](<https://commons.wikimedia.org/wiki/File:TAI_F-16D-52_(c-n_HD-1,_s-n_93-0691)_2014-06-17_Andre_Gerwing_Collection_ID_008833.jpg>), André Gerwing, CC BY-SA 4.0.
+  - [TAI F-16D-52 93-0691, 2014-06-17](<https://commons.wikimedia.org/wiki/File:TAI_F-16D-52_(c-n_HD-1,_s-n_93-0691)_2014-06-17_Andre_Gerwing_Collection_ID_008833.jpg>), André Gerwing, CC BY-SA 4.0; looked at only.
   - [F-16C 93-0003](<https://www.flickr.com/photos/ajw1970/31671360506/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
   - [F-16D 91-0022](<https://www.flickr.com/photos/ajw1970/31465647910/>), Alan Wilson (HawkeyeUK), CC BY-SA 2.0.
   - [Turkish Air Force - 52546046792](<https://commons.wikimedia.org/wiki/File:Turkish_Air_Force_-_52546046792.jpg>), slezo, CC BY-SA 2.0.
