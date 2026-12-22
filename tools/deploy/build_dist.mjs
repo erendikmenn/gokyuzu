@@ -252,7 +252,9 @@ const CONTACTS_STRICT = new Set(['nf5', 'kaan', 'f35', 'f4']);
   const fail = [], warn = [];
   const liv = checkPublicLiveries({ has: (rel) => fs.existsSync(D(rel)), index: (ac) => json(`assets/aircraft/${ac}/liveries.json`), phone: json('assets/phone-variants.json'), extra: true });
   if (liv.length) fail.push(`published liveries (rebuild: blender/aircraft/<id>/make_all.sh, or textures.py --livery + livery_glb.py + tools/assets/textures.mjs):\n  ${liv.join('\n  ')}`);
-  for (const id of fs.readdirSync(path.join(root, 'src/aircraft'))) {
+  // (the aircraft the game offers: one that is only flight data so far has no GLB to check)
+  const { AIRCRAFT } = await import(pathToFileURL(path.join(root, 'src/aircraft/registry.js')).href);
+  for (const { id } of AIRCRAFT) {
     const specFile = path.join(root, 'src/aircraft', id, 'spec.js');
     if (!fs.existsSync(specFile)) continue;
     const spec = (await import(pathToFileURL(specFile).href)).default;
