@@ -224,7 +224,8 @@ function intake(a, part, side) {
   const cowl = (u, v) => { const t = lerp(inner / columns, 1, v); return [lerp(lipAt(t), -4.6, u), t]; };
   wall('skin', shade, 9, columns - inner, (u, v) => section(...cowl(u, v), true, 1), [6, -4, -5], (u, v) => bodyUV(...cowl(u, v), side, true));
 
-  const plate = { front: [[1.03, .042, -6.954], [.578, -.875, -6.6]], back: [[.996, .032, -6.675], [.6, -.875, -6.321]] };
+  const cut = 1.2e-2, rim = t => { const z = lipAt(t), [x, y] = section(z, t, true, 1), l = Math.hypot(x - 1.2, y + .42); return [x - cut * (x - 1.2) / l, y - cut * (y + .42) / l, z]; };
+  const plate = { front: [[1.03, .042, -6.954], [.578, -.875, -6.6]], back: [[.996, .032, -6.675], rim(inner / columns)] };
   const ramp = (u, v) => mix(mix(...plate.front, v), mix(...plate.back, v), u);
   wall('skin', '#fff', 2, 5, ramp, [6, -1, -6.6], (u, v) => bodyUV(-7.45 + .28 * u, .95 - .45 * v, side, true));
   wall('solid', '#59636c', 1, 5, (u, v) => { const p = mix(...plate.front, v); return [p[0] - .03 * u, p[1], p[2] + .02 * u]; }, [.6, -.3, -9]);
@@ -234,6 +235,11 @@ function intake(a, part, side) {
   wall('solid', '#1b2025', 10, 1, (u, v) => { const t = lerp(.4, 1, u); return mix(end(t), deep(t), v); }, [1, -.4, -6]);
   wall('solid', '#0b0e11', 1, 6, (u, v) => { const p = deep(lerp(.4, 1, v)); return [p[0], p[1], lerp(p[2], -6.2, u)]; }, [5, -.4, -6.6]);
   wall('solid', '#14181c', 1, 1, (u, v) => [lerp(.36, .6, v), -.87, lerp(-6.95, -6.3, u)], [.5, 5, -6.6]);
+  // Closes the slot and the plate against the belly.
+  wall('solid', '#59636c', 6, 1, (u, v) => {
+    const z = lerp(-6.94, lip.foot, u), t = (z + 6.6) / (lip.foot + 6.6);
+    return mix(t < 0 ? [.578, -.87, z] : mix(plate.front[1], plate.back[1], t), strip(z, 1), v);
+  }, [6, -.9, -6.6]);
   // Strake underside from its edge to the plate and the duct.
   const inside = straight3([[.78, .03, -7], plate.front[0], plate.back[0], [1.7, -.046, lip.top]]);
   wall('skin', '#fff', 12, 3, (u, v) => { const z = lerp(split, lip.top, u); return mix([width(z), chine(z), z], inside(z), v); }, [1.2, -6, -6.6],
@@ -245,7 +251,6 @@ function intake(a, part, side) {
     [[.9, .06, -4.7], [1.6, .02, -4.5], [1.44, -.76, -4.35], [.66, -.79, -4.5]],
     [[.7, .12, -3.1], [1.42, .12, -3.1], [1.42, -.62, -3.1], [.7, -.62, -3.1]],
   ];
-  const cut = 1.2e-2, rim = t => { const z = lipAt(t), [x, y] = section(z, t, true, 1), l = Math.hypot(x - 1.2, y + .42); return [x - cut * (x - 1.2) / l, y - cut * (y + .42) / l, z]; };
   const mouth = [t => mix(plate.back[0], rim(1), t), t => rim(lerp(1, .54, t)), t => rim(lerp(.54, inner / columns, t)), t => mix(rim(inner / columns), plate.back[0], t)];
   const ring = (i, edge, t) => i ? mix(rounds[i - 1][edge], rounds[i - 1][(edge + 1) % 4], t) : mouth[edge](t);
   const duct = (depth, edge, t) => { const i = Math.min(2, Math.floor(depth)); return mix(ring(i, edge, t), ring(i + 1, edge, t), depth - i); };
@@ -301,6 +306,7 @@ function stern(a, part, side) {
   }
   const rimAt = (u, v, t) => S(mix(flap(false)(u, v), flap(true)(u, v), t));
   facing(a, part, 'solid', '#7f8a93', 16, 1, (u, v) => rimAt(u, 0, v), S([0, 0, 7]));
+  facing(a, part, 'solid', '#7f8a93', 16, 1, (u, v) => rimAt(u, 1, v), S([9, 0, 6.5]));
   facing(a, part, 'solid', '#76818a', 8, 1, (u, v) => rimAt(1, u, v), S([2.3, 0, 12]));
 }
 
@@ -400,7 +406,7 @@ function windshield(a) {
       a.grid(pivot, 'skin', pane, nu, nv, (u, v) => lift(at(u, v), s, 0), { reverse: s > 0, uv: (u, v) => bodyUV(...at(u, v), s, false) });
       a.grid(pivot, 'skin', dark, nu, nv, (u, v) => lift(at(u, v), s, -.034), { reverse: s < 0, uv: () => plain });
       for (const v of [0, 1]) {
-        a.grid(pivot, 'skin', v ? dark : edge, nu, 1, (u, d) => lift(at(u, v), s, -.034 * d), { reverse: (s > 0) === !v, uv: () => plain });
+        a.grid(pivot, 'skin', v ? dark : edge, nu, 1, (u, d) => lift(at(u, v), s, -.034 * d), { reverse: (s < 0) === !v, uv: () => plain });
       }
     }
     const strip = (u, v) => { const z = lerp(...bow, v); return [z, u * (glassAt(z) + .01)]; };
@@ -460,13 +466,19 @@ function foil(a, node, kind, side, [s0, s1], front, back, open = '') {
       reverse: upright ? (side > 0) === inner : (side > 0) !== inner,
     });
   }
+  // A panel's own leading and trailing edge is closed in the paint, a wall beside another panel stays dark.
+  const own = upright ? fin : plan, free = { front: Math.abs(front(s0) - own.le(s0)) < .001, back: Math.abs(back(s0) - own.te(s0)) < .001 };
   const walls = [['front', nu, t => [t, 0]], ['tip', nv, t => [1, t]], ['back', nu, t => [1 - t, 1]], ['root', nv, t => [0, 1 - t]]];
   for (const [name, n, edge] of walls) {
     if (open.includes(name)) continue;
-    a.grid(node, 'skin', '#5f6a74', n, 1, (t, h) => {
+    a.grid(node, 'skin', free[name] ? '#fff' : '#5f6a74', n, 1, (t, h) => {
       const [u, v] = edge(t);
       return mix(sample(u, warp(v), false).p, sample(u, warp(v), true).p, h);
-    }, { reverse: upright ? side > 0 : side < 0, uv: () => plain });
+    }, { reverse: upright ? side > 0 : side < 0, uv: t => {
+      if (!free[name]) return plain;
+      const { at, z } = sample(...edge(t), false);
+      return uv(upright ? (side > 0 ? 'starboardFin' : 'fin') : kind, at, z);
+    } });
   }
 }
 
@@ -477,21 +489,21 @@ function surfaces(a) {
     const hinge = (line, x) => [side * x, wing.mid(x), line(x)];
     const lead = pivot('lef', hinge(wing.nose, 2.8)), flap = pivot('flaperon', hinge(wing.flap, 2.75)), roll = pivot('aileron', hinge(wing.aileron, 4.86));
     const nose = [2.8, 6.86], before = x => wing.nose(x) - gap, after = x => wing.nose(x) + gap;
-    foil(a, main, 'wing', side, [1.95, nose[0] - .01], wing.le, () => 4, 'root back front');
+    foil(a, main, 'wing', side, [1.95, nose[0] - .01], wing.le, () => 4, 'root back');
     foil(a, main, 'wing', side, [nose[0] - .01, 4.845], after, x => wing.flap(x) - gap, 'root tip');
     foil(a, main, 'wing', side, [4.845, 6.65], after, x => wing.aileron(x) - gap, 'root tip');
     foil(a, main, 'wing', side, [6.65, nose[1] + .01], after, wing.te, 'tip');
-    foil(a, main, 'wing', side, [nose[1] + .01, wing.tip], wing.le, wing.te, 'front');
-    foil(a, lead, 'wing', side, nose, wing.le, before, 'front');
-    foil(a, flap, 'wing', side, [2.75, 4.835], x => wing.flap(x) + gap, wing.te, 'back');
-    foil(a, roll, 'wing', side, [4.86, 6.638], x => wing.aileron(x) + gap, wing.te, 'back');
+    foil(a, main, 'wing', side, [nose[1] + .01, wing.tip], wing.le, wing.te);
+    foil(a, lead, 'wing', side, nose, wing.le, before);
+    foil(a, flap, 'wing', side, [2.75, 4.835], x => wing.flap(x) + gap, wing.te);
+    foil(a, roll, 'wing', side, [4.86, 6.638], x => wing.aileron(x) + gap, wing.te);
     // Fin: a fixed base right along the root, then the rudder behind its hinge line.
     const rudder = pivot('rudder', [side * fin.x(.75), .75, fin.hinge(.75)]);
-    foil(a, main, 'fin', side, [fin.low, fin.base], fin.le, fin.te, 'front back');
-    foil(a, main, 'fin', side, [fin.base, fin.high], fin.le, y => fin.hinge(y) - gap, 'root front');
-    foil(a, rudder, 'fin', side, [fin.base + .012, fin.high], y => fin.hinge(y) + gap, fin.te, 'back');
+    foil(a, main, 'fin', side, [fin.low, fin.base], fin.le, fin.te);
+    foil(a, main, 'fin', side, [fin.base, fin.high], fin.le, y => fin.hinge(y) - gap, 'root');
+    foil(a, rudder, 'fin', side, [fin.base + .012, fin.high], y => fin.hinge(y) + gap, fin.te);
     const stabilator = pivot('stabilator', [stab.root * side, stab.mid(stab.root), 7.55]);
-    foil(a, stabilator, 'tail', side, [stab.root, stab.tip], stab.le, stab.te, 'front back');
+    foil(a, stabilator, 'tail', side, [stab.root, stab.tip], stab.le, stab.te);
     // Navigation light in the tip's leading edge, strobe behind it, a small lamp on the fin.
     const at = [side * (wing.tip - .05), wing.mid(wing.tip), wing.le(wing.tip) + .1];
     a.node('light_nav_' + suffix, at);
