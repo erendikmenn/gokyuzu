@@ -234,7 +234,7 @@ def main_gear(side, col, mats):
     leg = geo.join(parts, f'gear_main_{tag}')
     geo.set_origin(leg, T)
     # piston (slides): chrome tube, axle, brakes with their hoses, wheels as children
-    parts = [geo.cylinder('pist', (y, Ys, za + 0.80), (y, Ys, za + 0.10), 0.098, n=geo.NS(20, 6), col=col, mat=C)]
+    parts = [geo.cylinder('pist', (y, Ys, za + 1.00), (y, Ys, za + 0.10), 0.098, n=geo.NS(20, 6), col=col, mat=C)]
     add(geo.cylinder('axle', (y - 0.62, Ys, za), (y + 0.62, Ys, za), 0.072, n=geo.NS(16, 6), col=col, mat=G), STEEL)
     if FULL:
         o = geo.revolve('fork', [(0.24, 0.0), (0.24, 0.112), (0.20, 0.125), (0.10, 0.128), (0.0, 0.140), (-0.09, 0.115), (-0.13, 0.055), (-0.17, 0.05), (-0.17, 0.0)], n=18,
@@ -251,7 +251,7 @@ def main_gear(side, col, mats):
                 add(geo.cylinder('bp', c, c + [sx * 0.035, 0, 0], 0.026, n=7, col=col, mat=G), STEEL)
             for k in range(4):                                          # hoses from the junction box round to the brake
                 d = 0.10 + 0.032 * k
-                q = [P(X(0.03 + 0.02 * k), -0.17, za + 0.66), P(X(d), -0.20 - 0.012 * k, za + 0.46), P(X(d + 0.05), -0.235 - 0.02 * k, za + 0.20),
+                q = [P(X(0.03 + 0.02 * k), -0.18, za + 0.90), P(X(0.04 + 0.022 * k), -0.185, za + 0.66), P(X(d), -0.20 - 0.012 * k, za + 0.46), P(X(d + 0.05), -0.235 - 0.02 * k, za + 0.20),
                      P(X(d + 0.06), -0.225 - 0.02 * k, za - 0.02), P(X(0.20), -0.15, za - 0.10)]
                 add(geo.tube('hose', q, 0.0115, n=5, col=col, mat=G, bend=3), BLACK if k % 3 else STEEL)
             add(geo.box('hc', P(X(0.165), -0.245, za + 0.16), (0.13, 0.02, 0.022), col=col, mat=G), STEEL)
@@ -265,7 +265,7 @@ def main_gear(side, col, mats):
         w = wheel(f'wheel_main_{tag}_{k}', c, MLG['r_tire'], MLG['w_tire'], col, mats, side_out=(1 if dy > 0 else -1))
         geo.parent_keep(w, piston)
     if FULL:
-        torque_links(f'gear_main_{tag}', P(0, 0.165, za + 0.67), P(0, 0.150, za + 0.06), 0.20, (0, 1, 0), 0.405, col, G, PAINT, leg, piston)
+        torque_links(f'gear_main_{tag}', P(0, 0.165, za + 0.67), P(0, 0.150, za + 0.06), 0.20, (0, 1, 0), 0.445, col, G, PAINT, leg, piston)
     # folding side stay: A on the structure (inboard), B on the leg lug; it folds downwards
     A = np.array([side * MLG_STAY['y'], Ys, MLG_STAY['z']])
     B = np.array([y - side * 0.14, Ys, zt - MLG_STAY['lug']])
@@ -474,7 +474,7 @@ def nose_gear(col, mats):
     steer = geo.join(parts, 'gear_nose_steer')
     geo.set_origin(steer, P(1.44))
     geo.parent_keep(steer, leg)
-    parts = [geo.cylinder('npist', P(1.22), Aax - d * 0.10, 0.066, n=geo.NS(18, 6), col=col, mat=C)]
+    parts = [geo.cylinder('npist', P(1.12), Aax - d * 0.10, 0.066, n=geo.NS(18, 6), col=col, mat=C)]
     add(cyl(Aax + [-0.36, 0, 0], Aax + [0.36, 0, 0], 0.045, 12), STEEL)
     if FULL:
         add(cyl(Aax - d * 0.20, Aax + d * 0.05, 0.078, 16, 0.090))
@@ -492,7 +492,7 @@ def nose_gear(col, mats):
                   side_out=(1 if dx > 0 else -1), main=False)
         geo.parent_keep(w, piston)
     if FULL:                                                            # behind the strut
-        torque_links('gear_nose', P(LL - 0.76, 0, -0.115), P(LL - 0.13, 0, -0.095), 0.13, -f, 0.40, col, G, WHITE, steer, piston)
+        torque_links('gear_nose', P(LL - 0.76, 0, -0.115), P(LL - 0.13, 0, -0.095), 0.13, -f, 0.45, col, G, WHITE, steer, piston)
     # drag brace: a fork from the bay structure forward (A) to the knee, one tube to the leg (B); folds when retracting
     A = np.array([0.0, Yw(3.70), -1.55])
     B = T + d * 1.20 + np.array([0, 0.09, 0])

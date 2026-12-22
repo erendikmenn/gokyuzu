@@ -42,7 +42,9 @@ const FLAP_MAX = 40 * D, SLAT_MAX = 27 * D;
 const FLAP_TRAVEL = { 1: [0.40, 0.10], 2: [0.36, 0.08] };
 const FTF_FOLLOW = 0.62;   // the aft part of a flap-track fairing swings down with the flap, by less than the flap itself
 const MLG_RETRACT = 83 * D, NLG_RETRACT = 95 * D, MAIN_DOOR_OPEN = 84 * D, NOSE_DOOR_OPEN = 82 * D;
-const MLG_STROKE = 0.45, NLG_STROKE = 0.35, C_STATIC = 0.35;   // fixedwing.js: 0.35 = static load
+// fixedwing.js: gearCompression 0.35 = the static load, spec.gear.staticCompression below the extended strut. With the same stroke here the
+// tyres stay on the runway from the first touch to the parked aircraft.
+const C_STATIC = 0.35, STROKE = 0.25 / C_STATIC;
 const REV_TRAVEL = 0.48;
 
 function glowTexture() {
@@ -536,15 +538,14 @@ export function createRig(gltfScene) {
     if (gear.pistN) {
       // Slide the oleo back into its sleeve before the tyre reaches the
       // forward edge of the doors. Full stroke and steering at touchdown.
-      const tuck = 0.68 * smooth(0.20, 0.76, 1 - legT);
-      const off = (C_STATIC - cn - tuck) * NLG_STROKE;
+      const off = (C_STATIC - cn) * STROKE - 0.366 * smooth(0.20, 0.76, 1 - legT);
       setHinge(gear.pistN, st.steer, noseAxis.x * off, noseAxis.y * off, noseAxis.z * off);
       setHinge(noseSteer, st.steer);
       if (links.N) solveTorqueLinks(links.N, noseAxis.y * off, noseAxis.z * off);
     }
     // The main struts shorten too, so the stowed wheels lie between the door hinge and the wing root.
-    const tuckM = 0.46 * smooth(0.10, 0.70, 1 - legT);
-    const offL = -(C_STATIC - cl - tuckM) * MLG_STROKE, offR = -(C_STATIC - cr - tuckM) * MLG_STROKE;
+    const tuckM = 0.30 * smooth(0.10, 0.70, 1 - legT);
+    const offL = tuckM - (C_STATIC - cl) * STROKE, offR = tuckM - (C_STATIC - cr) * STROKE;
     setHinge(gear.pistL, 0, 0, offL, 0);
     setHinge(gear.pistR, 0, 0, offR, 0);
     if (links.L) solveTorqueLinks(links.L, offL, 0);
