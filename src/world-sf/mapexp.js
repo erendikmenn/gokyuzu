@@ -284,10 +284,13 @@ const WATER = /* glsl */`
 export function patchTerrainFragment(src) {
   const anchorA = 'a = max(a, smoothstep(maxSlope, maxSlope * 1.8, faceSlope));';
   const anchorL = '  // water: skipped for pure-land fragments';
-  const anchorW = '    float foam = (swash';
-  if (!src.includes(anchorA) || !src.includes(anchorL) || !src.includes(anchorW)) { console.warn('[mapexp] terrain shader anchors not found'); return src; }
+  const anchorW = '    if (swash + surfZone > 0.0) {';
+  // the two shortcuts of the plain ground would leave this layer out: over full land (its roads and parks are there), off the photo's shore
+  const skip = 'if (a < 1.0) {   // (land stays land)';
+  if (![skip, anchorA, anchorL, anchorW].every((s) => src.includes(s))) { console.warn('[mapexp] terrain shader anchors not found'); return src; }
   return src
     .replace('void main() {', `${PARS}\nvoid main() {`)
+    .replace(skip, '{')
     .replace(anchorA, `${anchorA}\n${COAST}`)
     .replace(anchorL, `${LAND}\n${anchorL}`)
     .replace(anchorW, `${WATER}\n${anchorW}`);
