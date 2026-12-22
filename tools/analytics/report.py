@@ -1936,10 +1936,23 @@ def report_health(beacons, visitors, top):
 
 
 def report_places(beacons, visitors, top):
-    """Where crashes happen (nearest airport and distance bucket) and the dogfight rounds."""
+    """Where crashes happen (nearest airport and distance bucket), how autopilot use ends and the dogfight rounds."""
     cr = [q for *_, q in real_events(beacons, visitors, {'crash'}) if q.get('ap')]
     if cr:
         print('\nKaza yerleri (en yakın meydan, km):', top(Counter(f"{q['ap']} {q.get('ad', '?')}" for q in cr), 8))
+    ap = [q for *_, q in real_events(beacons, visitors, {'ap'})]
+    offs = [q for q in ap if q.get('st') == 'off']
+    if ap:
+        names = {'pilot': 'pilot kapattı', 'limit': 'sınır aşıldı', 'stick': 'çubukla bozuldu', 'ground': 'yere değdi', 'touchdown': 'kendi indi',
+                 'rollout': 'kendi indi ve durdu', 'failure': 'arıza', 'ditch': 'suya iniş', 'assist': 'destek devraldı', 'other': 'diğer'}
+        st = Counter(q.get('st') for q in ap)
+        print(f"\nOtopilot: {len(offs)} kullanım, medyan {med([num(q['sec']) for q in offs if num(q.get('sec')) is not None] or [0])} sn · reddedilen {st['refused']} · oturmayan yaklaşma {st['unstable']}")
+        print('  Neden bitti:', top(Counter(names.get(q.get('why'), q.get('why') or '?') for q in offs), 6))
+        quits = [q for q in offs if q.get('why') in ('pilot', 'limit', 'stick', 'other')]
+        for key, what in (('dv', 'hız'), ('dh', 'irtifa')):
+            seen = [q[key] for q in quits if q.get(key)]
+            if seen:
+                print(f"  Bırakıldığında {what}: hedefte {pct(seen.count('0'), len(seen))}, üstünde {pct(seen.count('1'), len(seen))}, çok üstünde {pct(seen.count('2'), len(seen))}, altında {pct(seen.count('b'), len(seen))}")
     duel = [q for *_, q in real_events(beacons, visitors, {'duel'})]
     start = Counter(q.get('lv') or '?' for q in duel if q.get('st') == 'start')
     if start:

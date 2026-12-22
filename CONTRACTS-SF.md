@@ -375,6 +375,9 @@ Players keep files in their browser cache, so every asset URL carries a content 
   - `ld`: the page was left while a flight loaded: `ph` world · aircraft · warm, `sec` waited, `hid` = 1 in the background.
   - `duel` (src/duel/runtime.js): `st` start · win · lose · draw · quit, `lv` rival, `ar` area, `ac`, `sec`; results add `why`
     (points · golden · time · tie · crash) and `sc` own-rival points, quit `why` page · restart.
+  - `ap` (src/core/flight-stats.js apOff): `st` off · refused · unstable (an approach broken off), `ac`; `off` adds `why` (pilot ·
+    limit · stick · ground · touchdown · rollout · failure · ditch · assist · other), `md` hdg · nav · app · hov, `sec` engaged,
+    `dv` / `dh` speed / height left to the selected one: b below · 0 there · 1 over · 2 far over (10 / 40 kt, 300 / 2000 ft).
   - `crash` also carries `ap` (nearest airport of the map) and `ad` (km to it: 0-2 · 2-5 · 5-15 · 15+); never coordinates.
   - **Performance fields** (src/core/perf-telemetry.js; the probe exists only where the statistics are on, `?perftel=0`
     switches only the probe off for A/B runs). main.js calls `perf.frame(ts, mode, t0, tr, te, sim)` after every drawn

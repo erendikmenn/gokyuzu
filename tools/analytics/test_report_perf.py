@@ -156,6 +156,7 @@ UA, IP = UA_WIN, '10.1.0.1'
 for i, q in enumerate(({'t': 'open', **OPEN_WIN}, {'t': 'dead', 'prev': 'new1', 'after': '900', 'pv': 'test'}, {'t': 'dead', 'prev': 'gone', 'after': '9'},
                        {'t': 'err', 'e': 'x is undefined'}, {'t': 'err', 'e': 'y', 'x': 'foreign'}, {'t': 'ld', 'ph': 'world', 'sec': '12'},
                        {'t': 'crash', 'ac': 'f16', 'r': 'dive', 'ap': 'LTFJ', 'ad': '15+'}, {'t': 'duel', 'st': 'start', 'lv': 'easy', 'ar': 'ist'},
+                       {'t': 'ap', 'st': 'off', 'why': 'pilot', 'md': 'hdg', 'sec': '42', 'dv': '2', 'dh': '1'}, {'t': 'ap', 'st': 'unstable'},
                        {'t': 'duel', 'st': 'win', 'lv': 'easy', 'ar': 'ist', 'sec': '95'}, {'t': 'end', 'mo': 'load', 'ts': 'throttle', 'gt': '40', 'thr': '25'})):
     line(at(12, i), IP, UA, '/_e', {'s': 'new2', 'n': str(i), 'm': '0.1', 'v': 'test', **q})
 with tempfile.TemporaryDirectory() as tmp:
@@ -178,7 +179,7 @@ with tempfile.TemporaryDirectory() as tmp:
         R.report_perf(d.beacons, d.visitors); R.report_perf_by(d.beacons, d.visitors); R.report_health(d.beacons, d.visitors, top); R.report_places(d.beacons, d.visitors, top)
     text = buf.getvalue()
     check('text report: stutter, by aircraft / map / build, health, crash places and dogfight lines',
-          all(x in text for x in ('Takılma ayrıntısı', 'Uçak F-16', 'Harita sf', 'Sürüm test', 'Sayfa sağlığı', 'Yüklenirken bırakılan sayfa: 1', 'Kaza yerleri', 'LTFJ 15+', 'Çaylak 1 tur (kazanan')), text[-900:])
+          all(x in text for x in ('Takılma ayrıntısı', 'Uçak F-16', 'Harita sf', 'Sürüm test', 'Sayfa sağlığı', 'Yüklenirken bırakılan sayfa: 1', 'Kaza yerleri', 'LTFJ 15+', 'Çaylak 1 tur (kazanan', 'Otopilot: 1 kullanım, medyan 42 sn', 'oturmayan yaklaşma 1', 'pilot kapattı 1', 'hız: hedefte %0, üstünde %0, çok üstünde %100')), text[-900:])
     payload, _ = R.feed_snapshot(d, dt.datetime(2026, 12, 6, 12, tzinfo=dt.timezone.utc))
     tb = {x['id']: x for x in payload['tables']}
     check('snapshot: stutter table and seven causes, every row as wide as its columns', tb['perf_stutter']['rows'][0][2] == 30.51 and len(tb['perf_load']['columns']) == 16

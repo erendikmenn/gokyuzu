@@ -18,6 +18,10 @@
 //   land, crash        fo 1 = the fuel ran out (real fuel)
 //   crash     ph phase ~2 s before the impact, stw stall warning in the last 15 s 1 | 0 (fixed wing), gx max |g| in
 //             the last 15 s (airborne, before the impact)
+//   ap        apOff(reason): one engagement of the autopilot when it ends. why pilot | limit | stick | ground | touchdown |
+//             rollout | failure | ditch | assist | other, md hdg | nav | app | hov, sec engaged, dv / dh how far the speed (kt)
+//             and the height (ft) still were from the selected ones: b below, 0 there, 1 over, 2 far over (10 / 40 kt, 300 /
+//             2000 ft; no dh on an approach): did it slow down and come down as asked?
 // A crash-context segment starts at the flight's start and at every FlightView reset (R, the automatic reset, a mission
 // retry, "Son yaklaşmaya git": fv.resets); while the worker host has not answered a reset (settling) nothing is sampled.
 // Phases, in this order: gnd on the ground before a take-off, ldg on the ground after one or after an airborne start
@@ -32,6 +36,7 @@ const RING = 8;               // samples kept (4 s)
 const WINDOW = 15;            // s: stall warning and max g before the impact
 const MAN_WINDOW = 5;         // s: a recent hard manoeuvre makes the phase 'man'
 const G_MAX = 15;
+const KT = 1.943844, FT = 3.28084;
 const FUEL_OUT = 0.5;         // kg: empty (the WASM model may stop just above 0)
 
 /** Pure: the phase code of one sample. s: { sinceTakeoff (-1 = none yet), sinceMan, heli, flown (airborne before) } */
@@ -53,8 +58,17 @@ export function phaseOf(fv, s) {
   return 'crz';
 }
 
+/** Pure: the deviation bucket of an autopilot target. */
+const off = (d, near, far) => (d < -near ? 'b' : d <= near ? '0' : d <= far ? '1' : '2');
+/** Pure: the autopilot's mode text ("NAV ALT", "LOC G/S", "ROLLOUT", "HOVER" …) as a code. */
+export function apMode(A) {
+  const t = String(A.mode || '');
+  return /LOC|G\/S|APP|LAND|FLARE|ROLLOUT/.test(t) ? 'app' : /HOV/i.test(t) || A.navHover ? 'hov' : A.lnav || /NAV/.test(t) ? 'nav' : 'hdg';
+}
+
 export function createFlightStats() {
   let ctx = null;
+  const ap = { sec: 0, md: '', dv: 0, dh: 0 };   // the autopilot's present engagement
   // page flight (since `fly`)
   let salvos = 0, smokeUsed = false, active = 0, cockpit = 0, groundStart = -1, everFlew = false, waited = 0, power = 0;
   let cams = {};   // seconds per camera
@@ -66,7 +80,7 @@ export function createFlightStats() {
 
   function segment() {
     sinceStall = 1e9; sinceMan = 1e9; sinceTakeoff = -1; sampleT = 0; clock = 0; fuelOut = false; flown = false; first = true;
-    ring = []; ringAt = []; gSec.fill(0); gSecAt = -1;
+    ring = []; ringAt = []; gSec.fill(0); gSecAt = -1; ap.sec = 0;
   }
   function start(c) {
     ctx = { livery: (c && c.livery) || '', fuel: c && c.fuel === 'unlimited' ? 'u' : 'r', flares: c && c.flares ? c.flares : null,
@@ -86,6 +100,8 @@ export function createFlightStats() {
     if (view === 'cockpit') cockpit += dt;
     if (camera) cams[camera] = (cams[camera] || 0) + dt;
     clock += dt;
+    const A = fv.autopilot;
+    if (A && A.on) { ap.sec += dt; ap.md = apMode(A); ap.dv = (fv.ias - A.speed) * KT; ap.dh = ((A.radar ? fv.agl : fv.altitude) - A.altitude) * FT; }
     const air = !fv.onGround;
     if (groundStart < 0) groundStart = air ? 0 : 1;
     if (!everFlew && !air) { waited += dt; if (fv.throttle > power) power = fv.throttle; }
@@ -140,5 +156,14 @@ export function createFlightStats() {
     takeoff() { if (ctx) { sinceTakeoff = 0; flown = true; everFlew = true; } },
     flare(n = 1) { if (ctx) salvos += n > 0 ? n : 0; },
     smoke() { if (ctx) smokeUsed = true; },
+    /** The autopilot let go: the fields of the `ap` event (null: it was never seen flying). */
+    apOff(reason) {
+      if (!ctx || !(ap.sec > 0)) return null;
+      const out = { st: 'off', why: reason || 'other', md: ap.md, sec: Math.round(ap.sec) };
+      if (Number.isFinite(ap.dv)) out.dv = off(ap.dv, 10, 40);
+      if (ap.md !== 'app' && Number.isFinite(ap.dh)) out.dh = off(ap.dh, 300, 2000);
+      ap.sec = 0;
+      return out;
+    },
   };
 }

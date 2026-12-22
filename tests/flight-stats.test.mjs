@@ -185,6 +185,29 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
   check('event extras: null removes an owner', b && b.fpm === '130' && !('lv' in b), out);
 }
 
+// ---- the autopilot's engagements
+{
+  const { apMode } = await import('../src/core/flight-stats.js');
+  const A = (o = {}) => ({ on: true, mode: 'HDG ALT', altitude: 1000, speed: 128.6, lnav: false, ...o });
+  const S = createFlightStats(); S.start({ fuel: 'real' });
+  check('ap: nothing to report before it was ever engaged', S.apOff('pilot') === null);
+  fly(S, 30, air({ ias: 180, altitude: 2000, autopilot: A() }));
+  let e = S.apOff('pilot');
+  check('ap: let go far too fast and far too high', e && e.st === 'off' && e.why === 'pilot' && e.md === 'hdg' && e.sec === 30 && e.dv === '2' && e.dh === '2', JSON.stringify(e));
+  check('ap: one engagement is reported once', S.apOff('pilot') === null);
+  fly(S, 10, air({ ias: 129, altitude: 1010, autopilot: A({ mode: 'NAV ALT', lnav: true }) }));
+  e = S.apOff('');
+  check('ap: at its targets, route mode, no reason given', e && e.why === 'other' && e.md === 'nav' && e.dv === '0' && e.dh === '0' && e.sec === 10, JSON.stringify(e));
+  fly(S, 5, air({ ias: 110, altitude: 300, autopilot: A({ mode: 'LOC G/S' }) }));
+  e = S.apOff('touchdown');
+  check('ap: an approach has no selected height; slower than selected = b', e && e.md === 'app' && !('dh' in e) && e.dv === 'b', JSON.stringify(e));
+  fly(S, 5, air({ ias: 129, altitude: 1000, autopilot: A() })); fly(S, 1, air({ resets: 1 }));
+  check('ap: a flight reset drops the engagement', S.apOff('pilot') === null);
+  S.apOff(''); fly(S, 5, air({ ias: 30, altitude: 900, agl: 100, autopilot: A({ speed: 30, altitude: 100, radar: true }) }));
+  check('ap: a radar height is compared with the height over the ground', S.apOff('').dh === '0');
+  check('ap: hover mode code', apMode({ mode: 'HOVER' }) === 'hov' && apMode({ mode: '', navHover: true }) === 'hov');
+}
+
 for (const r of rows) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail !== '' && !r.ok ? `  ${r.detail}` : ''}`);
 const failed = rows.filter((r) => !r.ok).length;
 console.log(`flight-stats: ${rows.length - failed}/${rows.length} passed`);
