@@ -106,7 +106,7 @@ b.dispose();
 
 // ---- half grids: tiles whose shape needs no 2 m .. 32 km / 64 grid are drawn with every second vertex ----
 {
-  const { halfGridIndex, flatTile, halfGridEnough } = await import('../src/world-sf/terrain-batch.js');
+  const { halfGridIndex, flatTile, halfGridEnough, blendTile } = await import('../src/world-sf/terrain-batch.js');
   const NV = 65, Q = 64, ring = [];   // terrain.js perimeter(): once around the tile
   for (let i = 0; i < Q; i++) ring.push(i); for (let j = 0; j < Q; j++) ring.push(j * NV + Q); for (let i = Q; i > 0; i--) ring.push(Q * NV + i); for (let j = Q; j > 0; j--) ring.push(j * NV);
   const I = halfGridIndex(ring).array, xy = (v) => [v % NV, Math.floor(v / NV)];
@@ -124,6 +124,18 @@ b.dispose();
   check('flat tiles on every preset, others only on the coarse ones and well inside their limit', halfGridEnough({ flat: true, geo: 1, parentPx: 99, limitPx: 3 })
     && !halfGridEnough({ flat: false, geo: 1, parentPx: 0.1, limitPx: 3 }) && !halfGridEnough({ flat: false, geo: 1.6, parentPx: 0.1, limitPx: 4.8 })
     && halfGridEnough({ flat: false, geo: 2.5, parentPx: 5, limitPx: 7.5 }) && !halfGridEnough({ flat: false, geo: 2.5, parentPx: 5.3, limitPx: 7.5 }) && halfGridEnough({ flat: false, geo: 2.5, parentPx: 5.3, limitPx: 7.5, was: true }));
+  {
+    // approach and retreat: the grids change only where the tile lies on its parent's surface (blend 0), never in between
+    const n = { bcoarse: true, bflat: false, uMorph: { value: 1 } }, log = [], go = (o, k = 1) => { while (k--) { const h = n.bhalf; blendTile(n, { appeared: false, refined: false, step: 0.25, ...o }); if (h !== undefined && h !== n.bhalf) log.push(n.uMorph.value); } };
+    go({ appeared: true }); const start = n.bhalf && n.uMorph.value === 0;
+    n.bcoarse = false; go({}, 1); const first = !n.bhalf && n.uMorph.value === 0.25; go({}, 5); const full = n.uMorph.value === 1;
+    n.bcoarse = true; go({}, 3); const still = !n.bhalf && n.uMorph.value === 0.25; go({}, 1);
+    check('a tile changes its grid on its parent surface only', start && first && full && still && n.bhalf && n.uMorph.value === 0 && log.at(-1) === 0, JSON.stringify([start, first, full, still, n, log]));
+    const w = { bcoarse: true, bflat: true, uMorph: { value: 1 } }; blendTile(w, { appeared: true, refined: false, step: 0.25 });
+    const f = { bcoarse: false, bflat: false, uMorph: { value: 1 } }; blendTile(f, { appeared: true, refined: false, step: 0.25 }); const plain = f.uMorph.value === 1 && !f.bhalf;
+    blendTile(f, { appeared: true, refined: true, step: 0.25 });
+    check('flat water always, a refined tile rises from its parent, an old one stays', w.bhalf && w.uMorph.value === 1 && plain && f.uMorph.value === 0.25 && !f.bhalf);
+  }
   const hb = createTerrainBatch({ renderer, perim: ring, index, maxTiles: 40, maxLayers: () => 20, aniso: () => 4, parent: new THREE.Group(), makeMaterial: () => new THREE.MeshBasicMaterial() });
   const node = (k, bhalf) => ({ x0: k * 100, z0: 0, size: 100, hmin: 0, hmax: 1, bskirt: 2, bslot: k, bxf: new THREE.Vector4(), btexel: 1, bimg: null, bhalf, uMorph: { value: 1 }, bsphere: [k * 100, 0, 0, 80] });
   hb.fill([node(0, false), node(1, true), node(2, true)], null, cam);

@@ -47,6 +47,16 @@ export function halfGridEnough({ flat, geo, parentPx, limitPx, was }) {
   return flat || (geo >= 2 && parentPx <= limitPx * (was ? 0.74 : 0.67));
 }
 
+/** One frame of a batched tile's blend. A tile that needs its own shape rises from its parent's surface; one that does not
+ *  (n.bcoarse: halfGridEnough) sinks back to it and is drawn with the half grid once it lies on it, where both grids are
+ *  the same surface: neither change shows. appeared: not drawn last frame; refined: its parent was drawn then. */
+export function blendTile(n, { appeared, refined, step }) {
+  const m = n.uMorph, sink = n.bcoarse && !n.bflat;
+  if (appeared && (refined || sink)) m.value = 0;
+  m.value = sink ? Math.max(0, m.value - step) : Math.min(1, m.value + step);
+  n.bhalf = n.bflat || (sink && m.value === 0);
+}
+
 /** Is the batch possible on this renderer? (WebGL 2 only; the node path keeps its per-tile meshes.) */
 export function terrainBatchSupported(renderer) {
   return !!renderer && !renderer.isWebGPURenderer && !!renderer.capabilities && renderer.capabilities.isWebGL2 !== false && typeof renderer.copyTextureToTexture === 'function';
