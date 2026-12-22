@@ -58,6 +58,7 @@ def assemble(parts, nodes, points, M):
 
 def collect():
     """All parts, nodes and points of the aircraft (body frame)."""
+    import aircrew
     import detail
     import gear
     P = G.model()
@@ -66,7 +67,8 @@ def collect():
     for md in (fwd, P.pop('fuselage'), P.pop('intake')):
         hull.add(md)
     dp, dn, points = detail.build(wing, hull)
-    P.update(gp), P.update(dp), nodes.update(dn)
+    ap, eyes = aircrew.build()
+    P.update(gp), P.update(dp), P.update(ap), nodes.update(dn), points.update(eyes)
     return P, nodes, points
 
 

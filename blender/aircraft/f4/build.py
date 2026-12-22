@@ -6,6 +6,8 @@ Stages so far:
   --preview   neutral Cycles views of the bare shape into renders/aircraft/f4/shape/ (names: comma list of VIEWS)
   --normals   with --preview: back faces glow red (winding and gap check)
   --pose      with --preview: up, half, open (everything moved to its stop), down
+  --bake      unwrap and bake the atlas (skipped when the geometry has not changed; --force)
+  --export    f4.glb; --lod  f4_lod.glb (both need textures.py after the bake)
 Wrap every run in a time limit: perl -e 'alarm 1800; exec @ARGV' Blender -b -P ...
 """
 import os
@@ -15,7 +17,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'common'))
-for m in ('geom', 'mesh', 'bpyutil', 'gear', 'detail', 'airframe'):
+for m in ('geom', 'mesh', 'bpyutil', 'gear', 'detail', 'aircrew', 'airframe', 'skin'):
     sys.modules.pop(m, None)
 
 import bpy  # noqa: E402
@@ -23,6 +25,7 @@ import util  # noqa: E402
 import geom as G  # noqa: E402
 import bpyutil as U  # noqa: E402
 import airframe as AF  # noqa: E402
+import skin as SK  # noqa: E402
 
 RENDERS = os.path.join(util.REPO, 'renders', 'aircraft', 'f4')
 
@@ -53,6 +56,10 @@ def neutral_materials():
             'well': p('well', (.62, .60, .50), .5), 'white': p('white', (.80, .80, .77), .35), 'brake': p('brake', (.085, .070, .060), .6, .5),
             'chrome': p('chrome', (.75, .75, .76), .12, 1), 'red': p('red', (.60, .02, .03), .4), 'lamp': p('lamp', (.85, .85, .80), .08),
             'hook': p('hook', (.60, .60, .60), .4), 'liner': p('liner', (.030, .031, .033), .6), 'cloth': p('cloth', (.70, .66, .55), .9),
+            'suit': p('suit', (.115, .130, .080), .85), 'vest': p('vest', (.060, .068, .045), .8), 'helmet': p('helmet', (.42, .43, .44), .25), 'visor': p('visor', (.01, .01, .012), .05),
+            'mask': p('mask', (.05, .055, .05), .6), 'glove': p('glove', (.10, .11, .07), .8), 'boot': p('boot', (.012, .012, .012), .45), 'strap': p('strap', (.30, .27, .18), .8),
+            'seat': p('seat', (.045, .048, .05), .5), 'cushion': p('cushion', (.055, .06, .035), .9), 'stripes': p('stripes', (.75, .55, .02), .5), 'cockpit': p('cockpit', (.085, .09, .095), .6),
+            'console': p('console', (.02, .021, .023), .55), 'glassdark': p('glassdark', (.008, .012, .012), .1),
             'strip': p('strip', (.56, .54, .33), .5), 'lens_red': p('lens_red', (.5, .01, .01), .1), 'lens_green': p('lens_green', (.0, .30, .12), .1),
             'lens_white': p('lens_white', (.8, .8, .8), .1), 'pod': p('pod', (.52, .49, .38), .5), 'pod_nose': p('pod_nose', (.07, .08, .05), .45)}
 
@@ -81,6 +88,9 @@ VIEWS = {
     'brakes': ((2.6, -7.5, -1.5), (1.7, -1.6, -.6), 45),
     'chute': ((-9.5, -21.5, 3.2), (0, -14.5, .7), 40),
     'canopies': ((-4.6, 8.6, 2.3), (0, 4.2, 1.3), 48),
+    'crew': ((-1.75, 5.55, 1.75), (0, 4.25, .95), 42),
+    'crew_front': ((-1.1, 7.4, 1.75), (0, 4.5, .95), 50),
+    'crew_top': ((-.9, 3.6, 3.0), (0, 4.4, .8), 40),
     'port': ((-1.3, 5.0, 2.6), (0, 1.0, 1.3), 40),
     'aux': ((-1.6, 4.3, -1.8), (0, .4, -.6), 40),
     'wing': ((-8.6, 5.2, 1.6), (-3.6, -.6, -.3), 45),
@@ -118,7 +128,99 @@ def preview(o):
         print(f'[f4] {n} {time.time() - t:.1f} s')
 
 
+# static parts that become one mesh each
+GROUPS = {
+    'airframe': ('fuselage', 'wing_R', 'wing_L', 'fin', 'gun_fairing', 'nose_scoop', 'engine_bay', 'keel', 'fin_fittings', 'pitot', 'canopy_mid', 'canopy_aft', 'windscreen',
+                 'well_main_R', 'well_main_L', 'well_nose', 'nozzle_fix_1', 'nozzle_fix_2', 'slat_fairings_R', 'slat_fairings_L'),
+    'stores': ('centre_tank', 'wing_tank_R', 'wing_tank_L', 'inner_pylon_R', 'inner_pylon_L'),
+    'chaff': ('chaff_R', 'chaff_L'),
+    'lenses': ('lens_red', 'lens_green', 'lens_white'),
+}
+
+
+def game_materials():
+    """Materials outside the atlas; model.js gives the lamps and lenses their light."""
+    p = U.principled
+    M = neutral_materials()
+    for old, new, c, r, a in (('glass', 'canopy_glass', (.16, .18, .20), .04, .22), ('lamp', 'lamp_lens', (.75, .76, .74), .1, None), ('lens_red', 'navlens_red', (.45, .012, .010), .12, None),
+                              ('lens_green', 'navlens_green', (.0, .24, .10), .12, None), ('lens_white', 'navlens_white', (.72, .74, .74), .12, None),
+                              ('strip', 'formation', (.565, .546, .327), .5, None), ('cloth', 'chute_cloth', (.66, .62, .52), .92, None)):
+        M[old] = p(new, c, r, 0, alpha=a)
+        M[old].use_backface_culling = new != 'chute_cloth'
+    return M
+
+
+def scene():
+    util.reset_scene()
+    return AF.assemble(*AF.collect(), game_materials())
+
+
+def finish(ob, suffix=''):
+    """Atlas material on, static parts joined, only one feather left (the game places the other 47)."""
+    SK.apply(SK.ensure(), SK.material('skin', suffix))
+    for n in [n for n in ob if n.startswith('petal_') and n != 'petal_2_00']:
+        bpy.data.objects.remove(ob.pop(n))
+    for g, names in GROUPS.items():
+        U.join([ob.pop(n) for n in names], g)
+        ob[g] = bpy.data.objects[g]
+    for o in ob.values():
+        for k in ('aim_rest',):
+            if k in o:
+                o[k] = float(o[k])
+    return ob
+
+
+def export(path):
+    objs = [o for o in bpy.data.objects if o.type in ('MESH', 'EMPTY')]
+    util.export_glb(path, objects=objs, draco=True)
+    me = [o for o in objs if o.type == 'MESH']
+    print(f'[f4] {path} {os.path.getsize(path)} B, {sum(U.tri_count(o) for o in me)} tris, {sum(len(o.data.materials) for o in me)} primitives, {len(objs)} nodes')
+
+
+def export_lod(path, target=34000):
+    """The parked aircraft as one mesh, colour map of 1024²: far away and while the full files load."""
+    ob = AF.assemble(*AF.collect(), game_materials())
+    SK.apply(SK.ensure(), SK.material('skin_lod', '', True))
+    drop = ('chute', 'interior_lite', 'strips')
+    me = [o for n, o in ob.items() if o.type == 'MESH' and n not in drop]
+    for n in drop:
+        bpy.data.objects.remove(ob[n])
+    for o in me:
+        w = o.matrix_world.copy()
+        o.parent = None
+        o.matrix_world = w
+    lod = U.join(me, 'f4_lod')
+    lod.data.transform(lod.matrix_world)
+    lod.matrix_world.identity()
+    n0 = U.tri_count(lod)
+    m = lod.modifiers.new('dec', 'DECIMATE')
+    m.ratio, m.use_collapse_triangulate = min(1, target / n0), True
+    with bpy.context.temp_override(object=lod, active_object=lod):
+        bpy.ops.object.modifier_apply(modifier='dec')
+    lod.data.shade_smooth()
+    lod.data.set_sharp_from_angle(angle=.7)
+    root = U.empty('F4_lod', size=1.0)
+    lod.parent = root
+    objs = [root, lod]
+    for n in ('contact_nose', 'contact_main_L', 'contact_main_R'):
+        e = U.empty(n + '_', ob[n].matrix_world.translation, size=.05)
+        e.parent = root
+        objs.append(e)
+    util.export_glb(path, objects=objs, draco=True)
+    print(f'[f4] LOD {n0} -> {U.tri_count(lod)} tris, {len(lod.data.materials)} primitives, {path} {os.path.getsize(path)} B')
+
+
 if __name__ == '__main__':
     o = args()
+    A = os.path.join(util.REPO, 'assets', 'aircraft', 'f4')
     if 'preview' in o:
         preview(o)
+    if 'bake' in o:
+        scene()
+        SK.ensure(bool(o.get('force')))
+    if 'export' in o:
+        finish(scene())
+        export(os.path.join(A, 'f4.glb'))
+    if 'lod' in o:
+        util.reset_scene()
+        export_lod(os.path.join(A, 'f4_lod.glb'))
