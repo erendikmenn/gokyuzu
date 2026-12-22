@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { NIGHTFX } from '../../world-sf/night.js';
 import { rigidShadowProxies } from '../../core/shadow-proxy.js';
+import { bindArms } from '../cockpit-arms.js';
 
 // URLs resolved against this module so they work from index.html and from dev/ pages alike
 const repo = (p) => new URL(`../../../${p}`, import.meta.url).href;
@@ -34,6 +35,8 @@ const EXPOSURE = 1 / 60;
 const DEG = Math.PI / 180;
 const EXTERIOR_FILL = 0.2; // share of the interior fill light in the exterior views
 const EXTERIOR_GLASS = { color: 0x0a0e10, opacity: 0.6, env: 1.6 };
+// travel of the cockpit controls from their modelled rest position (cyclic and pedals centred, collective down)
+const CONTROL_TRAVEL = { cyclicLat: 10 * DEG, cyclicLon: 11 * DEG, collective: 17 * DEG, pedal: 11 * DEG };
 const BLADE_SWITCH = 0.07; // rad swept per exposure above which the shader disc replaces the blade meshes
 
 const _v = new THREE.Vector3();
@@ -332,6 +335,22 @@ export function createRig(gltfScene) {
     for (const [m, f] of interiorMats) m.emissiveIntensity = f * day * k + 0.03;
   }
 
+  // ---- cockpit controls (both seats) and the crew's forearms: nodes of the cockpit GLB, moved while the crew's view shows
+  let controls = null, arms = null;
+  function bindControls(cabin) {
+    const [cycR, cycL, col, pedL, pedR] = ['ctl_cyclic_R', 'ctl_cyclic_L', 'ctl_collective', 'ctl_pedal_L', 'ctl_pedal_R'].map((n) => cabin.getObjectByName(n));
+    controls = cycR && cycL && col && pedL && pedR ? { cycR, cycL, col, pedL, pedR } : null;
+    arms = bindArms(cabin);
+  }
+  function moveControls(coll, cx, cy, pedal) {
+    const T = CONTROL_TRAVEL, c = controls;
+    for (const o of [c.cycR, c.cycL]) { o.rotation.x = cy * T.cyclicLon; o.rotation.z = -cx * T.cyclicLat; }   // aft = nose up, right = roll right
+    c.col.rotation.x = Math.min(1, Math.max(0, coll)) * T.collective;
+    c.pedR.rotation.x = -pedal * T.pedal;   // right pedal forward = nose right
+    c.pedL.rotation.x = pedal * T.pedal;
+    if (arms) arms();
+  }
+
   // ---- state
   let psi = 0; // main rotor azimuth (rad)
   let psiT = 0; // tail rotor azimuth
@@ -351,6 +370,8 @@ export function createRig(gltfScene) {
     const cx = ro ? ro.cyclicX || 0 : 0; // roll right +
     const cy = ro ? ro.cyclicY || 0 : 0; // pitch (nose up +)
     const pedal = ro ? ro.pedal || 0 : 0;
+
+    if (controls && view === 'cockpit') moveControls(coll, cx, cy, pedal);
 
     // ---- main rotor (prefer the flight model's exact rotor state when it provides one)
     const omega = ro && Number.isFinite(ro.omega) ? Math.max(0, ro.omega) : (2 * Math.PI * NR_RPM * rpm) / 60;
@@ -491,6 +512,7 @@ export function createRig(gltfScene) {
     interior = cockpitScene.getObjectByName('interior') || cockpitScene;
     cockpitScene.traverse((o) => { if (o.isMesh && o.name.startsWith('screen_')) screens[o.name] = o; });
     addInteriorMats(cockpitScene);
+    bindControls(cockpitScene);
     interiorFill(0);
     cockpitReady = true;
     applyView();
