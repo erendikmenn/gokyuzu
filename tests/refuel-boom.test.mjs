@@ -68,7 +68,7 @@ for (const [why, dir] of [['low', [0.5, 0, 0]], ['high', [-0.5, 0, 0]], ['right'
 assert.ok(Math.abs(gap(V(0, 0, 0), V(10, 0, 0), V(5, 3, -5), V(5, 3, 5)) - 3) < 1e-9);
 assert.ok(Math.abs(gap(V(0, 0, 0), V(1, 0, 0), V(4, 4, 0), V(9, 4, 0)) - 5) < 1e-9);
 const specs = {};
-for (const id of ['f16', 'f22', 'f35', 'kaan', 'nf5', 'a320neo', 'uh60']) specs[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
+for (const id of ['f16', 'f22', 'f35', 'kaan', 'f4', 'nf5', 'a320neo', 'uh60']) specs[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 function fly(spec, from, dir, speed, fps = 60, frameSpeed = 185) {
   // both move: the tanker flies on, the player crosses its path
   const f = createFrame(), tanker = { position: V(1000, 5000, 2000), velocity: V(0, 0, -frameSpeed), quaternion: new Quaternion() };
