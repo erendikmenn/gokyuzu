@@ -27,6 +27,7 @@ const D2R = Math.PI / 180;
 const MAX = { aileronUp: 1, aileronDown: 30, spoiler: 45, stabUp: 21, stabDown: 7, rudder: 30, flap: 30, petal: 5 };
 const SLATS = { out: 4.6, in: 3.6, time: 1.5 };                // degrees of AoA (11.5 and 10.5 units); seconds: estimate
 const PETALS = 24, THRUST_AXIS = (5.25 + .565) * D2R;          // nozzles point down against the fuselage, which sits nose up
+const HIDE = ['strip_fin', 'pod', 'centre_tank', 'parts_2020', 'chaff'];     // (what a paint may hide, liveries.json)
 // The drag chute is a picture only, the flight model has none: out after the nose wheel is down with the levers back, below
 // its 200 kt; dropped at taxi speed, when the levers go forward again or after a second in the air. m/s and seconds: only the
 // 200 kt are published, the others are estimates
@@ -189,7 +190,7 @@ export function createRig(scene) {
   const beam = new THREE.SpotLight(0xfff2dd, 0, 600, 14 * D2R, .45, 1.6);     // (one for both: their number must not change)
   beam.castShadow = false;
   beam.target.position.set(0, -1.2, -30);
-  beam.position.copy(contacts[0].position).add(p.set(0, 1.0, -.6));
+  beam.position.set(0, contacts[0].position.y + 1.0, -8.75);   // (ahead of the gun fairing, whose underside it would light up)
   beam.target.position.add(beam.position);
   object.add(beam, beam.target);
 
@@ -348,7 +349,7 @@ export function createRig(scene) {
   function shadowProxies() {
     if (cast) return [];
     const apart = [...loose, ...[...legs, ...folding, ...jacks, ...wheels, ...slides.flatMap((s) => (s ? [s, ...s.links] : [])), chute].filter(Boolean).map((a) => a.node)];
-    const made = rigidShadowProxies(scene, { moving: new Set(apart), toggles: new Set(['pilot', 'interior_lite', 'strip_fin', 'pod'].map((n) => nodes[n]).filter(Boolean)) });
+    const made = rigidShadowProxies(scene, { moving: new Set(apart), toggles: new Set(['pilot', 'interior_lite', ...HIDE].map((n) => nodes[n]).filter(Boolean)) });
     cast = made.length > 0;
     return made;
   }
