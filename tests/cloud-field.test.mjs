@@ -83,6 +83,7 @@ for (const kind of ['yagmur', 'firtina']) {
 const sun = new THREE.Vector3(0.2, 0.95, 0.2).normalize(), storm = field.cells(-60000, -60000, 60000, 60000).find((c) => c.kind === 'storm');
 assert.ok(sunAt(field, { x: storm.x, y: storm.base - 300, z: storm.z }, sun) < 0.3, 'dark under a storm');
 assert.equal(sunAt(field, { x: storm.x, y: 12800, z: storm.z }, sun), 1, 'full sun above everything');
+for (const kind of ['kapali', 'yagmur']) { const f = createCloudField({ kind, seed: 2 }); assert.ok(sunAt(f, { x: 0, y: 500, z: 0 }, sun) < 0.4 && sunAt(f, { x: 0, y: 12800, z: 0 }, sun) === 1, `${kind}: little sun under a sheet, all of it above`); }
 
 // ---- the terrain's shader: the hook adds the shade, and without clouds the text and the program key are what they were ----
 const image = { uImg: { value: null }, uImgXform: { value: new THREE.Vector4() } };

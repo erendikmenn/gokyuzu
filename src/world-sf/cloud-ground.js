@@ -41,7 +41,7 @@ export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain
 
 /**
  * Wet runways, taxiways and aprons (airports_ground.js: the materials called apt-*, which come and go with the airports). They darken and
- * mirror the sky, in the puddles most. `airports`: their layer's object. Returns look(): call it now and then for the ones that came in.
+ * mirror the sky, in the puddles most, and the lamps on them (airports_lights.js) draw streaks towards the eye. `airports`: their layer's object. Returns look(): call it now and then for the ones that came in.
  */
 export function wetPavements(airports, uniforms) {
   const seen = new WeakSet();
@@ -53,18 +53,36 @@ export function wetPavements(airports, uniforms) {
       Object.assign(sh.uniforms, uniforms);
       sh.fragmentShader = sh.fragmentShader.replace('varying vec2 vWxz;', 'varying vec2 vWxz;' + PARS + WET)
         .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-{ float wet = sfWetAt( vWxz ), a = texture2D( tMacro, vWxz / 31.0 ).r, b = texture2D( tMacro, vWxz / 190.0 + 0.4 ).r, pool = smoothstep( 0.50, 0.66, a * 0.55 + b * 0.45 );
-  material.diffuseColor *= 1.0 - 0.5 * wet; material.roughness = mix( material.roughness, mix( 0.24, 0.05, pool ), wet ); material.specularColor = mix( material.specularColor, vec3( 0.03 ), wet ); material.specularColorBlended = material.specularColor; }`)
+{ float wet = sfWetAt( vWxz ), a = texture2D( tMacro, vWxz / 31.0 ).r, b = texture2D( tMacro, vWxz / 190.0 + 0.4 ).r, pool = smoothstep( 0.44, 0.60, a * 0.55 + b * 0.45 );
+  material.diffuseColor *= 1.0 - 0.5 * wet; material.roughness = mix( material.roughness, mix( 0.20, 0.03, pool ), wet ); material.specularColor = mix( material.specularColor, vec3( 0.03 + 0.03 * pool ), wet ); material.specularColorBlended = material.specularColor; }`)
         .replace(END, `{ float open = sfCloudOpen( vec3( vWxz.x, 0.0, vWxz.y ) ); radiance = sfUnderCloud( radiance, open ); iblIrradiance = sfUnderCloud( iblIrradiance, open ); }\n${END}`);
     };
     m.customProgramCacheKey = () => key() + 'wet';
     m.needsUpdate = true;
   };
-  return () => airports.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m && /^apt-/.test(m.name) && !seen.has(m)) { seen.add(m); if (/^apt-(runway|taxiway|apron|pad|blast|shoulder|paint)$/.test(m.name)) wet(m); } });
+  // a lamp's streak: the same instances and uniforms as the lamps, laid on the ground from the lamp towards the eye
+  const SPRITE = 'gl_Position.xy += corner * px / uViewport * 2.0 * gl_Position.w;';
+  const streaks = (o) => {
+    const m = o.material; seen.add(o);
+    if (!m.vertexShader.includes(SPRITE) || !m.vertexShader.includes('void main() {')) return;
+    const mirror = new THREE.ShaderMaterial({
+      name: 'apt-lights-wet', uniforms: { ...m.uniforms, ...uniforms }, defines: { ...m.defines }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: m.vertexShader.replace('void main() {', `${WET}void main() {`).replace(SPRITE, `
+  float wet = kind < 1.5 ? sfWetAt( (modelMatrix * vec4(iPos, 1.0)).xz ) : 0.0; I *= wet;
+  vec3 onto = (modelMatrix * vec4(iPos, 1.0)).xyz; onto.xz += normalize(toCam.xz + 1e-5) * dist0 * (corner.y < 0.0 ? 0.42 * (1.0 - abs(toCam.y)) : -0.01);
+  gl_Position = projectionMatrix * viewMatrix * vec4(onto + toCam * min(1.5 + 0.012 * dist0, dist0 * 0.5), 1.0);
+  gl_Position.x += corner.x * px * 0.62 / uViewport.x * 2.0 * gl_Position.w; vCol *= 0.42;`),
+      fragmentShader: m.fragmentShader.replace(/float r2 = [\s\S]*?vec3 c = [^;]*;/, `float along = 0.5 + 0.5 * vQ.y;   // 1 at the lamp, 0 towards the eye
+  vec3 c = vCol * exp(-vQ.x * vQ.x * 7.0) * (1.0 - vQ.x * vQ.x) * along * along * smoothstep(1.0, 0.94, along) * (0.76 + 0.14 * sin(along * 37.0 + vCol.r * 9.0) + 0.10 * sin(along * along * 71.0));`),
+    });
+    const s = new THREE.Mesh(o.geometry, mirror); s.name = 'apt-lights-wet'; s.renderOrder = o.renderOrder - 1; s.frustumCulled = o.frustumCulled; o.add(s);
+    m.addEventListener('dispose', () => mirror.dispose());
+  };
+  return () => airports.traverse((o) => { if (o.isMesh && o.material && o.material.name === 'apt-lights' && !seen.has(o)) streaks(o); if (o.isMesh) for (const m of [].concat(o.material)) if (m && /^apt-/.test(m.name) && !seen.has(m)) { seen.add(m); if (/^apt-(runway|taxiway|apron|pad|blast|shoulder|paint)$/.test(m.name)) wet(m); } });
 }
 
 /**
- * How much of the sunlight reaches a point, 0.2 .. 1, from the list of clouds: the way to the sun through each puff, no texture and no
+ * How much of the sunlight reaches a point, 0.02 .. 1, from the list of clouds: the way to the sun through each puff, no texture and no
  * reading back. Good to a tenth or so, which is all the light on one aircraft needs.
  */
 export function sunAt(field, p, sunDir) {
@@ -81,5 +99,8 @@ export function sunAt(field, p, sunDir) {
     if (p.y < q.base) t0 = Math.max(t0, (q.base - p.y) / up);
     if (t1 > t0) through += (t1 - t0) * (q.wisp > 0.5 ? 0.0012 : 0.02);
   }
-  return 0.2 + 0.8 * Math.exp(-0.5 * through);
+  // the sheets: what one lets through on the whole, as far as it lies above
+  let sheets = 1;
+  for (const d of field.recipe.decks) sheets *= 1 - 0.9 * Math.min(1, Math.max(0, (d.cover - 0.3) * 1.45)) * Math.min(1, Math.max(0, (d.base + d.thick - p.y) / d.thick));
+  return (0.2 + 0.8 * Math.exp(-0.5 * through)) * Math.max(0.12, sheets);
 }
