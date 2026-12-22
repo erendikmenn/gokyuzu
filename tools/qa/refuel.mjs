@@ -70,6 +70,8 @@ try {
     assert.ok(called.trip.assisted && !called.assist && called.trip.range > 2500 && called.trip.range < 12000, JSON.stringify(called));
     await photo('call');
     if (what === 'home') {
+      // up at the tanker's height first: nobody flies the receiver from here on, and a hill would start a new flight
+      await until(() => { const g = window.__game; return g.view.position.y > g.refuel.trip.unit.flight.position.y - 200; }, 150);
       await press('F2', 'refuel');
       const at = await page.evaluate(() => {
         const g = window.__game, r = g.refuel, u = r.fleet[0], f = u.flight, V = u.frame.position.constructor, M = g.camera.matrix.constructor;
