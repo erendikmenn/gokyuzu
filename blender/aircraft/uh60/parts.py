@@ -148,8 +148,18 @@ def unwrap(prim):
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
+def flatten(img, tilt=0.03):
+    """Bake noise on the flat faces of a normal map (under about 2 degrees) set to exactly flat: it compresses to nothing."""
+    a = np.empty(len(img.pixels), np.float32)
+    img.pixels.foreach_get(a)
+    p = a.reshape(-1, 4)
+    p[np.hypot(p[:, 0] - 0.5, p[:, 1] - 0.5) < tilt / 2, :3] = (0.5, 0.5, 1.0)
+    img.pixels.foreach_set(a)
+    img.update()
+
+
 def run(M, tex, size=2048, hide=()):
-    """Bake the atlas (images parts_base/orm/nrm.jpg in tex), then join every group into its node."""
+    """Bake the atlas (images parts_base.jpg, parts_orm.jpg, parts_nrm.png in tex), then join every group into its node."""
     prim, copies = group()
     unwrap(prim)
     sc = bpy.context.scene
@@ -196,17 +206,20 @@ def run(M, tex, size=2048, hide=()):
                 bake._emit_restore(m, st)
             for n in [n for n in m.node_tree.nodes if n not in n0]:
                 m.node_tree.nodes.remove(n)
-        if name != 'base':                       # rounded edges and roughness: half the size of the colours (a quarter of the download)
+        if name == 'orm':                        # rounded edges at half, roughness at a quarter of the colours' size: soft content
+            img.scale(px // 4, px // 4)
+        if name == 'nrm':
             img.scale(px // 2, px // 2)
-        img.filepath_raw = os.path.join(tex, f'parts_{name}.jpg')
-        img.file_format = 'JPEG'
+            flatten(img)
+        ext, img.file_format = ('png', 'PNG') if name == 'nrm' else ('jpg', 'JPEG')
+        img.filepath_raw = os.path.join(tex, f'parts_{name}.{ext}')
         sc.render.image_settings.quality = 92
         img.save()
         bpy.data.images.remove(img)
     for o in hidden:
         o.hide_render = False
     mat = mats.principled('parts', '#444444', rough=0.6)
-    M['parts'] = mats.textured_material(mat, os.path.join(tex, 'parts_base.jpg'), os.path.join(tex, 'parts_orm.jpg'), os.path.join(tex, 'parts_nrm.jpg'), use_ao=False)
+    M['parts'] = mats.textured_material(mat, os.path.join(tex, 'parts_base.jpg'), os.path.join(tex, 'parts_orm.jpg'), os.path.join(tex, 'parts_nrm.png'), use_ao=False)
     for o, src in copies:
         assert len(o.data.loops) == len(src.data.loops), (o.name, src.name)
         if not o.data.uv_layers:

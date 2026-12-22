@@ -4,7 +4,7 @@
 
 Inputs (from bake.py, Blender pixel order: row 0 = v 0 = bottom): pos.npy / nrm.npy (G-frame world position and normal
 per texel), ao.npy, mask.npy. Outputs: hull_base.jpg (sRGB), hull_orm.jpg (R = AO, G = roughness, B = metal),
-hull_nrm.jpg (tangent-space, OpenGL / +Y), plus debug sheets. Everything is derived from the 3D position of the texel,
+hull_nrm.png (tangent-space, OpenGL / +Y), plus debug sheets. Everything is derived from the 3D position of the texel,
 so panel lines, stencils and weathering are continuous across UV seams. Relief (seams, rivet heads, the quilting of thin
 skin between the stringers) is composed as a height field in texels and turned into normals per texel, so a rivet keeps
 its slope whatever the texel density. Boom markings (MARKINGS) are fictional by
@@ -322,7 +322,7 @@ def scatter_patches(S, rng, n, a0, a1, b0, b1, size=(0.10, 0.42)):
     """Touch-up paint: mostly darker (fresh, not faded yet), a few lighter ones."""
     for _ in range(n):
         w, h = rng.uniform(*size), rng.uniform(size[0] * 0.7, size[1] * 0.7)
-        v = -rng.uniform(0.07, 0.15) if rng.random() < 0.72 else rng.uniform(0.04, 0.09)
+        v = -rng.uniform(0.03, 0.07) if rng.random() < 0.72 else rng.uniform(0.02, 0.045)      # (stronger ones read as square stains)
         S.patch(rng.uniform(a0, a1), rng.uniform(b0, b1), w, h, v, rng.normal(0, 2.5))
 
 
@@ -705,11 +705,12 @@ def rgb(r, g, b):
     return srgb_to_lin(np.array([r, g, b]) / 255.0)
 
 
-# lustreless "helo drab" as weathered UH-60Ms show it in daylight (photographs with a white reference in the picture),
-# kept a little cooler than in the photographs: the game's sun is warm and its tone curve deepens the hue of dark paint
-DRAB = rgb(76, 80, 74)
-FADED = rgb(93, 96, 90)            # upper surfaces, years of sun
-DUST = rgb(103, 99, 88)
+# lustreless "helo drab" as UH-60Ms show it in daylight (photographs with a white reference in the picture), kept a little
+# cooler than in the photographs: the game's sun is warm and its tone curve deepens the hue of dark paint
+DRAB_SRGB = (65, 69, 61)           # = ARMY_GREEN in mats.py (the hardware wears the same paint)
+DRAB = rgb(*DRAB_SRGB)
+FADED = rgb(78, 81, 74)            # upper surfaces, years of sun
+DUST = rgb(93, 89, 79)
 EROSION = rgb(33, 35, 35)          # polyurethane erosion coat on the pylon's and stabilator's leading edges
 WALK = rgb(44, 46, 44)
 RELIEF = 2.0                       # normal strength of the height field (heights in texels)
@@ -923,7 +924,7 @@ def main():
     h = fine + to_map(wavy + grit)
     dhdu = np.where(ok, (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5, 0)
     dhdv = np.where(ok, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5, 0)
-    still = np.hypot(dhdu, dhdv) < 0.013                     # under 1.5 degrees: flat (the map stays small)
+    still = np.hypot(dhdu, dhdv) < 0.017                     # under 2 degrees: flat (the map stays small)
     dhdu, dhdv = np.where(still, 0, dhdu), np.where(still, 0, dhdv)
     nts = np.stack([-dhdu * RELIEF, -dhdv * RELIEF, np.ones_like(dhdu)], -1)
     nts /= np.linalg.norm(nts, axis=2, keepdims=True)
@@ -952,7 +953,7 @@ def main():
     save(em_img, 'hull_emit.jpg', 90, 2048)
     save(base_img, 'hull_base.jpg', 92)
     save(orm_img, 'hull_orm.jpg', 92, 512)               # (soft content: a larger one only costs download)
-    save(nrm_img, 'hull_nrm.jpg', 94)
+    save(nrm_img, 'hull_nrm.png')                        # (PNG: JPEG noise on the flat skin costs a third more download)
     log('saved')
 
 

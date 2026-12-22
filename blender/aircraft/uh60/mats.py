@@ -42,7 +42,7 @@ def principled(name, color='#808080', rough=0.5, metal=0.0, emit=None, emit_stre
     return m
 
 
-ARMY_GREEN = '#4c504a'     # lustreless helo drab, the hull texture's base tone (texgen.py DRAB)
+ARMY_GREEN = '#41453d'     # lustreless helo drab, the hull texture's base tone (texgen.py DRAB)
 
 
 def make_materials(textured=False):

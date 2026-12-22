@@ -209,7 +209,7 @@ def texture_hull(M, size=4096):
         if r.returncode != 0:
             raise RuntimeError('texgen failed')
     mats.textured_material(M['hull'], os.path.join(TEX, 'hull_base.jpg'), os.path.join(TEX, 'hull_orm.jpg'),
-                           os.path.join(TEX, 'hull_nrm.jpg'), emit=os.path.join(TEX, 'hull_emit.jpg'))
+                           os.path.join(TEX, 'hull_nrm.png'), emit=os.path.join(TEX, 'hull_emit.jpg'))
     # inner skin: cockpit paint / cabin quilting with tiling UVs (after the atlas unwrap)
     for o in bake.hull_objects('int_wall'):
         interior.assign_wall_materials(o, M)
@@ -337,7 +337,7 @@ def phone_factors(path):
     g = json.loads(b[20:20 + n])
     for m in g['materials']:
         k = table.get(m['name'], (0.05, 0.72) if m['name'].startswith('int_atlas_') else None)
-        if k and (m.get('normalTexture') or m['pbrMetallicRoughness'].get('metallicRoughnessTexture')):
+        if k and (m.get('normalTexture') or m.get('pbrMetallicRoughness', {}).get('metallicRoughnessTexture')):
             m['extras'] = {**m.get('extras', {}), 'phone': {'metallicFactor': k[0], 'roughnessFactor': k[1]}}
     j = json.dumps(g, separators=(',', ':'), ensure_ascii=False).encode()
     j += b' ' * (-len(j) % 4)
@@ -364,14 +364,14 @@ def build_lod(M, target=36000):
                 if s.material == g:
                     s.material = gl
     # hull textures at 1K for the LOD
-    for key in ('hull_base.jpg', 'hull_orm.jpg', 'hull_nrm.jpg', 'blade.jpg', 'hull_emit.jpg', 'parts_base.jpg', 'parts_orm.jpg', 'parts_nrm.jpg'):
+    for key in ('hull_base.jpg', 'hull_orm.jpg', 'hull_nrm.png', 'blade.jpg', 'hull_emit.jpg', 'parts_base.jpg', 'parts_orm.jpg', 'parts_nrm.png'):
         img = bpy.data.images.get(key)
         if img is None:
             continue
         img2 = img.copy()
         w, h = (512, 64) if key == 'blade.jpg' else (256, 256) if key == 'parts_orm.jpg' else (512, 512) if key in ('hull_emit.jpg', 'hull_orm.jpg') or key.startswith('parts') else (1024, 1024)
         img2.scale(w, h)
-        path = os.path.join(TEX, 'lod_' + key)
+        path = os.path.join(TEX, 'lod_' + key.replace('.png', '.jpg'))
         img2.filepath_raw = path
         img2.file_format = 'JPEG'
         img2.save()
