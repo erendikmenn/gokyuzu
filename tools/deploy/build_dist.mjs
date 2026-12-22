@@ -36,6 +36,8 @@ const SKIP_DIRS = new Set(['_bake', 'bake', 'build', 'render', 'cache', 'raw', '
 // and assets/<id>/ (build caches in _* directories and raw/ never do).
 const MAPS = fs.readdirSync(path.join(root, 'data')).filter((m) => fs.existsSync(path.join(root, 'data', m, 'region.json')));
 const SKIP_UNDER = [['assets', 'online'], ['assets/aircraft', 'tex'], ['assets/aircraft', 'src'], ...MAPS.map((m) => [`assets/${m}/terrain`, 'h'])];
+// build inputs kept beside the files the game loads (tools/mapexp/pack_local_ground.py packs them into <name>_rgb.*)
+const SKIP_PATH = new Set(['core', 'ltfm'].flatMap((n) => ['png', 'json'].map((x) => `assets/ist/daylight/${n}.${x}`)));
 const SKIP_FILE = /(\.(blend\d?|exr|tif|tiff|py|pyc|psd|kra|log)$)|(^\.)|(^compare)|(^cmp)/i;
 
 let files = 0, bytes = 0;
@@ -65,6 +67,7 @@ function addTree(relDir, filter = () => true) {
       console.warn(`WARNING: ${msg}`);
     }
     else if (isFileOrLinkToFile(path.join(root, rel)) && filter(rel)) {
+      if (SKIP_PATH.has(rel.split(path.sep).join('/'))) continue;
       const real = fs.realpathSync(path.join(root, rel));
       if (SKIP_FILE.test(ent.name) || SKIP_FILE.test(path.basename(real))) continue;
       if (rel.startsWith(`assets${path.sep}`) && !real.startsWith(root + path.sep)) console.warn(`WARNING: ${rel} -> ${real}: a link out of the repository, published`);

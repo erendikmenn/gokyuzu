@@ -247,7 +247,7 @@ export async function createTerrain(ctx) {
   const localRoot = new URL('../daylight/', BASE).href;
   let localActive = localGroundQuality(ctx.quality);
   const ground = ctx.daylight && ctx.map?.id === 'ist' && !q.has('mapexp') && q.get('ground') !== '0'
-    && localActive && (q.get('ground') === '1' || assetUrl(localRoot + 'core.json').includes('?v='))
+    && localActive && (q.get('ground') === '1' || assetUrl(localRoot + 'core_rgb.json').includes('?v='))
     ? setupLocalGround(shared, localRoot) : null;
   // night ground light (docs/visual/gece.md "ground"): night pages, WebGL only; the map streams in after the start
   // (bits: 1 land, 2 water: ?nightfx=ground / water each on its own; the map loads for either)
