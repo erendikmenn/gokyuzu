@@ -10,37 +10,39 @@ Görseller git dışında, bu worktree'nin içindedir:
 
 ## 1. Kısa sonuç
 
-- Sorun yalnız yüzey değil. Gövdenin kabin ve kuyruk hattı doğru, ama burun üstü, ön cam, doghouse önü, motor girişi, HIRSS, kapı ve pencere yerleri ile dümen firar kenarı gerçekten sapıyor.
+- Sorun yalnız yüzey değil. Gövdenin kabin ve kuyruk hattı doğru, ama ön cam, burun üstü, motor girişi, HIRSS, kapı ve pencere yerleri ile dümen firar kenarı gerçekten sapıyor. Doghouse yalnız ince ayar ister.
 - Yüzey ayrıca zayıf. Boya fotoğraftaki yansıtmanın yaklaşık üçte biri kadar koyu, perçin ve panel çizgileri bir tekselden ince olduğu için dokuda kayboluyor.
-- Baştan yapmak gerekmiyor. Gövde tablosu ve doku hattı kalır; sekiz parça yeniden yapılır, gerisi iyileştirilir.
+- Baştan yapmak gerekmiyor. Gövde tablosu ve doku hattı kalır; yedi parça yeniden yapılır, gerisi iyileştirilir.
 
 ## 2. Ölçüm yöntemi ve güven
 
 1. ABD Ordusu el kitabı çizimi (`drawing_dimensions_uh60.png`, Commons'ta kamu malı işaretli): rotor 53 ft 8 in, kuyruk rotoru 11 ft, gövde 50 ft 7,5 in, dingil açıklığı 29 ft, HIRSS genişliği 9 ft 8 in. Çizim UH-60A/L ve ESSS takılıdır; ESSS kapının ve nişancı penceresinin bir kısmını örter.
-2. İki UH-60M fotoğrafına kamera oturtuldu: Hkp 16 sağ yan, HH-60M sol yan. Tekerlek, rotor göbeği ve kuyruk rotoru göbeği bilinen noktadır. `hull.py` ve `openings.py` tabloları fotoğrafın üstüne çizildi (`olcum/fit_side.jpg`, `fit_left.jpg`).
-3. İki fotoğraf ve çizim çoğu yerde 0,1 m içinde aynı değeri verir. Tek kaynaktan gelen değerlere ±0,15 m payı bırakılmalı. Fotoğrafta derinlik varsayılır, bu yüzden kesin ölçü değildir.
+2. İki UH-60M fotoğrafına kamera oturtuldu: Hkp 16 sağ yan, HH-60M sol yan. Tekerlek, rotor göbeği ve kuyruk rotoru göbeği bilinen noktadır. `hull.py` ve `openings.py` tabloları fotoğrafın üstüne çizildi (`olcum/fit_side.jpg`, `fit_left.jpg`; çizim bindirmesi `ov_side.jpg`, `cizim_burun.jpg`).
+3. Çizim dik izdüşümdür (0,0207 m/piksel, çizgi kalınlığı ±0,02 m) ve asıl ölçüdür. Fotoğraftan okunan değer, noktanın yanal yeri (x) varsayılarak bulunur. Kapı ve yan pencerelerde bu güvenilirdir. Burun, doghouse ve HIRSS gibi derinliği bilinmeyen yerlerde sağ yan fotoğraf 0,1 m, sol çapraz fotoğraf 0,3 m yanılabilir. Bu yüzden o satırlarda karar çizime ya da siluete dayanır.
 4. Önden bakış uyumu (`fit_front.jpg`) zayıftır: tekerlek yükseklikleri 40-50 piksel kaçar. Yalnız cam yüksekliği ve doghouse genişliği için, kaba kanıt olarak kullanıldı.
 
 ## 3. Geometri: şimdiki ile gerçek
 
 | Parça | Şimdi | Fotoğraf ve çizim | Kaynak sayısı |
 |---|---|---|---|
-| Burun üst hattı (y ≈ 4,2) | z 1,56 | yaklaşık 0,25-0,30 m daha alçak, düz eğim | çizim + sağ yan |
-| Burun altı (y 3-4,5) | z 0,56-0,69 | yaklaşık 0,08-0,10 m daha alçak | çizim |
-| Ön cam tabanı | y 3,71, z 1,715 | y 3,55-3,80, z 1,44-1,62 (yan camda alçak, ortada yüksek) | 3 |
-| Ön cam eğimi | 24,5° | 45-55° | 3 |
-| Ön cam dikey boyu | 0,45 m | 0,6 m kadar | 3 |
-| Tavan camı (iki kaş penceresi) | yok | y 2,6-3,45, z 2,13 | 3 fotoğraf |
-| Doghouse önü | y 2,55'te dar (yarı genişlik 0,36), kubbeli | y 2,9-3,4'te başlar, düz eğimli, önde de geniş | çizim + 3 |
-| Motor giriş dudağı | y 0,88 | y 0,30-0,40; önünde y 0,6'ya uzanan "NO STEP" kapağı | 3 |
-| HIRSS arka ucu | y -2,62, oval boru | y -3,3 ile -3,5; üstte yukarı kalkık sivri yüzgeç (z 2,65) | 2 |
-| Kabin kapısı | y -0,86 ile 1,40 (2,26 m) | y -0,88 ile 0,85 (1,73 m) | 2; oyundaki kayma 1,74 m ile uyumlu |
-| Kapı pencereleri | 1,10 m ve 0,70 m, boy 0,56 m | ikisi de 0,65 m geniş, 0,65-0,72 m boy; y -0,74..-0,10 ve 0,10..0,75 | 2 + bir yakın çekim |
+| Burun üst hattı | y 4,4 / 4,2 / 4,0 / 3,8'de z 1,44 / 1,56 / 1,65 / 1,71 | 1,28 / 1,37 / 1,47 / 1,57: bizimki 0,14-0,19 m yüksek | çizim; siluet sağ yanda da yüksek |
+| Ön cam bölgesinin üst hattı | y 3,4 / 3,2 / 3,0'da z 1,88 / 1,98 / 2,07 | 1,95 / 2,11 / 2,21: bizimki 0,07-0,14 m alçak | çizim |
+| Burun altı (y 3,0-4,2) | z 0,55-0,64 | 0,46-0,56: bizimki 0,08-0,11 m yüksek | çizim |
+| Ön cam tabanı | y 3,71, z 1,715 | ortada y 3,75, z 1,6; yan camda z 1,4-1,5'e iner | çizim (yan ve ön görünüş) + sağ yan |
+| Ön cam eğimi (orta hat) | 24,5° | 42-46° | çizim |
+| Yan camın dikey boyu | 0,45 m | yaklaşık 0,6 m | çizimin ön görünüşü + sağ yan |
+| Tavan camı (iki kaş penceresi) | yok | y 2,6-3,2, z 2,0-2,2; orta hattan 0,3-0,9 m dışarıda | çizim + 3 fotoğraf |
+| Doghouse yan hattı | y 2,55'te başlar | y 2,7'de başlar; fark önde -0,12, ortada +0,06 m | çizim |
+| Doghouse taban genişliği | en çok 1,44 m, önde 0,7-1,1 m | 1,63 m, önde de geniş | çizimin ön görünüşü + `exterior_front_01` |
+| Motor giriş dudağı | y 0,88 | y 0,41 (fotoğraflarda 0,1-0,4); önünde y 0,8'e uzanan "NO STEP" kapağı. Bizim naselin önü, çizimde kapağın önündeki panel çizgisine (y 0,81) denk geliyor | çizim + 2 |
+| HIRSS arka ucu | y -2,62, oval boru | siluette bizimkinden yaklaşık 0,7 m geride biter (y -3,3 kadar); üstte yukarı kalkık sivri yüzgeç. Çizim eski tip HIRSS gösterir, kullanılmadı | 2 fotoğraf silueti + 3 yakın çekim |
+| Kabin kapısı | y -0,86 ile 1,40 (2,26 m) | y -0,9 ile 0,85 (1,75 m kadar) | 2 fotoğraf; çizimde ön kenar ESSS'nin arkasında. Oyundaki 1,74 m kayma da buna uyar |
+| Kapı pencereleri | 1,10 m ve 0,70 m, boy 0,56 m | ikisi de 0,65 m geniş, 0,65-0,72 m boy; y -0,74..-0,10 ve 0,10..0,75 | 2 fotoğraf + yakın çekim; arka pencere çizimle de aynı |
 | Nişancı pencereleri | y 1,81-2,36 | y 1,33-1,58 ve 1,70-1,95; uçları oval | çizim + 1, yakın çekim biçimi doğrular |
 | ESSS sabit bağlantı kaportası | yok | y 0,8-1,7, z 1,93-2,17, gövdeden taşan yuvarlak kutu; altında dikey sütun | 5 fotoğraf |
 | İniş takımı çekme kirişi | ince boru ve top | köşeli, basamaklı kaporta: y 1,7-2,9, z 0,46-0,80 | 4 |
-| Dümen firar kenarı | düz çizgi | orta yükseklikte 0,30-0,35 m içeride, basamaklı | çizim + 1 |
-| Kuyruk konisi ucu | y -9,60 | y -8,9 ile -9,35 arası eğik kesim | 1 |
+| Dümen firar kenarı | z 1,62 / 2,12 / 2,56'da y -9,87 / -10,15 / -10,40 | -9,66 / -9,71 / -10,04: 0,2-0,45 m içeride, basamaklı | çizim + sağ yan |
+| Kuyruk konisi ucu | y -9,60, küt | y -9,43'te biten eğik, sivri uç | çizim |
 | Stabilatör alanı | 4,69 m² (`hull.py`) | `spec.js` 4,18 m²; açıklık doğru, veter %12 fazla | betik içi çelişki |
 | Seyir ışıkları | y 0,80, z 2,13 (motor girişinin dibi) | y 2,4, z 0,7: çekme kirişi kaportasında | 1 fotoğraf |
 
@@ -52,15 +54,21 @@ Varsayılan takip kamerası helikopteri tam arkadan ve küçük gösterir. İlk 
 
 1. **Gövde neredeyse siyah.**
    Bizde: `orta/takip_kamerasi_...jpg`. Foto: `exterior_side_left_01`, `exterior_side_right_04`.
-   Neden: `texgen.py:535` taban rengi sRGB (50,55,46), üstüne `texgen.py:623` AO çarpanı; dokunun ortalaması (50,53,46), doğrusal yaklaşık 0,036. Güneşli HH-60M fotoğrafında aynı kapıdaki beyaz pano 0,80 kabul edilince boya 0,09-0,11 çıkar, yani sRGB (92,89,85). Fotoğraf makinesinin ton eğrisi yüzünden ±%30 pay var.
-   Çözüm: taban (84,82,74), yeni boya yaması (70,70,62), solmuş üst yüz (98,95,87). Ton yeşil değil, sıcak gri-zeytin (R ≥ G > B). AO renge en çok %25 karışsın, gerisi ORM kanalında kalsın. `mats.py:45` ARMY_GREEN aynı değere çekilsin.
+   Neden: `texgen.py:535` taban rengi sRGB (50,55,46), üstüne `texgen.py:623` AO çarpanı; dokunun ortalaması (50,53,46), doğrusal yaklaşık 0,036. Güneşli HH-60M fotoğrafında aynı kapıdaki beyaz pano 0,80 kabul edilince boya 0,09-0,11 çıkar, yani sRGB (92,89,85). Aynı güneş açısıyla oyun ekranında gövde/beyaz oranı da ölçüldü (`uh60_skin`, `b737_skin`): bizde 0,047, fotoğrafta 0,125. İki yol da 2,7-2,8 kat koyu diyor. Dayanak tek, işlenmiş bir fotoğraftır; bulutlu `exterior_side_right_04` aynı yöndedir. Bu yüzden değer oyunda 0,07-0,11 doğrusal aralığında ayarlanmalı.
+   Başlangıç değerleri: taban (84,82,74), yeni boya yaması (70,70,62), solmuş üst yüz (98,95,87). Ton yeşil değil, sıcak gri-zeytin (R ≥ G > B). AO renge en çok %25 karışsın, gerisi ORM kanalında kalsın. `mats.py:45` ARMY_GREEN aynı değere çekilsin.
    F-16'da: AO renge hafif, ORM'ye tam karışır (`f16/textures.py:602`).
 
 2. **Rotor diski düz gri levha.**
    Bizde: `orta/uh60_rotor_60.jpg`, `uh60_rotor_30.jpg`. Foto: `exterior_side_right_01` (1/60 s), `exterior_side_right_02` (1/125 s), `exterior_side_left_01` (1/200 s).
    Neden: `src/aircraft/uh60/model.js:27-30` sabit taban disk (`base 3.2`, `ring 0.12`, `fres 2.6`) dört pala izini bastırır. `model.js:124` uçta açık halka çizer.
-   Gerçek: 258 devirde 1/60 s'de pala 25,8° süpürür. Fotoğrafta dört ayrı yelpaze vardır, aralarından gökyüzü temiz görünür, uç biçimi seçilir.
-   Çözüm: taban disk yaklaşık altıda bire insin, yelpaze payı artsın, kenar halkası kalksın, kök koyu ve uç açık olsun. Aynı değişiklik `src/world-sf/node/aircraft.js:15-80` WebGPU kopyasında da yapılmalı.
+   Gerçek: 258 devirde 1/60 s'de pala 25,8° süpürür. Fotoğrafta dört ayrı yelpaze vardır, uç biçimi seçilir. Gökyüzünü örtme payı (ölçüldü, bakış açıları tam aynı değil):
+
+   | | Yelpaze arası | Yelpaze ortası | Uca yakın | Kök |
+   |---|---|---|---|---|
+   | Foto, 1/60 s | 0 | 0,17-0,47 | 0,17 | 0,95'e kadar |
+   | Oyun, 1/60 s | 0,73 | 0,89 | - | - |
+
+   Çözüm: yelpaze arası 0,02-0,05'e insin, yelpaze ortası 0,3-0,45, ucu 0,2 olsun, kenar halkası kalksın. Süre sabit 1/60 s alınırsa telefonda 30 karede görüntü değişmez. Aynı değişiklik `src/world-sf/node/aircraft.js:15-80` WebGPU kopyasında da yapılmalı.
 
 3. **Yüzey pürüzsüz plastik.**
    Bizde: `orta/uh60_skin.jpg`, `olcum/doku_normal_uh60_uh60_f16.jpg`. Foto: `exterior_rear34_02`, `markings_03`, `tr_11`.
@@ -76,7 +84,7 @@ Varsayılan takip kamerası helikopteri tam arkadan ve küçük gösterir. İlk 
 5. **Pencerelerden açık renkli kabin parlıyor.**
    Bizde: `orta/uh60_q_front.jpg`. Foto: kapı camları koyu ve gökyüzünü yansıtır (`exterior_side_right_04`).
    Neden: `model.js:268` iç malzemeleri gündüz kendi renginin 0,62-0,95 katı kadar ışıtır; cam alfa 0,22 (`mats.py:62`). B737 camı koyu ve alfa 0,35'tir.
-   Çözüm: bu çarpan yalnız kokpit görünümünde kalsın, dış görünümde 0,10-0,15 olsun. Dış cam koyu, alfa 0,55-0,60 ve belirgin yansımalı olsun. Kokpitten bakışta cam bugünkü gibi kalmalı; iki görünüm için ayrı değer gerekir.
+   Çözüm: bu çarpan yalnız kokpit görünümünde kalsın, dış görünümde 0,10-0,15 olsun. Güneşli fotoğrafta cam, yanındaki gövdenin 0,13-0,29 katı parlaktır; bizde 3,6-6,5 katı. Bulutlu havada ise cam gökyüzünü yansıtır ve gövdeden 2,5-3,8 kat parlak olur. Yani parlaklık içeriden değil yansımadan gelmeli. Dış cam alfası 0,55'ten başlanıp güneşte oran 0,3'ün altına inene kadar ayarlanmalı. Kokpitten bakışta cam bugünkü gibi kalmalı; iki görünüm için ayrı değer gerekir.
 
 6. **HIRSS ve motor girişi boru gibi.**
    Bizde: `yakin/c_exh.jpg`. Foto: `exterior_side_right_03`, `_04`, `nose_details_01`.
@@ -106,9 +114,9 @@ Varsayılan takip kamerası helikopteri tam arkadan ve küçük gösterir. İlk 
 
 ## 5. Parça kararı
 
-- **Kalır:** gövde kesit tablosunun kabin ve bom bölümü, tekerlek ve temas noktaları, pala geometrisi, kuyruk rotoru yerleşimi, kokpit paneli ve ekranlar, iç mekân atlasları, UV ve doku üretim hattı.
-- **İyileştirilir:** boya ve normal haritası, pala dokusu, mil ve yalpa plakası, kuyruk rotoru göbeği, tekerlekler, antenler, stabilatör, doghouse arkası, ince iç mekân (`interior_lite`).
-- **Yeniden yapılır:** burun, ön cam ve tavan camı; doghouse önü; motor girişi ve HIRSS; kabin kapısı ve nişancı pencereleri; ESSS kaportası ve çekme kirişi; rotor başı ve bifilar; dümen firar kenarı ve kuyruk dişli kaportası; rotor diski gölgelendiricisi.
+- **Kalır:** gövde kesit tablosunun kabin ve bom bölümü, tekerlek ve temas noktaları, pala geometrisi, kuyruk rotoru yerleşimi, kokpit paneli, ekranlar ve koltuk modelleri, UV ve doku üretim hattı. İç mekân atlaslarının tasarımı kalır ama dördü de yeniden pişirilir (aşağıda Riskler).
+- **İyileştirilir:** boya ve normal haritası, pala dokusu, mil ve yalpa plakası, kuyruk rotoru göbeği, tekerlekler, antenler, stabilatör, doghouse (tabloda ön ve genişlik), kuyruk konisi ucu, ince iç mekân (`interior_lite`).
+- **Yeniden yapılır:** burun, ön cam ve tavan camı; motor girişi ve HIRSS; kabin kapısı ve nişancı pencereleri; ESSS kaportası ve çekme kirişi; rotor başı ve bifilar; dümen firar kenarı ve kuyruk dişli kaportası. Rotor diski gölgelendiricisi de yeniden yazılır (`model.js` ve WebGPU kopyası).
 
 ## 6. Yapım planı
 
@@ -137,7 +145,10 @@ Görevdeki 246 çağrı ve 367 bin üçgen başka bir araçla, birden çok geçi
 
 **Riskler.**
 
-- Cam ve pencere yerleri içeriye bağlıdır: `cabin.py:92` nişancı penceresi, `cabin.py:116-117` örtü bölmeleri, `cabin.py:173-188` koltuk ve silah ayağı, `interior.py:27` panel (y 3,56). Kabin atlası yeniden pişirilmeli. Pilot gözü ile tavan ve yeni direkler arasındaki görüş denetlenmeli.
+- Cam ve pencere yerleri içeriye bağlıdır: `cabin.py:92` nişancı penceresi, `cabin.py:116-117` örtü bölmeleri, `cabin.py:173-188` koltuk ve silah ayağı, `interior.py:27` panel (y 3,56).
+- Ön siperlik yeni camın dışına taşar. `interior.py:134` siperliğin ön ucu yaklaşık y 3,80, z 1,70'tedir; çizimde o noktada dış yüzey z 1,57'dir. Gövdenin bu bölgede yüksek oluşu bunu bugün gizliyor. `clamp_inside` (`interior.py`) taşan köşeleri bastırıp siperliği ezer. Burun değişmeden önce siperlik kısaltılmalı veya panel 0,1-0,2 m geri alınmalı; ekran okunurluğu bundan sonra denetlenmeli.
+- Kaş pencereleri tavan kaplamasıyla çakışır (`interior.py:563`, x 0,21-0,47). Tavan konsolu (`interior.py:51`, genişlik 0,36) orta hatta kaldığı için pencerelere değmez, ama bu dalda düzeltilen konsol yeni tavanla yeniden denetlenmeli.
+- Atlaslar ışığı pencere açıklıklarından pişirir (`build.py:212`, `ibake.py`). Pencere, kapı ve cam değişince dört iç atlas, `interior_lite` ve pilot atlası birlikte yeniden pişirilir. Pilot gözü (y 2,72, z 1,87) ile tavan ve direkler arasındaki görüş denetlenmeli.
 - Kapı 1,74 m kayar (`model.js:422`); yeni kapı genişliği buna uyar.
 - Rotor sabitleri iki yerdedir: `rotor.py:8-16` ve `model.js:27-30`.
 - Bu worktree'de `.venv` ve `assets/aircraft/uh60` yok; yapımdan önce hazırlanmalı.
@@ -152,7 +163,7 @@ Görevdeki 246 çağrı ve 367 bin üçgen başka bir araçla, birden çok geçi
 
 | Seçenek | Foto | Görünüm |
 |---|---|---|
-| Kara Kuvvetleri S-70A (12307) | `tr_01`, `tr_02` | Kum, koyu yeşil ve siyah üç renk kamuflaj; "TÜRK KARA KUVVETLERİ"; dümende bayrak ve numara. Kum rengi güneşte sRGB (188,118,61) |
+| Kara Kuvvetleri S-70A (12307) | `tr_01`, `tr_02` | Kum, koyu yeşil ve siyah üç renk kamuflaj; "TÜRK KARA KUVVETLERİ"; dümende bayrak ve numara. Renk değerleri ölçülmedi, yapımda fotoğraftan alınmalı |
 | Jandarma S-70i (J-3904) | `tr_05-07` | Beyaz üst, mavi alt, kırmızı şeritler, "JANDARMA". HIRSS yok, düz egzoz: tam doğruluk ek geometri ister |
 | Jandarma koyu yeşil (J-2032, J-1916) | `tr_10-13` | Tek renk koyu yeşil-gri, kuyrukta kırmızı-beyaz yuvarlak; J-2032'de kapıda büyük bayrak |
 | Emniyet (EM-707) | `tr_14` | Koyu zeytin, "POLİS", dümende bayrak |
@@ -164,6 +175,8 @@ UH-60M'den farklar: Kara makinesinin fuar panosu motoru T700-GE-701C olarak veri
 ## 8. Eksikler
 
 - Kokpit tavanını tam üstten, karnı yakından ve tel keseceğini yandan gösteren iyi fotoğraf yok. Karın için yalnız `tr_03` (uzak) var.
-- Türk Hava Kuvvetleri ve T-70 Kara fotoğrafı bulunamadı; T-70 Jandarma dosyalarını sunucu vermedi (HTTP 429).
+- Türk Hava Kuvvetleri ve T-70 Kara fotoğrafı bulunamadı; Commons'taki T-70 dosyalarını (Jandarma J-5002, Orman OR-1019) sunucu iki denemede de vermedi (HTTP 429). Commons'ta UH-60M genel kategorisi aranınca sonuç dönmedi.
 - DVIDS ayrıca taranmadı; web araması bu oturumda çalışmadı. ABD fotoğrafları Commons'taki kamu malı kopyalardır.
+- `yakin/c_*.jpg` yüksek kalitede ve rotor zamanı bozuk bir araçla çekildi; gövde ve parça için geçerli, rotor görüntüsü için geçersizdir. Rotor için yalnız `uh60_rotor_60` ve `uh60_rotor_30` kullanılmalı.
+- Telefonda gövde haritası 1024², yani teksel 15 mm'dir. Kapı ve kaporta çizgileri soluk kalır, perçin görünmez; bugün de öyledir. Telefonda kazanç renkten, siluetten ve diskten gelir.
 - Oyun çekimleri birleşik ana sürümdendir; bu daldaki üç düzeltme (tavan konsolu, egzoz dış yüzü, pilotlar) onlarda yoktur.
