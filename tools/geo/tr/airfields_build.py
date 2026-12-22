@@ -159,6 +159,7 @@ class Field:
         self.el = self.mine(osm.load(SHARED_FILE.get(icao, icao.lower())))
         self.rng = random.Random(sum(map(ord, icao)) * 104729)
         self.warnings, self.linked, self.lots = [], 0, []
+        self.streets = Polygon()
         self.more_lots, self.more_roads = [], []                  # what the invented side adds to the mapped car parks and roads
 
     def mine(self, elements):
@@ -885,7 +886,8 @@ class Field:
         self.lots = lots + self.more_lots
         roads += self.more_roads
         area = unary_union(self.lots + roads).difference(unary_union([ap.paved.buffer(2), solid.buffer(.5)]))
-        add_draped(ap.surf['road'], unary_union([p for p in polys_of(area) if p.area > 350]), cell=40)
+        self.streets = unary_union([p for p in polys_of(area) if p.area > 350])
+        add_draped(ap.surf['road'], self.streets, cell=40)
         busy = unary_union(roads + [ap.paved]).buffer(1)
         if lots:
             self.park(ap, lots, busy, term, solid, min(360, 50 + 22 * len(ap.stands)), 14)
@@ -1229,6 +1231,11 @@ class Field:
         self.lamps(ap)
         self.settle(ap, gates=False)                               # (the bridges are part of the model)
 
+    def reserved(self, ap):
+        """Where the city and the forests keep out: the airside, every building and every road of the field."""
+        zone = unary_union([ap.structures_zone, self.solids(ap).buffer(8, join_style='mitre'), self.streets.buffer(5)])
+        return dict(osmIds=standing(self.el, zone, ap.exclude_ids), zones=[[[round(x, 1), round(z, 1)] for x, z in p.exterior.coords] for p in polys_of(zone.simplify(1.5))])
+
     def report(self, ap, terminals):
         off = []
         for s in ap.stands:
@@ -1247,8 +1254,7 @@ class Field:
                    apronM2=round(ap.apron.area), stands=len(ap.stands), dropped=self.dropped, linked=self.linked, parked=sum(s['occ'] for s in ap.stands), moved=self.moved, jetbridges=len(ap.jetbridges),
                    buildings=dict(Counter(b['kind'] for b in ap.buildings)), cars=sum(p['t'] == 'family_car' for p in ap.props), lights=len(ap.lights),
                    floods=len(ap.floods), signs=len(ap.signs), bin=base.with_suffix('.bin').stat().st_size, pads=[len(pads['planes']), len(pads['lines'])], warnings=self.warnings)
-        polygons = polys_of(ap.structures_zone.simplify(3))
-        zones = dict(osmIds=standing(self.el, ap.structures_zone, ap.exclude_ids), zones=[[[round(x, 1), round(z, 1)] for x, z in p.exterior.coords] for p in polygons])
+        zones = self.reserved(ap)
         (ASSETS / '_cache').mkdir(exist_ok=True)
         (ASSETS / '_cache' / f'{self.icao.lower()}.report.json').write_text(json.dumps(dict(row, pads=pads, exclusions=zones), ensure_ascii=False), encoding='utf8')
         return row
@@ -1293,7 +1299,7 @@ def index():
             old['airports'].append(key)
             if a['icao'] in BY_HAND or (ASSETS / f'{key}_buildings.glb').exists():
                 old['buildings'][key] = f'{key}_buildings.glb'
-        if a['icao'] not in BY_HAND and report.exists():
+        if report.exists():
             excluded[a['icao']] = json.loads(report.read_text(encoding='utf8'))['exclusions']
     for name, value in (('manifest.json', old), ('exclusions.json', dict(airports=excluded))):
         (ASSETS / f'{name}.new').write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')), encoding='utf8')

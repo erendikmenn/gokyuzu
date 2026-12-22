@@ -122,9 +122,7 @@ def layouts(only):
         airports_osm.RAW_OSM = raw
         site.surroundings(apt)
         apt.export()
-        polygons = airport_tools.polys_of(apt.structures_zone.simplify(3))
-        dump(out / f'_cache/{icao.lower()}.report.json', {'exclusions': {'osmIds': sorted(set(apt.exclude_ids)),
-             'zones': [[[round(x, 1), round(z, 1)] for x, z in p.exterior.coords] for p in polygons]}})
+        dump(out / f'_cache/{icao.lower()}.report.json', {'exclusions': site.reserved(apt)})
 
 
 if __name__ == '__main__':
