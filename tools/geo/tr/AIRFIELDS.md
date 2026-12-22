@@ -1,6 +1,6 @@
 # The airfields of Türkiye and Northern Cyprus
 
-81 fields: every civil airport, every military field with a published or surveyed runway, Ercan and Geçitkale. The game's table is `data/tr/runways.json`; the facts behind it, with the source of each field and what could not be confirmed (`notes`), are in `data/tr/airfields.json`. For a game, not for navigation.
+81 fields: every airport with an AD 2 page and runway data in the AIP, the military fields whose runway the open maps show, Ercan and Geçitkale. The game's table is `data/tr/runways.json`; the facts behind it, with the source of each field and what could not be confirmed (`notes`), are in `data/tr/airfields.json`. For a game, not for navigation.
 
 ## Sources
 
@@ -9,7 +9,9 @@
 - Cross-check and the list of fields: OurAirports (public domain) and the OSM centre lines (`airfields_check.py`).
 - Two values are not published: the approach angles of LTCL 24 (4.5°) and LTFK 01 (3.9°). The AIP gives no PAPI and no straight-in procedure there; the angle was computed over the game's ground.
 
-**Military fields.** Runways, taxiways, aprons and names are those of open maps and the public AIP. Everything that stands on them is generic and freely arranged: hangars, shelters, barracks, depots, masts, parked aircraft and their numbers are the game's own and show no real base. The obstacle lists of the AIP were not used, and nothing from a restricted source.
+**Military fields.** Runways, taxiways, aprons and names are those of open maps and the public AIP. Everything that stands on them is generic and freely arranged: hangars, shelters, barracks, depots, the tower, roads, masts, parked aircraft and their numbers are the game's own and show no real base; where the map has a base's tower or buildings, they are left out. The obstacle lists of the AIP were not used, and nothing from a restricted source.
+
+**Not in the game**, because no published threshold data were found: the club and private strips of OurAirports (Bursa Yunuseli LTBE, Isparta's old field LTBM, Karain LTXE, Samsun Engiz LTON, Bolu, İnönü, Sivrihisar Aviation Center, Divriği, Bozcaada and about thirty private or agricultural strips), Temelli, Diyarbakır Northwest, the highway strips of Çardak and Yüksekova. Closed fields (Şanlıurfa LTCH, Kayseri's and Samsun's old airports and others) are left out on purpose.
 
 ## Build
 
@@ -30,6 +32,8 @@ blender -b -P blender/airports/build_props_tr.py   # light aircraft, trainers, t
 python tools/geo/tr/airfields_build.py --index     # manifest.json, exclusions.json
 ```
 
+- What stands on a layout keeps clear of everything else: fences of runways, taxiways, buildings and roads, parked aircraft of each other, buildings, masts and lead-in lines, a base of the pavement of the field next door (Isparta Kılıç and Süleyman Demirel) and of İstanbul's houses (Samandıra). `tests/tr-airports-layout.test.mjs` checks it.
+- Where the map has no car park or no road near a terminal, a plain one is laid out (`warnings` in `_cache/<icao>.report.json`).
 - `--fit` splits the triangles of a layout where the ground bends, so that no soil comes through the pavement. Run it again after every rebuild of a layout.
 - `--pads` reads the land as it was before grading. Run on graded ground it would copy its own planes, so keep the file that is in git unless a layout's aprons change.
 - LTFM, LTFJ and LTBA live in `assets/ist/airports`; with LTAC and LTBJ they have recipes of their own and are skipped by the generic tools.
@@ -48,6 +52,7 @@ Looked at for proportions only, where no open picture shows the building: projec
 
 ```sh
 node tests/tr-airports.test.mjs        # the table, the manifest, the streaming
+node tests/tr-airports-layout.test.mjs # fences, parked aircraft, buildings, the invented bases
 node tests/tr-recipes.test.mjs         # the terminals modelled one by one
 node tests/tr-fields.mjs --jobs 8      # a landing and a take-off at every runway end, a helicopter start on every field
 python tools/geo/tr/airfields_clear.py # no house and no tree of the city on an airfield; a hit: build the city's tiles again
