@@ -20,6 +20,7 @@ import { CHALLENGES, challengesFor, maxChallengeScore } from '../src/missions/is
 import { createObjective, hoverReadout, hoverCheck } from '../src/missions/objectives.js';
 import { scoreLanding, sampleTouchdown } from '../src/missions/landing-score.js';
 import { missionMaxScore } from '../src/missions/score-max.js';
+import { RULES } from '../src/ui/hints.js';
 import { checkScore } from '../infra/leaderboard/lambda/validate.mjs';
 const SCTX = { rules: JSON.parse(readFileSync(new URL('../infra/leaderboard/lambda/rules.json', import.meta.url), 'utf8')), stage: 'production', now: Date.UTC(2026, 11, 8, 12) };
 import { WEEKLY_POOL } from '../src/retention/weekly.js';
@@ -1113,6 +1114,41 @@ const hbrief = (res) => `${brief(res)}${res.card ? `; landing ${res.card.points}
   }
   check('Mission ist-otorotasyon (UH-60): engines out over the Marmara (3 starts / heights), autorotation into the Yenikapı field → ≥ 2★, rotor RPM in the green',
     ok, out.join(' ||| '));
+}
+
+// 4j2. the same with a player who only does what the hints say, 0.6 s after they appear (live: 0 of 16 attempts ended on
+//      the ground in one piece — "Kolektif çok düşük: artır" was shown during the autorotation, and nothing at the flare)
+{
+  const out = []; let ok = true;
+  for (const day of [null, '20261003', '20261011']) {
+    const m = buildMission('ist-otorotasyon', day), fd = m.objectives[0];
+    const f = createHelicopterModel(SPECS.uh60, {});
+    start(m, f);
+    const inp = input({ throttle: f.collective });
+    let injected = false, card = null, cur = null, since = 0, act = null; const seen = [];
+    f.on('touchdown', (i) => { if (!card) card = scoreLanding(sampleTouchdown(f, i, {}), { category: 'helicopter', ends: ENDS, profile: 'autorotation' }); });
+    fly(f, inp, 150, (t) => {
+      if (!injected && t >= m.failures[0].at.t) injected = f.failures.inject('engineAll', {});
+      const c = { cat: 'helicopter', f, kt: f.ias / KT, lever: inp.throttle, inp, spec: SPECS.uh60 };
+      const on = RULES.filter((r) => /^(fail|auto|low)/.test(r.id) && r.cond(c, {})).map((r) => r.id);
+      const id = ['autoCushion', 'autoFlare', 'failAutorotation'].find((x) => on.includes(x)) || null;
+      if (on.includes('lowCollective')) { ok = false; seen.push('lowCollective!'); }
+      if (id && id !== cur) { cur = id; since = t; seen.push(`${id}@${Math.round(f.agl)}m`); }
+      if (cur && t - since > 0.6) act = cur;
+      const d = Math.hypot(fd.x - f.position.x, fd.z - f.position.z), hdgT = bearing(f.position.x, f.position.z, fd.x, fd.z);
+      const bank = d > 150 && f.agl > 50 ? clamp(wrap180(hdgT - f.heading), -20, 20) : 0;
+      const move = (to) => { inp.throttle += clamp(to - inp.throttle, -0.35 / 60, 0.35 / 60); };   // (a held key: COLLECTIVE_RATE)
+      if (act === 'failAutorotation') { move(0); stick(f, inp, clamp(2 + (c.kt - 70) * 0.4, -6, 12), bank); }
+      else if (act === 'autoFlare') { move(0); stick(f, inp, 18, 0); }
+      else if (act === 'autoCushion') { move(1); stick(f, inp, 4, 0); }
+      else stick(f, inp, f.pitch, 0);
+      return !card && !f.crashed;
+    });
+    const dist = Math.hypot(fd.x - f.position.x, fd.z - f.position.z);
+    if (f.crashed || !card || card.stars < 1 || dist > fd.r) ok = false;
+    out.push(`${m.note || 'default'}: ${f.crashed ? f.crashReason : card && `${card.stars}★ ${card.fpm} ft/min`} ${Math.round(dist)} m, ${seen.join(' ')}`);
+  }
+  check('Mission ist-otorotasyon: following the hints alone (0.6 s late, keys) → down in the field in one piece, no contradicting hint', ok, out.join(' ||| '));
 }
 
 // ---- airliners: the autopilot (ILS + autoland, LNAV) stands in for the player where the SF tests do the same
