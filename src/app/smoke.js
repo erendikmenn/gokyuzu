@@ -141,7 +141,7 @@ export function createSmoke(scene, { preset = 'desktop', maxEmitters = 4 } = {})
     p0a[i * 3] = p0.x; p0a[i * 3 + 1] = p0.y; p0a[i * 3 + 2] = p0.z;
     p1a[i * 3] = p1.x; p1a[i * 3 + 1] = p1.y; p1a[i * 3 + 2] = p1.z;
     aT.array[i * 2] = t0; aT.array[i * 2 + 1] = t1;
-    aCol.array[i * 4] = c[0]; aCol.array[i * 4 + 1] = c[1]; aCol.array[i * 4 + 2] = c[2]; aCol.array[i * 4 + 3] = alive ? 1 : 0;
+    aCol.array[i * 4] = c[0]; aCol.array[i * 4 + 1] = c[1]; aCol.array[i * 4 + 2] = c[2]; aCol.array[i * 4 + 3] = alive ? c[3] ?? 1 : 0;
     touch(i);
   };
 
@@ -152,7 +152,7 @@ export function createSmoke(scene, { preset = 'desktop', maxEmitters = 4 } = {})
     const base = nEmitters++ * P.perEmitter;
     const e = {
       base, next: 0, last: new THREE.Vector3(), lastT: 0, had: false, head: -1, color: SMOKE_COLORS.white, lastOn: 0,
-      /** Call once per frame: world position of the nozzle, smoke on/off, colour (rgb 0..1). */
+      /** Call once per frame: world position of the nozzle, smoke on/off, colour (rgb 0..1; a fourth number thins it, 0..1). */
       emit(pos, on, rgb = SMOKE_COLORS.white) {
         if (!on) {
           if (e.had && e.head >= 0) {   // close the strip at the nozzle where it stopped

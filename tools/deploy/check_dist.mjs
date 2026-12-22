@@ -6,7 +6,7 @@
 import { chromium } from 'playwright';
 import { newSilentPage } from '../qa/silent-page.mjs';
 const base = process.argv.slice(2).find((a) => !a.startsWith('--')) || 'http://localhost:5190/';
-const cases = [['f16', 'KNGZ-24'], ['f22', 'AIR-GGB'], ['a320neo', 'KSFO-28R'], ['b737', 'AIR-SFO-FINAL'], ['uh60', 'AIR-CITY'], ['a320neo', 'KOAK-30'], ['nf5', 'KNGZ-24']];
+const cases = [['f16', 'KNGZ-24'], ['f22', 'AIR-GGB'], ['a320neo', 'KSFO-28R'], ['b737', 'AIR-SFO-FINAL'], ['uh60', 'AIR-CITY'], ['a320neo', 'KOAK-30'], ['nf5', 'KNGZ-24'], ['f4', 'KNGZ-24']];
 // the worker host and the WASM flight core from the build's own js/ (content-hashed): both fall back silently (a console
 // warning), so these cases assert that they ran (a --no-wasm build: pass --no-fdm, the worker case then expects JS)
 const fdmCases = process.argv.includes('--no-fdm') ? [['uh60', 'KNGZ-24', '&sim=worker', { fdm: 'js', sim: 'worker' }]]
@@ -14,7 +14,7 @@ const fdmCases = process.argv.includes('--no-fdm') ? [['uh60', 'KNGZ-24', '&sim=
 cases.push(...fdmCases);
 for (const ac of ['kaan', 'f35']) cases.push([ac, 'KNGZ-24', '&lod=1']);
 if (process.argv.includes('--ist')) for (const ac of ['kaan', 'f35']) cases.push([ac, 'IST-AIR-BOGAZ', '&view=cockpit']);
-if (process.argv.includes('--ist')) cases.push(['f16', 'LTBA-05'], ['a320neo', 'LTFM-35L'], ['b737', 'IST-AIR-LTFJ-FINAL'], ['uh60', 'IST-HOVER-GALATA'], ['f22', 'IST-AIR-BOGAZ'], ['nf5', 'IST-AIR-BOGAZ']);
+if (process.argv.includes('--ist')) cases.push(['f16', 'LTBA-05'], ['a320neo', 'LTFM-35L'], ['b737', 'IST-AIR-LTFJ-FINAL'], ['uh60', 'IST-HOVER-GALATA'], ['f22', 'IST-AIR-BOGAZ'], ['nf5', 'IST-AIR-BOGAZ'], ['f4', 'LTBA-05']);
 // night smoke (docs/visual/gece.md "ground"), İstanbul only (night is offered there alone; San Francisco ignores
 // &night=1 and opens by day): the light map pair really loads (not the black fallback), and with both files of the
 // pair forced to 404 the ground falls back ('missing') and nothing else fails

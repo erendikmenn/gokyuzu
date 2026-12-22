@@ -588,7 +588,7 @@ check('client: day normalized', calls[calls.length - 1].url === '/api/top?missio
   check('client lv: old entries have no lv (shown as the aircraft)', t && t.entries.some((e) => !('lv' in e)) && t.entries.some((e) => e.lv === 'soloturk'), JSON.stringify(t && t.entries));
   const { acLabel } = await import('../src/missions/catalog.js');
   check('board label: livery team name, else the aircraft', acLabel('f16', 'soloturk') === 'SoloTürk' && acLabel('nf5', 'turkishstars') === 'Türk Yıldızları'
-    && acLabel('f16') === 'F-16C' && acLabel('nf5', 'nope') === 'NF-5A' && acLabel('kaan') === 'KAAN' && acLabel('f35') === 'F-35A' && acLabel('zz') === 'zz');
+    && acLabel('f16') === 'F-16C' && acLabel('nf5', 'nope') === 'NF-5A' && acLabel('kaan') === 'KAAN' && acLabel('f35') === 'F-35A' && acLabel('f4', 'panterler') === 'F-4E 2020' && acLabel('zz') === 'zz');
 }
 check('client: invalid submission → null', (await client.submitScore({ mission: 'ggb-ring', score: 1, stars: 3, ac: 'f16' })) === null);
 respond = async () => new Response('<html>404</html>', { status: 404, headers: { 'content-type': 'text/html' } });

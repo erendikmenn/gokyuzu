@@ -12,7 +12,7 @@ Every tone documents its evidence (see also tools/audio/research/warnings.md and
   A320 FWC tones (CRC, single chime, C-chord, cricket), 737 stick shaker / clacker / fire bell, UH-60 tones: see the
   per-function notes.
 Outputs 48 kHz mono WAVs under assets/audio/<aircraft>/ (+ encode.py LOOPS for the looped ones).
-Usage: .venv/bin/python tools/audio/gen_alerts.py
+Usage: python3 tools/audio/gen_alerts.py [f4]   (f4: only the F-4's tones)
 """
 import os
 import sys
@@ -85,18 +85,17 @@ def alt_alert_737():
     return y * env
 
 
-def stick_shaker(rng, L=2.0):
+def stick_shaker(rng, L=2.0, hz=26, modes=((180, 0.02, 1), (420, 0.012, 0.9), (960, 0.008, 0.7), (2100, 0.004, 0.5), (3600, 0.002, 0.3))):
     """Stick shaker: eccentric-weight motor on the column (b737.org.uk). ~26 Hz rotation, rattling column + floor."""
     n = N(L)
-    f = round(26 * L) / L
+    f = round(hz * L) / L
     exc = np.zeros(n)
     per = SR / f
     for i in range(int(round(f * L))):
         j = int(i * per + rng.normal(0, 0.0006 * SR)) % n
         exc[j] += 1 + 0.25 * rng.standard_normal()
     from dsp import process_periodic
-    y = process_periodic(exc, lambda z: modal(z, [(180, 0.02, 1), (420, 0.012, 0.9), (960, 0.008, 0.7),
-                                                   (2100, 0.004, 0.5), (3600, 0.002, 0.3)]))
+    y = process_periodic(exc, lambda z: modal(z, list(modes)))
     t = tvec(n)
     hum = sum(np.sin(TAU * f * k * t) / k for k in range(1, 6))
     y = y / np.max(np.abs(y)) + 0.35 * hum / np.max(np.abs(hum))
@@ -247,6 +246,22 @@ def steady_tone(f, dur=1.0, h3=-14):
     return periodic_tone(f, parts, dur)
 
 
+# ------------------------------------------------------------------------------------------------ F-4
+def aoa_tone(f0, pps, dur=2.0):
+    """F-4 aural AoA tone: 400 Hz fast, 900 Hz on speed, 1600 Hz slow; pulses of half the period (duty is an estimate)."""
+    y = periodic_tone(f0, [0, -26, -18, -40, -28], dur)
+    return y * gate(N(dur), 0.5 / pps, 1 / pps, min(0.006, 0.12 / pps), min(0.008, 0.15 / pps)) if pps else y
+
+
+def gen_f4():
+    for name, f0, pps in (('fast1', 400, 1.5), ('fast2', 400, 4), ('fast3', 400, 6.5), ('on', 900, 0), ('slow1', 1600, 2),
+                          ('slow2', 1600, 6.5), ('stall', 1600, 20)):
+        write_wav(f'f4/aoa_{name}.wav', circ_speaker(aoa_tone(f0, pps), 250, 5000), target_lufs=-20, loop=True, soft_limit=False)
+    # rudder pedal shaker: the same kind of motor on a pedal, heard through the boots and the floor
+    write_wav('f4/pedal_shaker.wav', stick_shaker(np.random.default_rng(4), hz=22, modes=((95, 0.03, 1), (210, 0.018, 0.9), (520, 0.01, 0.5), (1300, 0.004, 0.25))),
+              target_lufs=-19, loop=True)
+
+
 def headset(y):
     y = butter(y, 'highpass', 250, 2)
     return butter(y, 'lowpass', 5000, 2)
@@ -267,6 +282,9 @@ def speaker(y, rng=None, lo=160, hi=6500):
 
 
 def main():
+    if sys.argv[1:] == ['f4']:
+        return gen_f4()
+    gen_f4()
     rng = np.random.default_rng(99)
     print('[alerts]')
     # Boeing 737

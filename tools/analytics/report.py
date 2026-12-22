@@ -55,7 +55,8 @@ sys.path.insert(0, str(ROOT / 'tools' / 'deploy'))
 import deploy_config  # noqa: E402   (the log bucket is read only when syncing)
 CONFIG = Path.home() / '.config' / 'gokyuzu'
 SESSION_GAP = dt.timedelta(minutes=15)   # asset requests further apart than this start a new (approximate) session
-AIRCRAFT = {'f16': 'F-16', 'f22': 'F-22', 'nf5': 'NF-5', 'a320neo': 'A320neo', 'b737': '737-800', 'uh60': 'UH-60M'}
+AIRCRAFT = {'f16': 'F-16', 'f22': 'F-22', 'nf5': 'NF-5', 'a320neo': 'A320neo', 'b737': '737-800', 'uh60': 'UH-60M',
+            'kaan': 'KAAN', 'f35': 'F-35', 'f4': 'F-4E 2020'}
 MAPS = {'sf': 'San Francisco', 'ist': 'İstanbul'}   # telemetry `mp` (absent = San Francisco)
 
 
@@ -1189,7 +1190,10 @@ def report_comeback(beacons, visitors, top):
 # summary (fs, smk, ck) is read from the session's last land / crash / end (highest n: `end` may come twice after the
 # back-forward cache, or never when the page is killed). Pages without lv (older builds) are left out. Every value is
 # checked against a fixed list or clamped: the beacon endpoint is public, so a forged value must not grow the state.
-LIVERY_TR = {'std': 'Standart', 'soloturk': 'SoloTürk', 'turkishstars': 'Türk Yıldızları', 'other': 'diğer'}
+# livery ids of the aircraft's liveries.json (a new paint needs a line here, or it is counted as 'other')
+LIVERY_TR = {'std': 'Standart', 'soloturk': 'SoloTürk', 'turkishstars': 'Türk Yıldızları',
+             'panterler': 'Panterler', '50yil': '50. Yıl', 'ataturk': 'Atatürk', '60yil': '60. Yıl', 'nato70': 'NATO 70',
+             'panter': 'Panter', 'kamuflaj': 'Kamuflaj', 'other': 'diğer'}
 CRASH_TR = {'stall': 'stall', 'lowspeed': 'düşük hız', 'collective': 'kolektif', 'gearup': 'takım kapalı', 'water': 'suya',
             'hard': 'sert iniş', 'wing': 'kanat yere', 'rollover': 'devrilme', 'inverted': 'ters dönme', 'nose': 'burun',
             'obstacle': 'engel', 'belly': 'gövde', 'tail': 'kuyruk', 'terrain': 'arazi', 'dive': 'dalış', 'num': 'sayısal hata',

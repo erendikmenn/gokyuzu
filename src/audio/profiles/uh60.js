@@ -21,12 +21,12 @@ export default {
     eng: { offset: [0, 1.7, 1.2], ref: 25, intPan: 0 },            // both T700s are in one loop (with their beating)
     air: { offset: [0, 0, 0], ref: 25 },
   },
-  interior: { lp: 2600, q: 0.5, engineDb: 0 },
+  interior: { lp: 2600, q: 0.5, engineDb: 0, canopyOpenDb: 7 },     // (canopy = the sliding cabin doors)
   exteriorDb: 1,
   layers: [
-    { id: 'rotor', file: 'uh60/rotor', emitter: 'rotor', dir: 'omni', ext: 1, int: db(-5), intPath: 'direct',
+    { id: 'rotor', file: 'uh60/rotor', emitter: 'rotor', dir: 'omni', ext: 1, int: (s) => db(-5 + 4 * s.canopy), intPath: 'direct',
       gain: (s) => (s.dead ? 0 : s.rotor * s.rotor * (0.45 + 0.65 * clamp(s.torque))), rate: rr, lp: (s) => 400 + 9000 * s.rotor },
-    { id: 'slap', file: 'uh60/slap', emitter: 'rotor', dir: { front: 1, side: 0.75, rear: 0.4 }, ext: db(1), int: db(-10),
+    { id: 'slap', file: 'uh60/slap', emitter: 'rotor', dir: { front: 1, side: 0.75, rear: 0.4 }, ext: db(1), int: (s) => db(-10 + 6 * s.canopy),
       intPath: 'direct', gain: (s) => (s.dead ? 0 : s.rotor * s.rotor * slapAmount(s)), rate: rr, tau: 0.25 },
     { id: 'tail', file: 'uh60/tail', emitter: 'tail', dir: 'omni', ext: db(-4), int: db(-20),
       gain: (s) => (s.dead ? 0 : s.rotor * s.rotor * (0.8 + 0.3 * clamp(s.torque))), rate: rr },
@@ -35,15 +35,16 @@ export default {
       rate: (s, e) => clamp(0.55 + 0.45 * e.n1s / 0.9, 0.2, 1.1) },
     { id: 'gearbox', file: 'uh60/gearbox', int: db(-9), intPath: 'direct',
       gain: (s) => (s.dead ? 0 : Math.pow(s.rotor, 1.5) * (0.8 + 0.3 * s.torque)), rate: rr },
-    { id: 'wash', file: 'uh60/wash', emitter: 'air', dir: 'omni', ext: db(-3), int: db(-12), intPath: 'direct',
+    { id: 'wash', file: 'uh60/wash', emitter: 'air', dir: 'omni', ext: db(-3), int: (s) => db(-12 + 7 * s.canopy), intPath: 'direct',
       gain: (s) => (s.dead ? 0 : s.rotor * s.rotor * (1 - sstep(4, 35, s.agl)) * (1 - 0.6 * sstep(8, 35, s.tas))
         * (0.5 + 0.7 * clamp(s.collective))), rate: (s) => lin(s.rotor, 0.3, 1, 0.6, 1) },
-    ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -6, windLp: 1600, windLpSlope: 25, gear: false,
-      transonicBuffet: 0, buffetDb: -6 }),
+    ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -6, windLp: 1600, windLpSlope: 25, gear: false, wheels: true, rollDb: -14, brakeMoanDb: -18,
+      transonicBuffet: 0, buffetDb: -6, canopy: { file: 'door_slide', extDb: -10, intDb: -9 } }),
+    { id: 'stab_motor', file: 'common/stab_motor', onDemand: true, emitter: 'tail', ext: db(-26), int: db(-29), intPath: 'direct', gain: (s) => (s.dead ? 0 : s.stabMoving || 0), tau: 0.1 },
   ],
-  shots: { ...COMMON_SHOTS },
+  shots: { ...COMMON_SHOTS, canopyUnlock: 'common/door_handle', canopyLock: 'common/door_latch', canopyStop: 'common/door_stop' },
   // voice warning system in the documented Army H-60 (MH-60K VWS) format: ENGINE 1/2 OUT and LOW ROTOR after a 2 s
   // steady 250 Hz tone, ALTITUDE LOW at the radar-altimeter low bug; nothing for rotor overspeed (see alertlogic.js)
   alerts: { style: 'helo', chime: 'common/click_soft', apDisconnect: null, systems: [() => uh60Vws('uh60')] },
-  mech: { flapLever: false, reverser: false, spoilers: false, canopy: false, gear: false, helicopter: true },
+  mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, doors: 0.6, gear: false, helicopter: true },
 };

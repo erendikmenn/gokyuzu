@@ -10,7 +10,7 @@ import { isa, tasFromCas, casFromTas } from '../../src/flight/fixedwing-atmosphe
 
 const KT = 0.514444, FT = 0.3048, FPM = FT / 60, DEG = 180 / Math.PI, RAD = Math.PI / 180, G = 9.80665;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const IDS = ['a320neo', 'b737', 'f16', 'f22', 'nf5'];
+const IDS = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'f4'];
 const SPECS = {};
 for (const id of IDS) SPECS[id] = (await import(`../../src/aircraft/${id}/spec.js`)).default;
 const ELEV = 4;

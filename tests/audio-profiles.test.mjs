@@ -1,0 +1,60 @@
+// Every aircraft has an engine sound of its own, every loop a seamless window, and every tone one line through the crossfades.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { AIRCRAFT_IDS } from '../src/sim/schema.js';
+
+const manifest = JSON.parse(readFileSync(new URL('../assets/audio/manifest.json', import.meta.url), 'utf8'));
+const engine = (i, n1s, pow, ab = 0) => ({ i, n1: n1s, n1s, pow, ab, rev: 0, on: 1, lit: 1 });
+const jets = new Map();
+
+for (const id of AIRCRAFT_IDS) {
+  const { default: p } = await import(`../src/audio/profiles/${id}.js`);
+  const { default: spec } = await import(`../src/aircraft/${id}/spec.js`);
+  assert.equal(p.id, id);
+  assert.equal(p.engines, spec.engines ?? 1, id + ' engine count');
+  const loops = [...p.layers.map((l) => l.file), ...(p.alerts.systems || []).flatMap((mk) => Object.values(mk().loops || {}).map((l) => l.file))];
+  for (const file of loops) {
+    const m = manifest[file];
+    assert.ok(m?.m4a, `${id}: ${file} is not in the manifest`);
+    assert.ok(m.loopStart > 0 && m.loopDur > 0.2, `${id}: ${file} has no loop window and would click at its seam`);
+  }
+  for (const file of Object.values(p.shots)) assert.ok(manifest[file]?.m4a, `${id}: ${file} is not in the manifest`);
+  assert.equal(new Set(p.layers.map((l) => l.id)).size, p.layers.length, id + ' layer names');
+
+  if (p.category !== 'fighter') continue;
+  const roar = p.layers.find((l) => l.id === 'roar_hi').file, burner = p.layers.find((l) => l.id === 'ab').file;
+  assert.ok(!jets.has(roar) && !jets.has(burner), `${id} borrows the jet of ${jets.get(roar)}`);
+  jets.set(roar, id); jets.set(burner, id);
+  // the loops of one shaft: at any speed the audible ones play the same tone
+  const whine = ['lo', 'mid', 'hi'].map((k) => p.layers.find((l) => l.id === 'whine_' + k));
+  const ref = whine.map((l) => { let a = 0.2, b = 1.2; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (l.rate({}, engine(0, m, 0.5)) < 1) a = m; else b = m; } return a; });
+  for (let x = p.idleRef; x <= 1; x += 0.05) {
+    const e = engine(0, x, (x - p.idleRef) / (1 - p.idleRef)), heard = whine.map((l, i) => (l.gain({}, e) > 0.05 ? l.rate({}, e) * ref[i] : null)).filter(Boolean);
+    assert.ok(heard.length && Math.max(...heard) / Math.min(...heard) < 1.01, `${id}: two pitches at ${x.toFixed(2)}`);
+  }
+  // no flame, no jet; the compressor goes on turning
+  const cold = { ...engine(0, 0.2, 0), on: 0.5, lit: 0 }, s = { cockpit: false, pow: 0, canopy: 0, g: 1 };
+  assert.equal(p.layers.find((l) => l.id === 'roar_lo').gain(s, cold), 0);
+  assert.ok(whine[0].gain(s, cold) > 0);
+}
+console.log('audio profiles: ok');
+
+{ // ---- at full power the jet covers the shaft tones abeam and behind; ahead the inlet stays
+  const { fighterEngineLayers } = await import('../src/audio/profiles/fighter.js');
+  const L = fighterEngineLayers('x', {}).filter((l) => l.id.startsWith('whine')), at = (l, pow) => ({ ...l.dir({}, { pow }) });
+  assert.ok(L.length === 4);
+  for (const l of L) {
+    const idle = at(l, 0.1), full = at(l, 1);
+    assert.equal(full.front, idle.front);
+    assert.ok(full.rear < idle.rear / 3.5 && full.side < idle.side / 3.5, l.id);
+  }
+}
+
+{ // ---- … and the jet gains abeam what they leave: full power there stays above an airliner's
+  const { fighterEngineLayers } = await import('../src/audio/profiles/fighter.js');
+  for (const l of fighterEngineLayers('x', {}).filter((l) => l.id.startsWith('roar'))) {
+    assert.equal(l.dir, 'rear', 'the measured pattern of the jet stays');
+    assert.equal(l.abeam({}, { pow: 0.1, ab: 0 }), 1);
+    assert.ok(l.abeam({}, { pow: 1, ab: 0 }) > 1.4);
+  }
+}

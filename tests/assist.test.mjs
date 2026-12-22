@@ -25,7 +25,7 @@ import { createAssistChipFlow } from '../src/ui/assist-hud.js';
 import { approachEta } from '../src/ui/util.js';
 
 const KT = 0.514444, DEG = Math.PI / 180;
-const FIXED = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'kaan', 'f35'];
+const FIXED = ['a320neo', 'b737', 'f16', 'f22', 'nf5', 'kaan', 'f35', 'f4'];
 const SPECS = {};
 for (const id of [...FIXED, 'uh60']) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
 const RUNWAYS = {
