@@ -167,12 +167,14 @@ export function updateMotion(I, s, P, shot) {
 
   // A320: the thrust levers fall into notches, IDLE, CL, FLX/MCT and TO/GA (the marks of its model, leverAngle()). Between idle
   // and CL they are free, and so they are behind idle, in reverse. With the autothrust flying they stay at CL while the thrust
-  // changes. A lever that rests on the edge of a notch does not rattle: it has to leave by half a hundredth of its travel.
+  // changes; what alpha floor and the assisted approach do to the thrust is no lever pulled by a hand, so it is silent, too. A
+  // lever that rests on the edge of a notch does not rattle: it has to leave by half a hundredth of its travel. (The click waits
+  // a moment for the lever of the model, which glides after the hand.)
   if (mech?.notches) {
-    const N = mech.notches, x = s.rev > .05 ? -1 : s.athr && !s.onGround ? N[1][1] : s.thr, was = I.notch;
+    const N = mech.notches, x = s.rev > .05 ? -1 : s.athr && !s.onGround ? (N[1][0] + N[1][1]) / 2 : s.thr, was = I.notch;
     const inside = (n, m) => x >= n[0] - m && x <= n[1] + m;
     const now = was >= 0 && inside(N[was], .005) ? was : N.findIndex((n) => inside(n, 0));
-    if (now !== was && now >= 0 && was !== undefined) shot(I, 'thrustNotch', { ext: 0, int: .6 });
+    if (now !== was && now >= 0 && was !== undefined && !s.athrMode && !s.assistThr) shot(I, 'thrustNotch', { ext: 0, int: .6, delay: .06 });
     I.notch = now;
   }
 

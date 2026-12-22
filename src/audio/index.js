@@ -684,6 +684,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const ap = f.autopilot || {};
     s.apMode = typeof ap.mode === 'string' ? ap.mode : '';
     s.athr = !!ap.athr;
+    s.assistThr = !!f.assist?.at?.on;              // the assisted approach moves the thrust
     s.athrMode = typeof f.athrMode === 'string' ? f.athrMode : '';   // A320: '' | 'A.FLOOR' | 'TOGA LK'
     if (s.apOn) I.fcuValid = true;                 // FCU / MCP altitude = the autopilot target once it was engaged
     s.apAlt = num(ap.altitude, NaN);

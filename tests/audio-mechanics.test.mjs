@@ -203,6 +203,13 @@ for (const id of ['a320neo', 'b737']) {
   assert.equal(to(0, 1, { athr: false, rev: 1 }), 0, 'reverse thrust has no forward notches'); assert.equal(to(1, 0), 0);
   assert.equal(to(0, 0, { rev: 0 }), 1, 'and back at idle');
   assert.equal(to(0, .5), 0);
+  // off the runway with FLX: the autothrust brings the levers back to CL, one click, and none when it lets go of them there
+  assert.equal(to(.5, .93, { onGround: 1 }), 2, 'CL, FLX'); assert.equal(to(.93, .93, { onGround: 0, athr: true }), 1, 'FLX to CL');
+  assert.equal(to(.93, .89), 0); assert.equal(to(.89, .89, { athr: false }), 0);
+  // alpha floor and the assisted approach move the thrust, not the levers; the hand finds them where the thrust is
+  assert.equal(to(.5, 1, { athrMode: 'A.FLOOR' }), 0, 'alpha floor'); assert.equal(to(1, 1, { athrMode: '' }), 0);
+  assert.equal(to(1, 0, { assistThr: true }), 0, 'assisted approach'); assert.equal(to(0, 0, { assistThr: false, onGround: 1 }), 0, 'its touchdown');
+  assert.equal(to(0, .5, { onGround: 0 }), 0);
   for (let k = 0; k < 40; k++) sample({ thr: k % 2 ? .861 : .859 });
   assert.equal(events.filter((e) => e === 'thrustNotch').length, 1, 'no rattle on the edge of a notch');
   clearMechanics(I); events.length = 0; sample({ thr: 1 }); assert.equal(events.length, 0, 'a pause moves nothing');
