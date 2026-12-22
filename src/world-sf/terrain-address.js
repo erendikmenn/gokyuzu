@@ -18,6 +18,20 @@ export function initialPin(g, focus, home) {
     b[0] < a.x1 && b[0] + b[2] > a.x0 && b[1] < a.z1 && b[1] + b[2] > a.z0);
 }
 
+/** Boxes round the airfields of a map ({ x0, x1, z0, z1 }: all runway ends and `margin` metres around them). */
+export function fieldBoxes(runways, margin) {
+  return ((runways && runways.airports) || []).map((a) => {
+    const ends = a.runways.flatMap((r) => r.ends), x = ends.map((e) => e.x), z = ends.map((e) => e.z);
+    return { x0: Math.min(...x) - margin, x1: Math.max(...x) + margin, z0: Math.min(...z) - margin, z1: Math.max(...z) + margin };
+  });
+}
+
+/** A coarse tile of the ground covered roads, car parks and taxiways of an airfield from a few hundred metres (up to 1 m
+ *  at Bodrum). At the fields of the big map a tile may be wrong by 2 mm per metre of distance (under two pixels), and one
+ *  that is not the finest is drawn lower by its error and a bit (fieldSink), so that no part of it stands above the pavement. */
+export const fieldNeedsFiner = (err, distance) => err > 0.002 * distance;
+export const fieldSink = (n, onField) => (n && n.children && onField(n) ? 1.15 * n.err : 0);
+
 export function pinCovers(g, x0, z0, x1, z1, purpose) {
   if (purpose === 'airport' && g.cityOnly) return false;
   const b = g.box;

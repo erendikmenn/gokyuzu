@@ -33,7 +33,7 @@ export class Colliders {
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const [x, z] of pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
     const flat = new Float64Array(pts.flat());
-    this.add({ minX, maxX, minZ, maxZ, base, top, name, test: (x, z, r) => polyDist(flat, x, z) <= r, desc: ['addPolygon', pts, base, top, name] });
+    return this.add({ minX, maxX, minZ, maxZ, base, top, name, test: (x, z, r) => polyDist(flat, x, z) <= r, desc: ['addPolygon', pts, base, top, name] });
   }
   addCapsule(ax, az, bx, bz, rad, base, top, name) {
     this.add({
@@ -117,6 +117,23 @@ export class Colliders {
     }
     return null;
   }
+}
+
+/** The parked aircraft of one field. Its first visit adds the boxes; after an unload a box of the same place and size gets
+ *  its item back, so neither the list nor the sim worker's mirror of it grows with every visit. (Not by the order of the
+ *  calls: a model that failed to load the first time adds its boxes on a later visit.) */
+export function fieldColliders(owner, icao) {
+  const fields = (owner.fields ||= new Map()), again = fields.has(icao);
+  if (!again) fields.set(icao, new Map());
+  const items = fields.get(icao);
+  return {
+    again,
+    addBox(...a) {
+      const key = [a[0].toFixed(1), a[1].toFixed(1), a[3], a[4]].join();
+      if (!items.has(key)) items.set(key, owner.addBox(...a));
+      return items.get(key);
+    },
+  };
 }
 
 function segDist(ax, az, bx, bz, px, pz) {

@@ -1,4 +1,3 @@
-import { activeMap } from '../maps/index.js';
 import { el } from './util.js';
 
 // Native menus work with a keyboard, pointer or phone. The runway list below the
@@ -23,22 +22,36 @@ export function createRoutePicker(parent, { from, to }) {
   target.addEventListener('change', () => to(target.value));
   swap.addEventListener('click', () => { if (target.value) from(target.value); });
   let previous = null;
-  return function update(cities, start, spawns, destination) {
+  // A country's lists carry the map's regions as groups; a map without regions keeps a plain list.
+  function groups(input, map) {
+    const made = new Map((map.regions || []).filter(r => map.cities.some(c => c.region === r)).map((r) => {
+      const g = document.createElement('optgroup');
+      g.label = r;
+      input.append(g);
+      return [r, g];
+    }));
+    return (city, option) => (made.get(city.region) || input).append(option);
+  }
+  return function update(map, start, spawns, destination, category) {
+    const cities = map?.cities;
     group.hidden = !cities || !start?.city;
     parent.closest('.gkm')?.classList.toggle('gkm-regional', !group.hidden);
     if (group.hidden) { previous = null; return; }
-    if (previous !== start.id) {
-      previous = start.id;
+    const need = map.runwayNeed?.[category] || 0;
+    if (previous !== start.id + need) {
+      previous = start.id + need;
       origin.replaceChildren();
       target.replaceChildren();
       target.add(new Option('Serbest uçuş', ''));
       const narrow = window.matchMedia('(max-width: 360px), (max-width: 750px) and (orientation: landscape)').matches;
+      const leave = groups(origin, map), arrive = groups(target, map);
       for (const city of cities) {
-        origin.add(new Option(city.name, city.id));
+        const short = city.longest < need ? ' · kısa pist' : '';
+        leave(city, new Option(narrow ? city.name : city.name+short, city.id));
         if (city.id === start.city) continue;
         const end = spawns.find(s => s.airport === city.airport) || city;
-        const km = Math.round((activeMap().distance?.(start, end) ?? Math.hypot(start.x-end.x, start.z-end.z))/1000);
-        target.add(new Option(narrow ? city.name : city.name+' · '+km+' km', city.id));
+        const km = Math.round((map.distance?.(start, end) ?? Math.hypot(start.x-end.x, start.z-end.z))/1000);
+        arrive(city, new Option(narrow ? city.name : city.name+' · '+km+' km'+short, city.id));
       }
     }
     origin.value = start.city;

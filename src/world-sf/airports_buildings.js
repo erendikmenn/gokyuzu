@@ -19,7 +19,8 @@ export function assetManifest(loader) {
   return manifestP;
 }
 
-export async function loadBuildings(meta, ctx, colliders) {
+/** again: the field may be unloaded and come back (its GLB is not kept in the loader's cache then). */
+export async function loadBuildings(meta, ctx, { again = false } = {}) {
   const icao = meta.icao.toLowerCase();
   const man = await assetManifest(ctx.loader);
   const file = man.buildings && man.buildings[icao];
@@ -28,18 +29,21 @@ export async function loadBuildings(meta, ctx, colliders) {
   const [ox, oz] = meta.origin;
   root.position.set(ox, 0, oz);
   let emissive = [];
-  const drapeGroups = [];
+  const drapeGroups = [], textures = new Set();
   if (file) {
-    const gltf = await ctx.loader.loadGLTF((ctx.map?.airportBases?.[icao] || airportFiles.base) + file);
+    const gltf = await ctx.loader.loadGLTF((ctx.map?.airportBases?.[icao] || airportFiles.base) + file, { cache: !again });
     const merged = groundAndMerge(gltf.scene, meta, ctx, { groups: drapeGroups });
     for (const m of merged) root.add(m);
     emissive = collectEmissive(merged.filter((m) => !m.userData.shadowProxy));
+    if (again) {   // the merged meshes are copies: the parts go now, the file's own (not shared) pictures with the field
+      gltf.scene.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+      for (const { material: m } of merged) for (const t of [m.map, m.emissiveMap, m.normalMap, m.roughnessMap, m.metalnessMap]) if (t && !t.userData.keepData) textures.add(t);
+    }
   } else {
     const m = fallbackExtrusions(meta, ctx);
     root.add(m);
   }
-  void colliders;
-  return { object: root, emissive, lastDay: -1, drapeGroups };
+  return { object: root, emissive, lastDay: -1, drapeGroups, textures: [...textures] };
 }
 
 /** Drop every top-level node onto the terrain (its origin = footprint anchor), then merge meshes by material. */

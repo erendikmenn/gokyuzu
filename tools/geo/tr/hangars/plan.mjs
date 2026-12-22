@@ -102,9 +102,9 @@ export function roofBays(b, face) {
   return slots;
 }
 
-export function planHangars(meta) {
+export function planHangars(meta, any = false) {
   const icao = meta.icao.toLowerCase();
-  if (!AIRPORTS.includes(icao) && !(icao === 'ltbl' && meta.fictional === true))
+  if (!any && !AIRPORTS.includes(icao) && !(icao === 'ltbl' && meta.fictional === true))
     throw new Error('Unsupported airport ' + meta.icao);
   const buildings = meta.buildings.filter(b => b.kind === 'hangar' || b.kind === 'cargo');
   let bay = 0;

@@ -85,7 +85,7 @@ const _cache = new WeakMap();
 export function runwayEnds(runways) {
   if (!runways || typeof runways !== 'object') return [];
   if (_cache.has(runways)) return _cache.get(runways);
-  const list = [];
+  const list = [], top = (e, r) => e.endElevation ?? e.elevation ?? r.elevation;   // of the pavement's end (slope: rise per m of the landing run)
   for (const apt of runways.airports || []) {
     for (const r of apt.runways || []) {
       const [a, b] = r.ends || [];
@@ -102,7 +102,7 @@ export function runwayEnds(runways) {
           length: Math.hypot(o.x - e.x, o.z - e.z), width: r.width ?? 45,
           aimX: x + dx * AIM_DIST, aimZ: z + dz * AIM_DIST,
           landing: e.landing !== false && !r.departureOnly,
-          px: e.x, pz: e.z, displaced: disp, gs, gsTan: Math.tan(gs), gsDeg,
+          px: e.x, pz: e.z, displaced: disp, gs, gsTan: Math.tan(gs), gsDeg, slope: (top(o, r) - top(e, r)) / Math.hypot(o.x - e.x, o.z - e.z) || 0,
         });
       }
     }
@@ -521,9 +521,11 @@ export function createAutopilot(m) {
         // touchdown came at ~300 fpm, not the flareSink's ~90 fpm). Fighters (no autoland; tail clearance): without it.
         // (An airliner holds the path rate from flareHeight down to ~10 m, without the GS altitude correction: the
         // round-out proper starts there, and the feed-forward steps in (~0.1 g) as the clamp lets go.)
-        const hw = Math.max(m.agl, 0), tau = P.flareTau ?? 3.2, vsPath = -gsSpeed * st.app.gsTan;
-        vsCmd = Math.max(-((P.flareSink ?? 0.45) + hw / tau), vsPath);
-        flareFF = !fighter && vsCmd > vsPath ? -ad.vs / tau : 0;
+        // A sloping runway: the sink is measured against its surface (0.8 % down falls away at the flareSink itself: the
+        // aircraft floated 1.4 km). `rise`: vertical speed of the runway under the aircraft.
+        const hw = Math.max(m.agl, 0), tau = P.flareTau ?? 3.2, vsPath = -gsSpeed * st.app.gsTan, rise = gsSpeed * (st.app.slope || 0);
+        vsCmd = Math.max(rise - ((P.flareSink ?? 0.45) + hw / tau), vsPath);
+        flareFF = !fighter && vsCmd > vsPath ? (rise - ad.vs) / tau : 0;
         if (hw < (P.retardHeight ?? 6)) st.retard = true;
       }
     }

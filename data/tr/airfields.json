@@ -1,0 +1,5791 @@
+{
+ "note": "Published facts in WGS84 degrees and metres: AIP Türkiye (DHMİ) and AIP TRNC; checked against OurAirports and OpenStreetMap (© contributors, ODbL 1.0). `notes` lists what the sources disagree on. Not for navigation.",
+ "airfields": [
+  {
+   "icao": "LCEN",
+   "name": "Lefkoşa Ercan",
+   "city": "Lefkoşa",
+   "use": "sivil",
+   "lon": 33.50717,
+   "lat": 35.152343,
+   "elevation": 122.53,
+   "source": "AIP TRNC AD 2 LCEN, AIRAC AMDT 01/26",
+   "runways": [
+    {
+     "id": "11R/29L",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "11R",
+       "lon": 33.4975583,
+       "lat": 35.1544806,
+       "bearing": 111.79,
+       "elevation": 116.7,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "29L",
+       "lon": 33.528125,
+       "lat": 35.1444417,
+       "bearing": 291.8,
+       "elevation": 99.2,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    },
+    {
+     "id": "11L/29R",
+     "length": 2755,
+     "width": 45,
+     "surface": "composite",
+     "ends": [
+      {
+       "ident": "11L",
+       "lon": 33.4874556,
+       "lat": 35.1598361,
+       "bearing": 111.78,
+       "elevation": 117.9,
+       "stopway": 60,
+       "lights": {
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "29R",
+       "lon": 33.5155417,
+       "lat": 35.1506139,
+       "bearing": 291.8,
+       "elevation": 109.9,
+       "stopway": 60,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "11R/29L: OurAirports boyu 3200 m, AIP 3000 m (AIP 01/26 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LCGK",
+   "name": "Geçitkale",
+   "city": "Gazimağusa",
+   "use": "askeri",
+   "lon": 33.719758,
+   "lat": 35.235997,
+   "elevation": 43.5,
+   "source": "AIP TRNC AD 2 LCGK, AIRAC AMDT 04/23",
+   "runways": [
+    {
+     "id": "09/27",
+     "length": 2850,
+     "width": 45,
+     "surface": "composite",
+     "ends": [
+      {
+       "ident": "09",
+       "lon": 33.7041361,
+       "lat": 35.23615,
+       "bearing": 90.67,
+       "elevation": 43.5,
+       "lights": {
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "27",
+       "lon": 33.7353806,
+       "lat": 35.2358444,
+       "bearing": 270.69,
+       "elevation": 41.1,
+       "lights": {
+        "als": "precision",
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "09/27: OurAirports kaydı yok, yalnız AIP",
+    "meydan kotu 6000 ft okunuyor ama en yüksek eşik 44 m; eşik kotu esas alındı"
+   ]
+  },
+  {
+   "icao": "LTAB",
+   "name": "Ankara Güvercinlik",
+   "city": "Ankara",
+   "use": "askeri",
+   "lon": 32.740117,
+   "lat": 39.934728,
+   "elevation": 820.22,
+   "source": "AIP Türkiye AD 2 LTAB, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "06/24",
+     "length": 2017,
+     "width": 36,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "06",
+       "lon": 32.7294583,
+       "lat": 39.9308167,
+       "bearing": 64.51,
+       "elevation": 817.47,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "papi": "L",
+        "papiAngle": 4.4,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "24",
+       "lon": 32.750775,
+       "lat": 39.9386389,
+       "bearing": 244.52,
+       "elevation": 820.22,
+       "stopway": 150,
+       "lights": {
+        "als": "simple",
+        "alsLength": 130,
+        "papi": "L",
+        "papiAngle": 4.1,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAC",
+   "name": "Ankara Esenboğa",
+   "city": "Ankara",
+   "use": "sivil",
+   "lon": 32.99811,
+   "lat": 40.123933,
+   "elevation": 962.56,
+   "source": "AIP Türkiye AD 2 LTAC, AIRAC AMDT 12/26",
+   "runways": [
+    {
+     "id": "03C/21C",
+     "length": 3752,
+     "width": 60,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "03C",
+       "lon": 32.9831778,
+       "lat": 40.1140583,
+       "bearing": 36.17,
+       "elevation": 944.7,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "III",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "III",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "21C",
+       "lon": 33.0091639,
+       "lat": 40.1413306,
+       "bearing": 216.19,
+       "elevation": 953.1,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    },
+    {
+     "id": "03R/21L",
+     "length": 3750,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "03R",
+       "lon": 32.9897389,
+       "lat": 40.1003528,
+       "bearing": 36.18,
+       "elevation": 941.3,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "III",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "II",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "21L",
+       "lon": 33.0157139,
+       "lat": 40.1276111,
+       "bearing": 216.2,
+       "elevation": 962.5,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "III",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "III",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    },
+    {
+     "id": "03L/21R",
+     "length": 3391,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "03L",
+       "lon": 32.9836861,
+       "lat": 40.1177972,
+       "bearing": 36.18,
+       "elevation": 946.2,
+       "lights": {
+        "als": "barette",
+        "alsLength": 750,
+        "cat": "II",
+        "alsFlash": 450,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "II",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "21R",
+       "lon": 33.0071778,
+       "lat": 40.1424472,
+       "bearing": 216.19,
+       "elevation": 952.3,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAD",
+   "name": "Ankara Etimesgut",
+   "city": "Ankara",
+   "use": "askeri",
+   "lon": 32.685808,
+   "lat": 39.95079,
+   "elevation": 808.63,
+   "source": "AIP Türkiye AD 2 LTAD, AIRAC AMDT 08/26",
+   "runways": [
+    {
+     "id": "11L/29R",
+     "length": 3000,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "11L",
+       "lon": 32.6657111,
+       "lat": 39.9587,
+       "bearing": 113.58,
+       "elevation": 808.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 900,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.5
+       }
+      },
+      {
+       "ident": "29R",
+       "lon": 32.6978833,
+       "lat": 39.9478861,
+       "bearing": 293.6,
+       "elevation": 808.7,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "alsFlash": 420,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    },
+    {
+     "id": "11R/29L",
+     "length": 1477,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "11R",
+       "lon": 32.6819111,
+       "lat": 39.9509639,
+       "bearing": 113.73,
+       "elevation": 804.7,
+       "lights": {
+        "tdz": false,
+        "centreline": false,
+        "edge": false
+       }
+      },
+      {
+       "ident": "29L",
+       "lon": 32.6977278,
+       "lat": 39.9456111,
+       "bearing": 293.74,
+       "elevation": 808.3,
+       "lights": {
+        "tdz": false,
+        "centreline": false,
+        "edge": false
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAE",
+   "name": "Ankara Mürted",
+   "city": "Ankara",
+   "use": "askeri",
+   "lon": 32.565624,
+   "lat": 40.078918,
+   "elevation": 843.38,
+   "source": "AIP Türkiye AD 2 LTAE, AIRAC AMDT 05/24",
+   "runways": [
+    {
+     "id": "03/21",
+     "length": 3350,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "03",
+       "lon": 32.5549917,
+       "lat": 40.0662333,
+       "bearing": 32.77,
+       "elevation": 831.8,
+       "stopway": 50,
+       "lights": {
+        "als": "simple",
+        "alsLength": 915,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "21",
+       "lon": 32.5762556,
+       "lat": 40.0916028,
+       "bearing": 212.78,
+       "elevation": 843.38,
+       "stopway": 50,
+       "lights": {
+        "als": "simple",
+        "alsLength": 430,
+        "papi": "L",
+        "papiAngle": 2.7,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAF",
+   "name": "Adana Şakirpaşa",
+   "city": "Adana",
+   "use": "sivil",
+   "lon": 35.280439,
+   "lat": 36.982167,
+   "elevation": 19.2,
+   "source": "AIP Türkiye AD 2 LTAF, AIRAC AMDT 08/26",
+   "runways": [
+    {
+     "id": "05/23",
+     "length": 2750,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "05",
+       "lon": 35.2680139,
+       "lat": 36.9748083,
+       "bearing": 53.56,
+       "elevation": 15.8,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "23",
+       "lon": 35.2928639,
+       "lat": 36.989525,
+       "bearing": 233.57,
+       "elevation": 19.2,
+       "lights": {
+        "als": "simple",
+        "alsLength": 480,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAG",
+   "name": "Adana İncirlik",
+   "city": "Adana",
+   "use": "askeri",
+   "lon": 35.425971,
+   "lat": 37.002057,
+   "elevation": 70.71,
+   "source": "AIP Türkiye AD 2 LTAG, AIRAC AMDT 12/26",
+   "runways": [
+    {
+     "id": "05/23",
+     "length": 3048,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "05",
+       "lon": 35.4123167,
+       "lat": 36.9937694,
+       "bearing": 52.87,
+       "elevation": 51.5,
+       "stopway": 165,
+       "lights": {
+        "als": "simple",
+        "alsLength": 900,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "23",
+       "lon": 35.439625,
+       "lat": 37.0103444,
+       "bearing": 232.89,
+       "elevation": 70.7,
+       "stopway": 148,
+       "lights": {
+        "als": "simple",
+        "alsLength": 900,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAH",
+   "name": "Afyon",
+   "city": "Afyonkarahisar",
+   "use": "askeri",
+   "lon": 30.601092,
+   "lat": 38.726419,
+   "elevation": 1008.89,
+   "source": "AIP Türkiye AD 2 LTAH, AIRAC AMDT 05/24",
+   "runways": [
+    {
+     "id": "13L/31R",
+     "length": 3659,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "13L",
+       "lon": 30.5878278,
+       "lat": 38.73725,
+       "bearing": 133.6,
+       "elevation": 1008.9,
+       "stopway": 140,
+       "lights": {
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "31R",
+       "lon": 30.6182944,
+       "lat": 38.7145139,
+       "bearing": 313.62,
+       "elevation": 995.2,
+       "stopway": 270,
+       "lights": {
+        "als": "simple",
+        "alsLength": 915,
+        "papi": "L",
+        "papiAngle": 3.3,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.3
+       }
+      }
+     ]
+    },
+    {
+     "id": "13R/31L",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "13R",
+       "lon": 30.5866333,
+       "lat": 38.736275,
+       "bearing": 133.6,
+       "elevation": 1008.9,
+       "stopway": 270,
+       "lights": {
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "31L",
+       "lon": 30.6116111,
+       "lat": 38.7176361,
+       "bearing": 313.62,
+       "elevation": 996.2,
+       "stopway": 270,
+       "lights": {
+        "papi": "L",
+        "papiAngle": 3.3,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAI",
+   "name": "Antalya",
+   "city": "Antalya",
+   "use": "ortak",
+   "lon": 30.79751,
+   "lat": 36.899601,
+   "elevation": 53.95,
+   "source": "AIP Türkiye AD 2 LTAI, AIRAC AMDT 11/26",
+   "runways": [
+    {
+     "id": "18C/36C",
+     "length": 3400,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "18C",
+       "lon": 30.7947583,
+       "lat": 36.9155472,
+       "bearing": 186.28,
+       "elevation": 52.5,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "36C",
+       "lon": 30.7905833,
+       "lat": 36.8850833,
+       "bearing": 6.28,
+       "elevation": 53.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    },
+    {
+     "id": "18L/36R",
+     "length": 3400,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "18L",
+       "lon": 30.8114056,
+       "lat": 36.91135,
+       "bearing": 186.31,
+       "elevation": 53.7,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      },
+      {
+       "ident": "36R",
+       "lon": 30.8072139,
+       "lat": 36.8808972,
+       "bearing": 6.31,
+       "elevation": 48.4,
+       "lights": {
+        "als": "barette",
+        "alsLength": 840,
+        "cat": "II",
+        "alsFlash": 540,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "II",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    },
+    {
+     "id": "18R/36L",
+     "length": 2990,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "18R",
+       "lon": 30.7923833,
+       "lat": 36.9157556,
+       "bearing": 186.28,
+       "elevation": 51.8,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 780,
+        "cat": "I",
+        "alsFlash": 480,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "36L",
+       "lon": 30.7887139,
+       "lat": 36.8889722,
+       "bearing": 6.28,
+       "elevation": 53.7,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 2.7,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAJ",
+   "name": "Gaziantep",
+   "city": "Gaziantep",
+   "use": "sivil",
+   "lon": 37.478334,
+   "lat": 36.948111,
+   "elevation": 702.56,
+   "source": "AIP Türkiye AD 2 LTAJ, AIRAC AMDT 10/26",
+   "runways": [
+    {
+     "id": "10/28",
+     "length": 3000,
+     "width": 48,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "10",
+       "lon": 37.462065,
+       "lat": 36.9516054,
+       "bearing": 104.97,
+       "elevation": 702.79,
+       "displaced": 130.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 360,
+        "cat": "II",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       }
+      },
+      {
+       "ident": "28",
+       "lon": 37.4946028,
+       "lat": 36.9446167,
+       "bearing": 284.99,
+       "elevation": 675.4,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "II",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "10/28: OurAirports adı 10L/28R (AIP 10/26 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LTAL",
+   "name": "Kastamonu",
+   "city": "Kastamonu",
+   "use": "sivil",
+   "lon": 33.795874,
+   "lat": 41.314464,
+   "elevation": 1074.0,
+   "source": "AIP Türkiye AD 2 LTAL, AIRAC AMDT 04/26",
+   "runways": [
+    {
+     "id": "18/36",
+     "length": 2250,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "18",
+       "lon": 33.7974,
+       "lat": 41.3245278,
+       "bearing": 186.52,
+       "elevation": 1056.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 540,
+        "cat": "II",
+        "alsFlash": 240,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      },
+      {
+       "ident": "36",
+       "lon": 33.7943472,
+       "lat": 41.3044,
+       "bearing": 6.52,
+       "elevation": 1074.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 300,
+        "alsFlash": 300,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "meydan kotu 115 ft okunuyor ama en yüksek eşik 1074 m; eşik kotu esas alındı"
+   ]
+  },
+  {
+   "icao": "LTAN",
+   "name": "Konya",
+   "city": "Konya",
+   "use": "ortak",
+   "lon": 32.560802,
+   "lat": 37.979271,
+   "elevation": 1033.88,
+   "source": "AIP Türkiye AD 2 LTAN, AIRAC AMDT 12/26",
+   "runways": [
+    {
+     "id": "01L/19R",
+     "length": 3348,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "01L",
+       "lon": 32.5541611,
+       "lat": 37.9651,
+       "bearing": 16.71,
+       "elevation": 1026.3,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 898,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "19R",
+       "lon": 32.5651222,
+       "lat": 37.9939917,
+       "bearing": 196.72,
+       "elevation": 1033.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    },
+    {
+     "id": "01R/19L",
+     "length": 3348,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "01R",
+       "lon": 32.5564806,
+       "lat": 37.96455,
+       "bearing": 16.72,
+       "elevation": 1022.0,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "19L",
+       "lon": 32.5674444,
+       "lat": 37.9934417,
+       "bearing": 196.72,
+       "elevation": 1030.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAO",
+   "name": "Malatya Tulga",
+   "city": "Malatya",
+   "use": "askeri",
+   "lon": 38.254499,
+   "lat": 38.353072,
+   "elevation": 921.11,
+   "source": "AIP Türkiye AD 2 LTAO, AIRAC AMDT 05/24",
+   "runways": [
+    {
+     "id": "04L/22R",
+     "length": 2318,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "04L",
+       "lon": 38.2440306,
+       "lat": 38.3466194,
+       "bearing": 47.33,
+       "elevation": 919.5,
+       "lights": {
+        "papi": "L",
+        "papiAngle": 3.7,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "22R",
+       "lon": 38.2635444,
+       "lat": 38.3607806,
+       "bearing": 227.34,
+       "elevation": 919.9,
+       "lights": {
+        "papi": "L",
+        "papiAngle": 3.7,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    },
+    {
+     "id": "04R/22L",
+     "length": 2168,
+     "width": 30,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "04R",
+       "lon": 38.2460611,
+       "lat": 38.3458167,
+       "bearing": 47.39,
+       "elevation": 920.8,
+       "lights": {
+        "papi": "L",
+        "papiAngle": 3.7,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "22L",
+       "lon": 38.2643611,
+       "lat": 38.3590694,
+       "bearing": 227.4,
+       "elevation": 920.8,
+       "lights": {
+        "papi": "L",
+        "papiAngle": 3.7,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "04L/22R: OurAirports boyu 2400 m, AIP 2318 m (AIP 05/24 esas alındı)",
+    "04R/22L: OurAirports boyu 2200 m, AIP 2168 m (AIP 05/24 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LTAP",
+   "name": "Amasya Merzifon",
+   "city": "Amasya",
+   "use": "ortak",
+   "lon": 35.52222,
+   "lat": 40.831515,
+   "elevation": 548.03,
+   "source": "AIP Türkiye AD 2 LTAP, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "05L/23R",
+     "length": 3242,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "05L",
+       "lon": 35.5053111,
+       "lat": 40.8243972,
+       "bearing": 54.56,
+       "elevation": 548.03,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "23R",
+       "lon": 35.5366306,
+       "lat": 40.8413194,
+       "bearing": 234.58,
+       "elevation": 542.85,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "papi": "L",
+        "papiAngle": 3.2,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    },
+    {
+     "id": "05R/23L",
+     "length": 3232,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "05R",
+       "lon": 35.5078583,
+       "lat": 40.8217389,
+       "bearing": 54.57,
+       "elevation": 543.76,
+       "lights": {
+        "als": "simple",
+        "alsLength": 900,
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "23L",
+       "lon": 35.5390806,
+       "lat": 40.8386056,
+       "bearing": 234.59,
+       "elevation": 537.06,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "papi": "L",
+        "papiAngle": 3.2,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "05L/23R: OurAirports adı 05/23 (AIP 03/26 esas alındı)",
+    "05R/23L: OurAirports adı 05/23 (AIP 03/26 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LTAR",
+   "name": "Sivas Nuri Demirağ",
+   "city": "Sivas",
+   "use": "sivil",
+   "lon": 36.903515,
+   "lat": 39.813943,
+   "elevation": 1596.24,
+   "source": "AIP Türkiye AD 2 LTAR, AIRAC AMDT 09/26",
+   "runways": [
+    {
+     "id": "01/19",
+     "length": 3811,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "01",
+       "lon": 36.8966722,
+       "lat": 39.7976139,
+       "bearing": 17.91,
+       "elevation": 1596.3,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "R",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "19",
+       "lon": 36.9103583,
+       "lat": 39.8302722,
+       "bearing": 197.91,
+       "elevation": 1579.5,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAS",
+   "name": "Zonguldak Çaycuma",
+   "city": "Zonguldak",
+   "use": "sivil",
+   "lon": 32.088489,
+   "lat": 41.504985,
+   "elevation": 13.41,
+   "source": "AIP Türkiye AD 2 LTAS, AIRAC AMDT 09/26",
+   "runways": [
+    {
+     "id": "18/36",
+     "length": 2131,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "18",
+       "lon": 32.0897167,
+       "lat": 41.5145361,
+       "bearing": 185.52,
+       "elevation": 11.58,
+       "stopway": 60,
+       "lights": {
+        "als": "simple",
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "36",
+       "lon": 32.0872611,
+       "lat": 41.4954333,
+       "bearing": 5.52,
+       "elevation": 13.41,
+       "stopway": 60,
+       "lights": {
+        "als": "simple",
+        "alsLength": 333,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.5
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAT",
+   "name": "Malatya Erhaç",
+   "city": "Malatya",
+   "use": "ortak",
+   "lon": 38.089969,
+   "lat": 38.435846,
+   "elevation": 864.72,
+   "source": "AIP Türkiye AD 2 LTAT, AIRAC AMDT 04/26",
+   "runways": [
+    {
+     "id": "03L/21R",
+     "length": 3350,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "03L",
+       "lon": 38.0789083,
+       "lat": 38.4234806,
+       "bearing": 31.5,
+       "elevation": 865.0,
+       "lights": {
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "21R",
+       "lon": 38.0989556,
+       "lat": 38.4492083,
+       "bearing": 211.51,
+       "elevation": 842.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 390,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    },
+    {
+     "id": "03R/21L",
+     "length": 3350,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "03R",
+       "lon": 38.0809833,
+       "lat": 38.4224833,
+       "bearing": 31.5,
+       "elevation": 862.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 150,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "21L",
+       "lon": 38.1010306,
+       "lat": 38.4482111,
+       "bearing": 211.51,
+       "elevation": 840.0,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "03L/21R: OurAirports adı 03/21 (AIP 04/26 esas alındı)",
+    "03R/21L: OurAirports adı 03/21 (AIP 04/26 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LTAU",
+   "name": "Kayseri Erkilet",
+   "city": "Kayseri",
+   "use": "ortak",
+   "lon": 35.495431,
+   "lat": 38.770387,
+   "elevation": 1055.52,
+   "source": "AIP Türkiye AD 2 LTAU, AIRAC AMDT 07/26",
+   "runways": [
+    {
+     "id": "07/25",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "07",
+       "lon": 35.4786611,
+       "lat": 38.7672,
+       "bearing": 76.34,
+       "elevation": 1051.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 300,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "25",
+       "lon": 35.5122,
+       "lat": 38.773575,
+       "bearing": 256.36,
+       "elevation": 1055.5,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAV",
+   "name": "Eskişehir Sivrihisar",
+   "city": "Eskişehir",
+   "use": "askeri",
+   "lon": 31.365074,
+   "lat": 39.451442,
+   "elevation": 970.79,
+   "source": "AIP Türkiye AD 2 LTAV, AIRAC AMDT 02/20",
+   "runways": [
+    {
+     "id": "11/29",
+     "length": 3400,
+     "width": 30,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "11",
+       "lon": 31.3469111,
+       "lat": 39.4574611,
+       "bearing": 113.13,
+       "elevation": 965.3,
+       "stopway": 150,
+       "lights": {
+        "als": "simple",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "29",
+       "lon": 31.3832361,
+       "lat": 39.4454222,
+       "bearing": 293.16,
+       "elevation": 970.8,
+       "stopway": 150,
+       "lights": {
+        "als": "precision",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAW",
+   "name": "Tokat",
+   "city": "Tokat",
+   "use": "sivil",
+   "lon": 36.390268,
+   "lat": 40.324939,
+   "elevation": 566.62,
+   "source": "AIP Türkiye AD 2 LTAW, AIRAC AMDT 07/26",
+   "runways": [
+    {
+     "id": "06/24",
+     "length": 2700,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "06",
+       "lon": 36.3753139,
+       "lat": 40.3208167,
+       "bearing": 70.18,
+       "elevation": 561.3,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 900,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      },
+      {
+       "ident": "24",
+       "lon": 36.4052222,
+       "lat": 40.3290611,
+       "bearing": 250.2,
+       "elevation": 566.7,
+       "lights": {
+        "als": "simple",
+        "alsLength": 570,
+        "alsFlash": 570,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAY",
+   "name": "Denizli Çardak",
+   "city": "Denizli",
+   "use": "ortak",
+   "lon": 29.701297,
+   "lat": 37.785565,
+   "elevation": 852.53,
+   "source": "AIP Türkiye AD 2 LTAY, AIRAC AMDT 12/26",
+   "runways": [
+    {
+     "id": "05/23",
+     "length": 3000,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "05",
+       "lon": 29.6867167,
+       "lat": 37.7785917,
+       "bearing": 58.92,
+       "elevation": 852.5,
+       "stopway": 90,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "23",
+       "lon": 29.7158778,
+       "lat": 37.7925389,
+       "bearing": 238.93,
+       "elevation": 845.6,
+       "stopway": 90,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTAZ",
+   "name": "Nevşehir Kapadokya",
+   "city": "Nevşehir",
+   "use": "sivil",
+   "lon": 34.534547,
+   "lat": 38.771864,
+   "elevation": 941.83,
+   "source": "AIP Türkiye AD 2 LTAZ, AIRAC AMDT 10/26",
+   "runways": [
+    {
+     "id": "11/29",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "11",
+       "lon": 34.5192028,
+       "lat": 38.7780444,
+       "bearing": 117.22,
+       "elevation": 933.4,
+       "stopway": 60,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      },
+      {
+       "ident": "29",
+       "lon": 34.5498917,
+       "lat": 38.7656833,
+       "bearing": 297.24,
+       "elevation": 940.0,
+       "stopway": 60,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTBA",
+   "name": "Atatürk",
+   "city": "İstanbul",
+   "use": "sivil",
+   "lon": 28.823079,
+   "lat": 40.971709,
+   "elevation": 28.65,
+   "source": "AIP Türkiye AD 2 LTBA, AIRAC AMDT 11/26",
+   "runways": [
+    {
+     "id": "05/23",
+     "length": 2580,
+     "width": 60,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "05",
+       "lon": 28.8100017,
+       "lat": 40.9656535,
+       "bearing": 58.57,
+       "elevation": 28.24,
+       "displaced": 130.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 780,
+        "cat": "III",
+        "alsFlash": 480,
+        "papi": "R",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "III",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "23",
+       "lon": 28.8361556,
+       "lat": 40.9777639,
+       "bearing": 238.59,
+       "elevation": 27.5,
+       "lights": {
+        "als": "barette",
+        "alsLength": 420,
+        "cat": "II",
+        "alsFlash": 120,
+        "papi": "L",
+        "papiAngle": 3.2,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.2
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTBD",
+   "name": "Aydın Çıldır",
+   "city": "Aydın",
+   "use": "sivil",
+   "lon": 27.887601,
+   "lat": 37.815403,
+   "elevation": 31.7,
+   "source": "AIP Türkiye AD 2 LTBD, AIRAC AMDT 09/26",
+   "runways": [
+    {
+     "id": "09/27",
+     "length": 1435,
+     "width": 30,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "09",
+       "lon": 27.8794528,
+       "lat": 37.8155722,
+       "bearing": 91.5,
+       "elevation": 30.5,
+       "lights": {
+        "papi": "R",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "27",
+       "lon": 27.89575,
+       "lat": 37.8152333,
+       "bearing": 271.51,
+       "elevation": 31.7,
+       "lights": {
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTBF",
+   "name": "Balıkesir Merkez",
+   "city": "Balıkesir",
+   "use": "ortak",
+   "lon": 27.92596,
+   "lat": 39.619258,
+   "elevation": 103.63,
+   "source": "AIP Türkiye AD 2 LTBF, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "18/36",
+     "length": 2990,
+     "width": 45,
+     "surface": "composite",
+     "ends": [
+      {
+       "ident": "18",
+       "lon": 27.9266194,
+       "lat": 39.6327139,
+       "bearing": 182.17,
+       "elevation": 103.5,
+       "lights": {
+        "als": "simple",
+        "alsLength": 360,
+        "papi": "L",
+        "papiAngle": 3.2,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "36",
+       "lon": 27.9253,
+       "lat": 39.6058028,
+       "bearing": 2.17,
+       "elevation": 101.1,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTBG",
+   "name": "Balıkesir Bandırma",
+   "city": "Balıkesir",
+   "use": "askeri",
+   "lon": 27.977697,
+   "lat": 40.318199,
+   "elevation": 51.82,
+   "source": "AIP Türkiye AD 2 LTBG, AIRAC AMDT 02/26",
+   "runways": [
+    {
+     "id": "18/36",
+     "length": 3010,
+     "width": 46,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "18",
+       "lon": 27.9780861,
+       "lat": 40.33175,
+       "bearing": 181.26,
+       "elevation": 51.9,
+       "lights": {
+        "als": "simple",
+        "alsLength": 450,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "36",
+       "lon": 27.9773083,
+       "lat": 40.3046472,
+       "bearing": 1.26,
+       "elevation": 38.4,
+       "lights": {
+        "als": "precision",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTBH",
+   "name": "Çanakkale",
+   "city": "Çanakkale",
+   "use": "sivil",
+   "lon": 26.424414,
+   "lat": 40.135346,
+   "elevation": 9.14,
+   "source": "AIP Türkiye AD 2 LTBH, AIRAC AMDT 06/26",
+   "runways": [
+    {
+     "id": "04/22",
+     "length": 2350,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "04",
+       "lon": 26.4153417,
+       "lat": 40.1273778,
+       "bearing": 41.14,
+       "elevation": 6.11,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "alsFlash": 420,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "22",
+       "lon": 26.4334861,
+       "lat": 40.1433139,
+       "bearing": 221.16,
+       "elevation": 9.2,
+       "lights": {
+        "als": "simple",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTBI",
+   "name": "Eskişehir",
+   "city": "Eskişehir",
+   "use": "askeri",
+   "lon": 30.581935,
+   "lat": 39.784207,
+   "elevation": 786.69,
+   "source": "AIP Türkiye AD 2 LTBI, AIRAC AMDT 04/26",
+   "runways": [
+    {
+     "id": "08/26",
+     "length": 3050,
+     "width": 46,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "08",
+       "lon": 30.5641333,
+       "lat": 39.7841083,
+       "bearing": 89.58,
+       "elevation": 786.7,
+       "lights": {
+        "als": "precision",
+        "alsLength": 360,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "26",
+       "lon": 30.5997361,
+       "lat": 39.7843056,
+       "bearing": 269.6,
+       "elevation": 783.4,
+       "lights": {
+        "als": "precision",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTBJ",
+   "name": "İzmir Adnan Menderes",
+   "city": "İzmir",
+   "use": "sivil",
+   "lon": 27.15594,
+   "lat": 38.292208,
+   "elevation": 124.97,
+   "source": "AIP Türkiye AD 2 LTBJ, AIRAC AMDT 11/26",
+   "runways": [
+    {
+     "id": "16L/34R",
+     "length": 3240,
+     "width": 45,
+     "surface": "composite",
+     "ends": [
+      {
+       "ident": "16L",
+       "lon": 27.1526889,
+       "lat": 38.3066,
+       "bearing": 166.65,
+       "elevation": 125.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 420,
+        "cat": "II",
+        "alsFlash": 120,
+        "papi": "L",
+        "papiAngle": 3.1,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.1
+       }
+      },
+      {
+       "ident": "34R",
+       "lon": 27.1612389,
+       "lat": 38.2782,
+       "bearing": 346.66,
+       "elevation": 110.9,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "II",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    },
+    {
+     "id": "16R/34L",
+     "length": 3240,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "16R",
+       "lon": 27.1506417,
+       "lat": 38.3062167,
+       "bearing": 166.65,
+       "elevation": 125.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "34L",
+       "lon": 27.1591889,
+       "lat": 38.2778167,
+       "bearing": 346.66,
+       "elevation": 111.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 360,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTBK",
+   "name": "İzmir Gaziemir",
+   "city": "İzmir",
+   "use": "askeri",
+   "lon": 27.159324,
+   "lat": 38.319152,
+   "elevation": 131.98,
+   "source": "AIP Türkiye AD 2 LTBK, AIRAC AMDT 02/20",
+   "runways": [
+    {
+     "id": "17/35",
+     "length": 1368,
+     "width": 40,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "17",
+       "lon": 27.1577391,
+       "lat": 38.3250883,
+       "bearing": 168.12,
+       "elevation": 131.7
+      },
+      {
+       "ident": "35",
+       "lon": 27.1609086,
+       "lat": 38.313215,
+       "bearing": 348.12,
+       "elevation": 129.5
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "AIP yalnız yönü ve boyu (1368x40) yayımlıyor; uçlar OSM kaplamasından (yol 226824496), eşik kotları OurAirports"
+   ]
+  },
+  {
+   "icao": "LTBL",
+   "name": "İzmir Çiğli",
+   "city": "İzmir",
+   "use": "askeri",
+   "lon": 27.010053,
+   "lat": 38.513022,
+   "elevation": 4.88,
+   "source": "AIP Türkiye AD 2 LTBL, AIRAC AMDT 05/26",
+   "runways": [
+    {
+     "id": "17/35",
+     "length": 2993,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "17",
+       "lon": 27.0087167,
+       "lat": 38.5264639,
+       "bearing": 175.53,
+       "elevation": 4.9,
+       "lights": {
+        "als": "simple",
+        "alsLength": 900,
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "35",
+       "lon": 27.0113889,
+       "lat": 38.4995806,
+       "bearing": 355.54,
+       "elevation": 3.3,
+       "lights": {
+        "als": "simple",
+        "alsLength": 900,
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 2.7,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTBN",
+   "name": "Kütahya",
+   "city": "Kütahya",
+   "use": "askeri",
+   "lon": 30.016875,
+   "lat": 39.42671,
+   "elevation": 922.32,
+   "source": "AIP Türkiye AD 2 LTBN, AIRAC AMDT 04/24",
+   "runways": [
+    {
+     "id": "15/33",
+     "length": 1510,
+     "width": 42,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "15",
+       "lon": 30.0136944,
+       "lat": 39.4329778,
+       "bearing": 158.52,
+       "elevation": 921.0
+      },
+      {
+       "ident": "33",
+       "lon": 30.0200556,
+       "lat": 39.4204417,
+       "bearing": 338.52,
+       "elevation": 922.4
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "15/33: OurAirports adı 16/34 (AIP 04/24 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LTBO",
+   "name": "Uşak",
+   "city": "Uşak",
+   "use": "ortak",
+   "lon": 29.471644,
+   "lat": 38.681478,
+   "elevation": 883.31,
+   "source": "AIP Türkiye AD 2 LTBO, AIRAC AMDT 09/26",
+   "runways": [
+    {
+     "id": "09/27",
+     "length": 2560,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "09",
+       "lon": 29.4569361,
+       "lat": 38.681675,
+       "bearing": 90.97,
+       "elevation": 883.31,
+       "lights": {
+        "als": "simple",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "27",
+       "lon": 29.4863528,
+       "lat": 38.6812806,
+       "bearing": 270.99,
+       "elevation": 873.86,
+       "lights": {
+        "als": "simple",
+        "alsLength": 450,
+        "alsFlash": 450,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTBP",
+   "name": "Yalova",
+   "city": "Yalova",
+   "use": "askeri",
+   "lon": 29.376917,
+   "lat": 40.6864,
+   "elevation": 13.11,
+   "source": "AIP Türkiye AD 2 LTBP, AIRAC AMDT 06/25",
+   "runways": [
+    {
+     "id": "08/26",
+     "length": 1829,
+     "width": 40,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "08",
+       "lon": 29.3670833,
+       "lat": 40.6838417,
+       "bearing": 85.47,
+       "elevation": 9.45
+      },
+      {
+       "ident": "26",
+       "lon": 29.38865,
+       "lat": 40.6851417,
+       "bearing": 265.48,
+       "elevation": 13.11
+      }
+     ]
+    },
+    {
+     "id": "18/36",
+     "length": 1359,
+     "width": 40,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "18",
+       "lon": 29.3763778,
+       "lat": 40.6944194,
+       "bearing": 182.92,
+       "elevation": 3.66
+      },
+      {
+       "ident": "36",
+       "lon": 29.3755583,
+       "lat": 40.6821972,
+       "bearing": 2.92,
+       "elevation": 11.58
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "08/26: OurAirports boyu 1403 m, AIP 1829 m (AIP 06/25 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LTBQ",
+   "name": "Kocaeli Cengiz Topel",
+   "city": "Kocaeli",
+   "use": "ortak",
+   "lon": 30.083263,
+   "lat": 40.735032,
+   "elevation": 57.3,
+   "source": "AIP Türkiye AD 2 LTBQ, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "09/27",
+     "length": 2990,
+     "width": 30,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "09",
+       "lon": 30.0656861,
+       "lat": 40.7365111,
+       "bearing": 96.3,
+       "elevation": 53.0,
+       "lights": {
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "27",
+       "lon": 30.1008389,
+       "lat": 40.7335528,
+       "bearing": 276.32,
+       "elevation": 55.5,
+       "lights": {
+        "als": "simple",
+        "alsLength": 900,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTBR",
+   "name": "Bursa Yenişehir",
+   "city": "Bursa",
+   "use": "ortak",
+   "lon": 29.562568,
+   "lat": 40.255208,
+   "elevation": 232.56,
+   "source": "AIP Türkiye AD 2 LTBR, AIRAC AMDT 07/26",
+   "runways": [
+    {
+     "id": "07L/25R",
+     "length": 2993,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "07L",
+       "lon": 29.5454,
+       "lat": 40.2522139,
+       "bearing": 74.51,
+       "elevation": 232.26,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       }
+      },
+      {
+       "ident": "25R",
+       "lon": 29.5793,
+       "lat": 40.2594056,
+       "bearing": 254.53,
+       "elevation": 228.3,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    },
+    {
+     "id": "07R/25L",
+     "length": 2993,
+     "width": 30,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "07R",
+       "lon": 29.5458361,
+       "lat": 40.2510111,
+       "bearing": 74.51,
+       "elevation": 232.56,
+       "lights": {
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "25L",
+       "lon": 29.5797361,
+       "lat": 40.2582028,
+       "bearing": 254.53,
+       "elevation": 230.12,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "papi": "L",
+        "papiAngle": 2.7,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTBS",
+   "name": "Muğla Dalaman",
+   "city": "Muğla",
+   "use": "ortak",
+   "lon": 28.792489,
+   "lat": 36.7132,
+   "elevation": 6.1,
+   "source": "AIP Türkiye AD 2 LTBS, AIRAC AMDT 05/26",
+   "runways": [
+    {
+     "id": "01/19",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "01",
+       "lon": 28.78805,
+       "lat": 36.7001806,
+       "bearing": 15.35,
+       "elevation": 3.1,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "II",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "19",
+       "lon": 28.7969278,
+       "lat": 36.7262194,
+       "bearing": 195.35,
+       "elevation": 6.1,
+       "lights": {
+        "als": "simple",
+        "alsLength": 510,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTBT",
+   "name": "Manisa Akhisar",
+   "city": "Manisa",
+   "use": "askeri",
+   "lon": 27.833787,
+   "lat": 38.80895,
+   "elevation": 80.77,
+   "source": "AIP Türkiye AD 2 LTBT, AIRAC AMDT 01/26",
+   "runways": [
+    {
+     "id": "13L/31R",
+     "length": 2991,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "13L",
+       "lon": 27.8231167,
+       "lat": 38.81955,
+       "bearing": 138.9,
+       "elevation": 74.5,
+       "stopway": 150,
+       "lights": {
+        "als": "simple",
+        "papi": "L",
+        "papiAngle": 2.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "31R",
+       "lon": 27.8457583,
+       "lat": 38.7992389,
+       "bearing": 318.91,
+       "elevation": 80.3,
+       "stopway": 150,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    },
+    {
+     "id": "13R/31L",
+     "length": 2991,
+     "width": 30,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "13R",
+       "lon": 27.8218167,
+       "lat": 38.8186583,
+       "bearing": 138.89,
+       "elevation": 75.9
+      },
+      {
+       "ident": "31L",
+       "lon": 27.8444583,
+       "lat": 38.7983528,
+       "bearing": 318.9,
+       "elevation": 80.8
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "13L/31R: OurAirports adı 14L/32R (AIP 01/26 esas alındı)",
+    "13R/31L: OurAirports adı 14L/32R (AIP 01/26 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LTBU",
+   "name": "Tekirdağ Çorlu",
+   "city": "Tekirdağ",
+   "use": "ortak",
+   "lon": 27.919003,
+   "lat": 41.138312,
+   "elevation": 173.74,
+   "source": "AIP Türkiye AD 2 LTBU, AIRAC AMDT 08/26",
+   "runways": [
+    {
+     "id": "04/22",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "04",
+       "lon": 27.9054944,
+       "lat": 41.1294694,
+       "bearing": 49.1,
+       "elevation": 154.9,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "22",
+       "lon": 27.9325111,
+       "lat": 41.1471556,
+       "bearing": 229.12,
+       "elevation": 173.9,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "alsFlash": 330,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTBV",
+   "name": "Bodrum Imsık",
+   "city": "Muğla",
+   "use": "askeri",
+   "lon": 27.669535,
+   "lat": 37.140159,
+   "elevation": 61.57,
+   "source": "AIP Türkiye AD 2 LTBV, AIRAC AMDT 09/26",
+   "runways": [
+    {
+     "id": "06/24",
+     "length": 1570,
+     "width": 30,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "06",
+       "lon": 27.6615,
+       "lat": 37.1372167,
+       "bearing": 65.42,
+       "elevation": 41.45
+      },
+      {
+       "ident": "24",
+       "lon": 27.6775697,
+       "lat": 37.1431006,
+       "bearing": 245.43,
+       "elevation": 63.93,
+       "displaced": 164.7
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "içerideki eşik 24: OSM kaplaması (yol 500446012) 06 eşiğinde başlıyor, 24 eşiğini aşıyor"
+   ]
+  },
+  {
+   "icao": "LTBW",
+   "name": "İstanbul Hezarfen",
+   "city": "İstanbul",
+   "use": "sivil",
+   "lon": 28.547425,
+   "lat": 41.103442,
+   "elevation": 18.59,
+   "source": "AIP Türkiye AD 2 LTBW, AIRAC AMDT 11/25",
+   "runways": [
+    {
+     "id": "05/23",
+     "length": 535,
+     "width": 18,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "05",
+       "lon": 28.5448278,
+       "lat": 41.1020528,
+       "bearing": 54.74,
+       "elevation": 7.9
+      },
+      {
+       "ident": "23",
+       "lon": 28.5500222,
+       "lat": 41.1048306,
+       "bearing": 234.74,
+       "elevation": 18.5
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "05: yayımlanan yön 55.69°, eşiklerden 54.74°",
+    "23: yayımlanan yön 235.69°, eşiklerden 234.74°"
+   ]
+  },
+  {
+   "icao": "LTBX",
+   "name": "İstanbul Samandıra",
+   "city": "İstanbul",
+   "use": "askeri",
+   "lon": 29.216016,
+   "lat": 40.99274,
+   "elevation": 122.0,
+   "source": "AIP Türkiye AD 2 LTBX, AIRAC AMDT 04/25",
+   "runways": [
+    {
+     "id": "18/36",
+     "length": 1383,
+     "width": 30,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "18",
+       "lon": 29.2160443,
+       "lat": 40.99912,
+       "bearing": 180.13,
+       "elevation": 125.58
+      },
+      {
+       "ident": "36",
+       "lon": 29.2160055,
+       "lat": 40.9863886,
+       "bearing": 0.13,
+       "elevation": 125.58
+      }
+     ]
+    },
+    {
+     "id": "04/22",
+     "length": 750,
+     "width": 20,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "04",
+       "lon": 29.212859,
+       "lat": 40.9903303,
+       "bearing": 44.88,
+       "elevation": 126.49
+      },
+      {
+       "ident": "22",
+       "lon": 29.2191542,
+       "lat": 40.9951206,
+       "bearing": 224.88,
+       "elevation": 124.97
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "eşikler OSM kaplamasından (yol 797804743, 797804744): AIP koordinatları hattı 0,8° çeviriyor ve taksi yollarından 28 m ayrılıyor",
+    "04: yayımlanan yön 45.69°, eşiklerden 44.88°",
+    "22: yayımlanan yön 225.69°, eşiklerden 224.88°",
+    "18/36: eşikler arası 1414 m, yayımlanan boydan (1383 m) 31 m uzun; eşik koordinatları kullanıldı",
+    "18: yayımlanan yön 180.95°, eşiklerden 180.13°",
+    "36: yayımlanan yön 0.95°, eşiklerden 0.13°"
+   ]
+  },
+  {
+   "icao": "LTBY",
+   "name": "Eskişehir Hasan Polatkan",
+   "city": "Eskişehir",
+   "use": "sivil",
+   "lon": 30.518454,
+   "lat": 39.809817,
+   "elevation": 792.18,
+   "source": "AIP Türkiye AD 2 LTBY, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "09/27",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "09",
+       "lon": 30.5009583,
+       "lat": 39.8104722,
+       "bearing": 92.77,
+       "elevation": 792.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "27",
+       "lon": 30.53595,
+       "lat": 39.8091611,
+       "bearing": 272.79,
+       "elevation": 787.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "09/27: OurAirports boyu 2518 m, AIP 3000 m (AIP 03/26 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LTBZ",
+   "name": "Kütahya Zafer",
+   "city": "Kütahya",
+   "use": "sivil",
+   "lon": 30.130215,
+   "lat": 39.111456,
+   "elevation": 1014.07,
+   "source": "AIP Türkiye AD 2 LTBZ, AIRAC AMDT 12/26",
+   "runways": [
+    {
+     "id": "13/31",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "13",
+       "lon": 30.1171611,
+       "lat": 39.12035,
+       "bearing": 131.16,
+       "elevation": 1011.02,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "II",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "31",
+       "lon": 30.1432694,
+       "lat": 39.1025611,
+       "bearing": 311.18,
+       "elevation": 1014.07,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "II",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCA",
+   "name": "Elazığ",
+   "city": "Elazığ",
+   "use": "ortak",
+   "lon": 39.281178,
+   "lat": 38.598564,
+   "elevation": 892.45,
+   "source": "AIP Türkiye AD 2 LTCA, AIRAC AMDT 12/26",
+   "runways": [
+    {
+     "id": "07L/25R",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "07L",
+       "lon": 39.264175,
+       "lat": 38.5962361,
+       "bearing": 76.09,
+       "elevation": 892.6,
+       "lights": {
+        "als": "simple",
+        "alsLength": 360,
+        "alsFlash": 360,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "25R",
+       "lon": 39.2976056,
+       "lat": 38.6027278,
+       "bearing": 256.11,
+       "elevation": 880.9,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "alsFlash": 420,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    },
+    {
+     "id": "07R/25L",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "07R",
+       "lon": 39.2647556,
+       "lat": 38.5944,
+       "bearing": 76.09,
+       "elevation": 891.2,
+       "lights": {
+        "als": "barette",
+        "alsLength": 690,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.5
+       }
+      },
+      {
+       "ident": "25L",
+       "lon": 39.2981778,
+       "lat": 38.6008917,
+       "bearing": 256.11,
+       "elevation": 879.1,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.5
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "07L/25R: OurAirports adı 07/25 (AIP 12/26 esas alındı)",
+    "07R/25L: OurAirports adı 07/25 (AIP 12/26 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LTCB",
+   "name": "Ordu-Giresun",
+   "city": "Ordu",
+   "use": "sivil",
+   "lon": 38.08626,
+   "lat": 40.966833,
+   "elevation": 3.35,
+   "source": "AIP Türkiye AD 2 LTCB, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "10/28",
+     "length": 3000,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "10",
+       "lon": 38.0688194,
+       "lat": 40.9696028,
+       "bearing": 101.82,
+       "elevation": 3.4,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      },
+      {
+       "ident": "28",
+       "lon": 38.1037,
+       "lat": 40.9640639,
+       "bearing": 281.84,
+       "elevation": 3.4,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCC",
+   "name": "Diyarbakır",
+   "city": "Diyarbakır",
+   "use": "ortak",
+   "lon": 40.199866,
+   "lat": 37.893614,
+   "elevation": 688.85,
+   "source": "AIP Türkiye AD 2 LTCC, AIRAC AMDT 09/26",
+   "runways": [
+    {
+     "id": "16L/34R",
+     "length": 3549,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "16L",
+       "lon": 40.1949833,
+       "lat": 37.9091528,
+       "bearing": 162.59,
+       "elevation": 686.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 450,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "34R",
+       "lon": 40.20705,
+       "lat": 37.8786444,
+       "bearing": 342.6,
+       "elevation": 663.3,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    },
+    {
+     "id": "16R/34L",
+     "length": 3549,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "16R",
+       "lon": 40.1926722,
+       "lat": 37.9085806,
+       "bearing": 162.56,
+       "elevation": 688.8,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "34L",
+       "lon": 40.2047583,
+       "lat": 37.8780778,
+       "bearing": 342.57,
+       "elevation": 663.1,
+       "lights": {
+        "als": "barette",
+        "alsLength": 660,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCD",
+   "name": "Erzincan Yıldırım Akbulut",
+   "city": "Erzincan",
+   "use": "ortak",
+   "lon": 39.526997,
+   "lat": 39.711036,
+   "elevation": 1155.5,
+   "source": "AIP Türkiye AD 2 LTCD, AIRAC AMDT 07/26",
+   "runways": [
+    {
+     "id": "10/28",
+     "length": 3000,
+     "width": 45,
+     "surface": "composite",
+     "ends": [
+      {
+       "ident": "10",
+       "lon": 39.5106417,
+       "lat": 39.7158278,
+       "bearing": 110.76,
+       "elevation": 1155.5,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "28",
+       "lon": 39.5433528,
+       "lat": 39.7062444,
+       "bearing": 290.78,
+       "elevation": 1146.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 900,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCE",
+   "name": "Erzurum",
+   "city": "Erzurum",
+   "use": "ortak",
+   "lon": 41.170176,
+   "lat": 39.95654,
+   "elevation": 1757.17,
+   "source": "AIP Türkiye AD 2 LTCE, AIRAC AMDT 11/26",
+   "runways": [
+    {
+     "id": "08L/26R",
+     "length": 3810,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "08L",
+       "lon": 41.1478944,
+       "lat": 39.9567972,
+       "bearing": 88.05,
+       "elevation": 1756.56,
+       "stopway": 150,
+       "lights": {
+        "als": "simple",
+        "alsLength": 510,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "26R",
+       "lon": 41.1923389,
+       "lat": 39.9579528,
+       "bearing": 268.08,
+       "elevation": 1755.65,
+       "stopway": 120,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "III",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.2,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "III",
+        "glideslope": 3.2
+       }
+      }
+     ]
+    },
+    {
+     "id": "08R/26L",
+     "length": 3810,
+     "width": 30,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "08R",
+       "lon": 41.1479556,
+       "lat": 39.9551278,
+       "bearing": 88.06,
+       "elevation": 1756.87,
+       "stopway": 150,
+       "lights": {
+        "als": "simple",
+        "alsLength": 300,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "26L",
+       "lon": 41.1925167,
+       "lat": 39.9562833,
+       "bearing": 268.08,
+       "elevation": 1755.65,
+       "stopway": 120,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.2,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCF",
+   "name": "Kars Harakani",
+   "city": "Kars",
+   "use": "sivil",
+   "lon": 43.114778,
+   "lat": 40.563181,
+   "elevation": 1794.97,
+   "source": "AIP Türkiye AD 2 LTCF, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "06L/24R",
+     "length": 3500,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "06L",
+       "lon": 43.0956583,
+       "lat": 40.55715,
+       "bearing": 64.54,
+       "elevation": 1790.4,
+       "lights": {
+        "als": "simple",
+        "alsLength": 450,
+        "alsFlash": 450,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "24R",
+       "lon": 43.1329722,
+       "lat": 40.5706944,
+       "bearing": 244.56,
+       "elevation": 1789.79,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 900,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    },
+    {
+     "id": "06R/24L",
+     "length": 3500,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "06R",
+       "lon": 43.0965861,
+       "lat": 40.5556667,
+       "bearing": 64.53,
+       "elevation": 1790.09,
+       "lights": {
+        "als": "simple",
+        "alsLength": 450,
+        "alsFlash": 450,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      },
+      {
+       "ident": "24L",
+       "lon": 43.1338972,
+       "lat": 40.5692111,
+       "bearing": 244.56,
+       "elevation": 1789.18,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 900,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "06L/24R: OurAirports adı 06/24 (AIP 03/26 esas alındı)",
+    "06R/24L: OurAirports adı 06/24 (AIP 03/26 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LTCG",
+   "name": "Trabzon",
+   "city": "Trabzon",
+   "use": "sivil",
+   "lon": 39.789711,
+   "lat": 40.995068,
+   "elevation": 32.0,
+   "source": "AIP Türkiye AD 2 LTCG, AIRAC AMDT 05/26",
+   "runways": [
+    {
+     "id": "11/29",
+     "length": 2640,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "11",
+       "lon": 39.7751833,
+       "lat": 40.9995722,
+       "bearing": 112.24,
+       "elevation": 31.98,
+       "stopway": 60,
+       "lights": {
+        "als": "barette",
+        "alsLength": 540,
+        "cat": "II",
+        "alsFlash": 240,
+        "papi": "L",
+        "papiAngle": 3.3,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.3
+       }
+      },
+      {
+       "ident": "29",
+       "lon": 39.8042389,
+       "lat": 40.9905639,
+       "bearing": 292.26,
+       "elevation": 29.12,
+       "stopway": 60,
+       "lights": {
+        "als": "simple",
+        "alsLength": 330,
+        "alsFlash": 90,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCI",
+   "name": "Van Ferit Melen",
+   "city": "Van",
+   "use": "sivil",
+   "lon": 43.332307,
+   "lat": 38.468232,
+   "elevation": 1668.17,
+   "source": "AIP Türkiye AD 2 LTCI, AIRAC AMDT 09/26",
+   "runways": [
+    {
+     "id": "03/21",
+     "length": 2750,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "03",
+       "lon": 43.322675,
+       "lat": 38.4584306,
+       "bearing": 37.68,
+       "elevation": 1651.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "alsFlash": 420,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      },
+      {
+       "ident": "21",
+       "lon": 43.3419389,
+       "lat": 38.4780333,
+       "bearing": 217.7,
+       "elevation": 1668.0,
+       "lights": {
+        "als": "simple",
+        "papi": "L",
+        "papiAngle": 3.3,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCJ",
+   "name": "Batman",
+   "city": "Batman",
+   "use": "ortak",
+   "lon": 41.116585,
+   "lat": 37.928969,
+   "elevation": 558.09,
+   "source": "AIP Türkiye AD 2 LTCJ, AIRAC AMDT 10/26",
+   "runways": [
+    {
+     "id": "02/20",
+     "length": 3048,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "02",
+       "lon": 41.109075,
+       "lat": 37.9165861,
+       "bearing": 25.65,
+       "elevation": 551.5,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "20",
+       "lon": 41.1240944,
+       "lat": 37.9413528,
+       "bearing": 205.66,
+       "elevation": 557.3,
+       "lights": {
+        "als": "simple",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCK",
+   "name": "Muş Sultan Alparslan",
+   "city": "Muş",
+   "use": "ortak",
+   "lon": 41.660831,
+   "lat": 38.747116,
+   "elevation": 1267.05,
+   "source": "AIP Türkiye AD 2 LTCK, AIRAC AMDT 11/26",
+   "runways": [
+    {
+     "id": "11L/29R",
+     "length": 3550,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "11L",
+       "lon": 41.6429222,
+       "lat": 38.7548472,
+       "bearing": 116.26,
+       "elevation": 1266.44,
+       "lights": {
+        "als": "simple",
+        "papi": "L",
+        "papiAngle": 2.6,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "29R",
+       "lon": 41.6795778,
+       "lat": 38.7406806,
+       "bearing": 296.28,
+       "elevation": 1267.05,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.4,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      }
+     ]
+    },
+    {
+     "id": "11R/29L",
+     "length": 3550,
+     "width": 23,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "11R",
+       "lon": 41.6421028,
+       "lat": 38.7535444,
+       "bearing": 116.26,
+       "elevation": 1266.44,
+       "lights": {
+        "als": "simple",
+        "tdz": false,
+        "centreline": false,
+        "edge": false
+       }
+      },
+      {
+       "ident": "29L",
+       "lon": 41.6787194,
+       "lat": 38.7393917,
+       "bearing": 296.28,
+       "elevation": 1267.05,
+       "lights": {
+        "als": "simple",
+        "tdz": false,
+        "centreline": false,
+        "edge": false
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "11L/29R: OurAirports adı 11/29 (AIP 11/26 esas alındı)",
+    "11R/29L: OurAirports adı 11/29 (AIP 11/26 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LTCL",
+   "name": "Siirt",
+   "city": "Siirt",
+   "use": "sivil",
+   "lon": 41.838697,
+   "lat": 37.978319,
+   "elevation": 609.6,
+   "source": "AIP Türkiye AD 2 LTCL, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "06/24",
+     "length": 2000,
+     "width": 30,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "06",
+       "lon": 41.8281417,
+       "lat": 37.97495,
+       "bearing": 68.03,
+       "elevation": 589.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "alsFlash": 120,
+        "papi": "L",
+        "papiAngle": 4.2,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      },
+      {
+       "ident": "24",
+       "lon": 41.8492528,
+       "lat": 37.9816889,
+       "bearing": 248.04,
+       "elevation": 610.0,
+       "lights": {
+        "als": "simple",
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ownAngle": 4.5
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "24: AIP'de PAPI ve düz yaklaşma yok; 4.5° süzülüş açısı oyunun arazisinden hesaplandı, yayımlanmış değildir",
+    "06/24: OurAirports boyu 1800 m, AIP 2000 m (AIP 03/26 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LTCM",
+   "name": "Sinop",
+   "city": "Sinop",
+   "use": "sivil",
+   "lon": 35.072025,
+   "lat": 42.018485,
+   "elevation": 9.75,
+   "source": "AIP Türkiye AD 2 LTCM, AIRAC AMDT 10/26",
+   "runways": [
+    {
+     "id": "05/23",
+     "length": 2000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "05",
+       "lon": 35.0623083,
+       "lat": 42.0131444,
+       "bearing": 53.6,
+       "elevation": 9.75,
+       "lights": {
+        "als": "simple",
+        "alsLength": 174,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "23",
+       "lon": 35.0817417,
+       "lat": 42.023825,
+       "bearing": 233.62,
+       "elevation": 3.66,
+       "lights": {
+        "als": "simple",
+        "alsLength": 270,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCN",
+   "name": "Kahramanmaraş",
+   "city": "Kahramanmaraş",
+   "use": "sivil",
+   "lon": 36.953489,
+   "lat": 37.538783,
+   "elevation": 525.48,
+   "source": "AIP Türkiye AD 2 LTCN, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "07/25",
+     "length": 2300,
+     "width": 45,
+     "surface": "composite",
+     "ends": [
+      {
+       "ident": "07",
+       "lon": 36.9409,
+       "lat": 37.5361111,
+       "bearing": 75.07,
+       "elevation": 492.86,
+       "lights": {
+        "als": "simple",
+        "alsLength": 180,
+        "alsFlash": 120,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "25",
+       "lon": 36.9660774,
+       "lat": 37.541454,
+       "bearing": 255.08,
+       "elevation": 525.46,
+       "displaced": 300.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 720,
+        "alsFlash": 720,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "07/25: OurAirports adı 08/26 (AIP 03/26 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LTCO",
+   "name": "Ağrı Ahmed-i Hani",
+   "city": "Ağrı",
+   "use": "sivil",
+   "lon": 43.024844,
+   "lat": 39.658501,
+   "elevation": 1664.51,
+   "source": "AIP Türkiye AD 2 LTCO, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "16/34",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "16",
+       "lon": 43.0202111,
+       "lat": 39.671525,
+       "bearing": 164.62,
+       "elevation": 1643.6,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "34",
+       "lon": 43.0294778,
+       "lat": 39.6454778,
+       "bearing": 344.63,
+       "elevation": 1664.7,
+       "lights": {
+        "als": "simple",
+        "alsLength": 450,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCP",
+   "name": "Adıyaman",
+   "city": "Adıyaman",
+   "use": "sivil",
+   "lon": 38.468951,
+   "lat": 37.731297,
+   "elevation": 674.83,
+   "source": "AIP Türkiye AD 2 LTCP, AIRAC AMDT 08/26",
+   "runways": [
+    {
+     "id": "04/22",
+     "length": 2485,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "04",
+       "lon": 38.4582472,
+       "lat": 37.724,
+       "bearing": 49.35,
+       "elevation": 670.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 150,
+        "alsFlash": 150,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "22",
+       "lon": 38.4796556,
+       "lat": 37.7385944,
+       "bearing": 229.37,
+       "elevation": 672.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 165,
+        "alsFlash": 165,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCR",
+   "name": "Mardin Aziz Sancar",
+   "city": "Mardin",
+   "use": "sivil",
+   "lon": 40.631692,
+   "lat": 37.223351,
+   "elevation": 526.39,
+   "source": "AIP Türkiye AD 2 LTCR, AIRAC AMDT 06/26",
+   "runways": [
+    {
+     "id": "03/21",
+     "length": 2500,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "03",
+       "lon": 40.6231556,
+       "lat": 37.2144,
+       "bearing": 37.32,
+       "elevation": 503.83,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 900,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "21",
+       "lon": 40.6402278,
+       "lat": 37.2323028,
+       "bearing": 217.33,
+       "elevation": 526.39,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "alsFlash": 120,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCS",
+   "name": "Şanlıurfa GAP",
+   "city": "Şanlıurfa",
+   "use": "sivil",
+   "lon": 38.898417,
+   "lat": 37.448094,
+   "elevation": 825.4,
+   "source": "AIP Türkiye AD 2 LTCS, AIRAC AMDT 07/26",
+   "runways": [
+    {
+     "id": "04/22",
+     "length": 4000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "04",
+       "lon": 38.8833139,
+       "lat": 37.4346917,
+       "bearing": 41.93,
+       "elevation": 816.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 420,
+        "cat": "II",
+        "alsFlash": 120,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "II",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "22",
+       "lon": 38.9135194,
+       "lat": 37.4614972,
+       "bearing": 221.95,
+       "elevation": 825.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCT",
+   "name": "Iğdır Bülent Aydın",
+   "city": "Iğdır",
+   "use": "sivil",
+   "lon": 43.880011,
+   "lat": 39.974561,
+   "elevation": 945.49,
+   "source": "AIP Türkiye AD 2 LTCT, AIRAC AMDT 12/26",
+   "runways": [
+    {
+     "id": "12/30",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "12",
+       "lon": 43.8664056,
+       "lat": 39.9831,
+       "bearing": 129.2,
+       "elevation": 945.49,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      },
+      {
+       "ident": "30",
+       "lon": 43.8936167,
+       "lat": 39.9660222,
+       "bearing": 309.21,
+       "elevation": 932.38,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 900,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCU",
+   "name": "Bingöl",
+   "city": "Bingöl",
+   "use": "sivil",
+   "lon": 40.594465,
+   "lat": 38.86015,
+   "elevation": 1064.36,
+   "source": "AIP Türkiye AD 2 LTCU, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "11/29",
+     "length": 2300,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "11",
+       "lon": 40.5830833,
+       "lat": 38.86545,
+       "bearing": 120.77,
+       "elevation": 1053.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 450,
+        "cat": "I",
+        "alsFlash": 450,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "29",
+       "lon": 40.6058472,
+       "lat": 38.85485,
+       "bearing": 300.78,
+       "elevation": 1064.4,
+       "lights": {
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCV",
+   "name": "Şırnak Şerafettin Elçi",
+   "city": "Şırnak",
+   "use": "sivil",
+   "lon": 42.058225,
+   "lat": 37.364696,
+   "elevation": 622.1,
+   "source": "AIP Türkiye AD 2 LTCV, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "11/29",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "11",
+       "lon": 42.0429333,
+       "lat": 37.3705389,
+       "bearing": 115.57,
+       "elevation": 621.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 570,
+        "cat": "I",
+        "alsFlash": 300,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "29",
+       "lon": 42.0735167,
+       "lat": 37.3588528,
+       "bearing": 295.59,
+       "elevation": 622.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTCW",
+   "name": "Yüksekova Selahaddin Eyyubi",
+   "city": "Hakkâri",
+   "use": "sivil",
+   "lon": 44.237706,
+   "lat": 37.549849,
+   "elevation": 1858.06,
+   "source": "AIP Türkiye AD 2 LTCW, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "11/29",
+     "length": 3200,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "11",
+       "lon": 44.22175,
+       "lat": 37.5566556,
+       "bearing": 118.17,
+       "elevation": 1853.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       }
+      },
+      {
+       "ident": "29",
+       "lon": 44.2536611,
+       "lat": 37.5430417,
+       "bearing": 298.19,
+       "elevation": 1858.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 300,
+        "papi": "L",
+        "papiAngle": 3.4,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "11: yayımlanan yön 118.65°, eşiklerden 118.17°",
+    "29: yayımlanan yön 298.65°, eşiklerden 298.19°"
+   ]
+  },
+  {
+   "icao": "LTDA",
+   "name": "Hatay",
+   "city": "Hatay",
+   "use": "sivil",
+   "lon": 36.284164,
+   "lat": 36.361086,
+   "elevation": 78.94,
+   "source": "AIP Türkiye AD 2 LTDA, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "04/22",
+     "length": 2720,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "04",
+       "lon": 36.2738778,
+       "lat": 36.3520861,
+       "bearing": 42.74,
+       "elevation": 78.03,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 900,
+        "papi": "L",
+        "papiAngle": 3.3,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "22",
+       "lon": 36.29445,
+       "lat": 36.3700861,
+       "bearing": 222.76,
+       "elevation": 78.94,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "alsFlash": 420,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "04/22: OurAirports boyu 2082 m, AIP 2720 m (AIP 03/26 esas alındı)"
+   ]
+  },
+  {
+   "icao": "LTDB",
+   "name": "Çukurova",
+   "city": "Mersin",
+   "use": "sivil",
+   "lon": 35.070382,
+   "lat": 36.892294,
+   "elevation": 7.62,
+   "source": "AIP Türkiye AD 2 LTDB, AIRAC AMDT 08/26",
+   "runways": [
+    {
+     "id": "03R/21L",
+     "length": 3500,
+     "width": 60,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "03R",
+       "lon": 35.0611472,
+       "lat": 36.8783472,
+       "bearing": 31.44,
+       "elevation": 5.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "II",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "21L",
+       "lon": 35.0816278,
+       "lat": 36.9052528,
+       "bearing": 211.45,
+       "elevation": 7.7,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "II",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    },
+    {
+     "id": "03L/21R",
+     "length": 3500,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "03L",
+       "lon": 35.0591361,
+       "lat": 36.8793361,
+       "bearing": 31.44,
+       "elevation": 5.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 330,
+        "alsFlash": 330,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "21R",
+       "lon": 35.0796167,
+       "lat": 36.9062417,
+       "bearing": 211.45,
+       "elevation": 7.7,
+       "lights": {
+        "als": "simple",
+        "alsLength": 300,
+        "alsFlash": 300,
+        "papi": "R",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "03L: yayımlanan yön 32.0°, eşiklerden 31.44°",
+    "21R: yayımlanan yön 212.0°, eşiklerden 211.45°",
+    "03R: yayımlanan yön 32.0°, eşiklerden 31.44°",
+    "21L: yayımlanan yön 211.99°, eşiklerden 211.45°"
+   ]
+  },
+  {
+   "icao": "LTFA",
+   "name": "İzmir Kaklıç",
+   "city": "İzmir",
+   "use": "askeri",
+   "lon": 26.977222,
+   "lat": 38.517479,
+   "elevation": 3.96,
+   "source": "AIP Türkiye AD 2 LTFA, AIRAC AMDT 05/25",
+   "runways": [
+    {
+     "id": "17/35",
+     "length": 3000,
+     "width": 43,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "17",
+       "lon": 26.9758833,
+       "lat": 38.5309528,
+       "bearing": 175.54,
+       "elevation": 4.1,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "35",
+       "lon": 26.9785611,
+       "lat": 38.5040056,
+       "bearing": 355.54,
+       "elevation": 3.9,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTFB",
+   "name": "Selçuk Efes",
+   "city": "İzmir",
+   "use": "sivil",
+   "lon": 27.328932,
+   "lat": 37.950754,
+   "elevation": 3.05,
+   "source": "AIP Türkiye AD 2 LTFB, AIRAC AMDT 04/26",
+   "runways": [
+    {
+     "id": "09/27",
+     "length": 1570,
+     "width": 30,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "09",
+       "lon": 27.3200028,
+       "lat": 37.9506194,
+       "bearing": 88.9,
+       "elevation": 2.44
+      },
+      {
+       "ident": "27",
+       "lon": 27.3378611,
+       "lat": 37.9508889,
+       "bearing": 268.91,
+       "elevation": 3.05
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTFC",
+   "name": "Isparta Süleyman Demirel",
+   "city": "Isparta",
+   "use": "sivil",
+   "lon": 30.368944,
+   "lat": 37.85645,
+   "elevation": 864.11,
+   "source": "AIP Türkiye AD 2 LTFC, AIRAC AMDT 11/26",
+   "runways": [
+    {
+     "id": "05/23",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "05",
+       "lon": 30.3559639,
+       "lat": 37.8476944,
+       "bearing": 49.6,
+       "elevation": 861.4,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "23",
+       "lon": 30.381925,
+       "lat": 37.8652056,
+       "bearing": 229.62,
+       "elevation": 864.2,
+       "lights": {
+        "als": "simple",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTFD",
+   "name": "Balıkesir Koca Seyit",
+   "city": "Balıkesir",
+   "use": "sivil",
+   "lon": 27.010157,
+   "lat": 39.552374,
+   "elevation": 15.54,
+   "source": "AIP Türkiye AD 2 LTFD, AIRAC AMDT 07/26",
+   "runways": [
+    {
+     "id": "05/23",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "05",
+       "lon": 26.9960694,
+       "lat": 39.5444083,
+       "bearing": 53.84,
+       "elevation": 11.2,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "23",
+       "lon": 27.0242441,
+       "lat": 39.5603407,
+       "bearing": 233.86,
+       "elevation": 14.64,
+       "displaced": 300.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 540,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTFE",
+   "name": "Milas-Bodrum",
+   "city": "Muğla",
+   "use": "sivil",
+   "lon": 27.664916,
+   "lat": 37.250333,
+   "elevation": 6.4,
+   "source": "AIP Türkiye AD 2 LTFE, AIRAC AMDT 05/26",
+   "runways": [
+    {
+     "id": "10L/28R",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "10L",
+       "lon": 27.6491694,
+       "lat": 37.2549611,
+       "bearing": 106.61,
+       "elevation": 3.1,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "papi": "L",
+        "papiAngle": 3.3,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "II",
+        "glideslope": 3.3
+       }
+      },
+      {
+       "ident": "28R",
+       "lon": 27.6815722,
+       "lat": 37.2472278,
+       "bearing": 286.63,
+       "elevation": 6.5,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "papi": "L",
+        "papiAngle": 3.9,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "II",
+        "glideslope": 3.9
+       }
+      }
+     ]
+    },
+    {
+     "id": "10R/28L",
+     "length": 2940,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "10R",
+       "lon": 27.6485722,
+       "lat": 37.2533639,
+       "bearing": 106.62,
+       "elevation": 3.03,
+       "lights": {
+        "als": "barette",
+        "alsLength": 810,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.3,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "28L",
+       "lon": 27.6803489,
+       "lat": 37.2457791,
+       "bearing": 286.63,
+       "elevation": 6.05,
+       "displaced": 440.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 570,
+        "papi": "L",
+        "papiAngle": 3.9,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTFG",
+   "name": "Gazipaşa-Alanya",
+   "city": "Antalya",
+   "use": "sivil",
+   "lon": 32.297578,
+   "lat": 36.298926,
+   "elevation": 38.4,
+   "source": "AIP Türkiye AD 2 LTFG, AIRAC AMDT 08/26",
+   "runways": [
+    {
+     "id": "08/26",
+     "length": 2350,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "08",
+       "lon": 32.2846361,
+       "lat": 36.2973917,
+       "bearing": 81.66,
+       "elevation": 16.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 420,
+        "alsFlash": 420,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      },
+      {
+       "ident": "26",
+       "lon": 32.3105194,
+       "lat": 36.3004611,
+       "bearing": 261.67,
+       "elevation": 38.3,
+       "lights": {
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTFH",
+   "name": "Samsun Çarşamba",
+   "city": "Samsun",
+   "use": "sivil",
+   "lon": 36.567104,
+   "lat": 41.254482,
+   "elevation": 5.18,
+   "source": "AIP Türkiye AD 2 LTFH, AIRAC AMDT 08/26",
+   "runways": [
+    {
+     "id": "13/31",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "13",
+       "lon": 36.554125,
+       "lat": 41.2637806,
+       "bearing": 133.5,
+       "elevation": 2.4,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "II",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "31",
+       "lon": 36.5800833,
+       "lat": 41.2451833,
+       "bearing": 313.52,
+       "elevation": 5.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "icao": "LTFJ",
+   "name": "Sabiha Gökçen",
+   "city": "İstanbul",
+   "use": "sivil",
+   "lon": 29.315358,
+   "lat": 40.895177,
+   "elevation": 95.1,
+   "source": "AIP Türkiye AD 2 LTFJ, AIRAC AMDT 12/26",
+   "runways": [
+    {
+     "id": "06R/24L",
+     "length": 3540,
+     "width": 60,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "06R",
+       "lon": 29.3025917,
+       "lat": 40.8848472,
+       "bearing": 64.11,
+       "elevation": 82.2,
+       "lights": {
+        "als": "barette",
+        "alsLength": 720,
+        "cat": "I",
+        "alsFlash": 720,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "II",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "24L",
+       "lon": 29.3403833,
+       "lat": 40.8987611,
+       "bearing": 244.13,
+       "elevation": 94.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.5
+       }
+      }
+     ]
+    },
+    {
+     "id": "06L/24R",
+     "length": 3000,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "06L",
+       "lon": 29.2932139,
+       "lat": 40.8926528,
+       "bearing": 64.1,
+       "elevation": 89.0,
+       "displaced": 90.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.5
+       }
+      },
+      {
+       "ident": "24R",
+       "lon": 29.3252417,
+       "lat": 40.9044472,
+       "bearing": 244.12,
+       "elevation": 92.7,
+       "lights": {
+        "als": "simple",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": false,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I",
+        "glideslope": 3.5
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "06L: iniş mesafesi (LDA) boydan 90 m kısa ama eşik koordinatı kaplama ucunda; eşik 90 m içeride alındı"
+   ]
+  },
+  {
+   "icao": "LTFK",
+   "name": "Gökçeada",
+   "city": "Çanakkale",
+   "use": "sivil",
+   "lon": 25.883813,
+   "lat": 40.205729,
+   "elevation": 25.6,
+   "source": "AIP Türkiye AD 2 LTFK, AIRAC AMDT 03/26",
+   "runways": [
+    {
+     "id": "01/19",
+     "length": 2040,
+     "width": 45,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "01",
+       "lon": 25.8805167,
+       "lat": 40.1969,
+       "bearing": 15.97,
+       "elevation": 25.7,
+       "lights": {
+        "als": "simple",
+        "alsLength": 60,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       },
+       "ownAngle": 3.9
+      },
+      {
+       "ident": "19",
+       "lon": 25.8871083,
+       "lat": 40.2145583,
+       "bearing": 195.97,
+       "elevation": 11.2,
+       "lights": {
+        "als": "simple",
+        "alsLength": 60,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "01: AIP'de PAPI ve düz yaklaşma yok; 3.9° süzülüş açısı oyunun arazisinden hesaplandı, yayımlanmış değildir"
+   ]
+  },
+  {
+   "icao": "LTFL",
+   "name": "Keşan",
+   "city": "Edirne",
+   "use": "askeri",
+   "lon": 26.606833,
+   "lat": 40.787406,
+   "elevation": 43.59,
+   "source": "AIP Türkiye AD 2 LTFL, AIRAC AMDT 01/24",
+   "runways": [
+    {
+     "id": "02/20",
+     "length": 1550,
+     "width": 27,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "02",
+       "lon": 26.6037667,
+       "lat": 40.7808194,
+       "bearing": 19.49,
+       "elevation": 39.01
+      },
+      {
+       "ident": "20",
+       "lon": 26.6099,
+       "lat": 40.7939917,
+       "bearing": 199.49,
+       "elevation": 49.07
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "02: yayımlanan yön 20.0°, eşiklerden 19.49°",
+    "20: yayımlanan yön 200.0°, eşiklerden 199.49°",
+    "02/20: OurAirports kaydı yok, yalnız AIP"
+   ]
+  },
+  {
+   "icao": "LTFM",
+   "name": "İstanbul",
+   "city": "İstanbul",
+   "use": "sivil",
+   "lon": 28.725083,
+   "lat": 41.280044,
+   "elevation": 99.06,
+   "source": "AIP Türkiye AD 2 LTFM, AIRAC AMDT 12/26",
+   "runways": [
+    {
+     "id": "17L/35R",
+     "length": 4100,
+     "width": 60,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "17L",
+       "lon": 28.7270444,
+       "lat": 41.2988306,
+       "bearing": 179.16,
+       "elevation": 61.57,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "III",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "III",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "35R",
+       "lon": 28.7277611,
+       "lat": 41.2619222,
+       "bearing": 359.16,
+       "elevation": 94.49,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "III",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "III",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    },
+    {
+     "id": "16R/34L",
+     "length": 3750,
+     "width": 60,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "16R",
+       "lon": 28.7067528,
+       "lat": 41.2986028,
+       "bearing": 179.15,
+       "elevation": 66.75,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "III",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "III",
+        "glideslope": 3.0
+       }
+      },
+      {
+       "ident": "34L",
+       "lon": 28.7074194,
+       "lat": 41.2648472,
+       "bearing": 359.15,
+       "elevation": 99.06,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "III",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "III",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    },
+    {
+     "id": "17R/35L",
+     "length": 4100,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "17R",
+       "lon": 28.7245361,
+       "lat": 41.2988028,
+       "bearing": 179.16,
+       "elevation": 61.57,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "35L",
+       "lon": 28.7252556,
+       "lat": 41.2618944,
+       "bearing": 359.16,
+       "elevation": 94.49,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    },
+    {
+     "id": "16L/34R",
+     "length": 3750,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "16L",
+       "lon": 28.7092583,
+       "lat": 41.2986306,
+       "bearing": 179.15,
+       "elevation": 66.45,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "34R",
+       "lon": 28.709925,
+       "lat": 41.264875,
+       "bearing": 359.15,
+       "elevation": 99.06,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "I",
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    },
+    {
+     "id": "18/36",
+     "length": 3060,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "18",
+       "lon": 28.7561778,
+       "lat": 41.2897917,
+       "bearing": 179.18,
+       "elevation": 67.36,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "III",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "III"
+       }
+      },
+      {
+       "ident": "36",
+       "lon": 28.7567,
+       "lat": 41.2622444,
+       "bearing": 359.18,
+       "elevation": 94.18,
+       "lights": {
+        "als": "calvert",
+        "alsLength": 900,
+        "cat": "III",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "III",
+        "glideslope": 3.0
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "09: karşı uç 27 yayımlanmamış",
+    "meydan kotu 122 ft okunuyor ama en yüksek eşik 99 m; eşik kotu esas alındı"
+   ]
+  },
+  {
+   "icao": "LTFN",
+   "name": "Isparta Kılıç",
+   "city": "Isparta",
+   "use": "askeri",
+   "lon": 30.352757,
+   "lat": 37.860294,
+   "elevation": 876.3,
+   "source": "AIP Türkiye AD 2 LTFN, AIRAC AMDT 04/26",
+   "runways": [
+    {
+     "id": "04/22",
+     "length": 1645,
+     "width": 30,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "04",
+       "lon": 30.3481361,
+       "lat": 37.8590167,
+       "bearing": 49.61,
+       "elevation": 872.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 180,
+        "papi": "L",
+        "papiAngle": 4.7,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "22",
+       "lon": 30.3623722,
+       "lat": 37.8686167,
+       "bearing": 229.62,
+       "elevation": 874.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 350,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    },
+    {
+     "id": "13/31",
+     "length": 1520,
+     "width": 30,
+     "surface": "concrete",
+     "ends": [
+      {
+       "ident": "13",
+       "lon": 30.344725,
+       "lat": 37.8619278,
+       "bearing": 139.6,
+       "elevation": 876.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 150,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      },
+      {
+       "ident": "31",
+       "lon": 30.3557944,
+       "lat": 37.8516139,
+       "bearing": 319.61,
+       "elevation": 863.0,
+       "lights": {
+        "als": "simple",
+        "alsLength": 185,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": false,
+        "centreline": false,
+        "edge": true
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "04/22: OurAirports kaydı yok, yalnız AIP",
+    "13/31: OurAirports kaydı yok, yalnız AIP"
+   ]
+  },
+  {
+   "icao": "LTFO",
+   "name": "Rize-Artvin",
+   "city": "Rize",
+   "use": "sivil",
+   "lon": 40.848853,
+   "lat": 41.179804,
+   "elevation": 4.88,
+   "source": "AIP Türkiye AD 2 LTFO, AIRAC AMDT 12/26",
+   "runways": [
+    {
+     "id": "06/24",
+     "length": 3000,
+     "width": 45,
+     "surface": "asphalt",
+     "ends": [
+      {
+       "ident": "06",
+       "lon": 40.8319361,
+       "lat": 41.1754417,
+       "bearing": 71.14,
+       "elevation": 5.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.0,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      },
+      {
+       "ident": "24",
+       "lon": 40.8657694,
+       "lat": 41.1841667,
+       "bearing": 251.16,
+       "elevation": 5.0,
+       "lights": {
+        "als": "barette",
+        "alsLength": 900,
+        "cat": "II",
+        "alsFlash": 600,
+        "papi": "L",
+        "papiAngle": 3.5,
+        "tdz": true,
+        "centreline": true,
+        "edge": true
+       },
+       "ils": {
+        "cat": "I"
+       }
+      }
+     ]
+    }
+   ],
+   "notes": [
+    "06: yayımlanan yön 69.92°, eşiklerden 71.14°",
+    "24: yayımlanan yön 249.92°, eşiklerden 251.16°"
+   ]
+  }
+ ]
+}

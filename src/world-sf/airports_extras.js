@@ -28,10 +28,76 @@ function chainLinkTexture() {
   return t;
 }
 
+let fenceMat = null;
+/** Mesh, posts, arms and barbed wire of three metres of fence in one picture. */
+function fenceMaterial() {
+  if (fenceMat) return fenceMat;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d'), top = 44;   // (the wires take the upper 0.5 m of 3 m)
+  g.strokeStyle = 'rgb(178,184,188)';
+  g.lineWidth = 3;
+  g.save();
+  g.beginPath(); g.rect(0, top, 256, 256 - top); g.clip();
+  for (let k = -256; k <= 512; k += 32) {
+    g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 256, 256); g.moveTo(k + 256, 0); g.lineTo(k, 256); g.stroke();
+  }
+  g.restore();
+  g.fillStyle = 'rgb(150,156,160)';
+  g.fillRect(0, top, 256, 6); g.fillRect(0, 249, 256, 7);
+  for (const y of [4, 17, 30]) g.fillRect(0, y, 256, 3);
+  g.fillStyle = 'rgb(120,126,130)';
+  g.fillRect(0, 0, 9, 256);
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  fenceMat = new THREE.MeshStandardMaterial({ name: 'apt-fence', map, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.5 });
+  return fenceMat;
+}
+
+/** The same fence for fields with kilometres of it: one mesh, one material for all fields, no posts of its own. */
+function lightFence(meta, ctx) {
+  const [ox, oz] = meta.origin, T = ctx.terrain, H = 2.9;
+  const pos = [], uv = [], idx = [];
+  const wet = (x, z) => T.isWater && T.isWater(x + ox, z + oz);
+  for (const ring of meta.fence) {
+    let u = 0, open = true;
+    for (let i = 0; i < ring.length - 1; i++) {
+      const [ax, az] = ring[i], [bx, bz] = ring[i + 1];
+      const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 12));
+      for (let k = i && !open ? 1 : 0; k <= n; k++) {
+        const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
+        if (wet(x, z)) { open = true; continue; }
+        const y = T.getHeight(x + ox, z + oz), b = pos.length / 3, s = (u + L * k / n) / 3;
+        pos.push(x, y, z, x, y + H, z);
+        uv.push(s, 0, s, 1);
+        if (!open) idx.push(b - 2, b, b + 1, b - 2, b + 1, b - 1);
+        open = false;
+      }
+      u += L;
+    }
+  }
+  if (!idx.length) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, fenceMaterial());
+  mesh.name = `apt-fence-${meta.icao}`;
+  mesh.position.set(ox, 0, oz);
+  mesh.userData.lodDist = 1800;
+  mesh.userData.fence = H;   // (re-draped with the pavement)
+  return mesh;
+}
+
 /** Perimeter fence along meta.fence rings (local coords): 2.4 m chain-link + 45° outrigger with 3 barbed wires. */
 export function buildFence(meta, ctx) {
   const rings = meta.fence;
   if (!rings || !rings.length) return null;
+  if (meta.fenceLite) return lightFence(meta, ctx);
   const [ox, oz] = meta.origin;
   const H = 2.4;
   const pos = [], uv = [], idx = [], wire = [];
@@ -193,7 +259,12 @@ export function buildFloodPools(meta, ctx) {
   depthBias(mat, 6);
   mat.name = 'apt-floodpool';
   const im = new THREE.InstancedMesh(geo, mat, floods.length);
-  floods.forEach(([x, z], i) => im.setMatrixAt(i, _m.makeTranslation(x, ctx.terrain.getHeight(x + ox, z + oz) + 0.12, z)));
+  // each pool leans with the ground: a level one is cut off along a straight line where the apron slopes
+  floods.forEach(([x, z], i) => {
+    const at = (dx, dz) => ctx.terrain.getHeight(x + ox + dx, z + oz + dz), r = R / 2;
+    const [e, w, s, n] = [at(r, 0), at(-r, 0), at(0, r), at(0, -r)];
+    im.setMatrixAt(i, _m.set(1, 0, 0, x, (e - w) / R, 1, (s - n) / R, Math.max(at(0, 0), (e + w + s + n) / 4) + 0.12, 0, 0, 1, z, 0, 0, 0, 1));
+  });
   im.computeBoundingSphere();
   im.position.set(ox, 0, oz);
   im.renderOrder = 5;

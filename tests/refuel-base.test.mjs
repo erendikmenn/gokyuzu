@@ -9,19 +9,20 @@ import spec from '../src/refuel/kc135-spec.js';
 const file = (p) => new URL('../' + p, import.meta.url);
 const read = (p) => JSON.parse(readFileSync(file(p), 'utf8'));
 const HALF = spec.span / 2, TRACK = Math.abs(spec.contacts[1].position.x) + 0.6;
-const DATA = { KNGZ: 'sf', LTBL: 'tr', LTBA: 'ist', LTAC: 'tr' };
-const SIZE = { fighter: 8, narrow: 19, wide: 33, ga: 7, heli: 9 };
+const DATA = { KNGZ: 'sf', LTBL: 'tr', LTAG: 'tr', LTBA: 'ist', LTAC: 'tr' };
+const SIZE = { fighter: 8, narrow: 19, wide: 33, ga: 7, heli: 9, trainer: 7, transport: 21 };
 
 // ---- which field
 const maps = Object.fromEntries(['sf', 'ist', 'tr'].map((m) => [m, read(`data/${m}/runways.json`)]));
 assert.deepEqual(openBases(maps.sf).map((b) => b.icao), ['KNGZ']);
 assert.deepEqual(openBases(maps.ist).map((b) => b.icao), ['LTBA']);
-assert.deepEqual(openBases(maps.tr).map((b) => b.icao).sort(), ['LTAC', 'LTBA', 'LTBL']);
+assert.deepEqual(openBases(maps.tr).map((b) => b.icao).sort(), ['LTAC', 'LTAG', 'LTBA', 'LTBL']);
 assert.equal(chooseBase(maps.sf, 20000, -20000).icao, 'KNGZ');
 assert.equal(chooseBase(maps.ist, 0, 0).icao, 'LTBA');
 assert.equal(chooseBase(maps.tr, -160000, 250000).icao, 'LTBL', 'İzmir: the military field');
 assert.equal(chooseBase(maps.tr, 0, 0).icao, 'LTBA', 'İstanbul: Çiğli is some 330 km away');
 assert.equal(chooseBase(maps.tr, 340000, 60000).icao, 'LTAC');
+assert.equal(chooseBase(maps.tr, 570000, 470000).icao, 'LTAG', 'Adana: the tankers\' own base');
 
 // ---- the pavement and what stands on it
 function pavement(id) {

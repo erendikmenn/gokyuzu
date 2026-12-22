@@ -104,6 +104,7 @@ function batchFaces(gltf, part) {
 }
 
 let encoder;
+export const dracoEncoder = () => encoder ??= tools('draco3dgltf').createEncoderModule();
 function compress(module, batch) {
   const builder = new module.MeshBuilder(), mesh = new module.Mesh();
   const enc = new module.Encoder(), output = new module.DracoInt8Array();
@@ -128,7 +129,7 @@ function compress(module, batch) {
   }
 }
 
-function appendPrimitive(gltf, binary, material, batch, module) {
+export function appendPrimitive(gltf, binary, material, batch, module) {
   const { bytes, attributes, vertices, triangles } = compress(module, batch);
   const buffer = gltf.buffers[0], pad = (16-buffer.byteLength%16)%16;
   binary.push(Buffer.alloc(pad), bytes);
@@ -172,8 +173,7 @@ export async function detailGlb(source, meta, layer, build) {
       throw new Error('Different '+layer+' layer already present. Rebuild from the airport before this layer.');
     return { data: source, stats: layers[layer], changed: false };
   }
-  encoder ??= tools('draco3dgltf').createEncoderModule();
-  const module = await encoder;
+  const module = await dracoEncoder();
   const binary = [bin.subarray(0, gltf.buffers[0].byteLength)], first = gltf.meshes.length;
   for (const part of parts.keys()) {
     const primitives = [];

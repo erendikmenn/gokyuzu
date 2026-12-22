@@ -16,7 +16,7 @@ import { createTerrainBatch, terrainBatchSupported, tilePlacement, flatTile, hal
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
-import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers } from './terrain-address.js';
+import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers, fieldBoxes, fieldNeedsFiner, fieldSink } from './terrain-address.js';
 import { parseTree, treeFromRecords, setImageLevels, createNodes } from './terrain-tree.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
 import { assetData, assetImage, assetUrl, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
@@ -131,7 +131,7 @@ export async function createTerrain(ctx) {
       inset: insetTile(inset, L, i, j), imageLevel: tree.imageLevel[k], fileL: L + tree.base, ownGround: ownGround.has(key(L, i, j)),
       L, i, j, size, x0: RX + i * size, z0: RZ + j * size, err: tree.err[k], hmin: tree.hmin[k], hmax: tree.hmax[k], water: tree.water[k], img: !!tree.img[k],
       rank: tree.rank[k], state: UNLOADED, heights: null, wbits: null,
-      mesh: null, tex: null, texNode: null, bslot: -1, bimgOwn: null, lastUsed: 0, selected: -1, prio: 0, childImg: childImg(k), retry: 0, retryAt: 0,
+      mesh: null, tex: null, texNode: null, bslot: -1, bimgOwn: null, lastUsed: 0, selected: -1, field: undefined, prio: 0, childImg: childImg(k), retry: 0, retryAt: 0,
     };
   });
   const root = nodes.root;
@@ -573,6 +573,8 @@ export async function createTerrain(ctx) {
       const il = 127 / Math.hypot(nx, ny, nz);
       nor[k * 3] = Math.round(nx * il); nor[k * 3 + 1] = Math.round(ny * il); nor[k * 3 + 2] = Math.round(nz * il);
     }
+    const low = fieldSink(n, onField), dry = (s) => !(n.wbits[s >> 3] >> (7 - (s & 7)) & 1);   // (the sea stays level)
+    if (low) for (let k = 0; k < NV * NV; k++) if (dry((Math.floor(k / NV) + 1) * NS + k % NV + 1)) pos[k * 3 + 1] -= low;
     const perim = perimeter();
     const skirt = Math.max(2, n.err * 2.5 + n.size * 0.004);
     for (let k = 0; k < PERIM; k++) {
@@ -582,8 +584,12 @@ export async function createTerrain(ctx) {
     }
     // parent surface under each vertex (same triangle split) for geomorphing when this tile replaces its parent
     const py = new Float32Array(VERT_COUNT);
-    const par = n.parent && n.parent.heights ? n.parent : null;
-    for (let k = 0; k < VERT_COUNT; k++) py[k] = par ? sampleNode(par, n.x0 + pos[k * 3], n.z0 + pos[k * 3 + 2]) - (k >= NV * NV ? skirt : 0) : pos[k * 3 + 1];
+    const par = n.parent && n.parent.heights ? n.parent : null, parLow = fieldSink(par, onField);
+    for (let k = 0; k < VERT_COUNT; k++) {
+      const p = k < NV * NV ? k : perim[k - NV * NV];
+      py[k] = !par ? pos[k * 3 + 1] : sampleNode(par, n.x0 + pos[k * 3], n.z0 + pos[k * 3 + 2]) - (k >= NV * NV ? skirt : 0)
+        - (parLow && dry((Math.floor(p / NV) + 1) * NS + p % NV + 1) ? parLow : 0);
+    }
     const xf = new THREE.Vector4(1, 1, 0, 0);
     let tex = emptyTex;
     if (src && (src.tex || src.bimgOwn)) {
@@ -592,7 +598,7 @@ export async function createTerrain(ctx) {
     }
     const texel = (src ? src.size : n.size) / 512;
     n.uMorph = { value: 1 };
-    const hmin = Math.min(n.hmin, n.hmax) - skirt, hmax = n.hmax;
+    const hmin = Math.min(n.hmin, n.hmax) - skirt - low, hmax = n.hmax;
     // batch: a geometry slot + the imagery source's layer (none: layer 0) instead of a mesh; a tile whose imagery source
     // kept a 2D texture (pool full) stays a mesh, and one that finds no free slot (atlas full) a mesh too, sampling its
     // source's array layer (terrain-batch.js tilePlacement: the build queue never waits for a slot)
@@ -701,6 +707,10 @@ export async function createTerrain(ctx) {
     return frustum.intersectsBox(box);
   }
 
+  // (the fields of San Francisco and İstanbul stand on ground flat enough for the coarse tiles; those of the big map do not)
+  const fields = levelOffset ? fieldBoxes(ctx.runways, 1000) : [];
+  const onField = (n) => n.field ??= n.size < 5000 && fields.some((a) => n.x0 < a.x1 && n.x0 + n.size > a.x0 && n.z0 < a.z1 && n.z0 + n.size > a.z0);
+
   function traverse(n, omni) {
     n.lastUsed = frame;
     const d = distTo(n);
@@ -711,7 +721,8 @@ export async function createTerrain(ctx) {
       const sseG = n.err * k / d;
       const sseT = n.childImg ? (n.size / 512) * k / d : 0;
       const relax = omni ? (isReady ? 4 : 3) : 1;   // pre-start omni selection: coarse view around the focus
-      refine = sseG > GEO_PX * qual.geo * relax * (n.L >= 9 + levelOffset ? 2 : 1) || sseT > TEX_PX * qual.tex * relax;
+      refine = sseG > GEO_PX * qual.geo * relax * (n.L >= 9 + levelOffset ? 2 : 1) || sseT > TEX_PX * qual.tex * relax
+        || !omni && fieldNeedsFiner(n.err, d) && onField(n);
       if (refine && !omni && d > 1200 && !inFrustum(n)) refine = false;
     }
     if (refine) {
@@ -887,13 +898,7 @@ export async function createTerrain(ctx) {
   }
   let disposed = false;
   // pin full-depth heights where other layers sample the terrain while they build (runways/aprons/taxiways, landmarks)
-  const pinAreas = [];
-  for (const apt of (ctx.runways && ctx.runways.airports) || []) {
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (const r of apt.runways) for (const e of r.ends) { x0 = Math.min(x0, e.x); x1 = Math.max(x1, e.x); z0 = Math.min(z0, e.z); z1 = Math.max(z1, e.z); }
-    const m = 1500;
-    pinAreas.push({ x0: x0 - m, x1: x1 + m, z0: z0 - m, z1: z1 + m });
-  }
+  const pinAreas = fieldBoxes(ctx.runways, 1500);
   for (const l of (ctx.landmarks && ctx.landmarks.landmarks) || []) {
     const m = l.kind === 'bridge' ? 1600 : 450;
     pinAreas.push({ x0: l.x - m, x1: l.x + m, z0: l.z - m, z1: l.z + m });
@@ -964,6 +969,21 @@ export async function createTerrain(ctx) {
     /** Level of the height data getHeight(x, z) samples (-1 outside / nothing loaded): tells placed objects whether
      *  finer terrain arrived since they were placed. */
     levelAt(x, z) { const n = nodeAt(x, z); return n ? Math.max(0, n.L - levelOffset) : -1; },
+    /** The same in half levels: the pinned packs round heights to 10 cm, a tile's own file (one half more) does not. */
+    exactLevelAt(x, z) { const n = nodeAt(x, z); return n ? 2 * Math.max(0, n.L - levelOffset) + (n.packed ? 0 : 1) : -1; },
+    /** Loads the own files of the tiles under some points ([x, z]) that so far have a pack's rounded heights: pavement and
+     *  paint 2 cm apart must not lie on 10 cm steps. A file that fails comes when its tile is drawn. */
+    async exactHeights(points) {
+      const todo = new Set();
+      for (const [x, z] of points) { const n = nodeAt(x, z); if (n && n.packed) todo.add(n); }
+      const list = [...todo];
+      await Promise.all([0, 1, 2, 3].map(async () => {
+        for (let n = list.pop(); n && !disposed; n = list.pop()) {
+          const buf = await fetchHeights(n).catch(() => null);
+          if (buf && n.heights && n.packed) decodeHeights(n, buf);
+        }
+      }));
+    },
     /** True while pinned heights (packs) for a part of the box are still to come; asks for them first. */
     pinsPending(x0, z0, x1, z1, purpose) {
       if (!pinGroups) return false;

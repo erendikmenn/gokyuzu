@@ -180,6 +180,25 @@ export function groundTextures(loader, renderer, quality = null, ctx = null) {
   return texCache;
 }
 
+// Pavement tone and paint wear are laid out in map coordinates. A field 1,400 km from the map's origin leaves a float
+// only 12 cm there, so the shaders get the vertex relative to the field plus the field's place in the pattern: every
+// texture they read repeats after 15,360 m (512, 512 / 7.3, 60 and 4 m), so the picture is the same.
+const PATTERN = 15360;
+const patternBase = ([x, z]) => new THREE.Vector2(x % PATTERN, z % PATTERN);
+
+// The layers lie 3 to 9 cm above the ground they follow, so that no soil shows through from afar, where the ground is
+// coarser. The wheels stand on the ground itself, and from close by that height hid the lower part of every tyre: near
+// the camera, where the ground is drawn at full detail, a layer therefore sinks to 2 or 3 cm (LAYERS.near). The step is
+// spread over 370 m, so a long triangle and the paint on it bend alike (tests/airport-ground.test.mjs). Only where the
+// triangles were split along the ground for it (meta.fitted, tools/geo/tr/airfields-ground.mjs --fit): the aprons and
+// taxiways of the older fields have bumps of a few centimetres between their vertices, so there just the even runways
+// sink, with the paint on them (uSinkRw).
+export const SINK = { from: 80, to: 450 };   // m from the camera: all the way down, as laid
+const sinkVertex = (shader, amount = 'uSink') => {
+  shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  transformed.y -= ${amount} * (1.0 - smoothstep(${SINK.from.toFixed(1)}, ${SINK.to.toFixed(1)}, length((modelViewMatrix * vec4(transformed, 1.0)).xyz)));`);
+};
+
 // GLSL shared by the pavement + paint shaders: rubber deposits in the touchdown zones, macro variation.
 const RUBBER_GLSL = /* glsl */`
 uniform sampler2D tMacro; uniform sampler2D tRubber; uniform float uMacroScale; uniform float uRubber;
@@ -197,16 +216,17 @@ float rubberAmount(vec4 rw) {
   return clamp(env * (0.35 + 0.9 * streak), 0.0, 1.0) * uRubber;
 }`;
 
-function pavementMaterial({ name, map, tile, layer, rough, rubber = false, tint = 0xffffff, detailN, macroScale = 1 / 512 }) {
-  const mat = new THREE.MeshStandardMaterial({ name, map, color: tint, roughness: rough, metalness: 0 });
+function pavementMaterial({ name, map, tile, layer, rough, base, rubber = false, tint = 0xffffff, detailN, macroScale = 1 / 512, glow = 0 }) {
+  const mat = new THREE.MeshStandardMaterial({ name, map, color: tint, roughness: rough, metalness: 0, emissive: glow, emissiveIntensity: 0 });
   if (detailN) { mat.normalMap = detailN; mat.normalScale = new THREE.Vector2(0.12, 0.12); }
   const t = groundTextures();
-  const uniforms = { tMacro: { value: t.macro }, tRubber: { value: t.rubber }, uMacroScale: { value: macroScale }, uRubber: { value: rubber ? 1 : 0 } };
+  const uniforms = { tMacro: { value: t.macro }, tRubber: { value: t.rubber }, uMacroScale: { value: macroScale }, uRubber: { value: rubber ? 1 : 0 }, uBase: { value: base }, uSink: { value: 0 } };
   depthBias(mat, layer, (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    sinkVertex(shader);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 aRw; varying vec4 vRw; varying vec2 vWxz;`)
-      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n vRw = aRw; vWxz = (modelMatrix * vec4(transformed, 1.0)).xz;`);
+      .replace('#include <common>', `#include <common>\nattribute vec4 aRw; uniform vec2 uBase; uniform float uSink; varying vec4 vRw; varying vec2 vWxz;`)
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n vRw = aRw; vWxz = transformed.xz + uBase;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${RUBBER_GLSL}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -230,15 +250,16 @@ function pavementMaterial({ name, map, tile, layer, rough, rubber = false, tint 
   return mat;
 }
 
-function paintMaterial(layer) {
+function paintMaterial(layer, base, sink, sinkRw) {
   const t = groundTextures();
   const mat = new THREE.MeshStandardMaterial({ name: 'apt-paint', vertexColors: true, roughness: 0.58, metalness: 0 });
-  const uniforms = { tMacro: { value: t.macro }, tRubber: { value: t.rubber }, uMacroScale: { value: 1 / 512 }, uRubber: { value: 1 }, tPaint: { value: t.paint } };
+  const uniforms = { tMacro: { value: t.macro }, tRubber: { value: t.rubber }, uMacroScale: { value: 1 / 512 }, uRubber: { value: 1 }, uBase: { value: base }, tPaint: { value: t.paint }, uSink: { value: sink }, uSinkRw: { value: sinkRw } };
   depthBias(mat, layer, (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    sinkVertex(shader, '(max(aRw.z, aRw.w) > -1000.0 ? uSinkRw : uSink)');
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 aRw; varying vec4 vRw; varying vec2 vWxz;`)
-      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n vRw = aRw; vWxz = (modelMatrix * vec4(transformed, 1.0)).xz;`);
+      .replace('#include <common>', `#include <common>\nattribute vec4 aRw; uniform vec2 uBase; uniform float uSink; uniform float uSinkRw; varying vec4 vRw; varying vec2 vWxz;`)
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\n vRw = aRw; vWxz = transformed.xz + uBase;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${RUBBER_GLSL}\nuniform sampler2D tPaint;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -256,10 +277,26 @@ function paintMaterial(layer) {
 // marking colour classes (see airports_lib.py): white, yellow, black, red, rubber, orange, green
 const PAINT = [[0.74, 0.74, 0.72], [0.92, 0.55, 0.035], [0.012, 0.012, 0.012], [0.50, 0.018, 0.02], [0.03, 0.03, 0.03], [0.9, 0.25, 0.02], [0.03, 0.35, 0.08]];
 
-const LAYERS = {
-  shoulder: { layer: 1, off: 0.03 }, apron: { layer: 2, off: 0.05 }, taxiway: { layer: 2, off: 0.05 }, pad: { layer: 3, off: 0.06 },
-  blast: { layer: 3, off: 0.06 }, runway: { layer: 4, off: 0.07 }, marks: { layer: 5, off: 0.09 },
+// off: metres above the ground as laid; near: close to the camera (SINK)
+export const LAYERS = {
+  shoulder: { layer: 1, off: 0.03, near: 0.025 }, road: { layer: 1, off: 0.04, near: 0.03 },
+  apron: { layer: 2, off: 0.05, near: 0.022 }, taxiway: { layer: 2, off: 0.05, near: 0.022 }, pad: { layer: 3, off: 0.06, near: 0.024 },
+  blast: { layer: 3, off: 0.06, near: 0.024 }, runway: { layer: 4, off: 0.07, near: 0.027 }, runway2: { layer: 4, off: 0.07, near: 0.027 },
+  marks: { layer: 5, off: 0.09, near: 0.047 },          // (2 cm above the runway near and far: their triangles differ, with less the paint has gaps)
 };
+const sinkOf = (key, fitted) => (fitted || key.startsWith('runway') ? LAYERS[key].off - LAYERS[key].near : 0);
+
+/** Is a place (from the airport's origin) on one of its runways? */
+function runwayTest(meta, ctx) {
+  const list = (ctx.runways?.airports?.find((a) => a.icao === meta.icao)?.runways || []).map(({ ends: [p, q], width }) => {
+    const L = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+    return [p.x - meta.origin[0], p.z - meta.origin[1], (q.x - p.x) / L, (q.z - p.z) / L, L, width / 2];
+  });
+  return (x, z) => list.some(([px, pz, ux, uz, L, w]) => {
+    const along = (x - px) * ux + (z - pz) * uz;
+    return along > 0 && along < L && Math.abs((z - pz) * ux - (x - px) * uz) < w;
+  });
+}
 
 /** Build all ground meshes of one airport. Returns { group, meshes } (group positioned at the airport origin). */
 export async function buildGround(meta, A, ctx, opts = {}) {
@@ -273,21 +310,33 @@ export async function buildGround(meta, A, ctx, opts = {}) {
   group.name = `apt-ground-${meta.icao}`;
   group.position.set(ox, 0, oz);
   const mil = meta.military;
+  // Pavement cut to the finest ground lies as laid on the coarser ground of the light presets.
+  const fitted = meta.fitted && !((ctx.quality?.terrainError ?? 1) > 1.2);
+  // Fields with a published surface say so per layer (runway2: the runways whose surface differs from the main one);
+  // the older ones are asphalt, concrete on the military base.
+  const base = patternBase(meta.origin);
+  const concrete = (key) => (meta.surface ? meta.surface[key] === 'concrete' : mil);
+  const runway = (key) => {
+    const c = concrete(key);
+    return pavementMaterial({ name: 'apt-runway', map: c ? tex.concreteRwy : tex.asphaltRwy, tile: c ? 15.24 : 8, layer: 4, rough: 0.9, base, rubber: true, detailN: tex.detailN });
+  };
   const gridRot = opts.gridRot || 0;
   const cr = Math.cos(gridRot), sr = Math.sin(gridRot);
   const MAT = {
-    shoulder: () => pavementMaterial({ name: 'apt-shoulder', map: tex.shoulder, tile: 8, layer: 1, rough: 0.95, tint: 0xf2efe8 }),
-    apron: () => pavementMaterial({ name: 'apt-apron', map: tex.concrete, tile: 30.48, layer: 2, rough: 0.86, tint: mil ? 0xe8e8e2 : 0xffffff }),
-    taxiway: () => pavementMaterial({ name: 'apt-taxiway', map: mil ? tex.concrete : tex.asphaltTwy, tile: mil ? 30.48 : 8, layer: 2, rough: 0.9 }),
-    pad: () => pavementMaterial({ name: 'apt-pad', map: tex.concrete, tile: 30.48, layer: 3, rough: 0.86, tint: 0xf4f2ec }),
-    blast: () => pavementMaterial({ name: 'apt-blast', map: tex.asphaltTwy, tile: 8, layer: 3, rough: 0.93, tint: 0xd8d8d8 }),
-    runway: () => pavementMaterial({ name: 'apt-runway', map: mil ? tex.concreteRwy : tex.asphaltRwy, tile: mil ? 15.24 : 8, layer: 4, rough: 0.9, rubber: true, detailN: tex.detailN }),
+    shoulder: () => pavementMaterial({ name: 'apt-shoulder', map: tex.shoulder, tile: 8, layer: 1, rough: 0.95, base, tint: 0xf2efe8 }),
+    road: () => pavementMaterial({ name: 'apt-shoulder', map: tex.asphaltTwy, tile: 8, layer: 1, rough: 0.92, base, tint: 0xc4c6ca, glow: 0xffc27a }),   // (the shoulder's shader)
+    apron: () => pavementMaterial({ name: 'apt-apron', map: tex.concrete, tile: 30.48, layer: 2, rough: 0.86, base, tint: mil ? 0xe8e8e2 : 0xffffff }),
+    taxiway: () => pavementMaterial({ name: 'apt-taxiway', map: concrete('taxiway') ? tex.concrete : tex.asphaltTwy, tile: concrete('taxiway') ? 30.48 : 8, layer: 2, rough: 0.9, base }),
+    pad: () => pavementMaterial({ name: 'apt-pad', map: tex.concrete, tile: 30.48, layer: 3, rough: 0.86, base, tint: 0xf4f2ec }),
+    blast: () => pavementMaterial({ name: 'apt-blast', map: tex.asphaltTwy, tile: 8, layer: 3, rough: 0.93, base, tint: 0xd8d8d8 }),
+    runway: () => runway('runway'),
+    runway2: () => runway('runway2'),
   };
   const mats = {};
-  for (const key of Object.keys(MAT)) if (A[`surf.${key}.p`]) mats[key] = MAT[key]();
+  for (const key of Object.keys(MAT)) if (A[`surf.${key}.p`]) { mats[key] = MAT[key](); mats[key].userData.uniforms.uSink.value = sinkOf(key, fitted); }
   const meshes = {};
   const height = (x, z) => terrain.getHeight(x, z);
-  for (const key of ['shoulder', 'apron', 'taxiway', 'pad', 'blast', 'runway']) {
+  for (const key of ['shoulder', 'road', 'apron', 'taxiway', 'pad', 'blast', 'runway', 'runway2']) {
     const p = A[`surf.${key}.p`];
     if (!p) continue;
     const idx = A[`surf.${key}.i`];
@@ -297,6 +346,8 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     if (e) rw.set(e);
     const tile = mats[key].userData.tile;
     const off = LAYERS[key].off;
+    // whole tiles only: the joints stay where they are, the numbers stay small
+    const u0 = Math.floor((ox * cr - oz * sr) / tile), v0 = Math.floor((ox * sr + oz * cr) / tile);
     for (let i = 0; i < n; i++) {
       if (checkpoint && (i & 4095) === 0) await checkpoint();
       const x = p[2 * i], z = p[2 * i + 1];
@@ -307,7 +358,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
         rw[4 * i + 1] = -1;
         rw[4 * i + 2] = rw[4 * i + 3] = -5000;
         const wx = x + ox, wz = z + oz;
-        uv[2 * i] = (wx * cr - wz * sr) / tile; uv[2 * i + 1] = (wx * sr + wz * cr) / tile;
+        uv[2 * i] = (wx * cr - wz * sr) / tile - u0; uv[2 * i + 1] = (wx * sr + wz * cr) / tile - v0;
       }
     }
     const g = new THREE.BufferGeometry();
@@ -323,7 +374,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     m.userData.off = off;
     m.receiveShadow = true;
     m.renderOrder = -10 + LAYERS[key].layer;
-    if (key === 'runway') mats[key].normalMap.repeat.set(tile / 2, tile / 2);
+    if (mats[key].normalMap) mats[key].normalMap.repeat.set(tile / 2, tile / 2);
     group.add(m);
     meshes[key] = m;
   }
@@ -338,10 +389,13 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     const normal = new Float32Array(n * 3);
     if (A['marks.e']) rw.set(A['marks.e']);
     else for (let i = 0; i < rw.length; i++) rw[i] = q[i] * k[i & 3];
+    const onRunway = fitted ? null : runwayTest(meta, ctx);
     for (let i = 0; i < n; i++) {
       if (checkpoint && (i & 4095) === 0) await checkpoint();
       const x = p[2 * i], z = p[2 * i + 1];
       pos[3 * i] = x; pos[3 * i + 1] = height(x + ox, z + oz) + LAYERS.marks.off; pos[3 * i + 2] = z;
+      // a taxi line that runs on over a runway sinks with the runway's paint, or it would lie on top of the stripes (no rubber there: x)
+      if (onRunway && Math.max(rw[4 * i + 2], rw[4 * i + 3]) <= -1000 && onRunway(x, z)) { rw[4 * i] = 999; rw[4 * i + 2] = -999; }
       const pc = PAINT[c[i]] || PAINT[0];
       col[3 * i] = pc[0]; col[3 * i + 1] = pc[1]; col[3 * i + 2] = pc[2];
       normal[3 * i + 1] = 1;
@@ -354,7 +408,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
     if (checkpoint) await checkpoint();
     g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, paintMaterial(LAYERS.marks.layer));
+    const m = new THREE.Mesh(g, paintMaterial(LAYERS.marks.layer, base, sinkOf('marks', fitted), sinkOf('marks', true)));
     m.name = 'apt-marks';
     m.userData.off = LAYERS.marks.off;
     m.receiveShadow = true;
@@ -369,6 +423,10 @@ export async function buildGround(meta, A, ctx, opts = {}) {
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
 const UP = new THREE.Vector3(0, 1, 0);
 
+/** The pieces ([x, z, height above the ground, over water]) of an approach light row that have a walkway: lights that stand
+ *  in the water are reached over a pier, from the shore on; on land each light has a mast of its own, however low the ground. */
+export const walkway = (along) => along.some((p) => p[3] && p[2] >= 0.6) ? along.filter(([, , h, water]) => h >= 0.6 && (water || h < 2.5)) : [];
+
 export function buildStructures(meta, A, ctx) {
   const { terrain } = ctx;
   const [ox, oz] = meta.origin;
@@ -376,7 +434,7 @@ export function buildStructures(meta, A, ctx) {
   group.name = `apt-structures-${meta.icao}`;
   group.position.set(ox, 0, oz);
   const ground = (x, z) => (terrain.isWater && terrain.isWater(x + ox, z + oz) ? 0 : terrain.getHeight(x + ox, z + oz));
-  // --- ALS: poles, crossbars, catwalk + piles
+  // --- ALS: poles, crossbars, pier over the water
   const poles = [], bars = [], decks = [];
   for (const als of meta.als || []) {
     for (const st of als.stations) {
@@ -391,12 +449,13 @@ export function buildStructures(meta, A, ctx) {
     const L = Math.hypot(bx - ax, bz - az);
     const n = Math.max(1, Math.round(L / 15));
     const hdg = Math.atan2(bx - ax, -(bz - az));
-    for (let k = 0; k < n; k++) {
+    const along = Array.from({ length: n }, (_, k) => {
       const x = ax + (bx - ax) * (k + 0.5) / n, z = az + (bz - az) * (k + 0.5) / n;
-      const g = ground(x, z);
-      if (als.y - g < 0.6) continue;
+      return [x, z, als.y - ground(x, z), !!terrain.isWater?.(x + ox, z + oz)];
+    });
+    for (const [x, z, h] of walkway(along)) {
       decks.push([x, als.y, z, L / n, hdg]);
-      poles.push([x, g - 1, z, als.y - g + 1]);
+      poles.push([x, als.y - h - 1, z, h + 1]);
     }
   }
   const steel = new THREE.MeshStandardMaterial({ color: 0x8a8d90, roughness: 0.55, metalness: 0.6 });

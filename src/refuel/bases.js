@@ -1,5 +1,5 @@
 // Where the tanker lands and parks: the military fields of the maps (and, on the Türkiye map, the big airports next to
-// İstanbul and Ankara, which are hundreds of kilometres from the only military field). Taxi ways and stands are given in
+// İstanbul and Ankara, which are far from both military ones). Taxi ways and stands are given in
 // the runway's own frame: s metres along the runway from its centre in the direction of `ident`, o metres to the right of
 // it. Every line lies on the pavement of assets/<map>/airports/<icao>.bin and clear of its buildings by more than half a
 // KC-135 span (tests/refuel-base.test.mjs checks both against the data).
@@ -17,14 +17,23 @@ export const BASES = {
     ways: ['a0 a1 sw', 'e0 e1 ne'],
     stands: ['sw', 'ne'],
   },
-  // Çiğli: the apron in front of the western hangars, nose to the doors, between two light masts
+  // Çiğli: the empty apron beside the middle exit, nose to the west
   LTBL: {
-    name: 'Çiğli 2. Ana Jet Üssü', military: true, ident: '09',
+    name: 'Çiğli 2. Ana Jet Üssü', military: true, ident: '17',
     nodes: {
-      a0: [-1450, 0], a1: [-1450, -100], a2: [-1410, -140], b0: [0, 0], b1: [0, -140], c0: [1450, 0], c1: [1450, -100],
-      c2: [1410, -140], t: [-310, -140], p: [-310, -245],
+      a0: [-1470, 0], a1: [-1408, -130], b0: [0, 0], b1: [0, -130], c0: [1475, 0], c1: [1340, -130], t: [-150, -130], p: [-150, -205],
     },
-    ways: ['a0 a1 a2 t b1 c2 c1 c0', 'b0 b1', 't p'],
+    ways: ['a0 a1 t b1 c1 c0', 'b0 b1', 't p'],
+    stands: ['p'],
+  },
+  // İncirlik, home of the 10th Tanker Base: the long apron south of 05/23, nose away from the runway
+  LTAG: {
+    name: 'İncirlik 10. Tanker Üssü', military: true, ident: '05',
+    nodes: {
+      a0: [-1523, 0], a1: [-1523, 239], m0: [-615, 0], m1: [-615, 239], b0: [917, 0], b1: [917, 239], c0: [1520, 0], c1: [1520, 239],
+      t: [500, 239], p: [500, 300],
+    },
+    ways: ['a0 a1 m1 t b1 c1 c0', 'm0 m1', 'b0 b1', 't p'],
     stands: ['p'],
   },
   // Atatürk: the empty apron south of 05/23, the airport's military side

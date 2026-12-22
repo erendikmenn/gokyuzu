@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { airportCheckpoint } from '../src/world-sf/airport-stream.js';
-import { buildGround } from '../src/world-sf/airports_ground.js';
+import { buildGround, LAYERS, SINK, walkway } from '../src/world-sf/airports_ground.js';
 
 // The pavement materials request images lazily. Keep this geometry test offline.
 globalThis.navigator ||= { userAgent: 'test' };
@@ -49,4 +49,31 @@ assert.deepEqual(rw, Float32Array.from(data['marks.e16'], (v, i) => v * meta.e16
 assert.ok(attr('marks', 'normal').every((v, i) => v === (i % 3 === 1 ? 1 : 0)));
 const full = await buildGround(meta, { ...data, 'marks.e': rw, 'marks.e16': undefined }, ctx);
 assert.deepEqual(full.meshes.marks.geometry.attributes.aRw.array, rw);
-console.log('PASS staged airport assembly, direct and quantised runway attributes, normals and frame budget');
+// close to the camera every layer sinks to about 2 cm; the higher layer and the paint stay above the lower one, also in
+// the middle of a 120 m triangle whose corners sink by different amounts
+const height = (l, d) => { const t = Math.min(1, Math.max(0, (d-SINK.from)/(SINK.to-SINK.from))); return l.off-(l.off-l.near)*(1-t*t*(3-2*t)); };
+for (const l of Object.values(LAYERS)) assert.ok(l.near >= .018 && l.near < l.off && l.near <= .05);
+// where the triangles follow the ground every layer sinks; elsewhere only the even runway and the paint on it
+const fitted = await buildGround({ ...meta, fitted: true }, data, ctx), sink = (b, key, name = 'uSink') => b.meshes[key].material.userData.uniforms[name].value;
+for (const key of ['apron', 'runway', 'marks']) {
+  assert.ok(Math.abs(sink(fitted, key)-(LAYERS[key].off-LAYERS[key].near)) < 1e-9, key);
+  assert.equal(sink(streamed, key), key === 'runway' ? sink(fitted, key) : 0, key);
+}
+assert.equal(sink(streamed, 'marks', 'uSinkRw'), sink(fitted, 'marks'));
+// a taxi line on the runway goes down with its paint (max(aRw.z, aRw.w) > -1000), the same line beside it does not
+const lines = { ...data, 'marks.p': new Float32Array([10, 0, 60, 0, 20, 5]), 'marks.i': tri, 'marks.c': new Uint8Array(3), 'marks.e': Float32Array.from({ length: 12 }, (_, i) => (i % 4 < 2 ? 0 : -5000)) };
+const crossed = await buildGround(meta, lines, { ...ctx, runways: { airports: [{ icao: 'TEST', runways: [{ width: 30, ends: [{ x: 350, z: -110 }, { x: 390, z: -110 }] }] }] } });
+const line = crossed.meshes.marks.geometry.attributes.aRw.array;
+assert.deepEqual([0, 1, 2].map((i) => Math.max(line[4 * i + 2], line[4 * i + 3]) > -1000), [true, false, true]);
+for (const l of [LAYERS.runway, LAYERS.runway2]) assert.ok(LAYERS.marks.near-l.near > .0199 && Math.abs((LAYERS.marks.off-LAYERS.marks.near)-(l.off-l.near)) < 1e-9, 'the paint sinks with the runway');
+for (let d = 0; d < 700; d += 5) {
+  for (const key of ['shoulder', 'road', 'apron', 'taxiway', 'pad', 'blast', 'runway', 'runway2']) {
+    const l = LAYERS[key], chord = (height(l, Math.max(0, d-60))+height(l, d+60))/2;
+    assert.ok(height(LAYERS.marks, d)-chord > .012, `paint above ${key} at ${d} m`);
+  }
+}
+// approach lights: a pier from the shore over the water; only masts on land, also where it falls away
+const row = (...p) => p.map(([h, water], k) => [k, 0, h, !!water]);
+assert.deepEqual(walkway(row([.3], [1.4], [9], [3, 1], [3, 1])).map((p) => p[0]), [1, 3, 4]);
+assert.deepEqual(walkway(row([.3], [2], [49])), []);
+console.log('PASS staged airport assembly, direct and quantised runway attributes, normals, near height and frame budget');

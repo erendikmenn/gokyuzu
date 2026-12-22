@@ -2,11 +2,12 @@
 // depthBias as a depthNode in the backend's depth mode (src/core/node-depth.js). Node-only. GLSL reference:
 // src/world-sf/airports_ground.js (depthBias, RUBBER_GLSL, pavementMaterial, paintMaterial), airports_extras.js.
 import {
-  Fn, vec2, vec3, vec4, float, attribute, positionWorld, varying, texture, materialReference, materialColor,
+  Fn, vec2, vec3, vec4, float, attribute, positionLocal, modelViewMatrix, varying, texture, materialReference, materialColor,
   materialRoughness, materialOpacity, vertexColor, smoothstep, clamp, mix, max, min, abs, floor, fract, sin, select,
 } from 'three/tsl';
 import { registerPort, nodeEnv } from '../../core/node-ports.js';
 import { biasedDepthNode } from '../../core/node-depth.js';
+import { SINK } from '../airports_ground.js';
 
 const UD = (name, type) => materialReference(`userData.uniforms.${name}.value`, type);
 
@@ -30,8 +31,14 @@ registerPort(/^apt-bias-\d-/, (m, key, convert) => {
   nm.depthNode = biasedDepthNode(nodeEnv.depth, +layer);
   const u = m.userData.uniforms;
   if (!u) return nm;   // (a plain biased material, e.g. the flood-light pools)
+  // close to the camera a layer sinks to the ground the wheels stand on (sinkVertex)
+  nm.positionNode = Fn(() => {
+    const p = positionLocal.toVar(), d = modelViewMatrix.mul(vec4(p, 1)).xyz.length();
+    const sink = u.uSinkRw ? select(max(attribute('aRw', 'vec4').z, attribute('aRw', 'vec4').w).greaterThan(-1000), UD('uSinkRw', 'float'), UD('uSink', 'float')) : UD('uSink', 'float');
+    return p.sub(vec3(0, sink.mul(float(1).sub(smoothstep(SINK.from, SINK.to, d))), 0));
+  })();
   const vRw = varying(attribute('aRw', 'vec4'));
-  const wxz = positionWorld.xz;
+  const wxz = varying(positionLocal.xz).add(UD('uBase', 'vec2'));   // (relative to the field, see patternBase)
   const tMacro = u.tMacro.value, tRubber = u.tRubber.value;
   const uRubber = UD('uRubber', 'float');
   if (name === 'apt-paint') {

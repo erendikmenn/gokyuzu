@@ -128,3 +128,14 @@ console.log('PASS editable outbound and return routes for all aircraft categorie
   assert.equal(map.module.startRoute(route, runways, spawn, 'XXXX', 'airliner', world), null);
 }
 console.log('PASS every field is a destination');
+
+// the menu's lists: every field in a group, its longest runway known, the length behind every runway
+{
+  const { cities, regions, runwayNeed } = map;
+  assert.deepEqual([...new Set(cities.map(c => c.region))].sort(), [...regions].sort());
+  assert.ok(cities.every(c => c.longest >= 500 && c.longest <= 4500));
+  assert.ok(cities.find(c => c.id === 'LTBW').longest < runwayNeed.fighter && cities.find(c => c.id === 'LTAI').longest > runwayNeed.airliner);
+  for (const f of runways.airports) for (const e of f.runways.flatMap(r => r.ends)) assert.ok(spawns.some(s => s.id === `TR-${f.icao}-${e.ident}`), `a start at ${f.icao} ${e.ident}`);
+  for (const s of spawns.filter(s => s.airport)) assert.match(s.name, / · Pist \d\d[LCR]? \((\d\.)?\d{3} m\)$/);
+}
+console.log('PASS the menu groups the fields by region and names their runway lengths');
