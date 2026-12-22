@@ -55,7 +55,6 @@ const line = (turned) => {
   return labels.filter(v => v === '194').length;
 };
 assert.deepEqual([line(false), line(true)], [1, 2]);
-assert.equal(DISPLAY_SPECS['f35.hud'].mipmaps, false);
 
 // The flight path marker stands where the aircraft goes: straight down from the nose by the angle of attack.
 const marker = (pitch, vy) => {

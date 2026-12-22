@@ -115,7 +115,6 @@ function createCore(type, def, w, h, opts, shareable) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
-  if (def.mipmaps === false) { texture.generateMipmaps = false; texture.minFilter = THREE.LinearFilter; }   // (before the first upload: WebGPU keeps the mip count it starts with)
   // WebKit can upload the native pixels of an opaque canvas directly. Its alpha
   // is always 255, so premultiplication is the identity, also for the mip chain.
   // Keep straight alpha for translucent dials and normal-blended overlays.
