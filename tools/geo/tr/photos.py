@@ -176,6 +176,14 @@ def clear_air(rgb):
     return np.rint(c).clip(0, 255).astype('uint8')
 
 
+def roofs(rgb):
+    """Bright red roofs (hangars, barracks) leave the grading in a pink that glows out of the ground: towards brick."""
+    c = rgb.astype('float32')
+    over = np.maximum(0, c[..., 0]-np.maximum(c[..., 1], c[..., 2])-50)[..., None]
+    pink = np.minimum(over/30, 1)*np.maximum(0, c[..., 2:]-c[..., 1:2]+10)
+    return np.rint(c+over*np.array([-.55, .2, .1], 'float32')-pink*np.array([0, 0, 1], 'float32')).clip(0, 255).astype('uint8')
+
+
 def half(a):
     """Next coarser level: averaged in linear light, colour weighted by its land."""
     a = a.astype('float32')
@@ -208,7 +216,7 @@ def paint(x, z, w, h, step, folder):
     over = 2 if step < 20 else 4
     sea, lake, dry = masks(x, z, step, w, h, vertices=False, over=over)
     land = (~(sea | ~np.isnan(lake) & ~dry)).reshape(h, over, w, over).mean(axis=(1, 3))
-    rgb = blend.match(fill(clear_air(grade_colour(bands, *colour_lut())), good), land, x, z, step)
+    rgb = blend.match(fill(roofs(clear_air(grade_colour(bands, *colour_lut()))), good), land, x, z, step)
     return np.dstack([rgb, np.rint(land*255).astype('uint8')]), good
 
 
