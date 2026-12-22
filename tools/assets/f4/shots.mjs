@@ -20,6 +20,7 @@ export const VIEWS = {
   cockpits: { at: [-3.6, 2.6, -6.6], look: [0, 1.0, -4.2], fov: 42 },
   crew: { at: [-2.4, 2.5, -2.6], look: [0, 1.0, -4.4], fov: 46, v: { canopy: 1 } },
   gear: { at: [-5.5, -1.2, -4.5], look: [0, -1, -1.5], fov: 50 },
+  nose_gear: { at: [-5, -1.0, -6.1], look: [0, -1.0, -6.0], fov: 26 },
   dirty: { at: [-9, 5, 11], look: [0, .2, 1], fov: 48, v: dirty },
   skin10: { at: [-9.5, 1.6, -1.5], look: [0, .4, -1.2], fov: 38 },
   wing: { at: [-5.5, 3.2, 5.5], look: [-2.6, -.3, 1.2], fov: 46, v: up },
