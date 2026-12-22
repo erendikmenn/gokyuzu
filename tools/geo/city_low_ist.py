@@ -1,9 +1,12 @@
-"""Buildings without a mapped height that must be low (harbour sheds, pier stations, toilets, kiosks, canopies, garages):
-data/ist/city-low.json for tools/geo/city_patch_ist.py. The bake guessed 14-26 m for some of them. Heights here are estimates
-too (tahmin): one storey 4.2 m, over 300 m2 5.5 m, over 1000 m2 8 m; Ottoman colleges, soup kitchens and hospices (one tall
-storey round a court) 7 m. Only what the city tiles draw taller is listed.
-The result depends on the OpenStreetMap extract it is run with; that file is not in the repository (Geofabrik's Türkiye
-extract of December 2026, cut to the map's box), so a later extract gives a slightly different list.
+"""Buildings without a mapped height that must be low: data/ist/city-low.json for tools/geo/city_patch_ist.py. The bake
+guessed 14-42 m for them. The heights here are estimates too (tahmin):
+  harbour sheds, pier stations, toilets, kiosks, canopies, garages, and what stands in a park or a sewage works (there only
+  what the bake made 15 m or taller): one storey 4.2 m, over 300 m2 5.5 m, over 1000 m2 8 m;
+  villas, schools, consulates and museums in a park 10 m; barracks the bake made 22 m or taller 9 m;
+  Ottoman colleges, soup kitchens and hospices (one tall storey round a court) 7 m.
+Dwellings, hotels, offices, hospitals and mosques are left alone. Only what the city tiles draw taller is listed.
+The result depends on the OpenStreetMap extract it is run with; that file is not in the repository, so a later extract gives a
+slightly different list.
 
   python tools/geo/city_low_ist.py <istanbul.osm.pbf> <pristine assets/ist/city>
 """
@@ -21,7 +24,8 @@ LOWB={'toilets','kiosk','service','guardhouse','garage','garages','shed','hut','
 LOWA={'toilets','fire_station','fuel','ferry_terminal','shelter','kiosk','bicycle_rental','boat_rental','car_wash','cafe','atm','waste_disposal','recycling','parking_entrance','drinking_water','fountain'}
 LOWM={'pier','pumping_station','wastewater_plant','water_works','kiosk'}
 TALL={'storage_tank','silo','lighthouse'}     # in a harbour, but rightly tall
-B={};area=[];pier=[]
+HOMES={'apartments','residential','dormitory','hotel','office','commercial','hospital','university','mosque','church','tower','stadium','grandstand','house'}   # may be tall in a park
+B={};area=[];pier=[];green=[]
 F=osmium.filter.KeyFilter('building','man_made','leisure','amenity','landuse','harbour')
 for o in osmium.FileProcessor(sys.argv[1]).with_locations().with_areas(F).with_filter(F):
     t=dict(o.tags)
@@ -35,9 +39,10 @@ for o in osmium.FileProcessor(sys.argv[1]).with_locations().with_areas(F).with_f
     except Exception: continue
     k=('w' if o.from_way() else 'r')+str(o.orig_id())
     if t.get('leisure')=='marina' or t.get('landuse') in('harbour','port') or t.get('amenity')=='ferry_terminal' or 'harbour' in t: area.append((k,P,t.get('name')))
+    if 'building' not in t and (t.get('leisure')=='park' or t.get('man_made')=='wastewater_plant' or t.get('landuse')=='military'): green.append((k,P,t.get('leisure') or t.get('man_made') or 'military'))
     if 'building' in t and t['building']!='no' and not any(q in t for q in('height','building:levels','building:height')): B[k]=(P,t)
 print(len(B),'yuksekligi yazmayan bina',len(area),'liman/marina',len(pier),'iskele')
-T=STRtree([p for p in pier]);TA=STRtree([a[1] for a in area]);out={};why=collections.Counter()
+T=STRtree([p for p in pier]);TA=STRtree([a[1] for a in area]);TG=STRtree([a[1] for a in green]);out={};why=collections.Counter()
 for k,(P,t) in B.items():
     c=P.centroid;r=None
     if t.get('man_made') in TALL or t.get('amenity')=='marketplace': continue
@@ -46,6 +51,11 @@ for k,(P,t) in B.items():
     elif t.get('man_made') in LOWM: r='man_made '+t['man_made']
     elif len(pier) and any(pier[i].distance(c)<22 for i in T.query(c.buffer(22))): r='iskele yani'
     elif any(area[i][1].contains(c) for i in TA.query(c)): r='liman ici'
+    else:
+        g=[green[i] for i in TG.query(c) if green[i][1].contains(c)]
+        g=min(g,key=lambda a:a[1].area)[2] if g else None
+        if t['building'] in HOMES or t.get('amenity') in('place_of_worship','hospital','university'): g=None
+        if g in('park','wastewater_plant') or (g=='military' and P.area<1500): r=g+' ici'
     if r: out[k]=(round(c.x,1),round(c.y,1),round(P.area),r,t.get('name'));why[r]+=1
 # keep what the collision rasters of the bake (a solid per building: x, z, height) have taller
 S = {}
@@ -56,7 +66,7 @@ for f in glob.glob(os.path.join(sys.argv[2], 'obst', '*.bin.gz')):
         S.setdefault((int(x // 20), int(z // 20)), []).append((float(x), float(z), float(h)))
 # (not tagged, seen in the pictures: the sheds of the Yenikapı quay)
 for k in ('w1059158695', 'w1059158696', 'w1059158697', 'w1059158698', 'w1184308757'):
-    if k in B and k not in out:
+    if k in B and out.get(k, (0, 0, 0, 'park ici'))[3] == 'park ici':
         P = B[k][0]
         out[k] = (P.centroid.x, P.centroid.y, P.area, 'elle', None)
 # colleges and their like by name, and the unnamed ones of Fatih (Sahn-ı Seman) and Süleymaniye
@@ -71,11 +81,15 @@ rows, kinds = [], collections.Counter()
 for k, (x, z, area, r, name) in out.items():
     if r == 'amenity cafe' and area > 150:
         continue
-    h = 7.0 if r == 'medrese' else 8.0 if area > 1000 else 5.5 if area > 300 else 4.2
+    h = 7.0 if r == 'medrese' else 9.0 if r == 'military ici' else 8.0 if area > 1000 else 5.5 if area > 300 else 4.2
     near = [q for a in (-1, 0, 1) for c in (-1, 0, 1) for q in S.get((int(x // 20) + a, int(z // 20) + c), []) if (q[0] - x) ** 2 + (q[1] - z) ** 2 < (225 if k in COURTS else 16)]
     if not near:
         continue
     q = min(near, key=lambda q: (q[0] - x) ** 2 + (q[1] - z) ** 2)
+    if r == 'park ici' and any(q in (name or '').lower() for q in ('köşk', 'kasr', 'konsolos', 'okul', 'kolej', 'öğretmenevi', 'müze')):
+        h = 10.0                                 # two or three storeys
+    if r in ('park ici', 'military ici', 'wastewater_plant ici') and q[2] < (22.0 if r == 'military ici' else 15.0):
+        continue                                 # a plausible guess: leave it
     if q[2] > h + 1.0 or r == 'medrese':       # (a college that is low already still gets the plain wall)
         rows.append([k, round(q[0], 1), round(q[1], 1), h])
         kinds[r] += 1
