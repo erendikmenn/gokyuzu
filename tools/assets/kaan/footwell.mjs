@@ -91,6 +91,10 @@ export function footwell(a, tag) {
   const root = a.root;
   dashboard(a, tag);
   a.box(root, 'coat', black, [0, .178, -6.938], [1.181, .044, 1.99]);
+  // Access plate with grip strips between the pilot's boots.
+  a.box(root, 'solid', '#39444c', [0, .203, -6.98], [.27, .01, .46]);
+  for (let i = 0; i < 6; ++i) a.box(root, 'solid', '#59646a', [0, .21, -7.16 + .072 * i], [.22, .005, .016]);
+  for (const s of sides) for (const z of [-7.19, -6.77]) fastener(a, root, [.122 * s, .209, z], [0, 1, 0], 1.1, true);
   a.box(root, 'coat', '#16222b', [0, .913, -6.068], [1.178, 1.354, .092], { radius: .037 });
   a.box(root, 'webbing', '#13191d', [0, .532, -7.72], [.915, .684, .187], { radius: .045 });
   a.box(root, 'coat', '#2d3944', [0, .475, -7.556], [.069, .563, .149], { radius: .009 });

@@ -228,6 +228,8 @@ function sleeve(a, grip, wrist, s) {
   for (const j of [3, 5]) {
     stitch(a, a.root, j === 3 ? shadow : edge, Array.from({ length: 11 }, (_, i) => cap((i - 5) / 16, j, .0012)), .002);
   }
+  // A rolled hem closes the upper arm over the elbow.
+  stitch(a, a.root, '#4a5947', Array.from({ length: 17 }, (_, i) => cap(i / 16, sleeveCap.length - 1, .001)), .0065);
   pad(a, a.root, cloth, '#61705a', elbow, [.081, .079, .087]);
   const rings = [
     [0, .075, .073, .03], [.04, .073, .071, .04], [.061, .08, .071, .05],
