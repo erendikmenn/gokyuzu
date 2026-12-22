@@ -48,7 +48,7 @@ export default {
       flapMotorDb: -17, flapMotorExtDb: -8, avionicsDb: -15, transonicBuffet: 0.25, airframeNoise: 1, gearMotorRate: 0.82, brakeMoanDb: -13, gearMotorDb: -16, rollDb: -13,
       gearDragDb: -3, buffetDb: -4 }),
     // the power transfer unit under the cabin floor: the 'barking dog'
-    { id: 'ptu', file: 'common/ptu', onDemand: true, emitter: 'air', dir: 'omni', ext: db(-9), int: db(-21), intPath: 'direct', gain: (s) => (s.dead ? 0 : s.ptu || 0), tau: 0.03 },
+    { id: 'ptu', file: 'common/ptu', onDemand: true, emitter: 'air', dir: 'omni', ext: db(-9), int: db(-16), intPath: 'direct', gain: (s) => (s.dead ? 0 : s.ptu || 0), tau: 0.03 },
   ],
   shots: { ...COMMON_SHOTS, ...GEAR_SHOTS, gearLockUp: 'common/wheel_stow' },
   // FWC (callouts, RETARD, chimes, C-chord, STALL, SPEED SPEED SPEED) + Honeywell EGPWS modes 1-5; cavalry charge on

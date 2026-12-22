@@ -1112,8 +1112,10 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       if (e.ab > 0.04 && pe.ab <= 0.04) shot(I, 'abLightoff', { em, ext: 1.3, int: 0.9, rate: 0.96 + Math.random() * 0.08, delay: 0.11 * e.i });
       else if (e.ab <= 0.02 && pe.ab > 0.02) shot(I, 'abOut', { em, ext: 0.8, int: 0.5 });
       if (e.burning !== pe.burning && pe.burning !== undefined && e.n1 > 0.2 * I.idleN1) {
-        if (e.burning) shot(I, 'engineLight', { em, ext: 0.7, int: 0.5 });
-        else shot(I, 'engineOut', { em, ext: 0.8, int: 0.6 });
+        // as loud as the flame that goes out; an airliner's engines are far from its cockpit
+        const near = I.profile.category === 'airliner' ? 0.35 : 1, k = 0.12 + 0.88 * clamp(pe.pow || 0);
+        if (e.burning) shot(I, 'engineLight', { em, ext: 0.5, int: 0.35 * near });
+        else shot(I, 'engineOut', { em, ext: 0.8 * k, int: 0.6 * k * near });
       }
     }
     updateContact(I, s, P, shot);
@@ -1225,7 +1227,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const t = ctx.currentTime;
     const out = gainNode(1);
     out.connect(em ? em.in : G.int);
-    if (em && G.intDirect) { const gi = gainNode(0.35); out.connect(gi).connect(G.intDirect); }
+    if (em && G.intDirect) { const gi = gainNode(0.5); out.connect(gi).connect(G.intDirect); }
     // thump: a falling sine
     const o = ctx.createOscillator(); o.type = 'sine';
     o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
@@ -1495,11 +1497,11 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     serviceApDisc(I, now);
     serviceVoices(I);
     // remember the previous state
-    const P = I.P || (I.P = { eng: s.eng.map(() => ({ ab: 0, burning: undefined })) });
+    const P = I.P || (I.P = { eng: s.eng.map(() => ({ ab: 0, pow: 0, burning: undefined })) });
     P.gearHandle = s.gearHandle; P.thr = s.thr;
     P.gear = s.gear; P.flaps = s.flaps; P.slats = s.slats; P.flapsIndex = s.flapsIndex; P.canopy = s.canopy; P.brakePanel = s.brakePanel;
     P.rev = s.rev; P.onGround = s.onGround; P.mainContact = s.mainContact; P.dead = s.dead; P.mach = s.mach;
-    for (const e of s.eng) { P.eng[e.i].ab = e.ab; P.eng[e.i].burning = e.burning; }
+    for (const e of s.eng) { P.eng[e.i].ab = e.ab; P.eng[e.i].burning = e.burning; P.eng[e.i].pow = e.pow; }
     if (I.firstUpdate) { I.firstUpdate = false; I.apOn = !!(flight.autopilot && flight.autopilot.on); }
   }
 

@@ -137,6 +137,7 @@ export const SCENARIOS = {
       op('gate', 1.2, (k) => { f.throttle = k > 0 && k < 1 ? 0.95 : 0.6; });
       op('boom_contact', 5, (k, audio) => audio.refuel?.(true, k > 0.25));
       op('boom_release', 1.5, (k, audio) => audio.refuel?.(false));
+      let shot = false; op('flare', 2, (k, audio) => { if (!shot) { shot = true; audio.play('flare'); } });
       op('aoa', 6, (k) => { f.aoa = 6 + 18 * k; });
     } else if (P.heli) {
       ops.push({ t0: 0, t1: 0.01, fn: () => { P.air(25, 60); P.power(0.7); f.torque = 0.6; vis.stabilator = 0.7; } });
@@ -194,8 +195,8 @@ export const SCENARIOS = {
       at(t, dt, cam, audio) {
         if (t === 0) audio.setAlertPrefs(QUIET);
         if (t >= 2 && t < 10) { one.failed = true; one.n1 += (wm - one.n1) * Math.min(1, dt * 0.6); f.warnings.engineFail = true; }
-        else if (t >= 10 && t < 20) { if (!f.lit) { f.lit = true; f.emit('warning', { type: 'relight', on: true }); } one.n1 = wm + (idle - wm) * (t - 10) / 10; }
-        else if (t >= 20) { one.failed = false; f.warnings.engineFail = false; one.n1 = Math.min(run, one.n1 + dt * 0.12); }
+        else if (t >= 10 && t < 20) { f.failInfo = { relighting: true }; if (!f.lit) { f.lit = true; f.emit('warning', { type: 'relight', on: true }); } one.n1 = wm + (idle - wm) * (t - 10) / 10; }
+        else if (t >= 20) { one.failed = false; f.failInfo = null; f.warnings.engineFail = false; one.n1 = Math.min(run, one.n1 + dt * 0.12); }
         move(f, dt); cam.position.set(f.position.x, f.position.y + 1, f.position.z - 4); cam.updateMatrixWorld(); return { view: 'cockpit' };
       } };
   },
