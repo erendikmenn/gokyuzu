@@ -85,6 +85,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap 
   }
   function launch(rig) {
     const f = createTankerFlight({ world: state.world, runways: state.world.runways, box, start: position() });
+    f.step(1 / 60);                             // (the first step only sets its interpolation going)
     rig.setBoom({ pitch: NOMINAL.pitch, yaw: 0, extend: 0, stowed: 0 }); rig.root.updateMatrixWorld(true);
     const pivot = rig.root.worldToLocal(rig.anchors.boomPivot.getWorldPosition(new Vector3())), reach = pivot.distanceTo(rig.root.worldToLocal(rig.anchors.boomTip.getWorldPosition(new Vector3())));
     const u = { flight: f, rig, frame: createFrame(), boom: createBoom({ pivot, reach }), hull: createHull(rig.hull, state.def.spec), roll: 0, lights: '', near: Infinity };
@@ -149,6 +150,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap 
       full: false, time: 0, lost: 0, note: '', noteT: 0, turn: null, range: flight.position.distanceTo(unit.frame.position), door: 0, port: new Vector3(), speed: new Vector3(),
       transfer: createTransfer({ state, flight, current: mine, failed() { if (mine()) { unit.boom.disconnect('fault'); note('Yakıt akışı durdu'); } } }),
     };
+    unit.frame.local(at.copy(port).applyQuaternion(flight.quaternion).add(flight.position), trip.port);
     unit.boom.lower(true); unit.boom.allow(true);
     unit.hull.reset();
     goal.acceleration = unit.frame.acceleration;
@@ -237,8 +239,8 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap 
       }
       if (!t.place.step(dt, inp, inp.throttle - out.throttle, t.port, f, goal)) { letGo(); return inp; }
     }
-    at.copy(port).applyQuaternion(flight.quaternion).add(flight.position);
-    t.pilot.step(dt, flight, at, goal, out);
+    // where the receptacle was when the tanker was last moved: a worker's view may be a frame further by now
+    t.pilot.step(dt, flight, f.world(t.port, at), goal, out);
     if (out.airbrake !== t.air) { t.air = out.airbrake; flight.command(t.air ? 'speedbrakeHold' : 'speedbrakeRelease'); }
     return out;
   }

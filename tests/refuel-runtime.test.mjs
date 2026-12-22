@@ -19,7 +19,7 @@ const { tasFromCas } = await import('../src/flight/fixedwing-atmosphere.js');
 const KT = 0.514444, DT = 1 / 60, read = (p) => JSON.parse(readFileSync(new URL('../' + p, import.meta.url), 'utf8'));
 const runways = read('data/ist/runways.json'), bounds = read('data/ist/region.json').local;
 
-async function game(id = 'f16', { unlimited = false, ias = 350, fuel = 0.9 } = {}) {
+async function game(id = 'f16', { unlimited = false, ias = 350, fuel = 0.9, worker = false } = {}) {
   const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, m = createFixedWingModel(spec, {}), items = [], said = [];
   const world = { runways, bounds, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null,
     layers: [{ query: { kind: 'colliders' }, colliders: { items, addCircle(x, z, r, base, top, name) { items.push({ x, z, r, base, top, name }); } } }] };
@@ -34,13 +34,16 @@ async function game(id = 'f16', { unlimited = false, ias = 350, fuel = 0.9 } = {
   const hud = { mode: 'full', mountLayer() {}, showFlightStatus: (t) => said.push(t), invalidateMinimap() {} };
   const r = createRefuel({ state, scene, loader: null, hud, camera, input, navMap: { isOpen: false, setRefuelOverlay(f) { g.overlay = f; } } });
   Object.assign(g, { r, input, state, camera, scene,
-    /** One frame, in the order of main.js; `fly` replaces the player's simulation step. */
+    /** One frame, in the order of main.js; `fly` replaces the player's simulation step. worker: the answer comes after the
+     *  frame, so the view is a step further than the tanker when control() is called next. */
     frame(fly = null, dt = DT) {
       const inp = r.control(input.state, dt);
-      if (fly) fly(m, dt); else if (!m.crashed) m.step(dt, inp, world);
+      const step = () => { if (fly) fly(m, dt); else if (!m.crashed) m.step(dt, inp, world); own.simTime += dt; };
+      if (!worker) step();
       if (inp !== input.state) input.state.throttle = inp.throttle;
-      own.simTime += dt; camera.position.copy(m.position);
+      camera.position.copy(m.position);
       r.fly(); r.film(dt); r.update();
+      if (worker) step();
     },
     async call() { r.toggle(); for (let i = 0; i < 20 && !r.trip; i++) await new Promise((ok) => setTimeout(ok, 5)); assert.ok(r.trip, said.join(' | ')); },
   });
@@ -61,8 +64,8 @@ async function game(id = 'f16', { unlimited = false, ias = 350, fuel = 0.9 } = {
   }
   console.log(`player at 200 and 600 m/s: the tanker holds ${flights[0].at(-1)[0].toFixed(1)} and ${flights[1].at(-1)[0].toFixed(1)} kt`);
 }
-{ // ---- the whole refuelling, assisted: fuel, the tanker's motion through its end, and the player's lever afterwards
-  const g = await game('f16', { fuel: 0.6 }), { r, m } = g; await g.call(); g.frame();
+for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { // ---- the whole refuelling, assisted: fuel, the tanker's motion through its end, and the lever afterwards
+  const g = await game(id, { fuel: 0.8, worker }), { r, m } = g; await g.call(); if (worker) g.frame();      // (no answer yet: a frame without time)
   const u = r.fleet[0], p = new Vector3().copy(u.flight.position), v = new Vector3().copy(u.flight.velocity), a = new Vector3(), was = m.fuel;
   assert.equal(m.assist.on, false, 'the assisted-flight layer rests while the virtual pilot flies');
   let jump = 0, t = 0, contact = 0, done = 0, released = 0;
@@ -78,7 +81,7 @@ async function game(id = 'f16', { unlimited = false, ias = 350, fuel = 0.9 } = {
   assert.ok(jump < 0.002, `the tanker jumped ${jump} m`);
   assert.ok(m.fuel > was && g.state.refuelUsed && r.fleet.length === 1 && g.scene.children.length >= 1, 'it is still there');
   assert.ok(m.assist.on && Math.abs(g.input.state.throttle - m.throttle) < 0.2 && !m.crashed);
-  console.log(`contact ${contact.toFixed(0)} s, over ${done.toFixed(0)} s, homeward ${released.toFixed(0)} s, largest step off its own velocity ${(jump * 1000).toFixed(2)} mm`);
+  console.log(`${id}${worker ? ' in a worker' : ''}: contact ${contact.toFixed(0)} s, over ${done.toFixed(0)} s, homeward ${released.toFixed(0)} s, largest step off its own velocity ${(jump * 1000).toFixed(2)} mm`);
 }
 { // ---- a hand on the stick takes over, the button gives it back; resting noise does not
   const g = await game(), { r, input, m } = g; await g.call();
