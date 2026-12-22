@@ -425,12 +425,12 @@ def strips():
         q = G.fin_loop(z, None, None, 30)[:31]
         return float(np.interp(s, q[:, 0], q[:, 1]))
     rows = [[(p[0], fy(*p) + .0025, p[1]) for p in (a + (b - a) * t - e, a + (b - a) * t + e)] for t in np.linspace(0, 1, 7)]
-    r.add(G.outward(grid(np.array(rows)), lambda m: m * [1, 0, 1]))
+    fin = G.both(MD(name='strip_fin').add(G.outward(grid(np.array(rows)), lambda m: m * [1, 0, 1])).set_mat('strip'))
     rows = []
     for s in np.linspace(12.95, 13.45, 4):
         rows.append([(s, y, tip_z(s, y) + .0025) for y in (5.60, 5.65)])
     r.add(G.outward(grid(np.array(rows)), lambda m: m - [0, 0, 1]))
-    return G.both(out.add(r).set_mat('strip'))
+    return G.both(out.add(r).set_mat('strip')), fin
 
 
 def tip_z(s, y):
@@ -499,7 +499,7 @@ def build(wing, hull):
             P[n], N[n] = petal(side, k)
     p, n = canopies()
     P.update(p), N.update(n)
-    P['strips'], P['fin_fittings'] = strips(), fin_fittings()
+    (P['strips'], P['strip_fin']), P['fin_fittings'] = strips(), fin_fittings()
     P.update(lamps())
     pt = {}
     for t, side in (('1', -1), ('2', 1)):

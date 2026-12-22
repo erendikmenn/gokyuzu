@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 K, X0, YG, YC = 77.7, 66.0, 435.0, 921.0
-PX = 400                                   # pixels per metre of the pictures
+PX = 480                                   # pixels per metre of the pictures
 S_LEN, Z_LEN, Y_LEN = 19.4, 5.0, 6.0
 
 
@@ -60,52 +60,68 @@ STAB = [[(1380, 822), (1487, 819)], [(1380, 823), (1383, 960)], [(1411, 823), (1
 BELLY = [[(669, 760), (669, 921)], [(749, 829), (749, 921)], [(889, 829), (889, 921)], [(960, 829), (960, 921)], [(1078, 838), (1078, 921)], [(579, 812), (579, 921)], [(500, 880), (1131, 880)],
          rect(600, 885, 650, 915), rect(690, 840, 735, 872), rect(770, 890, 830, 915), rect(990, 885, 1060, 915), rect(905, 840, 950, 870), rect(1090, 850, 1125, 880)]
 
+# rivet rows without a joint: frames and stringers under the skin (spacing by eye from close-ups [F7], [F9])
+_v = lambda xs, y0, y1: [[(x, y0), (x, y1)] for x in xs]
+_h = lambda ys, x0, x1: [[(x0, y), (x1, y)] for y in ys]
+FUS_R = _v((210, 228, 268, 310, 352, 370, 408), 262, 322) + _v((520, 536, 598, 632, 650), 222, 318) + _v(range(690, 1078, 21), 184, 318) + _v(range(1092, 1240, 18), 176, 246) + _v(range(1252, 1460, 17), 184, 262) + \
+    _h((190, 200, 218, 254, 279, 305), 669, 1078) + _h((228, 254, 280, 306), 500, 660) + _h((284, 314), 190, 430) + _h((192, 214, 224), 1160, 1450)
+FIN_R = [[(1180 + 26 * i, 168), (1392 + 10 * i, 66)] for i in range(7)] + _h((80, 96, 128, 156), 1240, 1420)
+SPINE_R = _v(range(690, 1240, 21), 872, 921) + _h((880, 900, 910), 669, 1240) + _v(range(690, 1078, 21), 829, 868) + _h((848, 860), 669, 1078)
+WING_R = [[(745 + 27 * i, 826), (905 + 13 * i, 612)] for i in range(10)] + _h((650, 663, 676, 689, 702, 728, 790, 808), 880, 1050) + [[(905 + 15 * i, 598), (1042 + 7 * i, 474)] for i in range(9)] + \
+    _h((490, 512, 534, 556, 578), 990, 1090)
+STAB_R = _v(range(1392, 1500, 14), 824, 900) + _h((735, 750, 765, 780, 795, 810), 1400, 1488)
+BELLY_R = _v(range(600, 1120, 21), 840, 921) + _h((850, 865, 893, 907), 600, 1120)
 
-def picture(lines, boxes, conv, w, h, seed, rivets=True, holes=()):
+
+def picture(lines, boxes, conv, w, h, seed, rows=(), holes=()):
     """-> uint8 (h, w, 3): line, rivet, patch tone (128 = none). Rows run upwards from 0."""
     W, H = int(w * PX), int(h * PX)
     L, R, T = Image.new('L', (W, H), 0), Image.new('L', (W, H), 0), Image.new('L', (W, H), 128)
     dl, dr, dt = ImageDraw.Draw(L), ImageDraw.Draw(R), ImageDraw.Draw(T)
     rng = np.random.default_rng(seed)
     q = lambda p: (p[0] * PX, p[1] * PX)
+
+    def dot(m, v, r=1.75):
+        dr.ellipse([m[0] - r, m[1] - r, m[0] + r, m[1] + r], fill=v)
     for b in boxes:
         P = [q(conv(p)) for p in b]
         dt.polygon(P, fill=int(128 + rng.integers(-60, 60)))
-        if rivets:
-            c = np.mean(P[:4], axis=0)
-            for a, e in zip(P, P[1:]):
-                a, e = np.array(a), np.array(e)
-                n = int(np.linalg.norm(e - a) / (.052 * PX))
-                for t in np.linspace(.06, .94, max(n, 2)):
-                    m = a + (e - a) * t
-                    m = m + (c - m) / (np.linalg.norm(c - m) + 1e-6) * .016 * PX
-                    dr.ellipse([m[0] - 1.6, m[1] - 1.6, m[0] + 1.6, m[1] + 1.6], fill=255)
+        c = np.mean(P[:4], axis=0)
+        for a, e in zip(P, P[1:]):
+            a, e = np.array(a), np.array(e)
+            n = int(np.linalg.norm(e - a) / (.036 * PX))
+            for t in np.linspace(.05, .95, max(n, 2)):
+                m = a + (e - a) * t
+                m = m + (c - m) / (np.linalg.norm(c - m) + 1e-6) * .018 * PX
+                dot(m, 255)
     for ln in lines:
         P = [np.array(q(conv(p))) for p in ln]
-        dl.line([tuple(p) for p in P], fill=255, width=3)
-        if not rivets:
-            continue
+        dl.line([tuple(p) for p in P], fill=255, width=2)
         for a, e in zip(P, P[1:]):
             d = e - a
             n = np.array([-d[1], d[0]]) / (np.linalg.norm(d) + 1e-6)
-            m = int(np.linalg.norm(d) / (.048 * PX))
+            m = int(np.linalg.norm(d) / (.036 * PX))
             for t in (np.arange(m) + .5) / max(m, 1):
-                for o in (-.021, .021):
-                    c = a + d * t + n * o * PX
-                    dr.ellipse([c[0] - 1.6, c[1] - 1.6, c[0] + 1.6, c[1] + 1.6], fill=235)
+                for o in (-.019, .019):
+                    dot(a + d * t + n * o * PX, 225)
+    for ln in rows:
+        P = [np.array(q(conv(p))) for p in ln]
+        for a, e in zip(P, P[1:]):
+            m = int(np.linalg.norm(e - a) / (.036 * PX))
+            for t in (np.arange(m) + .5) / max(m, 1):
+                dot(a + (e - a) * t, 150)
     for b in boxes:
-        dl.line([q(conv(p)) for p in b], fill=230, width=3)
+        dl.line([q(conv(p)) for p in b], fill=190, width=2)
     for x, y, r in holes:
         c, r = q(conv((x, y))), r / K * PX
-        dl.ellipse([c[0] - r, c[1] - r, c[0] + r, c[1] + r], outline=255, width=3)
+        dl.ellipse([c[0] - r, c[1] - r, c[0] + r, c[1] + r], outline=220, width=2)
         for a in np.linspace(0, 2 * math.pi, 14, endpoint=False):
-            m = (c[0] + r * .84 * math.cos(a), c[1] + r * .84 * math.sin(a))
-            dr.ellipse([m[0] - 1.6, m[1] - 1.6, m[0] + 1.6, m[1] + 1.6], fill=255)
+            dot((c[0] + r * .84 * math.cos(a), c[1] + r * .84 * math.sin(a)), 255)
     return np.stack([np.asarray(L), np.asarray(R), np.asarray(T)], -1)
 
 
 def build():
     """name -> picture; rows: z (side views) or |y| (plan views) from 0 upwards."""
-    return {'fus': picture(FUS, BOX, side, S_LEN, Z_LEN, 11), 'fin': picture(FIN, [], side, S_LEN, Z_LEN + .3, 12), 'spine': picture(SPINE, [], plan, S_LEN, Y_LEN, 13, holes=HOLES),
-            'wing_up': picture(WING_UP, [], plan, S_LEN, Y_LEN, 14, holes=[(903, 649, 4)]), 'wing_low': picture(WING_LOW, [], plan, S_LEN, Y_LEN, 15, holes=[(903, 700, 7), (860, 740, 6)]),
-            'stab': picture(STAB, [], plan, S_LEN, Y_LEN, 16), 'belly': picture(BELLY, [], plan, S_LEN, Y_LEN, 17, holes=[(720, 905, 7), (870, 905, 7)])}
+    return {'fus': picture(FUS, BOX, side, S_LEN, Z_LEN, 11, FUS_R), 'fin': picture(FIN, [], side, S_LEN, Z_LEN + .3, 12, FIN_R), 'spine': picture(SPINE, [], plan, S_LEN, Y_LEN, 13, SPINE_R, holes=HOLES),
+            'wing_up': picture(WING_UP, [], plan, S_LEN, Y_LEN, 14, WING_R, holes=[(903, 649, 4)]), 'wing_low': picture(WING_LOW, [], plan, S_LEN, Y_LEN, 15, WING_R, holes=[(903, 700, 7), (860, 740, 6)]),
+            'stab': picture(STAB, [], plan, S_LEN, Y_LEN, 16, STAB_R), 'belly': picture(BELLY, [], plan, S_LEN, Y_LEN, 17, BELLY_R, holes=[(720, 905, 7), (870, 905, 7)])}

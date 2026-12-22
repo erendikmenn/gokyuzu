@@ -5,7 +5,7 @@
 Reads the bakes of build.py --bake (assets/aircraft/f4/_bake) and paints every texel from the point of the aircraft it lies
 on. Without --livery: f4_color.jpg (the unmarked two-grey scheme of the repository), f4_orm.png, f4_normal.png and the
 1024² copy for the far stand-in. With --livery: only the colour map of liveries/<id>.py and its entry in liveries.json.
---quick: every second texel (2048²), for judging a scheme.
+--quick: every second texel (2048²), for judging a scheme. --proof DIR: only four views put together from the texels.
 
 A livery module has META (the game's index entry) and paint(T) -> sRGB colour (M, 3) of the painted texels; T: Texels below.
 Where: s metres aft of the radome tip, y to the right, z up (body frame, geom.py).
@@ -28,6 +28,7 @@ import geom as G  # noqa: E402
 import panels  # noqa: E402
 
 A = os.path.join(REPO, 'assets', 'aircraft', 'f4')
+ORDER = ['panterler', '50yil', 'ataturk', '60yil', 'nato70', 'panter', 'kamuflaj']
 CACHE = os.path.join(A, '_bake')
 OUT = os.path.abspath(os.environ.get('GOKYUZU_TEX_OUT') or os.path.join(A, 'tex'))
 Image.MAX_IMAGE_PIXELS = None
@@ -73,9 +74,12 @@ _NOISE = ndimage.zoom(np.random.default_rng(5).random((32, 32, 32), np.float32),
 _NOISE = ((_NOISE - _NOISE.mean()) / _NOISE.std() * .17 + .5).clip(0, 1).astype(np.float32)
 
 
+_JIT = np.random.default_rng(9).random((1 << 20, 3), np.float32)
+
+
 def noise(p):
-    """Smooth value noise with a period of 32 units, one feature per unit (nearest cell of a fine grid)."""
-    i = np.floor(p * 4).astype(np.int32) & 127
+    """Smooth value noise with a period of 32 units, one feature per unit: nearest cell of a fine grid, dithered."""
+    i = np.floor(p * 4 + _JIT[np.arange(len(p)) & (1 << 20) - 1]).astype(np.int32) & 127
     return _NOISE[i[:, 0], i[:, 1], i[:, 2]]
 
 
@@ -120,7 +124,7 @@ class Texels:
         self.wing = self.on('wing', 'ctl_flap', 'ctl_aileron', 'ctl_slat', 'ctl_spoiler', 'slat_fairings')
         self.fin = self.on('fin', 'ctl_rudder') & ~self.on('fin_fittings')
         self.stab = self.on('ctl_stab')
-        self.fus = ~(self.wing | self.fin | self.stab | self.tank | self.on('inner_pylon', 'chaff', 'pod'))
+        self.fus = ~(self.wing | self.fin | self.stab | self.tank | self.on('inner_pylon', 'wing_tank', 'centre_tank', 'chaff', 'pod'))
         self.up = self.nz > 0
         # the painted outer skin only: not the inside of doors, ducts and frames
         self.paint = self.skin | self.tank
@@ -149,8 +153,9 @@ class Texels:
         along the picture's x axis. side +1 right, -1 left, 0 both. It reads correctly for the one who looks at it: on the
         right side the nose is to the right. 'top' and 'bottom': the picture's top points forward."""
         if angle:
+            w0 = img.width
             img = img.rotate(angle, expand=True, resample=Image.BICUBIC)
-            width = width * img.width / (img.width if not angle else img.width)
+            width = width * img.width / w0
         a = np.asarray(img.convert('RGBA'), np.float32) / 255
         h = width * a.shape[0] / a.shape[1]
         base = self.paint if mask is None else mask
@@ -181,7 +186,7 @@ class Texels:
 
 
 # ---------------------------------------------------------------------------------------------------------------- the two greys
-DARK, LIGHT, RADOME, TANK = '#6B747D', '#A3A5A6', '#1E1F22', '#3E4146'
+DARK, LIGHT, RADOME, TANK = '#6B747D', '#A3A5A6', '#1E1F22', '#4A5158'
 
 
 def greys(T, dark=DARK, light=LIGHT, tank=TANK, radome=RADOME):
@@ -189,11 +194,13 @@ def greys(T, dark=DARK, light=LIGHT, tank=TANK, radome=RADOME):
     intakes, fin and outer wing; dark below. Hard edges."""
     s, z, ay = T.s, T.z, T.ay
     col = np.tile(hexc(dark), (T.M, 1))
-    e = .010
-    # nose and intake sides: the edge follows the canopy sill, then drops down behind the intake lip
-    top = np.interp(s, [1.3, 2.4, 3.1, 4.3, 5.4, 6.6, 7.6], [2.16, 2.36, 2.45, 2.57, 2.76, 2.90, 2.93])
+    e = .006
+    # nose and intake sides. The upper edge follows the canopy sill; the light grey ends in a rounded corner on the intake
+    # and in a slanted line above it (77-0296 through the solved camera)
+    top = np.interp(s, [1.46, 1.56, 1.66, 1.9, 2.4, 3.0, 3.6, 4.3, 5.4, 6.56, 7.62], [2.9, 2.32, 2.25, 2.255, 2.33, 2.42, 2.49, 2.62, 2.88, 3.08, 3.20])
+    end = np.where(z < 2.79, 6.98 + .28 * np.clip((z - 2.55) / .24, 0, 1) ** 2.4, 7.27 + (z - 2.79) * .95)
     side = T.fus & T.skin
-    w = s01(top + e, top - e, z) * s01(7.70 + e, 7.70 - e, s) * side * s01(-.80, -.70, T.nz)
+    w = s01(top + e, top - e, z) * s01(end + e, end - e, s) * side * s01(-.80, -.70, T.nz) * ~(T.on('gun_fairing') & (s < 3.45))
     T.put(col, light, w)
     T.put(col, light, (T.fin & T.skin).astype(np.float32))
     # outer wing panels, upper side: light with the dark carried over the leading edge root
@@ -205,7 +212,7 @@ def greys(T, dark=DARK, light=LIGHT, tank=TANK, radome=RADOME):
 
 def radome_paint(T, col, c=RADOME):
     """Radome and the front of the gun fairing."""
-    T.put(col, c, T.on('fuselage', 'pitot') * T.skin * s01(1.415, 1.405, T.s))
+    T.put(col, c, T.on('fuselage', 'pitot') * T.skin * s01(.004, -.004, T.s - np.interp(T.z, [1.4, 1.8, 2.2], [1.40, 1.36, 1.30])))
     T.put(col, c, T.on('gun_fairing') * T.skin * s01(1.32, 1.31, T.s))
 
 
@@ -222,6 +229,13 @@ class Surface:
             i = np.flatnonzero(m)
             L[i], R[i] = T.look(PI[name], s[i], v[i], 0), T.look(PI[name], s[i], v[i], 1)
             D[i] = T.look(PI[name], s[i], v[i], 2) - 128 / 255
+        self.halo = np.zeros(T.M, np.float32)
+        soft = {n: ndimage.uniform_filter(p[..., 0], 21) for n, p in PI.items()}          # dirt that has gathered along the joints
+
+        def use(m, name, v, use=use):
+            use(m, name, v)
+            i = np.flatnonzero(m)
+            self.halo[i] = T.look(soft[name][..., None], s[i], v[i], 0)
         solid = T.skin | (T.cls == CODE['metal'])
         flank = solid & T.fus & (np.abs(ny) > np.abs(nz) * .9)
         use(flank, 'fus', z)
@@ -252,7 +266,7 @@ class Surface:
         # dirt: collects at the lines, behind the wing roots, on the belly and round the gear
         belly = s01(.1, -.7, nz) * T.fus
         dirt = .10 + .20 * s01(.45, .75, flow) + .10 * s01(.5, .8, run) * (np.abs(ny) > .5) + .30 * belly * s01(6, 9, s)
-        dirt += .22 * (1 - T.ao) + .30 * L
+        dirt += .22 * (1 - T.ao) + .9 * self.halo * (.4 + 1.2 * s01(.4, .7, flow))
         dirt += .22 * T.wing * s01(.40, .75, flow) * s01(G.hinge_s(0) - 1.0, G.hinge_s(0) + .4, s + .30 * ay)
         self.dirt = np.clip(dirt, 0, 1)
         # engine heat on the skin over and behind the nozzles
@@ -268,8 +282,8 @@ class Surface:
         base *= (1 + k * wear * (.16 * self.mott + .10 * self.fine + .34 * self.patch * T.skin))[:, None]
         d = (self.dirt * wear * k)[:, None]
         base = base * (1 - .42 * d) + lin(hexc('#3a352d')) * .20 * d * base.mean(1, keepdims=True) / .16
-        base *= (1 - .62 * self.line * k)[:, None]
-        base *= (1 - .26 * self.rivet * k)[:, None]
+        base *= (1 - .40 * self.line * k)[:, None]
+        base *= (1 - .34 * self.rivet * k)[:, None]
         for w, c, a in ((self.burn * T.skin, '#2d2622', .62), (self.gun, '#191817', .8)):
             w = (w * a)[:, None]
             base = base * (1 - w) + lin(hexc(c)) * w
@@ -326,7 +340,9 @@ class Surface:
         i = np.flatnonzero(T.cls == CODE['stripes'])
         q = ((s[i] * 1.0 + T.y[i] * 1.0 + z[i]) / .028) % 1 > .5
         base[i[q]] = lin(hexc('#151515'))
-        # main wheel tread and nose wheels: red slip mark on the nose rims
+        # main wheels: grey rims with brake dust (only the nose wheels are white); red slip mark on the nose rims
+        i = np.flatnonzero(T.on('wheel_main') & (T.cls == CODE['white']))
+        base[i] = lin(hexc('#8d887b')) * (1 + .5 * self.mott[i] + .3 * self.fine[i])[:, None]
         i = np.flatnonzero(T.on('wheel_nose') & (T.cls == CODE['white']))
         a = np.arctan2(z[i] - (G.NOSE_CZ + G.NOSE_R - .008), s[i] - G.NOSE_S)
         base[i[(np.abs(a - .6) < .09)]] = lin(hexc('#b81722'))
@@ -349,14 +365,11 @@ class Surface:
         return np.stack([occ, np.clip(rough, .05, 1), np.clip(metal, 0, 1)], 1)
 
     def height(self, T):
-        h = -1.0 * self.line - .35 * self.rivet
+        h = -.8 * self.line - .55 * self.rivet
         i = np.flatnonzero(T.cls == CODE['tyre'])
         h[i] += .25 * self.fine[i]
         i = np.flatnonzero(np.isin(T.cls, [CODE[n] for n in ('suit', 'vest', 'cushion', 'glove')]))
         h[i] += 2.2 * fbm(T.P[i] * 26, 2)
-        # oil-canning of the thin sheets between the frames
-        i = np.flatnonzero(T.skin | (T.cls == CODE['metal']))
-        h[i] += 5.0 * fbm(T.P[i] * 1.3 + 71, 2)
         return h
 
 
@@ -390,6 +403,23 @@ class Writer:
         os.replace(tmp, os.path.join(OUT, name))
 
 
+def proof(T, base, path, ppm=100):
+    """Left, right, top and bottom view of the painted aircraft, put together from the texels alone (no renderer)."""
+    c = srgb(base) * (.55 + .45 * T.ao)[:, None]
+    outer = np.isin(T.cls, [CODE[n] for n in ('skin', 'tank', 'metal', 'frame', 'dark', 'nozzle', 'pod', 'black', 'white', 'tyre', 'strut')])
+    views = []
+    for n, d, u, v, box in ((-T.ny, -T.y, T.s, -T.z, (-.7, 18.9, -5.1, -.3)), (T.ny, T.y, -T.s, -T.z, (-18.9, .7, -5.1, -.3)),
+                            (T.nz, T.z, T.s, -T.y, (-.7, 18.9, -6.0, 6.0)), (-T.nz, -T.z, T.s, T.y, (-.7, 18.9, -6.0, 6.0))):
+        i = np.flatnonzero(outer & (n > .02) & (u > box[0]) & (u < box[1]) & (v > box[2]) & (v < box[3]))
+        i = i[np.argsort(d[i])]
+        im = np.full((int((box[3] - box[2]) * ppm) + 1, int((box[1] - box[0]) * ppm) + 1, 3), .62, np.float32)
+        im[((v[i] - box[2]) * ppm).astype(int), ((u[i] - box[0]) * ppm).astype(int)] = c[i] * (.72 + .28 * n[i])[:, None]
+        views.append(im)
+    side, plan = np.concatenate(views[:2], 0), np.concatenate(views[2:], 0)
+    w = max(side.shape[1], plan.shape[1])
+    Image.fromarray((np.clip(np.concatenate([np.pad(x, ((0, 0), (0, w - x.shape[1]), (0, 0))) for x in (side, plan)], 0), 0, 1) * 255).astype(np.uint8)).save(path, quality=92)
+
+
 def livery(name):
     spec = importlib.util.spec_from_file_location('f4_livery_' + name, os.path.join(HERE, 'liveries', name + '.py'))
     m = importlib.util.module_from_spec(spec)
@@ -411,21 +441,36 @@ def main():
         col = L.paint(T) if n else greys(T)
         base = S.finish(T, col, getattr(L, 'WEAR', 1.0) if n else 1.0)
         suffix = f'_{n}' if n else ''
-        W.save(srgb(base), f'f4_color{suffix}.jpg', quality=95, subsampling=0)
+        if '--proof' in sys.argv:
+            proof(T, base, os.path.join(sys.argv[sys.argv.index('--proof') + 1], f'proof{suffix}.jpg'))
+            print(f'[f4 tex] proof of {n or "two greys"} {time.time() - t:.1f} s')
+            continue
+        W.save(srgb(base), f'f4_color{suffix}.jpg', None if n else 2048, quality=95, subsampling=0)      # the plain greys only show until a paint is loaded
         W.save(srgb(base * (.45 + .55 * T.ao)[:, None]), f'f4_color{suffix}_lod.jpg', 512 if n else 1024, quality=90)
         if n:
             sys.path.append(os.path.join(REPO, 'blender', 'common'))
             import brand
             brand.write_livery_index(os.path.join(A, 'liveries.json'), 'f4', n, {**L.META, 'url': f'f4_livery_{n}.glb'})
         print(f'[f4 tex] {n or "two greys"} {time.time() - t:.1f} s')
-    if names == [None]:
-        W.save(S.orm(T), 'f4_orm.png', 1024 if quick else 2048)
+    if names != [None] and '--proof' not in sys.argv:            # the menu shows the paints in the order of the file
+        idx = os.path.join(A, 'liveries.json')
+        have = json.load(open(idx, encoding='utf-8'))
+        with open(idx + '.new', 'w', encoding='utf-8') as f:
+            json.dump({k: have[k] for k in sorted(have, key=lambda k: ORDER.index(k) if k in ORDER else 99)}, f, ensure_ascii=False, indent=1)
+        os.replace(idx + '.new', idx)
+    if names == [None] and '--proof' not in sys.argv:
+        # steps of 3 % after a light smoothing: not visible, and even areas compress to almost nothing
+        im = ndimage.gaussian_filter(np.flipud(W.image(S.orm(T))), (1.6, 1.6, 0))
+        k = 1024 if quick else 1536
+        im = np.asarray(Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).resize((k, k), Image.Resampling.BOX), np.float32)
+        Image.fromarray(np.clip(np.round(im / 8) * 8, 12, 255).astype(np.uint8)).save(os.path.join(OUT, 'f4_orm.png'))
         h = ndimage.gaussian_filter(W.image(S.height(T)), .7)
         gy, gx = np.gradient(h)
         n = np.stack([-gx * .75, -gy * .75, np.ones_like(h)], -1)
         n /= np.linalg.norm(n, axis=-1, keepdims=True)
-        im = Image.fromarray((np.flipud(n * .5 + .5) * 255 + .5).astype(np.uint8))
-        im.save(os.path.join(OUT, 'f4_normal.png'))
+        q = np.round(np.flipud(n) * 127)
+        q[(np.abs(q[..., 0]) < 4) & (np.abs(q[..., 1]) < 4)] = (0, 0, 127)              # truly flat between the joints
+        Image.fromarray((q + 128).astype(np.uint8)).save(os.path.join(OUT, 'f4_normal.png'))
         print(f'[f4 tex] relief {time.time() - t:.1f} s')
 
 
