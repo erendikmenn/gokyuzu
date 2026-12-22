@@ -299,7 +299,7 @@ def modern_midrise(cv):
     """2000'ler konut sitesi: açık sıva, kiremit renkli kompozit/sıva aksan, antrasit doğrama, cam korkuluklu balkon."""
     W, H = cv.W, cv.H
     wall = plaster(cv, (232, 230, 224), tint=0.9, seed=81, streak=0.05)
-    accent = plaster(cv, (178, 104, 76), tint=0.25, seed=82, streak=0.04)
+    accent = plaster(cv, (150, 134, 120), tint=0.7, seed=82, streak=0.04)
     slab = M((236, 236, 232), tint=0.4, rough=0.6, noise=0.02)
     rgl = M((150, 190, 196), rough=0.05, alpha=0.32)
     fh = H / 2
@@ -322,7 +322,7 @@ def highrise_res(cv):
     """TOKİ tipi yüksek konut: boyalı sıva, sık pencere ızgarası, cam balkon (kapatılmış balkon), renk bandı."""
     W, H = cv.W, cv.H
     wall = plaster(cv, (234, 228, 214), seed=91, streak=0.08)
-    band = plaster(cv, (186, 122, 92), tint=0.25, seed=92, streak=0.05)
+    band = plaster(cv, (178, 158, 138), tint=0.85, seed=92, streak=0.05)   # (tinted per building: a fixed orange band read as one pink district from the air)
     fh = H / 2
     cv.fill(wall)
     for f in range(2):
@@ -871,7 +871,7 @@ def roof_shingle(cv):
 
 def roof_tile(cv):
     """Marsilya kiremidi: kırmızı-turuncu kenetli kiremit, saçağa paralel sıralar, eğim yönünde kanallar."""
-    col, h = _tile_courses(cv, 0.34, 0.222, (190, 88, 52), 311, alaturka=False, var=0.07)
+    col, h = _tile_courses(cv, 0.34, 0.222, (164, 97, 70), 311, alaturka=False, var=0.10)   # weathered, not new, tile
     dirt = 1 + 0.07 * cv.fbm(1.5, 312, 4)
     soot = np.clip(cv.fbm(0.5, 313, 3) - 0.8, 0, 1) * 0.3
     col = col * dirt[..., None] * (1 - soot[..., None])
