@@ -14,6 +14,8 @@ float sfCloudOpen(vec3 w) {   // the share of the sun's light that gets through
   vec2 uv = (w.xz + uCloudSun.xy * (${FLOOR.toFixed(1)} - w.y) - uCloudAt.xy) * uCloudAt.z, e = min(uv, 1.0 - uv);
   return mix(1.0, mix(uCloudSun.w, texture2D(uCloudShade, uv).r, smoothstep(0.0, 0.08, min(e.x, e.y))), uCloudAt.w);
 }
+/** The same for the sun's mirror image: a cloud that hides its disc leaves light all around (0.36 at least, cloud-volume.js), but no glint. */
+float sfCloudBeam(float open) { float b = clamp((open - 0.4) / 0.6, 0.0, 1.0); return b * b; }
 /** What comes from the sky, seen from under a cloud: grey. */
 vec3 sfUnderCloud(vec3 c, float open) { float k = uCloudOver * uCloudAt.w * (1.0 - smoothstep(0.4, 0.95, open)); return mix(c, vec3(dot(c, vec3(0.25, 0.5, 0.25))) * vec3(0.97, 1.0, 1.04), 0.85 * k); }
 `;
@@ -31,7 +33,7 @@ export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain
     if (!sh.fragmentShader.includes(SUN)) return;
     Object.assign(sh.uniforms, uniforms);
     sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vSfWorld;', 'varying vec3 vSfWorld;' + PARS + (rain ? WET : '') + (storm ? STORM_GLSL : '')).replaceAll(SUN, SUN + ' directLight.color *= sfCloudOpen( vSfWorld ) * uCloudSun.z;')
-      .replace(END, `{ float open = sfCloudOpen( vSfWorld ); radiance = sfUnderCloud( radiance, open ) * mix( 1.0, 0.75 + 0.25 * open, uCloudOver ); iblIrradiance = sfUnderCloud( iblIrradiance, open ); ${storm ? 'reflectedLight.directDiffuse += material.diffuseColor * stormLight( vSfWorld, 3.0e6) * 0.4;' : ''} }\n${END}`);
+      .replace(END, `{ float open = sfCloudOpen( vSfWorld ); reflectedLight.directSpecular *= sfCloudBeam( open ); radiance = sfUnderCloud( radiance, open ) * mix( 1.0, 0.75 + 0.25 * open, uCloudOver ); iblIrradiance = sfUnderCloud( iblIrradiance, open ); ${storm ? 'reflectedLight.directDiffuse += material.diffuseColor * stormLight( vSfWorld, 3.0e6) * 0.4;' : ''} }\n${END}`);
     // wet land: darker, and with a sheen of the grey sky at a low angle
     if (rain) sh.fragmentShader = sh.fragmentShader.replace(LAND, `${LAND}\n{ float wet = sfWetAt( vSfWorld.xz ) * sfLandA; material.diffuseColor *= 1.0 - 0.34 * wet; material.specularF90 = mix( material.specularF90, 0.55, wet ); material.roughness = mix( material.roughness, 0.42, wet ); }`);
   };
@@ -50,18 +52,21 @@ export function after(m, tag, change) {
 
 /** Layers of things that stand on the ground, and the stand-ins that compile their materials early (index.js). */
 const STANDING = ['airports', 'city', 'landmarks', 'sf-ships', 'prewarm'];
-const LIGHTS = '#include <lights_fragment_begin>', SUNLIGHT = 'getDirectionalLightInfo( directionalLight, directLight );';
+const LIGHTS = '#include <lights_fragment_begin>';
+/** three's lights, each sun with the shade of the place. The game's sun is a SunLight, which has a loop of its own there; plain directional lights have another. */
+const SHADED = ['getSunLightInfo( sunLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );'].reduce((t, sun) => t.replaceAll(sun, sun + ' directLight.color *= cloudOpen * uCloudSun.z;'), THREE.ShaderChunk.lights_fragment_begin);
 
 /** The ground's shade for the houses, trees, airports and ships on it. Returns look(): call it before a frame, for the materials that came in. */
 export function shadeStanding(scene, uniforms, { storm = false } = {}) {
-  const seen = new WeakSet(), chunk = THREE.ShaderChunk.lights_fragment_begin.replaceAll(SUNLIGHT, SUNLIGHT + ' directLight.color *= cloudOpen * uCloudSun.z;');
+  const seen = new WeakSet();
   const change = (sh) => {
     if (!sh.fragmentShader.includes(LIGHTS) || !sh.fragmentShader.includes('void main() {')) return;
     Object.assign(sh.uniforms, uniforms);
     if (!sh.fragmentShader.includes('float sfCloudOpen(')) sh.fragmentShader = sh.fragmentShader.replace('void main() {', PARS + 'void main() {');
     if (storm && !sh.fragmentShader.includes('vec3 stormLight(')) sh.fragmentShader = sh.fragmentShader.replace('void main() {', STORM_GLSL + 'void main() {');
-    sh.fragmentShader = sh.fragmentShader.replace(LIGHTS, `vec3 cloudAt = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition; float cloudOpen = sfCloudOpen( cloudAt );\n${chunk}`)
-      .replace(END, `#if defined( RE_IndirectSpecular )
+    sh.fragmentShader = sh.fragmentShader.replace(LIGHTS, `vec3 cloudAt = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition; float cloudOpen = sfCloudOpen( cloudAt );\n${SHADED}`)
+      .replace(END, `reflectedLight.directSpecular *= sfCloudBeam( cloudOpen );
+#if defined( RE_IndirectSpecular )
   radiance = sfUnderCloud( radiance, cloudOpen ) * mix( 1.0, 0.75 + 0.25 * cloudOpen, uCloudOver );
 #endif
 #if defined( RE_IndirectDiffuse )
@@ -70,7 +75,19 @@ export function shadeStanding(scene, uniforms, { storm = false } = {}) {
 ${storm ? 'reflectedLight.directDiffuse += diffuseColor.rgb * stormLight( cloudAt, 3.0e6 ) * 0.4;\n' : ''}${END}`);
   };
   const visit = (o) => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!seen.has(m)) { seen.add(m); if (m.lights || m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) after(m, 'shade', change); } };
+  const ring = scene.getObjectByName('sf-horizon-ring'); if (ring) visit(ring);   // (the land beyond the terrain's tiles)
+  const bank = scene.getObjectByName('sf-fogbank'); if (bank) shadeBank(bank.material, uniforms);
   return () => { for (const layer of scene.children) if (STANDING.includes(layer.name)) layer.traverse(visit); };
+}
+
+/** San Francisco's fog bank (environment-fogbank.js) lights itself with the sun of a clear day: under a cloud it is grey too. */
+function shadeBank(m, uniforms) {
+  after(m, 'shade', (sh) => {
+    const [head, body] = sh.fragmentShader.split('void main() {'); if (!body || !body.includes('uSunE') || !body.includes('vWorld')) return;
+    Object.assign(sh.uniforms, uniforms);
+    sh.fragmentShader = `${head}${PARS}void main() {
+        float bankOpen = sfCloudOpen(vWorld); vec3 bankSun = uSunE * bankOpen * bankOpen, bankSky = sfUnderCloud(uAmb, bankOpen) * mix(1.0, 0.3 + 0.7 * bankOpen, uCloudOver * uCloudAt.w);` + body.replaceAll('uSunE', 'bankSun').replaceAll('uAmb', 'bankSky');
+  });
 }
 
 /**
