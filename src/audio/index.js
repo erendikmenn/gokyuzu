@@ -84,7 +84,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     spoiler: 'spoiler', speedbrake: 'spoiler', reverser: 'reverser', bump: 'bump',
     touchdownLight: 'main', touchdownHeavy: 'main', noseTouch: 'nose',
     canopyUnlock: 'canopy', canopyLock: 'canopy', canopySeal: 'seal', click: 'lamp', crash: 'crash',
-    canopyStop: 'canopy', strut: 'strut', throttleGate: 'gate', slats: 'slats', chute: 'chute', chuteDrop: 'chute', refuelLatch: 'boom', refuelRelease: 'boom',
+    canopyStop: 'canopy', strut: 'strut', brakeLever: 'brakeLever', engineOut: 'flame', engineLight: 'flame', throttleGate: 'gate', slats: 'slats', chute: 'chute', chuteDrop: 'chute', refuelLatch: 'boom', refuelRelease: 'boom',
   };
   const warnOnce = (k, ...a) => { if (!warned.has(k)) { warned.add(k); console.warn('[audio]', ...a); } };
 
@@ -651,9 +651,14 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     // (the helicopter's doors are a switch in the flight model; its model slides them at this rate)
     s.canopy = slide && I.P && !I.teleport ? s.canopy + clamp(canopy - s.canopy, -slide * dt, slide * dt) : canopy;
     s.buffet = clamp(num(vis?.buffet));
-    const stab = num(vis?.stabilator);
-    s.stabMoving += ((Math.abs(stab - (I.stab ?? stab)) > 0.004 * dt ? 1 : 0) - s.stabMoving) * (1 - Math.exp(-dt / 0.15));
-    I.stab = stab;
+    if (I.visT !== I.stabT) {          // (the visual state is read some 30 times a second, not with every frame)
+      const stab = num(vis?.stabilator), passed = I.visT - I.stabT;
+      I.stabRuns = passed < 0.5 && Math.abs(stab - I.stab) > 0.004 * passed ? 1 : 0;
+      I.stab = stab;
+      I.stabT = I.visT;
+    }
+    s.stabMoving += ((I.stabRuns || 0) - s.stabMoving) * (1 - Math.exp(-dt / 0.15));
+    s.elevator = num(f.elevator);
     s.refuel += ((I.fuelFlow ? 1 : 0) - s.refuel) * (1 - Math.exp(-dt / 0.4));
     let rot = f.rotorRPM;
     if (rot == null && vis && vis.rotor) rot = vis.rotor.rpm;
@@ -907,7 +912,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const rel = I.profile.shots?.[key] || key;
     const v = opts.bus ? 1 : ENGINE_SHOT.test(key) ? vol.engine * vol.engine : vol.ambient * vol.ambient;
     if (opts.ext === 0 && !opts.bus && !I.s.cockpit) return;
-    playFile(I, rel, { em: opts.em || I.emitters.air, ...opts, gain: (opts.gain ?? 1) * v, effect: EFFECT[key] });
+    playFile(I, rel, { em: opts.em || I.emitters.air, ...opts, gain: (opts.gain ?? 1) * v, effect: opts.engine ? EFFECT[key] + opts.engine : EFFECT[key] });
   }
 
   // ------------------------------------------------------------------------------------------------ voices
@@ -1114,8 +1119,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       if (e.burning !== pe.burning && pe.burning !== undefined && e.n1 > 0.2 * I.idleN1) {
         // as loud as the flame that goes out; an airliner's engines are far from its cockpit
         const near = I.profile.category === 'airliner' ? 0.35 : 1, k = 0.12 + 0.88 * clamp(pe.pow || 0);
-        if (e.burning) shot(I, 'engineLight', { em, ext: 0.5, int: 0.35 * near });
-        else shot(I, 'engineOut', { em, ext: 0.8 * k, int: 0.6 * k * near });
+        if (e.burning) shot(I, 'engineLight', { em, ext: 0.5, int: 0.35 * near, engine: e.i + 1, delay: 0.11 * e.i });
+        else shot(I, 'engineOut', { em, ext: 0.8 * k, int: 0.6 * k * near, engine: e.i + 1, delay: 0.11 * e.i });
       }
     }
     updateContact(I, s, P, shot);
