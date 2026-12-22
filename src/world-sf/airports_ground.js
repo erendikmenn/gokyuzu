@@ -213,8 +213,8 @@ float rubberAmount(vec4 rw) {
   return clamp(env * (0.35 + 0.9 * streak), 0.0, 1.0) * uRubber;
 }`;
 
-function pavementMaterial({ name, map, tile, layer, rough, base, rubber = false, tint = 0xffffff, detailN, macroScale = 1 / 512 }) {
-  const mat = new THREE.MeshStandardMaterial({ name, map, color: tint, roughness: rough, metalness: 0 });
+function pavementMaterial({ name, map, tile, layer, rough, base, rubber = false, tint = 0xffffff, detailN, macroScale = 1 / 512, glow = 0 }) {
+  const mat = new THREE.MeshStandardMaterial({ name, map, color: tint, roughness: rough, metalness: 0, emissive: glow, emissiveIntensity: 0 });
   if (detailN) { mat.normalMap = detailN; mat.normalScale = new THREE.Vector2(0.12, 0.12); }
   const t = groundTextures();
   const uniforms = { tMacro: { value: t.macro }, tRubber: { value: t.rubber }, uMacroScale: { value: macroScale }, uRubber: { value: rubber ? 1 : 0 }, uBase: { value: base }, uSink: { value: 0 } };
@@ -307,7 +307,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
   const cr = Math.cos(gridRot), sr = Math.sin(gridRot);
   const MAT = {
     shoulder: () => pavementMaterial({ name: 'apt-shoulder', map: tex.shoulder, tile: 8, layer: 1, rough: 0.95, base, tint: 0xf2efe8 }),
-    road: () => pavementMaterial({ name: 'apt-shoulder', map: tex.asphaltTwy, tile: 8, layer: 1, rough: 0.92, base, tint: 0xc4c6ca }),   // (the shoulder's shader)
+    road: () => pavementMaterial({ name: 'apt-shoulder', map: tex.asphaltTwy, tile: 8, layer: 1, rough: 0.92, base, tint: 0xc4c6ca, glow: 0xffc27a }),   // (the shoulder's shader)
     apron: () => pavementMaterial({ name: 'apt-apron', map: tex.concrete, tile: 30.48, layer: 2, rough: 0.86, base, tint: mil ? 0xe8e8e2 : 0xffffff }),
     taxiway: () => pavementMaterial({ name: 'apt-taxiway', map: concrete('taxiway') ? tex.concrete : tex.asphaltTwy, tile: concrete('taxiway') ? 30.48 : 8, layer: 2, rough: 0.9, base }),
     pad: () => pavementMaterial({ name: 'apt-pad', map: tex.concrete, tile: 30.48, layer: 3, rough: 0.86, base, tint: 0xf4f2ec }),

@@ -98,6 +98,7 @@ export async function createAirports(ctx) {
     const checkpoint = streaming ? airportCheckpoint(frame) : null;
     const { group: ground } = await buildGround(meta, A, ctx, { gridRot, checkpoint });
     apt.ground = ground;
+    apt.road = ground.getObjectByName('apt-road')?.material;
     apt.root.add(ground);
     if (checkpoint) await checkpoint();
     const structs = buildStructures(meta, A, ctx);
@@ -338,6 +339,7 @@ export async function createAirports(ctx) {
         if (apt.buildings) apt.buildings.object.visible = d < R + 22000 * Q.lod;
         if (apt.buildings) updateBuildingLights(apt.buildings, day, d, _cam);
         if (apt.pools) apt.pools.userData.setNight(1 - day);
+        if (apt.road) apt.road.emissiveIntensity = (1 - day) * 0.012;   // the street lamps' glow, as on the roads of the photograph around it
         if (apt.signMat) apt.signMat.emissiveIntensity = (1 - day) * 0.9;
         if (apt.props) {
           // distance LOD: parked aircraft / vehicles are invisible specks beyond ~8 km

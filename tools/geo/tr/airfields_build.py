@@ -791,6 +791,15 @@ class Field:
             taken = sorted(near, key=lambda k: self.rng.random() * (60 + term.distance(Point(cars[k][0]))))[:want]
             for p, d in (cars[k] for k in taken):
                 ap.props.append(dict(t='family_car', x=round(p[0] - ap.origin[0], 2), z=round(p[1] - ap.origin[1], 2), h=round(heading(d), 1)))
+            masts = []
+            for lot in sorted(lots, key=term.distance) if self.lit else ():
+                x0, z0, x1, z1 = lot.bounds
+                n, m = max(1, round((x1 - x0) / 70)), max(1, round((z1 - z0) / 70))
+                spots = [(x0 + (x1 - x0) * (i + .5) / n, z0 + (z1 - z0) * (j + .5) / m) for i in range(n) for j in range(m)] if n * m > 1 else [lot.representative_point().coords[0]]
+                for q in spots:
+                    if len(masts) < 14 and lot.area > 500 and lot.contains(Point(q)) and all(math.dist(q, o) > 55 for o in masts) and solid.distance(Point(q)) > 4:
+                        masts.append(q)
+                        self.mast(ap, q)
 
     def fence(self, ap, boundary):
         ring = boundary if boundary is not None else unary_union([ap.paved.buffer(130, quad_segs=2)] + [Polygon(b['poly']).buffer(0) for b in ()])
