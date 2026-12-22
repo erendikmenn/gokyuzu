@@ -35,6 +35,27 @@ HEAD = ((-0.004, 0.020, 0.058, 0.030), (0.000, 0.029, 0.075, 0.008), (0.012, 0.0
         (0.230, 0.032, 0.026, -0.040), (0.234, 0.010, 0.000, -0.014))
 
 
+def curve(x, y):
+    """Smooth curve through the points that keeps their rises and falls (monotone cubic, Fritsch-Carlson)."""
+    x, y = np.array(x, float), np.array(y, float)
+    h, s = np.diff(x), np.diff(y) / np.diff(x)
+    m = np.r_[s[0], np.zeros(len(x) - 2), s[-1]]
+    for i in range(1, len(x) - 1):
+        if s[i - 1] * s[i] > 0:
+            a, b = 2 * h[i] + h[i - 1], h[i] + 2 * h[i - 1]
+            m[i] = (a + b) / (a / s[i - 1] + b / s[i])
+
+    def at(v):
+        v = min(max(v, x[0]), x[-1])
+        i = min(max(int(np.searchsorted(x, v)) - 1, 0), len(h) - 1)
+        u = (v - x[i]) / h[i]
+        return float(y[i] * (1 + 2 * u) * (1 - u) ** 2 + y[i + 1] * u * u * (3 - 2 * u) + h[i] * u * (1 - u) * (m[i] * (1 - u) - m[i + 1] * u))
+    return at
+
+
+WIDTH, DEPTH, AHEAD = (curve([r[0] for r in TRUNK], [r[k] for r in TRUNK]) for k in (1, 2, 3))
+
+
 def linear(h):
     c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     return (*(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c), 1.0)
@@ -70,8 +91,7 @@ class Body:
 
     def skin(self, h, x, off=0.0):
         """Point on the front of the trunk."""
-        T = np.array(TRUNK)
-        rx, ry, df = (np.interp(h, T[:, 0], T[:, k]) for k in (1, 2, 3))
+        rx, ry, df = WIDTH(h), DEPTH(h), AHEAD(h)
         front = lambda x: df + ry * max(1 - (abs(x) / rx) ** 2.6, 0.0) ** (1 / 2.6)
         d = front(x)
         if not off:
@@ -106,10 +126,9 @@ class Body:
         return self.add(o, colour)
 
     def trunk(self):
-        T = np.array(TRUNK)
-        levels = np.unique(np.r_[np.linspace(-.10, .40, 13), np.linspace(.42, .548, 9), T[:, 0]].round(4))
-        rows = [[np.interp(h, T[:, 0], T[:, k]) for k in range(4)] for h in levels]
-        a = np.linspace(0, 2 * math.pi, 40, endpoint=False)
+        levels = np.r_[np.linspace(-.10, .40, 13), np.linspace(.415, .548, 17)].round(4)
+        rows = [(h, WIDTH(h), DEPTH(h), AHEAD(h)) for h in levels]
+        a = np.linspace(0, 2 * math.pi, 56, endpoint=False)
         q = (np.abs(np.cos(a)) ** 2.6 + np.abs(np.sin(a)) ** 2.6) ** (-1 / 2.6)
         rings = [[self.at(h, rx * math.cos(t) * k, df + ry * math.sin(t) * k) for t, k in zip(a, q)] for h, rx, ry, df in rows]
         self.add(geo.grid_mesh('trunk', np.array(rings), closed=True, cap0=True), SUIT)
@@ -121,7 +140,8 @@ class Body:
         self.cloth([(h, -.014 - .012 * (.53 - h) / .36, h, .014 + .012 * (.53 - h) / .36) for h in hs[:-1]], TIE, .0062, .003, 4)
         self.add(geo.superellipsoid('knot', self.skin(.528, 0, .006), (.036, .020, .030), n=(3, 3), seg=(12, 8)), TIE)
         for s in (-1, 1):
-            outer = lambda h: min(w(h) + .012 + .036 * max(math.sin((h - .17) / .37 * math.pi * .86), 0), .70 * np.interp(h, T[:, 0], T[:, 1]))
+            wide = lambda h: w(h) + .012 + .036 * max(math.sin((h - .17) / .37 * math.pi * .86), 0)
+            outer = lambda h: -.004 * math.log(math.exp(-wide(h) / .004) + math.exp(-.70 * WIDTH(h) / .004))      # (the smaller one, rounded)
             self.cloth([(h, s * v(h) * .92, h, s * outer(h)) for h in hs[:-1]], SUIT, .0070, .005, 5)
         # heads of the sleeves: the upper arms turn inside them (their own caps are cut off in build)
         for s in (-1, 1):
@@ -134,16 +154,29 @@ class Body:
             self.add(geo.tube('seam', [tuple(p) for p in ring], .0016, n=4, caps=False), TIE)
         # collar
         c, n = self.at(.552, 0, .004), 25
-        ring = [c + X * (.066 * math.cos(t)) + FW * (.060 * math.sin(t)) - UP * .012 * max(math.sin(t), 0) for t in np.linspace(0, 2 * math.pi, n)]
+        ring = [c + X * (.066 * math.cos(t)) + FW * (.060 * math.sin(t)) - UP * .009 * max(math.sin(t), 0) for t in np.linspace(0, 2 * math.pi, n)]
         self.add(geo.tube('collar', [tuple(p) for p in ring], .0085, n=7, caps=False), SHIRT)
+        # collar of the jacket: from the top of one lapel round the neck to the other, folded over
+        rows = []
+        for t in np.radians(np.linspace(52, -232, 37)):
+            low = float(geo.smoothstep(-.1, .8, math.sin(t)))           # (the fold sinks towards the lapels)
+            rows.append([self.at(h - low * k, x * math.cos(t), .003 + y * math.sin(t)) for h, k, x, y in (
+                (.532, 0, .0745, .0670), (.552, .012, .0765, .0690), (.5555, .013, .0800, .0720), (.5530, .012, .0850, .0745), (.540, .005, .0970, .0765), (.5255, 0, .1070, .0765),
+                (.5225, 0, .1040, .0720))])
+        self.add(geo.grid_mesh('jacket collar', np.array(rows), closed=True, cap0=True, cap1=True), SUIT)
         # five-point harness: shoulder straps, lap belts, rotary buckle
         for s in (-1, 1):
             hh, xx = (.515, .48, .42, .34, .24, .155), (.070, .076, .084, .078, .056, .026)
-            fine = np.linspace(0, len(hh) - 1, 16)
-            r = [(np.interp(u, range(len(hh)), hh), s * np.interp(u, range(len(hh)), xx)) for u in fine]
+            side = curve(hh[::-1], xx[::-1])
+            r = [(h, s * side(h)) for h in np.linspace(hh[0], hh[-1], 22)]
             self.cloth([(h, x - .021, h, x + .021) for h, x in r], BELT, .0115, .003, 4)
-            top = self.skin(hh[0], s * xx[0], .0115)
-            self.ribbon([(p - X * .021, p + X * .021) for p in (self.at(.512, s * .070, -.088), self.at(.556, s * .074, -.045), self.at(.570, s * .078, .000), self.at(.566, s * .077, .040), self.at(.547, s * .074, .068), top)], BELT)
+            over = (self.at(.512, s * .070, -.088), self.at(.556, s * .074, -.045), self.at(.570, s * .078, .000), self.at(.566, s * .077, .040), self.at(.547, s * .074, .068))
+            edges = []
+            for d in (-.021, .021):                                   # (each edge runs into the corner of the strap in front)
+                way = [p + X * d for p in over] + [self.skin(hh[0], s * xx[0] + d, .0115)]
+                path = [curve(range(len(way)), [p[k] for p in way]) for k in range(3)]
+                edges.append([Vector([f(u) for f in path]) for u in np.linspace(0, len(way) - 1, 21)])
+            self.ribbon(list(zip(*edges)), BELT)
             self.cloth([(h - .021, s * x, h + .021, s * x) for h, x in ((.045, .172), (.052, .158), (.060, .140), (.070, .115), (.080, .090), (.088, .060), (.095, .030))], BELT, .0125, .003, 4)
         b = self.skin(.105, 0, .012)
         self.add(geo.cylinder('buckle', tuple(b), tuple(b + FW * .014), .030, .027, n=18), STEEL)
