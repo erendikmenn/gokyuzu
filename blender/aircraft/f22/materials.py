@@ -28,7 +28,7 @@ def atlas_objects():
         if ob.type != 'MESH':
             continue
         n = ob.name
-        if n == 'airframe' or n.startswith(('ctl_', 'gear_door_', 'nozzle_flap_')):
+        if n in ('airframe', 'canopy_sill') or n.startswith(('ctl_', 'gear_door_', 'nozzle_flap_')):
             out.append(ob)
     return out
 
@@ -236,7 +236,7 @@ def _bake_passes(objs, size=4096, ao_size=2048, ao_samples=32):
     assign(lambda _: m)
     run('nrm', img, 'EMIT', 1)
     # class id (per original material)
-    img = _bake_image('bk_cls', size // 2)
+    img = _bake_image('bk_cls', size)              # (at half size the edge of the lip paint came out as a saw blade)
     cls_mats = {}
     for mname, code in CLASS.items():
         mm, node = _emit_mat('bk_cls_' + mname, lambda nt, em, c=code: em.inputs['Color'].__setattr__(

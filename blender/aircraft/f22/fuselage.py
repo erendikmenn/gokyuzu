@@ -18,7 +18,7 @@ from geom import Y, lerp, smoothstep
 import oml as O
 
 M_SKIN, M_DARK, M_HOT, M_BAY, M_DUCT = 0, 1, 2, 3, 4
-NAC = 9                                  # marks the nacelle faces while the body is assembled
+NAC, UP = 9, 10                         # mark the nacelle faces and the upper skin while the body is assembled
 
 
 def _grid(bm, rows, mirror=False, mat=M_SKIN, closed_v=False):
@@ -83,7 +83,7 @@ def build_fuselage():
     na_in = na[:int(np.argmax((Y(0) - na[:, ji:, 1]).min(axis=1) >= O.S_NAC_MERGE)) + 1, ji:]
     na = na[:, :ji + 1]
     for mir in (False, True):
-        _grid(bm, up, mir)
+        _grid(bm, up, mir, mat=UP)
         _grid(bm, lo, not mir)
         _grid(bm, na, not mir, mat=NAC)
         _grid(bm, na_in, not mir, mat=NAC)
@@ -99,7 +99,13 @@ def build_fuselage():
     _orient(bm, nac_ref, nac)
     for f in nac:
         f.material_index = M_SKIN
-    nac = set(nac)
+    # The upper skin faces away from a point below the crown, also where it steps out over the diverter gap at the lip: by
+    # its height alone that strip was taken for the gap's roof and turned down, and the sky showed through.
+    top = [f for f in bm.faces if f.material_index == UP]
+    _orient(bm, lambda c: Vector((c.x, 0, c.z - (O.z_chine(min(max(Y(0) - c.y, 0.0), O.S_END)) - 0.35))), top)
+    for f in top:
+        f.material_index = M_SKIN
+    done = set(nac) | set(top)
 
     def ref(c):
         s = Y(0) - c.y
@@ -110,9 +116,6 @@ def build_fuselage():
         xf, zf = O.x_ch_fore(sc), O.z_ch_fore(sc)
         if O.S_TI - 0.35 < s < 7.6 and abs(z - zf) < 0.012 and xf - 0.004 < ax < xf + O.GAP + 0.004:
             return Vector((0, 0, -1))
-        if z >= zc - 0.004 and (ax < xc + 0.004):
-            # upper skin: away from a point below the crown
-            return Vector((c.x, 0, z - (zc - 0.35)))
         if s > O.S_TO - 0.1 and ax > O.nac_inner_top(sc)[0] - 0.02 and s > O.S_TI:
             # nacelle U: away from its core
             ti = O.nac_inner_top(sc)
@@ -123,7 +126,7 @@ def build_fuselage():
         # forebody lower: away from the forebody core
         zb = O.z_bot_fore(sc)
         return Vector((c.x, 0, z - 0.5 * (zf + zb) - 0.1))
-    _orient(bm, ref, [f for f in bm.faces if f not in nac])
+    _orient(bm, ref, [f for f in bm.faces if f not in done])
     return bm, st
 
 
@@ -164,7 +167,7 @@ def cut_skin_in_ducts(bm, ducts):
 
 def build_ducts(stations):
     """Intake ducts (S-shaped, lip loop -> engine face) + engine faces (dark). Faces point into the duct."""
-    bm = bmesh.new()
+    bm, lip = bmesh.new(), bmesh.new()
     loop = lip_loop(stations)
     # Subdivide each lip segment separately so all four caret corners survive.
     edges = []
@@ -180,9 +183,13 @@ def build_ducts(stations):
     ang = np.arctan2(ring0[:, 2] - cen[2], ring0[:, 0] - cen[0])
     ring_e = np.stack([ef_c[0] + R * np.cos(ang), np.full(n, ef_c[1]), ef_c[2] + R * np.sin(ang)], 1)
     rows = [ring0]
-    for inset, depth in ((0.010, 0.002), (0.021, 0.012), (0.030, 0.035), (0.045, 0.095)):
+    # The lip is a flat band about 6 cm wide; its outer edge keeps the four corners, the opening inside it has round ones
+    # (renders/ref/f22/front_close.jpg).
+    for inset, depth, soft in ((0.028, 0.002, 1), (0.056, 0.008, 3), (0.072, 0.030, 5), (0.084, 0.095, 7)):
         lip_in = ring0 + (cen - ring0) * inset
-        lip_in[:, 1] = ring0[:, 1] - depth
+        for _ in range(soft):
+            lip_in = 0.5 * lip_in + 0.25 * (np.roll(lip_in, 1, axis=0) + np.roll(lip_in, -1, axis=0))
+        lip_in[:, 1] -= depth
         rows.append(lip_in)
     steps = 18
     for k in range(1, steps + 1):
@@ -201,11 +208,14 @@ def build_ducts(stations):
         A = D.copy()
         if mir:
             A[..., 0] *= -1
-        G.bm_grid(bm, A[:4], closed_v=True, flip=mir, mat=M_SKIN)
+        G.bm_grid(lip, A[:4], closed_v=True, flip=mir, mat=M_SKIN)
         G.bm_grid(bm, A[3:], closed_v=True, flip=mir, mat=M_DUCT)
         ec = A[-1].mean(axis=0)
         G.bm_fan(bm, ec, list(A[-1]) + [A[-1][0]], mat=M_DARK)
+    # The lip stays unwelded from the duct: unwrapped as one piece, the band lay on top of the wall behind it in the atlas.
     G.weld(bm, 1e-5)
+    G.weld(lip, 1e-5)
+    G.join_bm(bm, lip)
 
     def ref(c):
         s = Y(0) - c.y
@@ -213,7 +223,12 @@ def build_ducts(stations):
         t = min(1.0, max(0.0, (s - 5.4) / (10.3 - 5.4)))
         ax = cen + (ef_c - cen) * t
         return Vector((sgn * ax[0] - c.x, 0, ax[2] - c.z))
-    _orient(bm, ref, [f for f in bm.faces if f.material_index != M_DARK])
+
+    def ahead(c):
+        # the lip's flat band faces forward; it is raked, so the duct's axis alone turned the outer and lower edges inside out
+        return ref(c).normalized() * 0.5 + Vector((0, 1, 0))
+    _orient(bm, ref, [f for f in bm.faces if f.material_index == M_DUCT])
+    _orient(bm, ahead, [f for f in bm.faces if f.material_index == M_SKIN])
     for f in bm.faces:
         if f.material_index == M_DARK:
             f.normal_update()

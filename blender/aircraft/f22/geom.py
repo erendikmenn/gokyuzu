@@ -153,6 +153,13 @@ def cosine_space(a, b, n, bias=1.0):
 # ----------------------------------------------------------------------------------------------
 # bmesh construction
 # ----------------------------------------------------------------------------------------------
+def added(bm, fn):
+    """The faces fn() adds to bm. Not "the last ones": deleting (weld, bevel) frees slots, and new faces fill them anywhere."""
+    old = set(bm.faces)
+    fn()
+    return [f for f in bm.faces if f not in old]
+
+
 def bm_grid(bm, G, closed_u=False, closed_v=False, flip=False, drop_degenerate=True, mat=0):
     """Add a quad grid G (nu, nv, 3) to bm. Returns 2-D list of BMVerts."""
     nu, nv = G.shape[0], G.shape[1]

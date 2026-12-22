@@ -60,7 +60,7 @@ def build_skin_details():
             G.bm_fan(bm, shoulder(x, station, 0.028), rim + [rim[0]])
         c = Vector((sign * 1.58, Y(A.BOOM_S1 - 0.085), 0))
         aft = Vector((0, -1, 0))
-        G.bm_cylinder(bm, c - aft * 0.025, c + aft * 0.023, 0.034, 0.026, seg=16, mat=2)
+        G.bm_cylinder(bm, c - aft * 0.025, c + aft * 0.070, 0.030, 0.024, seg=16)
     for f in bm.faces:
         f.normal_update()
         c = f.calc_center_median()
@@ -75,11 +75,12 @@ def _strip(bm, pts, normal, width, up=None, mat=0):
         a = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]
         side = n.cross(a).normalized() if up is None else Vector(up).normalized()
         rows.append([tuple(p - side * width / 2), tuple(p + side * width / 2)])
-    n0 = len(bm.faces)
-    # Each phosphor panel ends just short of the next one at its insulating seam.
-    for a, b in zip(np.array(rows[:-1]), np.array(rows[1:])):
-        G.bm_grid(bm, np.array([a * .98 + b * .02, b * .98 + a * .02]), mat=mat)
-    for f in list(bm.faces)[n0:]:
+
+    def panels():
+        # Each phosphor panel ends just short of the next one at its insulating seam.
+        for a, b in zip(np.array(rows[:-1]), np.array(rows[1:])):
+            G.bm_grid(bm, np.array([a * .98 + b * .02, b * .98 + a * .02]), mat=mat)
+    for f in G.added(bm, panels):
         f.normal_update()
         if f.normal.dot(n) < 0:
             f.normal_flip()
@@ -128,7 +129,7 @@ def build_lenses():
             axis = Vector((math.copysign(1, x), 0, 0))
         prof = [(0.0, 0.022), (0.018, 0.019), (0.030, 0.011), (0.036, 0.0)]
         if name == 'light_tail':
-            prof = [(0, .054), (.012, .054), (.016, .048), (.029, .046), (.041, .035), (.047, .018), (.048, 0)]
+            prof = [(0, .020), (.012, .020), (.016, .017), (.021, .009), (.022, 0)]         # flush in the end of the boom
         G.bm_revolve(bm, [(r, h - 0.008) for (r, h) in prof], c, axis, seg=16 if name == 'light_tail' else 12, mat=mat)
         centers.append(c)
     G.weld(bm, 1e-6)

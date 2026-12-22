@@ -277,6 +277,8 @@ def make_all(out):
         T.poly(m(sawbox(1.20, 2.10, 12.5, 14.6, 2, 0.1)), tone=tone())
         # aft deck sawtooth edge (ahead of the nozzle flaps)
         T.line(m(saw((0.02, 15.52), (1.25, 15.52), 3, 0.30, -1)), 0.004, 0.02)
+        T.shade_poly(m(saw((0.23, 15.60), (1.17, 15.60), 2, 0.26, -1) + [(1.17, 15.95), (0.70, 15.78), (0.23, 15.95)]), 96)
+        T.line(m(saw((0.23, 15.60), (1.17, 15.60), 2, 0.26, -1)), 0.008, 0.02)
         T.poly(m(sawbox(0.25, 1.20, 14.05, 14.95, 2, 0.08)), tone=tone())
         for xa, xb, sa, sb in ((0.18, 0.72, 11.4, 12.35), (0.80, 1.05, 11.50, 12.62),
                                (1.34, 1.95, 12.75, 13.52), (0.39, 0.94, 13.16, 13.66),
@@ -307,7 +309,7 @@ def make_all(out):
         T.line(m([wpt(2.34, 0.058), wpt(O.X_TIP, SF.v_lef(O.X_TIP))]), 0.004, 0.014)
         T.line(m([wpt(2.36, SF.v_hinge(2.36)), wpt(O.X_TIP, SF.v_hinge(O.X_TIP))]), 0.004, 0.014)
         # leading-edge RAM band (lighter)
-        T.shade_line(m([(O.X_ROOT, O.w_le(O.X_ROOT) + 0.15), (O.X_TIP, O.w_le(O.X_TIP) + 0.15)]), 213, 0.24)
+        T.shade_line(m([(O.X_ROOT, O.w_le(O.X_ROOT) + 0.15), (O.X_TIP, O.w_le(O.X_TIP) + 0.15)]), 176, 0.30)
         T.shade_line(m([(O.X_TIP - 0.05, O.w_le(O.X_TIP)), (O.X_TIP - 0.05, O.W_TIP_TE)]), 160, 0.08)
         # stabilator: LE band, root doubler, pivot panel
         T.shade_line(m([(SF.STAB_X0, SF.stab_le(SF.STAB_X0) + 0.07), (SF.STAB_X1, SF.stab_le(SF.STAB_X1) + 0.07)]), 168, 0.14)
@@ -321,6 +323,20 @@ def make_all(out):
     T.poly(sawbox(-0.24, 0.24, 8.4, 9.3, 2, 0.07), tone=tone())
     T.poly(sawbox(-0.22, 0.22, 6.2, 6.9, 1, 0.06), tone=tone())
     T.line([(0.0, 11.0), (0.0, 15.4)], 0.003, 0.01)
+    # stabilators: a darker field inside a wide pale border (ref/rear_top_477.jpg, ref/under_ab_vertical.jpg)
+    try:
+        from shapely.geometry import Polygon as Poly
+    except ImportError:
+        Poly = None
+    xs = np.linspace(SF.STAB_X0, SF.STAB_X1, 24)
+    plan = [(x, SF.stab_le(x)) for x in xs] + [(x, SF.stab_te(x)) for x in xs[::-1]]
+    if Poly is not None:
+        field = list(Poly(plan).buffer(-0.27, join_style=2).exterior.coords)
+        for V in (T, B):
+            for sign in (1, -1):
+                V.shade_poly([(sign * a, b) for a, b in plan], 158)
+                V.shade_poly([(sign * a, b) for a, b in field], 112)
+                V.line([(sign * a, b) for a, b in field], 0.004, 0.010, 190)
     # antennas / lights on the spine
     T.fill_poly([(-0.06, 11.9), (0.06, 11.9), (0.0, 11.75)], (34, 36, 38, 230))
     T.fill_poly([(-0.05, 12.3), (0.05, 12.3), (0.07, 12.55), (0.0, 12.7), (-0.07, 12.55)], (34, 36, 38, 230))
@@ -339,12 +355,26 @@ def make_all(out):
         B.poly(m(sawbox(0.30, 0.62, 2.6, 3.5, 1, 0.07)), tone=tone(), tape_w=fore_tape)
         # nose gear doors (outline tape, matches the geometric cut)
         B.poly(m(sawbox(0.0, 0.235, 3.72, 5.82, 1, 0.11)), tape_w=0.018)
-        # main weapons bay: two doors per side, sawtooth fore / aft
-        B.poly(m(sawbox(0.02, 0.46, 6.55, 10.9, 2, 0.13)), tone=tone())
-        B.poly(m(sawbox(0.48, 0.93, 6.55, 10.9, 2, 0.13)), tone=tone())
-        B.shade_poly(m(sawbox(0.02, 0.93, 6.55, 10.9, 4, 0.13)), 146)
+        # main weapons bay: a closed outline (small teeth in front, one large tooth per side behind), two long doors per
+        # side with a stiffening crease each (ref/under_ab_vertical.jpg)
+        front, back = saw((0.0, 6.55), (0.94, 6.55), 4, 0.11, -1), saw((0.94, 10.86), (0.0, 10.86), 1, 0.30, -1)
+        B.poly(m(front + back), tone=tone(), tape_w=0.022, groove_w=0.012)
+        B.shade_poly(m(front + back), 150)
+        for x, w in ((0.0, 0.012), (0.47, 0.012), (0.24, 0.005), (0.71, 0.005)):
+            f = 10.86 - 0.30 * (1 - abs(x - 0.47) / 0.47)
+            B.line(m([(x, 6.52), (x, f)]), w, 0.02 if w > 0.01 else 0.0, 255 if w > 0.01 else 150)
         # main gear doors (outline tape)
         B.poly(m(sawbox(1.75, 2.90, 10.30, 11.88, 2, 0.14)), tape_w=0.018)
+        # the gear door is a paler plate in the wing root
+        B.shade_poly(m(sawbox(1.75, 2.90, 10.30, 11.88, 2, 0.14)), 160)
+        # soot and oil under the engines, vents of the environmental control system (dark lozenges)
+        for k in range(24):
+            sa = 11.0 + k * 4.55 / 24
+            B.shade_poly(m([(0, sa), (1.22, sa), (1.22, sa + 0.20), (0, sa + 0.20)]), 128 - 34 * min(1.0, (k + 1) / 7))
+        for x, sv, r in ((0.40, 11.42, 0.15), (0.33, 11.98, 0.10), (0.74, 11.92, 0.09)):
+            c = [(x - r, sv), (x, sv - r), (x + r, sv), (x, sv + r)]
+            B.fill_poly(m(c), (30, 31, 34, 240))
+            B.poly(m(c), tape_w=0.016)
         # aft belly: engine bays, arresting hook
         B.poly(m(sawbox(0.10, 0.62, 11.3, 13.4, 2, 0.1)), tone=tone())
         B.poly(m(sawbox(0.66, 1.30, 11.9, 14.0, 2, 0.1)), tone=tone())
