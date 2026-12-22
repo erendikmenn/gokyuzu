@@ -170,12 +170,18 @@ class Texels:
                 i = np.flatnonzero(m)
                 u, v = ((self.y[i] - cy) if plane == 'top' else (cy - self.y[i])) / width + .5, (self.s[i] - centre[0]) / h + .5
             if len(i):
-                self._blend(col, a, i, u, v, alpha)
+                # the picture is finer than the atlas: average it down to the texel size first
+                k = .42 * a.shape[1] / width / min(max(math.sqrt(len(i) / (width * h)), 110), 300)
+                b = a
+                if k > .6:
+                    b = np.dstack([a[..., :3] * a[..., 3:], a[..., 3]])
+                    b = np.dstack([ndimage.gaussian_filter(b[..., c], k, mode='constant', truncate=3) for c in range(4)])
+                    b[..., :3] /= np.maximum(b[..., 3:], 1e-4)
+                self._blend(col, b, i, u, v, alpha)
         return col
 
     def _blend(self, col, a, i, u, v, alpha):
         H, W = a.shape[:2]
-        # the picture is finer than the atlas: average it down to the texel size first
         X, Y = np.clip(u * W - .5, 0, W - 1.001), np.clip(v * H - .5, 0, H - 1.001)
         x, y = X.astype(np.int32), Y.astype(np.int32)
         fx, fy = (X - x)[:, None].astype(np.float32), (Y - y)[:, None].astype(np.float32)
@@ -272,6 +278,16 @@ class Surface:
         # engine heat on the skin over and behind the nozzles
         burn = T.fus * s01(12.6, 14.6, s) * s01(2.35, 1.75, z) + .55 * T.fus * s01(1.95, 1.60, z) * s01(12.0, 13.6, s)
         self.burn = np.clip(burn * (.55 + .8 * flow), 0, 1)
+        # sheets that wear no paint on any of the aircraft (77-0296, 77-0288, 77-0303): the stepped heat shield over each nozzle,
+        # the lip round the nozzle and the tail cone behind the fin
+        flat = T.fus & T.skin & (np.abs(ny) > .15)
+        e = lambda v, a: s01(-.003, .003, v - a)
+        shield = e(s, 14.77) * e(z, np.interp(s, [14.77, 16.4], [2.38, 2.405])) * e(np.interp(s, [14.77, 15.84, 16.40, 16.67], [2.52, 2.715, 2.82, 2.84]), z) * (s < 16.67)
+        lip = e(s, 14.11) * e(14.77, s) * e(2.375, z)
+        cone = e(s, 16.67) * T.fus * T.skin * ~T.on('fin_fittings', 'chute_door')           # the mast and the parachute door are painted
+        self.shield, self.lip, self.cone = shield * flat, lip * flat, cone
+        self.bare = np.maximum(np.maximum(self.shield, self.lip), cone)
+        self.dirt *= 1 - .6 * self.bare
         self.gun = T.on('gun_fairing', 'gear_door_nose_fwd') * s01(3.6, 1.0, s) * s01(.35, .7, flow) * s01(.3, -.5, nz) * .55
         self.flow, self.fine, self.run = flow, fine, run
 
@@ -304,19 +320,45 @@ class Surface:
         # bare rear end: single sheets of different tone, straw and blue temper colours, soot behind the nozzles
         m = T.cls == CODE['metal']
         inner = T.stab & T.skin & (ay < 1.31)
+        i = np.flatnonzero(self.bare > 0)
+        c = np.empty((len(i), 3), np.float32)
+        pale, warm, cone = lin(hexc('#b3a898')), lin(hexc('#7d6f60')), lin(hexc('#918d87'))
+        q = s01(14.9, 16.2, s[i] + .25 * (self.flow[i] - .5))[:, None]
+        c[:] = pale * (1 - q) + warm * q
+        k = self.cone[i][:, None]
+        c = c * (1 - k) + cone * (1 - .22 * s01(17.3, 17.9, s[i]))[:, None] * k
+        door = (np.abs(s[i] - 17.02) < .31) & (np.abs(z[i] - 2.89) < .125) & (np.abs(T.ny[i]) > .4)
+        c = np.where((door & (T.y[i] > 0))[:, None], lin(hexc('#69737c')), np.where(door[:, None], c * .82, c))
+        seal = (np.abs(s[i] - 17.35) < .012) & (z[i] > 2.88)
+        c = np.where(seal[:, None], lin(hexc('#8d9a5a')), c)
+        c *= (1 + .38 * self.mott[i] + .30 * self.fine[i] - .20 * s01(.5, .8, self.run[i]))[:, None]
+        c *= (1 - .50 * self.line[i] - .30 * self.rivet[i])[:, None]
+        soot = s01(15.4, 16.6, s[i]) * s01(2.75, 2.42, z[i]) * (1 - self.cone[i])
+        c = c * (1 - .7 * soot[:, None]) + lin(hexc('#2a221c')) * .7 * soot[:, None]
+        k = self.bare[i][:, None]
+        base[i] = base[i] * (1 - k) + c * k
         i = np.flatnonzero((m & T.fus) | inner)
         sheet = np.floor(s[i] / .46) * 7.1 + np.floor((z[i] + ay[i] * .8) / .33) * 3.7
         tone = (np.sin(sheet * 12.9898) * 43758.5453) % 1
         c = lin(np.stack([.52 + .10 * tone, .485 + .10 * tone, .44 + .11 * tone], 1).astype(np.float32))
         fl = self.flow[i]
         heat = np.clip(s01(2.75, 1.7, z[i]) * s01(13.0, 14.4, s[i]) * s01(18.4, 15.5, s[i]) * (.5 + .9 * fl), 0, 1)
+        heat = np.where(inner[i] & (T.nz[i] > 0), .22 * heat, heat)                     # the upper side stays grey metal
         c = c * (1 - .75 * heat[:, None]) + lin(hexc('#3a2b22')) * .75 * heat[:, None]
         blue = s01(.35, .55, heat) * s01(.85, .6, heat) * s01(.45, .62, self.fine[i] + .5)
         c = c * (1 + blue[:, None] * np.array([-.22, -.05, .22], np.float32))
         c *= (1 - .55 * self.line[i] - .25 * self.rivet[i] - .35 * s01(.55, .8, fl) * heat)[:, None] * (1 + .3 * self.mott[i])[:, None]
         k = inner[i][:, None] * s01(17.75, 18.0, s[i])[:, None] * s01(1.31, .5, ay[i])[:, None]
+        k = k * np.where(T.nz[i] > 0, .35, 1)[:, None]
         c = c * (1 - .5 * k) + lin(hexc('#33241b')) * .5 * k
+        up = (inner[i] & (T.nz[i] > 0))[:, None]                                       # grey-brown, hardly paler than the paint beside it
+        c = np.where(up, c * .30 + lin(hexc('#76726e')) * .58, c)
         base[i] = c
+        # leading edge of the stabilator: bright bare sheet over the whole span
+        w = (T.stab & T.skin) * s01(.034, .020, (s - G.stab_le(ay)) / np.maximum(G.stab_te(ay) - G.stab_le(ay), .5))
+        self.edge = w
+        w = w[:, None] * .9
+        base[:] = base * (1 - w) + lin(hexc('#b9b6b0')) * (1 + .4 * self.mott)[:, None] * w
         self.inner = inner
         # feathers: blue-grey at the hinge, brown further aft, black streaks, a bright worn ridge
         i = np.flatnonzero(T.on('petal'))
@@ -324,7 +366,7 @@ class Surface:
         d = np.stack([s[i], T.y[i], z[i]], 1) - c0[0]
         x = np.clip((d @ c0[1] + .62) / .62, 0, 1)
         a = np.arctan2(d @ c0[2], d[:, 1])
-        c = lin(hexc('#575250'))[None] * (1 - x[:, None]) + lin(hexc('#3b312b'))[None] * x[:, None]
+        c = lin(hexc('#8b8279'))[None] * (1 - x[:, None]) + lin(hexc('#6e5f52'))[None] * x[:, None]
         st = .5 + .5 * np.sin(a * 190 + 3 * np.sin(x * 9))
         c = c * (1 - .35 * (st * s01(.2, .9, x))[:, None])
         temper = np.exp(-((x - .30) / .10) ** 2)
@@ -363,11 +405,17 @@ class Surface:
             rough[i], metal[i] = r + .25 * q * self.fine[i] + .3 * q * self.mott[i], m
         i = self.inner | ((T.cls == CODE['metal']) & T.fus)
         rough[i], metal[i] = np.clip(.38 + .35 * self.burn + .25 * self.fine, .2, .8)[i], np.clip(.92 - .5 * self.burn, .3, 1)[i]
+        i = T.on('petal') & (T.cls == CODE['nozzle'])            # scaled steel, paler in the sun than it is shiny (77-0286)
+        rough[i], metal[i] = (.50 + .25 * self.fine)[i], .45
+        i = self.inner & (T.nz > 0)                              # stabilator, upper side: dull grey sheet, not a mirror for the ground
+        rough[i], metal[i] = (.50 + .25 * self.fine)[i], .22
+        w = np.maximum(self.bare, self.edge)
+        rough, metal = rough * (1 - w) + (.46 + .2 * self.fine + .25 * self.mott) * w, metal * (1 - w) + .55 * w
         occ = np.clip(T.ao ** .85 * (1 - .22 * self.line), .08, 1)
         return np.stack([occ, np.clip(rough, .05, 1), np.clip(metal, 0, 1)], 1)
 
     def height(self, T):
-        h = -.8 * self.line - .55 * self.rivet
+        h = -.62 * self.line - .34 * self.rivet * (1 - .5 * self.bare)      # flush rivets: more colour than relief
         i = np.flatnonzero(T.cls == CODE['tyre'])
         h[i] += .25 * self.fine[i]
         i = np.flatnonzero(np.isin(T.cls, [CODE[n] for n in ('suit', 'vest', 'cushion', 'glove')]))
