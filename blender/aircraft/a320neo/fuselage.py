@@ -126,6 +126,33 @@ def window_patch(name, outline, col, mat, lift, rings=(1.0, 0.62, 0.3)):
     return face_outward(geo.mesh_object(name, np.vstack(P), faces, col=col, mat=mat, loop_uvs=np.zeros((n, 2))))
 
 
+def cabin_glow(col):
+    """The lit cabin behind the windows at night: the open part of every pane, a little above the painted one. Each has its own
+    brightness (reading lights, screens), the lower edge is darker. Drawn by night only (src/aircraft/a320neo/model.js)."""
+    rnd = np.random.default_rng(7)
+    V, F, C = [], [], []
+    for (s, side), shut in LY.BLINDS.items():
+        if shut > 0.9:
+            continue
+        h = (LY.WIN_H - 0.05) * (1 - shut)
+        z = LY.WIN_Z - (LY.WIN_H - 0.05) / 2 + h / 2
+        t = np.linspace(0, 2 * math.pi, 12, endpoint=False) + math.pi / 12
+        c, k = np.cos(t), np.sin(t)
+        r = (np.abs(c) ** 3 + np.abs(k) ** 3) ** (-1 / 3)
+        out = np.array([(s + (LY.WIN_W / 2 - 0.022) * a, LY.theta_at(s, z + h / 2 * b, side)) for a, b in zip(c * r, k * r)])
+        P = np.vstack([skin_at(out, 0.004), skin_at(out.mean(0)[None], 0.004)])
+        level = float(rnd.choice([0.45, 0.7, 0.85, 1.0]))
+        n = len(V)
+        V.extend(P)
+        F.extend((n + i, n + (i + 1) % 12, n + 12) for i in range(12))
+        C.extend([level * (0.72 + 0.28 * b) for b in np.r_[k * r, 0]])
+    o = face_outward(geo.mesh_object('cabin_glow', np.array(V), F, col=col, mat=geo.principled('cabin_glow', color=(1, 1, 1), vc=True),
+                                     loop_uvs=np.zeros((3 * len(F), 2))))
+    lay = o.data.color_attributes.new('Color', 'BYTE_COLOR', 'POINT')
+    lay.data.foreach_set('color', np.repeat(np.array(C, np.float32), 4) * np.tile((1.0, 0.80, 0.52, 0.0), len(C)) + np.tile((0.0, 0.0, 0.0, 1.0), len(C)))
+    return o
+
+
 PANE_DEPTH = 0.014         # glass behind the skin
 
 

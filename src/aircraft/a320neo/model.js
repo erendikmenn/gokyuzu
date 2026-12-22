@@ -107,6 +107,42 @@ function deckLighting(nodes, interior) {
   };
 }
 
+/**
+ * The logo lights: two lamps in the tailplane that shine across onto the fin and the rudder. Drawn as the paint once more, brightened
+ * where the lamps reach, just above the surface: no light source, whose cost every material would carry, and nothing at all by day.
+ */
+export function logoGlow(part, lamps) {
+  const g = part.geometry, P = g.attributes.position, NN = g.attributes.normal;
+  const at = new Float32Array(P.count * 3), light = new Float32Array(P.count * 3);
+  const p = new THREE.Vector3(), n = new THREE.Vector3(), way = new THREE.Vector3(), aim = new THREE.Vector3();
+  const turn = new THREE.Matrix3().getNormalMatrix(part.matrixWorld);
+  for (let i = 0; i < P.count; i++) {
+    p.fromBufferAttribute(P, i); n.fromBufferAttribute(NN, i);
+    at.set([p.x + n.x * 0.004, p.y + n.y * 0.004, p.z + n.z * 0.004], i * 3);
+    p.applyMatrix4(part.matrixWorld); n.applyMatrix3(turn).normalize();
+    let e = 0;
+    for (const lamp of lamps) {
+      way.subVectors(p, lamp); const d = way.length(); way.divideScalar(d);
+      aim.set(-lamp.x, 2.6, -0.8).normalize();                   // (at the lower half of the fin)
+      e += Math.max(0, -n.dot(way)) * Math.max(0, way.dot(aim)) ** 5 * 9 / (d * d);
+    }
+    e = Math.min(0.8, e);
+    light.set([e, e * 0.93, e * 0.80], i * 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(light, 3));
+  if (g.attributes.uv) geometry.setAttribute('uv', g.attributes.uv);
+  geometry.setIndex(g.index);
+  const material = new THREE.MeshBasicMaterial({ name: 'logo_glow', map: part.material.map || null, vertexColors: true,
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+  const o = new THREE.Mesh(geometry, material);
+  o.name = part.name + '_logo';
+  o.position.copy(part.position); o.quaternion.copy(part.quaternion); o.scale.copy(part.scale);
+  o.visible = false;
+  return o;
+}
+
 export function createRig(gltfScene) {
   const object = new THREE.Group();
   object.name = 'a320neo_rig';
@@ -115,6 +151,18 @@ export function createRig(gltfScene) {
   const byName = new Map();
   gltfScene.traverse((o) => { if (o.name && !byName.has(o.name)) byName.set(o.name, o); });
   singlePassFlatGlass(gltfScene);
+  // ---- night: the lit cabin behind the windows (a mesh of the GLB) and the logo lights (before the fin is merged)
+  const cabinGlow = byName.get('cabin_glow') || null, logo = [];
+  if (cabinGlow) { cabinGlow.material = new THREE.MeshBasicMaterial({ name: 'cabin_glow', vertexColors: true }); cabinGlow.visible = false; }
+  const lamps = ['light_logo_L', 'light_logo_R'].map((n) => byName.get(n)).filter(Boolean).map((o) => o.getWorldPosition(new THREE.Vector3()));
+  for (const n of ['fin', 'ctl_rudder']) {
+    const part = byName.get(n);
+    if (!part?.isMesh || !part.geometry.index || lamps.length < 2) continue;
+    const glow = logoGlow(part, lamps);
+    glow.userData.paint = part.material;                   // (a livery changes its map later)
+    if (n === 'fin') part.parent.add(glow); else { glow.position.set(0, 0, 0); glow.quaternion.identity(); glow.scale.set(1, 1, 1); part.add(glow); }
+    logo.push(glow);
+  }
   // static parts by material (../merge-static.js): wings, fin and wing roots, the two engines' nacelle parts —
   // 19 meshes drawn as 9: 10 fewer draw calls per frame and per shadow cascade; ?acmerge=0 keeps them separate (A/B)
   const merged = typeof location !== 'undefined' && new URLSearchParams(location.search).get('acmerge') === '0' ? null
@@ -302,7 +350,7 @@ export function createRig(gltfScene) {
     landL: sprite('light_landing_L', 0xfff4e0, 2.6, 'landing'), landR: sprite('light_landing_R', 0xfff4e0, 2.6, 'landing'),
     taxi: sprite('light_taxi', 0xfff4e0, 1.6, 'taxi'), toL: sprite('light_turnoff_L', 0xfff4e0, 1.1, 'taxi'),
     toR: sprite('light_turnoff_R', 0xfff4e0, 1.1, 'taxi'),
-    logoL: sprite('light_logo_L', 0xfff0d8, 0.5, 'nav'), logoR: sprite('light_logo_R', 0xfff0d8, 0.5, 'nav'),
+    logoL: sprite('light_logo_L', 0xfff0d8, 0.5, 'logo'), logoR: sprite('light_logo_R', 0xfff0d8, 0.5, 'logo'),
     wingL: sprite('light_wing_L', 0xfff4e0, 0.6, 'nav'), wingR: sprite('light_wing_R', 0xfff4e0, 0.6, 'nav'),
   };
   const spot = new THREE.SpotLight(0xfff2dd, 0, 900, 16 * D, 0.45, 1.6);
@@ -406,7 +454,7 @@ export function createRig(gltfScene) {
       for (const m of ms) if (m && 'envMapIntensity' in m) m.envMapIntensity = 0.35;
     });
     if (glass) glass.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
-    for (const sp of sprites) sp.castShadow = false;
+    for (const o of [...sprites, ...logo, cabinGlow]) if (o) o.castShadow = false;
     if (interior) fixInterior();   // (an exterior GLB with its own flight deck: its flags before the proxies are built)
   }
 
@@ -548,10 +596,18 @@ export function createRig(gltfScene) {
     const strobeOn = lt.strobe && (tStrobe < 0.05 || (tStrobe > 0.13 && tStrobe < 0.18));
     const bc = lt.beacon ? Math.max(0, 1 - Math.abs(tBeacon - 0.1) / 0.12) : 0;
     const bc2 = lt.beacon ? Math.max(0, 1 - Math.abs(tBeacon - 0.6) / 0.12) : 0;
+    // NAV & LOGO switch: the logo lights burn only with the slats out or the main gear compressed
+    const logoOn = !!lt.nav && (st.slats > 0.5 || !!v.onGround), dark = nightLevel() > 0.15;
+    if (cabinGlow) cabinGlow.visible = dark && view !== 'cockpit';
+    for (const o of logo) {
+      o.visible = dark && logoOn && view !== 'cockpit';
+      if (o.visible && o.material.map !== o.userData.paint.map) { o.material.map = o.userData.paint.map; o.material.needsUpdate = true; }
+    }
     for (const sp of sprites) {
       const k = sp.userData.kind;
       let on = 0;
       if (k === 'nav') on = lt.nav ? 1 : 0;
+      else if (k === 'logo') on = logoOn ? 1 : 0;
       else if (k === 'strobe') on = strobeOn ? 1 : 0;
       else if (k === 'landing') on = lt.landing && legT > 0.5 ? 1 : 0;
       else if (k === 'taxi') on = lt.taxi && legT > 0.98 ? 1 : 0;
@@ -568,6 +624,12 @@ export function createRig(gltfScene) {
     }
     if (interiorFix) { interiorFix = false; fixInterior(); }
     syncScreenUV();
+  }
+
+  let world = object;
+  function nightLevel() {               // the environment's night factor (src/world-sf/environment.js), 0 by day and in previews
+    while (world.parent) world = world.parent;
+    return world.userData?.nightK || 0;
   }
 
   function setView(v) {

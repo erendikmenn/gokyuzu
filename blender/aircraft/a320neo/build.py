@@ -130,6 +130,8 @@ def main(lod=False):
         for o in skins:
             geo.shade(o, lambda p: np.full(len(p), 0.75))
         log('occlusion of', AO.bake(skins={o.name for o in skins + [skin]}), 'parts')
+    if not lod:
+        FU.cabin_glow(col_ext)
     if '--compare' in ARGS and not lod:
         import preview as PV
         importlib.reload(PV)

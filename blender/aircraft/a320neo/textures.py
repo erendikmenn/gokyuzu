@@ -455,8 +455,6 @@ def fuselage_detail(base, rough):
             o.line(A([(s + r * math.cos(t), z + r * math.sin(t)) for t in a], side), red, 3.0)
 
     frames = between_windows()
-    rnd = np.random.default_rng(41)
-    shades = {(s, side): float(rnd.choice([0, 0, 0, 0, 0.3, 0.55, 1.0])) for s in LY.CABIN_WINDOWS + LY.EXIT_WINDOWS for side in (-1, 1)}
     for rear in (0, 1):
         o.P = lambda s, phi, rear=rear: (lambda q: (float(q[0]) * o.W, (1 - float(q[1])) * o.H))(LY.fus_uv(s, phi, rear))
         rad = math.radians
@@ -483,7 +481,7 @@ def fuselage_detail(base, rough):
         for side in (-1, 1):
             # ---- cabin windows, stencils
             for s in LY.CABIN_WINDOWS:
-                window(s, LY.WIN_Z, side, LY.WIN_W, LY.WIN_H, shades[s, side])
+                window(s, LY.WIN_Z, side, LY.WIN_W, LY.WIN_H, LY.BLINDS[s, side])
             for name, sc, w, zb, zt, on, r in LY.DOORS:
                 if side not in on:
                     continue

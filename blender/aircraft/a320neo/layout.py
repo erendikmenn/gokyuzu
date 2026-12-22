@@ -126,6 +126,9 @@ _ws = [6.16, 6.68, 7.21, 7.74, 8.30, 8.84, 9.37, 9.91, 10.45, 10.99, 11.53, 12.0
        24.02, 24.54, 25.06, 25.59, 26.12, 26.64, 27.17, 27.70]
 CABIN_WINDOWS = _ws
 EXIT_WINDOWS = [14.46, 15.31]          # windows in the overwing exit hatches
+_rnd = np.random.default_rng(41)
+# part of each window that its blind covers: painted by textures.py, dark at night (fuselage.cabin_glow)
+BLINDS = {(s, side): float(_rnd.choice([0, 0, 0, 0, 0.3, 0.55, 1.0])) for s in CABIN_WINDOWS + EXIT_WINDOWS for side in (-1, 1)}
 
 # doors: (name, s_center, width, z_bottom, z_top, sides, corner_radius)
 DOORS = [
