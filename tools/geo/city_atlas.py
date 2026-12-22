@@ -3,6 +3,7 @@
   .venv/bin/python tools/geo/city_atlas.py [--cell 512]
   .venv/bin/python tools/geo/city_atlas.py --append            only cells the finished atlas does not have yet: the old
                                                                cells keep their pixels and numbers (their renders are gone)
+  … --append --replace glass_dark,glass_blue                   and these finished cells, rendered anew
   GEO_REGION=ist .venv/bin/python tools/geo/city_atlas.py    (other maps: San Francisco's atlas, copied - same cells,
                                                               same texture memory; the maps differ in tints / styles)
 
@@ -71,11 +72,12 @@ def main():
         assert old['cell'] == cell and [c['name'] for c in cells[:have]] == [l['name'] for l in old['layers']], 'the first cells must be the finished ones'
         alb, mat, nrm = (np.asarray(Image.open(os.path.join(ADIR, f'atlas_{k}.webp')).convert('RGB'), np.float32) / 255.0 for k in ('albedo', 'mat', 'nrm'))
         alb, mat, nrm = alb.copy(), mat.copy(), nrm.copy()
+    again = sys.argv[sys.argv.index('--replace') + 1].split(',') if '--replace' in sys.argv else []   # finished cells rendered anew
     layers = []
     for i, c in enumerate(cells):
         gx, gy = i % grid, i // grid
         sl = (slice(gy * cell, (gy + 1) * cell), slice(gx * cell, (gx + 1) * cell))
-        if i >= have:
+        if i >= have or c['name'] in again:
             alb[sl], mat[sl], nrm[sl] = read_cell(c, cell)
         layers.append({'index': i, 'name': c['name'], 'kind': c['kind'], 'W': c['W'], 'H': c['H'], 'floors': c['floors']})
     to8 = lambda x: Image.fromarray(np.clip(x * 255 + 0.5, 0, 255).astype(np.uint8))

@@ -35,8 +35,8 @@ def pick(lst, rnd):
 # ================================================================================================== facade builders
 def f_glass_blue():
     W, H = Cell.W, Cell.H
-    vis = glass_set('gv', 8, 1, style='curtainwall', tint_color=(0.035, 0.075, 0.09), rough=0.04, metal=0.55)
-    span = m_plain('span', (0.05, 0.07, 0.085), rough=0.15, metal=0.5, noise=0.03)
+    vis = glass_set('gv', 8, 1, style='curtainwall', tint_color=(0.13, 0.22, 0.28), rough=0.04, metal=0.65)
+    span = m_plain('span', (0.15, 0.21, 0.25), rough=0.15, metal=0.6, noise=0.03)
     mull = m_plain('mull', (0.50, 0.53, 0.56), rough=0.3, metal=0.9, noise=0.0)
     fh = H / 2
     def b(ox, oz):
@@ -55,8 +55,8 @@ def f_glass_blue():
 
 def f_glass_dark():
     W, H = Cell.W, Cell.H
-    vis = glass_set('gd', 8, 2, style='curtainwall', tint_color=(0.025, 0.03, 0.035), rough=0.05, metal=0.6)
-    span = m_plain('span', (0.03, 0.032, 0.035), rough=0.25, metal=0.4, noise=0.02)
+    vis = glass_set('gd', 8, 2, style='curtainwall', tint_color=(0.095, 0.115, 0.135), rough=0.05, metal=0.65)   # (dark glass still mirrors the sky)
+    span = m_plain('span', (0.075, 0.085, 0.095), rough=0.2, metal=0.5, noise=0.02)
     fin = m_plain('fin', (0.07, 0.07, 0.075), rough=0.35, metal=0.8, noise=0.0)
     fh = H / 2
     def b(ox, oz):
