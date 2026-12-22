@@ -318,8 +318,8 @@ async function start() {
   }
   audio.start();
   // night (environment.js): a night mission, the menu's "Gece" (free flight), a resumed night flight; ?night=1 links too.
-  // Both Turkish maps have ground light maps. San Francisco is day-only.
-  state.night = resumed ? !!resumed.night : plan ? !!plan.mission.night : (mapId === 'ist' || mapId === 'tr') && (typeof choice.night === 'boolean' ? choice.night : params.get('night') === '1');
+  // Every map has a ground light map (assets/<map>/terrain/night_lights.png).
+  state.night = resumed ? !!resumed.night : plan ? !!plan.mission.night : typeof choice.night === 'boolean' ? choice.night : params.get('night') === '1';
   // fuel (the menu's "Yakıt"): "Sınırsız" holds the fuel (and mass) where the flight starts; free flight only (a mission
   // flies with real fuel), a resumed flight keeps it, ?fuel=unlimited links too (src/sim/view.js setUnlimitedFuel)
   state.fuelUnlimited = resumed ? !!resumed.fuelUnlimited : plan ? false : (choice.fuel ? choice.fuel === 'unlimited' : params.get('fuel') === 'unlimited');
