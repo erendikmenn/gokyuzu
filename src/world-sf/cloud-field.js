@@ -123,6 +123,14 @@ function puffsOf(cell, rnd, wind) {
   return out;
 }
 
+/** Where low air stays clear: { x, z, r } round the airports of a map (its runways.json, or { x, z }) and over its large cities ([x, z, weight], night_sky.js). */
+export function clearPlaces(airports = [], cities = []) {
+  const out = [];
+  for (const a of airports) { const c = a.center || a; if (Number.isFinite(c.x) && Number.isFinite(c.z)) out.push({ x: c.x, z: c.z, r: 14000 }); }
+  for (const [x, z, w] of cities) out.push({ x, z, r: 5000 + 7000 * Math.min(1, w) });
+  return out;
+}
+
 /**
  * The weather of a seed. `keepClear`: circles { x, z, r } over airports and towns where nothing starts below `clearBelow` (m).
  * cells(x0, z0, x1, z1): every cell that can reach into that rectangle, in a fixed order.

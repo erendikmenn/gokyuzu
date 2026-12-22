@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { RECIPES, TOP, createCloudField, hash } from '../src/world-sf/cloud-field.js';
+import { RECIPES, TOP, createCloudField, clearPlaces, hash } from '../src/world-sf/cloud-field.js';
+import { cityLights } from '../src/world-sf/night_sky.js';
 import { LEVELS, SLICES, FLOOR, STEP_UP, createCloudVolume } from '../src/world-sf/cloud-volume.js';
 import { sunAt, shadeGround, wetPavements } from '../src/world-sf/cloud-ground.js';
 import { createTerrainMaterial, createTerrainShared, terrainMaterialState } from '../src/world-sf/terrain-material.js';
@@ -32,6 +33,12 @@ for (const kind of Object.keys(RECIPES)) {
 const keepClear = [{ x: 10000, z: -5000, r: 14000 }], field = createCloudField({ kind: 'firtina', seed: 1, keepClear });
 assert.ok(createCloudField({ kind: 'firtina', seed: 1 }).cells(0, -15000, 20000, 5000).some((c) => c.base < 3000 && Math.hypot(c.x - 10000, c.z + 5000) < 14000));
 for (const c of field.cells(-20000, -35000, 40000, 25000)) assert.ok(c.base >= 3000 || Math.hypot(c.x - 10000, c.z + 5000) >= 14000 + c.r, 'a low cloud over the airport');
+// (with the maps' own files: the airports' places stand in them under `center`)
+for (const map of ['ist', 'tr', 'sf']) {
+  const { airports } = JSON.parse(readFileSync(new URL(`../data/${map}/runways.json`, import.meta.url))), places = clearPlaces(airports, cityLights(map));
+  assert.equal(places.length, airports.length + cityLights(map).length); assert.ok(airports.length >= 3 && cityLights(map).length >= 3 && places.every((p) => Number.isFinite(p.x + p.z) && p.r >= 5000));
+  for (const kind of ['parcali', 'firtina']) { const f = createCloudField({ kind, seed: 2, keepClear: places }); for (const a of airports) for (const c of f.cells(a.center.x - 9000, a.center.z - 9000, a.center.x + 9000, a.center.z + 9000)) assert.ok(c.base >= 3000 || Math.hypot(c.x - a.center.x, c.z - a.center.z) > 14000, `${map} ${a.icao}: a low cloud`); }
+}
 
 // ---- the volumes: after any flight every voxel that is shown holds its own place in the world ----
 const at = (rt) => ({ x: rt.viewport.x, y: rt.viewport.y, w: rt.viewport.z, h: rt.viewport.w });
