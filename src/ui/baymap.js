@@ -188,7 +188,7 @@ export const SPAWN_MAP_CSS = `
 .gkm .gkm-region-point { position: absolute; z-index: 1; transform: translate(-50%, -50%); display: grid; place-items: center;
   width: 25px; height: 25px; padding: 0; border: 0; background: none; cursor: pointer; color: white; }
 .gkm-region-point::before { content: ''; width: 7px; height: 7px; background: #c8d5e6; border: 2px solid #111e32; border-radius: 50%; }
-.gkm-region-point span { position: absolute; left: 23px; top: 50%; transform: translateY(-50%);
+.gkm-region-point span { position: absolute; left: 23px; top: 50%; transform: translateY(-50%); white-space: nowrap;
   background: rgba(6,16,29,.85); border-radius: 4px; padding: 2px 4px; font: 700 max(10px, calc(12 * var(--u1))) var(--gk-sans); }
 .gkm-region-point.east span { left: auto; right: 23px; }
 .gkm .gkm-region-point.minor { width: 14px; height: 14px; z-index: 0; }
