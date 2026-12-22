@@ -14,7 +14,7 @@ import { NIGHT_GROUND_PARS, NIGHT_GROUND_FRAG } from './night_ground.js';
 /**
  * Where the spring snow of Türkiye begins, above its lowest line (Uludağ, wet and near the sea: SF_SNOW): inland 700 m higher, half of
  * that along the wet Black Sea, toward Ağrı and the Cilo another 250 m. With one line for the whole country the plateau of
- * Erzurum and Kars (1 900 to 2 400 m) would be white. Never below 0: the shaders skip everything lower than SF_SNOW - 260.
+ * Erzurum and Kars (1 900 to 2 400 m) would be white. Never below 0: the shaders skip everything lower than SF_SNOW - 770.
  */
 export const SNOW_LINE = 2130;
 export const snowRise = {
@@ -249,11 +249,11 @@ const FRAG_MAP = /* glsl */`
 #endif
 #ifdef SF_SNOW
   // spring snow on the summits: from its line up, in patches, less on dark rock and woods
-  if (vSfWorld.y > SF_SNOW - 260.0) {
-    float above = vSfWorld.y - (SF_SNOW + ${snowRise.glsl('vSfWorld')});
-    if (above > -260.0) {
+  if (vSfWorld.y > SF_SNOW - 770.0) {   // (nothing can be left of it below: noise up to 590, brightness 90, the fade 90)
+    float above = vSfWorld.y - (SF_SNOW + ${snowRise.glsl('vSfWorld')}) + min(l - 0.12, 0.1) * 900.0;
+    if (above > -680.0) {
       vec2 sn = textureGrad(uDetailTex, vSfWorld.xz / 2300.0, sfGx / 2300.0, sfGy / 2300.0).bg - 0.5;
-      float snow = smoothstep(-90.0, 170.0, above + sn.x * 800.0 + sn.y * 380.0 + min(l - 0.12, 0.1) * 900.0);
+      float snow = smoothstep(-90.0, 170.0, above + sn.x * 800.0 + sn.y * 380.0);
       land = mix(land, vec3(0.70, 0.76, 0.85), snow * 0.92);
     }
   }

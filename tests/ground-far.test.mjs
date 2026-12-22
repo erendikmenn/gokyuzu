@@ -18,7 +18,13 @@ const line = (x, z) => SNOW_LINE + snowRise.at(x * 1000, z * 1000);
 for (const [n, h, x, z] of [['Uludağ', 2543, 24, 106], ['Erciyes', 3917, 571, 245], ['Demirkazık', 3756, 552, 324], ['Medetsiz', 3524, 510, 378], ['Kaçkar', 3931, 1030, -75], ['Süphan', 4058, 1210, 114],
   ['Ağrı', 5137, 1321, 3], ['Cilo', 4135, 1343, 256]]) assert.ok(h > line(x, z) + 200, `${n}: ${Math.round(line(x, z))} m`);
 for (const [n, h, x, z] of [['Erzurum', 1900, 1056, 27], ['Kars', 1770, 1198, -78], ['Ardahan plateau', 2200, 1165, -120], ['Van', 1700, 1268, 152], ['Tekir pass, Erciyes', 2200, 575, 240]]) assert.ok(h < line(x, z) - 400, `${n}: ${Math.round(line(x, z))} m`);
-for (let x = -300; x < 1445; x += 5) for (let z = -205; z < 730; z += 5) assert.ok(snowRise.at(x * 1000, z * 1000) >= 0);   // (the shaders skip what is lower than SF_SNOW - 260)
+for (let x = -300; x < 1445; x += 5) for (let z = -205; z < 730; z += 5) assert.ok(snowRise.at(x * 1000, z * 1000) >= 0);   // (the shaders skip what is lower than SF_SNOW - 770)
 assert.ok(sh.fragmentShader.includes(snowRise.glsl('vSfWorld')));
+// where the shaders stop looking for snow none can be left, or it would end on a level line: the lowest patch the numbers in the shader allow
+{
+  const f = sh.fragmentShader, num = (re) => { const m = re.exec(f); assert.ok(m, String(re)); return m.slice(1).map(Number); };
+  const [stop] = num(/if \(above > -(\d+)\.0\)/), [low] = num(/if \(vSfWorld\.y > SF_SNOW - (\d+)\.0\)/), [fade, , b, g] = num(/smoothstep\(-(\d+)\.0, (\d+)\.0, above \+ sn\.x \* (\d+)\.0 \+ sn\.y \* (\d+)\.0\)/), [top, gain] = num(/min\(l - 0\.12, ([\d.]+)\) \* (\d+)\.0;/);
+  assert.ok(stop >= fade + 0.5 * (b + g), `${stop} m`); assert.ok(low >= stop + top * gain, `${low} m`);
+}
 Object.assign(terrainMaterialState, { ground: null, snow: 0 });
 console.log('PASS far ground detail and snow: own programs, off where not asked for');
