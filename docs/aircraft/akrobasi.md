@@ -172,44 +172,32 @@ Modelin iki yanı 2016 Leeuwarden düzenine göre çizildi. **Sol yüzde İngili
 
 #### Fotoğraftan metreye
 
-Koordinatlar metre cinsindendir. `s` pitottan geriye, `y` sağ kanada, `z` yerden yukarı artar. Kanat kiriş oranı, aynı açıklıktaki hücum kenarında 0 ve firar kenarında 1’dir. Sadece boya ölçüldü.
-
-| Referans | Hizalama ve ölçüm |
-|---|---|
-| Sol yan A ve sağ yan P | Fotoğrafı 1000 piksel genişliğe indirip pitot, lüle merkezi ve kuyruk tepesinin iki köşesine iki boyutlu benzerlik dönüşümü oturttuk. A’da bu sıra (28,307), (899,397), (790,223), (837,228). P’de (935,322), (61,364), (175,200), (129,203). Ölçekler 60,73 ve 60,76 px/m, dört noktadaki RMS artıklar 0,042 ve 0,049 m. Yandan taşan tankın işaretleri kendi ön ve arka uçlarına göre yerleştirildi. |
-| Alt C ve D | Dünya koordinatındaki pitot, lüle, tank uçları ve görünen stabilatör ucuyla ölçekli ortografik kamera oturtuldu. Ön ve arka doğrultuda pitot–lüle çiftine ikinci bir düzlemsel benzerlik hizası yapıldı. Fotoğraf, Draco ağının alttan görünen yüzeyine geri örneklendi. Tüm uçaktaki ilk uyumun RMS artığı 0,40 ve 0,36 m. Bu yüzden kanat armasını ayrıca yerel köşe noktalarıyla ölçtük. |
-| Sol kanat altı C ve D | Kök ve uçtaki hücum/firar köşeleriyle kanat düzleminde yerel afin eşleme yapıldı. Dört köşedeki RMS artık, 900 px genişliğindeki çalışma kırpımlarında 1,5 ve 6,8 px. Yıldız merkezi iki görüntüden de yaklaşık (8,73; −2,60) m okunuyor. |
-| Üst E ve H | E’de çizginin yönü iki kanatta izlendi. H’de en alttaki uçağın sol kanadında kök ve tank yanından geçen yerel kirişlerin yüzdeleri okundu. Bütün uçağın eğik izdüşümü H’de yaklaşık 0,60 m artık veriyor. Üst şeridin sınırları için yerel kiriş kullanıldı. |
+Koordinatlar metre cinsindendir. `s` pitottan geriye, `y` sağ kanada, `z` yerden yukarı artar. Gövde 22 Aralık 2026’da ölçülü çizime göre yeniden kuruldu ([nf5-veri.md §1.1](nf5-veri.md)). Boya da o gövdede baştan ölçüldü. A, C, H ve P fotoğraflarının kameraları gövdenin bilinen noktalarıyla (pitot, tank uçları, kuyruk köşeleri, lüle) çözüldü. Fotoğraflar modelin yüzeyine geri örneklendi ve sınırlar bu ölçekli görüntülerden okundu. Kalan hata çoğu noktada 1–3 cm, tank ve stabilatör uçlarında 5 cm kadardır.
 
 #### Alt gövde ve sol kanat
 
-Kırmızı koniden sonra geniş bir **beyaz yaka**, ardından **dokuz ayrı beyaz yay** var. Yayların tepesi orta hatta buruna, iki kolu arkaya bakar. Arka sıralar giriş altından kanat köküne devam eder. Fotoğraf C’de orta hattan 0,22 m uzakta okunan beyaz aralıkların ilk ve sonuncusu 2,90–3,28 ve 8,94–9,10 m. D’de son aralık daha geride, yaklaşık 9,25–9,40 m görünür. Aşağıdaki değerler boyaya uygulanan yerleşimdir.
+| Bölge | Yer (orta hatta `s`) |
+|---|---|
+| Ön karın: beyaz zeminde arkaya sivrilen beş kırmızı pul | 2,58–2,84 · 3,36–3,68 · 4,12–4,46 · 4,85–5,20 · 5,58–5,99 |
+| Alıkların arkası: kırmızı zeminde arkaya süpürülen beş beyaz kuşak | 5,99–6,32 · 6,75–7,03 · 7,52–7,76 · 8,34–8,55 · 9,14–9,29 |
 
-| Bölge | Sıra | `s` aralığı, orta hattan 0,22 m uzakta |
-|---|---:|---|
-| Burun | Yaka | Kırmızı kapağın bitişinden 2,55’e kadar |
-| Ön gövde | 1–3 | 2,87–3,28 · 3,56–4,04 · 4,33–4,72 |
-| Girişe yaklaşım | 4–6 | 5,07–5,48 · 5,86–6,17 · 6,56–6,86 |
-| Giriş altı ve kanat kökü | 7–9 | 7,32–7,57 · 8,12–8,36 · 8,96–9,13 |
-
-Merkez aralığı 0,70–0,81 m, beyaz genişliği önde 0,39–0,48 m ve son sırada 0,17 m. Merkezdeki yuvarlak yay omuza doğru eğilir. Modelde orta hattan 0,35 m uzaktaki teğetin enine eksenle açısı istasyona göre yaklaşık 26–57° olur. Uçlar son 0,13 m açıklıkta incelir. Arka kollar modelde yaklaşık 10 m istasyonuna ulaşır. Gövde, kapılar ve kanat kökü aynı dünya koordinatındaki eğriyi örnekler.
-
-**Sol kanat altında tek bir beyaz işaret** bulunur. Hilalin üç ön izi kanat ucuna doğru yaklaşık |y| 2,43–2,52 m’ye uzanır. Arka boynuzu (8,84; −2,34), beş köşeli yıldızın merkezi (8,73; −2,60), dış yarıçapı 0,19 m. Ağız kanat ucuna, yıldız hafif arkaya bakar. Orak s 8,25 m’de 0,12 m genişliğindedir. Ön boynuzdan çıkan üç iz kiriş boyunca ayrı okunur. Sağ kanat ve her iki stabilatörün altı düz kırmızıdır.
+Kuşaklar aynı eğriyi izler ve orta hattan 0,77 m uzakta sivrilerek biter. Kanadın gerisinde karın düz kırmızıdır. Bu kırmızı yandan görünmez, yan yüz alt kenara kadar beyazdır (A ve P). Sol kanat altında tek bir beyaz ay-yıldız var, yıldızın merkezi yaklaşık (9,50; −2,64). Sağ kanat ve iki stabilatörün altı düz kırmızıdır.
 
 #### Üst yüz, yan yüzler ve küçük işaretler
 
 | İşaret | Modeldeki yer ve görünüş | Kaynak |
 |---|---|---|
-| Kanat üstü ok | İki kanatta birer ince kök ucu. Açıklık 1,52 / 2,06 / 2,60 / 3,06 / 3,52 m’de kırmızının kiriş merkezi sırasıyla %22 / 32 / 47 / 53 / 55, genişliği %1 / 4 / 14 / 21 / 27. Uca doğru beyaz kenarlı kırmızı kılıç genişler, geride açık gri alan kalır. | E, H |
-| Stabilatör üstü | Kökten uca kırmızı merkezin kiriş oranı %16 → %57, genişliği sıfırdan %24’e çıkar. Açık gri arka saha ile kırmızı arasında beyaz boşluk var. | E, H |
-| Burun ve gövde şeridi | Koni üstte/altta s ≈ 1,61, yan ortasında en çok 1,70. Yan şerit s ≈ 2,62’de sivrilir, girişte yaklaşık z 1,15–1,69’a genişler. Üst ince çizgi s ≈ 4,2’den itibaren görünür. Giriş üstündeki arka şerit kuyruğa bağlanır. | A, B, F, P |
-| Kuyruk | Sol yüzde yaklaşık 0,94 m dış çaplı hilalden çıkan üç ince iz ve temsilî uçaklar, açıklıkta yıldız. Sağ yüzde sade 0,82 m çaplı hilal ve arkadaki yıldız, grubun merkezi yaklaşık (12,60; 2,68). Üst kenardaki koyu kırmızı şapka z ≈ 3,90–3,95’te başlar. Kök kırmızı. | A, B, N, P |
-| Takım ve kuvvet yazıları | Kırmızı şeritte beyaz eğik kalın başlık, merkez (5,15; 1,49), toplam genişlik solda 0,86, sağda 0,90 m. Sol “TURKISH STARS”, sağ “TÜRK YILDIZLARI”. Arka beyaz gövdede koyu dar karakterler, solda merkez (10,89; 1,50) ve genişlik 1,56 m, sağda merkez (10,81; 1,50) ve genişlik 1,72 m. İki yazı aynı antrasit mürekkeple ve aynı çizgi kalınlığıyla basılır. İkisinin de arka ucu erişim panelinin 3 cm önündedir. Sol “TURKISH AIR FORCE”, sağ “TÜRK HAVA KUVVETLERİ”. Arial Bold Italic ve DIN Alternate Bold kullanıldı. | A, B, N, P |
-| Rozet, sayı ve tank | Giriş gerisindeki 0,22 m kalkan (6,24; 1,47), kuvvet yazısı gerisindeki 0,20 m rozet (12,20; 1,48). Sırttaki açık gri 7 yaklaşık 0,56 × 0,38 m, merkez (6,66; 2,30). Kırmızı tankta ince ayrı bir uç bandı görünmüyor. Dış yüzde s 7,50’de sekiz küçük yıldız (1+2+3+2), s 8,98’de “46” ve ay-yıldız. İşaret sayının arkasında kalır. Sağdan bakıldığında hilal 46’ya açılır, yıldız ikisinin arasındadır. | A, B, F, N, P |
+| Kanat üstü ok | Kırmızı kılıç, orta hattan 1,20 m uzakta s 8,02’de sıfır genişlikle başlar, uçta s 9,80’de 0,30 m olur. İki yanında beyaz kanal, dışında açık gri alan. | H |
+| Stabilatör üstü | Kırmızı şerit kökte s 12,20, uçta s 13,10. Arkasında beyaz boşluk ve açık gri alan. | H |
+| Burun | Kırmızı koninin dalgalı arka kenarı üstte ve altta s 1,68, yanda en çok 1,92. | A, P |
+| Yan şerit | s 2,75’te sivri başlar, alıkta z 1,20–1,65’e genişler. Alığın sırtının iç yüzünden geçip kuyruğa bağlanır, alık sırtı beyaz kalır. | A, H, P |
+| Kuyruk | Sol yüzde üç izli hilal, küçük uçaklar ve yıldız. Sağ yüzde sade hilal ve arkada yıldız. Koyu kırmızı uç z 3,98’de başlar. | A, N, P |
+| Yazılar | Takım adının merkezi (5,40; 1,40). Kuvvet adı solda (11,31; 1,52), genişlik 1,53 m; sağda (11,10; 1,52), genişlik 1,62 m. | A, N, P |
+| Rozet, sayı ve tank | Kalkan (6,60; 1,40), kuvvet rozeti (12,34; 1,50), sırttaki gri 7 (6,80; 2,21). Tankta küçük yıldızlar s 8,72, “46” ve ay-yıldız s 10,20. | A, N, P |
+
+Pilotun kaskı ve tulumu kırmızıdır (A ve P). Dışarıdan görünen pilot da kokpitteki kollar ve bacaklar da bu renktedir. Eldivenin rengi fotoğraflarda seçilmiyor, ortak setin yeşili bırakıldı.
 
 Hilal, izler ve rozetler geometrik, temsilî çizimlerdir. Pilot adı ve imza kullanılmadı. Perspektif, parlama, tankın ana gövdeden uzaklığı ve farklı uçakların pozisyon numaraları ölçüm belirsizliğinin başlıca nedenleridir.
-
-Tur 2 oyun kıyasında sağ tankın işareti, iki yazı ölçeği, üst yüzeylerin tonu ve sol kanat orağı karşılaştırılıyor.
 
 **Kıyas görselleri yerel üretim çıktılarıdır (Git dışında).** Aşağıdaki yollar depo köküne göredir.
 
