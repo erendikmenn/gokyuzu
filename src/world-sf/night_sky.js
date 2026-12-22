@@ -16,6 +16,23 @@ const GLOW_CENTRES = {
   tr: [[3000, 0, 1.3], [332000, 112000, 0.9], [-159000, 292000, 0.8]],    // İstanbul, Ankara, İzmir
 };
 const GLOW_ISO = { ist: 0.35, sf: 0.3, tr: 0.2 };
+// Türkiye and Northern Cyprus: the large cities, weight after their size. The dome has room for three at a time (glowCentres).
+const CITIES = { tr: [...GLOW_CENTRES.tr,
+  [10000, 93000, 0.65], [49000, 32000, 0.5], [135000, 135000, 0.4], [19000, 360000, 0.4], [164000, 455000, 0.6],      // Bursa, Kocaeli, Eskişehir, Denizli, Antalya
+  [317000, 338000, 0.5], [576000, 418000, 0.6], [515000, 444000, 0.5], [758000, 391000, 0.6], [883000, 365000, 0.45],  // Konya, Adana, Mersin, Gaziantep, Şanlıurfa
+  [1000000, 263000, 0.55], [572000, 223000, 0.5], [825000, 238000, 0.35], [693000, 95000, 0.25], [616000, -70000, 0.4],   // Diyarbakır, Kayseri, Malatya, Sivas, Samsun
+  [906000, -75000, 0.35], [1056000, 27000, 0.35], [1268000, 152000, 0.35], [414000, 632000, 0.35]] };                 // Trabzon, Erzurum, Van, Lefkoşa
+/** Put the three cities that light the air most at x, z into the dome's uniform (vectors: world x, z, weight). Allocates nothing. */
+export function glowCentres(mapId, x, z, out) {
+  const all = CITIES[mapId];
+  if (!all) return;
+  let a = -1, b = -1, c = -1, ga = -1, gb = -1, gc = -1;
+  for (let i = 0; i < all.length; i++) {
+    const g = all[i][2] * Math.exp(-Math.hypot(all[i][0] - x, all[i][1] - z) / 30000);
+    if (g > ga) { c = b; gc = gb; b = a; gb = ga; a = i; ga = g; } else if (g > gb) { c = b; gc = gb; b = i; gb = g; } else if (g > gc) { c = i; gc = g; }
+  }
+  out[0].fromArray(all[a]); out[1].fromArray(all[b]); out[2].fromArray(all[c]);
+}
 
 /**
  * Night air (NIGHTFX.air): what the sky shows above the horizon and the haze takes on over far ground, so that the dark sea
@@ -25,10 +42,10 @@ const GLOW_ISO = { ist: 0.35, sf: 0.3, tr: 0.2 };
  */
 export const NIGHT_AIR = { base: [0.0150, 0.0165, 0.0205], glow: [0.0350, 0.0245, 0.0170], zenith: [0.0110, 0.0122, 0.0168] };
 /** City light in the air around a camera at x, z: the mean over all directions of the dome's own sum (nightSky below). */
-export function cityGlow(mapId, x, z) {
+export function cityGlow(mapId, x, z, centres) {
   let g = GLOW_ISO[mapId] ?? 0.8;
-  for (const [cx, cz, w] of GLOW_CENTRES[mapId] || []) {
-    const d = Math.hypot(cx - x, cz - z), k = Math.min(1, Math.max(0, (d - 3000) / 12000)), far = k * k * (3 - 2 * k);
+  for (const c of centres) {
+    const w = c.z, d = Math.hypot(c.x - x, c.y - z), k = Math.min(1, Math.max(0, (d - 3000) / 12000)), far = k * k * (3 - 2 * k);
     g += w * Math.exp(-d / 30000) * (1 - far * (1 - 0.3125));
   }
   return Math.min(g, 1.2);

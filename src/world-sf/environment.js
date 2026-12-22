@@ -10,7 +10,7 @@ import { createShadowEconomy } from './environment-shadows.js';
 import { chooseDaylight, stagingTarget } from './daylight.js';
 import { LOOKFX } from './lookfx.js';
 import { NIGHTFX } from './night.js';
-import { NIGHT_SKY_PARS, NIGHT_SKY_MAIN, NIGHT_SKY_DITHER, NIGHT_AIR, cityGlow, nightSkyUniforms, createStars } from './night_sky.js';
+import { NIGHT_SKY_PARS, NIGHT_SKY_MAIN, NIGHT_SKY_DITHER, NIGHT_AIR, cityGlow, glowCentres, nightSkyUniforms, createStars } from './night_sky.js';
 
 const D2R = Math.PI / 180;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -344,7 +344,12 @@ ${NIGHT_SKY_DITHER}
       if (scene.fog && scene.fog.isFog) scene.fog.far = time % 100000;
       const b = bank && bank.mesh.visible ? bank.update(dt, camera) : NO_BANK;
       skyUniforms.uBank.value.set(b.inside, b.topAbove);
-      if (scene.fog && scene.fog.isFog) scene.fog.color.setRGB(b.inside, b.topAbove / 1000, nightAir ? (skyUniforms.uGlowAir.value = cityGlow(ctx.map && ctx.map.id, camera.position.x, camera.position.z)) : 0);
+      if (nightAir) {
+        const id = ctx.map && ctx.map.id, { x, z } = camera.position;
+        glowCentres(id, x, z, skyUniforms.uGlowC.value);
+        skyUniforms.uGlowAir.value = cityGlow(id, x, z, skyUniforms.uGlowC.value);
+      }
+      if (scene.fog && scene.fog.isFog) scene.fog.color.setRGB(b.inside, b.topAbove / 1000, nightAir ? skyUniforms.uGlowAir.value : 0);
       const h = Math.max(camera.position.y, 1);
       skyUniforms.uCamH.value = h;
       if (farGrows) {
