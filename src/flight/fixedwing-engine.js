@@ -10,6 +10,8 @@
 //   thrust: N,            SL static maximum dry thrust per engine (TOGA for airliners, MIL for fighters)
 //   thrustAB?: N,         SL static maximum afterburner thrust per engine
 //   dry: { alt:[m], mach:[], v:[[fraction of `thrust`]] },   max dry thrust lapse
+//   mct?: maximum continuous thrust / climb rating, for a `dry` table that holds the climb rating from M 0.4 up (up to M 0.2 it is
+//                          take-off thrust): allowed as long as an engine is out
 //   wet?: { alt, mach, v },                                     max AB thrust lapse (fraction of `thrustAB`)
 //   idle: fraction of `thrust` at SL static, idleMach: Mach at which idle net thrust reaches zero, idleFloor: min fraction
 //   thrustExp: thrust ~ spool^thrustExp,  n1Idle, n1Max,
@@ -64,6 +66,7 @@ export function createPowerplant(spec) {
     limits(h, M, sigma) {
       st.tmil = E.thrust * interp2(E.dry, h, M);
       if (h > dryTop) st.tmil *= sigma / sigDry;
+      if (E.mct && pp.degraded) st.tmil *= 1 + (E.mct - 1) * clamp((M - 0.2) / 0.2, 0, 1);
       st.twet = hasAB ? E.thrustAB * interp2(E.wet, h, M) : st.tmil;
       if (hasAB && h > wetTop) st.twet *= sigma / sigWet;
       if (pp.oatK !== 1) { st.tmil *= pp.oatK; st.twet *= pp.oatK; }

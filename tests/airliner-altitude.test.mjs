@@ -59,11 +59,13 @@ for (const id of ['a320neo', 'b737']) {
     [22000, 35000, 195], [35000, 35000, 191, .60],
     [21000, 39000, 195, .60], [22000, 39000, 195, null, 55],
   ]) {
+    // the A320 has the published rate of climb and needs up to 20 minutes for the last of these
     let limited = false;
+    const settled = id === 'a320neo' ? 1200 : 910;
     fly(spec, { from: from * FT, tas, to: feet * FT, knots: mach ? null : 160, mach, turnAt,
-      seconds: 1250, rate: 30, holdSeconds: 240,
+      seconds: settled + 340, rate: 30, holdSeconds: 240,
       check(f, t) {
-        if (t > 910) {
+        if (t > settled) {
           const goal = f.autopilot.speed;
           if (goal > f.vSpeeds.vls + 6 * KT) limited = true;
           assert.ok(!f.warnings.overspeed && !f.stalled && !f.flapsIndex && f.gear === 0);

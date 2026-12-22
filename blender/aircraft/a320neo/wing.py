@@ -7,6 +7,7 @@ All geometry is built for the right wing (+X) and mirrored.
 import math
 import numpy as np
 import bpy
+from mathutils import Matrix, Vector
 import geo
 import layout as LY
 
@@ -40,7 +41,8 @@ def chord_grid():
 XG = chord_grid()
 
 # spanwise layout (right wing) — shared with textures.py
-from wing_layout import SLATS, FLAPS, SPOILERS, AILERON, FTF, XS, X_SP0, X_SP1, X_FL_LOW, X_SHROUD, X_AIL, X_LIP
+from wing_layout import (SLATS, FLAPS, SPOILERS, AILERON, FTF, XS, X_SP0, X_SP1, X_FL_LOW, X_SHROUD, X_AIL, X_LIP,  # noqa: E402
+                         SWATCH, FTF_UV, warp, unwarp, sheet_u, sheet_v)
 Y_ROOT = 1.25
 Y_TIP = LY.WING['y_tip']
 
@@ -78,164 +80,214 @@ def xs_between(a, b, include=True):
     return xs
 
 
-def fixed_section(fr, xf_u, xf_l, xa_u, xa_l, n_nose=9, n_cove=7, bay=False):
+class Ring:
+    """One closed section of a wing part, point by point in layout chord fractions (wing_layout.warp), with the place of every point
+    on the wing sheet and the plain colour of the faces that are not skin (swatch: from this point to the next)."""
+
+    def __init__(self, fr):
+        self.fr, self.p, self.uv, self.sw = fr, [], [], []
+
+    def foil(self, x):
+        return airfoil(float(warp(self.fr['y'], x)), self.fr['tc'])
+
+    def at(self, x, zn, up=True, sw=None):
+        self.p.append(pt(self.fr, float(warp(self.fr['y'], min(max(x, 0.0), 1.0))) + (min(x, 0.0)), zn))
+        self.uv.append((sheet_u(self.fr['y']), float(sheet_v(min(max(x, 0.0), 1.0), up))))
+        self.sw.append(sw)
+
+    def skin(self, xs, up, off=0.0, sw=None):
+        for x in xs:
+            self.at(x, float(self.foil(x)[0 if up else 1]) + off, up, sw)
+
+    def last(self, sw):
+        """Colour of the face from the point just added to the next one."""
+        self.sw[-1] = sw
+
+
+WALKWAY = (0.178, 0.588)
+
+
+def fixed_ring(fr, xf_u, xf_l, xa_u, xa_l, n_nose=9, n_cove=7, bay=False):
     """Closed loop: upper TE-side (xa_u) -> front -> lower -> aft cove back to start.
     bay: in front of a flap. The lower skin runs on to X_LIP inside the stowed flap, and under a spoiler the cove ends
     in a floor below it, so that with the flaps out or the spoilers up there is structure and not a hole."""
-    tc = fr['tc']
-    pts = []
-    xu = xs_between(xf_u, xa_u)[::-1]
-    for x in xu:
-        pts.append(surf(fr, x, True))
+    r = Ring(fr)
+    # rows of points along the edges of the walkway's black limits: across tapering faces a painted line would wave
+    r.skin(np.union1d(xs_between(xf_u, xa_u), [x + d for x in WALKWAY for d in (-0.005, 0.005) if geo.DETAIL >= 0.6])[::-1], True)
     if xf_u > 0:          # rounded nose hidden inside the slat
-        zu = airfoil(xf_u, tc)[0]
-        zl = airfoil(xf_l, tc)[1]
+        r.last('grey')
+        zu, zl = r.foil(xf_u)[0], r.foil(xf_l)[1]
         for k in range(1, n_nose - 1):
             a = math.pi * k / (n_nose - 1)
-            zz = zu + (zl - zu) * (1 - math.cos(a)) / 2
-            xx = xf_u + (xf_l - xf_u) * (1 - math.cos(a)) / 2 - 0.035 * math.sin(a)
-            pts.append(pt(fr, xx, zz))
-    xl = xs_between(xf_l, xa_l)
-    if xf_u == 0:
-        xl = xl[1:]       # LE point shared
-    for x in xl:
-        pts.append(surf(fr, x, False))
+            r.at(xf_u + (xf_l - xf_u) * (1 - math.cos(a)) / 2 - 0.035 * math.sin(a), zu + (zl - zu) * (1 - math.cos(a)) / 2, True, 'grey')
+    r.skin(xs_between(xf_l, xa_l)[1 if xf_u == 0 else 0:], False)      # (LE point shared)
     if xa_u < 0.999:      # cove back up to the upper surface
+        r.last('edge')
         x_top, drop = xa_u, 0.004
         if bay:
-            pts.append(pt(fr, xa_l + 0.001, airfoil(xa_l, tc)[1] + 0.006))
+            r.at(xa_l + 0.001, r.foil(xa_l)[1] + 0.006, False, 'primer')
             xa_l = X_LIP
-            pts.append(pt(fr, xa_l, airfoil(xa_l, tc)[1] + 0.006))
+            r.at(xa_l, r.foil(xa_l)[1] + 0.006, False, 'primer')
             if xa_u < X_SP1:
                 x_top, drop = X_SP1 - 0.01, 0.018
-        zl = airfoil(xa_l, tc)[1] + (0.006 if bay else 0.0)
-        zu = airfoil(x_top, tc)[0] + 0.004 - drop
+        zl = r.foil(xa_l)[1] + (0.006 if bay else 0.0)
+        zu = r.foil(x_top)[0] + 0.004 - drop
         if bay:
             n_cove = 5
         for k in range(1, n_cove - 1):
             t = k / (n_cove - 1)
-            xx = xa_l + (x_top - xa_l) * t ** 1.6 - 0.02 * math.sin(math.pi * t)
-            zz = zl + (zu - 0.004 - zl) * math.sin(t * math.pi / 2)
-            pts.append(pt(fr, xx, zz))
+            r.at(xa_l + (x_top - xa_l) * t ** 1.6 - 0.02 * math.sin(math.pi * t), zl + (zu - 0.004 - zl) * math.sin(t * math.pi / 2), False, 'primer')
         if x_top != xa_u:
             for x in (x_top, xa_u + 0.001):
-                pts.append(pt(fr, x, airfoil(x, tc)[0] - drop))
-    return np.array(pts)
+                r.at(x, r.foil(x)[0] - drop, True, 'primer')
+    else:
+        r.last('edge')
+    return r
 
 
-def flap_section(fr, x0, n_nose=11, tuck=0.013, x_show=0.86):
-    """Flap: rounded nose at x0, upper surface tucked under the spoiler/shroud until x_show."""
-    tc = fr['tc']
+def flap_ring(fr, x0, n_nose=11, tuck=0.013, x_show=0.86):
+    """Flap: rounded bare metal nose at x0, upper surface tucked under the spoiler/shroud until x_show."""
+    r = Ring(fr)
     xs = xs_between(x0 + 0.02, 1.0)
-    pts = []
-    # upper from TE forward
-    for x in xs[::-1]:
-        tk = tuck * (1 - geo.smoothstep(x_show - 0.05, x_show, x))
-        pts.append(pt(fr, x, airfoil(x, tc)[0] - tk))
-    zu = airfoil(x0 + 0.02, tc)[0] - tuck
-    zl = airfoil(x0 + 0.02, tc)[1] + 0.002
+    for x in xs[::-1]:                                # upper from TE forward
+        r.at(x, r.foil(x)[0] - tuck * (1 - geo.smoothstep(x_show - 0.05, x_show, x)), True, 'metal' if x < 0.79 else None)
+    zu = r.foil(x0 + 0.02)[0] - tuck
+    zl = r.foil(x0 + 0.02)[1] + 0.002
     for k in range(1, n_nose - 1):
         a = math.pi * k / (n_nose - 1)
-        zz = zu + (zl - zu) * (1 - math.cos(a)) / 2
-        xx = x0 + 0.02 - 0.02 * math.sin(a) * 1.6
-        pts.append(pt(fr, xx, zz))
+        r.at(x0 + 0.02 - 0.02 * math.sin(a) * 1.6, zu + (zl - zu) * (1 - math.cos(a)) / 2, True, 'metal')
     for x in xs:
-        pts.append(pt(fr, x, airfoil(x, tc)[1] + (0.002 if x < 0.73 else 0.0)))
-    return np.array(pts)
+        r.at(x, r.foil(x)[1] + (0.002 if x < 0.73 else 0.0), False, 'metal' if x < X_FL_LOW - 0.006 else None)
+    r.last('edge')
+    return r
 
 
-def aileron_section(fr, x0=X_AIL, n_nose=9):
-    tc = fr['tc']
+def aileron_ring(fr, x0=X_AIL, n_nose=9):
+    r = Ring(fr)
     xs = xs_between(x0 + 0.012, 1.0)
-    pts = [pt(fr, x, airfoil(x, tc)[0] - 0.001) for x in xs[::-1]]
-    zu = airfoil(x0 + 0.012, tc)[0] - 0.001
-    zl = airfoil(x0 + 0.012, tc)[1] + 0.001
+    r.skin(xs[::-1], True, -0.001)
+    r.last('grey')
+    zu, zl = r.foil(x0 + 0.012)[0] - 0.001, r.foil(x0 + 0.012)[1] + 0.001
     for k in range(1, n_nose - 1):
         a = math.pi * k / (n_nose - 1)
-        zz = zu + (zl - zu) * (1 - math.cos(a)) / 2
-        xx = x0 + 0.012 - 0.018 * math.sin(a)
-        pts.append(pt(fr, xx, zz))
-    pts += [pt(fr, x, airfoil(x, tc)[1] + 0.001) for x in xs]
-    return np.array(pts)
+        r.at(x0 + 0.012 - 0.018 * math.sin(a), zu + (zl - zu) * (1 - math.cos(a)) / 2, True, 'grey')
+    r.skin(xs, False, 0.001)
+    r.last('edge')
+    return r
 
 
-def slat_section(fr, xs_u=XS, xs_l=0.075):
-    tc = fr['tc']
-    pts = []
-    for x in xs_between(0.0, xs_u)[::-1]:
-        pts.append(surf(fr, x, True, 0.0008))
-    for x in xs_between(0.0, xs_l)[1:]:
-        pts.append(surf(fr, x, False, -0.0008))
-    # concave back face (3 pts)
-    zl = airfoil(xs_l, tc)[1]
-    zu = airfoil(xs_u, tc)[0]
-    for t in (0.33, 0.66):
-        xx = xs_l + (xs_u - xs_l) * t - 0.02 * math.sin(math.pi * t)
-        pts.append(pt(fr, xx, zl + (zu - zl) * t))
-    return np.array(pts)
+def slat_ring(fr, xs_u=XS, xs_l=0.075):
+    """Slat: metal skin, hollow back with a light liner and the dark seal along its upper edge."""
+    r = Ring(fr)
+    r.skin(xs_between(0.0, xs_u)[::-1], True, 0.0008)
+    r.skin(xs_between(0.0, xs_l)[1:], False, -0.0008)
+    r.last('edge')
+    zl, zu = r.foil(xs_l)[1], r.foil(xs_u)[0]
+    for t, sw in ((0.10, 'grey'), (0.40, 'grey'), (0.72, 'dark')):      # concave back
+        r.at(xs_l + (xs_u - xs_l) * t - 0.030 * math.sin(math.pi * t) ** 0.8, zl + (zu - zl) * t, True, sw)
+    return r
 
 
-def spoiler_section(fr, x0=X_SP0, x1=X_SP1, thick=0.012):
-    tc = fr['tc']
+def spoiler_ring(fr, x0=X_SP0, x1=X_SP1, thick=0.012):
+    r = Ring(fr)
     xs = xs_between(x0, x1)
-    up = [pt(fr, x, airfoil(x, tc)[0] + 0.0007) for x in xs]
-    lo = []
-    for x in xs[::-1]:
-        t = thick * (1 - 0.8 * ((x - x0) / (x1 - x0)) ** 2)
-        lo.append(pt(fr, x, airfoil(x, tc)[0] - t))
-    return np.array(up[::-1] + lo[::-1])
+    r.skin(xs[::-1], True, 0.0007)
+    r.last('edge')
+    for x in xs:
+        r.at(x, r.foil(x)[0] - thick * (1 - 0.8 * ((x - x0) / (x1 - x0)) ** 2), True, 'grey')
+    r.last('edge')
+    return r
 
 
-def loft_sections(name, secs, col, mat, uvfun=None, cap=True, sharp_first=True):
-    P = np.array(secs)
+def loft(name, rings, col, mat, cap=True, sharp_first=True):
+    """Mesh through the rings, painted from the wing sheet."""
+    P, UV = np.array([r.p for r in rings]), np.array([r.uv for r in rings])
+    M = P.shape[1]
     o = geo.grid_mesh(name, P, closed=True, col=col, mat=mat, cap0=cap, cap1=cap, auto_orient=True,
-                      sharp_cols=(0,) if sharp_first else ())
-    if uvfun is not None:
-        uvfun(o)
+                      sharp_cols=sorted({*geo.corners(P[len(P) // 2]), *([0] if sharp_first else [])}), uv=np.concatenate([UV, UV[:, :1]], 1))
+    me = o.data
+    uv = np.zeros(len(me.loops) * 2)
+    me.uv_layers[0].data.foreach_get('uv', uv)
+    uv = uv.reshape(-1, 2)
+    for i in range(len(rings) - 1):
+        for j in range(M):
+            sw = rings[i].sw[j]
+            if sw:
+                a = (i * M + j) * 4
+                uv[a:a + 4] = SWATCH[sw]
+    uv[(len(rings) - 1) * M * 4:] = SWATCH['edge']       # end ribs
+    me.uv_layers[0].data.foreach_set('uv', uv.astype(np.float32).ravel())
     return o
+
+
+LEG_BAY = dict(y0=1.99, y1=3.97, s0=17.37, s1=17.91)       # opening in the lower skin round gear.LEG_DOOR, on into the wheel well
+
+
+def leg_bay(wing, col, mat):
+    """Bay of the main gear leg: opens the lower skin and closes the hole with a lining under the upper one, with the retraction
+    jack and the lines that run along the rear spar."""
+    B = LEG_BAY
+    Y = lambda s: geo.S_CG - s
+    cut = geo.box('cut_leg', ((B['y0'] + B['y1']) / 2, Y((B['s0'] + B['s1']) / 2), -1.05), (B['y1'] - B['y0'], B['s1'] - B['s0'], 0.70), col=col)   # top -0.70: between the skins
+    geo.boolean(wing, cut)
+    bpy.data.objects.remove(cut, do_unlink=True)
+    root = geo.box('cut_root', (1.595, Y(17.275), -1.05), (0.79, 1.81, 0.70), col=col)      # inside the wheel well: room for the stowed wheels
+    geo.boolean(wing, root)
+    bpy.data.objects.remove(root, do_unlink=True)
+
+    def z(y, s, up, d):
+        fr = wing_frame(y)
+        return float(surf(fr, (s - fr['le']) / fr['c'], up)[2]) + d
+    ys, ss = np.linspace(B['y0'], B['y1'], 7), np.linspace(B['s0'], B['s1'], 4)
+    top = [[(y, Y(s), z(y, s, True, -0.045)) for y in ys] for s in ss]
+    V, F = [], []
+
+    def face(*p):
+        F.append(tuple(range(len(V), len(V) + len(p))))
+        V.extend(p)
+    for i in range(3):
+        for j in range(6):
+            face(top[i][j], top[i][j + 1], top[i + 1][j + 1], top[i + 1][j])
+    low = lambda y, s: (y, Y(s), z(y, s, False, 0.002))
+    for i, s in ((0, B['s0']), (3, B['s1'])):
+        for j in range(6):
+            face(low(ys[j], s), low(ys[j + 1], s), top[i][j + 1], top[i][j])
+    for j, y in ((6, B['y1']),):
+        for i in range(3):
+            face(low(y, ss[i]), low(y, ss[i + 1]), top[i + 1][j], top[i][j])
+    lining = geo.mesh_object('legbay', np.array(V), F, col=col, mat=mat, smooth=False)
+    mid = np.array([(B['y0'] + B['y1']) / 2, Y((B['s0'] + B['s1']) / 2), -0.75])
+    me = lining.data
+    me.update()
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    for f in bm.faces:
+        if f.normal.dot(f.calc_center_median() - Vector(mid)) > 0:
+            f.normal_flip()
+    bm.to_mesh(me)
+    bm.free()
+    parts = [swatch(lining, 'primer')]
+    P = lambda y, s, d: np.array([y, Y(s), z(y, s, True, d)])
+    for y in np.linspace(B['y0'] + 0.25, B['y1'] - 0.2, 5):
+        q = [P(y + dy, s, d) for s in (B['s0'], B['s1']) for d in (-0.105, -0.048) for dy in (-0.0125, 0.0125)]     # (follows the skin aft)
+        rib = geo.mesh_object('rib', np.array(q), [(0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5), (0, 2, 3, 1), (4, 5, 7, 6)], col=col, mat=mat, smooth=False)
+        parts.append(swatch(rib, 'grey'))
+    for s, r, d, c in ((17.40, .012, -0.12, 'metal'), (17.43, .009, -0.12, 'black'), (17.46, .012, -0.11, 'metal'), (17.88, .010, -0.12, 'metal'), (17.86, .014, -0.13, 'black')):
+        parts.append(swatch(geo.tube('line', [P(y, s, d) for y in np.linspace(B['y0'] + 0.01, B['y1'] - 0.01, 6)], r, n=5, col=col, mat=mat), c))
+    a, b, c = P(2.62, 17.47, -0.24), P(3.28, 17.47, -0.24), P(3.74, 17.52, -0.23)      # retraction jack
+    parts += [swatch(geo.cylinder('jack', a, b, 0.052, n=12, col=col, mat=mat), 'metal'), swatch(geo.cylinder('rod', b, c, 0.024, n=8, col=col, mat=mat), 'grey')]
+    return geo.join([wing] + parts, wing.name)
+
+
+def swatch(o, name):
+    return geo.flat_uv(o, SWATCH[name])
 
 
 def span_stations(y0, y1, step=0.45):
     step = step / geo.DETAIL
     n = max(2, int(math.ceil((y1 - y0) / step)) + 1)
     return np.linspace(y0, y1, n)
-
-
-# ------------------------------------------------------------------------------------------------ UVs
-
-U_Y0, U_Y1 = 0.8, 18.0         # tex u <- span y (abs)
-V_S0, V_S1 = 10.8, 24.0        # tex v <- station s ; upper half v in [0.5,1], lower [0,0.5]
-
-
-def planform_uv(obj, mirror=False):
-    """Planform-projection UVs: upper faces -> v in [0.5,1], lower -> [0,0.5]; both wings share the texture."""
-    me = obj.data
-    me.update()
-    if not me.uv_layers:
-        me.uv_layers.new(name='UVMap')
-    uvl = me.uv_layers[0]
-    co = np.zeros(len(me.vertices) * 3)
-    me.vertices.foreach_get('co', co)
-    co = co.reshape(-1, 3)
-    M = np.array(obj.matrix_world)
-    co = co @ M[:3, :3].T + M[:3, 3]
-    nrm = np.zeros(len(me.polygons) * 3)
-    me.polygons.foreach_get('normal', nrm)
-    nrm = nrm.reshape(-1, 3) @ M[:3, :3].T
-    li = np.zeros(len(me.loops), dtype=np.int32)
-    me.loops.foreach_get('vertex_index', li)
-    ls = np.zeros(len(me.polygons), dtype=np.int32)
-    lt = np.zeros(len(me.polygons), dtype=np.int32)
-    me.polygons.foreach_get('loop_start', ls)
-    me.polygons.foreach_get('loop_total', lt)
-    face_of_loop = np.repeat(np.arange(len(me.polygons)), lt)
-    up = nrm[face_of_loop, 2] >= 0
-    p = co[li]
-    u = (np.abs(p[:, 0]) - U_Y0) / (U_Y1 - U_Y0)
-    s = geo.S_CG - p[:, 1]
-    vv = (s - V_S0) / (V_S1 - V_S0)
-    v = np.where(up, 0.5 + 0.5 * vv, 0.5 * (1 - vv))
-    uvl.data.foreach_set('uv', np.stack([u, v], 1).astype(np.float32).ravel())
 
 
 # ------------------------------------------------------------------------------------------------ build
@@ -270,8 +322,8 @@ def build_right(col, mats):
     fixed = []
     for i, (y0, y1, xfu, xfl, xau, xal) in enumerate(segments()):
         bay = xal == X_FL_LOW and geo.DETAIL > 0.6
-        secs = [fixed_section(wing_frame(y), xfu, xfl, xau, xal, bay=bay) for y in span_stations(y0, y1)]
-        o = loft_sections(f'wfix_{i}', secs, col, mats['wing'], cap=True, sharp_first=(xau >= 0.999))
+        rings = [fixed_ring(wing_frame(y), xfu, xfl, xau, xal, bay=bay) for y in span_stations(y0, y1)]
+        o = loft(f'wfix_{i}', rings, col, mats['wing'], sharp_first=(xau >= 0.999))
         fixed.append(o)
     # tip + sharklet (continuous loft)
     tip = sharklet(col, mats)
@@ -283,87 +335,69 @@ def build_right(col, mats):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-4)
     bm.to_mesh(wing.data)
     bm.free()
-    planform_uv_multi(wing)
+    if geo.DETAIL > 0.6:
+        wing = leg_bay(wing, col, mats['wing'])
     parts['wing'] = wing
 
-    # slats
-    for k, (a, b) in enumerate(SLATS):
-        secs = [slat_section(wing_frame(y)) for y in span_stations(a, b, 0.4)]
-        o = loft_sections(f'ctl_slat_R_{k + 1}', secs, col, mats['wing'], cap=True)
-        planform_uv(o)
-        # pivot at the slat trailing point (upper, mid-span), axis along the LE
-        fa, fb = wing_frame(a), wing_frame(b)
-        p0, p1 = surf(fa, XS, True), surf(fb, XS, True)
-        geo.set_origin(o, (p0 + p1) / 2, geo.hinge_frame(p0, p1))
+    def surface(o, a, b, xh, z):
+        """Pivot in the middle of the hinge line at layout fraction xh, height z(ring) in chords; local x along it."""
+        ends = []
+        for y in (a, b):
+            r = Ring(wing_frame(y))
+            r.at(xh, z(r))
+            ends.append(r.p[0])
+        geo.set_origin(o, (ends[0] + ends[1]) / 2, geo.hinge_frame(*ends))
         parts[o.name] = o
+
+    full = geo.DETAIL > 0.6
+    # slats, each with two tracks that stay in the wing's nose
+    for k, (a, b) in enumerate(SLATS):
+        o = loft(f'ctl_slat_R_{k + 1}', [slat_ring(wing_frame(y)) for y in span_stations(a, b, 0.4)], col, mats['wing'])
+        if full:
+            bars = [o]
+            for y in (a + 0.22 * (b - a), a + 0.78 * (b - a)):
+                p = surf(wing_frame(y), 0.045, False) + [0, 0, 0.30 * (surf(wing_frame(y), 0.045, True) - surf(wing_frame(y), 0.045, False))[2]]
+                q = p + np.array([0, -0.50, -0.085])
+                bars += [swatch(geo.box('track', (p + q) / 2 + [dx, 0, 0], (0.012, 0.51, 0.052), col=col, mat=mats['wing'],
+                                        rot=np.array(Matrix.Rotation(math.atan2(0.085, 0.50), 3, 'X'))), 'metal') for dx in (-0.018, 0.018)]
+            o = geo.join(bars, o.name)
+        surface(o, a, b, XS, lambda r: r.foil(XS)[0])       # at the slat's upper trailing edge
     # flaps
     for k, (a, b) in enumerate(FLAPS):
         x0 = 0.695
-        secs = [flap_section(wing_frame(y), x0) for y in span_stations(a, b, 0.4)]
-        o = loft_sections(f'ctl_flap_R_{k + 1}', secs, col, mats['wing'], cap=True)
-        planform_uv(o)
-        fa, fb = wing_frame(a), wing_frame(b)
-        za = 0.5 * sum(airfoil(x0 + 0.02, fa['tc']))
-        zb = 0.5 * sum(airfoil(x0 + 0.02, fb['tc']))
-        p0, p1 = pt(fa, x0 + 0.01, za), pt(fb, x0 + 0.01, zb)
-        geo.set_origin(o, (p0 + p1) / 2, geo.hinge_frame(p0, p1))
-        parts[o.name] = o
-    # spoilers
+        o = loft(f'ctl_flap_R_{k + 1}', [flap_ring(wing_frame(y), x0) for y in span_stations(a, b, 0.4)], col, mats['wing'])
+        surface(o, a, b, x0 + 0.01, lambda r: 0.5 * sum(r.foil(x0 + 0.02)))
+    # spoilers; below each its two jacks and a hose in the bay
     for k, (a, b) in enumerate(SPOILERS):
-        secs = [spoiler_section(wing_frame(y)) for y in span_stations(a, b, 0.4)]
-        o = loft_sections(f'ctl_spoiler_R_{k + 1}', secs, col, mats['wing'], cap=True, sharp_first=True)
-        planform_uv(o)
-        fa, fb = wing_frame(a), wing_frame(b)
-        p0, p1 = surf(fa, X_SP0, True), surf(fb, X_SP0, True)
-        geo.set_origin(o, (p0 + p1) / 2, geo.hinge_frame(p0, p1))
-        parts[o.name] = o
+        o = loft(f'ctl_spoiler_R_{k + 1}', [spoiler_ring(wing_frame(y)) for y in span_stations(a, b, 0.4)], col, mats['wing'])
+        surface(o, a, b, X_SP0, lambda r: r.foil(X_SP0)[0])
+        if full:
+            for y in (0.5 * (a + b),):
+                r = Ring(wing_frame(y))
+                for x, d in ((0.635, 0.0125), (0.72, 0.0135), (0.78, 0.0115)):
+                    r.at(x, r.foil(x)[0] - d)
+                parts['wing'] = geo.join([parts['wing'],
+                    swatch(geo.cylinder('jack', r.p[0], r.p[1], 0.020, n=8, col=col, mat=mats['wing']), 'grey'),
+                    swatch(geo.cylinder('rod', r.p[1], r.p[2], 0.010, n=6, col=col, mat=mats['wing']), 'metal')], 'wing_R')
+            q = []
+            for y in np.linspace(a + 0.05, b - 0.05, 9):
+                r = Ring(wing_frame(y))
+                r.at(0.665 + 0.012 * math.sin(9 * y), r.foil(0.665)[0] - 0.0135)
+                q.append(r.p[0])
+            parts['wing'] = geo.join([parts['wing'], swatch(geo.tube('hose', q, 0.011, n=5, col=col, mat=mats['wing']), 'black')], 'wing_R')
     # aileron
     a, b = AILERON
-    secs = [aileron_section(wing_frame(y)) for y in span_stations(a, b, 0.4)]
-    o = loft_sections('ctl_aileron_R', secs, col, mats['wing'], cap=True)
-    planform_uv(o)
-    fa, fb = wing_frame(a), wing_frame(b)
-    za = 0.5 * sum(airfoil(X_AIL + 0.012, fa['tc']))
-    zb = 0.5 * sum(airfoil(X_AIL + 0.012, fb['tc']))
-    p0, p1 = pt(fa, X_AIL + 0.006, za), pt(fb, X_AIL + 0.006, zb)
-    geo.set_origin(o, (p0 + p1) / 2, geo.hinge_frame(p0, p1))
-    parts['ctl_aileron_R'] = o
+    o = loft('ctl_aileron_R', [aileron_ring(wing_frame(y)) for y in span_stations(a, b, 0.4)], col, mats['wing'])
+    surface(o, a, b, X_AIL + 0.006, lambda r: 0.5 * sum(r.foil(X_AIL + 0.012)))
     # flap track fairings
     for k, yf in enumerate(FTF):
         front, back = flap_track_fairing(yf, col, mats)
-        fixed_part = front
-        wing = geo.join([parts['wing'], fixed_part], 'wing_R')
-        parts['wing'] = wing
+        parts['wing'] = geo.join([parts['wing'], front], 'wing_R')
         flap = parts['ctl_flap_R_1'] if yf < FLAPS[0][1] else parts['ctl_flap_R_2']
         back.name = f'ftf_R_{k + 1}'
         geo.parent_keep(back, flap)
         parts[back.name] = back
     return parts
-
-
-def planform_uv_multi(obj):
-    """UV for the joined fixed wing: planform projection; sharklet faces (material index 1) get a separate
-    layout computed in sharklet()."""
-    me = obj.data
-    has_shark = 'shark_uv' in me.attributes
-    if not has_shark:
-        planform_uv(obj)
-        return
-    # save the sharklet uvs, compute planform uvs, then restore sharklet faces
-    uvl = me.uv_layers[0]
-    old = np.zeros(len(me.loops) * 2)
-    uvl.data.foreach_get('uv', old)
-    planform_uv(obj)
-    new = np.zeros(len(me.loops) * 2)
-    uvl.data.foreach_get('uv', new)
-    mi = np.zeros(len(me.polygons), dtype=np.int32)
-    me.polygons.foreach_get('material_index', mi)
-    lt = np.zeros(len(me.polygons), dtype=np.int32)
-    me.polygons.foreach_get('loop_total', lt)
-    mloop = np.repeat(mi, lt)
-    keep = np.repeat(mloop == 1, 2)
-    new[keep] = old[keep]
-    uvl.data.foreach_set('uv', new)
 
 
 def sharklet(col, mats):
@@ -432,8 +466,12 @@ def sharklet(col, mats):
         secs.append(np.array(ring))
         qs.append(sg)
     P = np.array(secs)
+    xc = xs_between(0.0, 1.0)
+    v = np.r_[[sheet_v(x, True) for x in xc[::-1]], [sheet_v(x, False) for x in xc[1:]]]
+    uv = np.array([[(sheet_u(max(y + max(g - 0.9, 0.0), y)), a) for a in np.r_[v, v[:1]]] for (y, _, _, g) in spine])
+    uv[:, -1, 1] = v[-1]
     o = geo.grid_mesh('wingtip_R', P, closed=True, col=col, mat=mats['wing'], cap1=True, auto_orient=True,
-                      sharp_cols=(0,))
+                      sharp_cols=(0,), uv=uv)
     o.data.materials.append(mats['tail'])
     me = o.data
     N, Mn = P.shape[0], P.shape[1]
@@ -464,43 +502,51 @@ def sharklet(col, mats):
                 luv[poly.loop_start + k] = (uu, vv)
     me.polygons.foreach_set('material_index', mi)
     me.uv_layers[0].data.foreach_set('uv', luv.ravel())
-    me.attributes.new('shark_uv', 'BOOLEAN', 'FACE')
     return o
 
 
 def flap_track_fairing(yf, col, mats):
-    """Canoe fairing under the wing at span yf: fixed front part + aft part (moves with the flap)."""
+    """Canoe fairing under the wing at span yf: fixed front part, and the aft part that swings down with the flap. The aft part
+    reaches forward inside the front one, so that no gap opens between them."""
     fr = wing_frame(yf)
-    c = fr['c']
-    le = fr['le']
-    s0 = le + 0.42 * c
-    s_split = le + 0.73 * c
-    s1 = le + c + 0.62
-    zl_front = surf(fr, 0.45, False)[2]
-    hmax = 0.40 + 0.10 * (1 - yf / 12)
-    wmax = 0.17 + 0.04 * (1 - yf / 12)
-    th = np.linspace(0, 2 * math.pi, 20, endpoint=False)
+    c, le = fr['c'], fr['le']
+    s0 = le + 0.40 * c
+    s_split = le + float(warp(yf, X_FL_LOW)) * c - 0.03      # the fixed part ends in front of the flap
+    s1 = le + c + 0.66
+    big = 1 - yf / 12
+    hmax, wmax = 0.42 + 0.08 * big, 0.175 + 0.03 * big
+    n = geo.NS(20, 8)
+    th = np.linspace(0, 2 * math.pi, n, endpoint=False) + math.pi / n
+    zte = float(surf(fr, 1.0, False)[2])
 
-    def ring(s):
-        t = (s - s0) / (s1 - s0)
-        # profile: rises from the wing, deepest ~55%, tapers to a point aft
-        depth = hmax * (np.sin(np.pi * np.clip(t, 0, 1) ** 0.75) ** 0.8) + 0.02
-        width = wmax * (np.sin(np.pi * np.clip(t, 0, 1) ** 0.65) ** 0.6) + 0.01
-        x_local = np.clip((s - le) / c, 0, 1.2)
-        ztop = float(surf(fr, min(x_local, 1.0), False)[2]) + 0.05 if x_local <= 1.0 else float(surf(fr, 1.0, False)[2]) + 0.05 - (s - le - c) * 0.10
-        zc = ztop - depth / 2
-        y = yf + width * np.sin(th)
-        z = zc + (depth / 2) * np.cos(th) * np.where(np.cos(th) > 0, 1.0, 1.0)
-        return np.stack([y, np.full_like(th, geo.S_CG - s), z], 1)
+    def top(s):
+        x = (s - le) / c
+        return float(surf(fr, x, False)[2]) + 0.05 * (1 - geo.smoothstep(s_split - 0.30, s_split - 0.05, s) * (s <= s_split)) if x <= 1.0 else zte + 0.05 - 0.02 * (1 - math.exp(-(x - 1) * c * 3)) * 2
 
-    sa = np.linspace(s0, s_split, 9)
-    sb = np.linspace(s_split, s1, 10)
-    fa = geo.grid_mesh(f'ftf_front_{yf}', np.array([ring(s) for s in sa]), closed=True, col=col, mat=mats['wing'],
-                       cap0=True, cap1=True)
-    fb = geo.grid_mesh(f'ftf_back_{yf}', np.array([ring(s) for s in sb]), closed=True, col=col, mat=mats['wing'],
-                       cap0=True, cap1=True)
-    planform_uv(fa)
-    planform_uv(fb)
+    def ring(s, k=1.0):
+        t = min(max((s - s0) / (s1 - s0), 0.0), 1.0)
+        # a blunt boat nose, full middle, tail that rises to a fine point behind the trailing edge
+        nose = min(1.0, t / 0.30)
+        nose = math.sqrt(max(0.0, 1 - (1 - nose) ** 2))
+        tail = max(0.0, 1 - max(0.0, (t - 0.42) / 0.58) ** 1.55)
+        depth = (hmax * nose * tail + 0.012) * k
+        width = (wmax * nose ** 0.8 * tail ** 0.8 + 0.006) * k
+        e = 0.78                                      # slightly boxy section
+        sn, cs = np.sin(th), np.cos(th)
+        zc = top(s) - depth / 2 - (1 - k) * 0.6
+        return np.stack([yf + width * np.sign(sn) * np.abs(sn) ** e, np.full_like(th, geo.S_CG - s),
+                         zc + depth / 2 * np.sign(cs) * np.abs(cs) ** e], 1)
+
+    def part(name, stations, k, cap0=True, cap1=True):
+        u0, u1, v0, v1 = FTF_UV
+        uv = np.array([[(u0 + (u1 - u0) * j / n, v0 + (v1 - v0) * (s - s0) / (s1 - s0)) for j in range(n + 1)] for s in stations])
+        return geo.grid_mesh(name, np.array([ring(s, k(s)) for s in stations]), closed=True, col=col, mat=mats['wing'], cap0=cap0, cap1=cap1, uv=uv)
+    sa = s0 + (s_split - s0) * np.linspace(0, 1, geo.NS(14, 5)) ** 1.5
+    fa = part(f'ftf_front_{yf}', sa, lambda s: 1.0)
+    reach = 0.22 if geo.DETAIL > 0.6 else 0.02
+    sb = np.r_[np.linspace(s_split - reach, s_split, 4 if reach > 0.1 else 2), np.linspace(s_split + 0.012, s1, geo.NS(14, 5))]
+    fb = part(f'ftf_back_{yf}', sb, lambda s: 0.85 if s <= s_split + 1e-6 else 1.0)
+    geo.set_origin(fb, (yf, geo.S_CG - s_split, top(s_split) - 0.06))
     return fa, fb
 
 
@@ -532,7 +578,6 @@ def build(col, mats):
 
 def mirror_with_pivot(o, name):
     """Mirror across X=0. For pivot objects the mirrored local frame keeps X pointing +X world (right)."""
-    from mathutils import Matrix, Vector
     Mw = o.matrix_world.copy()
     me = o.data.copy()
     me.name = name

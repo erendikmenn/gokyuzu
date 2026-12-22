@@ -58,6 +58,7 @@ pub struct EngineSpec {
     pub tsfc_mach: f64,
     pub tsfc_ab: f64,
     pub ff_idle: f64,
+    pub mct: f64,
     pub reverse_eff: f64,
     pub reverse_max: f64,
     pub reverse_time: f64,
@@ -121,6 +122,7 @@ impl Powerplant {
             tsfc_mach: e.f_or("tsfcMach", 1.0),
             tsfc_ab: e.f_or("tsfcAB", 5.5e-5),
             ff_idle: e.f_or("ffIdle", 0.1),
+            mct: e.f_or("mct", 0.0),
             reverse_eff: reverse_eff.unwrap_or(0.35),
             reverse_max: e.f_or("reverseMax", 0.8),
             reverse_time: e.f_or("reverseTime", 1.8),
@@ -168,6 +170,7 @@ impl Powerplant {
         let st = &mut self.st;
         st.tmil = e.thrust * e.dry.interp(h, mach);
         if h > self.dry_top { st.tmil *= sigma / self.sig_dry; }
+        if e.mct != 0.0 && self.degraded { st.tmil *= 1.0 + (e.mct - 1.0) * clamp((mach - 0.2) / 0.2, 0.0, 1.0); }
         st.twet = if self.has_ab { e.thrust_ab * e.wet.as_ref().unwrap().interp(h, mach) } else { st.tmil };
         if self.has_ab && h > self.wet_top { st.twet *= sigma / self.sig_wet; }
         if self.oat_k != 1.0 { st.tmil *= self.oat_k; st.twet *= self.oat_k; }

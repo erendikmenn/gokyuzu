@@ -34,6 +34,27 @@ function a320Speeds(S) {
   };
 }
 
+// ---------------------------------------------------------------- failures: E/WD procedure and master lights
+/** ECAM level (3 = red, 2 = amber, 0) and the lines of the first failure, most urgent first (A320 FCOM PRO-ABN-ENG). */
+export function a320Failure(S) {
+  const W = S.warn || {}, E = S.engines || [], n = (k) => E.findIndex((e) => e && e[k]) + 1, out = n('out');
+  if (W.engineFire && n('fire')) {
+    const i = n('fire');
+    return { level: 3, lines: [`ENG ${i} FIRE`, `-THR LEVER ${i}........IDLE`, `-ENG MASTER ${i}........OFF`, `-ENG ${i} FIRE P/B.....PUSH`, '-AGENT 1...........DISCH', '-ATC..............NOTIFY'] };
+  }
+  if (W.engineFail && out) {
+    if (E.length > 1 && E.every((e) => e.out)) {
+      return { level: 3, lines: ['ENG ALL ENGINES FAILURE', '-EMER ELEC PWR....MAN ON', '-THR LEVERS.........IDLE', '-ENG MASTERS..OFF THEN ON', '-APU...............START'] };
+    }
+    if (E[out - 1].cause === 'shutdown') return { level: 2, lines: [`ENG ${out} SHUT DOWN`, '-X BLEED...........CLOSE', '-TCAS..............TA', '-FUEL..........MONITOR'] };
+    return { level: 2, lines: [`ENG ${out} FAIL`, '-ENG MODE SEL........IGN', `-THR LEVER ${out}........IDLE`, ' IF NO RELIGHT:', `-ENG MASTER ${out}........OFF`, `-ENG ${out} FIRE P/B.....PUSH`] };
+  }
+  const dry = W.hydraulic && S.hyd ? ['B', 'G', 'Y'].filter((k) => S.hyd[k] === false) : [];
+  if (dry.length) return { level: dry.length > 1 ? 3 : 2, lines: [`HYD ${dry.join('+')} SYS LO PR`, ...dry.map((k) => (k === 'B' ? '-BLUE ELEC PUMP......OFF' : k === 'G' ? '-GREEN ENG 1 PUMP....OFF' : '-YELLOW ENG 2 PUMP...OFF'))] };
+  if (W.gearUnsafe) return { level: 3, lines: ['L/G GEAR NOT DOWNLOCKED', '-MAX SPEED........250 KT', '-GRVTY GEAR EXTN..MAN ON'] };
+  return { level: 0, lines: null };
+}
+
 // ---------------------------------------------------------------- FMA logic
 function createFma() {
   const cols = [['', '', ''], ['', '', ''], ['', '', ''], ['', '', ''], ['', '', '']];
@@ -631,10 +652,10 @@ function a320Ewd(env) {
       const e = E[i], en = S.engines[i];
       if (!en) continue;
       const n1 = en.present ? en.n1 : 0;
-      const egtT = en.present ? (n1 < 5 ? 40 : 380 + 5.6 * n1 + 1.4 * Math.max(0, n1 - 80) ** 1.5) : 20;
+      const egtT = en.present ? (n1 < 5 || en.out ? (en.out ? 140 : 40) : 380 + 5.6 * n1 + 1.4 * Math.max(0, n1 - 80) ** 1.5) : 20;
       state.egt[i] += (egtT - state.egt[i]) * k;
-      state.n2[i] += ((en.present ? (n1 < 5 ? n1 * 3 : 58 + 0.42 * n1) : 0) - state.n2[i]) * k;
-      const ffT = en.present ? (en.ff > 0 ? en.ff : n1 < 5 ? 0 : 280 + 0.42 * n1 * n1 * (1 - S.alt / 70000)) : 0;
+      state.n2[i] += ((en.present ? (n1 < 5 || en.out ? n1 * 1.4 : 58 + 0.42 * n1) : 0) - state.n2[i]) * k;
+      const ffT = en.present && !en.out ? (en.ff > 0 ? en.ff : n1 < 5 ? 0 : 280 + 0.42 * n1 * n1 * (1 - S.alt / 70000)) : 0;
       state.ff[i] += (ffT - state.ff[i]) * k;
       // N1 needle + thrust lever position + limit
       const a = n1Ang(n1);
@@ -662,7 +683,7 @@ function a320Ewd(env) {
       text(g, String(Math.round(state.ff[i] / 20) * 20), e.x + 70, 626, AC.green, 'right', font(40));
     }
     // thrust limit
-    const mode = S.onGround || (S.throttle > 0.95 && S.agl < 1500) ? 'TOGA' : S.throttle > 0.9 ? 'MCT' : 'CL';
+    const mode = S.onGround ? 'TOGA' : S.ap.athr ? 'CL' : S.throttle > 0.95 ? 'TOGA' : S.throttle > 0.9 ? 'MCT' : 'CL';      // (the levers' detent)
     const lim = mode === 'TOGA' ? 101.0 : mode === 'MCT' ? 95.1 : 89.4 - Math.min(4, S.alt / 10000);
     text(g, mode, 700, 70, AC.cyan, 'left', font(38));
     text(g, lim.toFixed(1), 930, 70, AC.green, 'right', font(42));
@@ -692,11 +713,12 @@ function a320Ewd(env) {
     if (lbl) text(g, lbl, 830, 552, tr ? AC.cyan : AC.green, 'center', font(40));
     if (lbl || tr) text(g, 'FLAP', 830, 396, AC.white, 'center', font(28));
     // ---------------- memo
-    const L = [], Rm = [];
+    const L = [], Rm = [], bad = a320Failure(S);
     const onRwy = S.onGround && S.gs < 40;
     if (S.warn.overspeed) L.push(['OVERSPEED', AC.red], ['-VMO/MMO.....350/.82', AC.cyan]);
     else if (S.warn.gear && !S.gearDown) L.push(['L/G GEAR NOT DOWN', AC.red]);
     else if (S.warn.stall) L.push(['STALL', AC.red]);
+    else if (bad.lines) bad.lines.forEach((s, i) => L.push([s, i ? AC.cyan : bad.level > 2 ? AC.red : AC.amber]));
     else if (onRwy && S.engines[0] && S.engines[0].n1 > 15) {
       L.push([S.autobrake === 'RTO' || S.autobrake === 'MAX' ? 'T.O AUTO BRK MAX' : 'T.O AUTO BRK.....MAX', S.autobrake ? AC.green : AC.cyan], ['    SIGNS ON', AC.green], ['    CABIN....CHECK', AC.cyan], ['    SPLRS......ARM', AC.cyan],
         [S.flaps > 0.05 ? '    FLAPS T.O' : '    FLAPS......T.O', S.flaps > 0.05 ? AC.green : AC.cyan], ['    T.O CONFIG..TEST', AC.cyan]);
@@ -704,6 +726,7 @@ function a320Ewd(env) {
       L.push([S.gearDown ? 'LDG LDG GEAR DN' : 'LDG LDG GEAR....DN', S.gearDown ? AC.green : AC.cyan], ['    SIGNS ON', AC.green], ['    CABIN....CHECK', AC.cyan],
         ['    SPLRS......ARM', AC.cyan], [S.flaps > 0.9 ? '    FLAPS FULL' : '    FLAPS.....FULL', S.flaps > 0.9 ? AC.green : AC.cyan]);
     }
+    if (bad.lines && !S.onGround) Rm.push(['LAND ASAP', bad.level > 2 ? AC.red : AC.amber]);
     if (!S.onGround && S.agl < 1500 && S.vs > 100 && S.ias > 80) Rm.push(['T.O INHIBIT', AC.magenta]);
     if (!S.onGround && S.agl < 800 && S.vs < -100) Rm.push(['LDG INHIBIT', AC.magenta]);
     if (S.speedbrake > 0.05) Rm.push(['SPEED BRK', S.throttle > 0.25 && (reducedFlash() || Math.floor(S.t * 2) % 2) ? AC.amber : AC.green]);
@@ -946,10 +969,55 @@ function a320Isis(env) {
   };
 }
 
+// ---------------------------------------------------------------- FCU window, QNH windows and button lamps on one page
+// Layout (blender/aircraft/a320neo/cockpit_layout.py 'live'): the upper half is the FCU window; below it the QNH window (left quarter)
+// and the green bars of AP1, AP2, A/THR, LOC, APPR (right half, a tenth of the width each).
+function a320Fcu(env) {
+  const LCD = '#ffd9a2', LBL = '#e9dccb', BACK = '#0b0908';
+  const base = env.layer((g) => {
+    g.fillStyle = BACK; g.fillRect(0, 0, 1000, 140);
+    g.fillStyle = '#181a1d'; g.fillRect(500, 70, 500, 70);
+    for (const [x, s] of [[58, 'SPD'], [150, 'MACH'], [330, 'HDG'], [424, 'TRK'], [508, 'LAT'], [744, 'ALT'], [936, 'V/S']]) {
+      text(g, s, x, 17, s === 'MACH' || s === 'TRK' ? '#4a443c' : LBL, 'center', font(17));
+    }
+    text(g, 'HDG  V/S', 556, 52, LBL, 'center', font(19));
+    line2(g, 822, 11, 880, 11);
+  });
+  function line2(g, x0, y0, x1, y1) { g.strokeStyle = LBL; g.lineWidth = 2; line(g, x0, y0, x1, y1); }
+  // MASTER WARN and MASTER CAUT on both glareshield ends: lit for a new failure until the crew cancels them (15 s), the red one blinks
+  const since = { warn: -1, caut: -1 };
+  const master = (g, S, key, on, x, lit, dim) => {
+    since[key] = on ? (since[key] < 0 ? S.t : since[key]) : -1;
+    const lamp = on && S.t - since[key] < 15 && (key === 'caut' || reducedFlash() || Math.floor(S.t * 3) % 2 === 0);
+    g.fillStyle = lamp ? (key === 'caut' ? '#3a2400' : '#3c0805') : '#1c1a17'; g.fillRect(x, 72, 114, 66);
+    text(g, 'MASTER', x + 57, 101, lamp ? lit : dim, 'center', font(27)); text(g, key === 'caut' ? 'CAUT' : 'WARN', x + 57, 128, lamp ? lit : dim, 'center', font(27));
+  };
+  let selected = null;                 // the altitude window keeps the last selection while the autopilot is off
+  return (g, S) => {
+    base.blit(g);
+    if (S.ap.on || S.ap.hasAlt || selected === null) selected = S.ap.alt;
+    const A = S.ap, digits = font(47, true, true);
+    const show = (s, x) => text(g, s, x, 63, LCD, 'center', digits);
+    const dot = (x) => { g.fillStyle = LCD; circle(g, x, 46, 6); g.fill(); };
+    if (A.on || A.athr) show(pad(Math.round(A.spd), 3), 96); else show('---', 96);
+    if (A.on && (A.lat === 'HDG' || !A.lat)) show(pad(((Math.round(A.hdgMag) + 359) % 360) + 1, 3), 372);
+    else { show('---', 372); if (A.on) dot(450); }
+    show(pad(Math.max(0, Math.round(selected / 100) * 100), 5), 744);
+    if (A.on && A.vert === 'V/S') { const f = Math.round(S.vs / 100) * 100; show((f < 0 ? '-' : '+') + pad(Math.abs(f), 4), 930); } else show('-----', 930);
+    text(g, S.alt > 18000 || A.on && A.alt > 18000 ? 'Std' : '1013', 125, 124, LCD, 'center', font(50, true, true));
+    const gs = A.on && (A.appArmed || /G\/S|FLARE|LAND|ROLLOUT/.test(A.vert));
+    [A.on, false, A.athr, A.on && A.lat === 'LOC' && !gs, gs].forEach((on, k) => { g.fillStyle = on ? '#46ff86' : '#1c2820'; g.fillRect(512 + k * 100, 78, 76, 19); });
+    const W = S.warn || {}, bad = a320Failure(S).level;
+    master(g, S, 'warn', bad > 2 || !!W.overspeed || !!W.gear || !!W.stall, 262, '#ff3b24', '#5a2a24');
+    master(g, S, 'caut', bad === 2, 384, '#ffb01e', '#5c4a26');
+  };
+}
+
 export const AIRBUS = {
   'a320.pfd': { vw: 1000, vh: 1000, size: 1024, create: a320Pfd },
   'a320.nd': { vw: 1000, vh: 1000, size: 1024, hz: 10, create: a320Nd },
   'a320.ewd': { vw: 1000, vh: 1000, size: 512, hz: 10, create: a320Ewd },
   'a320.sd': { vw: 1000, vh: 1000, size: 512, hz: 10, create: a320Sd },
   'a320.isis': { vw: 1000, vh: 1000, size: 512, create: a320Isis },
+  'a320.fcu': { vw: 1000, vh: 140, size: 1024, hz: 10, create: a320Fcu },
 };

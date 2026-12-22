@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', 'common'))
 
 import importlib
 import bpy
+import numpy as np
 import util
 import geo
 import layout as LY
@@ -54,6 +55,15 @@ def export_deck(grp, out, cb):
         log('baked')
     cb.finalize(grp)
     interior = grp['root']
+    import flightcrew
+    bpy.context.view_layer.update()
+    mate = flightcrew.build(interior)
+    bpy.context.view_layer.update()
+    if grp.get('baked'):
+        solid = [o for o in interior.children_recursive if o.type == 'MESH' and o.name.startswith(('ck_shell', 'ck_panels', 'ck_switches'))] + mate
+        for o, keep in cb.seen_faces(mate, solid).items():
+            cb.drop_faces(o, ~keep)
+    log('crew', sum(geo.tri_count(o) for o in interior.children_recursive if o.type == 'MESH' and o.data.materials and o.data.materials[0].name.startswith('crew')), 'tris')
     objs = [interior] + list(interior.children_recursive)
     path = os.path.join(out, 'a320neo_cockpit.glb')
     util.export_glb(path, objects=objs)
@@ -86,7 +96,8 @@ def main(lod=False):
     import engine as EN
     import gear as GR
     import details as DT
-    for m in (MT, FU, WG, EM, EN, GR, DT):
+    import ao as AO
+    for m in (MT, FU, WG, EM, EN, GR, DT, AO):
         importlib.reload(m)
     geo.DETAIL = 0.30 if lod else 1.0
     util.reset_scene()
@@ -101,11 +112,9 @@ def main(lod=False):
     belly = FU.belly_fairing(col_ext, mats['belly'])
     apu = FU.apu_exhaust(col_ext, mats['dark'], mats['exhaust'])
     if not lod:
-        c_mlg, c_mlgf, c_nlg = GR.cutters(col_ext)
-        geo.boolean(belly, c_mlg)
-        geo.boolean(skin, c_mlgf)
-        geo.boolean(skin, c_nlg)
-        for c in (c_mlg, c_mlgf, c_nlg):
+        c_mlg, c_mlgf, c_nlg, c_slot, c_slotf = GR.cutters(col_ext)
+        for o, c in ((belly, c_mlg), (belly, c_slot), (skin, c_mlgf), (skin, c_slotf), (skin, c_nlg)):
+            geo.boolean(o, c)
             bpy.data.objects.remove(c, do_unlink=True)
     FU.fuselage_uv(skin)
     FU.surface_normals(skin)
@@ -121,6 +130,15 @@ def main(lod=False):
     log('gear')
     dt = DT.build(col_ext, mats, lod=lod)
     log('details')
+    if not lod:
+        # contact shade on the skins, not at the cockpit windows, where long thin faces would smear it
+        geo.shade(skin, lambda p: 0.75 * geo.smoothstep(9.0, 11.0, geo.S_CG - p[:, 1]))
+        skins = [belly, emp['fin'], emp['ctl_rudder'], emp['htail'], emp['ctl_elevator_L'], emp['ctl_elevator_R']]
+        for o in skins:
+            geo.shade(o, lambda p: np.full(len(p), 0.75))
+        log('occlusion of', AO.bake(skins={o.name for o in skins + [skin]}), 'parts')
+    if not lod:
+        FU.cabin_glow(col_ext)
     if '--compare' in ARGS and not lod:
         import preview as PV
         importlib.reload(PV)

@@ -12,11 +12,16 @@ const root = process.argv[2] || fileURLToPath(new URL('../..', import.meta.url))
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({ 'draco3d.decoder': await draco3d.createDecoderModule() });
 
+const NECK = new Vector3(-.53, .66, -13.96);
+const MOVING = ['ck_stick_capt', 'ck_stick_fo', 'ck_gear_lever', 'ck_sb_lever', 'ck_flap_lever', 'ck_trimwheels',
+  'ck_thr_1', 'ck_thr_2', 'ck_pedal_capt_L', 'ck_pedal_capt_R', 'ck_pedal_fo_L', 'ck_pedal_fo_R'];
+
 async function inspect(suffix) {
   const file = path.join(root, 'assets/aircraft/a320neo', 'a320neo_cockpit' + suffix + '.glb');
   const doc = (await io.readBinary(await readFile(file))).getRoot();
   const solids = [], displays = new Map(), nodes = new Map();
   let triangles = 0, draws = 0;
+  const batches = new Set();
   for (const node of doc.listNodes()) {
     const name = node.getName();
     nodes.set(name, node);
@@ -28,9 +33,16 @@ async function inspect(suffix) {
       const mesh = new Mesh(geom, new MeshBasicMaterial());
       mesh.name = name;
       mesh.matrixWorld.fromArray(node.getWorldMatrix());
-      draws++;
+      // Controls and crew are joined to one draw per material in the game (src/aircraft/cockpit-parts.js).
+      const joined = /^crew/.test(mat?.getName()) || MOVING.includes(name);
+      if (!joined || !batches.has(mat)) draws++;
+      if (joined) batches.add(mat);
       triangles += geom.index.count / 3;
-      if (name.startsWith('screen_')) {
+      if (name === 'screen_fcu') {            // FCU window, two QNH windows, five button lamps on one page
+        assert.equal(geom.index.count, 8 * 6);
+        assert.ok(primitive.getAttribute('TEXCOORD_0'));
+        displays.set(name, mesh);
+      } else if (name.startsWith('screen_')) {
         assert.equal(geom.index.count, 6);
         assert.equal(geom.attributes.position.count, 4);
         assert.ok(primitive.getAttribute('TEXCOORD_0'));
@@ -63,7 +75,7 @@ async function inspect(suffix) {
   }
   console.log(file, { draws, triangles, screens: displays.size });
   assert.deepEqual(failures, []);
-  assert.equal(displays.size, 7);
+  assert.equal(displays.size, 8);
   assert.ok(nodes.get('interior').getExtras().parkedWipers);
   const lamps = nodes.get('light_gear_down').getMesh().listPrimitives();
   assert.equal(lamps.length, 1);
@@ -91,11 +103,22 @@ async function inspect(suffix) {
   }
   // Stay below the old A320 triangle count and within the 737 draw budget.
   assert.ok(draws <= 43 && triangles <= 103001);
-  for (const n of ['ck_stick_capt', 'ck_stick_fo', 'ck_gear_lever', 'ck_sb_lever', 'ck_flap_lever',
-    'ck_thr_1', 'ck_thr_2', 'ck_pedal_capt_L', 'ck_pedal_capt_R', 'ck_pedal_fo_L', 'ck_pedal_fo_R']) {
+  for (const n of MOVING) {
     const primitives = nodes.get(n).getMesh().listPrimitives();
     assert.equal(primitives.length, 1);
     assert.ok(primitives[0].getAttribute('COLOR_0'));
+  }
+  // Marks of the levers (degrees, + = aft) and the captain's arms, which the game bends at the elbow.
+  const { thrustLever, flapLever, speedbrakeLever } = nodes.get('interior').getExtras();
+  assert.deepEqual([thrustLever, flapLever, speedbrakeLever].map((l) => l.length), [6, 5, 3]);
+  assert.ok(thrustLever.every((a, i, l) => !i || a < l[i - 1]) && flapLever.every((a, i, l) => !i || a > l[i - 1]));
+  for (const side of ['L', 'R']) for (const n of ['hand_', 'wrist_', 'sleeve_', 'crew_upper_', 'shoulder_', 'boot_']) assert.ok(nodes.has(n + side), n + side);
+  // Nothing of the captain's own body may reach the camera, wherever the head turns (src/ui/camera.js, 10 cm round the neck).
+  for (const mesh of solids.filter((o) => /^crew_|^sleeve_[LR]|^hand_/.test(o.name))) {
+    const p = new Vector3(), pos = mesh.geometry.attributes.position;
+    let gap = Infinity;
+    for (let i = 0; i < pos.count; i++) gap = Math.min(gap, p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld).distanceTo(NECK));
+    assert.ok(gap > .13, mesh.name + ' ' + gap.toFixed(3) + ' m from the neck');
   }
 }
 

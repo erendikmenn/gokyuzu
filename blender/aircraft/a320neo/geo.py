@@ -83,6 +83,13 @@ def mark_sharp(me, vert_pairs):
     attr.data.foreach_set('value', old | vals)
 
 
+def corners(ring, deg=40):
+    """Points of a closed section where it turns by more than `deg`: edges that must not be shaded smooth."""
+    e = np.roll(ring, -1, axis=0) - ring
+    e /= np.maximum(np.linalg.norm(e, axis=1, keepdims=True), 1e-9)
+    return tuple(j for j in range(len(ring)) if e[j - 1] @ e[j] < math.cos(math.radians(deg)))
+
+
 def grid_mesh(name, P, closed=True, uv=None, col=None, mat=None, cap0=False, cap1=False, sharp_cols=(),
               sharp_rows=(), smooth=True, flip=False, uv_u=None, uv_v=None, auto_orient=True):
     """Loft mesh from a grid of points P (N sections, M points per section, 3).
@@ -120,11 +127,12 @@ def grid_mesh(name, P, closed=True, uv=None, col=None, mat=None, cap0=False, cap
             faces.append(f)
             luv.extend(fu)
     caps = []
+    # (each cap runs against the ring edge of the faces beside it, so that all face the same way)
     if cap0 and closed:
-        f = tuple(range(M))[::-1] if not flip else tuple(range(M))
+        f = tuple(range(M)) if not flip else tuple(range(M))[::-1]
         caps.append((f, P[0]))
     if cap1 and closed:
-        f = tuple((N - 1) * M + j for j in range(M))
+        f = tuple((N - 1) * M + j for j in range(M))[::-1]
         f = f if not flip else f[::-1]
         caps.append((f, P[-1]))
     for f, ring in caps:
@@ -174,6 +182,20 @@ def orient_outward(obj, P):
         flip_normals(obj)
 
 
+def orient_outward_simple(obj):
+    """Small closed solids: normals away from the middle (sum over the faces of normal x area x distance = volume > 0)."""
+    me = obj.data
+    me.update()
+    n = len(me.polygons)
+    nrm, cen, area = np.zeros(n * 3), np.zeros(n * 3), np.zeros(n)
+    me.polygons.foreach_get('normal', nrm)
+    me.polygons.foreach_get('center', cen)
+    me.polygons.foreach_get('area', area)
+    cen = cen.reshape(-1, 3)
+    if (np.einsum('ij,ij->i', nrm.reshape(-1, 3), cen - cen.mean(0)) * area).sum() < 0:
+        flip_normals(obj)
+
+
 def flip_normals(obj):
     import bmesh
     bm = bmesh.new()
@@ -183,6 +205,55 @@ def flip_normals(obj):
     bm.to_mesh(obj.data)
     bm.free()
     obj.data.update()
+
+
+# ---------------------------------------------------------------- vertex colours (materials.py: the VC materials)
+# One 'Color' attribute per face corner carries the paint of the small parts (struts, hoses, blades, liners) and their baked
+# occlusion (ao.py): no texture and no further material. The far stand-in (DETAIL < 0.6) keeps the plain material colours.
+
+def tint(obj, rgb, sky=False):
+    """Paint a mesh: one linear colour, or an array with one colour per face. sky: never occluded by ao.py (alpha 0 marks it), for
+    outer skins of parts that lie flush in the airframe in another pose than the one the occlusion is baked in."""
+    if obj is None or DETAIL < 0.6:
+        return obj
+    me = obj.data
+    a = me.color_attributes.get('Color') or me.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER')
+    c = np.ones((len(me.loops), 4), dtype=np.float32)
+    rgb = np.asarray(rgb, dtype=np.float32)
+    if rgb.ndim == 1:
+        c[:, :3] = rgb
+    else:
+        n = np.zeros(len(me.polygons), dtype=np.int32)
+        me.polygons.foreach_get('loop_total', n)
+        c[:, :3] = np.repeat(rgb, n, axis=0)
+    c[:, 3] = 0.0 if sky else 1.0
+    a.data.foreach_set('color', c.ravel())
+    me.color_attributes.active_color = a
+    return obj
+
+
+def shade(obj, weight):
+    """Let ao.py shade a painted skin: weight 0..1 at each vertex, from an (n, 3) array of points in and n values out."""
+    if DETAIL < 0.6:
+        return obj
+    tint(obj, (1.0, 1.0, 1.0))
+    me = obj.data
+    co, vi, c = np.zeros(len(me.vertices) * 3), np.zeros(len(me.loops), dtype=np.int32), np.ones(len(me.loops) * 4, dtype=np.float32)
+    me.vertices.foreach_get('co', co)
+    me.loops.foreach_get('vertex_index', vi)
+    M = np.array(obj.matrix_world)
+    w = np.asarray(weight(co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]), dtype=np.float32)
+    c[3::4] = w[vi]
+    me.color_attributes['Color'].data.foreach_set('color', c)
+    return obj
+
+
+def flat_uv(obj, uv=(0.0, 0.0)):
+    """Every corner on one texel: the parts of a tiled material that must not show its pattern."""
+    me = obj.data
+    layer = me.uv_layers.active or me.uv_layers.new(name='UVMap')
+    layer.data.foreach_set('uv', np.tile(np.float32(uv), len(me.loops)))
+    return obj
 
 
 def set_origin(obj, origin, rot=None):
@@ -242,6 +313,10 @@ def join(objs, name):
         objs[0].name = name
         objs[0].data.name = name
         return objs[0]
+    if any('Color' in o.data.color_attributes for o in objs):
+        for o in objs:                           # (the join would fill a missing attribute with black)
+            if 'Color' not in o.data.color_attributes:
+                tint(o, (1.0, 1.0, 1.0))
     ctx = bpy.context
     for o in ctx.view_layer.objects:
         o.select_set(False)
@@ -437,7 +512,7 @@ def mirror_x(obj, name):
 
 def principled(name, color=(0.8, 0.8, 0.8), metallic=0.0, roughness=0.5, emission=None, emission_strength=0.0,
                alpha=1.0, tex=None, rough_tex=None, normal_tex=None, normal_strength=1.0, emission_tex=None,
-               double_sided=False, coat=0.0):
+               double_sided=False, coat=0.0, vc=False):
     m = bpy.data.materials.get(name)
     if m is not None:
         return m
@@ -470,6 +545,18 @@ def principled(name, color=(0.8, 0.8, 0.8), metallic=0.0, roughness=0.5, emissio
         t.image = tex if isinstance(tex, bpy.types.Image) else bpy.data.images.load(tex, check_existing=True)
         t.location = (x, 300)
         nt.links.new(t.outputs['Color'], bsdf.inputs['Base Color'])
+    if vc:                                       # the mesh's 'Color' attribute, times the texture
+        a = nt.nodes.new('ShaderNodeVertexColor')
+        a.layer_name = 'Color'
+        if tex is None:
+            nt.links.new(a.outputs['Color'], bsdf.inputs['Base Color'])
+        else:
+            mix = nt.nodes.new('ShaderNodeMix')
+            mix.data_type, mix.blend_type = 'RGBA', 'MULTIPLY'
+            mix.inputs[0].default_value = 1.0
+            nt.links.new(t.outputs['Color'], mix.inputs[6])
+            nt.links.new(a.outputs['Color'], mix.inputs[7])
+            nt.links.new(mix.outputs[2], bsdf.inputs['Base Color'])
     if rough_tex is not None:
         t = nt.nodes.new('ShaderNodeTexImage')
         t.image = rough_tex if isinstance(rough_tex, bpy.types.Image) else bpy.data.images.load(rough_tex, check_existing=True)

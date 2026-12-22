@@ -126,6 +126,9 @@ _ws = [6.16, 6.68, 7.21, 7.74, 8.30, 8.84, 9.37, 9.91, 10.45, 10.99, 11.53, 12.0
        24.02, 24.54, 25.06, 25.59, 26.12, 26.64, 27.17, 27.70]
 CABIN_WINDOWS = _ws
 EXIT_WINDOWS = [14.46, 15.31]          # windows in the overwing exit hatches
+_rnd = np.random.default_rng(41)
+# part of each window that its blind covers: painted by textures.py, dark at night (fuselage.cabin_glow)
+BLINDS = {(s, side): float(_rnd.choice([0, 0, 0, 0, 0.3, 0.55, 1.0])) for s in CABIN_WINDOWS + EXIT_WINDOWS for side in (-1, 1)}
 
 # doors: (name, s_center, width, z_bottom, z_top, sides, corner_radius)
 DOORS = [
@@ -269,6 +272,76 @@ EYE_Y = 0.53
 EYE_Z = 4.56 - Z_GROUND
 
 
-def uv_of(s, th):
-    """Fuselage texture coordinates (Blender convention, v up)."""
-    return np.asarray(s, float) / L_FUS, np.asarray(th, float) / (2 * math.pi)
+# ---- fuselage sheet: two rows, so that a square sheet has the same detail along the aircraft and around it. The front part is
+# in the upper row, the rear part below; each runs once around from the bottom centre line over the left side, the top and the
+# right side. Angles here are signed from the top (phi: left negative), so that nothing but the bottom centre line is a seam.
+FUS_SPLIT = 18.88          # station where the rows part (one of the skin's own stations)
+FUS_MARGIN = 0.10          # metres of the other part repeated at each end of a row
+FUS_SPAN = FUS_SPLIT + 2 * FUS_MARGIN
+FUS_PAD = 0.006            # empty edge of a row (fraction of the sheet)
+
+
+def fus_uv(s, phi, rear):
+    """Sheet coordinates (v up) of station s and signed angle phi in the front (rear = 0) or rear (1) row."""
+    s, phi, rear = np.asarray(s, float), np.asarray(phi, float), np.asarray(rear, float)
+    return (s - rear * FUS_SPLIT + FUS_MARGIN) / FUS_SPAN, 0.5 * (1 - rear) + FUS_PAD + (phi / (2 * math.pi) + 0.5) * (0.5 - 2 * FUS_PAD)
+
+
+def fus_sp(u, v, rear):
+    """Inverse of fus_uv: (s, phi)."""
+    return u * FUS_SPAN - FUS_MARGIN + rear * FUS_SPLIT, ((v - 0.5 * (1 - rear) - FUS_PAD) / (0.5 - 2 * FUS_PAD) - 0.5) * 2 * math.pi
+
+
+def phi_at(s, z, side=1):
+    """Signed angle where the section at s reaches height z on the right (+1) or left (-1) side; arrays welcome."""
+    zc, a_up, a_dn, hw, n_up, n_dn = section_params(s)
+    dz = np.asarray(z, float) - zc
+    up = dz >= 0
+    c = np.clip(np.abs(dz) / np.where(up, a_up, a_dn), 0, 1) ** (np.where(up, n_up, n_dn) / 2)
+    return side * np.arccos(np.where(up, c, -c))
+
+
+# ------------------------------------------------------------------------------------------------ belly fairing
+BF_S0, BF_S1 = 10.6, 23.9
+BF_N = 40                  # points of half a section
+
+
+def _step(a, b, x):
+    t = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def belly_half(s, n=BF_N):
+    """Half cross-section of the belly fairing at station s: (y, z) from the upper join to the bottom centre."""
+    top, bot, hw = prof(s)
+    t = (float(s) - BF_S0) / (BF_S1 - BF_S0)
+    ek = float(_step(0.0, 0.22, t) * (1 - _step(0.62, 1.0, t)))
+    wmax = hw + 0.24 * ek                 # max half width (~2.2 m at the wing root, AC front view)
+    zb = -2.07 - 0.13 * ek                # flat bottom ~0.13 m below the fuselage
+    zj = -0.62                            # upper join on the fuselage side
+    th_j = math.acos(np.clip(zj / 2.07, -1, 1))
+    yj = float(surface(s, th_j)[0]) - 0.03
+    pts = []
+    for u in np.linspace(0, 1, n):
+        if u < 0.5:
+            a = u / 0.5 * (math.pi / 2)
+            pts.append((yj + (wmax - yj) * math.sin(a), zj - (zj + 1.35) * (1 - math.cos(a))))
+        else:
+            a = (u - 0.5) / 0.5 * (math.pi / 2)
+            pts.append((wmax * math.cos(a) ** 0.55, -1.35 + (zb + 1.35) * math.sin(a)))
+    pts = np.array(pts)
+    fy, fz = surface(np.full(n, s), np.linspace(th_j, math.pi, n))
+    zc = 0.5 * (top + bot)
+    fy, fz = fy * 0.985, zc + (fz - zc) * 0.985        # fallback shape just inside the skin (ends dive under it)
+    return fy + (pts[:, 0] - fy) * ek, fz + (pts[:, 1] - fz) * ek
+
+
+def belly_uv(s, y):
+    """Place of the point (s, y) of the lower surface on the belly sheet: u along the fairing, v around it (right side < 0.5)."""
+    by, _ = belly_half(s)
+    k = int(np.argmax(by))
+    v = float(np.interp(abs(y), by[k:][::-1], np.arange(k, len(by))[::-1])) / (2 * (len(by) - 1))
+    return (s - BF_S0) / (BF_S1 - BF_S0), v if y > 0 else 1 - v
+
+
+MAIN_DOOR = dict(s0=16.36, s1=18.19, y_hinge=0.49, y_out=2.02)

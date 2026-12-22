@@ -63,6 +63,13 @@ def prep_materials():
             m.surface_render_method = 'DITHERED'
         except Exception:
             pass
+    # the materials multiply by the mesh's 'Color' (occlusion): glTF takes a missing one as white, Cycles as black
+    for o in bpy.data.objects:
+        if o.type == 'MESH' and 'Color' not in o.data.color_attributes:
+            lay = o.data.color_attributes.new('Color', 'BYTE_COLOR', 'CORNER')
+            lay.data.foreach_set('color', [1.0] * (4 * len(lay.data)))
+    if bpy.data.objects.get('cabin_glow'):      # (the game lights the cabin only at night)
+        bpy.data.objects['cabin_glow'].hide_render = True
     # display screens: emissive images captured from the avionics module
     for o in bpy.data.objects:
         if o.type == 'MESH' and o.name.startswith('screen_'):
