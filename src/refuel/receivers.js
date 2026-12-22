@@ -17,7 +17,7 @@ const PORTS = {
   f16: { port: [0, .795, -1.72], normal: [0, .993, .116], sag: .42, doors: null },
   f22: { port: [0, .65, -.22], normal: [0, 1, .005], sag: 0, doors: '#4a4d50' },
   f35: { port: [0, 1.04, -.92], normal: [0, .998, .07], sag: 1.65, doors: '#5d6163' },
-  kaan: { port: [0, 1.55, -3.0], normal: [0, .994, .1], sag: 1.45, doors: '#6d747b' },
+  kaan: { port: [0, 1.024, -3.0], normal: [0, .986, .17], sag: .07, doors: '#6d7681' },
 };
 
 const W = .30, L = .56, AHEAD = .43;       // plate: width, length, metres of it in front of the port
