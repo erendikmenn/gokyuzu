@@ -1,5 +1,6 @@
 // What the clouds do to the world below them: their shade on the ground (a map cloud-volume.js works out, read by the terrain's shader), what
-// their rain makes wet, and the sunlight that is left where the aircraft is. The terrain knows only a hook (terrain-material.js: terrainMaterialState.clouds).
+// their rain makes wet, and the sunlight that is left where the aircraft is. The scene has one sun: while a frame is drawn it is as strong as
+// it is at the own aircraft, and the terrain and what stands on it take that back and put the shade of their own place there. The terrain knows only a hook (terrain-material.js: terrainMaterialState.clouds).
 import * as THREE from 'three';
 import { terrainMaterialState } from './terrain-material.js';
 import { FLOOR } from './cloud-volume.js';
@@ -39,27 +40,53 @@ export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain
   return uniforms;
 }
 
+/** Put a change behind whatever else a material does to its shader; `tag` keeps its program apart from the unchanged one's. */
+export function after(m, tag, change) {
+  const before = m.onBeforeCompile, own = m.customProgramCacheKey, plain = own === THREE.Material.prototype.customProgramCacheKey ? before.toString() : null;   // (three's own key is the text of the function that is replaced here)
+  m.onBeforeCompile = (sh, r) => { before.call(m, sh, r); change(sh); };
+  m.customProgramCacheKey = () => (plain ?? own.call(m)) + tag;
+  m.needsUpdate = true;
+}
+
+/** Layers of things that stand on the ground, and the stand-ins that compile their materials early (index.js). */
+const STANDING = ['airports', 'city', 'landmarks', 'sf-ships', 'prewarm'];
+const LIGHTS = '#include <lights_fragment_begin>', SUNLIGHT = 'getDirectionalLightInfo( directionalLight, directLight );';
+
+/** The ground's shade for the houses, trees, airports and ships on it. Returns look(): call it before a frame, for the materials that came in. */
+export function shadeStanding(scene, uniforms, { storm = false } = {}) {
+  const seen = new WeakSet(), chunk = THREE.ShaderChunk.lights_fragment_begin.replaceAll(SUNLIGHT, SUNLIGHT + ' directLight.color *= cloudOpen * uCloudSun.z;');
+  const change = (sh) => {
+    if (!sh.fragmentShader.includes(LIGHTS) || !sh.fragmentShader.includes('void main() {')) return;
+    Object.assign(sh.uniforms, uniforms);
+    if (!sh.fragmentShader.includes('float sfCloudOpen(')) sh.fragmentShader = sh.fragmentShader.replace('void main() {', PARS + 'void main() {');
+    if (storm && !sh.fragmentShader.includes('vec3 stormLight(')) sh.fragmentShader = sh.fragmentShader.replace('void main() {', STORM_GLSL + 'void main() {');
+    sh.fragmentShader = sh.fragmentShader.replace(LIGHTS, `vec3 cloudAt = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).xyz + cameraPosition; float cloudOpen = sfCloudOpen( cloudAt );\n${chunk}`)
+      .replace(END, `#if defined( RE_IndirectSpecular )
+  radiance = sfUnderCloud( radiance, cloudOpen ) * mix( 1.0, 0.75 + 0.25 * cloudOpen, uCloudOver );
+#endif
+#if defined( RE_IndirectDiffuse )
+  iblIrradiance = sfUnderCloud( iblIrradiance, cloudOpen );
+#endif
+${storm ? 'reflectedLight.directDiffuse += diffuseColor.rgb * stormLight( cloudAt, 3.0e6 ) * 0.4;\n' : ''}${END}`);
+  };
+  const visit = (o) => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!seen.has(m)) { seen.add(m); if (m.lights || m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) after(m, 'shade', change); } };
+  return () => { for (const layer of scene.children) if (STANDING.includes(layer.name)) layer.traverse(visit); };
+}
+
 /**
  * Wet runways, taxiways and aprons (airports_ground.js: the materials called apt-*, which come and go with the airports). They darken and
  * mirror the sky, in the puddles most, and the lamps on them (airports_lights.js) draw streaks towards the eye. `airports`: their layer's object. Returns look(): call it now and then for the ones that came in.
  */
 export function wetPavements(airports, uniforms) {
   const seen = new WeakSet();
-  const wet = (m) => {
-    const before = m.onBeforeCompile, key = m.customProgramCacheKey.bind(m);
-    m.onBeforeCompile = (sh, r) => {
-      before.call(m, sh, r);
+  const wet = (m) => after(m, 'wet', (sh) => {
       if (!sh.fragmentShader.includes('varying vec2 vWxz;')) return;
       Object.assign(sh.uniforms, uniforms);
-      sh.fragmentShader = sh.fragmentShader.replace('varying vec2 vWxz;', 'varying vec2 vWxz;' + PARS + WET)
+      sh.fragmentShader = sh.fragmentShader.replace('varying vec2 vWxz;', 'varying vec2 vWxz;' + WET)
         .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
 { float wet = sfWetAt( vWxz ), a = texture2D( tMacro, vWxz / 31.0 ).r, b = texture2D( tMacro, vWxz / 190.0 + 0.4 ).r, pool = smoothstep( 0.44, 0.60, a * 0.55 + b * 0.45 );
-  material.diffuseColor *= 1.0 - 0.5 * wet; material.roughness = mix( material.roughness, mix( 0.20, 0.03, pool ), wet ); material.specularColor = mix( material.specularColor, vec3( 0.03 + 0.03 * pool ), wet ); material.specularColorBlended = material.specularColor; }`)
-        .replace(END, `{ float open = sfCloudOpen( vec3( vWxz.x, 0.0, vWxz.y ) ); radiance = sfUnderCloud( radiance, open ); iblIrradiance = sfUnderCloud( iblIrradiance, open ); }\n${END}`);
-    };
-    m.customProgramCacheKey = () => key() + 'wet';
-    m.needsUpdate = true;
-  };
+  material.diffuseColor *= 1.0 - 0.5 * wet; material.roughness = mix( material.roughness, mix( 0.20, 0.03, pool ), wet ); material.specularColor = mix( material.specularColor, vec3( 0.03 + 0.03 * pool ), wet ); material.specularColorBlended = material.specularColor; }`);
+  });
   // a lamp's streak: the same instances and uniforms as the lamps, laid on the ground from the lamp towards the eye
   const SPRITE = 'gl_Position.xy += corner * px / uViewport * 2.0 * gl_Position.w;';
   const streaks = (o) => {

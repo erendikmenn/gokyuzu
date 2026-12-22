@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { RECIPES, TOP, createCloudField, clearPlaces, hash } from '../src/world-sf/cloud-field.js';
 import { cityLights } from '../src/world-sf/night_sky.js';
 import { LEVELS, SLICES, FLOOR, STEP_UP, createCloudVolume } from '../src/world-sf/cloud-volume.js';
-import { sunAt, shadeGround, wetPavements } from '../src/world-sf/cloud-ground.js';
+import { sunAt, shadeGround, shadeStanding, wetPavements } from '../src/world-sf/cloud-ground.js';
 import { createTerrainMaterial, createTerrainShared, terrainMaterialState } from '../src/world-sf/terrain-material.js';
 
 // ---- the same weather everywhere ----
@@ -108,6 +108,20 @@ field2.add(new THREE.Mesh(new THREE.BufferGeometry(), runway), new THREE.Mesh(ne
 const look = wetPavements(field2, wetU), signKey = sign.customProgramCacheKey(), signVersion = sign.version; look(); look();
 const rw = { uniforms: {}, vertexShader: '', fragmentShader: THREE.ShaderLib.standard.fragmentShader }; runway.onBeforeCompile(rw, null);
 assert.ok(before === 1 && rw.fragmentShader.split('float sfWetAt(').length === 2 && rw.fragmentShader.includes('sfWetAt( vWxz )') && runway.customProgramCacheKey().endsWith('wet') && sign.customProgramCacheKey() === signKey && sign.version === signVersion);
+// (what stands on the ground has the light of its own place, not the aircraft's; the aircraft's materials are left alone)
+{
+  const world = new THREE.Group(), layer = (name, ...m) => { const g = new THREE.Group(); g.name = name; for (const k of m) g.add(new THREE.Mesh(new THREE.BufferGeometry(), k)); world.add(g); return g; };
+  const one = new THREE.MeshStandardMaterial(), two = new THREE.MeshStandardMaterial(), wake = new THREE.MeshLambertMaterial(), skin = new THREE.MeshStandardMaterial(), lamp = new THREE.ShaderMaterial();
+  one.onBeforeCompile = (sh) => { sh.fragmentShader += '// one'; }; two.onBeforeCompile = (sh) => { sh.fragmentShader += '// two'; };
+  const city = layer('city', one, two, lamp); layer('sf-ships', wake); layer('F16_rig', skin); const own = skin.customProgramCacheKey(), plainLamp = lamp.customProgramCacheKey(), look = shadeStanding(world, wetU, { storm: true }); look(); const v = one.version; look();
+  assert.ok(one.version === v && one.customProgramCacheKey() !== two.customProgramCacheKey(), 'once, and two materials that differ keep two programs');
+  assert.ok(skin.customProgramCacheKey() === own && lamp.customProgramCacheKey() === plainLamp);
+  for (const [m, lib] of [[one, 'standard'], [wake, 'lambert']]) {
+    const sh = { uniforms: {}, vertexShader: '', fragmentShader: THREE.ShaderLib[lib].fragmentShader }; m.onBeforeCompile(sh, null);
+    assert.ok(sh.fragmentShader.split('float sfCloudOpen(').length === 2 && sh.fragmentShader.includes('directLight.color *= cloudOpen * uCloudSun.z;') && sh.fragmentShader.includes('stormLight( cloudAt') && sh.uniforms.uCloudSun === wetU.uCloudSun, `${lib}: three's sun is where the change expects it`);
+  }
+  const late = new THREE.MeshStandardMaterial(); city.add(new THREE.Mesh(new THREE.BufferGeometry(), late)); look(); assert.ok(late.customProgramCacheKey().endsWith('shade'), 'what comes in later too');
+}
 terrainMaterialState.clouds = null;
 const after = text(); assert.equal(after.sh.fragmentShader, plain.sh.fragmentShader); assert.equal(after.key, plain.key);
-console.log('PASS cloud field: one weather per seed, clear air over airports; volumes hold their place after any flight; shade on ground and aircraft; the same rain everywhere, wet land and runways');
+console.log('PASS cloud field: one weather per seed, clear air over airports; volumes hold their place after any flight; shade on ground, houses and aircraft, each its own; the same rain everywhere, wet land and runways');

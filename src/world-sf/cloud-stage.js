@@ -8,8 +8,8 @@
 import * as THREE from 'three';
 
 /** Layers of the world whose see-through parts (lights, wakes, glass) stand on the ground: under the clouds, or in front of them from below. */
-const GROUND_LAYERS = new Set(['airports', 'landmarks', 'city', 'sf-terrain', 'sf-ships']);
-const SKY_LAYERS = new Set(['sf-sky-dome', 'sf-fogbank']);
+export const GROUND_LAYERS = new Set(['airports', 'landmarks', 'city', 'sf-terrain', 'sf-ships']);
+export const SKY_LAYERS = new Set(['sf-sky-dome', 'sf-fogbank']);
 
 /** One triangle over the screen, for the passes and the composite. */
 export function screenTriangle() {
@@ -27,12 +27,12 @@ float metresToDepth(float w) { return log2(1.0 + w) / log2(uFar + 1.0); }
 
 /**
  * @param {{renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, enabled: () => boolean,
- *   prepare: (camera, stage) => void, mesh: THREE.Mesh, below: () => boolean}} o
- *   prepare: work the clouds out; mesh: the composite;
+ *   prepare: (camera, stage) => void, after?: () => void, mesh: THREE.Mesh, below: () => boolean}} o
+ *   prepare: work the clouds out; after: the frame is drawn, whatever prepare changed for it goes back; mesh: the composite;
  *   below: the camera is under every cloud (the ground's lights are then in front of them);
  *   rain: a second triangle, blended after the clouds when the camera is under them and before them when it is not (its `userData.on` says whether it is drawn)
  */
-export function installCloudStage({ renderer, scene, camera, enabled, prepare, mesh, below, rain = null }) {
+export function installCloudStage({ renderer, scene, camera, enabled, prepare, after = null, mesh, below, rain = null }) {
   const size = new THREE.Vector2();
   const inner = renderer.render;
   let inside = false, under = false;
@@ -93,6 +93,7 @@ export function installCloudStage({ renderer, scene, camera, enabled, prepare, m
       inner.call(renderer, s, cam);
       stage.frames++;
     } finally {
+      if (after) after();
       inside = false; mesh.visible = false; if (rain) rain.visible = false;
       renderer.setTransparentSort(null);
       renderer.shadowMap.autoUpdate = shadowAuto;

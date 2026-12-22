@@ -52,4 +52,15 @@ on = false; renderer.render(scene, camera);
 assert.deepEqual(log.splice(0), ['plain'], 'clouds off: the frame as it always was');
 on = true; renderer.render(scene, new THREE.PerspectiveCamera());
 assert.deepEqual(log.splice(0), ['plain'], 'another camera (thumbnails, warm-up): untouched');
-console.log('PASS cloud gate: desktops with a real card on high / ultra only; cloud stage: draw order, off = untouched');
+
+// ---- what flies and is seen through: hidden pixel by pixel by a cloud before it ----
+{
+  const { hideBehind } = await import('../src/world-sf/cloud-behind.js'), sky = new THREE.Scene(), compiled = [], root = (name, m) => { const g = new THREE.Group(); g.name = name; g.add(new THREE.Mesh(new THREE.BufferGeometry(), m)); sky.add(g); return m; };
+  const LOG = '#include <logdepthbuf_fragment>', smoke = root('smoke_trails', new THREE.ShaderMaterial({ transparent: true, fragmentShader: `void main() { ${LOG} if (true) { gl_FragColor = vec4(1.0); } }` }));
+  const own = root('F16_rig', new THREE.MeshStandardMaterial({ transparent: true })), solid = root('kc135', new THREE.MeshStandardMaterial()), shared = { tLight: { value: null }, tFront: { value: null }, uScreen: { value: new THREE.Vector4() } }, keys = [own, solid].map((m) => m.customProgramCacheKey());
+  const look = hideBehind(sky, shared, { skip: (o) => o.name === 'F16_rig', compile: (o) => compiled.push(o.name) }); look(); look();
+  const sh = { uniforms: {}, fragmentShader: smoke.fragmentShader }; smoke.onBeforeCompile(sh, null);
+  assert.ok(/gl_FragColor\.a \*= 1\.0 - cloudHides\( vFragDepth - 1\.0 \);\s*#endif\s*}$/.test(sh.fragmentShader) && sh.fragmentShader.split('float cloudHides(').length === 2 && sh.uniforms.tFront === shared.tFront, 'the last thing its shader does');
+  assert.deepEqual([own, solid].map((m) => m.customProgramCacheKey()), keys, 'the own aircraft and solid things are left alone'); assert.deepEqual(compiled, ['smoke_trails'], 'compiled ahead, once');
+}
+console.log('PASS cloud gate: desktops with a real card on high / ultra only; cloud stage: draw order, off = untouched; smoke and flares behind a cloud are hidden');
