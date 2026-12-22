@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readGlb, writeGlb, writeFileAtomic } from '../lib/glb.mjs';
+import { decodePrimitive, primitivesOf, replaceGeometry } from '../lib/draco-edit.mjs';
 
 const argv = process.argv.slice(2);
 const i = argv.indexOf('--root');
@@ -27,7 +28,50 @@ function standInSkin({ json }) {
   return true;
 }
 
-const STEPS = { 'f16_lod.glb': [standInSkin] };
+/**
+ * Nozzle: the fuselage skin was closed by a flat disc right behind the petals' hinge, in the paint's colour, in front of
+ * the burner liner, the flame holders and the turbine cone. The disc goes. Two gaps that it covered are closed in
+ * nozzle_inner: a 36 mm ring from the collar to the liner's mouth, and the liner now reaches the turbine face (5 cm).
+ */
+const NOZZLE = { y: -0.015, cap: 5.165, mouth: 5.195, collar: 0.556, liner: 0.52, segments: 48, linerEnd: 4.265, turbine: 4.215 };   // node space (m)
+async function openNozzle(glb, name) {
+  const { json, bin } = glb, near = (a, b) => Math.abs(a - b) < 1e-3;
+  const edits = [];
+  for (const { primitive } of primitivesOf(json, name === 'f16_lod.glb' ? 'skin_lod' : 'skin')) {
+    const max = json.accessors[primitive.attributes.POSITION].max;
+    if (max[2] < NOZZLE.cap - 0.01) continue;
+    const g = await decodePrimitive(json, bin, primitive), P = g.attributes.POSITION.array;
+    const onCap = (v) => near(P[v * 3 + 2], NOZZLE.cap) && Math.hypot(P[v * 3], P[v * 3 + 1] - NOZZLE.y) < 0.6;
+    const kept = [];
+    for (let i = 0; i < g.index.length; i += 3) {
+      const t = g.index.subarray(i, i + 3);
+      if (!t.every(onCap)) kept.push(...t);
+    }
+    if (kept.length === g.index.length) continue;
+    edits.push({ primitive, geometry: { ...g, index: Uint32Array.from(kept) } });
+  }
+  if (!edits.length) return false;
+  if (edits.length > 1) throw new Error('more than one aft cap');
+  const [{ primitive }] = primitivesOf(json, 'nozzle_inner');
+  const g = await decodePrimitive(json, bin, primitive), { POSITION, NORMAL, TEXCOORD_0 } = g.attributes;
+  for (let i = 2; i < POSITION.array.length; i += 3) if (near(POSITION.array[i], NOZZLE.linerEnd)) POSITION.array[i] = NOZZLE.turbine;
+  const first = POSITION.array.length / 3, N = NOZZLE.segments, position = [], normal = [], uv = [], index = [...g.index];
+  for (const r of [NOZZLE.collar, NOZZLE.liner]) for (let j = 0; j <= N; j++) {
+    const a = 2 * Math.PI * j / N;
+    position.push(r * Math.sin(a), NOZZLE.y + r * Math.cos(a), NOZZLE.mouth); normal.push(0, 0, 1); uv.push(j / N, 0);
+  }
+  for (let j = 0; j < N; j++) {
+    const a = first + j, b = a + N + 1;
+    index.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  const join = (attribute, extra) => ({ ...attribute, array: Float32Array.from([...attribute.array, ...extra]) });
+  edits.push({ primitive, geometry: { index: Uint32Array.from(index),
+    attributes: { POSITION: join(POSITION, position), NORMAL: join(NORMAL, normal), TEXCOORD_0: join(TEXCOORD_0, uv) } } });
+  await replaceGeometry(glb, edits);
+  return true;
+}
+
+const STEPS = { 'f16.glb': [openNozzle], 'f16.phone.glb': [openNozzle], 'f16_lod.glb': [standInSkin, openNozzle] };
 
 for (const [name, steps] of Object.entries(STEPS)) {
   const file = path.join(DIR, name);

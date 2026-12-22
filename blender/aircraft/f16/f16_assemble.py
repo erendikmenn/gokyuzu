@@ -124,6 +124,12 @@ def cut_fuselage(fus, mats, coll=None):
     poly = right + [(s, -y) for s, y in right[::-1]]
     c = polygon_prism(poly, 1.88, 3.3, 'cockpit_cut', mats['cockpit_wall'])
     boolean(fus, c, 'DIFFERENCE')
+    # --- engine end: the loft is closed for the booleans above; its flat aft cap would hide the burner liner and the
+    # turbine face behind the nozzle petals (f16_parts.nozzle_fixed closes the ring between the skin and the liner)
+    bm = bmesh.new(); bm.from_mesh(fus.data)
+    y_end = B((FU.S_END, 0.0, 0.0)).y
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(abs(v.co.y - y_end) < 1e-4 for v in f.verts)], context='FACES')
+    bm.to_mesh(fus.data); bm.free()
     resharp(fus, 50)
     return out
 
