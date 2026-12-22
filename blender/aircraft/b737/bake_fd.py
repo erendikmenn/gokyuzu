@@ -23,7 +23,10 @@ import materials as MAT
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.join(HERE, 'tex')
 CACHE = os.path.join(TEX, 'bake')
-TB = S.to_b
+
+
+def TB(x, y, z):
+    return S.to_b(np.asarray(x) + FL.DX, y, z)          # deck frame (fdlayout.DX) -> Blender
 
 
 def log(*a):

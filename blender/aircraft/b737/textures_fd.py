@@ -27,12 +27,12 @@ B612M = os.path.join(HERE, '..', '..', '..', 'src', 'avionics', 'fonts', 'B612Mo
 
 WHITE = (236, 237, 234)
 BG = {
-    'gray': (102, 111, 120),       # Boeing grey
-    'gray2': (110, 118, 126),
-    'mcp': (54, 57, 61),           # MCP / EFIS / six-pack faceplates
+    'gray': (84, 86, 84),          # Boeing grey (panels: photographs show about 0.3 of the lining's reflectance)
+    'gray2': (92, 94, 91),
+    'mcp': (49, 50, 50),           # MCP / EFIS / six-pack faceplates
     'black': (24, 25, 27),         # glareshield
     'dark': (44, 46, 50),          # throttle quadrant cover
-    'light': (176, 180, 182),      # side console tops
+    'light': (160, 157, 147),      # side console tops
 }
 LIGHT = {                           # (lit colour, unlit legend colour)
     'amber': ((255, 168, 40), (150, 140, 118)),
@@ -785,17 +785,17 @@ def paint_swatches():
             n += noise(w, h, (cc, cc), seed + i) / len(cells)
         col = np.array(c, np.float32)[None, None] * (1 - amp + 2 * amp * n[..., None])
         im.paste(Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)), (x0, y0))
-    fill('lining', (188, 192, 194), 0.025, (8, 64), 1)       # flight deck lining: very light blue-grey
+    fill('lining', (160, 157, 147), 0.025, (8, 64), 1)       # flight deck lining: light warm grey (photographs: wall about 123, 119, 104 in shade)
     fill('black', (26, 27, 29), 0.08, (16, 128), 2)          # glareshield anti-glare (textured)
-    fill('grayp', (93, 102, 111), 0.03, (8, 32), 3)          # Boeing grey structure
+    fill('grayp', (81, 83, 81), 0.03, (8, 32), 3)          # Boeing grey structure
     fill('floor', (46, 50, 56), 0.10, (32, 128, 256), 4)     # floor covering
     fill('leather', (64, 67, 71), 0.05, (16, 96), 5)         # seat leather (grey)
     fill('dark', (38, 40, 44), 0.04, (8, 32), 7)             # dark grey trim
-    fill('column', (105, 115, 124), 0.03, (8, 32), 8)        # control column paint (blue grey)
+    fill('column', (90, 93, 92), 0.03, (8, 32), 8)        # control column paint (blue grey)
     fill('white', (220, 221, 218), 0.02, (8, 32), 9)
     fill('visor', (34, 44, 40), 0.03, (8, 32), 10)           # tinted sun visor
     fill('metal', (150, 154, 158), 0.05, (8, 64), 11)
-    fill('frame', (160, 165, 168), 0.03, (8, 32), 12)        # window frame mouldings
+    fill('frame', (121, 120, 113), 0.03, (8, 32), 12)        # window frame mouldings
     fill('kick', (58, 63, 69), 0.05, (8, 64), 13)            # kick panels / footwell
     # seat mesh fabric: dark woven
     x0, y0, x1, y1 = FL.SWATCH_SRC['mesh']
@@ -812,7 +812,7 @@ def paint_swatches():
     im.paste(Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)), (x0, y0))
     # flight deck door
     x0, y0, x1, y1 = FL.SWATCH_SRC['door']
-    d.rectangle(FL.SWATCH_SRC['door'], fill=(176, 180, 182))
+    d.rectangle(FL.SWATCH_SRC['door'], fill=(156, 153, 144))
     d.rectangle([x0 + 18, y0 + 18, x1 - 18, y1 - 18], outline=(140, 144, 146), width=5)
     cx = (x0 + x1) // 2
     d.ellipse([cx - 10, y0 + 170, cx + 10, y0 + 190], fill=(20, 20, 20))

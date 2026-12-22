@@ -30,11 +30,12 @@ async function verify(name) {
   };
   const count = () => page.evaluate(() => {
     const g = window.__game, deck = g.rig.object.getObjectByName('interior');
-    const batches = [];
+    const batches = [], joined = [];
     deck.traverse(o => {
+      if (o.isBatchedMesh) joined.push({ name: o.name, casts: o.castShadow });
       if (o.userData.shadowProxy) batches.push({ parent: o.parent.name, bytes: o.geometry.index.array.byteLength + o.geometry.attributes.position.array.byteLength });
     });
-    return { n: batches.length, bytes: batches.reduce((s, v) => s + v.bytes, 0),
+    return { joined, n: batches.length, bytes: batches.reduce((s, v) => s + v.bytes, 0),
       parents: batches.map(v => v.parent).sort(), ready: !g.halted && !g.renderer.getContext().isContextLost(),
       live: g.displays.length, cockpit: deck.visible, preset: g.quality.id };
   });
@@ -45,7 +46,8 @@ async function verify(name) {
     assert.equal(r.n, expected);
     if (expected) {
       assert.ok(r.bytes < 200 * 1024, 'large deck surfaces stayed out of the batches');
-      assert.deepEqual(r.parents, ['interior', 'lever_flap', 'lever_speedbrake', 'lever_thrust_1', 'lever_thrust_2', 'yoke_L', 'yoke_R', 'yoke_col_L', 'yoke_col_R']);
+      assert.deepEqual(r.parents, ['interior'], 'the display faces; the controls are joined and cast themselves');
+      assert.ok(r.joined.length && r.joined.every(b => b.casts), 'joined controls cast shadows');
     }
   };
   const preset = async quality => {
@@ -69,7 +71,7 @@ async function verify(name) {
     }
     await page.waitForFunction(ready);
     if (name === 'low') { await check(0); await preset('high'); }
-    const expected = night || off ? 0 : 9;
+    const expected = night || off ? 0 : 1;
     await check(expected);
     for (let i = 0; i < 3; i++) {
       await select('exterior');

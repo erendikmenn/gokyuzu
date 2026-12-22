@@ -12,6 +12,10 @@ import { createRig as airbus } from '../../src/aircraft/a320neo/model.js';
 import { createRig as boeing } from '../../src/aircraft/b737/model.js';
 import { parseSkeleton, graftLod } from '../../src/app/aircraft-lod.js';
 
+// Main wheels of the 737 with the gear up (blender/aircraft/b737/gear.py): the leg turns 75 degrees about a trunnion inside the
+// wing, so the outer tyre closes the round opening in the belly and the inner one lies above and inboard of it.
+const B737_BAY = { outer: 1.042, inner: .816, axle: .929, opening: 1.07 };
+
 const ctx = new Proxy({}, { get() { return () => ctx; } });
 globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
@@ -93,8 +97,8 @@ async function checkStandIn(url, id, variant, makeRig, full) {
         assert.ok(Math.abs(box.min.y - contact.y) < .06, file + ' tyre contact mismatch');
         assert.ok(Math.hypot(centre.x - contact.x, centre.z - contact.z) < .02);
       } else if (gear === 0) {
-        assert.ok(box.min.y > (a320 ? -1.8 : -1.65), file + ' gear remains down');
-        if (!a320 && !nose) assert.ok(Math.abs(Math.abs(centre.x) - 1.345) < .01);
+        assert.ok(box.min.y > (a320 ? -1.8 : -1.79), file + ' gear remains down');
+        if (!a320 && !nose) assert.ok(Math.abs(Math.abs(centre.x) - B737_BAY.axle) < .03);
       }
     }
   }
@@ -208,12 +212,14 @@ for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
           assert.ok(Math.min(Math.abs(box.max.x), Math.abs(box.min.x)) > 0.49, label + ' inside hinge');
           assert.ok(box.min.y > -1.79, label + ' protrudes through door');
         } else {
-          const centre = m.getWorldPosition(point);
-          assert.ok(Math.abs(Math.abs(centre.x) - 1.345) < 0.002 && Math.abs(centre.z - 1.7) < 0.002, label + ' off centre');
+          const outer = name.endsWith('_1'), centre = m.getWorldPosition(point);
+          assert.ok(Math.abs(Math.abs(centre.x) - (outer ? B737_BAY.outer : B737_BAY.inner)) < 0.005 && Math.abs(centre.z - 1.7) < 0.002, label + ' off centre');
+          assert.ok(box.min.y > -1.79, label + ' hangs below the belly');
+          if (!outer) continue;        // it lies deeper in the bay, inboard of the round opening
           const pos = m.geometry.getAttribute('position');
           for (let i = 0; i < pos.count; i++) {
             point.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
-            assert.ok(Math.hypot(Math.abs(point.x) - 1.345, point.z - 1.7) < 0.60, label + ' exceeds circular well');
+            assert.ok(Math.hypot(Math.abs(point.x) - B737_BAY.opening, point.z - 1.7) < 0.60, label + ' exceeds circular well');
           }
         }
       }
