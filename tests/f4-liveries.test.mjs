@@ -1,5 +1,5 @@
-// The seven paints of the F-4: order and names of the menu, packages and menu pictures there, nodes a paint hides exist,
-// sizes inside the budget, none of them in the public asset pack, every traced photograph credited.
+// The seven paints of the F-4: order and names of the menu, packages and menu pictures there, the parts a paint hides exist in
+// the model and in its stand-in, sizes inside the budget, none in the public asset pack, every traced photograph credited.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { glbJson } from '../tools/assets/lib/glb-contacts.mjs';
@@ -10,11 +10,11 @@ if (!fs.existsSync(at(dir + 'liveries.json'))) { console.log('SKIP F-4 paints: n
 const index = JSON.parse(fs.readFileSync(at(dir + 'liveries.json'), 'utf8')), ids = Object.keys(index);
 assert.deepEqual(ids, ['panterler', '50yil', 'ataturk', '60yil', 'nato70', 'panter', 'kamuflaj']);
 assert.deepEqual(ids.filter((id) => index[id].default), ['panterler']);
-const nodes = new Set(glbJson(fs.readFileSync(at(dir + 'f4.glb'))).nodes.map((n) => n.name)), phone = JSON.parse(fs.readFileSync(at('assets/phone-variants.json'), 'utf8'));
+const names = (f) => new Set(glbJson(fs.readFileSync(at(dir + f))).nodes.map((n) => n.name)), nodes = names('f4.glb'), far = names('f4_lod.glb'), phone = JSON.parse(fs.readFileSync(at('assets/phone-variants.json'), 'utf8'));
 for (const [id, l] of Object.entries(index)) {
   assert.ok(l.name.length <= 24 && l.name[0] === l.name[0].toLocaleUpperCase('tr'), l.name);
   assert.ok(l.swatch.length === 2 && l.swatch.every((c) => /^#[0-9a-f]{6}$/.test(c)), id);
-  for (const n of l.hide ?? []) assert.ok(nodes.has(n), `${id} hides ${n}`);
+  for (const n of l.hide ?? []) assert.ok(nodes.has(n) && far.has(n), `${id} hides ${n}, near and far away`);
   const g = glbJson(fs.readFileSync(at(dir + l.url)));
   assert.deepEqual(g.materials.map((m) => m.name).sort(), ['skin', 'skin_lod'], id);
   assert.ok(g.images.every((i) => i.mimeType === 'image/ktx2'), `${id}: not compressed, run tools/assets/textures.mjs --only aircraft/f4`);

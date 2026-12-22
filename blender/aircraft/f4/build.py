@@ -179,11 +179,11 @@ def export(path):
 
 
 def export_lod(path, target=34000):
-    """The parked aircraft as one mesh and its front pilot (hidden in the cockpit view), colour map of 1024²: far away and
-    while the full files load."""
+    """The parked aircraft as one mesh, its front pilot (hidden in the cockpit view) and the parts a paint can hide, each under
+    its name in the full file; colour map of 1024²: far away and while the full files load."""
     ob = AF.assemble(*AF.collect(), game_materials())
     SK.apply(SK.ensure(), SK.material('skin_lod', '', True))
-    drop = ('chute', 'interior_lite', 'strips')
+    drop, own = ('chute', 'interior_lite', 'strips'), ('pilot', 'pod', 'strip_fin', 'centre_tank', 'parts_2020', 'chaff')
     me = [o for n, o in ob.items() if o.type == 'MESH' and n not in drop]
     for n in drop:
         bpy.data.objects.remove(ob[n])
@@ -191,8 +191,11 @@ def export_lod(path, target=34000):
         w = o.matrix_world.copy()
         o.parent = None
         o.matrix_world = w
-    front = ob['pilot']
-    parts = [U.join([o for o in me if o != front], 'f4_lod'), front]
+    U.join([ob.pop(n) for n in GROUPS['chaff']], 'chaff')
+    ob['chaff'] = bpy.data.objects['chaff']
+    single = [ob[n] for n in own]
+    body = [o for o in bpy.data.objects if o.type == 'MESH' and o not in single]
+    parts = [U.join(body, 'f4_lod'), *single]
     n0 = sum(U.tri_count(o) for o in parts)
     root = U.empty('F4_lod', size=1.0)
     for o in parts:
@@ -205,7 +208,8 @@ def export_lod(path, target=34000):
         o.data.shade_smooth()
         o.data.set_sharp_from_angle(angle=.7)
         o.parent = root
-    front.name = 'pilot'
+    for n, o in zip(own, single):
+        o.name = n
     objs = [root, *parts]
     for n in ('contact_nose', 'contact_main_L', 'contact_main_R'):
         e = U.empty(n + '_', ob[n].matrix_world.translation, size=.05)
