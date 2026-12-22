@@ -10,6 +10,7 @@ import { createTankerFlight } from '../src/refuel/tanker-flight.js';
 import { createApproach, createFrame } from '../src/refuel/station.js';
 import { createBoom } from '../src/refuel/boom.js';
 import { createAssistPilot } from '../src/refuel/assist-pilot.js';
+import { createFormation } from '../src/refuel/formation.js';
 import { createHull } from '../src/refuel/hull.js';
 import { loadTanker } from '../src/refuel/kc135-rig.js';
 import { receiverFor } from '../src/refuel/receivers.js';
@@ -74,6 +75,47 @@ for (const id of ['f16', 'f22', 'f35', 'kaan']) for (const [i, start] of STARTS.
   assert.ok(r.away && r.behind > 55, `${name}: did not back away`);
   n++; slowest = Math.max(slowest, r.contact); turned += r.turned;
   if (id === 'f16') console.log(`f16 ${JSON.stringify(start)}: contact ${r.contact.toFixed(0)} s, ${r.off.toFixed(2)} m off, ${r.clear.toFixed(1)} m clear, ${r.g.toFixed(1)} g${r.turned ? ', in a turn' : ''}`);
+}
+// By hand with the formation support: a player with a keyboard who looks at the cues three times a second and presses a
+// key as long as one is more than a little off. The lever keys move it by 0.4 a second (input.js).
+async function byHand(id, start, seed) {
+  const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, port = new Vector3(...receiverFor(id).port), tank = 4000;
+  const t = createTankerFlight({ world, runways, box, start: { x: 0, z: 0, altitude: tank, heading: 1 } }), m = createFixedWingModel(spec, {});
+  const frame = createFrame(), boom = createBoom({ pivot, reach }), pilot = createAssistPilot(spec), hull = createHull(rig.hull, spec), hold = createFormation(boom.contact);
+  frame.update(t, 0);
+  const p = new Vector3(...start).add(boom.contact), q = new Vector3(), v = new Vector3(), out = { throttle: 0.3 }, to = { position: new Vector3(), velocity: new Vector3(), acceleration: frame.acceleration };
+  frame.world(p, p);
+  m.reset({ x: p.x, z: p.z, altitude: p.y, heading: 1, speed: tasFromCas(316 * KT, p.y) }, world, { gearDown: false, flapIndex: 0, approach: false });
+  let air = false, look = 0, held = 0, lost = 0, first = 0, time = 0, touches = 0; const keys = { x: 0, y: 0, z: 0 }, stick = { pitch: 0, roll: 0, yaw: 0 };
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  boom.easy = true; boom.lower(true); for (let i = 0; i < 700; i++) boom.step(DT, null, v);
+  for (; time < 200 && held < 60; time += DT) {
+    t.step(DT); frame.update(t, DT);
+    p.copy(port).applyQuaternion(m.quaternion).add(m.position); frame.local(p, q); frame.relative(q, m.velocity, v);
+    const was = boom.stage; boom.step(DT, q, v);
+    if (boom.stage === 'contact') { first ||= time; held += DT; } else if (was === 'contact') lost++;
+    const hit = hull.test(frame, m, boom, DT);
+    assert.ok(!hit || hit === 'boom', `${id} by hand: hit the tanker`);
+    if (hit) { touches++; if (!boom.disconnect('touch')) boom.shove(); }
+    if ((look -= DT) <= 0) {
+      look = 0.25 + rnd() * 0.2;
+      const c = boom.contact, me = hold.on ? hold.place : q, d = { right: c.x - me.x, up: c.y - me.y, forward: me.z - c.z }, close = Math.abs(d.right) + Math.abs(d.up) < 4, off = (x, r) => (Math.abs(x) > r ? Math.sign(x) : 0);
+      keys.x = off(d.right, 0.7); keys.y = off(d.up, 0.7); keys.z = close ? off(d.forward, 0.8) : d.forward < 12 ? -1 : 0;
+    }
+    stick.roll += (keys.x - stick.roll) * Math.min(1, DT * 6); stick.pitch += (keys.y - stick.pitch) * Math.min(1, DT * 6);
+    if (!hold.on) { assert.ok(hold.ready(q, v), 'taken hold of'); pilot.engage(0.3); hold.take(q, v); }
+    assert.ok(hold.step(DT, stick, keys.z * 0.4 * DT, q, frame, to));
+    pilot.step(DT, m, p, to, out);
+    if (out.airbrake !== air) { air = out.airbrake; m.command(air ? 'speedbrakeHold' : 'speedbrakeRelease'); }
+    m.step(DT, out, world);
+  }
+  return { first, held, lost, time, touches };
+}
+const DT = 1 / 60;
+if (!only) for (const id of ['f16', 'f22', 'f35', 'kaan']) for (const [i, start] of [[0, -4, 40], [9, -8, 35], [-35, -40, 140]].entries()) {
+  const r = await byHand(id, start, 7 + i);
+  assert.ok(r.first && r.held >= 60 && r.lost <= 2 && r.touches < 30, `${id} by hand ${start}: ${JSON.stringify(r)}`);
+  if (id === 'f16') console.log(`f16 by hand from ${start}: contact ${r.first.toFixed(0)} s, held 60 s by ${r.time.toFixed(0)} s, ${r.lost} lost`);
 }
 // low frame rates fly as well
 if (!only) for (const fps of [20, 30, 144]) { const r = await join('f16', { rel: [0, -150, 3000], fps }); assert.ok(r.contact && !r.lost && r.away, `${fps} fps`); }

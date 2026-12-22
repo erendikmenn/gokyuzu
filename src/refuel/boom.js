@@ -14,7 +14,8 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 export const NOMINAL = { pitch: 30 * DEG, yaw: 0, extend: (LIMIT.extend[0] + LIMIT.extend[1]) / 2 };
 export const SPEED_LIMIT = 2.2;              // m/s relative: faster than this the nozzle lets go
 const READY = { pitch: 26 * DEG, yaw: 0, extend: 0.9 };
-const STEADY = 0.8, SETTLE = 0.7;            // m/s and s: what the operator wants to see before he extends
+const STEADY = [0.8, 1.4], SETTLE = [0.7, 0.4];   // m/s and s: what the operator wants to see before he extends (easy: a player flies)
+const SLACK = 2.5 * DEG;                     // and how much further the envelope reaches for him
 const TOUCH = 0.1;                           // m: tip at the receptacle
 const SHORT = 1.1;                           // m: the tip waits this far short of it
 
@@ -33,8 +34,10 @@ export function createBoom({ pivot, reach }) {
   const b = {
     stage: 'stowed', stowed: 1, pitch: P.x, yaw: 0, extend: 0, tip: new Vector3(), held: 0,
     demand: { up: 0, right: 0, forward: 0 }, aim: { pitch: 0, yaw: 0, extend: 0 }, inside: false, reason: null,
-    ruddevator: 0, spray: 0,
+    spray: 0, easy: false,
     pivot, reach, step, disconnect,
+    /** Pushed by something: up and out of its way. */
+    shove() { if (b.stage !== 'stowed') { b.stage = 'clear'; clear = 0; b.reason = 'touch'; } },
     /** Lower it for a receiver, or put it away. */
     lower(on) { wanted = on; },
     /** The operator may connect (false: keeps the tip short, e.g. when the tanks are full). */
@@ -50,9 +53,9 @@ export function createBoom({ pivot, reach }) {
     return out;
   }
   function limitAt(a) {
-    const [lo, hi] = LIMIT.contactPitch, [near, far] = LIMIT.extend;
-    return a.pitch < lo ? 'high' : a.pitch > hi ? 'low' : a.yaw > LIMIT.contactYaw ? 'right' : a.yaw < -LIMIT.contactYaw ? 'left'
-      : a.extend < near ? 'close' : a.extend > far ? 'far' : null;
+    const [lo, hi] = LIMIT.contactPitch, [near, far] = LIMIT.extend, more = b.easy ? SLACK : 0, side = LIMIT.contactYaw + more;
+    return a.pitch < lo - more ? 'high' : a.pitch > hi + more ? 'low' : a.yaw > side ? 'right' : a.yaw < -side ? 'left'
+      : a.extend < near - more * 8 ? 'close' : a.extend > far ? 'far' : null;
   }
   function disconnect(reason) {
     if (b.stage !== 'contact') return false;
@@ -92,9 +95,9 @@ export function createBoom({ pivot, reach }) {
         to = { pitch: Math.max(0.3, READY.pitch - 5 * DEG), yaw: 0 };
         if (clear > 3.5) b.stage = 'ready';
       } else if (!wanted) b.stage = b.stowed >= 1 ? 'stowed' : 'ready';
-      else b.stage = near && b.stowed <= 0 ? 'track' : 'ready';
+      else b.stage = near && permit && b.stowed <= 0 ? 'track' : 'ready';
       if (b.stage === 'track') {
-        const a = b.aim, calm = b.inside && speed.length() < STEADY && permit;
+        const a = b.aim, k = +b.easy, calm = b.inside && speed.length() < STEADY[k];
         steady = calm ? steady + dt : Math.max(0, steady - dt * 3);
         to = { pitch: clamp(a.pitch, LIMIT.pitch[0], LIMIT.pitch[1]), yaw: clamp(a.yaw, -LIMIT.yaw, LIMIT.yaw) };
         w = 5; rate = 9 * DEG; acc = 45 * DEG;
@@ -102,8 +105,8 @@ export function createBoom({ pivot, reach }) {
         const back = speed.x * sy + speed.z * cy;               // the receptacle's motion, along and across the boom
         side = (speed.x * cy - speed.z * sy) / (L * cp); up = (-speed.y * cp - back * sp) / L; out = back * cp - speed.y * sp;
         const lined = Math.hypot(P.x - a.pitch, Y.x - a.yaw) * L;
-        tube = steady > SETTLE && lined < 0.4 ? a.extend + 0.1 : clamp(a.extend - SHORT, 0.6, LIMIT.extend[1] - SHORT);
-        if (steady > SETTLE && lined < TOUCH * 2 && E.x > a.extend - TOUCH) {
+        tube = steady > SETTLE[k] && lined < 0.4 ? a.extend + 0.1 : clamp(a.extend - SHORT, 0.6, LIMIT.extend[1] - SHORT);
+        if (steady > SETTLE[k] && lined < TOUCH * 2 && E.x > a.extend - TOUCH) {
           b.stage = 'contact'; b.held = 0; b.reason = null;
           off.pitch = P.x - a.pitch; off.yaw = Y.x - a.yaw; off.extend = E.x - a.extend;
         }
