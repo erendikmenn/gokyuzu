@@ -3,14 +3,16 @@
 The names, the scheme and the insignia belong to the Turkish Air Force; this is an unofficial fan depiction
 (ASSETS-LICENSE.md, "Display-team liveries"). Not part of the public asset pack.
 
-Stripes and the tiger on the fin are outlines (kaplan2016.json) measured on photographs of both
-sides that were fitted to the aircraft's side plane; no photograph's pixels are in the atlas. The left and the right side
-are each their own (KAPLANLAR / TIGERS, TÜRKİYE / TURKEY). Lettering is drawn stroke by stroke in a similar block type.
-Not from a photograph: the wings' upper and lower surfaces beyond the root, the belly and the tailplane's inner stripes
-(no picture from above or below was found); the grey flames of the lower sides are drawn by eye after the take-off
-picture and carried on amidships, where the tanks hide them. The squadron
-name on the fin sits 0.2 m higher than in reality, because the fin root's atlas island serves both sides. The signature
-on the fin cap is left out. The two striped tanks are not carried by the model.
+Stripes and the tiger on the fin are outlines (kaplan2016.json) measured on photographs of both sides that were fitted to
+the aircraft's side plane; no photograph's pixels are in the atlas. The stripes of the fuselage and the words (KAPLANLAR /
+TIGERS, TÜRKİYE / TURKEY) are each side's own; one drawing of the tiger serves both sides of the fin. Lettering is drawn
+stroke by stroke in a similar block type.
+Not from a photograph: the wings' upper and lower surfaces beyond the root, the belly and the tailplane's inner stripes (no
+picture from above or below was found), and the words on the right wing, which no picture shows readably (English there,
+like the rest of the right side); the grey flames of the lower sides are drawn by eye after the take-off picture and carried
+on amidships, where the tanks hide them. The squadron name on the fin sits 0.2 m higher than in reality, because the fin
+root's atlas island serves both sides. The signature on the fin cap is left out. The two striped tanks are not carried by
+the model.
 Wikimedia Commons / Flickr references, all Alan Wilson (HawkeyeUK), CC BY-SA 2.0:
   General Dynamics F-16C '92-0014' (31324853336).jpg  https://commons.wikimedia.org/wiki/File:General_Dynamics_F-16C_%E2%80%9892-0014%E2%80%99_(31324853336).jpg
   https://www.flickr.com/photos/ajw1970/31099690980/   left side
@@ -174,12 +176,12 @@ def markings(ov, LY, PT, fus_px_at, text_stamp, paste, FONT_BOLD, insignia_tr):
         flip = LY.PLANAR_FLIPS[vf]
         paste(ov, LS.letters('NTM 16', .165 * kt, ink, rim, weight=1.5, rim=.36, gap=2.1), *LY.planar_px(vf, 11.24, 1.02, *flip))
         paste(ov, LS.letters('TÜRKİYE' if side == 'L' else 'TURKEY', .10 * kt, ink, rim, weight=1.5, rim=.44, gap=2.1), *LY.planar_px(vf, 11.27, .81, *flip))
-    # title along the leading-edge flaps, read from the front
-    for name, title in (('WU_L', 'ANADOLU KAPLANLARI'), ('WU_R', 'ANATOLIAN TIGERS')):
-        t = 2.75
+    # title along the leading-edge flaps from root to tip, read from the front
+    for name, title, wide in (('WU_L', 'ANADOLU KAPLANLARI', 1.52), ('WU_R', 'ANATOLIAN TIGERS', 1.78)):
+        t = 2.85
         a, b = (LY.planar_px(name, PT.wing_le(q) + .20, q, *LY.PLANAR_FLIPS[name]) for q in (t - .5, t + .5))
         ang = np.degrees(np.arctan2(-(b[1] - a[1]), b[0] - a[0]))
-        if name == 'WU_L':
+        if name == 'WU_R':
             ang += 180
-        st = LS.letters(title, .125 * kw, rim, None, weight=1.5, gap=2.4, stretch=1.35)
+        st = LS.letters(title, .135 * kw, rim, None, weight=1.5, gap=2.4, stretch=wide)
         paste(ov, st, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, angle=ang)

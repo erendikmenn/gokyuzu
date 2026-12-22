@@ -1,4 +1,4 @@
-"""Tiger livery "Ay yıldızlı Kaplan" for the F-16C skin atlas: 93-0696 of 192 Filo, 2010 to 2011.
+"""Tiger livery "Ay yıldızlı kaplan" for the F-16C skin atlas: 93-0696 of 192 Filo, 2010 to 2011.
 
 The names, the scheme and the insignia belong to the Turkish Air Force; this is an unofficial fan depiction
 (ASSETS-LICENSE.md, "Display-team liveries"). Not part of the public asset pack.
@@ -7,7 +7,7 @@ The real aircraft is a two-seater (F-16D); the scheme is carried over to the C. 
 crescent, the star and 192 on the left, the tiger's face on the right. Outlines (ayyildiz.json) were measured on
 photographs of each side; the airbrushed flames are three tones over a glow with soft edges. No photograph's pixels are in the
 atlas. The fin root's island serves both sides, so it carries the left side's flames, and "NTM 2011" stands
-above it on the fin. The two striped tanks are not carried by the model.
+above it on the fin. Not from a photograph: the flames on the tailplanes' upper sides are drawn by eye. The two striped tanks are not carried by the model.
 References:
   https://www.flickr.com/photos/13722921@N06/5064869239/   left side, Jerry Gunner, CC BY 2.0
   General Dynamics F-16D Fighting Falcon, Turkey - Air Force JP7124865.jpg, Wikimedia Commons,
@@ -21,7 +21,7 @@ DATA_STENCIL = 'F-16D  93-0696'
 STRIP_LIGHTS = False          # none on the photographs
 WEATHER = .8
 
-META = {'name': 'Ay yıldızlı Kaplan', 'swatch': ['#c01f2b', '#ee6a22'], 'materials': SV.MATERIALS}
+META = {'name': 'Ay yıldızlı kaplan', 'swatch': ['#c01f2b', '#ee6a22'], 'materials': SV.MATERIALS}
 
 D = LS.load('ayyildiz')
 F = {k: LS.side_field(D[k]) for k in ('white', 'num', 'numred')}

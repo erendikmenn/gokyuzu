@@ -4,7 +4,7 @@ The names, the scheme and the insignia belong to the Turkish Air Force; this is 
 (ASSETS-LICENSE.md, "Display-team liveries"). Not part of the public asset pack.
 
 The hawk is an outline (atmaca.json) measured on the right side of 92-0001. Only right sides were found (92-0001,
-92-0006, 92-0013, 92-0024), so the left fin is its mirror image; the lettering reads correctly on both. No
+92-0013), so the left fin is its mirror image; the lettering reads correctly on both. No
 photograph's pixels are in the atlas. The greys are matched by eye to daylight pictures.
 References, Jerry Gunner, CC BY 2.0:
   92-0001 an F-16C Fighting Falcon of 182º Filo Turkish Air Force (4539689937).jpg, Wikimedia Commons
@@ -18,7 +18,7 @@ DATA_STENCIL = 'F-16C  92-0001'
 STRIP_LIGHTS = False          # none on the photographs
 WEATHER = 1.0
 
-META = {'name': 'Atmaca, 182 Filo', 'swatch': ['#90979b', '#c22433'], 'materials': SV.MATERIALS}
+META = {'name': 'Atmaca, 182 Filo', 'swatch': ['#7f8c9b', '#c22433'], 'materials': SV.MATERIALS}
 
 D = LS.load('atmaca')
 LINE, EYE = LS.side_field(D['line']), LS.side_field(D['eye'])

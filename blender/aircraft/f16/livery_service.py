@@ -1,16 +1,16 @@
 """What the Turkish service F-16s have in common, for the liveries on a grey jet (liveries/*.py): the three greys, the
 stencils and roundels, and the 2014 pair of tiger jets, which differ in colour only. Drawing kit: livery_shapes.py.
 
-Greys: FS 36118 above, FS 36270 on the nose and the fin, FS 36375 below, lightened to how they look in daylight photographs
-(93-0003, 92-0013, 92-0001). Roundels as on 93-0691: fuselage sides, upper left and lower right wing.
+Greys: FS 36118 above, FS 36270 on the nose and the fin, FS 36375 below, matched by eye to daylight photographs (93-0003,
+92-0013, 92-0001) in the game's own light: its sun is warm, so they are bluer here than the paint is. Roundels as on 93-0691: fuselage sides, upper left and lower right wing.
 """
 import numpy as np
 from PIL import Image, ImageDraw
 import f16_layout as LY
 import livery_shapes as LS
 
-UPPER, MIDDLE, LOWER, RADOME = '#6d757c', '#90979b', '#a1a7aa', '#868c90'
-MATERIALS = {'skin_plain': {'color': 0x868c90}}
+UPPER, MIDDLE, LOWER, RADOME = '#66717d', '#7f8c9b', '#8f9ba8', '#7d8895'
+MATERIALS = {'skin_plain': {'color': 0x7d8895}}
 BLACK = '#17181d'
 
 
@@ -38,7 +38,7 @@ def grey(sf, S, Y, Z, NZ, regs):
 
 
 def marks(ov, LY, PT, fus_px_at, paste, wings=True):
-    """Roundels, the ejection-seat arrows and the orange turbine line."""
+    """Roundels and the orange turbine line."""
     k, kw = LY.K_FUS, LY.K_WING
     for side, sg in (('L', -1), ('R', 1)):
         paste(ov, LS.roundel(round(.30 * k)), *fus_px_at(side, 8.05, sg * .6, 2.22))
@@ -144,10 +144,11 @@ class Tiger2014:
         white = (232, 234, 238, 255)
         for side in 'LR':
             a, b = (12.18, .46) if side == 'L' else (12.52, -.46)
-            on_fin(ov, LY, paste, side, a, 3.375, LS.letters('192', .20 * kt, white, None, weight=1.6, slant=.30, gap=2.0, stretch=1.25))
+            rim = None if side == 'L' else (23, 24, 29, 255)               # (read from this side the word starts on the pale fur)
+            on_fin(ov, LY, paste, side, a, 3.375, LS.letters('192', .20 * kt, white, rim, weight=1.6, rim=.8, slant=.30, gap=2.0, stretch=1.25))
             on_fin(ov, LY, paste, side, a + b * 1.04, 3.415, LS.letters("NCİ", .052 * kt, white, None, weight=1.1, slant=.30, gap=2.0, stretch=1.2))
             on_fin(ov, LY, paste, side, a + b * .96, 3.325, LS.letters('FİLO', .056 * kt, white, None, weight=1.1, slant=.30, gap=2.0, stretch=1.2))
-            on_fin(ov, LY, paste, side, 12.45, 3.185, LS.letters('KAPLANLAR', .105 * kt, white, None, weight=1.5, slant=.30, gap=2.1, stretch=1.22))
+            on_fin(ov, LY, paste, side, 12.45, 3.185, LS.letters('KAPLANLAR', .105 * kt, white, rim, weight=1.5, rim=.9, slant=.30, gap=2.1, stretch=1.22))
             on_fin(ov, LY, paste, side, 14.02, 4.915, LS.letters('NTM 2014', .092 * kt, tone_cap, None, weight=1.3, slant=.25, gap=2.0, stretch=1.25))
             on_fin(ov, LY, paste, side, 14.76, 4.915, flag(round(.115 * kt), side == 'R'))
             name = f'VF_{side}O'

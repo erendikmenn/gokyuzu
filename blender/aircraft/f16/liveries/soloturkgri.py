@@ -18,8 +18,8 @@ import livery_service as SV
 DATA_STENCIL = 'F-16C  88-0025'
 STRIP_LIGHTS = False          # none on the photographs
 
-META = {'name': 'SoloTürk, gri', 'swatch': ['#6d757c', '#d9a862'],
-        'materials': {'skin_plain': {'color': 0x868c90}, 'missile': {'color': 0x1c1e22}},
+META = {'name': 'SoloTürk, gri', 'swatch': ['#66717d', '#d9a862'],
+        'materials': {'skin_plain': {'color': 0x7d8895}, 'missile': {'color': 0x1c1e22}},
         'hideMaterials': ['band_yellow', 'band_brown']}
 
 COAL, GOLD, WHITE = '#1b1c21', '#d9a862', '#dcdcd8'

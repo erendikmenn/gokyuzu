@@ -1191,7 +1191,7 @@ def report_comeback(beacons, visitors, top):
 # checked against a fixed list or clamped: the beacon endpoint is public, so a forged value must not grow the state.
 # livery ids of the aircraft's liveries.json (a new paint needs a line here, or it is counted as 'other')
 LIVERY_TR = {'std': 'Standart', 'soloturk': 'SoloTürk', 'turkishstars': 'Türk Yıldızları',
-             'kaplan2016': 'Kaplan 2016', 'ayyildiz': 'Ay yıldızlı Kaplan', 'soloturkgri': 'SoloTürk, gri', 'gri': '192 Filo gri',
+             'kaplan2016': 'Kaplan 2016', 'ayyildiz': 'Ay yıldızlı kaplan', 'soloturkgri': 'SoloTürk, gri', 'gri': '192 Filo gri',
              'kaplan2014': 'Kaplan 2014, kırmızı', 'kaplan2014mavi': 'Kaplan 2014, mavi', 'atmaca': 'Atmaca', 'other': 'diğer'}
 CRASH_TR = {'stall': 'stall', 'lowspeed': 'düşük hız', 'collective': 'kolektif', 'gearup': 'takım kapalı', 'water': 'suya',
             'hard': 'sert iniş', 'wing': 'kanat yere', 'rollover': 'devrilme', 'inverted': 'ters dönme', 'nose': 'burun',

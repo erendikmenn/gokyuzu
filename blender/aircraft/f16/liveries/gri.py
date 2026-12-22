@@ -18,7 +18,7 @@ DATA_STENCIL = 'F-16C  93-0003'
 STRIP_LIGHTS = False          # none on the photographs
 WEATHER = 1.0
 
-META = {'name': '192 Filo gri', 'swatch': ['#90979b', '#e9b41c'], 'materials': SV.MATERIALS}
+META = {'name': '192 Filo gri', 'swatch': ['#7f8c9b', '#e9b41c'], 'materials': SV.MATERIALS}
 
 LINE = LS.side_field(LS.load('gri')['line'])
 BAND = (4.685, 4.862)

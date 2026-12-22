@@ -596,7 +596,6 @@ def main():
     # markings are paint too: weather them with the same luminance variation
     ocol = ocol * (0.92 + 0.08 * lum[..., None])
     col = col * (1 - oa) + ocol * oa
-    mark_mask = oa[..., 0]
     print(f'[tex] markings {time.time() - t0:.1f}s')
 
     # baked ambient occlusion (from build.py --bake): subtle multiply into the color, full strength in ORM.R
