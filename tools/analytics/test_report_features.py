@@ -168,6 +168,12 @@ with tempfile.TemporaryDirectory() as tmp:
     payload, _ = R.feed_snapshot(d, dt.datetime(2026, 12, 6, 12, tzinfo=dt.timezone.utc))
     check('only old beacons: no feature section and no feature tables', buf.getvalue() == '' and not any(t['id'].startswith('feat_') for t in payload['tables']))
 
+# the F-16C's paints: each its own row
+paints = ['kaplan2016', 'ayyildiz', 'soloturkgri', 'gri', 'kaplan2014', 'kaplan2014mavi', 'atmaca']
+seen = [R.feature_flights({p: [(dt.datetime(2026, 12, 22, tzinfo=dt.timezone.utc), {'t': 'fly', 'ac': 'f16', 'lv': p, 'fu': 'r'}, 'v')]},
+                          {'v': {'who': '', 'system': 'macOS'}})[0]['lv'] for p in paints]
+check('F-16C paints: each its own row', seen == paints and len({R.LIVERY_TR[p] for p in paints}) == 7, seen)
+
 failed = 0
 print('\n=== analytics report: new-feature fields ' + '=' * 40)
 for name, ok, detail in results:
