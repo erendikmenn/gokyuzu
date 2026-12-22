@@ -951,7 +951,7 @@ def main():
     em_img = em_img[ri, ci] * cover[..., None]
     save(em_img, 'hull_emit.jpg', 90, 2048)
     save(base_img, 'hull_base.jpg', 92)
-    save(orm_img, 'hull_orm.jpg', 90, 1024)              # (soft content: a larger one only costs download)
+    save(orm_img, 'hull_orm.jpg', 92, 512)               # (soft content: a larger one only costs download)
     save(nrm_img, 'hull_nrm.jpg', 94)
     log('saved')
 

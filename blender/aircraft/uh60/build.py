@@ -7,7 +7,9 @@ assets/aircraft/uh60/uh60.glb and uh60_lod.glb. Design frame G (see lib.py); the
 """
 import os
 import sys
+import json
 import math
+import struct
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -309,6 +311,7 @@ def export_split():
         if os.path.exists(p_):
             os.remove(p_)            # new inode: never write through a hard link (dist/ links the published files)
     util.export_glb(p_ext, objects=ext)
+    phone_factors(p_ext)
     log('exported exterior', os.path.getsize(p_ext) // 1024, 'KiB, triangles', count_tris(ext),
         'lite', count_tris(descendants(bpy.data.objects['interior_lite'])))
     # cockpit: 'interior' becomes a root node carrying the root's -CG offset, so both files share one frame
@@ -317,10 +320,31 @@ def export_split():
     inter.matrix_world = mw
     p_cp = os.path.join(OUT_DIR, 'uh60_cockpit.glb')
     util.export_glb(p_cp, objects=int_objs)
+    phone_factors(p_cp)
     log('exported cockpit', os.path.getsize(p_cp) // 1024, 'KiB, triangles', count_tris(int_objs))
     inter.parent = root
     inter.matrix_parent_inverse.identity()
     inter.matrix_basis.identity()
+
+
+def phone_factors(path):
+    """`extras.phone` on the materials that go without their normal and roughness / metal maps on phones (plain factors
+    there: tools/assets/lib/glb.mjs dropPhoneMaps). Rewrites the JSON chunk of an exported GLB."""
+    table = {'parts': (0.15, 0.62), 'int_quilt': (0.0, 0.92)}
+    with open(path, 'rb') as f:
+        b = f.read()
+    n = struct.unpack('<I', b[12:16])[0]
+    g = json.loads(b[20:20 + n])
+    for m in g['materials']:
+        k = table.get(m['name'], (0.05, 0.72) if m['name'].startswith('int_atlas_') else None)
+        if k and (m.get('normalTexture') or m['pbrMetallicRoughness'].get('metallicRoughnessTexture')):
+            m['extras'] = {**m.get('extras', {}), 'phone': {'metallicFactor': k[0], 'roughnessFactor': k[1]}}
+    j = json.dumps(g, separators=(',', ':'), ensure_ascii=False).encode()
+    j += b' ' * (-len(j) % 4)
+    rest = b[20 + n:]
+    with open(path + '.tmp', 'wb') as f:
+        f.write(b[:8] + struct.pack('<III', 20 + len(j) + len(rest), len(j), 0x4E4F534A) + j + rest)
+    os.replace(path + '.tmp', path)
 
 
 def build_lod(M, target=36000):
@@ -345,7 +369,7 @@ def build_lod(M, target=36000):
         if img is None:
             continue
         img2 = img.copy()
-        w, h = (512, 64) if key == 'blade.jpg' else (512, 512) if key == 'hull_emit.jpg' or key.startswith('parts') else (1024, 1024)
+        w, h = (512, 64) if key == 'blade.jpg' else (256, 256) if key == 'parts_orm.jpg' else (512, 512) if key in ('hull_emit.jpg', 'hull_orm.jpg') or key.startswith('parts') else (1024, 1024)
         img2.scale(w, h)
         path = os.path.join(TEX, 'lod_' + key)
         img2.filepath_raw = path
@@ -359,10 +383,13 @@ def build_lod(M, target=36000):
                         n.image = img2
                         if 'nrm' in key or 'orm' in key:
                             img2.colorspace_settings.name = 'Non-Color'
+    parts = M['parts'].node_tree                          # small hardware far away: no rounded edges
+    for link in list(parts.nodes['Principled BSDF'].inputs['Normal'].links):
+        parts.links.remove(link)
     # the interior wall faces are invisible behind the opaque glass: drop the inner skin (keep outer + rims)
     for name in ('fuselage', 'door_cabin_L', 'door_cabin_R'):
         drop_faces(bpy.data.objects[name], ('int_',))
-    ratios = {'fuselage': 0.42, 'details': 0.30, 'blade_': 0.30, 'rotor_main': 0.30, 'swashplate': 0.35, 'wheel_': 0.35,
+    ratios = {'fuselage': 0.40, 'details': 0.26, 'blade_': 0.25, 'rotor_main': 0.24, 'swashplate': 0.35, 'wheel_': 0.35,
               'rotor_tail': 0.45, 'tail_blade': 0.5, 'ctl_stabilator': 0.6, 'door_': 0.5, 'glass': 0.6}
     for o in list(bpy.data.objects):
         if o.type != 'MESH' or o.name.endswith('_blur'):

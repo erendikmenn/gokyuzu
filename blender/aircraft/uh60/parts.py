@@ -196,7 +196,7 @@ def run(M, tex, size=2048, hide=()):
                 bake._emit_restore(m, st)
             for n in [n for n in m.node_tree.nodes if n not in n0]:
                 m.node_tree.nodes.remove(n)
-        if name == 'orm':
+        if name != 'base':                       # rounded edges and roughness: half the size of the colours (a quarter of the download)
             img.scale(px // 2, px // 2)
         img.filepath_raw = os.path.join(tex, f'parts_{name}.jpg')
         img.file_format = 'JPEG'
@@ -206,7 +206,7 @@ def run(M, tex, size=2048, hide=()):
     for o in hidden:
         o.hide_render = False
     mat = mats.principled('parts', '#444444', rough=0.6)
-    M['parts'] = mats.textured_material(mat, os.path.join(tex, 'parts_base.jpg'), os.path.join(tex, 'parts_orm.jpg'), os.path.join(tex, 'parts_nrm.jpg'))
+    M['parts'] = mats.textured_material(mat, os.path.join(tex, 'parts_base.jpg'), os.path.join(tex, 'parts_orm.jpg'), os.path.join(tex, 'parts_nrm.jpg'), use_ao=False)
     for o, src in copies:
         assert len(o.data.loops) == len(src.data.loops), (o.name, src.name)
         if not o.data.uv_layers:
