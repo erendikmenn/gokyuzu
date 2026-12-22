@@ -32,6 +32,7 @@ const EDGE = {
   speed: 'Kapanma hızı yüksek', touch: 'Bomaya dokundun',
 };
 const HOME = { leaving: 'Rotada', return: 'Üsse dönüyor', approach: 'İnişte', landing: 'Pistte', taxi: 'Taksi', parked: 'Park etti', track: 'Rotada' };
+const INBOUND = new Set(['approach', 'landing', 'taxi']);
 const YOURS = 'Kumanda sende · 310 kt koru, işaretleri izle';
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
@@ -287,6 +288,10 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
         else if (hit === 'boom') { if (!u.boom.disconnect('touch')) u.boom.shove(); if (scolded <= 0) { scolded = 4; say('Bomaya dokundun · Biraz geri çekil', 2600); } }
       }
       pose(u, dt);
+    }
+    if (fleet.length > 1) {                      // the stand is free for the one that comes in to land
+      const left = fleet.find((u) => u.flight.phase === 'parked' && fleet.some((o) => INBOUND.has(o.flight.phase) && o.flight.base.icao === u.flight.base.icao));
+      if (left) remove(left);
     }
     scolded -= dt;
     if (spray) spray.update(trip ? trip.unit.boom.spray : 0, trip ? spray.tip : at);

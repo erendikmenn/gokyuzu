@@ -145,6 +145,13 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   document.documentElement.classList.contains = () => false;
   r.toggleFilm(); g.frame(); assert.ok(r.filming, 'with a keyboard he may watch it fly home'); r.toggleFilm();
 }
+{ // ---- one stand per field: the parked tanker is gone when the next one comes in
+  const g = await game(), { r, m } = g; await g.call(); r.toggle();
+  const first = r.fleet[0], put = (f, phase) => { f.step = () => {}; Object.defineProperty(f, 'phase', { value: phase, configurable: true }); };
+  put(first.flight, 'parked'); m.position.x += 25000; await g.call(); r.toggle(); g.frame();
+  const next = r.fleet[1]; assert.ok(next && next.flight.base.icao === first.flight.base.icao); put(next.flight, 'return'); g.frame(); assert.equal(r.fleet.length, 2);
+  put(next.flight, 'approach'); g.frame(); assert.deepEqual(r.fleet, [next]);
+}
 { // ---- no receptacle, no refuelling
   const g = await game('nf5'); g.r.toggle(); await new Promise((ok) => setTimeout(ok, 20));
   assert.ok(!g.r.active && /yuva/i.test(g.said.at(-1)), g.said.at(-1)); console.log(g.said.at(-1));
