@@ -5,13 +5,8 @@ const black = '#191b22', nickel = '#90959b', fog = '#aab1b8', steel = '#444957';
 const tau = Math.PI * 2;
 const Z = [0,0,1];
 
-export function trim(a,low) {
+export function trim(a) {
   const ring = (r,z,t) => [Math.cos(t)*r,Math.sin(t)*r+.026,z];
-  if (low) {
-    a.rod(null,'solid',steel,[0,.026,6.39],[0,.026,7.379],.677,{endRadius:.558,sides:18,open:true});
-    a.rod(null,'solid',black,[0,.026,7.366],[0,.026,7.378],.548,{sides:18});
-    return;
-  }
   const mat = a.paint('titanium',{rough:.4,metal:.693});
   const colors = ['#858381','#757578','#a09988','#787778','#9b9285','#85807e','#686a6b'];
   // Faceted, heat-tinted petals. Dark overlap, silver edges and a bronze

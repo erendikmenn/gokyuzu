@@ -1,6 +1,6 @@
 // Original Gökyüzü airshow sculpture. The sections are painted by eye in scene
 // units. The long raised shoulder, warm glazing and single tailpipe carry the
-// silhouette all the way down to the one-draw stand-in.
+// silhouette all the way down to the stand-in.
 import * as THREE from 'three';
 import { mix } from '../lib/airframe.mjs';
 import { coords } from './livery.mjs';
@@ -9,7 +9,7 @@ const PI = Math.PI;
 const blend = (a, b, t) => a + (b - a) * t;
 const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t*t*(3-2*t);
 const pal = (str, mult) => new THREE.Color(str).multiplyScalar(mult).toArray();
-const lodPaint = '#626874', dark = '#232732', seam = '#414550', rim = '#9d9d98';
+const dark = '#232732', seam = '#414550', rim = '#9d9d98';
 export const eye = [0, 1.28, -3.72];
 
 // Fore-aft, half width at the crease, crease height, crown and belly.
@@ -61,22 +61,19 @@ function under(z, s, t) {
   return [s*x,blend(y,base,Math.sin(a)**blend(1.62,1,smooth((z-1)/5.1))),z];
 }
 
-function spine(a, low, s) {
-  const mat = low ? 'solid' : 'skin';
-  const color = (factor) => pal(low ? lodPaint : '#ffffff', factor);
+function spine(a, s) {
   const vmap = (lo,hi) => (u,v) => coords('side',u,blend(lo,hi,v));
   const uZ = i => {
-    const n = (body.length-1)*(low?1:5);
+    const n = (body.length-1)*5;
     const x = i/n*(body.length-1), j = Math.min(body.length-2,Math.floor(x));
     return blend(body[j][0],body[j+1][0],x-j);
   };
-  const nx = (body.length-1)*(low?1:5);
+  const nx = (body.length-1)*5;
   const uv = (lo,hi) => (_,v,i) => vmap(lo,hi)((uZ(i)+8.14)/14.65,v);
-  a.grid(null,mat,color(1),nx,low?5:20,(_,v,i)=>back(uZ(i),s,v),
+  a.grid(null,'skin',pal('#ffffff',1),nx,20,(_,v,i)=>back(uZ(i),s,v),
     { reverse:s<0, uv:uv(0,.48) });
-  a.grid(null,mat,color(.894),nx,low?5:21,(_,v,i)=>under(uZ(i),s,v),
+  a.grid(null,'skin',pal('#ffffff',.894),nx,21,(_,v,i)=>under(uZ(i),s,v),
     { reverse:s<0, uv:uv(.48,1) });
-  if (low) return;
   a.grid(null,'skin','#f1f3f9',16,5,(u,v)=>{
     const p=under(-4.075-s*(u-.5)*1.326,s,.074+.107*v);
     p[0]+=s*.005;
@@ -91,8 +88,8 @@ function spine(a, low, s) {
 
 // A continuous bulged arch between the two sills. Edge facets tie it to the
 // spine behind the seat. The canopy can hinge without leaving the pilot aboard it.
-function glazing(a, low) {
-  const part = low ? null : a.node('canopy',[0,.73,-5.66]);
+function glazing(a) {
+  const part = a.node('canopy',[0,.73,-5.66]);
   const point = (u,v) => {
     // Both tips tuck inside the opaque gasket. Stop one millimetre
     // before the poles to keep all glass normals well-defined.
@@ -109,9 +106,7 @@ function glazing(a, low) {
     return new THREE.Color('#747988').lerp(new THREE.Color('#d4ac81'),core*.76)
       .lerp(new THREE.Color('#845444'),(.17 + .14*Math.cos(z*4))*edge).toArray();
   };
-  a.grid(part,low?'solid':a.paint('canopy_glass',{rough:.116,metal:.44,opacity:.40,double:true}),
-    low?'#413d44':tint, low?10:47,low?6:34,point);
-  if (low) return;
+  a.grid(part,a.paint('canopy_glass',{rough:.116,metal:.44,opacity:.40,double:true}),tint,47,34,point);
   for (const v of [0,1]) {
     const points = Array.from({length:42},(_,i)=>point(i/41,v));
     a.cable(part,'solid',seam,points,.042,{sides:7,steps:48});
@@ -142,7 +137,7 @@ function glazing(a, low) {
 
 // Sculpted cheeks widen out from the cockpit, then narrow back into the
 // shoulders beside the circular exhaust. A dark recessed face sits inside each lip.
-function cheek(a,low,s) {
+function cheek(a,s) {
   const rows = [
     [-2.93,1.797,.348,-.576,.702],
     [-2.57,1.828,.360,-.658,.713],
@@ -177,35 +172,32 @@ function cheek(a,low,s) {
     p[0] *= s;
     return p;
   }
-  const ink = low?lodPaint:'#ffffff';
   const lines=[0,.21,.43,.657,.83,.98,1];
   for (let j=0;j<6;j++) {
     const patch = (u,v)=>surface(u,v,j);
-    a.grid(null,low?'solid':'skin',pal(ink,[.91,.99,.87,.817,.846,.76][j]),
-      low?9:46,low?1:5,patch,
+    a.grid(null,'skin',pal('#ffffff',[.91,.99,.87,.817,.846,.76][j]),46,5,patch,
       {reverse:s<0,uv:(u,v)=>coords('pod',u,blend(lines[j],lines[j+1],v))});
     for (const aft of [false,true]) {
       const u = +aft;
       const inner = [s*(aft?1.29:1.385),aft?.04:-.063,aft?6.37:-2.4];
       const edge = v => mix(patch(u,v),inner,aft?.36:.132);
-      const n = low?1:5;
-      if (!low) a.grid(null,'solid',aft?seam:'#939393',n,1,(v,t)=>mix(patch(u,v),edge(v),t),
+      const n = 5;
+      a.grid(null,'solid',aft?seam:'#939393',n,1,(v,t)=>mix(patch(u,v),edge(v),t),
         {reverse:(s<0)!==aft});
-      const lip = v => low ? patch(u,v) : edge(v);
       for (let k=0;k<n;k++) {
-        a.face(null,'solid',aft?seam:'#171c26',[lip(k/n),lip((k+1)/n),inner],
+        a.face(null,'solid',aft?seam:'#171c26',[edge(k/n),edge((k+1)/n),inner],
           {reverse:(s<0)!==aft});
       }
     }
   }
 }
 
-export function bodywork(a,low) {
+export function bodywork(a) {
   for (const s of [-1,1]) {
-    spine(a,low,s);
-    cheek(a,low,s);
+    spine(a,s);
+    cheek(a,s);
   }
-  glazing(a,low);
+  glazing(a);
   // The small cap closes the nose without a stretched UV pole.
   a.ellipsoid(null,'solid','#787e86',[0,.357,-8.136],[.011,.009,.011],{sides:6,rings:4});
 }

@@ -6,6 +6,7 @@ import { bakeOcclusion } from '../lib/airframe-occlusion.mjs';
 import { bodywork } from './body.mjs';
 import { airshowFinish } from './livery.mjs';
 import { surfaces } from './surfaces.mjs';
+import { standIn } from '../lib/airframe-standin.mjs';
 import { buildSoloDeck } from './deck.mjs';
 import { trim, cabin, wheels } from './trim.mjs';
 
@@ -17,19 +18,17 @@ async function output(model, suffix, triangles, draws, bytes) {
   if (stats.triangles>triangles || stats.draws>draws || stats.bytes>bytes) throw Error('Asset over budget: '+stats.file);
 }
 
-for (const low of [false,true]) {
-  const a = new Airframe(low?'f35_lod':'exterior');
-  if (!low) a.paint('skin',{texture:await airshowFinish(),rough:.55,metal:.28});
-  bodywork(a,low);
-  surfaces(a,low);
-  trim(a,low);
-  if (!low) {
-    cabin(a);
-    wheels(a);
-    bakeOcclusion(a,{cell:.045,reach:.82,strength:.78,casts:name=>!name.startsWith('gear_')&&!name.startsWith('wheel_')});
-    await output(a,'',105000,44,8000000);
-  } else await output(a,'_lod',4800,1,180000);
-}
+const exterior = new Airframe('exterior');
+exterior.paint('skin',{texture:await airshowFinish(),rough:.55,metal:.28});
+bodywork(exterior);
+surfaces(exterior);
+trim(exterior);
+cabin(exterior);
+wheels(exterior);
+bakeOcclusion(exterior,{cell:.045,reach:.82,strength:.78,casts:name=>!name.startsWith('gear_')&&!name.startsWith('wheel_')});
+await output(exterior,'',105000,44,8000000);
+// Shown until the full model has arrived.
+await output(await standIn(exterior,'f35_lod'),'_lod',25000,14,1200000);
 
 const cockpit = await buildSoloDeck(new Airframe('interior'));
 bakeOcclusion(cockpit,{cell:.006,reach:.132,strength:.74});

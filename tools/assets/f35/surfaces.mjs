@@ -5,20 +5,20 @@ import { mix } from '../lib/airframe.mjs';
 
 const white = '#ffffff', edge = '#424853', floor = '#c9ced7', dusk = '#656d7a';
 const lead = .143, trail = .745, finSplit = .718;
-function foil(a, low, s, kind, sample) {
+function foil(a, s, kind, sample) {
   const side = s < 0 ? 'L' : 'R';
   const fin = kind === 'fin';
   const build = (u0, u1, v0, v1, name, hingeV) => {
-    const part = !low && name ? a.node('ctl_' + name + '_' + side, sample(u0,hingeV,0)) : null;
-    const nw = low ? 2 : Math.ceil(10*(u1-u0));
-    const nv = low ? 4 : Math.max(3,Math.ceil(20*(v1-v0)));
+    const part = name ? a.node('ctl_' + name + '_' + side, sample(u0,hingeV,0)) : null;
+    const nw = Math.ceil(10*(u1-u0));
+    const nv = Math.max(3,Math.ceil(20*(v1-v0)));
     const at = (u,v,h) => sample(u0+(u1-u0)*u, v0+(v1-v0)*v, h);
     const uv = (u,v) => {
       const i=u0+(u1-u0)*u, j=v0+(v1-v0)*v;
       return fin ? coords(kind,j,1-i) : coords(kind,i,j);
     };
     for (const h of [1,-1]) {
-      a.grid(part,low?'solid':'skin',low?dusk:h>0?white:floor,nw,nv,
+      a.grid(part,'skin',h>0?white:floor,nw,nv,
         (u,v)=>at(u,v,h),{uv,reverse:(s*h>0)!==fin});
     }
     // Thin edge caps also appear when looking up at the deflected surfaces.
@@ -29,8 +29,7 @@ function foil(a, low, s, kind, sample) {
         {reverse:(s>0)!==!!t!==fin});
     }
   };
-  if (low) build(0,1,0,1);
-  else if (fin) {
+  if (fin) {
     build(0,1,0,finSplit);
     build(0,1,finSplit,1,'rudder',finSplit);
     // The tiny original tail badge has its own UV orientation on each side.
@@ -53,7 +52,7 @@ function foil(a, low, s, kind, sample) {
 
 const rise = (v,h) => (.1+.9*Math.sin(Math.PI*v)**.72) * h;
 
-export function surfaces(a,low) {
+export function surfaces(a) {
   for (const s of [-1,1]) {
     const wing = (u,v,h) => {
       const le = -1.16 + 3.44*u, te=4.04-.36*u;
@@ -68,10 +67,9 @@ export function surfaces(a,low) {
       const x = 1.053+2.23*u+.219*v;
       return [s*x, .004-.147*u+(.09-.051*u)*rise(v,h), le+(te-le)*v];
     };
-    foil(a,low,s,'wing',wing);
-    foil(a,low,s,'stab',stab);
-    foil(a,low,s,'fin',fin);
-    if (low) continue;
+    foil(a,s,'wing',wing);
+    foil(a,s,'stab',stab);
+    foil(a,s,'fin',fin);
     const side = s < 0 ? 'L' : 'R';
     // Tip lights and small inserts, anchored just outside the solid surfaces.
     const nav=wing(1,.272,0), flash=wing(1,.644,0);

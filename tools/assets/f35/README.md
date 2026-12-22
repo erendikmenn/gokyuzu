@@ -25,8 +25,9 @@ node tools/assets/textures.mjs --only aircraft/f35/
 
 The binary art lives under `assets/aircraft/f35` outside Git. Pass
 `--preview` to the build script for local inspection of uncompressed GLBs.
-Run the regular build again before distribution. The far model uses one
-opaque primitive and vertex tinting. The near model shares a single painted
+Run the regular build again before distribution. `lib/airframe-standin.mjs`
+cuts the stand-in shown until the full model has arrived from the same
+exterior, with a 1K skin and working landing gear. The full model shares a single painted
 atlas between all moving surfaces and has a separate pilot and tyres.
 
 ## Gallery
