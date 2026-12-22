@@ -15,6 +15,8 @@ export function farBatchSupported(renderer, search = typeof location === 'undefi
 /** @param {THREE.Object3D} parent @param {(side: number) => THREE.Material} material its own instance for the batches */
 export function createFarBatch(parent, material, { vertices = 1 << 15, instances = 64 } = {}) {
   const sides = new Map();
+  // (not in userData: Object3D.clone() turns that into JSON, the whole BatchedMesh with it)
+  const held = new WeakMap();   // far mesh -> { b, geo, id }
   const view = (geo) => {   // the drawn attributes only (no _anchor), shared arrays
     const g = new THREE.BufferGeometry();
     for (const n of NAMES) g.setAttribute(n, geo.attributes[n]);
@@ -41,6 +43,7 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
   }
   return {
     sides,
+    handle: (mesh) => held.get(mesh),
     /** Take over the drawing of a far mesh (hidden until show()). */
     add(mesh) {
       const g = view(mesh.geometry);
@@ -48,19 +51,19 @@ export function createFarBatch(parent, material, { vertices = 1 << 15, instances
       const geo = b.addGeometry(g), id = b.addInstance(geo);
       b.setVisibleAt(id, false);
       mesh.visible = false;
-      mesh.userData.batch = { b, geo, id };
+      held.set(mesh, { b, geo, id });
       this.refresh(mesh);
       return b;
     },
     /** The landmark was placed again: its matrix, and with terrain anchors its heights. */
     refresh(mesh) {
-      const h = mesh.userData.batch;
+      const h = held.get(mesh);
       if (!h) return;
       if (mesh.geometry.attributes._anchor) h.b.setGeometryAt(h.geo, view(mesh.geometry));
       h.b.setMatrixAt(h.id, mesh.matrixWorld);
     },
     show(mesh, on) {
-      const h = mesh.userData.batch;
+      const h = held.get(mesh);
       if (h && h.b.getVisibleAt(h.id) !== on) h.b.setVisibleAt(h.id, on);
     },
   };

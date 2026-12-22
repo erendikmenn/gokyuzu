@@ -36,7 +36,7 @@ assert.equal(root.children.length, 1); assert.equal(made, 1, 'one mesh, one mate
 const b = root.children[0];
 const heights = (h) => { const r = b.getGeometryRangeAt(h.geo), P = b.geometry.attributes.position; return Array.from({ length: r.vertexCount }, (_, i) => P.getY(r.vertexStart + i)); };
 const check = () => meshes.forEach(({ m, group }) => {
-  const h = m.userData.batch, P = m.geometry.attributes.position, r = b.getGeometryRangeAt(h.geo);
+  const h = batch.handle(m), P = m.geometry.attributes.position, r = b.getGeometryRangeAt(h.geo);
   assert.equal(m.visible, false, 'never drawn twice');
   assert.equal(r.vertexCount, P.count);
   assert.deepEqual(heights(h), Array.from({ length: P.count }, (_, i) => P.getY(i)));
@@ -46,9 +46,10 @@ const check = () => meshes.forEach(({ m, group }) => {
 });
 check();
 assert.ok(!('_anchor' in b.geometry.attributes));
-assert.ok(meshes.every(({ m }) => !b.getVisibleAt(m.userData.batch.id)), 'hidden until shown');
+assert.ok(JSON.stringify(meshes[0].m.userData).length < 200, 'a copy of a far mesh does not serialise the batch (Object3D.clone)');
+assert.ok(meshes.every(({ m }) => !b.getVisibleAt(batch.handle(m).id)), 'hidden until shown');
 batch.show(meshes[3].m, true);
-assert.deepEqual(meshes.filter(({ m }) => b.getVisibleAt(m.userData.batch.id)).length, 1);
+assert.deepEqual(meshes.filter(({ m }) => b.getVisibleAt(batch.handle(m).id)).length, 1);
 // finer terrain: an anchored building moves its vertices, every building its base
 for (const { m, group } of meshes) {
   group.position.y += 3; group.updateMatrixWorld(true);
