@@ -9,7 +9,7 @@ Stages so far:
   --bake      unwrap and bake the atlas (skipped when the geometry has not changed; --force)
   --export    f4.glb; --lod  f4_lod.glb (both need textures.py after the bake)
   --cockpit   f4_cockpit.glb (cockpit.py; needs cockpit_art.py)
-  --thumb     menu pictures of the paints (names: comma list) into renders/aircraft/f4/: thumb_<id>.jpg, thumb.jpg for the default
+  --thumb     menu pictures of the paints (names: comma list) into renders/aircraft/f4/: thumb_<id>.jpg, thumb.jpg for the plain greys
 Wrap every run in a time limit: perl -e 'alarm 1800; exec @ARGV' Blender -b -P ...
 """
 import os
@@ -227,19 +227,18 @@ def thumbs(o):
     """Menu pictures like those of the F-35 and KAAN: their apron, sky, light and camera (airshow/render.py), 800 x 450."""
     import importlib.util
     import json
-    import shutil
     spec = importlib.util.spec_from_file_location('airshow_render', os.path.join(HERE, '..', 'airshow', 'render.py'))
     AR = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(AR)
     index = json.load(open(os.path.join(util.REPO, 'assets', 'aircraft', 'f4', 'liveries.json'), encoding='utf-8'))
-    ids = list(index) if o['thumb'] is True else o['thumb'].split(',')
+    ids = ['', *index] if o['thumb'] is True else o['thumb'].split(',')      # '' = the plain greys
     k = 1.10                                                   # further off than for the F-35A (15.67 m): as large in the picture
     for n in ids:
         t = time.time()
         ob = scene()
-        SK.apply(SK.ensure(), SK.material('skin', '_' + n))
+        SK.apply(SK.ensure(), SK.material('skin', '_' + n if n else ''))
         AF.pose(ob, 'down')
-        for h in index[n].get('hide', []):
+        for h in index[n].get('hide', []) if n else ():
             for m in ob:
                 if m == h or m in GROUPS.get(h, ()):
                     ob[m].hide_render = True
@@ -260,12 +259,10 @@ def thumbs(o):
         sc.render.image_settings.file_format, sc.render.image_settings.quality, sc.render.image_settings.color_mode = 'JPEG', 94, 'RGB'
         cam = util.add_camera((-15.7 * k * side, 16.8 * k, .61 * k), (.11 * k * side, .91 * k, -.21 * k), 48)
         cam.data.clip_end = 2500
-        path = os.path.join(RENDERS, f'thumb_{n}.jpg')
+        path = os.path.join(RENDERS, f'thumb_{n}.jpg' if n else 'thumb.jpg')
         util.render_still(path + '.new.jpg')
         os.replace(path + '.new.jpg', path)
-        if index[n].get('default'):
-            shutil.copyfile(path, os.path.join(RENDERS, 'thumb.jpg'))
-        print(f'[f4] thumb {n} {os.path.getsize(path)} B {time.time() - t:.1f} s')
+        print(f'[f4] {os.path.basename(path)} {os.path.getsize(path)} B {time.time() - t:.1f} s')
 
 
 if __name__ == '__main__':
