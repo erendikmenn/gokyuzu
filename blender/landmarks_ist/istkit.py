@@ -321,7 +321,10 @@ def mats(lod):
             'drum': flat('drum_emit', '#B8AE9A', emissive=lin('#FFD9A8'), emissive_strength=0.25),
             'lead': flat('lead', '#737C82', rough=0.55, metal=0.12),
             'rubble': flat('rubble', '#8F8676'),
-            'ochre': flat('ochre_emit', '#D09A6E', emissive=lin('#FFC890'), emissive_strength=0.2),
+            # Ayasofya: faded rose plaster (plain, with windows), pale lead
+            'aya': flat('aya_emit', '#C9AE9B', emissive=lin('#FFC890'), emissive_strength=0.2),
+            'ayaw': flat('ayaw_emit', '#B39A89', emissive=lin('#FFC890'), emissive_strength=0.2),
+            'aya_lead': flat('ayalead', '#A4ABAE', rough=0.6, metal=0.1),
             'sand': flat('sand', '#CDBB93'),
             'white': flat('white', '#EFEBE2'),
             'slate': flat('slate', '#4E555C', rough=0.6),
@@ -371,7 +374,9 @@ def mats(lod):
     pal = palace_facade_tex(lod)
     ld = lead_tex(lod)
     rb = rubble_tex(lod)
-    oc = plaster_tex(lod, 'ist_ochre', '#D39A6C', seed=343)
+    ay = plaster_tex(lod, 'ist_aya', '#C9AE9B', seed=343)
+    ayw = arched_window_tex(lod, 'ist_ayawin', base='#C9AE9B', seed=344, win_w=0.24, win_h=0.5, y_center=0.5, frame='#B1988A')
+    ayl = lead_tex(lod, 'ist_ayalead', base='#A4ABAE', seed=346)
     sd = plaster_tex(lod, 'ist_sand', '#CDB891', seed=345)
     wh = plaster_tex(lod, 'ist_white', '#F0ECE3', seed=347, bands=False)
     sl = slate_tex(lod)
@@ -395,7 +400,9 @@ def mats(lod):
         'drum': material(p + 'drum_emit', albedo=drum, rough=0.85, emissive_img=drum, emissive_strength=0.28),
         'lead': material(p + 'lead', albedo=ld, rough=0.55, metal=0.12),
         'rubble': material(p + 'rubble', albedo=rb, rough=0.9),
-        'ochre': material(p + 'ochre_emit', albedo=oc, rough=0.85, emissive_img=oc, emissive_strength=0.22),
+        'aya': material(p + 'aya_emit', albedo=ay, rough=0.85, emissive_img=ay, emissive_strength=0.22),
+        'ayaw': material(p + 'ayaw_emit', albedo=ayw, rough=0.85, emissive_img=ayw, emissive_strength=0.22),
+        'aya_lead': material(p + 'ayalead', albedo=ayl, rough=0.6, metal=0.1),
         'sand': material(p + 'sand', albedo=sd, rough=0.85),
         'white': material(p + 'white', albedo=wh, rough=0.8),
         'slate': material(p + 'slate', albedo=sl, rough=0.6),
@@ -596,8 +603,8 @@ def half_dome(mb, c, r, h, ang, seg=8, rings_n=4, ts=4.0, cap=True, ribs=None):
             if k == rings_n - 1:
                 mb.face((grid[k] + i, grid[k] + i + 1, grid[k + 1] + i), [(ua, va), (ub, va), (ua, vb)], smooth=True)
             else:
-                mb.face((grid[k] + i + 1, grid[k + 1] + i + 1, grid[k + 1] + i, grid[k] + i)[::-1],
-                        [(ua, va), (ua, vb), (ub, vb), (ub, va)][::-1], smooth=True)
+                mb.face((grid[k] + i, grid[k] + i + 1, grid[k + 1] + i + 1, grid[k + 1] + i),
+                        [(ua, va), (ub, va), (ub, vb), (ua, vb)], smooth=True)
     return d, s
 
 
@@ -801,7 +808,7 @@ def mosque(b, spec):
       court: [w, d, cy, h, n_domes_long, n_domes_short]   courtyard with portico domes
       minarets: [[x, y, H, sherefe, r]...]
       side_galleries: [[x0, x1, y0, y1, h, n]] low domed galleries (revak) along the hall
-      stone: material key ('stone' / 'ochre')
+      stone: material key (default 'stone')
       drum_buttresses: bool      buttresses around the drum below LOD2 (default True; off for small 19th-c. domes)
       seg / rings: int           dome segments / meridian rings (default per LOD: 24/16/10, 6/4/3)
       skirt_floor: {dir: z}      where a semi-dome's tympanum passes beyond the hall it runs down to z (default:

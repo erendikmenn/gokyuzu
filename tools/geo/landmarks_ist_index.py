@@ -45,8 +45,7 @@ def lod_dists(d):
 # factor). A grey factor made the mosques and palaces flat grey; warm lamps of about 2700 K, brighter on the light stone.
 WARM = {'stone': (0.46, 0.33, 0.185), 'wall': (0.46, 0.33, 0.185), 'drum': (0.40, 0.285, 0.16), 'drumw': (0.40, 0.285, 0.16), 'palace': (0.42, 0.31, 0.18),
         'palacety': (0.42, 0.31, 0.18), 'cream': (0.40, 0.29, 0.165), 'annex': (0.36, 0.26, 0.15), 'banded': (0.40, 0.29, 0.165), 'brick': (0.36, 0.27, 0.17),
-        'kizstone': (0.46, 0.34, 0.20), 'ochre': (0.30, 0.30, 0.27)}
-DAY = {'ochre': (0.80, 0.89, 1.0, 1.0)}        # Ayasofya's plaster is a pale salmon; the texture alone reads orange
+        'kizstone': (0.46, 0.34, 0.20), 'aya': (0.40, 0.29, 0.18), 'ayaw': (0.40, 0.29, 0.18)}
 
 
 def floodlight(path):
@@ -59,8 +58,6 @@ def floodlight(path):
         k = m['name'].split('_', 1)[-1].removesuffix('_emit')
         if m['name'].endswith('_emit') and 'emissiveTexture' in m and k in WARM:
             m['emissiveFactor'] = list(WARM[k])
-            if k in DAY:
-                m.setdefault('pbrMetallicRoughness', {})['baseColorFactor'] = list(DAY[k])
     if json.dumps(j['materials']) == old:
         return False
     t = json.dumps(j, separators=(',', ':'), ensure_ascii=False).encode()
