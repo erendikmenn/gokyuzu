@@ -42,14 +42,14 @@ def principled(name, color='#808080', rough=0.5, metal=0.0, emit=None, emit_stre
     return m
 
 
-ARMY_GREEN = '#3b4034'     # FS 34031-ish lusterless helo drab (sRGB)
+ARMY_GREEN = '#4c504a'     # lustreless helo drab, the hull texture's base tone (texgen.py DRAB)
 
 
 def make_materials(textured=False):
     M = {}
     M['hull'] = principled('hull', ARMY_GREEN, rough=0.62)
-    M['paint'] = principled('paint', ARMY_GREEN, rough=0.6)
-    M['paint_dark'] = principled('paint_dark', '#2e322a', rough=0.62)
+    M['paint'] = principled('paint', ARMY_GREEN, rough=0.7)
+    M['paint_dark'] = principled('paint_dark', '#3b3e3a', rough=0.66)
     M['metal'] = principled('metal', '#55585a', rough=0.48, metal=0.85)
     M['metal_dark'] = principled('metal_dark', '#1d1e1f', rough=0.5, metal=0.35)      # black-painted dynamic parts
     M['titanium'] = principled('titanium', '#27292a', rough=0.45, metal=0.5)          # painted hub forging
