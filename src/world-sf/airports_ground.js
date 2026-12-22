@@ -286,6 +286,18 @@ export const LAYERS = {
 };
 const sinkOf = (key, fitted) => (fitted || key.startsWith('runway') ? LAYERS[key].off - LAYERS[key].near : 0);
 
+/** Is a place (from the airport's origin) on one of its runways? */
+function runwayTest(meta, ctx) {
+  const list = (ctx.runways?.airports?.find((a) => a.icao === meta.icao)?.runways || []).map(({ ends: [p, q], width }) => {
+    const L = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+    return [p.x - meta.origin[0], p.z - meta.origin[1], (q.x - p.x) / L, (q.z - p.z) / L, L, width / 2];
+  });
+  return (x, z) => list.some(([px, pz, ux, uz, L, w]) => {
+    const along = (x - px) * ux + (z - pz) * uz;
+    return along > 0 && along < L && Math.abs((z - pz) * ux - (x - px) * uz) < w;
+  });
+}
+
 /** Build all ground meshes of one airport. Returns { group, meshes } (group positioned at the airport origin). */
 export async function buildGround(meta, A, ctx, opts = {}) {
   const { terrain } = ctx;
@@ -377,10 +389,13 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     const normal = new Float32Array(n * 3);
     if (A['marks.e']) rw.set(A['marks.e']);
     else for (let i = 0; i < rw.length; i++) rw[i] = q[i] * k[i & 3];
+    const onRunway = fitted ? null : runwayTest(meta, ctx);
     for (let i = 0; i < n; i++) {
       if (checkpoint && (i & 4095) === 0) await checkpoint();
       const x = p[2 * i], z = p[2 * i + 1];
       pos[3 * i] = x; pos[3 * i + 1] = height(x + ox, z + oz) + LAYERS.marks.off; pos[3 * i + 2] = z;
+      // a taxi line that runs on over a runway sinks with the runway's paint, or it would lie on top of the stripes (no rubber there: x)
+      if (onRunway && Math.max(rw[4 * i + 2], rw[4 * i + 3]) <= -1000 && onRunway(x, z)) { rw[4 * i] = 999; rw[4 * i + 2] = -999; }
       const pc = PAINT[c[i]] || PAINT[0];
       col[3 * i] = pc[0]; col[3 * i + 1] = pc[1]; col[3 * i + 2] = pc[2];
       normal[3 * i + 1] = 1;

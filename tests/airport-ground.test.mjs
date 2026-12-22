@@ -60,6 +60,11 @@ for (const key of ['apron', 'runway', 'marks']) {
   assert.equal(sink(streamed, key), key === 'runway' ? sink(fitted, key) : 0, key);
 }
 assert.equal(sink(streamed, 'marks', 'uSinkRw'), sink(fitted, 'marks'));
+// a taxi line on the runway goes down with its paint (max(aRw.z, aRw.w) > -1000), the same line beside it does not
+const lines = { ...data, 'marks.p': new Float32Array([10, 0, 60, 0, 20, 5]), 'marks.i': tri, 'marks.c': new Uint8Array(3), 'marks.e': Float32Array.from({ length: 12 }, (_, i) => (i % 4 < 2 ? 0 : -5000)) };
+const crossed = await buildGround(meta, lines, { ...ctx, runways: { airports: [{ icao: 'TEST', runways: [{ width: 30, ends: [{ x: 350, z: -110 }, { x: 390, z: -110 }] }] }] } });
+const line = crossed.meshes.marks.geometry.attributes.aRw.array;
+assert.deepEqual([0, 1, 2].map((i) => Math.max(line[4 * i + 2], line[4 * i + 3]) > -1000), [true, false, true]);
 for (const l of [LAYERS.runway, LAYERS.runway2]) assert.ok(LAYERS.marks.near-l.near > .0199 && Math.abs((LAYERS.marks.off-LAYERS.marks.near)-(l.off-l.near)) < 1e-9, 'the paint sinks with the runway');
 for (let d = 0; d < 700; d += 5) {
   for (const key of ['shoulder', 'road', 'apron', 'taxiway', 'pad', 'blast', 'runway', 'runway2']) {
