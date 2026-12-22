@@ -23,13 +23,13 @@ Clouds are not in this list: the owner asked for a sky without clouds (16 Decemb
 | 11 | WebGPU shows none of the day look | the same picture | `chooseDaylight` leaves the node path out |
 
 ## What was done
-`?lookfx=0` shows the day before, `?nightfx=-air,-streets` the night before; single parts: `?lookfx=-water`. Each part is a commit of its own.
+`?lookfx=0` shows the day before (WebGL; WebGPU had no day look at all then), `?nightfx=-air,-streets` the night before; single parts: `?lookfx=-water`. Each part is a commit of its own.
 
 | Defect | Part | What it does | Low / phones |
 |---|---|---|---|
 | 1, 2, 4, 5, 11 | `grade` | one colour of air for dome, haze and far ground; exposure of a photograph (1.55); a warmer grade below 16° of sun; WebGPU too | the same (constants) |
 | 1 | `far` | the ground reaches the horizon: far plane 80 km up to 1.8 km, then growing to 320 km; the earth's curve in the haze | far plane yes, curve not on phones |
-| 3, 5 | `water` | each sea its own colour, a narrow lighter shore, glitter broken by wind patches | colours only |
+| 3, 5 | `water` | each sea its own colour, a narrow lighter shore, glitter broken by wind patches | colours, the sky's mirror, wider glitter; no wind patches |
 | 6 | `ground` | crowns in woods, patches in fields out to 7 km | off |
 | 10 | `snow` | snow above about 2,130 m on the Türkiye map | off on phones |
 | 8 | `ships` | ferries, container ships and tankers under way with wakes, at anchor, lamps at night (`src/world-sf/ships.js`) | low: every second one, 40 % of the range; phones: none |
@@ -42,7 +42,7 @@ Fetched after the game is playable, so the start does not wait for them.
 
 ## What it costs
 `tools/visual/cost.mjs` compares pages at the same still frame, main pass only, and shows its own noise (the old page against itself).
-Paid for in the same shaders, without a change to the picture: open water no longer reads the wave and foam textures whose weight is zero
+Paid for in the same shaders, without a visible change (means of 0.003 to 0.22 of 255 on still pictures): open water no longer reads the wave and foam textures whose weight is zero
 there (4 of 9 past 3.5 km), land skips the water's slope and normal maths, the earth's curve is worked out per vertex, ground past 50 km
 stays coarse behind its haze, land no longer looks up the environment map twice.
 

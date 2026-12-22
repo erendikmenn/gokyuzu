@@ -1,6 +1,6 @@
 // Switches of the day look (docs/visual/world.md). Every part can be turned off from the URL, so a part can be compared or
 // rolled back without a build; same syntax as ?nightfx= (night.js):
-//   ?lookfx=0             all parts off: the picture of commit b90817d
+//   ?lookfx=0             all parts off: the picture of commit b90817d (WebGL; the node path had no day look then)
 //   ?lookfx=-far,-water   everything except the named parts
 //   ?lookfx=grade         only the named parts
 export const LOOK_PARTS = ['grade', 'far', 'water', 'ground', 'snow', 'ships'];

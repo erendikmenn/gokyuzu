@@ -263,7 +263,8 @@ export async function createTerrain(ctx) {
   // Only use the packaged OSM detail if this build actually contains it. ?ground=1 enables local QA.
   const localRoot = new URL('../daylight/', BASE).href;
   let localActive = localGroundQuality(ctx.quality);
-  const ground = ctx.daylight && ctx.map?.id === 'ist' && !q.has('mapexp') && q.get('ground') !== '0'
+  // (WebGL only: its patch has no node port)
+  const ground = ctx.daylight && !renderer.isWebGPURenderer && ctx.map?.id === 'ist' && !q.has('mapexp') && q.get('ground') !== '0'
     && localActive && (q.get('ground') === '1' || assetUrl(localRoot + 'core_rgb.json').includes('?v='))
     ? setupLocalGround(shared, localRoot) : null;
   // night ground light (docs/visual/gece.md "ground"): night pages, WebGL only; the map streams in after the start

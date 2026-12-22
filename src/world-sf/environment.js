@@ -159,7 +159,7 @@ ${NIGHT_SKY_DITHER}
   });
   if (nightSky) skyMat.defines = nightAir ? { SF_NIGHT_SKY: 1, SF_NIGHT_AIR: 1 } : { SF_NIGHT_SKY: 1 };
   if (look.enabled) skyMat.defines = grade ? { SF_DAY_AIR: 1 } : { SF_DAYLIGHT: 1 };
-  // (node path, src/world-sf/node/environment.js: the environment map's dome below stays ungraded, so the two need keys of their own)
+  // (node path, src/world-sf/node/environment.js: the environment map's dome below stays ungraded: a key of its own)
   if (grade) { skyMat.userData.dayAir = true; skyMat.userData.nodeKey = 'sf-sky'; skyMat.customProgramCacheKey = () => 'sf-sky-day'; }
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), skyMat);
   dome.name = 'sf-sky-dome';
@@ -198,7 +198,7 @@ ${NIGHT_SKY_DITHER}
   envUniforms.uSunDisk = { value: sunDisk.clone().multiplyScalar(Math.max(0, num('envsun', ENV_SUN_DISK_SCALE))) };
   const envMat = new THREE.ShaderMaterial({ uniforms: envUniforms, vertexShader: skyMat.vertexShader, fragmentShader: skyMat.fragmentShader, side: THREE.BackSide, depthWrite: false, fog: false });
   envMat.userData.nodeKey = 'sf-sky';
-  if (nightSky) { envMat.defines = { SF_NIGHT_SKY: 1 };   // (without SF_NIGHT_AIR: what the sky lights stays as it was)
+  if (nightSky) { envMat.defines = { SF_NIGHT_SKY: 1 };   // (without SF_NIGHT_AIR: the dome's new colour does not light anything)
     envUniforms.uMoonOn.value = 0; }   // (no moon disk, no dither in the env map)   // (node path: the sky dome's port, src/world-sf/node/environment.js)
   const envDome = new THREE.Mesh(new THREE.SphereGeometry(100, 64, 32), envMat);
   envScene.add(envDome);
@@ -286,7 +286,8 @@ ${NIGHT_SKY_DITHER}
   const farGrows = longView && !q.has('far');
   let farStart = 0, time = 0, lutTimer = 0, lastLutH = 300, quality = null;
   const env = {
-    daylight: look.enabled,
+    // (for the airliners' flight decks: their finish and the head's pitch, WebGL only as before; the world itself reads ctx.daylight)
+    daylight: look.enabled && !renderer.isWebGPURenderer,
     sunDirection,
     /** 0 = day … 1 = night (sun ≥ 8° below the horizon): the city's window lights (index.js). */
     night: nightK,
