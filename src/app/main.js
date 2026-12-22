@@ -1104,6 +1104,18 @@ let flareFx = null, flareT = 0;
 const flightStats = createFlightStats();
 const telemetryOn = telemetryEnabled();   // (fixed for the page: Do Not Track, GPC, ?telemetry=0, localhost)
 for (const t of ['fly', 'land', 'crash', 'end']) setEventExtras(t, () => flightStats.fields(t), 'flight');
+// where a crash happened, coarsely: the nearest airport and how far it is (km); what the page was doing when it was left
+setEventExtras('crash', () => {
+  const p = state.view && state.view.position, list = state.world && state.world.runways && state.world.runways.airports;
+  let ap = '', d = Infinity;
+  if (p && Array.isArray(list)) for (const a of list) { const c = a.center, x = c ? Math.hypot(c.x - p.x, c.z - p.z) : Infinity; if (x < d) { d = x; ap = a.icao; } }
+  return ap ? { ap, ad: d < 2000 ? '0-2' : d < 5000 ? '2-5' : d < 15000 ? '5-15' : '15+' } : null;
+}, 'place');
+setEventExtras('end', () => ({ mo: !state.t0 ? 'menu' : !state.readyAt ? 'load' : state.mission && state.mission.hold ? 'card' : state.view && state.view.crashed ? 'crash'
+  : navMap.isOpen ? 'map' : state.paused ? 'pause' : 'fly' }), 'place');
+addEventListener('pagehide', () => {   // left before the flight began: how long the player waited, and for what
+  if (state.t0 && !state.readyAt && !state.halted && !loadFailed) trackEvent('ld', { ph: perf.loadPhase(), sec: Math.round((performance.now() - state.t0) / 1000), hid: document.hidden ? 1 : undefined });
+});
 function setupFlares(def, rig) {
   const on = !state.choice?.duel && hasFlares(def.spec);
   input.setFlares(on);
