@@ -84,7 +84,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     spoiler: 'spoiler', speedbrake: 'spoiler', reverser: 'reverser', bump: 'bump',
     touchdownLight: 'main', touchdownHeavy: 'main', noseTouch: 'nose',
     canopyUnlock: 'canopy', canopyLock: 'canopy', canopySeal: 'seal', click: 'lamp', crash: 'crash',
-    canopyStop: 'canopy', strut: 'strut', brakeLever: 'brakeLever', engineOut: 'flame', engineLight: 'flame', throttleGate: 'gate', slats: 'slats', chute: 'chute', chuteDrop: 'chute', refuelLatch: 'boom', refuelRelease: 'boom',
+    canopyStop: 'canopy', strut: 'strut', brakeLever: 'brakeLever', engineOut: 'flame', engineLight: 'flame', throttleGate: 'gate', thrustNotch: 'gate', slats: 'slats', chute: 'chute', chuteDrop: 'chute', refuelLatch: 'boom', refuelRelease: 'boom',
   };
   const warnOnce = (k, ...a) => { if (!warned.has(k)) { warned.add(k); console.warn('[audio]', ...a); } };
 

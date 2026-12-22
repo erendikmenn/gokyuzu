@@ -3,6 +3,10 @@ import { clamp, db, linDb, sstep, xfade } from '../util.js';
 import { airframeLayers, COMMON_SHOTS, GEAR_SHOTS } from './common.js';
 import { egpws, fwcA320 } from '../alertlogic.js';
 
+// What stands in the airstream while the gear travels (17 s down, 13 s up): first the open doors alone, then the legs as well;
+// at the end the doors are shut again. The shares are the model's, the doors' part of the noise is an estimate.
+const gearNoise = (g) => sstep(0.18, 0.85, g) + 0.3 * sstep(0, 0.18, g) * (1 - sstep(0.86, 1, g));
+
 export const FAN_REFS = [0.25, 0.58, 0.92];
 const JET_REFS = [0.25, 0.92];
 
@@ -46,11 +50,11 @@ export default {
     ...airlinerEngineLayers('a320neo', { fanDb: -2, buzzDb: -7, buzzFrom: [0.88, 0.99] }),
     ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -4, windLp: 1100, windLpSlope: 22, flapMotor: 'flap_airbus',
       flapMotorDb: -17, flapMotorExtDb: -8, avionicsDb: -15, transonicBuffet: 0.25, airframeNoise: 1, gearMotorRate: 0.82, brakeMoanDb: -13, gearMotorDb: -16, rollDb: -13,
-      gearDragDb: -3, buffetDb: -4 }),
+      gearDragDb: -3, buffetDb: -4, gearNoise }),
     // the power transfer unit under the cabin floor: the 'barking dog'
     { id: 'ptu', file: 'common/ptu', onDemand: true, emitter: 'air', dir: 'omni', ext: db(-9), int: db(-16), intPath: 'direct', gain: (s) => (s.dead ? 0 : s.ptu || 0), tau: 0.03 },
   ],
-  shots: { ...COMMON_SHOTS, ...GEAR_SHOTS, gearLockUp: 'common/wheel_stow' },
+  shots: { ...COMMON_SHOTS, ...GEAR_SHOTS, gearLockUp: 'common/wheel_stow', thrustNotch: 'a320neo/thrust_notch' },
   // FWC (callouts, RETARD, chimes, C-chord, STALL, SPEED SPEED SPEED) + Honeywell EGPWS modes 1-5; cavalry charge on
   // A/P disconnect (once with the pushbutton click, looped until acknowledged when involuntary)
   alerts: {
@@ -59,5 +63,7 @@ export default {
     systems: [() => fwcA320('a320neo'), () => egpws('a320neo', { tad: 'v_terrainahead_pullup' })],
   },
   gpwsLandIdx: 4,                 // EGPWS landing flaps: CONF 3 or FULL
-  mech: { gearClunkInt: 0.45, flapLever: true, reverser: true, spoilers: true, canopy: false, gearSteps: { open: 0.18, lock: 0.85, shut: true }, ptu: true },
+  // stow: the wheels strike 0.85 s into their sound, which so starts 0.85 s before the legs stop at 0.18 (of 13 s)
+  mech: { gearClunkInt: 0.45, flapLever: true, reverser: true, spoilers: true, canopy: false, gearSteps: { open: 0.18, lock: 0.85, stow: 0.245, shut: true }, ptu: true,
+    notches: [[0, 0.02], [0.86, 0.9], [0.9, 0.95], [0.95, 1]] },
 };

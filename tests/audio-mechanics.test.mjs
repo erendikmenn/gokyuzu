@@ -162,7 +162,50 @@ for (const id of ['a320neo', 'b737']) {
   assert.equal(await run('nf5', 1, 0), 'gearLever@1.00 gearUnlock@0.99 gearDoor@0.80 gearLockUp@0.20 gearDoorShut@0.00');
   assert.match(await run('f4', 0, 1), /gearDoor@0\.22 gearLockDown@0\.92$/);
   assert.equal(await run('a320neo', 0, 1), 'gearLever@0.00 gearUnlock@0.01 gearDoor@0.18 gearLockDown@0.85 gearDoorShut@1.00');
-  assert.equal(await run('a320neo', 1, 0), 'gearLever@1.00 gearUnlock@0.99 gearDoor@0.85 gearLockUp@0.17 gearDoorShut@0.00');
+  assert.equal(await run('a320neo', 1, 0), 'gearLever@1.00 gearUnlock@0.99 gearDoor@0.85 gearLockUp@0.24 gearDoorShut@0.00');
+  assert.match(await run('b737', 1, 0), /gearLockUp@0\.24 gearDoorShut@0\.00$/);
+  // … whose wheels strike 0.85 s later: when the legs stop (0.18 of 13 s; 737: main legs 0.12 of 7 s)
+  for (const [id, stop, sec] of [['a320neo', .18, 13], ['b737', .12, 7]]) {
+    const { default: p } = await import(`../src/audio/profiles/${id}.js`);
+    assert.ok(Math.abs(p.mech.gearSteps.stow - .85 / sec - stop) < .01, id);
+  }
+}
+
+{
+  // A320 at its own times: over 17 s down and 13 s up the pump runs from the first door to the last, and the airstream roars
+  // with the open doors before the legs come, and less again once they are shut
+  const { default: p } = await import('../src/audio/profiles/a320neo.js');
+  const drag = p.layers.find((l) => l.id === 'gear_drag'), at = (gear) => drag.gain({ dead: false, onGround: 0, gear, qn: .4, speedbrake: 0 });
+  assert.equal(at(0), 0);
+  assert.ok(at(.18) > .25 * at(1) && at(.18) < .4 * at(1), 'doors open, legs still up');
+  assert.ok(at(.86) > 1.25 * at(1), 'legs down, doors still open');
+  for (const [from, to, sec] of [[0, 1, 17], [1, 0, 13]]) {
+    const { events, sample, s } = recorder(p.mech);
+    sample({ gear: from, gearHandle: from === 1, thr: .5 }); events.length = 0;
+    let ran = 0;
+    for (let k = 1; k <= sec * 60; k++) { sample({ gear: from + (to - from) * k / (sec * 60), gearHandle: to === 1 }); ran += s.gearMoving; }
+    assert.ok(ran >= sec * 60 - 1, `the pump runs for ${sec} s`);
+    assert.equal(events.length, 5);
+  }
+}
+
+{
+  // A320 thrust levers: one click in each notch, none between idle and CL, none while the autothrust moves the thrust
+  const { default: p } = await import('../src/audio/profiles/a320neo.js');
+  const { I, events, sample } = recorder(p.mech);
+  const to = (from, x, frame = {}) => { events.length = 0; for (let k = 0; k <= 120; k++) sample({ ...frame, thr: from + (x - from) * k / 120 }); return events.filter((e) => e === 'thrustNotch').length; };
+  assert.equal(to(0, 0, { onGround: 1 }), 0, 'at rest');
+  assert.equal(to(0, .6), 0); assert.equal(to(.6, .9), 1, 'CL');
+  assert.equal(to(.9, .93), 1, 'FLX'); assert.equal(to(.93, 1), 1, 'TO/GA');
+  assert.equal(to(1, .88, { onGround: 0 }), 2, 'back through FLX to CL');
+  assert.equal(to(.88, .3, { athr: true }), 0, 'autothrust'); assert.equal(to(.3, .95), 0);
+  assert.equal(to(0, 0, { onGround: 1 }), 1, 'touchdown: the levers come back to idle');
+  assert.equal(to(0, 1, { athr: false, rev: 1 }), 0, 'reverse thrust has no forward notches'); assert.equal(to(1, 0), 0);
+  assert.equal(to(0, 0, { rev: 0 }), 1, 'and back at idle');
+  assert.equal(to(0, .5), 0);
+  for (let k = 0; k < 40; k++) sample({ thr: k % 2 ? .861 : .859 });
+  assert.equal(events.filter((e) => e === 'thrustNotch').length, 1, 'no rattle on the edge of a notch');
+  clearMechanics(I); events.length = 0; sample({ thr: 1 }); assert.equal(events.length, 0, 'a pause moves nothing');
 }
 
 {
@@ -274,4 +317,4 @@ for (const [id, panel] of [['f16', 1], ['f22', 0], ['kaan', 0], ['f35', 0]]) {  
   assert.equal(events.filter((e) => e === 'speedbrake').length, 2 * panel, id);
 }
 
-console.log('PASS gear, gear steps, burner gate, slats, PTU, cabin doors, flaps, slats, resets, spoilers, tyre contact, bounce, nose, ditch and crash');
+console.log('PASS gear, gear steps, burner gate, thrust notches, slats, PTU, cabin doors, flaps, slats, resets, spoilers, tyre contact, bounce, nose, ditch and crash');
