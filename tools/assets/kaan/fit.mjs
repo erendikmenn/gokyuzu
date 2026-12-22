@@ -11,6 +11,12 @@ function old(y, z) {
   return cabinBubble(z, lo)[0];
 }
 const fresh = (y, z) => section(z, along(z, false, p => p[1] > y), false, 1)[0];
+// The canopy liner keeps its section and is drawn in as a whole: one factor for each height, up to the crown.
+function liner(y, z) {
+  const foot = chine(z), crest = cabinBubble(z, 0)[1] - drop, h = Math.min(.985, (y - foot) / (crest - foot));
+  const roof = section(z, 0, false, 1)[1];
+  return Math.min(1, (fresh(foot + h * (roof - foot), z) - margin) / old(foot + h * (crest - foot), z));
+}
 
 export function settle(a, names = [...a.nodes.keys()]) {
   const nodes = names.map(name => a.nodes.get(name));
@@ -19,12 +25,14 @@ export function settle(a, names = [...a.nodes.keys()]) {
     const whole = node.name === 'cockpit_arch';
     for (let i = 0; i < g.p.length; i += 3) {
       const x = g.p[i] + node.pivot[0], y = g.p[i + 1] + node.pivot[1], z = g.p[i + 2] + node.pivot[2], r = Math.abs(x);
-      if (r < .2 || y < chine(z) + .1) continue;
-      const room = fresh(y, z) - margin, was = Math.max(old(y, z), whole ? 0 : room);
+      if (y < chine(z) + .1) continue;
+      if (whole) { g.p[i] *= liner(y, z); continue; }
+      if (r < .2) continue;
+      const room = fresh(y, z) - margin, was = Math.max(old(y, z), room);
       if (was <= room && r <= room) continue;
-      // The canopy liner keeps its section; elsewhere only the outer third gives way.
-      const from = whole ? 0 : Math.min(.62 * was, .8 * room), k = was > from ? (room - from) / (was - from) : 1;
-      const to = r <= from ? r : Math.min(from + (r - from) * Math.min(1, k), whole ? Infinity : room);
+      // Only the outer third gives way.
+      const from = Math.min(.62 * was, .8 * room), k = was > from ? (room - from) / (was - from) : 1;
+      const to = r <= from ? r : Math.min(from + (r - from) * Math.min(1, k), room);
       g.p[i] = Math.sign(x) * to - node.pivot[0];
     }
   }

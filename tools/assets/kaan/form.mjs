@@ -58,11 +58,17 @@ const hump = curve([[-11.5, .5], [-8.6, .7], [-7.87, .76], [-7.2, .92], [-6, .97
 const nacelle = curve([[1, 0], [3, .05], [hullEnd, .09]]);
 export const engine = { x: 1.05, y: -.12 };
 const lobe = (x, top) => Math.exp(-(((x - engine.x - .03) / (top ? .45 : .42)) ** 2));
+// 1 - r ** k has a crease on the centre line while k < 2: a parabola of the same slope rounds the first quarter.
+function rounded(r, k) {
+  if (k >= 2) return 1 - r ** k;
+  const a = .25, foot = a ** k * (1 - k / 2);
+  return (1 - (r < a ? foot + k / 2 * a ** (k - 2) * r * r : r ** k)) / (1 - foot);
+}
 function top(z, x) {
   const e = chine(z), w = width(z), h = crown(z) - e, r = Math.min(1, x / w);
   const s = Math.min(slab(z), h), q = Math.min(1, x / hump(z));
-  const composite = s * (1 - r ** shoulder(z)) + (h - s) * (1 - q ** 3.3) ** 2.6;
-  const round = h * (1 - r ** 1.9) ** 1.2;
+  const composite = s * rounded(r, shoulder(z)) + (h - s) * (1 - q ** 3.3) ** 2.6;
+  const round = h * rounded(r, 1.9) ** 1.2;
   return e + lerp(round, composite, ease((z + 9.7) / 1.5)) + (z > 1 ? nacelle(z) * lobe(x, true) * (1 - r ** 6) : 0);
 }
 
