@@ -37,7 +37,8 @@ const approach = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp
 const AIL_UP = 25 * D, AIL_DN = 25 * D, ELEV_UP = 30 * D, ELEV_DN = 17 * D, RUD = 30 * D;
 const SPOILER_MAX = 50 * D, SPEEDBRAKE_MAX = 40 * D, ROLL_SPOILER = 35 * D;
 const FLAP_MAX = 40 * D, SLAT_MAX = 27 * D;
-const FLAP_TRAVEL = { 1: [0.74, 0.17], 2: [0.47, 0.11] };      // Fowler travel aft / down (m) at full flaps (~0.16 c)
+// Fowler travel aft / down (m) at full flaps: the nose stays under the edge of the wing, a slot without a view to the ground
+const FLAP_TRAVEL = { 1: [0.56, 0.12], 2: [0.36, 0.08] };
 const MLG_RETRACT = 83 * D, NLG_RETRACT = 95 * D, MAIN_DOOR_OPEN = 84 * D, NOSE_DOOR_OPEN = 82 * D;
 const MLG_STROKE = 0.45, NLG_STROKE = 0.35, C_STATIC = 0.35;   // fixedwing.js: 0.35 = static load
 const REV_TRAVEL = 0.48;
