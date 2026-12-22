@@ -8,9 +8,9 @@ function texture() {
   const g = c.getContext('2d');
   let seed = 11;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 90; i++) {
-    const t = rnd() ** 1.4, x = 32 + (rnd() - 0.5) * (8 + 50 * t), y = t * 240, r = 2 + 11 * t;
-    const a = 0.26 * (1 - t) ** 1.2, w = g.createRadialGradient(x, y, 0, x, y, r);
+  for (let i = 0; i < 260; i++) {
+    const t = rnd() ** 1.4, x = 32 + (rnd() - 0.5) * (6 + 44 * t), y = 3 + t * 236, r = 2 + 9 * t;
+    const a = 0.62 * (1 - t) ** 1.1, w = g.createRadialGradient(x, y, 0, x, y, r);
     w.addColorStop(0, `rgba(255,255,255,${a})`); w.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = w; g.fillRect(x - r, y - r, r * 2, r * 2);
   }
@@ -35,7 +35,7 @@ export function createSpray(night) {
       const age = 1 - k;
       group.position.copy(tip);
       group.position.z += age * age * 7;
-      group.scale.set(0.5 + age * 2.4, 0.5 + age * 2.4, 2 + age * 9);
+      group.scale.set(0.7 + age * 2.6, 0.7 + age * 2.6, 2.5 + age * 9);
       material.opacity = Math.min(1, k * 1.5) * 0.85;
     },
     dispose() { group.removeFromParent(); geometry.dispose(); material.map.dispose(); material.dispose(); },
