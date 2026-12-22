@@ -57,7 +57,7 @@ export function createWetGlass({ sky, fine }) {
         vec4 o = vec4(seen * cover, cover); o += vec4(sky, 1.0) * film * (1.0 - o.a);
         // rime: grows from the front, in feathers along the flow
         float f1 = textureLod(tFine, vec3(at.x * 3.1, at.y * 1.1, 0.7), 0.0).a, f2 = textureLod(tFine, vec3(at.x * 21.0, at.y * 6.0, 0.3), 0.0).g;
-        float rime = uIce * smoothstep(0.62, 0.30, f1 + 0.35 * (1.0 - face) + 0.55 * (1.0 - uIce)) * (0.35 + 0.65 * f2) * 0.55; o = o * (1.0 - rime) + vec4(mix(sky, ground, 0.3) * 1.15 + uFlash * 0.6, 1.0) * rime;
+        float rime = smoothstep(0.0, 0.30, uIce * 0.85 - f1 - 0.22 * (1.0 - face) + 0.17) * (0.25 + 0.75 * smoothstep(0.15, 0.7, f2)) * 0.62; o = o * (1.0 - rime) + vec4(mix(sky, ground, 0.3) * 1.15 + uFlash * 0.6, 1.0) * rime;
         if (o.a < 0.004) discard;
         gl_FragColor = vec4(toScreen(o.rgb / o.a) * o.a, o.a);
       }`,
@@ -77,7 +77,7 @@ export function createWetGlass({ sky, fine }) {
       if (object !== rig) dress(object);
       const rain = rate * (1 - snow), fast = Math.min(1, Math.max(0, (speed - 20) / 130));
       wet += ((rain > 0.02 ? Math.min(1, 0.45 + rain) : 0) - wet) * (1 - Math.exp(-dt * (rain > 0.02 ? 0.6 + 1.5 * rain : 0.10 + 0.35 * fast)));
-      ice += ((snow > 0.5 && rate > 0.02 ? Math.min(1, 0.4 + rate) : 0) - ice) * (1 - Math.exp(-dt * (snow > 0.5 && rate > 0.02 ? 0.10 : 0.06)));
+      ice += ((snow > 0.5 && rate > 0.02 ? Math.min(0.8, 0.35 + rate) : 0) - ice) * (1 - Math.exp(-dt * (snow > 0.5 && rate > 0.02 ? 0.10 : 0.06)));
       run = (run + dt * (speed < 3 ? 0.004 : 0.03 + 1.1 * fast)) % 4096;
       const on = wet > 0.015 || ice > 0.015;
       if (on !== shown || on) { shown = on; for (const s of skins) s.visible = on; }
