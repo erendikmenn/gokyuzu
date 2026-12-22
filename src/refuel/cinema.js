@@ -127,7 +127,7 @@ export function createCinema(hud, close, hotkey) {
     frame(s, caption) {
       clock += s.dt; age += s.dt; left -= s.dt;
       const want = CUTS[s.stage];
-      if (want !== list) { const first = !list || s.stage !== 'leave'; list = want; at = 0; if (first || !shot) cut(list[0], s); }
+      if (want !== list) { const first = !list || s.stage !== 'leave'; list = want; at = 0; if (list[0] === shot) left = HOLD[shot]; else if (first || !shot) cut(list[0], s); }      // (a shot that goes on is not cut)
       else if (left <= 0) on(s);
       aim(s);
       const name = LABEL[shot] || 'GÖK-01';
