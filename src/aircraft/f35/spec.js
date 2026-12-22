@@ -14,6 +14,8 @@
 //       category E, final flown at up to 165 KIAS
 //   [B] Bowman, Air Command and Staff College 2008 (as quoted by later analyses): the turn is specified at Mach 0.8 / 15,000 ft,
 //       and ≥ Mach 0.96 at 30,000 ft without afterburner; Air Force Magazine 11/2012: Mach 1.2 dash of 150 miles in MIL
+//   [V] Virginia Tech AOE 4124, "Geometric and Computer Analysis of the F-35A" (2011), table of published geometry: wheel
+//       track 14.24 ft, wheel base 19.75 ft
 // No wind-tunnel data, thrust tables or take-off distances are public: the aerodynamic, inertia, engine and control tables
 // below are estimates, set so that the model meets the figures above (tests/f35-flight.test.mjs).
 const KT = 0.514444;
@@ -98,7 +100,7 @@ export default {
     thrustLineY: 0,
   },
 
-  // wheelbase 5.87 m and track 2.77 m, of the mesh
+  // wheelbase 6.02 m (19.75 ft) and track 4.34 m (14.24 ft) [V]
   gear: {
     staticCompression: 0.13, bumpStop: 0.21, stroke: 0.27, damping: 0.75, extendTime: 5, retractTime: 5,
     steerMax: 35, steerPedal: 8, rollingFriction: 0.02, rollingFrictionGrass: 0.06, brakeFriction: 0.45,
@@ -106,11 +108,11 @@ export default {
   },
   contacts: [
     { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -1.91, z: -4.62 } },
-    { name: 'contact_main_L', kind: 'main', position: { x: -1.384, y: -1.91, z: 1.245 } },
-    { name: 'contact_main_R', kind: 'main', position: { x: 1.384, y: -1.91, z: 1.245 } },
+    { name: 'contact_main_L', kind: 'main', position: { x: -2.17, y: -1.91, z: 1.40 } },
+    { name: 'contact_main_R', kind: 'main', position: { x: 2.17, y: -1.91, z: 1.40 } },
   ],
   structure: {
-    tail: { z: 6.2, strikeDeg: 16.2 },
+    tail: { z: 6.2, strikeDeg: 16.7 },
     nose: { z: -8.02, height: 2.03 },
     belly: { z: 0, height: .98 },
     wingtip: { x: 5.346, z: 2.7, height: 1.99 },
@@ -136,6 +138,7 @@ export default {
   autopilot: { vsMax: 60, bankMax: 45, rollRate: 30, athrMax: 1.0, Kgamma: 1.2, flareHeight: 9, flareSink: 1.0, flareTau: 5, retardHeight: 4 },
   autobrake: { landing: 'LO', decel: { LO: 2.5 } },   // no such system in the aircraft: the light braking of the autopilot after its landing
 
+  // take-off, reference and cruise speeds: estimates around the published approach speed [A]
   vSpeedMass: 18510,
   vRotate: 145 * KT, v2: 170 * KT, vRef: 160 * KT, vlsFactor: 1.26,
   cruiseSpeed: 245, cruiseMach: 0.83, cruiseAltitude: 10500,

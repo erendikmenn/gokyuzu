@@ -132,13 +132,38 @@ function checkPilot(doc) {
   }
 }
 
+// A main leg lays its wheel flat behind the long door, which is open only while the leg passes.
+function checkMainGear(doc) {
+  const names = /^(gear_main_|wheel_main_|gear_door_(main|wheel)_)[LR]$/, at = nodePositions(doc, names), air = new Group();
+  for (const s of ['L', 'R']) {
+    const part = (name, parent) => { const o = new Group(), p = at[name + s], q = parent ? at['gear_main_' + s] : [0, 0, 0]; o.name = name + s; o.position.set(...p.map((v, i) => v - q[i])); (parent || air).add(o); return o; };
+    part('wheel_main_', part('gear_main_'));
+    part('gear_door_main_'); part('gear_door_wheel_');
+  }
+  for (const name of [...spec.contacts.map(c => c.name), 'eye_pilot']) { const o = new Group(); o.name = name; air.add(o); }
+  const jet = createRig(air), get = name => air.getObjectByName(name), swing = o => 2 * Math.acos(Math.min(1, Math.abs(o.quaternion.w)));
+  for (const [s, side] of [[-1, 'L'], [1, 'R']]) {
+    const wheel = get('wheel_main_' + side), leg = get('gear_main_' + side), cover = get('gear_door_wheel_' + side);
+    const pose = gear => { jet.update(1 / 60, { gear }); air.updateMatrixWorld(true); return wheel.getWorldPosition(new Vector3()); };
+    const down = pose(1);
+    assert.ok(Math.abs(down.x - s * 2.17) < .02 && Math.abs(down.z - 1.4) < .02, 'published wheel track');
+    assert.ok(swing(cover) < 1e-6 && swing(get('gear_door_main_' + side)) > .8, 'gear down: only the small door is open');
+    for (const gear of [.2, .5, .8]) { pose(gear); assert.ok(swing(cover) > 1.6, 'the leg passes the long door'); }
+    const up = pose(.02), axle = new Vector3(1, 0, 0).applyQuaternion(leg.getWorldQuaternion(leg.quaternion.clone()));
+    assert.ok(Math.abs(axle.y) > .9, 'the wheel lies flat');
+    assert.ok(s * up.x - .393 > .85 && s * up.x + .393 < 1.76 && up.z - .393 > -1.02 && up.z + .393 < .72, 'the wheel lies behind its door ' + up.toArray());
+    pose(0);
+    assert.ok(swing(cover) < 1e-6 && !leg.visible);
+  }
+}
+
 const files = [model.url, model.lodUrl, model.cockpitUrl].map(f => fileURLToPath(f));
 if (files.some(f => fs.existsSync(f))) {
   const variants = f => [f, f.replace(/\.glb$/, '.phone.glb')].filter(v => fs.existsSync(v));
   assert.deepEqual(checkContacts(spec, variants(files[0])), []);
   const required = [
-    ['canopy', 'pilot', 'interior_lite', 'nozzle_1', 'nozzle_flaps', 'gear_door_nose_R', 'wheel_nose', 'wheel_main_L', 'wheel_main_R',
-      ...['L','R'].flatMap(s => ['stabilator','rudder','lef','flaperon'].map(p => 'ctl_'+p+'_'+s))],
+    ['canopy', 'pilot', 'interior_lite', 'nozzle_1', 'nozzle_flaps', 'wheel_nose', 'wheel_main_L', 'wheel_main_R',
+      ...['L','R'].flatMap(s => ['nose','main','wheel'].map(p => 'gear_door_'+p+'_'+s)), ...['L','R'].flatMap(s => ['stabilator','rudder','lef','flaperon'].map(p => 'ctl_'+p+'_'+s))],
     [],
     ['cockpit_throttle', 'cockpit_stick', 'wrist_L', 'wrist_R', 'sleeve_L', 'sleeve_R', 'cockpit_gear', 'screen_wide'],
   ];
@@ -148,11 +173,12 @@ if (files.some(f => fs.existsSync(f))) {
       const doc = glbJson(fs.readFileSync(file));
       const parts = doc.meshes.flatMap(m => m.primitives);
       const triangles = parts.reduce((sum, part) => sum + doc.accessors[part.indices].count / 3, 0);
-      assert.ok(parts.length > 0 && parts.length <= [44, 14, 16][index]);
-      assert.ok(triangles > 0 && triangles <= [105000, 25000, 56000][index]);
+      assert.ok(parts.length > 0 && parts.length <= [44, 16, 16][index]);
+      assert.ok(triangles > 0 && triangles <= [105000, 25000, 48000][index]);
       const names = new Set(doc.nodes.map(n => n.name));
       for (const key of required[index]) assert.ok(names.has(key), file + ' ' + key);
       if (index === 0) {
+        checkMainGear(doc);
         const eye = nodePositions(doc, /^eye_pilot$/).eye_pilot;
         assert.ok(eye.every((v, i) => Math.abs(v-rig.eye.pilot.getComponent(i)) < .001));
         assert.ok(!names.has('nozzle_2'));
@@ -160,8 +186,8 @@ if (files.some(f => fs.existsSync(f))) {
       } else if (index === 1) {
         // The stand-in carries the skin, and its gear hangs on the rig's own pivots.
         assert.ok(doc.textures.length === 1 && triangles > 15000);
-        const parts = /^(gear_(nose|main_[LR])|gear_door_(nose|main)_[LR]|canopy|pilot|interior_lite)$/;
-        assert.equal(doc.nodes.filter(n => parts.test(n.name) && n.mesh !== undefined).length, 9);
+        const parts = /^(gear_(nose|main_[LR])|gear_door_(nose|main|wheel)_[LR]|canopy|pilot|interior_lite)$/;
+        assert.equal(doc.nodes.filter(n => parts.test(n.name) && n.mesh !== undefined).length, 12);
         assert.deepEqual(nodePositions(doc, parts), nodePositions(glbJson(fs.readFileSync(files[0])), parts));
       } else {
         checkPilot(doc);

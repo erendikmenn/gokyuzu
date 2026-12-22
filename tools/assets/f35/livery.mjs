@@ -16,18 +16,20 @@ export function coords(name,u,v) {
   const [x,y,w,h] = boxes[name], m = w<700&&h<100||h<160 ? 2 : 6;
   return [(x+m+(w-2*m)*u)/W,(y+m+(h-2*m)*v)/H];
 }
-// Starboard main door and the starboard half of the nose door (x, z), hinged on their first edge. trim.mjs cuts them out.
+// Starboard doors (x, z), hinged on their first edge. trim.mjs cuts them out. The main well lies in the flank: a small
+// door beside the leg stays open, the long one in front of it covers the wheel.
 export const doorOutlines = {
-  nose:[[.23,-5.64],[.23,-4.10],[0,-4.02],[0,-5.74]],
-  main:[[1.60,.06],[1.60,1.46],[1.32,1.56],[1.01,1.49],[1.01,.03],[1.32,-.08]],
+  nose:[[.3,-5.62],[.3,-4.12],[0,-4.03],[0,-5.75]],
+  main:[[1.772,.72],[1.78,1.36],[1.66,1.46],[1.32,1.46],[1.12,1.10],[1.12,.72]],
+  wheel:[[1.76,-.92],[1.772,.72],[1.12,.72],[1.12,-.92],[1.22,-1.02],[1.66,-1.02]],
 };
-// Weapon bay doors between the intakes and the main wells, with sawtooth ends.
-const bay = [[1.40,-2.52],[1.31,-2.66],[1.22,-2.52],[1.13,-2.66],[1.04,-2.52],[.95,-2.66],[.86,-2.52],[.77,-2.66],[.66,-2.52],
-  [.62,-.62],[.72,-.44],[.83,-.62],[.94,-.44],[1.05,-.62],[1.16,-.44],[1.28,-.62],[1.42,-.44],[1.50,-.62]];
+// Weapon bay doors inboard of the main wells, with sawtooth ends.
+const bay = [[1.05,-2.56],[.97,-2.70],[.89,-2.56],[.81,-2.70],[.73,-2.56],[.65,-2.70],[.57,-2.56],
+  [.57,1.24],[.65,1.38],[.73,1.24],[.81,1.38],[.89,1.24],[.97,1.38],[1.05,1.24]];
 // A white spot in the gutter between the tiles, for vertex-coloured parts drawn with the skin.
 export const plain = [2580/W,1940/H];
 
-const base='#737a84', light='#8d949d', dark='#626973', glow='#c3cbb0';
+const base='#636b78', light='#7a8490', dark='#545c69', glow='#c3cbb0';
 // The same drawing serves the paint and, with only its gaps, strips and bolts, the height map.
 let relief = false;
 const ink = content => relief ? '' : content;
@@ -80,10 +82,10 @@ const along = (points, close=true) => {
   return list.map(([u,v])=>[u*W,v*H]);
 };
 const [A,B,C,D] = doorOutlines.nose;
-const bellyGaps = () => [[doorOutlines.main,true,11],[bay,true,9],[[D,A,B,C],false,11]].map(([o,close,w])=>{
+const bellyGaps = () => [[doorOutlines.main,true,9],[doorOutlines.wheel,true,9],[bay,true,9],[[D,A,B,C],false,11]].map(([o,close,w])=>{
   const p=along(o,close);
   return tape(p,w,{close})+seam(path(p,close),2.2);
-}).join('')+seam(path(along([[1.04,-2.52],[1.07,-.62]],false)),2);
+}).join('')+seam(path(along([[.73,-2.56],[.73,1.24]],false)),2);
 
 // Fore-aft position in the fuselage tile and in the intake tile.
 const sx = z => 6+4084*(z+8.14)/14.65, px = z => 6+2448*(z+3.8)/10.55;
@@ -91,12 +93,12 @@ const sy = v => 6+668*v, py = v => 6+508*v;                  // (.48: the crease
 
 function side() {
   const c=sy(.48), spine=[-2.3,4.7].map(sx), rib=i=>spine[0]+(spine[1]-spine[0])*i/11;
-  return `${ink(`<rect width="${sx(-6.71)}" height="680" fill="#7a818b"/>`)}
+  return `${ink(`<rect width="${sx(-6.71)}" height="680" fill="#69717e"/>`)}
     ${tape([[sx(-6.71),0],[sx(-6.71),680]],22,{tooth:7,step:20})}${seam(`M${sx(-6.71)} 0V680`,2.4)}
     ${tape([[sx(-6.7),c+3],[sx(-3.35),c+3]],24,{tooth:9,step:26,both:false})}${tape([[sx(-3.35),c],[sx(5.4),c]],14)}
     ${tape([[sx(-6.62),sy(.30)],[sx(-6.0),sy(.12)],[sx(-5.7),sy(.17)]],13)}${seam(path([[sx(-6.62),sy(.3)],[sx(-6.2),sy(.42)],[sx(-5.3),sy(.42)],[sx(-5.0),sy(.3)],[sx(-4.2),sy(.3)],[sx(-3.95),sy(.42)]]))}
     ${tape([[sx(-2.62),sy(.46)],[sx(-2.5),sy(.02)]],15,{tooth:8,step:24})}
-    ${patch(rib(0),0,rib(11)-rib(0),sy(.115),'#6c737d',.8)}
+    ${patch(rib(0),0,rib(11)-rib(0),sy(.115),'#5c6471',.8)}
     ${tape([[rib(0),sy(.118)],[rib(11),sy(.118)]],15,{tooth:8,step:30})}${tape([[rib(0),4],[rib(11),4]],16)}
     ${repeat(12,i=>tape([[rib(i),4],[rib(i),sy(.118)]],10)+(i%3===1?patch(rib(i)+26,24,rib(1)-rib(0)-52,36,'#4d5258',.9)+seam(`M${rib(i)+26} 24h${rib(1)-rib(0)-52}v36h${-(rib(1)-rib(0)-52)}Z`,1.5):bolts([[rib(i)+18,20],[rib(i+1)-18,20]],22)))}
     ${seam(path([[sx(-1.28),0],[sx(-1.34),30],[sx(-1.2),44],[sx(-.66),44],[sx(-.52),30],[sx(-.58),0]]),2)}
@@ -104,7 +106,7 @@ function side() {
     ${seam(path([[spine[0]+30,sy(.13)],[spine[0]+90,sy(.24)],[sx(-.6),sy(.24)],[sx(-.4),sy(.33)],[sx(1.7),sy(.33)],[sx(1.9),sy(.24)],[sx(4.6),sy(.24)]]))}
     ${hatch(sx(-1.9),sy(.27),150,62)}${hatch(sx(.35),sy(.16),190,58,.16)}${hatch(sx(2.5),sy(.15),170,54,.16)}${vent(sx(1.35),sy(.17),9)}${vent(sx(3.6),sy(.17),7)}
     ${tape([[sx(4.75),0],[sx(4.75),680]],18,{tooth:8,step:22})}${ink(`<rect x="${sx(4.8)}" width="500" height="680" fill="#585e66" opacity=".8"/>`)}
-    ${tape(hexagon(sx(-6.5),sy(.525),178,150,.2),10,{close:true})}
+    ${tape(hexagon(sx(-6.16),sy(.6),118,150,.2),8,{close:true})}
     ${hatch(sx(-5.72),sy(.53),190,104)}${seam(path([[sx(-6.6),sy(.8)],[sx(-6.3),sy(.86)],[sx(-4.6),sy(.86)],[sx(-4.3),sy(.76)],[sx(-3.4),sy(.76)]]))}
     ${bayDoor(sx(-5.0),sy(.68),330,58)}${hatch(sx(-3.75),sy(.53),120,92)}${seam(path([[sx(-4.95),c],[sx(-4.95),sy(.6)],[sx(-4.75),sy(.66)],[sx(-3.9),sy(.66)]]))}
     ${ink(`<path d="M${sx(2.4)} ${sy(.62)}H4096V680H${sx(2.4)}Z" fill="#565c64" opacity=".7"/>`)}
@@ -122,8 +124,8 @@ function pod() {
     ${hatch(px(-1.4),py(.03),170,54,.18)}${hatch(px(.9),py(.05),210,56,.16)}${hatch(px(3.4),py(.2),150,50,.18)}
     ${strip(px(-2.75),crease+36,96,15)}${strip(px(-2.27),crease+36,84,15)}
     ${hatch(px(-2.42),py(.48),112,92,.26)}
-    ${seam(path([[px(-1.75),crease+12],[px(-1.6),py(.44)],[px(-.35),py(.44)],[px(-.2),py(.52)],[px(1.7),py(.52)],[px(1.9),py(.42)],[px(3.4),py(.42)],[px(3.6),py(.5)],[px(5.8),py(.5)]]))}
-    ${seam(path([[px(-1.6),py(.44)],[px(-1.7),low],[px(-1.55),corner]]))}${bayDoor(px(-1.35),py(.47),215,50)}${bayDoor(px(2.05),py(.46),260,46)}${vent(px(.35),py(.36),10)}
+    ${seam(path([[px(-1.75),crease+12],[px(-1.6),py(.4)],[px(1.75),py(.4)],[px(1.9),py(.42)],[px(3.4),py(.42)],[px(3.6),py(.5)],[px(5.8),py(.5)]]))}
+    ${seam(path([[px(-1.6),py(.44)],[px(-1.7),low],[px(-1.55),corner]]))}${bayDoor(px(2.05),py(.46),260,46)}
     ${tape([[px(3.55),py(.33)],[px(3.55),py(.98)]],13,{tooth:7,step:22})}
     ${ink(`<path d="M${px(3.6)} ${py(.62)}H2460V520H${px(3.6)}Z" fill="#5a6068" opacity=".6"/>`)}
     ${seam(path([[px(3.6),py(.78)],[px(5.9),py(.78)]]))}${hatch(px(2.0),py(.8),150,56,.18)}
@@ -146,7 +148,7 @@ const art = () => ({
   side:side(), pod:pod(), wing:wing(true), under:wing(false),
   // Chord to the right, tip at the top.
   fin:`${tape([[26,0],[26,848]],50,{tooth:9,step:28,both:false,fill:'#696e74'})}${tape([[912,0],[912,848]],44,{tooth:8,step:28,both:false})}
-    ${ink('<rect width="940" height="64" fill="#8fb1c2"/><rect y="64" width="940" height="9" fill="#e4e8e8"/>')}${tape([[0,86],[940,86]],20,{tooth:8,step:26})}
+    ${ink('<rect width="940" height="58" fill="#7490a0"/><rect y="58" width="940" height="7" fill="#b9c3c7"/>')}${tape([[0,86],[940,86]],20,{tooth:8,step:26})}
     ${seam('M675 92V848',2.6)}${tape([[655,92],[655,848]],15)}${tape([[0,826],[940,826]],34,{tooth:9,step:28,both:false})}
     ${strip(96,250,15,330)}${seam('M150 92V240L210 300V560L150 620V806M210 430H560L620 480H655M300 92V210H655M690 420H890')}
     ${hatch(330,250,150,86)}${hatch(420,640,140,84)}${bolts([[60,110],[60,800]],26)}${bolts([[700,110],[700,800]],30)}`,

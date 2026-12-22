@@ -43,18 +43,42 @@ function nozzleFlaps(group) {
   return open => { for (const mesh of meshes) mesh.morphTargetInfluences[0] = 2 * open - 1; };
 }
 
+// A main leg does more than swing about one axis: it leans in while it folds forward and turns a quarter about itself on
+// the way, so that the wheel passes the door opening on edge and then lies flat in the flank.
+const smooth = t => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
+const LEG = { offset: .28, stowed: [-.28, -.16, -.96], turn: [.35, .95] };
+function mainLeg(scene, s, side) {
+  const leg = scene.getObjectByName('gear_main_' + side), wheel = scene.getObjectByName('wheel_main_' + side);
+  const cover = scene.getObjectByName('gear_door_wheel_' + side);
+  const down = new THREE.Vector3(), folded = new THREE.Quaternion(), turn = new THREE.Quaternion();
+  const hinge = new THREE.Vector3(0, s * .045, s).normalize();
+  if (leg && wheel) {
+    down.copy(wheel.position); down.x -= s * LEG.offset; down.normalize();
+    folded.setFromUnitVectors(down, new THREE.Vector3(...LEG.stowed).setX(s * LEG.stowed[0]).normalize());
+  }
+  return gear => {
+    if (leg?.visible && wheel) {
+      const up = 2 * Math.asin(Math.min(1, Math.max(0, leg.quaternion.x)));     // (the shared rig's angle: 0 down, 1 up)
+      leg.quaternion.identity().slerp(folded, up)
+        .multiply(turn.setFromAxisAngle(down, -s * Math.PI / 2 * smooth((up - LEG.turn[0]) / (LEG.turn[1] - LEG.turn[0]))));
+    }
+    // The long door over the wheel is open only while the leg passes.
+    cover?.quaternion.setFromAxisAngle(hinge, 1.75 * smooth(gear / .17) * (1 - smooth((gear - .9) / .1)));
+  };
+}
+
 export function createRig(scene) {
   const rig = createAirshowRig(scene, {
     id: spec.id,
     bounds: { length, span, height, radius: 8.22 },
     mainRadius: .393, noseRadius: .277,
-    gear: { nose: 1.545, main: 1.744, noseDoor: 1.75, mainDoor: 1.85 },
+    gear: { nose: 1.545, main: 1, noseDoor: 1.62, mainDoor: .92 },
     nozzle: { radius: .46, throat: .5, depth: .72 },
     // A force-sensing side stick: it only leans a little.
     stickTravel: [.15, .16],
     axes: {
       // The belly rises towards the nose, and the door hinges with it.
-      gear_door_nose_R: [0, -.075, 1],
+      gear_door_nose_L: [0, .075, -1], gear_door_nose_R: [0, -.075, 1],
       ctl_lef_L: [1, 0, -.54], ctl_lef_R: [1, 0, .54],
       ctl_rudder_L: [-.38, 1, .62], ctl_rudder_R: [.38, 1, .62],
     },
@@ -62,6 +86,7 @@ export function createRig(scene) {
   // The F-35A has one flaperon on each wing instead of a flap and an aileron. There is no brake panel either: both
   // flaperons rise and the rudders spread (deflections by eye).
   const flaperons = [[-1, 'L'], [1, 'R']].map(([s, side]) => [s, scene.getObjectByName('ctl_flaperon_' + side), new THREE.Vector3(1, 0, -s * .02).normalize()]);
+  const legs = [[-1, 'L'], [1, 'R']].map(([s, side]) => mainLeg(scene, s, side));
   const flaps = nozzleFlaps(scene.getObjectByName('nozzle_flaps'));
   let open = .5;
   let helmet = null, handle = null, down = 1, last = 1;
@@ -77,6 +102,7 @@ export function createRig(scene) {
   };
   rig.update = (dt, v) => {
     update(dt, v);
+    for (const leg of legs) leg(v.gear ?? 1);
     for (const [s, part, hinge] of flaperons) {
       part?.quaternion.setFromAxisAngle(hinge, .46 * (v.flaps || 0) - s * .38 * (v.aileron || 0) - .4 * (v.speedbrake || 0));
     }

@@ -1,4 +1,6 @@
-// The F-35A's published figures (sources in src/aircraft/f35/spec.js) against the flight model.
+// The F-35A's published figures (sources in src/aircraft/f35/spec.js) against the flight model. The acceleration, the top
+// speeds, the roll and the pulls are flown; sustained turn, approach speed and range follow from the model's own force
+// balance. Not checked: the Mach 1.2 dash without afterburner [B] (the model stops at Mach 1.01).
 import assert from 'node:assert/strict';
 import { createFixedWingModel } from '../src/flight/fixedwing.js';
 import { casFromTas, isa, tasFromCas } from '../src/flight/fixedwing-atmosphere.js';

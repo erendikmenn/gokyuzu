@@ -76,9 +76,10 @@ function windows(a, mat) {
     a.face(null,'solid','#23262b',grow(1.1,.015),{reverse:s<0});
     a.face(null,mat,'#33334a',grow(1,.018),{reverse:s<0});
   };
-  const side=[[-6.42,.2],[-6.2,.12],[-5.99,.2],[-6.03,.38],[-6.37,.38]];
+  // Small on the side of the nose: the camera behind the probe and a wedge of a pane ahead of it.
+  const sides=[[[-6.01,.40],[-5.93,.33],[-5.86,.40],[-5.88,.52],[-5.98,.52]],[[-6.66,.52],[-6.62,.40],[-6.42,.44],[-6.40,.52]]];
   for (const s of [-1,1]) {
-    pane(side.map(([z,t])=>under(z,s,t)),[s*.94,-.3,0],s);
+    for (const side of sides) pane(side.map(([z,t])=>under(z,s,t)),[s*.94,-.3,0],s);
     const low=[[-1.30,.34],[-1.12,.22],[-.94,.34],[-.99,.5],[-1.25,.5]].map(([z,x])=>[s*x,belly(x,z),z]);
     pane(low,[0,-1,0],s);
   }
@@ -167,27 +168,69 @@ export function cabin(a) {
   }
 }
 
-// The legs swing forward about the X axis through their hip (see model.js) and
-// stow inside the door outlines.
-const roof = { nose:.13, main:.09 };
+// The nose leg swings forward about the X axis through its hip. A main leg leans in as it folds forward and turns about
+// itself, so that the wheel lies flat over it in the flank (see model.js).
+const roof = { nose:.13, main:.285 };
+const blend = (a,b,t) => a+(b-a)*t;
 const mirror = outline => outline.map(([x,z])=>[-x,z]);
+
+// The pieces seen from below: the wing root and the fuselage run on behind the skin of the flank.
+function outermost(pieces) {
+  const centre=t=>[0,1,2].map(k=>(t[0].p[k]+t[1].p[k]+t[2].p[k])/3);
+  const under=([A,B,C],[x,y,z])=>{
+    const [a,b,c]=[A.p,B.p,C.p], d=(b[0]-a[0])*(c[2]-a[2])-(c[0]-a[0])*(b[2]-a[2]);
+    if (Math.abs(d)<1e-10) return false;
+    const u=((x-a[0])*(c[2]-a[2])-(c[0]-a[0])*(z-a[2]))/d, v=((b[0]-a[0])*(z-a[2])-(x-a[0])*(b[2]-a[2]))/d;
+    return u>=0 && v>=0 && u+v<=1 && a[1]+u*(b[1]-a[1])+v*(c[1]-a[1])<y-.03;
+  };
+  return pieces.filter(t=>{ const p=centre(t); return !pieces.some(o=>under(o,p)); });
+}
 
 function bays(a) {
   const hull=a.root;
-  // One long door closes the nose bay, hinged along its starboard edge.
-  const [A,B,C,D]=doorOutlines.nose, whole=[A,B,C,...mirror([B,A]),D];
-  for (const [name,side,outline] of [['nose','R',whole],['main','R',doorOutlines.main],['main','L',mirror(doorOutlines.main)]]) {
-    const main=name==='main';
-    // The wing root reaches into the main wells. Nothing shows it from outside.
-    if (main) cut(hull,'solid',outline,{top:.12});
-    const skin=cut(hull,'skin',outline,{top:.12,sheet:main?-.76:-.4});
+  const [A,B,C,D]=doorOutlines.nose, {main,wheel}=doorOutlines;
+  // The two doors of a main leg share one well.
+  const wells={ nose:[A,B,C,...mirror([B,A]),D], main:[wheel[0],...main.slice(0,5),...wheel.slice(3)] };
+  const levels={};
+  for (const side of ['R','L']) for (const name of ['nose','main','wheel']) {
+    const outline=side==='L'?mirror(doorOutlines[name]):doorOutlines[name], top=name==='nose'?.12:.24;
+    if (name!=='nose') cut(hull,'solid',outline,{top});
+    const skin=outermost(cut(hull,'skin',outline,{top}));
     const y=level(skin), [x,z0]=outline[0], z=(z0+outline[1][1])/2;
+    (levels[name==='nose'?name:side]??=[]).push(...skin);
     const cover=a.node('gear_door_'+name+'_'+side,[x,y(x,z),z]);
-    door(a,cover,'skin',skin,outline,{plain,thick:.032,frames:main?6:7,rim:'#eceeea',inside:'#e3e6e2'});
+    const inside='#e3e6e2', pale=new THREE.Color(inside).toArray();
+    // In the flank a door is curved: its edges are taken in short steps and its ribs follow the skin.
+    const flank=name!=='nose', edge=flank?outline.flatMap((p,i)=>{ const q=outline[(i+1)%outline.length], n=Math.ceil(Math.abs(q[0]-p[0])/.13)||1;
+      return Array.from({length:n},(_,k)=>[blend(p[0],q[0],k/n),blend(p[1],q[1],k/n)]); }):outline;
+    door(a,cover,'skin',skin,edge,{plain,thick:.032,frames:flank?0:6,rim:flank?'#5d626a':'#eceeea',inside});
+    const from=cover.groups.get('skin').uv.length;
+    if (flank) {
+      // The hinge line, a dark tube right behind the gap.
+      const inner=x-Math.sign(x)*.03, z1=outline[1][1];
+      a.cable(hull,'solid','#33383e',Array.from({length:7},(_,i)=>blend(z0,z1,i/6)).map(z=>[inner,y(x,z)+.004,z]),.019,{sides:6,steps:12});
+      const xs=outline.map(p=>p[0]), zs=outline.map(p=>p[1]), [x0,x1]=[Math.min(...xs)+.06,Math.max(...xs)-.06], n=name==='wheel'?5:2;
+      for (let i=0;i<n;i++) {
+        const mid=blend(Math.min(...zs)+.12,Math.max(...zs)-.16,n>1?i/(n-1):.5);
+        a.grid(cover,'skin','#cfd3cf',6,3,(u,v,_,j)=>{ const X=blend(x0,x1,u), d=j===0||j===3?.028:.066; return [X,y(X,mid)+d,mid+(j<2?-.02:.02)]; },{reverse:true});
+      }
+    }
     // Hinge arms and the actuator's bracket inside the door.
     const inward=-Math.sign(x), arm=(k,color,p,size)=>a.box(cover,'skin',color,[x+inward*p[0],y(x,k)+p[1],k],size,{radius:.004});
     for (const k of [.18,.5,.82].map(t=>z0+(outline[1][1]-z0)*t)) { arm(k,'#b9bfbf',[.045,.06,0],[.09,.05,.03]); arm(k,'#8d9599',[.02,.075,0],[.05,.03,.045]); }
-    well(a,hull,'solid',outline,y,{roof:roof[name],tint:'#dadeda',frame:'#b9c0be'});
+    const {uv,p:at,c:tint}=cover.groups.get('skin'), [px,py,pz]=cover.pivot;
+    for (let i=from;i<uv.length;i++) uv[i]=plain[i%2];
+    // Where the flank is steep, the flat frame inside must not come through the skin.
+    if (flank) for (let i=0;i<at.length;i+=3) if (pale.every((v,k)=>Math.abs(v-tint[i+k])<1e-6)) {
+      const low=y(at[i]+px,at[i+2]+pz)-py;
+      at[i+1]=Math.max(at[i+1],low+.02);
+    }
+  }
+  for (const [key,skin] of Object.entries(levels)) {
+    const name=key==='nose'?key:'main', outline=key==='L'?mirror(wells.main):wells[name];
+    // (its wall starts a little higher along the hinges, where the skin is steep)
+    const y=level(skin), low=(x,z)=>y(x,z)+(Math.abs(x)>1.6?.05:0);
+    well(a,hull,'solid',outline,low,{roof:roof[name],tint:'#dadeda',frame:'#b9c0be'});
   }
 }
 
@@ -218,9 +261,10 @@ export function wheels(a) {
   bays(a);
   for(const s of [0,-1,1]) {
     const main=!!s, end=main?(s<0?'main_L':'main_R'):'nose';
-    const x=s*1.384,z=main?1.245:-4.62,base=-1.91;
+    // Wheelbase 6.02 m, track 4.34 m (published).
+    const x=s*2.17,z=main?1.40:-4.62,base=-1.91;
     const radius=main?.393:.277, half=main?.14:.089;
-    const lx=s*1.13, hip=[lx,main?-.66:-.57,main?1.40:-4.212];
+    const lx=s*1.89, hip=[s*1.66,main?-.02:-.57,main?1.14:-4.212];
     const hub=[x,base+radius,z];
     a.node('contact_'+end,[x,base,z]);
     const root=a.node('gear_'+end,hip);
@@ -230,10 +274,10 @@ export function wheels(a) {
     const tube=(p,q,r,color=fog,sides=14)=>a.rod(pivot,'solid',color,p,q,r,{sides});
     // Along the leg from the hip (0) to axle height (1), `ahead` in front of it.
     const foot=[lx,main?hub[1]:-1.28,z];
-    const leg=(t,ahead=0,out=0)=>[lx+out,hip[1]+t*(foot[1]-hip[1]),hip[2]+t*(foot[2]-hip[2])-ahead];
-    const wide=main?.08:.16, front=main?.24:.27;
+    const leg=(t,ahead=0,out=0)=>[hip[0]+t*(foot[0]-hip[0])+out,hip[1]+t*(foot[1]-hip[1]),hip[2]+t*(foot[2]-hip[2])-ahead];
+    const wide=main?.1:.16, front=main?.24:.27;
     // The trunnion lies on the hinge axis, so its ends stay put.
-    tube(leg(0,0,-wide),leg(0,0,main?.14:wide),.056,steel);
+    tube(leg(0,0,-wide),leg(0,0,wide),.056,steel);
     tube(leg(0),leg(.62),.078,'#eaece8',20);
     tube(leg(.62),leg(.665),.086,steel,18);
     tube(leg(.665),leg(1),.05,'#c6cbcd',16);
@@ -257,11 +301,10 @@ export function wheels(a) {
       tube([lx+s*.066,hub[1],z],[lx+s*.08,hub[1],z],radius*.47,'#8d9398',20);
       tube(leg(.94,-.068),leg(.72,-.068),.02,nickel,8);
     } else {
-      tube([-half-.055,hub[1],z],[half+.055,hub[1],z],.036,steel);
-      for(const l of [-1,1]) {
-        tube(foot,[l*.125,-1.39,z],.038,'#dfe1de');
-        tube([l*.125,-1.39,z],[l*.125,hub[1],z],.035,'#dfe1de');
-      }
+      // The wheel hangs on a single arm on the port side.
+      tube([-half-.075,hub[1],z],[half+.02,hub[1],z],.036,steel);
+      tube(foot,[-.14,-1.38,z],.05,'#dfe1de'); tube([-.14,-1.38,z],[-.14,hub[1],z],.043,'#dfe1de');
+      a.ellipsoid(pivot,'solid','#dfe1de',[-.14,-1.38,z],[.05,.05,.05],{sides:12,rings:8});
       tube(leg(.5,.045),leg(.5,.17),.094,steel,20);
       tube(leg(.5,.17),leg(.5,.195),.078,'#ececd6',20);
       a.node('light_landing',leg(.5,.21),pivot);

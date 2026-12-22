@@ -12,7 +12,9 @@ shows the warm canopy tint. The [Houston flyover](https://commons.wikimedia.org/
 informed the silhouette seen from behind. The [departure photograph](https://commons.wikimedia.org/wiki/File:Lockheed_Martin_F-35A_Lightning_II_Royal_Norwegian_Air_Force_5208_5D4_1811_%2853921026085%29.jpg)
 was useful for the overall stance. Close photographs of the
 F-35A in the Dayton museum (cybermodeler.com, `aircraft/f-35/images/dayton_f-35a_*.jpg`) served for looking at details: the
-sawtooth coating edges, the canopy bow, the single nose door, the wheels and the nozzle. The [Top Gear exhibition gallery](https://www.topgear.com/car-reviews/lockheed-martin/f-35-lightning/interior) and [simulator overview](https://newatlas.com/f-35-full-mission-simulator/18442/) informed the shading, dark panoramic screen and contrast of the sidewalls. The instrument artwork, trim and motion are designed for this game. No photographs, third-party paint maps or
+sawtooth coating edges, the canopy bow, the wheels and the nozzle. The stance, the landing gear with its doors and the
+line of the spine follow public-domain photographs of the U.S. Air Force (dvidshub.net, images 4632729, 5745288, 8241984,
+9264783 and 6297058); the wheel track and wheel base are cited in `src/aircraft/f35/spec.js`. The [Top Gear exhibition gallery](https://www.topgear.com/car-reviews/lockheed-martin/f-35-lightning/interior) and [simulator overview](https://newatlas.com/f-35-full-mission-simulator/18442/) informed the shading, dark panoramic screen and contrast of the sidewalls. The instrument artwork, trim and motion are designed for this game. No photographs, third-party paint maps or
 meshes are included. The game has no affiliation with the manufacturer.
 
 ## Build
@@ -49,7 +51,10 @@ roughness map. `textures.mjs` leaves both out of the phone copy.
 
 `lib/airframe-bay.mjs` cuts the wheel wells out of the finished belly and turns the
 cut pieces into the doors. Their outlines are in `livery.mjs`, which also paints
-the gaps.
+the gaps. There are two nose doors, and in each flank a small door beside the leg
+(`gear_door_main_*`) and a long one over the wheel (`gear_door_wheel_*`). A main leg swings
+forward and inward and lays its wheel flat; the long door is open only while it passes
+(`mainLeg` in `src/aircraft/f35/model.js`).
 
 ## Gallery
 

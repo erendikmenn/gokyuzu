@@ -379,7 +379,7 @@ const BASE_HASHES = {
   'nf5 ground': '304618aed13d', 'nf5 air': '02ab755bd98d',
   'kaan ground': '2bfb8a6bed96', 'kaan air': '54028b844824',
   // F-35 re-recorded with its own flight model (was the F-16's)
-  'f35 ground': 'd08046f7271b', 'f35 air': 'c6e0e537963f',
+  'f35 ground': '8ca195a3c0e8', 'f35 air': 'c6e0e537963f',
 };
 // the Assist-on runs' and the route flight's hashes, recorded with the JS model (first 12 hex; the fixed-wing ones
 // re-recorded with the autopilot's energy management; the route flight, A/THR off, climbs without waiting for the route's
