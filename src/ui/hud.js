@@ -4,6 +4,7 @@
 // view keeps only a minimal strip + warnings (the real instruments take over). Toasts, help and pause overlays.
 // Canvases are redrawn every frame; DOM nodes are only touched when their value changes.
 import * as THREE from 'three';
+import '../core/canvas-compat.js';   // roundRect in older browsers
 import { injectCSS, BASE_CSS } from './styles.js';
 import { el, clamp, smoothstep, wrap360, wrap180, num, fmtInt, fmtDist, keyChips, richText, codeForKeyLabel, pressKey, storageGet, storageSet, KT, FT, FPM, DEG } from './util.js';
 import { createMinimap } from './minimap.js';

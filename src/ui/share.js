@@ -11,6 +11,7 @@
 //   const h = prepareMission({ id, day, title, aircraft, ok, score, stars, time, snapshot })   // when the result shows
 //   h.run(anchorButton)                                                                      // on the tap
 //   prepareLanding(card, { aircraft }).run(anchor)
+import '../core/canvas-compat.js';
 import { injectCSS } from './styles.js';
 import { el } from './util.js';
 import { trackEvent } from '../core/telemetry.js';
@@ -110,7 +111,7 @@ export function renderCard(d) {
     ctx.font = `750 22px ${FONT}`;
     const tw = ctx.measureText(d.tag).width;
     ctx.fillStyle = 'rgba(255, 162, 74, .16)';
-    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(W - 64 - tw - 32, 54, tw + 32, 42, 21); else ctx.rect(W - 64 - tw - 32, 54, tw + 32, 42); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(W - 64 - tw - 32, 54, tw + 32, 42, 21); ctx.fill();
     ctx.fillStyle = '#ffc27a'; ctx.fillText(d.tag, W - 64 - tw - 16, 83);
   }
   return c;

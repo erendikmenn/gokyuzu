@@ -4,6 +4,7 @@
 // - Panels (mission, minimap, engine/config), warnings, toast, help and pause are DOM elements whose
 //   text nodes / transforms are only touched when their value changes.
 import * as THREE from 'three';
+import '../../core/canvas-compat.js';
 import { WORLD, RUNWAY } from '../config.js';
 
 const KT = 1.943844;     // m/s → knots
