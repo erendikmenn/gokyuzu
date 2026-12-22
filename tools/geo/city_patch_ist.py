@@ -12,6 +12,8 @@ new OpenStreetMap / Overture download would change all 769 MB).
    at the median of tiled quarters and 0.03-0.05 on concrete.
 3. recast: data/ist/city-recast.json gives the buildings of an area another facade type (palace annexes and barracks that
    stood there as flats with balconies, treatment works, one tower dressed in near-black glass).
+4. low: data/ist/city-low.json lists harbour sheds, pier stations, toilets and kiosks whose height is not mapped; the bake had
+   guessed 14-26 m for them (towers on the Yenikapı quay). They become one or two storeys, in the collision rasters too.
 
 Always reads the pristine tiles (--base) and writes only the tiles that change, so it can be run again after a rule
 changes. Prints and writes (--list) every changed file with its old and new size.
@@ -75,6 +77,37 @@ FLOORS = {l['index']: l['floors'] for l in ATLAS.values()}
 HEIGHT = {l['index']: l['H'] for l in ATLAS.values()}
 
 
+
+def load_low():
+    p = os.path.join(DATA, 'city-low.json')
+    b = json.load(open(p))['buildings'] if os.path.exists(p) else []
+    return np.array([q[1:4] for q in b], np.float64).reshape(-1, 3)      # x, z, height
+
+
+LOW = load_low()
+LOW_WALL = 'sunset_house'     # plain rendered wall, one storey a tile
+
+
+def low_height(x, z, reach):
+    d = np.hypot(LOW[:, 0] - x, LOW[:, 1] - z) if len(LOW) else np.zeros(0)
+    return float(LOW[d.argmin(), 2]) if len(d) and d.min() < reach else None
+
+
+def flatten(t, v, h):
+    """Building v at the height h; walls get a one-storey pattern in metres."""
+    p = t['P'][v]
+    y0, y1 = p[:, 1].min(), p[:, 1].max()
+    if y1 - y0 < h + 1.0:
+        return False
+    t['P'][v, 1] = y0 + (p[:, 1] - y0) * (h / (y1 - y0))
+    w = v[(np.abs(t['N'][v, 1]) < 0.5) & np.isin(t['L'][v, 0], [k for k, q in KIND.items() if q != 'roof'])]
+    new = ATLAS[LOW_WALL]['index']
+    t['UV'][w, 0] *= np.array([WIDTH[int(o)] for o in t['L'][w, 0]]) / WIDTH[new]
+    t['UV'][w, 1] = (t['P'][w, 1] - y0) / HEIGHT[new]
+    t['L'][w, 0] = new
+    return True
+
+
 def recast(t, v, area):
     """Give the vertices v of one building the area's layers. The width of the pattern follows the new layer; the storeys keep
     their number (both layers two storeys a tile), only patterns without storeys keep their height in metres."""
@@ -99,7 +132,7 @@ def recast(t, v, area):
         n += len(w)
     if 'roof' in area:
         new = ATLAS[area['roof']]['index']
-        q = v[(N[v, 1] > 0.5) & np.isin(L[v, 0], FLAT)]
+        q = v[(N[v, 1] > 0.3) & np.isin(L[v, 0], [k for k, o in KIND.items() if o == 'roof' and k != new])]
         if len(q):
             UV[q] *= (np.array([WIDTH[int(o)] for o in L[q, 0]]) / WIDTH[new])[:, None]
             L[q, 0] = new
@@ -182,14 +215,15 @@ def patch_tile(job):
     zones = [q for q in ZONES if q[2] >= x0 and q[0] <= x1 and q[3] >= z0 and q[1] <= z1]
     roofs = any(bx0 < x1 and bx1 > x0 and bz0 < z1 and bz1 > z0 for bx0, bz0, bx1, bz1 in ROOF_BOXES) and lod <= 2
     areas = [q for q in RECAST if q[2] >= x0 and q[0] <= x1 and q[3] >= z0 and q[1] <= z1]
-    if not zones and not roofs and not areas:
+    lows = len(LOW) and bool(((LOW[:, 0] > x0 - 50) & (LOW[:, 0] < x1 + 50) & (LOW[:, 1] > z0 - 50) & (LOW[:, 1] < z1 + 50)).any())
+    if not zones and not roofs and not areas and not lows:
         return None
     g = groups(t)
     ng = int(g.max()) + 1
     order = np.argsort(g, kind='stable')
     starts = np.searchsorted(g[order], np.arange(ng + 1))
     drop = np.zeros(ng, bool)
-    dropped, tiled, cast = {}, 0, 0
+    dropped, tiled, cast, low = {}, 0, 0, 0
     isroof = (t['N'][:, 1] > 0.5) & np.isin(t['L'][:, 0], FLAT)
     changed = False
     for k in range(ng):
@@ -212,6 +246,11 @@ def patch_tile(job):
                 drop[k] = True
                 dropped[lid] = dropped.get(lid, 0) + 1
                 continue
+        if lows and lod < 3:
+            h = low_height(x, z, 4.0)
+            if h is not None and flatten(t, v, h):
+                low += 1
+                changed = True
         area = next((q[5] for q in areas if q[0] <= x <= q[2] and q[1] <= z <= q[3] and in_poly(q[4], x, z)), None)
         if area and recast(t, v, area):
             cast += 1
@@ -243,7 +282,7 @@ def patch_tile(job):
         changed = True
     if not changed:
         return None
-    res = {'lod': lod, 'i': i, 'j': j, 'dropped': dropped, 'tiled': tiled, 'cast': cast, 'tris': len(t['I']) // 3, 'old': os.path.getsize(src),
+    res = {'lod': lod, 'i': i, 'j': j, 'dropped': dropped, 'tiled': tiled, 'cast': cast, 'low': low, 'tris': len(t['I']) // 3, 'old': os.path.getsize(src),
            'nd': int(drop.sum())}
     if not dry and res['tris']:
         res['new'] = write_tile(os.path.join(out, f'l{lod}', f'{i}_{j}.glb'), t, lod)
@@ -257,15 +296,22 @@ def patch_obst(job):
     _, i, j, n, cell, w, h = struct.unpack('<4siiIfHH', b[:24])
     s = np.frombuffer(b, np.float32, n * 3, 24).reshape(-1, 3)
     zones = [q for q in ZONES if q[2] >= i * 1000 - 200 and q[0] <= i * 1000 + 1200 and q[3] >= j * 1000 - 200 and q[1] <= j * 1000 + 1200]
-    if not zones:
+    cut = {}
+    for k in range(n):
+        lh = low_height(float(s[k, 0]), float(s[k, 1]), 4.0)
+        if lh is not None and s[k, 2] > lh + 1.0:
+            cut[k] = lh
+    if not zones and not cut:
         return None
     gone = np.array([k + 1 for k in range(n) if zone_at(float(s[k, 0]), float(s[k, 1]), zones)], np.uint16)
-    if not len(gone):
+    if not len(gone) and not cut:
         return None
+    for k, lh in cut.items():
+        struct.pack_into('<f', b, 24 + k * 12 + 8, lh)
     ras = np.frombuffer(b, '<u2', w * h, 24 + n * 12).copy()
     ras[np.isin(ras, gone)] = 0
     b[24 + n * 12:24 + n * 12 + w * h * 2] = ras.tobytes()
-    r = {'name': name, 'gone': len(gone), 'old': os.path.getsize(src)}
+    r = {'name': name, 'gone': len(gone), 'cut': len(cut), 'old': os.path.getsize(src)}
     if not dry:
         dst = os.path.join(out, 'obst', name)
         with open(dst + '.tmp', 'wb') as f:
@@ -325,8 +371,8 @@ def main():
     print(json.dumps(drop, ensure_ascii=False))
     for lod in range(4):
         s = [r for r in tiles if r['lod'] == lod]
-        print(f"L{lod}: {len(s)} tiles, {sum(r['nd'] for r in s)} dropped, {sum(r['tiled'] for r in s)} roofs tiled, {sum(r['cast'] for r in s)} recast")
-    print(f"obst: {len(ob)} tiles, {sum(r['gone'] for r in ob)} solids; {len(files)} files, "
+        print(f"L{lod}: {len(s)} tiles, {sum(r['nd'] for r in s)} dropped, {sum(r['tiled'] for r in s)} roofs tiled, {sum(r['cast'] for r in s)} recast, {sum(r['low'] for r in s)} lowered")
+    print(f"obst: {len(ob)} tiles, {sum(r['gone'] for r in ob)} solids removed, {sum(r['cut'] for r in ob)} lowered; {len(files)} files, "
           f"{sum(f[1] for f in files) / 1e6:.1f} -> {sum(f[2] for f in files) / 1e6:.1f} MB; empty {empty}")
 
 

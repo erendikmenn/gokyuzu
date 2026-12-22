@@ -1,0 +1,72 @@
+"""Buildings without a mapped height that must be low (harbour sheds, pier stations, toilets, kiosks, canopies, garages):
+data/ist/city-low.json for tools/geo/city_patch_ist.py. The bake guessed 14-26 m for some of them. Heights here are estimates
+too (tahmin): one storey 4.2 m, over 300 m2 5.5 m, over 1000 m2 8 m. Only what the city tiles draw taller is listed.
+
+  python tools/geo/city_low_ist.py <istanbul.osm.pbf> <pristine assets/ist/city>
+"""
+import collections, glob, gzip, json, os, struct, sys
+
+import numpy as np
+import osmium
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+sys.path.insert(0, os.path.join(ROOT, 'tools', 'mapexp'))
+from regions import to_local
+from shapely.geometry import Polygon,LineString
+from shapely.strtree import STRtree
+LOWB={'toilets','kiosk','service','guardhouse','garage','garages','shed','hut','roof','canopy','carport','greenhouse','boathouse','container','ferry_terminal','pier','transformer_tower','gatehouse','houseboat','bunker','stable','barn','farm_auxiliary','tent'}
+LOWA={'toilets','fire_station','fuel','ferry_terminal','shelter','kiosk','bicycle_rental','boat_rental','car_wash','cafe','atm','waste_disposal','recycling','parking_entrance','drinking_water','fountain'}
+LOWM={'pier','pumping_station','wastewater_plant','water_works','kiosk'}
+B={};area=[];pier=[]
+F=osmium.filter.KeyFilter('building','man_made','leisure','amenity','landuse','harbour')
+for o in osmium.FileProcessor(sys.argv[1]).with_locations().with_areas(F).with_filter(F):
+    t=dict(o.tags)
+    if o.is_way():
+        if t.get('man_made') in('pier','quay','breakwater','groyne'):
+            try: pier.append(LineString([to_local(n.lon,n.lat) for n in o.nodes]))
+            except Exception: pass
+        continue
+    if not o.is_area(): continue
+    try: P=max((Polygon([to_local(n.lon,n.lat) for n in r]) for r in o.outer_rings()),key=lambda p:p.area)
+    except Exception: continue
+    k=('w' if o.from_way() else 'r')+str(o.orig_id())
+    if t.get('leisure')=='marina' or t.get('landuse') in('harbour','port') or t.get('amenity')=='ferry_terminal' or 'harbour' in t: area.append((k,P,t.get('name')))
+    if 'building' in t and t['building']!='no' and not any(q in t for q in('height','building:levels','building:height')): B[k]=(P,t)
+print(len(B),'yuksekligi yazmayan bina',len(area),'liman/marina',len(pier),'iskele')
+T=STRtree([p for p in pier]);TA=STRtree([a[1] for a in area]);out={};why=collections.Counter()
+for k,(P,t) in B.items():
+    c=P.centroid;r=None
+    if t['building'] in LOWB: r='bina '+t['building']
+    elif t.get('amenity') in LOWA: r='amenity '+t['amenity']
+    elif t.get('man_made') in LOWM: r='man_made '+t['man_made']
+    elif len(pier) and any(pier[i].distance(c)<22 for i in T.query(c.buffer(22))): r='iskele yani'
+    elif any(area[i][1].contains(c) for i in TA.query(c)): r='liman ici'
+    if r: out[k]=(round(c.x,1),round(c.y,1),round(P.area),r,t.get('name'));why[r]+=1
+# keep what the collision rasters of the bake (a solid per building: x, z, height) have taller
+S = {}
+for f in glob.glob(os.path.join(sys.argv[2], 'obst', '*.bin.gz')):
+    b = gzip.decompress(open(f, 'rb').read())
+    n = struct.unpack('<4siiIfHH', b[:24])[3]
+    for x, z, h in np.frombuffer(b, np.float32, n * 3, 24).reshape(-1, 3):
+        S.setdefault((int(x // 20), int(z // 20)), []).append((float(x), float(z), float(h)))
+# (not tagged, seen in the pictures: the sheds of the Yenikapı quay)
+for k in ('w1059158695', 'w1059158696', 'w1059158697', 'w1059158698', 'w1184308757'):
+    if k in B and k not in out:
+        P = B[k][0]
+        out[k] = (P.centroid.x, P.centroid.y, P.area, 'elle', None)
+rows, kinds = [], collections.Counter()
+for k, (x, z, area, r, name) in out.items():
+    if r == 'amenity cafe' and area > 150:
+        continue
+    h = 8.0 if area > 1000 else 5.5 if area > 300 else 4.2
+    near = [q for a in (-1, 0, 1) for c in (-1, 0, 1) for q in S.get((int(x // 20) + a, int(z // 20) + c), []) if (q[0] - x) ** 2 + (q[1] - z) ** 2 < 16]
+    if not near:
+        continue
+    q = min(near, key=lambda q: (q[0] - x) ** 2 + (q[1] - z) ** 2)
+    if q[2] > h + 1.0:
+        rows.append([k, round(q[0], 1), round(q[1], 1), h])
+        kinds[r] += 1
+rows.sort()
+with open(os.path.join(ROOT, 'data', 'ist', 'city-low.json'), 'w') as f:
+    f.write('{"note":"[OSM id, x, z, height in metres (estimate)]; written by tools/geo/city_low_ist.py","buildings":[\n' + ',\n'.join(json.dumps(r) for r in rows) + '\n]}\n')
+print(len(rows), 'lowered', kinds.most_common())

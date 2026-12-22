@@ -39,6 +39,7 @@ Durum: **düzeldi** (bu dalda), **açık** (yapılacak ya da yapılamadı).
 | 20 | Yeni yapılar çizim çağrısını artırdı (Sultanahmet üstü 207 → 250) | tarihî yarımada | düzeldi, `0da1a9b` (212) |
 | 21 | Kasımpaşa Stadı tribünü apartman cepheli | Kasımpaşa | açık |
 | 22 | Vapur ve gemiler hareket etmiyor | bütün su | açık, ayrı iş |
+| 23 | Yüksekliği haritada yazmayan rıhtım yapıları, tuvalet, itfaiye ve kulübeler 14–26 m kule | Yenikapı, bütün kıyılar (743 yapı) | düzeldi, `data/ist/city-low.json` (tek katlı; boylar tahmin) |
 
 İyi durumda bulunanlar: üç Boğaz köprüsü (gece ve gündüz), Haliç Metro Köprüsü, Galata Köprüsü, üç havalimanının terminalleri.
 
