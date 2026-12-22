@@ -54,6 +54,8 @@ export function loadMap(id, loader) {
       const [mod, region, runways] = await Promise.all([map.load(), loader.loadJSON(map.data + 'region.json'),
         loader.loadJSON(map.data + 'runways.json').catch((e) => { if (isMissing(e)) return { airports: [] }; throw e; })]);
       if (runways.magneticDeclination == null) runways.magneticDeclination = mod.MAP.declination;
+      // (not enumerable: the sim worker gets a structured clone of this object)
+      if (mod.MAP.variationAt) Object.defineProperty(runways, 'variationAt', { value: mod.MAP.variationAt });
       mod.register(mapHooks);
       Object.assign(map, mod.MAP, { region, module: mod, spawns: mod.buildSpawns(runways) });
       return { map, runways, spawns: map.spawns };
