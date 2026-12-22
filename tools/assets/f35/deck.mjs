@@ -4,6 +4,7 @@ import { seat } from './seating.mjs';
 import { pilot } from './pilot.mjs';
 import { finishInterior } from './interior-finish.mjs';
 import { sideStick, pedestal, pedestalPrint, seatHandle } from './side-stick.mjs';
+import { sides, sidePrint, sillPrint, sillAt } from './sides.mjs';
 import * as THREE from 'three';
 import { svgPng, mix } from '../lib/airframe.mjs';
 
@@ -24,6 +25,8 @@ const REG = {
   station: [362, 164, 644, 96],
   patch: [362, 278, 366, 249],
   pedestal: [744, 278, 222, 325],
+  sideL: [362, 540, 178, 220], sideR: [548, 540, 178, 220],
+  hazard: [744, 616, 270, 86], latch: [744, 712, 170, 100],
 };
 const keys = [[-.28, 'KABİN'], [-.18, 'SES'], [-.08, 'AYAR'], [.08, 'ROTA'], [.18, 'SAAT'], [.28, 'IŞIK']];
 const LEFT = [[-.335, -4.30, 'knob', 'PANEL'], [-.435, -4.30, 'knob', 'KABİN'], [-.335, -3.80, 'toggle', 'ISITMA'],
@@ -137,7 +140,8 @@ async function atlas() {
   const size = 1024;
   const body = consoleSvg(REG.L, -1, LEFT, 'KABİN') + consoleSvg(REG.R, 1, RIGHT, 'KONSOL') + stripSvg() + stationSvg()
     + plateSvg(REG.plateA, 'UÇUŞ ÖNCESİ', 'KEMER • KASK • HARİTA') + plateSvg(REG.plateB, 'BELGELER', 'UÇUŞ DEFTERİ')
-    + crewPatch() + pedestalPrint(REG.pedestal, text);
+    + crewPatch() + pedestalPrint(REG.pedestal, text)
+    + sidePrint(REG.sideL, true, text) + sidePrint(REG.sideR, false, text) + sillPrint(REG, text);
   return svgPng(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">`
     + rect(0, 0, 1024, 1024, PAL.frame) + body + '</svg>');
 }
@@ -252,7 +256,7 @@ function cheek(a, m, s) {
 
 // Interior walls
 function wall(a, m, s) {
-  a.grid(null, 'shell', fade(PAL.trim, FLOOR, SILL, .75), m.nu, m.nv, (u, v) => {
+  a.grid(null, 'shell', fade(PAL.trim, FLOOR, SILL, .75), 14, 4, (u, v) => {
     const z = -4.98 + 2.18 * u;
     return [s * wallX(z) * (1 - .16 * (1 - v) ** 2), FLOOR + (SILL - FLOOR) * v, z];
   }, { reverse: s < 0 });
@@ -328,21 +332,12 @@ function throttle(a, m) {
 // recesses and small facets catch different light during an orbit or a roll.
 function fittings(a, m) {
   const stone = '#687178', pad = '#444b54', graphite = '#161d26';
-  const rail = (s, v) => [s*(.46+.078*Math.sin(Math.PI*v)),.845+.043*v,-4.58+1.18*v];
+  const rail = (s, v) => { const [x, y, z] = sillAt(v); return [s*x, y, z]; };
   for (const s of [-1,1]) {
-    const p = Array.from({length:11},(_,i)=>rail(s,i/10));
-    a.cable(null,'soft',graphite,p,.038,{sides:12,steps:20});
-    a.cable(null,'metal',stone,p.map(([x,y,z])=>[x-s*.02,y+.029,z]),.004,{sides:8});
-    a.cable(null,'soft',pad,p.map(([x,y,z])=>[x-s*.017,y-.044,z]),.022);
-    for (let i=0;i<7;i++) {
-      const [x,y,z] = rail(s,(1+i)/8);
-      screw(a,[x,y+.037,z],Y);
-    }
     // Faceted fairing framing the panoramic display on either side.
     const b=[s*.432,1.109,-4.519], c=[s*.462,1.122,-4.391];
-    const d=rail(s,.234), e=[s*.46,.745,-4.4];
+    const d=rail(s,.234);
     a.face(null,'shell',pad,[b,c,d,rail(s,0)]);
-    a.face(null,'shell',fade(stone,.70,1.115,.58),[e,d,c,b]);
     a.rod(null,'soft',PAL.trim,c,d,.014,{sides:8});
     a.rod(null,'metal',stone,c,b,.012,{sides:8});
     // Partly recessed dial at the end of the raised console.
@@ -360,7 +355,7 @@ function fittings(a, m) {
     for(let j=0;j<16;j++){
       const t=j*Math.PI/8;
       const q=[p1[0]+.024*Math.sin(t),p1[1]+.023*Math.cos(t),p1[2]-.004*Math.cos(t)];
-      a.rod(null,'soft',graphite,q,along(q,SN,.022),.002,{sides:5});
+      a.rod(null,'soft',graphite,q,along(q,SN,.0225),.002,{sides:5,open:true});
     }
     a.box(null,'metal',PAL.silver,along(p1,SN,.025),[.004,.028,.003],
       {rotation:[-.18,0,s*.6]});
@@ -390,13 +385,6 @@ function fittings(a, m) {
       const z=-3.565+.014*i;
       a.rod(null,'soft',pad,[s*.405,.755,z],[s*.45,.755,z],.005,{sides:6});
     }
-    // Grab loop and foot located just below the canopy seal.
-    a.cable(null,'metal',graphite,[[s*.507,.874,-4.264],[s*.493,.941,-4.239],
-      [s*.49,.952,-4.18],[s*.491,.957,-4.064],[s*.51,.894,-4.044]],.014,{sides:9});
-    for(const z of [-4.267,-4.04]){
-      a.box(null,'metal',stone,[s*.51,.874,z],[.04,.023,.046],{radius:.004});
-      screw(a,[s*.505,.885,z+.016],Y);
-    }
   }
   const lever=a.nodes.get('cockpit_throttle');
   for(let j=0;j<8;j++) a.rod(lever,'soft',PAL.shade,[-.425,.951,-4.134+j*.009],
@@ -422,6 +410,10 @@ export async function buildSoloDeck(a) {
     screen: points => a.quad(wide, 'screen', '#08111b', points, { uv: [[.3, 0], [.7, 0], [.7, 1], [.3, 1]] }),
   });
   fittings(a,m);
+  sides(a, {
+    label: (points, region) => label(a, points, region), knob: (p, n) => knob(a, p, n, m),
+    REG, knee: CON.x0, floorY: FLOOR,
+  });
   pilot(a, (airframe, points) => label(airframe, points, REG.patch));
   await finishInterior(a);
   return a;
