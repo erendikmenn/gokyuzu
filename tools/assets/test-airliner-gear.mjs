@@ -26,7 +26,7 @@ function readNode(n, lod = false) {
   g.scale.fromArray(n.getScale());
   for (const p of n.getMesh()?.listPrimitives() || []) {
     const mat = p.getMaterial()?.getName();
-    if (!lod && !['tire', 'hub', 'wheel_well', 'gear_bay', 'leg_door'].includes(mat)) continue;
+    if (!lod && !['tire', 'hub', 'wheel_well', 'gear_bay', 'leg_door', 'gear', 'gear_chrome'].includes(mat)) continue;
     const pos = p.getAttribute('POSITION');
     const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(pos.getArray(), 3));
     if (lod) {
@@ -117,6 +117,21 @@ function radii(mesh) {
   return { lo, hi };
 }
 
+// Lowest point of these meshes in 10 cm steps of the span, between the door's
+// inner and outer end. The stowed strut has to lie above its own door.
+function undersides(meshes) {
+  const low = new Map(), v = new Vector3();
+  for (const m of meshes) {
+    const pos = m.geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      const at = Math.round(v.x * 10);
+      if (Math.abs(at) >= 23 && Math.abs(at) <= 36) low.set(at, Math.min(low.get(at) ?? Infinity, v.y));
+    }
+  }
+  return low;
+}
+
 for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
   for (const variant of ['', '.phone']) {
     const file = id + variant + '.glb', a320 = id === 'a320neo';
@@ -141,6 +156,11 @@ for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
       const lo = root.getObjectByName(stem + 'lo'), end = root.getObjectByName(stem + 'end');
       stays.push({ lo, end, offset: lo.worldToLocal(end.getWorldPosition(new Vector3())) });
     }
+    const legDoors = [], struts = [];
+    if (a320) for (const side of ['L', 'R']) root.getObjectByName('gear_main_' + side).traverse((m) => {
+      if (m.material?.name === 'leg_door') legDoors.push(m);
+      else if (/^gear(_chrome)?$/.test(m.material?.name)) struts.push(m);
+    });
     const rig = makeRig(root);
     root.traverse((m) => {
       if (a320 ? m.parent?.name !== 'gear_wells' : m.material?.name !== 'wheel_well') return;
@@ -163,6 +183,12 @@ for (const [id, makeRig] of [['a320neo', airbus], ['b737', boeing]]) {
       for (const { lo, end, offset } of stays) {
         const tip = lo.localToWorld(offset.clone());
         assert.ok(tip.distanceTo(end.getWorldPosition(point)) < 0.002, file + ' disconnected stay at ' + gear);
+      }
+      if (a320 && gear <= 0.18) {
+        const door = undersides(legDoors);
+        for (const [x, y] of undersides(struts)) {
+          if (door.has(x)) assert.ok(y > door.get(x), file + ' strut hangs below its door at ' + gear);
+        }
       }
       for (const { m, name, nose } of tyres) {
         const label = file + ' ' + name + ' gear ' + gear;

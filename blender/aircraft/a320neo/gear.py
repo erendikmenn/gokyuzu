@@ -20,11 +20,15 @@ import geo
 import layout as LY
 
 ZG = -LY.Z_GROUND
-MLG = dict(y=LY.MLG_Y, s=LY.MLG_S, z_trun=-0.88, r_tire=LY.MLG_TIRE_D / 2, w_tire=LY.MLG_TIRE_W, dy=LY.MLG_WHEEL_DY)
+MLG = dict(y=LY.MLG_Y, s=LY.MLG_S, z_trun=-0.66, r_tire=LY.MLG_TIRE_D / 2, w_tire=LY.MLG_TIRE_W, dy=LY.MLG_WHEEL_DY)
 MLG['z_axle'] = ZG + MLG['r_tire'] - 0.024
 NLG = dict(s_trun=4.85, z_trun=-1.35, s_axle=LY.NLG_S, r_tire=LY.NLG_TIRE_D / 2, w_tire=LY.NLG_TIRE_W, dy=LY.NLG_WHEEL_DY)
 NLG['z_axle'] = ZG + NLG['r_tire'] - 0.012
-MLG_RETRACT_DEG = 86.0
+# Stowed, the strut lies inside the 0.4 m thick wing root: the pivot sits at mid-thickness and the leg stops 7 deg short
+# of level, along the lower skin (dihedral). Angle and hinge axis are the rig's (model.js MLG_RETRACT, mainAxis).
+MLG_RETRACT_DEG = 83.0
+MLG_AXIS_X = 0.063          # the hinge runs slightly inboard towards the front
+MLG_STAY = dict(y=2.20, z=-0.75, lug=0.90, f=0.70)     # anchor in the wing root, lug below the pivot, upper link / length
 NLG_RETRACT_DEG = 95.0
 MAIN_DOOR = dict(s0=16.36, s1=18.19, y_hinge=0.49, y_out=2.02)
 NOSE_BAY = dict(s0=2.30, s1=5.35, y=0.37, s_split=4.52)
@@ -103,7 +107,7 @@ def main_gear(side, col, mats):
     parts.append(geo.cylinder('tr', (y, Ys + 0.42, zt), (y, Ys - 0.42, zt), 0.085, n=geo.NS(14, 6), col=col, mat=mats['gear']))
     parts.append(geo.cylinder('collar', (y, Ys, za + 1.02), (y, Ys, za + 0.90), 0.150, n=geo.NS(20, 6), col=col, mat=mats['gear']))
     # side-stay lug on the inboard side
-    parts.append(geo.box('lug', (y - side * 0.16, Ys, -1.95), (0.14, 0.12, 0.16), col=col, mat=mats['gear']))
+    parts.append(geo.box('lug', (y - side * 0.16, Ys, zt - MLG_STAY['lug']), (0.14, 0.12, 0.16), col=col, mat=mats['gear']))
     # leg fairing door (outboard, attached to the leg): curved thin panel
     door = leg_fairing(side, col, mats)
     parts.append(door)
@@ -129,10 +133,11 @@ def main_gear(side, col, mats):
     geo.set_origin(tl_lo, (y, Ys + 0.14, za + 0.14))
     geo.parent_keep(tl_lo, piston)
     # folding side stay: A on the structure (inboard), B on the leg lug
-    A = np.array([y - side * 1.45, Ys, -1.02])
-    B = np.array([y - side * 0.16, Ys, -1.95])
+    # (folds downwards: between the skins of the wing root there is no room for the knee)
+    A = np.array([side * MLG_STAY['y'], Ys, MLG_STAY['z']])
+    B = np.array([y - side * 0.14, Ys, zt - MLG_STAY['lug']])
     L = np.linalg.norm(B - A)
-    L1 = 0.80
+    L1 = MLG_STAY['f'] * L
     knee = A + (B - A) * (L1 / L)
     up = geo.cylinder(f'gear_main_{tag}_stay_up', A, knee, 0.055, 0.05, n=geo.NS(12, 6), col=col, mat=mats['gear'])
     geo.set_origin(up, A)
@@ -172,10 +177,10 @@ def leg_fairing(side, col, mats):
     sol.thickness = 0.02
     sol.offset = 1.0
     geo.apply_modifiers(o)
-    # stowed -> extended: inverse of the retraction rotation (about the fore-aft axis through the trunnion)
+    # stowed -> extended: inverse of the retraction rotation (about the trunnion axis)
     ang = -math.radians(MLG_RETRACT_DEG) * side     # gear_main_R retracts by +angle about +Y (Blender)
     T = Vector((y, Ys, MLG['z_trun']))
-    R = Matrix.Translation(T) @ Matrix.Rotation(ang, 4, 'Y') @ Matrix.Translation(-T)
+    R = Matrix.Translation(T) @ Matrix.Rotation(ang, 4, Vector((side * MLG_AXIS_X, 1.0, 0.0))) @ Matrix.Translation(-T)
     o.data.transform(R)
     o.data.update()
     return o
@@ -388,7 +393,7 @@ def build(col, mats, skin=None, belly=None):
     for side in (-1, 1):
         y0, y1 = side * 0.46, side * 2.05
         liners.append(bay_liner('mlg_well', MAIN_DOOR['s0'] - 0.02, MAIN_DOOR['s1'] + 0.02, min(y0, y1), max(y0, y1), -2.25,
-                                -0.28, col, mats['gear_bay'], bottom=lambda s, y: FU.belly_z(s, y)))
+                                -0.14, col, mats['gear_bay'], bottom=lambda s, y: FU.belly_z(s, y)))
     liners.append(bay_liner('nlg_well', NOSE_BAY['s0'] - 0.01, NOSE_BAY['s1'] + 0.01, -NOSE_BAY['y'] - 0.01,
                             NOSE_BAY['y'] + 0.01, -2.2, -0.95, col, mats['gear_bay'], bottom=fuselage_bottom))
     wells = geo.join(liners, 'gear_wells')
