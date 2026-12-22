@@ -16,6 +16,7 @@ export function clearMechanics(I) {
   I.panelOpen = I.groundSpoilers = undefined;
   I.lightsKey = null;
   I.slatsOut = undefined;
+  I.chute = I.chuteT = I.flown = 0;
   I.ptuT = STILL;
 }
 
@@ -129,6 +130,7 @@ export function updateMotion(I, s, P, shot) {
   } else if (change > .03 * s.dt) I.flapT = s.t;
   s.flapMoving = s.t - I.flapT < .15 ? 1 : 0;
 
+  // (mech.panel false: F-22, F-35 and KAAN brake with their rudders and flaperons, no panel strikes a stop.)
   // Airliners can arm their lever on the ground with panels still stowed.
   // The automatic extension can also start with flight spoilers already out.
   I.panelOpen ??= P.brakePanel > .05;
@@ -137,10 +139,10 @@ export function updateMotion(I, s, P, shot) {
     if (mech?.spoilers && s.onGround) {
       shot(I, 'spoiler', { ext: .6, int: .7 });
       I.groundSpoilers = true;
-    } else shot(I, 'speedbrake', { ext: .5, int: .7 });
+    } else if (mech?.panel !== false) shot(I, 'speedbrake', { ext: .5, int: .7 });
     I.panelOpen = true;
   } else if (I.panelOpen && s.brakePanel < .015) {
-    shot(I, 'speedbrake', { ext: .5, int: .45 });
+    if (mech?.panel !== false) shot(I, 'speedbrake', { ext: .5, int: .45 });
     I.panelOpen = I.groundSpoilers = false;
   } else if (mech?.spoilers && !I.groundSpoilers && s.onGround && s.brakePanel > .5) {
     shot(I, 'spoiler', { ext: .6, int: .7 });
@@ -155,6 +157,18 @@ export function updateMotion(I, s, P, shot) {
     const out = I.slatsOut ? s.aoa > mech.slats.close : s.aoa > mech.slats.open;
     if (I.slatsOut !== undefined && out !== I.slatsOut && !s.onGround) shot(I, 'slats', { ext: .35, int: .45 });
     I.slatsOut = out;
+  }
+
+  // F-4: brake parachute. The same rule as its model (src/aircraft/f4/model.js, chutePose): out by itself on the landing
+  // roll with the nose wheel down and the throttles back, let go at the end of the roll or when the power comes up again.
+  if (mech?.chute) {
+    const C = mech.chute;
+    if (!s.onGround) { I.chute = 0; I.flown = Math.min(10, (I.flown || 0) + s.dt); }
+    else if (!I.chute && I.flown > 4 && s.noseContact && s.gs > C.slowest + 8 && s.gs < C.fastest && s.thr < .3) {
+      I.chute = 1; I.chuteT = s.t; I.flown = 0;
+      shot(I, 'chute', { ext: .9, int: .5 });
+    } else if (I.chute === 1 && (s.gs < C.slowest || s.thr > .7)) { I.chute = 2; shot(I, 'chuteDrop', { ext: .6, int: .6 }); }
+    s.chute = I.chute === 1 ? clamp((s.t - I.chuteT - .8) / .8) : 0;
   }
 
   // A320 power transfer unit: one engine's hydraulics carry the other's. It barks while something moves or, on the ground,

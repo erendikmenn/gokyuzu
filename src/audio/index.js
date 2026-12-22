@@ -80,11 +80,11 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   // At most one pending or audible cue per mechanism. Related parts (main
   // wheels, nose wheel) still have separate sounds when they make contact.
   const EFFECT = {
-    gearUnlock: 'gear', gearLockDown: 'gear', gearLockUp: 'gear', gearDoor: 'gear', gearDoorShut: 'gear', gearLever: 'gearLever', flapLever: 'flap',
+    gearUnlock: 'gear', gearLockDown: 'gear', gearLockUp: 'gear', gearDoor: 'gearDoor', gearDoorShut: 'gearDoor', gearLever: 'gearLever', flapLever: 'flap',
     spoiler: 'spoiler', speedbrake: 'spoiler', reverser: 'reverser', bump: 'bump',
     touchdownLight: 'main', touchdownHeavy: 'main', noseTouch: 'nose',
     canopyUnlock: 'canopy', canopyLock: 'canopy', canopySeal: 'seal', click: 'lamp', crash: 'crash',
-    canopyStop: 'canopy', strut: 'strut', throttleGate: 'gate', slats: 'slats', refuelLatch: 'boom', refuelRelease: 'boom',
+    canopyStop: 'canopy', strut: 'strut', throttleGate: 'gate', slats: 'slats', chute: 'chute', chuteDrop: 'chute', refuelLatch: 'boom', refuelRelease: 'boom',
   };
   const warnOnce = (k, ...a) => { if (!warned.has(k)) { warned.add(k); console.warn('[audio]', ...a); } };
 

@@ -21,5 +21,5 @@ export default {
   shots: { ...FIGHTER_SHOTS, ...BOOM_SHOTS, abLightoff: 'f35/ab_lightoff', abOut: 'f35/ab_out' },
   // no public word list for its voice messages: the F-16's set stands in
   alerts: { style: 'betty', chime: null, apDisconnect: null, counter: { low: 'f16/v_counter', empty: 'f16/v_chaffflare', bingo: 2 }, systems: [() => f16Vms('f16')] },
-  mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, gate: 0.9, gearSteps: { open: 0.22, lock: 0.85 } },
+  mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, panel: false, gate: 0.9, gearSteps: { open: 0.17, lock: 0.93 } },
 };

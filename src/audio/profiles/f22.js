@@ -20,5 +20,5 @@ export default {
   shots: { ...FIGHTER_SHOTS, ...BOOM_SHOTS, abLightoff: 'f22/ab_lightoff', abOut: 'f22/ab_out' },
   // ICAWS: caution tone, warning tone + voice, PULL UP (no public word list: see tools/audio/research/alerts.md)
   alerts: { style: 'icaws', chime: 'f22/caution', apDisconnect: null, systems: [() => f22Icaws('f22')] },
-  mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, gate: 0.9, gearSteps: { open: 0.22, lock: 0.85 } },
+  mech: { flapLever: false, reverser: false, spoilers: false, canopy: true, panel: false, gate: 0.9, gearSteps: { open: 0.22, lock: 0.85 } },
 };

@@ -293,8 +293,8 @@ try {
       await step(2);
       points.gearLoops = loops('gear_motor');
       points.faults = window.sources.filter(e => e.loop && e.loopEnd && (e.loopEnd <= e.loopStart || e.loopEnd > e.duration + .01)).map(e => e.name);
-      const steps = (await import('/src/audio/profiles/' + plane + '.js')).default?.mech?.gearSteps;
-      return { plane, steps, ...points, shots: shots().map(e => e.name) };
+      const mech = (await import('/src/audio/profiles/' + plane + '.js')).default?.mech, steps = mech?.gearSteps;
+      return { plane, steps, panel: mech?.panel !== false, ...points, shots: shots().map(e => e.name) };
     }, id);
     console.log(JSON.stringify(result));
     results.push(result);
@@ -335,8 +335,8 @@ try {
       assert.deepEqual(result.deployed, [1, 1]);
       assert.equal(result.panelShots, 1);
     } else {
-      assert.equal(result.armed, 1);
-      assert.equal(result.panelShots, 2);
+      assert.equal(result.armed, result.panel ? 1 : 0);      // (F-22, F-35, KAAN: no panel to strike a stop)
+      assert.equal(result.panelShots, result.panel ? 2 : 0);
     }
     for (const field of ['mutedShots', 'resetShots', 'pauseShots', 'zeroShots']) assert.deepEqual(result[field], [], field);
     if (result.canopy) {

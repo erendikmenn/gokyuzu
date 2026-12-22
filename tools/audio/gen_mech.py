@@ -175,7 +175,36 @@ def slats(s=116):
     return fade(y, 0.002, 0.2)
 
 
+def chute(s=117):
+    """F-4: brake parachute. The spring door of the tail cone, the bag and lines run out, the canopy fills with a blow."""
+    r, y = R(s), np.zeros(N(2.8))
+    put(y, metal_clunk(r, 0.4, [(310, 0.03, 1), (720, 0.02, 0.8), (1600, 0.01, 0.4)], strike_ms=1), 0, 0.35)
+    put(y, noise_burst(0.8, r, lambda f: bump(f, 1500, 1.3) * hp(f, 250, 2), attack=0.25, decay=0.2), 0.12, 0.35)
+    for k in range(9):                                       # line stows let go one after another
+        put(y, noise_burst(0.06, r, lambda f: bump(f, 1100, 0.9) * hp(f, 200, 2), attack=0.001, decay=0.015), 0.2 + 0.055 * k + r.uniform(0, 0.02), 0.3)
+    put(y, noise_burst(0.9, r, lambda f: bump(f, 170, 1.2) * hp(f, 40, 2), attack=0.03, decay=0.18), 0.85, 0.9)      # the canopy fills
+    put(y, thump(0.6, 34, 0.12), 0.88, 1.0)
+    for k, a in enumerate((0.55, 0.4, 0.25, 0.15)):          # and breathes before it settles
+        put(y, noise_burst(0.3, r, lambda f: bump(f, 420, 1.2) * hp(f, 60, 2), attack=0.02, decay=0.07), 1.12 + 0.21 * k, a)
+    return fade(y, 0.001, 0.4)
+
+
+def chute_drop(s=118):
+    """The handle lets the riser go."""
+    r, y = R(s), np.zeros(N(0.7))
+    put(y, metal_clunk(r, 0.5, [(260, 0.04, 1), (610, 0.025, 0.8), (1450, 0.012, 0.5)], strike_ms=1), 0, 1)
+    put(y, noise_burst(0.5, r, lambda f: bump(f, 700, 1.2) * hp(f, 100, 2), attack=0.02, decay=0.12), 0.05, 0.35)
+    return fade(y, 0.0008, 0.2)
+
+
 # ------------------------------------------------------------------------------------------------ loops
+def chute_flutter(s=127, L=3.0):
+    """Ribbon canopy in the wake: cloth that beats, uneven."""
+    n, r = N(L), R(s)
+    y = broadband(n, r, lambda f: bump(f, 260, 1.1) * hp(f, 50, 2), 0, 0.9, 11)
+    return y + broadband(n, r, lambda f: bump(f, 1300, 1.0), -9, 0.9, 17)
+
+
 def canopy_air(s=120, L=2.0):
     """F-4: compressed air flows into the canopy cylinder."""
     n, r = N(L), R(s)
@@ -249,13 +278,14 @@ def stab_motor(s=126, L=2.0):
 
 
 SHOTS = dict(gear_lever=-24, gear_door=-22, gear_door_shut=-22, gear_locks=-20, wheel_stow=-21, strut=-21, throttle_gate=-26, canopy_handle=-23,
-             engine_out=-20, engine_light=-19, door_handle=-24, door_stop=-22, door_latch=-22, refuel_latch=-20, refuel_release=-22, slats=-22)
-LOOPS = ('canopy_air', 'canopy_damper', 'door_slide', 'ptu', 'brake_moan', 'refuel_flow', 'stab_motor')
+             chute=-19, chute_drop=-23, engine_out=-20, engine_light=-19, door_handle=-24, door_stop=-22, door_latch=-22, refuel_latch=-20, refuel_release=-22, slats=-22)
+LOOPS = ('canopy_air', 'canopy_damper', 'door_slide', 'ptu', 'brake_moan', 'refuel_flow', 'stab_motor', 'chute_flutter')
+OWN = {'chute': 'f4', 'chute_drop': 'f4', 'chute_flutter': 'f4'}      # (all others belong to every aircraft: common/)
 
 
 def main(names=()):
     for name in names or [*SHOTS, *LOOPS]:
-        write_wav(f'common/{name}.wav', globals()[name](), target_lufs=SHOTS.get(name, -20), loop=name in LOOPS)
+        write_wav(f"{OWN.get(name, 'common')}/{name}.wav", globals()[name](), target_lufs=SHOTS.get(name, -20), loop=name in LOOPS)
 
 
 if __name__ == '__main__':

@@ -151,6 +151,11 @@ for (const id of ['a320neo', 'b737']) {
   };
   assert.equal(await run('f16', 0, 1), 'gearLever@0.00 gearUnlock@0.01 gearDoor@0.20 gearLockDown@0.85', 'its doors stay open');
   assert.equal(await run('f16', 1, 0), 'gearLever@1.00 gearUnlock@0.99 gearLockUp@0.20 gearDoorShut@0.00');
+  // the shared rig of the KAAN and the F-35 stops the legs at 0.93 of the travel, the 737's main legs at 0.92, the F-4's at 0.92
+  assert.match(await run('kaan', 0, 1), /gearDoor@0\.17 gearLockDown@0\.93$/);
+  assert.match(await run('f35', 1, 0), /gearLockUp@0\.1[67] gearDoorShut@0\.00$/);
+  assert.match(await run('b737', 0, 1), /gearDoor@0\.18 gearLockDown@0\.93$/);
+  assert.match(await run('f4', 0, 1), /gearDoor@0\.22 gearLockDown@0\.92$/);
   assert.equal(await run('a320neo', 0, 1), 'gearLever@0.00 gearUnlock@0.01 gearDoor@0.18 gearLockDown@0.85 gearDoorShut@1.00');
   assert.equal(await run('a320neo', 1, 0), 'gearLever@1.00 gearUnlock@0.99 gearDoor@0.85 gearLockUp@0.17 gearDoorShut@0.00');
 }
@@ -182,6 +187,36 @@ for (const id of ['a320neo', 'b737']) {
   clearMechanics(I);
   for (const canopy of [.3, 1, .4, 0]) { const P = { ...s }; s.canopy = canopy; s.t += s.dt; updateMotion(I, s, P, (_, n) => events.push(n)); }
   assert.deepEqual(events, ['canopyUnlock', 'canopyStop', 'canopyLock']);
+}
+
+{
+  // F-4: the brake parachute by its model's rule, once per landing; let go at the end of the roll or with power
+  const { default: p } = await import('../src/audio/profiles/f4.js');
+  const { events, sample, s } = recorder(p.mech);
+  const fly = (sec) => { for (let k = 0; k < sec * 60; k++) sample({ onGround: false, noseContact: false, gs: 80, thr: .2, aoa: 0 }); };
+  fly(2); events.length = 0;
+  sample({ onGround: true, noseContact: true });
+  assert.deepEqual(events, [], 'a hop is no landing');
+  fly(5); events.length = 0;
+  sample({ onGround: true, noseContact: false });
+  assert.deepEqual(events, [], 'not before the nose wheel is down');
+  sample({ noseContact: true });
+  assert.deepEqual(events, ['chute']); assert.equal(s.chute, 0, 'still in its bag');
+  for (let k = 0; k < 120; k++) sample({ gs: 70 });
+  assert.equal(s.chute, 1);
+  sample({ gs: 13 });
+  assert.deepEqual(events, ['chute', 'chuteDrop']); assert.equal(s.chute, 0);
+  for (let k = 0; k < 300; k++) sample({ gs: 60 });
+  assert.equal(events.length, 2, 'one parachute');
+  fly(5); events.length = 0; sample({ onGround: true, noseContact: true, gs: 75 }); sample({ thr: .8 });
+  assert.deepEqual(events, ['chute', 'throttleGate', 'chuteDrop'].filter((e) => e !== 'throttleGate'), 'a go-around drops it');
+}
+
+for (const [id, panel] of [['f16', 1], ['f22', 0], ['kaan', 0], ['f35', 0]]) {      // speedbrake: a panel, or only rudders and flaperons
+  const { default: p } = await import(`../src/audio/profiles/${id}.js`), { events, sample } = recorder(p.mech);
+  sample({ brakePanel: 0 }); events.length = 0;
+  sample({ brakePanel: .5 }); sample({ brakePanel: 0 });
+  assert.equal(events.filter((e) => e === 'speedbrake').length, 2 * panel, id);
 }
 
 console.log('PASS gear, gear steps, burner gate, slats, PTU, cabin doors, flaps, slats, resets, spoilers, tyre contact, bounce, nose, ditch and crash');
