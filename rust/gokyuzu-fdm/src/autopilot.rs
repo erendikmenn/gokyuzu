@@ -620,7 +620,7 @@ impl FixedWing {
 
         let g_cmd = m::asin(clamp(vs_cmd / v, -0.6, 0.6));
         let n = self.n_level(ad.gamma, ad.phi, true) + (v * p.kgamma * (g_cmd - ad.gamma) + flare_ff) / G0;
-        self.ap_out.n_cmd = Some(clamp(n, if fighter { 0.2 } else { 0.5 }, if fighter { 2.5 } else { 1.6 }));
+        self.ap_out.n_cmd = Some(clamp(n, if fighter { 0.2 } else if self.ap.phase != ApPhase::None { 0.5 } else { 0.8 }, if fighter { 2.5 } else { 1.6 }));
 
         if self.ap.phase == ApPhase::Rollout {
             self.ap_out.n_cmd = None; self.ap_out.p_cmd = None;

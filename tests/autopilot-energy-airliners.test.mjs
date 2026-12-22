@@ -7,7 +7,7 @@ import { AIRLINERS, flyCase, flySequence } from './autopilot-scenarios.mjs';
 const GUSTS = { windFromDeg: 300, windKt: 15, turbulence: 'moderate', seed: 3 };
 const healthy = (r, what) => {
   assert.ok(!r.apOff && !r.crash, `${what}: the autopilot stays engaged (${r.apOff || r.crash})`);
-  assert.ok(r.nMin > 0.35 && r.nMax < 1.4 && r.bankMax < 5, `${what}: n ${r.nMin.toFixed(2)}…${r.nMax.toFixed(2)}`);
+  assert.ok(r.nMin > 0.65 && r.nMax < 1.4 && r.bankMax < 5, `${what}: n ${r.nMin.toFixed(2)}…${r.nMax.toFixed(2)}`);
   assert.ok(r.overVmo <= 0 && r.overMmo <= 0, `${what}: inside VMO / MMO`);
   assert.equal(r.wheelBrakeAir, 0, `${what}: no wheel brake in the air`);
   assert.ok(r.vlsMin > 0, `${what}: never below VLS (${r.vlsMin.toFixed(1)} kt)`);

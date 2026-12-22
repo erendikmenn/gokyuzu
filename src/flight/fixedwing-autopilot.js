@@ -586,7 +586,7 @@ export function createAutopilot(m) {
     const gCmd = Math.asin(clamp(vsCmd / V, -0.6, 0.6));
     const Kg = P.Kgamma ?? (fighter ? 1.2 : 0.8);
     out.nCmd = m.fcs.nLevel(ad.gamma, ad.phi, true) + (V * Kg * (gCmd - ad.gamma) + flareFF) / G0;
-    out.nCmd = clamp(out.nCmd, fighter ? 0.2 : 0.5, fighter ? 2.5 : 1.6);
+    out.nCmd = clamp(out.nCmd, fighter ? 0.2 : st.phase ? 0.5 : 0.8, fighter ? 2.5 : 1.6);   // (airliners start down gently)
 
     // ---- rollout: nose down, centerline via the rudder / nose wheel, idle
     if (st.phase === 'ROLLOUT') {

@@ -371,8 +371,8 @@ const TEST_WORLD = (waterX) => ({ module: new URL('./sim-worker-world.mjs', impo
 const BASE_HASHES = {
   // The airborne runs engage the autopilot (HDG) at tick 1200. Re-recorded with its energy management; the traces are the
   // previous ones up to there. Fighters differ from the engagement on (no -1 g pushover any more), the airliners from the
-  // first descent with some excess speed (ticks 1380 and 1988: the new descent and speedbrake laws).
-  'a320neo ground': '7c82ce62bac5', 'a320neo air': '6be02c737afe', 'b737 ground': '385f64c4b3b2', 'b737 air': '1850f983b5e7',
+  // first descent with some excess speed (ticks 1380 and 1988: the new descent and speedbrake laws, started down with 0.8 g at least).
+  'a320neo ground': '7c82ce62bac5', 'a320neo air': 'c3b49b2c3e7d', 'b737 ground': '385f64c4b3b2', 'b737 air': '1b3e1470d366',
   'f16 ground': '41c7bc1ff8ce', 'f16 air': '74768a0f4216', 'f22 ground': '5d9228918963', 'f22 air': '5593c641d6ba',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
   // NF-5A (JS = WASM), re-recorded with the main gear 0.65 m aft and the tail point at the nozzle lip (tests/nf5-tail.test.mjs)
