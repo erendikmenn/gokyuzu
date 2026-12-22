@@ -43,8 +43,9 @@ symbols in front of the pilot. The eye point must not move.
 
 The standard paint shows no national marks. Those belong in livery packages.
 
-The outline follows published photos of the F-35A, at its 4.38 m height. Keep the
-spine between z -1.5 and -.6: the refuelling slipway is laid on it.
+The outline follows published photos of the F-35A, at its 4.38 m height. The refuelling
+slipway is laid on the spine at z -.92: whoever moves the spine there also corrects its
+height and slope in `src/refuel/receivers.js`.
 
 `lib/airframe-relief.mjs` turns the panel lines of the livery into a normal and a
 roughness map. `textures.mjs` leaves both out of the phone copy.

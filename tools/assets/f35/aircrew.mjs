@@ -1,7 +1,7 @@
 // The pilot and seat seen from outside, through the glass. Their clothes match the flight deck's (pilot.mjs).
 // The helmet is the kind that carries the flight symbols on its visor: a dark shell without a boom or goggles, a
 // broad visor and a housing above it.
-const suit='#3d5167', fold='#2f4155', vest='#5a5f52', webbing='#927a5b', leather='#22282e', shell='#2a2d31';
+const suit='#3d5167', fold='#2f4155', vest='#3b4652', webbing='#927a5b', leather='#22282e', shell='#2a2d31';
 const tau=2*Math.PI, sides=[-1,1];
 const lerp=(a,b,t)=>a+(b-a)*t;
 

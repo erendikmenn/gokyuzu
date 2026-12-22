@@ -14,8 +14,8 @@ const dark = '#232732', seam = '#414550', rim = '#9d9d98';
 export const eye = [0, 1.28, -3.72];
 
 // Fore-aft, half width at the crease, crease height, crown and belly.
-// Refuelling hangs its slipway on the spine at z -.92 (src/refuel/receivers.js):
-// keep the crown between -1.5 and -.6 as it is.
+// The spine runs on from the canopy at almost its height and falls slowly to the tail. Refuelling hangs its slipway on it
+// at z -.92 (src/refuel/receivers.js has the height and the slope there).
 const body = [
   [-8.01,.008, .120, .126, .114],
   [-7.93,.093, .122, .188, .030],
@@ -25,15 +25,15 @@ const body = [
   [-6.00,.660, .192, .720,-.578],
   [-5.20,.775, .213, .905,-.650],
   [-4.30,.885, .240,1.045,-.710],
-  [-3.40,.985, .265,1.120,-.775],
-  [-2.60,1.10, .268,1.160,-.845],
-  [-2.06,1.21, .255,1.112,-.880],
-  [-1.50,1.237,.242,1.0687,-.905],
-  [-1.10,1.25, .229,1.052,-.920],
-  [ 0.30,1.29, .195, .952,-.930],
-  [ 1.80,1.26, .165, .880,-.945],
-  [ 2.80,1.13, .150, .830,-.950],
-  [ 3.60,1.00, .125, .785,-.905],
+  [-3.40,.985, .265,1.160,-.775],
+  [-2.60,1.10, .268,1.440,-.845],
+  [-2.06,1.21, .255,1.390,-.880],
+  [-1.50,1.237,.242,1.335,-.905],
+  [-1.10,1.25, .229,1.285,-.920],
+  [ 0.30,1.29, .195,1.120,-.930],
+  [ 1.80,1.26, .165, .990,-.945],
+  [ 2.80,1.13, .150, .885,-.950],
+  [ 3.60,1.00, .125, .810,-.905],
   [ 4.40,.855, .085, .725,-.780],
   [ 5.00,.710, .045, .660,-.655],
   [ 5.36,.622, .026, .628,-.576],
@@ -56,7 +56,7 @@ const railWidth = z => {
 
 // The bump ahead of each intake that takes the place of a splitter plate: it starts well before the
 // mouth, is highest in it and is gone where the duct turns in.
-const swell = (z, y) => .2*ramp(-4.55,-3.0,z)*(1-ramp(-2.75,-1.6,z))*smooth(1-Math.abs(y+.05)/.6);
+const swell = (z, y) => .17*ramp(-4.55,-3.0,z)*(1-ramp(-2.75,-1.6,z))*smooth(1-Math.abs(y+.05)/.6);
 
 export function back(z, s, t) {
   const [, w, y, h] = section(body,z);
@@ -138,7 +138,7 @@ function spine(a, s) {
 }
 
 // Height of the glass along the middle.
-const dome = [[-6,.72],[-5.62,.99],[-5.15,1.23],[-4.6,1.41],[-4.05,1.495],[-3.5,1.495],[-3.1,1.42],[-2.8,1.29],[-2.58,1.158]];
+const dome = [[-6,.72],[-5.62,.99],[-5.15,1.23],[-4.6,1.41],[-4.05,1.5],[-3.5,1.535],[-3.1,1.52],[-2.8,1.485],[-2.58,1.438]];
 const domeAt = z => {
   let i=0;
   while (i<dome.length-2 && z>dome[i+1][0]) ++i;
@@ -159,11 +159,15 @@ function glazing(a) {
     const theta = (v-.5)*PI;
     return [x*Math.sin(theta), y+Math.max(.001,domeAt(z)-y)*Math.max(0,Math.cos(theta))**.9,z];
   };
+  const shut = .766;
   const tint = ([x,y]) => {
     const edge = smooth(Math.abs(x)*1.8), crown = Math.max(0,Math.min(1,(y-.74)*1.45));
     return new THREE.Color('#6f7685').lerp(new THREE.Color('#b79a74'),crown*.6).lerp(new THREE.Color('#6d5145'),.2*edge).toArray();
   };
-  a.grid(part,a.paint('canopy_glass',{rough:.09,metal:.44,opacity:.33,double:true}),tint,47,34,point);
+  a.grid(part,a.paint('canopy_glass',{rough:.09,metal:.44,opacity:.33,double:true}),tint,40,34,(u,v)=>point(u*shut,v));
+  // Behind the pilot's head the canopy is closed and runs into the spine at the same height.
+  a.grid(part,'solid','#636b78',9,34,(u,v)=>point(blend(shut,1,u),v));
+  a.cable(part,'solid',seam,Array.from({length:35},(_,i)=>point(shut,i/34)),.009,{sides:5,steps:60});
   for (const v of [0,1]) {
     const s = v ? 1 : -1;
     // The frame is a broad flush band under the glass, deepest at the bow, where its lower edge makes a V.
@@ -202,17 +206,17 @@ function glazing(a) {
     const v=.04+.92*j/24, p=inner(.474+du(d),v,.9352), q=inner(.474+du(d),v,.9315);
     a.rod(part,'solid','#5b626a',p,q,.0042,{sides:6});
   }
-  a.grid(part,'solid','#141619',8,24,(u,v)=>inner(blend(.865,.998,u),v,.982));
-  a.grid(part,'solid','#1b1e22',24,1,(v,t)=>inner(.865,v,blend(.982,.87,t)),{reverse:true});
+  a.grid(part,'solid','#141619',8,24,(u,v)=>inner(blend(shut,.998,u),v,.982));
+  a.grid(part,'solid','#1b1e22',24,1,(v,t)=>inner(shut,v,blend(.982,.87,t)),{reverse:true});
   a.node('eye_pilot',eye);
 }
 
 // Intake cheeks that run back into the tail booms. Fore-aft, shoulder (x, y),
 // crease (x, y), belly height and half width of the flat belly.
 const cheeks = [
-  [-3.80,1.25,.420,1.49,.285,-.580,1.12],
-  [-3.30,1.28,.480,1.65,.285,-.690,1.20],
-  [-2.57,1.30,.545,1.73,.290,-.800,1.32],
+  [-3.80,1.25,.420,1.55,.285,-.580,1.16],
+  [-3.30,1.28,.480,1.71,.285,-.690,1.25],
+  [-2.57,1.30,.545,1.78,.290,-.800,1.36],
   [-1.63,1.31,.580,1.78,.290,-.880,1.40],
   [ -.30,1.33,.570,1.87,.265,-.925,1.36],
   [ 1.54,1.33,.520,1.91,.240,-.925,1.26],

@@ -16,7 +16,7 @@ import { warmUp } from './kc135-rig.js';
 const PORTS = {
   f16: { port: [0, .795, -1.72], normal: [0, .993, .116], sag: .42, doors: null },
   f22: { port: [0, .65, -.22], normal: [0, 1, .005], sag: 0, doors: '#4a4d50' },
-  f35: { port: [0, 1.04, -.92], normal: [0, .998, .07], sag: 1.65, doors: '#5d6163' },
+  f35: { port: [0, 1.265, -.92], normal: [0, .993, .118], sag: 1.65, doors: '#5d6163' },
   kaan: { port: [0, 1.55, -3.0], normal: [0, .994, .1], sag: 1.45, doors: '#6d747b' },
 };
 
