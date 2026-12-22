@@ -95,6 +95,7 @@ export async function createCity(ctx, options = {}) {
   const expAtlas = exp || (mapExpOn(ctx.map) && !!V2B);   // g0–g2 use the İstanbul atlas too (shared with the v2 buildings)
   // (night windows: docs/visual/gece.md; WebGL only: the node path keeps its port of the a079b0f windows)
   cityMaterialState.nightWin = !!(ctx.nightK > 0 && NIGHTFX.city && !(ctx.renderer && ctx.renderer.isWebGPURenderer));
+  cityMaterialState.litSpread = (ctx.map?.id || 'sf') === 'sf';
   const materialP = expAtlas
     ? createCityMaterial(ctx.renderer, expUrl(V2C ? 'atlas_c/' : cls === 'phone' || cls === 'tablet' ? 'atlas_small/' : 'atlas/'), q0 && q0.anisotropy, ctx.loader?.ktx2)
       .catch((e) => { console.warn('[mapexp] atlas', e); return createCityMaterial(ctx.renderer, liveAtlas, q0 && q0.anisotropy, ctx.loader?.ktx2); })
