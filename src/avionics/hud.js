@@ -63,7 +63,8 @@ function drawLadder(g, S, ox, oy, ppd, style, ref = S.fpa, off = 0) {
   g.restore();
 }
 
-export function createHud(env, style = 'f16') {
+/** onSpeed: the approach angle of attack the bracket is centred on, degrees. */
+export function createHud(env, style = 'f16', { onSpeed = 13 } = {}) {
   // defaults measured by ray casting eye_pilot through screen_hud (dev/avionics.html?mode=cockpit): the F-22 combiner is
   // conformal with 17.6° over the canvas height, boresight 22.3 % from the top; the F-16 combiner currently lies entirely
   // below the eye line (−5.7°…−18.2°) so it gets a compressed, non-conformal scale. createDisplay(type, { mesh, eye })
@@ -142,7 +143,7 @@ export function createHud(env, style = 'f16') {
     }
     // AoA bracket (gear down)
     if (S.gearHandleDown && !S.onGround) {
-      const bx = fx - 60, by = fy + (S.aoa - 13) * 9;
+      const bx = fx - 60, by = fy + (S.aoa - onSpeed) * 9;
       line(g, bx, by - 18, bx, by + 18); line(g, bx, by - 18, bx + 12, by - 18); line(g, bx, by + 18, bx + 12, by + 18); line(g, bx, by, bx + 8, by);
     }
     // ------------------------------------------------ airspeed / altitude
