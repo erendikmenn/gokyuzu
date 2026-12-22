@@ -20,7 +20,7 @@ import osmium
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 sys.path.insert(0, os.path.join(ROOT, 'tools', 'mapexp'))
 from regions import to_local
-from shapely.geometry import Polygon,LineString
+from shapely.geometry import Polygon,LineString,Point
 from shapely.strtree import STRtree
 LOWB={'toilets','kiosk','service','guardhouse','garage','garages','shed','hut','roof','canopy','carport','greenhouse','boathouse','container','ferry_terminal','pier','transformer_tower','gatehouse','houseboat','bunker','stable','barn','farm_auxiliary','tent'}
 LOWA={'toilets','fire_station','fuel','ferry_terminal','shelter','kiosk','bicycle_rental','boat_rental','car_wash','cafe','atm','waste_disposal','recycling','parking_entrance','drinking_water','fountain'}
@@ -102,6 +102,15 @@ for k, (x, z, area, r, name) in out.items():
     if q[2] > h + 1.0 or r == 'medrese':       # (a college that is low already still gets the plain wall)
         rows.append([k, round(q[0], 1), round(q[1], 1), h])
         kinds[r] += 1
+# a wing of a college or bath that the bake has as a building of its own (not one in OpenStreetMap)
+mine = {tuple(r[1:3]) for r in rows}
+for k, (_, _, _, r, _) in out.items():
+    if r != 'medrese': continue
+    P = B[k][0]; x0, z0, x1, z1 = P.bounds
+    for q in sorted({q for a in range(int((x0 - 12) // 20), int((x1 + 12) // 20) + 1) for c in range(int((z0 - 12) // 20), int((z1 + 12) // 20) + 1) for q in S.get((a, c), [])}):
+        p = Point(q[0], q[1]); at = (round(q[0], 1), round(q[1], 1))
+        if q[2] > 8 and at not in mine and P.distance(p) < 12 and not any(every[i].contains(p) and not every[i].equals(P) for i in TE.query(p)):
+            mine.add(at); rows.append([k + '+', *at, 7.0]); kinds['kanat'] += 1
 rows.sort()
 with open(os.path.join(ROOT, 'data', 'ist', 'city-low.json'), 'w') as f:
     f.write('{"note":"[OSM id, x, z, height in metres (estimate)]; written by tools/geo/city_low_ist.py","buildings":[\n' + ',\n'.join(json.dumps(r) for r in rows) + '\n]}\n')

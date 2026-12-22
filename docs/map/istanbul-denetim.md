@@ -41,7 +41,7 @@ Durum: **düzeldi** (bu dalda), **açık** (yapılacak ya da yapılamadı).
 | 22 | Yolda giden vapur ve gemi yok | bütün su | bu dalda açık; görsel dalındaki `9dc4bb2` (`src/world-sf/ships.js`, burada yok) birleşince gelir. Bu daldaki hareketsiz ama köpük izli 30 gemi çıkarıldı, iki filo arasında çakışma yok |
 | 23 | Yüksekliği haritada yazmayan rıhtım yapıları, tuvalet, itfaiye, kafe, durak, oto yıkama ve kulübeler 14–26 m kule | Yenikapı, bütün kıyılar (710 yapı) | düzeldi, `data/ist/city-low.json` (tek katlı, itfaiye 9 m; boylar tahmin) |
 | 24 | Aynı hata parklarda, arıtma tesislerinde ve kışlalarda: Fenerbahçe Parkı'ndaki pastane 42 m | bütün şehir (833 yapı) | düzeldi, `data/ist/city-low.json` (4,2–15 m; boylar tahmin); subay lojmanlarına dokunulmaz |
-| 25 | Medrese, imaret, tabhane ve hamamlar üç katlı, balkonlu apartman | Fatih, Süleymaniye, Sultanahmet, Üsküdar (83 yapı) | düzeldi, `f5a2780` (7 m, düz duvar; boy tahmin) |
+| 25 | Medrese, imaret, tabhane ve hamamlar üç katlı, balkonlu apartman | Fatih, Süleymaniye, Sultanahmet, Üsküdar (99 yapı) | düzeldi, `f5a2780` (7 m, düz duvar; boy tahmin) |
 | 26 | Camilerin yarım kubbeleri içe dönük çizilmiş: dışarıdan siyah ya da hiç görünmüyor | 20 cami | düzeldi, `693ea76` |
 | 27 | Ayasofya kutu gibi, kırmızı minareli, turuncu; türbeleri yok | Sultanahmet | düzeldi, `693ea76` |
 | 28 | Sultanahmet Camii'nin deniz tarafındaki duvar dibi toprağa gömülü | Sultanahmet | açık (arazi modeli; önce de böyleydi) |
