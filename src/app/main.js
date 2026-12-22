@@ -13,6 +13,7 @@ import { AIRCRAFT, loadAircraftDefinition } from '../aircraft/registry.js';
 import { prepareDaylightDeck } from '../aircraft/deck-daylight.js';
 import { loadLivery, applyLivery, liverySpec, loadLiveryIndex, defaultLivery } from '../aircraft/livery.js';   // display liveries (local brand assets)
 import { createSmoke, SMOKE_COLORS } from './smoke.js';   // display smoke (one instanced draw for every trail)
+import { createEngineSmoke } from './engine-smoke.js';   // the J79s' dark exhaust trail (F-4E 2020)
 import { createFlares, createFlareLogic, createFlareLight, hasFlares, dispenserPoints, FLARE_MODES } from './flares.js';   // display flares (fighters)
 import { createDisplayTip, displayHelp } from './display-tips.js';   // display liveries: their keys, once + in the F1 help
 import { aerialParams } from '../world-sf/environment-atmosphere.js';
@@ -371,6 +372,7 @@ async function start() {
   if (resumed) { try { resumeNote = applyResume(state, resumed, { input }); } catch (e) { console.warn('[resume]', e); } }   // robustness hook
   if (simHost.kind === 'worker') await simHost.flush();   // (the reset / resume in the view before the pre-warm frames place the aircraft)
   loading.setProgress(0.95, 'Görüntü hazırlanıyor');
+  if (state.engineSmoke) compileInScene(state.engineSmoke.smoke.mesh).catch(() => {});   // (first drawn on the take-off run)
   await prewarm();
   loading.setProgress(1, 'Hazır');
   loading.hide();
@@ -477,6 +479,8 @@ async function prepareAircraft(id, { lodOk, livery = null }) {
   setFlightLivery(def.id, lbLivery);   // (src/net/flight-livery.js: a result keeps the livery it was flown with)
   applyLivery(rig, state.livery);   // (null: the standard paint; restores a cached model a livery painted before)
   setupSmoke(def);
+  state.engineSmoke?.dispose();
+  state.engineSmoke = createEngineSmoke(scene, def.id, { phone: quality.deviceClass === 'phone' });
   setupFlares(def, rig);
   setupDisplayHelp();
   setupShadows(rig.object);
@@ -1195,6 +1199,7 @@ function resetFlight() {
   state.refuel?.reset();
   if (state.flares) { state.flares.logic.reset(); flareFx.clear(); }
   if (state.smoke) { state.smoke.on = -1; state.smoke.sys.clear(); touchUI.setSmoke(true, false); }
+  state.engineSmoke?.clear();
   if (state.mission) state.mission.resetFlight();   // missions hook: the mission's start state, objectives and failures
   else state.view.reset({ x: s.x, z: s.z, heading: s.heading, altitude: s.altitude, speed: s.altitude ? (s.hover && state.def.spec.category === 'helicopter' ? 0 : state.def.spec.spawnSpeed) : undefined }, state.world);
   if (landing) landing.reset();
@@ -1487,6 +1492,7 @@ function simulate(dt, t0) {
     rig.update(rdt, vis);
     checkDisplayTip(fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);
     updateSmoke(rig, fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);   // (the smoke ages with the sim clock)
+    state.engineSmoke?.update(rig, fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt, aerialParams);
     updateFlares(rig, fv, state.paused || state.halted || (state.mission && state.mission.hold) ? 0 : rdt);
     keepLightCount(rig);
     cameraRig.update(rdt, fv);

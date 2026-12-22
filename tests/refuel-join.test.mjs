@@ -15,6 +15,8 @@ import { createHull } from '../src/refuel/hull.js';
 import { loadTanker } from '../src/refuel/kc135-rig.js';
 import { receiverFor } from '../src/refuel/receivers.js';
 
+// the F-4E's receptacle until src/refuel/receivers.js has it: the station of docs/aircraft/f4-veri.md, 9, height estimated
+const F4_PORT = [0, 1.26, -0.98], portOf = (id) => receiverFor(id)?.port ?? (id === 'f4' ? F4_PORT : null);
 const KT = 0.514444, read = (p) => JSON.parse(readFileSync(new URL('../' + p, import.meta.url), 'utf8'));
 const runways = read('data/ist/runways.json'), box = read('data/ist/region.json').local;
 const world = { runways, getGroundHeight: () => 0, isWater: () => false, isOnRunway: () => false, getObstacleHeight: () => -Infinity, hitTest: () => null };
@@ -24,7 +26,7 @@ const pivot = rig.anchors.boomPivot.getWorldPosition(new Vector3()), reach = piv
 
 /** rel: the player from the tanker, metres [right, up, behind]; hdg: degrees from the tanker's heading. */
 async function join(id, { rel, hdg = 0, ias = 350, tank = 3150, from = [0, 0, 1], hold = 45, limit = 330, fps = 60 }, trace) {
-  const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, port = new Vector3(...receiverFor(id).port);
+  const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, port = new Vector3(...portOf(id));
   const [tx, tz, th] = from, c = Math.cos(th), s = Math.sin(th), alt = tank + rel[1];
   const t = createTankerFlight({ world, runways, box, start: { x: tx, z: tz, altitude: tank, heading: th } }), m = createFixedWingModel(spec, {});
   m.reset({ x: tx + rel[0] * c - rel[2] * s, z: tz + rel[0] * s + rel[2] * c, altitude: alt, heading: th + hdg * Math.PI / 180, speed: tasFromCas(ias * KT, alt) }, world, { gearDown: false, flapIndex: 0, approach: false });
@@ -63,7 +65,7 @@ const STARTS = [
 ];
 const only = process.argv.includes('--trace') ? process.argv[process.argv.indexOf('--trace') + 1].split(':') : null;
 let n = 0, slowest = 0, turned = 0;
-for (const id of ['f16', 'f22', 'f35', 'kaan']) for (const [i, start] of STARTS.entries()) {
+for (const id of ['f16', 'f22', 'f35', 'kaan', 'f4']) for (const [i, start] of STARTS.entries()) {
   if (only && (only[0] !== id || +only[1] !== i)) continue;
   const r = await join(id, start, !!only), name = `${id} start ${i} ${JSON.stringify(start)}`;
   assert.ok(r.contact, `${name}: never connected`);
@@ -79,7 +81,7 @@ for (const id of ['f16', 'f22', 'f35', 'kaan']) for (const [i, start] of STARTS.
 // By hand with the formation support: a player with a keyboard who looks at the cues three times a second and presses a
 // key as long as one is more than a little off. The lever keys move it by 0.4 a second (input.js).
 async function byHand(id, start, seed) {
-  const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, port = new Vector3(...receiverFor(id).port), tank = 4000;
+  const spec = (await import(`../src/aircraft/${id}/spec.js`)).default, port = new Vector3(...portOf(id)), tank = 4000;
   const t = createTankerFlight({ world, runways, box, start: { x: 0, z: 0, altitude: tank, heading: 1 } }), m = createFixedWingModel(spec, {});
   const frame = createFrame(), boom = createBoom({ pivot, reach }), pilot = createAssistPilot(spec), hull = createHull(rig.hull, spec), hold = createFormation(boom.contact);
   frame.update(t, 0);
@@ -112,7 +114,7 @@ async function byHand(id, start, seed) {
   return { first, held, lost, time, touches };
 }
 const DT = 1 / 60;
-if (!only) for (const id of ['f16', 'f22', 'f35', 'kaan']) for (const [i, start] of [[0, -4, 40], [9, -8, 35], [-35, -40, 140]].entries()) {
+if (!only) for (const id of ['f16', 'f22', 'f35', 'kaan', 'f4']) for (const [i, start] of [[0, -4, 40], [9, -8, 35], [-35, -40, 140]].entries()) {
   const r = await byHand(id, start, 7 + i);
   assert.ok(r.first && r.held >= 60 && r.lost <= 2 && r.touches < 30, `${id} by hand ${start}: ${JSON.stringify(r)}`);
   if (id === 'f16') console.log(`f16 by hand from ${start}: contact ${r.first.toFixed(0)} s, held 60 s by ${r.time.toFixed(0)} s, ${r.lost} lost`);

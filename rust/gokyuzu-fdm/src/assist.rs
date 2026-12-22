@@ -518,8 +518,9 @@ impl FwAssist {
         else if self.app.is_none() && !self.climbout && !gd && self.air_t > 45.0 && has_runways(w) { self.cue = Cue::Approach; }
     }
 
-    /// Lowest speed the protections allow: 1.15 VS1g of the present configuration + 3 kt.
-    fn v_prot(m: &FixedWing) -> f64 { or(m.v_speeds.vs1g, 40.0) * 1.15 + 3.0 * KT }
+    /// Lowest speed the protections allow: 1.15 VS1g of the present configuration + 3 kt; for an aircraft that flies its
+    /// approach closer to the stall than that (F-4E: vlsFactor 1.10), 4 % below its VLS.
+    fn v_prot(m: &FixedWing) -> f64 { or(m.v_speeds.vs1g, 40.0) * m::min2(1.15, m.s.vls_factor.unwrap_or(1.2) - 0.04) + 3.0 * KT }
 
     fn over_runway_area(&self, m: &FixedWing, w: W) -> bool {
         if on_runway_or(w, m.pos.x + m.velocity.x * 2.0, m.pos.z + m.velocity.z * 2.0, false) { return true; }

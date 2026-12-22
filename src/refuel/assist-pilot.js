@@ -37,6 +37,8 @@ function fine(expo) {
 export function createAssistPilot(spec) {
   const F = spec.fcs, pitchStick = fine(F.pitchExpo ?? 0), rollStick = fine(F.rollExpo ?? 0);
   const pMax = (F.rollRateMax ?? 300) * DEG;
+  // a heavy jet (F-4E: 4.8 m/s² of dry thrust) needs more lever for the same push than the 6-7 m/s² of the others
+  const E = spec.engine, push = Math.max(1, 6.3 * spec.mass.typical / (spec.engines * E.thrust * E.dry.v[0][0]));
   const ve = new Vector3(), vd = new Vector3(), a = new Vector3(), dir = new Vector3(), up = new Vector3(), right = new Vector3(), wing = new Vector3();
   const q = new Quaternion();
   let trim = null, lever = 0;
@@ -102,8 +104,8 @@ export function createAssistPilot(spec) {
     const want = along;
     const ff = target.acceleration.dot(dir) / 7 + dir.y * G / 7 * (target.tight ? 0 : 0.6);
     const limit = d > 1500 && want > 15 ? 1 : 0.88;
-    const raw = trim + want * 0.085 + ff;
-    if ((raw < limit || want < 0) && (raw > 0 || want > 0)) trim = clamp(trim + want * 0.016 * dt * (target.tight ? 1 : 0.6), 0.05, 0.85);
+    const raw = trim + want * 0.085 * push + ff * push;
+    if ((raw < limit || want < 0) && (raw > 0 || want > 0)) trim = clamp(trim + want * 0.016 * push * dt * (target.tight ? 1 : 0.6), 0.05, 0.85);
     lever += clamp(clamp(raw, 0, limit) - lever, -1.2 * dt, 1.2 * dt);     // a hand on the lever, not a switch
     out.throttle = lever;
     if (p.brake ? want > -(target.tight ? 0.8 : 4) : want < -(target.tight ? 2.5 : 10)) p.brake = !p.brake;

@@ -59,6 +59,17 @@ export const AIRCRAFT_INFO = {
     extra: [['Uzunluk', '14,4 m'], ['Kanat açıklığı', '7,87 m'], ['Mürettebat', '1 pilot']],
     tags: ['Gösteri dumanı', '+7,33 G'],
   },
+  f4: {
+    short: 'F-4E 2020',
+    blurb: 'Panterler’in iki kişilik Phantom’u. Ağır gövde, güçlü çift motor, dönüşte kendiliğinden açılan slatlar.',
+    specs: [
+      ['Azami hız', '2.370 km/sa'],
+      ['Menzil', '3.185 km · feribot'],
+      ['Motor', '2 × GE J79‑GE‑17 · 2 × 79,6 kN (art yakıcılı)'],
+    ],
+    extra: [['Uzunluk', '19,2 m'], ['Kanat açıklığı', '11,7 m'], ['Mürettebat', '2 kişi']],
+    tags: ['Art yakıcı', '2 kişilik'],
+  },
   a320neo: {
     short: 'A320neo',
     blurb: 'Yeni nesil motorlu dar gövde yolcu uçağı. Fly-by-wire yan çubuk, sharklet kanat uçları.',

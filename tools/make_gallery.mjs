@@ -11,6 +11,7 @@ const TITLES = {
   'aircraft/f16': 'F-16C Fighting Falcon', 'aircraft/f22': 'F-22A Raptor', 'aircraft/a320neo': 'Airbus A320neo',
   'aircraft/b737': 'Boeing 737-800', 'aircraft/uh60': 'UH-60M Black Hawk',
   'aircraft/kaan': 'TUSAŞ KAAN', 'aircraft/f35': 'F-35A · Ayaz 035', 'aircraft/nf5': 'NF-5A',
+  'aircraft/f4': 'F-4E 2020 Terminator',
   landmarks: 'San Francisco simge yapıları', airports: 'Havalimanları ve Alameda Hava Üssü', city: 'Şehir',
 };
 
@@ -42,7 +43,7 @@ function walk(dir) {
   for (const e of entries) if (e.isDirectory() && !e.name.startsWith('_') && !['before', 'fidelity'].includes(e.name)) walk(path.join(dir, e.name));
 }
 if (fs.existsSync(rendersDir)) walk(rendersDir);
-const order = ['aircraft/kaan', 'aircraft/f35', 'aircraft/f16', 'aircraft/f22', 'aircraft/nf5', 'aircraft/a320neo', 'aircraft/b737', 'aircraft/uh60', 'landmarks', 'airports', 'city'];
+const order = ['aircraft/kaan', 'aircraft/f35', 'aircraft/f16', 'aircraft/f22', 'aircraft/nf5', 'aircraft/f4', 'aircraft/a320neo', 'aircraft/b737', 'aircraft/uh60', 'landmarks', 'airports', 'city'];
 groups.sort((a, b) => (order.indexOf(a.key) + 1 || 99) - (order.indexOf(b.key) + 1 || 99));
 const target = path.join(rendersDir, 'manifest.json');
 const tmp = target + '.' + process.pid;
