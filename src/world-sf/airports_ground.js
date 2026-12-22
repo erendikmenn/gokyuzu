@@ -298,6 +298,8 @@ export async function buildGround(meta, A, ctx, opts = {}) {
   group.name = `apt-ground-${meta.icao}`;
   group.position.set(ox, 0, oz);
   const mil = meta.military;
+  // Pavement cut to the finest ground lies as laid on the coarser ground of the light presets.
+  const fitted = meta.fitted && !((ctx.quality?.terrainError ?? 1) > 1.2);
   // Fields with a published surface say so per layer (runway2: the runways whose surface differs from the main one);
   // the older ones are asphalt, concrete on the military base.
   const base = patternBase(meta.origin);
@@ -319,7 +321,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     runway2: () => runway('runway2'),
   };
   const mats = {};
-  for (const key of Object.keys(MAT)) if (A[`surf.${key}.p`]) { mats[key] = MAT[key](); mats[key].userData.uniforms.uSink.value = sinkOf(key, meta.fitted); }
+  for (const key of Object.keys(MAT)) if (A[`surf.${key}.p`]) { mats[key] = MAT[key](); mats[key].userData.uniforms.uSink.value = sinkOf(key, fitted); }
   const meshes = {};
   const height = (x, z) => terrain.getHeight(x, z);
   for (const key of ['shoulder', 'road', 'apron', 'taxiway', 'pad', 'blast', 'runway', 'runway2']) {
@@ -391,7 +393,7 @@ export async function buildGround(meta, A, ctx, opts = {}) {
     g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
     if (checkpoint) await checkpoint();
     g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, paintMaterial(LAYERS.marks.layer, base, sinkOf('marks', meta.fitted), sinkOf('marks', true)));
+    const m = new THREE.Mesh(g, paintMaterial(LAYERS.marks.layer, base, sinkOf('marks', fitted), sinkOf('marks', true)));
     m.name = 'apt-marks';
     m.userData.off = LAYERS.marks.off;
     m.receiveShadow = true;

@@ -29,7 +29,7 @@ function stableRank(x, z, type) {
   return r();
 }
 
-// generic livery tail colours (sRGB hex) — no logos, only colour schemes
+// tail colours (sRGB hex) of the plain aircraft: colour schemes only. The names and marks of real airlines are part of the livery packages.
 const TAILS_NARROW = ['#1b3a78', '#0e2a5a', '#0b6f78', '#7a1422', '#1f4fb0', '#f0b21a', '#e9ecef', '#0d1d44', '#3b73c4', '#1a1a1d', '#7fa6cf', '#1e5c3a'];
 const TAILS_WIDE = ['#b3121c', '#0d1d44', '#e9ecef', '#1b3a78', '#006654', '#1a1a1d', '#8a1a2c', '#7fa6cf', '#c8102e', '#274b8c'];
 
