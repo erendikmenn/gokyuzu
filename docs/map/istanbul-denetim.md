@@ -22,7 +22,7 @@ Durum: **düzeldi** (bu dalda), **açık** (yapılacak ya da yapılamadı).
 | 3 | Tarihî yarımadanın çatıları gri ve düz | Fatih, Eminönü, Üsküdar | düzeldi, `45cc7c4` (kiremit) |
 | 4 | Kuleler siyaha yakın, cepheler San Francisco görünümünde | Levent, Şişli, Ataşehir | düzeldi, `faf3dc6` |
 | 5 | Havalimanlarının ve yeni semtlerin çevresinde yol, park, kıyı ayrıntısı yok; zemin bulanık | Atatürk, Sabiha Gökçen, Levent, Kadıköy | düzeldi, `54ed35c`, `8a08390` |
-| 6 | Boğaz ve limanlarda gemi, vapur yok | bütün su | düzeldi, `4635f41` (260 gemi; duruyorlar, hareket etmiyorlar) |
+| 6 | Boğaz ve limanlarda gemi, vapur yok | bütün su | düzeldi, `4635f41` (iskelede, demirde ve marinada 230 gemi; hepsi durur) |
 | 7 | Stadyumlar dolu kutu; çim, tribün, çatı yok | 5 stadyum, 2 salon | düzeldi, `3b2ffa3` |
 | 8 | Kara surları ve Yedikule yok | Ayvansaray–Mermerkule | düzeldi, `e095f76` |
 | 9 | Kapalıçarşı yok, Mısır Çarşısı düz çatılı | Eminönü, Beyazıt | düzeldi, `e095f76` |
@@ -38,7 +38,7 @@ Durum: **düzeldi** (bu dalda), **açık** (yapılacak ya da yapılamadı).
 | 19 | Tek tek parlak çatılar zemine beyaz leke olarak yayılıyor | bütün şehir | düzeldi, `92eaeaa` |
 | 20 | Yeni yapılar çizim çağrısını artırdı (Sultanahmet üstü 207 → 250) | tarihî yarımada | düzeldi, `0da1a9b` (212) |
 | 21 | Kasımpaşa Stadı tribünü apartman cepheli | Kasımpaşa | açık |
-| 22 | Vapur ve gemiler hareket etmiyor | bütün su | açık, ayrı iş |
+| 22 | Yolda giden vapur ve gemi yok | bütün su | görsel dalının `9dc4bb2` işlemesi (`src/world-sf/ships.js`) sağlıyor; bu daldaki hareketsiz ama köpük izli 30 gemi çıkarıldı, iki filo arasında çakışma yok |
 | 23 | Yüksekliği haritada yazmayan rıhtım yapıları, tuvalet, itfaiye ve kulübeler 14–26 m kule | Yenikapı, bütün kıyılar (743 yapı) | düzeldi, `data/ist/city-low.json` (tek katlı; boylar tahmin) |
 
 İyi durumda bulunanlar: üç Boğaz köprüsü (gece ve gündüz), Haliç Metro Köprüsü, Galata Köprüsü, üç havalimanının terminalleri.

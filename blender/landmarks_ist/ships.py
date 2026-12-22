@@ -5,7 +5,7 @@ Run:  blender -b -P blender/landmarks_ist/ships.py [-- gemi_bogaz gemi_halic ...
 Places: blender/landmarks_ist/layout_ships.json (tools/geo/landmarks_ist_ships.py). One landmark per harbour / reach.
 
 No textures: every part is flat vertex colour, so each site is one or two draw calls at every distance (landmarks.js
-collapseLod). They stand still; a ship "under way" has a wake. Sea level = 0, base absolute.
+collapseLod). They stand still: moored, at anchor or in a marina (wake() is unused since the sailing ships came). Sea level = 0, base absolute.
 Vapur: Paşabahçe, 73.99 x 13.71 m, 1952 (tr.wikipedia); black hull, white decks, yellow funnel with a black top. The other
 sizes, all heights over the water and all liveries except the vapur's are typical for the kind (estimates).
 """

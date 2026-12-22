@@ -3,8 +3,10 @@
 The list below says what lies where (ferry piers, anchorages and marinas from OpenStreetMap; which ship lies there at
 a given hour is invented). Each request is then placed on open water with the coast distance of the ground overlays
 (assets/ist/daylight/<region>.png, B channel; build_overlay.py) so that no hull touches a shore, a pier or another ship:
-  'm' moored: alongside, as near to the wanted point as the quay allows      'u' under way (leaves a wake)
+  'm' moored: alongside, as near to the wanted point as the quay allows      'u' under way (see below)
   'd' at anchor, all heads into the north-east wind                           's' n small craft scattered in a bay or marina
+UNDER WAY: these models stand still. A ship under way with a frozen wake beside the sailing ships of src/world-sf/ships.js
+(nine of them on its lanes) looked wrong, so 'u' requests only keep their place free and are not written.
 Usage: .cache/venv/bin/python tools/geo/landmarks_ist_ships.py
 """
 import json
@@ -168,6 +170,7 @@ def main():
                             break
                 if got < n * 0.6:
                     bad.append(f'{cid}: only {got} of {n} {kind} fit at {x}, {z}')
+        ships = [s for s in ships if not s[4]]      # (under way: src/world-sf/ships.js sails them, see UNDER WAY above)
         xs, zs = [s[1] for s in ships], [s[2] for s in ships]
         o = {'x': round((min(xs) + max(xs)) / 2, 1), 'z': round((min(zs) + max(zs)) / 2, 1)}
         out[cid] = {'name': name, 'origin': o, 'ships': ships}
