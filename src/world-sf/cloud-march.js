@@ -311,7 +311,9 @@ export function createCloudMarch({ stage, volume, noise, env, storm = null }) {
     },
     /** The next frame starts without a past (a jump of the camera). */
     forget() { was = null; }, get now() { return now; },
-    dispose() { for (const t of [now, old, next, sky]) if (t) t.dispose(); for (const m of [march, history, composite, skyMat]) m.dispose(); },
+    /** Gives the memory back; render() starts again. */
+    release() { for (const t of [now, old, next, sky]) if (t) t.dispose(); now = old = next = was = null; skyH = -1e9; },
+    dispose() { api.release(); for (const m of [march, history, composite, skyMat]) m.dispose(); },
   };
   return api;
 }

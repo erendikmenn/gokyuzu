@@ -33,7 +33,7 @@ for (const d of never) for (const preset of ['high', 'ultra']) assert.equal(want
 
 // ---- the stage: order, and nothing left behind ----
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), log = [];
-let sort = null, on = true, split = false, below = false, target = null;
+let sort = null, on = true, below = false, target = null;
 const add = (root, name, renderOrder) => { let r = scene.getObjectByName(root); if (!r) { r = new THREE.Group(); r.name = root; scene.add(r); } const m = new THREE.Mesh(); m.name = name; m.renderOrder = renderOrder; r.add(m); return m; };
 const things = [add('F16_rig', 'glass', 5), add('F16_rig', 'hud', 0), add('smoke_trails', 'smoke', 8), add('airports', 'runway lights', 10), add('sf-sky-dome', 'stars', 0), add('landmarks', 'lamp', 10)];
 const renderer = {
@@ -42,16 +42,14 @@ const renderer = {
   render(s) { if (s === scene) log.push(sort ? [...things, mesh].filter((o) => o.visible).map((object, id) => ({ object, id, groupOrder: 0, renderOrder: object.renderOrder, z: 0.5 })).sort(sort).map((i) => i.object.name).join(', ') : 'plain'); },
 };
 const mesh = new THREE.Mesh(); mesh.name = 'CLOUDS';
-const stage = installCloudStage({ renderer, scene, camera, samples: 4, mesh, enabled: () => on, needsDepth: () => split, prepare: () => log.push('prepare'), below: () => below });
+const stage = installCloudStage({ renderer, scene, camera, mesh, enabled: () => on, prepare: () => log.push('prepare'), below: () => below });
 renderer.render(scene, camera);
 assert.deepEqual(log.splice(0), ['prepare', 'stars, runway lights, lamp, CLOUDS, hud, glass, smoke'], 'from above: the clouds lie over the lights of the ground');
 below = true; renderer.render(scene, camera);
 assert.deepEqual(log.splice(0), ['prepare', 'stars, CLOUDS, runway lights, lamp, hud, glass, smoke'], 'from below: the lights stand in front of the clouds');
-split = true; renderer.render(scene, camera);
-assert.ok(!log.splice(0).includes('prepare') && stage.split, 'with a mountain in the cloud the clouds wait for the depth');
 assert.ok(sort === null && target === null && !mesh.visible && renderer.shadowMap.autoUpdate && renderer.info.autoReset, 'the renderer is as it was');
 on = false; renderer.render(scene, camera);
 assert.deepEqual(log.splice(0), ['plain'], 'clouds off: the frame as it always was');
 on = true; renderer.render(scene, new THREE.PerspectiveCamera());
 assert.deepEqual(log.splice(0), ['plain'], 'another camera (thumbnails, warm-up): untouched');
-console.log('PASS cloud gate: desktops with a real card on high / ultra only; cloud stage: draw order, both ways, off = untouched');
+console.log('PASS cloud gate: desktops with a real card on high / ultra only; cloud stage: draw order, off = untouched');

@@ -290,6 +290,11 @@ export function createCloudVolume({ stage, field, sunDir }) {
       shadeStep(cam, budget > 1e6 ? SHADE.n : 32);
       return budget;
     },
+    /** Gives the memory back; update() starts again. */
+    release() {
+      for (const l of levels) { l.body.dispose(); l.light.dispose(); l.x = l.z = null; l.jobs.length = 0; show(l, 0, 0, 0, 0); }
+      for (const t of shades) t.dispose(); sums.dispose(); shadeAt = shadeGoal = null; shade.at.w = 0;
+    },
     dispose() { for (const l of levels) { l.body.dispose(); l.light.dispose(); } for (const t of shades) t.dispose(); shadeMat.dispose(); sums.dispose(); geo.dispose(); splat.dispose(); bodyMat.dispose(); lightMat.dispose(); },
   };
 }

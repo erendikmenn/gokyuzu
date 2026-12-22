@@ -52,7 +52,7 @@ export function createCloudNoise(stage) {
     name: 'cloud-noise', glslVersion: THREE.GLSL3, uniforms: { uSlice: { value: 0 }, uSeed: { value: 0 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
     vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: FRAGMENT,
   });
-  let done = 0;
+  let done = 0, used = false;
   /** The coarser copies: far away the march reads those, which is faster by half (neighbouring rays find their values side by side) and calmer. */
   const smaller = (texture) => {
     const { renderer } = stage, gl = renderer.getContext();
@@ -63,13 +63,16 @@ export function createCloudNoise(stage) {
     lobes: targets[0].texture, fine: targets[1].texture,
     step(n) {
       for (; n > 0 && done < SIZE * 2; n--, done++) {
+        used = true;
         material.uniforms.uSlice.value = done % SIZE;
         material.uniforms.uSeed.value = done < SIZE ? 11 : 977;
         stage.pass(material, targets[done < SIZE ? 0 : 1], done % SIZE);
         if ((done + 1) % SIZE === 0) smaller(targets[done < SIZE ? 0 : 1].texture);
       }
-      if (done >= SIZE * 2 && material.uniforms) material.dispose();
+      if (done >= SIZE * 2 && used) { material.dispose(); used = false; }
       return done < SIZE * 2;
     },
+    /** Gives the memory back; step() starts again. */
+    release() { for (const t of targets) t.dispose(); done = 0; },
   };
 }
