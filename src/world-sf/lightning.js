@@ -79,10 +79,11 @@ export function boltPath(e, groundAt, seed = 1) {
     const from = runs[0][Math.floor((0.12 + 0.62 * rnd()) * (runs[0].length - 1))], fall = (from.y - groundY) * (0.25 + 0.4 * rnd()), a = (rnd() - 0.5) * 2.2, b = (rnd() - 0.5) * 2.2;
     runs.push(line(from, { x: from.x + a * fall, y: from.y - fall, z: from.z + b * fall }, 0.45, 4, 0.45));
   }
-  // and some that crawl along under the cloud for kilometres: they leave the channel right below the base, and nothing of them climbs back into it
-  const out = Math.max(1, runs[0].findIndex((p) => p.y < e.base - 90)), under = (run) => run.map((p, j) => (j ? { ...p, y: Math.min(p.y, e.base - 90) } : p));
+  // and two that crawl along under the cloud for kilometres, one right below the base and one that leaves the channel lower and sinks (at one height they would look
+  // like a crossbar). Nothing of them climbs back into the cloud: what would is turned down again
+  const out = Math.max(1, runs[0].findIndex((p) => p.y < e.base - 90)), under = (run) => run.map((p, j) => (j ? { ...p, y: Math.min(p.y, 2 * (e.base - 90) - p.y) } : p));
   for (let k = 0, a = rnd() * 6.283; k < 2; k++, a += 2 + 2 * rnd()) {
-    const l = 1500 + 2600 * rnd(), start = runs[0][Math.min(out + k * 2, runs[0].length - 1)], arm = under(line(start, { x: start.x + Math.cos(a) * l, y: e.base - 200 - 350 * rnd(), z: start.z + Math.sin(a) * l }, 0.5, 5, 0.42, 0.3)), from = arm[10 + Math.floor(rnd() * 12)];
+    const l = 1500 + 2600 * rnd(), start = runs[0][Math.min(out + (k ? 4 + Math.floor(rnd() * 7) : 0), runs[0].length - 1)], arm = under(line(start, { x: start.x + Math.cos(a) * l, y: (k ? start.y : e.base) - 200 - 350 * rnd(), z: start.z + Math.sin(a) * l }, 0.5, 5, 0.42, 0.3)), from = arm[10 + Math.floor(rnd() * 12)];
     runs.push(arm, under(line(from, { x: from.x + Math.cos(a + 0.7) * l * 0.35, y: from.y - 60 - 260 * rnd(), z: from.z + Math.sin(a + 0.7) * l * 0.35 }, 0.5, 4, 0.25, 0.3)));
   }
   return runs;
