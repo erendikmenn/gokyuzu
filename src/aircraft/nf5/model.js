@@ -5,6 +5,8 @@
 // rudder's axis points UP, so a positive angle moves its trailing edge to the RIGHT.
 // The default paint is fictional and unmarked; display liveries come from the asset build's index (liveriesUrl).
 import * as THREE from 'three';
+import { bindArms } from '../cockpit-arms.js';
+import { batchParts, movingParts } from '../cockpit-parts.js';
 import { singlePassFlatGlass } from '../glass.js';
 import { stowedParts } from '../stowed.js';
 import { panel, standbyCompass } from './instruments.js';
@@ -96,6 +98,21 @@ function instrumentSurface(root) {
   mesh.position.set((panel.left + panel.width / 2) / 1000, h - 1.35 - 0.045, 4.966 - (h - 2) * Math.tan(tilt) + 0.06 - 8.4 + 0.006);
   root.add(mesh);
   return mesh;
+}
+
+// The controls the pilot moves, the forearms that follow and all of it in one draw per material. Kept per cockpit: the
+// stand-in rig hands its cockpit on to the full one.
+const cabins = new WeakMap();
+const CONTROLS = ['stick', 'throttle', 'pedal_L', 'pedal_R', 'gear'];
+function bindControls(root) {
+  const out = {};
+  for (const name of CONTROLS) {
+    const node = root.getObjectByName('cockpit_' + name);
+    out[name] = node ? { node, rest: node.quaternion.clone(), cur: 0 } : null;
+  }
+  out.arms = bindArms(root);
+  out.parts = batchParts(root, movingParts(root, CONTROLS.map((n) => 'cockpit_' + n)));
+  return out;
 }
 
 // control-surface travel, degrees (F-5A/E published limits, rounded)
@@ -406,11 +423,12 @@ export function createRig(gltfScene) {
   spot.target = spotTarget;
 
   // ---- state
-  const st = { t: 0, view: 'exterior', lef: 0 };
+  const st = { t: 0, dt: 0, view: 'exterior', lef: 0, gear: null, gearUp: false };
 
   function update(dt, v) {
     dt = Math.min(dt || 0, 0.1);
     st.t += dt;
+    st.dt = dt;
     const t = v.time ?? st.t;
     // --- flight controls
     const ail = clamp(v.aileron ?? 0, -1, 1);
@@ -444,6 +462,7 @@ export function createRig(gltfScene) {
     //     the nose doors follow the nose leg ('leg' sequence)
     const g = clamp(v.gear ?? 1, 0, 1);
     const retract = 1 - smooth(0.15, 0.85, g);
+    if (g !== st.gear) { st.gearUp = st.gear == null ? g < 0.5 : g < st.gear; st.gear = g; }     // which way the handle stands
     for (const a of legs) setRot(a, (a.data.retract_angle ?? 0) * retract);
     const doorOpen = smooth(0.0, 0.2, g) - smooth(0.8, 1.0, g);
     for (const a of doors) {
@@ -484,8 +503,26 @@ export function createRig(gltfScene) {
     if (lensMat) lensMat.emissiveIntensity = taxiOn || landOn ? 6 : 0;
     for (const m of navLensMats) m.emissiveIntensity = L.nav ? 3 : 0;
 
+    if (hands && st.view === 'cockpit') moveControls(v, ail, ele, rud);
+
     // shadows: glass must never cast (the host enables castShadow on every mesh after createRig)
     for (const m of glassMeshes) if (m.castShadow) m.castShadow = false;
+  }
+
+  // ---- what the pilot's hands and feet move (cockpit view only). Nose up brings the stick back; the pedals swing about
+  // their heels, the right one forward for a right turn; the gear handle rises a third of a circle
+  let hands = null;
+  const tmpE = new THREE.Euler();
+  function moveControls(v, ail, ele, rud) {
+    const h = hands;
+    if (h.stick) h.stick.node.quaternion.copy(h.stick.rest).multiply(tmpQ.setFromEuler(tmpE.set(0.20 * ele, 0, -0.17 * ail)));
+    const e = v.engines;
+    setRot(h.throttle, 0.30 - 0.60 * clamp(e?.[0]?.throttle ?? 0, 0, 1));
+    setRot(h.pedal_L, 0.16 * rud);
+    setRot(h.pedal_R, -0.16 * rud);
+    if (h.gear) setRot(h.gear, approach(h.gear.cur, st.gearUp ? -0.62 : 0, 3, st.dt));
+    h.arms?.();
+    h.parts?.update();
   }
 
   // ---- detailed cockpit (second GLB, root node 'interior', same frame as the exterior) + light stand-in
@@ -525,6 +562,13 @@ export function createRig(gltfScene) {
       // The panel overlay also stays out of the shadow passes after it gets its opaque cutout material.
       if (o === screens.screen_instruments || [].concat(o.material).some((m) => m?.transparent)) glassMeshes.push(o);
     });
+    hands = cabins.get(root);
+    if (!hands) cabins.set(root, hands = bindControls(root));
+    else {                                       // handed on in its loaded pose: a step aside, so that every forearm follows again
+      for (const n of CONTROLS) setRot(hands[n], 0.01);
+      hands.arms?.();
+    }
+    for (const m of hands.parts?.meshes ?? []) glassMeshes.push(m);      // (small and always inside: no shadow passes)
     cockpitReady = true;
     rig.cockpitReady = true;
     applyView();

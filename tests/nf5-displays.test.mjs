@@ -236,3 +236,55 @@ test('standby magnetic compass card turns with the heading (the baked "33 N 03" 
   assert.deepEqual(half.find(([t]) => t === 'E'), ['E', -5]);   // 10° right of E: the card moves 5 mm left
   assert.ok(labels(0).length > 0);
 });
+
+test('stick, throttles, pedals, gear handle and the pilot\'s arms follow the controls, in one draw per material', () => {
+  const interior = new THREE.Group(); interior.name = 'interior';
+  const metal = new THREE.MeshStandardMaterial({ name: 'ck_metal' }), crew = new THREE.MeshStandardMaterial({ name: 'crew' });
+  const node = (name, at, parent = interior) => {
+    const o = new THREE.Group(); o.name = name; o.position.set(...at); parent.add(o); return o;
+  };
+  const mesh = (name, mat, parent) => { const m = new THREE.Mesh(new THREE.BoxGeometry(.02, .02, .02), mat); m.name = name; parent.add(m); return m; };
+  const c = {
+    stick: node('cockpit_stick', [0, 0, -2.85]), throttle: node('cockpit_throttle', [-.3, .2, -2.86]),
+    left: node('cockpit_pedal_L', [-.157, -.09, -3.28]), right: node('cockpit_pedal_R', [.157, -.09, -3.28]),
+    gear: node('cockpit_gear', [-.296, .48, -3.24]),
+  };
+  for (const [k, n] of Object.entries(c)) mesh(k + '_metal', metal, n);
+  const wrist = node('wrist_R', [0, .4, .05], c.stick);
+  mesh('hand_R', crew, c.stick);
+  const sleeve = mesh('sleeve_R', crew, interior);
+  sleeve.position.set(.15, .44, -2.63);
+  const scene = new THREE.Group(); scene.add(interior);
+  const rig = createRig(new THREE.Group());
+  rig.attachCockpit(scene);
+  const batches = [];
+  interior.traverse((o) => { if (o.isBatchedMesh) batches.push(o); });
+  assert.deepEqual(batches.map((b) => b.name).sort(), ['moving_ck_metal', 'moving_crew']);
+  const pose = (v) => { for (let i = 0; i < 40; i++) rig.update(1 / 30, { gear: 1, engines: [{ throttle: 0 }], lights: {}, ...v }); interior.updateMatrixWorld(true); };
+  const tip = (n, y = .4) => n.localToWorld(new THREE.Vector3(0, y, 0));
+  const cuff = () => sleeve.localToWorld(new THREE.Vector3(0, 0, -reach));
+  const reach = wrist.getWorldPosition(new THREE.Vector3()).distanceTo(sleeve.getWorldPosition(new THREE.Vector3()));
+  // outside the cockpit view nothing in there moves
+  pose({ elevator: 1 });
+  assert.equal(c.stick.rotation.x, 0);
+  rig.setView('cockpit');
+  pose({});
+  const rest = { stick: tip(c.stick), throttle: tip(c.throttle), left: tip(c.left), right: tip(c.right), gear: c.gear.localToWorld(new THREE.Vector3(0, 0, .06)) };
+  pose({ elevator: 1, aileron: 1, rudder: 1, engines: [{ throttle: 1 }], gear: 0 });
+  assert.ok(tip(c.stick).z > rest.stick.z + .05, 'nose up: the stick comes back');
+  assert.ok(tip(c.stick).x > rest.stick.x + .05, 'right roll: the stick goes right');
+  assert.ok(tip(c.throttle).z < rest.throttle.z - .15, 'power: the throttles go forward');
+  assert.ok(tip(c.right).z < rest.right.z - .04 && tip(c.left).z > rest.left.z + .04, 'right rudder: the right pedal goes forward');
+  assert.ok(c.gear.localToWorld(new THREE.Vector3(0, 0, .06)).y > rest.gear.y + .03, 'gear up: the handle is up');
+  assert.ok(cuff().distanceTo(wrist.getWorldPosition(new THREE.Vector3())) < 1e-6, 'the sleeve ends at the cuff of the hand');
+  // the full model takes the cockpit over in its loaded pose: the same batches, and the sleeve follows again
+  sleeve.quaternion.identity(); sleeve.scale.setScalar(1);
+  const full = createRig(new THREE.Group());
+  full.attachCockpit(scene);
+  full.setView('cockpit');
+  full.update(1 / 30, { gear: 1, engines: [{ throttle: 0 }], lights: {}, elevator: 1, aileron: 1 });
+  interior.updateMatrixWorld(true);
+  assert.ok(cuff().distanceTo(wrist.getWorldPosition(new THREE.Vector3())) < 1e-6);
+  let n = 0; interior.traverse((o) => { if (o.isBatchedMesh) n++; });
+  assert.equal(n, 2);
+});

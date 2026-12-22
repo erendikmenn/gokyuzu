@@ -24,7 +24,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'common'))
-for m in ('exterior_detail', 'geom', 'bpyutil', 'pilot', 'airframe', 'skin', 'cockpit', 'render_nf5', 'lod'):
+for m in ('exterior_detail', 'geom', 'bpyutil', 'pilot', 'airframe', 'skin', 'cockpit', 'cockpit_crew', 'render_nf5', 'lod'):
     sys.modules.pop(m, None)
 
 import bpy  # noqa: E402
@@ -326,10 +326,15 @@ def cockpit(bake=False, export=True):
         CK.bake(ck)
         stamp.write_text(signature + '\n')
     CK.finalize(ck, path)
-    message = f'[nf5] cockpit {tris} tris'
+    parts = CK.split(ck, root)
+    import cockpit_crew
+    cockpit_crew.add(parts, root)
+    everything = [root, *glasses, *root.children_recursive]
+    crew = sum(U.tri_count(ob) for ob in everything if ob.type == 'MESH' and ob.data.materials[0].name == 'crew')
+    message = f'[nf5] cockpit {tris} tris and {crew} of the crew'
     if export:
         out = os.path.join(ASSETS, 'nf5_cockpit.glb')
-        util.export_glb(out, objects=[root, ck, *glasses], draco=True)
+        util.export_glb(out, objects=list(dict.fromkeys(everything)), draco=True)
         message += f' -> {out} {os.path.getsize(out) // 1024} KB'
     print(message)
     return root
