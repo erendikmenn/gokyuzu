@@ -254,21 +254,19 @@ function createPanorama(env) {
 export const HELMET = { width: 30, height: 28, above: 11.5, units: 50, strip: 160 };
 const HW = HELMET.width * HELMET.units, HH = HELMET.height * HELMET.units;
 const SILL = 900;                       // the glareshield's edge
-const glow = '#8dffa0', shade = '#0c2216b8';
+const glow = '#8dffa0';
 
 function createHelmet() {
   const q = new Quaternion(), e = new Euler(), v = new Vector3();
   const cx = HW / 2, cy = HELMET.above * HELMET.units, ppd = HELMET.units;
-  // Every line is drawn twice: a dark edge keeps the green readable against bright cloud.
-  const twice = (g, width, draw) => { for (const [color, w] of [[shade, width * 2.4], [glow, width]]) { stroke(g, color, w); draw(); } };
+  // (the shadow that keeps the green readable against bright cloud is a second surface: src/aircraft/f35/helmet.js)
+  const trace = (g, width, draw) => { stroke(g, glow, width); draw(); };
   const label = (g, s, x, y, size, align = 'center', color = glow) => {
-    g.font = font(size); g.textAlign = align;
-    stroke(g, shade, size * .13); g.strokeText(String(s), x, y);
     text(g, String(s), x, y, color, align, font(size));
   };
   const boxed = (g, s, x, y, w, size) => {
     fill(g, x - w / 2, y - size * .62, w, size * 1.24, '#0a261852');
-    twice(g, 5, () => g.strokeRect(x - w / 2, y - size * .62, w, size * 1.24));
+    trace(g, 5, () => g.strokeRect(x - w / 2, y - size * .62, w, size * 1.24));
     label(g, s, x, y + size * .36, size);
   };
   return (g, s, ctx) => {
@@ -289,7 +287,7 @@ function createHelmet() {
     g.beginPath(); g.rect(372, 244, HW - 744, SILL - 244); g.clip();
     g.translate(cx, cy); g.rotate(-r); g.translate(slide, s.pitch * ppd);
     const near = Math.round(s.pitch / 5);
-    twice(g, 5, () => {
+    trace(g, 5, () => {
       for (let i = near - 4; i <= near + 4; i++) {
         const d = i * 5, y = -d * ppd, gap = 74, end = 196;
         if (!d || Math.abs(d) > 90) continue;
@@ -303,11 +301,11 @@ function createHelmet() {
     g.save();
     g.beginPath(); g.rect(372, 244, HW - 744, HH - 244); g.clip();
     g.translate(cx, cy); g.rotate(-r); g.translate(slide, s.pitch * ppd);
-    twice(g, 5, () => { line(g, -372, 0, -74, 0); line(g, 74, 0, 372, 0); });
+    trace(g, 5, () => { line(g, -372, 0, -74, 0); line(g, 74, 0, 372, 0); });
     g.restore();
     const landing = s.gearHandleDown && !s.onGround, ils = landing ? ilsFor(ctx.nav, s) : null;
     // Nose and flight path. A marker held at the edge of the picture is crossed out.
-    twice(g, 5, () => {
+    trace(g, 5, () => {
       poly(g, [cx - 40, cy, cx - 20, cy, cx - 10, cy + 14, cx, cy, cx + 10, cy + 14, cx + 20, cy, cx + 40, cy], false); g.stroke();
       circle(g, fx, fy, 19); g.stroke();
       line(g, fx - 19, fy, fx - 52, fy); line(g, fx + 19, fy, fx + 52, fy); line(g, fx, fy - 19, fx, fy - 40);
@@ -326,7 +324,7 @@ function createHelmet() {
     // Heading.
     g.save(); g.beginPath(); g.rect(cx - 330, 78, 660, 160); g.clip();
     const mid = Math.round(s.hdg / 5) * 5;
-    twice(g, 5, () => { for (let a = mid - 20; a <= mid + 20; a += 5) { const x = cx + (a - s.hdg) * 17; if (Math.abs(x - cx) > 86) line(g, x, 224, x, a % 10 ? 210 : 200); } });
+    trace(g, 5, () => { for (let a = mid - 20; a <= mid + 20; a += 5) { const x = cx + (a - s.hdg) * 17; if (Math.abs(x - cx) > 86) line(g, x, 224, x, a % 10 ? 210 : 200); } });
     for (let a = mid - 20; a <= mid + 20; a += 5) { const x = cx + (a - s.hdg) * 17; if (!(a % 10) && Math.abs(x - cx) > 112 && Math.abs(x - cx) < 296) label(g, pad(wrap360(a) / 10, 2), x, 186, 54); }
     g.restore();
     boxed(g, pad(Math.round(s.hdg) % 360, 3), cx, 178, 150, 72);
@@ -344,14 +342,15 @@ function createHelmet() {
     if (alarm) label(g, alarm, cx, 340, 80, 'center', '#ffd27a');
     // The line for a turned head: speed, heading, height and a small horizon.
     const by = HH + HELMET.strip / 2 + 4;
+    fill(g, 190, HH + 12, HW - 380, HELMET.strip - 20, '#0a2618a0');
     boxed(g, Math.round(s.ias), 330, by, 196, 82);
     boxed(g, Math.round(s.alt), HW - 330, by, 250, Math.abs(s.alt) >= 9999.5 ? 74 : 82);
     label(g, pad(Math.round(s.hdg) % 360, 3), cx - 178, by + 26, 70);
     label(g, s.g.toFixed(1) + ' G', cx + 190, by + 22, 58);
     g.save(); g.translate(cx, by); g.rotate(-r);
-    twice(g, 5, () => { line(g, -70, 0, -24, 0); line(g, 24, 0, 70, 0); line(g, 0, -16, 0, -34); });
+    trace(g, 5, () => { line(g, -70, 0, -24, 0); line(g, 24, 0, 70, 0); line(g, 0, -16, 0, -34); });
     g.restore();
-    twice(g, 5, () => { circle(g, cx, by, 12); g.stroke(); });
+    trace(g, 5, () => { circle(g, cx, by, 12); g.stroke(); });
     g.lineCap = 'butt';
   };
 }
@@ -360,5 +359,5 @@ export const F35 = {
   // (15 a second, as on phones: what the pilot flies by is in the helmet, at the full rate)
   'f35.panorama': { vw: VW, vh: VH, size: 1250, hz: 15, create: createPanorama },
   // (fovDeg set: conformal by construction, nothing to measure on a glass)
-  'f35.hud': { vw: HW, vh: HH + HELMET.strip, size: 896, transparent: true, blending: NormalBlending, fovDeg: HELMET.height, create: createHelmet },
+  'f35.hud': { vw: HW, vh: HH + HELMET.strip, size: 640, transparent: true, blending: NormalBlending, fovDeg: HELMET.height, create: createHelmet },
 };

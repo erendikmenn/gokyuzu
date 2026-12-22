@@ -8,6 +8,7 @@ const WIDTH = 30, HEIGHT = 28, ABOVE = 11.5, UNITS = 50, STRIP = 160;
 const REACH = 1.24;                    // metres: beyond the glareshield, inside the windscreen
 const LINE = { width: 23, up: 13.5 };  // degrees in the head's own frame
 const DEG = Math.PI / 180;
+const SHIFT = new THREE.Matrix4().makeTranslation(.0014, -.0014, 0);
 
 /** A patch of a sphere about the eye: `v` runs from the top, and the canvas is linear in degrees. */
 function patch(width, top, height, v0, v1, nu, nv) {
@@ -25,7 +26,7 @@ function patch(width, top, height, v0, v1, nu, nv) {
   return geo;
 }
 
-/** Adds the helmet's two surfaces to the cockpit. The app binds the live canvas to `screen_helmet`. A cockpit keeps its
+/** Adds the helmet's surfaces to the cockpit. The app binds the live canvas to `screen_helmet`. A cockpit keeps its
  *  helmet when it moves from the stand-in to the full aircraft. */
 export const addHelmet = cabin => cabin.userData.helmet ??= build(cabin);
 
@@ -35,13 +36,16 @@ function build(cabin) {
   const ahead = new THREE.Mesh(patch(WIDTH, ABOVE, HEIGHT, 0, part, 10, 6), blank);
   const tall = LINE.width * STRIP / (WIDTH * UNITS);
   const aside = new THREE.Mesh(patch(LINE.width, LINE.up + tall / 2, tall, part, 1, 8, 1), blank);
+  // The same picture in black, a hair to the side: a shadow that costs no drawing on the canvas.
+  const under = new THREE.Mesh(ahead.geometry, blank);
   ahead.name = 'screen_helmet';
+  under.name = 'helmet_shadow';
   aside.name = 'helmet_line';
-  aside.visible = false;
+  aside.visible = under.visible = false;
   const nose = new THREE.Vector3(), sight = new THREE.Vector3(), up = new THREE.Vector3(), side = new THREE.Vector3();
-  for (const mesh of [ahead, aside]) {
+  for (const mesh of [under, ahead, aside]) {
     mesh.frustumCulled = false;
-    mesh.renderOrder = 6;
+    mesh.renderOrder = mesh === under ? 5 : 6;
     mesh.castShadow = mesh.receiveShadow = false;
     cabin.add(mesh);
   }
@@ -56,6 +60,9 @@ function build(cabin) {
     const inside = low > (turn < 50 ? 14 : 30);
     aside.visible = !!ahead.material.map && !inside && away > (aside.visible ? 27 : 31);
   };
+  under.onBeforeRender = (renderer, scene, camera) => {
+    under.matrixWorld.copy(cabin.matrixWorld).copyPosition(camera.matrixWorld).multiply(SHIFT);
+  };
   aside.onBeforeRender = (renderer, scene, camera) => { aside.matrixWorld.copy(camera.matrixWorld); };
   let source = blank;
   return {
@@ -66,6 +73,10 @@ function build(cabin) {
       source.depthTest = false;          // on the approach the runway and its marker lie behind the panel
       aside.material = source.clone();
       aside.material.depthTest = false;
+      under.material = source.clone();
+      under.material.color.set('#04120a');
+      under.material.opacity = .85;
+      under.visible = !!source.map;
     },
     dim(night) {
       if (!source.map) return;

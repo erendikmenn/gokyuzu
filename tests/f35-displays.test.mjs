@@ -78,7 +78,7 @@ assert.ok(!aside.visible, 'no picture bound yet');
 ahead.material = new MeshBasicMaterial({ map: new Texture(), transparent: true });
 helmet.follow();
 assert.ok(aside.material.map === ahead.material.map && aside.material.depthTest === false && ahead.material.depthTest === false, 'nothing in the cockpit covers the helmet');
-assert.ok(addHelmet(cabin) === helmet && cabin.children.length === 2, 'a cockpit has one helmet');
+assert.ok(addHelmet(cabin) === helmet && cabin.children.length === 3, 'a cockpit has one helmet');
 const seen = [];
 for (const [yaw, pitch] of [[0, 0], [20, 0], [60, 0], [-120, 5], [0, -30], [30, -45], [90, -20], [90, -40], [180, 0]]) { look(yaw, pitch); seen.push(aside.visible); }
 assert.deepEqual(seen, [false, false, true, true, false, false, true, false, true]);
@@ -95,6 +95,8 @@ for (let i = 0; i < position.count; i++) {
   if (Math.hypot(az, el) < best[0]) best = [Math.hypot(az, el), p];
 }
 assert.ok(best[1].applyMatrix4(ahead.matrixWorld).distanceTo(camera.position) < 1.25);
+const shadow = cabin.getObjectByName('helmet_shadow');
+assert.ok(shadow.visible && shadow.material.map === ahead.material.map && shadow.renderOrder < ahead.renderOrder);
 helmet.dim(1);
 assert.ok(ahead.material.color.r < 1 && aside.material.color.r === ahead.material.color.r);
 console.log('PASS F-35A panoramic display pages, helmet symbols, conformal picture and head line');
