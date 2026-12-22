@@ -21,7 +21,7 @@ import sys
 from shapely.geometry import Polygon, Point, MultiPolygon, LineString
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
-from shapely import affinity
+from shapely import affinity, maximum_inscribed_circle
 from shapely.strtree import STRtree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -52,7 +52,7 @@ def table():
     T('embarcadero_4', "Four Embarcadero Center", -2007.7, -19551.6, 174, 'piers_light', (0.62, 0.55, 0.49)),
     T('embarcadero_1', "One Embarcadero Center", -2307.8, -19465.1, 173, 'piers_light', (0.62, 0.55, 0.49)),
     T('44_montgomery', "44 Montgomery Street", -2495.6, -18934.5, 172, 'piers_light', (0.9, 0.91, 0.93)),
-    T('spear_tower', "Spear Tower", -1858.3, -19328.4, 172, 'grid_precast', (0.8, 0.73, 0.62)),
+    T('spear_tower', "One Market Plaza (Spear Tower, Steuart Tower)", -1858.3, -19328.4, 172, 'grid_precast', (0.8, 0.73, 0.62)),
     T('one_sansome', "One Sansome Street", -2449.5, -19006.2, 168, 'grid_precast', (0.93, 0.94, 0.93)),
     T('the_harrison', "The Harrison", -1635.2, -18566.1, 165, 'glass_res', (1, 1, 1), only=True),
     T('one_front', "One Front Street", -2243.6, -19157.6, 164, 'ribbon_light', (0.93, 0.93, 0.92)),
@@ -107,7 +107,6 @@ def table():
     T('222_second', "222 Second Street", -2183.2, -18558.1, 113, 'glass_sky', (0.66, 0.76, 0.86)),
     T('hilton_financial', "San Francisco Hilton Hotel Financial District", -2749.4, -19531.6, 111, 'ribbon_light', (0.7, 0.66, 0.6)),
     T('199_fremont', "199 Fremont Street", -1885.3, -18962.5, 111, 'grid_precast', (0.86, 0.86, 0.86), top='steps1'),
-    T('steuart_tower', "Steuart Tower", -1796.0, -19330.5, 111, 'grid_precast', (0.8, 0.73, 0.62)),
     T('88_kearny', "88 Kearny Street", -2631.5, -18812.8, 111, 'grid_precast', (0.95, 0.9, 0.8)),
     T('180_montgomery', "180 Montgomery Street", -2518.3, -19045.1, 110, 'ribbon_light', (0.66, 0.62, 0.56)),
     T('425_california', "425 California Street", -2459.4, -19272.8, 109, 'piers_light', (0.8, 0.7, 0.52)),
@@ -291,6 +290,8 @@ def crown(w, main, z1, t):
     small = min(box_axes(main)[3:]) * 2
     if top in ('steps', 'steps1', 'steps4', 'deco'):
         lv = {'steps': ((.84, 0), (.92, .10), (1, .20)), 'steps4': ((.70, 0), (.79, .07), (.87, .14), (.94, .21), (1, .28)), 'steps1': ((.92, 0), (1, .13)), 'deco': ((.80, 0), (.90, .11), (1, .24))}[top]
+        if main.buffer(-lv[-1][1] * small).area < 40:            # an L (140 New Montgomery): set back by its widest wing
+            small = 2 * maximum_inscribed_circle(main).length
         w.parts.remove(b)
         z = b['z0']
         for f, k in lv:
@@ -359,18 +360,13 @@ def crown(w, main, z1, t):
     elif top == 'marriott':    # the "jukebox": glass fans stepping up to a half-round crown
         c, u, v, a, bb = box_axes(main)
         b['z1'] = h - 13
-        for s in (-1, 0, 1):
-            m = (c[0] + u[0] * s * a * .55, c[1] + u[1] * s * a * .55)
-            w.beam((m[0] - v[0] * 3, m[1] - v[1] * 3, h - 13), (m[0] + v[0] * 3, m[1] + v[1] * 3, h - 13), 0.5)
-            r = 13 if s == 0 else 8.5
-            prev = None
-            for q in range(9):
-                an = math.pi * q / 8
-                pt = (m[0] + u[0] * r * math.cos(an), m[1] + u[1] * r * math.cos(an), h - 13 + r * math.sin(an))
-                if prev:
-                    w.beam(prev, pt, 1.3, 'glass_sky', (.8, .9, .95))
-                    w.beam((m[0], m[1], h - 13), pt, .7, 'glass_sky', (.8, .9, .95))
-                prev = pt
+        for s, r in ((-1, 8.5), (0, 13), (1, 8.5)):
+            m = (c[0] + u[0] * s * a * .58, c[1] + u[1] * s * a * .58)
+            n = 6
+            for q in range(n):     # a half-round glass vault in slices
+                e, d = r * math.sqrt(1 - ((q + .5) / n) ** 2), bb * .8
+                w.add(Polygon([(m[0] + u[0] * i * e + v[0] * k * d, m[1] + u[1] * i * e + v[1] * k * d) for i, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))]),
+                      h - 13 + r * q / n, h - 13 + r * (q + 1) / n, 'glass_sky', (.8, .9, .95))
         return
     if main.area > 350:        # lift machinery and cooling plant behind a screen
         k = main.buffer(-.24 * small)
@@ -408,6 +404,8 @@ def build_tower(t, osm, boxes):
             if q:
                 ps.append([max(q, key=lambda a: a.area), 0, t['h']])
         for g, lo, z1 in ps:
+            if g.area < 6 and z1 > t['h'] * .9:    # a needle: add() leaves out what is that thin
+                w.beam((g.centroid.x, g.centroid.y, max(lo, t['h'] * .7)), (g.centroid.x, g.centroid.y, z1), round(max(.8, math.sqrt(g.area)), 1), tint=(.8, .8, .8))
             w.add(g, lo, z1, **({} if z1 > 30 else dict(style='office_concrete')))
         tall = [p for p in ps if p[2] > t['h'] * .97]
         if not tall:

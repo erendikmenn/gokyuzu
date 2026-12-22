@@ -53,3 +53,14 @@ test('far blocks: only the triangles inside the outline and at its height go', (
   const P = [0, 0, 0, 10, 0, 0, 0, 100, 0, /* neighbour, same wall, lower */ 0, 0, 0, 10, 0, 0, 0, 20, 0, /* same height, outside */ 40, 0, 0, 50, 0, 0, 40, 100, 0];
   assert.deepEqual(trisWithin({ P, I: [0, 1, 2, 3, 4, 5, 6, 7, 8] }, [box(-5, -5, 15, 5)], 90, 110), [0]);
 });
+
+test('every named tower reaches its published height, and none stands twice', () => {
+  const { towers } = JSON.parse(fs.readFileSync(new URL('../tools/geo/city_towers_sf.json', import.meta.url), 'utf8')), at = new Set();
+  for (const t of towers) {
+    const top = Math.max(...t.parts.map((p) => p.z1), ...(t.beams || []).flatMap((b) => [b.a[2], b.b[2]]));
+    assert.ok(top > t.h - 1 && top < t.h + 6, `${t.id}: ${top} m for ${t.h} m`);   // (a plant room stands up to 5 m above the roof)
+    const k = `${Math.round(t.x)},${Math.round(t.z)}`;
+    assert.ok(!at.has(k), `${t.id} on another tower`);
+    at.add(k);
+  }
+});
