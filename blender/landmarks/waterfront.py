@@ -791,7 +791,7 @@ def jobs():
     if 'piers' in W:
         J['sf_piers'] = lambda: export_landmark('sf_piers', 'Embarcadero İskeleleri', piers((-2600, -19000)), (-2600, -19000), 0.0, [(0, 0)], dists=(900, 4000), extra={'base': 'absolute'})
     J['sf_ships'] = lambda: export_landmark('sf_ships', 'San Francisco Rıhtım Gemileri', fleet('sf_ships', 'Gemi', (-3000, -20600), san_francisco()), (-3000, -20600), 0.0, [(0, 0)], dists=(1500, 6000), extra={'base': 'absolute'})
-    J['oakland_ships'] = lambda: export_landmark('oakland_ships', 'Oakland Limanı Gemileri', fleet('oakland_ships', 'Gemi', (4800, -20500), oakland()), (4800, -20500), 0.0, [(0, 0)], dists=(1500, 7000), extra={'base': 'absolute'})
+    J['oakland_ships'] = lambda: export_landmark('oakland_ships', 'Oakland Limanı Gemileri', fleet('oakland_ships', 'Gemi', (4800, -20500), oakland()), (4800, -20500), 0.0, [(0, 0)], dists=(900, 5000), extra={'base': 'absolute'})
     J['alameda_ships'] = lambda: export_landmark('alameda_ships', 'USS Hornet', fleet('alameda_ships', 'USS Hornet', (6200, -17250), alameda()), (6200, -17250), 0.0, [(0, 0)], dists=(1800, 7000), extra={'base': 'absolute'})
     J['hunters_crane'] = lambda: export_landmark('hunters_crane', 'Hunters Point Vinci', hunters_crane, CRANE_AT, CRANE_H, [(x, s * 51.1) for x in (-22, 22) for s in (-1, 1)], dists=(1500, 6000), extra={'base': 'terrain', 'minY': 1.0})
     return J

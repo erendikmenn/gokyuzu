@@ -160,7 +160,7 @@ def jobs():
     for k, decks in enumerate(districts()):
         X, Z = [q[0] for d in decks for q in d['p']], [q[1] for d in decks for q in d['p']]
         o, lid = (round((min(X) + max(X)) / 2), round((min(Z) + max(Z)) / 2)), f'fw_{k + 1:02d}'
-        J[lid] = lambda lid=lid, decks=decks, o=o: export_landmark(lid, 'Otoyol', district(lid, decks, o), o, 0.0, [(0, 0)], dists=(1100, 4500), extra={'base': 'absolute'})
+        J[lid] = lambda lid=lid, decks=decks, o=o: export_landmark(lid, 'Otoyol', district(lid, decks, o), o, 0.0, [(0, 0)], dists=(800, 3500), extra={'base': 'absolute'})
     return J
 
 

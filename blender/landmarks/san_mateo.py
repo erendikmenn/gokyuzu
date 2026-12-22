@@ -344,7 +344,7 @@ def jobs():
     f = {'smb_high': highrise('smb_high', o['smb_high']),
          'smb_mid': trestle('smb_mid', o['smb_mid'], S1, half, [t for t in T if t[0] < cut]),
          'smb_east': trestle('smb_east', o['smb_east'], half, END, [t for t in T if t[0] >= cut])}
-    return {k: (lambda k=k: export_landmark(k, NAME, f[k], o[k], 0.0, [(0, 0)], dists=(1500, 6000) if k == 'smb_high' else (1000, 4500), extra={'base': 'absolute'})) for k in f}
+    return {k: (lambda k=k: export_landmark(k, NAME, f[k], o[k], 0.0, [(0, 0)], dists=(1200, 5000) if k == 'smb_high' else (800, 3500), extra={'base': 'absolute'})) for k in f}
 
 
 if __name__ == '__main__':
