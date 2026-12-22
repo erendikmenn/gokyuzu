@@ -259,7 +259,12 @@ export function buildFloodPools(meta, ctx) {
   depthBias(mat, 6);
   mat.name = 'apt-floodpool';
   const im = new THREE.InstancedMesh(geo, mat, floods.length);
-  floods.forEach(([x, z], i) => im.setMatrixAt(i, _m.makeTranslation(x, ctx.terrain.getHeight(x + ox, z + oz) + 0.12, z)));
+  // each pool leans with the ground: a level one is cut off along a straight line where the apron slopes
+  floods.forEach(([x, z], i) => {
+    const at = (dx, dz) => ctx.terrain.getHeight(x + ox + dx, z + oz + dz), r = R / 2;
+    const [e, w, s, n] = [at(r, 0), at(-r, 0), at(0, r), at(0, -r)];
+    im.setMatrixAt(i, _m.set(1, 0, 0, x, (e - w) / R, 1, (s - n) / R, Math.max(at(0, 0), (e + w + s + n) / 4) + 0.12, 0, 0, 1, z, 0, 0, 0, 1));
+  });
   im.computeBoundingSphere();
   im.position.set(ox, 0, oz);
   im.renderOrder = 5;
