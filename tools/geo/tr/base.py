@@ -31,7 +31,7 @@ from common import CACHE, CRS, E0, N0, ROOT, X0, Z0, geographic, local
 
 STEP = 64
 BLOCK = 1024                         # samples per block edge (65,536 m)
-COLS, ROWS = 28, 19                  # x to 1,509,376, z to 909,312
+COLS, ROWS = 31, 20                  # x to 1,705,984, z to 974,848: as far as there are level 5 tiles
 W, H = COLS*BLOCK, ROWS*BLOCK
 MINLAKE = 60000                      # m²: smaller waters stay in the photograph
 RIVERS = {'river', 'canal', 'stream', 'ditch', 'drain', 'rapids', 'lock', 'moat', 'fish_pass', 'stream_pool', 'wastewater',

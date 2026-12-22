@@ -68,18 +68,19 @@ python tools/geo/tr/tiles.py index pins           # after the pictures: a pictur
 node tests/tr-terrain.test.mjs
 ```
 
-`cover.py` decides which tiles exist: 64 m vertices everywhere, 32 m on the steepest ranges, 8 m (4 m for a few) around airfields and towns; photography of 8 m a texel inside the border and 32 m around it (the composite itself has 10 m). A lake or reservoir is flat at its own level; one younger than the elevation model is filled to the ground along its mapped shore. Whatever was published at level 9 and finer (Ankara, İzmir, Menderes) and İstanbul's own tree stay byte for byte, except where a new field is graded.
+`cover.py` decides which tiles exist: 64 m vertices everywhere, 32 m on the steepest ranges, 8 m (4 m for a few) around airfields and towns; photography of 8 m a texel inside the border and 32 m around it (the composite itself has 10 m). A lake or reservoir is flat at its own level; one younger than the elevation model is filled to the ground along its mapped shore. A tile is packed alone, so neighbours differ along their border; within 6 km of a runway they are packed less tightly (`photos.py near`). İstanbul's own pictures are of another year and season: over one ring of 33 km the photographs around its square turn into their colours (`blend.py`). Whatever was published at level 9 and finer (Ankara, İzmir, Menderes) and İstanbul's own tree stay byte for byte, except where a new field is graded.
 
 A new or corrected field needs only its surroundings again:
 
 ```sh
 python tools/geo/tr/cells.py build --near LTBL,LTFC
 python tools/geo/tr/tiles.py heights --near LTBL,LTFC
+python tools/geo/tr/photos.py near                # (reads about 6 GB)
 python tools/geo/tr/tiles.py index pins
 node tools/geo/tr/starts.mjs airports.csv         # start points, approach ends, sights: src/maps/tr-starts.js
 ```
 
-`pads.py` grades aprons and taxiways from `data/tr/airfield_pads.json`. `python tools/geo/tr/test_rasters.py` and `tests/tr-terrain.test.mjs` check runways, summits, lakes and coasts.
+`pads.py` grades aprons and taxiways from `data/tr/airfield_pads.json`. The ways in are cleared of what the surface model puts on the ground (woods, roofs: up to 40 m from 1.3 km on); a real hill stays, `starts.mjs` marks the runway end behind it and the planner lands on the other one. `python tools/geo/tr/test_rasters.py` and `tests/tr-terrain.test.mjs` check runways, summits, lakes and coasts.
 
 ## Light
 

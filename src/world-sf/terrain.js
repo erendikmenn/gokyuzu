@@ -959,9 +959,9 @@ export async function createTerrain(ctx) {
     },
     update(dt, camera) {
       if (ground && ctx.playable !== false) ground(camera.position, localActive);
+      if (ctx.playable !== false) { if (!lateStarted) lateTextures(); pinTick(dt, camera); }   // after the first playable frame (world index.js)
       if (depthInsets.length > 1) nearShore(camera.position.x, camera.position.z);
       if (nightRings) nightRings.update(camera.position.x, camera.position.z);
-      if (ctx.playable !== false) { if (!lateStarted) lateTextures(); pinTick(dt, camera); }   // after the first playable frame (world index.js)
       lastExternal = performance.now();
       step(camera, false, dt);
     },

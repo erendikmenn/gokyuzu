@@ -56,12 +56,21 @@ const TIGHT = { LTFB: 20, LTFA: 45 };   // Selçuk Efes in its narrow valley, Ka
 
 const env = { groundAt: ground, bounds: JSON.parse(readFileSync(read('data/tr/region.json'))).local };
 const only = process.argv[2]?.split('-')   /* LTFM-LTCT, TR-AIR-CILO-LTBI */, fields = runways.airports.filter(a => a.center), bad = [];
+const landed = new Set();
 let count = 0, laps = 0, slowest = 0, planned = 0;
 function check(name, start, b, category, free0, tight) {
   const t0 = performance.now(), base = fields.find(f => f.icao === start.airport)?.elevation || 0;
   const plan = planFlight({ tree, runways, start, to: { airport: b.icao }, category, ground: base, env });
   slowest = Math.max(slowest, performance.now() - t0); planned++;
   if (!plan) { bad.push([name, 'no plan']); return; }
+  const rw = plan.runway;
+  if (!landed.has(rw.name)) {                                 // no hill in the last kilometres down to a runway the planner chooses
+    landed.add(rw.name);
+    for (let d = 1200; d <= 7000; d += 200) {
+      const free = rw.elevation + (d + 300) * rw.gsTan - ground(rw.x - rw.dx * d, rw.z - rw.dz * d);
+      if (free < 10) { bad.push([rw.name, Math.round(free), `on the way down, ${d} m before the runway`]); break; }
+    }
+  }
   if (plan.points.length > 12) laps++;
   const route = createRoute();
   route.setPosition(start.x, start.z, start.heading);
@@ -102,7 +111,7 @@ for (const [k, start] of buildSpawns(runways).filter(s => s.airborne && !s.final
   if (only || mine()) for (const category of CLASSES) check(`${start.id}-${b.icao} ${category}`, start, b, category, 0, TIGHT[b.icao] ?? 50);
   count++;
 }
-console.log(`${bad.length} faults in ${planned} plans (${onGround} from ${pairs} pairs of fields, ${planned - onGround} from the air${process.env.ALL || only ? '' : '; a fifth, PART=0…4 or ALL=1 for the rest'}); ${laps} with a racetrack; slowest plan ${slowest.toFixed(1)} ms`);
+console.log(`${bad.length} faults in ${planned} plans to ${landed.size} runway ends (${onGround} from ${pairs} pairs of fields, ${planned - onGround} from the air${process.env.ALL || only ? '' : '; a fifth, PART=0…4 or ALL=1 for the rest'}); ${laps} with a racetrack; slowest plan ${slowest.toFixed(1)} ms`);
 if (process.env.TR_ROUTES_OUT) writeFileSync(process.env.TR_ROUTES_OUT, bad.map(b => b.join(' | ')).join('\n') + '\n');
 assert.equal(bad.length, 0, bad.slice(0, 8).map(b => b.join(' ')).join('\n'));
 console.log('PASS the planned routes clear the ground, from the runways and from the air');

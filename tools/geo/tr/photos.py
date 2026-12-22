@@ -1,15 +1,20 @@
 """Photography of the whole country: 8 m a texel inside the border, 32 m around it, from the Sentinel-2 composite of 2021.
 
   python tools/geo/tr/photos.py native [--west 25 --east 45]     levels 5..8 (needs base.py's water; streams about 60 GB)
+  python tools/geo/tr/photos.py near                             only the sharp tiles around the airfields (some 6 GB)
   python tools/geo/tr/photos.py top                              levels -1..4 out of level 5
   python tools/geo/tr/photos.py keep                             published tiles of the same picture back in place
 
 The composite is stored a degree a file (260-660 MB). The blocks are baked from west to east, a file is fetched when the
 first block needs it and removed after the last one, so no more than some twenty of them are on the disk. A block that
 is done has its level 5 tile; the bake can be stopped and started again.
+
+Every tile is packed alone, so tightly packed neighbours differ along their border: seen from a low circuit. Around the
+airfields the tiles are packed less tightly. Around İstanbul's square the colours run into those of its own pictures (blend.py).
 """
 import argparse
 from collections import defaultdict
+from functools import lru_cache
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, FIRST_COMPLETED, wait
 import io
 import json
@@ -31,6 +36,7 @@ from shapely import box
 
 from common import CACHE, CRS, E0, IST, N0, OUT, X0, Z0, bounds, geographic, tile_size
 from base import masks
+import blend
 import cover
 from download import HEADERS
 from rasters import INSETS, colour_lut, grade_colour
@@ -39,6 +45,7 @@ PICTURES = OUT/'terrain/img'
 NATIVE = CACHE/'native'
 SIDE = 4096                            # texels of a level 5 block at 8 m
 QUALITY = {8: 68, 7: 64, 6: 62, 5: 62}
+SHARP, AROUND = 90, 6000               # quality of the level 8 tiles within so many metres of a runway
 URL = 'https://esa-worldcover-s2.s3.eu-central-1.amazonaws.com/rgbnir/2021/N{0:02}/ESA_WorldCover_10m_2021_v200_N{0:02}E{1:03}_S2RGBNIR.tif'
 
 
@@ -99,11 +106,25 @@ class Shelf:
 
 
 # ---- blocks ----------------------------------------------------------------------------------------------------------------
-def source_cells(i, j, pad=400):
-    x, z, s = bounds(5, i, j)
-    p = [geographic(x-pad+u*(s+2*pad), z-pad+v*(s+2*pad)) for u in (0, .25, .5, .75, 1) for v in (0, .25, .5, .75, 1)]
+def source_cells(x, z, w, h, pad=400):
+    p = [geographic(x-pad+u*(w+2*pad), z-pad+v*(h+2*pad)) for u in (0, .25, .5, .75, 1) for v in (0, .25, .5, .75, 1)]
     lon, lat = zip(*p)
     return [(a, b) for a in range(math.floor(min(lat)), math.floor(max(lat))+1) for b in range(math.floor(min(lon)), math.floor(max(lon))+1)]
+
+
+def block_cells(i, j):
+    x, z, s = bounds(5, i, j)
+    return source_cells(x, z, s, s)
+
+
+@lru_cache(1)
+def sharp():
+    """Level 8 tiles around the airfields."""
+    out, side = set(), tile_size(8)
+    for f in cover.fields():
+        a, b, c, d = cover.runway_area(f, AROUND).bounds
+        out |= {(i, j) for i in range(int((a-X0)//side), int((c-X0)//side)+1) for j in range(int((b-Z0)//side), int((d-Z0)//side)+1)}
+    return out
 
 
 def frozen(level, i, j):
@@ -112,14 +133,13 @@ def frozen(level, i, j):
     return level >= 7 and any(g.contains(x, z, s) for g in INSETS)
 
 
-def read_block(i, j, n, folder):
-    x, z, s = bounds(5, i, j)
-    step = s/n
+def read_area(x, z, w, h, step, folder):
+    """Raw bands of w x h texels; folder: where the files lie, None for parts of the published ones."""
     dst = Affine(step, 0, x+E0, 0, -step, N0-z)
-    out = np.zeros((4, n, n), 'uint16')
-    for lat, lon in source_cells(i, j):
-        f = folder/f'{lat}_{lon}.tif'
-        if not f.exists():
+    out = np.zeros((4, h, w), 'uint16')
+    for lat, lon in source_cells(x, z, w*step, h*step):
+        f = folder/f'{lat}_{lon}.tif' if folder else '/vsicurl/'+URL.format(lat, lon)
+        if folder and not f.exists() or not folder and not published_cell(lat, lon):
             continue
         with rasterio.open(f) as src:
             d = np.zeros_like(out)
@@ -128,6 +148,14 @@ def read_block(i, j, n, folder):
         hit = d[:3].all(axis=0)
         out[:, hit] = d[:, hit]
     return out
+
+
+@lru_cache(None)
+def published_cell(lat, lon):
+    r = requests.head(URL.format(lat, lon), headers=HEADERS, timeout=30)
+    if r.status_code != 404:
+        r.raise_for_status()
+    return r.status_code == 200
 
 
 def fill(rgb, good):
@@ -148,6 +176,14 @@ def clear_air(rgb):
     return np.rint(c).clip(0, 255).astype('uint8')
 
 
+def roofs(rgb):
+    """Bright red roofs (hangars, barracks) leave the grading in a pink that glows out of the ground: towards brick."""
+    c = rgb.astype('float32')
+    over = np.maximum(0, c[..., 0]-np.maximum(c[..., 1], c[..., 2])-50)[..., None]
+    pink = np.minimum(over/30, 1)*np.maximum(0, c[..., 2:]-c[..., 1:2]+10)
+    return np.rint(c+over*np.array([-.55, .2, .1], 'float32')-pink*np.array([0, 0, 1], 'float32')).clip(0, 255).astype('uint8')
+
+
 def half(a):
     """Next coarser level: averaged in linear light, colour weighted by its land."""
     a = a.astype('float32')
@@ -166,25 +202,30 @@ def save(level, i, j, a):
         return 0
     im = Image.fromarray(a if a[..., 3].min() < 255 else a[..., :3])
     b = io.BytesIO()
-    im.save(b, 'WEBP', quality=QUALITY.get(level, 62), method=4, alpha_quality=80)
+    im.save(b, 'WEBP', quality=SHARP if level == 8 and (i, j) in sharp() else QUALITY.get(level, 62), method=4, alpha_quality=80)
     tmp = f.with_suffix('.tmp')
     tmp.write_bytes(b.getvalue())
     os.replace(tmp, f)
     return b.tell()
 
 
+def paint(x, z, w, h, step, folder):
+    """The finished picture of an area: colour and land; and the texels the composite has."""
+    bands = read_area(x, z, w, h, step, folder)
+    good = bands[:3].any(axis=0)
+    over = 2 if step < 20 else 4
+    sea, lake, dry = masks(x, z, step, w, h, vertices=False, over=over)
+    land = (~(sea | ~np.isnan(lake) & ~dry)).reshape(h, over, w, over).mean(axis=(1, 3))
+    rgb = blend.match(fill(roofs(clear_air(grade_colour(bands, *colour_lut()))), good), land, x, z, step)
+    return np.dstack([rgb, np.rint(land*255).astype('uint8')]), good
+
+
 def bake(job):
-    i, j, wanted, native = job
+    i, j, wanted = job
     fine = 8 in {k[0] for k in wanted}
     n = SIDE if fine else SIDE//4
-    bands = read_block(i, j, n, NATIVE if fine else CACHE/'rgb')
-    good = bands[:3].any(axis=0)
     x, z, s = bounds(5, i, j)
-    step = s//n
-    over = 2 if fine else 4
-    sea, lake, dry = masks(x, z, step, n, n, vertices=False, over=over)
-    land = (~(sea | ~np.isnan(lake) & ~dry)).reshape(n, over, n, over).mean(axis=(1, 3))
-    a = np.dstack([fill(clear_air(grade_colour(bands, *colour_lut())), good), np.rint(land*255).astype('uint8')])
+    a, good = paint(x, z, n, n, s//n, NATIVE if fine else CACHE/'rgb')
     size, level = defaultdict(int), 8 if fine else 6
     while level >= 5:
         d = level-5
@@ -197,6 +238,30 @@ def bake(job):
             a = half(a)
         level -= 1
     return i, j, dict(size), float(good.mean())
+
+
+def bake_near(tiles):
+    """Level 8 tiles of one block, read in parts."""
+    i, j = (min(t[k] for t in tiles) for k in (0, 1))
+    w, h = (max(t[k] for t in tiles)-o+1 for k, o in ((0, i), (1, j)))
+    x, z, s = bounds(8, i, j)
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR', GDAL_HTTP_MAX_RETRY=6, GDAL_HTTP_RETRY_DELAY=2, GDAL_CACHEMAX=600):
+        a, _ = paint(x, z, w*512, h*512, s//512, None)
+    return sum(save(8, u, v, a[(v-j)*512:(v-j)*512+512, (u-i)*512:(u-i)*512+512]) for u, v in tiles)
+
+
+def near(jobs):
+    nodes, blocks = cover.layout(), defaultdict(list)
+    for i, j in sorted(sharp()):
+        if (8, i, j) in nodes and not frozen(8, i, j):
+            blocks[i >> 3, j >> 3].append((i, j))
+    print(sum(map(len, blocks.values())), 'tiles in', len(blocks), 'blocks', flush=True)
+    start, total = time.time(), 0
+    with ProcessPoolExecutor(jobs, mp_context=mp.get_context('spawn')) as pool:
+        for n, size in enumerate(pool.map(bake_near, blocks.values()), 1):
+            total += size
+            if n % 10 == 0 or n == len(blocks):
+                print(n, '/', len(blocks), round(total/1e6, 1), 'MB', round(time.time()-start), 's', flush=True)
 
 
 def plan(west, east):
@@ -221,7 +286,7 @@ def native(west, east, jobs, streams):
     todo = {k: v for k, v in plan(west, east).items() if k not in done}
     for level in range(-1, 9):
         (PICTURES/str(level)).mkdir(parents=True, exist_ok=True)
-    fine = {k: source_cells(*k) for k, v in todo.items() if any(t[0] == 8 for t in v)}
+    fine = {k: block_cells(*k) for k, v in todo.items() if any(t[0] == 8 for t in v)}
     uses = defaultdict(int)
     for cells in fine.values():
         for c in cells:
@@ -240,7 +305,7 @@ def native(west, east, jobs, streams):
                         shelf.want(c)
                 for c in fine.get(k, ()):
                     shelf.want(c).result()
-                running[pool.submit(bake, (*k, todo[k], None))] = k
+                running[pool.submit(bake, (*k, todo[k]))] = k
             ready, _ = wait(running, return_when=FIRST_COMPLETED)
             for f in ready:
                 k = running.pop(f)
@@ -330,7 +395,8 @@ def same_picture(k):
 
 def keep(jobs):
     for level in (7, 8):
-        names = [f'{level}/{f.name}' for f in sorted((CACHE/f'published/img/{level}').glob('*.webp')) if (PICTURES/f'{level}'/f.name).exists()]
+        names = [f'{level}/{f.name}' for f in sorted((CACHE/f'published/img/{level}').glob('*.webp')) if (PICTURES/f'{level}'/f.name).exists()
+                 and not (level == 8 and tuple(map(int, f.stem.split('_'))) in sharp())]
         with mp.Pool(jobs) as pool:
             grown = pool.map(same_picture, names, 32)
         print(f'level {level}: {sum(g != 0 for g in grown)} of {len(names)} published tiles kept, {sum(grown)/1e6:+.1f} MB', flush=True)
@@ -338,13 +404,14 @@ def keep(jobs):
 
 def main():
     cli = argparse.ArgumentParser()
-    cli.add_argument('stage', choices=('native', 'top', 'keep'))
+    cli.add_argument('stage', choices=('native', 'near', 'top', 'keep'))
     cli.add_argument('--west', type=float, default=20)
     cli.add_argument('--east', type=float, default=50)
     cli.add_argument('--jobs', type=int, default=6)
     cli.add_argument('--streams', type=int, default=14)
     args = cli.parse_args()
-    keep(args.jobs) if args.stage == 'keep' else top() if args.stage == 'top' else native(args.west, args.east, args.jobs, args.streams)
+    {'keep': lambda: keep(args.jobs), 'top': top, 'near': lambda: near(args.jobs),
+     'native': lambda: native(args.west, args.east, args.jobs, args.streams)}[args.stage]()
 
 
 if __name__ == '__main__':

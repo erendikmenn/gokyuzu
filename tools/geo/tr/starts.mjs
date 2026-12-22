@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Start points of every airfield of the Türkiye map → src/maps/tr-starts.js.
 //
-//   TR_RUNWAYS=… node tools/geo/tr/starts.mjs [airports.csv of OurAirports, public domain: the three-letter codes]
+//   TR_RUNWAYS=… node tools/geo/tr/starts.mjs [airports.csv of OurAirports, public domain: the three-letter codes; without it they stay]
 //
 // Measured on the finished ground (assets/tr/terrain): the end with the clearest climb, the end with a clear 3° approach
 // from 9 km, a place about 8 km from the field with the field ahead and nothing in the way, the sights with their height.
@@ -45,6 +45,7 @@ if (process.argv[2] && existsSync(process.argv[2])) for (const row of readFileSy
   const c = row.match(/("([^"]|"")*"|[^,]*)(,|$)/g)?.map(v => v.replace(/,$/, '').replace(/^"|"$/g, '')) || [];
   if (/^(LT|LC)/.test(c[1]) && /^[A-Z]{3}$/.test(c[13]) && !NO_CODE.includes(c[1])) codes[c[1]] = c[13];
 }
+else for (const [icao, s] of Object.entries((await import('../../../src/maps/tr-starts.js')).STARTS)) if (s.code) codes[icao] = s.code;   // (no list given: the codes stay)
 const starts = {}, poor = [];
 for (const f of table) {
   const ends = f.runways.flatMap(r => r.ends.map((e, k) => ({ ...e, length: r.length, width: r.width, other: r.ends[1 - k] })));
@@ -64,7 +65,8 @@ for (const f of table) {
     const off = Math.abs(((deg - final.headingTrue + 540) % 360) - 180), cost = alt + Math.abs(off - 25) * 1.5;   // (the field ahead, seen along its runway)
     if (cost < least) { least = cost; air = [px, pz, deg, alt]; }
   }
-  starts[f.icao] = { ...(codes[f.icao] && { code: codes[f.icao] }), leave: leave.ident, ...(final.down > 35 && { final: final.ident }), air };
+  const hill = ends.filter(e => e.down < 10 && e.landing !== false).map(e => e.ident);
+  starts[f.icao] = { ...(codes[f.icao] && { code: codes[f.icao] }), leave: leave.ident, ...(final.down > 35 && { final: final.ident }), ...(hill.length && hill.length < ends.length && { hill }), air };
   if (leave.up < 0 || final.down <= 35) poor.push(`${f.icao} ${f.name}: climb ${leave.ident} ${leave.up.toFixed(0)} m, approach ${final.ident} ${final.down.toFixed(0)} m`);
 }
 const sights = [];
@@ -75,7 +77,7 @@ for (const [id, name, lon, lat, km, from, above] of SIGHTS) {
 }
 const text = v => (Array.isArray(v) ? '[' + v.map(text).join(', ') + ']' : typeof v === 'object' ? '{ ' + Object.entries(v).map(([k, w]) => k + ': ' + text(w)).join(', ') + ' }' : typeof v === 'string' ? "'" + v + "'" : String(v));
 writeFileSync(new URL('../../../src/maps/tr-starts.js', import.meta.url), `// Made by tools/geo/tr/starts.mjs from the ground of the map. Do not edit.
-// per field: three-letter code · runway end with the clearest climb · end with a clear approach from 9 km (if any) · in the air nearby [x, z, grid heading, altitude]
+// per field: three-letter code · runway end with the clearest climb · end with a clear approach from 9 km (if any) · ends with a hill in the straight way down · in the air nearby [x, z, grid heading, altitude]
 export const STARTS = {
 ${Object.entries(starts).map(([k, v]) => `  ${k}: ${text(v)},`).join('\n')}
 };
