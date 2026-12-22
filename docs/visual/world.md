@@ -43,8 +43,8 @@ Fetched after the game is playable, so the start does not wait for them.
 ## What it costs
 `tools/visual/cost.mjs` compares pages at the same still frame, main pass only, and shows its own noise (the old page against itself).
 Paid for in the same shaders, without a visible change (means of 0.003 to 0.22 of 255 on still pictures): open water no longer reads the wave and foam textures whose weight is zero
-there (4 of 9 past 3.5 km), land skips the water's slope and normal maths, the earth's curve is worked out per vertex, ground past 50 km
-(phones: 35) stays coarse behind its haze, land no longer looks up the environment map twice.
+there (4 of 9 past 3.5 km), land skips the water's slope and normal maths, the earth's curve is worked out per vertex, ground past 40 km
+stays coarse behind its haze, land no longer looks up the environment map twice.
 
 Main pass against b90817d on the Mac mini, 22 December 2026, other work running (fast quarter of the draws; in brackets the old page
 against itself): high İstanbul 500 m -10 % (+7), 2 km -2 % (+7), 12 km 0 % (+6); San Francisco 500 m -1 % (+1), 2 km -13 % (-4);
