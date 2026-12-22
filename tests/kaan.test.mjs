@@ -9,6 +9,7 @@ import { AIRCRAFT_IDS } from '../src/sim/schema.js';
 import { DISPLAY_SPECS } from '../src/avionics/index.js';
 import { HAS_PLANFORM } from '../src/ui/art.js';
 import sound from '../src/audio/profiles/kaan.js';
+import { settle } from '../tools/assets/kaan/fit.mjs';
 import { checkContacts, glbJson, nodePositions } from '../tools/assets/lib/glb-contacts.mjs';
 
 const { id, name, model, spec, createRig } = await loadAircraftDefinition('kaan');
@@ -39,6 +40,13 @@ assert.equal(rig.bounds.span, spec.span);
 assert.equal(rig.bounds.length, spec.length);
 assert.equal(rig.bounds.height, spec.height);
 assert.deepEqual(rig.contacts.map(c => ({ ...c, position: { ...c.position } })), spec.contacts);
+
+{
+  // Fitting the cabin to the canopy once squeezed the display's upper corners in: slanted, unequal symbols.
+  const p = [-.2, 1.305, -7.264, .2, 1.305, -7.264, .2, 1.553, -7.264, -.2, 1.553, -7.264], was = [...p];
+  settle({ nodes: new Map([['screen_hud', { name: 'screen_hud', pivot: [0, 0, 0], groups: new Map([['projection', { p }]]) }]]) });
+  assert.deepEqual(p, was, 'the head-up display stays an upright rectangle');
+}
 
 const [body, lod, cabin] = [model.url, model.lodUrl, model.cockpitUrl].map(s => fileURLToPath(s));
 const json = file => glbJson(fs.readFileSync(file));

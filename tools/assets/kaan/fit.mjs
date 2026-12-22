@@ -33,6 +33,7 @@ export function settle(a, names = [...a.nodes.keys()]) {
   const nodes = names.map(name => a.nodes.get(name));
   for (const node of nodes) node.pivot = [node.pivot[0], +(node.pivot[1] - drop).toFixed(5), node.pivot[2]];
   for (const node of nodes) for (const g of node.groups.values()) {
+    if (node.name === 'screen_hud') continue;   // drawn light, not a part: squeezed, its symbols lean and shrink towards the narrow end
     const whole = node.name === 'cockpit_arch';
     for (let i = 0; i < g.p.length; i += 3) {
       const x = g.p[i] + node.pivot[0], y = g.p[i + 1] + node.pivot[1], z = g.p[i + 2] + node.pivot[2], r = Math.abs(x);

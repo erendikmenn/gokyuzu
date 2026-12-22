@@ -212,5 +212,6 @@ export function cowl(a, tag) {
   // The first shadow pass precedes asynchronous screen binding. A clear
   // placeholder prevents a white flash or a floating rectangular shadow.
   a.paint('projection', { opacity: 0 });
-  a.quad(a.node('screen_hud'), 'projection', '#fff', front(0, 1.43, -7.407, .5, .31));
+  // Far enough aft of the windscreen for its square upper corners to clear the glass.
+  a.quad(a.node('screen_hud'), 'projection', '#fff', front(0, 1.429, -7.264, .4, .248));
 }
