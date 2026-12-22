@@ -26,6 +26,20 @@ const only = new Set(args.map(a => a.toUpperCase()));
 const runways = data('data/tr/runways.json'), fields = runways.airports.filter(a => !only.size || only.has(a.icao));
 assert.ok(fields.length, 'no such field');
 
+const kind = length => length >= 2300 ? 'a320neo' : length >= 1800 ? 'f16' : 'uh60';
+/** Every flight of a run: [aircraft, what, field, runway end]. */
+const all = runwayEnds(runways), work = [];
+for (const a of fields) {
+  const ends = a.runways.flatMap(r => r.ends.map(p => [all.find(e => e.airport === a.icao && e.ident === p.ident), r]));
+  work.push(['uh60', 'lift', a.icao, ends[0][0]]);
+  for (const [e, r] of ends) {
+    assert.ok(e, a.icao + ' has every end');
+    const id = kind(r.length);
+    if (e.landing !== false) work.push([id, 'land', a.icao, e]);
+    if (id !== 'uh60') work.push([id, 'leave', a.icao, e]);
+  }
+}
+
 if (jobs > 1) {
   const self = fileURLToPath(import.meta.url), rows = [];
   const codes = await Promise.all(Array.from({ length: jobs }, (_, k) => new Promise(done => {
@@ -34,9 +48,9 @@ if (jobs > 1) {
     child.stdout.on('data', d => { text += d; });
     child.on('close', code => { rows.push(...text.split('\n').filter(l => /^(PASS|FAIL) \{/.test(l))); done(code); });
   })));
-  const failed = rows.filter(l => l.startsWith('FAIL')), want = fields.reduce((n, a) => n + 1 + 2 * a.runways.length * 2, 0);
+  const failed = rows.filter(l => l.startsWith('FAIL'));
   for (const l of process.env.ALL ? rows : failed) console.log(l);
-  assert.ok(rows.length <= want && rows.length, 'every process reports');
+  assert.equal(rows.length, work.length, 'a flight has not reported');
   assert.ok(!failed.length && codes.every(c => c === 0), `${failed.length} of ${rows.length} flights failed`);
   console.log(`PASS tr-fields: ${rows.length} landings, take-offs and helicopter starts on ${fields.length} fields`);
   process.exit(0);
@@ -61,7 +75,6 @@ const world = { region: data('data/tr/region.json'), runways, terrain, ...compos
 const env = { groundAt: (x, z) => world.getGroundHeight(x, z), obstacleAt: (x, z) => world.getObstacleHeight(x, z), bounds: world.region.local };
 const specs = {};
 for (const id of ['a320neo', 'f16', 'uh60']) specs[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
-const kind = length => length >= 2300 ? 'a320neo' : length >= 1800 ? 'f16' : 'uh60';
 const DT = 1 / 60, top = (x, z) => Math.max(fly(x, z), world.getObstacleHeight(x, z));
 
 /** Along and beside the runway from the threshold of `e` (m). */
@@ -141,17 +154,6 @@ function lift(e) {
 
 let failures = 0, n = 0;
 const report = (ok, row) => { console.log(ok ? 'PASS' : 'FAIL', JSON.stringify(row)); if (!ok) failures++; };
-const all = runwayEnds(runways), work = [];
-for (const a of fields) {
-  const ends = a.runways.flatMap(r => r.ends.map(p => [all.find(e => e.airport === a.icao && e.ident === p.ident), r, p]));
-  work.push(['uh60', 'lift', a.icao, ends[0][0]]);
-  for (const [e, r] of ends) {
-    assert.ok(e, a.icao + ' has every end');
-    const id = kind(r.length);
-    if (e.landing !== false) work.push([id, 'land', a.icao, e]);
-    if (id !== 'uh60') work.push([id, 'leave', a.icao, e]);
-  }
-}
 for (const [id, what, icao, e] of work) {
   if (n++ % parts !== part) continue;
   const { ok, ...rest } = what === 'land' ? land(id, e) : what === 'leave' ? leave(id, e) : lift(e);
