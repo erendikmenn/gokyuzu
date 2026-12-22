@@ -254,8 +254,8 @@ def eye_points():
     from mathutils import Vector
     e = Vector(CL.B(CL.EYE['s'] + 0.10, -CL.EYE['y'], CL.EYE['z']))
     out = []
-    for yaw in (0, 45, -45, 95, -95, 150, -150):
-        for pitch in (0,) if abs(yaw) in (45, 150) else (0, -70, 40):
+    for yaw in (0, 45, -45, 95, -95, 125, -125, 150, -150):
+        for pitch in (0, -35, -75, 40):
             y, p = math.radians(yaw), math.radians(pitch)
             lean = 0.11 * math.copysign(1, yaw) * min(max((abs(y) - 1.3) / 1.3, 0), 1)
             out.append(e + 0.10 * Vector((-math.sin(y) * math.cos(p), math.cos(y) * math.cos(p), math.sin(p))) - Vector((lean, 0, 0)))
@@ -263,9 +263,10 @@ def eye_points():
     return out
 
 
-def seen_faces(objs, blockers):
+def seen_faces(objs, blockers, step=0.028, ring=False):
     """{object: bool per face}: faces turned towards one of the eye points with a free line to it from any of the sample points. The
-    samples lie at most about 3 cm apart; large faces also stay when a neighbour is seen (a gap can be narrower than that)."""
+    samples lie at most about `step` apart; large faces also stay when a neighbour is seen (a gap can be narrower than that). ring: every
+    face stays that touches a seen one, even at a corner: for a surface that shows through slits, from places between the eye points."""
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
     verts, polys = [], []
@@ -291,8 +292,8 @@ def seen_faces(objs, blockers):
             samples = [c] + [c.lerp(p, 0.93) for p in pts]
             if size > 0.012:
                 samples += [c.lerp((pts[i] + pts[i - 1]) / 2, 0.95) for i in range(len(pts))]
-            if size > 0.03:
-                m = min(int(size / 0.028) + 1, 14)
+            if size > min(0.03, step):
+                m = min(int(size / step) + 1, 14)
                 for i in range(len(pts)):
                     a, b = pts[i - 1] - c, pts[i] - c
                     samples += [c + a * (u / m) + b * (v / m) for u in range(1, m) for v in range(0, m - u + 1)]
@@ -309,15 +310,15 @@ def seen_faces(objs, blockers):
                         break
                 if seen[f.index]:
                     break
-        by_edge = {}
+        shared = {}
         for f in me.polygons:
-            for k in f.edge_keys:
-                by_edge.setdefault(k, []).append(f.index)
+            for k in f.vertices if ring else f.edge_keys:
+                shared.setdefault(tuple(co[k].to_tuple(5)) if ring else k, []).append(f.index)
         near = seen.copy()
-        for ring in by_edge.values():
-            if any(seen[i] for i in ring):
-                for i in ring:
-                    near[i] |= large[i]
+        for faces in shared.values():
+            if any(seen[i] for i in faces):
+                for i in faces:
+                    near[i] |= ring or large[i]
         result[o] = near
     return result
 
@@ -541,7 +542,7 @@ def bake(grp, samples=96):
     for o in plates:
         split_large(o, 0.032)
     cover = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('screen_')]
-    for o, keep in seen_faces(plates, plates + cover + shell + [o for o in list(grp['items'].values()) + grp['smalls'] if o is not None]).items():
+    for o, keep in seen_faces(plates, plates + cover + shell + [o for o in list(grp['items'].values()) + grp['smalls'] if o is not None], step=0.005, ring=True).items():
         drop_faces(o, ~keep)
     _log('panel plate: triangles', n, '->', sum(map(geo.tri_count, plates)))
     for o in grp.pop('unseen'):

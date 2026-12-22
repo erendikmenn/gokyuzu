@@ -629,7 +629,7 @@ def mip_structure(col, mats):
         # knee panel below the table (slanted back at the bottom), two knee pads, pedal adjust handle
         zk0, zk1 = z0 - 0.066, -0.26
         acc = Acc()
-        yo, yi = side * (CL.MIP_Y - 0.01), side * (CL.PED_Y + 0.035)
+        yo, yi = side * (CL.MIP_Y - 0.01), side * (CL.PED_Y - 0.10)      # (on behind the pedestal: no gap beside the pilot's knee)
         q = [B(s0 + 0.004, yo, zk0), B(s0 + 0.004, yi, zk0), B(s0 - 0.03, yi, zk1), B(s0 - 0.03, yo, zk1)]
         acc.poly(q, [(0, 0)] * 4, want=(0, -1, 0))
         objs.append(acc.build('knee', col, mats['bluegrey']))
