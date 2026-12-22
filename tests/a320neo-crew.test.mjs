@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, PointLight, Vector3 } from 'three';
 import { createRig, leverAngle } from '../src/aircraft/a320neo/model.js';
 
 // The A320 flight deck on a small stand-in: levers stand in the marks that the GLB carries, the captain's hand is part of the
@@ -16,6 +16,7 @@ assert.equal(leverAngle(THRUST, 0.92), -25, 'FLX/MCT detent');
 assert.equal(leverAngle(THRUST, 1), -35, 'TO/GA stop');
 near(leverAngle(THRUST, 0, 1), 30);
 assert.ok(leverAngle(THRUST, 0, 0.1) >= 16, 'reverse starts behind the idle stop');
+assert.equal(leverAngle(THRUST, 1, 0, true), -15, 'the levers stay at CL while the autothrust flies');
 
 const crew = new MeshStandardMaterial({ name: 'crew' }), hard = new MeshStandardMaterial({ name: 'ck_controls' });
 function node(parent, name, at, mat = crew) {
@@ -33,10 +34,12 @@ const mate = node(cabin, 'ck_stick_fo', [1, 0, 0], hard), stick = node(cabin, 'c
 node(thr[0], 'hand_R', [0, 0.3, 0]);
 node(thr[0], 'wrist_R', [0, 0.3, 0.08], null);
 const sleeve = node(cabin, 'sleeve_R', [0.1, 0.2, -0.16]), upper = node(cabin, 'crew_upper_R', [0.1, 0.2, -0.16]);
+node(cabin, 'crew_body', [0, 0, 0]);
+for (const n of ['ck_panelsA', 'ck_panelsB', 'ck_shell', 'ck_switches']) node(cabin, n, [0, 0, 0], new MeshStandardMaterial({ name: n }));
 const shoulder = node(cabin, 'shoulder_R', [0.1, 0.4, 0.03], null);
 const lengths = [shoulder.position.distanceTo(sleeve.position), sleeve.position.distanceTo(new Vector3(0.05, 0.3, -0.42))];
 
-const state = (o = {}) => ({ onGround: false, gear: 0, aileron: 0, elevator: 0, rudder: 0, flaps: 0, slats: 0, ...o, engines: [0, 1].map(() => ({ throttle: o.throttle || 0, reverser: o.reverser || 0 })) });
+const state = (o = {}) => ({ onGround: false, athr: false, gear: 0, aileron: 0, elevator: 0, rudder: 0, flaps: 0, slats: 0, ...o, engines: [0, 1].map(() => ({ throttle: o.throttle || 0, reverser: o.reverser || 0 })) });
 const tilt = (o) => 2 * Math.atan2(o.quaternion.x, o.quaternion.w) / D;
 const first = [];
 scene.traverse((o) => first.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]));
@@ -45,7 +48,10 @@ for (const rig of [createRig(new Group()), createRig(new Group())]) {      // th
   rig.attachCockpit(scene);
   rig.setView('cockpit');
   const run = (o, n = 240) => { for (let i = 0; i < n; i++) rig.update(1 / 60, state(o)); };
-  const elbows = [];
+  const lamp = new PointLight(), elbows = [];
+  rig.illuminateCockpit(lamp, 1); near(crew.color.r, 0.45);      // (white shirts at night, whichever rig has the deck)
+  rig.illuminateCockpit(lamp, 0); near(crew.color.r, 1);
+  run({}, 1); near(tilt(thr[0]), 10, 0.05);                      // a deck that arrives in flight: levers at their marks at once
   for (const [throttle, want] of [[0, 10], [0.45, -2.5], [0.93, -25], [1, -35]]) {
     run({ throttle });
     for (const t of thr) near(tilt(t), want, 0.05);
@@ -57,6 +63,8 @@ for (const rig of [createRig(new Group()), createRig(new Group())]) {      // th
     elbows.push(sleeve.position.clone());
   }
   assert.ok(elbows[0].distanceTo(elbows[3]) > 0.05, 'the elbow moves with the lever');
+  run({ throttle: 1, athr: true }); near(tilt(thr[0]), -15, 0.05);
+  run({ throttle: 0, athr: true, onGround: true }); near(tilt(thr[0]), 10, 0.05);      // (autoland: idle on the runway)
   // flap lever: at the new mark as soon as the surfaces start, in both directions
   run({ flaps: 0, slats: 0 }); near(tilt(flap), FLAP[0], 0.05);
   run({ flaps: 0, slats: 0.02 }, 1); run({ flaps: 0, slats: 0.03 }); near(tilt(flap), FLAP[1], 0.05);

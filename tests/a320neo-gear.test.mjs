@@ -16,12 +16,16 @@ for (const [tag, x, z] of [['main_L', -3.8, 1.2], ['main_R', 3.8, 1.2], ['nose',
   node(scene, `contact_${tag}`, x, -3.9, z);
 }
 const rig = createRig(scene);
-const height = (compression) => {
-  const s = { onGround: true, gear: 1, flaps: 0, slats: 0, gearCompression: [compression, compression, compression], engines: [{}, {}] };
+const height = (...gearCompression) => {      // nose, left, right
+  const s = { onGround: true, gear: 1, flaps: 0, slats: 0, gearCompression, engines: [{}, {}] };
   for (let i = 0; i < 80; i++) rig.update(1 / 20, s);
   scene.updateMatrixWorld(true);
   return ['main_L', 'main_R', 'nose'].map((t) => at[`gear_${t}_piston`].getWorldPosition(new Vector3()).y);
 };
-const parked = height(0.35), touch = height(0);
+const parked = height(0.35, 0.35, 0.35), touch = height(0, 0, 0);
 for (let i = 0; i < 3; i++) assert.ok(Math.abs(parked[i] - touch[i] - spec.gear.staticCompression) < 0.01, `strut ${i}: ${(parked[i] - touch[i]).toFixed(3)} m`);
+for (const [k, i] of [[0, 2], [1, 0], [2, 1]]) {
+  const c = [0.35, 0.35, 0.35]; c[k] = 0;
+  height(...c).forEach((y, j) => assert.ok(Math.abs(y - (j === i ? touch : parked)[j]) < 1e-6, `compression ${k} moves strut ${i} alone`));
+}
 console.log('PASS A320 struts travel as far as the physical ones');

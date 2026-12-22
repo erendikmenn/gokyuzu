@@ -662,7 +662,7 @@ function a320Ewd(env) {
       text(g, String(Math.round(state.ff[i] / 20) * 20), e.x + 70, 626, AC.green, 'right', font(40));
     }
     // thrust limit
-    const mode = S.onGround || S.throttle > 0.95 ? 'TOGA' : S.throttle > 0.9 ? 'MCT' : 'CL';
+    const mode = S.onGround ? 'TOGA' : S.ap.athr ? 'CL' : S.throttle > 0.95 ? 'TOGA' : S.throttle > 0.9 ? 'MCT' : 'CL';      // (the levers' detent)
     const lim = mode === 'TOGA' ? 101.0 : mode === 'MCT' ? 95.1 : 89.4 - Math.min(4, S.alt / 10000);
     text(g, mode, 700, 70, AC.cyan, 'left', font(38));
     text(g, lim.toFixed(1), 930, 70, AC.green, 'right', font(42));

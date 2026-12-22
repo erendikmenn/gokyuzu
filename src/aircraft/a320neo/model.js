@@ -56,10 +56,11 @@ const lerp = (a, b, t) => a + (b - a) * t;
 /**
  * Angle of a thrust lever in degrees from the marks of the quadrant: [full reverse, reverse idle, idle, CL, FLX/MCT, TO/GA] (-20, -6,
  * 0, 25, 35, 45 degrees of lever, A320 AMM 76-11-00; written into the GLB by cockpit.py). Up to CL the lever is free, above it stands
- * in a detent; the limits are those of the E/WD (src/avionics/airbus.js).
+ * in a detent; the limits are those of the E/WD (src/avionics/airbus.js). With the autothrust flying the levers stay at CL.
  */
-export function leverAngle(m, throttle, reverser = 0) {
+export function leverAngle(m, throttle, reverser = 0, autothrust = false) {
   if (reverser > 0.05) return lerp(m[1], m[0], (reverser - 0.05) / 0.95);
+  if (autothrust) return m[3];
   return throttle > 0.95 ? m[5] : throttle > 0.9 ? m[4] : lerp(m[2], m[3], throttle / 0.9);
 }
 
@@ -110,11 +111,12 @@ function deckMotion(cabin) {
   if (!deck) {
     const u = cabin.userData;
     if (!u.thrustLever || !u.flapLever || !u.speedbrakeLever) return null;      // (a cached deck from before the crew: controls at rest)
-    const reach = [bindReach(cabin, 'L'), bindReach(cabin, 'R')].filter(Boolean), arms = bindArms(cabin);
+    const reach = [bindReach(cabin, 'L'), bindReach(cabin, 'R')].filter(Boolean);
     const parts = batchParts(cabin, crewAnd(cabin, DECK_PARTS));
-    deck = { thrust: u.thrustLever, flap: u.flapLever, brake: u.speedbrakeLever, move() { for (const f of reach) f(); arms?.(); parts?.update(); } };
+    deck = { thrust: u.thrustLever, flap: u.flapLever, brake: u.speedbrakeLever, arms: null, move() { for (const f of reach) f(); deck.arms?.(); parts?.update(); } };
     DECKS.set(cabin, deck);
   }
+  deck.arms = bindArms(cabin);      // (anew for each rig: the deck comes at rest, and a forearm turns only when its hand has moved)
   return deck;
 }
 
@@ -153,7 +155,7 @@ function fanBlurTexture() {
 function deckLighting(nodes, interior) {
   const a = nodes.get('ck_panelsA')?.material, b = nodes.get('ck_panelsB')?.material;
   const shell = nodes.get('ck_shell')?.material, dome = nodes.get('ck_static_ck_dome')?.material;
-  const crew = nodes.get('crew_body')?.material;
+  const crew = (interior.getObjectByName('moving_crew') || nodes.get('crew_body'))?.material;      // (joined once the first rig has had the deck)
   if (!a || !b || !shell || !nodes.has('ck_switches')) return;
   const cool = hasDaylightFinish(a);
   const panelDay = new THREE.Color(...(cool ? [.62, .67, .72] : [.244, .33, .43]));
@@ -288,7 +290,7 @@ export function createRig(gltfScene) {
   }
   bindControls(N);
   const ckQ = new THREE.Quaternion(), ckQ2 = new THREE.Quaternion();
-  let gearLeverDown = true, lastGear = 1, deck = null;
+  let gearLeverDown = true, lastGear = 1, deck = null, deckNew = false;
   // flap lever: the surfaces travel for seconds, the lever is already at the mark they are going to
   let flapAt = 0, flapSum = -1;
   function flapStep(f = 0, s = 0) {
@@ -551,7 +553,6 @@ export function createRig(gltfScene) {
   function update(dt, v) {
     if (!v) return;
     dt = Math.min(Math.max(dt || 0, 0), 0.1);
-    const snap = st.first;
     if (st.first) {
       st.first = false;
       quietCasters();
@@ -662,9 +663,10 @@ export function createRig(gltfScene) {
     // --- flight-deck controls: thrust levers in their detents, flap lever ahead of the surfaces, speedbrake lever (the ground
     //     spoilers leave it alone; pulled up = armed while the gear is down), trim wheels, gear lever, side stick, pedals
     if (deck) {
+      const snap = deckNew; deckNew = false;
       for (let i = 0; i < 2; i++) {
         const e = eng[i] || {};
-        const a = leverAngle(deck.thrust, clamp01(e.throttle ?? 0), clamp01(e.reverser ?? 0));
+        const a = leverAngle(deck.thrust, clamp01(e.throttle ?? 0), clamp01(e.reverser ?? 0), !!v.athr && !v.onGround);
         st.thr[i] = snap ? a : approach(st.thr[i], a, 12, dt);
         setHinge(ck.thr[i], st.thr[i] * D);
       }
@@ -762,7 +764,7 @@ export function createRig(gltfScene) {
     interior = map.get('interior') || cockpitScene;
     rig.illuminateCockpit = deckLighting(map, interior);
     bindControls((n) => map.get(n) || null);
-    deck = deckMotion(interior);
+    deck = deckMotion(interior); deckNew = true;
     cacheRigidParts(cockpitScene, movingParts());
     cockpitScene.traverse((o) => {
       if (o.isMesh && o.name.startsWith('screen_')) { screens[o.name] = o; o.userData.uvFlipped = false; }

@@ -22,4 +22,17 @@ show({ on: true, lat: 'HDG', vert: 'ALT', appArmed: true });
 assert.deepEqual(lamps, [true, false, false, false, true], 'armed approach');
 show({ on: true, alt: 4000 });
 assert.ok(show({ alt: 5300 }).includes('04000'), 'the selected altitude stays when the autopilot goes off');
+
+// The thrust limit on the E/WD is that of the detent the levers stand in: at CL as long as the autothrust flies.
+const ewd = AIRBUS['a320.ewd'], paper = ewd.create({ layer: (paint) => { paint(pen); return { blit() {} }; } });
+const engine = { n1: 80, thrust: 0.8, running: true };
+const limit = (S) => {
+  texts = [];
+  paper(pen, { t: 0, alt: 20000, agl: 20000, onGround: false, flaps: 0, slats: 0, fuel: 9000, warnings: {}, warn: {}, failures: {}, engines: [engine, engine], ...S, ap: { athr: false, ...S.ap } });
+  return texts.find((s) => ['TOGA', 'MCT', 'CL'].includes(s));
+};
+assert.equal(limit({ throttle: 1, ap: { on: true, athr: true } }), 'CL');
+assert.equal(limit({ throttle: 1 }), 'TOGA');
+assert.equal(limit({ throttle: 0.92 }), 'MCT');
+assert.equal(limit({ throttle: 0.5, onGround: true, agl: 0, alt: 0 }), 'TOGA');
 console.log('PASS A320 FCU: windows and lamps follow the autopilot');
