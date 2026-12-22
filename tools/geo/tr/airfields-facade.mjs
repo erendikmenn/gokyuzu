@@ -16,6 +16,8 @@ import { roof as hangarRoof } from './hangars/roof.mjs';
 export const LOOK = {
   LTCR: { style: 'stone' }, LTCS: { style: 'stone' }, LTDA: { style: 'stone' }, LTCP: { style: 'stone' },
 };
+/** Plain blocks that may carry a pitched roof (kinds of blender/airports/build_buildings.py). */
+const PLAIN = ['service', 'block', 'bureau'];
 const STYLES = ['modern', 'vault', 'portal', 'vault', 'modern'];
 const hash = s => [...s].reduce((n, c) => (n*31+c.charCodeAt(0)) >>> 0, 7);
 const lookOf = meta => ({ style: STYLES[hash(meta.icao)%STYLES.length], ...LOOK[meta.icao] });
@@ -185,7 +187,7 @@ function lodge(ctx, b) {
   };
   up(E[0], E[1], r1, r0); up(E[2], E[3], r0, r1); up(E[1], E[2], r1); up(E[3], E[0], r0);
   for (let i = 0; i < 4; i++) part.beam('white', E[i], E[(i+1)%4], .3, .3, 'yYzZ');
-  ctx.add('service_'+b.id, part);
+  ctx.add(b.kind+'_'+b.id, part);
 }
 
 export function facades(ctx) {
@@ -203,7 +205,7 @@ export function facades(ctx) {
     TOWERS[kind](part, meta.structures.find(s => s.kind === 'tower_generic'), rest);
     add('tower_generic', part);
   }
-  for (const b of meta.buildings) if (b.kind === 'service' && b.poly.length === 4 && b.h < 13 && b.obb[2]*b.obb[3] > 60 && b.obb[2] < 70 && b.obb[3] < 26 && roots.has('service_'+b.id)) lodge(ctx, b);
+  for (const b of meta.buildings) if (PLAIN.includes(b.kind) && b.poly.length === 4 && b.h < 13 && b.obb[2]*b.obb[3] > 60 && b.obb[2] < 70 && b.obb[3] < 26 && roots.has(b.kind+'_'+b.id)) lodge(ctx, b);
   for (const b of planHangars(meta, true)) {
     const node = roots.get(b.anchor);
     if (!node || node.rotation || Math.hypot(node.translation[0]-b.origin[0], node.translation[2]-b.origin[1]) > .05) continue;
@@ -213,4 +215,4 @@ export function facades(ctx) {
     if (part.faces.length) add(b.anchor, part);
   }
 }
-facades.wants = meta => meta.buildings.some(b => ['terminal', 'hangar', 'cargo', 'service'].includes(b.kind));
+facades.wants = meta => meta.buildings.some(b => ['terminal', 'hangar', 'cargo', ...PLAIN].includes(b.kind));

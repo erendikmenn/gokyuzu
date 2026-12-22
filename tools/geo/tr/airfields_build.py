@@ -465,8 +465,10 @@ class Field:
         tags = {f'{"w" if ty == "way" else "r"}{i}': t for g, t, i, ty in osm.polygons(self.el, lambda t: 'building' in t or 'amenity' in t)}
         B.collect_buildings(ap, self.el, zone, skip_ids=skip, overrides=over)
         for b in ap.buildings[n0:]:
-            if b['kind'] == 'industrial':
-                b['kind'] = 'service'
+            if b['kind'] == 'industrial':                          # no use given on the map: a block with windows when it has a house's plan
+                w, d = sorted(b['obb'][2:4])
+                house = tags.get(b['id'], {}).get('building') == 'yes' and 7 < w < 26 and d < 60 and b['h'] >= 7
+                b['kind'] = ('block', 'block', 'bureau')[int(b['id'][1:]) % 3] if house else 'service'
             if b['kind'] in ('hangar', 'cargo'):
                 b['h'] = min(b['h'], 9.0 if b['obb'][3] < 24 else 13.0 if b['obb'][3] < 45 else 20.0)
             elif b['kind'] != 'terminal':

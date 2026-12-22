@@ -39,6 +39,8 @@ STYLE = {
     'hq': dict(wall='fac_mil_stucco', roof='roof_gravel', parapet='mil_tan', ptop=0.9, hvac=True),
     'office_mil': dict(wall='fac_mil_stucco', roof='roof_gravel', parapet='mil_tan', ptop=0.8, hvac=True),
     'ops': dict(wall='fac_mil_stucco', roof='roof_gravel', parapet='mil_tan', ptop=0.9, hvac=True),
+    'block': dict(wall='fac_mil_stucco', roof='roof_gravel', parapet='concrete', ptop=0.5),
+    'bureau': dict(wall='fac_office', roof='roof_gravel', parapet='concrete', ptop=0.5),
     'service_mil': dict(wall='fac_mil_concrete', roof='roof_gravel', parapet='concrete', ptop=0.4),
 }
 
