@@ -71,7 +71,7 @@ export const STARTS = {
   LTDA: { code: 'HTY', leave: '04', final: '04', air: [661113, 483206, 60, 830] },
   LTDB: { code: 'COV', leave: '03L', final: '03R', air: [553777, 438001, 0, 760] },
   LTFA: { leave: '17', final: '35', air: [-163957, 287166, 330, 760] },
-  LTFB: { code: 'IZM', leave: '27', final: '09', air: [-144000, 347069, 60, 760] },
+  LTFB: { leave: '27', final: '09', air: [-144000, 347069, 60, 760] },
   LTFC: { code: 'ISE', leave: '23', final: '05', air: [122704, 350302, 75, 1620] },
   LTFD: { code: 'EDO', leave: '23', final: '05', air: [-169098, 172322, 30, 770] },
   LTFE: { code: 'BJV', leave: '10L', final: '28R', air: [-101347, 426278, 315, 760] },

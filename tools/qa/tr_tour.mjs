@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Photo tour of the Türkiye map: named places over the whole country and Northern Cyprus from fixed cameras.
 //
-//   node tools/qa/tr_tour.mjs [--places a,b] [--out DIR] [--base http://localhost:5195/] [--night] [--device phone] [--size 1600x900] [--preset high]
+//   node tools/qa/tr_tour.mjs [--places a,b] [--out DIR] [--base http://localhost:5195/] [--night] [--device phone] [--size 1600x900] [--preset high] [--agl 250]
 //
 // One browser, one page. Prints the ground under the camera, the height above it and what the readout calls the place.
 import fs from 'node:fs';
@@ -31,11 +31,11 @@ const problems = [];
 page.on('pageerror', e => problems.push(e.message));
 page.on('console', m => { if (m.type() === 'error') problems.push(m.text()); });
 page.on('response', r => { if (r.status() >= 400) problems.push(r.status() + ' ' + new URL(r.url()).pathname); });
-const extra = '&map=tr' + (flag('--night') ? '&night=1' : '') + (arg('--device', '') ? '&device=' + arg('--device') : '') + arg('--qs', '');
+const extra = '&map=tr' + (flag('--night') ? '&night=1' : '&look=cinema') + (arg('--device', '') ? '&device=' + arg('--device') : '') + arg('--qs', '');
 console.log('loaded in', await openGame(page, { spawn: arg('--spawn', 'TR-AIR-ANK'), extra, quality: arg('--preset', 'high'), base: arg('--base', 'http://localhost:5195/') }), 's');
 await page.addStyleTag({ content: '#hud, .gk-hud, .hud, .gkt, .gk-touch, [class^="gk-map"], .gk-cam { visibility: hidden !important }' }).catch(() => {});
 for (const id of list) {
-  const [name, lon, lat, agl, hdg, pitch] = PLACES[id], [e, n] = utm.fwd(lon, lat), x = e - 665970.929, z = 4543471.274 - n;
+  const [name, lon, lat, high, hdg, pitch] = PLACES[id], agl = +arg('--agl', high), [e, n] = utm.fwd(lon, lat), x = e - 665970.929, z = 4543471.274 - n;
   POSES['tr-' + id] = { map: 'tr', ac: { x: x - 9000 * Math.sin(hdg * Math.PI / 180), z: z + 9000 * Math.cos(hdg * Math.PI / 180), alt: 7000, hdg }, free: { pos: [x, agl, z], hdg, pitch, fov: 55, agl: true } };
   await page.evaluate(() => window.__perf?.freeze?.(false)).catch(() => {});
   await setPose(page, 'tr-' + id);

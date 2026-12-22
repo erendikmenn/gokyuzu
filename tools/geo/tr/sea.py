@@ -48,8 +48,9 @@ def floor(x, z, step, w, h):
 def channels(x, z, step, w, h):
     pad = 8000//step
     X, Z, W, H = x-pad*step, z-pad*step, w+2*pad, h+2*pad
-    over = max(1, step//128)                     # the shore at 128 m or finer, averaged down
-    fine = step//over
+    over = -(-step//128)                         # the shore at 128 m or finer, averaged down
+    fine, rest = divmod(step, over)
+    assert not rest, 'the finer grid has to end where the texels do'
     sea, lake, dry = base.masks(X+fine//2, Z+fine//2, fine, W*over, H*over)
     wet = sea | ~np.isnan(lake) & ~dry
     d = nd.gaussian_filter(nd.distance_transform_edt(wet).astype('float32')*fine, .7)

@@ -39,9 +39,6 @@ export function buildSpawns(runways) {
   });
 }
 
-/** Set up a normal, editable game route. Flight controls stay with the player.
- * Keep the first leg on the departure heading. Join the arrival centreline
- * early and hand the rest to the same approach builder as the navigation map. */
 /**
  * The way from a start point to any airfield of the map (a city's id stands for its airport) as the autopilot's route.
  * The ground around the destination is not loaded yet: the route is planned at once from the coarse ground, and again
@@ -109,14 +106,15 @@ export const MAP = {
   creditsLine: '© OpenStreetMap katkıcıları (ODbL) · ESA WorldCover 2021 · Copernicus Sentinel ve DEM · Overture Maps · EMODnet (CC BY 4.0) · SRTM (NASA/USGS)',
   credits: [...IST.credits,
     ['Ülke görüntüleri', 'ESA WorldCover 2021 RGBNIR, CC BY 4.0 · Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium'],
-    ['Ülke yükseklikleri', dem.replace('GLO-30', 'GLO-30/GLO-90').replace('WorldDEM-30', 'WorldDEM-30/WorldDEM-90')+' · Ermenistan sınırında SRTM (NASA/USGS, kamu malı)'],
+    ['Ülke yükseklikleri', dem+' · GLO-90: “produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved” · Ermenistan sınırında SRTM (NASA/USGS, kamu malı)'],
     ['Kıyı ve sınırlar', '© OpenStreetMap katkıcıları (ODbL), osmdata.openstreetmap.de · Komşu ülke adları: Natural Earth (kamu malı)'],
+    ['Kuzey Kıbrıs meydanları', 'KKTC AIP’sinde yayımlanan bilgiler ve © OpenStreetMap katkıcıları (ODbL)'],
     ['Pusula sapması', 'World Magnetic Model 2025 (NOAA/BGS, kamu malı)'],
     ['Havalimanları', 'OpenStreetMap, OurAirports ve DHMİ · Yalnızca oyun içi kullanım'],
     ['Askerî meydanlar', 'Pistler ve taksi yolları açık haritalardan ve yayımlanmış AIP’den · Binalar, sığınaklar ve donanım genel, yerleri serbest: gerçek bir üssü göstermez'],
   ],
-  // past the edges of the tree: the Black Sea between the Bulgarian coast and the Caucasus, the Ionian side of Greece
-  horizonGLSL: 'hzOcean = max(smoothstep(-20000.0, 20000.0, p.x) * smoothstep(1000000.0, 900000.0, p.x) * smoothstep(-300000.0, -336000.0, p.y) * smoothstep(-620000.0, -560000.0, p.y), smoothstep(-325000.0, -345000.0, p.x) * smoothstep(100000.0, 160000.0, p.y));',
+  // past the edges of the tree: the Black Sea between the Bulgarian coast and the Caucasus, the Aegean west of Thrace
+  horizonGLSL: 'hzOcean = max(smoothstep(-20000.0, 20000.0, p.x) * smoothstep(1000000.0, 900000.0, p.x) * smoothstep(-300000.0, -336000.0, p.y) * smoothstep(-620000.0, -560000.0, p.y), smoothstep(-305000.0, -325000.0, p.x) * smoothstep(-5000.0, 5000.0, p.y));',
 };
 
 export function register(hooks, runways) {
