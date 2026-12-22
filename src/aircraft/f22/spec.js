@@ -118,7 +118,9 @@ export default {
     cpRef: 5,
   },
   limits: { vmo: 800 * KT, mmo: 2.25, vle: 250 * KT, vfeAuto: 250 * KT, nMax: 9 },
-  autopilot: { vsMax: 60, bankMax: 45, rollRate: 30, athrMax: 1.0, Kgamma: 1.2, flareHeight: 9, flareSink: 1.0, flareTau: 5, retardHeight: 4 },
+  // vsMax 50 (was 60): with full speedbrake the aircraft holds about 9,800 ft/min at the selected speed; at 11,800 ft/min it
+  // ran up to 21 kt over on the way down. It takes 13 s longer from FL250 to 5,000 ft (tests/f22.test.mjs)
+  autopilot: { vsMax: 50, bankMax: 45, rollRate: 30, athrMax: 1.0, Kgamma: 1.2, flareHeight: 9, flareSink: 1.0, flareTau: 5, retardHeight: 4 },
   autobrake: { landing: 'LO', decel: { LO: 2.5 } },   // no such system in the aircraft: the light braking of the autopilot after its landing
 
   vSpeedMass: 29300,
