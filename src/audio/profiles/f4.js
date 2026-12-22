@@ -12,14 +12,14 @@ export default {
   id: 'f4', category: 'fighter', engines: 2, idleN1: 0.65, idleRef: SHAFT[0],
   emitters: {
     // (offsets until the model brings its nozzle nodes)
-    eng1: { nodes: ['nozzle_1', 'engine_1'], offset: [-0.72, -0.25, 4.6], ref: 32, intPan: -0.14, aftDb: 8 },
-    eng2: { nodes: ['nozzle_2', 'engine_2'], offset: [0.72, -0.25, 4.6], ref: 32, intPan: 0.14, aftDb: 8 },
+    eng1: { nodes: ['nozzle_1', 'engine_1'], offset: [-0.72, -0.25, 4.6], ref: 42, intPan: -0.14, aftDb: 8 },
+    eng2: { nodes: ['nozzle_2', 'engine_2'], offset: [0.72, -0.25, 4.6], ref: 42, intPan: 0.14, aftDb: 8 },
     air: { offset: [0, 0, 0], ref: 25 },
   },
   interior: { lp: 1500, q: 0.5, engineDb: 1, canopyOpenDb: 11 },
   exteriorDb: 1.5,
   layers: [
-    ...fighterEngineLayers('f4', { refs: SHAFT, howl: -12, whineMilDb: -3, abDb: 6, whineIntDb: -10, rumbleIntDb: -9, ecsDb: -14, ecsRate: 0.86 }),
+    ...fighterEngineLayers('f4', { abeamDb: 2.5, refs: SHAFT, howl: -12, whineMilDb: -3, abDb: 6, whineIntDb: -10, rumbleIntDb: -9, ecsDb: -14, ecsRate: 0.86 }),
     ...airframeLayers({ cockpitWind: 'wind_canopy', windIntDb: -9, windLp: 2400, windLpSlope: 30, flapMotor: 'flap_fighter',
       flapMotorDb: -22, gearMotorRate: 0.94, canopy: { file: 'canopy_air', extDb: -12, intDb: -17 }, transonicBuffet: 0.5, gBuffet: 0.6, gearMotorDb: -14, rollDb: -10, gearDragDb: -4 }),
     { id: 'chute_flutter', file: 'f4/chute_flutter', onDemand: true, emitter: 'air', ext: db(-6), int: db(-17), intPath: 'direct',

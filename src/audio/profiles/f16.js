@@ -6,7 +6,7 @@ import { fighterEngineLayers, WHINE_REFS } from './fighter.js';
 export default {
   id: 'f16', category: 'fighter', engines: 1, idleN1: 0.25, idleRef: WHINE_REFS[0],
   emitters: {
-    eng1: { nodes: ['nozzle_1', 'engine_1'], offset: [0, 0.3, 6.8], ref: 30, intPan: 0, aftDb: 9 },
+    eng1: { nodes: ['nozzle_1', 'engine_1'], offset: [0, 0.3, 6.8], ref: 42, intPan: 0, aftDb: 9 },
     air: { offset: [0, 0, 0], ref: 25 },
   },
   interior: { lp: 1500, q: 0.5, engineDb: 0, canopyOpenDb: 12 },

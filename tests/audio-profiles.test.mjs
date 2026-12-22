@@ -49,3 +49,12 @@ console.log('audio profiles: ok');
     assert.ok(full.rear < idle.rear / 3.5 && full.side < idle.side / 3.5, l.id);
   }
 }
+
+{ // ---- … and the jet gains abeam what they leave: full power there stays above an airliner's
+  const { fighterEngineLayers } = await import('../src/audio/profiles/fighter.js');
+  for (const l of fighterEngineLayers('x', {}).filter((l) => l.id.startsWith('roar'))) {
+    assert.equal(l.dir, 'rear', 'the measured pattern of the jet stays');
+    assert.equal(l.abeam({}, { pow: 0.1, ab: 0 }), 1);
+    assert.ok(l.abeam({}, { pow: 1, ab: 0 }) > 1.4);
+  }
+}

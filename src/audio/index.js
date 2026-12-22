@@ -1494,7 +1494,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
         try { hz = clamp(num(def.lp(s, e), 8000), 60, 20000); } catch { /* */ }
         setP(L, 'lp', L.f.frequency, hz, 0.08);
       }
-      if (L.ext && !extParked) setP(L, 'ext', L.ext.gain, num(val(def.ext, s, e)) * directivity(typeof def.dir === 'function' ? def.dir(s, e) : def.dir, L.em), 0.05);
+      if (L.ext && !extParked) setP(L, 'ext', L.ext.gain, num(val(def.ext, s, e)) * directivity(typeof def.dir === 'function' ? def.dir(s, e) : def.dir, L.em)
+        * (def.abeam && L.em ? 1 + (def.abeam(s, e) - 1) * (1 - L.em.cos * L.em.cos) ** 2 : 1), 0.05);
       if (L.int) setP(L, 'int', L.int.gain, num(val(def.int, s, e)), 0.05);
     }
 

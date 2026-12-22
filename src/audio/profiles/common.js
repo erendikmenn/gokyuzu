@@ -8,7 +8,7 @@
 //        + alert inputs: ft, kt, fpm, altFt, roll, aoa, gearHandle, apMode, apAlt, fcuValid, athr, fuelKg, gsDots… }
 //   e: { n1, n1s (sound scale), pow, ab, rev, on (turning), lit (burning), i }
 // Layer: { id, file, emitter, perEngine, dir: 'front'|'rear'|'omni'|{front,side,rear}, ext, int, intPath:
-//          'eng'|'direct', gain(s,e), rate(s,e)?, lp(s,e)?, lpQ?, tau? }
+//          'eng'|'direct', abeam(s,e)? (extra gain towards 90°), gain(s,e), rate(s,e)?, lp(s,e)?, lpQ?, tau? }
 //   ext / int: send levels (number or function(s,e)); gain: state level (linear); files are loudness-normalised.
 import { band, clamp, db, lin, sstep } from '../util.js';
 

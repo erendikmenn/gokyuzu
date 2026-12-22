@@ -7,13 +7,13 @@ import { fighterEngineLayers, WHINE_REFS } from './fighter.js';
 export default {
   id: 'f35', category: 'fighter', engines: 1, idleN1: 0.25, idleRef: WHINE_REFS[0],
   emitters: {
-    eng1: { nodes: ['nozzle_1', 'engine_1'], offset: [0, 0.2, 6.6], ref: 34, intPan: 0, aftDb: 8 },
+    eng1: { nodes: ['nozzle_1', 'engine_1'], offset: [0, 0.2, 6.6], ref: 42, intPan: 0, aftDb: 8 },
     air: { offset: [0, 0, 0], ref: 25 },
   },
   interior: { lp: 1250, q: 0.5, engineDb: 1, canopyOpenDb: 10 },
   exteriorDb: 3.5,
   layers: [
-    ...fighterEngineLayers('f35', { inlet: { front: 0.6, side: 0.55, rear: 0.5 }, cabin: 'f22', ecsRate: 0.93, abDb: 7, milDb: -0.5,
+    ...fighterEngineLayers('f35', { abeamDb: 3, inlet: { front: 0.6, side: 0.55, rear: 0.5 }, cabin: 'f22', ecsRate: 0.93, abDb: 7, milDb: -0.5,
       whineDb: -1, whineIntDb: -11, rumbleIntDb: -7, ecsDb: -13 }),
     ...airframeLayers({ cockpitWind: 'wind_canopy', windIntDb: -11, windLp: 2200, windLpSlope: 28, flapMotor: 'flap_fighter',
       flapMotorDb: -21, gearMotorRate: 1, refuel: true, canopy: { rate: 0.66, intDb: -17 }, transonicBuffet: 0.4, gBuffet: 0.45, gearMotorDb: -14, rollDb: -11, gearDragDb: -4 }),

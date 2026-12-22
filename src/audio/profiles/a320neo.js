@@ -40,7 +40,7 @@ export default {
     air: { offset: [0, 0, 0], ref: 50 },
   },
   interior: { lp: 700, q: 0.5, engineDb: 0 },
-  exteriorDb: 0,
+  exteriorDb: -2.5,
   layers: [
     // LEAP-1A: 18 broad composite blades, a quiet, wide rush; the buzz-saw only close to take-off thrust
     ...airlinerEngineLayers('a320neo', { fanDb: -2, buzzDb: -7, buzzFrom: [0.88, 0.99] }),

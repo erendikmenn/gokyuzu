@@ -9,14 +9,14 @@ const SHAFT = [0.50, 0.75, 1.0];   // idle ≈ half of the rated speed
 export default {
   id: 'nf5', category: 'fighter', engines: 2, idleN1: 0.25, idleRef: SHAFT[0],
   emitters: {
-    eng1: { nodes: ['nozzle_1', 'engine_1'], offset: [-0.42, 0.05, 6.3], ref: 26, intPan: -0.12, aftDb: 9 },
-    eng2: { nodes: ['nozzle_2', 'engine_2'], offset: [0.42, 0.05, 6.3], ref: 26, intPan: 0.12, aftDb: 9 },
+    eng1: { nodes: ['nozzle_1', 'engine_1'], offset: [-0.42, 0.05, 6.3], ref: 34, intPan: -0.12, aftDb: 9 },
+    eng2: { nodes: ['nozzle_2', 'engine_2'], offset: [0.42, 0.05, 6.3], ref: 34, intPan: 0.12, aftDb: 9 },
     air: { offset: [0, 0, 0], ref: 22 },
   },
   interior: { lp: 1700, q: 0.5, engineDb: 1, canopyOpenDb: 9 },
   exteriorDb: 1,
   layers: [
-    ...fighterEngineLayers('nf5', { refs: SHAFT, abDb: 4.5, whineDb: 1, whineMilDb: -4, whineIntDb: -9, rumbleIntDb: -12, ecsDb: -14, ecsRate: 1.1 }),
+    ...fighterEngineLayers('nf5', { abeamDb: 1.5, refs: SHAFT, abDb: 4.5, whineDb: 1, whineMilDb: -4, whineIntDb: -9, rumbleIntDb: -12, ecsDb: -14, ecsRate: 1.1 }),
     ...airframeLayers({ cockpitWind: 'wind_canopy', windIntDb: -9, windLp: 2600, windLpSlope: 30, flapMotor: 'flap_fighter',
       flapMotorDb: -22, gearMotorRate: 1.22, canopy: { file: 'canopy_damper', extDb: -20, intDb: -22 }, transonicBuffet: 0.45, gBuffet: 0.5, gearMotorDb: -14, rollDb: -11, gearDragDb: -4 }),
   ],

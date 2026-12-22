@@ -8,8 +8,8 @@ import { fighterEngineLayers, WHINE_REFS } from './fighter.js';
 export default {
   id: 'kaan', category: 'fighter', engines: 2, idleN1: 0.25, idleRef: WHINE_REFS[0],
   emitters: {
-    eng1: { nodes: ['nozzle_1', 'engine_1'], offset: [-0.75, 0.2, 8.3], ref: 32, intPan: -0.15, aftDb: 9 },
-    eng2: { nodes: ['nozzle_2', 'engine_2'], offset: [0.75, 0.2, 8.3], ref: 32, intPan: 0.15, aftDb: 9 },
+    eng1: { nodes: ['nozzle_1', 'engine_1'], offset: [-0.75, 0.2, 8.3], ref: 42, intPan: -0.15, aftDb: 9 },
+    eng2: { nodes: ['nozzle_2', 'engine_2'], offset: [0.75, 0.2, 8.3], ref: 42, intPan: 0.15, aftDb: 9 },
     air: { offset: [0, 0, 0], ref: 25 },
   },
   interior: { lp: 1350, q: 0.5, engineDb: -1, canopyOpenDb: 12 },

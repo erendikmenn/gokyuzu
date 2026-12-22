@@ -13,7 +13,7 @@ export default {
     air: { offset: [0, 0, 0], ref: 50 },
   },
   interior: { lp: 750, q: 0.5, engineDb: 1 },
-  exteriorDb: 0,
+  exteriorDb: -2.5,
   layers: [
     ...airlinerEngineLayers('b737', { fanDb: 0, buzzDb: -2 }),
     ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -3, windLp: 1000, windLpSlope: 20, flapMotor: 'flap_boeing',
