@@ -273,7 +273,7 @@ const ALL = [
     dailyNote: (p) => `Pist ${p.rw} · ${(p.dist / 1852).toFixed(1).replace('.', ',')} NM`,
   },
   {
-    id: 'ist-kiz-kulesi', v: 2, fogBank: false, title: 'Kız Kulesi turu', aircraft: 'uh60', minutes: 3, level: 1, teaches: 'Helikopterle sabit yarıçaplı tur ve hover',
+    id: 'ist-kiz-kulesi', v: 2, fogBank: false, title: 'Kız Kulesi turu', aircraft: 'uh60', minutes: 3, level: 2, teaches: 'Helikopterle sabit yarıçaplı tur ve hover',
     brief: 'Kız Kulesi\'nin çevresinde {dirText} bir tam tur at: 60 kt civarında uç, kuleden 120–450 m uzakta ve 100–500 ft arasında kal (hızlıysan çember genişler). Sonra kulenin batısında, denizin üstünde 5 sn asılı kal.',
     goal: 'Kulenin çevresinde 360° tur, sonra kulenin yanında hover.',
     params: { from: 0, dir: 'right' },
