@@ -175,6 +175,19 @@ test('the landing gear is one draw per material, follows its nodes, and is not d
   assert.equal(drawn().length, 2); follows();
 });
 
+test('the canopy never casts a shadow, and looks shadows up only from outside', () => {
+  const root = airframe(), pane = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ name: 'canopy_glass', transparent: true }));
+  root.add(pane);
+  const rig = createRig(root);
+  pane.castShadow = pane.receiveShadow = true;      // as the host sets every mesh after createRig
+  fly(rig, {}, 1);
+  assert.deepEqual([pane.castShadow, pane.receiveShadow], [false, true]);
+  rig.setView('cockpit'); fly(rig, {}, 1);
+  assert.deepEqual([pane.castShadow, pane.receiveShadow], [false, false]);
+  rig.setView('exterior'); fly(rig, {}, 1);
+  assert.equal(pane.receiveShadow, true);
+});
+
 // (the models are not in git: a checkout without them skips this one)
 const glb = (name) => new URL(`../assets/aircraft/nf5/${name}.glb`, import.meta.url);
 test('the start-up stand-in has the legs, doors and pilot on the same nodes as the full model', { skip: !fs.existsSync(glb('nf5_lod')) }, () => {

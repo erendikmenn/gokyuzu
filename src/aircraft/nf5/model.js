@@ -384,7 +384,7 @@ export function createRig(gltfScene) {
   if (gearBatch) bayGear.meshes.push(...gearBatch.meshes);
 
   // ---- materials: canopy glass replacement; landing / taxi lamp lenses; nav lenses
-  const glassMeshes = [];
+  const glassMeshes = [], panes = [];
   const navLensMats = [];
   let lensMat = null;
   singlePassFlatGlass(gltfScene);
@@ -396,7 +396,7 @@ export function createRig(gltfScene) {
       if (m.name === 'canopy_glass') {
         const g = canopyGlassMaterial(m);
         if (Array.isArray(o.material)) o.material[i] = g; else o.material = g;
-        glassMeshes.push(o);
+        glassMeshes.push(o); panes.push(o);
         o.renderOrder = 5;
       }
       if (m.name === 'lamp_lens') { lensMat = m; m.emissive = new THREE.Color(1, 0.95, 0.85); m.emissiveIntensity = 0; }
@@ -553,8 +553,11 @@ export function createRig(gltfScene) {
 
     if (hands && st.view === 'cockpit') moveControls(v, ail, ele, rud);
 
-    // shadows: glass must never cast (the host enables castShadow on every mesh after createRig)
+    // shadows: glass must never cast (the host enables both flags on every mesh after createRig). From the pilot's seat the
+    // canopy is two thirds of the picture and shadows on it do not show: no lookups there. From outside they do
     for (const m of glassMeshes) if (m.castShadow) m.castShadow = false;
+    const outside = st.view !== 'cockpit';
+    for (const m of panes) if (m.receiveShadow !== outside) m.receiveShadow = outside;
   }
 
   // ---- what the pilot's hands and feet move (cockpit view only). Nose up brings the stick back; the pedals swing about
