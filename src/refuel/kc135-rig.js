@@ -387,11 +387,14 @@ function tanker(loader, pack, [nearFile, farFile], night) {
 
   // ---------------------------------------------------------------- first use
   // Sheets go up one per frame and the programs link in the background before anything is drawn, so the tanker (and
-  // later the station) costs no long frame. A lamp's draw tells which renderer; the work is done in setLod, between frames.
+  // later the station) costs no long frame. A lamp's draw tells which renderer and asks for the next piece, done after the frame.
   const jobs = [], born = time();
-  let host = null, waiting = false, warm = false;
-  lamps.red.frustumCulled = false;
-  lamps.red.onBeforeRender = (renderer, scene, camera) => { host ??= { renderer, scene, camera }; };
+  let host = null, waiting = false, asked = false, warm = false;
+  lamps.red.frustumCulled = false; lamps.red.visible = true;
+  lamps.red.onBeforeRender = (renderer, scene, camera) => {
+    host ??= { renderer, scene, camera };
+    if (jobs.length && !asked) { asked = true; setTimeout(() => { asked = false; work(); }); }
+  };
   function prepare(object, done) {
     const sheets = new Set();
     object.traverse((o) => { for (const v of Object.values(o.material || {})) if (v?.isTexture) sheets.add(v); });
@@ -400,8 +403,7 @@ function tanker(loader, pack, [nearFile, farFile], night) {
     jobs.push(done);
   }
   function work() {
-    if (!host && time() - born > 2) while (jobs.length) { const j = jobs.pop(); if (!j.length) j(); }      // nobody draws the lamps: just show it
-    if (!host || waiting || !jobs.length) return;
+    if (waiting || !jobs.length || gone) return;
     try {
       const p = jobs.shift()(host);
       if (p?.then) { waiting = true; const next = () => { waiting = false; }; p.then(next, next); }
@@ -423,7 +425,7 @@ function tanker(loader, pack, [nearFile, farFile], night) {
   function lights() {
     const t = time(), cycle = t % 1.2, burst = on && (cycle < .05 || (cycle > .16 && cycle < .21)), beat = on && t % 1.1 < .13, down = on && gear > .5;
     const set = (n, v) => { if (lamps[n]) lamps[n].visible = v; };
-    set('red', on || !host); set('green', on); set('tail', on);
+    set('red', on || !host || jobs.length > 0); set('green', on); set('tail', on);
     set('beacon_top', beat); set('beacon_low', beat);
     set('strobe_L', burst); set('strobe_R', burst);
     set('land_L', down); set('land_R', down); set('taxi', down && gear > .9);
@@ -476,7 +478,8 @@ function tanker(loader, pack, [nearFile, farFile], night) {
     setLod(d) {
       distance = d || 0;
       isFar = distance > (isFar ? 660 : 720);
-      level(); work();
+      if (!host && time() - born > 2) for (const j of jobs.splice(0)) if (!j.length) j();        // nobody draws the lamps: just show it
+      level();
       if (Math.abs(distance - scaled) > .04 * scaled) {
         scaled = distance;
         for (const k in lamps) lamps[k].scale.setScalar(Math.max(lamps[k].userData.size, distance * .0022));     // never under two pixels
@@ -491,9 +494,11 @@ function tanker(loader, pack, [nearFile, farFile], night) {
       const out = v > .001, swing = 1 - smooth(.16, .84, v), open = smooth(0, .16, v), shut = open * (1 - smooth(.86, 1, v));
       surf.door_main.forEach((d, i) => turn(d, X, (i ? 1 : -1) * 1.42 * shut));
       for (const [d, s, aft] of noseDoors) turn(d, X, s * 1.50 * (aft ? open : shut));
-      surf.gear_main.forEach((g, i) => { show(g, out); turn(g, Z, (i ? 1 : -1) * Math.PI / 2 * swing); });
-      surf.gear_bay.forEach((g) => show(g, out));
-      show(N.gear_nose, out); turn(N.gear_nose, X, Math.PI / 2 * swing);
+      // folded, the unloaded struts are drawn in: the wheels sit a little higher than the turn alone would put them
+      const leg = (g, axis, a, up) => { if (!g) return; show(g, out); g.position.y = (g.userData.y ??= g.position.y) + up * swing; g.userData.a = NaN; turn(g, axis, a); };
+      surf.gear_main.forEach((g, i) => leg(g, Z, (i ? 1 : -1) * Math.PI / 2 * swing, .13));
+      leg(N.gear_nose, X, Math.PI / 2 * swing, .22);
+      surf.gear_bay.forEach((g) => show(g, v > .17));        // the leg's own door closes it
       show(F.far_gear, v > .5);
     },
     setFlaps(v) {
