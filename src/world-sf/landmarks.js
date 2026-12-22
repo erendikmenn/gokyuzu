@@ -795,7 +795,7 @@ export async function createLandmarks(ctx) {
         }
         for (const L of def.lights || []) {
           q.set(L.p[0], L.p[1] + dy(L), L.p[2]).applyMatrix4(world);
-          glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn', def.bridgeLights && L.k === 'lamp');
+          glow.add(q, L.c, L.s, L.per, L.duty, L.ph, L.i ?? 1, L.k || 'warn', def.bridgeLights && L.k === 'lamp' && !L.far);   // (far: a lamp that does not fade)
         }
         for (const poly of def.clear || []) clear.push(poly.map((p) => { q.set(p[0], 0, p[1]).applyMatrix4(world); return [q.x, q.z]; }));
       }

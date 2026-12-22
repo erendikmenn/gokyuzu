@@ -64,3 +64,11 @@ test('the Federal Building and the Ghirardelli sign stand where the map has them
     assert.ok(d.collision.length && d.tris[0] >= d.tris[1] && d.tris[1] >= d.tris[2] && d.tris[0] < 1500, id);
   }
 });
+
+test('the Bay Lights fade with distance, a few of them stay', { skip }, () => {
+  const d = byId.get('bay_bridge_west'), led = d.lights.filter((L) => L.c === '#f4f6ff');
+  assert.ok(d.bridgeLights.length > 1000 && d.bridgeLights.every((L) => L.k === 'lamp' && L.c === '#f4f6ff'));
+  assert.ok(led.length > 200 && led.length < 450 && d.lights.some((L) => L.k === 'warn'));
+  assert.ok(d.lights.every((L) => L.k !== 'lamp' || L.far), 'a lamp that fades with them');
+  assert.match(fs.readFileSync(root + 'src/world-sf/landmarks.js', 'utf8'), /L\.k === 'lamp' && !L\.far\)/);
+});
