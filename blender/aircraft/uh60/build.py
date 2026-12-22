@@ -25,8 +25,10 @@ import mats
 import openings
 import rotor
 import details
+import fairings
 import interior
 import lite
+import parts
 import aircrew
 import ibake
 import bake
@@ -80,7 +82,7 @@ def build_exterior(M, root):
     P['doghouse'] = hull.build_doghouse(M['hull'])
     for s in (1, -1):
         P[f'nacelle_{s}'] = hull.build_nacelle(s, M['hull'])
-        h = hull.build_hirss(s, M['hull'])
+        h = hull.build_hirss(s, M['hull'], M['soot'])
         P[f'hirss_{s}'] = h
     P['pylon'] = hull.build_pylon(M['hull'])
     P['shaft_cover'] = hull.build_shaft_cover(M['hull'])
@@ -90,6 +92,7 @@ def build_exterior(M, root):
         P[k].parent = root
     stab.parent = root
     P['stab'] = stab
+    P['fairings'] = fairings.build_fairings(M, root)
 
     # doors: pivots
     G = {}
@@ -115,24 +118,59 @@ def build_exterior(M, root):
     return P
 
 
+SLIM = {'fuselage': 2.0, 'fairings': 6.0, 'stab': 4.0, 'pylon': 4.0}      # deg, angle under which neighbouring faces merge
+STATIC = ('doghouse', 'nacelle_1', 'nacelle_-1', 'hirss_1', 'hirss_-1', 'pylon', 'shaft_cover', 'fairings', 'door_pilot', 'door_copilot')
+
+
+def merge_static(M, P, root):
+    """One mesh for everything of the skin that never moves, one for its panes: a draw call each. The crew doors stay as
+    empties (contract names)."""
+    pivots = {n: P[n].matrix_basis.translation.copy() for n in ('door_pilot', 'door_copilot')}
+    sliding = {side: [g for g in P['glass'] if g.parent is P[f'door_cabin_{side}']] for side in ('L', 'R')}
+    fixed = [g for g in P['glass'] if not any(g in v for v in sliding.values())]
+    for g in fixed:
+        if g.parent.name in pivots:                    # glass of the crew doors: from the door's frame to the root's
+            g.data.transform(Matrix.Translation(pivots[g.parent.name]) @ g.matrix_basis)
+            g.matrix_basis.identity()
+            g.parent = root
+    skins = [P[k] for k in STATIC]
+    for o in skins + fixed:
+        lib.apply_transform(o)
+    for o in skins + [P['fuselage'], P['door_cabin_L'], P['door_cabin_R'], P['stab']]:
+        n = lib.tri_count(o)
+        openings.slim(o, SLIM.get(o.name, 3.0))
+        log('slim', o.name, n, '->', lib.tri_count(o))
+    for g in P['glass']:
+        openings.slim(g, 4.0)
+    for o in skins + [P['fuselage'], P['door_cabin_L'], P['door_cabin_R']]:
+        for s in o.material_slots:                     # jambs of the openings: painted like the skin
+            if s.material == M['rim']:
+                s.material = M['hull']
+    lib.join([P['fuselage']] + skins, 'fuselage')
+    lib.join(fixed, 'glass_fixed')
+    for side, panes in sliding.items():
+        for g in panes[1:]:
+            g.data.transform(panes[0].matrix_basis.inverted() @ g.matrix_basis)
+            g.matrix_basis = panes[0].matrix_basis
+        lib.join(panes, f'glass_door_cabin_{side}')
+    for n, p in pivots.items():
+        lib.empty(n, p, parent=root)
+
+
 def build_all(M):
     root = lib.empty('uh60', loc=(-CG[0], -CG[1], -CG[2]))
     P = build_exterior(M, root)
+    merge_static(M, P, root)
     rot, blades, blur, sw = rotor.build_main_rotor(M, root)
     tr, tblades, tblur = rotor.build_tail_rotor(M, root)
-    for s in (1, -1):
-        details.build_main_gear(M, root, s)
-    details.build_tail_gear(M, root)
     details.build_details(M, root)
-    details.build_lights(M, root)
     # contract empties
     lib.empty('eye_pilot', EYE_PILOT, parent=root)
     lib.empty('eye_copilot', EYE_COPILOT, parent=root)
     lib.empty('engine_1', (-hull.NAC_X, -0.25, hull.NAC_Z), parent=root)
     lib.empty('engine_2', (hull.NAC_X, -0.25, hull.NAC_Z), parent=root)
     for i, s in ((1, -1), (2, 1)):
-        p = hull.hirss_path(s)[-1]
-        lib.empty(f'nozzle_{i}', tuple(p), parent=root)
+        lib.empty(f'nozzle_{i}', hull.nozzle_point(s), parent=root)
     inter = lib.empty('interior', (0, 0, 0), parent=root)
     interior.build_interior(M, inter)
     il = lib.empty('interior_lite', (0, 0, 0), parent=root)
@@ -150,6 +188,8 @@ def texture_hull(M, size=4096):
     root = bpy.data.objects['uh60']
     root.location = (0, 0, 0)                      # bake in the G frame
     bpy.context.view_layer.update()
+    os.makedirs(TEX, exist_ok=True)
+    parts.run(M, TEX, hide=[o for o in bpy.data.objects if o.name.endswith('_blur') or o.name.startswith(('lens_', 'glass_'))])
     objs = bake.hull_objects('hull')
     log('atlas objects:', [o.name for o in objs])
     bake.unwrap_atlas(objs)
@@ -157,6 +197,7 @@ def texture_hull(M, size=4096):
         bpy.context.scene.world = bpy.data.worlds.new('bake_world')
     hide = [o for o in bpy.data.objects if o.name.startswith(('blade_', 'rotor_', 'tail_blade', 'glass_', 'lens_'))
             or o.name in ('swashplate',)]
+    os.makedirs(CACHE, exist_ok=True)
     if not arg('--skipbake'):
         bake.bake_maps(objs, CACHE, size=size, hide=hide, gpu=not arg('--cpubake'))
     if not arg('--skiptexgen'):
@@ -244,6 +285,9 @@ def bake_interior(M, size_scale=1.0):
     lsize = int(1024 * max(1.0, size_scale))
     ibake.bake_lite(lob, atlas_objs, lsize, os.path.join(CACHE, 'ibake'), TEX, VENV_PY, os.path.join(HERE, 'ibake_compose.py'))
     ibake.finalize(lob, TEX, None, rough_default=0.75)
+    for o in atlas_objs:
+        if o.name == 'int_cockpit':
+            interior.split_controls(o, inter)
     for o, loc in moved:
         o.location = loc
     root.location = (-CG[0], -CG[1], -CG[2])
@@ -282,7 +326,7 @@ def build_lod(M, target=36000):
     inter = bpy.data.objects['interior']
     il = bpy.data.objects['interior_lite']
     kill = [o for o in bpy.data.objects if o in descendants(inter) or o in descendants(il)
-            or o.name.startswith(('glass_door_cabin', 'lens_', 'pilot')) or o.name in ('details_metal', 'swashplate', 'searchlight')]
+            or o.name.startswith(('lens_', 'pilot'))]
     for o in kill:
         bpy.data.objects.remove(o, do_unlink=True)
     # glass -> opaque dark tinted (no interior behind it)
@@ -294,12 +338,13 @@ def build_lod(M, target=36000):
                 if s.material == g:
                     s.material = gl
     # hull textures at 1K for the LOD
-    for key in ('hull_base.jpg', 'hull_orm.jpg', 'hull_nrm.jpg', 'blade.jpg', 'hull_emit.jpg'):
+    for key in ('hull_base.jpg', 'hull_orm.jpg', 'hull_nrm.jpg', 'blade.jpg', 'hull_emit.jpg', 'parts_base.jpg', 'parts_orm.jpg', 'parts_nrm.jpg'):
         img = bpy.data.images.get(key)
         if img is None:
             continue
         img2 = img.copy()
-        img2.scale(1024, 1024) if key not in ('blade.jpg', 'hull_emit.jpg') else (img2.scale(512, 64) if key == 'blade.jpg' else img2.scale(512, 512))
+        w, h = (512, 64) if key == 'blade.jpg' else (512, 512) if key == 'hull_emit.jpg' or key.startswith('parts') else (1024, 1024)
+        img2.scale(w, h)
         path = os.path.join(TEX, 'lod_' + key)
         img2.filepath_raw = path
         img2.file_format = 'JPEG'
@@ -313,11 +358,10 @@ def build_lod(M, target=36000):
                         if 'nrm' in key or 'orm' in key:
                             img2.colorspace_settings.name = 'Non-Color'
     # the interior wall faces are invisible behind the opaque glass: drop the inner skin (keep outer + rims)
-    for name in ('fuselage', 'door_cabin_L', 'door_cabin_R', 'door_pilot', 'door_copilot'):
+    for name in ('fuselage', 'door_cabin_L', 'door_cabin_R'):
         drop_faces(bpy.data.objects[name], ('int_',))
-    ratios = {'details_black': 1.0, 'fuselage': 0.28, 'doghouse': 0.25, 'blade_': 0.22, 'rotor_main': 0.30, 'ctl_stabilator': 0.3,
-              'nacelle_': 0.3, 'pylon': 0.35, 'door_': 0.35, 'wheel_': 0.3, 'details_': 0.5, 'tail_blade': 0.4,
-              'gear_': 0.5, 'shaft_cover': 0.35, 'hirss': 0.5, 'rotor_tail': 0.5}
+    ratios = {'fuselage': 0.42, 'details': 0.30, 'blade_': 0.30, 'rotor_main': 0.30, 'swashplate': 0.35, 'wheel_': 0.35,
+              'rotor_tail': 0.45, 'tail_blade': 0.5, 'ctl_stabilator': 0.6, 'door_': 0.5, 'glass': 0.6}
     for o in list(bpy.data.objects):
         if o.type != 'MESH' or o.name.endswith('_blur'):
             continue

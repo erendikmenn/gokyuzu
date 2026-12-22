@@ -327,7 +327,7 @@ def fuse_side_layout(S, side):
     rng = np.random.default_rng(40 + side)
     tone = lambda s=0.045: float(np.clip(rng.normal(0, s), -0.09, 0.09))
     # --- paint tone, skin panel by skin panel (each was sprayed, faded and touched up on its own)
-    ys = (4.8, 4.28, 3.63, 2.47, 1.47, -0.93) + CABIN_FRAMES
+    ys = (4.8, 4.33, 3.63, 2.50, 1.30, -0.99) + CABIN_FRAMES
     zs = (0.3, 0.63, 0.95, 1.25, 1.62, 2.02, 2.4)
     for y0, y1 in zip(ys[:-1], ys[1:]):
         for z0, z1 in zip(zs[:-1], zs[1:]):
@@ -336,23 +336,24 @@ def fuse_side_layout(S, side):
     for y0, y1 in zip(fr[:-1:2], list(fr[2::2]) + [fr[-1]]):
         for f0, f1 in ((-0.2, 0.34), (0.34, 0.70), (0.70, 1.3)):
             S.panel_tone(y0, float(cone_z((y0 + y1) / 2, f0)), y1, float(cone_z((y0 + y1) / 2, f1)), tone())
-    S.panel_tone(1.40, 0.58, -0.86, 1.975, 0.03 if side > 0 else -0.035, r=0.06)          # the cabin doors come off for painting
-    S.panel_tone(0.88, 2.05, -0.30, 2.80, tone(0.05))
-    S.panel_tone(-0.30, 2.05, -1.45, 2.80, tone(0.05))
-    S.panel_tone(-1.45, 2.05, -2.70, 2.80, -0.05)
+    S.panel_tone(0.86, 0.58, -0.90, 1.985, 0.03 if side > 0 else -0.035, r=0.05)          # the cabin doors come off for painting
+    S.panel_tone(0.42, 2.09, 0.02, 2.80, tone(0.05))                                      # engine: intake section, cowl door, exhaust
+    S.panel_tone(0.02, 2.09, -1.40, 2.80, tone(0.05))
+    S.panel_tone(-1.43, 2.09, -3.30, 2.80, -0.05)
     for z0, z1 in ((1.45, 1.86), (1.86, 2.35), (2.35, 2.9), (2.9, 3.9)):                  # pylon skins
         S.panel_tone(-7.9, z0, -11.0, z1, tone(0.04))
+    S.panel_tone(2.96, 0.44, 1.90, 0.82, tone(0.05))                                       # drag-beam fairing
     scatter_patches(S, rng, 14, -3.1, 4.0, 0.55, 2.0)
     scatter_patches(S, rng, 14, -8.6, -3.3, 0.8, 1.7)
     scatter_patches(S, rng, 6, -10.2, -8.6, 1.6, 3.2, (0.08, 0.3))
     scatter_patches(S, rng, 5, -2.4, 0.8, 2.15, 2.7, (0.08, 0.3))
     # paint renewed around the windows and along the door edge
-    for poly in (OL.GUNNER_WIN, OL.GUNNER_WIN_B):
+    for poly in (OL.GUNNER_WIN, OL.GUNNER_WIN_B, OL.CHIN_WIN):
         S.dt.polygon([S.half(*q) for q in OL.grow(poly, 0.06)], fill=int(128 - 500 * 0.05))
 
     # --- circumferential frames (rivet rows) and skin joints (seams)
-    frames = [(4.28, 0.64, 1.42, 'seam'), (3.63, 0.58, 1.72, 'rivet'), (2.47, 0.50, 2.05, 'rivet'),
-              (1.47, 0.47, 2.05, 'seam'), (-0.93, 0.40, 2.05, 'seam'), (-1.35, 0.42, 2.05, 'rivet'), (-1.78, 0.40, 2.10, 'rivet'),
+    frames = [(4.33, 0.60, 1.36, 'seam'), (3.63, 0.55, 1.42, 'rivet'), (2.50, 0.50, 2.03, 'rivet'), (2.28, 0.48, 2.03, 'rivet'),
+              (2.06, 0.47, 2.03, 'seam'), (1.65, 0.47, 1.17, 'rivet'), (1.30, 0.47, 1.98, 'seam'), (-0.99, 0.40, 2.05, 'seam'), (-1.35, 0.42, 2.05, 'rivet'), (-1.78, 0.40, 2.10, 'rivet'),
               (-2.17, 0.42, 2.10, 'rivet'), (-2.55, 0.44, 2.10, 'seam'), (-2.92, 0.46, 2.10, 'rivet'), (-3.28, 0.48, 2.05, 'seam')]
     for y, z0, z1, kind in frames:
         if kind == 'seam':
@@ -373,20 +374,23 @@ def fuse_side_layout(S, side):
     S.seam([(2.50, 2.02), (-3.28, 2.02)])          # upper longeron
     S.rivets([(2.50, 2.05), (-3.28, 2.05)])
     for z in (0.79, 0.95, 1.11, 1.27, 1.43, 1.59, 1.75, 1.90):
-        S.rivets([(-0.98, z), (-3.28, z)], pitch=0.045)
-        S.rivets([(1.52, z), (1.72, z)], pitch=0.045)
-    for z in (0.79, 0.95, 1.11):
-        S.rivets([(2.42, z), (1.52, z)], pitch=0.045)
+        S.rivets([(-1.03, z), (-3.28, z)], pitch=0.045)
+        S.rivets([(2.50, z), (2.08 if z > 1.0 else 1.32, z)], pitch=0.045)
+    S.rivets([(1.27, 1.80), (1.27, 1.20), (0.89, 1.20), (0.89, 1.80)], pitch=0.045, quilt=False)          # stores column
+    S.rivets([(1.24, 1.50), (0.92, 1.50)], pitch=0.045, quilt=False)
     for f in STRINGERS:                                            # tail-cone stringers
         yy = np.linspace(-3.28, -9.0, 24)
         S.rivets([(float(y), float(cone_z(y, f))) for y in yy], pitch=0.045)
     for f in (0.28, 0.76):
         S.seam([(float(y), float(cone_z(y, f))) for y in np.linspace(-3.28, -9.0, 24)])
-    # --- nose: avionics bay doors
-    S.rect_seam(3.66, 1.25, 4.22, 1.60, r=0.05)
-    S.rect_rivets(3.66, 1.25, 4.22, 1.60)
-    S.text(3.94, 1.425, 'AVIONICS', 0.018, F_STENCIL, STENCIL)
+    # --- nose: chin window frame, avionics door (it covers the top and the front of the nose), drag-beam fairing
+    S.rivet_ring(OL.CHIN_WIN, 0.026, 0.045)
+    S.seam([(4.33, 0.86), (4.74, 0.86)])
+    S.rivets([(4.36, 0.89), (4.72, 0.89)], pitch=0.05, quilt=False)
     S.outline_box(3.10, 0.66, 3.22, 0.74, STENCIL, w=0.006)
+    S.rivets([(2.88, 0.50), (2.02, 0.50)], pitch=0.05, quilt=False)
+    S.rivets([(2.50, 0.775), (2.02, 0.632)], pitch=0.05, quilt=False)
+    S.seam([(2.56, 0.47), (2.56, 0.80)])
     # --- crew door frame (the door edge is geometry; add doubler rivets around it)
     S.rivet_ring(OL.CREW_DOOR, 0.032, 0.045)
     S.rivet_ring(OL.CREW_WIN, 0.034, 0.05)
@@ -394,18 +398,22 @@ def fuse_side_layout(S, side):
     S.text(2.75, 1.19, 'PUSH', 0.02, F_STENCIL, STENCIL)
     S.box(2.70, 1.12, 2.80, 1.15, (30, 30, 28, 200))
     # --- gunner window frame
-    S.rect_seam(2.41, 1.19, 1.76, 1.99, r=0.05)
-    S.rivets([(2.40, 1.20), (2.40, 1.98), (1.77, 1.98), (1.77, 1.20), (2.40, 1.20)], pitch=0.045, quilt=False)
+    for poly in (OL.GUNNER_WIN, OL.GUNNER_WIN_B):
+        S.rivet_ring(poly, 0.030, 0.045)
+    S.rivets([(2.03, 1.165), (1.30, 1.165)], pitch=0.045, quilt=False)
+    S.rivets([(2.66, 2.055), (1.72, 2.055)], pitch=0.045, quilt=False)                     # gutter
     # cabin door: handle recess + stencils (the door itself is a separate object, same atlas)
-    S.box(1.20, 1.05, 1.36, 1.10, (26, 26, 24, 230), r=0.01)
-    S.text(1.28, 1.00, 'PULL TO OPEN', 0.018, F_STENCIL, STENCIL)
+    S.box(0.62, 1.05, 0.78, 1.10, (26, 26, 24, 230), r=0.01)
+    S.text(0.70, 1.00, 'PULL TO OPEN', 0.018, F_STENCIL, STENCIL)
     S.text(0.25, 0.72, 'DO NOT STEP', 0.02, F_STENCIL, STENCIL)
-    S.rect_seam(-0.82, 0.62, 1.36, 1.945, r=0.05, w=0.004)
-    S.rivets([(1.33, 1.92), (-0.79, 1.92)], pitch=0.05)
-    S.rivets([(1.33, 0.65), (-0.79, 0.65)], pitch=0.05)
-    S.rivets([(1.33, 1.90), (1.33, 0.67)], pitch=0.05)
-    S.rivets([(-0.79, 1.90), (-0.79, 0.67)], pitch=0.05)
-    S.rivets([(1.30, 1.18), (-0.76, 1.18)], pitch=0.05)
+    S.rect_seam(-0.875, 0.605, 0.835, 1.960, r=0.04, w=0.004)
+    S.rivets([(0.82, 1.938), (-0.86, 1.938)], pitch=0.05)
+    S.rivets([(0.82, 0.630), (-0.86, 0.630)], pitch=0.05)
+    S.rivets([(0.815, 1.92), (0.815, 0.65)], pitch=0.05)
+    S.rivets([(-0.855, 1.92), (-0.855, 0.65)], pitch=0.05)
+    S.rivets([(0.80, 1.165), (-0.84, 1.165)], pitch=0.05)
+    S.rivets([(0.80, 0.90), (-0.84, 0.90)], pitch=0.05)
+    S.rivets([(0.0, 1.92), (0.0, 0.65)], pitch=0.05)
     # --- window seals (thin weathered rubber) + black exit corner brackets around the cabin-door and gunner windows
     for poly in (OL.CREW_WIN, OL.GUNNER_WIN, OL.GUNNER_WIN_B, OL.CABIN_WIN_A, OL.CABIN_WIN_B, OL.CHIN_WIN):
         S.ring(poly, GASKET if poly is not OL.CHIN_WIN else RUBBER, 0.0, 0.009)
@@ -452,66 +460,70 @@ def fuse_side_layout(S, side):
             w = rng.uniform(0.07, 0.13)
             S.box(y - w / 2, z - k * 0.016, y + w / 2, z - k * 0.016 - 0.007, (26, 27, 25, 150))
     # --- engine / doghouse side (cowlings)
-    S.seam([(0.88, 2.07), (-1.52, 2.07)])
-    S.seam([(0.88, 2.73), (-1.52, 2.73)])
-    S.seam([(-0.30, 2.08), (-0.30, 2.72)], w=0.0045)
-    S.rivets([(0.70, 2.12), (-1.40, 2.12)], pitch=0.05)
-    S.rivets([(-0.27, 2.10), (-0.27, 2.72)], pitch=0.05, quilt=False)
-    S.rivets([(-0.33, 2.10), (-0.33, 2.72)], pitch=0.05, quilt=False)
-    S.rivets([(-1.42, 2.06), (-1.42, 2.76)], pitch=0.045)
-    S.seam([(-1.45, 2.04), (-1.45, 2.78)], w=0.005)
-    S.rivets([(0.74, 2.05), (0.74, 2.76)], pitch=0.05)
-    for y in (0.42, -0.72, -1.12):                                     # cowl latches
+    S.seam([(0.02, 2.24), (-1.40, 2.24)])
+    S.seam([(0.02, 2.09), (0.02, 2.74)], w=0.0045)
+    S.rivets([(-0.03, 2.275), (-1.36, 2.275)], pitch=0.05)
+    for y in (0.35, 0.045, -0.008, -0.48, -0.94, -1.375):
+        S.rivets([(y, 2.10), (y, 2.72)], pitch=0.05, quilt=y in (-0.48, -0.94))
+    S.rivets([(-1.47, 2.12), (-1.47, 2.70)], pitch=0.045)
+    S.rivets([(-1.95, 2.16), (-1.95, 2.52)], pitch=0.045)
+    # transmission fairing
+    S.rivets([(2.45, 2.13), (0.46, 2.13)], pitch=0.05)
+    S.rivets([(2.20, 2.40), (1.05, 2.40)], pitch=0.05)
+    S.seam([(1.30, 2.10), (1.30, 2.66)])
+    S.rivets([(1.325, 2.10), (1.325, 2.66)], pitch=0.05)
+    S.rivets([(1.90, 2.10), (1.90, 2.56)], pitch=0.05)
+    S.text(0.74, 2.47, 'NO STEP', 0.034, F_STENCIL, LOWVIS)
+    for y in (-0.22, -0.72, -1.12):                                     # cowl latches
         S.box(y - 0.035, 2.155, y + 0.035, 2.185, (30, 31, 29, 210), r=0.006)
         S.rect_seam(y - 0.04, 2.15, y + 0.04, 2.19, r=0.006, w=0.0025)
-    S.text(0.10, 2.20, 'NO STEP', 0.025, F_STENCIL, STENCIL)
-    S.text(-0.85, 2.60, 'ENG NO. %d' % (2 if side > 0 else 1), 0.03, F_STENCIL, STENCIL)
+    S.text(-0.45, 2.60, 'NO STEP', 0.025, F_STENCIL, STENCIL)
+    S.text(-0.72, 2.45, 'ENG NO. %d' % (2 if side > 0 else 1), 0.03, F_STENCIL, STENCIL)
     # transmission / aft doghouse panels
-    S.rect_seam(-1.62, 2.12, -2.55, 2.58, r=0.03)
-    S.rect_rivets(-1.62, 2.12, -2.55, 2.58)
-    S.rect_seam(-2.65, 2.00, -3.45, 2.34, r=0.03)
-    S.rect_rivets(-2.65, 2.00, -3.45, 2.34)
-    S.text(-3.05, 2.17, 'HOIST', 0.018, F_STENCIL, STENCIL) if side > 0 else None
+    S.rivets([(-3.22, 2.02), (-3.22, 2.40)], pitch=0.045)
+    S.rivets([(-3.80, 1.98), (-3.80, 2.25)], pitch=0.045)
+    S.rivets([(-2.70, 2.10), (-4.40, 1.96)], pitch=0.045)
+    S.rect_seam(-3.30, 2.06, -3.72, 2.28, r=0.02)
     # --- formation lights (strips): nose, doghouse, tail cone, pylon
-    for (yc, zc, L, ang) in ((3.95, 1.70, 0.30, 0), (0.40, 2.36, 0.34, 0), (-6.35, 1.56, 0.34, -2), (-8.85, 2.35, 0.30, 46)):
+    for (yc, zc, L, ang) in ((2.77, 0.640, 0.140, 90), (1.62, 2.27, 0.34, 0), (-6.35, 1.50, 0.34, -5), (-9.05, 2.88, 0.30, 45)):
         dx, dz = 0.5 * L * math.cos(math.radians(ang)), 0.5 * L * math.sin(math.radians(ang))
         for w, k, fill in ((0.029, 1.05, (40, 41, 37, 255)), (0.022, 1.0, FORM)):       # rubber edge, then the lamp
             nx, nz = -math.sin(math.radians(ang)) * w, math.cos(math.radians(ang)) * w
             ex, ez = dx * k, dz * k
             S.poly([(yc - ex - nx, zc - ez - nz), (yc + ex - nx, zc + ez - nz), (yc + ex + nx, zc + ez + nz), (yc - ex + nx, zc - ez + nz)], fill)
     # --- tail pylon: fold hinge, spar rivets, gearbox cover, serial, warning
-    S.seam([(-7.98, 1.86), (-9.95, 1.86)], w=0.0045)       # fold line
-    S.rivets([(-7.98, 1.82), (-9.95, 1.82)])
-    S.rivets([(-7.98, 1.90), (-9.95, 1.90)])
-    S.seam([(-8.05, 1.25), (-9.85, 3.30)])                 # front spar line
-    S.rivets([(-8.10, 1.25), (-9.90, 3.30)])
-    S.rivets([(-8.95, 1.25), (-10.45, 3.25)])
-    S.rivets([(-9.35, 1.40), (-10.60, 3.25)])
-    for z in (1.55, 2.12, 2.38, 2.64, 2.90, 3.14):         # pylon ribs
-        y0 = -8.10 - (z - 1.25) * 0.878
-        S.rivets([(y0, z), (y0 - 1.6, z)], pitch=0.045)
-    S.rect_seam(-9.55, 3.00, -10.55, 3.42, r=0.05)          # tail gearbox fairing panel
-    S.text(-9.55, 2.30, SERIAL.split('-')[1], 0.19, F_NARROW, LOWVIS, rot=0)
-    S.text(-9.55, 2.62, SERIAL, 0.045, F_NARROW, LOWVIS)
-    S.text(-9.35, 2.06, 'DANGER', 0.07, F_STENCIL, LOWVIS)
-    S.text(-9.30, 1.94, 'KEEP CLEAR OF ROTOR', 0.035, F_STENCIL, LOWVIS)
+    le = lambda z: -7.97 - (z - 1.60) * 0.994
+    te = lambda z: float(np.interp(z, (1.3, 1.9, 2.3, 2.62, 3.0, 3.3), (-9.56, -9.69, -9.81, -10.09, -10.42, -10.66)))
+    S.seam([(-8.20, 1.80), (-9.66, 1.80)], w=0.0045)       # fold line
+    S.rivets([(-8.17, 1.76), (-9.64, 1.76)])
+    S.rivets([(-8.23, 1.84), (-9.66, 1.84)])
+    S.seam([(le(1.45) - 0.30, 1.45), (le(3.55) - 0.30, 3.55)])                                  # front spar
+    for f0 in (0.325, 0.66):
+        S.rivets([(le(1.45) - f0, 1.45), (le(3.45) - f0, 3.45)])
+    S.rivets([(te(z) + 0.10, z) for z in (1.50, 1.90, 2.30, 2.62, 3.00, 3.30)])
+    for z in (1.55, 2.26, 2.48, 2.72, 2.98, 3.22, 3.42):   # pylon ribs
+        S.rivets([(le(z) - 0.33, z), (te(z) + 0.10, z)], pitch=0.045)
+    S.text(-9.03, 2.06, SERIAL.split('-')[1], 0.19, F_NARROW, LOWVIS, rot=0)
+    S.text(-9.30, 2.60, SERIAL, 0.045, F_NARROW, LOWVIS)
+    S.text(-9.00, 1.68, 'DANGER', 0.06, F_STENCIL, LOWVIS)
+    S.text(-9.00, 1.58, 'KEEP CLEAR OF ROTOR', 0.030, F_STENCIL, LOWVIS)
     # tie-down / jack symbols
     for (yc, zc) in ((2.1, 0.55), (-1.6, 0.52), (-6.0, 0.78)):
         S.poly([(yc - 0.04, zc - 0.03), (yc + 0.04, zc - 0.03), (yc, zc + 0.04)], (24, 24, 22, 200))
     # --- wear masks: door sills, steps, handholds, doghouse access
-    S.wear_blob(-0.9, 0.52, 1.45, 0.72)
+    S.wear_blob(-0.95, 0.52, 0.92, 0.70)
     S.wear_blob(2.5, 0.84, 3.62, 1.02)
-    S.wear_blob(1.20, 0.95, 1.40, 1.18)
+    S.wear_blob(0.60, 0.95, 0.80, 1.18)
     S.wear_blob(-2.4, 1.9, -2.0, 2.3)
     S.wear_blob(2.7, 1.1, 2.85, 1.25)
-    S.wear_blob(-0.75, 1.90, 1.3, 2.02, 150)                # under the door rail
-    S.wear_blob(0.3, 2.05, 0.95, 2.75, 130)                 # inlet lip
+    S.wear_blob(-0.90, 1.92, 0.86, 2.02, 150)                # under the door rail
+    S.wear_blob(0.33, 2.06, 0.46, 2.76, 150)                 # inlet lip
 
 
 def top_layout(S):
     rng = np.random.default_rng(77)
     tone = lambda s=0.045: float(np.clip(rng.normal(0, s), -0.09, 0.09))
-    for y0, y1 in ((2.6, 1.35), (1.35, 0.52), (0.52, -0.62), (-0.62, -1.40), (-1.40, -2.25), (-2.25, -3.05), (-3.05, -4.6)):
+    for y0, y1 in ((4.75, 4.02), (4.02, 3.40), (3.40, 2.6), (2.6, 1.35), (1.35, 0.52), (0.52, -0.62), (-0.62, -1.40), (-1.40, -2.25), (-2.25, -3.05), (-3.05, -4.6)):
         for x0, x1 in ((-1.4, -0.36), (-0.36, 0.36), (0.36, 1.4)):
             S.panel_tone(x0, y0, x1, y1, tone())
     for sgn in (-1, 1):
@@ -536,12 +548,31 @@ def top_layout(S):
         S.box(-0.25, yy, 0.25, yy - 0.012, (52, 53, 48, 255))
     # non-skid walkways on the cowlings
     for x0 in (-0.95, 0.55):
-        S.walkway(x0, 0.75, x0 + 0.40, -1.10)
+        S.walkway(x0, 0.0, x0 + 0.40, -1.34)
     S.text(0.0, 1.70, 'NO STEP', 0.03, F_STENCIL, STENCIL)
     S.text(0.0, -3.35, 'NO STEP', 0.03, F_STENCIL, STENCIL)
     # cockpit roof: panel + pitot
-    S.rect_seam(-0.52, 2.95, 0.52, 2.45, r=0.05)
-    S.rect_rivets(-0.52, 2.95, 0.52, 2.45)
+    S.rivets([(-0.24, 3.10), (-0.24, 2.62)], pitch=0.045)
+    S.rivets([(0.24, 3.10), (0.24, 2.62)], pitch=0.045)
+    for m in (1, -1):
+        q = [(m * a, b) for a, b in OL.BROW_WIN]
+        S.ring(q if m > 0 else q[::-1], GASKET, 0.0, 0.009)
+        S.rivet_ring(q if m > 0 else q[::-1], 0.026, 0.045)
+        q = [(m * a, OL.windscreen_y(a, b)) for a, b in OL.WS_PANE]
+        S.ring(q if m < 0 else q[::-1], RUBBER, 0.0, 0.009)
+        S.rivet_ring(q if m < 0 else q[::-1], 0.020, 0.05, r=0.0042)
+    q = [(a, OL.windscreen_y(a, b)) for a, b in OL.WS_CENTER][::-1]
+    S.ring(q, RUBBER, 0.0, 0.009)
+    S.rivet_ring(q, 0.018, 0.05, r=0.0042)
+    # nose: hinge line and sides of the avionics door
+    S.seam([(-0.56, 4.02), (0.56, 4.02)], w=0.004)
+    S.seam([(-0.56, 4.02), (-0.56, 4.55)])
+    S.seam([(0.56, 4.02), (0.56, 4.55)])
+    S.rivets([(-0.54, 4.045), (0.54, 4.045)], pitch=0.045, quilt=False)
+    S.rivets([(-0.54, 3.995), (0.54, 3.995)], pitch=0.045)
+    for m in (-1, 1):
+        S.rivets([(m * 0.535, 4.05), (m * 0.535, 4.52)], pitch=0.05, quilt=False)
+        S.rivets([(m * 0.585, 3.70), (m * 0.585, 4.50)], pitch=0.045)
     # cabin roof rivet rows (outside the doghouse)
     for x in (-0.95, 0.95):
         S.rivets([(x, 2.4), (x, -3.2)], pitch=0.05)
@@ -753,9 +784,9 @@ def main():
     # ---- paint: base tone, tone of each skin panel, soft mottling
     col = np.tile(DRAB, (n, 1)).astype(np.float32)
     # erosion coat on the leading edges of the pylon and the stabilator
-    y_le = -7.57 - (z - 1.20) * (9.66 - 7.57) / (3.30 - 1.20)
+    y_le = -7.97 - (z - 1.60) * 0.994
     ero = (z > 1.80) * (y < -7.6) * smoothstep(-0.300, -0.292, y - y_le) * smoothstep(1.86, 1.868, z)
-    ero = np.maximum(ero, (np.abs(z - 1.47) < 0.14) * (np.abs(x) > 0.34) * (y < -8.6) * smoothstep(-0.125, -0.118, y + 8.80 + 0.10 * np.abs(x) / 2.19))
+    ero = np.maximum(ero, (np.abs(z - 1.47) < 0.14) * (np.abs(x) > 0.34) * (y < -8.6) * smoothstep(-0.125, -0.118, y + 8.80 + 0.09 * np.abs(x) / 2.19))
     ero = ero.astype(np.float32)
     lum = 1.0 + 1.25 * layers['tone'] + 0.026 * n_big + 0.022 * n_mid + 0.014 * n_fine
     col *= lum[:, None]
@@ -785,7 +816,7 @@ def main():
     # exhaust soot: HIRSS exits (outboard, aft) + APU exhaust (left aft doghouse) -> aft upper surfaces
     soot = np.zeros(n, np.float32)
     for sx in (-1, 1):
-        ex = np.array([sx * 1.12, -2.40, 2.44], np.float32)
+        ex = np.array([sx * 1.10, -2.75, 2.60], np.float32)
         d = P - ex
         along = -d[:, 1]                                  # distance aft of the exit
         lat = np.sqrt((d[:, 0] - sx * 0.25 * np.clip(along, 0, 5)) ** 2 + (d[:, 2] + 0.10 * np.clip(along, 0, 5)) ** 2)

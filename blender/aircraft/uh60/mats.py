@@ -50,6 +50,17 @@ def make_materials(textured=False):
     M['hull'] = principled('hull', ARMY_GREEN, rough=0.62)
     M['paint'] = principled('paint', ARMY_GREEN, rough=0.7)
     M['paint_dark'] = principled('paint_dark', '#3b3e3a', rough=0.66)
+    # hardware (flat colours: the sources of the 'parts' atlas, parts.py)
+    M['gear_dark'] = principled('gear_dark', '#2b2c2a', rough=0.55, metal=0.25)       # black-painted fittings, forgings
+    M['steel'] = principled('steel', '#6e6d68', rough=0.45, metal=0.8)                # bare or cadmium-plated steel
+    M['piston'] = principled('piston', '#a9a9a4', rough=0.22, metal=0.95)             # oleo pistons
+    M['radome'] = principled('radome', '#35362f', rough=0.75)
+    M['brass'] = principled('brass', '#a38a55', rough=0.45, metal=0.7)
+    M['rotor'] = principled('rotor', '#3f3d38', rough=0.5, metal=0.25)                 # painted rotor-head forgings
+    M['rotor2'] = principled('rotor2', '#2c2b29', rough=0.55, metal=0.2)              # darker cuffs, rods and masses
+    M['damper'] = principled('damper', '#45463d', rough=0.5, metal=0.2)
+    M['blade_flat'] = principled('blade_flat', '#2f312e', rough=0.6)
+    M['optic'] = principled('optic', '#0c1014', rough=0.08, spec=0.8)
     M['metal'] = principled('metal', '#55585a', rough=0.48, metal=0.85)
     M['metal_dark'] = principled('metal_dark', '#1d1e1f', rough=0.5, metal=0.35)      # black-painted dynamic parts
     M['titanium'] = principled('titanium', '#27292a', rough=0.45, metal=0.5)          # painted hub forging
@@ -66,7 +77,7 @@ def make_materials(textured=False):
     M['lens'] = principled('lens', '#e8eef0', rough=0.05, alpha=0.35)
     M['lens_blue'] = principled('lens_blue', '#1d3f8a', rough=0.08, spec=0.8)
     M['blade_le'] = principled('blade_le', '#7a7c7a', rough=0.3, metal=0.9)
-    M['mast'] = principled('mast', '#b9bcbd', rough=0.32, metal=0.95)
+    M['mast'] = principled('mast', '#8f8c84', rough=0.42, metal=0.9)
     M['label_white'] = principled('label_white', '#d9d9d2', rough=0.5)
     M['label_yellow'] = principled('label_yellow', '#c9a431', rough=0.5)
     M['label_blue'] = principled('label_blue', '#2f6fb0', rough=0.5)
