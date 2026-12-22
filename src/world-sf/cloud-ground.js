@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { terrainMaterialState } from './terrain-material.js';
 import { FLOOR } from './cloud-volume.js';
 import { RAIN_MAP_GLSL } from './cloud-rain-map.js';
+import { STORM_GLSL } from './cloud-storm.js';
 
 const PARS = /* glsl */`
 uniform sampler2D uCloudShade; uniform vec4 uCloudAt; uniform vec4 uCloudSun;   // x0, z0, 1 / size, on; metres sideways per metre up to the sun, 1 / the light left at the aircraft, the light left beyond the map
@@ -21,15 +22,15 @@ const WET = `${RAIN_MAP_GLSL}\nfloat sfWetAt(vec2 xz) { return smoothstep(0.02, 
 
 /**
  * Ask the terrain's materials for the shade. `terrain`: the layer's object, whose materials are there already; beyond: the mean light outside
- * the map; over: how much of the sky is covered by a sheet; rain: the map's uniforms (cloud-rain.js), or null where it never rains.
+ * the map; over: how much of the sky is covered by a sheet; rain: the map's uniforms (cloud-rain.js), or null where it never rains; storm: those of cloud-storm.js.
  */
-export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain = null } = {}) {
-  const up = Math.max(sunDir.y, 0.08), uniforms = { uCloudShade: { value: shade.texture }, uCloudAt: { value: shade.at }, uCloudSun: { value: new THREE.Vector4(sunDir.x / up, sunDir.z / up, 1, beyond) }, uCloudOver: { value: over }, ...rain };
+export function shadeGround(terrain, shade, sunDir, { beyond = 1, over = 0, rain = null, storm = null } = {}) {
+  const up = Math.max(sunDir.y, 0.08), uniforms = { uCloudShade: { value: shade.texture }, uCloudAt: { value: shade.at }, uCloudSun: { value: new THREE.Vector4(sunDir.x / up, sunDir.z / up, 1, beyond) }, uCloudOver: { value: over }, ...rain, ...storm };
   terrainMaterialState.clouds = (sh) => {
     if (!sh.fragmentShader.includes(SUN)) return;
     Object.assign(sh.uniforms, uniforms);
-    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vSfWorld;', 'varying vec3 vSfWorld;' + PARS + (rain ? WET : '')).replaceAll(SUN, SUN + ' directLight.color *= sfCloudOpen( vSfWorld ) * uCloudSun.z;')
-      .replace(END, `{ float open = sfCloudOpen( vSfWorld ); radiance = sfUnderCloud( radiance, open ) * mix( 1.0, 0.75 + 0.25 * open, uCloudOver ); iblIrradiance = sfUnderCloud( iblIrradiance, open ); }\n${END}`);
+    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vSfWorld;', 'varying vec3 vSfWorld;' + PARS + (rain ? WET : '') + (storm ? STORM_GLSL : '')).replaceAll(SUN, SUN + ' directLight.color *= sfCloudOpen( vSfWorld ) * uCloudSun.z;')
+      .replace(END, `{ float open = sfCloudOpen( vSfWorld ); radiance = sfUnderCloud( radiance, open ) * mix( 1.0, 0.75 + 0.25 * open, uCloudOver ); iblIrradiance = sfUnderCloud( iblIrradiance, open ); ${storm ? 'reflectedLight.directDiffuse += material.diffuseColor * stormLight( vSfWorld ) * 0.4;' : ''} }\n${END}`);
     // wet land: darker, and with a sheen of the grey sky at a low angle
     if (rain) sh.fragmentShader = sh.fragmentShader.replace(LAND, `${LAND}\n{ float wet = sfWetAt( vSfWorld.xz ) * sfLandA; material.diffuseColor *= 1.0 - 0.34 * wet; material.specularF90 = mix( material.specularF90, 0.55, wet ); material.roughness = mix( material.roughness, 0.42, wet ); }`);
   };

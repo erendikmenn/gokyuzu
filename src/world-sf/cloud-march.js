@@ -5,6 +5,7 @@ import { ATMO, atmoGLSL, SKY_LUT_SAMPLE, AIR_GLSL, dayAirGLSL, aerialParams } fr
 import { VOLUME_GLSL, FLOOR, SLICES, STEP_UP } from './cloud-volume.js';
 import { LOG_DEPTH_GLSL } from './cloud-stage.js';
 import { cloudAirGLSL, TO_SCREEN_GLSL } from './cloud-air.js';
+import { STORM_GLSL } from './cloud-storm.js';
 
 const SCREEN = 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const raw = (name, uniforms, fragmentShader, o = {}) => new THREE.RawShaderMaterial({ name, glslVersion: THREE.GLSL3, uniforms, vertexShader: SCREEN, fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending, ...o });
@@ -83,6 +84,9 @@ uniform vec4 uPhase, uGain; uniform float uFill, uGrey;
 ${VOLUME_GLSL}
 ${RAY_GLSL}
 ${SHAPE_GLSL}
+#ifdef STORM
+${STORM_GLSL}
+#endif
 const float FLOOR = ${FLOOR.toFixed(1)}; const float R2 = ${(2 * ATMO.Rg).toExponential(6)};
 float hg(float mu, float g) { float g2 = g * g, x = 1.0 + g2 - 2.0 * g * mu; return (1.0 - g2) / (4.0 * 3.14159265 * x * sqrt(x)); }
 vec3 keyAt(float h) { float f = clamp(h / 2000.0, 0.0, 6.999); int i = int(f); return mix(uKey[i], uKey[i + 1], f - float(i)); }
@@ -136,6 +140,9 @@ ${MEET_GLSL}void main() {
       vec3 S = key + (sky * here.y + ground * here.z) * open * deep * uFill;
       #ifdef NIGHT
         S += cities(p) * here.z * open * deep;
+      #endif
+      #ifdef STORM
+        S += stormLight(p) * open * open;
       #endif
       float A = 1.0 - exp(-k * ds), w = T * A;
       L += S * w; tsum += t * w; wsum += w; T *= 1.0 - A;
@@ -234,8 +241,8 @@ export function createComposite(view, name = 'cloud-composite', air = 1) {
   });
 }
 
-/** @param {{stage, volume, noise, env, night: number}} o */
-export function createCloudMarch({ stage, volume, noise, env }) {
+/** @param {{stage, volume, noise, env, storm?: object}} o  storm: the uniforms of cloud-storm.js, where lightning strikes */
+export function createCloudMarch({ stage, volume, noise, env, storm = null }) {
   const { renderer } = stage, night = env.night > 0, day = !night;
   const sunMu = env.lightDirection.y;
   // ---- the light over the height: the sun through the air above, or the moon ----
@@ -253,10 +260,10 @@ export function createCloudMarch({ stage, volume, noise, env }) {
 
   const shape = { tLobes: { value: noise.lobes }, tFine: { value: noise.fine }, uWind: { value: new THREE.Vector2(volume.wind.x, volume.wind.z) }, uLobes: { value: new THREE.Vector4(210, 120, 78, 60) }, uThick: { value: new THREE.Vector4(0.045, 0.0016, 58, 420) } };
   const march = raw('cloud-march', {
-    ...view, ...volume.uniforms, ...shape, uSize: { value: new THREE.Vector4() }, uJitter: { value: new THREE.Vector2() }, uFrame: { value: 0 }, uPixel: { value: 0.001 }, uOwn: { value: 50 }, uReach: { value: 105000 },
+    ...view, ...volume.uniforms, ...shape, ...storm, uSize: { value: new THREE.Vector4() }, uJitter: { value: new THREE.Vector2() }, uFrame: { value: 0 }, uPixel: { value: 0.001 }, uOwn: { value: 50 }, uReach: { value: 105000 },
     uFar: { value: 1 }, uTop: { value: 12600 }, uDepth: { value: false }, tDepth: { value: null }, tSky: { value: sky.texture }, uKeyDir: { value: env.lightDirection }, uKey: { value: key },
     ...(night && su.uGlowC ? { uGlowC: su.uGlowC } : {}), uCirrus: { value: new THREE.Vector3(volume.cirrus.at, volume.cirrus.thick, volume.cirrus.cover) }, uPhase: { value: new THREE.Vector4(0.82, -0.25, 0.42, 0) }, uGain: { value: new THREE.Vector4(1.3, 1.65, 2.2, 0.55) }, uFill: { value: 1.5 }, uGrey: { value: night ? 0.3 : 0.2 + 0.65 * Math.min(1, Math.max(0, (sunMu - 0.08) / 0.2)) },
-  }, MARCH, { defines: { STEPS: 200, ...(night && su.uGlowC ? { NIGHT: 1 } : {}) } });
+  }, MARCH, { defines: { STEPS: 200, ...(night && su.uGlowC ? { NIGHT: 1 } : {}), ...(storm ? { STORM: 1 } : {}) } });
   const history = raw('cloud-history', { ...view, tNow: { value: null }, tNowDepth: { value: null }, tOld: { value: null }, uSize: { value: new THREE.Vector4() }, uNowSize: { value: new THREE.Vector4() }, uJitter: { value: new THREE.Vector2() },
     uWas: { value: new THREE.Matrix4() }, uCamWas: { value: new THREE.Vector3() }, uKeep: { value: 0.35 }, uFresh: { value: true } }, HISTORY);
   const composite = createComposite(view);
