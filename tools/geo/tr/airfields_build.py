@@ -745,7 +745,32 @@ class Field:
                     extra.append(slab(c - n * (24 + setback / 2 - 1), u, 46, setback + 4))
                     ground.take(slab(c, u, 62, 48))
                     break
+        if not plan['halls']:                                      # no ground free beside the apron: on its own far edge
+            plan['halls'], plan['line'] = self.halls_on(line, rfs, taxi + ap_taxi)
+            if not plan['halls'] and self.use == 'askeri':
+                raise RuntimeError('no room for a hangar')
         return taxi, extra, plan
+
+    def halls_on(self, line, rfs, taxi):
+        """A row of hangars standing on the concrete along the edge of an apron, and the apron that is left."""
+        lanes = prep(unary_union([ln.buffer(w / 2 + 14) for ln, w, r in taxi]))
+        best, top = [], None
+        for part in polys_of(line):
+            pts = np.asarray(part.exterior.simplify(4).coords)
+            for a, b in zip(pts[:-1], pts[1:]):
+                L = float(np.linalg.norm(b - a))
+                if L < 80:
+                    continue
+                u = unit(b - a)
+                n = np.array([-u[1], u[0]])
+                if part.contains(Point(*((a + b) / 2 + n * 3))):
+                    n = -n
+                spots = [(a + u * (L / 2 + 76 * (k - (m - 1) / 2)) - n * 27, u, n) for m in [min(3, int((L + 8) // 76))] for k in range(m)]
+                spots = [s for s in spots if part.contains(slab(s[0], u, 62, 48)) and not lanes.intersects(slab(s[0], u, 62, 48))]
+                v = (len(spots), min(abs(rf.st(*((a + b) / 2))[1]) for rf in rfs))
+                if spots and (top is None or v > top):
+                    best, top, rest = spots, v, part.difference(slab((a + b) / 2 - n * 25, u, L + 20, 60))
+        return (best, max(polys_of(rest), key=lambda p: p.area)) if best else ([], line)
 
     def finish_base(self, ap, ground, plan, light):
         line, first = plan.get('line'), len(ap.buildings)
@@ -770,8 +795,11 @@ class Field:
         self.rng.shuffle(rows)                                     # (no two bases alike)
         group = [s[0] for s in plan['halls'][:2]]                   # (they stand together, near the hangars)
         close = lambda want: (lambda c, n: None if (v := away(want)(c, n)) is None else v - (1.2 * float(np.linalg.norm(c - np.mean(group, axis=0))) if group else 0))
+        def off(c, n, w, d):
+            v = close(110)(c, n)
+            return v if v is not None and ap.paved.distance(slab(c, np.array([-n[1], n[0]]), w, d)) > 18 else None
         for w, d, h, kind, name in rows:
-            spot = ground.beside(line.buffer(80 if kind in ('ops', 'fire_mil') else 150, join_style='mitre'), w, d, 4, close(110), step=20)
+            spot = ground.beside(line.buffer(80 if kind in ('ops', 'fire_mil') else 150, join_style='mitre'), w, d, 4, lambda c, n: off(c, n, w, d), step=20)
             if spot:
                 group.append(spot[0])
                 self.put(ap, ground, spot, float(w), float(d), float(h), kind, name, rect=True)
@@ -794,7 +822,8 @@ class Field:
         mine = [affinity.translate(p, *ap.origin) for p in mine]
         shut = unary_union([ap.paved.buffer(9), solid.buffer(3), self.foreign.buffer(12), self.city.buffer(4)] + [rf.rect(-300, rf.L + 300, -rf.w / 2 - 60, rf.w / 2 + 60) for rf in ap.rf])
         ring = LineString(line.buffer(130, join_style='mitre').exterior.coords).intersection(unary_union(mine).convex_hull.buffer(40))
-        runs = [r for r in lines_of(ring.difference(shut)) if r.length > 40]
+        yard = unary_union(mine)                                   # (no piece of road left alone on the far side of a taxiway)
+        runs = [r for r in lines_of(ring.difference(shut)) if r.length > 40 and r.distance(yard) < 60]
         if not runs:
             return
         spurs, whole = [], unary_union(runs)
