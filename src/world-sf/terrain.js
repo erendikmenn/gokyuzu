@@ -676,7 +676,8 @@ export async function createTerrain(ctx) {
     return frustum.intersectsBox(box);
   }
 
-  const fields = fieldBoxes(ctx.runways, 1000);
+  // (the fields of San Francisco and İstanbul stand on ground flat enough for the coarse tiles; those of the big map do not)
+  const fields = levelOffset ? fieldBoxes(ctx.runways, 1000) : [];
   const onField = (n) => n.field ??= n.size < 5000 && fields.some((a) => n.x0 < a.x1 && n.x0 + n.size > a.x0 && n.z0 < a.z1 && n.z0 + n.size > a.z0);
 
   function traverse(n, omni) {
