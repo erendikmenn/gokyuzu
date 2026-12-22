@@ -52,7 +52,10 @@ four octaves of it; an octave finer than a pixel is left out, so nothing glitter
 and it is thirty times thinner and fades with its thickness: an anvil is closed over the trunk, frays into the wind and ends in streaks.
 
 Airports and towns keep 14 km without low clouds. A sheet that rains has no hole over them, but lies at least 750 m over the highest airport of the map
-(`CEILING`): there is room for a circuit under it.
+(`CEILING`): there is room for a circuit under it. That is to the body of the sheet; its lobes hang up to 130 m lower, so 620 m are free.
+Single low clouds rise with the country: over Erzurum, Kars or Van (1,700 m and more) the bases of a plain would lie on the grass. How high the country is
+comes from the airports' heights in the map's `runways.json`: from 1,000 m on (`HIGHLAND`) 1.5 of the rest is added, since airports lie in the valleys,
+the same 70 km around them and less and less out to 220 km. A new map with high ground and no `elevation` at its airports has clouds on its hills.
 
 Nothing in the field moves. So a voxel is worked out once, the volumes wrap around, and in flight only the strips entering at the far edge are filled,
 a few slices per frame. The world is flat and the sky is not: a point's altitude along a ray gets `t² (1 - dir.y²) / 2R`, so far clouds sink below the horizon.
@@ -64,8 +67,11 @@ the light volume further away; sky from above and the ground's light from below,
 a camera set for daylight shows it white: the light is balanced to a sun 30 degrees up, and warms only as the sun sinks.
 
 The scene has one sun. While a frame is drawn it is as strong as it is at the own aircraft (`sunAt`); the terrain, houses, trees, airports and ships take
-that back in their shaders and put the shade of their own place there (`shadeGround`, `shadeStanding`). Between the frames it has the strength of the
-day, dark under a closed sheet: the airports read it to switch their lights on.
+that back in their shaders and put the shade of their own place there (`shadeGround`, `shadeStanding`); so do the land beyond the tiles and San
+Francisco's fog bank. The sun is a three `SunLight`, which has a loop of its own in `lights_fragment_begin`: the shade stands after that one and after the
+directional lights' one. Layers are found by their names (`STANDING`): a new one that stands on the ground must be added there. Under a cloud the sun's
+mirror image goes too (`sfCloudBeam`): no glint of a sun nobody sees. Between the frames the sun has the strength of the day, dark under a closed sheet:
+the airports read it to switch their lights on.
 
 At night the game's air takes blue away and puts nothing in its place until far out. Clouds in moonlight would turn mustard half way to the horizon, so
 they fade evenly (`cloudAirGLSL(night)`); the glow of the streets is on the undersides over the towns only.
@@ -74,7 +80,7 @@ they fade evenly (`cloudAirGLSL(night)`); the glow of the streets is on the unde
 
 One ray for every 2 x 2 pixels on ultra and 3 x 3 on high, at a place that changes over 16 frames. The history is read where the cloud was a frame
 ago (its own distance is known), and clamped to what the neighbours show now. Where nothing is to be seen but the pattern of the steps (in the fog, on a
-dark side) the mean of 3 x 3 rays is taken, which is the same everywhere.
+dark side) the mean of 3 x 3 rays is taken. That leaves a fine hatching of one or two of 255 steps inside a cloud, no more.
 
 What makes a far cloud cheap spoils a near one. Where a pixel sees more than 4 to 9 m (from 3 to 6 km on, `coarse` in the march) a ray takes longer steps, looks
 less often towards the light and asks for a flash's light every other step; there the picture moves less than its own noise. Nearer it takes half of
@@ -107,7 +113,7 @@ flash at night, 400 m from an eye in the storm, takes the picture to 0.16 of whi
 In a cloud the light is shaded by what lies between it and the point: four samples towards the discharge, the nearest with the lobes. Without that a lit storm is a
 flat wall. No storm is equally thick everywhere, so the glow from within shows in windows, as on photographs. The samples are only taken while something shines.
 The channel is drawn over clouds and rain, as bars with a glow round them, and asks the clouds' own picture what stands before it. It begins 900 m inside
-the cloud and ends on the ground under its foot; every branch begins on another, and the two arms under the cloud never climb back into it.
+the cloud and ends on the ground under its foot; every branch begins on another, and the two arms under the cloud leave the channel at different heights and never climb back into it.
 
 Thunder follows at 340 m/s and is heard up to 22 km, one of three recordings by the seed, fetched when the flash is seen. The weather's sounds go into the
 game's own mix (`audio.input`), before its limiter. A clap's body is lifted by a compressor of its own and its gain follows the aircraft's loudness: over a
