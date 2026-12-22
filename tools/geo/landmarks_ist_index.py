@@ -30,7 +30,7 @@ ORDER = ['bogazici', 'fsm', 'yss', 'galata_bridge', 'ataturk_bridge', 'halic_met
 # costs 5-8 draw calls per building. With 48 landmarks round the old town that was 80 calls and half of the drawing time.
 NEAR, FAR = 1000, 2400
 LOD_DIST = {'camlica_camii': (1400, 3600), 'camlica_camii_ty': (1400, 3600), 'galata_bridge': (1200, 2600), 'ataturk_bridge': (1200, 2600),
-            'galata_bridge_ty': (1200, 2600)}
+            'galata_bridge_ty': (1200, 2600), 'ahirkapi_feneri': (400, 900), 'beyazit_kulesi': (700, 1500)}   # (slim towers: six materials for a few pixels)
 KEEP = {'bogazici', 'fsm', 'yss', 'halic_metro', 'halic_metro_ty', 'halic_bridge', 'camlica_kulesi', 'skyline_levent', 'skyline_atasehir', 'skyline_west'}
 
 
