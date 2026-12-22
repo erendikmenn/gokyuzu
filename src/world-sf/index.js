@@ -153,7 +153,7 @@ export async function createSFWorld({ scene, renderer, camera, loader, quality =
   if (quality) for (const part of [environment, terrain, ...layers]) if (part && part.setQuality) { try { part.setQuality(quality); } catch (e) { console.error('[world] setQuality', e); } }
 
   let updateTime = 0, ships = null, shipsWanted = LOOKFX.ships && (ctx.daylight || environment.night > 0) && !(quality && quality.deviceClass === 'phone') && !G3;
-  const addShips = (s) => { if (!s) return; if (ctx.quality) s.setQuality(ctx.quality); ctx.precompile(s.object).then(() => { scene.add(s.object); ships = s; }); };
+  const addShips = (s) => { if (!s) return; ctx.precompile(s.object).then(() => { if (ctx.quality) s.setQuality(ctx.quality); scene.add(s.object); ships = s; }); };   // (the quality may have changed meanwhile)
   return {
     runways, landmarks, region, environment, terrain, layers,
     towers: layers.find((l) => l.airports)?.towers || [],   // live list, towers arrive with streamed airport cores
