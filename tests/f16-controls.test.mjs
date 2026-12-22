@@ -15,7 +15,7 @@ globalThis.document ??= { createElement: () => ({ width: 1, height: 1, style: {}
 /** The nodes of a file without their meshes (`boxes`: with a small box for each), and one pane of canopy glass. */
 function skeleton(url, boxes = false) {
   const { json } = readGlb(fs.readFileSync(url)), parts = json.nodes.map((n) => {
-    const o = boxes && n.mesh != null ? new THREE.Mesh(new THREE.BoxGeometry(.1, .1, .1), new THREE.MeshStandardMaterial({ name: 'skin' })) : new THREE.Object3D(); o.name = n.name; o.userData = { ...n.extras };
+    const o = boxes && n.mesh != null ? new THREE.Mesh(new THREE.BoxGeometry(.1, .1, .1), new THREE.MeshStandardMaterial({ name: json.materials[json.meshes[n.mesh].primitives[0].material].name })) : new THREE.Object3D(); o.name = n.name; o.userData = { ...n.extras };
     if (n.translation) o.position.set(...n.translation);
     if (n.rotation) o.quaternion.set(...n.rotation);
     return o;
@@ -48,17 +48,20 @@ for (const file of ['f16.glb', 'f16.phone.glb']) {
     rig.setView('cockpit'); assert.ok(pane.material.opacity < .08, 'clear glass from the seat');
     rig.setView('exterior'); assert.equal(pane.material.opacity, outside, 'the same gold as before from outside');
   });
-  test(`${file}: the airframe casts through one proxy, gear down or up`, { skip: !fs.existsSync(url) }, (t) => {
+  test(`${file}: the airframe casts through one proxy, gear down or up, whatever the paint hides`, { skip: !fs.existsSync(url) }, (t) => {
     const { scene } = skeleton(url, true), rig = createRig(scene), frustum = new THREE.Frustum(), casts = [];
     frustum.planes.forEach((p) => { p.constant = 100; });
     const shadowMap = { enabled: true, render() { casts.length = 0; scene.traverseVisible((o) => { if (o.isMesh && o.castShadow && o.intersectsFrustum(frustum)) casts.push(o.name); }); } };
     setShadowRenderer({ shadowMap }); t.after(() => setShadowRenderer(null));
     scene.traverse((o) => { o.castShadow = o.isMesh; });
     rig.shadowProxies();
-    for (const gear of [1, 0]) {
+    const paints = Object.values(JSON.parse(fs.readFileSync(new URL('../assets/aircraft/f16/liveries.json', import.meta.url)))), hidden = new Set(paints.flatMap((p) => p.hideMaterials || []));
+    assert.ok(hidden.size, 'SoloTürk hides the bands of the missiles');
+    for (const gear of [1, 0]) for (const paint of [false, true]) {
+      scene.traverse((o) => { if (o.isMesh && hidden.has(o.material.name)) o.visible = !paint; });
       for (let i = 0; i < 3; i++) rig.update(1, { gear, engines: [{ n1: .3, throttle: .3, afterburner: 0 }] });
       scene.updateMatrixWorld(true); shadowMap.render();
-      assert.ok(casts.includes('rig_shadow') && !casts.includes('fuselage'), `gear ${gear}: the fuselage casts by itself (${casts.length} casters)`);
+      assert.ok(casts.includes('rig_shadow') && !casts.includes('fuselage'), `gear ${gear}, ${paint ? 'bands hidden' : 'standard paint'}: the fuselage casts by itself (${casts.length} casters)`);
     }
   });
 }
