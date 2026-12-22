@@ -25,6 +25,7 @@ import { setColliderOff } from '../world-sf/colliders.js';
 const KT = 0.514444;
 const KEYS = { call: 'F2', pilot: 'F3', film: 'F4' };
 const TAKE = { stick: 0.32, lever: 0.035 };  // how far a hand has to move a control to take over from the virtual pilot
+const FLOOD = new Vector3(0, 0, 25);          // where the light of the fin's floodlight comes from (rig frame)
 const EDGE = {
   low: 'Alçakta kaldın', high: 'Fazla yükseldin', left: 'Sola kaydın', right: 'Sağa kaydın', far: 'Geride kaldın', close: 'Fazla yaklaştın',
   speed: 'Kapanma hızı yüksek', touch: 'Bomaya dokundun',
@@ -231,7 +232,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap 
       if (!t.place.on) {
         if (!flight.assist?.on || !t.time || !t.place.ready(t.port, t.speed)) return inp;
         grab(); t.place.take(t.port, t.speed);
-        if (!t.told) { t.told = true; say('Formasyon desteği · Çubukla kay, gazla yaklaş', 4200); }
+        if (!t.told) { t.told = true; say('Çubukla kay, gazla yaklaş', 4200); }
         return inp;
       }
       if (!t.place.step(dt, inp, inp.throttle - out.throttle, t.port, f, goal)) { letGo(); return inp; }
@@ -318,7 +319,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap 
   // ------------------------------------------------------------------------------------------------ the film
   const company = () => trip?.unit || fleet.find((u) => u.near < 5000) || null;
   function film() { if (filming || (!blocked() && company() && !flight.crashed)) filming = !filming; }
-  const shot = { stage: '', dt: 0, camera, frame: null, rig: null, boom: null, tip: at, port: away, view: null, near: false, length: 15, fin: 2.8, ground: (x, z) => state.world.getGroundHeight(x, z) };
+  const shot = { stage: '', dt: 0, camera, frame: null, rig: null, boom: null, tip: at, port: away, port0: port, view: null, near: false, sun: null, ground: (x, z) => state.world.getGroundHeight(x, z) };
   function filmFrame(dt) {
     const u = filming ? company() : null;
     if (filming && (!u || flight.crashed)) filming = false;
@@ -329,7 +330,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap 
     const t = trip;
     shot.stage = !t ? 'home' : t.full ? 'leave' : u.boom.stage === 'contact' ? 'link' : t.range < 260 ? 'near' : 'join';
     shot.dt = dt; shot.frame = u.frame; shot.rig = u.rig; shot.boom = u.boom; shot.view = flight; shot.near = !!t && t.range < 200;
-    shot.length = state.def.spec.length; shot.fin = state.def.spec.height * 0.62;
+    shot.sun = state.night ? null : state.world.sunDirection;
     u.frame.world(u.boom.tip, at);
     if (t) away.copy(port).applyQuaternion(flight.quaternion).add(flight.position); else away.copy(u.frame.position);
     u.rig.root.updateMatrixWorld(true);
@@ -344,10 +345,26 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap 
     return t.full ? `Ayrılma · ${kt}` : `${formatDistance(t.range)} · ${kt}`;
   }
 
+  // ------------------------------------------------------------------------------------------------ night
+  // The tanker's tail floodlight on the boom and the receiver. It is the cockpit's own fill light, which is dark in every
+  // outside view, moved there: the number of lights (and with it every shader) stays as it is.
+  const lamp = { light: null, position: new Vector3(), distance: 0, color: 0 };
+  function flood() {
+    const L = state.cockpitFill, u = company(), k = state.night && L && u && u.boom.stowed < 1 && u.near < 160 && (cinema.shot || state.cameraRig?.view === 'exterior') ? 1 - u.boom.stowed : 0;
+    if (k <= 0) {
+      if (lamp.light) { lamp.light.position.copy(lamp.position); lamp.light.distance = lamp.distance; lamp.light.color.setHex(lamp.color); lamp.light = null; }
+      return;
+    }
+    if (lamp.light !== L) { lamp.light = L; lamp.position.copy(L.position); lamp.distance = L.distance; lamp.color = L.color.getHex(); L.color.setHex(0xfff4e2); }
+    L.parent.worldToLocal(L.position.copy(u.frame.world(FLOOD, mid)));
+    L.distance = 60; L.intensity = 330 * k;
+  }
+
   // ------------------------------------------------------------------------------------------------ the instruments
   const guide = { up: 0, right: 0, forward: 0, kt: 0, hold: 310, closing: 0, near: false }, pin = { at: new Vector3(), text: '' };
   function update() {
     if (state.view !== flight) return;
+    flood();
     const visible = !blocked() && !state.ffc?.panel?.isOpen && hud.mode !== 'off' && !cinema.shot && (!!trip || !!loading || airborne());
     panel.update(visible ? card() : null, !!visible, camera, state.fuelUnlimited);
   }

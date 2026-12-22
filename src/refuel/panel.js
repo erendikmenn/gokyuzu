@@ -54,7 +54,7 @@ html.gk-touch .gkrf.active .rf-title, .gkrf.small.active .rf-title { font-size:8
 html.gk-touch .gkrf.active .rf-detail, .gkrf.small.active .rf-detail { font-size:10px; margin-top:1px }
 html.gk-touch .gkrf .rf-more, .gkrf.small .rf-more { font-size:8.5px; padding:1px 2px; line-height:1.15 }
 html.gk-touch .gkrf .rf-marker { font-size:10px }
-html.gk-touch .gkrf .rf-guide { bottom:auto; top:58%; gap:4px } html.gk-touch .gkrf .rf-guide span { min-width:62px; padding:4px 6px; font-size:11px } html.gk-touch .gkrf .rf-guide small { font-size:8px }
+html.gk-touch .gkrf .rf-guide { bottom:calc(60px + env(safe-area-inset-bottom,0px)); gap:4px } html.gk-touch .gkrf .rf-guide span { min-width:62px; padding:4px 6px; font-size:11px } html.gk-touch .gkrf .rf-guide small { font-size:8px }
 `;
 const PUMP = '<path d="M2 21h13M4 20V5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v15M7 7h3m-3 3h3m3 4h2a2 2 0 0 1 2 2v1a2 2 0 0 0 4 0V8l-4-4m1 2v3l3 2"/>';
 const STICK = '<path d="M12 14V6m0 0a2 2 0 1 0 0-.1M5 20h14M7 20c0-4 2-6 5-6s5 2 5 6"/>', FILM = '<path d="M3 6h18v12H3zM7 6v12M17 6v12M3 10h4m10 0h4M3 14h4m10 0h4"/>';
