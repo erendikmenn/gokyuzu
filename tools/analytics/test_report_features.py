@@ -168,10 +168,15 @@ with tempfile.TemporaryDirectory() as tmp:
     payload, _ = R.feed_snapshot(d, dt.datetime(2026, 12, 6, 12, tzinfo=dt.timezone.utc))
     check('only old beacons: no feature section and no feature tables', buf.getvalue() == '' and not any(t['id'].startswith('feat_') for t in payload['tables']))
 
-# the report's fixed lists follow the game's: every aircraft the game can fly
+# the report's fixed lists follow the game's: every aircraft the game can fly, and the F-4E 2020's paints
 ids = re.findall(r"'(\w+)'", re.search(r'AIRCRAFT_IDS = \[(.*?)\]', (R.ROOT / 'src/sim/schema.js').read_text(encoding='utf-8')).group(1))
 check('every aircraft of the game has a name in the report', len(ids) >= 9 and all(R.known_ac(a) == a and R.ac_name(a) != a for a in ids),
       [a for a in ids if a not in R.AIRCRAFT])
+paints = ['panterler', '50yil', 'ataturk', '60yil', 'nato70', 'panter', 'kamuflaj']
+visitor = {'v': {'who': '', 'system': 'macOS'}}
+seen = [R.feature_flights({p: [(dt.datetime(2026, 12, 22, tzinfo=dt.timezone.utc), {'t': 'fly', 'ac': 'f4', 'lv': p, 'fu': 'r'}, 'v')]}, visitor)[0] for p in paints + ['yok']]
+check('F-4E 2020 paints: each its own row, an unknown one other', [(f['ac'], f['lv']) for f in seen] == [('f4', p) for p in paints] + [('f4', 'other')]
+      and len({R.LIVERY_TR[p] for p in paints}) == 7, [f['lv'] for f in seen])
 
 failed = 0
 print('\n=== analytics report: new-feature fields ' + '=' * 40)
