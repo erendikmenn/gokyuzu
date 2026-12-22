@@ -323,11 +323,11 @@ export function planFlight({ tree, runways, start, to, category, ground = 0, env
       if (hit < (round?.hit ?? turn.hit)) round = { hit, t };
     }
     if (round) {
-      const top = Math.min(level, have + c.up * round.t.length);
+      const top = Math.max(have, Math.min(level, have + c.up * round.t.length));
       points.push(...rounds(first, round.t, 1, have, top));
       have = top;
     } else {
-      have = Math.min(level, have + c.up * Math.abs(turn.w));
+      have = Math.max(have, Math.min(level, have + c.up * Math.abs(turn.w)));   // (a start in the high mountains may lie above the cruise)
       points.push({ ...turn.p, alt: Math.max(have, Math.min(level, rise + c.rise * .55)) });
     }
   }

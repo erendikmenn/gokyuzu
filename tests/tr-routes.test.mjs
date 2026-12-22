@@ -8,6 +8,7 @@ import { decodeTile, heightFileOf, parseHeightFile } from '../src/world-sf/terra
 import { insetTile } from '../src/world-sf/terrain-address.js';
 import { terrainInset } from '../src/maps/tr-grid.js';
 import { planFlight } from '../src/maps/tr-route.js';
+import { buildSpawns } from '../src/maps/tr.js';
 import { createRoute } from '../src/nav/route.js';
 
 const read = path => new URL('../' + path, import.meta.url), dir = 'assets/tr/terrain/';
@@ -54,43 +55,54 @@ const DIVE = { airliner: 0.095, fighter: 0.3, helicopter: 0.11 };
 const TIGHT = { LTFB: 20, LTFA: 45 };   // Selçuk Efes in its narrow valley, Kaklıç behind a ridge: visual approaches in the real world too
 
 const env = { groundAt: ground, bounds: JSON.parse(readFileSync(read('data/tr/region.json'))).local };
-const only = process.argv[2]?.split('-'), fields = runways.airports.filter(a => a.center), bad = [];
-let count = 0, laps = 0, slowest = 0;
-for (const a of fields) for (const b of fields) {
-  if (a === b || only && !(only.includes(a.icao) && only.includes(b.icao)) || !only && (count++ % 5 !== +(process.env.PART || 0)) && !process.env.ALL) continue;
-  for (const category of ['airliner', 'fighter', 'helicopter']) {
-    const e = a.runways[0].ends[0], heading = e.headingTrue * Math.PI / 180, start = { x: e.x, z: e.z, heading, altitude: 0, airport: a.icao };
-    const t0 = performance.now();
-    const plan = planFlight({ tree, runways, start, to: { airport: b.icao }, category, ground: a.elevation, env });
-    slowest = Math.max(slowest, performance.now() - t0);
-    const name = `${a.icao}-${b.icao} ${category}`;
-    if (!plan) { bad.push([name, 'no plan']); continue; }
-    if (plan.points.length > 12) laps++;
-    const route = createRoute();
-    route.setPosition(e.x, e.z, heading);
-    for (const p of plan.points) route.add(p.x, p.z, { alt: p.alt });
-    route.setApproach(plan.runway, category, env);
-    let h = a.elevation, x = e.x, z = e.z, flown = 0, worst = 1e9, where = '', steep = 0;
-    const way = route.waypoints, last = way[way.length - 1];
-    for (const [k, p] of way.entries()) {
-      const d = Math.hypot(p.x - x, p.z - z), n = Math.max(1, Math.ceil(d / 400)), from = h;
-      if (from > p.alt + 30 && k < plan.points.length - 1) steep = Math.max(steep, (from - p.alt) / Math.max(d, 1));
-      for (let m = 1; m <= n; m++) {
-        const s = d * m / n;
-        h = p.alt >= from ? Math.min(p.alt, from + UP[category] * s) : p.kind === 'thr' || p.kind === 'faf' && way[k - 1].kind === 'wpt' ? from + (p.alt - from) * m / n : Math.max(p.alt, from - DIVE[category] * s);
-        const px = x + (p.x - x) * m / n, pz = z + (p.z - z) * m / n;
-        if (flown + s < (category === 'helicopter' ? 2500 : 6500) || Math.hypot(px - last.x, pz - last.z) < (category === 'helicopter' ? 3000 : 7000)) continue;
-        const free = h - ground(px, pz);
-        if (free < worst) { worst = free; where = `leg ${k}/${way.length} ${p.kind} (${Math.round(px / 1000)},${Math.round(pz / 1000)}) at ${Math.round(h)} m`; }
-      }
-      flown += d; x = p.x; z = p.z;
+const only = process.argv[2]?.split('-')   /* LTFM-LTCT, TR-AIR-CILO-LTBI */, fields = runways.airports.filter(a => a.center), bad = [];
+let count = 0, laps = 0, slowest = 0, planned = 0;
+function check(name, start, b, category, free0, tight) {
+  const t0 = performance.now(), base = fields.find(f => f.icao === start.airport)?.elevation || 0;
+  const plan = planFlight({ tree, runways, start, to: { airport: b.icao }, category, ground: base, env });
+  slowest = Math.max(slowest, performance.now() - t0); planned++;
+  if (!plan) { bad.push([name, 'no plan']); return; }
+  if (plan.points.length > 12) laps++;
+  const route = createRoute();
+  route.setPosition(start.x, start.z, start.heading);
+  for (const p of plan.points) route.add(p.x, p.z, { alt: p.alt });
+  route.setApproach(plan.runway, category, env);
+  let h = start.airborne ? start.altitude : base, x = start.x, z = start.z, flown = 0, worst = 1e9, where = '', steep = 0;
+  const way = route.waypoints, last = way[way.length - 1];
+  for (const [k, p] of way.entries()) {
+    const d = Math.hypot(p.x - x, p.z - z), n = Math.max(1, Math.ceil(d / 400)), from = h;
+    if (from > p.alt + 30 && k < plan.points.length - 1 && (k || !start.airborne)) steep = Math.max(steep, (from - p.alt) / Math.max(d, 1));   // (from the air the first leg starts wherever the aircraft is)
+    for (let m = 1; m <= n; m++) {
+      const s = d * m / n;
+      h = p.alt >= from ? Math.min(p.alt, from + UP[category] * s) : p.kind === 'thr' || p.kind === 'faf' && way[k - 1]?.kind === 'wpt' ? from + (p.alt - from) * m / n : Math.max(p.alt, from - DIVE[category] * s);
+      const px = x + (p.x - x) * m / n, pz = z + (p.z - z) * m / n;
+      if (flown + s < free0 || Math.hypot(px - last.x, pz - last.z) < (category === 'helicopter' ? 3000 : 7000)) continue;
+      const free = h - ground(px, pz);
+      if (free < worst) { worst = free; where = `leg ${k}/${way.length} ${p.kind} (${Math.round(px / 1000)},${Math.round(pz / 1000)}) at ${Math.round(h)} m`; }
     }
-    if (worst < Math.min(TIGHT[a.icao] ?? 50, TIGHT[b.icao] ?? 50)) bad.push([name, Math.round(worst), where]);
-    if (steep > STEEP[category]) bad.push([name, 'steep', steep.toFixed(3)]);
-    if (only) console.log(name, plan.runway.name, way.map(p => `${p.kind}(${Math.round(p.x / 1000)},${Math.round(p.z / 1000)},${Math.round(p.alt)})`).join(' '), 'clear', Math.round(worst), where);
+    flown += d; x = p.x; z = p.z;
   }
+  if (worst < tight) bad.push([name, Math.round(worst), where]);
+  if (steep > STEEP[category]) bad.push([name, 'steep', steep.toFixed(3)]);
+  if (only) console.log(name, plan.runway.name, way.map(p => `${p.kind}(${Math.round(p.x / 1000)},${Math.round(p.z / 1000)},${Math.round(p.alt)})`).join(' '), 'clear', Math.round(worst), where);
 }
-console.log(`${bad.length} of ${count} pairs x 3 with a fault; ${laps} with a racetrack; slowest plan ${slowest.toFixed(1)} ms`);
+const CLASSES = ['airliner', 'fighter', 'helicopter'], mine = () => process.env.ALL || count % 5 === +(process.env.PART || 0);
+for (const a of fields) for (const b of fields) {
+  if (a === b || only && !(only.includes(a.icao) && only.includes(b.icao))) continue;
+  if (only || mine()) {
+    const e = a.runways[0].ends[0], start = { x: e.x, z: e.z, heading: e.headingTrue * Math.PI / 180, altitude: 0, airport: a.icao };
+    for (const category of CLASSES) check(`${a.icao}-${b.icao} ${category}`, start, b, category, category === 'helicopter' ? 2500 : 6500, Math.min(TIGHT[a.icao] ?? 50, TIGHT[b.icao] ?? 50));
+  }
+  count++;
+}
+// the starts in the air (over cities, sights, near every field), each to every seventh field
+const pairs = count, onGround = planned;
+for (const [k, start] of buildSpawns(runways).filter(s => s.airborne && !s.final).entries()) for (const [n, b] of fields.entries()) {
+  if (only ? !(process.argv[2] === `${start.id}-${b.icao}`) : (n + k) % 7) continue;
+  if (only || mine()) for (const category of CLASSES) check(`${start.id}-${b.icao} ${category}`, start, b, category, 0, TIGHT[b.icao] ?? 50);
+  count++;
+}
+console.log(`${bad.length} faults in ${planned} plans (${onGround} from ${pairs} pairs of fields, ${planned - onGround} from the air${process.env.ALL || only ? '' : '; a fifth, PART=0…4 or ALL=1 for the rest'}); ${laps} with a racetrack; slowest plan ${slowest.toFixed(1)} ms`);
 if (process.env.TR_ROUTES_OUT) writeFileSync(process.env.TR_ROUTES_OUT, bad.map(b => b.join(' | ')).join('\n') + '\n');
 assert.equal(bad.length, 0, bad.slice(0, 8).map(b => b.join(' ')).join('\n'));
-console.log('PASS routes between all airfields clear the ground');
+console.log('PASS the planned routes clear the ground, from the runways and from the air');
