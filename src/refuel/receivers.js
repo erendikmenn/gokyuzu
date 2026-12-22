@@ -7,8 +7,10 @@
 // openDoor(rigObject, 0..1) hangs the open slipway on the aircraft's rig: a plate
 // that follows the spine, drawn a few millimetres above it, and for the stealthy
 // ones the two doors standing up beside it. Its own lamps light it (day and
-// night). Nothing is made before the first call, and at 0 nothing is drawn.
+// night). Nothing is made before the first call, and at 0 nothing is drawn. The first opening
+// shows a few frames late, when its program is ready, instead of holding a frame up.
 import * as THREE from 'three';
+import { warmUp } from './kc135-rig.js';
 
 // sag: how fast the spine falls away sideways (y = -sag x^2). doors: outer colour of a pair of doors, null = one slipway door
 const PORTS = {
@@ -143,8 +145,13 @@ function hang(rig, p) {
     doors.push([d, s]);
     group.add(d);
   }
-  rig.add(group);
-  const t = { group, doors };
+  group.visible = false;
+  // an unseen dot of the lamps' own kind tells which renderer draws; the slipway shows once its program is ready
+  const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: m.map, opacity: 0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }));
+  dot.scale.setScalar(.001);
+  rig.add(group, dot);
+  const t = { group, doors, warm: false };
+  warmUp(dot).add(group, () => { t.warm = true; group.visible = t.wanted; dot.removeFromParent(); dot.material.dispose(); });
   plates.set(rig, t);
   return t;
 }
@@ -161,8 +168,9 @@ export function receiverFor(aircraftId) {
       let t = plates.get(rig);
       if (!t && v <= 0) return;
       if (!t || t.group.parent !== rig) t = hang(rig, p);
-      t.group.visible = v > .02;
-      if (!t.group.visible) return;
+      t.wanted = v > .02;
+      t.group.visible = t.warm && t.wanted;
+      if (!t.wanted) return;
       // the pair swings out; the single door sinks at its rear edge, so its slipway grows from the well forward
       for (const [d, s] of t.doors) d.rotation.z = -s * OPEN * v;
       t.group.children[0].scale.z = p.doors ? 1 : .25 + .75 * v;

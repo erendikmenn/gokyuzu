@@ -24,7 +24,8 @@
 // moving parts keep their empty nodes in `near` (named as in the GLB), so anything
 // can be hung on them. Phones get the *.phone.glb files. If the files cannot be
 // loaded the plain stand-in below keeps the activity working.
-// Beyond the contract: groundY, triangles.
+// Nothing of it shows before it is warmed up (warmUp below), a few frames after it joins the scene.
+// Beyond the contract: groundY, triangles, night, and the export warmUp.
 import * as THREE from 'three';
 import { detectDevice } from '../core/gpu-device.js';
 
@@ -281,6 +282,40 @@ function directorPanel() {
   return { texture: t, draw };
 }
 
+/**
+ * First use without a long frame: after each drawn frame one piece of work, a texture upload or the linking of an object's
+ * programs in the background, then `done`. `sprite` has to be drawn meanwhile; its draw tells which renderer it is.
+ */
+export function warmUp(sprite) {
+  const jobs = [];
+  let host = null, waiting = false, asked = false;
+  const work = () => {
+    asked = false;
+    if (waiting || !jobs.length) return;
+    try {
+      const p = jobs.shift()(host);
+      if (p?.then) { waiting = true; const next = () => { waiting = false; }; p.then(next, next); }
+    } catch (e) { console.warn('[refuel] warm-up', e?.message || e); }
+  };
+  sprite.frustumCulled = false; sprite.visible = true;
+  sprite.onBeforeRender = (renderer, scene, camera) => {
+    host ??= { renderer, scene, camera };
+    if (jobs.length && !waiting && !asked) { asked = true; setTimeout(work); }
+  };
+  return {
+    get host() { return host; },
+    get busy() { return !host || jobs.length > 0; },
+    add(object, done) {
+      const sheets = new Set();
+      object.traverse((o) => { for (const v of Object.values(o.material || {})) if (v?.isTexture) sheets.add(v); });
+      for (const t of sheets) jobs.push(({ renderer }) => renderer.initTexture(t));
+      jobs.push(({ renderer, scene, camera }) => renderer.compileAsync(object, camera, scene), done);
+    },
+    skip() { for (const j of jobs.splice(0)) if (!j.length) j(); },
+    stop() { jobs.length = 0; },
+  };
+}
+
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const RED = 0xff2a18, GREEN = 0x35ff86, WHITE = 0xfff3da, COOL = 0xdfeaff;
 const time = () => (typeof performance === 'undefined' ? Date.now() : performance.now()) / 1000;
@@ -387,32 +422,12 @@ function tanker(loader, pack, [nearFile, farFile], night) {
   const anchors = eyes(root, N.boom_tip || anchor('boom_tip', N.boom_inner || root, [0, 0, NOZZLE]));
 
   // ---------------------------------------------------------------- first use
-  // Sheets go up one per frame and the programs link in the background before anything is drawn, so the tanker (and
-  // later the station) costs no long frame. A lamp's draw tells which renderer and asks for the next piece, done after the frame.
-  const jobs = [], born = time();
-  let host = null, waiting = false, asked = false, warm = false;
-  lamps.red.frustumCulled = false; lamps.red.visible = true;
-  lamps.red.onBeforeRender = (renderer, scene, camera) => {
-    host ??= { renderer, scene, camera };
-    if (jobs.length && !asked) { asked = true; setTimeout(() => { asked = false; work(); }); }
-  };
-  function prepare(object, done) {
-    const sheets = new Set();
-    object.traverse((o) => { for (const v of Object.values(o.material || {})) if (v?.isTexture) sheets.add(v); });
-    for (const t of sheets) jobs.push(({ renderer }) => renderer.initTexture(t));
-    jobs.push(({ renderer, scene, camera }) => renderer.compileAsync(object, camera, scene));
-    jobs.push(done);
-  }
-  function work() {
-    if (waiting || !jobs.length || gone) return;
-    try {
-      const p = jobs.shift()(host);
-      if (p?.then) { waiting = true; const next = () => { waiting = false; }; p.then(next, next); }
-    } catch (e) { console.warn('[refuel] tanker warm-up', e?.message || e); }
-  }
+  // Nothing is drawn before its sheets are up and its programs are linked, so neither the tanker nor the station costs a
+  // long frame.
+  const born = time(), first = warmUp(lamps.red);
+  let warm = false, isFar = false;
   const level = () => { near.visible = warm && !isFar; far.visible = warm && isFar; };
-  let isFar = false;
-  prepare(root, () => { warm = true; level(); });
+  first.add(root, () => { warm = true; level(); });
 
   // ---------------------------------------------------------------- posing
   const q = new THREE.Quaternion();
@@ -426,7 +441,7 @@ function tanker(loader, pack, [nearFile, farFile], night) {
   function lights() {
     const t = time(), cycle = t % 1.2, burst = on && (cycle < .05 || (cycle > .16 && cycle < .21)), beat = on && t % 1.1 < .13, down = on && gear > .5;
     const set = (n, v) => { if (lamps[n]) lamps[n].visible = v; };
-    set('red', on || !host || jobs.length > 0); set('green', on); set('tail', on);
+    set('red', on || first.busy); set('green', on); set('tail', on);
     set('beacon_top', beat); set('beacon_low', beat);
     set('strobe_L', burst); set('strobe_R', burst);
     set('land_L', down); set('land_R', down); set('taxi', down && gear > .9);
@@ -468,7 +483,7 @@ function tanker(loader, pack, [nearFile, farFile], night) {
         for (const [k, o] of lit) o.visible = directing === k;
       };
       station.visible = false;
-      prepare(station, () => { ready = true; station.visible = op; root.add(station); });
+      first.add(station, () => { ready = true; station.visible = op; root.add(station); });
     }).catch((e) => { wantStation = false; console.warn('[refuel] operator station', e?.message || e); });
   }
 
@@ -479,7 +494,7 @@ function tanker(loader, pack, [nearFile, farFile], night) {
     setLod(d) {
       distance = d || 0;
       isFar = distance > (isFar ? 660 : 720);
-      if (!host && time() - born > 2) for (const j of jobs.splice(0)) if (!j.length) j();        // nobody draws the lamps: just show it
+      if (!warm && !first.host && time() - born > 2) first.skip();        // nobody draws the lamps: just show it
       level();
       if (Math.abs(distance - scaled) > .04 * scaled) {
         scaled = distance;
@@ -572,7 +587,7 @@ function tanker(loader, pack, [nearFile, farFile], night) {
       if (gone) return;
       gone = true;
       root.removeFromParent();
-      jobs.length = 0;
+      first.stop();
       for (const g of [near, far, station]) g?.traverse((o) => { if (o.isBatchedMesh) o.dispose(); });
       disc.dispose();
       for (const m of own) m.dispose();
