@@ -41,6 +41,17 @@ def mesh_object(md, name=None, mats=None, smooth=True, auto_angle=40, coll=None,
     return obj
 
 
+# what a painted face belongs to; baked into the atlas next to position and class, so the painters never guess it
+PARTS = {'body': 1, 'nacelle': 2, 'wing': 3, 'tank': 4, 'fin': 5, 'stab': 6, 'frame': 7, 'fitting': 8, 'chute': 9, 'nozzle': 10, 'duct': 11, 'bay': 12}
+
+
+def set_part(obj, part):
+    me = obj.data
+    att = me.attributes.get('part') or me.attributes.new('part', 'FLOAT', 'FACE')
+    att.data.foreach_set('value', [float(PARTS[part])] * len(me.polygons))
+    return obj
+
+
 def empty(name, loc=(0, 0, 0), parent=None, size=0.1, kind='PLAIN_AXES', coll=None):
     o = bpy.data.objects.new(name, None)
     o.empty_display_type = kind
@@ -69,14 +80,6 @@ def set_origin_basis(obj, origin, x_axis, z_hint=(0, 0, 1)):
         obj.data.transform(M.inverted() @ obj.matrix_world)
     obj.matrix_world = M
     return obj
-
-
-def pivot_empty(name, origin, x_axis, z_hint=(0, 0, 1), parent=None):
-    o = empty(name, size=0.15, kind='ARROWS')
-    o.matrix_world = Matrix.Translation(Vector(origin)) @ basis(x_axis, z_hint).to_4x4()
-    if parent is not None:
-        parent_keep(o, parent)
-    return o
 
 
 def parent_keep(child, parent):

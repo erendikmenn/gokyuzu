@@ -485,12 +485,17 @@ def fittings():
 
 
 def bow_fastener():
-    # One pitch of the painted flange. A shallow countersink catches a little
-    # light at its lip without a projecting metal pin or a bright screw slot.
-    tile = Image.new('RGB', (128, 32), (49, 51, 51))
+    # One pitch of the painted flange (11 cm along, 4 cm across), from its outer edge (top) to the inner one: a countersunk
+    # screw, the seam of the retaining strip and the worn inner edge.
+    tile = Image.new('RGB', (192, 64), (47, 50, 51))
     pen = ImageDraw.Draw(tile)
-    pen.ellipse((62, 14, 66, 18), fill=(44, 46, 46))
-    pen.arc((62, 14, 66, 18), 30, 150, fill=(55, 56, 56))
+    pen.rectangle((0, 0, 191, 7), fill=(30, 32, 33))
+    pen.line((0, 41, 191, 41), fill=(24, 26, 27), width=2)
+    pen.line((0, 43, 191, 43), fill=(66, 69, 70), width=1)
+    pen.rectangle((0, 58, 191, 63), fill=(70, 73, 73))
+    pen.ellipse((88, 16, 104, 31), fill=(27, 29, 30))
+    pen.ellipse((90, 18, 102, 29), fill=(96, 99, 99))
+    pen.line((92, 26, 100, 21), fill=(40, 42, 43), width=2)
     return tile
 
 

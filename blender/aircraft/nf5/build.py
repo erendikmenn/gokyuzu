@@ -3,7 +3,7 @@
   Blender -b -P blender/aircraft/nf5/build.py -- [--preview DIR] [--bake | --ensure-bake] [--export] [--lod] [--renders [names]]
                                                   [--samples N] [--pct P] [--blend]
 Stages:
-  --preview DIR   orthographic Workbench views (side / top / front / 3-4) + view.json for overlay.py
+  --preview DIR   orthographic Workbench views (side / top / front / 3-4)
   --bake          Cycles bake of world position / normal / class / AO into the skin atlas UVs
                   (assets/aircraft/nf5/_bake/*.npy) -> then run textures.py with the project venv
   --export        nf5.glb (exterior + interior_lite)
@@ -24,11 +24,12 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'common'))
-for m in ('exterior_detail', 'geom', 'bpyutil', 'pilot', 'airframe', 'skin', 'cockpit', 'render_nf5', 'lod'):
+for m in ('exterior_detail', 'geom', 'bpyutil', 'pilot', 'airframe', 'skin', 'cockpit', 'cockpit_crew', 'render_nf5', 'lod'):
     sys.modules.pop(m, None)
 
 import bpy  # noqa: E402
-from mathutils import Vector  # noqa: E402
+import numpy as np  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
 import util  # noqa: E402
 import geom as G  # noqa: E402
 import bpyutil as U  # noqa: E402
@@ -106,6 +107,7 @@ def preview(outdir):
     sh.color_type = 'MATERIAL'
     sh.show_cavity = True
     sh.show_object_outline = True
+    sh.show_backface_culling = True
     sh.object_outline_color = (0.1, 0.1, 0.1)
     sc.display.render_aa = '8'
     sc.render.film_transparent = False
@@ -160,7 +162,6 @@ def preview(outdir):
 def atlas_topology(objs):
     """Key cached UV loops to exactly the geometry and world pose that the position pass saw."""
     import hashlib
-    import numpy as np
 
     h = hashlib.sha256()
     h.update(SK.ATLAS_RECIPE)
@@ -182,8 +183,6 @@ def atlas_topology(objs):
 
 
 def save_atlas(objs, signature):
-    import numpy as np
-
     maps = {}
     for ob in objs:
         uv = ob.data.uv_layers['atlas'].data
@@ -197,8 +196,6 @@ def save_atlas(objs, signature):
 
 def skin_up(color_suffix=''):
     """Use the exact UV loops that produced the baked maps, including on a separate Blender process."""
-    import numpy as np
-
     objs = SK.atlas_objects()
     # Once the source material slots have been merged, all atlas faces share this node.
     color_node = bpy.data.materials['skin'].node_tree.nodes.get('nf5_base_color')
@@ -232,17 +229,35 @@ def export_exterior(path):
           f'{sum(len(ob.data.materials) for ob in objs if ob.type == "MESH")} primitives')
 
 
+# Parts of the LOD that move with their node of the full model while it stands in for it (src/app/aircraft-lod.js graftLod)
+LOD_NODES = ('gear_nose', 'gear_main_L', 'gear_main_R', 'gear_door_nose_R', 'gear_door_nose_A', 'gear_door_leg_L', 'gear_door_leg_R',
+             'gear_door_main_L', 'gear_door_main_R', 'pilot')
+LOD_WITH = {'gear_brace_L': 'gear_main_L', 'gear_brace_R': 'gear_main_R'}
+LOD_LEFT_OUT = ('ctl_louvre',)
+
+
+def lod_node(ob):
+    while ob is not None:
+        name = LOD_WITH.get(ob.name, ob.name)
+        if name in LOD_NODES:
+            return name
+        ob = ob.parent
+    return None
+
+
 def export_lod(path, target=26500):
-    """LOD1: the whole exterior in its parked pose joined into one mesh and decimated to about 26k triangles; skin ->
-    'skin_lod' (1024² maps, swapped by liveries like 'skin'). Contacts as '<name>_' empties (F-16 pattern)."""
+    """LOD1: the exterior in its parked pose, decimated to about 26k triangles: the body in one mesh; legs, gear doors and
+    pilot each in one of their own under the name and transform of their node. Skin -> 'skin_lod' (1024² maps, swapped by
+    liveries like 'skin'). Contacts as '<name>_' empties (F-16 pattern)."""
     lod_skin = SK.skin_material('skin_lod', '', '_lod')
     dg = bpy.context.evaluated_depsgraph_get()
-    dups = []
+    groups = {}
     for ob in exterior_objects():
-        if ob.type != 'MESH' or ob.name in ('pilot',):
+        if ob.type != 'MESH' or ob.name in LOD_LEFT_OUT:
             continue
+        node = lod_node(ob)
         me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
-        me.transform(ob.matrix_world)
+        me.transform((bpy.data.objects[node].matrix_world.inverted() if node else Matrix()) @ ob.matrix_world)
         if 'atlas' not in me.uv_layers:
             while len(me.uv_layers):
                 me.uv_layers.remove(me.uv_layers[0])
@@ -250,33 +265,66 @@ def export_lod(path, target=26500):
         for i, m in enumerate(me.materials):
             if m is not None and m.name == 'skin':
                 me.materials[i] = lod_skin
+            elif m is not None and node and m.name in LOD_PLAIN:              # fewer draws for parts this small
+                me.materials[i] = bpy.data.materials[LOD_PLAIN[m.name]]
         d = bpy.data.objects.new('lod_' + ob.name, me)
         bpy.context.scene.collection.objects.link(d)
-        dups.append(d)
-    with bpy.context.temp_override(active_object=dups[0], selected_editable_objects=dups, object=dups[0]):
-        bpy.ops.object.join()
-    lod = dups[0]
-    lod.name = 'nf5_lod'
-    n0 = U.tri_count(lod)
-    if n0 > target:
-        dm = lod.modifiers.new('dec', 'DECIMATE')
-        dm.ratio = target / n0 * 0.97
-        dm.use_collapse_triangulate = True
-        with bpy.context.temp_override(object=lod, active_object=lod):
-            bpy.ops.object.modifier_apply(modifier='dec')
-    n1 = U.tri_count(lod)
-    lod.data.shade_smooth()
-    lod.data.set_sharp_from_angle(angle=math.radians(40))
+        groups.setdefault(node, []).append(d)
     root = U.empty('NF5_lod', size=1.0)
-    lod.parent = root
+    ratio = min(1, 0.97 * target / sum(U.tri_count(d) for dups in groups.values() for d in dups))
+    objs, tris, prims, renamed = [root], 0, 0, []
+    for node, dups in groups.items():
+        with bpy.context.temp_override(active_object=dups[0], selected_editable_objects=dups, object=dups[0]):
+            if len(dups) > 1:
+                bpy.ops.object.join()
+        lod = dups[0]
+        merge_slots(lod.data)
+        if ratio < 1:
+            dm = lod.modifiers.new('dec', 'DECIMATE')
+            dm.ratio = ratio
+            dm.use_collapse_triangulate = True
+            with bpy.context.temp_override(object=lod, active_object=lod):
+                bpy.ops.object.modifier_apply(modifier='dec')
+        lod.data.shade_smooth()
+        lod.data.set_sharp_from_angle(angle=math.radians(40))
+        if node:
+            full = bpy.data.objects[node]
+            renamed.append((full, node))
+            full.name = node + '__full'
+            lod.matrix_world = full.matrix_world.copy()
+        lod.name = node or 'nf5_lod'
+        U.parent_keep(lod, root)
+        tris += U.tri_count(lod)
+        prims += len(lod.data.materials)
+        objs.append(lod)
     for nm in ('contact_nose', 'contact_main_L', 'contact_main_R'):
         e = U.empty(nm + '_', bpy.data.objects[nm].matrix_world.translation, size=0.05)
         e.parent = root
-    objs = [root, lod] + [c for c in root.children if c.type == 'EMPTY']
+        objs.append(e)
     util.export_glb(path, objects=objs, draco=True)
-    print(f'[nf5] LOD {n0} -> {n1} tris, {len(lod.data.materials)} primitives -> {path} {os.path.getsize(path) // 1024} KB')
+    print(f'[nf5] LOD {len(groups)} parts, {tris} tris, {prims} primitives -> {path} {os.path.getsize(path) // 1024} KB')
     for ob in objs:
         bpy.data.objects.remove(ob)
+    for full, name in renamed:
+        full.name = name
+
+
+LOD_PLAIN = {'chrome': 'gear', 'lamp_lens': 'gear', 'pilot_helmet': 'pilot_suit'}
+
+
+def merge_slots(me):
+    """One slot per material: joined parts bring the same material several times."""
+    names = [m.name if m else '' for m in me.materials]
+    first = {n: names.index(n) for n in names}
+    order = sorted(set(first.values()))
+    index = np.empty(len(me.polygons), np.int32)
+    me.polygons.foreach_get('material_index', index)
+    mats = [me.materials[i] for i in order]
+    index = np.array([order.index(first[n]) for n in names], np.int32)[np.clip(index, 0, len(names) - 1)] if names else index
+    me.materials.clear()
+    for m in mats:
+        me.materials.append(m)
+    me.polygons.foreach_set('material_index', index)
 
 
 def renders(samples):
@@ -325,10 +373,15 @@ def cockpit(bake=False, export=True):
         CK.bake(ck)
         stamp.write_text(signature + '\n')
     CK.finalize(ck, path)
-    message = f'[nf5] cockpit {tris} tris'
+    parts = CK.split(ck, root)
+    import cockpit_crew
+    cockpit_crew.add(parts, root)
+    everything = [root, *glasses, *root.children_recursive]
+    crew = sum(U.tri_count(ob) for ob in everything if ob.type == 'MESH' and ob.data.materials[0].name == 'crew')
+    message = f'[nf5] cockpit {tris} tris and {crew} of the crew'
     if export:
         out = os.path.join(ASSETS, 'nf5_cockpit.glb')
-        util.export_glb(out, objects=[root, ck, *glasses], draco=True)
+        util.export_glb(out, objects=list(dict.fromkeys(everything)), draco=True)
         message += f' -> {out} {os.path.getsize(out) // 1024} KB'
     print(message)
     return root
@@ -397,17 +450,21 @@ def skinview(outdir, samples, pct):
     ground.name = 'r_ground'
     gm = U.principled('r_ground', (0.32, 0.32, 0.30), 0.85, 0.0)
     ground.data.materials.append(gm)
+    # parked: the doors that follow a leg stand open, as in the game
+    for ob in bpy.data.objects:
+        if ob.name.startswith('gear_door_') and ob.get('sequence') == 'leg':
+            ob.matrix_basis = ob.matrix_basis @ Matrix.Rotation(ob['open_angle'], 4, 'X')
     shots = {
-        '34front': ((12.5, 13.0, 4.6), (0, 0.4, -0.4), 50),
-        '34rear': ((-12.5, -13.0, 5.4), (0, -0.4, -0.2), 50),
+        '34front': ((12.5, 14.1, 4.6), (0, 1.35, -0.35), 47),
+        '34rear': ((-12.5, -12.35, 5.4), (0, 0.25, -0.2), 50),
         'side': ((30.0, G.CG_S - 7.2, 0.4), (0, G.CG_S - 7.2, 0.4), 0),
         'sideL': ((-30.0, G.CG_S - 7.2, 0.4), (0, G.CG_S - 7.2, 0.4), 0),
         'top': ((0.0, G.CG_S - 7.2, 30.0), (0, G.CG_S - 7.2, 0), 0),
         'bottom': ((0.0, G.CG_S - 7.2, -30.0), (0, G.CG_S - 7.2, 0), 0),
-        'front34low': ((9.0, 11.0, -2.2), (0, 0.6, 0.2), 45),
+        'front34low': ((9.0, 11.65, -2.2), (0, 1.25, 0.2), 45),
         # photo-matched views for the livery comparison sheets (beam-on from slightly below, under-side 3/4)
         'sideLlow': ((-30.0, G.CG_S - 7.2, -2.1), (0, G.CG_S - 7.2, 0.4), 0),
-        'under34': ((-8.5, 11.5, -8.0), (0, 0.4, 0.0), 45),
+        'under34': ((-8.5, 12.15, -8.0), (0, 1.05, 0.0), 45),
     }
     for name, (loc, tgt, lens) in shots.items():
         cam = util.add_camera(loc, tgt, lens=lens or 50, name='cam_' + name)
@@ -441,7 +498,7 @@ def main():
         from pathlib import Path
         cache = Path(SK.CACHE)
         stamp = cache / 'uv_hash.txt'
-        passes = ('pos.npy', 'nrm.npy', 'cls.npy', 'ao.npy', 'atlas_uv.npz')
+        passes = ('pos.npy', 'nrm.npy', 'cls.npy', 'part.npy', 'ao.npy', 'atlas_uv.npz')
         ready = stamp.is_file() and all((cache / name).is_file() for name in passes)
         if o.get('bake') or not ready or stamp.read_text().strip() != signature:
             stamp.unlink(missing_ok=True)

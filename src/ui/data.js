@@ -56,7 +56,7 @@ export const AIRCRAFT_INFO = {
       ['Tavan', '15.240 m · 50.000 ft'],
       ['Motor', '2 × J85‑CAN‑15 · 2 × 19,1 kN'],
     ],
-    extra: [['Uzunluk', '14,4 m'], ['Kanat açıklığı', '7,87 m'], ['Mürettebat', '1 pilot']],
+    extra: [['Uzunluk', '14,3 m'], ['Kanat açıklığı', '7,87 m'], ['Mürettebat', '1 pilot']],
     tags: ['Gösteri dumanı', '+7,33 G'],
   },
   f4: {

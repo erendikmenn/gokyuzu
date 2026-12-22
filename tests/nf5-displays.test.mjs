@@ -15,7 +15,7 @@ test('late attachment derives planar glass UVs, registers both screens and reuse
   const outline = [[-73, 0], [73, 0], [84, 12], [84, 97], [70, 112], [-70, 112], [-84, 97], [-84, 12]];
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(
-    outline.flatMap(([x, h]) => [x / 1000, 0.875 + h / 1000, -2.886 - 0.52 * h / 1000]), 3));
+    outline.flatMap(([x, h]) => [x / 1000, 0.83 + h / 1000, -3.386 - 0.52 * h / 1000]), 3));
   geo.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]);
   const glass = new THREE.Mesh(geo); glass.name = 'hud_glass';
   const lenses = new THREE.Mesh(); lenses.name = 'gauge_glass';
@@ -73,21 +73,21 @@ function draw(type, changes, { night = 0, flight, render } = {}) {
 
 const fpm = ops => ops.find(([op, , , r]) => op === 'arc' && r === 4.2);
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} should equal ${b}`);
-const pilotEye = new THREE.Vector3(0, 0.95, -2.03);
+const pilotEye = new THREE.Vector3(0, 0.905, -2.62);
 const glassPlane = new THREE.Plane().setFromCoplanarPoints(
-  new THREE.Vector3(-0.073, 0.875, -2.886), new THREE.Vector3(0.073, 0.875, -2.886),
-  new THREE.Vector3(0.070, 0.987, -2.94424));
+  new THREE.Vector3(-0.073, 0.83, -3.386), new THREE.Vector3(0.073, 0.83, -3.386),
+  new THREE.Vector3(0.070, 0.942, -3.44424));
 
 function glassPoint(eye, direction) {
   const hit = new THREE.Ray(eye, direction.clone().normalize()).intersectPlane(glassPlane, new THREE.Vector3());
-  return [84 + hit.x * 1000, (0.987 - hit.y) * 1000];
+  return [84 + hit.x * 1000, (0.942 - hit.y) * 1000];
 }
 
 test('HUD projects flight path at the narrow glass scale, and signals an off-glass path', () => {
   const type = 'nf5.hud', def = DISPLAY_SPECS[type];
-  const elevation = (y, z) => Math.atan2(y - 0.95, -2.03 - z) * 180 / Math.PI;
-  assert.ok(Math.abs(def.fovDeg - (elevation(0.987, -2.94424) - elevation(0.875, -2.886))) < 0.02);
-  assert.ok(Math.abs(def.boresight - (0.987 - 0.95) / 0.112) < 0.001);
+  const elevation = (y, z) => Math.atan2(y - 0.905, -2.62 - z) * 180 / Math.PI;
+  assert.ok(Math.abs(def.fovDeg - (elevation(0.942, -3.44424) - elevation(0.83, -3.386))) < 0.02);
+  assert.ok(Math.abs(def.boresight - (0.942 - 0.905) / 0.112) < 0.001);
   const level = fpm(draw(type, {}));
   const climb = fpm(draw(type, { pitch: 2, vz: -100, vy: 100 * Math.tan(DEG) }));
   assert.equal(level[1], def.vw / 2);
@@ -235,4 +235,56 @@ test('standby magnetic compass card turns with the heading (the baked "33 N 03" 
   assert.ok(!east.some(([t]) => t === 'N'), 'N leaves the window at 090');
   assert.deepEqual(half.find(([t]) => t === 'E'), ['E', -5]);   // 10° right of E: the card moves 5 mm left
   assert.ok(labels(0).length > 0);
+});
+
+test('stick, throttles, pedals, gear handle and the pilot\'s arms follow the controls, in one draw per material', () => {
+  const interior = new THREE.Group(); interior.name = 'interior';
+  const metal = new THREE.MeshStandardMaterial({ name: 'ck_metal' }), crew = new THREE.MeshStandardMaterial({ name: 'crew' });
+  const node = (name, at, parent = interior) => {
+    const o = new THREE.Group(); o.name = name; o.position.set(...at); parent.add(o); return o;
+  };
+  const mesh = (name, mat, parent) => { const m = new THREE.Mesh(new THREE.BoxGeometry(.02, .02, .02), mat); m.name = name; parent.add(m); return m; };
+  const c = {
+    stick: node('cockpit_stick', [0, 0, -2.85]), throttle: node('cockpit_throttle', [-.3, .2, -2.86]),
+    left: node('cockpit_pedal_L', [-.157, -.09, -3.28]), right: node('cockpit_pedal_R', [.157, -.09, -3.28]),
+    gear: node('cockpit_gear', [-.296, .48, -3.24]),
+  };
+  for (const [k, n] of Object.entries(c)) mesh(k + '_metal', metal, n);
+  const wrist = node('wrist_R', [0, .4, .05], c.stick);
+  mesh('hand_R', crew, c.stick);
+  const sleeve = mesh('sleeve_R', crew, interior);
+  sleeve.position.set(.15, .44, -2.63);
+  const scene = new THREE.Group(); scene.add(interior);
+  const rig = createRig(new THREE.Group());
+  rig.attachCockpit(scene);
+  const batches = [];
+  interior.traverse((o) => { if (o.isBatchedMesh) batches.push(o); });
+  assert.deepEqual(batches.map((b) => b.name).sort(), ['moving_ck_metal', 'moving_crew']);
+  const pose = (v) => { for (let i = 0; i < 40; i++) rig.update(1 / 30, { gear: 1, engines: [{ throttle: 0 }], lights: {}, ...v }); interior.updateMatrixWorld(true); };
+  const tip = (n, y = .4) => n.localToWorld(new THREE.Vector3(0, y, 0));
+  const cuff = () => sleeve.localToWorld(new THREE.Vector3(0, 0, -reach));
+  const reach = wrist.getWorldPosition(new THREE.Vector3()).distanceTo(sleeve.getWorldPosition(new THREE.Vector3()));
+  // outside the cockpit view nothing in there moves
+  pose({ elevator: 1 });
+  assert.equal(c.stick.rotation.x, 0);
+  rig.setView('cockpit');
+  pose({});
+  const rest = { stick: tip(c.stick), throttle: tip(c.throttle), left: tip(c.left), right: tip(c.right), gear: c.gear.localToWorld(new THREE.Vector3(0, 0, .06)) };
+  pose({ elevator: 1, aileron: 1, rudder: 1, engines: [{ throttle: 1 }], gear: 0 });
+  assert.ok(tip(c.stick).z > rest.stick.z + .05, 'nose up: the stick comes back');
+  assert.ok(tip(c.stick).x > rest.stick.x + .05, 'right roll: the stick goes right');
+  assert.ok(tip(c.throttle).z < rest.throttle.z - .15, 'power: the throttles go forward');
+  assert.ok(tip(c.right).z < rest.right.z - .04 && tip(c.left).z > rest.left.z + .04, 'right rudder: the right pedal goes forward');
+  assert.ok(c.gear.localToWorld(new THREE.Vector3(0, 0, .06)).y > rest.gear.y + .03, 'gear up: the handle is up');
+  assert.ok(cuff().distanceTo(wrist.getWorldPosition(new THREE.Vector3())) < 1e-6, 'the sleeve ends at the cuff of the hand');
+  // the full model takes the cockpit over in its loaded pose: the same batches, and the sleeve follows again
+  sleeve.quaternion.identity(); sleeve.scale.setScalar(1);
+  const full = createRig(new THREE.Group());
+  full.attachCockpit(scene);
+  full.setView('cockpit');
+  full.update(1 / 30, { gear: 1, engines: [{ throttle: 0 }], lights: {}, elevator: 1, aileron: 1 });
+  interior.updateMatrixWorld(true);
+  assert.ok(cuff().distanceTo(wrist.getWorldPosition(new THREE.Vector3())) < 1e-6);
+  let n = 0; interior.traverse((o) => { if (o.isBatchedMesh) n++; });
+  assert.equal(n, 2);
 });

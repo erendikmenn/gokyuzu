@@ -42,10 +42,35 @@ Kaynak kısaltmaları en altta. Bulunamayan değer "bulunamadı" diye yazıldı.
 | İz (track) | 3.35 m | 11 ft 0 in | [K9] |
 | Dingil açıklığı (wheelbase) F-5A | 4.67 m | 15 ft 4 in | [K9] |
 | Dingil açıklığı F-5B | 5.94 m | 19 ft 6 in | [K9] |
-| Ana tekerlek istasyonu (pitot ucundan) | ≈ 8.95 m (ağırlık merkezinin 1.20 m arkası) | – | Ölçüm: Türk Yıldızları NF-5B, takımlar açık, yandan fotoğraf (Wikimedia Commons, RIAT 2008; yalnız ölçüldü, dağıtılmadı), dingil açıklığı 5.94 m [K9] ölçek; yayımlanmış istasyon bulunamadı |
-| Ana tekerlek → lüle çıkışı (yatay) | ≈ 5.4 m | – | Aynı fotoğraf |
-| Kuyruk sürtme açısı (amortisör statik) | ≈ 10.8° (lüle alt dudağı; stabilatör uçları 11.5°) | – | Model geometrisi + fotoğraf; fotoğrafta takımlar yüksüz ≈ 16°. Yayımlanmış F-5A değeri bulunamadı. F-5A ana takımının ve kıç gövdesinin B ile aynı olduğu varsayıldı (çizimle doğrulanmadı) |
+| Ana tekerlek istasyonu (pitot ucundan) | 9.09 m (ağırlık merkezinin 0.69 m arkası) | – | [K28] çizimi, iki fotoğrafla doğrulandı (§1.1). Önceki 8.95 m ve 1.20 m, tek fotoğraftan okunmuştu |
+| Ana tekerlek → lüle çıkışı (yatay) | 5.22 m | – | [K28] |
+| Kuyruk sürtme açısı (amortisör statik) | 13.7° (lüle alt dudağı; stabilatör uçları 14.4°) | – | Model geometrisi (hesap). Yayımlanmış F-5A değeri bulunamadı |
 | NF-5A uzatılabilir burun dikmesi | kalkışta gövde açısını +3° (KLu kaynağında 3.3°) artırır; NF-5B'de yok | – | [K12], [K13b], [K10] |
+
+### 1.1 Üç görünüş (Three-view)
+
+Modelin gövdesi ABD Hava Kuvvetleri'nin ölçülü F-5A üç görünüş çizimine göre kuruldu [K28]. Çizimde yazan ve aynen kullanılan ölçüler:
+
+| Ölçü | inç | m |
+|---|---:|---:|
+| Toplam uzunluk (pitot dahil) | 563.32 | 14.308 |
+| Dingil açıklığı | 184.49 | 4.686 |
+| İz | 132.58 | 3.368 |
+| Yükseklik | 158.10 | 4.016 |
+| Kanopi tepesi | 100.5 | 2.553 |
+| Hava alıkları üstünden genişlik | 70.42 | 1.789 |
+| Kanat veter düzleminin yerden yüksekliği | 48.90 | 1.242 |
+| Kök / uç veteri | 134.65 / 26.93 | 3.420 / 0.684 |
+| Uç tanklar dahil açıklık | 310 | 7.874 |
+| Stabilatör veterleri ve açıklığı | 80 / 20, 169.58 | 2.032 / 0.508, 4.307 |
+| Dikey kuyruk uç veteri | 28 | 0.711 |
+
+Hücum kenarı kanatta 32°, stabilatörde 32.75°. Stabilatör 4° aşağı eğimli, kanatta eğim ve geliş açısı yok. Yazılı ölçülerin arasındaki her şey çizimden metrik ızgarayla okundu (±2 cm). Sonra açık lisanslı altı fotoğrafın kameraları birlikte çözülerek denetlendi. İstasyon `s` pitot ucundan geriye, `z` yerden yukarıdır.
+
+- **Ağırlık merkezi:** s 8.40 m, %18 MAC. NASA CR-2484 kalkışta %16.6, inişte %22 verir [K2]. Ana tekerlekler bunun 0.69 m arkasında.
+- **Kokpit:** bakış noktası s 5.78 m. İki yan fotoğrafta (71-3046 ve 71-3049) koltuk başlığı 5.80–5.85 m'de, pilotun kaskı 5.64–5.72 m'de okunuyor. Nişangâh camının üst kenarı ön cama 1 cm kalıyor, kokpit bu yüzden daha öne alınamıyor.
+- **Belirsizlik:** kapak ve panel çizgileri fotoğraftan okundu, yaklaşık ±3 cm. Tekerlek yuvalarının içi ve kapakların menteşe yerleri fotoğraflara göre tahmindir. Uzun burun kapağı ile gövdedeki iki ana kapak takım inince yeniden kapanır: uçarken takımı açık 2012 fotoğrafında ve inişteki 71-3049'da kapalılar. Park hâlindeki 71-3039'da hidrolik basınç olmadığı için sarkıyorlar. Kanopinin ardındaki fırlatma koltuğu aynı iki fotoğraftan kuruldu. Koltuğun tipi doğrulanmadı, yalnız görünen biçim (baş kutusu, iki kiriş, yandaki borular) çizildi.
+- **Fotoğraftan okunan ayrıntılar:** bacak kapaklarının ana hattı açık lisanslı K-3020 karın fotoğrafından ve 71-3049'un inişinden (arka kenar menteşeye doğru geriye açılır, iç ön köşe kesik), uç tankın düz kesik kuyruğu 71-3046'dan (tank s 10.854 m'de biter), yardımcı hava alığı panjuru s 10.08–10.36 m, z 1.33–1.73 m olarak 71-3046 (kapalı) ile 71-3048 ve 71-3049'dan (inişte açık) okundu. "TÜRK HAVA KUVVETLERİ" ve "TURKISH AIR FORCE" yazıları kelime kelime yerleştirildi, s 11.50'deki iki tahliye yarığı fotoğraftaki gibi kelime aralığına gelir.
 
 ## 2. Kütle ve yakıt
 
@@ -102,6 +127,28 @@ Not: [K18]/[K19] ikincil (ders notu / AIAA öğrenci raporu). Kuru SFC belirsiz:
 | g limitleri | +7.33 g (F-5A/B: yarım yakıt ağırlığında tasarım) / -3.0 g | +7.33: [K21] Northrop/Stuart; +7.33/-3.0: [K11] |
 | Türk Yıldızları gösteri hızları / g | ≈160-550 kt; kol figürleri 5.5-6 g | [K11] |
 
+### Oyundaki uçağın ölçülen değerleri
+
+`node tests/fixedwing.test.mjs nf5` çıktısı (22 Aralık 2026, 6,0 t; stall 5,2 t). Uçuş modelinin katsayıları değişmedi, yalnız
+tekerlek ve kuyruk noktaları §1.1'deki yerlerine alındı.
+
+| Ölçüm | Oyunda | Yayımlanmış | Fark |
+|---|---|---|---|
+| Azami hız, 11 km, art yakıcı | Mach 1,39 | Mach 1,40 [K5][K9] | −%1 |
+| Azami hız, 12 km, art yakıcısız | Mach 0,97 | Mach 0,96–0,97 [K5][K9] | 0 |
+| Azami hız, deniz seviyesi | 679 KIAS | 710 KIAS sınır [K9][K11] | sınırın altında |
+| En iyi tırmanma, deniz seviyesi | 26.925 ft/dk | 28.600–28.700 ft/dk [K8][K9]; 30.400 ft/dk [K5] | −%6; −%11 |
+| Servis tavanı | 15.469 m | 14.500 m NF-5 [K13], 15.240–15.390 m F-5A [K9][K5] | +%6,7 (NF-5); +%0,5 – +%1,5 (F-5A) |
+| Stall, flaplı | 130 kt | 128 kt [K5] | +%2 |
+| g sınırları | +7,18 / −3,08 | +7,33 / −3,0 [K21][K11] | −%2 / +%3 |
+| Kalkış koşusu, art yakıcı | 636 m | 808 m [K9]; NF-5'in ağırlığına ve itkisine çevrilince ≈717 m | −%21; çevrilmiş değere göre −%11 |
+| İniş, paraşütsüz, frenle | 1.125 m (koşu) | 1.189 m (50 ft'ten, paraşütle) [K5] | doğrudan karşılaştırılamaz |
+| Teker koyma hızı, elle iniş denemesi | 171 kt | 130 kt F-5A [K8], 140 kt NF-5 [K13] | +%22 – +%32; deneme pilotu hızlı yaklaşıyor, uçağın flaplı stall hızı 130 kt |
+| Kuyruk değme açısı | 13,7° | bulunamadı; üç görünüşten hesap | – |
+
+Kalkış koşusunun çevrimi: koşu ≈ ağırlık² / itki; 808 m × (6.000 / 6.204)² × (18,15 / 19,13) ≈ 717 m. Kalan farkın nedeni büyük
+olasılıkla giriş kayıpları: motorun itkisi tezgâh değeridir, takılı motorunki için açık bir sayı bulunamadı.
+
 ### Aerodinamik katsayılar
 
 | Katsayı | Değer | Kaynak |
@@ -122,6 +169,7 @@ Not: [K18]/[K19] ikincil (ders notu / AIAA öğrenci raporu). Kuru SFC belirsiz:
 | Hücum kenarı (LE) flapı | %15 veter, yerleşik burulmalı; tam açık nominal 23° (kökte ölçülür), uçta daha az (OCR'de okunaksız) | [K2] |
 | Firar kenarı (TE) flapı | tam açık 20° | [K2] |
 | NF-5 manevra flapları | Elektrikli LE+TE flaplar bir kontrol kutusuyla senkronize; sağ gaz kolundaki başparmak düğmesiyle; anlık dönüş hızında ~%50 artış iddiası; tek ayarlı manevra flapı | [K10], [K21] (Whitford alıntısı) |
+| Yardımcı hava alıkları (kanadın ardında, iki yanda panjur) | F-5E: Mach 0,4'te (255 ± 10 KIAS) kapanır, 0,375'te (235 ± 5 KIAS) açılır. F-5E'ye CF-5 ve NF-5'ten geçti; NF-5 için ayrı bir sayı bulunamadı. İtkiye katkısı (kapalı kalırsa ≈−%7) uçuş modelinde ayrıca yok | [K29] (F-5E), [K30] |
 | Hava freni (speed brake) | F-5A için sapma/alan bulunamadı. F-5E: 45°, 0.57-0.60 m² | [K4] (F-5E) |
 | Stabilite artırma (SAS) | F-5A: yunuslama ve sapma damperi, kazanç dinamik basınçla planlanmış (Kθ ≈0.2, Kψ ≈1.35 deg/deg/s okunuyor) | [K7] Şekil VI-2 (OCR, doğrulayın) |
 
@@ -164,6 +212,8 @@ Not: [K18]/[K19] ikincil (ders notu / AIAA öğrenci raporu). Kuru SFC belirsiz:
 11. Türk Yıldızları envanteri yıla göre değişiyor (13 / 15 / 16 uçak).
 12. "Gösteri sıvısı" bileşimi (boya ya da dizel/parafin bazlı) birincil kaynakta açık değil. Yalnızca "renkli boya/sıvı" deniyor.
 
+13. Uzunluk: ölçülü çizim 14.308 m (46 ft 11.3 in) [K28], KLu verisi 14.36 m [K13], Jane's 14.38 m [K9]. Model çizimi izler.
+
 ## Kaynaklar
 
 - [K1] Hwang, C.; Pi, W.S., "Transonic Buffet Behaviour of Northrop F-5A Aircraft", AGARD-R-624 / NASA-CR-140939, 1974, s.2 (kanat verisi, Şekil 1). https://ntrs.nasa.gov/api/citations/19750001982/downloads/19750001982.pdf
@@ -196,3 +246,6 @@ Not: [K18]/[K19] ikincil (ders notu / AIAA öğrenci raporu). Kuru SFC belirsiz:
 - [K25] Milavia, "Turkish Stars". https://www.milavia.net/airshows/display-teams/turkish-stars/
 - [K26] Anadolu Ajansı, "Türk Yıldızları 30 yıldır gökyüzünü kırmızı beyaza boyuyor", 8 Temmuz 2022. https://mobil.aa.com.tr/tr/gundem/turk-yildizlari-30-yildir-gokyuzunu-kirmizi-beyaza-boyuyor/2632957
 - [K27] aerobaticteams.net, "Turkish Stars report from BIAF 2009". https://aerobaticteams.net/en/resources/i281/Turkish-Stars-report-from-BIAF-2009.html
+- [K28] USAF, "Northrop F-5A Freedom Fighter 3-view line drawing" (ölçülü üç görünüş, kamu malı), Wikimedia Commons. https://commons.wikimedia.org/wiki/File:Northrop_F-5A_Freedom_Fighter_3-view_line_drawing.png
+- [K29] Belsimtek / Eagle Dynamics, "DCS F-5E-3 Flight Manual", §5.1 "Auxiliary intake doors" (gerçek uçağın el kitabına dayanan simülatör kitabı; ikincil kaynak). https://www.digitalcombatsimulator.com/upload/iblock/528/DCS%20F-5%D0%95-3%20Flight%20Manual_ENG.pdf
+- [K30] J. Baugher, "Northrop F-5E Tiger II" (arka gövdedeki panjurların CF-5/NF-5'ten geldiği). https://www.aircraftinformation.info/JB_AIF/usaf_fighters/f5_25.html

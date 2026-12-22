@@ -5,6 +5,8 @@
 // rudder's axis points UP, so a positive angle moves its trailing edge to the RIGHT.
 // The default paint is fictional and unmarked; display liveries come from the asset build's index (liveriesUrl).
 import * as THREE from 'three';
+import { bindArms } from '../cockpit-arms.js';
+import { batchParts, movingParts } from '../cockpit-parts.js';
 import { singlePassFlatGlass } from '../glass.js';
 import { stowedParts } from '../stowed.js';
 import { panel, standbyCompass } from './instruments.js';
@@ -23,8 +25,8 @@ export const model = {
   // (blender/aircraft/nf5/textures.py --livery <id>); absent → the standard paint only
   liveriesUrl: ROOT + 'assets/aircraft/nf5/liveries.json',
   // display smoke (src/app/smoke.js) when the livery brings none: oil sprayed into the exhaust, so the trails leave
-  // the two nozzles (nodes smoke_L / smoke_R, 0.25 m aft of the exits); a livery's own smoke spec wins
-  smoke: { colors: ['white', 'red'], points: [[-0.3, -0.045, 6.86], [0.3, -0.045, 6.86]] },
+  // the two nozzles (nodes smoke_L / smoke_R, 0.12 m aft of the exits); a livery's own smoke spec wins
+  smoke: { colors: ['white', 'red'], points: [[-0.28, 0.165, 6.03], [0.28, 0.165, 6.03]] },
 };
 
 const D2R = Math.PI / 180;
@@ -92,13 +94,33 @@ function instrumentSurface(root) {
   const mesh = new THREE.Mesh(geo, unboundScreen);
   mesh.name = 'screen_instruments';
   mesh.rotation.x = -tilt;
-  mesh.position.set((panel.left + panel.width / 2) / 1000, h - 1.35, 4.966 - (h - 2) * Math.tan(tilt) - 7.75 + 0.006);
+  // the cockpit stands 6 cm aft of and 4.5 cm below the frame its panel is drawn in (geom.py CK_DS, CK_DZ); CG at 8.40
+  mesh.position.set((panel.left + panel.width / 2) / 1000, h - 1.35 - 0.045, 4.966 - (h - 2) * Math.tan(tilt) + 0.06 - 8.4 + 0.006);
   root.add(mesh);
   return mesh;
 }
 
-// control-surface travel, degrees (F-5A/E published limits, rounded)
-const MAX = { aileron: 30, flap: 20, stab: 20, stabUp: 15, rudder: 30, lef: 24 };
+const gearBatches = new WeakMap();                      // the loaded model → its landing gear, one draw per material
+
+// The controls the pilot moves, the forearms that follow and all of it in one draw per material. Kept per cockpit: the
+// stand-in rig hands its cockpit on to the full one.
+const cabins = new WeakMap();
+const CONTROLS = ['stick', 'throttle', 'pedal_L', 'pedal_R', 'gear'];
+function bindControls(root) {
+  const out = {};
+  for (const name of CONTROLS) {
+    const node = root.getObjectByName('cockpit_' + name);
+    out[name] = node ? { node, rest: node.quaternion.clone(), cur: 0 } : null;
+  }
+  out.arms = bindArms(root);
+  out.parts = batchParts(root, movingParts(root, CONTROLS.map((n) => 'cockpit_' + n)));
+  return out;
+}
+
+// Control-surface travel, degrees. Published: flap 20, leading-edge flap 23 at the root [K2]; rudder 30, aileron 35 up and
+// 25 down on the F-5E [K3], here the mean both ways. Stabiliser: 20 trailing edge up [K21]; the 15 down is an estimate (5 to
+// 10 published, [K21][K23]; the F-5E has 5.5 [K3]). docs/aircraft/nf5-veri.md §5
+const MAX = { aileron: 30, flap: 20, stab: 20, stabUp: 15, rudder: 30, lef: 23 };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Shared glow sprite texture (radial gradient)
@@ -321,33 +343,48 @@ export function createRig(gltfScene) {
     rudder: anim('ctl_rudder'),
     sbR: anim('ctl_speedbrake_R'), sbL: anim('ctl_speedbrake_L'),
     canopy: anim('canopy'),
+    louvre: anim('ctl_louvre'),
   };
-  const legs = ['gear_nose', 'gear_main_L', 'gear_main_R'].map(anim).filter(Boolean);
+  const legs = ['gear_nose', 'gear_main_L', 'gear_main_R', 'gear_brace_L', 'gear_brace_R'].map(anim).filter(Boolean);
+  // sliding part of each strut (local +X down it), its torque link (../../../blender/aircraft/nf5/exterior_detail.py
+  // LINKS: gap between the pivots, reach of the knee behind them) and how far the strut can still close from the pose at rest
+  const struts = [['gear_nose_slide', 'gear_link_nose', 0.07], ['gear_main_slide_L', 'gear_link_L', 0.11], ['gear_main_slide_R', 'gear_link_R', 0.11]]
+    .map(([slide, link, close]) => ({ slide: anim(slide), link: anim(link), close, hang: 0, x: new THREE.Vector3() }));
+  for (const s of struts) if (s.slide) s.x.set(1, 0, 0).applyQuaternion(s.slide.rest);
   const doors = [];
   for (const n of Object.keys(nodes)) if (n.startsWith('gear_door_')) doors.push(anim(n));
   const wheels = [
     { a: anim('wheel_nose'), r: 0.229 },
-    { a: anim('wheel_main_L'), r: 0.283 },
-    { a: anim('wheel_main_R'), r: 0.283 },
+    { a: anim('wheel_main_L'), r: 0.279 },
+    { a: anim('wheel_main_R'), r: 0.279 },
   ].filter((w) => w.a);
   // hidden while nothing outside can see them (../stowed.js): the retracted legs and wheels behind the shut doors
-  const bayGear = stowedParts(gltfScene, ['gear_nose', 'gear_main_L', 'gear_main_R']);
+  const bayGear = stowedParts(gltfScene, ['gear_nose', 'gear_main_L', 'gear_main_R', 'gear_brace_L', 'gear_brace_R']);
 
   // ---- eye, contacts, bounds
   const wpos = (n) => { const o = nodes[n]; return o ? o.getWorldPosition(new THREE.Vector3()) : null; };
-  const eye = { pilot: wpos('eye_pilot') || new THREE.Vector3(0, 0.95, -2.03) };
+  const eye = { pilot: wpos('eye_pilot') || new THREE.Vector3(0, 0.905, -2.62) };
   const contacts = [
-    { name: 'contact_nose', position: wpos('contact_nose') || new THREE.Vector3(0, -1.35, -3.47), kind: 'nose' },
-    { name: 'contact_main_L', position: wpos('contact_main_L') || new THREE.Vector3(-1.675, -1.35, 1.20), kind: 'main' },
-    { name: 'contact_main_R', position: wpos('contact_main_R') || new THREE.Vector3(1.675, -1.35, 1.20), kind: 'main' },
+    { name: 'contact_nose', position: wpos('contact_nose') || new THREE.Vector3(0, -1.35, -4.0), kind: 'nose' },
+    { name: 'contact_main_L', position: wpos('contact_main_L') || new THREE.Vector3(-1.684, -1.35, 0.686), kind: 'main' },
+    { name: 'contact_main_R', position: wpos('contact_main_R') || new THREE.Vector3(1.684, -1.35, 0.686), kind: 'main' },
   ];
   const screens = {};
   const box = new THREE.Box3().setFromObject(gltfScene);
   const size = box.getSize(new THREE.Vector3());
   const bounds = { length: size.z, span: size.x, height: size.y, radius: size.length() / 2 };
 
+  // legs, struts, torque links, braces and wheels: 28 small meshes in one draw per material. (Not for the loading stand-in,
+  // whose meshes are placeholders; a model from the loader's cache comes back with the batches it was given.)
+  let gearBatch = gearBatches.get(gltfScene);
+  if (gearBatch === undefined) {
+    const real = !Object.values(nodes).some((o) => o.userData.placeholder);
+    gearBatches.set(gltfScene, gearBatch = real ? batchParts(gltfScene, legs.map((a) => a.node)) : null);
+  }
+  if (gearBatch) bayGear.meshes.push(...gearBatch.meshes);
+
   // ---- materials: canopy glass replacement; landing / taxi lamp lenses; nav lenses
-  const glassMeshes = [];
+  const glassMeshes = [], panes = [];
   const navLensMats = [];
   let lensMat = null;
   singlePassFlatGlass(gltfScene);
@@ -359,7 +396,7 @@ export function createRig(gltfScene) {
       if (m.name === 'canopy_glass') {
         const g = canopyGlassMaterial(m);
         if (Array.isArray(o.material)) o.material[i] = g; else o.material = g;
-        glassMeshes.push(o);
+        glassMeshes.push(o); panes.push(o);
         o.renderOrder = 5;
       }
       if (m.name === 'lamp_lens') { lensMat = m; m.emissive = new THREE.Color(1, 0.95, 0.85); m.emissiveIntensity = 0; }
@@ -388,8 +425,10 @@ export function createRig(gltfScene) {
   const navL = addGlow('light_nav_L', 0xff2a1a, 0.40);
   const navR = addGlow('light_nav_R', 0x2aff5a, 0.40);
   const tail = addGlow('light_tail', 0xffffff, 0.34);
-  const strobeT = addGlow('light_strobe_top', 0xff3020, 1.3);     // red anti-collision beacons
-  const strobeB = addGlow('light_strobe_bottom', 0xff3020, 1.3);
+  // the red anti-collision light has a lens on each side of the fin tip
+  const beacons = ['light_strobe_L', 'light_strobe_R'].map((n) => addGlow(n, 0xff3020, 1.1)).filter(Boolean);
+  // the clear noses of the tip tanks carry a light each, lit with the landing lamps
+  const displayGlows = ['light_display_L', 'light_display_R'].map((n) => addGlow(n, 0xfff4e0, 0.55)).filter(Boolean);
   const landGlows = ['light_landing_L', 'light_landing_R'].map((n) => addGlow(n, 0xfff4e0, 0.42)).filter(Boolean);
   const taxiGlow = addGlow('light_taxi', 0xfff4e0, 0.32);
   // one spot light for both landing lamps (a light per lamp would add a light to every lit shader)
@@ -403,11 +442,12 @@ export function createRig(gltfScene) {
   spot.target = spotTarget;
 
   // ---- state
-  const st = { t: 0, view: 'exterior', lef: 0 };
+  const st = { t: 0, dt: 0, view: 'exterior', lef: 0, louvre: 1, louvreOpen: 1, gear: null, gearUp: false };
 
   function update(dt, v) {
     dt = Math.min(dt || 0, 0.1);
     st.t += dt;
+    st.dt = dt;
     const t = v.time ?? st.t;
     // --- flight controls
     const ail = clamp(v.aileron ?? 0, -1, 1);
@@ -427,21 +467,51 @@ export function createRig(gltfScene) {
     setRot(S.rudder, rud * MAX.rudder * D2R);
     // leading-edge flaps: droop with the flap lever or with AoA (manoeuvre schedule), negative = LE down
     const aoaDeg = (v.aoa ?? 0) / D2R;
-    const lefTarget = typeof v.slats === 'number' ? clamp(v.slats, 0, 1) : clamp(Math.max(flaps, (aoaDeg - 6) / 10), 0, 1);
+    const lefTarget = clamp(Math.max(flaps, typeof v.slats === 'number' ? v.slats : (aoaDeg - 6) / 10), 0, 1);
     st.lef = approach(st.lef, lefTarget, 1.5, dt);
     setRot(S.lefR, -st.lef * MAX.lef * D2R);
     setRot(S.lefL, -st.lef * MAX.lef * D2R);
+    // auxiliary intake louvres behind the wing: they shut at Mach 0.4 and open again at 0.375 (F-5E, which took them over
+    // from the CF-5 and NF-5 [K29][K30]; open on 71-3048 and 71-3049 landing). Shut they lie sunk in the skin
+    if (S.louvre) {
+      const m = v.mach ?? 0;
+      if (m > 0.4) st.louvreOpen = 0; else if (m < 0.375) st.louvreOpen = 1;
+      st.louvre = approach(st.louvre, st.louvreOpen, 0.8, dt);
+      S.louvre.node.visible = st.louvre > 0;
+      S.louvre.node.scale.x = 1 - 0.04 * (1 - st.louvre);
+    }
     // speedbrakes (belly, open down)
     const sb = clamp(v.speedbrake ?? 0, 0, 1);
     for (const a of [S.sbR, S.sbL]) if (a) setRot(a, sb * (a.data.open_angle ?? 0.8));
     // canopy (rear-hinged, opens up)
     if (S.canopy) setRot(S.canopy, clamp(v.canopy ?? 0, 0, 1) * (S.canopy.data.open_angle ?? 0.85));
 
-    // --- landing gear: main doors open (0..0.2) → legs swing (0.15..0.85) → main doors close (0.8..1);
-    //     the nose doors follow the nose leg ('leg' sequence)
+    // --- landing gear: bay doors open (0..0.2) → legs swing (0.15..0.85) → bay doors close (0.8..1);
+    //     the doors beside the legs follow them ('leg' sequence)
     const g = clamp(v.gear ?? 1, 0, 1);
     const retract = 1 - smooth(0.15, 0.85, g);
-    for (const a of legs) setRot(a, (a.data.retract_angle ?? 0) * retract);
+    if (g !== st.gear) { st.gearUp = st.gear == null ? g < 0.5 : g < st.gear; st.gear = g; }     // which way the handle stands
+    for (const a of legs) setRot(a, (a.data.retract_angle ?? 0) * Math.min(1, retract * (a.data.lead ?? 1)));   // (the braces lead)
+    // struts: gearCompression 0 = clear of the ground, 0.35 = the pose at rest; 0.1 m between the two as in spec.gear.
+    // Off the ground the main struts hang 7 cm further (Turkish Stars fly-pasts with the gear down)
+    const comp = v.gearCompression, down = 1 - retract;
+    const steer = clamp(v.steer ?? 0, -0.7, 0.7) * down;                 // nose-wheel angle (rad, + = right)
+    for (let i = 0; i < struts.length; i++) {
+      const s = struts[i];
+      if (!s.slide) continue;
+      const c = comp && comp[i] != null ? comp[i] : 0.35;
+      // (the strut takes the 7 cm up again within an eighth of a second of the touchdown, not in one frame)
+      s.hang = i > 0 && c <= 0 ? approach(s.hang, 0.07, 0.25, dt) : approach(s.hang, 0, 0.56, dt);
+      const d = (Math.max((0.35 - c) * (0.1 / 0.35), -s.close) + s.hang) * down;
+      s.slide.node.position.copy(s.slide.restPos).addScaledVector(s.x, d);
+      if (i === 0) setRot(s.slide, steer);
+      if (!s.link) continue;
+      if (i === 0) setRot(s.link, steer);
+      // both arms of the torque link keep their length: the knee comes in as the pivots part
+      const { gap = 1, reach = 1 } = s.link.data;
+      const half = (gap + d) / 2, arm2 = reach * reach + gap * gap / 4;
+      s.link.node.scale.set((gap + d) / gap, Math.sqrt(Math.max(arm2 - half * half, 1e-4)) / reach, 1);
+    }
     const doorOpen = smooth(0.0, 0.2, g) - smooth(0.8, 1.0, g);
     for (const a of doors) {
       if (!a) continue;
@@ -449,12 +519,12 @@ export function createRig(gltfScene) {
       setRot(a, (a.data.open_angle ?? 0) * clamp(k, 0, 1));
     }
     bayGear.set(g <= 0);
-    // nose-wheel steering is not modelled (the strut has no separate steering node); wheels roll
     const ws = v.wheelSpeed ?? 0;
     for (const w of wheels) {
       w.a.cur -= (ws / w.r) * dt;
       w.a.node.quaternion.copy(w.a.rest).multiply(tmpQ.setFromAxisAngle(X_AXIS, w.a.cur));
     }
+    if (g > 0) gearBatch?.update();
 
     // --- engines: afterburner + heat glow per nozzle
     const eng = v.engines || [];
@@ -469,19 +539,41 @@ export function createRig(gltfScene) {
     if (navR) navR.visible = !!L.nav;
     if (tail) tail.visible = !!L.nav;
     const ph = t % 1.0;
-    if (strobeT) strobeT.visible = !!(L.beacon || L.strobe) && ph < 0.12;
-    if (strobeB) strobeB.visible = !!(L.beacon || L.strobe) && ph > 0.5 && ph < 0.62;
+    const flash = !!(L.beacon || L.strobe) && ph < 0.12;
+    for (const s of beacons) s.visible = flash;
     const gearDown = g > 0.95;
     const landOn = !!L.landing && gearDown;
     const taxiOn = !!L.taxi && gearDown;
     spot.intensity = landOn ? 800 : taxiOn ? 260 : 0;
     for (const s of landGlows) s.visible = landOn;
+    for (const s of displayGlows) s.visible = !!L.landing;
     if (taxiGlow) taxiGlow.visible = taxiOn;
     if (lensMat) lensMat.emissiveIntensity = taxiOn || landOn ? 6 : 0;
     for (const m of navLensMats) m.emissiveIntensity = L.nav ? 3 : 0;
 
-    // shadows: glass must never cast (the host enables castShadow on every mesh after createRig)
+    if (hands && st.view === 'cockpit') moveControls(v, ail, ele, rud);
+
+    // shadows: glass must never cast (the host enables both flags on every mesh after createRig). From the pilot's seat the
+    // canopy is two thirds of the picture and shadows on it do not show: no lookups there. From outside they do
     for (const m of glassMeshes) if (m.castShadow) m.castShadow = false;
+    const outside = st.view !== 'cockpit';
+    for (const m of panes) if (m.receiveShadow !== outside) m.receiveShadow = outside;
+  }
+
+  // ---- what the pilot's hands and feet move (cockpit view only). Nose up brings the stick back; the pedals swing about
+  // their heels, the right one forward for a right turn; the gear handle rises a third of a circle
+  let hands = null;
+  const tmpE = new THREE.Euler();
+  function moveControls(v, ail, ele, rud) {
+    const h = hands;
+    if (h.stick) h.stick.node.quaternion.copy(h.stick.rest).multiply(tmpQ.setFromEuler(tmpE.set(0.20 * ele, 0, -0.17 * ail)));
+    const e = v.engines;
+    setRot(h.throttle, 0.30 - 0.60 * clamp(e?.[0]?.throttle ?? 0, 0, 1));
+    setRot(h.pedal_L, 0.16 * rud);
+    setRot(h.pedal_R, -0.16 * rud);
+    if (h.gear) setRot(h.gear, approach(h.gear.cur, st.gearUp ? -0.62 : 0, 3, st.dt));
+    h.arms?.();
+    h.parts?.update();
   }
 
   // ---- detailed cockpit (second GLB, root node 'interior', same frame as the exterior) + light stand-in
@@ -521,6 +613,13 @@ export function createRig(gltfScene) {
       // The panel overlay also stays out of the shadow passes after it gets its opaque cutout material.
       if (o === screens.screen_instruments || [].concat(o.material).some((m) => m?.transparent)) glassMeshes.push(o);
     });
+    hands = cabins.get(root);
+    if (!hands) cabins.set(root, hands = bindControls(root));
+    else {                                       // handed on in its loaded pose: a step aside, so that every forearm follows again
+      for (const n of CONTROLS) setRot(hands[n], 0.01);
+      hands.arms?.();
+    }
+    for (const m of hands.parts?.meshes ?? []) glassMeshes.push(m);      // (small and always inside: no shadow passes)
     cockpitReady = true;
     rig.cockpitReady = true;
     applyView();

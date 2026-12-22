@@ -376,8 +376,9 @@ const BASE_HASHES = {
   'a320neo ground': 'cd1ebc0bef9e', 'a320neo air': '2daafe3a9b17', 'b737 ground': '385f64c4b3b2', 'b737 air': '1b3e1470d366',
   'f16 ground': '41c7bc1ff8ce', 'f16 air': '74768a0f4216', 'f22 ground': '5d9228918963', 'f22 air': '5593c641d6ba',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
-  // NF-5A (JS = WASM), re-recorded with the main gear 0.65 m aft and the tail point at the nozzle lip (tests/nf5-tail.test.mjs)
-  'nf5 ground': '304618aed13d', 'nf5 air': '02ab755bd98d',
+  // NF-5A (JS = WASM), ground re-recorded with the wheels, the nozzle lip and the tailplane tips where the USAF three-view
+  // has them (docs/aircraft/nf5-veri.md 1.1, tests/nf5-tail.test.mjs)
+  'nf5 ground': 'f726b3ed6589', 'nf5 air': '02ab755bd98d',
   'kaan ground': '07f6177363c0', 'kaan air': 'eee08073962b',
   // F-35 re-recorded with its own flight model (was the F-16's)
   'f35 ground': '8ca195a3c0e8', 'f35 air': 'c6e0e537963f',
