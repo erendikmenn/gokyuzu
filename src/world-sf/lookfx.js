@@ -3,7 +3,7 @@
 //   ?lookfx=0             all parts off: the picture of commit b90817d
 //   ?lookfx=-far,-water   everything except the named parts
 //   ?lookfx=grade         only the named parts
-export const LOOK_PARTS = ['grade', 'far', 'water', 'ground', 'snow'];
+export const LOOK_PARTS = ['grade', 'far', 'water', 'ground', 'snow', 'ships'];
 
 export function parseSwitches(search, key, parts) {
   const raw = (new URLSearchParams(search).get(key) || '').trim();
