@@ -34,12 +34,13 @@ float metresToDepth(float w) { return log2(1.0 + w) / log2(uFar + 1.0); }
  * @param {{renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, samples: number, enabled: () => boolean,
  *   needsDepth: () => boolean, prepare: (camera, stage) => void, mesh: THREE.Mesh, below: () => boolean}} o
  *   prepare: work the clouds out (stage.depth: the scene's depth, or null); mesh: the composite;
- *   below: the camera is under every cloud (the ground's lights are then in front of them)
+ *   below: the camera is under every cloud (the ground's lights are then in front of them);
+ *   rain: a second triangle, blended after the clouds when the camera is under them and before them when it is not (its `userData.on` says whether it is drawn)
  */
-export function installCloudStage({ renderer, scene, camera, samples, enabled, needsDepth, prepare, mesh, below }) {
+export function installCloudStage({ renderer, scene, camera, samples, enabled, needsDepth, prepare, mesh, below, rain = null }) {
   const gl = renderer.getContext(), size = new THREE.Vector2();
   const inner = renderer.render;
-  let target = null, inside = false, split = false, under = false;
+  let target = null, inside = false, split = false, under = false, begun = false;
   const stage = { renderer, get depth() { return split && target ? target.depthTexture : null; }, width: 0, height: 0, frames: 0, reallocations: 0, active: false, split: false };
 
   const make = (w, h) => {
@@ -82,9 +83,9 @@ export function installCloudStage({ renderer, scene, camera, samples, enabled, n
       st.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     }
   }
-  mesh.frustumCulled = false; mesh.visible = false; mesh.matrixAutoUpdate = false;
-  mesh.onBeforeRender = () => {
-    if (!inside || !split) return;
+  const begin = () => {   // (the first of the two triangles, in the middle of the frame)
+    if (!inside || !split || begun) return;
+    begun = true;
     const shadowAuto = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
     resolveDepth();
@@ -92,12 +93,13 @@ export function installCloudStage({ renderer, scene, camera, samples, enabled, n
     renderer.setRenderTarget(target);
     renderer.shadowMap.autoUpdate = shadowAuto;
   };
-  scene.add(mesh);
+  for (const m of rain ? [mesh, rain] : [mesh]) { m.frustumCulled = false; m.visible = false; m.matrixAutoUpdate = false; m.onBeforeRender = begin; scene.add(m); }
 
   // ---- order of the see-through things: the sky's and the ground's, the clouds, the aircraft's ----
   const roots = new WeakMap();
   const place = (object) => {
     if (object === mesh) return 1;
+    if (object === rain) return under ? 1.6 : 0.9;
     let k = roots.get(object);
     if (k === undefined) {
       let r = object;
@@ -138,7 +140,7 @@ export function installCloudStage({ renderer, scene, camera, samples, enabled, n
         renderer.setRenderTarget(null);
         renderer.shadowMap.autoUpdate = shadowAuto;
       }
-      inside = true; under = below(); mesh.visible = true; stage.active = true; stage.split = split;
+      inside = true; begun = false; under = below(); mesh.visible = true; if (rain) rain.visible = split || rain.userData.on === true; stage.active = true; stage.split = split;
       renderer.setTransparentSort(byPlace);
       if (split) renderer.setRenderTarget(target);
       inner.call(renderer, s, cam);
@@ -150,7 +152,7 @@ export function installCloudStage({ renderer, scene, camera, samples, enabled, n
       }
       stage.frames++;
     } finally {
-      inside = false; mesh.visible = false;
+      inside = false; mesh.visible = false; if (rain) rain.visible = false;
       renderer.setTransparentSort(null);
       renderer.shadowMap.autoUpdate = shadowAuto;
       info.autoReset = autoReset;

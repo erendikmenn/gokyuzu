@@ -53,9 +53,17 @@ float body(vec4 m) { return (1.0 - smoothstep(-230.0, -40.0, m.x + (uLobes.x + u
 float thickness(float d, vec4 m, float fp, float soft) { float w = mix(uThick.z * (0.45 + 1.7 * soft), uThick.w, m.z) + fp * 1.2; return smoothstep(0.0, 1.0, -d / w) * dense(m.z); }
 `;
 
-const RAY_GLSL = /* glsl */`
+export const RAY_GLSL = /* glsl */`
 uniform mat4 uInvProj; uniform mat3 uCamRot; uniform vec3 uCam;
 vec3 rayOf(vec2 ndc) { vec4 v = uInvProj * vec4(ndc, 1.0, 1.0); return uCamRot * (v.xyz / -v.z); }   // length 1 along the view axis
+`;
+
+export const MEET_GLSL = /* glsl */`
+/** Where a ray meets the height H over a round earth (a t^2 + b t + y = H): both t, or -1. */
+vec2 meet(float a, float b, float c) {
+  float disc = b * b - 4.0 * a * c; if (disc < 0.0) return vec2(-1.0);
+  float s = sqrt(disc), q = -0.5 * (b + (b < 0.0 ? -s : s)); vec2 t = vec2(q / max(a, 1e-12), c / (abs(q) < 1e-9 ? 1e-9 : q)); return t.x < t.y ? t : t.yx;
+}
 `;
 
 const MARCH = /* glsl */`
@@ -78,12 +86,7 @@ ${SHAPE_GLSL}
 const float FLOOR = ${FLOOR.toFixed(1)}; const float R2 = ${(2 * ATMO.Rg).toExponential(6)};
 float hg(float mu, float g) { float g2 = g * g, x = 1.0 + g2 - 2.0 * g * mu; return (1.0 - g2) / (4.0 * 3.14159265 * x * sqrt(x)); }
 vec3 keyAt(float h) { float f = clamp(h / 2000.0, 0.0, 6.999); int i = int(f); return mix(uKey[i], uKey[i + 1], f - float(i)); }
-/** Where a ray meets the height H over a round earth (a t^2 + b t + y = H): both t, or -1. */
-vec2 meet(float a, float b, float c) {
-  float disc = b * b - 4.0 * a * c; if (disc < 0.0) return vec2(-1.0);
-  float s = sqrt(disc), q = -0.5 * (b + (b < 0.0 ? -s : s)); vec2 t = vec2(q / max(a, 1e-12), c / (abs(q) < 1e-9 ? 1e-9 : q)); return t.x < t.y ? t : t.yx;
-}
-void main() {
+${MEET_GLSL}void main() {
   vec2 ndc = (gl_FragCoord.xy + uJitter) * uSize.zw * 2.0 - 1.0; vec3 ray = rayOf(ndc); float len = length(ray); vec3 dir = ray / len;
   float a = (1.0 - dir.y * dir.y) / R2, y = uCam.y;
   vec2 lo = meet(a, dir.y, y - FLOOR), hi = meet(a, dir.y, y - uTop);
@@ -209,6 +212,28 @@ void main() {
 }`;
 }
 
+/** The triangle that lays a picture of clouds (or of rain) over the frame: haze, tone, and its own distance as depth. view: { uInvProj, uCamRot }; air: how much of the game's haze lies over it (it is the haze of a sunny day: under a sheet of cloud there is less light in it). */
+export function createComposite(view, name = 'cloud-composite', air = 1) {
+  return new THREE.ShaderMaterial({
+    name, transparent: true, premultipliedAlpha: true, depthWrite: false, fog: true,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uFar: { value: 1 }, uOwn: { value: 50 }, uInvProj: view.uInvProj, uCamRot: view.uCamRot, tLight: { value: null }, tFront: { value: null }, uScreen: { value: new THREE.Vector4() } },
+    vertexShader: /* glsl */`uniform mat4 uInvProj; uniform mat3 uCamRot; varying vec3 vRay;
+      void main() { vec4 v = uInvProj * vec4(position.xy, 1.0, 1.0); vRay = uCamRot * (v.xyz / -v.z); gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: /* glsl */`uniform sampler2D tLight, tFront; uniform float uOwn; uniform vec4 uScreen; varying vec3 vRay;
+      ${LOG_DEPTH_GLSL}
+      ${cloudAirGLSL()}
+      ${TO_SCREEN_GLSL}
+      void main() {
+        vec2 uv = gl_FragCoord.xy * uScreen.zw; vec4 c = textureLod(tLight, uv, 0.0);
+        if (c.a < 0.003) discard;
+        float w = textureLod(tFront, uv, 0.0).r;
+        gl_FragDepth = metresToDepth(max(w, uOwn));
+        vec3 col = c.rgb / c.a;
+        gl_FragColor = vec4(toScreen(${air === 1 ? 'cloudAir(col, vRay * w)' : `mix(col, cloudAir(col, vRay * w), ${air.toFixed(2)})`}) * c.a, c.a);
+      }`,
+  });
+}
+
 /** @param {{stage, volume, noise, env, night: number}} o */
 export function createCloudMarch({ stage, volume, noise, env }) {
   const { renderer } = stage, night = env.night > 0, day = !night;
@@ -234,30 +259,14 @@ export function createCloudMarch({ stage, volume, noise, env }) {
   }, MARCH, { defines: { STEPS: 200, ...(night && su.uGlowC ? { NIGHT: 1 } : {}) } });
   const history = raw('cloud-history', { ...view, tNow: { value: null }, tNowDepth: { value: null }, tOld: { value: null }, uSize: { value: new THREE.Vector4() }, uNowSize: { value: new THREE.Vector4() }, uJitter: { value: new THREE.Vector2() },
     uWas: { value: new THREE.Matrix4() }, uCamWas: { value: new THREE.Vector3() }, uKeep: { value: 0.35 }, uFresh: { value: true } }, HISTORY);
-  const composite = new THREE.ShaderMaterial({
-    name: 'cloud-composite', transparent: true, premultipliedAlpha: true, depthWrite: false, fog: true,
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uFar: { value: 1 }, uOwn: { value: 50 }, uInvProj: view.uInvProj, uCamRot: view.uCamRot, tLight: { value: null }, tFront: { value: null }, uScreen: { value: new THREE.Vector4() } },
-    vertexShader: /* glsl */`uniform mat4 uInvProj; uniform mat3 uCamRot; varying vec3 vRay;
-      void main() { vec4 v = uInvProj * vec4(position.xy, 1.0, 1.0); vRay = uCamRot * (v.xyz / -v.z); gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-    fragmentShader: /* glsl */`uniform sampler2D tLight, tFront; uniform float uOwn; uniform vec4 uScreen; varying vec3 vRay;
-      ${LOG_DEPTH_GLSL}
-      ${cloudAirGLSL()}
-      ${TO_SCREEN_GLSL}
-      void main() {
-        vec2 uv = gl_FragCoord.xy * uScreen.zw; vec4 c = textureLod(tLight, uv, 0.0);
-        if (c.a < 0.003) discard;
-        float w = textureLod(tFront, uv, 0.0).r;
-        gl_FragDepth = metresToDepth(max(w, uOwn));
-        gl_FragColor = vec4(toScreen(cloudAir(c.rgb / c.a, vRay * w)) * c.a, c.a);
-      }`,
-  });
+  const composite = createComposite(view);
 
   let now = null, old = null, next = null, was = null, frame = 0, skyH = -1e9;
   const vp = new THREE.Matrix4(), rotOnly = new THREE.Matrix4(), camWas = new THREE.Vector3();
   // the four places of a 2 x 2 block, each frame another; over 16 frames also finer places inside them
   const HALTON = Array.from({ length: 16 }, (_, i) => { const h = (n, b) => { let f = 1, r = 0; for (let k = n; k > 0; k = Math.floor(k / b)) { f /= b; r += f * (k % b); } return r; }; return [h(i + 1, 2) - 0.5, h(i + 1, 3) - 0.5]; });
   const api = {
-    composite, march, history, uniforms: { ...shape, ...march.uniforms, ...history.uniforms }, scale: 1, divide: 2,
+    composite, march, history, view, sky, uniforms: { ...shape, ...march.uniforms, ...history.uniforms }, scale: 1, divide: 2,
     /** One frame of clouds. depth: the scene's depth texture, or null. */
     render(camera, { depth, own }) {
       const W = Math.max(2, Math.round(stage.width * api.scale)), H = Math.max(2, Math.round(stage.height * api.scale)), w = Math.ceil(W / api.divide), h = Math.ceil(H / api.divide);

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { RECIPES, TOP, createCloudField, hash } from '../src/world-sf/cloud-field.js';
 import { LEVELS, SLICES, FLOOR, STEP_UP, createCloudVolume } from '../src/world-sf/cloud-volume.js';
-import { sunAt, shadeGround } from '../src/world-sf/cloud-ground.js';
+import { sunAt, shadeGround, wetPavements } from '../src/world-sf/cloud-ground.js';
 import { createTerrainMaterial, createTerrainShared, terrainMaterialState } from '../src/world-sf/terrain-material.js';
 
 // ---- the same weather everywhere ----
@@ -67,6 +67,18 @@ volume.update({ x, z }, 1e9); volume.update({ x, z }, 1e9); check();
 volume.update({ x: x + 5e5, z }, 1e9); check();
 assert.ok(FLOOR + SLICES * STEP_UP > TOP);
 
+// ---- rain: part of the same list ----
+for (const kind of ['parcali', 'kapali']) { const f = createCloudField({ kind, seed: 4 }); assert.equal(f.rains, false); assert.equal(f.shafts(-9e4, -9e4, 9e4, 9e4).length, 0); assert.equal(f.rainAt(1234, -5678).rate, 0); }
+for (const kind of ['yagmur', 'firtina']) {
+  const airport = { x: 7000, z: -3000, r: 14000 }, a = createCloudField({ kind, seed: 4, keepClear: [airport] }), b = createCloudField({ kind, seed: 4, keepClear: [airport] });
+  const all = a.shafts(-9e4, -9e4, 9e4, 9e4); assert.ok(a.rains && all.length > 5);
+  assert.deepEqual(b.shafts(-9e4, -9e4, 9e4, 9e4), all, 'the same rain in the same weather');
+  let wet = 0;
+  for (let x = -5e4; x < 5e4; x += 2500) for (let z = -5e4; z < 5e4; z += 2500) { const r = a.rainAt(x, z); assert.ok(r.rate >= 0 && r.rate <= 1); assert.deepEqual(a.rainAt(x, z, all), r, 'with the shafts at hand or without'); if (r.rate > 0.05) { wet++; assert.ok(r.base > 1400 && r.top > r.base && r.top < 12000); } }
+  assert.ok(kind === 'yagmur' ? wet > 1200 : wet > 10 && wet < 400, `${kind}: ${wet} of 1600 places wet`);
+  const hard = all.reduce((m, s) => (s.rate > m.rate ? s : m)); assert.ok(a.rainAt(hard.x, hard.z).rate > 0.4 * hard.rate);
+}
+
 // ---- the light that is left ----
 const sun = new THREE.Vector3(0.2, 0.95, 0.2).normalize(), storm = field.cells(-60000, -60000, 60000, 60000).find((c) => c.kind === 'storm');
 assert.ok(sunAt(field, { x: storm.x, y: storm.base - 300, z: storm.z }, sun) < 0.3, 'dark under a storm');
@@ -78,7 +90,16 @@ const text = () => { const m = createTerrainMaterial(createTerrainShared({ rootM
 const plain = text(), scene = new THREE.Group(); scene.add(new THREE.Mesh(new THREE.BufferGeometry(), plain.m));
 const version = plain.m.version, u = shadeGround(scene, volume.shade, sun), shaded = text();
 assert.ok(plain.m.version > version, 'materials that are there already are compiled again');
-assert.ok(!plain.sh.fragmentShader.includes('sfCloudShade') && shaded.sh.fragmentShader.split('*= sfCloudShade').length === 3 && shaded.sh.uniforms.uCloudAt === u.uCloudAt && shaded.key !== plain.key);
+assert.ok(!plain.sh.fragmentShader.includes('sfCloudOpen') && !shaded.sh.fragmentShader.includes('sfWetAt') && shaded.sh.fragmentShader.split('color *= sfCloudOpen').length === 3 && shaded.sh.uniforms.uCloudAt === u.uCloudAt && shaded.key !== plain.key);
+// (with rain: wet land; and the pavements, each once, whatever else hooks into them)
+const rainMap = { tRain: { value: null }, uRainAt: { value: new THREE.Vector4() } }, wetU = shadeGround(new THREE.Group(), volume.shade, sun, { rain: rainMap, over: 0.9 }), wetLand = text();
+assert.ok(wetLand.sh.fragmentShader.includes('sfWetAt( vSfWorld.xz )') && wetLand.sh.uniforms.tRain === rainMap.tRain && wetU.uCloudOver.value === 0.9);
+const runway = new THREE.MeshStandardMaterial({ name: 'apt-runway' }), sign = new THREE.MeshStandardMaterial({ name: 'apt-sign' }), field2 = new THREE.Group(); let before = 0;
+runway.onBeforeCompile = (sh) => { before++; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMacro; varying vec2 vWxz;'); };
+field2.add(new THREE.Mesh(new THREE.BufferGeometry(), runway), new THREE.Mesh(new THREE.BufferGeometry(), sign));
+const look = wetPavements(field2, wetU), signKey = sign.customProgramCacheKey(), signVersion = sign.version; look(); look();
+const rw = { uniforms: {}, vertexShader: '', fragmentShader: THREE.ShaderLib.standard.fragmentShader }; runway.onBeforeCompile(rw, null);
+assert.ok(before === 1 && rw.fragmentShader.split('float sfWetAt(').length === 2 && rw.fragmentShader.includes('sfWetAt( vWxz )') && runway.customProgramCacheKey().endsWith('wet') && sign.customProgramCacheKey() === signKey && sign.version === signVersion);
 terrainMaterialState.clouds = null;
 const after = text(); assert.equal(after.sh.fragmentShader, plain.sh.fragmentShader); assert.equal(after.key, plain.key);
-console.log('PASS cloud field: one weather per seed, clear air over airports; volumes hold their place after any flight; shade on ground and aircraft');
+console.log('PASS cloud field: one weather per seed, clear air over airports; volumes hold their place after any flight; shade on ground and aircraft; the same rain everywhere, wet land and runways');

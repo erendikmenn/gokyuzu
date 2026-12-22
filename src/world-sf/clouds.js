@@ -6,7 +6,8 @@ import { createCloudNoise } from './cloud-noise.js';
 import { createCloudField } from './cloud-field.js';
 import { createCloudVolume, SLICES } from './cloud-volume.js';
 import { createCloudMarch } from './cloud-march.js';
-import { shadeGround, sunAt } from './cloud-ground.js';
+import { shadeGround, wetPavements, sunAt } from './cloud-ground.js';
+import { createCloudRain } from './cloud-rain.js';
 import { sunTransmittance, ATMO } from './environment-atmosphere.js';
 
 /**
@@ -77,9 +78,10 @@ export function installClouds({ renderer, state, wanted, params, samples, fine =
   };
   const field = clouds.field = createCloudField({ kind: wanted.kind, seed: wanted.seed, keepClear: (state.world.runways?.airports || []).filter((a) => Number.isFinite(a.x) && Number.isFinite(a.z)).map((a) => ({ x: a.x, z: a.z, r: 14000 })) });
   const peaks = clouds.peaks = createPeaks(state.world.terrain, field);
-  let noise, volume, march, ground = null, left = 1; const last = new THREE.Vector3(1e9, 0, 0), clear = new THREE.Color();
+  const rainMesh = field.rains ? new THREE.Mesh(mesh.geometry) : null; if (rainMesh) rainMesh.name = 'clouds-rain';
+  let noise, volume, march, rain = null, ground = null, wetten = null, left = 1; const last = new THREE.Vector3(1e9, 0, 0), clear = new THREE.Color();
   clouds.stage = stageOf({
-    needsDepth: () => peaks.near(camera.position), below: () => camera.position.y < peaks.low,
+    rain: rainMesh, needsDepth: () => peaks.near(camera.position), below: () => camera.position.y < peaks.low,
     prepare(cam, stage) {
       const alpha = renderer.getClearAlpha(); renderer.getClearColor(clear); renderer.setClearColor(0, 0);
       try {
@@ -94,7 +96,10 @@ export function installClouds({ renderer, state, wanted, params, samples, fine =
           left = jump ? want : left + (want - left) * 0.08; env.sun.intensity = sun * left; ground.uCloudAt.value = volume.shade.at;
           ground.uCloudShade.value = volume.shade.texture; ground.uCloudSun.value.z = 1 / left;
         }
-        march.render(cam, { depth: stage.split ? stage.depth : null, own: own() });
+        const o = { depth: stage.split ? stage.depth : null, own: own() }, wet = rain && rain.update(cam.position, jump);
+        march.render(cam, o);
+        if (wetten && (clouds.stage.frames & 63) === 0) wetten();
+        if (rain) { rainMesh.userData.on = wet; if (wet) rain.render(cam, o); else rain.clear(); }
       } finally { renderer.setClearColor(clear, alpha); }
     },
   });
@@ -103,8 +108,11 @@ export function installClouds({ renderer, state, wanted, params, samples, fine =
   march = clouds.march = createCloudMarch({ stage: clouds.stage, volume, noise, env: { ...env, night: env.night, keyAt } });
   march.divide = fine ? 2 : 3;
   mesh.material = march.composite;
+  const closed = Math.min(1, Math.max(0, ...field.recipe.decks.map((d) => (d.cover - 0.3) * 1.45)));   // (how much of the sky the sheets close)
+  if (rainMesh) { rain = clouds.rain = createCloudRain({ stage: clouds.stage, field, march, volume, noise, env: { night: env.night, lightDirection: env.lightDirection, keyAt }, closed, terrain: state.world.terrain && state.world.terrain.getHeight ? state.world.terrain : null }); rainMesh.material = rain.composite; }
   const sun = env.sun.intensity;
-  if (state.world.terrain && state.world.terrain.object) ground = clouds.ground = shadeGround(state.world.terrain.object, volume.shade, env.lightDirection, 1 - 0.62 * Math.max(0.12, ...field.recipe.decks.map((d) => (d.cover - 0.3) * 1.45)));
+  if (state.world.terrain && state.world.terrain.object) ground = clouds.ground = shadeGround(state.world.terrain.object, volume.shade, env.lightDirection, { beyond: 1 - 0.62 * Math.max(0.12, closed), over: Math.max(0.7, closed), rain: rain && rain.map });
+  const airports = rain && ground && scene.getObjectByName('airports'); if (airports) wetten = wetPavements(airports, ground);
   const none = new THREE.Vector4();
   rest = () => { if (ground && ground.uCloudAt.value !== none) { ground.uCloudAt.value = none; ground.uCloudSun.value.z = 1; left = 1; env.sun.intensity = sun; } };
   return clouds;

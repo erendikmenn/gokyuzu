@@ -5,6 +5,7 @@
 // A cell is one cloud: { kind, x, z, r, base, top, puffs }. Its body is a handful of puffs, ellipsoids { x, y, z, rx, ry, rz, c, s, base,
 // wisp, size }: (c, s) the direction of rx on the ground, base the flat underside (m), wisp 0 = hard lobes .. 1 = torn ice, size 0.2 .. 1
 // how large the lobes on it are. Sheets (decks) have no cells: a base, a thickness and how much of the sky they cover.
+// Rain is part of the same list: shafts { x, z, r, rate, base, top } under the clouds that rain, and the wide rain of a sheet (rainAt).
 
 /** Integer hash of a lattice place -> 0 .. 1. */
 export function hash(i, j, k, seed) {
@@ -35,6 +36,7 @@ export const RECIPES = {
   yagmur: {
     lattices: [{ kind: 'tower', step: 14000, share: 0.6, r: [1800, 3400], base: [1650, 1850], high: [3700, 5800] }],
     decks: [{ base: 1750, thick: 2900, cover: 0.95, size: 0.9, wisp: 0.05 }], cirrus: { at: 9800, thick: 0.4, cover: 0.7 },
+    rain: { deck: 0.62, tower: 0.8 },   // the most a sheet and a tower let fall, 0 .. 1 (1 = a storm's core)
   },
   firtina: {
     lattices: [
@@ -43,6 +45,7 @@ export const RECIPES = {
       { kind: 'heap', step: 3400, share: 0.55, r: [650, 2300], base: [1600, 2100], high: [420, 1500] },
     ],
     decks: [{ base: 4700, thick: 600, cover: 0.38, size: 0.5, wisp: 0.1 }], cirrus: { at: 10300, thick: 0.26, cover: 0.5 },
+    rain: { deck: 0, tower: 0.55 },
   },
 };
 /** No cloud reaches higher (m). */
@@ -96,17 +99,20 @@ function puffsOf(cell, rnd, wind) {
       const [a, b, s] = turn(), off = k ? r * (k < 5 ? 0.5 : 1.05) * s : 0, f = k ? k < 5 ? 0.8 + 0.2 * rnd() : Math.max(0.16, (1.02 - 0.84 * s) * (0.6 + 0.45 * rnd())) : 1.07;
       turret(x + a * off, z + b * off, r * (k ? k < 5 ? 0.26 + 0.1 * rnd() : 0.18 + 0.15 * rnd() : 0.36), base + (crown - base) * f, lean * f);
     }
-    // the anvil: from the trunk outwards the ice spreads like an upturned cone, thick at the trunk and thin at the rim, far ahead of the
-    // storm and only a little behind it; its top is level, its underside climbs outwards, its rim is frayed by streaks
-    const reach = 1.1 + 1.3 * rnd(), rim = (a, b) => { const u = Math.max(0, a * wind.x + b * wind.z); return r * (1.25 + reach * u * u); };
-    const ice = (a, b, f, half, long, wide, up, wisp) => { const at = f * rim(a, b); add(x + wind.x * lean + a * at, crown + up - half, z + wind.z * lean + b * at, long, half, wide, { c: a, s: b, base: -1e5, wisp, size: 1 }); };
-    for (let k = 0; k < 34; k++) {
-      const [a, b, s] = turn(), f = k < 8 ? 0.3 * s : 0.25 + 0.7 * s, g = 1 - f, at = f * rim(a, b), half = (1750 * g * (0.45 + 0.55 * g) + 260) * (0.8 + 0.4 * rnd());
-      ice(a, b, f, half, rim(a, b) * 0.26 * (0.8 + 0.5 * rnd()), (r * 0.34 + at * 0.24) * (0.75 + 0.5 * rnd()), 260 * rnd(), 0.06 + 0.5 * f * f);
+    // the anvil: one sheet of ice that spreads from the trunk like an upturned cone, thick there and thin at the rim, far ahead of the storm
+    // and only a little behind it. Its top is level, its underside climbs outwards, and streaks fray the rim.
+    const reach = r * (1.5 + 1.3 * rnd()), X = x + wind.x * lean, Z = z + wind.z * lean;
+    const ice = (on, side, half, long, wide, up, wisp, c = wind.x, d = wind.z) => add(X + wind.x * on - wind.z * side, crown + up - half, Z + wind.z * on + wind.x * side, long, half, wide, { c, s: d, base: -1e5, wisp, size: 1 });
+    for (let k = 0; k < 6; k++) {   // the sheet itself: broad leaves that lie well over each other
+      const f = k / 5; ice(mix(-0.25 * r, reach, f), (rnd() - 0.5) * r * 0.35, mix(950, 330, f) * (0.9 + 0.25 * rnd()), r * mix(1.25, 0.95, f), r * mix(1.3, 0.95, f) * (0.9 + 0.25 * rnd()), 120 * rnd(), mix(0.1, 0.5, f));
     }
-    for (let k = 0; k < 22; k++) {
-      const [a0, b0] = turn(), a1 = a0 + wind.x * 0.7, b1 = b0 + wind.z * 0.7, n = Math.max(0.3, Math.sqrt(a1 * a1 + b1 * b1)), a = a1 / n, b = b1 / n;
-      ice(a, b, 0.82 + 0.4 * rnd(), 150 + 130 * rnd(), r * (0.4 + 0.65 * rnd()), r * (0.1 + 0.14 * rnd()), 60 - 260 * rnd(), 0.6 + 0.35 * rnd());
+    for (let k = 0; k < 14; k++) {   // the cone under it
+      const [a, b, s] = turn(), f = 0.25 + 0.75 * s, q = r * 0.42 * (0.8 + 0.4 * rnd()), ahead = a * f * r * 0.85;
+      ice(ahead > 0 ? ahead * 1.5 : ahead, b * f * r * 0.85, (1900 - 1000 * f) * (0.85 + 0.3 * rnd()), q * 1.15, q, 40 * rnd(), 0.04 + 0.14 * f);
+    }
+    for (let k = 0; k < 26; k++) {   // the rim: tongues that begin on the sheet and reach out over it, most of them ahead
+      const [a0, b0] = turn(), a1 = a0 + 0.55, n = Math.max(0.35, Math.sqrt(a1 * a1 + b0 * b0)), a = a1 / n, b = b0 / n, far = r * 1.0 + (reach + r * 0.2) * Math.max(0, a) * Math.max(0, a), long = r * (0.45 + 0.5 * rnd());
+      ice(a * (far - long * 0.15), b * (far - long * 0.15), 170 + 150 * rnd(), long, r * (0.16 + 0.2 * rnd()), 60 - 160 * rnd(), 0.45 + 0.4 * rnd(), wind.x * a - wind.z * b, wind.z * a + wind.x * b);
     }
     // the growing towers on the side the storm feeds from, lower the further out
     for (let k = 0; k < 6; k++) { const f = (k + 1) / 6, side = (rnd() * 2 - 1) * r * 0.9; turret(x - wind.x * r * (0.6 + 0.9 * f) - wind.z * side, z - wind.z * r * (0.6 + 0.9 * f) + wind.x * side, r * (0.24 - 0.08 * f), base + high * (0.62 - 0.4 * f) * (0.8 + 0.4 * rnd()), 0); }
@@ -142,9 +148,38 @@ export function createCloudField({ kind, seed = 1, keepClear = [], clearBelow = 
     if (known.size > 60000) known.clear();
     return cell;
   };
-  const REACH = { heap: 4200, tower: 6500, storm: 40000 };
+  const REACH = { heap: 4200, tower: 6500, storm: 40000 }, falls = recipe.rain || { deck: 0, tower: 0 }, sheet = falls.deck ? recipe.decks[0] : null;
+  /** The shafts of rain under one cloud: a storm has a dense core and lighter ones ahead of it, a high tower sometimes one. */
+  const shaftsOf = (c) => {
+    if (c.shafts) return c.shafts;
+    const i = Math.floor(c.x / 50), j = Math.floor(c.z / 50); let k = 0; const rnd = () => hash(i, j, 900 + k++, seed), out = [];
+    if (c.kind === 'storm') {
+      out.push({ x: c.x + wind.x * c.r * 0.1, z: c.z + wind.z * c.r * 0.1, r: c.r * (0.62 + 0.2 * rnd()), rate: 0.85 + 0.15 * rnd(), base: c.base, top: c.top - 1500 });
+      for (let n = 0; n < 4; n++) { const on = c.r * (0.45 + 0.75 * rnd()), side = (rnd() * 2 - 1) * c.r * 0.8; out.push({ x: c.x + wind.x * on - wind.z * side, z: c.z + wind.z * on + wind.x * side, r: c.r * (0.22 + 0.26 * rnd()), rate: 0.3 + 0.45 * rnd(), base: c.base, top: c.base + (c.top - c.base) * 0.6 }); }
+    } else if (c.kind === 'tower' && falls.tower && c.top - c.base > 3000 && rnd() < 0.75) {
+      out.push({ x: c.x + (rnd() - 0.5) * c.r * 0.5, z: c.z + (rnd() - 0.5) * c.r * 0.5, r: c.r * (0.5 + 0.25 * rnd()), rate: falls.tower * (0.45 + 0.55 * rnd()), base: c.base, top: c.base + (c.top - c.base) * 0.7 });
+    }
+    return (c.shafts = out);
+  };
+  const sheetRain = (x, z) => falls.deck * clamp(0.2 + 1.5 * (0.6 * patch(x, z, 13000, 21, seed) + 0.4 * patch(x, z, 4700, 22, seed) - 0.24), 0, 1);
   return {
-    kind, seed, recipe, wind,
+    kind, seed, recipe, wind, rains: !!recipe.rain,
+    /** Every shaft that can reach into the rectangle. */
+    shafts(x0, z0, x1, z1) {
+      const out = [];
+      if (recipe.rain) for (const c of this.cells(x0, z0, x1, z1)) for (const s of shaftsOf(c)) if (s.x + s.r > x0 && s.x - s.r < x1 && s.z + s.r > z0 && s.z - s.r < z1) out.push(s);
+      return out;
+    },
+    /** How hard it rains out of the cloud over a place, 0 .. 1, that cloud's base, and up to where in it rain or snow is in the air (m): { rate, base, top }. `shafts`: those of the area, when many places are asked for. */
+    rainAt(x, z, shafts = this.shafts(x, z, x, z)) {
+      let rate = sheet ? sheetRain(x, z) : 0, base = sheet ? sheet.base : 0, top = sheet ? sheet.base + sheet.thick * 0.8 : 0;
+      for (const s of shafts) {
+        const dx = x - s.x, dz = z - s.z, d = (dx * dx + dz * dz) / (s.r * s.r); if (d >= 1) continue;
+        const f = 1 - d, v = s.rate * f * f * (3 - 2 * f) * (0.7 + 0.6 * patch(x, z, 900, 23, seed));   // (dense in the middle, ragged at the rim)
+        if (v > rate) { rate = v; base = s.base; top = s.top; }
+      }
+      return { rate: rate > 1 ? 1 : rate, base, top };
+    },
     cells(x0, z0, x1, z1) {
       const out = [];
       recipe.lattices.forEach((l, n) => {
