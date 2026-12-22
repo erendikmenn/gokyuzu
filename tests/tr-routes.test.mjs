@@ -47,8 +47,11 @@ function ground(x, z) {
   const s = 1 << 7 - L, p = (u / s) % 1 * 64, q = (v / s) % 1 * 64, a = p | 0, b = q | 0, f = p - a, g = q - b, o = (b + 1) * 67 + a + 1;
   return (t[o] * (1 - f) + t[o + 1] * f) * (1 - g) + (t[o + 67] * (1 - f) + t[o + 68] * f) * g;
 }
-const UP = { airliner: .052, fighter: .11, helicopter: .075 }, STEEP = { airliner: .065, fighter: .095, helicopter: .115 };
-const TIGHT = { LTFB: 20 };   // Selçuk Efes lies in a narrow valley: visual approaches only in the real world too
+const UP = { airliner: .052, fighter: .11, helicopter: .075 }, STEEP = { airliner: .067, fighter: .095, helicopter: .115 };
+// the autopilot goes down as soon as it has passed a point, at its full rate (12 m/s, a fighter 60, a helicopter 6), and then flies level;
+// on the final (also when joined on the glide slope: FAF right after the last point) it follows the slope
+const DIVE = { airliner: 0.095, fighter: 0.3, helicopter: 0.11 };
+const TIGHT = { LTFB: 20, LTFA: 45 };   // Selçuk Efes in its narrow valley, Kaklıç behind a ridge: visual approaches in the real world too
 
 const env = { groundAt: ground, bounds: JSON.parse(readFileSync(read('data/tr/region.json'))).local };
 const only = process.argv[2]?.split('-'), fields = runways.airports.filter(a => a.center), bad = [];
@@ -74,7 +77,7 @@ for (const a of fields) for (const b of fields) {
       if (from > p.alt + 30 && k < plan.points.length - 1) steep = Math.max(steep, (from - p.alt) / Math.max(d, 1));
       for (let m = 1; m <= n; m++) {
         const s = d * m / n;
-        h = p.alt >= from ? Math.min(p.alt, from + UP[category] * s) : from + (p.alt - from) * m / n;
+        h = p.alt >= from ? Math.min(p.alt, from + UP[category] * s) : p.kind === 'thr' || p.kind === 'faf' && way[k - 1].kind === 'wpt' ? from + (p.alt - from) * m / n : Math.max(p.alt, from - DIVE[category] * s);
         const px = x + (p.x - x) * m / n, pz = z + (p.z - z) * m / n;
         if (flown + s < (category === 'helicopter' ? 2500 : 6500) || Math.hypot(px - last.x, pz - last.z) < (category === 'helicopter' ? 3000 : 7000)) continue;
         const free = h - ground(px, pz);

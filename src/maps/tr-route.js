@@ -8,11 +8,11 @@ import { buildApproach } from '../nav/route.js';
 import { highGround } from '../world-sf/terrain-tree.js';
 
 const LEVEL = 9;                                         // squares of 4096 m under the 2097 km root
-// up / down: slopes every aircraft of the class holds (m a metre); run: length of the first leg; loop: racetrack w x l (m)
+// up / down: slopes every aircraft of the class holds (m a metre); dive: the steepest the autopilot goes down; join: no step closer to the approach; run: length of the first leg; loop: racetrack w x l (m)
 const CLASSES = {
-  airliner: { up: 0.052, down: 0.052, run: 12800, rise: 1250, gate: 42000, above: 1740, clear: 450, loop: [9000, 13000], cruise: [[0, 6400], [450e3, 8500], [800e3, 10400]] },
-  fighter: { up: 0.11, down: 0.075, run: 12800, rise: 1250, gate: 42000, above: 1740, clear: 450, loop: [9000, 12000], cruise: [[0, 4900], [450e3, 7300]] },
-  helicopter: { up: 0.075, down: 0.07, run: 5200, rise: 630, gate: 16500, above: 920, clear: 250, loop: [3000, 5000], cruise: [[0, 3100]] },
+  airliner: { up: 0.052, down: 0.052, dive: 0.095, join: 4000, run: 12800, rise: 1250, gate: 42000, above: 1740, clear: 450, loop: [9000, 13000], cruise: [[0, 6400], [450e3, 8500], [800e3, 10400]] },
+  fighter: { up: 0.11, down: 0.075, dive: 0.3, join: 4000, run: 12800, rise: 1250, gate: 42000, above: 1740, clear: 450, loop: [9000, 12000], cruise: [[0, 4900], [450e3, 7300]] },
+  helicopter: { up: 0.075, down: 0.07, dive: 0.11, join: 900, run: 5200, rise: 630, gate: 16500, above: 920, clear: 250, loop: [3000, 5000], cruise: [[0, 3100]] },
 };
 const reliefs = new WeakMap();
 
@@ -119,6 +119,15 @@ function neededNear(env, a, b, slope, clear, reach) {
   return h;
 }
 
+/** Highest loaded ground on the last `reach` metres before a: there the aircraft is as low as at a (see stairs). */
+function lowest(env, a, b, reach) {
+  if (!env?.groundAt) return -1e4;
+  const length = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / length, dz = (b.z - a.z) / length;
+  let h = -1e4;
+  for (let s = 0; s <= reach; s += 300) for (const w of [-250, 0, 250]) h = Math.max(h, env.groundAt(a.x + dx * s - dz * w, a.z + dz * s + dx * w));
+  return h;
+}
+
 /** Slope of the straight line from a (at height h) to b that stays above the ground between them. */
 function slopeOver(r, env, a, h, b, clear, near) {
   const length = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / length, dz = (b.z - a.z) / length;
@@ -155,6 +164,62 @@ function blocked(ground, way, h, slope, limit, skip = 0) {
   return worst;
 }
 const lapped = (p, track, laps) => [p, ...Array.from({ length: 4 * laps }, (_, k) => track.points[k % 4])];
+/**
+ * Break the ways down into steps. The autopilot goes down to a point's height as soon as it has passed the one before, at
+ * its full rate, and flies the rest level: over a range the straight line between two points stands well above that way.
+ * Every step ends on the line, as far ahead as the ground lets the aircraft be low that early.
+ */
+function stairs(points, { r, env, c, rw, category, start }) {
+  const near = (x, z, dx, dz) => Math.max(...[-600, 0, 600].map(w => env.groundAt(x - dz * w, z + dx * w)));
+  const entry = () => {
+    const b = points[points.length - 1], a = points[points.length - 2] || start;
+    return buildApproach(rw, category, { x: b.x, z: b.z, track: Math.atan2(b.x - a.x, -(b.z - a.z)) }, env)[0];
+  };
+  const split = (a, b, end) => {
+    const d = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / d, dz = (b.z - a.z) / d, steps = [], n = Math.floor(d / 500);
+    if (a.alt - b.alt < 60 || n < 4) return steps;
+    const line = s => a.alt + (b.alt - a.alt) * s / d, high = new Float64Array(n + 1);
+    for (let k = 0; k <= n; k++) {
+      const s = k * 500, x = a.x + dx * s, z = a.z + dz * s;
+      high[k] = r.top(x, z);
+      if (env?.groundAt && line(s) - high[k] < c.clear) high[k] = near(x, z, dx, dz);
+    }
+    let from = 0, alt = a.alt;
+    // `part`: how much of the line's own height above the ground must be left while the aircraft is below it
+    const clear = (to, low, part) => {
+      for (let k = from; k <= Math.min(to, n); k++) {
+        const free = Math.max(0, line(k * 500) - high[k]);
+        if (Math.max(low, alt - c.dive * (k - from) * 500) < high[k] + Math.min(c.clear, Math.max(free * part, Math.min(70, free * .9)))) return false;
+      }
+      return true;
+    };
+    const most = Math.floor((d - end) / 500);              // no step closer to b
+    while (from + 3 <= most && !clear(n, b.alt, .6)) {
+      let to = 0;
+      for (const part of [.6, .4, .2]) {
+        for (to = most; to > from + 3 && !clear(to, line(to * 500), part);) to--;
+        if (to > from + 3) break;
+      }
+      to = Math.max(to, from + 3);
+      alt = line(to * 500);
+      steps.push({ x: a.x + dx * to * 500, z: a.z + dz * to * 500, alt });
+      from = to;
+    }
+    return steps;
+  };
+  for (let k = points.length - 1; k > 0; k--) points.splice(k, 0, ...split(points[k - 1], points[k], 1500));
+  // the leg into the approach: the steps must not change how the approach begins (nav/route.js looks at the last point)
+  const first = entry(), last = points[points.length - 1];
+  if (first && first.kind !== 'faf') {
+    const same = (now) => now && now.kind === first.kind && Math.hypot(now.x - first.x, now.z - first.z) < 50, n = points.length;
+    for (const join of [c.join, c.join * 1.4]) {
+      points.length = n;
+      points.push(...split(last, first, join));
+      if (same(entry())) return;
+    }
+    while (points.length > n && !same(entry())) points.pop();
+  }
+}
 /** The corners of `laps` rounds with heights from h0 to h1, even along the way. */
 function rounds(p, track, laps, h0, h1) {
   const way = lapped(p, track, laps), at = [0];
@@ -200,11 +265,13 @@ export function planFlight({ tree, runways, start, to, category, ground = 0, env
     const level = straight.find(p => p.kind === 'if') || straight[0], near = rotor ? 2500 : 6000, fixes = [{ x: level.x, z: level.z, alt: level.alt }];
     // a hill under the level part before the glide slope: join the slope itself farther out (nav/route.js "established")
     if (!rotor) { const d = Math.hypot(level.x - end.x, level.z - end.z) + 3300; fixes.push({ x: end.x - end.dx * d, z: end.z - end.dz * d, alt: end.elevation + (d + 300) * end.gsTan, own: true }); }
-    for (const f of fixes) for (const turn of f.own ? [0, 25, -25, 40, -40] : [0, 25, -25, 50, -50, 80, -80, 115, -115]) for (const far of [1, .75, .55]) {
+    // from the side the approach turns in over a base point at 45 degrees (nav/route.js)
+    const over45 = (f, turn) => { const a = Math.sign(turn) * Math.PI / 4, k = 1e4; return { x: f.x + (-end.dx * Math.cos(a) + end.dz * Math.sin(a)) * k, z: f.z + (-end.dz * Math.cos(a) - end.dx * Math.sin(a)) * k }; };
+    for (const f of fixes) for (const turn of f.own ? [0, 25, -25, 40, -40] : [0, 25, -25, 45, -45, 80, -80, 115, -115]) for (const far of [1, .75, .55]) {
       const a = turn * Math.PI / 180, dx = -end.dx * Math.cos(a) + end.dz * Math.sin(a), dz = -end.dz * Math.cos(a) - end.dx * Math.sin(a);
       const d = (c.gate - Math.hypot(f.x - end.x, f.z - end.z)) * far, g = { x: f.x + dx * d, z: f.z + dz * d }, most = f.alt + c.down * 1.15 * d;
       const least = Math.max(needed(r, f, g, c.down, c.clear * .7, near), neededNear(env, f, g, c.down, rotor ? 120 : 200, near));   // (from the fix up to the gate)
-      const alt = Math.max(end.elevation + c.above, r.top(g.x, g.z) + c.clear * .7, f.alt + Math.min(c.down * 1.15, slopeOver(r, env, f, f.alt, g, c.clear, near)) * d), over = Math.max(0, alt - most) + Math.max(0, least - f.alt) * 6;
+      const alt = Math.max(end.elevation + c.above, r.top(g.x, g.z) + c.clear * .7, f.alt + Math.min(c.down * 1.15, slopeOver(r, env, f, f.alt, g, c.clear, near)) * d), over = Math.max(0, alt - most) + Math.max(0, least - f.alt) * 6 + Math.max(0, lowest(env, f, Math.abs(turn) > 45 ? over45(f, turn) : g, c.join * (Math.abs(turn) === 45 ? 1.4 : 1) * (1 - c.down / c.dive) + 600) + 70 - f.alt) * 40;
       const cost = over * 40 + Math.hypot(g.x - first.x, g.z - first.z) + d * .8 + Math.abs(turn) * 90 + (far < 1 ? 4000 : 0) + (ends[0][0] - mark) * 9000 + (f.own ? 3000 : 0);
       if (!gate || cost < gate.cost) { gate = { ...g, cost, alt, most: Math.max(most, alt) }; fix = f; rw = end; step = null; if (rotor && least > f.alt + 10) step = { least, d, near }; }
     }
@@ -299,5 +366,6 @@ export function planFlight({ tree, runways, start, to, category, ground = 0, env
     for (let s = 400; s <= step.near; s += 200) { const h = surface(fix.x + dx * s, fix.z + dz * s); if (!best || h - c.down * s > best.h - c.down * best.s) best = { s, h }; }
     points.push({ x: fix.x + dx * best.s, z: fix.z + dz * best.s, alt: best.h + 30 });
   }
+  stairs(points, { r, env, c, rw, category, start });
   return { points, runway: rw, cruise: Math.max(...points.map(p => p.alt)), distance };
 }

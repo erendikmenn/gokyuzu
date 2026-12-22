@@ -54,7 +54,7 @@ export function startRoute(route, runways, spawn, destination, category, world) 
   if (!field || !tree || !spawn || spawn.final || field.icao === spawn.airport || city && city.id === spawn.city) return null;
   const env = { groundAt: (x, z) => world.getGroundHeight(x, z), obstacleAt: (x, z) => world.getObstacleHeight(x, z), bounds: world.region.local };
   const ground = runways.airports.find(a => a.icao === spawn.airport)?.elevation || 0;
-  const plan = () => planFlight({ tree, runways, start: spawn, to: { airport: field.icao, arrival: city?.arrival || city?.runway }, category, ground, env });
+  const plan = () => planFlight({ tree, runways, start: spawn, to: { airport: field.icao, ...(city && !city.minor && { arrival: city.arrival || city.runway }) }, category, ground, env });
   const fly = (p) => {
     route.clear();
     route.setPosition(spawn.x, spawn.z, spawn.heading);
@@ -106,10 +106,12 @@ export const MAP = {
   defaultSpawns: { f16: 'TR-AIR-ANK', f22: 'TR-AIR-IZM', nf5: 'TR-AIR-IZM', kaan: 'TR-AIR-ANK', f35: 'TR-AIR-IZM',
     a320neo: 'TR-LTAC-03R', b737: 'TR-LTBJ-34R', uh60: 'TR-AIR-IST' },
   shareTitle: 'Gökyüzü · Türkiye ve Kuzey Kıbrıs',
-  creditsLine: '© OpenStreetMap katkıcıları · ESA WorldCover 2021 · Copernicus Sentinel ve DEM · Overture Maps · EMODnet',
+  creditsLine: '© OpenStreetMap katkıcıları (ODbL) · ESA WorldCover 2021 · Copernicus Sentinel ve DEM · Overture Maps · EMODnet (CC BY 4.0) · SRTM (NASA/USGS)',
   credits: [...IST.credits,
-    ['Bölgesel görüntüler', 'ESA WorldCover 2021 RGBNIR, CC BY 4.0 · Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium'],
-    ['Bölgesel yükseklik', dem.replace('GLO-30', 'GLO-90').replace('WorldDEM-30', 'WorldDEM-90')],
+    ['Ülke görüntüleri', 'ESA WorldCover 2021 RGBNIR, CC BY 4.0 · Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium'],
+    ['Ülke yükseklikleri', dem.replace('GLO-30', 'GLO-30/GLO-90').replace('WorldDEM-30', 'WorldDEM-30/WorldDEM-90')+' · Ermenistan sınırında SRTM (NASA/USGS, kamu malı)'],
+    ['Kıyı ve sınırlar', '© OpenStreetMap katkıcıları (ODbL), osmdata.openstreetmap.de · Komşu ülke adları: Natural Earth (kamu malı)'],
+    ['Pusula sapması', 'World Magnetic Model 2025 (NOAA/BGS, kamu malı)'],
     ['Havalimanları', 'OpenStreetMap, OurAirports ve DHMİ · Yalnızca oyun içi kullanım'],
     ['Çiğli', 'Oyun için tasarlanmış kurgusal yerleşim ve pist'],
   ],

@@ -1,11 +1,12 @@
-// Use GK_START=TR-LTBL-09 with IZM-ANK or IZM-IST for an alternate departure.
-// Use GK_FINAL=LTBL-27 without a city pair to check one local landing.
+// Any two fields by their ids in the menu: node tests/tr-flight.mjs LTCG-LCEN (Trabzon to Ercan). Without a pair: the six
+// ways between İstanbul, Ankara and İzmir. GK_START=TR-AIR-SELIMIYE LTFL-LTCT begins at that start point (also in the air).
+// Use GK_FINAL=LTBL-27 without a city pair to check one local landing. TR_RUNWAYS: another field table. GK_AC=b737: one aircraft.
 // Full regional journeys, at 60 simulation steps/s, without waiting for wall time.
 // Requires the İstanbul and Türkiye asset packs. Usage: node tests/tr-flight.mjs
 // Repeat with the built Rust core: GK_FDM=wasm node tests/tr-flight.mjs
 // Use the aircraft's exported wheel anchors: GK_CONTACTS=glb node tests/tr-flight.mjs
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { createFixedWingModel } from './fdm.mjs';
 import { Vector3 } from 'three';
@@ -19,16 +20,16 @@ import { loadRegionalTerrain } from './tr-data.mjs';
 
 const bytes = path => readFileSync(new URL('../'+path, import.meta.url));
 const data = path => JSON.parse(bytes(path));
-const runways = data('data/tr/runways.json');
+const runways = JSON.parse(readFileSync(process.env.TR_RUNWAYS || new URL('../data/tr/runways.json', import.meta.url)));
 const region = data('data/tr/region.json');
 const spawns = buildSpawns(runways);
-const { mirror, fly } = loadRegionalTerrain();
-const terrain = { getHeight: fly, isWater(x, z) { fly(x, z); return mirror.isWater(x, z); } };
+const { mirror, fly, tree } = loadRegionalTerrain();
+const terrain = { tree, getHeight: fly, isWater(x, z) { fly(x, z); return mirror.isWater(x, z); } };
 const airports = new Colliders();
 for (const a of runways.airports) {
   const id = a.icao.toLowerCase();
   const dir = MAP.airportBases[id] || 'assets/tr/airports/';
-  airports.addAirport(data(dir + id + '.json'), { terrain });
+  if (existsSync(new URL('../'+dir+id+'.json', import.meta.url))) airports.addAirport(data(dir + id + '.json'), { terrain });
 }
 const city = data('assets/tr/city/index.json').obstacles;
 const known = new Set(city.tiles);
@@ -73,7 +74,8 @@ async function journey(id, from, to, final = null) {
     x: final.x - 42000*final.dx, z: final.z - 42000*final.dz,
     altitude: final.elevation + 1740, speed: 147, heading: final.course,
   } : spawns.find(s => s.id === (process.env.GK_START || 'TR-'+from.airport+'-'+from.runway));
-  if (!final) assert.ok(spawn && spawn.city === from.id && !spawn.airborne, 'expected a departure in '+from.id);
+  if (!final) assert.ok(spawn && spawn.city === from.id && !spawn.final, 'expected a departure in '+from.id);
+  const cruising = final || spawn.airborne;
   const route = createRoute();
   flight.reset(spawn, world);
   flight.setRoute(route);
@@ -93,16 +95,18 @@ async function journey(id, from, to, final = null) {
     if (airborne && !touchdown) touchdown = { verticalSpeed: e.verticalSpeed,
       field: world.runwayAt(flight.position.x, flight.position.z)?.airport };
   });
-  if (final) input.brake = 0;
+  if (cruising) input.brake = 0;
   flight.step(0, input, world);
-  if (final) {
+  if (cruising) {
     airborne = engaged = true;
     flight.command('autopilot');
   }
   const dt = 1/60;
-  let t = 0;
-  for (; t < 6100; t += dt) {
-    if (!final && t > 9) { input.brake = 0; input.throttle = 1; }
+  assert.ok(route.approach, `no way from ${from.id} to ${to.id}`);
+  const a = [flight.position.x, flight.position.z], end = findRunwayEnd(runways, `${route.approach.rw.airport} ${route.approach.rw.ident}`) || route.approach.rw;
+  let t = 0, steps = 0, clear = Infinity, low, top = 0, far = 0;
+  for (; t < 9000; t += dt) {
+    if (!cruising && t > 9) { input.brake = 0; input.throttle = 1; }
     if (!engaged) {
       if (flight.ias >= flight.vSpeeds.vr) rotated = true;
       if (rotated) {
@@ -120,6 +124,12 @@ async function journey(id, from, to, final = null) {
       }
     }
     flight.step(dt, input, world);
+    const { x, z } = flight.position;
+    if (++steps % 30 === 0 && Math.hypot(x-a[0], z-a[1]) > 15000 && Math.hypot(x-end.x, z-end.z) > 15000) {
+      const free = flight.altitude - fly(x, z);
+      if (free < clear) { clear = free; low = [Math.round(x), Math.round(z), Math.round(free)]; }
+      top = Math.max(top, flight.altitude); far = Math.max(far, Math.hypot(x-a[0], z-a[1]));
+    }
     if (route.active !== previous || flight.crashed || (process.env.GK_TRACE && Math.round(t*60)%7200 === 0)) {
       previous = route.active;
       events.push([Math.round(t), route.active, flight.autopilot.mode, Math.round(flight.altitude),
@@ -128,8 +138,9 @@ async function journey(id, from, to, final = null) {
     if (flight.crashed || (touchdown && flight.groundSpeed < 1)) break;
   }
   const result = { id, from: process.env.GK_START || from.id, to: to.id, time: Math.round(t), touchdown,
-    crash: flight.crashReason || undefined, speed: +flight.groundSpeed.toFixed(2) };
-  const success = !flight.crashed && touchdown?.field === to.airport && flight.groundSpeed < 1;
+    crash: flight.crashReason || undefined, speed: +flight.groundSpeed.toFixed(2),
+    km: Math.round(far/1000), top: Math.round(top), lowest: low };
+  const success = !flight.crashed && touchdown?.field === to.airport && flight.groundSpeed < 1 && clear > 300;
   console.log(success ? 'PASS' : 'FAIL', JSON.stringify(result));
   if (!success || process.env.GK_TRACE) console.log(JSON.stringify(events));
   flight.dispose?.();
@@ -148,12 +159,12 @@ if (process.env.GK_FINAL) {
   }
 } else for (const from of cities) {
   for (const to of cities) {
-    if (from === to || (process.argv[2] && process.argv[2] !== from.id+'-'+to.id)) continue;
-    for (const id of ['a320neo', 'b737']) {
+    if (from === to || (process.argv[2] ? process.argv[2] !== from.id+'-'+to.id : from.minor || to.minor)) continue;
+    for (const id of process.env.GK_AC ? [process.env.GK_AC] : ['a320neo', 'b737']) {
       runs++;
       if (!(await journey(id, from, to))) failures++;
     }
   }
 }
-assert.equal(runs, process.argv[2] || process.env.GK_FINAL ? 2 : 12, 'expected one city pair or all six, on both airliners');
+assert.equal(runs, (process.argv[2] || process.env.GK_FINAL ? 2 : 12) / (process.env.GK_AC ? 2 : 1), 'expected one city pair or all six, on both airliners');
 assert.equal(failures, 0, 'regional route regression');
