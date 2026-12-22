@@ -281,12 +281,16 @@ def paint_fuselage(W=4096, H=2048):
         dbl = np.gradient(S.belly_line(X[0]), X[0])[None].repeat(H, 0)
         cosk = 1.0 / np.sqrt(1 + dbl ** 2)
         dperp = (Z - bl) * cosk                 # + above the line
-        belly = 1 - aa(dperp, 0.012)
+        # the lines run into a point under the nose tip (at full width they met there as an orange disc), and their edges are as
+        # soft as the texels are long
+        soft = lambda w: np.maximum(w, 0.8 * np.hypot(np.gradient(dperp, axis=0), np.gradient(dperp, axis=1)))
+        slim = S.smoothstep(0.0, 1.3, X)
+        belly = 1 - aa(dperp, soft(0.012))
         col = mix(col, BLUE, belly)
-        fade = 1 - S.smoothstep(34.2, 35.0, X)
-        stripe = aa(dperp - 0.075, 0.012) * (1 - aa(dperp - 0.185, 0.012)) * fade
+        fade = (1 - S.smoothstep(34.2, 35.0, X)) * S.smoothstep(0.10, 0.35, X)
+        stripe = aa(dperp - 0.075 * slim, soft(0.012)) * (1 - aa(dperp - 0.185 * slim, soft(0.012))) * fade
         col = mix(col, ORANGE, stripe)
-        pin = aa(dperp - 0.215, 0.01) * (1 - aa(dperp - 0.24, 0.01)) * fade
+        pin = aa(dperp - 0.215 * slim, soft(0.01)) * (1 - aa(dperp - 0.24 * slim, soft(0.01))) * fade
         col = mix(col, BLUE2, pin)
     # ---- side decals on projection canvases
     PPM = 220
