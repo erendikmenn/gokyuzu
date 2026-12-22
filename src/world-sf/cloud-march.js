@@ -44,8 +44,8 @@ float skin(vec3 p, vec4 m, float fp, out float crease, out float fibre, out floa
     d += uLobes.w * (1.0 - torn) * (1.5 * f.r * keep.x + 0.75 * f.g * keep.y);
     if (torn > 0.02) { float k = smoothstep(0.30, 0.62, textureLod(tFine, along / 610.0, lod - 2.2).a); fibre *= mix(1.0, k, torn * 0.7 * keep.x); d += 150.0 * torn * (1.0 - k) * keep.x; }
     crease = mix(crease, f.r, 0.35 * keep.x);
-    fibre *= mix(1.0, 0.22 + 1.5 * f.g, smoothstep(60.0, 220.0, -d) * keep.x);   // deep inside thicker and thinner fog, so that one sees the cloud go by
-    if (fp < 7.0) { vec4 c = textureLod(tFine, (q + (b.rgb - 0.5) * 9.0) / 97.0, lod + 0.4); d += uLobes.w * 0.2 * (c.r * c.r * 1.4 + c.g * 0.5 - 0.3) * clamp((7.0 - fp) / 4.0, 0.0, 1.0); }
+    float in_ = smoothstep(60.0, 220.0, -d) * keep.x; fibre *= mix(1.0, 0.10 + 1.7 * f.g * f.g, in_);   // deep inside thicker and thinner fog, so that one sees the cloud go by
+    if (fp < 7.0) { vec4 c = textureLod(tFine, (q + (b.rgb - 0.5) * 9.0) / 97.0, lod + 0.4); d += uLobes.w * 0.2 * (c.r * c.r * 1.4 + c.g * 0.5 - 0.3) * clamp((7.0 - fp) / 4.0, 0.0, 1.0); crease = mix(crease, clamp(1.2 * (c.g * 0.6 + b.g * 0.7) - 0.32, 0.0, 1.0), 0.8 * in_ * clamp((7.0 - fp) / 4.0, 0.0, 1.0)); }
   }
   return d;
 }
@@ -205,6 +205,8 @@ void main() {
     if (z > 0.0) { depth += z * w * (s.a + 1e-3); dsum += w * (s.a + 1e-3); }
   }
   now /= wsum; depth = dsum > 0.0 ? depth / dsum : 0.0;
+  // where nothing is to be seen (in the fog, on a dark side) only the pattern of the steps is left; its mean over 3 x 3 rays is the same everywhere
+  float even = 1.0 - smoothstep(0.05, 0.16, max((hi.g - lo.g) / max(hi.g, 1e-4), (hi.a - lo.a) * 4.0)); now = mix(now, m1 / 9.0, even); near = mix(near, 0.7, even);
   vec3 ray = rayOf(uv * 2.0 - 1.0), p = uCam - uCamWas + ray * (depth > 0.0 ? depth : 60000.0); vec4 q = uWas * vec4(p, 1.0); vec2 old = q.xy / q.w * 0.5 + 0.5;
   outDepth = vec4(depth, 0.0, 0.0, 1.0);
   if (uFresh || q.w <= 0.0 || any(lessThan(old, vec2(0.0))) || any(greaterThan(old, vec2(1.0)))) { outLight = now; return; }
@@ -253,7 +255,7 @@ export function createComposite(view, night = false) {
         gl_FragDepth = metresToDepth(max(w, uOwn));
         vec3 col = c.rgb / c.a;
         // (a grain of half a step of the canvas: in a dark cloud the eight bits show as rings)
-        float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+        float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
         gl_FragColor = vec4((toScreen(cloudAir(col, vRay * w)) + grain / 255.0) * c.a, c.a);
       }`,
   });
