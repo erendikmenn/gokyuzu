@@ -151,7 +151,7 @@ if (has('--fit')) {
     for (const name of Object.keys(arrays).filter(k => k.endsWith('.p'))) {
       const key = name.slice(0, -2), attrs = {};
       for (const [k, n, step] of [['e', 4], ['e16', 4], ['c', 1, true]]) if (arrays[`${key}.${k}`]) attrs[k] = { a: arrays[`${key}.${k}`], n, step };
-      const m = refine({ p: arrays[name], i: arrays[key+'.i'], attrs }, height, { tolerance: (key === 'marks' ? LAYERS.taxiway.near : LAYERS[key.slice(5)].near)-.006, shortest: key === 'surf.road' ? 1.5 : 2.5 });
+      const m = refine({ p: arrays[name], i: arrays[key+'.i'], attrs }, height, { tolerance: (key === 'marks' ? LAYERS.taxiway.near : LAYERS[key.slice(5)].near)-.006, shortest: 1.5 });
       from += arrays[key+'.i'].length/3; to += m.i.length/3;
       arrays[name] = m.p;
       arrays[key+'.i'] = m.p.length/2 > 65535 ? m.i : Uint16Array.from(m.i);

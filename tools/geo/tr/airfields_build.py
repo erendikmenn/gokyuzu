@@ -1010,9 +1010,10 @@ class Field:
         ahead, right = np.array([math.sin(h), -math.cos(h)]), np.array([math.cos(h), math.sin(h)])
         return [slab(c + ahead * at, right, 2 * (half + grow), 2 * (long + grow)) for at, long, half in self.BODY[s['cls']]]
 
-    def settle(self, ap):
+    def settle(self, ap, gates=True):
         """No parked aircraft in another one, in a building, a mast or the bridge of the next gate, across a taxiway or off the
-        pavement. One that has to go takes a free stand where it fits."""
+        pavement. One that has to go takes a free stand where it fits (`gates`: also one with a bridge)."""
+        before = {(s['x'], s['z']): (s['occ'], s['cls']) for s in ap.stands}
         walls = prep(unary_union([self.solids(ap)] + [Point(f[0] + ap.origin[0], f[1] + ap.origin[1]).buffer(1) for f in ap.floods]))
         paved, lanes, kept = ap.paved.buffer(2), [p for p, w, r in ap.twy_cl], self.kept(ap)
         tree = STRtree(lanes) if lanes else None
@@ -1044,7 +1045,7 @@ class Field:
         lost = [s for s in first if not fits(s)]
         for s in lost:
             s['occ'] = False
-        spare = [s for s in ap.stands if not s['occ'] and s not in lost]
+        spare = [s for s in ap.stands if not s['occ'] and s not in lost and (gates or not s['jb'])]
         self.rng.shuffle(spare)
         found = 0
         for s in spare:
@@ -1060,7 +1061,7 @@ class Field:
         at, docked = {(s['x'], s['z']): s for s in ap.stands}, set()
         for j in ap.jetbridges:
             s = at.get(tuple(j['sp'] or ()))
-            if s:
+            if s and before[tuple(j['sp'])] != (s['occ'], s['cls']):
                 used = s['occ'] and (s['cls'] == 'wide' or tuple(j['sp']) not in docked)       # (a second bridge only for a wide-body)
                 j['occ'], j['wide'] = bool(used), s['cls'] == 'wide'
                 docked |= {tuple(j['sp'])} if used else set()
@@ -1226,7 +1227,7 @@ class Field:
         ground = Ground((boundary if boundary is not None else ap.paved.buffer(420)).buffer(-8), [ap.paved.buffer(9), self.solids(ap).buffer(5)])
         self.landside(ap, ground, terminals, boundary)
         self.lamps(ap)
-        self.settle(ap)
+        self.settle(ap, gates=False)                               # (the bridges are part of the model)
 
     def report(self, ap, terminals):
         off = []
