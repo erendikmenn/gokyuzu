@@ -1,7 +1,7 @@
 // Crowns, field patches and summit snow of the day look (src/world-sf/terrain-material.js SF_GROUND_FAR / SF_SNOW).
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createTerrainMaterial, createTerrainShared, terrainMaterialState } from '../src/world-sf/terrain-material.js';
+import { createTerrainMaterial, createTerrainShared, terrainMaterialState, SNOW_LINE, snowRise } from '../src/world-sf/terrain-material.js';
 
 const tex = new THREE.Texture(), tile = () => ({ uImg: { value: tex }, uImgXform: { value: new THREE.Vector4() }, uTile: { value: new THREE.Vector4(4, 1, 0, 0) }, uMorph: { value: 0 } });
 const shared = createTerrainShared({ depthTex: tex, waveTex: tex, detailTex: tex, rootMinX: 0, rootMinZ: 0, rootSize: 1 });
@@ -13,5 +13,12 @@ assert.equal(new Set([plain, both, one].map((m) => m.customProgramCacheKey())).s
 const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader }; both.onBeforeCompile(sh);
 const at = (s) => { const i = sh.fragmentShader.indexOf(s); assert.ok(i > 0, s); return i; };
 assert.ok(at('vec2 sfGx = dFdx') < at('#if defined(SF_GROUND_FAR)') && at('#ifdef SF_SNOW') < at('  // water: skipped for pure-land fragments'), 'gradients first, land before water');
+// the line over the whole country (m): white tops on the high mountains, none on the plateaus and in the towns
+const line = (x, z) => SNOW_LINE + snowRise.at(x * 1000, z * 1000);
+for (const [n, h, x, z] of [['Uludağ', 2543, 24, 106], ['Erciyes', 3917, 571, 245], ['Demirkazık', 3756, 552, 324], ['Medetsiz', 3524, 510, 378], ['Kaçkar', 3931, 1030, -75], ['Süphan', 4058, 1210, 114],
+  ['Ağrı', 5137, 1321, 3], ['Cilo', 4135, 1343, 256]]) assert.ok(h > line(x, z) + 200, `${n}: ${Math.round(line(x, z))} m`);
+for (const [n, h, x, z] of [['Erzurum', 1900, 1056, 27], ['Kars', 1770, 1198, -78], ['Ardahan plateau', 2200, 1165, -120], ['Van', 1700, 1268, 152], ['Tekir pass, Erciyes', 2200, 575, 240]]) assert.ok(h < line(x, z) - 400, `${n}: ${Math.round(line(x, z))} m`);
+for (let x = -300; x < 1445; x += 5) for (let z = -205; z < 730; z += 5) assert.ok(snowRise.at(x * 1000, z * 1000) >= 0);   // (the shaders skip what is lower than SF_SNOW - 260)
+assert.ok(sh.fragmentShader.includes(snowRise.glsl('vSfWorld')));
 Object.assign(terrainMaterialState, { ground: null, snow: 0 });
 console.log('PASS far ground detail and snow: own programs, off where not asked for');

@@ -5,7 +5,7 @@
 //    imagery as WebP, a few uploads per frame
 //  - getHeight(x,z) samples exactly the triangles that are rendered near the camera (same data, same diagonal split)
 import * as THREE from 'three';
-import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState } from './terrain-material.js';
+import { createTerrainShared, createTerrainMaterial, setTerrainWaterQuality, applyWaterDefine, terrainMaterialState, SNOW_LINE } from './terrain-material.js';
 import { NIGHTFX } from './night.js';
 import { LOOKFX } from './lookfx.js';
 import { seaColours, seaLook } from './sea.js';

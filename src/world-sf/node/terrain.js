@@ -122,9 +122,15 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
     }
     if (/k/.test(variant) && snow) {   // SF_SNOW
       If(world.y.greaterThan(snow - 260), () => {
-        const sn = objTex(m, 'uDetailTex', world.xz.div(2300), gx.div(2300), gy.div(2300)).sub(0.5);
-        const k = smoothstep(-90, 170, world.y.sub(snow).add(sn.b.mul(800)).add(sn.g.mul(380)).add(min(lum.sub(0.12), 0.1).mul(900)));
-        land.assign(mix(land, vec3(0.70, 0.76, 0.85), k.mul(0.92)));
+        // (snowRise)
+        const inland = smoothstep(60000, 200000, length(world.xz.sub(vec2(24000, 106000)))), dry = smoothstep(-70000, 10000, world.z).mul(0.5).add(0.5);
+        const rise = inland.mul(dry).mul(700).add(smoothstep(700000, 1250000, world.x).mul(250));
+        const above = world.y.sub(rise.add(snow)).toVar();
+        If(above.greaterThan(-260), () => {
+          const sn = objTex(m, 'uDetailTex', world.xz.div(2300), gx.div(2300), gy.div(2300)).sub(0.5);
+          const k = smoothstep(-90, 170, above.add(sn.b.mul(800)).add(sn.g.mul(380)).add(min(lum.sub(0.12), 0.1).mul(900)));
+          land.assign(mix(land, vec3(0.70, 0.76, 0.85), k.mul(0.92)));
+        });
       });
     }
     waterN.assign(vec3(0, 1, 0));   // (initialised outside the branch: read on land too)

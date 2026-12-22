@@ -11,6 +11,18 @@ import { groundDepth } from './environment-atmosphere.js';
 import { patchTerrainFragment } from './mapexp.js';
 import { NIGHT_GROUND_PARS, NIGHT_GROUND_FRAG } from './night_ground.js';
 
+/**
+ * Where the spring snow of Türkiye begins, above its lowest line (Uludağ, wet and near the sea: SF_SNOW): inland 700 m higher, half of
+ * that along the wet Black Sea, toward Ağrı and the Cilo another 250 m. With one line for the whole country the plateau of
+ * Erzurum and Kars (1 900 to 2 400 m) would be white. Never below 0: the shaders skip everything lower than SF_SNOW - 260.
+ */
+export const SNOW_LINE = 2130;
+export const snowRise = {
+  at: (x, z) => 700 * step3(60000, 200000, Math.hypot(x - 24000, z - 106000)) * (0.5 + 0.5 * step3(-70000, 10000, z)) + 250 * step3(700000, 1250000, x),
+  glsl: (p) => `700.0 * smoothstep(60000.0, 200000.0, length(${p}.xz - vec2(24000.0, 106000.0))) * (0.5 + 0.5 * smoothstep(-70000.0, 10000.0, ${p}.z)) + 250.0 * smoothstep(700000.0, 1250000.0, ${p}.x)`,
+};
+function step3(a, b, v) { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }
+
 /** Tileable wave slope texture (RG = d h/dx, d h/dz), from a sum of directional waves with integer wave numbers. */
 export function createWaveTexture(size = 256, seed = 7) {
   let s = seed;
@@ -238,9 +250,12 @@ const FRAG_MAP = /* glsl */`
 #ifdef SF_SNOW
   // spring snow on the summits: from its line up, in patches, less on dark rock and woods
   if (vSfWorld.y > SF_SNOW - 260.0) {
-    vec2 sn = textureGrad(uDetailTex, vSfWorld.xz / 2300.0, sfGx / 2300.0, sfGy / 2300.0).bg - 0.5;
-    float snow = smoothstep(-90.0, 170.0, vSfWorld.y - SF_SNOW + sn.x * 800.0 + sn.y * 380.0 + min(l - 0.12, 0.1) * 900.0);
-    land = mix(land, vec3(0.70, 0.76, 0.85), snow * 0.92);
+    float above = vSfWorld.y - (SF_SNOW + ${snowRise.glsl('vSfWorld')});
+    if (above > -260.0) {
+      vec2 sn = textureGrad(uDetailTex, vSfWorld.xz / 2300.0, sfGx / 2300.0, sfGy / 2300.0).bg - 0.5;
+      float snow = smoothstep(-90.0, 170.0, above + sn.x * 800.0 + sn.y * 380.0 + min(l - 0.12, 0.1) * 900.0);
+      land = mix(land, vec3(0.70, 0.76, 0.85), snow * 0.92);
+    }
   }
 #endif
 
