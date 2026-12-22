@@ -139,7 +139,7 @@ ${MEET_GLSL}void main() {
       t += max(max(m.x, min(m.y - 130.0, toDeck(p.y, dir.y + 2.0 * a * t))) * 0.95, max(40.0, t * 0.003)); fresh = true; afar = -1.0; continue;
     }
     float crease, fibre, soft, d = skin(p, m, fp, crease, fibre, soft);
-    if (d > 0.0) { t += max(d * mix(0.85, 0.95, coarse), least * mix(1.5, 2.0, coarse)); continue; }
+    if (d > 0.0) { t += max(d * mix(0.5, 0.95, coarse), least * mix(1.5, 2.0, coarse)); continue; }   // (between the lobes the skin is nearer than d says: a full step jumps over the edge of one, a dark scratch close by)
     float ds = max(least, (mix(10.0, 12.0, coarse) + min(-d, 260.0) * mix(0.2, 0.28, coarse)) * (1.0 + 5.0 * m.z) + fp) * mix(1.0 + 1.4 * coarse, 1.0, smoothstep(0.1, 0.8, T));   // (ice is thin: a long step crosses no more of it than a short one of the rest; and what lies behind most of a cloud may be coarse)
     if (fresh) { fresh = false; t += ds * dither; continue; }   // (every ray enters the cloud at another depth: else the steps show as contour lines)
     float k = thickness(d, m, fp, soft) * fibre;
