@@ -24,7 +24,10 @@ def _img(name):
 def build_materials(preview=False, lod=False):
     global LOD
     LOD = lod
-    P = geo.principled
+
+    def P(name, color=(0.8, 0.8, 0.8), vc=False, **k):
+        """vc: painted per face with geo.tint() and shaded by ao.py; `color` is then what the far stand-in shows."""
+        return geo.principled(name, color=color, vc=vc and not lod, **k)
     m = {}
     fus_c, fus_r, fus_n = _img('fuselage_color.jpg'), _img('fuselage_orm.png'), _img('fuselage_normal.png')
     m['fuselage'] = P('fuselage', color=(0.92, 0.92, 0.93), roughness=0.32, tex=fus_c, rough_tex=fus_r,
@@ -37,13 +40,14 @@ def build_materials(preview=False, lod=False):
     m['tail'] = P('tail', color=(0.05, 0.12, 0.32), roughness=0.3, tex=_img('tail_color.jpg'), rough_tex=_img('tail_orm.png'))
     m['htail'] = P('htail', color=(0.72, 0.74, 0.76), roughness=0.45, tex=_img('htail_color.jpg'))
     m['nacelle'] = P('nacelle', color=(0.05, 0.12, 0.32), roughness=0.3, tex=_img('nacelle_color.jpg'))
-    m['inlet_lip'] = P('inlet_lip', color=(0.86, 0.87, 0.88), metallic=1.0, roughness=0.18)
-    m['engine_inner'] = P('engine_inner', color=(0.30, 0.31, 0.33), roughness=0.55, metallic=0.2)
-    m['fan'] = P('fan', color=(0.20, 0.21, 0.23), metallic=0.6, roughness=0.35)
-    m['spinner'] = P('spinner', color=(0.55, 0.56, 0.58), metallic=0.9, roughness=0.3, tex=_img('spinner_color.jpg'))
-    m['core'] = P('core', color=(0.45, 0.46, 0.48), metallic=0.8, roughness=0.4)
-    m['exhaust'] = P('exhaust', color=(0.22, 0.20, 0.19), metallic=0.9, roughness=0.55)
-    m['pylon'] = P('pylon', color=(0.90, 0.90, 0.91), roughness=0.4)
+    # satin aluminium, not a mirror: on the photographs the lip is the same light grey in every direction
+    m['inlet_lip'] = P('inlet_lip', color=(0.58, 0.59, 0.60), metallic=0.6, roughness=0.46)
+    m['engine_inner'] = P('engine_inner', color=(0.15, 0.155, 0.165), roughness=0.6, metallic=0.2, tex=_img('liner_color.jpg'), vc=True)
+    m['fan'] = P('fan', color=(0.09, 0.092, 0.10), metallic=0.45, roughness=0.36, vc=True)
+    m['spinner'] = P('spinner', color=(0.03, 0.03, 0.032), roughness=0.38, tex=_img('spinner_color.jpg'))
+    m['core'] = P('core', color=(0.60, 0.60, 0.60), metallic=0.7, roughness=0.42, vc=True)
+    m['exhaust'] = P('exhaust', color=(0.20, 0.18, 0.17), metallic=0.8, roughness=0.5, vc=True)
+    m['pylon'] = P('pylon', color=(0.62, 0.63, 0.64), roughness=0.45, vc=True)
     m['gear'] = P('gear', color=(0.74, 0.75, 0.76), metallic=0.3, roughness=0.45)
     m['gear_chrome'] = P('gear_chrome', color=(0.9, 0.9, 0.92), metallic=1.0, roughness=0.12)
     m['tire'] = P('tire', color=(0.035, 0.035, 0.038), roughness=0.85, tex=_img('tire_color.jpg'))
@@ -60,6 +64,6 @@ def build_materials(preview=False, lod=False):
     m['lens'] = P('lens', color=(0.85, 0.87, 0.9), metallic=0.0, roughness=0.05)
     m['antenna'] = P('antenna', color=(0.9, 0.9, 0.91), roughness=0.4)
     m['probe'] = P('probe', color=(0.7, 0.7, 0.72), metallic=0.9, roughness=0.3)
-    m['cascade'] = P('cascade', color=(0.08, 0.08, 0.09), metallic=0.5, roughness=0.6)
+    m['cascade'] = P('cascade', color=(0.08, 0.08, 0.09), metallic=0.5, roughness=0.6, vc=True)
     m['wiper'] = P('wiper', color=(0.03, 0.03, 0.03), roughness=0.5)
     return m

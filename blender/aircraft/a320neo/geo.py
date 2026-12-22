@@ -185,6 +185,37 @@ def flip_normals(obj):
     obj.data.update()
 
 
+# ---------------------------------------------------------------- vertex colours (materials.py: the VC materials)
+# One 'Color' attribute per face corner carries the paint of the small parts (struts, hoses, blades, liners) and their baked
+# occlusion (ao.py): no texture and no further material. The far stand-in (DETAIL < 0.6) keeps the plain material colours.
+
+def tint(obj, rgb):
+    """Paint a mesh: one linear colour, or an array with one colour per face."""
+    if obj is None or DETAIL < 0.6:
+        return obj
+    me = obj.data
+    a = me.color_attributes.get('Color') or me.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER')
+    c = np.ones((len(me.loops), 4), dtype=np.float32)
+    rgb = np.asarray(rgb, dtype=np.float32)
+    if rgb.ndim == 1:
+        c[:, :3] = rgb
+    else:
+        n = np.zeros(len(me.polygons), dtype=np.int32)
+        me.polygons.foreach_get('loop_total', n)
+        c[:, :3] = np.repeat(rgb, n, axis=0)
+    a.data.foreach_set('color', c.ravel())
+    me.color_attributes.active_color = a
+    return obj
+
+
+def flat_uv(obj, uv=(0.0, 0.0)):
+    """Every corner on one texel: the parts of a tiled material that must not show its pattern."""
+    me = obj.data
+    layer = me.uv_layers.active or me.uv_layers.new(name='UVMap')
+    layer.data.foreach_set('uv', np.tile(np.float32(uv), len(me.loops)))
+    return obj
+
+
 def set_origin(obj, origin, rot=None):
     """Move the object's origin to `origin` (world) and orient its local frame by rotation matrix `rot`
     (3x3, columns = local axes in world), keeping the geometry in place."""
@@ -242,6 +273,10 @@ def join(objs, name):
         objs[0].name = name
         objs[0].data.name = name
         return objs[0]
+    if any('Color' in o.data.color_attributes for o in objs):
+        for o in objs:                           # (the join would fill a missing attribute with black)
+            if 'Color' not in o.data.color_attributes:
+                tint(o, (1.0, 1.0, 1.0))
     ctx = bpy.context
     for o in ctx.view_layer.objects:
         o.select_set(False)
@@ -437,7 +472,7 @@ def mirror_x(obj, name):
 
 def principled(name, color=(0.8, 0.8, 0.8), metallic=0.0, roughness=0.5, emission=None, emission_strength=0.0,
                alpha=1.0, tex=None, rough_tex=None, normal_tex=None, normal_strength=1.0, emission_tex=None,
-               double_sided=False, coat=0.0):
+               double_sided=False, coat=0.0, vc=False):
     m = bpy.data.materials.get(name)
     if m is not None:
         return m
@@ -470,6 +505,18 @@ def principled(name, color=(0.8, 0.8, 0.8), metallic=0.0, roughness=0.5, emissio
         t.image = tex if isinstance(tex, bpy.types.Image) else bpy.data.images.load(tex, check_existing=True)
         t.location = (x, 300)
         nt.links.new(t.outputs['Color'], bsdf.inputs['Base Color'])
+    if vc:                                       # the mesh's 'Color' attribute, times the texture
+        a = nt.nodes.new('ShaderNodeVertexColor')
+        a.layer_name = 'Color'
+        if tex is None:
+            nt.links.new(a.outputs['Color'], bsdf.inputs['Base Color'])
+        else:
+            mix = nt.nodes.new('ShaderNodeMix')
+            mix.data_type, mix.blend_type = 'RGBA', 'MULTIPLY'
+            mix.inputs[0].default_value = 1.0
+            nt.links.new(t.outputs['Color'], mix.inputs[6])
+            nt.links.new(a.outputs['Color'], mix.inputs[7])
+            nt.links.new(mix.outputs[2], bsdf.inputs['Base Color'])
     if rough_tex is not None:
         t = nt.nodes.new('ShaderNodeTexImage')
         t.image = rough_tex if isinstance(rough_tex, bpy.types.Image) else bpy.data.images.load(rough_tex, check_existing=True)

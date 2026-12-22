@@ -661,21 +661,148 @@ def nacelle():
     save_jpg(Image.fromarray(arr.clip(0, 255).astype(np.uint8)), 'nacelle_color.jpg', q=90)
 
 
-def spinner():
-    W, H = 512, 512
-    img = Image.new('RGB', (W, H), (150, 152, 156))
+class Overlay:
+    """Fine markings over a finished sheet, drawn at twice its size and blended down, so that thin lines stay smooth. Used after
+    the livery hooks: the joints, latches and stencils of a part are the same in every paint. P maps metres to 0..1."""
+    K = 2
+
+    def __init__(self, name, P):
+        self.name = name
+        self.base = Image.open(os.path.join(OUT, name)).convert('RGB')
+        W, H = self.base.size
+        self.W, self.H = W * self.K, H * self.K
+        self.P = lambda *a: (lambda u, v: (u * self.W, v * self.H))(*P(*a))
+        self.ov = Image.new('RGBA', (self.W, self.H), (0, 0, 0, 0))
+        self.d = ImageDraw.Draw(self.ov)
+
+    def line(self, pts, c, w, a=255):
+        """Polyline through metre points, `w` pixels of the finished sheet wide."""
+        self.d.line([self.P(*p) for p in pts], fill=(*c, a), width=max(1, round(w * self.K)), joint='curve')
+
+    def poly(self, pts, fill=None, line=None, w=1, a=255):
+        q = [self.P(*p) for p in pts]
+        if fill:
+            self.d.polygon(q, fill=(*fill, a))
+        if line:
+            self.d.line(q + q[:2], fill=(*line, a), width=max(1, round(w * self.K)), joint='curve')
+
+    def dots(self, pts, c, r, a=255):
+        """Rivets: discs of `r` finished pixels."""
+        r *= self.K
+        for p in pts:
+            x, y = self.P(*p)
+            self.d.ellipse([x - r, y - r, x + r, y + r], fill=(*c, a))
+
+    def save(self, q=90):
+        a = np.asarray(self.ov, dtype=np.float32) / 255
+        a[..., :3] *= a[..., 3:]                                    # premultiplied, so that empty pixels add no colour
+        k = self.K
+        a = a.reshape(self.H // k, k, self.W // k, k, 4).mean(axis=(1, 3))
+        out = np.asarray(self.base, dtype=np.float32) * (1 - a[..., 3:]) + a[..., :3] * 255
+        save_jpg(Image.fromarray(out.clip(0, 255).astype(np.uint8)), self.name, q=q)
+
+
+def ring(cx, cy, rx, ry=None, n=28, k=2.0, a0=0.0, a1=2 * math.pi):
+    """Points of a circle, ellipse or (k > 2) rounded rectangle about (cx, cy), metres."""
+    ry = rx if ry is None else ry
+    f = lambda v: math.copysign(abs(v) ** (2 / k), v)
+    return [(cx + rx * f(math.cos(a)), cy + ry * f(math.sin(a))) for a in np.linspace(a0, a1, n, endpoint=False)]
+
+
+def nacelle_detail():
+    """What every LEAP-1A cowl carries whatever its paint: lip rivets, joints, latches, access doors, hoist points, stencils.
+    Coordinates: x aft of the top lip, c = metres around the cowl from the top, + to the right (radius about 1.26)."""
+    R = 1.26
+    o = Overlay('nacelle_color.jpg', lambda x, c: (x / 3.7, (1 - c / R / (2 * math.pi)) % 1.0))
+    C = 2 * math.pi * R
+    seam, soft = (84, 88, 94), (128, 132, 138)
+    # rivets: along the lip joint, both sides of the cowl joints
+    for x, step, a in ((0.243, 0.030, 170), (0.258, 0.030, 120), (0.635, 0.045, 90), (0.705, 0.045, 90), (2.215, 0.045, 90), (2.285, 0.045, 90)):
+        o.dots([(x, C * k / round(C / step)) for k in range(round(C / step))], soft, 1.3, a)
+    for x in (0.67, 2.25):
+        o.line([(x, 0), (x, C * 0.4999)], seam, 2.6)
+        o.line([(x, C * 0.5001), (x, C * 0.9999)], seam, 2.6)
+    for c in (0.10, -0.10):                                         # hinge line beside the pylon
+        o.line([(0.67, c % C), (3.6, c % C)], seam, 2.0, 200)
+    b = C / 2                                                       # split and latches along the bottom
+    o.line([(0.67, b), (3.6, b)], seam, 2.6)
+    for x in (0.86, 1.28, 1.70, 2.08, 2.42, 2.80, 3.20):
+        o.poly(ring(x, b, 0.085, 0.030, k=6), (150, 154, 160), seam, 1.6)
+        o.line([(x - 0.05, b), (x + 0.05, b)], (60, 62, 66), 2)
+    for side in (1, -1):
+        at = lambda c: (side * c) % C
+        def door(x, c, w, h, k=7, a=210):
+            o.poly([(px, at(pc)) for px, pc in ring(x, c, w / 2, h / 2, k=k, n=40)], None, seam, 1.8, a)
+        door(1.42, 2.36, 0.22, 0.17)                                # oil fill / starter valve access
+        o.poly(ring(1.37, at(2.36), 0.022, 0.030, k=5), soft)
+        o.poly(ring(1.47, at(2.36), 0.022, 0.030, k=5), soft)
+        door(1.88, 2.92, 0.34, 0.26)                                # pressure relief door
+        door(0.46, 1.62, 0.15, 0.10)
+        door(2.72, 1.05, 0.30, 0.30, k=2.0, a=130)                  # sleeve actuator covers
+        door(2.72, 2.95, 0.30, 0.30, k=2.0, a=130)
+        for x, c in ((0.80, 0.50), (2.12, 0.42), (2.45, 0.50)):     # hoist points
+            o.poly(ring(x, at(c), 0.032), None, soft, 1.6)
+            o.poly(ring(x, at(c), 0.011), soft)
+        # stencils on the lower side of the fan cowl: keep-out figure, ear protection, latch note
+        for i, x in enumerate((0.96, 1.16, 1.35)):
+            c = 2.72
+            if i == 1:
+                o.poly(ring(x, at(c), 0.062), (250, 250, 250), (28, 30, 34), 2.2)
+                o.poly(ring(x, at(c - 0.030), 0.013), (28, 30, 34))
+                o.line([(x, at(c - 0.012)), (x, at(c + 0.022))], (28, 30, 34), 6)
+                o.line([(x - 0.044, at(c + 0.044)), (x + 0.044, at(c - 0.044))], (196, 30, 34), 4)
+            else:
+                o.poly(ring(x, at(c), 0.055, 0.062, k=9), (250, 250, 250), (120, 124, 130), 1.4)
+                for j in range(4):
+                    o.line([(x - 0.040, at(c - 0.036 + 0.022 * j)), (x + (0.040 if j % 2 else 0.022), at(c - 0.036 + 0.022 * j))], (196, 30, 34) if j == 0 else (60, 64, 70), 2.4)
+        o.poly(ring(1.10, at(2.52), 0.05, 0.010, k=8), (196, 30, 34))
+        o.poly(ring(2.05, at(2.60), 0.045, 0.009, k=8), (70, 74, 80))
+        # streaks behind the latches and the drain
+        for j in range(26):
+            x = 1.6 + 1.9 * ((j * 37) % 26) / 26
+            c = b / 1.0 - 0.05 - 0.55 * ((j * 11) % 26) / 26
+            o.line([(x, at(c)), (min(x + 0.18 + 0.35 * ((j * 7) % 13) / 13, 3.58), at(c - 0.004))], (96, 88, 78), 2.2, 26)
+    o.save()
+
+
+def liner():
+    """Perforated sound-absorbing skin of the inlet and the bypass duct: one tile of 96 mm, holes 12 mm apart (engine.py)."""
+    n, k = 128, 8
+    img = Image.new('L', (n * k, n * k), 240)
     d = ImageDraw.Draw(img)
-    # uv: u along the profile (tip 0 -> base 1), v around; white spiral band
-    for k in range(2):
-        pts_a, pts_b = [], []
-        for t in np.linspace(0.0, 1.0, 80):
-            v = (0.1 + 0.5 * k + 0.65 * t) % 1.0
-            pts_a.append((t * W, (1 - v) * H))
-        # draw as thick segments (handles wrap by drawing twice)
-        for dy in (0, -H, H):
-            d.line([(x, y + dy) for x, y in pts_a], fill=(245, 245, 245), width=26)
-    d.ellipse([-30, H / 2 - 30, 30, H / 2 + 30], fill=(245, 245, 245))
-    save_jpg(img, 'spinner_color.jpg', q=90)
+    p = n * k / 8
+    for i in range(-1, 9):
+        for j in range(-1, 9):
+            x, y = (i + 0.75 + 0.5 * (j % 2)) * p, (j + 0.75) * p
+            d.ellipse([x - 0.27 * p, y - 0.27 * p, x + 0.27 * p, y + 0.27 * p], fill=70)
+    save_jpg(img.resize((n, n), Image.BOX), 'liner_color.jpg', q=92)
+
+
+def spinner():
+    """Black cone with the white comma that shows from outside that the fan turns."""
+    W, H = 512, 512
+    # drawn as seen from the front (metres), then looked up for every texel (u = length along the cone, v = angle)
+    n = 1024
+    face = Image.new('L', (n, n), 0)
+    d = ImageDraw.Draw(face)
+    for i in range(400):                                            # tail at the top, round the left side, thick end inside
+        t = i / 399
+        a = math.radians(62 + 430 * t)
+        r = 0.098 * (1 - t) ** 0.75 + 0.030 * t
+        w = 0.004 + 0.017 * min(t * 1.25, 1) ** 0.8
+        x, y = ((-0.045 + r * math.cos(a)) / 0.84 + 0.5) * n, (0.5 - r * math.sin(a) / 0.84) * n
+        q = w / 0.84 * n
+        d.ellipse([x - q, y - q, x + q, y + q], fill=255)
+    face = np.asarray(face.filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32) / 255
+    prof = np.array([(0.52, 0.0), (0.53, 0.035), (0.57, 0.085), (0.66, 0.160), (0.78, 0.245), (0.92, 0.325), (1.02, 0.370),
+                     (1.10, 0.395), (1.18, 0.40)])                   # engine.SPINNER
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(prof, axis=0).T))]
+    r = np.interp((np.arange(W) + 0.5) / W * run[-1], run, prof[:, 1])
+    a = 2 * math.pi * (1 - (np.arange(H) + 0.5) / H)
+    x, y = -r[None, :] * np.sin(a)[:, None], r[None, :] * np.cos(a)[:, None]
+    m = ndimage.map_coordinates(face, [(0.5 - y / 0.84) * n, (0.5 + x / 0.84) * n], order=1, mode='constant')
+    arr = 20 + (238 - 20) * m[..., None] * np.ones(3)
+    save_jpg(Image.fromarray(arr.clip(0, 255).astype(np.uint8)), 'spinner_color.jpg', q=92)
 
 
 def tire():
@@ -736,8 +863,15 @@ def lod_textures():
     print('lod textures written')
 
 
-ALL = dict(fuselage=fuselage, wing=wing, htail=htail, tail=tail, nacelle=nacelle, spinner=spinner, tire=tire,
-           belly=belly, lod=lod_textures)
+def with_detail(paint, detail):
+    def run():
+        paint()
+        detail()
+    return run
+
+
+ALL = dict(fuselage=fuselage, wing=wing, htail=htail, tail=tail, nacelle=with_detail(nacelle, nacelle_detail), liner=liner,
+           spinner=spinner, tire=tire, belly=belly, lod=lod_textures)
 
 if __name__ == '__main__':
     names = sys.argv[1:] or list(ALL)

@@ -86,7 +86,8 @@ def main(lod=False):
     import engine as EN
     import gear as GR
     import details as DT
-    for m in (MT, FU, WG, EM, EN, GR, DT):
+    import ao as AO
+    for m in (MT, FU, WG, EM, EN, GR, DT, AO):
         importlib.reload(m)
     geo.DETAIL = 0.30 if lod else 1.0
     util.reset_scene()
@@ -121,6 +122,8 @@ def main(lod=False):
     log('gear')
     dt = DT.build(col_ext, mats, lod=lod)
     log('details')
+    if not lod:
+        log('occlusion of', AO.bake(), 'parts')
     if '--compare' in ARGS and not lod:
         import preview as PV
         importlib.reload(PV)
