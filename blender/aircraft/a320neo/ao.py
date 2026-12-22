@@ -50,7 +50,8 @@ def bake(samples=48, distance=1.0, power=1.0, floor=0.18):
         rgb = np.zeros(len(me.loops) * 4, dtype=np.float32)
         c.data.foreach_get('color', rgb)
         rgb = rgb.reshape(-1, 4)
-        k = floor + (1 - floor) * np.clip(ao, 0, 1) ** power
+        k = np.where(rgb[:, 3] < 0.5, 1.0, floor + (1 - floor) * np.clip(ao, 0, 1) ** power)      # (alpha 0: geo.tint(sky=True))
+        rgb[:, 3] = 1.0
         rgb[:, :3] = np.round(rgb[:, :3] * k[:, None] * 1023) / 1023
         c.data.foreach_set('color', rgb.ravel())
         me.color_attributes.remove(me.color_attributes['ao'])

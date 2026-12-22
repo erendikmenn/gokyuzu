@@ -88,6 +88,76 @@ def rounded_rect(d, box, r, fill=None, outline=None, width=1):
     d.rounded_rectangle(box, radius=r, fill=fill, outline=outline, width=width)
 
 
+class Overlay:
+    """Fine markings over a finished sheet, drawn at twice its size and blended down, so that thin lines stay smooth. Used after
+    the livery hooks: the joints, latches and stencils of a part are the same in every paint. P maps metres to 0..1 (u right,
+    v down). With height=True joints are also engraved into `self.h` for a normal map."""
+    K = 2
+
+    def __init__(self, base, P, height=False):
+        self.name = base if isinstance(base, str) else None
+        self.base = Image.open(os.path.join(OUT, base)).convert('RGB') if self.name else base
+        W, H = self.base.size
+        self.W, self.H = W * self.K, H * self.K
+        self.P = lambda *a: (lambda u, v: (u * self.W, v * self.H))(*P(*a))
+        self.ov = Image.new('RGBA', (self.W, self.H), (0, 0, 0, 0))
+        self.d = ImageDraw.Draw(self.ov)
+        self.h = Image.new('L', (self.W, self.H), 128) if height else None
+        self.hd = ImageDraw.Draw(self.h) if height else None
+
+    def line(self, pts, c, w, a=255, deep=0):
+        """Polyline through metre points, `w` pixels of the finished sheet wide; deep: groove (> 0) or ridge (< 0), of 128."""
+        q, w = [self.P(*p) for p in pts], max(1, round(w * self.K))
+        if a:
+            self.d.line(q, fill=(*c, a), width=w, joint='curve')
+        if deep and self.h:
+            self.hd.line(q, fill=128 - deep, width=w + 1, joint='curve')
+
+    def poly(self, pts, fill=None, line=None, w=1, a=255, deep=0):
+        q = [self.P(*p) for p in pts]
+        if fill:
+            self.d.polygon(q, fill=(*fill, a))
+        if line:
+            self.d.line(q + q[:2], fill=(*line, a), width=max(1, round(w * self.K)), joint='curve')
+        if deep and self.h:
+            self.hd.line(q + q[:2], fill=128 - deep, width=max(1, round(w * self.K)) + 1, joint='curve')
+
+    def dots(self, pts, c, r, a=255, deep=0):
+        """Rivets: discs of `r` finished pixels."""
+        r *= self.K
+        for p in pts:
+            x, y = self.P(*p)
+            self.d.ellipse([x - r, y - r, x + r, y + r], fill=(*c, a))
+            if deep and self.h:
+                self.hd.ellipse([x - r, y - r, x + r, y + r], fill=128 - deep)
+
+    def flat(self):
+        """The sheet with the markings blended in, float RGB."""
+        out = np.asarray(self.base, dtype=np.float32).copy()
+        k, n = self.K, 256
+        for y in range(0, out.shape[0], n):
+            a = np.asarray(self.ov.crop((0, y * k, self.W, min(y + n, out.shape[0]) * k)), dtype=np.float32) / 255
+            a[..., :3] *= a[..., 3:]                                # premultiplied, so that empty pixels add no colour
+            a = a.reshape(a.shape[0] // k, k, self.W // k, k, 4).mean(axis=(1, 3))
+            out[y:y + n] = out[y:y + n] * (1 - a[..., 3:]) + a[..., :3] * 255
+        return out
+
+    def save(self, q=90):
+        save_jpg(Image.fromarray(self.flat().clip(0, 255).astype(np.uint8)), self.name, q=q)
+
+    def normal(self, size, strength, soft=0.7):
+        """Normal map of the engraved joints at `size` pixels."""
+        h = np.asarray(self.h.resize(size, Image.BOX), dtype=np.float32) / 128 - 1
+        return normal_from_height(ndimage.gaussian_filter(h, soft), strength)
+
+
+def ring(cx, cy, rx, ry=None, n=28, k=2.0, a0=0.0, a1=2 * math.pi):
+    """Points of a circle, ellipse or (k > 2) rounded rectangle about (cx, cy), metres."""
+    ry = rx if ry is None else ry
+    f = lambda v: math.copysign(abs(v) ** (2 / k), v)
+    return [(cx + rx * f(math.cos(a)), cy + ry * f(math.sin(a))) for a in np.linspace(a0, a1, n, endpoint=False)]
+
+
 # ================================================================================================ fuselage
 PPM = 240                    # side canvas pixels per meter
 S0, S1 = -0.3, 37.9
@@ -406,108 +476,133 @@ def fuselage():
 
 # ================================================================================================ wing / HT
 def wing():
-    """Planform textures: u <- |y| in [0.8, 18]; upper surface v in [0.5, 1] (s 10.8..24 up), lower v in [0, 0.5]."""
-    import importlib
+    """Wing sheet (wing_layout.sheet_u / sheet_v): leading edge in the middle row, upper surface above, lower below."""
+    import wing_layout as WL
     W, H = 4096, 4096
-    U0, U1, VS0, VS1 = 0.8, 18.0, 10.8, 24.0
-    ppm_u = W / (U1 - U0)
-    ppm_v = (H / 2) / (VS1 - VS0)
-
-    def P_up(y, s):
-        return ((y - U0) * ppm_u, (H / 2) - (s - VS0) * ppm_v)       # upper half (rows 0..H/2): v 1 -> 0.5
-
-    def P_lo(y, s):
-        return ((y - U0) * ppm_u, H / 2 + (s - VS0) * ppm_v)          # lower half: v 0.5 -> 0 as s increases
-
-    img = Image.new('RGB', (W, H), GREY_WING)
+    PM = W / (WL.U_Y1 - WL.U_Y0)                                    # pixels per metre along the span (238)
+    UP, LO = True, False
+    PX = lambda y, x, up: (WL.sheet_u(y), 1 - float(WL.sheet_v(x, up)))              # chord fraction of the layout
+    PS = lambda y, s, up: PX(y, float(WL.unwarp(y, s)), up)                          # station (metres)
+    top, low, bare = (186, 190, 194), (198, 201, 203), (188, 190, 193)
+    img = Image.new('RGB', (W, H), top)
     d = ImageDraw.Draw(img)
-    hm = Image.new('L', (W, H), 128)
-    hd = ImageDraw.Draw(hm)
+    d.rectangle([0, H // 2, W, H], fill=low)
     met = Image.new('L', (W, H), 0)
     md = ImageDraw.Draw(met)
-    d.rectangle([0, H / 2, W, H], fill=GREY_LOW)
-    ys = np.linspace(U0, U1, 400)
-    le = LY.wing_le(ys)
-    te = LY.wing_te(ys)
-    c = te - le
-    import wing_layout as WL
-    for P, upper in ((P_up, True), (P_lo, False)):
-        # metallic leading-edge band (slats + fixed LE): 0 .. 0.07c upper, 0 .. 0.05c lower
-        fr = 0.075 if upper else 0.05
-        band = [P(y, s) for y, s in zip(ys, le - 0.02)] + [P(y, s) for y, s in zip(ys[::-1], (le + fr * c)[::-1])]
-        d.polygon(band, fill=(200, 203, 207))
-        md.polygon(band, fill=255)
-        # spars / skin joints
-        for xc in (0.15, 0.62):
-            pts = [P(y, s) for y, s in zip(ys, le + xc * c)]
-            hd.line(pts, fill=80, width=3)
-            d.line(pts, fill=tuple(int(v * 0.93) for v in (GREY_WING if upper else GREY_LOW)), width=2)
-        # rib lines
-        for yr in np.arange(2.2, 16.2, 0.62):
-            l0, t0 = LY.wing_le(yr), float(LY.wing_te(yr))
-            cc = t0 - l0
-            a, b = P(yr, l0 + 0.15 * cc), P(yr, l0 + 0.62 * cc)
-            hd.line([a, b], fill=100, width=2)
-        # moving surface outlines (slats, flaps, spoilers, aileron) — from the same layout as wing.py
-        for (y0, y1) in WL.SLATS:
-            outline_span(d, hd, P, y0, y1, 0.0, WL.XS if upper else 0.075, upper)
-        for (y0, y1) in WL.FLAPS:
-            outline_span(d, hd, P, y0, y1, (0.835 if upper else 0.72), 1.0, upper)
-        if upper:
-            for (y0, y1) in WL.SPOILERS:
-                outline_span(d, hd, P, y0, y1, 0.62, 0.835, upper, fill=tuple(int(v * 0.96) for v in GREY_WING))
-        outline_span(d, hd, P, WL.AILERON[0], WL.AILERON[1], 0.745, 1.0, upper)
-        if not upper:
-            # fuel tank access panels (ovals) along the lower surface, landing light, drain masts
-            for yy in np.arange(2.8, 15.5, 1.05):
-                l0, t0 = LY.wing_le(yy), float(LY.wing_te(yy))
-                sc = l0 + 0.40 * (t0 - l0)
-                x, y = P(yy, sc)
-                rx, ry = 0.18 * ppm_u, 0.11 * ppm_v
-                d.ellipse([x - rx, y - ry, x + rx, y + ry], outline=(150, 154, 160), width=2)
-                hd.ellipse([x - rx, y - ry, x + rx, y + ry], outline=80, width=3)
-    # walkway on the upper inboard wing (black outline) + NO STEP stencils
-    wk = [(2.25, 14.4), (5.2, 15.6), (5.2, 17.2), (2.25, 17.2)]
-    d.line([P_up(y, s) for y, s in wk + wk[:1]], fill=(25, 25, 25), width=5)
-    f = font(FONT_HN, 0.11 * ppm_u, 4)
-    # (no 'NO STEP' lettering: both wings share this planform texture, so text would read mirrored on one side)
-    for yy, ss in ():
-        x, y = P_up(yy, ss)
-        txt = Image.new('L', (int(f.getlength('NO STEP')) + 4, int(0.14 * ppm_u)), 0)
-        ImageDraw.Draw(txt).text((2, 0), 'NO STEP', font=f, fill=255)
-        txt = txt.rotate(90, expand=True)
-        img.paste((60, 60, 60), (int(x), int(y)), txt)
-    arr = np.asarray(img, dtype=np.float32)
-    n1 = noise(H, W, 200, seed=5)
-    arr *= (0.975 + 0.05 * n1[..., None])
-    # exhaust soot on the lower surface / flaps behind the engines (y ~ 5.75)
-    yy = U0 + (np.arange(W) + 0.5) / ppm_u
-    soot_y = np.exp(-((yy - LY.ENG_Y) / 0.9) ** 2)
-    rows = np.arange(H)
-    s_lo = VS0 + (rows - H / 2) / ppm_v
-    soot_s = np.clip((s_lo - 16.5) / 2.0, 0, 1)[:, None] * (rows >= H / 2)[:, None]
-    soot = soot_y[None, :] * soot_s * 0.16
-    arr = arr * (1 - soot[..., None]) + np.array([40, 38, 36]) * soot[..., None]
-    save_jpg(Image.fromarray(arr.clip(0, 255).astype(np.uint8)), 'wing_color.jpg', q=88)
-    metal = np.asarray(met, dtype=np.float32) / 255
-    rough = 0.42 + 0.12 * n1 - 0.22 * metal + 0.2 * soot
-    orm = np.stack([np.ones_like(rough), rough, metal * 0.95], -1)
-    save_png(Image.fromarray((orm * 255).clip(0, 255).astype(np.uint8)).resize((2048, 2048), Image.LANCZOS), 'wing_orm.png')
-    hh = (np.asarray(hm, dtype=np.float32) - 128) / 128.0
-    save_png(normal_from_height(ndimage.gaussian_filter(hh, 0.8), 2.5).resize((2048, 2048), Image.LANCZOS), 'wing_normal.png')
+    r0, r1 = PX(9, 0.052, UP)[1] * H, PX(9, 0.045, LO)[1] * H
+    for q, c in ((d, bare), (md, 255)):                             # bare metal leading edge
+        q.rectangle([0, r0, W, r1], fill=c)
+    base = np.asarray(img, dtype=np.float32)
+    # weathering: soft patches, and streaks along the chord
+    big = noise(H // 8, W // 8, 26, seed=5)
+    streak = np.asarray(Image.fromarray((noise(H // 64, W // 2, 7, seed=11, octaves=2) * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC), dtype=np.float32) / 255
+    big = np.asarray(Image.fromarray((big * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC), dtype=np.float32) / 255
+    base *= (0.965 + 0.05 * big + 0.03 * (streak - 0.5))[..., None]
+    o = Overlay(Image.fromarray(base.clip(0, 255).astype(np.uint8)), lambda f, y, v, up: f(y, v, up), height=True)
+    seam, soft, black = (92, 96, 102), (128, 132, 138), (34, 36, 39)
+    cols = lambda y, a, b, up, n=24: [(PX, y, x, up) for x in np.linspace(a, b, n)]
+    row = lambda x, a, b, up: [(PX, a, x, up), (PX, b, x, up)]
 
+    def chord(y):
+        return float(LY.wing_te(y)) - LY.wing_le(y)
 
-def outline_span(d, hd, P, y0, y1, x0, x1, upper, fill=None):
-    ys = np.linspace(y0, y1, 30)
-    le, te = LY.wing_le(ys), LY.wing_te(ys)
-    c = te - le
-    a = [P(y, s) for y, s in zip(ys, le + x0 * c)]
-    b = [P(y, s) for y, s in zip(ys, le + x1 * c)]
-    poly = a + b[::-1]
-    if fill is not None:
-        d.polygon(poly, fill=fill)
-    d.line(poly + poly[:1], fill=(120, 124, 130), width=3)
-    hd.line(poly + poly[:1], fill=50, width=4)
+    def rivets(x, a, b, up, step=0.045):
+        o.dots([(PX, y, x, up) for y in np.arange(a, b, step)], soft, 0.9, 70, deep=10)
+
+    def shape(y, s, ry, rs, up, k=2.0, **kw):
+        o.poly([(PS, py, ps, up) for py, ps in ring(y, s, ry, rs, n=36, k=k)], **kw)
+    for up in (UP, LO):
+        for x in (0.165, 0.60):                                     # front and rear spar
+            o.line(row(x, 1.9, 16.2, up), seam, 1.4, 150, deep=60)
+            for dx in (-0.006, 0.006):
+                rivets(x + dx, 2.0, 16.2, up)
+        for y in (4.70, 8.95, 13.1):                                # skin splices
+            o.line(cols(y, 0.165, 0.60, up), seam, 1.6, 150, deep=60)
+        for k, y in enumerate(np.arange(2.25, 16.2, 0.60)):         # ribs
+            n = int(chord(y) * 0.435 / 0.06)
+            o.dots([(PX, y, x, up) for x in np.linspace(0.17, 0.595, n)], soft, 0.8, 55, deep=8)
+        for a, b in WL.SLATS:
+            for y in (a, b):
+                o.line(cols(y, 0.0, WL.XS if up else 0.075, up), black, 2.2, 190, deep=70)
+            o.line(row(WL.XS if up else 0.075, a, b, up), black, 2.2, 200, deep=70)
+            for y in (a + 0.22 * (b - a), a + 0.78 * (b - a)):      # track doors
+                o.poly([(PX, y + q, x, up) for q, x in ((-0.05, 0.05), (0.05, 0.05), (0.05, 0.118), (-0.05, 0.118))] if up else
+                       [(PX, y + q, x, up) for q, x in ((-0.07, 0.078), (0.07, 0.078), (0.07, 0.112), (-0.07, 0.112))], None, seam, 1.4, 130, deep=40)
+        a, b = WL.AILERON
+        for y in (a, b):
+            o.line(cols(y, WL.X_AIL, 1.0, up), black, 2.4, 200, deep=70)
+        o.line(row(WL.X_AIL, a, b, up), black, 2.4, 200, deep=70)
+        rivets(WL.X_AIL + 0.03, a, b, up, 0.05)
+        for a, b in WL.FLAPS:
+            for y in (a, b):
+                o.line(cols(y, WL.X_SHROUD if up else WL.X_FL_LOW, 1.0, up), black, 2.6, 200, deep=70)
+            for x in (0.90, 0.968):
+                rivets(x, a, b, up, 0.05)
+            for y in np.arange(a + 0.7, b - 0.3, 0.8):
+                o.dots([(PX, y, x, up) for x in np.linspace(0.87, 0.965, 9)], soft, 0.8, 55, deep=8)
+    # ---- upper surface
+    for a, b in WL.SPOILERS:
+        o.poly([(PX, a, WL.X_SP0, UP), (PX, b, WL.X_SP0, UP), (PX, b, WL.X_SP1, UP), (PX, a, WL.X_SP1, UP)], (176, 180, 185), black, 2.4, 235, deep=70)
+        for x in (WL.X_SP0 + 0.012, WL.X_SP1 - 0.010):
+            rivets(x, a + 0.05, b - 0.03, UP, 0.05)
+    o.line(row(WL.X_SHROUD, 2.0, 12.4, UP), black, 2.6, 200, deep=60)
+    # black limits of the walkway along both spars
+    for x in (0.178, 0.588):
+        o.line(row(x, 2.1, 12.55, UP), black, 16.0, 235)
+    o.line(cols(12.55, 0.178, 0.588, UP), black, 9.0, 235)
+    for a, b in WL.FLAPS:                                           # print of the shroud seal on the flap
+        o.line(row(0.882, a + 0.03, b - 0.03, UP), (104, 104, 104), 9, 105)
+    shape(12.95, LY.wing_le(12.95) + 0.36 * chord(12.95), 0.075, 0.075, UP, fill=(150, 154, 159), line=seam, w=1.6, deep=50)
+    for y in np.arange(2.7, 15.8, 1.45):
+        shape(y, LY.wing_le(y) + 0.142 * chord(y), 0.09, 0.045, UP, k=6, line=seam, w=1.3, a=150, deep=40)
+    # ---- lower surface: tank covers with their screws, fuel drains, vent
+    for x0, off in ((0.285, 0.0), (0.455, 0.30)):
+        for y in np.arange(2.55 + off, 15.3, 0.60 if x0 < 0.4 else 1.20):
+            if chord(y) * 0.13 < 0.22 and x0 > 0.4:
+                continue
+            s = LY.wing_le(y) + x0 * chord(y)
+            ry, rs = 0.205, min(0.115, chord(y) * 0.055)
+            shape(y, s, ry, rs, LO, k=2.6, line=seam, w=1.8, a=175, deep=60)
+            o.dots([(PS, py, ps, LO) for py, ps in ring(y, s, ry * 0.88, rs * 0.84, n=22, k=2.6)], soft, 0.9, 120, deep=30)
+    for y, x in ((3.4, 0.37), (6.9, 0.37), (9.6, 0.38), (13.4, 0.38)):
+        s = LY.wing_le(y) + x * chord(y)
+        shape(y, s, 0.030, 0.030, LO, fill=(70, 72, 76), line=black, w=1.4, deep=60)
+        for k in range(7):
+            o.line([(PS, y + 0.012 * (k - 3), s + 0.03, LO), (PS, y + 0.02 * (k - 3), s + 0.45 + 0.09 * ((k * 5) % 7), LO)], (112, 98, 78), 4, 26)
+    y, s = 14.35, LY.wing_le(14.35) + 0.36 * chord(14.35)           # NACA tank vent
+    o.poly([(PS, y, s - 0.16, LO), (PS, y + 0.02, s - 0.04, LO), (PS, y + 0.055, s + 0.10, LO), (PS, y - 0.055, s + 0.10, LO), (PS, y - 0.02, s - 0.04, LO)], (40, 42, 45), seam, 1.4, deep=60)
+    o.line(row(WL.X_FL_LOW, 2.0, 12.4, LO), black, 2.6, 210, deep=60)
+    # ---- flap-track fairings and plain colours in the strip inside the fuselage
+    u0, u1, v0, v1 = WL.FTF_UV
+    F = lambda j, t, _: (u0 + (u1 - u0) * j, 1 - (v0 + (v1 - v0) * t))
+    o.poly([(F, -0.06, -0.06, 0), (F, 1.06, -0.06, 0), (F, 1.06, 1.06, 0), (F, -0.06, 1.06, 0)], (199, 201, 203))
+    for t in (0.16, 0.30, 0.70, 0.84):
+        o.line([(F, 0, t, 0), (F, 1, t, 0)], seam, 2.0, 170, deep=60)
+    for t in np.linspace(0.03, 0.97, 60):
+        o.dots([(F, j, t, 0) for j in (0.27, 0.73)], soft, 0.9, 110)
+    for j in (0.38, 0.62):
+        o.poly([(F, j - 0.05, 0.42, 0), (F, j + 0.05, 0.42, 0), (F, j + 0.05, 0.54, 0), (F, j - 0.05, 0.54, 0)], None, seam, 1.6, 170, deep=50)
+    for k in range(12):
+        o.line([(F, 0.40 + 0.018 * k, 0.45 + 0.02 * ((k * 5) % 7), 0), (F, 0.40 + 0.018 * k, 0.9, 0)], (92, 84, 72), 5, 34)
+    sw = dict(metal=(178, 180, 183), primer=(92, 96, 90), grey=(204, 206, 207), dark=(50, 52, 55), black=(17, 17, 18), edge=(122, 125, 130))
+    for n, (u, v) in WL.SWATCH.items():
+        x0, x1, y0, y1 = 0, 0.0585 * W, (1 - v - 0.028) * H, (1 - v + 0.028) * H
+        o.d.rectangle([x0 * 2, y0 * 2, x1 * 2, y1 * 2], fill=(*sw[n], 255))
+        md.rectangle([x0, y0, x1, y1], fill=255 if n == 'metal' else 0)
+    arr = o.flat()
+    # exhaust soot under the wing and flaps behind the engines (y ~ 5.75), grime towards the trailing edge
+    yy = WL.U_Y0 + (np.arange(W) + 0.5) / PM
+    rows = (np.arange(H) + 0.5) / H
+    aft = np.clip((rows - 0.80) / 0.2, 0, 1) * (rows > 0.5)
+    soot = (np.exp(-((yy - LY.ENG_Y) / 0.8) ** 2)[None, :] * aft[:, None] * 0.20 + 0.05 * aft[:, None] * streak) * (yy > 1.9)[None, :]
+    arr = arr * (1 - soot[..., None]) + np.array([46, 42, 38]) * soot[..., None]
+    save_jpg(Image.fromarray(arr.clip(0, 255).astype(np.uint8)), 'wing_color.jpg', q=90)
+    size = (256, 256)                                               # slow changes only: a larger sheet is noise to the encoder
+    metal = np.asarray(met.resize(size, Image.BOX), dtype=np.float32) / 255
+    rough = 0.40 + 0.05 * np.asarray(Image.fromarray(big).resize(size, Image.BOX)) - 0.06 * metal
+    orm = np.stack([np.ones_like(rough), rough, metal * 0.85], -1)
+    save_png(Image.fromarray((orm * 255).clip(0, 255).astype(np.uint8)), 'wing_orm.png')
+    save_png(o.normal((2048, 2048), 1.6), 'wing_normal.png')
 
 
 def htail():
@@ -661,54 +756,6 @@ def nacelle():
     save_jpg(Image.fromarray(arr.clip(0, 255).astype(np.uint8)), 'nacelle_color.jpg', q=90)
 
 
-class Overlay:
-    """Fine markings over a finished sheet, drawn at twice its size and blended down, so that thin lines stay smooth. Used after
-    the livery hooks: the joints, latches and stencils of a part are the same in every paint. P maps metres to 0..1."""
-    K = 2
-
-    def __init__(self, name, P):
-        self.name = name
-        self.base = Image.open(os.path.join(OUT, name)).convert('RGB')
-        W, H = self.base.size
-        self.W, self.H = W * self.K, H * self.K
-        self.P = lambda *a: (lambda u, v: (u * self.W, v * self.H))(*P(*a))
-        self.ov = Image.new('RGBA', (self.W, self.H), (0, 0, 0, 0))
-        self.d = ImageDraw.Draw(self.ov)
-
-    def line(self, pts, c, w, a=255):
-        """Polyline through metre points, `w` pixels of the finished sheet wide."""
-        self.d.line([self.P(*p) for p in pts], fill=(*c, a), width=max(1, round(w * self.K)), joint='curve')
-
-    def poly(self, pts, fill=None, line=None, w=1, a=255):
-        q = [self.P(*p) for p in pts]
-        if fill:
-            self.d.polygon(q, fill=(*fill, a))
-        if line:
-            self.d.line(q + q[:2], fill=(*line, a), width=max(1, round(w * self.K)), joint='curve')
-
-    def dots(self, pts, c, r, a=255):
-        """Rivets: discs of `r` finished pixels."""
-        r *= self.K
-        for p in pts:
-            x, y = self.P(*p)
-            self.d.ellipse([x - r, y - r, x + r, y + r], fill=(*c, a))
-
-    def save(self, q=90):
-        a = np.asarray(self.ov, dtype=np.float32) / 255
-        a[..., :3] *= a[..., 3:]                                    # premultiplied, so that empty pixels add no colour
-        k = self.K
-        a = a.reshape(self.H // k, k, self.W // k, k, 4).mean(axis=(1, 3))
-        out = np.asarray(self.base, dtype=np.float32) * (1 - a[..., 3:]) + a[..., :3] * 255
-        save_jpg(Image.fromarray(out.clip(0, 255).astype(np.uint8)), self.name, q=q)
-
-
-def ring(cx, cy, rx, ry=None, n=28, k=2.0, a0=0.0, a1=2 * math.pi):
-    """Points of a circle, ellipse or (k > 2) rounded rectangle about (cx, cy), metres."""
-    ry = rx if ry is None else ry
-    f = lambda v: math.copysign(abs(v) ** (2 / k), v)
-    return [(cx + rx * f(math.cos(a)), cy + ry * f(math.sin(a))) for a in np.linspace(a0, a1, n, endpoint=False)]
-
-
 def nacelle_detail():
     """What every LEAP-1A cowl carries whatever its paint: lip rivets, joints, latches, access doors, hoist points, stencils.
     Coordinates: x aft of the top lip, c = metres around the cowl from the top, + to the right (radius about 1.26)."""
@@ -809,9 +856,13 @@ def tire():
     W, H = 512, 256
     img = Image.new('RGB', (W, H), (18, 18, 19))
     d = ImageDraw.Draw(img)
-    # u across the tyre section (0..1 sidewall-tread-sidewall), v around
-    for uc in (0.40, 0.47, 0.53, 0.60):
-        d.line([(uc * W, 0), (uc * W, H)], fill=(8, 8, 8), width=6)
+    # u across the tyre section (0..1 sidewall-tread-sidewall), v around: worn grey tread, black sidewalls, raised lettering
+    d.rectangle([0.33 * W, 0, 0.67 * W, H], fill=(44, 43, 43))
+    for u in (0.15, 0.85):
+        for a, n in ((0.04, 9), (0.40, 6), (0.62, 8)):
+            for k in range(n):
+                y = (a + 0.022 * k) * H
+                d.rectangle([u * W - 8, y, u * W + 8, y + 3], fill=(33, 33, 34))
     arr = np.asarray(img, dtype=np.float32)
     arr += 10 * noise(H, W, 20, seed=3)[..., None]
     save_jpg(Image.fromarray(arr.clip(0, 255).astype(np.uint8)), 'tire_color.jpg', q=88)

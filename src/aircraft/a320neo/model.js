@@ -38,7 +38,8 @@ const AIL_UP = 25 * D, AIL_DN = 25 * D, ELEV_UP = 30 * D, ELEV_DN = 17 * D, RUD 
 const SPOILER_MAX = 50 * D, SPEEDBRAKE_MAX = 40 * D, ROLL_SPOILER = 35 * D;
 const FLAP_MAX = 40 * D, SLAT_MAX = 27 * D;
 // Fowler travel aft / down (m) at full flaps: the nose stays under the edge of the wing, a slot without a view to the ground
-const FLAP_TRAVEL = { 1: [0.56, 0.12], 2: [0.36, 0.08] };
+const FLAP_TRAVEL = { 1: [0.40, 0.10], 2: [0.36, 0.08] };
+const FTF_FOLLOW = 0.62;   // the aft part of a flap-track fairing swings down with the flap, by less than the flap itself
 const MLG_RETRACT = 83 * D, NLG_RETRACT = 95 * D, MAIN_DOOR_OPEN = 84 * D, NOSE_DOOR_OPEN = 82 * D;
 const MLG_STROKE = 0.45, NLG_STROKE = 0.35, C_STATIC = 0.35;   // fixedwing.js: 0.35 = static load
 const REV_TRAVEL = 0.48;
@@ -141,6 +142,8 @@ export function createRig(gltfScene) {
   const rudder = hinge('ctl_rudder', Y);
   const flaps = [];
   for (const s of ['L', 'R']) for (const i of [1, 2]) { const h = hinge(`ctl_flap_${s}_${i}`, X); if (h) { h.idx = i; flaps.push(h); } }
+  const fairings = [];
+  for (const s of ['L', 'R']) for (const i of [1, 2, 3]) { const h = hinge(`ftf_${s}_${i}`, X); if (h) fairings.push(h); }
   const slats = [];
   for (const s of ['L', 'R']) for (let i = 1; i <= 5; i++) { const h = hinge(`ctl_slat_${s}_${i}`, X); if (h) slats.push(h); }
   const spoilers = [];
@@ -221,6 +224,31 @@ export function createRig(gltfScene) {
       c.up.quaternion.premultiply(tmpQ.setFromUnitVectors(tmpV2.set(ux, uy, 0), B.sub(c.A).normalize()));
     }
   }
+
+  // torque links: two arms between the leg (nose: the steering collar) and the piston, closed and opened by the stroke. The
+  // triangle is solved in the leg's own y/z plane from the piston's offset along the strut.
+  function torqueLinks(name, piston, frame) {
+    const up = N(`${name}_tl_up`), lo = N(`${name}_tl_lo`), end = N(`${name}_tl_end`); if (!up || !lo || !end || !piston) return null;
+    const by = piston.p0.y + end.position.y - (frame?.p0.y || 0) - up.position.y, bz = piston.p0.z + end.position.z - (frame?.p0.z || 0) - up.position.z;
+    const ky = lo.position.y, kz = lo.position.z;
+    return { up, lo, by, bz, L1: Math.hypot(ky, kz), L2: Math.hypot(by - ky, bz - kz), bend: Math.sign(by * kz - bz * ky),
+      a1: Math.atan2(kz, ky), a2: Math.atan2(bz - kz, by - ky) };
+  }
+  function solveTorqueLinks(c, dy, dz) {
+    const y = c.by + dy, z = c.bz + dz, d = Math.min(Math.hypot(y, z), c.L1 + c.L2 - 1e-6);
+    const at = Math.atan2(z, y), a = at + c.bend * Math.acos((c.L1 * c.L1 + d * d - c.L2 * c.L2) / (2 * c.L1 * d));
+    const b = Math.atan2(z - c.L1 * Math.sin(a), y - c.L1 * Math.cos(a));
+    c.up.quaternion.setFromAxisAngle(X, a - c.a1);
+    c.lo.quaternion.setFromAxisAngle(X, b - c.a2 - (a - c.a1));
+  }
+  const noseSteer = hinge('gear_nose_steer', noseAxis);
+  const links = { L: torqueLinks('gear_main_L', gear.pistL), R: torqueLinks('gear_main_R', gear.pistR), N: torqueLinks('gear_nose', gear.pistN, noseSteer) };
+  // lock stays: from the leg to the knee of the side stay while the gear is down; they swing in along the leg first of all
+  const locks = ['L', 'R'].map((s, i) => {
+    const h = hinge(`gear_main_${s}_lock`, Z), c = stays[i]; if (!h || !c) return null;
+    const p = rootPos(h.o, new THREE.Vector3());
+    return { h, a: Math.atan2(c.K0.x - p.x, p.y - c.K0.y) };
+  }).filter(Boolean);
 
   // wheels
   const wheels = [];
@@ -411,6 +439,7 @@ export function createRig(gltfScene) {
       const [aft, down] = FLAP_TRAVEL[h.idx];
       setHinge(h, rot * FLAP_MAX, 0, -down * tr, aft * tr);
     }
+    for (const h of fairings) setHinge(h, -rot * FLAP_MAX * (1 - FTF_FOLLOW));
     const sl = st.slats;
     for (const h of slats) setHinge(h, -sl * SLAT_MAX, 0, -0.10 * sl, -0.26 * sl);
     // --- spoilers: ground spoilers / speedbrake (all panels) + roll spoilers 2-5 on the down-going wing
@@ -444,6 +473,7 @@ export function createRig(gltfScene) {
       st.chainLeg = legT;
       for (const c of stays) solveChain(c);
       if (brace) solveChain(brace);
+      for (const l of locks) setHinge(l.h, -l.a * smooth(0, .12, 1 - legT));
     }
     // --- struts (compression per contact: nose, main L, main R) + nose-wheel steering
     const comp = v.gearCompression || [];
@@ -458,11 +488,16 @@ export function createRig(gltfScene) {
       const tuck = 0.68 * smooth(0.20, 0.76, 1 - legT);
       const off = (C_STATIC - cn - tuck) * NLG_STROKE;
       setHinge(gear.pistN, st.steer, noseAxis.x * off, noseAxis.y * off, noseAxis.z * off);
+      setHinge(noseSteer, st.steer);
+      if (links.N) solveTorqueLinks(links.N, noseAxis.y * off, noseAxis.z * off);
     }
     // The main struts shorten too, so the stowed wheels lie between the door hinge and the wing root.
     const tuckM = 0.46 * smooth(0.10, 0.70, 1 - legT);
-    setHinge(gear.pistL, 0, 0, -(C_STATIC - cl - tuckM) * MLG_STROKE, 0);
-    setHinge(gear.pistR, 0, 0, -(C_STATIC - cr - tuckM) * MLG_STROKE, 0);
+    const offL = -(C_STATIC - cl - tuckM) * MLG_STROKE, offR = -(C_STATIC - cr - tuckM) * MLG_STROKE;
+    setHinge(gear.pistL, 0, 0, offL, 0);
+    setHinge(gear.pistR, 0, 0, offR, 0);
+    if (links.L) solveTorqueLinks(links.L, offL, 0);
+    if (links.R) solveTorqueLinks(links.R, offR, 0);
     // --- wheels
     const ws = down ? (v.wheelSpeed || 0) : 0;
     for (const w of wheels) {
@@ -542,7 +577,7 @@ export function createRig(gltfScene) {
   // every mesh casting (A/B). Built by the host once it has set the meshes' shadow flags (src/app/main.js setupShadows →
   // rig.shadowProxies(); once, none while shadows are off). The detailed cockpit (attachCockpit) is not under gltfScene.
   const movingParts = () => new Set([...hinges.map(h => h.o),
-    ...[...stays, brace].filter(Boolean).flatMap(c => [c.up, c.lo]),
+    ...[...stays, brace, links.L, links.R, links.N].filter(Boolean).flatMap(c => [c.up, c.lo]),
     ...wheels.map(w => w.o), ...engines.flatMap(e => [e.fan, e.rev])].filter(Boolean));
   cacheRigidParts(gltfScene, movingParts());
   let shadowProxies = null;

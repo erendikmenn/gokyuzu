@@ -120,11 +120,12 @@ def grid_mesh(name, P, closed=True, uv=None, col=None, mat=None, cap0=False, cap
             faces.append(f)
             luv.extend(fu)
     caps = []
+    # (each cap runs against the ring edge of the faces beside it, so that all face the same way)
     if cap0 and closed:
-        f = tuple(range(M))[::-1] if not flip else tuple(range(M))
+        f = tuple(range(M)) if not flip else tuple(range(M))[::-1]
         caps.append((f, P[0]))
     if cap1 and closed:
-        f = tuple((N - 1) * M + j for j in range(M))
+        f = tuple((N - 1) * M + j for j in range(M))[::-1]
         f = f if not flip else f[::-1]
         caps.append((f, P[-1]))
     for f, ring in caps:
@@ -174,6 +175,20 @@ def orient_outward(obj, P):
         flip_normals(obj)
 
 
+def orient_outward_simple(obj):
+    """Small closed solids: normals away from the middle (sum over the faces of normal x area x distance = volume > 0)."""
+    me = obj.data
+    me.update()
+    n = len(me.polygons)
+    nrm, cen, area = np.zeros(n * 3), np.zeros(n * 3), np.zeros(n)
+    me.polygons.foreach_get('normal', nrm)
+    me.polygons.foreach_get('center', cen)
+    me.polygons.foreach_get('area', area)
+    cen = cen.reshape(-1, 3)
+    if (np.einsum('ij,ij->i', nrm.reshape(-1, 3), cen - cen.mean(0)) * area).sum() < 0:
+        flip_normals(obj)
+
+
 def flip_normals(obj):
     import bmesh
     bm = bmesh.new()
@@ -189,8 +204,9 @@ def flip_normals(obj):
 # One 'Color' attribute per face corner carries the paint of the small parts (struts, hoses, blades, liners) and their baked
 # occlusion (ao.py): no texture and no further material. The far stand-in (DETAIL < 0.6) keeps the plain material colours.
 
-def tint(obj, rgb):
-    """Paint a mesh: one linear colour, or an array with one colour per face."""
+def tint(obj, rgb, sky=False):
+    """Paint a mesh: one linear colour, or an array with one colour per face. sky: never occluded by ao.py (alpha 0 marks it), for
+    outer skins of parts that lie flush in the airframe in another pose than the one the occlusion is baked in."""
     if obj is None or DETAIL < 0.6:
         return obj
     me = obj.data
@@ -203,6 +219,7 @@ def tint(obj, rgb):
         n = np.zeros(len(me.polygons), dtype=np.int32)
         me.polygons.foreach_get('loop_total', n)
         c[:, :3] = np.repeat(rgb, n, axis=0)
+    c[:, 3] = 0.0 if sky else 1.0
     a.data.foreach_set('color', c.ravel())
     me.color_attributes.active_color = a
     return obj

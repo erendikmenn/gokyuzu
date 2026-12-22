@@ -253,7 +253,7 @@ def pylon(side, col, mats):
     y = LY.ENG_Y * side
     fr = WG.wing_frame(LY.ENG_Y)
     s_lip, ze = LY.ENG_S_LIP, LY.ENG_Z
-    s = np.linspace(s_lip + 0.86, 18.45, 400)
+    s = np.linspace(s_lip + 0.86, 17.80, 400)          # ends in front of the flap
     x = s - s_lip
     prof = OUTER + SLEEVE_OUT[1:]
     cowl = ze + np.interp(x, [p[0] for p in prof], [p[1] for p in prof]) * ELLIPSE[1]
