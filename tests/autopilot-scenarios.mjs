@@ -79,7 +79,7 @@ const settled = (list, key, target, tol) => {      // first time after which the
  * One CASES entry: engaged in HDG at the start condition, the altitude selected at 5 s (sim command apTargets) and the
  * speed with the throttle lever, as the pilot does. nav: the same targets as a route leg instead.
  */
-export async function flyCase(id, name, { nav = false, seconds } = {}) {
+export async function flyCase(id, name, { nav = false, seconds, weather = null } = {}) {
   const spec = await specOf(id), c = CASES[name], k = spec.category === 'fighter' ? 0 : 1;
   const [from, to] = [c.ft[0] * FT, c.ft[1] * FT], [kt0, kt1] = c.kt[k], T = seconds ?? c.seconds[k], manual = !!c.lever;
   const f = createFixedWingModel(spec, {}), route = nav || manual ? createRoute() : null;
@@ -90,6 +90,7 @@ export async function flyCase(id, name, { nav = false, seconds } = {}) {
   f.pendingThrottle = null;
   const input = neutral(lever), rec = recorder(f, spec), log = [];
   let point;
+  if (weather) f.setWeather(weather);
   if (route) {
     f.setRoute(route); route.setPosition(0, 0, 0);
     point = route.add(0, -400000, { alt: from }); route.setSpeed(point.id, { ias: kt0 * KT });
@@ -172,7 +173,7 @@ export async function flySequence(id) {
  * A route approach ("Bu piste yaklaş") to KSFO 28R entered `nm` before the threshold, `high` m above the glide path and
  * `fast` kt above the leg's procedure speed. Airliners: to the stop; fighters: the hand-over at touchdown, then hands off.
  */
-export async function flyApproach(id, { high = 600, fast = 60, nm = 12, assist = false, manual = 0 } = {}) {
+export async function flyApproach(id, { high = 600, fast = 60, nm = 12, assist = false, manual = 0, weather = null } = {}) {
   const spec = await specOf(id), fighter = spec.category === 'fighter';
   const rw = findRunwayEnd(world.runways, 'KSFO 28R'), end = runwayEnds(world.runways).find((e) => e.name === 'KSFO 28R');
   const f = createFixedWingModel(spec, {}), route = createRoute();
@@ -180,6 +181,7 @@ export async function flyApproach(id, { high = 600, fast = 60, nm = 12, assist =
   at.altitude = rw.elevation + (d + 300) * rw.gsTan + high;
   resetAtIas(f, at, (fighter ? 200 : 180) + fast, { verticalSpeed: 0 });
   if (assist) f.setAssist(true);
+  if (weather) f.setWeather(weather);
   f.setRoute(route);
   route.setPosition(at.x, at.z, at.heading);
   route.setApproach(rw, spec.category, { groundAt: () => ELEV });
