@@ -183,8 +183,7 @@ for the three simplified phone meshes. Repeat that step after forcing desktop te
 published). Dev preview without the game: `$P tools/geo/landmarks_ist_devctx.py` then
 `assets/ist/landmarks/_dev/preview.html?id=<id>&dist=&az=&el=[&night=1&hitmarkers=1]`.
 
-**A group, unique silhouettes (preview behind `?lm=a`, group mechanism above; the files ship with `assets/` /
-`data/ist/` but nothing loads them without the flag)** — `blender/landmarks_ist/silhouettes_a.py` (frames /
+**A group, unique silhouettes (live since 2026-12-22, listed in `index.json`)** — `blender/landmarks_ist/silhouettes_a.py` (frames /
 footprints / ground: `tools/geo/landmarks_ist_sil_a.py` → `blender/landmarks_ist/layout_sil_a.json`; OSM from the
 Geofabrik extract via `landmarks_ist_pbf.py` boxes `sa_*`, ground from the game's own terrain height tiles
 `tools/geo/terrain_hz_sampler.py` when the Copernicus cache is absent). "tahmin" = estimated from storeys / footprint.
