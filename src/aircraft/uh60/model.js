@@ -36,7 +36,7 @@ const TAIL = { R: 1.675, root: 0.3, chord: 0.246, tipStart: 99, sweep: 0, tipTap
 const EXPOSURE = 1 / 60;
 const DEG = Math.PI / 180;
 const EXTERIOR_FILL = 0.2; // share of the interior fill light in the exterior views
-const EXTERIOR_GLASS = { color: 0x0a0e10, opacity: 0.6, env: 1.6 };
+const EXTERIOR_GLASS = { color: 0x0a0e10, opacity: 0.66, env: 2.8 };
 // travel of the cockpit controls from their modelled rest position (cyclic and pedals centred, collective down)
 const CONTROL_TRAVEL = { cyclicLat: 10 * DEG, cyclicLon: 11 * DEG, collective: 17 * DEG, pedal: 11 * DEG };
 // landing gear: the legs swing about their hinges (lever = hinge to axle), modelled at the static height. The flight model
@@ -236,9 +236,14 @@ export function createRig(gltfScene) {
   const interiorLite = find('interior_lite');
   const crew = find('pilot');      // the two seated figures
   let interior = find('interior'); // legacy single-GLB build; the detailed one arrives with attachCockpit
+  let cockpitRoot = null;          // the attached cockpit file: 'interior' and the batch of its moving parts
   let cockpitReady = !!interior;
   const blades = [1, 2, 3, 4].map((i) => find(`blade_${i}`)).filter(Boolean);
   const tailBlades = [1, 2, 3, 4].map((i) => find(`tail_blade_${i}`)).filter(Boolean);
+  // the full model keeps the blade roots (spindle, damper, hoses: their own meshes) turning with the hub at any speed; only the
+  // blade itself gives way to the blurred disc. The LOD hides the whole blade
+  const bladeSkins = crew ? blades.map((b) => b.children.filter((c) => c.isMesh && c.material && c.material.name === 'blade')) : [];
+  const roots = bladeSkins.length > 0 && bladeSkins.every((l) => l.length);
   const bladeBase = blades.map((b) => b.quaternion.clone());
   const tailBase = tailBlades.map((b) => b.quaternion.clone());
   const blurMainBase = blurMain ? blurMain.quaternion.clone() : null;
@@ -514,8 +519,8 @@ export function createRig(gltfScene) {
       const showBlades = delta < BLADE_SWITCH; // slow rotor: real blade meshes; fast: motion-blurred disc
       for (let i = 0; i < blades.length; i++) {
         const b = blades[i];
-        b.visible = showBlades;
-        if (!showBlades) continue;
+        if (roots) for (const m of bladeSkins[i]) m.visible = showBlades;
+        else { b.visible = showBlades; if (!showBlades) continue; }
         const az = psi + (i * Math.PI) / 2;
         // first-harmonic flapping: disc tilts toward the cyclic
         const beta = cone + pitchTilt * Math.sin(az) - rollTilt * Math.cos(az);
@@ -624,6 +629,7 @@ export function createRig(gltfScene) {
     if (crew) crew.visible = !cp;
     const detailed = interior && interior !== interiorLite;
     if (detailed) interior.visible = cp || !interiorLite;
+    if (cockpitRoot) cockpitRoot.visible = interior.visible;
     if (interiorLite) interiorLite.visible = !(cp && detailed);
   }
 
@@ -638,6 +644,7 @@ export function createRig(gltfScene) {
     if (!cockpitScene) return;
     object.add(cockpitScene);
     cockpitScene.updateMatrixWorld(true);
+    cockpitRoot = cockpitScene;
     interior = cockpitScene.getObjectByName('interior') || cockpitScene;
     cockpitScene.traverse((o) => { if (o.isMesh && o.name.startsWith('screen_')) screens[o.name] = o; });
     addInteriorMats(cockpitScene);

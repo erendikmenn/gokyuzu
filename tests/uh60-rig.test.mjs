@@ -55,6 +55,13 @@ check('the crew doors open outward while the helicopter stands', at('door_pilot'
 run(3, { canopy: 1, onGround: false, airspeed: 20 });
 check('they are shut in flight, whatever the cabin doors do', near(N.door_pilot.rotation.y, 0) && near(N.door_copilot.rotation.y, 0));
 
+// ---- the detailed cockpit shows in the crew's view only, with everything the rig adds to its file (the batched crew and controls)
+const lite = new THREE.Group(); lite.name = 'interior_lite'; const scene2 = new THREE.Group(); scene2.add(lite);
+const rig2 = createRig(scene2), file = new THREE.Group(), inside = new THREE.Group(); inside.name = 'interior'; file.add(inside); file.add(new THREE.Mesh());
+rig2.attachCockpit(file);
+check('outside, the cockpit file is hidden as a whole and its stand-in shows', !file.visible && lite.visible);
+rig2.setView('cockpit'); check("in the crew's view it is the other way round", file.visible && inside.visible && !lite.visible);
+
 // ---- searchlight
 const down = () => { const d = new THREE.Vector3(0, 0, -1).applyQuaternion(N.light_landing.quaternion); return Math.asin(-d.y) * 180 / Math.PI; };
 run(6, { onGround: false, airspeed: 70, lights: { landing: true } }); const fast = down();
