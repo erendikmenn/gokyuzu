@@ -662,7 +662,7 @@ function a320Ewd(env) {
       text(g, String(Math.round(state.ff[i] / 20) * 20), e.x + 70, 626, AC.green, 'right', font(40));
     }
     // thrust limit
-    const mode = S.onGround || (S.throttle > 0.95 && S.agl < 1500) ? 'TOGA' : S.throttle > 0.9 ? 'MCT' : 'CL';
+    const mode = S.onGround || S.throttle > 0.95 ? 'TOGA' : S.throttle > 0.9 ? 'MCT' : 'CL';
     const lim = mode === 'TOGA' ? 101.0 : mode === 'MCT' ? 95.1 : 89.4 - Math.min(4, S.alt / 10000);
     text(g, mode, 700, 70, AC.cyan, 'left', font(38));
     text(g, lim.toFixed(1), 930, 70, AC.green, 'right', font(42));
@@ -946,10 +946,44 @@ function a320Isis(env) {
   };
 }
 
+// ---------------------------------------------------------------- FCU window, QNH windows and button lamps on one page
+// Layout (blender/aircraft/a320neo/cockpit_layout.py 'live'): the upper half is the FCU window; below it the QNH window (left quarter)
+// and the green bars of AP1, AP2, A/THR, LOC, APPR (right half, a tenth of the width each).
+function a320Fcu(env) {
+  const LCD = '#ffd9a2', LBL = '#e9dccb', BACK = '#0b0908';
+  const base = env.layer((g) => {
+    g.fillStyle = BACK; g.fillRect(0, 0, 1000, 140);
+    g.fillStyle = '#181a1d'; g.fillRect(500, 70, 500, 70);
+    for (const [x, s] of [[58, 'SPD'], [150, 'MACH'], [330, 'HDG'], [424, 'TRK'], [508, 'LAT'], [744, 'ALT'], [936, 'V/S']]) {
+      text(g, s, x, 17, s === 'MACH' || s === 'TRK' ? '#4a443c' : LBL, 'center', font(17));
+    }
+    text(g, 'HDG  V/S', 556, 52, LBL, 'center', font(19));
+    line2(g, 822, 11, 880, 11);
+  });
+  function line2(g, x0, y0, x1, y1) { g.strokeStyle = LBL; g.lineWidth = 2; line(g, x0, y0, x1, y1); }
+  let selected = null;                 // the altitude window keeps the last selection while the autopilot is off
+  return (g, S) => {
+    base.blit(g);
+    if (S.ap.on || S.ap.hasAlt || selected === null) selected = S.ap.alt;
+    const A = S.ap, digits = font(47, true, true);
+    const show = (s, x) => text(g, s, x, 63, LCD, 'center', digits);
+    const dot = (x) => { g.fillStyle = LCD; circle(g, x, 46, 6); g.fill(); };
+    if (A.on || A.athr) show(pad(Math.round(A.spd), 3), 96); else show('---', 96);
+    if (A.on && (A.lat === 'HDG' || !A.lat)) show(pad(((Math.round(A.hdgMag) + 359) % 360) + 1, 3), 372);
+    else { show('---', 372); if (A.on) dot(450); }
+    show(pad(Math.max(0, Math.round(selected / 100) * 100), 5), 744);
+    if (A.on && A.vert === 'V/S') { const f = Math.round(S.vs / 100) * 100; show((f < 0 ? '-' : '+') + pad(Math.abs(f), 4), 930); } else show('-----', 930);
+    text(g, S.alt > 18000 || A.on && A.alt > 18000 ? 'Std' : '1013', 125, 124, LCD, 'center', font(50, true, true));
+    const gs = A.on && (A.appArmed || /G\/S|FLARE|LAND|ROLLOUT/.test(A.vert));
+    [A.on, false, A.athr, A.on && A.lat === 'LOC' && !gs, gs].forEach((on, k) => { g.fillStyle = on ? '#46ff86' : '#1c2820'; g.fillRect(512 + k * 100, 78, 76, 19); });
+  };
+}
+
 export const AIRBUS = {
   'a320.pfd': { vw: 1000, vh: 1000, size: 1024, create: a320Pfd },
   'a320.nd': { vw: 1000, vh: 1000, size: 1024, hz: 10, create: a320Nd },
   'a320.ewd': { vw: 1000, vh: 1000, size: 512, hz: 10, create: a320Ewd },
   'a320.sd': { vw: 1000, vh: 1000, size: 512, hz: 10, create: a320Sd },
   'a320.isis': { vw: 1000, vh: 1000, size: 512, create: a320Isis },
+  'a320.fcu': { vw: 1000, vh: 140, size: 1024, hz: 10, create: a320Fcu },
 };
