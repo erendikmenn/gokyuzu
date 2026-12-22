@@ -171,6 +171,12 @@ function bankGeometry(step) {
   return geo;
 }
 
+/**
+ * The bank is a white lid over the strait: from low in the west it hides the bridge. The owner wants no clouds at all (16 December
+ * 2026), so the day look and the night (clear) fly without it; the classic day keeps it. ?fogbank=1 / 0 decide otherwise.
+ */
+export const wantsFogBank = (q, clear) => (q.has('fogbank') ? q.get('fogbank') !== '0' : !clear);
+
 export function createFogBank({ sunDir, sunE, amb, ground }) {
   const geos = { 1: bankGeometry(1), 2: null };
   const geo = geos[1];

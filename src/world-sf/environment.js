@@ -1,11 +1,11 @@
 // W1: sky, sun + cascaded shadows, aerial perspective / marine haze, environment map, exposure.
-// Query params (for dev/tuning): sunEl, sunAz (deg), haze (marine haze multiplier), exposure, shadows=0, fogbank=0,
+// Query params (for dev/tuning): sunEl, sunAz (deg), haze (marine haze multiplier), exposure, shadows=0, fogbank=0|1,
 // envI (environment intensity), envsun (sun disk in the environment map, see ENV_SUN_DISK_SCALE), night=1 (a moonless
 // night: sun 10° below the horizon; a mission's `night: true` reaches here as ctx.night)
 import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, AIR_GLSL, dayGrade, dayAirGLSL, farPlane, SKY_ORDER, patchAerialPerspective } from './environment-atmosphere.js';
-import { createFogBank, loadBankHeight } from './environment-fogbank.js';
+import { createFogBank, loadBankHeight, wantsFogBank } from './environment-fogbank.js';
 import { createShadowEconomy } from './environment-shadows.js';
 import { chooseDaylight, stagingTarget } from './daylight.js';
 import { LOOKFX } from './lookfx.js';
@@ -37,7 +37,7 @@ export async function createEnvironment(ctx) {
   // on through env.night (src/world-sf/index.js).
   const nightK = clamp01(-sunElDeg / 8);
   const haze = num('haze', look.enabled ? (look.golden ? 1.32 : 1.13) : 0.85);
-  const useBank = q.get('fogbank') !== '0';
+  const useBank = wantsFogBank(q, look.enabled || nightK > 0);
 
   // heading convention: azimuth clockwise from north (-Z); +X = east
   const sunDirection = new THREE.Vector3(Math.sin(sunAz) * Math.cos(sunEl), Math.sin(sunEl), -Math.cos(sunAz) * Math.cos(sunEl)).normalize();
@@ -288,11 +288,10 @@ ${NIGHT_SKY_DITHER}
   scene.add(hemi);
 
   // ---------------- Golden Gate fog bank ----------------
-  // always created on San Francisco (cheap) so it can be toggled at runtime; ?fogbank=0 starts with it off; other maps
-  // (src/maps/index.js) have none
-  const bank = ctx.map && !ctx.map.fogBank ? null : createFogBank({ sunDir: sunDirection, sunE: sunRGB, amb: ambient, ground: null });   // ground map loads after start
+  // only where it is wanted (useBank); missions switch it off at runtime (setFogBank). Other maps (src/maps/index.js) have none
+  const bank = ctx.map && !ctx.map.fogBank || !useBank ? null : createFogBank({ sunDir: sunDirection, sunE: sunRGB, amb: ambient, ground: null });   // ground map loads after start
   let bankGroundRequested = !bank;
-  if (bank) { bank.mesh.visible = useBank; scene.add(bank.mesh); }
+  if (bank) scene.add(bank.mesh);
 
   const farGrows = longView && !q.has('far');
   let farStart = 0, time = 0, lutTimer = 0, lastLutH = 300, quality = null;

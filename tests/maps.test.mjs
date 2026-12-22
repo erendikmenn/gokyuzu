@@ -49,6 +49,8 @@ check('pickMap / storedMap / isMapId: prototype names are not maps', ['construct
 }) && M.isMapId('ist') && M.isMapId('sf') && !M.isMapId(null));
 check('mapOfId', M.mapOfId('LTFJ-06L') === 'ist' && M.mapOfId('ist-x') === 'ist' && M.mapOfId('KSFO-28R') === 'sf' && M.mapOfId(null) === 'sf');
 check('registry: paths per map', M.MAPS.sf.assets === 'assets/sf/' && M.MAPS.ist.assets === 'assets/ist/' && M.MAPS.ist.data === 'data/ist/' && M.MAPS.sf.fogBank && !M.MAPS.ist.fogBank);
+const { wantsFogBank } = await import('../src/world-sf/environment-fogbank.js'), fog = (search, clear) => wantsFogBank(new URLSearchParams(search), clear);
+check('Golden Gate fog bank: none in the day look and at night, as before in the classic day, ?fogbank decides', !fog('', true) && fog('', false) && fog('?fogbank=1', true) && !fog('?fogbank=0', false));
 
 // ---- İstanbul start points ----
 const REG = JSON.parse(readFileSync(new URL('../data/ist/region.json', import.meta.url), 'utf8'));
