@@ -4,7 +4,7 @@
 // night: sun 10° below the horizon; a mission's `night: true` reaches here as ctx.night)
 import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
-import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, AIR_GLSL, DAY_GRADE, dayAirGLSL, patchAerialPerspective } from './environment-atmosphere.js';
+import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, AIR_GLSL, DAY_GRADE, dayAirGLSL, farPlane, patchAerialPerspective } from './environment-atmosphere.js';
 import { createFogBank, loadBankHeight } from './environment-fogbank.js';
 import { createShadowEconomy } from './environment-shadows.js';
 import { chooseDaylight, stagingTarget } from './daylight.js';
@@ -60,8 +60,8 @@ export async function createEnvironment(ctx) {
   const amb = 1 - 0.95 * nightK;
   const ambient = [ms * 0.92 * amb, ms * 0.98 * amb, ms * (1.08 - 0.1 * nightK) * amb];
 
-  const grade = look.enabled && LOOKFX.grade ? DAY_GRADE : null;
-  patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: false });
+  const grade = look.enabled && LOOKFX.grade ? DAY_GRADE : null, phone = !!ctx.quality && ctx.quality.deviceClass === 'phone';
+  patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: LOOKFX.far && !phone });
   // THREE.Fog as a parameter block for the patched chunks: near = haze multiplier, far = time (s)
   scene.fog = new THREE.Fog(0x000000, haze, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -281,7 +281,8 @@ ${NIGHT_SKY_DITHER}
   let bankGroundRequested = !bank;
   if (bank) { bank.mesh.visible = useBank; scene.add(bank.mesh); }
 
-  let time = 0, lutTimer = 0, lastLutH = 300, quality = null;
+  const farGrows = LOOKFX.far && !q.has('far');
+  let farStart = 0, time = 0, lutTimer = 0, lastLutH = 300, quality = null;
   const env = {
     daylight: look.enabled,
     sunDirection,
@@ -333,6 +334,11 @@ ${NIGHT_SKY_DITHER}
       if (scene.fog && scene.fog.isFog) scene.fog.color.setRGB(b.inside, b.topAbove / 1000, 0);
       const h = Math.max(camera.position.y, 1);
       skyUniforms.uCamH.value = h;
+      if (farGrows) {
+        // (in steps of 4 %)
+        const far = farPlane(h, farStart || (farStart = camera.far));
+        if (Math.abs(far - camera.far) > camera.far * 0.04 || (far === farStart && camera.far !== far)) { camera.far = far; camera.updateProjectionMatrix(); }
+      }
       lutTimer += dt;
       if (!nightSky && lutTimer > 0.2 && Math.abs(h - lastLutH) > Math.max(20, lastLutH * 0.03)) {
         lut.uniforms.uCamH.value = h;
