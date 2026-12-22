@@ -22,8 +22,11 @@ function chart(map) {
       px[d + x] = raw[o + x] + p;
     }
   }
-  const ix = JSON.parse(fs.readFileSync(new URL('index.json', dir), 'utf8')), c = ix.rootSize / w;
-  return (x, z) => { const i = (Math.floor((z - ix.rootMinZ) / c) * w + Math.floor((x - ix.rootMinX) / c)) * 3; return { depth: (px[i] / 255) ** 2 * 60, shore: (px[i + 1] / 255) ** 2 * 2000 }; };
+  // (the chart lies over the whole root, or over the box of its own that `depthBase` names; `depthInset(s)` are finer pieces of it)
+  const ix = JSON.parse(fs.readFileSync(new URL('index.json', dir), 'utf8')), all = { box: [ix.rootMinX, ix.rootMinZ, ix.rootSize, ix.rootSize], uv: [0, 0, w, h] };
+  const parts = [...(ix.depthInsets || (ix.depthInset ? [ix.depthInset] : [])), ix.depthBase || all];
+  const inside = ({ box: [bx, bz, bw, bh] }, x, z) => x >= bx && z >= bz && x < bx + bw && z < bz + bh;
+  return (x, z) => { const { box, uv } = parts.find((p) => inside(p, x, z)), i = (Math.floor(uv[1] + (z - box[1]) / box[3] * uv[3]) * w + Math.floor(uv[0] + (x - box[0]) / box[2] * uv[2])) * 3; return { depth: (px[i] / 255) ** 2 * 60, shore: (px[i + 1] / 255) ** 2 * 2000 }; };
 }
 
 const LEN = { box: 210, tank: 180, ferry: 72 };
