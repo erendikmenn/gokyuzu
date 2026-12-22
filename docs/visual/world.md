@@ -53,13 +53,13 @@ stays coarse behind its haze, land no longer looks up the environment map twice.
 
 The sky is drawn after the ground, only where no ground is (WebGL; `GROUND_ORDER` in environment-atmosphere.js).
 
-Main pass against b90817d on the Mac mini, 22 December 2026, other work running (fast quarter of the draws; in brackets the old page
-against itself). High: İstanbul 500 m and 2 km the same within ±5 % (measured again at 7c93dc7's
-parent: the first numbers, -21 and -16 %, were taken while 7275a7d had lost the 2 m ground), 12 km -10 % (-5); San Francisco 500 m -6 % (-1), 2 km -12 % (-9);
-Türkiye 2 km -7 % (+3), 6 km -4 % (+2), 12 km -33 % (+13), where 47 tiles are drawn instead of 92; İstanbul at night 2 km -17 % (-6),
+Main pass against b90817d on an M4 Max, 22 December 2026, other work running (fast quarter of the draws; in brackets the old page
+against itself). High, at 02253d6 (480 draws, a quieter hour): İstanbul 500 m -2 % (-2), 2 km +4 % (+1), 12 km -6 % (+3), Türkiye 2 km +2 % (+4),
+6 km -11 % (-6); round by round +1, -1, -7, +1 and -9 %. (First numbers for İstanbul, -21, -16 and -10 %, were taken while 7275a7d had lost the
+2 m ground: void.) Before that: San Francisco 500 m -6 % (-1), 2 km -12 % (-9), Türkiye 12 km -33 % (+13), where 47 tiles are drawn instead of 92; İstanbul at night 2 km -17 % (-6),
 6 km -17 % (-5). Medium Türkiye 2 km -3 % (-14), 12 km -50 % (+15). Low İstanbul 500 m -21 % (-10), 2 km -9 % (-7). Phone: nothing
-slower outside the noise, which is large there (draws under 1 ms). High Türkiye at 2 and 6 km includes the sky's new order, the other
-numbers here were measured one commit earlier. Not measured: a real phone; WebGPU, where the curve and the grade are worked out for
+slower outside the noise, which is large there (draws under 1 ms). The numbers without a
+commit were measured before the sky's new order (528ff51). Not measured: a real phone; WebGPU, where the curve and the grade are worked out for
 every pixel in fog behind switches, on classic pages too.
 
 Still weak (second review): the far sea stays darker than the land beside it; from 6 km up a city at night is points of one size, without its
