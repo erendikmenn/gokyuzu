@@ -1,0 +1,90 @@
+{
+ "version": 1,
+ "note": "Footprints the city data lists as buildings but which are none (tools/geo/city_patch_ist.py drops them; same schema as landmarks-exclude.json). Zones are small squares on the anchor and on the centre of the outline.",
+ "landmarks": {
+  "haydarpasa_mendirek": {
+   "name": "Haydarpaşa limanı ana mendireği (984 x 1448 m footprint in the sea, 10.4 m high with windows)",
+   "osmIds": [],
+   "zones": [
+    [
+     [
+      2791,
+      2501
+     ],
+     [
+      2841,
+      2501
+     ],
+     [
+      2841,
+      2551
+     ],
+     [
+      2791,
+      2551
+     ]
+    ],
+    [
+     [
+      2825,
+      2455
+     ],
+     [
+      2875,
+      2455
+     ],
+     [
+      2875,
+      2505
+     ],
+     [
+      2825,
+      2505
+     ]
+    ]
+   ]
+  },
+  "haydarpasa_mendirek_guney": {
+   "name": "Haydarpaşa güney mendireği (485 x 406 m footprint in the sea, 10.6 m high with windows)",
+   "osmIds": [],
+   "zones": [
+    [
+     [
+      3535,
+      3162
+     ],
+     [
+      3585,
+      3162
+     ],
+     [
+      3585,
+      3212
+     ],
+     [
+      3535,
+      3212
+     ]
+    ],
+    [
+     [
+      3547,
+      3173
+     ],
+     [
+      3597,
+      3173
+     ],
+     [
+      3597,
+      3223
+     ],
+     [
+      3547,
+      3223
+     ]
+    ]
+   ]
+  }
+ }
+}

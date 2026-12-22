@@ -94,10 +94,14 @@ mosque kit below) on every load, then the groups listed in `?lm=` (only `[a-z0-9
 older links). `?lm=old` drops the default groups (the old `index.json` mosques; it wins over `ty` named next to it, other
 groups still load: `?lm=old,a`). `landmarks.js` merges each `index_<g>.json` (`mergeLandmarkGroup`: ids already in
 `index.json` win; an added entry with `"replaces": "<id>"` takes the place of that live landmark, a skipped one replaces
-nothing). A missing `index_<g>.json` is only logged, so a deploy without `index_ty.json` shows the old mosques. For the
-A group `city.js` also sinks the generic city buildings (near tiles) / flattens the far blocks inside the zones of
-`data/ist/landmarks-exclude-a.json` (merge into `landmarks-exclude.json` when these go live); it reads zones only for
-the groups named in `?lm=` (the default `ty` mosques stand on the live sites and have none). Tests:
+nothing). A missing `index_<g>.json` is only logged, so a deploy without `index_ty.json` shows the old mosques. For a
+group in preview `city.js` also sinks the generic city buildings (near tiles) / flattens the far blocks inside the zones
+of `data/ist/landmarks-exclude-<g>.json`; it reads zones only for the groups named in `?lm=` (the default `ty` mosques
+stand on the live sites and have none). **The A group (26 landmarks) is live since 2026-12-22**: no `group` key, listed in
+`index.json`, zones merged into `landmarks-exclude.json` and applied to the shipped tiles by
+`tools/geo/city_patch_ist.py` (buildings dropped from L0–L3 and the obstacle rasters, plus `data/ist/city-drop.json`:
+breakwaters the city data lists as buildings; also tiles the flat roofs that are red in the imagery). `?lm=a` now does
+nothing. Tests:
 `tests/landmark-groups.test.mjs`, hostile `?lm=` row in `tests/urlparams.test.mjs`. Screenshots:
 `tools/geo/landmarks_ist_shots_a.mjs --group <g> --ids … [--off]` (`--off` for `ty` = `?lm=old`).
 
@@ -120,7 +124,7 @@ exedra passes the hall wall by ~1.9 m and `semi_skirt` drops those segments to z
 projection); `spec_camlica(tymp=True)` therefore passes `skirt_floor['+y'] = 30` (hall roof, b8b5c4a). The four `_ty` mosques were
 regenerated with it and checked from low angle (`--el 0.06`, .cache/lm-ty/shots_low, 2026-12-08).
 
-**A-group mosques (preview, `?lm=a`; not in the live set yet)** — `blender/landmarks_ist/mosques_a.py` (same kit,
+**A-group mosques (live since 2026-12-22)** — `blender/landmarks_ist/mosques_a.py` (same kit,
 group mechanism above; zones per mosque: OSM ids + the footprint outline buffered 3 m, written by
 `tools/geo/mosques_a_layout.py`). Frames from the OSM footprints
 (Geofabrik extract, `tools/geo/mosques_a_pbf.py` → `tools/geo/mosques_a_layout.py` →
@@ -130,7 +134,7 @@ published plans ("tahmin" = estimate, no published figure). Heights are above th
 platform / terrace where there is one (Nuruosmaniye +4 m, Laleli +6 m above model z = 0). Triangles LOD0 / LOD1 / LOD2:
 Fatih 21.3k / 5.3k / 342, Yavuz 15.4k / 4.3k / 222, Şehzade 19.0k / 5.7k / 362, Bayezid 24.5k / 4.9k / 272, Nuruosmaniye
 16.0k / 4.2k / 335, Laleli 18.2k / 4.1k / 262, Mihrimah Edirnekapı 21.6k / 5.4k / 242. The Nuruosmaniye royal pavilion and ramp stand beside the platform
-(street level), with a zone of their own in `landmarks-exclude-a.json`. Semi-domes stand on tympana down to the hall
+(street level), with a zone of their own in `landmarks-exclude.json`. Semi-domes stand on tympana down to the hall
 roof (`tympana: True`, see above). Sources: TDV İslâm Ansiklopedisi (TDV), ArchNet (AN),
 Wikipedia EN / TR, Fatih Kaymakamlığı (FK), Vakıflar Restorasyon Yıllığı 9 (VGM), Columbia MCID; Boğaz / Galata: Ersen–Koçak 2014 (Ortaköy restoration report), Özel 2010 (İTÜ), Brebbia & Binda; Üsküdar: Yeni Rehber Ansiklopedisi, Gündoğdu 2014, kulturenvanteri.com.
 | id | mosque | key figures used (source) |

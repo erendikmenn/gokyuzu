@@ -1,11 +1,11 @@
 """İstanbul A-group unique silhouettes (non-kit landmarks), parametric from OSM footprints + published figures.
 
 Run:  blender -b -P blender/landmarks_ist/silhouettes_a.py [-- <id> ...]
-Ids (group "a", loaded by the game only with ?lm=a, see tools/geo/landmarks_ist_index.py / src/world-sf/landmarks.js):
+Ids (live since 2026-12-22: index.json through tools/geo/landmarks_ist_index.py):
   1 Boğaz palaces / fortress:  beylerbeyi_sarayi ciragan_sarayi kuleli anadolu_hisari kucuksu_kasri
   2 Üsküdar / Galata:          selimiye_kislasi galataport fener_rum_lisesi
   3 Tarihi Yarımada:           aya_irini valens sirkeci_gari ahirkapi_feneri beyazit_kulesi
-Outputs: assets/ist/landmarks/<id>{,_lod1,_lod2}.glb + <id>.json ("group": "a").  Frames / footprints / ground:
+Outputs: assets/ist/landmarks/<id>{,_lod1,_lod2}.glb + <id>.json.  Frames / footprints / ground:
 blender/landmarks_ist/layout_sil_a.json (tools/geo/landmarks_ist_sil_a.py: OSM from the Geofabrik extract, ground from
 the game's own terrain height tiles).
 
@@ -52,7 +52,7 @@ from istkit import (Build, export_landmark, loft, ring, extrude, cone, dome, ale
 from monuments import (set_anchor, anchored, palace_mats, ribbon_wall, simplify_line, point_in, tree)  # noqa: E402
 
 LAY = json.load(open(os.path.join(HERE, 'layout_sil_a.json')))['sites']
-GROUP = 'a'
+GROUP = ''      # live since 2026-12-22 (index.json); a name here would put them back into index_<name>.json (?lm=<name>)
 
 
 def site(k):
@@ -554,9 +554,9 @@ def _restore_anchor(b, a):
 
 
 def export_a(lid, name, fn, base='absolute', dists=(1500, 7000), footprint=None, extra=None, anchored=True):
-    """export_landmark with the group tag (index_a.json, ?lm=a) and the site frame from layout_sil_a.json."""
+    """export_landmark (with a group tag while GROUP is set) and the site frame from layout_sil_a.json."""
     s, o, h = site(lid)
-    ex = {'group': GROUP}
+    ex = {'group': GROUP} if GROUP else {}
     if base == 'absolute' and anchored:
         ex['anchored'] = True
     ex.update(extra or {})

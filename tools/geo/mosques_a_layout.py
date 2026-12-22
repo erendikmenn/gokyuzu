@@ -5,7 +5,7 @@ own so the shared layout.json is untouched until the mosques join the live set. 
   origin {x, z}   local m: centre of the main dome (see below)      heading   rad, 0 = grid north, clockwise; model +Y
   outline         model-frame outer ring of the OSM mosque polygon   court     model-frame courtyard (inner ring), if any
   ext             [x0, x1, y0, y1] of the outline (model frame)      towers    OSM man_made=tower nodes (minarets) inside
-  osm, zones      ids and buffered footprint, also merged into data/ist/landmarks-exclude-a.json (?lm=a city sink)
+  osm, zones      ids and buffered footprint, also merged into data/ist/landmarks-exclude.json (city_patch_ist.py)
 Frame: the axis is the length-weighted dominant edge direction of the outline (mod 90°); of its four directions the one
 nearest the qibla (≈151.6° true ≈ 150.3° on the UTM 35N grid here) is +Y. Real qiblas deviate ±10°, so the qibla only
 picks the direction. Dome centre: with a courtyard (inner ring) the hall spans from the courtyard's qibla edge + the
@@ -27,7 +27,7 @@ from landmarks_ist_layout import centroid, heading_of, to_model, osm_id, zone_of
 
 RAW = os.path.join(DATA_DIR, '_cache', 'raw', 'osm_landmarks')
 OUT = os.path.join(ROOT, 'blender', 'landmarks_ist', 'layout_mosques_a.json')
-EXCL = os.path.join(DATA_DIR, 'landmarks-exclude-a.json')
+EXCL = os.path.join(DATA_DIR, 'landmarks-exclude.json')
 # model-frame rects (relative to the dome-centre origin) of parts built outside the OSM outline (mosques_a.py)
 ANNEX = {'nuruosmaniye': [(-32.0, -15.0), (-16.0, -15.0), (-16.0, 15.0), (-32.0, 15.0)]}   # hünkâr kasrı + ramp
 QIBLA_GRID = 150.3
@@ -132,10 +132,8 @@ def main():
     json.dump({'note': 'A-group mosques (tools/geo/mosques_a_layout.py, OSM © OpenStreetMap contributors, ODbL).',
                'sites': sites}, open(OUT, 'w'), indent=1)
     print('wrote', OUT)
-    # ?lm=a city exclusions (shared with the other A-group landmarks): update only the mosque entries
-    ex = json.load(open(EXCL)) if os.path.exists(EXCL) else {
-        'version': 1, 'note': 'A-group landmarks (?lm=a): NOT applied to the live city; merge into landmarks-exclude.json '
-        'when these models go live. Same schema as landmarks-exclude.json.', 'landmarks': {}}
+    # city exclusions (shared with the other landmarks): update only the mosque entries
+    ex = json.load(open(EXCL))
     for lid, v in sites.items():
         ex['landmarks'][lid] = {'name': v['name'], 'osmIds': v['osm'], 'zones': v['zones']}
     ex['osmIds'] = sorted({i for v in ex['landmarks'].values() for i in v['osmIds']})

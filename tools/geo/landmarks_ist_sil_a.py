@@ -5,10 +5,8 @@ ground heights of the game's own terrain (terrain_hz_sampler.HzDem; the Copernic
 used instead when present). Writes
   blender/landmarks_ist/layout_sil_a.json   sites: origin {x, z}, heading, buildings (model frame, OSM tags, design
                                             ground g), site-specific extras (walls, towers, line, parts)
-  data/ist/landmarks-exclude-a.json         OSM ids + zones these models replace (NOT applied to the live city: the
-                                            models load only with ?lm=a; merge into landmarks-exclude.json when they go
-                                            live); only these ids are set, the A-group mosque entries are kept
-Separate from layout.json / landmarks-exclude.json so the A group merges without touching the live landmarks.
+  data/ist/landmarks-exclude.json           OSM ids + zones these models replace (own entries only; live since 2026-12-22,
+                                            applied to the shipped tiles by city_patch_ist.py)
 Usage:  GEO_REGION=ist .venv/bin/python tools/geo/landmarks_ist_sil_a.py
 Model frame (Blender): +X = right, +Y = forward (heading), +Z = up; heading 0 = model +Y toward local −z (north).
 """
@@ -25,7 +23,7 @@ from landmarks_ist_layout import (load, pts_of, osm_id, centroid, area, heading_
                                   find, DEM_DIR)
 
 OUT = os.path.join(ROOT, 'blender', 'landmarks_ist', 'layout_sil_a.json')
-EXCL = os.path.join(DATA_DIR, 'landmarks-exclude-a.json')
+EXCL = os.path.join(DATA_DIR, 'landmarks-exclude.json')
 
 
 def dem_():
@@ -273,9 +271,7 @@ def main():
     json.dump({'note': 'tools/geo/landmarks_ist_sil_a.py (OSM © OpenStreetMap contributors, ODbL; ground: game terrain)',
                'sites': sites}, open(OUT, 'w'), indent=1)
     # shared with the A-group mosques (mosques_a_layout.py): update only these ids, keep the other entries
-    ex = json.load(open(EXCL)) if os.path.exists(EXCL) else {
-        'version': 1, 'note': 'A-group landmarks (?lm=a): NOT applied to the live city; merge into landmarks-exclude.json '
-        'when these models go live. Same schema as landmarks-exclude.json.', 'landmarks': {}}
+    ex = json.load(open(EXCL))
     for k, v in sites.items():
         ex['landmarks'][k] = {'name': v['name'], 'osmIds': v['osm'], 'zones': v['zones']}
     ex['osmIds'] = sorted({i for v in ex['landmarks'].values() for i in v['osmIds']})
