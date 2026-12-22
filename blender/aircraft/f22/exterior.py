@@ -113,7 +113,9 @@ def build(preview=False):
     for f in tub.faces:
         f.material_index = F.M_DARK
     G.join_bm(bm, tub)
-    G.join_bm(bm, F.build_ducts(st))
+    ducts = F.build_ducts(st)
+    F.cut_skin_in_ducts(bm, ducts)
+    G.join_bm(bm, ducts)
     G.join_bm(bm, X.build_skin_details())
     gmats = [M['gear'], M['tire'], M['hub'], M['skin'], M['chrome'], M['lens'], M['bay']]
     gobjs = GR.build_gear(gmats)

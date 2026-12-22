@@ -9,14 +9,16 @@ import numpy as np
 try:
     import bmesh
     from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
 except ImportError:     # plain python (texture scripts)
-    bmesh = Vector = None
+    bmesh = Vector = BVHTree = None
 
 import geom as G
 from geom import Y, lerp, smoothstep
 import oml as O
 
 M_SKIN, M_DARK, M_HOT, M_BAY, M_DUCT = 0, 1, 2, 3, 4
+NAC = 9                                  # marks the nacelle faces while the body is assembled
 
 
 def _grid(bm, rows, mirror=False, mat=M_SKIN, closed_v=False):
@@ -75,12 +77,29 @@ def build_fuselage():
     up = upper_skin_rows(st)
     fst = [s for s in st if s <= O.S_NAC_MERGE + 0.05]
     lo = fore_lower_rows(fst)
-    na = nacelle_rows()
+    na = np.asarray(nacelle_rows(), float)
+    # The inner wall ends where the two nacelles meet: further aft it would cross the body, the ducts and the nozzles.
+    ji = sum(O.NAC_N[:2])
+    na_in = na[:int(np.argmax((Y(0) - na[:, ji:, 1]).min(axis=1) >= O.S_NAC_MERGE)) + 1, ji:]
+    na = na[:, :ji + 1]
     for mir in (False, True):
         _grid(bm, up, mir)
         _grid(bm, lo, not mir)
-        _grid(bm, na, not mir)
+        _grid(bm, na, not mir, mat=NAC)
+        _grid(bm, na_in, not mir, mat=NAC)
     G.weld(bm, 1.5e-4)
+
+    def nac_ref(c):
+        # away from the nacelle core: the inner wall faces the diverter gap
+        s = min(max(Y(0) - c.y, O.S_TI), O.S_END)
+        ti, n = O.nac_inner_top(s), O.nac_corner_out(s)
+        core_x, core_z = 0.5 * (O.x_chine(s) + ti[0]), 0.5 * (O.z_chine(s) + n[1])
+        return Vector(((abs(c.x) - core_x) * math.copysign(1, c.x), 0, c.z - core_z))
+    nac = [f for f in bm.faces if f.material_index == NAC]
+    _orient(bm, nac_ref, nac)
+    for f in nac:
+        f.material_index = M_SKIN
+    nac = set(nac)
 
     def ref(c):
         s = Y(0) - c.y
@@ -104,8 +123,43 @@ def build_fuselage():
         # forebody lower: away from the forebody core
         zb = O.z_bot_fore(sc)
         return Vector((c.x, 0, z - 0.5 * (zf + zb) - 0.1))
-    _orient(bm, ref)
+    _orient(bm, ref, [f for f in bm.faces if f not in nac])
     return bm, st
+
+
+S_BURIED = 7.3                          # behind this station the closed gap hides the forebody and nacelle inner walls
+
+
+def duct_inner_limit(s, z):
+    """Smallest |x| of the duct wall: 2 cm inside the diverter gap, released smoothly once the gap has closed."""
+    x = O.x_ch_fore(s) + max(0.0, O.gap_w(s)) - max(0.0, O.z_ch_fore(s) - z) * math.tan(O.CANT)
+    return x + 0.02 - max(0.0, s - S_BURIED - 0.27) ** 2
+
+
+def cut_skin_in_ducts(bm, ducts):
+    """Delete the buried skin faces that reach into a duct (they showed as grey shells through the intake).
+
+    Only sheets behind the closed diverter gap qualify; no outside view reaches them.
+    """
+    tube = ducts.copy()
+    bmesh.ops.holes_fill(tube, edges=[e for e in tube.edges if e.is_boundary], sides=0)      # cap the lips
+    bmesh.ops.triangulate(tube, faces=tube.faces[:])
+    wall = BVHTree.FromBMesh(tube)
+    ray = Vector((0.31, 0.12, 0.94)).normalized()
+
+    def inside(p):
+        n, hit = 0, wall.ray_cast(p, ray)[0]
+        while hit is not None:
+            n, hit = n + 1, wall.ray_cast(hit + ray * 1e-5, ray)[0]
+        return n % 2 == 1
+    bm.faces.ensure_lookup_table()
+    bm.faces.index_update()
+    cross = {i for i, _ in BVHTree.FromBMesh(bm).overlap(wall)}
+    cut = [f for f in bm.faces if f.material_index == M_SKIN and min(Y(0) - v.co.y for v in f.verts) > S_BURIED
+           and (f.index in cross or inside(f.calc_center_median()))]
+    print(f'[f22] cut {len(cut)} buried skin faces out of the intake ducts')
+    bmesh.ops.delete(bm, geom=cut, context='FACES')
+    tube.free()
 
 
 def build_ducts(stations):
@@ -139,6 +193,8 @@ def build_ducts(stations):
         # serpentine: bulge outward/down in the middle so the engine face is hidden from the front
         r[:, 0] += 0.10 * math.sin(math.pi * t) ** 1.3
         r[:, 2] += -0.05 * math.sin(math.pi * t) ** 1.3
+        # stay outboard of the diverter gap: the forebody wall is outer skin until the gap has closed
+        r[:, 0] = [max(x, duct_inner_limit(Y(0) - y, z)) for x, y, z in r]
         rows.append(r)
     D = np.array(rows)
     for mir in (False, True):
