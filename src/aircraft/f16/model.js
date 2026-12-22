@@ -441,8 +441,8 @@ export function createRig(gltfScene) {
     // stabilators: nose-up -> TE up (negative); differential for roll
     setRot(S.stabR, clamp(-ele * 25 - ail * 5, -25, 25) * D2R);
     setRot(S.stabL, clamp(-ele * 25 + ail * 5, -25, 25) * D2R);
-    // rudder: yaw right -> TE right (negative about the up-pointing hinge)
-    setRot(S.rudder, -rud * 30 * D2R);
+    // rudder: yaw right -> TE right (positive about the up-pointing hinge)
+    setRot(S.rudder, rud * 30 * D2R);
     // leading-edge flaps: scheduled droop (slats if provided, else AoA / gear schedule)
     // the fixed-wing model provides the F-16 LEF schedule in v.slats (0..1 of 25 deg); fallback: AoA (rad) schedule
     const aoaDeg = (v.aoa ?? 0) * (180 / Math.PI);
