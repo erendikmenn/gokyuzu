@@ -229,6 +229,15 @@ const FRAG_MAP = /* glsl */`
     land *= 1.0 + mfade * (1.0 - woods) * m1.b * vec3(0.05, 0.0, -0.06);
   }
 #endif
+#ifdef SF_SNOW
+  // spring snow on the summits: from its line up, in patches, less on dark rock and woods
+  if (vSfWorld.y > SF_SNOW - 260.0) {
+    float sn = textureGrad(uDetailTex, vSfWorld.xz / 3100.0, sfGx / 3100.0, sfGy / 3100.0).b - 0.5;
+    float sf = textureGrad(uDetailTex, vSfWorld.xz / 700.0, sfGx / 700.0, sfGy / 700.0).b - 0.5;
+    float snow = smoothstep(-90.0, 170.0, vSfWorld.y - SF_SNOW + sn * 700.0 + sf * 380.0 + min(l - 0.12, 0.1) * 900.0);
+    land = mix(land, vec3(0.70, 0.76, 0.85), snow * 0.92);
+  }
+#endif
 
   // water: skipped for pure-land fragments (sfLandA == 1: the colour below is mix(wcol, land, 1.0) = land, the normal,
   // roughness and specular mixes also take the land side), about 10 % of the GPU frame over land; debug views need it all
@@ -326,7 +335,7 @@ const FRAG_SEA_SKY = '\nradiance *= mix(SF_SEA_SKY, vec3(1.0), sfLandA);\n';
 let _id = 0;
 /** One material per tile; `tile` = { uImg: {value}, uImgXform: {value: Vector4} }. */
 const WATER_LEVEL = { simple: 0, medium: 1, high: 2 };
-export const terrainMaterialState = { water: 2, ocean: null, exp: 0, night: 0, sea: null, ground: null };   // ground: [x, z] toward the sun = crowns and patches out to 9 km   // sea: { rough, sky } of the day look (sea.js), null = as before   // night: bits, 1 = the night ground light on land, 2 = the shore lights mirrored in the water (night_ground.js; terrain.js sets it on night pages, WebGL only)   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
+export const terrainMaterialState = { water: 2, ocean: null, exp: 0, night: 0, sea: null, ground: null, snow: 0 };   // ground: [x, z] toward the sun = crowns and patches out to 9 km; snow: its line (m), 0 = none   // sea: { rough, sky } of the day look (sea.js), null = as before   // night: bits, 1 = the night ground light on land, 2 = the shore lights mirrored in the water (night_ground.js; terrain.js sets it on night pages, WebGL only)   // exp: ?mapexp= level on İstanbul (mapexp.js), 0 = off   // ocean: another map's open-sea GLSL (src/maps/<id>.js oceanGLSL)
 /** 'simple' | 'medium' | 'high' → applied to materials created afterwards; returns true if it changed. */
 export function setTerrainWaterQuality(w) {
   const v = WATER_LEVEL[w] ?? 2;
@@ -356,9 +365,10 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   if (night && shared.uNightInsets) m.defines.SF_NIGHT_ATLAS = 1;
   const sea = terrainMaterialState.sea;
   if (sea) { m.defines.SF_SEA_ROUGH = sea.rough.toFixed(3); m.defines.SF_SEA_SKY = `vec3(${sea.sky.map((x) => x.toFixed(3)).join(',')})`; }
-  const { ground } = terrainMaterialState;
+  const { ground, snow } = terrainMaterialState;
   if (ground) m.defines.SF_GROUND_FAR = 1;
   if (ground) m.defines.SF_GROUND_SUN = `vec2(${ground.map((x) => x.toFixed(4)).join(',')})`;
+  if (snow) m.defines.SF_SNOW = snow.toFixed(1);
   if (batch) m.defines.SF_GEO_ROW = batch.row;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, tile);
@@ -398,7 +408,7 @@ export function createTerrainMaterial(shared, tile, batch = null) {
   // defines (SF_WATER) are part of WebGL's program key; the node path's graph cache key has no defines, so the water
   // level is in this key too (same partition of programs on WebGL)
   // (?mapexp: MAPEXP is a define too, so its level is in the key: 'x' + exp)
-  const nk = (night ? 'n' + night : '') + (sea ? 'e' : '') + (ground ? 'g' : '') + (shared.uShoreBox ? 's' : '');
+  const nk = (night ? 'n' + night : '') + (sea ? 'e' : '') + (ground ? 'g' : '') + (snow ? 'k' : '') + (shared.uShoreBox ? 's' : '');
   const b = batch ? 'b' + batch.row : arr ? 'a' : '';   // (instanced batch / array-layer mesh variants: their own programs)
   m.customProgramCacheKey = ocean ? () => `sf-terrain-5o-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b : () => `sf-terrain-5-w${m.defines.SF_WATER}` + (exp ? 'x' + exp : '') + nk + b;
   m.userData.uniforms = { ...shared, ...tile };   // (the node path's port reads them per tile: src/world-sf/node/terrain.js)

@@ -105,7 +105,7 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
     // (materialised here, in uniform control flow: a TSL expression is emitted where it is first used; the branches below
     // take these explicit gradients)
     const gx = dFdx(world.xz).toVar(), gy = dFdy(world.xz).toVar();
-    const { ground } = terrainMaterialState, lum = l.toVar();
+    const { ground, snow } = terrainMaterialState, lum = l.toVar();
     if (/g/.test(variant) && ground && water >= 1) {   // crowns on woods, patches on open land (SF_GROUND_FAR)
       const mfade = smoothstep(120, 500, dist).mul(float(1).sub(smoothstep(5000, 9000, dist))).toVar();
       If(mfade.greaterThan(0), () => {
@@ -114,6 +114,13 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
         const woods = smoothstep(0.10, 0.45, land.g.mul(2).sub(land.r).sub(land.b).div(max(lum.mul(2), 1e-3))).mul(float(1).sub(smoothstep(0.10, 0.22, lum))).toVar();
         land.mulAssign(mix(m1.g.mul(0.32).add(m1.b.mul(0.20)), m1.g.sub(m2).mul(1.3).add(m1.g.mul(0.5)).add(m1.b.mul(0.25)), woods).mul(mfade).add(1));
         land.mulAssign(vec3(0.05, 0, -0.06).mul(m1.b).mul(float(1).sub(woods)).mul(mfade).add(1));
+      });
+    }
+    if (/k/.test(variant) && snow) {   // SF_SNOW
+      If(world.y.greaterThan(snow - 260), () => {
+        const at = (s) => objTex(m, 'uDetailTex', world.xz.div(s), gx.div(s), gy.div(s)).b.sub(0.5);
+        const k = smoothstep(-90, 170, world.y.sub(snow).add(at(3100).mul(700)).add(at(700).mul(380)).add(min(lum.sub(0.12), 0.1).mul(900)));
+        land.assign(mix(land, vec3(0.70, 0.76, 0.85), k.mul(0.92)));
       });
     }
     waterN.assign(vec3(0, 1, 0));   // (initialised outside the branch: read on land too)
