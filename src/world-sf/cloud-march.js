@@ -114,7 +114,10 @@ ${MEET_GLSL}void main() {
   else if (hi.y > 0.0) end = min(end, hi.y);
   if (y < FLOOR) t = max(t, lo.y); else if (lo.x > 0.0) end = min(end, lo.x);
   if (uDepth) {   // the ground ends the ray; the own aircraft does not
-    ivec2 px = ivec2((ndc * 0.5 + 0.5) * vec2(textureSize(tDepth, 0))); float w = exp2(texelFetch(tDepth, px, 0).r * log2(uFar + 1.0)) - 1.0;
+    // (at a ridge the farthest of the places around it counts: the frame's own depth test cuts there, and a ray that ended too early would leave a pale rim)
+    ivec2 size = textureSize(tDepth, 0), px = ivec2((ndc * 0.5 + 0.5) * vec2(size)); float far = 0.0;
+    for (int k = 0; k < 5; k++) far = max(far, texelFetch(tDepth, clamp(px + ivec2(k == 1 ? 2 : k == 2 ? -2 : 0, k == 3 ? 2 : k == 4 ? -2 : 0), ivec2(0), size - 1), 0).r);
+    float w = exp2(far * log2(uFar + 1.0)) - 1.0;
     // (only ground that stands in a cloud: elsewhere the composite's own depth test cuts, sample by sample)
     if (w > uOwn && w < uFar * 0.98 && w * len < end) { float g = w * len; vec3 q = uCam + dir * g; q.y += a * g * g; if (bodyAt(q).x < 40.0) end = g; }
   }
