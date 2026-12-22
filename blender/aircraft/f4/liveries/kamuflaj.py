@@ -73,13 +73,10 @@ def paint(T):
     T.put(col, GREY, k * T.s01(-.10, -.16, T.nz))
     T.put(col, GREY, M.pylons(T).astype(np.float32))
     # marks
-    fus, fin = T.fus & T.paint, T.fin & T.paint
+    (body, fus), fin = M.sides(T), T.fin & T.paint
     red, yellow = '#c4242c', '#e2b21c'
     for x, h in ((4.25, 2.47), (5.90, 2.82)):
-        im = M.danger()
-        a = np.asarray(im).copy()
-        a[..., :3] = [int(v * 255) for v in M.rgb(red)]
-        T.stamp(col, Image.fromarray(a), 'side', (x, h), .33, 0, fus)
+        T.stamp(col, M.danger(600, red, '#e6e2d6'), 'side', (x, h), .33, 0, body)
     r = Image.new('RGBA', (520, 120), (0, 0, 0, 0))
     d = ImageDraw.Draw(r)
     c = tuple(int(v * 255) for v in M.rgb(yellow)) + (255,)

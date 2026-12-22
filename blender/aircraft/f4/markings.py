@@ -233,6 +233,13 @@ def rescue(size=120):
 def rescue_marks(T, col, fus, dark, arrow):
     """Around the front cockpit, read off 77-0296 (left) and 77-0288 (right): the outside release lines of the canopies with
     their handles, rescue arrow, plates and static ports; on the right side the rescue text, the cooling vent and no lines."""
+def sides(T):
+    """-> two masks for marks seen from the side, so that none lands on two surfaces: the fuselage without the splitter plates
+    and the intakes' shoulders; the intakes without the wall behind the splitter plates."""
+    fus, end = T.fus & T.paint, T.s < 6.97
+    return fus & ~(end & (T.s > 4.76) & (T.ay > .82)), fus & ~(end & (T.s > 5.55) & (T.ay < 1.0))
+
+
     L, R = fus & (T.ny < -.3), fus & (T.ny > .3)
     line = lambda m, pts, w, c=dark: polyline(T, col, pts, w, c, T.z, m)
     small = lambda sd, words, at, h, **k: write(T, col, words, 'side', at, h, dark, font=ARIAL_B, side=sd, mask=fus, **k)
@@ -288,10 +295,10 @@ def intake_lamp(T, col, fus):
 def stencils(T, col, dark=INK, pale=PALE, red=RED, signature='left', numbers=True, line=True, arrow=True, serial='', triangle=None):
     """Danger and rescue marks, panel numbers, engine line and roundels, hook warning. dark: on the light grey, pale: on the dark;
     triangle: colour of the seat warning when not the dark one; arrow: 77-0286 and 77-0296 wear it, 77-0288 does not."""
-    fus = T.fus & T.paint
+    body, fus = sides(T)
     for x, z in ((4.245, 2.465), (6.01, 2.825)):
-        T.stamp(col, danger(600, triangle or dark, '#1c1d1f' if triangle else LIGHT_INK), 'side', (x, z), .335, 0, fus)
-    rescue_marks(T, col, fus, dark, arrow)
+        T.stamp(col, danger(600, triangle or dark, '#1c1d1f' if triangle else LIGHT_INK), 'side', (x, z), .335, 0, body)
+    rescue_marks(T, col, body, dark, arrow)
     intake_lamp(T, col, fus)
     if numbers:
         for w, x, z, c, s in (('170\n170', 2.855, 1.838, dark, ''), ('172', 3.12, 1.90, dark, ''), ('174\n174', 3.37, 1.88, dark, ''), ('168', 2.24, 1.915, dark, ''), ('5#   5#', 3.69, 2.155, dark, 1),
