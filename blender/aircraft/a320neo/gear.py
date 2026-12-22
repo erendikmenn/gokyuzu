@@ -338,27 +338,42 @@ def nose_doors(col, mats):
 
 # ------------------------------------------------------------------------------------------------ bays
 
-def bay_liner(name, s0, s1, y0, y1, z_bot, z_top, col, mat, bottom=None, n=10):
+def bay_liner(name, s0, s1, y0, y1, z_bot, z_top, col, mat, bottom=None, n=10, hull=None):
     """Wheel-well liner, faces pointing into the well. Open at the bottom; the side/end walls stop at
-    bottom(s, y) (the skin) so nothing protrudes outside the aircraft."""
+    bottom(s, y) (the skin) so nothing protrudes outside the aircraft. hull = (z, half_width(s, z)): above z the wall
+    away from the centreline stays inside that half width (up there it would stand next to the fuselage)."""
     bottom = bottom or (lambda s, y: z_bot)
     ss = np.linspace(s0, s1, n)
     yy = np.linspace(y0, y1, n)
+    out = 1 if abs(y1) >= abs(y0) else 0
     acc_v, acc_f = [], []
 
-    def quad(a, b, c, d):
+    def face(*pts):
         k = len(acc_v)
-        acc_v.extend([a, b, c, d])
-        acc_f.append((k, k + 1, k + 2, k + 3))
-    for i in range(n - 1):
-        sa, sb = ss[i], ss[i + 1]
-        for yw in (y0, y1):
-            quad((yw, Yw(sa), bottom(sa, yw) + 0.03), (yw, Yw(sb), bottom(sb, yw) + 0.03), (yw, Yw(sb), z_top), (yw, Yw(sa), z_top))
-        ya, yb = yy[i], yy[i + 1]
-        for sw in (s0, s1):
-            quad((ya, Yw(sw), bottom(sw, ya) + 0.03), (yb, Yw(sw), bottom(sw, yb) + 0.03), (yb, Yw(sw), z_top), (ya, Yw(sw), z_top))
-    quad((y0, Yw(s0), z_top), (y1, Yw(s0), z_top), (y1, Yw(s1), z_top), (y0, Yw(s1), z_top))
-    luv = [(0, 0), (1, 0), (1, 1), (0, 1)] * len(acc_f)
+        acc_v.extend(pts)
+        acc_f.append(tuple(range(k, k + len(pts))))
+
+    def wall(s, k):
+        """(y, z) from the bottom edge to the ceiling along side k (0: y0, 1: y1)."""
+        y = (y0, y1)[k]
+        up = [(y, bottom(s, y) + 0.03)]
+        if hull is None or k != out:
+            return up + [(y, z_top)]
+        zs = np.linspace(hull[0], z_top, 4)
+        return up + [(y, zs[0])] + [(math.copysign(hull[1](s, z), y), z) for z in zs]
+    walls = [[wall(s, k) for s in ss] for k in (0, 1)]
+    for w in walls:
+        for i in range(n - 1):
+            a, b = w[i], w[i + 1]
+            for j in range(len(a) - 1):
+                face((a[j][0], Yw(ss[i]), a[j][1]), (b[j][0], Yw(ss[i + 1]), b[j][1]),
+                     (b[j + 1][0], Yw(ss[i + 1]), b[j + 1][1]), (a[j + 1][0], Yw(ss[i]), a[j + 1][1]))
+    for i in (0, n - 1):
+        lower = [(y, bottom(ss[i], y) + 0.03) for y in yy[1:-1]]
+        face(*[(y, Yw(ss[i]), z) for y, z in walls[0][i][::-1] + lower + walls[1][i]])
+    a, b, c, d = walls[0][0][-1], walls[1][0][-1], walls[1][-1][-1], walls[0][-1][-1]
+    face((a[0], Yw(s0), z_top), (b[0], Yw(s0), z_top), (c[0], Yw(s1), z_top), (d[0], Yw(s1), z_top))
+    luv = [(0.5, 0.5)] * len(acc_v)
     o = geo.mesh_object(name, np.array(acc_v), acc_f, col=col, mat=mat, smooth=False, loop_uvs=np.array(luv))
     # orient faces toward the well centre
     o.data.update()
@@ -380,6 +395,12 @@ def fuselage_bottom(s, y):
     return float(np.interp(-abs(y), -Y_, Z_))
 
 
+def fuselage_half_width(s, z):
+    ths = np.linspace(0.0, math.pi, 400)
+    Y_, Z_ = LY.surface(np.full_like(ths, s), ths)
+    return float(np.interp(-z, -Z_, Y_))
+
+
 def build(col, mats, skin=None, belly=None):
     out = {}
     for side in (-1, 1):
@@ -393,7 +414,8 @@ def build(col, mats, skin=None, belly=None):
     for side in (-1, 1):
         y0, y1 = side * 0.46, side * 2.05
         liners.append(bay_liner('mlg_well', MAIN_DOOR['s0'] - 0.02, MAIN_DOOR['s1'] + 0.02, min(y0, y1), max(y0, y1), -2.25,
-                                -0.14, col, mats['gear_bay'], bottom=lambda s, y: FU.belly_z(s, y)))
+                                -0.14, col, mats['gear_bay'], bottom=lambda s, y: FU.belly_z(s, y),
+                                hull=(-0.85, lambda s, z: fuselage_half_width(s, z) - 0.03)))    # -0.85: inside the wing
     liners.append(bay_liner('nlg_well', NOSE_BAY['s0'] - 0.01, NOSE_BAY['s1'] + 0.01, -NOSE_BAY['y'] - 0.01,
                             NOSE_BAY['y'] + 0.01, -2.2, -0.95, col, mats['gear_bay'], bottom=fuselage_bottom))
     wells = geo.join(liners, 'gear_wells')
