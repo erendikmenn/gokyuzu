@@ -10,7 +10,7 @@ import { createShadowEconomy } from './environment-shadows.js';
 import { chooseDaylight, stagingTarget } from './daylight.js';
 import { LOOKFX } from './lookfx.js';
 import { NIGHTFX } from './night.js';
-import { NIGHT_SKY_PARS, NIGHT_SKY_MAIN, NIGHT_SKY_DITHER, nightSkyUniforms, createStars } from './night_sky.js';
+import { NIGHT_SKY_PARS, NIGHT_SKY_MAIN, NIGHT_SKY_DITHER, NIGHT_AIR, cityGlow, nightSkyUniforms, createStars } from './night_sky.js';
 
 const D2R = Math.PI / 180;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -61,7 +61,8 @@ export async function createEnvironment(ctx) {
   const ambient = [ms * 0.92 * amb, ms * 0.98 * amb, ms * (1.08 - 0.1 * nightK) * amb];
 
   const grade = look.enabled && LOOKFX.grade ? dayGrade(sunElDeg) : null, phone = !!ctx.quality && ctx.quality.deviceClass === 'phone';
-  patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: LOOKFX.far && !phone });
+  const longView = LOOKFX.far && (look.enabled || nightK > 0), nightAir = nightSky && NIGHTFX.air ? NIGHT_AIR : null;   // (the classic day stays as it is)
+  patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: longView && !phone, night: nightAir });
   // THREE.Fog as a parameter block for the patched chunks: near = haze multiplier, far = time (s)
   scene.fog = new THREE.Fog(0x000000, haze, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -156,7 +157,7 @@ ${NIGHT_SKY_DITHER}
       }`,
     side: THREE.BackSide, depthWrite: false, fog: false,
   });
-  if (nightSky) skyMat.defines = { SF_NIGHT_SKY: 1 };
+  if (nightSky) skyMat.defines = nightAir ? { SF_NIGHT_SKY: 1, SF_NIGHT_AIR: 1 } : { SF_NIGHT_SKY: 1 };
   if (look.enabled) skyMat.defines = grade ? { SF_DAY_AIR: 1 } : { SF_DAYLIGHT: 1 };
   // (node path, src/world-sf/node/environment.js: the environment map's dome below stays ungraded, so the two need keys of their own)
   if (grade) { skyMat.userData.dayAir = true; skyMat.userData.nodeKey = 'sf-sky'; skyMat.customProgramCacheKey = () => 'sf-sky-day'; }
@@ -197,7 +198,8 @@ ${NIGHT_SKY_DITHER}
   envUniforms.uSunDisk = { value: sunDisk.clone().multiplyScalar(Math.max(0, num('envsun', ENV_SUN_DISK_SCALE))) };
   const envMat = new THREE.ShaderMaterial({ uniforms: envUniforms, vertexShader: skyMat.vertexShader, fragmentShader: skyMat.fragmentShader, side: THREE.BackSide, depthWrite: false, fog: false });
   envMat.userData.nodeKey = 'sf-sky';
-  if (nightSky) { envMat.defines = { SF_NIGHT_SKY: 1 }; envUniforms.uMoonOn.value = 0; }   // (no moon disk, no dither in the env map)   // (node path: the sky dome's port, src/world-sf/node/environment.js)
+  if (nightSky) { envMat.defines = { SF_NIGHT_SKY: 1 };   // (without SF_NIGHT_AIR: what the sky lights stays as it was)
+    envUniforms.uMoonOn.value = 0; }   // (no moon disk, no dither in the env map)   // (node path: the sky dome's port, src/world-sf/node/environment.js)
   const envDome = new THREE.Mesh(new THREE.SphereGeometry(100, 64, 32), envMat);
   envScene.add(envDome);
   let envRT = pmrem.fromScene(envScene, 0, 1, 1000);
@@ -281,7 +283,7 @@ ${NIGHT_SKY_DITHER}
   let bankGroundRequested = !bank;
   if (bank) { bank.mesh.visible = useBank; scene.add(bank.mesh); }
 
-  const farGrows = LOOKFX.far && !q.has('far');
+  const farGrows = longView && !q.has('far');
   let farStart = 0, time = 0, lutTimer = 0, lastLutH = 300, quality = null;
   const env = {
     daylight: look.enabled,
@@ -331,7 +333,7 @@ ${NIGHT_SKY_DITHER}
       if (scene.fog && scene.fog.isFog) scene.fog.far = time % 100000;
       const b = bank && bank.mesh.visible ? bank.update(dt, camera) : NO_BANK;
       skyUniforms.uBank.value.set(b.inside, b.topAbove);
-      if (scene.fog && scene.fog.isFog) scene.fog.color.setRGB(b.inside, b.topAbove / 1000, 0);
+      if (scene.fog && scene.fog.isFog) scene.fog.color.setRGB(b.inside, b.topAbove / 1000, nightAir ? (skyUniforms.uGlowAir.value = cityGlow(ctx.map && ctx.map.id, camera.position.x, camera.position.z)) : 0);
       const h = Math.max(camera.position.y, 1);
       skyUniforms.uCamH.value = h;
       if (farGrows) {

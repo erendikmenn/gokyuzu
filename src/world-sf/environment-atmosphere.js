@@ -286,7 +286,7 @@ export const dayAirGLSL = (haze, G = DAY_GRADE) => /* glsl */`
 export const farPlane = (h, least = 80000, most = 320000) => Math.min(most, Math.max(least, 1.06 * Math.sqrt(ATMO.Rg * Math.max(h, 0) / 2)));
 
 export function patchAerialPerspective(p) {
-  Object.assign(aerialParams, { haze: 1, grade: null, curve: false }, p);
+  Object.assign(aerialParams, { haze: 1, grade: null, curve: false, night: null }, p);
   const S = p.sunDir, C = p.sunColor, Am = p.ambient;
   const G = p.grade;
   const C_ = THREE.ShaderChunk;
@@ -360,7 +360,8 @@ ${p.curve ? /* glsl */`
       float a = (1.0 - exp(-0.022 * min(D, tExit))) * fogColor.r;
       col = mix(col, SF_SUN_E * 0.06 + SF_AMB * 1.5, a);
     }
-${G ? `    float w = 1.0 - T.g;
+${p.night ? `    air = ${v3(p.night.base)} + ${v3(p.night.glow)} * fogColor.b;   // (night: lit by the city, night_sky.js)
+` : ''}${G ? `    float w = 1.0 - T.g;
     air = air * mix(${v3(G.near)}, mix(${v3(G.low)}, ${v3(G.sun)}, min(pm * 1.6, 1.0)), w) + (${v3(G.add)} + ${v3(G.glow)} * pm) * w;
 ` : ''}    return col * T + (1.0 - T) * air;
   }

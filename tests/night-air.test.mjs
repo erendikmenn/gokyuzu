@@ -1,0 +1,20 @@
+// Night air and far city lights (src/world-sf/night_sky.js NIGHT_AIR, night_ground.js SF_NIGHT_STREETS).
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { parseNightFx } from '../src/world-sf/night.js';
+import { NIGHT_AIR, NIGHT_SKY_PARS, cityGlow } from '../src/world-sf/night_sky.js';
+import { NIGHT_GROUND_FRAG } from '../src/world-sf/night_ground.js';
+import { patchAerialPerspective } from '../src/world-sf/environment-atmosphere.js';
+
+assert.ok(parseNightFx('').air && parseNightFx('').streets && !parseNightFx('?nightfx=0').air && !parseNightFx('?nightfx=-streets').streets);
+// the city's light in the air: most over the centre, least far out, no steps on the way
+const line = Array.from({ length: 200 }, (_, i) => cityGlow('ist', 2500 + i * 500, -2500));
+assert.ok(line[0] > 2 * line.at(-1) && line.every((g, i) => g > 0 && g <= 1.2 && (!i || Math.abs(g - line[i - 1]) < 0.1)));
+assert.ok(cityGlow('tr', 332000, 112000) > cityGlow('tr', 200000, 180000), 'Ankara glows, the steppe does not'); assert.ok(cityGlow('sf', -1800, -19000) > 0.8);
+// haze and dome use one colour, so the sea ends in the sky
+const p = { sunDir: new THREE.Vector3(0, -1, 0), sunColor: [0, 0, 0], ambient: [0.1, 0.1, 0.1] }, base = NIGHT_AIR.base.map((x) => x.toFixed(6)).join(',');
+patchAerialPerspective({ ...p, night: NIGHT_AIR }); assert.ok(THREE.ShaderChunk.fog_pars_fragment.includes(base) && NIGHT_SKY_PARS.includes(NIGHT_AIR.base.join()));
+patchAerialPerspective(p); assert.ok(!THREE.ShaderChunk.fog_pars_fragment.includes(base), 'day pages keep theirs');
+// (this chunk is outside the block that declares the terrain's gradients: it has to take its own)
+assert.ok(!/\bsfG[xy]\b/.test(NIGHT_GROUND_FRAG.replace(/#ifdef SF_NIGHT_WATER[\s\S]*/, '')));
+console.log('PASS night air, city glow and far city lights');

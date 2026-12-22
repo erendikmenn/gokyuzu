@@ -58,6 +58,8 @@ export async function capture({ out, base, classes, places, hours, maps, extra =
     if (!list.length) continue;
     const c = CLASSES[cls], record = path.join(out, `capture-${map}-${cls}.json`);
     const { browser, page, log } = await launch({ width: c.width, height: c.height, dpr: c.dpr, gl: 'off', clock: 'virtual', hasTouch: c.touch, isMobile: c.mobile });
+    // (a shader that does not compile draws nothing and is no page error: three reports it on the console)
+    page.on('console', (m) => { if (/Shader Error|THREE\.WebGLProgram/.test(m.text())) log.errors.push(m.text().slice(0, 300)); });
     try {
       await openGame(page, { spawn: SPAWN[map], quality: c.quality, pr: 1, base, pageName, extra: `&map=${map}&ground=1&telemetry=0${HOURS[hour]}${c.extra || ''}${extra}` });
       await page.addStyleTag({ content: '#hud, #ui { display: none !important; }' });
