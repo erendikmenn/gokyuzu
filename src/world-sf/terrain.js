@@ -13,7 +13,7 @@ import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terr
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
-import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers, fieldBoxes, fieldNeedsFiner } from './terrain-address.js';
+import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers, fieldBoxes, fieldNeedsFiner, fieldSink } from './terrain-address.js';
 import { parseTree, treeFromRecords, setImageLevels, createNodes } from './terrain-tree.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
 import { assetData, assetImage, assetUrl, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
@@ -550,6 +550,8 @@ export async function createTerrain(ctx) {
       const il = 127 / Math.hypot(nx, ny, nz);
       nor[k * 3] = Math.round(nx * il); nor[k * 3 + 1] = Math.round(ny * il); nor[k * 3 + 2] = Math.round(nz * il);
     }
+    const low = fieldSink(n, onField), dry = (s) => !(n.wbits[s >> 3] >> (7 - (s & 7)) & 1);   // (the sea stays level)
+    if (low) for (let k = 0; k < NV * NV; k++) if (dry((Math.floor(k / NV) + 1) * NS + k % NV + 1)) pos[k * 3 + 1] -= low;
     const perim = perimeter();
     const skirt = Math.max(2, n.err * 2.5 + n.size * 0.004);
     for (let k = 0; k < PERIM; k++) {
@@ -559,8 +561,12 @@ export async function createTerrain(ctx) {
     }
     // parent surface under each vertex (same triangle split) for geomorphing when this tile replaces its parent
     const py = new Float32Array(VERT_COUNT);
-    const par = n.parent && n.parent.heights ? n.parent : null;
-    for (let k = 0; k < VERT_COUNT; k++) py[k] = par ? sampleNode(par, n.x0 + pos[k * 3], n.z0 + pos[k * 3 + 2]) - (k >= NV * NV ? skirt : 0) : pos[k * 3 + 1];
+    const par = n.parent && n.parent.heights ? n.parent : null, parLow = fieldSink(par, onField);
+    for (let k = 0; k < VERT_COUNT; k++) {
+      const p = k < NV * NV ? k : perim[k - NV * NV];
+      py[k] = !par ? pos[k * 3 + 1] : sampleNode(par, n.x0 + pos[k * 3], n.z0 + pos[k * 3 + 2]) - (k >= NV * NV ? skirt : 0)
+        - (parLow && dry((Math.floor(p / NV) + 1) * NS + p % NV + 1) ? parLow : 0);
+    }
     const xf = new THREE.Vector4(1, 1, 0, 0);
     let tex = emptyTex;
     if (src && (src.tex || src.bimgOwn)) {
@@ -569,7 +575,7 @@ export async function createTerrain(ctx) {
     }
     const texel = (src ? src.size : n.size) / 512;
     n.uMorph = { value: 1 };
-    const hmin = Math.min(n.hmin, n.hmax) - skirt, hmax = n.hmax;
+    const hmin = Math.min(n.hmin, n.hmax) - skirt - low, hmax = n.hmax;
     // batch: a geometry slot + the imagery source's layer (none: layer 0) instead of a mesh; a tile whose imagery source
     // kept a 2D texture (pool full) stays a mesh, and one that finds no free slot (atlas full) a mesh too, sampling its
     // source's array layer (terrain-batch.js tilePlacement: the build queue never waits for a slot)
@@ -689,7 +695,7 @@ export async function createTerrain(ctx) {
       const sseT = n.childImg ? (n.size / 512) * K / d : 0;
       const relax = omni ? (isReady ? 4 : 3) : 1;   // pre-start omni selection: coarse view around the focus
       refine = sseG > GEO_PX * qual.geo * relax * (n.L >= 9 + levelOffset ? 2 : 1) || sseT > TEX_PX * qual.tex * relax
-        || !omni && fieldNeedsFiner(qual.geo, n.err, d) && onField(n);
+        || !omni && fieldNeedsFiner(n.err, d) && onField(n);
       if (refine && !omni && d > 1200 && !inFrustum(n)) refine = false;
     }
     if (refine) {

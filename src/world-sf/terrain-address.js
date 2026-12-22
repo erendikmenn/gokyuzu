@@ -26,10 +26,11 @@ export function fieldBoxes(runways, margin) {
   });
 }
 
-/** Phones and the low and medium presets draw the ground so coarsely that it covered the roads and taxiways of an airfield from a few
- *  hundred metres (up to 1 m at Bodrum). A tile there may be wrong by 2 mm per metre of distance; elsewhere, on the
- *  maps of one city, and where the ground is drawn finely anyway (coarseness, terrainError, up to 1.2), nothing changes. */
-export const fieldNeedsFiner = (coarseness, err, distance) => coarseness > 1.2 && err > 0.002 * distance;
+/** A coarse tile of the ground covered roads, car parks and taxiways of an airfield from a few hundred metres (up to 1 m
+ *  at Bodrum). At the fields of the big map a tile may be wrong by 2 mm per metre of distance (under two pixels), and one
+ *  that is not the finest is drawn lower by its error and a bit (fieldSink), so that no part of it stands above the pavement. */
+export const fieldNeedsFiner = (err, distance) => err > 0.002 * distance;
+export const fieldSink = (n, onField) => (n && n.children && onField(n) ? 1.15 * n.err : 0);
 
 export function pinCovers(g, x0, z0, x1, z1, purpose) {
   if (purpose === 'airport' && g.cityOnly) return false;
