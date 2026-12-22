@@ -67,5 +67,7 @@ assert.deepEqual(r.changes, [{ node: 'body', material: 'well', from: 4, to: 5 }]
 console.log('PASS one material of a node');
 
 assert.throws(() => graft(ship, fresh, { nodes: ['nothing'] }), /no node matches/);
+assert.throws(() => graft(ship, fresh, { nodes: ['body', 'nothing'] }), /no node matches nothing/);
+assert.throws(() => graft(ship, fresh, { nodes: ['body'], materials: ['well', 'wel'] }), /material wel/);
 assert.ok(nameFilter(['a*', 'b'])('ab') && !nameFilter(['a*', 'b'])('ba'));
 console.log('PASS unknown names are refused');

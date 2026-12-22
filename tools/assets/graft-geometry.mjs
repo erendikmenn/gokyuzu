@@ -105,6 +105,8 @@ export function graft(ship, fresh, { nodes, materials = null }) {
     mesh.primitives = list;
   }
   if (!found) throw new Error(`no node matches ${nodes.join(',')}`);
+  for (const p of nodes) if (!F.nodes.some((n) => nameFilter([p])(n.name || ''))) throw new Error(`no node matches ${p}`);
+  for (const m of materials || []) if (!changes.some((c) => c.material === m)) throw new Error(`no part of ${nodes.join(',')} has the material ${m}`);
 
   // accessors and buffer views nothing points at any more
   const used = new Set();
