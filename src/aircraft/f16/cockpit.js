@@ -10,11 +10,13 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 export const TRAVEL = { stick: .11, idle: .074, mil: -.046, burner: -.062, max: -.088, outboard: .007, pedal: .032, handle: 1.05 };
 
 // A cockpit that was loaded with the stand-in moves over to the full model (src/app/main.js): its parts are joined only once.
+// The arms are tied again: the app puts every node back as loaded in between, also when the hands stay where they were.
 const living = new WeakMap();
 
 /** Returns { update(dt, v) } for a cockpit with the moving controls, or null for one without. */
 export function livingCockpit(cabin, detent) {
-  if (!living.has(cabin)) living.set(cabin, bring(cabin, detent));
+  if (living.has(cabin)) living.get(cabin)?.hold();
+  else living.set(cabin, bring(cabin, detent));
   return living.get(cabin);
 }
 
@@ -22,10 +24,12 @@ function bring(cabin, detent) {
   const part = (name) => { const node = cabin.getObjectByName(name); return node && { node, x: node.position.x, z: node.position.z }; };
   const stick = part('cockpit_stick'), lever = part('cockpit_throttle'), left = part('cockpit_pedal_L'), right = part('cockpit_pedal_R'), handle = part('cockpit_gear_handle');
   if (!stick || !lever) return null;
-  const arms = bindArms(cabin), parts = batchParts(cabin, movingParts(cabin, [stick, lever, left, right, handle].filter(Boolean).map((p) => p.node.name)));
+  let arms = bindArms(cabin);
+  const parts = batchParts(cabin, movingParts(cabin, [stick, lever, left, right, handle].filter(Boolean).map((p) => p.node.name)));
   let along = null, out = 0, gear = null, up = 0;
   return {
     parts,
+    hold() { arms = bindArms(cabin); },
     update(dt, v) {
       stick.node.rotation.set(TRAVEL.stick * clamp(v.elevator || 0, -1, 1), 0, -TRAVEL.stick * clamp(v.aileron || 0, -1, 1));
       const k = clamp(v.engines?.[0]?.throttle || 0, 0, 1), above = k > detent;

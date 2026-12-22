@@ -18,6 +18,7 @@ put('hand_R', stick, 0, .1, 0, crew); put('wrist_R', stick, 0, .12, .05);
 put('hand_L', lever, 0, .1, 0, crew); put('wrist_L', lever, 0, .12, .05);
 put('sleeve_R', cabin, .32, .46, -4.42, crew); put('sleeve_L', cabin, -.32, .47, -4.42, crew);
 
+const loaded = []; cabin.traverse((o) => loaded.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]));
 const living = livingCockpit(cabin, .9);
 assert.ok(living, 'a cockpit with controls comes alive');
 assert.equal(livingCockpit(cabin, .9), living, 'the same cockpit is joined once (stand-in, then the full model)');
@@ -44,6 +45,18 @@ settle({ gear: .5 });
 assert.ok(Math.abs(handle.rotation.x) > 1, 'handle is up as soon as the legs start to move');
 settle({ gear: 0 }); assert.ok(Math.abs(handle.rotation.x) > 1);
 settle({ gear: .3 }); assert.ok(Math.abs(handle.rotation.x) < 1e-9, 'handle down again while the legs are still on their way');
+
+// the hand-over from the stand-in: every node is put back as loaded while the throttle stands still, the arm still reaches the hand
+{
+  const arm = cabin.getObjectByName('sleeve_L'), pose = () => [...arm.quaternion.toArray(), arm.scale.z];
+  for (let i = 0; i < 6; i++) settle({ engines: [{ throttle: 0 }] });   // (until the lever stands still to the last bit)
+  const held = pose();
+  for (const [o, p, q, k] of loaded) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(k); }
+  assert.ok(pose().some((x, i) => Math.abs(x - held[i]) > .01), 'at idle the arm is not where it was modelled');
+  livingCockpit(cabin, .9); living.update(1 / 60, v);
+  pose().forEach((x, i) => assert.ok(Math.abs(x - held[i]) < 1e-6, 'the left forearm reaches the throttle hand after the hand-over'));
+  settle({});
+}
 
 // a still cockpit uploads nothing and allocates no new parts
 const versions = () => living.parts.meshes.map((m) => m._matricesTexture.version), before = versions();
