@@ -200,9 +200,9 @@ export async function createTerrain(ctx) {
   // bathymetry: decoded off the main thread (an <img> is decoded again at upload: ~110 ms vs ~15 ms, same texels)
   const wcls = ctx.quality && ctx.quality.deviceClass, wp = (ctx.packs && ctx.packs.terrain) || {};
   const wvar = wcls === 'phone' ? wp.waterDepthTiny || wp.waterDepthSmall : wcls === 'tablet' || ctx.quality?.id === 'low' ? wp.waterDepthSmall : null;
-  let waterDone = false;
-  const waterP = assetData(wvar && ctx.assets ? ctx.assets + wvar : BASE + 'water_depth.png', 'blob')
-    .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
+  let waterDone = false, waterFull = !wvar || wcls === 'phone' || wcls === 'tablet';   // (false: setQuality may bring the original)
+  const waterImage = (url) => assetData(url, 'blob').then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+  const waterP = waterImage(wvar && ctx.assets ? ctx.assets + wvar : BASE + 'water_depth.png')
     .catch((e) => { if (isNetworkError(e)) throw e; console.warn('[terrain] water_depth', e); return null; });
   waterP.catch(() => {});
   let waveTex;
@@ -300,26 +300,30 @@ export async function createTerrain(ctx) {
     const write = async (kind, uniform, base) => {
       const size = { w: w >> base, h: h >> base, levels: levels - base }, job = encoder.start(kind, [t], { ...size, base });
       await job.done;
-      const c = compressedTexture(kind, size.w, size.h, size.levels);
+      const c = compressedTexture(kind, size.w, size.h, size.levels), old = uniform.value;
       job.copyTo(c); job.free();
       uniform.value = c;
+      if (old !== depthTex) old.dispose();
     };
     await Promise.all([write('bc5', shared.uDepthTex, 0), shared.uDepthB && write('bc5blue', shared.uDepthB, 1)]);
     t.dispose();
     if (t.image && t.image.close) t.image.close();
   }
-  waterP.then((bmp) => {
+  const useWater = (bmp) => {
     if (bmp && !disposed) {
-      const t = new THREE.Texture(bmp);
+      const t = new THREE.Texture(bmp), old = shared.uDepthTex.value;
       t.flipY = false;   // row 0 = north (rootMinZ), like every other terrain texture
       t.colorSpace = THREE.NoColorSpace;
       t.minFilter = THREE.LinearMipmapLinearFilter;
       t.magFilter = THREE.LinearFilter;
       t.needsUpdate = true;
       try { renderer.initTexture(t); } catch { /* uploaded at first use */ }
-      return encoder ? compressDepth(t) : (shared.uDepthTex.value = t);
+      if (encoder) return compressDepth(t);
+      shared.uDepthTex.value = t;
+      if (old !== depthTex) old.dispose();
     }
-  }).catch(() => { /* connection lost: the start fails elsewhere; flat water depth meanwhile */ }).finally(() => { waterDone = true; });
+  };
+  waterP.then(useWater).catch(() => { /* connection lost: the start fails elsewhere; flat water depth meanwhile */ }).finally(() => { waterDone = true; });
   // baked terrain shadows are valid only for the sun they were computed for
   if (index.bakedSun && ctx.sunDirection) {
     const el = index.bakedSun.elevationDeg * Math.PI / 180, az = index.bakedSun.azimuthDeg * Math.PI / 180;
@@ -1071,6 +1075,10 @@ export async function createTerrain(ctx) {
         const cut = Math.min(oldCap, qual.imgCap);
         for (const n of [...loadedSet]) if (n.imageLevel > cut) unloadNode(n);
         for (const n of built.splice(0)) { if (n.bitmap && n.bitmap.close) n.bitmap.close(); if (n.enc) n.enc.free(); n.bitmap = n.enc = null; n.state = UNLOADED; }
+      }
+      if (!waterFull && q.id !== 'low') {   // (the start's depth map was the low preset's half size)
+        waterFull = true;
+        waterImage(BASE + 'water_depth.png').then(useWater).catch((e) => { waterFull = false; console.warn('[terrain] water_depth', (e && e.message) || e); });
       }
       if (waterChanged) { for (const n of loadedSet) if (n.mesh) applyWaterDefine(n.mesh.material); if (batch) for (const m of batch.materials()) applyWaterDefine(m); }
       shared.uWaveTex.value.anisotropy = shared.uDetailTex.value.anisotropy = Math.min(qual.aniso, maxAniso);

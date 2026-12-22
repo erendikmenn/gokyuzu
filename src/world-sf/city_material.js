@@ -143,10 +143,11 @@ export async function createCityMaterial(renderer, base, anisotropy = null, ktx2
   const aniso = Math.min(anisotropy || 16, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
   const encoder = !ktx2Wanted() && await encoderP;   // (tested block encoder or null: src/core/gpu-bc.js desktopEncoder)
   const packed = encoder ? await blockArrays(renderer, encoder, base, meta, aniso).catch((e) => { if (isNetworkError(e)) throw e; console.warn('[city] atlas not compressed', e); return null; }) : null;
-  const [tAlbedo, tMat, tNrm] = packed || await Promise.all(['albedo', 'mat', 'nrm'].map(async (k) => {
-    const url = base + meta.images[k], srgb = k === 'albedo';
-    return (await loadArrayKTX2(url, meta, srgb, aniso, ktx2Loader)) || toArrayTexture(await loadPixels(url, meta.size), meta, srgb, aniso);
+  const slices = (from, m, a) => Promise.all(['albedo', 'mat', 'nrm'].map(async (k) => {
+    const url = from + m.images[k], srgb = k === 'albedo';
+    return (await loadArrayKTX2(url, m, srgb, a, ktx2Loader)) || toArrayTexture(await loadPixels(url, m.size), m, srgb, a);
   }));
+  const textures = packed || await slices(base, meta, aniso), [tAlbedo, tMat, tNrm] = textures;
   const uniforms = {
     tCityAlbedo: { value: tAlbedo },
     tCityMat: { value: tMat },
@@ -293,7 +294,16 @@ if (uCityNight > 0.0 && cityMat.b > 0.05) {
   // (materialFarBatch: the far shading for the far-tile BatchedMesh, src/world-sf/city.js; its own instance, as one
   // material drawn by batched and plain meshes alike would switch programs every object)
   const material = make(false), materialFar = make(true), materialFarBatch = make(true);
-  return { material, materialFar, materialFarBatch, uniforms, meta, textures: [tAlbedo, tMat, tNrm] };
+  /** Another size of the same atlas (the player leaves the low preset): the arrays change places once the new ones are there. */
+  const swap = async (from) => {
+    const m = await assetData(from + 'atlas.json', 'json'), a = textures[0].anisotropy;
+    const next = packed ? await blockArrays(renderer, encoder, from, m, a) : await slices(from, m, a);
+    if (!next) return;
+    const old = textures.splice(0, 3, ...next);
+    [uniforms.tCityAlbedo.value, uniforms.tCityMat.value, uniforms.tCityNrm.value] = next;
+    for (const t of old) t.dispose();
+  };
+  return { material, materialFar, materialFarBatch, uniforms, meta, textures, swap };
 }
 
 /** Rename the glTF attributes of a city tile geometry to the material's custom names. */

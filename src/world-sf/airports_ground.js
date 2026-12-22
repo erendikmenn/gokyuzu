@@ -144,6 +144,11 @@ export function groundTextures(loader, renderer, quality = null, ctx = null) {
   const pack = ctx && ctx.assets && ctx.packs && ctx.packs.airports && ctx.packs.airports.groundMobile;
   const gm = max === 1024 && pack;
   const fromPack = new Set(gm ? gm.files : []);
+  texOpts.full = cls !== 'phone' && cls !== 'tablet' && gm && !(cap && cap < 2048) ? (made) => {   // (fullGround)
+    fromPack.clear();
+    texOpts.maxSize = 0;
+    for (const [name, t] of made) if (gm.files.includes(name)) upgradeLater(t, urlOf(name), ctx);
+  } : null;
   const urlOf = (name) => (fromPack.has(name) ? ctx.assets + gm.dir + name : airportFiles.tex + name);
   // Other classes start with those 1024² copies too and load the 2048² originals once the game is playable: the ground
   // textures of the spawn airport were 3.1 MB of the start's 12–15 MB and shared the line with the airport's own
@@ -158,6 +163,7 @@ export function groundTextures(loader, renderer, quality = null, ctx = null) {
     macro: ['macro.jpg', false], rubber: ['rubber.jpg', false], paint: ['paintwear.jpg', false], detailN: ['detail_n.jpg', false],
   };
   texCache = {};
+  texOpts.made = new Map();
   for (const [key, [name, srgb]] of Object.entries(FILES)) {
     let t = null;
     Object.defineProperty(texCache, key, {
@@ -180,12 +186,20 @@ export function groundTextures(loader, renderer, quality = null, ctx = null) {
           t.wrapS = t.wrapT = THREE.RepeatWrapping;
           t.anisotropy = texOpts.aniso;
           t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+          texOpts.made.set(name, t);
         }
         return t;
       },
     });
   }
   return texCache;
+}
+/** The player leaves the low preset during a flight: the 2048² originals follow, one after the other. */
+export function fullGround(quality) {
+  const full = texOpts && texOpts.full;
+  if (!full || !quality || quality.id === 'low') return;
+  texOpts.full = null;
+  full(texOpts.made);
 }
 
 // Pavement tone and paint wear are laid out in map coordinates. A field 1,400 km from the map's origin leaves a float

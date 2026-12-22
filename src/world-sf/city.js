@@ -106,7 +106,8 @@ export async function createCity(ctx, options = {}) {
   // <g>.json, not baked into the tiles yet) are sunk like the map v2 sample, so the new models are not hidden in them
   const lmZones = await loadLmZones(ctx.map);
   const index = await assetData(base + 'index.json', 'json');
-  const { material, materialFar, materialFarBatch, uniforms, textures } = await materialP;
+  const { material, materialFar, materialFarBatch, uniforms, textures, swap } = await materialP;
+  let fullAtlas = atlasVar && cls !== 'phone' && cls !== 'tablet' ? base + 'atlas/' : null;   // (still to come: setQuality)
   if (ctx.daylight) {
     for (const m of [material, materialFar, materialFarBatch]) {
       m.color.setRGB(0.83, 0.9, 1.02);
@@ -819,6 +820,11 @@ export async function createCity(ctx, options = {}) {
         if (shadowBatch) shadowBatch.mesh.visible = opt.shadows;   // (tiles loaded while shadows were off cast themselves)
       }
       if (q.anisotropy != null) setAnisotropy(ctx.renderer, textures, q.anisotropy);
+      if (fullAtlas && q.id !== 'low') {   // (the start's atlas was the low preset's: its 512² cells follow)
+        const from = fullAtlas;
+        fullAtlas = null;
+        swap(from).catch((e) => { fullAtlas = from; console.warn('[city] atlas', (e && e.message) || e); });
+      }
       if (trees) trees.setQuality(q);
     },
     update(dt, camera) {

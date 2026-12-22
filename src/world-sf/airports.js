@@ -3,7 +3,7 @@
 // Everything is draped on ctx.terrain (getHeight + small offsets); the layer implements the contract Layer interface.
 import * as THREE from 'three';
 import { isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
-import { readArrays, buildGround, buildStructures, airportFiles } from './airports_ground.js';
+import { readArrays, buildGround, buildStructures, airportFiles, fullGround } from './airports_ground.js';
 import { buildLights, updateLights } from './airports_lights.js';
 import { buildSigns } from './airports_signs.js';
 import { loadBuildings, updateBuildingLights } from './airports_buildings.js';
@@ -303,7 +303,7 @@ export async function createAirports(ctx) {
     timing,
     colliders,
     /** Apply a src/core/quality.js preset live (airportLodScale, shadows). */
-    setQuality(q) { setQ(q); for (const apt of airports) applyQuality(apt); },
+    setQuality(q) { setQ(q); fullGround(q); for (const apt of airports) applyQuality(apt); },
     /** Force the light/day factor (0 = night … 1 = day); null returns to automatic (sun elevation). */
     setDaylight(v) { state.dayOverride = v; },
     update(dt, camera) {
