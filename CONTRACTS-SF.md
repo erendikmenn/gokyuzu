@@ -370,6 +370,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
   - `gfx` `ev=sw`: the software-renderer notice was shown (src/core/gpu-guard.js).
   - `end` also carries `hid` (seconds the page was hidden), `cam` (the camera used longest) and, for a flight that began on
     the ground and never left it, `gt` (seconds there) and `thr` (the highest throttle it saw, 0 / 25 / 50 / 75 / 100 %).
+    `ts` / `tsec` = the tutorial step the page was left at and the seconds spent on it.
     `mo` = what the page was doing: menu · load · card (briefing / result) · fly · pause · map · crash.
   - `ld`: the page was left while a flight loaded: `ph` world · aircraft · warm, `sec` waited, `hid` = 1 in the background.
   - `crash` also carries `ap` (nearest airport of the map) and `ad` (km to it: 0-2 · 2-5 · 5-15 · 15+); never coordinates.

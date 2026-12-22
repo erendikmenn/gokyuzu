@@ -25,7 +25,7 @@ import { createAssistHud } from './assist-hud.js';   // assisted flight: guidanc
 import { AIRCRAFT_INFO } from './data.js';
 import { shared } from './shared.js';
 import { loadSettings } from '../core/settings.js';
-import { trackEvent } from '../core/telemetry.js';
+import { trackEvent, setEventExtras } from '../core/telemetry.js';
 
 const DONE_KEY = 'gokyuzu.tutorial';          // { airliner: 'done' | 'skipped', fighter: …, helicopter: … }
 const KEYCARD_SECONDS = 10;
@@ -372,6 +372,9 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     if (st.meter && (meterT -= dt) <= 0) { meterT = 0.2; updateMeter(st); }
     if (st.done(c)) completeStep(st);
   }
+
+  // (a page closed during the tutorial: at which step, and how long the player had been on it)
+  setEventExtras('end', () => (tut.active && !tut.steps[tut.i].final ? { ts: tut.steps[tut.i].id, tsec: Math.round(c.stepT) } : null), 'tutorial');
 
   function completeStep(st) {
     trackEvent('tut', { ac: def && def.id, sc: scenario.id, st: st.id, i: tut.i + 1, sec: c.stepT.toFixed(1) });
