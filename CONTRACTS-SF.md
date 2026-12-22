@@ -389,8 +389,13 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `fr` | interval / target grid (target = the pacer's frame rate for the mode, else the display interval), flight + cruise |
     | | `hs` `hr` `hg` | flight frames: grids of simulate ms (frame start → render start, frames with a simulation step), render-submit ms (`renderer.render` on the main thread), GPU ms (timer query; absent without the extension) |
     | | `sm` `rm` | mean simulate / render-submit ms (2 decimals) |
-    | | `j50` `j100` | flight frames ≥ 50 / ≥ 100 ms |
-    | | `jc` | causes of the ≥ 50 ms frames `c.u.o`: the frame before compiled a program / uploaded ≥ 1 MB to the GPU / neither |
+    | | `j50` `j100` | flight frames ≥ 50 / ≥ 100 ms (< 1 s) |
+    | | `fz` `fzm` | freezes: flight intervals of 1–60 s (in no grid; longer = a sleeping computer), the longest as 1 / 2 / 5 / 10 s |
+    | | `sc` `sl` | flight frames / late ones (> 1.35 × target) by scene `ground.low.high.deckGround.deckAir`: outside view on the ground, below 600 m, above; cockpit on the ground, airborne |
+    | | `lk` | % of the flight time the pacer held 30 fps because 60 failed |
+    | | `prn` `dof` | lowest pixel ratio of the minute when it is below `pr`; bits: 1 = fewer pixels did not help (scaling given up), 2 = the lighter scene is on |
+    | | `il` | key / button presses in flight whose first picture came late: 100–200 · 200–500 · > 500 ms (Event Timing; absent where unsupported or none) |
+    | | `jc` | causes of the ≥ 50 ms frames `compile.upload.unknown.sim.render.task.gpu`: the frame before compiled a program / uploaded ≥ 1 MB / unknown / its simulation or its render took half the interval / a long task outside the loop / nothing on the main thread (GPU, compositor). The last two need Long Tasks (Chromium); builds before 22 Dec 2026 send the first three only (third = neither) |
     | | `gb` | not frame-loop bound: interval > 1.5 × target while the previous frame's loop work was < 0.5 × target (GPU / compositor, or main-thread work outside the loop: GC, workers' messages) |
     | | `md` | seconds of drawn frames per mode `flight.cruise.parked` |
     | | `dcl` `tri` | mean draw calls / triangles (thousands) per drawn flight frame (`renderer.info.render`) |
@@ -402,6 +407,7 @@ Players keep files in their browser cache, so every asset URL carries a content 
     | | `prc` | pixel-ratio changes (dynamic resolution, quality) |
     | | `q` `sw` `mpx` `hz` | covariates: preset, shadows on, drawing buffer megapixels 1 / 2 / 4 / 8 / 8+ (coarse: with `pr` it must not give the window size), display refresh rounded to 30/48/60/75/90/100/120/144/165/240 |
     | `pl` | — | once per page, 35 s after its first flight frame (or at pagehide if shorter) |
+    | | `js` `mb` | s from opening the page to the game's script running; MB downloaded until `pl` (page's own requests; < 10 whole MB, then steps of 5; 0 = cached) |
     | | `lw` `la` `lp` `lt` | load stages, s: loading start → world ready, world → aircraft ready, pre-warm, loading start → first flight frame |
     | | `h30` `m30` `pg` `p0` | first 30 s after the first flight frame (wall time, pauses included): flight frames ≥ 50 ms, worst frame ms, programs compiled, programs at the first frame |
     | | `bt` `ch` | battery level 0 / 25 / 50 / 75 (% floor), charging 1 / 0 (where `navigator.getBattery` exists) |

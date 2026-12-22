@@ -18,6 +18,17 @@ export const FRAME_EDGES = [8, 12, 17, 20, 25, 30, 34, 40, 50, 67, 100, 150, 250
 export const CPU_EDGES = [0.5, 1, 2, 3, 4, 6, 8, 12, 16, 25, 33, 50, 100];               // sim / render / GPU ms (14 bins)
 export const RATIO_EDGES = [1.35, 1.75, 2.5, 4];   // interval / target interval (5 bins; 1.35: 144 Hz pacing's 20.8 / 16.7 ms = 1.25 stays on time)
 const LONG_MS = 50, LONG2_MS = 100, GPU_PERIOD = 31, FIRST_S = 30, PL_AFTER_MS = 35000;
+const FREEZE_MS = 1000, FREEZE_MAX_MS = 60000;   // a longer gap is a sleeping computer, not a frozen page
+const LOW_M = 600;                               // scene grid: near the ground / high (m above it)
+/** Causes of a flight frame ≥ 50 ms (`jc`, in this order; the first three are the old ones, new ones only at the end). */
+export const CAUSES = ['compile', 'upload', 'unknown', 'sim', 'render', 'task', 'gpu'];
+/** Scenes of the frame counts (`sc` / `sl`): outside view on the ground, below 600 m, above; cockpit on the ground, airborne. */
+export const SCENES = ['ground', 'low', 'high', 'deckGround', 'deckAir'];
+export const INPUT_EDGES = [200, 500];           // input → next picture, ms, of the ones over 100 ms (3 bins)
+/** Longest freeze as 1 / 2 / 5 / 10 (s, floor). */
+export const bucketFreeze = (ms) => (ms >= 10000 ? 10 : ms >= 5000 ? 5 : ms >= 2000 ? 2 : 1);
+/** Downloaded MB of a load: whole MB below 10, steps of 5 above (0 = everything came from the cache). */
+export const bucketMB = (bytes) => { const mb = bytes / 1048576; return mb < 10 ? Math.round(mb) : Math.round(mb / 5) * 5; };
 
 /** Index of the bin of `v` on `edges` (bins: ≤ edges[0], …, > last edge). */
 export function gridIndex(edges, v) {
@@ -133,7 +144,7 @@ export function createGlTimer(gl) {
   };
 }
 
-const NOOP = { enabled: false, frame() {}, carry() {}, gpuBegin() {}, gpuEnd() {}, mark() {}, minute() { return {}; }, loadFields() { return {}; }, deviceFields: async () => ({}), stats: null };
+const NOOP = { enabled: false, frame() {}, carry() {}, gpuBegin() {}, gpuEnd() {}, mark() {}, minute() { return {}; }, loadFields() { return {}; }, deviceFields: async () => ({}), loadPhase: () => '', stats: null };
 const MODE = { flight: 0, cruise: 1, parked: 2 };
 
 /**
@@ -149,13 +160,15 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   try { timer = backend ? backend.createGpuTimer(createGlTimer) : createGlTimer(gl); } catch { timer = null; }
   const NF = FRAME_EDGES.length + 1, NC = CPU_EDGES.length + 1, NR = RATIO_EDGES.length + 1;
   const fh = new Uint32Array(NF), fr = new Uint32Array(NR), hs = new Uint32Array(NC), hr = new Uint32Array(NC), hg = new Uint32Array(NC);
-  const md = new Float64Array(3), jc = new Uint32Array(3);
+  const md = new Float64Array(3), jc = new Uint32Array(CAUSES.length), il = new Uint32Array(INPUT_EDGES.length + 1);
+  const sc = new Uint32Array(SCENES.length), sl = new Uint32Array(SCENES.length);   // flight frames / late ones by scene
   // fractional / large running values live in a Float64Array: a double kept in a closure variable is boxed on every
   // write in V8 (a heap number per frame); small integer counters stay variables (Smis, no allocation)
-  const D = new Float64Array(11);
-  const SUM_SIM = 0, SUM_REN = 1, CALLS = 2, TRIS = 3, UB = 4, LAST_TS = 5, LAST_PR = 6, LAST_ALLOC = 7, PREV_CPU = 8, FIRST_AT = 9, M30 = 10;
-  D[LAST_PR] = -1; D[LAST_ALLOC] = -1;
-  let j50 = 0, j100 = 0, gb = 0, nCpu = 0, nSim = 0, nInfo = 0, prc = 0;
+  const D = new Float64Array(19);
+  const SUM_SIM = 0, SUM_REN = 1, CALLS = 2, TRIS = 3, UB = 4, LAST_TS = 5, LAST_PR = 6, LAST_ALLOC = 7, PREV_CPU = 8, FIRST_AT = 9, M30 = 10,
+    PREV_SIM = 11, PREV_REN = 12, LOCK = 13, PR_MIN = 14, FZ_MAX = 15, P_FROM = 16, P_TO = 17, P_LOOP = 18;
+  D[LAST_PR] = -1; D[LAST_ALLOC] = -1; D[PR_MIN] = 99;
+  let j50 = 0, j100 = 0, gb = 0, nCpu = 0, nSim = 0, nInfo = 0, prc = 0, fz = 0;
   let lastMode = -1, prevCompile = false, prevUpload = false, lastPrograms = -1;
   let gpuN = 0, gpuOn = false, minutePrograms = -1;
   // first 30 s of the flight and load stages
@@ -176,6 +189,37 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
       if (p && p.catch) p.catch(() => {});
     } catch { /* not allowed (permissions policy) */ }
   }
+  // Long tasks (Chromium): work outside the frame loop (garbage collection, workers' messages, decode callbacks, the browser's
+  // own). Their entries arrive after the frame they delayed, so an unexplained long frame waits for the next one (settle()).
+  const TASKS = 8, tasks = new Float64Array(TASKS * 2);
+  let taskAt = 0, hasTasks = false, pending = false;
+  const observe = (type, options, each) => {
+    try {
+      if (typeof PerformanceObserver !== 'function' || !(PerformanceObserver.supportedEntryTypes || []).includes(type)) return false;
+      new PerformanceObserver((list) => { for (const e of list.getEntries()) each(e); }).observe({ type, ...options });
+      return true;
+    } catch { return false; }
+  };
+  const addTask = (from, ms) => { tasks[taskAt] = from; tasks[taskAt + 1] = from + ms; taskAt = (taskAt + 2) % tasks.length; };
+  hasTasks = observe('longtask', {}, (e) => addTask(e.startTime, e.duration));
+  // a key or button in flight whose first picture came late (Event Timing: from the press to the next frame on the screen)
+  observe('event', { durationThreshold: 104 }, (e) => {
+    if ((e.name === 'keydown' || e.name === 'pointerdown') && state.readyAt && !state.paused) il[gridIndex(INPUT_EDGES, e.duration)]++;
+  });
+  /** The waiting long frame: long tasks beyond the loop's own work, or nothing on the main thread (GPU / compositor). */
+  function settle() {
+    if (!pending) return;
+    pending = false;
+    let busy = 0;
+    for (let i = 0; i < tasks.length; i += 2) busy += Math.max(0, Math.min(tasks[i + 1], D[P_TO]) - Math.max(tasks[i], D[P_FROM]));
+    jc[busy - D[P_LOOP] > 0.4 * (D[P_TO] - D[P_FROM]) ? 5 : 6]++;
+  }
+  function scene() {
+    const v = state.view, deck = !!state.cameraRig && state.cameraRig.view === 'cockpit';
+    if (!v || v.onGround) return deck ? 3 : 0;
+    return deck ? 4 : v.agl < LOW_M ? 1 : 2;
+  }
+
   // rAF stops while the tab is hidden: the interval across a hidden period is not a frame
   if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => { D[LAST_TS] = 0; });
   if (renderer.domElement && renderer.domElement.addEventListener) {
@@ -191,6 +235,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
    */
   function frame(ts, mode, t0, tr, te, stepped = true, panelMs = 0) {
     const mi = MODE[mode];
+    settle();
     if (mi === undefined) { D[LAST_TS] = 0; return; }
     if (timer && timer.busy && !gpuOn) {
       const g = timer.poll();
@@ -215,6 +260,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
     }
     const pr = renderer.getPixelRatio();
     if (pr !== D[LAST_PR]) { if (D[LAST_PR] > 0) prc++; D[LAST_PR] = pr; }
+    if (pr < D[PR_MIN]) D[PR_MIN] = pr;
     if (!D[FIRST_AT]) { D[FIRST_AT] = te; p0 = np; }
     const interval = mi === lastMode && D[LAST_TS] ? ts - D[LAST_TS] : 0;
     D[LAST_TS] = ts; lastMode = mi;
@@ -222,11 +268,21 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
       md[mi] += interval;
       const tgt = pacing && pacing.target > 0 ? 1000 / pacing.target : (pacing && pacing.vsync) || 16.7;
       if (mi === 0) {
+        const si = scene();
+        sc[si]++;
+        if (interval > RATIO_EDGES[0] * tgt) sl[si]++;
+        if (pacing && pacing.locked30) D[LOCK] += interval;
         fh[gridIndex(FRAME_EDGES, interval)]++;
         if (interval >= LONG_MS) {
           j50++;
-          // the interval that ends now is mostly the previous frame's work: its compile / upload flags
-          jc[prevCompile ? 0 : prevUpload ? 1 : 2]++;
+          // the interval that ends now is mostly the previous frame's work
+          if (prevCompile) jc[0]++;
+          else if (prevUpload) jc[1]++;
+          else if (D[PREV_CPU] >= 1e9) jc[2]++;   // (after the map: no frame before this one)
+          else if (D[PREV_SIM] + panelMs >= 0.5 * interval) jc[3]++;
+          else if (D[PREV_REN] >= 0.5 * interval) jc[4]++;
+          else if (!hasTasks) jc[2]++;
+          else { pending = true; D[P_FROM] = ts - interval; D[P_TO] = ts; D[P_LOOP] = D[PREV_CPU] + panelMs; }
           if (interval >= LONG2_MS) j100++;
         }
       }
@@ -238,8 +294,11 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
       }
       if (te - D[FIRST_AT] < FIRST_S * 1000) { if (mi === 0) { if (interval >= LONG_MS) h30++; if (interval > D[M30]) D[M30] = interval; } }
       else if (pg < 0) pg = np - p0;
+    } else if (interval >= FREEZE_MS && interval < FREEZE_MAX_MS && mi === 0) {   // the page stood still (left out of every grid above)
+      fz++;
+      if (interval > D[FZ_MAX]) D[FZ_MAX] = interval;
     }
-    D[PREV_CPU] = te - t0; prevCompile = compiled; prevUpload = uploaded;
+    D[PREV_CPU] = te - t0; D[PREV_SIM] = tr - t0; D[PREV_REN] = te - tr; prevCompile = compiled; prevUpload = uploaded;
   }
   function gpuBegin(mode) {
     gpuOn = false;
@@ -268,7 +327,9 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   function carry(ts) { if (D[LAST_TS]) { D[LAST_TS] = ts; D[PREV_CPU] = 1e9; } }   // (gb: the frame before is not this one)
   /** hb fields of the minute (then the minute's counters start again). */
   function minute() {
+    settle();
     const q = state.quality || {};
+    const dof = (state.resolution && state.resolution.dropsOff ? 1 : 0) + (state.lighter ? 2 : 0);
     const out = {
       fh: encodeGrid(fh), fr: encodeGrid(fr), hs: encodeGrid(hs), hr: encodeGrid(hr), hg: encodeGrid(hg) || undefined,
       j50, j100, gb, jc: j50 ? encodeGrid(jc) : undefined,
@@ -276,6 +337,10 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
       dcl: nInfo ? Math.round(D[CALLS] / nInfo) : undefined, tri: nInfo ? Math.round(D[TRIS] / nInfo / 1000) : undefined,
       md: `${Math.round(md[0] / 1000)}.${Math.round(md[1] / 1000)}.${Math.round(md[2] / 1000)}`,
       q: q.id, sw: renderer.shadowMap && renderer.shadowMap.enabled ? 1 : 0, prc: prc || undefined,
+      lk: md[0] > 0 && D[LOCK] > 0 ? Math.round(100 * D[LOCK] / md[0]) : undefined,
+      prn: D[PR_MIN] < D[LAST_PR] - 0.005 ? r2(D[PR_MIN]) : undefined, dof: dof || undefined,
+      fz: fz || undefined, fzm: fz ? bucketFreeze(D[FZ_MAX]) : undefined,
+      sc: encodeGrid(sc) || undefined, sl: encodeGrid(sl) || undefined, il: encodeGrid(il) || undefined,
       hz: refreshHz(pacing && pacing.vsync), ub: Math.round(D[UB] / 1048576) || undefined,
     };
     try { out.mpx = gl ? megapixels(gl.drawingBufferWidth, gl.drawingBufferHeight) : megapixels(renderer.domElement.width, renderer.domElement.height); } catch { /* ignore */ }
@@ -289,15 +354,26 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
     if (typeof performance !== 'undefined' && performance.memory) out.hp = r10(performance.memory.usedJSHeapSize / 1048576);
     try { out.sq = streamingQueues(); } catch { /* ignore */ }
     if (press[0] + press[1] + press[2] + press[3]) out.cp = encodeGrid(press);
-    fh.fill(0); fr.fill(0); hs.fill(0); hr.fill(0); hg.fill(0); md.fill(0); jc.fill(0); press.fill(0);
-    j50 = j100 = gb = nCpu = nSim = nInfo = prc = 0; D[SUM_SIM] = D[SUM_REN] = D[CALLS] = D[TRIS] = D[UB] = 0;
+    fh.fill(0); fr.fill(0); hs.fill(0); hr.fill(0); hg.fill(0); md.fill(0); jc.fill(0); press.fill(0); sc.fill(0); sl.fill(0); il.fill(0);
+    j50 = j100 = gb = nCpu = nSim = nInfo = prc = fz = 0; D[LOCK] = D[FZ_MAX] = 0; D[PR_MIN] = 99; D[SUM_SIM] = D[SUM_REN] = D[CALLS] = D[TRIS] = D[UB] = 0;
     return out;
   }
+  /** MB this page downloaded so far (its own resource timings: workers' requests are not in them). */
+  function downloaded() {
+    try {
+      let bytes = 0;
+      for (const type of ['navigation', 'resource']) for (const e of performance.getEntriesByType(type)) bytes += e.transferSize || 0;
+      return bucketMB(bytes);
+    } catch { return undefined; }
+  }
+  /** Loading stage a page is in (`ld`: left before its flight began). */
+  function loadPhase() { return !marks.world ? 'world' : !marks.aircraft ? 'aircraft' : 'warm'; }
   /** pl fields: load stages (s), first-30-s hitches, programs, battery. */
   function loadFields() {
     const t0 = state.t0 || 0, s = (a, b) => (a && b && b >= a ? r1((b - a) / 1000) : undefined);
     const q = state.quality || {};
     const out = {
+      js: r1(opened / 1000), mb: downloaded(),   // page opened → the game's script runs; MB from the network until now
       lw: s(t0, marks.world), la: s(marks.world, marks.aircraft), lp: state.prewarmMs >= 0 ? r1(state.prewarmMs / 1000) : undefined,
       lt: s(t0, D[FIRST_AT]), h30, m30: Math.round(D[M30]), pg: pg >= 0 ? pg : programs() - p0, p0, q: q.id, gk: timer ? timer.kind : 'none',
     };
@@ -357,6 +433,7 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   // beacons: pl 35 s after the page's first flight frame (or at pagehide if the flight was shorter); dev once after
   // loading: on the menu after 15 s, in a flight after pl (outside the first-30-s window pl measures)
   const opened = now();
+  try { performance.setResourceTimingBufferSize(800); } catch { /* ignore */ }   // (250 would miss the end of a load)
   let tickTimer = 0;
   function tick() {
     const t = now();
@@ -373,5 +450,5 @@ export function createPerfProbe({ renderer, backend = null, state = {}, meter = 
   if (send && typeof addEventListener === 'function') addEventListener('pagehide', () => { if (!plSent && D[FIRST_AT]) { plSent = true; send('pl', loadFields()); } });
   if (onMinute) onMinute(() => (D[FIRST_AT] ? minute() : null));
 
-  return { enabled: true, frame, carry, gpuBegin, gpuEnd, mark, minute, loadFields, deviceFields, tick, get timer() { return timer; } };
+  return { enabled: true, frame, carry, gpuBegin, gpuEnd, mark, minute, loadFields, loadPhase, addTask, deviceFields, tick, get timer() { return timer; } };
 }
