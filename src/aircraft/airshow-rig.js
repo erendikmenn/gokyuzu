@@ -88,39 +88,139 @@ function lighting(root, node) {
   };
 }
 
-// Vertex-free gradient animation on a tapered mesh. One translucent pass per
-// engine in the outside views, zero with idle engines or from inside.
-function exhaust(node, radius) {
-  const map = gradient(2, 128, (_, v) => {
-    const a = (1 - v) ** 1.65 * (.6 + .16 * Math.cos(29 * v) + .24 * Math.exp(-20 * v));
-    return [255 - 96 * v, 166 - 56 * v, 112 + 140 * v, 255 * a];
-  });
-  const geo = new THREE.CylinderGeometry(.13 * radius, .89 * radius, 1, 24, 1, true);
-  geo.translate(0, .5, 0).rotateX(Math.PI / 2);
+// Afterburner and nozzle glow: the F-16's layered flame (f16/model.js) with all its layers in ONE geometry and one
+// material, so an engine is one draw on every device. aFlame = kind (0 glow, 1 cone, 2 shock diamond), length or
+// centre [m], gain, seed or index. The vertex shader stretches the cones and sizes the diamonds with the afterburner
+// level, and folds away the layers that are off. Without afterburner only the dim glow inside the nozzle is left.
+const FLAME_VS = /* glsl */`
+  #include <common>
+  #include <logdepthbuf_pars_vertex>
+  attribute vec4 aFlame; attribute vec3 aHot; attribute vec3 aCool;
+  uniform float uTime; uniform float uAB;
+  varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying vec3 vPos; varying vec3 vFlame; varying vec3 vHot; varying vec3 vCool;
+  void main() {
+    vUv = uv; vPos = position; vFlame = aFlame.xzw; vHot = aHot; vCool = aCool;
+    vec3 p = position;
+    if (aFlame.x > 1.5) {
+      float s = (0.8 + 0.25 * sin(uTime * 53.0 + aFlame.w * 1.7)) * (0.6 + 0.4 * uAB) * step(0.15 + 0.12 * aFlame.w, uAB);
+      p = vec3(p.xy * s, aFlame.y * (0.78 + 0.22 * uAB) + p.z * step(0.001, s));
+    } else if (aFlame.x > 0.5) {
+      p.z = -0.12 + p.z * aFlame.y * (0.35 + 0.65 * uAB) * (0.94 + 0.08 * sin(uTime * 37.0 + aFlame.y));
+      p *= step(0.004, uAB);
+    }
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vN = normalize(normalMatrix * normal);
+    vV = normalize(-mv.xyz);
+    gl_Position = projectionMatrix * mv;
+    #include <logdepthbuf_vertex>
+  }`;
+const FLAME_FS = /* glsl */`
+  #include <common>
+  #include <logdepthbuf_pars_fragment>
+  uniform float uTime; uniform float uAB; uniform float uGlow;
+  varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying vec3 vPos; varying vec3 vFlame; varying vec3 vHot; varying vec3 vCool;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+  void main() {
+    #include <logdepthbuf_fragment>
+    float t = clamp(vUv.y, 0.0, 1.0);                      // 0 at the nozzle, 1 at the tail (glow: centre to rim, then the wall)
+    float ang = atan(vPos.x, vPos.y);
+    float n = noise(vec2(ang * 3.0 + vFlame.z, vPos.z * 2.2 - uTime * 18.0)) * 0.6 + noise(vec2(ang * 7.0, vPos.z * 5.0 - uTime * 31.0)) * 0.4;
+    float a;
+    if (vFlame.x > 0.5) {
+      float facing = abs(dot(normalize(vN), normalize(vV)));  // thick in the middle, thin at the silhouette
+      a = (0.25 + 0.75 * pow(facing, 1.3)) * pow(1.0 - t, 0.85) * (0.65 + 0.7 * n) * vFlame.y * sqrt(uAB);
+    } else {
+      a = pow(1.0 - t, 1.5) * (0.82 + 0.3 * n) * vFlame.y * uGlow;
+    }
+    vec3 col = mix(vHot, vCool, smoothstep(0.0, 0.8, t));
+    if (vFlame.x < 0.5) col *= vec3(1.0, 0.5 + 0.5 * uAB, 0.35 + 0.65 * uAB);   // dry thrust: a dull red heat
+    gl_FragColor = vec4(col * a, a);
+  }`;
+
+/** radius: exit radius [m]; throat / depth: radius and distance ahead of the exit of the dark face inside the nozzle. */
+function flameGeometry({ radius, throat, depth }) {
+  const data = { position: [], normal: [], uv: [], aFlame: [], aHot: [], aCool: [] }, index = [];
+  const layer = (nu, nv, flame, hot, cool, at) => {
+    const base = data.position.length / 3, h = new THREE.Color(hot).toArray(), c = new THREE.Color(cool).toArray();
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      const [r, z, nr, nz, v] = at(j / nv), q = i / nu * 2 * Math.PI, x = Math.cos(q), y = Math.sin(q);
+      data.position.push(x * r, y * r, z);
+      data.normal.push(x * nr, y * nr, nz);
+      data.uv.push(0, v);
+      data.aFlame.push(...flame);
+      data.aHot.push(...h);
+      data.aCool.push(...c);
+      if (i < nu && j < nv) {
+        const k = base + j * (nu + 1) + i;
+        index.push(k, k + 1, k + nu + 2, k, k + nu + 2, k + nu + 1);
+      }
+    }
+  };
+  // Lengths grow slower than the nozzle, so a wide exit does not make a comet tail.
+  const s = radius / .44, long = Math.sqrt(s);
+  layer(24, 2, [0, 0, 1, 9.9], 0xff7a30, 0xff3a08, v => [throat * v, -depth, 0, 1, .34 * v]);
+  layer(24, 2, [0, 0, .8, 5.2], 0xff7a30, 0xff3a08, v => [throat + (radius - throat) * v, -depth * (1 - v), -1, 0, .34 + .66 * v]);
+  const cone = (r0, r1, len, gain, seed, hot, cool) => layer(24, 3, [1, len * long, gain, seed], hot, cool,
+    v => [s * (r0 + (r1 - r0) * v), v, 1, (r0 - r1) / len, v]);
+  cone(.42, .16, 4.4, .75, 1.3, 0xff8a3a, 0xb03a10);
+  cone(.34, .08, 3, 1.05, 4.1, 0xffc070, 0xff6a20);
+  cone(.25, .04, 2.2, 1.4, 7.7, 0xfff0d8, 0xffb070);
+  for (let i = 0; i < 5; i++) {
+    const r = s * (.15 - i * .017), l = long * (.42 - i * .03);
+    layer(12, 6, [2, long * (.36 + i * .55), 2.2, i], 0xfffae0, 0xffd090, v => {
+      const q = Math.PI * v;
+      return [r * Math.sin(q) ** .9, (v - .5) * l, Math.sin(q), -Math.cos(q), v];
+    });
+  }
+  const geo = new THREE.BufferGeometry();
+  for (const [name, list] of Object.entries(data)) {
+    geo.setAttribute(name, new THREE.Float32BufferAttribute(list, name === 'uv' ? 2 : name === 'aFlame' ? 4 : 3));
+  }
+  geo.setIndex(index);
+  const far = 4.6 * long;       // (the shader stretches the cones: bounds of the full flame)
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, (far - depth) / 2), (far + depth) / 2 + radius);
+  geo.boundingBox = new THREE.Box3(new THREE.Vector3(-radius, -radius, -depth), new THREE.Vector3(radius, radius, far));
+  return geo;
+}
+
+function exhaust(node, nozzle) {
+  const geo = flameGeometry(nozzle);
   const parts = [];
   for (let i = 1; i <= 2; i++) {
     const anchor = node('nozzle_' + i);
     if (!anchor) continue;
-    const material = new THREE.MeshBasicMaterial({ ...additive, map, side: THREE.DoubleSide });
+    const material = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uAB: { value: 0 }, uGlow: { value: 0 } },
+      vertexShader: FLAME_VS, fragmentShader: FLAME_FS,
+      ...additive, side: THREE.DoubleSide, fog: false,
+    });
     material.forceSinglePass = true;
+    material.customProgramCacheKey = () => 'airshow-flame';   // (the node path's port key, world-sf/node/aircraft.js)
     const flame = new THREE.Mesh(geo, material);
+    flame.name = 'flame_' + i;
     flame.visible = false;
+    flame.renderOrder = 11;
     anchor.add(flame);
     parts.push(flame);
   }
   return (v, t, inside) => {
     for (let i = 0; i < parts.length; ++i) {
-      const flame = parts[i], level = v.engines?.[i]?.afterburner || 0;
-      flame.visible = !inside && level > .004;
-      if (!flame.visible) continue;
-      flame.scale.z = radius * (1 + 6 * level) * (1 + .028 * Math.sin(57 * t + i));
-      flame.material.opacity = (.8 + .13 * Math.cos(29 * t + i)) * level;
+      const e = v.engines?.[i] || empty, u = parts[i].material.uniforms;
+      const level = clamp(e.afterburner || 0), n1 = clamp(e.n1 ?? e.throttle ?? 0);
+      parts[i].visible = !inside && (level > .004 || n1 > .05);
+      if (!parts[i].visible) continue;
+      u.uTime.value = t + i * 1.37;
+      u.uAB.value = level;
+      u.uGlow.value = Math.min(1.5, .06 + .42 * n1 * n1 + 1.2 * level);
     }
   };
 }
 
 export function createAirshowRig(scene, {
-  id, bounds, axes = {}, noseRadius = .32, mainRadius = .45, canopyAngle = -.65, plumeRadius = .54,
+  id, bounds, axes = {}, noseRadius = .32, mainRadius = .45, canopyAngle = -.65,
+  nozzle = { radius: .515, throat: .5, depth: .6 },
 } = {}) {
   const object = new THREE.Group();
   object.name = id + '_rig';
@@ -177,7 +277,7 @@ export function createAirshowRig(scene, {
       }
     };
   });
-  const lit = lighting(object, node), glow = exhaust(node, plumeRadius);
+  const lit = lighting(object, node), glow = exhaust(node, nozzle);
   const lite = node('interior_lite'), pilot = node('pilot');
   const panes = [];
   scene.traverse(o => {

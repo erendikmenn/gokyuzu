@@ -16,7 +16,8 @@ export function createRig(scene) {
   return createAirshowRig(scene, {
     id: spec.id,
     bounds: { length, span, height, radius: 8.22 },
-    mainRadius: .393, noseRadius: .277, plumeRadius: .54,
+    mainRadius: .393, noseRadius: .277,
+    nozzle: { radius: .51, throat: .58, depth: .72 },
     axes: {
       ctl_lef_L: [1, 0, -.73], ctl_lef_R: [1, 0, .73],
       ctl_aileron_L: [1, 0, -.15], ctl_aileron_R: [1, 0, .15],
