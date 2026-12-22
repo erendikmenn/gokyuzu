@@ -69,7 +69,7 @@ assert.ok(FLOOR + SLICES * STEP_UP > TOP);
 
 // ---- the light that is left ----
 const sun = new THREE.Vector3(0.2, 0.95, 0.2).normalize(), storm = field.cells(-60000, -60000, 60000, 60000).find((c) => c.kind === 'storm');
-assert.ok(sunAt(field, { x: storm.x, y: storm.base - 300, z: storm.z }, sun) < 0.2, 'dark under a storm');
+assert.ok(sunAt(field, { x: storm.x, y: storm.base - 300, z: storm.z }, sun) < 0.3, 'dark under a storm');
 assert.equal(sunAt(field, { x: storm.x, y: 12800, z: storm.z }, sun), 1, 'full sun above everything');
 
 // ---- the terrain's shader: the hook adds the shade, and without clouds the text and the program key are what they were ----

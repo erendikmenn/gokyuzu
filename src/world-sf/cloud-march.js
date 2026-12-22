@@ -19,25 +19,28 @@ uniform vec4 uThick;   // 1 / m in a lobe's middle, 1 / m in torn ice, m until a
  * the body's own distance is safe to step by. fp: metres one pixel covers there; finer lobes are left out. crease: 0 on a lobe .. 1 between two.
  */
 float skin(vec3 p, vec4 m, float fp, out float crease, out float fibre, out float soft) {
-  vec3 q = p + vec3(0.0, 0.0, p.y * 0.21);
-  float lod = log2(max(fp, 0.01)) + 0.4; vec4 a = textureLod(tLobes, q / 3650.0, lod - 4.8);
-  float s = max(m.w, 0.2), torn = m.z;
+  float lod = log2(max(fp, 0.01)) + 0.4, s = max(m.w, 0.2), torn = m.z;
+  // no two parts of a cloud alike: a slow noise bends the lobes' pattern and says where the large ones rule and where the small ones do
+  vec4 w = textureLod(tLobes, vec3(p.x, p.y * 1.4, p.z) / 13700.0, lod - 6.7);
+  vec3 q = p + vec3(0.0, 0.0, p.y * 0.21) + (w.arg - 0.5) * vec3(900.0, 380.0, 340.0);
+  vec4 a = textureLod(tLobes, q / 3650.0, lod - 4.8);
+  float much = smoothstep(0.36, 0.66, w.a);
   vec3 r = a.rgb * a.rgb;
-  float big = uLobes.x * s * r.r * 1.5 + uLobes.y * s * r.g * 1.5 + uLobes.z * mix(s, 1.0, 0.4) * r.b * 1.5;
+  float big = uLobes.x * s * r.r * mix(0.9, 2.3, much) + uLobes.y * s * r.g * mix(2.1, 0.9, much) + uLobes.z * mix(s, 1.0, 0.4) * r.b * mix(2.2, 0.8, much);
   vec3 along = vec3(dot(p.xz, uWind) * 0.17, p.y * 1.3, dot(p.xz, vec2(-uWind.y, uWind.x)));   // ice is drawn out along the wind
   fibre = 1.0;
   if (torn > 0.02) {
     float i = textureLod(tLobes, along / 5200.0, lod - 5.3).a, j = textureLod(tLobes, along / 1730.0 + 0.37, lod - 3.7).a;
-    big = mix(big, uLobes.x * (0.9 * a.a + 1.7 * i), torn); fibre = mix(1.0, smoothstep(0.34, 0.68, i * 0.5 + j * 0.5), torn * 0.92);
+    big = mix(big, uLobes.x * (0.6 * a.a + 1.5 * i + 1.6 * (1.0 - j) + 2.6 * torn * w.r * w.r), torn); fibre = mix(1.0, smoothstep(0.34, 0.68, i * 0.5 + j * 0.5), torn * 0.92);
   }
   float d = m.x + big;
   crease = r.g * 0.45 + r.b * 0.55;
-  soft = smoothstep(0.44, 0.70, a.a);   // where a cloud is dying its edge frays; where it grows it is hard
+  soft = smoothstep(0.46, 0.72, 1.0 - w.a) * 0.8;   // where a cloud is dying its edge frays; where it grows it is hard
   if (d < 90.0 && fp < 60.0) {
     vec4 b = textureLod(tFine, (q + (a.gba - 0.5) * 60.0) / 470.0, lod - 1.9); vec3 f = b.rgb * b.rgb;
     vec2 keep = clamp(vec2(60.0 - fp, 26.0 - fp) / vec2(40.0, 18.0), 0.0, 1.0);
     d += uLobes.w * (1.0 - torn) * (1.5 * f.r * keep.x + 0.75 * f.g * keep.y);
-    if (torn > 0.02) fibre *= mix(1.0, smoothstep(0.30, 0.62, textureLod(tFine, along / 610.0, lod - 2.2).a), torn * 0.6 * keep.x);
+    if (torn > 0.02) { float k = smoothstep(0.30, 0.62, textureLod(tFine, along / 610.0, lod - 2.2).a); fibre *= mix(1.0, k, torn * 0.7 * keep.x); d += 150.0 * torn * (1.0 - k) * keep.x; }
     crease = mix(crease, f.r, 0.35 * keep.x);
     fibre *= mix(1.0, 0.22 + 1.5 * f.g, smoothstep(60.0, 220.0, -d) * keep.x);   // deep inside thicker and thinner fog, so that one sees the cloud go by
     if (fp < 7.0) { vec4 c = textureLod(tFine, (q + (b.rgb - 0.5) * 9.0) / 97.0, lod + 0.4); d += uLobes.w * 0.2 * (c.r * c.r * 1.4 + c.g * 0.5 - 0.3) * clamp((7.0 - fp) / 4.0, 0.0, 1.0); }
@@ -91,7 +94,7 @@ void main() {
   if (uDepth) {   // the ground ends the ray; the own aircraft does not
     ivec2 px = ivec2((ndc * 0.5 + 0.5) * vec2(textureSize(tDepth, 0))); float w = exp2(texelFetch(tDepth, px, 0).r * log2(uFar + 1.0)) - 1.0;
     // (only ground that stands in a cloud: elsewhere the composite's own depth test cuts, sample by sample)
-    if (w > uOwn && w < uFar * 0.98 && w * len < end) { float g = w * len; vec3 q = uCam + dir * g; q.y += a * g * g; if (bodyOf(q, levelAt(q, 0.0)).x < 300.0) end = g; }
+    if (w > uOwn && w < uFar * 0.98 && w * len < end) { float g = w * len; vec3 q = uCam + dir * g; q.y += a * g * g; if (bodyAt(q).x < 40.0) end = g; }
   }
   if (t >= end) { outLight = vec4(0.0); outDepth = vec4(0.0); return; }
   // noise that is even in space and over the frames
@@ -126,7 +129,7 @@ void main() {
       // light that got in between the lobes has less chance to come out again: the creases are darker, on the lit side too
       float open = 1.0 - uGain.w * crease * (1.0 - m.z), deep = 0.55 + 0.45 * exp(d * 0.014);
       vec3 sun = keyAt(p.y), many = mix(sun, vec3(dot(sun, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.96, 1.0, 1.05), uGrey);   // (what has been scattered often has lost the sun's warmth by day)
-      vec3 key = sun * ph.x * exp(-od) * uGain.x + many * (ph.y * exp(-od * 0.34) * uGain.y + ph.z * (0.72 * exp(-od * 0.085) + 0.28 * exp(-od * 0.016)) * uGain.z) * open;
+      vec3 key = sun * ph.x * exp(-od) * uGain.x + many * (ph.y * exp(-od * 0.34) * uGain.y + ph.z * (0.62 * exp(-od * 0.085) + 0.46 * exp(-od * 0.010)) * uGain.z) * open;
       vec3 S = key + (sky * here.y + ground * here.z) * open * deep * uFill;
       #ifdef NIGHT
         S += cities(p) * here.z * open * deep;
@@ -223,7 +226,7 @@ export function createCloudMarch({ stage, volume, noise, env }) {
   const skyMat = raw('cloud-sky', { uLut: su.uLut, uSunDir: su.uSunDir, uCamH: su.uCamH, uSunE: su.uSunE, uAmb: su.uAmb, uNight: { value: new THREE.Vector3() } }, skyFragment(day));
   if (night) skyMat.uniforms.uNight.value.set(0.0052, 0.0064, 0.0092);
 
-  const shape = { tLobes: { value: noise.lobes }, tFine: { value: noise.fine }, uWind: { value: new THREE.Vector2(volume.wind.x, volume.wind.z) }, uLobes: { value: new THREE.Vector4(210, 120, 78, 60) }, uThick: { value: new THREE.Vector4(0.045, 0.0016, 70, 420) } };
+  const shape = { tLobes: { value: noise.lobes }, tFine: { value: noise.fine }, uWind: { value: new THREE.Vector2(volume.wind.x, volume.wind.z) }, uLobes: { value: new THREE.Vector4(210, 120, 78, 60) }, uThick: { value: new THREE.Vector4(0.045, 0.0016, 58, 420) } };
   const march = raw('cloud-march', {
     ...view, ...volume.uniforms, ...shape, uSize: { value: new THREE.Vector4() }, uJitter: { value: new THREE.Vector2() }, uFrame: { value: 0 }, uPixel: { value: 0.001 }, uOwn: { value: 50 }, uReach: { value: 105000 },
     uFar: { value: 1 }, uTop: { value: 12600 }, uDepth: { value: false }, tDepth: { value: null }, tSky: { value: sky.texture }, uKeyDir: { value: env.lightDirection }, uKey: { value: key },

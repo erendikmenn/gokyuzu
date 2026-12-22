@@ -104,7 +104,7 @@ export function installClouds({ renderer, state, wanted, params, samples, fine =
   march.divide = fine ? 2 : 3;
   mesh.material = march.composite;
   const sun = env.sun.intensity;
-  if (state.world.terrain && state.world.terrain.object) ground = clouds.ground = shadeGround(state.world.terrain.object, volume.shade, env.lightDirection);
+  if (state.world.terrain && state.world.terrain.object) ground = clouds.ground = shadeGround(state.world.terrain.object, volume.shade, env.lightDirection, 1 - 0.62 * Math.max(0.12, ...field.recipe.decks.map((d) => (d.cover - 0.3) * 1.45)));
   const none = new THREE.Vector4();
   rest = () => { if (ground && ground.uCloudAt.value !== none) { ground.uCloudAt.value = none; ground.uCloudSun.value.z = 1; left = 1; env.sun.intensity = sun; } };
   return clouds;

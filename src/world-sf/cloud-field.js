@@ -29,7 +29,7 @@ export const RECIPES = {
     decks: [{ base: 5200, thick: 420, cover: 0.34, size: 0.4, wisp: 0.15 }], cirrus: { at: 9600, thick: 0.32, cover: 0.6 },
   },
   kapali: {
-    lattices: [{ kind: 'tower', step: 15000, share: 0.5, r: [1500, 3000], base: [3900, 4200], high: [2000, 3500] }],
+    lattices: [{ kind: 'tower', step: 15000, share: 0.5, r: [1500, 3000], base: [3900, 4200], high: [1900, 3200] }],
     decks: [{ base: 4100, thick: 1400, cover: 0.82, size: 1, wisp: 0 }], cirrus: { at: 9800, thick: 0.25, cover: 0.45 },
   },
   yagmur: {
@@ -60,7 +60,7 @@ function puffsOf(cell, rnd, wind) {
   const turret = (tx, tz, w, up, lean) => {
     const n = Math.max(2, Math.round((up - base) / (w * 0.75)));
     for (let k = 0; k < n; k++) {
-      const f = (k + 0.5) / n, head = k === n - 1, q = w * (head ? 0.86 + 0.3 * rnd() : mix(1.12, 0.66, f) * (0.85 + 0.35 * rnd()));
+      const f = (k + 0.5) / n, head = k === n - 1, q = w * (head ? 0.8 + 0.28 * rnd() : mix(1.2, 0.84, f) * (0.85 + 0.35 * rnd()));
       const [a, b, s] = turn(), off = w * 0.34 * s, y = base + (up - base) * f - (head ? q * 0.3 : 0);
       add(tx + a * off + wind.x * lean * f * f, Math.min(y, up - q * 0.75), tz + b * off + wind.z * lean * f * f, q, q * (0.78 + 0.25 * rnd()));
     }
@@ -79,31 +79,35 @@ function puffsOf(cell, rnd, wind) {
     const n = 5 + Math.floor(rnd() * 5);
     for (let k = 0; k < n; k++) {
       const [a, b, s] = turn(), off = k ? r * 0.85 * s : 0, up = k ? high * (0.98 - 0.72 * s) * (0.75 + 0.4 * rnd()) : high;
-      turret(x + a * off, z + b * off, Math.min(r * (k ? 0.3 + 0.2 * rnd() : 0.5), up * 0.8), base + up, high * 0.14);
+      turret(x + a * off, z + b * off, Math.min(Math.max(r * (k ? 0.3 + 0.2 * rnd() : 0.5), up * (k ? 0.2 : 0.26)), up * 0.8), base + up, high * 0.14);
     }
     for (let k = 0, m = 8 + Math.floor(rnd() * 6); k < m; k++) {   // the skirt around the feet
       const [a, b] = turn(), off = r * (0.5 + 0.65 * rnd()), q = r * (0.2 + 0.22 * rnd());
       add(x + a * off, base + q * 0.45, z + b * off, q, q * (0.75 + 0.5 * rnd()));
     }
   } else if (kind === 'storm') {
-    // not one column: a crowd of turrets of all heights, the tallest in the middle, that lean with the wind
-    const lean = high * 0.16, crown = top - 900;
-    for (let k = 0; k < 17; k++) {
-      const [a, b, s] = turn(), off = k ? r * (k < 5 ? 0.46 : 1.05) * s : 0, f = k ? k < 5 ? 0.84 + 0.2 * rnd() : Math.max(0.16, (1.04 - 0.86 * s) * (0.62 + 0.42 * rnd())) : 1.06;
-      turret(x + a * off, z + b * off, r * (k ? k < 5 ? 0.24 + 0.1 * rnd() : 0.17 + 0.15 * rnd() : 0.34), base + (crown - base) * f, lean * f);
+    // a thick trunk with a crowd of turrets of all heights on it, the tallest in the middle, that lean with the wind
+    const lean = high * 0.16, crown = top - 1000;
+    for (let k = 0; k < 9; k++) {
+      const f = (k + 0.5) / 9, [a, b, s] = turn(), q = r * mix(0.66, 0.5, f) * (0.85 + 0.3 * rnd()), off = r * 0.2 * s;
+      add(x + a * off + wind.x * lean * f * f, base + (crown - 1800 - base) * f, z + b * off + wind.z * lean * f * f, q, Math.max(q * 0.7, 1000), q * (0.85 + 0.3 * rnd()));
     }
-    // the anvil: the crown widens into a thick sheet of ice, and long streaks of it blow out ahead, fanning a little
-    const reach = r * (2.6 + 1.4 * rnd()), ice = (ax, up, az, long, thick, wide, c, d, wisp) => add(ax, crown + up, az, long, thick, wide, { c, s: d, base: -1e5, wisp, size: 1 });
-    for (let k = 0; k < 6; k++) { const [a, b, s] = turn(), q = r * (0.34 + 0.16 * rnd()); ice(x + wind.x * lean + a * s * r * 0.55, -620 + 260 * rnd(), z + wind.z * lean + b * s * r * 0.55, q, 700, q, 1, 0, 0.12); }
-    for (let k = 0; k < 11; k++) {
-      const f = k / 10, w = r * mix(0.62, 0.44, f) * (0.7 + 0.6 * rnd()), side = (rnd() * 2 - 1) * r * (0.45 + 0.35 * f), at = lean - r * 0.35 + (reach * 0.7 + r * 0.35) * f;
-      ice(x + wind.x * at - wind.z * side, 90 - 120 * rnd() - 60 * f, z + wind.z * at + wind.x * side, w * 1.4, mix(540, 300, f) * (0.7 + 0.5 * rnd()), w, wind.x, wind.z, mix(0.38, 0.78, f));
+    for (let k = 0; k < 17; k++) {
+      const [a, b, s] = turn(), off = k ? r * (k < 5 ? 0.5 : 1.05) * s : 0, f = k ? k < 5 ? 0.8 + 0.2 * rnd() : Math.max(0.16, (1.02 - 0.84 * s) * (0.6 + 0.45 * rnd())) : 1.07;
+      turret(x + a * off, z + b * off, r * (k ? k < 5 ? 0.26 + 0.1 * rnd() : 0.18 + 0.15 * rnd() : 0.36), base + (crown - base) * f, lean * f);
+    }
+    // the anvil: from the trunk outwards the ice spreads like an upturned cone, thick at the trunk and thin at the rim, far ahead of the
+    // storm and only a little behind it; its top is level, its underside climbs outwards, its rim is frayed by streaks
+    const reach = 1.1 + 1.3 * rnd(), rim = (a, b) => { const u = Math.max(0, a * wind.x + b * wind.z); return r * (1.25 + reach * u * u); };
+    const ice = (a, b, f, half, long, wide, up, wisp) => { const at = f * rim(a, b); add(x + wind.x * lean + a * at, crown + up - half, z + wind.z * lean + b * at, long, half, wide, { c: a, s: b, base: -1e5, wisp, size: 1 }); };
+    for (let k = 0; k < 34; k++) {
+      const [a, b, s] = turn(), f = k < 8 ? 0.3 * s : 0.25 + 0.7 * s, g = 1 - f, at = f * rim(a, b), half = (1750 * g * (0.45 + 0.55 * g) + 260) * (0.8 + 0.4 * rnd());
+      ice(a, b, f, half, rim(a, b) * 0.26 * (0.8 + 0.5 * rnd()), (r * 0.34 + at * 0.24) * (0.75 + 0.5 * rnd()), 260 * rnd(), 0.06 + 0.5 * f * f);
     }
     for (let k = 0; k < 22; k++) {
-      const t = (rnd() * 2 - 1) * 0.8, q = 1 / Math.sqrt(1 + t * t), c = (wind.x - wind.z * t) * q, d = (wind.z + wind.x * t) * q, far = 0.35 + 0.75 * rnd(), long = r * (0.7 + 0.8 * rnd()), at = lean + reach * far * (1 - 0.25 * t * t);
-      ice(x + c * at, 40 - 330 * far * rnd() + 120 * rnd(), z + d * at, long, mix(300, 170, far), r * (0.2 + 0.2 * rnd()), c, d, 0.7 + 0.3 * far);
+      const [a0, b0] = turn(), a1 = a0 + wind.x * 0.7, b1 = b0 + wind.z * 0.7, n = Math.max(0.3, Math.sqrt(a1 * a1 + b1 * b1)), a = a1 / n, b = b1 / n;
+      ice(a, b, 0.82 + 0.4 * rnd(), 150 + 130 * rnd(), r * (0.4 + 0.65 * rnd()), r * (0.1 + 0.14 * rnd()), 60 - 260 * rnd(), 0.6 + 0.35 * rnd());
     }
-    for (let k = 0; k < 6; k++) { const [a, b, s] = turn(), long = r * (0.4 + 0.35 * rnd()); ice(x + wind.x * lean * 0.6 + a * r * (0.65 + 0.4 * s), -60 + 140 * rnd(), z + wind.z * lean * 0.6 + b * r * (0.65 + 0.4 * s), long, 260, long * 0.45, a, b, 0.7); }
     // the growing towers on the side the storm feeds from, lower the further out
     for (let k = 0; k < 6; k++) { const f = (k + 1) / 6, side = (rnd() * 2 - 1) * r * 0.9; turret(x - wind.x * r * (0.6 + 0.9 * f) - wind.z * side, z - wind.z * r * (0.6 + 0.9 * f) + wind.x * side, r * (0.24 - 0.08 * f), base + high * (0.62 - 0.4 * f) * (0.8 + 0.4 * rnd()), 0); }
     for (let k = 0; k < 9; k++) { const [a, b] = turn(), off = r * (0.55 + 0.5 * rnd()), q = r * (0.16 + 0.14 * rnd()); add(x + a * off, base + q * 0.4, z + b * off, q, q * 0.75); }

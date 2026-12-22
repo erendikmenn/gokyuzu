@@ -192,7 +192,7 @@ export function createCloudVolume({ stage, field, sunDir }) {
       void main() {
         vec3 p = vec3(uAt.x + gl_FragCoord.x * uAt.z, ${FLOOR.toFixed(1)}, uAt.y + gl_FragCoord.y * uAt.z), d = uSunDir / max(uSunDir.y, 0.08); float od = 0.0;
         for (int i = 0; i < 40; i++) { p += d * (i < 24 ? 100.0 : 240.0); vec4 m = bodyOf(p, levelAt(p, 0.0)); od += (1.0 - smoothstep(-260.0, -60.0, m.x + m.w * 60.0)) * mix(0.02, 0.002, m.z) * (i < 24 ? 100.0 : 240.0); p += d * (i < 24 ? 100.0 : 240.0); }
-        outColor = vec4(0.26 + 0.74 * exp(-0.5 * od));   // (a thick cloud still lets some light through, spread all around)
+        outColor = vec4(0.36 + 0.64 * exp(-0.5 * od));   // (a thick cloud still lets some light through, spread all around)
       }`,
   });
   const shade = { texture: shades[0].texture, at: new THREE.Vector4(0, 0, 0, 0), changed: 0 };   // at: x0, z0, 1 / size (m), 0 until there is one

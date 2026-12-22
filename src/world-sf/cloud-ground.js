@@ -5,17 +5,17 @@ import { terrainMaterialState } from './terrain-material.js';
 import { FLOOR } from './cloud-volume.js';
 
 const PARS = /* glsl */`
-uniform sampler2D uCloudShade; uniform vec4 uCloudAt; uniform vec3 uCloudSun;   // x0, z0, 1 / size, on; metres sideways per metre up to the sun, 1 / the light left at the aircraft
+uniform sampler2D uCloudShade; uniform vec4 uCloudAt; uniform vec4 uCloudSun;   // x0, z0, 1 / size, on; metres sideways per metre up to the sun, 1 / the light left at the aircraft, the light left beyond the map
 float sfCloudShade(vec3 w) {
   vec2 uv = (w.xz + uCloudSun.xy * (${FLOOR.toFixed(1)} - w.y) - uCloudAt.xy) * uCloudAt.z, e = min(uv, 1.0 - uv);
-  return mix(1.0, texture2D(uCloudShade, uv).r, uCloudAt.w * smoothstep(0.0, 0.08, min(e.x, e.y))) * uCloudSun.z;
+  return mix(1.0, mix(uCloudSun.w, texture2D(uCloudShade, uv).r, smoothstep(0.0, 0.08, min(e.x, e.y))), uCloudAt.w) * uCloudSun.z;
 }
 `;
 const SUN = 'directLight.color *= mix( 1.0, vSunVis, uSunVisOn );';
 
-/** Ask the terrain's materials for the shade. `terrain`: the layer's object, whose materials are there already. */
-export function shadeGround(terrain, shade, sunDir) {
-  const up = Math.max(sunDir.y, 0.08), uniforms = { uCloudShade: { value: shade.texture }, uCloudAt: { value: shade.at }, uCloudSun: { value: new THREE.Vector3(sunDir.x / up, sunDir.z / up, 1) } };
+/** Ask the terrain's materials for the shade. `terrain`: the layer's object, whose materials are there already; beyond: the mean light outside the map. */
+export function shadeGround(terrain, shade, sunDir, beyond = 1) {
+  const up = Math.max(sunDir.y, 0.08), uniforms = { uCloudShade: { value: shade.texture }, uCloudAt: { value: shade.at }, uCloudSun: { value: new THREE.Vector4(sunDir.x / up, sunDir.z / up, 1, beyond) } };
   terrainMaterialState.clouds = (sh) => {
     if (!sh.fragmentShader.includes(SUN)) return;
     Object.assign(sh.uniforms, uniforms);
@@ -27,7 +27,7 @@ export function shadeGround(terrain, shade, sunDir) {
 }
 
 /**
- * How much of the sunlight reaches a point, 0.12 .. 1, from the list of clouds: the way to the sun through each puff, no texture and no
+ * How much of the sunlight reaches a point, 0.2 .. 1, from the list of clouds: the way to the sun through each puff, no texture and no
  * reading back. Good to a tenth or so, which is all the light on one aircraft needs.
  */
 export function sunAt(field, p, sunDir) {
@@ -44,5 +44,5 @@ export function sunAt(field, p, sunDir) {
     if (p.y < q.base) t0 = Math.max(t0, (q.base - p.y) / up);
     if (t1 > t0) through += (t1 - t0) * (q.wisp > 0.5 ? 0.0012 : 0.02);
   }
-  return 0.12 + 0.88 * Math.exp(-0.5 * through);
+  return 0.2 + 0.8 * Math.exp(-0.5 * through);
 }
