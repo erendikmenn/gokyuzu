@@ -18,10 +18,11 @@ export const eye = [0, 1.28, -3.72];
 // keep the crown between -1.5 and -.6 as it is.
 const body = [
   [-8.01,.008, .120, .126, .114],
-  [-7.737,.180,.128, .250,-.062],
-  [-7.20,.385, .150, .425,-.290],
-  [-6.71,.520, .170, .570,-.455],
-  [-6.00,.655, .192, .720,-.575],
+  [-7.93,.093, .122, .188, .030],
+  [-7.737,.215,.129, .275,-.092],
+  [-7.20,.415, .150, .455,-.318],
+  [-6.71,.540, .170, .592,-.472],
+  [-6.00,.660, .192, .720,-.578],
   [-5.20,.775, .213, .905,-.650],
   [-4.30,.885, .240,1.045,-.710],
   [-3.40,.985, .265,1.120,-.775],
@@ -53,22 +54,24 @@ const railWidth = z => {
   return .6 * Math.sin(PI*t) ** .58 * (1.04-.12*t);
 };
 
-// The swelling ahead of each intake that takes the place of a splitter plate.
-const swell = (z, y) => .115*ramp(-4.7,-3.2,z)*(1-ramp(-2.9,-1.7,z))*smooth(1-Math.abs(y+.02)/.62);
+// The bump ahead of each intake that takes the place of a splitter plate: it starts well before the
+// mouth, is highest in it and is gone where the duct turns in.
+const swell = (z, y) => .2*ramp(-4.55,-3.0,z)*(1-ramp(-2.75,-1.6,z))*smooth(1-Math.abs(y+.05)/.6);
 
 export function back(z, s, t) {
   const [, w, y, h] = section(body,z);
   const a = blend(blend(1.8,1.48,ramp(-3,-1.5,z)),2.4,smooth((z+1)/5.5));
   const x = blend(railWidth(z),w,t);
   const f = Math.max(0,1-(x/w)**a);
-  const top = y+(h-y)*f**blend(1,.5,smooth((z-2)/3.3));
+  // Full, rounded top of the nose; ahead of the windscreen only, the rails keep their height.
+  const top = y+(h-y)*f**(z<-6 ? blend(.64,1,ramp(-7.0,-6.02,z)) : blend(1,.5,smooth((z-2)/3.3)));
   return [s*(x+swell(z,top)*smooth((x/w-.6)/.4)),top,z];
 }
 
 // Below the crease: a V at the nose, a flat bottom amidships, round at the tailpipe.
 const curl = z => blend(blend(.86,.5,ramp(-7.6,-4.2,z)),1,ramp(2.4,5.2,z));
 const drop = z => blend(blend(1.15,.8,ramp(-7.6,-4.2,z)),1,ramp(2.4,5.2,z));
-function under(z, s, t) {
+export function under(z, s, t) {
   const [,w,y,,base] = section(body,z);
   const a = t * PI / 2;
   const x = w*Math.max(0,Math.cos(a)) ** curl(z), low = blend(y,base,Math.sin(a)**drop(z));
@@ -97,6 +100,18 @@ export function bellyUV(x, z) {
   return coords('pod',podU(z),cheekV(lo));
 }
 
+// Markings cut out along their own outline (in the tile), so that no rectangle of paint shows around them.
+const triangle=[[.03,.05],[.97,.05],[.5,.95]], bar=[[0,0],[1,0],[1,1],[0,1]];
+const arrow=[[.03,.4],[.63,.4],[.63,.19],[.975,.5],[.63,.83],[.63,.61],[.03,.61]];
+const disc=Array.from({length:28},(_,i)=>[.5+.455*Math.cos(i*PI/14),.5+.455*Math.sin(i*PI/14)]);
+function stencil(a, name, outline, at) {
+  // Every edge in short steps, joined to a middle line, so that it follows the curve of the skin.
+  const rim=outline.flatMap((p,i)=>{ const q=outline[(i+1)%outline.length], n=outline.length>20?1:6; return Array.from({length:n},(_,k)=>[blend(p[0],q[0],k/n),blend(p[1],q[1],k/n)]); });
+  const mid=[outline.reduce((m,p)=>m+p[0],0)/outline.length,.5], far=name==='rescue'||name==='strip';
+  a.grid(null,'skin',pal('#ffffff',1),rim.length,3,(u,v,i,j)=>{ const p=rim[i%rim.length], m=far?[blend(.12,.78,p[0]),.5]:mid; return at(blend(m[0],p[0],j/3),blend(m[1],p[1],j/3)); },
+    {uv:(u,v,i,j)=>{ const p=rim[i%rim.length], m=far?[blend(.12,.78,p[0]),.5]:mid; return coords(name,blend(m[0],p[0],j/3),blend(m[1],p[1],j/3)); }});
+}
+
 function spine(a, s) {
   const vmap = (lo,hi) => (u,v) => coords('side',u,blend(lo,hi,v));
   const n = (body.length-1)*5;
@@ -110,15 +125,21 @@ function spine(a, s) {
   a.grid(null,'skin',pal('#ffffff',.894),n,20,(_,v,i)=>under(uZ(i),s,v),
     { reverse:s<0, uv:uv(.48,1) });
   // Name strip, a fixed way below the crease.
-  a.grid(null,'skin','#f1f3f9',16,3,(u,v)=>{
-    const z=-4.83-s*(u-.5)*1.326, [,,y,,base]=section(body,z);
-    const p=under(z,s,Math.asin(((.13+.085*v)/(y-base))**(1/drop(z)))*2/PI);
+  a.grid(null,'skin',pal('#ffffff',.894),20,3,(u,v)=>{
+    const z=-4.72-s*(u-.5)*1.62, [,,y,,base]=section(body,z);
+    const p=under(z,s,Math.asin(((.125+.075*v)/(y-base))**(1/drop(z)))*2/PI);
     p[0]+=s*.005;
     return p;
   },{uv:(u,v)=>coords('serial',u,v),reverse:true});
+  // Stencils read from the front on the port side and from the back on the other.
+  const on=(z,wide,t,tall)=>(u,v)=>{ const p=back(z-s*(u-.5)*wide,s,t+tall*v); return [p[0]+s*.003,p[1]+.004,p[2]]; };
+  stencil(a,'seat',triangle,on(-3.95,.17,.52,.3)); stencil(a,'rescue',arrow,on(-3.55,.34,.55,.28)); stencil(a,'strip',bar,on(-5.55,.5,.86,.045));
+  for (const [name,...at] of [['warn',-4.75,.62,.62,.13],['step',-2.95,.3,.34,.09]]) {
+    a.grid(null,'skin',pal('#ffffff',1),6,2,on(...at),{uv:(u,v)=>coords(name,u,v),reverse:true});
+  }
   // Painted linework follows the three-dimensional crease, including the nose.
   const p = Array.from({length:23},(_,i)=>back(blend(nose+.01,-3.72,i/22),s,1));
-  a.cable(null,'solid','#888c91',p,.008,{sides:5,steps:48});
+  a.cable(null,'solid','#7b8087',p,.006,{sides:5,steps:48});
   const p2 = Array.from({length:25},(_,i)=>i<12 ? back(-6.71,s,i/12) : under(-6.71,s,(i-12)/12));
   a.cable(null,'solid',seam,p2,.007,{sides:5,steps:32});
 }
@@ -145,39 +166,42 @@ function glazing(a) {
     const theta = (v-.5)*PI;
     return [x*Math.sin(theta), y+Math.max(.001,domeAt(z)-y)*Math.max(0,Math.cos(theta))**.9,z];
   };
-  const tint = ([x,y,z]) => {
-    const edge = smooth(Math.abs(x)*1.8);
-    const core = Math.max(0, Math.min(1, (y-.74)*1.45));
-    return new THREE.Color('#747988').lerp(new THREE.Color('#d4ac81'),core*.76)
-      .lerp(new THREE.Color('#845444'),(.17 + .14*Math.cos(z*4))*edge).toArray();
+  const tint = ([x,y]) => {
+    const edge = smooth(Math.abs(x)*1.8), crown = Math.max(0,Math.min(1,(y-.74)*1.45));
+    return new THREE.Color('#6f7685').lerp(new THREE.Color('#b79a74'),crown*.6).lerp(new THREE.Color('#6d5145'),.2*edge).toArray();
   };
-  a.grid(part,a.paint('canopy_glass',{rough:.116,metal:.44,opacity:.40,double:true}),tint,47,34,point);
+  a.grid(part,a.paint('canopy_glass',{rough:.09,metal:.44,opacity:.33,double:true}),tint,47,34,point);
   for (const v of [0,1]) {
+    const s = v ? 1 : -1;
+    // The frame is a broad flush band under the glass, deepest at the bow, where its lower edge makes a V.
+    const wide = u => .055+.03*smooth(u*6)*smooth((1-u)*6)+.085*Math.max(0,1-Math.abs(u-.5)/.2);
+    const band = (u,t,lift) => {
+      const z = blend(glass[0]+.03,glass[1]-.02,u), [x0] = back(z,1,0), [x1] = back(z,1,1);
+      const p = back(z,s,Math.min(.9,wide(u)*t/Math.max(.08,x1-x0)));
+      return [p[0]+s*lift*.5,p[1]+lift,p[2]];
+    };
+    a.grid(part,'solid',(p,i)=>new THREE.Color(i>=65*2?'#555b63':'#6d737b').toArray(),64,2,(u,t)=>band(u,t,.011),{reverse:!v});
+    a.grid(part,'solid','#33373d',64,1,(u,t)=>band(u,1,.011*(1-t)-.004*t),{reverse:!v});
     const points = Array.from({length:42},(_,i)=>point(i/41,v));
-    a.cable(part,'solid',seam,points,.036,{sides:7,steps:48});
-    a.cable(part,'solid',rim,points.map(([x,y,z])=>[x,y+.022,z]),.015,{sides:6,steps:48});
-    a.grid(null,'solid','#262731',40,1,(u,t)=>{
+    a.cable(part,'solid',seam,points,.021,{sides:6,steps:48});
+    a.grid(null,'solid','#1b1d22',40,1,(u,t)=>{
       const p = point(u,v);
       return mix(p,[p[0]*.91,.22,p[2]],t);
     },{reverse: !!v});
-    for (let j=1;j<23;j++) {
-      const [x,y,z] = point(.07+.86*j/24,v);
-      a.ellipsoid(part,'solid','#c9c2ac',[x*1.052,y+.014,z],[.007,.006,.007],{sides:5,rings:3});
+    for (let j=1;j<30;j++) {
+      const u = .04+.92*j/30, [x,y,z] = band(u,.55,.012);
+      a.ellipsoid(part,'solid','#4b5057',[x,y,z],[.0065,.003,.0065],{sides:6,rings:3});
     }
   }
-  // The front bow frames the pilot's view; the flight deck counts on its place.
-  for (const u of [.474,.86]) {
-    const points = Array.from({length:30},(_,i)=>point(u,i/29));
-    a.cable(part,'solid',dark,points,u<.5?.027:.037,{sides:12,steps:48});
-    a.cable(part,'solid','#7b7d81',points.map(([x,y,z])=>[x*1.019,y+.017,z-.018]),.01,{sides:8,steps:42});
-    if(u<.5) {
-      a.cable(part,'solid','#383d44',points.map(([x,y,z])=>[x*.989,y-.008,z+.019]),.011,{sides:7,steps:48});
-      for(let i=1;i<16;i++) {
-        const [x,y,z]=point(u,i/16);
-        a.rod(part,'solid','#82888e',[x*.987,y-.01,z+.024],[x*.987,y-.01,z+.032],.005,{sides:8});
-      }
-    }
-  }
+  // One piece of glass. The bow stands inside it, a broad flat black band that frames the pilot's view (the
+  // flight deck counts on its place), and the end behind the seat is blacked out.
+  const inner = (u,v,k) => { const [x,y,z]=point(u,v), y0=point(u,0)[1]; return [x*k,y0+(y-y0)*k-.004,z]; };
+  const du = m => m/(glass[1]-glass[0]);
+  const section = [[-.034,.988],[.034,.988],[.03,.935],[-.03,.935]];
+  a.grid(part,'solid',(p,i)=>new THREE.Color(['#17191d','#22252a','#14161a','#2a2d32','#17191d'][Math.floor(i/41)]).toArray(),40,4,
+    (v,_,i,j)=>{ const [d,k]=section[j%4]; return inner(.474+du(d),.004+.992*v,k); },{reverse:true});
+  a.grid(part,'solid','#141619',8,24,(u,v)=>inner(blend(.865,.998,u),v,.982));
+  a.grid(part,'solid','#1b1e22',24,1,(v,t)=>inner(.865,v,blend(.982,.87,t)),{reverse:true});
   a.node('eye_pilot',eye);
 }
 
@@ -197,7 +221,7 @@ const cheeks = [
   [ 6.10,1.13,.235,1.36,.130,-.020,1.22],
   [ 6.75,1.00,.165,1.14,.110, .055,1.05],
 ];
-const cheekLines = [0,.21,.43,.62,.74,.985,1];
+const cheekLines = [0,.15,.32,.57,.72,.985,1];
 const cheekEnds = [cheeks[0][0],cheeks.at(-1)[0]];
 const keel = .5;                                   // where the cheeks meet under the belly
 const cheekV = t => {
@@ -249,18 +273,20 @@ function cheek(a,s) {
     return pal('#ffffff',blend(shade[j],shade[j+1],t-j));
   },50,n,(u,_,i,j)=>at(u,lines[j]),
     {reverse:s<0,uv:(u,_,i,j)=>coords('pod',podU(at(u,lines[j])[2]),cheekV(lines[j]))});
+  const on=(z,wide,t,tall)=>(u,v)=>{ const Z=z-s*(u-.5)*wide, [x,y]=cheekPoint(Z,t+tall*v); return [s*(x+.005),y,Z]; };
+  stencil(a,'intake',triangle,on(-2.62,.19,2.5,.3)); stencil(a,'emblem',disc,on(-1.05,.44,2.18,.62));
   // Wall towards the tailpipe.
   a.grid(null,'skin',pal('#ffffff',.76),12,1,(u,v)=>at(.68+.32*u,5+v),
     {reverse:s<0,uv:(u,v)=>coords('pod',.68+.32*u,blend(.98,1,v))});
   a.face(null,'solid',seam,lines.map(t=>at(1,t)),{reverse:s>0});
 
-  // The mouth: a thin pale lip, then a duct that darkens towards the engine.
+  // The mouth: a thick lip with a sharp outer edge, then a duct that darkens towards the engine.
   const middle = [s*1.19,-.13];
   const duct = (t,z,k) => {
     const p = at(0,t);
     return [blend(p[0],middle[0],k),blend(p[1],middle[1],k),p[2]+z];
   };
-  const rings = [[0,0,'#9ea2a4'],[.025,.065,'#8b9095'],[.09,.07,'#4a4f56'],[.62,.09,'#23262c'],[1.35,.14,'#0c0d10']];
+  const rings = [[0,0,'#8a9096'],[.012,.05,'#9ba0a5'],[.05,.085,'#6d737b'],[.2,.1,'#3a3e45'],[.62,.11,'#1f2227'],[1.35,.15,'#0a0b0d']];
   a.grid(null,'solid',(_,i)=>new THREE.Color(rings[Math.floor(i/(n+1))][2]).toArray(),n,rings.length-1,
     (_,v,i,j)=>duct(lines[i],rings[j][0],rings[j][1]),{reverse:s<0});
   a.face(null,'solid','#050608',lines.map(t=>duct(t,...rings.at(-1))),{reverse:s<0});

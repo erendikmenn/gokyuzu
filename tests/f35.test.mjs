@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, PointLight, Texture, Vector3 } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, MeshBasicMaterial, PointLight, Texture, Vector3 } from 'three';
 import { loadAircraftDefinition } from '../src/aircraft/registry.js';
 import { AIRCRAFT_IDS } from '../src/sim/schema.js';
 import { DISPLAY_SPECS } from '../src/avionics/index.js';
@@ -37,6 +37,9 @@ function node(name, x = 0, y = 0, z = 0) {
 for (const c of spec.contacts) node(c.name).position.copy(c.position);
 node('eye_pilot', 0, 1.28, -3.72);
 const pilot = node('pilot'), lite = node('interior_lite');
+const flaperon = [node('ctl_flaperon_L'), node('ctl_flaperon_R')];
+const flaps = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute([.6, 0, 0, 0, .5, 1], 3)), new MeshStandardMaterial());
+node('nozzle_flaps', 0, .026, 5.33).add(flaps);
 const door = node('canopy'), gear = node('gear_main_R'), wheel = node('wheel_main_R');
 const rig = createRig(root);
 assert.deepEqual(rig.contacts.map(c => ({ ...c, position: { ...c.position } })), spec.contacts);
@@ -66,6 +69,23 @@ assert.equal(fill.intensity,0);
 rig.update(.04, { gear: 1, canopy: 0, wheelSpeed: 10 });
 assert.ok(gear.visible && pilot.visible && lite.visible && !cockpit.visible);
 assert.ok(wheel.rotation.x !== 0 && door.rotation.x === 0);
+
+// One flaperon a wing: down with the flaps, against each other in a roll, both up as speed brakes.
+const drop = v => { rig.update(.04, v); return flaperon.map(f => 2 * Math.asin(f.quaternion.x)); };
+let [left, right] = drop({ flaps: 1 });
+assert.ok(left > .4 && right > .4);
+[left, right] = drop({ aileron: 1 });
+assert.ok(left > .3 && right < -.3, 'right roll: left flaperon down');
+[left, right] = drop({ speedbrake: 1 });
+assert.ok(left < -.3 && right < -.3);
+// The nozzle follows the engine at a limited rate, its front edge stays where it is.
+const [hinge, exit] = [0, 1].map(i => new Vector3().fromBufferAttribute(flaps.geometry.morphAttributes.position[0], i).length());
+assert.ok(hinge === 0 && exit > .05 && exit < .08);
+rig.update(.04, { engines: [{ nozzle: 1 }] });
+assert.ok(flaps.morphTargetInfluences[0] > 0 && flaps.morphTargetInfluences[0] < .2);
+for (let i = 0; i < 30; i++) rig.update(.04, { engines: [{ nozzle: 1 }] });
+assert.equal(flaps.morphTargetInfluences[0], 1);
+rig.update(.04, {});
 
 // This pilot holds a side stick on the right console. Exercise the actual exported
 // arm offsets with the game's rig, without decoding the mesh payload.
@@ -112,8 +132,8 @@ if (files.some(f => fs.existsSync(f))) {
   const variants = f => [f, f.replace(/\.glb$/, '.phone.glb')].filter(v => fs.existsSync(v));
   assert.deepEqual(checkContacts(spec, variants(files[0])), []);
   const required = [
-    ['canopy', 'pilot', 'interior_lite', 'nozzle_1', 'wheel_nose', 'wheel_main_L', 'wheel_main_R',
-      ...['L','R'].flatMap(s => ['stabilator','aileron','rudder','lef','flaperon'].map(p => 'ctl_'+p+'_'+s))],
+    ['canopy', 'pilot', 'interior_lite', 'nozzle_1', 'nozzle_flaps', 'gear_door_nose_R', 'wheel_nose', 'wheel_main_L', 'wheel_main_R',
+      ...['L','R'].flatMap(s => ['stabilator','rudder','lef','flaperon'].map(p => 'ctl_'+p+'_'+s))],
     [],
     ['cockpit_throttle', 'cockpit_stick', 'wrist_L', 'wrist_R', 'sleeve_L', 'sleeve_R', ...Object.keys(model.displays)],
   ];
@@ -131,11 +151,12 @@ if (files.some(f => fs.existsSync(f))) {
         const eye = nodePositions(doc, /^eye_pilot$/).eye_pilot;
         assert.ok(eye.every((v, i) => Math.abs(v-rig.eye.pilot.getComponent(i)) < .001));
         assert.ok(!names.has('nozzle_2'));
+        assert.ok(![...names].some(n => n.startsWith('ctl_aileron')), 'one flaperon on each wing');
       } else if (index === 1) {
         // The stand-in carries the skin, and its gear hangs on the rig's own pivots.
         assert.ok(doc.textures.length === 1 && triangles > 15000);
         const parts = /^(gear_(nose|main_[LR])|gear_door_(nose|main)_[LR]|canopy|pilot|interior_lite)$/;
-        assert.equal(doc.nodes.filter(n => parts.test(n.name) && n.mesh !== undefined).length, 10);
+        assert.equal(doc.nodes.filter(n => parts.test(n.name) && n.mesh !== undefined).length, 9);
         assert.deepEqual(nodePositions(doc, parts), nodePositions(glbJson(fs.readFileSync(files[0])), parts));
       } else {
         checkPilot(doc);

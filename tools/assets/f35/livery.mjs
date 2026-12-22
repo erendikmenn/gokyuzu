@@ -1,19 +1,22 @@
-// "Ayaz", a fictional display-team livery. All badges, markings and surface
-// decoration are drawn here. The shared atlas is used by every moving surface.
+// "Ayaz", a fictional display team, in the low-visibility finish of the type: one grey all over, lighter strips of
+// absorbent material with sawtooth edges along every opening and leading edge, hexagonal panel frames. No national
+// marks. The shared atlas is used by every moving surface.
 import { svgPng } from '../lib/airframe.mjs';
 import { surfaceMaps } from '../lib/airframe-relief.mjs';
 import { bellyUV } from './body.mjs';
 
+const W = 4096, H = 2048;
 const boxes = {
-  side:[0,0,2048,580], pod:[0,580,1230,428], wing:[0,1008,1230,1040],
-  fin:[1230,580,818,646], stab:[1230,1226,818,440], badge:[1230,1666,818,330],
-  serial:[1230,1996,818,52],
+  side:[0,0,4096,680], pod:[0,680,2460,520],
+  serial:[2460,680,1636,72], badge:[2460,752,700,448], seat:[3160,752,150,150], intake:[3310,752,150,150],
+  rescue:[3460,752,330,150], warn:[3160,902,630,64], step:[3160,966,300,60], emblem:[3790,752,306,306], strip:[3160,1026,630,56],
+  wing:[0,1200,1240,848], fin:[1240,1200,940,848], stab:[2180,1200,800,600], under:[2980,1200,1116,848],
 };
 export function coords(name,u,v) {
-  const [x,y,w,h] = boxes[name];
-  return [(x+7+(w-14)*u)/2048,(y+7+(h-14)*v)/2048];
+  const [x,y,w,h] = boxes[name], m = w<700&&h<100||h<160 ? 2 : 6;
+  return [(x+m+(w-2*m)*u)/W,(y+m+(h-2*m)*v)/H];
 }
-// Starboard wheel well doors (x, z), hinged on their first edge. trim.mjs cuts them out.
+// Starboard main door and the starboard half of the nose door (x, z), hinged on their first edge. trim.mjs cuts them out.
 export const doorOutlines = {
   nose:[[.23,-5.64],[.23,-4.10],[0,-4.02],[0,-5.74]],
   main:[[1.60,.06],[1.60,1.46],[1.32,1.56],[1.01,1.49],[1.01,.03],[1.32,-.08]],
@@ -21,105 +24,164 @@ export const doorOutlines = {
 // Weapon bay doors between the intakes and the main wells, with sawtooth ends.
 const bay = [[1.40,-2.52],[1.31,-2.66],[1.22,-2.52],[1.13,-2.66],[1.04,-2.52],[.95,-2.66],[.86,-2.52],[.77,-2.66],[.66,-2.52],
   [.62,-.62],[.72,-.44],[.83,-.62],[.94,-.44],[1.05,-.62],[1.16,-.44],[1.28,-.62],[1.42,-.44],[1.50,-.62]];
-// The same drawing serves the paint and, with only its gaps, plates and bolts, the height map.
+// A white spot in the gutter between the tiles, for vertex-coloured parts drawn with the skin.
+export const plain = [2580/W,1940/H];
+
+const base='#737a84', light='#8d949d', dark='#626973', glow='#c3cbb0';
+// The same drawing serves the paint and, with only its gaps, strips and bolts, the height map.
 let relief = false;
 const ink = content => relief ? '' : content;
+const repeat = (n,f) => Array.from({length:n},(_,i)=>f(i)).join('');
+const path = (points,close) => `M${points.map(p=>p.map(v=>v.toFixed(1)).join(' ')).join('L')}${close?'Z':''}`;
+/** Panel gap: a thin dark line in a slightly lighter seam. */
+const seam = (d,w=1.8) => relief ? `<path d="${d}" fill="none" stroke="#000" stroke-width="${w+1}" opacity=".75"/>`
+  : `<path d="${d}" fill="none" stroke="${light}" stroke-width="${w*3.4}" opacity=".5"/><path d="${d}" fill="none" stroke="#393e44" stroke-width="${w}" opacity=".85"/>`;
+/** A strip of the lighter coating along a line, with teeth on its edges (tooth 0: straight). */
+function tape(points, w, { tooth=0, step=16, close=false, fill=light, both=true, alpha=.92 }={}) {
+  const left=[], right=[], list=close?[...points,points[0]]:points;
+  for (let i=1;i<list.length;i++) {
+    const [ax,ay]=list[i-1], [bx,by]=list[i], l=Math.hypot(bx-ax,by-ay)||1, nx=-(by-ay)/l, ny=(bx-ax)/l;
+    const n=tooth?Math.max(2,2*Math.round(l/step)):1;
+    for (let k=0;k<=n;k++) {
+      const x=ax+(bx-ax)*k/n, y=ay+(by-ay)*k/n, d=w/2+(k%2?tooth:0), e=w/2+(k%2&&both?tooth:0);
+      left.push([x+nx*d,y+ny*d]); right.push([x-nx*e,y-ny*e]);
+    }
+  }
+  const d=close ? path(left,true)+path(right.reverse(),true) : path([...left,...right.reverse()],true);
+  return relief ? `<path d="${d}" fill-rule="evenodd" fill="#8b8b8b"/>`
+    : `<path d="${d}" fill-rule="evenodd" fill="${fill}" fill-opacity="${alpha}" stroke="#4a4f55" stroke-width="1.5" stroke-opacity=".6"/>`;
+}
+const bolts = (points,step=15) => {
+  let out='';
+  for (let i=1;i<points.length;i++) {
+    const [ax,ay]=points[i-1], [bx,by]=points[i], n=Math.max(1,Math.round(Math.hypot(bx-ax,by-ay)/step));
+    for (let k=0;k<n;k++) { const x=(ax+(bx-ax)*k/n).toFixed(1), y=(ay+(by-ay)*k/n).toFixed(1); out+=`<circle cx="${x}" cy="${y}" r="1.9" fill="${relief?'#222':'#4a5056'}"/>`; }
+  }
+  return out;
+};
+const hexagon = (x,y,w,h,cut=.24) => [[x+w*cut,y],[x+w*(1-cut),y],[x+w,y+h/2],[x+w*(1-cut),y+h],[x+w*cut,y+h],[x,y+h/2]];
+/** Access panel in a lighter hexagonal frame. */
+const hatch = (x,y,w,h,cut) => { const p=hexagon(x,y,w,h,cut), q=hexagon(x+9,y+7,w-18,h-14,cut); return tape(p,11,{close:true})+seam(path(q,true),1.5)+bolts([...hexagon(x+17,y+14,w-34,h-28,cut),hexagon(x+17,y+14,w-34,h-28,cut)[0]],17); };
+/** Long panel whose fore and aft ends are cut as a V. */
+const bayDoor = (x,y,w,h,v=22) => seam(path([[x+v,y],[x+w-v,y],[x+w,y+h/2],[x+w-v,y+h],[x+v,y+h],[x,y+h/2]],true))+bolts([[x+v,y+9],[x+w-v,y+9]],19)+bolts([[x+v,y+h-9],[x+w-v,y+h-9]],19);
+const patch = (x,y,w,h,fill=dark,o=.85) => ink(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" opacity="${o}"/>`);
+/** Formation light: a pale strip in a darker frame. */
+const strip = (x,y,w,h) => relief ? '' : `<rect x="${x-4}" y="${y-4}" width="${w+8}" height="${h+8}" rx="3" fill="#53585e"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${glow}"/>`;
+const vent = (x,y,n) => ink(repeat(n,i=>`<path d="M${x+i*9} ${y}l5 24" stroke="#3f444a" stroke-width="4"/>`));
+const text = (x,y,size,s,fill='#3a3f45',more='') => ink(`<text x="${x}" y="${y}" font-family="Arial, sans-serif" font-weight="bold" font-size="${size}" fill="${fill}" ${more}>${s}</text>`);
+
 // Lines along the belly (x, z). Both sides share the pixels.
 const along = (points, close=true) => {
   const list = points.flatMap(([x,z],i)=>{
-    if (!close && i===points.length-1) return [];
-    const [X,Z]=points[(i+1)%points.length], n=Math.ceil(Math.hypot(X-x,Z-z)/.2);
-    return Array.from({length:n},(_,k)=>bellyUV(x+(X-x)*k/n,z+(Z-z)*k/n).map(t=>(t*2048).toFixed(1)).join(' '));
+    if (!close && i===points.length-1) return [bellyUV(x,z)];
+    const [X,Z]=points[(i+1)%points.length], n=Math.ceil(Math.hypot(X-x,Z-z)/.1);
+    return Array.from({length:n},(_,k)=>bellyUV(x+(X-x)*k/n,z+(Z-z)*k/n));
   });
-  return `M${list.join('L')}${close?'Z':''}`;
+  return list.map(([u,v])=>[u*W,v*H]);
 };
-const gap = d => relief ? `<path d="${d}" fill="none" stroke="#000" stroke-width="3" opacity=".9"/>`
-  : `<path d="${d}" fill="none" stroke="#8b929c" stroke-width="3.4" opacity=".6"/>
-    <path d="${d}" fill="none" stroke="#2f3843" stroke-width="1.7" opacity=".95"/>`;
-const bellyGaps = () => [...Object.values(doorOutlines),bay].map(o=>gap(along(o))).join('')
-  + gap(along([[1.04,-2.52],[1.07,-.62],[1.07,-.6]],false));
-// A white spot in the gutter between the tiles, for vertex-coloured parts drawn with the skin.
-export const plain = [1230/2048,1226/2048];
-const repeat = (n,f) => Array.from({length:n},(_,i)=>f(i)).join('');
-const seam = (d,w=3) => relief ? `<path d="${d}" fill="none" stroke="#000" stroke-width="${w}" opacity=".85"/>` : `<path d="${d}" fill="none" stroke="#89909b" stroke-width="${w+4}" opacity=".52"/>
-  <path d="${d}" fill="none" stroke="#414a55" stroke-width="${w*.63}" opacity=".87"/>`;
-const fasteners = (x,y,n,step=13) => repeat(n,i=>relief ? `<circle cx="${x+i*step}" cy="${y}" r="1.7" fill="#222"/>` : `<circle cx="${x+i*step}" cy="${y}" r="1.6" fill="#b5bac4"/>
-  <circle cx="${x+i*step}" cy="${y+.7}" r="1.1" fill="#303746"/>`);
-const hatch = (x,y,w,h) => relief ? `<g transform="translate(${x} ${y})">
-  <rect width="${w}" height="${h}" rx="5" fill="#6e6e6e" stroke="#000" stroke-width="3" stroke-opacity=".85"/>
-  ${fasteners(10,10,Math.floor((w-10)/15),15)}${fasteners(10,h-10,Math.floor((w-10)/15),15)}</g>` : `<g transform="translate(${x} ${y})">
-  <rect width="${w}" height="${h}" rx="5" fill="#5e6571" stroke="#454f5c" stroke-width="2"/>
-  <rect x="4" y="4" width="${w-8}" height="${h-8}" rx="4" stroke="#87909a" stroke-width="1.7" fill="none"/>
-  ${fasteners(10,10,Math.floor((w-10)/15),15)}${fasteners(10,h-10,Math.floor((w-10)/15),15)}</g>`;
-const stripes = (x,y,n) => ink(`<g transform="translate(${x} ${y}) skewX(-16)">${repeat(n,i=>
-  `<path fill="#3e4854" d="M${i*5} 0h2v18h-2z"/>`)}</g>`);
-const chevron = (x,y,size) => ink(`<g fill="#c5cad0" transform="translate(${x} ${y}) scale(${size/100})" opacity=".75">
-  <path d="M-50 34L0-43L50 34L0 5Z"/><path d="M-37 48L0 20L37 48L0 36Z"/></g>`);
-const flag = `<rect width="165" height="110" rx="2" fill="#a52b35"/><circle cx="66" cy="55" r="28" fill="#f3ece3"/>
-  <circle cx="73" cy="55" r="23" fill="#a52b35"/><path d="M106 40L109 51L121 51L112 58L115 69L106 62L97 69L100 58L91 51L103 51Z" fill="#f3ece3"/>`;
-// (The seams on the belly end at the door lines of bellyGaps().)
-const patches = () => ({
-  side:`${ink(`<rect width="208" height="580" fill="#787f88"/>
-    <path d="M212 0H1842L1796 72H1617L1581 104H983L944 83H670L616 112H212Z" fill="#757a83"/>
-    <path d="M205 289H1810V580H205Z" fill="#525b66"/>
-    <path d="M204 273H1848" stroke="#a5a9a9" stroke-width="6"/>`)}
-    ${seam('M215 0L215 231L243 272L209 313V580M778 0V70L842 119H999L1072 171H1611L1691 256H1853')}
-    ${seam('M381 492L381 350L417 327L488 365V450L439 492ZM520 558V430L562 406L662 469L690 451L759 495L835 495L956 420H1234L1314 462L1367 436L1533 551')}
-    ${seam('M303 192L380 161H551L610 212H718M271 575V481L313 459L313 393L269 375V310')}
-    ${hatch(560,305,71,81)}${hatch(875,22,170,68)}${hatch(1594,464,110,64)}
-    ${stripes(812,22,9)}${stripes(1670,59,23)}${fasteners(240,283,79,18)}
-    ${chevron(494,231,39)}${chevron(345,337,27)}
-    ${ink(`<path d="M388 259H450M1353 30H1483" stroke="#b7c5a2" stroke-width="6"/>
-    ${repeat(3,i=>`<path d="M684 ${309+5*i}H722" stroke="#aab1bb" stroke-width="2"/>`)}`)}`,
-  pod:`${ink(`<rect width="1230" height="187" fill="#737a85"/><path d="M0 200H1230" stroke="#adb0b4" stroke-width="8"/>`)}
-    ${seam('M11 0L104 40V152L144 177L169 154H329L352 170H484L509 150H905L957 174H1230M56 186L116 150M540 183L493 218H355L303 267V312')}
-    ${seam('M804 0V102L879 144H1056L1119 106H1230M0 343L112 341L138 335M396 395L416 389H790L923 325L1013 370H1230')}
-    ${hatch(157,241,75,60)}${hatch(1050,238,68,69)}${fasteners(35,161,22)}
-    ${chevron(96,261,42)}${chevron(1136,261,42)}
-    ${ink('<path d="M70 219H155M1075 219H1160" stroke="#97ac93" stroke-width="5"/>')}`,
-  wing:`${ink(`<rect width="1230" height="1040" fill="#686f79"/>
-    <path d="M0 0H1230V64L0 27Z M0 1040V1005L1230 958V1040Z" fill="#9599a2"/>
-    <path d="M0 132L1240 151V76L0 28Z" fill="#777f88"/>`)}
-    ${seam('M0 153H1230M0 774H1230M690 774V1050',4)}
-    ${seam('M0 318L263 355H520L595 318H785L880 347H1210M0 615H188L232 577H527L564 611H995L1073 541H1229')}
-    ${seam('M1187 61V943M210 152V318M141 774L208 695H498L564 771M850 663H980L1046 575')}
-    ${hatch(104,406,82,111)}${hatch(721,397,88,118)}${hatch(883,653,100,75)}
-    ${fasteners(12,173,69,17)}${fasteners(40,761,61,18)}
-    ${stripes(287,559,14)}${chevron(989,404,141)}
-    ${ink('<path d="M1161 207V361M1161 688V525" stroke="#bec7a7" stroke-width="10"/>')}`,
-  fin:`${ink(`<rect width="818" height="646" fill="#5e6571"/>
-    <path d="M0 0H818V63H0Z" fill="#292f3c"/><path d="M0 62H818" stroke="#bb4449" stroke-width="13"/>
-    <path d="M0 0H29V646H0ZM787 0H818V646H787Z" fill="#a1a5aa"/>`)}
-    ${seam('M589 0V646M35 563L144 501H440L514 562H589M34 147H150L198 90H572M593 148H818M589 463H818')}
-    ${hatch(480,381,72,78)}${fasteners(84,580,37)}${stripes(103,311,11)}`,
-  stab:`${ink(`<rect width="818" height="440" fill="#626874"/><path d="M0 11H813V429H0" stroke="#9b9fa7" stroke-width="18" fill="none"/>`)}
-    ${seam('M0 94H780M15 314H782M126 99L189 154H401L468 100M0 267H150L189 232H361L413 275H591L654 212H796')}
-    ${hatch(78,130,64,72)}${fasteners(97,334,44)}`,
-  serial:ink(`<rect width="818" height="52" fill="#525b66"/>
-    <text x="49" y="41" fill="#c7ccd0" font-family="Arial,sans-serif" font-weight="bold" font-size="40" letter-spacing="7">GÖKYÜZÜ  /  AYAZ  035</text>
-    <path d="M677 33h108" stroke="#ddd4aa" stroke-width="8"/>`),
-  badge:ink(`<rect width="818" height="330" fill="#5e6571"/>
-    <g transform="translate(99 63) scale(1.15)">${flag}</g>
-    <g fill="#c7cbd2" font-family="Arial, sans-serif" font-weight="bold">
-      <text x="332" y="204" font-size="186" letter-spacing="7">GK</text>
-      <text x="103" y="309" font-size="76" letter-spacing="12">AYAZ</text>
-      <text x="383" y="309" font-size="76" letter-spacing="12">035</text></g>`),
+const [A,B,C,D] = doorOutlines.nose;
+const bellyGaps = () => [[doorOutlines.main,true,11],[bay,true,9],[[D,A,B,C],false,11]].map(([o,close,w])=>{
+  const p=along(o,close);
+  return tape(p,w,{close})+seam(path(p,close),2.2);
+}).join('')+seam(path(along([[1.04,-2.52],[1.07,-.62]],false)),2);
+
+// Fore-aft position in the fuselage tile and in the intake tile.
+const sx = z => 6+4084*(z+8.14)/14.65, px = z => 6+2448*(z+3.8)/10.55;
+const sy = v => 6+668*v, py = v => 6+508*v;                  // (.48: the crease of the nose; .32: the crease of the intake)
+
+function side() {
+  const c=sy(.48), spine=[-2.3,4.7].map(sx), rib=i=>spine[0]+(spine[1]-spine[0])*i/11;
+  return `${ink(`<rect width="${sx(-6.71)}" height="680" fill="#7a818b"/>`)}
+    ${tape([[sx(-6.71),0],[sx(-6.71),680]],22,{tooth:7,step:20})}${seam(`M${sx(-6.71)} 0V680`,2.4)}
+    ${tape([[sx(-6.7),c+3],[sx(-3.35),c+3]],24,{tooth:9,step:26,both:false})}${tape([[sx(-3.35),c],[sx(5.4),c]],14)}
+    ${tape([[sx(-6.62),sy(.30)],[sx(-6.0),sy(.12)],[sx(-5.7),sy(.17)]],13)}${seam(path([[sx(-6.62),sy(.3)],[sx(-6.2),sy(.42)],[sx(-5.3),sy(.42)],[sx(-5.0),sy(.3)],[sx(-4.2),sy(.3)],[sx(-3.95),sy(.42)]]))}
+    ${tape([[sx(-2.62),sy(.46)],[sx(-2.5),sy(.02)]],15,{tooth:8,step:24})}
+    ${patch(rib(0),0,rib(11)-rib(0),sy(.115),'#6c737d',.8)}
+    ${tape([[rib(0),sy(.118)],[rib(11),sy(.118)]],15,{tooth:8,step:30})}${tape([[rib(0),4],[rib(11),4]],16)}
+    ${repeat(12,i=>tape([[rib(i),4],[rib(i),sy(.118)]],10)+(i%3===1?patch(rib(i)+26,24,rib(1)-rib(0)-52,36,'#4d5258',.9)+seam(`M${rib(i)+26} 24h${rib(1)-rib(0)-52}v36h${-(rib(1)-rib(0)-52)}Z`,1.5):bolts([[rib(i)+18,20],[rib(i+1)-18,20]],22)))}
+    ${seam(path([[sx(-1.28),0],[sx(-1.34),30],[sx(-1.2),44],[sx(-.66),44],[sx(-.52),30],[sx(-.58),0]]),2)}
+    ${ink(`<path d="M${sx(-2.2)} 3H${sx(-1.35)}M${sx(-1.36)} 40H${sx(-1.9)}" stroke="#c9ccca" stroke-width="5"/>`)}
+    ${seam(path([[spine[0]+30,sy(.13)],[spine[0]+90,sy(.24)],[sx(-.6),sy(.24)],[sx(-.4),sy(.33)],[sx(1.7),sy(.33)],[sx(1.9),sy(.24)],[sx(4.6),sy(.24)]]))}
+    ${hatch(sx(-1.9),sy(.27),150,62)}${hatch(sx(.35),sy(.16),190,58,.16)}${hatch(sx(2.5),sy(.15),170,54,.16)}${vent(sx(1.35),sy(.17),9)}${vent(sx(3.6),sy(.17),7)}
+    ${tape([[sx(4.75),0],[sx(4.75),680]],18,{tooth:8,step:22})}${ink(`<rect x="${sx(4.8)}" width="500" height="680" fill="#585e66" opacity=".8"/>`)}
+    ${tape(hexagon(sx(-6.5),sy(.525),178,150,.2),10,{close:true})}
+    ${hatch(sx(-5.72),sy(.53),190,104)}${seam(path([[sx(-6.6),sy(.8)],[sx(-6.3),sy(.86)],[sx(-4.6),sy(.86)],[sx(-4.3),sy(.76)],[sx(-3.4),sy(.76)]]))}
+    ${bayDoor(sx(-5.0),sy(.68),330,58)}${hatch(sx(-3.75),sy(.53),120,92)}${seam(path([[sx(-4.95),c],[sx(-4.95),sy(.6)],[sx(-4.75),sy(.66)],[sx(-3.9),sy(.66)]]))}
+    ${ink(`<path d="M${sx(2.4)} ${sy(.62)}H4096V680H${sx(2.4)}Z" fill="#565c64" opacity=".7"/>`)}
+    ${tape([[sx(2.4),sy(.6)],[sx(2.4),680]],14,{tooth:8,step:22})}${repeat(4,i=>seam(`M${sx(2.9+i*.55)} ${sy(.62)}V680`,1.6))}`;
+}
+
+function pod() {
+  const crease=py(.32), low=py(.57), corner=py(.72);
+  // The strip behind the lip follows the sweep of the mouth.
+  const lip=[[.02,.43],[.32,.03],[.57,.45],[.72,.85],[.98,.9]].map(([v,z])=>[px(-3.8+z*.98)+15,py(v)]);
+  return `${tape(lip,30,{tooth:10,step:26})}
+    ${tape([[px(-3.7),crease],[px(6.7),crease]],15,{tooth:6,step:24})}
+    ${tape([[px(-2.2),py(.0)],[px(-2.0),py(.15)],[px(-1.85),crease]],13,{tooth:7,step:22})}
+    ${seam(path([[px(-1.9),py(.16)],[px(.4),py(.16)],[px(.7),py(.24)],[px(2.9),py(.24)],[px(3.2),py(.16)],[px(6.6),py(.16)]]))}
+    ${hatch(px(-1.4),py(.03),170,54,.18)}${hatch(px(.9),py(.05),210,56,.16)}${hatch(px(3.4),py(.2),150,50,.18)}
+    ${strip(px(-2.75),crease+36,96,15)}${strip(px(-2.27),crease+36,84,15)}
+    ${hatch(px(-2.42),py(.48),112,92,.26)}
+    ${seam(path([[px(-1.75),crease+12],[px(-1.6),py(.44)],[px(-.35),py(.44)],[px(-.2),py(.52)],[px(1.7),py(.52)],[px(1.9),py(.42)],[px(3.4),py(.42)],[px(3.6),py(.5)],[px(5.8),py(.5)]]))}
+    ${seam(path([[px(-1.6),py(.44)],[px(-1.7),low],[px(-1.55),corner]]))}${bayDoor(px(-1.35),py(.47),215,50)}${bayDoor(px(2.05),py(.46),260,46)}${vent(px(.35),py(.36),10)}
+    ${tape([[px(3.55),py(.33)],[px(3.55),py(.98)]],13,{tooth:7,step:22})}
+    ${ink(`<path d="M${px(3.6)} ${py(.62)}H2460V520H${px(3.6)}Z" fill="#5a6068" opacity=".6"/>`)}
+    ${seam(path([[px(3.6),py(.78)],[px(5.9),py(.78)]]))}${hatch(px(2.0),py(.8),150,56,.18)}
+    ${bolts([[px(-1.5),crease+16],[px(3.4),crease+16]],24)}`;
+}
+
+function wing(top) {
+  const [w,h]=top?[1240,848]:[1116,848], x=u=>6+(w-12)*u, y=v=>6+(h-12)*v, hinge=y(.143), rear=y(.745), end=x(.775);
+  const pylon=(u)=>seam(path([[x(u)-10,y(.24)],[x(u)+10,y(.24)],[x(u)+13,y(.5)],[x(u)-13,y(.5)]],true))+bolts([[x(u),y(.26)],[x(u),y(.48)]],20);
+  return `${tape([[0,y(.028)],[w,y(.045)]],y(.075),{tooth:9,step:26,both:false})}${seam(`M0 ${hinge}H${w}`,2.6)}${tape([[0,hinge+13],[w,hinge+15]],13)}
+    ${tape([[0,rear-14],[end,rear-14]],14,{tooth:7,step:24})}${seam(`M0 ${rear}H${end}V${h}`,2.6)}${tape([[0,y(.965)],[w,y(.955)]],y(.05),{tooth:8,step:24,both:false})}
+    ${tape([[x(.965),0],[x(.965),h]],x(.05),{tooth:10,step:30,both:false})}${tape([[end+14,rear-30],[end+14,h]],12)}
+    ${seam(path([[x(.24),hinge],[x(.24),y(.34)],[x(.28),y(.42)],[x(.28),rear]]))}${seam(path([[x(.54),hinge],[x(.54),y(.5)],[x(.58),y(.58)],[x(.58),rear]]))}${seam(path([[0,y(.4)],[x(.24),y(.36)]]))}${seam(path([[x(.28),y(.55)],[x(.54),y(.5)],[x(.8),y(.52)],[x(.94),y(.46)]]))}
+    ${hatch(x(.08),y(.47),140,76)}${hatch(x(.37),y(.26),130,70)}${hatch(x(.66),y(.6),130,66)}
+    ${top?`${text(x(.05),rear-34,20,'NO STEP')}${text(x(.44),rear-34,20,'NO STEP')}${text(x(.83),rear+44,18,'NO STEP')}${strip(x(.945),y(.36),14,150)}${vent(x(.12),y(.3),8)}`
+      :`${pylon(.3)}${pylon(.62)}${repeat(3,i=>patch(x(.12+i*.26)-14,rear-60,28,110,'#6b7076',.9)+seam(path([[x(.12+i*.26)-14,rear-60],[x(.12+i*.26)+14,rear-60],[x(.12+i*.26)+9,rear+52],[x(.12+i*.26)-9,rear+52]],true),1.6))}`}`;
+}
+
+const art = () => ({
+  side:side(), pod:pod(), wing:wing(true), under:wing(false),
+  // Chord to the right, tip at the top.
+  fin:`${tape([[26,0],[26,848]],50,{tooth:9,step:28,both:false,fill:'#696e74'})}${tape([[912,0],[912,848]],44,{tooth:8,step:28,both:false})}
+    ${ink('<rect width="940" height="64" fill="#8fb1c2"/><rect y="64" width="940" height="9" fill="#e4e8e8"/>')}${tape([[0,86],[940,86]],20,{tooth:8,step:26})}
+    ${seam('M675 92V848',2.6)}${tape([[655,92],[655,848]],15)}${tape([[0,826],[940,826]],34,{tooth:9,step:28,both:false})}
+    ${strip(96,250,15,330)}${seam('M150 92V240L210 300V560L150 620V806M210 430H560L620 480H655M300 92V210H655M690 420H890')}
+    ${hatch(330,250,150,86)}${hatch(420,640,140,84)}${bolts([[60,110],[60,800]],26)}${bolts([[700,110],[700,800]],30)}`,
+  stab:`${tape([[0,20],[800,20]],40,{tooth:9,step:26,both:false})}${tape([[0,576],[800,576]],44,{tooth:8,step:26,both:false})}${tape([[776,0],[776,600]],42,{tooth:8,step:28,both:false})}
+    ${seam('M0 246H120L170 200H470L540 260H752M170 200V52M470 200V552M120 246V552')}${hatch(220,300,150,86)}${bolts([[20,62],[740,62]],26)}${bolts([[20,535],[740,535]],26)}${text(500,420,20,'NO STEP')}`,
+  serial:text(30,54,50,'GÖKYÜZÜ','#4b5157','letter-spacing="9"')+text(400,54,50,'AYAZ 035','#4b5157','letter-spacing="9"'),
+  badge:`${ink(`<g transform="translate(150 224)">${star(118,'#aebfc8')}</g>`)}${text(300,214,196,'GK','#a3a9ad','letter-spacing="8"')}${text(306,330,84,'AYAZ','#a3a9ad','letter-spacing="10"')}${text(306,420,74,'035','#a3a9ad','letter-spacing="12"')}`,
+  seat:warning('#b23a34','EJECTION','SEAT'), intake:warning('#b23a34','JET','INTAKE'),
+  rescue:ink(`<path d="M12 62H210V30L318 76L210 122V90H12Z" fill="#c9a640" stroke="#3a3f45" stroke-width="4"/>`)+text(24,86,30,'RESCUE','#23272c','letter-spacing="3"'),
+  warn:text(6,26,19,'WARNING  DO NOT CUT CANOPY WITHIN 3 INCHES','#34393f')+text(6,52,19,'OF CANOPY FRAME  KANOPİ ÇERÇEVESİNİ KESMEYİN','#34393f'),
+  step:text(8,42,36,'NO STEP','#3a3f45','letter-spacing="3"'),
+  emblem:ink(`<g transform="translate(153 153)"><circle r="138" fill="#5e6469"/><circle r="126" fill="none" stroke="#aebfc8" stroke-width="6"/>${star(92,'#c9d8df')}</g>`),
+  strip:strip(8,12,614,32),
 });
+/** Ice star of the team. */
+function star(r, fill) {
+  return repeat(6,i=>`<g transform="rotate(${i*60})"><path d="M-5 0L-7 ${-r*.78}L0 ${-r}L7 ${-r*.78}L5 0Z" fill="${fill}"/>
+    <path d="M0 ${-r*.42}L${r*.26} ${-r*.66}M0 ${-r*.42}L${-r*.26} ${-r*.66}M0 ${-r*.66}L${r*.17} ${-r*.82}M0 ${-r*.66}L${-r*.17} ${-r*.82}" stroke="${fill}" stroke-width="${r*.07}" fill="none"/></g>`)+`<circle r="${r*.17}" fill="${fill}"/>`;
+}
+function warning(color, a, b) {
+  return ink(`<path d="M8 10H142L75 138Z" fill="#dadcd9" stroke="${color}" stroke-width="9" stroke-linejoin="round"/>`)+text(75,44,17,'DANGER',color,'text-anchor="middle"')+text(75,65,a.length>5?15:17,a,color,'text-anchor="middle"')+text(75,85,15,b,color,'text-anchor="middle"');
+}
 
 function sheet() {
-  const art = patches();
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048">
-    <defs><linearGradient id="shade" x2="0" y2="1"><stop offset="0" stop-color="#757b87"/>
-      <stop offset=".51" stop-color="#656d77"/><stop offset="1" stop-color="#515966"/></linearGradient></defs>
-    ${relief?'<rect width="2048" height="2048" fill="#808080"/>':''}
-    ${Object.entries(boxes).map(([key,[x,y,w,h]])=>`<svg x="${x}" y="${y}" width="${w}" height="${h}" overflow="hidden">
-      ${ink('<rect width="100%" height="100%" fill="url(#shade)"/>')}${art[key]}</svg>`).join('')}${bellyGaps()}<rect x="1224" y="1220" width="12" height="12" fill="${relief?'#808080':'#f4f5f0'}"/></svg>`;
+  const tiles = art();
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+    <rect width="${W}" height="${H}" fill="${relief?'#808080':base}"/>
+    ${Object.entries(boxes).map(([key,[x,y,w,h]])=>`<svg x="${x}" y="${y}" width="${w}" height="${h}" overflow="hidden">${tiles[key]}</svg>`).join('')}
+    ${bellyGaps()}<rect x="2550" y="1910" width="60" height="60" fill="${relief?'#808080':'#f4f5f0'}"/></svg>`;
 }
 
 export const airshowFinish = () => svgPng(sheet());
 
 export async function airshowSurface(rough, metal) {
   relief = true;
-  try { return await surfaceMaps(sheet(),{width:2048,height:2048,depth:1.2,rough,metal}); }
+  try { return await surfaceMaps(sheet(),{width:4096,height:2048,depth:1.1,wave:.42,rough,metal}); }
   finally { relief = false; }
 }
