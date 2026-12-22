@@ -57,27 +57,27 @@ function radialTexture(inner = '#ffffff', mid = 'rgba(255,255,255,0.35)') {
 
 // ---------------------------------------------------------------- afterburner
 // The layered flame of the airshow rig, one draw per engine, flattened to the F-22's rectangular nozzle and repainted after
-// photographs (blender/aircraft/f22/ref/SOURCES.json: rear34_ab, under_ab_vertical): bright inside the nozzle, behind it only
-// a faint pink-orange streak with reddish patches. Its disc-shaped nozzle glow stays off: the ab_glow plates are the F-22's.
-const FLAME_STRETCH = 1.65;     // (the streak ends about 5 m behind the flaps)
+// photographs (blender/aircraft/f22/ref/SOURCES.json: rear34_ab, under_ab_vertical): bright inside the nozzle, behind it a
+// pale pink streak that thins out evenly. Its disc-shaped nozzle glow stays off: the ab_glow plates are the F-22's.
+const FLAME_STRETCH = 1.25;     // (outer cone 4.4 m × 1.25 = 5.6 m, its last third hardly visible; length read off the photographs)
 function flameOfF22() {
   const geo = flameGeometry({ radius: 0.46, throat: 0.4, depth: 0.5 });
   const { aFlame, aHot, aCool, position } = geo.attributes;
-  const c = new THREE.Color(), pink = new THREE.Color(0xff7a5c), red = new THREE.Color(0xff3a34);
+  const c = new THREE.Color(), pink = new THREE.Color(0xffc4b2), rose = new THREE.Color(0xff8f84);
   for (let i = 0; i < aFlame.count; i++) {
     if (aFlame.getX(i) < 0.5) continue;
     const patch = aFlame.getX(i) > 1.5;
-    if (patch) {                           // no shock diamonds: long patches of about the same strength all along the streak
+    if (patch) {                           // no shock diamonds: long overlapping patches fill the streak
       const k = aFlame.getW(i);
-      aFlame.setY(i, 1.5 + 1.15 * k);
-      aFlame.setZ(i, 1.1 - 0.15 * k);
-      position.setZ(i, position.getZ(i) * 2.2);
+      aFlame.setY(i, 1.1 + 0.7 * k);
+      aFlame.setZ(i, 0.5 - 0.07 * k);
+      position.setZ(i, position.getZ(i) * 3.4);
     } else {
       aFlame.setY(i, aFlame.getY(i) * FLAME_STRETCH);
-      aFlame.setZ(i, aFlame.getZ(i) * 0.95);
+      aFlame.setZ(i, aFlame.getZ(i) * 0.88);
     }
-    c.fromBufferAttribute(aHot, i).lerp(pink, patch ? 0.6 : 0.35); aHot.setXYZ(i, c.r, c.g, c.b);
-    c.fromBufferAttribute(aCool, i).lerp(red, 0.6); aCool.setXYZ(i, c.r, c.g, c.b);
+    c.fromBufferAttribute(aHot, i).lerp(pink, patch ? 0.8 : 0.4); aHot.setXYZ(i, c.r, c.g, c.b);
+    c.fromBufferAttribute(aCool, i).lerp(rose, 0.75); aCool.setXYZ(i, c.r, c.g, c.b);
   }
   geo.boundingBox.max.z *= FLAME_STRETCH;
   geo.boundingBox.getBoundingSphere(geo.boundingSphere);
