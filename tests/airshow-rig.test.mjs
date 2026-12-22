@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createAirshowRig } from '../src/aircraft/airshow-rig.js';
+import { createAirshowRig, exhaust } from '../src/aircraft/airshow-rig.js';
 
 const scene = new THREE.Group();
 const part = (name, parent = scene, x = 0, y = 0, z = 0) => {
@@ -84,4 +84,10 @@ assert.ok(u.uAB.value === 1 && u.uGlow.value > 2 * dry);
 rig.setView('cockpit');
 engines(1, 1);
 assert.deepEqual(lit(), [false, false]);
+// the flames alone, for a rig of its own (F-4): one draw an engine, dark at idle
+const jets = [1, 2].map((i) => part('jet_' + i));
+const burn = exhaust((n) => jets[+n.at(-1) - 1], { radius: .46, throat: .37, depth: .55 });
+const flame = (i) => jets[i].getObjectByProperty('isMesh', true);
+burn({ engines: [{ n1: 1, afterburner: 1 }, { n1: .65 }] }, 1, false);
+assert.ok(flame(0).visible && !flame(1).visible);
 console.log('PASS airshow model pivots, gear, constant lighting, lazy flight deck, glass and flames');

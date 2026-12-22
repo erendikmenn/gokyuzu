@@ -172,7 +172,8 @@ function flameGeometry({ radius, throat, depth }) {
   return geo;
 }
 
-function exhaust(node, nozzle) {
+/** Flames at nozzle_1 and nozzle_2 (+Z = aft), one draw an engine; node(name) finds them. Returns update(visual, time, hide). */
+export function exhaust(node, nozzle) {
   const geo = flameGeometry(nozzle);
   const parts = [];
   for (let i = 1; i <= 2; i++) {
