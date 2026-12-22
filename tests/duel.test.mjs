@@ -21,6 +21,7 @@ assert.equal(duelChoice('ist','b737','constructor').aircraftId,'f16');
 assert.equal(duelChoice('sf','nf5','hard').spawn.id,'SF-DUEL');
 assert.equal(duelChoice('ist','kaan','normal').aircraftId,'kaan');
 assert.equal(duelChoice('ist','f35','normal').aircraftId,'f35');
+assert.equal(duelChoice('ist','f4','normal').aircraftId,'f4');
 assert.equal(duelChoice('ist','f22','__proto__').level,'normal');
 assert.equal(createMatch('constructor').pilot,createMatch().pilot);
 assert.equal(duelChoice('ist','f22','easy').spawn.altitude,1150);
