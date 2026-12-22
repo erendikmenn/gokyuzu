@@ -642,7 +642,7 @@ def main():
     Image.fromarray(nimg, 'RGB').save(os.path.join(OUT, 'skin_normal.png'), optimize=False, compress_level=6)
 
     # --------------------------------------------------------------- ORM
-    rough = 0.56 + 0.06 * (patch - 0.5) + 0.05 * (mott / 0.05) + 0.10 * grime + 0.12 * soot - 0.06 * mark_mask
+    rough = 0.56 + 0.06 * (patch - 0.5) + 0.05 * (mott / 0.05) + 0.10 * grime + 0.12 * soot   # (no markings: every livery shares this map)
     rough = np.where(radome, rough - 0.08, rough)
     rough = np.clip(rough, 0.3, 0.9)
     ao = np.ones_like(rough) if AO is None else np.clip(AO, 0.2, 1.0)

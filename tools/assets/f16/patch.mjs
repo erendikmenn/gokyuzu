@@ -4,14 +4,16 @@
 // texture. Only what a step names changes; every other buffer (Draco meshes, KTX2 textures) is copied byte for byte.
 // Idempotent: a file that already has a fix is left alone.
 //
-// usage: node tools/assets/f16/patch.mjs [--root <repo>] [--from <dir of a fresh `build.py -- --export`>]
+// usage: node tools/assets/f16/patch.mjs [--root <repo>] [--from <dir of a fresh `build.py -- --export`>] [--orm <skin_orm.png>]
 //   --from   where the new gear doors are taken from (their Draco buffers, pivots and opening angles are copied as they
 //            are); without it a file that still has the old doors is reported and keeps them
+//   --orm    a fresh roughness map (`textures.py` without a livery): the shipped one has the standard paint's markings in it
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readGlb, relayoutBuffer, writeGlb, writeFileAtomic } from '../lib/glb.mjs';
 import { decodePrimitive, primitivesOf, replaceGeometry } from '../lib/draco-edit.mjs';
+import { compare, decodeKTX2, dropLevels, encodeKTX2, loadRGBA } from '../lib/ktx2.mjs';
 
 const argv = process.argv.slice(2);
 const i = argv.indexOf('--root');
@@ -106,7 +108,25 @@ function skinDoors(glb) {
   return true;
 }
 
-const STEPS = { 'f16.glb': [openNozzle, skinDoors], 'f16.phone.glb': [openNozzle, skinDoors], 'f16_lod.glb': [standInSkin, openNozzle] };
+/**
+ * Roughness map: every livery shares it, and the standard paint's markings stood in it (0.06 smoother), so the tail code and
+ * the stars shone through each livery. textures.py no longer puts them there. The phone's copy is the same file without its
+ * largest level, as tools/assets/textures.mjs makes it.
+ */
+const ormAt = argv.indexOf('--orm');
+let fresh;
+async function plainRoughness(glb, name) {
+  if (ormAt < 0) return false;
+  const { json, bin } = glb, view = json.images.find((m) => m.name === 'skin_orm').bufferView, { byteOffset = 0, byteLength } = json.bufferViews[view];
+  fresh ||= loadRGBA(fs.readFileSync(argv[ormAt + 1])).then(async (px) => ({ px, ktx: await encodeKTX2(px, { mode: 'uastc', kind: 'data', rdo: .5 }) }));
+  const { px, ktx } = await fresh, bytes = name.includes('.phone.') ? dropLevels(ktx, 1024) : ktx, old = await decodeKTX2(bin.subarray(byteOffset, byteOffset + byteLength)), now = await decodeKTX2(bytes);
+  if (Buffer.compare(Buffer.from(old.data), Buffer.from(now.data)) === 0) return false;
+  if (now.width === px.width) { const q = compare(px, now); if (q.psnr < 44) throw new Error(`roughness map: ${q.psnr.toFixed(1)} dB`); console.log(`  roughness map: ${q.psnr.toFixed(1)} dB, ${byteLength} -> ${bytes.length} bytes`); }
+  glb.bin = relayoutBuffer(json, bin, new Map([[view, bytes]]));
+  return true;
+}
+
+const STEPS = { 'f16.glb': [openNozzle, skinDoors, plainRoughness], 'f16.phone.glb': [openNozzle, skinDoors, plainRoughness], 'f16_lod.glb': [standInSkin, openNozzle] };
 
 for (const [name, steps] of Object.entries(STEPS)) {
   const file = path.join(DIR, name);
