@@ -159,6 +159,7 @@ class Field:
         self.el = self.mine(osm.load(SHARED_FILE.get(icao, icao.lower())))
         self.rng = random.Random(sum(map(ord, icao)) * 104729)
         self.warnings, self.linked, self.lots = [], 0, []
+        self.lost, self.barrier = [], None                       # pavement left out because no aircraft can reach it
         self.streets = self.city = Polygon()
         if icao in CITY_STAYS:
             self.city = city_blocks(LineString([(e['x'], e['z']) for a in B.RUNWAYS['airports'] if a['icao'] == icao for r in a['runways'] for e in r['ends']]).buffer(1100))
@@ -349,9 +350,10 @@ class Field:
             island = min(islands, key=main.distance)
             islands.remove(island)
             used = any(island.contains(Point(*p)) for p, r in points)
-            if island.area > 2500 and island.distance(main) < (260 if used else 75):
+            gap = self.gap(island, main, 260 if used else 75) if island.area > 2500 else None
+            if gap:
                 # the map leaves a gap between the apron and the taxiway that serves it
-                a, b = nearest_points(island, main)
+                a, b = gap
                 u = unit((b.x - a.x, b.y - a.y))
                 link = LineString([(a.x - u[0] * 20, a.y - u[1] * 20), (b.x + u[0] * 10, b.y + u[1] * 10)])
                 taxi.append((link, 18.0, ''))
@@ -361,7 +363,29 @@ class Field:
             self.warnings.append(f'{round(island.area)} m² bağlantısız kaplama atlandı')
             aprons = [a for a in aprons if not island.contains(a.representative_point())]
             taxi = [t for t in taxi if not island.contains(t[0].interpolate(.5, normalized=True))]
+            self.lost.append(island)
         return taxi, aprons
+
+    def gap(self, island, main, far):
+        """The shortest straight way between two pieces of pavement that runs through no building, car park or public road."""
+        if island.distance(main) >= far:
+            return None
+        if self.barrier is None:
+            solid = [] if self.use == 'askeri' else [g for g, t, i, ty in osm.polygons(self.el, lambda t: 'building' in t or t.get('aeroway') in ('terminal', 'hangar') or t.get('amenity') == 'parking')]
+            public = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential'}
+            solid += [ln.buffer(4) for ln, t, i in osm.lines(self.el, lambda t: t.get('highway', '').replace('_link', '') in public and not t.get('tunnel'))]
+            self.barrier = STRtree(solid) if solid else False
+        ways = [nearest_points(island, main)]
+        ring = [r for p in polys_of(island) for r in [p.exterior]]
+        for r in ring:
+            for k in range(int(r.length // 15) + 1):
+                a = r.interpolate(15 * k)
+                ways.append((a, nearest_points(a, main)[1]))
+        for a, b in sorted((w for w in ways if w[0].distance(w[1]) < far), key=lambda w: w[0].distance(w[1])):
+            if a.distance(b) < .1 or not self.barrier or not len(self.barrier.query(LineString([a, b]).buffer(11), predicate='intersects')):
+                return a, b
+        self.warnings.append(f'{round(island.area)} m² ayrı apron: bağlantı bina, otopark veya yoldan geçerdi')
+        return None
 
     def holds(self, ap):
         """Mapped holding positions, and a published-distance line on every taxiway that reaches a runway without one."""
@@ -1168,6 +1192,8 @@ class Field:
         if more is not None:
             aprons.append(more)
             taxi, aprons = self.attached(taxi, aprons, spine, points)
+            gone = unary_union(self.lost)
+            rows = [r for r in rows if not gone.contains(Point(r[0].coords[-1]))]
         # free ground: inside the field, off the pavement, off mapped buildings, roads, rails and water
         inside = (boundary if boundary is not None else paved.buffer(420)).buffer(-8)
         if self.use == 'askeri':
