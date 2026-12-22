@@ -1,5 +1,6 @@
 // The moving parts of the NF-5A model outside: struts with their torque links, nose-wheel steering, flaps, lights.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { createRig } from '../src/aircraft/nf5/model.js';
@@ -172,4 +173,19 @@ test('the landing gear is one draw per material, follows its nodes, and is not d
   rig = createRig(root);                            // the loader hands the same model out again
   fly(rig, { gear: 0.7 });
   assert.equal(drawn().length, 2); follows();
+});
+
+// (the models are not in git: a checkout without them skips this one)
+const glb = (name) => new URL(`../assets/aircraft/nf5/${name}.glb`, import.meta.url);
+test('the start-up stand-in has the legs, doors and pilot on the same nodes as the full model', { skip: !fs.existsSync(glb('nf5_lod')) }, () => {
+  const nodes = (name) => {
+    const b = fs.readFileSync(glb(name)), json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString());
+    return new Map(json.nodes.map((n) => [n.name, n]));
+  };
+  const full = nodes('nf5'), lod = nodes('nf5_lod');
+  for (const n of ['gear_nose', 'gear_main_L', 'gear_main_R', 'gear_door_nose_R', 'gear_door_nose_A', 'gear_door_leg_L', 'gear_door_leg_R', 'gear_door_main_L', 'gear_door_main_R', 'pilot']) {
+    assert.ok(lod.get(n)?.mesh !== undefined, `${n} has a mesh of its own`);
+    for (const [k, rest] of [['translation', [0, 0, 0]], ['rotation', [0, 0, 0, 1]]])
+      (lod.get(n)[k] ?? rest).forEach((v, i) => assert.ok(Math.abs(v - (full.get(n)[k] ?? rest)[i]) < 1e-4, `${n} ${k}`));
+  }
 });
