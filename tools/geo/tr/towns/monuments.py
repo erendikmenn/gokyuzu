@@ -352,7 +352,7 @@ def front(k, r):
     for y0, y1, shift, r0 in ((2.1, h*.52, 0, .55), (h*.58, h*.9, 1, .45)):
         pairs = 4 if not shift else 3
         for i in range(pairs):
-            v = -w + 2*w*(i+.5+(shift*.0))/pairs
+            v = -w + 2*w*(i+.5)/pairs
             for s in (-1.4, 1.4):
                 k.drum(2., v+s, r0, r0*.86, y0, y1, c, 8 if k.near else 4)
             k.box(-.1, v-2.2, 2.8, v+2.2, y1, y1+h*.06, c, PLAIN, c, PLAIN, bottom=True)

@@ -40,7 +40,7 @@ def approach(key, o, axis, a0):
             line = LineString(p)
             sides.append(np.array([line.interpolate(v).coords[0] for v in np.linspace(0, min(length, line.length), 36)]))
     mid = sum(sides)/len(sides)
-    mid[:, 1] *= np.clip((a0-mid[:, 0])/200+.0, 0, 1)      # the suspended deck lies on the axis
+    mid[:, 1] *= np.clip((a0-mid[:, 0])/200, 0, 1)      # the suspended deck lies on the axis
     return [[round(float(u), 1), round(float(v), 2)] for u, v in mid]
 
 
