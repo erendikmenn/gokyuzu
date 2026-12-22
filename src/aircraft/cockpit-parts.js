@@ -1,0 +1,62 @@
+// The moving parts of a cockpit in one draw per material. Stick, throttle, pedals, gear handle, the pilot's hands, forearms
+// and boots are nodes of their own, so each would be a draw call. Here they become the slots of a BatchedMesh; the nodes stay
+// where they are, empty, and go on being turned by the model code. Call the returned function after the controls (and the
+// arms, cockpit-arms.js) have moved: it writes only the slots whose place has changed and allocates nothing.
+import * as THREE from 'three';
+
+const layout = (g) => Object.keys(g.attributes).sort().map((n) => { const a = g.attributes[n]; return n + a.itemSize + a.array.constructor.name + a.normalized; }).join();
+
+/**
+ * @param cabin  root of the cockpit GLB
+ * @param nodes  the moving nodes (everything below them counts), e.g. movingParts(cabin, ['cockpit_stick', …])
+ * @returns { update(), meshes, dispose() } or null when there is nothing to join
+ */
+export function batchParts(cabin, nodes) {
+  const lists = new Map(), seen = new Set();
+  for (const n of nodes) n?.traverse((o) => {
+    if (!o.isMesh || o.isBatchedMesh || o.isSkinnedMesh || seen.has(o) || Array.isArray(o.material) || !o.geometry.index) return;
+    seen.add(o);
+    const key = o.material.uuid + layout(o.geometry);
+    if (!lists.has(key)) lists.set(key, []);
+    lists.get(key).push(o);
+  });
+  const slots = [], meshes = [], unseen = new THREE.MeshBasicMaterial({ visible: false }), empty = new THREE.BufferGeometry();
+  for (const list of lists.values()) {
+    if (list.length < 2) continue;
+    let v = 0, i = 0;
+    for (const o of list) { v += o.geometry.attributes.position.count; i += o.geometry.index.count; }
+    const batch = new THREE.BatchedMesh(list.length, v, i, list[0].material);
+    batch.name = 'moving_' + list[0].material.name;
+    batch.sortObjects = batch.perObjectFrustumCulled = batch.frustumCulled = batch.matrixAutoUpdate = false;
+    batch.castShadow = false; batch.receiveShadow = list[0].receiveShadow;
+    for (const o of list) {
+      const chain = [];
+      for (let p = o; p && p !== cabin; p = p.parent) chain.unshift(p);
+      slots.push({ batch, id: batch.addInstance(batch.addGeometry(o.geometry)), chain, at: new THREE.Matrix4() });
+      o.geometry.dispose();
+      o.geometry = empty; o.material = unseen; o.frustumCulled = false;
+    }
+    cabin.add(batch);
+    meshes.push(batch);
+  }
+  if (!meshes.length) return null;
+  const m = new THREE.Matrix4();
+  function update(all = false) {
+    for (const s of slots) {
+      m.identity();
+      for (const o of s.chain) { if (o.matrixAutoUpdate) o.updateMatrix(); m.multiply(o.matrix); }
+      if (all !== true && m.equals(s.at)) continue;
+      s.at.copy(m);
+      s.batch.setMatrixAt(s.id, m);
+    }
+  }
+  update(true);
+  return { update, meshes, dispose() { for (const b of meshes) { b.removeFromParent(); b.dispose(); } } };
+}
+
+/** The nodes of these names and everything the crew wears (material 'crew'), as batchParts() wants them. */
+export function movingParts(cabin, names = []) {
+  const wanted = new Set(names), out = [];
+  cabin.traverse((o) => { if (wanted.has(o.name) || (o.isMesh && /^crew(\.|$)/.test(o.material.name))) out.push(o); });
+  return out;
+}
