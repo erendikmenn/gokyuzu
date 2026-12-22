@@ -319,18 +319,19 @@ class PaneFrame:
 
 
 def window_frames(windows, bvh):
-    """Bare-metal frame round each cockpit pane: a flat ring standing 4 mm proud of the skin (crisp edges at any distance).
-    Material 0 metal, 1 seal."""
+    """Frame round each cockpit pane: a flat ring standing 4 mm proud of the skin (crisp edges at any distance), light and matt as
+    on the photographs (a mirror showed another colour of the sky on each pane). The outer edge goes straight down: on a slope the
+    facets of the skin cut it into teeth. Materials of details.py: 0 light grey, 2 black for the seal."""
     md = MeshData()
     for w in windows:
         fr = PaneFrame(w, 0.02 if S.Q > 0.6 else 0.05 / S.Q)       # finer than the ridges along the skin's stations
         rings = [fr.flat(-0.003) - fr.n * 0.010, fr.flat(0.0) + fr.n * 0.004, fr.over(0.036, bvh, 0.0, 0.004, 0.003, 1),
-                 fr.follow(0.041, bvh) - fr.n * 0.006]
+                 fr.follow(0.036, bvh) - fr.n * 0.008]
         g = mk.grid(np.array(rings), np.zeros((len(rings), len(fr.pts) + 1, 2)) + 0.5, wrap=True, flat=False)
         f = g.f[len(fr.pts)]                                             # faces look outwards
         if np.dot(np.cross(g.v[f[1]] - g.v[f[0]], g.v[f[2]] - g.v[f[0]]), fr.n) < 0:
             g.flip()
-        g.mi = [1 if k < len(fr.pts) else 0 for k in range(len(g.f))]       # the lip towards the glass is the black seal
+        g.mi = [2 if k < len(fr.pts) else 0 for k in range(len(g.f))]       # the lip towards the glass is the black seal
         md.merge(g)
     return md
 
@@ -499,7 +500,7 @@ def build_fuselage(mats, interior_parent=None, mats_interior=None):
     shell_md, rev = inner_shell_from_cut(bm, S.FD_X0, S.FD_X1, lining(wins, 0.085))
     import gear
     wells_md = gear.cut_wells(bm, uncut)
-    build_fuselage.frames = window_frames(wins, bvh_u)      # joined into the details (metal)
+    build_fuselage.frames = window_frames(wins, bvh_u)      # joined into the details
     me = bpy.data.meshes.new('fuselage')
     bm.to_mesh(me)
     bm.free()
