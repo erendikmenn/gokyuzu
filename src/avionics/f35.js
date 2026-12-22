@@ -258,8 +258,11 @@ const SILL = 900;                       // the glareshield's edge
 const glow = '#8dffa0';
 
 function createHelmet(env) {
-  // On a phone the picture is some 200 pixels wide: larger figures, thicker lines.
-  const small = env.w <= 320, minor = small ? 86 : 60, step = small ? 90 : 72, pen = small ? 8 : 5, reach = small ? 300 : 372;
+  // The cockpit is seen 100° high: 6 pixels a degree on a desk, 3 on a phone, which gets the same figures larger.
+  const small = env.w <= 320, pen = small ? 11 : 7, reach = small ? 300 : 330;
+  const major = small ? 146 : 92, minor = small ? 108 : 78, step = small ? 118 : 84, tape = small ? 21 : 17;
+  const speed = small ? 300 : 210, height = small ? 390 : 270, side = small ? 58 : 100;
+  const tall = (s) => Math.abs(s.alt) >= 9999.5 ? (small ? 110 : 77) : small ? 134 : major;
   const ahead = env.opts?.mesh?.userData;
   const q = new Quaternion(), e = new Euler(), v = new Vector3();
   const cx = HW / 2, cy = HELMET.above * HELMET.units, ppd = HELMET.units;
@@ -301,7 +304,7 @@ function createHelmet(env) {
       }
     });
     g.setLineDash([]);
-    for (let i = near - 2; i <= near + 2; i++) if (i && Math.abs(i) <= 18) for (const k of [-1, 1]) label(g, Math.abs(i * 5), k * (small ? 250 : 236), -i * 5 * ppd + (small ? 24 : 15), small ? 70 : 42);
+    for (let i = near - 2; i <= near + 2; i++) if (i && Math.abs(i) <= 18) for (const k of [-1, 1]) label(g, Math.abs(i * 5), k * (small ? 268 : 240), -i * 5 * ppd + (small ? 34 : 20), small ? 96 : 56);
     g.restore();
     g.save();
     g.beginPath(); g.rect(372, 244, HW - 744, HH - 244); g.clip();
@@ -329,30 +332,41 @@ function createHelmet(env) {
     // Heading.
     g.save(); g.beginPath(); g.rect(cx - 330, 78, 660, 160); g.clip();
     const mid = Math.round(s.hdg / 5) * 5;
-    trace(g, pen, () => { for (let a = mid - 20; a <= mid + 20; a += 5) { const x = cx + (a - s.hdg) * 17; if (Math.abs(x - cx) > 86) line(g, x, 224, x, a % 10 ? 210 : 200); } });
-    for (let a = mid - 20; a <= mid + 20; a += 5) { const x = cx + (a - s.hdg) * 17; if (!(a % 10) && Math.abs(x - cx) > 112 && Math.abs(x - cx) < 296) label(g, pad(wrap360(a) / 10, 2), x, 186, small ? 72 : 54); }
+    trace(g, pen, () => { for (let a = mid - 20; a <= mid + 20; a += 5) { const x = cx + (a - s.hdg) * tape; if (Math.abs(x - cx) > (small ? 130 : 96)) line(g, x, 224, x, a % 10 ? 210 : 200); } });
+    for (let a = mid - 20; a <= mid + 20; a += 5) { const x = cx + (a - s.hdg) * tape, d = Math.abs(x - cx); if (!(a % 10) && d > (small ? 190 : 130) && d < (small ? 276 : 292)) label(g, pad(wrap360(a) / 10, 2), x, small ? 192 : 188, small ? 96 : 64); }
     g.restore();
-    boxed(g, pad(Math.round(s.hdg) % 360, 3), cx, 178, 150, 72);
+    boxed(g, pad(Math.round(s.hdg) % 360, 3), cx, small ? 160 : 172, small ? 240 : 172, small ? 106 : 78);
     // Speed on the left, height on the right.
-    const y = 470, side = small ? 84 : 118;
-    boxed(g, Math.round(s.ias), 214, y, 196, 82);
-    boxed(g, Math.round(s.alt), HW - 214, y, 250, Math.abs(s.alt) >= 9999.5 ? 74 : 82);
+    const y = 470;
+    boxed(g, Math.round(s.ias), side + speed / 2 - 8, y, speed, major);
+    boxed(g, Math.round(s.alt), HW - side - height / 2 + 8, y, height, tall(s));
     label(g, 'M ' + s.mach.toFixed(2), side, y + 54 + step, minor, 'left');
     label(g, s.g.toFixed(1) + ' G', side, y + 54 + step * 2, minor, 'left');
     label(g, 'α ' + s.aoa.toFixed(0), side, y + 54 + step * 3, minor, 'left');
     const climb = Math.round(s.vs / 50) * 50;
-    label(g, (climb > 0 ? '+' : '') + climb, HW - 92, y + 54 + step, minor, 'right');
-    if (s.agl < 5000) label(g, 'Y ' + Math.round(s.agl), HW - 92, y + 54 + step * 2, minor, 'right');
+    label(g, (climb > 0 ? '+' : '') + climb, HW - side, y + 54 + step, minor, 'right');
+    if (s.agl < 5000) label(g, 'Y ' + Math.round(s.agl), HW - side, y + 54 + step * 2, minor, 'right');
     const alarm = s.warn.pullUp ? 'YÜKSEL' : s.warn.stall ? 'STALL' : s.warn.overspeed ? 'HIZ SINIRI' : s.warn.gear ? 'TAKIM' : '';
-    if (alarm) label(g, alarm, cx, 340, 80, 'center', '#ffd27a');
+    if (alarm) {
+      const size = Math.min(small ? 130 : 92, 600 / alarm.length / .7), w = alarm.length * size * .7;     // (clear of both boxes)
+      fill(g, cx - w / 2, 340 - size * .62, w, size * 1.24, '#2b1503d8');
+      label(g, alarm, cx, 340 + size * .36, size, 'center', '#ffd27a');
+    }
     g.lineCap = 'butt';
     if (ahead && !ahead.turned) return;
     // The line for a turned head: speed, heading, height and a small horizon.
     g.lineCap = 'round';
     const by = HH + HELMET.strip / 2 + 4;
     fill(g, 190, HH + 12, HW - 380, HELMET.strip - 20, '#0a2618a0');
-    boxed(g, Math.round(s.ias), 330, by, 196, 82);
-    boxed(g, Math.round(s.alt), HW - 330, by, 250, Math.abs(s.alt) >= 9999.5 ? 74 : 82);
+    if (small) {
+      label(g, Math.round(s.ias), 330, by + 43, 120);
+      label(g, pad(Math.round(s.hdg) % 360, 3), cx - 40, by + 34, 96);
+      label(g, Math.round(s.alt), HW - 390, by + 43, Math.abs(s.alt) >= 9999.5 ? 108 : 120);
+      g.lineCap = 'butt';
+      return;
+    }
+    boxed(g, Math.round(s.ias), 330, by, 210, 92);
+    boxed(g, Math.round(s.alt), HW - 336, by, 260, Math.abs(s.alt) >= 9999.5 ? 70 : 92);
     label(g, pad(Math.round(s.hdg) % 360, 3), cx - 178, by + 26, 70);
     label(g, s.g.toFixed(1) + ' G', cx + 190, by + 22, 58);
     g.save(); g.translate(cx, by); g.rotate(-r);
@@ -370,6 +384,7 @@ const handheld = () => /phone|tablet/.test(device());
 export const F35 = {
   // What the pilot flies by is in the helmet, at the full rate: the panel follows at 15 a second, on phones at 7.5.
   'f35.panorama': { vw: VW, vh: VH, size: 1250, get hz() { return handheld() ? 7.5 : 15; }, create: createPanorama },
-  // (fovDeg set: conformal by construction, nothing to measure on a glass)
-  'f35.hud': { vw: HW, vh: HH + HELMET.strip, get size() { return device() === 'phone' ? 288 : handheld() ? 512 : 640; }, mipmaps: false, transparent: true, blending: NormalBlending, fovDeg: HELMET.height, create: createHelmet },
+  // On a phone the picture is 90 pixels wide, or 160 with the view drawn in: a canvas of that size needs no mip chain, and
+  // the chain costs more than the drawing. (fovDeg set: conformal by construction, nothing to measure on a glass)
+  'f35.hud': { vw: HW, vh: HH + HELMET.strip, get size() { return device() === 'phone' ? 160 : handheld() ? 512 : 640; }, get mipmaps() { return device() !== 'phone'; }, transparent: true, blending: NormalBlending, fovDeg: HELMET.height, create: createHelmet },
 };
