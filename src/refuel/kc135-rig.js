@@ -35,6 +35,7 @@ const BOOM_PIVOT = [0, -1.0, 12.31];
 const TUBE = 8.65;            // pivot to the fixed tube's mouth
 const NOZZLE = -.1;           // mouth to nozzle tip with the tube fully in (recessed)
 const STOWED = -.208;
+const TIP_UP = .055;          // the telescoping tube runs this far above the line through the pivot
 const K_NOSE = .6225 / .4825;  // main over nose wheel radius: both roll the same distance
 
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x || 0));
@@ -537,14 +538,15 @@ function tanker(loader, pack, [nearFile, farFile], night) {
       lift += ((1 - k) * clamp(-.10 - 1.5 * (p - pitchWas) / dt, -.42, .42) - lift) * e;
       side += ((1 - k) * clamp(1.5 * (y - yawWas) / dt + .25 * y, -.35, .35) - side) * e;
       pitchWas = p; yawWas = y;
+      const hang = p + (1 - k) * Math.atan2(TIP_UP, TUBE + NOZZLE + reach);      // puts the nozzle itself on the asked line
       if (N.boom_yaw && N.boom_pitch && N.boom_inner) {
-        N.boom_yaw.quaternion.setFromAxisAngle(Y, y); N.boom_pitch.quaternion.setFromAxisAngle(X, p);
+        N.boom_yaw.quaternion.setFromAxisAngle(Y, y); N.boom_pitch.quaternion.setFromAxisAngle(X, hang);
         N.boom_inner.position.z = TUBE + reach;
         surf.ruddevator.forEach((r, i) => r?.quaternion.copy(r.userData.rest).multiply(q.setFromAxisAngle(X, lift + (i ? side : -side))));
         settle(N.boom_yaw);
       }
       if (F.far_boom && isFar) {
-        F.far_boom.quaternion.setFromAxisAngle(Y, y).multiply(q.setFromAxisAngle(X, p));
+        F.far_boom.quaternion.setFromAxisAngle(Y, y).multiply(q.setFromAxisAngle(X, hang));
         if (F.far_inner) F.far_inner.position.z = TUBE + reach;
         settle(F.far_boom);
       }
