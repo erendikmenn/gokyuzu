@@ -4,6 +4,7 @@
 // real display (one strip, portals side by side, smaller ones at their feet); its pages are our own.
 import { DEG, NM, clamp, circle, font, line, num, pad, poly, stroke, text, wrap360 } from './core.js';
 import { LocalRelief, MapView, bearingTo, distTo, ilsFor, nearestAirport, routeIdent } from './nav.js';
+import { detectDevice } from '../core/gpu-device.js';
 import { Euler, NormalBlending, Quaternion, Vector3 } from 'three';
 
 const ink = '#05090f', slab = '#0d1520', edge = '#2f4352', faint = '#9db3bf';
@@ -355,9 +356,12 @@ function createHelmet() {
   };
 }
 
+// Phones and tablets draw the view at 7 to 15 pixels a degree, and each upload costs them most of all.
+const handheld = () => { try { return /phone|tablet/.test(detectDevice().kind); } catch { return false; } };
+
 export const F35 = {
-  // (15 a second, as on phones: what the pilot flies by is in the helmet, at the full rate)
-  'f35.panorama': { vw: VW, vh: VH, size: 1250, hz: 15, create: createPanorama },
+  // What the pilot flies by is in the helmet, at the full rate: the panel follows at 15 a second, on phones at 7.5.
+  'f35.panorama': { vw: VW, vh: VH, size: 1250, get hz() { return handheld() ? 7.5 : 15; }, create: createPanorama },
   // (fovDeg set: conformal by construction, nothing to measure on a glass)
-  'f35.hud': { vw: HW, vh: HH + HELMET.strip, size: 640, transparent: true, blending: NormalBlending, fovDeg: HELMET.height, create: createHelmet },
+  'f35.hud': { vw: HW, vh: HH + HELMET.strip, get size() { return handheld() ? 384 : 640; }, transparent: true, blending: NormalBlending, fovDeg: HELMET.height, create: createHelmet },
 };

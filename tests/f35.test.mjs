@@ -41,6 +41,7 @@ const flaperon = [node('ctl_flaperon_L'), node('ctl_flaperon_R')];
 const flaps = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute([.6, 0, 0, 0, .5, 1], 3)), new MeshStandardMaterial());
 node('nozzle_flaps', 0, .026, 5.33).add(flaps);
 const door = node('canopy'), gear = node('gear_main_R'), wheel = node('wheel_main_R');
+const noseDoor = node('gear_door_nose_L');
 const rig = createRig(root);
 assert.deepEqual(rig.contacts.map(c => ({ ...c, position: { ...c.position } })), spec.contacts);
 const cockpit = new Group();
@@ -51,7 +52,7 @@ main.name = 'screen_wide';
 cockpit.add(legend,main);
 const fill = new PointLight();
 rig.setView('cockpit');
-assert.ok(lite.visible && !pilot.visible && !rig.cockpitReady);
+assert.ok(lite.visible && !pilot.visible && !rig.cockpitReady && !noseDoor.visible);
 rig.attachCockpit(cockpit);
 assert.ok(rig.cockpitReady && cockpit.visible && !lite.visible);
 rig.illuminateCockpit(fill,0);
@@ -72,7 +73,7 @@ rig.setView('exterior');
 rig.illuminateCockpit(fill,1);
 assert.equal(fill.intensity,0);
 rig.update(.04, { gear: 1, canopy: 0, wheelSpeed: 10 });
-assert.ok(gear.visible && pilot.visible && lite.visible && !cockpit.visible);
+assert.ok(gear.visible && pilot.visible && lite.visible && noseDoor.visible && !cockpit.visible);
 assert.ok(wheel.rotation.x !== 0 && door.rotation.x === 0);
 
 // One flaperon a wing: down with the flaps, against each other in a roll, both up as speed brakes.

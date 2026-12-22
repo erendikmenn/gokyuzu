@@ -90,7 +90,14 @@ export function createRig(scene) {
   const flaps = nozzleFlaps(scene.getObjectByName('nozzle_flaps'));
   let open = .5;
   let helmet = null, handle = null, down = 1, last = 1;
-  const { update, attachCockpit, illuminateCockpit } = rig;
+  // Nozzle, probes, sensor window and nose doors: in the camera's cone, but out of the pilot's sight.
+  const unseen = ['L', 'R'].map(side => scene.getObjectByName('gear_door_nose_' + side)).filter(Boolean);
+  scene.traverse(o => { if (o.isMesh && o.material.name === 'titanium') unseen.push(o); });
+  const { update, attachCockpit, illuminateCockpit, setView } = rig;
+  rig.setView = view => {
+    setView(view);
+    for (const part of unseen) part.visible = view !== 'cockpit';
+  };
   rig.attachCockpit = root => {
     if (root && !helmet) helmet = addHelmet(root);
     attachCockpit(root);

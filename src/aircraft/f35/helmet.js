@@ -70,6 +70,8 @@ function build(cabin) {
     follow() {
       if (ahead.material === source) return;
       source = ahead.material;
+      // The canvas is hardly finer than the screen: no mip chain to build 30 times a second.
+      if (source.map) { source.map.generateMipmaps = false; source.map.minFilter = THREE.LinearFilter; }
       source.depthTest = false;          // on the approach the runway and its marker lie behind the panel
       aside.material = source.clone();
       aside.material.depthTest = false;
