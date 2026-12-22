@@ -132,7 +132,7 @@ def side():
         c.dots((s, 1.70), (s, 1.34), pitch=.046)
     c.line((9.475, 1.80), (9.475, 1.16))
     c.rect(10.075, 10.365, 1.330, 1.725, dots=.036)
-    for z in (1.60, 1.665):
+    for z in (1.40, 1.465, 1.53, 1.60, 1.665):
         c.line((10.10, z), (10.34, z), w=.003)
     c.line((10.035, 1.745), (10.035, 1.32))
     c.dots((10.050, 1.74), (10.050, 1.33), pitch=.040)
@@ -287,17 +287,17 @@ def wing(lower):
     c.line(*front, ink=150)
     c.dots(*front, pitch=.055)
     c.dots(*[(s + .03, y) for s, y in front], pitch=.055)
+    if lower:
+        mid = mid[1:]                                       # inboard of it lies the door of the main leg (geom.py MAIN_BAY_W)
     c.line(*mid, ink=140)
     c.dots(*mid, pitch=.058)
     c.line(*rear, ink=190)
     c.dots(*[(s - .02, y) for s, y in rear], pitch=.052)
     # ribs
-    for y, a, b in ((1.655, 9.09, 9.68), (2.21, 8.70, 9.30), (2.585, 9.30, 9.72), (3.00, 9.03, 9.78)):
+    for y, a, b in ((1.655, 9.53 if lower else 9.09, 9.68), (2.21, 8.70, 9.30), (2.585, 9.30, 9.72), (3.00, 9.03, 9.78)):
         c.line((a, y), (b, y), ink=150)
         c.dots((a, y - .017), (b, y - .017), pitch=.052)
     if lower:
-        c.line((9.255, .90), (9.345, 1.15))
-        c.line((8.845, .90), (9.10, .855), (9.20, .70))
         c.line((9.565, .90), (9.80, .855), (9.80, .72))
         c.rect(7.58, 8.00, .86, 1.09, dots=.05, r=.05)
         c.rect(8.02, 8.21, .78, .90, dots=.045)

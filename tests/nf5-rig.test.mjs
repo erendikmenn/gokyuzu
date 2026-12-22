@@ -27,6 +27,10 @@ function airframe() {
     node(wheel, s, V(0.05, 0, 0));
     node(link, l, V(0, -0.8, 0.03), DOWN, L);
   }
+  node('gear_brace_L', root, V(-1.2, 0, 0.64), null, { retract_angle: 0.96, lead: 1.8 });
+  node('gear_door_nose_R', root, V(0.15, -0.3, -5), null, { open_angle: 1.6, sequence: 'cycle' });
+  node('gear_door_leg_L', root, V(-1.7, -0.2, 0.7), null, { open_angle: 1.8, sequence: 'leg' });
+  node('ctl_louvre', root, V(0, 0.18, 1.8));
   for (const n of ['ctl_lef_L', 'ctl_lef_R', 'ctl_flap_L', 'ctl_flap_R', 'light_strobe_L', 'light_strobe_R', 'light_landing_L', 'light_display_L', 'light_display_R'])
     node(n, root, V(0, 0, 0));
   return root;
@@ -58,6 +62,25 @@ test('struts: at rest in the exported pose, hanging longer in the air, shorter u
   pose([0, 0, 0], [0.1, 0.17, 0.17]);
   pose([0.525, 0.525, 0.525], [-0.05, -0.05, -0.05]);
   pose([1, 1, 1], [-0.07, -0.11, -0.11]);          // the stops of the struts
+});
+
+test('gear doors: the long nose door is shut with the gear up and with the gear down, the leg doors stay with the legs, the braces lead', () => {
+  const rig = createRig(airframe());
+  const turn = (n) => 2 * Math.acos(Math.min(1, Math.abs(rig.nodes[n].quaternion.w)));
+  const pose = (gear) => { fly(rig, { gear }, 2); return [turn('gear_door_nose_R'), turn('gear_door_leg_L'), turn('gear_brace_L')]; };
+  for (const [gear, nose, leg, brace] of [[1, 0, 1.8, 0], [0.5, 1.6, 0.9, 0.96 * 0.9], [0, 0, 0, 0.96]]) {
+    pose(gear).forEach((a, i) => assert.ok(Math.abs(a - [nose, leg, brace][i]) < 1e-3, `gear ${gear}: part ${i} at ${a.toFixed(3)}`));
+  }
+});
+
+test('auxiliary intake louvres: open on the ground, shut above Mach 0.4, open again below 0.375', () => {
+  const rig = createRig(airframe()), louvre = rig.nodes.ctl_louvre;
+  const state = (mach) => { fly(rig, { mach }, 120); return louvre.visible ? louvre.scale.x : 0; };
+  assert.equal(state(0), 1);
+  assert.equal(state(0.39), 1);
+  assert.equal(state(0.41), 0);
+  assert.equal(state(0.38), 0);
+  assert.equal(state(0.37), 1);
 });
 
 test('nose wheel: steers to the right for a positive angle, and only with the gear down', () => {
@@ -107,7 +130,7 @@ test('the wheels of the flight model stand where the model has them', () => {
 test('the landing gear is one draw per material, follows its nodes, and is not drawn behind the shut doors', () => {
   const root = airframe(), steel = new THREE.MeshStandardMaterial({ name: 'gear' }), rubber = new THREE.MeshStandardMaterial({ name: 'tire' });
   const names = [];
-  root.traverse((o) => { if (/^(gear_|wheel_)/.test(o.name)) names.push(o.name); });
+  root.traverse((o) => { if (/^(gear_(?!door)|wheel_)/.test(o.name)) names.push(o.name); });
   for (const n of names) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), n.startsWith('wheel') ? rubber : steel);
     root.getObjectByName(n).add(m);

@@ -82,14 +82,6 @@ def set_origin_basis(obj, origin, x_axis, z_hint=(0, 0, 1)):
     return obj
 
 
-def pivot_empty(name, origin, x_axis, z_hint=(0, 0, 1), parent=None):
-    o = empty(name, size=0.15, kind='ARROWS')
-    o.matrix_world = Matrix.Translation(Vector(origin)) @ basis(x_axis, z_hint).to_4x4()
-    if parent is not None:
-        parent_keep(o, parent)
-    return o
-
-
 def parent_keep(child, parent):
     bpy.context.view_layer.update()
     mw = child.matrix_world.copy()

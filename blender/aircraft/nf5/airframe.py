@@ -56,7 +56,7 @@ def materials():
 
 def open_ribs(md, bay):
     """Drops the end caps of the wing panels where they would stand as walls in the leg bay."""
-    s0, s1, y0, y1 = bay
+    (y0, y1), s0, s1 = (bay[0][0], bay[-1][0]), min(r[1] for r in bay), max(r[2] for r in bay)
     keep = []
     for k, f in enumerate(md.faces):
         p = md.verts[list(f)]
@@ -102,13 +102,18 @@ def build(M):
     # nacelles with their wheel and speedbrake bays
     nac = G.nacelle_right()
     nac = detail.recess(nac, G.MAIN_BAY_F, belly)
-    nac = detail.recess(nac, (G.BRAKE_HINGE_S, *G.BRAKE_BAY[1:]), belly)
+    notches = [(G.BRAKE_HINGE_S - .030, G.BRAKE_BAY[0], y - .032, y + .032) for y in G.BRAKE_ARM_Y]
+    for opening in (G.BRAKE_BAY, *notches):
+        nac = detail.recess(nac, opening, belly)
     duct = G.MD(nac.verts, [f for f, m in zip(nac.faces, nac.mat) if m], [m - 1 for m in nac.mat if m])
     nac = G.MD(nac.verts, [f for f, m in zip(nac.faces, nac.mat) if not m])
     both(nac, 'nacelle', [M['skin']], 40, 'nacelle')
     both(duct, 'duct', [M['duct'], M['skin_dark']], 40, 'duct')
     both(detail.well(G.MAIN_BAY_F, belly, .30, frames=3, roof_z=1.352), 'wheel_bay', bay_mats, part='bay')
-    both(detail.well((G.BRAKE_HINGE_S, *G.BRAKE_BAY[1:]), belly, .050, frames=3, pipes=(0.5,)), 'brake_bay', bay_mats, part='bay')
+    brake_bay = detail.well(G.BRAKE_BAY, belly, .050, frames=3, pipes=(0.5,))
+    for notch in notches:
+        brake_bay.add(detail.well(notch, belly, .050, frames=1, pipes=()))
+    both(brake_bay, 'brake_bay', bay_mats, part='bay')
     both(G.aux_doors(1), 'aux_doors', [M['skin'], M['skin_dark']], 40, 'nacelle')
     fixed(G.chute_housing(), 'chute_box', [M['chute_housing']], 45, 'chute')
     for sd, n in ((-1, 1), (1, 2)):
@@ -116,8 +121,12 @@ def build(M):
 
     # wings, tip tanks, fin
     wr = G.wing_right()
-    wr['wing'] = detail.recess(open_ribs(wr['wing'], G.MAIN_BAY_W), G.MAIN_BAY_W, lower_wing_z, tol=0.012)
-    both(detail.well(G.MAIN_BAY_W, lower_wing_z, .088, frames=2, pipes=(0.3,)), 'leg_bay', bay_mats, part='bay')
+    bay = G.MAIN_BAY_W
+    wr['wing'] = open_ribs(wr['wing'], bay)
+    for (ya, a, b), (yb, c, d) in zip(bay, bay[1:]):
+        wr['wing'] = detail.recess(wr['wing'], [(a, ya), (b, ya), (d, yb), (c, yb)], lower_wing_z, tol=0.012)
+    room = (min(r[1] for r in bay), max(r[2] for r in bay), bay[0][0], bay[-1][0])
+    both(detail.well(room, lower_wing_z, lambda s, y: min(.088, detail.wing_thickness(s, y) - .010), frames=2, pipes=(0.3,)), 'leg_bay', bay_mats, part='bay')
     wr['wing'].add(detail.hinges()['wing'])
     both(wr['wing'], 'wing', [M['skin']], 35, 'wing')
     both(G.tip_tank(1), 'tank', [M['skin']], 60, 'tank')
@@ -156,7 +165,7 @@ def build(M):
         a, b = Vector(G.bl(*p0)), Vector(G.bl(*p1))
         U.set_origin_basis(o, (a + b) / 2, b - a, z_hint)
         U.set_prop(o, **props)
-        U.set_part(o, {'stab': 'stab', 'rudd': 'fin', 'spee': 'nacelle'}.get(name[4:8], 'wing'))
+        U.set_part(o, {'stab': 'stab', 'rudd': 'fin', 'spee': 'nacelle', 'louv': 'nacelle'}.get(name[4:8], 'wing'))
         O[name] = o
         return o
 
@@ -181,8 +190,8 @@ def build(M):
         # speedbrake: a plate on two arms, hinged ahead of it, opens down
         b = G.BRAKE_BAY
         sb = detail.skin_panel(b, belly, thick=0.016, ns=4, ny=5)
-        detail.door_ribs(sb, b, belly, n=3, lift=0.020)
-        for y in (0.158, 0.450):
+        detail.door_ribs(sb, (*b[:3], b[3] - 0.035), belly, n=3, lift=0.020)          # clear of the rounded outer edge
+        for y in G.BRAKE_ARM_Y:
             z = belly(b[0], y)
             sb.add(detail.rod([(G.BRAKE_HINGE_S, y, z + 0.010), (b[0] - 0.02, y, z + 0.012), (b[0] + 0.10, y, z + 0.018)], [0.013, 0.015, 0.012], n=10), 1)
             sb.add(detail.ring((G.BRAKE_HINGE_S, y, z + 0.010), (0, 1, 0), 0.018, 0.042, n=12), 1)
@@ -192,6 +201,9 @@ def build(M):
                 open_angle=math.radians(45))
     p0, p1 = G.rudder_hinge()
     control(fp['rudder'], 'ctl_rudder', [M['skin']], p0, p1, z_hint=(0, -1, 0))
+
+    # both louvres in one part, local X across: scaled a little it sinks into the skin (model.js)
+    control(detail.louvre(), 'ctl_louvre', fit_mats, (10.22, -1, 1.53), (10.22, 1, 1.53))
 
     O.update(build_canopy(M))
     O.update(build_gear(M))
@@ -393,12 +405,13 @@ def build_gear(M):
         part(detail.torque_link(which), name, u, down(u, l), leg, hint=(0, -1, 0), gap=float(np.linalg.norm(np.subtract(l, u))), reach=reach)
 
     link('nose', 'gear_link_nose', leg)
-    # nose doors: a long one hinged on the right side, a short one behind the leg hinged at its rear edge
+    # nose doors: a long one hinged on the right side, shut again once the leg is down (71-3049 landing, two jets with the gear
+    # down in 2012; it hangs open only on parked aircraft without hydraulic pressure), a short one behind the leg
     s0, s1, y0, y1 = G.NOSE_BAY
     b = (s0 + .003, G.NOSE_SPLIT - .003, y0 + .003, y1 - .003)
     d = detail.door_ribs(detail.skin_panel(b, belly, ns=9, ny=3), b, belly, n=6)
     ha, hb = (G.NOSE_SPLIT, y1, belly(G.NOSE_SPLIT, y1)), (s0, y1, belly(s0, y1))            # the belly rises towards the nose
-    part(d, 'gear_door_nose_R', ha, down(hb, ha), mats=door_mats, open_angle=math.radians(92), sequence='leg')
+    part(d, 'gear_door_nose_R', ha, down(hb, ha), mats=door_mats, open_angle=math.radians(92), sequence='cycle')
     b = (G.NOSE_SPLIT + .003, s1 - .003, y0 + .003, y1 - .003)
     d = detail.door_ribs(detail.skin_panel(b, belly, ns=4, ny=3), b, belly, n=2)
     part(d, 'gear_door_nose_A', (s1, 0, belly(s1, 0)), (-1, 0, 0), mats=door_mats, open_angle=math.radians(108), sequence='leg')
@@ -413,13 +426,14 @@ def build_gear(M):
         link(side, f'gear_link_{side}', leg)
         wc = (G.MAIN_AXLE[0], G.MAIN_WHEEL_Y * sd, G.MAIN_STATIC)
         part(G.tire(wc, R=G.MAIN_R, W=G.MAIN_W, rim_r=0.150, n=48), f'wheel_main_{side}', wc, (1, 0, 0), slide, [M['tire'], M['gear']], angle=50)
-        # side brace: down with the leg, folds up into the wing
-        part(detail.main_brace(sd), f'gear_brace_{side}', np.array(detail.BRACE_TOP) * m, (0, -sd, 0), retract_angle=math.radians(55))
+        # side brace: down with the leg, folds up into the wing; ahead of the leg, so that it stays clear of the closing door
+        part(detail.main_brace(sd), f'gear_brace_{side}', np.array(detail.BRACE_TOP) * m, (0, -sd, 0), retract_angle=math.radians(55), lead=1.8)
         # long door on the outer side of the wheel, hinged outboard; covers the leg slot
-        s0, s1, y0, y1 = G.MAIN_BAY_W
-        b = (s0 + .003, s1 - .003, y0 + .003, y1 - .003)
-        d = detail.door_ribs(detail.skin_panel(b, lower_wing_z, thick=0.010, ns=5, ny=6), b, lower_wing_z, n=3, lift=.014)
+        rows = np.array(G.MAIN_BAY_W) + [0, .003, -.003]
+        rows[[0, -1], 0] += (.003, -.003)
+        d = detail.door_ribs(detail.skin_panel(rows, lower_wing_z, thick=0.010, ns=5), rows, lower_wing_z, n=3, lift=.014)
         d = d if sd > 0 else d.mirrored()
+        s0, s1, y1 = rows[-1, 1], rows[-1, 2], rows[-1, 0]
         zz = lower_wing_z((s0 + s1) / 2, y1)
         part(d, f'gear_door_leg_{side}', ((s0 + s1) / 2, y1 * sd, zz), (0, -sd, 0), mats=door_mats, open_angle=math.radians(104), sequence='leg')
         # inner door over the wheel, hinged near the centreline, open only while the gear travels
@@ -502,7 +516,11 @@ def build_interior_lite(M):
         hood.append(np.column_stack([np.full(9, s), w * np.sin(a), z - 0.055 + 0.055 * np.cos(a)]))
     ck.add(G.grid(np.array(hood), flip=True).set_mat(0))
     ck.add(G.grid(np.array(hood) - [0, 0, 0.012]).set_mat(0))
-    ck.add(G.box((4.60, 0, 2.050), (0.16, 0.13, 0.040)).set_mat(0))                                    # gunsight
+    # gunsight: housing and the frame that holds its glass
+    ck.add(G.box((4.60, 0, 2.050), (0.16, 0.13, 0.040)).set_mat(0))
+    pane = [(4.575, -0.062, 2.070), (4.640, -0.062, 2.205), (4.640, 0.062, 2.205), (4.575, 0.062, 2.070)]
+    for a, b in zip(pane, pane[1:]):
+        ck.add(detail.rod([a, b], 0.0045, n=6).set_mat(1))
     # seat
     ck.add(ejection_seat())
     ck.add(G.cylinder((5.30, 0, 1.45), (5.32, 0, 1.80), 0.018, n=8).set_mat(1))

@@ -341,6 +341,7 @@ export function createRig(gltfScene) {
     rudder: anim('ctl_rudder'),
     sbR: anim('ctl_speedbrake_R'), sbL: anim('ctl_speedbrake_L'),
     canopy: anim('canopy'),
+    louvre: anim('ctl_louvre'),
   };
   const legs = ['gear_nose', 'gear_main_L', 'gear_main_R', 'gear_brace_L', 'gear_brace_R'].map(anim).filter(Boolean);
   // sliding part of each strut (local +X down it), its torque link (../../../blender/aircraft/nf5/exterior_detail.py
@@ -439,7 +440,7 @@ export function createRig(gltfScene) {
   spot.target = spotTarget;
 
   // ---- state
-  const st = { t: 0, dt: 0, view: 'exterior', lef: 0, gear: null, gearUp: false };
+  const st = { t: 0, dt: 0, view: 'exterior', lef: 0, louvre: 1, louvreOpen: 1, gear: null, gearUp: false };
 
   function update(dt, v) {
     dt = Math.min(dt || 0, 0.1);
@@ -468,18 +469,27 @@ export function createRig(gltfScene) {
     st.lef = approach(st.lef, lefTarget, 1.5, dt);
     setRot(S.lefR, -st.lef * MAX.lef * D2R);
     setRot(S.lefL, -st.lef * MAX.lef * D2R);
+    // auxiliary intake louvres behind the wing: they shut at Mach 0.4 and open again at 0.375 (F-5E, which took them over
+    // from the CF-5 and NF-5 [K29][K30]; open on 71-3048 and 71-3049 landing). Shut they lie sunk in the skin
+    if (S.louvre) {
+      const m = v.mach ?? 0;
+      if (m > 0.4) st.louvreOpen = 0; else if (m < 0.375) st.louvreOpen = 1;
+      st.louvre = approach(st.louvre, st.louvreOpen, 0.8, dt);
+      S.louvre.node.visible = st.louvre > 0;
+      S.louvre.node.scale.x = 1 - 0.04 * (1 - st.louvre);
+    }
     // speedbrakes (belly, open down)
     const sb = clamp(v.speedbrake ?? 0, 0, 1);
     for (const a of [S.sbR, S.sbL]) if (a) setRot(a, sb * (a.data.open_angle ?? 0.8));
     // canopy (rear-hinged, opens up)
     if (S.canopy) setRot(S.canopy, clamp(v.canopy ?? 0, 0, 1) * (S.canopy.data.open_angle ?? 0.85));
 
-    // --- landing gear: main doors open (0..0.2) → legs swing (0.15..0.85) → main doors close (0.8..1);
-    //     the nose doors follow the nose leg ('leg' sequence)
+    // --- landing gear: bay doors open (0..0.2) → legs swing (0.15..0.85) → bay doors close (0.8..1);
+    //     the doors beside the legs follow them ('leg' sequence)
     const g = clamp(v.gear ?? 1, 0, 1);
     const retract = 1 - smooth(0.15, 0.85, g);
     if (g !== st.gear) { st.gearUp = st.gear == null ? g < 0.5 : g < st.gear; st.gear = g; }     // which way the handle stands
-    for (const a of legs) setRot(a, (a.data.retract_angle ?? 0) * retract);
+    for (const a of legs) setRot(a, (a.data.retract_angle ?? 0) * Math.min(1, retract * (a.data.lead ?? 1)));   // (the braces lead)
     // struts: gearCompression 0 = clear of the ground, 0.35 = the pose at rest; 0.1 m between the two as in spec.gear.
     // Off the ground the main struts hang 7 cm further (Turkish Stars fly-pasts with the gear down)
     const comp = v.gearCompression, down = 1 - retract;

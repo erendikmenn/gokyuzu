@@ -57,14 +57,16 @@ def recess(md, bounds, surface, tol=0.02):
 
 
 def well(bounds, surface, depth, frames=4, pipes=(0.22, 0.76), roof_z=None):
-    """Open-bottomed painted bay: roof, side walls, frames across it and pipes along it. Slots: 0 walls, 1 roof, 2 metal."""
+    """Open-bottomed painted bay: roof, side walls, frames across it and pipes along it. Slots: 0 walls, 1 roof, 2 metal.
+    `depth` may be a function of (s, y)."""
     s0, s1, y0, y1 = bounds
     md = G.MD()
     stations = np.linspace(s0, s1, 2 * frames + 1)
-    spans = np.linspace(y0, y1, 5)
+    spans = y0 + (y1 - y0) * np.sin(np.linspace(0, math.pi / 2, 13)) if y0 < 0.1 < y1 else np.linspace(y0, y1, 5)     # belly: finer where it rounds
     floor = np.array([[(s, y, surface(s, y)) for y in spans] for s in stations])
     roof = floor.copy()
-    roof[:, :, 2] = roof[:, :, 2] + depth if roof_z is None else roof_z
+    deep = np.array([[depth(s, y) for y in spans] for s in stations]) if callable(depth) else depth
+    roof[:, :, 2] = roof[:, :, 2] + deep if roof_z is None else roof_z
     md.add(G.grid(roof), 1)
     for edge in (0, -1):
         for wall in ([floor[edge], roof[edge]], [floor[:, edge], roof[:, edge]]):
@@ -85,14 +87,21 @@ def well(bounds, surface, depth, frames=4, pipes=(0.22, 0.76), roof_z=None):
 
 
 def skin_panel(outline, zfun, thick=0.012, ns=8, ny=4, offset=0.0015):
-    """Solid door hugging the lower skin z = zfun(s, y). outline(v) -> (s0, s1) for v in 0..1 across, or bounds
-    (s0, s1, y0, y1). Slot 0 outside, 1 inside and edges."""
+    """Solid door hugging the lower skin z = zfun(s, y). Outline: a function v -> (s0, s1) for v in 0..1 across with its y0, y1;
+    rows (y, s0, s1); or bounds (s0, s1, y0, y1). Slot 0 outside, 1 inside and edges."""
     if callable(outline[0]):
         fn, y0, y1 = outline
+    elif np.ndim(outline) == 2:
+        q = np.asarray(outline, float)
+        y0, y1 = q[0, 0], q[-1, 0]
+        ny = 2 * len(q) - 2
+        fn = lambda v: tuple(np.interp(y0 + (y1 - y0) * v, q[:, 0], q[:, k]) for k in (1, 2))                   # noqa: E731
     else:
         s0, s1, y0, y1 = outline
         fn = lambda v: (s0, s1)                                                                                 # noqa: E731
     V = np.sin(np.linspace(0, math.pi / 2, ny + 1)) if ny > 8 else np.linspace(0, 1, ny + 1)          # finer at the rounded edge
+    if np.ndim(outline) == 2:
+        V = (np.sort(np.r_[q[:, 0], (q[1:, 0] + q[:-1, 0]) / 2]) - y0) / (y1 - y0)                    # every corner has its row
     outer = np.zeros((ns + 1, ny + 1, 3))
     for c, v in enumerate(V):
         a, b = fn(v)
@@ -123,7 +132,16 @@ def _facing(md, i):
 
 
 def door_ribs(panel, bounds, surface, n=4, lift=0.017):
-    """Stamped stiffeners on the inside of a door."""
+    """Stamped stiffeners on the inside of a door: bounds (s0, s1, y0, y1) or rows (y, s0, s1)."""
+    if np.ndim(bounds) == 2:
+        q = np.asarray(bounds, float)
+        at = lambda u, y: (np.interp(y, q[:, 0], q[:, 1]) + 0.035) * (1 - u) + (np.interp(y, q[:, 0], q[:, 2]) - 0.035) * u      # noqa: E731
+        Y = np.linspace(q[0, 0] + 0.020, q[-1, 0] - 0.018, 9)
+        for u in np.linspace(0, 1, n):
+            panel.add(G.tube([(at(u, y), y, surface(at(u, y), y) + lift) for y in Y], 0.008, n=6), 1)
+        for y in (*q[1:-1, 0], q[-1, 0] - 0.024):
+            panel.add(G.tube([(at(u, y), y, surface(at(u, y), y) + lift) for u in np.linspace(0, 1, 5)], 0.007, n=6), 1)
+        return panel
     s0, s1, y0, y1 = bounds
     for s in np.linspace(s0 + 0.05, s1 - 0.05, n):
         panel.add(G.tube([(s, y, surface(s, y) + lift) for y in np.linspace(y0 + 0.018, y1 - 0.018, 7)], 0.008, n=6), 1)
@@ -342,6 +360,12 @@ def hinges():
     return parts
 
 
+def wing_thickness(s, y):
+    y = abs(y)
+    c = G.wing_chord(y)
+    return float(2 * G.thick65(np.clip((s - G.wing_le(y)) / c, 0, 1), G.WING_T) * c)
+
+
 def wing_lower(s, y):
     y = abs(y)
     c = G.wing_chord(y)
@@ -367,7 +391,7 @@ def fittings():
     """Vents, scoops, drains, aerials. Slots: 0 skin, 1 metal, 2 dark."""
     md = G.MD()
     # belly scoops of the engine bays, the box in the middle and the square outlets behind them
-    for y, w, h, s0, s1, m in ((-0.396, 0.075, 0.050, 10.52, 10.76, 1), (0.396, 0.075, 0.050, 10.52, 10.76, 1), (0.0, 0.070, 0.040, 10.50, 10.72, 0)):
+    for y, w, h, s0, s1, m in ((-0.396, 0.075, 0.050, 10.52, 10.76, 0), (0.396, 0.075, 0.050, 10.52, 10.76, 0), (0.0, 0.070, 0.040, 10.50, 10.72, 0)):
         z = G.fus_bottom_z((s0 + s1) / 2, abs(y))
         rows = []
         for s, k in ((s0, 0.35), (s0 + 0.045, 0.92), (s0 + 0.09, 1.0), (s1 - 0.01, 1.0)):
@@ -443,6 +467,38 @@ def fittings():
     # fuel-dump mast and the tail light body on the fin
     md.add(rod([(13.115, 0, 3.93), (13.150, 0, 3.93)], [0.020, 0.018], n=12), 0)
     return md
+
+
+LOUVRE = (10.075, 10.365, 1.330, 1.725)      # s0, s1, z0, z1: the panel on 71-3046, open on 71-3048 and 71-3049
+
+
+def louvre():
+    """Air intake of the engine bay behind the wing, on both flanks, open: a dark opening in its frame with six slats that stand
+    out of the skin. Closed it is a flush panel (panels.py); the model sinks this part into the skin (model.js)."""
+    s0, s1, z0, z1 = LOUVRE
+    md = G.MD()
+    y = lambda s, z, out=0.0: G.fus_surface_y(s, z) + out                                                        # noqa: E731
+    S = np.linspace(s0 + 0.012, s1 - 0.012, 5)
+    Z = np.linspace(z0 + 0.012, z1 - 0.012, 9)
+    md.add(_outward(G.grid(np.array([[(s, y(s, z, 0.0025), z) for z in Z] for s in S]))), 2)
+    pitch = (z1 - z0 - 0.024) / 6
+    for i in range(6):
+        z = z0 + 0.012 + pitch * i
+        for a, b in ((s0 + 0.014, (s0 + s1) / 2 - 0.006), ((s0 + s1) / 2 + 0.006, s1 - 0.014)):
+            q = [[(s, y(s, z + 0.012, 0.001), z + 0.014), (s, y(s, z, 0.022), z + 0.044), (s, y(s, z, 0.020), z + 0.048), (s, y(s, z + 0.012, 0.001), z + 0.026)] for s in (a, b)]
+            slat = G.grid(np.array(q), wrap=True, cap0=True, cap1=True)
+            md.add(slat if _volume(slat) > 0 else slat.flipped(), 0)
+    for a, b, c, d in ((s0, s1, z0, z0 + 0.012), (s0, s1, z1 - 0.012, z1), (s0, s0 + 0.012, z0, z1), (s1 - 0.012, s1, z0, z1), ((s0 + s1) / 2 - 0.006, (s0 + s1) / 2 + 0.006, z0, z1)):
+        for u, v in zip(np.linspace(c, d, 9)[:-1], np.linspace(c, d, 9)[1:]) if d - c > .1 else ((c, d),):
+            bar = G.grid(np.array([[(s, y(s, z, k), z) for z, k in ((u, 0.0), (u, 0.005), (v, 0.005), (v, 0.0))] for s in (a, b)]))
+            md.add(_outward(bar), 0)
+    md.add(md.mirrored())
+    return md
+
+
+def _outward(md):
+    p = md.verts[list(md.faces[len(md.faces) // 2])]
+    return md if np.cross(p[1] - p[0], p[2] - p[0])[1] > 0 else md.flipped()
 
 
 def _mast(quad, half):

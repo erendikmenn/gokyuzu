@@ -37,11 +37,6 @@ def bl(s, y, z):
     return (float(y), float(CG_S - s), float(z - CG_Z))
 
 
-def bl_vec(ds, dy, dz):
-    """Direction (ds, dy, dz) -> Blender direction."""
-    return (float(dy), float(-ds), float(dz))
-
-
 # ----------------------------------------------------------------------------------------------------------------------
 class MD:
     """Mesh data in the design frame. faces: list of index tuples; mat: per-face material slot (int)."""
@@ -756,8 +751,7 @@ def chute_housing():
 # Exhaust: two plain steel tail pipes behind the painted skin
 NOZ_Y = 0.280
 NOZ_Z = 1.515
-NOZ_S0, NOZ_EXIT = 13.94, 14.31
-NOZ_R = 0.240
+NOZ_EXIT = 14.31
 
 
 def nozzle(side):
@@ -874,11 +868,6 @@ def _corner(k, r=0.075):
     return r - math.sqrt(max(r * r - (r - h) ** 2, 0.0))
 
 
-def ws_front(k):
-    """Front edge of the windscreen strip that belongs to column k: the D-shaped front of the opening."""
-    return CK_S0 + 0.004
-
-
 def canopy_section(s, n=14, lift=0.0, inset=0.0):
     """(2n+1, 3) points of the canopy section at s: left sill -> top -> right sill."""
     P = canopy_half(s, lift - inset)
@@ -914,12 +903,11 @@ TANK_KEYS = np.array([
     [7.620, 0.000, 3.772, 1.150], [7.640, 0.024, 3.772, 1.151], [7.700, 0.047, 3.772, 1.154], [7.850, 0.084, 3.771, 1.163],
     [8.050, 0.122, 3.768, 1.175], [8.280, 0.155, 3.764, 1.186], [8.550, 0.174, 3.762, 1.196], [8.800, 0.170, 3.766, 1.208],
     [9.050, 0.152, 3.780, 1.228], [9.300, 0.1385, 3.794, 1.247], [9.550, 0.145, 3.790, 1.262], [9.800, 0.165, 3.771, 1.274],
-    [10.050, 0.181, 3.756, 1.283], [10.250, 0.183, 3.754, 1.290], [10.450, 0.171, 3.758, 1.300], [10.650, 0.142, 3.764, 1.313],
-    [10.800, 0.109, 3.768, 1.323], [10.900, 0.076, 3.770, 1.330], [10.925, 0.058, 3.770, 1.331], [10.930, 0.000, 3.770, 1.331],
+    [10.050, 0.181, 3.756, 1.283], [10.200, 0.181, 3.755, 1.288], [10.350, 0.171, 3.756, 1.296], [10.450, 0.153, 3.759, 1.303],
+    [10.600, 0.119, 3.763, 1.312], [10.720, 0.090, 3.767, 1.320], [10.820, 0.066, 3.770, 1.326], [10.845, 0.059, 3.770, 1.328],
+    [10.853, 0.050, 3.770, 1.328], [10.854, 0.000, 3.770, 1.328],
 ])
-TANK_Y, TANK_R, TANK_Z = 3.770, 0.183, 1.24
-TANK_S0, TANK_S1 = 7.62, 10.93
-Y_TIP_END = TANK_Y - 0.06
+Y_TIP_END = 3.71                       # the wing ends inside the tank
 
 
 def wing_le(y):
@@ -928,10 +916,6 @@ def wing_le(y):
 
 def wing_chord(y):
     return WING_C0 + y * (WING_CT - WING_C0) / WING_SEMI
-
-
-def wing_te(y):
-    return wing_le(y) + wing_chord(y)
 
 
 def wing_loop(y, c0, c1, n=None, gap0=0.0, gap1=0.0):
@@ -1025,9 +1009,6 @@ def tip_tank(side=1):
     md = grid(np.array(rings), wrap=True)
     if side < 0:
         md.flipped()
-    # small horizontal fin on the inner side of the tail
-    fin = box_poly_extrude([(10.28, 3.60), (10.72, 3.66), (10.75, 3.53), (10.60, 3.50)], 1.303, 1.317, axis='z')
-    md.add(fin if side > 0 else fin.mirrored())
     return md
 
 
@@ -1099,19 +1080,21 @@ def fin_loop(z, s0, s1, n):
 def fin_parts():
     fixed = MD(name='fin')
     fixed.add(loft_closed([fin_loop(z, None, None, 40) for z in (1.70, RUD_Z0)]))
-    fixed.add(loft_closed([fin_loop(z, None, RUD_S - 0.005, 34) for z in (RUD_Z0, 2.05, 2.08, 2.11, 2.14, 2.17, 2.21, 2.27, 2.33, 2.42, 2.52, 2.69, RUD_Z1)]))
+    fixed.add(loft_closed([fin_loop(z, None, RUD_S - 0.005, 34) for z in (RUD_Z0 - 0.004, 2.05, 2.08, 2.11, 2.14, 2.17, 2.21, 2.27, 2.33, 2.42, 2.52, 2.69, RUD_Z1 + 0.004)]))   # laps the other two: no crack
     fixed.add(loft_closed([fin_loop(z, None, None, 40) for z in (RUD_Z1, 3.1, 3.4, 3.70, FIN_TOP - 0.01)]))
-    # rudder actuator fairing
+    # core of the hinge: fills the gap between fin and rudder, inside both at every rudder angle
+    fixed.add(box((RUD_S, 0, (RUD_Z0 + RUD_Z1) / 2), (0.032, 0.016, RUD_Z1 - RUD_Z0 - 0.004)))
+    # rudder actuator fairing: shows only where the fin tapers away under it (photographs S and P)
     rows = []
-    for s, w, h in ((12.80, 0.030, 0.03), (12.86, 0.052, 0.075), (13.00, 0.056, 0.083), (13.30, 0.050, 0.080), (13.41, 0.036, 0.066), (13.43, 0.012, 0.03)):
+    for s, w, h in ((12.90, 0.012, 0.028), (13.00, 0.018, 0.040), (13.20, 0.021, 0.043), (13.36, 0.020, 0.042), (13.405, 0.015, 0.034), (13.42, 0.005, 0.014)):
         a = np.linspace(0, 2 * math.pi, 20, endpoint=False)
-        rows.append(np.column_stack([np.full(20, s), w * _se(np.cos(a), 4), 2.947 + h * _se(np.sin(a), 4)]))
+        rows.append(np.column_stack([np.full(20, s), w * _se(np.cos(a), 4), RUD_Z1 + 0.046 + h * _se(np.sin(a), 4)]))
     fixed.add(grid(np.array(rows), wrap=True, cap0=True, cap1=True).flipped())
     # tip cap: a flat plate wider than the fin
     prof = [(12.345, 0.012), (12.40, 0.050), (12.50, 0.078), (12.66, 0.0905), (13.00, 0.0905), (13.16, 0.072), (13.172, 0.050)]
     P = prof + [(s, -y) for s, y in prof[::-1]]
     fixed.add(box_poly_extrude(P, FIN_TOP - 0.013, FIN_TOP + 0.002, axis='z').flipped())
-    g = 0.006
+    g = 0.0005                             # its ends lie on the fin: no line of sky through the joint
     rud = loft_closed([fin_loop(z, RUD_S + 0.004, None, 9) for z in np.linspace(RUD_Z0 + g, RUD_Z1 - g, 6)])
     return {'fin': fixed.flipped(), 'rudder': rud.flipped()}
 
@@ -1124,7 +1107,7 @@ def rudder_hinge():
 # Landing gear (static pose = gear down, tires at static load). Contacts as in src/aircraft/nf5/spec.js. Tires: main 22 x 8.5,
 # nose 18 x 6.5 inches.
 NOSE_AXLE = (4.400, 0.0, 0.215)
-NOSE_R, NOSE_W, NOSE_STATIC = 0.229, 0.165, 0.215
+NOSE_R, NOSE_W = 0.229, 0.165
 NOSE_PIVOT = (4.330, 0.0, 1.18)
 NOSE_RETRACT = 97.5
 MAIN_R, MAIN_W, MAIN_STATIC = 0.279, 0.205, 0.265
@@ -1137,10 +1120,13 @@ MAIN_AXLE = (9.086, MAIN_WHEEL_Y, MAIN_STATIC)
 # Openings in the belly (s0, s1, y0, y1), measured on the belly photograph of K-3020 (tools: docs/aircraft/nf5-veri.md)
 NOSE_BAY = (3.09, 4.48, -0.150, 0.150)
 NOSE_SPLIT = 4.085                     # long front door (hinged on the right) | rear door behind the leg
-MAIN_BAY_W = (8.86, 9.36, 0.800, 1.700)
+# Leg door and its opening in the wing, rows (y, front, rear): the hinge outboard, the rear edge flares out towards it, the front
+# inner corner is cut (shut on K-3020 from below, open on 71-3049 landing)
+MAIN_BAY_W = ((0.800, 8.985, 9.300), (1.000, 8.885, 9.340), (1.200, 8.932, 9.385), (1.420, 8.984, 9.430), (1.700, 9.050, 9.510))
 MAIN_BAY_F = (8.875, 9.455, 0.052, 0.655)
 BRAKE_BAY = (8.225, 8.868, 0.008, 0.600)
 BRAKE_HINGE_S = 8.135
+BRAKE_ARM_Y = (0.158, 0.450)           # the two arms of a speedbrake pass the skin in short notches ahead of the plate
 
 
 def tire(center, axis_y=True, R=0.28, W=0.18, rim_r=0.16, n=32):
