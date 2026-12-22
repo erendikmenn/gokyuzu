@@ -138,7 +138,10 @@ export function createRig(scene) {
   });
   const jacks = parts((d) => d.aim !== undefined).map((a) => ({ ...a, to: nodes[a.data.aim] })).filter((a) => a.to);
   const wheels = parts((d) => d.radius !== undefined).map((w) => ({ ...w, angle: 0 }));
-  const stowed = stowedParts(scene, ['gear_nose', 'gear_main_L', 'gear_main_R', 'brace_nose', 'brace_main_L', 'brace_main_R']);
+  // (the doors on the legs close their part of the wells: they stay)
+  const legDoors = ['gear_door_nose_fwd', ...['L', 'R'].flatMap((s) => [`gear_door_main_${s}_strut`, `gear_door_main_${s}_wheel`])].map((n) => part(n)).filter(Boolean);
+  const onDoor = (o) => { while (o && !o.name.startsWith('gear_door')) o = o.parent; return !!o; };
+  const stowed = stowedParts(scene, ['gear_nose', 'gear_main_L', 'gear_main_R', 'brace_nose', 'brace_main_L', 'brace_main_R'], (o) => !onDoor(o));
   const petals = feathers(scene, nodes.petal_2_00, ['nozzle_1', 'nozzle_2'].map((n) => nodes[n]?.position));
 
   // ---- chute: out of its door in the tail cone
@@ -175,7 +178,7 @@ export function createRig(scene) {
 
   // ---- the moving parts that are always to be seen, in one draw: their nodes go on turning, empty (the gear is not among
   // them, it is hidden when up; nor is the stand-in, whose few parts live for seconds)
-  const loose = [...ailerons, ...flaps, ...stabs, ...brakes, ...aux, rudder, hook, ...spoilers.flat(), ...slats, ...canopies, ...doors, chuteDoor, part('ctl_refuel_port')].filter(Boolean).map((a) => a.node);
+  const loose = [...ailerons, ...flaps, ...stabs, ...brakes, ...aux, rudder, hook, ...spoilers.flat(), ...slats, ...canopies, ...doors, ...legDoors, chuteDoor, part('ctl_refuel_port')].filter(Boolean).map((a) => a.node);
   const skins = [], coats = new Map();
   for (const n of loose) n.traverse((o) => { if (o.isMesh && o.material.name === 'skin' && !o.userData.lod && !o.userData.placeholder && !skins.includes(o)) skins.push(o); });
   for (const o of skins) o.material = coats.get(o.material) ?? coats.set(o.material, o.material.clone()).get(o.material);

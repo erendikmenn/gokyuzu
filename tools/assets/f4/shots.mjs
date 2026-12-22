@@ -15,6 +15,7 @@ export const VIEWS = {
   tail_ab: { at: [3.6, 1.6, 16], look: [0, .2, 6], fov: 42, v: { ...up, engines: [{ n1: 1, throttle: 1, afterburner: 1 }, { n1: 1, throttle: 1, afterburner: 1 }] } },
   top: { at: [-3, 17, 6], look: [0, 0, .5], fov: 58, v: up },
   below: { at: [5, -12, -7], look: [0, 0, 0], fov: 60, v: up },
+  belly: { lift: 120, at: [-6.5, -7.5, -3], look: [-.9, -.6, -.6], fov: 50, v: up },
   nose: { at: [-4.6, .9, -10.2], look: [0, .4, -6], fov: 46 },
   nose_r: { at: [4.6, .9, -10.2], look: [0, .4, -6], fov: 46 },
   cockpits: { at: [-3.6, 2.6, -6.6], look: [0, 1.0, -4.2], fov: 42 },

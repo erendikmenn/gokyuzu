@@ -411,16 +411,25 @@ def shell(piece, t, inner='well', edge=None, move=None):
     return MD(V, F, M, piece.name)
 
 
-def tub(piece, move, mat='well', roof=None):
-    """Lining of the hole the piece left: its outline runs to move(V) -> V, which is also the shape of the roof."""
+def tub(piece, move, mat='well', roof=None, lip=0.0):
+    """Lining of the hole the piece left: its outline runs to move(V) -> V, which is also the shape of the roof. lip: depth of a
+    dark rim along the outline, so that the seams of the shut doors stay dark."""
     p = welded(piece)
     n = len(p.verts)
-    V = np.vstack([p.verts, move(p.verts.copy())])
+    deep = move(p.verts.copy())
+    V = [p.verts, deep]
     F = [tuple(i + n for i in f) for f in p.faces]
     M = [roof or mat] * len(F)
+    if lip:
+        d = deep - p.verts
+        V.append(p.verts + d * lip / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), lip))
     for i, j in border(p):
-        F.append((i, j, j + n, i + n)), M.append(mat)
-    return MD(V, F, M, piece.name)
+        if lip:
+            F += [(i, j, j + 2 * n, i + 2 * n), (i + 2 * n, j + 2 * n, j + n, i + n)]
+            M += ['dark', mat]
+        else:
+            F.append((i, j, j + n, i + n)), M.append(mat)
+    return MD(np.vstack(V), F, M, piece.name)
 
 
 def shrink(poly, g):

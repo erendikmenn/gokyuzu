@@ -128,6 +128,10 @@ class Texels:
         self.up = self.nz > 0
         # the painted outer skin only: not the inside of doors, ducts and frames
         self.paint = self.skin | self.tank
+        # the light was baked with the gear down: the outer faces of the doors hang in the dark under the wing there, but lie open
+        # in the belly in flight
+        door = self.on('gear_door') & self.skin
+        self.ao[door] = .72 + .28 * self.ao[door]
 
     def on(self, *names):
         ids = [i + 1 for i, n in enumerate(self.parts) if n.startswith(names)]
@@ -212,20 +216,20 @@ def greys(T, dark=DARK, light=LIGHT, tank=TANK, radome=RADOME):
     # outer wing panels, upper side: light with the dark carried over the leading edge root
     T.put(col, light, T.wing * T.skin * (T.nz > 0) * s01(4.064 - e, 4.064 + e, ay))
     T.put(col, tank, T.tank.astype(np.float32))
+    fin_pod(T, col)
     radome_paint(T, col, radome)
     return col
 
 
-    fin_pod(T, col)
-def radome_paint(T, col, c=RADOME):
-    """Radome and the front of the gun fairing."""
-    T.put(col, c, T.on('fuselage', 'pitot') * T.skin * s01(.004, -.004, T.s - np.interp(T.z, [1.4, 1.8, 2.2], [1.40, 1.36, 1.30])))
-    T.put(col, c, T.on('gun_fairing') * T.skin * s01(1.32, 1.31, T.s))
 def fin_pod(T, col, c='#8e969d'):
     """Front of the antenna body at the fin tip (77-0286: light blue-grey; the special fins have it in a colour of theirs)."""
     T.put(col, c, (T.on('parts_2020') & T.skin & (T.z > 4.6)).astype(np.float32))
 
 
+def radome_paint(T, col, c=RADOME):
+    """Radome and the front of the gun fairing."""
+    T.put(col, c, T.on('fuselage', 'pitot') * T.skin * s01(.004, -.004, T.s - np.interp(T.z, [1.4, 1.8, 2.2], [1.40, 1.36, 1.30])))
+    T.put(col, c, T.on('gun_fairing') * T.skin * s01(1.32, 1.31, T.s))
 
 
 # ---------------------------------------------------------------------------------------------------------------- relief and wear

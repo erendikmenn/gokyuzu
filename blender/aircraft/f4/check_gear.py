@@ -71,8 +71,9 @@ skin = {n: tree([n]) for n in SKIN if n in ob}
 for g in (0, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1):
     at(g)
     T = {n: tree([n]) for n in MOVE + DOOR}
+    fixed = lambda d, n: ob[d].parent in (ob[n], ob[n].parent) and 'open_angle' not in ob[d]      # a door bolted to this leg
     for n in MOVE + DOOR:
-        for m, t in list(skin.items()) + [(d, T[d]) for d in DOOR if d != n and n in MOVE and n not in DOOR]:
+        for m, t in list(skin.items()) + [(d, T[d]) for d in DOOR if d != n and n in MOVE and n not in DOOR and not fixed(d, n)]:
             k = len(T[n].overlap(t))
             if k > 0:
                 print(f'[sweep] g {g:.1f}: {n} x {m}: {k}')

@@ -67,6 +67,18 @@ near(at('wheel_nose'), [0, -1.73, -5.938], .02, 'nose wheels down');
 for (const [s, x] of [['L', -1], ['R', 1]]) near(at(`wheel_main_${s}`), [x * 2.73, -1.574, 1.164], .02, `${s} wheel down`);
 for (const w of ['wheel_nose', 'wheel_main_L', 'wheel_main_R']) assert.ok(Math.abs(axle(w).x) > .999, `${w}: axle level`);
 for (const n of doors) assert.ok(turned(n) > 70, `${n} is open: ${turned(n)}`);
+// the legs are hidden in the wells, the doors on them close their part of the wells: they stay in sight
+for (const s of ['L', 'R']) for (const [door, on] of [['strut', 'gear_main_'], ['wheel', 'slide_main_']]) assert.equal(node(`gear_door_main_${s}_${door}`).parent.name, on + s);
+{
+  const own = tree(file), mesh = new THREE.Mesh(new THREE.BoxGeometry(.1, .1, .1), new THREE.MeshStandardMaterial({ name: 'skin' })), on = {};
+  own.traverse((o) => { if (/^(gear|slide|wheel|link|brace|rod)_/.test(o.name)) on[o.name] = o; });
+  for (const o of Object.values(on)) { const m = mesh.clone(); m.material = mesh.material.clone(); m.name = ''; o.add(m); on[o.name] = m; }
+  const r = createRig(own), seen = (gear) => { r.update(.05, { ...idle, onGround: !!gear, gear }); return Object.keys(on).filter((n) => on[n].visible).sort(); };
+  assert.deepEqual(seen(1), Object.keys(on).sort());
+  const left = seen(0);
+  assert.deepEqual(left, Object.keys(on).filter((n) => n.startsWith('gear_door')).sort());
+  assert.equal(left.length, 10, 'four on each main gear, two at the nose: ' + left);
+}
 go({ ...air, gear: .5 });
 for (const s of ['L', 'R']) assert.ok(turned(`gear_door_main_${s}_inner`) > 80, 'the inner doors are out of the way before the wheels pass');
 go({ steer: 1 }); assert.ok(axle('wheel_nose').z > .3 && Math.abs(axle('wheel_nose').y) < .05, 'steering right: the wheels turn level, right side back');

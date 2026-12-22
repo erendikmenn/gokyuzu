@@ -481,7 +481,7 @@ Uygun sonuç bulunamadı. War Thunder ve Wargame kökenli yüklemeler lisans eti
 | Grup | Düğümler |
 |---|---|
 | Kumanda | `ctl_aileron_L/R` (yalnız aşağı 30°, yukarı 1°), `ctl_spoiler_L/R_1`, `ctl_spoiler_L/R_2` (45°), `ctl_flap_L/R` (30°), `ctl_slat_L/R_1` (iç), `ctl_slat_L/R_2` (dış), `ctl_stabilator_L/R` (+7/−21°), `ctl_rudder` (±30°), `ctl_speedbrake_L/R` |
-| Takım | `gear_nose` (geriye), `gear_main_L/R` (içe, `retract_angle`), `gear_door_nose_fwd` (dikmede), `gear_door_nose_R` (tek büyük kapak), `gear_door_main_L/R_strut`, `gear_door_main_L/R_inner`, `wheel_nose` (çift tek düğüm), `wheel_main_L/R` |
+| Takım | `gear_nose` (geriye), `gear_main_L/R` (içe, `retract_angle`), `gear_door_nose_fwd` (dikmede), `gear_door_nose_R` (tek büyük kapak), `gear_door_main_L/R_strut` (dikmede), `gear_door_main_L/R_wheel` (tekerleğin üstünde, kayan parçada), `gear_door_main_L/R_inner`, `gear_door_main_L/R_outer`, `wheel_nose` (çift tek düğüm), `wheel_main_L/R` |
 | Özel | `canopy` (ön), `canopy_rear`, `ctl_hook`, `ctl_refuel_port` (arkadan menteşe), `ctl_aux_door_L/R`, `chute_door`, `chute` |
 | Noktalar | `eye_pilot`, `eye_copilot`, `contact_nose`, `contact_main_L/R`, `engine_1/2`, `nozzle_1/2`, `smoke_L/R`, `light_nav_L/R`, `light_tail`, `light_strobe_top/bottom`, `light_landing_L/R`, `light_taxi` |
 | Gövde | `pilot`, `pilot_rear`, `interior_lite`, `windscreen`, `windscreen_frame`, `canopy_glass` |

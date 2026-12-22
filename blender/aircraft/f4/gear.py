@@ -208,7 +208,7 @@ def main_doors(wing):
     inner = lambda V: V + [0, 0, .016]
     # wheel door, hinged beside the fuselage
     q = rounded(shrink(band(WELL_M, 1.225, 1.70), g), [.10, .10, .015, .015])
-    d = shell(cut(wing, q, low)[1], .016, move=inner)
+    d = shell(cut(wing, q, low)[1], .016, edge='dark', move=inner)
     for s in np.linspace(10.45, 11.10, 6):
         d.add(ribs([[(s, y, wing_skin(s, y, -1) + .020) for y in np.linspace(1.245, 1.68, 6)]], .008))
     for y in (1.26, 1.665):
@@ -218,18 +218,18 @@ def main_doors(wing):
     D['gear_door_main_R_inner'] = d
     # small door at the top of the strut, hinged outboard
     q = shrink(band(WELL_M, 2.535, 2.86), g)
-    d = shell(cut(wing, q, low)[1], .014, move=lambda V: V + [0, 0, .014])
+    d = shell(cut(wing, q, low)[1], .014, edge='dark', move=lambda V: V + [0, 0, .014])
     for s in (10.60, 10.82, 11.04):
         d.add(ribs([[(s, y, wing_skin(s, y, -1) + .018) for y in (2.56, 2.70, 2.84)]], .008))
     D['gear_door_main_R_outer'] = d
     # upper strut door
     q = shrink(band(WELL_M, 2.06, 2.53), g)
-    d = shell(cut(wing, q, low)[1], .016, move=inner)
+    d = shell(cut(wing, q, low)[1], .016, edge='dark', move=inner)
     for s in np.linspace(10.52, 11.08, 5):
         d.add(ribs([[(s, y, wing_skin(s, y, -1) + .020) for y in np.linspace(2.08, 2.51, 5)]], .009))
     d.add(ribs([[(s, 2.30, wing_skin(s, 2.30, -1) + .020) for s in np.linspace(10.45, 11.14, 6)]], .009))
     d.verts = deploy_main(d.verts)
-    D['upper'] = d
+    D['gear_door_main_R_strut'] = d
     # lower strut door: a shallow blister over the tyre, its upper end slides behind the upper door
     Y, T = np.linspace(1.704, 2.34, 12), np.linspace(-1, 1, 17)
     rows = []
@@ -240,18 +240,18 @@ def main_doors(wing):
         k = float(smoothstep(1.700, 1.80, y))
         rows.append([[(s0 + s1) / 2 + t * (s1 - s0) / 2, y, wing_skin((s0 + s1) / 2 + t * (s1 - s0) / 2, y, -1)
                       + (lift * (1 - abs(t) ** 7) * (.25 + .75 * k) if lift < 0 else lift)] for t in T])
-    d = shell(G.outward(grid(np.array(rows)), lambda m: m + [0, 0, 1]).set_mat('skin'), .014, move=lambda V: V + [0, 0, .014])
+    d = shell(G.outward(grid(np.array(rows)), lambda m: m + [0, 0, 1]).set_mat('skin'), .014, edge='dark', move=lambda V: V + [0, 0, .014])
     for s in np.linspace(10.50, 11.06, 5):
         d.add(ribs([[(s, y, wing_skin(s, y, -1) - .030) for y in np.linspace(1.75, 1.97, 4)]], .009))
     d.verts = deploy_main(d.verts, SHRINK)
-    D['lower'] = d
+    D['gear_door_main_R_wheel'] = d
     return D
 
 
 def main_well(piece):
     """Cream lining of the wing well up to the upper skin, with frames, stiffeners and pipes."""
     up = lambda s, y: wing_skin(s, y, 1) - .012
-    out = tub(piece, zmap(up))
+    out = tub(piece, zmap(up), lip=.03)
     out.name = 'well_main'
     for s in np.linspace(10.43, 11.12, 7):
         Y = np.linspace(1.24, 2.05 if s < 10.47 else 2.75, 9)
@@ -384,7 +384,7 @@ def nose_wheels():
 def nose_doors():
     ang, c = _fwd_pose()
     D = {}
-    d = shell(nose_door_skin(FWD_S0, FWD_S1, 11), .014)
+    d = shell(nose_door_skin(FWD_S0, FWD_S1, 11), .014, edge='dark')
     for s in np.linspace(3.60, 4.12, 5):
         u = under(s, 13)[2:-2]
         d.add(ribs([u * [1, .93, 1] + [0, 0, .024]], .008))
@@ -400,7 +400,7 @@ def nose_doors():
     d.add(revolve([(.004, .066), (.012, .045), (.015, .004)], p, axis=(.18, 0, -1), n=24, close0=False), 'lamp')
     d.verts = turned(turned(d.verts, NOSE_P, (0, 1, 0), 90), c, (0, 1, 0), ang)
     D['gear_door_nose_fwd'] = d
-    d = shell(nose_door_skin(FWD_S1 + .006, 5.325, 13), .016)
+    d = shell(nose_door_skin(FWD_S1 + .006, 5.325, 13), .016, edge='dark')
     for s in np.linspace(4.33, 5.20, 8):
         d.add(ribs([under(s, 15)[1:-1] * [1, .96, 1] + [0, 0, .024]], .009))
     for y in (-.20, .20):
@@ -416,7 +416,7 @@ def nose_doors():
 
 def nose_well(piece):
     """Cream well with frames, pipe runs along both walls, the bow the jack hangs on and the pressed rear end."""
-    out = tub(piece, zmap(lambda s, y: N_ROOF if s > 3.55 else 1.80))
+    out = tub(piece, zmap(lambda s, y: N_ROOF if s > 3.55 else 1.80), lip=.03)
     out.name = 'well_nose'
     w = .262
     for s in (3.72, 3.95, 4.18, 4.41, 4.64):
@@ -465,9 +465,7 @@ def build(wing, fuselage_fwd):
     fwd2, pn = cut(fuselage_fwd, WELL_N, lambda c, n: n[2] < -.3 and c[2] < 1.7)
     P['well_main_R'], P['well_nose'] = main_well(pm), nose_well(pn)
     D = main_doors(wing)
-    leg = main_leg().add(D.pop('upper'))
-    sl = main_slide().add(D.pop('lower'))
-    P['gear_main_R'], P['slide_main_R'], P['wheel_main_R'] = leg, sl, main_wheel()
+    P['gear_main_R'], P['slide_main_R'], P['wheel_main_R'] = main_leg(), main_slide(), main_wheel()
     N['gear_main_R'] = dict(o=MAIN_P, ax=(-1, 0, 0), retract_angle=90 * D2R)
     N['slide_main_R'] = dict(o=(MAIN_P[0], MAIN_P[1], .86), ax=(0, 1, 0), parent='gear_main_R', shrink=SHRINK, extend=STROKE[0], bottom=STROKE[1])
     N['wheel_main_R'] = dict(o=WHEEL_M, ax=(0, 1, 0), parent='slide_main_R', radius=G.MAIN_R)
@@ -480,6 +478,9 @@ def build(wing, fuselage_fwd):
     N['brace_main_R'] = dict(o=MAIN_A, ax=(-1, 0, 0), aim='rod_main_R')
     N['rod_main_R'] = dict(o=MAIN_B, ax=(-1, 0, 0), parent='gear_main_R', aim='brace_main_R')
     P.update(D)
+    # the doors on the strut are parts of their own: they stay in sight when the legs are hidden in the wells
+    N['gear_door_main_R_strut'] = dict(o=MAIN_P, ax=(-1, 0, 0), parent='gear_main_R')
+    N['gear_door_main_R_wheel'] = dict(o=(MAIN_P[0], MAIN_P[1], .86), ax=(0, 1, 0), parent='slide_main_R')
     N['gear_door_main_R_inner'] = dict(o=(10.78, 1.2285, wing_skin(10.78, 1.2285, -1) + .006), ax=(-1, 0, 0), open_angle=93 * D2R, sequence='early')
     N['gear_door_main_R_outer'] = dict(o=(10.82, 2.8565, wing_skin(10.82, 2.8565, -1) + .006), ax=(1, 0, 0), open_angle=134 * D2R, sequence='leg')
     # left side
