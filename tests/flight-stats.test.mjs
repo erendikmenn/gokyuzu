@@ -37,6 +37,21 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
   check('takeoff / ffc: no flight fields (fields() of other types are empty)', Object.keys(S.fields('takeoff')).length === 0);
 }
 
+// 2b. a flight that never leaves the ground: how long, and whether the throttle was found; the camera used longest
+{
+  const S = createFlightStats(), step = (secs, fv, cam) => { for (let t = 0; t < secs; t += DT) S.step(DT, fv, 'exterior', false, cam); };
+  S.start({ fuel: 'real' });
+  step(20, ground({ throttle: 0 }), 'chase'); step(12, ground({ throttle: 0.6 }), 'orbit');
+  const e = S.fields('end');
+  check('end: never took off → gt 32 s, thr 50 %; cam chase', e.gt === 32 && e.thr === 50 && e.cam === 'chase', JSON.stringify(e));
+  check('gt / thr / cam only on end', !('gt' in S.fields('land')) && !('cam' in S.fields('crash')));
+  S.takeoff(); step(60, air(), 'orbit');
+  const f = S.fields('end');
+  check('after a take-off: no gt / thr; cam orbit', !('gt' in f) && !('thr' in f) && f.cam === 'orbit', JSON.stringify(f));
+  const A = createFlightStats(); A.start({ fuel: 'real' }); fly(A, 5, air()); fly(A, 5, ground());
+  check('an airborne start is no flight that never took off', !('gt' in A.fields('end')));
+}
+
 // 3. crash context: phase ~2 s before the impact, stall warning, max g of the last 15 s, fuel out
 {
   const S = createFlightStats();
