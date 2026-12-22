@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { parseHeightFile, decodeTile, heightFileOf } from '../../src/world-sf/terrain-heights.js';
+import { WB, parseHeightFile, decodeTile, heightFileOf } from '../../src/world-sf/terrain-heights.js';
 import { sampleNode } from '../../src/world-sf/terrain-sampler.js';
 
 const TYPES = { f32: Float32Array, u32: Uint32Array, u16: Uint16Array, u8: Uint8Array, i16: Int16Array };
@@ -22,6 +22,20 @@ export const FIT = { dip: 0.03, edge: 2.5 };
 
 /** Finest terrain surface of a map: (x, z) -> height, read from the published height files. */
 export function terrainSurface(dir) {
+  const at = tileReader(dir);
+  return (x, z) => sampleNode(at(x, z), x, z);
+}
+
+/** (x, z) -> is it water on the finest tiles (nearest sample)? */
+export function waterMask(dir) {
+  const at = tileReader(dir);
+  return (x, z) => {
+    const n = at(x, z), d = n.size / 64, k = (Math.round((z - n.z0) / d) + 1) * 67 + Math.round((x - n.x0) / d) + 1;
+    return (n.wbits[k >> 3] >> (7 - (k & 7)) & 1) === 1;
+  };
+}
+
+function tileReader(dir) {
   const idx = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
   const have = new Set(idx.nodes.map((n) => `${n[0]}/${n[1]}/${n[2]}`));
   const nodes = new Map(), files = new Map();
@@ -33,7 +47,7 @@ export function terrainSurface(dir) {
       files.set(f.path, { u, tiles: parseHeightFile(u.buffer) });
     }
     const F = files.get(f.path), rec = decodeTile(F.u, F.tiles.get(f.key)), dv = new DataView(rec), size = idx.rootSize / 2 ** L;
-    return { L, size, x0: idx.rootMinX + i * size, z0: idx.rootMinZ + j * size, hBase: dv.getFloat32(0, true), hScale: dv.getFloat32(4, true), heights: new Uint16Array(rec, 8, 67 * 67) };
+    return { L, size, x0: idx.rootMinX + i * size, z0: idx.rootMinZ + j * size, hBase: dv.getFloat32(0, true), hScale: dv.getFloat32(4, true), heights: new Uint16Array(rec, 8, 67 * 67), wbits: new Uint8Array(rec, 8 + 67 * 67 * 2, WB) };
   };
   return (x, z) => {
     let L = 10, i = 0, j = 0;
@@ -45,7 +59,7 @@ export function terrainSurface(dir) {
     const k = `${L}/${i}/${j}`;
     let n = nodes.get(k);
     if (!n) nodes.set(k, n = load(L, i, j));
-    return sampleNode(n, x, z);
+    return n;
   };
 }
 
