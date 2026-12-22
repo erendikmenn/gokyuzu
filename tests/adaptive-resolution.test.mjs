@@ -42,4 +42,17 @@ export { fly };
 { const r = fly({ cls: 'desktop', max: 1.5, fixed: 4, perPx: 9.4 }); assert.ok(r.pr < 1.4 && r.fps > 50, JSON.stringify([r.pr, r.fps])); }
 // not limited by its pixels: the drops are undone, once and for good
 { const r = fly({ cls: 'phone', fixed: 48, perPx: 2 }); assert.equal(r.debug.dropsOff, true); assert.equal(r.pr, 1); }
+// a rise that fails backs off: few changes, a steady rate for nearly the whole flight (before: about 30 changes in 5 min)
+for (const [name, o, full] of [['integrated 45 → 60 fps', { fixed: 6.2, perPx: 16 }, 60], ['integrated 25 → 49 fps', { fixed: 9, perPx: 31 }, 30],
+  ['phone 24 → 45 fps', { cls: 'phone', fixed: 10, perPx: 31 }, 30], ['desktop at 1.5', { cls: 'desktop', max: 1.5, fixed: 4, perPx: 9.4 }, 60]]) {
+  for (const quantised of [true, false]) {
+    const r = fly({ ...o, quantised }), late = r.bySec.filter((x) => x.t > 60), dips = late.filter((x) => x.fps < full * 0.8).length;
+    assert.ok(r.changes <= 14, `${name}: ${r.changes} resolution changes in 5 min`);
+    assert.ok(dips <= late.length * 0.04, `${name}: ${dips} of ${late.length} s below 80 % of ${full} fps`);
+  }
+}
+// 60 fails even at the floor: the page settles on 30 and gets its pixels back
+{ const r = fly({ fixed: 9, perPx: 31 }); assert.ok(r.pr > 0.68 && r.fps > 29, JSON.stringify([r.pr, r.fps])); }
+// a heavy place passed: full resolution returns
+{ const r = fly({ cls: 'desktop', max: 1.5, fixed: 4, perPx: 6, scale: (t) => (t > 30 && t < 60 ? 2 : 1) }); assert.equal(+r.bySec.at(-1).pr.toFixed(2), 1.5); }
 console.log('PASS adaptive resolution');

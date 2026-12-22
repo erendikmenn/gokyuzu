@@ -1428,7 +1428,7 @@ function frame(ts) {
         // estimate is not used: a GPU-bound device delivers every frame late and would look like a 30 Hz display)
         const cap = pacer.cap(ts);
         if (state.flight) {   // (the first 6 s of a flight stream and compile: not judged)
-          resolution.step({ fps, span: fpsAcc, cpuMs: fpsCpu / fpsFrames, target: cap > 0 ? Math.min(cap, 60) : 60, hitch: fpsHitch || !state.readyAt || performance.now() - state.readyAt < 6000 });
+          resolution.step({ fps, span: fpsAcc, cpuMs: fpsCpu / fpsFrames, target: cap > 0 ? Math.min(cap, 60) : 60, hitch: fpsHitch || !state.readyAt || performance.now() - state.readyAt < 6000, locked: pacer.stats.locked30 });
           state.pixelRatio = resolution.pixelRatio; state.resolution = resolution.debug;   // test hooks
         }
         fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsHitch = false;

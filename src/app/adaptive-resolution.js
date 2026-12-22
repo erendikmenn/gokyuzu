@@ -7,26 +7,35 @@
 // after DROP_JUDGE_S at the floor, frames still slower than DROP_GAIN × that fps mean the device is not limited by its pixels
 // (30 % of the Intel iGPU sessions on low sat at 0.6 at 45 fps, full resolution gives 60): back to full resolution and no
 // further drops in this page.
-export const DROP_JUDGE_S = 20, DROP_GAIN = 1.15;
+// A rise that costs frames within RISE_FAIL_S is taken back and the next one waits three times as long: before,
+// a GPU-bound page went up and down about 30 times in 5 minutes, with a dip in the frame rate each time. While the pacer
+// holds a steady 30 because 60 failed, the pixels that would win 60 back are not spent; if 60 failed even at
+// the floor, 30 is what this page is judged against for NO60_S (no more pixels given up for a rate it cannot reach).
+export const DROP_JUDGE_S = 20, DROP_GAIN = 1.15, RISE_HOLD_S = 20, RISE_HOLD_MAX_S = 600, RISE_FAIL_S = 10, NO60_S = 300;
 
 /**
  * limits: () → { min, max } pixel ratios (they change with the preset); apply(pr): set it on the renderer.
- * step({ fps, span, cpuMs, target, hitch }) once per judged window (hitch: also the start-up seconds).
+ * step({ fps, span, cpuMs, target, hitch, locked }) once per judged window (hitch: also the start-up seconds; locked: the
+ * pacer's 60 → 30 fallback is on).
  */
 export function createAdaptiveResolution({ limits, apply }) {
   let pr = limits().max;
   let smoothFor = 0, sinceDrop = 99, fpsBeforeDrop = 0, floorSecs = 0, floorFrames = 0, dropsOff = false;
+  let sinceRise = 99, riseTarget = 0, prBeforeRise = 0, hold = RISE_HOLD_S, wasLocked = false, no60 = 0;
   const set = (v) => { pr = v; apply(v); };
   return {
     get pixelRatio() { return pr; },
-    get debug() { return { fpsBeforeDrop, floorSecs, dropsOff }; },
+    get debug() { return { fpsBeforeDrop, floorSecs, dropsOff, hold, no60 }; },
     /** The preset changed: keep the ratio inside the new limits. */
     relimit() { const { min, max } = limits(); set(Math.min(Math.max(pr, min), max)); },
-    step({ fps, span, cpuMs, target, hitch = false }) {
+    step({ fps, span, cpuMs, target, hitch = false, locked = false }) {
       const { min, max } = limits();
       if (max === min) return;
+      if (locked && !wasLocked && pr <= min + 1e-6) no60 = NO60_S;
+      wasLocked = locked;
       if (hitch || !(target > 0)) { smoothFor = 0; return; }
-      sinceDrop += span;
+      sinceDrop += span; sinceRise += span;
+      if (no60 > 0) { no60 -= span; target = Math.min(target, 30); }
       const budget = 1000 / target;
       if (fpsBeforeDrop && !dropsOff && pr <= min + 1e-6) {
         floorSecs += span; floorFrames += fps * span;
@@ -35,13 +44,17 @@ export function createAdaptiveResolution({ limits, apply }) {
           fpsBeforeDrop = 0;   // it helped: keep adapting as before
         }
       } else { floorSecs = 0; floorFrames = 0; }
-      if (!dropsOff && fps < target * 0.83 && cpuMs < budget * 0.5 && pr > min) {
+      if (sinceRise < RISE_FAIL_S && target === riseTarget && fps < target * 0.94 && cpuMs < budget * 0.5) {
+        hold = Math.min(hold * 3, RISE_HOLD_MAX_S);
+        smoothFor = 0; sinceDrop = 0; sinceRise = 99;
+        set(Math.max(min, prBeforeRise));
+      } else if (!dropsOff && fps < target * 0.83 && cpuMs < budget * 0.5 && pr > min) {
         if (pr >= max - 1e-6 && !fpsBeforeDrop) fpsBeforeDrop = fps;
         set(Math.max(min, pr - 0.15));
-        smoothFor = 0; sinceDrop = 0;
+        smoothFor = 0; sinceDrop = 0; sinceRise = 99;
       } else if (fps > target * 0.975 && pr < max) {
         smoothFor += span;
-        if (smoothFor > 8 && sinceDrop > 20) { set(Math.min(max, pr + 0.1)); smoothFor = 0; }
+        if (smoothFor > 8 && sinceDrop > hold && (!locked || no60 > 0)) { prBeforeRise = pr; set(Math.min(max, pr + 0.1)); smoothFor = 0; sinceRise = 0; riseTarget = target; }
       } else smoothFor = 0;
     },
   };
