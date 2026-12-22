@@ -67,11 +67,21 @@ go({ wheelSpeed: 70 }, 2); assert.equal(node('chute').visible, false, 'not witho
 go(air, 6);
 go({ wheelSpeed: 75 }, 2); assert.equal(node('chute').visible, true);
 assert.ok(node('chute').scale.x > .9);
+for (const v of [55, 35, 15]) go({ wheelSpeed: v });
 go({ wheelSpeed: 10 }, .3); assert.equal(node('chute').visible, true, 'let go, it stays behind');
 assert.ok(node('chute').position.z > 11);
 go({ wheelSpeed: 10 }, 6); assert.equal(node('chute').visible, false);
 go(air, 6);
 go({ wheelSpeed: 75, engines: [{ throttle: 1 }, { throttle: 1 }] }, 2); assert.equal(node('chute').visible, false, 'not on a touch and go');
+// a bounce does not lose it; let go at once it lies behind; a flight begun again starts without it
+const shut = node('chute_door').quaternion.clone(), out = () => node('chute').visible, open = () => node('chute_door').quaternion.angleTo(shut) > .5;
+go(air, 6); go({ wheelSpeed: 75 }, 1); go({ ...air, wheelSpeed: 74 }, .3); go({ wheelSpeed: 73 }, 1);
+assert.ok(out() && node('chute').scale.x > .9, 'still there after a bounce');
+go({ ...air, wheelSpeed: 74 }, 1.5); assert.ok(node('chute').position.z > 30, 'flying again: let go');
+go({ ...air, wheelSpeed: 74 }, 5); assert.ok(!out() && !open(), 'the door is shut on the next flight');
+go({ wheelSpeed: 75 }, .1); go({ wheelSpeed: 75, engines: [{ throttle: 1 }, { throttle: 1 }] }, 1);
+assert.ok(node('chute').position.toArray().every(Number.isFinite), 'let go before it was out');
+for (const v of [{ wheelSpeed: 0 }, { ...air, wheelSpeed: 150 }]) { go(air, 6); go({ wheelSpeed: 75 }, 2); assert.ok(out() && open()); go(v); assert.ok(!out() && !open(), 'a new start: packed'); }
 // (one light, whatever is on: the number of lights must not change)
 let spots = 0; rig.object.traverse((o) => { if (o.isLight) spots++; });
 assert.equal(spots, 1);

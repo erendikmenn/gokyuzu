@@ -23,12 +23,13 @@ export const model = {
 
 const D2R = Math.PI / 180;
 // travel, degrees (T.O. 1F-4E-1): ailerons 1 up / 30 down with the spoilers 45 up on the other wing; stabilator 21 leading
-// edge down / 7 up; rudder 30; flaps 30, one position
+// edge down / 7 up; rudder 30; flaps 30, one position; the nozzle feathers' 5: estimate
 const MAX = { aileronUp: 1, aileronDown: 30, spoiler: 45, stabUp: 21, stabDown: 7, rudder: 30, flap: 30, petal: 5 };
 const SLATS = { out: 4.6, in: 3.6, time: 1.5 };                // degrees of AoA (11.5 and 10.5 units); seconds: estimate
 const PETALS = 24, THRUST_AXIS = (5.25 + .565) * D2R;          // nozzles point down against the fuselage, which sits nose up
 // The drag chute is a picture only, the flight model has none: out after the nose wheel is down with the levers back, below
-// its 200 kt; dropped at taxi speed or when the levers go forward again
+// its 200 kt; dropped at taxi speed, when the levers go forward again or after a second in the air. m/s and seconds: only the
+// 200 kt are published, the others are estimates
 const CHUTE = { fastest: 103, slowest: 14, open: 1.6 };
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -195,7 +196,7 @@ export function createRig(scene) {
   for (const n of ['nozzle_1', 'nozzle_2']) nodes[n]?.quaternion.setFromAxisAngle(X, THRUST_AXIS);
   const flames = exhaust((n) => nodes[n], { radius: .46, throat: .37, depth: .55 });
 
-  const st = { t: 0, view: 'exterior', slat: 0, slatOut: false, flown: 0, chute: 0, chuteAge: 0, dropped: 0, petal: [0, 0] };
+  const st = { t: 0, view: 'exterior', slat: 0, slatOut: false, speed: 0, flown: 0, air: 0, chute: 0, chuteAge: 0, dropped: 0, behind: 0, petal: [0, 0] };
   const inverse = new THREE.Matrix4();
 
   function gearPose(g, air, v) {
@@ -226,8 +227,9 @@ export function createRig(scene) {
     });
     // the two halves of each retraction jack point at each other
     for (const a of jacks) a.node.quaternion.copy(a.rest);
-    scene.updateMatrixWorld(true);
+    for (const a of jacks) a.to.updateWorldMatrix(true, false);
     const aim = jacks.map((a) => {
+      a.node.updateWorldMatrix(true, false);
       const t = p.setFromMatrixPosition(a.to.matrixWorld).applyMatrix4(inverse.copy(a.node.matrixWorld).invert());
       return Math.atan2(t.y, -t.z) - a.data.aim_rest;
     });
@@ -237,11 +239,14 @@ export function createRig(scene) {
   function chutePose(dt, v, speed, ground) {
     if (!chute) return;
     const lever = v.engines?.[0]?.throttle ?? 0;
+    if (Math.abs(speed - st.speed) > 25) st.chute = st.flown = 0;       // no aircraft does that: the flight has begun again
+    st.speed = speed;
+    st.air = ground ? 0 : st.air + dt;
     st.flown = !ground ? Math.min(st.flown + dt, 10) : speed < CHUTE.slowest ? 0 : st.flown;
-    if (!ground) { st.chute = 0; st.dropped = 0; }
-    else if (!st.chute && st.flown > 4 && speed > CHUTE.slowest + 8 && speed < CHUTE.fastest && lever < .3 && (v.gearCompression?.[0] ?? 0) > .05) {
-      st.chute = 1; st.chuteAge = 0; st.dropped = 0; st.flown = 0;
-    } else if (st.chute === 1 && (speed < CHUTE.slowest || lever > .7)) { st.chute = 2; st.dropped = 0; }
+    if (!ground && st.flown > 4) st.chute = 0;
+    else if (ground && !st.chute && st.flown > 4 && speed > CHUTE.slowest + 8 && speed < CHUTE.fastest && lever < .3 && (v.gearCompression?.[0] ?? 0) > .05) {
+      st.chute = 1; st.chuteAge = st.dropped = st.behind = st.flown = 0;
+    } else if (st.chute === 1 && (speed < CHUTE.slowest || lever > .7 || st.air > 1)) st.chute = 2;
     st.chuteAge += dt;
     turn(chuteDoor, st.chute ? chuteDoor.data.open_angle * smooth(0, .35, st.chuteAge) : 0);
     const out = st.chute ? smooth(.2, .8, st.chuteAge) : 0, full = smooth(.6, CHUTE.open, st.chuteAge);
@@ -255,7 +260,7 @@ export function createRig(scene) {
     const sag = .10 * smooth(45, 14, speed);
     chute.node.quaternion.copy(chute.rest)
       .premultiply(q.setFromAxisAngle(X, .02 * Math.sin(t * 2.3) + sag)).premultiply(q.setFromAxisAngle(Y, .035 * Math.sin(t * 1.7 + 1)));
-    st.behind = st.chute === 2 ? st.behind + speed * dt : 0;
+    if (st.chute === 2) st.behind += speed * dt;
     chute.node.position.copy(chute.at).add(p.set(0, -(chute.at.y - contacts[0].position.y - .5) * fall, st.behind));
   }
 
@@ -348,7 +353,7 @@ export function createRig(scene) {
   }
 
   const rig = {
-    object, eye, contacts, screens: {}, bounds, nodes, stowed: [stowed], hook, update, attachCockpit, shadowProxies, cockpitReady: false,
+    object, eye, contacts, screens: {}, bounds, nodes, stowed: [stowed], update, attachCockpit, shadowProxies, cockpitReady: false,
     setView(view) { st.view = view; applyView(); },
   };
   update(0, { gear: 1, engines: [{}, {}], lights: {} });
