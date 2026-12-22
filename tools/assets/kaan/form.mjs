@@ -138,7 +138,7 @@ function hull(a, lod) {
       }
     }
     face(leading, '#758297', -1);
-    face(patch, '#546074', 1);
+    face(patch, '#546074', -1);
     const bridge = [pale[1], [side * 2.4, .03, -2.72], [side * 2.012, -.696, -2.93], pale[2]];
     a.quad(part, mat, lod ? '#586679' : '#fff', bridge, {
       uv: bridge.map(([, y, z]) => bodyUV(z, 1 + .53 * y, side, true)), reverse: side < 0,
