@@ -159,7 +159,9 @@ class Field:
         self.el = self.mine(osm.load(SHARED_FILE.get(icao, icao.lower())))
         self.rng = random.Random(sum(map(ord, icao)) * 104729)
         self.warnings, self.linked, self.lots = [], 0, []
-        self.streets = Polygon()
+        self.streets = self.city = Polygon()
+        if icao in CITY_STAYS:
+            self.city = city_blocks(LineString([(e['x'], e['z']) for a in B.RUNWAYS['airports'] if a['icao'] == icao for r in a['runways'] for e in r['ends']]).buffer(1100))
         self.more_lots, self.more_roads = [], []                  # what the invented side adds to the mapped car parks and roads
 
     def mine(self, elements):
@@ -259,7 +261,9 @@ class Field:
                 w = min(max(published[ref], 9.0), 30.0 if wide >= 44 else 23.0)
             elif t.get('width', '').replace('.', '', 1).isdigit():
                 w = min(max(float(t['width']), 9.0), 30.0)
-            rows.append((ln, w, ref if len(ref) <= 4 else ''))
+            for piece in lines_of(ln.difference(self.city.buffer(w / 2 + 2))) if not self.city.is_empty else [ln]:      # (an old way with a house on it ends there)
+                if piece.length > 4:
+                    rows.append((piece, w, ref if len(ref) <= 4 else ''))
         return rows
 
     def prune(self, lines, runways, keep, reach, humps):
@@ -728,11 +732,14 @@ class Field:
                 (76, 16, 12, 'barracks', 'koğuş'), (70, 28, 10, 'warehouse_mil', 'depo'), (50, 20, 8, 'office_mil', 'hizmet binası')]
         rows = rows[:4] if light else rows[:self.rng.choice((5, 6, 7))]
         self.rng.shuffle(rows)                                     # (no two bases alike)
+        group = [s[0] for s in plan['halls'][:2]]                   # (they stand together, near the hangars)
+        close = lambda want: (lambda c, n: None if (v := away(want)(c, n)) is None else v - (1.2 * float(np.linalg.norm(c - np.mean(group, axis=0))) if group else 0))
         for w, d, h, kind, name in rows:
-            spot = ground.beside(line.buffer(80 if kind in ('ops', 'fire_mil') else 150, join_style='mitre'), w, d, 4, away(110), step=20)
+            spot = ground.beside(line.buffer(80 if kind in ('ops', 'fire_mil') else 150, join_style='mitre'), w, d, 4, close(110), step=20)
             if spot:
+                group.append(spot[0])
                 self.put(ap, ground, spot, float(w), float(d), float(h), kind, name, rect=True)
-        spot = ground.beside(line.buffer(190, join_style='mitre'), 60, 32, 4, away(230), step=20)
+        spot = ground.beside(line.buffer(190, join_style='mitre'), 60, 32, 4, close(230), step=20)
         if spot:
             c, u, n = spot
             for k in (-1, 0, 1):
@@ -749,7 +756,7 @@ class Field:
             return
         from shapely import affinity
         mine = [affinity.translate(p, *ap.origin) for p in mine]
-        shut = unary_union([ap.paved.buffer(9), solid.buffer(3), self.foreign.buffer(12)] + [rf.rect(-300, rf.L + 300, -rf.w / 2 - 60, rf.w / 2 + 60) for rf in ap.rf])
+        shut = unary_union([ap.paved.buffer(9), solid.buffer(3), self.foreign.buffer(12), self.city.buffer(4)] + [rf.rect(-300, rf.L + 300, -rf.w / 2 - 60, rf.w / 2 + 60) for rf in ap.rf])
         ring = LineString(line.buffer(130, join_style='mitre').exterior.coords).intersection(unary_union(mine).convex_hull.buffer(40))
         runs = [r for r in lines_of(ring.difference(shut)) if r.length > 40]
         if not runs:
@@ -968,7 +975,10 @@ class Field:
         ways = unary_union([ln for ln, t, i in osm.lines(self.el, lambda t: 'highway' in t and t['highway'] not in ('footway', 'path', 'steps', 'cycleway'))] or [LineString()])
         front = [unary_union([t] + [g for g in self.lots if g.distance(t) < 260]).convex_hull.buffer(6) for t in terminals]
         gaps = unary_union([self.solids(ap).buffer(2), ways.intersection(ring.buffer(30)).buffer(6), self.foreign.buffer(24), ap.paved.buffer(18)]
-                           + front + [g.buffer(3) for g in self.lots + self.more_roads])
+                           + front + [g.buffer(3) for g in self.lots + self.more_roads] + [self.city.buffer(2)])
+        if self.lots and self.kind and self.more_lots:
+            side = [p for p in polys_of(self.solids(ap)) if p.distance(self.more_lots[0]) < 230]
+            ring = unary_union([ring, unary_union(side + self.more_lots).convex_hull.buffer(22)]).buffer(15).buffer(-15)
         rows = []
         for p in polys_of(ring.simplify(3)):
             if p.area > 40000:
@@ -1162,8 +1172,7 @@ class Field:
         for ln, t, i in osm.lines(self.el, lambda t: 'highway' in t or 'railway' in t):
             if inside.intersects(ln) and (civil is None or civil.intersects(ln) or t.get('highway') not in ('service', None)):
                 obstacles.append(ln.buffer(7))
-        if self.icao in CITY_STAYS:
-            obstacles += [p.buffer(6) for p in polys_of(city_blocks(inside))]
+        obstacles += [p.buffer(6) for p in polys_of(self.city)]
         ground = Ground(inside, obstacles)
         light = self.use == 'ortak' or self.facts['runways'][0]['length'] < 2000
         plan = None
