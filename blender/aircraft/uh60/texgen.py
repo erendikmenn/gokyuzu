@@ -26,6 +26,8 @@ import brand  # noqa: E402
 import outlines as OL  # noqa: E402
 
 CACHE, OUT = sys.argv[1], sys.argv[2]
+LIVERY = sys.argv[sys.argv.index('--livery') + 1] if '--livery' in sys.argv else ''
+LIV = brand.display_livery('uh60', LIVERY) if LIVERY else None      # only the base colour of a display livery (liveries/<name>.py)
 os.makedirs(OUT, exist_ok=True)
 T0 = time.time()
 
@@ -453,7 +455,9 @@ def fuse_side_layout(S, side):
         S.rect_seam(-3.55, 1.05, -4.25, 1.45, r=0.03)
         S.rect_rivets(-3.55, 1.05, -4.25, 1.45)
     # --- service title along the tail boom (UH-60M; local opt-in only, MARKINGS)
-    if MARKINGS['service_title']:
+    if LIV:
+        LIV.marks(S, side, sys.modules[__name__])
+    elif MARKINGS['service_title']:
         S.text(-3.95, 1.50, MARKINGS['service_title'], 0.14, F_NARROW, BLACK)
     # tail cone: NO STEP / handhold / static port
     S.text(-7.0, 1.72, 'NO STEP', 0.03, F_STENCIL, STENCIL)
@@ -507,10 +511,11 @@ def fuse_side_layout(S, side):
     S.rivets([(te(z) + 0.10, z) for z in (1.50, 1.90, 2.30, 2.62, 3.00, 3.30)])
     for z in (1.55, 2.26, 2.48, 2.72, 2.98, 3.22, 3.42):   # pylon ribs
         S.rivets([(le(z) - 0.33, z), (te(z) + 0.10, z)], pitch=0.045)
-    S.text(-9.03, 2.06, SERIAL.split('-')[1], 0.19, F_NARROW, LOWVIS, rot=0)
-    S.text(-9.30, 2.60, SERIAL, 0.045, F_NARROW, LOWVIS)
-    S.text(-9.00, 1.68, 'DANGER', 0.06, F_STENCIL, LOWVIS)
-    S.text(-9.00, 1.58, 'KEEP CLEAR OF ROTOR', 0.030, F_STENCIL, LOWVIS)
+    if not LIV:
+        S.text(-9.03, 2.06, SERIAL.split('-')[1], 0.19, F_NARROW, LOWVIS, rot=0)
+        S.text(-9.30, 2.60, SERIAL, 0.045, F_NARROW, LOWVIS)
+        S.text(-9.00, 1.68, 'DANGER', 0.06, F_STENCIL, LOWVIS)
+        S.text(-9.00, 1.58, 'KEEP CLEAR OF ROTOR', 0.030, F_STENCIL, LOWVIS)
     # tie-down / jack symbols
     for (yc, zc) in ((2.1, 0.55), (-1.6, 0.52), (-6.0, 0.78)):
         S.poly([(yc - 0.04, zc - 0.03), (yc + 0.04, zc - 0.03), (yc, zc + 0.04)], (24, 24, 22, 200))
@@ -716,6 +721,19 @@ WALK = rgb(44, 46, 44)
 RELIEF = 2.0                       # normal strength of the height field (heights in texels)
 
 
+def write_livery(base):
+    """hull_base_<livery>.jpg, parts_base_<livery>.jpg (when the parts atlas is baked) next to the standard maps."""
+    im = Image.fromarray((np.clip(base[::-1], 0, 1) * 255 + 0.5).astype(np.uint8))
+    im.save(os.path.join(OUT, f'hull_base_{LIVERY}.jpg'), quality=92)
+    parts = os.path.join(OUT, 'parts_base.jpg')
+    if os.path.exists(parts):
+        a = np.asarray(Image.open(parts).convert('RGB'), np.float32) / 255
+        a = LIV.recolour_parts(a, DRAB_SRGB)
+        Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, f'parts_base_{LIVERY}.jpg'), quality=92)
+    brand.write_livery_index(os.path.join(OUT, 'liveries.json'), 'uh60', LIVERY, {**LIV.META, 'url': f'uh60_livery_{LIVERY}.glb'})
+    log('livery saved')
+
+
 def main():
     pos = np.load(os.path.join(CACHE, 'pos.npy'))
     nrm = np.load(os.path.join(CACHE, 'nrm.npy'))
@@ -742,7 +760,7 @@ def main():
         s.finish()
     log('sheets drawn')
     # debug previews of the sheets
-    for k, s in sheets.items():
+    for k, s in sheets.items() if not LIV else ():
         im = (np.clip(s.P * (1 - s.Rv * 0.6) * (1 + s.Tn), 0, 1) * 220).astype(np.uint8)
         Image.fromarray(im).resize((s.W // 3, s.H // 3)).save(os.path.join(OUT, f'dbg_sheet_{k}.png'))
 
@@ -787,18 +805,24 @@ def main():
     n_fine = noise_at(noise_grid((0.035, 0.035, 0.035), 13), P)
 
     # ---- paint: base tone, tone of each skin panel, soft mottling
-    col = np.tile(DRAB, (n, 1)).astype(np.float32)
+    if LIV:
+        col = srgb_to_lin(LIV.paint(P)).astype(np.float32)
+        k_grey, k_light = LIV.FADED_K
+        faded = (col + (col.mean(1, keepdims=True) - col) * k_grey) * k_light
+    else:
+        col = np.tile(DRAB, (n, 1)).astype(np.float32)
+        faded = FADED
     # erosion coat on the leading edges of the pylon and the stabilator
     y_le = -7.97 - (z - 1.60) * 0.994
     ero = (z > 1.80) * (y < -7.6) * smoothstep(-0.430, -0.422, y - y_le) * smoothstep(1.86, 1.868, z)
     ero = np.maximum(ero, (np.abs(z - 1.47) < 0.14) * (np.abs(x) > 0.34) * (y < -8.6) * smoothstep(-0.125, -0.118, y + 8.80 + 0.09 * np.abs(x) / 2.19))
-    ero = ero.astype(np.float32)
+    ero = ero.astype(np.float32) * (0 if LIV else 1)        # (a livery paints its own leading edges)
     lum = 1.0 + 1.25 * layers['tone'] + 0.026 * n_big + 0.022 * n_mid + 0.014 * n_fine
     col *= lum[:, None]
     col *= 1.0 + 0.018 * np.stack([n_big, 0.2 * n_big, -1.2 * n_big], 1)                     # some panels warmer, some greyer
     # sun-faded upper surfaces: lighter, greyer
     fade = np.clip(up * (0.62 + 0.14 * n_mid) + 0.05 * smoothstep(0.2, 0.9, side) * n_big, 0, 1)
-    col += (FADED * lum[:, None] - col) * (0.75 * fade)[:, None]
+    col += (faded * lum[:, None] - col) * (0.75 * fade)[:, None]
     col += (EROSION * (1 + 0.05 * n_mid + 0.03 * n_fine)[:, None] - col) * ero[:, None]
     walk = np.clip(layers['walk'], 0, 1) * smoothstep(0.6, 0.8, N[:, 2])
     col += (WALK * (1 + 0.10 * n_mid + 0.10 * n_fine)[:, None] - col) * (0.85 * walk)[:, None]
@@ -905,6 +929,13 @@ def main():
     # ambient occlusion: a hint in the paint (dirt settles where it is dark), the rest in the ORM's R channel
     col *= (0.80 + 0.20 * A)[:, None]
     log('colour done')
+
+    if LIV:                                            # the other maps are those of the standard paint
+        base_img = np.zeros((H, W, 3), np.float32)
+        base_img[idx] = lin_to_srgb(col)
+        ri, ci = ndimage.distance_transform_edt(~cover, return_distances=False, return_indices=True)
+        write_livery(base_img[ri, ci])
+        return
 
     # ---- roughness / metal
     rough = (0.70 + 0.035 * n_big + 0.035 * n_mid + 0.5 * np.clip(layers['tone'], -0.15, 0.1) + 0.08 * grime + 0.10 * aft

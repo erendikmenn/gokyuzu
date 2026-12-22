@@ -14,6 +14,9 @@ export const model = {
   lodUrl: repo('assets/aircraft/uh60/uh60_lod.glb'),
   // detailed cockpit + cabin (CONTRACTS-SF.md §6.2.1), streamed after the exterior; same frame, root node 'interior'
   cockpitUrl: repo('assets/aircraft/uh60/uh60_cockpit.glb'),
+  // display liveries (src/aircraft/livery.js): the index the asset build writes (blender/aircraft/uh60/texgen.py --livery <id>);
+  // absent: the standard paint only
+  liveriesUrl: repo('assets/aircraft/uh60/liveries.json'),
   displays: {
     // four 8x6 in MFDs mounted landscape in two pairs; the portrait avionics pages are pillar-boxed in the glass
     screen_mfd_1: 'uh60.mfd.pfd', // pilot (right seat) outboard: flight page
@@ -176,10 +179,10 @@ function searchBeam() {
   map.flipY = false; map.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false }));
   m.name = 'search_beam'; m.renderOrder = 19; m.visible = false;
+  m.userData.ownGeometry = true;                                  // (freed with the stand-in: disposeStandIn, src/app/main.js)
   const eye = new THREE.Vector3();
   m.onBeforeRender = (_r, _s, camera) => {
     m.parent.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld));
-  m.userData.ownGeometry = true;                                  // (freed with the stand-in: disposeStandIn, src/app/main.js)
     m.rotation.z = Math.atan2(eye.y, eye.x) + Math.PI / 2;
     m.updateMatrix(); m.matrixWorld.multiplyMatrices(m.parent.matrixWorld, m.matrix);
   };
