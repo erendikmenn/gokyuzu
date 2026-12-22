@@ -16,6 +16,10 @@ const AIM_DIST: f64 = 300.0;
 const NM: f64 = 1852.0;
 const NAV_KHDG_FIGHTER: f64 = 3.5;
 const DECRAB_H: f64 = 5.0;   // m AGL: the airliner autoland decrab starts (flare)
+const MAX_PATH: f64 = 0.3;           // sine of the steepest descent flown (17.5°; the autopilot disconnects at 25° nose down)
+const SPD_TOL: f64 = 3.0;            // m/s above the target speed: a descent keeps its rate …
+const SPD_BAND: f64 = 5.0;           // … and over the next 5 m/s goes over to the rate that holds the speed
+const SPD_TAU: f64 = 12.0;           // s, correction of the gust-free airspeed by the measured one
 
 /// Glide-slope deviation in dots (+ = above the path) of a point `h` m above the threshold elevation and `along` m
 /// before the aim point, on a glide path of `gs_deg` degrees (3° when not finite): 1 dot = 0.35° × gp / 3, the ILS
@@ -140,6 +144,8 @@ pub struct ApState {
     pub nav_speed: f64, pub nav_mach: f64, pub nav_auto: bool, pub speed_selected: bool, pub speed_request: Option<f64>,
     pub lift_t: f64, pub lift_speed: f64,
     pub departure_flaps: f64, pub drag: f64, pub manual_drag: bool, pub cfg_t: f64,
+    /// gust-free airspeed (TAS, IAS and its trend; ap_track_speed)
+    pub tas: f64, pub v: f64, pub v_rate: f64,
 }
 
 /// spec.autopilot numbers.
@@ -194,7 +200,7 @@ impl FixedWing {
         let s = &mut self.ap;
         s.route_app = false; s.inhibit_search = false; s.nav_seq = -1.0; s.nav_ver = -1.0; s.nav_id = None; s.nav_alt = f64::NAN;
         s.nav_speed = f64::NAN; s.nav_mach = 0.0; s.nav_auto = false; s.speed_selected = false; s.speed_request = None; s.cfg_t = 0.0;
-        s.lift_t = 0.0; s.drag = 0.0; s.manual_drag = self.sys.speedbrake_cmd;
+        s.lift_t = 0.0; s.manual_drag = self.sys.speedbrake_cmd;
         s.departure_flaps = if !self.fighter && self.liftoff.is_some() && self.air_time < 120.0 { self.sys.flap_index } else { 0.0 };
     }
 
@@ -238,6 +244,31 @@ impl FixedWing {
         self.ap.inhibit_search = self.s.airliner;
     }
 
+    /// idleSink(): rate of descent (m/s) that the drag sustains at a constant airspeed with idle thrust.
+    fn ap_idle_sink(&self) -> f64 {
+        (self.ad.qbar * self.s.wing_area * self.cd.cd * self.ad.v) / (self.mass * G0)
+    }
+
+    /// trackSpeed(): airspeed without the gusts (force balance along the path, corrected slowly by the measurement).
+    fn ap_track_speed(&mut self, h: f64) {
+        let ad = self.ad;
+        let v = m::max2(ad.v, 30.0);
+        let acc = (self.pp.st.thrust - ad.qbar * self.s.wing_area * self.cd.cd) / self.mass - (G0 * ad.vs) / v;
+        let st = &mut self.ap;
+        st.tas += acc * h + (ad.v - st.tas) * m::min2(1.0, h / SPD_TAU);
+        let ias = st.tas * (ad.ias / v);
+        st.v_rate += ((ias - st.v) / m::max2(h, 1e-4) - st.v_rate) * m::min2(1.0, h / 1.0);
+        st.v = ias;
+    }
+
+    /// descentRate(): the wanted rate without the part the drag cannot absorb when too fast; never zero.
+    fn ap_descent_rate(&self, want: f64, excess: f64) -> f64 {
+        if excess <= SPD_TOL { return want; }
+        let over = excess - SPD_TOL;
+        let keep = self.ap_idle_sink() * (1.0 - 0.5 * clamp((over - SPD_BAND) / 15.0, 0.0, 1.0));
+        if keep >= want { want } else { want + (keep - want) * clamp(over / SPD_BAND, 0.0, 1.0) }
+    }
+
     pub fn ap_engage(&mut self) -> bool {
         if self.crashed || self.wow || self.agl < 30.0 { return false; }
         let lp = self.lever_power();
@@ -249,6 +280,7 @@ impl FixedWing {
         let st = &mut self.ap;
         st.athr_i = lp;
         st.ias_prev = self.ias; st.ias_rate = 0.0;
+        st.tas = self.ad.v; st.v = self.ad.ias; st.v_rate = 0.0;
         st.last_lever = None;
         st.app = None; st.phase = ApPhase::None; st.retard = false; st.search_t = 0.0;
         self.ap_reset_nav();
@@ -311,6 +343,7 @@ impl FixedWing {
         let a = &mut self.autopilot;
         a.on = false; a.athr = false; a.mode = 0; a.lnav = false; self.ap_out.active = false;
         self.ap.phase = ApPhase::None; self.ap.app = None; self.ap.retard = false;
+        self.ap.drag = 0.0;
         self.ap_reset_nav();
     }
 
@@ -329,6 +362,7 @@ impl FixedWing {
         if self.crashed || (!self.wow && (m::abs(ad.phi) > 50.0 * DEG || ad.theta > 30.0 * DEG || ad.theta < -25.0 * DEG || self.stalled)) { self.ap_disengage(ApReason::Limit); return; }
         let phase = self.ap.phase;
         if self.wow && phase != ApPhase::Rollout && phase != ApPhase::Flare { self.ap_disengage(ApReason::Ground); return; }
+        self.ap_track_speed(h);
         let captured = matches!(phase, ApPhase::Gs | ApPhase::Land | ApPhase::Flare | ApPhase::Rollout);
         let stick = m::max2(m::abs(inp.pitch), m::abs(inp.roll));
         if captured && stick > 0.3 { self.ap_disengage(ApReason::Stick); return; }
@@ -503,10 +537,15 @@ impl FixedWing {
             Some(v) => v,
             None => {
                 let err = self.autopilot.altitude - self.altitude;
-                let mut vs = clamp(err * 0.12, -p.vs_max, p.vs_max);
-                let s_err = (if fighter { self.autopilot.speed } else { spd }) - self.ias;
-                if vs > 0.0 && s_err > 3.0 { vs = m::max2(0.0, vs - (s_err - 3.0) * 1.2); }
-                if vs < 0.0 && s_err < -3.0 { vs = m::min2(0.0, vs - (s_err + 3.0) * 1.2); }
+                let mut vs = clamp(err * 0.12, -m::min2(p.vs_max, v * MAX_PATH), p.vs_max);
+                // a climb waits for the target speed, a descent gives up rate but never stops; with A/THR off only the
+                // aircraft's limits count
+                let athr = self.autopilot.athr;
+                let s_ref = if fighter { self.autopilot.speed } else { spd };
+                let s_low = if athr { s_ref } else { m::min2(s_ref, crate::js::or(self.v_speeds.vls, 0.0) * 1.3) };
+                let s_high = if athr { s_ref } else { clamp_fixed_wing(self, 999.0) };
+                if vs > 0.0 && s_low - self.ias > 3.0 { vs = m::max2(0.0, vs - (s_low - self.ias - 3.0) * 1.2); }
+                if vs < 0.0 { vs = -self.ap_descent_rate(-vs, self.ap.v - s_high); }
                 // Waypoint climb transition, as in fixedwing-autopilot.js.
                 let nav = &self.lnav.out;
                 if nav_ok && self.ap.app.is_none() && nav.kind == Some(WpKind::Wpt) && self.autopilot.altitude == nav.alt {
@@ -536,7 +575,7 @@ impl FixedWing {
 
         let g_cmd = m::asin(clamp(vs_cmd / v, -0.6, 0.6));
         let n = self.n_level(ad.gamma, ad.phi, true) + (v * p.kgamma * (g_cmd - ad.gamma) + flare_ff) / G0;
-        self.ap_out.n_cmd = Some(clamp(n, if fighter { -1.0 } else { 0.5 }, if fighter { 4.0 } else { 1.6 }));
+        self.ap_out.n_cmd = Some(clamp(n, if fighter { 0.2 } else { 0.5 }, if fighter { 2.5 } else { 1.6 }));
 
         if self.ap.phase == ApPhase::Rollout {
             self.ap_out.n_cmd = None; self.ap_out.p_cmd = None;
