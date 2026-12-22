@@ -9,11 +9,11 @@ import { highGround } from '../world-sf/terrain-tree.js';
 import { STARTS } from './tr-starts.js';
 
 const LEVEL = 9;                                         // squares of 4096 m under the 2097 km root
-// up / down: slopes every aircraft of the class holds (m a metre); dive: the steepest the autopilot goes down; join: no step closer to the approach; run: length of the first leg; loop: racetrack w x l (m)
+// up / down: slopes every aircraft of the class holds (m a metre); dive: the steepest the autopilot goes down; join: no step closer to the approach; run: length of the first leg; loop: racetrack w x l (m); strip: runway length it asks for where the field has one; high: `clear` of the second try where the first way sets off the terrain warning
 const CLASSES = {
-  airliner: { up: 0.052, down: 0.052, dive: 0.095, join: 4000, run: 12800, rise: 1250, gate: 42000, above: 1740, clear: 450, loop: [9000, 13000], cruise: [[0, 6400], [450e3, 8500], [800e3, 10400]] },
-  fighter: { up: 0.11, down: 0.075, dive: 0.3, join: 4000, run: 12800, rise: 1250, gate: 42000, above: 1740, clear: 450, loop: [9000, 12000], cruise: [[0, 4900], [450e3, 7300]] },
-  helicopter: { up: 0.075, down: 0.07, dive: 0.11, join: 900, run: 5200, rise: 630, gate: 16500, above: 920, clear: 250, loop: [3000, 5000], cruise: [[0, 3100]] },
+  airliner: { up: 0.052, down: 0.052, dive: 0.095, join: 4000, run: 12800, rise: 1250, gate: 42000, above: 1740, clear: 450, strip: 2300, high: 620, loop: [9000, 13000], cruise: [[0, 6400], [450e3, 8500], [800e3, 10400]] },
+  fighter: { up: 0.11, down: 0.075, dive: 0.3, join: 4000, run: 12800, rise: 1250, gate: 42000, above: 1740, clear: 450, strip: 1800, loop: [9000, 12000], cruise: [[0, 4900], [450e3, 7300]] },
+  helicopter: { up: 0.075, down: 0.07, dive: 0.11, join: 900, run: 5200, rise: 630, gate: 16500, above: 920, clear: 250, strip: 0, loop: [3000, 5000], cruise: [[0, 3100]] },
 };
 const reliefs = new WeakMap();
 
@@ -88,9 +88,10 @@ function lowWay(r, a, b, base, clear) {
 }
 
 /** Runway ends of a field an aircraft can land on with their marks, the best first: guided, long, with open ground before it. */
-function landings(runways, icao, course, r, want) {
+function landings(runways, icao, course, r, want, strip) {
   const all = runwayEnds(runways).filter(e => e.airport === icao && e.landing), hill = STARTS[icao]?.hill || [];
-  const open = all.filter(e => !hill.includes(e.ident)), ends = open.length ? open : all;
+  const open = all.filter(e => !hill.includes(e.ident)), free = open.length ? open : all;
+  const enough = Math.min(strip, Math.max(0, ...free.map(e => e.length))), ends = free.filter(e => e.length >= enough);   // (a short cross runway is no choice for a jet)
   const guided = new Set(runways.airports.find(a => a.icao === icao).runways.flatMap(w => w.ends).filter(e => e.glideslope).map(e => e.ident));
   const score = (e) => {
     let steep = 0;
@@ -230,17 +231,72 @@ function rounds(p, track, laps, h0, h1) {
   return way.slice(1).map((q, k) => ({ ...q, alt: h0 + (h1 - h0) * at[k + 1] / at[at.length - 1] }));
 }
 
+/** A sharp turn at b (more than 100°) swings wide: does `hit(x, z, metres from b)` hold anywhere on its circle? flown: metres since the start. */
+export function turned(a, b, c, flown, hit) {
+  const R = flown < 20000 ? 2500 : 5000;                 // (105 m/s in the climb, 150 m/s later, at a bank of 25°)
+  const d = Math.hypot(b.x - a.x, b.z - a.z) || 1, dx = (b.x - a.x) / d, dz = (b.z - a.z) / d;
+  const right = dx * (c.z - b.z) - dz * (c.x - b.x), turn = Math.atan2(right, dx * (c.x - b.x) + dz * (c.z - b.z)), side = turn < 0 ? -1 : 1;
+  if (Math.abs(turn) < 100 * Math.PI / 180) return false;
+  for (let t = .3; t <= Math.abs(turn); t += .3) {
+    const s = Math.sin(t) * R, w = (1 - Math.cos(t)) * R * side;
+    if (hit(b.x + dx * s - dz * w, b.z + dz * s + dx * w, t * R)) return true;
+  }
+  return false;
+}
+
+/**
+ * How long (s) the way sets off the airliners' "TERRAIN" (EGPWS mode 2 of audio/alertlogic.js: the ground comes up too fast
+ * for the height above it), with the heights the autopilot flies: down at its full rate right behind a point, then level.
+ */
+function warned({ points, runway: rw }, start, env, r, c, base) {
+  const last = points[points.length - 1], prev = points[points.length - 2] || start;
+  const down = buildApproach(rw, 'airliner', { x: last.x, z: last.z, track: Math.atan2(last.x - prev.x, -(last.z - prev.z)) }, env);
+  let { x, z } = start, h = base, free = null, time = 0, flown = 0;
+  const way = [...points, ...down];
+  for (const [k, p] of way.entries()) {
+    const d = Math.hypot(p.x - x, p.z - z), from = h, slope = p.kind === 'thr' || p.kind === 'faf' && down[0] === p;
+    const v = p.kind === 'thr' ? 75 : p.kind ? 95 : 128, top = p.kind === 'thr' ? 789 : p.kind ? 1650 : 1920;   // m/s, ft
+    for (let s = 250; s <= d; s += 250) {
+      const px = x + (p.x - x) * s / d, pz = z + (p.z - z) * s / d;
+      h = p.alt >= from ? Math.min(p.alt, from + c.up * s) : slope ? Math.min(from, rw.elevation + (Math.hypot(px - rw.x, pz - rw.z) + 300) * rw.gsTan) : Math.max(p.alt, from - c.dive * s);
+      if (flown + s < 6000 || h - r.top(px, pz) > 700) { free = null; s += 750; continue; }
+      const now = (h - env.groundAt(px, pz)) / .3048, rate = free === null ? 0 : (free - now) * v / 250 * 60;
+      free = now;
+      if (rate > 0 && now > 200 && now < top && now < (now < 1220 ? .7895 * rate - 1579 : 522 + .1968 * rate)) time += 250 / v * (now < 1000 ? 2 : 1);
+      if (now < 330 && p.kind !== 'thr') time += 60;       // (100 m)
+    }
+    h = p.alt >= from ? Math.min(p.alt, from + c.up * d) : slope ? p.alt : Math.max(p.alt, from - c.dive * d);
+    if (way[k + 1] && turned({ x, z }, p, way[k + 1], flown + d, (a, b, s) => Math.max(h, Math.min(way[k + 1].alt, h + c.up * s)) - env.groundAt(a, b) < 150)) time += 60;
+    x = p.x; z = p.z; flown += d;
+  }
+  return time;
+}
+
 /**
  * Plan the way: { points: [{ x, z, alt }], runway, cruise } without the approach's own points.
  * start: { x, z, heading, altitude (0 on the ground), airport }, to: { airport, arrival }, ground: height under the start.
  */
-export function planFlight({ tree, runways, start, to, category, ground = 0, env = null }) {
-  const c = CLASSES[category] || CLASSES.airliner, r = relief(tree), rotor = category === 'helicopter';
+export function planFlight(flight) {
+  const c = CLASSES[flight.category] || CLASSES.airliner, first = plan(flight, c, 0), { start, env } = flight;
+  if (!first || !c.high || !env?.groundAt) return first;
+  // an airliner tries higher ways and other sides until one is quiet
+  const r = relief(flight.tree), base = Math.max(flight.ground || 0, start.altitude || 0), high = { ...c, clear: c.high };
+  const cost = p => p.points.reduce((sum, q, k) => sum + Math.hypot(q.x - (p.points[k - 1] || start).x, q.z - (p.points[k - 1] || start).z), 0) + (p.warned = warned(p, start, env, r, c, base)) * 6000;
+  let best = first, least = cost(first);
+  for (const [k, n] of [[high, 0], [c, 1], [high, 1], [c, 2], [high, 2], [c, 3], [c, 4], [c, 5]]) {
+    if (!best.warned) break;
+    const p = plan(flight, k, n), m = cost(p);
+    if (m < least) { best = p; least = m; }
+  }
+  return best;
+}
+function plan({ tree, runways, start, to, category, ground = 0, env = null }, c, nth) {
+  const r = relief(tree), rotor = category === 'helicopter';
   const field = runways.airports.find(a => a.icao === to.airport);
   if (!field?.center) return null;
   const course = Math.atan2(field.center.x - start.x, -(field.center.z - start.z));
   const distance = Math.hypot(field.center.x - start.x, field.center.z - start.z);
-  const ends = landings(runways, to.airport, course, r, to.arrival);
+  const ends = landings(runways, to.airport, course, r, to.arrival, c.strip);
   if (!ends.length) return null;
   const hx = Math.sin(start.heading), hz = -Math.cos(start.heading);
   const base = Math.max(ground, start.altitude || 0);
@@ -265,7 +321,7 @@ export function planFlight({ tree, runways, start, to, category, ground = 0, env
   let out = outs.reduce((a, b) => b.hit * 200 + b.cost < a.hit * 200 + a.cost - 1 ? b : a);
   let first = out.end;
   // ---- the gate: where the way down ends and the approach begins, straight in or from the side that lies open
-  let gate = null, fix = null, rw = null, step = null;
+  const gates = new Map();                              // the best one of every kind: runway end, join, side
   for (const [mark, end] of ends) {
     const straight = buildApproach(end, category, { x: end.x - end.dx * c.gate, z: end.z - end.dz * c.gate, track: end.course }, env);
     const level = straight.find(p => p.kind === 'if') || straight[0], near = rotor ? 2500 : 6000, fixes = [{ x: level.x, z: level.z, alt: level.alt }];
@@ -279,9 +335,11 @@ export function planFlight({ tree, runways, start, to, category, ground = 0, env
       const least = Math.max(needed(r, f, g, c.down, c.clear * .7, near), neededNear(env, f, g, c.down, rotor ? 120 : 200, near));   // (from the fix up to the gate)
       const alt = Math.max(end.elevation + c.above, r.top(g.x, g.z) + c.clear * .7, f.alt + Math.min(c.down * 1.15, slopeOver(r, env, f, f.alt, g, c.clear, near)) * d), over = Math.max(0, alt - most) + Math.max(0, least - f.alt) * 6 + Math.max(0, lowest(env, f, Math.abs(turn) > 45 ? over45(f, turn) : g, c.join * (Math.abs(turn) === 45 ? 1.4 : 1) * (1 - c.down / c.dive) + 600) + 70 - f.alt) * 40;
       const cost = over * 40 + Math.hypot(g.x - first.x, g.z - first.z) + d * .8 + Math.abs(turn) * 90 + (far < 1 ? 4000 : 0) + (ends[0][0] - mark) * 9000 + (f.own ? 3000 : 0);
-      if (!gate || cost < gate.cost) { gate = { ...g, cost, alt, most: Math.max(most, alt) }; fix = f; rw = end; step = null; if (rotor && least > f.alt + 10) step = { least, d, near }; }
+      const kind = end.ident + (f.own ? '=' : ' ') + Math.sign(turn), best = gates.get(kind);
+      if (!best || cost < best.gate.cost) gates.set(kind, { gate: { ...g, cost, alt, most: Math.max(most, alt) }, fix: f, rw: end, step: rotor && least > f.alt + 10 ? { least, d, near } : null });
     }
   }
+  const { gate, fix, rw, step } = [...gates.values()].sort((a, b) => a.gate.cost - b.gate.cost)[Math.min(nth, gates.size - 1)];
   // ---- cruise: the class's level for the distance, or what the ground asks for
   let level = c.cruise.filter(([from]) => distance >= from).pop()[1];
   const side = { x: gate.x, z: gate.z };

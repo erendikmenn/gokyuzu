@@ -40,6 +40,11 @@ export function listFields(runways, hubs) {
   return rows.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'tr'));
 }
 
+/** Runway ends with a hill in the straight way down (measured: tr-starts.js) are for the take-off only: no approach, no ILS. */
+export function closeEnds(runways) {
+  for (const f of runways.airports) for (const e of endsOf(f)) if (STARTS[f.icao]?.hill?.includes(e.ident)) e.landing = false;
+}
+
 /** Start points of one field: every runway end (the best first), in the air nearby, the sights around, on final approach. */
 export function startsOf(field, runways) {
   const f = runways.airports.find(a => a.icao === field.icao), hub = HUBS[f.icao], ends = endsOf(f), out = [];

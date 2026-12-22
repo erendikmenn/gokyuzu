@@ -4,7 +4,7 @@ import { MAP as IST, utm, activate as installIstanbul, register as registerIstan
 import { terrainInset, assetsAt, gridVariation, groundDistance } from './tr-grid.js';
 import { places, overName, drawLabels } from './tr-names.js';
 import { planFlight } from './tr-route.js';
-import { airportNames, listFields, startsOf, REGIONS, RUNWAY_NEED } from './tr-fields.js';
+import { airportNames, closeEnds, listFields, startsOf, REGIONS, RUNWAY_NEED } from './tr-fields.js';
 
 export { utm };
 const radians = deg => deg * Math.PI / 180;
@@ -30,6 +30,7 @@ const tours = [
 
 export function buildSpawns(runways) {
   if (!runways?.airports?.length) return tours.slice();
+  closeEnds(runways);
   const fields = listFields(runways, HUBS);
   cities.splice(0, cities.length, ...fields);
   return fields.flatMap(f => {
