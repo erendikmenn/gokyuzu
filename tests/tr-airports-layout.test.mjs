@@ -7,8 +7,10 @@ const file = path => new URL('../' + path, import.meta.url), read = path => JSON
 const DIR = 'assets/tr/airports/';
 if (!existsSync(file(DIR + 'manifest.json'))) { console.log('SKIP tr-airports-layout: airfields not built'); process.exit(0); }
 const table = new Map(read('data/tr/runways.json').airports.map(a => [a.icao, a]));
-const use = read('data/tr/airfields.json').airfields;
-const useOf = icao => use[icao]?.use;
+const use = new Map(read('data/tr/airfields.json').airfields.map(a => [a.icao, a.use]));
+const useOf = icao => use.get(icao);
+const ARMY = /asker|komutan|military|nizamiye|kışla|karargah|garnizon|jandarma/, plain = s => s.replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase().replaceAll('mılıtary', 'military');
+let bases = 0;
 
 // [metres forward of the nose wheel, half length, half width] as in src/world-sf/airports_props.js
 const BODY = { narrow: [[-13.7, 18.8, 2], [-13, 3.6, 17.9]], wide: [[-24.6, 31.4, 3], [-22, 6, 30]], fighter: [[-2.5, 7.6, 4.8]], heli: [[-2.2, 7.7, 2]],
@@ -48,17 +50,17 @@ function field(id) {
         }
     }
   }
-  const [ox, oz] = m.origin;
+  const [ox, oz] = m.origin, roll = m.arrays['surf.taxiway.p'] ? [arr('surf.taxiway.p'), arr('surf.taxiway.i')] : [[], []];
   /** Is a place of the map on this field's pavement? */
   const paved = (x, z) => (grid.get(Math.floor((x - ox) / cell) + ',' + Math.floor((z - oz) / cell)) || []).some(t => inside(x - ox, z - oz, t));
-  return { m, paved };
+  return { m, paved, roll };
 }
 
 const ids = readdirSync(file(DIR)).filter(f => /^(lt|lc)\w\w\.json$/.test(f)).map(f => f.slice(0, 4));
 const fields = new Map(ids.map(id => [id, field(id)]));
 const wrong = [], say = (id, text) => wrong.push(id.toUpperCase() + ' ' + text);
 let aircraft = 0, fences = 0;
-for (const [id, { m, paved }] of fields) {
+for (const [id, { m, paved, roll }] of fields) {
   const icao = id.toUpperCase(), [ox, oz] = m.origin, base = useOf(icao) === 'askeri';
   const near = [...fields.values()].filter(f => Math.hypot(f.m.origin[0] - ox, f.m.origin[1] - oz) < 12000);
   const onPavement = (x, z) => near.some(f => f.paved(x + ox, z + oz));
@@ -96,12 +98,32 @@ for (const [id, { m, paved }] of fields) {
     if (masts.some(p => Math.hypot(p.x - car.x, p.z - car.z) < 1.5)) say(id, 'a mast through a car');
     if (onPavement(car.x, car.z)) say(id, `a car on an apron at ${car.x}, ${car.z}`);
   }
+  // a taxiway leads round a terminal, never through it (up to 150 m² of a hall's edge lies over one on the map)
+  for (const b of solid) if (b.kind === 'terminal' && roll[1].length) {
+    let area = 0;
+    for (let n = 0; n < roll[1].length; n += 3) {
+      const t = [0, 1, 2].map(j => [roll[0][roll[1][n + j] * 2], roll[0][roll[1][n + j] * 2 + 1]]);
+      if (inside((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][1] + t[1][1] + t[2][1]) / 3, b.poly)) area += Math.abs((t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[2][0] - t[0][0]) * (t[1][1] - t[0][1])) / 2;
+    }
+    if (area > 150) say(id, `${area.toFixed(0)} m² of taxiway inside ${b.name || b.kind}`);
+  }
+  // cars park on the land side, signs stand beside the pavement
+  const toRunway = p => Math.min(...strips.map(({ a, b }) => {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], s = Math.max(0, Math.min(L, (p.x - a[0]) * u[0] + (p.z - a[1]) * u[1]));
+    return Math.hypot(p.x - a[0] - u[0] * s, p.z - a[1] - u[1] * s);
+  }));
+  const close = m.props.filter(p => p.t === 'family_car' && toRunway(p) < 110);
+  if (close.length) say(id, `${close.length} cars within 110 m of a runway`);
+  if (id !== 'ltac' && id !== 'ltbj') for (const s of m.signs) if (paved(s.x + ox, s.z + oz)) say(id, `a sign on the pavement at ${s.x}, ${s.z}`);
+  // what stands on the military side of a shared field is ours: no building of the map with a military name
+  if (useOf(icao) !== 'sivil') for (const b of m.buildings) if (/\(/.test(b.name || '') && ARMY.test(plain(b.name.split('(').slice(1).join('(')))) say(id, `${b.id} is a military building of the map`);
   if (id !== 'ltac' && id !== 'ltbj') for (const b of solid) if (!['pier'].includes(b.kind)) {
     const x = b.poly.reduce((n, p) => n + p[0], 0) / b.poly.length, z = b.poly.reduce((n, p) => n + p[1], 0) / b.poly.length;
     if (inside(x, z, b.poly) && near.some(f => f.m !== m && f.paved(x + ox, z + oz))) say(id, `${b.name || b.kind} stands on the pavement next door`);
   }
   assert.ok(!m.floods || m.floods.length || !m.arrays['surf.apron.p'], icao + ': no light on the apron');
   if (base) {
+    bases++;
     assert.ok(parked.length + m.stands.filter(s => s.occ && s.cls === 'fighter_has').length >= 2, icao + ': an empty base');
     assert.ok(m.buildings.filter(b => b.kind === 'hangar_mil').length >= 1, icao + ': no hangar');
     assert.ok(m.arrays['surf.road.p'] && m.props.some(p => p.t === 'family_car'), icao + ': no roads or cars');
@@ -109,4 +131,5 @@ for (const [id, { m, paved }] of fields) {
   }
 }
 assert.deepEqual(wrong.slice(0, 60), [], `${wrong.length} faults`);
-console.log(`PASS tr-airports-layout: ${fields.size} fields, ${aircraft} parked aircraft, ${fences} pieces of fence`);
+assert.equal(bases, 20, 'every military field was looked at');
+console.log(`PASS tr-airports-layout: ${fields.size} fields, ${aircraft} parked aircraft, ${fences} pieces of fence, ${bases} bases`);
