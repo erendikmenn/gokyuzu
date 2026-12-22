@@ -4,10 +4,11 @@
 // night: sun 10° below the horizon; a mission's `night: true` reaches here as ctx.night)
 import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
-import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, patchAerialPerspective } from './environment-atmosphere.js';
+import { ATMO, sunTransmittance, createSkyLUT, SKY_LUT_SAMPLE, atmoGLSL, AIR_GLSL, DAY_GRADE, dayAirGLSL, patchAerialPerspective } from './environment-atmosphere.js';
 import { createFogBank, loadBankHeight } from './environment-fogbank.js';
 import { createShadowEconomy } from './environment-shadows.js';
 import { chooseDaylight, stagingTarget } from './daylight.js';
+import { LOOKFX } from './lookfx.js';
 import { NIGHTFX } from './night.js';
 import { NIGHT_SKY_PARS, NIGHT_SKY_MAIN, NIGHT_SKY_DITHER, nightSkyUniforms, createStars } from './night_sky.js';
 
@@ -24,7 +25,7 @@ export async function createEnvironment(ctx) {
   // (main.js passes the decided value: a mission, the menu's choice, a resumed flight, ?night=1 on İstanbul; pages
   // that pass nothing keep ?night=1)
   const night = typeof ctx.night === 'boolean' ? ctx.night : q.get('night') === '1';
-  const look = chooseDaylight(q, stagingTarget(), night || num('sunEl', 20) <= 0, renderer.isWebGPURenderer);
+  const look = chooseDaylight(q, stagingTarget(), night || num('sunEl', 20) <= 0);
   const sunElDeg = num('sunEl', night ? -10 : look.golden ? 9 : 20);
   const sunEl = sunElDeg * D2R, sunAz = num('sunAz', look.golden ? 312 : 255) * D2R;
   ctx.daylight = look.enabled;
@@ -59,11 +60,16 @@ export async function createEnvironment(ctx) {
   const amb = 1 - 0.95 * nightK;
   const ambient = [ms * 0.92 * amb, ms * 0.98 * amb, ms * (1.08 - 0.1 * nightK) * amb];
 
-  patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient });
+  const grade = look.enabled && LOOKFX.grade ? DAY_GRADE : null;
+  patchAerialPerspective({ sunDir: sunDirection, sunColor: sunRGB, ambient, haze, grade, curve: false });
   // THREE.Fog as a parameter block for the patched chunks: near = haze multiplier, far = time (s)
   scene.fog = new THREE.Fog(0x000000, haze, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = num('exposure', look.enabled ? 1.14 : 1.05 + 0.45 * nightK);
+  // the day look is exposed for sunlit ground, as a camera is: ground of 20 % reflectance comes out in the middle of the
+  // range (it lay a stop below), a white fuselage in the sun stays under full white; other sun heights are metered from there
+  const flat = (el) => Math.sin(el) * sunTransmittance(30, Math.sin(el), 16)[1] + 0.35;
+  const dayExposure = grade ? 1.55 * (flat(20 * D2R) / flat(Math.max(sunEl, 0.02))) ** 0.6 : 1.14;
+  renderer.toneMappingExposure = num('exposure', look.enabled ? dayExposure : 1.05 + 0.45 * nightK);
   // night (NIGHTFX.tone, docs/visual/gece.md): Khronos PBR Neutral keeps the lights' hues (ACES turns sodium orange
   // yellow and aviation red orange) and has almost no toe (ACES crushes the moonlit range to black). Night pages
   // only: the mapper is a program define, a night page compiles its programs with it at load.
@@ -108,6 +114,7 @@ export async function createEnvironment(ctx) {
       ${atmoGLSL()}
       ${SKY_LUT_SAMPLE}
       uniform vec2 uBank;
+      ${grade ? AIR_GLSL + dayAirGLSL(haze) : ''}
       ${NIGHT_SKY_PARS}
       void main() {
         #include <logdepthbuf_fragment>
@@ -128,6 +135,9 @@ ${NIGHT_SKY_MAIN}        float cs = dot(dir, uSunDir);
           float limb = 1.0 - 0.6 * (1.0 - sqrt(max(1.0 - x * x, 0.0)));
           col += uSunDisk * limb * (1.0 - smoothstep(0.85, 1.3, d / sunR));
         }
+        #ifdef SF_DAY_AIR
+          col = dayAir(col, dir, el, horizon, max(uCamH, 1.0), uSunDir, uSunE, uAmb);
+        #endif
         if (uBank.x > 0.001) {
           float tExit = dir.y > 1e-3 ? uBank.y / dir.y : 1e9;
           col = mix(col, uSunE * 0.06 + uAmb * 1.5, (1.0 - exp(-0.022 * tExit)) * uBank.x);
@@ -147,7 +157,9 @@ ${NIGHT_SKY_DITHER}
     side: THREE.BackSide, depthWrite: false, fog: false,
   });
   if (nightSky) skyMat.defines = { SF_NIGHT_SKY: 1 };
-  if (look.enabled) skyMat.defines = { SF_DAYLIGHT: 1 };
+  if (look.enabled) skyMat.defines = grade ? { SF_DAY_AIR: 1 } : { SF_DAYLIGHT: 1 };
+  // (node path, src/world-sf/node/environment.js: the environment map's dome below stays ungraded, so the two need keys of their own)
+  if (grade) { skyMat.userData.dayAir = true; skyMat.userData.nodeKey = 'sf-sky'; skyMat.customProgramCacheKey = () => 'sf-sky-day'; }
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), skyMat);
   dome.name = 'sf-sky-dome';
   dome.frustumCulled = false;

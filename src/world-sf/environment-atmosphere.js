@@ -210,14 +210,75 @@ vec3 sampleSkyLUT(sampler2D lut, vec3 dir, vec3 sunDir, float camH) {
  * linear HDR right before tone mapping. scene.fog is a THREE.Fog used as a parameter block: fog.near = marine haze
  * multiplier (1 = default), fog.far = animation time (s), fog.color = (camera-inside-fog-bank amount 0..1,
  * fog-bank top above the camera in km, unused).
- * @param {{sunDir: THREE.Vector3, sunColor: number[], ambient: number[]}} p
+ * p.grade (DAY_GRADE or null): the day look's colour of air; p.curve: the ground goes over into the horizon's haze where a
+ * round earth would hide it (off on phones: a few operations per fragment); p.haze: fog.near, for the node path.
+ * @param {{sunDir: THREE.Vector3, sunColor: number[], ambient: number[], haze?: number, grade?: object, curve?: boolean}} p
  */
 /** The parameters of the last patchAerialPerspective() (the node path's aerial-perspective fog node reads them). */
-export const aerialParams = { sunDir: null, sunColor: null, ambient: null };
+export const aerialParams = { sunDir: null, sunColor: null, ambient: null, haze: 1, grade: null, curve: false };
+
+/**
+ * The day look's colour of air, one for the sky dome and for the haze over the ground (the two used to be graded apart:
+ * a hard line at the horizon). The model has one bounce of light and a small constant for the rest, so its air is too
+ * dark and too green next to the sky of photographs taken from aircraft. Shown air = model × gain + add × (1 - k) + glow × Mie
+ * phase; gain = mix(low, high, k), k = smoothstep(0, top, direction.y), turning to `sun` toward the sun. The haze has k = 0,
+ * and takes gain and add in proportion to its density (near ground: gain `near`, no add), so land close by keeps its colours
+ * and contrast. Fitted at exposure 1.55 to fifteen colours read off such photographs, horizon to zenith at 0.5, 2 and 12 km
+ * (rms 6 of 255).
+ */
+export const DAY_GRADE = {
+  low: [1.250, 1.568, 2.221], high: [0.823, 1.279, 2.098], add: [0.0150, 0.0321, 0.0663], top: 2.066,
+  near: [0.82, 0.86, 0.92], sun: [1.25, 1.35, 1.55], glow: [0.10, 0.065, 0.03],
+};
+const v3 = (a) => `vec3(${a.map((x) => x.toFixed(6)).join(',')})`;
+
+/** GLSL: in-scattered light of a ray divided by (1 - transmittance), and its optical depth. Needs atmoGLSL(). */
+export const AIR_GLSL = /* glsl */`
+  // e0 = exp(-h0 / H) (per camera, from the vertex stage)
+  float sfOD(float h0, float h1, float D, float dy, float H, float e0) {
+    float x = D * dy;
+    if (abs(x) < 1e-3 * H) return D * exp(-0.5 * (h0 + h1) / H);
+    return (e0 - exp(-h1 / H)) * H / dy;
+  }
+  vec3 sfAir(float h0, float h1, float D, float dy, float haze, vec3 e0, vec3 sunE, vec3 amb, float pr, float pm, out vec3 tau) {
+    float odR = sfOD(h0, h1, D, dy, ATM_HR, e0.x);
+    float odM = sfOD(h0, h1, D, dy, ATM_HM, e0.y);
+    float odH = sfOD(h0, h1, D, dy, ATM_HH, e0.z) * haze;
+    tau = ATM_BR * odR + vec3(ATM_BME * odM + ATM_BHE * odH);
+    vec3 sR = ATM_BR * odR;
+    float sM = ATM_BMS * odM + ATM_BHS * odH;
+    return ((sR * pr + sM * pm) * sunE + (sR + sM) * amb) / max(tau, vec3(1e-9));
+  }
+`;
+
+/**
+ * GLSL for the sky dome: dayAir(col, ...) = the graded sky. The last three degrees above the horizon run into the colour the
+ * ground haze tends to there, so ground and sky meet without a line. Needs atmoGLSL() and AIR_GLSL.
+ */
+export const dayAirGLSL = (haze, G = DAY_GRADE) => /* glsl */`
+  vec3 dayAir(vec3 col, vec3 dir, float el, float horizon, float h, vec3 sunDir, vec3 sunE, vec3 amb) {
+    float up = el - horizon;
+    if (up < 0.05) {
+      float s = max(-sin(horizon), 1e-4);
+      vec3 hd = vec3(normalize(dir.xz + vec2(1e-6, 0.0)) * cos(horizon), -s).xzy, tau;
+      float mu = dot(hd, sunDir);
+      col = mix(sfAir(h, 0.0, h / s, -s, ${haze.toFixed(4)}, exp(-h / vec3(ATM_HR, ATM_HM, ATM_HH)), sunE, amb, atmPhaseR(mu), atmPhaseM(mu), tau), col, smoothstep(0.0, 0.05, up));
+    }
+    float k = smoothstep(0.0, ${G.top.toFixed(4)}, dir.y), pm = atmPhaseM(dot(dir, sunDir));
+    return col * mix(mix(${v3(G.low)}, ${v3(G.high)}, k), ${v3(G.sun)}, min(pm * 1.6, 1.0)) + ${v3(G.add)} * (1.0 - k) + ${v3(G.glow)} * pm;
+  }
+`;
+
+/**
+ * Far plane (m) for a camera h metres up: the flat ground has to reach the direction of the sky's horizon, sqrt(R h / 2) away, or
+ * a band of sky shows below it. The usual 80 km do up to 2 km of height; at 12 km it takes 200.
+ */
+export const farPlane = (h, least = 80000, most = 320000) => Math.min(most, Math.max(least, 1.06 * Math.sqrt(ATMO.Rg * Math.max(h, 0) / 2)));
+
 export function patchAerialPerspective(p) {
-  Object.assign(aerialParams, p);
+  Object.assign(aerialParams, { haze: 1, grade: null, curve: false }, p);
   const S = p.sunDir, C = p.sunColor, Am = p.ambient;
-  const v3 = (a) => `vec3(${a.map((x) => x.toFixed(6)).join(',')})`;
+  const G = p.grade;
   const C_ = THREE.ShaderChunk;
   // per vertex (the same values the fragments computed, moved where they are linear or constant): the camera → vertex
   // ray in world space (was a view → world rotation per fragment) and exp(-h0 / H) of the camera height for the three
@@ -259,12 +320,7 @@ export function patchAerialPerspective(p) {
   const vec3 SF_SUN_DIR = ${v3([S.x, S.y, S.z])};
   const vec3 SF_SUN_E = ${v3(C)};
   const vec3 SF_AMB = ${v3(Am)};
-  // e0 = exp(-h0 / H) (per camera, from the vertex stage)
-  float sfOD(float h0, float h1, float D, float dy, float H, float e0) {
-    float x = D * dy;
-    if (abs(x) < 1e-3 * H) return D * exp(-0.5 * (h0 + h1) / H);
-    return (e0 - exp(-h1 / H)) * H / dy;
-  }
+${AIR_GLSL}
   vec3 sfAerial(vec3 col) {
     vec3 ray = vFogRay;
     float D = length(ray);
@@ -278,22 +334,25 @@ export function patchAerialPerspective(p) {
     #else
       float haze = fogNear;
     #endif
-    float odR = sfOD(h0, h1, D, dy, ATM_HR, vFogCamOD.x);
-    float odM = sfOD(h0, h1, D, dy, ATM_HM, vFogCamOD.y);
-    float odH = sfOD(h0, h1, D, dy, ATM_HH, vFogCamOD.z) * haze;
-    vec3 tau = ATM_BR * odR + vec3(ATM_BME * odM + ATM_BHE * odH);
-    float mu = dot(dir, SF_SUN_DIR);
-    vec3 sR = ATM_BR * odR;
-    float sM = ATM_BMS * odM + ATM_BHS * odH;
-    vec3 inscat = (sR * atmPhaseR(mu) + sM * atmPhaseM(mu)) * SF_SUN_E + (sR + sM) * SF_AMB;
-    vec3 T = exp(-tau);
+    float mu = dot(dir, SF_SUN_DIR), pm = atmPhaseM(mu);
+    vec3 tau, air = sfAir(h0, h1, D, dy, haze, vFogCamOD, SF_SUN_E, SF_AMB, atmPhaseR(mu), pm, tau);
+${p.curve ? /* glsl */`
+    // The world is flat, the horizon of the sky is not. u = 1 where the ground reaches the real horizon's direction; up to
+    // there the ray over a round earth is up to twice as long (u -> 1: grazing), past it the ground would be out of sight:
+    // it goes over into the horizon's haze. Heights + 30 m: nothing changes for a camera standing on the ground.
+    float sfS = sqrt(max(h0, 0.0) + 30.0) + sqrt(max(h1, 0.0) + 30.0);
+    float sfU = D * D * ${(2 / ATMO.Rg).toExponential(6)} / (sfS * sfS);
+    tau *= 2.0 / (1.0 + sqrt(max(1.0 - sfU, 0.0))) * (1.0 + 4.0 * max(sfU - 1.0, 0.0));
+` : ''}    vec3 T = exp(-tau);
     // inside the Golden Gate fog bank (fogColor.r = amount, fogColor.g = fog top above the camera in km)
     if (fogColor.r > 0.001) {
       float tExit = dir.y > 1e-3 ? fogColor.g * 1000.0 / dir.y : 1e9;
       float a = (1.0 - exp(-0.022 * min(D, tExit))) * fogColor.r;
       col = mix(col, SF_SUN_E * 0.06 + SF_AMB * 1.5, a);
     }
-    return col * T + (1.0 - T) * inscat / max(tau, vec3(1e-9));
+${G ? `    float w = 1.0 - T.g;
+    air = air * mix(${v3(G.near)}, mix(${v3(G.low)}, ${v3(G.sun)}, min(pm * 1.6, 1.0)), w) + (${v3(G.add)} + ${v3(G.glow)} * pm) * w;
+` : ''}    return col * T + (1.0 - T) * air;
   }
 #endif
 `;

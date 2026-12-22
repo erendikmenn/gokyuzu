@@ -8,7 +8,8 @@ import {
 } from 'three/tsl';
 import { SRGBColorSpace } from 'three';
 import { registerPort, withSource, nodeEnv } from '../../core/node-ports.js';
-import { skyLutColor, sampleSkyLUT, horizonEl, aerialFogNode, vnoise, fbm3, vnoiseD } from './atmo.js';
+import { skyLutColor, sampleSkyLUT, horizonEl, aerialFogNode, dayAir, vnoise, fbm3, vnoiseD } from './atmo.js';
+import { aerialParams } from '../environment-atmosphere.js';
 
 const U = (name, type) => materialReference(`uniforms.${name}.value`, type);
 
@@ -43,6 +44,7 @@ registerPort('sf-sky', (m) => {
     const limb = float(1).sub(float(1).sub(sqrt(max(float(1).sub(x.mul(x)), 0))).mul(0.6));
     const disk = uSunDisk.mul(limb).mul(float(1).sub(smoothstep(0.85, 1.3, d.div(sunR))));
     col.addAssign(select(d.lessThan(sunR * 1.3).and(el.greaterThan(hz)), disk, vec3(0)));
+    if (m.userData.dayAir) col.assign(dayAir(col, { dir, el, horizon: hz, h: max(uCamH, 1), sunDir: uSunDir, sunE: uSunE, amb: uAmb, haze: aerialParams.haze }));
     // inside the Golden Gate fog bank (uBank.x = amount, .y = fog top above the camera in m); amount 0 → no change
     const tExit = select(dir.y.greaterThan(1e-3), uBank.y.div(max(dir.y, 1e-3)), 1e9);
     const a = float(1).sub(exp(tExit.mul(-0.022))).mul(select(uBank.x.greaterThan(0.001), uBank.x, 0));
