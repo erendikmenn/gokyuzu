@@ -2,7 +2,9 @@
 
 `?hava=parcali|kapali|yagmur|firtina` (and `&tohum=<seed>`), desktops with a real card on the presets high and ultra, WebGL only
 (`src/world-sf/clouds-gate.js`). Without it nothing of this is loaded and a frame is byte for byte what it was. `?hava=levha` is a flat
-test sheet for the drawing order and the depth, nothing else.
+test sheet for the drawing order and the depth, nothing else. The preset can change in flight (the settings, or the guard of the graphics memory):
+below high the clouds go off, the ground is dry and the sun full again, and what they hold on the card is given back; high and ultra switch the
+number of rays.
 
 ## The parts
 
@@ -11,13 +13,15 @@ test sheet for the drawing order and the depth, nothing else.
 | `clouds-gate.js` | who gets clouds; in the main bundle, 1 KB |
 | `clouds.js` | puts the parts together, one frame's work, mountains near the camera |
 | `cloud-stage.js` | where in the frame the clouds are drawn, and what is in front of them |
-| `cloud-field.js` | the weather as a seeded list of clouds; no three.js, only `+ - * / sqrt` and an integer hash, for a Rust twin later |
+| `cloud-field.js` | the weather as a seeded list of clouds; no three.js, only `+ - * / sqrt` and an integer hash, for its Rust twin |
 | `cloud-noise.js` | two 128³ noise volumes, made on the card at the start |
 | `cloud-volume.js` | the list as three nested volumes around the camera, the light in them, and the shade map for the ground |
 | `cloud-march.js` | the picture: rays, history, composite |
+| `cloud-land.js` | how far away the ground is: the terrain alone, small, for the frames that need it |
+| `cloud-behind.js` | smoke, flares and a tanker's glass behind a cloud |
 | `cloud-air.js` | the game's own haze and tone mapping for the composite |
-| `cloud-ground.js` | shade on the terrain and on the aircraft, wet land, wet runways and the lamps mirrored in them |
-| `cloud-sheet.js` | how much light a sheet of cloud lets through |
+| `cloud-ground.js` | shade on the terrain, on what stands on it and on the aircraft, wet land, wet runways and the lamps mirrored in them |
+| `cloud-sheet.js` | the flat test sheet (`levha`) |
 | `cloud-sky.js` | a grey twin of the game's environment map, in place while the eye is under a closed sheet |
 | `cloud-rain-map.js`, `cloud-rain.js` | where it rains as a map around the camera, and the veils one sees of it from afar |
 | `lightning.js` | when and where lightning strikes, when its thunder is heard, the path of a channel; pure and seeded |
@@ -28,22 +32,28 @@ test sheet for the drawing order and the depth, nothing else.
 
 ## Where in the frame
 
-The canvas has 4x MSAA and a logarithmic depth. Two ways, chosen per frame:
+The canvas has 4x MSAA and a logarithmic depth. The clouds are worked out before the frame, and one triangle blends them straight on the canvas. It
+writes the clouds' own distance as its depth, so the ground, the wings and the HUD cut them sample by sample, with the canvas's own anti-aliasing.
 
-- **Before the frame** (nearly always): the clouds are worked out first, and one triangle blends them straight on the canvas. It writes the
-  clouds' own distance as its depth, so the ground, the wings and the HUD cut them sample by sample, with the canvas's own anti-aliasing.
-- **In the middle of the frame**: only when ground within 18 km stands higher than a cloud's underside (`createPeaks`). Then the scene goes
-  to a target, its depth is resolved after the opaque things, the rays end at the ground, and the result is copied to the canvas. This is what
-  makes a peak sink softly into a cloud. It costs about 4.5 ms at 1920x1080 on an M4, which is why it is the exception.
+That is exact as long as no ground reaches up to a cloud. Where ground within 18 km stands higher than a cloud's underside (`createPeaks`, a few
+blocks looked at per frame) or it rains, the rays have to know where the ground ends them: `cloud-land.js` draws the terrain's own tiles at half the
+size, depth only, before the clouds. At a ridge the farthest of the places around a ray counts; the frame's depth test makes the edge. (The first
+version drew the frame into a target, read its depth in the middle and copied it back: 4 ms on an M4 and 100 MB, for the same picture.)
 
 Order of the see-through things: sky, (ground lights), clouds, (ground lights), the aircraft's glass and HUD. The ground's lights are over the
-clouds only while the camera is lower than every cloud.
+clouds only while the camera is lower than every cloud. Smoke, flares and a tanker's glass are drawn last and write no depth, so each of their pixels
+looks up the cloud's distance there and how much it lets through.
 
 ## Shape
 
 A cloud is a handful of ellipsoids ("puffs") with a flat underside. The volumes hold the distance to the nearest body, not a density: a ray
 crosses clear air in long steps. The rounded lobes of a cumulus are the distance to scattered points (Worley noise) cut into that distance,
-four octaves of it; an octave finer than a pixel is left out, so nothing glitters far away. Ice (`wisp`) is cut by noise drawn out along the wind.
+four octaves of it; an octave finer than a pixel is left out, so nothing glitters far away. Ice (`wisp`) is cut by noise drawn out along the wind,
+and it is thirty times thinner and fades with its thickness: an anvil is closed over the trunk, frays into the wind and ends in streaks.
+
+Airports and towns keep 14 km without low clouds. A sheet that rains has no hole over them, but lies at least 750 m over the highest airport of the map
+(`CEILING`): there is room for a circuit under it.
+
 Nothing in the field moves. So a voxel is worked out once, the volumes wrap around, and in flight only the strips entering at the far edge are filled,
 a few slices per frame. The world is flat and the sky is not: a point's altitude along a ray gets `t² (1 - dir.y²) / 2R`, so far clouds sink below the horizon.
 
@@ -53,10 +63,18 @@ The sun's or the moon's light with three orders of scattering (less forward and 
 the light volume further away; sky from above and the ground's light from below, each with its own share of what is open. The lit side is white because
 a camera set for daylight shows it white: the light is balanced to a sun 30 degrees up, and warms only as the sun sinks.
 
+The scene has one sun. While a frame is drawn it is as strong as it is at the own aircraft (`sunAt`); the terrain, houses, trees, airports and ships take
+that back in their shaders and put the shade of their own place there (`shadeGround`, `shadeStanding`). Between the frames it has the strength of the
+day, dark under a closed sheet: the airports read it to switch their lights on.
+
+At night the game's air takes blue away and puts nothing in its place until far out. Clouds in moonlight would turn mustard half way to the horizon, so
+they fade evenly (`cloudAirGLSL(night)`); the glow of the streets is on the undersides over the towns only.
+
 ## Without grain or ghosts
 
 One ray for every 2 x 2 pixels on ultra and 3 x 3 on high, at a place that changes over 16 frames. The history is read where the cloud was a frame
-ago (its own distance is known), and clamped to what the neighbours show now.
+ago (its own distance is known), and clamped to what the neighbours show now. Where nothing is to be seen but the pattern of the steps (in the fog, on a
+dark side) the mean of 3 x 3 rays is taken, which is the same everywhere.
 
 ## Rain
 
@@ -64,8 +82,9 @@ ago (its own distance is known), and clamped to what the neighbours show now.
 rain has drifted 0.75 m for every metre it fell (`SLANT`). Everything reads these two: the map (192 x 192 places over 96 km, a few rows per frame), the
 veils, the wet ground, the drops at the eye, and the physics later.
 
-- **Veil**: 40 steps on a quarter of the frame's width and height, each reading the map as coarse as the step is long. It ends at the ground, carries the
-  light of the storm and, with the sun behind the eye, a rainbow.
+- **Veil**: 44 steps on a quarter of the frame's width and height, shifted by a 4 x 4 pattern and smoothed once, in strands with gaps between them. It ends
+  at the ground, carries the light of the storm and, with the sun behind the eye, a rainbow. Two triangles lay it down, the part behind a ridge first:
+  one alone leaves a pale rim there.
 - **Wet ground**: land gets darker and smoother, runways get puddles and long reflections of their lamps.
 - **At the eye**: 2,600 streaks in a box of 46 m that wraps around; a streak is the path of 1/70 s. From 2,100 to 2,800 m rain turns to snow: above
   that there is no liquid water, only flakes, crystals and rime on the glass.
@@ -75,14 +94,20 @@ veils, the wet ground, the drops at the eye, and the physics later.
 
 ## Lightning
 
-A discharge has one to three strokes and at least 1.15 s without light after it, so **no second holds more than three flashes** (WCAG 2.3.1;
+A discharge has one to three strokes, and more than a second lies between its last one and the first of the next, so **no second holds more than three
+flashes** (WCAG 2.3.1;
 `tests/lightning.test.mjs` counts them over ten minutes of several storms). With `prefers-reduced-motion` each is one weak glow of 2.2 s without a channel. The light at a point is
-capped, and lower the nearer the discharge is to the eye, so the picture never turns white.
+capped (`BRIGHTEST`): at 0.85 for an eye outside, where the storm is a part of the picture, and at 0.2 inside the cloud, where it is all of it. The brightest
+flash at night, 400 m from an eye in the storm, takes the picture to 0.16 of white (it was 0.41).
 
-In a cloud the light is shaded by what lies between it and the point: four samples towards the discharge, two of them with the lobes. Without that a lit storm is a
+In a cloud the light is shaded by what lies between it and the point: four samples towards the discharge, the nearest with the lobes. Without that a lit storm is a
 flat wall. No storm is equally thick everywhere, so the glow from within shows in windows, as on photographs. The samples are only taken while something shines.
-The channel is drawn over clouds and rain, as bars with a glow round them, and asks the clouds' own picture what stands before it.
-Thunder follows at 340 m/s and is heard up to 22 km.
+The channel is drawn over clouds and rain, as bars with a glow round them, and asks the clouds' own picture what stands before it. It begins 900 m inside
+the cloud and ends on the ground under its foot; every branch begins on another, and the two arms under the cloud never climb back into it.
+
+Thunder follows at 340 m/s and is heard up to 22 km, one of three recordings by the seed, fetched when the flash is seen. The weather's sounds go into the
+game's own mix (`audio.input`), before its limiter. A clap's body is lifted by a compressor of its own and its gain follows the aircraft's loudness: over a
+cruising UH-60's cockpit a near one stands 11 dB out, over an F-16's 11 dB, and the output never passes -0.7 dBFS.
 
 ## The air (not wired in yet)
 
@@ -94,8 +119,8 @@ made of, puff by puff, so the shaking begins where the cloud does. No flight mod
   over the ground. Nothing blows through the ground.
 - Gusts are smooth noise in space (eddies of 420, 150 and 55 m), without state or time: the same seed is the same flight, and a wing tip that is asked for
   its own place feels another gust than the tail.
-- Rough air reaches 20 NM around a storm. Airports keep their 14 km without low cloud and get a light chop at most.
+- Rough air reaches 20 NM around a storm. Airports keep their 14 km without low clouds and get a light chop at most.
 - `gripOf(wet)`: landing distance x 1.32 on a wet runway, x 1.74 with standing water.
 
-One file, `rust/gokyuzu-fdm/tests/weather_field.txt`, holds the sums over 12,000 places for each of eight weathers; the JS test and the Rust test both
+One file, `rust/gokyuzu-fdm/tests/weather_field.txt`, holds the sums over 12,000 places for each of ten weathers; the JS test and the Rust test both
 check against it.

@@ -1,6 +1,6 @@
 // The light of a storm (when and where: lightning.js): what it does to the clouds, the rain, the ground and the aircraft, and the channel one
-// sees under the cloud. Nothing here ever makes the whole picture white: the light at a point is capped, and capped lower the nearer the
-// discharge is to the eye.
+// sees under the cloud. Nothing here ever makes the whole picture white: the light at a point is capped, and much lower for an eye in the
+// cloud, where the flash is all one sees (BRIGHTEST).
 import * as THREE from 'three';
 import { createLightning, boltPath } from './lightning.js';
 
