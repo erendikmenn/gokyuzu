@@ -171,10 +171,10 @@ export function shipAt(ship, t, out) {
 export function fleet(mapId) {
   const f = FLEETS[mapId]; if (!f) return [];
   const ships = []; let k = 0;
-  for (const r of f.routes) {
-    const route = createRoute(r.path);
-    for (let i = 0; i < r.n; i++, k++) ships.push({ kind: r.kinds[i % r.kinds.length], route, side: r.side, v: r.v * (0.92 + 0.16 * ((k * 0.618) % 1)), phase: (i + 0.35 * ((k * 0.7548) % 1)) / r.n });
-  }
+  f.routes.forEach((r, j) => {
+    const route = createRoute(r.path), v = r.v * (0.92 + 0.16 * ((j * 0.618) % 1));   // (one speed for all on a route: nobody runs into the ship ahead)
+    for (let i = 0; i < r.n; i++, k++) ships.push({ kind: r.kinds[i % r.kinds.length], route, side: r.side, v, phase: (i + 0.35 * ((k * 0.7548) % 1)) / r.n });
+  });
   // at anchor: bows into the wind (north east), a few degrees apart
   f.anchored.forEach(([x, z], i) => { const a = 0.7 + 0.35 * Math.sin(i * 2.4); ships.push({ kind: i % 3 ? 'tank' : 'box', pose: { x, z, dx: Math.sin(a), dz: -Math.cos(a), way: 0 } }); });
   return ships;
@@ -206,7 +206,7 @@ export function createShips({ map, quality, nightK = 0 }) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ships.length * 6), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ships.flatMap(() => [1, 0.96, 0.86, 1, 0.72, 0.40])), 3));
-    lamps = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.6, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    lamps = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.6, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));   // (fog would add the air's light to every lamp)
     lamps.name = 'sf-ship-lamps'; lamps.frustumCulled = false; object.add(lamps);
   }
   let reach = 1, few = false, time = 0;
@@ -227,8 +227,9 @@ export function createShips({ map, quality, nightK = 0 }) {
         const { dx, dz } = at, sink = far > 1 - EDGE ? (far - 1 + EDGE) / EDGE : 0;   // (the last tenth of the range: it sinks away instead of popping)
         m.set(-dz, 0, -dx, at.x, 0, 1, 0, -sink * K.length * 0.2, dx, 0, -dz, at.z, 0, 0, 0, 1);
         K.mesh.setMatrixAt(K.n++, m);
-        if (at.way > 0.02) {
-          const L = K.length * (s.kind === 'ferry' ? 7 : 5.5) * at.way, W = K.beam * 1.4 + L * 0.34, b = K.length * 0.5;
+        const way = at.way * (1 - sink);   // (the wake shrinks with it)
+        if (way > 0.02) {
+          const L = K.length * (s.kind === 'ferry' ? 7 : 5.5) * way, W = K.beam * 1.4 + L * 0.34, b = K.length * 0.5;
           m.set(-dz * W, 0, -dx * L, at.x + dx * b, 0, 1, 0, 0.5, dx * W, 0, -dz * L, at.z + dz * b, 0, 0, 0, 1);
           wakes.setMatrixAt(w++, m);
         }

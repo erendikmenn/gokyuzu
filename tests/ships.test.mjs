@@ -27,7 +27,7 @@ function chart(map) {
 }
 
 const LEN = { box: 210, tank: 180, ferry: 72 };
-const [ist, tr, sf] = ['ist', 'tr', 'sf'].map(chart), at = {}, next = {};
+const [ist, tr, sf] = ['ist', 'tr', 'sf'].map(chart), at = {}, next = {}, other = {}; let onWater = 0;
 for (const map of ['ist', 'tr', 'sf']) {
   const ships = fleet(map); assert.ok(ships.length > 20 && ships.length < 100, `${map}: ${ships.length}`);
   for (const s of ships) {
@@ -36,9 +36,20 @@ for (const map of ['ist', 'tr', 'sf']) {
       assert.ok(Math.abs(Math.hypot(at.dx, at.dz) - 1) < 1e-6 && Math.hypot(next.x - at.x, next.z - at.z) < 14 && next.dx * at.dx + next.dz * at.dz > 0.98, `${map} ${s.kind}: smooth at ${t}`);
       // (İstanbul's routes on the Türkiye map are checked on the finer İstanbul chart)
       const c = map === 'tr' && Math.hypot(at.x, at.z) > 60000 ? tr : map === 'sf' ? sf : ist;
+      if (c) onWater++;
       if (c) for (const e of [-0.5, 0, 0.5]) { const q = c(at.x + at.dx * LEN[s.kind] * e, at.z + at.dz * LEN[s.kind] * e); assert.ok(q.shore > 0 && q.depth > 0.4, `${map} ${s.kind} on land at ${Math.round(at.x)}, ${Math.round(at.z)} (t ${t})`); }
     }
   }
+}
+if (!ist || !tr || !sf) console.log('SKIP ships on the water: no depth charts in assets/ (they are not in git)'); else assert.ok(onWater > 20000, `${onWater} positions checked`);
+// two ships of one lane never run into each other, also after days
+for (const map of ['ist', 'tr', 'sf']) {
+  const ships = fleet(map);
+  for (let i = 0; i < ships.length; i++) for (let k = i + 1; k < ships.length && ships[k].route === ships[i].route && ships[i].route; k++)
+    for (const day of [0, 86400, 9 * 86400]) for (let t = 0; t < 9000; t += 61) {
+      shipAt(ships[i], day + t, at); shipAt(ships[k], day + t, other);
+      if (at.way === 1 && other.way === 1 && at.dx * other.dx + at.dz * other.dz > 0.9) assert.ok(Math.hypot(at.x - other.x, at.z - other.z) > (LEN[ships[i].kind] + LEN[ships[k].kind]) / 2, `${map}: ${i} and ${k} overlap at ${day + t}`);
+    }
 }
 assert.deepEqual(fleet('nowhere'), []);
 
@@ -53,4 +64,4 @@ for (const o of S.object.children) if (/^sf-ship-(box|tank|ferry)$/.test(o.name)
 }
 S.setQuality({ water: 'simple' }); S.update(0.016, cam); assert.ok(shown().reduce((a, o) => a + (o.count ?? 0), 0) < n * 0.6, 'fewer on low quality');
 S.update(0.016, { position: new THREE.Vector3(2000, 60000, 1500) }); assert.equal(shown().length, 0, 'nothing drawn out of range');
-console.log('PASS ships stay on the water, turn without a jump, few draws');
+console.log('PASS ships ' + (onWater ? 'stay on the water, ' : '') + 'keep apart, turn without a jump, few draws');
