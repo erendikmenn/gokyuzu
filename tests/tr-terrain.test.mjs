@@ -87,7 +87,7 @@ if (existsSync(read(path + 'index.bin'))) {
   }
   // hills beside a runway's approach stay as high as they are (elevation model, Copernicus GLO-30)
   for (const [name, lon, lat, h] of [['Gazipaşa', 32.3615, 36.3057, 597], ['Siirt', 41.9037, 37.9921, 1047], ['Gökçeada', 25.878, 40.1739, 321], ['Selçuk', 27.3943, 37.9502, 299],
-    ['Milas', 27.7007, 37.1504, 298], ['Çaycuma', 32.0944, 41.5428, 231], ['Ordu-Giresun', 38.0097, 40.9712, 250], ['Isparta', 30.3011, 37.836, 1097]]) {
+    ['Milas', 27.7007, 37.1504, 298], ['Çaycuma', 32.0944, 41.5428, 231], ['Ordu-Giresun', 38.0097, 40.9712, 250], ['Isparta', 30.3011, 37.836, 1097], ['Gaziemir', 27.1575, 38.3468, 247]]) {
     const at = fly(...place(lon, lat));
     assert.ok(Math.abs(at-h) < 25, `the hill near ${name}: ${Math.round(at)} m, elevation model ${h} m`);
   }

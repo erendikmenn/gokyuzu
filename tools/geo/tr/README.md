@@ -84,7 +84,7 @@ python tools/geo/tr/tiles.py index pins
 node tools/geo/tr/starts.mjs airports.csv         # start points, approach ends, sights: src/maps/tr-starts.js
 ```
 
-`pads.py` grades aprons and taxiways from `data/tr/airfield_pads.json`. The ways in are cleared of what the surface model puts on the ground (woods, roofs: up to 40 m from 1.3 km on); a real hill stays, `starts.mjs` marks the runway end behind it and the planner lands on the other one. `python tools/geo/tr/test_rasters.py` and `tests/tr-terrain.test.mjs` check runways, summits, lakes and coasts.
+`pads.py` grades aprons and taxiways from `data/tr/airfield_pads.json`. The ways in are cleared of what the surface model puts on the ground (woods, roofs: up to 40 m from 1.3 km on); a real hill stays, `starts.mjs` marks the runway end behind it: no automatic landing there, the planner takes the other one. A ridge that begins right before the runway (`RIDGE` in `rasters.py`) is cut with sloping sides. `python tools/geo/tr/test_rasters.py` and `tests/tr-terrain.test.mjs` check runways, summits, lakes and coasts.
 
 ## Light
 

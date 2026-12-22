@@ -1,11 +1,11 @@
-"""Geographic checks for the offline raster bake. The first two run without the cache."""
+"""Geographic checks for the offline raster bake. The first three run without the cache."""
 import unittest
 
 import numpy as np
 from scipy.ndimage import map_coordinates
 
 from common import E0, N0, local, geographic
-from rasters import BASE, INSETS, FIELDS
+from rasters import BASE, INSETS, FIELDS, Grid, grade_airport
 
 
 class RasterChecks(unittest.TestCase):
@@ -22,8 +22,36 @@ class RasterChecks(unittest.TestCase):
             self.assertTrue(g.contains(x-15500, z-15500, 31000))
             np.testing.assert_allclose(geographic(x, z), c, atol=1e-7, rtol=0)
         for field in FIELDS:
+            if field['icao'] not in ('LTAC', 'LTBJ', 'LTBL'):          # (the later fields have cells of their own: cells.py)
+                continue
             x, z = field['center']['x'], field['center']['z']
             self.assertTrue(any(g.contains(x-8500, z-8500, 17000) for g in INSETS))
+
+    def test_cut(self):
+        """What the ways to a runway along x take away: woods and roofs all along, a ridge only right before it."""
+        def ground(icao, *bumps):
+            g = Grid('test', -8192, -4096, 16384, 8, 8)
+            at = np.arange(2049)*8.-8192
+            x, z = at[None], (np.arange(1025)*8.-4096)[:, None]
+            h = np.full((1025, 2049), 100, 'float32')
+            for d, height, wide in bumps:                              # (east of the runway's end, across the way)
+                h += height*np.clip(1-np.abs(x-1000-d)/wide, 0, 1)
+            before = h.copy()
+            ends = [dict(ident='06', x=-1000, z=0, elevation=100), dict(ident='24', x=1000, z=0, elevation=100)]
+            grade_airport(g, h, dict(icao=icao, center=dict(x=0, z=0), elevation=100, runways=[dict(length=2000, width=45, ends=ends)]))
+            return lambda d, side=0: (float(h[(side+4096)//8, (d+9192)//8]), float(before[(side+4096)//8, (d+9192)//8])), h
+        at, _ = ground('XXXX', (2200, 40, 900), (2200, 20, 60), (3600, 150, 400))
+        self.assertAlmostEqual(at(2200)[0], 100+2150*.021, delta=1)      # woods on a rise 2.2 km out: gone
+        self.assertGreater(at(2200)[1], 159)
+        self.assertAlmostEqual(*at(3600), delta=1)                       # a ridge 3.6 km out stays as high as it is
+        self.assertAlmostEqual(*at(3600, 1600), delta=.01)               # and nothing changes beside the way
+        walls = []
+        for icao in ('XXXX', 'LTBV'):
+            at, h = ground(icao, (900, 90, 350))                         # (a slope of 0.26 by itself)
+            self.assertLess(at(900)[0], 165)                             # one of 190 m right before the runway is cut
+            walls.append(np.hypot(*np.gradient(h[:, 1200:1500], 8)).max())
+        self.assertGreater(walls[0], .5)
+        self.assertLess(walls[1], .35)                                   # (rasters.RIDGE: sides like a valley)
 
     @unittest.skipUnless(INSETS[-1].path('water').exists(), 'Run rasters.py first')
     def test_airport_grade(self):
