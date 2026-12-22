@@ -161,7 +161,7 @@ export const NIGHT_GROUND_FRAG = /* glsl */`
   if (nf > 0.0 && nl.r + nl.g > 0.004) {
     float nO = log2(nPx), nS = exp2(floor(nO)) * 512.0;
     vec2 nG = mix(textureGrad(uDetailTex, vSfWorld.xz / nS, nGx / nS, nGy / nS).rb, textureGrad(uDetailTex, vSfWorld.xz / (2.0 * nS), nGx / (2.0 * nS), nGy / (2.0 * nS)).rb, fract(nO));
-    nl *= mix(1.0, 0.14 + 7.0 * smoothstep(0.58, 0.88, nG.x) * smoothstep(0.15, 0.85, nG.y), nf);
+    nl *= mix(1.0, 0.20 + 15.0 * smoothstep(0.58, 0.88, nG.x) * smoothstep(0.15, 0.85, nG.y), nf);
   }
 #else
   nl = smoothstep(0.12, 0.9, nl);   // contrast: streets read as lines, empty hills go dark (Fable review)

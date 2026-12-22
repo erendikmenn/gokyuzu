@@ -375,7 +375,10 @@ ${p.curve ? `    #ifdef SF_FOG_PX
       float a = (1.0 - exp(-0.022 * min(D, tExit))) * fogColor.r;
       col = mix(col, SF_SUN_E * 0.06 + SF_AMB * 1.5, a);
     }
-${p.night ? `    air = ${v3(p.night.base)} + ${v3(p.night.glow)} * fogColor.b;   // (night: lit by the city, night_sky.js)
+${p.night ? `    // (night: lit by the city, night_sky.js. Grey, and it grows with the square of its density: the ground halfway to the horizon stays
+    // darker than the sky, at the horizon the two are one)
+    float nw = 1.0 - T.g;
+    air = (${v3(p.night.base)} + ${v3(p.night.glow)} * fogColor.b) * nw * nw / max(1.0 - T, vec3(1e-4));
 ` : ''}${G ? `    float w = 1.0 - T.g;
     air = air * (${v3(G.near)} + w * (${v3(G.low.map((x, k) => x - G.near[k]))} + min(pm * 1.6, 1.0) * ${v3(G.sun.map((x, k) => x - G.low[k]))})) + w * (${v3(G.add)} + ${v3(G.glow)} * pm);
 ` : ''}    return col * T + (1.0 - T) * air;
