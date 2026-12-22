@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Pictures of the airfields in the real game with a free camera: a whole-field oblique, the terminal or main apron,
-// its land side, the short final of one runway end, and the threshold from the ground.
+// its land side, the short final of one runway end, and the threshold from the ground; front and gate are close pictures
+// of one building's two long sides (the largest terminal, or --hall <building id>).
 //   node tools/geo/tr/airfield-shots.mjs --base http://localhost:5196/ --only ltac,ltai [--night] [--views air,apron,final,ground]
 //     [--out renders/airports/tr] [--map tr] [--device phone] [--suffix _once] [--serve: its own server of this folder]
 import { mkdirSync, readFileSync, existsSync } from 'node:fs';
@@ -30,7 +31,7 @@ function cameras(a) {
   const main = [...a.runways].sort((p, q) => q.length-p.length)[0];
   const end = main.ends[0], h = end.headingTrue*Math.PI/180, dx = Math.sin(h), dz = -Math.cos(h);
   const area = b => b.obb ? b.obb[2]*b.obb[3] : 0;
-  const hall = meta.buildings.filter(b => b.kind === 'terminal' || b.kind === 'pier').sort((p, q) => area(q)-area(p))[0]
+  const hall = meta.buildings.find(b => b.id === arg('--hall', '')) || meta.buildings.filter(b => b.kind === 'terminal' || b.kind === 'pier').sort((p, q) => area(q)-area(p))[0]
     || meta.buildings.filter(b => /hangar|has/.test(b.kind)).sort((p, q) => area(q)-area(p))[0] || meta.buildings[0];
   const at = hall ? [hall.obb[0]+ox, hall.obb[1]+oz] : [a.center.x, a.center.z];
   // side of the runway where the buildings are; look at them from the runway
@@ -38,17 +39,23 @@ function cameras(a) {
   const side = Math.sign((at[0]-mx)*-dz + (at[1]-mz)*dx) || 1;
   const nx = -dz*side, nz = dx*side, y = a.elevation;
   const back = Math.max(260, Math.min(520, (hall?.obb?.[2] || 100)*1.5));
-  const L = main.length;
+  const L = main.length, turn = hall?.obb ? (hall.obb[4]-90)*Math.PI/180 : h, wide = hall?.obb?.[2] || 80, near = Math.min(330, wide*.62+50);
+  let ax = -Math.sin(turn), az = Math.cos(turn);                                   // across the building, away from the runway
+  if (ax*nx+az*nz < 0) { ax = -ax; az = -az; }
+  const by = (s, t) => ({ pos: [at[0]+ax*near*s+Math.cos(turn)*near*t, y+near*.2+6, at[1]+az*near*s+Math.sin(turn)*near*t], look: [at[0], y+7, at[1]], fov: 48 });
   return {
     air: { pos: [mx-dx*L*.55-nx*L*.35, y+L*.34, mz-dz*L*.55-nz*L*.35], look: [mx+nx*L*.12, y, mz+nz*L*.12], fov: 50 },
     apron: { pos: [at[0]-nx*back-dx*back*.55, y+back*.28, at[1]-nz*back-dz*back*.55], look: [at[0], y+8, at[1]], fov: 45 },
     land: { pos: [at[0]+nx*back*.8+dx*back*.45, y+back*.24, at[1]+nz*back*.8+dz*back*.45], look: [at[0], y+8, at[1]], fov: 45 },
+    front: by(1, .5), gate: by(-1, -.5),
     final: { pos: [end.x-dx*620, end.elevation+36, end.z-dz*620], look: [end.x+dx*500, end.elevation, end.z+dz*500], fov: 45 },
     ground: { pos: [end.x-dx*4+nx*3, end.elevation+4.5, end.z-dz*4+nz*3], look: [end.x+dx*400, end.elevation+1, end.z+dz*400], fov: 55 },
   };
 }
 
 const { browser, page, log } = await launch({ width: 1600, height: 900, gl: 'light' });
+const missing = new Set();
+page.on('response', r => { if (r.status() === 404) missing.add(new URL(r.url()).pathname); });
 try {
   await openGame(page, { base, aircraft: 'a320neo', spawn: arg('--spawn', 'TR-AIR-ANK'), quality: arg('--quality', 'high'),
     extra: `&map=${map}&telemetry=0&sim=main${night ? '&night=1' : ''}${arg('--device', '') ? '&device='+arg('--device', '') : ''}` });
@@ -73,4 +80,5 @@ try {
     }
   }
   if (log.errors.length) console.log('sayfa hataları:', log.errors.slice(0, 8));
+  if (missing.size) console.log('bulunamayan dosyalar:', [...missing].join(' '));
 } finally { await browser.close(); server?.kill(); }

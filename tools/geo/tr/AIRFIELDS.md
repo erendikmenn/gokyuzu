@@ -31,14 +31,24 @@ python tools/geo/tr/airfields_build.py --index     # manifest.json, exclusions.j
 ```
 
 - `--fit` splits the triangles of a layout where the ground bends, so that no soil comes through the pavement. Run it again after every rebuild of a layout.
+- `--pads` reads the land as it was before grading. Run on graded ground it would copy its own planes, so keep the file that is in git unless a layout's aprons change.
 - LTFM, LTFJ and LTBA live in `assets/ist/airports`; with LTAC and LTBJ they have recipes of their own and are skipped by the generic tools.
 - `elevation` of a runway end is that of the landing threshold; `endElevation` that of the pavement's end where the threshold is displaced.
 - Do not run `tools/assets/textures.mjs` on `assets/tr/airports`: it deletes the files of `shared/` that it does not know.
+
+## Terminals modelled one by one
+
+`terminal/recipes.mjs` gives fifteen fields their own architecture (Antalya, Dalaman, Milas-Bodrum, Trabzon, Ordu-Giresun, Rize-Artvin, Kayseri, Kapadokya, Gaziantep, Çukurova, Van, Kars, Diyarbakır, Erzurum, Ercan), `terminal/towers.mjs` seven towers. Esenboğa, Adnan Menderes, Sabiha Gökçen, Atatürk and İstanbul have files of their own. The outlines are those of OpenStreetMap; shapes, colours and heights were read off photographs, so heights are estimates. No picture is part of the game or of this repository.
+
+Openly licensed photographs used (Wikimedia Commons): Dalaman: Tiha0711, Karim Jamal (CC BY 3.0). Milas-Bodrum: Ad Meskens (CC BY-SA 3.0), Madmick13 (CC BY 3.0). Trabzon: Stolbovsky, Kayhan Ertugrul (CC BY-SA 3.0). Rize-Artvin: Kurmanbek, Engin Tavlı (CC BY-SA 4.0), Zafer (CC BY 4.0). Kayseri, old halls: Kayhan Ertugrul (CC BY-SA 3.0), Zafer, Robot8A (CC BY-SA 4.0). Kapadokya: Codas (CC BY-SA 4.0), Kayhan Ertugrul (CC BY-SA 3.0). Antalya: Vikiçizer, Marcel Heinrichs, Netfuture, Gunnar Richter (CC BY-SA 3.0). Gaziantep: Josefito123 (CC BY-SA 4.0), Ygmr01 (CC0). Çukurova: Uzunx44 (CC BY-SA 4.0). Van: Babbsack (CC BY-SA 3.0), Myararat83 (CC BY-SA 4.0). Diyarbakır: ToprakM, Mark Lowen, Myararat83 (CC BY-SA 4.0). Erzurum: rheins (CC BY 3.0), Sabri76 (public domain), Kayhan Ertugrul (CC BY-SA 3.0). Kars: Ex13 (CC BY-SA 3.0), Perencal (CC BY-SA 4.0). Ercan, old hall: Dickelbers, Wikiolo (CC BY-SA 3.0).
+
+Looked at for proportions only, where no open picture shows the building: project pages of DHMİ (new halls of Kayseri, Gaziantep, Antalya) and of the builders and architects (Ordu-Giresun, new Ercan, Kars, Diyarbakır).
 
 ## Check
 
 ```sh
 node tests/tr-airports.test.mjs        # the table, the manifest, the streaming
+node tests/tr-recipes.test.mjs         # the terminals modelled one by one
 node tests/tr-fields.mjs --jobs 8      # a landing and a take-off at every runway end, a helicopter start on every field
-node tools/geo/tr/airfield-shots.mjs --serve --only ltai,ltbs --views air,apron,land,final,ground [--night]
+node tools/geo/tr/airfield-shots.mjs --serve --only ltai,ltbs --views air,apron,land,front,gate,final,ground [--night]
 ```

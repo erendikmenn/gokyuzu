@@ -1,17 +1,20 @@
 // The façade layer of the Turkish airfields: what makes a terminal block of airfields_buildings.py read as a terminal.
 // Every hall gets eaves, fins and glazing from the shared kit; the land side gets its canopy, doors and the name of the
-// field, the air side its gate level. LOOK gives a field its own architecture, the rest take one of four from their code.
+// field, the air side its gate level. The well-known terminals are modelled one by one (terminal/recipes.mjs), LOOK gives
+// a field one of four styles, the rest take theirs from their code.
 // Coordinates: the kit's hall frame, u along the longest side, v across, origin at the terrain anchor, metres.
 import { Part } from '../airport-detail.mjs';
 import { bays, canopy, distance, edges, frontage, hall, mix, ribbon, roof, section, sky } from './terminal/kit.mjs';
 import { letters } from './terminal/letters.mjs';
+import { RECIPES } from './terminal/recipes.mjs';
+import { TOWERS } from './terminal/towers.mjs';
 import { planHangars } from './hangars/plan.mjs';
 import { facade as hangarFront } from './hangars/facade.mjs';
 import { roof as hangarRoof } from './hangars/roof.mjs';
 
 // style: modern (white eaves, fins), vault (metal barrel roofs), stone (piers and arcade), portal (a white frame round the glass)
 export const LOOK = {
-  LTCR: { style: 'stone' }, LTCS: { style: 'stone' }, LTAZ: { style: 'stone' }, LTDA: { style: 'stone' }, LTCP: { style: 'stone' },
+  LTCR: { style: 'stone' }, LTCS: { style: 'stone' }, LTDA: { style: 'stone' }, LTCP: { style: 'stone' },
 };
 const STYLES = ['modern', 'vault', 'portal', 'vault', 'modern'];
 const hash = s => [...s].reduce((n, c) => (n*31+c.charCodeAt(0)) >>> 0, 7);
@@ -156,6 +159,14 @@ function terminal(ctx, b, look, name) {
   if (p.faces.length) site.mount();
 }
 
+/** A terminal with a recipe of its own. */
+function known(ctx, b, recipe, name) {
+  const { meta } = ctx, site = hall(ctx, b.id, b.obb[4]-90), { part: p, ring } = site, at = i => ring[(i+1)%ring.length];
+  const side = Math.sign(ring.reduce((s, [x, v], i) => s+at(i)[0]*v-x*at(i)[1], 0));
+  recipe.build({ p, ring, b, h: b.h, name, wall: sides(meta, b), W: i => frontage(p, ring[i], at(i), side) });
+  site.mount();
+}
+
 /** Tiled or metal hipped roofs with eaves on the small plain blocks around a terminal: lodgings, offices, sheds. */
 function lodge(ctx, b) {
   const q = b.poly, [ax, az] = b.anchor, seed = hash(b.id), kind = seed%4;
@@ -182,8 +193,16 @@ export function facades(ctx) {
   const halls = meta.buildings.filter(b => b.kind === 'terminal' && b.h > 4 && gltf.nodes.some(n => n.name === 'terminal_'+b.id && !n.rotation));
   const size = b => b.obb[2]*b.obb[3]*(/kargo|cargo|vip|devlet/i.test(b.name || '') ? .1 : 1);
   const main = [...halls].sort((a, b) => size(b)-size(a))[0];
-  for (const b of halls) terminal(ctx, b, look, b === main ? sign(meta.name) : '');
-  const roots = new Map(gltf.scenes[0].nodes.map(i => [gltf.nodes[i].name, gltf.nodes[i]]));
+  const own = RECIPES[meta.icao], roots = new Map(gltf.scenes[0].nodes.map(i => [gltf.nodes[i].name, gltf.nodes[i]]));
+  for (const b of halls) {
+    if (own?.halls[b.id]) known(ctx, b, own.halls[b.id], own.title || sign(meta.name));
+    else terminal(ctx, b, look, b === main ? sign(meta.name) : '');
+  }
+  if (own?.tower) {
+    const part = new Part('tower'), { kind, ...rest } = own.tower;
+    TOWERS[kind](part, meta.structures.find(s => s.kind === 'tower_generic'), rest);
+    add('tower_generic', part);
+  }
   for (const b of meta.buildings) if (b.kind === 'service' && b.poly.length === 4 && b.h < 13 && b.obb[2]*b.obb[3] > 60 && b.obb[2] < 70 && b.obb[3] < 26 && roots.has('service_'+b.id)) lodge(ctx, b);
   for (const b of planHangars(meta, true)) {
     const node = roots.get(b.anchor);

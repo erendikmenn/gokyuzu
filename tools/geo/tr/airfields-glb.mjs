@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { readGlb, writeGlb } from '../../assets/lib/glb.mjs';
 import { appendPrimitive, detailGlb, dracoEncoder } from '../airport-detail.mjs';
 import { facades } from './airfields-facade.mjs';
+import { isBare } from './terminal/recipes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const DIR = path.join(ROOT, 'assets/tr/airports');
@@ -22,11 +23,17 @@ const EXTRA = {
   glass_cab: [[.05, .09, .1], .04, .5], stone: [[.55, .46, .34], .88, 0], stone_dark: [[.3, .25, .19], .9, 0],
   copper: [[.36, .2, .11], .5, .55], roof_tile: [[.36, .1, .05], .75, 0], paint_navy: [[.02, .03, .07], .6, 0],
   lamp_sign: [[.86, .86, .83], .5, 0],                       // letters: white by day, lit at night
+  lamp_red: [[.6, .03, .02], .5, 0], lamp_blue: [[.03, .14, .5], .5, 0], lamp_yellow: [[.85, .55, .04], .5, 0], lamp_orange: [[.85, .3, .02], .5, 0],
+  // the terminals modelled one by one
+  paint_blue: [[.03, .12, .4], .5, .1], paint_yellow: [[.78, .5, .03], .5, 0], brick: [[.27, .085, .05], .85, 0], timber: [[.12, .066, .038], .75, 0],
+  roof_red: [[.34, .035, .035], .42, .35], roof_white: [[.76, .77, .77], .5, .05], slate: [[.12, .14, .155], .5, .3], bronze: [[.165, .14, .12], .55, .35],
+  stone_pale: [[.6, .54, .45], .9, 0], stone_grey: [[.21, .21, .21], .9, 0],
 };
 const TEXTURED = { fac_terminal: ['fac_terminal', 'fac_terminal_e', .32, .35], roof_membrane: ['roof_membrane', null, .85, 0],
   roof_metal: ['roof_metal', null, .45, .6], fac_hangar: ['fac_hangar', null, .45, .55],
   fac_hangar_door: ['fac_hangar_door', null, .5, .4], fac_glass: ['fac_glass', 'fac_glass_e', .12, .5] };
-const GLOW = { glass_cab: [.35, .45, .4], lamp_warm: [.9, .85, .7], lamp_sign: [.95, .92, .84] };
+const GLOW = { glass_cab: [.35, .45, .4], lamp_warm: [.9, .85, .7], lamp_sign: [.95, .92, .84],
+  lamp_red: [.95, .08, .05], lamp_blue: [.1, .35, 1], lamp_yellow: [1, .68, .1], lamp_orange: [1, .42, .06] };
 
 /** Textures no field here had so far: taken from the other regions' files, never encoded again. */
 function shareTextures() {
@@ -95,6 +102,7 @@ export async function field(icao, { write = true } = {}) {
   const module = await dracoEncoder(), binary = [];
   let triangles = 0;
   for (const o of raw.objects) {
+    if (isBare(meta.icao, o.name)) o.prims = [];
     const primitives = o.prims.map(({ mat, at, n, tris }) => {
       const v = new Float32Array(blob.buffer.slice(blob.byteOffset+at, blob.byteOffset+at+n*32));
       const batch = { position: [], normal: [], tex: [],
@@ -107,8 +115,8 @@ export async function field(icao, { write = true } = {}) {
       triangles += tris;
       return appendPrimitive(gltf, binary, list.findIndex(m => m.name === mat), batch, module);
     });
-    const mesh = gltf.meshes.push({ name: o.name, primitives })-1;
-    const node = { name: o.name, mesh, translation: o.at, extras: { kind: o.kind } };
+    const node = { name: o.name, translation: o.at, extras: { kind: o.kind } };
+    if (primitives.length) node.mesh = gltf.meshes.push({ name: o.name, primitives })-1;
     if (Math.abs(o.yaw) > 1e-6) node.rotation = [0, Math.sin(o.yaw/2), 0, Math.cos(o.yaw/2)];
     gltf.scenes[0].nodes.push(gltf.nodes.push(node)-1);
   }

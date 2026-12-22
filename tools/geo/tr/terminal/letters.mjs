@@ -26,18 +26,20 @@ const width = ch => ch === ' ' ? 4 : ch === 'İ' || ch === 'I' ? 4 : 9;
 // the centre of each letter at night while its metal border stays unlit.
 const light = Array(4).fill([.75, .14]);
 
-export function letters(w, text, y, maxHeight, { x = w.length/2, out = 1.4, span = w.length*.95, face = 'fac_terminal' } = {}) {
+export function letters(w, text, y, maxHeight, { x = w.length/2, out = 1.4, span = w.length*.95, face = 'fac_terminal', plate = true } = {}) {
   const total = [...text].reduce((n, ch) => n+width(ch), 0);
   const scale = Math.min(maxHeight/8, span/(total+6));
   const half = (total/2+2.8)*scale;
   const { part, plane, point, side } = w;
-  plane('navy', x-half, x+half, y-3*scale, y+12*scale, out);
-  plane('lamp', x-half, x+half, y-3*scale, y-2.58*scale, out+.06);
-  plane('red', x-half, x+half, y+11.6*scale, y+12*scale, out+.06);
+  if (plate) {
+    plane('navy', x-half, x+half, y-3*scale, y+12*scale, out);
+    plane('lamp', x-half, x+half, y-3*scale, y-2.58*scale, out+.06);
+    plane('red', x-half, x+half, y+11.6*scale, y+12*scale, out+.06);
+  }
   let cursor = -total/2+1.5;
   function segment(ax, ay, bx, by) {
     const norm = Math.hypot(ax-bx, ay-by), dx = (bx-ax)/norm, dy = (by-ay)/norm;
-    for (const [tint, rise, r] of face === 'lamp_sign' ? [[face, .12, .8]] : [['ivory', .09, .85], [face, .18, .42]]) {
+    for (const [tint, rise, r] of face.startsWith('lamp_') ? [[face, .12, .8]] : [['ivory', .09, .85], [face, .18, .42]]) {
       const pos = (u, v, end, sign) => point(x + side*scale*(cursor+u+dx*end*r*.74-dy*sign*r),
         y + scale*(v+dy*end*r*.74+dx*sign*r), out+rise);
       part.quad(tint, pos(ax, ay, -1, -1), pos(bx, by, 1, -1), pos(bx, by, 1, 1), pos(ax, ay, -1, 1),
