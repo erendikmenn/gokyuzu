@@ -122,6 +122,7 @@ export default {
   },
   limits: { vmo: 800 * KT, mmo: 2.05, vle: 300 * KT, vfeAuto: 300 * KT, nMax: 9 },
   autopilot: { vsMax: 60, bankMax: 45, rollRate: 30, athrMax: 1.0, Kgamma: 1.2, flareHeight: 9, flareSink: 1.0, flareTau: 5, retardHeight: 4 },
+  autobrake: { landing: 'LO', decel: { LO: 2.5 } },   // no such system in the aircraft: the light braking of the autopilot after its landing
 
   vSpeedMass: 12000,
   vRotate: 140 * KT, v2: 160 * KT, vRef: 145 * KT, vlsFactor: 1.24,   // approach ≈ 13° AoA

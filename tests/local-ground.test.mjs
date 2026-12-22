@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { localGroundQuality, localGroundRegion, setupLocalGround } from '../src/world-sf/mapexp.js';
 import { createTerrainMaterial } from '../src/world-sf/terrain-material.js';
 
@@ -20,4 +21,14 @@ assert.equal(m.defines.SF_LOCAL_GROUND, 1);
 assert.equal(m.defines.MAPEXP, 2);
 assert.equal(m.defines.SF_GEO_ROW, 65);
 assert.equal(createTerrainMaterial({}, {}).defines.MAPEXP, undefined);
+
+// The packed overlay is opaque: WebKit loses the colour under a near-zero alpha (the city read as sea in Safari).
+for (const n of ['core', 'ltfm']) {
+  const f = new URL(`../assets/ist/daylight/${n}_rgb.png`, import.meta.url);
+  if (!fs.existsSync(f)) continue;   // (game files are not in git)
+  assert.equal(fs.readFileSync(f)[25], 2, `${n}_rgb.png: PNG colour type 2 (RGB, no alpha)`);
+}
+const sh = { uniforms: {}, vertexShader: '', fragmentShader: '#include <common>\nvoid main() {\n#include <map_fragment>\n}' };
+m.onBeforeCompile(sh);
+assert.match(sh.fragmentShader, /#ifdef SF_LOCAL_GROUND\s+float rcl = floor\(cls \/ 32\.0\)/, 'road class unpacked from R');
 console.log('PASS streamed Istanbul detail zone, hysteresis, desktop gate and batched material');

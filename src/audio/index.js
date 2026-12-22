@@ -17,8 +17,6 @@
 //                    persist the choice through patchSettings(), so "Sesi kapat" in Ayarlar and M are the same switch.
 //   alerts           settings.alerts.voice ('all' | 'critical' | 'off') filters spoken alerts, alerts.chimes the alert
 //                    tones / loops / A/P-disconnect alert (src/audio/alert-prefs.js)
-//   radio            settings.radio ('on' | 'low' | 'off'): the ATC radio (src/audio/radio-logic.js decides, radio.js
-//                    plays on the ATC bus); setRadioMode()
 // iOS: the audio session is 'ambient' (the ring / silent switch silences the game, other apps' music keeps playing), the
 // context is created and resumed inside a user gesture and unlocked with a silent buffer.
 import * as THREE from 'three';
@@ -29,8 +27,6 @@ import { clearMechanics, updateContact, updateMotion, wheelState } from './mecha
 import { activeMap } from '../maps/index.js';
 import { storedSettings, patchSettings } from '../core/settings.js';
 import { DEFAULT_ALERT_PREFS, alertPrefsFrom, voiceAllowed } from './alert-prefs.js';
-import { createAtcLogic, radioModeFrom, radioRng, radioPackId } from './radio-logic.js';
-import { createRadioPlayer } from './radio.js';
 
 const isMobile = () => { try { const d = detectDevice(); return d.kind === 'phone' || d.kind === 'tablet'; } catch { return false; } };
 
@@ -76,12 +72,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   const prevCam = new THREE.Vector3();
   let prevCamValid = false;
 
-  // user volume categories (0..1): master, engine (engines/rotors), voice (callouts + alert tones), atc, ambient
-  const vol = { master: 1, engine: 1, voice: 1, atc: 1, ambient: 1 };
+  // user volume categories (0..1): master, engine (engines/rotors), voice (callouts + alert tones), ambient
+  const vol = { master: 1, engine: 1, voice: 1, ambient: 1 };
   let alertPrefs = { ...DEFAULT_ALERT_PREFS };                // settings.alerts (voice filter, alert tones on / off)
-  let radioMode = 'on';                                         // settings.radio
-  let radio = null, radioPlayer = null, radioAcc = 0;          // ATC logic (per aircraft / map) and player (per context)
-  let radioLivery = '';                                         // the flight's livery (display teams: their call sign)
   const ENGINE_LAYER = /^(whine|roar|ab|rumble|fan|buzzsaw|jet|reverse|apu|rotor|slap|tail|turbine|gearbox)/;
   const ENGINE_SHOT = /^(abLightoff|abOut|reverser)$/;
   // At most one pending or audible cue per mechanism. Related parts (main
@@ -180,7 +173,6 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     G.intDirect = g(1); G.intDirect.connect(G.int);
     G.alert = g(1); G.alert.connect(G.mix);
     G.ui = g(0.8); G.ui.connect(G.mix);
-    G.atc = g(vol.atc * vol.atc); G.atc.connect(G.mix);        // for radio/ATC audio of other modules (api.atcInput)
     const resume = () => { if (ctx && started && !document.hidden && !wantIdle() && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); };
     for (const ev of ['pointerdown', 'keydown', 'touchend', 'mousedown']) window.addEventListener(ev, resume, { passive: true, capture: true });
     document.addEventListener('visibilitychange', () => {
@@ -215,7 +207,6 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const changed = want !== api.muted;
     api.muted = want;
     if (G) G.mute.gain.setTargetAtTime(want ? 0 : 1, ctx.currentTime, 0.05);
-    if (want && radioPlayer) radioPlayer.stop();
     if (!want && !ctx) activate();
     syncIdle();
     if (changed && save) patchSettings({ muted: want });           // → 'gokyuzu:settings': Ayarlar, telemetry
@@ -259,7 +250,6 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     userPaused = pausedBy.size > 0;
     if (!G) return;
     G.duck.gain.setTargetAtTime(userPaused ? 0 : 1, ctx.currentTime, userPaused ? 0.08 : 0.2);
-    if (userPaused && radioPlayer) radioPlayer.stop();          // (no sentence resumed mid-word; a clearance is given again)
     if (userPaused && inst) stopVoice();
     syncIdle();
   }
@@ -277,7 +267,6 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     clearTimeout(idleTimer);
     if (wantIdle()) {
       holdEffects(inst);
-      if (radioPlayer) radioPlayer.stop();
       idleTimer = setTimeout(() => {
         if (!ctx || !wantIdle() || ctx.state !== 'running') return;
         idleSuspended = true;
@@ -366,9 +355,8 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     return [...s];
   }
 
-  async function loadAircraft(id, { livery = '' } = {}) {
+  async function loadAircraft(id) {
     const seq = ++loadSeq;
-    radioLivery = livery || '';
     if (typeof window === 'undefined' || !(window.AudioContext || window.webkitAudioContext)) return;
     ensureContext();
     let profile;
@@ -556,7 +544,6 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     }
     stopVoice(I);
     stopApDisc(I);
-    radio = null; if (radioPlayer) radioPlayer.stop();
     setTimeout(() => {
       for (const L of all) { try { L.g.disconnect(); L.src && L.src.disconnect(); L.f && L.f.disconnect(); L.ext && L.ext.disconnect(); L.int && L.int.disconnect(); } catch { /* */ } }
       for (const em of Object.values(I.emitters)) { try { em.pan.disconnect(); em.intIn.disconnect(); em.intPan && em.intPan.disconnect(); } catch { /* */ } }
@@ -1225,53 +1212,6 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     src.onended = () => { try { out.disconnect(); } catch { /* */ } };
   }
 
-  // ------------------------------------------------------------------------------------------------ ATC radio
-  // 4 Hz is plenty for the phase machine; the player runs every frame (start times, ducking under aural alerts)
-  function serviceRadio(I, s, f, dt) {
-    if (radioMode === 'off') return;
-    // paused, muted, master or ATC volume at zero: the radio waits (a clearance is given once it can be heard; nothing
-    // starts into a silent bus to resume mid-word later)
-    if (wantIdle() || vol.atc <= 0) return;
-    if (!runways) { loadRunways(); return; }
-    if (!radioPlayer) {
-      radioPlayer = createRadioPlayer({ ctx, out: G.atc, getBuffer, dir: `radio_${radioPackId(activeMap().id)}`, alertActive: () => api.alertActive,
-        rng: radioRng(0x52414449), onCaption: (c) => { if (api.onRadioCaption) api.onRadioCaption(c); } });
-      radioPlayer.setMode(radioMode);
-    }
-    if (!radio || radio.I !== I) {
-      // (a private random stream: the radio never draws from Math.random; the call sign differs from flight to flight)
-      radio = createAtcLogic({ map: activeMap().id, runways, category: I.profile.category || 'airliner', aircraft: I.profile.id,
-        livery: radioLivery, mode: radioMode, rng: radioRng(Date.now() ^ 0x5bd1e995) });
-      radio.I = I;
-      radio.reset(s.t); radio.seenResets = radio.resets;
-    }
-    if (s.dead) radioPlayer.stop();
-    radioAcc += dt;
-    if (radioAcc >= 0.25) {
-      radioAcc = 0;
-      const vx = vVel.x, vz = vVel.z;
-      const track = vx * vx + vz * vz > 4 ? ((Math.atan2(vx, -vz) * 57.2958) + 360) % 360 : NaN;
-      const msgs = radio.step(s.t, { onGround: !!s.onGround, gs: s.gs, agl: s.ft, vs: s.fpm, x: vB.x, z: vB.z,
-        hdg: num(f.heading), track, apOn: !!s.apOn, dead: s.dead });
-      if (radio.resets !== radio.seenResets) { radio.seenResets = radio.resets; radioPlayer.stop(); }   // respawn: nothing stale
-      for (const m of msgs) { radioPlayer.say(m); traceAdd('radio', m.tx.map((t) => t.ids.join('+')).join(' / '), { radio: m.kind }); }
-    }
-    radioPlayer.update({ cockpit: s.cockpit });
-  }
-  /** settings.radio: 'on' | 'low' | 'off' (applies at once; 'off' cuts a running transmission). */
-  function setRadioMode(m) {
-    if (!['on', 'low', 'off'].includes(m) || m === radioMode) return;
-    radioMode = m;
-    if (radio) radio.setMode(m);
-    if (radioPlayer) radioPlayer.setMode(m);
-    if (m === 'off' && radioPlayer) radioPlayer.stop();
-  }
-  /** A restart of the flight (src/app/main.js resetFlight): the phase machine starts over, nothing stale is said. */
-  function resetRadio() {
-    if (radio && ctx) { radio.reset(ctx.currentTime); radio.seenResets = radio.resets; }
-    if (radioPlayer) radioPlayer.stop();
-  }
-
   // F-16 VMS countermeasure messages (profiles with alerts.counter): COUNTER when the limited flare load reaches its
   // bingo quantity, CHAFF FLARE when it is empty (on the salvo that empties it and on a press with nothing left, at most
   // every 4 s). src/app/main.js reports every salvo / empty press: flares({ left, limited, empty }).
@@ -1514,7 +1454,6 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     runAlerts(I, s);
     serviceApDisc(I, now);
     serviceVoices(I);
-    serviceRadio(I, s, flight, dt);
     // remember the previous state
     const P = I.P || (I.P = { eng: s.eng.map(() => ({ ab: 0 })) });
     P.gear = s.gear; P.flaps = s.flaps; P.slats = s.slats; P.flapsIndex = s.flapsIndex; P.canopy = s.canopy; P.brakePanel = s.brakePanel;
@@ -1584,12 +1523,11 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     return {
       state: ctx ? ctx.state : 'none', sampleRate: ctx?.sampleRate, masterGain: G ? +G.vol.gain.value.toFixed(3) : null, aircraft: I?.id ?? null, rmsDb: +rms.toFixed(1), peakDb: +peak.toFixed(1),
       muted: api.muted, idle: idleSuspended, volumes: { ...vol }, alertPrefs: { ...alertPrefs },
-      // current gain of the user-controlled nodes (master = master², atc = atc², alert = view × voice², mute 0 / 1)
-      gains: G ? { master: +G.vol.gain.value.toFixed(3), mute: +G.mute.gain.value.toFixed(3), alert: +G.alert.gain.value.toFixed(3), atc: +G.atc.gain.value.toFixed(3), duck: +G.duck.gain.value.toFixed(3) } : null,
+      // current gain of the user-controlled nodes (master = master², alert = view × voice², mute 0 / 1)
+      gains: G ? { master: +G.vol.gain.value.toFixed(3), mute: +G.mute.gain.value.toFixed(3), alert: +G.alert.gain.value.toFixed(3), duck: +G.duck.gain.value.toFixed(3) } : null,
       reduction: G ? +(G.glue.reduction ?? 0).toFixed?.(1) : 0,
       layers: I ? I.layers.map((L) => ({ id: L.id, loaded: !!L.src, asleep: !!L.asleep, g: +(L.last.g ?? 0).toFixed(3), rate: +(L.last.rate ?? 1).toFixed(3), ext: +(L.last.ext ?? 0).toFixed(3), int: +(L.last.int ?? 0).toFixed(3) })) : [],
       emitters: I ? Object.values(I.emitters).map((e) => ({ name: e.name, d: +e.d.toFixed(1), delay: +e.delayCur.toFixed(3), tau: +e.tau.toFixed(3), cos: +e.cos.toFixed(2), inside: e.inside !== false })) : [],
-      radio: radioPlayer ? { mode: radioMode, callsign: radio ? radio.callsign.show : null, ...radioPlayer.debug, phase: radio ? { cleared: !!radio.state.cleared, handoff: radio.state.handoff, app: radio.state.app ? radio.state.app.end.ident : null } : null } : { mode: radioMode },
       apd: I && I.apd ? { file: I.apd.file, srcs: I.apd.srcs.length, left: +(I.apd.until - ctx.currentTime).toFixed(2) } : null,
       voice: I?.voice?.rel ?? null, queue: I ? I.queue.map((q) => q.rel) : [], idleN1: I?.idleN1, s: I ? { n1: I.s.n1, n1s: I.s.n1s, pow: I.s.pow, ab: I.s.ab } : null,
       alerts: I ? { voice: I.voice ? { tag: I.voice.tag, rel: I.voice.rel } : null, loops: Object.keys(I.sysLoops).filter((k) => I.sysLoops[k].on),
@@ -1603,7 +1541,6 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     if (!G) return;
     const t = ctx.currentTime;
     G.vol.gain.setTargetAtTime(vol.master * vol.master, t, 0.05);
-    G.atc.gain.setTargetAtTime(vol.atc * vol.atc, t, 0.05);
     if (inst && (!vol.ambient || !vol.engine)) {
       for (const key of inst.shots.keys()) {
         if (key === 'reverser' ? !vol.engine : !vol.ambient) cancelEffect(inst, key);
@@ -1615,12 +1552,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
 
   const api = {
     muted: false,
-    start, setMuted, toggleMute, setPaused, loadAircraft, update, play, debug, setVolumes, setAlertPrefs, acknowledge, setRadioMode, resetRadio, flares,
-    onRadioCaption: null,                               // ({ who, text, dur, kind }) → the HUD's radio caption line
-    get radioMode() { return radioMode; },
+    start, setMuted, toggleMute, setPaused, loadAircraft, update, play, debug, setVolumes, setAlertPrefs, acknowledge, flares,
     get volumes() { return { ...vol }; },
     get alertPrefs() { return { ...alertPrefs }; },
-    get atcInput() { return G ? G.atc : null; },       // connect ATC/radio sources here (atc volume applies)
     get context() { return ctx; },
     get analyser() { return G ? G.analyser : null; },
     trace,                                              // alert trace: { t, kind: voice|voice-|tone|loop+|loop-|apd|apd-, id, rel, why }
@@ -1643,7 +1577,6 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       if (!st || typeof st !== 'object') return;
       if (typeof st.muted === 'boolean' && st.muted !== api.muted) setMuted(st.muted, { save: false });
       if (st.alerts) setAlertPrefs(st.alerts);
-      setRadioMode(radioModeFrom(st));
       syncHost();
     };
     try { applyPrefs(storedSettings()); } catch (e) { warnOnce('prefs', 'settings unavailable', e); }

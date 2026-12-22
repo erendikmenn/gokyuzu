@@ -29,7 +29,7 @@
 // per browser).
 import * as THREE from 'three';
 import { injectCSS, BASE_CSS } from './styles.js';
-import { el, richText, clamp, storageGet, storageSet, fmtDist, KT } from './util.js';
+import { el, richText, clamp, storageGet, storageSet, fmtDist, approachEta, KT } from './util.js';
 import { keySet } from './tutorial-keys.js';
 import { shared } from './shared.js';
 import { AIRPORTS } from './data.js';
@@ -833,7 +833,7 @@ export function createAssistHud({ hud = null, input = null } = {}) {
         const vert = ap.glide > 0 ? 'yüksek' : ap.glide < 0 ? 'alçak' : 'süzülüşte';
         const t2v = ap.stage === 'final' ? `${side} · ${vert}` : ap.stage === 'out' ? 'Piste hizalanmak için dönüyor' : `${side} · piste hizalan`;
         setText(t2, t2v, c2);
-        setText(t3, `${fmtDist(ap.dist)} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
+        setText(t3, `${fmtDist(ap.dist)}${ap.gateDist > 0 ? ` · ${approachEta(ap, f.groundSpeed)}` : ''} · ${Math.round(f.ias * KT)} kt${a.at && a.at.on ? ` / ${Math.round(a.at.tgt * KT)}` : ''}`, c3);
         // arrow: the commanded track relative to the present one (up = straight ahead)
         const vx = f.velocity.x, vz = f.velocity.z;
         const track = Math.hypot(vx, vz) > 20 ? Math.atan2(vx, -vz) : (f.heading || 0) * Math.PI / 180;

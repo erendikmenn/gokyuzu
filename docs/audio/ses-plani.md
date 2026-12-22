@@ -1,5 +1,8 @@
 # Ses planı: daha gerçekçi motor, kokpit ve telsiz sesleri
 
+> **Güncel karar (22 Aralık 2026):** telsiz (ATC) konuşmaları oyundan kaldırıldı. Aşağıdaki telsiz bölümleri geçmiş kaydıdır;
+> son hâli `oncesi/online-telsiz-kaldirma` etiketinde.
+
 Durum: araştırma ve ilk deneme seti (2026-12-10). Uygulama aşamaları en altta, durum §7'de.
 
 ## 1. Mevcut durum

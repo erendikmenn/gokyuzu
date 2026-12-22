@@ -40,8 +40,11 @@ for (let i = 0; i < 100; i++) {
 
 try {
   // ---- layout: every viewport, both maps; night on one pass (its backdrop / labels must not move anything)
-  for (const map of ['sf', 'ist']) {
-    for (const vp of VIEWPORTS) {
+  // (own browser contexts, four at a time: nothing is shared between them)
+  const queue = ['sf', 'ist'].flatMap((map) => VIEWPORTS.map((vp) => [map, vp]));
+  const checkViewports = async () => {
+    for (let job; (job = queue.shift());) {
+      const [map, vp] = job;
       const night = map === 'ist' && /1920|3840|430p|667l/.test(vp.id);
       const { ctx, page } = await openMenu(browser, base, vp, { map, night });
       const issues = await menuLayoutIssues(page);
@@ -91,7 +94,8 @@ try {
       }
       await ctx.close();
     }
-  }
+  };
+  await Promise.all(Array.from({ length: 4 }, checkViewports));
 
   // ---- keys and day / night (desktop)
   const { ctx, page } = await openMenu(browser, base, VIEWPORTS[2], { map: 'ist' });

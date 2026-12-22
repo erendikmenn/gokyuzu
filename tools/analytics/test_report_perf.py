@@ -147,6 +147,44 @@ with tempfile.TemporaryDirectory() as tmp:
           and all(len(r) == len(t['columns']) for t in payload['tables'] for r in t['rows']) and ok_types
           and len({t['id'] for t in payload['tables']}) == len(payload['tables']) <= 50 and len(R.dump_payload(payload).encode()) < 2_000_000)
 
+# builds since 22 Dec 2026: stutter details, page health, crash places, dogfight rounds; next to pages of an older build
+rows_out.clear()
+NEW = {**HB, 'jc': '2.0.1.4.1.6.6', 'fz': '1', 'fzm': '2', 'sc': '600.1200.1200.0.600', 'sl': '6.240.12.0.60', 'il': '3.1', 'lk': '50', 'prn': '0.6', 'dof': '3', 'md': '60.0.0'}
+session('10.1.0.1', UA_WIN, 'new1', at(10), OPEN_WIN, 20, NEW, {**PL, 'js': '0.8', 'mb': '60'})
+session('10.1.0.2', UA_WIN, 'mid1', at(11), OPEN_WIN, 20, HB, PL)
+UA, IP = UA_WIN, '10.1.0.1'
+for i, q in enumerate(({'t': 'open', **OPEN_WIN}, {'t': 'dead', 'prev': 'new1', 'after': '900', 'pv': 'test'}, {'t': 'dead', 'prev': 'gone', 'after': '9'},
+                       {'t': 'err', 'e': 'x is undefined'}, {'t': 'err', 'e': 'y', 'x': 'foreign'}, {'t': 'ld', 'ph': 'world', 'sec': '12'},
+                       {'t': 'crash', 'ac': 'f16', 'r': 'dive', 'ap': 'LTFJ', 'ad': '15+'}, {'t': 'duel', 'st': 'start', 'lv': 'easy', 'ar': 'ist'},
+                       {'t': 'ap', 'st': 'off', 'why': 'pilot', 'md': 'hdg', 'sec': '42', 'dv': '2', 'dh': '1'}, {'t': 'ap', 'st': 'unstable'},
+                       {'t': 'duel', 'st': 'win', 'lv': 'easy', 'ar': 'ist', 'sec': '95'}, {'t': 'end', 'mo': 'load', 'ts': 'throttle', 'gt': '40', 'thr': '25'})):
+    line(at(12, i), IP, UA, '/_e', {'s': 'new2', 'n': str(i), 'm': '0.1', 'v': 'test', **q})
+with tempfile.TemporaryDirectory() as tmp:
+    folder = Path(tmp)
+    with gzip.open(folder / 'E1.2026-12-05-16.a.gz', 'wt', encoding='utf-8') as f:
+        f.write('#Version: 1.0\n#Fields: ' + ' '.join(FIELDS) + '\n' + '\n'.join(rows_out) + '\n')
+    d = R.load(folder, dt.datetime(2026, 12, 3, tzinfo=dt.timezone.utc), 'production', key_salt='test-salt', mine=set())
+    top = lambda c, n=8: ' · '.join(f'{k} {v}' for k, v in c.most_common(n)) or '-'
+    pf, _, _ = R.perf_tables(R.perf_events(d.beacons, d.visitors))
+    r = R.perf_row(pf['desktop/integrated'])
+    check('stutter details: 20 new + 20 old minutes → causes, freezes per hour, lock, late frames by scene, late keys',
+          r['jc'] == [R.share(x, 700) for x in (80, 20, 260, 80, 20, 120, 120)] and round(r['fzh'], 1) == 30.5 and 25 <= r['lk'] <= 26
+          and r['scl'] == [1.0, 20.0, 1.0, None, 10.0] and r['dof'] == [50.0, 50.0] and 20 <= r['il10'] <= 21, json.dumps({k: r[k] for k in ('jc', 'fzh', 'lk', 'scl', 'dof', 'il10')}))
+    h = R.health(d.beacons, d.visitors)
+    check('page health: a death joined with its page (last memory), one unknown; errors per build without foreign ones; left while loading',
+          h['dead'] == [{'cls': 'desktop/integrated', 'min': 0.1, 'last': 'end', 'gm': 1240.0, 'hp': 290.0, 'ac': 'f16'}] and h['dead_lost'] == 1 and h['err']['test'] == [2, 1, 1]
+          and h['ld'] == [('world', 12.0)] and h['cap'] == [40, 20] and h['gt'] == [(40.0, 25)] and h['mo'] == {'load': 1} and h['ts'] == {'throttle': 1}, json.dumps(h, default=str))
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        R.report_perf(d.beacons, d.visitors); R.report_perf_by(d.beacons, d.visitors); R.report_health(d.beacons, d.visitors, top); R.report_places(d.beacons, d.visitors, top)
+    text = buf.getvalue()
+    check('text report: stutter, by aircraft / map / build, health, crash places and dogfight lines',
+          all(x in text for x in ('Takılma ayrıntısı', 'Uçak F-16', 'Harita sf', 'Sürüm test', 'Sayfa sağlığı', 'Yüklenirken bırakılan sayfa: 1', 'Kaza yerleri', 'LTFJ 15+', 'Çaylak 1 tur (kazanan', 'Otopilot: 1 kullanım, medyan 42 sn', 'oturmayan yaklaşma 1', 'pilot kapattı 1', 'hız: hedefte %0, üstünde %0, çok üstünde %100')), text[-900:])
+    payload, _ = R.feed_snapshot(d, dt.datetime(2026, 12, 6, 12, tzinfo=dt.timezone.utc))
+    tb = {x['id']: x for x in payload['tables']}
+    check('snapshot: stutter table and seven causes, every row as wide as its columns', tb['perf_stutter']['rows'][0][2] == 30.51 and len(tb['perf_load']['columns']) == 16
+          and all(len(x) == len(y['columns']) for y in payload['tables'] for x in y['rows']), json.dumps(tb['perf_stutter']['rows'][:1]))
+
 # only old beacons: no performance section, no performance tables (backwards compatible)
 rows_out.clear()
 session('10.0.2.9', UA_IPHONE, 'old9', at(15), {'w': '390', 'h': '844', 'q': 'low', 'gpu': 'Apple GPU'}, 5)

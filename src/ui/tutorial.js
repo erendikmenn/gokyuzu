@@ -13,7 +13,7 @@
 //   }
 // Everything sits in a bottom-centre stack (hint pill above the tutorial card or the key card) that never covers the
 // attitude / speed area of the HUD; the HUD's status chip moves above the stack (--gk-bottom on the HUD root).
-// Key labels follow the platform (Shift / Ctrl on macOS, X / Z elsewhere) and switch to gamepad controls when a
+// Key labels follow the platform (Shift / Z on macOS, X / Z elsewhere) and switch to gamepad controls when a
 // standard gamepad is connected, to the on-screen controls in touch mode (src/ui/tutorial-keys.js; the named controls
 // pulse through shared.tutorialChips, src/ui/touch.js). Completion is remembered per category in localStorage.
 import { injectCSS, BASE_CSS } from './styles.js';
@@ -25,7 +25,7 @@ import { createAssistHud } from './assist-hud.js';   // assisted flight: guidanc
 import { AIRCRAFT_INFO } from './data.js';
 import { shared } from './shared.js';
 import { loadSettings } from '../core/settings.js';
-import { trackEvent } from '../core/telemetry.js';
+import { trackEvent, setEventExtras } from '../core/telemetry.js';
 
 const DONE_KEY = 'gokyuzu.tutorial';          // { airliner: 'done' | 'skipped', fighter: …, helicopter: … }
 const KEYCARD_SECONDS = 10;
@@ -372,6 +372,9 @@ export function createOnboarding(container, { input = null, hud = null, restart 
     if (st.meter && (meterT -= dt) <= 0) { meterT = 0.2; updateMeter(st); }
     if (st.done(c)) completeStep(st);
   }
+
+  // (a page closed during the tutorial: at which step, and how long the player had been on it)
+  setEventExtras('end', () => (tut.active && !tut.steps[tut.i].final ? { ts: tut.steps[tut.i].id, tsec: Math.round(c.stepT) } : null), 'tutorial');
 
   function completeStep(st) {
     trackEvent('tut', { ac: def && def.id, sc: scenario.id, st: st.id, i: tut.i + 1, sec: c.stepT.toFixed(1) });

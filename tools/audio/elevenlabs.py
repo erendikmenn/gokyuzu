@@ -23,7 +23,7 @@ CACHE = os.path.join(ROOT, 'data', 'sf', 'raw', 'elevenlabs')
 SR_OUT = 48000
 _chars_used = 0
 import threading as _threading  # noqa: E402
-_count_lock = _threading.Lock()                   # (gen_radio.py renders a few clips in parallel)
+_count_lock = _threading.Lock()                   # (clips may render in parallel)
 _sfx_seconds = 0.0
 
 

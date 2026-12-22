@@ -5,4 +5,4 @@ const ua = typeof navigator === 'undefined' ? '' : (navigator.userAgentData && n
 export const IS_MAC = /mac|iphone|ipad/i.test(ua);
 
 /** Key label pairs shown to the player for throttle / collective up and down. */
-export const THROTTLE_KEYS = IS_MAC ? 'Shift / Ctrl' : 'X / Z';
+export const THROTTLE_KEYS = IS_MAC ? 'Shift / Z' : 'X / Z';

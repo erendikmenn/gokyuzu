@@ -84,9 +84,11 @@ export function setupLocalGround(shared, base) {
   }
   async function load(name, ticket) {
     try {
-      const meta = await assetData(base + name + '.json', 'json');
+      // <name>_rgb: opaque (tools/mapexp/pack_local_ground.py). WebKit decodes images premultiplied, so data under a
+      // near-zero alpha is lost there: the coast distance read 0 = open sea and Safari showed the city under water.
+      const meta = await assetData(base + name + '_rgb.json', 'json');
       if (ticket !== generation) return;
-      const t = await bitmapTexture(base + name + '.png', { aniso: 4 });
+      const t = await bitmapTexture(base + name + '_rgb.png', { aniso: 4 });
       if (ticket !== generation) { release(t); return; }
       tex.value = t;
       area.value.set(meta.x0, meta.z0, 1/meta.sizeX, 1/meta.sizeZ);
@@ -153,7 +155,7 @@ uniform sampler2D uExpOv1; uniform vec4 uExpOv1X;
 uniform sampler2D uExpLc; uniform vec4 uExpLcX;
 float sfExpIn;      // 0..1 inside a 2 m overlay (fades out over the last 150 m of its edge)
 vec4 sfExpLin;      // linear sample (G road distance, B coast distance)
-vec4 sfExpNear;     // nearest texel (R class, A road class)
+vec4 sfExpNear;     // nearest texel (R class, A road class; SF_LOCAL_GROUND: both packed in R)
 float sfExpPx;      // metres per screen pixel on the ground
 vec2 sfEgx, sfEgy;  // world xz gradients (taken in uniform control flow)
 void sfExpSample(sampler2D t, vec4 xf, vec2 gx, vec2 gy) {
@@ -210,7 +212,12 @@ const LAND = /* glsl */`
 #endif
     if (sfExpIn > 0.0) {
       float cls = floor(sfExpNear.r * 255.0 + 0.5);
+#ifdef SF_LOCAL_GROUND
+      float rcl = floor(cls / 32.0);   // packed: ground class + 32 * road class (the image is opaque)
+      cls -= 32.0 * rcl;
+#else
       float rcl = floor(sfExpNear.a * 255.0 + 0.5);
+#endif
       vec3 tgt = land; float keep = 1.0;
       if (cls == 4.0)       { tgt = vec3(0.060, 0.095, 0.035) * (1.0 + n2 * 0.5 + n1 * 0.3); keep = 0.35; }   // park / grass
       else if (cls == 5.0)  { tgt = vec3(0.025, 0.050, 0.022) * (1.0 + n1 * 1.1 + n2 * 0.6); keep = 0.35; }   // trees

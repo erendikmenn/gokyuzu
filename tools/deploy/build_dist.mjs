@@ -11,8 +11,6 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bundlePage, bundleWorker, JS_DIR } from '../build/bundle.mjs';
 import { nightDistError } from './night_pair_check.mjs';
-import { relayOrigin } from './relay-origin.mjs';
-import { onlineFleet, auditReplica } from '../assets/lib/online-fleet.mjs';
 import { checkPublicLiveries } from '../assets/lib/public-liveries.mjs';
 import { checkContacts } from '../assets/lib/glb-contacts.mjs';
 
@@ -25,7 +23,6 @@ if (outIdx > 0 && (root === dist || root.startsWith(dist + path.sep) || (fs.exis
 }
 const withGallery = process.argv.includes('--gallery');
 const noWasm = process.argv.includes('--no-wasm');
-const mpOrigin = relayOrigin(process.env.DEPLOY_TARGET, process.env.MP_RELAY_ORIGIN);
 
 // directory names and file patterns that are build inputs / caches, never loaded by the game
 const SKIP_DIRS = new Set(['_bake', 'bake', 'build', 'render', 'cache', 'raw', 'src_img', '__pycache__', 'before', 'fidelity', 'ref', 'candidates']);   // candidates: audio research material (dev/sesler.html), never shipped
@@ -35,7 +32,9 @@ const SKIP_DIRS = new Set(['_bake', 'bake', 'build', 'render', 'cache', 'raw', '
 // Maps (src/maps/index.js): every data/<id>/ with a region.json — San Francisco and İstanbul — ships its data/<id>/*.json
 // and assets/<id>/ (build caches in _* directories and raw/ never do).
 const MAPS = fs.readdirSync(path.join(root, 'data')).filter((m) => fs.existsSync(path.join(root, 'data', m, 'region.json')));
-const SKIP_UNDER = [['assets', 'online'], ['assets/aircraft', 'tex'], ['assets/aircraft', 'src'], ...MAPS.map((m) => [`assets/${m}/terrain`, 'h'])];
+const SKIP_UNDER = [['assets', 'online'], ['assets/audio', 'radio_ist'], ['assets/audio', 'radio_sf'], ['assets/aircraft', 'tex'], ['assets/aircraft', 'src'], ...MAPS.map((m) => [`assets/${m}/terrain`, 'h'])];
+// build inputs kept beside the files the game loads (tools/mapexp/pack_local_ground.py packs them into <name>_rgb.*)
+const SKIP_PATH = new Set(['core', 'ltfm'].flatMap((n) => ['png', 'json'].map((x) => `assets/ist/daylight/${n}.${x}`)));
 const SKIP_FILE = /(\.(blend\d?|exr|tif|tiff|py|pyc|psd|kra|log)$)|(^\.)|(^compare)|(^cmp)/i;
 
 let files = 0, bytes = 0;
@@ -65,6 +64,7 @@ function addTree(relDir, filter = () => true) {
       console.warn(`WARNING: ${msg}`);
     }
     else if (isFileOrLinkToFile(path.join(root, rel)) && filter(rel)) {
+      if (SKIP_PATH.has(rel.split(path.sep).join('/'))) continue;
       const real = fs.realpathSync(path.join(root, rel));
       if (SKIP_FILE.test(ent.name) || SKIP_FILE.test(path.basename(real))) continue;
       if (rel.startsWith(`assets${path.sep}`) && !real.startsWith(root + path.sep)) console.warn(`WARNING: ${rel} -> ${real}: a link out of the repository, published`);
@@ -94,18 +94,13 @@ addTree('node_modules/three/examples/jsm/libs/draco');
 addTree('node_modules/three/examples/jsm/libs/basis');
 // game assets
 addTree('assets');
-// Only publish replicas derived from the current models, and only in builds
-// with a room server. They participate in the regular ?v= asset manifest.
-if (mpOrigin) {
-  try {
-    for (const job of onlineFleet(root)) {
-      auditReplica(job);
-      addFile(job.file);
-    }
-  } catch (e) {
-    throw new Error('Remote fleet check failed. Run node tools/assets/online.mjs. ' + e.message);
-  }
-}
+// the Istanbul ground overlay (tools/mapexp/pack_local_ground.py): without it the city silently loses its street detail
+for (const f of ['core_rgb.png', 'core_rgb.json', 'ltfm_rgb.png', 'ltfm_rgb.json'])
+  if (process.env.DEPLOY_TARGET && !fs.existsSync(path.join(dist, 'assets/ist/daylight', f))) throw new Error(`assets/ist/daylight/${f} missing: run python3 tools/mapexp/pack_local_ground.py`);
+// features taken out of the game stay out of the package, whatever is left on this disk (assets/ is not in git)
+for (const gone of ['assets/online', 'assets/audio/radio_ist', 'assets/audio/radio_sf'])
+  if (fs.existsSync(path.join(dist, gone))) throw new Error(`${gone}: removed feature published`);
+if (/"radio_/.test(fs.readFileSync(path.join(root, 'assets/audio/manifest.json'), 'utf8'))) throw new Error('assets/audio/manifest.json still lists the removed ATC radio');
 // the night light map (docs/visual/gece.md "ground") is a generated pair outside git: a release must carry both files
 // of every map that has one (a missing pair silently ships a dark night ground, and the next deploy's sync --delete
 // would remove a pair uploaded by hand). Checked in the built dist (what is published: addTree skips links), with the
@@ -190,7 +185,6 @@ function wasmCore(jsDir) {
   const fdmWasm = noWasm ? '' : wasmCore(jsDir);
   if (fdmWasm) { files++; bytes += fs.statSync(path.join(jsDir, fdmWasm)).size; }
   const define = { 'globalThis.__GK_WORKER__': JSON.stringify(worker), 'globalThis.__GK_FDM_WASM__': JSON.stringify(fdmWasm) };
-  define['globalThis.__GK_MP_ORIGIN__'] = JSON.stringify(mpOrigin);
   summary.push(`${worker}, ${fdmWasm || 'no WASM core'}`);
   for (const page of ['index.html', 'ada.html']) {
     if (!fs.existsSync(path.join(root, page))) continue;
@@ -334,7 +328,7 @@ const versions = {};
 {
   const git = (c) => { try { return execSync(`git ${c}`, { cwd: root }).toString().trim(); } catch { return ''; } };
   const stamp = {
-    version: git('describe --tags --always --dirty'), commit: git('rev-parse --short HEAD'), branch: git('branch --show-current'),
+    version: git('describe --tags --match "release-*" --always --dirty'), commit: git('rev-parse --short HEAD'), branch: git('branch --show-current'),
     builtAt: new Date().toISOString(), target: process.env.DEPLOY_TARGET || 'local',
     versions: VERSIONS_REL,   // tells the game to load the asset version map (dev servers have none: no 404 probe)
   };

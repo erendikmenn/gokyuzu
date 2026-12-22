@@ -16,6 +16,7 @@ import { el, clamp, fmtInt, fmtDec } from './util.js';
 import { loadBayMap, BRIDGES } from './baymap.js';
 import { AIRPORTS, LANDMARK_NAMES } from './data.js';
 import { shared } from './shared.js';
+import { touchMode } from './touch-env.js';
 import { REGION } from '../geo.js';
 import { activeMap } from '../maps/index.js';
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
@@ -299,14 +300,16 @@ export function createNavMap({ hud, route }) {
   const bFollow = mkCtl(ICON.target, 'Uçağı ortala ve takip et'), bFit = mkCtl(ICON.fit, 'Tüm harita / rota');
   const cur = el('div', 'gkn-cur', mapEl);
   const hint = el('div', 'gkn-hint', mapEl);
-  hint.innerHTML = '<span><b>Tıkla</b> nokta ekle</span><span><b>Sürükle</b> noktayı taşı · haritayı kaydır</span><span><b>Tekerlek</b> yakınlaştır</span><span><b>Pist ucuna tıkla</b> yaklaşma</span><span><b>J / Esc</b> kapat</span>';
+  const touch = touchMode;   // (this map is made before the on-screen controls set html.gk-touch)
+  const TAP = touch() ? 'Dokun' : 'Tıkla', tap = touch() ? 'dokun' : 'tıkla';
+  hint.innerHTML = `<span><b>${TAP}</b> nokta ekle</span><span><b>Sürükle</b> noktayı taşı · haritayı kaydır</span><span><b>${touch() ? 'İki parmak' : 'Tekerlek'}</b> yakınlaştır</span><span><b>Pist ucuna ${tap}</b> yaklaşma</span>${touch() ? '' : '<span><b>J / Esc</b> kapat</span>'}`;
   const pop = el('div', 'gkn-pop', mapEl);
   const side = el('aside', 'gkn-side', body);
   side.setAttribute('aria-label', 'Rota ayarları ve noktalar');
 
   // ---------------------------------------------------------------- state
   let isOpen = false, flight = null, def = null, world = null, category = 'airliner';
-  let traffic = null, refuel = null;
+  let refuel = null;
   let W = 0, H = 0, dpr = 1;
   const view = { cx: 0, cz: -9000, s: 0.03 };
   let fitted = null, headerControls = false;
@@ -663,7 +666,7 @@ export function createNavMap({ hud, route }) {
     const st = el('div', `gkn-status${onNav ? ' nav' : ap && ap.on ? ' on' : ''}`, sh);
     el('i', null, st);
     let txt;
-    if (!n) txt = 'Rota yok: haritaya tıklayarak nokta ekle.';
+    if (!n) txt = `Rota yok: haritaya ${touch() ? 'dokunarak' : 'tıklayarak'} nokta ekle.`;
     else if (!route.hasActive) txt = 'Rota tamamlandı.';
     else if (onNav && ap.athr === false) txt = 'Otopilot rotada, gaz sende (A/THR kapalı). «A/THR aç» ile hız yeniden tutulur.';
     else if (onNav) txt = heli() ? 'AFCS rotayı uçuyor (NAV).' : `Otopilot rotayı uçuyor (${String(ap.mode || 'NAV').split(' ')[0]}${category === 'fighter' ? ', A/THR' : ''}).`;
@@ -693,7 +696,7 @@ export function createNavMap({ hud, route }) {
     const list = el('ol', 'gkn-list', side);
     if (!n) {
       const e = el('div', 'gkn-empty', side);
-      e.innerHTML = '<b>Nasıl kullanılır</b><ul><li>Haritaya tıkla: nokta ekle, sürükle: taşı.</li><li>Bir noktaya tıkla: irtifa, <b>Direkt git</b>, sil.</li><li>Bir pist ucuna tıkla: <b>Bu piste yaklaş</b>. Otopilot yaklaşmayı uçar' + (heli() ? ', pist başında askıda kalır.' : ', ILS ile indirir.') + '</li><li><b>Rotayı uç</b> ya da O: otopilot rotayı izler; A / D ile dönmek yön moduna geçirir.</li></ul>';
+      e.innerHTML = `<b>Nasıl kullanılır</b><ul><li>Haritaya ${tap}: nokta ekle, sürükle: taşı.</li><li>Bir noktaya ${tap}: irtifa, <b>Direkt git</b>, sil.</li><li>Bir pist ucuna ${tap}: <b>Bu piste yaklaş</b>. Otopilot yaklaşmayı uçar` + (heli() ? ', pist başında askıda kalır.' : ', ILS ile indirir.') + '</li>' + (touch() ? '<li><b>Rotayı uç</b>: otopilot rotayı izler; çubukla dönmek yön moduna geçirir.</li></ul>' : '<li><b>Rotayı uç</b> ya da O: otopilot rotayı izler; A / D ile dönmek yön moduna geçirir.</li></ul>');
       list.remove();
     }
     const W0 = route.waypoints, act = route.hasActive ? route.active : n;
@@ -1075,7 +1078,6 @@ export function createNavMap({ hud, route }) {
       width: headerControls ? W : W - 52, height: overview ? H : H - 70 });
     if (f && f.position) {
       const px = X(f.position.x), py = Y(f.position.z);
-      if (traffic) traffic(ctx, X, Y, W, H);
       if (refuel) refuel(ctx, X, Y, W, H);
       const gs = f.velocity ? Math.hypot(f.velocity.x, f.velocity.z) : 0;
       if (gs > 3) {
@@ -1192,6 +1194,7 @@ export function createNavMap({ hud, route }) {
           if (e.type === 'hdg') say('Rota: yön moduna geçildi (HDG) · haritada «Rotayı uç» ile geri dön', 2600);
           else if (e.type === 'end') say('Rota tamamlandı: otopilot yönü koruyor', 2200);
           else if (e.type === 'athr') say('A/THR kapandı: gaz sende · haritada «A/THR aç» ile geri aç', 2600);
+          else if (e.type === 'unstable') say('Yaklaşma oturmadı (çok yüksek ya da hızlı): pas geçiliyor · yeniden inmek için haritadan pisti seç', 4200);
         });
       }
       lastPanelKey = '';
@@ -1243,11 +1246,9 @@ export function createNavMap({ hud, route }) {
     /** Test hook: client (page) coordinates of a world point on the open map. */
     project(x, z) { const r = cv.getBoundingClientRect(); return { x: r.left + X(x), y: r.top + Y(z) }; },
     /** HUD minimap hook: the route over the minimap (projection of the minimap). */
-    setTrafficOverlay(draw) { traffic = draw; dirty = true; },
     setRefuelOverlay(draw) { refuel = draw; dirty = true; },
     drawMinimapOverlay(c, PX, PY) {
       if (route.waypoints.length) drawRoute(c, route, PX, PY, { big: false });
-      if (traffic) traffic(c, PX, PY);
       if (refuel) refuel(c, PX, PY);
     },
   };

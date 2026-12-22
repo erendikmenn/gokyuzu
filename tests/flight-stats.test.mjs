@@ -37,6 +37,21 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
   check('takeoff / ffc: no flight fields (fields() of other types are empty)', Object.keys(S.fields('takeoff')).length === 0);
 }
 
+// 2b. a flight that never leaves the ground: how long, and whether the throttle was found; the camera used longest
+{
+  const S = createFlightStats(), step = (secs, fv, cam) => { for (let t = 0; t < secs; t += DT) S.step(DT, fv, 'exterior', false, cam); };
+  S.start({ fuel: 'real' });
+  step(20, ground({ throttle: 0 }), 'chase'); step(12, ground({ throttle: 0.6 }), 'orbit');
+  const e = S.fields('end');
+  check('end: never took off → gt 32 s, thr 50 %; cam chase', e.gt === 32 && e.thr === 50 && e.cam === 'chase', JSON.stringify(e));
+  check('gt / thr / cam only on end', !('gt' in S.fields('land')) && !('cam' in S.fields('crash')));
+  S.takeoff(); step(60, air(), 'orbit');
+  const f = S.fields('end');
+  check('after a take-off: no gt / thr; cam orbit', !('gt' in f) && !('thr' in f) && f.cam === 'orbit', JSON.stringify(f));
+  const A = createFlightStats(); A.start({ fuel: 'real' }); fly(A, 5, air()); fly(A, 5, ground());
+  check('an airborne start is no flight that never took off', !('gt' in A.fields('end')));
+}
+
 // 3. crash context: phase ~2 s before the impact, stall warning, max g of the last 15 s, fuel out
 {
   const S = createFlightStats();
@@ -168,6 +183,29 @@ function fly(S, secs, fv, view = 'chase') { for (let t = 0; t < secs; t += DT) S
   check('event extras: landing (default owner, replaced) and flight summary side by side; a throwing one is skipped', a && a.fpm === '130' && a.lv === 'std' && a.fs === '2' && a.t === 'land', out);
   check('event extras: each gets the event\'s own data, and never replaces its keys', a && a.saw === 'f16' && a.ac === 'f16', out);
   check('event extras: null removes an owner', b && b.fpm === '130' && !('lv' in b), out);
+}
+
+// ---- the autopilot's engagements
+{
+  const { apMode } = await import('../src/core/flight-stats.js');
+  const A = (o = {}) => ({ on: true, mode: 'HDG ALT', altitude: 1000, speed: 128.6, lnav: false, ...o });
+  const S = createFlightStats(); S.start({ fuel: 'real' });
+  check('ap: nothing to report before it was ever engaged', S.apOff('pilot') === null);
+  fly(S, 30, air({ ias: 180, altitude: 2000, autopilot: A() }));
+  let e = S.apOff('pilot');
+  check('ap: let go far too fast and far too high', e && e.st === 'off' && e.why === 'pilot' && e.md === 'hdg' && e.sec === 30 && e.dv === '2' && e.dh === '2', JSON.stringify(e));
+  check('ap: one engagement is reported once', S.apOff('pilot') === null);
+  fly(S, 10, air({ ias: 129, altitude: 1010, autopilot: A({ mode: 'NAV ALT', lnav: true }) }));
+  e = S.apOff('');
+  check('ap: at its targets, route mode, no reason given', e && e.why === 'other' && e.md === 'nav' && e.dv === '0' && e.dh === '0' && e.sec === 10, JSON.stringify(e));
+  fly(S, 5, air({ ias: 110, altitude: 300, autopilot: A({ mode: 'LOC G/S' }) }));
+  e = S.apOff('touchdown');
+  check('ap: an approach has no selected height; slower than selected = b', e && e.md === 'app' && !('dh' in e) && e.dv === 'b', JSON.stringify(e));
+  fly(S, 5, air({ ias: 129, altitude: 1000, autopilot: A() })); fly(S, 1, air({ resets: 1 }));
+  check('ap: a flight reset drops the engagement', S.apOff('pilot') === null);
+  S.apOff(''); fly(S, 5, air({ ias: 30, altitude: 900, agl: 100, autopilot: A({ speed: 30, altitude: 100, radar: true }) }));
+  check('ap: a radar height is compared with the height over the ground', S.apOff('').dh === '0');
+  check('ap: hover mode code', apMode({ mode: 'HOVER' }) === 'hov' && apMode({ mode: '', navHover: true }) === 'hov');
 }
 
 for (const r of rows) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail !== '' && !r.ok ? `  ${r.detail}` : ''}`);

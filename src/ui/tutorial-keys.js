@@ -1,6 +1,6 @@
 // Platform- and device-aware key labels for the onboarding UI (tutorial card, key card, hints, crash tips).
-// Keyboard labels follow src/flight/input.js: the throttle / collective is Shift / Ctrl on macOS and X / Z on
-// Windows / Linux (Ctrl+W closes the tab there, src/core/platform.js). With a standard-mapping gamepad connected the
+// Keyboard labels follow src/flight/input.js: the throttle / collective is Shift / Z on macOS (Ctrl works there
+// too, but Ctrl + an arrow key switches desktops) and X / Z on Windows / Linux (Ctrl+W closes the tab there). With a standard-mapping gamepad connected the
 // gamepad controls are shown instead (same mapping as input.js). On phones / tablets (touch controls, src/ui/touch.js)
 // the chips name the on-screen controls ("Gaz sürgüsü", "TAKIM") and the sentences say what to do with them
 // ("gaz sürgüsünü yukarı it", "sol çubuğu geri çek"); those labels are per aircraft category (collective, HOVER, PEDAL).
@@ -10,12 +10,12 @@
 import { IS_MAC } from '../core/platform.js';
 
 const KB = {
-  thrUp: IS_MAC ? 'Shift' : 'X', thrDown: IS_MAC ? 'Ctrl' : 'Z',
+  thrUp: IS_MAC ? 'Shift' : 'X', thrDown: 'Z',
   pitchDown: 'W', pitchUp: 'S', rollLeft: 'A', rollRight: 'D', yawLeft: 'Q', yawRight: 'E',
   gear: 'G', flapsDown: 'F', flapsUp: 'V', speedbrake: 'K', reverser: 'N', autopilot: 'O', brake: 'B / Boşluk',
   camera: 'C', view: 'T', help: 'F1', reset: 'R', pause: 'P', menu: 'Tab', preset: '9', presetMax: '0',
   // pairs shown as one chip group
-  thr: IS_MAC ? 'Shift / Ctrl' : 'X / Z', pitch: 'W / S', roll: 'A / D', yaw: 'Q / E', flaps: 'F / V', stick: 'W A S D',
+  thr: IS_MAC ? 'Shift / Z' : 'X / Z', pitch: 'W / S', roll: 'A / D', yaw: 'Q / E', flaps: 'F / V', stick: 'W A S D',
 };
 const PAD = {
   thrUp: 'RT', thrDown: 'LT',
@@ -64,7 +64,7 @@ function build(device, cat) {
   const HOLD = touch ? touchHold(cat) : PAD_HOLD;
   const k = {
     device, pad, touch, kb: !pad && !touch, mac: IS_MAC,
-    /** Chip label(s) for an action ("X", "Shift / Ctrl", "D-pad ↑", "TAKIM"). */
+    /** Chip label(s) for an action ("X", "Shift / Z", "D-pad ↑", "TAKIM"). */
     label: (a) => (touch ? (a in L ? L[a] : a) : L[a] ?? KB[a] ?? a),
     /** "{X} tuşunu basılı tut" / "{RT} tetiğini basılı tut" / "sol çubuğu geri çek" / "gaz sürgüsünü yukarı it". */
     hold(a) {
@@ -101,7 +101,7 @@ export function keySet(device, category = 'airliner') {
 export function essentialKeys(category, device) {
   const k = keySet(device, category), l = k.label;
   if (category === 'helicopter') {
-    return [[l('thr'), 'Kolektif ↑ / ↓'], [l('pitch'), 'Cyclic ileri / geri'], [l('roll'), 'Cyclic sola / sağa'],
+    return [[l('thr'), 'Kolektif ↑ ↓'], [l('pitch'), 'Cyclic ↑ ↓'], [l('roll'), 'Cyclic ← →'],
       [l('yaw'), 'Pedal'], [l('autopilot'), 'Askıda tut'], [l('camera'), 'Kamera']];
   }
   if (category === 'fighter') {

@@ -1,8 +1,10 @@
 // Lead-owned entry point of the San Francisco game.
 import { setFlightLivery } from '../net/flight-livery.js';
 import * as THREE from 'three';
+import '../core/dark-lights.js';   // lights that are off cost nothing per pixel
 import { createAssetLoader, loadAssetVersions, loadBuildInfo, isNetworkError, retryDelay } from '../core/assets.js';
 import { modelSeen, noteModelLoaded, measuredMbps, loadGlbJson, parseSkeleton, graftLod, copyVisual } from './aircraft-lod.js';   // LOD-first start (plan #2)
+import { createAdaptiveResolution } from './adaptive-resolution.js';
 import { createFramePacer, PACE } from './frame-pacing.js';   // frame caps, idle / overlay / loading rates (energy)
 import { preparePanels, prepareAtlases, panelClock, panelFactory } from './flight-deck.js';
 import { createSFWorld } from '../world-sf/index.js';
@@ -30,16 +32,14 @@ import { storageGet } from '../ui/util.js';
 import { shared } from '../ui/shared.js';
 import { setNavData } from '../avionics/nav.js';
 import { loadSettings } from '../core/settings.js';
-import { QUALITY, isQuality, resolveQuality, lowerQuality, setQualityCap } from '../core/quality.js';
+import { QUALITY, isQuality, resolveQuality, lowerQuality, lighterScene, setQualityCap } from '../core/quality.js';
 import { queryNumber } from '../core/url-params.js';   // every numeric ?switch is read clamped (a link can carry any text)
 import { detectDevice, preferDeckFirst, preferPairedPanels, preferCockpitFlush } from '../core/gpu-device.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
 import { readResume, applyResume, clearResume } from '../core/gpu-resume.js';
-import { IS_MAC } from '../core/platform.js';
 import { goToMenu, guardUnload } from '../core/leave.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
 import { createFlightStats } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
-import { createRadioCaption } from '../ui/radio-caption.js';   // ATC radio subtitles
 import { createPerfProbe } from '../core/perf-telemetry.js';   // performance fields of the statistics (hb / pl / dev)
 import { rendererRequest, wrapWebGL, createNodeBackend } from '../core/renderer-backend.js';   // WebGL / WebGPU (node path)
 import { createRoute } from '../nav/route.js';     // navigation hook: route planning + LNAV (src/nav)
@@ -108,8 +108,10 @@ function pixelRatioLimits() {
   minPixelRatio = pinned ?? Math.min(maxPixelRatio, Math.max(quality.pixelRatioMin ?? 0.6, maxPixelRatio * 0.6));
 }
 pixelRatioLimits();
-let pixelRatio = maxPixelRatio;
-renderer.setPixelRatio(pixelRatio);
+const resolution = createAdaptiveResolution({ limits: () => ({ min: minPixelRatio, max: maxPixelRatio }), apply: (v) => renderer.setPixelRatio(v),
+  // (once per preset: fewer pixels cannot hold the frame rate; a changed preset starts whole again)
+  onStuck: () => { if (state.world && state.world.setQuality) { state.lighter = true; state.world.setQuality(lighterScene(quality)); pacer.retry(performance.now()); } } });
+renderer.setPixelRatio(resolution.pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -156,8 +158,6 @@ if (quality.deviceClass === 'phone' || quality.deviceClass === 'tablet') loader.
 const input = createInput(window);
 const audio = createAudioSystem({ camera });
 const hud = createHUD(hudRoot, null);
-const radioCaption = createRadioCaption(hudRoot, { visible: () => hud.mode !== 'off' });   // ATC radio subtitles
-audio.onRadioCaption = (c) => radioCaption.show(c);
 // onboarding hook (src/ui/tutorial.js): first-flight tutorial / key card / hints; "Eğitimi yeniden başlat" resets the flight
 const onboarding = createOnboarding(hudRoot, { input, hud, restart: () => { if (state.flight) resetFlight(); } });
 
@@ -231,7 +231,6 @@ const touchUI = createTouchControls(hud.element, { input, hud, getState: () => (
 state.touch = touchUI;   // test hook
 
 let loading = null;   // loading screen (also used by startFailed)
-let loadingRoom = null;   // keep socket, invitation and resume ticket out of the persisted selection
 // missions hook (src/missions/**, CONTRACTS-SF.md §12): the mission runtime is its own lazily loaded chunk (nothing is
 // loaded for free flight); the landing score card (src/ui/landing.js) is a small module loaded after the menu
 let missionMod = null, landing = null, landingP = null;
@@ -249,7 +248,7 @@ function flightShortcuts() {
 function prepareRefuel() {
   // A personal activity in free flight only. Do not delay the initial frame
   // or request either GLB until the player calls the tanker.
-  if (state.def.spec.category !== 'fighter' || state.mission || state.duel || state.online?.tag || shared.retentionIntent) return;
+  if (state.def.spec.category !== 'fighter' || state.mission || state.duel || shared.retentionIntent) return;
   const view = state.view;
   import('../refuel/runtime.js').then(({createRefuel}) => {
     if (view !== state.view || state.leaving || state.halted) return;
@@ -310,7 +309,6 @@ async function start() {
   }
   else if (direct) choice = { aircraftId: direct.id, spawnId: spawns.some((s) => s.id === params.get('spawn')) ? params.get('spawn') : (map.defaultSpawns && map.defaultSpawns[direct.id]) || direct.defaultSpawn, livery: params.has('livery') ? params.get('livery') : null };
   else choice = await createMenu(uiRoot, { aircraft: AIRCRAFT, spawns, maps: { id: mapId, list: Object.values(MAPS), load: (id) => loadMap(id, loader) } });
-  if (choice.room) { loadingRoom = choice.room; delete choice.room; }
   if (choice.map && choice.map !== mapId) ({ runways, spawns, map } = await loadMap(mapId = choice.map, loader));   // the menu's map choice
   useMap(mapId);
   setTelemetryMap(mapId);
@@ -327,9 +325,8 @@ async function start() {
   state.fuelUnlimited = resumed ? !!resumed.fuelUnlimited : plan ? false : (choice.fuel ? choice.fuel === 'unlimited' : params.get('fuel') === 'unlimited');
   state.choice = { ...choice, map: mapId };
   state.missionResumed = !!(resumed && resumed.mi);   // (a mission resumed after a graphics failure flies on as free flight)
-  if (!choice.duel && choice.online !== 'tag') loadLandingCard();   // missions hook: landing score card (free flight and missions)
-  let spawn = choice.duel ? choice.spawn : plan ? plan.spawn : spawns.find((s) => s.id === choice.spawnId) || spawns[0];
-  if (loadingRoom) spawn = (await import('../online/spawns.js')).seatSpawn(spawn, loadingRoom);
+  if (!choice.duel) loadLandingCard();   // missions hook: landing score card (free flight and missions)
+  const spawn = choice.duel ? choice.spawn : plan ? plan.spawn : spawns.find((s) => s.id === choice.spawnId) || spawns[0];
   state.spawn = spawn;
 
   loading = createLoadingScreen(uiRoot);
@@ -354,13 +351,7 @@ async function start() {
     if (target) state.choice.destination = target.id;
   }
   perf.mark('aircraft');
-  if (loadingRoom) {
-    const { createOnline } = await import('../online/runtime.js');
-    state.online = createOnline({ session: loadingRoom, state, scene, camera, input, audio, loader, goToMenu, resetFlight,
-      touch: touchUI.active, phone: quality.deviceClass === 'phone' || quality.deviceClass === 'tablet' });
-    if (state.online.tag) state.mission = state.online;
-    loadingRoom = null;
-  } else if (choice.duel) {
+  if (choice.duel) {
     const { createDuel } = await import('../duel/runtime.js');
     state.duel = state.mission = createDuel({ state, scene, camera, input, audio, goToMenu, resetFlight,
       touch:touchUI.active, level:choice.duel, map:mapId, autoStart:!!choice.fromLobby });
@@ -385,7 +376,7 @@ async function start() {
   loading.hide();
   // a display livery on the ground: the chase view opens on its paint, then swings behind (not in the air, a resumed
   // flight, a mission or with reduced motion)
-  if (state.livery && !resumed && !plan && !state.online && !spawn.altitude && !spawn.airborne && !(globalThis.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) cameraRig.intro();
+  if (state.livery && !resumed && !plan && !spawn.altitude && !spawn.airborne && !(globalThis.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) cameraRig.intro();
   if (FDM_WASM && state.fdm !== 'wasm') hud.showMessage('WASM uçuş modeli yüklenemedi: JS modeli kullanılıyor', 4000);
   // deferred world loading (streaming) starts now; on WebKit phones / tablets a moment later (?playdelay=<s> for A/B)
   if (state.world && state.world.setPlayable) state.world.setPlayable(playDelay());
@@ -409,16 +400,6 @@ async function start() {
     return;
   }
   clearResume();
-  if (state.online) {
-    // Keep the pilot's actual assist setting and approach controls in a free
-    // room without covering other aircraft with the first-flight tutorial.
-    if (!state.online.tag) {
-      onboarding.assist.attach(state.view, state.def);
-      onboarding.track({ flight: state.view, def: state.def, spawn });
-    }
-    state.online.begin();
-    return;
-  }
   if (state.duel) {
     state.duel.begin();
     return;
@@ -605,13 +586,13 @@ async function loadAircraft({ def, rig, standIn, deck }, openDeck = false) {
   const lazyCockpit = !!(def.model.cockpitUrl && rig.attachCockpit);
   if (!lazyCockpit) bindDisplays(def, rig);
   input.setAircraft(def.spec);
-  hud.setAircraft(def, { quiet: !!(state.choice?.duel || state.choice?.online) });
+  hud.setAircraft(def, { quiet: !!state.choice?.duel });
   Object.assign(state, { def, rig, flight, view, standIn });
   if (landing) landing.attach(view, def);   // missions hook: landing score card
   cameraRig.setAircraft(rigView, def, state.world?.environment?.daylight);
   if (openDeck) cameraRig.select('cockpit');
   // audio streams in the background: the game starts without waiting and sounds fade in when their buffers arrive
-  audio.loadAircraft(def.id, { livery: state.liveryName || '' }).catch((e) => console.warn('[audio]', e));   // (livery: a display team's radio call sign)
+  audio.loadAircraft(def.id).catch((e) => console.warn('[audio]', e));
   if (standIn) return;   // cockpit and full model follow after the start (upgradeAircraft)
   if (lazyCockpit) {
     const ready = setupCockpit(def, deck);
@@ -1029,6 +1010,11 @@ function bindScreenMaterial(display, type) {
 
 function bindFlightEvents(flight) {
   flight.on('takeoff', () => flightStats.takeoff());   // (crash phase 'to': the model's own take-off, with its hysteresis)
+  flight.on('autopilot', (e) => {
+    const f = e.refused ? { st: 'refused' } : e.on ? null : flightStats.apOff(e.reason);
+    if (f) trackEvent('ap', { ac: state.choice?.aircraftId, ...f });
+  });
+  flight.on('nav', (e) => { if (e.type === 'unstable') trackEvent('ap', { ac: state.choice?.aircraftId, st: 'unstable' }); });
   flight.on('crash', () => {
     if (state.mission && state.mission.claimCrash(flight)) return;   // missions hook: a rated ditching is not a crash
     if (ffc && ffc.onCrash(flight)) return;   // free-flight challenges hook: running runs fail, the flight's results show
@@ -1044,7 +1030,7 @@ function bindFlightEvents(flight) {
   // refused commands used to be silent (N with the lever above idle, e.g. after an autoland; G on the ground)
   flight.on('warning', (w) => {
     if (!w || !w.on) return;
-    if (w.type === 'reverserInhibit') hud.showMessage(`Ters itki yalnızca yerde ve gaz rölantideyken (${IS_MAC ? 'Ctrl / Z' : 'Z'})`, 2000);
+    if (w.type === 'reverserInhibit') hud.showMessage(`Ters itki yalnızca yerde ve gaz rölantideyken (Z)`, 2000);
     else if (w.type === 'gearLocked') hud.showMessage('Yerdeyken iniş takımı toplanamaz', 1500);
   });
 }
@@ -1087,7 +1073,7 @@ function updateSmoke(rig, fv, dt) {
     smokeSys.setLighting({ sunColor: aerialParams.sunColor, ambient: aerialParams.ambient, sunDir: aerialParams.sunDir });
     smokeLit = true;
   }
-  if (!state.duel && !state.online && !s.hinted && state.readyAt && !fv.onGround && s.on < 0) {   // once per flight: where the smoke is
+  if (!state.duel && !s.hinted && state.readyAt && !fv.onGround && s.on < 0) {   // once per flight: where the smoke is
     s.hinted = true;
     hud.showMessage(`${touchUI.active ? 'DUMAN' : input.kind === 'pad' ? 'L3' : 'N'}: gösteri dumanı`, 2500);
   }
@@ -1122,8 +1108,20 @@ let flareFx = null, flareT = 0;
 const flightStats = createFlightStats();
 const telemetryOn = telemetryEnabled();   // (fixed for the page: Do Not Track, GPC, ?telemetry=0, localhost)
 for (const t of ['fly', 'land', 'crash', 'end']) setEventExtras(t, () => flightStats.fields(t), 'flight');
+// where a crash happened, coarsely: the nearest airport and how far it is (km); what the page was doing when it was left
+setEventExtras('crash', () => {
+  const p = state.view && state.view.position, list = state.world && state.world.runways && state.world.runways.airports;
+  let ap = '', d = Infinity;
+  if (p && Array.isArray(list)) for (const a of list) { const c = a.center, x = c ? Math.hypot(c.x - p.x, c.z - p.z) : Infinity; if (x < d) { d = x; ap = a.icao; } }
+  return ap ? { ap, ad: d < 2000 ? '0-2' : d < 5000 ? '2-5' : d < 15000 ? '5-15' : '15+' } : null;
+}, 'place');
+setEventExtras('end', () => ({ mo: !state.t0 ? 'menu' : !state.readyAt ? 'load' : state.mission && state.mission.hold ? 'card' : state.view && state.view.crashed ? 'crash'
+  : navMap.isOpen ? 'map' : state.paused ? 'pause' : 'fly' }), 'place');
+addEventListener('pagehide', () => {   // left before the flight began: how long the player waited, and for what
+  if (state.t0 && !state.readyAt && !state.halted && !loadFailed) trackEvent('ld', { ph: perf.loadPhase(), sec: Math.round((performance.now() - state.t0) / 1000), hid: document.hidden ? 1 : undefined });
+});
 function setupFlares(def, rig) {
-  const on = !state.choice?.duel && state.choice?.online !== 'tag' && hasFlares(def.spec);
+  const on = !state.choice?.duel && hasFlares(def.spec);
   input.setFlares(on);
   touchUI.setFlares(on);
   if (!on) { state.flares = null; hud.setFlares(null); if (flareFx) flareFx.clear(); return; }
@@ -1155,7 +1153,7 @@ function updateFlares(rig, fv, dt) {
     }
     if (L.empty) { hud.showMessage(`Flare kalmadı · ${mmss(L.refillLeft)} sonra dolar`, 1500); if (audio.flares) audio.flares({ left: 0, limited: true, empty: true }); }
     // the flare toast waits until the smoke toast (same first frame in the air) has been read
-    if (!F.hinted && airborne && (F.hintWait -= dt) <= 0) { F.hinted = true; hud.showMessage(`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : 'Boşluk'}: flare${L.mode === 'unlimited' ? ' (basılı tut)' : ''}`, 2500); }
+    if (!F.hinted && airborne && (F.hintWait -= dt) <= 0) { F.hinted = true; hud.showMessage(`${touchUI.active ? 'FLARE' : input.kind === 'pad' ? 'A' : 'Boşluk'}: ısı fişeği${L.mode === 'unlimited' ? ' (basılı tut)' : ''}`, 2500); }
   } else { L.release(); input.flareTaken(); }   // (a tap while paused fires nothing on resume)
   flareT += dt;
   flareFx.update(dt, flareT);
@@ -1182,7 +1180,7 @@ function checkDisplayTip(fv, dt) {
   const covered = state.paused || state.helpVisible || navMap.isOpen;   // (help / map / pause screen up: the card waits out of sight)
   if (displayTip) displayTip.update(dt, covered, onboarding.hintActive);
   const lv = state.liveryName;
-  if (!lv || dt <= 0 || !state.readyAt || fv.onGround || fv.crashed || state.mission || state.online || settings.tutorial === false) return;
+  if (!lv || dt <= 0 || !state.readyAt || fv.onGround || fv.crashed || state.mission || settings.tutorial === false) return;
   if (onboarding.tutorialActive || onboarding.keyCardActive || onboarding.hintActive || covered) return;   // (not under another card)
   if (!displayTip) displayTip = createDisplayTip(hud.element);
   if (displayTip.seen(lv)) return;
@@ -1195,7 +1193,6 @@ function checkDisplayTip(fv, dt) {
 function resetFlight() {
   const s = state.spawn;
   state.refuel?.reset();
-  state.online?.noteReset();
   if (state.flares) { state.flares.logic.reset(); flareFx.clear(); }
   if (state.smoke) { state.smoke.on = -1; state.smoke.sys.clear(); touchUI.setSmoke(true, false); }
   if (state.mission) state.mission.resetFlight();   // missions hook: the mission's start state, objectives and failures
@@ -1205,7 +1202,6 @@ function resetFlight() {
   state.crashTimer = 0;
   simHost.afterSync(() => {   // (a worker host: once the reset is in the view; in-thread: now)
     if (input.setThrottle) input.setThrottle(state.view.throttle ?? 0);   // lever follows the reset engine state
-    audio.resetRadio(); radioCaption.clear();   // the ATC radio starts over at the reset position: nothing stale is said
     syncRig();
   });
   onboarding.reset();   // onboarding hook: a running tutorial starts over from its first step
@@ -1261,7 +1257,7 @@ for (const a of ['camera', 'cameraPrev', 'view', 'cameraSelect']) input.on(a, ()
     hud.showMessage(state.cockpitFailed ? 'Kokpit yüklenemedi.' : 'Kokpit yükleniyor…', 1500);
 });
 input.on('lookBack', () => cameraRig.lookBack(true));
-input.on('reset', () => { if (state.flight && (!state.online || state.online.canReset())) { resetFlight(); hud.showMessage('Yeniden başlatıldı', 1000); } });
+input.on('reset', () => { if (state.flight) { resetFlight(); hud.showMessage('Yeniden başlatıldı', 1000); } });
 input.on('pause', () => { state.paused = !state.paused; hud.setPaused(state.paused); audio.setPaused(state.paused); });
 input.on('hud', () => { if (hud.cycleMode) hud.cycleMode(); else { state.hudVisible = !state.hudVisible; hud.setVisible(state.hudVisible); } });   // full → compact → off
 // M and Ayarlar → "Sesi kapat" are one persisted switch (src/audio/index.js toggleMute; state.userMuted mirrors it)
@@ -1323,7 +1319,6 @@ function paceMode(now) {
   // (before pause: paused under the map, the 3D view is not drawn either; the paused flight streams at the overlay rate)
   if (navMap.isOpen) return state.paused || (state.mission && state.mission.hold) ? 'mapPaused' : 'map';
   if (state.paused || (state.mission && state.mission.hold)) return 'overlay';
-  if (state.online?.moving) return 'flight';
   const f = state.view;   // (sim split: the snapshot)
   if (f && f.onGround && !f.crashed && now - lastMoveAt >= PACE.parkedAfterMs) return 'parked';
   if (slowFor >= PACE.cruiseSecs && now - lastInteraction >= PACE.cruiseAfterMs && f && !f.onGround && !f.crashed && !state.crashTimer) return 'cruise';
@@ -1453,7 +1448,10 @@ function frame(ts) {
         // target: the flight cap, 60 without one (never fewer pixels for more than 60 fps on a 120 Hz screen; the refresh
         // estimate is not used: a GPU-bound device delivers every frame late and would look like a 30 Hz display)
         const cap = pacer.cap(ts);
-        adaptResolution(fps, fpsAcc, fpsCpu / fpsFrames, cap > 0 ? Math.min(cap, 60) : 60, fpsHitch);
+        if (state.flight) {   // (the first 6 s of a flight stream and compile: not judged)
+          resolution.step({ fps, span: fpsAcc, cpuMs: fpsCpu / fpsFrames, target: cap > 0 ? Math.min(cap, 60) : 60, hitch: fpsHitch || !state.readyAt || performance.now() - state.readyAt < 6000, locked: pacer.stats.locked30 });
+          state.pixelRatio = resolution.pixelRatio; state.resolution = resolution.debug;   // test hooks
+        }
         fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsHitch = false;
       }
     } else { fpsAcc = 0; fpsFrames = 0; fpsCpu = 0; fpsHitch = false; }
@@ -1482,7 +1480,7 @@ function simulate(dt, t0) {
     const vis = simHost.frame();   // sim split: getVisualState() once (as before), published + synced → state.view / view.visual
     // (statistics off — Do Not Track, GPC, ?telemetry=0, localhost — nothing is measured; a reset of the view starts a new
     // crash-context segment, and the worker's answer to it is waited for)
-    if (telemetryOn && state.readyAt && !state.paused && !state.halted && !state.warming && !(state.mission && state.mission.hold)) flightStats.step(dt, fv, cameraRig.view, simHost.resetting);
+    if (telemetryOn && state.readyAt && !state.paused && !state.halted && !state.warming && !(state.mission && state.mission.hold)) flightStats.step(dt, fv, cameraRig.view, simHost.resetting, cameraRig.mode);
     syncRig();
     state.refuel?.fly();   // the tanker, its boom and the contact, on the view's clock
     const rdt = state.warming ? 0 : dt;   // pre-warm frames place aircraft and camera without advancing their animations
@@ -1539,20 +1537,20 @@ function simulate(dt, t0) {
     // first frame would show a texture up to 2 s old)
     const fresh = displaysStale;
     if (fresh) { displaysStale = false; const n = performance.now(); for (const d of state.displays) if (d.display.watched) d.display.lastSeen = n; }
+    const panelInterval = state.paused ? 0.5 : displayInterval;   // (nothing on them changes; the picture itself is drawn 5 times a second)
     if (state.panelClock) {
-      state.panelClock(dt, displayInterval, fv, world, warnNow || fresh, t0);
+      state.panelClock(dt, panelInterval, fv, world, warnNow || fresh, t0);
       displayAcc = 0;
-    } else if (displayAcc > displayInterval || warnNow || fresh) {
+    } else if (displayAcc > panelInterval || warnNow || fresh) {
       for (const d of state.displays) d.display.update(displayAcc, fv, world, warnNow || fresh);
       displayAcc = 0;
     }
     state.refuel?.update();
     hud.update(fv, { world, spawn: state.spawn, view });
     navMap.update(dt, fv, world);   // navigation hook: track trail, map redraw while open
-    if (!state.duel && !state.online?.tag) onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
+    if (!state.duel) onboarding.update(dt, fv, { view: cameraRig.view, paused: state.paused });   // onboarding hook
     if (landing) landing.update(dt, fv);   // missions hook: landing score card (idle without a touchdown)
     if (state.mission) state.mission.update(dt, { paused: state.paused || !!state.warming });   // missions hook
-    else if (state.online) state.online.update();
     else if (ffc) ffc.update(dt, { paused: state.paused || !!state.warming });   // free-flight challenges hook
     touchUI.update(dt, fv, { view: cameraRig.view });   // mobile hook
     audio.update(dt, fv, { view, aircraftObject: rig.object, camera, resetting: simHost.resetting });
@@ -1578,9 +1576,9 @@ function setQualityLive(q, message) {
   if (!q || q === quality) return;
   const shadowsChanged = q.shadows !== quality.shadows;
   quality = q;
+  state.lighter = false;
   pixelRatioLimits();
-  pixelRatio = Math.min(Math.max(pixelRatio, minPixelRatio), maxPixelRatio);
-  renderer.setPixelRatio(pixelRatio);
+  resolution.relimit();
   shadowTarget().needsUpdate = true;   // (a new map size / range while the picture is still: frame pacing)
   if (shadowsChanged) {
     renderer.shadowMap.enabled = q.shadows;
@@ -1604,49 +1602,6 @@ function applySettings(next) {
 window.addEventListener('gokyuzu:settings', (e) => applySettings(e.detail));
 Object.assign(state, { settings, quality });
 if (audio.setVolumes) audio.setVolumes(settings.volumes);
-
-// Dynamic resolution, judged on 1 s windows of flight frames against the rate the pacer aims at (30 on phones, the
-// display's rate on desktops): fewer pixels when the frames come too slowly although the main thread is not the reason
-// (GPU / compositor bound: WebGL calls are queued, so a GPU-bound frame shows as late frames, not as main-thread time),
-// more again after a sustained smooth period. Never for a CPU-bound device (the frame's main-thread work takes half the
-// budget: fewer pixels would only blur the picture) or a window with a streaming / shader-compile hitch (> 50 ms).
-// A drop that buys nothing is undone: the fps of the window that started the first drop from full resolution is kept;
-// after DROP_JUDGE_S at the floor, frames still slower than DROP_GAIN × that fps mean the device is not limited by its pixels
-// (30 % of the Intel iGPU sessions on low sat at 0.6 at 45 fps, full resolution gives 60): back to full resolution and no
-// further drops in this page.
-const DROP_JUDGE_S = 20, DROP_GAIN = 1.15;
-let smoothFor = 0, sinceDrop = 99, fpsBeforeDrop = 0, floorSecs = 0, floorFrames = 0, dropsOff = false;
-function adaptResolution(fps, span, cpuMs, target, hitch) {
-  if (!state.flight || maxPixelRatio === minPixelRatio) return;
-  if (!state.readyAt || performance.now() - state.readyAt < 6000 || hitch || !(target > 0)) { smoothFor = 0; return; }
-  sinceDrop += span;
-  const budget = 1000 / target;
-  if (fpsBeforeDrop && !dropsOff && pixelRatio <= minPixelRatio + 1e-6) {
-    floorSecs += span; floorFrames += fps * span;
-    if (floorSecs >= DROP_JUDGE_S) {
-      if (floorFrames / floorSecs < fpsBeforeDrop * DROP_GAIN) {
-        dropsOff = true;
-        pixelRatio = maxPixelRatio;
-        renderer.setPixelRatio(pixelRatio);
-        smoothFor = 0;
-        state.pixelRatio = pixelRatio;
-        return;
-      }
-      fpsBeforeDrop = 0;   // it helped: keep adapting as before
-    }
-  } else { floorSecs = 0; floorFrames = 0; }
-  if (!dropsOff && fps < target * 0.83 && cpuMs < budget * 0.5 && pixelRatio > minPixelRatio) {
-    if (pixelRatio >= maxPixelRatio - 1e-6 && !fpsBeforeDrop) fpsBeforeDrop = fps;
-    pixelRatio = Math.max(minPixelRatio, pixelRatio - 0.15);
-    renderer.setPixelRatio(pixelRatio);
-    smoothFor = 0; sinceDrop = 0;
-  } else if (fps > target * 0.975 && pixelRatio < maxPixelRatio) {
-    smoothFor += span;
-    if (smoothFor > 8 && sinceDrop > 20) { pixelRatio = Math.min(maxPixelRatio, pixelRatio + 0.1); renderer.setPixelRatio(pixelRatio); smoothFor = 0; }
-  } else smoothFor = 0;
-  state.pixelRatio = pixelRatio;
-  state.resolution = { fpsBeforeDrop, floorSecs, dropsOff };   // test hook
-}
 
 // Build stamp (dist/build.json, written by the publish build): a clear ribbon on staging so it is never mistaken for live.
 loadBuildInfo().then((b) => {   // (the same memoized request the asset version map uses)
@@ -1680,8 +1635,6 @@ start().catch(startFailed);
 
 /** Loading failed: connection error screen (other errors: their text) with "Tekrar dene", which reloads straight into the chosen flight. */
 function startFailed(e) {
-  loadingRoom?.close();
-  state.online?.dispose();
   loadFailed = true;   // frame pacing: nothing to draw behind the error screen
   const net = isNetworkError(e);
   (net ? console.warn : console.error)('[app] start failed', e);

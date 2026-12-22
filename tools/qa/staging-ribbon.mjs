@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // Local staging publish check. Exercise solo flights and the offline duel.
-// tools/qa/online.mjs checks the private flight / duel controls separately.
 //   node tools/qa/staging-ribbon.mjs http://127.0.0.1:8000/ [screenshot-folder]
 import { chromium } from 'playwright';
 import { newSilentPage } from './silent-page.mjs';

@@ -1,0 +1,67 @@
+// Dynamic resolution, judged on 1 s windows of flight frames against the rate the pacer aims at (30 on phones, the
+// display's rate on desktops): fewer pixels when the frames come too slowly although the main thread is not the reason
+// (GPU / compositor bound: WebGL calls are queued, so a GPU-bound frame shows as late frames, not as main-thread time),
+// more again after a sustained smooth period. Never for a CPU-bound device (the frame's main-thread work takes half the
+// budget: fewer pixels would only blur the picture) or a window with a streaming / shader-compile hitch (> 50 ms).
+// A drop that buys nothing is undone: the fps of the window that started the first drop from full resolution is kept;
+// after DROP_JUDGE_S at the floor, frames still slower than DROP_GAIN × that fps mean the device is not limited by its pixels
+// (30 % of the Intel iGPU sessions on low sat at 0.6 at 45 fps, full resolution gives 60): back to full resolution and no
+// further drops in this page.
+// A rise that costs frames within RISE_FAIL_S is taken back and the next one waits three times as long: before,
+// a GPU-bound page went up and down about 30 times in 5 minutes, with a dip in the frame rate each time. While the pacer
+// holds a steady 30 because 60 failed, the pixels that would win 60 back are not spent; if 60 failed even at
+// the floor, 30 is what this page is judged against for NO60_S (no more pixels given up for a rate it cannot reach).
+// Fewer pixels do not help, or are not enough (STUCK_S at the floor below 83 % of the target, or the pacer gave 60 up
+// twice within one step of the floor): onStuck(), once per preset: main.js then draws a lighter scene (quality.js lighterScene) and has the
+// pacer try 60 again. Windows locked at 30 say nothing about the pixels: they used to count as "the drops bought nothing",
+// which left half of the integrated GPUs' minutes at full resolution and 30 fps for good.
+export const STUCK_S = 20, DROP_JUDGE_S = 20, DROP_GAIN = 1.15, RISE_HOLD_S = 20, RISE_HOLD_MAX_S = 600, RISE_FAIL_S = 10, NO60_S = 300;
+
+/**
+ * limits: () → { min, max } pixel ratios (they change with the preset); apply(pr): set it on the renderer; onStuck(): see above.
+ * step({ fps, span, cpuMs, target, hitch, locked }) once per judged window (hitch: also the start-up seconds; locked: the
+ * pacer's 60 → 30 fallback is on).
+ */
+export function createAdaptiveResolution({ limits, apply, onStuck = null }) {
+  let pr = limits().max;
+  let smoothFor = 0, sinceDrop = 99, fpsBeforeDrop = 0, floorSecs = 0, floorFrames = 0, dropsOff = false;
+  let sinceRise = 99, riseTarget = 0, prBeforeRise = 0, hold = RISE_HOLD_S, wasLocked = false, no60 = 0, stuckSecs = 0, stuck = false, locks = 0;
+  const set = (v) => { pr = v; apply(v); };
+  const giveUp = () => { if (!stuck) { stuck = true; if (onStuck) onStuck(); } };
+  return {
+    get pixelRatio() { return pr; },
+    get debug() { return { fpsBeforeDrop, floorSecs, dropsOff, hold, no60, stuck }; },
+    /** The preset changed: keep the ratio inside the new limits. */
+    relimit() { stuck = false; stuckSecs = 0; locks = 0; const { min, max } = limits(); set(Math.min(Math.max(pr, min), max)); },
+    step({ fps, span, cpuMs, target, hitch = false, locked = false }) {
+      const { min, max } = limits();
+      if (max === min) return;
+      if (locked && !wasLocked && (pr <= min + 0.16 || dropsOff)) { if (stuck) no60 = NO60_S; else if (++locks > 1 || dropsOff) giveUp(); }
+      wasLocked = locked;
+      if (hitch || !(target > 0)) { smoothFor = 0; return; }
+      sinceDrop += span; sinceRise += span;
+      if (no60 > 0) { no60 -= span; target = Math.min(target, 30); }
+      const budget = 1000 / target;
+      if (fpsBeforeDrop && !dropsOff && pr <= min + 1e-6) {
+        if (!locked) { floorSecs += span; floorFrames += fps * span; }
+        if (floorSecs >= DROP_JUDGE_S) {
+          if (floorFrames / floorSecs < fpsBeforeDrop * DROP_GAIN) { dropsOff = true; smoothFor = 0; set(max); giveUp(); return; }
+          fpsBeforeDrop = 0;   // it helped: keep adapting as before
+        }
+      } else { floorSecs = 0; floorFrames = 0; }
+      if (pr <= min + 1e-6 && fps < target * 0.83) { if ((stuckSecs += span) >= STUCK_S) giveUp(); } else stuckSecs = 0;
+      if (sinceRise < RISE_FAIL_S && target === riseTarget && fps < target * 0.94 && cpuMs < budget * 0.5) {
+        hold = Math.min(hold * 3, RISE_HOLD_MAX_S);
+        smoothFor = 0; sinceDrop = 0; sinceRise = 99;
+        set(Math.max(min, prBeforeRise));
+      } else if (!dropsOff && fps < target * 0.83 && cpuMs < budget * 0.5 && pr > min) {
+        if (pr >= max - 1e-6 && !fpsBeforeDrop) fpsBeforeDrop = fps;
+        set(Math.max(min, pr - 0.15));
+        smoothFor = 0; sinceDrop = 0; sinceRise = 99;
+      } else if (fps > target * 0.975 && pr < max) {
+        smoothFor += span;
+        if (smoothFor > 8 && sinceDrop > hold && (!locked || no60 > 0)) { prBeforeRise = pr; set(Math.min(max, pr + 0.1)); smoothFor = 0; sinceRise = 0; riseTarget = target; }
+      } else smoothFor = 0;
+    },
+  };
+}

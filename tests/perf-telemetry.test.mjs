@@ -61,7 +61,7 @@ run(1, 16.7, 2, 3); run(1, 120, 2, 3);  // ... then a long frame
 run(200, 50, 2, 3, 'cruise');           // cruise at 20 fps (its own target is not this one: ratio 3)
 const m = probe.minute();
 check('hb: frame grid holds the flight frames only (cruise left out)', decodeGrid(m.fh, FRAME_EDGES.length + 1).reduce((a, b) => a + b, 0) === 600 + 5 + 1 + 1 - 1, m.fh);
-check('hb: frames ≥ 50 / ≥ 100 ms and their causes (compile on the frame before the 120 ms one)', m.j50 === 6 && m.j100 === 1 && decodeGrid(m.jc, 3)[0] === 1 && decodeGrid(m.jc, 3)[2] === 5, `${m.j50} ${m.j100} ${m.jc}`);
+check('hb: frames ≥ 50 / ≥ 100 ms and their causes (a compile before the 120 ms one, 4 × 70 ms of simulation, 1 unknown)', m.j50 === 6 && m.j100 === 1 && m.jc === '1.0.1.4', `${m.j50} ${m.j100} ${m.jc}`);
 check('hb: ratio grid covers flight + cruise; GPU-bound proxy counts late frames with an idle main thread', decodeGrid(m.fr, RATIO_EDGES.length + 1).reduce((a, b) => a + b, 0) === 606 + 199 && m.gb >= 199, `${m.fr} gb ${m.gb}`);
 check('hb: simulate / render means and grids (flight frames only)', m.sm > 2 && m.sm < 3 && m.rm === 3 && decodeGrid(m.hr, CPU_EDGES.length + 1)[gridIndex(CPU_EDGES, 3)] === 607, `${m.sm} ${m.rm} ${m.hr}`);
 check('hb: draw calls, triangles (k), programs, memory, queues, covariates', m.dcl === 700 && m.tri === 1200 && m.prg === 42 && m.gm === 380 && m.sq === '5.9'
@@ -101,6 +101,34 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
   check('carry() without a running flight interval does nothing; the disabled probe has it', (() => { const d = mk(); d.p.carry(5000); d.at(5016.7); d.p.frame(5016.7, 'flight', 5016.7, 5016.7, 5017.7, true); return d.p.minute().j50 === 0; })() && typeof createPerfProbe({ enabled: false }).carry === 'function');
 }
 
+// freezes, lock at 30, pixel-ratio floor, scenes, late input, long tasks (a stand-in PerformanceObserver: Node has no 'longtask')
+{
+  const seen = {}, real = globalThis.PerformanceObserver;
+  globalThis.PerformanceObserver = class { static supportedEntryTypes = ['longtask', 'event']; constructor(cb) { this.cb = cb; } observe(o) { seen[o.type] = (entries) => this.cb({ getEntries: () => entries }); } };
+  let pr = 1;
+  const pc = { target: 60, vsync: 16.7, locked30: false }, st = { readyAt: 1, view: { onGround: true, agl: 0 }, cameraRig: { view: 'exterior' } };
+  const p = createPerfProbe({ renderer: { info: { render: { calls: 1, triangles: 1 }, programs: [] }, getPixelRatio: () => pr }, state: st, pacing: pc, now: () => 0 });
+  globalThis.PerformanceObserver = real;
+  let ts = 1000;
+  const fly = (n, step = 16.7, sim = 1, ren = 1) => { for (let i = 0; i < n; i++) { ts += step; p.frame(ts, 'flight', ts, ts + sim, ts + sim + ren, true); } };
+  fly(61); st.view = { onGround: false, agl: 200 }; fly(30); st.view.agl = 3000; fly(20, 30); st.cameraRig.view = 'cockpit'; fly(10);
+  const a = p.minute();
+  check('hb sc / sl: frames and late frames by scene; nothing sent for what did not happen', a.sc === '60.30.20.0.10' && a.sl === '0.0.20'
+    && ['lk', 'prn', 'dof', 'fz', 'fzm', 'il', 'jc'].every((k) => a[k] === undefined), JSON.stringify(a));
+  fly(1, 3200); fly(1, 1100); fly(1, 90000); fly(5);
+  const f = p.minute();
+  check('hb fz / fzm: two freezes, the longest 2–5 s, in no histogram; a sleeping computer (90 s) is none', f.fz === 2 && f.fzm === 2 && f.j50 === 0 && f.sc === '0.0.0.0.5', JSON.stringify(f));
+  pc.locked30 = true; pr = 0.6; fly(30, 33.4); pc.locked30 = false; pr = 0.9; fly(60); st.resolution = { dropsOff: true }; st.lighter = true;
+  const l = p.minute();
+  check('hb lk / prn / dof: half of the time held at 30, lowest pixel ratio, drops given up + lighter scene', l.lk === 50 && l.prn === 0.6 && l.dof === 3, `${l.lk} ${l.prn} ${l.dof}`);
+  fly(1, 80); seen.longtask([{ startTime: ts - 70, duration: 60 }]); fly(1); fly(1, 90); fly(1); fly(1, 16.7, 1, 70); fly(1, 80); fly(1);
+  seen.event([{ name: 'keydown', duration: 120 }, { name: 'keydown', duration: 640 }, { name: 'pointermove', duration: 900 }]); st.paused = true; seen.event([{ name: 'keydown', duration: 300 }]);
+  const t = p.minute();
+  check('hb jc: a long task outside the loop, an idle main thread (GPU), a slow render', t.jc === '0.0.0.0.1.1.1' && t.j50 === 3, `${t.jc} ${t.j50}`);
+  check('hb il: late key presses in flight only (not pointer moves, not while paused)', t.il === '1.0.1', t.il);
+  check('buckets: freeze seconds and downloaded MB', [1000, 2500, 7000, 40000].map(P.bucketFreeze).join() === '1,2,5,10' && [0, 3.4e6, 61.2e6].map(P.bucketMB).join() === '0,3,60');
+}
+
 // no allocation per frame and the probe's own cost (node: the frame() call alone; the loop's own doubles stay in a
 // function so they are not boxed; a forced GC before, none during)
 {
@@ -123,11 +151,11 @@ check('pl: load stages, first-30-s hitches, programs', pl.lw === 0 && pl.la === 
 // URL sizes: the longest hb (existing fields + every performance field at its widest), pl and dev stay under 1.4 KB
 {
   const wide = (bins) => new Array(bins).fill(99999).join('.');
-  const hb = { fh: wide(15), fr: wide(5), hs: wide(14), hr: wide(14), hg: wide(14), j50: 3600, j100: 3600, gb: 3600, jc: '3600.3600.3600', sm: 99.99, rm: 99.99,
+  const hb = { fh: wide(15), fr: wide(5), hs: wide(14), hr: wide(14), hg: wide(14), j50: 3600, j100: 3600, gb: 3600, jc: wide(7), sc: wide(5), sl: wide(5), il: wide(3), lk: 100, prn: 0.55, dof: 3, fz: 60, fzm: 10, sm: 99.99, rm: 99.99,
     dcl: 99999, tri: 99999, md: '60.60.60', q: 'medium', sw: 1, prc: 99, hz: 240, ub: 9999, mpx: 33.25, prg: 9999, pc: 999, geo: 99999, tx: 99999,
     gm: 99990, hp: 99990, sq: '9999.9999', cp: '99.99.99.99',
     a: 999, ac: 'a320neo', fps: 240, cap: 240, pr: '3.00', vw: 'c', lp: 1, zm: 1 };
-  const pl2 = { lw: 999.9, la: 999.9, lp: 999.9, lt: 999.9, h30: 9999, m30: 99999, pg: 9999, p0: 9999, q: 'medium', gk: 'none', bt: '75', ch: 1, as: 1 };
+  const pl2 = { js: 999.9, mb: 995, lw: 999.9, la: 999.9, lp: 999.9, lt: 999.9, h30: 9999, m30: 99999, pg: 9999, p0: 9999, q: 'medium', gk: 'none', bt: '75', ch: 1, as: 1 };
   const dev = { mt: '16', ct: 'bpreav', tq: 1, psc: 1, cbf: 1, hc: '9+', dm: '8', net: 'slow-2g', sd: 1, dl: '1-10', coi: 1, pso: 1, gk: 'none',
     wg: 1, wfl: 1, wa: 1, wv: 'imagination', war: 'blackwell-abcdef', wfb: 1, wf: 'tbeahfsdr', wcf: 'b', wd: 1 };
   const url = (t, d) => `/_e?${new URLSearchParams({ t, s: 'abcdefghijkl', n: '999', m: '9999.9', ...Object.fromEntries(Object.entries(d).map(([k, v]) => [k, String(v)])), mp: 'ist', v: '2026-12-07-abcdef1' })}`.length;

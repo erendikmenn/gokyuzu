@@ -119,6 +119,7 @@ export default {
   },
   limits: { vmo: 800 * KT, mmo: 2.25, vle: 250 * KT, vfeAuto: 250 * KT, nMax: 9 },
   autopilot: { vsMax: 60, bankMax: 45, rollRate: 30, athrMax: 1.0, Kgamma: 1.2, flareHeight: 9, flareSink: 1.0, flareTau: 5, retardHeight: 4 },
+  autobrake: { landing: 'LO', decel: { LO: 2.5 } },   // no such system in the aircraft: the light braking of the autopilot after its landing
 
   vSpeedMass: 29300,
   vRotate: 125 * KT, v2: 145 * KT, vRef: 140 * KT, vlsFactor: 1.26,   // VAPP ≈ 140 kt = vRef (was 1.2 → 134 kt; with the corrected ground effect the flare tail-struck)

@@ -205,27 +205,7 @@ const CSS = `
 .gkm-top-r button:hover { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .28); }
 .gkm-top-r button.gkm-duel { color:#ffd2b3; border-color:#e9844e99; background:#451f19c9; font-weight:750; }
 .gkm-top-r button.gkm-duel:hover { background:#703326; color:white; }
-.gkm-top-r button.gkm-online { border-color:#59bcb6a6; background:#11323ce6; }
-.gkm-top-r button.gkm-online:hover { background:#275360; }
-.gkm-online svg { color:#82f2d6; }
 .gkm-top-r button.gkm-about svg { display:none; }
-@media (max-width: 470px), (max-height: 520px) and (max-width: 935px) {
-  .gkm.gkm-touch .gkm-top:has(.gkm-online) .gkm-sub,
-  .gkm.gkm-touch .gkm-top:has(.gkm-online) button svg { display:none; }
-  .gkm.gkm-touch .gkm-top:has(.gkm-online) .gkm-top-r { gap:4px; }
-  .gkm.gkm-touch .gkm-top:has(.gkm-online) button { padding:4px 6px; font-size:11px !important; }
-}
-@media (max-width: 378px), (max-height: 520px) and (max-width: 706px) {
-  .gkm.gkm-touch .gkm-top:has(.gkm-online) { gap:3px; }
-  .gkm.gkm-touch .gkm-top:has(.gkm-online) .gkm-brand h1 { font-size:17px; }
-  .gkm.gkm-touch .gkm-top:has(.gkm-online) .gkm-top-r button { padding:4px !important; }
-}
-@media (max-width: 356px), (max-height: 520px) and (max-width: 630px) {
-  .gkm.gkm-touch .gkm-top:has(.gkm-online) .gkm-top-r button:is(.gkm-prefs,.gkm-about) {
-    min-width:32px; font-size:0 !important; gap:0; justify-content:center; }
-  .gkm.gkm-touch .gkm-top:has(.gkm-online) button:is(.gkm-prefs,.gkm-about) svg {
-    display:block; width:16px; height:16px; }
-}
 @media (max-width: 470px) {
   .gkm .gkm-sub, .gkm .gkm-duel svg, .gkm .gkm-top-r button svg { display:none; }
   .gkm.gkm-touch .gkm-top-r button { padding:4px 6px !important; font-size:11px !important; }
@@ -625,39 +605,6 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     el('h1', null, brand, 'Gökyüzü');
     const sub = el('div', 'gkm-sub', brand, mapInfo ? mapInfo.title : 'San Francisco Körfezi');
     const topR = el('div', 'gkm-top-r', topBar);
-    const onlineBtn = maps && globalThis.__GK_MP_ORIGIN__ !== '' ? el('button', 'gkm-online', topR) : null;
-    if (onlineBtn) {
-      onlineBtn.type = 'button';
-      onlineBtn.setAttribute('aria-haspopup', 'dialog');
-      onlineBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.6"/><path d="M2 20v-2q0-4 7-4t7 4v2M16 5a3 3 0 0 1 0 6m3 4q3 1 3 4"/></svg>Çevrimiçi';
-      onlineBtn.addEventListener('click', openRoom);
-    }
-    async function openRoom() {
-      if (closed || shared.modalOpen) return;
-      shared.modalOpen = true;
-      try {
-        const { chooseRoom } = await import('../online/lobby.js');
-        if (closed) return;
-        const pick = await chooseRoom({ maps, map: mapId, aircraft: currentAircraft()?.id, spawn: spawnId, night, list, destination,
-          thumbnail: (a) => loadThumbnail(a.id, liveryFor(a)) });
-        if (!pick) return;
-        const { session, departure } = pick;
-        const a = list.find((entry) => entry.id === session.plane);
-        if (closed || !a) { session.close(); return; }
-        closed = true;
-        if (touch) enterFullscreen();
-        const result = { map: session.setup.map, aircraftId: a.id, spawnId: departure.id, night: session.setup.night,
-          livery: liveryFor(a), fuel: 'unlimited', online: session.setup.mode, flares: settingOf('flares') };
-        if (session.setup.destination) result.destination = session.setup.destination;
-        shared.choice = { ...result, aircraftName: a.name, spawnName: departure.name, category: a.category };
-        cleanup(); hintBox?.el?.remove();
-        root.classList.add('gkm-out'); setTimeout(() => root.remove(), 500);
-        resolve({ ...result, room: session });
-      } catch (e) {
-        console.warn('[online] menu', e);
-        onlineBtn.textContent = 'Tekrar dene';
-      } finally { shared.modalOpen = false; if (!closed) onlineBtn.focus({ preventScroll: true }); }
-    }
     const duelBtn = el('button', 'gkm-duel', topR);
     duelBtn.type = 'button';
     duelBtn.setAttribute('aria-haspopup', 'dialog');
@@ -1355,7 +1302,6 @@ export function createMenu(container, { aircraft = [], spawns = [], maps = null 
     renderControls();
     refresh();
     loopClock.adopt();   // (the whole menu exists now: the button sheen too)
-    if (onlineBtn && location.hash.startsWith('#oda=')) openRoom();
     // touch: the chosen start point in view (scrolls the list only: scrollIntoView would also shift the menu itself)
     requestAnimationFrame(() => { if (!closed) showSpawn(false); });
     // retention hook: "Yenilikler" on a return visit (src/data/changelog.json); the quality hint waits for a visit without it

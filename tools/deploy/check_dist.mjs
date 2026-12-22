@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Loads the game from a publish-build server and lists every HTTP >= 400 response per aircraft/spawn.
-// Usage: node tools/deploy/check_dist.mjs [baseUrl] [--ist]   (default http://localhost:5190/; --ist adds İstanbul flights, whose
+// Usage: node tools/deploy/check_dist.mjs [baseUrl] [--ist] [--part i/n]   (default http://localhost:5190/, served by
+// `node tools/serve.mjs 5190 --root dist`; --part 1/3, 2/3, 3/3: three processes share the cases; --ist adds İstanbul flights, whose
 // map is chosen by its spawn ids: src/maps/index.js)
 import { chromium } from 'playwright';
 import { newSilentPage } from '../qa/silent-page.mjs';
@@ -18,6 +19,8 @@ if (process.argv.includes('--ist')) cases.push(['f16', 'LTBA-05'], ['a320neo', '
 // &night=1 and opens by day): the light map pair really loads (not the black fallback), and with both files of the
 // pair forced to 404 the ground falls back ('missing') and nothing else fails
 if (process.argv.includes('--ist')) cases.push(['a320neo', 'IST-AIR-LTFJ-FINAL', '&night=1', null, 'loaded'], ['b737', 'IST-AIR-LTFJ-FINAL', '&night=1', null, 'missing']);
+const [part, parts] = process.argv.includes('--part') ? process.argv[process.argv.indexOf('--part') + 1].split('/').map(Number) : [1, 1];
+if (!(part >= 1 && part <= parts)) throw new Error('--part i/n');
 const UNVERSIONED_OK = new Set(['/assets/versions.json', '/assets/audio/manifest.json']);
 // the İstanbul pair, exactly: the build's origin and its two pathnames (any query); forced to 404 in the 'missing' case
 const BASE_URL = new URL(base);
@@ -27,7 +30,7 @@ const isPair = (url) => { try { const u = new URL(url); return u.origin === BASE
 const evalT = (page, fn, ms = 10000) => Promise.race([page.evaluate(fn).catch(() => undefined), new Promise((r) => setTimeout(r, ms, undefined))]);
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 let bad = 0;
-for (const [ac, sp, extra = '', expect = null, night = null] of cases) {
+for (const [ac, sp, extra = '', expect = null, night = null] of cases.filter((_, i) => i % parts === part - 1)) {
   const page = await newSilentPage(browser, { viewport: { width: 1440, height: 900 } });
   const errors = new Set();
   // 'missing' case: both files of the pair answer 404 here (whatever the origin says: S3 answers 403 for a missing key),
@@ -90,7 +93,7 @@ for (const [ac, sp, extra = '', expect = null, night = null] of cases) {
   bad += errors.size + (ok ? 0 : 1);
   await page.close();
 }
-for (const p of ['galeri.html', 'ada.html']) {
+for (const p of part === 1 ? ['galeri.html', 'ada.html'] : []) {
   const page = await newSilentPage(browser); const errors = [];
   page.on('response', (r) => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
   await page.goto(base + p); await page.waitForTimeout(3000);

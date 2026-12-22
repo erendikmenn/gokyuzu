@@ -139,6 +139,15 @@ export function resolveQuality(id, device = detectDevice()) {
   return q;
 }
 
+/** The same preset with a lighter scene (coarser terrain, fewer trees and buildings, simpler airports and landmarks): applied
+ *  live by main.js where fewer pixels cannot hold the frame rate. GPU time ×0.70–0.98, triangles ×0.77 (M4 Max, low / medium). */
+export const LIGHTER = { terrainError: 1.5, cityLodScale: 0.7, treeDensity: 0.5, treeDistance: 0.7, landmarkLodScale: 0.75, airportLodScale: 0.7 };
+export function lighterScene(q) {
+  const out = { ...q };
+  for (const k in LIGHTER) if (typeof q[k] === 'number') out[k] = q[k] * LIGHTER[k];
+  return out;
+}
+
 /** One step down (null below 'low'). */
 export function lowerQuality(id) {
   const i = QUALITY_ORDER.indexOf(id);

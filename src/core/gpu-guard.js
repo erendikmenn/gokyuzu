@@ -133,8 +133,10 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
   let acc = 0, snapAcc = 0, sweepAcc = 6, overFor = 0, lastStep = -1e9, budgetReported = false, lastMb = 0, fallingAt = -1e9;
   const budgetOn = new URLSearchParams(location.search).get('gpubudget') !== '0';   // ?gpubudget=0: measure without the monitor
 
+  let atLoss = null;   // what was resident when the context was lost (the meter restarts at zero then)
+  const lost = () => { atLoss = meter.snapshot(); meter.reset(); };
   function memory() {
-    const s = meter.snapshot();
+    const s = atLoss || meter.snapshot();
     const w = state.world;
     const city = w && w.layers ? w.layers.find((l) => l.stats && 'trees' in l.stats) : null;
     const heap = typeof performance !== 'undefined' && performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : undefined;
@@ -209,12 +211,12 @@ export function createGpuGuard({ renderer, backend = null, state, getQuality, on
 
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();          // (three.js does too) — keeps the page alive; we reload rather than restore in place
-    meter.reset();
+    lost();
     fail('lost', e.statusMessage || '');
   }, false);
   // node path: WebGPU device lost / the WebGL2 backend's context lost (three reports both through onDeviceLost; it has
   // no restore path) → the same snapshot-and-reload recovery
-  if (backend && backend.isNode) backend.onLost((info) => { meter.reset(); fail('lost', `${info.api}${info.reason ? ' ' + info.reason : ''}${info.message ? ': ' + info.message : ''}`); });
+  if (backend && backend.isNode) backend.onLost((info) => { lost(); fail('lost', `${info.api}${info.reason ? ' ' + info.reason : ''}${info.message ? ': ' + info.message : ''}`); });
   canvas.addEventListener('webglcontextrestored', () => {
     restored = true;
     report('restored');

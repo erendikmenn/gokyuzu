@@ -42,9 +42,9 @@ pub const ASSIST_EV_NAMES: &[&str] = &[
 /// `'nav'` event types (`e.type`, fixedwing-autopilot.js): athr (`{ type: 'athr', on: false }`), end, hdg.
 #[repr(u16)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NavEv { Athr = 0, End, Hdg }
+pub enum NavEv { Athr = 0, End, Hdg, Unstable }
 
-pub const NAV_EV_NAMES: &[&str] = &["athr", "end", "hdg"];
+pub const NAV_EV_NAMES: &[&str] = &["athr", "end", "hdg", "unstable"];
 
 /// Warning keys (`warnings.*` and the warning-event `type`s).
 #[repr(u16)]

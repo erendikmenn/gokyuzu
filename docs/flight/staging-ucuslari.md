@@ -28,15 +28,13 @@ GÖK-01 bir KC-135R tankeridir ve kendi uçuşunu yapar: birkaç kilometre ileri
 
 İkmal sırasında görev puanı kaydedilmez. Yakıt aldıktan sonra ikmali bitirsen de bu kısıtlama uçuşu yeniden başlatana kadar sürer. Sınırsız yakıtla yalnızca prova yapılır. Yolcu uçakları, helikopter, görevler ve düellolarda çağrı bulunmaz.
 
-## Tek oyunculu ve çevrimiçi oyun
+## Dogfight
 
 **Dogfight** menüsünden bir bölge ve zorluk seçebilirsin. Karşıdaki uçak çemberdeyken **Boşluk** ışık verir. **Enter** kısa süreli kalkanı açar. Telefonda otomatik ışık seçeneği bulunur.
 
-**Çevrimiçi → Oda kur** ile özel bir oda aç. Diğer pilotlar **Kodla katıl** üzerinden girebilir. Kodu yalnızca birlikte uçmak istediğin kişilere ver. Serbest uçuşta sekiz pilota kadar aynı haritada uçulabilir. **F2** pilot listesini açar. Türkiye'de **Ortak varış** aynı rotayla başlamanı sağlar. **Işık düellosu** iki oyunculudur. Skor, süre ve yeniden maç isteği sunucuda tutulur. [Oda kurulumu ve hizmet sınırları](../online/rooms.md) ayrı belgede yer alır.
-
 ## Geliştirici kontrolü
 
-Yerel oyun sunucusunu `node tools/serve.mjs 8000 --loopback --online` ile çalıştır. Derlenmiş modeller ve bölgesel veri paketleri gerekir. Başka bir terminalde aşağıdaki kontrolleri çalıştırabilirsin.
+Yerel oyun sunucusunu `node tools/serve.mjs 8000 --loopback` ile çalıştır. Derlenmiş modeller ve bölgesel veri paketleri gerekir. Başka bir terminalde aşağıdaki kontrolleri çalıştırabilirsin.
 
 ```sh
 node tools/assets/test-airliner-gear.mjs
@@ -44,6 +42,5 @@ node tests/airshow-sight.mjs 8000 --land
 node tests/tr-flight.mjs
 node tools/qa/refuel.mjs http://127.0.0.1:8000/ --aircraft kaan --sim worker --case hand
 node tools/qa/refuel.mjs http://127.0.0.1:8000/ --aircraft f35 --phone --webkit --night --sim thread
-node tools/qa/online.mjs http://127.0.0.1:8000/ --case regional
 node tools/qa/duel.mjs http://127.0.0.1:8000/ --webkit
 ```
