@@ -22,6 +22,7 @@ const SPD_BAND: f64 = 5.0;           // … and over the next 5 m/s goes over to
 const SPD_TAU: f64 = 12.0;           // s, correction of the gust-free airspeed by the measured one
 const BRAKE_PLAY: f64 = 0.12;        // backlash of the automatic speedbrake: smaller changes of the demand do not move it
 const HIGH_APP: f64 = 100.0;         // m above the glide path of the route's approach: configure early
+const MISSED_H: f64 = 900.0;         // m above the runway: level-off of a broken-off approach
 
 /// Glide-slope deviation in dots (+ = above the path) of a point `h` m above the threshold elevation and `along` m
 /// before the aim point, on a glide path of `gs_deg` degrees (3° when not finite): 1 dot = 0.35° × gp / 3, the ILS
@@ -150,6 +151,8 @@ pub struct ApState {
     pub brake: bool, pub brake_t: f64, pub brake_set: f64,
     /// gust-free airspeed (TAS, IAS and its trend; ap_track_speed)
     pub tas: f64, pub v: f64, pub v_rate: f64,
+    /// approach gates passed (ap_stabilised)
+    pub gate: u8,
 }
 
 /// spec.autopilot numbers.
@@ -248,6 +251,30 @@ impl FixedWing {
         self.ap.route_app = false;
         self.ap.app = None;
         self.ap.inhibit_search = self.s.airliner;
+    }
+
+    /// breakOff(): the approach cannot be stabilised. Level flight ahead on the final course up to a missed-approach
+    /// height; the host tells the pilot ('nav' event). The search stays off until the aircraft is cleaned up.
+    fn ap_break_off(&mut self) {
+        let rw = self.ap.app_rw;
+        self.ap.phase = ApPhase::None; self.ap.gate = 0;
+        self.autopilot.lnav = false; self.autopilot.heading = wrap360(rw.course / DEG);
+        self.autopilot.altitude = m::ceil(m::max2(self.altitude, rw.elevation + MISSED_H) / (100.0 * FT)) * 100.0 * FT;
+        self.autopilot.speed = clamp_fixed_wing(self, self.autopilot.speed); self.ap.speed_request = Some(self.autopilot.speed);
+        self.ap_disarm_approach();
+        self.ap.inhibit_search = true;
+        self.emit(Ev::Nav, NavEv::Unstable as u16, &[]);
+    }
+
+    /// stabilised(): the approach gates, placed on the glide path (300 m: recoverable, 150 m: stabilised), once each.
+    fn ap_stabilised(&mut self) -> bool {
+        let g = self.ap.geo;
+        let h_path = g.gs_alt - self.ap.app_rw.elevation;
+        let dev = self.altitude - g.gs_alt;
+        let fast = self.ias - crate::js::or(self.v_speeds.vapp, 0.0);
+        if self.ap.gate < 1 && h_path < 300.0 { self.ap.gate = 1; if dev > 120.0 || fast > 80.0 * KT { return false; } }
+        if self.ap.gate < 2 && h_path < 150.0 { self.ap.gate = 2; if dev > 20.0 || fast > 25.0 * KT || self.sys.gear < 0.98 { return false; } }
+        true
     }
 
     /// idleSink(): rate of descent (m/s) that the drag sustains at a constant airspeed with idle thrust.
@@ -454,6 +481,7 @@ impl FixedWing {
         }
 
         // ---- approach arming / guidance
+        if self.ap.phase == ApPhase::Gs && !self.ap_stabilised() { self.ap_break_off(); nav_ok = false; }
         let configured = self.sys.gear_handle_down || self.flap_index_target >= p.app_flap_arm;
         if !configured { self.ap.inhibit_search = false; }
         let want_app = self.ap.route_app || (configured && !self.ap.inhibit_search);
@@ -496,7 +524,7 @@ impl FixedWing {
             } else { hdg_cmd = track_cmd; }
             self.autopilot.heading = wrap360(hdg_cmd / DEG);
             let st = &mut self.ap;
-            if st.phase == ApPhase::None && m::abs(g.lateral) < 250.0 && self.altitude > g.gs_alt - 40.0 && g.along > 800.0 { st.phase = ApPhase::Gs; }
+            if st.phase == ApPhase::None && m::abs(g.lateral) < 250.0 && self.altitude > g.gs_alt - 40.0 && g.along > 800.0 { st.phase = ApPhase::Gs; st.gate = 0; }
             if st.phase == ApPhase::Gs && self.agl < 120.0 { st.phase = ApPhase::Land; }
             if (st.phase == ApPhase::Land || st.phase == ApPhase::Gs) && self.agl < p.flare_height { st.phase = ApPhase::Flare; }
             if st.phase == ApPhase::Flare && self.wow {

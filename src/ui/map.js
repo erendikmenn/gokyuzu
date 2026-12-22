@@ -1192,6 +1192,7 @@ export function createNavMap({ hud, route }) {
           if (e.type === 'hdg') say('Rota: yön moduna geçildi (HDG) · haritada «Rotayı uç» ile geri dön', 2600);
           else if (e.type === 'end') say('Rota tamamlandı: otopilot yönü koruyor', 2200);
           else if (e.type === 'athr') say('A/THR kapandı: gaz sende · haritada «A/THR aç» ile geri aç', 2600);
+          else if (e.type === 'unstable') say('Yaklaşma oturmadı (çok yüksek ya da hızlı): pas geçiliyor · yeniden inmek için haritadan pisti seç', 4200);
         });
       }
       lastPanelKey = '';

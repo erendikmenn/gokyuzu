@@ -59,6 +59,7 @@ const SPD_BAND = 5;             // … and over the next 5 m/s goes over to the 
 const SPD_TAU = 12;             // s, correction of the gust-free airspeed by the measured one
 const BRAKE_PLAY = 0.12;        // backlash of the automatic speedbrake: smaller changes of the demand do not move it
 const HIGH_APP = 100;           // m above the glide path of the route's approach: configure early
+const MISSED_H = 900;           // m above the runway: level-off of a broken-off approach
 
 /**
  * Runway ends of world.runways (airports → runways → ends) as approach candidates (cached per data object).
@@ -163,7 +164,7 @@ export function createAutopilot(m) {
     routeApp: false, inhibitSearch: false, navSeq: -1, navVer: -1, navId: null, navAlt: NaN,
     navSpeed: NaN, navMach: 0, navAuto: false, speedSelected: false, speedRequest: null,
     liftT: 0, liftSpeed: 0, lift: {},
-    departureFlaps: 0, drag: 0, manualDrag: false, brake: false, brakeT: 0, brakeSet: 0, tas: 0, v: 0, vRate: 0, cfgT: 0, cfgGeo: {},
+    departureFlaps: 0, drag: 0, manualDrag: false, brake: false, brakeT: 0, brakeSet: 0, tas: 0, v: 0, vRate: 0, gate: 0, cfgT: 0, cfgGeo: {},
   };
 
   function lateralModeName() { return st.phase || (st.app && st.routeApp) ? 'LOC' : A.lnav ? 'NAV' : 'HDG'; }
@@ -233,6 +234,34 @@ export function createAutopilot(m) {
     st.app = null;
     // Gear and flap commands from the old approach must not bring it back.
     st.inhibitSearch = spec.category === 'airliner';
+  }
+
+  /**
+   * The approach cannot be stabilised (too high, too fast or the gear still up near the runway): break it off instead of
+   * diving at the runway or landing long. Level flight ahead on the final course up to a missed-approach height; the
+   * pilot is told ('nav' event) and starts the next approach. The search stays off until the aircraft is cleaned up.
+   */
+  function breakOff() {
+    const rw = st.app;
+    st.phase = ''; st.gate = 0;
+    A.lnav = false; A.heading = wrap360(rw.course / DEG);
+    A.altitude = Math.ceil(Math.max(m.altitude, rw.elevation + MISSED_H) / (100 * FT)) * 100 * FT;
+    A.speed = clampFixedWing(m, A.speed); st.speedRequest = A.speed;
+    disarmApproach();
+    st.inhibitSearch = true;
+    m._emit('nav', { type: 'unstable' });
+  }
+
+  /**
+   * Approach gates, placed on the glide path (so a high aircraft meets them too): where the path is 300 m above the
+   * runway what is left must be recoverable, at 150 m (500 ft) the approach must be stabilised: on the path, near VAPP,
+   * gear down. Checked once each.
+   */
+  function stabilised(g) {
+    const hPath = g.gsAlt - st.app.elevation, dev = m.altitude - g.gsAlt, fast = m.ias - (m.vSpeeds.vapp || 0);
+    if (st.gate < 1 && hPath < 300) { st.gate = 1; if (dev > 120 || fast > 80 * KT) return false; }
+    if (st.gate < 2 && hPath < 150) { st.gate = 2; if (dev > 20 || fast > 25 * KT || m.sys.gear < 0.98) return false; }
+    return true;
   }
 
   /**
@@ -419,6 +448,7 @@ export function createAutopilot(m) {
     }
 
     // ---- approach arming / guidance
+    if (st.phase === 'GS' && !stabilised(st.geo)) { breakOff(); navOk = false; }
     const configured = m.sys.gearHandleDown || m.flapIndexTarget >= (P.appFlap ?? 99);
     if (!configured) st.inhibitSearch = false;
     const wantApp = st.routeApp || (configured && !st.inhibitSearch);
@@ -452,7 +482,7 @@ export function createAutopilot(m) {
       A.heading = wrap360(hdgCmd / DEG);
       if (!st.phase) {
         // glide slope capture when established laterally and at / above the beam
-        if (Math.abs(g.lateral) < 250 && m.altitude > g.gsAlt - 40 && g.along > 800) st.phase = 'GS';
+        if (Math.abs(g.lateral) < 250 && m.altitude > g.gsAlt - 40 && g.along > 800) { st.phase = 'GS'; st.gate = 0; }
       }
       if (st.phase === 'GS' && m.agl < 120) st.phase = 'LAND';
       if ((st.phase === 'LAND' || st.phase === 'GS') && m.agl < (P.flareHeight ?? 15)) st.phase = 'FLARE';
