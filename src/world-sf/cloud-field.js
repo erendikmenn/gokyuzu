@@ -191,9 +191,9 @@ export function createCloudField({ kind, seed = 1, keepClear = [], clearBelow = 
       return { rate: rate > 1 ? 1 : rate, base, top };
     },
     /** The same in the air at a height, where the rain has drifted since it left the cloud. */
-    fallAt(x, y, z) {
-      let r = this.rainAt(x, z); if (!recipe.rain) return r;
-      const h = Math.max(0, (r.base || 1700) - y) * SLANT; return h > 0 ? this.rainAt(x - wind.x * h, z - wind.z * h) : r;
+    fallAt(x, y, z, shafts) {
+      const r = this.rainAt(x, z, shafts); if (!recipe.rain) return r;
+      const h = Math.max(0, (r.base || 1700) - y) * SLANT; return h > 0 ? this.rainAt(x - wind.x * h, z - wind.z * h, shafts) : r;
     },
     cells(x0, z0, x1, z1) {
       const out = [];
