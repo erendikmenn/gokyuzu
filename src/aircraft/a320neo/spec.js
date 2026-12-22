@@ -76,6 +76,7 @@ export default {
   // ---- engines: 2 x CFM LEAP-1A26, 120.6 kN (27,120 lbf) ----
   engine: {
     thrust: 120600, dry: AIRLINER_THRUST,
+    mct: 1.13,        // one engine out: maximum continuous thrust instead of the climb rating (estimate: about 3 % more N1)
     idle: 0.05, idleMach: 0.6, idleFloor: 0.02, thrustExp: 1.5,
     n1Idle: 0.21, n1Max: 1.0, accel: [0.07, 0.30], decel: [0.12, 0.35],   // idle → 95 % thrust ≈ 5.6 s
     tsfc: 8.5e-6, tsfcMach: 1.22, ffIdle: 0.04,                          // 0.30 lb/lbf/h static, ~0.51 cruise
