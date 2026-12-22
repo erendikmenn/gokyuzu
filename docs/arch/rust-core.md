@@ -408,5 +408,9 @@ until the first aircraft is built), and `__game.fdmReason` (a string) why it is 
       'route navHover edit')
 - [x] autoland flare: never steeper than the glide path's descent; airliners feed the command's rate (−vs / τ) into
       the load factor (touchdown ≈ −140 fpm, was ≈ −290; fighters unchanged): fixedwing-autopilot.js + autopilot.rs
+- [x] autopilot energy management: automatic speedbrake on every fixed-wing type, descents that keep going when too
+      fast, G/S from above, an unstabilised approach broken off (nav event `unstable`), light autobrake after a fighter's
+      autopilot landing: fixedwing-autopilot.js + autopilot.rs, fixedwing.js + fixedwing.rs
+      (`tests/autopilot-energy-*.test.mjs` run on both)
 - [ ] the paired browser A/B JS ↔ WASM (plan: docs/perf/fdm-wasm-ab.md)
 - [ ] a live JS / WASM compare of route approaches over terrain and obstacles (the recordings' world is flat)

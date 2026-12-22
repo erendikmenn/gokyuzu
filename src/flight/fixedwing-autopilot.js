@@ -9,6 +9,13 @@
 // RETARD, ROLLOUT on the centerline after touchdown (autobrake + ground spoilers do the rest), then the autopilot
 // disconnects below 10 m/s.
 // In the approach modes a firm stick input disconnects the autopilot (pilot takes over).
+// An approach that is not on the path and near its speed by 300 m / 150 m above the runway is broken off: level-off
+// 900 m above it, AP and A/THR stay on (nav event 'unstable').
+//
+// Energy: too fast or too high for the targets, A/THR goes to idle and the speedbrake comes out by itself on every type
+// (st.drag; not below 320 m AGL on airliners / 150 m on fighters, nor with more flap than autopilot.brakeFlap); a
+// descent is never given up for the speed, at most slowed to the rate that holds it. The pilot's speedbrake input owns
+// the lever until the autopilot is engaged again.
 //
 // LNAV (NAV lateral mode, src/nav/lnav.js): with a route set on the model (m.route, guidance in m.nav) the autopilot
 // engages in NAV and follows the legs (bank-limited turns with anticipation); each sequenced waypoint sets the altitude
@@ -636,7 +643,7 @@ export function createAutopilot(m) {
   /**
    * Once per frame (FixedWingModel.step): on a route approach flown by the autopilot the pilot-monitoring assist
    * configures the aircraft when the pilot has not: gear down at the glide-slope capture (or inside 7.5 NM on the final
-   * legs); airliners also extend the flaps one detent at a time while the target speed is below what the present
+   * legs, or inside 15 NM when more than 100 m above the glide path: drag to get down); airliners also extend the flaps one detent at a time while the target speed is below what the present
    * configuration flies comfortably, slowing to the next detent's VFE on the glide slope.
    */
   function frame(dt) {
