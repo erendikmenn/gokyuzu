@@ -1,6 +1,7 @@
 // Side-view colour blocking and broken chevrons inspired by the public 2024
 // first-flight photographs. Original linework, type, panel breaks and insignia.
 import { svgPng } from '../lib/airframe.mjs';
+import { section } from './form.mjs';
 
 const W = 4096, H = 2048;
 const u = z => 24 + (z + 11.5) * 200;
@@ -17,6 +18,15 @@ export function uv(name, x, y) {
   const [x0, y0, w, h] = tiles[name];
   return [(x0 + w * x) / W, (y0 + h * y) / H];
 }
+
+// Starboard wheel well doors (x, z), hinged on their first edge. gear.mjs cuts them out.
+export const doorOutlines = {
+  nose: [[.26, -6.78], [.26, -5.13], [0, -5.05], [0, -6.90]],
+  main: [[1.98, -.38], [1.98, 1.30], [1.7, 1.41], [1.335, 1.33], [1.335, -.41], [1.7, -.52]],
+};
+
+// A flat white spot outside the tiles, for vertex-coloured parts drawn with the skin.
+export const plain = [3995 / W, 1370 / H];
 
 const rect = (x, y, w, h, fill, a = 1, r = 0) =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" rx="${r}" opacity="${a}"/>`;
@@ -208,6 +218,25 @@ function tail() {
     + hatch(238, 334, 125, 132) + hatch(315, 105, 78, 42);
 }
 
+// Panel gap painted along the doors, following the belly's own curve.
+function doorSeams(side) {
+  const across = (x, z) => {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 24; i++) { const r = (lo + hi) / 2; if (section(z, r, true, 1)[0] < x) lo = r; else hi = r; }
+    return lo;
+  };
+  return Object.values(doorOutlines).map(outline => {
+    const points = outline.flatMap(([x, z], i) => {
+      const [X, Z] = outline[(i + 1) % outline.length];
+      return Array.from({ length: 8 }, (_, k) => {
+        const zk = z + (Z - z) * k / 8, [a, b] = bodyUV(zk, across(x + (X - x) * k / 8, zk), side, true);
+        return `${(a * W).toFixed(1)} ${(b * H).toFixed(1)}`;
+      });
+    });
+    return seam(`M${points.join('L')}Z`, .78);
+  }).join('');
+}
+
 export async function skin() {
   const paint = (name, content) => group(`translate(${tiles[name][0]} ${tiles[name][1]})`, content);
   return svgPng(`<svg width="4096" height="2048" xmlns="http://www.w3.org/2000/svg">
@@ -224,8 +253,8 @@ export async function skin() {
         <stop offset=".95" stop-color="#98a8b7"/><stop offset="1" stop-color="#8192a4"/></linearGradient>
     </defs>
     ${rect(0, 0, W, H, '#9aa8b8')}
-    ${shell(false)}${group('translate(0 640)', shell(true))}
+    ${shell(false)}${group('translate(0 640)', shell(true))}${doorSeams(-1)}${doorSeams(1)}
     ${paint('wing', wing())}${paint('fin', fin())}${paint('tail', tail())}
-    ${paint('starboardFin', fin(true))}
+    ${paint('starboardFin', fin(true))}${rect(3930, 1300, 130, 140, '#f4f5f0')}
   </svg>`);
 }

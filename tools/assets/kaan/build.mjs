@@ -32,7 +32,7 @@ landingGear(outside);
 lightCabin(outside);
 bakeOcclusion(outside, {
   cell: .045, reach: .82, strength: .89,
-  // Keep the underside clean when the gear folds away.
+  // Keep the wells and the closed doors clean when the gear folds away.
   casts: name => !name.startsWith('gear_') && !name.startsWith('wheel_'),
 });
 await write(outside, 'kaan.glb', { triangles: 120000, draws: 45, bytes: 9000000 });

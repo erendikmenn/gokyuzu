@@ -221,6 +221,8 @@ function exhaust(node, nozzle) {
 export function createAirshowRig(scene, {
   id, bounds, axes = {}, noseRadius = .32, mainRadius = .45, canopyAngle = -.65,
   nozzle = { radius: .515, throat: .5, depth: .6 },
+  // Travel in radians. With `wells` the legs swing forward and stay in sight until the doors have shut.
+  gear = { nose: 1.56, main: 1.56, noseDoor: 1.43, mainDoor: 1.48, wells: false },
 } = {}) {
   const object = new THREE.Group();
   object.name = id + '_rig';
@@ -255,21 +257,23 @@ export function createAirshowRig(scene, {
       stab(-.38 * (v.elevator || 0) - s * a * .08);
       leading(-.32 * (v.slats || 0));
       rudder(.4 * (v.rudder || 0) + s * .27 * brake);
-      noseDoor(doors * 1.43);
-      door(doors * 1.48);
+      noseDoor(doors * gear.noseDoor);
+      door(doors * gear.mainDoor);
     };
   });
   const wheels = ['nose', 'main_L', 'main_R'].map((name, i) => {
     const group = node('gear_' + name);
     const wheel = node('wheel_' + name);
-    const swing = hinge('gear_' + name, i ? [0, 0, i === 1 ? 1 : -1] : [-1, 0, 0]);
+    const swing = hinge('gear_' + name, gear.wells ? X : i ? [0, 0, i === 1 ? 1 : -1] : [-1, 0, 0]);
+    const travel = i ? gear.main : gear.nose;
     const spin = hinge('wheel_' + name);
     const restY = wheel?.position.y, radius = i ? mainRadius : noseRadius;
     let angle = 0;
-    return (dt, v, extension) => {
-      if (group) group.visible = extension > 0;
-      if (!extension) return;
-      swing((1 - extension) * 1.56);
+    return (dt, v, extension, open) => {
+      const shown = gear.wells ? open : extension > 0;
+      if (group) group.visible = shown;
+      if (!shown) return;
+      swing((1 - extension) * travel);
       if (wheel) {
         angle = (angle - dt * (v.wheelSpeed || 0) / radius) % (2 * Math.PI);
         spin(angle);
@@ -349,16 +353,16 @@ export function createAirshowRig(scene, {
   }
   function update(dt, v) {
     t += dt;
-    const gear = clamp(v.gear ?? 1);
-    const down = ease((gear - .15) / .78);
-    const doors = ease(gear / .17);
+    const handle = clamp(v.gear ?? 1);
+    const down = ease((handle - .15) / .78);
+    const doors = ease(handle / .17);
     wings[0](v, doors);
     wings[1](v, doors);
     const angle = (v.canopy || 0) * canopyAngle;
     canopy(angle);
     if (arch) arch.rotation.x = angle;
     steer(-(v.steer || 0));
-    for (const wheel of wheels) wheel(dt, v, down);
+    for (const wheel of wheels) wheel(dt, v, down, handle > 0);
     lit(t, v.lights || empty, down > .95);
     glow(v, t, inside);
     if (inside && stick) stick.rotation.set(.26 * (v.elevator || 0), 0, -.24 * (v.aileron || 0));

@@ -52,7 +52,7 @@ const stations = [
   [7.26, 2.058, .126, .34, -.284],
   [7.62, 1.96, .125, .208, -.17],
 ];
-const [width, chine, crown, keel] = [1, 2, 3, 4].map(c => curve(stations.map(p => [p[0], p[c]])));
+export const [width, chine, crown, keel] = [1, 2, 3, 4].map(c => curve(stations.map(p => [p[0], p[c]])));
 const front = -8.52, back = -5.97;
 export const archStation = -7.17;
 export const canopyPivot = [0, .791, front];
@@ -60,7 +60,7 @@ const aperture = curve([[front, .009], [-8.25, .298], [-7.73, .511], [-7.21, .60
 const roof = curve([[front, .793], [-8.05, 1.151], [-7.5, 1.52], [-7.02, 1.746], [-6.56, 1.84], [back, 1.812]]);
 
 // `whole` leaves out the waist that makes room for the intake ducts.
-function section(z, r, lower, side, whole = false) {
+export function section(z, r, lower, side, whole = false) {
   const w = width(z), edge = chine(z);
   const rear = ease((z - 1.1) / 6.2);
   const shoulder = ease((z + 7.1) / 2.5) * (1 - ease((z - 3) / 4.3));
