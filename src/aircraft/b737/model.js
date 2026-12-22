@@ -140,6 +140,10 @@ export function createRig(gltfScene) {
     if (!p || (p.x === x && p.y === y && p.z === z)) return;
     p.x = x; p.y = y; p.z = z;
     // offset expressed in the node's own (neutral) local frame
+// Main gear, as built by blender/aircraft/b737/gear.py: swing of the leg, the lower link's share of the side strut, and how far
+// the belly's part of the strut door hangs folded against the leg with the gear down.
+const MAIN_FOLD = 75, STRUT_SHARE = 0.64, INNER_DOOR = 40;
+
     p.o.position.copy(p.p0).add(tmpV.set(x, y, z).applyQuaternion(p.q0));
   }
 
@@ -178,7 +182,7 @@ export function createRig(gltfScene) {
     for (const k of ['K1', 'K2']) if (P[`kr${s}${k}`]) kruegerList.push(P[`kr${s}${k}`]);
     for (let i = 1; i <= 6; i++) if (P[`spl${s}${i}`]) spoilerList.push({ p: P[`spl${s}${i}`], right: s === 'R', flight: i >= 2 && i <= 5 });
   }
-  const mainGear = SIDES.map((s) => ({ leg: P['mg' + s], brace: P['mgBrace' + s], door: P['ngDoor' + s] }));
+  const mainGear = SIDES.map((s) => ({ leg: P['mg' + s], brace: P['mgBrace' + s], strut: P['mgStrut' + s], fold: strutFold(s), inner: P['mgInner' + s], door: P['ngDoor' + s] }));
   // The closed nose bay covers both tyres. The outer main wheels remain
   // visible in the circular cut-outs under the fuselage.
   const bayGear = stowedParts(root, ['gear_nose']);
@@ -198,6 +202,27 @@ export function createRig(gltfScene) {
       const mat = new THREE.MeshBasicMaterial({ map: blurTex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
       blur = new THREE.Mesh(new THREE.CircleGeometry(0.77, 48), mat);
       blur.name = `fan_blur_${i}`;
+  /** Side strut of a main leg: two links between the leg and the wing root, straight with the gear down, the elbow folding
+   *  upwards as the leg swings in. Returns (leg angle) → [lower link's angle on the leg, upper link's angle], or null when
+   *  the model has no upper link. All in the hinge frame shared by the three nodes: Y up, Z across. */
+  function strutFold(s) {
+    const leg = get(`gear_main_${s}`), low = get(`gear_main_${s}_brace`), up = get(`gear_main_${s}_brace_up`);
+    if (!leg || !low || !up) return null;
+    const flat = (o) => { const v = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).applyQuaternion(up.getWorldQuaternion(new THREE.Quaternion()).invert()); return [v.y, v.z]; };
+    const [ty, tz] = flat(leg), [ay, az] = flat(low), [fy, fz] = flat(up);
+    const len = Math.hypot(fy - ay, fz - az), a1 = len * STRUT_SHARE, a2 = len - a1, dir0 = Math.atan2(fz - az, fy - ay), out = [0, 0];
+    return (angle) => {
+      const c = Math.cos(angle), n = Math.sin(angle), y = ay - ty, z = az - tz;
+      const py = ty + y * c - z * n, pz = tz + y * n + z * c;                   // the lug on the leg
+      const dy = fy - py, dz = fz - pz, d = Math.hypot(dy, dz), x = (d * d + a1 * a1 - a2 * a2) / (2 * d), h = Math.sqrt(Math.max(0, a1 * a1 - x * x));
+      const k = (dz > 0 ? -1 : 1) * h / d;                                      // the elbow's side: up
+      const ey = py + dy * x / d - k * dz, ez = pz + dz * x / d + k * dy;
+      out[0] = Math.atan2(ez - pz, ey - py) - dir0 - angle;
+      out[1] = Math.atan2(fz - ez, fy - ey) - dir0;
+      return out;
+    };
+  }
+
       blur.position.set(0, 0, -0.02);         // just ahead of the blades (fan local frame: -Z = forward)
       blur.renderOrder = 2;
       blur.visible = false;
@@ -213,6 +238,8 @@ export function createRig(gltfScene) {
   const lite = get('interior_lite');
   let glassMat = null;
   const lensMats = {};
+    P['mgStrut' + s] = pivot(`gear_main_${s}_brace_up`);
+    P['mgInner' + s] = pivot(`gear_door_main_${s}_in`);
   root.traverse((o) => {
     if (!o.isMesh) return;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -367,8 +394,9 @@ export function createRig(gltfScene) {
     const legNose = 1 - smooth(0.2, 0.95, g);
     const doorN = smooth(0.0, 0.18, g);             // nose doors open whenever the gear is not up & locked
     for (const m of mainGear) {
-      setRot(m.leg, legMain * 90 * D);
-      setRot(m.brace, legMain * 55 * D);
+      setRot(m.leg, legMain * MAIN_FOLD * D);
+      if (m.fold) { const f = m.fold(legMain * MAIN_FOLD * D); setRot(m.brace, f[0]); setRot(m.strut, f[1]); }
+      setRot(m.inner, (1 - legMain) * INNER_DOOR * D);
       setRot(m.door, doorN * 84 * D);
     }
     setRot(P.ng, legNose * 109 * D);
@@ -377,17 +405,15 @@ export function createRig(gltfScene) {
     // strut compression (0 = extended; ~0.35 at static load where the model sits)
     const comp = v.gearCompression || [];
     const cN = g > 0.99 ? clamp01(comp[0] ?? 0.35) : 0, cL = g > 0.99 ? clamp01(comp[1] ?? 0.35) : 0, cR = g > 0.99 ? clamp01(comp[2] ?? 0.35) : 0;
-    // Follow the bays of the shipped model. With the airborne extension
-    // carried through the fold, the nose tyres swept past the front lip
-    // and the main tyres missed the centre of each well by 2 cm.
+    // Follow the bays of the shipped model: with the airborne extension carried through the fold the nose tyres
+    // swept past the front lip. The main legs stay at full length; their wells are where that puts the wheels.
     const foldN = smooth(0.20, 0.78, legNose);
     setOffset(P.ngPiston, 0, (cN - 0.35 + 0.72 * foldN) * 0.30, 0);
     // nose-wheel steering (VisualState.steer, rad, + = right): lower strut + wheels turn about the strut axis
     const steer = g > 0.98 ? Math.max(-1.3, Math.min(1.3, v.steer || 0)) : 0;
     setRot(P.ngPiston, -steer, Y_AXIS);
-    const foldMain = 0.071 * smooth(0.32, 0.87, legMain);
-    setOffset(P.mgPistonL, 0, (cL - 0.35 + foldMain) * 0.34, 0);
-    setOffset(P.mgPistonR, 0, (cR - 0.35 + foldMain) * 0.34, 0);
+    setOffset(P.mgPistonL, 0, (cL - 0.35) * 0.34, 0);
+    setOffset(P.mgPistonR, 0, (cR - 0.35) * 0.34, 0);
     // wheels
     const ws = g > 0.5 ? (v.wheelSpeed || 0) : 0;
     for (const w of wheels) {

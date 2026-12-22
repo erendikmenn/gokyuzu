@@ -184,6 +184,32 @@ def colour(c):
     return c if isinstance(c, np.ndarray) else srgb(c)
 
 
+# Livery modules draw at the stations of the first model (39.47 m fuselage, doors half a metre further aft). Their canvas
+# keeps those stations and its columns are carried over to the measured ones; the shift is constant within each marking,
+# so letters keep their shape. (new station, old station)
+LIV_X = ((0.0, 0.0), (2.30, 2.90), (3.40, 4.00), (3.55, 4.20), (4.00, 4.65), (7.20, 8.15), (15.30, 16.25), (19.80, 20.30), (30.90, 31.40),
+         (32.60, 34.00), (34.60, 36.00), (38.02, 39.47))
+LIV_FIN_DX = 0.16               # the same for the fin emblem: it keeps its place along the chord
+
+
+def livery_canvas(cv, mirror):
+    """Column-warped copy of a livery module's side canvas."""
+    a = np.asarray(cv.im)
+    x = cv.x0 + (np.arange(cv.W) + 0.5) / cv.ppm
+    X = S.LENGTH - x if mirror else x
+    old = np.interp(X, [n for n, _ in LIV_X], [o for _, o in LIV_X])
+    px = ((S.LENGTH - old if mirror else old) - cv.x0) * cv.ppm - 0.5
+    k = np.clip(np.floor(px).astype(int), 0, cv.W - 1); k1 = np.clip(k + 1, 0, cv.W - 1)
+    f = (px - k)[None, :, None]
+    f8 = a.astype(np.float32)
+    pm = f8.copy(); pm[..., :3] *= f8[..., 3:4] / 255.0
+    o = pm[:, k] * (1 - f) + pm[:, k1] * f
+    o[..., :3] /= np.maximum(o[..., 3:4], 0.5) / 255.0
+    o[:, (px < -0.5) | (px > cv.W - 0.5)] = 0
+    cv.im = Image.fromarray(o.clip(0, 255).astype(np.uint8), 'RGBA')
+    cv.d = ImageDraw.Draw(cv.im)
+
+
 def emblem(size):
     return LIV.emblem(sys.modules[__name__], size) if hook('emblem') else logo_image(size)
 
@@ -269,6 +295,8 @@ def paint_fuselage(W=4096, H=2048):
         cv = Canvas(0.0, S.LENGTH, 0.8, 5.45, PPM)
         if hook('side_decals'):
             fx, fz0, fz1, fw = LIV.side_decals(sys.modules[__name__], cv, mirror, PPM)
+            livery_canvas(cv, mirror)
+            fx = float(np.interp(fx, [o for _, o in LIV_X], [n for n, _ in LIV_X]))
         else:
             f1 = font(AVENIR, 0.74 * PPM, 9)        # Heavy Italic
             f2 = font(AVENIR, 0.40 * PPM, 6)        # Medium Italic
@@ -277,7 +305,7 @@ def paint_fuselage(W=4096, H=2048):
             t1, t2 = 'Gökyüzü', 'Hava Yolları'
             w1 = cv.d.textlength(t1, font=f1) / PPM
             w2 = cv.d.textlength(t2, font=f2) / PPM
-            x_start = 7.25
+            x_start = 6.45
             base = 3.935
             cx0 = x_start if not mirror else S.LENGTH - (x_start + w1 + 0.25 + w2)
             cv.text(cx0, base, t1, f1, blue8)
@@ -285,9 +313,9 @@ def paint_fuselage(W=4096, H=2048):
             f3 = font(HELV, 0.30 * PPM, 1)
             reg = 'TC-GKB'
             wr = cv.d.textlength(reg, font=f3) / PPM
-            rx = 28.35 if not mirror else S.LENGTH - 28.35 - wr
+            rx = 28.05 if not mirror else S.LENGTH - 28.05 - wr
             cv.text(rx, 3.96, reg, f3, (20, 22, 30, 255))
-            fx, fz0, fz1, fw = 27.65, 4.01, 4.25, 0.36
+            fx, fz0, fz1, fw = 27.35, 4.01, 4.25, 0.36
         fl = fx if not mirror else S.LENGTH - fx - fw
         cv.d.rectangle([cv.p(fl, fz1), cv.p(fl + fw, fz0)], fill=(227, 10, 23, 255))
         # hoist is at the nose side on both sides: canvas-left on the left side, canvas-right when mirrored
@@ -336,27 +364,32 @@ def paint_fuselage(W=4096, H=2048):
         for k, (xa, xb, zs, h, sd) in S.DOORS.items():
             if sd != sgn:
                 continue
-            ln.rrect(xa, zs, xb, zs + h, 0.10 if not k.startswith('OW') else 0.06, outline=255, width=0.012)
+            ln.rrect(xa, zs, xb, zs + h, 0.13 if not k.startswith('OW') else 0.09, outline=255, width=0.012)
+            rd.rrect(xa - 0.04, zs - 0.04, xb + 0.04, zs + h + 0.04, 0.16 if not k.startswith('OW') else 0.12, outline=(176, 179, 183, 255), width=0.034)
             if k.startswith('OW'):
                 # overwing exit: red outline band + EXIT text
-                rd.rrect(xa - 0.035, zs - 0.035, xb + 0.035, zs + h + 0.035, 0.08, outline=(200, 30, 30, 255), width=0.022)
                 hd.rrect((xa + xb) / 2 - 0.06, zs + h - 0.16, (xa + xb) / 2 + 0.06, zs + h - 0.10, 0.01, fill=255)
             else:
                 # handle + viewport + slide warning stripe
-                hx = xb - 0.16 if sgn < 0 else xa + 0.16
-                hd.rrect(hx - 0.05, zs + 1.02, hx + 0.05, zs + 1.30, 0.02, fill=255)
+                # (photograph: round viewport above a flat handle in a dark recess, red placards above and below)
                 vx = (xa + xb) / 2
-                gk.rrect(vx - 0.065, zs + 1.40, vx + 0.065, zs + 1.53, 0.06, fill=255)
-                mk.rrect(vx - 0.05, zs + 1.415, vx + 0.05, zs + 1.515, 0.05, fill=255)
-                rd.rrect(xa + 0.08, zs + 0.72, xb - 0.08, zs + 0.78, 0.0, fill=(210, 40, 30, 200))
+                hx = vx - 0.07 * sgn
+                hd.rrect(hx - 0.24, zs + 0.99, hx + 0.24, zs + 1.095, 0.045, fill=255)
+                rd.rrect(hx - 0.21, zs + 1.02, hx + 0.21, zs + 1.065, 0.02, fill=(206, 208, 210, 255))
+                gk.rrect(vx - 0.095, zs + 1.17, vx + 0.095, zs + 1.36, 0.095, fill=255)
+                mk.rrect(vx - 0.075, zs + 1.19, vx + 0.075, zs + 1.34, 0.075, fill=255)
+                for dx in (-0.10, 0.10):
+                    for q in range(4):
+                        rd.rrect(vx + dx - 0.055, zs + 0.70 + q * 0.035, vx + dx + 0.055, zs + 0.715 + q * 0.035, 0.0, fill=(196, 40, 36, 210))
+                for q in range(3):
+                    rd.rrect(vx - 0.09, zs + 1.46 + q * 0.035, vx + 0.09, zs + 1.475 + q * 0.035, 0.0, fill=(196, 40, 36, 210))
         if sgn > 0:
             for k, (xa, xb, zs, h, sd) in S.CARGO.items():
                 ln.rrect(xa, zs, xb, zs + h, 0.08, outline=255, width=0.012)
                 hd.rrect((xa + xb) / 2 - 0.07, zs + 0.12, (xa + xb) / 2 + 0.07, zs + 0.20, 0.01, fill=255)
         # small details: static ports, pitot plates, "no step" markers near the nose
-        for (x, z) in ((4.55, 3.05), (4.55, 3.20)):
+        for (x, z) in ((6.05, 2.62), (6.05, 2.78), (7.45, 2.30)):
             hd.d.ellipse([hd.p(x - 0.025, z + 0.025), hd.p(x + 0.025, z - 0.025)], outline=255, width=3)
-        hd.rrect(2.28, 2.93, 2.55, 3.10, 0.01, outline=255, width=0.006)
         side_w = np.where((Y * sgn > 0), S.smoothstep(0.2, 0.5, side), 0.0).astype(np.float32)
         glass = mk.sample(X, Z)[..., 0] * side_w
         gask = gk.sample(X, Z)[..., 0] * side_w
@@ -371,24 +404,24 @@ def paint_fuselage(W=4096, H=2048):
         col = mix(col, col * 0.55, hand)
         rough = np.where(glass > 0.5, 0.05, rough)
         height += gask * 0.35 - glass * 0.25 - gaps * 1.0 - hand * 0.4
-    # ---- cockpit window dark surround (painted mask)
+    # ---- cockpit window surround (painted mask)
     for win, kind in ((S.WIN_W1, 'front'), (S.WIN_W2, 'side'), (S.WIN_W3, 'side')):
         for sgn in (-1, 1):
             if kind == 'side':
-                cv = Canvas(1.5, 5.0, 2.8, 4.8, 600, mode='L')
+                cv = Canvas(1.2, 4.2, 2.8, 4.8, 600, mode='L')
                 pts = [cv.p(x, z) for x, z in win]
                 cv.d.polygon(pts, fill=255)
-                cv.im = dilate(cv.im, 0.042 * 600)
+                cv.im = dilate(cv.im, 0.030 * 600)
                 a = cv.sample(X, Z)[..., 0] * np.where(Y * sgn > 0, S.smoothstep(0.3, 0.5, side), 0)
             else:
                 cv = Canvas(-1.4, 1.4, 2.8, 4.8, 600, mode='L')
                 pts = [cv.p(y, z) for y, z in win]
                 cv.d.polygon(pts, fill=255)
-                cv.im = dilate(cv.im, 0.042 * 600)
-                a = cv.sample(Y * sgn, Z)[..., 0] * np.where((Y * sgn > 0.0) & (X < 3.2), 1.0, 0.0)
-            col = mix(col, DARK, a * 0.92)
+                cv.im = dilate(cv.im, 0.030 * 600)
+                a = cv.sample(Y * sgn, Z)[..., 0] * np.where((Y * sgn > 0.0) & (X < 2.6), 1.0, 0.0)
+            col = mix(col, srgb((168, 171, 175)), a)         # under the metal frames (exterior.window_frames)
     # ---- panel lines (circumferential butt joints + longitudinal lap joints)
-    for xk in (1.35, 4.75, 7.05, 9.9, 12.3, 14.65, 18.45, 21.3, 24.1, 27.2, 30.35, 33.2, 36.1, 38.2):
+    for xk in (3.75, 6.30, 9.38, 11.63, 14.70, 18.10, 21.23, 23.95, 26.65, 29.95, 33.05, 34.95, 36.75):
         l = np.exp(-((X - xk) / (0.6 * texel)) ** 2)
         height -= l * 0.7
         col = mix(col, col * 0.80, l * 0.55)
@@ -396,7 +429,7 @@ def paint_fuselage(W=4096, H=2048):
     for tk in (0.52, 1.02, 1.42, 1.98, 2.52, 2.88):
         for s_ in (-1, 1):
             d = np.abs(np.mod(TH - s_ * tk + np.pi, 2 * np.pi) - np.pi) * r_loc
-            l = np.exp(-(d / (0.7 * texel)) ** 2) * (X > 4.8) * (X < 34.5)
+            l = np.exp(-(d / (0.7 * texel)) ** 2) * (X > 3.75) * (X < 33.05)
             height -= l * 0.45
             col = mix(col, col * 0.86, l * 0.4)
     # rivet rows along lap joints and frames (tiny bumps, normal map only)
@@ -407,13 +440,15 @@ def paint_fuselage(W=4096, H=2048):
             for off in (-0.018, 0.018):
                 d = np.abs(np.mod(TH - s_ * tk + np.pi, 2 * np.pi) - np.pi) * r_loc - abs(off)
                 along = np.cos(2 * np.pi * X / pitch)
-                riv += np.exp(-(d / 0.004) ** 2) * np.clip(along * 3 - 2, 0, 1) * (X > 4.8) * (X < 34.5)
+                riv += np.exp(-(d / 0.004) ** 2) * np.clip(along * 3 - 2, 0, 1) * (X > 3.75) * (X < 33.05)
     height += riv * 0.25
     # ---- radome: slightly different paint, matte
-    rad = 1 - S.smoothstep(1.25, 1.35, X)
+    rad = 1 - S.smoothstep(1.20, 1.24, X)
     rough = rough * (1 - rad) + 0.42 * rad
     # radome joint line
-    height -= np.exp(-((X - 1.30) / (0.6 * texel)) ** 2) * 0.8
+    jl = np.exp(-((X - 1.22) / (0.6 * texel)) ** 2)
+    height -= jl * 0.8
+    col = mix(col, col * 0.62, jl * 0.8)
     # ---- grime & wear
     streak = noise(H, W, 400, 30, seed=11)               # streaks along the length (belly flow)
     vstreak = noise(H, W, 18, 500, seed=12)              # vertical-ish streaks on the sides
@@ -421,8 +456,9 @@ def paint_fuselage(W=4096, H=2048):
     grime = low * (0.25 + 0.75 * streak) * 0.45
     side_grime = (S.smoothstep(0.4, 0.9, side) * S.smoothstep(4.4, 2.5, Z) * np.clip(vstreak - 0.5, 0, 1) * 0.22
                   * (0.2 + 0.8 * fbm(H, W, 3, 14, 3, seed=13)))
-    tail_soot = S.smoothstep(37.6, 39.4, X) * 0.85
+    tail_soot = S.smoothstep(37.35, 38.0, X) * 0.85
     dirt = np.clip(grime + side_grime + fbm(H, W, 10, 40, 4, seed=5) * 0.06, 0, 1)
+    dirt *= S.smoothstep(0.05, 1.3, X)              # the texture's pole: streaks would meet in a star at the nose tip
     grime_col = srgb((96, 88, 74))
     col = mix(col, col * grime_col * 1.45, dirt)
     col = mix(col, DARK * 0.8, tail_soot * (0.5 + 0.5 * noise(H, W, 30, 60, seed=9)))
@@ -508,9 +544,9 @@ def paint_wing(W=4096, H=2048):
             height += np.exp(-((dd - abs(off)) / 0.004) ** 2) * along * 0.25 * (L < S.W_LA)
     # walkway outline (black) on the inboard upper surface
     wk = upper & (Yabs > 1.95) & (Yabs < 4.35) & (t > 0.22) & (t < 0.58)
-    wk_in = upper & (Yabs > 2.02) & (Yabs < 4.28) & (t > 0.235) & (t < 0.565)
+    wk_in = upper & (Yabs > 1.985) & (Yabs < 4.315) & (t > 0.228) & (t < 0.572)
     walk = (wk & ~wk_in).astype(np.float32)
-    col = mix(col, DARK, walk * 0.95)
+    col = mix(col, DARK, walk * 0.75)
     col = mix(col, col * 0.93, wk_in.astype(np.float32) * 0.6)  # slightly darker non-slip area
     rough = np.where(wk_in, 0.7, rough)
     # access panels on the lower surface
@@ -559,7 +595,7 @@ def paint_wing(W=4096, H=2048):
         tipb = S.smoothstep(S.W_LEND - 0.14, S.W_LEND - 0.10, L)
         col = mix(col, ORANGE, tipb)
     # ---- dirt: engine exhaust soot on the lower surface behind the pylon, hydraulic streaks near spoilers
-    soot = (~upper) * np.exp(-((Yabs - S.ENGINE_Y) / 0.9) ** 2) * S.smoothstep(16.0, 18.5, X) * 0.55
+    soot = (~upper) * np.exp(-((Yabs - S.ENGINE_Y) / 0.9) ** 2) * S.smoothstep(17.6, 19.4, X) * 0.55
     streak = noise(H, W, 600, 25, seed=41)
     hyd = (upper * S.smoothstep(-0.9, -0.1, X - xcut) * (Yabs < 12.5) * np.clip(streak - 0.55, 0, 1) * 0.28
            * fbm(H, W, 6, 20, 3, seed=44))
@@ -586,7 +622,7 @@ def paint_tail(W=4096, H=2048):
     right = u[None] > 0.5
     X = st['xle'][:, None] + np.abs(u[None] - 0.5) * S.FIN_UV_W
     Z = np.broadcast_to(Z1[:, None], X.shape)
-    FIN = part('FIN', color=BLUE, centre=(36.3, 8.2), size=2.9, tip_band=True)
+    FIN = part('FIN', color=BLUE, centre=(36.3 - LIV_FIN_DX, 8.2), size=2.9, tip_band=True)
     col = np.broadcast_to(colour(FIN['color']), (H, W, 3)).copy()
     col *= (0.98 + 0.04 * fbm(H, W, 12, 24, 4, seed=51))[..., None]
     rough = np.full((H, W), 0.27, np.float32)
@@ -595,6 +631,7 @@ def paint_tail(W=4096, H=2048):
     # logo (side projection, mirrored on the right so the swift flies forward on both sides)
     logo = np.asarray(emblem(1024), np.float32) / 255.0
     (cxl, czl), sz = FIN['centre'], FIN['size']
+    cxl += LIV_FIN_DX
     for face in (False, True):
         lu = (X - (cxl - sz / 2)) / sz
         if face:
@@ -608,14 +645,14 @@ def paint_tail(W=4096, H=2048):
         col = mix(col, samp[..., :3], a)
     # orange band near the fin root following the fuselage cheatline end, thin white pinstripe at the tip
     if FIN['tip_band']:
-        tipband = S.smoothstep(12.05, 12.08, Z) * (1 - S.smoothstep(12.18, 12.21, Z))
+        tipband = S.smoothstep(S.HEIGHT - 0.50, S.HEIGHT - 0.47, Z) * (1 - S.smoothstep(S.HEIGHT - 0.37, S.HEIGHT - 0.34, Z))
         col = mix(col, ORANGE, tipband)
     # rudder hinge line + panels
     xc = S.fin_xcut(np.clip(Z, S.F_RUDDER[0], S.F_RUDDER[1]))
     hl = np.exp(-((X - xc) / 0.01) ** 2) * (Z > S.F_RUDDER[0]) * (Z < S.F_RUDDER[1])
     height -= hl
     col = mix(col, col * 0.55, hl * 0.8)
-    for zk in np.linspace(5.4, 12.0, 7):
+    for zk in np.linspace(5.4, 11.7, 7):
         e = np.exp(-((Z - zk) / 0.008) ** 2) * (X < xc) * (X > st['xle_main'][:, None] + 0.3) * 0.5
         height -= e * 0.5
     # LE erosion: slightly lighter/metallic
@@ -698,14 +735,14 @@ def paint_nacelle(W=2048, H=1024):
     liner = inner & (s_arr > 0.10)
     col = np.where(liner[..., None], srgb((150, 154, 158)) * np.ones(3), col)
     col = np.where(liner[..., None], col * (0.93 + 0.07 * noise(H, W, 40, 300, seed=72))[..., None], col)
-    lip = ((inner & (s_arr <= 0.10)) | (~inner & (V < 0.60) & (s_arr < 0.16)))
+    lip = ((inner & (s_arr <= 0.10)) | (~inner & (V < 0.60) & (s_arr < 0.33)))
     col = np.where(lip[..., None], METAL, col)
     metal = np.where(lip, 1.0, metal)
     rough = np.where(lip, 0.16, rough)
     # orange pinstripe ring on the fan cowl + blue cowl
     cowl = (~inner) & (V < v_cowl_end + 1e-3)
     if NAC['ring']:
-        ring = cowl & (np.abs(s_arr - 0.42) < 0.035)
+        ring = cowl & (np.abs(s_arr - 0.52) < 0.035)
         col = np.where(ring[..., None], ORANGE, col)
     # latch panel line along the bottom and hinge at the top
     for ps_ in (0.0, np.pi):
@@ -717,8 +754,10 @@ def paint_nacelle(W=2048, H=1024):
         la = cowl & (np.abs(s_arr - sl) < 0.06) & (np.abs(np.mod(psi - np.pi + np.pi, 2 * np.pi) - np.pi) < 0.06)
         col = np.where(la[..., None], col * 0.5, col)
     # cowl / sleeve split line
-    e = np.exp(-((s_arr - 2.08) / 0.01) ** 2) * cowl
-    height -= e
+    for sj, wj in ((1.0, 0.008), (2.13, 0.011), (0.33, 0.006)):       # inlet cowl, sleeve, lip skin
+        e = np.exp(-((s_arr - sj) / wj) ** 2) * cowl
+        height -= e
+        col = mix(col, col * 0.55, e * 0.75)
     # cascade band (dark grille)
     casc = (V >= v_cowl_end + 1e-3) & (V < 0.60)
     grille = (np.cos(s_arr * 2 * np.pi * 14) > 0.2) | (np.cos(U * 2 * np.pi * 36) > 0.9)
@@ -732,7 +771,7 @@ def paint_nacelle(W=2048, H=1024):
     duct = sleeve & (V > v_lip)
     col = np.where(duct[..., None], srgb((55, 58, 62)), col)
     # soot at the sleeve exit
-    ex = sleeve & (~duct) & (np.broadcast_to(sl_s[:, None], (H, W)) > 3.35)
+    ex = sleeve & (~duct) & (np.broadcast_to(sl_s[:, None], (H, W)) > 3.5)
     col = np.where(ex[..., None], col * 0.85, col)
     col *= (0.98 + 0.04 * fbm(H, W, 8, 16, 3, seed=71))[..., None]
     save_rgb(col, 'nac_base', q=92)

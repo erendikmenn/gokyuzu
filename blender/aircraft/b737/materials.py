@@ -91,6 +91,12 @@ def create(textured=True):
     M['wing'] = principled('wing', (0.62, 0.64, 0.66), 0.38, 0.15,
                            base='wing_base' if T else None, orm='wing_orm' if T else None,
                            normal='wing_nrm' if T else None)
+    # Doors that ride on the main legs: the paint of the wing and of the belly under names of their own. The player's stand-in
+    # hangs every mesh whose material a leg also has on that leg (app/aircraft-lod.js), and would copy the whole wing for a door.
+    M['leg_door'] = principled('leg_door', (0.62, 0.64, 0.66), 0.38, 0.15, base='wing_base' if T else None, orm='wing_orm' if T else None,
+                               normal='wing_nrm' if T else None)
+    M['leg_door_in'] = principled('leg_door_in', (0.9, 0.9, 0.9), 0.32, 0.0, base='fus_base' if T else None, orm='fus_orm' if T else None,
+                                  normal='fus_nrm' if T else None, coat=0.12)
     M['tail'] = principled('tail', (0.05, 0.12, 0.3), 0.3, 0.0,
                            base='tail_base' if T else None, orm='tail_orm' if T else None,
                            normal='tail_nrm' if T else None, coat=0.12)
@@ -100,14 +106,14 @@ def create(textured=True):
     M['nacelle'] = principled('nacelle', (0.05, 0.12, 0.3), 0.3, 0.0,
                               base='nac_base' if T else None, orm='nac_orm' if T else None,
                               normal='nac_nrm' if T else None, coat=0.25)
-    M['core'] = principled('core_cowl', (0.50, 0.51, 0.52), 0.42, 0.5)
+    M['core'] = principled('core_cowl', (0.235, 0.215, 0.19), 0.38, 0.85)
     M['pylon'] = principled('pylon', (0.80, 0.81, 0.82), 0.38, 0.05, base='pylon_base' if T else None)
     M['fuselage_plain'] = principled('belly_paint', (0.62, 0.64, 0.66), 0.35, 0.0)
     M['structure'] = principled('structure', (0.32, 0.34, 0.36), 0.6, 0.3)
     M['metal'] = principled('metal_bare', (0.78, 0.79, 0.8), 0.22, 1.0)
     M['metal_dark'] = principled('metal_dark', (0.18, 0.18, 0.19), 0.45, 0.8, double=True)
     M['exhaust'] = principled('exhaust', (0.07, 0.065, 0.06), 0.55, 0.6, double=True)
-    M['fan'] = principled('fan', (0.45, 0.46, 0.48), 0.3, 0.9, double=True)
+    M['fan'] = principled('fan', (0.27, 0.28, 0.30), 0.36, 0.9, double=True)
     M['spinner'] = principled('spinner', (0.6, 0.6, 0.62), 0.3, 0.6, base='spinner_base' if T else None)
     M['glass'] = principled('glass_cockpit', (0.02, 0.025, 0.03), 0.04, 0.0, alpha=0.35, coat=0.0)
     M['frame'] = principled('frame_dark', (0.03, 0.03, 0.035), 0.6, 0.0, double=True)
@@ -115,7 +121,7 @@ def create(textured=True):
     M['chrome'] = principled('gear_chrome', (0.9, 0.9, 0.92), 0.12, 1.0)
     M['tire'] = principled('tire', (0.035, 0.035, 0.037), 0.82, 0.0, base='tire_base' if T else None)
     M['hub'] = principled('hub', (0.62, 0.63, 0.64), 0.35, 0.7, base='hub_base' if T else None)
-    M['well'] = principled('wheel_well', (0.3, 0.31, 0.3), 0.7, 0.2, double=True)
+    M['well'] = principled('wheel_well', (0.075, 0.078, 0.07), 0.8, 0.1, double=True)     # no light gets in: as dark as on the photographs
     M['black'] = principled('black', (0.02, 0.02, 0.02), 0.6, 0.0)
     M['lens_red'] = principled('lens_red', (0.6, 0.02, 0.02), 0.1, 0.0, emission=(1, 0.05, 0.03), emission_strength=0.0)
     M['lens_green'] = principled('lens_green', (0.02, 0.5, 0.1), 0.1, 0.0, emission=(0.1, 1, 0.3), emission_strength=0.0)
