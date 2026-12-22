@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node tools/qa/refuel.mjs http://127.0.0.1:5176/ [--aircraft f16|f22|f35|kaan|nf5] [--sim thread|worker] [--fdm js|wasm]
+// node tools/qa/refuel.mjs http://127.0.0.1:5176/ [--aircraft f16|f22|f35|kaan|f4|nf5] [--sim thread|worker] [--fdm js|wasm]
 //   [--map tr|ist|sf] [--spawn TR-AIR-ANK] [--phone] [--webkit] [--night] [--case join|hand|ram|home] [--shots folder]
 // Air refuelling in the real game, with nothing but the player's own keys and buttons (except where a case says so):
 //   join  the assisted refuelling from the call to the hand-back, the film, the tanker's own way on

@@ -1,5 +1,5 @@
 // Ground → takeoff → climb → 90° turn → level off, flown with the keyboard in real time.
-// usage: node tools/qa/takeoff.mjs <f16|f22|nf5|kaan|f35|a320neo|b737> [spawn] [--webkit]
+// usage: node tools/qa/takeoff.mjs <f16|f22|nf5|kaan|f35|f4|a320neo|b737> [spawn] [--webkit]
 import { launch, openGame, startSampling, getLog, frameStats, renderInfo, tap, hold, shot, fly, summarize, save, sleep } from './lib.mjs';
 import { AIRCRAFT } from '../../src/aircraft/registry.js';
 

@@ -10,6 +10,7 @@ const plan = [
   ['nf5', 'Golden Gate', 'AIR-GGB'],
   ['kaan', 'Golden Gate', 'AIR-GGB'],
   ['f35', 'Golden Gate', 'AIR-GGB'],
+  ['f4', 'Golden Gate', 'AIR-GGB'],
   ['a320neo', '28L', 'KSFO-28L'],
   ['b737', '30', 'KOAK-30'],
   ['uh60', 'Şehir merkezi', 'AIR-CITY'],
