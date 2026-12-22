@@ -16,9 +16,8 @@ const only = process.argv.slice(2).filter((a) => ALL.includes(a));
 const IDS = only.length ? only : ALL;
 const SPECS = {};
 for (const id of ALL) SPECS[id] = (await import(`../src/aircraft/${id}/spec.js`)).default;
-// The airshow jet flies the existing single-engine game preset. Apply that
-// preset’s original checks to every aircraft that uses it.
-const singleJet = id => SPECS[id].category === 'fighter' && SPECS[id].engines === 1;
+// one engine and no targets of its own (spec.published.test): the F-16's
+const singleJet = id => SPECS[id].category === 'fighter' && SPECS[id].engines === 1 && !SPECS[id].published.test;
 const RUNWAYS = JSON.parse(readFileSync(new URL('../data/sf/runways.json', import.meta.url), 'utf8'));
 
 // ---- fake worlds ---------------------------------------------------------------------------------
@@ -466,7 +465,7 @@ for (const id of IDS) {
   const spec = SPECS[id];
   const isF = fighter(id);
   const world = flatWorld();
-  const TGT = (spec.published && spec.published.test) || null;   // per-aircraft targets (NF-5, F-4); F-16 / F-22 below
+  const TGT = (spec.published && spec.published.test) || null;   // per-aircraft targets (NF-5, F-4, F-35); F-16 / F-22 below
 
   // ---------------------------------------------------------------------------------------------- 1 parked
   {
@@ -530,7 +529,7 @@ for (const id of IDS) {
         check(id, `Takeoff ${label}: liftoff IAS VR+2…VR+20 kt, no tail strike`, ok && lofKt >= vrKt + 2 && lofKt <= vrKt + 20 && !r.tailStrike && r.maxPitchGround < spec.structure.tail.strikeDeg,
           `VR ${vrKt.toFixed(0)} kt, VLOF ${lofKt.toFixed(0)} kt, max pitch on ground ${r.maxPitchGround.toFixed(1)}°`);
       } else {
-        note(id, 'Takeoff (max AB): ground roll / to 35 ft', `${r.lof?.d.toFixed(0)} / ${r.d35?.d.toFixed(0)} m`, TGT ? `roll ≈${spec.published.takeoffRollAB.join('–')} m` : singleJet(id) ? 'roll ≈450–600 m' : 'roll ≈300–450 m');
+        note(id, 'Takeoff (max AB): ground roll / to 35 ft', `${r.lof?.d.toFixed(0)} / ${r.d35?.d.toFixed(0)} m`, TGT ? `roll ≈${(spec.published.takeoffRollAB ?? TGT.takeoffRoll).join('–')} m` : singleJet(id) ? 'roll ≈450–600 m' : 'roll ≈300–450 m');
         note(id, 'Takeoff: VR / VLOF', `${vrKt.toFixed(0)} / ${lofKt.toFixed(0)} kt`, TGT ? TGT.vr : singleJet(id) ? '≈140 / 160–170' : '≈125 / 145–155');
         const range = TGT ? TGT.takeoffRoll : singleJet(id) ? [350, 600] : [250, 500];
         check(id, `Takeoff with AB: ground roll ${range[0]}–${range[1]} m`, ok && r.lof.d >= range[0] && r.lof.d <= range[1], `${r.lof?.d.toFixed(0)} m, 35 ft at ${r.d35?.d.toFixed(0)} m ${r.crash || ''}`);
@@ -720,7 +719,7 @@ for (const id of IDS) {
     fly(f, world, inp, TGT ? TGT.releaseSecs : singleJet(id) ? 4 : 15, 1 / 60, (t, f, inp) => { inp.pitch = 0; rateMax = Math.max(rateMax, Math.abs(f.ad.r) * DEG, Math.abs(f.ad.p) * DEG); });
     const aEnd = f.aoa;
     if (TGT) {
-      // no limiter in the real F-5: past half stick the law drives the wing beyond the stall, up to alphaLimit
+      // no limiter in the real F-5, 50° in the F-35: past half stick the law drives the wing beyond the stall, up to alphaLimit
       const aL = spec.fcs.alphaLimit;
       note(id, 'Full aft stick @180 KIAS: max AoA', `${aMax.toFixed(1)}°`, `stall ≈${(f.lp.alphaStall * DEG).toFixed(0)}°, cap ${aL}°`);
       check(id, `Full aft at low speed: beyond the stall, ≤ ${aL + 1.5}°, no departure, recovers after release`, aMax > f.lp.alphaStall * DEG && aMax < aL + 1.5 && aEnd < 15 && rateMax < 60 && !f.crashed,
@@ -864,7 +863,8 @@ for (const id of IDS) {
   // ---------------------------------------------------------------------------------------------- 7c envelope (NF-5)
   // the published-data envelope of an aircraft with spec.published.test (NF-5A, sources in its spec.js): flaps-down
   // stall, clean stall, best sea-level climb, service ceiling (max-AB excess power down to 100 ft/min)
-  if (TGT) {
+  // (F-35A: no published stall speed or climb rate; its envelope is in f35-flight.test.mjs)
+  if (TGT && spec.published.stallSpeedsKt) {
     const pub = spec.published.stallSpeedsKt;
     for (const [label, vsPub] of Object.entries({ ...pub, YUKARI: pub.YUKARI ?? null })) {
       if (label === 'mass') continue;

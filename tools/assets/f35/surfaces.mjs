@@ -5,6 +5,8 @@ import { mix } from '../lib/airframe.mjs';
 
 const white = '#ffffff', edge = '#424853', floor = '#c9ced7', dusk = '#656d7a';
 const lead = .143, trail = .745, finSplit = .718;
+// One flaperon does the work of flap and aileron; the trailing edge outboard of it is fixed.
+const span = .775;
 function foil(a, s, kind, sample) {
   const side = s < 0 ? 'L' : 'R';
   const fin = kind === 'fin';
@@ -13,13 +15,13 @@ function foil(a, s, kind, sample) {
     const nw = Math.ceil(10*(u1-u0));
     const nv = Math.max(3,Math.ceil(20*(v1-v0)));
     const at = (u,v,h) => sample(u0+(u1-u0)*u, v0+(v1-v0)*v, h);
-    const uv = (u,v) => {
+    const uv = (u,v,h) => {
       const i=u0+(u1-u0)*u, j=v0+(v1-v0)*v;
-      return fin ? coords(kind,j,1-i) : coords(kind,i,j);
+      return fin ? coords(kind,j,1-i) : coords(h<0&&kind==='wing'?'under':kind,i,j);
     };
     for (const h of [1,-1]) {
       a.grid(part,'skin',h>0?white:floor,nw,nv,
-        (u,v)=>at(u,v,h),{uv,reverse:(s*h>0)!==fin});
+        (u,v)=>at(u,v,h),{uv:(u,v)=>uv(u,v,h),reverse:(s*h>0)!==fin});
     }
     // Thin edge caps also appear when looking up at the deflected surfaces.
     for (const t of [0,1]) {
@@ -34,19 +36,18 @@ function foil(a, s, kind, sample) {
     build(0,1,finSplit,1,'rudder',finSplit);
     // The tiny original tail badge has its own UV orientation on each side.
     a.grid(null,'skin',white,14,8,(u,v)=>{
-      const y=.56-.236*v;
+      const y=.62-.3*v;
       const le=sample(y,0,0)[2], te=sample(y,1,0)[2];
-      const z=5.07+.23*(.5-v)-s*(u-.5)*1.1;
+      const z=5.13+.28*(.5-v)-s*(u-.5)*1.0;
       const p=sample(y,(z-le)/(te-le),1);
       p[0]+=.007*s;
       return p;
     },{uv:(u,v)=>coords('badge',u,v),reverse:true});
   } else if (kind === 'wing') {
     build(0,1,0,lead,'lef',lead);
-    build(0,.549,lead,trail);
-    build(.549,1,lead,trail);
-    build(0,.549,trail,1,'flaperon',trail);
-    build(.549,1,trail,1,'aileron',trail);
+    build(0,span,lead,trail);
+    build(span,1,lead,1);
+    build(0,span,trail,1,'flaperon',trail);
   } else build(0,1,0,1,'stabilator',.41);
 }
 
@@ -83,15 +84,15 @@ export function surfaces(a) {
     foil(a,s,'stab',stab);
     foil(a,s,'fin',fin);
     const side = s < 0 ? 'L' : 'R';
-    // Tip lights and small inserts, anchored just outside the solid surfaces.
-    const nav=wing(1,.272,0), flash=wing(1,.644,0);
-    for (const [p,code,color] of [[nav,'nav',s<0?'#e3403c':'#53da98'],[flash,'strobe','#c7cdd2']]) {
-      a.node('light_'+code+'_'+side,p);
-      a.ellipsoid(null,'solid',edge,p,[.038,.034,.124],{sides:12,rings:6});
-      a.ellipsoid(null,'solid',color,[p[0]+s*.018,p[1]+.015,p[2]],[.032,.029,.079],{sides:10,rings:6});
+    // The tip lights sit behind lenses that follow the edge of the wing.
+    for (const [v0,v1,code,color] of [[.035,.2,'nav',s<0?'#c8403b':'#4fc48e'],[.8,.93,'strobe','#d5dadd']]) {
+      a.node('light_'+code+'_'+side,wing(1.004,(v0+v1)/2,0));
+      const lens=(u,v,grow)=>{
+        const at=v0+(v1-v0)*u, k=2*v-1, [x,y,z]=wing(1,at,k*1.04);
+        return [x+s*(.004+.03*Math.sqrt(1-k*k)*Math.sin(Math.PI*u)**.5+grow),y,z];
+      };
+      a.grid(null,'solid',color,14,6,(u,v)=>lens(u,v,0),{reverse:s>0});
+      a.grid(null,'solid',edge,10,1,(u,v)=>{ const p=wing(1,v0-.02+(v1-v0+.04)*u,2*v-1); p[0]+=s*.003; return p; },{reverse:s>0});
     }
-    const cap=fin(.94,.43,0);
-    a.rod(null,'solid',dusk,mix(fin(.94,.01,0),cap,.05),fin(.94,.66,0),.037,{sides:8});
-    a.rod(null,'solid','#d1d4c5',fin(.94,.33,1.31),fin(.94,.58,1.31),.015,{sides:6});
   }
 }

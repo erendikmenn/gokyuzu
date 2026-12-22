@@ -66,9 +66,10 @@ def build(aircraft, source):
     bpy.ops.import_scene.gltf(filepath=str(source))
     # Open the doors as far as the game does (`gear` and `axes` in the model.js of each
     # aircraft). glTF (x, y, z) maps to Blender (x, -z, y).
-    rise = .075 if aircraft == 'f35' else 0
+    # The F-35's long doors over the main wheels (gear_door_wheel_*) are shut again once the gear is down.
+    rise, nose, main = (.075, 1.62, .92) if aircraft == 'f35' else (0, 1.75, 1.85)
     for side, sign in [('L', -1), ('R', 1)]:
-        for group, travel, slope in [('nose', 1.75, rise), ('main', 1.85, 0)]:
+        for group, travel, slope in [('nose', nose, rise), ('main', main, 0)]:
             part = bpy.data.objects['gear_door_' + group + '_' + side]
             part.rotation_mode = 'QUATERNION'
             part.rotation_quaternion = Quaternion(Vector((0, -sign, -sign * slope)).normalized(), travel)

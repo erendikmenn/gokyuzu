@@ -378,8 +378,8 @@ const BASE_HASHES = {
   // NF-5A (JS = WASM), re-recorded with the main gear 0.65 m aft and the tail point at the nozzle lip (tests/nf5-tail.test.mjs)
   'nf5 ground': '304618aed13d', 'nf5 air': '02ab755bd98d',
   'kaan ground': '2bfb8a6bed96', 'kaan air': '54028b844824',
-  // F-35 ground re-recorded with the gear at the published height (contacts 0.17 m higher)
-  'f35 ground': 'b6ed716f2537', 'f35 air': '94e53f00632d',
+  // F-35 re-recorded with its own flight model (was the F-16's)
+  'f35 ground': '8ca195a3c0e8', 'f35 air': 'c6e0e537963f',
   // F-4E 2020: with the gear and structure points of the data sheet; to re-record when the model's replace them
   'f4 ground': '6fe3432b92a2', 'f4 air': '52f9141d1812',
 };

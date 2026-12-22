@@ -18,14 +18,17 @@ async function swatch(size, paint) {
 // A constant grain scale keeps long ribs, boxes and bevels continuous. Each
 // rigid group is projected in its rest pose, so even the glove texture moves
 // with the pilot. No per-pixel projection or extra material passes in flight.
-function project(a, name, image, density) {
+// `mirror` turns the slant around on the right half, where the pilot sees the
+// cloth from the other side and an even slant would draw the weave into streaks.
+function project(a, name, image, density, mirror = false) {
   a.materials.get(name).texture = image;
   for (const node of a.nodes.values()) {
     const group = node.groups.get(name);
     if (!group) continue;
     const { p, uv } = group;
+    const right = node.name.endsWith('_R') ? () => true : node.name.startsWith('sleeve_') ? () => false : x => x > 0;
     for (let i = 0, j = 0; i < p.length; i += 3) {
-      const [x, y, z] = [p[i], p[i + 1], p[i + 2]];
+      const [x, y, z] = [mirror && right(p[i]) ? -p[i] : p[i], p[i + 1], p[i + 2]];
       uv[j++] = density * (x + .37 * z - .2 * y);
       uv[j++] = density * (y + .87 * z + .108 * x);
     }
@@ -48,5 +51,5 @@ export async function finishInterior(a) {
     const lattice = ((x & 31) < 2 || (y & 31) < 2) ? -12 : 0;
     return 214 + 31 * yarn + 19 * rnd() + lattice;
   });
-  project(a, 'cloth', twill, 6.5);
+  project(a, 'cloth', twill, 6.5, true);
 }

@@ -8,15 +8,17 @@ import { coatings, projectCoatings } from './coatings.mjs';
 import { sills } from './sills.mjs';
 import { cowl } from './cowl.mjs';
 import { canopyLiner } from './canopy.mjs';
-import { Y, solid, alloy, graphite, metal, rubberLip, amber, top, screw, rotary, rocker } from './cockpit-kit.mjs';
+import { Y, solid, alloy, graphite, metal, rubberLip, amber, top, screw, rotary, rocker, onGrips } from './cockpit-kit.mjs';
 
 function consoleStrip(a, tag, s) {
   const x = s * .375, y = .727, root = a.root;
+  // The control stands first, right behind the lower side panel, as in the
+  // simulator: the hands are in the picture from the first frame.
   const covers = [
-    [-7.202, .164, s < 0 ? ['GAZ', 'MOTOR'] : ['PUSULA', 'İZ']],
-    [-7.073, .084, s < 0 ? ['SOL', 'SAĞ'] : ['EKRAN', 'KAYIT']],
-    [-6.882, .29, null],
-    [-6.666, .137, s < 0 ? ['TAXI', 'FLAP'] : ['AYAR', 'PANEL']],
+    [-7.137, .29, null],
+    [-6.944, .084, s < 0 ? ['SOL', 'SAĞ'] : ['EKRAN', 'KAYIT']],
+    [-6.815, .164, s < 0 ? ['GAZ', 'MOTOR'] : ['PUSULA', 'İZ']],
+    [-6.659, .137, s < 0 ? ['TAXI', 'FLAP'] : ['AYAR', 'PANEL']],
     [-6.481, .22, s < 0 ? ['KABİN', 'GECE'] : ['ANA', 'YEDEK']],
   ];
   a.box(root, 'coat', graphite, [x, .564, -6.925], [.246, .315, 1.295], { radius: .018 });
@@ -42,7 +44,7 @@ function consoleStrip(a, tag, s) {
   }
   // Each control runs in its own cradle. The small separators, data plates
   // and inset screws remain behind the grip throughout its entire travel.
-  tag(root, s < 0 ? 'leftLabel' : 'rightLabel', top(x, .748, -6.788, .141, .055));
+  tag(root, s < 0 ? 'leftLabel' : 'rightLabel', top(x, .748, -7.035, .141, .055));
   a.box(root, 'coat', '#202c37', [s * .27, .728, -6.92], [.052, .062, 1.043], { radius: .011 });
   a.rod(root, alloy, '#566366', [s * .27, .76, -7.389], [s * .27, .76, -6.463], .0068);
   for (let i = 0; i < 9; i++) {
@@ -54,13 +56,13 @@ function consoleStrip(a, tag, s) {
 
 function handControls(a) {
   const base = [.322, .783, -6.974];
-  a.box(a.root, solid, '#111a22', [.354, .762, -6.973], [.127, .04, .163], { radius: .015 });
+  a.box(a.root, solid, '#111a22', [.354, .752, -6.973], [.127, .06, .163], { radius: .015 });
   for (const x of [-.321, -.381]) {
-    a.box(a.root, solid, '#151f27', [x, .767, -6.95], [.051, .037, .209], { radius: .008 });
+    a.box(a.root, solid, '#151f27', [x, .757, -6.95], [.051, .057, .209], { radius: .008 });
     a.box(a.root, solid, '#080e15', [x, .785, -6.95], [.037, .007, .186], { radius: .005 });
   }
   for (let i = -4; i <= 4; i++) {
-    a.box(a.root, solid, '#c2c3b9', [-.416, .753, -6.95 + .023 * i],
+    a.box(a.root, solid, '#c2c3b9', [-.416, .7315, -6.95 + .023 * i],
       [i % 2 ? .009 : .021, .003, .004]);
   }
   const stick = a.node('cockpit_stick', base);
@@ -98,7 +100,7 @@ export async function deck(a) {
   footwell(a, tag);
   sills(a, tag);
   for (const side of sides) consoleStrip(a, tag, side);
-  handControls(a);
+  onGrips(a, () => handControls(a));
   cockpitCrew(a, tag);
   projectCoatings(a);
 }

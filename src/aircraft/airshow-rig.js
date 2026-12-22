@@ -220,6 +220,8 @@ export function createAirshowRig(scene, {
   nozzle = { radius: .515, throat: .5, depth: .6 },
   // Travel in radians. The legs swing forward into their wells before the doors move.
   gear = { nose: 1.53, main: 1.78, noseDoor: 1.75, mainDoor: 1.85 },
+  // The pilot's stick at full pitch and full roll.
+  stickTravel = [.26, .24],
 } = {}) {
   const object = new THREE.Group();
   object.name = id + '_rig';
@@ -360,7 +362,7 @@ export function createAirshowRig(scene, {
     for (const wheel of wheels) wheel(dt, v, down, handle > 0);
     lit(t, v.lights || empty, down > .95);
     glow(v, t, inside);
-    if (inside && stick) stick.rotation.set(.26 * (v.elevator || 0), 0, -.24 * (v.aileron || 0));
+    if (inside && stick) stick.rotation.set(stickTravel[0] * (v.elevator || 0), 0, -stickTravel[1] * (v.aileron || 0));
     if (inside && lever) lever.rotation.x = .35 - .66 * (v.engines?.[0]?.throttle || 0);
     if (inside) arms?.();
   }

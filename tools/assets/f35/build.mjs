@@ -29,8 +29,8 @@ wheels(exterior);
 bakeOcclusion(exterior,{cell:.045,reach:.82,strength:.78,casts:name=>!name.startsWith('gear_')&&!name.startsWith('wheel_')});
 await output(exterior,'',105000,44,8000000);
 // Shown until the full model has arrived.
-await output(await standIn(exterior,'f35_lod'),'_lod',25000,14,1200000);
+await output(await standIn(exterior,'f35_lod',{shell:.004,detail:.03}),'_lod',25000,16,1200000);
 
 const cockpit = await buildSoloDeck(new Airframe('interior'));
 bakeOcclusion(cockpit,{cell:.006,reach:.132,strength:.74});
-await output(cockpit,'_cockpit',43000,14,2800000);
+await output(cockpit,'_cockpit',48000,16,2800000);
