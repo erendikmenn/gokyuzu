@@ -6,7 +6,7 @@ export default {
   ...singleJet,
   id: 'f35',
   name: 'F-35A Lightning II',
-  length: 15.8, span: 10.692, height: 4.38,
+  length: 15.67, span: 10.692, height: 4.38,
   contacts: [
     { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -1.91, z: -4.62 } },
     { name: 'contact_main_L', kind: 'main', position: { x: -1.384, y: -1.91, z: 1.245 } },
