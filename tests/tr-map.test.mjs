@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { utm } from '../src/maps/tr.js';
 import { readFileSync } from 'node:fs';
-import { isMapId, loadMap, mapHooks, mapOfId, pickMap, useMap } from '../src/maps/index.js';
+import { activeMap, isMapId, loadMap, mapHooks, mapOfId, pickMap, useMap } from '../src/maps/index.js';
 import { createRoute } from '../src/nav/route.js';
 import { loadRegionalTerrain } from './tr-data.mjs';
 
@@ -56,6 +56,7 @@ const [east, north] = utm.fwd(28.974167, 41.025556), named = (lon, lat, water = 
 for (const [lon, lat, water, want] of [[26.36, 40.09, true, /^Çanakkale Boğazı üzeri$/], [43.74, 37.57, false, /Hakkâri/], [43.0, 38.62, true, /^Van Gölü üzeri$/], [33.36, 35.18, false, /Lefkoşa/],
   [33.0, 35.6, true, /^Akdeniz üzeri$/], [44.04, 39.92, false, /Iğdır/], [37.0, 42.5, true, /^Karadeniz üzeri$/], [34.2, 35.45, false, /Karpaz|Kıbrıs/]]) assert.match(named(lon, lat, water), want);
 assert.ok(map.credits.some(([, s]) => s.includes('WorldDEM-90')));
+assert.equal(activeMap().distance, map.distance);   // (the menu's list of destinations asks the active map)
 console.log('PASS Türkiye covers', map.cities.length, 'airfields and', spawns.length, 'distinct starts');
 
 const { tree, fly } = loadRegionalTerrain();

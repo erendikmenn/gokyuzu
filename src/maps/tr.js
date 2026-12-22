@@ -1,7 +1,7 @@
 // The whole country and Northern Cyprus on a continuous game grid. Deliberately keep zone 35
 // and the Galata datum throughout: no change of coordinates at the zone boundary.
 import { MAP as IST, utm, activate as installIstanbul, register as registerIstanbul } from './ist.js';
-import { terrainInset, assetsAt, gridVariation } from './tr-grid.js';
+import { terrainInset, assetsAt, gridVariation, groundDistance } from './tr-grid.js';
 import { places, overName, drawLabels } from './tr-names.js';
 import { planFlight } from './tr-route.js';
 import { airportNames, listFields, startsOf } from './tr-fields.js';
@@ -98,7 +98,7 @@ const oldAirfields = 'assets/ist/airports/';
 const dem = IST.credits.find(([title]) => title === 'Yükseklik verisi')[1];
 export const MAP = {
   ...IST, drawPlaces, regionName, labels, cities, terrainInset, assetsAt,
-  mapImage: 'tr-map', declination: 4.8, variationAt: gridVariation,
+  mapImage: 'tr-map', declination: 4.8, variationAt: gridVariation, distance: groundDistance,
   airportStreamRadius: 45000,
   landmarkStreamRadius: 36000,
   nightAtlas: true,

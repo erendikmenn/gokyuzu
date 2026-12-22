@@ -15,5 +15,10 @@ export function gridVariation(x, z) {
   return 4.7982 + v * (-1.1691 + v * (0.4051 - 0.0694 * v)) + u * (-6.7735 + v * (1.6426 - 0.0485 * v) + u * (-0.5174 - 0.0114 * v + 0.0783 * u));
 }
 
-/** Metres on the ground of one metre on the grid near x (0.9996 at the central meridian, 1.032 at the eastern border). */
+/** Metres on the grid of one metre on the ground near x (0.9996 at the central meridian, 1.032 at the eastern border). */
 export const gridScale = (x) => 0.9996 * (1 + ((x + 165971) / 6380000) ** 2 / 2 * (1 + ((x + 165971) / 6380000) ** 2 / 12));
+
+/** Metres on the ground between two points of the grid (their straight line there is within 0.1 % of the great circle). */
+export function groundDistance(a, b) {
+  return Math.hypot(a.x - b.x, a.z - b.z) * (1 / gridScale(a.x) + 4 / gridScale((a.x + b.x) / 2) + 1 / gridScale(b.x)) / 6;
+}

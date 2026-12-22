@@ -1,7 +1,7 @@
 // The grid of the Türkiye map from Edirne to the eastern border and Cyprus: projection, compass, scale, tile addresses.
 import assert from 'node:assert/strict';
 import { createUtm } from '../src/maps/utm.js';
-import { gridVariation, gridScale, terrainInset } from '../src/maps/tr-grid.js';
+import { gridVariation, gridScale, groundDistance, terrainInset } from '../src/maps/tr-grid.js';
 import { terrainKey } from '../src/world-sf/terrain-address.js';
 
 const utm = createUtm('EPSG:32635');
@@ -52,3 +52,15 @@ assert.equal(new Set([...seen].map((k) => k.split(':')[0])).size, seen.size, 'ev
 // Vertices and uniforms are float32: the coarsest step on the map stays below a wheel's width.
 assert.ok(Math.fround(1366500.0625) - Math.fround(1366500) <= 0.125);
 console.log('PASS Türkiye grid: PROJ within 2 mm, compass within 0.02°, scale and tile addresses out to the eastern border');
+
+// distances shown between fields: the great circle, not the grid's longer line
+{
+  const rad = Math.PI / 180, R = 6371008.8, [e0, n0] = utm.fwd(28.974167, 41.025556);
+  const at = ([lon, lat]) => { const [e, n] = utm.fwd(lon, lat); return { x: e - e0, z: n0 - n }; };
+  const sphere = ([a, b], [c, d]) => 2 * R * Math.asin(Math.sqrt(Math.sin((d - b) * rad / 2) ** 2 + Math.cos(b * rad) * Math.cos(d * rad) * Math.sin((c - a) * rad / 2) ** 2));
+  for (const [from, to] of [[[26.56, 41.68], [43.88, 39.98]], [[39.79, 40.99], [33.50, 35.15]], [[28.74, 41.26], [32.99, 40.13]], [[43.33, 38.47], [44.23, 37.55]]]) {
+    const got = groundDistance(at(from), at(to)), want = sphere(from, to);
+    assert.ok(Math.abs(got / want - 1) < 4e-3, `${from} ${to}: ${got} ${want}`);   // (the sphere itself is 0.3 % off the ellipsoid)
+  }
+  console.log('PASS distances between places are those on the ground');
+}
