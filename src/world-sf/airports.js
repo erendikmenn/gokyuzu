@@ -10,7 +10,7 @@ import { loadBuildings, updateBuildingLights } from './airports_buildings.js';
 import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods } from './airports_props.js';
 import { buildFence, buildCables, buildFloodPools } from './airports_extras.js';
 import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, levelSignature } from './airports_drape.js';
-import { Colliders } from './colliders.js';
+import { Colliders, fieldColliders } from './colliders.js';
 import { airportCheckpoint, createAirportStream } from './airport-stream.js';
 import { createAirportWarmup } from './airport-warmup.js';
 
@@ -119,9 +119,12 @@ export async function createAirports(ctx) {
       const signs = buildSigns(meta, ctx);
       if (signs) { apt.root.add(signs); apt.fixtures.push(signs); signs.userData.lodDist = 3500; apt.signMat = signs.material; }
     } catch (e) { console.warn('[airports] signs', e); }
-    colliders.addAirport(meta, ctx);       // buildings / towers / jet bridges collide from here on (footprints from the json)
+    // buildings / towers / jet bridges collide from here on (footprints from the json); a field that comes back finds
+    // the items of its first visit (the sim worker mirrors them by index)
+    const solid = fieldColliders(colliders, meta.icao);
+    if (!solid.again) colliders.addAirport(meta, ctx);
     try {
-      apt.props = await buildProps(meta, ctx, colliders);
+      apt.props = await buildProps(meta, ctx, solid);
       if (apt.props) apt.root.add(apt.props.object);
     } catch (e) { console.warn('[airports] props', meta.icao, e); }
     setupDrape(apt);
@@ -139,13 +142,31 @@ export async function createAirports(ctx) {
     return apt;
   }
 
+  /** Give a far field's memory back: its own meshes and pictures. Façade textures, props and shaders stay for the next. */
+  function unloadField({ icao }) {
+    const k = airports.findIndex((a) => a.meta.icao === icao);
+    if (k < 0) return;
+    const [apt] = airports.splice(k, 1);
+    group.remove(apt.root);
+    for (let i = towers.length; i--;) if (towers[i].icao === icao) towers.splice(i, 1);
+    const l = lightMeshes.indexOf(apt.lights);
+    if (l >= 0) lightMeshes.splice(l, 1);
+    apt.root.traverse((o) => {
+      if (o.dispose) o.dispose();          // (instance buffers, a batch's data textures)
+      if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+    });
+    if (apt.signMat) { for (const t of new Set([apt.signMat.map, apt.signMat.emissiveMap])) t?.dispose(); }
+    apt.buildings?.textures.forEach((t) => t.dispose());
+    apt.draper = null;
+  }
+
   /** Heavy optional parts, loaded in the background: buildings GLB and the aircraft agents' LOD models. */
   /** Returns true when a part failed on a lost connection (the background loop tries the airport again later). */
   async function buildHeavy(apt) {
     let again = false;
     if (!apt.buildings) {
       try {
-        const b = await loadBuildings(apt.meta, ctx, colliders);
+        const b = await loadBuildings(apt.meta, ctx, { again: !!streamRadius });
         if (b && ctx.precompile) await ctx.precompile(b.object);   // shaders before the first frame that draws them
         apt.buildings = b;
         if (b) apt.root.add(b.object);
@@ -166,6 +187,7 @@ export async function createAirports(ctx) {
       const O = apt.meta.origin;
       const dr = new Draper(ctx.terrain);
       apt.ground.traverse((o) => { if (o.isMesh && o.userData.off != null) dr.add(meshJob(o, O, o.userData.off)); });
+      for (const f of apt.fixtures) if (f.userData.fence) dr.add(fenceJob(f, O, f.userData.fence));
       if (apt.lights) dr.add(lightsJob(apt.lights, O, apt.lights.userData.heights, apt.lights.userData.modes, ctx.terrain.isWater ? (x, z) => ctx.terrain.isWater(x, z) : null));
       apt.structs.traverse((o) => { if (o.isInstancedMesh && o.userData.drapeDy != null) dr.add(instancedJob(o, O, o.userData.drapeDy)); });
       if (apt.pools) dr.add(instancedJob(apt.pools, O, 0.12));
@@ -188,7 +210,6 @@ export async function createAirports(ctx) {
   // The spawn airport's small files (its json + bin, ~130 KB, and props.glb, 50 KB, which the start waits for) are
   // requested now, while the terrain of the start downloads, instead of one after the other once it is there: on a slow
   // line that chain came last and shared the link with the ground textures (slow 4G: 7 s for the json, 12–20 s for
-      for (const f of apt.fixtures) if (f.userData.fence) dr.add(fenceJob(f, O, f.userData.fence));
   // props.glb). The airport itself is still built after the terrain (it is draped on it).
   if (nearNeeded) { loadMeta(near.icao.toLowerCase()).catch(() => {}); prefetchProps(ctx); }
   const ready = (async () => {
@@ -233,7 +254,7 @@ export async function createAirports(ctx) {
       const mobile = ['phone', 'tablet'].includes(ctx.quality?.deviceClass);
       stream = createAirportStream(order, mobile ? Math.min(22000, streamRadius) : streamRadius, {
         canBuild: ({ x, z }) => !ctx.terrain?.pinsPending?.(x - 5200, z - 5200, x + 5200, z + 5200, 'airport'),
-        load: loadField, retryDelay,
+        load: loadField, retryDelay, unload: unloadField,
       });
       await stream(focus.x, focus.z);
       timing.all = performance.now() - timing.t0;
