@@ -262,7 +262,7 @@ function createHelmet(env) {
   const small = env.w <= 320, pen = small ? 11 : 7, reach = small ? 300 : 330;
   const major = small ? 146 : 92, minor = small ? 108 : 78, step = small ? 118 : 84, tape = small ? 21 : 17;
   const speed = small ? 300 : 210, height = small ? 390 : 270, side = small ? 58 : 100;
-  const tall = (s) => Math.abs(s.alt) >= 9999.5 ? major * .84 : major;
+  const tall = (s) => Math.abs(s.alt) >= 9999.5 ? (small ? 110 : 77) : small ? 134 : major;
   const ahead = env.opts?.mesh?.userData;
   const q = new Quaternion(), e = new Euler(), v = new Vector3();
   const cx = HW / 2, cy = HELMET.above * HELMET.units, ppd = HELMET.units;
@@ -333,9 +333,9 @@ function createHelmet(env) {
     g.save(); g.beginPath(); g.rect(cx - 330, 78, 660, 160); g.clip();
     const mid = Math.round(s.hdg / 5) * 5;
     trace(g, pen, () => { for (let a = mid - 20; a <= mid + 20; a += 5) { const x = cx + (a - s.hdg) * tape; if (Math.abs(x - cx) > (small ? 130 : 96)) line(g, x, 224, x, a % 10 ? 210 : 200); } });
-    for (let a = mid - 20; a <= mid + 20; a += 5) { const x = cx + (a - s.hdg) * tape, d = Math.abs(x - cx); if (!(a % 10) && d > (small ? 176 : 124) && d < (small ? 276 : 292)) label(g, pad(wrap360(a) / 10, 2), x, small ? 192 : 188, small ? 96 : 64); }
+    for (let a = mid - 20; a <= mid + 20; a += 5) { const x = cx + (a - s.hdg) * tape, d = Math.abs(x - cx); if (!(a % 10) && d > (small ? 190 : 130) && d < (small ? 276 : 292)) label(g, pad(wrap360(a) / 10, 2), x, small ? 192 : 188, small ? 96 : 64); }
     g.restore();
-    boxed(g, pad(Math.round(s.hdg) % 360, 3), cx, small ? 160 : 172, small ? 240 : 172, small ? 120 : 82);
+    boxed(g, pad(Math.round(s.hdg) % 360, 3), cx, small ? 160 : 172, small ? 240 : 172, small ? 106 : 78);
     // Speed on the left, height on the right.
     const y = 470;
     boxed(g, Math.round(s.ias), side + speed / 2 - 8, y, speed, major);
@@ -348,7 +348,7 @@ function createHelmet(env) {
     if (s.agl < 5000) label(g, 'Y ' + Math.round(s.agl), HW - side, y + 54 + step * 2, minor, 'right');
     const alarm = s.warn.pullUp ? 'YÜKSEL' : s.warn.stall ? 'STALL' : s.warn.overspeed ? 'HIZ SINIRI' : s.warn.gear ? 'TAKIM' : '';
     if (alarm) {
-      const size = small ? 130 : 92, w = alarm.length * size * .7;
+      const size = Math.min(small ? 130 : 92, 600 / alarm.length / .7), w = alarm.length * size * .7;     // (clear of both boxes)
       fill(g, cx - w / 2, 340 - size * .62, w, size * 1.24, '#2b1503d8');
       label(g, alarm, cx, 340 + size * .36, size, 'center', '#ffd27a');
     }
@@ -366,7 +366,7 @@ function createHelmet(env) {
       return;
     }
     boxed(g, Math.round(s.ias), 330, by, 210, 92);
-    boxed(g, Math.round(s.alt), HW - 336, by, 260, Math.abs(s.alt) >= 9999.5 ? 78 : 92);
+    boxed(g, Math.round(s.alt), HW - 336, by, 260, Math.abs(s.alt) >= 9999.5 ? 70 : 92);
     label(g, pad(Math.round(s.hdg) % 360, 3), cx - 178, by + 26, 70);
     label(g, s.g.toFixed(1) + ' G', cx + 190, by + 22, 58);
     g.save(); g.translate(cx, by); g.rotate(-r);

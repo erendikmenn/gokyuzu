@@ -55,6 +55,21 @@ const line = (turned) => {
   return labels.filter(v => v === '194').length;
 };
 assert.deepEqual([line(false), line(true)], [1, 2]);
+// Figures stay inside their boxes and the longest warning clear of them, on a desk and on a phone (B612 Bold: .65 em a digit).
+for (const w of [615, 277]) {
+  const boxes = [], plates = [], sized = [];
+  const paper = { ...g, strokeRect: (...r) => boxes.push(r), fillRect: (...r) => plates.push(r), fillText: (v, x) => sized.push([v, x, +/([\d.]+)px/.exec(paper.font)[1]]) };
+  for (const altitude of [3047, 3048 * 5]) {
+    boxes.length = plates.length = sized.length = 0;
+    const s = createFlightState(), def = DISPLAY_SPECS['f35.hud'];
+    readFlight(s, { ...base, altitude, roll: 0, warnings: { overspeed: true } }, null, 1 / 30);
+    def.create({ w, opts: { mesh: { userData: { turned: true } } } })(paper, s, { nav, flight: base });
+    for (const [x, y, wide] of boxes) for (const [v, at, size] of sized) if (/^\d+$/.test(v) && Math.abs(at - x - wide / 2) < 1) assert.ok(v.length * .65 * size < wide - 10, `${w} ${v} in ${wide}`);
+    const plate = plates.find(p => Math.abs(p[0] + p[2] / 2 - HELMET.width * HELMET.units / 2) < 1 && p[1] < 340 && p[1] + p[3] > 340);
+    assert.ok(plate && sized.some(t => t[0] === 'HIZ SINIRI'));
+    for (const b of boxes.filter(b => b[1] > 300 && b[1] < 600)) assert.ok(b[0] + b[2] < plate[0] || b[0] > plate[0] + plate[2], `${w} the warning covers a box`);
+  }
+}
 
 // The flight path marker stands where the aircraft goes: straight down from the nose by the angle of attack.
 const marker = (pitch, vy) => {
