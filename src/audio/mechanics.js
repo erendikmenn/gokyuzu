@@ -16,6 +16,7 @@ export function clearMechanics(I) {
   I.panelOpen = I.groundSpoilers = undefined;
   I.lightsKey = null;
   I.trimT = I.ptuT = STILL;
+  I.notch = undefined;
 }
 
 /** What the aircraft carries over a pause (its model does, too), but not into a new flight. */
@@ -86,11 +87,13 @@ export function updateContact(I, s, P, shot) {
 
 // What a landing gear does on the way. `G` (profile mech.gearSteps) holds the shares of the travel at which the model's own
 // doors and legs start and stop: { open: doors open, lock: legs down and locked, shut: true when doors close again after it,
-// bay: the share at which those doors stand open on the way up, when it is not `lock` }.
+// bay: the share at which those doors stand open on the way up, when it is not `lock`, stow: where the sound of the wheels in
+// their bay starts, when its strike is not at its beginning }.
 function gearSteps(I, s, P, G, cabin, shot) {
   const down = s.gear > P.gear, pass = (x) => (down ? P.gear < x && s.gear >= x : P.gear > x && s.gear <= x);
   if (P.gear === 0 || P.gear === 1) shot(I, 'gearUnlock', { ext: .6, int: cabin * .8 });
-  if (pass(G.open)) down ? shot(I, 'gearDoor', { ext: .45, int: cabin * .55 }) : shot(I, 'gearLockUp', { ext: .5, int: cabin * .7 });
+  if (down && pass(G.open)) shot(I, 'gearDoor', { ext: .45, int: cabin * .55 });
+  if (!down && pass(G.stow ?? G.open)) shot(I, 'gearLockUp', { ext: .5, int: cabin * .7 });
   if (down && pass(G.lock)) shot(I, 'gearLockDown', { ext: .7, int: cabin });
   if (!down && G.shut && pass(G.bay ?? G.lock)) shot(I, 'gearDoor', { ext: .45, int: cabin * .55 });
   if (s.gear === 0 || (s.gear === 1 && G.shut)) shot(I, 'gearDoorShut', { ext: .55, int: cabin * .75 });
@@ -161,6 +164,19 @@ export function updateMotion(I, s, P, shot) {
 
   // the burner gate of the throttle quadrant, in both directions
   if (mech?.gate && (s.thr > mech.gate) !== (P.thr > mech.gate)) shot(I, 'throttleGate', { ext: 0, int: .6 });
+
+  // A320: the thrust levers fall into notches, IDLE, CL, FLX/MCT and TO/GA (the marks of its model, leverAngle()). Between idle
+  // and CL they are free, and so they are behind idle, in reverse. With the autothrust flying they stay at CL while the thrust
+  // changes; what alpha floor and the assisted approach do to the thrust is no lever pulled by a hand, so it is silent, too. A
+  // lever that rests on the edge of a notch does not rattle: it has to leave by half a hundredth of its travel. (The click waits
+  // a moment for the lever of the model, which glides after the hand.)
+  if (mech?.notches) {
+    const N = mech.notches, x = s.rev > .05 ? -1 : s.athr && !s.onGround ? (N[1][0] + N[1][1]) / 2 : s.thr, was = I.notch;
+    const inside = (n, m) => x >= n[0] - m && x <= n[1] + m;
+    const now = was >= 0 && inside(N[was], .005) ? was : N.findIndex((n) => inside(n, 0));
+    if (now !== was && now >= 0 && was !== undefined && !s.athrMode && !s.assistThr) shot(I, 'thrustNotch', { ext: 0, int: .6, delay: .06 });
+    I.notch = now;
+  }
 
   // F-4: the slats go out and in at a fixed angle of attack, by themselves, and stay out with the flaps down. The rule and
   // the travel are its model's (src/aircraft/f4/model.js); the strike of the sample falls on the end of the travel.

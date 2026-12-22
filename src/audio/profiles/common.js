@@ -23,11 +23,12 @@ export function cockpitWind(s) {
 }
 
 export function airframeLayers(o = {}) {
+  const gear = o.gearNoise ?? ((g) => g);             // share of the lowered gear's noise at a share of its travel
   const L = [
     { id: 'wind_ext', file: 'common/wind_ext', emitter: 'air', dir: 'omni', ext: db(o.windExtDb ?? -6), int: 0,
       // airframe noise: flaps/slats side edges and the extended gear add broadband roar on approach
       gain: (s) => (s.dead ? 0 : Math.min(2.5, Math.pow(s.tas / 140, 2))
-        * (1 + (o.airframeNoise ?? 0.6) * (1.2 * s.flaps + 0.8 * s.gear * (1 - s.onGround)) + 0.6 * sstep(8, 22, s.aoa) * (1 - s.onGround))),
+        * (1 + (o.airframeNoise ?? 0.6) * (1.2 * s.flaps + 0.8 * gear(s.gear) * (1 - s.onGround)) + 0.6 * sstep(8, 22, s.aoa) * (1 - s.onGround))),
       rate: (s) => 0.75 + clamp(s.tas / 320) * 0.5, lp: (s) => 350 + s.tas * 45 },
     { id: 'wind_int', file: `common/${o.cockpitWind || 'wind_deck'}`, int: db(o.windIntDb ?? 0), intPath: 'direct',
       gain: cockpitWind, rate: (s) => 0.85 + clamp(s.ias / 400) * 0.35,
@@ -42,7 +43,7 @@ export function airframeLayers(o = {}) {
     L.push(
       { id: 'gear_drag', file: 'common/gear_drag', emitter: 'air', dir: 'omni', ext: db(-6), int: db(o.gearDragDb ?? -12),
         // (legs and open bays; a speedbrake tears the flow in the same way)
-        intPath: 'direct', gain: (s) => (s.dead ? 0 : Math.max(s.gear * clamp(s.qn * 2.4, 0, 1.4), 0.7 * (s.brakePanel ?? s.speedbrake) * clamp(s.qn * 1.3, 0, 1.6)) * (1 - s.onGround)) },
+        intPath: 'direct', gain: (s) => (s.dead ? 0 : Math.max(gear(s.gear) * clamp(s.qn * 2.4, 0, 1.4), 0.7 * (s.brakePanel ?? s.speedbrake) * clamp(s.qn * 1.3, 0, 1.6)) * (1 - s.onGround)) },
       { id: 'gear_motor', file: 'common/gear_motor', onDemand: true, emitter: 'air', ext: db(-12), int: db(o.gearMotorDb ?? -10),
         intPath: 'direct', gain: (s) => s.dead ? 0 : s.gearMoving, rate: (s) => (o.gearMotorRate ?? 1) * (0.97 + 0.06 * s.gear), tau: 0.12 },
     );

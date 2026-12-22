@@ -5,6 +5,7 @@
 //
 //   node tools/audio/offline.mjs --out DIR [--ac f16,f22] [--sc states,gear,canopy,flyby,...] [--phone]
 //        [--src DIR/audio] [--assets DIR]      (another copy of src/audio and assets/audio, e.g. the frozen "before")
+//        [--aircraft DIR]                    (src/aircraft of another branch: its gear and flap times)
 //
 // Writes <ac>_<scenario>.wav (48 kHz stereo float) and .json (segments, one-shots with their start times, loop
 // gains per segment, decoded memory and decode time). tools/audio/measure.py turns them into numbers and pictures.
@@ -20,7 +21,7 @@ const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i
 const out = path.resolve(opt('out', 'renders/audio'));
 const planes = opt('ac', 'f16,f22,kaan,f35,nf5,f4,a320neo,b737,uh60').split(',');
 const names = opt('sc', 'states').split(',');
-const maps = [['/src/audio/', opt('src')], ['/assets/audio/', opt('assets')]].filter((m) => m[1]);
+const maps = [['/src/audio/', opt('src')], ['/assets/audio/', opt('assets')], ['/src/aircraft/', opt('aircraft')]].filter((m) => m[1]);
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wav': 'audio/wav', '.m4a': 'audio/mp4' };
 fs.mkdirSync(out, { recursive: true });
 

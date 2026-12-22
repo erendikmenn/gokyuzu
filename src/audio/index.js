@@ -84,7 +84,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     spoiler: 'spoiler', speedbrake: 'spoiler', reverser: 'reverser', bump: 'bump',
     touchdownLight: 'main', touchdownHeavy: 'main', noseTouch: 'nose',
     canopyUnlock: 'canopy', canopyLock: 'canopy', canopySeal: 'seal', click: 'lamp', crash: 'crash',
-    canopyStop: 'canopy', strut: 'strut', brakeLever: 'brakeLever', engineOut: 'flame', engineLight: 'flame', throttleGate: 'gate', slats: 'slats', chute: 'chute', chuteDrop: 'chute', refuelLatch: 'boom', refuelRelease: 'boom',
+    canopyStop: 'canopy', strut: 'strut', brakeLever: 'brakeLever', engineOut: 'flame', engineLight: 'flame', throttleGate: 'gate', thrustNotch: 'gate', slats: 'slats', chute: 'chute', chuteDrop: 'chute', refuelLatch: 'boom', refuelRelease: 'boom',
   };
   const warnOnce = (k, ...a) => { if (!warned.has(k)) { warned.add(k); console.warn('[audio]', ...a); } };
 
@@ -684,6 +684,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const ap = f.autopilot || {};
     s.apMode = typeof ap.mode === 'string' ? ap.mode : '';
     s.athr = !!ap.athr;
+    s.assistThr = !!f.assist?.at?.on;              // the assisted approach moves the thrust
     s.athrMode = typeof f.athrMode === 'string' ? f.athrMode : '';   // A320: '' | 'A.FLOOR' | 'TOGA LK'
     if (s.apOn) I.fcuValid = true;                 // FCU / MCP altitude = the autopilot target once it was engaged
     s.apAlt = num(ap.altitude, NaN);

@@ -119,6 +119,14 @@ def throttle_gate(s=107):
     return fade(y, 0.0004, 0.05)
 
 
+def thrust_notch(s=132):
+    """A320 thrust levers: a sprung roller drops into the notch of its sector under the pedestal cover. Dull and soft."""
+    r, y = R(s), np.zeros(N(0.2))
+    put(y, metal_clunk(r, 0.1, [(1450, 0.006, 1), (2600, 0.004, 0.5)], strike_ms=0.8), 0, 0.35)
+    put(y, metal_clunk(r, 0.15, [(290, 0.016, 1), (610, 0.012, 0.8), (1250, 0.007, 0.4)], strike_ms=1.6), 0.014, 1)
+    return fade(y, 0.0004, 0.05)
+
+
 def canopy_handle(s=108):
     """NF-5: the locking handle swings over centre and drives the hooks along both rails by hand."""
     r, y = R(s), np.zeros(N(1.0))
@@ -317,10 +325,10 @@ def trim_wheel(s=131, L=3.125):
     return y
 
 
-SHOTS = dict(leg_locks=-20, brake_lever=-23, gear_lever=-24, gear_door=-22, gear_door_shut=-22, gear_locks=-20, wheel_stow=-21, strut=-21, throttle_gate=-26, canopy_handle=-23,
+SHOTS = dict(leg_locks=-20, brake_lever=-23, gear_lever=-24, gear_door=-22, gear_door_shut=-22, gear_locks=-20, wheel_stow=-21, strut=-21, throttle_gate=-26, thrust_notch=-27, canopy_handle=-23,
              chute=-19, chute_drop=-23, engine_out=-20, engine_light=-19, door_handle=-24, door_stop=-22, door_latch=-22, refuel_latch=-20, refuel_release=-22, slats=-22)
 LOOPS = ('canopy_air', 'canopy_damper', 'door_slide', 'ptu', 'brake_moan', 'refuel_flow', 'stab_motor', 'chute_flutter', 'trim_wheel')
-OWN = {'chute': 'f4', 'chute_drop': 'f4', 'chute_flutter': 'f4', 'leg_locks': 'b737', 'brake_lever': 'b737', 'trim_wheel': 'b737'}      # (all others belong to every aircraft: common/)
+OWN = {'chute': 'f4', 'chute_drop': 'f4', 'chute_flutter': 'f4', 'leg_locks': 'b737', 'brake_lever': 'b737', 'trim_wheel': 'b737', 'thrust_notch': 'a320neo'}      # (all others belong to every aircraft: common/)
 
 
 def main(names=()):
