@@ -24,7 +24,7 @@ for (const [id, l] of Object.entries(index)) {
   assert.ok(size(dir + small) < .75e6, `${id} phone: ${size(dir + small)} bytes`);
   assert.ok(withheldLivery(`aircraft/f4/${l.url}`), `${id} must stay out of the public pack`);
   const shot = `renders/aircraft/f4/thumb_${id}.jpg`;
-  assert.ok(fs.existsSync(at(shot)) && size(shot) > 15000, 'menu picture: node tools/assets/f4/thumbs.mjs');
+  assert.ok(fs.existsSync(at(shot)) && size(shot) > 15000, 'menu picture: blender/aircraft/f4/build.py --thumb');
 }
 for (const [f, most] of [['f4.glb', 5.5e6], ['f4.phone.glb', 1.8e6], ['f4_cockpit.glb', 2e6], ['f4_cockpit.phone.glb', .6e6], ['f4_lod.glb', .65e6]]) assert.ok(size(dir + f) < most, `${f}: ${size(dir + f)} bytes`);
 const licence = fs.readFileSync(at('ASSETS-LICENSE.md'), 'utf8');

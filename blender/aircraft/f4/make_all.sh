@@ -6,7 +6,7 @@
 #      -> assets/aircraft/f4/_art; skipped when the photographs are not there and the art is
 #   3. textures.py: plain greys, roughness, relief -> tex/; every paint of liveries/ -> tex/f4_color_<id>.jpg, liveries.json
 #   4. livery packages, exterior GLB, LOD, cockpit (faces drawn by cockpit_art.py, light baked), then KTX2 and the phone copies (tools/assets/textures.mjs)
-# Menu pictures: node tools/assets/f4/thumbs.mjs (needs a running game).
+#   5. menu pictures (--thumb): one per paint, on the apron and in the light of the F-35's and KAAN's -> renders/aircraft/f4
 set -e
 BLENDER="${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}"
 PY=.venv/bin/python
@@ -25,3 +25,4 @@ build --export --lod
 $PY blender/aircraft/f4/cockpit_art.py
 build --cockpit
 node tools/assets/textures.mjs --only aircraft/f4
+build --thumb

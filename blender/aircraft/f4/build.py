@@ -9,6 +9,7 @@ Stages so far:
   --bake      unwrap and bake the atlas (skipped when the geometry has not changed; --force)
   --export    f4.glb; --lod  f4_lod.glb (both need textures.py after the bake)
   --cockpit   f4_cockpit.glb (cockpit.py; needs cockpit_art.py)
+  --thumb     menu pictures of the paints (names: comma list) into renders/aircraft/f4/: thumb_<id>.jpg, thumb.jpg for the default
 Wrap every run in a time limit: perl -e 'alarm 1800; exec @ARGV' Blender -b -P ...
 """
 import os
@@ -219,6 +220,54 @@ def export_lod(path, target=34000):
     print(f'[f4] LOD {n0} -> {sum(U.tri_count(o) for o in parts)} tris, {sum(len(o.data.materials) for o in parts)} primitives, {path} {os.path.getsize(path)} B')
 
 
+THUMB_RIGHT = ('50yil',)                    # the eyes on its fin are on the right side only
+
+
+def thumbs(o):
+    """Menu pictures like those of the F-35 and KAAN: their apron, sky, light and camera (airshow/render.py), 800 x 450."""
+    import importlib.util
+    import json
+    import shutil
+    spec = importlib.util.spec_from_file_location('airshow_render', os.path.join(HERE, '..', 'airshow', 'render.py'))
+    AR = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(AR)
+    index = json.load(open(os.path.join(util.REPO, 'assets', 'aircraft', 'f4', 'liveries.json'), encoding='utf-8'))
+    ids = list(index) if o['thumb'] is True else o['thumb'].split(',')
+    k = 1.10                                                   # further off than for the F-35A (15.67 m): as large in the picture
+    for n in ids:
+        t = time.time()
+        ob = scene()
+        SK.apply(SK.ensure(), SK.material('skin', '_' + n))
+        AF.pose(ob, 'down')
+        for h in index[n].get('hide', []):
+            for m in ob:
+                if m == h or m in GROUPS.get(h, ()):
+                    ob[m].hide_render = True
+        AR.apron(-G.CG_H + .002)
+        side = -1 if n in THUMB_RIGHT else 1
+        az = 229 * side
+        sky = util.nishita_sky(17, az, .36)
+        for q in sky.node_tree.nodes:
+            if q.type == 'TEX_SKY' and hasattr(q, 'sun_intensity'):
+                q.sun_intensity = .35
+        util.add_sun(17, az, 3.2, 1.25).data.color = (1., .865, .713)
+        util.setup_cycles(o['samples'], width=800, height=450)
+        sc = bpy.context.scene
+        sc.cycles.max_bounces = sc.cycles.transparent_max_bounces = 6
+        sc.view_settings.view_transform = 'AgX'
+        sc.view_settings.look = 'AgX - Medium High Contrast'
+        sc.view_settings.exposure = -.68
+        sc.render.image_settings.file_format, sc.render.image_settings.quality, sc.render.image_settings.color_mode = 'JPEG', 94, 'RGB'
+        cam = util.add_camera((-15.7 * k * side, 16.8 * k, .61 * k), (.11 * k * side, .91 * k, -.21 * k), 48)
+        cam.data.clip_end = 2500
+        path = os.path.join(RENDERS, f'thumb_{n}.jpg')
+        util.render_still(path + '.new.jpg')
+        os.replace(path + '.new.jpg', path)
+        if index[n].get('default'):
+            shutil.copyfile(path, os.path.join(RENDERS, 'thumb.jpg'))
+        print(f'[f4] thumb {n} {os.path.getsize(path)} B {time.time() - t:.1f} s')
+
+
 if __name__ == '__main__':
     o = args()
     A = os.path.join(util.REPO, 'assets', 'aircraft', 'f4')
@@ -230,6 +279,8 @@ if __name__ == '__main__':
     if 'export' in o:
         finish(scene())
         export(os.path.join(A, 'f4.glb'))
+    if 'thumb' in o:
+        thumbs(o)
     if 'lod' in o:
         util.reset_scene()
         export_lod(os.path.join(A, 'f4_lod.glb'))
