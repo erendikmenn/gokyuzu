@@ -73,7 +73,7 @@ export function createFreeFlightChallenges(ctx) {
   const s = { t: 0, dt: 0, x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, agl: 0, ias: 0, gs: 0, vs: 0, hdg: 0, pitch: 0, roll: 0, onGround: true, first: true };
   const lastAir = { vs: 0, pitch: 0, roll: 0, ias: 0, gear: 0, flaps: 0 };
   const session = [];
-  let tracked = null, crashing = false, pendingSession = false, dirty = true, uiT = 0, hudT = 0, distLabel = '';
+  let tracked = null, crashing = false, pendingSession = false, dirty = true, uiT = 0, wasShown = true, distLabel = '';
   let sessionShown = 0;   // session results already shown in a crash view (a crash reopens it only for something new)
   const set = ctx.set || { map: 'sf' };   // (loadChallengeSet)
   let progress = loadChallengeProgress(set.map);
@@ -519,7 +519,8 @@ export function createFreeFlightChallenges(ctx) {
         syncMarkers();
         distLabel = tg ? fmtDist(Math.hypot(tg.x - s.x, tg.z - s.z)) : '';
       }
-      if ((hudT -= 0.1) <= 0) { hudT = 0.5; panel.setVisible(shared.hudVisible !== false); }
+      const shown = shared.hudVisible !== false && !shared.mapOpen;   // (the chart's route panel is under the tab)
+      if (shown !== wasShown) panel.setVisible(wasShown = shown);
       if (panel.isOpen || dirty) renderViews();
       dirty = false;
     },
