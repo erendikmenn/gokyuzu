@@ -10,6 +10,7 @@ import { readGlb, writeGlb } from '../../assets/lib/glb.mjs';
 import { appendPrimitive, detailGlb, dracoEncoder } from '../airport-detail.mjs';
 import { facades } from './airfields-facade.mjs';
 import { isBare } from './terminal/recipes.mjs';
+import { loadRegionalTerrain } from '../../../tests/tr-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const DIR = path.join(ROOT, 'assets/tr/airports');
@@ -92,6 +93,21 @@ function prune(gltf) {
   gltf.textures = tex.map((t, i) => ({ sampler: 0, extensions: { [BASIS]: { source: i } } }));
 }
 
+let land;
+/** How far the ground falls below the anchor of a building (m): there its walls reach further down than modelled. */
+function fall(meta, o) {
+  const b = meta.buildings.find(b => b.poly?.length > 2 && Math.hypot(b.anchor[0]-o.at[0], b.anchor[1]-o.at[2]) < .1);
+  if (!b) return 0;
+  land ||= loadRegionalTerrain().fly;
+  const [ox, oz] = meta.origin, at = land(o.at[0]+ox, o.at[2]+oz);
+  let low = at;
+  b.poly.forEach(([x, z], i) => {
+    const [u, v] = b.poly[(i+1)%b.poly.length], n = Math.ceil(Math.hypot(u-x, v-z)/6);
+    for (let k = 0; k < n; k++) low = Math.min(low, land(x+(u-x)*k/n+ox, z+(v-z)*k/n+oz));
+  });
+  return at-low;
+}
+
 export async function field(icao, { write = true } = {}) {
   const raw = JSON.parse(fs.readFileSync(path.join(DIR, '_cache', icao+'.mesh.json')));
   const blob = fs.readFileSync(path.join(DIR, '_cache', icao+'.mesh.bin'));
@@ -104,12 +120,18 @@ export async function field(icao, { write = true } = {}) {
   let triangles = 0;
   for (const o of raw.objects) {
     if (isBare(meta.icao, o.name)) o.prims = [];
+    const deep = fall(meta, o)+.3, foot = -(o.prims.length ? Math.max(...o.prims.map(p => {
+      const v = new Float32Array(blob.buffer.slice(blob.byteOffset+p.at, blob.byteOffset+p.at+p.n*32));
+      let most = 0;
+      for (let i = 1; i < v.length; i += 8) most = Math.max(most, -v[i]);
+      return most;
+    })) : 0);
     const primitives = o.prims.map(({ mat, at, n, tris }) => {
       const v = new Float32Array(blob.buffer.slice(blob.byteOffset+at, blob.byteOffset+at+n*32));
       const batch = { position: [], normal: [], tex: [],
         indices: new Uint32Array(blob.buffer.slice(blob.byteOffset+at+n*32, blob.byteOffset+at+n*32+tris*12)) };
       for (let i = 0; i < n*8; i += 8) {
-        batch.position.push(v[i], v[i+1], v[i+2]);
+        batch.position.push(v[i], v[i+1] < foot+.01 && foot < -1.5 ? Math.min(foot, -deep) : v[i+1], v[i+2]);
         batch.normal.push(v[i+3], v[i+4], v[i+5]);
         batch.tex.push(v[i+6], v[i+7]);
       }
