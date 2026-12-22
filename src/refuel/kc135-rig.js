@@ -270,7 +270,7 @@ function directorPanel() {
       CELLS.forEach((kind, k) => {
         const fixed = kind === 'letter' || kind === 'white';
         // a red, green or centre cell fades into the next one: they are 2 cells apart
-        const l = !on ? 0 : fixed ? (kind === 'white' ? .55 : .9) : v === 'flash' ? +(kind === 'red') : Number.isNaN(at) ? 0 : clamp(1.5 - Math.abs(k - at) * .75);
+        const l = !on ? 0 : fixed ? .9 : v === 'flash' ? +(kind === 'red') : Number.isNaN(at) ? 0 : clamp(1.5 - Math.abs(k - at) * .75);
         cell(strip, k, l);
       });
     });

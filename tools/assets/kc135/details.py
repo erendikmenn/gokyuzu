@@ -136,7 +136,7 @@ def director_lights():
                     for S_, c in ((S0, i), (S0, i + 1), (S1, i + 1), (S1, i)):
                         x_ = x - PDL_W / 2 + PDL_W * c / cells
                         q.append([x_, K.body(S_, K.body_angle(S_, x_))[1] - .034, S_ - K.HALF])
-                        uv.append(((strip + c / cells) / 2, (k + (S_ - a) / (b - a)) / 16))
+                        uv.append(((strip + c / cells) / 2, 1 - (k + (S_ - a) / (b - a)) / 16))      # glTF turns v over
                     m.add(np.array(q), [[0, 1, 2, 3]], uv, mat=A)
             meta.append((strip, k, kind, a, b))
             s += L

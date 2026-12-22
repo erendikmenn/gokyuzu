@@ -55,7 +55,7 @@ const cache = new Map();
 function texture(dir, name, side, kind) {
   const key = `${name}@${side}`;
   if (!cache.has(key)) {
-    const mode = kind === 'normal' ? { ...UASTC, rdo: .75 } : ETC1S;
+    const mode = kind === 'normal' || /_emi$/.test(name) ? { ...UASTC, rdo: .75 } : ETC1S;      // (dim gradients break up in ETC1S)
     cache.set(key, loadRGBA(readFileSync(path.join(dir, `${name}.png`)), side).then((px) => encodeKTX2(px, { ...mode, kind })).then(Buffer.from));
   }
   return cache.get(key);

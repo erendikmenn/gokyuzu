@@ -400,7 +400,7 @@ def main(out, lit):
     orm[..., 0] = np.clip(.07 + 1.25 * np.clip(day, 0, 1) ** .42, 0, 1) * 255      # an eye used to the dark
     Image.fromarray(orm).resize((N // 2, N // 2), Image.BOX).save(f'{out}/op_orm.png', compress_level=1)
     base = (np.asarray(Image.open(f'{out}/op_base.png'), F) / 255) ** 2.2
-    e = base * night * np.array([1.0, .80, .56], F) * .55 + np.load(f'{out}/op_glow.npy').astype(F) ** 2.2
+    e = 1 - np.exp(-base * night * np.array([1.0, .78, .52], F) * 5.0) + np.load(f'{out}/op_glow.npy').astype(F) ** 2.2
     Image.fromarray((np.clip(e, 0, 1) ** (1 / 2.2) * 255 + .5).astype('u1')).save(f'{out}/op_emi.png', compress_level=1)
     print('day', float(np.percentile(day, 50)), float(day.max()), 'night', float(np.percentile(night, 90)))
 

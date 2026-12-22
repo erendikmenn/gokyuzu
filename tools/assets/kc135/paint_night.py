@@ -11,6 +11,7 @@ from brush import F
 
 PI = math.pi
 Q = 4                                                                        # full sheet texels per light texel
+GAIN = 4.5
 WARM, COOL = np.array([1.0, .86, .66], F), np.array([.86, .93, 1.0], F)
 
 
@@ -132,8 +133,8 @@ def main(out):
         put(T.PYLON[k], light(*pyl(k)))
     put(T.BOOM, light(*boom()))
     for r in (*T.RUDD.values(),):
-        put(r, np.full((r.h // Q, r.w // Q, 3), .30, F) * COOL)
-    put(T.INNER, np.full((T.INNER.h // Q, T.INNER.w // Q, 3), .85, F) * WARM)  # boom marker lights
+        put(r, np.full((r.h // Q, r.w // Q, 3), .10, F) * COOL)
+    put(T.INNER, np.full((T.INNER.h // Q, T.INNER.w // Q, 3), .30, F) * WARM)  # boom marker lights
     for k in 'ab':
         lin = base[k] ** 2.2
         e = L[k] * lin * (.35 + .65 * ao[k])[..., None]
@@ -145,8 +146,8 @@ def main(out):
             for (side, half), r in T.BODY.items():
                 s = (slice(r.y // Q, (r.y + r.h) // Q), slice(r.x // Q, (r.x + r.w) // Q))
                 glass = (orm[s] < .10)[..., None]
-                e[s] = np.where(glass, np.array([.050, .040, .026] if half == 0 else [.016, .035, .022], F), e[s])
-        srgb = np.clip(e, 0, 1) ** (1 / 2.2)
+                e[s] = np.where(glass, np.array([.018, .014, .009] if half == 0 else [.006, .012, .008], F), e[s])
+        srgb = (1 - np.exp(-np.clip(e, 0, None) * GAIN)) ** (1 / 2.2)
         Image.fromarray((srgb * 255 + .5).astype('u1')).save(f'{out}/{k}_emi.png')
 
 
