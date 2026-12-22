@@ -4,16 +4,18 @@ const KT = 0.514444;
 
 const AIRLINER_THRUST = {
   // max (TOGA / MCT / climb) thrust lapse, fraction of SL static rated thrust; rows = altitude (m), cols = Mach
+  // From M 0.4 up the values are the max climb rating that gives the published climb table (FCOM all-engine rate of climb,
+  // 250 / 300 kt / M.78, 65 and 75 t); M 0 and 0.2 are take-off thrust.
   alt: [0, 1500, 3000, 6000, 9000, 11000, 12500],
   mach: [0, 0.2, 0.4, 0.6, 0.8, 0.9],
   v: [
-    [1.00, 0.87, 0.77, 0.70, 0.64, 0.61],
-    [0.90, 0.79, 0.70, 0.64, 0.59, 0.57],
-    [0.78, 0.69, 0.62, 0.57, 0.53, 0.51],
-    [0.60, 0.535, 0.485, 0.45, 0.42, 0.41],
-    [0.40, 0.355, 0.325, 0.30, 0.28, 0.27],
-    [0.31, 0.275, 0.25, 0.228, 0.215, 0.207],
-    [0.25, 0.22, 0.20, 0.185, 0.172, 0.168],
+    [1.00, 0.87, 0.57, 0.518, 0.474, 0.451],
+    [0.9, 0.79, 0.518, 0.474, 0.437, 0.422],
+    [0.78, 0.69, 0.459, 0.422, 0.392, 0.377],
+    [0.6, 0.535, 0.349, 0.324, 0.302, 0.295],
+    [0.4, 0.355, 0.26, 0.24, 0.224, 0.216],
+    [0.31, 0.275, 0.24, 0.219, 0.206, 0.199],
+    [0.25, 0.22, 0.194, 0.179, 0.167, 0.163],
   ],
 };
 
@@ -46,7 +48,7 @@ export default {
     CYb: -0.9, CYdr: 0.18,
   },
 
-  // ---- high lift: real A320 detents (slats° / flaps°: 0/0, 18/0, 18/10, 22/15, 22/20, 27/35) ----
+  // ---- high lift: real A320 detents (slats° / flaps°: 0/0, 18/0, 18/10, 22/15, 22/20, 27/40: EASA TCDS A.064, LEAP-1A) ----
   flapDetents: [
     { label: '0', value: 0, slats: 0, dCL: 0, dCLmax: 0, dCD: 0, dCm: 0, vfe: 0, time: 0 },
     { label: '1', value: 0, slats: 0.67, dCL: 0.02, dCLmax: 0.33, dCD: 0.004, dCm: 0, vfe: 230 * KT, time: 7 },
@@ -83,7 +85,7 @@ export default {
 
   // ---- landing gear (wheelbase 12.64 m, track 7.59 m) ----
   gear: {
-    staticCompression: 0.25, bumpStop: 0.35, stroke: 0.45, damping: 0.7, extendTime: 10, retractTime: 8,
+    staticCompression: 0.25, bumpStop: 0.35, stroke: 0.45, damping: 0.7, extendTime: 17, retractTime: 13,
     steerMax: 75, steerPedal: 6, rollingFriction: 0.015, rollingFrictionGrass: 0.05, brakeFriction: 0.4,
     lateralFriction: 0.7, breakaway: 0.015, maxSink: 4.0,
   },

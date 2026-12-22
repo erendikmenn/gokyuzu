@@ -372,7 +372,8 @@ const BASE_HASHES = {
   // The airborne runs engage the autopilot (HDG) at tick 1200. Re-recorded with its energy management; the traces are the
   // previous ones up to there. Fighters differ from the engagement on (no -1 g pushover any more), the airliners from the
   // first descent with some excess speed (ticks 1380 and 1988: the new descent and speedbrake laws, started down with 0.8 g at least).
-  'a320neo ground': '7c82ce62bac5', 'a320neo air': 'c3b49b2c3e7d', 'b737 ground': '385f64c4b3b2', 'b737 air': '1b3e1470d366',
+  // The A320's are re-recorded with the published rate of climb and gear times (JS = WASM).
+  'a320neo ground': 'cd1ebc0bef9e', 'a320neo air': '2daafe3a9b17', 'b737 ground': '385f64c4b3b2', 'b737 air': '1b3e1470d366',
   'f16 ground': '41c7bc1ff8ce', 'f16 air': '74768a0f4216', 'f22 ground': '5d9228918963', 'f22 air': '5593c641d6ba',
   'uh60 ground': '9aa6b3553d79', 'uh60 air': '3aa23834e0bf',
   // NF-5A (JS = WASM), re-recorded with the main gear 0.65 m aft and the tail point at the nozzle lip (tests/nf5-tail.test.mjs)
@@ -385,7 +386,7 @@ const BASE_HASHES = {
 // re-recorded with the autopilot's energy management; the route flight, A/THR off, climbs without waiting for the route's
 // speed): with GK_FDM=wasm they
 // anchor these checks to JS even once both sides run the WASM core
-const ASSIST_ON_HASHES = { 'a320neo ground': 'd9653b8c18a1', 'f16 air': 'e7d4193076a9', 'uh60 air': 'c1fba260d142' };
+const ASSIST_ON_HASHES = { 'a320neo ground': 'c6c71cf9b2f1', 'f16 air': 'e7d4193076a9', 'uh60 air': 'c1fba260d142' };
 const ROUTE_HASH = '093fca9cd3ba';
 /** The "Assist off" run of tests/assist.test.mjs (mode 'never'): f = the model (in-thread) or a FlightView (worker). */
 async function assistOffRun(id, air, f, { step, after = async () => {} }) {

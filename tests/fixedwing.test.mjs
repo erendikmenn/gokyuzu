@@ -1173,10 +1173,10 @@ for (const id of IDS) {
     let gearEv = 0; a.on('gear', () => gearEv++);
     a.command('gear');                    // down
     let tDown = null, tUp = null;
-    fly(a, world, ai, 15, 1 / 60, (t, f) => { if (tDown == null && f.gear === 1) tDown = t; });
+    fly(a, world, ai, 20, 1 / 60, (t, f) => { if (tDown == null && f.gear === 1) tDown = t; });
     a.command('gear');                    // up
-    fly(a, world, ai, 15, 1 / 60, (t, f) => { if (tUp == null && f.gear === 0) tUp = t; });
-    const gRange = isF ? [4, 7] : [6, 11];
+    fly(a, world, ai, 20, 1 / 60, (t, f) => { if (tUp == null && f.gear === 0) tUp = t; });
+    const gRange = isF ? [4, 7] : id === 'a320neo' ? [12, 17.2] : [6, 11];      // (A320: published 17 s down, 10-15 s up)
     check(id, `Gear cycle in flight: down / up each in ${gRange[0]}–${gRange[1]} s, 'gear' events`, tUp > gRange[0] - 0.1 && tUp < gRange[1] && tDown > gRange[0] - 0.1 && tDown < gRange[1] + 1 && gearEv === 2,
       `down ${tDown?.toFixed(1)} s, up ${tUp?.toFixed(1)} s, events ${gearEv}`);
     if (isF) {
@@ -1619,7 +1619,7 @@ for (const id of IDS) {
     const broken = f.fx.any && f.pp.degraded && f.warnings.engineFail && f.warnings.hydraulic && f.gear < 0.02;
     f.failures.clear();
     inp.throttle = 0.7;
-    fly(f, world0, inp, 15, 1 / 60, glidePilot(f.vSpeeds.vls + 40 * KT));
+    fly(f, world0, inp, 20, 1 / 60, glidePilot(f.vSpeeds.vls + 40 * KT));
     const off = ev.filter((x) => x.e === 'failure' && !x.on).map((x) => x.kind);
     const w = f.warnings;
     check(id, 'clear(): every failure off (events), engines symmetric again, normal law, flags off, gear extends, controls / flaps back',
