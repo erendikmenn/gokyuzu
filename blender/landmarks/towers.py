@@ -243,15 +243,19 @@ def build_transamerica(lod):
 SF_ORIGIN = (-2067.2, -18937.5)
 SF_HEADING = 49.24 * DEG
 SF_TOP, SF_CROWN0 = 326.0, 280.0
+SF_TAPER0, SF_ATOP = 81.0, 13.0   # OSM building:part ways 1053143796 … 805: the walls lean in from 81 m, flat roof of 641 m2
 
 
 def sf_a(z):
-    return 27.3 - 3.6 * (min(max(z, 0.0), SF_TOP) / SF_TOP) ** 1.6
+    """Half width: straight to 81 m, then the bullet-shaped curve (its exponent is an estimate from photographs)."""
+    t = min(max((z - SF_TAPER0) / (SF_TOP - SF_TAPER0), 0.0), 1.0)
+    return 27.3 - (27.3 - SF_ATOP) * (0.62 * t ** 1.9 + 0.38 * t ** 5.5)
 
 
 def sf_materials(lod):
     if lod == 2:
         return {'facade': material('sft2_facade', color=(0.55, 0.57, 0.58), rough=0.25),
+                'crown': material('sft2_crown', color=(0.62, 0.63, 0.62), rough=0.5),
                 'dark': material('sft2_dark', color=(0.12, 0.12, 0.13), rough=0.6),
                 'warn': material('sft2_warn_emit', color=(0.6, 0.02, 0.01), emissive=(1.0, 0.05, 0.02), emissive_strength=5.0)}
     sz = 1024 if lod == 0 else 256
@@ -260,15 +264,9 @@ def sf_materials(lod):
                                   win_h=0.80, seed=111, lit=0.15, streaks=0.02, frame_rough=0.45, glass_rough=0.06, glass_var=0.12,
                                   recess=False)
 
-    def fins():
-        s = 256
-        img = np.zeros((s, s, 4))
-        yy, xx = np.mgrid[0:s, 0:s] / s
-        fin = (np.abs((xx * 8) % 1 - 0.5) > 0.30) | (np.abs((yy * 4) % 1 - 0.5) > 0.40)
-        img[:, :, :3] = srgb('#E8E8E4')
-        img[:, :, 3] = fin
-        return img
-    fa = texture(f'sft{lod}_fins_albedo', fins, 'png', alpha=True)
+    # crown: the same grid, but perforated metal panels instead of glass (open air behind them)
+    ca, _, _, _ = tx.window_facade(f'sft{lod}_crown', size=sz // 2, cols=4, rows=2, frame='#E4E5E1', glass='#8F989B', win_w=0.80,
+                                   win_h=0.76, seed=113, lit=0.0, streaks=0.02, glass_var=0.05, recess=False)
 
     def led():
         s = 512
@@ -278,7 +276,7 @@ def sf_materials(lod):
     la = texture(f'sft{lod}_led_emit', led, 'jpg')
     return {'facade': material(f'sft{lod}_facade_emit', albedo=a, emissive_img=e, emissive_strength=0.8,
                                **({'rough_img': o, 'normal': n, 'normal_strength': 0.3} if lod == 0 else {'rough': 0.2})),
-            'fins': material(f'sft{lod}_fins_clip', albedo=fa, alpha_img=True, double_sided=True, rough=0.45),
+            'crown': material(f'sft{lod}_crown', albedo=ca, double_sided=True, rough=0.5),
             'dark': material(f'sft{lod}_dark', color=(0.10, 0.10, 0.11), rough=0.7),
             'lobby': material(f'sft{lod}_lobby_glass', color=(0.06, 0.08, 0.09), rough=0.05, metal=0.3),
             'led': material(f'sft{lod}_led_emit', color=(0.3, 0.3, 0.3), emissive_img=la, emissive_strength=1.2),
@@ -294,24 +292,19 @@ def build_salesforce(lod):
     if lod < 2:
         zs = [-4.0, 14.0]
         loft(b.mb['lobby'], [ring(0, 0.97), ring(14, 0.97)], zs, cap_top=False)
-    zs = [14.0 + (SF_CROWN0 - 14.0) * (i / nz) for i in range(nz + 1)] if lod < 2 else [0.0, SF_CROWN0]
+    zs = [14.0 + (SF_CROWN0 - 14.0) * (i / nz) for i in range(nz + 1)] if lod < 2 else [0.0, SF_TAPER0, 150.0, 200.0, 245.0, SF_CROWN0]
     loft(b.mb['facade'], [ring(z) for z in zs], zs, ts_u=6.0, ts_v=8.3, cap_top=False)
-    # crown: open lattice shell (fins) + mechanical core + LED screen band
-    zc = [SF_CROWN0 + (SF_TOP - SF_CROWN0) * i / 6 for i in range(7)]
+    # crown: open shell of perforated panels, LED screen just inside its rim, mechanical floor below
+    nc = {0: 12, 1: 5, 2: 3}[lod]
+    zc = [SF_CROWN0 + (SF_TOP - SF_CROWN0) * (i / nc) for i in range(nc + 1)]
+    loft(b.mb['crown'], [ring(z) for z in zc], zc, ts_u=6.0, ts_v=8.3, cap_top=lod == 2)
     if lod < 2:
-        loft(b.mb['fins'], [ring(z) for z in zc], zc, ts_u=6.0, ts_v=8.3, cap_top=False)
-        # inner crown: mechanical core + LED screen band + light inner lattice shell (reads solid from afar)
-        loft(b.mb['dark'], [ring(SF_CROWN0, 0.78), ring(300.0, 0.74)], [SF_CROWN0, 300.0])
-        loft(b.mb['led'], [ring(z, 0.86) for z in (284.0, 306.0)], [284.0, 306.0], ts_u=40.0, ts_v=22.0, cap_top=False)
-        zi = [SF_CROWN0 + (SF_TOP - 4.0 - SF_CROWN0) * i / 5 for i in range(6)]
-        loft(b.mb['fins'], [ring(z, 0.93) for z in zi], zi, ts_u=5.0, ts_v=6.0, cap_top=False)
-        # roof rim
-        loft(b.mb['facade'], [ring(SF_TOP - 1.2), ring(SF_TOP)], [SF_TOP - 1.2, SF_TOP], cap_top=False)
-    else:
-        loft(b.mb['facade'], [ring(SF_CROWN0), ring(SF_TOP)], [SF_CROWN0, SF_TOP])
+        loft(b.mb['dark'], [ring(SF_CROWN0, 0.9), ring(312.0, 0.86)], [SF_CROWN0, 312.0])
+        loft(b.mb['led'], [ring(z, 0.95) for z in (312.0, SF_TOP - 1.5)], [312.0, SF_TOP - 1.5], ts_u=40.0, ts_v=22.0, cap_top=False)
     if b.meta:
         m = b.meta
-        for za, zb in ((-4.0, 100.0), (100.0, 200.0), (200.0, SF_TOP)):
+        cuts = (-4.0, 100.0, 180.0, 230.0, 270.0, 300.0, SF_TOP)
+        for za, zb in zip(cuts, cuts[1:]):
             a = sf_a(za)
             m.box((-a, -a, za), (a, a, zb), 'Salesforce Kulesi')
         a = sf_a(SF_TOP) * 0.9
