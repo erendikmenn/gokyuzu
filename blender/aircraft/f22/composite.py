@@ -302,14 +302,14 @@ def shade_texels(P, N, C, A, views):
     base = np.where(dark[:, None], srgb_to_lin(np.array([14, 14, 15]) / 255.0)[None, :], base)
     bay_col = srgb_to_lin(np.array([196, 198, 192]) / 255.0) * (0.93 + 0.1 * fbm(P * 3.0, 2))[:, None]
     base = np.where(bay[:, None], bay_col, base)
-    # The intake duct begins in the skin's grey and fades with its depth behind the plane of the lip: hardly any daylight
-    # gets that far in, and the renderer has no light that knows it.
+    # The intake duct is dark right behind the lip in every photograph (front_close, front_34_ground_kentucky): hardly any
+    # daylight gets in, and the renderer has no light that knows it. So the skin's grey ends within half a metre of the lip.
     ti, to, bi = (np.asarray(f(), np.float32) for f in (O.lip_TI, O.lip_TO, O.lip_BI))
     plane = np.cross(to - ti, bi - ti)
     plane *= np.sign(plane[1]) / np.linalg.norm(plane)
     depth = (PL - ti) @ plane
-    into = smoothstep(0.03, 1.25, depth)[:, None]
-    duct_col = ramc[None, :] * 0.94 * (1 - into) ** 2 + srgb_to_lin([0.10, 0.105, 0.11])[None, :] * into
+    into = smoothstep(-0.02, 0.50, depth)[:, None]
+    duct_col = ramc[None, :] * 0.60 * (1 - into) ** 2 + srgb_to_lin([0.085, 0.09, 0.095])[None, :] * into
     base = np.where(((C > 0.30) & dark)[:, None], duct_col, base)
     base = np.where(window[:, None], srgb_to_lin([0.19, 0.23, 0.23]), base)
     aoe = np.clip(A, 0, 1)

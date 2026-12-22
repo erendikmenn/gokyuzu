@@ -183,9 +183,9 @@ def build_ducts(stations):
     ang = np.arctan2(ring0[:, 2] - cen[2], ring0[:, 0] - cen[0])
     ring_e = np.stack([ef_c[0] + R * np.cos(ang), np.full(n, ef_c[1]), ef_c[2] + R * np.sin(ang)], 1)
     rows = [ring0]
-    # The lip is a flat band about 6 cm wide; its outer edge keeps the four corners, the opening inside it has round ones
+    # The lip is a flat band about 5 cm wide (estimate from the photograph); its outer edge keeps the four corners, the opening inside it has round ones
     # (renders/ref/f22/front_close.jpg).
-    for inset, depth, soft in ((0.028, 0.002, 1), (0.056, 0.008, 3), (0.072, 0.030, 5), (0.084, 0.095, 7)):
+    for inset, depth, soft in ((0.022, 0.002, 1), (0.044, 0.006, 3), (0.057, 0.024, 5), (0.068, 0.085, 7)):
         lip_in = ring0 + (cen - ring0) * inset
         for _ in range(soft):
             lip_in = 0.5 * lip_in + 0.25 * (np.roll(lip_in, 1, axis=0) + np.roll(lip_in, -1, axis=0))
