@@ -379,13 +379,13 @@ export function createRig(gltfScene) {
     const cN = g > 0.99 ? clamp01(comp[0] ?? 0.35) : 0, cL = g > 0.99 ? clamp01(comp[1] ?? 0.35) : 0, cR = g > 0.99 ? clamp01(comp[2] ?? 0.35) : 0;
     // Follow the bays of the shipped model. With the airborne extension
     // carried through the fold, the nose tyres swept past the front lip
-    // and the main tyres missed the centre of each well by 5 cm.
+    // and the main tyres missed the centre of each well by 2 cm.
     const foldN = smooth(0.20, 0.78, legNose);
     setOffset(P.ngPiston, 0, (cN - 0.35 + 0.72 * foldN) * 0.30, 0);
     // nose-wheel steering (VisualState.steer, rad, + = right): lower strut + wheels turn about the strut axis
     const steer = g > 0.98 ? Math.max(-1.3, Math.min(1.3, v.steer || 0)) : 0;
     setRot(P.ngPiston, -steer, Y_AXIS);
-    const foldMain = 0.144 * smooth(0.32, 0.87, legMain);
+    const foldMain = 0.071 * smooth(0.32, 0.87, legMain);
     setOffset(P.mgPistonL, 0, (cL - 0.35 + foldMain) * 0.34, 0);
     setOffset(P.mgPistonR, 0, (cR - 0.35 + foldMain) * 0.34, 0);
     // wheels
