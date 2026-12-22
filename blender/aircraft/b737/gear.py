@@ -71,6 +71,8 @@ def build_gear(mats, fus_obj):
         P = np.array(prof)
         UV = np.zeros((P.shape[0], P.shape[1], 2)) + 0.5
         dm = mk.grid(P, UV, wrap=False)
+        if side < 0:    # mirrored: turn the faces outwards again
+            dm.flip()
         dm2 = dm.copy(); dm2.translate(np.array([-side * 0.02, 0, 0])); dm2.flip()
         dm.merge(dm2)
         door.merge(dm)
