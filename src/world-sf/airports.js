@@ -9,7 +9,7 @@ import { buildSigns } from './airports_signs.js';
 import { loadBuildings, updateBuildingLights } from './airports_buildings.js';
 import { buildProps, prefetchProps, updateProps, setPropsDensity, addAgentLods } from './airports_props.js';
 import { buildFence, buildCables, buildFloodPools } from './airports_extras.js';
-import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, levelSignature } from './airports_drape.js';
+import { Draper, meshJob, fenceJob, lightsJob, instancedJob, rigidJob, levelSignature, levelsSeen } from './airports_drape.js';
 import { Colliders, fieldColliders } from './colliders.js';
 import { airportCheckpoint, createAirportStream } from './airport-stream.js';
 import { createAirportWarmup } from './airport-warmup.js';
@@ -183,7 +183,18 @@ export async function createAirports(ctx) {
     return again;
   }
 
+  /** Points every 100 m along the runways of a field. */
+  function alongRunways(icao) {
+    const out = [];
+    for (const { ends: [p, q] } of ctx.runways?.airports?.find((a) => a.icao === icao)?.runways || []) {
+      const n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 100);
+      for (let k = 0; k <= n; k++) out.push([p.x + (q.x - p.x) * k / n, p.z + (q.z - p.z) * k / n]);
+    }
+    return out;
+  }
+
   function setupDrape(apt) {
+    if (!apt.exact) { apt.exact = true; ctx.terrain?.exactHeights?.(alongRunways(apt.meta.icao)); }
     try {
       const O = apt.meta.origin;
       const dr = new Draper(ctx.terrain);
@@ -361,7 +372,7 @@ export async function createAirports(ctx) {
         if (!go && best.drapeDue <= 0) {
           // a new pass only when the terrain under the airport changed level since the last quiet pass (it used to
           // re-drape every 6 s forever), or the last pass still moved something
-          const sig = levelSignature(ctx.terrain, best.meta.origin[0], best.meta.origin[1], best.meta.radius || 3000, best.drapeSeen || (best.drapeSeen = new Int8Array(36).fill(-1)));
+          const sig = levelSignature(ctx.terrain, best.meta.origin[0], best.meta.origin[1], best.meta.radius || 3000, best.drapeSeen ||= levelsSeen(best.meta.radius || 3000));
           if (!sig || sig !== best.drapeSig || best.drapeMoved) { go = true; best.drapeSigNext = sig; } else best.drapeDue = 1.0;
         }
         if (go) {

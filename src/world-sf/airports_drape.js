@@ -54,14 +54,19 @@ export class Draper {
 const EPS = 0.03;
 const CLOSE = 0.004;   // m; pavement and paint: the paint lies 2 cm above the runway (airports_ground.js LAYERS)
 
-/** Finest terrain height level seen so far on a 6×6 grid over a square (centre cx, cz, half size r), as a string that
- *  changes only when finer heights than ever before arrive under a grid point (`seen`: the per-point maxima, updated);
+/** Room for levelSignature's maxima: grid points at most 400 m apart, so that none of the finest tiles (512 m) lies between
+ *  them (with 6×6 points one that came last went unseen, and paint and runway kept its old heights). */
+export const levelsSeen = (r) => new Int8Array(Math.max(6, Math.ceil((2 * r) / 400)) ** 2).fill(-1);
+
+/** Finest terrain height level seen so far on a grid over a square (centre cx, cz, half size r), as a string that
+ *  changes only when finer heights than ever before arrive under a grid point (`seen`: levelsSeen(r), updated);
  *  '' when the terrain cannot tell (then the caller re-drapes on its timer as before). */
 export function levelSignature(terrain, cx, cz, r, seen) {
-  if (!terrain || !terrain.levelAt) return '';
+  if (!terrain || !terrain.exactLevelAt) return '';
+  const n = Math.sqrt(seen.length);
   let sig = '';
-  for (let j = 0, k = 0; j < 6; j++) for (let i = 0; i < 6; i++, k++) {
-    const lv = terrain.levelAt(cx - r + (2 * r * (i + 0.5)) / 6, cz - r + (2 * r * (j + 0.5)) / 6);
+  for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
+    const lv = terrain.exactLevelAt(cx - r + (2 * r * (i + 0.5)) / n, cz - r + (2 * r * (j + 0.5)) / n);
     if (lv > seen[k]) seen[k] = lv;
     sig += String.fromCharCode(66 + seen[k]);
   }

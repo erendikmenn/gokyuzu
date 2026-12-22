@@ -939,6 +939,21 @@ export async function createTerrain(ctx) {
     /** Level of the height data getHeight(x, z) samples (-1 outside / nothing loaded): tells placed objects whether
      *  finer terrain arrived since they were placed. */
     levelAt(x, z) { const n = nodeAt(x, z); return n ? Math.max(0, n.L - levelOffset) : -1; },
+    /** The same in half levels: the pinned packs round heights to 10 cm, a tile's own file (one half more) does not. */
+    exactLevelAt(x, z) { const n = nodeAt(x, z); return n ? 2 * Math.max(0, n.L - levelOffset) + (n.packed ? 0 : 1) : -1; },
+    /** Loads the own files of the tiles under some points ([x, z]) that so far have a pack's rounded heights: pavement and
+     *  paint 2 cm apart must not lie on 10 cm steps. A file that fails comes when its tile is drawn. */
+    async exactHeights(points) {
+      const todo = new Set();
+      for (const [x, z] of points) { const n = nodeAt(x, z); if (n && n.packed) todo.add(n); }
+      const list = [...todo];
+      await Promise.all([0, 1, 2, 3].map(async () => {
+        for (let n = list.pop(); n && !disposed; n = list.pop()) {
+          const buf = await fetchHeights(n).catch(() => null);
+          if (buf && n.heights && n.packed) decodeHeights(n, buf);
+        }
+      }));
+    },
     /** True while pinned heights (packs) for a part of the box are still to come; asks for them first. */
     pinsPending(x0, z0, x1, z1, purpose) {
       if (!pinGroups) return false;
