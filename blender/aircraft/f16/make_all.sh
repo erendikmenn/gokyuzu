@@ -34,6 +34,7 @@ for L in $($PY blender/common/brand.py liveries f16); do
   $PY blender/common/livery_glb.py assets/aircraft/f16/f16_livery_$L.glb \
     skin=assets/aircraft/f16/tex/skin_color_$L.jpg skin_lod=assets/aircraft/f16/tex/skin_color_${L}_lod.jpg
 done
+$PY blender/aircraft/f16/livery_order.py assets/aircraft/f16/liveries.json   # the menu's order
 if [ "$1" != "--no-renders" ]; then
   eval $B -b -P blender/aircraft/f16/build.py -- --renders
   # one menu thumbnail per display livery (thumb_<name>.jpg; src/ui/menu.js shows the chosen paint's)
