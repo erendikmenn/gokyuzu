@@ -143,6 +143,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     G.mute = g(api.muted ? 0 : 1);
     G.duck = g(userPaused ? 0 : 1);   // (a context first created on the pause screen / a mission card: silent from its first sample)
     G.mix = g(db(0));
+    // always two channels: when a sleeping bus took the last stereo input away, the mix fell to mono, and the browser then
+    // clears the state of the high-pass behind it (a click 0.6 s after every change into a cockpit with a mono interior)
+    G.mix.channelCount = 2; G.mix.channelCountMode = 'explicit';
     G.analyser = ctx.createAnalyser();
     G.analyser.fftSize = 4096;
     G.hp = ctx.createBiquadFilter(); G.hp.type = 'highpass'; G.hp.frequency.value = 22; G.hp.Q.value = 0.7;
