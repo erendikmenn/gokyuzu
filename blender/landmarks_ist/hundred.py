@@ -22,6 +22,8 @@ GRASS, GRASS2, LINE, DARK = '#4F8A3A', '#5C9A44', '#EEF2EA', '#20262B'
 
 
 def hundred_mats():
+    for lod in (0, 1, 2):                               # stone, tiles and lead are matt (the ships' paint is not): no white roofs against the sun
+        mats(lod).setdefault('flat', material(f'ist{lod}_flat', color=(1, 1, 1), rough=0.96))
     ship_mats()
     for lod in (0, 1, 2):
         M = mats(lod)
