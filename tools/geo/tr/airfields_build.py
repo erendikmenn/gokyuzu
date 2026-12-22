@@ -15,10 +15,12 @@ barrack, tank and parked aircraft on the military side is a generic model placed
 free. The result is not a picture of the real base and must not be described as one.
 """
 import argparse
+import gzip
 import json
 import math
 import os
 import random
+import struct
 import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
@@ -55,6 +57,9 @@ BASES = {
     'LTBS': 'heli', 'LTBT': 'trainer', 'LTBU': 'heli', 'LTBV': 'heli', 'LTBX': 'heli', 'LTCA': 'heli', 'LTCC': 'fighter', 'LTCD': 'heli', 'LTCE': 'fighter', 'LTCJ': 'heli',
     'LTCK': 'heli', 'LTFA': 'trainer', 'LTFL': 'heli', 'LTFN': 'heli', 'LCGK': 'trainer',
 }
+CITY_STAYS = {'LTBX'}  # inside İstanbul's own city (assets/ist), which is not built again for this map: the base keeps clear of its houses
+# the way of the tanker to its stand on the apron (metres along and to the right of the middle of the runway, as in src/refuel/bases.js)
+KEPT = {'LTAG': ('05', [(500, 239), (500, 300)])}
 QUIET = {'LTAF'}      # closed to scheduled flights since August 2024 (LTDB took them over): flying schools, a few airliners
 SHELTERS = {'LTFE'}                                           # civil today, with the pads of an older base on the far side: treated like a base's
 WIDE = {'LTAI': 58, 'LTBS': 60, 'LTFE': 62, 'LTAF': 66, 'LTAJ': 70, 'LTAU': 70, 'LTCG': 70, 'LCEN': 66, 'LTDB': 62, 'LTFH': 75}   # stands wider than this take a wide-body
@@ -67,6 +72,25 @@ SHAPED = {'LTFO': (36.0, 9.0), 'LTDB': (46.0, 9.2)}
 FACTS = {f['icao']: f for f in json.loads((ROOT / 'data/tr/airfields.json').read_text(encoding='utf8'))['airfields']}
 AIP = json.loads((SOURCES / 'aip.json').read_text(encoding='utf8'))
 STANDS = json.loads((SOURCES / 'stands.json').read_text(encoding='utf8'))
+
+
+def city_blocks(area):
+    """Houses and trees of assets/ist/city round an area (1 km tiles with 4 m cells, see src/world-sf/city_obstacles.js)."""
+    out, (x0, z0, x1, z1) = [], area.bounds
+    for i in range(math.floor(x0 / 1000), math.floor(x1 / 1000) + 1):
+        for j in range(math.floor(z0 / 1000), math.floor(z1 / 1000) + 1):
+            solid, trees = (ROOT / f'assets/ist/city/{d}/{i}_{j}.{e}' for d, e in (('obst', 'bin.gz'), ('trees', 'bin')))
+            if solid.exists():
+                raw = gzip.decompress(solid.read_bytes())
+                n, (w, h) = struct.unpack_from('<I', raw, 12)[0], struct.unpack_from('<2H', raw, 20)
+                cells = np.frombuffer(raw, '<u2', w * h, 24 + 12 * n).reshape(h, w)
+                out += [box(i * 1000 + 4 * b, j * 1000 + 4 * a, i * 1000 + 4 * b + 4, j * 1000 + 4 * a + 4) for a, b in zip(*np.nonzero(cells))]
+            if trees.exists():
+                raw = trees.read_bytes()
+                n = struct.unpack_from('<I', raw, 12)[0]
+                rows = np.frombuffer(raw, np.dtype([('x', '<f4'), ('z', '<f4'), ('rest', 'V4')]), n, len(raw) - 12 * n)
+                out += [Point(float(r['x']), float(r['z'])).buffer(2.5, 2) for r in rows]
+    return unary_union([g for g in out if g.intersects(area)] or [Polygon()])
 
 
 def unit(v):
@@ -131,9 +155,11 @@ class Field:
         self.facts, self.page = FACTS[icao], AIP[icao]
         self.use = self.facts['use']
         self.kind = BASES.get(icao) if self.use != 'sivil' else None
+        self.foreign = Polygon()                                  # pavement of the fields next door
         self.el = self.mine(osm.load(SHARED_FILE.get(icao, icao.lower())))
         self.rng = random.Random(sum(map(ord, icao)) * 104729)
         self.warnings, self.linked, self.lots = [], 0, []
+        self.more_lots, self.more_roads = [], []                  # what the invented side adds to the mapped car parks and roads
 
     def mine(self, elements):
         """Without what belongs to a neighbour: Gaziemir lies 1 km from Menderes, Güvercinlik 3 km from Etimesgut."""
@@ -142,7 +168,7 @@ class Field:
         others = [g for k, g in spines.items() if k != self.icao and g.distance(here) < 16000]
         if not others:
             return elements
-        out = []
+        out, foreign = [], [g.buffer(70, cap_style='square') for g in others]
         for e in elements:
             tags = e['tags']
             if tags.get('aeroway') == 'aerodrome' or not ('aeroway' in tags or 'building' in tags or 'amenity' in tags or 'man_made' in tags):
@@ -153,6 +179,10 @@ class Field:
             p = Point(*B_local(q['lon'], q['lat']))
             if here.distance(p) <= min(o.distance(p) for o in others):
                 out.append(e)
+            elif tags.get('aeroway') in ('taxiway', 'taxilane', 'apron') and e['type'] == 'way' and len(g) > (2 if tags['aeroway'] == 'apron' else 1):
+                pts = [B_local(q['lon'], q['lat']) for q in g]
+                foreign.append(Polygon(pts).buffer(3) if tags['aeroway'] == 'apron' else LineString(pts).buffer(20))
+        self.foreign = unary_union(foreign)
         return out
 
     # ---------------------------------------------------------------- the published part
@@ -357,6 +387,8 @@ class Field:
         everything = [np.array(B_local(s['lon'], s['lat'])) for s in STANDS.get(self.icao, ())]
         for p, s in zip(everything, STANDS.get(self.icao, ())):
             company = sum(np.linalg.norm(p - q) < 120 for q in everything) > 2
+            if any(np.linalg.norm(p - q) < 10 for q, r in rows):       # the same place for another type of aircraft (4A beside 4)
+                continue
             (rows if paved.distance(Point(*p)) < (400 if company else 90) else far).append((p, (s.get('ref') or '').strip()))
         if far:
             self.warnings.append('yayımlanan park yeri koordinatı kaplamadan uzak, atlandı: ' + ', '.join(r or '?' for p, r in far))
@@ -422,7 +454,11 @@ class Field:
             else:
                 d = unit(away) if away is not None else np.array([0.0, -1.0])
             rows.append((LineString([tuple(p - d * 38), tuple(p)]), {'ref': ref, 'oriented': True}, f's{ref}'))
-        return rows
+        kept = []
+        for r in rows:
+            if all(math.dist(r[0].coords[-1], k[0].coords[-1]) > 10 for k in kept):
+                kept.append(r)
+        return kept
 
     def apron_for(self, rows, paved):
         """Pavement under published stands that the map does not have."""
@@ -494,16 +530,17 @@ class Field:
             self.warnings.append(f'bina haritada iki kez: {i} çıkarıldı')
         ap.buildings = [b for b in ap.buildings if b['id'] not in out]
 
-    def tower(self, ap, ground, terminals, busy):
-        rows = []
+    def tower(self, ap, ground, terminals, busy, plan=None):
+        """The mapped tower of a civil side; at a base an invented one beside the invented apron, wherever the map has the real one."""
+        rows, base = [], self.use == 'askeri'
         for g, t, i, ty in osm.polygons(self.el, lambda t: t.get('aeroway') == 'tower' or t.get('man_made') == 'tower'):
             if t.get('tower:type') in (None, 'aircraft_control', 'airport_control') or t.get('aeroway') == 'tower':
                 rows.append((t.get('tower:type') is not None or t.get('aeroway') == 'tower', g.centroid, t))
         for p, t, i in osm.nodes(self.el, lambda t: t.get('aeroway') == 'tower' or t.get('tower:type') in ('aircraft_control', 'airport_control')):
             rows.append((True, Point(p), t))
         near = ap.paved.buffer(700)
-        rows = [r for r in rows if near.contains(r[1])]
-        top = 46.0 if busy > 40 else 34.0 if busy > 9 else 24.0 if self.facts['runways'][0]['length'] > 1600 else 14.0
+        rows = [r for r in rows if near.contains(r[1])] if not base else []
+        top = 24.0 if base else 46.0 if busy > 40 else 34.0 if busy > 9 else 24.0 if self.facts['runways'][0]['length'] > 1600 else 14.0
         if rows:
             sure, c, t = max(rows, key=lambda r: (r[0], float(str(r[2].get('height', 0)).replace('m', '').strip() or 0)))
             try:
@@ -512,9 +549,11 @@ class Field:
                 pass
         else:
             focus = unary_union(terminals).centroid if terminals else ap.apron.centroid if not ap.apron.is_empty else Point(*ap.origin)
-            base = ap.apron if not ap.apron.is_empty else ap.paved
+            edge = ap.apron if not ap.apron.is_empty else ap.paved
+            if base and plan and plan.get('line'):
+                edge, focus = plan['line'], plan['line'].centroid
             for tall, setback, free in ((top, 28, self.clear), (18.0, 14, self.clear), (12.0, 10, lambda ap, c, h: self.away(ap, c) > 85)):
-                spot = ground.beside(base, 14, 14, setback, lambda c, n: -abs(math.dist(c, (focus.x, focus.y)) - 110) if free(ap, c, tall) and not self.before(terminals, c) else None, step=8)
+                spot = ground.beside(edge, 14, 14, setback, lambda c, n: -abs(math.dist(c, (focus.x, focus.y)) - 110) if free(ap, c, tall) and not self.before(terminals, c) else None, step=8)
                 if spot:
                     top = min(top, tall)
                     break
@@ -523,7 +562,7 @@ class Field:
                 return
             c = Point(*spot[0])
             ground.take(slab(spot[0], spot[1], 14, 14))
-            self.warnings.append('kule haritada yok; genel kule boş yere kondu')
+            self.warnings.append('üssün kulesi serbestçe yerleştirildi' if base else 'kule haritada yok; genel kule boş yere kondu')
         x, z = round(c.x - ap.origin[0], 2), round(c.y - ap.origin[1], 2)
         r = 4.6 if top < 20 else 5.2 if top < 40 else 6.2
         top, r = SHAPED.get(self.icao, (top, r))
@@ -566,11 +605,13 @@ class Field:
         if focus is None:
             pts = [(s['x'] + ap.origin[0], s['z'] + ap.origin[1]) for s in ap.stands]
             focus = MultiPoint(pts).centroid if pts else apron.centroid
-            w = 46.0 if busy < 3 else 90.0 if busy < 8 else 150.0
-            spot = ground.beside(apron, w, 34, 24, lambda c, n: -math.dist(c, (focus.x, focus.y)) + .4 * self.away(ap, c) if self.clear(ap, c, 11) else None)
+            club = max(rf.L for rf in ap.rf) < 1000                  # a flying club's strip has a club house
+            w, d, h, kind, name = (26.0, 12.0, 6.0, 'office', 'kulüp binası') if club else (46.0 if busy < 3 else 90.0 if busy < 8 else 150.0, 34.0, 11.0, 'terminal', 'terminal binası')
+            spot = ground.beside(apron, w, d, 24, lambda c, n: -math.dist(c, (focus.x, focus.y)) + .4 * self.away(ap, c) if self.clear(ap, c, 11) else None)
             if spot:
-                terminals = [self.put(ap, ground, spot, w, 34, 11, 'terminal', 'terminal binası')]
-                self.warnings.append('terminal haritada yok; genel terminal kondu')
+                hall = self.put(ap, ground, spot, w, d, h, kind, name)
+                terminals = [] if club else [hall]
+                self.warnings.append('haritada bina yok; kulüp binası kondu' if club else 'terminal haritada yok; genel terminal kondu')
             else:
                 self.warnings.append('terminal için boş yer yok')
         near = lambda far: (lambda c, n: -abs(math.dist(c, (focus.x, focus.y)) - far) if self.clear(ap, c, 9) and not self.before(terminals, c) else None)
@@ -609,24 +650,29 @@ class Field:
         civil = unary_union([t.centroid for t in terminals]) if terminals else None
         far = lambda c: min(900.0, civil.distance(Point(*c))) if civil is not None else 400.0
         strip = lambda c: min(abs(rf.st(*c)[1]) for rf in rfs)
-        plan = dict(rows=[], shelters=[], hangars=None)
+        plan = dict(shelters=[], halls=[], relaxed=False)
         taxi, extra = [], []
         big = not light
         busy = unary_union([rf.poly().buffer(62) for rf in rfs])
         mine = [a for a in aprons if a.area > 9000 and a.difference(busy).area > 7000 and (civil is None or a.distance(civil) > 420)]
         if mine:
-            plan['line'] = max(mine, key=lambda a: min(a.area, 60000) + 20 * far((a.centroid.x, a.centroid.y)))
+            mine.sort(key=lambda a: -min(a.area, 60000) - 20 * far((a.centroid.x, a.centroid.y)))
+            plan['line'], plan['more'] = mine[0], mine[1:3]
         else:
             w, d = (330, 95) if big else (190, 80)
             spot = self.new_apron(None, ap_taxi, ground, w, d, lambda c, n: far(c) - abs(strip(c) - 330) if strip(c) > 200 + d / 2 else None)
-            if spot is None:
+            small = [a for a in aprons if a.area > 3000]
+            if spot is None and small:                             # a strip with its only apron beside the runway
+                plan.update(line=max(small, key=lambda a: a.area), relaxed=True)
+            elif spot is None:
                 self.warnings.append('üs apronu için boş yer yok')
                 return taxi, extra, plan
-            p, c, u, n = spot
-            plan['line'] = slab(c, u, w, d)
-            extra.append(plan['line'])
-            taxi.append((LineString([tuple(p), tuple(c - n * (d / 2 - 6))]), 20.0, ''))
-            ground.take(plan['line'], 14)
+            else:
+                p, c, u, n = spot
+                plan['line'] = slab(c, u, w, d)
+                extra.append(plan['line'])
+                taxi.append((LineString([tuple(p), tuple(c - n * (d / 2 - 6))]), 20.0, ''))
+                ground.take(plan['line'], 14)
         if self.kind == 'fighter':
             n_has = 8 if big else 4
             w, d = 60 * n_has / 2 + 70, 230
@@ -648,10 +694,20 @@ class Field:
                     plan['shelters'].append((at, u, n * side))
                     extra.append(slab(loop + (at - loop) @ u * u + n * side * 24, u, 24, 48))
                 ground.take(slab(c, u, w, d), 10)
+        line = plan['line']
+        for k in range(3 if not light else 2):
+            for setback in (26, 60, 100, 140) if plan['relaxed'] else (26,):
+                spot = ground.beside(line, 62, 48, setback, lambda c, n: .6 * self.away(self.ap, c) - abs(line.distance(Point(*c)) - 50) if self.clear(self.ap, c, 14) else None)
+                if spot:
+                    c, u, n = spot
+                    plan['halls'].append(spot)
+                    extra.append(slab(c - n * (24 + setback / 2 - 1), u, 46, setback + 4))
+                    ground.take(slab(c, u, 62, 48))
+                    break
         return taxi, extra, plan
 
     def finish_base(self, ap, ground, plan, light):
-        line = plan.get('line')
+        line, first = plan.get('line'), len(ap.buildings)
         for k, (at, u, out) in enumerate(plan['shelters']):
             self.put(ap, ground, (at, u, out), 22.0, 38.0, 9.5, 'has', 'sığınak (HAS)', rect=True, num=k + 1)
             nose = at - out * (38 / 2 - 9)
@@ -659,15 +715,19 @@ class Field:
                                   cls='fighter_has', occ=self.rng.random() < .55, ref=f'HAS{k + 1}', jb=False, model='f16'))
         if line is None:
             return
-        self.flight_line(ap, line, light)
+        self.flight_line(ap, line, light, 32.0 if plan['relaxed'] else None)
+        for other in plan.get('more', ()):                           # taxiways leave little room on some aprons
+            if sum(s['cls'] != 'fighter_has' and not s['ref'] for s in ap.stands) < (4 if light else 9):
+                self.flight_line(ap, other, True)
         away = lambda want: (lambda c, n: .6 * self.away(ap, c) - abs(line.distance(Point(*c)) - want) if self.clear(ap, c, 14) else None)
-        for k in range(3 if not light else 2):
-            spot = ground.beside(line, 62, 48, 26, away(50))
-            if spot:
-                self.put(ap, ground, spot, 62.0, 48.0, 17.0, 'hangar_mil', 'bakım hangarı', rect=True, num=k + 1)
+        for k, spot in enumerate(plan['halls']):
+            self.put(ap, ground, spot, 62.0, 48.0, 17.0, 'hangar_mil', 'bakım hangarı', rect=True, num=k + 1)
+        first = len(ap.buildings)
         rows = [(58, 24, 10, 'ops', 'harekât binası'), (46, 24, 8, 'fire_mil', 'itfaiye'), (66, 22, 12, 'hq', 'karargâh'), (76, 16, 12, 'barracks', 'koğuş'),
                 (76, 16, 12, 'barracks', 'koğuş'), (70, 28, 10, 'warehouse_mil', 'depo'), (50, 20, 8, 'office_mil', 'hizmet binası')]
-        for w, d, h, kind, name in rows[:4] if light else rows:
+        rows = rows[:4] if light else rows[:self.rng.choice((5, 6, 7))]
+        self.rng.shuffle(rows)                                     # (no two bases alike)
+        for w, d, h, kind, name in rows:
             spot = ground.beside(line.buffer(80 if kind in ('ops', 'fire_mil') else 150, join_style='mitre'), w, d, 4, away(110), step=20)
             if spot:
                 self.put(ap, ground, spot, float(w), float(d), float(h), kind, name, rect=True)
@@ -678,8 +738,62 @@ class Field:
                 q = c + u * 20 * k
                 ap.add_building(Point(*q).buffer(7.5, 20), 9.0, 'fuel_tank', name='yakıt tankı', extra=dict(circle=[round(q[0] - ap.origin[0], 2), round(q[1] - ap.origin[1], 2), 7.5]))
             ground.take(slab(c, u, 60, 32))
+        self.base_roads(ap, ground, line, first)
 
-    def flight_line(self, ap, line, light):
+    def base_roads(self, ap, ground, line, first):
+        """A service road between the two rows of invented buildings, a spur to each of them and a small car park."""
+        solid = self.solids(ap)
+        mine = [p for p in (Polygon(b['poly']).buffer(0) for b in ap.buildings[first:] if len(b['poly']) > 2)]
+        if not mine:
+            return
+        from shapely import affinity
+        mine = [affinity.translate(p, *ap.origin) for p in mine]
+        shut = unary_union([ap.paved.buffer(9), solid.buffer(3), self.foreign.buffer(12)] + [rf.rect(-300, rf.L + 300, -rf.w / 2 - 60, rf.w / 2 + 60) for rf in ap.rf])
+        ring = LineString(line.buffer(130, join_style='mitre').exterior.coords).intersection(unary_union(mine).convex_hull.buffer(40))
+        runs = [r for r in lines_of(ring.difference(shut)) if r.length > 40]
+        if not runs:
+            return
+        spurs, whole = [], unary_union(runs)
+        for p in mine:
+            a, b = nearest_points(p, whole)
+            way = LineString([a, b])
+            if 1 < way.length < 75 and not way.buffer(2).intersects(unary_union([q for q in mine if q is not p] + [ap.paved])):
+                spurs.append(way.buffer(2.6, cap_style='square'))
+        self.more_roads = [r.buffer(3.5, cap_style='flat', join_style='round') for r in runs] + spurs
+        gates = []                                                 # and the way out, to the nearest edge of the field
+        for k in range(int(whole.length // 20) + 1):
+            p = whole.interpolate(20 * k)
+            q = nearest_points(ground.inside.exterior if ground.inside.geom_type == 'Polygon' else ground.inside.boundary, p)[0]
+            way = LineString([p, q])
+            if 20 < way.length < 700 and not way.buffer(4).intersects(shut):
+                gates.append(way)
+        if gates:
+            self.more_roads.append(min(gates, key=lambda w: w.length).buffer(3, cap_style='flat'))
+        for r in self.more_roads:
+            ground.take(r, .1)
+        spot = ground.beside(whole.buffer(3.5, cap_style='flat'), 44, 17, .3, lambda c, n: -unary_union(mine).centroid.distance(Point(*c)), step=8)
+        if spot:
+            self.more_lots.append(slab(spot[0] - spot[2] * .5, spot[1], 44, 17))
+            ground.take(self.more_lots[-1])
+
+    @staticmethod
+    def solids(ap):
+        from shapely import affinity
+        solid = unary_union([Polygon(b['poly']).buffer(0) for b in ap.buildings if len(b['poly']) > 2] or [Polygon()])
+        return affinity.translate(solid.buffer(0), *ap.origin)
+
+    def kept(self, ap):
+        """Pavement that stays empty for a tanker taxiing to its stand."""
+        if self.icao not in KEPT:
+            return Polygon()
+        ident, way = KEPT[self.icao]
+        record = next(a for a in B.RUNWAYS['airports'] if a['icao'] == self.icao)
+        ref = next(r for r in record['runways'] if ident in [e['ident'] for e in r['ends']])
+        a, b = (np.array([e['x'], e['z']]) for e in sorted(ref['ends'], key=lambda e: e['ident'] != ident))
+        d, m = unit(b - a), (a + b) / 2
+        return LineString([tuple(m + d * s + np.array([-d[1], d[0]]) * o) for s, o in way]).buffer(26)
+
+    def flight_line(self, ap, line, light, off_runway=None):
         """Parked aircraft in one or two rows on the base's apron, clear of the taxi lines."""
         rect = line.minimum_rotated_rectangle
         ring = np.asarray(rect.exterior.coords)[:4]
@@ -692,13 +806,13 @@ class Field:
         if n @ side < 0:
             n = -n                                                   # n points away from the runway: noses towards it
         half = max(np.linalg.norm(a), np.linalg.norm(b)) / 2
-        cls, gap, need, share = {'fighter': ('fighter', 27, 14, .55), 'heli': ('heli', 34, 17, .5), 'transport': ('transport', 56, 30, .5),
+        cls, gap, need, share = {'fighter': ('fighter', 27, 14, .55), 'heli': ('heli', 34, 17, .5), 'transport': ('transport', 56, 30, .75),
                                  'trainer': ('trainer', 22, 11, .5)}[self.kind]
-        lanes = prep(unary_union([p.buffer(need) for p, w, r in ap.twy_cl]) if ap.twy_cl else Polygon())
+        lanes = prep(unary_union([p.buffer(need) for p, w, r in ap.twy_cl] + [self.kept(ap).buffer(need)]))
         inner = prep(line.buffer(-need * .8))
         depth, limit = min(np.linalg.norm(a), np.linalg.norm(b)), 8 if light else 16
         taken = [np.array([s['x'], s['z']]) + ap.origin for s in ap.stands]
-        off_runway = 62.0 if depth > 60 else 45.0
+        off_runway = off_runway or (62.0 if depth > 60 else 45.0)
 
         def row(t):
             out = []
@@ -722,7 +836,7 @@ class Field:
             ap.mark(LineString([tuple(p + n * 12), tuple(p - n * 2)]).buffer(.15, cap_style='flat').intersection(ap.paved), YELLOW)
         for s in (-.5, 0, .5):
             m = c + u * half * 1.6 * s + n * (min(np.linalg.norm(a), np.linalg.norm(b)) / 2 - 3)
-            if line.contains(Point(*m)):
+            if line.contains(Point(*m)) and not self.kept(ap).contains(Point(*m)):
                 self.mast(ap, m)
 
     # ---------------------------------------------------------------- landside and the rest
@@ -734,38 +848,75 @@ class Field:
         ap.floods.append([x, z, 25.0])
 
     def landside(self, ap, ground, terminals, boundary):
-        """Car parks and access roads next to the terminal, with bays and a believable number of cars."""
-        if not terminals:
-            return
-        term = unary_union(terminals)
-        reach = term.buffer(420)
-        solid = unary_union([Polygon(b['poly']) for b in ap.buildings if len(b['poly']) > 2])
-        solid = unary_union([solid]).buffer(0)
-        from shapely import affinity
-        solid = affinity.translate(solid, *ap.origin)
-        lots = [g for g, t, i, ty in osm.polygons(self.el, lambda t: t.get('amenity') == 'parking' and t.get('parking', 'surface') == 'surface' and 'building' not in t)
-                if reach.intersects(g) and g.area > 250]
-        around = unary_union([term.buffer(170)] + [g.buffer(45) for g in lots] + ([boundary.buffer(25)] if boundary is not None else []))
-        reach = reach.intersection(around).difference(unary_union([rf.rect(-300, rf.L + 300, -rf.w / 2 - 40, rf.w / 2 + 40) for rf in ap.rf]))
-        roads = []
-        width = {'motorway': 11, 'trunk': 11, 'primary': 9, 'secondary': 8, 'tertiary': 7.5, 'unclassified': 6.5, 'service': 6}
-        for ln, t, i in osm.lines(self.el, lambda t: 'highway' in t):
-            if not reach.intersects(ln) or t.get('tunnel') or t.get('surface') in UNPAVED or t['highway'] not in width and t['highway'][-5:] != '_link':
-                continue
-            w = width.get(t['highway'].replace('_link', ''), 6)
-            roads.append(ln.intersection(reach).buffer(w / 2, cap_style='flat', join_style='round'))
-        roads = [r for r in roads if not r.is_empty]
-        if not lots:
-            c = np.array(term.centroid.coords[0])
-            spot = ground.beside(max(polys_of(term), key=lambda p: p.area), 84, 48, 22, lambda q, n: self.away(ap, q))
-            if spot:
-                lots = [slab(spot[0], spot[1], 84, 48)]
-                ground.take(lots[0])
-                self.warnings.append('otopark haritada yok; genel otopark kondu')
-        self.lots = lots
-        area = unary_union(lots + roads).difference(unary_union([ap.paved.buffer(2), solid.buffer(.5)]))
+        """Car parks and access roads next to the terminal, and those of the invented base."""
+        lots, roads, solid = [], [], self.solids(ap)
+        if terminals:
+            term = unary_union(terminals)
+            reach = term.buffer(420)
+            lots = [g for g, t, i, ty in osm.polygons(self.el, lambda t: t.get('amenity') == 'parking' and t.get('parking', 'surface') == 'surface' and 'building' not in t)
+                    if reach.intersects(g) and g.area > 250]
+            around = unary_union([term.buffer(170)] + [g.buffer(45) for g in lots] + ([boundary.buffer(25)] if boundary is not None else []))
+            reach = reach.intersection(around).difference(unary_union([rf.rect(-300, rf.L + 300, -rf.w / 2 - 40, rf.w / 2 + 40) for rf in ap.rf]))
+            width = {'motorway': 11, 'trunk': 11, 'primary': 9, 'secondary': 8, 'tertiary': 7.5, 'unclassified': 6.5, 'service': 6}
+            mapped = []
+            for ln, t, i in osm.lines(self.el, lambda t: 'highway' in t):
+                if t.get('tunnel') or t.get('surface') in UNPAVED or t['highway'] not in width and t['highway'][-5:] != '_link':
+                    continue
+                w = width.get(t['highway'].replace('_link', ''), 6)
+                mapped.append((ln, w))
+                if reach.intersects(ln):
+                    roads.append(ln.intersection(reach).buffer(w / 2, cap_style='flat', join_style='round'))
+            roads = [r for r in roads if not r.is_empty]
+            busy = unary_union(roads + [ap.paved]).buffer(1)
+            for hall in terminals:
+                deck = any(b['kind'] == 'garage' and hall.distance(Point(b['poly'][0][0] + ap.origin[0], b['poly'][0][1] + ap.origin[1])) < 260 for b in ap.buildings if b['poly'])
+                enough = 24 if deck else min(160, max(24, hall.area / 100))
+                if len(self.bays([g for g in lots if g.distance(hall) < 200], busy)) >= enough or any(h.distance(hall) < 60 and h.area > hall.area for h in terminals):
+                    continue
+                room = Ground(ground.inside, [ap.paved.buffer(12), solid.buffer(5), self.foreign.buffer(30), unary_union(roads).buffer(2)] + lots)
+                sizes = [(130, 64)] * (hall.area > 8000) + [(84, 48), (62, 34), (62, 17), (44, 34), (44, 17), (34, 17)]
+                spot = next((s + size for size in sizes[2 * bool(hall.area < 900):] for back in (18, 40, 70, 110, 160)
+                             for s in [room.beside(hall, *size, back, lambda q, n: self.away(ap, q), step=8)] if s), None)
+                if spot:
+                    lots.append(slab(spot[0], spot[1], *spot[3:]))
+                    ground.take(lots[-1])
+                    self.warnings.append('otopark haritada yok; genel otopark kondu')
+                roads += self.access(ap, hall, lots, roads, mapped, solid)
+        self.lots = lots + self.more_lots
+        roads += self.more_roads
+        area = unary_union(self.lots + roads).difference(unary_union([ap.paved.buffer(2), solid.buffer(.5)]))
         add_draped(ap.surf['road'], unary_union([p for p in polys_of(area) if p.area > 350]), cell=40)
-        bays, cars, busy = [], [], unary_union(roads + [ap.paved]).buffer(1)
+        busy = unary_union(roads + [ap.paved]).buffer(1)
+        if lots:
+            self.park(ap, lots, busy, term, solid, min(360, 50 + 22 * len(ap.stands)), 14)
+        if self.more_lots:
+            self.park(ap, self.more_lots, busy, unary_union(self.more_lots), solid, 16, 1)
+
+    def access(self, ap, term, lots, roads, mapped, solid):
+        """A road of our own to the terminal's car park where the map has none that comes near."""
+        near = [g for g in lots if g.distance(term) < 200]
+        if not near or any(r.distance(g) < 25 for r in roads for g in near):
+            return []
+        lot = min(near, key=term.distance)
+        shut = unary_union([ap.paved.buffer(12), solid.buffer(4)] + [rf.rect(-200, rf.L + 200, -rf.w / 2 - 60, rf.w / 2 + 60) for rf in ap.rf])
+        ways = []
+        for ln, w in mapped:
+            a, b = nearest_points(lot, ln)
+            way = LineString([a, b])
+            if 5 < way.length < 1500 and not way.intersects(shut):
+                ways.append(way)
+        if not ways:
+            self.warnings.append('terminale yol yok')
+            return []
+        way = min(ways, key=lambda w: w.length)
+        self.warnings.append('terminal yolu haritada yok; en yakın yola bağlandı')
+        a, b = np.array(way.coords[0]), np.array(way.coords[1])
+        return [LineString([tuple(a - unit(b - a) * 6), tuple(b)]).buffer(3.5, cap_style='flat')]
+
+    @staticmethod
+    def bays(lots, busy):
+        """(line beside the bay, centre, direction of the car) of every bay that fits into the car parks."""
+        rows = []
         for lot in lots:
             ring = np.asarray(lot.minimum_rotated_rectangle.exterior.coords)[:4]
             along = unit(max(ring[1] - ring[0], ring[2] - ring[1], key=np.linalg.norm))
@@ -782,35 +933,137 @@ class Field:
                         p = corner + along * (2.6 + 2.6 * k) + across * y
                         if not inner.contains(slab(p, along, 2.6, 5.2)):
                             continue
-                        bays.append(LineString([tuple(p - along * 1.3 - across * 2.5), tuple(p - along * 1.3 + across * 2.5)]).buffer(.06, cap_style='flat'))
-                        cars.append((p, across if r % 2 else -across))
-        if bays:
-            # the rows nearest to the terminal are the ones that get lines, and the fuller ones
-            near = sorted(range(len(bays)), key=lambda k: term.distance(Point(cars[k][0])))[:1800]
-            for k in near:
-                ap.mark(bays[k], WHITE)
-            want = min(220, int(len(near) * .45))
-            taken = sorted(near, key=lambda k: self.rng.random() * (60 + term.distance(Point(cars[k][0]))))[:want]
-            for p, d in (cars[k] for k in taken):
-                ap.props.append(dict(t='family_car', x=round(p[0] - ap.origin[0], 2), z=round(p[1] - ap.origin[1], 2), h=round(heading(d), 1)))
-            masts = []
-            for lot in sorted(lots, key=term.distance) if self.lit else ():
-                x0, z0, x1, z1 = lot.bounds
-                n, m = max(1, round((x1 - x0) / 70)), max(1, round((z1 - z0) / 70))
-                spots = [(x0 + (x1 - x0) * (i + .5) / n, z0 + (z1 - z0) * (j + .5) / m) for i in range(n) for j in range(m)] if n * m > 1 else [lot.representative_point().coords[0]]
-                for q in spots:
-                    if len(masts) < 14 and lot.area > 500 and lot.contains(Point(q)) and all(math.dist(q, o) > 55 for o in masts) and solid.distance(Point(q)) > 4:
-                        masts.append(q)
-                        self.mast(ap, q)
+                        rows.append((LineString([tuple(p - along * 1.3 - across * 2.5), tuple(p - along * 1.3 + across * 2.5)]).buffer(.06, cap_style='flat'), p, across if r % 2 else -across))
+        return rows
 
-    def fence(self, ap, boundary):
-        ring = boundary if boundary is not None else unary_union([ap.paved.buffer(130, quad_segs=2)] + [Polygon(b['poly']).buffer(0) for b in ()])
+    def park(self, ap, lots, busy, term, solid, most, lamps):
+        """Bays with a believable number of cars, the rows next to `term` first, and light masts between them."""
+        rows = self.bays(lots, busy)
+        bays, cars = [r[0] for r in rows], [r[1:] for r in rows]
+        # the rows nearest to the terminal are the ones that get lines, and the fuller ones
+        near = sorted(range(len(bays)), key=lambda k: term.distance(Point(cars[k][0])))[:1800]
+        for k in near:
+            ap.mark(bays[k], WHITE)
+        masts = []
+        for lot in sorted(lots, key=term.distance) if self.lit else ():
+            x0, z0, x1, z1 = lot.bounds
+            n, m = max(1, round((x1 - x0) / 70)), max(1, round((z1 - z0) / 70))
+            spots = [(x0 + (x1 - x0) * (i + .5) / n, z0 + (z1 - z0) * (j + .5) / m) for i in range(n) for j in range(m)] if n * m > 1 else [lot.representative_point().coords[0]]
+            for q in spots:
+                if len(masts) < lamps and lot.area > 500 and lot.contains(Point(q)) and all(math.dist(q, o) > 55 for o in masts) and solid.distance(Point(q)) > 4:
+                    masts.append(q)
+                    self.mast(ap, q)
+        near = [k for k in near if all(math.dist(cars[k][0], q) > 3.4 for q in masts)]
+        want = min(most, int(len(near) * .45))
+        taken = sorted(near, key=lambda k: self.rng.random() * (60 + term.distance(Point(cars[k][0]))))[:want]
+        for p, d in (cars[k] for k in taken):
+            ap.props.append(dict(t='family_car', x=round(p[0] - ap.origin[0], 2), z=round(p[1] - ap.origin[1], 2), h=round(heading(d), 1)))
+
+    def fence(self, ap, boundary, terminals):
+        """Round the field, outside everything an aircraft rolls on; open at roads and buildings and in front of the terminal."""
+        airside = unary_union([ap.paved.buffer(24)] + [rf.rect(-80, rf.L + 80, -rf.w / 2 - 48, rf.w / 2 + 48) for rf in ap.rf])
+        ring = unary_union([boundary.buffer(-2), airside]) if boundary is not None else ap.paved.buffer(130, quad_segs=2)
+        ways = unary_union([ln for ln, t, i in osm.lines(self.el, lambda t: 'highway' in t and t['highway'] not in ('footway', 'path', 'steps', 'cycleway'))] or [LineString()])
+        front = [unary_union([t] + [g for g in self.lots if g.distance(t) < 260]).convex_hull.buffer(6) for t in terminals]
+        gaps = unary_union([self.solids(ap).buffer(2), ways.intersection(ring.buffer(30)).buffer(6), self.foreign.buffer(24), ap.paved.buffer(18)]
+                           + front + [g.buffer(3) for g in self.lots + self.more_roads])
         rows = []
-        for p in polys_of(ring.buffer(-2).simplify(3)):
+        for p in polys_of(ring.simplify(3)):
             if p.area > 40000:
-                rows.append([[round(x - ap.origin[0], 1), round(z - ap.origin[1], 1)] for x, z in p.exterior.coords])
+                for ln in lines_of(LineString(p.exterior.coords).difference(gaps)):
+                    if ln.length > 25:
+                        rows.append([[round(x - ap.origin[0], 1), round(z - ap.origin[1], 1)] for x, z in ln.coords])
         ap.lines_extra['fence'] = rows
         ap.lines_extra['fenceLite'] = True
+
+    def lamps(self, ap):
+        """Light masts for every apron, just outside its edge and away from taxiways and buildings; one or two at a field without
+        published lights."""
+        shut = prep(unary_union([self.solids(ap).buffer(4), ap.paved.buffer(3), self.kept(ap)] + [p.buffer(26) for p, w, r in ap.twy_cl]
+                                + [rf.rect(-60, rf.L + 60, -rf.w / 2 - 60, rf.w / 2 + 60) for rf in ap.rf]))
+        lit = [np.array(f[:2]) + ap.origin for f in ap.floods]
+        for p in sorted(polys_of(ap.apron), key=lambda p: -p.area):
+            if p.area < 2500:
+                continue
+            here, near = [q for q in lit if p.distance(Point(*q)) < 14], []
+            ring = p.buffer(5).exterior
+            for k in range(int(ring.length // 12) + 1):
+                m = ring.interpolate(12 * k)
+                if not shut.contains(m):
+                    near.append(np.array(m.coords[0]))
+            want = min(14, max(1, round(p.area / 14000))) if self.lit else 1 if len(lit) < 2 else 0
+            while len(here) < want and near:
+                best = max(near, key=lambda q: min((np.linalg.norm(q - o) for o in here), default=-np.linalg.norm(q - p.centroid.coords[0])))
+                if here and min(np.linalg.norm(best - o) for o in here) < 60:
+                    break
+                here.append(best)
+                lit.append(best)
+                self.mast(ap, best)
+
+    # metres forward of the nose wheel, half length and half width of the parts of a parked aircraft (AC in src/world-sf/airports_props.js)
+    BODY = dict(narrow=((-13.7, 18.8, 2.0), (-13.0, 3.6, 17.9)), wide=((-24.6, 31.4, 3.0), (-22.0, 6.0, 30.0)), fighter=((-2.5, 7.6, 4.8),), heli=((-2.2, 9.9, 8.2),),
+                ga=((-2.6, 3.7, .6), (-1.3, .8, 5.5)), trainer=((-2.9, 4.9, .7), (-2.4, 1.1, 5.2)), transport=((-9.5, 14.9, 2.3), (-7.8, 2.4, 20.1)))
+    BODY.update(remote=BODY['narrow'], small=BODY['narrow'], cargo_wide=BODY['wide'], fighter_has=BODY['fighter'])
+
+    def body(self, ap, s, grow=.5):
+        h, c = math.radians(s['h']), np.array([s['x'], s['z']]) + ap.origin
+        ahead, right = np.array([math.sin(h), -math.cos(h)]), np.array([math.cos(h), math.sin(h)])
+        return [slab(c + ahead * at, right, 2 * (half + grow), 2 * (long + grow)) for at, long, half in self.BODY[s['cls']]]
+
+    def settle(self, ap):
+        """No parked aircraft in another one, in a building, a mast or the bridge of the next gate, across a taxiway or off the
+        pavement. One that has to go takes a free stand where it fits."""
+        walls = prep(unary_union([self.solids(ap)] + [Point(f[0] + ap.origin[0], f[1] + ap.origin[1]).buffer(1) for f in ap.floods]))
+        paved, lanes, kept = ap.paved.buffer(2), [p for p, w, r in ap.twy_cl], self.kept(ap)
+        tree = STRtree(lanes) if lanes else None
+        bridges = [(tuple(j['sp'] or ()), LineString([(x + ap.origin[0], z + ap.origin[1]) for x, z in j['c']]).buffer(1.6)) for j in ap.jetbridges if len(j['c']) > 1]
+        placed, span = [], dict(narrow=18, remote=18, wide=31, transport=20)
+
+        def room(s):
+            return all(math.dist((s['x'], s['z']), (q['x'], q['z'])) >= span.get(s['cls'], 0) + span.get(q['cls'], 0) for q in ap.stands if q['occ'])
+
+        def fits(s):
+            parts = self.body(ap, s)
+            whole = unary_union(parts)
+            if s['cls'] != 'fighter_has':
+                stop = Point(s['x'] + ap.origin[0], s['z'] + ap.origin[1])
+                if walls.intersects(whole) or kept.intersects(whole) or whole.difference(paved).area > .04 * whole.area:
+                    return False
+                for k in tree.query(parts[0], predicate='intersects') if tree else ():
+                    ends = lanes[k].boundary
+                    if lanes[k].intersection(parts[0]).length > 5 and (ends.is_empty or ends.distance(stop) > 25):      # (not its own way in)
+                        return False
+                if any(sp != (s['x'], s['z']) and b.intersects(whole) for sp, b in bridges):
+                    return False
+            if any(whole.intersects(q) for q in placed):
+                return False
+            placed.append(whole)
+            return True
+
+        first = sorted((s for s in ap.stands if s['occ']), key=lambda s: (not s['jb'], s['cls'] != 'wide'))
+        lost = [s for s in first if not fits(s)]
+        for s in lost:
+            s['occ'] = False
+        spare = [s for s in ap.stands if not s['occ'] and s not in lost]
+        self.rng.shuffle(spare)
+        found = 0
+        for s in spare:
+            if found < len(lost) and room(s) and fits(s):
+                s['occ'], found = True, found + 1
+        self.moved = [len(lost), found]
+        if lost and not any(s['occ'] for s in ap.stands):            # an apron too small for an airliner: a light aircraft
+            for s in ap.stands:
+                s['cls'] = 'ga'
+                if fits(s):
+                    s['occ'] = True
+                    break
+        at, docked = {(s['x'], s['z']): s for s in ap.stands}, set()
+        for j in ap.jetbridges:
+            s = at.get(tuple(j['sp'] or ()))
+            if s:
+                used = s['occ'] and (s['cls'] == 'wide' or tuple(j['sp']) not in docked)       # (a second bridge only for a wide-body)
+                j['occ'], j['wide'] = bool(used), s['cls'] == 'wide'
+                docked |= {tuple(j['sp'])} if used else set()
 
     def windsocks(self, ap):
         for rf in ap.rf[:2]:
@@ -896,7 +1149,9 @@ class Field:
             taxi, aprons = self.attached(taxi, aprons, spine, points)
         # free ground: inside the field, off the pavement, off mapped buildings, roads, rails and water
         inside = (boundary if boundary is not None else paved.buffer(420)).buffer(-8)
-        obstacles = [paved.buffer(9)] + [rf.rect(-420, rf.L + 420, -rf.w / 2 - 75, rf.w / 2 + 75) for rf in rfs]
+        if self.use == 'askeri':
+            inside = unary_union([inside, paved.buffer(240)])     # (some outlines run along the edge of the pavement)
+        obstacles = [paved.buffer(9), self.foreign.buffer(30)] + [rf.rect(-420, rf.L + 420, -rf.w / 2 - 75, rf.w / 2 + 75) for rf in rfs]
         civil = self.civil_ground(terminals, aprons) if self.kind else None
         for g, t, i, ty in osm.polygons(self.el, lambda t: 'building' in t or t.get('natural') == 'water' or t.get('amenity') == 'parking'):
             if civil is None or t.get('natural') == 'water' or civil.contains(g.representative_point()):
@@ -904,6 +1159,8 @@ class Field:
         for ln, t, i in osm.lines(self.el, lambda t: 'highway' in t or 'railway' in t):
             if inside.intersects(ln) and (civil is None or civil.intersects(ln) or t.get('highway') not in ('service', None)):
                 obstacles.append(ln.buffer(7))
+        if self.icao in CITY_STAYS:
+            obstacles += [p.buffer(6) for p in polys_of(city_blocks(inside))]
         ground = Ground(inside, obstacles)
         light = self.use == 'ortak' or self.facts['runways'][0]['length'] < 2000
         plan = None
@@ -922,7 +1179,10 @@ class Field:
                 s['occ'] = True
         for s in ap.stands:
             if s['cls'] == 'small':
-                s['cls'], s['occ'] = 'ga', self.rng.random() < .5
+                if s['jb']:                                        # gates with several stop lines: no club aircraft at a bridge
+                    s['cls'] = 'narrow'
+                else:
+                    s['cls'], s['occ'] = 'ga', self.rng.random() < .5
         if self.use != 'askeri' and max(rf.L for rf in ap.rf) < 1700:       # flying schools and clubs: no airliner gets in
             for s in ap.stands:
                 if s['cls'] != 'ga':
@@ -942,17 +1202,12 @@ class Field:
             terminals = self.missing_civil(ap, ground, terminals, busy)
         if self.kind:
             self.finish_base(ap, ground, plan, light)
-        self.tower(ap, ground, terminals, busy)
+        self.tower(ap, ground, terminals, busy, plan)
         self.landside(ap, ground, terminals, boundary)
-        self.fence(ap, boundary)
+        self.fence(ap, boundary, terminals)
         self.windsocks(ap)
-        if not ap.floods and not ap.apron.is_empty and self.lit:
-            for p in polys_of(ap.apron):
-                ring = p.buffer(-4).exterior if p.area > 4000 and not p.buffer(-4).is_empty and p.buffer(-4).geom_type == 'Polygon' else None
-                for k in range(int(ring.length // 160) if ring else 0):
-                    m = ring.interpolate(80 + 160 * k)
-                    if all(m.distance(q) > 16 for q, w, r in ap.twy_cl) and len(ap.floods) < 10:
-                        self.mast(ap, (m.x, m.y))
+        self.lamps(ap)
+        self.settle(ap)
         ap.lines_extra['gridRot'] = B.grid_rot(ap)
         ap.lines_extra['surface'] = dict(self.surface, taxiway=self.surface['runway'] if self.facts['use'] == 'askeri' else 'asphalt')
         if self.kind:
@@ -962,6 +1217,16 @@ class Field:
         cfg['radius'] = int(math.ceil(reach / 100) * 100)
         ap.export()
         return self.report(ap, terminals)
+
+    def surroundings(self, ap):
+        """Roads, car parks, apron lights and the places of the parked aircraft for a field with its own recipe (airfields.py)."""
+        self.ap, self.lit = ap, True
+        spine, boundary = unary_union([rf.poly() for rf in ap.rf]), self.outline(ap.rf)
+        terminals = [g for g, t, i, ty in osm.polygons(self.el, lambda t: t.get('aeroway') == 'terminal') if g.distance(spine) < 1600]
+        ground = Ground((boundary if boundary is not None else ap.paved.buffer(420)).buffer(-8), [ap.paved.buffer(9), self.solids(ap).buffer(5)])
+        self.landside(ap, ground, terminals, boundary)
+        self.lamps(ap)
+        self.settle(ap)
 
     def report(self, ap, terminals):
         off = []
@@ -978,8 +1243,8 @@ class Field:
             self.warnings.append('taksi yolu yok')
         base, pads = ASSETS / self.icao.lower(), self.pads(ap)
         row = dict(icao=self.icao, name=self.facts['name'], use=self.use, runways=len(ap.rf), taxiKm=round(sum(p.length for p, w, r in ap.twy_cl) / 1000, 1),
-                   apronM2=round(ap.apron.area), stands=len(ap.stands), dropped=self.dropped, linked=self.linked, parked=sum(s['occ'] for s in ap.stands), jetbridges=len(ap.jetbridges),
-                   buildings=dict(Counter(b['kind'] for b in ap.buildings)), cars=sum(p['t'] == 'car' for p in ap.props), lights=len(ap.lights),
+                   apronM2=round(ap.apron.area), stands=len(ap.stands), dropped=self.dropped, linked=self.linked, parked=sum(s['occ'] for s in ap.stands), moved=self.moved, jetbridges=len(ap.jetbridges),
+                   buildings=dict(Counter(b['kind'] for b in ap.buildings)), cars=sum(p['t'] == 'family_car' for p in ap.props), lights=len(ap.lights),
                    floods=len(ap.floods), signs=len(ap.signs), bin=base.with_suffix('.bin').stat().st_size, pads=[len(pads['planes']), len(pads['lines'])], warnings=self.warnings)
         polygons = polys_of(ap.structures_zone.simplify(3))
         zones = dict(osmIds=standing(self.el, ap.structures_zone, ap.exclude_ids), zones=[[[round(x, 1), round(z, 1)] for x, z in p.exterior.coords] for p in polygons])

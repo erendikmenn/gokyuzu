@@ -96,6 +96,10 @@ def layouts(only):
     os.environ['GEO_REGION'] = 'tr'
     sys.path.insert(0, str(ROOT / 'tools/geo'))
     import airports_build as airport_tools
+    import airports_osm
+    raw = airports_osm.RAW_OSM
+    from airfields_build import Field            # (reads the national extracts)
+    national, airports_osm.RAW_OSM = airports_osm.RAW_OSM, raw
 
     out = OUT / 'airports'
     tmp = out / '_cache/raw'
@@ -113,6 +117,10 @@ def layouts(only):
         apt = airport_tools.ist_airport(icao, cfg, AIRPORTS[icao]['name']+' kulesi', AIRPORTS[icao]['tower'])
         fixed_corridors(apt)
         airport_tools.add_windsocks(apt, [r['ends'][0]['ident'] for r in field['runways']])
+        airports_osm.RAW_OSM = national
+        site = Field(icao)
+        airports_osm.RAW_OSM = raw
+        site.surroundings(apt)
         apt.export()
         polygons = airport_tools.polys_of(apt.structures_zone.simplify(3))
         dump(out / f'_cache/{icao.lower()}.report.json', {'exclusions': {'osmIds': sorted(set(apt.exclude_ids)),
