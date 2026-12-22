@@ -112,11 +112,15 @@ drawings, not copies of official artwork. Gökyüzü is not affiliated with, spo
 Force or its display teams. When the livery package cannot be loaded, the game falls back to the aircraft's own paint
 (the F-16C's grey, the NF-5A's fictional red-white scheme).
 
-The game offers seven more Turkish Air Force paints for the F-16C, drawn the same way and under the same terms, and **not** in
+The game offers seven more Turkish Air Force paints for the F-16C, under the same terms and **not** in
 the asset pack: `assets/aircraft/f16/f16_livery_{kaplan2016,ayyildiz,kaplan2014,kaplan2014mavi,soloturkgri,gri,atmaca}.glb`
 (+ `.phone.glb`), their entries in `liveries.json`, and the scripts and outlines `blender/aircraft/f16/liveries/<name>.py` and
-`<name>.json`. The outlines (tigers, hawk, eagle, stripes) were measured on the photographs listed below and redrawn as flat
-shapes; no photograph's pixels are in the atlas. Each script says what no photograph showed.
+`<name>.json`. The artwork on the fins (tigers, hawk, eagle) and the stripes are **outlines traced from the photographs listed
+below**, filled with a few flat tones; for four of the paints (kaplan2016, ayyildiz, kaplan2014, kaplan2014mavi) the traces are
+detailed, 7,000 to 12,500 points each, and follow the original artwork closely rather than simplifying it. No photograph's pixels
+are in the atlas; the lettering is drawn stroke by stroke. Each script says what no photograph showed and what was mirrored.
+Two sources deserve care: the right side of ayyildiz rests on one photograph under the GFDL 1.2 only (Aldo Bidini), and the three
+2014SchleswigJagel photographs are CC0 on Wikimedia Commons but carry the visible mark "© JimvandeBurgt.nl".
 
 The KC-135R refuelling tanker (`assets/refuel/kc135*.glb`) wears Turkish Air Force markings in its own texture, drawn the
 same way and under the same terms. It is **not** in the asset pack; without it the game shows a plain stand-in tanker.
