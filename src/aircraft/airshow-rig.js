@@ -140,6 +140,10 @@ const FLAME_FS = /* glsl */`
     gl_FragColor = vec4(col * a, a);
   }`;
 
+// Gain and colours of the shock diamonds: white at the nozzle, each one further out dimmer and more orange, so that the
+// last ones sink into the flame instead of flying behind it as separate dots (as in f16/model.js).
+const DIAMOND = [[1.9, 0xfffae0, 0xffd090], [1.25, 0xffeec4, 0xffbc70], [.75, 0xffd89a, 0xffa050], [.42, 0xffbe74, 0xff8438], [.22, 0xffa558, 0xff6c28]];
+
 /** radius: exit radius [m]; throat / depth: radius and distance ahead of the exit of the dark face inside the nozzle. */
 function flameGeometry({ radius, throat, depth }) {
   const data = { position: [], normal: [], uv: [], aFlame: [], aHot: [], aCool: [] }, index = [];
@@ -172,7 +176,7 @@ function flameGeometry({ radius, throat, depth }) {
   cone(.25, .04, 2.2, 1.4, 7.7, 0xfff0d8, 0xffb070);
   for (let i = 0; i < 5; i++) {
     const r = s * (.15 - i * .017), l = long * (.42 - i * .03);
-    layer(12, 6, [2, long * (.36 + i * .55), 2.2, i], 0xfffae0, 0xffd090, v => {
+    layer(12, 6, [2, long * (.36 + i * .55), DIAMOND[i][0], i], DIAMOND[i][1], DIAMOND[i][2], v => {
       const q = Math.PI * v;
       return [r * Math.sin(q) ** .9, (v - .5) * l, Math.sin(q), -Math.cos(q), v];
     });
