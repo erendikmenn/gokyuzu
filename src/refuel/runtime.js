@@ -391,7 +391,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
   function update() {
     if (state.view !== flight) return;
     flood();
-    const visible = !blocked() && !state.ffc?.panel?.isOpen && hud.mode !== 'off' && !cinema.shot && (!!trip || !!loading || airborne());
+    const visible = receiver && !blocked() && !state.ffc?.panel?.isOpen && hud.mode !== 'off' && !cinema.shot && (!!trip || !!loading || airborne());
     panel.update(visible ? card() : null, !!visible, camera, state.fuelUnlimited);
   }
   function card() {
@@ -438,7 +438,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
 
   return {
     control,
-    shortcuts: [
+    shortcuts: !receiver ? [] : [      // (without a receptacle there is nothing to offer; F2 says why)
       { keys: KEYS.call, touch: 'İKMAL', label: 'Tanker çağır, ikmali bitir' },
       { keys: KEYS.pilot, touch: 'ELLE', label: 'İkmalde kumandayı al veya otomatiğe ver' },
       { keys: KEYS.film, touch: 'FİLM', label: 'İkmali sinematik izle (C: sonraki açı)' },

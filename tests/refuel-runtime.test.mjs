@@ -153,7 +153,7 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   put(next.flight, 'approach'); g.frame(); assert.deepEqual(r.fleet, [next]);
 }
 { // ---- no receptacle, no refuelling
-  const g = await game('nf5'); g.r.toggle(); await new Promise((ok) => setTimeout(ok, 20));
+  const g = await game('nf5'); assert.equal(g.r.shortcuts.length, 0); g.r.toggle(); await new Promise((ok) => setTimeout(ok, 20));
   assert.ok(!g.r.active && /yuva/i.test(g.said.at(-1)), g.said.at(-1)); console.log(g.said.at(-1));
 }
 console.log('refuel-runtime ok');
