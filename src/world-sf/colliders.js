@@ -119,18 +119,19 @@ export class Colliders {
   }
 }
 
-/** The parked aircraft of one field. Its first visit adds the boxes; after an unload the same calls get the same items
- *  back (same data, same order), so neither the list nor the sim worker's mirror of it grows with every visit. */
+/** The parked aircraft of one field. Its first visit adds the boxes; after an unload a box of the same place and size gets
+ *  its item back, so neither the list nor the sim worker's mirror of it grows with every visit. (Not by the order of the
+ *  calls: a model that failed to load the first time adds its boxes on a later visit.) */
 export function fieldColliders(owner, icao) {
   const fields = (owner.fields ||= new Map()), again = fields.has(icao);
-  if (!again) fields.set(icao, []);
-  const list = fields.get(icao);
-  let k = 0;
+  if (!again) fields.set(icao, new Map());
+  const items = fields.get(icao);
   return {
     again,
     addBox(...a) {
-      if (k === list.length) list.push(owner.addBox(...a));
-      return list[k++];
+      const key = [a[0].toFixed(1), a[1].toFixed(1), a[3], a[4]].join();
+      if (!items.has(key)) items.set(key, owner.addBox(...a));
+      return items.get(key);
     },
   };
 }

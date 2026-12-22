@@ -361,7 +361,7 @@ export async function buildProps(meta, ctx, colliders) {
   const items = [];                // [{type, x, y, z, h, color?}] everything drawn from props.glb
   const addV = (type, x, z, h) => { if (lib.has(type)) items.push({ type, x, y: ground(x, z), z, h }); };
   const stands = meta.stands || [];
-  if (airportFiles.propsExtra && (stands.some((s) => s.occ && LIGHT[s.cls]) || (meta.props || []).some((p) => p.t === 'family_car'))) await loadExtra(ctx, lib).catch(() => {});
+  if (airportFiles.propsExtra && (stands.some((s) => s.occ && LIGHT[s.cls]) || (meta.props || []).some((p) => p.t === 'family_car'))) await loadExtra(ctx, lib).catch(() => loadExtra(ctx, lib)).catch(() => {});
   stands.forEach((s, i) => {
     const r = rng(i * 7919 + 17 + (meta.icao.charCodeAt(1) << 8));
     const h = s.h * Math.PI / 180;
