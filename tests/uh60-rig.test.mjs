@@ -62,9 +62,10 @@ const deck = ['int_consoles', 'int_cockpit'].map((n) => { const m = new THREE.Me
 rig2.attachCockpit(file);
 check('outside, the cockpit file is hidden as a whole and its stand-in shows', !file.visible && lite.visible);
 rig2.setView('cockpit'); check("in the crew's view it is the other way round", file.visible && inside.visible && !lite.visible);
-for (const m of deck) m.castShadow = true;   // as the host does
+const limb = new THREE.Mesh(); limb.name = 'sleeve_R'; inside.add(limb); rig2.attachCockpit(file);
+for (const m of [...deck, limb]) m.castShadow = true;   // as the host does
 rig2.update(1 / 60, base);
-check('the consoles draw no shadow of their own, the glareshield and the frames do', !deck[0].castShadow && deck[1].castShadow);
+check('consoles and crew draw no shadow of their own, the glareshield and the frames do', !deck[0].castShadow && !limb.castShadow && deck[1].castShadow);
 
 // a fast start: the stand-in's rig has the cockpit first, the full model takes it over (src/app/main.js swapAircraft)
 {

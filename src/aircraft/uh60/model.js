@@ -241,7 +241,7 @@ export function createRig(gltfScene) {
   const crew = find('pilot');      // the two seated figures
   let interior = find('interior'); // legacy single-GLB build; the detailed one arrives with attachCockpit
   let cockpitRoot = null;          // the attached cockpit file: 'interior' and the batch of its moving parts
-  let lowCasters = [];             // its consoles, panels and cabin: half its triangles, below the shell and the glareshield that shade them
+  let lowCasters = [];             // all of it but the glareshield and the frames, which shade the crew, the consoles and the cabin
   let cockpitReady = !!interior;
   const blades = [1, 2, 3, 4].map((i) => find(`blade_${i}`)).filter(Boolean);
   const tailBlades = [1, 2, 3, 4].map((i) => find(`tail_blade_${i}`)).filter(Boolean);
@@ -652,10 +652,11 @@ export function createRig(gltfScene) {
     cockpitScene.updateMatrixWorld(true);
     cockpitRoot = cockpitScene;
     interior = cockpitScene.getObjectByName('interior') || cockpitScene;
-    lowCasters = ['int_consoles', 'int_panels', 'int_cabin'].map((n) => cockpitScene.getObjectByName(n)).filter(Boolean);
     cockpitScene.traverse((o) => { if (o.isMesh && o.name.startsWith('screen_')) screens[o.name] = o; });
     addInteriorMats(cockpitScene);
     bindControls(cockpitScene);
+    lowCasters = [];
+    cockpitScene.traverse((o) => { if (o.isMesh && o.name !== 'int_cockpit') lowCasters.push(o); });      // (with the batches of bindControls)
     interiorFill(0);
     cockpitReady = true;
     applyView();

@@ -20,7 +20,7 @@ const EXTERIOR = ['uh60', 'fuselage', 'rotor_main', 'rotor_main_blur', 'rotor_ta
   'eye_pilot', 'eye_copilot', ...each('blade_', 1, 2, 3, 4), ...each('tail_blade_', 1, 2, 3, 4), ...each('gear_', 'main_L', 'main_R', 'tail', 'tail_fork'),
   ...each('wheel_', 'main_L', 'main_R', 'tail'), ...each('contact_', 'main_L', 'main_R', 'tail'), ...each('door_', 'cabin_L', 'cabin_R', 'pilot', 'copilot'),
   ...each('light_', 'nav_L', 'nav_R', 'tail', 'beacon_top', 'beacon_bottom', 'landing')];
-const COCKPIT = ['interior', 'int_consoles', 'int_panels', 'int_cabin' /* (cast no shadow: model.js lowCasters) */, ...each('screen_mfd_', 1, 2, 3, 4), ...each('ctl_', 'cyclic_R', 'cyclic_L', 'collective', 'pedal_L', 'pedal_R', 'door_L', 'door_R'),
+const COCKPIT = ['interior', 'int_cockpit' /* (the one shadow caster: model.js lowCasters) */, ...each('screen_mfd_', 1, 2, 3, 4), ...each('ctl_', 'cyclic_R', 'cyclic_L', 'collective', 'pedal_L', 'pedal_R', 'door_L', 'door_R'),
   // both pilots: the hand rides on the control, the sleeve reaches after its wrist (src/aircraft/cockpit-arms.js)
   ...['', 'c'].flatMap((who) => ['R', 'L', 'foot_R', 'foot_L'].flatMap((limb) => [`wrist_${who}${limb}`, `sleeve_${who}${limb}`]))];
 
