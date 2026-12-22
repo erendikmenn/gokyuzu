@@ -82,10 +82,11 @@ export function createDetailTiles({ compact = false, changed = null } = {}) {
   /**
    * Draw the detail tiles over the view (world rect x0..x1, z0..z1) at the level matching `mpp` (meters per device
    * pixel) and request the missing ones. X / Y project world → CSS px, s = CSS px per meter. Returns true while tiles
-   * are still loading. The changed callback invalidates the chart on completion. onlyLevel: draw just that level (the coarse layer under the base map,
+   * are still loading. The changed callback invalidates the chart on completion. onlyLevel: draw just that level of the files (the coarse layer under the base map,
    * which continues the land past the baked map's edges).
    */
-  function draw(ctx, x0, z0, x1, z1, X, Y, s, mpp, onlyLevel = 0, covered = null) {
+  function draw(ctx, x0, z0, x1, z1, X, Y, s, mpp, fileLevel = 0, covered = null) {
+    const onlyLevel = fileLevel && fileLevel - (root?.fileL || 0);
     // The two full-map passes share one cache age. The minimap has a single pass.
     if (onlyLevel || compact) frame++;
     if (!available()) return false;

@@ -100,19 +100,20 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
     const gx = dFdx(world.xz).toVar(), gy = dFdy(world.xz).toVar();
     waterN.assign(vec3(0, 1, 0));   // (initialised outside the branch: read on land too)
     If(landA.lessThan(1), () => {
-      let tx = uDepthXform, coastal;
+      let tx = uDepthXform, coastal, sand;
       if (m.userData.uniforms.uShoreBox) {
         const box = UD('uShoreBox', 'vec4');
         const delta = abs(world.xz.sub(box.xy));
         coastal = delta.x.lessThan(box.z).and(delta.y.lessThan(box.w));
         tx = coastal.select(UD('uShoreXform', 'vec4'), uDepthXform);
+        sand = UD('uShoreSand', 'float');
       }
       const dUv = world.xz.mul(tx.xy).add(tx.zw);
       const dEnc = objTex(m, 'uDepthTex', dUv, gx.mul(tx.xy), gy.mul(tx.xy));
       const depth = dEnc.r.mul(dEnc.r).mul(60), shoreDist = dEnc.g.mul(dEnc.g).mul(2000);
       const shore = rs(160, 0, shoreDist).mul(float(1).sub(a));
       let ocean;
-      if (coastal) ocean = coastal.select(dEnc.b.mul(.064), dEnc.b);
+      if (coastal) ocean = coastal.select(dEnc.b.mul(mix(1, .064, sand)), dEnc.b);
       else if (ist) ocean = dEnc.b;
       else {
         const coastX = world.z.greaterThan(-21200).select(float(-11100), float(-9700));
@@ -121,7 +122,7 @@ registerPort(/^sf-terrain-5/, (m, key, convert) => {
       const deep = mix(uWaterDeep, uWaterOcean, ocean);
       wcol.assign(mix(uWaterShallow, deep, smoothstep(0.5, 14, depth)));
       wcol.assign(mix(wcol, uWaterShallow.mul(1.35), shore.mul(0.6)));
-      if (coastal) wcol.assign(mix(wcol, vec3(.022, .31, .32), coastal.select(dEnc.b, float(0))));
+      if (coastal) wcol.assign(mix(wcol, vec3(.022, .31, .32), coastal.select(dEnc.b.mul(sand), float(0))));
       const fade = float(1).sub(smoothstep(800, 12000, dist).mul(0.6));
       const slope = waveSlope(world.xz, dist, gx, gy)
         .mul(fade.mul(mix(0.55, 1, smoothstep(0.5, 6, depth))).mul(mix(0.35, 1, float(1).sub(smoothstep(0.4, 1.2, abs(world.y))))));

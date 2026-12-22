@@ -13,7 +13,8 @@ import { createTerrainBatch, terrainBatchSupported, tilePlacement } from './terr
 import { detectDevice, smallTerrainArrays } from '../core/gpu-device.js';
 import { MAPEXP, mapExpOn, setupTerrainExp, SLICE, expUrl, setupLocalGround, localGroundQuality } from './mapexp.js';
 import { parseHeightFile, decodeTile, heightFileOf } from './terrain-heights.js';
-import { terrainKey as key, imageryUrl, insetTile, setImageLevels, pinDistance as boxDist, initialPin, pinCovers } from './terrain-address.js';
+import { terrainKey as key, imageryUrl, fileLevel, insetTile, pinDistance as boxDist, initialPin, pinCovers } from './terrain-address.js';
+import { parseTree, treeFromRecords, setImageLevels, createNodes } from './terrain-tree.js';
 import { sampleNode, createHeightSampler, exportNode, dropNode } from './terrain-sampler.js';
 import { assetData, assetImage, assetUrl, isNetworkError, reportLoadFailure, retryDelay, releaseArrayBuffer, releaseGeometryArrays } from '../core/assets.js';
 import { queryNumber } from '../core/url-params.js';
@@ -61,23 +62,9 @@ async function loadTexture(url) {
   return t;
 }
 
-/** Compact index (tools/geo/terrain_pinpack.py): deflated header JSON + 12-byte node records -> index.json layout. */
-async function loadIndexBin() {
-  const buf = await loadDeflated(BASE + 'index.bin');
-  const dv = new DataView(buf);
-  const hl = dv.getUint32(0, true);
-  const index = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
-  const nodes = new Array(index.nodeCount);
-  const units = index.boundsPerMeter || 10;
-  let o = 4 + hl;
-  for (let k = 0; k < nodes.length; k++, o += 12) {
-    const f = dv.getUint8(o + 5);
-    nodes[k] = [dv.getUint8(o), dv.getUint16(o + 1, true), dv.getUint16(o + 3, true), f & 1, dv.getUint16(o + 6, true) / 100,
-      dv.getInt16(o + 8, true) / units, dv.getInt16(o + 10, true) / units, (f >> 2) & 3, (f >> 1) & 1];
-  }
-  index.nodes = nodes;
-  return index;
-}
+/** Compact index (tools/geo/terrain_pinpack.py, tools/geo/tr/treeindex.py) -> the tree (terrain-tree.js). */
+const loadIndexBin = async () => parseTree(await loadDeflated(BASE + 'index.bin'));
+async function loadIndexJson() { const { nodes, ...header } = await assetData(BASE + 'index.json', 'json'); return treeFromRecords(header, nodes); }
 
 function flatPlaceholder({ region }) {
   const b = region.local;
@@ -105,15 +92,16 @@ export async function createTerrain(ctx) {
   const other = ctx.map && ctx.map.id !== 'sf';   // another map (src/maps/index.js): its own terrain directory
   if (ctx.map) BASE = new URL(`../../${ctx.map.assets}terrain/`, import.meta.url).href;
   terrainMaterialState.ocean = other ? ctx.map.oceanGLSL || null : null;
-  let index;
+  let tree;
   try {
-    index = await loadIndexBin().catch((e) => { if (isNetworkError(e) || other) throw e; return assetData(BASE + 'index.json', 'json'); });
+    tree = await loadIndexBin().catch((e) => { if (isNetworkError(e) || other) throw e; return loadIndexJson(); });
   } catch (e) {
     if (isNetworkError(e)) throw e;   // connection lost: the game shows its connection error screen (not a flat world)
     if (other) { console.info(`[terrain] no ${ctx.map.assets}terrain yet: sea level + flat airport grounds`); return (await import('./terrain-placeholder.js')).seaPlaceholder(ctx); }
     console.error('[terrain] assets/sf/terrain missing - run tools/geo/terrain_build.py + imagery_build.py. Using a flat placeholder.', e);
     return flatPlaceholder(ctx);
   }
+  const index = tree.header;
   const ROOT = index.rootSize, RX = index.rootMinX, RZ = index.rootMinZ;
   const TILE_BYTES = index.tileBytes;
   // heights: small cacheable files (tools/geo/terrain_heightfiles.py); an index without them reads the h/<L>.bin packs
@@ -123,27 +111,26 @@ export async function createTerrain(ctx) {
   // ---------------- nodes ----------------
   const inset = ctx.map?.terrainInset;
   const levelOffset = Math.max(0, Math.round(Math.log2(ROOT / 131072)));
-  const nodes = new Map();
-  const rankCounter = new Array(16).fill(0);
-  for (const r of index.nodes) {
-    const [L, i, j, hasKids, err, hmin, hmax, water, img] = r;
-    const size = ROOT / (1 << L);
-    nodes.set(key(L, i, j), {
-      inset: insetTile(inset, L, i, j), imageLevel: L,
-      L, i, j, size, x0: RX + i * size, z0: RZ + j * size, err, hmin, hmax, water, img: !!img, hasKids: !!hasKids,
-      rank: rankCounter[L]++, parent: null, children: null, state: UNLOADED, heights: null, wbits: null,
-      mesh: null, tex: null, texNode: null, bslot: -1, bimgOwn: null, lastUsed: 0, selected: -1, prio: 0, childImg: false, retry: 0, retryAt: 0,
-    });
-  }
-  for (const n of nodes.values()) {
-    if (n.L > 0) n.parent = nodes.get(key(n.L - 1, n.i >> 1, n.j >> 1)) || null;
-    if (n.hasKids) {
-      n.children = [];
-      for (let dj = 0; dj < 2; dj++) for (let di = 0; di < 2; di++) n.children.push(nodes.get(key(n.L + 1, 2 * n.i + di, 2 * n.j + dj)));
-      if (n.children.some((c) => !c)) n.children = null;
-    }
-  }
-  const root = nodes.get(key(0, 0, 0));
+  const IMG_DEEPEST = index.imgLevels?.budget != null ? index.imgLevels.budget - tree.base
+    : tree.L.reduce((level, L, k) => tree.img[k] ? Math.max(level, L) : level, 0);
+  const qual = { geo: 1, tex: 1, imgCap: IMG_DEEPEST, maxTex: 520, maxTiles: 950, aniso: 8 };
+  if (inset || index.imgLevels?.budget != null) setImageLevels(tree, IMG_DEEPEST, inset);
+  // imagery at the current quality (tree.img 2: a ?mapexp slice tile, below the region's deepest level)
+  const imgAt = (k) => tree.img[k] === 2 || (tree.img[k] === 1 && tree.imageLevel[k] <= qual.imgCap);
+  const hasImg = (n) => imgAt(n.k);
+  const childImg = (k) => { const f = tree.first[k]; return f >= 0 && (imgAt(f) || imgAt(f + 1) || imgAt(f + 2) || imgAt(f + 3)); };
+  // tiles inside the inset whose ground is this map's own (a field graded there): pictures stay shared, heights do not
+  const ownGround = new Set((index.ownGround || []).map(([L, i, j]) => key(L - tree.base, i, j)));
+  const nodes = createNodes(tree, (k) => {
+    const L = tree.L[k], i = tree.i[k], j = tree.j[k], size = ROOT / (1 << L);
+    return {
+      inset: insetTile(inset, L, i, j), imageLevel: tree.imageLevel[k], fileL: L + tree.base, ownGround: ownGround.has(key(L, i, j)),
+      L, i, j, size, x0: RX + i * size, z0: RZ + j * size, err: tree.err[k], hmin: tree.hmin[k], hmax: tree.hmax[k], water: tree.water[k], img: !!tree.img[k],
+      rank: tree.rank[k], state: UNLOADED, heights: null, wbits: null,
+      mesh: null, tex: null, texNode: null, bslot: -1, bimgOwn: null, lastUsed: 0, selected: -1, prio: 0, childImg: childImg(k), retry: 0, retryAt: 0,
+    };
+  });
+  const root = nodes.root;
   let querySink = null;   // sim worker's world mirror: tiles in / out (see the height queries)
   // map v2 vertical slice (?mapexp=g0s|g2s, mapexp.js SLICE): our own L8 imagery tiles (tools/mapexp/v2_slice.py) on the
   // existing L8 nodes, below the region's deepest imagery level; loaded like any other imagery tile
@@ -151,17 +138,13 @@ export async function createTerrain(ctx) {
     try {
       const sl = await assetData(expUrl('v2/l8/slice.json'), 'json');
       let k = 0;
-      for (const [i, j] of sl.tiles) { const n = nodes.get(key(8, i, j)); if (n) { n.img = true; n.slice = true; k++; } }
+      for (const [i, j] of sl.tiles) { const n = nodes.get(key(8, i, j)); if (n) { tree.img[n.k] = 2; n.img = true; n.slice = true; k++; } }
       console.info(`[mapexp] slice ${SLICE.style} ${SLICE.fmt}: ${k} L8 imagery tiles`);
     } catch (e) { if (isNetworkError(e)) throw e; console.warn('[mapexp] slice.json', e && e.message); }
   }
 
   // ---------------- quality (CONTRACTS-SF.md §8) ----------------
-  const IMG_DEEPEST = index.imgLevels?.budget ?? index.nodes.reduce((level, r) => r[8] ? Math.max(level, r[0]) : level, 0);
-  const qual = { geo: 1, tex: 1, imgCap: IMG_DEEPEST, maxTex: 520, maxTiles: 950, aniso: 8 };
-  if (inset || index.imgLevels?.budget) setImageLevels(nodes, IMG_DEEPEST, inset);
-  const hasImg = (n) => n.img && (n.imageLevel <= qual.imgCap || n.slice);
-  function refreshChildImg() { for (const n of nodes.values()) if (n.children) n.childImg = n.children.some(hasImg); }
+  function refreshChildImg() { for (const n of nodes.values()) n.childImg = childImg(n.k); }
   function readQuality(q) {
     if (!q) return;
     const te = q.terrainError ?? 1;
@@ -226,11 +209,30 @@ export async function createTerrain(ctx) {
   const shared = createTerrainShared({ depthTex, waveTex, detailTex, rootMinX: RX, rootMinZ: RZ, rootSize: ROOT });
   // Optional local shore inside an unused margin of the *same* depth atlas.
   // Pixel-centre offsets stay aligned when the phone texture is downsampled.
-  if (index.depthInset) {
-    const { box: [x, z, w, h], uv: [u, v, a, b], size } = index.depthInset;
-    shared.uShoreBox = { value: new THREE.Vector4(x+w/2, z+h/2, w/2, h/2) };
-    shared.uShoreXform = { value: new THREE.Vector4(a/w/size, b/h/size,
-      (u+.5-x*a/w)/size, (v+.5-z*b/h)/size) };
+  // A country has several (index.depthInsets): the one nearest the camera is on. Its atlas also packs the whole-map view
+  // tighter than the square root tile (index.depthBase).
+  const depthPart = ({ box: [x, z, w, h], uv: [u, v, a, b], size }, xform) => xform.set(a/w/size, b/h/size, (u+.5-x*a/w)/size, (v+.5-z*b/h)/size);
+  const depthInsets = index.depthInsets || (index.depthInset ? [index.depthInset] : []);
+  let depthNear = null;
+  function nearShore(x, z) {
+    let best = null, d = Infinity;
+    for (const s of depthInsets) {
+      const [bx, bz, w, h] = s.box, r = Math.hypot(Math.max(bx - x, 0, x - bx - w), Math.max(bz - z, 0, z - bz - h));
+      if (r < d) { d = r; best = s; }
+    }
+    if (!best || best === depthNear) return;
+    depthNear = best;
+    const [bx, bz, w, h] = best.box;
+    shared.uShoreBox.value.set(bx+w/2, bz+h/2, w/2, h/2);
+    depthPart(best, shared.uShoreXform.value);
+    shared.uShoreSand.value = best.sand ?? 1;
+  }
+  if (index.depthBase) depthPart(index.depthBase, shared.uDepthXform.value);
+  if (depthInsets.length) {
+    shared.uShoreBox = { value: new THREE.Vector4() };
+    shared.uShoreXform = { value: new THREE.Vector4() };
+    shared.uShoreSand = { value: 1 };
+    nearShore(focus.x, focus.z);
   }
   if (ctx.daylight) {
     shared.uWaterDeep.value.setRGB(0.004, 0.037, 0.065);
@@ -378,8 +380,8 @@ export async function createTerrain(ctx) {
       const start = n.rank * TILE_BYTES;
       return assetData(`${BASE}h/${n.L}.bin`, 'arrayBuffer', { headers: { Range: `bytes=${start}-${start + TILE_BYTES - 1}` } });
     }
-    const t = n.inset || n;
-    const { path, key } = heightFileOf(HF, t.L, t.i, t.j);
+    const t = n.ownGround ? n : n.inset || n;
+    const { path, key } = heightFileOf(HF, fileLevel(t), t.i, t.j);
     return heightFile((t.base || BASE) + path).then((f) => {
       const off = f.tiles.get(key);
       if (off === undefined) throw new Error(`tile ${n.L}/${n.i}_${n.j} missing in ${path}`);
@@ -410,7 +412,7 @@ export async function createTerrain(ctx) {
     let off = 4 + hl, count = 0;
     const acc = new Int32Array(NS * NS);
     for (const [L, i, j] of hdr.tiles) {
-      const n = nodes.get(key(L, i, j));
+      const n = nodes.get(key(L - tree.base, i, j));
       if (n) n.pinned = true;   // (also tiles streamed meanwhile: an ancestor of pinned data must keep its heights)
       if (n && !n.heights) {
         // undo the 2D delta: c[y][x] = d[y][x] + c[y-1][x] + c[y][x-1] - c[y-1][x-1]
@@ -770,7 +772,7 @@ export async function createTerrain(ctx) {
     const cands = [];
     for (const n of loadedSet) {
       if (n.state !== READY || n.L <= 3 || n.lastUsed >= frame - 90) continue;
-      if (n.children && n.children.some((c) => c.state !== UNLOADED && c.state !== FAILED)) continue;
+      if (n.kids && n.kids.some((c) => c.state !== UNLOADED && c.state !== FAILED)) continue;
       cands.push(n);
     }
     cands.sort((a, b) => a.lastUsed - b.lastUsed || b.L - a.L);
@@ -942,7 +944,8 @@ export async function createTerrain(ctx) {
     ready,
     stats,
     prof,
-    nodes,
+    nodes, tree,   // (tree: the whole index, for questions about ground that is not loaded, terrain-tree.js highGround)
+    pinHeights,
     shared,
     /** Local terrain normal (for placing objects), from the rendered surface. */
     getNormal(x, z, out = new THREE.Vector3()) {
@@ -952,6 +955,7 @@ export async function createTerrain(ctx) {
     },
     update(dt, camera) {
       if (ground && ctx.playable !== false) ground(camera.position, localActive);
+      if (depthInsets.length > 1) nearShore(camera.position.x, camera.position.z);
       if (ctx.playable !== false) { if (!lateStarted) lateTextures(); pinTick(dt, camera); }   // after the first playable frame (world index.js)
       lastExternal = performance.now();
       step(camera, false, dt);
