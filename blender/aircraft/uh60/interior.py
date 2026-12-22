@@ -8,6 +8,7 @@ object and bakes albedo x soft light into its textures. Panel legends come from 
 """
 import os
 import math
+from functools import lru_cache
 import subprocess
 import numpy as np
 import bpy
@@ -20,6 +21,7 @@ import cplib
 import plates
 import crew
 import cabin
+import trim
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLOOR_CP = 0.70      # cockpit floor
@@ -81,7 +83,9 @@ class Acc:
 # points, cut out of the baked atlas object (split_controls). One node holds what turns alike in both seats.
 CONTROLS = {'ctl_cyclic_R': (SEAT_X, crew.CYC_Y, FLOOR_CP + 0.07), 'ctl_cyclic_L': (-SEAT_X, crew.CYC_Y, FLOOR_CP + 0.07),
             'ctl_collective': (0, *crew.COL_PIV), 'ctl_pedal_L': (0, crew.PED_Y + 0.10, FLOOR_CP + 0.09),
-            'ctl_pedal_R': (0, crew.PED_Y + 0.10, FLOOR_CP + 0.09)}
+            'ctl_pedal_R': (0, crew.PED_Y + 0.10, FLOOR_CP + 0.09),
+            # inner trim of the crew doors: the hinge of the door panels in the exterior file (build.merge_static)
+            'ctl_door_R': (hull.fuse_halfwidth_at(3.55, 1.30), 3.55, 1.30), 'ctl_door_L': (-hull.fuse_halfwidth_at(3.55, 1.30), 3.55, 1.30)}
 
 
 class Moving:
@@ -313,7 +317,7 @@ def build_panel(M, P, A, parent):
         sx0, sx1 = cx - SCREEN_W / 2, cx + SCREEN_W / 2
         sy0, sy1 = cy - SCREEN_H / 2, cy + SCREEN_H / 2
         bz = P.plate(A, f'mfd{i + 1}', panel_pt(x - BEZEL_W / 2, MFD_V - BEZEL_H / 2, BEZEL_D - 0.002), R, U, N,
-                     BEZEL_W, BEZEL_H, bg='#34363a', thick=0.003, screws=False, edgewear=16.0,
+                     BEZEL_W, BEZEL_H, bg='#54585c', thick=0.003, screws=False, edgewear=26.0,
                      hole=(sx0 + 0.0015, sy0 + 0.0015, sx1 - 0.0015, sy1 - 0.0015))
         bz.box(sx0 - 0.003, sy0 - 0.003, sx1 + 0.003, sy1 + 0.003, fill='#0a0b0c', ol='#1c1d1f', w=0.0015, r=0.002)
         bz.box(sx0, sy0, sx1, sy1, fill='#07080a')
@@ -322,7 +326,7 @@ def build_panel(M, P, A, parent):
             yy = sy0 + (k + 0.5) * SCREEN_H / 5
             for xx, dx in ((sx0 - 0.0135, 0.008), (sx1 + 0.0135, -0.008)):
                 bz.add('int_button', cplib.bezel_key(0.0135, 0.0115, 0.005), xx, yy, 0.001)
-                bz.line([(xx + dx * 0.95, yy), (xx + dx * 1.3, yy)], c='#c8c8bc', w=0.0007)
+                bz.line([(xx + dx * 0.95, yy), (xx + dx * 1.3, yy)], c='#eeeee6', w=0.0010)
         for grp in (0, 1):
             for k in range(3):
                 xx = (sx0 + 0.022 + k * 0.019) if grp == 0 else (sx1 - 0.022 - (2 - k) * 0.019)
@@ -348,15 +352,15 @@ def build_panel(M, P, A, parent):
     # ---- centre column between the pairs: load-access placard, ESIS standby display, standby clock, cursor knob
     cw = 2 * (MFD_X[1] - BEZEL_W / 2) - 0.012
     cu0 = -cw / 2
-    pc = pplate('ctr', cu0, 0.005, cw, 0.29, bg='#2a2c2f', screws=True)
-    pc.box(0.012, 0.150, 0.080, 0.262, fill='#dcdcd2', ol='#101010', w=0.0008)
-    pc.text(0.046, 0.254, 'LOAD ACCESS', 0.0033, c='#101010')
+    pc = pplate('ctr', cu0, 0.005, cw, 0.29, bg='#2f3235', screws=True)
+    pc.box(0.012, 0.150, 0.080, 0.262, fill='#1a1b1d', ol='#c9c9bd', w=0.0008)
+    pc.text(0.046, 0.254, 'LOAD ACCESS', 0.0033, c='#dcdcd0')
     for r in range(11):
         yy = 0.243 - r * 0.0085
-        pc.line([(0.014, yy + 0.004), (0.078, yy + 0.004)], c='#303030', w=0.0004)
-        pc.text(0.020, yy, str(r + 1), 0.0024, c='#101010', f='r')
+        pc.line([(0.014, yy + 0.004), (0.078, yy + 0.004)], c='#a9a99f', w=0.0004)
+        pc.text(0.020, yy, str(r + 1), 0.0024, c='#dcdcd0', f='r')
         pc.text(0.050, yy, ('COM 1 COMSEC', 'COM 2 COMSEC', 'COM 3 COMSEC', 'COM 4', 'COM 5', 'IFF', 'EGI', 'SPARE', 'DTS', 'MAP', 'SPARE')[r],
-                0.0022, c='#101010', f='r')
+                0.0022, c='#dcdcd0', f='r')
     # ESIS: raised case + square display (unpowered attitude picture, dim)
     es_u, es_v = cw / 2 + 0.018, 0.225
     A.add('int_bezelbody', oriented_box(panel_pt(cu0 + es_u, es_v, 0.022), R, U, N, 0.092, 0.092, 0.044))
@@ -417,18 +421,18 @@ def build_panel(M, P, A, parent):
         mU = mN.cross(mR).normalized() * -1
         if mU.z < 0:
             mU = -mU
-        o = Vector((s * 0.66, T.y - 0.205, T.z - 0.040)) - mR * 0.075
+        o = Vector((s * 0.672, T.y - 0.160, T.z - 0.012)) - mR * 0.075
         box = oriented_box(o + mR * 0.075 + mU * 0.024 - mN * 0.03, mR, mU, mN, 0.15, 0.048, 0.06)
         A.add('int_bezelbody', box)
         mw = P.plate(A, f'mwp_{side}', o, mR, mU, mN, 0.15, 0.048, bg='#1c1d1f', thick=0.002, screws=False)
         for k, (lab, c) in enumerate((('MASTER\nCAUTION', '#b8902a'), ('FIRE', '#b03a2a'), ('LOW\nROTOR', '#b03a2a'), ('ENG\nOUT', '#b8902a'))):
             mw.annunciator(0.021 + k * 0.036, 0.024, lab, w=0.032, h=0.034, c=c)
     # small placards on the lower panel edge (copilot side: secure-radio note; pilot side: ICS)
-    pm = pplate('plac_l', -0.33, -0.125, 0.16, 0.030, bg='#e0e0d6', screws=False, border=False)
-    pm.text(0.08, 0.019, 'NON-SECURE RADIOS WILL BE MONITORED', 0.0021, c='#141414', f='r')
-    pm.text(0.08, 0.009, 'WHEN USING ANY SECURE RADIO', 0.0021, c='#141414', f='r')
-    pr = pplate('plac_r', 0.17, -0.125, 0.16, 0.030, bg='#e0e0d6', screws=False, border=False)
-    pr.text(0.08, 0.019, 'ICS CONF  1  2  3  4', 0.0024, c='#141414', f='r')
+    pm = pplate('plac_l', -0.33, -0.125, 0.16, 0.030, bg='#1d1e20', screws=False, border=True)
+    pm.text(0.08, 0.019, 'NON-SECURE RADIOS WILL BE MONITORED', 0.0023, c='#dcdcd0', f='r')
+    pm.text(0.08, 0.009, 'WHEN USING ANY SECURE RADIO', 0.0023, c='#dcdcd0', f='r')
+    pr = pplate('plac_r', 0.17, -0.125, 0.16, 0.030, bg='#1d1e20', screws=False, border=True)
+    pr.text(0.08, 0.019, 'ICS CONF  1  2  3  4', 0.0026, c='#dcdcd0', f='r')
     # standby magnetic compass on the windshield centre post
     A.add('int_black', prim_rbox((0.075, 0.065, 0.07), (0, 3.40, 1.86), r=0.012, n=2))
     A.add('int_frame', prim_box((0.02, 0.06, 0.05), center=(0, 3.45, 1.84)))
@@ -510,8 +514,8 @@ def build_console(M, P, A):
     v -= h + 0.004
     pb = cplate('pbrake', v, u0, Wc, h)
     pb.add('int_black', cplib.t_handle(0.085, 0.022, 0.03), Wc / 2, 0.040, 0.0)
-    pb.box(Wc / 2 - 0.046, 0.052, Wc / 2 + 0.046, 0.066, fill='#d8d8cc', ol='#101010')
-    pb.text(Wc / 2, 0.059, 'PARKING BRAKE', 0.0036, c='#101010')
+    pb.box(Wc / 2 - 0.046, 0.052, Wc / 2 + 0.046, 0.066, fill='#1a1b1d', ol='#c9c9bd')
+    pb.text(Wc / 2, 0.059, 'PARKING BRAKE', 0.0040, c='#e6e6da')
     # side plates with Dzus fasteners either side of the centre stack + accumulator pressure gauge (aft left)
     for s in (-1, 1):
         sp = cplate(f'side_{"l" if s < 0 else "r"}', 0.012, (0.012 if s < 0 else CON_W / 2 + Wc / 2 + 0.006), CON_W / 2 - Wc / 2 - 0.018,
@@ -615,22 +619,11 @@ def build_cockpit_structure(A):
     v, f = loft_rings(fl, closed=False)
     A.add('int_floor_cp', (v, [ff[::-1] for ff in f]), keep=True)
     for s in (-1, 1):
-        A.add('int_rubber', prim_box((0.46, 0.60, 0.006), center=(s * SEAT_X, 3.62, FLOOR_CP + 0.003)))
+        A.add('int_rubber', prim_box((0.46, 0.52, 0.006), center=(s * SEAT_X, 3.42, FLOOR_CP + 0.003)))
     # door sills / jettison handles (yellow-black) and interior door handles
     for s in (-1, 1):
         xw = inner_halfwidth(3.0, 1.0, 0.05)
         A.add('int_structure', prim_box((0.05, 1.0, 0.10), center=(s * (xw - 0.02), 3.05, 0.93)))
-        xh = inner_halfwidth(2.70, 1.60, 0.06)
-        A.add('int_yellow', prim_rbox((0.03, 0.14, 0.03), (s * xh, 2.70, 1.60), r=0.008, n=2))
-        A.add('int_black', prim_box((0.032, 0.02, 0.032), center=(s * xh, 2.66, 1.60)))
-        A.add('int_black', prim_box((0.032, 0.02, 0.032), center=(s * xh, 2.74, 1.60)))
-        xd = inner_halfwidth(3.05, 1.22, 0.06)
-        A.add('int_metal', prim_tube([(s * xd, 2.92, 1.22), (s * (xd - 0.04), 2.94, 1.22), (s * (xd - 0.04), 3.12, 1.22),
-                                      (s * xd, 3.14, 1.22)], 0.011, n=6))
-        # map / utility light on the door frame (swivel) and a map case below the side window
-        xw2 = inner_halfwidth(2.62, 1.98, 0.06)
-        A.add('int_black', prim_cylinder(0.022, 0.026, 0.09, n=12, axis='Y', center=(s * (xw2 - 0.03), 2.62, 1.95)))
-        A.add('int_kit', prim_box((0.05, 0.40, 0.22), center=(s * (inner_halfwidth(2.75, 0.95, 0.06) - 0.03), 2.70, 0.92)))
     # roof trim either side of the upper console and the windshield centre post cover
     for s in (-1, 1):
         A.add('int_structure', prim_box((0.09, 0.62, 0.03), center=(s * 0.235, 2.80, 2.09)))
@@ -692,6 +685,7 @@ def build_interior(M, parent):
         crew.cyclic(Acp, Moving(Acp, 'ctl_cyclic_R' if s > 0 else 'ctl_cyclic_L'), sx, crew.CYC_Y, FLOOR_CP)
         crew.collective(Acp, Moving(Acp, 'ctl_collective'), sx, FLOOR_CP)
         crew.pedals(Acp, (Moving(Acp, 'ctl_pedal_L'), Moving(Acp, 'ctl_pedal_R')), sx, FLOOR_CP, crew.PED_Y)
+    trim.build(Acp, {1: Moving(Acp, 'ctl_door_R'), -1: Moving(Acp, 'ctl_door_L')})
     cabin.build_cabin(Acb, Acb)
     ics_cords(Acb)
     # label plates -> texture page (venv PIL) -> material
@@ -722,6 +716,12 @@ def build_interior(M, parent):
     return objs
 
 
+@lru_cache(maxsize=None)
+def _section(y):
+    """Bottom, widest and top height of the fuselage at a station (to the millimetre: every interior vertex asks)."""
+    return tuple(float(a) for a in hull.fuse_params(y)[:3])
+
+
 def clamp_inside(ob, margin=0.03):
     """Pull any interior vertex that would poke through the skin back inside (x toward the centre, z below the roof)."""
     me = ob.data
@@ -730,7 +730,7 @@ def clamp_inside(ob, margin=0.03):
         p = v.co.copy()          # interior meshes are authored in the G frame (identity local transforms)
         if p.y > 4.6 or p.y < -9.0:
             continue
-        zb, zm, zt, w, nb, nt, tt = [float(a) for a in hull.fuse_params(p.y)]
+        zb, _, zt = _section(round(p.y, 3))
         zc = min(max(p.z, zb + 0.01), zt - 0.01)
         lim = hull.fuse_halfwidth_at(p.y, zc) - margin
         q = p.copy()

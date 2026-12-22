@@ -289,6 +289,7 @@ def bake_interior(M, size_scale=1.0):
     for o in atlas_objs:
         if o.name == 'int_cockpit':
             interior.split_controls(o, inter)
+            aircrew.man_controls(inter, bpy.data.objects.get)
     for o, loc in moved:
         o.location = loc
     root.location = (-CG[0], -CG[1], -CG[2])

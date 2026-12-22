@@ -5,13 +5,31 @@ import math
 import numpy as np
 from mathutils import Vector, Matrix
 from lib import (prim_cylinder, prim_tube, prim_box, prim_sphere, prim_rbox, prim_torus, merge_parts, transform_verts,
-                 loft_rings)
+                 loft_rings, pchip)
 import cplib
 
 X = Vector((1, 0, 0))
 Y = Vector((0, 1, 0))
 Z = Vector((0, 0, 1))
-CYC_Y, COL_PIV, PED_Y = 3.30, (2.72, 0.93), 3.86      # cyclic at the floor, hinge of the collective (y, z), pedal pads
+CYC_Y, COL_PIV, PED_Y = 3.215, (2.55, 0.93), 3.55     # cyclic at the floor, hinge of the collective (y, z), pedal pads
+COL_X = 0.295                                          # collective inboard of the seat centre, between bucket and console
+COL_WAY = Vector((0, 0.36, 0.22))                      # hinge to the end of the lever tube, fully down
+PED_UP = Vector((0, 0.64, 0.77)).normalized()          # up the face of a pedal pad (toes forward)
+# where the hands and feet of the crew sit (aircrew.man_controls): mid-palm on the cyclic and the collective, ball of the foot
+
+
+def grip_cyclic(sx, floor=0.70):
+    return Vector((sx, CYC_Y - 0.152, floor + 0.692))
+
+
+def grip_collective(sx):
+    d = COL_WAY.normalized()
+    return Vector((sx - COL_X, *COL_PIV)) + COL_WAY + d * 0.050
+
+
+def pad_pedal(sx, side, floor=0.70):
+    return Vector((sx + side * 0.125, PED_Y - 0.02, floor + 0.23))
+
 
 
 def rb(size, c, r=0.02, n=3, axes=None):
@@ -137,10 +155,13 @@ def cyclic(A, C, sx, yb=CYC_Y, floor=0.70):
     prof = [(0.0, 0.0), (0.085, 0.0), (0.078, 0.02), (0.06, 0.03), (0.062, 0.045), (0.045, 0.06), (0.047, 0.075), (0.032, 0.09),
             (0.022, 0.10), (0.0, 0.10)]
     A.add('int_rubber', xf(cplib.lathe_z(prof, 18), Matrix.Translation((sx, yb, floor))))
-    # stick: up and slightly aft, then the gooseneck curving forward to the grip base
-    path = [Vector((sx, yb, floor + 0.05)), Vector((sx, yb - 0.015, floor + 0.28)), Vector((sx, yb - 0.055, floor + 0.44)),
-            Vector((sx, yb - 0.075, floor + 0.52)), Vector((sx, yb - 0.060, floor + 0.575)), Vector((sx, yb - 0.035, floor + 0.60))]
+    # stick: straight up from the boot, then the gooseneck that arches aft to the grip between the pilot's knees
+    knots = np.array([(0.0, 0.05), (0.012, 0.18), (0.020, 0.31), (0.012, 0.43), (-0.018, 0.515), (-0.070, 0.555), (-0.125, 0.552), (-0.166, 0.545)])
+    s_ = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(knots, axis=0).T))])
+    path = [Vector((sx, yb + pchip(s_, knots[:, 0], t), floor + pchip(s_, knots[:, 1], t))) for t in np.linspace(0, s_[-1], 22)]
     C.add('int_stick', prim_tube(path, 0.0155, n=12))
+    C.add('int_metal', prim_cylinder(0.0205, 0.0205, 0.030, n=14, center=(sx, yb + 0.004, floor + 0.115)))      # clamp above the boot
+    C.add('int_rubber', prim_tube([p + X * 0.019 for p in path[2:-2]], 0.0042, n=6))                            # its wiring
     top = path[-1]
     # base block with the trim spring + collar
     C.add('int_stick', prim_rbox((0.045, 0.06, 0.05), tuple(top + Vector((0, 0.005, 0.01))), r=0.01, n=2))
@@ -192,17 +213,17 @@ def cyclic(A, C, sx, yb=CYC_Y, floor=0.70):
 
 def collective(A, C, sx, floor=0.70, y_piv=COL_PIV[0], z_piv=COL_PIV[1]):
     """Collective lever left of the seat: housing, lever tube pivoting aft, friction knob, switch box head."""
-    cx = sx - 0.33
+    cx = sx - COL_X
     # lever housing along the seat side
-    A.add('int_frame', rb((0.09, 0.56, 0.20), (cx, y_piv + 0.20, floor + 0.12), r=0.02))
-    A.add('int_black', rb((0.03, 0.46, 0.008), (cx, y_piv + 0.22, floor + 0.222), r=0.003))
+    A.add('int_frame', rb((0.056, 0.40, 0.24), (cx, y_piv + 0.10, floor + 0.12), r=0.015))
+    A.add('int_rubber', rb((0.040, 0.13, 0.05), (cx, y_piv + 0.03, floor + 0.245), r=0.015))
     # lever: from the pivot forward and slightly up
     p0 = Vector((cx, y_piv, z_piv))
-    p1 = Vector((cx, y_piv + 0.40, z_piv + 0.065))
-    C.add('int_stick', prim_tube([p0, p0.lerp(p1, 0.5), p1], [0.018, 0.017, 0.016], n=12))
+    p1 = p0 + COL_WAY
+    C.add('int_track', prim_tube([p0, p0.lerp(p1, 0.5), p1], [0.018, 0.017, 0.016], n=14))
     # friction adjuster collar and knob
     fc = p0.lerp(p1, 0.35)
-    C.add('int_metal', prim_cylinder(0.024, 0.024, 0.03, n=14, axis='Y', center=tuple(fc)))
+    C.add('int_metal', prim_tube([fc - (p1 - p0).normalized() * 0.015, fc + (p1 - p0).normalized() * 0.015], 0.024, n=14))
     C.add('int_knob', prim_rbox((0.03, 0.02, 0.02), tuple(fc + Vector((0.03, 0, 0))), r=0.006, n=2))
     # twist grip section (throttle-like, idle / fly detent on older types; on the M it is a rubber grip)
     d = (p1 - p0).normalized()
@@ -211,7 +232,7 @@ def collective(A, C, sx, floor=0.70, y_piv=COL_PIV[0], z_piv=COL_PIV[1]):
     C.add('int_grip', prim_tube([g0, g0.lerp(g1, 0.5), g1], [0.024, 0.026, 0.024], n=14))
     # switch box head: a rounded block angled up with switches on top and the inboard side
     sb = g1 + d * 0.045 + Vector((0, 0, 0.02))
-    up = Vector((0, -0.25, 1)).normalized()
+    up = Vector((0, -0.35, 1)).normalized()
     fw = X.cross(up).normalized()
     if fw.y < 0:
         fw = -fw
@@ -235,7 +256,7 @@ def pedals(A, C, sx, floor=0.70, y=PED_Y):
         pad = Vector((px, y - 0.02, floor + 0.23))
         c = C[0 if ps < 0 else 1]
         c.add('int_metal', prim_tube([piv, pad + Vector((0, 0.03, -0.02))], 0.011, n=8))
-        pu = Vector((0, -0.40, 0.92)).normalized()
+        pu = PED_UP
         pn = X.cross(pu).normalized()
         if pn.y > 0:
             pn = -pn
