@@ -872,7 +872,7 @@ class Field:
         taxi = self.taxiways(rfs)
         aprons = [g for g, t, i, ty in osm.polygons(self.el, lambda t: t.get('aeroway') == 'apron' and t.get('surface') not in UNPAVED) if g.distance(spine) < 2500]
         terminals = [g for g, t, i, ty in osm.polygons(self.el, lambda t: (t.get('aeroway') == 'terminal' or t.get('building') == 'terminal') and t.get('building') != 'construction')
-                     if g.distance(spine) < 2500]
+                     if g.distance(spine) < 1600]                        # (Tokat's closed old airport is 2 km from the new one)
         if self.use == 'askeri':
             terminals = []                                       # whatever is mapped as one stands on a base
         hangars = [] if self.kind or self.icao in SHELTERS else [
