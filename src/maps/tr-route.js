@@ -6,6 +6,7 @@
 import { runwayEnds } from '../flight/fixedwing-autopilot.js';
 import { buildApproach } from '../nav/route.js';
 import { highGround } from '../world-sf/terrain-tree.js';
+import { STARTS } from './tr-starts.js';
 
 const LEVEL = 9;                                         // squares of 4096 m under the 2097 km root
 // up / down: slopes every aircraft of the class holds (m a metre); dive: the steepest the autopilot goes down; join: no step closer to the approach; run: length of the first leg; loop: racetrack w x l (m)
@@ -88,7 +89,8 @@ function lowWay(r, a, b, base, clear) {
 
 /** Runway ends of a field an aircraft can land on with their marks, the best first: guided, long, with open ground before it. */
 function landings(runways, icao, course, r, want) {
-  const ends = runwayEnds(runways).filter(e => e.airport === icao && e.landing);
+  const all = runwayEnds(runways).filter(e => e.airport === icao && e.landing), hill = STARTS[icao]?.hill || [];
+  const open = all.filter(e => !hill.includes(e.ident)), ends = open.length ? open : all;
   const guided = new Set(runways.airports.find(a => a.icao === icao).runways.flatMap(w => w.ends).filter(e => e.glideslope).map(e => e.ident));
   const score = (e) => {
     let steep = 0;
@@ -150,11 +152,12 @@ function* tracks(p, dx, dz, [wide, long]) {
 }
 
 /** How far (m) the ground stands above a way that starts at height h and changes by `slope` a metre up to `limit`. */
+const STEP = 350;                                        // (at 700 m a sharp ridge beside a runway slips through)
 function blocked(ground, way, h, slope, limit, skip = 0) {
   let s = 0, worst = -1e4;
   for (let k = 1; k < way.length; k++) {
     const p = way[k - 1], q = way[k], d = Math.hypot(q.x - p.x, q.z - p.z);
-    for (let m = 700; m <= d; m += 700) {
+    for (let m = STEP; m <= d; m += STEP) {
       if (s + m < skip) continue;
       const at = slope > 0 ? Math.min(limit, h + slope * (s + m)) : Math.max(limit, h + slope * (s + m));
       worst = Math.max(worst, ground(p.x + (q.x - p.x) * m / d, p.z + (q.z - p.z) * m / d) - at);
@@ -245,7 +248,7 @@ export function planFlight({ tree, runways, start, to, category, ground = 0, env
   const surface = env?.groundAt ? (x, z) => env.groundAt(x, z) + (rotor ? 110 : 160) : (x, z) => r.top(x, z) + 60;
   const rise = Math.max(ground + c.rise, (start.altitude || 0) + c.rise * .65);
   // ---- ways out: runway heading, or a turn to the open side when the ground ahead rises faster than the aircraft
-  const outs = [[1, 0], [.55, 0], [.55, 45], [.55, -45], [.55, 90], [.55, -90], [.36, 90], [.36, -90], [.36, 140], [.36, -140]].map(([run, turn]) => {
+  const leave = ([run, turn]) => {
     const a = turn * Math.PI / 180, way = [start, { x: start.x + hx * c.run * run, z: start.z + hz * c.run * run }];
     let dx = hx, dz = hz;
     if (turn) {
@@ -255,7 +258,10 @@ export function planFlight({ tree, runways, start, to, category, ground = 0, env
     const length = c.run * (run + (turn ? 1 : 0)), end = way[way.length - 1];
     return { way, end, dx, dz, length, have: Math.min(rise, base + c.up * length), hit: Math.max(0, blocked(surface, way, base, c.up, rise, airborne ? 0 : 3000)),
       cost: turn * turn / 90 * 60 + (run < 1 ? 3000 : 0) + (turn ? Math.hypot(field.center.x - end.x, field.center.z - end.z) - distance + c.run : 0) * .5 };
-  });
+  };
+  const outs = [[1, 0], [.55, 0], [.55, 45], [.55, -45], [.55, 90], [.55, -90], [.36, 90], [.36, -90], [.36, 140], [.36, -140]].map(leave);
+  // a hill right behind the runway: turn away as soon as it is flown over
+  if (outs.every(o => o.hit)) outs.push(...[[.2, 60], [.2, -60], [.2, 100], [.2, -100], [.2, 140], [.2, -140]].map(leave));
   let out = outs.reduce((a, b) => b.hit * 200 + b.cost < a.hit * 200 + a.cost - 1 ? b : a);
   let first = out.end;
   // ---- the gate: where the way down ends and the approach begins, straight in or from the side that lies open
