@@ -128,7 +128,7 @@ ${MEET_GLSL}void main() {
   float mu = dot(dir, uKeyDir);
   // light that has been scattered 1, 2 - 3 and many times: weaker, but less forward and less shaded each time
   vec3 ph = vec3(mix(hg(mu, uPhase.x), hg(mu, uPhase.y), uPhase.z), mix(hg(mu, uPhase.x * 0.5), hg(mu, uPhase.y * 0.5), uPhase.z), 1.0 / (4.0 * 3.14159265));
-  vec3 L = vec3(0.0); float T = 1.0, wsum = 0.0, tsum = 0.0, afar = -1.0; bool fresh = true;
+  vec3 L = vec3(0.0), glow = vec3(0.0); float T = 1.0, wsum = 0.0, tsum = 0.0, afar = -1.0; bool fresh = true;
   t += dither * 12.0;
   for (int i = 0; i < STEPS; i++) {
     if (t >= end || T < 0.03) break;
@@ -139,8 +139,8 @@ ${MEET_GLSL}void main() {
       t += max(max(m.x, min(m.y - 130.0, toDeck(p.y, dir.y + 2.0 * a * t))) * 0.95, max(40.0, t * 0.003)); fresh = true; afar = -1.0; continue;
     }
     float crease, fibre, soft, d = skin(p, m, fp, crease, fibre, soft);
-    if (d > 0.0) { t += max(d * 0.85, least * 1.5); continue; }
-    float ds = max(least, (10.0 + min(-d, 260.0) * 0.2) * (1.0 + 5.0 * m.z) + fp);   // (ice is thin: a long step crosses no more of it than a short one of the rest)
+    if (d > 0.0) { t += max(d * 0.95, least * 2.0); continue; }
+    float ds = max(least, (12.0 + min(-d, 260.0) * 0.28) * (1.0 + 5.0 * m.z) + fp) * mix(2.4, 1.0, smoothstep(0.1, 0.8, T));   // (ice is thin: a long step crosses no more of it than a short one of the rest; and what lies behind most of a cloud may be coarse)
     if (fresh) { fresh = false; t += ds * dither; continue; }   // (every ray enters the cloud at another depth: else the steps show as contour lines)
     float k = thickness(d, m, fp, soft) * fibre;
     if (k > 1e-5) {
@@ -149,8 +149,9 @@ ${MEET_GLSL}void main() {
       float od = 0.0, s = 16.0 + fp * 0.7, u = s * (0.35 + 0.5 * dither), c2, f2, s2;
       int near = m.z > 0.4 || T < 0.35 ? 1 : T < 0.7 ? 2 : 3;   // (the less of it one sees, the less it needs)
       for (int j = 0; j < near; j++) { vec3 q = p + uKeyDir * u; vec4 n = bodyOf(q, l); if (n.x < 0.0) od += thickness(skin(q, n, j == 0 ? fp : 99.0, c2, f2, s2), n, fp, s2) * f2 * s; u += s * 0.5; s *= 2.1; u += s * 0.5; }
-      // (the far part changes over hundreds of metres: every other step takes over what the one before it found)
-      if (afar < 0.0) { afar = 0.0; for (int j = 0; j < 4; j++) { vec3 q = p + uKeyDir * u; vec4 n = bodyOf(q, l); afar += body(n) * s; u += s * 0.5; s *= 1.5; u += s * 0.5; } afar += lightAt(p + uKeyDir * u).x; od += afar; }
+      // (the far part changes over hundreds of metres: every other step takes over what the one before it found, and a flash's light with it)
+      bool anew = afar < 0.0;
+      if (anew) { afar = 0.0; for (int j = 0; j < 4; j++) { vec3 q = p + uKeyDir * u; vec4 n = bodyOf(q, l); afar += body(n) * s; u += s * 0.5; s *= 1.5; u += s * 0.5; } afar += lightAt(p + uKeyDir * u).x; od += afar; }
       else { od += afar; afar = -1.0; }
       vec4 here = lightAt(p);
       // light that got in between the lobes has less chance to come out again: the creases are darker, on the lit side too
@@ -163,7 +164,8 @@ ${MEET_GLSL}void main() {
         S += cities(p) * here.z * open * deep;
       #endif
       #ifdef STORM
-        S += boltLight(p, fp, dither, open);
+        if (anew) glow = boltLight(p, fp, dither, open);
+        S += glow;
       #endif
       float A = 1.0 - exp(-k * ds), w = T * A;
       L += S * w; tsum += t * w; wsum += w; T *= 1.0 - A;
