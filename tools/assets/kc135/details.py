@@ -47,18 +47,14 @@ def body_details():
                 lamp(p + n * .02, n, .078, .13, 'lens_red', n=14, ref=(0, 0, 1))]
     # pitot probes and angle of attack vanes on the nose
     for sx in (1, -1):
-        for S, th in ((1.98, 1.62), (2.15, 1.92)):
+        for S, y in ((2.90, -.30), (2.98, -.93)):
+            th = float(np.interp(-y, -K.body(np.full(181, S), np.linspace(0, PI, 181))[:, 1], np.linspace(0, PI, 181)))
             a = th if sx > 0 else 2 * PI - th
             p, n = on_body(S, a)
             q = p + n * .11 + [0, 0, -.05]
             out += [part('tube', p, q, .020, .014, n=8, sheet='a', col='bare'), part('tube', q + [0, 0, .06], q - [0, 0, .20], .013, .008, n=8, sheet='a', col='bare')]
         p, n = on_body(3.35, 1.72 if sx > 0 else 2 * PI - 1.72)
         out.append(part('tube', p, p + n * .035, .045, n=12, sheet='a', col='bare'))
-        # windscreen wipers
-        a0, a1 = (.30, .62)
-        S0 = 1.60
-        for k in (0, 1):
-            pass
     # tail cone lamps: red above white
     z = K.BODY_END - K.HALF - .02
     out += [part('box', (0, 1.17, z + .01), (.10, .26, .10), sheet='a', col='paint'),

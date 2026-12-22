@@ -100,8 +100,9 @@ def door(cv, sd, band=0.0, tone=1.0):
 
 
 def panel(cv, u, v, x, y, w, h, r=.02, screws=True):
+    """Screwed-on service panel."""
     sd = box_sd(u, v, x - w / 2, x + w / 2, y - h / 2, y + h / 2, r)
-    cv.seam(sd, .008, .0014, .26)
+    cv.seam(sd, .007, .0012, .15)
     if screws:
         cv.rivets(sd + .022, np.arctan2(v - y, u - x) * max(w, h) / 2, .06, .004, .16)
 
@@ -132,8 +133,7 @@ def front(cv, side, S, arc, th, P, R):
         for k in ((5.2, -1.45, .5, .32), (6.6, -.75, .44, .6), (11.4, -.7, .5, .4)):
             panel(cv, S, y, *k)
     # service panels, both sides
-    for k in ((2.62, -1.28, .30, .20), (6.35, -1.62, .42, .28), (11.6, -1.5, .55, .30), (12.0, .10, .38, .5), (13.6, .55, .34, .34), (6.4, .25, .40, .30),
-              (5.35, .85, .5, .3), (14.35, 1.05, .6, .25)):
+    for k in ((2.62, -1.38, .30, .20), (6.35, -1.62, .42, .28), (11.6, -1.5, .55, .30), (12.9, .30, .30, .34), (5.35, .85, .5, .3)):
         panel(cv, S, y, *k)
     for S0, y0, a, b in ((3.13, -1.62, .085, .060), (7.60, -1.88, .075, .13)):
         sd = np.hypot((S - S0) / a, (y - y0) / b) - 1
@@ -184,7 +184,7 @@ def front(cv, side, S, arc, th, P, R):
         w = np.maximum(w, S - 4.2)
         glass = i not in (3, 6)
         fr = cv.line(w - .012, .030)
-        cv.paint(fr, rgb(58, 61, 63) if i < 3 else rgb(120, 125, 128), .5)
+        cv.paint(fr, rgb(58, 61, 63) if i < 3 else BLACK if i == 3 else rgb(120, 125, 128), .5)
         cv.h -= .004 * np.clip(-w / .015, 0, 1)
         g = cv.fill(w + .004)
         if not glass:
@@ -204,9 +204,6 @@ def front(cv, side, S, arc, th, P, R):
             t = np.stack([(nT[j][k] @ nrm) for j in range(3)], -1)
             t[:, :2] = np.clip(t[:, :2], -.75, .75); t[:, 2] = np.maximum(t[:, 2], .4)
             cv.n[k] = t
-    # wipers at rest
-    for a, b in (((1.56, .30), (2.02, .335)),):
-        pass
 
 
 def edge_S(y):
@@ -236,8 +233,7 @@ def aft_and_common(cv, side, half, S, arc, th, P, R):
     cv.paint(cv.fill(sd) * (1 - .22 * step(.1, .6, noise(S, ax, .22, 41, 3))), rgb(214, 170, 44), .5)
     if half == 0:
         return
-    panes = ((21.6, .55, .5, .34), (23.6, .9, .44, .44), (25.4, .25, .6, .42), (28.9, .75, .5, .36), (33.2, .35, .5, .34), (35.0, .6, .42, .5), (36.9, .5, .5, .4),
-             (24.0, -1.15, .7, .34), (26.3, -.9, .46, .46), (31.4, -.35, .7, .5), (33.6, -.1, .42, .34))
+    panes = ((21.6, .55, .5, .34), (25.4, .35, .5, .36), (33.2, .35, .5, .34), (24.0, -1.15, .7, .34), (26.3, -.9, .46, .46), (31.6, -.35, .6, .44))
     for k in panes:
         panel(cv, S, y, *k)
     if left:

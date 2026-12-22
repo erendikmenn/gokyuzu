@@ -77,7 +77,7 @@ def fuselage(q=1.0):
             if half == 0:
                 tip = T.body_uv(np.zeros((1, len(cols))), t[None], 0)
                 for j in range(len(cols) - 1):
-                    s.face([I[0, cols[j]], nose, I[0, cols[j + 1]]], [UV[0, j], tip[0, j], UV[0, j + 1]], A)
+                    s.face([I[0, cols[j]], I[0, cols[j + 1]], nose], [UV[0, j], UV[0, j + 1], tip[0, j]], A)
     # well boxes, seen from outside only through the opening
     for name, i0, i1, j0, j1 in wells:
         for side in (1, -1):
@@ -184,7 +184,7 @@ class Panel:
                 sh.plain(np.stack([u, v]), sheet, 'zinc', self.mat, flip=f, flat=True)
         for on, r, f in ((close_tip, -1, False), (close_root, 0, True)):
             if on:
-                sh.quads(np.stack([Iu[r], Il[r]], 1), np.stack([UVu[r], UVl[r]], 1), self.mat, flip=f)
+                sh.plain(np.stack([Iu[r], Il[r]], 1), sheet, 'paint', self.mat, flip=f)
         self.V, self.Iu, self.Il, self.t, self.UVu, self.UVl = np.array(sh.v), Iu, Il, t, UVu, UVl
         self.nc, self.kf = nc, kf
         return sh.mesh()

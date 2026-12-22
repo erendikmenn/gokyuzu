@@ -70,12 +70,12 @@ class Canvas:
         """Multiply the colour (1 = unchanged)."""
         self.c *= np.asarray(k, F)[..., None] if np.ndim(k) else k
 
-    def seam(self, dist, width=.010, depth=.0022, dark=.30):
+    def seam(self, dist, width=.009, depth=.0020, dark=.24):
         """Panel gap: a dark hairline with a groove in the normal map and a faint dirty halo."""
         m = self.line(dist, width)
         self.h -= m * depth
         self.shade(1 - dark * m)
-        self.shade(1 - .055 * np.exp(-(dist / .03) ** 2))
+        self.shade(1 - .04 * np.exp(-(dist / .03) ** 2))
 
     def rivets(self, dist, along, pitch=.045, r=.0045, k=.10):
         a = (along / pitch) % 1 - .5
