@@ -8,6 +8,8 @@ import { decodeTile, heightFileOf, parseHeightFile } from '../src/world-sf/terra
 import { insetTile } from '../src/world-sf/terrain-address.js';
 import { terrainInset } from '../src/maps/tr-grid.js';
 import { planFlight, turned } from '../src/maps/tr-route.js';
+import { runwayEnds } from '../src/flight/fixedwing-autopilot.js';
+import { loadRegionalTerrain } from './tr-data.mjs';
 import { buildSpawns } from '../src/maps/tr.js';
 import { createRoute } from '../src/nav/route.js';
 
@@ -109,6 +111,25 @@ for (const [k, start] of buildSpawns(runways).filter(s => s.airborne && !s.final
 }
 console.log(`${bad.length} faults in ${planned} plans to ${landed.size} runway ends (${onGround} from ${pairs} pairs of fields, ${planned - onGround} from the air${process.env.ALL || only ? '' : '; a fifth, PART=0…4 or ALL=1 for the rest'}); ${laps} with a racetrack; slowest plan ${slowest.toFixed(1)} ms`);
 if (process.env.TR_ROUTES_OUT) writeFileSync(process.env.TR_ROUTES_OUT, bad.map(b => b.join(' | ')).join('\n') + '\n');
+// an end that is offered for landing (also on the map in flight) has no hill in the straight way down, on the finest ground
+if (!only) {
+  buildSpawns(runways);
+  const table = { airports: runways.airports }, { fly } = loadRegionalTerrain(), ends = runwayEnds(table), closed = ends.filter(e => !e.landing);
+  let least = [1e9];
+  for (const e of ends) {
+    if (!e.landing) continue;
+    let low = [1e9];
+    for (let d = 600; d <= 9300; d += 100) for (const w of [-75, 0, 75]) {
+      const free = e.elevation + (d + 300) * e.gsTan - fly(e.x - e.dx * d - e.dz * w, e.z - e.dz * d + e.dx * w);
+      if (free < low[0]) low = [free, e.name, `${d} m before the runway`];
+    }
+    if (low[0] < least[0]) least = low;
+    if (low[0] < 8) bad.push([low[1], Math.round(low[0]), 'on the way down, ' + low[2]]);
+  }
+  for (const f of runways.airports) if (!ends.some(e => e.airport === f.icao && e.landing)) bad.push([f.icao, 'no end to land on']);
+  for (const [name] of landed) if (closed.some(e => e.name === name)) bad.push([name, 'the planner lands on a closed end']);
+  console.log(`${ends.length - closed.length} ends to land on, the lowest way down ${Math.round(least[0])} m above the ground (${least[1]}, ${least[2]}); closed: ${closed.map(e => e.name).join(', ') || 'none'}`);
+}
 if (flights > 500) assert.ok(warned < flights * .25, `${warned} of ${flights} airliner ways set off the terrain warning`);
 assert.equal(bad.length, 0, bad.slice(0, 8).map(b => b.join(' ')).join('\n'));
 console.log('PASS the planned routes clear the ground, from the runways and from the air');
