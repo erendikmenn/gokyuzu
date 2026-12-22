@@ -19,9 +19,9 @@ export default {
   engines: 2,
   abDetent: 0.9,                 // single power lever per engine: MIL at the detent, AB above [K16]
 
-  // length NF-5A 14.36 m [K13]; span over the tip tanks 7.87 m (Türk Yıldızları figure [K11]; 7.70 m clean [K1]);
+  // length 14.31 m (46 ft 11.3 in, the USAF dimensioned three-view of the F-5A; the 14.36 m of [K13] is rounded); span over the tip tanks 7.87 m (Türk Yıldızları figure [K11]; 7.70 m clean [K1]);
   // height 4.02 m [K11]; S = 15.79 m² (170 ft²), MAC 2.356 m (7.73 ft) [K1][K2][K14]
-  length: 14.36, span: 7.87, height: 4.02, wingArea: 15.79, chord: 2.356, fuselageRadius: 0.75,
+  length: 14.31, span: 7.87, height: 4.02, wingArea: 15.79, chord: 2.356, fuselageRadius: 0.75,
 
   // empty 4,010 kg [K13][K14]; MTOW 9,900 kg [K14] (KLu 9,990 [K13]); internal fuel 2,207 L [K5] × 0.775 kg/L (JP-4)
   // ≈ 1,710 kg. The tip tanks carry the display-smoke liquid, not fuel [K15][K11]. typical = empty + pilot + full
@@ -111,34 +111,31 @@ export default {
     thrustLineY: 0,
   },
 
-  // track 3.35 m, wheelbase 4.67 m [K9]; NF-5A two-position nose leg (+3° on the take-off roll [K12]) not modelled.
-  // Main wheels 1.20 m aft of the CG (station 8.95 m from the pitot tip): read off a beam-on photo of a Türk Yıldızları
-  // NF-5B with the gear down (Wikimedia Commons, "Canadair NF-5B of the Turkish Stars, 2008 Royal International Air
-  // Tattoo"; only measured, not distributed), scaled by its wheelbase 5.94 m [K9]: main wheels 5.4 m ahead of the nozzle
-  // exit. Assumed (not checked against a drawing): the F-5A shares the B's main-gear station and aft fuselage, so the
-  // A's nose wheel is 4.67 m ahead of the mains. No published F-5A gear station or tail-strike angle was found.
+  // track 3.37 m, wheelbase 4.69 m and the stations of the wheels: the USAF dimensioned three-view of the F-5A
+  // (docs/aircraft/nf5-veri.md, "Three-view"), confirmed by two photographs with solved cameras. The CG stands 0.69 m ahead
+  // of the main wheels: 18 % MAC, between the 16.6 % at take-off and 22 % at landing of NASA CR-2484. NF-5A two-position
+  // nose leg (+3° on the take-off roll [K12]) not modelled.
   gear: {
     staticCompression: 0.1, bumpStop: 0.18, stroke: 0.22, damping: 0.75, extendTime: 4, retractTime: 4,
     steerMax: 35, steerPedal: 8, rollingFriction: 0.02, rollingFrictionGrass: 0.06, brakeFriction: 0.45,
     lateralFriction: 0.7, breakaway: 0.02, maxSink: 4.5,
   },
   contacts: [
-    { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -1.35, z: -3.47 } },
-    { name: 'contact_main_L', kind: 'main', position: { x: -1.675, y: -1.35, z: 1.20 } },
-    { name: 'contact_main_R', kind: 'main', position: { x: 1.675, y: -1.35, z: 1.20 } },
+    { name: 'contact_nose', kind: 'nose', position: { x: 0, y: -1.35, z: -4.00 } },
+    { name: 'contact_main_L', kind: 'main', position: { x: -1.684, y: -1.35, z: 0.686 } },
+    { name: 'contact_main_R', kind: 'main', position: { x: 1.684, y: -1.35, z: 0.686 } },
   ],
   structure: {
-    // the lowest aft point: the nozzle lip, 1.035 m above the ground at the exit (z 6.61, the model's), 5.41 m behind the
-    // main wheels: tail down at 10.8° with the struts at their static load (the stabilator tips follow at 11.5°; the
-    // beam-on photo, gear unloaded in the air, gives ≈ 16°)
-    tail: { z: 6.61, strikeDeg: 10.8 },
-    // stabilator tip undersides (±2.14, −0.403, 5.864 in the model, zero deflection): 0.947 m over the ground 4.664 m
-    // behind the main wheels, 11.47° wings level; in a 4° bank the low tip touches at ≈ 9.7°, before the nozzle
-    tailTips: { x: 2.14, z: 5.864, strikeDeg: 11.47 },
-    nose: { z: -7.9, height: 1.1 },
-    belly: { z: 0, height: 0.6 },
-    wingtip: { x: 3.93, z: 1.4, height: 1.3 },
-    top: { height: 4.02, z: 4.8 },
+    // the lowest aft point: the nozzle lip, 1.271 m above the ground at the exit (z 5.906), 5.22 m behind the main wheels:
+    // tail down at 13.7° with the struts at their static load
+    tail: { z: 5.906, strikeDeg: 13.68 },
+    // stabilator tip undersides (±2.154, −0.276, 4.883 in the model, zero deflection): 1.074 m over the ground 4.197 m
+    // behind the main wheels, 14.35° wings level; in a bank the low tip touches before the nozzle
+    tailTips: { x: 2.154, z: 4.883, strikeDeg: 14.35 },
+    nose: { z: -8.3, height: 1.2 },
+    belly: { z: 0, height: 0.95 },
+    wingtip: { x: 3.93, z: 0.15, height: 1.02 },         // the bottom of the tip tank
+    top: { height: 4.02, z: 4.4 },
     maxTouchdownBank: 25,
   },
 

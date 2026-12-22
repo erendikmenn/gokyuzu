@@ -23,8 +23,8 @@ export const model = {
   // (blender/aircraft/nf5/textures.py --livery <id>); absent → the standard paint only
   liveriesUrl: ROOT + 'assets/aircraft/nf5/liveries.json',
   // display smoke (src/app/smoke.js) when the livery brings none: oil sprayed into the exhaust, so the trails leave
-  // the two nozzles (nodes smoke_L / smoke_R, 0.25 m aft of the exits); a livery's own smoke spec wins
-  smoke: { colors: ['white', 'red'], points: [[-0.3, -0.045, 6.86], [0.3, -0.045, 6.86]] },
+  // the two nozzles (nodes smoke_L / smoke_R, 0.12 m aft of the exits); a livery's own smoke spec wins
+  smoke: { colors: ['white', 'red'], points: [[-0.28, 0.165, 6.03], [0.28, 0.165, 6.03]] },
 };
 
 const D2R = Math.PI / 180;
@@ -92,7 +92,8 @@ function instrumentSurface(root) {
   const mesh = new THREE.Mesh(geo, unboundScreen);
   mesh.name = 'screen_instruments';
   mesh.rotation.x = -tilt;
-  mesh.position.set((panel.left + panel.width / 2) / 1000, h - 1.35, 4.966 - (h - 2) * Math.tan(tilt) - 7.75 + 0.006);
+  // the cockpit stands 6 cm aft of and 4.5 cm below the frame its panel is drawn in (geom.py CK_DS, CK_DZ); CG at 8.40
+  mesh.position.set((panel.left + panel.width / 2) / 1000, h - 1.35 - 0.045, 4.966 - (h - 2) * Math.tan(tilt) + 0.06 - 8.4 + 0.006);
   root.add(mesh);
   return mesh;
 }
@@ -322,24 +323,24 @@ export function createRig(gltfScene) {
     sbR: anim('ctl_speedbrake_R'), sbL: anim('ctl_speedbrake_L'),
     canopy: anim('canopy'),
   };
-  const legs = ['gear_nose', 'gear_main_L', 'gear_main_R'].map(anim).filter(Boolean);
+  const legs = ['gear_nose', 'gear_main_L', 'gear_main_R', 'gear_brace_L', 'gear_brace_R'].map(anim).filter(Boolean);
   const doors = [];
   for (const n of Object.keys(nodes)) if (n.startsWith('gear_door_')) doors.push(anim(n));
   const wheels = [
     { a: anim('wheel_nose'), r: 0.229 },
-    { a: anim('wheel_main_L'), r: 0.283 },
-    { a: anim('wheel_main_R'), r: 0.283 },
+    { a: anim('wheel_main_L'), r: 0.279 },
+    { a: anim('wheel_main_R'), r: 0.279 },
   ].filter((w) => w.a);
   // hidden while nothing outside can see them (../stowed.js): the retracted legs and wheels behind the shut doors
-  const bayGear = stowedParts(gltfScene, ['gear_nose', 'gear_main_L', 'gear_main_R']);
+  const bayGear = stowedParts(gltfScene, ['gear_nose', 'gear_main_L', 'gear_main_R', 'gear_brace_L', 'gear_brace_R']);
 
   // ---- eye, contacts, bounds
   const wpos = (n) => { const o = nodes[n]; return o ? o.getWorldPosition(new THREE.Vector3()) : null; };
-  const eye = { pilot: wpos('eye_pilot') || new THREE.Vector3(0, 0.95, -2.03) };
+  const eye = { pilot: wpos('eye_pilot') || new THREE.Vector3(0, 0.905, -2.62) };
   const contacts = [
-    { name: 'contact_nose', position: wpos('contact_nose') || new THREE.Vector3(0, -1.35, -3.47), kind: 'nose' },
-    { name: 'contact_main_L', position: wpos('contact_main_L') || new THREE.Vector3(-1.675, -1.35, 1.20), kind: 'main' },
-    { name: 'contact_main_R', position: wpos('contact_main_R') || new THREE.Vector3(1.675, -1.35, 1.20), kind: 'main' },
+    { name: 'contact_nose', position: wpos('contact_nose') || new THREE.Vector3(0, -1.35, -4.0), kind: 'nose' },
+    { name: 'contact_main_L', position: wpos('contact_main_L') || new THREE.Vector3(-1.684, -1.35, 0.686), kind: 'main' },
+    { name: 'contact_main_R', position: wpos('contact_main_R') || new THREE.Vector3(1.684, -1.35, 0.686), kind: 'main' },
   ];
   const screens = {};
   const box = new THREE.Box3().setFromObject(gltfScene);
@@ -388,8 +389,10 @@ export function createRig(gltfScene) {
   const navL = addGlow('light_nav_L', 0xff2a1a, 0.40);
   const navR = addGlow('light_nav_R', 0x2aff5a, 0.40);
   const tail = addGlow('light_tail', 0xffffff, 0.34);
-  const strobeT = addGlow('light_strobe_top', 0xff3020, 1.3);     // red anti-collision beacons
-  const strobeB = addGlow('light_strobe_bottom', 0xff3020, 1.3);
+  // the red anti-collision light has a lens on each side of the fin tip
+  const beacons = ['light_strobe_L', 'light_strobe_R'].map((n) => addGlow(n, 0xff3020, 1.1)).filter(Boolean);
+  // the clear noses of the tip tanks carry a light each, lit with the landing lamps
+  const displayGlows = ['light_display_L', 'light_display_R'].map((n) => addGlow(n, 0xfff4e0, 0.55)).filter(Boolean);
   const landGlows = ['light_landing_L', 'light_landing_R'].map((n) => addGlow(n, 0xfff4e0, 0.42)).filter(Boolean);
   const taxiGlow = addGlow('light_taxi', 0xfff4e0, 0.32);
   // one spot light for both landing lamps (a light per lamp would add a light to every lit shader)
@@ -427,7 +430,7 @@ export function createRig(gltfScene) {
     setRot(S.rudder, rud * MAX.rudder * D2R);
     // leading-edge flaps: droop with the flap lever or with AoA (manoeuvre schedule), negative = LE down
     const aoaDeg = (v.aoa ?? 0) / D2R;
-    const lefTarget = typeof v.slats === 'number' ? clamp(v.slats, 0, 1) : clamp(Math.max(flaps, (aoaDeg - 6) / 10), 0, 1);
+    const lefTarget = clamp(Math.max(flaps, typeof v.slats === 'number' ? v.slats : (aoaDeg - 6) / 10), 0, 1);
     st.lef = approach(st.lef, lefTarget, 1.5, dt);
     setRot(S.lefR, -st.lef * MAX.lef * D2R);
     setRot(S.lefL, -st.lef * MAX.lef * D2R);
@@ -469,13 +472,14 @@ export function createRig(gltfScene) {
     if (navR) navR.visible = !!L.nav;
     if (tail) tail.visible = !!L.nav;
     const ph = t % 1.0;
-    if (strobeT) strobeT.visible = !!(L.beacon || L.strobe) && ph < 0.12;
-    if (strobeB) strobeB.visible = !!(L.beacon || L.strobe) && ph > 0.5 && ph < 0.62;
+    const flash = !!(L.beacon || L.strobe) && ph < 0.12;
+    for (const s of beacons) s.visible = flash;
     const gearDown = g > 0.95;
     const landOn = !!L.landing && gearDown;
     const taxiOn = !!L.taxi && gearDown;
     spot.intensity = landOn ? 800 : taxiOn ? 260 : 0;
     for (const s of landGlows) s.visible = landOn;
+    for (const s of displayGlows) s.visible = !!L.landing;
     if (taxiGlow) taxiGlow.visible = taxiOn;
     if (lensMat) lensMat.emissiveIntensity = taxiOn || landOn ? 6 : 0;
     for (const m of navLensMats) m.emissiveIntensity = L.nav ? 3 : 0;

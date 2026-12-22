@@ -2,16 +2,16 @@ import { Euler, NormalBlending, Quaternion, Vector3 } from 'three';
 import { circle, clamp, DEG, line, poly } from './core.js';
 import { dials, panel, standbyCompass } from '../aircraft/nf5/instruments.js';
 
-// From the game's pilot eye to the upper and lower combiner edges: +2.32° and −5.01°.
-// With planar Y UVs, the eye line is (0.987 − 0.950) / 0.112 from the top.
-// At that height the glass is 0.895 m ahead of the eye. Its top leans forward 0.52 m per metre of height.
+// From the game's pilot eye to the upper and lower combiner edges: +2.57° and −5.59°.
+// With planar Y UVs, the eye line is (0.942 − 0.905) / 0.112 from the top.
+// At that height the glass is 0.805 m ahead of the eye. Its top leans forward 0.52 m per metre of height.
 const glassSlope = 0.52;
 const hud = {
-  vw: 168, vh: 112, size: 256, fovDeg: 7.33, boresight: 37 / 112,
+  vw: 168, vh: 112, size: 256, fovDeg: 8.16, boresight: 37 / 112,
   transparent: true, blending: NormalBlending,
   create({ vw, vh, opts }) {
     const pxPerMetre = vh / 0.112;
-    const eyeDistance = 0.895 * hud.fovDeg / (opts.fovDeg ?? hud.fovDeg);
+    const eyeDistance = 0.805 * hud.fovDeg / (opts.fovDeg ?? hud.fovDeg);
     const bx = vw / 2, by = vh * (opts.boresight ?? hud.boresight);
     const cueY = clamp(by, 10, vh - 10);  // edge cues point outwards from a reference inside the glass
     const eye = opts.eyeOffset ?? new Vector3();

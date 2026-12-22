@@ -131,6 +131,15 @@ Wikimedia Commons:
   - [2016 KLu Open Dagen - 71-3049 (28312169182)](<https://commons.wikimedia.org/wiki/File:2016_KLu_Open_Dagen_-_71-3049_%2828312169182%29.jpg>), Gerard van der Schaaf, CC BY 2.0.
   - [Turkish Stars Aerobatic Team](<https://commons.wikimedia.org/wiki/File:Turkish_Stars_Aerobatic_Team.jpg>), Ahmetmukara, CC BY-SA 4.0.
   - [5. Islamic Solidarity Games 2021 Konya opening ceremony Turkish Stars 20220809 1](<https://commons.wikimedia.org/wiki/File:5._Islamic_Solidarity_Games_2021_Konya_opening_ceremony_Turkish_Stars_20220809_1.jpg>), Astro medya Org. Ltd. ŞTİ., CC BY 2.0.
+- NF-5A airframe (shape, gear, panel lines; measured only):
+  - Northrop F-5A Freedom Fighter 3-view line drawing, US Air Force, public domain.
+  - [2007, 3039, NF-5A Freedom Fighter, Turkish Stars, Volkel](<https://commons.wikimedia.org/wiki/File:2007,_3039,_NF-5A_Freedom_Fighter,_Turkish_Stars,_Volkel_-_1010236_(54042360320).jpg>), Jim van de Burgt, CC0.
+  - [NF-5A (53712011046)](<https://commons.wikimedia.org/wiki/File:NF-5A_(53712011046).jpg>), Erdeniz Sanlav, CC BY 2.0.
+  - [Istambul - NF-5A in Rahmi M. Koç Museum](<https://commons.wikimedia.org/wiki/File:Istambul_-_NF-5A_in_Rahmi_M._Ko%C3%A7_Museum_-_2026-03.jpg>), Александр Сигачёв, CC0.
+  - [Northrop NF-5A Freedomfighter K-3020 RNAF](<https://commons.wikimedia.org/wiki/File:Northrop_NF-5A_Freedomfighter_K-3020_RNAF.JPG>), Alf van Beem, CC0.
+  - [CF-5 Freedom Fighter gate guardian (underside)](<https://commons.wikimedia.org/wiki/File:CF-5_Freedom_Fighter_gate_guardian_(underside).jpg>), Robert Taylor, CC BY 2.0.
+  - [Northrop NF-5A Freedom Fighter at the Museum of Aviation in Košice 01–06](<https://commons.wikimedia.org/wiki/File:Northrop_NF-5A_Freedom_Fighter_at_the_Museum_of_Aviation_in_Ko%C5%A1ice_01.jpg>), ZemplinTemplar, CC BY-SA 4.0.
+  - [Canadair NF-5A 2007 and 2012, André Gerwing Collection](<https://commons.wikimedia.org/wiki/File:Canadair_NF-5A_2012-09-15_Andre_Gerwing_Collection_ID_013291.jpg>), André Gerwing, CC BY-SA 4.0.
 - F-16C SoloTürk:
   - [Solo Turk F16 Underside](<https://commons.wikimedia.org/wiki/File:Solo_Turk_F16_Underside.JPG>), Melih Uçar, CC0.
   - [The Royal International Air Tattoo 2014 d3s 1955 20175418600 o (49078082657)](<https://commons.wikimedia.org/wiki/File:The_Royal_International_Air_Tattoo_2014_d3s_1955_20175418600_o_(49078082657).jpg>), Bernardo Fernandez copado, CC BY 2.0.

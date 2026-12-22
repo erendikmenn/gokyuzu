@@ -4,8 +4,8 @@
 // and the stabilator tips) are followed through every step:
 //   - a normal take-off (pilot or assist, a full keyboard pull at VR included) and a normal landing never put them
 //     below the runway, and the model gives no tail-strike warning;
-//   - whenever the model's nozzle is below the runway (an early full pull, an over-flare), the physics tail point says
-//     so too (the 'tailStrike' warning): what the player sees and what the model feels agree;
+//   - whenever the model's nozzle or a stabilator tip is below the runway (a full pull 30 kt before VR), the physics
+//     tail points say so too (the 'tailStrike' warning): what the player sees and what the model feels agree;
 //   - spec.structure.tail is the nozzle lip as seen from the static main-wheel contacts.
 // With a WASM build (rust/target/wasm32-unknown-unknown/wasm/gokyuzu_wasm.wasm or GK_FDM_WASM) the same take-off and
 // landing replays run on the Rust core and must give the same trajectory as the JS model, bit for bit.
@@ -23,8 +23,8 @@ const RUNWAYS = { airports: [{ icao: 'TEST', elevation: ELEV, runways: [{ id: '1
   ends: [{ ident: '36', x: 0, z: 0, headingTrue: 0 }, { ident: '18', x: 0, z: -3000, headingTrue: 180 }] }] }] };
 const world = { runways: RUNWAYS, getGroundHeight: () => ELEV, isWater: () => false, isOnRunway: (x, z) => Math.abs(x) < 30 && z < 50 && z > -3050,
   getObstacleHeight: () => -Infinity, hitTest: () => null };
-// the model's lowest aft points (body frame: x right, y up, z aft; geom.py CG 7.75 m aft of the pitot, 1.35 m up)
-const LOW = { nozzle: new THREE.Vector3(0, -0.315, 6.61), stabL: new THREE.Vector3(-2.14, -0.403, 5.864), stabR: new THREE.Vector3(2.14, -0.403, 5.864) };
+// the model's lowest aft points (body frame: x right, y up, z aft; geom.py CG 8.40 m aft of the pitot, 1.35 m up)
+const LOW = { nozzle: new THREE.Vector3(0, -0.079, 5.906), stabL: new THREE.Vector3(-2.154, -0.276, 4.883), stabR: new THREE.Vector3(2.154, -0.276, 4.883) };
 
 const rows = [];
 function check(name, ok, detail = '') { rows.push({ name, ok: !!ok, detail }); }
@@ -152,25 +152,30 @@ check('take-off at MIL, full aft stick for 3 s at VR (no assist): any nozzle con
   milKb.lof != null && !milKb.crash && milKb.belowNoWarn === 0 && (milKb.minClr > 0 || milKb.strike), `${fmt(milKb)}, steps below the runway without the warning ${milKb.belowNoWarn}`);
 const milAs = takeoff(js, (f, inp) => { inp.pitch = f.ias > 100 * KT ? 1 : 0; }, { assist: true, mil: true });
 check('take-off at MIL with the assist, full aft stick held from 100 kt: tail clear', milAs.lof != null && !milAs.crash && milAs.minClr > 0.05 && !milAs.strike, fmt(milAs));
-const early = takeoff(js, (f, inp) => { if (f.ias > 120 * KT) inp.pitch = 1; });
-check('take-off, full aft stick from 120 kt (no assist, below VR): the nozzle touches and the model says so',
+/** Full aft stick from 110 kt, 30 kt below VR, wings held at `bank` (deg): the deepest rotation the wheels allow. */
+const tooEarly = (bank = 0) => (f, inp) => { if (f.ias > 110 * KT) { inp.pitch = 1; if (bank) inp.roll = clamp(0.08 * (bank - f.roll), -1, 1); } };
+const early = takeoff(js, tooEarly());
+check('take-off, full aft stick from 110 kt (no assist, below VR): the nozzle touches and the model says so',
   early.minClr < 0 && early.strike && early.belowNoWarn === 0, `${fmt(early)}, steps below the runway without the warning ${early.belowNoWarn}`);
+// banked: the low stabilator tip reaches the runway before the nozzle (structure.tailTips)
+for (const bank of [5, -5]) {
+  const bk = takeoff(js, tooEarly(bank));
+  check(`take-off, full aft stick from 110 kt in a ${bank}° bank: a stabilator tip touches and the model says so, no crash`,
+    !bk.crash && bk.minClr < 0 && bk.strike && bk.belowNoWarn === 0, `${fmt(bk)}, steps below the runway without the warning ${bk.belowNoWarn}`);
+}
 
 // ---- landings
 const nl = landing(js, 9);
 check('landing, aerobrake toward 9° on the main wheels (≥ 8° reached): tail clear, no tail-strike warning', nl.td != null && !nl.crash && nl.maxPitchG > 8 && nl.minClr > 0.05 && !nl.strike, fmt(nl));
 const hi = landing(js, 10);
 check('landing, aerobrake toward 10° (≥ 9° reached; the AoA limit may hold it below 10°): tail clear', hi.td != null && !hi.crash && hi.maxPitchG > 9 && hi.minClr > 0 && !hi.strike, fmt(hi));
-const of = landing(js, 9, true);
-check('landing, full aft stick after touchdown (over-rotated aerobrake): nozzle on the runway ⇔ tail-strike warning', of.minClr < 0 && of.strike && of.belowNoWarn === 0 && !of.crash,
-  `${fmt(of)}, steps below the runway without the warning ${of.belowNoWarn}`);
-// banked: the low stabilator tip reaches the runway before the nozzle (a tip on the runway with only the nozzle point
-// gave no warning: 4 steps at 6° / 10°, 22 at 4° full aft)
-// (the aerobrake target is the pilot's: on one main wheel the attitude runs past it; −6°: the left tip)
-for (const [bank, cap, pull] of [[6, 10, false], [-6, 10, false], [4, 9, true]]) {
-  const bk = landing(js, cap, pull, bank);
-  check(`landing in a ${bank}° bank, ${pull ? 'full aft stick after touchdown' : `aerobrake aimed at ${cap}°`}: a stabilator tip on the runway ⇔ tail-strike warning, no crash`,
-    bk.td != null && !bk.crash && bk.minClr < 0 && bk.strike && bk.belowNoWarn === 0, `${fmt(bk)}, steps below the runway without the warning ${bk.belowNoWarn}`);
+// the nozzle stands 1.27 m over the ground 5.2 m behind the wheels (13.7°): no landing reaches it, over-rotated or banked;
+// were one to, the model would have to say so
+for (const [name, cap, pull, bank] of [['full aft stick after touchdown (over-rotated aerobrake)', 9, true, 0],
+  ['a 6° bank, aerobrake aimed at 10°', 10, false, 6], ['a -6° bank, aerobrake aimed at 10°', 10, false, -6], ['a 4° bank, full aft stick after touchdown', 9, true, 4]]) {
+  const r = landing(js, cap, pull, bank);
+  check(`landing, ${name}: any contact of nozzle or stabilator tip is warned, no crash`,
+    r.td != null && !r.crash && r.belowNoWarn === 0 && (r.minClr > 0 || r.strike), `${fmt(r)}, steps below the runway without the warning ${r.belowNoWarn}`);
 }
 
 // ---- replay parity on the Rust core
@@ -186,10 +191,11 @@ if (existsSync(wasmPath)) {
     ['take-off, keyboard full aft stick for 3 s at VR', (m) => takeoff(m, T['keyboard: full aft stick for 3 s at VR'])],
     ['landing at ≤ 9°', (m) => landing(m, 9)],
     // the contact cases: the nozzle on the runway and the warning on both cores
-    ['take-off, full aft stick from 120 kt (nozzle contact)', (m) => takeoff(m, (f, inp) => { if (f.ias > 120 * KT) inp.pitch = 1; })],
+    ['take-off, full aft stick from 110 kt (nozzle contact)', (m) => takeoff(m, tooEarly())],
+    ['take-off, full aft stick from 110 kt in a 5° bank (stabilator tip contact)', (m) => takeoff(m, tooEarly(5))],
     ['take-off at MIL, full aft stick for 3 s at VR', (m) => takeoff(m, T['keyboard: full aft stick for 3 s at VR'], { mil: true })],
-    ['landing, full aft stick after touchdown (nozzle contact)', (m) => landing(m, 9, true)],
-    ['landing in a 6° bank toward 10° (stabilator tip contact)', (m) => landing(m, 10, false, 6)],
+    ['landing, full aft stick after touchdown', (m) => landing(m, 9, true)],
+    ['landing in a 6° bank toward 10°', (m) => landing(m, 10, false, 6)],
     ['landing in a 4° bank, full aft stick after touchdown', (m) => landing(m, 9, true, 4)],
   ];
   for (const [name, run] of runs) {

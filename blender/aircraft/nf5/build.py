@@ -28,7 +28,7 @@ for m in ('exterior_detail', 'geom', 'bpyutil', 'pilot', 'airframe', 'skin', 'co
     sys.modules.pop(m, None)
 
 import bpy  # noqa: E402
-from mathutils import Vector  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
 import util  # noqa: E402
 import geom as G  # noqa: E402
 import bpyutil as U  # noqa: E402
@@ -106,6 +106,7 @@ def preview(outdir):
     sh.color_type = 'MATERIAL'
     sh.show_cavity = True
     sh.show_object_outline = True
+    sh.show_backface_culling = True
     sh.object_outline_color = (0.1, 0.1, 0.1)
     sc.display.render_aa = '8'
     sc.render.film_transparent = False
@@ -397,17 +398,21 @@ def skinview(outdir, samples, pct):
     ground.name = 'r_ground'
     gm = U.principled('r_ground', (0.32, 0.32, 0.30), 0.85, 0.0)
     ground.data.materials.append(gm)
+    # parked: the doors that follow a leg stand open, as in the game
+    for ob in bpy.data.objects:
+        if ob.name.startswith('gear_door_') and ob.get('sequence') == 'leg':
+            ob.matrix_basis = ob.matrix_basis @ Matrix.Rotation(ob['open_angle'], 4, 'X')
     shots = {
-        '34front': ((12.5, 13.0, 4.6), (0, 0.4, -0.4), 50),
-        '34rear': ((-12.5, -13.0, 5.4), (0, -0.4, -0.2), 50),
+        '34front': ((12.5, 14.1, 4.6), (0, 1.35, -0.35), 47),
+        '34rear': ((-12.5, -12.35, 5.4), (0, 0.25, -0.2), 50),
         'side': ((30.0, G.CG_S - 7.2, 0.4), (0, G.CG_S - 7.2, 0.4), 0),
         'sideL': ((-30.0, G.CG_S - 7.2, 0.4), (0, G.CG_S - 7.2, 0.4), 0),
         'top': ((0.0, G.CG_S - 7.2, 30.0), (0, G.CG_S - 7.2, 0), 0),
         'bottom': ((0.0, G.CG_S - 7.2, -30.0), (0, G.CG_S - 7.2, 0), 0),
-        'front34low': ((9.0, 11.0, -2.2), (0, 0.6, 0.2), 45),
+        'front34low': ((9.0, 11.65, -2.2), (0, 1.25, 0.2), 45),
         # photo-matched views for the livery comparison sheets (beam-on from slightly below, under-side 3/4)
         'sideLlow': ((-30.0, G.CG_S - 7.2, -2.1), (0, G.CG_S - 7.2, 0.4), 0),
-        'under34': ((-8.5, 11.5, -8.0), (0, 0.4, 0.0), 45),
+        'under34': ((-8.5, 12.15, -8.0), (0, 1.05, 0.0), 45),
     }
     for name, (loc, tgt, lens) in shots.items():
         cam = util.add_camera(loc, tgt, lens=lens or 50, name='cam_' + name)
@@ -441,7 +446,7 @@ def main():
         from pathlib import Path
         cache = Path(SK.CACHE)
         stamp = cache / 'uv_hash.txt'
-        passes = ('pos.npy', 'nrm.npy', 'cls.npy', 'ao.npy', 'atlas_uv.npz')
+        passes = ('pos.npy', 'nrm.npy', 'cls.npy', 'part.npy', 'ao.npy', 'atlas_uv.npz')
         ready = stamp.is_file() and all((cache / name).is_file() for name in passes)
         if o.get('bake') or not ready or stamp.read_text().strip() != signature:
             stamp.unlink(missing_ok=True)

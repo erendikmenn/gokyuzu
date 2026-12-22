@@ -41,6 +41,17 @@ def mesh_object(md, name=None, mats=None, smooth=True, auto_angle=40, coll=None,
     return obj
 
 
+# what a painted face belongs to; baked into the atlas next to position and class, so the painters never guess it
+PARTS = {'body': 1, 'nacelle': 2, 'wing': 3, 'tank': 4, 'fin': 5, 'stab': 6, 'frame': 7, 'fitting': 8, 'chute': 9, 'nozzle': 10, 'duct': 11, 'bay': 12}
+
+
+def set_part(obj, part):
+    me = obj.data
+    att = me.attributes.get('part') or me.attributes.new('part', 'FLOAT', 'FACE')
+    att.data.foreach_set('value', [float(PARTS[part])] * len(me.polygons))
+    return obj
+
+
 def empty(name, loc=(0, 0, 0), parent=None, size=0.1, kind='PLAIN_AXES', coll=None):
     o = bpy.data.objects.new(name, None)
     o.empty_display_type = kind

@@ -2,8 +2,11 @@
 class / AO into assets/aircraft/nf5/_bake/*.npy (gitignored), then textures.py (project venv) paints the atlas in world
 coordinates. skin_material() is the final glTF material (base colour + ORM + normal, UV map 'atlas').
 
+A second bake holds what each face belongs to (bpyutil.PARTS: body, nacelle, wing, tank, ...), so the painter knows the
+part instead of guessing it from the position.
+
 Surface classes (baked as a grey level, read back by textures.py):
-  0.10 paint (skin, canopy frame), 0.16 painted chute housing, 0.30 dark interior, 0.50 hot metal,
+  0.10 paint (skin, canopy frame), 0.13 intake duct, 0.16 painted chute housing, 0.30 dark interior, 0.50 hot metal,
   0.70 bright metal, 0.83 wheel-well finish
 """
 import os
@@ -13,19 +16,24 @@ import numpy as np
 import bpy
 
 import geom as G
+import bpyutil as U
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 CACHE = os.path.join(REPO, 'assets', 'aircraft', 'nf5', '_bake')
 TEX = os.path.join(REPO, 'assets', 'aircraft', 'nf5', 'tex')
 
-CLASS = {'skin': 0.1, 'canopy_frame': 0.1, 'chute_housing': 0.16, 'skin_dark': 0.3, 'nozzle_in': 0.3, 'nozzle': 0.5, 'chrome': 0.7, 'bay_finish': 0.83}
+CLASS = {'skin': 0.1, 'canopy_frame': 0.1, 'duct': 0.13, 'chute_housing': 0.16, 'skin_dark': 0.3, 'nozzle_in': 0.3, 'nozzle': 0.5, 'chrome': 0.7, 'bay_finish': 0.83}
 ATLAS_MATS = set(CLASS)
 # world position packing: blender X (span) -4.5..4.5, Y (length) CG_S-15..CG_S+0.5, Z -1.5..3.5
 POS_OFF = (4.5, 15.0 - G.CG_S, 1.5)
 POS_SCALE = (9.0, 15.5, 5.0)
 BAKE_SIZE = 4096
-ATLAS_RECIPE = b'smart50-weighted-nose-aft-class1to1'
+ATLAS_RECIPE = b'smart50-parts-weighted-2'
+
+
+# texel density by part: lettering, emblems and the parts seen from close by get more
+WEIGHT = {U.PARTS[k]: w for k, w in {'body': 1.5, 'nacelle': 1.4, 'fin': 1.3, 'chute': 1.2, 'frame': .9, 'fitting': .9}.items()}
 
 
 def atlas_objects():
@@ -64,18 +72,14 @@ def unwrap(objs, margin=0.0016):
         coords = np.empty(len(uv) * 2, np.float32)
         uv.foreach_get('uv', coords)
         coords = coords.reshape(-1, 2)
+        part = np.empty(len(me.polygons), np.float32)
+        me.attributes['part'].data.foreach_get('value', part)
         for face in me.polygons:
-            point = ob.matrix_world @ face.center
-            s, z = G.CG_S - point.y, point.z + G.CG_Z
             material = me.materials[face.material_index].name
-            if material == 'skin' and abs(point.x) < .94 and (
-                (1.55 < s < 6.12 and z < 1.65) or (6.0 < s < 13.97 and 1.53 < z < 2.25)
-            ):
-                weight = 1.85
-            elif material in ('skin_dark', 'nozzle_in', 'bay_finish') or material not in ATLAS_MATS:
-                weight = .66
+            if material in ('skin_dark', 'nozzle_in', 'bay_finish', 'duct', 'chrome') or material not in ATLAS_MATS:
+                weight = .6
             else:
-                continue
+                weight = WEIGHT.get(int(part[face.index]), 1.0)
             coords[face.loop_start:face.loop_start + face.loop_total] *= weight
         uv.foreach_set('uv', coords.ravel())
         me.update()
@@ -160,7 +164,9 @@ def bake_passes(objs, size=BAKE_SIZE, ao_size=2048, ao_samples=96):
         a = np.empty(img.size[0] * img.size[1] * 4, np.float32)
         img.pixels.foreach_get(a)
         a = a.reshape(img.size[1], img.size[0], 4)
-        np.save(os.path.join(CACHE, f'{name}.npy'), a if name == 'pos' else a.astype(np.float16))
+        if name == 'part':
+            a = np.rint(a[..., :1]).astype(np.uint8)
+        np.save(os.path.join(CACHE, f'{name}.npy'), a if name in ('pos', 'part') else a.astype(np.float16))
 
     # world position
     img = _bake_image('bk_pos', size)
@@ -206,10 +212,22 @@ def bake_passes(objs, size=BAKE_SIZE, ao_size=2048, ao_samples=96):
         cls_mats[code] = mm
     assign(lambda om: cls_mats[CLASS.get(om.name if om else 'skin', 0.9)])
     run('cls', img, 'EMIT', 1)
+    # part
+    img = _bake_image('bk_part', size)
+
+    def part_build(nt, em):
+        a = nt.nodes.new('ShaderNodeAttribute')
+        a.attribute_name = 'part'
+        a.attribute_type = 'GEOMETRY'
+        nt.links.new(a.outputs['Fac'], em.inputs['Color'])
+    m, node = _emit_mat('bk_part', part_build)
+    node.image = img
+    assign(lambda _: m)
+    run('part', img, 'EMIT', 1)
     # ambient occlusion: gear legs / wheels / pilot / interior hidden
     hidden = []
     for o in bpy.data.objects:
-        if o.type == 'MESH' and o not in objs and (o.name.startswith(('gear_nose', 'gear_main', 'wheel_', 'nose_axle',
+        if o.type == 'MESH' and o not in objs and (o.name.startswith(('gear_nose', 'gear_main', 'gear_brace', 'gear_link', 'wheel_',
                                                                        'pilot', 'interior', 'canopy_glass',
                                                                        'windscreen'))):
             o.hide_render = True
@@ -224,6 +242,7 @@ def bake_passes(objs, size=BAKE_SIZE, ao_size=2048, ao_samples=96):
             slot.material = orig[o.name][i]
         if 'wnrm' in o.data.color_attributes:
             o.data.color_attributes.remove(o.data.color_attributes['wnrm'])
+        o.data.attributes.remove(o.data.attributes['part'])
     for o in hidden:
         o.hide_render = False
 

@@ -18,9 +18,9 @@ import exterior_detail as detail
 import bpyutil as U
 import pilot as PL
 
-# pilot eye (s, z): 0.24 m ahead of the seat back, low enough that the game's fighter cockpit camera (74° vertical FOV,
-# head pitched 2° down: src/ui/camera.js) frames the whole main panel down to the gear handle (panel bottom ~37.5° down)
-EYE = (5.72, 2.30)
+# pilot eye (s, z): 0.24 m ahead of the seat back, 25 cm under the canopy; at (5.72, 2.30) in the frame of the cockpit parts,
+# low enough that the game's fighter cockpit camera frames the whole main panel down to the gear handle
+EYE = (5.72 + G.CK_DS, 2.30 + G.CK_DZ)
 
 MAT_DEFS = {
     # name: (color (linear), roughness, metallic)
@@ -34,8 +34,9 @@ MAT_DEFS = {
     'chrome': ((0.85, 0.85, 0.85), 0.12, 1.0),
     'canopy_frame': ((0.80, 0.80, 0.80), 0.35, 0.0),
     'bay_finish': ((0.37, 0.39, 0.37), 0.48, 0.25),
+    'duct': ((0.62, 0.62, 0.62), 0.5, 0.0),
     'interior': ((0.06, 0.065, 0.07), 0.8, 0.0),
-    'seat': ((0.05, 0.05, 0.05), 0.7, 0.0),
+    'seat': ((0.040, 0.043, 0.042), 0.62, 0.0),
 }
 
 
@@ -48,48 +49,25 @@ def materials():
     M['strobe_cover'] = U.principled('strobe_cover', (0.73, 0.76, 0.78), 0.12, 0.1)
     M['navlens_white'] = U.principled('navlens_white', (0.9, 0.9, 0.9), 0.1, 0.0)
     M['pilot_suit'] = U.principled('pilot_suit', (0.30, 0.03, 0.02), 0.8, 0.0)
-    M['pilot_helmet'] = U.principled('pilot_helmet', (0.76, 0.77, 0.74), 0.32, 0.0)
+    M['pilot_helmet'] = U.principled('pilot_helmet', (0.50, 0.012, 0.022), 0.24, 0.0)
     M['pilot_trim'] = U.principled('pilot_trim', (0.009, 0.014, 0.019), 0.29, 0.08)
     return M
 
 
-# ----------------------------------------------------------------------------------------------------------------------
-def conform_panel(s0, s1, y0, y1, zfun, thick=0.012, ns=8, ny=4, offset=0.002):
-    """Thin solid panel hugging a surface z = zfun(s, y) (outer face at zfun - offset, inner face `thick` above it)."""
-    S = np.linspace(s0, s1, ns + 1)
-    Y = np.linspace(y0, y1, ny + 1)
-    outer = np.array([[[s, y, zfun(s, y) - offset] for y in Y] for s in S])
-    inner = outer.copy()
-    inner[..., 2] += thick
-    R, C = outer.shape[:2]
-    V = np.concatenate([outer.reshape(-1, 3), inner.reshape(-1, 3)])
-    n = R * C
-    F = []
-    for r in range(R - 1):
-        for c in range(C - 1):
-            a, b, cc, d = r * C + c, r * C + c + 1, (r + 1) * C + c + 1, (r + 1) * C + c
-            F.append((a, d, cc, b))                     # outer (down)
-            F.append((a + n, b + n, cc + n, d + n))     # inner (up)
-    ring = [(0, c) for c in range(C)] + [(r, C - 1) for r in range(1, R)] + \
-           [(R - 1, c) for c in range(C - 2, -1, -1)] + [(r, 0) for r in range(R - 2, 0, -1)]
-    idx = [r * C + c for r, c in ring]
-    for k in range(len(idx)):
-        a, b = idx[k], idx[(k + 1) % len(idx)]
-        F.append((a, b, b + n, a + n))
-    # The first two faces per cell are the painted outside and primed inside.
-    mat = [0, 1] * ((R-1)*(C-1)) + [1] * len(idx)
-    md = G.MD(V, F, mat)
-    return md.flipped()            # outward normals
+def open_ribs(md, bay):
+    """Drops the end caps of the wing panels where they would stand as walls in the leg bay."""
+    s0, s1, y0, y1 = bay
+    keep = []
+    for k, f in enumerate(md.faces):
+        p = md.verts[list(f)]
+        flat = np.ptp(p[:, 1]) < 1e-6 and y0 < p[0, 1] < y1
+        keep.append(not (flat and p[:, 0].max() > s0 and p[:, 0].min() < s1))
+    md.faces, md.mat = [f for f, k in zip(md.faces, keep) if k], [m for m, k in zip(md.mat, keep) if k]
+    return md
 
 
 def lower_wing_z(s, y):
-    y = abs(y)
-    c = G.wing_chord(y)
-    x = np.clip((s - G.wing_le(y)) / c, 0, 1)
-    return G.WING_Z - G.thick65(x, G.WING_T) * c + 0.004 * 4 * x * (1 - x) * c
-
-
-tube = G.tube
+    return detail.wing_lower(s, y)
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -97,94 +75,80 @@ def build(M):
     """Build all exterior objects. Returns dict of named objects."""
     O = {}
     static = []
+    belly = G.fus_bottom_z
+    bay_mats = [M['bay_finish'], M['bay_finish'], M['chrome']]
+    fit_mats = [M['skin'], M['chrome'], M['skin_dark']]
 
-    # fuselage (+ pitot, antennas)
+    def fixed(md, name, mats, angle=40, part='body'):
+        static.append(U.set_part(U.mesh_object(md, name, mats, auto_angle=angle), part))
+        return static[-1]
+
+    def both(md, name, mats, angle=40, part='body'):
+        fixed(md, name + '_R', mats, angle, part)
+        fixed(md.mirrored(), name + '_L', mats, angle, part)
+
+    # centre body with the nose bay
     fus, S, rings = G.fuselage()
-    nose_bay = (2.72+G.GEAR_DS,3.96+G.GEAR_DS,-.170,.170)
-    fus = detail.recess(fus,nose_bay,G.fus_bottom_z)
-    well_materials = [M['bay_finish'], M['bay_finish'], M['chrome']]
-    static.append(U.mesh_object(detail.well(nose_bay,G.fus_bottom_z,.18),'nose_bay',well_materials))
-    static.append(U.mesh_object(detail.service_fittings(),'fittings',[M['skin'],M['chrome'],M['skin_dark']]))
-    static.append(U.mesh_object(fus, 'fuselage', [M['skin'], M['skin_dark']], auto_angle=50))
+    fus = detail.recess(fus, G.NOSE_BAY, belly)
+    fixed(fus, 'fuselage', [M['skin'], M['skin_dark']], 34)
+    fixed(detail.well(G.NOSE_BAY, belly, .30, frames=6, roof_z=1.42), 'nose_bay', bay_mats, part='bay')
     pit = G.MD(name='pitot')
-    pit.add(G.revolve([(0.0, 0.0), (0.02, 0.010), (0.06, 0.012), (0.40, 0.016), (0.48, 0.024), (0.56, 0.040)],
-                      (0.0, 0.0, 1.350), axis=(1, 0, 0), n=12, close1=False))
-    static.append(U.mesh_object(pit, 'pitot', [M['chrome']], auto_angle=30))
-    ant = G.MD()
-    # dorsal blade (photo: centred ~8.78, top ~2.65, raked aft)
-    zb_ = G.fus_top_z(8.72, 0) - 0.04
-    ant.add(G.box_poly_extrude([(8.57, zb_), (8.87, zb_), (8.99, 2.64), (8.85, 2.655)], -0.012, 0.012, axis='y'))
-    ant.add(G.box_poly_extrude([(2.70, 1.08), (2.92, 1.08), (2.98, 0.80), (2.88, 0.79)], -0.010, 0.010, axis='y'))
-    # AoA vane + small blade on the belly
-    ant.add(G.box_poly_extrude([(10.6, 0.93), (10.85, 0.93), (10.95, 0.78), (10.80, 0.78)], -0.010, 0.010, axis='y'))
-    static.append(U.mesh_object(ant, 'antennas', [M['skin']], auto_angle=30))
-    # small details: aft-fuselage side pipes, fin-root side fairings, arrestor hook
-    det = G.MD()
-    for sd in (1, -1):
-        pts = [(s_, sd * (G.fus_surface_y(s_, z_) - 0.008), z_)
-               for s_, z_ in zip(np.linspace(12.37, 13.84, 10), np.linspace(1.645, 1.620, 10))]
-        det.add(tube(pts, 0.020, n=8))
-        yb = G.fus_surface_y(11.05, 1.87) - 0.020
-        det.add(G.revolve([(0.0, 0.0), (0.09, 0.030), (0.25, 0.042), (0.50, 0.040), (0.61, 0.026), (0.66, 0.0)],
-                          (10.76, sd * yb, 1.87), axis=(1, 0, 0), n=12))
-    zb0 = G.fus_bottom_z(12.45, 0)
-    zb1 = G.fus_bottom_z(13.40, 0)
-    det.add(G.box_poly_extrude([(12.45, zb0 + 0.02), (13.40, zb1 + 0.02), (13.50, zb1 - 0.055), (13.42, zb1 - 0.065),
-                                (13.38, zb1 - 0.030), (12.45, zb0 - 0.028)], -0.022, 0.022, axis='y'))
-    static.append(U.mesh_object(det, 'details', [M['skin']], auto_angle=40))
-    static.append(U.mesh_object(G.tail_fairing(), 'tail_fairing', [M['chute_housing']], auto_angle=45))
+    pit.add(G.revolve([(0.0, 0.0), (0.012, 0.0085), (0.03, 0.0100), (0.25, 0.0130), (0.27, 0.0165), (0.29, 0.0215), (0.62, 0.0260), (0.70, 0.0280), (0.715, 0.0290)],
+                      (0.0, 0.0, 1.215), axis=(1, 0, 0), n=16, close1=False))
+    fixed(pit, 'pitot', [M['skin']], 30, 'fitting')
+    # bulkhead behind the seat, closing the hump under the open canopy
+    fixed(hump_bulkhead(), 'hump_bulkhead', [M['skin_dark']], 30)
 
-    # intakes
-    ir = G.intake_right()
-    static.append(U.mesh_object(ir, 'intake_R', [M['skin'], M['skin_dark']], auto_angle=45))
-    static.append(U.mesh_object(ir.mirrored(), 'intake_L', [M['skin'], M['skin_dark']], auto_angle=45))
-
-    # wings (fixed) + LERX + tip tanks + fin + nozzles
-    lx = G.lerx_right()
-    static.append(U.mesh_object(lx, 'lerx_R', [M['skin']], auto_angle=30))
-    static.append(U.mesh_object(lx.mirrored(), 'lerx_L', [M['skin']], auto_angle=30))
-    wr = G.wing_right()
-    main_bay = (7.93+G.GEAR_DS,8.17+G.GEAR_DS,.945,1.49)
-    wr['wing'] = detail.recess(wr['wing'],main_bay,lower_wing_z)
-    well = detail.well(main_bay,lower_wing_z,.044)
-    static.append(U.mesh_object(well,'main_bay_R',well_materials))
-    static.append(U.mesh_object(well.mirrored(),'main_bay_L',well_materials))
-    for part,knuckles in detail.hinges().items():
-        wr[part].add(knuckles)
-    static.append(U.mesh_object(wr['wing'], 'wing_R', [M['skin']], auto_angle=35))
-    static.append(U.mesh_object(wr['wing'].mirrored(), 'wing_L', [M['skin']], auto_angle=35))
-    tr = G.tip_tank(1)
-    static.append(U.mesh_object(tr, 'tank_R', [M['skin']], auto_angle=60))
-    static.append(U.mesh_object(tr.mirrored(), 'tank_L', [M['skin']], auto_angle=60))
-    fp = G.fin_parts()
-    static.append(U.mesh_object(fp['fin'], 'fin', [M['skin']], auto_angle=35))
+    # nacelles with their wheel and speedbrake bays
+    nac = G.nacelle_right()
+    nac = detail.recess(nac, G.MAIN_BAY_F, belly)
+    nac = detail.recess(nac, (G.BRAKE_HINGE_S, *G.BRAKE_BAY[1:]), belly)
+    duct = G.MD(nac.verts, [f for f, m in zip(nac.faces, nac.mat) if m], [m - 1 for m in nac.mat if m])
+    nac = G.MD(nac.verts, [f for f, m in zip(nac.faces, nac.mat) if not m])
+    both(nac, 'nacelle', [M['skin']], 40, 'nacelle')
+    both(duct, 'duct', [M['duct'], M['skin_dark']], 40, 'duct')
+    both(detail.well(G.MAIN_BAY_F, belly, .30, frames=3, roof_z=1.352), 'wheel_bay', bay_mats, part='bay')
+    both(detail.well((G.BRAKE_HINGE_S, *G.BRAKE_BAY[1:]), belly, .050, frames=3, pipes=(0.5,)), 'brake_bay', bay_mats, part='bay')
+    both(G.aux_doors(1), 'aux_doors', [M['skin'], M['skin_dark']], 40, 'nacelle')
+    fixed(G.chute_housing(), 'chute_box', [M['chute_housing']], 45, 'chute')
     for sd, n in ((-1, 1), (1, 2)):
-        static.append(U.mesh_object(G.nozzle(sd), f'nozzle_shroud_{n}', [M['nozzle'], M['nozzle'], M['nozzle_in']],
-                                    auto_angle=50))
-    # nav light lenses on the tank sides, tail light, strobes (small domes)
-    lens = {}
-    for name, p, mat in (('L', (7.95, -G.TANK_Y - G.TANK_R + 0.004, G.TANK_Z), 'navlens_red'),
-                         ('R', (7.95, G.TANK_Y + G.TANK_R - 0.004, G.TANK_Z), 'navlens_green')):
-        d = G.revolve([(0, 0.035), (0.012, 0.03), (0.02, 0.0)], p, axis=(0, 1 if name == 'R' else -1, 0), n=12,
-                      close0=False)
-        lens[name] = U.mesh_object(d, f'navlens_{name}', [M[mat]], auto_angle=80)
-        static.append(lens[name])
-    # Runtime drives the landing lamps, navigation lamps and strobe sprites independently.
+        fixed(G.nozzle(sd), f'tail_pipe_{n}', [M['nozzle'], M['nozzle'], M['nozzle_in']], 50, 'nozzle')
+
+    # wings, tip tanks, fin
+    wr = G.wing_right()
+    wr['wing'] = detail.recess(open_ribs(wr['wing'], G.MAIN_BAY_W), G.MAIN_BAY_W, lower_wing_z, tol=0.012)
+    both(detail.well(G.MAIN_BAY_W, lower_wing_z, .088, frames=2, pipes=(0.3,)), 'leg_bay', bay_mats, part='bay')
+    wr['wing'].add(detail.hinges()['wing'])
+    both(wr['wing'], 'wing', [M['skin']], 35, 'wing')
+    both(G.tip_tank(1), 'tank', [M['skin']], 60, 'tank')
+    fp = G.fin_parts()
+    fixed(fp['fin'], 'fin', [M['skin']], 35, 'fin')
+    fixed(detail.fittings(), 'fittings', fit_mats, 40, 'fitting')
+
+    # lamp glasses: red / green flush in the wing near the tip (below: photographs; above: estimate), clear noses of the
+    # tanks, at the root of the leading-edge flaps, two retractable landing lamps in the belly, on the fin
+    for name, sd, mat in (('L', -1, 'navlens_red'), ('R', 1, 'navlens_green')):
+        d = G.MD()
+        for up in (-1, 1):
+            z = lower_wing_z(NAV_S, NAV_Y)
+            z = z if up < 0 else 2 * G.WING_Z - z
+            d.add(G.revolve([(-0.002, 0.036), (0.005, 0.033), (0.011, 0.018), (0.013, 0.0)], (NAV_S, sd * NAV_Y, z), axis=(0, 0, up), n=18, close0=False))
+        static.append(U.mesh_object(d, f'navlens_{name}', [M[mat]], auto_angle=80))
     lamps = G.MD()
-    lens_mats = [M['chrome'], M['lamp_lens'], M['navlens_white'], M['strobe_cover']]
-    mounts = [
-        ((13.16, 0, 3.93), (1, 0, 0), .025, 2),
-        ((9.30, 0, G.fus_top_z(9.30, 0)), (0, 0, 1), .036, 3),
-        ((9.30, 0, G.fus_bottom_z(9.30, 0)), (0, 0, -1), .036, 3),
-        ((6.30, -.66, 1.10), (-1, 0, 0), .048, 1),
-        ((6.30, .66, 1.10), (-1, 0, 0), .048, 1),
-    ]
-    for pos, axis, r, slot in mounts:
-        lamps.add(G.revolve([(0, r), (.008, r), (.014, r*.90)], pos, axis=axis, n=24), 0)
-        lamps.add(G.revolve([(.014, r*.86), (.023, r*.75), (.031, r*.35), (.032, 0)], pos, axis=axis, n=24), slot)
-    static.append(U.mesh_object(lamps, 'lamp_housings', lens_mats))
-    airframe = U.join(static, 'airframe')
-    O['airframe'] = airframe
+    for sd in (-1, 1):
+        k = np.array([7.6195, 7.622, 7.632, 7.650, 7.680, 7.705])
+        prof = [(s - 7.62, float(G.tank_at(max(s, 7.6205))[0]) + 0.0015) for s in k]
+        lamps.add(G.revolve(prof, (7.62, sd * 3.772, 1.1515), n=20, close1=False), 1)
+        lamps.add(detail.root_lens(sd), 1)
+        # anti-collision lamp, one on each side of the fin (photographs show no lamp on the spine or the belly)
+        y = fin_y(FIN_LAMP)
+        lamps.add(G.revolve([(-0.004, 0.049), (0.003, 0.049), (0.005, 0.043)], (FIN_LAMP[0], sd * y, FIN_LAMP[1]), axis=(0, sd, 0), n=20), 0)
+        lamps.add(G.revolve([(0.004, 0.043), (0.013, 0.036), (0.020, 0.020), (0.022, 0.0)], (FIN_LAMP[0], sd * y, FIN_LAMP[1]), axis=(0, sd, 0), n=20, close0=False), 3)
+    for s, y in detail.BELLY_LAMPS:
+        lamps.add(G.revolve([(0.030, 0.060), (0.036, 0.046), (0.040, 0.0)], (s, y, belly(s, abs(y)) - 0.002), axis=(-0.45, 0, -1), n=22, close0=False), 1)
+    lamps.add(G.revolve([(0, 0.017), (0.012, 0.013), (0.017, 0.0)], (13.150, 0, 3.93), axis=(1, 0, 0), n=16, close0=False), 2)
+    static.append(U.mesh_object(lamps, 'lamp_housings', [M['chrome'], M['lamp_lens'], M['navlens_white'], M['strobe_cover']]))
+    O['airframe'] = U.join(static, 'airframe')
 
     # ---------------------------------------------------------------- control surfaces
     def control(md, name, mats, p0, p1, z_hint=(0, 0, 1), **props):
@@ -192,6 +156,7 @@ def build(M):
         a, b = Vector(G.bl(*p0)), Vector(G.bl(*p1))
         U.set_origin_basis(o, (a + b) / 2, b - a, z_hint)
         U.set_prop(o, **props)
+        U.set_part(o, {'stab': 'stab', 'rudd': 'fin', 'spee': 'nacelle'}.get(name[4:8], 'wing'))
         O[name] = o
         return o
 
@@ -204,35 +169,31 @@ def build(M):
             if sd < 0:      # left: from the tip to the root so the axis points right (+X)
                 p0, p1 = p1 * [1, -1, 1], p0 * [1, -1, 1]
             return p0, p1
-        p0, p1 = hinge(G.Y_AIL0, G.Y_AIL1, G.TEF_C)
-        control(mir(wr['aileron']), f'ctl_aileron_{side}', [M['skin']], p0, p1)
-        p0, p1 = hinge(G.Y_FLAP0, G.Y_FLAP1, G.TEF_C)
-        control(mir(wr['flap']), f'ctl_flap_{side}', [M['skin']], p0, p1)
-        p0, p1 = hinge(G.Y_LEF0, G.Y_LEF1, G.LEF_C)
-        control(mir(wr['lef']), f'ctl_lef_{side}', [M['skin']], p0, p1)
+        control(mir(wr['aileron']), f'ctl_aileron_{side}', [M['skin']], *hinge(G.Y_AIL0, G.Y_AIL1, G.TEF_C))
+        control(mir(wr['flap']), f'ctl_flap_{side}', [M['skin']], *hinge(G.Y_FLAP0, G.Y_FLAP1, G.TEF_C))
+        control(mir(wr['lef']), f'ctl_lef_{side}', [M['skin']], *hinge(G.Y_LEF0, G.Y_LEF1, G.LEF_C))
         # stabilator: pivot axis along the anhedral span line through the pivot station
-        ya, yb = G.STAB_Y0, G.STAB_Y1
-        pa = np.array([G.STAB_PIVOT_S, ya, G.stab_z(ya)])
-        pb = np.array([G.STAB_PIVOT_S, yb, G.stab_z(yb)])
+        pa = np.array([G.STAB_PIVOT_S, G.STAB_Y0, G.stab_z(G.STAB_Y0)])
+        pb = np.array([G.STAB_PIVOT_S, G.STAB_Y1, G.stab_z(G.STAB_Y1)])
         if sd < 0:
-            pa, pb = np.array([pb[0], -pb[1], pb[2]]), np.array([pa[0], -pa[1], pa[2]])
-        o = control(mir(G.stabilator_right()), f'ctl_stabilator_{side}', [M['skin']], pa, pb)
-        # move the stabilator origin to the fuselage side end of the axis (pivot point), keep the axis
-        # speedbrake (belly, hinge at the front edge, opens down)
-        sb = conform_panel(6.58, 7.34, 0.10, 0.42, lambda s, y: G.fus_bottom_z(s, y), thick=0.014, ns=6, ny=4)
-        detail.door_ribs(sb,(6.58,7.34,.10,.42),G.fus_bottom_z)
-        sbm = sb if sd > 0 else sb.mirrored()
-        y0 = 0.10 if sd > 0 else -0.42
-        y1 = 0.42 if sd > 0 else -0.10
-        control(sbm, f'ctl_speedbrake_{side}', [M['skin'],M['bay_finish']], (6.58, y0, G.fus_bottom_z(6.58, 0.26)),
-                (6.58, y1, G.fus_bottom_z(6.58, 0.26)), open_angle=0.80)
+            pa, pb = pb * [1, -1, 1], pa * [1, -1, 1]
+        control(mir(G.stabilator_right()), f'ctl_stabilator_{side}', [M['skin']], pa, pb)
+        # speedbrake: a plate on two arms, hinged ahead of it, opens down
+        b = G.BRAKE_BAY
+        sb = detail.skin_panel(b, belly, thick=0.016, ns=4, ny=5)
+        detail.door_ribs(sb, b, belly, n=3, lift=0.020)
+        for y in (0.158, 0.450):
+            z = belly(b[0], y)
+            sb.add(detail.rod([(G.BRAKE_HINGE_S, y, z + 0.010), (b[0] - 0.02, y, z + 0.012), (b[0] + 0.10, y, z + 0.018)], [0.013, 0.015, 0.012], n=10), 1)
+            sb.add(detail.ring((G.BRAKE_HINGE_S, y, z + 0.010), (0, 1, 0), 0.018, 0.042, n=12), 1)
+        ya, yb = (b[2], b[3]) if sd > 0 else (-b[3], -b[2])
+        zh = belly(G.BRAKE_HINGE_S, 0.3) + 0.010
+        control(mir(sb), f'ctl_speedbrake_{side}', [M['skin'], M['bay_finish']], (G.BRAKE_HINGE_S, ya, zh), (G.BRAKE_HINGE_S, yb, zh),
+                open_angle=math.radians(45))
     p0, p1 = G.rudder_hinge()
     control(fp['rudder'], 'ctl_rudder', [M['skin']], p0, p1, z_hint=(0, -1, 0))
 
-    # ---------------------------------------------------------------- canopy + windscreen
     O.update(build_canopy(M))
-
-    # ---------------------------------------------------------------- landing gear
     O.update(build_gear(M))
 
     # ---------------------------------------------------------------- empties
@@ -245,75 +206,156 @@ def build(M):
         return E[name]
     E_('eye_pilot', EYE[0], 0.0, EYE[1])
     E_('contact_nose', G.NOSE_AXLE[0], 0.0, 0.0)
-    E_('contact_main_L', G.MAIN_AXLE[0], -G.MAIN_WHEEL_Y, 0.0)
-    E_('contact_main_R', G.MAIN_AXLE[0], G.MAIN_WHEEL_Y, 0.0)
-    E_('engine_1', 11.4, -G.NOZ_Y, G.NOZ_Z)
-    E_('engine_2', 11.4, G.NOZ_Y, G.NOZ_Z)
-    E_('nozzle_1', G.NOZ_EXIT, -G.NOZ_Y, G.NOZ_Z)
-    E_('nozzle_2', G.NOZ_EXIT, G.NOZ_Y, G.NOZ_Z)
-    E_('light_nav_L', 7.95, -(G.TANK_Y + G.TANK_R + 0.02), G.TANK_Z)
-    E_('light_nav_R', 7.95, G.TANK_Y + G.TANK_R + 0.02, G.TANK_Z)
-    E_('light_tail', 13.16, 0.0, 3.93)
-    E_('light_strobe_top', 9.30, 0.0, G.fus_top_z(9.30, 0) + 0.04)
-    E_('light_strobe_bottom', 9.30, 0.0, G.fus_bottom_z(9.30, 0) - 0.04)
-    E_('light_landing_L', 6.30, -0.66, 1.10)
-    E_('light_landing_R', 6.30, 0.66, 1.10)
-    E_('light_taxi', 3.53 + G.GEAR_DS, 0.0, 0.80, parent=O['gear_nose'])
-    # display smoke: oil sprayed into the exhaust, the trails leave the nozzles (0.25 m aft of the exit)
-    E_('smoke_L', G.NOZ_EXIT + 0.25, -G.NOZ_Y, G.NOZ_Z)
-    E_('smoke_R', G.NOZ_EXIT + 0.25, G.NOZ_Y, G.NOZ_Z)
+    for side, sd in (('L', -1), ('R', 1)):
+        E_(f'contact_main_{side}', G.MAIN_AXLE[0], sd * G.MAIN_WHEEL_Y, 0.0)
+        n = 1 if sd < 0 else 2
+        E_(f'engine_{n}', 12.2, sd * G.NOZ_Y, G.NOZ_Z)
+        E_(f'nozzle_{n}', G.NOZ_EXIT, sd * G.NOZ_Y, G.NOZ_Z)
+        E_(f'light_nav_{side}', 10.18, sd * 3.40, G.WING_Z)           # behind the trailing edge: seen from above and below
+        E_(f'light_display_{side}', 7.60, sd * 3.772, 1.151)        # in the clear noses of the tip tanks
+    E_('light_tail', 13.175, 0.0, 3.93)
+    for sd, side in ((-1, 'L'), (1, 'R')):
+        E_(f'light_strobe_{side}', FIN_LAMP[0], sd * (fin_y(FIN_LAMP) + .04), FIN_LAMP[1])
+    for (s, y), side in zip(detail.BELLY_LAMPS, 'RL'):
+        E_(f'light_landing_{side}', s - 0.03, y, belly(s, abs(y)) - 0.05)
+    E_('light_taxi', G.NOSE_PIVOT[0] - 0.05, 0.0, 0.88, parent=O['gear_nose'])
+    # display smoke: oil from a thin pipe along the inner side of the left tail pipe, into the exhaust
+    E_('smoke_L', G.NOZ_EXIT + 0.12, -G.NOZ_Y, G.NOZ_Z)
+    E_('smoke_R', G.NOZ_EXIT + 0.12, G.NOZ_Y, G.NOZ_Z)
     O.update(E)
     return O
+
+
+NAV_S, NAV_Y = 9.92, 3.33   # position lamps in the wing
+FIN_LAMP = (12.76, 3.52)      # anti-collision lamp in the fin (s, z)
+
+
+def fin_y(at):
+    """Half thickness of the fin at (s, z)."""
+    loop = np.asarray(G.fin_loop(at[1], None, None, 60))
+    half = loop[loop[:, 1] >= 0]
+    half = half[np.argsort(half[:, 0])]
+    return float(np.interp(at[0], half[:, 0], half[:, 1]))
+
+
+
+
+def hump_bulkhead():
+    """Plate under the front edge of the hump (follows the raked rear edge of the canopy) and the deck behind the seat."""
+    n = 2 * G.N_TOP + 1
+    v = np.abs(np.linspace(-1, 1, n))
+    seal = []
+    for ds, dz in ((0.004, 0.0), (0.0, -0.007), (-0.030, -0.012)):          # sealing lip under the rear edge of the canopy
+        seal.append([])
+        for i in range(n):
+            s = G.canopy_rear(v[i])
+            y, z = G.hump_point(s, v[i])
+            seal[-1].append((s + ds, (-y if i < G.N_TOP else y) * (1 + dz), z + dz))
+    rows = []
+    for k in (0.985, 0.0):
+        row = []
+        for i in range(n):
+            s = G.canopy_rear(v[i])
+            y, z = G.hump_point(s, v[i])
+            z0 = G.rim(G.CK_S1)[1]
+            row.append((s + 0.012 if k else G.CK_S1 + 0.10, (-y if i < G.N_TOP else y) * (0.985 if k else 0.93), z - 0.006 if k else z0 - 0.02))
+        rows.append(row)
+    md = G.grid(np.array(rows))
+    out = G.MD()
+    out.add(md)
+    out.add(G.grid(np.array(rows), flip=True))
+    out.add(G.grid(np.array(seal)))
+    out.add(G.grid(np.array(seal), flip=True))
+    return out
 
 
 # ----------------------------------------------------------------------------------------------------------------------
 def build_canopy(M):
     O = {}
-    S_ws = np.linspace(4.05, G.WS_BOW, 8)
-    S_cn = np.linspace(G.WS_BOW + 0.012, G.CANOPY_GLASS_END, 12)
-    # windscreen: glass loft + bow frame
-    ws = G.grid(np.array([G.canopy_section(s) for s in S_ws]))
-    ws_o = U.mesh_object(ws.set_mat(0), 'windscreen', [M['canopy_glass']], auto_angle=None)
-    frames = G.MD()
-    # windscreen bow (arch) and canopy sill rails: thin strips just outside the glass
-    bow = [G.canopy_section(s, lift=0.012) for s in (G.WS_BOW - 0.05, G.WS_BOW + 0.03)]
-    frames.add(G.grid(np.array(bow)))
-    frames.add(G.grid(np.array([G.canopy_section(s, lift=0.012) for s in (G.WS_BOW - 0.05, G.WS_BOW + 0.03)]),
-                      flip=True))
-    O['windscreen'] = ws_o
-    frames.add(detail.canopy_hardware(False))
+    K = G.NCAN
     frame_mats = [M['canopy_frame'], M['chrome'], M['skin_dark']]
-    fr = U.mesh_object(frames, 'windscreen_frame', frame_mats, auto_angle=None)
+    # ---- windscreen: one curved glass from the D-shaped front to the arch
+    rows = []
+    for s in G.CK_S0 + 0.006 + (G.WS_BOW + 0.01 - G.CK_S0) * (1 - np.cos(np.linspace(0, math.pi / 2, 15))):
+        h = G.canopy_half(s)[2:]
+        rows.append(np.column_stack([np.full(2 * len(h) - 1, s), np.r_[-h[:, 0], h[::-1, 0][1:]], np.r_[h[:, 1], h[::-1, 1][1:]]]))
+    ws_o = U.mesh_object(G.grid(np.array(rows), flip=True).set_mat(0), 'windscreen', [M['canopy_glass']], auto_angle=None)
+    O['windscreen'] = ws_o
+    frames = G.MD()
+
+    def sheet(md, rows):
+        """Two-sided, seen through the glass and with the canopy open: painted outside, black inside and round the edge."""
+        md.add(G.grid(np.array(rows), flip=True), 0)
+        inner = np.array(rows).copy()
+        inner[..., 2] -= 0.006
+        inner[..., 1] *= 0.988
+        md.add(G.grid(inner), 2)
+        close(md, np.array(rows), inner, True)
+
+    def close(md, a, b, flipped):
+        """Joins the edges of an outer and an inner sheet (flipped: as the outer one was built)."""
+        R, C = a.shape[:2]
+        at = [(0, c) for c in range(C)] + [(r, C - 1) for r in range(1, R)] + [(R - 1, c) for c in range(C - 2, -1, -1)] + [(r, 0) for r in range(R - 2, -1, -1)]
+        strip = np.array([[a[i] for i in at], [b[i] for i in at]])
+        md.add(G.grid(strip, flip=not flipped), 2)
+
+    # painted strip between the opening and the glass, round the front
+    base = []
+    for s in G.CK_S0 + 0.001 + (G.WS_BOW + 0.01 - G.CK_S0) * (1 - np.cos(np.linspace(0, math.pi / 2, 15))):
+        h = G.canopy_half(s, 0.0035)[:3]
+        base.append(np.column_stack([np.full(3, s), h]))
+    base = np.array(base)
+    for sd in (1, -1):
+        g = G.grid(base * [1, sd, 1], flip=sd < 0)
+        frames.add(g)
+        frames.add(G.MD(g.verts * [1, .985, 1] - [0, 0, 0.004], g.faces).flipped(), 2)
+        close(frames, base * [1, sd, 1], base * [1, sd * .985, 1] - [0, 0, 0.004], sd < 0)
+    # the arch: a band with a rolled edge on both sides
+    bow = [G.WS_BOW - 0.004, G.WS_BOW, G.WS_BOW + 0.012, G.WS_BOW + G.WS_BOW_W - 0.012, G.WS_BOW + G.WS_BOW_W]
+    lift = [0.0005, 0.007, 0.009, 0.009, 0.004]
+    sheet(frames, [np.column_stack([np.full(2 * K - 1, s), np.r_[-(h := G.canopy_half(s, e))[:, 0], h[::-1, 0][1:]], np.r_[h[:, 1], h[::-1, 1][1:]]])
+                   for s, e in zip(bow, lift)])
+    # seal under the joint of windscreen and canopy
+    lip = [np.column_stack([np.full(2 * K - 1, s), np.r_[-(h := G.canopy_half(s, -0.008))[:, 0], h[::-1, 0][1:]], np.r_[h[:, 1], h[::-1, 1][1:]]]) for s in (G.WS_BOW + G.WS_BOW_W - 0.010, G.CANOPY_S0 + 0.018)]
+    frames.add(G.grid(np.array(lip)), 2)
+    frames.add(G.grid(np.array(lip), flip=True), 2)
+    # rear-view mirrors on the arch
+    top = G.canopy_top(G.WS_BOW)
+    for y in (-0.19, 0, 0.19):
+        z = top - 0.42 * y * y * 2.4 - 0.045
+        frames.add(G.box((G.WS_BOW + 0.045, y, z), (0.012, 0.078, 0.032)), 2)
+    fr = U.set_part(U.mesh_object(frames, 'windscreen_frame', frame_mats, auto_angle=35), 'frame')
     U.parent_keep(fr, ws_o)
-    # canopy (moving): glass + aft frame
-    cn = G.grid(np.array([G.canopy_section(s) for s in S_cn]))
-    cg = U.mesh_object(cn.set_mat(0), 'canopy_glass', [M['canopy_glass']], auto_angle=None)
+    # ---- canopy: glass, then the frame around it
+    glass = G.canopy_rows((G.glass_front, G.glass_rear), 0.0, 13, (2, K))
+    glass[:, :, 2] -= 0.001
+    cg = U.mesh_object(G.grid(glass, flip=True).set_mat(0), 'canopy_glass', [M['canopy_glass']], auto_angle=None)
     cf = G.MD()
-    # aft bow at the end of the glass, then the opaque aft fairing down onto the spine (two-sided)
-    aft = [G.canopy_section(s, lift=0.010) for s in (G.CANOPY_GLASS_END - 0.04, G.CANOPY_GLASS_END + 0.03)]
-    cf.add(G.grid(np.array(aft)))
-    cf.add(G.grid(np.array(aft), flip=True))
-    fair = [G.canopy_section(s, lift=0.002) for s in np.linspace(G.CANOPY_GLASS_END, G.CK_S1, 9)]
-    cf.add(G.grid(np.array(fair)))
-    cf.add(G.grid(np.array([G.canopy_section(s, lift=-0.010) for s in np.linspace(G.CANOPY_GLASS_END, G.CK_S1, 9)]),
-                  flip=True))
-    # sill rails (both sides): strips from the rim up 4 cm along the canopy
+    front = lambda k: G.CANOPY_S0                                                                                # noqa: E731
+    rear = lambda k: G.canopy_rear(G.col_v(k)) - 0.006                                                           # noqa: E731
+    sheet(cf, G.canopy_rows((front, G.glass_front), 0.0085, 3))
+    aft = G.canopy_rows((G.glass_rear, rear), 0.004, 7)
+    # the rear part ends flush with the hump behind it
+    sheet(cf, aft)
     for sd in (1, -1):
         rows = []
-        for s in np.linspace(G.WS_BOW, 6.45, 12):
-            sec = G.canopy_section(s, lift=0.0)
-            i0 = 0 if sd < 0 else len(sec) - 1
-            i1 = 1 if sd < 0 else len(sec) - 2
-            p0 = sec[i0] + np.array([0, sd * 0.012, 0])
-            p1 = sec[i0] + (sec[i1] - sec[i0]) * 0.45 + np.array([0, sd * 0.012, 0])
-            rows.append([p0, p1])
-        rail = G.grid(np.array(rows), flip=sd < 0)
-        cf.add(rail)
-    cf.add(detail.canopy_hardware(True))
-    canopy = U.mesh_object(cf, 'canopy', frame_mats, auto_angle=None)
-    h = Vector(G.bl(*G.CANOPY_HINGE))
-    U.set_origin_basis(canopy, h, (1, 0, 0))
-    U.set_prop(canopy, open_angle=0.85)
+        for s in np.linspace(G.CANOPY_S0, G.CK_S1 - 0.006, 12):
+            h = G.canopy_half(s, 0.004)[:3]
+            rows.append(np.column_stack([np.full(3, s), h[:, 0] * sd, h[:, 1]]))
+        cf.add(G.grid(np.array(rows), flip=sd < 0))
+        inner = np.array(rows) * [1, .975, 1]
+        cf.add(G.grid(inner, flip=sd > 0), 2)
+        close(cf, np.array(rows), inner, sd < 0)
+        # rubber on the sill, latch hooks and hinge arms
+        sill = [(s, sd * (G.rim(s)[0] - 0.006), G.rim(s)[1] + 0.004) for s in np.linspace(G.CANOPY_S0 + .01, G.CK_S1 - .02, 10)]
+        cf.add(detail.rod(sill, 0.008, n=6), 2)
+        for s in (5.30, 5.62, 5.94):
+            y, z = G.rim(s)
+            cf.add(detail.rod([(s, sd * (y - 0.018), z + 0.020), (s + 0.012, sd * (y - 0.022), z - 0.026), (s + 0.034, sd * (y - 0.022), z - 0.034)], [0.009, 0.008, 0.006], n=6), 0)
+        cf.add(detail.rod([(6.12, sd * 0.30, 2.09), (6.32, sd * 0.29, 2.055), G.CANOPY_HINGE * np.array([1, 0, 1]) + [0, sd * 0.28, 0]], [0.018, 0.022, 0.020], n=8), 1)
+    canopy = U.set_part(U.mesh_object(cf, 'canopy', frame_mats, auto_angle=35), 'frame')
+    U.set_origin_basis(canopy, Vector(G.bl(*G.CANOPY_HINGE)), (1, 0, 0))
+    U.set_prop(canopy, open_angle=0.75)
     U.parent_keep(cg, canopy)
     O['canopy'] = canopy
     O['canopy_glass'] = cg
@@ -322,117 +364,154 @@ def build_canopy(M):
 
 # ----------------------------------------------------------------------------------------------------------------------
 def build_gear(M):
+    """Legs, sliding parts (local +X down the strut: slide for compression, turn for steering), wheels, braces, doors."""
     O = {}
-    D = G.GEAR_DS     # leg details below are placed relative to the first build's nose station (3.63)
-    # nose leg (retracts forward about +X)
-    nl = G.MD()
-    piv, ax = G.NOSE_PIVOT, G.NOSE_AXLE
-    nl.add(G.cylinder((piv[0], 0, piv[2] + 0.02), (3.60 + D, 0, 0.60), 0.055, n=14).set_mat(0))
-    nl.add(G.cylinder((3.60 + D, 0, 0.64), (3.62 + D, 0, 0.33), 0.038, n=12).set_mat(1))
-    for sd in (1, -1):
-        nl.add(G.box((3.625 + D, sd * 0.088, 0.30), (0.07, 0.022, 0.20)).set_mat(0))
-    nl.add(G.box((3.61 + D, 0, 0.405), (0.10, 0.20, 0.04)).set_mat(0))
-    nl.add(G.box((3.50 + D, 0, 0.47), (0.03, 0.04, 0.22)).set_mat(0))          # torque link
-    nl.add(G.cylinder((3.55 + D, 0, 1.24), (3.36 + D, 0, 0.98), 0.025, n=8).set_mat(0))   # drag brace
-    lamp = G.revolve([(0.0, 0.05), (0.06, 0.05), (0.07, 0.0)], (3.565 + D, 0, 0.80), axis=(-1, 0, 0), n=12, close0=True)
-    nl.add(lamp.set_mat(2))
-    nl.add(detail.leg_fittings(3.60+D,0,1,nose=True))
-    leg = U.mesh_object(nl, 'gear_nose', [M['gear'], M['chrome'], M['lamp_lens'], M['tire']], auto_angle=40)
-    U.set_origin_basis(leg, Vector(G.bl(*piv)), (1, 0, 0))
-    U.set_prop(leg, retract_angle=math.radians(97))
-    O['gear_nose'] = leg
-    wn = U.mesh_object(G.tire(ax, R=G.NOSE_R, W=G.NOSE_W, rim_r=0.12, n=40), 'wheel_nose', [M['tire'], M['gear']],
-                       auto_angle=50)
-    U.set_origin_basis(wn, Vector(G.bl(*ax)), (1, 0, 0))
-    U.parent_keep(wn, leg)
-    nlax = G.cylinder((ax[0], -0.10, ax[2]), (ax[0], 0.10, ax[2]), 0.022, n=8)
-    a = U.mesh_object(nlax, 'nose_axle', [M['chrome']])
-    U.parent_keep(a, leg)
-    # nose doors: belly, hinged at the outer edges, open while the leg is down
-    for side, sd in (('L', -1), ('R', 1)):
-        y0, y1 = (0.0, 0.17) if sd > 0 else (-0.17, 0.0)
-        d = conform_panel(2.72 + D, 3.96 + D, y0 + 0.004 * sd, y1 + 0.004 * sd, lambda s, y: G.fus_bottom_z(s, y), ns=8, ny=3)
-        detail.door_ribs(d,(2.72+D,3.96+D,y0+.004*sd,y1+.004*sd),G.fus_bottom_z)
-        door = U.mesh_object(d, f'gear_door_nose_{side}', [M['skin'],M['bay_finish']], auto_angle=40)
-        hy = 0.17 * sd
-        zz = G.fus_bottom_z(3.3 + D, 0.17)
-        axis = (0, -1, 0) if sd > 0 else (0, 1, 0)     # positive = inner edge down
-        U.set_origin_basis(door, Vector(G.bl(3.34 + D, hy, zz)), axis)
-        U.set_prop(door, open_angle=math.radians(88), sequence='leg')
-        O[door.name] = door
+    belly = G.fus_bottom_z
+    leg_mats = [M['gear'], M['chrome'], M['lamp_lens'], M['tire']]
+    door_mats = [M['skin'], M['bay_finish']]
 
-    # main legs (retract inboard about the longitudinal axis)
+    def part(md, name, origin, axis, parent=None, mats=leg_mats, hint=(0, 0, 1), angle=40, **props):
+        o = U.mesh_object(md, name, mats, auto_angle=angle)
+        U.set_origin_basis(o, Vector(G.bl(*origin)), axis, hint)
+        U.set_prop(o, **props)
+        if parent is not None:
+            U.parent_keep(o, parent)
+        if name.startswith('gear_door_'):
+            U.set_part(o, {'leg': 'wing', 'mai': 'nacelle'}.get(name[10:13], 'body'))
+        O[name] = o
+        return o
+
+    def down(a, b):
+        v = Vector(G.bl(*b)) - Vector(G.bl(*a))
+        return v.normalized()
+
+    leg = part(detail.nose_leg(), 'gear_nose', G.NOSE_PIVOT, (1, 0, 0), retract_angle=math.radians(G.NOSE_RETRACT))
+    fork = part(detail.nose_fork(), 'gear_nose_slide', (4.390, 0, 0.480), down((4.372, 0, 0.640), (4.390, 0, 0.470)), leg, hint=(0, 1, 0))
+    part(G.tire(G.NOSE_AXLE, R=G.NOSE_R, W=G.NOSE_W, rim_r=0.125, n=44), 'wheel_nose', G.NOSE_AXLE, (1, 0, 0), fork, [M['tire'], M['gear']], angle=50)
+    def link(which, name, leg):
+        u, l, reach = detail.LINKS[which]
+        part(detail.torque_link(which), name, u, down(u, l), leg, hint=(0, -1, 0), gap=float(np.linalg.norm(np.subtract(l, u))), reach=reach)
+
+    link('nose', 'gear_link_nose', leg)
+    # nose doors: a long one hinged on the right side, a short one behind the leg hinged at its rear edge
+    s0, s1, y0, y1 = G.NOSE_BAY
+    b = (s0 + .003, G.NOSE_SPLIT - .003, y0 + .003, y1 - .003)
+    d = detail.door_ribs(detail.skin_panel(b, belly, ns=9, ny=3), b, belly, n=6)
+    ha, hb = (G.NOSE_SPLIT, y1, belly(G.NOSE_SPLIT, y1)), (s0, y1, belly(s0, y1))            # the belly rises towards the nose
+    part(d, 'gear_door_nose_R', ha, down(hb, ha), mats=door_mats, open_angle=math.radians(92), sequence='leg')
+    b = (G.NOSE_SPLIT + .003, s1 - .003, y0 + .003, y1 - .003)
+    d = detail.door_ribs(detail.skin_panel(b, belly, ns=4, ny=3), b, belly, n=2)
+    part(d, 'gear_door_nose_A', (s1, 0, belly(s1, 0)), (-1, 0, 0), mats=door_mats, open_angle=math.radians(108), sequence='leg')
+
     for side, sd in (('L', -1), ('R', 1)):
-        px, py, pz = G.MAIN_PIVOT
-        py *= sd
-        axy = G.MAIN_AXLE[1] * sd
-        ml = G.MD()
-        ml.add(G.cylinder((px, py, pz + 0.02), (px, axy, 0.50), 0.062, n=14).set_mat(0))
-        ml.add(G.cylinder((px, axy, 0.54), (px, axy, 0.255), 0.046, n=12).set_mat(1))
-        ml.add(G.cylinder((px, axy + 0.03 * sd, G.MAIN_STATIC), (px, (G.MAIN_WHEEL_Y - 0.05) * sd, G.MAIN_STATIC), 0.036,
-                          n=10).set_mat(0))
-        ml.add(G.box((px - 0.09, axy, 0.42), (0.03, 0.04, 0.24)).set_mat(0))
-        # strut fairing door (outboard of the strut)
-        ml.add(G.box_poly_extrude([(px - 0.20, 1.04), (px + 0.20, 1.04), (px + 0.17, 0.48), (px - 0.17, 0.48)],
-                                  (G.MAIN_PIVOT[1] + 0.075) * sd, (G.MAIN_PIVOT[1] + 0.09) * sd, axis='y').set_mat(0))
-        ml.add(detail.leg_fittings(px,axy,sd))
-        leg = U.mesh_object(ml, f'gear_main_{side}', [M['gear'], M['chrome'], M['gear'], M['tire']], auto_angle=40)
-        axis = (0, 1, 0) if sd > 0 else (0, -1, 0)
-        U.set_origin_basis(leg, Vector(G.bl(px, py, pz)), axis)
-        U.set_prop(leg, retract_angle=math.radians(96))
-        O[leg.name] = leg
-        wc = (px, G.MAIN_WHEEL_Y * sd, G.MAIN_STATIC)
-        w = U.mesh_object(G.tire(wc, R=G.MAIN_R, W=G.MAIN_W, rim_r=0.15, n=44), f'wheel_main_{side}', [M['tire'], M['gear']],
-                          auto_angle=50)
-        U.set_origin_basis(w, Vector(G.bl(*wc)), (1, 0, 0))
-        U.parent_keep(w, leg)
-        # wheel-well door under the wing root, hinged at its inner edge, open only while the gear travels
-        y0, y1 = (0.92, 1.52)
-        d = conform_panel(7.92 + G.GEAR_DS, 8.72 + G.GEAR_DS, y0, y1, lambda s, y: lower_wing_z(s, y), ns=6, ny=4)
-        detail.door_ribs(d,(7.92+D,8.72+D,y0,y1),lower_wing_z)
-        if sd < 0:
-            d = d.mirrored()
-        door = U.mesh_object(d, f'gear_door_main_{side}', [M['skin'],M['bay_finish']], auto_angle=40)
-        axis = (0, 1, 0) if sd > 0 else (0, -1, 0)
-        U.set_origin_basis(door, Vector(G.bl(8.32 + G.GEAR_DS, 0.92 * sd, lower_wing_z(8.32 + G.GEAR_DS, 0.92))), axis)
-        U.set_prop(door, open_angle=math.radians(95), sequence='cycle')
-        O[door.name] = door
+        m = np.array([1, sd, 1])
+        k = math.radians(G.MAIN_SKEW)
+        axis = (-math.sin(k), sd * math.cos(k), 0)
+        leg = part(detail.main_leg(sd), f'gear_main_{side}', G.MAIN_PIVOT * m, axis, retract_angle=math.radians(G.MAIN_RETRACT))
+        a, b = np.array((9.086, G.MAIN_LEG_Y - .008, .70)) * m, np.array((9.086, G.MAIN_LEG_Y, .47)) * m
+        slide = part(detail.main_slide(sd), f'gear_main_slide_{side}', b, down(a, b), leg, hint=(0, 1, 0))
+        link(side, f'gear_link_{side}', leg)
+        wc = (G.MAIN_AXLE[0], G.MAIN_WHEEL_Y * sd, G.MAIN_STATIC)
+        part(G.tire(wc, R=G.MAIN_R, W=G.MAIN_W, rim_r=0.150, n=48), f'wheel_main_{side}', wc, (1, 0, 0), slide, [M['tire'], M['gear']], angle=50)
+        # side brace: down with the leg, folds up into the wing
+        part(detail.main_brace(sd), f'gear_brace_{side}', np.array(detail.BRACE_TOP) * m, (0, -sd, 0), retract_angle=math.radians(55))
+        # long door on the outer side of the wheel, hinged outboard; covers the leg slot
+        s0, s1, y0, y1 = G.MAIN_BAY_W
+        b = (s0 + .003, s1 - .003, y0 + .003, y1 - .003)
+        d = detail.door_ribs(detail.skin_panel(b, lower_wing_z, thick=0.010, ns=5, ny=6), b, lower_wing_z, n=3, lift=.014)
+        d = d if sd > 0 else d.mirrored()
+        zz = lower_wing_z((s0 + s1) / 2, y1)
+        part(d, f'gear_door_leg_{side}', ((s0 + s1) / 2, y1 * sd, zz), (0, -sd, 0), mats=door_mats, open_angle=math.radians(104), sequence='leg')
+        # inner door over the wheel, hinged near the centreline, open only while the gear travels
+        s0, s1, y0, y1 = G.MAIN_BAY_F
+        b = (s0 + .003, s1 - .003, y0 + .003, y1 - .003)
+        d = detail.door_ribs(detail.skin_panel(b, belly, ns=5, ny=10), b, belly, n=3)
+        d = d if sd > 0 else d.mirrored()
+        part(d, f'gear_door_main_{side}', ((s0 + s1) / 2, y0 * sd, belly((s0 + s1) / 2, y0)), (0, sd, 0), mats=door_mats, open_angle=math.radians(88), sequence='cycle')
     return O
 
 
 # ----------------------------------------------------------------------------------------------------------------------
+def ejection_seat():
+    """Seat behind the pilot as it reads through the canopy (photographs of 71-3046 and 71-3049): pan with side walls, padded
+    back, two beams with the tubes of the drogue and the harness reel beside the head, head box with its pad.
+    Slots: 0 padding, 1 structure."""
+    md = G.MD()
+    rake = math.radians(11.3)
+    lean = lambda s, z: (s - 0.028 + (z - 1.60) * math.tan(rake), z)                                                      # noqa: E731
+
+    def pad(s, z, y0, y1, ds, h, slot, r=0.018):
+        """Padded block, leaning with the seat: front face at s, centre height z, rounded front edges."""
+        rows = []
+        for inset, off in ((r, 0.0), (r * 0.3, r * 0.3), (0.0, r), (0.0, ds)):
+            a, b, c, d = y0 + inset, y1 - inset, z - h / 2 + inset, z + h / 2 - inset
+            rows.append([(lean(s + off, q)[0], y, q) for y, q in ((a, c), ((a + b) / 2, c), (b, c), (b, (c + d) / 2), (b, d), ((a + b) / 2, d), (a, d), (a, (c + d) / 2))])
+        g = G.grid(np.array(rows), wrap=True, cap0=True, cap1=True)
+        md.add(G.fix_winding(g), slot)
+
+    def beam(poly, y0, y1, slot=1):
+        md.add(G.fix_winding(G.box_poly_extrude([lean(*p) for p in poly], y0, y1, axis='y')), slot)
+
+    md.add(G.box((5.69, 0, 1.585), (0.42, 0.40, 0.10)), 1)
+    md.add(G.box((5.67, 0, 1.650), (0.36, 0.35, 0.05)), 0)
+    for sd in (-1, 1):
+        a, b = sorted((sd * 0.200, sd * 0.226))
+        md.add(G.fix_winding(G.box_poly_extrude([(5.47, 1.53), (5.86, 1.53), (5.93, 1.88), (5.83, 1.90), (5.72, 1.76), (5.50, 1.73)], a, b, axis='y')), 1)
+        a, b = sorted((sd * 0.142, sd * 0.182))
+        beam([(5.785, 1.52), (5.875, 1.52), (5.875, 2.43), (5.815, 2.43)], a, b)                                  # main beam
+        a, b = sorted((sd * 0.140, sd * 0.150))
+        beam([(5.750, 1.90), (5.785, 1.90), (5.815, 2.36), (5.790, 2.36)], a, b)
+        p, q = lean(5.845, 1.98), lean(5.845, 2.36)
+        md.add(G.cylinder((p[0], sd * 0.208, p[1]), (q[0], sd * 0.208, q[1]), 0.026, n=12), 1)                    # gun tubes
+        md.add(G.cylinder((q[0], sd * 0.208, q[1]), (q[0] + 0.006, sd * 0.208, q[1] + 0.030), 0.017, n=10), 1)
+        pad(5.712, 2.02, *sorted((sd * 0.012, sd * 0.136)), 0.05, 0.44, 0)                                         # back cushion, two halves
+        y = sorted((sd * 0.060, sd * 0.104))
+        pad(5.704, 2.06, *y, 0.012, 0.40, 1, r=0.004)                                                             # shoulder straps
+    beam([(5.755, 1.60), (5.790, 1.60), (5.790, 2.34), (5.755, 2.34)], -0.145, 0.145)                              # back shell
+    pad(5.690, 2.345, -0.128, 0.128, 0.170, 0.150, 1, r=0.022)                                                     # head box
+    pad(5.663, 2.345, -0.092, 0.092, 0.040, 0.115, 0, r=0.014)                                                     # head pad
+    p = lean(5.845, 2.405)
+    md.add(G.cylinder((p[0], -0.182, p[1]), (p[0], 0.182, p[1]), 0.020, n=12), 1)                                  # cross beam
+    md.add(G.box((lean(5.87, 2.20)[0], 0, 2.20), (0.07, 0.20, 0.12)), 1)                                           # harness reel
+    return md
+
+
 def build_interior_lite(M):
     """Light cockpit stand-in (parent empty 'interior_lite'): tub, panel, glareshield, seat, stick, pilot."""
     root = U.empty('interior_lite', (0, 0, 0), size=0.2)
     md = G.MD()
-    # tub: U-shaped liner from the rim down to the floor, closed fore and aft
+    # tub: U-shaped liner from the sill down to the floor, closed fore and aft
     rows = []
-    S = np.linspace(G.CK_S0 + 0.01, G.CK_S1 - 0.01, 12)
+    S = np.linspace(G.CK_S0 + 0.03, G.CK_S1 + 0.10, 14)
     for s in S:
-        ry, rz = G.rim(s)
-        ry -= 0.012
-        pts = [(s, -ry, rz - 0.005), (s, -ry, 1.55), (s, -ry * 0.7, 1.40), (s, ry * 0.7, 1.40), (s, ry, 1.55),
-               (s, ry, rz - 0.005)]
-        rows.append(pts)
-    tub = G.grid(np.array(rows), flip=True)
-    md.add(tub.set_mat(0))
-    for s, fl in ((S[0], False), (S[-1], True)):
-        ry, rz = G.rim(s)
-        wall = G.box_poly_extrude([(-ry, rz), (-ry, 1.55), (-ry * 0.7, 1.40), (ry * 0.7, 1.40), (ry, 1.55), (ry, rz)],
-                                  s - 0.01, s + 0.01, axis='s')
-        md.add(wall.set_mat(0))
-    # instrument panel + glareshield
-    # (positions as in cockpit.py: panel face at s 4.78, hood from 4.34)
-    md.add(G.box_poly_extrude([(-0.32, 1.62), (0.32, 1.62), (0.32, 2.00), (-0.32, 2.00)], 4.74, 4.78, axis='s').set_mat(0))
-    md.add(G.box_poly_extrude([(4.34, 2.02), (4.78, 2.02), (4.84, 1.99), (4.34, 1.99)], -0.32, 0.32, axis='y').set_mat(0))
+        ry, rz = G.rim(min(s, G.CK_S1))
+        ry = max(ry - 0.012, 0.05)
+        yf = max(ry, 0.30)
+        zf = 1.36 if s > G.NOSE_BAY[1] + 0.02 else 1.44                       # the floor steps up over the nose bay
+        rows.append([(s, -ry, rz - 0.006), (s, -yf, 1.50), (s, -yf * 0.7, zf), (s, yf * 0.7, zf), (s, yf, 1.50), (s, ry, rz - 0.006)])
+    md.add(G.grid(np.array(rows), flip=True).set_mat(0))
+    for r in (rows[0], rows[-1]):
+        P = [(p[1], p[2]) for p in r]
+        md.add(G.box_poly_extrude(P, r[0][0] - 0.006, r[0][0] + 0.006, axis='s').set_mat(0))
+    # the parts below stand in the frame of the detailed cockpit (cockpit.py: panel face at s 4.78, hood from 4.34)
+    ck = G.MD()
+    ck.add(G.box_poly_extrude([(-0.32, 1.62), (0.32, 1.62), (0.32, 1.99), (-0.32, 1.99)], 4.74, 4.78, axis='s').set_mat(0))
+    hood = []
+    for s, w, z in ((4.30, 0.24, 2.008), (4.46, 0.31, 2.020), (4.66, 0.35, 2.030), (4.83, 0.36, 2.030)):
+        a = np.linspace(-math.pi / 2, math.pi / 2, 9)
+        hood.append(np.column_stack([np.full(9, s), w * np.sin(a), z - 0.055 + 0.055 * np.cos(a)]))
+    ck.add(G.grid(np.array(hood), flip=True).set_mat(0))
+    ck.add(G.grid(np.array(hood) - [0, 0, 0.012]).set_mat(0))
+    ck.add(G.box((4.60, 0, 2.050), (0.16, 0.13, 0.040)).set_mat(0))                                    # gunsight
     # seat
-    md.add(G.box((5.70, 0, 1.62), (0.45, 0.46, 0.14)).set_mat(1))
-    md.add(G.box_poly_extrude([(5.68, 1.60), (5.90, 1.60), (6.02, 2.28), (5.82, 2.30)], -0.24, 0.24, axis='y').set_mat(1))
-    # stick
-    md.add(G.cylinder((5.30, 0, 1.45), (5.32, 0, 1.80), 0.018, n=8).set_mat(1))
+    ck.add(ejection_seat())
+    ck.add(G.cylinder((5.30, 0, 1.45), (5.32, 0, 1.80), 0.018, n=8).set_mat(1))
+    ck.verts += [G.CK_DS, 0, G.CK_DZ]
+    md.add(ck)
     lite = U.mesh_object(md, 'interior_lite_mesh', [M['interior'], M['seat']], auto_angle=30)
     U.parent_keep(lite, root)
     figure = PL.build()
+    figure.verts += [G.CK_DS, 0, G.CK_DZ]
     pilot = U.mesh_object(figure, 'pilot', [M['pilot_suit'], M['pilot_helmet'], M['pilot_trim']], auto_angle=60)
     U.parent_keep(pilot, root)
     return root
