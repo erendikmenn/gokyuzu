@@ -232,8 +232,8 @@ export const DAY_GRADE = {
 };
 /** The same for a low sun: the light is orange already, and the day's gain of blue would turn it lilac. */
 const LOW_SUN = {
-  low: [1.20, 1.24, 1.42], high: [0.80, 1.02, 1.50], add: [0.0110, 0.0125, 0.0190], top: 2.066,
-  near: [0.80, 0.80, 0.84], sun: [1.22, 1.16, 1.12], glow: [0.09, 0.048, 0.018],
+  low: [1.20, 1.25, 1.42], high: [0.80, 1.06, 1.46], add: [0.0110, 0.0130, 0.0184], top: 2.066,
+  near: [0.80, 0.80, 0.84], sun: [1.34, 1.27, 1.02], glow: [0.10, 0.056, 0.018],
 };
 /** The grade for the sun's elevation (degrees): the day's from 16 up, the low sun's below 5. */
 export function dayGrade(sunEl) {
