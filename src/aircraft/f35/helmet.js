@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 // The same numbers as HELMET there. The avionics are a chunk of their own that this file must not pull in.
-const WIDTH = 30, HEIGHT = 18, ABOVE = 11.5, UNITS = 50, STRIP = 160;
+const WIDTH = 30, HEIGHT = 28, ABOVE = 11.5, UNITS = 50, STRIP = 160;
 const REACH = 1.24;                    // metres: beyond the glareshield, inside the windscreen
 const LINE = { width: 23, up: 13.5 };  // degrees in the head's own frame
 const DEG = Math.PI / 180;
@@ -25,8 +25,11 @@ function patch(width, top, height, v0, v1, nu, nv) {
   return geo;
 }
 
-/** Adds the helmet's two surfaces to the cockpit. The app binds the live canvas to `screen_helmet`. */
-export function addHelmet(cabin) {
+/** Adds the helmet's two surfaces to the cockpit. The app binds the live canvas to `screen_helmet`. A cockpit keeps its
+ *  helmet when it moves from the stand-in to the full aircraft. */
+export const addHelmet = cabin => cabin.userData.helmet ??= build(cabin);
+
+function build(cabin) {
   const part = HEIGHT * UNITS / (HEIGHT * UNITS + STRIP);
   const blank = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
   const ahead = new THREE.Mesh(patch(WIDTH, ABOVE, HEIGHT, 0, part, 10, 6), blank);
@@ -50,7 +53,7 @@ export function addHelmet(cabin) {
     // (seen from the next frame on: this frame's list of meshes is made)
     // Eyes on the panel or the consoles: nothing in the way.
     const turn = Math.atan2(Math.abs(sight.dot(side.setFromMatrixColumn(cabin.matrixWorld, 0))), sight.dot(nose)) / DEG;
-    const inside = low > 14 && (turn < 50 || low > 46);
+    const inside = low > (turn < 50 ? 14 : 30);
     aside.visible = !!ahead.material.map && !inside && away > (aside.visible ? 27 : 31);
   };
   aside.onBeforeRender = (renderer, scene, camera) => { aside.matrixWorld.copy(camera.matrixWorld); };
@@ -60,6 +63,7 @@ export function addHelmet(cabin) {
     follow() {
       if (ahead.material === source) return;
       source = ahead.material;
+      source.depthTest = false;          // on the approach the runway and its marker lie behind the panel
       aside.material = source.clone();
       aside.material.depthTest = false;
     },

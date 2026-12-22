@@ -57,6 +57,8 @@ const marker = (pitch, vy) => {
 };
 const [x, y] = marker(3, 0);
 assert.ok(Math.abs(x - HELMET.width * HELMET.units / 2) < 1e-6 && Math.abs(y - (HELMET.above + 3) * HELMET.units) < 1e-6);
+// So it does on the approach at 13° angle of attack.
+assert.ok(Math.abs(marker(10, -100 * Math.tan(3 * Math.PI / 180))[1] - (HELMET.above + 13) * HELMET.units) < 1e-6);
 
 // Helmet: the picture ahead is centred on the eye and turns with the aircraft, the line goes with the head.
 const cabin = new Group(), camera = new PerspectiveCamera();
@@ -75,10 +77,11 @@ look(0, 0);
 assert.ok(!aside.visible, 'no picture bound yet');
 ahead.material = new MeshBasicMaterial({ map: new Texture(), transparent: true });
 helmet.follow();
-assert.ok(aside.material.map === ahead.material.map && aside.material.depthTest === false && ahead.material.depthTest);
+assert.ok(aside.material.map === ahead.material.map && aside.material.depthTest === false && ahead.material.depthTest === false, 'nothing in the cockpit covers the helmet');
+assert.ok(addHelmet(cabin) === helmet && cabin.children.length === 2, 'a cockpit has one helmet');
 const seen = [];
-for (const [yaw, pitch] of [[0, 0], [20, 0], [60, 0], [-120, 5], [0, -30], [30, -45], [90, -30], [180, 0]]) { look(yaw, pitch); seen.push(aside.visible); }
-assert.deepEqual(seen, [false, false, true, true, false, false, true, true]);
+for (const [yaw, pitch] of [[0, 0], [20, 0], [60, 0], [-120, 5], [0, -30], [30, -45], [90, -20], [90, -40], [180, 0]]) { look(yaw, pitch); seen.push(aside.visible); }
+assert.deepEqual(seen, [false, false, true, true, false, false, true, false, true]);
 // Conformal: the texel for the nose lies exactly ahead of the eye.
 look(35, 10);
 const { position, uv } = ahead.geometry.attributes;

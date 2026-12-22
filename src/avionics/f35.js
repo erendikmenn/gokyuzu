@@ -249,10 +249,11 @@ function createPanorama(env) {
 }
 
 // ---------------------------------------------------------------- helmet symbols
-// The upper 900 units are the picture ahead (30° by 18°, conformal), the 160 below a line of figures for the pilot who
-// looks elsewhere. The model hangs the two parts on two surfaces (src/aircraft/f35/helmet.js).
-export const HELMET = { width: 30, height: 18, above: 11.5, units: 50, strip: 160 };
+// The upper 1400 units are the picture ahead (30° by 28°, conformal: it reaches down to the flight path at 15° angle of
+// attack), the 160 below a line of figures for the pilot who looks elsewhere. The model hangs the two parts on two surfaces (src/aircraft/f35/helmet.js).
+export const HELMET = { width: 30, height: 28, above: 11.5, units: 50, strip: 160 };
 const HW = HELMET.width * HELMET.units, HH = HELMET.height * HELMET.units;
+const SILL = 900;                       // the glareshield's edge
 const glow = '#8dffa0', shade = '#0c2216b8';
 
 function createHelmet() {
@@ -284,19 +285,25 @@ function createHelmet() {
     // Pitch lines slide along the horizon to stay about the marker.
     const r = s.roll * DEG, slide = (fx - cx) * Math.cos(r) - (fy - cy) * Math.sin(r);
     g.save();
-    g.beginPath(); g.rect(372, 244, HW - 744, HH - 244); g.clip();
+    // (over the panel only the horizon and what belongs to the marker)
+    g.beginPath(); g.rect(372, 244, HW - 744, SILL - 244); g.clip();
     g.translate(cx, cy); g.rotate(-r); g.translate(slide, s.pitch * ppd);
     const near = Math.round(s.pitch / 5);
     twice(g, 5, () => {
       for (let i = near - 4; i <= near + 4; i++) {
-        const d = i * 5, y = -d * ppd, gap = 74, end = d ? 196 : 372;
-        if (Math.abs(d) > 90) continue;
+        const d = i * 5, y = -d * ppd, gap = 74, end = 196;
+        if (!d || Math.abs(d) > 90) continue;
         g.setLineDash(d < 0 ? [24, 15] : []);
-        for (const k of [-1, 1]) { poly(g, d ? [k * gap, y, k * end, y, k * end, y + Math.sign(d) * 20] : [k * gap, y, k * end, y], false); g.stroke(); }
+        for (const k of [-1, 1]) { poly(g, [k * gap, y, k * end, y, k * end, y + Math.sign(d) * 20], false); g.stroke(); }
       }
     });
     g.setLineDash([]);
     for (let i = near - 4; i <= near + 4; i++) if (i && Math.abs(i) <= 18) for (const k of [-1, 1]) label(g, Math.abs(i * 5), k * 236, -i * 5 * ppd + 15, 42);
+    g.restore();
+    g.save();
+    g.beginPath(); g.rect(372, 244, HW - 744, HH - 244); g.clip();
+    g.translate(cx, cy); g.rotate(-r); g.translate(slide, s.pitch * ppd);
+    twice(g, 5, () => { line(g, -372, 0, -74, 0); line(g, 74, 0, 372, 0); });
     g.restore();
     const landing = s.gearHandleDown && !s.onGround, ils = landing ? ilsFor(ctx.nav, s) : null;
     // Nose and flight path. A marker held at the edge of the picture is crossed out.
@@ -320,7 +327,7 @@ function createHelmet() {
     g.save(); g.beginPath(); g.rect(cx - 330, 78, 660, 160); g.clip();
     const mid = Math.round(s.hdg / 5) * 5;
     twice(g, 5, () => { for (let a = mid - 20; a <= mid + 20; a += 5) { const x = cx + (a - s.hdg) * 17; if (Math.abs(x - cx) > 86) line(g, x, 224, x, a % 10 ? 210 : 200); } });
-    for (let a = mid - 20; a <= mid + 20; a += 5) { const x = cx + (a - s.hdg) * 17; if (!(a % 10) && Math.abs(x - cx) > 112) label(g, pad(wrap360(a) / 10, 2), x, 186, 54); }
+    for (let a = mid - 20; a <= mid + 20; a += 5) { const x = cx + (a - s.hdg) * 17; if (!(a % 10) && Math.abs(x - cx) > 112 && Math.abs(x - cx) < 296) label(g, pad(wrap360(a) / 10, 2), x, 186, 54); }
     g.restore();
     boxed(g, pad(Math.round(s.hdg) % 360, 3), cx, 178, 150, 72);
     // Speed on the left, height on the right.

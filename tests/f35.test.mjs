@@ -61,6 +61,11 @@ assert.equal(legend.material.emissiveMap,legend.material.map);
 rig.illuminateCockpit(fill,1);
 assert.ok(fill.intensity > 0 && fill.intensity < day);
 assert.ok(legend.material.emissiveIntensity > dim && main.material.color.r < 1);
+// The cockpit moves over when the full aircraft takes the place of the stand-in: one helmet, not two.
+const parts = cockpit.children.length;
+createRig(root.clone()).attachCockpit(cockpit);
+rig.attachCockpit(cockpit);
+assert.equal(cockpit.children.length, parts);
 rig.update(.04, { gear: 0, canopy: 1 });
 assert.ok(!gear.visible && door.rotation.x < 0);
 rig.setView('exterior');
