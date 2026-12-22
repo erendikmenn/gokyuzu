@@ -3,6 +3,7 @@
 // from ctx.terrain.getHeight per vertex. Log-depth aware depth bias keeps the layers ordered without z-fighting.
 import * as THREE from 'three';
 import { assetBitmap, isNetworkError, reportLoadFailure, retryDelay } from '../core/assets.js';
+import { compressInto, desktopEncoder } from '../core/gpu-bc.js';
 import { ktx2EntryAsync, ktx2Wanted, loadKTX2, releaseAfterUpload } from '../core/ktx2-textures.js';
 
 /** The active map's airport files (createAirports sets them): base = <assets>/airports/, tex = ground textures, props = props GLB. */
@@ -48,9 +49,16 @@ let texOpts = null;
  *  Decoded off the main thread (an <img> is decoded synchronously at upload: 2048² JPEGs, ~20-40 ms each, 4x that on
  *  a phone) and cut to the device class's size (groundTextures). */
 function loadInto(t, url, fails = 0, rank = 0) {
-  return assetBitmap(url, { maxSize: texOpts.maxSize }).then(({ image, flipY, from }) => {
+  return Promise.all([assetBitmap(url, { maxSize: texOpts.maxSize }), texOpts.encoder]).then(async ([{ image, flipY, from }, encoder]) => {
     if ((t.userData.gkRank ?? -1) > rank) { if (image.close) image.close(); return; }   // the full-size image came first
     t.userData.gkRank = rank;
+    if (encoder && image.close && (image.width & 3) === 0 && (image.height & 3) === 0) {   // (desktop classes: BC7, a quarter of the memory)
+      if (from[0] !== image.width) t.userData.downscaledFrom = from;
+      t.flipY = flipY;
+      await compressInto(texOpts.renderer, encoder, t, image);
+      t.dispatchEvent({ type: 'groundready' });
+      return;
+    }
     // a bigger image than the one on the GPU: three.js allocated the texture's storage for the old size once
     // (texStorage2D) and would only sub-upload into it (INVALID_VALUE); dispose() drops the GL texture, the next draw
     // allocates it anew at the new size (the materials keep this Texture object). The size is remembered here: the GPU
@@ -127,11 +135,11 @@ function upgradeLater(t, url, ctx) {
 /** Ground textures, each loaded on first use (an airport only downloads what its pavements use). */
 export function groundTextures(loader, renderer, quality = null, ctx = null) {
   if (texCache) return texCache;
-  // phones and tablets: 1024² (5.3 instead of 21 MB each, 8 mm per texel on an 8 m asphalt tile); other classes the
-  // files' 2048² unless their texture cap is lower (software rendering)
+  // phones, tablets and the low preset: 1024² (5.3 instead of 21 MB each, 8 mm per texel on an 8 m asphalt tile); others
+  // the files' 2048² unless their texture cap is lower (software rendering)
   const cls = quality && quality.deviceClass, cap = quality && quality.textureMaxSize;
-  const max = cls === 'phone' || cls === 'tablet' ? 1024 : cap && cap < 2048 ? cap : 0;
-  texOpts = { aniso: renderer ? renderer.capabilities.getMaxAnisotropy() : 8, maxSize: max };
+  const max = cls === 'phone' || cls === 'tablet' || (quality && quality.id === 'low' && !(cap < 1024)) ? 1024 : cap && cap < 2048 ? cap : 0;
+  texOpts = { renderer, encoder: desktopEncoder(renderer, quality), aniso: renderer ? renderer.capabilities.getMaxAnisotropy() : 8, maxSize: max };
   // phones / tablets download the 1024² copies of packs.json (tools/assets/packs.mjs) where the originals are larger
   const pack = ctx && ctx.assets && ctx.packs && ctx.packs.airports && ctx.packs.airports.groundMobile;
   const gm = max === 1024 && pack;
