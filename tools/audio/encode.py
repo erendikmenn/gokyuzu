@@ -36,6 +36,7 @@ LOOPS |= {f'{a}/{n}' for a in ('f16', 'f22', 'kaan', 'f35', 'nf5', 'f4') for n i
 LOOPS |= {f'{a}/{n}' for a in ('a320neo', 'b737') for n in ('fan_lo', 'fan_mid', 'fan_hi', 'buzzsaw', 'jet_lo', 'jet_hi',
                                                            'reverse', 'apu')}
 LOOPS |= {f'f4/{n}' for n in ('aoa_fast1', 'aoa_fast2', 'aoa_fast3', 'aoa_on', 'aoa_slow1', 'aoa_slow2', 'aoa_stall', 'pedal_shaker', 'chute_flutter')}
+LOOPS |= {'weather/rain_glass', 'weather/rain_outside', 'weather/snow_glass'}
 LOOPS |= {f'uh60/{n}' for n in ('rotor', 'slap', 'tail', 'turbine', 'gearbox', 'wash')}
 LOOPS |= {'b737/trim_wheel', 'a320neo/crc', 'a320neo/c_chord_loop', 'b737/shaker', 'b737/clacker', 'b737/horn', 'b737/horn_int',
           'a320neo/cavalry_loop', 'b737/wailer', 'b737/fire_bell', 'f16/lg_horn', 'f16/low_speed'}
@@ -45,6 +46,8 @@ def bitrate(rel):
     name = rel.split('/')[1]
     if name.startswith('v_'):
         return 64000          # band-limited speech
+    if rel == 'weather/thunder_far':
+        return 48000          # nothing above 1 kHz
     if rel in LOOPS:
         return 96000          # tonal engine loops need the bits
     return 80000

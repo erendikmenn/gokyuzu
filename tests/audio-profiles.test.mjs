@@ -37,6 +37,21 @@ for (const id of AIRCRAFT_IDS) {
   assert.equal(p.layers.find((l) => l.id === 'roar_lo').gain(s, cold), 0);
   assert.ok(whine[0].gain(s, cold) > 0);
 }
+
+{ // ---- the weather (played by src/world-sf/weather-sound.js, which stays silent for a file the list does not name)
+  const thunder = { near: [6, 8], mid: [9, 12], far: [10, 14] }, loops = { rain_glass: [8, 10], rain_outside: [8, 10], snow_glass: [6, 8] };
+  const takes = (k) => (k === 'far' ? [''] : ['', '_2', '_3']).map((n) => `weather/thunder_${k}${n}`);
+  for (const [k, [a, b]] of Object.entries(thunder)) for (const file of takes(k)) {
+    const m = manifest[file];
+    assert.ok(m?.m4a && m.dur >= a && m.dur <= b && !m.loopDur, file);
+    assert.ok(m.peak <= -2.9 && m.peak >= -3.6 && m.peak - m.lufs > 15, file + ' keeps its dynamics');
+  }
+  for (const [k, [a, b]] of Object.entries(loops)) {
+    const m = manifest[`weather/${k}`];
+    assert.ok(m?.m4a && m.loopStart > 0 && m.loopDur >= a && m.loopDur <= b, k);
+    assert.ok(Math.abs(m.lufs - manifest['common/wind_ext'].lufs) < 0.5, k + ' is as loud as the wind');
+  }
+}
 console.log('audio profiles: ok');
 
 { // ---- at full power the jet covers the shaft tones abeam and behind; ahead the inlet stays
