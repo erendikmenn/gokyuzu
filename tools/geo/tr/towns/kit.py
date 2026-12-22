@@ -671,14 +671,17 @@ def flag(k, r):
 # ------------------------------------------------------------------------------------------------------- roads in the air
 @kind('deck')
 def deck(k, r):
-    """Bridge or ramp: centre line [[u, v, top y], ...] in world axes (bearing 0), width, solid ramps reach the ground."""
+    """Bridge or ramp: centre line [[u, v, top y], ...] in world axes (bearing 0), width, solid ramps reach the ground. `join`:
+    metres to the middle of the gap towards a carriageway beside it on the right and on the left; no parapet there."""
     line, half = r['p'], r['wide']/2
+    join = r.get('join', [None, None])
+    wide = {s: 1 + (join[s > 0] or 0)/half for s in (-1, 1)}
     side = []
     for i, p in enumerate(line):
         a, b = line[max(0, i-1)], line[min(len(line)-1, i+1)]
         d = math.hypot(b[0]-a[0], b[1]-a[1]) or 1
         side.append(((b[1]-a[1])/d*half, -(b[0]-a[0])/d*half))
-    edge = lambda i, s, y: (line[i][0]+side[i][0]*s, line[i][1]+side[i][1]*s, y)
+    edge = lambda i, s, y: (line[i][0]+side[i][0]*s*wide[1 if s > 0 else -1], line[i][1]+side[i][1]*s*wide[1 if s > 0 else -1], y)
     grey, dark = (.86, .86, .84), (.98, .98, 1.)
     for i in range(len(line)-1):
         y0, y1 = line[i][2], line[i+1][2]
@@ -686,6 +689,8 @@ def deck(k, r):
         b0, b1 = (0, 0) if solid else (max(.06, y0-1.6), max(.06, y1-1.6))
         k.face([edge(i, -1, y0), edge(i, 1, y0), edge(i+1, 1, y1), edge(i+1, -1, y1)], dark, 'roof_tar')
         for s in (-1, 1):
+            if join[s > 0] is not None:
+                continue
             q = [edge(i, s, b0), edge(i+1, s, b1), edge(i+1, s, y1+.9), edge(i, s, y0+.9)]
             k.face(q if s > 0 else q[::-1], grey, PLAIN)
             if k.near:                              # inner side of the parapet
@@ -705,7 +710,7 @@ def deck_solids(r):
     out = []
     for a, b in zip(r['p'], r['p'][1:]):
         if max(a[2], b[2]) > 1.5 and math.dist(a[:2], b[:2]) > .5:
-            out.append((max(a[2], b[2])+.9, LineString([a[:2], b[:2]]).buffer(r['wide']/2, cap_style='flat')))
+            out.append((max(a[2], b[2])+.9, LineString([a[:2], b[:2]]).buffer(r['wide']/2 + max(0, *(j or 0 for j in r.get('join', [0]))), cap_style='flat')))
     return out
 
 

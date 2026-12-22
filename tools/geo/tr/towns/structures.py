@@ -13,7 +13,7 @@ import math
 
 import numpy as np
 import shapely as sh
-from shapely import LineString, Point, Polygon, box
+from shapely import LineString, Point, Polygon, STRtree, box
 from shapely.affinity import rotate
 
 from townlib import DATA, OUT, local
@@ -170,12 +170,11 @@ class Layout:
         for w in ways:
             for e, at in ((0, w['p'][0]), (1, w['p'][-1])):
                 ends[tuple(round(v, 1) for v in at)].append((w, e))
-        for w in ways:
-            if not w['bridge']:
-                continue
-            line = LineString(w['p'])
-            if line.length < 22:
-                continue
+        bridges = [dict(w, line=LineString(w['p'])) for w in ways if w['bridge']]
+        bridges, ramps = [w for w in bridges if w['line'].length >= 22], []
+        beside(bridges)
+        for w in bridges:
+            line = w['line']
             rise = 5.8 * w['layer']
             pts = [line.interpolate(s) for s in _steps(line, 24)]
             g0, g1 = self.ground(*w['p'][0]), self.ground(*w['p'][-1])
@@ -190,12 +189,13 @@ class Layout:
                 x, z, _ = part[len(part)//2]
                 ga = self.ground(x, z)
                 self.extra(dict(k='deck', id=f"{w['id']}/{n//24}" if n else w['id'], o=[x, z], b=90, wide=w['wide'],
+                                **({'join': w['join']} if 'join' in w else {}),
                                 p=[[round(a-x, 2), round(b-z, 2), round(y-ga, 2)] for a, b, y in part],
                                 piers=[i for i in range(1, len(part)) if (n+i) % 2 and n+i < len(row)-1]))
             for e, at, q in ((0, w['p'][0], row[0]), (1, w['p'][-1], row[-1])):
                 level = q[2]
                 for other, side in ends[tuple(round(v, 1) for v in at)]:
-                    if other is w or other['bridge'] or other['ramp'][side]:
+                    if other['bridge'] or other['ramp'][side]:
                         continue
                     other['ramp'][side] = True
                     path = LineString(other['p'] if side == 0 else other['p'][::-1])
@@ -211,7 +211,11 @@ class Layout:
                         ease = 1 - s*s*(3-2*s)
                         own = self.ground(p.x, p.y)
                         out.append([round(p.x-a2.x, 2), round(p.y-a2.y, 2), round(own + (level-self.ground(*at))*ease + .12 - ga2, 2)])
-                    self.extra(dict(k='deck', id=other['id']+'r', o=[a2.x, a2.y], b=90, p=out, wide=other['wide'], solid=True))
+                    ramps.append(dict(row=dict(k='deck', id=other['id']+'r', o=[a2.x, a2.y], b=90, p=out, wide=other['wide'], solid=True),
+                                      line=LineString([(p.x, p.y) for p in pp]), wide=other['wide'], layer=w['layer']))
+        beside(ramps)
+        for d in ramps:
+            self.extra(dict(d['row'], **({'join': d['join']} if 'join' in d else {})))
 
 
 def _steps(line, step):
@@ -235,6 +239,39 @@ def level(row, ground):
     f, g0 = kit.Frame(row), ground(*row['o'])
     g = [float(ground(row['o'][0] + f.ux*u + f.vx*v, row['o'][1] + f.uz*u + f.vz*v)-g0) for u, v in row['p']]
     return dict(row, base=round(min(g)-1, 2), h=round(float(np.quantile(g, .8))+.6, 2))
+
+
+def beside(decks):
+    """Carriageways a few metres apart are one bridge: sets `join`, half of the gap on the right and on the left (kit.py, deck),
+    where another of the decks runs parallel over the whole length."""
+    if len(decks) < 2:
+        return
+    tree = STRtree([d['line'] for d in decks])
+    way = lambda line, s: [q.coords[0] for q in (line.interpolate(max(0, s-3)), line.interpolate(min(line.length, s+3)))]
+    for d in decks:
+        near = [decks[i] for i in tree.query(d['line'].buffer(30)) if decks[i] is not d and decks[i]['layer'] == d['layer']]
+        gaps = {-1: [], 1: []}
+        for share in (.2, .5, .8) if near else ():
+            s = d['line'].length*share
+            a, b = way(d['line'], s)
+            t = math.dist(a, b)
+            du, dv = (b[0]-a[0])/t, (b[1]-a[1])/t
+            m = d['line'].interpolate(s)
+            for side in gaps:
+                ray, best = LineString([m, (m.x+dv*side*30, m.y-du*side*30)]), None
+                for o in near:
+                    hit = ray.intersection(o['line'])
+                    if hit.is_empty:
+                        continue
+                    p, q = way(o['line'], o['line'].project(Point(hit.geoms[0] if hasattr(hit, 'geoms') else hit.coords[0])))
+                    if abs((q[0]-p[0])*du + (q[1]-p[1])*dv) > .97*math.dist(p, q):
+                        gap = m.distance(hit) - (d['wide']+o['wide'])/2
+                        best = gap if best is None else min(best, gap)
+                gaps[side].append(best)
+        join = [round(sorted(g)[1]/2 + .05, 2) if len(g) == 3 and None not in g and -4 < min(g) and max(g) < 7 and max(g)-min(g) < 3 else None
+                for g in (gaps[-1], gaps[1])]
+        if join != [None, None]:
+            d['join'] = join
 
 
 def scattered(row):
