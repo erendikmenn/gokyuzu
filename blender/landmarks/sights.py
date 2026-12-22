@@ -600,8 +600,10 @@ def legion(lod):
     X0, X1, Y0, Y1 = (f(v[i] for v in p) for i, f in ((0, min), (0, max), (1, min), (1, max)))
     e = 5                                                                    # depth of the colonnades
     roof = (0.42, 0.41, 0.39)
-    for a0, a1, b0, b1 in ((X0 + 0.6, x0, Y0 + 12, Y1 - 0.4), (x1, X1 - 0.6, Y0 + 12, Y1 - 0.4), (x0, x1, Y0 + 12, y0), (x0, x1, y1, Y1 - 0.4)):
+    back = Y0 + 5.7                                                          # the rear wall; the apse stands out from it
+    for a0, a1, b0, b1 in ((X0 + 0.6, x0, back, Y1 - 0.4), (x1, X1 - 0.6, back, Y1 - 0.4), (x0, x1, back, y0), (x0, x1, y1, Y1 - 0.4)):
         m.box((a0, b0, 0), (a1, b1, H), faces='xXyYZ', col=roof if lod == 2 else mix(roof, g, 0.3))
+    m.polygon([(x, y, H) for x, y in p if y < back + 0.3 and abs(x) < 8], 4.0, col=roof if lod == 2 else mix(roof, g, 0.3))
     if lod < 2:
         m.box((X0 + 6, Y0 + 14, H), (x0 - 5, Y1 - 6, H + 2.2), faces='xXyYZ', col=(0.3, 0.34, 0.35))    # skylights
         m.box((x1 + 5, Y0 + 14, H), (X1 - 6, Y1 - 6, H + 2.2), faces='xXyYZ', col=(0.3, 0.34, 0.35))
