@@ -203,6 +203,7 @@ function createAfterburner() {
 // ---------------------------------------------------------------------------------------------------------------------
 // Canopy glass: cheap premultiplied-alpha glass with a gold ITO reflection tint (avoids the transmission render pass,
 // which would re-render the whole city every frame).
+const GLASS = { outside: .26, inside: .035 };   // opacity (estimates, chosen by eye)
 function canopyGlassMaterial(src) {
   const m = new THREE.MeshPhysicalMaterial({
     name: 'canopy_glass_rt',
@@ -210,7 +211,7 @@ function canopyGlassMaterial(src) {
     metalness: 0.0,
     roughness: 0.035,
     transparent: true,
-    opacity: 0.26,
+    opacity: GLASS.outside,
     depthWrite: false,
     side: THREE.DoubleSide,
     specularColor: new THREE.Color(1.0, 0.80, 0.42),
@@ -360,7 +361,7 @@ export function createRig(gltfScene) {
   const bounds = { length: size.z, span: size.x, height: size.y, radius: size.length() / 2 };
 
   // ---- materials: canopy glass replacement; lamp lens; formation lights
-  const glassMeshes = [];
+  const glassMeshes = [], glass = [];
   const navLensMats = [];
   let lensMat = null;
   const exteriorGlass = [];   // HUD rear plate: never casts shadows
@@ -373,7 +374,7 @@ export function createRig(gltfScene) {
       if (m.name === 'canopy_glass') {
         const g = canopyGlassMaterial(m);
         if (Array.isArray(o.material)) o.material[i] = g; else o.material = g;
-        glassMeshes.push(o);
+        glassMeshes.push(o); glass.push(g);
         o.renderOrder = 5;
       }
       if (m.name === 'lamp_lens') { lensMat = m; m.emissive = new THREE.Color(1, 0.95, 0.85); m.emissiveIntensity = 0; }
@@ -544,6 +545,8 @@ export function createRig(gltfScene) {
     if (nodes.pilot) nodes.pilot.visible = !(detailed && living);
     if (interior) interior.visible = detailed;
     if (interiorLite) interiorLite.visible = !detailed;
+    // the gold is a reflection for those outside; through it the pilot sees the colours of the world almost unchanged
+    for (const g of glass) { g.opacity = cockpit ? GLASS.inside : GLASS.outside; g.specularIntensity = cockpit ? .3 : 1; }
   }
   function setView(view) {
     if (view === st.view) return;
