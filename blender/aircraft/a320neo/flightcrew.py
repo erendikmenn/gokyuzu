@@ -232,17 +232,25 @@ class Body:
         self.add(geo.cylinder('buckle', tuple(b), tuple(b + FW * .014), .030, .027, n=18), STEEL)
         self.add(geo.cylinder('buckle2', tuple(b + FW * .014), tuple(b + FW * .018), .016, .014, n=12), DARK)
 
-    def knee(self, hip, knee):
-        """Round cloth over the bend of the kit's trousers, which have too few faces for a knee right below the camera."""
+    def leg(self, hip, knee):
+        """Trousers in one piece from the hip over the bend of the knee into the shin, with a pressed crease. (The kit's thigh ends in a knee
+        with too few faces for a place right below the camera, and cloth laid over it leaves a ragged edge.)"""
         k = (knee - hip).length / 0.43                          # (the kit's thigh, stretched along the bone)
         turn = Matrix.Translation(hip) @ Vector((0, 1, 0)).rotation_difference(knee - hip).to_matrix().to_4x4()
+        a = np.sort(np.r_[np.linspace(0, 2 * math.pi, 26, endpoint=False), -.11, .11, -.05, .05])
+        crease = .0026 * np.exp(-(np.minimum(np.abs(a), 2 * math.pi - np.abs(a)) / .07) ** 2)
         rings = []
-        for t in np.linspace(-.42, 1.62, 17):
-            r = .0772 - .012 * float(geo.smoothstep(.1, -.42, t)) - .012 * float(geo.smoothstep(1.1, 1.62, t))
+
+        def ring(y, z, out, r, wide, high):
+            rings.append([turn @ Vector(np.array((0, y, z)) + out * ((r * high + c) * math.cos(t)) + np.array((r * wide * math.sin(t), 0, 0))) for t, c in zip(a, crease)])
+        for u in np.linspace(0, 1, 9)[:-1]:
+            ring(.41 * k * u, .009 * (1 - u ** 3), np.array((0, 0, 1)), .0772, 1.29 - .305 * u, 1.05 - .05 * u)
+        for t in np.linspace(0, 1.62, 13):
+            r = .0772 - .012 * float(geo.smoothstep(1.1, 1.62, t))
             out = np.array((0, math.sin(t) * k, math.cos(t)))
             c = np.array((0, .41 * k, -.075)) + .075 * out
-            rings.append([turn @ Vector(c + out * (r * math.cos(a)) + np.array((r * .985 * math.sin(a), 0, 0))) for a in np.linspace(0, 2 * math.pi, 26, endpoint=False)])
-        self.add(geo.grid_mesh('knee', np.array(rings), closed=True), TROUSERS)
+            ring(c[1], c[2], out, r, .985, 1)
+        self.add(geo.grid_mesh('leg', np.array(rings), closed=True), TROUSERS)
 
     def head(self):
         """Head with short hair, sunglasses and a headset; the eyes where the captain's are."""
@@ -382,8 +390,7 @@ def build(room):
             ankle = kit.boot(pedal, side, at=ball, turn=Matrix.Rotation(math.pi / 2 - tilt, 3, 'X').to_quaternion(), tag=tag)
             hip = me.at(.0, s * .095, .0)
             _, knee = reach(hip, ankle, Vector((s * .18, .3, 1)), THIGH, SHIN)
-            kit.thigh(room, side, hip, knee)
-            me.knee(hip, knee)
+            me.leg(hip, knee)
             kit.shin(room, side, knee, ankle, tag=tag)
             print('crew %s knee s %.2f y %.2f z %.2f' % (tag, CL.S_CG - knee.y, knee.x, knee.z))
         me.join('crew_body' + pre, room, like)
