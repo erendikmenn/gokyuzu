@@ -22,17 +22,15 @@ GÖK-01, çağrı anındaki rotanı izleyen ve 5–10 km uzakta hareket eden kur
 
 Turkuaz oyun halkasına girince bağlantı animasyonu başlar. Bağlı kaldığın 90 saniye boyunca yakıtın kademeli artar. Halkadan ayrılırsan aktarım durur. Tekrar bağlanınca kaldığın yerden devam edersin. Duraklatma hem sayacı hem de aktarımı durdurur. Dolum bitince bağlantı toplanır. GÖK-01 haritada griye dönüp kendi rotasında devam eder. Uçağının kontrolü sende kalır.
 
-İkmal sırasında görev puanı kaydedilmez. Yakıt aldıktan sonra çağrıyı iptal etsen de bu kısıtlama uçuşu yeniden başlatana kadar sürer. Sınırsız yakıtla ve çevrimiçi odada yalnızca prova yapılır. Tanker sadece çağıran kişinin ekranındadır. Yolcu uçakları, helikopter, görevler ve düellolarda çağrı bulunmaz.
+İkmal sırasında görev puanı kaydedilmez. Yakıt aldıktan sonra çağrıyı iptal etsen de bu kısıtlama uçuşu yeniden başlatana kadar sürer. Sınırsız yakıtla yalnızca prova yapılır. Tanker sadece çağıran kişinin ekranındadır. Yolcu uçakları, helikopter, görevler ve düellolarda çağrı bulunmaz.
 
-## Tek oyunculu ve çevrimiçi oyun
+## Dogfight
 
 **Dogfight** menüsünden bir bölge ve zorluk seçebilirsin. Karşıdaki uçak çemberdeyken **Boşluk** ışık verir. **Enter** kısa süreli kalkanı açar. Telefonda otomatik ışık seçeneği bulunur.
 
-**Çevrimiçi → Oda kur** ile özel bir oda aç. Diğer pilotlar **Kodla katıl** üzerinden girebilir. Kodu yalnızca birlikte uçmak istediğin kişilere ver. Serbest uçuşta sekiz pilota kadar aynı haritada uçulabilir. **F2** pilot listesini açar. Türkiye'de **Ortak varış** aynı rotayla başlamanı sağlar. **Işık düellosu** iki oyunculudur. Skor, süre ve yeniden maç isteği sunucuda tutulur. [Oda kurulumu ve hizmet sınırları](../online/rooms.md) ayrı belgede yer alır.
-
 ## Geliştirici kontrolü
 
-Yerel oyun sunucusunu `node tools/serve.mjs 8000 --loopback --online` ile çalıştır. Derlenmiş modeller ve bölgesel veri paketleri gerekir. Başka bir terminalde aşağıdaki kontrolleri çalıştırabilirsin.
+Yerel oyun sunucusunu `node tools/serve.mjs 8000 --loopback` ile çalıştır. Derlenmiş modeller ve bölgesel veri paketleri gerekir. Başka bir terminalde aşağıdaki kontrolleri çalıştırabilirsin.
 
 ```sh
 node tools/assets/test-airliner-gear.mjs
@@ -40,6 +38,5 @@ node tests/airshow-sight.mjs 8000 --land
 node tests/tr-flight.mjs
 node tools/qa/refuel.mjs http://127.0.0.1:8000/ --aircraft kaan --fdm wasm --cockpit
 node tools/qa/refuel.mjs http://127.0.0.1:8000/ --aircraft f35 --phone --webkit --night --sim thread
-node tools/qa/online.mjs http://127.0.0.1:8000/ --case regional
 node tools/qa/duel.mjs http://127.0.0.1:8000/ --webkit
 ```

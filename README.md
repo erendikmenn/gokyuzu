@@ -7,7 +7,7 @@ and phones.
 
 ▶ **Play:** <https://fs.erenailab.com> · [Türkçe](#türkçe)
 
-This branch also contains a [staging preview](docs/flight/staging-ucuslari.md) with the Türkiye map, eight aircraft, GÖK-01 and [private multiplayer rooms](docs/online/rooms.md). The public release is described below.
+This branch also contains a [staging preview](docs/flight/staging-ucuslari.md) with the Türkiye map, eight aircraft and GÖK-01. The public release is described below.
 
 | | |
 |---|---|
@@ -307,7 +307,7 @@ arazisi, uydu ve hava fotoğrafları üzerinde uçulur. Kurulum gerektirmez; bil
 
 ▶ **Oyna:** <https://fs.erenailab.com>
 
-Bu dalın [deneme sürümü kılavuzunda](docs/flight/staging-ucuslari.md) Türkiye haritası, sekiz uçak, GÖK-01 ve özel uçuş odaları anlatılıyor. Aşağıdaki tanıtım herkese açık sürüm içindir.
+Bu dalın [deneme sürümü kılavuzunda](docs/flight/staging-ucuslari.md) Türkiye haritası, sekiz uçak ve GÖK-01 anlatılıyor. Aşağıdaki tanıtım herkese açık sürüm içindir.
 
 ### Özellikler
 

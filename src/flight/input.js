@@ -60,7 +60,7 @@ const ACTION_KEYS = {
   KeyL: 'lights', KeyO: 'autopilot', KeyJ: 'map', KeyI: 'emergency',
   KeyC: 'camera', Period: 'camera', Comma: 'cameraPrev', KeyT: 'view', KeyY: 'lookBack',
   KeyR: 'reset', KeyP: 'pause', Escape: 'pause', KeyH: 'hud', KeyM: 'mute', F1: 'help', Slash: 'help', IntlRo: 'help',
-  Tab: 'menu', F2: 'refuel', F4: 'roomRefuel',
+  Tab: 'menu', F2: 'refuel',
 };
 
 // standard gamepad
@@ -322,7 +322,7 @@ export function createInput(target = globalThis.window) {
 
   const bindings = [];
   // rows other modules add to the F1 help: [{ keys, touch, label }] (free-flight challenges: Enter / GÖREV)
-  // The room overlay and free-flight activities load independently.
+  // Free-flight activities load independently.
   const extraBindings = new Map();
   const addExtras = (add, touchRows) => {
     for (const rows of extraBindings.values()) for (const b of rows) {

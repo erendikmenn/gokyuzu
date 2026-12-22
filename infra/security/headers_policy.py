@@ -35,7 +35,6 @@ ignored on purpose (it may point at another account). No id is ever printed.
 import argparse
 import json
 import os
-import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -75,20 +74,7 @@ PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=
 HSTS_DEFAULT = 31536000   # one year; production ramps up to it (see the audit report)
 
 
-def with_relay(csp, target, relay=''):
-    """Allow exactly one WSS endpoint, only on staging and only by explicit build setting."""
-    if target != 'staging' or not relay:
-        return csp
-    origin = (deploy_config.get('SITE_STAGING') if relay == 'self' else relay).removesuffix('/')
-    pattern = r'https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?'
-    if len(origin) > 261 or not re.fullmatch(pattern, origin):
-        raise ValueError('MP_RELAY_ORIGIN requires self or an exact lowercase HTTPS origin with no path or port')
-    endpoint = 'wss://' + origin[len('https://'):] + '/mp/v1'
-    connect = "connect-src 'self' data: blob:"
-    return csp.replace(connect, connect + ' ' + endpoint)
-
-
-def policy_config(target, mode, hsts_max_age, relay=''):
+def policy_config(target, mode, hsts_max_age):
     security = {
         'StrictTransportSecurity': {'Override': True, 'AccessControlMaxAgeSec': hsts_max_age,
                                     'IncludeSubdomains': False, 'Preload': False},
@@ -101,10 +87,10 @@ def policy_config(target, mode, hsts_max_age, relay=''):
         {'Header': 'Cross-Origin-Opener-Policy', 'Value': 'same-origin', 'Override': True},
     ]
     if mode == 'enforce':
-        security['ContentSecurityPolicy'] = {'Override': True, 'ContentSecurityPolicy': with_relay(CSP, target, relay)}
+        security['ContentSecurityPolicy'] = {'Override': True, 'ContentSecurityPolicy': CSP}
     else:
         custom.append({'Header': 'Content-Security-Policy-Report-Only',
-                       'Value': with_relay(CSP_REPORT_ONLY, target, relay), 'Override': True})
+                       'Value': CSP_REPORT_ONLY, 'Override': True})
     return {
         'Name': f'gokyuzu-sf-headers-{target}',
         'Comment': f'Gokyuzu SF {target}: security headers (CSP {mode}); managed by infra/security/headers_policy.py',
@@ -165,7 +151,7 @@ def main():
     if a.target == 'production' and a.apply and not a.owner_approved:
         sys.exit('production: add --owner-approved, and only after the owner approved this exact change')
 
-    cfg_policy = policy_config(a.target, a.mode, a.hsts_max_age, os.environ.get('MP_RELAY_ORIGIN', ''))
+    cfg_policy = policy_config(a.target, a.mode, a.hsts_max_age)
     s = session()
     cf = s.client('cloudfront')
     dist_id = deploy_config.get(f'CF_DIST_{a.target.upper()}')

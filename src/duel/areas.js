@@ -1,6 +1,4 @@
 // Use the same projected city locations as free flight, at a greater height.
-// Only the offline game and lobby import these map definitions. The relay's
-// shared game constants remain independent of browser and map modules.
 import { buildSpawns } from '../maps/tr.js';
 import { duelChoice } from './rules.js';
 

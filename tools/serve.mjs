@@ -2,8 +2,7 @@
 // Static dev server for the repo root with correct MIME types, byte ranges and no caching.
 // Handles many parallel requests (several agents screenshot at once).
 //
-//   node tools/serve.mjs [port] [--root <dir>] [--assets-from [<base URL>]] [--isolate] [--online]
-//   --online                   attach the same-origin private flight relay (npm ci --prefix infra/multiplayer)
+//   node tools/serve.mjs [port] [--root <dir>] [--assets-from [<base URL>]] [--isolate]
 //
 //   port                 default 5173
 //   --root <dir>         default: the repo; e.g. --root dist to test the publish build
@@ -14,7 +13,7 @@
 //                        flight, no prefetching or mirroring. Upstream URLs carry the file's ?v=<directory hash> from the
 //                        site's assets/versions.json (or the request's own ?v=), so a changed file is fetched again
 //                        once and the CDN answers from the same cached objects the players get.
-//   --loopback           serve only on this machine, including the local room server
+//   --loopback           serve only on this machine
 //   --isolate            cross-origin isolation (COOP same-origin + COEP require-corp, CORP same-origin on every file):
 //                        SharedArrayBuffer for the worker SimHost (?sim=worker, docs/arch/sim-split.md). Local only:
 //                        the published site sends none of these (the production changes are listed in that doc).
@@ -228,10 +227,6 @@ const server = http.createServer(async (req, res) => {
     res.end(String(e));
   }
 });
-if (argv.includes('--online')) {
-  const { attachRelay } = await import('../infra/multiplayer/server.mjs');
-  attachRelay(server);
-}
 const host = argv.includes('--loopback') ? '127.0.0.1' : undefined;
 server.listen(port, host, () => {
   console.log(`serving ${root} on http://${host || 'localhost'}:${port}/${ISOLATE['Cross-Origin-Opener-Policy'] ? ' (cross-origin isolated: COOP / COEP)' : ''}`);
