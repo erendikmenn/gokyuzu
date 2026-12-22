@@ -47,7 +47,7 @@ export function createRoutePicker(parent, { from, to }) {
       const leave = groups(origin, map), arrive = groups(target, map);
       for (const city of cities) {
         const short = city.longest < need ? ' · kısa pist' : '';
-        leave(city, new Option(city.name, city.id));
+        leave(city, new Option(narrow ? city.name : city.name+short, city.id));
         if (city.id === start.city) continue;
         const end = spawns.find(s => s.airport === city.airport) || city;
         const km = Math.round((map.distance?.(start, end) ?? Math.hypot(start.x-end.x, start.z-end.z))/1000);
