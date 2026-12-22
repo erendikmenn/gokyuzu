@@ -389,7 +389,9 @@ class Surface:
         base[i] = lin(hexc('#8d887b')) * (1 + .5 * self.mott[i] + .3 * self.fine[i])[:, None]
         i = np.flatnonzero(T.on('wheel_nose') & (T.cls == CODE['white']))
         a = np.arctan2(z[i] - (G.NOSE_CZ + G.NOSE_R - .008), s[i] - G.NOSE_S)
-        base[i[(np.abs(a - .6) < .09)]] = lin(hexc('#b81722'))
+        r = np.hypot(z[i] - (G.NOSE_CZ + G.NOSE_R - .008), s[i] - G.NOSE_S)
+        w = (np.clip((.011 - np.abs(a - .6) * r) / .005 + .5, 0, 1) * (np.abs(a - .6) < 1))[:, None]
+        base[i] = base[i] * (1 - w) + lin(hexc('#b81722')) * w
 
     def orm(self, T):
         """Occlusion, roughness, metal."""
