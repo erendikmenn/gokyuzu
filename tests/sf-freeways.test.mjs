@@ -37,3 +37,14 @@ test('the models hold every district, get simpler with distance, and leave the w
   }
   assert.ok(boxes < 4000 && open / boxes > 0.5, `${open} of ${boxes}`);
 });
+
+test('the main lanes have lamps at night, above the road and not too many', () => {
+  let n = 0;
+  for (const d of models) for (const l of d.lights) {
+    n++;
+    assert.equal(l.k, 'lamp');
+    const x = l.p[0] + d.origin.x, z = l.p[2] + d.origin.z;
+    assert.ok(decks.some((k) => k.n >= 3 && k.p.some((q) => Math.hypot(q[0] - x, q[1] - z) < k.w && l.p[1] - q[2] > 6 && l.p[1] - q[2] < 12)), `${d.id} ${l.p}`);
+  }
+  assert.ok(n > 400 && n < 900, `${n}`);
+});

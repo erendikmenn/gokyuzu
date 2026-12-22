@@ -1,4 +1,4 @@
-"""The Bay Area's elevated freeways: decks with parapets, lane lines, columns and moving traffic.
+"""The Bay Area's elevated freeways: decks with parapets, lane lines, columns, street lamps and moving traffic.
 
 Lines, widths and heights: freeways.json (tools/geo/freeways_osm.py; the heights are estimated there, not surveyed). One
 untextured, vertex-coloured model per district (one draw call). y = 0 is the sea.
@@ -16,7 +16,7 @@ from towers import Build, export_landmark  # noqa: E402
 D = json.load(open(os.path.join(HERE, 'freeways.json')))['decks']
 ROAD, CONC, UNDER, LINE = (0.145, 0.15, 0.158), (0.36, 0.355, 0.34), (0.2, 0.2, 0.19), (0.62, 0.62, 0.6)
 CELL, MOST = 1500, 520           # metres; deck points per model
-THICK, WALL = 1.7, 0.85
+THICK, WALL, LAMPS, GLOW = 1.7, 0.85, 75, 0.05
 
 
 def length(p):
@@ -50,17 +50,23 @@ def edges(p, w):
     return out
 
 
+def lamps(d):
+    return not d['link'] and d['n'] >= 3
+
+
 def district(lid, decks, o):
     def build(lod):
-        b = Build(lid, 'Otoyol', lod, {'paint': material(f'{lid}_paint', color=(1, 1, 1), rough=0.85)})
-        m, meta = b.mb['paint'], b.meta
+        b = Build(lid, 'Otoyol', lod, {'paint': material(f'{lid}_paint', color=(1, 1, 1), rough=0.85),
+                                           # the lanes under the lamps: the runtime scales "_lamp_emit" by night (0.02 by day)
+                                           'lit': material(f'{lid}_lamp_emit', color=(1, 1, 1), rough=0.85, emissive=(1.0, 0.66, 0.34), emissive_strength=GLOW)})
+        m, road, meta = b.mb['paint'], b.mb['lit'], b.meta
         for d in decks:
             p = thin(d['p'], (16, 40, 90)[lod], (0.05, 0.1, 0.16)[lod])
             E = edges(p, d['w'])
             at = lambda i, s, z: (p[i][0] - o[0] + E[i][0] * s, -(p[i][1] - o[1]) + E[i][1] * s, p[i][2] + z)
             for i in range(len(p) - 1):
                 j = i + 1
-                m.quad(at(i, -1, 0), at(j, -1, 0), at(j, 1, 0), at(i, 1, 0), col=ROAD)
+                road.quad(at(i, -1, 0), at(j, -1, 0), at(j, 1, 0), at(i, 1, 0), col=ROAD)
                 for s in (-1, 1):
                     q = (at(i, s, -THICK), at(j, s, -THICK), at(j, s, WALL), at(i, s, WALL))
                     m.quad(*(q if s < 0 else q[::-1]), col=CONC)
@@ -106,7 +112,16 @@ def district(lid, decks, o):
                     low = (a[2] + q[2] - a[3] - q[3]) / 2 < 4                  # near the ground: solid down to it
                     dz = 2.5 if low else 0
                     meta.obox((c[0], c[1], c[2] - dz), ((q[0] - a[0]) / L, -(q[1] - a[1]) / L), d['w'] / 2, L / 2, (WALL + THICK) / 2 + dz, 'Otoyol', grade=(q[2] - a[2]) / L)
-                if not d['link'] and d['n'] >= 3 and length(d['p']) > 140:
+                if lamps(d):                                                            # street lamps, one side then the other
+                    p, run, k = d['p'], 0, 0
+                    E = edges(p, d['w'])
+                    for i in range(1, len(p)):
+                        run += math.dist(p[i - 1][:2], p[i][:2])
+                        if run > LAMPS / 2 + k * LAMPS:
+                            t = 0.95 * (1 if k % 2 else -1)
+                            k = math.ceil((run - LAMPS / 2) / LAMPS)
+                            meta.light((p[i][0] - o[0] + E[i][0] * t, -(p[i][1] - o[1]) + E[i][1] * t, p[i][2] + 9), '#ffcf94', size=3.0, kind='lamp', intensity=0.75)
+                if lamps(d) and length(d['p']) > 140:
                     p = thin(d['p'], 40)
                     E = edges(p, d['w'])
                     for k in (0.32, -0.32):
