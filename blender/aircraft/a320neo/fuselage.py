@@ -252,21 +252,21 @@ def belly_fairing(col, mat):
 
 
 def apu_exhaust(col, mat_dark, mat_metal):
+    """Exhaust duct in the open end of the tail cone: metal lip from the skin edge inwards, duct, dark end."""
     s = LY.S_END
     top, bot, hw = LY.prof(s)
     zc = 0.5 * (top + bot)
     a = 0.5 * (top - bot)
-    prof = [(0.0, 1.0), (-0.25, 0.9), (-0.5, 0.8)]
     th = np.linspace(0, 2 * math.pi, 32, endpoint=False)
-    rings = []
-    for t, k in prof:
-        ss = s + t   # t negative -> forward (inside)
-        ring = np.stack([hw * k * np.sin(th) * 0.97, np.full_like(th, geo.S_CG - ss), zc + a * k * np.cos(th) * 0.97], 1)
-        rings.append(ring)
-    P = np.array(rings)
-    tube = geo.grid_mesh('apu_exhaust', P, closed=True, col=col, mat=mat_metal, cap1=True, auto_orient=False)
-    geo.flip_normals(tube)   # visible from inside the opening
-    return tube
+
+    def ring(t, k):          # t < 0: forward, inside the cone
+        return np.stack([hw * k * np.sin(th), np.full_like(th, geo.S_CG - (s + t)), zc + a * k * np.cos(th)], 1)
+    P = np.array([ring(t, k) for t, k in [(0.0, 1.0), (0.0, 0.90), (-0.25, 0.86), (-0.5, 0.78)]])
+    tube = geo.grid_mesh('apu_duct', P, closed=True, col=col, mat=mat_metal, sharp_rows=(1,), auto_orient=False)
+    end = geo.mesh_object('apu_end', P[-1], [tuple(range(len(th)))], col=col, smooth=False, mat=mat_dark)
+    if end.data.polygons[0].normal.y > 0:        # faces aft (-Y)
+        geo.flip_normals(end)
+    return geo.join([tube, end], 'apu_exhaust')
 
 
 def param_of_points(co):
