@@ -42,6 +42,8 @@ for (const id of list) {
   await page.waitForTimeout(2500);
   await setPose(page, 'tr-' + id);                       // (the ground is known better now: the camera stands at the right height)
   const r = await frozenShot(page, path.join(out, id + '.png'), { minMs: 3500, maxMs: +arg('--max', 25000), quietMs: 1500 });
+  const rings = await page.evaluate(() => { const n = window.__gkNightGround?.rings; return n && { busy: n.busy, at: n.rings.map(r => [r.at, r.slot]) }; });
+  if (rings) console.log('lights', JSON.stringify(rings));
   const label = await page.evaluate(async ([x, z]) => { const g = window.__game, m = (await import('/src/maps/index.js')).activeMap(); return m.regionName ? m.regionName(x, z, g.world.isWater?.(x, z)) : ''; }, [x, z]).catch(e => e.message);
   console.log(id.padEnd(11), name.padEnd(26), 'ground', r.cam.groundY, 'agl', r.cam.agl, r.settled ? 'settled' : 'still loading', r.ms + ' ms', '·', label);
 }

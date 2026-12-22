@@ -253,6 +253,7 @@ export async function createTerrain(ctx) {
     ? setupLocalGround(shared, localRoot) : null;
   // night ground light (docs/visual/gece.md "ground"): night pages, WebGL only; the map streams in after the start
   // (bits: 1 land, 2 water: ?nightfx=ground / water each on its own; the map loads for either)
+  let nightRings = null;
   terrainMaterialState.night = ctx.nightK > 0 && !renderer.isWebGPURenderer ? (NIGHTFX.ground ? 1 : 0) | (NIGHTFX.water ? 2 : 0) : 0;
   if (terrainMaterialState.night) {
     shared.uNightTex = { value: blackTexture() };
@@ -262,10 +263,11 @@ export async function createTerrain(ctx) {
     const mobile = (device === 'phone' || device === 'tablet') && ctx.packs?.terrain?.nightSmall;
     // The phone pack is already at the upload size. Decode it once without a
     // further reduction. A missing optional pair falls back to the main pair.
+    const io = { inflated: loadDeflated, ringBase: BASE };
     const lights = mobile
-      ? loadNightGround(ctx.assets + mobile, renderer, shared, null).then(t => t || loadNightGround(BASE, renderer, shared, device))
-      : loadNightGround(BASE, renderer, shared, device);
-    lights.catch((e) => { globalThis.__gkNightGround = { state: 'error', w: 0, h: 0, message: String(e && e.message || e) }; });
+      ? loadNightGround(ctx.assets + mobile, renderer, shared, null, io).then(t => t || loadNightGround(BASE, renderer, shared, device, io))
+      : loadNightGround(BASE, renderer, shared, device, io);
+    lights.then((t) => { nightRings = t?.userData.rings || null; }).catch((e) => { globalThis.__gkNightGround = { state: 'error', w: 0, h: 0, message: String(e && e.message || e) }; });
   }
   waterP.then((bmp) => {
     if (bmp && !disposed) {
@@ -956,6 +958,7 @@ export async function createTerrain(ctx) {
     update(dt, camera) {
       if (ground && ctx.playable !== false) ground(camera.position, localActive);
       if (depthInsets.length > 1) nearShore(camera.position.x, camera.position.z);
+      if (nightRings) nightRings.update(camera.position.x, camera.position.z);
       if (ctx.playable !== false) { if (!lateStarted) lateTextures(); pinTick(dt, camera); }   // after the first playable frame (world index.js)
       lastExternal = performance.now();
       step(camera, false, dt);
