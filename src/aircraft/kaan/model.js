@@ -15,7 +15,7 @@ export const model = {
 const { length, span, height } = spec;
 export function createRig(scene) {
   // Chase and wing cameras see the markings at a grazing angle. Set filtering
-  // before the first upload, leaving phone atlases and the colour-only LOD alone.
+  // before the first upload, leaving phone atlases and the 1K stand-in alone.
   scene?.traverse(({ material }) => {
     const map = material?.name === 'skin' && material.map;
     if (map?.image?.width >= 2048) {

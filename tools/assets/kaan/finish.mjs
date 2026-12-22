@@ -5,25 +5,16 @@ const tau = 2 * Math.PI;
 const gray = ['#69717a', '#878a8b', '#7c756d', '#626872', '#94918c', '#757878', '#766d68'];
 const inner = ['#323234', '#453f3b', '#393837', '#484542', '#373432'];
 
-function exhaust(a, lod, s) {
-  const part = lod ? a.root : a.nodes.get('airframe');
-  const mat = lod ? 'solid' : 'steel';
+function exhaust(a, s) {
+  const part = a.nodes.get('airframe'), mat = 'steel';
   const x = s * .98, y = .005;
   const point = (z, r, angle) => [x + r * Math.cos(angle), y + r * Math.sin(angle), z];
-  const count = lod ? 14 : 56;
   const band = (z0, z1, r0, r1, tint, reverse = false) => {
-    a.grid(part, mat, tint, count, 1, (u, v) => point(v ? z1 : z0, v ? r1 : r0, u * tau), { reverse, wrapU: true });
+    a.grid(part, mat, tint, 56, 1, (u, v) => point(v ? z1 : z0, v ? r1 : r0, u * tau), { reverse, wrapU: true });
   };
-  // Swept fairing, brushed lip, deep graphite core. LOD keeps the hollow silhouette.
+  // Swept fairing, brushed lip, deep graphite core.
   band(6.81, 7.58, .72, .845, '#738294');
   band(7.58, 7.745, .845, .809, '#5c646e');
-  if (lod) {
-    band(7.745, 8.46, .809, .648, '#65636a');
-    band(8.46, 8.46, .648, .602, '#aaa8a0');
-    band(8.46, 7.85, .602, .476, '#282a30');
-    band(7.85, 7.85, .476, .004, '#0a1018');
-    return;
-  }
   a.node('engine_' + (s < 0 ? 1 : 2), [x, y, 5.49]);
   a.node('nozzle_' + (s < 0 ? 1 : 2), [x, y, 8.46]);
   band(7.745, 7.875, .809, .797, '#a3998a');
@@ -94,8 +85,8 @@ function trim(a) {
   }
 }
 
-export function finish(a, lod) {
-  if (!lod) a.paint('steel', { rough: .38, metal: .61 });
-  for (const s of sides) exhaust(a, lod, s);
-  if (!lod) trim(a);
+export function finish(a) {
+  a.paint('steel', { rough: .38, metal: .61 });
+  for (const s of sides) exhaust(a, s);
+  trim(a);
 }
