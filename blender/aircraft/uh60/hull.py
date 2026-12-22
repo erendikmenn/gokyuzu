@@ -158,9 +158,10 @@ def hirss_path(side):
     return pts
 
 
-def hirss_ring(side, y, n=32, cut=None):
-    """Suppressor section at station y (rx, rz semi axes shrinking a little aft). cut: exit plane -> per-point y."""
-    t = (HIRSS_Y0 - y) / (HIRSS_Y0 - HIRSS_Y1)
+def hirss_ring(side, t, n=32):
+    """Suppressor section at fraction t of its length (0 = nacelle joint, 1 = exit; rx, rz semi axes shrinking a little
+    aft). The exit is oblique: the outboard side ends ~0.55 m further forward than the inboard side, the top a little aft.
+    Every section leans toward that plane by its own share, so each point runs straight to its place on the lip."""
     rx = 0.318 - 0.03 * t
     rz = 0.335 - 0.045 * t
     cx = side * (NAC_X + 0.30 * t * t)          # toes out: 9 ft 8 in overall width across the suppressors
@@ -170,26 +171,25 @@ def hirss_ring(side, y, n=32, cut=None):
     e = 2 / 2.6
     x = cx + rx * np.sign(ca) * np.abs(ca) ** e
     z = cz + rz * np.sign(sa) * np.abs(sa) ** e
-    yy = np.full_like(x, y)
-    if cut is not None:
-        # oblique exit: the outboard side ends ~0.55 m further forward than the inboard side, the top a little aft
-        o = side * ca                               # +1 outboard ... -1 inboard
-        yy = y + 0.28 * (1 + o) - 0.06 * sa
+    o = side * ca                               # +1 outboard ... -1 inboard
+    yy = HIRSS_Y0 + t * (HIRSS_Y1 - HIRSS_Y0 + 0.28 * (1 + o) - 0.06 * sa)
     return np.stack([x, yy, z], 1)
 
 
+def hirss_duct(side):
+    """Rings inside the exit: the lip rolled inward, then the duct wall a short way back in (inside the outer skin)."""
+    out = []
+    for t, k in ((0.98, 0.88), (0.68, 0.80)):
+        r = hirss_ring(side, t)
+        c = r.mean(0)
+        r[:, 0] = c[0] + (r[:, 0] - c[0]) * k
+        r[:, 2] = c[2] + (r[:, 2] - c[2]) * k
+        out.append(r)
+    return out
+
+
 def build_hirss(side, mat):
-    ys = list(np.linspace(HIRSS_Y0, HIRSS_Y1 + 0.25, 10))
-    rings = [hirss_ring(side, y) for y in ys]
-    rings.append(hirss_ring(side, HIRSS_Y1, cut=True))
-    # rolled exit lip turning inward, then the dark inner duct wall a short way back in
-    lip = hirss_ring(side, HIRSS_Y1, cut=True)
-    c = lip.mean(0)
-    inner = c + (lip - c) * 0.88
-    inner[:, 1] += 0.03
-    deep = c + (lip - c) * 0.80
-    deep[:, 1] += 0.35
-    rings += [inner, deep]
+    rings = [hirss_ring(side, t) for t in np.linspace(0, 1, 11)] + hirss_duct(side)
     verts, faces = loft_rings(rings, cap_start=None, cap_end='fan')
     if side < 0:
         faces = [f[::-1] for f in faces]

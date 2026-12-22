@@ -735,9 +735,9 @@ def nozzle_fixed():
     parts = {}
     parts['collar'] = revolve([(13.84, NOZ_R0 - 0.004), (13.87, NOZ_R0 + 0.006), (13.915, NOZ_R0 + 0.006),
                                (13.93, NOZ_R0 - 0.01)], 48, name='noz_collar')
-    # inner liner (visible through the exit): faces inward
-    liner = [(13.93, 0.52), (13.80, 0.445), (13.40, 0.445), (13.00, 0.44)]
-    parts['liner'] = revolve(liner, 48, name='noz_liner', flip=True, uv_v=[0, 0.1, 0.6, 1.0])
+    # inner liner (visible through the exit): faces inward; from the collar's end to the turbine face, without a gap
+    liner = [(13.93, NOZ_R0 - 0.01), (13.93, 0.52), (13.80, 0.445), (13.40, 0.445), (12.95, 0.44)]
+    parts['liner'] = revolve(liner, 48, name='noz_liner', flip=True, uv_v=[0, 0, 0.1, 0.6, 1.0])
     # flame holder rings + turbine exhaust cone
     cone = [(12.95, 0.44), (12.96, 0.30), (13.05, 0.22), (13.25, 0.10), (13.40, 0.0)]
     parts['cone'] = revolve(cone, 32, name='noz_cone')

@@ -16,6 +16,7 @@ from mathutils import Vector
 import geom as G
 import exterior_detail as detail
 import bpyutil as U
+import pilot as PL
 
 # pilot eye (s, z): 0.24 m ahead of the seat back, low enough that the game's fighter cockpit camera (74° vertical FOV,
 # head pitched 2° down: src/ui/camera.js) frames the whole main panel down to the gear handle (panel bottom ~37.5° down)
@@ -431,30 +432,7 @@ def build_interior_lite(M):
     md.add(G.cylinder((5.30, 0, 1.45), (5.32, 0, 1.80), 0.018, n=8).set_mat(1))
     lite = U.mesh_object(md, 'interior_lite_mesh', [M['interior'], M['seat']], auto_angle=30)
     U.parent_keep(lite, root)
-    # pilot: torso, helmet, arms (simple)
-    pl = G.MD()
-    shoulders = []
-    angle = np.linspace(0, math.tau, 16, endpoint=False)
-    for z, station, depth, width in ((1.71,5.72,.13,.17),(1.91,5.70,.15,.18),
-                                      (2.11,5.72,.14,.22),(2.19,5.72,.12,.16),(2.22,5.71,.09,.10)):
-        shoulders.append(np.column_stack((station+depth*np.cos(angle), width*np.sin(angle), np.full(16,z))))
-    pl.add(G.grid(shoulders,wrap=True,cap0=True,cap1=True),0)
-    for side in (-1,1):
-        strap = [(5.82,side*.106,2.18),(5.74,side*.115,2.208),(5.64,side*.109,2.174),
-                 (5.598,side*.105,2.10),(5.566,side*.09,1.94)]
-        pl.add(G.grid([[np.asarray(pt)-[0,.016,0],np.asarray(pt)+[0,.016,0]] for pt in strap]),2)
-    pl.add(G.box((5.45, 0, 1.73), (0.55, 0.32, 0.16)).set_mat(0))
-    for sd in (1, -1):
-        pl.add(G.cylinder((5.68, sd * 0.22, 2.12), (5.40, sd * 0.18, 1.86), 0.05, n=8).set_mat(0))
-        pl.add(G.cylinder((5.18, sd * 0.12, 1.75), (5.00, sd * 0.12, 1.45), 0.06, n=8).set_mat(0))
-    pl.add(G.revolve([(0.0, 0.0), (0.03, 0.08), (0.10, 0.13), (0.20, 0.145), (0.28, 0.12), (0.32, 0.0)],
-                     (5.67, 0, 2.22), axis=(0, 0, 1), n=16).set_mat(1))
-    # Wraparound visor on the forward hemisphere, visible through the closed glazing.
-    visor = []
-    for z,radius,opening in ((2.365,.139,.90),(2.393,.147,1.20),(2.430,.149,1.24),(2.463,.143,1.05)):
-        arc = np.linspace(-opening,opening,19)
-        visor.append(np.column_stack((5.67-radius*np.cos(arc),radius*np.sin(arc),np.full(19,z))))
-    pl.add(G.grid(visor,flip=True),2)
-    pilot = U.mesh_object(pl, 'pilot', [M['pilot_suit'], M['pilot_helmet'], M['pilot_trim']], auto_angle=40)
+    figure = PL.build()
+    pilot = U.mesh_object(figure, 'pilot', [M['pilot_suit'], M['pilot_helmet'], M['pilot_trim']], auto_angle=60)
     U.parent_keep(pilot, root)
     return root

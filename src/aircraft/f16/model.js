@@ -451,7 +451,7 @@ export function createRig(gltfScene) {
     // canopy
     if (S.canopy) setRot(S.canopy, clamp(v.canopy ?? 0, 0, 1) * (S.canopy.data.open_angle ?? 0.66));
 
-    // --- landing gear sequence: doors open (0..0.2) -> legs swing (0.15..0.85) -> doors close (0.8..1)
+    // --- landing gear sequence: doors open (0..0.2) -> legs swing (0.15..0.85); the doors stay open while the gear is down
     const g = clamp(v.gear ?? 1, 0, 1);
     const retract = 1 - smooth(0.15, 0.85, g);
     for (const a of legs) setRot(a, (a.data.retract_angle ?? 0) * retract);
@@ -469,7 +469,7 @@ export function createRig(gltfScene) {
       a.node.position.copy(a.restPos);
       a.node.position.addScaledVector(tmpV.set(1, 0, 0).applyQuaternion(a.rest), (0.35 - c) * travel * (1 - retract));
     }
-    const doorOpen = smooth(0.0, 0.2, g) - smooth(0.8, 1.0, g) + (g <= 0 ? 0 : 0);
+    const doorOpen = smooth(0.0, 0.2, g);
     for (const a of doors) {
       if (!a) continue;
       const seq = a.data.sequence || 'cycle';

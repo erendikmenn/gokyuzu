@@ -189,6 +189,7 @@ export function createRig(gltfScene) {
   const swash = find('swashplate');
   const stab = find('ctl_stabilator');
   const interiorLite = find('interior_lite');
+  const crew = find('pilot');      // the two seated figures
   let interior = find('interior'); // legacy single-GLB build; the detailed one arrives with attachCockpit
   let cockpitReady = !!interior;
   const blades = [1, 2, 3, 4].map((i) => find(`blade_${i}`)).filter(Boolean);
@@ -256,14 +257,15 @@ export function createRig(gltfScene) {
 
   // ---- interior fill: the cabin/cockpit sit inside a closed shell, so image-based light and the sun barely reach them.
   // Interior materials get an emissive term equal to their own albedo, scaled by a day factor from the scene's sun.
-  // Baked-lighting atlases (int_atlas_*) already carry their ambient occlusion, so they take a lower fill.
+  // Baked-lighting atlases (int_atlas_*) already carry their ambient occlusion, so they take a lower fill; the crew sit
+  // behind the glass, where the sky and the sun do reach them: lower still.
   const interiorMats = new Map();
   function addInteriorMats(root) {
     root.traverse((o) => {
       if (!o.isMesh) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
         if (!m || interiorMats.has(m) || !/^int_/.test(m.name) || /lamp|glow/.test(m.name) || !m.emissive) continue;
-        interiorMats.set(m, /^int_atlas/.test(m.name) ? 0.62 : 0.95);
+        interiorMats.set(m, m.name === 'int_atlas_pilot' ? 0.25 : /^int_atlas/.test(m.name) ? 0.62 : 0.95);
         m.emissive.copy(m.color);
         if (m.map) m.emissiveMap = m.map;
         m.emissiveIntensity = 0;
@@ -445,9 +447,10 @@ export function createRig(gltfScene) {
   }
 
   // exterior view: the light stand-in (interior_lite) furnishes the cabin seen through the windows and open doors;
-  // cockpit view: the detailed interior (when attached) replaces it
+  // cockpit view: the detailed interior (when attached) replaces it; the crew figures would enclose the camera
   function applyView() {
     const cp = view === 'cockpit';
+    if (crew) crew.visible = !cp;
     const detailed = interior && interior !== interiorLite;
     if (detailed) interior.visible = cp || !interiorLite;
     if (interiorLite) interiorLite.visible = !(cp && detailed);
@@ -480,6 +483,7 @@ export function createRig(gltfScene) {
   if (typeof location === 'undefined' || new URLSearchParams(location.search).get('acshadow') !== '0') shadowProxies = () => {
     const moving = new Set([rotorMain, rotorTail, blurMain, blurTail, swash, stab, ...blades, ...tailBlades, ...wheels,
       ...doors.map((d) => d.o)].filter(Boolean));
+    if (crew) crew.traverse((o) => { o.castShadow = false; });   // seated inside the closed hull: no shadow of its own to draw
     const toggles = new Set([interior, interiorLite].filter(Boolean));   // (interior: a legacy single-GLB one; the attached cockpit is outside gltfScene)
     const made = rigidShadowProxies(gltfScene, { moving, toggles });
     if (made.length) shadowProxies = null;

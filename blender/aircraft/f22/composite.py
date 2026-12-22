@@ -217,8 +217,10 @@ def shade_texels(P, N, C, A, views):
     radome = s < 2.32 + 0.06 * np.abs(np.sin(ax * 18 + z * 18))
 
     # ---------------- colours (linear)
-    c_base = srgb_to_lin(np.array([86, 90, 96]) / 255.0)
-    c_alt = srgb_to_lin(np.array([56, 60, 66]) / 255.0)
+    # two-tone grey as in the daylight photos of ref/SOURCES.json (q34_ground_eglin, q34_low_220606, top_refuel_140807):
+    # a mid grey close to the F-35's, darker patches, lighter edges
+    c_base = srgb_to_lin(np.array([120, 125, 132]) / 255.0)
+    c_alt = srgb_to_lin(np.array([89, 94, 101]) / 255.0)
     camo = fbm(P * np.array([0.35, 0.28, 0.35]) + 3.1, 3)
     camo = smoothstep(0.44, 0.57, camo)
     base = c_base[None, :] * (1 - 0.82 * camo[:, None]) + c_alt[None, :] * 0.82 * camo[:, None]
@@ -227,15 +229,15 @@ def shade_texels(P, N, C, A, views):
     base *= (1 + 0.24 * tnorm * in_panel)[:, None]
     # deliberate coating zones: lighter RAM edges / darker fin centres
     sh = (shade - 128) / 127.0
-    lighter = srgb_to_lin(np.array([142, 146, 150]) / 255.0)
-    darker = srgb_to_lin(np.array([61, 66, 72]) / 255.0)
+    lighter = srgb_to_lin(np.array([152, 156, 160]) / 255.0)
+    darker = srgb_to_lin(np.array([80, 85, 92]) / 255.0)
     base = np.where(sh[:, None] > 0, base * (1 - sh[:, None] * 1.4).clip(0, 1) + lighter[None, :] * (sh[:, None] * 1.4).clip(0, 1),
                     base * (1 + sh[:, None] * 1.6).clip(0, 1) + darker[None, :] * (-sh[:, None] * 1.6).clip(0, 1))
-    ramc = srgb_to_lin(np.array([138, 142, 146]) / 255.0)
+    ramc = srgb_to_lin(np.array([148, 152, 156]) / 255.0)
     rr = ram * 0.94
     base = base * (1 - rr[:, None]) + ramc[None, :] * rr[:, None]
     base = np.where(radome[:, None], base * 0.96, base)
-    tape_col = srgb_to_lin(np.array([140, 144, 148]) / 255.0)
+    tape_col = srgb_to_lin(np.array([150, 154, 158]) / 255.0)
     # The forward seam tape follows the local camouflage. Limit its peak sRGB contrast
     # to 13%, including where the tape and the thin surround of the canopy coincide.
     fore = 1 - smoothstep(O.S_CAN1, O.S_CAN1 + 0.20, s)
@@ -254,7 +256,7 @@ def shade_texels(P, N, C, A, views):
     lower = smoothstep(-0.2, -0.9, nz)
     base *= (1 - 0.06 * lower * fbm(P * 2.5, 3))[:, None]
     heat = smoothstep(14.9, 15.6, s) * (ax < 1.3)
-    heat_col = srgb_to_lin(np.array([58, 59, 62]) / 255.0)
+    heat_col = srgb_to_lin(np.array([74, 76, 80]) / 255.0)
     hmix = (0.4 * heat * (0.7 + 0.3 * fbm(P * 3.0, 3)))[:, None]
     base = base * (1 - hmix) + heat_col[None, :] * hmix
     mcol = srgb_to_lin(mark[:, :3])
@@ -337,10 +339,6 @@ def main(cache, src, out):
         C = cls[y * cls.shape[0] // H, x * cls.shape[1] // W, 0].astype(np.float32)
         rgb, data, relief = shade_texels(P, N, C, ao_plane[y, x], views)
         cycles_color[y, x] = np.rint(255 * rgb).astype(np.uint8)
-        # The game's ACES / PMREM daylight needs less reflected light from the paint.
-        # Apply the measured linear gain only to painted skin, preserving bare metal and bays.
-        paint = C < 0.2
-        rgb[paint] = lin_to_srgb(srgb_to_lin(rgb[paint]) * 0.60)
         color[y, x] = np.rint(255 * rgb).astype(np.uint8)
         orm[y, x] = np.rint(255 * data).astype(np.uint8)
         height[y, x] = relief

@@ -213,11 +213,9 @@ def build_details(M, root):
         objs_metal.append(new_mesh_obj('_inh', v, f, M['metal_dark'], smooth=True))
     # ---- HIRSS exits: sooty inner duct (the dark disc deep inside the oblique exit) + exhaust mixer vanes
     for s in (-1, 1):
-        ring = hull.hirss_ring(s, hull.HIRSS_Y1, cut=True)
-        c = ring.mean(0)
-        deep = c + (ring - c) * 0.80
-        deep[:, 1] += 0.35
-        v = [tuple(p) for p in deep] + [tuple(deep.mean(0) + np.array([0, 0.05, 0]))]
+        deep = hull.hirss_duct(s)[-1]
+        deep[:, 1] -= 0.004                    # just in front of the hull's own duct end, which would hide it
+        v = [tuple(p) for p in deep] + [tuple(deep.mean(0))]
         n = len(deep)
         f = [(k, (k + 1) % n, n) for k in range(n)]
         if s > 0:

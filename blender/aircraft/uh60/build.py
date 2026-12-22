@@ -27,6 +27,7 @@ import rotor
 import details
 import interior
 import lite
+import aircrew
 import ibake
 import bake
 import subprocess
@@ -136,6 +137,7 @@ def build_all(M):
     interior.build_interior(M, inter)
     il = lib.empty('interior_lite', (0, 0, 0), parent=root)
     lite.build_lite(M, il)
+    aircrew.build_figure(root)
     return root, P
 
 
@@ -167,6 +169,7 @@ def texture_hull(M, size=4096):
     # inner skin: cockpit paint / cabin quilting with tiling UVs (after the atlas unwrap)
     for o in bake.hull_objects('int_wall'):
         interior.assign_wall_materials(o, M)
+        drop_faces(o, ('int_wall',))         # what is left lines the tail boom, behind the cabin's aft bulkhead: never seen
     r = subprocess.run([VENV_PY, os.path.join(HERE, 'intex.py'), TEX], capture_output=True, text=True)
     print(r.stdout[-2000:], r.stderr[-2000:], flush=True)
     mats.texture_interior(M, TEX)
@@ -179,6 +182,31 @@ def descendants(ob):
         out.append(c)
         out += descendants(c)
     return out
+
+
+def drop_faces(o, prefixes):
+    """Delete the faces whose material name starts with one of the prefixes."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    slots = [s.material.name if s.material else '' for s in o.material_slots]
+    dead = [f for f in bm.faces if slots[f.material_index].startswith(prefixes)]
+    bmesh.ops.delete(bm, geom=dead, context='FACES')
+    bm.to_mesh(o.data)
+    bm.free()
+
+
+def bake_crew(crew, hide):
+    """One seated figure -> node 'pilot' with a 256 px colour atlas (no roughness map), then its copy in the left seat."""
+    ob = ibake.run({'pilot': crew}, os.path.join(CACHE, 'ibake'), TEX, VENV_PY, os.path.join(HERE, 'ibake_compose.py'),
+                   {'pilot': 256}, hide=hide, light_samples=int(arg('--ilight', 192)))[0]
+    m = ob.data.materials[0]
+    b = m.node_tree.nodes['Principled BSDF']
+    for key, value in (('Roughness', 0.6), ('Metallic', 0.0)):
+        for l in list(b.inputs[key].links):
+            m.node_tree.links.remove(l)
+        b.inputs[key].default_value = value
+    aircrew.add_copilot(ob)
 
 
 def bake_interior(M, size_scale=1.0):
@@ -196,6 +224,7 @@ def bake_interior(M, size_scale=1.0):
     # light enters through the window openings: glass, blur discs and the lite stand-in are hidden while baking
     hide = [o for o in bpy.data.objects if o.name.startswith(('glass_', 'rotor_main_blur', 'rotor_tail_blur', 'lens_'))]
     hide += [o for o in descendants(bpy.data.objects['interior_lite'])]
+    crew = [o for o in root.children if o.name.startswith('pilot_')]
     # cabin doors open for the bake (the cabin is mostly seen with the doors open)
     moved = []
     for n, sgn in (('door_cabin_L', -1), ('door_cabin_R', 1)):
@@ -205,7 +234,8 @@ def bake_interior(M, size_scale=1.0):
             o.location = (o.location.x + sgn * 0.045, o.location.y - 1.74, o.location.z)
     bpy.context.view_layer.update()
     atlas_objs = ibake.run(groups, os.path.join(CACHE, 'ibake'), TEX, VENV_PY, os.path.join(HERE, 'ibake_compose.py'), sizes,
-                           hide=hide, light_samples=int(arg('--ilight', 192)))
+                           hide=hide + crew, light_samples=int(arg('--ilight', 192)))
+    bake_crew(crew, hide)
     # lite stand-in: one mesh, one small atlas projected from the detailed interior's final colours
     il = bpy.data.objects['interior_lite']
     lite_objs = [o for o in descendants(il) if o.type == 'MESH']
@@ -252,7 +282,7 @@ def build_lod(M, target=36000):
     inter = bpy.data.objects['interior']
     il = bpy.data.objects['interior_lite']
     kill = [o for o in bpy.data.objects if o in descendants(inter) or o in descendants(il)
-            or o.name.startswith(('glass_door_cabin', 'lens_')) or o.name in ('details_metal', 'swashplate', 'searchlight')]
+            or o.name.startswith(('glass_door_cabin', 'lens_', 'pilot')) or o.name in ('details_metal', 'swashplate', 'searchlight')]
     for o in kill:
         bpy.data.objects.remove(o, do_unlink=True)
     # glass -> opaque dark tinted (no interior behind it)
@@ -284,15 +314,7 @@ def build_lod(M, target=36000):
                             img2.colorspace_settings.name = 'Non-Color'
     # the interior wall faces are invisible behind the opaque glass: drop the inner skin (keep outer + rims)
     for name in ('fuselage', 'door_cabin_L', 'door_cabin_R', 'door_pilot', 'door_copilot'):
-        o = bpy.data.objects[name]
-        import bmesh
-        bm = bmesh.new()
-        bm.from_mesh(o.data)
-        slots = [s.material.name if s.material else '' for s in o.material_slots]
-        dead = [f for f in bm.faces if slots[f.material_index].startswith('int_')]
-        bmesh.ops.delete(bm, geom=dead, context='FACES')
-        bm.to_mesh(o.data)
-        bm.free()
+        drop_faces(bpy.data.objects[name], ('int_',))
     ratios = {'details_black': 1.0, 'fuselage': 0.28, 'doghouse': 0.25, 'blade_': 0.22, 'rotor_main': 0.30, 'ctl_stabilator': 0.3,
               'nacelle_': 0.3, 'pylon': 0.35, 'door_': 0.35, 'wheel_': 0.3, 'details_': 0.5, 'tail_blade': 0.4,
               'gear_': 0.5, 'shaft_cover': 0.35, 'hirss': 0.5, 'rotor_tail': 0.5}

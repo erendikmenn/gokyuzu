@@ -113,7 +113,9 @@ def build(preview=False):
     for f in tub.faces:
         f.material_index = F.M_DARK
     G.join_bm(bm, tub)
-    G.join_bm(bm, F.build_ducts(st))
+    ducts = F.build_ducts(st)
+    F.cut_skin_in_ducts(bm, ducts)
+    G.join_bm(bm, ducts)
     G.join_bm(bm, X.build_skin_details())
     gmats = [M['gear'], M['tire'], M['hub'], M['skin'], M['chrome'], M['lens'], M['bay']]
     gobjs = GR.build_gear(gmats)
@@ -135,7 +137,7 @@ def build(preview=False):
         for up in (True, False):
             fb = A.build_flap(sgn, up)
             name = f'nozzle_flap_{"upper" if up else "lower"}_{idx}'
-            zh = (A.Z_HINGE_U + 0.05) if up else (A.Z_HINGE_L - 0.06)
+            zh = A.FLAP_PIVOT_U if up else A.FLAP_PIVOT_L
             sh = A.S_HINGE_U if up else A.S_HINGE_L
             from geom import Y
             objs[name] = G.pivot_object(name, fb, (sgn * A.NOZ_XC, Y(sh), zh), (1, 0, 0), (0, 0, 1),
