@@ -335,7 +335,9 @@ class Surface:
         base[i] = c
         # tyres: dusty flanks; wheel wells: hydraulic stains; striped handles
         i = np.flatnonzero(T.cls == CODE['well'])
-        w = s01(.52, .72, self.run[i])[:, None] * .45
+        door = T.on('gear_door')[i]                              # open to the daylight and wiped: paler, hardly stained (77-0286, 77-0296)
+        base[i[door]] = lin(hexc('#cbc7bc')) * (1 + .22 * self.mott[i[door]] + .15 * self.fine[i[door]])[:, None]
+        w = (s01(.52, .72, self.run[i]) * np.where(door, .10, .45))[:, None]
         base[i] = base[i] * (1 - w) + lin(hexc('#5d5238')) * w
         i = np.flatnonzero(T.cls == CODE['stripes'])
         q = ((s[i] * 1.0 + T.y[i] * 1.0 + z[i]) / .028) % 1 > .5
