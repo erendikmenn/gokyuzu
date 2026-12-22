@@ -207,7 +207,7 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
     if (t.way.stage === 'back' && !t.full) t.way.restart();
   }
   function handBack() {
-    if (trip.assisted) trip.touched = true;
+    if (trip.assisted) { trip.touched = true; filming = false; }      // (whoever flies sees his instruments)
     if (trip.assisted || trip.place.on) letGo();
     trip.assisted = false; trip.place.release();
   }
@@ -330,11 +330,18 @@ export function createRefuel({ state, scene, loader, hud, camera, input, navMap,
 
   // ------------------------------------------------------------------------------------------------ the film
   const company = () => trip?.unit || fleet.find((u) => u.near < 5000) || null;
-  function film() { if (filming || (!blocked() && company() && !flight.crashed)) filming = !filming; }
+  /** On a touch screen the film hides stick and lever: there it runs only while nobody needs them. */
+  const needed = () => !trip?.assisted && !flight.autopilot?.on && document.documentElement.classList.contains('gk-touch') === true;
+  function film() {
+    if (filming) { filming = false; return; }
+    if (blocked() || !company() || flight.crashed) return;
+    if (needed()) return say('Sinematik için uçağı otomatiğe ver', 2600);
+    filming = true;
+  }
   const shot = { stage: '', dt: 0, camera, frame: null, rig: null, boom: null, tip: at, port: away, port0: port, view: null, near: false, sun: null, ground: (x, z) => state.world.getGroundHeight(x, z) };
   function filmFrame(dt) {
     const u = filming ? company() : null;
-    if (filming && (!u || flight.crashed)) filming = false;
+    if (filming && (!u || flight.crashed || needed())) filming = false;
     const on = filming && !blocked();
     cinema.show(on);
     if (fleet.length) for (const x of fleet) x.rig.setOperatorView(false);

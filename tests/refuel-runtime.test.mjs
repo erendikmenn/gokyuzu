@@ -128,6 +128,18 @@ for (const [id, worker] of [['f16', false], ['f16', true], ['kaan', true]]) { //
   while (r.trip.unit.boom.stage !== 'contact' || n++ < 360) { g.frame(); assert.ok(camera.fov <= before && before - camera.fov < 0.3, `${before} to ${camera.fov}`); before = camera.fov; }
   assert.equal(camera.fov, 51); r.toggleFilm(); g.frame(); assert.ok(!r.filming);
 }
+{ // ---- the film is over when the player has to fly: at the end, at a touch of the stick; on a touch screen it does not start then
+  const g = await game('f16', { fuel: 0.97 }), { r, m, input } = g; await g.call();
+  r.toggleFilm(); g.frame(); assert.ok(r.filming);
+  input.state.roll = 0.6; g.frame(); assert.ok(!r.trip.assisted && !r.filming, 'stick'); input.state.roll = 0;
+  document.documentElement.classList.contains = () => true;
+  r.toggleFilm(); g.frame(); assert.ok(!r.filming && /otomati/.test(g.said.at(-1)), g.said.at(-1));
+  r.swap(); r.toggleFilm(); g.frame(); assert.ok(r.filming, 'with the virtual pilot');
+  for (let i = 0; i < 60 * 300 && r.trip; i++) g.frame();
+  assert.ok(!r.trip && !r.filming && !m.crashed, 'the end'); r.toggleFilm(); g.frame(); assert.ok(!r.filming);
+  document.documentElement.classList.contains = () => false;
+  r.toggleFilm(); g.frame(); assert.ok(r.filming, 'with a keyboard he may watch it fly home'); r.toggleFilm();
+}
 { // ---- no receptacle, no refuelling
   const g = await game('nf5'); g.r.toggle(); await new Promise((ok) => setTimeout(ok, 20));
   assert.ok(!g.r.active && /yuva/i.test(g.said.at(-1)), g.said.at(-1)); console.log(g.said.at(-1));
