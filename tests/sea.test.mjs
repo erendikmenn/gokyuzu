@@ -14,6 +14,15 @@ for (let z = 0; z < 300000; z += 1500) {
   const a = seaColours('tr', z), b = seaColours('tr', z + 1500);
   for (const k of ['deep', 'ocean', 'shallow']) a[k].forEach((v, i) => assert.ok(Math.abs(v - b[k][i]) < 0.0016, 'no visible step from sea to sea'));
 }
+// the whole country (km east, km south of Galata): each sea its colour, Lake Van its own, no step on the way anywhere
+const at = (x, z) => seaColours('tr', z * 1000, x * 1000);
+for (const [x, z] of [[-66, 42], [100, -83], [458, -100], [906, -90], [1037, -152]]) assert.deepEqual(at(x, z), seaColours('ist'), `Marmara and Black Sea ${x}, ${z}`);
+for (const [x, z] of [[-261, 232], [164, 480], [501, 473], [485, 621], [405, 591]]) assert.deepEqual(at(x, z), at(-155, 291), `Aegean and Mediterranean ${x}, ${z}`);
+for (const k of ['deep', 'shallow']) assert.ok(at(1206, 149)[k][1] > 1.1 * Math.max(at(-155, 291)[k][1], at(0, 0)[k][1]), 'Lake Van is brighter than either');
+for (let x = -300; x < 1445; x += 6) for (let z = -205; z < 730; z += 6) for (const b of [at(x + 1.5, z), at(x, z + 1.5)]) {
+  const a = at(x, z);
+  for (const k of ['deep', 'ocean', 'shallow']) for (let i = 0; i < 3; i++) assert.ok(Math.abs(a[k][i] - b[k][i]) < 0.0026, `step at ${x}, ${z}`);
+}
 
 const tex = new THREE.Texture(), tile = () => ({ uImg: { value: tex }, uImgXform: { value: new THREE.Vector4() }, uTile: { value: new THREE.Vector4(4, 1, 0, 0) }, uMorph: { value: 0 } });
 const shared = createTerrainShared({ depthTex: tex, waveTex: tex, detailTex: tex, rootMinX: 0, rootMinZ: 0, rootSize: 1 });

@@ -248,15 +248,15 @@ export async function createTerrain(ctx) {
   terrainMaterialState.sea = sea;
   const sunXZ = aerialParams.sunDir ? new THREE.Vector2(aerialParams.sunDir.x, aerialParams.sunDir.z).normalize() : null, handheld = ctx.quality?.deviceClass === 'phone';
   terrainMaterialState.ground = ctx.daylight && LOOKFX.ground && sunXZ && !handheld ? [sunXZ.x, sunXZ.y] : null;
-  terrainMaterialState.snow = ctx.daylight && LOOKFX.snow && ctx.map?.id === 'tr' && !handheld ? 2130 : 0;
-  let seaZ = NaN;
-  const colourSea = (z) => {
-    if (!sea || Math.abs(z - seaZ) < 1500) return;
-    seaZ = z;
-    const c = seaColours(ctx.map?.id || 'sf', z);
+  terrainMaterialState.snow = ctx.daylight && LOOKFX.snow && ctx.map?.id === 'tr' && !handheld ? SNOW_LINE : 0;
+  let seaZ = NaN, seaX = 0;
+  const colourSea = (z, x) => {
+    if (!sea || Math.abs(z - seaZ) < 1000 && Math.abs(x - seaX) < 1000) return;
+    seaZ = z; seaX = x;
+    const c = seaColours(ctx.map?.id || 'sf', z, x);
     shared.uWaterDeep.value.setRGB(...c.deep); shared.uWaterOcean.value.setRGB(...c.ocean); shared.uWaterShallow.value.setRGB(...c.shallow);
   };
-  colourSea(0);
+  colourSea(0, 0);
   // ?mapexp= comparison prototype (İstanbul only, off by default): overlay uniforms before any tile material compiles
   terrainMaterialState.exp = mapExpOn(ctx.map) ? MAPEXP : 0;
   if (terrainMaterialState.exp) setupTerrainExp(shared, BASE);
@@ -981,7 +981,7 @@ export async function createTerrain(ctx) {
       if (ground && ctx.playable !== false) ground(camera.position, localActive);
       if (ctx.playable !== false) { if (!lateStarted) lateTextures(); pinTick(dt, camera); }   // after the first playable frame (world index.js)
       lastExternal = performance.now();
-      colourSea(camera.position.z);
+      colourSea(camera.position.z, camera.position.x);
       step(camera, false, dt);
     },
     /** Live quality change (CONTRACTS-SF.md §8): terrainError, imageryMaxLevel, water, anisotropy. */

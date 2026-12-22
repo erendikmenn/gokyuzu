@@ -4,6 +4,7 @@
 
 const MARMARA = { deep: [0.005, 0.034, 0.064], ocean: [0.004, 0.026, 0.052], shallow: [0.014, 0.062, 0.078] };
 const AEGEAN = { deep: [0.003, 0.034, 0.072], ocean: [0.003, 0.027, 0.062], shallow: [0.012, 0.130, 0.122] };
+const VAN = { deep: [0.004, 0.050, 0.088], ocean: [0.004, 0.044, 0.080], shallow: [0.030, 0.150, 0.150] };   // (soda water: clear blue, milky turquoise over the shoals)
 const BAY = { deep: [0.012, 0.040, 0.052], ocean: [0.004, 0.026, 0.048], shallow: [0.046, 0.078, 0.066] };
 
 /**
@@ -15,11 +16,14 @@ export const glintGLSL = (dist) => `1.0 / (1.0 + pow(${dist} / ${GLINT_FAR.toFix
 /** Shared by every water program of the day look: roughness of far water, gain of the mirrored sky (grade: dayGrade() or null). */
 export const seaLook = (grade) => ({ rough: 0.38, sky: grade ? grade.low.map((v, k) => 0.7 * v + 0.3 * grade.high[k]) : [1, 1, 1] });
 
-/** Water colours (linear albedo) of a map for a camera at world z (m, south positive; Türkiye: 0 = 41 degrees north). */
-export function seaColours(mapId, z = 0) {
+/** Water colours (linear albedo) of a map for a camera at world z, x (m, south and east positive; Türkiye: 0, 0 = Galata). */
+export function seaColours(mapId, z = 0, x = 0) {
   if (mapId === 'sf') return BAY;
   if (mapId !== 'tr') return MARMARA;
-  const x = Math.min(1, Math.max(0, (z - 90000) / 110000)), k = x * x * (3 - 2 * x);   // Marmara and Black Sea -> Aegean, 40.2 to 39.2 degrees north
-  const mix = (key) => MARMARA[key].map((v, i) => v + (AEGEAN[key][i] - v) * k);
+  const ramp = (v) => { const t = Math.min(1, Math.max(0, v)); return t * t * (3 - 2 * t); };
+  // Marmara and the whole Black Sea coast (the grid bends north in the east) -> Aegean, Mediterranean and the reservoirs of the
+  // south-east; Lake Van and Lake Erçek have a colour of their own
+  const south = ramp((z - 90000) / 110000), van = 1 - ramp((Math.hypot(x - 1222000, z - 146000) - 70000) / 90000);
+  const mix = (key) => MARMARA[key].map((v, i) => { const s = v + (AEGEAN[key][i] - v) * south; return s + (VAN[key][i] - s) * van; });
   return { deep: mix('deep'), ocean: mix('ocean'), shallow: mix('shallow') };
 }
