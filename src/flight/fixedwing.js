@@ -871,6 +871,7 @@ export class FixedWingModel {
       const sb = sys.speedbrakeCmd ? 1 : this.apOut.active ? this.ap.st.drag : 0;   // the autopilot's, unless the pilot's is out
       sys.speedbrake = moveToward(sys.speedbrake, sb * fx.speedbrakeScale, h / (spec.speedbrakeTime ?? 1.5));
       sys.spoilers = 0;
+      if (!onGround && this._airTime > 5) sys.autobrake = '';   // (set by the autopilot at its touchdown)
     }
     // canopy
     if (this.fighter) {
@@ -889,7 +890,7 @@ export class FixedWingModel {
       if (pedal > 0.6 || (!rto && lever > 0.2 && !sys.reverserCmd)) { sys.autobrake = ''; this._abLatched = false; }
       else {
         // landing: brakes with the ground spoilers; RTO: full braking when the levers come back to idle above 70 kt
-        if (!this._abLatched) this._abLatched = rto ? (idle && this.groundSpeed > 36) : sys.groundSpoilers;
+        if (!this._abLatched) this._abLatched = rto ? (idle && this.groundSpeed > 36) : sys.groundSpoilers || this.fighter;
         if (rto && lever > 0.2) this._abLatched = false;
         if (this._abLatched) {
           sys.autobrakeActive = true;

@@ -528,7 +528,8 @@ impl FixedWing {
             if st.phase == ApPhase::Gs && self.agl < 120.0 { st.phase = ApPhase::Land; }
             if (st.phase == ApPhase::Land || st.phase == ApPhase::Gs) && self.agl < p.flare_height { st.phase = ApPhase::Flare; }
             if st.phase == ApPhase::Flare && self.wow {
-                if fighter { self.ap_disengage(ApReason::Touchdown); return; }
+                // a light wheel brake runs the aircraft to a stop until the pilot brakes or adds thrust (systems())
+                if fighter { self.sys.autobrake = self.s.ab_landing; self.ap_disengage(ApReason::Touchdown); return; }
                 st.phase = ApPhase::Rollout; st.rollout_t = 0.0;
             }
             if self.ap.phase != ApPhase::None {

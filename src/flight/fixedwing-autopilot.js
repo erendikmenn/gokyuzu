@@ -487,8 +487,9 @@ export function createAutopilot(m) {
       if (st.phase === 'GS' && m.agl < 120) st.phase = 'LAND';
       if ((st.phase === 'LAND' || st.phase === 'GS') && m.agl < (P.flareHeight ?? 15)) st.phase = 'FLARE';
       if (st.phase === 'FLARE' && m.wow) {
-        // fighters have no autoland / autobrake: the autopilot hands over at touchdown
-        if (fighter) { disengage('touchdown'); return; }
+        // fighters have no autoland rollout: the autopilot hands over at touchdown, with a light wheel brake that runs
+        // the aircraft to a stop until the pilot brakes or adds thrust (fixedwing.js _systems)
+        if (fighter) { m.sys.autobrake = spec.autobrake?.landing ?? 'MED'; disengage('touchdown'); return; }
         st.phase = 'ROLLOUT'; st.rolloutT = 0;
       }
       if (st.phase) {
