@@ -408,6 +408,7 @@ def panel_gs_side(side):
           split=True, colours=('red', 'green'), texts=('CAPT' if side < 0 else 'F/O', 'ARROW'))
     for k, (t, c) in enumerate((('MASTER\nWARN', 'red'), ('MASTER\nCAUT', 'amber'))):
         p.add('sq', x=inner(0.132) - 0.016, y=0.014 + k * 0.032, w=0.032, h=0.027, text=t.split('\n'), colour=c, lit=False)
+        p.add('live', x=inner(0.132) - 0.0154, y=0.0146 + k * 0.032, w=0.0308, h=0.0258, z=0.0088, uv=(0.262 + k * 0.122, 72 / 140, 0.114, 66 / 140))
     p.add('sq', x=inner(.230) - .014, y=.021, w=.028, h=.031, text=['AUTO', 'LAND'], colour='red', lit=False)
     p.add('sq', x=inner(.427) - .012, y=.032, w=.024, h=.026, text=[''], colour='white', lit=False)
     return p.d
