@@ -823,7 +823,7 @@ function disposeStandIn(from, standIn, keep) {
   from.object.traverse((o) => { for (const m of [].concat(o.material || [])) if (m && !kept.has(m)) mats.add(m); });
   for (const m of mats) if (m.name !== 'shadow-proxy') m.dispose();   // (the proxies' material is shared, module-cached)
   for (const geometry of standIn?.lodParts?.geometries || []) geometry.dispose();
-  from.object.traverse((o) => { if (o.userData.shadowProxy && o.geometry) o.geometry.dispose(); });   // (their own geometries)
+  from.object.traverse((o) => { if ((o.userData.shadowProxy || o.userData.ownGeometry) && o.geometry) o.geometry.dispose(); });   // (their own geometries)
 }
 const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'lightMap', 'specularMap',
   'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'sheenColorMap', 'sheenRoughnessMap', 'transmissionMap', 'thicknessMap',

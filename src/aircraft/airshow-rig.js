@@ -208,6 +208,7 @@ function exhaust(node, nozzle) {
     flame.name = 'flame_' + i;
     flame.visible = false;
     flame.renderOrder = 11;
+    flame.userData.ownGeometry = true;     // (freed with a stand-in rig, app/main.js disposeStandIn)
     anchor.add(flame);
     parts.push(flame);
   }
