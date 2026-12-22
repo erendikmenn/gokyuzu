@@ -16,6 +16,16 @@ const installed = p => {
   try { tools.resolve(p); return true; } catch { return false; }
 };
 const gltf = installed('@gltf-transform/core') && installed('@gltf-transform/extensions');
+// The model's own ground: the road viaducts of Bayraklı pass the corner of the rectangle below, outside this outline.
+const onPodium = (x, z) => {
+  const p = json(asset).clear[0];
+  let inside = false;
+  for (let i = 0, j = p.length-1; i < p.length; j = i++) {
+    const [ax, az] = p[i], [bx, bz] = p[j], u = x-pin.x, v = z-pin.z;
+    if (az > v !== bz > v && u < (bx-ax)*(v-az)/(bz-az)+ax) inside = !inside;
+  }
+  return inside;
+};
 const inParcel = (x, z) => x > pin.x-145 && x < pin.x+114 && z > pin.z-37 && z < pin.z+50;
 // Centres of OSM ways 1304501848 and 1304501849. The game axes are east and south.
 const towers = [
@@ -104,7 +114,7 @@ test('No duplicate shell or shop remains in any of the four decoded city tiles',
         for (const part of node.getMesh().listPrimitives()) {
           const p = part.getAttribute('POSITION').getArray();
           for (let j = 0; j < p.length; j += 3) {
-            assert.ok(!inParcel(p[j]+x, p[j+2]+z), key+' generic building on the podium');
+            assert.ok(!onPodium(p[j]+x, p[j+2]+z), key+' generic building on the podium');
           }
         }
       }
