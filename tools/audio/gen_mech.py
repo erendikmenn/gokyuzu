@@ -10,8 +10,8 @@ import sys
 
 import numpy as np
 
-from dsp import N, SR, bump, circ_filter, fade, hp, lp, modal, place_events, process_periodic, slow_noise, spectral_noise, tvec, undb, write_wav
-from synth import Family, am_env, band_am, broadband, comp_tone, metal_clunk, noise_burst, thump
+from dsp import N, SR, bump, circ_filter, fade, hp, lp, place_events, spectral_noise, tvec, write_wav
+from synth import Family, band_am, broadband, comp_tone, metal_clunk, noise_burst, thump
 
 TAU = 2 * np.pi
 R = np.random.default_rng
@@ -253,6 +253,10 @@ SHOTS = dict(gear_lever=-24, gear_door=-22, gear_door_shut=-22, gear_locks=-20, 
 LOOPS = ('canopy_air', 'canopy_damper', 'door_slide', 'ptu', 'brake_moan', 'refuel_flow', 'stab_motor')
 
 
-if __name__ == '__main__':
-    for name in sys.argv[1:] or [*SHOTS, *LOOPS]:
+def main(names=()):
+    for name in names or [*SHOTS, *LOOPS]:
         write_wav(f'common/{name}.wav', globals()[name](), target_lufs=SHOTS.get(name, -20), loop=name in LOOPS)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

@@ -24,10 +24,9 @@ import sys
 
 import numpy as np
 
-from dsp import (N, SR, bump, circ_filter, hp, lp, peak_db, spectral_noise, tvec, undb, write_wav, slow_noise,
-                 place_events, poisson_times, fade, soft_clip, exp_decay)
-from synth import (Family, am_env, band_am, broadband, buzzsaw, comp_tone, crackle, fan_tones, jet_noise, lf_pops,
-                   rumble, steepen, thump, noise_burst, loop_len)
+from dsp import N, SR, bump, circ_filter, fade, hp, lp, place_events, spectral_noise, tvec, undb, write_wav
+from synth import (Family, band_am, broadband, buzzsaw, comp_tone, fan_tones, jet_noise, lf_pops, loop_len, noise_burst,
+                   rumble, steepen, thump)
 
 TAU = 2 * np.pi
 WHINE_REFS = {'lo': 0.30, 'mid': 0.62, 'hi': 0.95}

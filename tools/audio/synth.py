@@ -261,7 +261,7 @@ def textured_noise(n, shape, rng, win=4096, hop=1024, fields=((0.10, 0.8, 5.0), 
 
 
 # --------------------------------------------------------------------------------------------- finite-amplitude jet noise
-def steepen(x, ms, steps=16, hp_hz=None):
+def steepen(x, ms, steps=16):
     """Nonlinear propagation of loud jet noise (periodic): the pressure peaks travel faster than the troughs, so the fronts
     steepen into shocks. That is what the ear hears as crackle; its measure is the skewness of dp/dt (F-22A at military
     power 1.9 ... 4.7 at 23 m, F-35 up to 11 at 38 m: Gee et al., "Propagation of crackle-containing jet noise from
