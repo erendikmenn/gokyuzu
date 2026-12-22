@@ -120,7 +120,8 @@ def build(preview=False):
     gmats = [M['gear'], M['tire'], M['hub'], M['skin'], M['chrome'], M['lens'], M['bay']]
     gobjs = GR.build_gear(gmats)
     objs.update(gobjs)
-    G.set_parent(gobjs['gear_nose_steer'], gobjs['gear_nose'])
+    for part in ('gear_nose_steer', 'gear_nose_brace'):
+        G.set_parent(gobjs[part], gobjs['gear_nose'])
     for w, g in (('wheel_nose', 'gear_nose_steer'), ('wheel_main_L', 'gear_main_L'), ('wheel_main_R', 'gear_main_R')):
         G.set_parent(gobjs[w], gobjs[g])
     G.smooth_sharp(bm, 32)

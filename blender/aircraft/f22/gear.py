@@ -109,7 +109,7 @@ def _tube(bm, pts, r, mat=M_GEAR, seg=8):
 
 
 def build_gear(mats):
-    """Returns dict of objects: gear_nose, gear_nose_steer, wheel_nose, gear_main_L/R, wheel_main_L/R."""
+    """Returns dict of objects: gear_nose, gear_nose_brace, gear_nose_steer, wheel_nose, gear_main_L/R, wheel_main_L/R."""
     objs = {}
     # ---------------------------------------------------------------- nose gear
     t = V3(*NOSE_TRUN)
@@ -124,9 +124,12 @@ def build_gear(mats):
     G.bm_cylinder(leg, t + d * 0.16, t + d * 0.24, 0.098, seg=20, mat=M_GEAR)              # steering collar
     G.bm_box(leg, t + d * 0.20 + fwd * 0.10, (0.07, 0.10, 0.06), mat=M_GEAR)               # steering actuator
     G.bm_cylinder(leg, t + d * 0.54, t + d * 0.59, 0.085, seg=20, mat=M_GEAR)              # gland nut
-    brace_top = t + Vector((0, -0.70, 0.18))
-    _tube(leg, [t + d * 0.40, brace_top], 0.028, M_GEAR, 10)                                # drag brace (aft, up)
-    _tube(leg, [t + d * 0.40 + Vector((0.05, 0, 0)), brace_top + Vector((0.09, 0, 0))], 0.014, M_GEAR, 6)
+    # drag brace (aft, up): a part of its own, the game lays it along the leg while that folds (model.js), otherwise its end
+    # would swing 0.6 m below the belly
+    brace, foot, brace_top = bmesh.new(), t + d * 0.40, t + Vector((0, -0.70, 0.18))
+    _tube(brace, [foot, brace_top], 0.028, M_GEAR, 10)
+    _tube(brace, [foot + Vector((0.05, 0, 0)), brace_top + Vector((0.09, 0, 0))], 0.014, M_GEAR, 6)
+    G.smooth_sharp(brace, 40)
     _tube(leg, [t + d * 0.05 + Vector((0.08, 0, 0)), t + d * 0.52 + Vector((0.08, 0, 0))], 0.007, M_CHROME, 6)
     # landing / taxi lights on the forward face
     lb = t + d * 0.42 + fwd * 0.12
@@ -152,6 +155,7 @@ def build_gear(mats):
                       0.023, seg=12, mat=M_HUB)
     G.smooth_sharp(low, 40)
     objs['gear_nose'] = G.pivot_object('gear_nose', leg, t, (1, 0, 0), (0, 0, 1), materials=mats)
+    objs['gear_nose_brace'] = G.pivot_object('gear_nose_brace', brace, foot, (1, 0, 0), (0, 0, 1), materials=mats)
     objs['gear_nose_steer'] = G.pivot_object('gear_nose_steer', low, t + d * 0.56, up, (0, 1, 0), materials=mats)
     wb = tire_bm(a, (1, 0, 0), NOSE_R, NOSE_W)
     objs['wheel_nose'] = G.pivot_object('wheel_nose', wb, a, (1, 0, 0), (0, 0, 1), materials=mats)
@@ -304,14 +308,15 @@ def _main_bay_fittings(bay, sg, ys, roof, ndir):
     y0, y1 = ys
     def on(x, y, d=0.03):
         return roof(Vector((sg * x, y, 0))) + ndir * d
-    xs = (1.27, 1.42, 1.60, 1.80, 2.00, 2.20, 2.44, 2.68)
+    # (close steps under the wing root: the skin above is hollow there, a long straight piece would come out of it)
+    xs = (1.27, 1.42, 1.60, 1.80, 1.94, 2.06, 2.16, 2.26, 2.38, 2.52, 2.68)
     for u in (0.12, 0.31, 0.50, 0.69, 0.88):
         y = y0 + (y1 - y0) * u
         for a, b in zip(xs[:-1], xs[1:]):
-            p, q = on(a, y), on(b, y)
+            p, q = on(a, y, 0.045), on(b, y, 0.045)
             ex = (q - p).normalized()
             ez = (ndir - ex * ndir.dot(ex)).normalized()
-            G.bm_box(bay, (p + q) / 2, ((q - p).length + 0.02, 0.028, 0.07), rot=Matrix((ex, ez.cross(ex), ez)).transposed(), mat=0)
+            G.bm_box(bay, (p + q) / 2, ((q - p).length + 0.012, 0.028, 0.055), rot=Matrix((ex, ez.cross(ex), ez)).transposed(), mat=0)
     for x, r, mat in ((1.50, 0.011, 1), (1.56, 0.008, 0), (1.62, 0.011, 1), (2.08, 0.009, 1), (2.14, 0.014, 0)):
         pts = [on(x, y, 0.075) for y in np.linspace(y0 + 0.10, y1 - 0.10, 7)]
         _tube(bay, pts, r, mat, 7)

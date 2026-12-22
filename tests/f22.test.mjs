@@ -17,7 +17,7 @@ for (const name of ['drop', 'idle']) {
 
 // ---------------- fuel flow of both engines [kg/s]
 // The F119's consumption is not published. The bounds are the usual range of low-bypass fighter engines, an estimate:
-// 0.6 to 1.0 lb/(lbf h) without afterburner, 1.5 to 2.5 with it.
+// 0.6 to 1.0 lb/(lbf h) without afterburner at low speed and up to 1.3 at Mach 1.8, 1.5 to 2.5 with it.
 const air = (h, M) => {
   const T = h < 11000 ? 288.15 - .0065 * h : 216.65;
   const delta = h < 11000 ? (T / 288.15) ** 5.2561 : .22336 * Math.exp(-(h - 11000) / 6341.6);
@@ -58,7 +58,9 @@ for (const [s, k] of [['L', -1], ['R', 1]]) for (const n of ['gear_main_', 'gear
 }
 part('eye_pilot', [0, .86, -6.05]); part('light_landing', [0, -.9, -4]); part('nozzle_1', [-.7, 0, 5]); part('nozzle_2', [.7, 0, 5]);
 part('ab_glow_1', [0, 0, 0], scene, true); part('ab_glow_2', [0, 0, 0], scene, true);
-for (const n of ['nozzle_flap_upper_1', 'nozzle_flap_lower_1', 'nozzle_flap_upper_2', 'nozzle_flap_lower_2', 'canopy', 'gear_nose', 'interior_lite', 'pilot']) part(n);
+for (const n of ['nozzle_flap_upper_1', 'nozzle_flap_lower_1', 'nozzle_flap_upper_2', 'nozzle_flap_lower_2', 'canopy', 'interior_lite', 'pilot']) part(n);
+for (const n of ['gear_nose', 'gear_door_nose_L', 'gear_door_nose_R']) part(n + '_mesh', [0, 0, 0], part(n), true);
+part('gear_nose_brace', [0, -.4, 0], scene.getObjectByName('gear_nose'));
 const rig = createRig(scene), get = (n) => rig.object.getObjectByName(n);
 const run = (v, n = 60) => { for (let i = 0; i < n; i++) rig.update(.05, v); };
 const tip = (n, local) => get(n).localToWorld(new THREE.Vector3(...local)).sub(get(n).getWorldPosition(new THREE.Vector3()));
@@ -92,6 +94,17 @@ for (const [s, k] of [['L', -1], ['R', 1]]) {
   assert.ok(!get(`gear_main_${s}_mesh`).visible && get(`gear_door_strut_${s}_mesh`).visible && tip('gear_main_' + s, foot).y > .7, 'up');
   run({ gear: 1 });
 }
+// nose leg: folds forward behind its open doors, its brace against it; there until the doors have shut
+const nose = () => tip('gear_nose', [0, -1, 0]), shown = () => get('gear_nose_mesh').visible;
+assert.ok(nose().y < -.99 && get('gear_nose_brace').quaternion.angleTo(new THREE.Quaternion()) < 1e-6, 'down');
+assert.ok(get('gear_door_nose_L').quaternion.angleTo(get('gear_door_nose_R').quaternion) > 2.9, 'doors open to both sides');
+run({ gear: .5 }); assert.ok(nose().z < -.5, 'half way: the wheel is ahead of the leg');
+run({ gear: .1 }); assert.ok(shown(), 'the doors are still closing');
+run({ gear: 0 });
+assert.ok(!shown() && nose().z < -.9 && nose().y > .2 && get('gear_nose_brace').quaternion.angleTo(new THREE.Quaternion()) > .9, 'up');
+assert.ok(get('gear_door_nose_L').quaternion.angleTo(get('gear_door_nose_R').quaternion) < 1e-6, 'doors shut');
+run({ canopy: 1 }); assert.ok(tip('canopy', [0, 0, -1]).y > .5, 'the canopy opens at its front'); run({ canopy: 0 });
+run({ gear: 1 });
 // landing beam: ahead and slightly down, off with the gear up, never out of the light list
 const beam = rig.object.getObjectByProperty('isSpotLight', true);
 run({ gear: 1, lights: { landing: true } });
@@ -133,6 +146,17 @@ run({ gear: 1 }); const down = get('cockpit_gear').quaternion.clone();
 rig.update(.05, { gear: .98 }); run({ gear: .98 }, 20);
 assert.ok(get('cockpit_gear').quaternion.angleTo(down) > .8, 'the handle is up while the gear still travels');
 run({ gear: 1 }); assert.ok(get('cockpit_gear').quaternion.angleTo(down) < .01);
+// the stand-in's cockpit moves on to the full aircraft (app/main.js swapAircraft): everything back to rest, bound again
+{
+  run({ elevator: 0, aileron: 0, rudder: 0, engines: [{ throttle: 0 }] }, 200);
+  const second = createRig(new THREE.Group()), slots = () => batches.map((b) => { const m = new THREE.Matrix4(), all = []; for (let i = 0; i < b.instanceCount; i++) { b.getMatrixAt(i, m); all.push(...m.elements); } return all; }).flat();
+  second.attachCockpit(cabin); second.setView('cockpit');
+  assert.deepEqual(cabin.children.filter((o) => o.isBatchedMesh), batches, 'no second set of draws');
+  const rest = slots();
+  for (let i = 0; i < 60; i++) second.update(.05, { elevator: 1, rudder: 1, engines: [{ throttle: 1 }] });
+  assert.ok(slots().filter((v, i) => Math.abs(v - rest[i]) > .01).length > 20, 'stick, pedals, throttles and hands still move');
+  rig.attachCockpit(cabin); rig.setView('cockpit');
+}
 const lamp = new THREE.PointLight();
 rig.illuminateCockpit(lamp, 0); const day = lamp.intensity;
 rig.illuminateCockpit(lamp, 1); assert.ok(lamp.intensity > 0 && lamp.intensity < day / 3);

@@ -34,10 +34,11 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const sstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
 const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
 
-// control-surface travel (deg)
+// travel (deg). No published figures: estimates from photographs, limited by what the model's parts clear (stabDown: past 21 deg
+// the stabilator's root comes through the fin; noseGear, mainGear: the wheels lie inside their closed doors)
 const MAX = {
   aileron: 25, flaperonRoll: 16, flaperonFlap: 35, stab: 25, stabRoll: 8, stabDown: 20, rudder: 30, lefDroop: 25,
-  tvc: 20, nozzleOpen: 9, canopy: 38, noseGear: 96, mainGear: 145, noseDoor: 88, mainDoor: 85,
+  tvc: 20, nozzleOpen: 9, canopy: 38, noseGear: 108, noseBrace: 56, mainGear: 145, noseDoor: 88, mainDoor: 85,
 };
 
 // moving parts of the detailed cockpit; the crew's gloves and boots hang on them (blender/common/crew_kit.py)
@@ -111,7 +112,7 @@ export function createRig(gltfScene) {
   const names = ['ctl_aileron_L', 'ctl_aileron_R', 'ctl_flaperon_L', 'ctl_flaperon_R', 'ctl_stabilator_L', 'ctl_stabilator_R',
     'ctl_rudder_L', 'ctl_rudder_R', 'ctl_lef_L', 'ctl_lef_R', 'canopy', 'gear_nose', 'gear_main_L', 'gear_main_R',
     'gear_door_nose_L', 'gear_door_nose_R', 'gear_door_main_L', 'gear_door_main_R', 'gear_door_strut_L', 'gear_door_strut_R', 'wheel_nose', 'wheel_main_L', 'wheel_main_R',
-    'gear_nose_steer',
+    'gear_nose_steer', 'gear_nose_brace',
     'nozzle_flap_upper_1', 'nozzle_flap_lower_1', 'nozzle_flap_upper_2', 'nozzle_flap_lower_2', ...COCKPIT_PARTS];
   for (const n of names) piv(n);
   const q = new THREE.Quaternion();
@@ -166,8 +167,9 @@ export function createRig(gltfScene) {
   const screenFlip = new Set();
   const fixScreenUV = () => {
     // CanvasTexture uses flipY = true: flip the (glTF, top-left origin) UVs once so the canvas reads upright.
-    for (const [n, m] of Object.entries(screens)) {
+    for (const n in screens) {
       if (screenFlip.has(n)) continue;
+      const m = screens[n];
       const map = m.material && m.material.map;
       if (!map) continue;
       screenFlip.add(n);
@@ -310,15 +312,13 @@ export function createRig(gltfScene) {
   const FLAP_U = ['nozzle_flap_upper_1', 'nozzle_flap_upper_2'], FLAP_L = ['nozzle_flap_lower_1', 'nozzle_flap_lower_2'];
   const MAIN_WHEELS = [['wheel_main_L', 1], ['wheel_main_R', 2]];
   const WHEELS = ['wheel_nose', 'wheel_main_L', 'wheel_main_R'];
-  // the stowed gear is hidden by its meshes (../stowed.js), not by these nodes: the landing SpotLight hangs under
-  // gear_nose, and a hidden node took it out of the scene's light list, which recompiled every lit shader at each gear
-  // retraction and extension
+  // the stowed gear is hidden by its meshes (../stowed.js), not by these nodes: the lamps' sprites hang under gear_nose
   const noseLeg = stowedParts(gltfScene, ['gear_nose']), mainLegs = stowedParts(gltfScene, ['gear_main_L', 'gear_main_R']);
   const NO_ENGINE = {};
   const EMPTY = [];
   let compArr = EMPTY;
-  const TRAVEL = 0.26;                       // metres of oleo stroke over gearCompression 0..1
-  const SHRINK = 0.07;                       // m: the main struts pull in while they fold (the wheel clears the upper skin)
+  const TRAVEL = 0.26;                       // metres of oleo stroke over gearCompression 0..1 (estimate)
+  const SHRINK = 0.07;                       // m: the main struts pull in while they fold (fitted: the wheel clears the upper skin)
   const strutOff = (i) => (clamp(num(compArr[i], 0.35), 0, 1) - 0.35) * TRAVEL;   // + = compressed (wheel up)
   const setS = (n, on, gain = 1) => {
     const sp = sprites[n];
@@ -351,7 +351,7 @@ export function createRig(gltfScene) {
     rotX('ctl_flaperon_L', (fl + ail * MAX.flaperonRoll) * D2R);
     // stabilators (pitch + differential roll); nose-up = TE up = negative
     const buf = clamp(num(v.buffet), 0, 1) * 0.8 * Math.sin(st.t * 41) * Math.sin(st.t * 17.3);
-    // (+ = trailing edge down; past 21 deg the root's front corner comes through the fin)
+    // (+ = trailing edge down)
     rotX('ctl_stabilator_R', Math.min(MAX.stabDown, -ele * MAX.stab - ail * MAX.stabRoll + buf) * D2R);
     rotX('ctl_stabilator_L', Math.min(MAX.stabDown, -ele * MAX.stab + ail * MAX.stabRoll - buf) * D2R);
     // rudders (hinge axis points up: + = TE to the right = yaw to the right) + toe-out speedbrake
@@ -404,10 +404,11 @@ export function createRig(gltfScene) {
     rotX('gear_door_nose_L', doorsNose * MAX.noseDoor * D2R);
     rotX('gear_door_main_R', -mainDoor * MAX.mainDoor * D2R);
     rotX('gear_door_main_L', mainDoor * MAX.mainDoor * D2R);
-    // stowed gear is hidden: the nose wheel would poke through its closed doors; the main legs fit and go with the last gap
-    noseLeg.set(leg < 0.01);
+    // the stowed legs lie inside their closed doors and are hidden with the last gap
+    noseLeg.set(gear < 0.004);
     mainLegs.set(gear < 0.004);
     rotX('gear_nose', (1 - leg) * MAX.noseGear * D2R);
+    rotX('gear_nose_brace', (leg - 1) * MAX.noseBrace * D2R);       // folds against the leg
     rotX('gear_main_L', (1 - leg) * MAX.mainGear * D2R);
     rotX('gear_main_R', (1 - leg) * MAX.mainGear * D2R);
     // the strut plates lie in the skin with the gear up and turn about the same axis as their legs
