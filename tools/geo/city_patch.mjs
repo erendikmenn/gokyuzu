@@ -200,7 +200,7 @@ async function main() {
   }
   const readJson = (f, k) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8'))[k] : []);
   const patches = readJson(opt('--patches', path.join(HERE, `city_patches_${map}.json`)), 'patches').slice();
-  const towers = readJson(opt('--towers', path.join(HERE, `city_towers_${map}.json`)), 'towers');
+  const towers = readJson(opt('--towers', path.join(HERE, `city_towers_${map}.json`)), 'towers').concat(readJson(path.join(HERE, `city_sheds_${map}.json`), 'towers'));
   for (const t of towers) for (const [x, z, h] of t.rm) patches.push({ id: t.id, tower: true, circle: [x, z, 9], minH: h - 14, maxH: h + 6, own: t.parts.filter((p) => p.z0 < 1).map((p) => p.r.map((q) => [q[0] + t.x, q[1] + t.z])) });
   const apply = argv.includes('--apply'), B = patches.map(bounds), M = 400;   // (tiles overhang their square by up to a long building)
   const base = path.join(ROOT, 'data', map, 'cache', 'city_orig');
