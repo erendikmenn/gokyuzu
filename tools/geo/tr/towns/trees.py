@@ -20,7 +20,8 @@ from shapely import LineString, Polygon, STRtree
 
 from townlib import CACHE, OUT, TOWNS, istanbul, local, tr  # noqa: F401
 from extract import read
-from survey import region, tag_number
+from survey import loop, region, tag_number
+from city import protected                       # ../city.py
 import city_ist as city
 import ground
 
@@ -57,7 +58,7 @@ def pick(kind, n, rng, warm, low):
     return out
 
 
-TREE_LINE = 1950.      # metres; upper limit of planted trees near houses, estimate
+TREE_LINE = 1950.      # metres; upper limit of planted trees round a monument on a summit, estimate (Erzurum, a city, lies as high)
 
 
 def scatter(poly, step, share, rng):
@@ -78,8 +79,9 @@ def survey(key):
     for r in (r for tile in rows['tiles'].values() for r in tile):
         p = Polygon(r['p'])
         houses.append(p if p.is_valid else p.buffer(0))
-        homes.append(not r.get('keep') and ground.height(*r['a']) < TREE_LINE)      # walls, quays and remains have no garden
-    wet, clear, green, roads, streets = [], [], [], [], []
+        homes.append(not r.get('keep') and not (town.get('site') and ground.height(*r['a']) > TREE_LINE))      # walls, quays and remains have no garden
+    wet, green, roads, streets = [], [], [], []
+    clear = [g for g in city.as_polys(protected()[0]) if g.intersects(zone)]        # airfields and landmark sites, like the houses
     for oid, t, pts, holes in read(key):
         if oid[0] == 'n' or len(pts) < 2:
             continue
@@ -98,7 +100,7 @@ def survey(key):
         if not (kind in WET or kind in CLEAR or kind in GREEN or made in ('pier', 'quay', 'breakwater') or t.get('waterway') == 'riverbank'
                 or t.get('amenity') == 'parking' or t.get('landuse') in GREEN):
             continue
-        poly = Polygon(city.proj(pts), [city.proj(h) for h in holes if len(h) > 3])
+        poly = loop(t, pts, holes) or Polygon(city.proj(pts), [city.proj(h) for h in holes if len(h) > 3])
         poly = poly if poly.is_valid else poly.buffer(0)
         if kind in WET or t.get('waterway') == 'riverbank':
             wet.append(poly)
@@ -128,6 +130,12 @@ def grow(key, before):
     pts, kinds = [], []
     old = [(i, j) for i, j in tiles_of(zone) if (KEPT / f'{i}_{j}.bin').exists()]
     covered = sh.union_all([sh.box(i*SIZE, j*SIZE, (i+1)*SIZE, (j+1)*SIZE) for i, j in old if count(KEPT / f'{i}_{j}.bin') > 400]) if old else Polygon()
+    if old:                                         # a wood, park or cemetery that ../trees.py left empty is planted here
+        have = np.concatenate([load(KEPT / f'{i}_{j}.bin') for i, j in old])
+        have = STRtree(sh.points(have['x'].astype(float), have['z'].astype(float)))
+        parts = [(p.intersection(covered), share) for p, share, _ in green if p.area > 20000]
+        covered = covered.difference(sh.union_all([p for p, share in parts if p.area > 20000
+                                                   and len(have.query(p, predicate='contains')) < .1*share*p.area/64]))
     shared = [q for q in (region(TOWNS[k]) for k in before) if q.intersects(zone)]
     bare = zone.difference(sh.union_all([covered, *shared]))
     if not bare.is_empty:
@@ -167,6 +175,10 @@ def grow(key, before):
     if not pts:
         return clear, houses, np.empty(0, TYPE)
     p, kind = np.concatenate(pts), np.concatenate(kinds)
+    town = TOWNS[key]
+    if town.get('site'):                            # a summit is bare unless a wood is mapped on it
+        high = np.array([ground.height(*q) > TREE_LINE for q in p], bool)
+        p, kind = p[~high | (kind == 1)], kind[~high | (kind == 1)]
     ok = sh.contains_xy(bare, p[:, 0], p[:, 1]) & ~inside(p, clear) & ~inside(p, roads) & ~inside(p, houses, 2.2)
     p, kind = p[ok], kind[ok]
     low = np.array([0 < ground.height(*q) < 40 for q in p]) if warm else np.zeros(len(p), bool)
