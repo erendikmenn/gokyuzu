@@ -1,5 +1,5 @@
 import { tyre, aviator } from '../lib/airshow-trim.mjs';
-import { eye } from './body.mjs';
+import { eye, back } from './body.mjs';
 
 const black = '#191b22', nickel = '#90959b', fog = '#aab1b8', steel = '#444957';
 const tau = Math.PI * 2;
@@ -48,10 +48,37 @@ export function trim(a,low) {
   }
 }
 
+// Floor, sloping rear bulkhead and the deck behind it, following the rails. Without
+// them the glass opens into the hollow hull. Part of the exterior cabin only: the
+// flight deck hides it.
+function tub(a, part) {
+  const front=-5.86, bulk=-2.86, rear=-2.075, floor=.235;
+  const rail=(z)=>back(z,1,0);
+  const deck=(z)=>rail(z)[1]-.03;
+  a.grid(part,'solid','#15181d',14,2,(u,v)=>{
+    const z=front+(bulk-.16-front)*u;
+    return [rail(z)[0]*.915*(2*v-1),floor,z];
+  });
+  a.grid(part,'solid',([,y])=>y>.62?'#2c3036':'#1c2026',8,3,(u,v)=>{
+    const y=floor+(deck(bulk)-floor)*(1-v), z=bulk-.16*v;
+    return [rail(z)[0]*(.915+.085*(1-v))*(2*u-1),y,z];
+  });
+  a.grid(part,'solid','#2b2e33',10,2,(u,v)=>{
+    const z=bulk+(rear-bulk)*u;
+    return [rail(z)[0]*(2*v-1),deck(z),z];
+  });
+  for(const s of [-1,1]) {
+    a.box(part,'solid','#3b4046',[s*.17,.6,-3.02],[.045,.72,.05],{rotation:[.23,0,0]});
+    a.box(part,'solid','#3b4046',[s*.27,deck(-2.6)+.012,-2.58],[.12,.03,.36],{radius:.01});
+  }
+  a.box(part,'solid','#474c52',[0,deck(-2.6)+.03,-2.6],[.2,.07,.28],{radius:.02});
+}
+
 export function cabin(a) {
   const part = a.node('interior_lite');
   const pilot = a.node('pilot',[0,0,0],part);
   aviator(a,pilot,eye);
+  tub(a,part);
   const box=(color,p,size,radius=0,rotation)=>a.box(part,'solid',color,p,size,{radius,rotation});
   box('#272c34',[0,.39,-3.94],[.78,.32,1.68],.07);
   box('#1e2229',[0,.878,-3.357],[.507,.93,.23],.062,[.17,0,0]);

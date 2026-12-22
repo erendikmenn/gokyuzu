@@ -46,7 +46,7 @@ const railWidth = z => {
   return .613 * Math.sin(PI*t) ** .58 * (1.04-.16*t);
 };
 
-function back(z, s, t) {
+export function back(z, s, t) {
   const [, w, y, h] = section(body,z);
   const a = blend(1.48,2.4,smooth((z+1)/5.5));
   const x = blend(railWidth(z),w,t);
@@ -119,7 +119,7 @@ function glazing(a, low) {
     a.grid(null,'solid','#262731',40,1,(u,t)=>{
       const p = point(u,v);
       return mix(p,[p[0]*.91,.22,p[2]],t);
-    },{reverse: !v});
+    },{reverse: !!v});
     for (let j=1;j<23;j++) {
       const [x,y,z] = point(.07+.86*j/24,v);
       a.ellipsoid(part,'solid','#c9c2ac',[x*1.058,y+.016,z],[.007,.006,.007],{sides:5,rings:3});
