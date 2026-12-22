@@ -376,8 +376,8 @@ export function createInput(target = globalThis.window) {
       add('A / D  ·  ← / →', 'Cyclic sola / sağa');
       add('Q / E', 'Pedal (kuyruk rotoru) sola / sağa');
       if (IS_MAC) {
-        add('Shift / Ctrl', 'Kolektif artır / azalt');
-        add('X / Z  ·  + / −', 'Kolektif artır / azalt (Ctrl+ok tuşları masaüstü değiştirdiği için bunlar önerilir)');
+        add('Shift / Z  ·  + / −', 'Kolektif artır / azalt');
+        add('X / Ctrl', 'Kolektif artır / azalt (Ctrl+ok tuşları masaüstü değiştirir)');
       } else {
         add('X / Z  ·  + / −', 'Kolektif artır / azalt');
         add('Shift', 'Kolektif artır');
@@ -392,8 +392,8 @@ export function createInput(target = globalThis.window) {
       add('A / D  ·  ← / →', 'Sola / sağa yatış');
       add('Q / E', 'Dümen sola / sağa (yerde burun tekerleği)');
       if (IS_MAC) {
-        add('Shift / Ctrl', 'Gaz artır / azalt');
-        add('X / Z  ·  + / −', 'Gaz artır / azalt (Ctrl+ok tuşları masaüstü değiştirdiği için bunlar önerilir)');
+        add('Shift / Z  ·  + / −', 'Gaz artır / azalt');
+        add('X / Ctrl', 'Gaz artır / azalt (Ctrl+ok tuşları masaüstü değiştirir)');
       } else {
         add('X / Z  ·  + / −', 'Gaz artır / azalt');
         add('Shift', 'Gaz artır');

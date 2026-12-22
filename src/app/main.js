@@ -37,7 +37,6 @@ import { queryNumber } from '../core/url-params.js';   // every numeric ?switch 
 import { detectDevice, preferDeckFirst, preferPairedPanels, preferCockpitFlush } from '../core/gpu-device.js';
 import { createGpuGuard, noteGpuFailure } from '../core/gpu-guard.js';          // robustness: context loss, GPU budget
 import { readResume, applyResume, clearResume } from '../core/gpu-resume.js';
-import { IS_MAC } from '../core/platform.js';
 import { goToMenu, guardUnload } from '../core/leave.js';
 import { startTelemetry, trackFlight, trackFail, setTelemetryMap, trackEvent, telemetryEnabled, setHeartbeatExtras, setEventExtras } from '../core/telemetry.js';
 import { createFlightStats } from '../core/flight-stats.js';   // flight summary fields of the gameplay beacons (livery, fuel, flares, crash context)
@@ -1026,7 +1025,7 @@ function bindFlightEvents(flight) {
   // refused commands used to be silent (N with the lever above idle, e.g. after an autoland; G on the ground)
   flight.on('warning', (w) => {
     if (!w || !w.on) return;
-    if (w.type === 'reverserInhibit') hud.showMessage(`Ters itki yalnızca yerde ve gaz rölantideyken (${IS_MAC ? 'Ctrl / Z' : 'Z'})`, 2000);
+    if (w.type === 'reverserInhibit') hud.showMessage(`Ters itki yalnızca yerde ve gaz rölantideyken (Z)`, 2000);
     else if (w.type === 'gearLocked') hud.showMessage('Yerdeyken iniş takımı toplanamaz', 1500);
   });
 }

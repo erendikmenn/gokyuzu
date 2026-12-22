@@ -3,7 +3,7 @@
 // A step:
 //   id         short id for telemetry ('tut' events)
 //   topics     contextual hints about these topics stay quiet while the step is shown (src/ui/hints.js)
-//   keys(k, c) chip labels for the card ("X · 9", "Shift / Ctrl"); k = key set (src/ui/tutorial-keys.js)
+//   keys(k, c) chip labels for the card ("X · 9", "Shift / Z"); k = key set (src/ui/tutorial-keys.js)
 //   title(k, c, phase), text(k, c, phase), explicit(k, c, phase)   Turkish; {Label} renders an inline key chip
 //   phase(c)   optional small integer (text variant: e.g. 0 = accelerating, 1 = at rotation speed); re-rendered on change
 //   ripe(c)    optional: the ~12 s "more explicit" timer only runs while this is true (default: always)
