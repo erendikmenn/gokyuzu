@@ -319,13 +319,18 @@ def centre_fuselage():
     return out
 
 
+#               s     half width  top    bottom
+GUN = np.array([[0.965, .070, 1.225, 1.170], [0.975, .120, 1.258, 1.130], [1.00, .165, 1.278, 1.105], [1.08, .198, 1.288, 1.092],
+                [1.30, .222, 1.315, 1.088], [1.45, .230, 1.385, 1.088], [1.62, .236, 1.52, 1.088], [2.00, .246, 1.60, 1.088], [2.60, .256, 1.62, 1.088],
+                [2.95, .262, 1.62, 1.098], [3.40, .264, 1.62, 1.158], [3.80, .260, 1.62, 1.245], [4.30, .245, 1.62, 1.352],
+                [4.85, .200, 1.62, 1.450]])
+GUN_END = 3.49                             # front edge of the nose well; behind it the doors carry the shape on (gear.py)
+
+
 def gun_fairing():
     """Fairing of the M61 under the radome: a pod with its own round front, sunk into the belly at the nose gear."""
-    K = np.array([[0.965, .070, 1.225, 1.170], [0.975, .120, 1.258, 1.130], [1.00, .165, 1.278, 1.105], [1.08, .198, 1.288, 1.092],
-                  [1.30, .222, 1.315, 1.088], [1.45, .230, 1.385, 1.088], [1.62, .236, 1.52, 1.088], [2.00, .246, 1.60, 1.088], [2.60, .256, 1.62, 1.088],
-                  [2.95, .262, 1.62, 1.098], [3.40, .264, 1.62, 1.158], [3.80, .260, 1.62, 1.245], [4.30, .245, 1.62, 1.352],
-                  [4.85, .200, 1.62, 1.450]])
-    S = np.r_[K[:4, 0], np.linspace(1.15, 1.7, 7), np.linspace(1.85, 4.85, 18)]
+    K = GUN
+    S = np.r_[K[:4, 0], np.linspace(1.15, 1.7, 7), np.linspace(1.85, GUN_END, 12)]
     rows = []
     for s in S:
         w, zt, zb = pchip(K[:, 0], K[:, 1:], s)[0]
@@ -429,7 +434,7 @@ def intake():
     st = np.array([[4.690, 4.900], [5.170, 5.360], [5.470, 5.680], [6.200, 6.200], [6.450, 6.450]])
     yo = [.738, .822, .930, .930, .900]
     zt = [2.622, 2.655, 2.672, 2.742, 2.752]
-    zb = [1.440, 1.456, 1.362, 1.470, 1.485]
+    zb = [1.450, 1.404, 1.372, 1.470, 1.485]                  # straight lower edge, 9 cm down over the plate (photo 48382661727)
     rows = []
     for (a, b), y, t, q in zip(st, yo, zt, zb):
         rows.append([[a, RAMP_IN, t], [a, y, t], [b, y, q], [b, RAMP_IN, q]])
@@ -562,7 +567,7 @@ def wing_loop(y, c0, c1, n, outer=False):
     return P
 
 
-def wing_panel(y0, y1, f0, f1, n, nspan=None, outer=False, g0=0.0, g1=0.0):
+def wing_panel(y0, y1, f0, f1, n, nspan=None, outer=False, g0=0.0, g1=0.0, caps=True):
     """Panel between the chordwise limits f0(y), f1(y) (stations; None = leading / trailing edge)."""
     loops = []
     for y in np.linspace(y0, y1, (nspan or max(1, int(round((y1 - y0) / .14)))) + 1):
@@ -570,19 +575,31 @@ def wing_panel(y0, y1, f0, f1, n, nspan=None, outer=False, g0=0.0, g1=0.0):
         a = 0.0 if f0 is None else (f0(y) + g0 - le) / c
         b = 1.0 if f1 is None else (f1(y) - g1 - le) / c
         loops.append(wing_loop(y, a, b, n, outer))
-    return outward(loft_closed(loops), lambda p: np.array([p[0], p[1], WING_Z - (p[0] - WING_REF) * wing_inc(p[1])
+    return outward(loft_closed(loops, caps, caps), lambda p: np.array([p[0], p[1], WING_Z - (p[0] - WING_REF) * wing_inc(p[1])
                                                            + (max(p[1] - FOLD, 0) * math.tan(DIH) if outer else 0)]))
 
 
+def wing_wall(y, f0, f1, sg, n=12, outer=False):
+    """Side wall of a slat, flap or aileron bay: the wing section between two stations, facing sg (+1 outboard)."""
+    le, c = wing_le(y), wing_te(y) - wing_le(y)
+    P = wing_loop(y, 0.0 if f0 is None else (f0(y) - le) / c, 1.0 if f1 is None else (f1(y) - le) / c, n, outer)
+    return outward(MD(P, [tuple(range(len(P)))]), lambda m: m - [0, sg, 0])
+
+
 def wing_right():
+    """Fixed wing. The panels are open at their joints (a full section there would stand in the wheel well); only the side
+    walls of the bays behind the slats and ahead of the hinge line are closed."""
     fx = MD(name='wing')
-    fx.add(wing_panel(.95, 1.27, None, None, 34, 2))
-    fx.add(wing_panel(1.27, 2.42, None, hinge_s, 30))
-    fx.add(wing_panel(2.42, 4.00, slat_s, hinge_s, 24))
-    fx.add(wing_panel(4.00, FOLD, None, None, 30, 1))
-    fx.add(wing_panel(FOLD, 4.10, None, None, 30, 1, outer=True))
-    fx.add(wing_panel(4.10, 5.72, slat_s, None, 22, outer=True))
-    fx.add(wing_panel(5.72, 5.80, None, None, 26, 1, outer=True))
+    fx.add(wing_panel(.95, 1.27, None, None, 34, 2, caps=False))
+    fx.add(wing_panel(1.27, 2.42, None, hinge_s, 30, caps=False))
+    fx.add(wing_panel(2.42, 4.00, slat_s, hinge_s, 24, caps=False))
+    fx.add(wing_panel(4.00, FOLD, None, None, 30, 1, caps=False))
+    fx.add(wing_panel(FOLD, 4.10, None, None, 30, 1, outer=True, caps=False))
+    fx.add(wing_panel(4.10, 5.72, slat_s, None, 22, outer=True, caps=False))
+    fx.add(wing_panel(5.72, 5.80, None, None, 26, 1, outer=True, caps=False))
+    for y, f0, f1, sg, o in ((1.27, hinge_s, None, 1, False), (2.42, None, slat_s, 1, False), (4.00, None, slat_s, -1, False), (4.00, hinge_s, None, -1, False),
+                             (4.10, None, slat_s, 1, True), (5.72, None, slat_s, -1, True)):
+        fx.add(wing_wall(y, f0, f1, sg, outer=o))
     # tip cap: the section closes over the last 5 cm
     loops = []
     for y, k in ((5.80, 1), (5.835, .8), (TIP, .28)):
@@ -592,12 +609,7 @@ def wing_right():
         mid = (up + lo) / 2
         loops.append(np.vstack([mid + (up - mid) * k, (mid + (lo - mid) * k)[::-1][:-1]]))
     fx.add(outward(loft_closed(loops), lambda p: np.array([p[0], p[1], WING_Z + (p[1] - FOLD) * math.tan(DIH)])))
-    g = .006
-    return {'wing': fx.set_mat('skin'),
-            'slat_1': wing_panel(2.42 + g, 4.00 - g, None, slat_s, 12, g1=.004).set_mat('skin'),
-            'slat_2': wing_panel(4.10 + g, 5.72 - g, None, slat_s, 12, outer=True, g1=.004).set_mat('skin'),
-            'flap': wing_panel(1.27 + g, 2.64 - g / 2, hinge_s, None, 10, g0=.006).set_mat('skin'),
-            'aileron': wing_panel(2.64 + g / 2, 4.00 - g, hinge_s, None, 10, g0=.006).set_mat('skin')}
+    return {'wing': fx.set_mat('skin')}
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -891,26 +903,14 @@ def pitot():
 
 
 def model(stab=0.0, rudder=0.0):
-    """All exterior parts of this step: name -> MD (body frame, materials by name)."""
+    """Shape without hinges: name -> MD (body frame, materials by name). gear.py and detail.py replace the moving parts and cut
+    their openings; the photograph overlays use this shape as it is."""
     W, F = wing_right(), fin_parts()
     P = {'fuselage_fwd': forward_fuselage(), 'fuselage': centre_fuselage(), 'gun_fairing': gun_fairing(), 'nose_scoop': nose_scoop(),
-         'intake': intake(), 'fin': F['fin'], 'tail_details': tail_details(), 'engine_bay': engine_bay(), 'pitot': pitot(),
-         'parts_2020': parts_2020(), 'gear': stance_gear(), 'centre_tank': centre_tank(), 'pod': ecm_pod()}
-    P['canopy_mid'] = canopy_piece('mid', 4).set_mat('skin')
-    P['canopy_aft'] = canopy_piece('aft', 2).set_mat('skin')
-    for n in ('windscreen', 'canopy', 'canopy_rear'):
-        P[n + '_glass'] = canopy_piece(n, 12 if n == 'windscreen' else 9).set_mat('glass')
-        P[n + '_frame'] = canopy_frame(n, wf=0 if n == 'windscreen' else .055)
-    R = F['rudder']
-    if rudder:
-        R.verts = rotate(R.verts, (rudder_s(RUD_Z0), 0, RUD_Z0), (.4386, 0, 1), rudder)
-    P['ctl_rudder'] = R
-    for n, m in (('wing', W['wing']), ('ctl_slat_1', W['slat_1']), ('ctl_slat_2', W['slat_2']), ('ctl_flap', W['flap']),
-                 ('ctl_aileron', W['aileron']), ('ctl_stabilator', stabilator_right(stab)), ('wing_tank', wing_tank()),
-                 ('inner_pylon', inner_pylon()), ('chaff', chaff_boxes()), ('slat_fairings', slat_fairings())):
+         'intake': intake(), 'fin': F['fin'], 'engine_bay': engine_bay(), 'pitot': pitot(), 'parts_2020': parts_2020(),
+         'centre_tank': centre_tank(), 'pod': ecm_pod(), 'wing_R': W['wing']}
+    for n, m in (('wing_tank', wing_tank()), ('inner_pylon', inner_pylon()), ('chaff', chaff_boxes()), ('slat_fairings', slat_fairings())):
         P[n + '_R'], P[n + '_L'] = m, m.mirrored()
-    for side, t in ((-1, '1'), (1, '2')):
-        P['nozzle_' + t] = nozzle(side)
     return P
 
 

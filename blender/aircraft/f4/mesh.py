@@ -283,3 +283,194 @@ def catmull(P, counts, ghost0=None, ghost1=None):
         out.append((2 * t**3 - 3 * t**2 + 1) * p1 + (t**3 - 2 * t**2 + t) * m1 + (-2 * t**3 + 3 * t**2) * p2
                    + (t**3 - t**2) * m2)
     return np.vstack(out + [P[-1:]])
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Openings and doors: a convex outline (seen along z) is cut out of a skin; the piece that comes out is the door
+def cut(md, poly, pick):
+    """Cut the convex polygon poly [(s, y), ...] out of the faces pick(centroid, normal) accepts -> (rest, piece). Both keep
+    the vertices of the cut line, and the neighbours of a cut face get them too (no T-junctions)."""
+    Q = np.asarray(poly, float)
+    if np.sum(Q[:, 0] * np.roll(Q[:, 1], -1) - np.roll(Q[:, 0], -1) * Q[:, 1]) < 0:
+        Q = Q[::-1]
+    E = np.roll(Q, -1, 0) - Q
+    N = np.column_stack([-E[:, 1], E[:, 0]]) / np.linalg.norm(E, axis=1)[:, None]        # inward
+    V = [tuple(v) for v in md.verts]
+    known, split = {}, {}
+
+    def on(i, j, k, di, dj):
+        a, b = (i, j) if i < j else (j, i)
+        if (a, b, k) not in known:
+            t = di / (di - dj) if i < j else dj / (dj - di)
+            V.append(tuple(np.asarray(V[a]) * (1 - t) + np.asarray(V[b]) * t))
+            known[a, b, k] = len(V) - 1
+            split[a, b] = len(V) - 1
+        return known[a, b, k]
+    lo, hi = Q.min(0), Q.max(0)
+    rest, rmat, piece, pmat = [], [], [], []
+    for f, m in zip(md.faces, md.mat):
+        P = md.verts[list(f)]
+        n = np.cross(P[2] - P[0], P[-1] - P[1])
+        if (P[:, :2].max(0) <= lo).any() or (P[:, :2].min(0) >= hi).any() or not pick(P.mean(0), n / (np.linalg.norm(n) + 1e-12)):
+            rest.append(f), rmat.append(m)
+            continue
+        cur, out = list(f), []
+        for k in range(len(Q)):
+            d = [float(np.dot(np.asarray(V[i][:2]) - Q[k], N[k])) for i in cur]
+            d = [0.0 if abs(x) < 1e-7 else x for x in d]
+            if min(d) >= 0:
+                continue
+            if max(d) <= 0:
+                out.append(cur)
+                cur = []
+                break
+            ins, ous = [], []
+            for a in range(len(cur)):
+                b = (a + 1) % len(cur)
+                if d[a] >= 0:
+                    ins.append(cur[a])
+                if d[a] <= 0:
+                    ous.append(cur[a])
+                if d[a] * d[b] < 0:
+                    x = on(cur[a], cur[b], k, d[a], d[b])
+                    ins.append(x), ous.append(x)
+            out.append(ous)
+            cur = ins
+        if len(cur) < 3:                                        # the outline only grazes the bounding box
+            rest.append(f), rmat.append(m)
+            continue
+        for o in out:
+            if len(o) >= 3:
+                rest.append(tuple(o)), rmat.append(m)
+        piece.append(tuple(cur)), pmat.append(m)
+
+    def chain(i, j):
+        k = split.get((min(i, j), max(i, j)))
+        return [] if k is None else chain(i, k) + [k] + chain(k, j)
+
+    def healed(faces):
+        return [tuple(x for a in range(len(f)) for x in [f[a], *chain(f[a], f[(a + 1) % len(f)])]) for f in faces]
+    V = np.array(V)
+    return MD(V, healed(rest), rmat, md.name), compact(MD(V, healed(piece), pmat, md.name))
+
+
+def compact(md):
+    used = sorted({i for f in md.faces for i in f})
+    to = {v: k for k, v in enumerate(used)}
+    return MD(md.verts[used], [tuple(to[i] for i in f) for f in md.faces], list(md.mat), md.name)
+
+
+def welded(md, eps=1e-5):
+    """Merge equal vertices."""
+    key, first, V = {}, [], []
+    for v in md.verts:
+        k = tuple(np.round(v / eps).astype(int))
+        if k not in key:
+            key[k] = len(V)
+            V.append(v)
+        first.append(key[k])
+    F, M = [], []
+    for f, m in zip(md.faces, md.mat):
+        g = [first[i] for i in f]
+        g = [x for a, x in enumerate(g) if x != g[a - 1]]
+        if len(set(g)) >= 3:
+            F.append(tuple(g)), M.append(m)
+    return MD(np.array(V), F, M, md.name)
+
+
+def border(md):
+    """Open edges (i, j) in face order."""
+    e = {}
+    for f in md.faces:
+        for a in range(len(f)):
+            i, j = f[a], f[(a + 1) % len(f)]
+            e[(i, j)] = e.get((i, j), 0) + 1
+    return [(i, j) for (i, j) in e if (j, i) not in e]
+
+
+def vertex_normals(md):
+    N = np.zeros_like(md.verts)
+    for f in md.faces:
+        P = md.verts[list(f)]
+        n = np.cross(P[2] - P[0], P[-1] - P[1])
+        for i in f:
+            N[i] += n
+    return N / (np.linalg.norm(N, axis=1)[:, None] + 1e-12)
+
+
+def shell(piece, t, inner='well', edge=None, move=None):
+    """Plate: the piece as its outer face, the inner face t behind it (along the normals, or move(V) -> V), closed edges."""
+    p = welded(piece)
+    n = len(p.verts)
+    back = p.verts - vertex_normals(p) * t if move is None else move(p.verts.copy())
+    V = np.vstack([p.verts, back])
+    F = list(p.faces) + [tuple(i + n for i in f[::-1]) for f in p.faces]
+    M = list(p.mat) + [inner] * len(p.faces)
+    for i, j in border(p):
+        F.append((j, i, i + n, j + n)), M.append(edge or inner)
+    return MD(V, F, M, piece.name)
+
+
+def tub(piece, move, mat='well', roof=None):
+    """Lining of the hole the piece left: its outline runs to move(V) -> V, which is also the shape of the roof."""
+    p = welded(piece)
+    n = len(p.verts)
+    V = np.vstack([p.verts, move(p.verts.copy())])
+    F = [tuple(i + n for i in f) for f in p.faces]
+    M = [roof or mat] * len(F)
+    for i, j in border(p):
+        F.append((i, j, j + n, i + n)), M.append(mat)
+    return MD(V, F, M, piece.name)
+
+
+def shrink(poly, g):
+    """Convex outline moved inwards by g on every side."""
+    Q = np.asarray(poly, float)
+    if np.sum(Q[:, 0] * np.roll(Q[:, 1], -1) - np.roll(Q[:, 0], -1) * Q[:, 1]) < 0:
+        Q = Q[::-1]
+    E = np.roll(Q, -1, 0) - Q
+    N = np.column_stack([-E[:, 1], E[:, 0]]) / np.linalg.norm(E, axis=1)[:, None]
+    out = []
+    for i in range(len(Q)):
+        A = np.array([N[i - 1], N[i]])
+        out.append(np.linalg.solve(A, [N[i - 1] @ Q[i - 1] + g, N[i] @ Q[i] + g]))
+    return np.array(out)
+
+
+def rounded(poly, r, n=4):
+    """Convex outline with its corners cut to arcs of radius r (one value or one per corner)."""
+    Q = np.asarray(poly, float)
+    R = np.broadcast_to(r, len(Q))
+    out = []
+    for i in range(len(Q)):
+        a, b, c = Q[i - 1], Q[i], Q[(i + 1) % len(Q)]
+        if R[i] <= 0:
+            out.append(b)
+            continue
+        u, w = (a - b) / np.linalg.norm(a - b), (c - b) / np.linalg.norm(c - b)
+        half = math.acos(np.clip(u @ w, -1, 1)) / 2
+        d = R[i] / math.tan(half)
+        for t in np.linspace(0, 1, n + 1):                      # quadratic curve between the tangent points
+            out.append((1 - t) ** 2 * (b + u * d) + 2 * t * (1 - t) * b + t ** 2 * (b + w * d))
+    return np.array(out)
+
+
+def turned(V, p, axis, deg):
+    """Rotate points about the axis through p by the right-hand rule of the frame (aft, right, up)."""
+    a = np.asarray(axis, float) / np.linalg.norm(axis)
+    V = np.asarray(V, float) - p
+    c, s = math.cos(deg * D2R), math.sin(deg * D2R)
+    return V * c + np.cross(a, V) * s + np.outer(V @ a, a) * (1 - c) + p
+
+
+def bolt_ring(c, axis, r, n, size, h=.006, mat='strut', up=(0, 0, 1)):
+    """Ring of hexagonal bolt heads on a face."""
+    ax = np.asarray(axis, float) / np.linalg.norm(axis)
+    u = np.asarray(up, float) - ax * np.dot(up, ax)
+    u /= np.linalg.norm(u)
+    v = np.cross(ax, u)
+    out = MD()
+    for k in range(n):
+        p = np.asarray(c, float) + r * (math.cos(2 * math.pi * k / n) * u + math.sin(2 * math.pi * k / n) * v)
+        out.add(cylinder(p, p + ax * h, size, n=6), mat)
+    return out
