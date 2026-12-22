@@ -1,6 +1,7 @@
 // Paint of the first prototype, drawn from scratch. The places of the colour break, the stripes, the
 // radome's edge and the lettering were read off public photographs unwrapped onto this very layout
 // (README, "Measurements"). Panel breaks and small print are our own.
+import sharp from 'sharp';
 import { svgPng } from '../lib/airframe.mjs';
 import { surfaceMaps } from '../lib/airframe-relief.mjs';
 import { along, canopyEdge, fin as fins, planform } from './form.mjs';
@@ -282,6 +283,16 @@ export const skin = () => svgPng(sheet());
 
 export async function skinSurface(rough, metal) {
   relief = true;
-  try { return await surfaceMaps(sheet(), { width: 2048, height: 1024, depth: .8, rough, metal }); }
+  let maps;
+  try { maps = await surfaceMaps(sheet(), { width: 2048, height: 1024, depth: .8, rough, metal }); }
   finally { relief = false; }
+  // The black lettering and the open gaps are matt: at the paint's own gloss a low sun turns them brown.
+  const { data, info } = await sharp(maps.surface).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const tone = await sharp(await skin()).resize(info.width, info.height, { fit: 'fill' }).removeAlpha().greyscale().raw().toBuffer();
+  for (let i = 0; i < tone.length; i++) {
+    const k = Math.min(1, Math.max(0, (95 - tone[i]) / 50));
+    data[i * 3 + 1] += (242 - data[i * 3 + 1]) * k;
+    data[i * 3 + 2] *= 1 - k;
+  }
+  return { ...maps, surface: await sharp(data, { raw: info }).png().toBuffer() };
 }
