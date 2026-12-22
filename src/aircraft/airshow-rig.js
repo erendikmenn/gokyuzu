@@ -126,7 +126,7 @@ const FLAME_FS = /* glsl */`
 const DIAMOND = [[1.9, 0xfffae0, 0xffd090], [1.25, 0xffeec4, 0xffbc70], [.75, 0xffd89a, 0xffa050], [.42, 0xffbe74, 0xff8438], [.22, 0xffa558, 0xff6c28]];
 
 /** radius: exit radius [m]; throat / depth: radius and distance ahead of the exit of the dark face inside the nozzle. */
-function flameGeometry({ radius, throat, depth }) {
+export function flameGeometry({ radius, throat, depth }) {
   const data = { position: [], normal: [], uv: [], aFlame: [], aHot: [], aCool: [] }, index = [];
   const layer = (nu, nv, flame, hot, cool, at) => {
     const base = data.position.length / 3, h = new THREE.Color(hot).toArray(), c = new THREE.Color(cool).toArray();
@@ -172,20 +172,25 @@ function flameGeometry({ radius, throat, depth }) {
   return geo;
 }
 
+/** One per engine. uAB: afterburner 0..1, uGlow: heat of the nozzle. The F-22 uses it too. */
+export function flameMaterial() {
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uAB: { value: 0 }, uGlow: { value: 0 } },
+    vertexShader: FLAME_VS, fragmentShader: FLAME_FS,
+    ...additive, side: THREE.DoubleSide, fog: false,
+  });
+  material.forceSinglePass = true;
+  material.customProgramCacheKey = () => 'airshow-flame';   // (the node path's port key, world-sf/node/aircraft.js)
+  return material;
+}
+
 function exhaust(node, nozzle) {
   const geo = flameGeometry(nozzle);
   const parts = [];
   for (let i = 1; i <= 2; i++) {
     const anchor = node('nozzle_' + i);
     if (!anchor) continue;
-    const material = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uAB: { value: 0 }, uGlow: { value: 0 } },
-      vertexShader: FLAME_VS, fragmentShader: FLAME_FS,
-      ...additive, side: THREE.DoubleSide, fog: false,
-    });
-    material.forceSinglePass = true;
-    material.customProgramCacheKey = () => 'airshow-flame';   // (the node path's port key, world-sf/node/aircraft.js)
-    const flame = new THREE.Mesh(geo, material);
+    const flame = new THREE.Mesh(geo, flameMaterial());
     flame.name = 'flame_' + i;
     flame.visible = false;
     flame.renderOrder = 11;
