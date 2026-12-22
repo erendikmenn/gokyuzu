@@ -152,6 +152,10 @@ export const SCENARIOS = {
     } else {
       op('one_engine', 6, () => { const e = f.engines[1]; e.failed = true; e.n1 = Math.max(0.02, e.n1 - 0.002); });
       op('taxi_brake', 5, (k) => { P.ground(6 * (1 - k)); f.brakes = 0.35; });
+      if (spec.id === 'b737') {
+        op('climb', 3, () => { f.engines[1].failed = false; f.brakes = f.gear = 0; P.air(110, 900); P.power(0.6); });
+        op('trim', 5, (k) => { f.elevator = k < 0.35 || (k > 0.55 && k < 1) ? 0.08 : 0; });
+      }
     }
     return { flight: f, dur: T + 0.5, segs, marks: segs.map((s) => ({ t: s.t0, id: s.id })), at(t, dt, cam, audio) {
       if (t === 0) audio.setAlertPrefs(QUIET);

@@ -37,7 +37,7 @@ LOOPS |= {f'{a}/{n}' for a in ('a320neo', 'b737') for n in ('fan_lo', 'fan_mid',
                                                            'reverse', 'apu')}
 LOOPS |= {f'f4/{n}' for n in ('aoa_fast1', 'aoa_fast2', 'aoa_fast3', 'aoa_on', 'aoa_slow1', 'aoa_slow2', 'aoa_stall', 'pedal_shaker', 'chute_flutter')}
 LOOPS |= {f'uh60/{n}' for n in ('rotor', 'slap', 'tail', 'turbine', 'gearbox', 'wash')}
-LOOPS |= {'a320neo/crc', 'a320neo/c_chord_loop', 'b737/shaker', 'b737/clacker', 'b737/horn', 'b737/horn_int',
+LOOPS |= {'b737/trim_wheel', 'a320neo/crc', 'a320neo/c_chord_loop', 'b737/shaker', 'b737/clacker', 'b737/horn', 'b737/horn_int',
           'a320neo/cavalry_loop', 'b737/wailer', 'b737/fire_bell', 'f16/lg_horn', 'f16/low_speed'}
 
 

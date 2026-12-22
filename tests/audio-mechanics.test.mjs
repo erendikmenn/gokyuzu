@@ -154,7 +154,7 @@ for (const id of ['a320neo', 'b737']) {
   // the shared rig of the KAAN and the F-35 stops the legs at 0.93 of the travel, the 737's main legs at 0.92, the F-4's at 0.92
   assert.match(await run('kaan', 0, 1), /gearDoor@0\.17 gearLockDown@0\.93$/);
   assert.match(await run('f35', 1, 0), /gearLockUp@0\.1[67] gearDoorShut@0\.00$/);
-  assert.match(await run('b737', 0, 1), /gearDoor@0\.18 gearLockDown@0\.93$/);
+  assert.match(await run('b737', 0, 1), /gearDoor@0\.18 gearLockDown@0\.92$/);
   assert.match(await run('f22', 0, 1), /gearDoor@0\.22 gearLockDown@0\.85$/);
   // NF-5: the legs stop at 0.85, its doors stand open from 0.80 downwards
   assert.equal(await run('nf5', 0, 1), 'gearLever@0.00 gearUnlock@0.01 gearDoor@0.20 gearLockDown@0.85 gearDoorShut@1.00');
@@ -195,6 +195,20 @@ for (const id of ['a320neo', 'b737']) {
   hold(2, { onGround: 0 }); same(5, 'they open after lift-off');
   hold(.5, { aoa: 2 }); hold(2, { aoa: 6 }); same(6, 'turned round on the way: only the stop they come back to');
   clearMechanics(I); hold(1, {}); assert.equal(events.length, 6, 'a pause moves nothing');
+}
+
+{
+  // 737: the trim wheels turn with the load on the elevator, in the air; the speedbrake lever runs back at touchdown
+  const { default: p } = await import('../src/audio/profiles/b737.js');
+  const { I, events, sample, s } = recorder(p.mech);
+  I.profile.shots = p.shots;
+  sample({ onGround: 0, elevator: 0, brakePanel: 0 }); assert.equal(s.trimMoving, 0);
+  sample({ elevator: -.05 }); assert.equal(s.trimMoving, 1);
+  sample({ elevator: 0 }, .15); assert.equal(s.trimMoving, 0, 'stops at once');
+  events.length = 0;
+  sample({ onGround: 1, elevator: .2 }, .2); assert.equal(s.trimMoving, 0, 'not on the ground');
+  sample({ brakePanel: .2 }); sample({ brakePanel: 1 });
+  assert.deepEqual(events, ['spoiler', 'brakeLever']);
 }
 
 {

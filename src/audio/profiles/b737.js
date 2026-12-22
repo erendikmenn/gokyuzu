@@ -2,6 +2,7 @@
 import { airframeLayers, COMMON_SHOTS, GEAR_SHOTS } from './common.js';
 import { boeing737, egpws } from '../alertlogic.js';
 import { airlinerEngineLayers } from './a320neo.js';
+import { db } from '../util.js';
 
 export default {
   id: 'b737', category: 'airliner', engines: 2, idleN1: 0.2, idleRef: 0.22,
@@ -18,8 +19,9 @@ export default {
     ...airframeLayers({ cockpitWind: 'wind_deck', windIntDb: -3, windLp: 1000, windLpSlope: 20, flapMotor: 'flap_boeing',
       flapMotorDb: -16, flapMotorExtDb: -7, avionicsDb: -14, transonicBuffet: 0.3, airframeNoise: 1, gearMotorRate: 0.82, brakeMoanDb: -13, gearMotorDb: -15, rollDb: -12,
       gearDragDb: -3, buffetDb: -3 }),
+    { id: 'trim_wheel', file: 'b737/trim_wheel', onDemand: true, int: db(-6), intPath: 'direct', gain: (s) => (s.dead ? 0 : s.trimMoving || 0), tau: 0.03 },
   ],
-  shots: { ...COMMON_SHOTS, ...GEAR_SHOTS, gearLockUp: 'common/wheel_stow' },
+  shots: { ...COMMON_SHOTS, ...GEAR_SHOTS, gearLockUp: 'common/wheel_stow', gearLockDown: 'b737/leg_locks', brakeLever: 'b737/brake_lever' },
   // Boeing aural warning module (horns, clacker, stick shaker, altitude alert) + Honeywell MK V EGPWS incl. mode 6
   // (FCOM typical callouts, APPROACHING MINIMUMS / MINIMUMS at DH 200 ft, BANK ANGLE); A/P disconnect wailer
   alerts: {
@@ -28,5 +30,5 @@ export default {
       callouts: [[2500, 'v_2500'], [1000, 'v_1000'], [500, 'v_500'], [100, 'v_100'], [50, 'v_50'], [40, 'v_40'], [30, 'v_30'],
         [20, 'v_20'], [10, 'v_10']] })],
   },
-  mech: { gearClunkInt: 0.45, flapLever: true, reverser: true, spoilers: true, canopy: false, gearSteps: { open: 0.18, lock: 0.93 } },
+  mech: { gearClunkInt: 0.45, flapLever: true, reverser: true, spoilers: true, canopy: false, gearSteps: { open: 0.18, lock: 0.92 }, trimWheel: true },
 };

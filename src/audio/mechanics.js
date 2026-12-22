@@ -142,9 +142,11 @@ export function updateMotion(I, s, P, shot) {
   // The automatic extension can also start with flight spoilers already out.
   I.panelOpen ??= P.brakePanel > .05;
   I.groundSpoilers ??= P.onGround && P.brakePanel > .5;
+  // (737: the lever runs back by itself at touchdown, driven by its own motor; the A320's stays where it is.)
   if (!I.panelOpen && s.brakePanel > .05) {
     if (mech?.spoilers && s.onGround) {
       shot(I, 'spoiler', { ext: .6, int: .7 });
+      if (I.profile.shots?.brakeLever) shot(I, 'brakeLever', { ext: 0, int: .8 });
       I.groundSpoilers = true;
     } else if (mech?.panel !== false) shot(I, 'speedbrake', { ext: .5, int: .7 });
     I.panelOpen = true;
@@ -153,23 +155,25 @@ export function updateMotion(I, s, P, shot) {
     I.panelOpen = I.groundSpoilers = false;
   } else if (mech?.spoilers && !I.groundSpoilers && s.onGround && s.brakePanel > .5) {
     shot(I, 'spoiler', { ext: .6, int: .7 });
+    if (I.profile.shots?.brakeLever) shot(I, 'brakeLever', { ext: 0, int: .8 });
     I.groundSpoilers = true;
   }
 
   // the burner gate of the throttle quadrant, in both directions
   if (mech?.gate && (s.thr > mech.gate) !== (P.thr > mech.gate)) shot(I, 'throttleGate', { ext: 0, int: .6 });
 
-  // F-4: the outer-wing slats go out and in at a fixed angle of attack, by themselves
+  // F-4: the slats go out and in at a fixed angle of attack, by themselves, and stay out with the flaps down. The rule and
+  // the travel are its model's (src/aircraft/f4/model.js); the strike of the sample falls on the end of the travel.
   if (mech?.slats) {
     const S = mech.slats, out = s.flaps > .05 || (!s.onGround && s.aoa > (I.slatsOut ? S.close : S.open));
     const was = I.slat ?? +out, left = Math.abs(out - was), lead = S.lead / S.time;
     I.slatsOut = out;
+    I.slat = was + clamp(out - was, -s.dt / S.time, s.dt / S.time);
+    if (left > lead && Math.abs(out - I.slat) <= lead) shot(I, 'slats', { ext: .35, int: .45 });
   }
 
   // F-4: brake parachute, again by its model's rule (chutePose): out by itself on the landing roll with the nose wheel down
   // and the throttles back, let go at the end of the roll or when the power comes up again.
-    I.slat = was + clamp(out - was, -s.dt / S.time, s.dt / S.time);
-    if (left > lead && Math.abs(out - I.slat) <= lead) shot(I, 'slats', { ext: .35, int: .45 });
   if (mech?.chute) {
     const C = mech.chute;
     if (!s.onGround) { I.chute = 0; I.flown = Math.min(10, (I.flown || 0) + s.dt); }
@@ -181,6 +185,13 @@ export function updateMotion(I, s, P, shot) {
       } else if (I.chute === 1 && (s.gs < C.slowest || s.thr > .7)) { I.chute = 2; shot(I, 'chuteDrop', { ext: .6, int: .6 }); }
     }
     s.chute = I.chute === 1 ? clamp((s.t - I.chuteT - .8) / .8) : 0;
+  }
+
+  // 737: the big stabilizer trim wheels beside the thrust levers, turning for as long as the elevator carries a load (the
+  // rule of the wheels in its model)
+  if (mech?.trimWheel) {
+    if (!s.onGround && Math.abs(s.elevator) > .004) I.trimT = s.t;
+    s.trimMoving = s.t - I.trimT < .1 ? 1 : 0;
   }
 
   // A320 power transfer unit: one engine's hydraulics carry the other's. It barks while something moves or, on the ground,

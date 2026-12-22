@@ -64,6 +64,31 @@ def gear_locks(s=104):
     return fade(y, 0.001, 0.25)
 
 
+def leg_locks(s=129):
+    """737: both main legs at 92 % of the travel, the nose leg below the pilots at 95 % (0.27 s later)."""
+    r, y = R(s), np.zeros(N(1.5))
+    for t, a, k in ((0, 0.85, 0.92), (0.09, 0.8, 0.97), (0.27, 1, 1.3)):
+        put(y, metal_clunk(r, 0.8, [(74 * k, 0.14, 1), (132 * k, 0.1, 0.9), (250 * k, 0.07, 0.7), (470 * k, 0.045, 0.5), (900 * k, 0.025, 0.35)], strike_ms=4), t, a)
+        put(y, thump(0.35, 36 * k, 0.07), t, 0.6 * a)
+        put(y, metal_clunk(r, 0.3, [(640, 0.03, 1), (1500, 0.015, 0.6)], strike_ms=1.2), t + 0.06, 0.3 * a)
+    return fade(y, 0.001, 0.25)
+
+
+def brake_lever(s=130):
+    """737 auto speedbrake: an electric motor drives the lever back through its slot until it strikes the UP stop."""
+    r, y = R(s), np.zeros(N(1.2))
+    n = N(0.62)
+    t = tvec(n)
+    f = 330 * (1 - np.exp(-t / 0.05)) * (1 - 0.12 * t / 0.62)
+    ph = TAU * np.cumsum(f) / SR
+    whirr = sum(np.sin(k * ph + 0.7 * k) / k ** 0.7 for k in range(1, 10)) * (1 + 0.4 * np.sin(TAU * 27 * t))
+    env = np.minimum(1, t / 0.02) * np.minimum(1, (0.62 - t) / 0.02)
+    put(y, (whirr + 1.4 * spectral_noise(n, lambda fr: bump(fr, 1500, 1.1), r)) * env, 0, 0.42)
+    put(y, metal_clunk(r, 0.35, [(290, 0.035, 1), (680, 0.022, 0.8), (1500, 0.012, 0.6)], strike_ms=1.2), 0.6, 1)
+    put(y, metal_clunk(r, 0.2, [(820, 0.015, 1), (2100, 0.008, 0.6)], strike_ms=0.6), 0.655, 0.35)
+    return fade(y, 0.002, 0.2)
+
+
 def wheel_stow(s=105):
     """Airliner: the wheels, braked on the way up, rub to a stand in the bay, then the legs meet their stops under the floor."""
     r, y = R(s), np.zeros(N(1.7))
@@ -277,10 +302,25 @@ def stab_motor(s=126, L=2.0):
     return y
 
 
-SHOTS = dict(gear_lever=-24, gear_door=-22, gear_door_shut=-22, gear_locks=-20, wheel_stow=-21, strut=-21, throttle_gate=-26, canopy_handle=-23,
+def trim_wheel(s=131, L=3.125):
+    """737 stabilizer trim wheels at 0.96 turns a second (as in the model): the chain ticks over its sprocket, the folded crank
+    knocks once a turn, the far wheel runs along a little later."""
+    n, r = N(L), R(s)
+    tick = metal_clunk(r, 0.09, [(430, 0.012, 1), (980, 0.009, 0.9), (2150, 0.005, 0.6)], strike_ms=0.7)
+    knock = metal_clunk(r, 0.16, [(210, 0.025, 1), (520, 0.016, 0.8), (1300, 0.008, 0.5)], strike_ms=1.2)
+    y = 0.05 * broadband(n, r, lambda f: bump(f, 700, 1.3), 0, 0.3, 12)
+    turns, teeth = 3, 14
+    for wheel, late, a in ((0, 0, 1), (1, 0.021, 0.55)):
+        at = [(k + r.uniform(-0.09, 0.09)) * L / (turns * teeth) + late + 0.01 for k in range(turns * teeth)]
+        y = y + place_events(n, [N(t % L) for t in at], tick / np.max(np.abs(tick)), [a * r.uniform(0.6, 1) for _ in at])
+        y = y + place_events(n, [N((k * L / turns + 0.13 + late) % L) for k in range(turns)], knock / np.max(np.abs(knock)), [1.3 * a] * turns)
+    return y
+
+
+SHOTS = dict(leg_locks=-20, brake_lever=-23, gear_lever=-24, gear_door=-22, gear_door_shut=-22, gear_locks=-20, wheel_stow=-21, strut=-21, throttle_gate=-26, canopy_handle=-23,
              chute=-19, chute_drop=-23, engine_out=-20, engine_light=-19, door_handle=-24, door_stop=-22, door_latch=-22, refuel_latch=-20, refuel_release=-22, slats=-22)
-LOOPS = ('canopy_air', 'canopy_damper', 'door_slide', 'ptu', 'brake_moan', 'refuel_flow', 'stab_motor', 'chute_flutter')
-OWN = {'chute': 'f4', 'chute_drop': 'f4', 'chute_flutter': 'f4'}      # (all others belong to every aircraft: common/)
+LOOPS = ('canopy_air', 'canopy_damper', 'door_slide', 'ptu', 'brake_moan', 'refuel_flow', 'stab_motor', 'chute_flutter', 'trim_wheel')
+OWN = {'chute': 'f4', 'chute_drop': 'f4', 'chute_flutter': 'f4', 'leg_locks': 'b737', 'brake_lever': 'b737', 'trim_wheel': 'b737'}      # (all others belong to every aircraft: common/)
 
 
 def main(names=()):

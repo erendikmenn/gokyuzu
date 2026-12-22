@@ -109,7 +109,7 @@ try {
       for (let i = 9; i >= 0; i--) { pilot.gear = i / 10; await step(); }
       await step(7);
       // (an aircraft with gear steps has three leg locks, and an airliner's braked wheels stop in the bay as they lock up)
-      points.gear = [count('gear_unlock'), count('gear_lock_down') + count('gear_locks'), count('gear_lock_up') + count('wheel_stow')];
+      points.gear = [count('gear_unlock'), count('gear_lock_down') + count('gear_locks') + count('leg_locks'), count('gear_lock_up') + count('wheel_stow')];
       points.doors = [count('gear_door'), count('gear_door_shut'), count('gear_lever')];
       points.ended = layer('gear_motor').g;
       // Use the actual ramp of the first detent, including slat-only travel.
