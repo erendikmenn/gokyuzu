@@ -471,10 +471,11 @@ class FixedWingAssist {
     else if (!this.app && !this.climbout && !sys.gearHandleDown && this.airT > 45 && world && world.runways) this.cue = 'approach';
   }
 
-  /** Lowest speed the protections allow: 1.15 VS1g of the present configuration + 3 kt (≈ V2 after take-off). */
+  /** Lowest speed the protections allow: 1.15 VS1g of the present configuration + 3 kt (≈ V2 after take-off); for an
+   *  aircraft that flies its approach closer to the stall than that (F-4E: spec.vlsFactor 1.10), 4 % below its VLS. */
   _vProt() {
     const vs1g = this.m.vSpeeds.vs1g || 40;
-    return vs1g * 1.15 + 3 * KT;
+    return vs1g * Math.min(1.15, (this.m.spec.vlsFactor ?? 1.2) - 0.04) + 3 * KT;
   }
 
   _overRunwayArea(world) {
