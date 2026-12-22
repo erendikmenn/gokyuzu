@@ -1,5 +1,5 @@
 // San Francisco's tree pack (tools/geo/city_trees.py, trees_canopy.py): the list matches the files, no built-up district
-// and no island is bare, and nothing grows on a runway.
+// and no island is bare, and nothing grows on a runway or right before it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -35,11 +35,11 @@ test('no district of a thousand houses is bare, nor Alcatraz or Treasure Island'
 });
 
 const runways = root + 'data/sf/runways.json';
-test('no tree stands on a runway', { skip: skip || (!fs.existsSync(runways) && 'no runway data here') }, () => {
+test('no tree stands on a runway or in the 600 m before its ends', { skip: skip || (!fs.existsSync(runways) && 'no runway data here') }, () => {
   const list = J(runways).airports.flatMap((a) => a.runways.map((r) => ({ id: `${a.icao} ${r.id}`, w: r.width / 2 + 15, a: r.ends[0], b: r.ends[1] })));
   assert.ok(list.length >= 7);
   for (const t of pack.tiles) {
-    const near = list.filter((r) => Math.min(r.a.x, r.b.x) < t.i * 2000 + 2100 && Math.max(r.a.x, r.b.x) > t.i * 2000 - 100 && Math.min(r.a.z, r.b.z) < t.j * 2000 + 2100 && Math.max(r.a.z, r.b.z) > t.j * 2000 - 100);
+    const near = list.filter((r) => Math.min(r.a.x, r.b.x) < t.i * 2000 + 2650 && Math.max(r.a.x, r.b.x) > t.i * 2000 - 650 && Math.min(r.a.z, r.b.z) < t.j * 2000 + 2650 && Math.max(r.a.z, r.b.z) > t.j * 2000 - 650);
     if (!near.length) continue;
     const b = file(t);
     for (let k = 0; k < t.n; k++) {
@@ -47,6 +47,7 @@ test('no tree stands on a runway', { skip: skip || (!fs.existsSync(runways) && '
       for (const r of near) {
         const dx = r.b.x - r.a.x, dz = r.b.z - r.a.z, L = Math.hypot(dx, dz), u = ((x - r.a.x) * dx + (z - r.a.z) * dz) / L, v = Math.abs((x - r.a.x) * dz - (z - r.a.z) * dx) / L;
         assert.ok(u < -60 || u > L + 60 || v > r.w, `${r.id}: tree at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+        assert.ok(u < -590 || u > L + 590 || v > 149, `${r.id}: tree on the approach, ${x.toFixed(0)}, ${z.toFixed(0)}`);
       }
     }
   }
