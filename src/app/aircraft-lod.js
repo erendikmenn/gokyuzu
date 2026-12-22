@@ -201,6 +201,23 @@ function airlinerGear(skeleton, named, lodScene) {
   return parts;
 }
 
+// The F-16, F-22 and F-4 LODs have their legs down as part of one mesh: over a start in the air the surfaces inside the
+// boxes of the full model's legs, wheels and open doors are left out until the full model comes.
+const STOWED = {};
+function stowedGear(skeleton, lodScene) {
+  let moves = false;   // (F-35, KAAN, NF-5, UH-60: the LOD's own gear nodes, which the rig folds)
+  lodScene.traverse((o) => { if (/^gear_/.test(o.name)) moves = true; });
+  if (moves) return null;
+  const boxes = [];
+  skeleton.traverse((m) => {
+    if (!m.userData.placeholder || !m.geometry?.boundingBox) return;
+    let node = m;
+    while (node && !/^(gear|wheel|leg|brace)_/.test(node.name)) node = node.parent;
+    if (node) boxes.push({ box: m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld), target: STOWED });
+  });
+  return boxes.length ? boxes : null;
+}
+
 // New compact attributes belong only to the temporary rig. Keeping the
 // original attributes would also keep the full bounds on every split part.
 function indexedPart(source, faces) {
@@ -286,9 +303,10 @@ function splitGear(mesh, candidates, root) {
  * and the full GLB share the frame (origin = CG, nose −Z) and the rest poses of common nodes.
  * The LOD file is shared with the airports' parked aircraft (same cached load): the stand-in gets its own copies of the
  * materials (rigs change lens / light materials by name). Textures and unchanged geometries stay shared.
+ * airborne: the flight starts in the air, wheels up (stowedGear).
  * Returns the copied materials and temporary gear geometries to dispose after the swap.
  */
-export function graftLod(skeleton, lodScene) {
+export function graftLod(skeleton, lodScene, { airborne = false } = {}) {
   skeleton.updateMatrixWorld(true);
   lodScene.updateMatrixWorld(true);
   const named = new Map();
@@ -299,6 +317,7 @@ export function graftLod(skeleton, lodScene) {
   const copies = new Map();
   const own = (mat) => { if (!mat) return mat; let c = copies.get(mat); if (!c) { c = mat.clone(); copies.set(mat, c); } return c; };
   const gear = airlinerGear(skeleton, named, lodScene), geometries = [];
+  const stowed = airborne && !gear ? stowedGear(skeleton, lodScene) : null;
   function attach(m, geometry, anchor, target) {
     const copy = new THREE.Mesh(geometry, Array.isArray(m.material) ? m.material.map(own) : own(m.material));
     rel.multiplyMatrices(inv.copy(anchor.matrixWorld).invert(), m.matrixWorld);
@@ -318,10 +337,16 @@ export function graftLod(skeleton, lodScene) {
       }
       continue;
     }
+    let geometry = m.geometry;
+    const groups = stowed && splitGear(m, stowed, skeleton);
+    if (groups?.has(STOWED)) {
+      if (!groups.has(skeleton)) continue;
+      geometries.push(geometry = indexedPart(m.geometry, groups.get(skeleton)));
+    }
     let anchor = m, target = null;
     for (; anchor && anchor !== lodScene; anchor = anchor.parent) if (anchor.name && named.has(anchor.name)) { target = named.get(anchor.name); break; }
     if (!target) { anchor = lodScene; target = skeleton; }
-    attach(m, m.geometry, anchor, target);
+    attach(m, geometry, anchor, target);
   }
   return { materials: new Set(copies.values()), geometries };
 }
