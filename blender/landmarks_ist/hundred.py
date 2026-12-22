@@ -361,7 +361,7 @@ def olimpiyat(b, S):
 
 
 def fatih_terim(b, S):
-    # 17 156 seats, one covered ring; orange and navy; height 26 m tahmin
+    # one covered ring of seats; orange and navy; height 26 m tahmin
     seats = lambda i, m, f: '#1E2F55' if (i // 6) % 4 == 0 else '#E0722B'      # noqa: E731
     bowl(b, S, dict(pitch=169.0, ground=166.0, top=194.0, wall_top=188.0, seats=seats, margin=6, tiers=[(0, 170.0, 0.9, 185.5)],
                     wall=['#EEEFEF', '#EEEFEF', '#E0722B', '#EEEFEF', '#1E2F55'], glass=(6.0, 11.0), base='#5F666B',
@@ -404,7 +404,7 @@ def sinan_erdem(b, S):
 
 
 def ulker_arena(b, S):
-    # round hall, 13 000 seats; navy and white panels; height 30 m tahmin
+    # round hall; navy and white panels; height 30 m tahmin
     P = ccw(S['poly']['outer'])
     block(b, P, 52.0, 88.0, '#E3E6E8', parapet=0)
     n = len(P)

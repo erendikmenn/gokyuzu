@@ -20,7 +20,7 @@ from lmkit import MB  # noqa: E402
 from old_city import anchor, gable, lead_dome  # noqa: E402
 
 LEAD, LIME, BRICK, CREAM, WHITE, TILE, SLATE, GOLD = '#7C858B', '#CFC8B8', '#A3614A', '#DCCFB2', '#E8E5DC', '#94604E', '#565E64', '#C9A447'
-QIBLA = math.radians(90 - 151.6)        # direction of prayer in the model frame (azimuth 151.6 degrees)
+QIBLA = math.radians(90 - 151.6)        # direction of prayer in the model frame (azimuth 151.6 degrees: great circle from 41.0082 N 28.9784 E to the Kaaba, 21.4225 N 39.8262 E)
 
 
 def rot(a):

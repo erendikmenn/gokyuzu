@@ -6,6 +6,7 @@ ground from the game's own terrain (terrain_hz_sampler.HzDem). Writes
                                                  min / median / 98th percentile / max per outline (m MSL)
   data/ist/landmarks-exclude-hundred.json        zones where the generic city buildings are dropped (city_patch_ist.py)
 Blender: blender/landmarks_ist/hundred.py (heights, colours and their sources are there).
+The extract is not in the repository: a later one may move outlines slightly; the layout file that was used is committed.
 Usage: SERVE_BASE=http://localhost:<dev server>/ .cache/venv/bin/python tools/geo/landmarks_ist_hundred.py [--read]
        (--read: read the extract again, about a minute; otherwise .cache/osm/hundred.json)
 """
