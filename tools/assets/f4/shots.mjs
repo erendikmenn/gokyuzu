@@ -27,6 +27,14 @@ export const VIEWS = {
   kc_chase: { kc: 1, at: [-22, 6, 22], look: [0, 1, 0], fov: 50 },
   f4_chase: { at: [-13, 4.5, 16], look: [0, .6, 0], fov: 50, v: up },
   fin: { at: [-6.5, 2.2, 8.5], look: [0, 1.7, 7], fov: 46 },
+  // as the reference photographs of the paints were taken (lift: metres above the runway)
+  tank_l: { at: [-14, -1.5, -1.2], look: [-3.35, -.8, -1.2], fov: 26 },
+  ph_left: { at: [-21, .5, -1.5], look: [0, .35, 0], fov: 42 },
+  ph_left_open: { at: [-21, .5, -1.5], look: [0, .35, 0], fov: 42, v: { canopy: 1 } },
+  ph_right_open: { at: [20, .5, -4.5], look: [0, .35, -.3], fov: 42, v: { canopy: 1 } },
+  ph_front_r: { at: [10, -.1, -15], look: [0, .4, -1.2], fov: 40, v: { canopy: 1 } },
+  ph_under: { lift: 120, at: [-8.5, -4.6, -20], look: [0, -.1, 0], fov: 36, v: { onGround: false, gearCompression: [0, 0, 0], flaps: 1 } },
+  ph_climb: { lift: 120, at: [-21, -1.4, -1.5], look: [0, .2, 0], fov: 42, v: { onGround: false, gearCompression: [0, 0, 0], gear: .55, flaps: 1 } },
   // from the pilot's eye: yaw and pitch in degrees, + = right, up
   eye: { eye: [0, 0], fov: 100, v: { ...up, aileron: .3, elevator: .2, engines: [{ n1: .9, throttle: .8, afterburner: 0 }, { n1: .9, throttle: .8, afterburner: 0 }] } },
   eye_down: { eye: [0, -38], fov: 90 },
@@ -48,7 +56,9 @@ async function main() {
       extra: `${map}${livery ? `&livery=${livery}` : ''}&telemetry=0${arg('--extra', '')}` });
     await page.addStyleTag({ content: '#hud, #ui { display: none !important; }' });
     await page.waitForFunction(() => !window.__game.rig.object.userData.lod && !document.querySelector('.loading'), null, { timeout: 60000 });
-    if (names.some((n) => VIEWS[n].eye) && id === 'f4') await page.waitForFunction(() => window.__game.rig.cockpitReady, null, { timeout: 60000 });
+    const inside = names.some((n) => VIEWS[n].eye);
+    if (inside) await page.evaluate(() => { const g = window.__game, l = g.loadCockpit; if (l) { g.loadCockpit = null; l(); } });      // (phones load it on entry)
+    if (inside && id === 'f4') await page.waitForFunction(() => window.__game.rig.cockpitReady, null, { timeout: 60000 });
     await sleep(+arg('--wait', 4000));
     if (flag('--kc135')) await page.evaluate(async () => {     // the tanker's skin is the bar: same place, same light, 60 m to the right
       const g = window.__game, { loadTanker } = await import('/src/refuel/kc135-rig.js'), { createAssetLoader } = await import('/src/core/assets.js');
@@ -66,6 +76,8 @@ async function main() {
         g.paused = true;
         if (turn && !g.__turned) { g.__turned = true; o.rotateY(turn * Math.PI / 180); g.flight.quaternion.copy(o.quaternion); }     // the sun on the side one wants
         cr.update = () => {};
+        g.flight.position.y += (view.lift ?? 0) - (g.__lift ?? 0); g.__lift = view.lift ?? 0;
+        o.position.copy(g.flight.position);
         if (view.kc) { o = g.__tanker; o.children[0].visible = true; o.children[1].visible = false; }
         const V = c.position.constructor, base = g.flight.getVisualState ? structuredClone(g.flight.getVisualState()) : {};
         const own = Object.getPrototypeOf(g.rig).update ?? (g.rig.__own ??= g.rig.update);

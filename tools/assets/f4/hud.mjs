@@ -1,6 +1,6 @@
 // The head-up display against the world behind it, in the running game: a ray from the pilot's eye at each angle meets the glass
 // where the symbols draw that angle (PASS within 0.2°), and a picture of the approach, zoomed in on the glass.
-//   node tools/assets/f4/hud.mjs [--out dir]
+//   node tools/assets/f4/hud.mjs [--out dir] [--extra '&device=phone'] [--w 1600 --h 900]
 import fs from 'node:fs';
 import path from 'node:path';
 import { launch, openGame, sleep, arg } from '../../perf/lib.mjs';
@@ -8,9 +8,10 @@ import { hudView } from '../../../src/aircraft/f4/instruments.js';
 
 const out = path.resolve(arg('--out', 'renders/aircraft/f4/flight'));
 fs.mkdirSync(out, { recursive: true });
-const { browser, page } = await launch({ width: 1600, height: 900, gl: 'off' });
+const { browser, page } = await launch({ width: +arg('--w', 1600), height: +arg('--h', 900), gl: 'off' });
 try {
-  await openGame(page, { aircraft: 'f4', spawn: 'AIR-SFO-FINAL', base: arg('--base', 'http://localhost:5182/'), quality: 'high', pr: 1, extra: '&telemetry=0&sim=thread&lod=0' });
+  await openGame(page, { aircraft: 'f4', spawn: 'AIR-SFO-FINAL', base: arg('--base', 'http://localhost:5182/'), quality: 'high', pr: 1, extra: '&telemetry=0&sim=thread&lod=0' + arg('--extra', '') });
+  await page.evaluate(() => { const g = window.__game, l = g.loadCockpit; if (l) { g.loadCockpit = null; l(); } });      // (phones load it on entry)
   await page.waitForFunction(() => window.__game.rig.cockpitReady, null, { timeout: 90000 });
   await page.evaluate(() => window.__game.cameraRig.setMode('cockpit'));
   await sleep(4000);

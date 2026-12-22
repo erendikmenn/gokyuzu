@@ -9,21 +9,19 @@ const OUT = 'renders/aircraft/f4', index = JSON.parse(fs.readFileSync('assets/ai
 const only = arg('--only', '').split(',').filter(Boolean), ids = Object.keys(index).filter((id) => !only.length || only.includes(id));
 // camera and what it looks at, in metres in the aircraft's frame; the paints with their art on the right side are seen from there
 const RIGHT = new Set(['50yil', 'ataturk']);
-const AT = [-10.6, .5, -11.2], LOOK = [-.2, .25, -.7], FOV = 40;
+const AT = [-14.5, 1.5, -15.5], LOOK = [0, .15, -1.1], FOV = 27.5, SUN = 62, HEADING = 297.9;       // SUN: degrees the sun stands off the nose, on the camera's side
 
 fs.mkdirSync(OUT, { recursive: true });
 for (const id of ids) {
   const { browser, page, log } = await launch({ width: 1600, height: 900, gl: 'off' });
   try {
-    await openGame(page, { aircraft: 'f4', spawn: 'KSFO-28R', base: arg('--base', 'http://localhost:5182/'), quality: 'high', pr: 1, extra: `&livery=${id}&telemetry=0` });
+    await openGame(page, { aircraft: 'f4', spawn: 'KSFO-28R', base: arg('--base', 'http://localhost:5182/'), quality: 'high', pr: 1, extra: `&livery=${id}&telemetry=0&sunEl=32&sunAz=${(HEADING + (RIGHT.has(id) ? SUN : -SUN)) % 360}` });
     await page.addStyleTag({ content: '#hud, #ui { display: none !important; }' });
     await page.waitForFunction(() => !window.__game.rig.object.userData.lod && !document.querySelector('.loading'), null, { timeout: 60000 });
     await sleep(3000);
     await page.evaluate(([at, look, fov, side]) => {
       const g = window.__game, c = g.camera, o = g.rig.object, V = c.position.constructor;
       g.paused = true;
-      o.rotateY(side * 150 * Math.PI / 180);                    // the sun behind the camera
-      g.flight.quaternion.copy(o.quaternion);
       g.cameraRig.update = () => {};
       o.updateMatrixWorld(true);
       c.up.set(0, 1, 0);
