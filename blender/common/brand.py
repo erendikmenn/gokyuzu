@@ -1,7 +1,7 @@
 """Local brand / markings opt-ins: files outside git, used only when present.
 
-Apart from the two published display-team liveries (SoloTürk, Türk Yıldızları: blender/aircraft/<aircraft>/liveries/,
-display_livery() below, ASSETS-LICENSE.md "Display-team liveries"), the repository carries no third-party trademarks:
+Apart from the published display-team liveries (SoloTürk, Türk Yıldızları) and the further Turkish Air Force paints of the F-16C
+(blender/aircraft/<aircraft>/liveries/, display_livery() below, ASSETS-LICENSE.md "Display-team liveries"), the repository carries no third-party trademarks:
 every build script paints a fictional default (the "Gökyüzü" house livery TC-GKA / TC-GKB, neutral hangar lettering,
 fictional military markings). Anything else (a real airline livery,
 company lettering, real military insignia and serials) lives in a local brand directory outside git and is picked up

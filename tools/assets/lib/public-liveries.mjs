@@ -4,7 +4,7 @@
 // the F-16C and Türk Yıldızları on the NF-5A. They are built from blender/aircraft/<id>/liveries/<name>.py (git) and
 // are NOT under CC BY-NC 4.0: ASSETS-LICENSE.md, "Display-team liveries". pack_public builds them afresh from those
 // modules (never takes them from assets/), checks their index and phone copies (checkPublicLiveries), and every other
-// livery package or index entry (local brand files, blender/common/brand.py) stays out of the pack.
+// livery package or index entry (the F-16C's further Turkish paints, local brand files: blender/common/brand.py) stays out.
 //
 // Paths without a prefix are relative to assets/ (posix), e.g. 'aircraft/f16/f16_livery_soloturk.phone.glb'; pack
 // paths start with 'assets/'.
