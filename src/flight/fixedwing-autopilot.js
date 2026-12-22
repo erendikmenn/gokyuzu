@@ -9,6 +9,13 @@
 // RETARD, ROLLOUT on the centerline after touchdown (autobrake + ground spoilers do the rest), then the autopilot
 // disconnects below 10 m/s.
 // In the approach modes a firm stick input disconnects the autopilot (pilot takes over).
+// An approach that is not on the path and near its speed by 300 m / 150 m above the runway is broken off: level-off
+// 900 m above it, AP and A/THR stay on (nav event 'unstable').
+//
+// Energy: too fast or too high for the targets, A/THR goes to idle and the speedbrake comes out by itself on every type
+// (st.drag; not below 320 m AGL on airliners / 150 m on fighters, nor with more flap than autopilot.brakeFlap); a
+// descent is never given up for the speed, at most slowed to the rate that holds it. The pilot's speedbrake input owns
+// the lever until the autopilot is engaged again.
 //
 // LNAV (NAV lateral mode, src/nav/lnav.js): with a route set on the model (m.route, guidance in m.nav) the autopilot
 // engages in NAV and follows the legs (bank-limited turns with anticipation); each sequenced waypoint sets the altitude
@@ -53,6 +60,14 @@ const AIM_DIST = 300;           // m past the threshold (glide path origin, TCH 
 const NM = 1852;
 const NAV_KHDG_FIGHTER = 3.5;
 const DECRAB_H = 5;   // m AGL: the airliner autoland decrab starts (flare)
+const MAX_PATH = 0.3;           // sine of the steepest descent flown (17.5°; the autopilot disconnects at 25° nose down)
+const SPD_TOL = 3;              // m/s above the target speed: a descent keeps its rate …
+const SPD_BAND = 5;             // … and over the next 5 m/s goes over to the rate that holds the speed
+const SPD_TAU = 12;             // s, correction of the gust-free airspeed by the measured one
+const BRAKE_PLAY = 0.12;        // backlash of the automatic speedbrake: smaller changes of the demand do not move it
+const HIGH_APP = 100;           // m above the glide path of the route's approach: configure early
+const MISSED_H = 900;           // m above the runway: level-off of a broken-off approach
+const SETTLE_H = 200;           // m, height of the glide path where the approach speed should be reached (airliners)
 
 /**
  * Runway ends of world.runways (airports → runways → ends) as approach candidates (cached per data object).
@@ -157,7 +172,7 @@ export function createAutopilot(m) {
     routeApp: false, inhibitSearch: false, navSeq: -1, navVer: -1, navId: null, navAlt: NaN,
     navSpeed: NaN, navMach: 0, navAuto: false, speedSelected: false, speedRequest: null,
     liftT: 0, liftSpeed: 0, lift: {},
-    departureFlaps: 0, drag: 0, manualDrag: false, cfgT: 0, cfgGeo: {},
+    departureFlaps: 0, drag: 0, manualDrag: false, brake: false, brakeT: 0, brakeSet: 0, tas: 0, v: 0, vRate: 0, gate: 0, cfgT: 0, cfgGeo: {},
   };
 
   function lateralModeName() { return st.phase || (st.app && st.routeApp) ? 'LOC' : A.lnav ? 'NAV' : 'HDG'; }
@@ -181,7 +196,7 @@ export function createAutopilot(m) {
   function resetNav() {
     st.routeApp = false; st.inhibitSearch = false; st.navSeq = -1; st.navVer = -1; st.navId = null; st.navAlt = NaN;
     st.navSpeed = NaN; st.navMach = 0; st.navAuto = false; st.speedSelected = false; st.speedRequest = null; st.cfgT = 0;
-    st.liftT = 0; st.drag = 0; st.manualDrag = !!m.sys.speedbrakeCmd;
+    st.liftT = 0; st.manualDrag = !!m.sys.speedbrakeCmd;
     st.departureFlaps = !fighter && m._liftoff && m._airTime < 120 ? m.sys.flapIndex : 0;
   }
 
@@ -229,6 +244,68 @@ export function createAutopilot(m) {
     st.inhibitSearch = spec.category === 'airliner';
   }
 
+  /**
+   * The approach cannot be stabilised (too high, too fast or the gear still up near the runway): break it off instead of
+   * diving at the runway or landing long. Level flight ahead on the final course up to a missed-approach height; the
+   * pilot is told ('nav' event) and starts the next approach. The search stays off until the aircraft is cleaned up.
+   */
+  function breakOff() {
+    const rw = st.app;
+    st.phase = ''; st.gate = 0;
+    A.lnav = false; A.heading = wrap360(rw.course / DEG);
+    A.altitude = Math.ceil(Math.max(m.altitude, rw.elevation + MISSED_H) / (100 * FT)) * 100 * FT;
+    A.speed = clampFixedWing(m, A.speed); st.speedRequest = A.speed;
+    disarmApproach();
+    st.inhibitSearch = true;
+    m._emit('nav', { type: 'unstable' });
+  }
+
+  /**
+   * Approach gates, placed on the glide path (so a high aircraft meets them too): where the path is 300 m above the
+   * runway what is left must be recoverable, at 150 m (500 ft) the approach must be stabilised: on the path, near VAPP,
+   * gear down. Checked once each.
+   */
+  function stabilised(g) {
+    const hPath = g.gsAlt - st.app.elevation, dev = m.altitude - g.gsAlt, fast = m.ias - (m.vSpeeds.vapp || 0);
+    if (st.gate < 1 && hPath < 300) { st.gate = 1; if (dev > 120 || fast > 80 * KT) return false; }
+    if (st.gate < 2 && hPath < 150) { st.gate = 2; if (dev > 20 || fast > 25 * KT || m.sys.gear < 0.98) return false; }
+    return true;
+  }
+
+  /**
+   * Rate of descent (m/s, positive) that the drag of the present configuration sustains at a constant airspeed with
+   * idle thrust: what a descent may use without speeding up.
+   */
+  function idleSink() {
+    return (m.ad.qbar * spec.wingArea * m.cd.CD * m.ad.V) / (m.mass * G0);
+  }
+
+  /**
+   * Airspeed for the energy management, without the gusts: the balance of thrust, drag and flight path gives the
+   * acceleration, the measured airspeed corrects it slowly. st.v (IAS), st.vRate (its trend). The measured IAS alone
+   * swings by several m/s in turbulence and would work the speedbrake at every gust.
+   */
+  function trackSpeed(h) {
+    const ad = m.ad, V = Math.max(ad.V, 30);
+    const acc = (m.pp.st.thrust - ad.qbar * spec.wingArea * m.cd.CD) / m.mass - (G0 * ad.vs) / V;
+    st.tas += acc * h + (ad.V - st.tas) * Math.min(1, h / SPD_TAU);
+    const v = st.tas * (ad.ias / V);
+    st.vRate += ((v - st.v) / Math.max(h, 1e-4) - st.vRate) * Math.min(1, h / 1.0);
+    st.v = v;
+  }
+
+  /**
+   * Rate of a descent that wants `want` m/s with `excess` m/s above its target speed. Never zero (an aircraft that is
+   * fast and high would stay high), but without the part the drag cannot absorb: over SPD_BAND the wanted rate fades
+   * into the one that holds the speed; beyond it up to half of the drag slows the aircraft instead.
+   */
+  function descentRate(want, excess) {
+    if (excess <= SPD_TOL) return want;
+    const over = excess - SPD_TOL;
+    const keep = idleSink() * (1 - 0.5 * clamp((over - SPD_BAND) / 15, 0, 1));
+    return keep >= want ? want : want + (keep - want) * clamp(over / SPD_BAND, 0, 1);
+  }
+
   function engage() {
     if (m.crashed || m.wow || m.agl < 30) return false;
     A.on = true; A.athr = true;
@@ -237,6 +314,7 @@ export function createAutopilot(m) {
     A.speed = Math.max(m.ias, m.vSpeeds.vls || 0);     // engaged while slow (e.g. to silence a disconnect alert): at least VLS
     st.athrI = m._leverPower();
     st.iasPrev = m.ias; st.iasRate = 0;
+    st.tas = m.ad.V; st.v = m.ad.ias; st.vRate = 0;
     st.lastLever = null;
     st.app = null; st.phase = ''; st.retard = false; st.searchT = 0;
     resetNav();
@@ -266,7 +344,7 @@ export function createAutopilot(m) {
   function disengage(reason = '') {
     if (!A.on) return;
     A.on = false; A.athr = false; A.lnav = false;
-    out.active = false; st.drag = 0;
+    out.active = false; st.drag = 0; st.brake = false; st.brakeSet = 0;
     st.phase = ''; st.app = null; st.routeApp = false;
     // hand the thrust back without a jump: the input lever is synced to the current autothrust setting
     m.pendingThrottle = m._effectiveLever();
@@ -298,6 +376,7 @@ export function createAutopilot(m) {
     // ---- automatic disconnects
     if (m.crashed || (!m.wow && (Math.abs(ad.phi) > 50 * DEG || ad.theta > 30 * DEG || ad.theta < -25 * DEG || m.stalled))) { disengage('limit'); return; }
     if (m.wow && st.phase !== 'ROLLOUT' && st.phase !== 'FLARE') { disengage('ground'); return; }
+    trackSpeed(h);
     const captured = st.phase === 'GS' || st.phase === 'LAND' || st.phase === 'FLARE' || st.phase === 'ROLLOUT';
     const stick = Math.max(Math.abs(inp.pitch ?? 0), Math.abs(inp.roll ?? 0));
     if (captured && stick > 0.3) { disengage('stick'); return; }
@@ -377,6 +456,7 @@ export function createAutopilot(m) {
     }
 
     // ---- approach arming / guidance
+    if (st.phase === 'GS' && !stabilised(st.geo)) { breakOff(); navOk = false; }
     const configured = m.sys.gearHandleDown || m.flapIndexTarget >= (P.appFlap ?? 99);
     if (!configured) st.inhibitSearch = false;
     const wantApp = st.routeApp || (configured && !st.inhibitSearch);
@@ -410,13 +490,14 @@ export function createAutopilot(m) {
       A.heading = wrap360(hdgCmd / DEG);
       if (!st.phase) {
         // glide slope capture when established laterally and at / above the beam
-        if (Math.abs(g.lateral) < 250 && m.altitude > g.gsAlt - 40 && g.along > 800) st.phase = 'GS';
+        if (Math.abs(g.lateral) < 250 && m.altitude > g.gsAlt - 40 && g.along > 800) { st.phase = 'GS'; st.gate = 0; }
       }
       if (st.phase === 'GS' && m.agl < 120) st.phase = 'LAND';
       if ((st.phase === 'LAND' || st.phase === 'GS') && m.agl < (P.flareHeight ?? 15)) st.phase = 'FLARE';
       if (st.phase === 'FLARE' && m.wow) {
-        // fighters have no autoland / autobrake: the autopilot hands over at touchdown
-        if (fighter) { disengage('touchdown'); return; }
+        // fighters have no autoland rollout: the autopilot hands over at touchdown, with a light wheel brake that runs
+        // the aircraft to a stop until the pilot brakes or adds thrust (fixedwing.js _systems)
+        if (fighter) { m.sys.autobrake = spec.autobrake?.landing ?? 'MED'; disengage('touchdown'); return; }
         st.phase = 'ROLLOUT'; st.rolloutT = 0;
       }
       if (st.phase) {
@@ -426,7 +507,13 @@ export function createAutopilot(m) {
         if (vapp && m.flapIndexTarget >= (P.appFlap ?? 0)) A.speed = moveToward(A.speed, vapp, 1.0 * h);
       }
       if (st.phase === 'GS' || st.phase === 'LAND') {
-        vsCmd = -gsSpeed * (st.app.gsTan ?? GS_TAN) + clamp((g.gsAlt - m.altitude) * 0.15, -3, 3);
+        // on the path: ±3 m/s around its rate. Captured from above: a steeper intercept down to 300 m above the ground,
+        // as far as the drag allows when it is also fast
+        const path = gsSpeed * (st.app.gsTan ?? GS_TAN), dev = m.altitude - g.gsAlt;
+        const extra = (fighter ? 14 : 5) * clamp((m.agl - 300) / 150, 0, 1) * clamp((dev - 20) / 40, 0, 1);
+        let dn = 3 + extra;
+        if (dev > 20) dn = Math.min(dn, Math.max(1, descentRate(path + dn, st.v - A.speed) - path));
+        vsCmd = -path + clamp(-dev * 0.15, -dn, 3);
       } else if (st.phase === 'FLARE') {
         // exponential flare toward flareSink, never steeper than the glide path's descent (at 15 m the law alone asked
         // for ~5 m/s against ~3.7 on the path: the nose went down first). Airliners: the command's own rate,
@@ -460,11 +547,15 @@ export function createAutopilot(m) {
     if (vsCmd == null) {
       const err = A.altitude - m.altitude;
       const vsMax = P.vsMax ?? (fighter ? 60 : 12);
-      vsCmd = clamp(err * 0.12, -vsMax, vsMax);
-      // speed protection of the vertical modes: never trade the target speed for climb / descent
-      const sErr = (fighter ? A.speed : spd) - m.ias;
-      if (vsCmd > 0 && sErr > 3) vsCmd = Math.max(0, vsCmd - (sErr - 3) * 1.2);
-      if (vsCmd < 0 && sErr < -3) vsCmd = Math.min(0, vsCmd - (sErr + 3) * 1.2);
+      vsCmd = clamp(err * 0.12, -Math.min(vsMax, V * MAX_PATH), vsMax);
+      // speed protection of the vertical modes: a climb waits for the target speed, a descent gives up rate but never
+      // stops. With A/THR off (a fighter's route, the lever moved) the pilot owns the speed: the route's target, which
+      // nothing flies any more, must not hold the aircraft at its height; only the aircraft's limits do
+      const sRef = fighter ? A.speed : spd;
+      const sLow = A.athr ? sRef : Math.min(sRef, (m.vSpeeds.vls || 0) * 1.3);
+      const sHigh = A.athr ? sRef : clampFixedWing(m, 999);
+      if (vsCmd > 0 && sLow - m.ias > 3) vsCmd = Math.max(0, vsCmd - (sLow - m.ias - 3) * 1.2);
+      if (vsCmd < 0) vsCmd = -descentRate(-vsCmd, st.v - sHigh);
       // A high waypoint can ask for the full climb in one tick, before
       // the aircraft has built up speed. Bound the upward share of motion
       // only while following the route's own target, outside an approach.
@@ -495,7 +586,7 @@ export function createAutopilot(m) {
     const gCmd = Math.asin(clamp(vsCmd / V, -0.6, 0.6));
     const Kg = P.Kgamma ?? (fighter ? 1.2 : 0.8);
     out.nCmd = m.fcs.nLevel(ad.gamma, ad.phi, true) + (V * Kg * (gCmd - ad.gamma) + flareFF) / G0;
-    out.nCmd = clamp(out.nCmd, fighter ? -1 : 0.5, fighter ? 4 : 1.6);
+    out.nCmd = clamp(out.nCmd, fighter ? 0.2 : 0.5, fighter ? 2.5 : 1.6);
 
     // ---- rollout: nose down, centerline via the rudder / nose wheel, idle
     if (st.phase === 'ROLLOUT') {
@@ -522,30 +613,53 @@ export function createAutopilot(m) {
       st.athrI = clamp(st.athrI + (P.athrKi ?? 0.012) * e * h, 0, pMaxT);
       out.power = clamp(st.athrI + (P.athrKp ?? 0.05) * e - (P.athrKd ?? 0.25) * st.iasRate, 0, pMaxT);
     }
-    if (spec.category === 'airliner') {
-      // Idle thrust alone may not dissipate energy fast enough in a managed
-      // descent. Blend in the flight spoilers with a short IAS trend lead.
-      // Keep a pilot selection independent and stow before an approach.
-      const height = m.altitude - A.altitude;
-      const canBrake = A.athr && !st.app && !st.phase && !st.manualDrag &&
-        !m.sys.speedbrakeCmd && !m.wow && !m.sys.gearHandleDown && m.sys.gear < .02 &&
-        m.sys.flapIndex === 0 && m.sys.flapPos < .02 && m.agl > 320 && height > 10;
-      let demand = 0;
-      if (canBrake) {
-        const excess = ias - spd + clamp(st.iasRate, -1.5, 1.5) * 3;
-        demand = clamp((excess - .75) / 3.25, 0, 1) * clamp((height - 10) / 75, 0, 1) *
-          clamp((ias - (m.vSpeeds.vls || 0) - 6 * KT) / (5 * KT), 0, 1) * clamp((.15 - out.power) / .1, 0, 1);
+    // ---- automatic speedbrake: idle thrust alone may not shed the energy of a speed cut, a descent or a hot approach.
+    // Proportional to the excess speed with a 3 s trend lead, so it eases in as the target comes up. It opens for a
+    // descent that gains speed or for a large excess in level flight / on the glide slope (idle thrust does the small
+    // ones), then stays available until it has not been needed for 2 s; the autothrust idles meanwhile. Never against
+    // the pilot's thrust (A/THR off) or speedbrake selection, near VLS, close to the ground, or with more flaps than
+    // the aircraft allows it with (airliners, spec.autopilot.brakeFlap). In level flight an airliner extends it gently.
+    // On a route approach an airliner's target speed follows the flap limits down (frame()), so it says nothing about
+    // the approach speed far below: on that glide slope the brake also works for the deceleration still needed to be at
+    // VAPP + 10 kt by SETTLE_H (kinetic energy and height above the path over the distance left). Idle thrust and the
+    // configuration give about 0.25 m/s²; a normal approach needs less than 0.05. On a plain ILS the pilot's selected
+    // speed is the target.
+    const sys = m.sys, flapMax = P.brakeFlap ?? 0;
+    const canBrake = !st.manualDrag && !sys.speedbrakeCmd && !m.wow && (!st.phase || st.phase === 'GS') &&
+      m.agl > (fighter ? 150 : 320) && (fighter || (sys.flapIndex <= flapMax && sys.flapPos < flapMax + 0.02));
+    let demand = 0, high = false;
+    if (canBrake) {
+      const excess = st.v - spd, lead = excess + clamp(st.vRate, -5, 1.5) * 3;
+      high = m.altitude - (st.phase ? st.geo.gsAlt : A.altitude) > (st.phase ? 30 : 60);
+      const idle = A.athr || m._leverPower() < (st.brake ? 0.15 : 0.05);
+      let need = 0;
+      if (st.phase && !fighter && A.lnav && m.route?.approach) {
+        const vt = (m.vSpeeds.vapp || Infinity) + 10 * KT;
+        if (st.v > vt) {
+          need = ((st.v * st.v - vt * vt) / 2 + G0 * Math.max(m.altitude - st.geo.gsAlt, 0)) /
+            Math.max(st.geo.along - SETTLE_H / (st.app.gsTan ?? GS_TAN), SETTLE_H);
+        }
       }
-      st.drag = canBrake ? moveToward(st.drag, demand, h * .65) : 0;
-    }
+      if (idle) demand = Math.max(clamp((lead - 0.75) / 5, 0, 1), clamp((need - 0.14) / 0.08, 0, 1)) * clamp((ias - (m.vSpeeds.vls || 0) - 6 * KT) / (5 * KT), 0, 1);
+      if (st.brake) {
+        st.brakeT = demand > 0 ? 0 : st.brakeT + h;
+        if (st.brakeT > 2 || !idle) st.brake = false;
+      } else if (demand > 0 && (need > 0.22 || (high ? lead > 4 : excess > (st.phase || !fighter ? 12 : 8)))) { st.brake = true; st.brakeT = 0; }
+      if (!st.brake) demand = 0;
+      else if ((excess > 0 || need > 0.14) && A.athr && !st.retard) out.power = 0;
+    } else st.brake = false;
+    if (demand === 0 || demand === 1) st.brakeSet = demand;
+    else st.brakeSet = clamp(st.brakeSet, demand - BRAKE_PLAY, demand + BRAKE_PLAY);
+    st.drag = canBrake ? moveToward(st.drag, st.brakeSet, h * (fighter || high ? 0.65 : 0.2)) : 0;
     setMode();
   }
 
   /**
    * Once per frame (FixedWingModel.step): on a route approach flown by the autopilot the pilot-monitoring assist
    * configures the aircraft when the pilot has not: gear down at the glide-slope capture (or inside 7.5 NM on the final
-   * legs); airliners also extend the flaps one detent at a time while the target speed is below what the present
-   * configuration flies comfortably, slowing to the next detent's VFE on the glide slope.
+   * legs, or inside 15 NM when more than 100 m above the glide path: drag to get down); airliners also extend the
+   * flaps one detent at a time while the target speed is below what the present configuration flies comfortably,
+   * slowing to the next detent's VFE on the glide slope.
    */
   function frame(dt) {
     if (!A.on || !A.lnav || m.wow || !m.route) return;
@@ -570,7 +684,11 @@ export function createAutopilot(m) {
     const sys = m.sys, V = m.vSpeeds, ias = m.ias;
     const onGs = st.phase === 'GS' || st.phase === 'LAND';
     const dThr = st.app ? approachGeometry(st.app, m._pos.x, m._pos.z, st.cfgGeo).distThreshold : Infinity;
-    if (!sys.gearHandleDown && (onGs || (st.routeApp && dThr < 7.5 * NM)) && ias < (V.vle || Infinity) - 5 * KT) m.command('gear');
+    // high on the way in: the drag of the gear and the flaps early, as soon as the speed allows them
+    const rwA = m.route.approach.rw, gA = approachGeometry(rwA, m._pos.x, m._pos.z, st.cfgGeo), dA = gA.distThreshold;
+    const high = dA > 0 && dA < 15 * NM && Math.abs(gA.lateral) < dA * 0.5 && m.altitude - gA.gsAlt > HIGH_APP &&
+      Math.abs(wrap180((m.ad.psi - rwA.course) / DEG)) < 60;
+    if (!sys.gearHandleDown && (onGs || high || (st.routeApp && dThr < 7.5 * NM)) && ias < Math.min(V.vle || Infinity, spec.limits.vlo || Infinity) - 5 * KT) m.command('gear');
     st.cfgT -= dt;
     if (fighter || st.cfgT > 0 || st.phase === 'FLARE') return;
     const det = spec.flapDetents, k = sys.flapIndex, kL = spec.landingFlapIndex ?? det.length - 1;
@@ -580,13 +698,13 @@ export function createAutopilot(m) {
     if (onGs) {
       want = true;
       if (A.speed > vfeNext - 8 * KT) A.speed = Math.max(vfeNext - 8 * KT, (V.vls || 0) + 5 * KT);
-    } else want = A.speed < (V.vls || 0) + 12 * KT;
+    } else want = high || A.speed < (V.vls || 0) + 12 * KT;
     if (want && ias < vfeNext - 4 * KT) { m.command('flapsDown'); st.cfgT = 4; }
   }
 
   function reset() {
     A.on = false; A.athr = false; A.mode = ''; A.lnav = false; out.active = false;
-    st.phase = ''; st.app = null; st.retard = false; resetNav();
+    st.phase = ''; st.app = null; st.retard = false; st.drag = 0; st.brake = false; st.brakeSet = 0; resetNav();
   }
 
   return { st, engage, engageNav, disengage, toggle, update, frame, reset };

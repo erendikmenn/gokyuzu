@@ -118,7 +118,7 @@ export default {
     rudderLimiter: [160 * KT, 380 * KT, 0.14],
   },
   limits: { vmo: 350 * KT, mmo: 0.82, vle: 280 * KT, vlo: 250 * KT, nMax: 2.5 },
-  autopilot: { vsMax: 12, bankMax: 25, rollRate: 5, appFlap: 4, flareHeight: 15, flareSink: 0.45, flareTau: 3.2, retardHeight: 6 },
+  autopilot: { vsMax: 12, bankMax: 25, rollRate: 5, appFlap: 4, brakeFlap: 4, flareHeight: 15, flareSink: 0.45, flareTau: 3.2, retardHeight: 6 },
   autobrake: { landing: 'MED', decel: { LO: 1.7, MED: 3.0 } },
 
   // ---- performance / reference speeds (IAS, m/s, at vSpeedMass) ----

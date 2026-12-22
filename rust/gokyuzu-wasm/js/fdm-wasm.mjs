@@ -52,7 +52,7 @@ export const FAIL_CAUSES = Object.freeze(['', 'failure', 'flameout', 'fire', 'sh
 export const FAIL_WHICH = Object.freeze(['all', 'nose', 'left', 'right']);
 /** autopilot.rs ApReason → the 'autopilot' event's reason. */
 export const AP_REASONS = Object.freeze(['', 'pilot', 'limit', 'ground', 'stick', 'touchdown', 'rollout', 'failure', 'ditch', 'assist']);
-export const NAV_EVENTS = Object.freeze(['athr', 'end', 'hdg']);
+export const NAV_EVENTS = Object.freeze(['athr', 'end', 'hdg', 'unstable']);
 /** FW_STATE.FLAGS2 bits. */
 export const FW_FLAG2 = Object.freeze({ DITCHED: 1, TAIL_STRIKE: 2, RAT: 4, EPU: 8, REVERSER_CMD: 16 });
 export const ATHR_MODES = Object.freeze(['', 'A.FLOOR', 'TOGA LK']);
