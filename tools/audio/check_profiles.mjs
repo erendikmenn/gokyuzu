@@ -49,7 +49,7 @@ for (const id of ids) {
   for (const n1 of [0, 0.1, 0.25, 0.5, 0.8, 1, 1.1]) for (const tas of [0, 50, 150, 400]) for (const ab of [0, 1]) for (const cockpit of [false, true]) {
     const e = { i: 0, n1, n1s: n1, pow: Math.max(0, n1 - 0.2) / 0.8, ab, rev: ab, on: n1 > 0 ? 1 : 0, lit: 1 - ab };
     const s = { cockpit, t: 0, dt: 0.016, eng: [e, e], n1, n1s: n1, pow: e.pow, ab, rev: ab, thr: n1, tas, ias: tas, mach: tas / 340, qn: (tas / 150) ** 2,
-      gs: tas, vs: -3, agl: 100, g: 1 + ab * 8, onGround: tas < 60 ? 1 : 0, gear: 1, flaps: 0.5, flapsIndex: 1, flapsCount: 5, spoilers: ab, speedbrake: ab,
+      gs: tas, vs: -3, agl: 100, aoa: tas ? 12 : 0, buffet: ab, ptu: ab, refuel: ab, stabMoving: ab, g: 1 + ab * 8, onGround: tas < 60 ? 1 : 0, gear: 1, flaps: 0.5, flapsIndex: 1, flapsCount: 5, spoilers: ab, speedbrake: ab,
       brakes: ab, canopy: ab, gearMoving: ab, flapMoving: ab, canopyMoving: ab, rotor: n1, collective: n1, torque: n1, stalled: !!ab, dead: false,
       w: { stall: !!ab, overspeed: !!ab, gear: !!ab, bank: !!ab, sinkRate: !!ab, pullUp: !!ab }, fuelFrac: 1, rotorLow: !!ab, pitch: 0 };
     for (const l of p.layers) for (const fn of ['gain', 'rate', 'lp', 'ext', 'int']) {

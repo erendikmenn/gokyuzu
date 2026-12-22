@@ -133,4 +133,55 @@ for (const id of ['a320neo', 'b737']) {
   assert.deepEqual(events, ['touchdownLight', 'noseTouch'], 'a short hop over a seam is not another landing');
 }
 
-console.log('PASS gear, flaps, slats, resets, spoilers, tyre contact, bounce, nose, ditch and crash');
+{
+  // the gear of each model in steps: lever, doors, legs, doors, in the order and at the shares of its own animation
+  const run = async (id, from, to) => {
+    const { default: p } = await import(`../src/audio/profiles/${id}.js`);
+    const { events, sample, s } = recorder(p.mech);
+    const at = [];
+    sample({ gear: from, gearHandle: from === 1 }); events.length = 0;
+    for (let k = 0; k <= 100; k++) {
+      const n = events.length;
+      sample({ gear: from + (to - from) * k / 100, gearHandle: to === 1 });
+      for (const e of events.slice(n)) at.push(`${e}@${s.gear.toFixed(2)}`);
+      if (k && k < 100) assert.equal(s.gearMoving, 1);
+    }
+    assert.equal(s.gearMoving, 0);
+    return at.join(' ');
+  };
+  assert.equal(await run('f16', 0, 1), 'gearLever@0.00 gearUnlock@0.01 gearDoor@0.20 gearLockDown@0.85', 'its doors stay open');
+  assert.equal(await run('f16', 1, 0), 'gearLever@1.00 gearUnlock@0.99 gearLockUp@0.20 gearDoorShut@0.00');
+  assert.equal(await run('a320neo', 0, 1), 'gearLever@0.00 gearUnlock@0.01 gearDoor@0.18 gearLockDown@0.85 gearDoorShut@1.00');
+  assert.equal(await run('a320neo', 1, 0), 'gearLever@1.00 gearUnlock@0.99 gearDoor@0.85 gearLockUp@0.17 gearDoorShut@0.00');
+}
+
+{
+  // burner gate both ways; F-4 slats by angle of attack with hysteresis, not on the ground
+  const { events, sample } = recorder({ gate: .9, slats: { open: 4.6, close: 3.6 } });
+  for (const [thr, aoa] of [[.5, 2], [.95, 2], [1, 2], [.8, 2], [.8, 5], [.8, 4], [.8, 3]]) sample({ thr, aoa, onGround: 0 });
+  assert.deepEqual(events, ['throttleGate', 'throttleGate', 'slats', 'slats']);
+  sample({ onGround: 1, aoa: 9 });
+  assert.equal(events.length, 4);
+}
+
+{
+  // A320 power transfer unit: one engine out on the ground, or in the air while something moves; never with both or none
+  const { sample, s } = recorder({ ptu: true });
+  const eng = (a, b) => [{ burning: a }, { burning: b }];
+  sample({ eng: eng(true, true), onGround: 1, gs: 0 }); assert.equal(s.ptu, 0);
+  sample({ eng: eng(true, false) }); assert.equal(s.ptu, 1);
+  sample({ eng: eng(false, false) }); assert.equal(s.ptu, 0);
+  sample({ eng: eng(true, false), onGround: 0, gs: 80 }, 3); assert.equal(s.ptu, 0, 'quiet in cruise');
+  sample({ gear: .5 }); assert.equal(s.ptu, 1);
+}
+
+{
+  // UH-60 doors: handle, stop of the rail, latch; no canopy seal
+  const I = { profile: { mech: { canopy: true, doors: .6 }, shots: { canopyStop: 'x' } } }, events = [];
+  const s = { t: 0, dt: 1 / 60, gear: 1, flaps: 0, slats: 0, canopy: 0 };
+  clearMechanics(I);
+  for (const canopy of [.3, 1, .4, 0]) { const P = { ...s }; s.canopy = canopy; s.t += s.dt; updateMotion(I, s, P, (_, n) => events.push(n)); }
+  assert.deepEqual(events, ['canopyUnlock', 'canopyStop', 'canopyLock']);
+}
+
+console.log('PASS gear, gear steps, burner gate, slats, PTU, cabin doors, flaps, slats, resets, spoilers, tyre contact, bounce, nose, ditch and crash');

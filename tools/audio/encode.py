@@ -29,7 +29,8 @@ GUARD = 0.1  # s of wrap-around material on each side of a loop
 # every file the runtime plays with loop = true (layers + alert loops)
 LOOPS = {f'common/{n}' for n in ('wind_ext', 'wind_canopy', 'wind_deck', 'buffet', 'gear_drag', 'gear_motor',
                                  'flap_airbus', 'flap_boeing', 'flap_fighter', 'canopy_motor', 'roll', 'brake_squeal',
-                                 'avionics')}
+                                 'avionics', 'canopy_air', 'canopy_damper', 'door_slide', 'ptu', 'brake_moan', 'refuel_flow',
+                                 'stab_motor')}
 LOOPS |= {f'{a}/{n}' for a in ('f16', 'f22', 'kaan', 'f35', 'nf5', 'f4') for n in ('whine_lo', 'whine_mid', 'whine_hi', 'core', 'howl',
                                                                                    'roar_lo', 'roar_hi', 'ab', 'rumble', 'ecs', 'breath')}
 LOOPS |= {f'{a}/{n}' for a in ('a320neo', 'b737') for n in ('fan_lo', 'fan_mid', 'fan_hi', 'buzzsaw', 'jet_lo', 'jet_hi',

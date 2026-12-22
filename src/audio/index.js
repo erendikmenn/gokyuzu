@@ -76,14 +76,15 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
   const vol = { master: 1, engine: 1, voice: 1, ambient: 1 };
   let alertPrefs = { ...DEFAULT_ALERT_PREFS };                // settings.alerts (voice filter, alert tones on / off)
   const ENGINE_LAYER = /^(whine|roar|ab|rumble|fan|buzzsaw|jet|reverse|apu|rotor|slap|tail|turbine|gearbox)/;
-  const ENGINE_SHOT = /^(abLightoff|abOut|reverser)$/;
+  const ENGINE_SHOT = /^(abLightoff|abOut|reverser|engineOut|engineLight)$/;
   // At most one pending or audible cue per mechanism. Related parts (main
   // wheels, nose wheel) still have separate sounds when they make contact.
   const EFFECT = {
-    gearUnlock: 'gear', gearLockDown: 'gear', gearLockUp: 'gear', flapLever: 'flap',
+    gearUnlock: 'gear', gearLockDown: 'gear', gearLockUp: 'gear', gearDoor: 'gear', gearDoorShut: 'gear', gearLever: 'gearLever', flapLever: 'flap',
     spoiler: 'spoiler', speedbrake: 'spoiler', reverser: 'reverser', bump: 'bump',
     touchdownLight: 'main', touchdownHeavy: 'main', noseTouch: 'nose',
     canopyUnlock: 'canopy', canopyLock: 'canopy', canopySeal: 'seal', click: 'lamp', crash: 'crash',
+    canopyStop: 'canopy', strut: 'strut', throttleGate: 'gate', slats: 'slats', refuelLatch: 'boom', refuelRelease: 'boom',
   };
   const warnOnce = (k, ...a) => { if (!warned.has(k)) { warned.add(k); console.warn('[audio]', ...a); } };
 
@@ -375,6 +376,9 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     const mf = loadManifest();
     if (profile.alerts?.systems?.length) loadRunways();
     const files = collectFiles(profile);
+    // the previous aircraft's own sounds (15 ... 20 MB decoded) go; the shared ones stay
+    const keep = new Set(files);
+    for (const rel of bufCache.keys()) if (!keep.has(rel)) bufCache.delete(rel);
     // mobile hook (docs/errors/audit.md #1): phones / tablets decode the aircraft's own engine / rotor loops first, the
     // shared layers (wind, gear, brakes…) 5 s later and alerts / callouts / one-shots from 10 s on, one at a time
     // (they are also fetched on demand when played), so the decoded PCM does not land in the post-ready memory peak
@@ -567,7 +571,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       gearMoving: 0, flapMoving: 0, canopyMoving: 0, rotor: 0, collective: 0, torque: 0, stalled: false, dead: false,
       w: { stall: false, overspeed: false, gear: false, bank: false, sinkRate: false, pullUp: false },
       wHas: {},
-      fuelFrac: 1, rotorLow: false, vrs: false, overtorque: false, pitch: 0,
+      fuelFrac: 1, rotorLow: false, vrs: false, overtorque: false, pitch: 0, buffet: 0, ptu: 0, refuel: 0, stabMoving: 0,
     };
   }
 
@@ -643,7 +647,14 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     // Alert logic needs the lever. Sound follows actual panel deployment.
     s.brakePanel = p.mech?.spoilers && (f.spoilers != null || vis?.spoilers != null) ? s.spoilers : s.speedbrake;
     s.brakes = clamp(num(f.brakes));
-    s.canopy = clamp(vis ? num(vis.canopy, num(f.canopy)) : num(f.canopy));
+    const canopy = clamp(vis ? num(vis.canopy, num(f.canopy)) : num(f.canopy)), slide = p.mech?.doors;
+    // (the helicopter's doors are a switch in the flight model; its model slides them at this rate)
+    s.canopy = slide && I.P && !I.teleport ? s.canopy + clamp(canopy - s.canopy, -slide * dt, slide * dt) : canopy;
+    s.buffet = clamp(num(vis?.buffet));
+    const stab = num(vis?.stabilator);
+    s.stabMoving += ((Math.abs(stab - (I.stab ?? stab)) > 0.004 * dt ? 1 : 0) - s.stabMoving) * (1 - Math.exp(-dt / 0.15));
+    I.stab = stab;
+    s.refuel += ((I.fuelFlow ? 1 : 0) - s.refuel) * (1 - Math.exp(-dt / 0.4));
     let rot = f.rotorRPM;
     if (rot == null && vis && vis.rotor) rot = vis.rotor.rpm;
     rot = num(rot, p.category === 'helicopter' ? (s.n1 > 0.15 ? 1 : 0) : 0);
@@ -1092,13 +1103,18 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       // The shared unlock sample feeds the cabin once. Reverse thrust itself
       // remains spatialised per engine in the loops.
       shot(I, 'reverser', { em: air, ext: .9, int: .7 });
-    }
+    } else if (mech.reverser && s.rev <= 0.05 && P.rev > 0.05) shot(I, 'reverser', { em: air, ext: .5, int: .45, rate: .9 });   // stowed and locked
     // afterburner light-off / blow-out
     for (const e of s.eng) {
       const pe = P.eng[e.i];
       const em = I.emitters[`eng${e.i + 1}`] || air;
-      if (e.ab > 0.04 && pe.ab <= 0.04) shot(I, 'abLightoff', { em, ext: 1.3, int: 0.9, rate: 0.96 + Math.random() * 0.08 });
+      // (two engines never catch in the same instant)
+      if (e.ab > 0.04 && pe.ab <= 0.04) shot(I, 'abLightoff', { em, ext: 1.3, int: 0.9, rate: 0.96 + Math.random() * 0.08, delay: 0.11 * e.i });
       else if (e.ab <= 0.02 && pe.ab > 0.02) shot(I, 'abOut', { em, ext: 0.8, int: 0.5 });
+      if (e.burning !== pe.burning && pe.burning !== undefined && e.n1 > 0.2 * I.idleN1) {
+        if (e.burning) shot(I, 'engineLight', { em, ext: 0.7, int: 0.5 });
+        else shot(I, 'engineOut', { em, ext: 0.8, int: 0.6 });
+      }
     }
     updateContact(I, s, P, shot);
     // light switches (cockpit clicks)
@@ -1237,6 +1253,14 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
       I.chaffT = now;
       enqueueVoice(I, C.empty, 2, 'vms:chaffflare', 2, 0, 'vms');
     } else if (left === (C.bingo ?? 2)) enqueueVoice(I, C.low, 2, 'vms:counter', 2, 0, 'vms');
+  }
+
+  /** Air refuelling (src/refuel/runtime.js, every step): boom in the receptacle, and whether fuel flows through it. */
+  function refuel(contact, flow = contact) {
+    const I = inst;
+    if (!I || !I.profile.shots?.refuelLatch) return;
+    if (ctx && !!contact !== !!I.boomIn) shot(I, contact ? 'refuelLatch' : 'refuelRelease', { ext: contact ? .5 : .4, int: contact ? .9 : .7 });
+    I.boomIn = !!contact; I.fuelFlow = !!(contact && flow);
   }
 
   // ------------------------------------------------------------------------------------------------ update
@@ -1470,10 +1494,11 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
     serviceApDisc(I, now);
     serviceVoices(I);
     // remember the previous state
-    const P = I.P || (I.P = { eng: s.eng.map(() => ({ ab: 0 })) });
+    const P = I.P || (I.P = { eng: s.eng.map(() => ({ ab: 0, burning: undefined })) });
+    P.gearHandle = s.gearHandle; P.thr = s.thr;
     P.gear = s.gear; P.flaps = s.flaps; P.slats = s.slats; P.flapsIndex = s.flapsIndex; P.canopy = s.canopy; P.brakePanel = s.brakePanel;
     P.rev = s.rev; P.onGround = s.onGround; P.mainContact = s.mainContact; P.dead = s.dead; P.mach = s.mach;
-    for (const e of s.eng) P.eng[e.i].ab = e.ab;
+    for (const e of s.eng) { P.eng[e.i].ab = e.ab; P.eng[e.i].burning = e.burning; }
     if (I.firstUpdate) { I.firstUpdate = false; I.apOn = !!(flight.autopilot && flight.autopilot.on); }
   }
 
@@ -1567,7 +1592,7 @@ export function createAudioSystem({ camera: defaultCamera, settings: followSetti
 
   const api = {
     muted: false,
-    start, setMuted, toggleMute, setPaused, loadAircraft, update, play, debug, setVolumes, setAlertPrefs, acknowledge, flares,
+    start, setMuted, toggleMute, setPaused, loadAircraft, update, play, debug, setVolumes, setAlertPrefs, acknowledge, flares, refuel,
     get volumes() { return { ...vol }; },
     get alertPrefs() { return { ...alertPrefs }; },
     get context() { return ctx; },

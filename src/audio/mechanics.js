@@ -15,6 +15,8 @@ export function clearMechanics(I) {
   I.noseDone = true;
   I.panelOpen = I.groundSpoilers = undefined;
   I.lightsKey = null;
+  I.slatsOut = undefined;
+  I.ptuT = STILL;
 }
 
 // All fixed-wing rigs publish the nose first, then the main wheels. A body
@@ -52,6 +54,7 @@ export function updateContact(I, s, P, shot) {
     I.impactAt = STILL;
     I.touchT = now;
     const vs = Math.abs(impact ? I.impactSpeed : I.vsAir);
+    if (I.profile.shots?.strut) shot(I, 'strut', { ext: .35 * clamp(.3 + vs / 3), int: .7 * clamp(.3 + vs / 3), rate: 1.08 - .12 * clamp(vs / 4), delay: .04 });
     if (rotor) shot(I, 'noseTouch', { ext: .6, int: .8 * clamp(.4 + vs / 2) });
     else if (s.gs > 12) {
       const gain = clamp(.55 + vs / 3.5, .5, 1.4);
@@ -75,14 +78,28 @@ export function updateContact(I, s, P, shot) {
   }
 }
 
+// What a landing gear does on the way. `G` (profile mech.gearSteps) holds the shares of the travel at which the model's own
+// doors and legs start and stop: { open: doors open, lock: legs down and locked, shut: true when doors close again after it }.
+function gearSteps(I, s, P, G, cabin, shot) {
+  const down = s.gear > P.gear, pass = (x) => (down ? P.gear < x && s.gear >= x : P.gear > x && s.gear <= x);
+  if (P.gear === 0 || P.gear === 1) shot(I, 'gearUnlock', { ext: .6, int: cabin * .8 });
+  if (pass(G.open)) down ? shot(I, 'gearDoor', { ext: .45, int: cabin * .55 }) : shot(I, 'gearLockUp', { ext: .5, int: cabin * .7 });
+  if (pass(G.lock)) down ? shot(I, 'gearLockDown', { ext: .7, int: cabin }) : G.shut && shot(I, 'gearDoor', { ext: .45, int: cabin * .55 });
+  if (s.gear === 0 || (s.gear === 1 && G.shut)) shot(I, 'gearDoorShut', { ext: .55, int: cabin * .75 });
+}
+
 /** Called before loop gains so both the latch and the motor use this sample. */
 export function updateMotion(I, s, P, shot) {
   const mech = I.profile.mech;
   if (mech?.gear !== false) {
     const delta = s.gear - P.gear;
+    if (mech?.gearSteps && s.gearHandle !== P.gearHandle) shot(I, 'gearLever', { ext: 0, int: .7 });
     if (delta !== 0) {
       const cabin = mech?.gearClunkInt ?? .8;
-      if (s.gear === 0 || s.gear === 1) {
+      if (mech?.gearSteps) {
+        gearSteps(I, s, P, mech.gearSteps, cabin, shot);
+        I.gearMoveT = s.gear === 0 || s.gear === 1 ? STILL : s.t;
+      } else if (s.gear === 0 || s.gear === 1) {
         I.gearMoveT = STILL;
         shot(I, s.gear ? 'gearLockDown' : 'gearLockUp', { ext: .7, int: cabin });
       } else {
@@ -97,8 +114,8 @@ export function updateMotion(I, s, P, shot) {
     if (P.canopy === 0) shot(I, 'canopyUnlock', { ext: .5, int: .8 });
     if (s.canopy === 0) {
       shot(I, 'canopyLock', { ext: .5, int: .9 });
-      shot(I, 'canopySeal', { ext: .1, int: .5, delay: .25 });
-    }
+      if (!mech.doors) shot(I, 'canopySeal', { ext: .1, int: .5, delay: .25 });
+    } else if (s.canopy === 1 && I.profile.shots?.canopyStop) shot(I, 'canopyStop', { ext: .5, int: .8 });
     I.canopyT = s.canopy === 0 || s.canopy === 1 ? STILL : s.t;
   }
   s.canopyMoving = s.t - I.canopyT < .15 ? 1 : 0;
@@ -128,5 +145,23 @@ export function updateMotion(I, s, P, shot) {
   } else if (mech?.spoilers && !I.groundSpoilers && s.onGround && s.brakePanel > .5) {
     shot(I, 'spoiler', { ext: .6, int: .7 });
     I.groundSpoilers = true;
+  }
+
+  // the burner gate of the throttle quadrant, in both directions
+  if (mech?.gate && (s.thr > mech.gate) !== (P.thr > mech.gate)) shot(I, 'throttleGate', { ext: 0, int: .6 });
+
+  // F-4: the outer-wing slats go out and in at a fixed angle of attack, by themselves
+  if (mech?.slats) {
+    const out = I.slatsOut ? s.aoa > mech.slats.close : s.aoa > mech.slats.open;
+    if (I.slatsOut !== undefined && out !== I.slatsOut && !s.onGround) shot(I, 'slats', { ext: .35, int: .45 });
+    I.slatsOut = out;
+  }
+
+  // A320 power transfer unit: one engine's hydraulics carry the other's. It barks while something moves or, on the ground,
+  // for as long as one engine is stopped.
+  if (mech?.ptu) {
+    const one = s.eng?.length === 2 && s.eng[0].burning !== s.eng[1].burning;
+    if (one && ((s.onGround && s.gs < 40) || s.gearMoving || s.flapMoving)) I.ptuT = s.t;
+    s.ptu = one && s.t - I.ptuT < 2 ? 1 : 0;
   }
 }

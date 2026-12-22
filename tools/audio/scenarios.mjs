@@ -33,11 +33,13 @@ const move = (f, dt) => { f.position.x += f.velocity.x * dt; f.position.y += f.v
 /** Steady states one after the other. rows: [id, set(P), { view, az, d }] */
 function states(spec, rows, sec = 3) {
   const P = pilot(spec), { f } = P;
-  let cur = -1;
+  let cur = -1, T = 0;
+  const segs = rows.map((r) => ({ id: r[0], t0: T, t1: T += r[2]?.sec ?? sec }));      // (far away the sound needs seconds to arrive)
   return {
-    flight: f, dur: rows.length * sec, segs: rows.map((r, i) => ({ id: r[0], t0: i * sec, t1: (i + 1) * sec })),
+    flight: f, dur: T, segs,
     at(t, dt, cam, audio) {
-      const i = Math.min(rows.length - 1, Math.floor(t / sec + 1e-6)), [, set, o = {}] = rows[i];
+      let i = Math.max(0, cur); while (i < rows.length - 1 && t >= segs[i].t1 - 1e-6) i++;
+      const [, set, o = {}] = rows[i];
       if (t === 0) audio.setAlertPrefs(QUIET);
       if (i !== cur) {
         cur = i; f.resets++;
@@ -65,7 +67,7 @@ export const SCENARIOS = {
         ['ground_side', () => {}, { az: 90 }], ['hover_front', (P) => hover(P), { az: 0 }], ['hover_side', (P) => hover(P), { az: 90 }], ['hover_rear', (P) => hover(P), { az: 180 }],
         ['cruise_chase', (P) => { P.air(70, 300); P.power(0.75); P.f.torque = 0.7; }, { az: 180, d: 25 }],
         ['descent_side', (P) => { P.air(30, 200); P.f.verticalSpeed = P.f.velocity.y = -2.5; P.power(0.4); P.f.torque = 0.3; }, { az: 60 }],
-        ['far_1km', (P) => hover(P, 80), { az: 90, d: 1000, }],
+        ['far_1km', (P) => hover(P, 80), { az: 90, d: 1000, sec: 8 }],
         ['ck_ground', () => {}, IN], ['ck_ground_door', (P) => canopy(P, 1), IN], ['ck_hover', (P) => hover(P), IN], ['ck_cruise', (P) => { P.air(70, 300); P.power(0.75); P.f.torque = 0.7; }, IN],
         ['ck_cruise_door', (P) => { P.air(60, 300); P.power(0.75); P.f.torque = 0.7; canopy(P, 1); }, IN], ['ck_vne', (P) => { P.air(92, 300); P.power(0.95); P.f.torque = 0.95; }, IN],
       ]);
@@ -79,7 +81,7 @@ export const SCENARIOS = {
       ...(jet ? [['ab_front', (P) => P.power(1, 1), { az: 0 }], ['ab_side', (P) => P.power(1, 1), { az: 90 }], ['ab_rear', (P) => P.power(1, 1), { az: 145 }]] : [['rev_side', (P) => { P.ground(45); P.power(0.7); P.f.reverser = 1; P.f.spoilers = 1; }, { az: 90 }]]),
       ['cruise_chase', (P) => { P.f.gear = 0; P.air(jet ? 240 : 230, 3000, 0.86); P.power(0.65); }, { az: 175, d: 28 }],
       ['approach_side', landing, { az: 60 }],
-      ['far_1km', (P) => { P.f.gear = 0; P.air(1, 300); P.f.velocity.z = 0; P.power(1); }, { az: 130, d: 1000 }],
+      ['far_1km', (P) => { P.f.gear = 0; P.air(1, 300); P.f.velocity.z = 0; P.power(1); }, { az: 130, d: 1000, sec: 8 }],
       ['ck_idle', () => {}, IN],
       ...(jet ? [['ck_idle_open', (P) => canopy(P, 1), IN]] : []),
       ['ck_roll_mil', (P) => { P.ground(60); P.power(1); }, IN],
@@ -122,6 +124,34 @@ export const SCENARIOS = {
       move(f, dt);
       if (t < cut) { cam.position.set(f.position.x, f.position.y + 1, f.position.z - 4); cam.updateMatrixWorld(); return { view: 'cockpit' }; }
       around(cam, f, 100, 16); return { view: 'exterior' };
+    } };
+  },
+
+  /** What only some aircraft do: burner gate, boom in the receptacle, one engine stopped at the stand, stabilator, doors in flight. */
+  extras(spec) {
+    const P = pilot(spec), { f, vis } = P, jet = spec.category === 'fighter', segs = [], ops = [];
+    let T = 1;
+    const op = (id, dur, fn) => { ops.push({ t0: T, t1: T + dur, fn }); segs.push({ id, t0: T, t1: T + dur }); T += dur + 0.6; };
+    if (jet) {
+      ops.push({ t0: 0, t1: 0.01, fn: () => { P.air(200, 7000, 0.7); f.gear = 0; P.power(0.7); f.throttle = 0.6; } });
+      op('gate', 1.2, (k) => { f.throttle = k > 0 && k < 1 ? 0.95 : 0.6; });
+      op('boom_contact', 5, (k, audio) => audio.refuel?.(true, k > 0.25));
+      op('boom_release', 1.5, (k, audio) => audio.refuel?.(false));
+      op('aoa', 6, (k) => { f.aoa = 6 + 18 * k; });
+    } else if (P.heli) {
+      ops.push({ t0: 0, t1: 0.01, fn: () => { P.air(25, 60); P.power(0.7); f.torque = 0.6; vis.stabilator = 0.7; } });
+      op('stabilator', 3, (k) => { vis.stabilator = 0.7 - 0.6 * k; P.air(15 + 25 * k, 60); });
+      op('door_open', 3, (k) => canopy(P, k > 0 ? 1 : 0));
+      op('door_wind', 2, () => {});
+      op('door_close', 3, () => canopy(P, 0));
+    } else {
+      op('one_engine', 6, () => { const e = f.engines[1]; e.failed = true; e.n1 = Math.max(0.02, e.n1 - 0.002); });
+      op('taxi_brake', 5, (k) => { P.ground(6 * (1 - k)); f.brakes = 0.35; });
+    }
+    return { flight: f, dur: T + 0.5, segs, marks: segs.map((s) => ({ t: s.t0, id: s.id })), at(t, dt, cam, audio) {
+      if (t === 0) audio.setAlertPrefs(QUIET);
+      for (const o of ops) if (t >= o.t0 && !o.done) { const k = clamp((t - o.t0) / (o.t1 - o.t0)); o.fn(k, audio); if (k >= 1) o.done = true; }
+      move(f, dt); cam.position.set(f.position.x, f.position.y + 1, f.position.z - 4); cam.updateMatrixWorld(); return { view: 'cockpit' };
     } };
   },
 
