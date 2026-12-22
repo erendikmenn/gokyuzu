@@ -14,13 +14,14 @@ DIR = os.path.join(ROOT, 'assets', 'sf', 'landmarks')
 ORDER = ['golden_gate', 'bay_bridge', 'transamerica', 'salesforce', 'coit_tower', 'ferry_building', 'sutro_tower',
          'alcatraz', 'palace_of_fine_arts', 'city_hall', 'oracle_park', 'chase_center', 'painted_ladies', 'fort_point',
          'pier_39', 'oakland_cranes', 'skyline']
-# Metres from which a small model is not drawn (landmarks.js Landmark.reach): what is a pixel or two there. First match wins.
+# Metres from which a small model is not drawn (landmarks.js Landmark.reach): what is a pixel or two there
+# (low quality halves it: then a few pixels). First match wins.
 HIDE = [('fw_', 8000), ('wf_', 5000), ('sf_piers', 9000), ('sf_ships', 14000), ('oakland_ships', 14000), ('alameda_ships', 14000),
-        ('dutch_windmill', 6000), ('murphy_windmill', 6000), ('conservatory', 6000), ('mission_dolores', 7000), ('academy', 9000),
-        ('de_young', 9000), ('legion', 9000), ('claremont', 10000), ('cow_palace', 14000), ('oakland_coliseum', 16000),
-        ('oakland_arena', 14000), ('memorial_stadium', 16000), ('hunters_crane', 16000), ('grace', 12000), ('st_', 12000), ('sts_', 9000),
-        ('christ', 10000), ('oakland_temple', 12000), ('tribune', 12000), ('oakland_city_hall', 12000), ('sather', 12000),
-        ('civic_center', 10000), ('sfmoma', 9000), ('fort_mason', 7000)]
+        ('dutch_windmill', 6000), ('murphy_windmill', 6000), ('conservatory', 6000), ('mission_dolores', 9000), ('academy', 12000),
+        ('de_young', 12000), ('legion', 12000), ('claremont', 20000), ('cow_palace', 26000), ('oakland_coliseum', 30000),
+        ('oakland_arena', 26000), ('memorial_stadium', 30000), ('hunters_crane', 30000), ('grace', 24000), ('st_', 24000), ('sts_', 18000),
+        ('christ', 16000), ('oakland_temple', 24000), ('tribune', 24000), ('oakland_city_hall', 24000), ('sather', 24000),
+        ('civic_center', 16000), ('sfmoma', 12000), ('fort_mason', 9000), ('ghirardelli', 6000), ('federal', 16000)]
 
 
 def slim(v, digits=2):

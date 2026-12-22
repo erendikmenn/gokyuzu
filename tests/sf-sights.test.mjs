@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const root = new URL('../', import.meta.url).pathname, J = (f) => JSON.parse(fs.readFileSync(root + f, 'utf8'));
-const byId = new Map(J('assets/sf/landmarks/index.json').landmarks.map((d) => [d.id, d])), plans = J('blender/landmarks/sights.json');
+const byId = new Map((fs.existsSync(root + 'assets/sf/landmarks/index.json') ? J('assets/sf/landmarks/index.json').landmarks : []).map((d) => [d.id, d])), skip = !byId.has('grace_cathedral') && 'no modelled sights here';
+const plans = J('blender/landmarks/sights.json');
 const patches = J('tools/geo/city_patches_sf.json').patches;
 /** id → [plan in sights.json, highest point (m, published or in the map data), tolerance] */
 const SIGHTS = {
@@ -17,7 +18,7 @@ const SIGHTS = {
   sfmoma: ['sfmoma', 60, 0.5],
 };
 
-test('each sight stands on its mapped plan with its published height', () => {
+test('each sight stands on its mapped plan with its published height', { skip }, () => {
   for (const [id, [plan, h, tol]] of Object.entries(SIGHTS)) {
     const d = byId.get(id), p = plans[plan];
     assert.ok(d, id);
@@ -32,14 +33,14 @@ test('each sight stands on its mapped plan with its published height', () => {
   }
 });
 
-test('the Coliseum lies around its field, seats above the ground below them', () => {
+test('the Coliseum lies around its field, seats above the ground below them', { skip }, () => {
   const d = byId.get('oakland_coliseum');
   assert.equal(d.base, 'absolute');
   assert.ok(d.bounds.min[1] > -8 && d.bounds.max[1] < 45);
   for (const b of d.collision) assert.ok(Math.hypot(b.c[0], b.c[2]) - Math.max(b.h[2], 0) > 60, 'nothing solid over the field');
 });
 
-test('Civic Center and Fort Mason: every building of the group has its own box and none of the old ones is left', () => {
+test('Civic Center and Fort Mason: every building of the group has its own box and none of the old ones is left', { skip }, () => {
   for (const [id, keys] of [['civic_center', ['opera', 'veterans', 'davies', 'asian']], ['fort_mason', ['mason_a', 'mason_b', 'mason_c', 'mason_d', 'mason_e']]]) {
     const d = byId.get(id);
     assert.ok(d && d.tris[0] < 4000 && d.tris[2] < 1000, id);
@@ -48,5 +49,18 @@ test('Civic Center and Fort Mason: every building of the group has its own box a
       assert.ok(d.collision.some((b) => Math.hypot(b.c[0] - x, b.c[2] - z) < 12), `${k} can be flown through`);
       assert.ok(patches.some((q) => q.circle && Math.hypot(q.circle[0] - plans[k].c[0], q.circle[1] - plans[k].c[1]) < 25), `${k}: the city's box still stands there`);
     }
+  }
+});
+
+test('the Federal Building and the Ghirardelli sign stand where the map has them', { skip }, () => {
+  // [id, x, z, highest point above the ground (m), tolerance]: the screen's fold rises 4 m (an estimate) over the
+  // published 71.3 m roof; the sign's top is an estimate too (sights.py)
+  for (const [id, x, z, top, tol] of [['federal_building', -3416, -17783, 71.3 + 4, 0.5], ['ghirardelli', -4388, -20675, 29.6, 1.5]]) {
+    const d = byId.get(id);
+    assert.ok(d, id);
+    assert.equal(d.base, 'terrain', id);
+    assert.ok(Math.hypot(d.origin.x - x, d.origin.z - z) < 2, id);
+    assert.ok(Math.abs(d.bounds.max[1] - top) <= tol, `${id} ${d.bounds.max[1]}`);
+    assert.ok(d.collision.length && d.tris[0] >= d.tris[1] && d.tris[1] >= d.tris[2] && d.tris[0] < 1500, id);
   }
 });

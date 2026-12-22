@@ -64,8 +64,9 @@ def modelled():
 
 def reach_ground(out, W, least=1.5, reach=66, step=3, short=130):
     """Ends that hang in the air because the ground model's embankment starts a little farther on: lead the deck on straight
-    until it meets the ground. What finds none within `reach` metres and belongs to a piece shorter than `short` is dropped."""
-    use = {}
+    until it meets the ground (none within `reach` metres: see build). A piece shorter than `short` with such an end is
+    dropped: a loose slab beside the embankment that the terrain has for the same bridge."""
+    use, size = {}, [sum(math.dist(a[:2], b[:2]) for a, b in zip(d['p'], d['p'][1:])) for d in out]
     for w in W:
         if w['layer']:
             for q in w['p']:
@@ -83,7 +84,7 @@ def reach_ground(out, W, least=1.5, reach=66, step=3, short=130):
     tmp = RAW + '.ends'
     json.dump(lines, open(tmp, 'w'))
     subprocess.run(['node', os.path.join(HERE, 'ground_at.mjs'), tmp], check=True, stdout=subprocess.DEVNULL)
-    loose, met, where_loose, ends = set(), 0, [], []
+    loose, hung, where_loose, ends = set(), [], [], []
     for (i, e), l in zip(where, json.load(open(tmp))):
         z = out[i]['p'][e][2]
         k = next((k for k, g in enumerate(l['g']) if g > z - 1.2), None)
@@ -93,7 +94,7 @@ def reach_ground(out, W, least=1.5, reach=66, step=3, short=130):
             ends.append(tuple(out[i]['p'][e][:2]))
             continue
         q = [round(l['p'][k][0], 1), round(l['p'][k][1], 1), round(max(z, l['g'][k] + 0.3), 2), round(l['g'][k], 1), 0, 0]
-        met += 1
+        hung.append(i)
         if e == 0:
             out[i]['p'].insert(0, q)
         else:
@@ -104,7 +105,7 @@ def reach_ground(out, W, least=1.5, reach=66, step=3, short=130):
     for i, d in enumerate(out):
         for e in (0, -1):
             at.setdefault(tuple(d['p'][e][:2]), []).append(i)
-    for i in loose:
+    for i in [*loose, *hung]:
         if i in seen:
             continue
         piece, todo = set(), [i]
@@ -114,9 +115,9 @@ def reach_ground(out, W, least=1.5, reach=66, step=3, short=130):
                 piece.add(j)
                 todo += [k for e in (0, -1) for k in at[tuple(out[j]['p'][e][:2])]]
         seen |= piece
-        if sum(math.dist(a[:2], b[:2]) for j in piece for a, b in zip(out[j]['p'], out[j]['p'][1:])) < short:
+        if sum(size[j] for j in piece) < short:
             gone |= piece
-    print(met, 'ends led to the ground,', len(loose), 'without any,', len(gone), 'decks dropped')
+    print(len(hung), 'ends led to the ground,', len(loose), 'without any,', len(gone), 'decks dropped')
     return [d for i, d in enumerate(out) if i not in gone], {q for i, q in zip(where_loose, ends) if i not in gone and math.dist(q, TERMINAL) > 60}
 
 

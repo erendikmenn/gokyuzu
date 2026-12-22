@@ -14,7 +14,8 @@ Heights (metres; "est." = estimated from photographs, no published figure found)
   Academy of Sciences    roof 11 (OSM), its two hills 17 est.              Cow Palace            hall 24 est.
   Legion of Honor        walls 11.5 est.          Opera House and Veterans Building eaves 26 est., stage tower 44 (OSM)
   Davies Symphony Hall   40.5 est.                Asian Art Museum 29 est.              SFMOMA 60 (200 ft), brick part 33 est.
-  Fort Mason             eaves 13 est.
+  Fort Mason             eaves 13 est.            Mission Dolores       towers 24 and 31, old mission ridge 13 est.
+  Federal Building       71.3 (234 ft), fold +4 est.  Ghirardelli           sign letters 4.6 (15 ft), clock tower 27 est.
   Memorial Stadium       rim 21 above the field (the terrain's), press box 33 est.
 Usage: Blender -b -P blender/landmarks/sights.py -- [--only id,id]
 """
@@ -296,7 +297,7 @@ def ignatius(lod):
 
 def peter_paul(lod):
     b, m, meta = start('sts_peter_paul', 'Aziz Petrus ve Pavlus Kilisesi', lod)
-    wall, roof, white = (0.56, 0.53, 0.45), (0.3, 0.17, 0.12), WHITE
+    wall, roof, white = (0.74, 0.73, 0.68), (0.3, 0.17, 0.12), WHITE
     gable(m, -14, 14, -24, 21, -5, 17, 24, wall, roof)
     for s in (-1, 1):
         x0, x1 = sorted((s * 7.6, s * 16.6))
@@ -333,27 +334,65 @@ def peter_paul(lod):
 
 
 def dolores(lod):
+    """The basilica (towers unequal, the high one to the north) and the old adobe mission beside it."""
     b, m, meta = start('mission_dolores', 'Mission Dolores Bazilikası', lod)
-    wall, roof = (0.72, 0.66, 0.53), (0.36, 0.14, 0.075)
+    wall, trim, roof, cap = (0.66, 0.51, 0.39), (0.74, 0.61, 0.48), (0.36, 0.14, 0.075), (0.27, 0.42, 0.33)
     gable(m, -9.5, 9.5, -25, 26, -3, 13, 18, wall, roof)
     gable(m, -14.5, 14.5, -17, -5, -3, 12, 16.5, wall, roof, 'x')
-    for s, h in ((-1, 24), (1, 31)):                                         # one low, one high front tower
+    for s, zs in ((1, (16.5, 22.5)), (-1, (18, 24, 29))):
         x0, x1 = sorted((s * 8, s * 15.2))
-        m.prism(rect(x0, x1, 21, 29), -3, h - 9, col=wall)
         c = (s * 11.6, 25)
-        m.prism(ngon(*c, 3.3, 8, math.pi / 8), h - 9, h - 2, col=wall)
-        sides(m, ngon(*c, 3.3, 8, math.pi / 8), h - 8, h - 3, 3, 1, lod, wall, 1.5, fw=0.45, fh=0.85, col=DARK)
-        dome(m, *c, h - 2, 3.4, 3.4, 8, (0.5, 0.36, 0.2), 3)
+        m.prism(rect(x0, x1, 21, 29), -3, zs[0], col=wall)
+        r = 3.3
+        for z0, z1 in zip(zs, zs[1:]):                                       # belfries, each narrower than the one below
+            o = ngon(*c, r, 8, math.pi / 8)
+            m.prism(o, z0, z1, col=wall)
+            sides(m, o, z0 + 0.6, z1 - 0.8, 3, 1, lod, wall, 1.2, fw=0.5, fh=0.9, col=DARK, arch=lod == 0)
+            if lod < 2:
+                m.prism(ngon(*c, r + 0.45, 8, math.pi / 8), z1 - 0.7, z1, col=trim)
+            r *= 0.76
+        dome(m, *c, zs[-1], r * 1.25, r * 1.2, 8, cap, 3)
+        m.box((c[0] - 0.3, c[1] - 0.3, zs[-1] + r), (c[0] + 0.3, c[1] + 0.3, zs[-1] + r * 1.2 + 2), col=cap)
+        if lod < 2:
+            m.box((x0 - 0.4, 20.6, zs[0] - 1), (x1 + 0.4, 29.4, zs[0] + 0.1), col=trim)
+            m.box((x0 - 0.2, 20.8, 9), (x1 + 0.2, 29.2, 9.6), col=trim)
+            for q in (((x1, 29), (x0, 29)), ((s * 15.2, 21), (s * 15.2, 29))[::s]):
+                openings(m, *q, 10.5, zs[0] - 1.5, 1, 1, fw=0.3, fh=0.85, col=DARK, arch=lod == 0)
     m.prism(rect(-8, 8, 24, 28.6), -3, 19, col=wall)
-    openings(m, (6, 28.6), (-6, 28.6), 0, 15, 1, 2, fw=0.4, fh=0.75, col=DARK, arch=True)
-    dome(m, 0, -11, 15.5, 5.5, 6.5, 8 if lod else 12, (0.5, 0.36, 0.2), 3)
+    openings(m, (6, 28.6), (-6, 28.6), 0, 8, 3, 1, fw=0.6, fh=0.85, col=DARK, arch=True)
+    openings(m, (4, 28.6), (-4, 28.6), 9, 17, 1, 1, fw=0.45, fh=0.85, col=DARK, arch=True)
     if lod < 2:
+        m.polygon([(-8, 28.6, 19), (8, 28.6, 19), (5.5, 28.6, 20.6), (3, 28.6, 21), (0, 28.6, 23.6), (-3, 28.6, 21), (-5.5, 28.6, 20.6)][::-1], col=trim)
+        m.polygon([(-8, 28.2, 19), (8, 28.2, 19), (5.5, 28.2, 20.6), (3, 28.2, 21), (0, 28.2, 23.6), (-3, 28.2, 21), (-5.5, 28.2, 20.6)], col=trim)
+        m.box((-8, 28.3, 8.4), (8, 29.1, 9), col=trim)
+        for x in (-7.2, -2.6, 2.6, 7.2):
+            m.box((x - 0.35, 28.4, 0), (x + 0.35, 29.2, 18), col=trim)
         for s in (-1, 1):
             q = ((s * 9.5, 20), (s * 9.5, -4))
             openings(m, *(q if s < 0 else q[::-1]), 3, 11, 5, fw=0.4, fh=0.75, arch=lod == 0, wall=wall if lod else None)
+    dome(m, 0, -11, 15.5, 5.5, 6.5, 8 if lod else 12, cap, 3)
+    # the old mission (1791), turned 3 degrees from the basilica
+    k, w = math.radians(-3.1), WHITE
+    P = lambda x, y, z: (21.9 + x * math.cos(k) - y * math.sin(k), 13.1 + x * math.sin(k) + y * math.cos(k), z)
+    x0, x1, xm, y0, y1 = -7.3, 6.1, -0.6, -24.5, 22.4
+    for a, c in (((x0, y1), (x0, y0)), ((x1, y0), (x1, y1))):
+        m.quad(P(*a, -3), P(*c, -3), P(*c, 9), P(*a, 9), col=w)
+    m.polygon([P(x0, y0, -3), P(x1, y0, -3), P(x1, y0, 9), P(xm, y0, 13), P(x0, y0, 9)], col=w)
+    m.polygon([P(x1, y1, -3), P(x0, y1, -3), P(x0, y1, 9), P(xm, y1, 13), P(x1, y1, 9)], col=w)
+    e = 1.3                                                                  # the roof juts out over the front
+    m.quad(P(x1 + 0.6, y0, 8.7), P(x1 + 0.6, y1 + e, 8.7), P(xm, y1 + e, 13.1), P(xm, y0, 13.1), col=roof)
+    m.quad(P(x0 - 0.6, y1 + e, 8.7), P(x0 - 0.6, y0, 8.7), P(xm, y0, 13.1), P(xm, y1 + e, 13.1), col=roof)
+    if lod == 0:
+        q = lambda a, c, z0, z1, col, d=0.1: m.quad(P(c, y1 + d, z0), P(a, y1 + d, z0), P(a, y1 + d, z1), P(c, y1 + d, z1), col=col)
+        q(xm - 1.3, xm + 1.3, 0, 4.2, DARK)
+        q(x0 + 0.4, x1 - 0.4, 6.2, 6.7, (0.16, 0.09, 0.06), 0.9)             # balcony
+        for x in (-4.9, -3.4, 2.2, 3.7):
+            m.obox(P(x, y1 + 0.4, 3), (math.cos(k), math.sin(k), 0), (-math.sin(k), math.cos(k), 0), (0, 0, 1), 0.5, 0.45, 3.2, faces='xXY', col=w)
     if meta:
         meta.box((-14.5, -26, -3), (14.5, 29, 17), 'Mission Dolores Bazilikası')
-        meta.box((8, 21.5, 17), (15.2, 28.5, 31), 'Mission Dolores Bazilikası')
+        meta.box((-15.2, 21.5, 17), (-8, 28.5, 31), 'Mission Dolores Bazilikası')
+        meta.box((8, 21.5, 17), (15.2, 28.5, 24.5), 'Mission Dolores Bazilikası')
+        meta.box((15.2, -11.5, -3), (28.2, 35.5, 11.5), 'Mission Dolores')
     return b
 
 
@@ -866,27 +905,50 @@ def tribune(lod):
 
 
 def christ_light(lod):
-    """Two arcs meeting in points, leaning inwards: glass outside a timber lattice, cut off by a flat glass roof."""
+    """Two curved glass shells leaning together: a pointed window where they part at each end, an open notch above it."""
     b, m, meta = start('christ_the_light', 'Işık Katedrali (Christ the Light)', lod)
-    n = (12, 8, 5)[lod]
+    n = (10, 6, 4)[lod]
+    glass, pale = (0.24, 0.4, 0.42), (0.6, 0.68, 0.66)
 
-    def lens(hw, hl):
+    def arc(t):
+        """Right shell in plan at height t (0..1), back to front."""
+        hw, hl = 17.5 - 7.4 * t, 29 - 5.5 * t
         r = (hl * hl + hw * hw) / 2 / hw
-        a = math.asin(min(1, hl / r))
-        right = [(r * math.cos(t) - r + hw, r * math.sin(t)) for t in np.linspace(-a, a, n + 1)]
-        return right[:-1] + [(-x, -y) for x, y in right[:-1]]
-    m.prism(lens(21.5, 34), -3, 3.6, col=CONC)
-    f = lambda t: lens(17.5 - 7.4 * t, 29 - 5.5 * t)
-    k = (9, 5, 2)[lod]
-    for i in range(k):
-        t0, t1 = i / k, (i + 1) / k
-        z0, z1 = 3.6 + 37.4 * t0, 3.6 + 37.4 * t1
-        s = 0.88 if lod == 0 else 1
-        tm = t0 + (t1 - t0) * s
-        tower(m, [f(t0), f(tm)], [z0, z0 + (z1 - z0) * s], (0.33, 0.4, 0.42), False)
-        if s < 1:
-            tower(m, [f(tm), f(t1)], [z0 + (z1 - z0) * s, z1], (0.56, 0.6, 0.6), False)
-    m.polygon([(*p, 40.6) for p in f(1)], col=(0.4, 0.47, 0.49))
+        gap = 0.17 * (1 - (t / 0.8) ** 2) if t < 0.8 else 1.3 * (t - 0.8)
+        a = math.asin(min(1, hl / r) * (1 - gap))
+        return [(r * math.cos(u) - r + hw, r * math.sin(u)) for u in np.linspace(-a, a, n + 1)]
+    m.prism(ccw([(21.5 * math.cos(u), 33 * math.sin(u)) for u in np.linspace(0, 2 * math.pi, 4 * n + 1)[:-1]]), -3, 3.6, col=CONC)
+    T = [*np.linspace(0, 0.8, (9, 5, 3)[lod]), *np.linspace(0.8, 1, (3, 2, 2)[lod])[1:]]
+    Z = lambda t: 3.6 + 34.9 * t                                             # glass to 38.5, the ribs to 41.4
+    for t0, t1 in zip(T, T[1:]):
+        for s in (1, -1):                                                    # the left shell is the right one turned about z
+            A, B = ([(s * x, s * y) for x, y in arc(t)] for t in (t0, t1))
+            for i in range(n):
+                q = ((*A[i], Z(t0)), (*A[i + 1], Z(t0)), (*B[i + 1], Z(t1)), (*B[i], Z(t1)))
+                m.quad(*q, col=glass)
+                if t0 > 0.79:
+                    m.quad(*q[::-1], col=pale)
+                if lod == 0:                                                 # mullions
+                    o = lambda p, z, d=0.12: (p[0] + s * d, p[1], z)
+                    u = (A[i + 1][0] - A[i][0], A[i + 1][1] - A[i][1])
+                    k = 0.28 / math.hypot(*u)
+                    m.quad(o(A[i], Z(t0)), o((A[i][0] + u[0] * k, A[i][1] + u[1] * k), Z(t0)), o((B[i][0] + u[0] * k, B[i][1] + u[1] * k), Z(t1)), o(B[i], Z(t1)), col=pale)
+                    dz = 0.3
+                    m.quad(o(A[i], Z(t0)), o(A[i + 1], Z(t0)), o(A[i + 1], Z(t0) + dz), o(A[i], Z(t0) + dz), col=pale)
+            if t0 < 0.79:                                                    # the pointed window
+                a, c = A[-1], B[-1]
+                m.quad((a[0], a[1], Z(t0)), (-a[0], a[1], Z(t0)), (-c[0], c[1], Z(t1)), (c[0], c[1], Z(t1)), col=mix(glass, pale, 0.35))
+            if lod < 2:                                                      # light edges of the shells
+                for e in (0, -1):
+                    a, c = np.array((*A[e], Z(t0))), np.array((*B[e], Z(t1)))
+                    y = 0.35 if a[1] > 0 else -0.35
+                    x = 0.35 if a[0] > 0 else -0.35
+                    m.quad_facing(a + (0, y, 0), a + (x, y, 0), c + (x, y, 0), c + (0, y, 0), (0, y, 0), col=WHITE)
+    m.polygon([(*p, Z(0.8)) for p in arc(0.8)[:-1] + [(-x, -y) for x, y in arc(0.8)[:-1]]], col=(0.4, 0.47, 0.49))
+    if lod == 0:                                                             # the shells' ribs end free above the glass
+        for s in (1, -1):
+            for x, y in arc(1)[1:-1]:
+                m.box((s * x - 0.09, s * y - 0.09, 38), (s * x + 0.09, s * y + 0.09, 41.4), col=WHITE)
     if meta:
         meta.box((-16, -27, -3), (16, 27, 14), 'Işık Katedrali')
         meta.box((-12, -22, 14), (12, 22, 41), 'Işık Katedrali')
@@ -1004,8 +1066,8 @@ def civic(lod):
     # (in the frame of its axis: the round front looks along +v, west-south-west in OSM's outline towards -u)
     c = at(-4, 2)
     for r, z0, z1, col in ((39, 17, 24, GLASS), (40.5, 24, 26, PALE), (36, 26, 33, mix(PALE, CONC, 0.3))):
-        m.prism(ngon(*c, r, (32, 20, 12)[lod]), z0, z1, bottom=r > 40, col=col)
-    k = (32, 20, 12)[lod]
+        m.prism(ngon(*c, r, (64, 32, 16)[lod]), z0, z1, bottom=r > 40, col=col)
+    k = (64, 32, 16)[lod]
     tower(m, [ngon(*c, r, k) for r in (36, 27, 12)], [33, 38, 40.5], (0.42, 0.44, 0.43))
     if lod < 2:
         sides(m, p, 1, 16, 5.5, 2, lod, mix(CONC, g, 0.7), least=9, fw=0.72, fh=0.74)
@@ -1107,6 +1169,109 @@ def fort_mason(lod):
 
 
 # ------------------------------------------------------------------------------------------------ main
+# ------------------------------------------------------------------------------------------------ Ghirardelli, Federal Building
+STROKES = {'G': [[(1, .84), (.8, 1), (.2, 1), (0, .8), (0, .2), (.2, 0), (.8, 0), (1, .18), (1, .46), (.55, .46)]],
+           'H': [[(0, 0), (0, 1)], [(1, 0), (1, 1)], [(0, .5), (1, .5)]], 'I': [[(.5, 0), (.5, 1)]],
+           'R': [[(0, 0), (0, 1), (.75, 1), (1, .82), (1, .64), (.75, .48), (0, .48)], [(.5, .48), (1, 0)]],
+           'A': [[(0, 0), (.5, 1), (1, 0)], [(.22, .34), (.78, .34)]], 'D': [[(0, 0), (0, 1), (.65, 1), (1, .7), (1, .3), (.65, 0), (0, 0)]],
+           'E': [[(1, 1), (0, 1), (0, 0), (1, 0)], [(0, .5), (.75, .5)]], 'L': [[(0, 1), (0, 0), (1, 0)]]}
+COCOA, CLOCK = (-4387.6, -20674.6), (-4307.2, -20679.5)
+
+
+def ghirardelli(lod):
+    """The roof sign towards the bay (origin: the Cocoa Building, +Y = the bay) and the clock tower."""
+    lid = 'ghirardelli'
+    b = Build(lid, 'Ghirardelli Meydanı', lod, {'paint': material(f'{lid}_paint', color=(1, 1, 1), rough=0.7),
+                                                'lit': material(f'{lid}_lamp_emit', color=(1, 1, 1), rough=0.6, emissive=(1.0, 0.82, 0.55), emissive_strength=1.1)})
+    m, lit, meta = b.mb['paint'], b.mb['lit'], b.meta
+    word, h, y, z = 'GHIRARDELLI', 4.6, 10.5, 24.6
+    wide = lambda c: 1.0 if c == 'I' else 2.7
+    x = (sum(map(wide, word)) + 0.95 * (len(word) - 1)) / 2                  # read from the bay: left to right is east to west
+    for z1 in (z - 0.5, z + h + 0.2):
+        m.box((-x - 0.5, y - 0.45, z1), (x + 0.5, y - 0.25, z1 + 0.25), col=SHADE)
+    for k in range((9, 5, 2)[lod]):
+        q = -x + 2 * x * k / ((9, 5, 2)[lod] - 1)
+        m.box((q - 0.12, y - 0.5, 21.5), (q + 0.12, y - 0.26, z + h), col=SHADE)
+    for c in word:
+        w = wide(c)
+        for line in STROKES[c]:
+            for a, e in zip(line, line[1:]):
+                p, q = np.array((x - a[0] * w, z + a[1] * h)), np.array((x - e[0] * w, z + e[1] * h))
+                u = (q - p) / np.linalg.norm(q - p) * 0.3
+                v = np.array((-u[1], u[0]))
+                r = [p - u - v, q + u - v, q + u + v, p - u + v]
+                for d in (0.12, -0.12)[:2 if lod == 0 else 1]:
+                    lit.quad_facing(*((t[0], y + d, t[1]) for t in r), (0, d, 0), col=(0.8, 0.77, 0.7))
+        x -= w + 0.95
+    # clock tower: brick with light bands, a steep roof with four turrets
+    g = math.radians(80.4 - 90)
+    dx, dz = CLOCK[0] - COCOA[0], CLOCK[1] - COCOA[1]
+    cx, cy = dx * math.cos(g) + dz * math.sin(g), dx * math.sin(g) - dz * math.cos(g)
+    brick, band, slate = (0.3, 0.115, 0.075), (0.66, 0.6, 0.5), (0.13, 0.16, 0.16)
+    f = 3.55
+    m.prism(rect(cx - f, cx + f, cy - f, cy + f), -4, 21.5, col=brick)
+    for z0 in (9.5, 15.6, 21.2):
+        m.prism(rect(cx - f - 0.3, cx + f + 0.3, cy - f - 0.3, cy + f + 0.3), z0, z0 + 0.6, col=band)
+    if lod < 2:
+        sides(m, rect(cx - f, cx + f, cy - f, cy + f), 3, 15.4, 3.4, 3, lod, brick, fw=0.4, fh=0.6)
+        for ux, uy in ((0, 1), (1, 0), (0, -1), (-1, 0)):                    # clock faces
+            c = [(cx + ux * (f + 0.12) - uy * 1.7 * math.cos(t), cy + uy * (f + 0.12) + ux * 1.7 * math.cos(t), 18.7 + 1.7 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 13)]
+            for p, q in zip(c, c[1:]):
+                lit.tri_facing((cx + ux * (f + 0.12), cy + uy * (f + 0.12), 18.7), p, q, (ux, uy, 0), col=(0.74, 0.72, 0.64))
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                o = (cx + sx * f, cy + sy * f)
+                m.prism(ngon(*o, 0.95, 6), 18, 23, col=brick)
+                cone(m, *o, 23, 1.15, 3, 6, slate)
+    e, t = f + 0.3, 1.5
+    tower(m, [rect(cx - e, cx + e, cy - e, cy + e), rect(cx - t, cx + t, cy - t, cy + t)], [21.8, 27.5], slate)
+    if meta:
+        meta.box((-19.5, y - 0.6, 21), (19.5, y + 0.3, z + h), 'Ghirardelli Meydanı')
+        meta.box((cx - f, cy - f, -4), (cx + f, cy + f, 26), 'Ghirardelli Meydanı')
+    return b
+
+
+def federal(lod):
+    """The slab of the San Francisco Federal Building behind its steel screen: +X is the
+    side to the plaza, the screen folds over the roof there; glass with upright fins on the other side. 71.3 m (234 ft)."""
+    b, m, meta = start('federal_building', 'San Francisco Federal Binası', lod)
+    steel, dim, dark, white = (0.47, 0.47, 0.455), (0.33, 0.335, 0.33), (0.1, 0.105, 0.11), (0.68, 0.68, 0.66)
+    X, Y0, Y1, top = 15.0, -58.6, 57.2, 71.3
+    m.quad((X, Y0, 14), (X, Y1, 14), (X, Y1, top - 1), (X, Y0, top - 1), col=steel)
+    x = X - 3.5                                                              # the lobby floors stand back below the screen
+    m.quad((x, Y0, -4), (x, Y1, -4), (x, Y1, 14), (x, Y0, 14), col=(0.1, 0.14, 0.15))
+    m.quad((x, Y0, 14), (x, Y1, 14), (X, Y1, 14), (X, Y0, 14), col=dark)
+    m.quad((-14.8, Y0, -4), (x, Y0, -4), (x, Y0, 14), (-14.8, Y0, 14), col=(0.3, 0.3, 0.29))
+    m.quad((x, Y1, -4), (-14.8, Y1, -4), (-14.8, Y1, 14), (x, Y1, 14), col=(0.3, 0.3, 0.29))
+    if lod == 0:
+        for k in range(12):                                                  # its columns
+            y = Y0 + 3 + k * 10
+            m.box((X - 1, y - 0.5, -4), (X - 0.1, y + 0.5, 14), faces='xXyY', col=(0.36, 0.36, 0.345))
+    m.quad((X, Y0, top - 1), (X, Y1, top - 1), (9, Y1, top + 4), (9, Y0, top + 4), col=steel)              # the fold
+    m.quad((9, Y0, top + 4), (9, Y1, top + 4), (-14.8, Y1, top + 0.8), (-14.8, Y0, top + 0.8), col=dim)
+    for y, s in ((Y0, -1), (Y1, 1)):
+        m.quad_facing((X, y, 14), (-14.8, y, 14), (-14.8, y, top + 0.8), (X, y, top - 1), (0, s, 0), col=dim)
+        m.tri_facing((X, y, top - 1), (-14.8, y, top + 0.8), (9, y, top + 4), (0, s, 0), col=dim)
+    m.quad((-14.8, Y1, -4), (-14.8, Y0, -4), (-14.8, Y0, top + 0.8), (-14.8, Y1, top + 0.8), col=(0.16, 0.24, 0.255))
+    at = lambda y0, y1, z0, z1, d, col: m.quad((X + d, y0, z0), (X + d, y1, z0), (X + d, y1, z1), (X + d, y0, z1), col=col)
+    if lod < 2:
+        at(-18, -3, 14, top - 1, 0.12, white)                                # the light strip and the three-floor sky garden
+        at(-3, 11, 40, 51, 0.12, dark)
+        for k in range(15 if lod == 0 else 7):
+            z = 18 + k * (3.55 if lod == 0 else 7.1)
+            for a, c in ((Y0 + 1, -18), (-3, Y1 - 1)) if not 38 < z < 52 else ((Y0 + 1, -18), (11, Y1 - 1)):
+                at(a, c, z, z + (0.9 if lod == 0 else 1.4), 0.12, dim if k % 3 else dark)
+    if lod == 0:
+        for z in (24, 38, 52):
+            m.box((X, -8, z), (X + 1.6, -4.4, z + 3.6), faces='XyYzZ', col=white)
+        for k in range(29):
+            y = Y0 + 2 + k * 4
+            m.box((-16, y - 0.12, 12), (-14.8, y + 0.12, top - 1), faces='xyY', col=(0.42, 0.52, 0.52))
+    if meta:
+        meta.box((-14.8, Y0, -3), (X, Y1, top + 2), 'San Francisco Federal Binası')
+    return b
+
+
 def jobs():
     def at(key, front):
         """Export with the model's +Y along `front` (degrees) at the mapped centre."""
@@ -1141,6 +1306,8 @@ def jobs():
     add('civic_center', 'Civic Center Sanat Binaları', civic, None, 0, [(-100, 43), (-110, -64), (-84, -151), (316, 145)], (1200, 4500), origin=CIVIC)
     add('sfmoma', 'SFMOMA', sfmoma, 'sfmoma', ax('sfmoma'), [(0, 0)], (1200, 4500))
     add('fort_mason', 'Fort Mason', fort_mason, None, 0, [(-73, -27), (80, 21), (0, 0)], (900, 3500), origin=MASON)
+    add('ghirardelli', 'Ghirardelli Meydanı', ghirardelli, None, 80.4 - 90, [(0, 0), (80, 8)], (900, 3500), origin=COCOA)
+    add('federal_building', 'San Francisco Federal Binası', federal, None, 44.8, [(0, 0)], (1200, 5000), origin=(-3416.3, -17782.8))
     return J
 
 

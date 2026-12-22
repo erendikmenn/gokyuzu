@@ -50,5 +50,7 @@
 {"id": "sfmoma", "why": "its own model (blender/landmarks/sights.py)", "circle": [-2388.8, -18507.5, 2]},
 {"id": "mason_a", "why": "its own model (blender/landmarks/sights.py)", "circle": [-5180.8, -20782.7, 2]},
 {"id": "mason_b", "why": "its own model (blender/landmarks/sights.py)", "circle": [-5135.9, -20803.3, 2]},
-{"id": "mason_d", "why": "its own model (blender/landmarks/sights.py)", "circle": [-5040.1, -20819.1, 2]}
+{"id": "mason_d", "why": "its own model (blender/landmarks/sights.py)", "circle": [-5040.1, -20819.1, 2]},
+{"id": "old_mission_dolores", "why": "part of mission_dolores (blender/landmarks/sights.py)", "circle": [-4680, -16081.4, 2]},
+{"id": "federal_building", "why": "its own model (blender/landmarks/sights.py)", "circle": [-3413.2, -17782, 2]}
 ]}
