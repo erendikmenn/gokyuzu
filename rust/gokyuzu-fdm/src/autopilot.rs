@@ -21,6 +21,7 @@ const SPD_TOL: f64 = 3.0;            // m/s above the target speed: a descent ke
 const SPD_BAND: f64 = 5.0;           // … and over the next 5 m/s goes over to the rate that holds the speed
 const SPD_TAU: f64 = 12.0;           // s, correction of the gust-free airspeed by the measured one
 const BRAKE_PLAY: f64 = 0.12;        // backlash of the automatic speedbrake: smaller changes of the demand do not move it
+const HIGH_APP: f64 = 100.0;         // m above the glide path of the route's approach: configure early
 
 /// Glide-slope deviation in dots (+ = above the path) of a point `h` m above the threshold elevation and `along` m
 /// before the aim point, on a glide path of `gs_deg` degrees (3° when not finite): 1 dot = 0.35° × gp / 3, the ILS
@@ -157,7 +158,7 @@ pub struct ApSpec {
     pub app_flap_arm: f64, pub app_flap_speed: f64, pub flare_height: f64, pub flare_sink: f64, pub flare_tau: f64,
     pub retard_height: f64, pub vs_max: f64, pub bank_max: f64, pub khdg: f64, pub roll_rate: f64, pub kgamma: f64,
     pub athr_max: f64, pub athr_ki: f64, pub athr_kp: f64, pub athr_kd: f64, pub service_ceiling: f64, pub vmo: f64,
-    pub brake_flap: f64,
+    pub brake_flap: f64, pub vlo: Option<f64>,
 }
 
 impl FixedWing {
@@ -173,7 +174,7 @@ impl FixedWing {
             athr_max: p.f_or("athrMax", 1.0), athr_ki: p.f_or("athrKi", 0.012), athr_kp: p.f_or("athrKp", 0.05), athr_kd: p.f_or("athrKd", 0.25),
             service_ceiling: self.spec_json.f_or("serviceCeiling", 12500.0),
             vmo: self.spec_json.get("limits").f_or("vmo", 180.0),
-            brake_flap: p.f_or("brakeFlap", 0.0),
+            brake_flap: p.f_or("brakeFlap", 0.0), vlo: self.spec_json.get("limits").f("vlo"),
         };
         self.autopilot.lnav = false;
         self.ap = ApState { nav_seq: -1.0, nav_ver: -1.0, nav_speed: f64::NAN, ..Default::default() };
@@ -508,7 +509,16 @@ impl FixedWing {
                 if crate::js::truthy(vapp) && self.flap_index_target >= p.app_flap_speed { self.autopilot.speed = move_toward(self.autopilot.speed, vapp, 1.0 * h); }
             }
             match self.ap.phase {
-                ApPhase::Gs | ApPhase::Land => { vs_cmd = Some(-gs_speed * rw.gs_tan + clamp((g.gs_alt - self.altitude) * 0.15, -3.0, 3.0)); }
+                ApPhase::Gs | ApPhase::Land => {
+                    // ±3 m/s around the path's rate; captured from above: steeper down to 300 m above the ground, as far
+                    // as the drag allows when it is also fast
+                    let path = gs_speed * rw.gs_tan;
+                    let dev = self.altitude - g.gs_alt;
+                    let extra = (if fighter { 14.0 } else { 5.0 }) * clamp((self.agl - 300.0) / 150.0, 0.0, 1.0) * clamp((dev - 20.0) / 40.0, 0.0, 1.0);
+                    let mut dn = 3.0 + extra;
+                    if dev > 20.0 { dn = m::min2(dn, m::max2(1.0, self.ap_descent_rate(path + dn, self.ap.v - self.autopilot.speed) - path)); }
+                    vs_cmd = Some(-path + clamp(-dev * 0.15, -dn, 3.0));
+                }
                 ApPhase::Flare => {
                     // exponential flare, never steeper than the glide path; airliners: its rate fed forward
                     // (fixedwing-autopilot.js; an airliner holds the path rate down to ~10 m, the round-out starts there)
@@ -667,7 +677,15 @@ impl FixedWing {
             approach_geometry(&self.ap.app_rw, self.pos.x, self.pos.z, &mut g);
             g.dist_threshold
         } else { f64::INFINITY };
-        if !self.sys.gear_handle_down && (on_gs || (self.ap.route_app && d_thr < 7.5 * NM)) && ias < crate::js::or(v.vle, f64::INFINITY) - 5.0 * KT {
+        // high on the way in: the drag of the gear and the flaps early, as soon as the speed allows them
+        let rw_a = self.route.as_ref().unwrap().approach.as_ref().unwrap().rw;
+        let mut g_a = Geo::default();
+        approach_geometry(&rw_a, self.pos.x, self.pos.z, &mut g_a);
+        let d_a = g_a.dist_threshold;
+        let high = d_a > 0.0 && d_a < 15.0 * NM && m::abs(g_a.lateral) < d_a * 0.5 && self.altitude - g_a.gs_alt > HIGH_APP &&
+            m::abs(wrap180((self.ad.psi - rw_a.course) / DEG)) < 60.0;
+        let v_gear = m::min2(crate::js::or(v.vle, f64::INFINITY), self.aps.vlo.unwrap_or(f64::INFINITY));
+        if !self.sys.gear_handle_down && (on_gs || high || (self.ap.route_app && d_thr < 7.5 * NM)) && ias < v_gear - 5.0 * KT {
             self.command(Action::Gear);
         }
         self.ap.cfg_t -= dt;
@@ -682,7 +700,7 @@ impl FixedWing {
         if on_gs {
             want = true;
             if self.autopilot.speed > vfe_next - 8.0 * KT { self.autopilot.speed = m::max2(vfe_next - 8.0 * KT, vls + 5.0 * KT); }
-        } else { want = self.autopilot.speed < vls + 12.0 * KT; }
+        } else { want = high || self.autopilot.speed < vls + 12.0 * KT; }
         if want && self.ias < vfe_next - 4.0 * KT { self.command(Action::FlapsDown); self.ap.cfg_t = 4.0; }
     }
 }

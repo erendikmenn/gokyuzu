@@ -58,6 +58,7 @@ const SPD_TOL = 3;              // m/s above the target speed: a descent keeps i
 const SPD_BAND = 5;             // … and over the next 5 m/s goes over to the rate that holds the speed
 const SPD_TAU = 12;             // s, correction of the gust-free airspeed by the measured one
 const BRAKE_PLAY = 0.12;        // backlash of the automatic speedbrake: smaller changes of the demand do not move it
+const HIGH_APP = 100;           // m above the glide path of the route's approach: configure early
 
 /**
  * Runway ends of world.runways (airports → runways → ends) as approach candidates (cached per data object).
@@ -467,7 +468,13 @@ export function createAutopilot(m) {
         if (vapp && m.flapIndexTarget >= (P.appFlap ?? 0)) A.speed = moveToward(A.speed, vapp, 1.0 * h);
       }
       if (st.phase === 'GS' || st.phase === 'LAND') {
-        vsCmd = -gsSpeed * (st.app.gsTan ?? GS_TAN) + clamp((g.gsAlt - m.altitude) * 0.15, -3, 3);
+        // on the path: ±3 m/s around its rate. Captured from above: a steeper intercept down to 300 m above the ground,
+        // as far as the drag allows when it is also fast
+        const path = gsSpeed * (st.app.gsTan ?? GS_TAN), dev = m.altitude - g.gsAlt;
+        const extra = (fighter ? 14 : 5) * clamp((m.agl - 300) / 150, 0, 1) * clamp((dev - 20) / 40, 0, 1);
+        let dn = 3 + extra;
+        if (dev > 20) dn = Math.min(dn, Math.max(1, descentRate(path + dn, st.v - A.speed) - path));
+        vsCmd = -path + clamp(-dev * 0.15, -dn, 3);
       } else if (st.phase === 'FLARE') {
         // exponential flare toward flareSink, never steeper than the glide path's descent (at 15 m the law alone asked
         // for ~5 m/s against ~3.7 on the path: the nose went down first). Airliners: the command's own rate,
@@ -624,7 +631,11 @@ export function createAutopilot(m) {
     const sys = m.sys, V = m.vSpeeds, ias = m.ias;
     const onGs = st.phase === 'GS' || st.phase === 'LAND';
     const dThr = st.app ? approachGeometry(st.app, m._pos.x, m._pos.z, st.cfgGeo).distThreshold : Infinity;
-    if (!sys.gearHandleDown && (onGs || (st.routeApp && dThr < 7.5 * NM)) && ias < (V.vle || Infinity) - 5 * KT) m.command('gear');
+    // high on the way in: the drag of the gear and the flaps early, as soon as the speed allows them
+    const rwA = m.route.approach.rw, gA = approachGeometry(rwA, m._pos.x, m._pos.z, st.cfgGeo), dA = gA.distThreshold;
+    const high = dA > 0 && dA < 15 * NM && Math.abs(gA.lateral) < dA * 0.5 && m.altitude - gA.gsAlt > HIGH_APP &&
+      Math.abs(wrap180((m.ad.psi - rwA.course) / DEG)) < 60;
+    if (!sys.gearHandleDown && (onGs || high || (st.routeApp && dThr < 7.5 * NM)) && ias < Math.min(V.vle || Infinity, spec.limits.vlo || Infinity) - 5 * KT) m.command('gear');
     st.cfgT -= dt;
     if (fighter || st.cfgT > 0 || st.phase === 'FLARE') return;
     const det = spec.flapDetents, k = sys.flapIndex, kL = spec.landingFlapIndex ?? det.length - 1;
@@ -634,7 +645,7 @@ export function createAutopilot(m) {
     if (onGs) {
       want = true;
       if (A.speed > vfeNext - 8 * KT) A.speed = Math.max(vfeNext - 8 * KT, (V.vls || 0) + 5 * KT);
-    } else want = A.speed < (V.vls || 0) + 12 * KT;
+    } else want = high || A.speed < (V.vls || 0) + 12 * KT;
     if (want && ias < vfeNext - 4 * KT) { m.command('flapsDown'); st.cfgT = 4; }
   }
 
