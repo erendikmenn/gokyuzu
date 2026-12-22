@@ -59,6 +59,7 @@ function build(cabin) {
     const turn = Math.atan2(Math.abs(sight.dot(side.setFromMatrixColumn(cabin.matrixWorld, 0))), sight.dot(nose)) / DEG;
     const inside = low > (turn < 50 ? 14 : 30);
     aside.visible = !!ahead.material.map && !inside && away > (aside.visible ? 27 : 31);
+    ahead.userData.turned = aside.visible;   // (the display draws the line only then)
   };
   under.onBeforeRender = (renderer, scene, camera) => {
     under.matrixWorld.copy(cabin.matrixWorld).copyPosition(camera.matrixWorld).multiply(SHIFT);
@@ -70,8 +71,6 @@ function build(cabin) {
     follow() {
       if (ahead.material === source) return;
       source = ahead.material;
-      // The canvas is hardly finer than the screen: no mip chain to build 30 times a second.
-      if (source.map) { source.map.generateMipmaps = false; source.map.minFilter = THREE.LinearFilter; }
       source.depthTest = false;          // on the approach the runway and its marker lie behind the panel
       aside.material = source.clone();
       aside.material.depthTest = false;

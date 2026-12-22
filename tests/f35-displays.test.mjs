@@ -32,7 +32,7 @@ const states = [
 ];
 for (const type of ['f35.panorama', 'f35.hud']) {
   const def = DISPLAY_SPECS[type];
-  for (const w of [def.size, 512]) {
+  for (const w of [def.size, 512, 266]) {
     const draw = def.create({ w, vw: def.vw, vh: def.vh, opts: {} });
     for (const [flight, both, panel] of states) for (const world of [nav, { airports: [] }]) {
       labels.length = 0;
@@ -46,6 +46,16 @@ for (const type of ['f35.panorama', 'f35.hud']) {
   }
 }
 assert.ok(calls > 1000);
+// The line for a turned head is drawn only while the head is turned.
+const line = (turned) => {
+  labels.length = 0;
+  const s = createFlightState(), def = DISPLAY_SPECS['f35.hud'];
+  readFlight(s, base, null, 1 / 30);
+  def.create({ w: 615, opts: { mesh: { userData: { turned } } } })(g, s, { nav, flight: base });
+  return labels.filter(v => v === '194').length;
+};
+assert.deepEqual([line(false), line(true)], [1, 2]);
+assert.equal(DISPLAY_SPECS['f35.hud'].mipmaps, false);
 
 // The flight path marker stands where the aircraft goes: straight down from the nose by the angle of attack.
 const marker = (pitch, vy) => {
@@ -80,7 +90,7 @@ helmet.follow();
 assert.ok(aside.material.map === ahead.material.map && aside.material.depthTest === false && ahead.material.depthTest === false, 'nothing in the cockpit covers the helmet');
 assert.ok(addHelmet(cabin) === helmet && cabin.children.length === 3, 'a cockpit has one helmet');
 const seen = [];
-for (const [yaw, pitch] of [[0, 0], [20, 0], [60, 0], [-120, 5], [0, -30], [30, -45], [90, -20], [90, -40], [180, 0]]) { look(yaw, pitch); seen.push(aside.visible); }
+for (const [yaw, pitch] of [[0, 0], [20, 0], [60, 0], [-120, 5], [0, -30], [30, -45], [90, -20], [90, -40], [180, 0]]) { look(yaw, pitch); seen.push(aside.visible); assert.equal(ahead.userData.turned, aside.visible); }
 assert.deepEqual(seen, [false, false, true, true, false, false, true, false, true]);
 // Conformal: the texel for the nose lies exactly ahead of the eye.
 look(35, 10);

@@ -42,6 +42,9 @@ const flaps = new Mesh(new BufferGeometry().setAttribute('position', new Float32
 node('nozzle_flaps', 0, .026, 5.33).add(flaps);
 const door = node('canopy'), gear = node('gear_main_R'), wheel = node('wheel_main_R');
 const noseDoor = node('gear_door_nose_L');
+const hot = new Mesh(undefined, new MeshStandardMaterial());
+hot.material.name = 'titanium';
+root.add(hot);
 const rig = createRig(root);
 assert.deepEqual(rig.contacts.map(c => ({ ...c, position: { ...c.position } })), spec.contacts);
 const cockpit = new Group();
@@ -53,6 +56,7 @@ cockpit.add(legend,main);
 const fill = new PointLight();
 rig.setView('cockpit');
 assert.ok(lite.visible && !pilot.visible && !rig.cockpitReady && !noseDoor.visible);
+assert.ok(hot.visible && !hot.material.visible, 'the nozzle leaves the view, not the group that casts the shadow');
 rig.attachCockpit(cockpit);
 assert.ok(rig.cockpitReady && cockpit.visible && !lite.visible);
 rig.illuminateCockpit(fill,0);
@@ -73,7 +77,7 @@ rig.setView('exterior');
 rig.illuminateCockpit(fill,1);
 assert.equal(fill.intensity,0);
 rig.update(.04, { gear: 1, canopy: 0, wheelSpeed: 10 });
-assert.ok(gear.visible && pilot.visible && lite.visible && noseDoor.visible && !cockpit.visible);
+assert.ok(gear.visible && pilot.visible && lite.visible && noseDoor.visible && hot.material.visible && !cockpit.visible);
 assert.ok(wheel.rotation.x !== 0 && door.rotation.x === 0);
 
 // One flaperon a wing: down with the flaps, against each other in a roll, both up as speed brakes.
