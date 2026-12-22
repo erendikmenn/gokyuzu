@@ -487,6 +487,8 @@ export function createFreeFlightChallenges(ctx) {
       dirty = true;
     },
     update(dt, { paused = false } = {}) {
+      const shown = shared.hudVisible !== false && !shared.mapOpen;   // (the chart's route panel is under the tab; also while paused)
+      if (shown !== wasShown) panel.setVisible(wasShown = shown);
       if (paused) return;
       const p = f.position, v = f.velocity;
       s.px = s.x; s.py = s.y; s.pz = s.z;
@@ -519,8 +521,6 @@ export function createFreeFlightChallenges(ctx) {
         syncMarkers();
         distLabel = tg ? fmtDist(Math.hypot(tg.x - s.x, tg.z - s.z)) : '';
       }
-      const shown = shared.hudVisible !== false && !shared.mapOpen;   // (the chart's route panel is under the tab)
-      if (shown !== wasShown) panel.setVisible(wasShown = shown);
       if (panel.isOpen || dirty) renderViews();
       dirty = false;
     },
