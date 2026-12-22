@@ -10,7 +10,7 @@ What comes from where
   what neither has (a terminal, a tower, hangars at a field nobody mapped): generic buildings on free ground
 
 Military ground is invented. At military and shared fields only the runways, the taxiway network and the names follow open
-sources; mapped military buildings are not read, dead-end stubs that serve shelters are dropped, and every hangar, shelter,
+sources; mapped military buildings, and terminals with a military name, are left out, dead-end stubs that serve shelters are dropped, and every hangar, shelter,
 barrack, tank and parked aircraft on the military side is a generic model placed by arrange_base() wherever the ground is
 free. The result is not a picture of the real base and must not be described as one.
 """
@@ -20,6 +20,7 @@ import json
 import math
 import os
 import random
+import re
 import struct
 import sys
 from collections import Counter, defaultdict
@@ -68,6 +69,15 @@ WIDE = {'LTAI': 58, 'LTBS': 60, 'LTFE': 62, 'LTAF': 66, 'LTAJ': 70, 'LTAU': 70, 
 # read off photographs, so estimates, except the 36 m of Rize-Artvin's tea glass.
 BUILT = {'w1339858755': 23.0, 'w1479625198': 14.0, 'w149845170': 8.6, 'w484258597': 15.6, 'w1034570355': 18.5, 'r17918447': 19.4, 'r8868381': 21.0}
 SHAPED = {'LTFO': (36.0, 9.0), 'LTDB': (46.0, 9.2)}
+
+# At shared fields the map mixes both sides: what carries one of these words is the military's, whatever else it is tagged as.
+ARMY = re.compile(r'asker|komutan|military|nizamiye|kışla|karargah|karargâh|garnizon|jandarma|(^|\s)(jet|hava)?\s*üssü?(\s|$)')
+
+
+def of_army(t):
+    return 'military' in t or any(ARMY.search(str(t.get(k, '')).replace('I', 'ı').replace('İ', 'i').lower().replace('mılıtary', 'military'))
+                                  for k in ('name', 'official_name', 'alt_name', 'name:en', 'name:tr', 'operator', 'description'))
+
 
 FACTS = {f['icao']: f for f in json.loads((ROOT / 'data/tr/airfields.json').read_text(encoding='utf8'))['airfields']}
 AIP = json.loads((SOURCES / 'aip.json').read_text(encoding='utf8'))
@@ -504,21 +514,22 @@ class Field:
 
     # ---------------------------------------------------------------- buildings
     def civil_ground(self, terminals, aprons):
-        """At a shared field: the civil side, the only part whose mapped buildings are used."""
+        """At a shared field: the civil side, 330 m round the passenger terminal, the only part whose mapped buildings are used
+        (without those on military land or with a military name, see buildings())."""
         core = [t.buffer(1100 if self.icao in SHELTERS else 330) for t in terminals]
         return unary_union(core) if core else Polygon()
 
     def buildings(self, ap, zone, terminals):
         shared = self.kind is not None or self.icao in SHELTERS
         civil = self.civil_ground(terminals, None) if shared else None
-        army = unary_union([g for g, t, i, ty in osm.polygons(self.el, lambda t: (t.get('military') or t.get('landuse') == 'military') and t.get('aeroway') != 'aerodrome')
-                            if not any(g.contains(h) for h in terminals)] or [Polygon()])
+        army = unary_union([g for g, t, i, ty in osm.polygons(self.el, lambda t: t.get('military') or t.get('landuse') == 'military')
+                            if not any(g.intersection(h).area > .5 * h.area for h in terminals)] or [Polygon()])
         strips = unary_union([rf.rect(-80, rf.L + 80, -rf.w / 2 - 45, rf.w / 2 + 45) for rf in ap.rf])
         skip = set()
         for g, t, i, ty in osm.polygons(self.el, lambda t: 'building' in t or t.get('aeroway') in ('terminal', 'hangar', 'tower')):
             c = g.representative_point()
             if strips.contains(c) or t.get('building') in ('construction', 'ruins', 'collapsed') or t.get('man_made') == 'tower' \
-                    or t.get('aeroway') == 'tower' or 'military' in t or army.contains(c) or (shared and not civil.contains(c)):
+                    or t.get('aeroway') == 'tower' or of_army(t) or army.contains(c) or (shared and not civil.contains(c)):
                 skip.add(i)
         over = {}
         for g, t, i, ty in osm.polygons(self.el, lambda t: t.get('aeroway') == 'terminal' or t.get('building') == 'terminal'):
@@ -1169,7 +1180,7 @@ class Field:
         spine = unary_union([rf.poly() for rf in rfs])
         taxi = self.taxiways(rfs)
         aprons = [g for g, t, i, ty in osm.polygons(self.el, lambda t: t.get('aeroway') == 'apron' and t.get('surface') not in UNPAVED) if g.distance(spine) < 2500]
-        terminals = [g for g, t, i, ty in osm.polygons(self.el, lambda t: (t.get('aeroway') == 'terminal' or t.get('building') == 'terminal') and t.get('building') != 'construction')
+        terminals = [g for g, t, i, ty in osm.polygons(self.el, lambda t: (t.get('aeroway') == 'terminal' or t.get('building') == 'terminal') and t.get('building') != 'construction' and not of_army(t))
                      if g.distance(spine) < 1600]                        # (Tokat's closed old airport is 2 km from the new one)
         if self.use == 'askeri':
             terminals = []                                       # whatever is mapped as one stands on a base
