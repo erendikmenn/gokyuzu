@@ -1,8 +1,9 @@
 // İstanbul, Ankara and İzmir on a continuous game grid. Deliberately keep zone 35
 // and the Galata datum throughout: no change of coordinates at the zone boundary.
 import { MAP as IST, utm, activate as installIstanbul, register as registerIstanbul } from './ist.js';
-import { terrainInset, assetsAt } from './tr-grid.js';
-import { findRunwayEnd } from '../nav/route.js';
+import { terrainInset, assetsAt, gridVariation } from './tr-grid.js';
+import { places, overName, drawLabels } from './tr-names.js';
+import { planFlight } from './tr-route.js';
 
 export { utm };
 const radians = deg => deg * Math.PI / 180;
@@ -66,54 +67,34 @@ export function buildSpawns(runways) {
 /** Set up a normal, editable game route. Flight controls stay with the player.
  * Keep the first leg on the departure heading. Join the arrival centreline
  * early and hand the rest to the same approach builder as the navigation map. */
+/**
+ * The way from a start point to any airfield of the map (a city's id stands for its airport) as the autopilot's route.
+ * The ground around the destination is not loaded yet: the route is planned at once from the coarse ground, and again
+ * when the heights before the runway have arrived, unless the player has touched it.
+ */
 export function startRoute(route, runways, spawn, destination, category, world) {
-  const name = String(destination || '').toUpperCase();
-  const to = cities.find(c => c.id === name || c.airport === name);
-  if (!to || !spawn?.city || spawn.final || to.id === spawn.city) return null;
-  const rw = findRunwayEnd(runways, to.airport+' '+(to.arrival || to.runway));
-  if (!rw?.landing) return null;
-  const rotor = category === 'helicopter';
+  const name = String(destination || '').toUpperCase(), city = cities.find(c => c.id === name || c.airport === name);
+  const field = runways.airports.find(a => a.icao === (city?.airport || name));
+  const terrain = world?.terrain, tree = terrain?.tree;
+  if (!field || !tree || !spawn || spawn.final || field.icao === spawn.airport || city && city.id === spawn.city) return null;
+  const env = { groundAt: (x, z) => world.getGroundHeight(x, z), obstacleAt: (x, z) => world.getObstacleHeight(x, z), bounds: world.region.local };
   const ground = runways.airports.find(a => a.icao === spawn.airport)?.elevation || 0;
-  const h = spawn.heading, x = Math.sin(h), z = -Math.cos(h);
-  const climb = rotor ? 5200 : 12800;
-  const cruise = rotor ? 3100 : category === 'fighter' ? 4900 : 6400;
-  const gate = rotor ? 16500 : 42000;
-  const gx = rw.x - rw.dx*gate, gz = rw.z - rw.dz*gate;
-  let ax = spawn.x + x*climb, az = spawn.z + z*climb;
-  route.clear();
-  route.setPosition(spawn.x, spawn.z, h);
-  const rise = rotor ? 630 : 1250;
-  const altitude = Math.max(ground + rise, (spawn.altitude || 0) + rise*.65);
-  route.add(ax, az, { alt: altitude });
-  // A departure against the travel direction needs room for a turn.
-  if ((gx-ax)*x + (gz-az)*z < -.35*Math.hypot(gx-ax, gz-az)) {
-    const side = (x*(gz-az)-z*(gx-ax) >= 0 ? 1 : -1)*(rotor ? 3300 : 14000);
-    ax -= z*side;
-    az += x*side;
-    route.add(ax, az, { alt: Math.min(cruise, altitude+rise*.55) });
-  }
-  const length = Math.hypot(gx-ax, gz-az);
-  const dx = (gx-ax)/length, dz = (gz-az)/length;
-  const climbOut = Math.min(length*.34, rotor ? 55000 : 102000);
-  const descent = Math.min(length*.34, rotor ? 44000 : 119000);
-  route.add(ax+dx*climbOut, az+dz*climbOut, { alt: cruise });
-  route.add(gx-dx*descent, gz-dz*descent, { alt: cruise });
-  route.add(gx, gz, { alt: rw.elevation + (rotor ? 920 : 1740) });
-  route.setApproach(rw, category, world && {
-    groundAt: (x, z) => world.getGroundHeight(x, z),
-    obstacleAt: (x, z) => world.getObstacleHeight(x, z),
-    bounds: world.region.local,
-  });
-  return to;
+  const plan = () => planFlight({ tree, runways, start: spawn, to: { airport: field.icao, arrival: city?.arrival || city?.runway }, category, ground, env });
+  const fly = (p) => {
+    route.clear();
+    route.setPosition(spawn.x, spawn.z, spawn.heading);
+    for (const w of p.points) route.add(w.x, w.z, { alt: w.alt });
+    route.setApproach(p.runway, category, env);
+  };
+  const first = plan();
+  if (!first) return null;
+  fly(first);
+  const mark = () => route.active + ':' + route.waypoints.map(w => Math.round(w.x) + ',' + Math.round(w.z) + ',' + Math.round(w.alt || 0)).join(';');
+  const was = mark(), { x, z } = field.center || first.runway, R = 34000;
+  terrain.pinHeights?.([{ x0: x - R, x1: x + R, z0: z - R, z1: z + R }], 8).then(() => { const p = mark() === was && plan(); if (p) fly(p); }).catch(() => {});
+  return { id: city?.id || field.icao, airport: field.icao, name: city?.name || field.name };
 }
 
-const waypoints = [
-  ['Bursa', 29.061, 40.195], ['Bolu', 31.606, 40.735], ['Eskişehir', 30.52, 39.77],
-  ['Balıkesir', 27.88, 39.65], ['Manisa', 27.43, 38.61], ['Uşak', 29.4, 38.68],
-  ['Kütahya', 29.98, 39.42], ['Sakarya', 30.4, 40.78], ['İzmit', 29.92, 40.77],
-  ['Bilecik', 29.98, 40.14], ['Afyonkarahisar', 30.54, 38.76], ['Çanakkale', 26.4, 40.15],
-  ['Polatlı', 32.15, 39.58], ['Sivrihisar', 31.53, 39.45], ['Edremit', 27.02, 39.59],
-].map(([t, lon, lat]) => ({ t, ...at(lon, lat), k: 'city', min: .0017 }));
 const districts = [
   ['Ulus', 32.855, 39.942], ['Kızılay', 32.854, 39.92], ['Çankaya', 32.859, 39.883],
   ['Söğütözü', 32.803, 39.912], ['Keçiören', 32.86, 40.004], ['Etimesgut', 32.65, 39.96],
@@ -122,57 +103,27 @@ const districts = [
   ['Balçova', 27.05, 38.394], ['Gaziemir', 27.135, 38.324], ['Buca', 27.17, 38.386],
   ['Menderes', 27.132, 38.253], ['Gümüldür', 27.01857, 38.07529], ['Özdere', 27.12549, 38.01410],
 ].map(([t, lon, lat]) => ({ t, ...at(lon, lat), k: 'city', min: .009 }));
+const towns = new Set(places.map(l => l.t));
+const local = l => ({ ...l, reach: 4500 });
 const labels = [
-  ...cities.map(c => ({ t: c.name, x: c.x, z: c.z, k: 'hub' })),
-  ...waypoints, ...districts,
-  { t: 'Özdere Orta (Ortaköy)', ...at(27.05558, 38.04991), k: 'city', min: .017 },
-  { t: 'Çukuraltı', ...at(27.09660, 38.02049), k: 'city', min: .018 },
-  { t: 'Kalemlik', ...at(27.0784, 38.0191), k: 'city', min: .037 },
-  { t: 'Ahmetbeyli', ...at(27.1862, 38.02269), k: 'city', min: .018 },
-  ...IST.labels.map(l => ({ ...l, menu: false, min: l.min || .006 })),
-  { t: 'Marmara Denizi', ...at(28.18, 40.66), k: 'water', min: .0009 },
-  { t: 'Karadeniz', ...at(30.6, 41.56), k: 'water' },
-  { t: 'İzmir Körfezi', ...at(26.98, 38.43), k: 'water', min: .003 },
-  { t: 'Ege Denizi', ...at(26.1, 39.1), k: 'water', min: .0012 },
-  { t: 'İznik Gölü', ...at(29.55, 40.43), k: 'water', min: .003 },
-  { t: 'Tuz Gölü', ...at(33.39, 38.77), k: 'water', min: .0015 },
+  ...districts.map(local),
+  local({ t: 'Özdere Orta (Ortaköy)', ...at(27.05558, 38.04991), k: 'city', min: .017 }),
+  local({ t: 'Çukuraltı', ...at(27.09660, 38.02049), k: 'city', min: .018 }),
+  local({ t: 'Kalemlik', ...at(27.0784, 38.0191), k: 'city', min: .037 }),
+  local({ t: 'Ahmetbeyli', ...at(27.1862, 38.02269), k: 'city', min: .018 }),
+  ...IST.labels.filter(l => !towns.has(l.t)).map(l => ({ ...l, menu: false, min: l.min || .006 })),
+  ...places,
 ];
 
-function drawPlaces(ctx, X, Y, label, zoom, big = false) {
-  for (const l of labels) {
-    if (l.min && .012*zoom < l.min) continue;
-    const hub = l.k === 'hub', water = l.k === 'water';
-    label(l.t, X(l.x), Y(l.z), hub ? '#fafcff' : water ? '#90bdd9' : '#c3cedd',
-      (water ? 'italic 600 ' : '700 ') + (hub ? big ? 14 : 10 : big ? 11 : 9) + 'px system-ui, sans-serif');
-  }
-}
+function drawPlaces(ctx, X, Y, label, zoom, big = false) { drawLabels(labels, X, Y, label, zoom, big); }
 
-function regionName(x, z, water) {
-  if (assetsAt(x, z)) return IST.regionName(x, z, water);
-  if (water) {
-    if (z < -18000) return 'Karadeniz üzeri';
-    if (z < 76000 && x < 12000) return 'Marmara Denizi üzeri';
-    if (Math.hypot(x+157000, z-290000) < 28500) return 'İzmir Körfezi üzeri';
-    // The coast bends southeast from Gümüldür. The bays off Özdere
-    // extend east of the former limit, south of the inland reservoirs.
-    if (x < -168000 || (x < -145000 && z > 329000)) return 'Ege Denizi üzeri';
-    return 'Göl üzeri';
-  }
-  let dist = Infinity, name;
-  for (const l of labels) {
-    if (l.k === 'water') continue;
-    const d = (l.x-x)**2 + (l.z-z)**2;
-    if (d < dist) { dist = d; name = l.t; }
-  }
-  if (dist < 23000**2) return name + ' üzeri';
-  return x > 145000 ? 'İç Anadolu' : z > 128000 ? 'Ege' : 'Marmara';
-}
+const regionName = (x, z, water) => (assetsAt(x, z) ? IST.regionName : overName)(x, z, water, labels);
 
 const oldAirfields = 'assets/ist/airports/';
 const dem = IST.credits.find(([title]) => title === 'Yükseklik verisi')[1];
 export const MAP = {
   ...IST, drawPlaces, regionName, labels, cities, terrainInset, assetsAt,
-  mapImage: 'tr-map', declination: 6.3,
+  mapImage: 'tr-map', declination: 4.8, variationAt: gridVariation,
   airportStreamRadius: 45000,
   landmarkStreamRadius: 36000,
   nightAtlas: true,
@@ -187,7 +138,8 @@ export const MAP = {
     ['Havalimanları', 'OpenStreetMap, OurAirports ve DHMİ · Yalnızca oyun içi kullanım'],
     ['Çiğli', 'Oyun için tasarlanmış kurgusal yerleşim ve pist'],
   ],
-  horizonGLSL: 'hzOcean = max(smoothstep(-130000.0, -225000.0, p.x), smoothstep(-68000.0, -90000.0, p.y));',
+  // past the edges of the tree: the Black Sea between the Bulgarian coast and the Caucasus, the Ionian side of Greece
+  horizonGLSL: 'hzOcean = max(smoothstep(-20000.0, 20000.0, p.x) * smoothstep(1000000.0, 900000.0, p.x) * smoothstep(-300000.0, -336000.0, p.y) * smoothstep(-620000.0, -560000.0, p.y), smoothstep(-325000.0, -345000.0, p.x) * smoothstep(100000.0, 160000.0, p.y));',
 };
 
 export function register(hooks) {

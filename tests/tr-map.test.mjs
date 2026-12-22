@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isMapId, loadMap, mapHooks, mapOfId, pickMap, useMap } from '../src/maps/index.js';
 import { createRoute } from '../src/nav/route.js';
+import { loadRegionalTerrain } from './tr-data.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL('../'+path, import.meta.url)));
 assert.ok(isMapId('tr'));
@@ -50,21 +51,23 @@ assert.equal(map.regionName(-157000, 290000, true), 'İzmir Körfezi üzeri');
 assert.ok(map.credits.some(([, s]) => s.includes('WorldDEM-90')));
 console.log('PASS Türkiye covers three cities, six airfields and', spawns.length, 'distinct starts');
 
+const { tree, fly } = loadRegionalTerrain();
+const world = { terrain: { tree }, region: map.region, getGroundHeight: (x, z) => fly(x, z), getObstacleHeight: () => 0 };
 for (const source of map.cities) {
   for (const destination of map.cities) {
     const spawn = spawns.find(s => s.id === 'TR-'+source.airport+'-'+source.runway);
     const final = spawns.find(s => s.id === 'TR-FINAL-'+source.id);
     for (const category of ['airliner', 'fighter', 'helicopter']) {
       const route = createRoute();
-      assert.equal(map.module.startRoute(route, runways, final, destination.id, category), null);
+      assert.equal(map.module.startRoute(route, runways, final, destination.id, category, world), null);
       assert.equal(route.hasActive, false, 'a direct link must preserve the selected local final');
-      const target = map.module.startRoute(route, runways, spawn, destination.id, category);
+      const target = map.module.startRoute(route, runways, spawn, destination.id, category, world);
       if (source === destination) {
         assert.equal(target, null);
         assert.equal(route.hasActive, false);
         continue;
       }
-      assert.equal(target, destination);
+      assert.deepEqual(target, { id: destination.id, airport: destination.airport, name: destination.name });
       assert.equal(route.approach.rw.airport, destination.airport);
       assert.equal(route.waypoints.at(-1).kind, category === 'helicopter' ? 'hov' : 'thr');
       assert.ok(route.remaining() > 350000);
@@ -77,3 +80,15 @@ for (const source of map.cities) {
   }
 }
 console.log('PASS editable outbound and return routes for all aircraft categories');
+
+// any field of the table is a destination, by its code
+{
+  const route = createRoute(), spawn = spawns.find(s => s.id === 'TR-LTBJ-34R');
+  for (const field of runways.airports.filter(a => a.icao !== 'LTBJ' && a.center)) {
+    const target = map.module.startRoute(route, runways, spawn, field.icao, 'airliner', world);
+    assert.equal(target?.airport, field.icao);
+    assert.equal(route.approach.rw.airport, field.icao);
+  }
+  assert.equal(map.module.startRoute(route, runways, spawn, 'XXXX', 'airliner', world), null);
+}
+console.log('PASS every field is a destination');
